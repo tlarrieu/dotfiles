@@ -330,6 +330,62 @@ pr_agent() {
   echo "$best"
 }
 
+# Agent <session>'s state, as agent-list tells it (monitoring included, see
+# there); nothing when it's gone. Needs $assets and records.sh.
+# Usage: agent_state_of <session>
+# shellcheck disable=SC2034 # record fields, set by each_record
+agent_state_of() {
+  local wanted=$1 found='' started state since session project pr
+  # shellcheck disable=SC2329 # called by each_record
+  pick() { [ "$session" = "$wanted" ] && found=$state; return 0; }
+  each_record pick < <("$assets/agent-list")
+  echo "$found"
+}
+
+# Whether agent <session> can take a prompt: its turn over (done or idle, see
+# agent_state_of). Typed in as it works, or asks, a prompt would queue up, or
+# answer its question. Else prints what it's at instead, in words. Needs
+# $assets and records.sh.
+# Usage: agent_free <session>
+agent_free() {
+  case $(agent_state_of "$1") in
+    done | idle) return 0 ;;
+    running) echo 'still working' ;;
+    monitoring) echo 'watching something it left running' ;;
+    attention) echo 'waiting on you' ;;
+    *) echo gone ;;
+  esac
+  return 1
+}
+
+# Tells agent <session> (harness <harness>) is busy, as <busy> (see agent_free):
+# <what> not sent to it. Clicked, the notification jumps to it.
+# Usage: agent_busy_notify <session> <harness> <busy> <what>
+agent_busy_notify() {
+  agent_notify "$1" "$2" normal "$(harness_brand "$2" label)" "The agent is $3: $4 not sent to it (click to jump to it)"
+}
+
+# Gives agent <session> <prompt>, as if typed in its terminal (a background
+# one's: the first terminal showing it, see terminals in the contract): pasted
+# (bracketed, so that its lines don't each submit it), then Enter, once the
+# paste is in. Fails when no kitty window of it can be told, or kitty refuses
+# Usage: agent_send <session> <prompt>
+# shellcheck disable=SC2154 # state file fields, set by read_agent
+agent_send() {
+  local socket id _
+  local "${agent_fields[@]/#/send_}"
+  read_agent "$agents_dir/$1" send_
+  if [ "$send_window" = - ]; then
+    read -r _ socket id < <(harness_do "$send_harness" terminals "$1" "$send_transcript")
+  else
+    socket=$send_listen_on id=$send_kitty_window
+  fi
+  [ -n "$socket" ] && [ "$socket" != - ] && [ -n "$id" ] && [ "$id" != - ] || return 1
+  printf '%s' "$2" | kitty @ --to "$socket" send-text --match "id:$id" --bracketed-paste=enable --stdin 2>/dev/null || return 1
+  sleep 0.5
+  kitty @ --to "$socket" send-text --match "id:$id" '\r' 2>/dev/null
+}
+
 # Marks a pull request's spawn under way (see agent-pr), for another to tell
 # it starting already, from its going ahead until its agent first tells its
 # state on it (agent-state then drops the mark), its spawn fails, or 15

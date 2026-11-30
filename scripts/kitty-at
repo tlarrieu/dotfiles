@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Focuses a kitty window open in <dir> (or below it): one running neovim
+# first, then a bare shell, then any other (an agent's), the one in its OS
+# window's active tab breaking ties; else opens one there, running neovim
+# (through fish, for its PATH). Every kitty listens on a socket of its own
+# (listen_on unix:@kitty in kitty.conf: @kitty-<pid>, the single instances'
+# @kitty-ipc-*, the same windows twice), found in /proc/net/unix. Used by
+# rofi-github (Enter).
+# Usage: kitty-at <dir>
+
+dir=${1%/}
+[ -d "$dir" ] || { echo "kitty-at: no such directory: $1" >&2; exit 2; }
+
+best='' best_rank=0
+declare -A seen=()
+mapfile -t sockets < <(grep -o '@kitty[^[:space:]]*' /proc/net/unix | sort -u)
+for socket in "${sockets[@]}"; do
+  while read -r rank window id; do
+    [ -n "${seen[$window:$id]}" ] && continue
+    seen[$window:$id]=1
+    [ "$rank" -gt "$best_rank" ] && best="unix:$socket $window $id" best_rank=$rank
+  done < <(kitty @ --to "unix:$socket" ls 2>/dev/null | jq -r --arg dir "$dir" '
+    .[] | .platform_window_id as $window | .tabs[] | .is_active as $active | .windows[]
+    | select(.cwd == $dir or (.cwd | startswith($dir + "/")))
+    | [.foreground_processes[].cmdline[0] // empty | split("/") | last] as $running
+    | ((if any($running[]; . == "nvim") then 6
+        elif ($running - ["fish", "bash", "zsh", "sh"]) == [] then 4
+        else 2 end) + (if $active then 1 else 0 end)) as $rank
+    | "\($rank) \($window) \(.id)"' 2>/dev/null)
+done
+
+# Its X window first, given a tag when it has none (agents' windows, see
+# rules.lua), then its kitty window (a tab of it, maybe)
+if [ -n "$best" ]; then
+  read -r socket window id <<<"$best"
+  if awesome-client "
+    for _, c in ipairs(client.get()) do
+      if c.window == $window then
+        if #c:tags() == 0 then require('helpers').create_tag_and_attach_to(c, false) end
+        c:jump_to()
+        return true
+      end
+    end
+    return false
+  " 2>/dev/null | grep -q true; then
+    kitty @ --to "$socket" focus-window --match "id:$id" 2>/dev/null
+    exit 0
+  fi
+fi
+
+exec setsid -f kitty --directory "$dir" fish -c nvim >/dev/null 2>&1

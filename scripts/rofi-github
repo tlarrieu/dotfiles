@@ -9,13 +9,18 @@
 # tags: :open, :queued, :deploying, :deployed, :review, :team, :local, :unpushed,
 # :agent, :todo). Rows needing nothing from me fade (see needs_me); the others
 # get :todo
-# Enter: open (browser; an agent's row: jump to it; local work: neovim in its
-# worktree). Ctrl+r: refresh from GitHub. Ctrl+q: the repository's merge queue
-# page. Ctrl+f: the agent on it, else spawn one to fix or review it (agent-pr).
-# Ctrl+s: the agent on it, else a new one, on the first prompt it asks for
-# (cancelled: no agent, the list closed): on
-# the pull request (as Ctrl+f sets it up, see agent-pr --prompt; Ctrl+f
-# there: the agent Ctrl+f starts), else in the row's repository. Ctrl+m:
+# Enter: the agent on it, else a terminal on its branch, the one open there
+# if any (see kitty-at): local work's worktree, the one my pull request's head
+# branch is checked out in; checked out nowhere: says so. Ctrl+Enter: its page
+# on GitHub (local work: the one opening a pull request for it), else says
+# why not. Ctrl+r: refresh from GitHub. Ctrl+q: the repository's merge queue
+# page. Ctrl+f: spawn an agent to fix or review it, or give the one on it that
+# prompt (once its turn is over, else a warning; agent-pr --send).
+# Ctrl+s: a prompt it asks for (cancelled: nothing, the list closed), for the
+# agent on it (once its turn is over, else a warning, without asking), else
+# a new one: on the pull request (as Ctrl+f sets it up, see agent-pr
+# --prompt), else in the row's repository; Ctrl+f there: the task Ctrl+f
+# gives (see agent-pr). Ctrl+m:
 # enqueue a ready one of mine (asking first, see queue_concerns) or dequeue
 # it; for the others, their page at the merge box: GitHub's API only queues
 # ready ones, and a repository forbidding auto-merge refuses "Merge when
@@ -27,7 +32,7 @@ assets=$(dirname "$(readlink -f "$0")")
 # shellcheck source-path=SCRIPTDIR source=lib/rofi.sh
 . "$assets/lib/rofi.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/agents.sh
-. "$assets/lib/agents.sh" # agent_faces, agent_wants, harness_brand, pr_agent
+. "$assets/lib/agents.sh" # agent_faces, agent_wants, harness_brand, agent_free, agent_send
 mode=--cached
 filter=$1
 
@@ -300,18 +305,20 @@ confirm_queue() {
 # Sets agents: the state of the agent working on each pull request
 # (<owner/repo>#<number>, see agent-pr), the one wanting me the most
 # when there are several; agent_states: each agent's
-# state, by session; agent_prs: the pull request each works on, by session.
+# state, by session; agent_prs: the pull request each works on, by session;
+# agent_sessions: the session of the agent on each pull request (as agents).
 # And agent_list: all of them (agent-list's records)
 # shellcheck disable=SC2154 # record fields, set by each_record
 find_agents() {
-  declare -gA agents=() agent_states=() agent_prs=()
+  declare -gA agents=() agent_states=() agent_prs=() agent_sessions=()
   agent_list=$("$assets/agent-list")
   rank_agent() {
     agent_states[$session]=$state
     [ "$pr" != - ] && [ -n "$pr" ] || return 0
     agent_prs[$session]=$pr
     local current=${agents[$pr]:-none}
-    [ "${agent_wants[$state]:-0}" -gt "${agent_wants[$current]:-0}" ] && agents[$pr]=$state
+    [ "${agent_wants[$state]:-0}" -gt "${agent_wants[$current]:-0}" ] || return 0
+    agents[$pr]=$state agent_sessions[$pr]=$session
     return 0
   }
   each_record rank_agent <<<"$agent_list"
@@ -356,10 +363,11 @@ find_loose_agents() {
 # <owner/repo>#<number>: its row's work cell. For a review, its uncommitted
 # changes only (the commits it sits on are the pull request's, fetched by
 # ref: on no branch here). And local_work: the other records, which get rows
-# of their own
+# of their own. And branch_dirs: where each branch is checked out, by
+# <owner/repo>#<branch> (Enter's terminal, see dirs)
 # shellcheck disable=SC2154 # record fields, set by each_record
 find_local_work() {
-  declare -gA work_of=() push_of=() pr_work=()
+  declare -gA work_of=() push_of=() pr_work=() branch_dirs=()
   local -A heads=() owned=() reviewed=()
   list_head() {
     owned[$repo#$number]=1
@@ -373,6 +381,7 @@ find_local_work() {
   sort_work() {
     # Gone since local-work's cache was made: none (its rows would jump to it)
     [ -n "${agent_states[${agent:--}]}" ] || agent=-
+    [ "$branch" != - ] && [ "$worktree" != - ] && branch_dirs[$repo#$branch]=$worktree
     local pr=${agent_prs[$agent]}
     if [ "$branch" != - ] && [ -n "${heads[$repo#$branch]}" ]; then
       work_of[$repo#$branch]="$ahead $changes $([ "$agent" != - ] && echo yes || echo -)"
@@ -413,7 +422,7 @@ short_name() {
 # shellcheck disable=SC2154 # record fields, set by each_record
 local_name() { short_name "$(if [ "$worktree" != - ]; then basename "$worktree"; else basename "$clone"; fi)"; }
 
-# Asks for a new agent's first prompt (a rofi dialog), on <what> (markup):
+# Asks for an agent's prompt (a rofi dialog), under <heading> (markup):
 # prints it; fails when cancelled (Escape, or nothing typed). With a <task> (fix or review, see agent-pr), Ctrl+f picks it
 # instead of a prompt: exits 3 (rofi binds Ctrl+f to moving forward: Right
 # only does then, as in the list). Under the glyph of the harness spawning
@@ -425,7 +434,7 @@ local_name() { short_name "$(if [ "$worktree" != - ]; then basename "$worktree";
 # Ctrl+space on a skill's row: the dialog again, /<name> typed in, to add
 # arguments (rofi's own Ctrl+space would put the whole row there). Without
 # any skill: the input only
-# Usage: ask_prompt <what> [task] [dir]
+# Usage: ask_prompt <heading> [task] [dir]
 ask_prompt() {
   local glyph keys=() task_hint='' answer status skill name description
   local -a names=() rows=()
@@ -436,7 +445,7 @@ ask_prompt() {
   done < <(harness_do "$default_harness" skills "$3")
   if [ ${#names[@]} -eq 0 ]; then
     answer=$(rofi -dmenu -p "${glyph:-$prompt}" -theme-str "$layout listview { enabled: false; } window { width: calc(96ch + 2em min 100%); }" "${keys[@]}" \
-      -mesg "First prompt for an agent $1"$'\n'"<span size=\"90%\" $dim>${task_hint# }${task_hint:+ }Escape: cancel</span>" </dev/null)
+      -mesg "$1"$'\n'"<span size=\"90%\" $dim>${task_hint# }${task_hint:+ }Escape: cancel</span>" </dev/null)
     status=$?
     [ "$status" -eq 10 ] && [ -n "$2" ] && return 3
     [ "$status" -eq 0 ] && [ -n "$answer" ] || return 1
@@ -459,7 +468,7 @@ ask_prompt() {
       rofi -dmenu -i -markup-rows -p "${glyph:-$prompt}" -format 'i f' -filter "$filter" \
         -kb-row-select '' -kb-custom-2 Control+space \
         -theme-str "$layout listview { lines: $((${#names[@]} < 10 ? ${#names[@]} : 10)); } window { width: calc(96ch + 2em min 100%); }" "${keys[@]}" \
-        -mesg "First prompt for an agent $1"$'\n'"<span size=\"90%\" $dim>Typing: a prompt. Ctrl+space: a skill's arguments.$task_hint Escape: cancel</span>")
+        -mesg "$1"$'\n'"<span size=\"90%\" $dim>Typing: a prompt. Ctrl+space: a skill's arguments.$task_hint Escape: cancel</span>")
     status=$? index=${answer%% *} typed=${answer#* }
     [ "$status" -eq 10 ] && [ -n "$2" ] && return 3
     if [ "$status" -eq 11 ]; then
@@ -499,7 +508,7 @@ push_branch() {
 }
 
 layout=$hints_layout
-hints enter=open ctrl+r=refresh ctrl+q='queue page' ctrl+f=fix/review ctrl+s=agent ctrl+m=merge ctrl+o=push
+hints enter=terminal ctrl+enter=github ctrl+r=refresh ctrl+q='queue page' ctrl+f=fix/review ctrl+s=agent ctrl+m=merge ctrl+o=push
 
 # A duration on a single unit, to keep the time column narrow: 42s (with
 # seconds), 42m, 5h, 12d. Rounded down, or up (for time left: never 60m)
@@ -653,16 +662,18 @@ open_reasons() {
   return 0
 }
 
-# Adds an agent (an agent-list record): Enter, Ctrl+f and Ctrl+s go back to it
+# Adds an agent (an agent-list record): Enter jumps to it, Ctrl+s prompts it,
+# Ctrl+Enter opens its pull request (if any)
 # shellcheck disable=SC2154 # record fields, set by each_record
 agent() {
-  local title home
+  local title home url=''
+  [ -n "$pr" ] && [ "$pr" != - ] && url="https://github.com/${pr%#*}/pull/${pr##*#}"
   title=$(read_agent "$agents_dir/$session" agent_; agent_title "$agent_harness" "$agent_transcript")
   home=$(read_agent "$agents_dir/$session" agent_; [ "$agent_root" != - ] && echo "$agent_root")
   local todo line
   line=$(row time="$(agent_when)" project="$(short_name "$project")" title="${title:-new session}" agent="$state")
   attend "$state"
-  urls+=('') queues+=('') prs+=('') merges+=('') sessions+=("$session") dirs+=('') pushes+=('') tags+=(":agent$todo") homes+=("$home")
+  urls+=("$url") queues+=('') prs+=('') merges+=('') sessions+=("$session") dirs+=("$home") pushes+=('') tags+=(":agent$todo") homes+=("$home")
   lines+=("$line")
 }
 
@@ -723,12 +734,14 @@ mine() {
   local push=${push_of[$repo#$branch]}
   case $in in deploying | deployed) push='' ;; esac
   urls+=("$url") queues+=("$queue_url") prs+=("fix $repo $number") merges+=("$merge") homes+=('')
-  tags+=("$tag${agents[$repo#$number]:+ :agent}${work_of[$repo#$branch]:+ :local}${pr_work[$repo#$number]:+ :local}${push:+ :unpushed}$todo") sessions+=('') dirs+=('') pushes+=("$push") lines+=("$line")
+  tags+=("$tag${agents[$repo#$number]:+ :agent}${work_of[$repo#$branch]:+ :local}${pr_work[$repo#$number]:+ :local}${push:+ :unpushed}$todo") sessions+=("${agent_sessions[$repo#$number]}") pushes+=("$push") lines+=("$line")
+  dirs+=("${branch_dirs[$repo#$branch]}")
 }
 
 # Adds local work no pull request of mine holds (a local-work record, see
-# find_local_work): Enter goes to the agent working there, else neovim in its
-# worktree, else GitHub's page to open a pull request for it (pushed)
+# find_local_work): Enter jumps to the agent working there, else opens a
+# terminal in its worktree; Ctrl+Enter: GitHub's page to open a pull request
+# for it (pushed)
 # <path> encoded for a URL's path: what git allows in a branch name, and a
 # URL reads otherwise (% first, as the others bring theirs)
 # Usage: url_path <path>
@@ -788,7 +801,8 @@ review() {
   # the request once I review), its CI green (failing or pending: the
   # author's turn first). My teams': never
   attend "${agents[$repo#$number]}" "$([ "$in" = mine ] && [ "$ci" != FAILURE ] && [ "$ci" != PENDING ] && echo requested)"
-  urls+=("$url") queues+=('') prs+=("review $repo $number") merges+=('') sessions+=('') dirs+=('') pushes+=('') homes+=('')
+  urls+=("$url") queues+=('') prs+=("review $repo $number") merges+=('') sessions+=("${agent_sessions[$repo#$number]}") pushes+=('') homes+=('')
+  dirs+=('')
   tags+=(":$([ "$in" = team ] && echo team || echo review)${agents[$repo#$number]:+ :agent}${pr_work[$repo#$number]:+ :local}$todo")
   lines+=("$line")
 }
@@ -860,8 +874,8 @@ while :; do
   queues=()
   merges=() # <repo> <number> <in (the merge queue), out (ready to join it) or page (not ready)> [<CI> <review> <state> <threads> <comments>] (mine, unless merged)
   prs=() # <agent task> <repo> <number>
-  sessions=() # the agent (an agent's row), else empty
-  dirs=() # the worktree to open (local work, without an agent), else empty
+  sessions=() # the agent on it (an agent's row, local work's, a pull request's), else empty
+  dirs=() # the worktree Enter opens a terminal in, else empty (see the usage)
   pushes=() # <clone> <branch> <upstream> <commits> to push (Ctrl+o), else empty
   homes=() # where Ctrl+s starts an agent, on a row with no pull request (an agent's worktree, local work's clone), else empty
   tags=()
@@ -922,6 +936,7 @@ while :; do
   selection=$(for i in "${!lines[@]}"; do printf '%s\0meta\x1f%s\n' "${lines[$i]}" "${tags[$i]}"; done |
     rofi -dmenu -i -markup-rows -p "$prompt" -format 'i f' -filter "$filter" \
       -kb-custom-1 'Control+r' -kb-custom-2 'Control+q' -kb-custom-3 'Control+f' -kb-custom-4 'Control+m' -kb-custom-5 'Control+o' -kb-custom-6 'Control+s' \
+      -kb-custom-7 'Control+Return' -kb-accept-custom '' \
       -kb-move-char-forward Right \
       -kb-accept-entry 'Control+j,Return,KP_Enter' -theme-str "$layout $window $divider" -mesg "<span size=\"90%\">$mesg$status_line</span>")
   code=$?
@@ -932,20 +947,27 @@ while :; do
     0)
       [ -n "$choice" ] || exit 0
       [ -n "${sessions[$choice]}" ] && exec "$assets/agent-jump" "${sessions[$choice]}"
-      [ -n "${dirs[$choice]}" ] && exec setsid -f kitty --directory "${dirs[$choice]}" fish -c nvim >/dev/null 2>&1
+      [ -d "${dirs[$choice]}" ] && exec "$assets/kitty-at" "${dirs[$choice]}"
+      notify-send --app-name=github GitHub "Checked out nowhere here, no agent on it$([ -n "${urls[$choice]}" ] && echo ' (Ctrl+Enter: its page on GitHub)')"
+      exit 0 ;;
+    16)
+      [ -n "$choice" ] || exit 0
       [ -n "${urls[$choice]}" ] && exec browser-kiosk "${urls[$choice]}"
-      notify-send --app-name=github GitHub "Nothing to open yet: push it first (Ctrl+o)"
+      if [ -n "${pushes[$choice]}" ]; then
+        notify-send --app-name=github GitHub "Not on GitHub yet: push it first (Ctrl+o)"
+      else
+        notify-send --app-name=github GitHub "Nothing on GitHub there"
+      fi
       exit 0 ;;
     10) mode='' ;;
     11) [ -n "$choice" ] && [ -n "${queues[$choice]}" ] && exec browser-kiosk "${queues[$choice]}" ;; # reviews: stay
     12)
-      if [ -n "$choice" ] && [ -n "${sessions[$choice]}" ]; then
-        exec "$assets/agent-jump" "${sessions[$choice]}"
-      elif [ -n "$choice" ]; then
-        # Back to the agent on it, if any; nothing to fix: says so (see
-        # agent-pr)
+      if [ -n "$choice" ]; then
+        # The agent on it, if any, gets the prompt (once its turn is over,
+        # else a warning); nothing to fix: says so (see agent-pr --send)
         read -r pr_task pr_repo pr_number <<<"${prs[$choice]}"
-        [ -n "$pr_task" ] && exec "$assets/agent-pr" "$pr_task" "$pr_repo" "$pr_number"
+        [ -n "$pr_task" ] && exec "$assets/agent-pr" --send "$pr_task" "$pr_repo" "$pr_number"
+        notify-send --app-name=github GitHub "No pull request to fix or review there (Ctrl+s: prompt an agent)"
       fi ;;
     13)
       if [ -n "$choice" ]; then
@@ -985,31 +1007,50 @@ while :; do
         notify-send --app-name=github GitHub "Nothing to push there"
       fi ;;
     15)
-      # The agent on it (its own row, local work's, its pull request's); else
-      # a new one, on the first prompt I give it (see ask_prompt): on its
-      # pull request, else in its repository (its main clone). Either way,
-      # the list is done with (cancelled too)
+      # The agent on it (its own row, local work's, its pull request's), once
+      # its turn is over (else a warning, without asking): the prompt I give
+      # it (see ask_prompt); else a new one, on that prompt as its first: on
+      # its pull request, else in its repository (its main clone). Either
+      # way, the list is done with (cancelled too)
       if [ -n "$choice" ]; then
-        [ -n "${sessions[$choice]}" ] && exec "$assets/agent-jump" "${sessions[$choice]}"
         read -r pr_task pr_repo pr_number <<<"${prs[$choice]}"
+        session=${sessions[$choice]}
+        if [ -n "$session" ]; then
+          read_agent "$agents_dir/$session" agent_
+          # shellcheck disable=SC2154 # set by read_agent
+          if ! busy=$(agent_free "$session"); then
+            agent_busy_notify "$session" "$agent_harness" "$busy" 'your prompt'
+            exit 0
+          fi
+          on=${pr_task:+ on <b>$(escape "$pr_repo#$pr_number")</b>}
+          prompt_dir=$agent_root
+          [ -d "$prompt_dir" ] || prompt_dir=''
+          # Ctrl+f there: the task's own prompt (see agent-pr --send)
+          next=$(ask_prompt "Prompt for the agent$on" "$pr_task" "$prompt_dir")
+          case $? in
+            0)
+              agent_send "$session" "$next" ||
+                { agent_notify "$session" "$agent_harness" critical "$(harness_brand "$agent_harness" label)" \
+                  "Your prompt not sent to the agent: can't reach its terminal"; exit 1; }
+              exec "$assets/agent-jump" "$session" ;;
+            3) exec "$assets/agent-pr" --send "$pr_task" "$pr_repo" "$pr_number" ;;
+            *) exit 0 ;;
+          esac
+        fi
         home=${homes[$choice]}
         common=$([ -n "$home" ] && git -C "$home" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && home=$(dirname "$common")
         if [ -n "$pr_task" ]; then
-          # A pull request's row holds no session: the agent on it, found
-          # before asking (agent-pr would only after); one starting already:
-          # agent-pr tells
-          session=$(pr_agent "$pr_repo#$pr_number")
-          [ -n "$session" ] && exec "$assets/agent-jump" "$session"
+          # One starting already: agent-pr tells
           pr_spawning_now "$pr_repo#$pr_number" && exec "$assets/agent-pr" --prompt '' "$pr_task" "$pr_repo" "$pr_number"
           # Ctrl+f there: the agent Ctrl+f starts, on its own task
-          first=$(ask_prompt "on <b>$(escape "$pr_repo#$pr_number")</b>" "$pr_task" "$(github_clone "$pr_repo")")
+          first=$(ask_prompt "First prompt for an agent on <b>$(escape "$pr_repo#$pr_number")</b>" "$pr_task" "$(github_clone "$pr_repo")")
           case $? in
             0) exec "$assets/agent-pr" --prompt "$first" "$pr_task" "$pr_repo" "$pr_number" ;;
             3) exec "$assets/agent-pr" "$pr_task" "$pr_repo" "$pr_number" ;;
             *) exit 0 ;;
           esac
         elif [ -n "$home" ]; then
-          first=$(ask_prompt "in <b>$(escape "$(basename "$home")")</b>" '' "$home") || exit 0
+          first=$(ask_prompt "First prompt for an agent in <b>$(escape "$(basename "$home")")</b>" '' "$home") || exit 0
           AGENT_DIR=$home exec "$assets/agent-spawn" ${first:+"$first"}
         else
           notify-send --app-name=github GitHub "No pull request nor repository to start an agent on there"
