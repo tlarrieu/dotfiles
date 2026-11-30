@@ -1,1 +1,17 @@
-_forward
+#!/bin/sh
+# A branch switch (not a file checkout: $3 is 1) in a watched repository
+# (~/.config/github/repos): refresh local-work, which tells rofi-github where
+# each branch is checked out (see ~/scripts/github-refresh: detached, it
+# returns at once). Then the repository's own hook
+if [ "$3" = 1 ]; then
+  repos="${XDG_CONFIG_HOME:-$HOME/.config}/github/repos"
+  repo=$(git remote get-url origin 2>/dev/null | sed -n 's#^.*github\.com[:/]\(.*\)$#\1#p' | sed 's#/$##; s#\.git$##')
+  if [ -n "$repo" ] && grep -qixF "$repo" "$repos" 2>/dev/null; then
+    "$HOME/scripts/github-refresh" local-work </dev/null >/dev/null 2>&1
+  fi
+fi
+repo_hook="$(git rev-parse --git-common-dir)/hooks/post-checkout"
+if [ -x "$repo_hook" ]; then
+  exec "$repo_hook" "$@"
+fi
+exit 0

@@ -7,6 +7,13 @@
 # its specs get in the way of ours. agent-setup/<repository> prepares
 # the worktree when it exists (<repository>: the name of its origin, else of
 # its folder).
+# With AGENT_IN_PLACE, it works right in AGENT_DIR's checkout instead (the
+# user's own, where a pull request's branch is checked out, see agent-pr and
+# rofi-github): no worktree, no TEST_ENV_NUMBER, no setup. The current
+# project's (their main one, see ~/.project) gets it as a tab of their main
+# terminal, awesome's dev window (super+x), in the background: the agent's
+# tab only goes once it stops. No dev window: a new one, as the agents', with
+# a neovim tab first (the main terminal's), out of sight until jumped to.
 # Usage: agent-spawn [prompt...]  (no prompt: interactive session)
 # Environment, for scripts spawning agents (see agent-pr):
 #   AGENT_DIR      where to spawn it, instead of the current project
@@ -20,7 +27,9 @@
 #   AGENT_HARNESS  the harness running it (see lib/agents.sh), instead of the
 #                         default one, claude
 #   AGENT_PR       the pull request it works on (<owner/repo>#<number>), marked
-#                         in its worktree's git dir (see worktree_pr)
+#                         in its worktree's git dir (see worktree_pr; not in
+#                         place: the user's checkout outlives it)
+#   AGENT_IN_PLACE  yes: work in AGENT_DIR's checkout itself (see above)
 # It tells how the spawn goes in a notification, at once: launched, or why not.
 
 assets=$(dirname "$(readlink -f "$0")")
@@ -73,7 +82,28 @@ if [ -n "$prompt" ]; then
   launch+=(--prompt)
 fi
 
-if primary=$(git -C "$project" rev-parse --show-toplevel 2>/dev/null); then
+main=''
+if [ -n "$AGENT_IN_PLACE" ] && directory=$(git -C "$project" rev-parse --show-toplevel 2>/dev/null); then
+  # The user's own checkout: theirs to keep tidy. Their main one: the current
+  # project's (the dev window's, see above)
+  current=$(cat ~/.project 2>/dev/null)
+  current=$(git -C "${current/#\~/$HOME}" rev-parse --show-toplevel 2>/dev/null)
+  [ "$directory" = "$current" ] && main=yes
+  branch=$(git -C "$directory" branch --show-current)
+  at="${branch:+on $branch, }at $(git -C "$directory" rev-parse --short HEAD)"
+  context_file=$(mktemp "$spawn_dir/context.XXXXXX")
+  cat >"$context_file" <<CONTEXT
+You work in $directory, the user's own checkout ($([ -n "$main" ] && echo "their main one" || echo "a worktree of theirs")), $at: they
+may be at work there too. Leave their uncommitted changes as they are (never
+stash, reset, restore, check out or clean them away), and switch to no other
+branch unless they ask. You have no TEST_ENV_NUMBER of your own: your specs
+share their test databases and Redis.
+CONTEXT
+  [ -n "$AGENT_CONTEXT" ] && printf '\n%s\n' "$AGENT_CONTEXT" >>"$context_file"
+  reads+="set -l context (string collect < $context_file); "
+  files+=" $context_file"
+  launch+=(--context)
+elif primary=$(git -C "$project" rev-parse --show-toplevel 2>/dev/null); then
   error_file=$(mktemp "$spawn_dir/error.XXXXXX")
   files+=" $error_file"
   read -r slot directory < <("$assets/agent-worktree" "$primary" ${AGENT_AT:+"$AGENT_AT"} ${AGENT_AT:+${AGENT_BRANCH:+"$AGENT_BRANCH"}} 2>"$error_file")
@@ -123,9 +153,38 @@ agent+="; if test \$code -ne 0"
 agent+="; notify-send --app-name=agents.spawn.failed ${icon:+--icon=$icon} --urgency=critical ${AGENT_NOTIFICATION:+--replace-id=$AGENT_NOTIFICATION} $label \"Agent stopped: $label exited with status \$code, in $(basename "$directory") (its window tells why)\""
 [ -n "$AGENT_PR" ] && agent+="; rm -f \"$(pr_spawning "$AGENT_PR")\"" # (its agent may never have been up)
 agent+="; echo; echo \"$label exited with status \$code: press Enter to close\"; read; end"
-agent+="; $assets/agent-close-window"
+# The main terminal stays: only the agent's tab goes (it runs alone there)
+[ -n "$main" ] || agent+="; $assets/agent-close-window"
 
-cat >"$session_file" <<SESSION
+# The user's main terminal (see above), when open: a tab of its own there,
+# leaving the focus where it is. Its OS window by class, in whichever kitty
+# holds it (every kitty listens on a socket of its own, see kitty-at: not the
+# single instances' ones)
+if [ -n "$main" ]; then
+  mapfile -t sockets < <(grep -oE '@kitty-[0-9]+$' /proc/net/unix | sort -u)
+  for socket in "${sockets[@]}"; do
+    tab=$(kitty @ --to "unix:$socket" ls 2>/dev/null | jq -r 'first(.[] | select(.wm_class == "dev") | .tabs[0].id) // empty')
+    [ -n "$tab" ] || continue
+    kitty @ --to "unix:$socket" launch --type=tab --keep-focus --match "id:$tab" --cwd "$directory" \
+      fish -c "$agent" >/dev/null 2>&1 || fail "could not open its tab in the dev window"
+    launched=1
+    spawn_notify launched "Agent launched in a tab of the dev window, showing up in the panel once $label is up: $about"
+    exit 0
+  done
+fi
+
+if [ -n "$main" ]; then
+  # A new main terminal: neovim first, as super+x opens it
+  cat >"$session_file" <<SESSION
+new_tab
+cd $directory
+launch fish -c nvim
+new_tab
+cd $directory
+launch fish -c '$agent'
+SESSION
+else
+  cat >"$session_file" <<SESSION
 new_tab
 cd $directory
 launch $env fish -c '$agent'
@@ -133,13 +192,18 @@ new_tab
 cd $directory
 launch $env fish -c nvim
 SESSION
+fi
 
 # A kitty of their own: opening an agent window in ours would make it draw
 # its focused window as unfocused (kitty deems the new one focused)
 # Its windows get its environment: not this spawn's settings, which are this
 # agent's only (the first spawn starts that kitty, the others hand it theirs)
-env -u AGENT_DIR -u AGENT_AT -u AGENT_BRANCH -u AGENT_CONTEXT -u AGENT_NOTIFICATION -u AGENT_PR \
-  setsid -f kitty --single-instance --instance-group agents --name agent \
+# A new main terminal goes by the dev window's class (super+x finds it), out
+# of sight as the agents' (their rule goes by name)
+class=()
+[ -n "$main" ] && class=(--class dev)
+env -u AGENT_DIR -u AGENT_AT -u AGENT_BRANCH -u AGENT_CONTEXT -u AGENT_NOTIFICATION -u AGENT_PR -u AGENT_IN_PLACE \
+  setsid -f kitty --single-instance --instance-group agents "${class[@]}" --name agent \
   --session "$session_file" >/dev/null 2>&1 || fail "could not start its kitty"
 launched=1
 spawn_notify launched "Agent launched in $(basename "$directory"), showing up in the panel once $label is up: $about"

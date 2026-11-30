@@ -2,10 +2,11 @@
 # Focuses a kitty window open in <dir> (or below it): one running neovim
 # first, then a bare shell, then any other (an agent's), the one in its OS
 # window's active tab breaking ties; else opens one there, running neovim
-# (through fish, for its PATH). Every kitty listens on a socket of its own
-# (listen_on unix:@kitty in kitty.conf: @kitty-<pid>, the single instances'
-# @kitty-ipc-*, the same windows twice), found in /proc/net/unix. Used by
-# rofi-github (Enter).
+# (through fish, for its PATH). Every kitty listens for remote control on a
+# socket of its own (listen_on unix:@kitty in kitty.conf: @kitty-<pid>), found
+# in /proc/net/unix. Not the single instances' @kitty-ipc-* (handing new
+# windows over to a running kitty): remote control gets no answer there, and
+# waits for 10 seconds. Used by rofi-github (Enter).
 # Usage: kitty-at <dir>
 
 dir=${1%/}
@@ -13,7 +14,7 @@ dir=${1%/}
 
 best='' best_rank=0
 declare -A seen=()
-mapfile -t sockets < <(grep -o '@kitty[^[:space:]]*' /proc/net/unix | sort -u)
+mapfile -t sockets < <(grep -oE '@kitty-[0-9]+$' /proc/net/unix | sort -u)
 for socket in "${sockets[@]}"; do
   while read -r rank window id; do
     [ -n "${seen[$window:$id]}" ] && continue

@@ -330,6 +330,26 @@ pr_agent() {
   echo "$best"
 }
 
+# The session of the live agent working in the checkout at <dir> (its top:
+# the root agent-state records), the one wanting me the most when there are
+# several; nothing when none does. Needs $assets and records.sh.
+# Usage: worktree_agent <dir>
+# shellcheck disable=SC2034,SC2154 # record fields, set by each_record; state file fields, by read_agent
+worktree_agent() {
+  local wanted best='' best_rank=0 started state since session project pr
+  local "${agent_fields[@]/#/wt_}"
+  wanted=$(realpath "$1" 2>/dev/null) || return 0
+  # shellcheck disable=SC2329 # called by each_record
+  pick() {
+    read_agent "$agents_dir/$session" wt_
+    [ -n "$wt_root" ] && [ "$wt_root" != - ] && [ "$(realpath "$wt_root" 2>/dev/null)" = "$wanted" ] || return 0
+    [ "${agent_wants[$state]:-0}" -gt "$best_rank" ] && best=$session best_rank=${agent_wants[$state]:-0}
+    return 0
+  }
+  each_record pick < <("$assets/agent-list")
+  echo "$best"
+}
+
 # Agent <session>'s state, as agent-list tells it (monitoring included, see
 # there); nothing when it's gone. Needs $assets and records.sh.
 # Usage: agent_state_of <session>

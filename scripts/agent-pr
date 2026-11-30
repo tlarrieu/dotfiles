@@ -26,10 +26,14 @@
 # rules: --prompt fix for mine, --prompt review for the others'), but on the
 # user's own task: <prompt> as its first prompt, none (empty) for an
 # interactive session.
-# An agent on it already: jumps back to it instead; with --send, gives it the
-# task's prompt (the rules first, as it may have been spawned on another), then
-# jumps to it: only once its turn is over (done or idle), else warns (clicked,
-# the warning jumps to it) and sends nothing. To fix one of mine with
+# Its head branch checked out here already (my clone, a worktree of mine):
+# the agent works right there instead of in a worktree of its own (see
+# AGENT_IN_PLACE in agent-spawn: my main checkout's goes in my dev window).
+# An agent on it already (or working where its branch is checked out): jumps
+# back to it instead; with --send, gives it the task's prompt (the rules
+# first, as it may have been spawned on another), with --prompt, <prompt> as
+# is, then jumps to it: only once its turn is over (done or idle), else warns
+# (clicked, the warning jumps to it) and sends nothing. To fix one of mine with
 # nothing to fix (no conflict, unresolved review thread, open review comment
 # or failing CI, as
 # merge-queue's cache tells, which may lag): says so instead. Used by
@@ -48,7 +52,7 @@ fail() {
   [ -n "$spawning" ] && rm -f "$spawning"
   if [ -n "$session" ]; then
     agent_notify "$session" "$agent_harness" critical "$(harness_brand "$agent_harness" label)" \
-      "Not sent to the agent on $repo#$number its prompt to $task it: $1"
+      "Prompt not sent to the agent on $repo#$number: $1"
   else
     spawn_notify failed "Agent ${what:-to $task} $repo#$number not started: $1"
   fi
@@ -75,22 +79,49 @@ mkdir -p "$agents_dir"
 exec 9>"$agents_dir/.spawning.lock"
 flock 9
 
-# An agent on it already (from rofi-github, or a notification): back to it,
-# rather than another one; with --send, its prompt goes to it (see the end),
-# only once its turn is over: typed in as it works (or asks), it would queue
-# up, or answer its question. Starting already (its agent not up yet): say so
+# An agent on it already (from rofi-github, or a notification), or working
+# where its branch is checked out (see below): back to it, rather than
+# another one; with --send or a prompt of mine, that prompt goes to it (see
+# the end), only once its turn is over: typed in as it works (or asks), it
+# would queue up, or answer its question. Starting already (its agent not up
+# yet): say so
 session=$(pr_agent "$repo#$number")
-[ -n "$session" ] && [ -z "$send" ] && exec "$assets/agent-jump" "$session" 9>&-
+[ -n "$session" ] && [ -z "$send" ] && [ -z "$own_prompt" ] && exec "$assets/agent-jump" "$session" 9>&-
+if [ -z "$session" ] && pr_spawning_now "$repo#$number"; then
+  agents_notify "An agent ${what} $repo#$number is starting already: it shows in the panel once up"
+  exit 0
+fi
+
+# Where its head branch is checked out here already, if anywhere (my clone,
+# a worktree of mine, a kept agent's): its agent works right there (see
+# AGENT_IN_PLACE in agent-spawn), rather than in a worktree of its own; the
+# one working there already, if any, is as the agent on it
+clone=$(github_clone "$repo")
+branch='' base='' checkout=''
+if [ -n "$clone" ]; then
+  IFS=$'\t' read -r branch base < <(timeout 30 gh pr view "$number" -R "$repo" \
+    --json headRefName,baseRefName --jq '[.headRefName, .baseRefName] | @tsv' 2>/dev/null)
+  [ -n "$branch" ] && checkout=$(git -C "$clone" worktree list --porcelain |
+    awk -v ref="branch refs/heads/$branch" '/^worktree / { at = substr($0, 10) } $0 == ref { print at; exit }')
+fi
+if [ -z "$session" ] && [ -n "$checkout" ]; then
+  session=$(worktree_agent "$checkout")
+  [ -n "$session" ] && [ -z "$send" ] && [ -z "$own_prompt" ] && exec "$assets/agent-jump" "$session" 9>&-
+fi
+
 if [ -n "$session" ]; then
   exec 9>&- # (no spawn)
   read_agent "$agents_dir/$session" agent_
   if ! busy=$(agent_free "$session"); then
-    agent_busy_notify "$session" "$agent_harness" "$busy" "its prompt to $task $repo#$number"
+    agent_busy_notify "$session" "$agent_harness" "$busy" \
+      "$([ -n "$own" ] && echo "your prompt on $repo#$number" || echo "its prompt to $task $repo#$number")"
     exit 0
   fi
-elif pr_spawning_now "$repo#$number"; then
-  agents_notify "An agent ${what} $repo#$number is starting already: it shows in the panel once up"
-  exit 0
+  # Mine: as typed (it has its rules already, see below)
+  if [ -n "$own" ]; then
+    agent_send "$session" "$own_prompt" || fail "can't reach its terminal"
+    exec "$assets/agent-jump" "$session"
+  fi
 fi
 
 # Nothing to fix on one of mine, by merge-queue's cache (not in it, someone
@@ -115,6 +146,11 @@ if [ "$task" = fix ] && [ -z "$own" ]; then
   fi
 fi
 
+# Its head branch checked out somewhere, no agent there: its agent goes
+# there (see AGENT_IN_PLACE in agent-spawn)
+in_place=''
+[ -z "$session" ] && in_place=$checkout
+
 if [ -z "$session" ]; then
   # Going ahead: under way, until its agent is up (see pr_spawning)
   spawning=$(pr_spawning "$repo#$number")
@@ -126,22 +162,25 @@ if [ -z "$session" ]; then
   spawn_notify started "Starting an agent $what $repo#$number…"
 fi
 
-clone=$(github_clone "$repo")
 [ -n "$clone" ] || fail "no clone of $repo in ~/dev or ~/git"
-
 url="https://github.com/$repo/pull/$number"
-if [ -z "$session" ]; then
+# Where the user pushes from: their checkout the agent works in, else their
+# clone (an agent's worktree goes once it stops)
+push_from="their clone, $clone (your worktree goes once you stop; the branch stays, as worktrees share their clone's branches)"
+[ -n "$in_place" ] && push_from="this checkout of theirs"
+if [ -z "$session" ] && [ -z "$in_place" ]; then
   # The pull request's latest commit, whichever fork its branch lives in
   timeout 60 git -C "$clone" fetch --quiet origin "refs/pull/$number/head" 2>/dev/null \
     || fail "could not fetch $repo#$number"
   head=$(git -C "$clone" rev-parse FETCH_HEAD)
   about="You work on pull request #$number of $repo ($url), at its latest commit."
 else
-  # The agent's worktree stays as it is: it brings itself up to date
+  # The agent's worktree (or the checkout it goes to) stays as it is: it
+  # brings itself up to date
   head='<its latest commit: gh pr view --json headRefOid>'
   read -r -d '' about <<ABOUT
 You work on pull request #$number of $repo ($url). It may have moved on since
-your worktree was set up: first git fetch origin refs/pull/$number/head, and
+your worktree was last updated: first git fetch origin refs/pull/$number/head, and
 bring your worktree to FETCH_HEAD if it's behind (git merge --ff-only
 FETCH_HEAD, which keeps your uncommitted changes); when it can't (your commits
 and its new ones diverged, or a change of yours is in the way), ask the user
@@ -152,25 +191,22 @@ fi
 watch=$(harness_do "$default_harness" watch) || watch='in the background, not by sleeping in the foreground'
 
 if [ "$task" = fix ]; then
-  # Its branches, for the merge (left to the agent to find out without them)
-  IFS=$'\t' read -r branch base < <(timeout 30 gh pr view "$number" -R "$repo" \
-    --json headRefName,baseRefName --jq '[.headRefName, .baseRefName] | @tsv' 2>/dev/null)
-
-  # The agent's worktree checks out my local copy of its head branch,
+  # Its branches (read above) are for the merge (left to the agent to find
+  # out without them). Checked out somewhere, the agent works there, on it.
+  # The agent on it (--send): its worktree as it is, on that branch or not.
+  # Else its worktree checks out my local copy of its head branch,
   # fast-forwarded to its latest commit (created there when missing), so that
-  # its commits land on the branch I push from; not when another worktree (my
-  # clone's included) has it checked out, or it holds commits the pull request
-  # doesn't: then the agent asks me where to commit
-  # The agent on it (--send): its worktree as it is, on that branch or not
+  # its commits land on the branch I push from; not when it holds commits the
+  # pull request doesn't: then the agent asks me where to commit
   local_branch='' unusable=''
-  if [ -n "$session" ]; then
+  if [ -n "$in_place" ]; then
+    local_branch=$branch
+  elif [ -n "$session" ]; then
     # shellcheck disable=SC2154 # set by read_agent
     [ -n "$branch" ] && [ "$(git -C "$agent_root" branch --show-current 2>/dev/null)" = "$branch" ] &&
       local_branch=$branch
   elif [ -z "$branch" ]; then
     unusable='its head branch is unknown (gh pr view failed)'
-  elif git -C "$clone" worktree list --porcelain | grep -qxF "branch refs/heads/$branch"; then
-    unusable="$branch is checked out in another worktree"
   elif ! git -C "$clone" show-ref --verify --quiet "refs/heads/$branch"; then
     git -C "$clone" branch --quiet "$branch" "$head" && local_branch=$branch
     git -C "$clone" show-ref --verify --quiet "refs/remotes/origin/$branch" &&
@@ -183,7 +219,7 @@ if [ "$task" = fix ]; then
   [ -n "$local_branch" ] || [ -n "$session" ] || [ -n "$unusable" ] || unusable="$branch could not be moved to its latest commit"
   branch=${branch:-<its head branch, see gh pr view>} base=${base:-<its base branch, see gh pr view>}
 
-  if [ -n "$session" ] && [ -n "$local_branch" ]; then
+  if { [ -n "$session" ] || [ -n "$in_place" ]; } && [ -n "$local_branch" ]; then
     read -r -d '' where <<WHERE
 Your worktree is on $branch, the user's local copy of its head branch: make any
 commit there, and never create another branch.
@@ -218,8 +254,7 @@ Never push, but for the merge of the base branch a flaky spec calls for (see
 the task). Commit only the merges resolving its conflicts or a flaky spec,
 unless the user asks for more: leave every other change uncommitted, for the
 user to review. Whenever you commit and don't push, give the user the command
-to push it from their clone, $clone (your worktree goes once you stop; the
-branch stays, as worktrees share their clone's branches): $push.
+to push it from $push_from: $push.
 Don't reply to, nor resolve, any review thread on GitHub, nor hide any review
 comment, unless the user asks you to. Re-run a CI job only when it failed for an infrastructure reason or
 on a flaky spec, and once (see the task); no other one unless the user asks.
@@ -380,8 +415,7 @@ $where
 Push nothing, and post nothing on GitHub (no comment, no reply, no review),
 unless the user asks you to. Leave your changes uncommitted unless they ask
 you to commit; whenever you commit and don't push, give them the command to
-push it from their clone, $clone (your worktree goes once you stop; the branch
-stays, as worktrees share their clone's branches): $push.
+push it from $push_from: $push.
 RULES
   else
     read -r -d '' rules <<RULES
@@ -401,5 +435,9 @@ if [ -n "$session" ]; then
   exec "$assets/agent-jump" "$session"
 fi
 
+if [ -n "$in_place" ]; then
+  AGENT_DIR=$in_place AGENT_IN_PLACE=yes AGENT_CONTEXT=$rules AGENT_PR="$repo#$number" \
+    exec "$assets/agent-spawn" ${prompt:+"$prompt"}
+fi
 AGENT_DIR=$clone AGENT_AT=$head AGENT_BRANCH=$local_branch AGENT_CONTEXT=$rules AGENT_PR="$repo#$number" \
   exec "$assets/agent-spawn" ${prompt:+"$prompt"}
