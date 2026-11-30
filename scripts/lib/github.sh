@@ -127,6 +127,7 @@ github_review_workflows=(
 # shellcheck disable=SC2034 # for the scripts sourcing this
 github_bot_users=(
   pl-jeanclaude
+  pennylane-jeanclaude
 )
 github_ci_checks='nodes {
             ... on CheckRun { id name status conclusion checkSuite { workflowRun { createdAt workflow { databaseId name } } } }
@@ -190,19 +191,22 @@ github_ci_jq='
 # top-level comment, the one with no line, as a bot leaves for findings it
 # can't anchor), out of the last 50 reviews. They have no resolved state,
 # hiding one is how it gets settled: those counted aren't hidden, nor empty,
-# nor mine, nor dismissed (nor pending, which only their author sees)
+# nor mine, nor dismissed (nor pending, which only their author sees), nor a
+# bot's saying it found nothing (see github_bot_users: "✅ No issues found.")
 # github_comments_query: the GraphQL selection to put in a PullRequest's fields
 # github_comments_jq: jq definitions reading it from such a PullRequest:
 # open_comment_nodes (the reviews they are, oldest first), open_comments (how
 # many there are)
 # shellcheck disable=SC2034 # for the scripts sourcing this
 github_comments_query='reviews(last: 50) { nodes { author { login } state body isMinimized viewerDidAuthor } }'
-# shellcheck disable=SC2034 # for the scripts sourcing this
+# shellcheck disable=SC2034,SC2016 # for the scripts sourcing this; $bots: jq's
 github_comments_jq='
   def open_comment_nodes:
-    [.reviews.nodes[]
-     | select((.body | test("\\S")) and (.isMinimized | not) and (.viewerDidAuthor | not)
-              and (.state | IN("DISMISSED", "PENDING") | not))];
+    ['"$(printf '"%s",' "${github_bot_users[@]}" | sed 's/,$//')"'] as $bots
+    | [.reviews.nodes[]
+       | select((.body | test("\\S")) and (.isMinimized | not) and (.viewerDidAuthor | not)
+                and (.state | IN("DISMISSED", "PENDING") | not)
+                and ((.author.login // "" | IN($bots[])) and (.body | test("^\\W*No issues found"; "i")) | not))];
   def open_comments: open_comment_nodes | length;
 '
 
