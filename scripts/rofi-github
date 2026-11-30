@@ -721,14 +721,29 @@ needs_me() {
   return 1
 }
 
-# Fades the caller's line unless needs_me says it needs me (same arguments),
-# setting the caller's todo (" :todo", else empty) for its tags. All of it to
-# 40%, its own fades too: Pango's fgalpha doesn't compound, an inner one
-# would replace it (a dim glyph, at 60%, brighter than the rest)
+# Row <line> faded to <alpha>%, nothing in it brighter: its own fades, above,
+# down to it (Pango's fgalpha doesn't compound, an inner one replaces the
+# row's: a dim glyph, at 60%, would stand out of a row at 40%)
+# Usage: faded <alpha> <line>
+faded() {
+  local rest=$2 line='' inner
+  while [[ $rest =~ fgalpha=\"([0-9]+)%\" ]]; do
+    inner=${BASH_REMATCH[1]}
+    [ "$inner" -gt "$1" ] && inner=$1
+    line+="${rest%%"${BASH_REMATCH[0]}"*}fgalpha=\"$inner%\""
+    rest=${rest#*"${BASH_REMATCH[0]}"}
+  done
+  line+=$rest
+  printf '<span fgalpha="%s%%">%s</span>' "$1" "$line"
+}
+
+# Fades the caller's line (to 40%, see faded) unless needs_me says it needs
+# me (same arguments), setting the caller's todo (" :todo", else empty) for
+# its tags
 # Usage: attend <agent state> [reason...]
 attend() {
   if needs_me "$@"; then todo=' :todo'
-  else todo='' line="<span fgalpha=\"40%\">${line//fgalpha=\"[0-9][0-9]%\"/fgalpha=\"40%\"}</span>"; fi
+  else todo='' line=$(faded 40 "$line"); fi
 }
 
 # What needs me on one of my open pull requests (a merge-queue record),
@@ -937,15 +952,15 @@ review() {
     deletions="$deletions" author="$author" title="$title" threads="$threads" comments="$comments")
   line=$(row "${cells[@]}" tint="$tint")
   # My teams', CI green and no agent on it: faded for now, maybe lifted once
-  # all rows are in (see surface_team_reviews), its review face blue then. A
-  # step up each when small (XS, S) and when neglected (waiting for a day,
-  # nobody on it yet: no thread, no comment)
+  # all rows are in (see surface_team_reviews). A step up each when small
+  # (XS, S) and when neglected (waiting for a day, nobody on it yet: no
+  # thread, no comment)
   if [ "$in" = team ] && [ -z "${agents[$repo#$number]}" ] && [ "$ci" != FAILURE ] && [ "$ci" != PENDING ]; then
     local steps=0
     case $(pr_size "$additions" "$deletions") in XS | S) steps=$((steps + 1)) ;; esac
     [ "$waited" -ge 86400 ] && [ "${threads:-0}" -eq 0 ] && [ "${comments:-0}" -eq 0 ] && steps=$((steps + 1))
     team_steps[${#lines[@]}]=$steps
-    team_lines[${#lines[@]}]=$(row "${cells[@]}" tint="$blue")
+    team_lines[${#lines[@]}]=$line
   fi
   # Needs me: requested from me (first time or again: GitHub drops me from
   # the request once I review), its CI green (failing or pending: the
@@ -1023,7 +1038,7 @@ surface_team_reviews() {
   for i in "${!team_steps[@]}"; do
     level=$((base - team_steps[i]))
     [ "$level" -ge 0 ] || level=0
-    lines[i]="<span fgalpha=\"${team_fades[level]}%\">${team_lines[$i]}</span>"
+    lines[i]=$(faded "${team_fades[level]}" "${team_lines[$i]}")
   done
 }
 
