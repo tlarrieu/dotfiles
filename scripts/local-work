@@ -34,7 +34,12 @@
 #   agent     the session of the live agent working in its worktree,
 #             or -
 #   kept      yes: a stopped agent's worktree, kept for what it holds; else -
-#   time      its last commit (epoch)
+#   time      when it was last worked on (epoch): its newest commit of its
+#             own (on no remote branch for a detached worktree, past an
+#             agent's base commit; else not on the default branch), or its
+#             newest uncommitted change (the newest of its changed files),
+#             whichever is newer; - when it has neither (a branch just
+#             created: its tip is the default branch's)
 # Without repositories to watch, complains and exits 2, as the trackers do.
 
 assets=$(dirname "$(readlink -f "$0")")
@@ -101,8 +106,13 @@ squashed() {
 }
 
 rows=()
-# Usage: add <repo> <clone> <branch> <worktree> <upstream> <ahead> <changes> <time>
+# Usage: add <repo> <clone> <branch> <worktree> <upstream> <ahead> <changes> <commit time>
+# (<commit time>: its newest commit of its own, if any; the newest of its
+# uncommitted changes counts too, see changed_at)
 add() {
+  local time=$8 changed
+  [ "$4" != - ] && changed=$(changed_at "$4") && [ "$changed" -gt "${time:-0}" ] && time=$changed
+  set -- "$1" "$2" "$3" "$4" "$5" "$6" "$7" "${time:--}"
   local agent=${agent_in[$(basename "$4")]:--}
   [ "$4" = - ] && agent=-
   rows+=("$8"$'\t'"$1"$'\t'"$2"$'\t'"$3"$'\t'"$4"$'\t'"$5"$'\t'"$6"$'\t'"$7"$'\t'"$agent"$'\t'"${kept[$4]:--}"$'\t'"$8")
@@ -116,7 +126,9 @@ add() {
 # it refreshed back (when its lock is free, else it skips that), lest every
 # run pay the refresh again. A stale index takes seconds to refresh in a
 # large worktree, and agents' edits leave theirs stale. Not once the agent is
-# gone: rofi-github opens those for me to work in
+# gone: rofi-github opens those for me to work in. When they last changed
+# too: the newest modification time among the changed files (deleted ones
+# have none), stat'ed in the same go
 counts=$(mktemp -d)
 trap 'rm -rf "$counts"' EXIT
 declare -A count_file=()
@@ -128,11 +140,21 @@ count_changes() { # <worktree>...
     if [ -n "${agent_worktree[$where]}" ]; then
       case ${agent_state_in[$(basename "$where")]} in done | idle) locks=() ;; esac
     fi
-    git "${locks[@]}" -C "$where" status --porcelain 2>/dev/null | wc -l >"${count_file[$where]}" &
+    (
+      # Paths after their status (two letters, a space); a rename's (or
+      # copy's) old path follows it, on its own
+      git "${locks[@]}" -C "$where" status --porcelain -z 2>/dev/null | tr '\0' '\n' | awk '
+        skip { skip = 0; next }
+        { if (substr($0, 1, 2) ~ /[RC]/) skip = 1; print substr($0, 4) }' >"${count_file[$where]}.paths"
+      wc -l <"${count_file[$where]}.paths" >"${count_file[$where]}"
+      cd "$where" && xargs -r -d '\n' stat -c %Y -- <"${count_file[$where]}.paths" 2>/dev/null |
+        sort -n | tail -n1 >"${count_file[$where]}.at"
+    ) &
   done
   wait
 }
 changes() { cat "${count_file[$1]}" 2>/dev/null || echo 0; } # <worktree>
+changed_at() { local at; at=$(cat "${count_file[$1]}.at" 2>/dev/null) && [ -n "$at" ] && echo "$at"; } # <worktree>
 
 while read -r repo; do
   clone=$(github_clone "$repo") || continue
@@ -168,7 +190,7 @@ while read -r repo; do
 
   # (unit separators between fields: tabs are whitespace to read, which would
   # merge an empty upstream away)
-  while IFS=$'\x1f' read -r branch upstream track time; do
+  while IFS=$'\x1f' read -r branch upstream track; do
     [ "$branch" = "$default" ] && continue
     where=${checked_out[$branch]:--}
     if [ -z "$upstream" ]; then state=none
@@ -184,9 +206,12 @@ while read -r repo; do
     count=0
     [ "$where" != - ] && count=$(changes "$where")
     [ "$ahead" -gt 0 ] || [ "$count" -gt 0 ] || [ -n "${kept[$where]}" ] || pushed_unmerged || continue
+    # Its newest commit of its own: not the default branch's (its tip, as
+    # long as it has none)
+    time=$(git -C "$clone" log -1 --format=%ct "refs/heads/$branch" --not "refs/remotes/origin/$default" 2>/dev/null)
     add "$repo" "$clone" "$branch" "$where" "$state" "$ahead" "$count" "$time"
   done < <(git -C "$clone" for-each-ref refs/heads \
-    --format='%(refname:lstrip=2)%1f%(upstream)%1f%(upstream:track)%1f%(committerdate:unix)')
+    --format='%(refname:lstrip=2)%1f%(upstream)%1f%(upstream:track)')
 
   # (not counting an agent's base commit: not the agent's, and on a remote
   # branch, likely, just not one we track)
@@ -194,7 +219,8 @@ while read -r repo; do
     stray=$(git -C "$where" rev-list --count HEAD --not --branches --remotes ${base_of[$where]:+"${base_of[$where]}"})
     count=$(changes "$where")
     [ "$stray" -gt 0 ] || [ "$count" -gt 0 ] || [ -n "${kept[$where]}" ] || continue
-    add "$repo" "$clone" - "$where" none "$stray" "$count" "$(git -C "$where" log -1 --format=%ct)"
+    add "$repo" "$clone" - "$where" none "$stray" "$count" \
+      "$(git -C "$where" log -1 --format=%ct HEAD --not --branches --remotes ${base_of[$where]:+"${base_of[$where]}"})"
   done
   unset checked_out
 done < <(grep -vE '^\s*(#|$)' "$github_config")
