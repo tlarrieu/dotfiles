@@ -761,7 +761,7 @@ agent() {
     main="$(on_main "$home")")
   attend "$state"
   urls+=("$url") queues+=('') prs+=('') merges+=('') sessions+=("$session") dirs+=("$home") pushes+=('') tags+=(":agent$todo") homes+=("$home")
-  ats+=('') titles+=('')
+  ats+=('') titles+=('') pins+=("$(on_main "$home")") heads+=(yes)
   lines+=("$line")
 }
 
@@ -838,6 +838,7 @@ mine() {
   urls+=("$url") queues+=("$queue_url") prs+=("fix $repo $number") merges+=("$merge") homes+=("$h_clone")
   tags+=("$tag${agents[$repo#$number]:+ :agent}${h_repo:+ :local}${places[$repo#$number]:+ :local}${h_push:+ :unpushed}$todo")
   sessions+=("$([ -n "$h_state" ] && echo "$h_agent")") dirs+=("$h_dir") ats+=("$h_dir") titles+=("$title")
+  pins+=("$(on_main "$h_dir")") heads+=(yes)
   pushes+=("$h_push") lines+=("$line")
   add_places "$repo#$number"
 }
@@ -869,7 +870,7 @@ add_places() {
     attend "$state" "$([ "${ahead:-0}" -gt 0 ] && echo unpushed)" "$([ "${changes:-0}" -gt 0 ] && [ "$tended" != yes ] && echo changes)"
     urls+=("${urls[$parent]}") queues+=("${queues[$parent]}") prs+=("${prs[$parent]}") merges+=("${merges[$parent]}")
     sessions+=("$([ "$agent" != - ] && echo "$agent")") dirs+=("$([ "$worktree" != - ] && echo "$worktree")")
-    ats+=("$([ "$worktree" != - ] && echo "$worktree")") titles+=('')
+    ats+=("$([ "$worktree" != - ] && echo "$worktree")") titles+=('') pins+=("$(on_main "$worktree")") heads+=('')
     pushes+=("$push") homes+=("$clone")
     tags+=("$terms :local${push:+ :unpushed}${state:+ :agent}$todo")
     lines+=("$line")
@@ -900,7 +901,7 @@ local_row() {
   [ "$branch" != - ] && [ "$ahead" -gt 0 ] && push="$clone $branch $upstream $ahead"
   urls+=("$url") queues+=('') prs+=('') merges+=('') sessions+=("$([ "$agent" != - ] && echo "$agent")")
   dirs+=("$([ "$worktree" != - ] && echo "$worktree")") pushes+=("$push") homes+=("$clone")
-  ats+=('') titles+=('')
+  ats+=('') titles+=('') pins+=("$(on_main "$([ "$worktree" != - ] && echo "$worktree")")") heads+=(yes)
   line=$(row time="$(local_when)" project="$(local_name)" title="$title" \
     main="$(on_main "$([ "$worktree" != - ] && echo "$worktree")")" \
     work="$ahead $changes $tended" agent="$state")
@@ -943,7 +944,7 @@ review() {
   # No head branch to hold (none is told): its checkouts, its agents',
   # get rows of their own, under it (see add_places)
   urls+=("$url") queues+=('') prs+=("review $repo $number") merges+=('') pushes+=('') homes+=('')
-  sessions+=('') dirs+=('') ats+=('') titles+=("$title")
+  sessions+=('') dirs+=('') ats+=('') titles+=("$title") pins+=('') heads+=(yes)
   tags+=(":$([ "$in" = team ] && echo team || echo review)${agents[$repo#$number]:+ :agent}${places[$repo#$number]:+ :local}$todo")
   lines+=("$line")
   add_places "$repo#$number"
@@ -968,6 +969,33 @@ by_size() {
 # a pin before its title), else nothing
 # Usage: on_main <worktree>
 on_main() { [ -n "$main_checkout" ] && [ "$1" = "$main_checkout" ] && echo yes; return 0; }
+
+# Lists my main checkout's rows first (see pins), each with the rows under
+# it (see heads), then the others, in their order. Once all rows are in (and
+# lifted, see surface_team_reviews: it goes by row)
+main_first() {
+  local -a ahead=() behind=() group=()
+  local i pinned='' name
+  flush() {
+    if [ -n "$pinned" ]; then ahead+=("${group[@]}"); else behind+=("${group[@]}"); fi
+    group=() pinned=''
+  }
+  for i in "${!lines[@]}"; do
+    [ -n "${heads[$i]}" ] && [ ${#group[@]} -gt 0 ] && flush
+    group+=("$i")
+    [ -n "${pins[$i]}" ] && pinned=yes
+  done
+  [ ${#group[@]} -gt 0 ] && flush
+  [ ${#ahead[@]} -gt 0 ] || return 0
+  local -a order=("${ahead[@]}" "${behind[@]}") moved
+  for name in urls queues merges prs sessions dirs ats titles pushes homes tags lines pins heads; do
+    local -n rows_of=$name
+    moved=()
+    for i in "${order[@]}"; do moved+=("${rows_of[$i]}"); done
+    rows_of=("${moved[@]}")
+    unset -n rows_of
+  done
+}
 
 # Team reviews' fades, dimmest first: the last means nothing lifts them
 team_fades=(90 70 50 40)
@@ -1030,6 +1058,8 @@ while :; do
   homes=() # where Ctrl+s starts an agent, on a row with no pull request (an agent's worktree, local work's clone), else empty
   tags=()
   lines=()
+  pins=() # yes: my main checkout's row (see on_main), listed first (see main_first)
+  heads=() # yes: a row of its own (else a pull request's checkout, under its row: see add_places)
   team_steps=() team_lines=() # my teams' reviews to lift, by row (see review)
   now=$(date +%s)
   main_checkout=$(cat ~/.project 2>/dev/null)
@@ -1055,6 +1085,7 @@ while :; do
   group=deploying each_record mine <<<"$mine"
   group=deployed each_record mine <<<"$mine"
   surface_team_reviews
+  main_first
 
   if [ ${#lines[@]} -eq 0 ]; then
     notify-send --app-name=github GitHub "No agent, no open pull request, nothing lying here, nothing waiting on your review 🎉"
