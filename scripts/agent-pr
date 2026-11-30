@@ -40,7 +40,10 @@
 # rofi-github (Ctrl+f: --send; Ctrl+s: --prompt), rofi-search (cl fix|review <PR>)
 # and merge-queue's notifications.
 # The repository's clone: the one in ~/dev or ~/git whose origin it is.
-# Usage: agent-pr [--prompt <prompt> | --send] <fix|review> <owner/repo> <number>
+# With --in <dir>: in that checkout of mine (one of the pull request's, see
+# rofi-github), its agent the one working there, if any, whether it's on
+# its head branch or not.
+# Usage: agent-pr [--prompt <prompt> | --send] [--in <dir>] <fix|review> <owner/repo> <number>
 
 assets=$(dirname "$(readlink -f "$0")")
 # shellcheck source-path=SCRIPTDIR source=lib/github.sh
@@ -60,15 +63,22 @@ fail() {
 }
 spawning='' session=''
 
-own='' own_prompt='' send=''
-case $1 in
-  --prompt) own=yes own_prompt=$2; shift 2 ;;
-  --send) send=yes; shift ;;
-esac
+own='' own_prompt='' send='' at=''
+while :; do
+  case $1 in
+    --prompt) own=yes own_prompt=$2; shift 2 ;;
+    --send) send=yes; shift ;;
+    --in) at=$2; shift 2 ;;
+    *) break ;;
+  esac
+done
 task=$1 repo=$2 number=$3
 case $task in fix | review) ;; *) task='' ;; esac
 [ -n "$task" ] && [ -n "$repo" ] && [ -n "$number" ] \
-  || { echo "Usage: agent-pr [--prompt <prompt> | --send] <fix|review> <owner/repo> <number>" >&2; exit 2; }
+  || { echo "Usage: agent-pr [--prompt <prompt> | --send] [--in <dir>] <fix|review> <owner/repo> <number>" >&2; exit 2; }
+if [ -n "$at" ]; then
+  at=$(git -C "$at" rev-parse --show-toplevel 2>/dev/null) || { echo "agent-pr: not a checkout: $at" >&2; exit 2; }
+fi
 what="to $task"
 [ -n "$own" ] && what=on
 
@@ -85,7 +95,9 @@ flock 9
 # the end), only once its turn is over: typed in as it works (or asks), it
 # would queue up, or answer its question. Starting already (its agent not up
 # yet): say so
-session=$(pr_agent "$repo#$number")
+# (--in: the one working there only, see below)
+session=''
+[ -z "$at" ] && session=$(pr_agent "$repo#$number")
 [ -n "$session" ] && [ -z "$send" ] && [ -z "$own_prompt" ] && exec "$assets/agent-jump" "$session" 9>&-
 if [ -z "$session" ] && pr_spawning_now "$repo#$number"; then
   agents_notify "An agent ${what} $repo#$number is starting already: it shows in the panel once up"
@@ -104,6 +116,7 @@ if [ -n "$clone" ]; then
   [ -n "$branch" ] && checkout=$(git -C "$clone" worktree list --porcelain |
     awk -v ref="branch refs/heads/$branch" '/^worktree / { at = substr($0, 10) } $0 == ref { print at; exit }')
 fi
+[ -n "$at" ] && checkout=$at
 if [ -z "$session" ] && [ -n "$checkout" ]; then
   session=$(worktree_agent "$checkout")
   [ -n "$session" ] && [ -z "$send" ] && [ -z "$own_prompt" ] && exec "$assets/agent-jump" "$session" 9>&-
@@ -200,7 +213,8 @@ if [ "$task" = fix ]; then
   # pull request doesn't: then the agent asks me where to commit
   local_branch='' unusable=''
   if [ -n "$in_place" ]; then
-    local_branch=$branch
+    [ -n "$branch" ] && [ "$(git -C "$in_place" branch --show-current 2>/dev/null)" = "$branch" ] &&
+      local_branch=$branch
   elif [ -n "$session" ]; then
     # shellcheck disable=SC2154 # set by read_agent
     [ -n "$branch" ] && [ "$(git -C "$agent_root" branch --show-current 2>/dev/null)" = "$branch" ] &&
@@ -216,7 +230,7 @@ if [ "$task" = fix ]; then
   else
     unusable="the local $branch holds commits the pull request doesn't"
   fi
-  [ -n "$local_branch" ] || [ -n "$session" ] || [ -n "$unusable" ] || unusable="$branch could not be moved to its latest commit"
+  [ -n "$local_branch" ] || [ -n "$session" ] || [ -n "$in_place" ] || [ -n "$unusable" ] || unusable="$branch could not be moved to its latest commit"
   branch=${branch:-<its head branch, see gh pr view>} base=${base:-<its base branch, see gh pr view>}
 
   if { [ -n "$session" ] || [ -n "$in_place" ]; } && [ -n "$local_branch" ]; then
@@ -225,7 +239,7 @@ Your worktree is on $branch, the user's local copy of its head branch: make any
 commit there, and never create another branch.
 WHERE
     push="git push origin $branch"
-  elif [ -n "$session" ]; then
+  elif [ -n "$session" ] || [ -n "$in_place" ]; then
     read -r -d '' where <<WHERE
 Your worktree isn't on $branch, its head branch. Before your first commit, tell
 the user so, and ask them which branch to make it on.

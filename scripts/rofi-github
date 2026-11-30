@@ -3,7 +3,10 @@
 # agents on none of the rows below (find_loose_agents), my open pull requests
 # (merge-queue), local work none of them holds (local-work), those waiting on
 # my review (review-queue), then my teams', then mine with auto-merge on, queued, deploying,
-# deployed. Columns: see row (and faces for the glyphs). My teams' reviews
+# deployed. A pull request's row holds its head branch too (local work, its
+# agent, where it's checked out); its other checkouts (its agents' detached
+# worktrees) get rows of their own, right under it (see add_places). Columns:
+# see row (and faces for the glyphs). My teams' reviews
 # fade less the less needs me (see surface_team_reviews).
 # Usage: rofi-github [filter]  (prefilled search; rows also match invisible
 # tags: :open, :queued, :deploying, :deployed, :review, :team, :local, :unpushed,
@@ -95,6 +98,7 @@ measure_authors() {
   [ "$title_width" -ge "$min_title_width" ] || title_width=$min_title_width
 }
 thread_glyph='' comment_glyph='' # unresolved review threads, open review comments
+main_glyph='' # my main checkout's rows (see on_main)
 unpushed_glyph='󰄝' changes_glyph='󰴓' # local work: commits to push, uncommitted changes
 
 
@@ -163,7 +167,7 @@ row() {
   local arg
   for arg; do
     case ${arg%%=*} in
-      ci | review | time | number | additions | deletions | title | author | tint | auto | diff | threads | comments | work | italic | bold | agent | project)
+      ci | review | time | number | additions | deletions | title | author | tint | auto | diff | threads | comments | work | italic | main | child | agent | project)
         c[${arg%%=*}]=${arg#*=} ;;
       *) echo "row: unknown cell ${arg%%=*}" >&2 ;;
     esac
@@ -217,26 +221,27 @@ row() {
   # number with a project: "local" instead, the project goes before the title
   local middle
   middle=$(printf '%-*s' "$number_width" "${c[number]}")
+  # A checkout of a pull request (see place_row): under its number, a branch
   if [ -n "${c[project]}" ]; then
     middle="<span $dimmer>local</span>$(printf '%*s' $((number_width - 5)) '')"
+    [ -n "${c[child]}" ] && middle="$(printf '%*s' $((number_width - 1)) '')<span $dimmer>└</span>"
     title="${c[project]} — $title"
   fi
   local before
   # The indicators first (auto-merge, comments, threads, local work, the
   # agent), one space apart in one column, right-aligned: a \x1e after them
   # stands for the padding lining the faces up (see align_columns). Then the
-  # faces and number. The time, dimmer, right-aligned, after a \x1f standing
-  # for the padding lining all rows' times up (see align_columns); then the
-  # author, if any
-  local indicators='' indicator
+  # faces and number, then my main checkout's pin (a column of its own, 3
+  # cells wide as the faces, blank on the other rows). The time, dimmer,
+  # right-aligned, after a \x1f standing for the padding lining all rows'
+  # times up (see align_columns); then the author, if any
+  local indicators='' indicator main=' '
+  [ -n "${c[main]}" ] && main=$main_glyph
   for indicator in "$auto" "$comments" "$threads" "$work" "$agent"; do
     [ -n "$indicator" ] && indicators+="${indicators:+ }$indicator"
   done
-  before=$(printf '%s\x1e%s%s%s %s ' "$indicators" "$ci" "$review" "$glyph" "$middle")
-  local shown
-  shown=$(escape "$title")
-  [ -n "${c[bold]}" ] && shown="<b>$shown</b>"
-  line="$before$shown"$'\x1f'"<span $dimmer>$(printf '%*s' "$time_width" "${c[time]}")</span>$who"
+  before=$(printf '%s\x1e%s%s%s %s %s  ' "$indicators" "$ci" "$review" "$glyph" "$middle" "$main")
+  line="$before$(escape "$title")"$'\x1f'"<span $dimmer>$(printf '%*s' "$time_width" "${c[time]}")</span>$who"
   [ "${c[italic]}" = italic ] && line="<span style=\"italic\">$line</span>"
   printf '%s' "$line"
 }
@@ -313,19 +318,19 @@ confirm_queue() {
 # (<owner/repo>#<number>, see agent-pr), the one wanting me the most
 # when there are several; agent_states: each agent's
 # state, by session; agent_prs: the pull request each works on, by session;
-# agent_sessions: the session of the agent on each pull request (as agents).
+# agent_since: when the turn of each started, by session (see agent_when).
 # And agent_list: all of them (agent-list's records)
 # shellcheck disable=SC2154 # record fields, set by each_record
 find_agents() {
-  declare -gA agents=() agent_states=() agent_prs=() agent_sessions=()
+  declare -gA agents=() agent_states=() agent_prs=() agent_since=()
   agent_list=$("$assets/agent-list")
   rank_agent() {
-    agent_states[$session]=$state
+    agent_states[$session]=$state agent_since[$session]=$since
     [ "$pr" != - ] && [ -n "$pr" ] || return 0
     agent_prs[$session]=$pr
     local current=${agents[$pr]:-none}
     [ "${agent_wants[$state]:-0}" -gt "${agent_wants[$current]:-0}" ] || return 0
-    agents[$pr]=$state agent_sessions[$pr]=$session
+    agents[$pr]=$state
     return 0
   }
   each_record rank_agent <<<"$agent_list"
@@ -360,28 +365,23 @@ find_loose_agents() {
   each_record keep_loose <<<"$agent_list"
 }
 
-# Sets work_of and push_of, for the local work (local-work's records, $1) on
-# the head branch of one of my pull requests (merge-queue's records, $2), by
-# <owner/repo>#<branch>: its row's work cell (see row), and what Ctrl+o
-# pushes (see pushes, when there's something to). And pr_work, for the local
-# work of an agent on one of those pull requests, or on one waiting on my
-# review (review-queue's records, $3), elsewhere than on its head branch (a
-# detached worktree, as agent-pr falls back to), by
-# <owner/repo>#<number>: its row's work cell. For a review, its uncommitted
-# changes only (the commits it sits on are the pull request's, fetched by
-# ref: on no branch here). And local_work: the other records, which get rows
-# of their own. And branch_dirs: where each branch is checked out, by
-# <owner/repo>#<branch> (Enter's terminal, see dirs); branch_agents: the
-# agent working there, if any (as the agent on its pull request, see
-# agent-pr). My main checkout's branch is read as it is now ($main_checkout,
-# see on_main), over local-work's cache, which lags until refreshed (a
-# branch switch refreshes it, see config/git/hooks/post-checkout, but it
-# takes a while)
+# Sets heads_at: the head branch of each of my pull requests listed
+# (merge-queue's records, $2), by <owner/repo>#<number>, as local work
+# (local-work's records, $1; local_work's fields), checked out or not: its
+# row holds it. And places: the other checkouts of each pull request listed
+# (mine; those waiting on my review, review-queue's, $3), a record a line:
+# the worktrees of the agents on one (see agent_prs), off its head branch
+# (detached, mostly), clean ones too (none of local-work's). Each gets a
+# row of its own, under its pull request's (see add_places). And local_work:
+# the other records, which get rows of their own. My main checkout's branch
+# is read as it is now ($main_checkout, see on_main), over local-work's
+# cache, which lags until refreshed (a branch switch refreshes it, see
+# config/git/hooks/post-checkout, but it takes a while)
 # shellcheck disable=SC2154 # record fields, set by each_record (and read_agent)
 find_local_work() {
-  declare -gA work_of=() push_of=() pr_work=() branch_dirs=() branch_agents=()
-  local -A heads=() owned=() reviewed=()
-  local main_repo='' main_branch='' main_agent='' known
+  declare -gA places=() heads_at=()
+  local -A head_of=() branch_of=() listed=() placed=()
+  local main_repo='' main_branch='' main_agent='' known record
   if [ -n "$main_checkout" ]; then
     main_branch=$(git -C "$main_checkout" branch --show-current 2>/dev/null)
     main_repo=$(git -C "$main_checkout" remote get-url origin 2>/dev/null | sed -n 's#^.*github\.com[:/]\(.*\)$#\1#p')
@@ -395,12 +395,12 @@ find_local_work() {
     done
   fi
   list_head() {
-    owned[$repo#$number]=1
-    [ -n "$branch" ] && [ "$branch" != - ] && heads[$repo#$branch]=1
+    listed[$repo#$number]=1
+    [ -n "$branch" ] && [ "$branch" != - ] && head_of[$repo#$branch]=$repo#$number branch_of[$repo#$number]=$branch
     return 0
   }
   each_record list_head <<<"$2"
-  list_reviewed() { reviewed[$repo#$number]=1; }
+  list_reviewed() { listed[$repo#$number]=1; }
   each_record list_reviewed <<<"$3"
   local_work=$(head -n1 <<<"$1")
   sort_work() {
@@ -413,32 +413,50 @@ find_local_work() {
     elif [ -n "$main_branch" ] && [ "${repo,,}" = "${main_repo,,}" ] && [ "$branch" = "$main_branch" ]; then
       worktree=$main_checkout agent=${main_agent:--}
     fi
-    [ "$branch" != - ] && [ "$worktree" != - ] && branch_dirs[$repo#$branch]=$worktree
-    [ "$branch" != - ] && [ "$worktree" != - ] && [ "$agent" != - ] && branch_agents[$repo#$branch]=$agent
-    local pr=${agent_prs[$agent]}
-    if [ "$branch" != - ] && [ -n "${heads[$repo#$branch]}" ]; then
-      work_of[$repo#$branch]="$ahead $changes $([ "$agent" != - ] && echo yes || echo -)"
-      [ "$ahead" -gt 0 ] && push_of[$repo#$branch]="$clone $branch $upstream $ahead"
-    elif [ "$agent" != - ] && [ -n "$pr" ] && [ -n "${owned[$pr]}" ]; then
-      pr_work[$pr]="$ahead $changes yes"
-    elif [ "$agent" != - ] && [ -n "$pr" ] && [ -n "${reviewed[$pr]}" ]; then
-      [ "$changes" -gt 0 ] && pr_work[$pr]="0 $changes yes"
+    record="$repo"$'\t'"$clone"$'\t'"$branch"$'\t'"$worktree"$'\t'"$upstream"$'\t'"$ahead"$'\t'"$changes"$'\t'"$agent"$'\t'"$kept"$'\t'"$time"
+    local pr=''
+    [ "$branch" != - ] && pr=${head_of[$repo#$branch]}
+    if [ -n "$pr" ]; then
+      heads_at[$pr]=$record
+    elif [ "$agent" != - ] && [ -n "${listed[${agent_prs[$agent]}]}" ]; then
+      pr=${agent_prs[$agent]}
+      places[$pr]+="$record"$'\n'
     else
-      local_work+=$'\n'"$repo"$'\t'"$clone"$'\t'"$branch"$'\t'"$worktree"$'\t'"$upstream"$'\t'"$ahead"$'\t'"$changes"$'\t'"$agent"$'\t'"$kept"$'\t'"$time"
+      local_work+=$'\n'"$record"
+      return 0
     fi
+    [ "$agent" != - ] && placed[$agent]=1
+    [ "$worktree" != - ] && placed[$worktree]=1
     return 0
   }
   each_record sort_work <<<"$1"
-  # Not in local-work's cache (a branch just created, the default one): there
-  # all the same, for the pull request it's the head branch of
-  if [ -n "$main_branch" ] && [ -n "$main_repo" ]; then
-    local head
-    for head in "${!heads[@]}"; do
-      [ "${head,,}" = "${main_repo,,}#${main_branch,,}" ] || continue
-      branch_dirs[$head]=$main_checkout
-      [ -n "$main_agent" ] && branch_agents[$head]=$main_agent
-    done
+  # Not in local-work's cache (a branch just created): my main checkout all
+  # the same, for the pull request it's on the head branch of
+  local pr=${head_of[$main_repo#$main_branch]}
+  if [ -n "$main_branch" ] && [ -n "$pr" ] && [ -z "${placed[$main_checkout]}" ]; then
+    heads_at[$pr]="$main_repo"$'\t'"$main_checkout"$'\t'"$main_branch"$'\t'"$main_checkout"$'\t'-$'\t'0$'\t'0$'\t'"${main_agent:--}"$'\t'-$'\t'-
+    placed[$main_checkout]=1
+    [ -n "$main_agent" ] && placed[$main_agent]=1
   fi
+  # The agents on one, in a worktree none of local-work's records holds: its
+  # head branch's (checked out there), else one of its other checkouts
+  local "${agent_fields[@]/#/on_}" common on_branch
+  for known in "${!agent_prs[@]}"; do
+    pr=${agent_prs[$known]}
+    [ -n "${listed[$pr]}" ] && [ -z "${placed[$known]}" ] || continue
+    read_agent "$agents_dir/$known" on_
+    [ -d "$on_root" ] && [ -z "${placed[$on_root]}" ] || continue
+    common=$(git -C "$on_root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
+    on_branch=$(git -C "$on_root" branch --show-current 2>/dev/null)
+    record="${pr%#*}"$'\t'"$(dirname "$common")"$'\t'"${on_branch:--}"$'\t'"$on_root"$'\t'-$'\t'0$'\t'0$'\t'"$known"$'\t'-$'\t'-
+    if [ -n "$on_branch" ] && [ "$on_branch" = "${branch_of[$pr]}" ] && [ -z "${heads_at[$pr]}" ]; then
+      heads_at[$pr]=$record
+    else
+      places[$pr]+="$record"$'\n'
+    fi
+    placed[$on_root]=1 placed[$known]=1
+  done
+  return 0
 }
 
 # Projects' short names: the second word of ~/.config/agents/projects'
@@ -650,6 +668,9 @@ measure_columns() {
     when=$(agent_when); [ ${#when} -gt "$time_width" ] && time_width=${#when}
   }
   each_record widest_agent <<<"$3"
+  # Its checkouts' (see add_places): their agent's turn
+  widest_turn() { when=$(agent_when); [ ${#when} -gt "$time_width" ] && time_width=${#when}; return 0; }
+  each_record widest_turn <<<"$agent_list"
   widest_local() {
     local_room
     when=$(span $((now - time))); [ ${#when} -gt "$time_width" ] && time_width=${#when}
@@ -715,9 +736,10 @@ agent() {
   home=$(read_agent "$agents_dir/$session" agent_; [ "$agent_root" != - ] && echo "$agent_root")
   local todo line
   line=$(row time="$(agent_when)" project="$(short_name "$project")" title="${title:-new session}" agent="$state" \
-    bold="$(on_main "$home")")
+    main="$(on_main "$home")")
   attend "$state"
   urls+=("$url") queues+=('') prs+=('') merges+=('') sessions+=("$session") dirs+=("$home") pushes+=('') tags+=(":agent$todo") homes+=("$home")
+  ats+=('') titles+=('')
   lines+=("$line")
 }
 
@@ -750,10 +772,22 @@ mine() {
   # only, as the merge and the agent want the review itself
   face=$review
   [ "$state" = UNKNOWN ] && face=UNKNOWN italic=italic
+  # Its head branch, as local work (see heads_at): checked out (where Enter
+  # goes, the pin when in my main checkout), its agent, what's to push
+  # (deployed: nothing, squashed, its commits are on no remote branch)
+  local h_repo h_clone h_branch h_worktree h_upstream h_ahead h_changes h_agent
+  local h_state='' h_work='' h_push='' h_dir=''
+  IFS=$'\t' read -r h_repo h_clone h_branch h_worktree h_upstream h_ahead h_changes h_agent _ <<<"${heads_at[$repo#$number]}"
+  if [ -n "$h_repo" ]; then
+    [ "$h_agent" != - ] && h_state=${agent_states[$h_agent]}
+    h_work="$h_ahead $h_changes $([ -n "$h_state" ] && echo yes || echo -)"
+    [ "$h_worktree" != - ] && h_dir=$h_worktree
+    [ "$h_ahead" -gt 0 ] && h_push="$h_clone $h_branch $h_upstream $h_ahead"
+    case $in in deploying | deployed) h_push='' ;; esac
+  fi
   line=$(row ci="$ci" review="$face" time="$when" number="$number" additions="$additions" deletions="$deletions" \
-    bold="$(on_main "${branch_dirs[$repo#$branch]}" "${agent_sessions[$repo#$number]:-${branch_agents[$repo#$branch]}}")" \
     title="$title" auto="$auto" diff="$diff" threads="$threads" comments="$comments" italic="$italic" \
-    work="${work_of[$repo#$branch]:-${pr_work[$repo#$number]}}" agent="${agents[$repo#$number]}")
+    main="$(on_main "$h_dir")" work="$h_work" agent="$h_state")
   # Open ones (auto-merge on too) need me when blocked on me (see
   # open_reasons); queued ones, when their merge group fails (about to be
   # kicked out: back to open then); merged ones never
@@ -774,13 +808,51 @@ mine() {
       else merge="$repo $number page"; fi ;;
     queued) merge="$repo $number in" ;;
   esac
-  # Deployed: nothing left to push (squashed, its commits are on no remote
-  # branch)
-  local push=${push_of[$repo#$branch]}
-  case $in in deploying | deployed) push='' ;; esac
-  urls+=("$url") queues+=("$queue_url") prs+=("fix $repo $number") merges+=("$merge") homes+=('')
-  tags+=("$tag${agents[$repo#$number]:+ :agent}${work_of[$repo#$branch]:+ :local}${pr_work[$repo#$number]:+ :local}${push:+ :unpushed}$todo") sessions+=("${agent_sessions[$repo#$number]:-${branch_agents[$repo#$branch]}}") pushes+=("$push") lines+=("$line")
-  dirs+=("${branch_dirs[$repo#$branch]}")
+  # Its head branch's checkout: Ctrl+f and Ctrl+s go there (see agent-pr
+  # --in). Its other checkouts get rows of their own, under it (see
+  # add_places)
+  urls+=("$url") queues+=("$queue_url") prs+=("fix $repo $number") merges+=("$merge") homes+=("$h_clone")
+  tags+=("$tag${agents[$repo#$number]:+ :agent}${h_repo:+ :local}${places[$repo#$number]:+ :local}${h_push:+ :unpushed}$todo")
+  sessions+=("$([ -n "$h_state" ] && echo "$h_agent")") dirs+=("$h_dir") ats+=("$h_dir") titles+=("$title")
+  pushes+=("$h_push") lines+=("$line")
+  add_places "$repo#$number"
+}
+
+# Adds the rows of pull request <owner/repo>#<number>'s other checkouts (see
+# places), under its own (just added, as the last row): the worktrees of
+# agents on it, off its head branch, each with its local work and agent, as local
+# work's rows. They act as theirs (Enter: the agent there, else a terminal;
+# Ctrl+s: a prompt for it, else a new one there; Ctrl+f: the task, there,
+# see agent-pr --in; Ctrl+o: push its branch), and as the pull request's for
+# the rest (Ctrl+Enter, Ctrl+q, Ctrl+m). Its search terms too, so that a
+# search keeps them under it
+# Usage: add_places <owner/repo>#<number>
+add_places() {
+  local parent=$((${#lines[@]} - 1)) repo clone branch worktree upstream ahead changes agent kept time
+  local title state tended line todo push when terms
+  terms="${tags[$parent]// :todo/} #${1##*#} ${titles[$parent]}"
+  while IFS=$'\t' read -r repo clone branch worktree upstream ahead changes agent kept time; do
+    [ -n "$repo" ] || continue
+    if [ "$branch" = - ]; then title='detached HEAD'; else title=$branch; fi
+    [ "$branch" != - ] && [ "$upstream" = none ] && title+=' (never pushed)'
+    [ "$worktree" = - ] && title+=' (checked out nowhere)'
+    [ "$kept" = yes ] && title+=" (a stopped agent's, kept)"
+    state='' tended=- push='' when=''
+    if [ "$agent" != - ]; then
+      state=${agent_states[$agent]} tended=yes
+      when=$(state=$state since=${agent_since[$agent]} agent_when)
+    fi
+    [ "$branch" != - ] && [ "$ahead" -gt 0 ] && push="$clone $branch $upstream $ahead"
+    line=$(row child=yes time="$when" project="$(local_name)" title="$title" \
+      main="$(on_main "$worktree")" work="$ahead $changes $tended" agent="$state")
+    attend "$state" "$([ "${ahead:-0}" -gt 0 ] && echo unpushed)" "$([ "${changes:-0}" -gt 0 ] && [ "$tended" != yes ] && echo changes)"
+    urls+=("${urls[$parent]}") queues+=("${queues[$parent]}") prs+=("${prs[$parent]}") merges+=("${merges[$parent]}")
+    sessions+=("$([ "$agent" != - ] && echo "$agent")") dirs+=("$([ "$worktree" != - ] && echo "$worktree")")
+    ats+=("$([ "$worktree" != - ] && echo "$worktree")") titles+=('')
+    pushes+=("$push") homes+=("$clone")
+    tags+=("$terms :local${push:+ :unpushed}${state:+ :agent}$todo")
+    lines+=("$line")
+  done <<<"${places[$1]}"
 }
 
 # Adds local work no pull request of mine holds (a local-work record, see
@@ -807,8 +879,9 @@ local_row() {
   [ "$branch" != - ] && [ "$ahead" -gt 0 ] && push="$clone $branch $upstream $ahead"
   urls+=("$url") queues+=('') prs+=('') merges+=('') sessions+=("$([ "$agent" != - ] && echo "$agent")")
   dirs+=("$([ "$worktree" != - ] && echo "$worktree")") pushes+=("$push") homes+=("$clone")
+  ats+=('') titles+=('')
   line=$(row time="$(span $((now - time)))" project="$(local_name)" title="$title" \
-    bold="$(on_main "$([ "$worktree" != - ] && echo "$worktree")")" \
+    main="$(on_main "$([ "$worktree" != - ] && echo "$worktree")")" \
     work="$ahead $changes $tended" agent="$state")
   # Needs me: commits to push, or changes no agent tends
   attend "$state" "$([ "${ahead:-0}" -gt 0 ] && echo unpushed)" "$([ "${changes:-0}" -gt 0 ] && [ "$tended" != yes ] && echo changes)"
@@ -829,9 +902,7 @@ review() {
   elif [ "$waited" -ge 86400 ]; then tint=$red
   elif [ "$waited" -ge 14400 ]; then tint=$yellow; fi
   local cells=(ci="$ci" review=REVIEW_REQUIRED time="$(review_when)" number="$number" additions="$additions"
-    deletions="$deletions" author="$author" title="$title" threads="$threads" comments="$comments"
-    work="${pr_work[$repo#$number]}" agent="${agents[$repo#$number]}"
-    bold="$(on_main '' "${agent_sessions[$repo#$number]}")")
+    deletions="$deletions" author="$author" title="$title" threads="$threads" comments="$comments")
   line=$(row "${cells[@]}" tint="$tint")
   # My teams', CI green and no agent on it: faded for now, maybe lifted once
   # all rows are in (see surface_team_reviews), its review face blue then. A
@@ -848,10 +919,13 @@ review() {
   # the request once I review), its CI green (failing or pending: the
   # author's turn first). My teams': never
   attend "${agents[$repo#$number]}" "$([ "$in" = mine ] && [ "$ci" != FAILURE ] && [ "$ci" != PENDING ] && echo requested)"
-  urls+=("$url") queues+=('') prs+=("review $repo $number") merges+=('') sessions+=("${agent_sessions[$repo#$number]}") pushes+=('') homes+=('')
-  dirs+=('')
-  tags+=(":$([ "$in" = team ] && echo team || echo review)${agents[$repo#$number]:+ :agent}${pr_work[$repo#$number]:+ :local}$todo")
+  # No head branch to hold (none is told): its checkouts, its agents',
+  # get rows of their own, under it (see add_places)
+  urls+=("$url") queues+=('') prs+=("review $repo $number") merges+=('') pushes+=('') homes+=('')
+  sessions+=('') dirs+=('') ats+=('') titles+=("$title")
+  tags+=(":$([ "$in" = team ] && echo team || echo review)${agents[$repo#$number]:+ :agent}${places[$repo#$number]:+ :local}$todo")
   lines+=("$line")
+  add_places "$repo#$number"
 }
 
 # Records (see lib/records.sh) smallest first by size (see pr_size: XS, S,
@@ -868,18 +942,11 @@ by_size() {
     sort -t$'\t' -k1,1n -k2,2n | cut -f3-
 }
 
-# Whether a row is my main checkout's (the current project's, see ~/.project:
-# where super+x's dev window works): its worktree, else the one of the agent
-# on it. Prints yes (row's bold cell), else nothing
-# Usage: on_main <worktree> [session]
-# shellcheck disable=SC2154 # agent_root: set by read_agent
-on_main() {
-  local root=$1
-  [ -n "$main_checkout" ] || return 0
-  [ -z "$root" ] && [ -n "$2" ] && root=$(read_agent "$agents_dir/$2" agent_; echo "$agent_root")
-  [ "$root" = "$main_checkout" ] && echo yes
-  return 0
-}
+# Whether a worktree is my main checkout (the current project's, see
+# ~/.project: where super+x's dev window works). Prints yes (row's main cell:
+# a pin before its title), else nothing
+# Usage: on_main <worktree>
+on_main() { [ -n "$main_checkout" ] && [ "$1" = "$main_checkout" ] && echo yes; return 0; }
 
 # Team reviews' fades, dimmest first: the last means nothing lifts them
 team_fades=(90 70 50 40)
@@ -936,6 +1003,8 @@ while :; do
   prs=() # <agent task> <repo> <number>
   sessions=() # the agent on it (an agent's row, local work's, a pull request's), else empty
   dirs=() # the worktree Enter opens a terminal in, else empty (see the usage)
+  ats=() # where a pull request's agent works (agent-pr --in): its head branch's checkout (its row), its other ones' (theirs, see add_places), else empty
+  titles=() # a pull request's row: its title (its checkouts' search terms)
   pushes=() # <clone> <branch> <upstream> <commits> to push (Ctrl+o), else empty
   homes=() # where Ctrl+s starts an agent, on a row with no pull request (an agent's worktree, local work's clone), else empty
   tags=()
@@ -1028,7 +1097,9 @@ while :; do
         # The agent on it, if any, gets the prompt (once its turn is over,
         # else a warning); nothing to fix: says so (see agent-pr --send)
         read -r pr_task pr_repo pr_number <<<"${prs[$choice]}"
-        [ -n "$pr_task" ] && exec "$assets/agent-pr" --send "$pr_task" "$pr_repo" "$pr_number"
+        # A checkout's row: there (see agent-pr --in)
+        at=(${ats[$choice]:+--in "${ats[$choice]}"})
+        [ -n "$pr_task" ] && exec "$assets/agent-pr" --send "${at[@]}" "$pr_task" "$pr_repo" "$pr_number"
         notify-send --app-name=github GitHub "No pull request to fix or review there (Ctrl+s: prompt an agent)"
       fi ;;
     13)
@@ -1077,6 +1148,10 @@ while :; do
       if [ -n "$choice" ]; then
         read -r pr_task pr_repo pr_number <<<"${prs[$choice]}"
         session=${sessions[$choice]}
+        # Checked out: there (see agent-pr --in); else the agent on it,
+        # wherever it works
+        at=(${ats[$choice]:+--in "${ats[$choice]}"})
+        [ -z "$session" ] && [ -n "$pr_task" ] && [ -z "${ats[$choice]}" ] && session=$(pr_agent "$pr_repo#$pr_number")
         if [ -n "$session" ]; then
           read_agent "$agents_dir/$session" agent_
           # shellcheck disable=SC2154 # set by read_agent
@@ -1095,7 +1170,7 @@ while :; do
                 { agent_notify "$session" "$agent_harness" critical "$(harness_brand "$agent_harness" label)" \
                   "Your prompt not sent to the agent: can't reach its terminal"; exit 1; }
               exec "$assets/agent-jump" "$session" ;;
-            3) exec "$assets/agent-pr" --send "$pr_task" "$pr_repo" "$pr_number" ;;
+            3) exec "$assets/agent-pr" --send "${at[@]}" "$pr_task" "$pr_repo" "$pr_number" ;;
             *) exit 0 ;;
           esac
         fi
@@ -1107,8 +1182,8 @@ while :; do
           # Ctrl+f there: the agent Ctrl+f starts, on its own task
           first=$(ask_prompt "First prompt for an agent on <b>$(escape "$pr_repo#$pr_number")</b>" "$pr_task" "${dirs[$choice]:-$(github_clone "$pr_repo")}")
           case $? in
-            0) exec "$assets/agent-pr" --prompt "$first" "$pr_task" "$pr_repo" "$pr_number" ;;
-            3) exec "$assets/agent-pr" "$pr_task" "$pr_repo" "$pr_number" ;;
+            0) exec "$assets/agent-pr" --prompt "$first" "${at[@]}" "$pr_task" "$pr_repo" "$pr_number" ;;
+            3) exec "$assets/agent-pr" "${at[@]}" "$pr_task" "$pr_repo" "$pr_number" ;;
             *) exit 0 ;;
           esac
         elif [ -d "${dirs[$choice]}" ]; then
