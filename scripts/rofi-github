@@ -47,7 +47,7 @@ filter=$1
 declare -A styles=(
   [SUCCESS]="color=\"$green\"" [FAILURE]="color=\"$red\"" [PENDING]="color=\"$blue\""
   [CONFLICT]="color=\"$red\"" [DRAFT]=$dim [CHANGES_REQUESTED]="color=\"$yellow\""
-  [APPROVED]="color=\"$green\"" [APPROVED_ELSEWHERE]=$dim [BOT_REVIEWING]="color=\"$blue\"" [BOT_REVIEW_FAILED]="color=\"$red\"" [REVIEW_REQUIRED]=$dim [NO_REVIEWER]="color=\"$yellow\"" [NO_TEAM]="color=\"$yellow\"" [UNKNOWN]="color=\"$blue\"" [QUEUED]=$dim
+  [APPROVED]="color=\"$green\"" [APPROVED_ELSEWHERE]=$dim [BOT_REVIEWING]="color=\"$blue\"" [BOT_REVIEW_FAILED]="color=\"$red\"" [REVIEW_REQUIRED]=$dim [NO_REVIEWER]="color=\"$yellow\"" [NO_TEAM]="color=\"$yellow\"" [UNKNOWN]="color=\"$blue\"" [QUEUED]=$dim [NO_PR]=$dim
   [MERGED]="color=\"$magenta\"" [DEPLOYING]="color=\"$blue\"" [DEPLOYED]="color=\"$green\""
 )
 
@@ -66,6 +66,7 @@ declare -A faces=(
   [APPROVED_ELSEWHERE]='󰔓' # approved, by none of my teams (see merge-queue's team_approved)
   [REVIEW_REQUIRED]='󰈈'
   [NO_TEAM]='󰭙' # none of my teams asked to review it (see merge-queue's teams)
+  [NO_PR]='' # local work: its branch is on GitHub, no pull request of mine holds it
   [NO_REVIEWER]='󰈉' # bots review it, no human
   [UNKNOWN]='󰔟' # mergeability: GitHub hasn't worked it out yet
   # Merge queue
@@ -917,17 +918,18 @@ url_path() {
 
 # shellcheck disable=SC2154 # record fields, set by each_record
 local_row() {
-  local title state='' url='' push='' tended=- line todo
+  local title state='' url='' push='' tended=- line todo face=''
   if [ "$branch" = - ]; then title='detached HEAD'; else title=$branch; fi
   [ "$branch" != - ] && [ "$upstream" = none ] && title+=' (never pushed)'
   [ "$kept" = yes ] && title+=" (a stopped agent's, kept)"
   if [ "$agent" != - ]; then state=${agent_states[$agent]} tended=yes; fi
-  [ "$branch" != - ] && [ "$upstream" = yes ] && url="https://github.com/$repo/compare/$(url_path "$branch")?expand=1"
+  # Pushed: a pull request to open (its face says so)
+  [ "$branch" != - ] && [ "$upstream" = yes ] && url="https://github.com/$repo/compare/$(url_path "$branch")?expand=1" face=NO_PR
   [ "$branch" != - ] && [ "$ahead" -gt 0 ] && push="$clone $branch $upstream $ahead"
   urls+=("$url") queues+=('') prs+=('') merges+=('') sessions+=("$([ "$agent" != - ] && echo "$agent")")
   dirs+=("$([ "$worktree" != - ] && echo "$worktree")") pushes+=("$push") homes+=("$clone")
   ats+=('') titles+=('') pins+=("$(on_main "$([ "$worktree" != - ] && echo "$worktree")")") heads+=(yes)
-  line=$(row time="$(local_when)" project="$(local_name)" title="$title" \
+  line=$(row review="$face" time="$(local_when)" project="$(local_name)" title="$title" \
     main="$(on_main "$([ "$worktree" != - ] && echo "$worktree")")" \
     work="$ahead $changes $tended" agent="$state")
   # Needs me: commits to push, or changes no agent tends
