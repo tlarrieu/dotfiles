@@ -42,6 +42,8 @@ return require('widgets.counter').make({
         local urgency = urgencies[pull_request.state] or 'waiting'
         -- None of my teams asked to review it (merge-queue's teams): mine to fix
         if pull_request.teams == 'no' and urgency == 'waiting' then urgency = 'mine' end
+        -- Approved, by none of my teams (merge-queue's team_approved): waiting on them
+        if pull_request.team_approved == 'no' and urgency == 'ready' then urgency = 'waiting' end
         -- Ready with auto-merge on: GitHub enqueues it, nothing for me to do
         found[(urgency == 'ready' and pull_request.auto == 'auto') and 'waiting' or urgency] = true
       end

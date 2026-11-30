@@ -163,7 +163,7 @@ CI_FIELDS
 reviewThreads(first: 100) { nodes { isResolved } }
 COMMENTS_FIELDS
 reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { combinedSlug } } } }
-latestReviews(first: 50) { nodes { author { __typename login } } }
+latestReviews(first: 50) { nodes { state author { __typename login } onBehalfOf(first: 10) { nodes { combinedSlug } } } }
 timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], first: 100) {
   nodes { ... on ReviewRequestedEvent { requestedReviewer { ... on Team { combinedSlug } } } }
 }
@@ -197,10 +197,13 @@ GRAPHQL
 # of the teams in $review_teams was ever asked to review it (a team's
 # request goes once one of its members reviews: its timeline still tells),
 # yes when one was, - otherwise (or when no team is listed).
+# Team approved: an approved one's (review APPROVED), yes when one of those
+# teams approved it (a review on its behalf: given while it was asked, by
+# one of its members), else no; - otherwise (or when no team is listed).
 selection=${selection//CI_FIELDS/$github_ci_query}
 selection=${selection//CI_ROLLUP/$github_ci_rollup}
 selection=${selection//COMMENTS_FIELDS/$github_comments_query}
-fields=(kind repo number position state time additions deletions auto url queue_url title enqueued_at ci review threads comments branch queue_ci queue_commit head teams)
+fields=(kind repo number position state time additions deletions auto url queue_url title enqueued_at ci review threads comments branch queue_ci queue_commit head teams team_approved)
 # The teams of mine to ask for a review, one of them at least (see Teams):
 # owner/slug, one per line
 review_teams_file="${XDG_CONFIG_HOME:-$HOME/.config}/github/review-teams"
@@ -248,6 +251,10 @@ program='
           branch: .headRefName, head: .headRefOid,
           teams: (if ($teams | length) == 0 or .isDraft or .mergeQueueEntry then "-"
                   elif $team then "yes" else "no" end),
+          team_approved: (if ($teams | length) == 0 or .reviewDecision != "APPROVED" then "-"
+                          elif [.latestReviews.nodes[] | select(.state == "APPROVED") | .onBehalfOf.nodes[]?.combinedSlug
+                                | ascii_downcase] | any(IN($teams[] | ascii_downcase)) then "yes"
+                          else "no" end),
           queue_url: "https://github.com/\(.repository.nameWithOwner)/queue/\(.baseRefName)",
           title: (.title | gsub("[\t\n]"; " ")) } as $pr
       | if .mergeQueueEntry then
@@ -334,6 +341,7 @@ pull_request() {
 
   if [ "$kind" = ready ]; then
     [ "$auto" = auto ] && return # GitHub enqueues it by itself
+    [ "$team_approved" = no ] && return # my teams' review still to come (told once they approve)
     keys+=("$repo#$number:ready")
     once "$repo#$number:ready" && notify normal "Ready to enqueue" "$title"$'\n'"$repo#$number" "$url"
     return

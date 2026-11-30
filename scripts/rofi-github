@@ -47,7 +47,7 @@ filter=$1
 declare -A styles=(
   [SUCCESS]="color=\"$green\"" [FAILURE]="color=\"$red\"" [PENDING]="color=\"$blue\""
   [CONFLICT]="color=\"$red\"" [DRAFT]=$dim [CHANGES_REQUESTED]="color=\"$yellow\""
-  [APPROVED]="color=\"$green\"" [BOT_REVIEWING]="color=\"$blue\"" [BOT_REVIEW_FAILED]="color=\"$red\"" [REVIEW_REQUIRED]=$dim [NO_REVIEWER]="color=\"$yellow\"" [NO_TEAM]="color=\"$yellow\"" [UNKNOWN]="color=\"$blue\"" [QUEUED]=$dim
+  [APPROVED]="color=\"$green\"" [APPROVED_ELSEWHERE]=$dim [BOT_REVIEWING]="color=\"$blue\"" [BOT_REVIEW_FAILED]="color=\"$red\"" [REVIEW_REQUIRED]=$dim [NO_REVIEWER]="color=\"$yellow\"" [NO_TEAM]="color=\"$yellow\"" [UNKNOWN]="color=\"$blue\"" [QUEUED]=$dim
   [MERGED]="color=\"$magenta\"" [DEPLOYING]="color=\"$blue\"" [DEPLOYED]="color=\"$green\""
 )
 
@@ -63,6 +63,7 @@ declare -A faces=(
   [BOT_REVIEWING]=''
   [BOT_REVIEW_FAILED]=''
   [APPROVED]='󰔓'
+  [APPROVED_ELSEWHERE]='󰔓' # approved, by none of my teams (see merge-queue's team_approved)
   [REVIEW_REQUIRED]='󰈈'
   [NO_TEAM]='󰭙' # none of my teams asked to review it (see merge-queue's teams)
   [NO_REVIEWER]='󰈉' # bots review it, no human
@@ -721,18 +722,21 @@ needs_me() {
 }
 
 # Fades the caller's line unless needs_me says it needs me (same arguments),
-# setting the caller's todo (" :todo", else empty) for its tags
+# setting the caller's todo (" :todo", else empty) for its tags. All of it to
+# 40%, its own fades too: Pango's fgalpha doesn't compound, an inner one
+# would replace it (a dim glyph, at 60%, brighter than the rest)
 # Usage: attend <agent state> [reason...]
 attend() {
   if needs_me "$@"; then todo=' :todo'
-  else todo='' line="<span fgalpha=\"40%\">$line</span>"; fi
+  else todo='' line="<span fgalpha=\"40%\">${line//fgalpha=\"[0-9][0-9]%\"/fgalpha=\"40%\"}</span>"; fi
 }
 
 # What needs me on one of my open pull requests (a merge-queue record),
 # auto-merge on or not: failing CI, feedback (changes requested, unresolved
 # threads, open comments), conflicts, a draft to finish, no human reviewer,
 # none of my teams asked to review it (see merge-queue's teams); and,
-# without auto-merge (it would do it), being ready to queue. One word
+# without auto-merge (it would do it), being ready to queue (unless none of
+# my teams approved it, see merge-queue's team_approved: I wait on them). One word
 # each
 # shellcheck disable=SC2154 # record fields, set by each_record
 open_reasons() {
@@ -742,7 +746,7 @@ open_reasons() {
   case $state in CHANGES_REQUESTED) echo feedback ;; CONFLICT) echo conflict ;; DRAFT) echo draft ;; NO_REVIEWER) echo reviewer ;; esac
   [ "${threads:-0}" -gt 0 ] 2>/dev/null && echo threads
   [ "${comments:-0}" -gt 0 ] 2>/dev/null && echo comments
-  [ "$kind" = ready ] && [ "$auto" != auto ] && echo ready
+  [ "$kind" = ready ] && [ "$auto" != auto ] && [ "$team_approved" != no ] && echo ready
   [ "$teams" = no ] && echo team
   return 0
 }
@@ -799,6 +803,8 @@ mine() {
   face=$review
   # Awaiting a review, but none of my teams was asked to: likely an oversight
   [ "$teams" = no ] && [ "$review" = REVIEW_REQUIRED ] && face=NO_TEAM
+  # Approved, but by none of my teams: theirs still to come, likely
+  [ "$team_approved" = no ] && [ "$review" = APPROVED ] && face=APPROVED_ELSEWHERE
   [ "$state" = UNKNOWN ] && face=UNKNOWN italic=italic
   # Its head branch, as local work (see heads_at): checked out (where Enter
   # goes, the pin when in my main checkout), its agent, what's to push
@@ -1008,16 +1014,16 @@ team_fades=(90 70 50 40)
 # (40%). Each of their steps (small, neglected) lifts one fade more, up to
 # 90%: never as bright as what needs me
 surface_team_reviews() {
-  local i todos=0 base fade
+  local i todos=0 base level
   for i in "${!tags[@]}"; do [[ ${tags[$i]} == *:todo* ]] && todos=$((todos + 1)); done
   if [ "$todos" -eq 0 ]; then base=0
   elif [ "$todos" -le 2 ]; then base=1
   elif [ "$todos" -le 4 ]; then base=2
   else return 0; fi
   for i in "${!team_steps[@]}"; do
-    fade=$((base - team_steps[i]))
-    [ "$fade" -ge 0 ] || fade=0
-    lines[i]="<span fgalpha=\"${team_fades[fade]}%\">${team_lines[$i]}</span>"
+    level=$((base - team_steps[i]))
+    [ "$level" -ge 0 ] || level=0
+    lines[i]="<span fgalpha=\"${team_fades[level]}%\">${team_lines[$i]}</span>"
   done
 }
 
