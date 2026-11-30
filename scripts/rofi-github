@@ -98,6 +98,7 @@ measure_authors() {
   title_width=$((title_and_author - 2 - longest))
   [ "$title_width" -ge "$min_title_width" ] || title_width=$min_title_width
 }
+queue_glyph='' # its position in the merge queue (queued)
 thread_glyph='' comment_glyph='' # unresolved review threads, open review comments
 main_glyph='' # my main checkout's rows (see on_main)
 unpushed_glyph='󰄝' changes_glyph='󰴓' # local work: commits to push, uncommitted changes
@@ -168,7 +169,7 @@ row() {
   local arg
   for arg; do
     case ${arg%%=*} in
-      ci | review | time | number | additions | deletions | title | author | tint | auto | diff | threads | comments | work | italic | main | child | agent | project)
+      ci | review | time | number | additions | deletions | title | author | tint | auto | queue | diff | threads | comments | work | italic | main | child | agent | project)
         c[${arg%%=*}]=${arg#*=} ;;
       *) echo "row: unknown cell ${arg%%=*}" >&2 ;;
     esac
@@ -201,6 +202,8 @@ row() {
     who="  <span fgalpha=\"40%\">$(escape "${c[author]}")</span>"
     [ ${#title} -gt "$title_width" ] && title="${title:0:title_width-1}…"
   fi
+  local queue
+  queue=$(count_cell "$queue_glyph" "${c[queue]}")
   threads=$(count_cell "$thread_glyph" "${c[threads]}")
   comments=$(count_cell "$comment_glyph" "${c[comments]}")
   # Local work
@@ -229,7 +232,7 @@ row() {
     title="${c[project]} — $title"
   fi
   local before
-  # The indicators first (auto-merge, comments, threads, local work, the
+  # The indicators first (auto-merge, the queue position, comments, threads, local work, the
   # agent), one space apart in one column, right-aligned: a \x1e after them
   # stands for the padding lining the faces up (see align_columns). Then the
   # faces and number, then my main checkout's pin (a column of its own, 3
@@ -238,7 +241,7 @@ row() {
   # times up (see align_columns); then the author, if any
   local indicators='' indicator main=' '
   [ -n "${c[main]}" ] && main=$main_glyph
-  for indicator in "$auto" "$comments" "$threads" "$work" "$agent"; do
+  for indicator in "$auto" "$queue" "$comments" "$threads" "$work" "$agent"; do
     [ -n "$indicator" ] && indicators+="${indicators:+ }$indicator"
   done
   before=$(printf '%s\x1e%s%s%s %s %s  ' "$indicators" "$ci" "$review" "$glyph" "$middle" "$main")
@@ -596,8 +599,9 @@ span() {
   echo "$n$unit"
 }
 
-# The time column of one of my pull requests (a merge-queue record): its
-# position and when it should merge (queued), nothing (ready), else since the
+# The time column of one of my pull requests (a merge-queue record): when
+# it should merge (queued; its position goes with the indicators, see row),
+# nothing (ready), else since the
 # merge (deploying), since it reached production (deployed), or the last
 # update
 # shellcheck disable=SC2154 # record fields, set by each_record
@@ -609,7 +613,7 @@ local_when() { [ -n "$time" ] && [ "$time" != - ] && span $((now - time)); retur
 # shellcheck disable=SC2154 # record fields, set by each_record
 mine_when() {
   case $kind in
-    queued) printf '#%s' "$position"; [ "$time" = - ] || printf ' %s' "$(span "$time" '' up)" ;;
+    queued) [ "$time" = - ] || span "$time" '' up ;;
     ready) ;;
     *) span $((now - time)) ;;
   esac
@@ -660,8 +664,8 @@ review_when() { span $((now - at)); }
 
 # Sets time_width and number_width: the widest time and pull request number
 # of the merge-queue records ($1) and the review-queue ones ($2), so that
-# columns line up without padding them all for the widest possible (a queued
-# one's "#37 2h"). The loose agents' rows too ($3, see find_loose_agents):
+# columns line up without padding them all for the widest possible (an old
+# one's "12d"). The loose agents' rows too ($3, see find_loose_agents):
 # their turn's duration, and room for their "local" (see row). And the local
 # work's rows ($4, see find_local_work): alike
 # shellcheck disable=SC2154 # record fields, set by each_record
@@ -810,7 +814,7 @@ mine() {
     case $in in deploying | deployed) h_push='' ;; esac
   fi
   line=$(row ci="$ci" review="$face" time="$when" number="$number" additions="$additions" deletions="$deletions" \
-    title="$title" auto="$auto" diff="$diff" threads="$threads" comments="$comments" italic="$italic" \
+    title="$title" auto="$auto" queue="$([ "$in" = queued ] && echo "$position")" diff="$diff" threads="$threads" comments="$comments" italic="$italic" \
     main="$(on_main "$h_dir")" work="$h_work" agent="$h_state")
   # Open ones (auto-merge on too) need me when blocked on me (see
   # open_reasons); queued ones, when their merge group fails (about to be
