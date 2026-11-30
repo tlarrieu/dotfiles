@@ -162,8 +162,11 @@ mergeQueueEntry { position state estimatedTimeToMerge enqueuedAt headCommit { oi
 CI_FIELDS
 reviewThreads(first: 100) { nodes { isResolved } }
 COMMENTS_FIELDS
-reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } } } }
+reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { combinedSlug } } } }
 latestReviews(first: 50) { nodes { author { __typename login } } }
+timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], first: 100) {
+  nodes { ... on ReviewRequestedEvent { requestedReviewer { ... on Team { combinedSlug } } } }
+}
 GRAPHQL
 
 # Records, in lifecycle order: drafts, other PRs that can't join the queue yet (by
@@ -190,10 +193,18 @@ GRAPHQL
 # with those ahead), as CI (FAILURE too once GitHub says it can't merge,
 # UNMERGEABLE), or - before GitHub builds its merge group. Queue commit: that
 # merge group's commit, or -. Head: its head commit.
+# Teams: no when it's open for review (neither queued nor a draft) and none
+# of the teams in $review_teams was ever asked to review it (a team's
+# request goes once one of its members reviews: its timeline still tells),
+# yes when one was, - otherwise (or when no team is listed).
 selection=${selection//CI_FIELDS/$github_ci_query}
 selection=${selection//CI_ROLLUP/$github_ci_rollup}
 selection=${selection//COMMENTS_FIELDS/$github_comments_query}
-fields=(kind repo number position state time additions deletions auto url queue_url title enqueued_at ci review threads comments branch queue_ci queue_commit head)
+fields=(kind repo number position state time additions deletions auto url queue_url title enqueued_at ci review threads comments branch queue_ci queue_commit head teams)
+# The teams of mine to ask for a review, one of them at least (see Teams):
+# owner/slug, one per line
+review_teams_file="${XDG_CONFIG_HOME:-$HOME/.config}/github/review-teams"
+review_teams=$(grep -vE '^\s*(#|$)' "$review_teams_file" 2>/dev/null | jq -R . | jq -sc .)
 header="#$(IFS=$'\t'; echo "${fields[*]}")"
 # Whether a human is asked to review it, or did: a team, or a user that
 # isn't a bot (see github_bot_users)
@@ -219,6 +230,8 @@ program='
       | bot_reviewing as $bot
       | bot_review_failed as $bot_failed
       | human_reviewer as $human
+      | ([(.reviewRequests.nodes[].requestedReviewer, .timelineItems.nodes[].requestedReviewer)
+          | .combinedSlug? // empty | ascii_downcase] | any(IN($teams[] | ascii_downcase))) as $team
       | { repo: .repository.nameWithOwner, number, additions, deletions, url,
           ci: $c,
           threads: ([.reviewThreads.nodes[] | select(.isResolved | not)] | length),
@@ -233,6 +246,8 @@ program='
                    else "REVIEW_REQUIRED" end),
           auto: (if .autoMergeRequest then "auto" else "-" end),
           branch: .headRefName, head: .headRefOid,
+          teams: (if ($teams | length) == 0 or .isDraft or .mergeQueueEntry then "-"
+                  elif $team then "yes" else "no" end),
           queue_url: "https://github.com/\(.repository.nameWithOwner)/queue/\(.baseRefName)",
           title: (.title | gsub("[\t\n]"; " ")) } as $pr
       | if .mergeQueueEntry then
@@ -269,7 +284,8 @@ program='
 '
 program=${program//FIELDS/$(printf '%s\n' "${fields[@]}" | jq -R . | jq -sc .)}
 answer=$(github_search_prs "is:pr is:open author:@me $repos" "$selection") || { cat "$cache"; exit 1; }
-fresh=$(jq -r "$github_tsv_jq$github_ci_jq$github_comments_jq$human_reviewer_jq$program" <<<"$answer") || { cat "$cache"; exit 1; }
+fresh=$(jq -r --argjson teams "${review_teams:-[]}" "$github_tsv_jq$github_ci_jq$github_comments_jq$human_reviewer_jq$program" <<<"$answer") ||
+  { cat "$cache"; exit 1; }
 
 fresh=$header$'\n'$(sed '/^$/d' <<<"$fresh")
 
@@ -287,6 +303,13 @@ current=''
 
 # shellcheck disable=SC2154 # record fields, set by each_record
 pull_request() {
+  # Open for review, none of my teams asked to: told once (it may well be
+  # on purpose), its page a click away, to ask them
+  if [ "$teams" = no ]; then
+    keys+=("$repo#$number:no-team")
+    once "$repo#$number:no-team" &&
+      notify normal "No team asked to review it" "$title"$'\n'"$repo#$number"$'\n'"Request $(paste -sd/ <<<"$(grep -vE '^\s*(#|$)' "$review_teams_file" | sed 's#.*/##')")" "$url"
+  fi
   # Blocked on me: tell it once per blocker and head commit (until I push), a
   # fix a click away. Remembered while it's open, whatever its state: it flaps
   # (GitHub tells mergeable UNKNOWN for a while each time its base moves)

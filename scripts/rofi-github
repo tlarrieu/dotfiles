@@ -47,7 +47,7 @@ filter=$1
 declare -A styles=(
   [SUCCESS]="color=\"$green\"" [FAILURE]="color=\"$red\"" [PENDING]="color=\"$blue\""
   [CONFLICT]="color=\"$red\"" [DRAFT]=$dim [CHANGES_REQUESTED]="color=\"$yellow\""
-  [APPROVED]="color=\"$green\"" [BOT_REVIEWING]="color=\"$blue\"" [BOT_REVIEW_FAILED]="color=\"$red\"" [REVIEW_REQUIRED]=$dim [NO_REVIEWER]="color=\"$yellow\"" [UNKNOWN]="color=\"$blue\"" [QUEUED]=$dim
+  [APPROVED]="color=\"$green\"" [BOT_REVIEWING]="color=\"$blue\"" [BOT_REVIEW_FAILED]="color=\"$red\"" [REVIEW_REQUIRED]=$dim [NO_REVIEWER]="color=\"$yellow\"" [NO_TEAM]="color=\"$yellow\"" [UNKNOWN]="color=\"$blue\"" [QUEUED]=$dim
   [MERGED]="color=\"$magenta\"" [DEPLOYING]="color=\"$blue\"" [DEPLOYED]="color=\"$green\""
 )
 
@@ -64,6 +64,7 @@ declare -A faces=(
   [BOT_REVIEW_FAILED]=''
   [APPROVED]='󰔓'
   [REVIEW_REQUIRED]='󰈈'
+  [NO_TEAM]='󰭙' # none of my teams asked to review it (see merge-queue's teams)
   [NO_REVIEWER]='󰈉' # bots review it, no human
   [UNKNOWN]='󰔟' # mergeability: GitHub hasn't worked it out yet
   # Merge queue
@@ -282,7 +283,7 @@ comment_excerpts() {
 
 # What to check before queueing one of my pull requests, one per line
 # (nothing: go ahead). Running checks are fine: the queue waits for them
-# Usage: queue_concerns <CI> <review> <state> <unresolved threads> <open comments> <owner/repo> <number>
+# Usage: queue_concerns <CI> <review> <state> <unresolved threads> <open comments> <owner/repo> <number> <teams>
 queue_concerns() {
   [ "$1" = FAILURE ] && echo "Its CI fails"
   case $2 in
@@ -294,6 +295,7 @@ queue_concerns() {
     REVIEW_REQUIRED) echo "It isn't approved yet" ;;
     NO_REVIEWER) echo "Only bots review it" ;;
   esac
+  [ "$8" = no ] && echo "None of my teams was asked to review it"
   [ "$3" = UNKNOWN ] && echo "GitHub can't tell whether it's mergeable"
   [ "${4:-0}" -gt 0 ] 2>/dev/null && echo "$4 review thread$([ "$4" -gt 1 ] && echo s) unresolved"
   if [ "${5:-0}" -gt 0 ] 2>/dev/null; then
@@ -724,8 +726,9 @@ attend() {
 
 # What needs me on one of my open pull requests (a merge-queue record),
 # auto-merge on or not: failing CI, feedback (changes requested, unresolved
-# threads, open comments), conflicts, a draft to finish, no human reviewer;
-# and, without auto-merge (it would do it), being ready to queue. One word
+# threads, open comments), conflicts, a draft to finish, no human reviewer,
+# none of my teams asked to review it (see merge-queue's teams); and,
+# without auto-merge (it would do it), being ready to queue. One word
 # each
 # shellcheck disable=SC2154 # record fields, set by each_record
 open_reasons() {
@@ -736,6 +739,7 @@ open_reasons() {
   [ "${threads:-0}" -gt 0 ] 2>/dev/null && echo threads
   [ "${comments:-0}" -gt 0 ] 2>/dev/null && echo comments
   [ "$kind" = ready ] && [ "$auto" != auto ] && echo ready
+  [ "$teams" = no ] && echo team
   return 0
 }
 
@@ -789,6 +793,8 @@ mine() {
   # would read ready): the review face says so, the row too. In the face
   # only, as the merge and the agent want the review itself
   face=$review
+  # Awaiting a review, but none of my teams was asked to: likely an oversight
+  [ "$teams" = no ] && [ "$review" = REVIEW_REQUIRED ] && face=NO_TEAM
   [ "$state" = UNKNOWN ] && face=UNKNOWN italic=italic
   # Its head branch, as local work (see heads_at): checked out (where Enter
   # goes, the pin when in my main checkout), its agent, what's to push
@@ -822,7 +828,7 @@ mine() {
   local merge=''
   case $in in
     open | auto)
-      if [ "$kind" = ready ]; then merge="$repo $number out ${ci:--} ${review:--} ${state:--} ${threads:-0} ${comments:-0}"
+      if [ "$kind" = ready ]; then merge="$repo $number out ${ci:--} ${review:--} ${state:--} ${threads:-0} ${comments:-0} ${teams:--}"
       else merge="$repo $number page"; fi ;;
     queued) merge="$repo $number in" ;;
   esac
@@ -1119,9 +1125,9 @@ while :; do
       fi ;;
     13)
       if [ -n "$choice" ]; then
-        read -r merge_repo merge_number merge_queue merge_ci merge_review merge_state merge_threads merge_comments <<<"${merges[$choice]}"
+        read -r merge_repo merge_number merge_queue merge_ci merge_review merge_state merge_threads merge_comments merge_teams <<<"${merges[$choice]}"
         concerns=''
-        [ "$merge_queue" = out ] && concerns=$(queue_concerns "$merge_ci" "$merge_review" "$merge_state" "$merge_threads" "$merge_comments" "$merge_repo" "$merge_number")
+        [ "$merge_queue" = out ] && concerns=$(queue_concerns "$merge_ci" "$merge_review" "$merge_state" "$merge_threads" "$merge_comments" "$merge_repo" "$merge_number" "$merge_teams")
         if [ -z "$merge_repo" ]; then
           notify-send --app-name=github GitHub "The merge queue is for my open pull requests"
         elif [ "$merge_queue" = page ]; then
