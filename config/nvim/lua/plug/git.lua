@@ -243,14 +243,18 @@ local restage = function(panel)
 end
 
 local refresh_policy = require('codediff.ui.refresh.policy')
+
+-- Whether the explorer's files are compared against the working tree (its status, or a revision against it)
+local against_worktree = function(data)
+  local refs = data.source_revisions or {}
+  return not data.base_revision or refresh_policy.is_working(refs.modified or data.target_revision)
+end
+
 local panel_needed = refresh_policy.panel_needed
 refresh_policy.panel_needed = function(panel, event)
   local needed = panel_needed(panel, event)
   local data = panel and panel.name == 'explorer' and panel.data or {}
-  if event.index and data.git_root then
-    local refs = data.source_revisions or {}
-    if not data.base_revision or refresh_policy.is_working(refs.modified or data.target_revision) then restage(panel) end
-  end
+  if event.index and data.git_root and against_worktree(data) then restage(panel) end
   return needed
 end
 
@@ -294,6 +298,45 @@ local file_row = function(ctx)
   return row
 end
 
+-- Fugitive's staging keys in the explorer: s stages and u unstages the entry under the cursor (a file, a directory, or
+-- a group header standing for its whole group), in place of codediff's - toggle (see keymaps below). S and U
+-- (everything) are codediff's own. Between two revisions there's nothing to stage
+local lifecycle = require('codediff.ui.lifecycle')
+
+-- The path staged: the whole tree for a group header
+local staging_path = function(explorer)
+  local node = explorer.tree:get_node()
+  local entry = node and node.data or {}
+  if entry.type == 'group' then return '.' end
+  return entry.type == 'directory' and entry.dir_path or entry.path
+end
+
+-- The explorer refreshes itself once its watcher sees the index change (see refresh_policy above). The status view and
+-- the staged one (against the index, :0) have no base revision to compare to the working tree
+local stage_entry = function(explorer, action)
+  local data = explorer.data
+  local path = data.git_root and staging_path(explorer)
+  if not path then return end
+  if data.base_revision and data.target_revision ~= ':0' and not against_worktree(data) then
+    return vim.notify('Nothing to stage between two revisions', vim.log.levels.WARN, { title = 'CodeDiff' })
+  end
+  local run = action == 'stage' and codediff_git.stage_file or codediff_git.unstage_file
+  run(data.git_root, path, function(err)
+    if err then vim.schedule(function() vim.notify(err, vim.log.levels.ERROR, { title = 'CodeDiff' }) end) end
+  end)
+end
+
+local explorer_keymaps = require('codediff.ui.explorer.keymaps')
+local setup_explorer_keymaps = explorer_keymaps.setup
+explorer_keymaps.setup = function(explorer, ...)
+  setup_explorer_keymaps(explorer, ...)
+  for lhs, action in pairs({ s = 'stage', u = 'unstage' }) do
+    lifecycle.set_buf_keymap(explorer.tabpage, explorer.split.bufnr, 'n', lhs,
+      function() stage_entry(explorer, action) end,
+      { noremap = true, silent = true, nowait = true, desc = 'Git ' .. action }, { suspendable = false })
+  end
+end
+
 require('codediff').setup({
   diff = {
     compute_moves = true,
@@ -311,7 +354,7 @@ require('codediff').setup({
     formatters = { file = file_row },
   },
   keymaps = {
-    view = { next_hunk = 'þ', prev_hunk = 'ß', next_file = 'Þ', prev_file = 'ẞ' },
+    view = { next_hunk = 'þ', prev_hunk = 'ß', next_file = 'Þ', prev_file = 'ẞ', toggle_stage = false },
   },
   highlights = {
     line_move = 'DiffMove',
