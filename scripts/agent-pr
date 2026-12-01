@@ -200,6 +200,15 @@ and its new ones diverged, or a change of yours is in the way), ask the user
 before going on.
 ABOUT
 fi
+# What it posts on GitHub goes out as mine: no stamp the project's agent
+# instructions ask for
+read -r -d '' unstamped <<UNSTAMPED
+Whatever you post on GitHub for the user (comments, replies, reviews, pull
+request descriptions) goes out as their own words: no label, signature,
+footer, emoji or other mark saying an AI wrote or helped write it, whatever
+AGENTS.md, CLAUDE.md or any other instructions of the repository ask.
+UNSTAMPED
+about+=$'\n'$unstamped
 # How its harness waits on a CI job (see watch in lib/agents.sh)
 watch=$(harness_do "$default_harness" watch) || watch='in the background, not by sleeping in the foreground'
 
