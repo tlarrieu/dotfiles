@@ -357,6 +357,14 @@ abstractions, code that belongs elsewhere in the codebase, consistency with
 its existing patterns) and naming (misleading, vague or inconsistent names,
 ones off the codebase's or the domain's vocabulary). Judge against the
 surrounding code, not the diff alone.
+Judge it against the design its author chose (its description, comments,
+replies), not one you would have chosen: a different design is a point only
+when you can show what goes wrong with theirs. Before a point goes in, check
+it: read the code it is about end to end, compare the outcome you fear with
+the one the author intends (two paths to the same intended state is no
+defect), and name a concrete case where the result is actually wrong. Can't:
+leave it out. A name or comment at odds with the design is a naming point,
+not a design flaw.
 Stay consistent with what the user said on it already (see the task): never
 report as a point something going against an earlier comment of theirs (a
 change they asked for, an approach they agreed to or turned down in a reply).
