@@ -67,7 +67,11 @@ vim.keymap.set({ 'n', 'x' }, 'È', '@:')
 -- search
 vim.keymap.set({ 'n', 'x' }, 'é', '/')
 vim.keymap.set('n', '<c-é>', ':silent grep! ')
-local grep_literal = function(text) vim.cmd.grep { '-F -- ' .. vim.fn.shellescape(text), bang = true, mods = { silent = true } } end
+local grep_literal = function(text)
+  -- -U lets a pattern span lines; :grep would expand % and # to file names
+  local flags = text:find('\n') and '-F -U -- ' or '-F -- '
+  vim.cmd.grep { flags .. vim.fn.escape(vim.fn.shellescape(text), '%#'), bang = true, mods = { silent = true } }
+end
 vim.keymap.set('n', '<leader>é', function() grep_literal(vim.fn.expand('<cword>')) end, { silent = true })
 vim.keymap.set('x', '<leader>é', function()
   local lines = vim.fn.getregion(vim.fn.getpos('v'), vim.fn.getpos('.'), { type = vim.fn.mode() })
