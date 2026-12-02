@@ -433,6 +433,11 @@ vim.keymap.set('n', '<leader>db', function()
       local time, creation = first_reflog_entry(git_dir, branch)
       return since and time and creation and time > since
     end
+    -- One there before it, though: the branch it was forked from, gone ahead since
+    local older = function(branch)
+      local time = first_reflog_entry(git_dir, branch)
+      return since and time and time < since
+    end
     local closer = function(a, b)
       if a.distance ~= b.distance then return a.distance < b.distance end
       if a.own ~= b.own then return a.own < b.own end
@@ -442,8 +447,11 @@ vim.keymap.set('n', '<leader>db', function()
     for i = 4, #lines do
       local own, distance, ref = lines[i]:match('^(%d+) (%d+) (.+)$')
       local candidate = { own = tonumber(own), distance = tonumber(distance), ref = ref }
-      -- A distance of 0 means the branch contains HEAD (the current branch, or one stacked on top of it)
-      if ref and candidate.distance > 0 and not younger(ref) and (not base or closer(candidate, base)) then
+      -- A distance of 0 means the branch contains HEAD: the current branch, one stacked on top of it, or the one it
+      -- was forked from (older), its own commits since left out of the diff (CodeDiff <base>... from HEAD)
+      local eligible = ref and (candidate.distance > 0 and not younger(ref)
+        or candidate.distance == 0 and ref ~= current and older(ref))
+      if eligible and (not base or closer(candidate, base)) then
         base = candidate
       end
     end
