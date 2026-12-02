@@ -151,9 +151,9 @@ declare -A size_styles=(
 # A row, from named cells (<name>=<value> arguments, all optional):
 #   ci, review     faces keys (unknown ones show as ?, missing ones as blank)
 #   time, number, additions, deletions, title
-#   project        an agent's project (or a local work's name): before the
-#                  title (<project> — <title>), "local" (dimmer) in the number's
-#                  place
+#   project        an agent's project (or a local work's name): in the
+#                  number's place, dimmer (a checkout of a pull request's, a
+#                  child: before the title, <project> — <title>)
 #   author         goes last, after the time (the title gets cut at a fixed
 #                  width)
 #   tint           the review face's color, instead of its style (reviews
@@ -225,14 +225,16 @@ row() {
   local agent=''
   [ -n "${c[agent]}" ] && agent="<span ${agent_styles[${c[agent]}]:-$agent_fallback_style}>${agent_faces[${c[agent]}]:-󰚩}</span>"
   # Time and number: as wide as the widest shown (see measure_columns). No
-  # number with a project: "local" instead, the project goes before the title
+  # number with a project: the project instead
   local middle
   middle=$(printf '%-*s' "$number_width" "${c[number]}")
-  # A checkout of a pull request (see place_row): under its number, a branch
-  if [ -n "${c[project]}" ]; then
-    middle="<span $dimmer>local</span>$(printf '%*s' $((number_width - 5)) '')"
-    [ -n "${c[child]}" ] && middle="$(printf '%*s' $((number_width - 1)) '')<span $dimmer>└</span>"
+  # A checkout of a pull request (see add_places): under its number, a branch,
+  # the project before the title
+  if [ -n "${c[child]}" ]; then
+    middle="$(printf '%*s' $((number_width - 1)) '')<span $dimmer>└</span>"
     title="${c[project]} — $title"
+  elif [ -n "${c[project]}" ]; then
+    middle="<span $dimmer>$(escape "${c[project]}")</span>$(printf '%*s' $((number_width - ${#c[project]})) '')"
   fi
   local before
   # The indicators first (auto-merge, the queue position, comments, threads, local work, the
@@ -684,20 +686,17 @@ measure_columns() {
   widest_review() { when=$(review_when); widest "$when"; }
   each_record widest_mine <<<"$1"
   each_record widest_review <<<"$2"
-  local_room() { [ "$number_width" -ge 5 ] || number_width=5; } # "local", in the number's place
+  local_room() { [ "$number_width" -ge ${#1} ] || number_width=${#1}; } # <project>, in the number's place
   widest_agent() {
-    local_room
+    local_room "$(short_name "$project")"
     when=$(agent_when); [ ${#when} -gt "$time_width" ] && time_width=${#when}
   }
   each_record widest_agent <<<"$3"
-  # Pull requests' checkouts (see places), as local work's
+  widest_place() { when=$(local_when); [ ${#when} -gt "$time_width" ] && time_width=${#when}; return 0; }
+  widest_local() { local_room "$(local_name)"; widest_place; }
+  # Pull requests' checkouts (see places): their time only, a └ in the number's place
   local pr
-  for pr in "${!places[@]}"; do each_record widest_local <<<"$(head -n1 <<<"$4")"$'\n'"${places[$pr]}"; done
-  widest_local() {
-    local_room
-    when=$(local_when); [ ${#when} -gt "$time_width" ] && time_width=${#when}
-    return 0
-  }
+  for pr in "${!places[@]}"; do each_record widest_place <<<"$(head -n1 <<<"$4")"$'\n'"${places[$pr]}"; done
   each_record widest_local <<<"$4"
   return 0
 }
@@ -790,6 +789,20 @@ agent() {
   lines+=("$line")
 }
 
+# A branch up to its ticket's segment (tl/taxco-529/map-… → tl/taxco-529),
+# else as it is
+# Usage: branch_ticket <branch>
+branch_ticket() {
+  local rest=$1 head=''
+  while :; do
+    head+=${head:+/}${rest%%/*}
+    [[ ${rest%%/*} =~ ^[A-Za-z]+-[0-9]+$ ]] && { printf '%s' "$head"; return; }
+    [[ $rest == */* ]] || break
+    rest=${rest#*/}
+  done
+  printf '%s' "$1"
+}
+
 # Adds one of my pull requests (a merge-queue record, see each_record) if it
 # belongs to $group: open (needs me, or someone else), auto (auto-merge on:
 # on its way to the queue), queued, deploying (merged, not in production
@@ -836,8 +849,11 @@ mine() {
     [ "$h_ahead" -gt 0 ] && h_push="$h_clone $h_branch $h_upstream $h_ahead"
     case $in in deploying | deployed) h_push='' ;; esac
   fi
+  # Its head branch here: before the title, up to its ticket (see branch_ticket)
+  local shown=$title
+  [ -n "$h_repo" ] && shown="$(branch_ticket "$h_branch") — $title"
   line=$(row ci="$ci" review="$face" time="$when" number="$number" additions="$additions" deletions="$deletions" \
-    title="$title" auto="$auto" queue="$([ "$in" = queued ] && echo "$position")" diff="$diff" threads="$threads" comments="$comments" italic="$italic" \
+    title="$shown" auto="$auto" queue="$([ "$in" = queued ] && echo "$position")" diff="$diff" threads="$threads" comments="$comments" italic="$italic" \
     main="$(on_main "$h_dir")" work="$h_work" agent="$h_state")
   # Open ones (auto-merge on too) need me when blocked on me (see
   # open_reasons); queued ones, when their merge group fails (about to be
