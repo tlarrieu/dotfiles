@@ -67,8 +67,13 @@ vim.keymap.set({ 'n', 'x' }, 'È', '@:')
 -- search
 vim.keymap.set({ 'n', 'x' }, 'é', '/')
 vim.keymap.set('n', '<c-é>', ':silent grep! ')
-vim.keymap.set('n', '<leader>é', ':silent grep! <c-r><c-w><cr>', { silent = true })
-vim.keymap.set('x', '<leader>é', '"by:silent grep! <c-r>b<cr>', { silent = true })
+local grep_literal = function(text) vim.cmd.grep { '-F -- ' .. vim.fn.shellescape(text), bang = true, mods = { silent = true } } end
+vim.keymap.set('n', '<leader>é', function() grep_literal(vim.fn.expand('<cword>')) end, { silent = true })
+vim.keymap.set('x', '<leader>é', function()
+  local lines = vim.fn.getregion(vim.fn.getpos('v'), vim.fn.getpos('.'), { type = vim.fn.mode() })
+  vim.api.nvim_feedkeys(vim.keycode('<esc>'), 'nx', false)
+  grep_literal(table.concat(lines, '\n'))
+end, { silent = true })
 -- replace occurrences of word under cursor
 vim.keymap.set('n', 'cié', '*N<cmd>redraw!<cr>:%s/<c-r><c-w>//I<left><left>')
 -- move all lines matching pattern after cursor

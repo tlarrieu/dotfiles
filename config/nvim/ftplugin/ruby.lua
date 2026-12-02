@@ -218,8 +218,11 @@ local locate = function(expression, scope)
   grep(('-s "%s" -g "*.{rb,erb,rake}" -g "bin/*"'):format(expression), true, scope)
 end
 
+-- `?` from iskeyword is a regex quantifier: escape it to match predicates
+local escape = function(word) return (word:gsub('%?', '\\?')) end
+
 local locate_usage = function()
-  locate(vim.fn.expand('<cword>') .. '([ :(.,]|\\$)')
+  locate(escape(vim.fn.expand('<cword>')) .. '([ :(.,]|\\$)')
 end
 
 local find_scope = function(cword)
@@ -267,6 +270,7 @@ local locate_definition = function()
   local scope = find_scope(cword)
 
   if cword == 'new' then cword = 'initialize' end
+  cword = escape(cword)
 
   local attr_expression = '(attr_reader|attr_writer|attr_accessor|has_one|belongs_to|has_many|Data.define).*:'
   local def_expression = '(def (self.)?|' .. attr_expression .. '|(module|class) )' .. cword .. '([ :(.,]|\\$)'
