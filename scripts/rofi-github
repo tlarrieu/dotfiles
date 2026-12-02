@@ -917,6 +917,37 @@ url_path() {
   echo "$path"
 }
 
+# Jumps to a browser window already showing <url>, rather than opening
+# another: one of a pull request, on any of its tabs, by its title
+# ("<title> by <author> · Pull Request #<n> · <repo>"); else the one opened on
+# it, by its instance (chromium's --app windows: host_path, / as _). Fails when
+# there's none
+# Usage: focus_page <url>
+focus_page() {
+  local rest=${1#*://} pull='' number=''
+  rest=${rest%%[?#]*}
+  local host=${rest%%/*} path=/${rest#*/}
+  [ "$rest" = "$host" ] && path=/
+  local instance=${host}_${path//\//_}
+  [[ $path =~ ^/([^/]+/[^/]+)/pull/([0-9]+) ]] && pull=${BASH_REMATCH[1]} number=${BASH_REMATCH[2]}
+  awesome-client "
+    local instance, pull, number = ([==[$instance]==]):gsub('_+$', ''), [==[$pull]==], [==[$number]==]
+    local title = ' · Pull Request #' .. number .. ' · ' .. pull .. ' '
+    for _, c in ipairs(client.get()) do
+      local shows = (c.class or ''):lower():find('chrom') and (
+        (pull ~= '' and ((c.name or '') .. ' '):find(title, 1, true))
+        or (c.instance or ''):gsub('_+$', '') == instance
+        or (pull ~= '' and (c.instance or ''):find(instance .. '_', 1, true) == 1))
+      if shows then
+        if #c:tags() == 0 then require('helpers').create_tag_and_attach_to(c, false) end
+        c:jump_to()
+        return true
+      end
+    end
+    return false
+  " 2>/dev/null | grep -q true
+}
+
 # shellcheck disable=SC2154 # record fields, set by each_record
 local_row() {
   local title state='' url='' push='' tended=- line todo face=''
@@ -1164,7 +1195,8 @@ while :; do
       exit 0 ;;
     16)
       [ -n "$choice" ] || exit 0
-      [ -n "${urls[$choice]}" ] && exec browser-kiosk "${urls[$choice]}"
+      # One already open on it: there (see focus_page)
+      [ -n "${urls[$choice]}" ] && { focus_page "${urls[$choice]}" && exit 0; exec browser-kiosk "${urls[$choice]}"; }
       if [ -n "${pushes[$choice]}" ]; then
         notify-send --app-name=github GitHub "Not on GitHub yet: push it first (Ctrl+o)"
       else
