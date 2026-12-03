@@ -3,8 +3,8 @@ package main
 import "github.com/charmbracelet/lipgloss"
 
 const (
-	gSuccess        = ""
-	gFailure        = ""
+	gSuccess        = "󰗠" // md check circle: the size of the md glyphs around it
+	gFailure        = "󰅙" // md close circle: as gSuccess
 	gPending        = "󰦖"
 	gConflict       = ""
 	gDraft          = ""

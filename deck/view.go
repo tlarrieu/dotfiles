@@ -354,8 +354,8 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		agent = paint(dim, gAgentDone+" ")
 	}
 
-	// CI and review side by side, then the agent a cell apart
-	left := gutter + face(r.CI, "") + face(r.Review, r.Tint) + " " + agent + " " + size + num + " " + main
+	// The selection's mark, then CI, review and the agent, each a cell apart
+	left := gutter + " " + face(r.CI, "") + " " + face(r.Review, r.Tint) + " " + agent + " " + size + num + " " + main
 	// The indicators (auto-merge, queue, comments, threads, local work)
 	// right-aligned, then the time, last: in a column of its own at the far
 	// right
