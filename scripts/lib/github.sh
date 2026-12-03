@@ -1,6 +1,7 @@
 # shellcheck shell=bash
-# Shared by the GitHub trackers (review-queue, merge-queue) and their picker
-# (rofi-github). Source it: . "$assets/lib/github.sh"
+# Shared by the GitHub trackers (review-queue, merge-queue) and their
+# pickers (rofi-github, deck: the merge queue, pushing). Source it:
+# . "$assets/lib/github.sh"
 #
 # Tracker outputs are records (see records.sh): readers go by field name, so
 # the tracker printing them is the only place their order lives.
@@ -248,4 +249,71 @@ github_search_prs() {
     {data: {viewer: .[0].data.viewer,
             search: {nodes: ([.[0].data.search.nodes[], (.[1:][].data.nodes[])]
                              | reduce .[] as $n ([]; if any(.[]; .id == $n.id) then . else . + [$n] end))}}}'
+}
+
+# Adds a pull request to the merge queue (GitHub's "Merge when ready": it
+# waits there for its checks), printing where it stands, or removes it
+# Usage: toggle_queue <owner/repo> <number> <out (add it) or in (remove it)>
+# shellcheck disable=SC2016 # GraphQL variables
+toggle_queue() {
+  local id
+  id=$(timeout 30 gh pr view "$2" -R "$1" --json id --jq .id) || return 1
+  if [ "$3" = in ]; then
+    timeout 30 gh api graphql -f id="$id" --jq 'empty' -f query='
+      mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { clientMutationId } }'
+  else
+    timeout 30 gh api graphql -f id="$id" -f query='
+      mutation($id: ID!) { enqueuePullRequest(input: {pullRequestId: $id}) { mergeQueueEntry { position state } } }' \
+      --jq '.data.enqueuePullRequest.mergeQueueEntry | "In the merge queue, position \(.position) (\(.state | ascii_downcase | gsub("_"; " ")))"'
+  fi
+}
+
+# The open review comments of a pull request (see github_comments_jq), one
+# oldest first: its author, then, on the next line, its start (markdown
+# stripped) cut to fit the dialog (see confirm_queue). Nothing when GitHub can't tell
+# Usage: comment_excerpts <owner/repo> <number>
+# shellcheck disable=SC2016 # GraphQL and jq variables
+comment_excerpts() {
+  timeout 30 gh api graphql -f owner="${1%%/*}" -f name="${1#*/}" -F number="$2" -f query='
+    query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) { '"$github_comments_query"' } }
+    }' 2>/dev/null | jq -r "$github_comments_jq"'
+    .data.repository.pullRequest | open_comment_nodes[]
+    | "  \((.author.login // "ghost") | sub("\\[bot\\]$"; ""))",
+      ("    " + (.body | gsub("<[^>]*>|-{3,}|[*`#_>~]"; "") | gsub("\\s+"; " ") | ltrimstr(" ") | ltrimstr("- "))
+       | if length > 46 then .[:45] + "…" else . end)' 2>/dev/null
+  return 0
+}
+
+# What to check before queueing one of my pull requests, one per line
+# (nothing: go ahead). Running checks are fine: the queue waits for them
+# Usage: queue_concerns <CI> <review> <state> <unresolved threads> <open comments> <owner/repo> <number> <teams>
+queue_concerns() {
+  [ "$1" = FAILURE ] && echo "Its CI fails"
+  case $2 in
+    CONFLICT) echo "It conflicts with its base branch" ;;
+    DRAFT) echo "It's a draft" ;;
+    CHANGES_REQUESTED) echo "Changes were requested" ;;
+    BOT_REVIEWING) echo "A bot is still reviewing it" ;;
+    BOT_REVIEW_FAILED) echo "A bot's review failed" ;;
+    REVIEW_REQUIRED) echo "It isn't approved yet" ;;
+    NO_REVIEWER) echo "Only bots review it" ;;
+  esac
+  [ "$8" = no ] && echo "None of my teams was asked to review it"
+  [ "$3" = UNKNOWN ] && echo "GitHub can't tell whether it's mergeable"
+  [ "${4:-0}" -gt 0 ] 2>/dev/null && echo "$4 review thread$([ "$4" -gt 1 ] && echo s) unresolved"
+  if [ "${5:-0}" -gt 0 ] 2>/dev/null; then
+    echo "$5 review comment$([ "$5" -gt 1 ] && echo s) not hidden"
+    comment_excerpts "$6" "$7"
+  fi
+  return 0
+}
+
+# Pushes <branch> of <clone> to origin, under the same name (tracking it
+# when it never was). Prints git's complaint when it refuses
+# Usage: push_branch <clone> <branch> <upstream: yes, none or gone>
+push_branch() {
+  local track=()
+  [ "$3" = yes ] || track=(--set-upstream)
+  timeout 60 git -C "$1" push --quiet "${track[@]}" origin "refs/heads/$2:refs/heads/$2" 2>&1
 }
