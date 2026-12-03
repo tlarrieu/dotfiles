@@ -39,8 +39,10 @@ const (
 // The band's rounded ends: powerline's half circles (kitty draws them
 // itself, in exactly one cell)
 const (
-	gCapLeft  = "\ue0b6"
-	gCapRight = "\ue0b4"
+	gCapLeft   = "\ue0b6"
+	gCapRight  = "\ue0b4"
+	gCursor    = "\U000f0ac8" // hexagon slice 6 (full): the row (or skill) selected
+	gCursorOff = "\U000f02d9" // hexagon outline: the others
 )
 
 // countGlyph: a section's count, as a glyph: md-numeric_0_circle to

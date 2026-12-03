@@ -384,9 +384,9 @@ func (m *model) viewAsk(width int) string {
 		from := max(0, a.sel-9)
 		for i := from; i < min(len(shown), from+10); i++ {
 			s := shown[i]
-			mark, name := "  ", pad("/"+s.name, longest)
+			mark, name := dim.Render(gCursorOff+" "), pad("/"+s.name, longest)
 			if i == a.sel {
-				mark, name = accent.Render("▌ "), accent.Render(name)
+				mark, name = accent.Render(gCursor+" "), accent.Render(name)
 			}
 			lines = append(lines, mark+name+"  "+dim.Render(cut(s.description, inner-longest-4)))
 		}

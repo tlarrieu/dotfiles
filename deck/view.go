@@ -245,12 +245,14 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		return paint(s, f.glyph+" ") + " "
 	}
 
-	gutter := "  "
+	// Filled on the selected row, else empty (cyan on rows a reload just
+	// changed)
+	gutter := dim.Render(gCursorOff + " ")
 	switch {
 	case selected:
-		gutter = accent.Render("▌") + " "
+		gutter = accent.Render(gCursor + " ")
 	case m.now.Before(m.flash[r.Key]):
-		gutter = cyan.Render("•") + " "
+		gutter = cyan.Render(gCursorOff + " ")
 	}
 
 	size := "  "
