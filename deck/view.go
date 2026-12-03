@@ -136,7 +136,7 @@ func (m *model) viewBottom() string {
 	case m.working != "":
 		right = m.spin.View() + " " + blue.Render(m.working+"…")
 	case m.refreshing:
-		right = m.spin.View() + " " + blue.Render("refreshing from GitHub")
+		right = m.spin.View() + blue.Render("refreshing")
 	case m.status.Unwatched != "":
 		right = red.Render("GitHub not watched: " + m.status.Unwatched)
 	case m.status.Failed != "":

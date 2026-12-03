@@ -48,6 +48,10 @@ func countGlyph(n int) string {
 	return string(rune(0xF0C9E + 2*max(n, 0)))
 }
 
+// The spinner's frames: progress spinner 1 to 6, each with the cell kitty
+// draws it over
+var spinFrames = []string{" ", " ", " ", " ", " ", " "}
+
 var sizeGlyphs = map[string]string{
 	"XS": "󱎣", "S": "󱎤", "M": "󱎥", "L": "󱎦", "XL": "󱎧",
 }

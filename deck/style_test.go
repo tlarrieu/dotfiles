@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCountGlyph(t *testing.T) {
 	for n, want := range map[int]rune{0: 0xF0C9E, 1: 0xF0CA0, 3: 0xF0CA4, 9: 0xF0CB0, 10: 0xF0CB2, 42: 0xF0CB2} {
@@ -57,6 +60,12 @@ func TestGlyphsPinned(t *testing.T) {
 		{"sizeGlyphs[M]", sizeGlyphs["M"], 0xF13A5},
 		{"sizeGlyphs[L]", sizeGlyphs["L"], 0xF13A6},
 		{"sizeGlyphs[XL]", sizeGlyphs["XL"], 0xF13A7},
+		{"spinFrames[0]", strings.TrimSuffix(spinFrames[0], " "), 0xEE06},
+		{"spinFrames[1]", strings.TrimSuffix(spinFrames[1], " "), 0xEE07},
+		{"spinFrames[2]", strings.TrimSuffix(spinFrames[2], " "), 0xEE08},
+		{"spinFrames[3]", strings.TrimSuffix(spinFrames[3], " "), 0xEE09},
+		{"spinFrames[4]", strings.TrimSuffix(spinFrames[4], " "), 0xEE0A},
+		{"spinFrames[5]", strings.TrimSuffix(spinFrames[5], " "), 0xEE0B},
 	} {
 		if r := []rune(g.got); len(r) != 1 || r[0] != g.want {
 			t.Errorf("%s: %q, want U+%X", g.name, g.got, g.want)

@@ -102,7 +102,8 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	f.SetValue(filter)
 	now := time.Now()
 	m := &model{
-		filter: f, spin: spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(blue)),
+		filter: f, spin: spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: spinFrames, FPS: time.Second / 8}),
+			spinner.WithStyle(blue)),
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{},
 		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript,
