@@ -51,9 +51,10 @@ func countGlyph(n int) string {
 // The sections' glyphs, before their names (see viewList): hammer wrench,
 // glasses, ship wheel
 var (
-	gBuild  = "󱌣"
-	gReview = "󰊪"
-	gDeploy = "󰠳"
+	gBuild   = "󱌣"
+	gIterate = "󰓂"
+	gReview  = "󰊪"
+	gDeploy  = "󰠳"
 )
 
 // The spinner's frames: progress spinner 1 to 6, each with the cell kitty

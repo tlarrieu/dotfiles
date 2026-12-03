@@ -61,6 +61,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"sizeGlyphs[L]", sizeGlyphs["L"], 0xF13A6},
 		{"sizeGlyphs[XL]", sizeGlyphs["XL"], 0xF13A7},
 		{"gBuild", gBuild, 0xF1323},
+		{"gIterate", gIterate, 0xF04C2},
 		{"gReview", gReview, 0xF02AA},
 		{"gDeploy", gDeploy, 0xF0833},
 		{"spinFrames[0]", strings.TrimSuffix(spinFrames[0], " "), 0xEE06},

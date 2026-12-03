@@ -123,7 +123,7 @@ func pick(t *testing.T, m *model, label string) {
 func TestFlow(t *testing.T) {
 	m, s := demoModel(t)
 
-	press(m, "j", "tab", "l") // #4127, details, Checks
+	press(m, "j", "j", "tab", "l") // #4127, details, Checks
 	if !strings.Contains(m.View(), "Invoice#total rounds") {
 		t.Fatal("checks not shown")
 	}
@@ -138,9 +138,9 @@ func TestFlow(t *testing.T) {
 		t.Fatal("filter not cleared")
 	}
 
-	press(m, "g", "enter")           // the agent's row
-	press(m, "j", "j", "j", "enter") // local work: not checked out on this machine
-	press(m, "k", "k", "f")          // #4127: fix
+	press(m, "g", "enter") // the agent's row
+	press(m, "j", "enter") // local work: not checked out on this machine
+	press(m, "j", "f")     // #4127: fix
 	want := []string{"agent-jump 1", "agent-pr --send fix acme/api 4127"}
 	if strings.Join(s.ran, "|") != strings.Join(want, "|") {
 		t.Fatalf("ran %q, want %q", s.ran, want)
@@ -158,7 +158,7 @@ func TestFlow(t *testing.T) {
 // A reload keeps the cursor on its row, and flags the rows that changed
 func TestReload(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "j", "j", "j") // local work
+	press(m, "j") // local work
 	key := m.selected().Key
 	rows, _ := demoRows(time.Now())
 	rows = append(rows[:1], rows[2:]...) // a row above it goes

@@ -2,8 +2,8 @@
 // port of rofi-github's (deck's predecessor) joins (find_agents,
 // find_local_work, find_loose_agents), its rows (agent, mine, local_row,
 // review, add_places) and what needs me (needs_me, open_reasons). Team
-// reviews stay faded, unlike there. Ordering differs: sections, Mine, To
-// review, Deploy (see order)
+// reviews stay faded, unlike there. Ordering differs: sections, Build
+// (Mine), Iterate, Review, Deploy (see order)
 package board
 
 import (
@@ -21,7 +21,8 @@ import (
 type Group int
 
 const (
-	Mine Group = iota
+	Mine    Group = iota // nothing on GitHub yet: agents, local work
+	Iterate              // mine, a pull request open
 	Review
 	Shipping // mine, queued, deploying or deployed
 )
@@ -42,7 +43,7 @@ const (
 	StDeployed
 )
 
-// Shipping ones need nothing from me: they sink to the bottom of Mine
+// Shipping ones need nothing from me: they go to Deploy
 func (s Stage) Shipping() bool { return s >= StQueued }
 
 type Push struct {
@@ -400,7 +401,7 @@ func tagged(r *Row, tags ...string) {
 		t = append(t, ":todo")
 	}
 	switch r.Group {
-	case Mine:
+	case Mine, Iterate:
 		t = append(t, ":mine")
 	case Shipping:
 		t = append(t, ":mine", ":shipping")
@@ -507,7 +508,7 @@ func (b *builder) mine(rec source.Record) {
 	}
 	ci, review, state := rec.Get("ci"), rec.Get("review"), rec.Get("state")
 	threads, comments, queueURL := num(rec.Get("threads")), num(rec.Get("comments")), rec.Get("queue_url")
-	group := Mine
+	group := Iterate
 	if stage.Shipping() {
 		group = Shipping
 	}
@@ -742,7 +743,7 @@ func (b *builder) review(rec source.Record) {
 	b.addPlaces(r, pr)
 }
 
-// order: Build (Mine), then Review. Within a section, by unit (a row and its
+// order: by section (Build, Iterate, Review, Deploy). Within a section, by unit (a row and its
 // children): not shipping before shipping (by stage), my main checkout's
 // first, then those needing me, then the rest, each by stage
 func (b *builder) order() []*Row {

@@ -77,11 +77,11 @@ func TestBuild(t *testing.T) {
 	}
 	rows := Build(in)
 
-	// Mine: needing me first (the loose agent, the ready one, local work,
-	// by stage), then the rest; Review: needing me first,
+	// Build: the loose agent, local work; Iterate: needing me first (the
+	// ready one), then the rest; Review: needing me first,
 	// then by size, then the team's; then the merge queue and deploys, by
 	// stage
-	want := "agent:s2 pr:o/api#12 local:/c/api:wip:/c/api pr:o/api#10 pr:o/api#11 " +
+	want := "agent:s2 local:/c/api:wip:/c/api pr:o/api#12 pr:o/api#10 pr:o/api#11 " +
 		"pr:o/api#20 pr:o/api#21 pr:o/api#22 pr:o/api#13 pr:o/api#14"
 	if got := keys(rows); got != want {
 		t.Fatalf("order\n got %s\nwant %s", got, want)

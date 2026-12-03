@@ -33,20 +33,20 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	rows := []*board.Row{
 		{Key: "agent:1", Group: board.Mine, Stage: board.StAgent, Project: "api", Title: "Investigate flaky checkout spec",
 			Agent: "attention", Session: "1", NeedsMe: true},
-		pr(&board.Row{Group: board.Mine, Stage: board.StOpen, Repo: "acme/api", Number: 4127,
+		pr(&board.Row{Group: board.Iterate, Stage: board.StOpen, Repo: "acme/api", Number: 4127,
 			Title: "tl/inv-12 — Round invoice totals half to even", CI: "FAILURE", Review: "APPROVED", Add: 180, Del: 42,
 			Since: ago(3 * time.Hour), Threads: 1, Comments: 2, Agent: "running", Session: "2", Tended: true, Main: true, Pinned: true,
 			NeedsMe: true, Task: "fix", Merge: &board.Merge{Queue: "out", CI: "FAILURE", Review: "APPROVED", State: "CHECKS_FAILING",
 				Threads: 1, Comments: 2, Teams: "yes"}}),
-		{Key: "place:1", Group: board.Mine, Stage: board.StOpen, Child: true, Project: "api-4",
+		{Key: "place:1", Group: board.Iterate, Stage: board.StOpen, Child: true, Project: "api-4",
 			Title: "detached HEAD", Agent: "idle", Since: ago(time.Hour), Faded: true},
 		{Key: "local:1", Group: board.Mine, Stage: board.StLocal, Project: "web", Title: "dark-mode-toggle",
 			Review: "NO_PR", Ahead: 3, Changed: 5, Since: ago(10 * time.Minute), NeedsMe: true, Home: "/c/web",
 			Push: &board.Push{Clone: "/c/web", Branch: "dark-mode-toggle", Upstream: "none", Commits: 3}},
-		pr(&board.Row{Group: board.Mine, Stage: board.StAuto, Repo: "acme/web", Number: 981,
+		pr(&board.Row{Group: board.Iterate, Stage: board.StAuto, Repo: "acme/web", Number: 981,
 			Title: "Show the deploy banner only to admins", CI: "SUCCESS", Review: "REVIEW_REQUIRED", Add: 12, Del: 3,
 			Since: ago(26 * time.Hour), Auto: true, PlainSize: true, Faded: true, Task: "fix"}),
-		pr(&board.Row{Group: board.Mine, Stage: board.StOpen, Repo: "acme/api", Number: 4133,
+		pr(&board.Row{Group: board.Iterate, Stage: board.StOpen, Repo: "acme/api", Number: 4133,
 			Title: "Drop the legacy webhooks table", CI: "PENDING", Review: "DRAFT", Add: 4, Del: 610,
 			Since: ago(40 * time.Minute), NeedsMe: true, Task: "fix", Merge: &board.Merge{Queue: "page"}}),
 		pr(&board.Row{Group: board.Shipping, Stage: board.StQueued, Repo: "acme/api", Number: 4102,
@@ -70,7 +70,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	}
 	for _, r := range rows {
 		r.Search = lower(r.Label() + " " + r.Repo + " " + r.Title + " " + r.Author + " " + r.Project + " " +
-			map[board.Group]string{board.Mine: ":mine", board.Review: ":review", board.Shipping: ":mine :shipping"}[r.Group] +
+			map[board.Group]string{board.Mine: ":mine", board.Iterate: ":mine", board.Review: ":review", board.Shipping: ":mine :shipping"}[r.Group] +
 			map[bool]string{true: " :todo"}[r.NeedsMe])
 	}
 	details := map[string]*detail{

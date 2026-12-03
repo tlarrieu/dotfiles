@@ -400,9 +400,9 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	return left + pad(pin+paint(ts, cut(title, titleW-w(pin)-w(by)))+by, titleW) + right
 }
 
-var groupNames = map[board.Group]string{board.Mine: "Build", board.Review: "Review", board.Shipping: "Deploy"}
+var groupNames = map[board.Group]string{board.Mine: "Build", board.Iterate: "Iterate", board.Review: "Review", board.Shipping: "Deploy"}
 
-var groupGlyphs = map[board.Group]string{board.Mine: gBuild, board.Review: gReview, board.Shipping: gDeploy}
+var groupGlyphs = map[board.Group]string{board.Mine: gBuild, board.Iterate: gIterate, board.Review: gReview, board.Shipping: gDeploy}
 
 func (m *model) viewList(width int) string {
 	h := m.listHeight()
@@ -412,7 +412,7 @@ func (m *model) viewList(width int) string {
 	// The sections holding rows (empty ones hidden): their header across
 	// the list, then their rows (the visible ones come grouped, see
 	// refilter). With none at all: why
-	for _, g := range []board.Group{board.Mine, board.Review, board.Shipping} {
+	for _, g := range []board.Group{board.Mine, board.Iterate, board.Review, board.Shipping} {
 		n := 0
 		for _, r := range m.visible {
 			if r.Group == g && !r.Child {
