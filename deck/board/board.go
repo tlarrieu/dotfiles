@@ -720,7 +720,8 @@ func (b *builder) review(rec source.Record) {
 	r := &Row{Key: "pr:" + pr, Group: Review, Stage: StReview, Repo: repo, Number: num(number), Title: rec.Get("title"),
 		Author: rec.Get("author"), CI: dash(ci), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")),
-		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), URL: rec.Get("url"), Task: "review"}
+		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), URL: rec.Get("url"), Task: "review",
+		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position, as mine show
 	green := ci != "FAILURE" && ci != "PENDING"
 	if team {
 		r.Stage, r.Review = StTeam, "REVIEW_TEAM"

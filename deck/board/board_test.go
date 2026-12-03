@@ -15,7 +15,7 @@ func records(header string, lines ...string) []source.Record {
 }
 
 const mineHeader = "kind\trepo\tnumber\tposition\tstate\ttime\tadditions\tdeletions\tauto\turl\tqueue_url\ttitle\tenqueued_at\tci\treview\tthreads\tcomments\tbranch\tqueue_ci\tqueue_commit\thead\tteams\tteam_approved"
-const reviewHeader = "at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam"
+const reviewHeader = "at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition"
 const workHeader = "repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime"
 const agentHeader = "started\tstate\tsince\tsession\tproject\tpr"
 
@@ -56,9 +56,9 @@ func TestBuild(t *testing.T) {
 			tab("deployed", "o/api", "14", "-", "DEPLOYED", ago(time.Hour), "5", "0", "-", "u14", "q", "Shipped", "-", "SUCCESS", "APPROVED", "0", "0", "b14", "-", "-", "h", "-", "-"),
 		),
 		Reviews: records(reviewHeader,
-			tab(ago(30*time.Hour), "o/api", "20", "bob", "500", "0", "u20", "Big", "SUCCESS", "0", "0", "-"),
-			tab(ago(time.Hour), "o/api", "21", "eve", "5", "0", "u21", "Small", "PENDING", "0", "0", "-"),
-			tab(ago(time.Hour), "o/api", "22", "dan", "5", "0", "u22", "Team's", "SUCCESS", "0", "0", "o/core"),
+			tab(ago(30*time.Hour), "o/api", "20", "bob", "500", "0", "u20", "Big", "SUCCESS", "0", "0", "-", "-"),
+			tab(ago(time.Hour), "o/api", "21", "eve", "5", "0", "u21", "Small", "PENDING", "0", "0", "-", "-"),
+			tab(ago(time.Hour), "o/api", "22", "dan", "5", "0", "u22", "Team's", "SUCCESS", "0", "0", "o/core", "7"),
 		),
 		Work: records(workHeader,
 			tab("o/api", "/c/api", "tl/abc-1/x", "/c/api-agents/api-3", "yes", "0", "2", "s1", "-", ago(time.Minute)),
@@ -118,7 +118,7 @@ func TestBuild(t *testing.T) {
 		t.Errorf("a day-old review request: %+v", r)
 	}
 	team := find(t, rows, "pr:o/api#22")
-	if team.NeedsMe || team.Review != "REVIEW_TEAM" {
+	if team.NeedsMe || team.Review != "REVIEW_TEAM" || team.QueuePos != 7 {
 		t.Errorf("team review: %+v", team)
 	}
 	// #21's CI pends: the author's turn first
