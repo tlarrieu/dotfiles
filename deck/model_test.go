@@ -187,12 +187,16 @@ func TestMergeQueue(t *testing.T) {
 	if want := "queue_concerns FAILURE APPROVED CHECKS_FAILING 1 2 acme/api 4127 yes"; s.called[0] != want {
 		t.Fatalf("called %q, want %q", s.called[0], want)
 	}
-	press(m, "enter") // Cancel has the focus
+	press(m, "enter") // answers nothing
+	if m.confirm == nil {
+		t.Fatal("Enter answered")
+	}
+	press(m, "n")
 	if m.confirm != nil || strings.Contains(strings.Join(s.called, "|"), "toggle_queue") {
-		t.Fatal("a quick Enter queued it")
+		t.Fatal("n queued it")
 	}
 
-	press(m, "m", "tab", "enter")
+	press(m, "m", "y")
 	if s.last(s.called) != "toggle_queue acme/api 4127 out" || s.last(s.reran) != "merge-queue" {
 		t.Fatalf("not queued: %q, reran %q", s.called, s.reran)
 	}
@@ -231,7 +235,7 @@ func TestPush(t *testing.T) {
 	if m.confirm == nil || !strings.Contains(m.View(), "3 commits to push, on a new remote branch") {
 		t.Fatal("not asked")
 	}
-	press(m, "tab", "enter")
+	press(m, "y")
 	if s.last(s.called) != "push_branch /c/web dark-mode-toggle none" || s.last(s.reran) != "local-work" {
 		t.Fatalf("not pushed: %q", s.called)
 	}
@@ -430,5 +434,35 @@ func TestHelp(t *testing.T) {
 			}
 		}
 		press(m, "?")
+	}
+}
+
+// x closes the row's agent, once confirmed
+func TestStopAgent(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "#4127") // its agent at work
+	press(m, "x")
+	if m.confirm == nil || !strings.Contains(m.View(), "It's at work") {
+		t.Fatal("not asked")
+	}
+	press(m, "enter", "esc") // Enter answers nothing, esc cancels
+	if m.confirm != nil || len(s.called) > 0 {
+		t.Fatalf("closed it unasked: %q", s.called)
+	}
+	press(m, "x", "y")
+	if s.last(s.called) != "agent_stop 2" || m.note != "Closed the agent on #4127" {
+		t.Fatalf("called %q, told %q", s.called, m.note)
+	}
+
+	s.replies["agent_stop"] = "!gone"
+	press(m, "x", "y")
+	if !m.noteFailed {
+		t.Fatal("a gone agent not told")
+	}
+
+	pick(t, m, "web") // no agent
+	press(m, "x")
+	if m.confirm != nil || m.note != "No agent there" {
+		t.Fatal("asked to close no agent")
 	}
 }

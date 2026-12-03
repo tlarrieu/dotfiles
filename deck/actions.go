@@ -68,6 +68,8 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		return m.merge(r)
 	case "p":
 		return m.push(r)
+	case "x":
+		return m.stop(r)
 	case "s":
 		return m.prompt(r)
 	}

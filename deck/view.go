@@ -175,7 +175,8 @@ var keyGroups = []struct {
 		{"J/K", "scroll"}}},
 	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
 		{"f", "an agent to fix or review it"}, {"s", "prompt its agent, or a new one"},
-		{"m", "merge queue: in, out"}, {"M", "its merge box, in the browser"}, {"p", "push its branch"}}},
+		{"m", "merge queue: in, out"}, {"M", "its merge box, in the browser"}, {"p", "push its branch"},
+		{"x", "close its agent"}}},
 	{"deck", [][2]string{{"r", "refresh from GitHub"}, {"?", "this page"}, {"esc", "back"}, {"q", "quit"}}},
 }
 

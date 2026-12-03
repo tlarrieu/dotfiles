@@ -144,12 +144,13 @@ fi
 
 # The harness's command (see launch in lib/agents.sh). Once the agent stops,
 # its whole window goes (see agent-sweep for its worktree), unless the harness
-# failed: then it waits, so that we can read why
+# failed: then it waits, so that we can read why. Stopped by agent_stop
+# (SIGTERM: status 143) is no failure
 command=$(harness_do "$harness" launch "${launch[@]}") || fail "the $harness harness can't launch agents (no ${harness}_launch)"
 icon=$(harness_brand "$harness" icon)
 agent="${reads}rm -f $files; ${setup}$command"
 agent+="; set -l code \$status"
-agent+="; if test \$code -ne 0"
+agent+="; if test \$code -ne 0 -a \$code -ne 143"
 agent+="; notify-send --app-name=agents.spawn.failed ${icon:+--icon=$icon} --urgency=critical ${AGENT_NOTIFICATION:+--replace-id=$AGENT_NOTIFICATION} $label \"Agent stopped: $label exited with status \$code, in $(basename "$directory") (its window tells why)\""
 [ -n "$AGENT_PR" ] && agent+="; rm -f \"$(pr_spawning "$AGENT_PR")\"" # (its agent may never have been up)
 agent+="; echo; echo \"$label exited with status \$code: press Enter to close\"; read; end"

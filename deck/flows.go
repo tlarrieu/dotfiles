@@ -22,8 +22,7 @@ import (
 type confirm struct {
 	title string
 	lines []string
-	yes   string
-	sure  bool // the yes button has the focus
+	yes   string // what y does, asked as a question
 	onYes func() tea.Cmd
 }
 
@@ -146,6 +145,32 @@ func (m *model) push(r *board.Row) tea.Cmd {
 				return doneMsg{note: "Not pushed: " + where + ": " + err.Error(), failed: true}
 			}
 			return doneMsg{note: "Pushed " + where, rerun: []string{"local-work"}}
+		})
+	}}
+	return nil
+}
+
+// x: closes the agent on the row, once confirmed: its harness stopped (see
+// agent_stop), its window goes with it
+func (m *model) stop(r *board.Row) tea.Cmd {
+	if r.Session == "" {
+		m.say("No agent there")
+		return nil
+	}
+	session, name := r.Session, r.Label()
+	lines := []string{"Its window goes with it, its neovim tab too (asking first, with unsaved changes)."}
+	switch r.Agent {
+	case "running", "monitoring":
+		lines = append([]string{"It's at work: that gets cut short."}, lines...)
+	case "attention":
+		lines = append([]string{"It's waiting on you."}, lines...)
+	}
+	m.confirm = &confirm{title: "Close the agent on " + name, lines: lines, yes: "Close it", onYes: func() tea.Cmd {
+		return m.work("Closing the agent on "+name, func() tea.Msg {
+			if _, err := m.sh("agent_stop", session); err != nil {
+				return doneMsg{note: "The agent on " + name + " is gone already", failed: true}
+			}
+			return doneMsg{note: "Closed the agent on " + name}
 		})
 	}}
 	return nil
@@ -330,21 +355,16 @@ func (m *model) askKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func (m *model) confirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	c := m.confirm
+	// y, else n (or esc, q); nothing else answers (no Enter going through)
 	switch msg.String() {
-	case "esc", "q":
+	case "y":
 		m.confirm = nil
-	case "tab", "left", "right", "h", "l":
-		c.sure = !c.sure
-	case "enter":
+		return m, c.onYes()
+	case "n", "esc", "q":
 		m.confirm = nil
-		if c.sure {
-			return m, c.onYes()
-		}
 	}
 	return m, nil
 }
-
-var button = lipgloss.NewStyle().Padding(0, 2)
 
 // A dialog's box, in the accent (once the palette is read: see palette.go)
 func modalBox() lipgloss.Style {
@@ -358,13 +378,10 @@ func (m *model) viewConfirm(width int) string {
 	for _, l := range c.lines {
 		lines = append(lines, wrap(l, inner, plain())...)
 	}
-	cancel, yes := button.Render("Cancel"), button.Render(c.yes)
-	if c.sure {
-		yes = button.Reverse(true).Foreground(accent.GetForeground()).Render(c.yes)
-	} else {
-		cancel = button.Reverse(true).Render("Cancel")
-	}
-	lines = append(lines, "", cancel+"  "+yes, "", dim.Render("tab: switch  enter: choose  esc: cancel"))
+	// The question, then its keys: y, n in the accent
+	key := accent.Bold(true).Render
+	lines = append(lines, "", bold.Render(c.yes+"?")+"  "+
+		dim.Render("(")+key("y")+dim.Render(")es / (")+key("n")+dim.Render(")o"))
 	return modalBox().Width(inner + 6).Render(strings.Join(lines, "\n"))
 }
 

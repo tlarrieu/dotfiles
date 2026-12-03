@@ -406,6 +406,18 @@ agent_send() {
   kitty @ --to "$socket" send-text --match "id:$id" '\r' 2>/dev/null
 }
 
+# Stops agent <session>: its harness gets SIGTERM, then its window goes as on
+# any exit (see agent-spawn, which takes that one as no failure). Fails when
+# it's gone already (or its pid is another process's now)
+# Usage: agent_stop <session>
+# shellcheck disable=SC2154 # state file fields, set by read_agent
+agent_stop() {
+  local "${agent_fields[@]/#/stop_}"
+  read_agent "$agents_dir/$1" stop_
+  alive "$stop_pid" "$stop_harness" || return 1
+  kill -TERM "$stop_pid"
+}
+
 # Marks a pull request's spawn under way (see agent-pr), for another to tell
 # it starting already, from its going ahead until its agent first tells its
 # state on it (agent-state then drops the mark), its spawn fails, or 15
