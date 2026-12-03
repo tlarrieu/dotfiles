@@ -299,16 +299,17 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		}
 		return s.Render(t)
 	}
+	// A face: its glyph, drawn over two cells (see indicators)
 	face := func(name string, tint string) string {
 		f, ok := faces[name]
 		if !ok {
-			return "   "
+			return "  "
 		}
 		s := f.style
 		if t, ok := tints[tint]; ok {
 			s = t
 		}
-		return paint(s, f.glyph+" ") + " "
+		return paint(s, f.glyph+" ")
 	}
 
 	// Filled on the selected row, else empty (cyan on rows a reload just
@@ -350,7 +351,8 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		main = paint(dim, gMain+" ") + " "
 	}
 
-	left := gutter + face(r.CI, "") + face(r.Review, r.Tint) + size + num + " " + main
+	// CI and review side by side, then a cell apart
+	left := gutter + face(r.CI, "") + face(r.Review, r.Tint) + " " + size + num + " " + main
 	// The indicators (auto-merge, queue, comments, threads, local work, the
 	// agent) right-aligned, then the time, last: in a column of its own at
 	// the far right
