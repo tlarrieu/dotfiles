@@ -259,13 +259,20 @@ func (m *model) measure() columns {
 	var c columns
 	for _, r := range m.visible {
 		c.ind = max(c.ind, w(indicators(r, false)))
-		if !r.Child {
-			c.num = max(c.num, w(r.Label()))
+		switch {
+		case r.Number != 0:
+			c.num = max(c.num, statusW)
+		case !r.Child:
+			c.num = max(c.num, w(r.Project))
 		}
 		c.time = max(c.time, w(when(r, m.now)))
 	}
 	return c
 }
+
+// statusW: a pull request's CI and review faces, a cell apart (where its
+// row's project would be, see row)
+const statusW = 5
 
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
 // over two cells, each in its own style
@@ -348,7 +355,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	case r.Child:
 		num = padLeft(paint(dim, "└"), c.num)
 	case r.Number != 0:
-		num = pad(paint(plain(), r.Label()), c.num)
+		num = pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.num)
 	default:
 		num = pad(paint(dim, r.Project), c.num)
 	}
@@ -370,8 +377,9 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		agent = paint(dim, gAgentDone+" ")
 	}
 
-	// The selection's mark, then CI, review and the agent, each a cell apart
-	left := gutter + " " + face(r.CI, "") + " " + face(r.Review, r.Tint) + " " + agent + " " + size + num + " " + main
+	// The selection's mark, the agent, the size, then a pull request's CI
+	// and review (else its project)
+	left := gutter + " " + agent + " " + size + " " + num + " " + main
 	// The indicators (auto-merge, queue, comments, threads, local work)
 	// right-aligned, then the time, last: in a column of its own at the far
 	// right
