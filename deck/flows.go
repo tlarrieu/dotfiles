@@ -458,11 +458,6 @@ func (m *model) confirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// A dialog's box, in the accent (once the palette is read: see palette.go)
-func modalBox() lipgloss.Style {
-	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent.GetForeground()).Padding(1, 2)
-}
-
 func (m *model) viewConfirm(width int) string {
 	c := m.confirm
 	inner := min(width-8, 70)
@@ -474,7 +469,8 @@ func (m *model) viewConfirm(width int) string {
 	key := accent.Bold(true).Render
 	lines = append(lines, "", bold.Render(c.yes+"?")+"  "+
 		dim.Render("(")+key("y")+dim.Render(")es / (")+key("n")+dim.Render(")o"))
-	return modalBox().Width(inner + 6).Render(strings.Join(lines, "\n"))
+	// No frame around it (as the prompt): the room it takes, padded
+	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 6).Render(strings.Join(lines, "\n"))
 }
 
 func (m *model) viewAsk(width int) string {
