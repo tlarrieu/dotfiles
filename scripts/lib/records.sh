@@ -6,7 +6,8 @@
 # the panel's reader)
 
 # Runs <function> for each record read on stdin, with its fields set as
-# variables named after the header. Lines before the header and lines with
+# variables named after the header, local to it (<function> sees them, the
+# caller's own variables of those names stay as they were). Lines before the header and lines with
 # no tab (failure messages) are skipped.
 # Usage: each_record <function> <<<"$output"
 each_record() {
@@ -15,6 +16,7 @@ each_record() {
   while IFS= read -r header; do [[ $header == '#'* ]] && break; done
   [[ $header == '#'* ]] || return 0
   IFS=$'\t' read -r -a fields <<<"${header#\#}"
+  local "${fields[@]}"
   while IFS= read -r line; do
     [[ $line == *$'\t'* ]] || continue
     IFS=$'\t' read -r "${fields[@]}" <<<"$line"

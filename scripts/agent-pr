@@ -156,7 +156,6 @@ if [ "$task" = fix ] && [ -z "$own" ]; then
   }
   wanted_repo=$repo wanted_number=$number
   each_record find_pr < <("$assets/merge-queue" --cached 2>/dev/null)
-  repo=$wanted_repo number=$wanted_number # each_record set them, record by record
   if [ -n "$found" ] && [ "${known_threads/#-/0}" -eq 0 ] 2>/dev/null &&
     [ "${known_comments/#-/0}" -eq 0 ] 2>/dev/null &&
     [ "$known_ci" != FAILURE ] && [ "$known_review" != CONFLICT ]; then
