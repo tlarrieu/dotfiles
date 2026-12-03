@@ -2,6 +2,9 @@ package main
 
 import (
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +34,7 @@ func demoModel(t *testing.T) (*model, *stubs) {
 	t.Helper()
 	rows, details := demoRows(time.Now())
 	m := newModel(rows, board.Status{}, "")
-	m.details = details
+	m.details, m.logs, m.where = details, demoLogs(), nil
 	s := &stubs{replies: map[string]string{}}
 	m.act = func(env []string, name string, args ...string) error {
 		s.ran = append(s.ran, strings.TrimSpace(strings.Join(env, " ")+" "+name+" "+strings.Join(args, " ")))
@@ -330,5 +333,71 @@ func TestFrameFits(t *testing.T) {
 				t.Fatalf("width %d: line %d is %d wide", width, i, w(line))
 			}
 		}
+	}
+}
+
+// The Agent tab: the transcript of the agent on the row, at its end, read
+// again as it grows
+func TestAgentTab(t *testing.T) {
+	m, _ := demoModel(t)
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	say := func(text string) {
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		fmt.Fprintf(f, `{"type":"assistant","message":{"content":[{"type":"text","text":%q}]}}`+"\n", text)
+	}
+	for i := 0; i < 40; i++ {
+		say(fmt.Sprintf("line %d", i))
+	}
+	m.logs = map[string]*agentLog{}
+	m.where = func(string) (string, string) { return path, "claude" }
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 20})
+	pick(t, m, "api")
+	press(m, "tab") // the Agent tab, read at once
+	if v := m.View(); !strings.Contains(v, "line 39") || strings.Contains(v, "line 0 ") {
+		t.Fatal("not at its end")
+	}
+	// The next check, due: the file unchanged, not read again
+	_, cmd := m.Update(pollMsg{})
+	if cmd == nil {
+		t.Fatal("no check due")
+	} else if msg := cmd().(transcriptMsg); msg.size != -1 {
+		t.Fatal("unchanged, read again")
+	} else {
+		m.Update(msg)
+	}
+
+	time.Sleep(10 * time.Millisecond)
+	say("the newest")
+	_, cmd = m.Update(pollMsg{})
+	drain(m, cmd)
+	if !strings.Contains(m.View(), "the newest") {
+		t.Fatal("growth not shown")
+	}
+	// At work: what it does now, under its last entry
+	m.selected().Agent = "running"
+	say("x")
+	_, cmd = m.Update(pollMsg{})
+	drain(m, cmd)
+	if !strings.Contains(m.View(), "thinking…") {
+		t.Fatal("no activity shown")
+	}
+	m.selected().Agent = "attention"
+
+	for i := 0; i < 200; i++ {
+		press(m, "K")
+	}
+	if v := m.View(); !strings.Contains(v, "line 0") || strings.Contains(v, "the newest") {
+		t.Fatalf("K: not back to its start, scroll %d:\n%s", m.scroll, v)
+	}
+
+	pick(t, m, "web")
+	_, cmd = m.Update(pollMsg{})
+	drain(m, cmd)
+	if !strings.Contains(m.View(), "No agent on this") {
+		t.Fatal("an agent shown on a row without one")
 	}
 }

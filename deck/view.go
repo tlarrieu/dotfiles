@@ -402,8 +402,8 @@ func (m *model) viewDetail(width int) string {
 
 	var content []string
 	switch {
-	case m.tab == tabOverview:
-		content = m.overview(r, d, inner)
+	case m.tab == tabAgent:
+		content = m.agentTab(r.Session, r.Agent, inner)
 	case r.Number == 0 && !r.Child:
 		content = []string{"", dim.Render("No pull request")}
 	case d == nil:
@@ -417,7 +417,12 @@ func (m *model) viewDetail(width int) string {
 	}
 	room := max(h-4, 0)
 	m.scroll = min(m.scroll, max(len(content)-room, 0))
-	content = content[m.scroll:min(m.scroll+room, len(content))]
+	if m.tab == tabAgent { // at its end, scroll lines up from it
+		end := len(content) - m.scroll
+		content = content[max(end-room, 0):end]
+	} else {
+		content = content[m.scroll:min(m.scroll+room, len(content))]
+	}
 	clip := lipgloss.NewStyle().MaxWidth(inner)
 	for i := range content {
 		content[i] = clip.Render(content[i])
@@ -428,71 +433,6 @@ func (m *model) viewDetail(width int) string {
 
 func wrap(s string, width int, style lipgloss.Style) []string {
 	return strings.Split(style.Width(max(width, 1)).Render(s), "\n")
-}
-
-func field(name, value string) string { return dim.Render(pad(name, 9)) + value }
-
-func faceLine(name string) string {
-	f, ok := faces[name]
-	if !ok {
-		return dim.Render("—")
-	}
-	return f.style.Render(f.glyph+" ") + f.word
-}
-
-func (m *model) overview(r *board.Row, d *detail, width int) []string {
-	out := wrap(r.Title, width, bold)
-	sub := r.Project
-	if r.Number != 0 {
-		sub = fmt.Sprintf("%s #%d", r.Repo, r.Number)
-	}
-	if r.Author != "" {
-		sub += " · by " + r.Author
-	}
-	if t := when(r, m.now); t != "" {
-		sub += " · " + t
-	}
-	out = append(out, dim.Render(sub), "")
-	if r.Number != 0 {
-		out = append(out, field("CI", faceLine(r.CI)), field("Review", faceLine(r.Review)))
-		if r.Auto {
-			out = append(out, field("Merge", gAuto+" auto-merge on"))
-		}
-		if r.QueuePos > 0 {
-			out = append(out, field("Queue", fmt.Sprintf("%s %d in line", gQueuePos, r.QueuePos)))
-		}
-		if r.Threads > 0 || r.Comments > 0 {
-			out = append(out, field("Feedback", fmt.Sprintf("%d unresolved threads, %d open comments", r.Threads, r.Comments)))
-		}
-		s := board.PrSize(r.Add, r.Del)
-		out = append(out, field("Size", sizeStyles[s].Render(sizeGlyphs[s]+" "+s)+"  "+
-			green.Render(fmt.Sprintf("+%d", r.Add))+" "+red.Render(fmt.Sprintf("−%d", r.Del))))
-	}
-	if r.Ahead > 0 || r.Changed > 0 {
-		out = append(out, field("Local", fmt.Sprintf("%d commits to push, %d files changed", r.Ahead, r.Changed)))
-	}
-	if r.Dir != "" {
-		out = append(out, field("Where", r.Dir))
-	}
-	if f, ok := agentFaces[r.Agent]; ok {
-		out = append(out, field("Agent", f.style.Render(f.glyph+" "+f.word)))
-	}
-	if d != nil {
-		if len(d.Labels) > 0 {
-			var ls []string
-			for _, l := range d.Labels {
-				ls = append(ls, lipgloss.NewStyle().Background(lipgloss.Color("8")).Padding(0, 1).Render(l))
-			}
-			out = append(out, field("Labels", strings.Join(ls, " ")))
-		}
-		if d.Body != "" {
-			out = append(out, "")
-			for _, para := range strings.Split(d.Body, "\n") {
-				out = append(out, wrap(para, width, plain())...)
-			}
-		}
-	}
-	return out
 }
 
 func checksTab(d *detail, width int) []string {

@@ -17,14 +17,14 @@ import (
 )
 
 const (
-	tabOverview = iota
+	tabAgent = iota
 	tabChecks
 	tabThreads
 	tabFiles
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Overview", "Checks", "Threads", "Files"}
+var tabNames = [tabCount]string{"Agent", "Checks", "Threads", "Files"}
 
 type model struct {
 	rows    []*board.Row
@@ -56,6 +56,11 @@ type model struct {
 	confirm *confirm // the dialog open, if any (see flows.go)
 	ask     *ask
 
+	logs    map[string]*agentLog // agents' transcripts, by session (see agent.go)
+	reading map[string]bool      // those being read
+	// A check of the shown one's due (see pollMsg)
+	pollArmed bool
+
 	sigs  map[string]string    // each row's look, by key: what changed on a reload
 	flash map[string]time.Time // rows changed lately, until then
 
@@ -64,6 +69,7 @@ type model struct {
 	act     func(env []string, name string, args ...string) error
 	sh      func(fn string, args ...string) (string, error)
 	refresh func(trackers ...string) tea.Cmd
+	where   func(session string) (path, harness string) // nil: no transcript read
 }
 
 type (
@@ -97,7 +103,8 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	m := &model{
 		filter: f, spin: spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(blue)),
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{},
-		act: spawn, sh: source.Shell, refresh: refreshTrackers,
+		logs: map[string]*agentLog{}, reading: map[string]bool{},
+		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript,
 	}
 	m.setRows(rows, status, false)
 	return m
@@ -187,6 +194,15 @@ func (m *model) startSpinner() tea.Cmd {
 	return m.spin.Tick
 }
 
+// spinIfBusy: the spinner, turning while the Agent tab shows an agent at
+// work
+func (m *model) spinIfBusy() tea.Cmd {
+	if m.agentBusy() {
+		return m.startSpinner()
+	}
+	return nil
+}
+
 func (m *model) move(to int) {
 	to = max(min(to, len(m.visible)-1), 0)
 	if to != m.cursor {
@@ -207,7 +223,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case clockMsg:
 		m.now = time.Time(msg)
-		return m, clock()
+		return m, tea.Batch(clock(), m.pollTranscript(), m.spinIfBusy())
+	case transcriptMsg:
+		return m, m.gotTranscript(msg)
+	case pollMsg:
+		m.pollArmed = false
+		return m, m.pollTranscript()
 	case boardMsg:
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
@@ -234,7 +255,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ask.skills = msg
 		}
 	case spinner.TickMsg:
-		if !m.refreshing && m.working == "" {
+		if !m.refreshing && m.working == "" && !m.agentBusy() {
 			m.spinning = false
 			return m, nil
 		}
@@ -242,7 +263,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
 	case tea.KeyMsg:
-		return m.key(msg)
+		_, cmd := m.key(msg)
+		// What the Agent tab now shows, read at once
+		return m, tea.Batch(cmd, m.pollTranscript(), m.spinIfBusy())
 	}
 	return m, nil
 }
@@ -301,10 +324,19 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.move(0)
 	case "G", "end":
 		m.move(len(m.visible) - 1)
+	// The Agent tab sits at its end: there, scroll counts up from it
 	case "J":
-		m.scroll++
+		if m.tab == tabAgent {
+			m.scroll = max(m.scroll-1, 0)
+		} else {
+			m.scroll++
+		}
 	case "K":
-		m.scroll = max(m.scroll-1, 0)
+		if m.tab == tabAgent {
+			m.scroll++
+		} else {
+			m.scroll = max(m.scroll-1, 0)
+		}
 	case "tab":
 		m.detailOpen = !m.detailOpen
 	case "l", "right":

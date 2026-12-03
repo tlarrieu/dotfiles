@@ -1,0 +1,192 @@
+// Package transcript reads what an agent's session said and did, from its
+// transcript (Claude Code's: JSON lines, see Read): its prompts, its
+// answers, the tools it ran and what they returned
+package transcript
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"strings"
+)
+
+type Kind int
+
+const (
+	Prompt    Kind = iota // what I asked
+	Text                  // what it answered
+	Tool                  // a tool it ran: Name, and Text, a summary of its input
+	Result                // what that returned (its first lines)
+	Compacted             // the context got summarized there
+)
+
+type Entry struct {
+	Kind  Kind
+	Name  string // the tool's
+	Text  string
+	Lines int  // a result's, in all
+	Error bool // a result's
+}
+
+// Tail: how much of a transcript's end Read reads (they grow to many MB)
+const Tail = 2 << 20
+
+// Read: the entries in the last Tail bytes of the transcript at path
+func Read(path string) ([]Entry, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	from := max(st.Size()-Tail, 0)
+	data, err := io.ReadAll(io.NewSectionReader(f, from, st.Size()-from))
+	if err != nil {
+		return nil, err
+	}
+	if from > 0 { // mid-line: from the next one
+		if i := bytes.IndexByte(data, '\n'); i >= 0 {
+			data = data[i+1:]
+		}
+	}
+	return Parse(data), nil
+}
+
+type block struct {
+	Type    string          `json:"type"`
+	Text    string          `json:"text"`
+	Name    string          `json:"name"`
+	Input   json.RawMessage `json:"input"`
+	Content json.RawMessage `json:"content"`
+	IsError bool            `json:"is_error"`
+}
+
+type line struct {
+	Type             string `json:"type"`
+	IsMeta           bool   `json:"isMeta"`
+	IsSidechain      bool   `json:"isSidechain"`
+	IsCompactSummary bool   `json:"isCompactSummary"`
+	Message          struct {
+		Content json.RawMessage `json:"content"`
+	} `json:"message"`
+}
+
+// Parse: the entries in a transcript's lines (those it can't read, or
+// about nothing to show, skipped: thinking, hooks' output, subagents')
+func Parse(data []byte) []Entry {
+	var out []Entry
+	for _, raw := range bytes.Split(data, []byte("\n")) {
+		var l line
+		if len(raw) == 0 || json.Unmarshal(raw, &l) != nil || l.IsMeta || l.IsSidechain {
+			continue
+		}
+		if l.Type != "user" && l.Type != "assistant" {
+			continue
+		}
+		if l.IsCompactSummary {
+			out = append(out, Entry{Kind: Compacted})
+			continue
+		}
+		var s string
+		if json.Unmarshal(l.Message.Content, &s) == nil {
+			if p, ok := prompt(s); ok {
+				out = append(out, Entry{Kind: Prompt, Text: p})
+			}
+			continue
+		}
+		var blocks []block
+		if json.Unmarshal(l.Message.Content, &blocks) != nil {
+			continue
+		}
+		for _, b := range blocks {
+			switch {
+			case b.Type == "text" && l.Type == "user":
+				if p, ok := prompt(b.Text); ok {
+					out = append(out, Entry{Kind: Prompt, Text: p})
+				}
+			case b.Type == "text" && strings.TrimSpace(b.Text) != "":
+				out = append(out, Entry{Kind: Text, Text: strings.TrimSpace(b.Text)})
+			case b.Type == "tool_use":
+				out = append(out, Entry{Kind: Tool, Name: b.Name, Text: summary(b.Input)})
+			case b.Type == "tool_result":
+				text := resultText(b.Content)
+				out = append(out, Entry{Kind: Result, Text: text, Lines: strings.Count(text, "\n") + 1, Error: b.IsError})
+			}
+		}
+	}
+	return out
+}
+
+// prompt: what I typed, out of a user message; slash commands by their
+// name; what the harness adds (reminders, commands' output) skipped
+func prompt(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if name, ok := between(s, "<command-name>", "</command-name>"); ok {
+		args, _ := between(s, "<command-args>", "</command-args>")
+		return strings.TrimSpace(name + " " + args), true
+	}
+	if s == "" || strings.HasPrefix(s, "<") || strings.HasPrefix(s, "[Request interrupted") {
+		return "", false
+	}
+	return s, true
+}
+
+func between(s, open, close string) (string, bool) {
+	_, rest, ok := strings.Cut(s, open)
+	if !ok {
+		return "", false
+	}
+	in, _, ok := strings.Cut(rest, close)
+	return strings.TrimSpace(in), ok
+}
+
+// summary: a tool's input, in a line: the field telling the most (the
+// command, the file, the pattern…), else the first text one
+func summary(input json.RawMessage) string {
+	var fields map[string]any
+	if json.Unmarshal(input, &fields) != nil {
+		return ""
+	}
+	for _, k := range []string{"command", "file_path", "pattern", "description", "url", "query", "prompt", "skill"} {
+		if v, ok := fields[k].(string); ok && v != "" {
+			return firstLine(v)
+		}
+	}
+	for _, v := range fields {
+		if s, ok := v.(string); ok && s != "" {
+			return firstLine(s)
+		}
+	}
+	return ""
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if l, _, cut := strings.Cut(s, "\n"); cut {
+		return l + " …"
+	}
+	return s
+}
+
+// resultText: a tool result's content, a string or text blocks
+func resultText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return strings.TrimSpace(s)
+	}
+	var blocks []block
+	if json.Unmarshal(raw, &blocks) != nil {
+		return ""
+	}
+	var parts []string
+	for _, b := range blocks {
+		if b.Type == "text" {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.TrimSpace(strings.Join(parts, "\n"))
+}

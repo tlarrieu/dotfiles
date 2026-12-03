@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"deck/board"
+	"deck/transcript"
 )
 
 // --demo: fake rows, with the detail tabs filled (the real ones aren't
@@ -11,8 +12,6 @@ import (
 
 // What the detail tabs show beyond the row
 type detail struct {
-	Body    string
-	Labels  []string
 	Checks  []check
 	Threads []thread
 	Files   []file
@@ -64,7 +63,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Agent: "attention", Session: "1", NeedsMe: true},
 		pr(&board.Row{Group: board.Mine, Stage: board.StOpen, Repo: "acme/api", Number: 4127,
 			Title: "tl/inv-12 — Round invoice totals half to even", CI: "FAILURE", Review: "APPROVED", Add: 180, Del: 42,
-			Since: ago(3 * time.Hour), Threads: 1, Comments: 2, Agent: "running", Tended: true, Main: true, Pinned: true,
+			Since: ago(3 * time.Hour), Threads: 1, Comments: 2, Agent: "running", Session: "2", Tended: true, Main: true, Pinned: true,
 			NeedsMe: true, Task: "fix", Merge: &board.Merge{Queue: "out", CI: "FAILURE", Review: "APPROVED", State: "CHECKS_FAILING",
 				Threads: 1, Comments: 2, Teams: "yes"}}),
 		{Key: "place:1", Group: board.Mine, Stage: board.StOpen, Child: true, Project: "api-4",
@@ -102,11 +101,8 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			map[board.Group]string{board.Mine: ":mine", board.Review: ":review", board.Shipping: ":mine :shipping"}[r.Group] +
 			map[bool]string{true: " :todo"}[r.NeedsMe])
 	}
-	body := "Rounds invoice totals half to even, as the accounting export expects.\n\n" +
-		"- moves rounding into Money#round\n- backfills the 2 312 invoices affected\n\n" +
-		"Deploy note: run the backfill after the migration."
 	details := map[string]*detail{
-		"pr:acme/api#4127": {Body: body, Labels: []string{"billing", "backend"},
+		"pr:acme/api#4127": {
 			Checks: checks("SUCCESS", "SUCCESS", "FAILURE", "SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
 			Threads: []thread{
 				{"app/models/money.rb", 31, "bob", "Shouldn't this live in the currency, not Money? Yen has no minor unit.", 1, false},
@@ -114,9 +110,36 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			},
 			Files: []file{{"app/models/money.rb", 48, 12}, {"app/models/invoice.rb", 22, 18},
 				{"db/migrate/20261201_backfill.rb", 61, 0}, {"spec/models/invoice_spec.rb", 40, 10}}},
-		"pr:acme/api#4120": {Body: "We hit the rates API on every invoice render.",
+		"pr:acme/api#4120": {
 			Checks: checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
 			Files:  []file{{"app/services/rates.rb", 60, 20}, {"spec/services/rates_spec.rb", 36, 0}}},
 	}
 	return rows, details
+}
+
+// The demo agents' transcripts, by session
+func demoLogs() map[string]*agentLog {
+	t := func(kind transcript.Kind, name, text string, lines int) transcript.Entry {
+		return transcript.Entry{Kind: kind, Name: name, Text: text, Lines: lines}
+	}
+	return map[string]*agentLog{
+		"1": {static: true, entries: []transcript.Entry{
+			t(transcript.Prompt, "", "The checkout spec fails one run in five on CI: find out why", 0),
+			t(transcript.Tool, "Bash", "bin/rspec spec/features/checkout_spec.rb --seed 4412", 0),
+			t(transcript.Result, "", "1 example, 1 failure\n\nFailures:\n  1) Checkout pays by card", 5),
+			t(transcript.Tool, "Read", "spec/features/checkout_spec.rb", 0),
+			t(transcript.Result, "", "     1\tRSpec.feature \"Checkout\" do", 120),
+			t(transcript.Text, "", "It waits on the payment iframe with a fixed sleep: under load the iframe loads later. "+
+				"Should I replace the sleep with a wait on the iframe's ready event, or retry the spec?", 0),
+		}},
+		"2": {static: true, entries: []transcript.Entry{
+			t(transcript.Prompt, "", "/fix acme/api#4127", 0),
+			t(transcript.Tool, "Bash", "gh pr checks 4127", 0),
+			t(transcript.Result, "", "rspec (2/4)\tfail\t3m12s", 7),
+			t(transcript.Text, "", "rspec (2/4) fails on Invoice#total: it expects 10.24, gets 10.25. Fixing the rounding.", 0),
+			t(transcript.Tool, "Edit", "app/models/money.rb", 0),
+			t(transcript.Result, "", "The file app/models/money.rb has been updated.", 1),
+			t(transcript.Tool, "Bash", "bin/rspec spec/models/invoice_spec.rb", 0),
+		}},
+	}
 }

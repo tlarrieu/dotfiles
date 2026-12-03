@@ -5,7 +5,7 @@
 //
 // Usage: deck [--filter <words>] [--demo]
 //
-//	deck --snapshot 160x40 [--detail overview|checks|threads|files] [--cursor n] [--color]
+//	deck --snapshot 160x40 [--detail agent|checks|threads|files] [--cursor n] [--color]
 //	(prints one frame and exits: no terminal needed)
 package main
 
@@ -36,7 +36,7 @@ func main() {
 	if *demo {
 		rows, details := demoRows(time.Now())
 		m = newModel(rows, board.Status{}, *filter)
-		m.details = details
+		m.details, m.logs, m.where = details, demoLogs(), nil
 	} else {
 		rows, st := board.Load()
 		m = newModel(rows, st, *filter)
@@ -58,6 +58,9 @@ func main() {
 					m.tab = i
 				}
 			}
+		}
+		if read := m.pollTranscript(); read != nil { // the Agent tab's, at once
+			m.Update(read())
 		}
 		fmt.Println(m.View())
 		return
