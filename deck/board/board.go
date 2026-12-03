@@ -1,8 +1,7 @@
 // Package board turns the trackers' records and the agents into rows: the
-// port of rofi-github's (deck's predecessor) joins (find_agents,
-// find_local_work, find_loose_agents), its rows (agent, mine, local_row,
-// review, add_places) and what needs me (needs_me, open_reasons). Team
-// reviews stay faded, unlike there. Ordering differs: sections, Build
+// agents and local work joined to the pull requests they're on (findAgents,
+// findLocalWork, findLooseAgents), a row for each (agent, mine, local,
+// review, addPlaces), and what needs me (needsMe). In sections: Build
 // (Mine), Iterate, Review, Deploy (see order)
 package board
 
@@ -70,7 +69,7 @@ type Row struct {
 	Repo          string
 	Number        int
 	Title, Author string
-	Project       string // in the number's place (agents, local work, checkouts)
+	Project       string // where a pull request's CI and review show (agents, local work)
 
 	CI, Review string // faces
 	Italic     bool

@@ -64,7 +64,8 @@ check "under no icon (the fake harness has none)" bash -c "! grep -q -- --icon '
 check "with no sound (none either)" bash -c "! grep -q '^paplay' '$T/calls'"
 : >"$T/calls"
 "$assets/agent-pr" review acme/app 42 >/dev/null 2>&1
-check "another spawn on its pull request, once up: jumps to it" called "Can't find this agent's terminal"
+check "another spawn on its pull request, once up: none, told so (no jump)" called 'An agent is on acme/app#42 already'
+check "and no jump to it" bash -c "! grep -q \"Can't find this agent's terminal\" '$T/calls'"
 . "$assets/lib/agents.sh"
 check "its title" [ "$(agent_title fake "$(awk '{ print $8 }' "$(state_file)")")" = "Fix https://github.com/acme/app/pull/42 for me" ]
 echo "?Which branch" >&3

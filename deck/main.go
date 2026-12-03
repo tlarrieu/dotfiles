@@ -1,7 +1,7 @@
 // deck: my agents, local work and pull requests (mine, and those waiting
-// on my review), live. It replaced rofi-github (a rofi picker, see git history). Its rows come from the
-// same trackers (merge-queue, review-queue, local-work) and agent-list, and
-// reload as their caches change (see board and watch)
+// on my review), live. Its rows come from the trackers (merge-queue,
+// review-queue, local-work) and agent-list, and reload as their caches
+// change (see board and watch)
 //
 // Usage: deck [--filter <words>] [--demo]
 //

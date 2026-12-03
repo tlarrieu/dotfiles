@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tracks an agent's state, as its harness tells it (from its hooks: Claude's
-# go through harness/claude-hook), for the panel, deck, the pickers.
+# go through harness/claude-hook), for the panel and deck.
 # Usage: agent-state <idle|running|done|attention|end|subagent> --harness <name>
 #          --session <id> [--transcript <path>] [--cwd <dir>] [--turn]
 #          [--message <text>] [--subagent <id> [--subagent-done]]

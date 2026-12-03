@@ -41,7 +41,6 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gDeploying", gDeploying, 0xF14DE},
 		{"gDeployed", gDeployed, 0xF0160},
 		{"gAuto", gAuto, 0xF062C},
-		{"gPrompt", gPrompt, 0xF408},
 		{"gQueuePos", gQueuePos, 0xEA90},
 		{"gThread", gThread, 0xEAC7},
 		{"gComment", gComment, 0xEC0A},

@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# Shared by the GitHub trackers (review-queue, merge-queue) and their
-# picker (deck: the merge queue, pushing). Source it:
+# Shared by the GitHub trackers (review-queue, merge-queue) and deck (the
+# merge queue, pushing, a pull request's details). Source it:
 # . "$assets/lib/github.sh"
 #
 # Tracker outputs are records (see records.sh): readers go by field name, so

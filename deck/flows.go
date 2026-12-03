@@ -21,7 +21,7 @@ import (
 // s (prompt an agent). Their dialogs live here, in the window: a
 // confirmation (confirm), a prompt with the skills it can call (ask)
 
-// A confirmation: Cancel first, so that a quick Enter does nothing
+// A confirmation: y confirms, n (esc, q) cancels; Enter does nothing
 type confirm struct {
 	title string
 	lines []string

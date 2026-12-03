@@ -285,8 +285,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// What the Agent tab now shows, read at once
 		return m, tea.Batch(cmd, m.pollTranscript(), m.fetchDetails(), m.spinIfBusy())
 	default:
-		// The focused input's own (the clipboard ctrl+v read, its cursor's
-		// blink): back to it
+		// The focused input's own (the clipboard ctrl+v read): back to it
 		var cmd tea.Cmd
 		switch {
 		case m.ask != nil:

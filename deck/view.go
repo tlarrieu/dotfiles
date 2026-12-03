@@ -73,9 +73,6 @@ func when(r *board.Row, now time.Time) string {
 	return ""
 }
 
-// Faded: needs nothing from me
-func faded(r *board.Row) bool { return r.Faded }
-
 // The list's room: all but the top line, a blank one under it, and the
 // bottom line
 func (m *model) listHeight() int { return max(m.height-3, 1) }
@@ -272,8 +269,9 @@ func gappedRows(rows []string) []string {
 	return out
 }
 
-// Column widths over the visible rows (rofi-github's measure_columns)
-type columns struct{ ind, num, time int }
+// Column widths over the visible rows: the indicators, what's before the
+// title (CI and review, or the project), the time
+type columns struct{ ind, lead, time int }
 
 func (m *model) measure() columns {
 	var c columns
@@ -281,9 +279,9 @@ func (m *model) measure() columns {
 		c.ind = max(c.ind, w(indicators(r, false)))
 		switch {
 		case r.Number != 0:
-			c.num = max(c.num, statusW)
+			c.lead = max(c.lead, statusW)
 		case !r.Child:
-			c.num = max(c.num, w(r.Project))
+			c.lead = max(c.lead, w(r.Project))
 		}
 		c.time = max(c.time, w(when(r, m.now)))
 	}
@@ -331,7 +329,7 @@ func indicators(r *board.Row, fade bool) string {
 
 func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// The selection shows by its mark alone (see gutter)
-	fade := faded(r)
+	fade := r.Faded
 	paint := func(s lipgloss.Style, t string) string {
 		if fade {
 			s = s.Faint(true)
@@ -374,11 +372,11 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	var num string
 	switch {
 	case r.Child:
-		num = padLeft(paint(dim, "└"), c.num)
+		num = padLeft(paint(dim, "└"), c.lead)
 	case r.Number != 0:
-		num = pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.num)
+		num = pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead)
 	default:
-		num = pad(paint(dim, r.Project), c.num)
+		num = pad(paint(dim, r.Project), c.lead)
 	}
 	title := r.Title
 	if r.Child {

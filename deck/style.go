@@ -22,7 +22,6 @@ const (
 	gDeploying      = "󱓞"
 	gDeployed       = "󰅠"
 	gAuto           = "󰘬"
-	gPrompt         = ""
 	gQueuePos       = ""
 	gThread         = ""
 	gComment        = ""
