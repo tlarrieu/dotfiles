@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -42,6 +43,21 @@ func cut(s string, width int) string {
 		r = r[:len(r)-1]
 	}
 	return string(r) + "…"
+}
+
+// cutLeft: as cut, from the left (a path keeps its file name)
+func cutLeft(s string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if w(s) <= width {
+		return s
+	}
+	r := []rune(s)
+	for len(r) > 0 && w(string(r))+1 > width {
+		r = r[1:]
+	}
+	return "…" + string(r)
 }
 
 func plain() lipgloss.Style { return lipgloss.NewStyle() }
@@ -457,19 +473,22 @@ func (m *model) viewDetail(width int) string {
 	if r == nil {
 		return box.Render(dim.Render("Nothing selected"))
 	}
-	d := m.details[r.Key]
+	d := m.details[detailKey(r)]
+	fetched := d != nil && (d.static || !d.at.IsZero() && d.err == "" || d.Checks != nil || d.Files != nil)
 
 	var tabs []string
 	for i, name := range tabNames {
+		// Its count: the checks failing (else all those that ran), the threads
+		// unresolved, the files
 		count := ""
-		if d != nil {
+		if fetched {
 			switch i {
 			case tabChecks:
-				count = fmt.Sprintf(" %d", len(d.Checks))
+				count = fmt.Sprintf(" %d", checksCount(d.Checks))
 			case tabThreads:
-				count = fmt.Sprintf(" %d", len(d.Threads))
+				count = fmt.Sprintf(" %d", unresolved(d.Threads))
 			case tabFiles:
-				count = fmt.Sprintf(" %d", len(d.Files))
+				count = fmt.Sprintf(" %d", max(d.FilesTotal, len(d.Files)))
 			}
 		}
 		// The active one on a pill, as a section's header (see viewList); the
@@ -487,8 +506,10 @@ func (m *model) viewDetail(width int) string {
 		content = m.agentTab(r.Session, r.Agent, inner)
 	case r.Number == 0 && !r.Child:
 		content = []string{"", dim.Render("No pull request")}
-	case d == nil:
-		content = []string{"", dim.Render("Not fetched from GitHub yet: coming next")}
+	case !fetched && d != nil && d.err != "":
+		content = []string{red.Render(d.err)}
+	case !fetched:
+		content = []string{m.spin.View() + " " + blue.Render("fetching from GitHub")}
 	case m.tab == tabChecks:
 		content = checksTab(d, inner)
 	case m.tab == tabThreads:
@@ -515,15 +536,80 @@ func wrap(s string, width int, style lipgloss.Style) []string {
 	return strings.Split(style.Width(max(width, 1)).Render(s), "\n")
 }
 
-func checksTab(d *detail, width int) []string {
-	var out []string
-	for _, c := range d.Checks {
-		f := faces[c.State]
-		took := dim.Render(fmt.Sprintf("%ds", int(c.Took.Seconds())))
-		out = append(out, pad(f.style.Render(f.glyph+" ")+c.Name, width-w(took))+took)
-		for _, l := range c.Log {
-			out = append(out, dim.Render("  │ "+l))
+// checksCount: the checks failing, else all those that ran (skipped ones
+// and those left out of the CI aside)
+func checksCount(checks []check) int {
+	failing, ran := 0, 0
+	for _, c := range checks {
+		if c.Ignored || c.State == "SKIPPED" {
+			continue
 		}
+		ran++
+		if c.State == "FAILURE" {
+			failing++
+		}
+	}
+	if failing > 0 {
+		return failing
+	}
+	return ran
+}
+
+func unresolved(threads []thread) int {
+	n := 0
+	for _, t := range threads {
+		if !t.Resolved {
+			n++
+		}
+	}
+	return n
+}
+
+// The order checks show in: failing first, then running, then passing;
+// those left out of the CI after those; skipped ones counted, at the end
+var checkOrder = map[string]int{"FAILURE": 0, "PENDING": 1, "SUCCESS": 2}
+
+func checksTab(d *detail, width int) []string {
+	shown := make([]check, 0, len(d.Checks))
+	skipped := 0
+	for _, c := range d.Checks {
+		if c.State == "SKIPPED" {
+			skipped++
+			continue
+		}
+		shown = append(shown, c)
+	}
+	sort.SliceStable(shown, func(i, j int) bool {
+		if shown[i].Ignored != shown[j].Ignored {
+			return !shown[i].Ignored
+		}
+		return checkOrder[shown[i].State] < checkOrder[shown[j].State]
+	})
+	var out []string
+	for _, c := range shown {
+		f := faces[c.State]
+		took := ""
+		switch {
+		case c.Running:
+			took = "running " + board.Span(c.Took, true, false)
+		case c.Took > 0:
+			took = board.Span(c.Took, true, false)
+		}
+		name := c.Name
+		style := plain()
+		if c.Ignored {
+			name += " (not counted)"
+			style = dim
+		}
+		took = dim.Render(took)
+		out = append(out, f.style.Render(f.glyph+" ")+" "+
+			pad(style.Render(cut(name, max(width-w(took)-4, 1))), width-w(took)-3)+took)
+		for _, l := range c.Log {
+			out = append(out, dim.Render("   │ "+l))
+		}
+	}
+	if skipped > 0 {
+		out = append(out, "", dim.Render(fmt.Sprintf("%d skipped", skipped)))
 	}
 	if len(out) == 0 {
 		out = []string{dim.Render("No checks")}
@@ -531,16 +617,33 @@ func checksTab(d *detail, width int) []string {
 	return out
 }
 
+// The threads, unresolved first: where, who, the first comment (its first
+// lines), how many replies
 func threadsTab(d *detail, width int) []string {
+	threads := append([]thread(nil), d.Threads...)
+	sort.SliceStable(threads, func(i, j int) bool { return !threads[i].Resolved && threads[j].Resolved })
+	const bodyLines = 6
 	var out []string
-	for _, t := range d.Threads {
+	for _, t := range threads {
 		st := plain()
 		state := yellow.Render(gThread + " open")
 		if t.Resolved {
 			st, state = dim, dim.Render("resolved")
 		}
-		out = append(out, st.Render(fmt.Sprintf("%s:%d", t.Path, t.Line))+"  "+cyan.Render(t.Author)+"  "+state)
-		for _, l := range wrap(t.Body, width-2, st) {
+		if t.Outdated {
+			state += dim.Render(" · outdated")
+		}
+		where := t.Path
+		if t.Line > 0 {
+			where = fmt.Sprintf("%s:%d", t.Path, t.Line)
+		}
+		head := cyan.Render(t.Author) + "  " + state
+		out = append(out, st.Render(cutLeft(where, max(width-w(head)-2, 1)))+"  "+head)
+		body := wrap(strings.TrimSpace(t.Body), width-2, st)
+		if len(body) > bodyLines {
+			body = append(body[:bodyLines], dim.Render("…"))
+		}
+		for _, l := range body {
 			out = append(out, "  "+l)
 		}
 		if t.Replies > 0 {
@@ -554,18 +657,39 @@ func threadsTab(d *detail, width int) []string {
 	return out
 }
 
+// How a file changed, as git status tells it
+var changeMarks = map[string]string{"ADDED": "A", "DELETED": "D", "RENAMED": "R", "COPIED": "C"}
+
 func filesTab(d *detail, width int) []string {
-	most := 1
+	// Its counts in columns of their own, then its bar: the files' bars
+	// line up
+	most, addW, delW := 1, 0, 0
 	for _, f := range d.Files {
 		most = max(most, f.Add+f.Del)
+		addW, delW = max(addW, w(fmt.Sprintf("+%d", f.Add))), max(delW, w(fmt.Sprintf("−%d", f.Del)))
 	}
 	const bar = 12
 	var out []string
 	for _, f := range d.Files {
 		a, dl := (f.Add*bar+most-1)/most, (f.Del*bar+most-1)/most
-		stats := green.Render(fmt.Sprintf("+%d", f.Add)) + " " + red.Render(fmt.Sprintf("−%d", f.Del)) + " " +
+		stats := padLeft(green.Render(fmt.Sprintf("+%d", f.Add)), addW) + " " +
+			padLeft(red.Render(fmt.Sprintf("−%d", f.Del)), delW) + " " +
 			green.Render(strings.Repeat("■", a)) + red.Render(strings.Repeat("■", dl)) + dim.Render(strings.Repeat("·", max(bar*2-a-dl, 0)))
-		out = append(out, pad(cut(f.Path, width-w(stats)-1), width-w(stats))+stats)
+		mark := dim.Render("  ")
+		switch c := changeMarks[f.Change]; c {
+		case "A":
+			mark = green.Render(c + " ")
+		case "D":
+			mark = red.Render(c + " ")
+		case "":
+		default:
+			mark = yellow.Render(c + " ")
+		}
+		room := width - w(stats) - w(mark) - 1
+		out = append(out, mark+pad(cutLeft(f.Path, room), room)+" "+stats)
+	}
+	if more := d.FilesTotal - len(d.Files); more > 0 {
+		out = append(out, "", dim.Render(fmt.Sprintf("%d more, on GitHub (o)", more)))
 	}
 	if len(out) == 0 {
 		out = []string{dim.Render("No files")}

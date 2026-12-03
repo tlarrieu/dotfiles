@@ -62,6 +62,9 @@ func main() {
 		if read := m.pollTranscript(); read != nil { // the Agent tab's, at once
 			m.Update(read())
 		}
+		if fetch := m.fetchDetails(); fetch != nil { // the other tabs', at once
+			m.Update(fetch())
+		}
 		fmt.Println(m.View())
 		return
 	}

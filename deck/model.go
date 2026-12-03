@@ -27,10 +27,11 @@ const (
 var tabNames = [tabCount]string{"Agent", "Checks", "Threads", "Files"}
 
 type model struct {
-	rows    []*board.Row
-	visible []*board.Row
-	status  board.Status
-	details map[string]*detail // the detail tabs' data, by row key (demo only, for now)
+	rows     []*board.Row
+	visible  []*board.Row
+	status   board.Status
+	details  map[string]*detail // the detail tabs' data, by pull request (see detailKey)
+	fetching map[string]bool    // those being fetched
 
 	width, height  int
 	cursor, offset int
@@ -105,7 +106,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		filter: f, spin: spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: spinFrames, FPS: time.Second / 8}),
 			spinner.WithStyle(blue)),
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{},
-		logs: map[string]*agentLog{}, reading: map[string]bool{},
+		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
 		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript,
 	}
 	m.setRows(rows, status, false)
@@ -197,9 +198,9 @@ func (m *model) startSpinner() tea.Cmd {
 }
 
 // spinIfBusy: the spinner, turning while the Agent tab shows an agent at
-// work
+// work, or details are being fetched
 func (m *model) spinIfBusy() tea.Cmd {
-	if m.agentBusy() {
+	if m.agentBusy() || len(m.fetching) > 0 {
 		return m.startSpinner()
 	}
 	return nil
@@ -225,9 +226,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case clockMsg:
 		m.now = time.Time(msg)
-		return m, tea.Batch(clock(), m.pollTranscript(), m.spinIfBusy())
+		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.spinIfBusy())
 	case transcriptMsg:
 		return m, m.gotTranscript(msg)
+	case detailMsg:
+		m.gotDetails(msg)
 	case pollMsg:
 		m.pollArmed = false
 		return m, m.pollTranscript()
@@ -257,7 +260,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ask.skills = msg
 		}
 	case spinner.TickMsg:
-		if !m.refreshing && m.working == "" && !m.agentBusy() {
+		if !m.refreshing && m.working == "" && !m.agentBusy() && len(m.fetching) == 0 {
 			m.spinning = false
 			return m, nil
 		}
@@ -267,7 +270,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		_, cmd := m.key(msg)
 		// What the Agent tab now shows, read at once
-		return m, tea.Batch(cmd, m.pollTranscript(), m.spinIfBusy())
+		return m, tea.Batch(cmd, m.pollTranscript(), m.fetchDetails(), m.spinIfBusy())
 	}
 	return m, nil
 }
@@ -373,7 +376,8 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.refreshing = true
-		return m, tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work"))
+		m.staleDetails()
+		return m, tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work"), m.fetchDetails())
 	default:
 		if r := m.selected(); r != nil && m.working == "" {
 			return m, m.action(k, r)

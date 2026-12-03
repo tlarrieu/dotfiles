@@ -7,35 +7,7 @@ import (
 	"deck/transcript"
 )
 
-// --demo: fake rows, with the detail tabs filled (the real ones aren't
-// fetched yet), to try the UI anywhere
-
-// What the detail tabs show beyond the row
-type detail struct {
-	Checks  []check
-	Threads []thread
-	Files   []file
-}
-
-type check struct {
-	Name, State string
-	Took        time.Duration
-	Log         []string
-}
-
-type thread struct {
-	Path     string
-	Line     int
-	Author   string
-	Body     string
-	Replies  int
-	Resolved bool
-}
-
-type file struct {
-	Path     string
-	Add, Del int
-}
+// --demo: fake rows, with the detail tabs filled, to try the UI anywhere
 
 func checks(states ...string) []check {
 	names := []string{"lint", "rspec (1/4)", "rspec (2/4)", "rspec (3/4)", "rspec (4/4)", "brakeman", "build image"}
@@ -105,14 +77,17 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 		"pr:acme/api#4127": {
 			Checks: checks("SUCCESS", "SUCCESS", "FAILURE", "SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
 			Threads: []thread{
-				{"app/models/money.rb", 31, "bob", "Shouldn't this live in the currency, not Money? Yen has no minor unit.", 1, false},
-				{"db/migrate/20261201_backfill.rb", 12, "carol", "Batch this, 2k rows at once locks the table.", 2, true},
+				{Path: "app/models/money.rb", Line: 31, Author: "bob", Body: "Shouldn't this live in the currency, not Money? Yen has no minor unit.", Replies: 1, Resolved: false},
+				{Path: "db/migrate/20261201_backfill.rb", Line: 12, Author: "carol", Body: "Batch this, 2k rows at once locks the table.", Replies: 2, Resolved: true},
 			},
-			Files: []file{{"app/models/money.rb", 48, 12}, {"app/models/invoice.rb", 22, 18},
-				{"db/migrate/20261201_backfill.rb", 61, 0}, {"spec/models/invoice_spec.rb", 40, 10}}},
+			Files: []file{{Path: "app/models/money.rb", Add: 48, Del: 12}, {Path: "app/models/invoice.rb", Add: 22, Del: 18},
+				{Path: "db/migrate/20261201_backfill.rb", Add: 61, Del: 0}, {Path: "spec/models/invoice_spec.rb", Add: 40, Del: 10}}},
 		"pr:acme/api#4120": {
 			Checks: checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
-			Files:  []file{{"app/services/rates.rb", 60, 20}, {"spec/services/rates_spec.rb", 36, 0}}},
+			Files:  []file{{Path: "app/services/rates.rb", Add: 60, Del: 20}, {Path: "spec/services/rates_spec.rb", Add: 36, Del: 0}}},
+	}
+	for _, d := range details {
+		d.static = true
 	}
 	return rows, details
 }

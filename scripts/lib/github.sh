@@ -317,3 +317,52 @@ push_branch() {
   [ "$3" = yes ] || track=(--set-upstream)
   timeout 60 git -C "$1" push --quiet "${track[@]}" origin "refs/heads/$2:refs/heads/$2" 2>&1
 }
+
+# A pull request's details, for deck's tabs, as JSON: {checks, threads,
+# files}. Checks as github_ci_jq counts them (each workflow's latest run;
+# StatusContexts too), each with its state (SUCCESS, FAILURE, PENDING or
+# SKIPPED), whether the CI leaves it out (ignored: see github_ignored_checks;
+# a review workflow's), when it ran and its page. Review threads with their
+# first comment and how many replies; changed files with their counts
+# (100 of each at most)
+# Usage: github_pr_details <owner/repo> <number>
+github_pr_details() {
+  local checks='nodes {
+            ... on CheckRun { id name status conclusion startedAt completedAt detailsUrl
+                              checkSuite { workflowRun { createdAt workflow { databaseId name } } } }
+            ... on StatusContext { id context state createdAt targetUrl }
+          }'
+  # shellcheck disable=SC2016 # GraphQL variables
+  timeout 30 gh api graphql -F owner="${1%/*}" -F name="${1#*/}" -F number="$2" -f query='
+    query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+        commits(last: 1) { nodes { commit { statusCheckRollup {
+          head: contexts(first: 100) { '"$checks"' }
+          tail: contexts(last: 100) { '"$checks"' }
+        } } } }
+        reviewThreads(first: 100) { nodes { isResolved isOutdated path line originalLine
+          comments(first: 1) { totalCount nodes { author { login } body url } } } }
+        files(first: 100) { totalCount nodes { path additions deletions changeType } }
+      } }
+    }' --jq "$github_ci_jq"'
+    ['"$(printf '"%s",' "${github_ignored_checks[@]}" | sed 's/,$//')"'] as $ignored
+    | failing_conclusions as $failing
+    | .data.repository.pullRequest
+    | latest_checks as $latest
+    | {checks: ([$latest.checks[] | {
+          name, url: .detailsUrl, started: .startedAt, completed: .completedAt,
+          ignored: (.review or (.name | IN($ignored[]))),
+          state: (if .status != "COMPLETED" then "PENDING"
+                  elif .conclusion | IN($failing[]) then "FAILURE"
+                  elif .conclusion == "SUCCESS" then "SUCCESS" else "SKIPPED" end)}]
+        + [$latest.statuses[] | {
+          name: .context, url: .targetUrl, started: .createdAt, completed: null, ignored: false,
+          state: (if .state | IN("FAILURE", "ERROR") then "FAILURE"
+                  elif .state | IN("PENDING", "EXPECTED") then "PENDING" else "SUCCESS" end)}]),
+       threads: [.reviewThreads.nodes[] | {
+          path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
+          author: .comments.nodes[0].author.login, body: .comments.nodes[0].body,
+          url: .comments.nodes[0].url, replies: (.comments.totalCount - 1)}],
+       files: [.files.nodes[] | {path, additions, deletions, change: .changeType}],
+       files_total: .files.totalCount}'
+}
