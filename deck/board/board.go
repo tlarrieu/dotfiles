@@ -129,17 +129,17 @@ type Inputs struct {
 
 type Worktree struct{ Common, Branch string }
 
-// work: a local-work record, as find_local_work passes them around
+// work: a local-work record, as findLocalWork passes them around
 type work struct {
 	repo, clone, branch, worktree, upstream string
 	ahead, changes                          int
-	agent, kept                             string
+	agent                                   string
 	time                                    string
 }
 
 func workOf(r source.Record) work {
 	return work{r.Get("repo"), r.Get("clone"), r.Get("branch"), r.Get("worktree"), r.Get("upstream"),
-		num(r.Get("ahead")), num(r.Get("changes")), r.Get("agent"), r.Get("kept"), r.Get("time")}
+		num(r.Get("ahead")), num(r.Get("changes")), r.Get("agent"), r.Get("time")}
 }
 
 func num(s string) int {
@@ -275,7 +275,7 @@ func (b *builder) findLocalWork() {
 	// Not in local-work's cache (a branch just created): my main checkout
 	// all the same, for the pull request it's the head branch of
 	if pr := headOf[in.MainRepo+"#"+in.MainBranch]; in.MainBranch != "" && pr != "" && !placed[in.MainCheckout] {
-		b.headsAt[pr] = work{in.MainRepo, in.MainCheckout, in.MainBranch, in.MainCheckout, "-", 0, 0, or(mainAgent, "-"), "-", "-"}
+		b.headsAt[pr] = work{in.MainRepo, in.MainCheckout, in.MainBranch, in.MainCheckout, "-", 0, 0, or(mainAgent, "-"), "-"}
 		placed[in.MainCheckout] = true
 		placed[mainAgent] = mainAgent != ""
 	}
@@ -292,7 +292,7 @@ func (b *builder) findLocalWork() {
 			continue
 		}
 		repo, _, _ := strings.Cut(pr, "#")
-		w := work{repo, filepath.Dir(wt.Common), or(wt.Branch, "-"), root, "-", 0, 0, s, "-", "-"}
+		w := work{repo, filepath.Dir(wt.Common), or(wt.Branch, "-"), root, "-", 0, 0, s, "-"}
 		if _, held := b.headsAt[pr]; wt.Branch != "" && wt.Branch == branchOf[pr] && !held {
 			b.headsAt[pr] = w
 		} else {
@@ -624,14 +624,8 @@ func workTitle(w work, child bool) string {
 	if w.branch == "-" {
 		title = "detached HEAD"
 	}
-	if w.branch != "-" && w.upstream == "none" {
-		title += " (never pushed)"
-	}
 	if child && w.worktree == "-" {
 		title += " (checked out nowhere)"
-	}
-	if w.kept == "yes" {
-		title += " (a stopped agent's, kept)"
 	}
 	return title
 }

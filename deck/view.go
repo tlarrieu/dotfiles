@@ -111,13 +111,11 @@ func (m *model) View() string {
 	return placeCursor(lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom()))
 }
 
-// viewTop: the name, the counts
+// viewTop: the name, what needs me, the agents at work (the sections
+// count the rest)
 func (m *model) viewTop() string {
-	var prs, agents, todo int
+	var agents, todo int
 	for _, r := range m.rows {
-		if r.Number != 0 && !r.Child {
-			prs++
-		}
 		if r.Agent != "" {
 			agents++
 		}
@@ -125,9 +123,15 @@ func (m *model) viewTop() string {
 			todo++
 		}
 	}
-	line := accent.Bold(true).Render(" deck")
-	line += dim.Render("  ·  ") +
-		fmt.Sprintf("%d pull requests  %d agents  ", prs, agents) + yellow.Render(fmt.Sprintf("%d need you", todo))
+	line := accent.Bold(true).Render(" deck") + dim.Render("  ·  ")
+	if todo > 0 {
+		line += yellow.Render(fmt.Sprintf("%d need you", todo))
+	} else {
+		line += dim.Render("nothing needs you")
+	}
+	if agents > 0 {
+		line += dim.Render("  ·  ") + plural(agents, "agent")
+	}
 	return pad(lipgloss.NewStyle().MaxWidth(m.width).Render(line), m.width)
 }
 
