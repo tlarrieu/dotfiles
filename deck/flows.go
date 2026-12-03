@@ -245,7 +245,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 
 func (m *model) openAsk(heading, task, dir string, submit func(string) tea.Cmd, onTask func() tea.Cmd) tea.Cmd {
 	in := textinput.New()
-	in.Prompt = "> "
+	in.Prompt = "❯ "
 	in.Placeholder = "a prompt, or /skill"
 	in.Width = 80
 	m.ask = &ask{heading: heading, task: task, input: in, sel: -1, submit: submit, onTask: onTask}
@@ -396,5 +396,6 @@ func (m *model) viewAsk(width int) string {
 		hints += "  ctrl+f: " + a.task + " it"
 	}
 	lines = append(lines, "", dim.Render(hints+"  esc: cancel"))
-	return modalBox().Width(inner + 6).Render(strings.Join(lines, "\n"))
+	// No frame around it: the room it takes, padded
+	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
 }
