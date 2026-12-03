@@ -35,8 +35,8 @@ func pasteKey(m *model) {
 	drain(m, cmd)
 }
 
-// To an agent at work: the text pasted around each image's path, pasted
-// on its own, then Enter
+// To an agent at work: the text pasted around each image, given as pasting
+// one does (agent_paste_image), then Enter
 func TestPasteImageLive(t *testing.T) {
 	fakeImageClipboard(t)
 	m, s := demoModel(t)
@@ -56,7 +56,7 @@ func TestPasteImageLive(t *testing.T) {
 		t.Fatalf("saved at %s", path)
 	}
 	press(m, "enter")
-	want := []string{"agent_paste 1 look at ", "agent_paste 1 " + path, "agent_send 1  please"}
+	want := []string{"agent_paste 1 look at ", "agent_paste_image 1 " + path, "agent_send 1  please"}
 	got := s.called[len(s.called)-3:]
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("called %q, want %q", got, want)
@@ -75,6 +75,19 @@ func TestPasteImageFirstPrompt(t *testing.T) {
 	path := m.ask.images[0]
 	press(m, "enter")
 	if want := "agent-pr --prompt (image: " + path + ") fails on Safari fix acme/api 4133"; s.last(s.ran) != want {
+		t.Fatalf("ran %q, want %q", s.last(s.ran), want)
+	}
+}
+
+// Without images, the prompt goes as the command's argument
+func TestFirstPromptNoImage(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["pr_spawning_now"] = "!no"
+	pick(t, m, "#4133")
+	press(m, "s")
+	typed(m, "fails on Safari")
+	press(m, "enter")
+	if want := "agent-pr --prompt fails on Safari fix acme/api 4133"; s.last(s.ran) != want {
 		t.Fatalf("ran %q, want %q", s.last(s.ran), want)
 	}
 }

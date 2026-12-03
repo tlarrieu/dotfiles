@@ -408,15 +408,33 @@ agent_terminal() {
 
 # Pastes <text> in agent <session>'s terminal (see agent_terminal),
 # bracketed, so that its lines don't each submit it, nothing pressed after.
-# An image file's path on its own is how Claude Code takes an image dropped
-# on it: deck pastes its images so, one at a time. Fails when its terminal
-# can't be told, or kitty refuses
+# (Images: see agent_paste_image.) Fails when its terminal can't be told,
+# or kitty refuses
 # Usage: agent_paste <session> <text>
 agent_paste() {
   local socket id
   read -r socket id < <(agent_terminal "$1") || return 1
   [ -n "$2" ] || return 0
   printf '%s' "$2" | kitty @ --to "$socket" send-text --match "id:$id" --bracketed-paste=enable --stdin 2>/dev/null
+}
+
+# Gives agent <session> the image <file> (png, jpg, webp, gif), as pasting
+# one in it does: the image put in the clipboard, then ctrl+v sent to its
+# terminal (see agent_terminal), its harness reading the clipboard (a path
+# pasted stays a path). The clipboard then holds it. Fails as agent_paste,
+# or when xclip can't take it
+# Usage: agent_paste_image <session> <file>
+agent_paste_image() {
+  local socket id mime
+  read -r socket id < <(agent_terminal "$1") || return 1
+  case ${2##*.} in
+    png) mime=image/png ;; jpg | jpeg) mime=image/jpeg ;; webp) mime=image/webp ;; gif) mime=image/gif ;;
+    *) return 1 ;;
+  esac
+  # (xclip stays, serving the clipboard: none of our output to hold)
+  xclip -selection clipboard -t "$mime" -i "$2" >/dev/null 2>&1 </dev/null || return 1
+  sleep 0.2
+  kitty @ --to "$socket" send-key --match "id:$id" ctrl+v 2>/dev/null
 }
 
 # Gives agent <session> <prompt>, as if typed in its terminal: pasted (see

@@ -14,9 +14,10 @@ import (
 
 // Images in the prompt, as Claude Code takes them: ctrl+v with an image in
 // the clipboard saves it (imagesDir), its place in the prompt held by
-// [Image #n]. Sent to an agent at work in its terminal, each goes as its
-// path, pasted on its own (as an image dropped on Claude Code: see
-// agent_paste); in a new agent's first prompt, as "(image: <path>)"
+// [Image #n]. Sent to an agent at work in its terminal, each goes as
+// pasting one does there (see agent_paste_image: a path pasted stays a
+// path); in a new agent's first prompt, as "(image: <path>)" (the agent
+// reads it)
 
 // The clipboard's image formats deck takes, the first one it holds
 var imageTypes = []struct{ mime, ext string }{
@@ -112,7 +113,7 @@ func (a *ask) inline(text string) string {
 }
 
 // pieces: the prompt cut at its images, each image as its path, for an
-// agent at work to get them pasted one at a time (see agent_paste)
+// agent at work to get them one at a time (see sendPieces)
 type piece struct {
 	text  string
 	image bool

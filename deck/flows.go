@@ -287,16 +287,20 @@ func (m *model) promptProject() tea.Cmd {
 	})
 }
 
-// sendPieces: a prompt to an agent at work, in its terminal: each piece
-// pasted, an image as its path alone (Claude Code taking it as dropped on
-// it, a moment given to read it), then Enter
+// sendPieces: a prompt to an agent at work, in its terminal: its text
+// pasted, each image as pasting one does (the clipboard, then ctrl+v: see
+// agent_paste_image; a moment given to read it), then Enter
 func (m *model) sendPieces(session string, pieces []piece) error {
 	last := ""
 	if n := len(pieces); n > 0 && !pieces[n-1].image {
 		last, pieces = pieces[n-1].text, pieces[:n-1]
 	}
 	for _, p := range pieces {
-		if _, err := m.sh("agent_paste", session, p.text); err != nil {
+		fn := "agent_paste"
+		if p.image {
+			fn = "agent_paste_image"
+		}
+		if _, err := m.sh(fn, session, p.text); err != nil {
 			return err
 		}
 		if p.image {
