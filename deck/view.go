@@ -109,12 +109,12 @@ func (m *model) View() string {
 	default:
 		body = lipgloss.JoinHorizontal(lipgloss.Top, m.viewList(listW), m.viewDetail(detailW))
 	}
-	// What's there on top, where the data stands (and the filter typed) at
-	// the bottom
+	// What's there on top, where the data stands (and the filter) at the
+	// bottom
 	return placeCursor(lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom()))
 }
 
-// viewTop: the name, the filter in use, the counts
+// viewTop: the name, the counts
 func (m *model) viewTop() string {
 	var prs, agents, todo int
 	for _, r := range m.rows {
@@ -129,9 +129,6 @@ func (m *model) viewTop() string {
 		}
 	}
 	line := accent.Bold(true).Render(" deck")
-	if v := m.filter.Value(); v != "" && !m.filtering {
-		line += "  " + accent.Render(gFilter+" "+v)
-	}
 	line += dim.Render("  ·  ") +
 		fmt.Sprintf("%d pull requests  %d agents  ", prs, agents) + yellow.Render(fmt.Sprintf("%d need you", todo))
 	return pad(lipgloss.NewStyle().MaxWidth(m.width).Render(line), m.width)
@@ -142,9 +139,13 @@ const filterWidth = 32
 
 // filterPill: the filter as it's typed, on a pill like a section's header
 // (see viewList), its glyph first, growing with what's typed. Drawn here,
-// the terminal's cursor in it (see cursor.go), not the input's block
+// the terminal's cursor in it (see cursor.go), not the input's block. Kept
+// (enter), off the pill: its glyph and text alone, where they were
 func (m *model) filterPill() string {
 	text := []rune(m.filter.Value())
+	if !m.filtering {
+		return " " + accent.Render(gFilter+" "+string(text)) // the cap's cell
+	}
 	pos := min(m.filter.Position(), len(text))
 	typed := band.Render(string(text[:pos]) + cursorMark + string(text[pos:]))
 	if len(text) == 0 {
@@ -155,14 +156,15 @@ func (m *model) filterPill() string {
 	return bandCap.Render(gCapLeft) + inner + bandCap.Render(gCapRight)
 }
 
-// viewBottom: the filter as it's typed (see filterPill), else what an action
-// just told; to the right, where the data stands, and the help's key
+// viewBottom: the filter, as it's typed or kept (see filterPill), then
+// what an action just told (not while typing); to the right, where the
+// data stands, and the help's key
 func (m *model) viewBottom() string {
 	var left, note string
-	switch {
-	case m.filtering:
+	if m.filtering || m.filter.Value() != "" {
 		left = " " + m.filterPill()
-	case m.note != "" && time.Now().Before(m.noteUntil):
+	}
+	if !m.filtering && m.note != "" && time.Now().Before(m.noteUntil) {
 		note = m.note
 	}
 	var right string
@@ -187,11 +189,11 @@ func (m *model) viewBottom() string {
 		if m.noteFailed {
 			style = red
 		}
-		room := m.width - w(right) - 3
+		room := m.width - w(left) - w(right) - 3
 		if room < 12 {
-			room, right = m.width-2, ""
+			room, right = m.width-w(left)-2, ""
 		}
-		left = " " + style.Render(cut(note, room))
+		left += " " + style.Render(cut(note, max(room, 1)))
 	}
 	// Too narrow: the right side goes first (the filter's input stays)
 	if w(left)+w(right)+1 > m.width {
