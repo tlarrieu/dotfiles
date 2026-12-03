@@ -401,3 +401,33 @@ func TestAgentTab(t *testing.T) {
 		t.Fatal("an agent shown on a row without one")
 	}
 }
+
+// ? shows the keys, in place of the list; ?, esc, q go back (q quits
+// only from the list)
+func TestHelp(t *testing.T) {
+	m, s := demoModel(t)
+	for _, back := range []string{"?", "esc", "q"} {
+		press(m, "?")
+		if !m.help || !strings.Contains(m.View(), "On the row") {
+			t.Fatal("no help page")
+		}
+		press(m, "f") // keys do nothing there
+		press(m, back)
+		if m.help {
+			t.Fatalf("%s: still on the help page", back)
+		}
+	}
+	if len(s.ran) > 0 {
+		t.Fatalf("ran %q from the help page", s.ran)
+	}
+	for _, width := range []int{30, 80, 170} {
+		m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
+		press(m, "?")
+		for i, line := range strings.Split(m.View(), "\n") {
+			if w(line) > width {
+				t.Fatalf("width %d: help line %d is %d wide", width, i, w(line))
+			}
+		}
+		press(m, "?")
+	}
+}

@@ -52,6 +52,7 @@ type model struct {
 	noteFailed bool
 	noteUntil  time.Time
 
+	help    bool     // the keys' page (?)
 	working string   // an operation going on (see work)
 	confirm *confirm // the dialog open, if any (see flows.go)
 	ask     *ask
@@ -279,6 +280,11 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.confirmKey(msg)
 	case m.ask != nil:
 		return m.askKey(msg)
+	case m.help:
+		if k == "?" || k == "esc" || k == "q" {
+			m.help = false
+		}
+		return m, nil
 	}
 	if m.filtering {
 		switch k {
@@ -351,6 +357,8 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "1", "2", "3", "4":
 		m.setTab(int(k[0] - '1'))
+	case "?":
+		m.help = true
 	case "é":
 		m.filtering = true
 		m.filter.CursorEnd()

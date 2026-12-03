@@ -60,7 +60,8 @@ func when(r *board.Row, now time.Time) string {
 // Faded: needs nothing from me
 func faded(r *board.Row) bool { return r.Faded }
 
-// The list's room: the hints, a blank line, then the list, then the status
+// The list's room: all but the top line, a blank one under it, and the
+// bottom line
 func (m *model) listHeight() int { return max(m.height-3, 1) }
 
 func (m *model) View() string {
@@ -78,6 +79,9 @@ func (m *model) View() string {
 	}
 	var body string
 	switch {
+	case m.help:
+		help := lipgloss.NewStyle().MaxWidth(m.width).Render(m.viewHelp())
+		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, help)
 	case m.confirm != nil:
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewConfirm(m.width))
 	case m.ask != nil:
@@ -89,11 +93,14 @@ func (m *model) View() string {
 	default:
 		body = lipgloss.JoinHorizontal(lipgloss.Top, m.viewList(listW), m.viewDetail(detailW))
 	}
-	// The hints (and the filter, notes) on top, the status at the bottom
-	return lipgloss.JoinVertical(lipgloss.Left, m.viewHints(), "", body, m.viewStatus())
+	// What's there on top, where the data stands (and the filter typed) at
+	// the bottom
+	return lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom())
 }
 
-func (m *model) viewStatus() string {
+// viewTop: the name, the filter in use, the counts, then what an action
+// just told, in what room is left
+func (m *model) viewTop() string {
 	var prs, agents, todo int
 	for _, r := range m.rows {
 		if r.Number != 0 && !r.Child {
@@ -106,17 +113,31 @@ func (m *model) viewStatus() string {
 			todo++
 		}
 	}
-	// Filtering: the line is the input, as in vim; once done, the filter
-	// stays in sight, after the name
-	if m.filtering {
-		return pad(" "+m.filter.View(), m.width)
+	line := accent.Bold(true).Render(" deck")
+	if v := m.filter.Value(); v != "" && !m.filtering {
+		line += "  " + accent.Render("/"+v)
 	}
-	left := accent.Bold(true).Render(" deck")
-	if v := m.filter.Value(); v != "" {
-		left += "  " + accent.Render("/"+v)
-	}
-	left += dim.Render("  ·  ") +
+	line += dim.Render("  ·  ") +
 		fmt.Sprintf("%d pull requests  %d agents  ", prs, agents) + yellow.Render(fmt.Sprintf("%d need you", todo))
+	if m.note != "" && time.Now().Before(m.noteUntil) {
+		style := cyan
+		if m.noteFailed {
+			style = red
+		}
+		if room := m.width - w(line) - 6; room > 1 {
+			line += dim.Render("  ·  ") + style.Render(cut(m.note, room))
+		}
+	}
+	return pad(lipgloss.NewStyle().MaxWidth(m.width).Render(line), m.width)
+}
+
+// viewBottom: the filter as it's typed (as in vim), and to the right where
+// the data stands, and the help's key
+func (m *model) viewBottom() string {
+	var left string
+	if m.filtering {
+		left = " " + m.filter.View()
+	}
 	var right string
 	switch {
 	case m.working != "":
@@ -130,44 +151,83 @@ func (m *model) viewStatus() string {
 	case m.status.Stale:
 		right = red.Render("Could not reach GitHub: the last known state")
 	default:
-		ago := board.Span(m.now.Sub(m.loadedAt), true, false)
-		right = dim.Render("updated " + ago + " ago")
+		right = dim.Render("updated " + board.Span(m.now.Sub(m.loadedAt), true, false) + " ago")
 	}
-	right += " "
-	// What an action just told, right after the counts, in what room is left
-	if m.note != "" && time.Now().Before(m.noteUntil) {
-		style := cyan
-		if m.noteFailed {
-			style = red
-		}
-		if room := m.width - w(left) - w(right) - 6; room > 1 {
-			left += dim.Render("  ·  ") + style.Render(cut(m.note, room))
-		}
-	}
-	// Too narrow: the right side goes first, then the left gets cut
+	right += dim.Render("  ·  ? keys") + " "
+	// Too narrow: the right side goes first (the filter's input stays)
 	if w(left)+w(right)+1 > m.width {
-		return lipgloss.NewStyle().MaxWidth(m.width).Render(left)
+		if left == "" {
+			left = right
+		}
+		return pad(lipgloss.NewStyle().MaxWidth(m.width).Render(left), m.width)
 	}
 	return left + strings.Repeat(" ", m.width-w(left)-w(right)) + right
 }
 
-func (m *model) viewHints() string {
-	hints := [][2]string{{"j/k", "move"}, {"tab", "details"}, {"h/l", "tabs"}, {"é", "filter"}, {"enter", "go"},
-		{"o", "browser"}, {"f", "fix/review"}, {"s", "prompt"}, {"m", "queue"}, {"M", "queue page"}, {"p", "push"},
-		{"r", "refresh"}, {"q", "quit"}}
-	// The keys plain, what they do dimmed; as many as fit, whole
-	line := ""
-	for _, h := range hints {
-		hint := " " + h[0] + " " + dim.Render(h[1])
-		if line != "" {
-			hint = " " + hint
+// The keys, by what they're for (the help page, ?)
+var keyGroups = []struct {
+	name string
+	keys [][2]string
+}{
+	{"Move", [][2]string{{"j/k ↓/↑", "next, previous row"}, {"ctrl+d/u", "half a page down, up"},
+		{"g/G", "first, last row"}, {"é", "filter (enter keeps it, esc clears it)"}}},
+	{"Details", [][2]string{{"tab", "show, hide them"}, {"h/l", "previous, next tab"}, {"1-4", "a tab"},
+		{"J/K", "scroll"}}},
+	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
+		{"f", "an agent to fix or review it"}, {"s", "prompt its agent, or a new one"},
+		{"m", "merge queue: in, out"}, {"M", "its merge box, in the browser"}, {"p", "push its branch"}}},
+	{"deck", [][2]string{{"r", "refresh from GitHub"}, {"?", "this page"}, {"esc", "back"}, {"q", "quit"}}},
+}
+
+// viewHelp: the keys, the groups in columns as wide as fits, the keys
+// plain, what they do dimmed
+func (m *model) viewHelp() string {
+	var blocks []string
+	for _, g := range keyGroups {
+		longest := 0
+		for _, k := range g.keys {
+			longest = max(longest, w(k[0]))
 		}
-		if w(line)+w(hint) > m.width {
-			break
+		lines := []string{accent.Bold(true).Render(g.name), ""}
+		for _, k := range g.keys {
+			lines = append(lines, pad(k[0], longest)+"  "+dim.Render(k[1]))
 		}
-		line += hint
+		blocks = append(blocks, strings.Join(lines, "\n"))
 	}
-	return line
+	// Side by side when they fit, else in rows of as many as do
+	var rows []string
+	for len(blocks) > 0 {
+		n := len(blocks)
+		for n > 1 && w(lipgloss.JoinHorizontal(lipgloss.Top, gapped(blocks[:n])...)) > m.width-4 {
+			n--
+		}
+		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, gapped(blocks[:n])...))
+		blocks = blocks[n:]
+	}
+	rows = append(rows, "", dim.Render("? or esc: back"))
+	return lipgloss.JoinVertical(lipgloss.Left, gappedRows(rows)...)
+}
+
+func gapped(blocks []string) []string {
+	out := make([]string, len(blocks))
+	for i, b := range blocks {
+		if i > 0 {
+			b = lipgloss.NewStyle().PaddingLeft(6).Render(b)
+		}
+		out[i] = b
+	}
+	return out
+}
+
+func gappedRows(rows []string) []string {
+	var out []string
+	for i, r := range rows {
+		if i > 0 && r != "" && rows[i-1] != "" {
+			out = append(out, "")
+		}
+		out = append(out, r)
+	}
+	return out
 }
 
 // Column widths over the visible rows (rofi-github's measure_columns)
