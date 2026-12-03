@@ -9,3 +9,57 @@ func TestCountGlyph(t *testing.T) {
 		}
 	}
 }
+
+// Each glyph, pinned to its code point: they're written as themselves in
+// style.go (easier to see), and an edit can drop or swap one silently.
+// Here as numbers, out of an edit's reach
+func TestGlyphsPinned(t *testing.T) {
+	for _, g := range []struct {
+		name string
+		got  string
+		want rune
+	}{
+		{"gSuccess", gSuccess, 0xF058},
+		{"gFailure", gFailure, 0xF530},
+		{"gPending", gPending, 0xF0996},
+		{"gConflict", gConflict, 0xEC6E},
+		{"gDraft", gDraft, 0xF4DD},
+		{"gChanges", gChanges, 0xF03EB},
+		{"gBotReviewing", gBotReviewing, 0xF477},
+		{"gApproved", gApproved, 0xF0513},
+		{"gReviewRequired", gReviewRequired, 0xF0208},
+		{"gReviewTeam", gReviewTeam, 0xF000E},
+		{"gNoTeam", gNoTeam, 0xF0B59},
+		{"gNoPR", gNoPR, 0xEBBC},
+		{"gNoReviewer", gNoReviewer, 0xF0209},
+		{"gUnknown", gUnknown, 0xF051F},
+		{"gQueued", gQueued, 0xF4DB},
+		{"gMerged", gMerged, 0xF419},
+		{"gDeploying", gDeploying, 0xF14DE},
+		{"gDeployed", gDeployed, 0xF0160},
+		{"gAuto", gAuto, 0xF062C},
+		{"gPrompt", gPrompt, 0xF408},
+		{"gQueuePos", gQueuePos, 0xEA90},
+		{"gThread", gThread, 0xEAC7},
+		{"gComment", gComment, 0xEC0A},
+		{"gMain", gMain, 0xEC43},
+		{"gUnpushed", gUnpushed, 0xF011D},
+		{"gChangesLocal", gChangesLocal, 0xF0D13},
+		{"gAgentRunning", gAgentRunning, 0xF16A3},
+		{"gAgentDone", gAgentDone, 0xF1719},
+		{"gAgentAttention", gAgentAttention, 0xF169F},
+		{"gCapLeft", gCapLeft, 0xE0B6},
+		{"gCapRight", gCapRight, 0xE0B4},
+		{"gCursor", gCursor, 0xF0AC8},
+		{"gCursorOff", gCursorOff, 0xF02D9},
+		{"sizeGlyphs[XS]", sizeGlyphs["XS"], 0xF13A3},
+		{"sizeGlyphs[S]", sizeGlyphs["S"], 0xF13A4},
+		{"sizeGlyphs[M]", sizeGlyphs["M"], 0xF13A5},
+		{"sizeGlyphs[L]", sizeGlyphs["L"], 0xF13A6},
+		{"sizeGlyphs[XL]", sizeGlyphs["XL"], 0xF13A7},
+	} {
+		if r := []rune(g.got); len(r) != 1 || r[0] != g.want {
+			t.Errorf("%s: %q, want U+%X", g.name, g.got, g.want)
+		}
+	}
+}
