@@ -98,8 +98,7 @@ func (m *model) View() string {
 	return lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom())
 }
 
-// viewTop: the name, the filter in use, the counts, then what an action
-// just told, in what room is left
+// viewTop: the name, the filter in use, the counts
 func (m *model) viewTop() string {
 	var prs, agents, todo int
 	for _, r := range m.rows {
@@ -119,24 +118,18 @@ func (m *model) viewTop() string {
 	}
 	line += dim.Render("  ·  ") +
 		fmt.Sprintf("%d pull requests  %d agents  ", prs, agents) + yellow.Render(fmt.Sprintf("%d need you", todo))
-	if m.note != "" && time.Now().Before(m.noteUntil) {
-		style := cyan
-		if m.noteFailed {
-			style = red
-		}
-		if room := m.width - w(line) - 6; room > 1 {
-			line += dim.Render("  ·  ") + style.Render(cut(m.note, room))
-		}
-	}
 	return pad(lipgloss.NewStyle().MaxWidth(m.width).Render(line), m.width)
 }
 
-// viewBottom: the filter as it's typed (as in vim), and to the right where
-// the data stands, and the help's key
+// viewBottom: the filter as it's typed (as in vim), else what an action
+// just told; to the right, where the data stands, and the help's key
 func (m *model) viewBottom() string {
-	var left string
-	if m.filtering {
+	var left, note string
+	switch {
+	case m.filtering:
 		left = " " + m.filter.View()
+	case m.note != "" && time.Now().Before(m.noteUntil):
+		note = m.note
 	}
 	var right string
 	switch {
@@ -154,6 +147,18 @@ func (m *model) viewBottom() string {
 		right = dim.Render("updated " + board.Span(m.now.Sub(m.loadedAt), true, false) + " ago")
 	}
 	right += dim.Render("  ·  ? keys") + " "
+	// The note in what room the right side leaves, else all of it
+	if note != "" {
+		style := cyan
+		if m.noteFailed {
+			style = red
+		}
+		room := m.width - w(right) - 3
+		if room < 12 {
+			room, right = m.width-2, ""
+		}
+		left = " " + style.Render(cut(note, room))
+	}
 	// Too narrow: the right side goes first (the filter's input stays)
 	if w(left)+w(right)+1 > m.width {
 		if left == "" {
