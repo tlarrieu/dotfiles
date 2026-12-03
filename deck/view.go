@@ -111,7 +111,7 @@ func (m *model) View() string {
 	}
 	// What's there on top, where the data stands (and the filter typed) at
 	// the bottom
-	return lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom())
+	return placeCursor(lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom()))
 }
 
 // viewTop: the name, the filter in use, the counts
@@ -130,20 +130,38 @@ func (m *model) viewTop() string {
 	}
 	line := accent.Bold(true).Render(" deck")
 	if v := m.filter.Value(); v != "" && !m.filtering {
-		line += "  " + accent.Render("/"+v)
+		line += "  " + accent.Render(gFilter+" "+v)
 	}
 	line += dim.Render("  ·  ") +
 		fmt.Sprintf("%d pull requests  %d agents  ", prs, agents) + yellow.Render(fmt.Sprintf("%d need you", todo))
 	return pad(lipgloss.NewStyle().MaxWidth(m.width).Render(line), m.width)
 }
 
-// viewBottom: the filter as it's typed (as in vim), else what an action
+// filterWidth: the filter's pill at least, inside its caps
+const filterWidth = 32
+
+// filterPill: the filter as it's typed, on a pill like a section's header
+// (see viewList), its glyph first, growing with what's typed. Drawn here,
+// the terminal's cursor in it (see cursor.go), not the input's block
+func (m *model) filterPill() string {
+	text := []rune(m.filter.Value())
+	pos := min(m.filter.Position(), len(text))
+	typed := band.Render(string(text[:pos]) + cursorMark + string(text[pos:]))
+	if len(text) == 0 {
+		typed = cursorMark + band.Faint(true).Render(m.filter.Placeholder)
+	}
+	inner := band.Render(gFilter+" ") + typed
+	inner += band.Render(strings.Repeat(" ", max(filterWidth-w(inner), 1)))
+	return bandCap.Render(gCapLeft) + inner + bandCap.Render(gCapRight)
+}
+
+// viewBottom: the filter as it's typed (see filterPill), else what an action
 // just told; to the right, where the data stands, and the help's key
 func (m *model) viewBottom() string {
 	var left, note string
 	switch {
 	case m.filtering:
-		left = " " + m.filter.View()
+		left = " " + m.filterPill()
 	case m.note != "" && time.Now().Before(m.noteUntil):
 		note = m.note
 	}
@@ -191,7 +209,7 @@ var keyGroups = []struct {
 	keys [][2]string
 }{
 	{"Move", [][2]string{{"j/k ctrl+n/p", "next, previous row"}, {"pgdn/pgup", "half a page down, up"},
-		{"g/G", "first, last row"}, {"é", "filter (enter keeps it, esc clears it)"}}},
+		{"g/G", "first, last row"}, {"ctrl+t", "filter (enter keeps it, esc clears it)"}}},
 	{"Details", [][2]string{{"tab", "show, hide them"}, {"h/l", "previous, next tab"}, {"1-4", "a tab"},
 		{"ctrl+d/u J/K", "scroll down, up"}}},
 	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
@@ -310,7 +328,8 @@ func indicators(r *board.Row, fade bool) string {
 }
 
 func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
-	fade := faded(r) && !selected
+	// The selection shows by its mark alone (see gutter)
+	fade := faded(r)
 	paint := func(s lipgloss.Style, t string) string {
 		if fade {
 			s = s.Faint(true)
@@ -381,9 +400,6 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	right := "  " + padLeft(indicators(r, fade), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time) + " "
 	titleW := max(width-w(left)-w(right)-1, 8)
 	ts := plain()
-	if selected {
-		ts = bold
-	}
 	if r.Italic {
 		ts = ts.Italic(true)
 	}

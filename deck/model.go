@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -99,7 +100,9 @@ func (m *model) Init() tea.Cmd { return clock() }
 
 func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	f := textinput.New()
-	f.Prompt = "/"
+	f.Prompt = ""
+	f.Placeholder = "filter"
+	f.Cursor.SetMode(cursor.CursorHide) // the terminal's instead, see filterPill
 	f.SetValue(filter)
 	now := time.Now()
 	m := &model{
@@ -389,7 +392,7 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.working == "" {
 			return m, m.promptProject()
 		}
-	case "é":
+	case "ctrl+t":
 		m.filtering = true
 		m.filter.CursorEnd()
 		return m, m.filter.Focus()

@@ -94,6 +94,8 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
 		case "down":
 			msg = tea.KeyMsg{Type: tea.KeyDown}
+		case "ctrl+t":
+			msg = tea.KeyMsg{Type: tea.KeyCtrlT}
 		default:
 			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 		}
@@ -127,7 +129,7 @@ func TestFlow(t *testing.T) {
 	if !strings.Contains(m.View(), "Invoice#total rounds") {
 		t.Fatal("checks not shown")
 	}
-	press(m, "é")
+	press(m, "ctrl+t")
 	typed(m, "review")
 	press(m, "enter")
 	if got := len(m.visible); got != 3 {

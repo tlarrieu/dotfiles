@@ -39,6 +39,7 @@ const (
 	gCapRight  = ""
 	gCursor    = "󰫈"
 	gCursorOff = "󰋙"
+	gFilter    = "󰈳"
 )
 
 func countGlyph(n int) string {

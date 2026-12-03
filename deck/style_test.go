@@ -53,6 +53,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gAgentAttention", gAgentAttention, 0xF169F},
 		{"gCapLeft", gCapLeft, 0xE0B6},
 		{"gCapRight", gCapRight, 0xE0B4},
+		{"gFilter", gFilter, 0xF0233},
 		{"gCursor", gCursor, 0xF0AC8},
 		{"gCursorOff", gCursorOff, 0xF02D9},
 		{"sizeGlyphs[XS]", sizeGlyphs["XS"], 0xF13A3},

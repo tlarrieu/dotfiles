@@ -69,7 +69,7 @@ func main() {
 		return
 	}
 
-	p := tea.NewProgram(m, tea.WithAltScreen())
+	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithOutput(&cursorOutput{File: os.Stdout}))
 	go watchPalette(p)
 	if !*demo {
 		// local-work's cache lags: refreshed behind us, for the next look

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
@@ -330,6 +331,9 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 	in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "shift+enter"))
 	in.FocusedStyle.CursorLine = lipgloss.NewStyle()
 	in.FocusedStyle.Prompt = plain()
+	// The terminal's cursor, not a block (see cursor.go)
+	in.Cursor.SetMode(cursor.CursorStatic)
+	in.Cursor.Style = plain().Transform(markCursor)
 	in.SetWidth(80)
 	in.SetHeight(1)
 	m.ask = &ask{heading: heading, input: in, sel: -1, submit: submit}
