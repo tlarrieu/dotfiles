@@ -82,7 +82,7 @@ func (m *model) merge(r *board.Row) tea.Cmd {
 	case r.Merge == nil:
 		m.say("The merge queue is for my open pull requests")
 	case r.Merge.Queue == "page":
-		m.run(nil, "browser-kiosk", r.URL+"#issue-comment-box")
+		m.browse(r.URL, r.URL+"#issue-comment-box") // the one on it already, as it is
 	case r.Merge.Queue == "out":
 		g := r.Merge
 		return m.work("Checking "+pr+" before queueing it", func() tea.Msg {

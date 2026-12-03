@@ -38,9 +38,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 	case "o":
 		switch {
 		case r.URL != "":
-			if !focusPage(r.URL) {
-				run("browser-kiosk", r.URL)
-			}
+			m.browse(r.URL, r.URL)
 		case r.Push != nil:
 			m.say("Not on GitHub yet: push it first")
 		default:
@@ -48,7 +46,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		}
 	case "M":
 		if r.QueueURL != "" {
-			run("browser-kiosk", r.QueueURL)
+			m.browse(r.QueueURL, r.QueueURL)
 		} else {
 			m.say("No merge queue there")
 		}
@@ -74,6 +72,14 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		return m.prompt(r)
 	}
 	return nil
+}
+
+// browse: the browser window already showing page, else one opened at
+// url (page, or a spot of it)
+func (m *model) browse(page, url string) {
+	if !m.focus(page) {
+		m.run(nil, "browser-kiosk", url)
+	}
 }
 
 // Where a command lives: the scripts' directory, ~/apps, else $PATH

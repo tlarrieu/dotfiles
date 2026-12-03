@@ -68,11 +68,13 @@ type model struct {
 	flash map[string]time.Time // rows changed lately, until then
 
 	// What runs outside (see actions.go): a script, detached; a shell
-	// library's function; the trackers. Tests stub them
+	// library's function; the trackers; a browser window jumped to. Tests
+	// stub them
 	act     func(env []string, name string, args ...string) error
 	sh      func(fn string, args ...string) (string, error)
 	refresh func(trackers ...string) tea.Cmd
 	where   func(session string) (path, harness string) // nil: no transcript read
+	focus   func(url string) bool                       // see focusPage
 }
 
 type (
@@ -110,7 +112,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 			spinner.WithStyle(blue)),
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
-		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript,
+		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage,
 	}
 	m.setRows(rows, status, false)
 	return m

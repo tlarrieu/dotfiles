@@ -19,8 +19,9 @@ import (
 // answering from replies: output, or an error when it starts with "!"),
 // trackers rerun
 type stubs struct {
-	ran, called, reran []string
-	replies            map[string]string
+	ran, called, reran, focused []string
+	replies                     map[string]string
+	shown                       map[string]bool // pages a browser window shows
 }
 
 func (s *stubs) last(list []string) string {
@@ -35,7 +36,11 @@ func demoModel(t *testing.T) (*model, *stubs) {
 	rows, details := demoRows(time.Now())
 	m := newModel(rows, board.Status{}, "")
 	m.details, m.logs, m.where = details, demoLogs(), nil
-	s := &stubs{replies: map[string]string{}}
+	s := &stubs{replies: map[string]string{}, shown: map[string]bool{}}
+	m.focus = func(url string) bool {
+		s.focused = append(s.focused, url)
+		return s.shown[url]
+	}
 	m.act = func(env []string, name string, args ...string) error {
 		s.ran = append(s.ran, strings.TrimSpace(strings.Join(env, " ")+" "+name+" "+strings.Join(args, " ")))
 		return nil
@@ -217,6 +222,14 @@ func TestMergeQueue(t *testing.T) {
 	if s.last(s.ran) != "browser-kiosk https://github.com/acme/api/pull/4133#issue-comment-box" {
 		t.Fatalf("ran %q", s.last(s.ran))
 	}
+	// A window on it already: that one, as o does
+	s.shown["https://github.com/acme/api/pull/4133"] = true
+	ran := len(s.ran)
+	press(m, "m")
+	if len(s.ran) != ran || s.last(s.focused) != "https://github.com/acme/api/pull/4133" {
+		t.Fatalf("ran %q, focused %q", s.ran[ran:], s.focused)
+	}
+	delete(s.shown, "https://github.com/acme/api/pull/4133")
 
 	// GitHub refuses: said, in red
 	s.replies["queue_concerns"] = ""
