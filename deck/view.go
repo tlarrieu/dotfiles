@@ -324,6 +324,12 @@ func indicators(r *board.Row, fade bool) string {
 		}
 		out = append(out, paint(s, fmt.Sprintf("%s %d", gChangesLocal, r.Changed)))
 	}
+	// The agent's face, by its state, last
+	if f, ok := agentFaces[r.Agent]; ok {
+		out = append(out, paint(f.style, f.glyph))
+	} else if r.Agent != "" {
+		out = append(out, paint(dim, gAgentDone))
+	}
 	return strings.Join(out, "")
 }
 
@@ -383,20 +389,12 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		title = r.Project + " — " + title
 	}
 
-	// The agent's face, by its state (blank without one)
-	agent := "  "
-	if f, ok := agentFaces[r.Agent]; ok {
-		agent = paint(f.style, f.glyph+" ")
-	} else if r.Agent != "" {
-		agent = paint(dim, gAgentDone+" ")
-	}
-
-	// The selection's mark, the agent, the size, then a pull request's CI
-	// and review (else its project)
-	left := gutter + " " + agent + " " + size + " " + num + " "
-	// The indicators (auto-merge, queue, comments, threads, local work)
-	// right-aligned, then the time, last: in a column of its own at the far
-	// right
+	// The selection's mark, the size, then a pull request's CI and review
+	// (else its project)
+	left := gutter + " " + size + " " + num + " "
+	// The indicators (auto-merge, queue, comments, threads, local work, the
+	// agent) right-aligned, then the time, last: in a column of its own at
+	// the far right
 	right := "  " + padLeft(indicators(r, fade), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time) + " "
 	titleW := max(width-w(left)-w(right)-1, 8)
 	ts := plain()
