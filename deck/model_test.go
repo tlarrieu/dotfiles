@@ -512,3 +512,27 @@ func TestPromptProject(t *testing.T) {
 		t.Fatalf("ran %q", s.ran)
 	}
 }
+
+// ctrl+v pastes the clipboard in the prompt (its read comes back as a
+// message of the input's own, handed back to it). The clipboard: a fake
+// xclip (and xsel, wl-paste), first in PATH, the real one left alone
+func TestPasteClipboard(t *testing.T) {
+	bin := t.TempDir()
+	for _, tool := range []string{"xclip", "xsel", "wl-paste"} {
+		script := "#!/bin/sh\nprintf 'from the clipboard'\n"
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	m, s := demoModel(t)
+	s.replies["pr_spawning_now"] = "!no"
+	pick(t, m, "#4133")
+	press(m, "s")
+	typed(m, "see ")
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlV})
+	drain(m, cmd)
+	if got := m.ask.input.Value(); got != "see from the clipboard" {
+		t.Fatalf("prompt %q", got)
+	}
+}

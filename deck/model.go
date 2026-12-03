@@ -271,6 +271,18 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		_, cmd := m.key(msg)
 		// What the Agent tab now shows, read at once
 		return m, tea.Batch(cmd, m.pollTranscript(), m.fetchDetails(), m.spinIfBusy())
+	default:
+		// The focused input's own (the clipboard ctrl+v read, its cursor's
+		// blink): back to it
+		var cmd tea.Cmd
+		switch {
+		case m.ask != nil:
+			m.ask.input, cmd = m.ask.input.Update(msg)
+		case m.filtering:
+			m.filter, cmd = m.filter.Update(msg)
+			m.refilter()
+		}
+		return m, cmd
 	}
 	return m, nil
 }
