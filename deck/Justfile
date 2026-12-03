@@ -1,0 +1,15 @@
+@_usage:
+  just -l
+
+alias b := build
+build:
+  go build .
+
+alias t := test
+test:
+  go vet ./...
+  go test ./...
+
+alias c := clean
+clean:
+  -rm -f ./deck

@@ -1,0 +1,122 @@
+package main
+
+import (
+	"time"
+
+	"deck/board"
+)
+
+// --demo: fake rows, with the detail tabs filled (the real ones aren't
+// fetched yet), to try the UI anywhere
+
+// What the detail tabs show beyond the row
+type detail struct {
+	Body    string
+	Labels  []string
+	Checks  []check
+	Threads []thread
+	Files   []file
+}
+
+type check struct {
+	Name, State string
+	Took        time.Duration
+	Log         []string
+}
+
+type thread struct {
+	Path     string
+	Line     int
+	Author   string
+	Body     string
+	Replies  int
+	Resolved bool
+}
+
+type file struct {
+	Path     string
+	Add, Del int
+}
+
+func checks(states ...string) []check {
+	names := []string{"lint", "rspec (1/4)", "rspec (2/4)", "rspec (3/4)", "rspec (4/4)", "brakeman", "build image"}
+	var out []check
+	for i, s := range states {
+		c := check{Name: names[i%len(names)], State: s, Took: time.Duration(40+i*37) * time.Second}
+		if s == "FAILURE" {
+			c.Log = []string{"Failures:", "  1) Invoice#total rounds half to even", "     expected: 10.24",
+				"          got: 10.25", "     # ./spec/models/invoice_spec.rb:88"}
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	pr := func(r *board.Row) *board.Row {
+		r.Key, r.Sized = "pr:"+r.Repo+"#"+itoa(r.Number), true
+		r.URL = "https://github.com/" + r.Repo + "/pull/" + itoa(r.Number)
+		return r
+	}
+	rows := []*board.Row{
+		{Key: "agent:1", Group: board.Mine, Stage: board.StAgent, Project: "api", Title: "Investigate flaky checkout spec",
+			Agent: "attention", Session: "1", NeedsMe: true},
+		pr(&board.Row{Group: board.Mine, Stage: board.StOpen, Repo: "acme/api", Number: 4127,
+			Title: "tl/inv-12 — Round invoice totals half to even", CI: "FAILURE", Review: "APPROVED", Add: 180, Del: 42,
+			Since: ago(3 * time.Hour), Threads: 1, Comments: 2, Agent: "running", Tended: true, Main: true, Pinned: true,
+			NeedsMe: true, Task: "fix", Merge: &board.Merge{Queue: "out", CI: "FAILURE", Review: "APPROVED", State: "CHECKS_FAILING",
+				Threads: 1, Comments: 2, Teams: "yes"}}),
+		{Key: "place:1", Group: board.Mine, Stage: board.StOpen, Child: true, Project: "api-4",
+			Title: "detached HEAD", Agent: "idle", Since: ago(time.Hour), Fade: 40},
+		{Key: "local:1", Group: board.Mine, Stage: board.StLocal, Project: "web", Title: "dark-mode-toggle",
+			Review: "NO_PR", Ahead: 3, Changed: 5, Since: ago(10 * time.Minute), NeedsMe: true, Home: "/c/web",
+			Push: &board.Push{Clone: "/c/web", Branch: "dark-mode-toggle", Upstream: "none", Commits: 3}},
+		pr(&board.Row{Group: board.Mine, Stage: board.StAuto, Repo: "acme/web", Number: 981,
+			Title: "Show the deploy banner only to admins", CI: "SUCCESS", Review: "REVIEW_REQUIRED", Add: 12, Del: 3,
+			Since: ago(26 * time.Hour), Auto: true, PlainSize: true, Fade: 40, Task: "fix"}),
+		pr(&board.Row{Group: board.Mine, Stage: board.StOpen, Repo: "acme/api", Number: 4133,
+			Title: "Drop the legacy webhooks table", CI: "PENDING", Review: "DRAFT", Add: 4, Del: 610,
+			Since: ago(40 * time.Minute), NeedsMe: true, Task: "fix", Merge: &board.Merge{Queue: "page"}}),
+		pr(&board.Row{Group: board.Shipping, Stage: board.StQueued, Repo: "acme/api", Number: 4102,
+			Title: "Log the request id in Sidekiq jobs", CI: "PENDING", Review: "QUEUED", Add: 30, Del: 4, QueuePos: 2,
+			ETA: 12 * time.Minute, PlainSize: true, Fade: 40, Merge: &board.Merge{Queue: "in"}}),
+		pr(&board.Row{Group: board.Shipping, Stage: board.StDeploying, Repo: "acme/web", Number: 970,
+			Title: "Fix the date picker in Safari", CI: "", Review: "DEPLOYING", Add: 20, Del: 11,
+			Since: ago(8 * time.Minute), PlainSize: true, Fade: 40}),
+		pr(&board.Row{Group: board.Shipping, Stage: board.StDeployed, Repo: "acme/api", Number: 4090,
+			Title: "Speed up the invoices index", Review: "DEPLOYED", Add: 70, Del: 66,
+			Since: ago(4 * time.Hour), PlainSize: true, Fade: 40}),
+		pr(&board.Row{Group: board.Review, Stage: board.StReview, Repo: "acme/api", Number: 4120,
+			Title: "Cache exchange rates for an hour", Author: "bob", CI: "SUCCESS", Review: "REVIEW_REQUIRED",
+			Tint: "yellow", Add: 96, Del: 20, Since: ago(5 * time.Hour), NeedsMe: true, Task: "review"}),
+		pr(&board.Row{Group: board.Review, Stage: board.StReview, Repo: "acme/web", Number: 975,
+			Title: "Upgrade to Rails 8.1", Author: "dependabot", CI: "FAILURE", Review: "REVIEW_REQUIRED", Tint: "red",
+			Add: 1400, Del: 900, Since: ago(30 * time.Hour), Fade: 40, Task: "review"}),
+		pr(&board.Row{Group: board.Review, Stage: board.StTeam, Repo: "acme/api", Number: 4111,
+			Title: "Add an index on payments.reference", Author: "dave", CI: "SUCCESS", Review: "REVIEW_TEAM",
+			Add: 8, Del: 0, Since: ago(2 * time.Hour), Fade: 70, Task: "review"}),
+	}
+	for _, r := range rows {
+		r.Search = lower(r.Label() + " " + r.Repo + " " + r.Title + " " + r.Author + " " + r.Project + " " +
+			map[board.Group]string{board.Mine: ":mine", board.Review: ":review", board.Shipping: ":mine :shipping"}[r.Group] +
+			map[bool]string{true: " :todo"}[r.NeedsMe])
+	}
+	body := "Rounds invoice totals half to even, as the accounting export expects.\n\n" +
+		"- moves rounding into Money#round\n- backfills the 2 312 invoices affected\n\n" +
+		"Deploy note: run the backfill after the migration."
+	details := map[string]*detail{
+		"pr:acme/api#4127": {Body: body, Labels: []string{"billing", "backend"},
+			Checks: checks("SUCCESS", "SUCCESS", "FAILURE", "SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
+			Threads: []thread{
+				{"app/models/money.rb", 31, "bob", "Shouldn't this live in the currency, not Money? Yen has no minor unit.", 1, false},
+				{"db/migrate/20261201_backfill.rb", 12, "carol", "Batch this, 2k rows at once locks the table.", 2, true},
+			},
+			Files: []file{{"app/models/money.rb", 48, 12}, {"app/models/invoice.rb", 22, 18},
+				{"db/migrate/20261201_backfill.rb", 61, 0}, {"spec/models/invoice_spec.rb", 40, 10}}},
+		"pr:acme/api#4120": {Body: "We hit the rates API on every invoice render.",
+			Checks: checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
+			Files:  []file{{"app/services/rates.rb", 60, 20}, {"spec/services/rates_spec.rb", 36, 0}}},
+	}
+	return rows, details
+}

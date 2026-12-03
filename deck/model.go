@@ -1,0 +1,336 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+
+	"deck/board"
+	"deck/source"
+)
+
+const (
+	tabOverview = iota
+	tabChecks
+	tabThreads
+	tabFiles
+	tabCount
+)
+
+var tabNames = [tabCount]string{"Overview", "Checks", "Threads", "Files"}
+
+type model struct {
+	rows    []*board.Row
+	visible []*board.Row
+	status  board.Status
+	details map[string]*detail // the detail tabs' data, by row key (demo only, for now)
+
+	width, height  int
+	cursor, offset int
+
+	detailOpen bool
+	tab        int
+	scroll     int
+
+	filter    textinput.Model
+	filtering bool
+
+	spin       spinner.Model
+	spinning   bool
+	refreshing bool
+	loadedAt   time.Time
+	now        time.Time
+
+	note       string
+	noteFailed bool
+	noteUntil  time.Time
+
+	working string   // an operation going on (see work)
+	confirm *confirm // the dialog open, if any (see flows.go)
+	ask     *ask
+
+	sigs  map[string]string    // each row's look, by key: what changed on a reload
+	flash map[string]time.Time // rows changed lately, until then
+
+	// What runs outside (see actions.go): a script, detached; a shell
+	// library's function; the trackers. Tests stub them
+	act     func(env []string, name string, args ...string) error
+	sh      func(fn string, args ...string) (string, error)
+	refresh func(trackers ...string) tea.Cmd
+}
+
+type (
+	clockMsg time.Time
+	boardMsg struct {
+		rows   []*board.Row
+		status board.Status
+	}
+	refreshedMsg struct{}
+)
+
+// or: s, else fallback when s is empty
+func or(s, fallback string) string {
+	if s == "" {
+		return fallback
+	}
+	return s
+}
+
+func itoa(n int) string        { return strconv.Itoa(n) }
+func lower(s string) string    { return strings.ToLower(s) }
+func dirExists(d string) bool  { st, err := os.Stat(d); return err == nil && st.IsDir() }
+func clock() tea.Cmd           { return tea.Tick(time.Second, func(t time.Time) tea.Msg { return clockMsg(t) }) }
+func (m *model) Init() tea.Cmd { return clock() }
+
+func newModel(rows []*board.Row, status board.Status, filter string) *model {
+	f := textinput.New()
+	f.Prompt = "/"
+	f.SetValue(filter)
+	now := time.Now()
+	m := &model{
+		filter: f, spin: spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(blue)),
+		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{},
+		act: spawn, sh: source.Shell, refresh: refreshTrackers,
+	}
+	m.setRows(rows, status, false)
+	return m
+}
+
+// What a row looks like, to tell which ones a reload changed
+func sig(r *board.Row) string {
+	return fmt.Sprintf("%s|%s|%s|%d|%d|%d|%d|%d|%d|%v|%s", r.CI, r.Review, r.Agent, r.QueuePos, r.Threads,
+		r.Comments, r.Ahead, r.Changed, r.Stage, r.NeedsMe, r.Title)
+}
+
+func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
+	seen := map[string]string{}
+	for _, r := range rows {
+		s := sig(r)
+		if old, ok := m.sigs[r.Key]; flash && old != s {
+			m.flash[r.Key] = m.now.Add(3 * time.Second)
+			if !ok && r.Group == board.Review {
+				m.say("Review requested: %s %s", r.Label(), r.Title)
+			}
+		}
+		seen[r.Key] = s
+	}
+	m.sigs, m.rows, m.status, m.loadedAt = seen, rows, status, m.now
+	m.refilter()
+}
+
+func (m *model) selected() *board.Row {
+	if m.cursor < 0 || m.cursor >= len(m.visible) {
+		return nil
+	}
+	return m.visible[m.cursor]
+}
+
+func (m *model) refilter() {
+	keep := ""
+	if r := m.selected(); r != nil {
+		keep = r.Key
+	}
+	words := strings.Fields(lower(m.filter.Value()))
+	m.visible = m.visible[:0]
+	for _, r := range m.rows {
+		ok := true
+		for _, w := range words {
+			if !strings.Contains(r.Search, w) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			m.visible = append(m.visible, r)
+		}
+	}
+	// In the order the sections show (see viewList), each's in its own
+	sort.SliceStable(m.visible, func(i, j int) bool { return m.visible[i].Group < m.visible[j].Group })
+	m.cursor = min(m.cursor, max(len(m.visible)-1, 0))
+	for i, r := range m.visible {
+		if r.Key == keep {
+			m.cursor = i
+		}
+	}
+}
+
+func (m *model) say(format string, args ...any) {
+	m.note, m.noteFailed = fmt.Sprintf(format, args...), false
+	m.noteUntil = time.Now().Add(4 * time.Second)
+}
+
+// warn: as say, in red, for longer
+func (m *model) warn(format string, args ...any) {
+	m.say(format, args...)
+	m.noteFailed, m.noteUntil = true, time.Now().Add(8*time.Second)
+}
+
+// run starts a script, detached (see spawn); env: added to its environment
+func (m *model) run(env []string, name string, args ...string) {
+	if err := m.act(env, name, args...); err != nil {
+		m.warn("%s: %v", name, err)
+	}
+}
+
+func (m *model) startSpinner() tea.Cmd {
+	if m.spinning {
+		return nil
+	}
+	m.spinning = true
+	return m.spin.Tick
+}
+
+func (m *model) move(to int) {
+	to = max(min(to, len(m.visible)-1), 0)
+	if to != m.cursor {
+		m.scroll = 0
+	}
+	m.cursor = to
+}
+
+func (m *model) setTab(t int) {
+	m.detailOpen = true
+	m.tab = (t + tabCount) % tabCount
+	m.scroll = 0
+}
+
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+	case clockMsg:
+		m.now = time.Time(msg)
+		return m, clock()
+	case boardMsg:
+		m.now = time.Now()
+		m.setRows(msg.rows, msg.status, true)
+	case refreshedMsg:
+		m.refreshing = false
+	case doneMsg:
+		m.working = ""
+		if msg.failed {
+			m.warn("%s", msg.note)
+		} else if msg.note != "" {
+			m.say("%s", msg.note)
+		}
+		if len(msg.rerun) > 0 && !m.refreshing {
+			m.refreshing = true
+			return m, tea.Batch(m.startSpinner(), m.refresh(msg.rerun...))
+		}
+	case concernsMsg:
+		m.working = ""
+		return m, m.concerns(msg.row, msg.concerns)
+	case skillsMsg:
+		if m.ask != nil {
+			m.ask.skills = msg
+		}
+	case spinner.TickMsg:
+		if !m.refreshing && m.working == "" {
+			m.spinning = false
+			return m, nil
+		}
+		var cmd tea.Cmd
+		m.spin, cmd = m.spin.Update(msg)
+		return m, cmd
+	case tea.KeyMsg:
+		return m.key(msg)
+	}
+	return m, nil
+}
+
+func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	k := msg.String()
+	switch {
+	case k == "ctrl+c":
+		return m, tea.Quit
+	case m.confirm != nil:
+		return m.confirmKey(msg)
+	case m.ask != nil:
+		return m.askKey(msg)
+	}
+	if m.filtering {
+		switch k {
+		case "enter", "down", "up":
+			m.filtering = false
+			m.filter.Blur()
+			return m, nil
+		case "esc":
+			m.filtering = false
+			m.filter.Blur()
+			m.filter.SetValue("")
+			m.refilter()
+			return m, nil
+		}
+		var cmd tea.Cmd
+		m.filter, cmd = m.filter.Update(msg)
+		m.refilter()
+		return m, cmd
+	}
+
+	half := m.listHeight() / 2
+	switch k {
+	case "ctrl+c", "q":
+		return m, tea.Quit
+	case "esc":
+		// Backs out of the details, then the filter; never quits (q does)
+		switch {
+		case m.detailOpen:
+			m.detailOpen = false
+		case m.filter.Value() != "":
+			m.filter.SetValue("")
+			m.refilter()
+		}
+	case "j", "down":
+		m.move(m.cursor + 1)
+	case "k", "up":
+		m.move(m.cursor - 1)
+	case "ctrl+d", "pgdown":
+		m.move(m.cursor + half)
+	case "ctrl+u", "pgup":
+		m.move(m.cursor - half)
+	case "g", "home":
+		m.move(0)
+	case "G", "end":
+		m.move(len(m.visible) - 1)
+	case "J":
+		m.scroll++
+	case "K":
+		m.scroll = max(m.scroll-1, 0)
+	case "tab":
+		m.detailOpen = !m.detailOpen
+	case "l", "right":
+		if m.detailOpen {
+			m.setTab(m.tab + 1)
+		} else {
+			m.setTab(m.tab)
+		}
+	case "h", "left":
+		if m.detailOpen {
+			m.setTab(m.tab - 1)
+		}
+	case "1", "2", "3", "4":
+		m.setTab(int(k[0] - '1'))
+	case "é":
+		m.filtering = true
+		m.filter.CursorEnd()
+		return m, m.filter.Focus()
+	case "r":
+		if m.refreshing {
+			return m, nil
+		}
+		m.refreshing = true
+		return m, tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work"))
+	default:
+		if r := m.selected(); r != nil && m.working == "" {
+			return m, m.action(k, r)
+		}
+	}
+	return m, nil
+}

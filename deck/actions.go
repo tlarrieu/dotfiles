@@ -1,0 +1,192 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/fsnotify/fsnotify"
+
+	"deck/board"
+	"deck/source"
+)
+
+// What a key does on a row: as rofi-github's, through the same scripts.
+// They run detached (deck stays open, they outlive it)
+func (m *model) action(k string, r *board.Row) tea.Cmd {
+	run := func(name string, args ...string) { m.run(nil, name, args...) }
+	switch k {
+	case "enter":
+		// The agent on it, else a terminal where it's checked out
+		switch {
+		case r.Session != "":
+			run("agent-jump", r.Session)
+		case r.Dir != "" && dirExists(r.Dir):
+			run("kitty-at", r.Dir)
+		case r.URL != "":
+			m.say("Checked out nowhere here, no agent on it (o: its page on GitHub)")
+		default:
+			m.say("Checked out nowhere here, no agent on it")
+		}
+	case "o":
+		switch {
+		case r.URL != "":
+			if !focusPage(r.URL) {
+				run("browser-kiosk", r.URL)
+			}
+		case r.Push != nil:
+			m.say("Not on GitHub yet: push it first")
+		default:
+			m.say("Nothing on GitHub there")
+		}
+	case "M":
+		if r.QueueURL != "" {
+			run("browser-kiosk", r.QueueURL)
+		} else {
+			m.say("No merge queue there")
+		}
+	case "f":
+		// An agent to fix or review it, or the one on it gets the task
+		if r.Task == "" {
+			m.say("No pull request to fix or review there (s: prompt an agent)")
+			return nil
+		}
+		args := []string{"--send"}
+		if r.At != "" {
+			args = append(args, "--in", r.At)
+		}
+		run("agent-pr", append(args, r.Task, r.Repo, itoa(r.Number))...)
+		m.say("%s: an agent to %s it", r.Label(), r.Task)
+	case "m":
+		return m.merge(r)
+	case "p":
+		return m.push(r)
+	case "s":
+		return m.prompt(r)
+	}
+	return nil
+}
+
+// Where a command lives: the scripts' directory, ~/apps, else $PATH
+func command(name string) string {
+	home, _ := os.UserHomeDir()
+	for _, dir := range []string{source.Scripts(), filepath.Join(home, "apps")} {
+		if p := filepath.Join(dir, name); fileExists(p) {
+			return p
+		}
+	}
+	return name
+}
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// spawn starts a command in a session of its own, its output nowhere; env:
+// added to its environment
+func spawn(env []string, name string, args ...string) error {
+	cmd := exec.Command(command(name), args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}
+
+// refreshTrackers reruns trackers: from GitHub (local-work: from the
+// disk). They rewrite their caches: the watcher reloads
+func refreshTrackers(trackers ...string) tea.Cmd {
+	return func() tea.Msg {
+		var wg sync.WaitGroup
+		for _, t := range trackers {
+			wg.Add(1)
+			go func() { defer wg.Done(); source.Run(t) }()
+		}
+		wg.Wait()
+		return refreshedMsg{}
+	}
+}
+
+var pullPath = regexp.MustCompile(`^/([^/]+/[^/]+)/pull/([0-9]+)`)
+
+// focusPage jumps to a browser window already showing url (rofi-github's
+// focus_page): a pull request's, on any of its tabs, by its title; else the
+// one opened on it, by its instance (chromium's --app windows)
+func focusPage(url string) bool {
+	rest := strings.SplitN(strings.SplitN(strings.TrimPrefix(strings.TrimPrefix(url, "https://"), "http://"), "?", 2)[0], "#", 2)[0]
+	host, path, found := strings.Cut(rest, "/")
+	path = "/" + path
+	if !found {
+		path = "/"
+	}
+	instance := host + "_" + strings.ReplaceAll(path, "/", "_")
+	pull, number := "", ""
+	if m := pullPath.FindStringSubmatch(path); m != nil {
+		pull, number = m[1], m[2]
+	}
+	lua := fmt.Sprintf(`
+    local instance, pull, number = ([==[%s]==]):gsub('_+$', ''), [==[%s]==], [==[%s]==]
+    local title = ' · Pull Request #' .. number .. ' · ' .. pull .. ' '
+    for _, c in ipairs(client.get()) do
+      local shows = (c.class or ''):lower():find('chrom') and (
+        (pull ~= '' and ((c.name or '') .. ' '):find(title, 1, true))
+        or (c.instance or ''):gsub('_+$', '') == instance
+        or (pull ~= '' and (c.instance or ''):find(instance .. '_', 1, true) == 1))
+      if shows then
+        if #c:tags() == 0 then require('helpers').create_tag_and_attach_to(c, false) end
+        c:jump_to()
+        return true
+      end
+    end
+    return false`, instance, pull, number)
+	out, err := exec.Command("awesome-client", lua).Output()
+	return err == nil && strings.Contains(string(out), "true")
+}
+
+// watch calls reload whenever something changes in dirs (the trackers'
+// caches, the agents' states; a burst of changes: once, as it settles),
+// and every half minute all the same (agents whose process died, my main
+// checkout's branch)
+func watch(dirs []string, every time.Duration, reload func()) {
+	w, err := fsnotify.NewWatcher()
+	var events <-chan fsnotify.Event
+	var errs <-chan error
+	if err == nil {
+		for _, dir := range dirs {
+			_ = w.Add(dir) // missing: nothing to watch there yet
+		}
+		events, errs = w.Events, w.Errors
+	}
+	settle := time.NewTimer(time.Hour)
+	settle.Stop()
+	tick := time.NewTicker(every)
+	for {
+		select {
+		case <-events:
+			settle.Reset(200 * time.Millisecond)
+		case <-errs: // overflow: a reload catches up
+			settle.Reset(200 * time.Millisecond)
+		case <-settle.C:
+			reload()
+		case <-tick.C:
+			reload()
+		}
+	}
+}
+
+// watchBoard sends p new rows as they change
+func watchBoard(p *tea.Program) {
+	watch(append(source.StateDirs(), source.AgentsDir()), 30*time.Second, func() {
+		rows, st := board.Load()
+		p.Send(boardMsg{rows, st})
+	})
+}

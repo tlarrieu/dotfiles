@@ -1,0 +1,866 @@
+// Package board turns the trackers' records and the agents into rows: the
+// port of rofi-github's joins (find_agents, find_local_work,
+// find_loose_agents), its rows (agent, mine, local_row, review, add_places),
+// what needs me (needs_me, open_reasons), and the team reviews' lift
+// (surface_team_reviews). Ordering differs: two sections, Mine and To
+// review (see order)
+package board
+
+import (
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"deck/source"
+)
+
+type Group int
+
+const (
+	Mine Group = iota
+	Review
+	Shipping // mine, queued, deploying or deployed
+)
+
+// Stage is where a row stands, in rofi-github's order. A pull request's
+// checkouts (children) take its stage
+type Stage int
+
+const (
+	StAgent Stage = iota
+	StOpen
+	StLocal
+	StReview
+	StTeam
+	StAuto
+	StQueued
+	StDeploying
+	StDeployed
+)
+
+// Shipping ones need nothing from me: they sink to the bottom of Mine
+func (s Stage) Shipping() bool { return s >= StQueued }
+
+type Push struct {
+	Clone, Branch, Upstream string
+	Commits                 int
+}
+
+// Merge: what the merge queue can do with one of my pull requests. Queue is
+// out (ready to join it), page (not ready: its page's merge box) or in
+// (queued: can leave it)
+type Merge struct {
+	Queue                    string
+	CI, Review, State, Teams string
+	Threads, Comments        int
+}
+
+type Row struct {
+	Key    string // stable across reloads
+	Group  Group
+	Stage  Stage
+	Child  bool // a pull request's other checkout, under its row
+	Pinned bool // my main checkout's (it, or a child of its)
+
+	Repo          string
+	Number        int
+	Title, Author string
+	Project       string // in the number's place (agents, local work, checkouts)
+
+	CI, Review string // faces
+	Italic     bool
+	Tint       string // the review face warmed by the wait: yellow, red
+	Add, Del   int
+	Sized      bool // shows its size (pull requests)
+	PlainSize  bool // uncolored (on its way: nothing to weigh)
+
+	Since   time.Time     // the time column: since then…
+	ETA     time.Duration // …or time left to merge (queued)
+	Seconds bool          // seconds under a minute (an agent's turn)
+
+	Auto              bool
+	QueuePos          int
+	Threads, Comments int
+	Ahead, Changed    int
+	Tended            bool // an agent works where its changes lie
+	Agent             string
+	Main              bool // my main checkout's own row: the pin
+
+	NeedsMe bool
+	Fade    int // 0 when it needs me, else rofi-github's alpha (90, 70, 50: team reviews lifted; 40)
+
+	// Actions
+	URL, QueueURL string
+	Task          string // agent-pr's: fix, review
+	Session       string // the agent on it (Enter, prompts)
+	Dir           string // Enter's terminal
+	At            string // agent-pr --in
+	Home          string // where a new agent starts, without a pull request
+	Push          *Push
+	Merge         *Merge
+
+	Search string // what the filter matches: shown text and tags
+}
+
+// Label: #number, else its project
+func (r *Row) Label() string {
+	if r.Number != 0 {
+		return fmt.Sprintf("#%d", r.Number)
+	}
+	return r.Project
+}
+
+// Inputs: everything Build reads (see Load)
+type Inputs struct {
+	Now                  time.Time
+	Mine, Reviews, Work  []source.Record
+	Agents               []source.Record          // agent-list's
+	AgentFiles           map[string]source.Record // state files, by session
+	MainCheckout         string                   // ~/.project's worktree
+	MainBranch, MainRepo string                   // as it is now
+	ShortNames           map[string]string        // ~/.config/agents/projects
+	Titles               map[string]string        // agents' session titles
+	Worktrees            map[string]Worktree      // agents' roots
+}
+
+type Worktree struct{ Common, Branch string }
+
+// work: a local-work record, as find_local_work passes them around
+type work struct {
+	repo, clone, branch, worktree, upstream string
+	ahead, changes                          int
+	agent, kept                             string
+	time                                    string
+}
+
+func workOf(r source.Record) work {
+	return work{r.Get("repo"), r.Get("clone"), r.Get("branch"), r.Get("worktree"), r.Get("upstream"),
+		num(r.Get("ahead")), num(r.Get("changes")), r.Get("agent"), r.Get("kept"), r.Get("time")}
+}
+
+func num(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
+}
+
+func epoch(s string) time.Time {
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || s == "-" {
+		return time.Time{}
+	}
+	return time.Unix(n, 0)
+}
+
+// agent_wants: which agent's state a pull request's row shows, of those on it
+var wants = map[string]int{"attention": 4, "done": 3, "running": 2, "monitoring": 2, "idle": 1}
+
+type builder struct {
+	in        Inputs
+	states    map[string]string // agent state, by session
+	agentPRs  map[string]string // the pull request each works on
+	best      map[string]string // the state shown, by pull request
+	headsAt   map[string]work
+	places    map[string][]work
+	localWork []work
+	loose     []source.Record
+	rows      []*Row
+	unitOf    []int // each row's unit: a row of its own, and its children
+	teamSteps map[*Row]int
+}
+
+func Build(in Inputs) []*Row {
+	b := &builder{in: in, teamSteps: map[*Row]int{}}
+	b.findAgents()
+	b.findLocalWork()
+	b.findLooseAgents()
+
+	for _, a := range b.loose {
+		b.agent(a)
+	}
+	for _, r := range in.Mine {
+		b.mine(r)
+	}
+	for _, w := range b.localWork {
+		b.local(w)
+	}
+	for _, r := range bySize(in.Reviews) {
+		if !r.Has("team") {
+			b.review(r)
+		}
+	}
+	for _, r := range in.Reviews {
+		if r.Has("team") {
+			b.review(r)
+		}
+	}
+	b.surfaceTeamReviews()
+	return b.order()
+}
+
+func (b *builder) findAgents() {
+	b.states, b.agentPRs, b.best = map[string]string{}, map[string]string{}, map[string]string{}
+	for _, a := range b.in.Agents {
+		s, state, pr := a.Get("session"), a.Get("state"), a.Get("pr")
+		b.states[s] = state
+		if pr == "-" {
+			continue
+		}
+		b.agentPRs[s] = pr
+		if wants[state] > wants[b.best[pr]] {
+			b.best[pr] = state
+		}
+	}
+}
+
+func prKey(repo, number string) string { return repo + "#" + number }
+
+func (b *builder) mainAgent() string {
+	agent := ""
+	for _, s := range sortedKeys(b.states) {
+		if b.in.MainCheckout != "" && b.in.AgentFiles[s].Get("root") == b.in.MainCheckout {
+			agent = s
+		}
+	}
+	return agent
+}
+
+func (b *builder) findLocalWork() {
+	in := b.in
+	b.headsAt, b.places = map[string]work{}, map[string][]work{}
+	headOf, branchOf, listed, placed := map[string]string{}, map[string]string{}, map[string]bool{}, map[string]bool{}
+	mainAgent := b.mainAgent()
+	for _, r := range in.Mine {
+		pr := prKey(r.Get("repo"), r.Get("number"))
+		listed[pr] = true
+		if r.Has("branch") {
+			headOf[r.Get("repo")+"#"+r.Get("branch")] = pr
+			branchOf[pr] = r.Get("branch")
+		}
+	}
+	for _, r := range in.Reviews {
+		listed[prKey(r.Get("repo"), r.Get("number"))] = true
+	}
+	for _, r := range in.Work {
+		w := workOf(r)
+		// Gone since local-work's cache was made
+		if _, ok := b.states[w.agent]; !ok {
+			w.agent = "-"
+		}
+		// My main checkout, as it is now (local-work's cache lags)
+		switch {
+		case in.MainBranch != "" && w.worktree == in.MainCheckout && w.branch != in.MainBranch:
+			w.worktree, w.agent = "-", "-"
+		case in.MainBranch != "" && strings.EqualFold(w.repo, in.MainRepo) && w.branch == in.MainBranch:
+			w.worktree, w.agent = in.MainCheckout, or(mainAgent, "-")
+		}
+		pr := ""
+		if w.branch != "-" {
+			pr = headOf[w.repo+"#"+w.branch]
+		}
+		switch {
+		case pr != "":
+			b.headsAt[pr] = w
+		case w.agent != "-" && b.agentPRs[w.agent] != "" && listed[b.agentPRs[w.agent]]:
+			pr = b.agentPRs[w.agent]
+			b.places[pr] = append(b.places[pr], w)
+		default:
+			b.localWork = append(b.localWork, w)
+			continue
+		}
+		placed[w.agent] = w.agent != "-"
+		placed[w.worktree] = w.worktree != "-"
+	}
+	// Not in local-work's cache (a branch just created): my main checkout
+	// all the same, for the pull request it's the head branch of
+	if pr := headOf[in.MainRepo+"#"+in.MainBranch]; in.MainBranch != "" && pr != "" && !placed[in.MainCheckout] {
+		b.headsAt[pr] = work{in.MainRepo, in.MainCheckout, in.MainBranch, in.MainCheckout, "-", 0, 0, or(mainAgent, "-"), "-", "-"}
+		placed[in.MainCheckout] = true
+		placed[mainAgent] = mainAgent != ""
+	}
+	// The agents on one, in a worktree none of local-work's records holds:
+	// its head branch's, else one of its other checkouts
+	for _, s := range sortedKeys(b.agentPRs) {
+		pr := b.agentPRs[s]
+		if !listed[pr] || placed[s] {
+			continue
+		}
+		root := b.in.AgentFiles[s].Get("root")
+		wt, ok := b.in.Worktrees[root]
+		if root == "-" || !ok || placed[root] {
+			continue
+		}
+		repo, _, _ := strings.Cut(pr, "#")
+		w := work{repo, filepath.Dir(wt.Common), or(wt.Branch, "-"), root, "-", 0, 0, s, "-", "-"}
+		if _, held := b.headsAt[pr]; wt.Branch != "" && wt.Branch == branchOf[pr] && !held {
+			b.headsAt[pr] = w
+		} else {
+			b.places[pr] = append(b.places[pr], w)
+		}
+		placed[root], placed[s] = true, true
+	}
+}
+
+var slot = regexp.MustCompile(`-[0-9]+$`)
+
+func (b *builder) findLooseAgents() {
+	listed, onWork := map[string]bool{}, map[string]bool{}
+	for _, r := range append(append([]source.Record{}, b.in.Mine...), b.in.Reviews...) {
+		listed[prKey(r.Get("repo"), r.Get("number"))] = true
+	}
+	for _, w := range b.localWork {
+		onWork[w.agent] = w.agent != "-"
+	}
+	for _, w := range b.headsAt {
+		onWork[w.agent] = onWork[w.agent] || w.agent != "-"
+	}
+	for _, ws := range b.places {
+		for _, w := range ws {
+			onWork[w.agent] = onWork[w.agent] || w.agent != "-"
+		}
+	}
+	for _, a := range b.in.Agents {
+		s, pr := a.Get("session"), a.Get("pr")
+		if onWork[s] {
+			continue
+		}
+		if pr != "-" {
+			if listed[pr] {
+				continue
+			}
+		} else if !slot.MatchString(a.Get("project")) && !b.onMain(b.in.AgentFiles[s].Get("root")) {
+			continue
+		}
+		b.loose = append(b.loose, a)
+	}
+}
+
+func (b *builder) onMain(dir string) bool {
+	return b.in.MainCheckout != "" && dir == b.in.MainCheckout
+}
+
+func (b *builder) shortName(name string) string {
+	if s := b.in.ShortNames[name]; s != "" {
+		return s
+	}
+	if i := strings.LastIndex(name, "-"); i > 0 && slot.MatchString(name) {
+		if s := b.in.ShortNames[name[:i]]; s != "" {
+			return s + name[i:]
+		}
+	}
+	return name
+}
+
+func (b *builder) localName(w work) string {
+	if w.worktree != "-" {
+		return b.shortName(filepath.Base(w.worktree))
+	}
+	return b.shortName(filepath.Base(w.clone))
+}
+
+// needs_me: never while an agent works on it, always when one waits on me,
+// else when there's a reason
+func needsMe(agent string, reasons ...string) bool {
+	switch agent {
+	case "running", "monitoring":
+		return false
+	case "":
+	default:
+		return true
+	}
+	for _, r := range reasons {
+		if r != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *builder) add(r *Row, child bool) {
+	if !r.NeedsMe {
+		r.Fade = 40
+	}
+	unit := len(b.rows)
+	if child {
+		unit = b.unitOf[len(b.unitOf)-1]
+	}
+	b.rows = append(b.rows, r)
+	b.unitOf = append(b.unitOf, unit)
+}
+
+func tagged(r *Row, tags ...string) {
+	var t []string
+	for _, tag := range tags {
+		if tag != "" {
+			t = append(t, tag)
+		}
+	}
+	if r.NeedsMe {
+		t = append(t, ":todo")
+	}
+	switch r.Group {
+	case Mine:
+		t = append(t, ":mine")
+	case Shipping:
+		t = append(t, ":mine", ":shipping")
+	}
+	text := strings.Join([]string{r.Label(), r.Repo, r.Title, r.Author, r.Project}, " ")
+	r.Search = strings.ToLower(text + " " + strings.Join(t, " "))
+}
+
+func (b *builder) agent(a source.Record) {
+	s, state, pr := a.Get("session"), a.Get("state"), a.Get("pr")
+	file := b.in.AgentFiles[s]
+	home := file.Get("root")
+	if home == "-" {
+		home = ""
+	}
+	title := b.in.Titles[s]
+	main := b.onMain(home)
+	// In my main checkout: the branch it's on first
+	if main {
+		branch := or(b.in.Worktrees[home].Branch, "detached HEAD")
+		if title != "" {
+			title = branch + " · " + title
+		} else {
+			title = branch
+		}
+	}
+	r := &Row{Key: "agent:" + s, Group: Mine, Stage: StAgent, Project: b.shortName(a.Get("project")),
+		Title: or(title, "new session"), Agent: state, Main: main, Pinned: main,
+		Session: s, Dir: home, Home: home}
+	if state == "running" || state == "monitoring" {
+		r.Since, r.Seconds = epoch(a.Get("since")), true
+	}
+	if pr != "-" {
+		repo, n, _ := strings.Cut(pr, "#")
+		r.URL = "https://github.com/" + repo + "/pull/" + n
+	}
+	r.NeedsMe = needsMe(state)
+	tagged(r, ":agent")
+	b.add(r, false)
+}
+
+// branch_ticket: a branch up to its ticket's segment (tl/taxco-529/map-… →
+// tl/taxco-529), else as it is
+var ticket = regexp.MustCompile(`^[A-Za-z]+-[0-9]+$`)
+
+func branchTicket(branch string) string {
+	parts := strings.Split(branch, "/")
+	for i, p := range parts {
+		if ticket.MatchString(p) {
+			return strings.Join(parts[:i+1], "/")
+		}
+	}
+	return branch
+}
+
+func openReasons(r source.Record) []string {
+	var out []string
+	ci, state, review, kind := r.Get("ci"), r.Get("state"), r.Get("review"), r.Get("kind")
+	if ci == "FAILURE" || state == "CHECKS_FAILING" || state == "BOT_REVIEW_FAILED" || review == "BOT_REVIEW_FAILED" {
+		out = append(out, "ci")
+	}
+	for _, s := range []string{review, state} {
+		switch s {
+		case "CHANGES_REQUESTED":
+			out = append(out, "feedback")
+		case "CONFLICT":
+			out = append(out, "conflict")
+		case "DRAFT":
+			out = append(out, "draft")
+		case "NO_REVIEWER":
+			out = append(out, "reviewer")
+		}
+	}
+	if num(r.Get("threads")) > 0 {
+		out = append(out, "threads")
+	}
+	if num(r.Get("comments")) > 0 {
+		out = append(out, "comments")
+	}
+	if kind == "ready" && r.Get("auto") != "auto" && r.Get("team_approved") != "no" {
+		out = append(out, "ready")
+	}
+	if r.Get("teams") == "no" {
+		out = append(out, "team")
+	}
+	return out
+}
+
+func (b *builder) mine(rec source.Record) {
+	kind, repo, number := rec.Get("kind"), rec.Get("repo"), rec.Get("number")
+	pr := prKey(repo, number)
+	stage := StOpen
+	switch kind {
+	case "queued":
+		stage = StQueued
+	case "deploying":
+		stage = StDeploying
+	case "deployed":
+		stage = StDeployed
+	default:
+		if rec.Get("auto") == "auto" {
+			stage = StAuto
+		}
+	}
+	ci, review, state := rec.Get("ci"), rec.Get("review"), rec.Get("state")
+	threads, comments, queueURL := num(rec.Get("threads")), num(rec.Get("comments")), rec.Get("queue_url")
+	group := Mine
+	if stage.Shipping() {
+		group = Shipping
+	}
+	r := &Row{Key: "pr:" + pr, Group: group, Stage: stage, Repo: repo, Number: num(number), Title: rec.Get("title"),
+		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")), Sized: true, PlainSize: stage != StOpen,
+		Auto: rec.Get("auto") == "auto", URL: rec.Get("url"), Task: "fix"}
+	switch kind {
+	case "queued":
+		if s := rec.Get("time"); s != "-" {
+			r.ETA = time.Duration(num(s)) * time.Second
+		}
+	case "ready":
+	default:
+		r.Since = epoch(rec.Get("time"))
+	}
+	// In the queue: its merge group's checks are the run that matters now
+	if stage == StQueued {
+		review, ci = "QUEUED", "SUCCESS"
+		if q := rec.Get("queue_ci"); q == "FAILURE" || q == "PENDING" {
+			ci = q
+		}
+		r.QueuePos = num(rec.Get("position"))
+	}
+	if stage == StDeploying || stage == StDeployed {
+		review, ci, queueURL, threads, comments = state, "", "-", 0, 0
+	}
+	face := review
+	if rec.Get("teams") == "no" && review == "REVIEW_REQUIRED" {
+		face = "NO_TEAM"
+	}
+	if rec.Get("team_approved") == "no" && review == "APPROVED" {
+		face = "APPROVED_ELSEWHERE"
+	}
+	if state == "UNKNOWN" {
+		face, r.Italic = "UNKNOWN", true
+	}
+	r.CI, r.Review, r.Threads, r.Comments = dash(ci), dash(face), threads, comments
+	if queueURL != "-" {
+		r.QueueURL = queueURL
+	}
+	// Its head branch, as local work: where it's checked out, its agent,
+	// what's to push
+	h, held := b.headsAt[pr]
+	if held {
+		hState := ""
+		if h.agent != "-" {
+			hState = b.states[h.agent]
+		}
+		r.Ahead, r.Changed, r.Tended, r.Agent = h.ahead, h.changes, hState != "", hState
+		if hState != "" {
+			r.Session = h.agent
+		}
+		if h.worktree != "-" {
+			r.Dir, r.At = h.worktree, h.worktree
+		}
+		r.Home = h.clone
+		if h.ahead > 0 && stage != StDeploying && stage != StDeployed {
+			r.Push = &Push{h.clone, h.branch, h.upstream, h.ahead}
+		}
+		r.Title = branchTicket(h.branch) + " — " + r.Title
+		r.Main = b.onMain(r.Dir)
+		r.Pinned = r.Main
+	}
+	var reasons []string
+	switch stage {
+	case StOpen, StAuto:
+		reasons = openReasons(rec)
+		if kind == "ready" {
+			r.Merge = &Merge{Queue: "out", CI: ci, Review: rec.Get("review"), State: state, Teams: rec.Get("teams"),
+				Threads: threads, Comments: comments}
+		} else {
+			r.Merge = &Merge{Queue: "page"}
+		}
+	case StQueued:
+		if rec.Get("queue_ci") == "FAILURE" {
+			reasons = []string{"queue"}
+		}
+		r.Merge = &Merge{Queue: "in"}
+	}
+	r.NeedsMe = needsMe(b.best[pr], reasons...)
+	tag := ":open"
+	if stage == StQueued || stage == StDeploying || stage == StDeployed {
+		tag = ":" + kind
+	}
+	tagged(r, tag, ifs(b.best[pr] != "", ":agent"), ifs(held || len(b.places[pr]) > 0, ":local"),
+		ifs(r.Push != nil, ":unpushed"), "#"+number, h.branch)
+	b.add(r, false)
+	b.addPlaces(r, pr)
+}
+
+func dash(s string) string {
+	if s == "-" {
+		return ""
+	}
+	return s
+}
+
+func ifs(ok bool, s string) string {
+	if ok {
+		return s
+	}
+	return ""
+}
+
+func or(s, fallback string) string {
+	if s == "" {
+		return fallback
+	}
+	return s
+}
+
+func workTitle(w work, child bool) string {
+	title := w.branch
+	if w.branch == "-" {
+		title = "detached HEAD"
+	}
+	if w.branch != "-" && w.upstream == "none" {
+		title += " (never pushed)"
+	}
+	if child && w.worktree == "-" {
+		title += " (checked out nowhere)"
+	}
+	if w.kept == "yes" {
+		title += " (a stopped agent's, kept)"
+	}
+	return title
+}
+
+// A local work row, or a pull request's checkout (child)
+func (b *builder) workRow(w work, parent *Row) *Row {
+	state := ""
+	if w.agent != "-" {
+		state = b.states[w.agent]
+	}
+	r := &Row{Group: Mine, Stage: StLocal, Repo: w.repo, Title: workTitle(w, parent != nil), Project: b.localName(w),
+		Since: epoch(w.time), Ahead: w.ahead, Changed: w.changes, Tended: w.agent != "-", Agent: state, Home: w.clone}
+	if w.agent != "-" {
+		r.Session = w.agent
+	}
+	if w.worktree != "-" {
+		r.Dir = w.worktree
+		r.Main = b.onMain(w.worktree)
+		r.Pinned = r.Main
+	}
+	if w.branch != "-" && w.ahead > 0 {
+		r.Push = &Push{w.clone, w.branch, w.upstream, w.ahead}
+	}
+	r.NeedsMe = needsMe(state, ifs(w.ahead > 0, "unpushed"), ifs(w.changes > 0 && w.agent == "-", "changes"))
+	return r
+}
+
+func (b *builder) addPlaces(parent *Row, pr string) {
+	for _, w := range b.places[pr] {
+		r := b.workRow(w, parent)
+		r.Key = parent.Key + ":" + w.worktree + ":" + w.branch
+		r.Child, r.Group, r.Stage = true, parent.Group, parent.Stage
+		r.URL, r.QueueURL, r.Task, r.Merge, r.Number = parent.URL, parent.QueueURL, parent.Task, parent.Merge, 0
+		r.At = r.Dir
+		tagged(r, ":local", ifs(r.Push != nil, ":unpushed"), ifs(r.Agent != "", ":agent"), parent.Search)
+		r.Search = strings.ReplaceAll(r.Search, ":todo", "")
+		if r.NeedsMe {
+			r.Search += " :todo"
+		}
+		b.add(r, true)
+	}
+}
+
+func urlPath(p string) string {
+	return strings.NewReplacer("%", "%25", "#", "%23", "?", "%3F", "&", "%26", "+", "%2B").Replace(p)
+}
+
+func (b *builder) local(w work) {
+	r := b.workRow(w, nil)
+	r.Key = "local:" + w.clone + ":" + w.branch + ":" + w.worktree
+	if w.branch != "-" && w.upstream == "yes" {
+		r.URL = "https://github.com/" + w.repo + "/compare/" + urlPath(w.branch) + "?expand=1"
+		r.Review = "NO_PR"
+	}
+	tagged(r, ":local", ifs(r.Push != nil, ":unpushed"), ifs(r.Agent != "", ":agent"), w.branch)
+	b.add(r, false)
+}
+
+// PrSize: XS under 20 lines, S under 100, M under 250, L under 1000, else
+// XL (deletions count for half: quicker to review)
+func PrSize(add, del int) string {
+	switch n := add + del/2; {
+	case n < 20:
+		return "XS"
+	case n < 100:
+		return "S"
+	case n < 250:
+		return "M"
+	case n < 1000:
+		return "L"
+	}
+	return "XL"
+}
+
+var sizeRank = map[string]int{"XS": 1, "S": 2, "M": 3, "L": 4, "XL": 5}
+
+func bySize(records []source.Record) []source.Record {
+	out := append([]source.Record{}, records...)
+	sort.SliceStable(out, func(i, j int) bool {
+		return sizeRank[PrSize(num(out[i].Get("additions")), num(out[i].Get("deletions")))] <
+			sizeRank[PrSize(num(out[j].Get("additions")), num(out[j].Get("deletions")))]
+	})
+	return out
+}
+
+func (b *builder) review(rec source.Record) {
+	repo, number, ci := rec.Get("repo"), rec.Get("number"), rec.Get("ci")
+	pr := prKey(repo, number)
+	team := rec.Has("team")
+	at := epoch(rec.Get("at"))
+	waited := b.in.Now.Sub(at)
+	r := &Row{Key: "pr:" + pr, Group: Review, Stage: StReview, Repo: repo, Number: num(number), Title: rec.Get("title"),
+		Author: rec.Get("author"), CI: dash(ci), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
+		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")),
+		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), URL: rec.Get("url"), Task: "review"}
+	green := ci != "FAILURE" && ci != "PENDING"
+	if team {
+		r.Stage, r.Review = StTeam, "REVIEW_TEAM"
+		// Worth a look, maybe: a step up each when small, when neglected
+		if b.best[pr] == "" && green {
+			steps := 0
+			if s := PrSize(r.Add, r.Del); s == "XS" || s == "S" {
+				steps++
+			}
+			if waited >= 24*time.Hour && r.Threads == 0 && r.Comments == 0 {
+				steps++
+			}
+			b.teamSteps[r] = steps
+		}
+	} else if waited >= 24*time.Hour {
+		r.Tint = "red"
+	} else if waited >= 4*time.Hour {
+		r.Tint = "yellow"
+	}
+	r.NeedsMe = needsMe(b.best[pr], ifs(!team && green, "requested"))
+	tagged(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(b.best[pr] != "", ":agent"),
+		ifs(len(b.places[pr]) > 0, ":local"), "#"+number)
+	b.add(r, false)
+	b.addPlaces(r, pr)
+}
+
+// Team reviews' fades, dimmest last; lifted less the more rows need me
+var teamFades = []int{90, 70, 50, 40}
+
+func (b *builder) surfaceTeamReviews() {
+	todos := 0
+	for _, r := range b.rows {
+		if r.NeedsMe {
+			todos++
+		}
+	}
+	base := 0
+	switch {
+	case todos == 0:
+	case todos <= 2:
+		base = 1
+	case todos <= 4:
+		base = 2
+	default:
+		return
+	}
+	for r, steps := range b.teamSteps {
+		r.Fade = teamFades[max(base-steps, 0)]
+	}
+}
+
+// order: Mine, then To review. Within a section, by unit (a row and its
+// children): not shipping before shipping (by stage), my main checkout's
+// first, then those needing me, then the rest, each in rofi-github's order
+func (b *builder) order() []*Row {
+	type unit struct {
+		rows []*Row
+		pos  int
+	}
+	var units []*unit
+	byStart := map[int]*unit{}
+	for i, r := range b.rows {
+		u := byStart[b.unitOf[i]]
+		if u == nil {
+			u = &unit{pos: len(units)}
+			byStart[b.unitOf[i]] = u
+			units = append(units, u)
+		}
+		u.rows = append(u.rows, r)
+	}
+	rank := func(u *unit) [4]int {
+		head := u.rows[0]
+		shipping, pinned, needs := 0, 1, 1
+		if head.Stage.Shipping() {
+			shipping = int(head.Stage)
+		}
+		for _, r := range u.rows {
+			if r.Pinned {
+				pinned = 0
+			}
+			if r.NeedsMe {
+				needs = 0
+			}
+		}
+		return [4]int{int(head.Group), shipping, pinned, needs}
+	}
+	sort.SliceStable(units, func(i, j int) bool {
+		a, b := rank(units[i]), rank(units[j])
+		for k := range a {
+			if a[k] != b[k] {
+				return a[k] < b[k]
+			}
+		}
+		return false
+	})
+	var out []*Row
+	for _, u := range units {
+		out = append(out, u.rows...)
+	}
+	return out
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// Span: a duration on a single unit, to keep the time column narrow: 42s
+// (with seconds), 42m, 5h, 12d. Rounded down, or up (time left: never 60m)
+func Span(d time.Duration, seconds, up bool) string {
+	n := int64(d / time.Second)
+	if n < 0 {
+		n = 0
+	}
+	if seconds && n < 60 {
+		return fmt.Sprintf("%ds", n)
+	}
+	div := func(by int64) int64 {
+		if up {
+			return (n + by - 1) / by
+		}
+		return n / by
+	}
+	if n = div(60); n < 60 {
+		return fmt.Sprintf("%dm", n)
+	}
+	if n = div(60); n < 24 {
+		return fmt.Sprintf("%dh", n)
+	}
+	return fmt.Sprintf("%dd", div(24))
+}

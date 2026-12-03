@@ -1,0 +1,400 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"deck/board"
+	"deck/source"
+)
+
+// The keys rofi-github opened dialogs for: m (the merge queue), p (push),
+// s (prompt an agent). Their dialogs live here, in the window: a
+// confirmation (confirm), a prompt with the skills it can call (ask)
+
+// A confirmation: Cancel first, so that a quick Enter does nothing
+type confirm struct {
+	title string
+	lines []string
+	yes   string
+	sure  bool // the yes button has the focus
+	onYes func() tea.Cmd
+}
+
+type skill struct{ name, description string }
+
+// A prompt for an agent: what's typed, or one of the skills it can call
+// (/name), picked from the list under the input
+type ask struct {
+	heading string
+	task    string // Ctrl+f: an agent on its task instead (fix, review), when any
+	input   textinput.Model
+	skills  []skill
+	sel     int // the skill picked, -1: none
+	submit  func(text string) tea.Cmd
+	onTask  func() tea.Cmd
+}
+
+type (
+	// An operation over (in the background): what to say, the trackers
+	// to rerun
+	doneMsg struct {
+		note   string
+		failed bool
+		rerun  []string
+	}
+	concernsMsg struct {
+		row      *board.Row
+		concerns []string
+	}
+	skillsMsg []skill
+)
+
+// work runs op in the background, telling what goes on meanwhile
+func (m *model) work(what string, op func() tea.Msg) tea.Cmd {
+	m.working = what
+	return tea.Batch(m.startSpinner(), op)
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, word)
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+// m: queue one of my pull requests (asking first when there's a concern),
+// or dequeue it. The others: their page at the merge box, as GitHub's API
+// only queues ready ones
+func (m *model) merge(r *board.Row) tea.Cmd {
+	pr := fmt.Sprintf("%s#%d", r.Repo, r.Number)
+	switch {
+	case r.Merge == nil:
+		m.say("The merge queue is for my open pull requests")
+	case r.Merge.Queue == "page":
+		m.run(nil, "browser-kiosk", r.URL+"#issue-comment-box")
+	case r.Merge.Queue == "out":
+		g := r.Merge
+		return m.work("Checking "+pr+" before queueing it", func() tea.Msg {
+			out, _ := m.sh("queue_concerns", or(g.CI, "-"), or(g.Review, "-"), or(g.State, "-"), itoa(g.Threads),
+				itoa(g.Comments), r.Repo, itoa(r.Number), or(g.Teams, "-"))
+			var concerns []string
+			for _, l := range strings.Split(out, "\n") {
+				if strings.TrimSpace(l) != "" {
+					concerns = append(concerns, l)
+				}
+			}
+			return concernsMsg{r, concerns}
+		})
+	case r.Merge.Queue == "in":
+		return m.toggleQueue(r, "in")
+	}
+	return nil
+}
+
+func (m *model) toggleQueue(r *board.Row, queue string) tea.Cmd {
+	pr := fmt.Sprintf("%s#%d", r.Repo, r.Number)
+	what := "Adding " + pr + " to the merge queue"
+	if queue == "in" {
+		what = "Removing " + pr + " from the merge queue"
+	}
+	return m.work(what, func() tea.Msg {
+		out, err := m.sh("toggle_queue", r.Repo, itoa(r.Number), queue)
+		switch {
+		case err != nil && queue == "in":
+			return doneMsg{note: "Not removed from the merge queue: " + pr + ": " + err.Error(), failed: true}
+		case err != nil:
+			return doneMsg{note: "Not added to the merge queue: " + pr + ": " + err.Error(), failed: true}
+		case queue == "in":
+			return doneMsg{note: pr + " left the merge queue", rerun: []string{"merge-queue"}}
+		}
+		return doneMsg{note: "Merge when ready: " + pr + ". " + out, rerun: []string{"merge-queue"}}
+	})
+}
+
+// The concerns are in: none, queue it; else ask
+func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
+	if len(concerns) == 0 {
+		return m.toggleQueue(r, "out")
+	}
+	m.confirm = &confirm{title: fmt.Sprintf("%s#%d", r.Repo, r.Number), lines: concerns,
+		yes: "Add to the merge queue anyway", onYes: func() tea.Cmd { return m.toggleQueue(r, "out") }}
+	return nil
+}
+
+// p: push the row's branch, asking first
+func (m *model) push(r *board.Row) tea.Cmd {
+	if r.Push == nil {
+		m.say("Nothing to push there")
+		return nil
+	}
+	p := r.Push
+	line := plural(p.Commits, "commit") + " to push"
+	if p.Upstream != "yes" {
+		line += ", on a new remote branch"
+	}
+	m.confirm = &confirm{title: p.Branch, lines: []string{line}, yes: "Push to origin", onYes: func() tea.Cmd {
+		where := p.Branch + " (" + filepath.Base(p.Clone) + ")"
+		return m.work("Pushing "+where, func() tea.Msg {
+			if _, err := m.sh("push_branch", p.Clone, p.Branch, p.Upstream); err != nil {
+				return doneMsg{note: "Not pushed: " + where + ": " + err.Error(), failed: true}
+			}
+			return doneMsg{note: "Pushed " + where, rerun: []string{"local-work"}}
+		})
+	}}
+	return nil
+}
+
+func harness() string {
+	if h := os.Getenv("AGENT_HARNESS"); h != "" {
+		return h
+	}
+	return "claude"
+}
+
+// s: a prompt for the agent on the row (once its turn is over), else a new
+// agent on that first prompt: on its pull request, else in its worktree,
+// else in its repository (rofi-github's Ctrl+s)
+func (m *model) prompt(r *board.Row) tea.Cmd {
+	task, repo, number := r.Task, r.Repo, itoa(r.Number)
+	pr := repo + "#" + number
+	var at []string
+	if r.At != "" {
+		at = []string{"--in", r.At}
+	}
+	session := r.Session
+	// Checked out: there; else the agent on it, wherever it works
+	if session == "" && task != "" && r.At == "" {
+		session, _ = m.sh("pr_agent", pr)
+	}
+	if session != "" {
+		if busy, err := m.sh("agent_free", session); err != nil {
+			m.warn("The agent is %s: your prompt not sent (enter: jump to it)", or(busy, "gone"))
+			return nil
+		}
+		dir := source.ReadAgent(session).Get("root")
+		if !dirExists(dir) {
+			dir = ""
+		}
+		on := ""
+		if task != "" {
+			on = " on " + pr
+		}
+		return m.openAsk("Prompt for the agent"+on, task, dir, func(text string) tea.Cmd {
+			return m.work("Sending your prompt", func() tea.Msg {
+				if _, err := m.sh("agent_send", session, text); err != nil {
+					return doneMsg{note: "Your prompt not sent to the agent: can't reach its terminal", failed: true}
+				}
+				m.run(nil, "agent-jump", session)
+				return doneMsg{note: "Sent to the agent" + on}
+			})
+		}, func() tea.Cmd {
+			m.run(nil, "agent-pr", append(append([]string{"--send"}, at...), task, repo, number)...)
+			return nil
+		})
+	}
+
+	switch {
+	case task != "":
+		// One starting already: agent-pr tells
+		if _, err := m.sh("pr_spawning_now", pr); err == nil {
+			m.run(nil, "agent-pr", "--prompt", "", task, repo, number)
+			return nil
+		}
+		dir := r.Dir
+		if dir == "" {
+			dir, _ = m.sh("github_clone", repo)
+		}
+		return m.openAsk("First prompt for an agent on "+pr, task, dir, func(text string) tea.Cmd {
+			m.run(nil, "agent-pr", append(append([]string{"--prompt", text}, at...), task, repo, number)...)
+			m.say("An agent on %s, on your prompt", pr)
+			return nil
+		}, func() tea.Cmd {
+			m.run(nil, "agent-pr", append(at, task, repo, number)...)
+			m.say("An agent to %s %s", task, pr)
+			return nil
+		})
+	case r.Dir != "" && dirExists(r.Dir):
+		// Local work checked out: right there (my main checkout's goes in
+		// my dev window, see AGENT_IN_PLACE in agent-spawn)
+		return m.openAsk("First prompt for an agent in "+filepath.Base(r.Dir), "", r.Dir, func(text string) tea.Cmd {
+			m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", text)
+			m.say("An agent in %s", filepath.Base(r.Dir))
+			return nil
+		}, nil)
+	case r.Home != "":
+		home := r.Home
+		if common, err := m.sh("git", "-C", home, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil {
+			home = filepath.Dir(common)
+		}
+		return m.openAsk("First prompt for an agent in "+filepath.Base(home), "", home, func(text string) tea.Cmd {
+			m.run([]string{"AGENT_DIR=" + home}, "agent-spawn", text)
+			m.say("An agent in %s", filepath.Base(home))
+			return nil
+		}, nil)
+	}
+	m.say("No pull request nor repository to start an agent on there")
+	return nil
+}
+
+func (m *model) openAsk(heading, task, dir string, submit func(string) tea.Cmd, onTask func() tea.Cmd) tea.Cmd {
+	in := textinput.New()
+	in.Prompt = "> "
+	in.Placeholder = "a prompt, or /skill"
+	in.Width = 80
+	m.ask = &ask{heading: heading, task: task, input: in, sel: -1, submit: submit, onTask: onTask}
+	return tea.Batch(m.ask.input.Focus(), func() tea.Msg {
+		out, _ := m.sh("harness_do", harness(), "skills", dir)
+		var skills []skill
+		for _, l := range strings.Split(out, "\n") {
+			if name, desc, ok := strings.Cut(l, "\t"); ok && name != "" {
+				skills = append(skills, skill{name, desc})
+			}
+		}
+		return skillsMsg(skills)
+	})
+}
+
+// The skills the list shows: all of them while nothing is typed, those
+// matching a single /word as it's typed, none once it's a prompt
+func (a *ask) shown() []skill {
+	v := a.input.Value()
+	if v != "" && (!strings.HasPrefix(v, "/") || strings.ContainsAny(v, " \t")) {
+		return nil
+	}
+	word := strings.ToLower(strings.TrimPrefix(v, "/"))
+	var out []skill
+	for _, s := range a.skills {
+		if strings.Contains(strings.ToLower(s.name), word) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (m *model) askKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	a := m.ask
+	shown := a.shown()
+	switch msg.String() {
+	case "esc":
+		m.ask = nil
+		return m, nil
+	case "ctrl+f":
+		if a.onTask != nil {
+			m.ask = nil
+			return m, a.onTask()
+		}
+		return m, nil
+	case "down", "ctrl+n":
+		if len(shown) > 0 {
+			a.sel = min(a.sel+1, len(shown)-1)
+		}
+		return m, nil
+	case "up", "ctrl+p":
+		a.sel = max(a.sel-1, -1)
+		return m, nil
+	case "tab":
+		// The skill picked, typed in, to add arguments
+		if a.sel >= 0 && a.sel < len(shown) {
+			a.input.SetValue("/" + shown[a.sel].name + " ")
+			a.input.CursorEnd()
+			a.sel = -1
+		}
+		return m, nil
+	case "enter":
+		text := strings.TrimSpace(a.input.Value())
+		if a.sel >= 0 && a.sel < len(shown) {
+			text = "/" + shown[a.sel].name
+		}
+		if text == "" {
+			return m, nil
+		}
+		m.ask = nil
+		return m, a.submit(text)
+	}
+	var cmd tea.Cmd
+	a.input, cmd = a.input.Update(msg)
+	// A /word typed: its first match picked, as Enter would take it
+	if shown := a.shown(); strings.HasPrefix(a.input.Value(), "/") && len(shown) > 0 {
+		a.sel = 0
+	} else {
+		a.sel = -1
+	}
+	return m, cmd
+}
+
+func (m *model) confirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	c := m.confirm
+	switch msg.String() {
+	case "esc", "q":
+		m.confirm = nil
+	case "tab", "left", "right", "h", "l":
+		c.sure = !c.sure
+	case "enter":
+		m.confirm = nil
+		if c.sure {
+			return m, c.onYes()
+		}
+	}
+	return m, nil
+}
+
+var button = lipgloss.NewStyle().Padding(0, 2)
+
+// A dialog's box, in the accent (once the palette is read: see palette.go)
+func modalBox() lipgloss.Style {
+	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent.GetForeground()).Padding(1, 2)
+}
+
+func (m *model) viewConfirm(width int) string {
+	c := m.confirm
+	inner := min(width-8, 70)
+	lines := []string{bold.Render(c.title), ""}
+	for _, l := range c.lines {
+		lines = append(lines, wrap(l, inner, plain())...)
+	}
+	cancel, yes := button.Render("Cancel"), button.Render(c.yes)
+	if c.sure {
+		yes = button.Reverse(true).Foreground(accent.GetForeground()).Render(c.yes)
+	} else {
+		cancel = button.Reverse(true).Render("Cancel")
+	}
+	lines = append(lines, "", cancel+"  "+yes, "", dim.Render("tab: switch  enter: choose  esc: cancel"))
+	return modalBox().Width(inner + 6).Render(strings.Join(lines, "\n"))
+}
+
+func (m *model) viewAsk(width int) string {
+	a := m.ask
+	inner := min(width-8, 96)
+	a.input.Width = inner - 4
+	lines := []string{bold.Render(a.heading), "", a.input.View()}
+	shown := a.shown()
+	if len(shown) > 0 {
+		lines = append(lines, "")
+		longest := 0
+		for _, s := range shown {
+			longest = max(longest, w(s.name)+1)
+		}
+		from := max(0, a.sel-9)
+		for i := from; i < min(len(shown), from+10); i++ {
+			s := shown[i]
+			mark, name := "  ", pad("/"+s.name, longest)
+			if i == a.sel {
+				mark, name = accent.Render("▌ "), accent.Render(name)
+			}
+			lines = append(lines, mark+name+"  "+dim.Render(cut(s.description, inner-longest-4)))
+		}
+	}
+	hints := "enter: send  ↓/↑: pick a skill  tab: its arguments"
+	if a.onTask != nil {
+		hints += "  ctrl+f: " + a.task + " it"
+	}
+	lines = append(lines, "", dim.Render(hints+"  esc: cancel"))
+	return modalBox().Width(inner + 6).Render(strings.Join(lines, "\n"))
+}

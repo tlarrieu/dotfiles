@@ -1,0 +1,76 @@
+// deck: my agents, local work and pull requests (mine, and those waiting
+// on my review), live: rofi-github as a terminal app. Its rows come from the
+// same trackers (merge-queue, review-queue, local-work) and agent-list, and
+// reload as their caches change (see board and watch)
+//
+// Usage: deck [--filter <words>] [--demo]
+//
+//	deck --snapshot 160x40 [--detail overview|checks|threads|files] [--cursor n] [--color]
+//	(prints one frame and exits: no terminal needed)
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
+
+	"deck/board"
+)
+
+func main() {
+	snapshot := flag.String("snapshot", "", "print one frame at WIDTHxHEIGHT and exit")
+	detail := flag.String("detail", "", "with --snapshot: the detail pane open on this tab")
+	cursor := flag.Int("cursor", 0, "with --snapshot: the selected row")
+	color := flag.Bool("color", false, "with --snapshot: keep the colors")
+	filter := flag.String("filter", "", "prefilled filter (also matches :todo, :review, :agent…)")
+	demo := flag.Bool("demo", false, "fake rows, nothing read from this machine")
+	flag.Parse()
+
+	var m *model
+	if *demo {
+		rows, details := demoRows(time.Now())
+		m = newModel(rows, board.Status{}, *filter)
+		m.details = details
+	} else {
+		rows, st := board.Load()
+		m = newModel(rows, st, *filter)
+	}
+
+	if *snapshot != "" {
+		if _, err := fmt.Sscanf(*snapshot, "%dx%d", &m.width, &m.height); err != nil {
+			fmt.Fprintln(os.Stderr, "deck: --snapshot takes WIDTHxHEIGHT")
+			os.Exit(2)
+		}
+		if *color {
+			lipgloss.SetColorProfile(termenv.TrueColor)
+		}
+		m.cursor = max(min(*cursor, len(m.visible)-1), 0)
+		if *detail != "" {
+			m.detailOpen = true
+			for i, n := range tabNames {
+				if strings.EqualFold(n, *detail) {
+					m.tab = i
+				}
+			}
+		}
+		fmt.Println(m.View())
+		return
+	}
+
+	p := tea.NewProgram(m, tea.WithAltScreen())
+	if !*demo {
+		// local-work's cache lags: refreshed behind us, as rofi-github does
+		_ = spawn(nil, "local-work")
+		go watchBoard(p)
+	}
+	if _, err := p.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

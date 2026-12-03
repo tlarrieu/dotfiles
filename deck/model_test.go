@@ -1,0 +1,334 @@
+package main
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/bubbles/spinner"
+	tea "github.com/charmbracelet/bubbletea"
+
+	"deck/board"
+)
+
+// The outside world, stubbed: scripts run, shell functions called (each
+// answering from replies: output, or an error when it starts with "!"),
+// trackers rerun
+type stubs struct {
+	ran, called, reran []string
+	replies            map[string]string
+}
+
+func (s *stubs) last(list []string) string {
+	if len(list) == 0 {
+		return ""
+	}
+	return list[len(list)-1]
+}
+
+func demoModel(t *testing.T) (*model, *stubs) {
+	t.Helper()
+	rows, details := demoRows(time.Now())
+	m := newModel(rows, board.Status{}, "")
+	m.details = details
+	s := &stubs{replies: map[string]string{}}
+	m.act = func(env []string, name string, args ...string) error {
+		s.ran = append(s.ran, strings.TrimSpace(strings.Join(env, " ")+" "+name+" "+strings.Join(args, " ")))
+		return nil
+	}
+	m.sh = func(fn string, args ...string) (string, error) {
+		s.called = append(s.called, fn+" "+strings.Join(args, " "))
+		out := s.replies[fn]
+		if strings.HasPrefix(out, "!") {
+			return strings.TrimPrefix(out, "!"), errors.New(strings.TrimPrefix(out, "!"))
+		}
+		return out, nil
+	}
+	m.refresh = func(trackers ...string) tea.Cmd {
+		s.reran = append(s.reran, strings.Join(trackers, " "))
+		return func() tea.Msg { return refreshedMsg{} }
+	}
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 36})
+	return m, s
+}
+
+// drain runs cmd and what follows from it, as Bubble Tea would, skipping
+// the animations (and what takes longer than a moment: the cursor's blink)
+func drain(m *model, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	ch := make(chan tea.Msg, 1)
+	go func() { ch <- cmd() }()
+	var msg tea.Msg
+	select {
+	case msg = <-ch:
+	case <-time.After(100 * time.Millisecond):
+		return
+	}
+	switch msg := msg.(type) {
+	case nil, spinner.TickMsg:
+	case tea.BatchMsg:
+		for _, c := range msg {
+			drain(m, c)
+		}
+	default:
+		_, next := m.Update(msg)
+		drain(m, next)
+	}
+}
+
+func press(m *model, keys ...string) {
+	for _, k := range keys {
+		var msg tea.KeyMsg
+		switch k {
+		case "tab":
+			msg = tea.KeyMsg{Type: tea.KeyTab}
+		case "enter":
+			msg = tea.KeyMsg{Type: tea.KeyEnter}
+		case "esc":
+			msg = tea.KeyMsg{Type: tea.KeyEsc}
+		case "down":
+			msg = tea.KeyMsg{Type: tea.KeyDown}
+		case "ctrl+f":
+			msg = tea.KeyMsg{Type: tea.KeyCtrlF}
+		default:
+			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+		}
+		_, cmd := m.Update(msg)
+		drain(m, cmd)
+	}
+}
+
+func typed(m *model, text string) {
+	for _, r := range text {
+		press(m, string(r))
+	}
+}
+
+// pick selects the row with this label
+func pick(t *testing.T, m *model, label string) {
+	t.Helper()
+	for i, r := range m.visible {
+		if r.Label() == label {
+			m.cursor = i
+			return
+		}
+	}
+	t.Fatalf("no row %s", label)
+}
+
+func TestFlow(t *testing.T) {
+	m, s := demoModel(t)
+
+	press(m, "j", "tab", "l") // #4127, details, Checks
+	if !strings.Contains(m.View(), "Invoice#total rounds") {
+		t.Fatal("checks not shown")
+	}
+	press(m, "é")
+	typed(m, "review")
+	press(m, "enter")
+	if got := len(m.visible); got != 3 {
+		t.Fatalf("filter 'review' kept %d rows", got)
+	}
+	press(m, "esc", "esc")
+	if len(m.visible) != len(m.rows) {
+		t.Fatal("filter not cleared")
+	}
+
+	press(m, "g", "enter")           // the agent's row
+	press(m, "j", "j", "j", "enter") // local work: not checked out on this machine
+	press(m, "k", "k", "f")          // #4127: fix
+	want := []string{"agent-jump 1", "agent-pr --send fix acme/api 4127"}
+	if strings.Join(s.ran, "|") != strings.Join(want, "|") {
+		t.Fatalf("ran %q, want %q", s.ran, want)
+	}
+
+	for _, size := range [][2]int{{80, 20}, {119, 30}, {200, 50}, {30, 5}} {
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		press(m, "tab")
+		_ = m.View()
+		press(m, "tab")
+		_ = m.View()
+	}
+}
+
+// A reload keeps the cursor on its row, and flags the rows that changed
+func TestReload(t *testing.T) {
+	m, _ := demoModel(t)
+	press(m, "j", "j", "j") // local work
+	key := m.selected().Key
+	rows, _ := demoRows(time.Now())
+	rows = append(rows[:1], rows[2:]...) // a row above it goes
+	rows[4].CI = "SUCCESS"               // #4133's CI passes
+	m.Update(boardMsg{rows: rows})
+	if m.selected().Key != key {
+		t.Fatalf("cursor moved to %s", m.selected().Key)
+	}
+	if !m.now.Before(m.flash[rows[4].Key]) || m.now.Before(m.flash[rows[3].Key]) {
+		t.Fatal("changed row not flagged")
+	}
+}
+
+func TestMergeQueue(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["queue_concerns"] = "Its CI fails\n1 review thread unresolved"
+	s.replies["toggle_queue"] = "In the merge queue, position 3 (queued)"
+	pick(t, m, "#4127")
+
+	press(m, "m")
+	if m.confirm == nil || !strings.Contains(m.View(), "Its CI fails") {
+		t.Fatal("concerns not asked about")
+	}
+	if want := "queue_concerns FAILURE APPROVED CHECKS_FAILING 1 2 acme/api 4127 yes"; s.called[0] != want {
+		t.Fatalf("called %q, want %q", s.called[0], want)
+	}
+	press(m, "enter") // Cancel has the focus
+	if m.confirm != nil || strings.Contains(strings.Join(s.called, "|"), "toggle_queue") {
+		t.Fatal("a quick Enter queued it")
+	}
+
+	press(m, "m", "tab", "enter")
+	if s.last(s.called) != "toggle_queue acme/api 4127 out" || s.last(s.reran) != "merge-queue" {
+		t.Fatalf("not queued: %q, reran %q", s.called, s.reran)
+	}
+	if !strings.Contains(m.View(), "Merge when ready: acme/api#4127. In the merge queue, position 3") {
+		t.Fatal("result not told")
+	}
+
+	// Leaving it: no question
+	pick(t, m, "#4102")
+	press(m, "m")
+	if m.confirm != nil || s.last(s.called) != "toggle_queue acme/api 4102 in" {
+		t.Fatalf("dequeue: %q", s.last(s.called))
+	}
+
+	// Not ready: its page, at the merge box
+	pick(t, m, "#4133")
+	press(m, "m")
+	if s.last(s.ran) != "browser-kiosk https://github.com/acme/api/pull/4133#issue-comment-box" {
+		t.Fatalf("ran %q", s.last(s.ran))
+	}
+
+	// GitHub refuses: said, in red
+	s.replies["queue_concerns"] = ""
+	s.replies["toggle_queue"] = "!not mergeable"
+	pick(t, m, "#4127")
+	press(m, "m")
+	if !m.noteFailed || !strings.Contains(m.note, "not mergeable") {
+		t.Fatalf("failure not told: %q", m.note)
+	}
+}
+
+func TestPush(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "web")
+	press(m, "p")
+	if m.confirm == nil || !strings.Contains(m.View(), "3 commits to push, on a new remote branch") {
+		t.Fatal("not asked")
+	}
+	press(m, "tab", "enter")
+	if s.last(s.called) != "push_branch /c/web dark-mode-toggle none" || s.last(s.reran) != "local-work" {
+		t.Fatalf("not pushed: %q", s.called)
+	}
+	pick(t, m, "#4120")
+	press(m, "p")
+	if m.confirm != nil || m.note != "Nothing to push there" {
+		t.Fatal("pushed what isn't mine")
+	}
+}
+
+func TestPromptAgent(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "api") // the agent's row
+
+	s.replies["agent_free"] = "!still working"
+	press(m, "s")
+	if m.ask != nil || !strings.Contains(m.note, "The agent is still working") {
+		t.Fatalf("busy agent prompted: %q", m.note)
+	}
+
+	s.replies["agent_free"] = ""
+	press(m, "s")
+	if m.ask == nil {
+		t.Fatal("no prompt")
+	}
+	typed(m, "hello there")
+	press(m, "enter")
+	if s.last(s.called) != "agent_send 1 hello there" || s.last(s.ran) != "agent-jump 1" {
+		t.Fatalf("called %q, ran %q", s.called, s.ran)
+	}
+}
+
+func TestPromptNewAgent(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["pr_spawning_now"] = "!no"
+	s.replies["harness_do"] = "approve\tApprove a pull request\nopen\tMark a draft ready"
+	pick(t, m, "#4133")
+
+	press(m, "s")
+	if m.ask == nil || len(m.ask.skills) != 2 || !strings.Contains(m.View(), "First prompt for an agent on acme/api#4133") {
+		t.Fatal("no prompt, or no skills")
+	}
+	typed(m, "/ap")
+	press(m, "enter")
+	if want := "agent-pr --prompt /approve fix acme/api 4133"; s.last(s.ran) != want {
+		t.Fatalf("ran %q, want %q", s.last(s.ran), want)
+	}
+
+	press(m, "s", "ctrl+f")
+	if want := "agent-pr fix acme/api 4133"; s.last(s.ran) != want {
+		t.Fatalf("ran %q, want %q", s.last(s.ran), want)
+	}
+
+	// Local work, not checked out here: in its repository
+	s.replies["git"] = "/c/web/.git"
+	pick(t, m, "web")
+	press(m, "s")
+	typed(m, "tidy up")
+	press(m, "enter")
+	if want := "AGENT_DIR=/c/web agent-spawn tidy up"; s.last(s.ran) != want {
+		t.Fatalf("ran %q, want %q", s.last(s.ran), want)
+	}
+}
+
+// Esc backs out of things, never out of the app
+func TestEscStays(t *testing.T) {
+	m, _ := demoModel(t)
+	for i := 0; i < 3; i++ {
+		if _, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc}); cmd != nil {
+			if _, quit := cmd().(tea.QuitMsg); quit {
+				t.Fatal("esc quit")
+			}
+		}
+	}
+}
+
+// j walks the rows in the order they show, section by section
+func TestWalkInShownOrder(t *testing.T) {
+	m, _ := demoModel(t)
+	var groups []board.Group
+	for i := range m.visible {
+		m.cursor = i
+		groups = append(groups, m.selected().Group)
+	}
+	for i := 1; i < len(groups); i++ {
+		if groups[i] < groups[i-1] {
+			t.Fatalf("sections out of order: %v", groups)
+		}
+	}
+}
+
+// Every line of a frame fits the window, however narrow
+func TestFrameFits(t *testing.T) {
+	m, _ := demoModel(t)
+	for _, width := range []int{30, 60, 90, 170} {
+		m.Update(tea.WindowSizeMsg{Width: width, Height: 20})
+		for i, line := range strings.Split(m.View(), "\n") {
+			if w(line) > width {
+				t.Fatalf("width %d: line %d is %d wide", width, i, w(line))
+			}
+		}
+	}
+}

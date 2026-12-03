@@ -1,0 +1,188 @@
+package board
+
+import (
+	"bufio"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"deck/source"
+)
+
+// Status: how the last load went
+type Status struct {
+	Unwatched string // no repositories to watch: the trackers' complaint
+	Stale     bool   // GitHub unreachable: the last known state
+	Failed    string // a source that couldn't run at all
+}
+
+// Load reads every input, side by side (the trackers' caches, agent-list,
+// the agents' files and worktrees, my main checkout), then builds the rows
+func Load() ([]*Row, Status) {
+	in, st := Gather()
+	return Build(in), st
+}
+
+func Gather() (Inputs, Status) {
+	in := Inputs{Now: time.Now()}
+	var st Status
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	tracker := func(script string, into *[]source.Record, args ...string) {
+		defer wg.Done()
+		out, code := source.Run(script, args...)
+		mu.Lock()
+		defer mu.Unlock()
+		switch code {
+		case 0:
+		case 1:
+			st.Stale = true
+		case 2:
+			st.Unwatched = strings.TrimPrefix(strings.TrimSpace(string(out)), script+": ")
+		default:
+			st.Failed = script
+		}
+		*into = source.Parse(out)
+	}
+	wg.Add(5)
+	go tracker("merge-queue", &in.Mine, "--cached")
+	go tracker("review-queue", &in.Reviews, "--cached")
+	go tracker("local-work", &in.Work, "--cached")
+	go tracker("agent-list", &in.Agents)
+	go func() {
+		defer wg.Done()
+		main, branch, repo := mainCheckout()
+		mu.Lock()
+		in.MainCheckout, in.MainBranch, in.MainRepo = main, branch, repo
+		mu.Unlock()
+	}()
+	in.ShortNames = shortNames()
+	wg.Wait()
+
+	in.AgentFiles = map[string]source.Record{}
+	var sessions, roots []string
+	for _, a := range in.Agents {
+		s := a.Get("session")
+		f := source.ReadAgent(s)
+		in.AgentFiles[s] = f
+		sessions = append(sessions, s)
+		if root := f.Get("root"); root != "-" {
+			roots = append(roots, root)
+		}
+	}
+	wg.Add(2)
+	go func() { defer wg.Done(); in.Titles = titles(sessions) }()
+	go func() { defer wg.Done(); in.Worktrees = worktrees(roots) }()
+	wg.Wait()
+	return in, st
+}
+
+func git(dir string, args ...string) string {
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+var githubRepo = regexp.MustCompile(`github\.com[:/](.+?)(?:\.git)?/?$`)
+
+// My main checkout (~/.project: where super+x's dev window works), the
+// branch it's on now and its repository
+func mainCheckout() (dir, branch, repo string) {
+	home, _ := os.UserHomeDir()
+	data, err := os.ReadFile(filepath.Join(home, ".project"))
+	if err != nil {
+		return "", "", ""
+	}
+	dir = strings.TrimSpace(string(data))
+	if strings.HasPrefix(dir, "~") {
+		dir = home + dir[1:]
+	}
+	if dir = git(dir, "rev-parse", "--show-toplevel"); dir == "" {
+		return "", "", ""
+	}
+	branch = git(dir, "branch", "--show-current")
+	if m := githubRepo.FindStringSubmatch(git(dir, "remote", "get-url", "origin")); m != nil {
+		repo = m[1]
+	}
+	return dir, branch, repo
+}
+
+// Projects' short names: the second word of ~/.config/agents/projects' lines
+func shortNames() map[string]string {
+	names := map[string]string{}
+	config := os.Getenv("XDG_CONFIG_HOME")
+	if config == "" {
+		home, _ := os.UserHomeDir()
+		config = filepath.Join(home, ".config")
+	}
+	f, err := os.Open(filepath.Join(config, "agents", "projects"))
+	if err != nil {
+		return names
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		w := strings.Fields(sc.Text())
+		if len(w) >= 2 && !strings.HasPrefix(w[0], "#") {
+			names[w[0]] = w[1]
+		}
+	}
+	return names
+}
+
+// The agents' session titles, through their harness's adapter (see
+// agent_title in scripts/lib/agents.sh), in one go
+func titles(sessions []string) map[string]string {
+	out := map[string]string{}
+	if len(sessions) == 0 {
+		return out
+	}
+	script := `. "$0/lib/agents.sh"
+for s; do
+  read_agent "$agents_dir/$s" a_
+  printf '%s\t%s\n' "$s" "$(agent_title "$a_harness" "$a_transcript" | head -n1)"
+done`
+	data, err := exec.Command("bash", append([]string{"-c", script, source.Scripts()}, sessions...)...).Output()
+	if err != nil && len(data) == 0 {
+		return out
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if s, title, ok := strings.Cut(line, "\t"); ok {
+			out[s] = title
+		}
+	}
+	return out
+}
+
+// The agents' worktrees: their repository's common directory, the branch
+// checked out
+func worktrees(roots []string) map[string]Worktree {
+	out := map[string]Worktree{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for _, root := range roots {
+		if _, err := os.Stat(root); err != nil {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			common := git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+			if common == "" {
+				return
+			}
+			wt := Worktree{common, git(root, "branch", "--show-current")}
+			mu.Lock()
+			out[root] = wt
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	return out
+}

@@ -1,0 +1,173 @@
+package board
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"deck/source"
+)
+
+// Records from header-and-lines text, as the trackers print them
+func records(header string, lines ...string) []source.Record {
+	return source.Parse([]byte("#" + header + "\n" + strings.Join(lines, "\n")))
+}
+
+const mineHeader = "kind\trepo\tnumber\tposition\tstate\ttime\tadditions\tdeletions\tauto\turl\tqueue_url\ttitle\tenqueued_at\tci\treview\tthreads\tcomments\tbranch\tqueue_ci\tqueue_commit\thead\tteams\tteam_approved"
+const reviewHeader = "at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam"
+const workHeader = "repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime"
+const agentHeader = "started\tstate\tsince\tsession\tproject\tpr"
+
+func tab(fields ...string) string { return strings.Join(fields, "\t") }
+
+func find(t *testing.T, rows []*Row, key string) *Row {
+	t.Helper()
+	for _, r := range rows {
+		if r.Key == key {
+			return r
+		}
+	}
+	t.Fatalf("no row %s", key)
+	return nil
+}
+
+func keys(rows []*Row) string {
+	var k []string
+	for _, r := range rows {
+		k = append(k, r.Key)
+	}
+	return strings.Join(k, " ")
+}
+
+func TestBuild(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	ago := func(d time.Duration) string { return itoa64(now.Add(-d).Unix()) }
+	in := Inputs{
+		Now: now,
+		Mine: records(mineHeader,
+			// Draft, its head branch checked out with an agent at work
+			tab("other", "o/api", "10", "-", "DRAFT", ago(time.Hour), "10", "0", "-", "u10", "q", "Draft one", "-", "SUCCESS", "DRAFT", "0", "0", "tl/abc-1/x", "-", "-", "h", "yes", "-"),
+			// Waiting on reviewers: nothing for me
+			tab("other", "o/api", "11", "-", "REVIEW_REQUIRED", ago(time.Hour), "300", "0", "-", "u11", "q", "Waiting", "-", "SUCCESS", "REVIEW_REQUIRED", "0", "0", "b11", "-", "-", "h", "yes", "-"),
+			// Ready, no auto-merge: to queue
+			tab("ready", "o/api", "12", "-", "-", "-", "5", "0", "-", "u12", "q", "Ready", "-", "SUCCESS", "APPROVED", "0", "0", "b12", "-", "-", "h", "yes", "yes"),
+			tab("queued", "o/api", "13", "2", "-", "600", "5", "0", "-", "u13", "q", "Queued", "-", "SUCCESS", "APPROVED", "0", "0", "b13", "PENDING", "-", "h", "yes", "yes"),
+			tab("deployed", "o/api", "14", "-", "DEPLOYED", ago(time.Hour), "5", "0", "-", "u14", "q", "Shipped", "-", "SUCCESS", "APPROVED", "0", "0", "b14", "-", "-", "h", "-", "-"),
+		),
+		Reviews: records(reviewHeader,
+			tab(ago(30*time.Hour), "o/api", "20", "bob", "500", "0", "u20", "Big", "SUCCESS", "0", "0", "-"),
+			tab(ago(time.Hour), "o/api", "21", "eve", "5", "0", "u21", "Small", "PENDING", "0", "0", "-"),
+			tab(ago(time.Hour), "o/api", "22", "dan", "5", "0", "u22", "Team's", "SUCCESS", "0", "0", "o/core"),
+		),
+		Work: records(workHeader,
+			tab("o/api", "/c/api", "tl/abc-1/x", "/c/api-agents/api-3", "yes", "0", "2", "s1", "-", ago(time.Minute)),
+			tab("o/api", "/c/api", "wip", "/c/api", "none", "1", "0", "-", "-", ago(time.Minute)),
+		),
+		Agents: records(agentHeader,
+			tab("1", "running", ago(30*time.Second), "s1", "api-3", "o/api#10"),
+			tab("1", "attention", "-", "s2", "api-4", "-"),
+		),
+		AgentFiles: map[string]source.Record{
+			"s1": {"root": "/c/api-agents/api-3"}, "s2": {"root": "/c/api-agents/api-4"},
+		},
+		ShortNames: map[string]string{"api": "a"},
+		Titles:     map[string]string{"s2": "Flaky spec"},
+		Worktrees:  map[string]Worktree{},
+	}
+	rows := Build(in)
+
+	// Mine: needing me first (the loose agent, the ready one, local work:
+	// rofi-github's order), then the rest; To review: needing me first,
+	// then by size, then the team's; then the merge queue and deploys, by
+	// stage
+	want := "agent:s2 pr:o/api#12 local:/c/api:wip:/c/api pr:o/api#10 pr:o/api#11 " +
+		"pr:o/api#20 pr:o/api#21 pr:o/api#22 pr:o/api#13 pr:o/api#14"
+	if got := keys(rows); got != want {
+		t.Fatalf("order\n got %s\nwant %s", got, want)
+	}
+
+	agent := find(t, rows, "agent:s2")
+	if agent.Project != "a-4" || agent.Title != "Flaky spec" || !agent.NeedsMe {
+		t.Errorf("loose agent: %+v", agent)
+	}
+
+	draft := find(t, rows, "pr:o/api#10")
+	if draft.Title != "tl/abc-1 — Draft one" || draft.Agent != "running" || draft.Session != "s1" ||
+		draft.Dir != "/c/api-agents/api-3" || draft.Changed != 2 || !draft.Tended {
+		t.Errorf("head branch not joined: %+v", draft)
+	}
+	if draft.NeedsMe {
+		t.Error("a draft an agent works on needs me")
+	}
+
+	if find(t, rows, "pr:o/api#11").NeedsMe {
+		t.Error("waiting on reviewers needs me")
+	}
+	if r := find(t, rows, "pr:o/api#12"); !r.NeedsMe || r.Merge == nil || r.Merge.Queue != "out" {
+		t.Errorf("ready to queue: %+v", r)
+	}
+	q := find(t, rows, "pr:o/api#13")
+	if q.Group != Shipping || find(t, rows, "pr:o/api#14").Group != Shipping {
+		t.Error("queued, deployed: not in the deploy section")
+	}
+	if q.Review != "QUEUED" || q.CI != "PENDING" || q.QueuePos != 2 || q.ETA != 10*time.Minute {
+		t.Errorf("queued: %+v", q)
+	}
+	if r := find(t, rows, "pr:o/api#20"); r.Tint != "red" || !r.NeedsMe {
+		t.Errorf("a day-old review request: %+v", r)
+	}
+	team := find(t, rows, "pr:o/api#22")
+	if team.NeedsMe || team.Review != "REVIEW_TEAM" {
+		t.Errorf("team review: %+v", team)
+	}
+	// 4 rows need me (#21's CI pends: the author's turn first), so team
+	// reviews lift to 50%; it's small: one step up, 70%
+	if find(t, rows, "pr:o/api#21").NeedsMe {
+		t.Error("a review whose CI pends needs me")
+	}
+	if team.Fade != 70 {
+		t.Errorf("team review fade %d, want 70", team.Fade)
+	}
+}
+
+// An agent on a pull request, in a worktree off its head branch: a row
+// under it, not a row of its own
+func TestPlaces(t *testing.T) {
+	in := Inputs{
+		Now:  time.Unix(1_800_000_000, 0),
+		Mine: records(mineHeader, tab("other", "o/api", "10", "-", "REVIEW_REQUIRED", "1", "1", "0", "-", "u", "q", "T", "-", "SUCCESS", "REVIEW_REQUIRED", "0", "0", "b10", "-", "-", "h", "yes", "-")),
+		Agents: records(agentHeader,
+			tab("1", "done", "-", "s1", "api-3", "o/api#10")),
+		AgentFiles: map[string]source.Record{"s1": {"root": "/c/api-3"}},
+		Worktrees:  map[string]Worktree{"/c/api-3": {Common: "/c/api/.git", Branch: ""}},
+	}
+	rows := Build(in)
+	if len(rows) != 2 || !rows[1].Child || rows[1].Session != "s1" || rows[1].Title != "detached HEAD" {
+		t.Fatalf("rows: %s", keys(rows))
+	}
+	if !rows[1].NeedsMe || rows[1].URL != "u" {
+		t.Errorf("place: %+v", rows[1])
+	}
+}
+
+func TestSpan(t *testing.T) {
+	for _, c := range []struct {
+		d       time.Duration
+		seconds bool
+		up      bool
+		want    string
+	}{
+		{42 * time.Second, true, false, "42s"},
+		{42 * time.Second, false, false, "0m"},
+		{59*time.Minute + 30*time.Second, false, true, "1h"},
+		{5 * time.Hour, false, false, "5h"},
+		{50 * time.Hour, false, false, "2d"},
+	} {
+		if got := Span(c.d, c.seconds, c.up); got != c.want {
+			t.Errorf("Span(%v, %v, %v) = %s, want %s", c.d, c.seconds, c.up, got, c.want)
+		}
+	}
+}
+
+func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
