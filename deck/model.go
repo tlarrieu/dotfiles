@@ -211,6 +211,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case boardMsg:
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
+	case palette: // the color scheme switched
+		msg.apply()
 	case refreshedMsg:
 		m.refreshing = false
 	case doneMsg:

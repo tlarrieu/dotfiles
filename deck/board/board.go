@@ -1,9 +1,9 @@
 // Package board turns the trackers' records and the agents into rows: the
-// port of rofi-github's joins (deck's predecessor) (find_agents, find_local_work,
-// find_loose_agents), its rows (agent, mine, local_row, review, add_places),
-// what needs me (needs_me, open_reasons), and the team reviews' lift
-// (surface_team_reviews). Ordering differs: two sections, Mine and To
-// review (see order)
+// port of rofi-github's (deck's predecessor) joins (find_agents,
+// find_local_work, find_loose_agents), its rows (agent, mine, local_row,
+// review, add_places) and what needs me (needs_me, open_reasons). Team
+// reviews stay faded, unlike there. Ordering differs: sections, Mine, To
+// review, Deploy (see order)
 package board
 
 import (
@@ -91,7 +91,7 @@ type Row struct {
 	Main              bool // my main checkout's own row: the pin
 
 	NeedsMe bool
-	Fade    int // 0 when it needs me, else how faded (an alpha, %) (90, 70, 50: team reviews lifted; 40)
+	Faded   bool // needs nothing from me (team reviews included)
 
 	// Actions
 	URL, QueueURL string
@@ -169,11 +169,10 @@ type builder struct {
 	loose     []source.Record
 	rows      []*Row
 	unitOf    []int // each row's unit: a row of its own, and its children
-	teamSteps map[*Row]int
 }
 
 func Build(in Inputs) []*Row {
-	b := &builder{in: in, teamSteps: map[*Row]int{}}
+	b := &builder{in: in}
 	b.findAgents()
 	b.findLocalWork()
 	b.findLooseAgents()
@@ -197,7 +196,6 @@ func Build(in Inputs) []*Row {
 			b.review(r)
 		}
 	}
-	b.surfaceTeamReviews()
 	return b.order()
 }
 
@@ -381,7 +379,7 @@ func needsMe(agent string, reasons ...string) bool {
 
 func (b *builder) add(r *Row, child bool) {
 	if !r.NeedsMe {
-		r.Fade = 40
+		r.Faded = true
 	}
 	unit := len(b.rows)
 	if child {
@@ -732,17 +730,6 @@ func (b *builder) review(rec source.Record) {
 	green := ci != "FAILURE" && ci != "PENDING"
 	if team {
 		r.Stage, r.Review = StTeam, "REVIEW_TEAM"
-		// Worth a look, maybe: a step up each when small, when neglected
-		if b.best[pr] == "" && green {
-			steps := 0
-			if s := PrSize(r.Add, r.Del); s == "XS" || s == "S" {
-				steps++
-			}
-			if waited >= 24*time.Hour && r.Threads == 0 && r.Comments == 0 {
-				steps++
-			}
-			b.teamSteps[r] = steps
-		}
 	} else if waited >= 24*time.Hour {
 		r.Tint = "red"
 	} else if waited >= 4*time.Hour {
@@ -753,31 +740,6 @@ func (b *builder) review(rec source.Record) {
 		ifs(len(b.places[pr]) > 0, ":local"), "#"+number)
 	b.add(r, false)
 	b.addPlaces(r, pr)
-}
-
-// Team reviews' fades, dimmest last; lifted less the more rows need me
-var teamFades = []int{90, 70, 50, 40}
-
-func (b *builder) surfaceTeamReviews() {
-	todos := 0
-	for _, r := range b.rows {
-		if r.NeedsMe {
-			todos++
-		}
-	}
-	base := 0
-	switch {
-	case todos == 0:
-	case todos <= 2:
-		base = 1
-	case todos <= 4:
-		base = 2
-	default:
-		return
-	}
-	for r, steps := range b.teamSteps {
-		r.Fade = teamFades[max(base-steps, 0)]
-	}
 }
 
 // order: Mine, then To review. Within a section, by unit (a row and its

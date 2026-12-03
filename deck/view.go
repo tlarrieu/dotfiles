@@ -57,9 +57,8 @@ func when(r *board.Row, now time.Time) string {
 	return ""
 }
 
-// Faded: needs nothing from me. The terminal has one fade (faint) where
-// rofi-github had alphas: team reviews lifted to 70% or more show unfaded
-func faded(r *board.Row) bool { return r.Fade > 0 && r.Fade < 70 }
+// Faded: needs nothing from me
+func faded(r *board.Row) bool { return r.Faded }
 
 // The list's room: the hints, a blank line, then the list, then the status
 func (m *model) listHeight() int { return max(m.height-3, 1) }
@@ -172,7 +171,7 @@ func (m *model) viewHints() string {
 }
 
 // Column widths over the visible rows (rofi-github's measure_columns)
-type columns struct{ ind, num, time, author int }
+type columns struct{ ind, num, time int }
 
 func (m *model) measure() columns {
 	var c columns
@@ -182,7 +181,6 @@ func (m *model) measure() columns {
 			c.num = max(c.num, w(r.Label()))
 		}
 		c.time = max(c.time, w(when(r, m.now)))
-		c.author = max(c.author, w(r.Author))
 	}
 	return c
 }
@@ -286,11 +284,9 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 
 	left := gutter + face(r.CI, "") + face(r.Review, r.Tint) + size + num + " " + main
 	// The indicators (auto-merge, queue, comments, threads, local work, the
-	// agent) right-aligned, just before the time
-	right := "  " + padLeft(indicators(r, fade), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time)
-	if c.author > 0 {
-		right += "  " + pad(paint(dim.Faint(true), r.Author), c.author)
-	}
+	// agent) right-aligned, then the time, last: in a column of its own at
+	// the far right
+	right := "  " + padLeft(indicators(r, fade), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time) + " "
 	titleW := max(width-w(left)-w(right)-1, 8)
 	ts := plain()
 	if selected {
@@ -299,7 +295,12 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if r.Italic {
 		ts = ts.Italic(true)
 	}
-	return left + pad(paint(ts, cut(title, titleW)), titleW) + right
+	// The author after the title, dimmed, as long as some title shows
+	by := ""
+	if r.Author != "" && titleW-w(r.Author)-3 >= 8 {
+		by = " " + paint(dim, "("+r.Author+")")
+	}
+	return left + pad(paint(ts, cut(title, titleW-w(by)))+by, titleW) + right
 }
 
 var groupNames = map[board.Group]string{board.Mine: "Mine", board.Review: "To review", board.Shipping: "Deploy"}
@@ -327,8 +328,8 @@ func (m *model) viewList(width int) string {
 		}
 		// Its count (a glyph, see countGlyph), then its name, on a band
 		// with rounded ends
-		band := onAccent.Bold(true).Width(max(width-2, 1)).Render(countGlyph(n) + " " + groupNames[g])
-		lines = append(lines, accent.Render(gCapLeft)+band+accent.Render(gCapRight))
+		title := band.Bold(true).Width(max(width-2, 1)).Render(countGlyph(n) + " " + groupNames[g])
+		lines = append(lines, bandCap.Render(gCapLeft)+title+bandCap.Render(gCapRight))
 		lines = append(lines, "") // room under it
 		for i, r := range m.visible {
 			if r.Group != g {

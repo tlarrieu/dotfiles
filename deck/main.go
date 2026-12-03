@@ -64,6 +64,7 @@ func main() {
 	}
 
 	p := tea.NewProgram(m, tea.WithAltScreen())
+	go watchPalette(p)
 	if !*demo {
 		// local-work's cache lags: refreshed behind us, for the next look
 		_ = spawn(nil, "local-work")

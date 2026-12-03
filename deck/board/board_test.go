@@ -121,13 +121,12 @@ func TestBuild(t *testing.T) {
 	if team.NeedsMe || team.Review != "REVIEW_TEAM" {
 		t.Errorf("team review: %+v", team)
 	}
-	// 4 rows need me (#21's CI pends: the author's turn first), so team
-	// reviews lift to 50%; it's small: one step up, 70%
+	// #21's CI pends: the author's turn first
 	if find(t, rows, "pr:o/api#21").NeedsMe {
 		t.Error("a review whose CI pends needs me")
 	}
-	if team.Fade != 70 {
-		t.Errorf("team review fade %d, want 70", team.Fade)
+	if !team.Faded {
+		t.Error("team review not faded")
 	}
 }
 
