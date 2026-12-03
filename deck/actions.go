@@ -62,6 +62,9 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		}
 		run("agent-pr", append(args, r.Task, r.Repo, itoa(r.Number))...)
 		m.say("%s: an agent to %s it", r.Label(), r.Task)
+		if r.Session == "" {
+			m.spawnFor(r)
+		}
 	case "m":
 		return m.merge(r)
 	case "p":
@@ -72,6 +75,35 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		return m.prompt(r)
 	}
 	return nil
+}
+
+// spawnFor: r's agent on its way (see spawning)
+func (m *model) spawnFor(r *board.Row) { m.spawns[r.Key] = m.now }
+
+// spawnShown: how long a spawn shows at most (a failing one tells so)
+const spawnShown = 5 * time.Minute
+
+// spawning: whether r's agent is on its way, asked for here: until one's up
+// on it, or on a checkout of it (a child)
+func (m *model) spawning(r *board.Row) bool {
+	at, ok := m.spawns[r.Key]
+	if !ok {
+		return false
+	}
+	if m.now.Sub(at) > spawnShown || m.agentOn(r.Key) {
+		delete(m.spawns, r.Key)
+		return false
+	}
+	return true
+}
+
+func (m *model) agentOn(key string) bool {
+	for _, r := range m.rows {
+		if (r.Key == key || strings.HasPrefix(r.Key, key+":")) && r.Agent != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // browse: the browser window already showing page, else one opened at

@@ -31,6 +31,7 @@ const (
 	gAgentRunning   = "󱚣"
 	gAgentDone      = "󱜙"
 	gAgentAttention = "󱚟"
+	gAgentSpawning  = "󱏲"
 )
 
 const (

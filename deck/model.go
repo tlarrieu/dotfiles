@@ -66,6 +66,9 @@ type model struct {
 
 	sigs  map[string]string    // each row's look, by key: what changed on a reload
 	flash map[string]time.Time // rows changed lately, until then
+	// Rows an agent was asked for from here (f, s), since then (see
+	// spawning)
+	spawns map[string]time.Time
 
 	// What runs outside (see actions.go): a script, detached; a shell
 	// library's function; the trackers; a browser window jumped to. Tests
@@ -110,7 +113,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	m := &model{
 		filter: f, spin: spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: spinFrames, FPS: time.Second / 8}),
 			spinner.WithStyle(blue)),
-		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{},
+		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
 		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage,
 	}

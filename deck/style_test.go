@@ -50,6 +50,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gAgentRunning", gAgentRunning, 0xF16A3},
 		{"gAgentDone", gAgentDone, 0xF1719},
 		{"gAgentAttention", gAgentAttention, 0xF169F},
+		{"gAgentSpawning", gAgentSpawning, 0xF13F2},
 		{"gCapLeft", gCapLeft, 0xE0B6},
 		{"gCapRight", gCapRight, 0xE0B4},
 		{"gFilter", gFilter, 0xF0233},

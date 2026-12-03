@@ -276,7 +276,7 @@ type columns struct{ ind, lead, time int }
 func (m *model) measure() columns {
 	var c columns
 	for _, r := range m.visible {
-		c.ind = max(c.ind, w(indicators(r, false)))
+		c.ind = max(c.ind, w(indicators(r, false, m.spawning(r))))
 		switch {
 		case r.Number != 0:
 			c.lead = max(c.lead, statusW)
@@ -294,7 +294,7 @@ const statusW = 5
 
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
 // over two cells, each in its own style
-func indicators(r *board.Row, fade bool) string {
+func indicators(r *board.Row, fade, spawning bool) string {
 	paint := func(s lipgloss.Style, t string) string {
 		if fade {
 			s = s.Faint(true)
@@ -324,11 +324,14 @@ func indicators(r *board.Row, fade bool) string {
 		}
 		out = append(out, paint(s, fmt.Sprintf("%s %d", gChangesLocal, r.Changed)))
 	}
-	// The agent's face, by its state, last
-	if f, ok := agentFaces[r.Agent]; ok {
+	// The agent's face, by its state, last (one on its way: an egg)
+	switch f, ok := agentFaces[r.Agent]; {
+	case ok:
 		out = append(out, paint(f.style, f.glyph))
-	} else if r.Agent != "" {
+	case r.Agent != "":
 		out = append(out, paint(dim, gAgentDone))
+	case spawning:
+		out = append(out, paint(dim, gAgentSpawning))
 	}
 	return strings.Join(out, "")
 }
@@ -395,7 +398,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// The indicators (auto-merge, queue, comments, threads, local work, the
 	// agent) right-aligned, then the time, last: in a column of its own at
 	// the far right
-	right := "  " + padLeft(indicators(r, fade), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time) + " "
+	right := "  " + padLeft(indicators(r, fade, m.spawning(r)), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time) + " "
 	titleW := max(width-w(left)-w(right)-1, 8)
 	ts := plain()
 	if r.Italic {

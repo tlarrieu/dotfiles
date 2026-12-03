@@ -233,6 +233,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 		// One starting already: agent-pr tells
 		if _, err := m.sh("pr_spawning_now", pr); err == nil {
 			m.run(nil, "agent-pr", "--prompt", "", task, repo, number)
+			m.spawnFor(r)
 			return nil
 		}
 		dir := r.Dir
@@ -242,6 +243,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 		return m.openAsk("First prompt for an agent on "+pr, dir, func(text string) tea.Cmd {
 			m.run(nil, "agent-pr", append(append([]string{"--prompt", text}, at...), task, repo, number)...)
 			m.say("An agent on %s, on your prompt", pr)
+			m.spawnFor(r)
 			return nil
 		})
 	case r.Dir != "" && dirExists(r.Dir):
@@ -250,6 +252,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 		return m.openAsk("First prompt for an agent in "+filepath.Base(r.Dir), r.Dir, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", text)
 			m.say("An agent in %s", filepath.Base(r.Dir))
+			m.spawnFor(r)
 			return nil
 		})
 	case r.Home != "":

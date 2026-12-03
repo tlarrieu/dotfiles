@@ -591,3 +591,38 @@ func TestMultilinePrompt(t *testing.T) {
 		t.Fatalf("sent %q", s.last(s.called))
 	}
 }
+
+// f (or s) on a row with no agent: an egg in its place, until one's up on
+// it, spawnShown at most
+func TestSpawnPlaceholder(t *testing.T) {
+	m, _ := demoModel(t)
+	pick(t, m, "#4133")
+	r := m.selected()
+	if r.Session != "" || strings.Contains(m.View(), gAgentSpawning) {
+		t.Fatal("not the row expected")
+	}
+	press(m, "f")
+	if !strings.Contains(m.View(), gAgentSpawning) {
+		t.Fatal("no egg")
+	}
+	// Up: its face instead
+	rows, _ := demoRows(time.Now())
+	for _, row := range rows {
+		if row.Key == r.Key {
+			row.Agent, row.Session = "running", "9"
+		}
+	}
+	m.Update(boardMsg{rows: rows})
+	if strings.Contains(m.View(), gAgentSpawning) {
+		t.Fatal("egg kept with its agent up")
+	}
+	// Never up: gone in time
+	rows, _ = demoRows(time.Now())
+	m.Update(boardMsg{rows: rows})
+	pick(t, m, "#4133")
+	press(m, "f")
+	m.now = m.now.Add(spawnShown + time.Second)
+	if strings.Contains(m.View(), gAgentSpawning) {
+		t.Fatal("egg kept past spawnShown")
+	}
+}
