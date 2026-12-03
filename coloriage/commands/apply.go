@@ -47,6 +47,7 @@ func build(name string) (err error) {
 		{app: "chrome", dir: []string{homedir, ".chrome_colors"}},
 		{app: "nsxiv", dir: []string{homedir, ".Xresources.d", "nsxiv"}},
 		{app: "claude", dir: []string{homedir, ".claude", "colors"}, extension: ".json"},
+		{app: "deck", dir: []string{config, "deck"}, extension: ".json"},
 	}
 
 	if err = os.RemoveAll("theme"); err != nil {
@@ -75,6 +76,10 @@ func apply(variant string, palette colors.Palette, dir []string, software, out s
 		},
 		"rgb": func(c colors.Color) string {
 			return colors.ToRGB(c)
+		},
+		// c blended into to: f of c, the rest of to
+		"blend": func(c, to colors.Color, f float64) colors.Color {
+			return colors.Blend(c, to, float32(f))
 		},
 		"variant": func() string {
 			return variant

@@ -45,6 +45,10 @@ func SetMode(mode string) {
 		filepath.Join(claudedir, "themes", "system.json"),
 	).Start()
 
+	// deck watches its directory, for the link changing
+	deckdir := filepath.Join(configdir, "deck")
+	exec.Command("ln", "-sf", filepath.Join(deckdir, mode+".json"), filepath.Join(deckdir, "theme.json")).Start()
+
 	go writeMode(`@import "`+mode+`"`, configdir, "rofi", "variant.rasi")
 	go writeMode("include "+mode, configdir, "zathura", "theme")
 	go writeMode("#include \"nsxiv/"+mode+"\"", homedir, ".Xresources.d", "nsxiv.xresources")

@@ -1,76 +1,30 @@
 package main
 
 import (
-	"fmt"
+	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 )
 
-// The palette's accent and background (coloriage's), which the terminal's
-// 16 colors lack: read from rofi's theme for the current variant (light or
-// dark, see ~/.config/rofi/variant.rasi), as scripts/lib/rofi.sh does.
-// Without it: magenta, and reversed video for text on it
-var (
-	importRe = regexp.MustCompile(`@import\s+"([^"]+)"`)
-	colorRe  = regexp.MustCompile(`(?m)^\s*([a-z-]+):\s*(#[0-9a-fA-F]{6});`)
-)
+// The palette's accent, and a section's band (the accent blended into the
+// background), which the terminal's 16 colors lack: from coloriage's theme
+// for deck, ~/.config/deck/theme.json, a link to the current variant's
+// (light.json or dark.json, see coloriage/templates/deck.tmpl). Without
+// it: magenta, and reversed video for the band
+var band, bandCap lipgloss.Style
 
-// rofiDir: where coloriage writes rofi's theme, on each switch
-func rofiDir() string {
+// themeDir: where coloriage writes deck's theme, and links the current one
+func themeDir() string {
 	config := os.Getenv("XDG_CONFIG_HOME")
 	if config == "" {
 		home, _ := os.UserHomeDir()
 		config = filepath.Join(home, ".config")
 	}
-	return filepath.Join(config, "rofi")
-}
-
-func rofiColors() map[string]string {
-	colors := map[string]string{}
-	dir := rofiDir()
-	variant := "dark"
-	if data, err := os.ReadFile(filepath.Join(dir, "variant.rasi")); err == nil {
-		if m := importRe.FindSubmatch(data); m != nil {
-			variant = string(m[1])
-		}
-	}
-	data, err := os.ReadFile(filepath.Join(dir, variant+".rasi"))
-	if err != nil {
-		return colors
-	}
-	for _, m := range colorRe.FindAllSubmatch(data, -1) {
-		if _, seen := colors[string(m[1])]; !seen {
-			colors[string(m[1])] = string(m[2])
-		}
-	}
-	return colors
-}
-
-// A section's band (band), and its rounded ends (bandCap): the accent
-// blended into the background, for a softer header; its title in the
-// accent. Without the palette: reversed magenta (see loadPalette)
-var band, bandCap lipgloss.Style
-
-// blend: color from blended into color to (both #rrggbb) by percent, as
-// scripts/lib/rofi.sh's blend
-func blend(from, to string, percent int) string {
-	var f, t [3]int
-	if _, err := fmt.Sscanf(from, "#%02x%02x%02x", &f[0], &f[1], &f[2]); err != nil {
-		return from
-	}
-	if _, err := fmt.Sscanf(to, "#%02x%02x%02x", &t[0], &t[1], &t[2]); err != nil {
-		return from
-	}
-	out := "#"
-	for i := range f {
-		out += fmt.Sprintf("%02x", f[i]+(t[i]-f[i])*percent/100)
-	}
-	return out
+	return filepath.Join(config, "deck")
 }
 
 // palette: the styles the theme's colors make (see loadPalette); a
@@ -79,18 +33,16 @@ type palette struct{ accent, band, bandCap lipgloss.Style }
 
 func loadPalette() palette {
 	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta}
-	colors := rofiColors()
-	a := colors["accent"]
-	if a == "" {
+	var theme struct{ Accent, Band string }
+	data, err := os.ReadFile(filepath.Join(themeDir(), "theme.json"))
+	if err != nil || json.Unmarshal(data, &theme) != nil || theme.Accent == "" {
 		return p
 	}
-	p.accent = lipgloss.NewStyle().Foreground(lipgloss.Color(a))
-	soft := a
-	if bg := colors["bg"]; bg != "" {
-		soft = blend(a, bg, 70)
-	}
-	p.band = lipgloss.NewStyle().Background(lipgloss.Color(soft)).Foreground(lipgloss.Color(a))
-	p.bandCap = lipgloss.NewStyle().Foreground(lipgloss.Color(soft))
+	soft := lipgloss.Color(or(theme.Band, theme.Accent))
+	p.accent = lipgloss.NewStyle().Foreground(lipgloss.Color(theme.Accent))
+	// The band's title in the accent
+	p.band = lipgloss.NewStyle().Background(soft).Foreground(lipgloss.Color(theme.Accent))
+	p.bandCap = lipgloss.NewStyle().Foreground(soft)
 	return p
 }
 
@@ -100,7 +52,8 @@ func (p palette) apply() { accent, band, bandCap = p.accent, p.band, p.bandCap }
 func init() { loadPalette().apply() }
 
 // watchPalette sends p the palette again as the color scheme switches
-// (the terminal's own 16 colors switch by themselves)
+// (coloriage relinks theme.json; the terminal's 16 colors switch by
+// themselves)
 func watchPalette(p *tea.Program) {
-	watch([]string{rofiDir()}, time.Hour, func() { p.Send(loadPalette()) })
+	watch([]string{themeDir()}, time.Hour, func() { p.Send(loadPalette()) })
 }
