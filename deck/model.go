@@ -277,7 +277,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		switch {
 		case m.ask != nil:
-			m.ask.input, cmd = m.ask.input.Update(msg)
+			cmd = m.ask.update(msg)
 		case m.filtering:
 			m.filter, cmd = m.filter.Update(msg)
 			m.refilter()

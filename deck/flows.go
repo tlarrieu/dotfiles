@@ -6,7 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
+	"github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
@@ -32,7 +33,7 @@ type skill struct{ name, description string }
 // (/name), picked from the list under the input
 type ask struct {
 	heading string
-	input   textinput.Model
+	input   textarea.Model // a line, growing with what's typed (see fit)
 	skills  []skill
 	sel     int // the skill picked, -1: none
 	submit  func(text string) tea.Cmd
@@ -280,10 +281,23 @@ func (m *model) promptProject() tea.Cmd {
 }
 
 func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
-	in := textinput.New()
-	in.Prompt = "❯ "
+	// ❯ before its first line, as Claude Code's prompt; a line break on
+	// alt+enter (kitty sends it for shift+enter in deck, see keymaps.conf),
+	// Enter sending it; no line highlighted, no numbers
+	in := textarea.New()
+	in.SetPromptFunc(2, func(line int) string {
+		if line == 0 {
+			return "❯ "
+		}
+		return "  "
+	})
+	in.ShowLineNumbers = false
 	in.Placeholder = "a prompt, or /skill"
-	in.Width = 80
+	in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "shift+enter"))
+	in.FocusedStyle.CursorLine = lipgloss.NewStyle()
+	in.FocusedStyle.Prompt = plain()
+	in.SetWidth(80)
+	in.SetHeight(1)
 	m.ask = &ask{heading: heading, input: in, sel: -1, submit: submit}
 	return tea.Batch(m.ask.input.Focus(), func() tea.Msg {
 		out, _ := m.sh("harness_do", harness(), "skills", dir)
@@ -301,7 +315,7 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 // matching a single /word as it's typed, none once it's a prompt
 func (a *ask) shown() []skill {
 	v := a.input.Value()
-	if v != "" && (!strings.HasPrefix(v, "/") || strings.ContainsAny(v, " \t")) {
+	if v != "" && (!strings.HasPrefix(v, "/") || strings.ContainsAny(v, " \t\n")) {
 		return nil
 	}
 	word := strings.ToLower(strings.TrimPrefix(v, "/"))
@@ -321,14 +335,17 @@ func (m *model) askKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.ask = nil
 		return m, nil
+	// The skills, while listed; else the prompt's lines
 	case "down", "ctrl+n":
 		if len(shown) > 0 {
 			a.sel = min(a.sel+1, len(shown)-1)
+			return m, nil
 		}
-		return m, nil
 	case "up", "ctrl+p":
-		a.sel = max(a.sel-1, -1)
-		return m, nil
+		if len(shown) > 0 {
+			a.sel = max(a.sel-1, -1)
+			return m, nil
+		}
 	case "tab":
 		// The skill picked, typed in, to add arguments
 		if a.sel >= 0 && a.sel < len(shown) {
@@ -348,8 +365,7 @@ func (m *model) askKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.ask = nil
 		return m, a.submit(text)
 	}
-	var cmd tea.Cmd
-	a.input, cmd = a.input.Update(msg)
+	cmd := a.update(msg)
 	// A /word typed: its first match picked, as Enter would take it
 	if shown := a.shown(); strings.HasPrefix(a.input.Value(), "/") && len(shown) > 0 {
 		a.sel = 0
@@ -357,6 +373,30 @@ func (m *model) askKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		a.sel = -1
 	}
 	return m, cmd
+}
+
+// update: msg to the input, at its tallest (it scrolls to keep its cursor
+// in sight, a line break at one line tall scrolled its first one out:
+// growing it after keeps that), then fit to what it holds
+func (a *ask) update(msg tea.Msg) tea.Cmd {
+	a.input.SetHeight(promptLines)
+	var cmd tea.Cmd
+	a.input, cmd = a.input.Update(msg)
+	a.fit()
+	return cmd
+}
+
+// promptLines: the prompt's height at most (it scrolls past)
+const promptLines = 10
+
+// fit: the input as tall as what it holds, wrapped (promptLines at most)
+func (a *ask) fit() {
+	room := max(a.input.Width(), 1)
+	rows := 0
+	for _, l := range strings.Split(a.input.Value(), "\n") {
+		rows += max((w(l)+room)/room, 1)
+	}
+	a.input.SetHeight(min(max(rows, 1), promptLines))
 }
 
 func (m *model) confirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -394,7 +434,8 @@ func (m *model) viewConfirm(width int) string {
 func (m *model) viewAsk(width int) string {
 	a := m.ask
 	inner := min(width-8, 96)
-	a.input.Width = inner - 4
+	a.input.SetWidth(inner)
+	a.fit()
 	lines := []string{bold.Render(a.heading), "", a.input.View()}
 	shown := a.shown()
 	if len(shown) > 0 {
@@ -413,7 +454,7 @@ func (m *model) viewAsk(width int) string {
 			lines = append(lines, mark+name+"  "+dim.Render(cut(s.description, inner-longest-4)))
 		}
 	}
-	lines = append(lines, "", dim.Render("enter: send  ↓/↑: pick a skill  tab: its arguments  esc: cancel"))
+	lines = append(lines, "", dim.Render("enter: send  shift+enter: new line  ↓/↑: pick a skill  tab: its arguments  esc: cancel"))
 	// No frame around it: the room it takes, padded
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
 }

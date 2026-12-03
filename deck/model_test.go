@@ -536,3 +536,43 @@ func TestPasteClipboard(t *testing.T) {
 		t.Fatalf("prompt %q", got)
 	}
 }
+
+// The prompt: a line, growing with line breaks pasted, or typed with
+// shift+enter (alt+enter, as kitty sends it in deck); Enter sends it all
+func TestMultilinePrompt(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "api") // the agent's row: its prompt goes to agent_send
+	press(m, "s")
+	if m.ask.input.Height() != 1 {
+		t.Fatalf("height %d, want 1", m.ask.input.Height())
+	}
+	// Typed, then a line break: the line typed stays in sight
+	typed(m, "typed")
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	if v := m.View(); !strings.Contains(v, "❯ typed") {
+		t.Fatalf("the first line scrolled out:\n%s", v)
+	}
+	m.ask.input.SetValue("")
+	m.ask.fit()
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("first\nsecond"), Paste: true})
+	m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	typed(m, "third")
+	if got := m.ask.input.Value(); got != "first\nsecond\nthird" {
+		t.Fatalf("prompt %q", got)
+	}
+	if m.ask.input.Height() != 3 {
+		t.Fatalf("height %d, want 3", m.ask.input.Height())
+	}
+	// Every line in sight, the first too (a line break typed at one line
+	// tall once scrolled it out)
+	if v := m.View(); !strings.Contains(v, "first") || !strings.Contains(v, "third") {
+		t.Fatalf("a line out of sight:\n%s", v)
+	}
+	if len(m.ask.shown()) != 0 {
+		t.Fatal("skills listed for a prompt")
+	}
+	press(m, "enter")
+	if s.last(s.called) != "agent_send 1 first\nsecond\nthird" {
+		t.Fatalf("sent %q", s.last(s.called))
+	}
+}
