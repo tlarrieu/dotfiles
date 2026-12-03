@@ -19,6 +19,7 @@ alias boot := bootstrap
   packages \
   fonts \
   links \
+  deck \
   templates \
   services \
   X11 \
@@ -62,6 +63,10 @@ alias c := coloriage
 [group("config/links"), doc("build coloriage tool")]
 @coloriage: (pending "coloriage: applying...") && (success "coloriage: done.")
   cd coloriage && just build && just apply
+
+[group("config/links"), doc("build deck, the agents and pull requests hub (Ctrl+Space, see config/awesome/keymaps.lua)")]
+@deck: (pending "deck: building...") && (success "deck: done.")
+  cd deck && just build
 
 alias cp := templates
 [group("config/templates"), doc("deploy templates (but don't override)")]

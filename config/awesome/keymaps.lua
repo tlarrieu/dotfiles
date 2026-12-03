@@ -229,9 +229,16 @@ local keyboard = {
     spawner.key({ super }, 'q', 'rofi-power'),
     -- Jump to the agent that wants us the most, or open the hub when none does
     spawner.key({ super }, 'u', 'agent-jump'),
-    -- rofi-github, on the agents (search cleared: everything else)
+    -- rofi-github, on the agents
     spawner.key({ super, shift }, ' ', 'rofi-github :agent'),
-    spawner.key({ ctrl }, ' ', 'rofi-github'),
+    -- deck (~/git/dotfiles/deck): agents, local work and pull requests, live.
+    -- It keeps running: hidden when focused (see immortal in rules.lua),
+    -- brought here otherwise
+    spawner.key({ ctrl }, ' ', {
+      app = spawner.terminal(string.format('%s/deck/deck', dotfiles), { class = 'deck' }),
+      props = { class = 'deck' },
+      signal = spawner.actions.MOVE,
+    }),
     spawner.key({ super }, 'Return', spawner.shell('rofi-theme')),
 
     spawner.key({ super, ctrl }, 'b', {

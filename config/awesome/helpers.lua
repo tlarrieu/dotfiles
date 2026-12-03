@@ -35,7 +35,7 @@ M.resize_and_center = function(client)
   local sheight = client.screen.geometry.height
 
   local width = math.min(1920, swidth * factor)
-  local height = math.min(1080, sheight * factor)
+  local height = math.min(1080, sheight * factor) * (client.height_scale or 1)
   local x = (swidth - width) / 2
   local y = (sheight - height) / 2
 

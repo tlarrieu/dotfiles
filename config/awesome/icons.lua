@@ -282,6 +282,7 @@ local config = {
   { icon = '󰽉', rule = { class = 'balenaEtcher' } },
   { icon = '󰆍', rule = { class = 'kitty' } },
   { icon = '󰞷', rule = { class = 'quake' } },
+  { icon = '', rule = { class = 'deck' } },
 }
 
 local match = function(client, rule)

@@ -78,6 +78,7 @@ awful.rules.rules = gears.table.join(awful.rules.rules, {
         'newsboat',
         'scratchpad',
         'quake',
+        'deck',
         'htop',
         'monkeytype.com',
       },
@@ -157,6 +158,7 @@ awful.rules.rules = gears.table.join(awful.rules.rules, {
         'newsboat',
         'man',
         'quake',
+        'deck',
         'htop',
         'monitor',
         'Seahorse',
@@ -175,6 +177,13 @@ awful.rules.rules = gears.table.join(awful.rules.rules, {
     },
   },
 
+  -- [[ deck ]] ---------------------------------------------------------------
+
+  {
+    rule = { class = 'deck' },
+    properties = { height_scale = 0.55 },
+  },
+
   -- [[ Never kill those ]] ----------------------------------------------------
   {
     rule_any = {
@@ -191,6 +200,7 @@ awful.rules.rules = gears.table.join(awful.rules.rules, {
         'dev',
         'config',
         'vifm',
+        'deck',
       },
       instance = {
         'web.whatsapp.com',
