@@ -231,6 +231,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotTranscript(msg)
 	case detailMsg:
 		m.gotDetails(msg)
+	case imageMsg:
+		if m.ask != nil {
+			m.ask.addImage(msg.path)
+		}
+	case imageErrMsg:
+		m.warn("%s", msg.err)
+	case pasteTextMsg: // no image: the input pastes the clipboard's text
+		if m.ask != nil {
+			return m, m.ask.update(tea.KeyMsg{Type: tea.KeyCtrlV})
+		}
 	case pollMsg:
 		m.pollArmed = false
 		return m, m.pollTranscript()

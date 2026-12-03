@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textarea"
@@ -35,8 +36,12 @@ type ask struct {
 	heading string
 	input   textarea.Model // a line, growing with what's typed (see fit)
 	skills  []skill
-	sel     int // the skill picked, -1: none
-	submit  func(text string) tea.Cmd
+	sel     int                       // the skill picked, -1: none
+	submit  func(text string) tea.Cmd // its images as "(image: <path>)" (see inline)
+	images  []string                  // pasted, [Image #n] the nth (see images.go)
+	// To an agent at work: what to send instead, cut at its images (see
+	// pieces)
+	live func(pieces []piece) tea.Cmd
 }
 
 type (
@@ -210,14 +215,16 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 		if task != "" {
 			on = " on " + pr
 		}
-		return m.openAsk("Prompt for the agent"+on, dir, func(text string) tea.Cmd {
+		cmd := m.openAsk("Prompt for the agent"+on, dir, nil)
+		m.ask.live = func(pieces []piece) tea.Cmd {
 			return m.work("Sending your prompt", func() tea.Msg {
-				if _, err := m.sh("agent_send", session, text); err != nil {
+				if err := m.sendPieces(session, pieces); err != nil {
 					return doneMsg{note: "Your prompt not sent to the agent: can't reach its terminal", failed: true}
 				}
 				return doneMsg{note: "Sent to the agent" + on}
 			})
-		})
+		}
+		return cmd
 	}
 
 	switch {
@@ -280,6 +287,29 @@ func (m *model) promptProject() tea.Cmd {
 	})
 }
 
+// sendPieces: a prompt to an agent at work, in its terminal: each piece
+// pasted, an image as its path alone (Claude Code taking it as dropped on
+// it, a moment given to read it), then Enter
+func (m *model) sendPieces(session string, pieces []piece) error {
+	last := ""
+	if n := len(pieces); n > 0 && !pieces[n-1].image {
+		last, pieces = pieces[n-1].text, pieces[:n-1]
+	}
+	for _, p := range pieces {
+		if _, err := m.sh("agent_paste", session, p.text); err != nil {
+			return err
+		}
+		if p.image {
+			time.Sleep(imageSettle)
+		}
+	}
+	_, err := m.sh("agent_send", session, last)
+	return err
+}
+
+// imageSettle: the time an image pasted is given, before what follows
+var imageSettle = 300 * time.Millisecond
+
 func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
 	// ❯ before its first line, as Claude Code's prompt; a line break on
 	// alt+enter (kitty sends it for shift+enter in deck, see keymaps.conf),
@@ -335,6 +365,8 @@ func (m *model) askKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		m.ask = nil
 		return m, nil
+	case "ctrl+v": // an image, else text (see pasteImage)
+		return m, pasteImage
 	// The skills, while listed; else the prompt's lines
 	case "down", "ctrl+n":
 		if len(shown) > 0 {
@@ -363,7 +395,10 @@ func (m *model) askKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.ask = nil
-		return m, a.submit(text)
+		if a.live != nil {
+			return m, a.live(a.pieces(text))
+		}
+		return m, a.submit(a.inline(text))
 	}
 	cmd := a.update(msg)
 	// A /word typed: its first match picked, as Enter would take it
@@ -454,7 +489,7 @@ func (m *model) viewAsk(width int) string {
 			lines = append(lines, mark+name+"  "+dim.Render(cut(s.description, inner-longest-4)))
 		}
 	}
-	lines = append(lines, "", dim.Render("enter: send  shift+enter: new line  ↓/↑: pick a skill  tab: its arguments  esc: cancel"))
+	lines = append(lines, "", dim.Render("enter: send  shift+enter: new line  ctrl+v: paste (an image too)  ↓/↑: pick a skill  tab: its arguments  esc: cancel"))
 	// No frame around it: the room it takes, padded
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
 }

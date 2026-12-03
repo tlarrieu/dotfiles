@@ -388,23 +388,44 @@ agent_busy_notify() {
   agent_notify "$1" "$2" normal "$(harness_brand "$2" label)" "The agent is $3: $4 not sent to it (click to jump to it)"
 }
 
-# Gives agent <session> <prompt>, as if typed in its terminal (a background
-# one's: the first terminal showing it, see terminals in the contract): pasted
-# (bracketed, so that its lines don't each submit it), then Enter, once the
-# paste is in. Fails when no kitty window of it can be told, or kitty refuses
-# Usage: agent_send <session> <prompt>
+# Agent <session>'s terminal: its kitty socket and window, on a line (a
+# background one's: the first terminal showing it, see terminals in the
+# contract). Fails when none can be told
+# Usage: agent_terminal <session>
 # shellcheck disable=SC2154 # state file fields, set by read_agent
-agent_send() {
+agent_terminal() {
   local socket id _
-  local "${agent_fields[@]/#/send_}"
-  read_agent "$agents_dir/$1" send_
-  if [ "$send_window" = - ]; then
-    read -r _ socket id < <(harness_do "$send_harness" terminals "$1" "$send_transcript")
+  local "${agent_fields[@]/#/term_}"
+  read_agent "$agents_dir/$1" term_
+  if [ "$term_window" = - ]; then
+    read -r _ socket id < <(harness_do "$term_harness" terminals "$1" "$term_transcript")
   else
-    socket=$send_listen_on id=$send_kitty_window
+    socket=$term_listen_on id=$term_kitty_window
   fi
   [ -n "$socket" ] && [ "$socket" != - ] && [ -n "$id" ] && [ "$id" != - ] || return 1
-  printf '%s' "$2" | kitty @ --to "$socket" send-text --match "id:$id" --bracketed-paste=enable --stdin 2>/dev/null || return 1
+  echo "$socket $id"
+}
+
+# Pastes <text> in agent <session>'s terminal (see agent_terminal),
+# bracketed, so that its lines don't each submit it, nothing pressed after.
+# An image file's path on its own is how Claude Code takes an image dropped
+# on it: deck pastes its images so, one at a time. Fails when its terminal
+# can't be told, or kitty refuses
+# Usage: agent_paste <session> <text>
+agent_paste() {
+  local socket id
+  read -r socket id < <(agent_terminal "$1") || return 1
+  [ -n "$2" ] || return 0
+  printf '%s' "$2" | kitty @ --to "$socket" send-text --match "id:$id" --bracketed-paste=enable --stdin 2>/dev/null
+}
+
+# Gives agent <session> <prompt>, as if typed in its terminal: pasted (see
+# agent_paste), then Enter, once the paste is in. Fails as agent_paste
+# Usage: agent_send <session> <prompt>
+agent_send() {
+  local socket id
+  read -r socket id < <(agent_terminal "$1") || return 1
+  agent_paste "$1" "$2" || return 1
   sleep 0.5
   kitty @ --to "$socket" send-text --match "id:$id" '\r' 2>/dev/null
 }
