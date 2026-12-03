@@ -742,7 +742,7 @@ func (b *builder) review(rec source.Record) {
 	b.addPlaces(r, pr)
 }
 
-// order: Mine, then To review. Within a section, by unit (a row and its
+// order: Build (Mine), then Review. Within a section, by unit (a row and its
 // children): not shipping before shipping (by stage), my main checkout's
 // first, then those needing me, then the rest, each by stage
 func (b *builder) order() []*Row {

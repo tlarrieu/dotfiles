@@ -376,7 +376,9 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	return left + pad(paint(ts, cut(title, titleW-w(by)))+by, titleW) + right
 }
 
-var groupNames = map[board.Group]string{board.Mine: "Mine", board.Review: "To review", board.Shipping: "Deploy"}
+var groupNames = map[board.Group]string{board.Mine: "Build", board.Review: "Review", board.Shipping: "Deploy"}
+
+var groupGlyphs = map[board.Group]string{board.Mine: gBuild, board.Review: gReview, board.Shipping: gDeploy}
 
 func (m *model) viewList(width int) string {
 	h := m.listHeight()
@@ -399,9 +401,13 @@ func (m *model) viewList(width int) string {
 		if len(lines) > 0 {
 			lines = append(lines, "")
 		}
-		// Its count (a glyph, see countGlyph), then its name, on a band
-		// with rounded ends
-		title := band.Bold(true).Width(max(width-2, 1)).Render(countGlyph(n) + " " + groupNames[g])
+		// On a band with rounded ends: its glyph and name, then its count
+		// (a glyph, see countGlyph) at the far right, each glyph with the
+		// cell kitty draws it over
+		name := groupGlyphs[g] + " " + groupNames[g]
+		count := countGlyph(n) + " "
+		gap := strings.Repeat(" ", max(width-2-w(name)-w(count), 1))
+		title := band.Bold(true).Width(max(width-2, 1)).MaxWidth(max(width-2, 1)).Render(name + gap + count)
 		lines = append(lines, bandCap.Render(gCapLeft)+title+bandCap.Render(gCapRight))
 		lines = append(lines, "") // room under it
 		for i, r := range m.visible {
