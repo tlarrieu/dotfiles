@@ -360,6 +360,10 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.setTab(int(k[0] - '1'))
 	case "?":
 		m.help = true
+	case "S": // whatever the row
+		if m.working == "" {
+			return m, m.promptProject()
+		}
 	case "é":
 		m.filtering = true
 		m.filter.CursorEnd()

@@ -182,7 +182,7 @@ var keyGroups = []struct {
 		{"f", "an agent to fix or review it"}, {"s", "prompt its agent, or a new one"},
 		{"m", "merge queue: in, out"}, {"M", "its merge box, in the browser"}, {"p", "push its branch"},
 		{"x", "close its agent"}}},
-	{"deck", [][2]string{{"r", "refresh from GitHub"}, {"?", "this page"}, {"esc", "back"}, {"q", "quit"}}},
+	{"deck", [][2]string{{"S", "a new agent, in the current project"}, {"r", "refresh from GitHub"}, {"?", "this page"}, {"esc", "back"}, {"q", "quit"}}},
 }
 
 // viewHelp: the keys, the groups in columns as wide as fits, the keys

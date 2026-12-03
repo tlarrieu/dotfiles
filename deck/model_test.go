@@ -483,3 +483,32 @@ func TestCtrlNavigation(t *testing.T) {
 		t.Fatalf("agent tab scroll %d", m.scroll)
 	}
 }
+
+// S: a new agent in the current project, whatever the row
+func TestPromptProject(t *testing.T) {
+	m, s := demoModel(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	press(m, "S")
+	if m.ask != nil || !m.noteFailed {
+		t.Fatal("prompted with no current project")
+	}
+	project := filepath.Join(home, "dev", "api")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(home, ".project"), []byte("~/dev/api\n"), 0o644)
+	pick(t, m, "#4120") // someone else's: no matter
+	press(m, "S")
+	if m.ask == nil || !strings.Contains(m.View(), "First prompt for an agent in api") {
+		t.Fatal("no prompt")
+	}
+	if want := "harness_do claude skills " + project; s.last(s.called) != want {
+		t.Fatalf("skills from %q, want %q", s.last(s.called), want)
+	}
+	typed(m, "tidy the specs")
+	press(m, "enter")
+	if s.last(s.ran) != "agent-spawn tidy the specs" {
+		t.Fatalf("ran %q", s.ran)
+	}
+}

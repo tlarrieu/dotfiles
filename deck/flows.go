@@ -258,6 +258,27 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 	return nil
 }
 
+// S: a new agent in the current project (~/.project), on a first prompt,
+// whatever the row: as rofi-search's ai (agent-spawn goes there by itself)
+func (m *model) promptProject() tea.Cmd {
+	home, _ := os.UserHomeDir()
+	data, err := os.ReadFile(filepath.Join(home, ".project"))
+	dir := strings.TrimSpace(string(data))
+	if strings.HasPrefix(dir, "~/") {
+		dir = filepath.Join(home, dir[2:])
+	}
+	if err != nil || !dirExists(dir) {
+		m.warn("No current project (see ~/.project)")
+		return nil
+	}
+	name := filepath.Base(dir)
+	return m.openAsk("First prompt for an agent in "+name, dir, func(text string) tea.Cmd {
+		m.run(nil, "agent-spawn", text)
+		m.say("An agent in %s", name)
+		return nil
+	})
+}
+
 func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
 	in := textinput.New()
 	in.Prompt = "❯ "
