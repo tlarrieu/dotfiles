@@ -12,7 +12,9 @@
 # Prunes sessions whose process died (or whose pid a new process took), and
 # those continued in another session (backgrounded, see handed_over).
 # Interrupts (rejected question/permission, Esc) fire no hook, so a busy
-# session whose turn ended on one (see interrupted) is reported as idle.
+# session whose turn ended on one (see interrupted; a running one's terminal
+# showing it idle, see idle_shown, for those leaving no trace) is reported
+# as idle.
 # Done sessions become idle (and stay so) once their terminal gets displayed.
 # Sessions with live subagents are reported as running, as are those waiting
 # on me since granted what they asked (see the tools field in lib/agents.sh).
@@ -72,7 +74,10 @@ for f in "$agents_dir"/*; do
   # its first prompt (shown: an agent spawned with no prompt, say)
   [ -f "$transcript" ] || [ "$state" != attention ] || continue
   case "$state" in
-  running | attention) harness_do "$harness" interrupted "$transcript" && state=idle ;;
+  running)
+    { harness_do "$harness" interrupted "$transcript" ||
+      harness_do "$harness" idle_shown "$listen_on" "$kitty_window" "$since"; } && state=idle ;;
+  attention) harness_do "$harness" interrupted "$transcript" && state=idle ;;
   done)
     if agent_displayed "$harness" "$(basename "$f")" "$transcript" "$window" "$listen_on" "$kitty_window"; then
       # Read again: a hook may have written it while we looked (a prompt

@@ -32,6 +32,9 @@
 #                 tell their pull request by it; else by branch only)
 #     interrupted <transcript>  whether its turn ended on an interrupt (it
 #                 shows as busy until its next state)
+#     idle_shown <kitty socket> <kitty window> <since>  whether its terminal
+#                 shows it idle, its turn (since <since>) over: what an
+#                 interrupt leaves no trace of in the transcript tells
 #     handed_over <transcript>  whether it continued in another session it
 #                 shows (it lists as an agent of its own)
 #     background <pid>  whether it runs without a terminal; terminals <session>

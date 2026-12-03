@@ -139,6 +139,21 @@ claude_interrupted() {
   ' >/dev/null 2>&1
 }
 
+# Whether its terminal shows it idle, a turn it started over 5 seconds ago
+# (<since>; its title lags a prompt's start): an interrupt before any answer
+# (Esc as the request goes out) leaves no trace in the transcript (see
+# claude_interrupted), but claude titles its terminal with a ✳ (U+2733) once
+# its turn is over (a spinner while it works)
+# Usage: claude_idle_shown <kitty socket> <kitty window> <since>
+claude_idle_shown() {
+  [ "$1" != - ] && [ "$2" != - ] && [ -n "$2" ] || return 1
+  case "$3" in "" | - | *[!0-9]*) return 1 ;; esac
+  [ $(($(date +%s) - $3)) -gt 5 ] || return 1
+  local title
+  title=$(kitty @ --to "$1" ls --match "id:$2" 2>/dev/null | jq -r '.[0].tabs[0].windows[0].title // empty' 2>/dev/null)
+  [[ $title == '✳ '* ]]
+}
+
 # Whether it continued in another session: backgrounding a session hands it
 # over to a new one (in claude's daemon), while the original process lives
 # on, showing the new session. Unless resumed since (claude --resume): its own
