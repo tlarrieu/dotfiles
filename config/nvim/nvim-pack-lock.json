@@ -29,7 +29,7 @@
       "src": "https://github.com/hrsh7th/cmp-path"
     },
     "codediff.nvim": {
-      "rev": "eee54e78e6f152a6eb03b090e95f7576c96a5ad9",
+      "rev": "07c0f7dff9b722ff515d1b2d70226f0cd2e322a1",
       "src": "https://github.com/esmuellert/codediff.nvim"
     },
     "conform.nvim": {
