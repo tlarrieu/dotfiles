@@ -364,11 +364,6 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		title = r.Project + " — " + title
 	}
 
-	main := "   "
-	if r.Main {
-		main = paint(dim, gMain+" ") + " "
-	}
-
 	// The agent's face, by its state (blank without one)
 	agent := "  "
 	if f, ok := agentFaces[r.Agent]; ok {
@@ -379,7 +374,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 
 	// The selection's mark, the agent, the size, then a pull request's CI
 	// and review (else its project)
-	left := gutter + " " + agent + " " + size + " " + num + " " + main
+	left := gutter + " " + agent + " " + size + " " + num + " "
 	// The indicators (auto-merge, queue, comments, threads, local work)
 	// right-aligned, then the time, last: in a column of its own at the far
 	// right
@@ -392,12 +387,17 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if r.Italic {
 		ts = ts.Italic(true)
 	}
-	// The author after the title, dimmed, as long as some title shows
+	// My main checkout's pin before the title, the author after it,
+	// dimmed, as long as some title shows
+	pin := ""
+	if r.Main {
+		pin = paint(dim, gMain+" ")
+	}
 	by := ""
-	if r.Author != "" && titleW-w(r.Author)-3 >= 8 {
+	if r.Author != "" && titleW-w(pin)-w(r.Author)-3 >= 8 {
 		by = " " + paint(dim, "("+r.Author+")")
 	}
-	return left + pad(paint(ts, cut(title, titleW-w(by)))+by, titleW) + right
+	return left + pad(pin+paint(ts, cut(title, titleW-w(pin)-w(by)))+by, titleW) + right
 }
 
 var groupNames = map[board.Group]string{board.Mine: "Build", board.Review: "Review", board.Shipping: "Deploy"}
