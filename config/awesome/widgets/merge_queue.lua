@@ -8,7 +8,6 @@ return require('widgets.counter').make({
   app = 'merge-queue',
   icon = '',
   icon_size = 16,
-  filter = ':queued',
   title = 'Merge queue',
   -- Fast while something is queued or waits for its deploy (it moves; a
   -- deploy run takes a few minutes), or while an open one's checks or a

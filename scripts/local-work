@@ -5,7 +5,7 @@
 # Branches (but the default one) holding commits not pushed, worktrees holding
 # uncommitted changes, detached worktrees holding commits on no branch, and
 # the worktrees of stopped agents the sweep kept (see agent-sweep).
-# Branches pushed as they are, and clean, are in too, for rofi-github to show
+# Branches pushed as they are, and clean, are in too, for deck to show
 # those no pull request of mine holds (its rows tell the rest), but for those
 # merged into the default branch already (squashed too, see squashed). Those
 # whose upstream is gone are left out (merged, likely: squashed, their commits
@@ -13,10 +13,9 @@
 # checked out with changes, or kept.
 # Local only (as of the last fetch), but not free: a git status takes a
 # quarter of a second in a large worktree (finding untracked files), so they
-# run side by side, and the result is cached for rofi-github to open at
-# once. Refreshed in the background: by the panel (every minute), agents'
-# hooks (a turn's end, see agent-state), rofi-github as it opens (for
-# the next time), Ctrl+r there. One at a time (a second waits for the
+# run side by side, and the result is cached for deck to show at once.
+# Refreshed in the background: by the panel (every minute), agents' hooks
+# (a turn's end, see agent-state), deck as it starts, r there. One at a time (a second waits for the
 # first). Signals the panel once refreshed.
 # Usage: local-work [--cached]  (--cached: print the cache, computing it only
 # when there is none)
@@ -126,7 +125,7 @@ add() {
 # it refreshed back (when its lock is free, else it skips that), lest every
 # run pay the refresh again. A stale index takes seconds to refresh in a
 # large worktree, and agents' edits leave theirs stale. Not once the agent is
-# gone: rofi-github opens those for me to work in. When they last changed
+# gone: deck opens those for me to work in. When they last changed
 # too: the newest modification time among the changed files (deleted ones
 # have none), stat'ed in the same go
 counts=$(mktemp -d)
@@ -181,7 +180,7 @@ while read -r repo; do
   count_changes "${wanted[@]}"
 
   # Pushed as it is, and not merged into the default branch (as of the last
-  # fetch): a pull request to open, or one rofi-github shows already
+  # fetch): a pull request to open, or one deck shows already
   pushed_unmerged() {
     [ "$state" = yes ] || return 1
     git -C "$clone" merge-base --is-ancestor "refs/heads/$branch" "refs/remotes/origin/$default" && return 1

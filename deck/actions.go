@@ -18,7 +18,7 @@ import (
 	"deck/source"
 )
 
-// What a key does on a row: as rofi-github's, through the same scripts.
+// What a key does on a row, through the scripts (agent-pr, agent-jump…).
 // They run detached (deck stays open, they outlive it)
 func (m *model) action(k string, r *board.Row) tea.Cmd {
 	run := func(name string, args ...string) { m.run(nil, name, args...) }
@@ -118,8 +118,8 @@ func refreshTrackers(trackers ...string) tea.Cmd {
 
 var pullPath = regexp.MustCompile(`^/([^/]+/[^/]+)/pull/([0-9]+)`)
 
-// focusPage jumps to a browser window already showing url (rofi-github's
-// focus_page): a pull request's, on any of its tabs, by its title; else the
+// focusPage jumps to a browser window already showing url (as
+// awesome-client would): a pull request's, on any of its tabs, by its title; else the
 // one opened on it, by its instance (chromium's --app windows)
 func focusPage(url string) bool {
 	rest := strings.SplitN(strings.SplitN(strings.TrimPrefix(strings.TrimPrefix(url, "https://"), "http://"), "?", 2)[0], "#", 2)[0]

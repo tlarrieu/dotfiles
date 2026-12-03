@@ -1,5 +1,5 @@
 // Package board turns the trackers' records and the agents into rows: the
-// port of rofi-github's joins (find_agents, find_local_work,
+// port of rofi-github's joins (deck's predecessor) (find_agents, find_local_work,
 // find_loose_agents), its rows (agent, mine, local_row, review, add_places),
 // what needs me (needs_me, open_reasons), and the team reviews' lift
 // (surface_team_reviews). Ordering differs: two sections, Mine and To
@@ -26,7 +26,7 @@ const (
 	Shipping // mine, queued, deploying or deployed
 )
 
-// Stage is where a row stands, in rofi-github's order. A pull request's
+// Stage is where a row stands, in order. A pull request's
 // checkouts (children) take its stage
 type Stage int
 
@@ -91,7 +91,7 @@ type Row struct {
 	Main              bool // my main checkout's own row: the pin
 
 	NeedsMe bool
-	Fade    int // 0 when it needs me, else rofi-github's alpha (90, 70, 50: team reviews lifted; 40)
+	Fade    int // 0 when it needs me, else how faded (an alpha, %) (90, 70, 50: team reviews lifted; 40)
 
 	// Actions
 	URL, QueueURL string
@@ -782,7 +782,7 @@ func (b *builder) surfaceTeamReviews() {
 
 // order: Mine, then To review. Within a section, by unit (a row and its
 // children): not shipping before shipping (by stage), my main checkout's
-// first, then those needing me, then the rest, each in rofi-github's order
+// first, then those needing me, then the rest, each by stage
 func (b *builder) order() []*Row {
 	type unit struct {
 		rows []*Row

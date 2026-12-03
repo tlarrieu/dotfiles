@@ -26,7 +26,7 @@ local widget = wibox.widget({
 local scripts = os.getenv('HOME') .. '/scripts'
 
 -- Projects' short names: the second word of ~/.config/agents/projects'
--- lines, when any (as ~/scripts/rofi-github reads them). Read on each
+-- lines, when any (as deck reads them). Read on each
 -- rebuild, so that an edit shows on the next one
 ---@return table<string, string>
 local short_names = function()
@@ -129,7 +129,7 @@ local rebuild = function(out)
   local entries = {}
   blinking = {}
 
-  -- Idle agents stay out: nothing to tell (rofi-github lists them all)
+  -- Idle agents stay out: nothing to tell (deck lists them all)
   ---@type table[]
   local shown = {}
   for _, agent in ipairs(require('records').parse(out)) do

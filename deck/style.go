@@ -2,7 +2,7 @@ package main
 
 import "github.com/charmbracelet/lipgloss"
 
-// Glyphs: the same Nerd Font codepoints as rofi-github's faces (escaped, so
+// Glyphs: Nerd Font codepoints (escaped, so
 // that no edit can drop them silently)
 const (
 	gSuccess        = "\uf058"

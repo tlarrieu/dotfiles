@@ -1,5 +1,5 @@
 -- Reviews: pull requests waiting on me (see ~/scripts/review-queue), not
--- those requested from my teams only (rofi-github lists them)
+-- those requested from my teams only (deck lists them)
 -- Panel widget, see panel.lua: returns { widget, update }
 
 -- Ages (seconds) from which the oldest request turns the widget yellow, then red
@@ -11,7 +11,6 @@ return require('widgets.counter').make({
   app = 'reviews',
   icon = '',
   icon_size = 19,
-  filter = ':review',
   title = 'Reviews',
   poll = { idle = 300 },
 

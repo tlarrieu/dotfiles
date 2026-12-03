@@ -4,7 +4,7 @@
 # Agents are coding assistant sessions, run by a harness (Claude Code
 # today, others side by side), which the rest knows only through the state
 # files below: the panel (config/awesome/widgets/agents.lua, through
-# agent-list), rofi-github, the GitHub notifications' Fix action, agent-jump,
+# agent-list), deck, the GitHub notifications' Fix action, agent-jump,
 # agent-sweep, local-work.
 # Each harness has an adapter, lib/harness/<name>.sh (all sourced below),
 # filling this contract with functions named <name>_<what>, and variables
@@ -25,7 +25,7 @@
 #                 harness/claude-hook); without hooks, agent-list would have to
 #                 guess from the process
 #   optional (what goes without it, in parentheses)
-#     title <transcript>  a session's title (rofi-github's rows, notifications)
+#     title <transcript>  a session's title (deck's rows, notifications)
 #     last_words <transcript>  what it said last (the "Done" notifications'
 #                 body, when agent-state isn't told)
 #     first_prompt <transcript>  the prompt it started on (agent-pr's agents
@@ -47,7 +47,7 @@
 #                 CI job), in words, for prompts (agent-pr's; else: in the
 #                 background, not by sleeping in the foreground)
 #     skills [dir]  the skills a first prompt can call, one a line: <name>,
-#                 a tab, <description> (rofi-github's first prompt dialog
+#                 a tab, <description> (deck's first prompt dialog
 #                 lists them); [dir]: the repository it would start in
 
 # Live sessions, one state file each, named after the session id (see

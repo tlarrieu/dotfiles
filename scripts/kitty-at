@@ -6,7 +6,7 @@
 # socket of its own (listen_on unix:@kitty in kitty.conf: @kitty-<pid>), found
 # in /proc/net/unix. Not the single instances' @kitty-ipc-* (handing new
 # windows over to a running kitty): remote control gets no answer there, and
-# waits for 10 seconds. Used by rofi-github (Enter).
+# waits for 10 seconds. Used by deck (Enter).
 # Usage: kitty-at <dir>
 
 dir=${1%/}

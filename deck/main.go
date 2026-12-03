@@ -1,5 +1,5 @@
 // deck: my agents, local work and pull requests (mine, and those waiting
-// on my review), live: rofi-github as a terminal app. Its rows come from the
+// on my review), live. It replaced rofi-github (a rofi picker, see git history). Its rows come from the
 // same trackers (merge-queue, review-queue, local-work) and agent-list, and
 // reload as their caches change (see board and watch)
 //
@@ -65,7 +65,7 @@ func main() {
 
 	p := tea.NewProgram(m, tea.WithAltScreen())
 	if !*demo {
-		// local-work's cache lags: refreshed behind us, as rofi-github does
+		// local-work's cache lags: refreshed behind us, for the next look
 		_ = spawn(nil, "local-work")
 		go watchBoard(p)
 	}

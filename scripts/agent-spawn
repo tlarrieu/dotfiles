@@ -9,7 +9,7 @@
 # its folder).
 # With AGENT_IN_PLACE, it works right in AGENT_DIR's checkout instead (the
 # user's own, where a pull request's branch is checked out, see agent-pr and
-# rofi-github): no worktree, no TEST_ENV_NUMBER, no setup. The current
+# deck): no worktree, no TEST_ENV_NUMBER, no setup. The current
 # project's (their main one, see ~/.project) gets it as a tab of their main
 # terminal, awesome's dev window (super+x), in the background: the agent's
 # tab only goes once it stops. No dev window: a new one, as the agents', with

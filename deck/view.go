@@ -58,7 +58,7 @@ func when(r *board.Row, now time.Time) string {
 }
 
 // Faded: needs nothing from me. The terminal has one fade (faint) where
-// rofi had alphas: team reviews lifted to 70% or more show unfaded
+// rofi-github had alphas: team reviews lifted to 70% or more show unfaded
 func faded(r *board.Row) bool { return r.Fade > 0 && r.Fade < 70 }
 
 // The list's room: the hints, a blank line, then the list, then the status

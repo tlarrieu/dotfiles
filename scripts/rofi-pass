@@ -67,8 +67,8 @@ entries=$(\
   | { sed -e 's/.gpg$//' ; echo "tmp"; } \
 )
 
-# The hints under the list, as rofi-github shows them (see lib/rofi.sh), in
-# lines fitting the window (in the message's 90% font, as rofi-github)
+# The hints under the list (see lib/rofi.sh), in lines fitting the window
+# (in the message's 90% font)
 widest=$(fit_chars "$entries")
 mesg=$(hints_bar $(( (widest - 2) * 10 / 9 )))
 

@@ -9,7 +9,6 @@ return require('widgets.counter').make({
   app = 'merge-queue',
   icon = '󱓞',
   icon_size = 16,
-  filter = ':deploying',
   title = 'Deploys',
   quiet_when_unwatched = true, -- the merge queue widget already says so
 

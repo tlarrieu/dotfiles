@@ -17,7 +17,6 @@ return require('widgets.counter').make({
   app = 'local-work',
   icon = '󰅧',
   icon_size = 16,
-  filter = ':local',
   title = 'Local work',
   quiet_when_unwatched = true, -- the merge queue widget already says so
   poll = { idle = 60 },

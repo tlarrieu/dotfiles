@@ -6,7 +6,7 @@
 # Ordered by project: those listed in ~/.config/agents/projects, in its
 # order, then their agent worktrees (<project>-<slot>, by slot), then the
 # others by name; then by start time. A line's second word, when any, is its
-# project's short name (see rofi-github): ignored here.
+# project's short name (see deck): ignored here.
 # <since> is when the current turn started ("-" when unknown).
 # Each through its harness's adapter (see lib/agents.sh), as far as it goes.
 # Prunes sessions whose process died (or whose pid a new process took), and

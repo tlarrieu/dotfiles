@@ -1,6 +1,6 @@
 #!/bin/sh
 # A branch switch (not a file checkout: $3 is 1) in a watched repository
-# (~/.config/github/repos): refresh local-work, which tells rofi-github where
+# (~/.config/github/repos): refresh local-work, which tells deck where
 # each branch is checked out (see ~/scripts/github-refresh: detached, it
 # returns at once). Then the repository's own hook
 if [ "$3" = 1 ]; then

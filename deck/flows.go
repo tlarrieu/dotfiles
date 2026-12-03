@@ -14,7 +14,7 @@ import (
 	"deck/source"
 )
 
-// The keys rofi-github opened dialogs for: m (the merge queue), p (push),
+// The keys asking something first: m (the merge queue), p (push),
 // s (prompt an agent). Their dialogs live here, in the window: a
 // confirmation (confirm), a prompt with the skills it can call (ask)
 
@@ -160,7 +160,7 @@ func harness() string {
 
 // s: a prompt for the agent on the row (once its turn is over), else a new
 // agent on that first prompt: on its pull request, else in its worktree,
-// else in its repository (rofi-github's Ctrl+s)
+// else in its repository
 func (m *model) prompt(r *board.Row) tea.Cmd {
 	task, repo, number := r.Task, r.Repo, itoa(r.Number)
 	pr := repo + "#" + number

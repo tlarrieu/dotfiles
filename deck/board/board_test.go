@@ -77,8 +77,8 @@ func TestBuild(t *testing.T) {
 	}
 	rows := Build(in)
 
-	// Mine: needing me first (the loose agent, the ready one, local work:
-	// rofi-github's order), then the rest; To review: needing me first,
+	// Mine: needing me first (the loose agent, the ready one, local work,
+	// by stage), then the rest; To review: needing me first,
 	// then by size, then the team's; then the merge queue and deploys, by
 	// stage
 	want := "agent:s2 pr:o/api#12 local:/c/api:wip:/c/api pr:o/api#10 pr:o/api#11 " +

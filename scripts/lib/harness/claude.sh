@@ -48,7 +48,7 @@ claude_busy() { [ -n "$(claude_tools "$1")" ]; }
 # background) or a Monitor's. Its own hooks (our callers) aside
 # Usage: claude_tools <pid>
 # All from /proc, in bash: pgrep scans every process, and agent-list
-# asks for each agent done, idle or waiting (rofi-github waits on it)
+# asks for each agent done, idle or waiting (deck waits on it)
 claude_tools() {
   local self=$$ ppid child children=() more argv
   local -A ancestors=()

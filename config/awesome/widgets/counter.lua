@@ -1,8 +1,7 @@
 --- Panel counters fed by a GitHub tracker (~/scripts/review-queue,
 --- merge-queue): an icon and a count (a red ! when the tracker has no
---- repository to watch, its complaint on hover), left click opening
---- rofi-github on what's counted, right click refreshing (and telling how
---- it went). Hidden while there's nothing to count.
+--- repository to watch, its complaint on hover), right click refreshing
+--- (and telling how it went). Hidden while there's nothing to count.
 --- Panel widget factory: require('widgets.counter').make(options) returns a
 --- PanelWidget.
 
@@ -25,7 +24,6 @@ local scripts = os.getenv('HOME') .. '/scripts'
 ---@field app string Notifications app name
 ---@field icon string Glyph
 ---@field icon_size integer Points
----@field filter string rofi-github search picking what's counted
 ---@field title string Notification title, as in "<title> refreshed"
 ---@field describe fun(count: integer): string A refresh's notification text
 ---@field render fun(records: Record[], colors: table): CounterView
@@ -135,7 +133,6 @@ M.make = function(options)
   end
 
   label:buttons(gears.table.join(
-    awful.button({}, 1, function() awful.spawn({ scripts .. '/rofi-github', options.filter }) end),
     awful.button({}, 3, function() awful.spawn.easy_async({ command }, report) end)
   ))
 

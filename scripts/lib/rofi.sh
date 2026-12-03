@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared by the rofi pickers (rofi-github, rofi-pass). Source it:
+# The rofi pickers' palette and key hints (rofi-pass). Source it:
 # . "$assets/lib/rofi.sh"
 
 # Colors from the current rofi palette (see ~/.config/rofi/variant.rasi), in
@@ -32,21 +32,8 @@ cyan=${cyan:-cyan}
 # shellcheck disable=SC2034 # for the scripts sourcing this
 dim='fgalpha="60%"' dimmer='fgalpha="40%"'
 
-# Pango attributes for each agent state's face (see
-# lib/agents.sh), for the pickers showing agents (rofi-github): the
-# panel's colors (see config/awesome/widgets/agents.lua),
-# running and monitoring steady instead of pulsing, idle dimmer (as the rows'
-# other indicators); agent_fallback_style for unknown states
-# shellcheck disable=SC2034 # for the scripts sourcing this
-declare -A agent_styles=(
-  [running]="color=\"$blue\"" [monitoring]="color=\"$cyan\"" [done]="color=\"$green\"" [attention]="color=\"$yellow\""
-  [idle]=$dimmer
-)
-# shellcheck disable=SC2034 # for the scripts sourcing this
-agent_fallback_style=$dimmer
-
 # Text made safe for rows with markup (-markup-rows)
-# (in bash, as are the next ones: rofi-github calls them for each row's cells)
+# (in bash, as are the next ones: no subshell for each hint)
 escape() {
   local text=${1//"&"/"&amp;"}
   text=${text//"<"/"&lt;"}

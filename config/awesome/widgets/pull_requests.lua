@@ -23,7 +23,6 @@ return require('widgets.counter').make({
   app = 'merge-queue',
   icon = '󰓂',
   icon_size = 16,
-  filter = ':open',
   title = 'Pull requests',
   quiet_when_unwatched = true, -- the merge queue widget already says so
 
