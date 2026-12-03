@@ -169,10 +169,10 @@ var keyGroups = []struct {
 	name string
 	keys [][2]string
 }{
-	{"Move", [][2]string{{"j/k ↓/↑", "next, previous row"}, {"ctrl+d/u", "half a page down, up"},
+	{"Move", [][2]string{{"j/k ctrl+n/p", "next, previous row"}, {"pgdn/pgup", "half a page down, up"},
 		{"g/G", "first, last row"}, {"é", "filter (enter keeps it, esc clears it)"}}},
 	{"Details", [][2]string{{"tab", "show, hide them"}, {"h/l", "previous, next tab"}, {"1-4", "a tab"},
-		{"J/K", "scroll"}}},
+		{"ctrl+d/u J/K", "scroll down, up"}}},
 	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
 		{"f", "an agent to fix or review it"}, {"s", "prompt its agent, or a new one"},
 		{"m", "merge queue: in, out"}, {"M", "its merge box, in the browser"}, {"p", "push its branch"},
@@ -432,10 +432,12 @@ func (m *model) viewList(width int) string {
 
 func (m *model) viewDetail(width int) string {
 	h := m.listHeight()
-	inner := width - 4
+	inner := width - 3
 	r := m.selected()
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(lipgloss.Color("8")).
-		Padding(0, 1).Width(width - 2).Height(max(h-2, 0))
+	// A rule on its left only, from the top: its tabs on the first
+	// section header's row, a blank line under them as under it
+	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder(), false, false, false, true).
+		BorderForeground(lipgloss.Color("8")).Padding(0, 1).Width(width - 1).Height(h)
 	if r == nil {
 		return box.Render(dim.Render("Nothing selected"))
 	}
@@ -454,10 +456,12 @@ func (m *model) viewDetail(width int) string {
 				count = fmt.Sprintf(" %d", len(d.Files))
 			}
 		}
+		// The active one on a pill, as a section's header (see viewList); the
+		// others a cell in on each side, so that none moves
 		if i == m.tab {
-			tabs = append(tabs, accent.Bold(true).Underline(true).Render(name)+accent.Render(count))
+			tabs = append(tabs, bandCap.Render(gCapLeft)+band.Bold(true).Render(name+count)+bandCap.Render(gCapRight))
 		} else {
-			tabs = append(tabs, dim.Render(name+count))
+			tabs = append(tabs, " "+dim.Render(name+count)+" ")
 		}
 	}
 
@@ -476,7 +480,7 @@ func (m *model) viewDetail(width int) string {
 	case m.tab == tabFiles:
 		content = filesTab(d, inner)
 	}
-	room := max(h-4, 0)
+	room := max(h-2, 0)
 	m.scroll = min(m.scroll, max(len(content)-room, 0))
 	if m.tab == tabAgent { // at its end, scroll lines up from it
 		end := len(content) - m.scroll
@@ -488,8 +492,7 @@ func (m *model) viewDetail(width int) string {
 	for i := range content {
 		content[i] = clip.Render(content[i])
 	}
-	return box.Render(strings.Join(tabs, "   ") + "\n" + dim.Render(strings.Repeat("─", max(inner, 0))) + "\n" +
-		strings.Join(content, "\n"))
+	return box.Render(strings.Join(tabs, "  ") + "\n\n" + strings.Join(content, "\n"))
 }
 
 func wrap(s string, width int, style lipgloss.Style) []string {

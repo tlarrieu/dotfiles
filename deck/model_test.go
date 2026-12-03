@@ -94,8 +94,6 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
 		case "down":
 			msg = tea.KeyMsg{Type: tea.KeyDown}
-		case "ctrl+f":
-			msg = tea.KeyMsg{Type: tea.KeyCtrlF}
 		default:
 			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 		}
@@ -285,11 +283,6 @@ func TestPromptNewAgent(t *testing.T) {
 		t.Fatalf("ran %q, want %q", s.last(s.ran), want)
 	}
 
-	press(m, "s", "ctrl+f")
-	if want := "agent-pr fix acme/api 4133"; s.last(s.ran) != want {
-		t.Fatalf("ran %q, want %q", s.last(s.ran), want)
-	}
-
 	// Local work, not checked out here: in its repository
 	s.replies["git"] = "/c/web/.git"
 	pick(t, m, "web")
@@ -464,5 +457,29 @@ func TestStopAgent(t *testing.T) {
 	press(m, "x")
 	if m.confirm != nil || m.note != "No agent there" {
 		t.Fatal("asked to close no agent")
+	}
+}
+
+// ctrl+n/p move between rows, ctrl+d/u scroll the details (as J/K)
+func TestCtrlNavigation(t *testing.T) {
+	m, _ := demoModel(t)
+	ctrl := func(k tea.KeyType) { _, cmd := m.Update(tea.KeyMsg{Type: k}); drain(m, cmd) }
+	ctrl(tea.KeyCtrlN)
+	ctrl(tea.KeyCtrlN)
+	ctrl(tea.KeyCtrlP)
+	if m.cursor != 1 {
+		t.Fatalf("cursor %d, want 1", m.cursor)
+	}
+	press(m, "tab", "l") // Checks: from the top
+	ctrl(tea.KeyCtrlD)
+	ctrl(tea.KeyCtrlD)
+	ctrl(tea.KeyCtrlU)
+	if m.scroll != 1 || m.cursor != 1 {
+		t.Fatalf("scroll %d, cursor %d", m.scroll, m.cursor)
+	}
+	press(m, "h") // Agent: from its end
+	ctrl(tea.KeyCtrlU)
+	if m.scroll != 1 {
+		t.Fatalf("agent tab scroll %d", m.scroll)
 	}
 }

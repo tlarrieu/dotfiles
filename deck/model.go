@@ -318,26 +318,26 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.filter.SetValue("")
 			m.refilter()
 		}
-	case "j", "down":
+	case "j", "down", "ctrl+n":
 		m.move(m.cursor + 1)
-	case "k", "up":
+	case "k", "up", "ctrl+p":
 		m.move(m.cursor - 1)
-	case "ctrl+d", "pgdown":
+	case "pgdown":
 		m.move(m.cursor + half)
-	case "ctrl+u", "pgup":
+	case "pgup":
 		m.move(m.cursor - half)
 	case "g", "home":
 		m.move(0)
 	case "G", "end":
 		m.move(len(m.visible) - 1)
 	// The Agent tab sits at its end: there, scroll counts up from it
-	case "J":
+	case "J", "ctrl+d":
 		if m.tab == tabAgent {
 			m.scroll = max(m.scroll-1, 0)
 		} else {
 			m.scroll++
 		}
-	case "K":
+	case "K", "ctrl+u":
 		if m.tab == tabAgent {
 			m.scroll++
 		} else {

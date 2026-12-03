@@ -32,12 +32,10 @@ type skill struct{ name, description string }
 // (/name), picked from the list under the input
 type ask struct {
 	heading string
-	task    string // Ctrl+f: an agent on its task instead (fix, review), when any
 	input   textinput.Model
 	skills  []skill
 	sel     int // the skill picked, -1: none
 	submit  func(text string) tea.Cmd
-	onTask  func() tea.Cmd
 }
 
 type (
@@ -211,16 +209,13 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 		if task != "" {
 			on = " on " + pr
 		}
-		return m.openAsk("Prompt for the agent"+on, task, dir, func(text string) tea.Cmd {
+		return m.openAsk("Prompt for the agent"+on, dir, func(text string) tea.Cmd {
 			return m.work("Sending your prompt", func() tea.Msg {
 				if _, err := m.sh("agent_send", session, text); err != nil {
 					return doneMsg{note: "Your prompt not sent to the agent: can't reach its terminal", failed: true}
 				}
 				return doneMsg{note: "Sent to the agent" + on}
 			})
-		}, func() tea.Cmd {
-			m.run(nil, "agent-pr", append(append([]string{"--send"}, at...), task, repo, number)...)
-			return nil
 		})
 	}
 
@@ -235,44 +230,40 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 		if dir == "" {
 			dir, _ = m.sh("github_clone", repo)
 		}
-		return m.openAsk("First prompt for an agent on "+pr, task, dir, func(text string) tea.Cmd {
+		return m.openAsk("First prompt for an agent on "+pr, dir, func(text string) tea.Cmd {
 			m.run(nil, "agent-pr", append(append([]string{"--prompt", text}, at...), task, repo, number)...)
 			m.say("An agent on %s, on your prompt", pr)
-			return nil
-		}, func() tea.Cmd {
-			m.run(nil, "agent-pr", append(at, task, repo, number)...)
-			m.say("An agent to %s %s", task, pr)
 			return nil
 		})
 	case r.Dir != "" && dirExists(r.Dir):
 		// Local work checked out: right there (my main checkout's goes in
 		// my dev window, see AGENT_IN_PLACE in agent-spawn)
-		return m.openAsk("First prompt for an agent in "+filepath.Base(r.Dir), "", r.Dir, func(text string) tea.Cmd {
+		return m.openAsk("First prompt for an agent in "+filepath.Base(r.Dir), r.Dir, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", text)
 			m.say("An agent in %s", filepath.Base(r.Dir))
 			return nil
-		}, nil)
+		})
 	case r.Home != "":
 		home := r.Home
 		if common, err := m.sh("git", "-C", home, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil {
 			home = filepath.Dir(common)
 		}
-		return m.openAsk("First prompt for an agent in "+filepath.Base(home), "", home, func(text string) tea.Cmd {
+		return m.openAsk("First prompt for an agent in "+filepath.Base(home), home, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + home}, "agent-spawn", text)
 			m.say("An agent in %s", filepath.Base(home))
 			return nil
-		}, nil)
+		})
 	}
 	m.say("No pull request nor repository to start an agent on there")
 	return nil
 }
 
-func (m *model) openAsk(heading, task, dir string, submit func(string) tea.Cmd, onTask func() tea.Cmd) tea.Cmd {
+func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
 	in := textinput.New()
 	in.Prompt = "❯ "
 	in.Placeholder = "a prompt, or /skill"
 	in.Width = 80
-	m.ask = &ask{heading: heading, task: task, input: in, sel: -1, submit: submit, onTask: onTask}
+	m.ask = &ask{heading: heading, input: in, sel: -1, submit: submit}
 	return tea.Batch(m.ask.input.Focus(), func() tea.Msg {
 		out, _ := m.sh("harness_do", harness(), "skills", dir)
 		var skills []skill
@@ -308,12 +299,6 @@ func (m *model) askKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m.ask = nil
-		return m, nil
-	case "ctrl+f":
-		if a.onTask != nil {
-			m.ask = nil
-			return m, a.onTask()
-		}
 		return m, nil
 	case "down", "ctrl+n":
 		if len(shown) > 0 {
@@ -407,11 +392,7 @@ func (m *model) viewAsk(width int) string {
 			lines = append(lines, mark+name+"  "+dim.Render(cut(s.description, inner-longest-4)))
 		}
 	}
-	hints := "enter: send  ↓/↑: pick a skill  tab: its arguments"
-	if a.onTask != nil {
-		hints += "  ctrl+f: " + a.task + " it"
-	}
-	lines = append(lines, "", dim.Render(hints+"  esc: cancel"))
+	lines = append(lines, "", dim.Render("enter: send  ↓/↑: pick a skill  tab: its arguments  esc: cancel"))
 	// No frame around it: the room it takes, padded
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
 }
