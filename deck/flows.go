@@ -191,7 +191,6 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 				if _, err := m.sh("agent_send", session, text); err != nil {
 					return doneMsg{note: "Your prompt not sent to the agent: can't reach its terminal", failed: true}
 				}
-				m.run(nil, "agent-jump", session)
 				return doneMsg{note: "Sent to the agent" + on}
 			})
 		}, func() tea.Cmd {

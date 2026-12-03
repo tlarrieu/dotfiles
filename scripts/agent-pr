@@ -29,11 +29,13 @@
 # Its head branch checked out here already (my clone, a worktree of mine):
 # the agent works right there instead of in a worktree of its own (see
 # AGENT_IN_PLACE in agent-spawn: my main checkout's goes in my dev window).
-# An agent on it already (or working where its branch is checked out): jumps
-# back to it instead; with --send, gives it the task's prompt (the rules
-# first, as it may have been spawned on another), with --prompt, <prompt> as
-# is, then jumps to it: only once its turn is over (done or idle), else warns
-# (clicked, the warning jumps to it) and sends nothing. To fix one of mine with
+# An agent on it already (or working where its branch is checked out): no
+# other one; with --send, gives it the task's prompt (the rules first, as it
+# may have been spawned on another), with --prompt, <prompt> as is: only
+# once its turn is over (done or idle), else warns (clicked, the warning
+# jumps to it) and sends nothing; without, says it's there.
+# It never takes the focus: agents work in the background, and show in the
+# panel and deck. To fix one of mine with
 # nothing to fix (no conflict, unresolved review thread, open review comment
 # or failing CI, as
 # merge-queue's cache tells, which may lag): says so instead. Used by
@@ -90,15 +92,20 @@ exec 9>"$agents_dir/.spawning.lock"
 flock 9
 
 # An agent on it already (from deck, or a notification), or working
-# where its branch is checked out (see below): back to it, rather than
-# another one; with --send or a prompt of mine, that prompt goes to it (see
+# where its branch is checked out (see below): it, rather than another
+# one; with --send or a prompt of mine, that prompt goes to it (see
 # the end), only once its turn is over: typed in as it works (or asks), it
 # would queue up, or answer its question. Starting already (its agent not up
 # yet): say so
 # (--in: the one working there only, see below)
 session=''
 [ -z "$at" ] && session=$(pr_agent "$repo#$number")
-[ -n "$session" ] && [ -z "$send" ] && [ -z "$own_prompt" ] && exec "$assets/agent-jump" "$session" 9>&-
+# Nothing to tell it: say it's there
+there() {
+  agents_notify "An agent is on $repo#$number already: see the panel, or deck"
+  exit 0
+}
+[ -n "$session" ] && [ -z "$send" ] && [ -z "$own_prompt" ] && there
 if [ -z "$session" ] && pr_spawning_now "$repo#$number"; then
   agents_notify "An agent ${what} $repo#$number is starting already: it shows in the panel once up"
   exit 0
@@ -119,7 +126,7 @@ fi
 [ -n "$at" ] && checkout=$at
 if [ -z "$session" ] && [ -n "$checkout" ]; then
   session=$(worktree_agent "$checkout")
-  [ -n "$session" ] && [ -z "$send" ] && [ -z "$own_prompt" ] && exec "$assets/agent-jump" "$session" 9>&-
+  [ -n "$session" ] && [ -z "$send" ] && [ -z "$own_prompt" ] && there
 fi
 
 if [ -n "$session" ]; then
@@ -133,7 +140,7 @@ if [ -n "$session" ]; then
   # Mine: as typed (it has its rules already, see below)
   if [ -n "$own" ]; then
     agent_send "$session" "$own_prompt" || fail "can't reach its terminal"
-    exec "$assets/agent-jump" "$session"
+    exit 0
   fi
 fi
 
@@ -459,11 +466,10 @@ RULES
 fi
 
 # The agent on it (--send): the rules it works by first, as it may have been
-# spawned on another task (or on none, see --prompt), then the task. Back to
-# it, to watch it go
+# spawned on another task (or on none, see --prompt), then the task
 if [ -n "$session" ]; then
   agent_send "$session" "$rules"$'\n\n'"$prompt" || fail "can't reach its terminal"
-  exec "$assets/agent-jump" "$session"
+  exit 0
 fi
 
 if [ -n "$in_place" ]; then

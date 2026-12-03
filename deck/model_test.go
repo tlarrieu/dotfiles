@@ -259,7 +259,8 @@ func TestPromptAgent(t *testing.T) {
 	}
 	typed(m, "hello there")
 	press(m, "enter")
-	if s.last(s.called) != "agent_send 1 hello there" || s.last(s.ran) != "agent-jump 1" {
+	// Sent, the focus staying here
+	if s.last(s.called) != "agent_send 1 hello there" || len(s.ran) > 0 {
 		t.Fatalf("called %q, ran %q", s.called, s.ran)
 	}
 }
