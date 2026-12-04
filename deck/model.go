@@ -238,6 +238,35 @@ func (m *model) setTab(t int) {
 	m.scroll = 0
 }
 
+// stepTab: the tab d after the one shown, past a hidden Agent tab (see
+// shownTab)
+func (m *model) stepTab(d int) {
+	t := m.shownTab()
+	for {
+		t = (t + d + tabCount) % tabCount
+		if t != tabAgent || m.agentTabShown(m.selected()) {
+			break
+		}
+	}
+	m.setTab(t)
+}
+
+// agentTabShown: whether r's Agent tab has anything to show: its agent's
+// transcript, or why one wasn't started
+func (m *model) agentTabShown(r *board.Row) bool {
+	return r != nil && (r.Session != "" || m.eggFor(r) == eggFailed)
+}
+
+// shownTab: the tab shown: the one chosen, but for an Agent tab with nothing
+// to show (see agentTabShown): Checks then, the Agent tab again on a row
+// with an agent
+func (m *model) shownTab() int {
+	if m.tab == tabAgent && !m.agentTabShown(m.selected()) {
+		return tabChecks
+	}
+	return m.tab
+}
+
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -384,13 +413,13 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.move(len(m.visible) - 1)
 	// The Agent tab sits at its end: there, scroll counts up from it
 	case "J", "ctrl+d":
-		if m.tab == tabAgent {
+		if m.shownTab() == tabAgent {
 			m.scroll = max(m.scroll-1, 0)
 		} else {
 			m.scroll++
 		}
 	case "K", "ctrl+u":
-		if m.tab == tabAgent {
+		if m.shownTab() == tabAgent {
 			m.scroll++
 		} else {
 			m.scroll = max(m.scroll-1, 0)
@@ -399,13 +428,13 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.detailOpen = !m.detailOpen
 	case "l", "right":
 		if m.detailOpen {
-			m.setTab(m.tab + 1)
+			m.stepTab(1)
 		} else {
 			m.setTab(m.tab)
 		}
 	case "h", "left":
 		if m.detailOpen {
-			m.setTab(m.tab - 1)
+			m.stepTab(-1)
 		}
 	case "1", "2", "3", "4":
 		m.setTab(int(k[0] - '1'))

@@ -413,11 +413,22 @@ func TestAgentTab(t *testing.T) {
 		t.Fatalf("K: not back to its start, scroll %d:\n%s", m.scroll, v)
 	}
 
+	// A row without one: no Agent tab, its Checks instead; back on it,
+	// its Agent tab again
 	pick(t, m, "web")
 	_, cmd = m.Update(pollMsg{})
 	drain(m, cmd)
-	if !strings.Contains(m.View(), "No agent on this") {
-		t.Fatal("an agent shown on a row without one")
+	if v := m.View(); m.shownTab() != tabChecks || strings.Contains(v, "line 39") || !strings.Contains(v, "No pull request") {
+		t.Fatalf("an Agent tab on a row without an agent:\n%s", v)
+	}
+	press(m, "h") // past the hidden Agent tab: Files
+	if m.shownTab() != tabFiles {
+		t.Fatalf("h: tab %d, want Files", m.shownTab())
+	}
+	press(m, "1") // the Agent tab chosen: back on its row, shown
+	pick(t, m, "api")
+	if m.shownTab() != tabAgent || !strings.Contains(m.View(), "line 39") {
+		t.Fatal("Agent tab not back on a row with an agent")
 	}
 }
 
@@ -491,11 +502,12 @@ func TestCtrlNavigation(t *testing.T) {
 	if m.cursor != 1 {
 		t.Fatalf("cursor %d, want 1", m.cursor)
 	}
+	m.move(0)            // api: an agent on it, its Agent tab shown
 	press(m, "tab", "l") // Checks: from the top
 	ctrl(tea.KeyCtrlD)
 	ctrl(tea.KeyCtrlD)
 	ctrl(tea.KeyCtrlU)
-	if m.scroll != 1 || m.cursor != 1 {
+	if m.scroll != 1 || m.cursor != 0 {
 		t.Fatalf("scroll %d, cursor %d", m.scroll, m.cursor)
 	}
 	press(m, "h") // Agent: from its end

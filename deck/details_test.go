@@ -45,7 +45,8 @@ func TestFetchDetails(t *testing.T) {
 	s.replies["github_pr_details"] = prDetails
 	delete(m.details, "pr:acme/api#4133") // no demo details: fetched
 	pick(t, m, "#4133")
-	press(m, "tab") // the Agent tab: nothing fetched
+	m.selected().Session, m.selected().Agent = "1", "idle" // its Agent tab shown
+	press(m, "tab")                                        // the Agent tab: nothing fetched
 	if strings.Contains(strings.Join(s.called, "|"), "github_pr_details") {
 		t.Fatal("fetched for the Agent tab")
 	}
@@ -120,8 +121,7 @@ func TestChildDetails(t *testing.T) {
 	s.replies["github_pr_details"] = prDetails
 	delete(m.details, "pr:acme/api#4127")
 	pick(t, m, "api-4")
-	press(m, "tab")
-	press(m, "l") // Checks
+	press(m, "tab") // Checks: no Agent tab (no session of its own)
 	if s.last(s.called) != "github_pr_details acme/api 4127" {
 		t.Fatalf("called %q", s.called)
 	}

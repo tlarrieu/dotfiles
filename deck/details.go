@@ -86,7 +86,7 @@ func detailKey(r *board.Row) string {
 func (m *model) fetchDetails() tea.Cmd {
 	r := m.selected()
 	key := detailKey(r)
-	if !m.detailOpen || m.tab == tabAgent || key == "" || m.fetching[key] {
+	if !m.detailOpen || m.shownTab() == tabAgent || key == "" || m.fetching[key] {
 		return nil
 	}
 	if d := m.details[key]; d != nil && (d.static || m.now.Sub(d.at) < detailsFresh && d.err == "") {

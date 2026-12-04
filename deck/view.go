@@ -515,8 +515,13 @@ func (m *model) viewDetail(width int) string {
 	d := m.details[detailKey(r)]
 	fetched := d != nil && (d.static || !d.at.IsZero() && d.err == "" || d.Checks != nil || d.Files != nil)
 
+	// The Agent tab only with something to show (see shownTab)
+	tab := m.shownTab()
 	var tabs []string
 	for i, name := range tabNames {
+		if i == tabAgent && !m.agentTabShown(r) {
+			continue
+		}
 		// Its count: the checks failing (else all those that ran), the threads
 		// unresolved, the files
 		count := ""
@@ -532,7 +537,7 @@ func (m *model) viewDetail(width int) string {
 		}
 		// The active one on a pill, as a section's header (see viewList); the
 		// others a cell in on each side, so that none moves
-		if i == m.tab {
+		if i == tab {
 			tabs = append(tabs, bandCap.Render(gCapLeft)+band.Bold(true).Render(name+count)+bandCap.Render(gCapRight))
 		} else {
 			tabs = append(tabs, " "+dim.Render(name+count)+" ")
@@ -541,9 +546,9 @@ func (m *model) viewDetail(width int) string {
 
 	var content []string
 	switch {
-	case m.tab == tabAgent && m.eggFor(r) == eggFailed:
+	case tab == tabAgent && m.eggFor(r) == eggFailed:
 		content = unspawnedTab(m.unspawnedWhy(r), inner)
-	case m.tab == tabAgent:
+	case tab == tabAgent:
 		content = m.agentTab(r.Session, r.Agent, inner)
 	case detailKey(r) == "":
 		content = []string{"", dim.Render("No pull request")}
@@ -551,16 +556,16 @@ func (m *model) viewDetail(width int) string {
 		content = []string{red.Render(d.err)}
 	case !fetched:
 		content = []string{m.spin.View() + " " + blue.Render("fetching from GitHub")}
-	case m.tab == tabChecks:
+	case tab == tabChecks:
 		content = checksTab(d, inner)
-	case m.tab == tabThreads:
+	case tab == tabThreads:
 		content = threadsTab(d, inner)
-	case m.tab == tabFiles:
+	case tab == tabFiles:
 		content = filesTab(d, inner)
 	}
 	room := max(h-2, 0)
 	m.scroll = min(m.scroll, max(len(content)-room, 0))
-	if m.tab == tabAgent { // at its end, scroll lines up from it
+	if tab == tabAgent { // at its end, scroll lines up from it
 		end := len(content) - m.scroll
 		content = content[max(end-room, 0):end]
 	} else {
