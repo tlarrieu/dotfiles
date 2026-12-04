@@ -34,14 +34,34 @@ func placeCursor(frame string) string {
 		if j < 0 {
 			continue
 		}
-		// An input's block is the cell in reverse video: not anymore
-		before := strings.TrimSuffix(l[:j], "\x1b[7m")
+		// An input's block is the cell in reverse video: not anymore (its
+		// other attributes kept: faint, on a placeholder)
+		before := unreverse(l[:j])
 		lines[i] = before + l[j+len(cursorMark):]
 		cursorAt.Store(&[2]int{i, ansi.StringWidth(before)})
 		return strings.Join(lines, "\n")
 	}
 	cursorAt.Store(nil)
 	return frame
+}
+
+// unreverse: s without the reverse video its last SGR sequence turns on
+// (\x1b[7m gone, \x1b[7;2m as \x1b[2m)
+func unreverse(s string) string {
+	start := strings.LastIndex(s, "\x1b[")
+	if start < 0 || !strings.HasSuffix(s, "m") || strings.Trim(s[start+2:len(s)-1], "0123456789;") != "" {
+		return s // not one right before the mark
+	}
+	var kept []string
+	for _, p := range strings.Split(s[start+2:len(s)-1], ";") {
+		if p != "7" {
+			kept = append(kept, p)
+		}
+	}
+	if len(kept) == 0 {
+		return s[:start]
+	}
+	return s[:start] + "\x1b[" + strings.Join(kept, ";") + "m"
 }
 
 // cursorOutput: the terminal, the cursor shown where the frame has it after

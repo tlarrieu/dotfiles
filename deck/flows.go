@@ -490,6 +490,11 @@ func (m *model) viewAsk(width int) string {
 	inner := min(width-8, 96)
 	a.input.SetWidth(inner)
 	a.fit()
+	// The cursor on the placeholder's first letter: muted as the rest of it
+	a.input.Cursor.Style = plain().Transform(markCursor)
+	if a.input.Value() == "" {
+		a.input.Cursor.Style = dim.Transform(markCursor)
+	}
 	lines := []string{bold.Render(a.heading), "", a.input.View()}
 	shown := a.shown()
 	if len(shown) > 0 {

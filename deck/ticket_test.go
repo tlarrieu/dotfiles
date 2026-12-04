@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -160,5 +162,26 @@ func TestTicketSpawnNotBlocking(t *testing.T) {
 	drain(m, cmd)
 	if !strings.Contains(s.last(s.ran), "AGENT_AT=abc123 agent-spawn Start the Linear ticket INV-31") {
 		t.Errorf("not spawned: %q", s.ran)
+	}
+}
+
+// The placeholder's first letter, under the cursor: muted as the rest,
+// not in reverse video; a letter typed under it: plain
+func TestPlaceholderCursorMuted(t *testing.T) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer lipgloss.SetColorProfile(was)
+	m, _ := demoModel(t)
+	pickKey(t, m, "linear:INV-31")
+	press(m, "s")
+	line := strings.Split(placeCursor(m.viewAsk(120)), "\n")[3]
+	if strings.Contains(line, "\x1b[7") || !strings.Contains(line, "\x1b[2ma") {
+		t.Errorf("placeholder: %q", line)
+	}
+	if got := unreverse("x\x1b[7m"); got != "x" {
+		t.Errorf("unreverse plain: %q", got)
+	}
+	if got := unreverse("him"); got != "him" {
+		t.Errorf("unreverse text: %q", got)
 	}
 }
