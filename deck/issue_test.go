@@ -62,8 +62,8 @@ func TestFetchIssue(t *testing.T) {
 }
 
 // On an issue with no agent: o opens its page, enter tells; f starts an
-// agent investigating it, s one on my prompt: in its project's clone, told
-// about it, on its row (AGENT_PR)
+// agent investigating it, s one on my prompt: in its project's clone, at
+// origin's default branch fetched, told about it, on its row (AGENT_PR)
 func TestIssueKeys(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "API-3D9")
@@ -83,12 +83,13 @@ func TestIssueKeys(t *testing.T) {
 	dir := t.TempDir()
 	m.selected().Home = dir
 	s.replies["git"] = "!not a repository"
+	s.replies["git_fresh_default"] = "abc123" // from origin's default branch, fetched
 	press(m, "f")
 	env := "AGENT_DIR=" + dir + " AGENT_PR=sentry:102 AGENT_CONTEXT=You work on the Sentry issue API-3D9 " +
 		"(https://acme.sentry.io/issues/102/), of the api project: Faraday::TimeoutError: Net::ReadTimeout"
 	got := s.last(s.ran)
 	if !strings.HasPrefix(got, env) || !strings.Contains(got, "It is raised in app/services/rates.rb (fetch).") ||
-		!strings.Contains(got, " agent-spawn Investigate the Sentry issue API-3D9 (https://acme.sentry.io/issues/102/): "+
+		!strings.Contains(got, " AGENT_AT=abc123 agent-spawn Investigate the Sentry issue API-3D9 (https://acme.sentry.io/issues/102/): "+
 			"TimeoutError: Net::ReadTimeout with #<TCPSocket:(closed)>, raised in app/services/rates.rb (Sidekiq/ExchangeRatesJob).") {
 		t.Errorf("f: %q", got)
 	}
@@ -141,5 +142,22 @@ func TestIssueAgent(t *testing.T) {
 	press(m, "l")
 	if m.shownTab() != tabAgent {
 		t.Errorf("l again: tab %d", m.shownTab())
+	}
+}
+
+// Its Agent tab shown: its event not fetched (only once its Issue tab
+// shows), as a pull request's details
+func TestIssueAgentTabNoFetch(t *testing.T) {
+	m, s := demoModel(t)
+	delete(m.issues, "101")
+	s.replies["sentry_issue_event"] = `{"tags":{},"exceptions":[]}`
+	pick(t, m, "API-3F2")
+	press(m, "tab", "1")
+	if strings.Contains(strings.Join(s.called, "\n"), "sentry_issue_event") {
+		t.Errorf("fetched under its Agent tab: %q", s.called)
+	}
+	press(m, "l")
+	if !strings.Contains(strings.Join(s.called, "\n"), "sentry_issue_event 101") {
+		t.Errorf("not fetched once its Issue tab shows: %q", s.called)
 	}
 }

@@ -35,9 +35,7 @@ type ticketDetail struct {
 		CreatedAt time.Time `json:"createdAt"`
 	}
 
-	at     time.Time
-	err    string
-	static bool // the demo's: never fetched
+	fetched
 }
 
 type relation struct{ ID, Title string }
@@ -56,11 +54,11 @@ type ticketMsg struct {
 func (m *model) fetchTicket(r *board.Row) tea.Cmd {
 	id := r.Ticket.ID
 	key := board.TicketKey(id)
-	if !m.detailOpen || m.fetching[key] {
-		return nil
+	var f *fetched
+	if d := m.tickets[id]; d != nil {
+		f = &d.fetched
 	}
-	if d := m.tickets[id]; d != nil && (d.static || m.now.Sub(d.at) < ticketFresh && d.err == "" ||
-		d.err != "" && m.now.Sub(d.at) < detailsFresh/4) {
+	if !m.toFetch(key, f, ticketFresh) {
 		return nil
 	}
 	m.fetching[key] = true
@@ -86,7 +84,7 @@ func (m *model) gotTicket(msg ticketMsg) {
 			d = &ticketDetail{}
 			m.tickets[msg.id] = d
 		}
-		d.err, d.at = msg.err, m.now
+		d.failed(msg.err, m.now)
 		return
 	}
 	msg.d.at = m.now
@@ -96,43 +94,24 @@ func (m *model) gotTicket(msg ticketMsg) {
 // ticketPane: the detail pane of a ticket's row: its Ticket tab, and its
 // agent's once one is on it (as an issue's, see issuePane)
 func (m *model) ticketPane(r *board.Row, width, height int) string {
-	return m.pane(r, "Ticket", ticketTab(r, m.tickets[r.Ticket.ID], width, m.now, m.spin.View()), width, height)
+	return m.pane(r, "Ticket", func() []string {
+		return ticketTab(r, m.tickets[r.Ticket.ID], width, m.now, m.spin.View())
+	}, width, height)
 }
 
 // pane: a detail pane of two tabs, the Agent tab (when it has something to
-// show) and name's, its content
-func (m *model) pane(r *board.Row, name string, content []string, width, height int) string {
+// show) and name's, its content (built only when shown)
+func (m *model) pane(r *board.Row, name string, content func() []string, width, height int) string {
 	agent := m.shownTab() == tabAgent
-	pill := func(name string, on bool) string {
-		if on {
-			return bandCap.Render(gCapLeft) + band.Bold(true).Render(name) + bandCap.Render(gCapRight)
-		}
-		return " " + dim.Render(name) + " "
-	}
 	var tabs []string
 	if m.agentTabShown(r) {
-		tabs = append(tabs, pill("Agent", agent))
+		tabs = append(tabs, tabPill("Agent", agent))
 	}
-	tabs = append(tabs, pill(name, !agent))
-	switch {
-	case agent && m.eggFor(r) == eggFailed:
-		content = unspawnedTab(m.unspawnedWhy(r), width)
-	case agent:
-		content = m.agentTab(r.Session, r.Agent, width)
+	tabs = append(tabs, tabPill(name, !agent))
+	if agent {
+		return m.paneBody(tabs, m.agentContent(r, width), true, width, height)
 	}
-	room := max(height-2, 0)
-	m.scroll = min(m.scroll, max(len(content)-room, 0))
-	if agent { // at its end, scroll lines up from it
-		end := len(content) - m.scroll
-		content = content[max(end-room, 0):end]
-	} else {
-		content = content[m.scroll:min(m.scroll+room, len(content))]
-	}
-	clip := lipgloss.NewStyle().MaxWidth(width)
-	for i := range content {
-		content[i] = clip.Render(content[i])
-	}
-	return strings.Join(tabs, "  ") + "\n\n" + strings.Join(content, "\n")
+	return m.paneBody(tabs, content(), false, width, height)
 }
 
 // ticketComments: the comments shown, the latest ones; their lines, at
@@ -341,33 +320,47 @@ func ticketContext(r *board.Row, d *ticketDetail) string {
 }
 
 // spawnOnTicket: an agent on the ticket, on its first prompt, told about it
-// (see ticketContext), on its row (see board.TicketKey): in its own
-// worktree of my main checkout's clone, at its default branch as on origin
-// now (fetched first)
+// (see ticketContext), on its row (see board.TicketKey), fresh (see
+// spawnFresh)
 func (m *model) spawnOnTicket(r *board.Row, prompt string) tea.Cmd {
 	if r.Home == "" || !dirExists(r.Home) {
 		m.say("No main checkout here for an agent to work in (see ~/.project)")
 		return nil
 	}
-	home := r.Home
-	if common, err := m.sh("git", "-C", home, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil && common != "" {
-		home = filepath.Dir(common) // its main clone (a worktree's)
+	return m.spawnFresh(r, m.mainClone(r.Home), r.Ticket.ID, prompt, "AGENT_PR="+board.TicketKey(r.Ticket.ID),
+		"AGENT_CONTEXT="+ticketContext(r, m.tickets[r.Ticket.ID]))
+}
+
+// mainClone: the main clone dir is a worktree of (dir itself: a clone)
+func (m *model) mainClone(dir string) string {
+	if common, err := m.sh("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil && common != "" {
+		return filepath.Dir(common)
 	}
+	return dir
+}
+
+// spawnFresh: an agent for r (what: as the notes name it), on its first
+// prompt, env added (AGENT_PR, AGENT_CONTEXT): in its own worktree of the
+// clone home, at its default branch as on origin now (fetched first, see
+// git_fresh_default). Not deck's one job at a time (see work): its egg
+// tells it's on its way, other keys keep working meanwhile
+func (m *model) spawnFresh(r *board.Row, home, what, prompt string, env ...string) tea.Cmd {
 	m.spawnFor(r)
-	env := []string{"AGENT_DIR=" + home, "AGENT_PR=" + board.TicketKey(r.Ticket.ID),
-		"AGENT_CONTEXT=" + ticketContext(r, m.tickets[r.Ticket.ID])}
-	// Not deck's one job at a time (see work): its egg tells it's on its
-	// way, other keys keep working meanwhile
-	m.say("%s: fetching origin, then an agent on it", r.Ticket.ID)
-	sh, id, key, asked := m.sh, r.Ticket.ID, r.Key, m.now
+	env = append([]string{"AGENT_DIR=" + home}, env...)
+	m.say("%s: fetching origin, then an agent on it", what)
+	sh, key, asked := m.sh, r.Key, m.now
 	return func() tea.Msg {
 		unlock := lockClone(home)
 		at, err := sh("git_fresh_default", home)
 		unlock()
-		if err != nil {
-			return spawnMsg{key: key, at: asked, note: id + ": could not fetch origin: " + firstLine(err.Error())}
+		if err != nil || at == "" {
+			why := "no default branch"
+			if err != nil {
+				why = firstLine(err.Error())
+			}
+			return spawnMsg{key: key, at: asked, note: what + ": could not fetch origin: " + why}
 		}
-		return spawnMsg{key: key, at: asked, env: append(env, "AGENT_AT="+at), prompt: prompt, note: "An agent on " + id}
+		return spawnMsg{key: key, at: asked, env: append(env, "AGENT_AT="+at), prompt: prompt, note: "An agent on " + what}
 	}
 }
 

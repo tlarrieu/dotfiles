@@ -380,6 +380,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for _, log := range m.logs { // rendered in the old one
 			log.lines = nil
 		}
+		forgetRenders()
 	case refreshedMsg:
 		m.refreshing = false
 		if len(m.rerun) > 0 { // asked for meanwhile: now

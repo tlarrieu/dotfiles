@@ -239,7 +239,7 @@ func demoUnspawned(m *model) {
 // demoIssues: the demo issues' latest events, by id (one: still to fetch,
 // failing)
 func demoIssues(now time.Time) map[string]*issueEvent {
-	ev := &issueEvent{static: true}
+	ev := &issueEvent{fetched: fetched{static: true}}
 	ev.Tags.Environment, ev.Tags.Release = "production", "9f3c2a17be"
 	ev.Exceptions = append(ev.Exceptions, struct {
 		Type, Value string
@@ -250,8 +250,8 @@ func demoIssues(now time.Time) map[string]*issueEvent {
 		Type, Value string
 		Frames      []frame
 	}{"ArgumentError", "negative amount: -10.25", []frame{{"app/models/credit_note.rb", 22, "amount"}}})
-	late := &issueEvent{static: true, at: now, err: "Could not fetch its latest event from Sentry: timed out"}
-	timeout := &issueEvent{static: true} // no stack: the issue's file
+	late := &issueEvent{fetched: fetched{static: true, at: now, err: "Could not fetch its latest event from Sentry: timed out"}}
+	timeout := &issueEvent{fetched: fetched{static: true}} // no stack: the issue's file
 	timeout.Tags.Environment = "production"
 	return map[string]*issueEvent{"101": ev, "102": timeout, "103": late}
 }
@@ -259,7 +259,7 @@ func demoIssues(now time.Time) map[string]*issueEvent {
 // demoTickets: the demo tickets' details, by id (one: still to fetch,
 // failing)
 func demoTickets(now time.Time) map[string]*ticketDetail {
-	urgent := &ticketDetail{static: true}
+	urgent := &ticketDetail{fetched: fetched{static: true}}
 	urgent.Issue.Description = "Issuing a credit note for more than the invoice left raises `Money::RoundingError`.\n\n" +
 		"- reproduce it on a draft invoice\n- clamp the total, or refuse the note with a clear message"
 	urgent.Issue.Relations.BlockedBy = []relation{{"INV-30", "Credit notes: a total of their own"}}
@@ -268,11 +268,11 @@ func demoTickets(now time.Time) map[string]*ticketDetail {
 		Body      string
 		CreatedAt time.Time `json:"createdAt"`
 	}{struct{ Name string }{"Carol"}, "Two customers hit it this morning, see API-3F2.", now.Add(-40 * time.Minute)})
-	review := &ticketDetail{static: true}
+	review := &ticketDetail{fetched: fetched{static: true}}
 	review.Issue.Description = "Totals round half up, they should round half to even."
 	review.Issue.Attachments = []struct{ Title, URL string }{{"Round invoice totals half to even", "https://github.com/acme/api/pull/4127"}}
-	late := &ticketDetail{static: true, at: now, err: "Could not fetch it from Linear: timed out"}
-	sub := &ticketDetail{static: true}
+	late := &ticketDetail{fetched: fetched{static: true, at: now, err: "Could not fetch it from Linear: timed out"}}
+	sub := &ticketDetail{fetched: fetched{static: true}}
 	sub.Issue.Description = "Run the generated XML through the official schematron in CI."
 	return map[string]*ticketDetail{"INV-31": urgent, "INV-12": review, "INV-28": late, "INV-29": sub}
 }

@@ -154,7 +154,48 @@ func (m *model) filterPill() string {
 	}
 	inner := band.Render(gFilter+" ") + typed
 	inner += band.Render(strings.Repeat(" ", max(filterWidth-w(inner), 1)))
-	return bandCap.Render(gCapLeft) + inner + bandCap.Render(gCapRight)
+	return banded(inner)
+}
+
+// banded: s between the band's rounded ends (a pill: a section's header,
+// the filter, the active tab)
+func banded(s string) string { return bandCap.Render(gCapLeft) + s + bandCap.Render(gCapRight) }
+
+// tabPill: a tab's name, the active one on a pill (as a section's header),
+// the others a cell in on each side, so that none moves
+func tabPill(name string, on bool) string {
+	if on {
+		return banded(band.Bold(true).Render(name))
+	}
+	return " " + dim.Render(name) + " "
+}
+
+// agentContent: the Agent tab's lines: its agent's transcript, else why
+// none was started
+func (m *model) agentContent(r *board.Row, width int) []string {
+	if m.eggFor(r) == eggFailed {
+		return unspawnedTab(m.unspawnedWhy(r), width)
+	}
+	return m.agentTab(r.Session, r.Agent, width)
+}
+
+// paneBody: a detail pane, its tabs over its content, scrolled (see
+// m.scroll; the Agent tab's: up from its end) to fit height, clipped to
+// width
+func (m *model) paneBody(tabs, content []string, agent bool, width, height int) string {
+	room := max(height-2, 0)
+	m.scroll = min(m.scroll, max(len(content)-room, 0))
+	if agent {
+		end := len(content) - m.scroll
+		content = content[max(end-room, 0):end]
+	} else {
+		content = content[m.scroll:min(m.scroll+room, len(content))]
+	}
+	clip := lipgloss.NewStyle().MaxWidth(width)
+	for i := range content {
+		content[i] = clip.Render(content[i])
+	}
+	return strings.Join(tabs, "  ") + "\n\n" + strings.Join(content, "\n")
 }
 
 // viewBottom: the filter, as it's typed or kept (see filterPill), then
@@ -184,6 +225,8 @@ func (m *model) viewBottom() string {
 		right = red.Render("Could not reach Sentry: its last known issues")
 	case m.status.LinearStale:
 		right = red.Render("Could not reach Linear: its last known tickets")
+	case m.status.LinearOut != "":
+		right = red.Render("Linear not followed: " + m.status.LinearOut)
 	default:
 		right = dim.Render("updated " + board.Span(m.now.Sub(m.loadedAt), true, false) + " ago")
 	}
@@ -510,10 +553,19 @@ func (m *model) viewList(width int) string {
 		gap := strings.Repeat(" ", max(width-2-w(name)-w(count), 1))
 		title := band.Bold(true).Width(max(width-2, 1)).MaxWidth(max(width-2, 1)).Render(name + gap + count)
 		blockTop = len(lines)
-		lines = append(lines, bandCap.Render(gCapLeft)+title+bandCap.Render(gCapRight))
+		lines = append(lines, banded(title))
 		lines = append(lines, "") // room under it
-		// Plan's: in subsections, by its tickets' project (see board.order)
+		// Plan's: in subsections, by its tickets' project (see board.order),
+		// each with its count, the rows heading their unit there
 		project, started := "", false
+		counts := map[string]int{}
+		if g == board.Plan {
+			for _, r := range m.visible {
+				if r.Group == board.Plan && !r.Child {
+					counts[board.PlanProject(r)]++
+				}
+			}
+		}
 		for i, r := range m.visible {
 			if r.Group != g {
 				continue
@@ -526,7 +578,7 @@ func (m *model) viewList(width int) string {
 					if blockTop < 0 { // under its section's header: from it
 						blockTop = len(lines)
 					}
-					lines = append(lines, m.subsection(p, width))
+					lines = append(lines, subsection(p, counts[p], width))
 					project, started = p, true
 				}
 			}
@@ -571,13 +623,7 @@ func (m *model) viewList(width int) string {
 // subsection: a Plan subsection's header, its project's name (its count,
 // the rows heading their unit there, at the far right, in line with the
 // section's)
-func (m *model) subsection(project string, width int) string {
-	n := 0
-	for _, r := range m.visible {
-		if r.Group == board.Plan && !r.Child && board.PlanProject(r) == project {
-			n++
-		}
-	}
+func subsection(project string, n, width int) string {
 	if project == "" {
 		project = "No project"
 	}
@@ -626,21 +672,13 @@ func (m *model) viewDetail(width int) string {
 				count = fmt.Sprintf(" %d", max(d.FilesTotal, len(d.Files)))
 			}
 		}
-		// The active one on a pill, as a section's header (see viewList); the
-		// others a cell in on each side, so that none moves
-		if i == tab {
-			tabs = append(tabs, bandCap.Render(gCapLeft)+band.Bold(true).Render(name+count)+bandCap.Render(gCapRight))
-		} else {
-			tabs = append(tabs, " "+dim.Render(name+count)+" ")
-		}
+		tabs = append(tabs, tabPill(name+count, i == tab))
 	}
 
 	var content []string
 	switch {
-	case tab == tabAgent && m.eggFor(r) == eggFailed:
-		content = unspawnedTab(m.unspawnedWhy(r), inner)
 	case tab == tabAgent:
-		content = m.agentTab(r.Session, r.Agent, inner)
+		content = m.agentContent(r, inner)
 	case detailKey(r) == "":
 		content = []string{"", dim.Render("No pull request")}
 	case !fetched && d != nil && d.err != "":
@@ -654,19 +692,7 @@ func (m *model) viewDetail(width int) string {
 	case tab == tabFiles:
 		content = filesTab(d, inner)
 	}
-	room := max(h-2, 0)
-	m.scroll = min(m.scroll, max(len(content)-room, 0))
-	if tab == tabAgent { // at its end, scroll lines up from it
-		end := len(content) - m.scroll
-		content = content[max(end-room, 0):end]
-	} else {
-		content = content[m.scroll:min(m.scroll+room, len(content))]
-	}
-	clip := lipgloss.NewStyle().MaxWidth(inner)
-	for i := range content {
-		content[i] = clip.Render(content[i])
-	}
-	return box.Render(strings.Join(tabs, "  ") + "\n\n" + strings.Join(content, "\n"))
+	return box.Render(m.paneBody(tabs, content, tab == tabAgent, inner, h))
 }
 
 func wrap(s string, width int, style lipgloss.Style) []string {

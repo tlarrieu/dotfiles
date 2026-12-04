@@ -2,11 +2,27 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
+
+// mdCache: markdown's renders, by text, width and style (View renders
+// the same ones each frame: threads, tickets, comments), until the palette
+// switches (see forgetRenders) or it grows past mdCacheMax
+var mdCache = map[mdKey][]string{}
+
+type mdKey struct {
+	text, style string
+	width       int
+}
+
+const mdCacheMax = 512
+
+// forgetRenders: what was rendered in the old palette, forgotten
+func forgetRenders() { clear(mdCache) }
 
 // markdown: a comment's markdown (GitHub's), as lines width wide, in the
 // terminal's palette: emphasis, code (inline and fenced, suggestions as
@@ -14,6 +30,19 @@ import (
 // GitHub keeps them in comments. HTML: comments dropped, tags stripped.
 // Every style derives from base (dim, for a resolved thread)
 func markdown(s string, width int, base lipgloss.Style) []string {
+	key := mdKey{s, base.Render("x"), width} // the style, as it renders
+	lines, ok := mdCache[key]
+	if !ok {
+		if len(mdCache) >= mdCacheMax {
+			clear(mdCache)
+		}
+		lines = renderMarkdown(s, width, base)
+		mdCache[key] = lines
+	}
+	return slices.Clone(lines) // callers cut and append to theirs
+}
+
+func renderMarkdown(s string, width int, base lipgloss.Style) []string {
 	s = htmlComment.ReplaceAllString(s, "")
 	s = htmlBreak.ReplaceAllString(s, "\n")
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\t", "    ")

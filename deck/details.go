@@ -23,9 +23,47 @@ type detail struct {
 	Files      []file
 	FilesTotal int // all its changed files (Files: 100 at most)
 
-	at     time.Time // fetched then
-	err    string    // the last fetch's failure
-	static bool      // the demo's: never fetched
+	fetched
+}
+
+// fetched: how a pane's details (a pull request's, a Sentry issue's event,
+// a ticket's) came: when (zero: not yet, or failed only), the last fetch's
+// failure, never (static: the demo's)
+type fetched struct {
+	at     time.Time
+	err    string
+	static bool
+}
+
+// errRetry: how long a failure holds, before fetching again
+const errRetry = 15 * time.Second
+
+// toFetch: whether to fetch the details of key (f: what came of them, nil:
+// nothing yet) now: the pane open on them (not its Agent tab), not under
+// way, missing or older than fresh (failed: than errRetry)
+func (m *model) toFetch(key string, f *fetched, fresh time.Duration) bool {
+	if !m.detailOpen || m.shownTab() == tabAgent || m.fetching[key] {
+		return false
+	}
+	switch {
+	case f == nil:
+		return true
+	case f.static:
+		return false
+	case f.err != "":
+		return m.now.Sub(f.at) >= errRetry
+	}
+	return m.now.Sub(f.at) >= fresh
+}
+
+// failed: f, its fetch failed (why), now
+func (f *fetched) failed(why string, now time.Time) { f.err, f.at = why, now }
+
+// stale: f, to fetch again when shown (r), shown meanwhile
+func (f *fetched) stale() {
+	if !f.static && !f.at.IsZero() {
+		f.at = f.at.Add(-24 * time.Hour)
+	}
 }
 
 type check struct {
@@ -91,14 +129,12 @@ func (m *model) fetchDetails() tea.Cmd {
 		return m.fetchTicket(r)
 	}
 	key := detailKey(r)
-	if !m.detailOpen || m.shownTab() == tabAgent || key == "" || m.fetching[key] {
-		return nil
+	var f *fetched
+	if d := m.details[key]; d != nil {
+		f = &d.fetched
 	}
-	if d := m.details[key]; d != nil && (d.static || m.now.Sub(d.at) < detailsFresh && d.err == "") {
+	if key == "" || !m.toFetch(key, f, detailsFresh) {
 		return nil
-	}
-	if d := m.details[key]; d != nil && d.err != "" && m.now.Sub(d.at) < detailsFresh/4 {
-		return nil // failed lately: not at every tick
 	}
 	m.fetching[key] = true
 	pr := detailRow(r)
@@ -124,29 +160,24 @@ func (m *model) gotDetails(msg detailMsg) {
 			d = &detail{}
 			m.details[msg.key] = d
 		}
-		d.err, d.at = msg.err, m.now
+		d.failed(msg.err, m.now)
 		return
 	}
 	msg.d.at = m.now
 	m.details[msg.key] = msg.d
 }
 
-// staleDetails: the details fetched go stale (r): fetched again when shown
+// staleDetails: the details fetched go stale (r): fetched again when shown,
+// shown meanwhile
 func (m *model) staleDetails() {
 	for _, d := range m.details {
-		if !d.static {
-			d.at = time.Time{}
-		}
+		d.stale()
 	}
 	for _, ev := range m.issues {
-		if !ev.static {
-			ev.at = time.Time{}
-		}
+		ev.stale()
 	}
-	for _, d := range m.tickets { // stale, still shown while fetched again
-		if !d.static && !d.at.IsZero() {
-			d.at = m.now.Add(-ticketFresh)
-		}
+	for _, d := range m.tickets {
+		d.stale()
 	}
 }
 

@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -28,9 +27,7 @@ type issueEvent struct {
 		Frames      []frame // in my code, innermost first
 	}
 
-	at     time.Time
-	err    string
-	static bool // the demo's: never fetched
+	fetched
 }
 
 type frame struct {
@@ -53,12 +50,12 @@ type issueMsg struct {
 // shows it and it's missing or stale (nil otherwise)
 func (m *model) fetchIssue(r *board.Row) tea.Cmd {
 	id := r.Issue.ID
-	key := "sentry:" + id
-	if !m.detailOpen || m.fetching[key] {
-		return nil
+	key := board.IssueKey(id)
+	var f *fetched
+	if ev := m.issues[id]; ev != nil {
+		f = &ev.fetched
 	}
-	if ev := m.issues[id]; ev != nil && (ev.static || m.now.Sub(ev.at) < issueFresh && ev.err == "" ||
-		ev.err != "" && m.now.Sub(ev.at) < detailsFresh/4) {
+	if !m.toFetch(key, f, issueFresh) {
 		return nil
 	}
 	m.fetching[key] = true
@@ -77,14 +74,14 @@ func (m *model) fetchIssue(r *board.Row) tea.Cmd {
 }
 
 func (m *model) gotIssue(msg issueMsg) {
-	delete(m.fetching, "sentry:"+msg.id)
+	delete(m.fetching, board.IssueKey(msg.id))
 	if msg.err != "" {
 		ev := m.issues[msg.id]
 		if ev == nil {
 			ev = &issueEvent{}
 			m.issues[msg.id] = ev
 		}
-		ev.err, ev.at = msg.err, m.now
+		ev.failed(msg.err, m.now)
 		return
 	}
 	msg.ev.at = m.now
@@ -95,7 +92,9 @@ func (m *model) gotIssue(msg issueMsg) {
 // its agent's (see agentTab) once one is on it, on pills as the others'
 // (see viewDetail)
 func (m *model) issuePane(r *board.Row, width, height int) string {
-	return m.pane(r, "Issue", issueTab(r, m.issues[r.Issue.ID], width, m.now, m.spin.View()), width, height)
+	return m.pane(r, "Issue", func() []string {
+		return issueTab(r, m.issues[r.Issue.ID], width, m.now, m.spin.View())
+	}, width, height)
 }
 
 // issueFrames: the frames shown, at most (the others counted)
@@ -295,19 +294,15 @@ func (m *model) issueHome(r *board.Row) string {
 		m.say("No clone of %s here for an agent to work in (o: its page on Sentry)", r.Issue.Project)
 		return ""
 	}
-	home := r.Home
-	if common, err := m.sh("git", "-C", home, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil && common != "" {
-		home = filepath.Dir(common) // its main clone (a worktree's)
-	}
-	return home
+	return m.mainClone(r.Home)
 }
 
 // spawnOnIssue: an agent on the issue, on its first prompt, told about it
-// (see issueContext), on its row (see board.IssueKey)
-func (m *model) spawnOnIssue(r *board.Row, home, prompt string) {
-	m.run([]string{"AGENT_DIR=" + home, "AGENT_PR=" + board.IssueKey(r.Issue.ID),
-		"AGENT_CONTEXT=" + issueContext(r, m.issues[r.Issue.ID])}, "agent-spawn", prompt)
-	m.spawnFor(r)
+// (see issueContext), on its row (see board.IssueKey), fresh (see
+// spawnFresh: not wherever my checkout happens to be)
+func (m *model) spawnOnIssue(r *board.Row, home, prompt string) tea.Cmd {
+	return m.spawnFresh(r, home, r.Issue.Short, prompt, "AGENT_PR="+board.IssueKey(r.Issue.ID),
+		"AGENT_CONTEXT="+issueContext(r, m.issues[r.Issue.ID]))
 }
 
 // investigate (f, on an issue): an agent finding out what it is, whose it
@@ -318,8 +313,7 @@ func (m *model) investigate(r *board.Row) tea.Cmd {
 		return nil
 	}
 	if home := m.issueHome(r); home != "" {
-		m.spawnOnIssue(r, home, investigation(r.Issue, r.URL))
-		m.say("An agent investigating %s", r.Issue.Short)
+		return m.spawnOnIssue(r, home, investigation(r.Issue, r.URL))
 	}
 	return nil
 }
@@ -332,9 +326,7 @@ func (m *model) promptIssue(r *board.Row) tea.Cmd {
 		return nil
 	}
 	return m.openAsk("First prompt for an agent on "+r.Issue.Short, home, func(text string) tea.Cmd {
-		m.spawnOnIssue(r, home, text)
-		m.say("An agent on %s, on your prompt", r.Issue.Short)
-		return nil
+		return m.spawnOnIssue(r, home, text)
 	})
 }
 
