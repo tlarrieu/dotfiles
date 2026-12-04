@@ -6,11 +6,11 @@
 local soon = 2 * 24 * 3600
 
 ---@param due string YYYY-MM-DD, or - for none
----@return integer? seconds left until its end of day (nil: no due date)
+---@return integer? seconds left until it, its day's start (as deck counts: nil, no due date)
 local function left(due)
   local y, m, d = due:match('^(%d+)-(%d+)-(%d+)$')
   if not y then return nil end
-  return os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 23, min = 59 }) - os.time()
+  return os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 0 }) - os.time()
 end
 
 return require('widgets.counter').make({
