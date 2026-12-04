@@ -23,8 +23,9 @@ type Ticket struct {
 	Started     time.Time
 	Cycle       string            // yes: in its team's current one, no; "": its team has none
 	PRs         map[string]string // the pull requests attached (owner/repo#number): their state, OPEN, MERGED, CLOSED
-	Done, Subs  int               // its sub-issues done, all of them (whoever's, the canceled ones aside)
+	Done, Subs  int               // its sub-issues done (canceled, duplicate ones too), all of them (whoever's)
 	Mine        int               // its sub-issues assigned to me, open (under it, or under the work naming them)
+	Unassigned  bool              // no one's: an open sub-issue of one listed, listed too (see linear-issues)
 }
 
 // Shipped: whether all the pull requests attached to t are done with, one
@@ -86,7 +87,7 @@ func (b *builder) tickets() {
 	var roots []source.Record
 	for _, rec := range b.in.Tickets {
 		id, parent := strings.ToUpper(rec.Get("id")), strings.ToUpper(dash(rec.Get("parent")))
-		if known[parent] {
+		if known[parent] && rec.Get("assignee") != "none" {
 			mine[parent]++
 		}
 		if _, worked := under[id]; !worked && known[parent] && parent != id {
@@ -127,7 +128,8 @@ func (b *builder) tickets() {
 // urgent, due within two days (or overdue), in triage, in the current
 // cycle and not started, started (not in review) with no work on it: no
 // branch nor pull request naming it, no agent; or shipped, all its pull
-// requests merged (or closed): to mark done. An agent on it in its own
+// requests merged (or closed): to mark done. No one's: never, but for its
+// agent. An agent on it in its own
 // worktree: on the row (see issue)
 func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
 	t := &Ticket{ID: rec.Get("id"), Title: dash(rec.Get("title")), State: dash(rec.Get("state")), Type: rec.Get("type"),
@@ -140,7 +142,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	if l := dash(rec.Get("labels")); l != "" {
 		t.Labels = strings.Split(l, ",")
 	}
-	t.Mine = mine
+	t.Mine, t.Unassigned = mine, rec.Get("assignee") == "none"
 	if d, n, ok := strings.Cut(rec.Get("subs"), "/"); ok {
 		t.Done, t.Subs = num(d), num(n)
 	}
@@ -172,6 +174,9 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
 	r.NeedsMe = needsMe(b.best[key], ifs(t.Priority == 1 || soon || waiting || idle || t.Type == "triage" || t.Shipped(), "ticket"))
+	if t.Unassigned { // no one's: in italics, needing me only for an agent on it
+		r.NeedsMe, r.Italic = needsMe(b.best[key]), true
+	}
 	label := ""
 	if parent >= 0 {
 		p := b.rows[parent]
@@ -181,7 +186,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 		}
 	}
 	// Its state's name plain (Todo's: not :todo, needing me), its type a tag
-	tagged(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
+	tagged(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(t.Unassigned, ":unassigned"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
 	at := len(b.rows)
 	b.addUnder(r, parent)
 	for _, w := range places { // its other agents' worktrees: under it

@@ -165,9 +165,6 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		}
 	}
 	out = append(out, strings.Join(head, sep))
-	if t.Shipped() {
-		out = append(out, magenta.Render(gMerged+" all its pull requests merged: done?"))
-	}
 
 	var where []span
 	add := func(parts ...span) {
@@ -207,6 +204,9 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	if len(where) > 0 {
 		fact(where...)
 	}
+	if t.Unassigned {
+		fact(val("assigned to no one"))
+	}
 	if t.Subs > 0 {
 		parts := []span{lab("sub-issues "), val(fmt.Sprintf("%d of %d done", t.Done, t.Subs))}
 		if t.Mine > 0 {
@@ -236,12 +236,12 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 			}
 		}
 		for _, a := range d.Issue.Attachments {
-			if ref, n := pullRef(a.URL); n != "" {
-				parts := []span{lab("pull request "), val("#" + n)}
+			if ref, n := pullRef(a.URL); n != "" { // a line each, its title cut to fit
+				line := dim.Render("PR ") + "#" + n
 				if state, ok := t.PRs[ref]; ok && state != "UNKNOWN" {
-					parts = append(parts, span{" " + strings.ToLower(state), prStateStyle(state)})
+					line += " " + prStateStyle(state).Render(strings.ToLower(state))
 				}
-				fact(append(parts, lab(" "+a.Title))...)
+				out = append(out, line+" "+dim.Render(cut(a.Title, max(width-w(line)-1, 1))))
 			}
 		}
 	}

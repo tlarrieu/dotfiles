@@ -33,7 +33,7 @@ func TestTicketTab(t *testing.T) {
 	}
 	// Its pull request attached; one failing to fetch: why
 	pickKey(t, m, "linear:INV-12")
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "pull request #4127 open") || !strings.Contains(view, "in review") {
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "PR #4127 open") || !strings.Contains(view, "in review") {
 		t.Errorf("INV-12:\n%s", view)
 	}
 	pickKey(t, m, "linear:INV-28")
@@ -123,8 +123,8 @@ func TestTicketKeys(t *testing.T) {
 	}
 }
 
-// A ticket whose pull requests all merged: marked, on its row and atop its
-// pane, needing me (to mark it done)
+// A ticket whose pull requests all merged: marked on its row, needing me
+// (to mark it done)
 func TestShippedTicket(t *testing.T) {
 	m, _ := demoModel(t)
 	r := m.rows[0]
@@ -137,7 +137,7 @@ func TestShippedTicket(t *testing.T) {
 	pickKey(t, m, "linear:INV-28")
 	press(m, "tab")
 	view := ansi.Strip(m.View())
-	if !strings.Contains(view, "all its pull requests merged: done?") || !strings.Contains(view, gMerged) {
+	if !strings.Contains(view, gMerged) {
 		t.Errorf("not marked shipped:\n%s", view)
 	}
 }

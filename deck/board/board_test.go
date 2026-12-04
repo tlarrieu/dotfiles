@@ -282,7 +282,7 @@ func TestLinkedIssues(t *testing.T) {
 	}
 }
 
-const ticketHeader = "updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs"
+const ticketHeader = "updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee"
 
 // Linear tickets: in Plan, but those my branches name (any case), under
 // their row; needing me when urgent, due soon, or waiting in the cycle; an
@@ -391,14 +391,15 @@ func TestSubIssues(t *testing.T) {
 			ticket("1799999800", "X-1", "backlog", "-", "-"),
 			ticket("1799999700", "P-2", "triage", "P-1", "0/1"),
 			ticket("1799999600", "P-1", "backlog", "-", "2/5"),
-			ticket("1799999500", "P-4", "unstarted", "P-1", "-"))})
+			ticket("1799999500", "P-4", "unstarted", "P-1", "-"),
+			ticket("1799999400", "P-5", "triage", "P-1", "-")+"\tnone")}) // no one's
 	var got []string
 	byKey := map[string]*Row{}
 	for _, r := range rows {
 		got = append(got, r.Key)
 		byKey[r.Key] = r
 	}
-	want := "linear:P-1 linear:P-2 linear:P-3 linear:X-1 pr:o/api#10 linear:P-4"
+	want := "linear:P-1 linear:P-2 linear:P-3 linear:P-5 linear:X-1 pr:o/api#10 linear:P-4"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("order: %s, want %s", strings.Join(got, " "), want)
 	}
@@ -411,6 +412,12 @@ func TestSubIssues(t *testing.T) {
 	}
 	if !p3.Child || p3.Parent != p2 || PlanProject(p3) != "Proj" {
 		t.Errorf("its sub-issue: %+v", p3)
+	}
+	// No one's: under its parent, in italics, never needing me (in
+	// triage though), not counted as mine
+	if p5 := byKey["linear:P-5"]; p5.Parent != p1 || !p5.Italic || p5.NeedsMe || !p5.Ticket.Unassigned ||
+		!strings.Contains(p5.Search, ":unassigned") {
+		t.Errorf("no one's: %+v", p5)
 	}
 	if p4 := byKey["linear:P-4"]; p4.Parent != byKey["pr:o/api#10"] {
 		t.Errorf("named by a branch: %+v", p4)
