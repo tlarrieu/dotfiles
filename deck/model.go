@@ -84,6 +84,8 @@ type model struct {
 	// (see checklog.go)
 	jobLogs     map[string][]logLine
 	readingLogs map[string]bool
+	// Sentry issues' latest events, by issue id (see issue.go)
+	issues map[string]*issueEvent
 
 	unspawned     map[string]string
 	readUnspawned func() map[string]string
@@ -125,7 +127,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 			spinner.WithStyle(blue)),
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
-		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{},
+		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
 		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
@@ -247,6 +249,15 @@ func (m *model) setTab(t int) {
 // stepTab: the tab d after the one shown, past a hidden Agent tab (see
 // shownTab)
 func (m *model) stepTab(d int) {
+	// A Sentry issue's: its Agent tab, its Issue tab (any other)
+	if r := m.selected(); r != nil && r.Issue != nil {
+		if m.shownTab() == tabAgent {
+			m.setTab(tabChecks)
+		} else if m.agentTabShown(r) {
+			m.setTab(tabAgent)
+		}
+		return
+	}
 	t := m.shownTab()
 	for {
 		t = (t + d + tabCount) % tabCount
@@ -287,6 +298,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.fetchLogs(msg.key)
 	case logsMsg:
 		m.gotLogs(msg)
+	case issueMsg:
+		m.gotIssue(msg)
 	case imageMsg:
 		if m.ask != nil {
 			m.ask.addImage(msg.path)
@@ -463,7 +476,7 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.refreshing = true
 		m.staleDetails()
-		return m, tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work"), m.fetchDetails())
+		return m, tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues"), m.fetchDetails())
 	default:
 		if r := m.selected(); r != nil && m.working == "" {
 			return m, m.action(k, r)

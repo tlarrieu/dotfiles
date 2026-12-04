@@ -39,7 +39,7 @@ func demoModel(t *testing.T) (*model, *stubs) {
 	t.Helper()
 	rows, details := demoRows(time.Now())
 	m := newModel(rows, board.Status{}, "")
-	m.details, m.logs, m.where = details, demoLogs(), nil
+	m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(time.Now())
 	demoUnspawned(m)
 	s := &stubs{replies: map[string]string{}, shown: map[string]bool{}, exited: make(chan struct{})}
 	close(s.exited)

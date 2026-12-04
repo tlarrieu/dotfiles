@@ -159,7 +159,7 @@ func (m *model) push(r *board.Row) tea.Cmd {
 // agent_stop), its window goes with it
 func (m *model) stop(r *board.Row) tea.Cmd {
 	if r.Session == "" && m.eggFor(r) == eggFailed { // why one wasn't started: dismissed
-		if err := m.dismiss(r.Repo + "#" + itoa(r.Number)); err != nil {
+		if err := m.dismiss(unspawnedKey(r)); err != nil {
 			m.warn("Not dismissed: %v", err)
 			return nil
 		}
@@ -208,6 +208,9 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 		at = []string{"--in", r.At}
 	}
 	session := r.Session
+	if session == "" && r.Issue != nil {
+		return m.promptIssue(r)
+	}
 	// Checked out: there; else the agent on it, wherever it works
 	if session == "" && task != "" && r.At == "" {
 		session, _ = m.sh("pr_agent", pr)

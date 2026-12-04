@@ -1,0 +1,135 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+// The Issue tab: where it was raised first (its file, plain), the frames
+// leading there, its causes, then how often, where, whose
+func TestIssueTab(t *testing.T) {
+	m, _ := demoModel(t)
+	pick(t, m, "API-3F2")
+	press(m, "tab", "2")
+	view := ansi.Strip(m.View())
+	for _, want := range []string{"Issue", "regressed", "RoundingError", "cannot round a negative total",
+		"app/models/money.rb:31", "in round", "app/models/invoice.rb:58", "Caused by ArgumentError: negative amount",
+		"42 events today, 310 in all, 7 users", "production, release 9f3c2a1, unhandled", "assigned to you"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("no %q in:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "Checks") {
+		t.Error("a pull request's tabs on an issue")
+	}
+	// Its event, failing: the issue's own file, then why
+	pick(t, m, "API-2Z1")
+	view = ansi.Strip(m.View())
+	for _, want := range []string{"app/jobs/payouts_job.rb", "in perform", "timed out", "assigned to payments"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("no %q in:\n%s", want, view)
+		}
+	}
+}
+
+// An issue's event, fetched as the pane opens on it, once (r: again)
+func TestFetchIssue(t *testing.T) {
+	m, s := demoModel(t)
+	delete(m.issues, "101")
+	s.replies["sentry_issue_event"] = `{"date":"2026-12-04T11:24:28Z","tags":{"release":"155dd90dc9","environment":"production"},` +
+		`"exceptions":[{"type":"Money::RoundingError","value":"cannot round","frames":[{"file":"app/models/money.rb","line":7,"function":"round"}]}]}`
+	pick(t, m, "API-3F2")
+	press(m, "tab", "2")
+	if s.last(s.called) != "sentry_issue_event 101" {
+		t.Fatalf("called: %q", s.called)
+	}
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "app/models/money.rb:7") || !strings.Contains(view, "release 155dd90") {
+		t.Errorf("event not shown:\n%s", view)
+	}
+	press(m, "j", "k")
+	if n := strings.Count(strings.Join(s.called, "\n"), "sentry_issue_event 101"); n != 1 {
+		t.Errorf("fetched %d times", n)
+	}
+	press(m, "r")
+	if n := strings.Count(strings.Join(s.called, "\n"), "sentry_issue_event 101"); n != 2 {
+		t.Errorf("r: fetched %d times", n)
+	}
+	if !strings.Contains(s.last(s.reran), "sentry-issues") {
+		t.Errorf("r reran %q", s.reran)
+	}
+}
+
+// On an issue with no agent: o opens its page, enter tells; f starts an
+// agent investigating it, s one on my prompt: in its project's clone, told
+// about it, on its row (AGENT_PR)
+func TestIssueKeys(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "API-3D9")
+	s.shown["https://acme.sentry.io/issues/102/"] = true // a window on it: focused
+	press(m, "o")
+	if s.last(s.focused) != "https://acme.sentry.io/issues/102/" {
+		t.Errorf("o: %q", s.focused)
+	}
+	press(m, "enter")
+	if len(s.ran) > 0 || !strings.Contains(m.note, "No agent on it") {
+		t.Errorf("enter: ran %q, said %q", s.ran, m.note)
+	}
+	press(m, "f")
+	if len(s.ran) > 0 || !strings.Contains(m.note, "No clone of api") {
+		t.Errorf("f, no clone: ran %q, said %q", s.ran, m.note)
+	}
+	dir := t.TempDir()
+	m.selected().Home = dir
+	s.replies["git"] = "!not a repository"
+	press(m, "f")
+	env := "AGENT_DIR=" + dir + " AGENT_PR=sentry:102 AGENT_CONTEXT=You work on the Sentry issue API-3D9 " +
+		"(https://acme.sentry.io/issues/102/), of the api project: Faraday::TimeoutError: Net::ReadTimeout"
+	got := s.last(s.ran)
+	if !strings.HasPrefix(got, env) || !strings.Contains(got, "It is raised in app/services/rates.rb (fetch).") ||
+		!strings.Contains(got, " agent-spawn Investigate the Sentry issue API-3D9 (https://acme.sentry.io/issues/102/): "+
+			"TimeoutError: Net::ReadTimeout with #<TCPSocket:(closed)>, raised in app/services/rates.rb (Sidekiq/ExchangeRatesJob).") {
+		t.Errorf("f: %q", got)
+	}
+	if m.eggFor(m.selected()) != eggSpawning {
+		t.Error("no egg on its way")
+	}
+	press(m, "s")
+	if m.ask == nil {
+		t.Fatal("s: no prompt asked")
+	}
+	typed(m, "why now?")
+	press(m, "enter")
+	if got := s.last(s.ran); !strings.HasPrefix(got, env) || !strings.HasSuffix(got, " agent-spawn why now?") {
+		t.Errorf("s: %q", got)
+	}
+}
+
+// An issue with its agent: enter jumps to it, f says so; its pane shows
+// its Agent tab, and its Issue tab
+func TestIssueAgent(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "API-3F2")
+	press(m, "enter")
+	if s.last(s.ran) != "agent-jump 3" {
+		t.Errorf("enter: %q", s.ran)
+	}
+	press(m, "f")
+	if len(s.ran) != 1 || !strings.Contains(m.note, "already") {
+		t.Errorf("f: ran %q, said %q", s.ran, m.note)
+	}
+	press(m, "1")
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "Agent") || !strings.Contains(view, "Investigate the Sentry issue API-3F2") {
+		t.Errorf("no Agent tab:\n%s", view)
+	}
+	press(m, "l")
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "app/models/money.rb:31") {
+		t.Errorf("l: no Issue tab:\n%s", view)
+	}
+	press(m, "l")
+	if m.shownTab() != tabAgent {
+		t.Errorf("l again: tab %d", m.shownTab())
+	}
+}

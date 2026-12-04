@@ -1,11 +1,11 @@
 // deck: my agents, local work and pull requests (mine, and those waiting
-// on my review), live. Its rows come from the trackers (merge-queue,
-// review-queue, local-work) and agent-list, and reload as their caches
-// change (see board and watch)
+// on my review), and the Sentry issues I follow, live. Its rows come from
+// the trackers (merge-queue, review-queue, local-work, sentry-issues) and
+// agent-list, and reload as their caches change (see board and watch)
 //
 // Usage: deck [--filter <words>] [--demo]
 //
-//	deck --snapshot 160x40 [--detail agent|checks|threads|files] [--cursor n] [--color]
+//	deck --snapshot 160x40 [--detail agent|checks|threads|files|issue] [--cursor n] [--color]
 //	(prints one frame and exits: no terminal needed)
 package main
 
@@ -36,7 +36,7 @@ func main() {
 	if *demo {
 		rows, details := demoRows(time.Now())
 		m = newModel(rows, board.Status{}, *filter)
-		m.details, m.logs, m.where = details, demoLogs(), nil
+		m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(time.Now())
 		demoUnspawned(m)
 	} else {
 		rows, st := board.Load()

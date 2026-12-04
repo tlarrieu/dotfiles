@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"time"
 
 	"deck/board"
@@ -25,6 +26,12 @@ func checks(states ...string) []check {
 
 func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	// A Sentry issue's row, as board makes them
+	issue := func(is *board.Issue, last time.Time, needsMe bool) *board.Row {
+		return &board.Row{Key: "sentry:" + is.ID, Group: board.Errors, Stage: board.StIssue, Project: is.Short,
+			Title: board.IssueTitle(is), Author: is.Short, CI: strings.ToUpper(is.Level), Review: strings.ToUpper(is.Substatus), Since: last,
+			URL: "https://acme.sentry.io/issues/" + is.ID + "/", Home: "/c/api", Issue: is, NeedsMe: needsMe, Faded: !needsMe}
+	}
 	pr := func(r *board.Row) *board.Row {
 		r.Key, r.Sized = "pr:"+r.Repo+"#"+itoa(r.Number), true
 		r.URL = "https://github.com/" + r.Repo + "/pull/" + itoa(r.Number)
@@ -67,10 +74,24 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 		pr(&board.Row{Group: board.Review, Stage: board.StTeam, Repo: "acme/api", Number: 4111,
 			Title: "Add an index on payments.reference", Author: "dave", CI: "SUCCESS", Review: "REVIEW_TEAM",
 			Add: 8, Del: 0, Since: ago(2 * time.Hour), Faded: true, Task: "review"}),
+		issue(&board.Issue{ID: "101", Short: "API-3F2", Level: "error", Substatus: "regressed", Priority: "high",
+			Type: "Money::RoundingError", Message: "cannot round a negative total (Money::RoundingError)",
+			Culprit: "InvoicesController#show", File: "app/models/money.rb", Func: "round", Assignee: "me",
+			Project: "api", Events: 310, Day: 42, Users: 7, First: ago(9 * 24 * time.Hour), Unhandled: true},
+			ago(3*time.Minute), true),
+		issue(&board.Issue{ID: "102", Short: "API-3D9", Level: "warning", Substatus: "new", Priority: "medium",
+			Type: "Faraday::TimeoutError", Message: "Net::ReadTimeout with #<TCPSocket:(closed)>",
+			Culprit: "Sidekiq/ExchangeRatesJob", File: "app/services/rates.rb", Func: "fetch", Assignee: "me",
+			Project: "api", Events: 4, Day: 4, First: ago(5 * time.Hour)}, ago(50*time.Minute), true),
+		issue(&board.Issue{ID: "103", Short: "API-2Z1", Level: "error", Substatus: "escalating", Priority: "high",
+			Type: "Stripe::RateLimitError", Message: "Too many requests made to the API too quickly",
+			Culprit: "Sidekiq/PayoutsJob", File: "app/jobs/payouts_job.rb", Func: "perform", Assignee: "payments",
+			Project: "api", Events: 1200, Day: 800, First: ago(30 * 24 * time.Hour)}, ago(time.Minute), false),
 	}
 	for _, r := range rows {
 		r.Search = lower(r.Label() + " " + r.Repo + " " + r.Title + " " + r.Author + " " + r.Project + " " +
-			map[board.Group]string{board.Mine: ":mine", board.Iterate: ":mine", board.Review: ":review", board.Shipping: ":mine :shipping"}[r.Group] +
+			map[board.Group]string{board.Mine: ":mine", board.Iterate: ":mine", board.Review: ":review", board.Shipping: ":mine :shipping",
+				board.Errors: ":sentry"}[r.Group] +
 			map[bool]string{true: " :todo"}[r.NeedsMe])
 	}
 	details := map[string]*detail{
@@ -87,6 +108,11 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Files:  []file{{Path: "app/services/rates.rb", Add: 60, Del: 20}, {Path: "spec/services/rates_spec.rb", Add: 36, Del: 0}}},
 	}
 	rows[2].Parent = rows[1] // api-4: a checkout of #4127
+	for _, r := range rows { // API-3F2: its agent on it
+		if r.Key == "sentry:101" {
+			r.Session, r.Agent, r.Tended = "3", "done", true
+		}
+	}
 
 	// The others': made up from their rows, for each tab to show something
 	for i, r := range rows {
@@ -151,6 +177,26 @@ func demoUnspawned(m *model) {
 	m.unspawned = whys
 }
 
+// demoIssues: the demo issues' latest events, by id (one: still to fetch,
+// failing)
+func demoIssues(now time.Time) map[string]*issueEvent {
+	ev := &issueEvent{Date: now.Add(-3 * time.Minute), static: true}
+	ev.Tags.Environment, ev.Tags.Release, ev.Tags.Handled = "production", "9f3c2a17be", "no"
+	ev.Exceptions = append(ev.Exceptions, struct {
+		Type, Value string
+		Frames      []frame
+	}{"Money::RoundingError", "cannot round a negative total", []frame{
+		{"app/models/money.rb", 31, "round"}, {"app/models/invoice.rb", 58, "total"},
+		{"app/controllers/invoices_controller.rb", 12, "show"}}}, struct {
+		Type, Value string
+		Frames      []frame
+	}{"ArgumentError", "negative amount: -10.25", []frame{{"app/models/credit_note.rb", 22, "amount"}}})
+	late := &issueEvent{static: true, at: now, err: "Could not fetch its latest event from Sentry: timed out"}
+	timeout := &issueEvent{Date: now.Add(-50 * time.Minute), static: true} // no stack: the issue's file
+	timeout.Tags.Environment = "production"
+	return map[string]*issueEvent{"101": ev, "102": timeout, "103": late}
+}
+
 // The demo agents' transcripts, by session
 func demoLogs() map[string]*agentLog {
 	t := func(kind transcript.Kind, name, text string, lines int) transcript.Entry {
@@ -166,6 +212,13 @@ func demoLogs() map[string]*agentLog {
 			t(transcript.Text, "", "It waits on the payment iframe with a **fixed sleep**: under load the iframe loads later.\n\n"+
 				"| Option | Cost |\n|---|---|\n| Wait on `ready` | a helper |\n| Retry the spec | hides it |\n\n"+
 				"Should I replace the sleep with a wait on the iframe's ready event, or retry the spec?", 0),
+		}},
+		"3": {static: true, entries: []transcript.Entry{
+			t(transcript.Prompt, "", "Investigate the Sentry issue API-3F2 (https://acme.sentry.io/issues/101/): RoundingError: cannot round a negative total", 0),
+			t(transcript.Tool, "Read", "app/models/money.rb", 0),
+			t(transcript.Result, "", "    31\t    raise RoundingError, \"cannot round a negative total\" if negative?", 80),
+			t(transcript.Text, "", "Credit notes make totals negative since **#4090** (deployed 4h ago): `Money#round` never expected one. "+
+				"It's ours (`app/models/money.rb`). Fix: round the absolute value, keep the sign. Shall I?", 0),
 		}},
 		"2": {static: true, entries: []transcript.Entry{
 			t(transcript.Prompt, "", "/fix acme/api#4127", 0),

@@ -85,6 +85,9 @@ func detailKey(r *board.Row) string {
 // pane shows one of their tabs and they're missing or stale (nil otherwise)
 func (m *model) fetchDetails() tea.Cmd {
 	r := m.selected()
+	if r != nil && r.Issue != nil { // a Sentry issue's, instead
+		return m.fetchIssue(r)
+	}
 	key := detailKey(r)
 	if !m.detailOpen || m.shownTab() == tabAgent || key == "" || m.fetching[key] {
 		return nil
@@ -131,6 +134,11 @@ func (m *model) staleDetails() {
 	for _, d := range m.details {
 		if !d.static {
 			d.at = time.Time{}
+		}
+	}
+	for _, ev := range m.issues {
+		if !ev.static {
+			ev.at = time.Time{}
 		}
 	}
 }

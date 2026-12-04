@@ -180,6 +180,8 @@ func (m *model) viewBottom() string {
 		right = red.Render(m.status.Failed + " failed")
 	case m.status.Stale:
 		right = red.Render("Could not reach GitHub: the last known state")
+	case m.status.SentryStale:
+		right = red.Render("Could not reach Sentry: its last known issues")
 	default:
 		right = dim.Render("updated " + board.Span(m.now.Sub(m.loadedAt), true, false) + " ago")
 	}
@@ -216,10 +218,10 @@ var keyGroups = []struct {
 	{"Details", [][2]string{{"tab", "show, hide them"}, {"h/l", "previous, next tab"}, {"1-4", "a tab"},
 		{"ctrl+d/u J/K", "scroll down, up"}}},
 	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
-		{"f", "an agent to fix or review it"}, {"s", "prompt its agent, or a new one"},
+		{"f", "an agent to fix, review or investigate it"}, {"s", "prompt its agent, or a new one"},
 		{"m", "merge queue: in, out"}, {"M", "its merge queue, in the browser"}, {"p", "push its branch"},
 		{"x", "close its agent (one not started: dismiss why)"}}},
-	{"deck", [][2]string{{"S", "a new agent, in the current project"}, {"r", "refresh from GitHub"}, {"?", "this page"}, {"esc", "back"}, {"q", "quit"}}},
+	{"deck", [][2]string{{"S", "a new agent, in the current project"}, {"r", "refresh from GitHub and Sentry"}, {"?", "this page"}, {"esc", "back"}, {"q", "quit"}}},
 }
 
 // viewHelp: the keys, the groups in columns as wide as fits, the keys
@@ -282,7 +284,7 @@ func (m *model) measure() columns {
 	for _, r := range m.visible {
 		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r))))
 		switch {
-		case r.Number != 0:
+		case r.Number != 0 || r.Issue != nil:
 			c.lead = max(c.lead, statusW)
 		case !r.Child:
 			c.lead = max(c.lead, w(r.Project))
@@ -293,7 +295,7 @@ func (m *model) measure() columns {
 }
 
 // statusW: a pull request's CI and review faces, a cell apart (where its
-// row's project would be, see row)
+// row's project would be, see row); a Sentry issue's level and substatus
 const statusW = 5
 
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
@@ -327,6 +329,15 @@ func indicators(r *board.Row, fade bool, e egg) string {
 			s = dim
 		}
 		out = append(out, paint(s, fmt.Sprintf("%s %d", gChangesLocal, r.Changed)))
+	}
+	// A Sentry issue's events today, and the users it hit
+	if is := r.Issue; is != nil {
+		if is.Day > 0 {
+			out = append(out, paint(dim, fmt.Sprintf("%s %d", gEvents, is.Day)))
+		}
+		if is.Users > 0 {
+			out = append(out, paint(dim, fmt.Sprintf("%s %d", gUsers, is.Users)))
+		}
 	}
 	// The agent's face, by its state, last (one on its way: an egg; one not
 	// started: a red one)
@@ -389,7 +400,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	switch {
 	case r.Child:
 		num = padLeft(paint(dim, "└"), c.lead)
-	case r.Number != 0:
+	case r.Number != 0 || r.Issue != nil:
 		num = pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead)
 	default:
 		num = pad(paint(dim, r.Project), c.lead)
@@ -431,9 +442,11 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	return left + pad(pin+paint(ts, cut(title, titleW-w(pin)-w(by)))+by, titleW) + right
 }
 
-var groupNames = map[board.Group]string{board.Mine: "Build", board.Iterate: "Iterate", board.Review: "Review", board.Shipping: "Deploy"}
+var groupNames = map[board.Group]string{board.Mine: "Build", board.Iterate: "Iterate", board.Review: "Review",
+	board.Shipping: "Deploy", board.Errors: "Triage"}
 
-var groupGlyphs = map[board.Group]string{board.Mine: gBuild, board.Iterate: gIterate, board.Review: gReview, board.Shipping: gDeploy}
+var groupGlyphs = map[board.Group]string{board.Mine: gBuild, board.Iterate: gIterate, board.Review: gReview,
+	board.Shipping: gDeploy, board.Errors: gTriage}
 
 func (m *model) viewList(width int) string {
 	h := m.listHeight()
@@ -443,7 +456,7 @@ func (m *model) viewList(width int) string {
 	// The sections holding rows (empty ones hidden): their header across
 	// the list, then their rows (the visible ones come grouped, see
 	// refilter). With none at all: why
-	for _, g := range []board.Group{board.Mine, board.Iterate, board.Review, board.Shipping} {
+	for _, g := range []board.Group{board.Mine, board.Iterate, board.Review, board.Shipping, board.Errors} {
 		n := 0
 		for _, r := range m.visible {
 			if r.Group == g && !r.Child {
@@ -480,7 +493,7 @@ func (m *model) viewList(width int) string {
 	case m.filter.Value() != "":
 		lines = append(lines, dim.Render("  Nothing matches"))
 	default:
-		lines = append(lines, dim.Render("  No agent, no open pull request, nothing lying here, nothing waiting on your review"))
+		lines = append(lines, dim.Render("  No agent, no open pull request, nothing lying here, nothing waiting on your review, no Sentry issue"))
 	}
 	// Keep the cursor in sight, with its section's header when possible
 	if cursorLine < m.offset+2 {
@@ -511,6 +524,9 @@ func (m *model) viewDetail(width int) string {
 		BorderForeground(lipgloss.Color("8")).Padding(0, 1).Width(width - 1).Height(h)
 	if r == nil {
 		return box.Render(dim.Render("Nothing selected"))
+	}
+	if r.Issue != nil {
+		return box.Render(m.issuePane(r, inner, h))
 	}
 	d := m.details[detailKey(r)]
 	fetched := d != nil && (d.static || !d.at.IsZero() && d.err == "" || d.Checks != nil || d.Files != nil)

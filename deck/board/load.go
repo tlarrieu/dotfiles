@@ -15,9 +15,10 @@ import (
 
 // Status: how the last load went
 type Status struct {
-	Unwatched string // no repositories to watch: the trackers' complaint
-	Stale     bool   // GitHub unreachable: the last known state
-	Failed    string // a source that couldn't run at all
+	Unwatched   string // no repositories to watch: the trackers' complaint
+	Stale       bool   // GitHub unreachable: the last known state
+	SentryStale bool   // Sentry unreachable: its last known issues
+	Failed      string // a source that couldn't run at all
 }
 
 // Load reads every input, side by side (the trackers' caches, agent-list,
@@ -48,11 +49,28 @@ func Gather() (Inputs, Status) {
 		}
 		*into = source.Parse(out)
 	}
-	wg.Add(5)
+	wg.Add(6)
 	go tracker("merge-queue", &in.Mine, "--cached")
 	go tracker("review-queue", &in.Reviews, "--cached")
 	go tracker("local-work", &in.Work, "--cached")
 	go tracker("agent-list", &in.Agents)
+	// Sentry's: no view followed, no section (sentry-issues complains on
+	// its own); unreachable, said apart from GitHub
+	go func() {
+		defer wg.Done()
+		out, code := source.Run("sentry-issues", "--cached")
+		mu.Lock()
+		defer mu.Unlock()
+		switch code {
+		case 0:
+			in.Issues = source.Parse(out)
+		case 1:
+			in.Issues, st.SentryStale = source.Parse(out), true
+		case 2:
+		default:
+			st.Failed = "sentry-issues"
+		}
+	}()
 	go func() {
 		defer wg.Done()
 		main, branch, repo := mainCheckout()

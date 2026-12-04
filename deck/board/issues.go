@@ -1,0 +1,100 @@
+package board
+
+import (
+	"path/filepath"
+	"strings"
+	"time"
+
+	"deck/source"
+)
+
+// Issue: a Sentry issue, as sentry-issues lists it (its fields there):
+// what the row and its Issue tab tell
+type Issue struct {
+	ID, Short        string // Short: as Sentry names it (PROJECT-1A2B)
+	Level, Substatus string // error, warning…; new, ongoing, regressed, escalating
+	Priority         string
+	Type, Message    string // the exception (Type: its class, in full)
+	Culprit          string // where Sentry says it happens (a job, an action)
+	File, Func       string // where it was raised, in my code ("": unknown)
+	Assignee         string // me, a team's name ("": no one)
+	Project          string
+	Events, Day      int // in the view's period; the last 24 hours
+	Users            int
+	First            time.Time // first seen
+	Unhandled        bool
+}
+
+// IssueKey: what an agent on Sentry issue id works on, as a pull
+// request's agent its owner/repo#number (AGENT_PR, see agent-spawn)
+func IssueKey(id string) string { return "sentry:" + id }
+
+// The substatuses calling for a look: new to the view, back after a
+// resolve, or growing
+var hot = map[string]bool{"new": true, "regressed": true, "escalating": true}
+
+// issue: a Sentry issue's row, in Triage, its short id where a pull
+// request's author shows (after its title, as room allows). Its faces: its level, its
+// substatus. Needing me: hot, mine or no one's (my teams' ones are theirs
+// too: faded, as team reviews), or its agent needing me. An agent on it
+// starts in its project's clone (my main checkout's, when that's its
+// repository), in a worktree of its own: on the row, as a review's (others,
+// under it)
+func (b *builder) issue(rec source.Record) {
+	is := &Issue{ID: rec.Get("id"), Short: rec.Get("short"), Level: rec.Get("level"), Substatus: dash(rec.Get("substatus")),
+		Priority: dash(rec.Get("priority")), Type: dash(rec.Get("title")), Message: dash(rec.Get("message")),
+		Culprit: dash(rec.Get("culprit")), File: dash(rec.Get("file")), Func: dash(rec.Get("func")),
+		Assignee: dash(rec.Get("assignee")), Project: rec.Get("project"),
+		Events: num(rec.Get("events")), Day: num(rec.Get("day")), Users: num(rec.Get("users")),
+		First: epoch(rec.Get("first")), Unhandled: rec.Get("unhandled") == "yes"}
+	key := IssueKey(is.ID)
+	r := &Row{Key: key, Group: Errors, Stage: StIssue, Project: is.Short, Title: IssueTitle(is), Author: is.Short,
+		CI: strings.ToUpper(is.Level), Review: strings.ToUpper(or(is.Substatus, "ongoing")),
+		Since: epoch(rec.Get("last")), URL: rec.Get("url"), Issue: is}
+	if b.in.MainCheckout != "" && strings.EqualFold(filepath.Base(b.in.MainRepo), is.Project) {
+		r.Home = b.in.MainCheckout
+	}
+	places := b.places[key]
+	if len(places) > 0 && places[0].agent != "-" {
+		w := places[0]
+		r.Agent, r.Tended, r.Session, r.Changed = b.states[w.agent], true, w.agent, w.changes
+		if w.worktree != "-" {
+			r.Dir = w.worktree
+		}
+		places = places[1:]
+	}
+	r.NeedsMe = needsMe(b.best[key], ifs(hot[is.Substatus] && (is.Assignee == "me" || is.Assignee == ""), "hot"))
+	tagged(r, ":sentry", ":"+is.Level, ifs(is.Substatus != "", ":"+is.Substatus), ifs(r.Session != "", ":agent"),
+		is.Culprit, is.File)
+	b.add(r, false)
+	if len(places) > 0 {
+		b.places[key] = places
+		b.addPlaces(r, key)
+	}
+}
+
+// IssueTitle: its exception's class (its last name), its message (but the
+// class Rails repeats after it, in parentheses)
+func IssueTitle(is *Issue) string {
+	name, msg := LastName(is.Type), is.Said()
+	switch {
+	case msg == "":
+		return name
+	case name == "":
+		return msg
+	}
+	return name + ": " + msg
+}
+
+// Said: its message, but the class Rails repeats after it, in parentheses
+func (is *Issue) Said() string {
+	return strings.TrimSpace(strings.TrimSuffix(is.Message, "("+is.Type+")"))
+}
+
+// LastName: a Ruby constant's last name: Foo::Bar::Baz → Baz
+func LastName(s string) string {
+	if i := strings.LastIndex(s, "::"); i >= 0 {
+		return s[i+2:]
+	}
+	return s
+}

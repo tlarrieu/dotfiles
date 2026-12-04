@@ -2,7 +2,8 @@
 // agents and local work joined to the pull requests they're on (findAgents,
 // findLocalWork, findLooseAgents), a row for each (agent, mine, local,
 // review, addPlaces), and what needs me (needsMe). In sections: Build
-// (Mine), Iterate, Review, Deploy (see order)
+// (Mine), Iterate, Review, Deploy, then Triage: the Sentry issues followed
+// (see issues.go). By section, see order
 package board
 
 import (
@@ -24,6 +25,7 @@ const (
 	Iterate              // mine, a pull request open
 	Review
 	Shipping // mine, queued, deploying or deployed
+	Errors   // Sentry's issues, to triage
 )
 
 // Stage is where a row stands, in order. A pull request's
@@ -36,6 +38,7 @@ const (
 	StLocal
 	StReview
 	StTeam
+	StIssue
 	StAuto
 	StQueued
 	StDeploying
@@ -103,6 +106,7 @@ type Row struct {
 	Home          string // where a new agent starts, without a pull request
 	Push          *Push
 	Merge         *Merge
+	Issue         *Issue // a Sentry issue's (see issues.go)
 
 	Search string // what the filter matches: shown text and tags
 }
@@ -119,6 +123,7 @@ func (r *Row) Label() string {
 type Inputs struct {
 	Now                  time.Time
 	Mine, Reviews, Work  []source.Record
+	Issues               []source.Record          // sentry-issues'
 	Agents               []source.Record          // agent-list's
 	AgentFiles           map[string]source.Record // state files, by session
 	MainCheckout         string                   // ~/.project's worktree
@@ -197,6 +202,9 @@ func Build(in Inputs) []*Row {
 			b.review(r)
 		}
 	}
+	for _, r := range in.Issues {
+		b.issue(r)
+	}
 	return b.order()
 }
 
@@ -242,6 +250,9 @@ func (b *builder) findLocalWork() {
 	}
 	for _, r := range in.Reviews {
 		listed[prKey(r.Get("repo"), r.Get("number"))] = true
+	}
+	for _, r := range in.Issues {
+		listed[IssueKey(r.Get("id"))] = true
 	}
 	for _, r := range in.Work {
 		w := workOf(r)
@@ -309,6 +320,9 @@ func (b *builder) findLooseAgents() {
 	listed, onWork := map[string]bool{}, map[string]bool{}
 	for _, r := range append(append([]source.Record{}, b.in.Mine...), b.in.Reviews...) {
 		listed[prKey(r.Get("repo"), r.Get("number"))] = true
+	}
+	for _, r := range b.in.Issues {
+		listed[IssueKey(r.Get("id"))] = true
 	}
 	for _, w := range b.localWork {
 		onWork[w.agent] = w.agent != "-"
@@ -434,8 +448,7 @@ func (b *builder) agent(a source.Record) {
 	if state == "running" || state == "monitoring" {
 		r.Since, r.Seconds = epoch(a.Get("since")), true
 	}
-	if pr != "-" {
-		repo, n, _ := strings.Cut(pr, "#")
+	if repo, n, ok := strings.Cut(pr, "#"); ok { // a pull request's (not an issue's, gone from the view)
 		r.URL = "https://github.com/" + repo + "/pull/" + n
 	}
 	r.NeedsMe = needsMe(state)

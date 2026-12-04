@@ -32,6 +32,16 @@ const (
 	gAgentDone      = "󱜙"
 	gAgentAttention = "󱚟"
 	gAgentSpawning  = "󱏲"
+
+	// Sentry's issues: their level, their substatus, their events today
+	// and users
+	gLevel      = "" // its level, by its color
+	gNew        = ""
+	gRegressed  = "󰋚" // md history
+	gEscalating = "󰔵" // md trending up
+	gOngoing    = "󰅐" // md clock outline
+	gEvents     = "󰐰" // md pulse
+	gUsers      = "󰀄" // md account
 )
 
 const (
@@ -50,12 +60,13 @@ func countGlyph(n int) string {
 }
 
 // The sections' glyphs, before their names (see viewList): hammer wrench,
-// glasses, ship wheel
+// glasses, ship wheel, bug
 var (
 	gBuild   = "󱌣"
 	gIterate = "󰓂"
 	gReview  = "󰊪"
 	gDeploy  = "󰠳"
+	gTriage  = "󰃤"
 )
 
 // The spinner's frames: progress spinner 1 to 6, each with the cell kitty
@@ -104,6 +115,17 @@ var faces = map[string]face{
 	"MERGED":             {gMerged, magenta, "merged"},
 	"DEPLOYING":          {gDeploying, blue, "deploying"},
 	"DEPLOYED":           {gDeployed, green, "deployed"},
+
+	// A Sentry issue's level, then its substatus (see board.Issue)
+	"FATAL":      {gLevel, red.Bold(true), "fatal"},
+	"ERROR":      {gLevel, red, "error"},
+	"WARNING":    {gLevel, yellow, "warning"},
+	"INFO":       {gLevel, blue, "info"},
+	"DEBUG":      {gLevel, dim, "debug"},
+	"NEW":        {gNew, yellow, "new"},
+	"REGRESSED":  {gRegressed, red, "regressed"},
+	"ESCALATING": {gEscalating, red.Bold(true), "escalating"},
+	"ONGOING":    {gOngoing, dim, "ongoing"},
 }
 
 var agentFaces = map[string]face{

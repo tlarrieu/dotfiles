@@ -28,6 +28,8 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		switch {
 		case r.Session != "":
 			run("agent-jump", r.Session)
+		case r.Issue != nil:
+			m.say("No agent on it (f: one investigating it, s: one on your prompt, o: its page on Sentry)")
 		case r.Dir != "" && dirExists(r.Dir):
 			run("kitty-at", r.Dir)
 		case r.URL != "":
@@ -51,7 +53,11 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 			m.say("No merge queue there")
 		}
 	case "f":
-		// An agent to fix or review it, or the one on it gets the task
+		// An agent to fix or review it, or the one on it gets the task (a
+		// Sentry issue: to investigate it)
+		if r.Issue != nil {
+			return m.investigate(r)
+		}
 		if r.Task == "" {
 			m.say("No pull request to fix or review there (s: prompt an agent)")
 			return nil
@@ -126,10 +132,23 @@ func (m *model) spawning(r *board.Row) bool {
 // unspawnedWhy: why r's agent wasn't started, as told (see
 // source.Unspawned): on its pull request's own row, no agent on it
 func (m *model) unspawnedWhy(r *board.Row) string {
-	if r.Number == 0 || r.Agent != "" {
-		return ""
+	if key := unspawnedKey(r); key != "" && r.Agent == "" {
+		return m.unspawned[key]
 	}
-	return m.unspawned[r.Repo+"#"+itoa(r.Number)]
+	return ""
+}
+
+// unspawnedKey: what r's agent not started is told by (see
+// source.Unspawned): its pull request, or its Sentry issue (its key, its
+// first colon a slash as in owner/repo); "": neither, or a checkout of one
+func unspawnedKey(r *board.Row) string {
+	switch {
+	case r.Issue != nil:
+		return strings.Replace(board.IssueKey(r.Issue.ID), ":", "/", 1)
+	case r.Number != 0:
+		return r.Repo + "#" + itoa(r.Number)
+	}
+	return ""
 }
 
 // The egg in r's agent's place: on its way (see spawning), not started (see
@@ -198,8 +217,8 @@ func spawn(env []string, name string, args ...string) (exited <-chan struct{}, e
 	return done, nil
 }
 
-// refreshTrackers reruns trackers: from GitHub (local-work: from the
-// disk). They rewrite their caches: the watcher reloads
+// refreshTrackers reruns trackers: from GitHub, Sentry (local-work: from
+// the disk). They rewrite their caches: the watcher reloads
 func refreshTrackers(trackers ...string) tea.Cmd {
 	return func() tea.Msg {
 		var wg sync.WaitGroup

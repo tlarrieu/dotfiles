@@ -195,3 +195,59 @@ func TestSpan(t *testing.T) {
 }
 
 func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
+
+const issueHeader = "last\tid\tshort\tlevel\tsubstatus\tpriority\tevents\tday\tusers\tfirst\tassignee\turl\tproject\ttitle\tmessage\tculprit\tfile\tfunc\tunhandled"
+
+// Sentry's issues: in Triage, last; needing me when hot and mine (or no
+// one's), my teams' faded; their agents in my main checkout, when it's
+// their project's repository
+func TestIssues(t *testing.T) {
+	in := Inputs{
+		Now:          time.Unix(1_800_000_000, 0),
+		MainCheckout: "/c/api", MainRepo: "o/api",
+		Mine: records(mineHeader, tab("other", "o/api", "10", "-", "REVIEW_REQUIRED", "1", "1", "0", "-", "u", "q", "T", "-", "SUCCESS", "REVIEW_REQUIRED", "0", "0", "b10", "-", "-", "h", "yes", "-")),
+		Issues: records(issueHeader,
+			tab("1799999000", "1", "API-1", "error", "regressed", "high", "9", "5", "2", "1799000000", "me", "u1", "api",
+				"Money::RoundingError", "cannot round (Money::RoundingError)", "InvoicesController#show", "app/models/money.rb", "round", "yes"),
+			tab("1799998000", "2", "API-2", "warning", "new", "-", "1", "1", "0", "1799998000", "payments", "u2", "api",
+				"Stripe::RateLimitError", "-", "Sidekiq/PayoutsJob", "-", "-", "no"),
+			tab("1799997000", "3", "WEB-1", "error", "ongoing", "-", "1", "0", "0", "1799000000", "-", "u3", "web",
+				"TypeError", "x is undefined", "-", "-", "-", "no")),
+	}
+	rows := Build(in)
+	if len(rows) != 4 || rows[0].Group != Iterate {
+		t.Fatalf("rows: %s", keys(rows))
+	}
+	one, two, three := rows[1], rows[2], rows[3]
+	if one.Key != "sentry:1" || one.Group != Errors || one.CI != "ERROR" || one.Review != "REGRESSED" || !one.NeedsMe ||
+		one.Title != "RoundingError: cannot round" || one.Author != "API-1" || one.Label() != "API-1" || one.Home != "/c/api" || one.URL != "u1" {
+		t.Errorf("mine: %+v", one)
+	}
+	if one.Issue.File != "app/models/money.rb" || !one.Issue.Unhandled || one.Issue.Day != 5 || one.Issue.Assignee != "me" {
+		t.Errorf("mine's issue: %+v", one.Issue)
+	}
+	if two.NeedsMe || !two.Faded || two.Title != "RateLimitError" || two.Issue.Message != "" || two.Issue.File != "" {
+		t.Errorf("my team's: %+v %+v", two, two.Issue)
+	}
+	if three.NeedsMe || three.Home != "" || !strings.Contains(three.Search, ":sentry") {
+		t.Errorf("ongoing, another project's: %+v", three)
+	}
+}
+
+// An agent on an issue (AGENT_PR=sentry:<id>), in its own worktree: on the
+// issue's row, not one of its own
+func TestIssueAgent(t *testing.T) {
+	in := Inputs{
+		Now: time.Unix(1_800_000_000, 0),
+		Issues: records(issueHeader,
+			tab("1799999000", "1", "API-1", "error", "ongoing", "-", "9", "5", "2", "1799000000", "payments", "u1", "api",
+				"TypeError", "-", "-", "-", "-", "no")),
+		Agents:     records(agentHeader, tab("1", "attention", "-", "s1", "api-3", "sentry:1")),
+		AgentFiles: map[string]source.Record{"s1": {"root": "/c/api-3"}},
+		Worktrees:  map[string]Worktree{"/c/api-3": {Common: "/c/api/.git", Branch: ""}},
+	}
+	rows := Build(in)
+	if len(rows) != 1 || rows[0].Session != "s1" || rows[0].Agent != "attention" || !rows[0].NeedsMe || rows[0].Dir != "/c/api-3" {
+		t.Fatalf("rows: %s %+v", keys(rows), rows[0])
+	}
+}
