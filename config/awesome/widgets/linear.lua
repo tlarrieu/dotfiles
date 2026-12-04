@@ -17,7 +17,7 @@ return require('widgets.counter').make({
   script = 'linear-issues',
   signal = 'linear::changed',
   app = 'linear',
-  icon = '󰝖',
+  icon = '',
   icon_size = 17,
   title = 'Linear',
   service = 'Linear',

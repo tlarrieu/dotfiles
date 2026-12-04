@@ -11,7 +11,7 @@ return require('widgets.counter').make({
   script = 'sentry-issues',
   signal = 'sentry::changed',
   app = 'sentry',
-  icon = '󰃤',
+  icon = '',
   icon_size = 17,
   title = 'Sentry',
   service = 'Sentry',

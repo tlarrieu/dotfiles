@@ -9,7 +9,7 @@ return require('widgets.counter').make({
   script = 'review-queue',
   signal = 'reviews::changed',
   app = 'reviews',
-  icon = '',
+  icon = '',
   icon_size = 19,
   title = 'Reviews',
   poll = { idle = 300 },
