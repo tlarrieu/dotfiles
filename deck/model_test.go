@@ -137,7 +137,7 @@ func TestFlow(t *testing.T) {
 	m, s := demoModel(t)
 
 	press(m, "j", "j", "tab", "l") // #4127, details, Checks
-	if !strings.Contains(m.View(), "Invoice#total rounds") {
+	if !strings.Contains(m.View(), "spec/models/invoice_spec.rb:88") {
 		t.Fatal("checks not shown")
 	}
 	press(m, "ctrl+t")

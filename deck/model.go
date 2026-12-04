@@ -80,6 +80,11 @@ type model struct {
 	focus   func(url string) bool                       // see focusPage
 	// Why agents weren't started (see source.Unspawned), read again as the
 	// board reloads and agent-pr ends; dismissed with x
+	// The failing checks' logs, excerpted, by job page; those being read
+	// (see checklog.go)
+	jobLogs     map[string][]logLine
+	readingLogs map[string]bool
+
 	unspawned     map[string]string
 	readUnspawned func() map[string]string
 	dismiss       func(pr string) error
@@ -120,6 +125,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 			spinner.WithStyle(blue)),
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
+		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{},
 		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
@@ -278,6 +284,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotTranscript(msg)
 	case detailMsg:
 		m.gotDetails(msg)
+		return m, m.fetchLogs(msg.key)
+	case logsMsg:
+		m.gotLogs(msg)
 	case imageMsg:
 		if m.ask != nil {
 			m.ask.addImage(msg.path)

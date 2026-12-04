@@ -651,8 +651,16 @@ func checksTab(d *detail, width int) []string {
 		took = dim.Render(took)
 		out = append(out, f.style.Render(f.glyph+" ")+" "+
 			pad(style.Render(cut(name, max(width-w(took)-4, 1))), width-w(took)-3)+took)
+		// Its log's excerpt (see checklog.go), wrapped, behind a bar
 		for _, l := range c.Log {
-			out = append(out, dim.Render("   │ "+l))
+			text := strings.TrimLeft(l.Text, " ")
+			indent, style := l.Text[:len(l.Text)-len(text)], dim
+			if l.Strong {
+				style = plain()
+			}
+			for _, part := range wrap(text, width-5-len(indent), plain()) {
+				out = append(out, dim.Render("   │ ")+style.Render(indent+strings.TrimRight(part, " ")))
+			}
 		}
 	}
 	if skipped > 0 {

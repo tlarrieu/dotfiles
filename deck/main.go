@@ -65,7 +65,9 @@ func main() {
 			m.Update(read())
 		}
 		if fetch := m.fetchDetails(); fetch != nil { // the other tabs', at once
-			m.Update(fetch())
+			if _, logs := m.Update(fetch()); logs != nil { // the failing checks' logs too
+				m.Update(logs())
+			}
 		}
 		fmt.Println(m.View())
 		return

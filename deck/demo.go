@@ -15,8 +15,8 @@ func checks(states ...string) []check {
 	for i, s := range states {
 		c := check{Name: names[i%len(names)], State: s, Took: time.Duration(40+i*37) * time.Second}
 		if s == "FAILURE" {
-			c.Log = []string{"Failures:", "  1) Invoice#total rounds half to even", "     expected: 10.24",
-				"          got: 10.25", "     # ./spec/models/invoice_spec.rb:88"}
+			c.Log = []logLine{{Text: "spec/models/invoice_spec.rb:88", Strong: true},
+				{Text: "  expected: 10.24"}, {Text: "  got: 10.25"}, {Text: "412 examples, 1 failure"}}
 		}
 		out = append(out, c)
 	}

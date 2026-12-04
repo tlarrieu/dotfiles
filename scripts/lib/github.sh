@@ -322,6 +322,11 @@ push_branch() {
   timeout 60 git -C "$1" push --quiet "${track[@]}" origin "refs/heads/$2:refs/heads/$2" 2>&1
 }
 
+# A GitHub Actions job's log (its steps' output, each line after a
+# timestamp), for deck to tell why it failed
+# Usage: github_job_log <owner/repo> <job id>
+github_job_log() { timeout 30 gh api "repos/$1/actions/jobs/$2/logs"; }
+
 # A pull request's details, for deck's tabs, as JSON: {checks, threads,
 # files}. Checks as github_ci_jq counts them (each workflow's latest run;
 # StatusContexts too), each with its state (SUCCESS, FAILURE, PENDING or

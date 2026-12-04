@@ -34,7 +34,7 @@ type check struct {
 	Running     bool // Took: how long it's been running
 	Ignored     bool // left out of the CI's state (see github_ignored_checks)
 	URL         string
-	Log         []string
+	Log         []logLine // why it failed (see checklog.go)
 }
 
 type thread struct {
