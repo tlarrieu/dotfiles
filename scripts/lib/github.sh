@@ -118,6 +118,7 @@ github_notify() {
 github_ignored_checks=(
   'Check required reviewers approvals'
   'Check CI breaking changes'
+  'Aikido Security: Deep Review'
 )
 github_review_workflows=(
   'Claude Code Review'
