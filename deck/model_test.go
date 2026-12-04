@@ -15,6 +15,7 @@ import (
 	"github.com/muesli/termenv"
 
 	"deck/board"
+	"deck/transcript"
 )
 
 // The outside world, stubbed: scripts run, shell functions called (each
@@ -653,5 +654,31 @@ func TestTitleInAgentColor(t *testing.T) {
 	}
 	if seen == 0 {
 		t.Fatal("no row with an agent in the demo")
+	}
+}
+
+// Tools run one after another, folded in a line telling them; one alone,
+// as is
+func TestToolsFolded(t *testing.T) {
+	e := func(kind transcript.Kind, name, text string, failed bool) transcript.Entry {
+		return transcript.Entry{Kind: kind, Name: name, Text: text, Error: failed}
+	}
+	lines := renderTranscript([]transcript.Entry{
+		e(transcript.Tool, "Bash", "ls", false), e(transcript.Result, "", "a", false),
+		e(transcript.Tool, "Read", "a.go", false), e(transcript.Tool, "Bash", "make", false),
+		e(transcript.Result, "", "", false), e(transcript.Result, "", "boom", true),
+		e(transcript.Tool, "mcp__x__y", "", false),
+		e(transcript.Text, "", "done", false),
+		e(transcript.Tool, "Grep", "TODO", false), e(transcript.Result, "", "x.go:1", false),
+	}, 80)
+	got := strings.Join(lines, "\n")
+	if want := "● Ran 2 commands, read 1 file, used 1 tool, 1 failed"; !strings.Contains(got, want) {
+		t.Errorf("no %q in:\n%s", want, got)
+	}
+	if strings.Contains(got, "make") || strings.Contains(got, "boom") {
+		t.Errorf("folded tools shown:\n%s", got)
+	}
+	if !strings.Contains(got, "Grep TODO") || !strings.Contains(got, "x.go:1") {
+		t.Errorf("a tool alone folded:\n%s", got)
 	}
 }

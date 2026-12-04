@@ -171,7 +171,8 @@ func (m *model) agentTab(session, state string, width int) []string {
 }
 
 // renderTranscript: as Claude Code shows it, roughly: my prompts after a
-// ❯, its answers and tools after a ●, what tools returned under a ⎿
+// ❯, its answers and tools after a ●, what tools returned under a ⎿ (tools
+// run one after another, folded: see toolsSummary)
 func renderTranscript(entries []transcript.Entry, width int) []string {
 	var out []string
 	hang := func(first, rest string, lines []string) {
@@ -183,7 +184,25 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 			out = append(out, lead+l)
 		}
 	}
-	for _, e := range entries {
+	for i := 0; i < len(entries); i++ {
+		e := entries[i]
+		// Tools run one after another, two or more: a line telling them,
+		// as Claude Code folds them
+		if e.Kind == transcript.Tool {
+			end := i
+			for end < len(entries) && (entries[end].Kind == transcript.Tool || entries[end].Kind == transcript.Result) {
+				end++
+			}
+			if line, failed := toolsSummary(entries[i:end]); line != "" {
+				if failed > 0 {
+					failed := red.Render(fmt.Sprintf(", %d failed", failed))
+					line = cut(line, max(width-2-w(failed), 1)) + failed
+				}
+				out = append(out, green.Render("● ")+cut(line, max(width-2, 1)), "")
+				i = end - 1
+				continue
+			}
+		}
 		switch e.Kind {
 		case transcript.Prompt:
 			// On its background, the width across
@@ -228,4 +247,63 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 		out = out[:len(out)-1]
 	}
 	return out
+}
+
+// The tools, by what they do: how a summary counts them (see toolsSummary).
+// Those not here, counted as tools
+var toolVerbs = map[string]struct{ verb, one, many string }{
+	"Bash":         {"ran", "command", "commands"},
+	"Read":         {"read", "file", "files"},
+	"Edit":         {"edited", "file", "files"},
+	"MultiEdit":    {"edited", "file", "files"},
+	"Write":        {"wrote", "file", "files"},
+	"NotebookEdit": {"edited", "notebook", "notebooks"},
+	"Grep":         {"searched for", "pattern", "patterns"},
+	"Glob":         {"searched for", "pattern", "patterns"},
+	"WebFetch":     {"fetched", "page", "pages"},
+	"WebSearch":    {"searched the web", "time", "times"},
+	"Task":         {"ran", "agent", "agents"},
+	"Agent":        {"ran", "agent", "agents"},
+}
+
+// toolsSummary: a run of tool calls and their results told in a line, as
+// Claude Code folds them: "Ran 3 commands, read 2 files", and how many
+// failed ("" for one tool alone: shown as is)
+func toolsSummary(run []transcript.Entry) (line string, failed int) {
+	var order []string // "verb|one|many", as they first come
+	counts := map[string]int{}
+	tools := 0
+	for _, e := range run {
+		switch e.Kind {
+		case transcript.Tool:
+			tools++
+			v, ok := toolVerbs[e.Name]
+			if !ok {
+				v.verb, v.one, v.many = "used", "tool", "tools"
+			}
+			k := v.verb + "|" + v.one + "|" + v.many
+			if counts[k] == 0 {
+				order = append(order, k)
+			}
+			counts[k]++
+		case transcript.Result:
+			if e.Error {
+				failed++
+			}
+		}
+	}
+	if tools < 2 {
+		return "", 0
+	}
+	var parts []string
+	for _, k := range order {
+		v := strings.Split(k, "|")
+		noun := v[2]
+		if counts[k] == 1 {
+			noun = v[1]
+		}
+		parts = append(parts, fmt.Sprintf("%s %d %s", v[0], counts[k], noun))
+	}
+	line = strings.Join(parts, ", ")
+	return strings.ToUpper(line[:1]) + line[1:], failed
 }
