@@ -138,3 +138,26 @@ func TestChildDetails(t *testing.T) {
 		t.Errorf("one reply, not so told:\n%s", v)
 	}
 }
+
+// The Checks tab: by state, failing then running then passing, whether
+// counted or not; those not counted after the others of their state
+func TestChecksOrder(t *testing.T) {
+	d := &detail{Checks: []check{
+		{Name: "green", State: "SUCCESS"},
+		{Name: "aikido", State: "PENDING", Ignored: true},
+		{Name: "optional-green", State: "SUCCESS", Ignored: true},
+		{Name: "rspec", State: "FAILURE"},
+		{Name: "lint", State: "PENDING"},
+		{Name: "optional-red", State: "FAILURE", Ignored: true},
+	}}
+	var got []string
+	for _, l := range checksTab(d, 80) {
+		if f := strings.Fields(l); len(f) > 1 {
+			got = append(got, f[1])
+		}
+	}
+	want := "rspec optional-red lint aikido green optional-green"
+	if strings.Join(got, " ") != want {
+		t.Errorf("order %q, want %q", strings.Join(got, " "), want)
+	}
+}

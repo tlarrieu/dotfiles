@@ -606,8 +606,9 @@ func unresolved(threads []thread) int {
 	return n
 }
 
-// The order checks show in: failing first, then running, then passing;
-// those left out of the CI after those; skipped ones counted, at the end
+// The order checks show in: failing first, then running, then passing
+// (those left out of the CI after the others of their state); skipped ones
+// counted, at the end
 var checkOrder = map[string]int{"FAILURE": 0, "PENDING": 1, "SUCCESS": 2}
 
 func checksTab(d *detail, width int) []string {
@@ -621,10 +622,10 @@ func checksTab(d *detail, width int) []string {
 		shown = append(shown, c)
 	}
 	sort.SliceStable(shown, func(i, j int) bool {
-		if shown[i].Ignored != shown[j].Ignored {
-			return !shown[i].Ignored
+		if a, b := checkOrder[shown[i].State], checkOrder[shown[j].State]; a != b {
+			return a < b
 		}
-		return checkOrder[shown[i].State] < checkOrder[shown[j].State]
+		return !shown[i].Ignored && shown[j].Ignored
 	})
 	var out []string
 	for _, c := range shown {
