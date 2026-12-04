@@ -466,6 +466,9 @@ func (m *model) viewList(width int) string {
 	c := m.measure()
 	var lines []string
 	cursorLine := 0
+	// The cursor's row's top: its headers' first line, the row heading
+	// its section or subsection (see blockTop), else its own
+	cursorTop, blockTop := 0, -1
 	// The sections holding rows (empty ones hidden): their header across
 	// the list, then their rows (the visible ones come grouped, see
 	// refilter). With none at all: why
@@ -489,6 +492,7 @@ func (m *model) viewList(width int) string {
 		count := countGlyph(n) + " "
 		gap := strings.Repeat(" ", max(width-2-w(name)-w(count), 1))
 		title := band.Bold(true).Width(max(width-2, 1)).MaxWidth(max(width-2, 1)).Render(name + gap + count)
+		blockTop = len(lines)
 		lines = append(lines, bandCap.Render(gCapLeft)+title+bandCap.Render(gCapRight))
 		lines = append(lines, "") // room under it
 		// Plan's: in subsections, by its tickets' project (see board.order)
@@ -502,13 +506,20 @@ func (m *model) viewList(width int) string {
 					if started {
 						lines = append(lines, "")
 					}
+					if blockTop < 0 { // under its section's header: from it
+						blockTop = len(lines)
+					}
 					lines = append(lines, m.subsection(p, width))
 					project, started = p, true
 				}
 			}
 			if i == m.cursor {
-				cursorLine = len(lines)
+				cursorLine, cursorTop = len(lines), len(lines)
+				if blockTop >= 0 {
+					cursorTop = blockTop
+				}
 			}
+			blockTop = -1
 			lines = append(lines, m.row(r, c, width, i == m.cursor))
 		}
 	}
@@ -519,9 +530,10 @@ func (m *model) viewList(width int) string {
 	default:
 		lines = append(lines, dim.Render("  No agent, no open pull request, nothing lying here, nothing waiting on your review, no Sentry issue"))
 	}
-	// Keep the cursor in sight, with its section's header when possible
-	if cursorLine < m.offset+2 {
-		m.offset = max(cursorLine-2, 0)
+	// Keep the cursor in sight, with its headers (a section's, a
+	// subsection's) when it heads one, else two lines above it
+	if top := min(cursorTop, cursorLine-2); top < m.offset {
+		m.offset = max(top, 0)
 	}
 	if cursorLine >= m.offset+h {
 		m.offset = cursorLine - h + 1
