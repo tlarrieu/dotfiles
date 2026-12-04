@@ -23,6 +23,7 @@ type Issue struct {
 	Users            int
 	First            time.Time // first seen
 	Unhandled        bool
+	PRs              []string // the pull requests linking it (owner/repo#number)
 }
 
 // IssueKey: what an agent on Sentry issue id works on, as a pull
@@ -33,20 +34,55 @@ func IssueKey(id string) string { return "sentry:" + id }
 // resolve, or growing
 var hot = map[string]bool{"new": true, "regressed": true, "escalating": true}
 
-// issue: a Sentry issue's row, in Triage, its short id where a pull
+// linkIssues: each Sentry issue under the first pull request linking it
+// (see sentry-issues' prs) among those listed, else in Triage
+func (b *builder) linkIssues() {
+	listed := map[string]bool{}
+	for _, r := range append(append([]source.Record{}, b.in.Mine...), b.in.Reviews...) {
+		listed[prKey(r.Get("repo"), r.Get("number"))] = true
+	}
+	b.linked = map[string][]source.Record{}
+	for _, rec := range b.in.Issues {
+		pr := ""
+		for _, p := range strings.Split(dash(rec.Get("prs")), ",") {
+			if listed[p] {
+				pr = p
+				break
+			}
+		}
+		if pr == "" {
+			b.unlinked = append(b.unlinked, rec)
+		} else {
+			b.linked[pr] = append(b.linked[pr], rec)
+		}
+	}
+}
+
+// addIssues: the issues the pull request (its row, its key) links, under it
+func (b *builder) addIssues(parent *Row, pr string) {
+	for _, rec := range b.linked[pr] {
+		b.issue(rec, parent)
+	}
+}
+
+// issue: a Sentry issue's row, in Triage (under parent: the pull request
+// linking it, in its section), its short id where a pull
 // request's author shows (after its title, as room allows). Its faces: its level, its
 // substatus. Needing me: hot, mine or no one's (my teams' ones are theirs
 // too: faded, as team reviews), or its agent needing me. An agent on it
 // starts in its project's clone (my main checkout's, when that's its
 // repository), in a worktree of its own: on the row, as a review's (others,
 // under it)
-func (b *builder) issue(rec source.Record) {
+func (b *builder) issue(rec source.Record, parent *Row) {
 	is := &Issue{ID: rec.Get("id"), Short: rec.Get("short"), Level: rec.Get("level"), Substatus: dash(rec.Get("substatus")),
 		Priority: dash(rec.Get("priority")), Type: dash(rec.Get("title")), Message: dash(rec.Get("message")),
 		Culprit: dash(rec.Get("culprit")), File: dash(rec.Get("file")), Func: dash(rec.Get("func")),
 		Assignee: dash(rec.Get("assignee")), Project: rec.Get("project"),
 		Events: num(rec.Get("events")), Day: num(rec.Get("day")), Users: num(rec.Get("users")),
 		First: epoch(rec.Get("first")), Unhandled: rec.Get("unhandled") == "yes"}
+	if prs := dash(rec.Get("prs")); prs != "" {
+		is.PRs = strings.Split(prs, ",")
+	}
 	key := IssueKey(is.ID)
 	r := &Row{Key: key, Group: Errors, Stage: StIssue, Project: is.Short, Title: IssueTitle(is), Author: is.Short,
 		CI: strings.ToUpper(is.Level), Review: strings.ToUpper(or(is.Substatus, "ongoing")),
@@ -64,9 +100,18 @@ func (b *builder) issue(rec source.Record) {
 		places = places[1:]
 	}
 	r.NeedsMe = needsMe(b.best[key], ifs(hot[is.Substatus] && (is.Assignee == "me" || is.Assignee == ""), "hot"))
+	// Under a pull request needing nothing of me (on its way, a team's):
+	// as faded as it, but for its agent needing me
+	label := ""
+	if parent != nil {
+		r.Child, r.Parent, r.Group, r.Stage, label = true, parent, parent.Group, parent.Stage, parent.Label()
+		if parent.Faded {
+			r.NeedsMe = needsMe(b.best[key])
+		}
+	}
 	tagged(r, ":sentry", ":"+is.Level, ifs(is.Substatus != "", ":"+is.Substatus), ifs(r.Session != "", ":agent"),
-		is.Culprit, is.File)
-	b.add(r, false)
+		is.Culprit, is.File, label)
+	b.add(r, parent != nil)
 	if len(places) > 0 {
 		b.places[key] = places
 		b.addPlaces(r, key)

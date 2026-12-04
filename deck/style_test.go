@@ -56,6 +56,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gRegressed", gRegressed, 0xF02DA},
 		{"gEscalating", gEscalating, 0xF0535},
 		{"gOngoing", gOngoing, 0xF0150},
+		{"gLinked", gLinked, 0xF060D},
 		{"gEvents", gEvents, 0xF0430},
 		{"gUsers", gUsers, 0xF0004},
 		{"gTriage", gTriage, 0xF00E4},

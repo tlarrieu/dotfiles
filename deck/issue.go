@@ -202,6 +202,18 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	if len(where) > 0 {
 		fact(where...)
 	}
+	// The pull requests linking it (their numbers)
+	if len(is.PRs) > 0 {
+		parts := []span{lab("linked from ")}
+		for i, pr := range is.PRs {
+			if i > 0 {
+				parts = append(parts, lab(", "))
+			}
+			_, n, _ := strings.Cut(pr, "#")
+			parts = append(parts, val("#"+n))
+		}
+		fact(parts...)
+	}
 	// The culprit: its last name plain (the job, the action), its
 	// namespace dimmed
 	if c := is.Culprit; c != "" {
@@ -398,6 +410,10 @@ func issueContext(r *board.Row, ev *issueEvent) string {
 			fmt.Fprintf(&b, "- %s:%d in %s\n", f.File, f.Line, f.Function)
 		}
 	}
+	if len(is.PRs) > 0 {
+		fmt.Fprintf(&b, "Pull requests linking it (in their description): %s.\n", strings.Join(is.PRs, ", "))
+	}
+	b.WriteString("When you open a pull request fixing it, write \"Fixes " + is.Short + "\" in its description.\n")
 	b.WriteString("Read its events on Sentry for the rest (stack traces, breadcrumbs, tags): the user's prompt is about this issue.")
 	return b.String()
 }

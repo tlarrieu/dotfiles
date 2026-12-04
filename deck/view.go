@@ -396,17 +396,24 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		size = paint(st, sizeGlyphs[s]+" ")
 	}
 
+	// A row under a pull request's (a checkout of it, an issue it links):
+	// its mark where the size is
+	if r.Child {
+		size = paint(dim, gLinked+" ")
+	}
 	var num string
 	switch {
+	case r.Issue != nil: // a Sentry issue's level and substatus
+		num = pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead)
 	case r.Child:
-		num = padLeft(paint(dim, "└"), c.lead)
-	case r.Number != 0 || r.Issue != nil:
+		num = strings.Repeat(" ", c.lead)
+	case r.Number != 0:
 		num = pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead)
 	default:
 		num = pad(paint(dim, r.Project), c.lead)
 	}
 	title := r.Title
-	if r.Child {
+	if r.Child && r.Issue == nil {
 		title = r.Project + " — " + title
 	}
 

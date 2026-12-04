@@ -92,6 +92,16 @@ func TestIssueKeys(t *testing.T) {
 			"TimeoutError: Net::ReadTimeout with #<TCPSocket:(closed)>, raised in app/services/rates.rb (Sidekiq/ExchangeRatesJob).") {
 		t.Errorf("f: %q", got)
 	}
+	if !strings.Contains(got, "Pull requests linking it (in their description): acme/api#4120.") ||
+		!strings.Contains(got, `write "Fixes API-3D9"`) {
+		t.Errorf("f: no link told: %q", got)
+	}
+	if r := m.selected(); !r.Child || r.Parent.Label() != "#4120" {
+		t.Errorf("not under #4120: %+v", r)
+	}
+	if view := ansi.Strip(m.View()); !strings.Contains(view, gLinked) {
+		t.Errorf("no mark:\n%s", view)
+	}
 	if m.eggFor(m.selected()) != eggSpawning {
 		t.Error("no egg on its way")
 	}

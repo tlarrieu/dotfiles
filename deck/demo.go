@@ -113,6 +113,22 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			r.Session, r.Agent, r.Tended = "3", "done", true
 		}
 	}
+	// API-3D9: under #4120, linking it
+	for i, r := range rows {
+		if r.Key != "sentry:102" {
+			continue
+		}
+		rows = append(rows[:i], rows[i+1:]...)
+		for j, p := range rows {
+			if p.Key == "pr:acme/api#4120" {
+				r.Child, r.Parent, r.Group, r.Stage = true, p, p.Group, p.Stage
+				r.Issue.PRs = []string{"acme/api#4120"}
+				rows = append(rows[:j+1], append([]*board.Row{r}, rows[j+1:]...)...)
+				break
+			}
+		}
+		break
+	}
 
 	// The others': made up from their rows, for each tab to show something
 	for i, r := range rows {

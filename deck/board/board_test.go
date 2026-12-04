@@ -251,3 +251,33 @@ func TestIssueAgent(t *testing.T) {
 		t.Fatalf("rows: %s %+v", keys(rows), rows[0])
 	}
 }
+
+// A Sentry issue a listed pull request links (sentry-issues' prs): under
+// it, in its section; linked from one not listed: in Triage
+func TestLinkedIssues(t *testing.T) {
+	in := Inputs{
+		Now:  time.Unix(1_800_000_000, 0),
+		Mine: records(mineHeader, tab("other", "o/api", "10", "-", "REVIEW_REQUIRED", "1", "1", "0", "-", "u", "q", "T", "-", "SUCCESS", "REVIEW_REQUIRED", "0", "0", "b10", "-", "-", "h", "yes", "-")),
+		Issues: records(issueHeader+"\tprs",
+			tab("1799999000", "1", "API-1", "error", "regressed", "-", "9", "5", "2", "1799000000", "me", "u1", "api",
+				"TypeError", "-", "-", "-", "-", "no", "o/web#3,o/api#10"),
+			tab("1799998000", "2", "API-2", "error", "new", "-", "1", "1", "0", "1799998000", "me", "u2", "api",
+				"TypeError", "-", "-", "-", "-", "no", "o/web#3")),
+	}
+	rows := Build(in)
+	if len(rows) != 3 || rows[0].Key != "pr:o/api#10" || rows[1].Key != "sentry:1" || rows[2].Key != "sentry:2" {
+		t.Fatalf("rows: %s", keys(rows))
+	}
+	// The pull request needing nothing of me: its issue faded too (hot,
+	// mine though)
+	if !rows[0].Faded || rows[1].NeedsMe || !rows[1].Faded {
+		t.Errorf("not faded as its pull request: %+v", rows[1])
+	}
+	if !rows[1].Child || rows[1].Parent != rows[0] || rows[1].Group != Iterate || !strings.Contains(rows[1].Search, "#10") ||
+		len(rows[1].Issue.PRs) != 2 {
+		t.Errorf("linked: %+v", rows[1])
+	}
+	if rows[2].Child || rows[2].Group != Errors {
+		t.Errorf("unlinked: %+v", rows[2])
+	}
+}

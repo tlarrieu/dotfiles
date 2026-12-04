@@ -39,6 +39,7 @@ const (
 	gNew        = ""
 	gRegressed  = "󰋚" // md history
 	gEscalating = "󰔵" // md trending up
+	gLinked     = "󰘍" // a row under a pull request's: a checkout of it, an issue it links
 	gOngoing    = "󰅐" // md clock outline
 	gEvents     = "󰐰" // md pulse
 	gUsers      = "󰀄" // md account

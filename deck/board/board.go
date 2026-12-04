@@ -173,6 +173,8 @@ type builder struct {
 	places    map[string][]work
 	localWork []work
 	loose     []source.Record
+	linked    map[string][]source.Record // Sentry issues, under the pull request linking them (see linkIssues)
+	unlinked  []source.Record            // the others: in Triage
 	rows      []*Row
 	unitOf    []int // each row's unit: a row of its own, and its children
 }
@@ -182,6 +184,7 @@ func Build(in Inputs) []*Row {
 	b.findAgents()
 	b.findLocalWork()
 	b.findLooseAgents()
+	b.linkIssues()
 
 	for _, a := range b.loose {
 		b.agent(a)
@@ -202,8 +205,8 @@ func Build(in Inputs) []*Row {
 			b.review(r)
 		}
 	}
-	for _, r := range in.Issues {
-		b.issue(r)
+	for _, r := range b.unlinked {
+		b.issue(r, nil)
 	}
 	return b.order()
 }
@@ -610,6 +613,7 @@ func (b *builder) mine(rec source.Record) {
 		ifs(r.Push != nil, ":unpushed"), "#"+number, h.branch)
 	b.add(r, false)
 	b.addPlaces(r, pr)
+	b.addIssues(r, pr)
 }
 
 func dash(s string) string {
@@ -762,6 +766,7 @@ func (b *builder) review(rec source.Record) {
 	if places != nil {
 		b.addPlaces(r, pr)
 	}
+	b.addIssues(r, pr)
 }
 
 // order: by section (Build, Iterate, Review, Deploy). Within a section, by unit (a row and its
