@@ -9,7 +9,7 @@
 #   lib/github.sh and "header" below): requested at (epoch), repo, number,
 #   author, additions, deletions, url, title, ci (the last commit's checks:
 #   SUCCESS, FAILURE or PENDING), threads (unresolved review threads, out of
-#   the first 100), comments (open review comments, see
+#   the first 100), comments (open comments, see
 #   github_comments_jq), team (the teams it's requested from, comma separated,
 #   when not from me; else -).
 # On a GitHub failure, prints the cache (stale) and exits 1.

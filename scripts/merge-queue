@@ -188,7 +188,8 @@ GRAPHQL
 # review it nor reviewing it: bots only, see human_reviewer) or
 # REVIEW_REQUIRED.
 # Threads: how many review threads are unresolved (out of the first 100).
-# Comments: how many review comments are open (see github_comments_jq).
+# Comments: how many comments are open, reviews' and the conversation's (see
+# github_comments_jq).
 # Queue CI: a queued one's merge group checks (the tests run on it merged
 # with those ahead), as CI (FAILURE too once GitHub says it can't merge,
 # UNMERGEABLE), or - before GitHub builds its merge group. Queue commit: that

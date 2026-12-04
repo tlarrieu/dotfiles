@@ -4,7 +4,7 @@
 #   fix      fix it (mine): resolve its conflicts with its base branch (merging
 #            it in, committed on my local copy of its branch, which its worktree
 #            checks out when it can), address its unresolved
-#            review threads, its open review comments (see
+#            review threads, its open comments (see
 #            github_comments_jq) and its failing CI checks; it leaves those other
 #            changes uncommitted for me to review, asks in the session when it
 #            disagrees with a comment, and re-runs the jobs that failed for
@@ -36,7 +36,7 @@
 # jumps to it) and sends nothing; without, says it's there.
 # It never takes the focus: agents work in the background, and show in the
 # panel and deck. To fix one of mine with
-# nothing to fix (no conflict, unresolved review thread, open review comment
+# nothing to fix (no conflict, unresolved review thread, open comment
 # or failing CI, as
 # merge-queue's cache tells, which may lag): says so instead. Used by
 # deck (f: --send; s: --prompt), rofi-search (cl fix|review <PR>)
@@ -161,8 +161,8 @@ if [ "$task" = fix ] && [ -z "$own" ]; then
     [ "${known_comments/#-/0}" -eq 0 ] 2>/dev/null &&
     [ "$known_ci" != FAILURE ] && [ "$known_review" != CONFLICT ]; then
     notify-send --app-name=github GitHub \
-      "Nothing to fix on $repo#$number: no conflict, no unresolved review thread, no open review comment, no failing CI (refresh with r in deck if that just changed)"
-    pr_unspawned "$repo#$number" "Nothing to fix: no conflict, no unresolved review thread, no open review comment, no failing CI (r refreshes, if that just changed)"
+      "Nothing to fix on $repo#$number: no conflict, no unresolved review thread, no open comment, no failing CI (refresh with r in deck if that just changed)"
+    pr_unspawned "$repo#$number" "Nothing to fix: no conflict, no unresolved review thread, no open comment, no failing CI (r refreshes, if that just changed)"
     exit 0
   fi
 fi
@@ -296,7 +296,7 @@ RULES
 
   read -r -d '' prompt <<PROMPT
 Fix $url: its conflicts with its base branch, its unresolved review threads,
-its open review comments, and its failing CI checks.
+its open comments, and its failing CI checks.
 0. Conflicts: check whether it has any with gh pr view $number -R $repo
    --json mergeable (CONFLICTING). If so, git fetch origin $base and
    git merge origin/$base, as GitHub's "Update
@@ -310,14 +310,17 @@ its open review comments, and its failing CI checks.
 1. Review threads: fetch them with gh api graphql (the pull request's
    reviewThreads, keeping those whose isResolved is false, with their path,
    line and comments). For each, make the change asked for.
-   Review comments: the bodies of its reviews (gh api graphql: the pull
-   request's reviews, with author, state, body, isMinimized and
-   viewerDidAuthor), keeping those not hidden (isMinimized false), not
-   empty, not the user's (viewerDidAuthor false), neither DISMISSED nor
-   PENDING: points a reviewer made outside any line (one a bot couldn't
-   anchor, say). For each point they make, as for a thread; one only
-   summing up the threads (or saying there is nothing to fix) has nothing
-   more. A reviewer repeating a point across reviews: one change.
+   Open comments, those on no line: the bodies of its reviews (gh api
+   graphql: the pull request's reviews, with author, state, body,
+   isMinimized and viewerDidAuthor; neither DISMISSED nor PENDING) and the
+   comments of its conversation (its comments, with the same fields), keeping
+   those not hidden (isMinimized false), not empty, not the user's
+   (viewerDidAuthor false): points a reviewer made outside any line (one a
+   bot couldn't anchor, say), or a bot's nudge. For each point they make, as
+   for a thread; one only summing up the threads (or saying there is nothing
+   to fix) has nothing more; one saying it's no blocker, worth doing still,
+   unless it's out of the pull request's scope (then say so). A reviewer
+   repeating a point across comments: one change.
 2. CI: list the checks of its latest commit with gh pr checks $number -R $repo
    (tab separated: name, state, duration, link), keeping those whose state is
    fail; skip ${github_ignored_checks[*]@Q} (one only waits for approvals,
@@ -350,7 +353,7 @@ its open review comments, and its failing CI checks.
    Report each step in your summary.
 Any of them may have nothing to do: say so and move on. Then run the specs
 covering what you changed. Finish with a summary: the conflicts (how you
-resolved each), then thread by thread, then review comment by review comment,
+resolved each), then thread by thread, then comment by comment,
 then check by check, what you changed,
 re-ran, merged and pushed, or why you did none of it.
 PROMPT
