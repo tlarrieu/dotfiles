@@ -22,7 +22,6 @@ import (
 
 // agentLog: what deck read of a session's transcript
 type agentLog struct {
-	path    string
 	size    int64
 	mod     time.Time
 	entries []transcript.Entry
@@ -35,11 +34,11 @@ type agentLog struct {
 }
 
 type transcriptMsg struct {
-	session, path string
-	size          int64
-	mod           time.Time
-	entries       []transcript.Entry
-	err           string
+	session string
+	size    int64
+	mod     time.Time
+	entries []transcript.Entry
+	err     string
 }
 
 // keepEntries: the last ones deck keeps of a transcript
@@ -78,7 +77,7 @@ func (m *model) pollTranscript() tea.Cmd {
 	where := m.where
 	return func() tea.Msg {
 		path, harness := where(session)
-		msg := transcriptMsg{session: session, path: path, size: size, mod: mod}
+		msg := transcriptMsg{session: session, size: size, mod: mod}
 		switch {
 		case path == "" || path == "-":
 			msg.err = "Its transcript is unknown"
@@ -124,7 +123,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		log = &agentLog{}
 		m.logs[msg.session] = log
 	}
-	log.path, log.err = msg.path, msg.err
+	log.err = msg.err
 	if msg.err == "" {
 		log.size, log.mod, log.entries = msg.size, msg.mod, msg.entries
 	}

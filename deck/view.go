@@ -215,7 +215,7 @@ var keyGroups = []struct {
 	name string
 	keys [][2]string
 }{
-	{"Move", [][2]string{{"j/k ctrl+n/p", "next, previous row"}, {"pgdn/pgup ctrl+d/u", "half a page down, up (ctrl+d/u: as in vim)"},
+	{"Move", [][2]string{{"j/k ctrl+n/p", "next, previous row"}, {"pgdn/pgup ctrl+d/u", "half a page down, up, as in vim"},
 		{"g/G", "first, last row"}, {"ctrl+t", "filter (enter keeps it, esc clears it)"}}},
 	{"Details", [][2]string{{"tab", "show, hide them"}, {"h/l", "previous, next tab"}, {"1-4", "a tab"},
 		{"J/K ctrl+d/u", "scroll down, up (ctrl+d/u: once shown)"}}},

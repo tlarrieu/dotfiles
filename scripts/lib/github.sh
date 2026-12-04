@@ -350,7 +350,7 @@ github_pr_details() {
           tail: contexts(last: 100) { '"$checks"' }
         } } } }
         reviewThreads(first: 100) { nodes { isResolved isOutdated path line originalLine
-          comments(first: 1) { totalCount nodes { author { login } body url } } } }
+          comments(first: 1) { totalCount nodes { author { login } body } } } }
         files(first: 100) { totalCount nodes { path additions deletions changeType } }
       } }
     }' --jq "$github_ci_jq"'
@@ -371,7 +371,7 @@ github_pr_details() {
        threads: [.reviewThreads.nodes[] | {
           path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
           author: .comments.nodes[0].author.login, body: .comments.nodes[0].body,
-          url: .comments.nodes[0].url, replies: (.comments.totalCount - 1)}],
+          replies: (.comments.totalCount - 1)}],
        files: [.files.nodes[] | {path, additions, deletions, change: .changeType}],
        files_total: .files.totalCount}'
 }

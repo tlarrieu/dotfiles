@@ -20,9 +20,8 @@ import (
 
 // issueEvent: an issue's latest event, as sentry_issue_event tells it
 type issueEvent struct {
-	Date time.Time
 	Tags struct {
-		Release, Environment, Transaction, Handled string
+		Release, Environment string
 	}
 	Exceptions []struct { // the one raised (the issue's), then its causes
 		Type, Value string

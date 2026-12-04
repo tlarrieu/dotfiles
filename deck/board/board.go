@@ -182,11 +182,12 @@ type builder struct {
 	linked    map[string][]source.Record // Sentry issues, under the pull request linking them (see linkIssues)
 	unlinked  []source.Record            // the others: in Fix
 	rows      []*Row
-	unitOf    []int // each row's unit: a row of its own, and its children
+	unitOf    []int        // each row's unit: a row of its own, and its children
+	unit      map[*Row]int // the same, by row
 }
 
 func Build(in Inputs) []*Row {
-	b := &builder{in: in}
+	b := &builder{in: in, unit: map[*Row]int{}}
 	b.findAgents()
 	b.findLocalWork()
 	b.findLooseAgents()
@@ -284,9 +285,12 @@ func (b *builder) findLocalWork() {
 		if w.branch != "-" {
 			pr = headOf[w.repo+"#"+w.branch]
 		}
+		_, held := b.headsAt[pr]
 		switch {
-		case pr != "":
+		case pr != "" && !held:
 			b.headsAt[pr] = w
+		case pr != "": // its head branch in another clone too: a checkout of it, under it
+			b.places[pr] = append(b.places[pr], w)
 		case w.agent != "-" && b.agentPRs[w.agent] != "" && listed[b.agentPRs[w.agent]]:
 			pr = b.agentPRs[w.agent]
 			b.places[pr] = append(b.places[pr], w)
@@ -408,14 +412,17 @@ func needsMe(agent string, reasons ...string) bool {
 	return false
 }
 
-func (b *builder) add(r *Row, child bool) {
+// add: r, in the unit of the row under (after what it holds already, see
+// order), else (nil) in a unit of its own
+func (b *builder) add(r *Row, under *Row) {
 	if !r.NeedsMe {
 		r.Faded = true
 	}
 	unit := len(b.rows)
-	if child {
-		unit = b.unitOf[len(b.unitOf)-1]
+	if under != nil {
+		unit = b.unit[under]
 	}
+	b.unit[r] = unit
 	b.rows = append(b.rows, r)
 	b.unitOf = append(b.unitOf, unit)
 }
@@ -469,7 +476,7 @@ func (b *builder) agent(a source.Record) {
 	}
 	r.NeedsMe = needsMe(state)
 	tagged(r, ":agent")
-	b.add(r, false)
+	b.add(r, nil)
 }
 
 // branch_ticket: a branch up to its ticket's segment (tl/taxco-529/map-… →
@@ -624,7 +631,7 @@ func (b *builder) mine(rec source.Record) {
 	}
 	tagged(r, tag, ifs(b.best[pr] != "", ":agent"), ifs(held || len(b.places[pr]) > 0, ":local"),
 		ifs(r.Push != nil, ":unpushed"), "#"+number, h.branch)
-	b.add(r, false)
+	b.add(r, nil)
 	b.addPlaces(r, pr)
 	b.addIssues(r, pr)
 }
@@ -696,7 +703,7 @@ func (b *builder) addPlaces(parent *Row, pr string) {
 		if r.NeedsMe {
 			r.Search += " :todo"
 		}
-		b.add(r, true)
+		b.add(r, parent)
 	}
 }
 
@@ -712,7 +719,7 @@ func (b *builder) local(w work) {
 		r.Review = "NO_PR"
 	}
 	tagged(r, ":local", ifs(r.Push != nil, ":unpushed"), ifs(r.Agent != "", ":agent"), w.branch)
-	b.add(r, false)
+	b.add(r, nil)
 }
 
 // PrSize: XS under 20 lines, S under 100, M under 250, L under 1000, else
@@ -775,7 +782,7 @@ func (b *builder) review(rec source.Record) {
 	r.NeedsMe = needsMe(b.best[pr], ifs(!team && green, "requested"))
 	tagged(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(b.best[pr] != "", ":agent"),
 		ifs(len(b.places[pr]) > 0, ":local"), "#"+number)
-	b.add(r, false)
+	b.add(r, nil)
 	if places != nil {
 		b.addPlaces(r, pr)
 	}

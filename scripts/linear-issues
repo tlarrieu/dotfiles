@@ -114,12 +114,16 @@ esac
 mapfile -t pulls < <(jq -r '[.[].prs[]] | unique[]' <<<"$answer" 2>/dev/null)
 states=null
 if [ ${#pulls[@]} -gt 0 ]; then
-  query='query {'
+  # Their owner, name and number as variables (from URLs anyone may paste:
+  # never in the query itself)
+  query='' decls='' vars=()
   for i in "${!pulls[@]}"; do
     repo=${pulls[$i]%#*}
-    query+=" p$i: repository(owner: \"${repo%/*}\", name: \"${repo#*/}\") { pullRequest(number: ${pulls[$i]##*#}) { state } }"
+    decls+="\$o$i: String!, \$r$i: String!, \$n$i: Int!, "
+    query+=" p$i: repository(owner: \$o$i, name: \$r$i) { pullRequest(number: \$n$i) { state } }"
+    vars+=(-f "o$i=${repo%/*}" -f "r$i=${repo#*/}" -F "n$i=${pulls[$i]##*#}")
   done
-  states=$(timeout 30 gh api graphql -f query="$query }" 2>/dev/null | jq -c --args '
+  states=$(timeout 30 gh api graphql -f query="query(${decls%, }) {$query }" "${vars[@]}" 2>/dev/null | jq -c --args '
     .data as $d | [$ARGS.positional | to_entries[] | {(.value): $d["p\(.key)"].pullRequest.state}] | add' "${pulls[@]}") \
     || states=null
 fi

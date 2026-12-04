@@ -239,8 +239,8 @@ func demoUnspawned(m *model) {
 // demoIssues: the demo issues' latest events, by id (one: still to fetch,
 // failing)
 func demoIssues(now time.Time) map[string]*issueEvent {
-	ev := &issueEvent{Date: now.Add(-3 * time.Minute), static: true}
-	ev.Tags.Environment, ev.Tags.Release, ev.Tags.Handled = "production", "9f3c2a17be", "no"
+	ev := &issueEvent{static: true}
+	ev.Tags.Environment, ev.Tags.Release = "production", "9f3c2a17be"
 	ev.Exceptions = append(ev.Exceptions, struct {
 		Type, Value string
 		Frames      []frame
@@ -251,7 +251,7 @@ func demoIssues(now time.Time) map[string]*issueEvent {
 		Frames      []frame
 	}{"ArgumentError", "negative amount: -10.25", []frame{{"app/models/credit_note.rb", 22, "amount"}}})
 	late := &issueEvent{static: true, at: now, err: "Could not fetch its latest event from Sentry: timed out"}
-	timeout := &issueEvent{Date: now.Add(-50 * time.Minute), static: true} // no stack: the issue's file
+	timeout := &issueEvent{static: true} // no stack: the issue's file
 	timeout.Tags.Environment = "production"
 	return map[string]*issueEvent{"101": ev, "102": timeout, "103": late}
 }

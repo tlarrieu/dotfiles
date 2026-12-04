@@ -111,7 +111,7 @@ func (b *builder) issue(rec source.Record, parent *Row) {
 	}
 	tagged(r, ":sentry", ":"+is.Level, ifs(is.Substatus != "", ":"+is.Substatus), ifs(r.Session != "", ":agent"),
 		is.Culprit, is.File, label)
-	b.add(r, parent != nil)
+	b.add(r, parent)
 	if len(places) > 0 {
 		b.places[key] = places
 		b.addPlaces(r, key)

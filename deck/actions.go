@@ -42,7 +42,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 	case "o":
 		switch {
 		case r.URL != "":
-			m.browse(r.URL, r.URL)
+			return m.browse(r.URL, r.URL)
 		case r.Push != nil:
 			m.say("Not on GitHub yet: push it first")
 		default:
@@ -50,7 +50,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		}
 	case "M":
 		if r.QueueURL != "" {
-			m.browse(r.QueueURL, r.QueueURL)
+			return m.browse(r.QueueURL, r.QueueURL)
 		} else {
 			m.say("No merge queue there")
 		}
@@ -189,10 +189,25 @@ func (m *model) agentOn(key string) bool {
 
 // browse: the browser window already showing page, else one opened at
 // url (page, or a spot of it)
-func (m *model) browse(page, url string) {
-	if !m.focus(page) {
-		m.run(nil, "browser-kiosk", url)
+// browse: page's window focused, else url opened (off the loop: focusing
+// asks awesome, it may take a moment)
+func (m *model) browse(page, url string) tea.Cmd {
+	focus, act := m.focus, m.act
+	return func() tea.Msg {
+		if focus(page) {
+			return nil
+		}
+		if _, err := act(nil, "browser-kiosk", url); err != nil {
+			return noteMsg{"browser-kiosk: " + err.Error(), true}
+		}
+		return nil
 	}
+}
+
+// noteMsg: a note to show (failed: as a warning), from off the loop
+type noteMsg struct {
+	text   string
+	failed bool
 }
 
 // Where a command lives: the scripts' directory, ~/apps, else $PATH
@@ -224,8 +239,8 @@ func spawn(env []string, name string, args ...string) (exited <-chan struct{}, e
 	return done, nil
 }
 
-// refreshTrackers reruns trackers: from GitHub, Sentry (local-work: from
-// the disk). They rewrite their caches: the watcher reloads
+// refreshTrackers reruns trackers: from GitHub, Sentry, Linear (local-work:
+// from the disk). They rewrite their caches: the watcher reloads
 func refreshTrackers(trackers ...string) tea.Cmd {
 	return func() tea.Msg {
 		var wg sync.WaitGroup

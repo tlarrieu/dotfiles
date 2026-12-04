@@ -82,7 +82,7 @@ func (m *model) merge(r *board.Row) tea.Cmd {
 	case r.Merge == nil:
 		m.say("The merge queue is for my open pull requests")
 	case r.Merge.Queue == "page":
-		m.browse(r.URL, r.URL+"#issue-comment-box") // the one on it already, as it is
+		return m.browse(r.URL, r.URL+"#issue-comment-box") // the one on it already, as it is
 	case r.Merge.Queue == "out":
 		g := r.Merge
 		return m.work("Checking "+pr+" before queueing it", func() tea.Msg {
@@ -199,39 +199,78 @@ func harness() string {
 
 // s: a prompt for the agent on the row (once its turn is over), else a new
 // agent on that first prompt: on its pull request, else in its worktree,
-// else in its repository
+// else in its repository. Where it goes (the agent on it, whether it's
+// free, the clone): found off the loop (see promptPlan), then asked
 func (m *model) prompt(r *board.Row) tea.Cmd {
-	task, repo, number := r.Task, detailRow(r).Repo, itoa(detailRow(r).Number) // a checkout of it: it
+	if r.Session == "" && r.Issue != nil {
+		return m.promptIssue(r)
+	}
+	if r.Session == "" && r.Ticket != nil {
+		return m.promptTicket(r)
+	}
+	task, repo := r.Task, detailRow(r).Repo // a checkout of it: it
+	pr := repo + "#" + itoa(detailRow(r).Number)
+	sh := m.sh
+	return func() tea.Msg {
+		p := promptPlan{row: r, session: r.Session}
+		// Checked out: there; else the agent on it, wherever it works
+		if p.session == "" && task != "" && r.At == "" {
+			p.session, _ = sh("pr_agent", pr)
+		}
+		switch {
+		case p.session != "":
+			if busy, err := sh("agent_free", p.session); err != nil {
+				p.busy = or(busy, "gone")
+			}
+			if p.dir = source.ReadAgent(p.session).Get("root"); !dirExists(p.dir) {
+				p.dir = ""
+			}
+		case task != "":
+			// One starting already: agent-pr tells
+			_, err := sh("pr_spawning_now", pr)
+			p.spawning = err == nil
+			if p.dir = r.Dir; p.dir == "" && !p.spawning {
+				p.dir, _ = sh("github_clone", repo)
+			}
+		case r.Dir != "" && dirExists(r.Dir):
+		case r.Home != "":
+			p.dir = r.Home
+			if common, err := sh("git", "-C", r.Home, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil {
+				p.dir = filepath.Dir(common)
+			}
+		}
+		return p
+	}
+}
+
+// promptPlan: where s's prompt goes, for row: the agent on it (session;
+// busy: why it can't take one), else a new agent (spawning: one starting
+// already), working in dir
+type promptPlan struct {
+	row           *board.Row
+	session, busy string
+	dir           string
+	spawning      bool
+}
+
+func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
+	r := p.row
+	task, repo, number := r.Task, detailRow(r).Repo, itoa(detailRow(r).Number)
 	pr := repo + "#" + number
 	var at []string
 	if r.At != "" {
 		at = []string{"--in", r.At}
 	}
-	session := r.Session
-	if session == "" && r.Issue != nil {
-		return m.promptIssue(r)
-	}
-	if session == "" && r.Ticket != nil {
-		return m.promptTicket(r)
-	}
-	// Checked out: there; else the agent on it, wherever it works
-	if session == "" && task != "" && r.At == "" {
-		session, _ = m.sh("pr_agent", pr)
-	}
-	if session != "" {
-		if busy, err := m.sh("agent_free", session); err != nil {
-			m.warn("The agent is %s: your prompt not sent (enter: jump to it)", or(busy, "gone"))
+	if session := p.session; session != "" {
+		if p.busy != "" {
+			m.warn("The agent is %s: your prompt not sent (enter: jump to it)", p.busy)
 			return nil
-		}
-		dir := source.ReadAgent(session).Get("root")
-		if !dirExists(dir) {
-			dir = ""
 		}
 		on := ""
 		if task != "" {
 			on = " on " + pr
 		}
-		cmd := m.openAsk("Prompt for the agent"+on, dir, nil)
+		cmd := m.openAsk("Prompt for the agent"+on, p.dir, nil)
 		m.ask.live = func(pieces []piece) tea.Cmd {
 			return m.work("Sending your prompt", func() tea.Msg {
 				if err := m.sendPieces(session, pieces); err != nil {
@@ -244,16 +283,10 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 	}
 
 	switch {
+	case task != "" && p.spawning:
+		return m.agentFor(r, repo, number, "--prompt", "")
 	case task != "":
-		// One starting already: agent-pr tells
-		if _, err := m.sh("pr_spawning_now", pr); err == nil {
-			return m.agentFor(r, repo, number, "--prompt", "")
-		}
-		dir := r.Dir
-		if dir == "" {
-			dir, _ = m.sh("github_clone", repo)
-		}
-		return m.openAsk("First prompt for an agent on "+pr, dir, func(text string) tea.Cmd {
+		return m.openAsk("First prompt for an agent on "+pr, p.dir, func(text string) tea.Cmd {
 			m.say("An agent on %s, on your prompt", pr)
 			return m.agentFor(r, repo, number, append([]string{"--prompt", text}, at...)...)
 		})
@@ -267,10 +300,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 			return nil
 		})
 	case r.Home != "":
-		home := r.Home
-		if common, err := m.sh("git", "-C", home, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil {
-			home = filepath.Dir(common)
-		}
+		home := p.dir
 		return m.openAsk("First prompt for an agent in "+filepath.Base(home), home, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + home}, "agent-spawn", text)
 			m.say("An agent in %s", filepath.Base(home))
@@ -352,16 +382,24 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 	in.SetWidth(80)
 	in.SetHeight(1)
 	m.ask = &ask{heading: heading, input: in, sel: -1, submit: submit}
+	a, sh := m.ask, m.sh
 	return tea.Batch(m.ask.input.Focus(), func() tea.Msg {
-		out, _ := m.sh("harness_do", harness(), "skills", dir)
+		out, _ := sh("harness_do", harness(), "skills", dir)
 		var skills []skill
 		for _, l := range strings.Split(out, "\n") {
 			if name, desc, ok := strings.Cut(l, "\t"); ok && name != "" {
 				skills = append(skills, skill{name, desc})
 			}
 		}
-		return skillsMsg(skills)
+		return askMsg{a, skillsMsg(skills)}
 	})
+}
+
+// askMsg: msg, for the prompt to (dropped once another one, or none, is
+// open: a slow answer to an earlier prompt)
+type askMsg struct {
+	to  *ask
+	msg tea.Msg
 }
 
 // The skills the list shows: all of them while nothing is typed, those
@@ -381,25 +419,26 @@ func (a *ask) shown() []skill {
 	return out
 }
 
-func (m *model) askKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	a := m.ask
 	shown := a.shown()
 	switch msg.String() {
 	case "esc":
 		m.ask = nil
-		return m, nil
+		return nil
 	case "ctrl+v": // an image, else text (see pasteImage)
-		return m, pasteImage
+		a := m.ask
+		return func() tea.Msg { return askMsg{a, pasteImage()} }
 	// The skills, while listed; else the prompt's lines
 	case "down", "ctrl+n":
 		if len(shown) > 0 {
 			a.sel = min(a.sel+1, len(shown)-1)
-			return m, nil
+			return nil
 		}
 	case "up", "ctrl+p":
 		if len(shown) > 0 {
 			a.sel = max(a.sel-1, -1)
-			return m, nil
+			return nil
 		}
 	case "tab":
 		// The skill picked, typed in, to add arguments
@@ -408,20 +447,20 @@ func (m *model) askKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			a.input.CursorEnd()
 			a.sel = -1
 		}
-		return m, nil
+		return nil
 	case "enter":
 		text := strings.TrimSpace(a.input.Value())
 		if a.sel >= 0 && a.sel < len(shown) {
 			text = "/" + shown[a.sel].name
 		}
 		if text == "" {
-			return m, nil
+			return nil
 		}
 		m.ask = nil
 		if a.live != nil {
-			return m, a.live(a.pieces(text))
+			return a.live(a.pieces(text))
 		}
-		return m, a.submit(a.inline(text))
+		return a.submit(a.inline(text))
 	}
 	cmd := a.update(msg)
 	// A /word typed: its first match picked, as Enter would take it
@@ -430,7 +469,7 @@ func (m *model) askKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	} else {
 		a.sel = -1
 	}
-	return m, cmd
+	return cmd
 }
 
 // update: msg to the input, at its tallest (it scrolls to keep its cursor
@@ -457,17 +496,17 @@ func (a *ask) fit() {
 	a.input.SetHeight(min(max(rows, 1), promptLines))
 }
 
-func (m *model) confirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) confirmKey(msg tea.KeyMsg) tea.Cmd {
 	c := m.confirm
 	// y, else n (or esc, q); nothing else answers (no Enter going through)
 	switch msg.String() {
 	case "y":
 		m.confirm = nil
-		return m, c.onYes()
+		return c.onYes()
 	case "n", "esc", "q":
 		m.confirm = nil
 	}
-	return m, nil
+	return nil
 }
 
 func (m *model) viewConfirm(width int) string {

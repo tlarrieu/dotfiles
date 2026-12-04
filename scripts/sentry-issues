@@ -38,8 +38,11 @@ sentry_view sentry-issues "$state_dir"
 github_lock "$state_dir" "$queue"
 
 # The view: its query and filters, as its page applies them
-view=$(sentry_api "organizations/$sentry_org/group-search-views/" -d per_page=100 2>/dev/null \
-  | jq -c --arg id "$sentry_view_id" '.[] | select(.id == $id)') || { cat "$queue"; exit 1; }
+# (Sentry's answer kept first: through a pipe, its failure would be jq's
+# success. Why it failed: in .error)
+views=$(sentry_api "organizations/$sentry_org/group-search-views/" -d per_page=100 2>"$state_dir/.error") \
+  || { cat "$queue"; exit 1; }
+view=$(jq -c --arg id "$sentry_view_id" '.[] | select(.id == $id)' <<<"$views") || { cat "$queue"; exit 1; }
 [ -n "$view" ] || { echo "sentry-issues: no view $sentry_view_id in $sentry_org" >&2; cat "$queue"; exit 1; }
 params=(--data-urlencode "query=$(jq -r '.query // ""' <<<"$view")" -d "sort=$(jq -r '.querySort // "date"' <<<"$view")"
   -d limit=100)
@@ -55,7 +58,7 @@ fi
 [ -s "$state_dir/.me" ] || sentry_api users/me/ 2>/dev/null | jq -r '.id // empty' >"$state_dir/.me"
 me=$(cat "$state_dir/.me")
 
-answer=$(sentry_api "organizations/$sentry_org/issues/" "${params[@]}" 2>/dev/null) || { cat "$queue"; exit 1; }
+answer=$(sentry_api "organizations/$sentry_org/issues/" "${params[@]}" 2>"$state_dir/.error") || { cat "$queue"; exit 1; }
 
 # Linked: the pull requests naming an issue in their description, by its
 # page's URL (its short id or id) or as Sentry's "Fixes <short id>": mine

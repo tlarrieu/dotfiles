@@ -423,3 +423,47 @@ func TestSubIssues(t *testing.T) {
 		t.Errorf("named by a branch: %+v", p4)
 	}
 }
+
+// A ticket's other agents' worktrees: under it, in its unit, tagged as
+// themselves (not :todo for its needing me)
+func TestTicketWorktrees(t *testing.T) {
+	in := Inputs{
+		Now: time.Unix(1_800_000_000, 0),
+		Tickets: records(ticketHeader,
+			tab("1799999000", "INV-31", "Urgent", "Triage", "triage", "1", "-", "-", "u", "Team", "-", "-", "-", "-", "-", "-", "-", "me"),
+			tab("1799998000", "INV-32", "Other", "Todo", "unstarted", "3", "-", "-", "u", "Team", "-", "-", "-", "-", "-", "-", "-", "me")),
+		Agents: records(agentHeader, tab("1", "attention", "-", "s1", "api-3", "linear:INV-31"),
+			tab("2", "running", "-", "s2", "api-4", "linear:INV-31")),
+		AgentFiles: map[string]source.Record{"s1": {"root": "/c/api-3"}, "s2": {"root": "/c/api-4"}},
+		Worktrees:  map[string]Worktree{"/c/api-3": {Common: "/c/api/.git"}, "/c/api-4": {Common: "/c/api/.git"}},
+	}
+	rows := Build(in)
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.Key)
+	}
+	if len(rows) != 3 || rows[0].Key != "linear:INV-31" || !rows[1].Child || rows[1].Parent != rows[0] || rows[2].Key != "linear:INV-32" {
+		t.Fatalf("rows: %v", got)
+	}
+	if !rows[0].NeedsMe || rows[1].NeedsMe || strings.Contains(rows[1].Search, ":todo") {
+		t.Errorf("worktree tagged as its ticket: %+v", rows[1])
+	}
+}
+
+// A pull request's head branch checked out in two clones: one its head's,
+// the other a checkout under it (not lost)
+func TestHeadInTwoClones(t *testing.T) {
+	rows := Build(Inputs{Now: time.Unix(1_800_000_000, 0),
+		Mine: records(mineHeader, tab("other", "o/api", "10", "-", "REVIEW_REQUIRED", "1", "1", "0", "-", "u", "q", "T", "-",
+			"SUCCESS", "REVIEW_REQUIRED", "0", "0", "feat", "-", "-", "h", "yes", "-")),
+		Work: records(workHeader,
+			tab("o/api", "/c/api", "feat", "/c/api", "origin/feat", "0", "0", "-", "-", "1799999000"),
+			tab("o/api", "/c/api2", "feat", "/c/api2", "origin/feat", "0", "2", "-", "-", "1799999000"))})
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.Key+"@"+r.Dir)
+	}
+	if len(rows) != 2 || !rows[1].Child || rows[1].Dir != "/c/api2" {
+		t.Errorf("rows: %v", got)
+	}
+}

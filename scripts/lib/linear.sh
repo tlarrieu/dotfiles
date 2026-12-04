@@ -40,7 +40,7 @@ linear_issue() {
 git_fresh_default() {
   local head
   head=$(git -C "$1" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null) || {
-    git -C "$1" remote set-head origin --auto >/dev/null 2>&1
+    GIT_TERMINAL_PROMPT=0 timeout 60 git -C "$1" remote set-head origin --auto </dev/null >/dev/null 2>&1
     head=$(git -C "$1" symbolic-ref --quiet --short refs/remotes/origin/HEAD) || return 1
   }
   GIT_TERMINAL_PROMPT=0 timeout 60 git -C "$1" fetch --quiet origin "${head#origin/}" </dev/null || return 1

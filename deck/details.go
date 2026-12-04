@@ -45,7 +45,6 @@ type thread struct {
 	Replies  int
 	Resolved bool
 	Outdated bool
-	URL      string
 }
 
 type file struct {
@@ -166,10 +165,10 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 			Ignored          bool
 		}
 		Threads []struct {
-			Path, Author, Body, URL string
-			Line                    int
-			Resolved, Outdated      bool
-			Replies                 int
+			Path, Author, Body string
+			Line               int
+			Resolved, Outdated bool
+			Replies            int
 		}
 		Files []struct {
 			Path                 string
@@ -194,7 +193,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	}
 	for _, t := range raw.Threads {
 		d.Threads = append(d.Threads, thread{Path: t.Path, Line: t.Line, Author: t.Author, Body: t.Body,
-			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated, URL: t.URL})
+			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated})
 	}
 	for _, f := range raw.Files {
 		d.Files = append(d.Files, file{Path: f.Path, Add: f.Additions, Del: f.Deletions, Change: f.Change})

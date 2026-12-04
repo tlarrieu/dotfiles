@@ -188,13 +188,14 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	// Its state's name plain (Todo's: not :todo, needing me), its type a tag
 	tagged(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(t.Unassigned, ":unassigned"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
 	at := len(b.rows)
-	b.addUnder(r, parent)
-	for _, w := range places { // its other agents' worktrees: under it
-		c := b.workRow(w, r)
-		c.Key = r.Key + ":" + w.worktree + ":" + w.branch
-		c.Child, c.Parent, c.Group, c.Stage, c.At = true, r, r.Group, r.Stage, c.Dir
-		tagged(c, ":local", ifs(c.Agent != "", ":agent"), r.Search)
-		b.addUnder(c, at) // in its unit (a top-level one's own)
+	var under *Row
+	if parent >= 0 {
+		under = b.rows[parent]
+	}
+	b.add(r, under)
+	if len(places) > 0 { // its other agents' worktrees: under it, in its unit
+		b.places[key] = places
+		b.addPlaces(r, key)
 	}
 	return at
 }
@@ -209,20 +210,6 @@ func PlanProject(r *Row) string {
 		return ""
 	}
 	return r.Ticket.Project
-}
-
-// addUnder: r in the unit of the row at index parent (after what it holds
-// already, see order), else a unit of its own
-func (b *builder) addUnder(r *Row, parent int) {
-	if !r.NeedsMe {
-		r.Faded = true
-	}
-	unit := len(b.rows)
-	if parent >= 0 {
-		unit = b.unitOf[parent]
-	}
-	b.rows = append(b.rows, r)
-	b.unitOf = append(b.unitOf, unit)
 }
 
 // TicketFace: the face of a ticket's state: its type, a state in review

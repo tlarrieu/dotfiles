@@ -46,18 +46,19 @@ sentry_api() {
     "https://sentry.io/api/0/$path" "$@"
 }
 
-# An issue's latest event, as deck's Issue tab reads it: when, a few of its
-# tags, its exceptions (the one raised, the issue's, then its causes), each
+# An issue's latest event, as deck's Issue tab reads it: its release and
+# environment, its exceptions (the one raised, the issue's, then its causes), each
 # with its frames in my code, innermost first
 # Usage: sentry_issue_event <issue id>
 sentry_issue_event() {
   sentry_view sentry_issue_event "${XDG_STATE_HOME:-$HOME/.local/state}/sentry/issues" || return
-  sentry_api "organizations/$sentry_org/issues/$1/events/latest/" | jq -c '{
-    date: .dateCreated,
-    tags: ([.tags[]? | {(.key): .value}] | add // {} | {release, environment, transaction, handled}),
+  local event # kept first: through a pipe, its failure would be jq's success
+  event=$(sentry_api "organizations/$sentry_org/issues/$1/events/latest/") || return
+  jq -c '{
+    tags: ([.tags[]? | {(.key): .value}] | add // {} | {release, environment}),
     exceptions: ([.entries[]? | select(.type == "exception") | .data.values[]?
       | {type, value,
          frames: ([.stacktrace.frames[]? | select(.inApp)
            | {file: (.filename // .module // .absPath), line: .lineNo, function}] | reverse)}] | reverse)
-  }'
+  }' <<<"$event"
 }

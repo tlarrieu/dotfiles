@@ -22,3 +22,49 @@ func TestScrollBackToHeaders(t *testing.T) {
 		t.Errorf("top:\n%s", strings.Join(lines[:5], "\n"))
 	}
 }
+
+// A filter matching a child alone: its parent shown too (else the child,
+// under no header, would be selectable but never drawn)
+func TestFilterKeepsParent(t *testing.T) {
+	m, _ := demoModel(t)
+	m.filter.SetValue("detached")
+	m.refilter()
+	if len(m.visible) != 2 || m.visible[0].Key != "pr:acme/api#4127" || m.visible[1].Key != "place:1" {
+		var keys []string
+		for _, r := range m.visible {
+			keys = append(keys, r.Key)
+		}
+		t.Errorf("visible: %v", keys)
+	}
+}
+
+// Skills (or an image) answered for an earlier prompt: not in the one open
+func TestAskAnswersStayTheirs(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "linear:INV-31")
+	press(m, "s")
+	open := m.ask
+	m.Update(askMsg{&ask{}, skillsMsg{{"stale", "from an earlier prompt"}}})
+	if len(open.skills) > 0 && open.skills[0].name == "stale" {
+		t.Errorf("an earlier prompt's skills: %v", open.skills)
+	}
+	m.Update(askMsg{open, skillsMsg{{"fresh", "its own"}}})
+	if len(open.skills) != 1 || open.skills[0].name != "fresh" {
+		t.Errorf("its own skills: %v", open.skills)
+	}
+}
+
+// A rerun asked while a refresh runs (a push, during r): run after it,
+// not dropped
+func TestRerunAfterRefresh(t *testing.T) {
+	m, _ := demoModel(t)
+	m.refreshing = true
+	m.Update(doneMsg{rerun: []string{"local-work"}})
+	if len(m.rerun) != 1 {
+		t.Fatalf("rerun dropped: %v", m.rerun)
+	}
+	_, cmd := m.Update(refreshedMsg{})
+	if cmd == nil || !m.refreshing || len(m.rerun) != 0 {
+		t.Errorf("not rerun: refreshing %v, pending %v", m.refreshing, m.rerun)
+	}
+}

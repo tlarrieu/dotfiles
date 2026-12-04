@@ -205,12 +205,15 @@ branch_pr() {
 agent_title() { harness_do "$1" title "$2"; return 0; }
 
 # An agent's name, for notifications: its project, then its pull request
-# (<owner/repo>#<number>: #<number>) or its session's title
+# (<owner/repo>#<number>: #<number>; sentry:<id>, linear:<id>: as is) or its
+# session's title
 # Usage: agent_name <project> <pr or -> <harness> <transcript>
 agent_name() {
   local name=$1 title
-  if [ -n "$2" ] && [ "$2" != - ]; then
+  if [[ $2 == */*#* ]]; then
     name+=" #${2##*#}"
+  elif [ -n "$2" ] && [ "$2" != - ]; then
+    name+=" ${2#*:}"
   else
     title=$(agent_title "$3" "$4")
     [ -n "$title" ] && name+=" · $title"

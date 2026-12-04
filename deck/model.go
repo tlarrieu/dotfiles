@@ -48,6 +48,7 @@ type model struct {
 	spin       spinner.Model
 	spinning   bool
 	refreshing bool
+	rerun      []string // trackers to rerun once the refresh under way ends (see doneMsg)
 	loadedAt   time.Time
 	now        time.Time
 
@@ -79,8 +80,6 @@ type model struct {
 	refresh func(trackers ...string) tea.Cmd
 	where   func(session string) (path, harness string) // nil: no transcript read
 	focus   func(url string) bool                       // see focusPage
-	// Why agents weren't started (see source.Unspawned), read again as the
-	// board reloads and agent-pr ends; dismissed with x
 	// The failing checks' logs, excerpted, by job page; those being read
 	// (see checklog.go)
 	jobLogs     map[string][]logLine
@@ -89,6 +88,8 @@ type model struct {
 	issues  map[string]*issueEvent
 	tickets map[string]*ticketDetail // Linear tickets' details, by id
 
+	// Why agents weren't started (see source.Unspawned), read again as the
+	// board reloads and agent-pr ends; dismissed with x
 	unspawned     map[string]string
 	readUnspawned func() map[string]string
 	dismiss       func(pr string) error
@@ -173,7 +174,9 @@ func (m *model) refilter() {
 		keep = r.Key
 	}
 	words := strings.Fields(lower(m.filter.Value()))
-	m.visible = m.visible[:0]
+	// The rows matching, and the rows they're under (a child alone: under
+	// no header shown, it wouldn't be drawn)
+	shown := map[*board.Row]bool{}
 	for _, r := range m.rows {
 		ok := true
 		for _, w := range words {
@@ -182,7 +185,13 @@ func (m *model) refilter() {
 				break
 			}
 		}
-		if ok {
+		for ; ok && r != nil && !shown[r]; r = r.Parent {
+			shown[r] = true
+		}
+	}
+	m.visible = m.visible[:0]
+	for _, r := range m.rows {
+		if shown[r] {
 			m.visible = append(m.visible, r)
 		}
 	}
@@ -373,6 +382,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case refreshedMsg:
 		m.refreshing = false
+		if len(m.rerun) > 0 { // asked for meanwhile: now
+			again := m.rerun
+			m.rerun, m.refreshing = nil, true
+			return m, tea.Batch(m.startSpinner(), m.refresh(again...))
+		}
 	case spawnEndedMsg:
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
 			delete(m.spawns, msg.key) // none coming: why, told (see eggFor)
@@ -385,13 +399,30 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if msg.note != "" {
 			m.say("%s", msg.note)
 		}
-		if len(msg.rerun) > 0 && !m.refreshing {
+		switch {
+		case len(msg.rerun) == 0:
+		case m.refreshing: // after the one under way (it may have read them before)
+			m.rerun = append(m.rerun, msg.rerun...)
+		default:
 			m.refreshing = true
 			return m, tea.Batch(m.startSpinner(), m.refresh(msg.rerun...))
 		}
 	case concernsMsg:
 		m.working = ""
 		return m, m.concerns(msg.row, msg.concerns)
+	case promptPlan:
+		return m, m.gotPromptPlan(msg)
+	case noteMsg:
+		if msg.failed {
+			m.warn("%s", msg.text)
+		} else {
+			m.say("%s", msg.text)
+		}
+	case askMsg:
+		if msg.to != m.ask {
+			return m, nil
+		}
+		return m.Update(msg.msg)
 	case skillsMsg:
 		if m.ask != nil {
 			m.ask.skills = msg
@@ -405,7 +436,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
 	case tea.KeyMsg:
-		_, cmd := m.key(msg)
+		cmd := m.key(msg)
 		// What the Agent tab now shows, read at once
 		return m, tea.Batch(cmd, m.pollTranscript(), m.fetchDetails(), m.spinIfBusy())
 	default:
@@ -423,11 +454,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	k := msg.String()
 	switch {
 	case k == "ctrl+c":
-		return m, tea.Quit
+		return tea.Quit
 	case m.confirm != nil:
 		return m.confirmKey(msg)
 	case m.ask != nil:
@@ -436,31 +467,31 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if k == "?" || k == "esc" || k == "q" {
 			m.help = false
 		}
-		return m, nil
+		return nil
 	}
 	if m.filtering {
 		switch k {
 		case "enter", "down", "up":
 			m.filtering = false
 			m.filter.Blur()
-			return m, nil
+			return nil
 		case "esc":
 			m.filtering = false
 			m.filter.Blur()
 			m.filter.SetValue("")
 			m.refilter()
-			return m, nil
+			return nil
 		}
 		var cmd tea.Cmd
 		m.filter, cmd = m.filter.Update(msg)
 		m.refilter()
-		return m, cmd
+		return cmd
 	}
 
 	half := m.listHeight() / 2
 	switch k {
-	case "ctrl+c", "q":
-		return m, tea.Quit
+	case "q": // (ctrl+c: whatever is open, see above)
+		return tea.Quit
 	case "esc":
 		// Backs out of the details, then the filter; never quits (q does)
 		switch {
@@ -474,29 +505,36 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.move(m.cursor + 1)
 	case "k", "up", "ctrl+p":
 		m.move(m.cursor - 1)
-	case "pgdown":
-		m.move(m.cursor + half)
+	case "pgdown": // as ctrl+d, ctrl+u, the details hidden (see halfPage)
+		m.halfPage(1, half)
 	case "pgup":
-		m.move(m.cursor - half)
+		m.halfPage(-1, half)
 	case "g", "home":
 		m.move(0)
 	case "G", "end":
 		m.move(len(m.visible) - 1)
-	// The Agent tab sits at its end: there, scroll counts up from it
 	case "ctrl+d", "ctrl+u":
+		dir := 1
+		if k == "ctrl+u" {
+			dir = -1
+		}
 		if !m.detailOpen { // as in vim: the list half a page on, the cursor where it was on screen
-			m.halfPage(map[string]int{"ctrl+d": 1, "ctrl+u": -1}[k], half)
-			return m, nil
+			m.halfPage(dir, half)
+			return nil
 		}
 		if k == "ctrl+u" {
 			m.detailUp()
 		} else {
 			m.detailDown()
 		}
-	case "J":
-		m.detailDown()
+	case "J": // the details shown only (hidden: nothing to scroll)
+		if m.detailOpen {
+			m.detailDown()
+		}
 	case "K":
-		m.detailUp()
+		if m.detailOpen {
+			m.detailUp()
+		}
 	case "tab":
 		m.detailOpen = !m.detailOpen
 	case "l", "right":
@@ -515,23 +553,23 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.help = true
 	case "S": // whatever the row
 		if m.working == "" {
-			return m, m.promptProject()
+			return m.promptProject()
 		}
 	case "ctrl+t":
 		m.filtering = true
 		m.filter.CursorEnd()
-		return m, m.filter.Focus()
+		return m.filter.Focus()
 	case "r":
 		if m.refreshing {
-			return m, nil
+			return nil
 		}
 		m.refreshing = true
 		m.staleDetails()
-		return m, tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues"), m.fetchDetails())
+		return tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues"), m.fetchDetails())
 	default:
 		if r := m.selected(); r != nil && m.working == "" {
-			return m, m.action(k, r)
+			return m.action(k, r)
 		}
 	}
-	return m, nil
+	return nil
 }
