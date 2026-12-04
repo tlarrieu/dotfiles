@@ -88,6 +88,9 @@ func (m *model) fetchDetails() tea.Cmd {
 	if r != nil && r.Issue != nil { // a Sentry issue's, instead
 		return m.fetchIssue(r)
 	}
+	if r != nil && r.Ticket != nil { // a Linear ticket's
+		return m.fetchTicket(r)
+	}
 	key := detailKey(r)
 	if !m.detailOpen || m.shownTab() == tabAgent || key == "" || m.fetching[key] {
 		return nil
@@ -139,6 +142,11 @@ func (m *model) staleDetails() {
 	for _, ev := range m.issues {
 		if !ev.static {
 			ev.at = time.Time{}
+		}
+	}
+	for _, d := range m.tickets { // stale, still shown while fetched again
+		if !d.static && !d.at.IsZero() {
+			d.at = m.now.Add(-ticketFresh)
 		}
 	}
 }

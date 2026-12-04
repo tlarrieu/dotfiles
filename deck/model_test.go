@@ -40,6 +40,7 @@ func demoModel(t *testing.T) (*model, *stubs) {
 	rows, details := demoRows(time.Now())
 	m := newModel(rows, board.Status{}, "")
 	m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(time.Now())
+	m.tickets = demoTickets(time.Now())
 	demoUnspawned(m)
 	s := &stubs{replies: map[string]string{}, shown: map[string]bool{}, exited: make(chan struct{})}
 	close(s.exited)
@@ -133,10 +134,24 @@ func pick(t *testing.T, m *model, label string) {
 	t.Fatalf("no row %s", label)
 }
 
+// pickKey selects the row with this key, returning where it is
+func pickKey(t *testing.T, m *model, key string) int {
+	t.Helper()
+	for i, r := range m.visible {
+		if r.Key == key {
+			m.cursor = i
+			return i
+		}
+	}
+	t.Fatalf("no row %s", key)
+	return 0
+}
+
 func TestFlow(t *testing.T) {
 	m, s := demoModel(t)
 
-	press(m, "j", "j", "tab", "l") // #4127, details, Checks
+	pickKey(t, m, "pr:acme/api#4127")
+	press(m, "tab", "l") // #4127, details, Checks
 	if !strings.Contains(m.View(), "spec/models/invoice_spec.rb:88") {
 		t.Fatal("checks not shown")
 	}
@@ -151,7 +166,8 @@ func TestFlow(t *testing.T) {
 		t.Fatal("filter not cleared")
 	}
 
-	press(m, "g", "enter") // the agent's row
+	pickKey(t, m, "agent:1")
+	press(m, "enter")      // the agent's row
 	press(m, "j", "enter") // local work: not checked out on this machine
 	press(m, "j", "f")     // #4127: fix
 	want := []string{"agent-jump 1", "agent-pr --send fix acme/api 4127"}
@@ -171,16 +187,27 @@ func TestFlow(t *testing.T) {
 // A reload keeps the cursor on its row, and flags the rows that changed
 func TestReload(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "j") // local work
-	key := m.selected().Key
+	key := "local:1"
+	pickKey(t, m, key)
 	rows, _ := demoRows(time.Now())
-	rows = append(rows[:1], rows[2:]...) // a row above it goes
-	rows[4].CI = "SUCCESS"               // #4133's CI passes
-	m.Update(boardMsg{rows: rows})
+	var kept []*board.Row
+	var ci, same *board.Row
+	for _, r := range rows {
+		switch r.Key {
+		case "agent:1": // a row above it goes
+			continue
+		case "pr:acme/api#4133": // its CI passes
+			r.CI, ci = "SUCCESS", r
+		case "pr:acme/web#981":
+			same = r
+		}
+		kept = append(kept, r)
+	}
+	m.Update(boardMsg{rows: kept})
 	if m.selected().Key != key {
 		t.Fatalf("cursor moved to %s", m.selected().Key)
 	}
-	if !m.now.Before(m.flash[rows[4].Key]) || m.now.Before(m.flash[rows[3].Key]) {
+	if !m.now.Before(m.flash[ci.Key]) || m.now.Before(m.flash[same.Key]) {
 		t.Fatal("changed row not flagged")
 	}
 }
@@ -502,12 +529,12 @@ func TestCtrlNavigation(t *testing.T) {
 	if m.cursor != 1 {
 		t.Fatalf("cursor %d, want 1", m.cursor)
 	}
-	m.move(0)            // api: an agent on it, its Agent tab shown
-	press(m, "tab", "l") // Checks: from the top
+	at := pickKey(t, m, "agent:1") // api: an agent on it, its Agent tab shown
+	press(m, "tab", "l")           // Checks: from the top
 	ctrl(tea.KeyCtrlD)
 	ctrl(tea.KeyCtrlD)
 	ctrl(tea.KeyCtrlU)
-	if m.scroll != 1 || m.cursor != 0 {
+	if m.scroll != 1 || m.cursor != at {
 		t.Fatalf("scroll %d, cursor %d", m.scroll, m.cursor)
 	}
 	press(m, "h") // Agent: from its end

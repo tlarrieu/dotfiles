@@ -1,0 +1,120 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+// The Ticket tab: its state and priority first, where it belongs, when
+// due, what blocks it; then its title, its description, its comments
+func TestTicketTab(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "linear:INV-31")
+	press(m, "tab")
+	view := ansi.Strip(m.View())
+	for _, want := range []string{"Ticket", "triage", "urgent", "Invoicing", "due ", "in the current cycle", "labels bug",
+		"blocked by INV-30", "Credit notes can't take a total below zero", "Money::RoundingError", "clamp the total",
+		"Carol", "Two customers hit it"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("no %q in:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "Checks") || strings.Contains(view, "Agent") {
+		t.Error("other tabs on a ticket with no agent")
+	}
+	if !strings.Contains(view, gPlan+" Plan") {
+		t.Errorf("no Plan section:\n%s", view)
+	}
+	// Its pull request attached; one failing to fetch: why
+	pickKey(t, m, "linear:INV-12")
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "pull request #4127") || !strings.Contains(view, "in review") {
+		t.Errorf("INV-12:\n%s", view)
+	}
+	pickKey(t, m, "linear:INV-28")
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "timed out") || !strings.Contains(view, "project E-invoicing") {
+		t.Errorf("INV-28:\n%s", view)
+	}
+}
+
+// A ticket's details, fetched as the pane opens on it, once (r: again,
+// still shown meanwhile)
+func TestFetchTicket(t *testing.T) {
+	m, s := demoModel(t)
+	delete(m.tickets, "INV-31")
+	s.replies["linear_issue"] = `{"issue":{"description":"Fresh **words**","attachments":[],"relations":{"blocks":[{"id":"INV-50"}]}},` +
+		`"comments":[{"author":{"name":"Dave"},"body":"on it?","createdAt":"2026-12-04T10:00:00Z"}]}`
+	pickKey(t, m, "linear:INV-31")
+	press(m, "tab")
+	if s.last(s.called) != "linear_issue INV-31" {
+		t.Fatalf("called: %q", s.called)
+	}
+	view := ansi.Strip(m.View())
+	for _, want := range []string{"Fresh words", "blocks INV-50", "Dave", "on it?"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("no %q in:\n%s", want, view)
+		}
+	}
+	press(m, "j", "k")
+	if n := strings.Count(strings.Join(s.called, "\n"), "linear_issue INV-31"); n != 1 {
+		t.Errorf("fetched %d times", n)
+	}
+	press(m, "r")
+	if n := strings.Count(strings.Join(s.called, "\n"), "linear_issue INV-31"); n != 2 {
+		t.Errorf("r: fetched %d times", n)
+	}
+	if !strings.Contains(s.last(s.reran), "linear-issues") {
+		t.Errorf("r reran %q", s.reran)
+	}
+}
+
+// On a ticket with no agent: o opens it, enter tells; f starts an agent on
+// it, s one on my prompt: in my main clone, at origin's default branch
+// fetched, told about it, on its row (AGENT_PR)
+func TestTicketKeys(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "linear:INV-31")
+	url := "https://linear.app/acme/issue/inv-31"
+	s.shown[url] = true
+	press(m, "o")
+	if s.last(s.focused) != url {
+		t.Errorf("o: %q", s.focused)
+	}
+	press(m, "enter")
+	if len(s.ran) > 0 || !strings.Contains(m.note, "No agent on it") {
+		t.Errorf("enter: ran %q, said %q", s.ran, m.note)
+	}
+	press(m, "f")
+	if len(s.ran) > 0 || !strings.Contains(m.note, "No main checkout") {
+		t.Errorf("f, no checkout: ran %q, said %q", s.ran, m.note)
+	}
+	dir := t.TempDir()
+	m.selected().Home = dir
+	s.replies["git"] = "!not a repository"
+	s.replies["git_fresh_default"] = "!could not fetch"
+	press(m, "f")
+	if len(s.ran) > 0 || !strings.Contains(m.note, "Could not fetch origin") {
+		t.Errorf("f, offline: ran %q, said %q", s.ran, m.note)
+	}
+	s.replies["git_fresh_default"] = "abc123"
+	press(m, "f")
+	env := "AGENT_DIR=" + dir + " AGENT_PR=linear:INV-31 AGENT_CONTEXT=You work on the Linear ticket INV-31 (" + url + ")"
+	got := s.last(s.ran)
+	if !strings.HasPrefix(got, env) || !strings.Contains(got, "clamp the total") || !strings.Contains(got, "A comment by Carol") ||
+		!strings.Contains(got, "AGENT_AT=abc123 agent-spawn Start the Linear ticket INV-31") {
+		t.Errorf("f: %q", got)
+	}
+	if !strings.Contains(s.last(s.called), "git_fresh_default "+dir) {
+		t.Errorf("not fetched: %q", s.called)
+	}
+	press(m, "s")
+	if m.ask == nil {
+		t.Fatal("s: no prompt asked")
+	}
+	typed(m, "plan it")
+	press(m, "enter")
+	if got := s.last(s.ran); !strings.HasPrefix(got, env) || !strings.HasSuffix(got, "AGENT_AT=abc123 agent-spawn plan it") {
+		t.Errorf("s: %q", got)
+	}
+}

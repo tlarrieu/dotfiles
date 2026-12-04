@@ -96,40 +96,7 @@ func (m *model) gotIssue(msg issueMsg) {
 // its agent's (see agentTab) once one is on it, on pills as the others'
 // (see viewDetail)
 func (m *model) issuePane(r *board.Row, width, height int) string {
-	agent := m.shownTab() == tabAgent
-	pill := func(name string, on bool) string {
-		if on {
-			return bandCap.Render(gCapLeft) + band.Bold(true).Render(name) + bandCap.Render(gCapRight)
-		}
-		return " " + dim.Render(name) + " "
-	}
-	var tabs []string
-	if m.agentTabShown(r) {
-		tabs = append(tabs, pill("Agent", agent))
-	}
-	tabs = append(tabs, pill("Issue", !agent))
-	var content []string
-	switch {
-	case agent && m.eggFor(r) == eggFailed:
-		content = unspawnedTab(m.unspawnedWhy(r), width)
-	case agent:
-		content = m.agentTab(r.Session, r.Agent, width)
-	default:
-		content = issueTab(r, m.issues[r.Issue.ID], width, m.now, m.spin.View())
-	}
-	room := max(height-2, 0)
-	m.scroll = min(m.scroll, max(len(content)-room, 0))
-	if agent { // at its end, scroll lines up from it
-		end := len(content) - m.scroll
-		content = content[max(end-room, 0):end]
-	} else {
-		content = content[m.scroll:min(m.scroll+room, len(content))]
-	}
-	clip := lipgloss.NewStyle().MaxWidth(width)
-	for i := range content {
-		content[i] = clip.Render(content[i])
-	}
-	return strings.Join(tabs, "  ") + "\n\n" + strings.Join(content, "\n")
+	return m.pane(r, "Issue", issueTab(r, m.issues[r.Issue.ID], width, m.now, m.spin.View()), width, height)
 }
 
 // issueFrames: the frames shown, at most (the others counted)

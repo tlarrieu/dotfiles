@@ -3,7 +3,8 @@
 // findLocalWork, findLooseAgents), a row for each (agent, mine, local,
 // review, addPlaces), and what needs me (needsMe). In sections: Build
 // (Mine), Iterate, Review, Deploy, then Triage: the Sentry issues followed
-// (see issues.go). By section, see order
+// (see issues.go); first, Plan: my Linear tickets no work is on yet (see
+// tickets.go). By section, see order
 package board
 
 import (
@@ -21,7 +22,8 @@ import (
 type Group int
 
 const (
-	Mine    Group = iota // nothing on GitHub yet: agents, local work
+	Plan    Group = iota // my Linear tickets, no work on them yet
+	Mine                 // nothing on GitHub yet: agents, local work
 	Iterate              // mine, a pull request open
 	Review
 	Shipping // mine, queued, deploying or deployed
@@ -39,6 +41,7 @@ const (
 	StReview
 	StTeam
 	StIssue
+	StTicket
 	StAuto
 	StQueued
 	StDeploying
@@ -106,7 +109,9 @@ type Row struct {
 	Home          string // where a new agent starts, without a pull request
 	Push          *Push
 	Merge         *Merge
-	Issue         *Issue // a Sentry issue's (see issues.go)
+	Issue         *Issue  // a Sentry issue's (see issues.go)
+	Ticket        *Ticket // a Linear ticket's (see tickets.go)
+	Branch        string  // the branch it's on, its pull request's head ("": none known)
 
 	Search string // what the filter matches: shown text and tags
 }
@@ -124,6 +129,7 @@ type Inputs struct {
 	Now                  time.Time
 	Mine, Reviews, Work  []source.Record
 	Issues               []source.Record          // sentry-issues'
+	Tickets              []source.Record          // linear-issues'
 	Agents               []source.Record          // agent-list's
 	AgentFiles           map[string]source.Record // state files, by session
 	MainCheckout         string                   // ~/.project's worktree
@@ -208,6 +214,7 @@ func Build(in Inputs) []*Row {
 	for _, r := range b.unlinked {
 		b.issue(r, nil)
 	}
+	b.tickets()
 	return b.order()
 }
 
@@ -256,6 +263,9 @@ func (b *builder) findLocalWork() {
 	}
 	for _, r := range in.Issues {
 		listed[IssueKey(r.Get("id"))] = true
+	}
+	for _, r := range in.Tickets {
+		listed[TicketKey(r.Get("id"))] = true
 	}
 	for _, r := range in.Work {
 		w := workOf(r)
@@ -326,6 +336,9 @@ func (b *builder) findLooseAgents() {
 	}
 	for _, r := range b.in.Issues {
 		listed[IssueKey(r.Get("id"))] = true
+	}
+	for _, r := range b.in.Tickets {
+		listed[TicketKey(r.Get("id"))] = true
 	}
 	for _, w := range b.localWork {
 		onWork[w.agent] = w.agent != "-"
@@ -447,7 +460,7 @@ func (b *builder) agent(a source.Record) {
 	}
 	r := &Row{Key: "agent:" + s, Group: Mine, Stage: StAgent, Project: b.shortName(a.Get("project")),
 		Title: or(title, "new session"), Agent: state, Main: main, Pinned: main,
-		Session: s, Dir: home, Home: home}
+		Session: s, Dir: home, Home: home, Branch: b.in.Worktrees[home].Branch}
 	if state == "running" || state == "monitoring" {
 		r.Since, r.Seconds = epoch(a.Get("since")), true
 	}
@@ -530,7 +543,7 @@ func (b *builder) mine(rec source.Record) {
 	}
 	r := &Row{Key: "pr:" + pr, Group: group, Stage: stage, Repo: repo, Number: num(number), Title: rec.Get("title"),
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")), Sized: true, PlainSize: stage != StOpen,
-		Auto: rec.Get("auto") == "auto", URL: rec.Get("url"), Task: "fix"}
+		Auto: rec.Get("auto") == "auto", URL: rec.Get("url"), Task: "fix", Branch: dash(rec.Get("branch"))}
 	switch kind {
 	case "queued":
 		if s := rec.Get("time"); s != "-" {
@@ -654,7 +667,7 @@ func (b *builder) workRow(w work, parent *Row) *Row {
 	if w.agent != "-" {
 		state = b.states[w.agent]
 	}
-	r := &Row{Group: Mine, Stage: StLocal, Repo: w.repo, Title: workTitle(w, parent != nil), Project: b.localName(w),
+	r := &Row{Group: Mine, Stage: StLocal, Repo: w.repo, Title: workTitle(w, parent != nil), Project: b.localName(w), Branch: dash(w.branch),
 		Since: epoch(w.time), Ahead: w.ahead, Changed: w.changes, Tended: w.agent != "-", Agent: state, Home: w.clone}
 	if w.agent != "-" {
 		r.Session = w.agent

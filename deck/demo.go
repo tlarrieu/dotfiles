@@ -32,6 +32,12 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Title: board.IssueTitle(is), Author: is.Short, CI: strings.ToUpper(is.Level), Review: strings.ToUpper(is.Substatus), Since: last,
 			URL: "https://acme.sentry.io/issues/" + is.ID + "/", Home: "/c/api", Issue: is, NeedsMe: needsMe, Faded: !needsMe}
 	}
+	// A Linear ticket's row, as board makes them
+	ticket := func(t *board.Ticket, updated time.Time, needsMe bool) *board.Row {
+		return &board.Row{Key: board.TicketKey(t.ID), Group: board.Plan, Stage: board.StTicket, Project: t.ID,
+			Title: t.Title, Author: t.ID, CI: board.TicketFace(t), Review: board.PriorityFace(t.Priority), Since: updated,
+			URL: "https://linear.app/acme/issue/" + lower(t.ID), Home: "/c/api", Ticket: t, NeedsMe: needsMe, Faded: !needsMe}
+	}
 	pr := func(r *board.Row) *board.Row {
 		r.Key, r.Sized = "pr:"+r.Repo+"#"+itoa(r.Number), true
 		r.URL = "https://github.com/" + r.Repo + "/pull/" + itoa(r.Number)
@@ -87,6 +93,14 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Type: "Stripe::RateLimitError", Message: "Too many requests made to the API too quickly",
 			Culprit: "Sidekiq/PayoutsJob", File: "app/jobs/payouts_job.rb", Func: "perform", Assignee: "payments",
 			Project: "api", Events: 1200, Day: 800, First: ago(30 * 24 * time.Hour)}, ago(time.Minute), false),
+		ticket(&board.Ticket{ID: "INV-31", Title: "Credit notes can't take a total below zero", State: "Triage", Type: "triage",
+			Priority: 1, Due: now.Add(20 * time.Hour), Team: "Invoicing", Labels: []string{"bug"}, Cycle: "yes"},
+			ago(25*time.Minute), true),
+		ticket(&board.Ticket{ID: "INV-28", Title: "Export invoices as Factur-X", State: "Todo", Type: "unstarted",
+			Priority: 3, Estimate: "5", Team: "Invoicing", Project: "E-invoicing", Cycle: "no"}, ago(2*24*time.Hour), false),
+		ticket(&board.Ticket{ID: "INV-12", Title: "Invoice totals off by a cent", State: "In Review", Type: "started",
+			Priority: 2, Estimate: "2", Team: "Invoicing", Started: ago(3 * 24 * time.Hour), Cycle: "yes"},
+			ago(3*time.Hour), false),
 	}
 	for _, r := range rows {
 		r.Search = lower(r.Label() + " " + r.Repo + " " + r.Title + " " + r.Author + " " + r.Project + " " +
@@ -124,6 +138,21 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 				r.Child, r.Parent, r.Group, r.Stage = true, p, p.Group, p.Stage
 				r.Issue.PRs = []string{"acme/api#4120"}
 				rows = append(rows[:j+1], append([]*board.Row{r}, rows[j+1:]...)...)
+				break
+			}
+		}
+		break
+	}
+	// INV-12: under #4127, its branch naming it (as the board puts it)
+	for i, r := range rows {
+		if r.Key != "linear:INV-12" {
+			continue
+		}
+		rows = append(rows[:i], rows[i+1:]...)
+		for j, p := range rows {
+			if p.Key == "pr:acme/api#4127" {
+				r.Child, r.Parent, r.Group, r.Stage = true, p, p.Group, p.Stage
+				rows = append(rows[:j+2], append([]*board.Row{r}, rows[j+2:]...)...) // after its checkout
 				break
 			}
 		}
@@ -211,6 +240,25 @@ func demoIssues(now time.Time) map[string]*issueEvent {
 	timeout := &issueEvent{Date: now.Add(-50 * time.Minute), static: true} // no stack: the issue's file
 	timeout.Tags.Environment = "production"
 	return map[string]*issueEvent{"101": ev, "102": timeout, "103": late}
+}
+
+// demoTickets: the demo tickets' details, by id (one: still to fetch,
+// failing)
+func demoTickets(now time.Time) map[string]*ticketDetail {
+	urgent := &ticketDetail{static: true}
+	urgent.Issue.Description = "Issuing a credit note for more than the invoice left raises `Money::RoundingError`.\n\n" +
+		"- reproduce it on a draft invoice\n- clamp the total, or refuse the note with a clear message"
+	urgent.Issue.Relations.BlockedBy = []relation{{"INV-30", "Credit notes: a total of their own"}}
+	urgent.Comments = append(urgent.Comments, struct {
+		Author    struct{ Name string }
+		Body      string
+		CreatedAt time.Time `json:"createdAt"`
+	}{struct{ Name string }{"Carol"}, "Two customers hit it this morning, see API-3F2.", now.Add(-40 * time.Minute)})
+	review := &ticketDetail{static: true}
+	review.Issue.Description = "Totals round half up, they should round half to even."
+	review.Issue.Attachments = []struct{ Title, URL string }{{"Round invoice totals half to even", "https://github.com/acme/api/pull/4127"}}
+	late := &ticketDetail{static: true, at: now, err: "Could not fetch it from Linear: timed out"}
+	return map[string]*ticketDetail{"INV-31": urgent, "INV-12": review, "INV-28": late}
 }
 
 // The demo agents' transcripts, by session

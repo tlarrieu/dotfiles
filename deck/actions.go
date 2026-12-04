@@ -30,6 +30,8 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 			run("agent-jump", r.Session)
 		case r.Issue != nil:
 			m.say("No agent on it (f: one investigating it, s: one on your prompt, o: its page on Sentry)")
+		case r.Ticket != nil:
+			m.say("No agent on it (f: one starting it, s: one on your prompt, o: its page on Linear)")
 		case r.Dir != "" && dirExists(r.Dir):
 			run("kitty-at", r.Dir)
 		case r.URL != "":
@@ -57,6 +59,9 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		// Sentry issue: to investigate it)
 		if r.Issue != nil {
 			return m.investigate(r)
+		}
+		if r.Ticket != nil {
+			return m.startTicket(r)
 		}
 		if r.Task == "" {
 			m.say("No pull request to fix or review there (s: prompt an agent)")
@@ -145,6 +150,8 @@ func unspawnedKey(r *board.Row) string {
 	switch {
 	case r.Issue != nil:
 		return strings.Replace(board.IssueKey(r.Issue.ID), ":", "/", 1)
+	case r.Ticket != nil:
+		return strings.Replace(board.TicketKey(r.Ticket.ID), ":", "/", 1)
 	case r.Number != 0:
 		return r.Repo + "#" + itoa(r.Number)
 	}

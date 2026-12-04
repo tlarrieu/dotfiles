@@ -43,6 +43,20 @@ const (
 	gOngoing    = "󰅐" // md clock outline
 	gEvents     = "󰐰" // md pulse
 	gUsers      = "󰀄" // md account
+
+	// Linear's tickets: their state (by its type), their priority, their
+	// due date
+	gTicketTriage  = "󰚇" // md inbox
+	gTicketBacklog = "󱥸" // md dots circle
+	gTicketTodo    = "󰄰" // md checkbox blank circle outline
+	gTicketStarted = "󰪟" // md circle slice 4
+	gTicketReview  = "󰪡" // md circle slice 6
+	gUrgent        = "󰀧" // md alert box
+	gHigh          = "󰢾" // md signal cellular 3
+	gMedium        = "󰢽" // md signal cellular 2
+	gLow           = "󰢼" // md signal cellular 1
+	gNoPriority    = "󰍴" // md minus
+	gDue           = "󰃰" // md calendar clock
 )
 
 const (
@@ -61,8 +75,9 @@ func countGlyph(n int) string {
 }
 
 // The sections' glyphs, before their names (see viewList): hammer wrench,
-// glasses, ship wheel, bug
+// glasses, ship wheel, bug; Plan's: a checklist
 var (
+	gPlan    = "󰝖"
 	gBuild   = "󱌣"
 	gIterate = "󰓂"
 	gReview  = "󰊪"
@@ -127,6 +142,18 @@ var faces = map[string]face{
 	"REGRESSED":  {gRegressed, red, "regressed"},
 	"ESCALATING": {gEscalating, red.Bold(true), "escalating"},
 	"ONGOING":    {gOngoing, dim, "ongoing"},
+
+	// A Linear ticket's state (see board.TicketFace), then its priority
+	"TICKET_TRIAGE":    {gTicketTriage, magenta, "in triage"},
+	"TICKET_BACKLOG":   {gTicketBacklog, dim, "in the backlog"},
+	"TICKET_UNSTARTED": {gTicketTodo, plain(), "to do"},
+	"TICKET_STARTED":   {gTicketStarted, yellow, "started"},
+	"TICKET_REVIEW":    {gTicketReview, green, "in review"},
+	"URGENT":           {gUrgent, red.Bold(true), "urgent"},
+	"HIGH":             {gHigh, red, "high"},
+	"MEDIUM":           {gMedium, yellow, "medium"},
+	"LOW":              {gLow, blue, "low"},
+	"NO_PRIORITY":      {gNoPriority, dim, "no priority"},
 }
 
 var agentFaces = map[string]face{

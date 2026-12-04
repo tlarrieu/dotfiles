@@ -182,6 +182,8 @@ func (m *model) viewBottom() string {
 		right = red.Render("Could not reach GitHub: the last known state")
 	case m.status.SentryStale:
 		right = red.Render("Could not reach Sentry: its last known issues")
+	case m.status.LinearStale:
+		right = red.Render("Could not reach Linear: its last known tickets")
 	default:
 		right = dim.Render("updated " + board.Span(m.now.Sub(m.loadedAt), true, false) + " ago")
 	}
@@ -218,10 +220,10 @@ var keyGroups = []struct {
 	{"Details", [][2]string{{"tab", "show, hide them"}, {"h/l", "previous, next tab"}, {"1-4", "a tab"},
 		{"ctrl+d/u J/K", "scroll down, up"}}},
 	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
-		{"f", "an agent to fix, review or investigate it"}, {"s", "prompt its agent, or a new one"},
+		{"f", "an agent to fix, review, investigate or start it"}, {"s", "prompt its agent, or a new one"},
 		{"m", "merge queue: in, out"}, {"M", "its merge queue, in the browser"}, {"p", "push its branch"},
 		{"x", "close its agent (one not started: dismiss why)"}}},
-	{"deck", [][2]string{{"S", "a new agent, in the current project"}, {"r", "refresh from GitHub and Sentry"}, {"?", "this page"}, {"esc", "back"}, {"q", "quit"}}},
+	{"deck", [][2]string{{"S", "a new agent, in the current project"}, {"r", "refresh from GitHub, Sentry and Linear"}, {"?", "this page"}, {"esc", "back"}, {"q", "quit"}}},
 }
 
 // viewHelp: the keys, the groups in columns as wide as fits, the keys
@@ -284,7 +286,7 @@ func (m *model) measure() columns {
 	for _, r := range m.visible {
 		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r))))
 		switch {
-		case r.Number != 0 || r.Issue != nil:
+		case r.Number != 0 || r.Issue != nil || r.Ticket != nil:
 			c.lead = max(c.lead, statusW)
 		case !r.Child:
 			c.lead = max(c.lead, w(r.Project))
@@ -338,6 +340,10 @@ func indicators(r *board.Row, fade bool, e egg) string {
 		if is.Users > 0 {
 			out = append(out, paint(dim, fmt.Sprintf("%s %d", gUsers, is.Users)))
 		}
+	}
+	// A Linear ticket's due date: red past it, yellow within two days
+	if t := r.Ticket; t != nil && !t.Due.IsZero() {
+		out = append(out, paint(dueStyle(t.Due, time.Now(), dim), gDue+" "+t.Due.Format("Jan 2")))
 	}
 	// The agent's face, by its state, last (one on its way: an egg; one not
 	// started: a red one)
@@ -403,7 +409,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	}
 	var num string
 	switch {
-	case r.Issue != nil: // a Sentry issue's level and substatus
+	case r.Issue != nil || r.Ticket != nil: // a Sentry issue's level and substatus, a ticket's state and priority
 		num = pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead)
 	case r.Child:
 		num = strings.Repeat(" ", c.lead)
@@ -413,7 +419,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		num = pad(paint(dim, r.Project), c.lead)
 	}
 	title := r.Title
-	if r.Child && r.Issue == nil {
+	if r.Child && r.Issue == nil && r.Ticket == nil {
 		title = r.Project + " — " + title
 	}
 
@@ -449,10 +455,10 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	return left + pad(pin+paint(ts, cut(title, titleW-w(pin)-w(by)))+by, titleW) + right
 }
 
-var groupNames = map[board.Group]string{board.Mine: "Build", board.Iterate: "Iterate", board.Review: "Review",
+var groupNames = map[board.Group]string{board.Plan: "Plan", board.Mine: "Build", board.Iterate: "Iterate", board.Review: "Review",
 	board.Shipping: "Deploy", board.Errors: "Triage"}
 
-var groupGlyphs = map[board.Group]string{board.Mine: gBuild, board.Iterate: gIterate, board.Review: gReview,
+var groupGlyphs = map[board.Group]string{board.Plan: gPlan, board.Mine: gBuild, board.Iterate: gIterate, board.Review: gReview,
 	board.Shipping: gDeploy, board.Errors: gTriage}
 
 func (m *model) viewList(width int) string {
@@ -463,7 +469,7 @@ func (m *model) viewList(width int) string {
 	// The sections holding rows (empty ones hidden): their header across
 	// the list, then their rows (the visible ones come grouped, see
 	// refilter). With none at all: why
-	for _, g := range []board.Group{board.Mine, board.Iterate, board.Review, board.Shipping, board.Errors} {
+	for _, g := range []board.Group{board.Plan, board.Mine, board.Iterate, board.Review, board.Shipping, board.Errors} {
 		n := 0
 		for _, r := range m.visible {
 			if r.Group == g && !r.Child {
@@ -534,6 +540,9 @@ func (m *model) viewDetail(width int) string {
 	}
 	if r.Issue != nil {
 		return box.Render(m.issuePane(r, inner, h))
+	}
+	if r.Ticket != nil {
+		return box.Render(m.ticketPane(r, inner, h))
 	}
 	d := m.details[detailKey(r)]
 	fetched := d != nil && (d.static || !d.at.IsZero() && d.err == "" || d.Checks != nil || d.Files != nil)

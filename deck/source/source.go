@@ -157,5 +157,6 @@ func StateDirs() []string {
 	for _, t := range []string{"merge-queue", "reviews", "local-work"} {
 		dirs = append(dirs, filepath.Join(state, "github", t))
 	}
-	return append(dirs, filepath.Join(state, "sentry", "issues")) // sentry-issues
+	return append(dirs, filepath.Join(state, "sentry", "issues"), // sentry-issues
+		filepath.Join(state, "linear", "issues")) // linear-issues
 }

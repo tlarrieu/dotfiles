@@ -18,6 +18,7 @@ type Status struct {
 	Unwatched   string // no repositories to watch: the trackers' complaint
 	Stale       bool   // GitHub unreachable: the last known state
 	SentryStale bool   // Sentry unreachable: its last known issues
+	LinearStale bool   // Linear unreachable: its last known tickets
 	Failed      string // a source that couldn't run at all
 }
 
@@ -49,13 +50,29 @@ func Gather() (Inputs, Status) {
 		}
 		*into = source.Parse(out)
 	}
-	wg.Add(6)
+	wg.Add(7)
 	go tracker("merge-queue", &in.Mine, "--cached")
 	go tracker("review-queue", &in.Reviews, "--cached")
 	go tracker("local-work", &in.Work, "--cached")
 	go tracker("agent-list", &in.Agents)
 	// Sentry's: no view followed, no section (sentry-issues complains on
 	// its own); unreachable, said apart from GitHub
+	// Linear's: as Sentry's
+	go func() {
+		defer wg.Done()
+		out, code := source.Run("linear-issues", "--cached")
+		mu.Lock()
+		defer mu.Unlock()
+		switch code {
+		case 0:
+			in.Tickets = source.Parse(out)
+		case 1:
+			in.Tickets, st.LinearStale = source.Parse(out), true
+		case 2:
+		default:
+			st.Failed = "linear-issues"
+		}
+	}()
 	go func() {
 		defer wg.Done()
 		out, code := source.Run("sentry-issues", "--cached")

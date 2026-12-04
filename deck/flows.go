@@ -211,6 +211,9 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 	if session == "" && r.Issue != nil {
 		return m.promptIssue(r)
 	}
+	if session == "" && r.Ticket != nil {
+		return m.promptTicket(r)
+	}
 	// Checked out: there; else the agent on it, wherever it works
 	if session == "" && task != "" && r.At == "" {
 		session, _ = m.sh("pr_agent", pr)

@@ -281,3 +281,56 @@ func TestLinkedIssues(t *testing.T) {
 		t.Errorf("unlinked: %+v", rows[2])
 	}
 }
+
+const ticketHeader = "updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle"
+
+// Linear tickets: in Plan, but those my branches name (any case), under
+// their row; needing me when urgent, due soon, or waiting in the cycle; an
+// agent on one (AGENT_PR=linear:<id>) on its row
+func TestTickets(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	tomorrow := now.Add(20 * time.Hour).Format("2006-01-02")
+	in := Inputs{
+		Now: now, MainCheckout: "/c/api",
+		Mine: records(mineHeader, tab("other", "o/api", "10", "-", "REVIEW_REQUIRED", "1", "1", "0", "-", "u", "q", "T", "-",
+			"SUCCESS", "REVIEW_REQUIRED", "0", "0", "tl/inv-12/round", "-", "-", "h", "yes", "-")),
+		Tickets: records(ticketHeader,
+			tab("1799999000", "INV-12", "Totals off", "In Review", "started", "1", "2", "-", "l12", "Invoicing", "-", "-", "-", "1799000000", "yes"),
+			tab("1799998000", "INV-31", "Credit notes", "Triage", "triage", "3", "-", tomorrow, "l31", "Invoicing", "E-invoicing", "INV-1", "bug,api", "-", "no"),
+			tab("1799997000", "INV-28", "Factur-X", "Todo", "unstarted", "3", "-", "-", "l28", "Invoicing", "-", "-", "-", "-", "yes"),
+			tab("1799996000", "INV-40", "Later", "Backlog", "backlog", "0", "-", "-", "l40", "Invoicing", "-", "-", "-", "-", "no")),
+		Agents:     records(agentHeader, tab("1", "running", "-", "s1", "api-3", "linear:INV-28")),
+		AgentFiles: map[string]source.Record{"s1": {"root": "/c/api-3"}},
+		Worktrees:  map[string]Worktree{"/c/api-3": {Common: "/c/api/.git", Branch: ""}},
+	}
+	rows := Build(in)
+	byKey := map[string]*Row{}
+	for _, r := range rows {
+		byKey[r.Key] = r
+	}
+	if len(rows) != 5 || rows[0].Group != Plan {
+		t.Fatalf("rows: %s", keys(rows))
+	}
+	pr, linked := byKey["pr:o/api#10"], byKey["linear:INV-12"]
+	if linked == nil || !linked.Child || linked.Parent != pr || linked.Group != Iterate || linked.Author != "INV-12" ||
+		linked.CI != "TICKET_REVIEW" || linked.Review != "URGENT" {
+		t.Errorf("linked: %+v", linked)
+	}
+	if linked.NeedsMe || !linked.Faded { // under a pull request needing nothing of me
+		t.Errorf("not faded as its pull request: %+v", linked)
+	}
+	due := byKey["linear:INV-31"]
+	if due.Group != Plan || due.Child || !due.NeedsMe || due.CI != "TICKET_TRIAGE" || due.Review != "MEDIUM" ||
+		due.Ticket.Due.IsZero() || len(due.Ticket.Labels) != 2 || due.Ticket.Parent != "INV-1" || due.Home != "/c/api" ||
+		!strings.Contains(due.Search, ":linear") {
+		t.Errorf("due tomorrow: %+v %+v", due, due.Ticket)
+	}
+	agent := byKey["linear:INV-28"]
+	if agent.Session != "s1" || agent.Agent != "running" || agent.Dir != "/c/api-3" || agent.NeedsMe || // it works
+		strings.Contains(agent.Search, ":todo") || !strings.Contains(agent.Search, ":unstarted") {
+		t.Errorf("its agent: %+v", agent)
+	}
+	if later := byKey["linear:INV-40"]; later.NeedsMe || !later.Faded || later.Review != "NO_PRIORITY" {
+		t.Errorf("backlog: %+v", later)
+	}
+}

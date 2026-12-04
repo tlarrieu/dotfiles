@@ -1,0 +1,155 @@
+package board
+
+import (
+	"regexp"
+	"strings"
+	"time"
+
+	"deck/source"
+)
+
+// Ticket: a Linear ticket assigned to me, as linear-issues lists it (its
+// fields there): what its row and its Ticket tab tell
+type Ticket struct {
+	ID, Title   string // ID: TAXCO-123
+	State, Type string // its state's name (In Review), its type: triage, backlog, unstarted, started
+	Priority    int    // 0 none, 1 urgent, 2 high, 3 medium, 4 low
+	Estimate    string
+	Due         time.Time // zero: none
+	Team        string
+	Project     string
+	Parent      string // its parent ticket's ID
+	Labels      []string
+	Started     time.Time
+	Cycle       string // yes: in its team's current one, no; "": its team has none
+}
+
+// TicketKey: what an agent on ticket id works on, as a pull request's
+// agent its owner/repo#number (AGENT_PR, see agent-spawn)
+func TicketKey(id string) string { return "linear:" + id }
+
+// ticketMention: a ticket's id, as branches and titles name them
+// (tl/taxco-529/…, [TAXCO-466] …, SUP-11395: …)
+var ticketMention = regexp.MustCompile(`(?i)\b([a-z][a-z0-9]*-[0-9]+)\b`)
+
+// Which rows a ticket goes under first: my pull requests open, then my
+// work not on GitHub yet, reviews, those on their way
+var linkRank = map[Group]int{Iterate: 0, Mine: 1, Review: 2, Shipping: 3}
+
+// tickets: each ticket under the row (not a child: a pull request, local
+// work, an agent) whose branch or title names it, else in Plan
+func (b *builder) tickets() {
+	if len(b.in.Tickets) == 0 {
+		return
+	}
+	known := map[string]bool{}
+	for _, rec := range b.in.Tickets {
+		known[strings.ToUpper(rec.Get("id"))] = true
+	}
+	under := map[string]int{} // ticket id: the row it goes under (its index)
+	for i, r := range b.rows {
+		rank, ok := linkRank[r.Group]
+		if r.Child || !ok || r.Ticket != nil || r.Issue != nil {
+			continue
+		}
+		for _, m := range ticketMention.FindAllStringSubmatch(r.Branch+" "+r.Title, -1) {
+			id := strings.ToUpper(m[1])
+			if j, seen := under[id]; known[id] && (!seen || rank < linkRank[b.rows[j].Group]) {
+				under[id] = i
+			}
+		}
+	}
+	for _, rec := range b.in.Tickets {
+		if i, ok := under[strings.ToUpper(rec.Get("id"))]; ok {
+			b.ticket(rec, i)
+		} else {
+			b.ticket(rec, -1)
+		}
+	}
+}
+
+// ticket: a ticket's row, in Plan (under the row at index parent, its unit's
+// last: as faded as it, but for its agent needing me), its id where a pull
+// request's author shows. Its faces: its state, its priority. Needing me:
+// urgent, due within two days (or overdue), or in the current cycle and
+// not started. An agent on it in its own worktree: on the row (see issue)
+func (b *builder) ticket(rec source.Record, parent int) {
+	t := &Ticket{ID: rec.Get("id"), Title: dash(rec.Get("title")), State: dash(rec.Get("state")), Type: rec.Get("type"),
+		Priority: num(rec.Get("priority")), Estimate: dash(rec.Get("estimate")), Team: dash(rec.Get("team")),
+		Project: dash(rec.Get("project")), Parent: dash(rec.Get("parent")), Started: epoch(rec.Get("started")),
+		Cycle: dash(rec.Get("cycle"))}
+	if d, err := time.ParseInLocation("2006-01-02", rec.Get("due"), time.Local); err == nil {
+		t.Due = d
+	}
+	if l := dash(rec.Get("labels")); l != "" {
+		t.Labels = strings.Split(l, ",")
+	}
+	key := TicketKey(t.ID)
+	r := &Row{Key: key, Group: Plan, Stage: StTicket, Project: t.ID, Title: t.Title, Author: t.ID,
+		CI: TicketFace(t), Review: PriorityFace(t.Priority), Since: epoch(rec.Get("updated")), URL: rec.Get("url"),
+		Ticket: t}
+	if b.in.MainCheckout != "" {
+		r.Home = b.in.MainCheckout
+	}
+	places := b.places[key]
+	if len(places) > 0 && places[0].agent != "-" {
+		w := places[0]
+		r.Agent, r.Tended, r.Session, r.Changed = b.states[w.agent], true, w.agent, w.changes
+		if w.worktree != "-" {
+			r.Dir = w.worktree
+		}
+		places = places[1:]
+	}
+	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
+	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
+	r.NeedsMe = needsMe(b.best[key], ifs(t.Priority == 1 || soon || waiting, "ticket"))
+	label := ""
+	if parent >= 0 {
+		p := b.rows[parent]
+		r.Child, r.Parent, r.Group, r.Stage, label = true, p, p.Group, p.Stage, p.Label()
+		if p.Faded {
+			r.NeedsMe = needsMe(b.best[key])
+		}
+	}
+	// Its state's name plain (Todo's: not :todo, needing me), its type a tag
+	tagged(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
+	b.addUnder(r, parent)
+	for _, w := range places { // its other agents' worktrees: under it
+		c := b.workRow(w, r)
+		c.Key = r.Key + ":" + w.worktree + ":" + w.branch
+		c.Child, c.Parent, c.Group, c.Stage, c.At = true, r, r.Group, r.Stage, c.Dir
+		tagged(c, ":local", ifs(c.Agent != "", ":agent"), r.Search)
+		b.addUnder(c, parent)
+	}
+}
+
+// addUnder: r in the unit of the row at index parent (after what it holds
+// already, see order), else a unit of its own
+func (b *builder) addUnder(r *Row, parent int) {
+	if !r.NeedsMe {
+		r.Faded = true
+	}
+	unit := len(b.rows)
+	if parent >= 0 {
+		unit = b.unitOf[parent]
+	}
+	b.rows = append(b.rows, r)
+	b.unitOf = append(b.unitOf, unit)
+}
+
+// TicketFace: the face of a ticket's state: its type, a state in review
+// apart (a started one, to Linear)
+func TicketFace(t *Ticket) string {
+	if t.Type == "started" && strings.Contains(strings.ToLower(t.State), "review") {
+		return "TICKET_REVIEW"
+	}
+	return "TICKET_" + strings.ToUpper(t.Type)
+}
+
+// PriorityFace: the face of a ticket's priority
+func PriorityFace(p int) string {
+	if f, ok := map[int]string{1: "URGENT", 2: "HIGH", 3: "MEDIUM", 4: "LOW"}[p]; ok {
+		return f
+	}
+	return "NO_PRIORITY"
+}
