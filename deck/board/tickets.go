@@ -123,6 +123,18 @@ func (b *builder) ticket(rec source.Record, parent int) {
 	}
 }
 
+// PlanProject: the project of the ticket heading r's unit in Plan, its
+// subsection ("": none, a ticket of no project, or not a ticket's)
+func PlanProject(r *Row) string {
+	for r.Child && r.Parent != nil {
+		r = r.Parent
+	}
+	if r.Ticket == nil {
+		return ""
+	}
+	return r.Ticket.Project
+}
+
 // addUnder: r in the unit of the row at index parent (after what it holds
 // already, see order), else a unit of its own
 func (b *builder) addUnder(r *Row, parent int) {

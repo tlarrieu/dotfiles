@@ -57,6 +57,7 @@ const (
 	gLow           = "󰢼" // md signal cellular 1
 	gNoPriority    = "󰍴" // md minus
 	gDue           = "󰃰" // md calendar clock
+	gProject       = "󰉖" // md folder outline: a Plan subsection, a project's
 )
 
 const (

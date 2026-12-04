@@ -334,3 +334,24 @@ func TestTickets(t *testing.T) {
 		t.Errorf("backlog: %+v", later)
 	}
 }
+
+// Plan's tickets by project: those with a ticket needing me first, then
+// the latest updated; those of none last, even urgent
+func TestPlanProjects(t *testing.T) {
+	ticket := func(updated, id, priority, project string) string {
+		return tab(updated, id, "T", "Todo", "unstarted", priority, "-", "-", "u", "Team", project, "-", "-", "-", "no")
+	}
+	rows := Build(Inputs{Now: time.Unix(1_800_000_000, 0), Tickets: records(ticketHeader,
+		ticket("1799999900", "A-1", "3", "Alpha"),
+		ticket("1799999800", "N-1", "1", "-"),
+		ticket("1799999700", "B-1", "1", "Beta"),
+		ticket("1799999600", "A-2", "3", "Alpha"),
+		ticket("1799999500", "B-2", "4", "Beta"))})
+	var got []string
+	for _, r := range rows {
+		got = append(got, r.Ticket.ID+":"+PlanProject(r))
+	}
+	if want := "B-1:Beta B-2:Beta A-1:Alpha A-2:Alpha N-1:"; strings.Join(got, " ") != want {
+		t.Errorf("order: %s, want %s", strings.Join(got, " "), want)
+	}
+}

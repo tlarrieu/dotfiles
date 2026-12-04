@@ -491,9 +491,20 @@ func (m *model) viewList(width int) string {
 		title := band.Bold(true).Width(max(width-2, 1)).MaxWidth(max(width-2, 1)).Render(name + gap + count)
 		lines = append(lines, bandCap.Render(gCapLeft)+title+bandCap.Render(gCapRight))
 		lines = append(lines, "") // room under it
+		// Plan's: in subsections, by its tickets' project (see board.order)
+		project, started := "", false
 		for i, r := range m.visible {
 			if r.Group != g {
 				continue
+			}
+			if g == board.Plan && !r.Child {
+				if p := board.PlanProject(r); !started || p != project {
+					if started {
+						lines = append(lines, "")
+					}
+					lines = append(lines, m.subsection(p, width))
+					project, started = p, true
+				}
 			}
 			if i == m.cursor {
 				cursorLine = len(lines)
@@ -525,6 +536,24 @@ func (m *model) viewList(width int) string {
 		lines[i] = pad(clip.Render(lines[i]), width)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// subsection: a Plan subsection's header, its project's name (its count,
+// the rows heading their unit there, at the far right, in line with the
+// section's)
+func (m *model) subsection(project string, width int) string {
+	n := 0
+	for _, r := range m.visible {
+		if r.Group == board.Plan && !r.Child && board.PlanProject(r) == project {
+			n++
+		}
+	}
+	if project == "" {
+		project = "No project"
+	}
+	name := accent.Bold(true).Render(gProject + " " + project) // as the sections' names
+	count := dim.Render(itoa(n))
+	return name + strings.Repeat(" ", max(width-2-w(name)-w(count), 1)) + count + "  "
 }
 
 func (m *model) viewDetail(width int) string {

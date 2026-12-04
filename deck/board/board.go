@@ -801,7 +801,48 @@ func (b *builder) order() []*Row {
 		}
 		u.rows = append(u.rows, r)
 	}
-	rank := func(u *unit) [4]int {
+	// Plan's: by project (see PlanProject), those with a ticket needing me
+	// first, then the latest updated; those of none last
+	projects := map[string]int{}
+	{
+		type project struct {
+			name       string
+			needs, pos int
+		}
+		var list []*project
+		seen := map[string]*project{}
+		for _, u := range units {
+			if u.rows[0].Group != Plan {
+				continue
+			}
+			name := PlanProject(u.rows[0])
+			p := seen[name]
+			if p == nil {
+				p = &project{name: name, needs: 1, pos: u.pos}
+				seen[name] = p
+				list = append(list, p)
+			}
+			for _, r := range u.rows {
+				if r.NeedsMe {
+					p.needs = 0
+				}
+			}
+		}
+		sort.SliceStable(list, func(i, j int) bool {
+			a, b := list[i], list[j]
+			if (a.name == "") != (b.name == "") {
+				return b.name == ""
+			}
+			if a.needs != b.needs {
+				return a.needs < b.needs
+			}
+			return a.pos < b.pos
+		})
+		for i, p := range list {
+			projects[p.name] = i
+		}
+	}
+	rank := func(u *unit) [5]int {
 		head := u.rows[0]
 		shipping, pinned, needs := 0, 1, 1
 		if head.Stage.Shipping() {
@@ -815,7 +856,11 @@ func (b *builder) order() []*Row {
 				needs = 0
 			}
 		}
-		return [4]int{int(head.Group), shipping, pinned, needs}
+		project := 0
+		if head.Group == Plan {
+			project = projects[PlanProject(head)]
+		}
+		return [5]int{int(head.Group), shipping, project, pinned, needs}
 	}
 	sort.SliceStable(units, func(i, j int) bool {
 		a, b := rank(units[i]), rank(units[j])

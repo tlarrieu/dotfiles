@@ -72,6 +72,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gLow", gLow, 0xF08BC},
 		{"gNoPriority", gNoPriority, 0xF0374},
 		{"gDue", gDue, 0xF00F0},
+		{"gProject", gProject, 0xF0256},
 		{"gCapLeft", gCapLeft, 0xE0B6},
 		{"gCapRight", gCapRight, 0xE0B4},
 		{"gFilter", gFilter, 0xF0233},
