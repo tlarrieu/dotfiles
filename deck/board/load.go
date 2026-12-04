@@ -19,6 +19,7 @@ type Status struct {
 	Stale       bool   // GitHub unreachable: the last known state
 	SentryStale bool   // Sentry unreachable: its last known issues
 	LinearStale bool   // Linear unreachable: its last known tickets
+	LinearOut   string // Linear not followed (signed out of the portal): why
 	Failed      string // a source that couldn't run at all
 }
 
@@ -35,7 +36,6 @@ func Gather() (Inputs, Status) {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	tracker := func(script string, into *[]source.Record, args ...string) {
-		defer wg.Done()
 		out, code := source.Run(script, args...)
 		mu.Lock()
 		defer mu.Unlock()
@@ -50,14 +50,39 @@ func Gather() (Inputs, Status) {
 		}
 		*into = source.Parse(out)
 	}
+	run := func(script string, into *[]source.Record, args ...string) {
+		defer wg.Done()
+		tracker(script, into, args...)
+	}
 	wg.Add(7)
-	go tracker("merge-queue", &in.Mine, "--cached")
-	go tracker("review-queue", &in.Reviews, "--cached")
-	go tracker("local-work", &in.Work, "--cached")
-	go tracker("agent-list", &in.Agents)
+	go run("merge-queue", &in.Mine, "--cached")
+	go run("review-queue", &in.Reviews, "--cached")
+	go run("local-work", &in.Work, "--cached")
+	// The agents, then at once (not waiting for the trackers) their files,
+	// titles and worktrees
+	go func() {
+		defer wg.Done()
+		tracker("agent-list", &in.Agents)
+		in.AgentFiles = map[string]source.Record{}
+		var sessions, roots []string
+		for _, a := range in.Agents {
+			s := a.Get("session")
+			f := source.ReadAgent(s)
+			in.AgentFiles[s] = f
+			sessions = append(sessions, s)
+			if root := f.Get("root"); root != "-" {
+				roots = append(roots, root)
+			}
+		}
+		var both sync.WaitGroup
+		both.Add(2)
+		go func() { defer both.Done(); in.Titles = titles(sessions) }()
+		go func() { defer both.Done(); in.Worktrees = worktrees(roots) }()
+		both.Wait()
+	}()
 	// Sentry's: no view followed, no section (sentry-issues complains on
 	// its own); unreachable, said apart from GitHub
-	// Linear's: as Sentry's
+	// Linear's: as Sentry's, but signed out: said (a sign-in away)
 	go func() {
 		defer wg.Done()
 		out, code := source.Run("linear-issues", "--cached")
@@ -69,6 +94,7 @@ func Gather() (Inputs, Status) {
 		case 1:
 			in.Tickets, st.LinearStale = source.Parse(out), true
 		case 2:
+			st.LinearOut = strings.TrimPrefix(strings.TrimSpace(string(out)), "linear-issues: ")
 		default:
 			st.Failed = "linear-issues"
 		}
@@ -96,22 +122,6 @@ func Gather() (Inputs, Status) {
 		mu.Unlock()
 	}()
 	in.ShortNames = shortNames()
-	wg.Wait()
-
-	in.AgentFiles = map[string]source.Record{}
-	var sessions, roots []string
-	for _, a := range in.Agents {
-		s := a.Get("session")
-		f := source.ReadAgent(s)
-		in.AgentFiles[s] = f
-		sessions = append(sessions, s)
-		if root := f.Get("root"); root != "-" {
-			roots = append(roots, root)
-		}
-	}
-	wg.Add(2)
-	go func() { defer wg.Done(); in.Titles = titles(sessions) }()
-	go func() { defer wg.Done(); in.Worktrees = worktrees(roots) }()
 	wg.Wait()
 	return in, st
 }

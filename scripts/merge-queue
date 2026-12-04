@@ -36,9 +36,10 @@ touch "$cache" "$queued" "$seen" "$deployed_at"
 
 github_repos merge-queue merge-queue "Merge queue not watched" "$state_dir"
 
-[ "$1" = --cached ] && { cat "$cache"; exit 0; }
+[ "$1" = --cached ] && github_cached "$state_dir" "$cache"
 
 github_lock "$state_dir" "$cache"
+github_track "$state_dir"
 
 # My pull requests merged lately (for deploys, see below), searched for while
 # the main query runs: neither waits on the other
@@ -56,7 +57,12 @@ query($q: String!) {
 }
 GRAPHQL
 deploys=$(mktemp -d)
-trap 'rm -rf "$deploys"' EXIT
+ended() { # its scratch gone, how it ended kept (see github_track)
+  local code=$?
+  rm -rf "$deploys"
+  github_tracked "$code"
+}
+trap ended EXIT
 merged_search=$deploys/merged
 
 # Those merged ones not deployed already, as of what we told (in $seen)

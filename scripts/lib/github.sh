@@ -77,6 +77,33 @@ github_lock() {
   exit 0
 }
 
+# How the tracker's refresh ends, for --cached to replay it (see
+# github_cached): failing (exit 1, its cache stale): <state dir>/.stale;
+# else none. Call it once holding the lock (a lock given up on is no
+# refresh); a tracker trapping EXIT itself calls github_tracked there
+# Usage: github_track <state dir>
+github_track() {
+  github_track_dir=$1
+  trap 'github_tracked $?' EXIT
+}
+github_tracked() {
+  if [ "$1" = 1 ]; then touch "$github_track_dir/.stale"; else rm -f "$github_track_dir/.stale"; fi
+}
+
+# --cached: the cache, ending as the last refresh did: 2, not configured or
+# signed out (why on stderr: the reason .misconfigured holds, printed
+# instead), 1 stale (see github_track), else 0
+# Usage: github_cached <state dir> <cache>
+github_cached() {
+  if [ -s "$1/.misconfigured" ]; then
+    cat "$1/.misconfigured" >&2
+    exit 2
+  fi
+  cat "$2"
+  [ ! -f "$1/.stale" ] || exit 1
+  exit 0
+}
+
 # A notification which, clicked, opens <url>. Given one of my pull requests
 # needing a fix, a second action: Fix with an agent (see agent-pr: back
 # to the agent already on it, else one fixing it). Waiting for that click

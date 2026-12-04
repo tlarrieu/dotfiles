@@ -12,7 +12,7 @@
 #   (YYYY-MM-DD), url, team, project, parent (its id), labels (comma
 #   separated), started (epoch), cycle (yes: in its team's current one, no,
 #   -: its team has none), prs (the pull requests attached to it, as
-#   owner/repo#number:STATE, OPEN, MERGED or CLOSED, comma separated; GitHub
+#   owner/repo#number:STATE, OPEN, MERGED, CLOSED or UNKNOWN, comma separated; GitHub
 #   unreachable: the last run's), subs (its sub-issues, as done/total,
 #   canceled and duplicate ones done, as Linear counts them), assignee (me;
 #   none: an open sub-issue of a ticket listed, no one's, listed too).
@@ -34,9 +34,10 @@ seen="$state_dir/seen" # notified: the ids of the tickets assigned to me
 mkdir -p "$state_dir"
 touch "$queue" "$seen"
 
-[ "$1" = --cached ] && { cat "$queue"; exit 0; }
+[ "$1" = --cached ] && github_cached "$state_dir" "$queue"
 
 github_lock "$state_dir" "$queue"
+github_track "$state_dir"
 
 # The open ones, a state type at a time (all of mine, done ones included,
 # would be pages and pages), with their team's current cycle
@@ -100,10 +101,10 @@ case $? in
   2)
     message=$(sed 's/^mcp-portal: //' "$state_dir/.error")
     echo "linear-issues: $message" >&2
-    if [ ! -f "$state_dir/.misconfigured" ]; then
-      touch "$state_dir/.misconfigured"
+    if [ ! -s "$state_dir/.misconfigured" ]; then
       notify-send --app-name=linear --urgency=critical "Linear not followed" "$message"
     fi
+    echo "linear-issues: $message" >"$state_dir/.misconfigured" # its reason, for --cached
     exit 2
     ;;
   *) cat "$queue"; exit 1 ;;

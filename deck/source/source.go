@@ -66,16 +66,19 @@ func Scripts() string {
 }
 
 // Run runs one of the scripts, returning its output and exit status (0 on
-// success, -1 when it couldn't run)
+// success, -1 when it couldn't run). Exiting 2 (not configured, signed
+// out): its complaint instead, what it said on stderr
 func Run(script string, args ...string) ([]byte, int) {
 	cmd := exec.Command(filepath.Join(Scripts(), script), args...)
-	var out bytes.Buffer
-	cmd.Stdout = &out
+	var out, complaint bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &complaint
 	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
 	case err == nil:
 		return out.Bytes(), 0
+	case errors.As(err, &exit) && exit.ExitCode() == 2:
+		return complaint.Bytes(), 2
 	case errors.As(err, &exit):
 		return out.Bytes(), exit.ExitCode()
 	}
@@ -96,8 +99,9 @@ func AgentsDir() string {
 	return filepath.Join(dir, "agents")
 }
 
-// Unspawned: why pull requests' agents weren't started, by pull request
-// (owner/repo#number): what agent-pr told (see pr_unspawned in
+// Unspawned: why agents weren't started, by what they were for: a pull
+// request (owner/repo#number), a Sentry issue (sentry/<id>), a Linear
+// ticket (linear/<id>): what agent-pr told (see pr_unspawned in
 // scripts/lib/agents.sh), until dismissed
 func Unspawned() map[string]string {
 	out := map[string]string{}

@@ -9,7 +9,7 @@
 #   lib/records.sh and "header" below): last (seen, epoch), id, short id,
 #   level (error, warning…), substatus (new, ongoing, regressed, escalating),
 #   priority, events (in the view's period), day (events, the last 24h),
-#   users, first seen (epoch), assignee (me, a team's name, -), url, project,
+#   users, first seen (epoch), assignee (me, a team's or someone else's name, -), url, project,
 #   title (the exception's type, else the issue's), message, culprit, file
 #   and func (where it was raised, in my code), unhandled (yes, no), prs
 #   (the pull requests linking it, comma separated owner/repo#number, see
@@ -33,9 +33,10 @@ touch "$queue" "$seen"
 
 sentry_view sentry-issues "$state_dir"
 
-[ "$1" = --cached ] && { cat "$queue"; exit 0; }
+[ "$1" = --cached ] && github_cached "$state_dir" "$queue"
 
 github_lock "$state_dir" "$queue"
+github_track "$state_dir"
 
 # The view: its query and filters, as its page applies them
 # (Sentry's answer kept first: through a pipe, its failure would be jq's

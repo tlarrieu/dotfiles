@@ -30,9 +30,10 @@ touch "$queue" "$seen"
 
 github_repos review-queue reviews "Reviews not watched" "$state_dir"
 
-[ "$1" = --cached ] && { cat "$queue"; exit 0; }
+[ "$1" = --cached ] && github_cached "$state_dir" "$queue"
 
 github_lock "$state_dir" "$queue"
+github_track "$state_dir"
 
 # What we read of each pull request (see github_search_prs)
 read -r -d '' selection <<'GRAPHQL'
