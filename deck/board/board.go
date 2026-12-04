@@ -64,6 +64,7 @@ type Row struct {
 	Group  Group
 	Stage  Stage
 	Child  bool // a pull request's other checkout, under its row
+	Parent *Row // a child's: that pull request's row
 	Pinned bool // my main checkout's (it, or a child of its)
 
 	Repo          string
@@ -657,7 +658,7 @@ func (b *builder) addPlaces(parent *Row, pr string) {
 	for _, w := range b.places[pr] {
 		r := b.workRow(w, parent)
 		r.Key = parent.Key + ":" + w.worktree + ":" + w.branch
-		r.Child, r.Group, r.Stage = true, parent.Group, parent.Stage
+		r.Child, r.Parent, r.Group, r.Stage = true, parent, parent.Group, parent.Stage
 		r.URL, r.QueueURL, r.Task, r.Merge, r.Number = parent.URL, parent.QueueURL, parent.Task, parent.Merge, 0
 		r.At = r.Dir
 		tagged(r, ":local", ifs(r.Push != nil, ":unpushed"), ifs(r.Agent != "", ":agent"), parent.Search)

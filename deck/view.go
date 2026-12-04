@@ -537,7 +537,7 @@ func (m *model) viewDetail(width int) string {
 	switch {
 	case m.tab == tabAgent:
 		content = m.agentTab(r.Session, r.Agent, inner)
-	case r.Number == 0 && !r.Child:
+	case detailKey(r) == "":
 		content = []string{"", dim.Render("No pull request")}
 	case !fetched && d != nil && d.err != "":
 		content = []string{red.Render(d.err)}
@@ -680,7 +680,11 @@ func threadsTab(d *detail, width int) []string {
 			out = append(out, "  "+l)
 		}
 		if t.Replies > 0 {
-			out = append(out, dim.Render(fmt.Sprintf("  %s %d replies", gComment, t.Replies)))
+			replies := "replies"
+			if t.Replies == 1 {
+				replies = "reply"
+			}
+			out = append(out, dim.Render(fmt.Sprintf("  %s %d %s", gComment, t.Replies, replies)))
 		}
 		out = append(out, "")
 	}

@@ -43,8 +43,9 @@ func TestParseDetails(t *testing.T) {
 func TestFetchDetails(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_details"] = prDetails
-	pick(t, m, "#4133") // no demo details: fetched
-	press(m, "tab")     // the Agent tab: nothing fetched
+	delete(m.details, "pr:acme/api#4133") // no demo details: fetched
+	pick(t, m, "#4133")
+	press(m, "tab") // the Agent tab: nothing fetched
 	if strings.Contains(strings.Join(s.called, "|"), "github_pr_details") {
 		t.Fatal("fetched for the Agent tab")
 	}
@@ -82,9 +83,58 @@ func TestFetchDetails(t *testing.T) {
 
 	// Failing: said, in the tab
 	s.replies["github_pr_details"] = "!HTTP 502"
+	delete(m.details, "pr:acme/web#981")
 	pick(t, m, "#981")
 	press(m, "2") // its Checks tab
 	if !strings.Contains(m.View(), "Could not fetch it from GitHub: HTTP 502") {
 		t.Error("failure not told")
+	}
+}
+
+// --demo: every pull request's tabs filled, none fetched (its repos are
+// made up)
+func TestDemoDetails(t *testing.T) {
+	m, s := demoModel(t)
+	for _, r := range m.visible {
+		if key := detailKey(r); key != "" && m.details[key] == nil {
+			t.Errorf("%s: no demo details", r.Label())
+		}
+	}
+	press(m, "tab")
+	for range m.visible {
+		press(m, "l") // Checks
+		press(m, "l") // Threads
+		press(m, "h")
+		press(m, "h")
+		press(m, "j")
+	}
+	if len(s.called) > 0 {
+		t.Fatalf("fetched: %q", s.called)
+	}
+}
+
+// A pull request's other checkout: its pull request's details, fetched
+// for it as for its row; a thread's one reply, so told
+func TestChildDetails(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["github_pr_details"] = prDetails
+	delete(m.details, "pr:acme/api#4127")
+	pick(t, m, "api-4")
+	press(m, "tab")
+	press(m, "l") // Checks
+	if s.last(s.called) != "github_pr_details acme/api 4127" {
+		t.Fatalf("called %q", s.called)
+	}
+	if v := m.View(); !strings.Contains(v, "rspec") || strings.Contains(v, "fetching from GitHub") {
+		t.Errorf("its pull request's checks not shown:\n%s", v)
+	}
+
+	m, _ = demoModel(t)
+	pick(t, m, "#4127")
+	press(m, "tab")
+	press(m, "l")
+	press(m, "l") // Threads
+	if v := m.View(); !strings.Contains(v, "1 reply") || strings.Contains(v, "1 replies") {
+		t.Errorf("one reply, not so told:\n%s", v)
 	}
 }

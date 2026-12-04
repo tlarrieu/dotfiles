@@ -63,8 +63,18 @@ type detailMsg struct {
 	err string
 }
 
+// detailRow: the row whose pull request's details a row shows: its own, a
+// child's parent's
+func detailRow(r *board.Row) *board.Row {
+	if r != nil && r.Child && r.Parent != nil {
+		return r.Parent
+	}
+	return r
+}
+
 // detailKey: the pull request a row's details are of ("": none)
 func detailKey(r *board.Row) string {
+	r = detailRow(r)
 	if r == nil || r.Number == 0 || r.Repo == "" {
 		return ""
 	}
@@ -86,7 +96,8 @@ func (m *model) fetchDetails() tea.Cmd {
 		return nil // failed lately: not at every tick
 	}
 	m.fetching[key] = true
-	sh, repo, number, now := m.sh, r.Repo, strconv.Itoa(r.Number), m.now
+	pr := detailRow(r)
+	sh, repo, number, now := m.sh, pr.Repo, strconv.Itoa(pr.Number), m.now
 	return func() tea.Msg {
 		out, err := sh("github_pr_details", repo, number)
 		if err != nil {

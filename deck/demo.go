@@ -48,7 +48,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Since: ago(26 * time.Hour), Auto: true, PlainSize: true, Faded: true, Task: "fix"}),
 		pr(&board.Row{Group: board.Iterate, Stage: board.StOpen, Repo: "acme/api", Number: 4133,
 			Title: "Drop the legacy webhooks table", CI: "PENDING", Review: "DRAFT", Add: 4, Del: 610,
-			Since: ago(40 * time.Minute), NeedsMe: true, Task: "fix", Merge: &board.Merge{Queue: "page"}}),
+			Since: ago(40 * time.Minute), Threads: 2, NeedsMe: true, Task: "fix", Merge: &board.Merge{Queue: "page"}}),
 		pr(&board.Row{Group: board.Shipping, Stage: board.StQueued, Repo: "acme/api", Number: 4102,
 			Title: "Log the request id in Sidekiq jobs", CI: "PENDING", Review: "QUEUED", Add: 30, Del: 4, QueuePos: 2,
 			ETA: 12 * time.Minute, PlainSize: true, Faded: true, Merge: &board.Merge{Queue: "in"}}),
@@ -60,7 +60,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Since: ago(4 * time.Hour), PlainSize: true, Faded: true}),
 		pr(&board.Row{Group: board.Review, Stage: board.StReview, Repo: "acme/api", Number: 4120,
 			Title: "Cache exchange rates for an hour", Author: "bob", CI: "SUCCESS", Review: "REVIEW_REQUIRED",
-			Tint: "yellow", Add: 96, Del: 20, Since: ago(5 * time.Hour), NeedsMe: true, Task: "review"}),
+			Tint: "yellow", Add: 96, Del: 20, Since: ago(5 * time.Hour), Threads: 1, NeedsMe: true, Task: "review"}),
 		pr(&board.Row{Group: board.Review, Stage: board.StReview, Repo: "acme/web", Number: 975,
 			Title: "Upgrade to Rails 8.1", Author: "dependabot", CI: "FAILURE", Review: "REVIEW_REQUIRED", Tint: "red",
 			Add: 1400, Del: 900, Since: ago(30 * time.Hour), Faded: true, Task: "review"}),
@@ -86,10 +86,60 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Checks: checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
 			Files:  []file{{Path: "app/services/rates.rb", Add: 60, Del: 20}, {Path: "spec/services/rates_spec.rb", Add: 36, Del: 0}}},
 	}
+	rows[2].Parent = rows[1] // api-4: a checkout of #4127
+
+	// The others': made up from their rows, for each tab to show something
+	for i, r := range rows {
+		if key := detailKey(r); key != "" && details[key] == nil {
+			details[key] = demoDetail(r, i)
+		}
+	}
 	for _, d := range details {
 		d.static = true
 	}
 	return rows, details
+}
+
+// demoDetail: a pull request's details as its row tells them: checks to
+// its CI's state, its open threads (resolved ones besides), files to its
+// size. i: which of the made-up ones it gets
+func demoDetail(r *board.Row, i int) *detail {
+	var d detail
+	switch r.CI {
+	case "FAILURE":
+		d.Checks = checks("SUCCESS", "FAILURE", "SUCCESS", "SUCCESS", "SKIPPED")
+	case "PENDING":
+		d.Checks = checks("SUCCESS", "PENDING", "PENDING", "SUCCESS", "SKIPPED")
+		for j := range d.Checks {
+			d.Checks[j].Running = d.Checks[j].State == "PENDING"
+		}
+	default:
+		d.Checks = checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS", "SKIPPED")
+	}
+	d.Checks = append(d.Checks, check{Name: "Check required reviewers approvals", State: "FAILURE", Ignored: true})
+
+	said := []thread{
+		{Path: "app/models/account.rb", Line: 14, Author: "carol", Body: "Could this be a **scope**? We filter on it in `AccountsController` too."},
+		{Path: "config/routes.rb", Line: 52, Author: "bob", Body: "Nit: keep these sorted.\n\n```suggestion\n  resources :invoices\n  resources :payments\n```"},
+		{Path: "spec/requests/webhooks_spec.rb", Line: 8, Author: "dave", Body: "> drop the table in the same deploy\n\nThe old workers still write to it until they're replaced: drop it in a second one?"},
+	}
+	for j := 0; j < 2; j++ {
+		t := said[(i+j)%len(said)]
+		t.Resolved, t.Replies = j >= r.Threads, j+1
+		d.Threads = append(d.Threads, t)
+	}
+
+	paths := []string{"app/models/account.rb", "app/controllers/accounts_controller.rb", "config/routes.rb",
+		"spec/models/account_spec.rb", "db/migrate/20261130_drop_webhooks.rb"}
+	add, del := max(r.Add, 1), r.Del
+	for j, p := range paths[:3] {
+		d.Files = append(d.Files, file{Path: p, Add: add / (j + 2), Del: del / (j + 2)})
+	}
+	d.FilesTotal = len(d.Files)
+	if add+del > 300 {
+		d.FilesTotal = len(d.Files) + 4
+	}
+	return &d
 }
 
 // The demo agents' transcripts, by session

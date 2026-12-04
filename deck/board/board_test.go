@@ -145,7 +145,7 @@ func TestPlaces(t *testing.T) {
 	if len(rows) != 2 || !rows[1].Child || rows[1].Session != "s1" || rows[1].Title != "detached HEAD" {
 		t.Fatalf("rows: %s", keys(rows))
 	}
-	if !rows[1].NeedsMe || rows[1].URL != "u" {
+	if !rows[1].NeedsMe || rows[1].URL != "u" || rows[1].Parent != rows[0] {
 		t.Errorf("place: %+v", rows[1])
 	}
 }
