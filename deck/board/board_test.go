@@ -150,6 +150,31 @@ func TestPlaces(t *testing.T) {
 	}
 }
 
+// A review's agent, in its own detached worktree: on the review's row. Next
+// to a checkout of mine: each under it
+func TestReviewAgent(t *testing.T) {
+	in := Inputs{
+		Now:     time.Unix(1_800_000_000, 0),
+		Reviews: records(reviewHeader, tab("1799990000", "o/api", "20", "bob", "5", "0", "u20", "Big", "SUCCESS", "0", "0", "-", "-")),
+		Agents: records(agentHeader,
+			tab("1", "running", "-", "s1", "api-3", "o/api#20")),
+		AgentFiles: map[string]source.Record{"s1": {"root": "/c/api-3"}},
+		Worktrees:  map[string]Worktree{"/c/api-3": {Common: "/c/api/.git", Branch: ""}},
+	}
+	rows := Build(in)
+	if len(rows) != 1 || rows[0].Session != "s1" || rows[0].Agent != "running" || rows[0].At != "/c/api-3" || rows[0].Dir != "/c/api-3" {
+		t.Fatalf("rows: %s %+v", keys(rows), rows[0])
+	}
+	in.Agents = records(agentHeader,
+		tab("1", "running", "-", "s1", "api-3", "o/api#20"),
+		tab("1", "idle", "-", "s2", "api-4", "o/api#20"))
+	in.AgentFiles["s2"] = source.Record{"root": "/c/api-4"}
+	in.Worktrees["/c/api-4"] = Worktree{Common: "/c/api/.git", Branch: "bob/big"}
+	if rows := Build(in); len(rows) != 3 || rows[0].Session != "" || !rows[1].Child || !rows[2].Child {
+		t.Fatalf("rows: %s", keys(rows))
+	}
+}
+
 func TestSpan(t *testing.T) {
 	for _, c := range []struct {
 		d       time.Duration

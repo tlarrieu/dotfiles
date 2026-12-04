@@ -731,11 +731,24 @@ func (b *builder) review(rec source.Record) {
 	} else if waited >= 4*time.Hour {
 		r.Tint = "yellow"
 	}
+	// Its only checkout, its agent's own (agent-worktree's, detached at its
+	// head): the agent on the row, no line under it
+	places := b.places[pr]
+	if len(places) == 1 && places[0].agent != "-" && places[0].branch == "-" {
+		w := places[0]
+		r.Agent, r.Tended, r.Session, r.Changed = b.states[w.agent], true, w.agent, w.changes
+		if w.worktree != "-" {
+			r.Dir, r.At = w.worktree, w.worktree
+		}
+		r.Home, places = w.clone, nil
+	}
 	r.NeedsMe = needsMe(b.best[pr], ifs(!team && green, "requested"))
 	tagged(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(b.best[pr] != "", ":agent"),
 		ifs(len(b.places[pr]) > 0, ":local"), "#"+number)
 	b.add(r, false)
-	b.addPlaces(r, pr)
+	if places != nil {
+		b.addPlaces(r, pr)
+	}
 }
 
 // order: by section (Build, Iterate, Review, Deploy). Within a section, by unit (a row and its
