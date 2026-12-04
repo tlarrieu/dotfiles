@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Linear tickets assigned to me, still open (in triage, the backlog, to do,
-# under way), through the MCP portal (see lib/linear.sh). Refreshes the
+# under way), and the open sub-issues of theirs no one is assigned to,
+# through the MCP portal (see lib/linear.sh). Refreshes the
 # cache, notifies tickets newly assigned to me, then prints them, last
 # updated first.
 # Usage: linear-issues [--cached]  (--cached: print the cache, skip Linear)
@@ -12,8 +13,10 @@
 #   separated), started (epoch), cycle (yes: in its team's current one, no,
 #   -: its team has none), prs (the pull requests attached to it, as
 #   owner/repo#number:STATE, OPEN, MERGED or CLOSED, comma separated; GitHub
-#   unreachable: the last run's), subs (its sub-issues, as done/total, the
-#   canceled ones aside). -: none.
+#   unreachable: the last run's), subs (its sub-issues, as done/total,
+#   canceled and duplicate ones done, as Linear counts them), assignee (me;
+#   none: an open sub-issue of a ticket listed, no one's, listed too).
+#   -: no value.
 # On a failure, prints the cache (stale) and exits 1. Signed out of the
 # portal, or it not configured: complains (notifying once, until fixed) and
 # exits 2.
@@ -51,7 +54,31 @@ answer=$(linear_js 'async () => {
     }
     return out;
   };
-  const issues = (await Promise.all(["triage", "backlog", "unstarted", "started"].map(pages))).flat();
+  const issues = (await Promise.all(["triage", "backlog", "unstarted", "started"].map(pages))).flat()
+    .map(i => ({...i, mine: true}));
+  // Their sub-issues, whoever they are assigned to: how many, how many
+  // done; the open ones of no one listed too (under their parent, in deck)
+  const listed = new Set(issues.map(i => i.id));
+  const subs = async list => {
+    const found = [];
+    await Promise.all(list.map(async i => {
+      const r = p(await codemode.linear_mcp_server_list_issues({parentId: i.id, limit: 250,
+                                                                 fields: [...fields, "assigneeId"]}));
+      // Done as Linear counts them: completed, canceled, duplicate
+      const kids = r.issues || [], over = k => ["completed", "canceled", "duplicate"].includes(k.statusType);
+      i.subs = kids.length ? kids.filter(over).length + "/" + kids.length : null;
+      for (const k of kids) {
+        if (k.assigneeId || over(k) || listed.has(k.id)) continue;
+        listed.add(k.id);
+        found.push({...k, mine: false});
+      }
+    }));
+    return found;
+  };
+  for (let found = await subs(issues), depth = 0; found.length && depth < 3; depth++) {
+    issues.push(...found);
+    found = await subs(found);
+  }
   const cycles = {};
   await Promise.all([...new Set(issues.map(i => i.teamId))].map(async team => {
     const c = p(await codemode.linear_mcp_server_list_cycles({teamId: team, type: "current"}));
@@ -64,12 +91,6 @@ answer=$(linear_js 'async () => {
   await Promise.all(issues.map(async i => {
     const full = p(await codemode.linear_mcp_server_get_issue({id: i.id}));
     i.prs = (full.attachments || []).map(a => (a.url || "").match(pull)).filter(Boolean).map(m => m[1] + "#" + m[2]);
-  }));
-  // Its sub-issues, whoever they are assigned to: how many, how many done
-  await Promise.all(issues.map(async i => {
-    const r = p(await codemode.linear_mcp_server_list_issues({parentId: i.id, limit: 250, fields: ["statusType"]}));
-    const kids = (r.issues || []).filter(k => k.statusType !== "canceled");
-    i.subs = kids.length ? kids.filter(k => k.statusType === "completed").length + "/" + kids.length : null;
   }));
   return issues.map(i => ({...i, cycle: cycles[i.teamId] === undefined || cycles[i.teamId] === null ? null
                                           : i.cycleId === cycles[i.teamId]}));
@@ -107,7 +128,7 @@ old=$(awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "prs") f = i; ne
   | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')
 
 # Records, under this header (see lib/records.sh)
-header=$'#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs'
+header=$'#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee'
 fresh=$(jq -r --argjson states "${states:-null}" --argjson old "$old" "$github_tsv_jq"'
   def epoch: if . then sub("\\.[0-9]+"; "") | fromdateiso8601 else null end;
   def or_dash: if . == null or . == "" or . == [] then "-" else . end;
@@ -118,7 +139,7 @@ fresh=$(jq -r --argjson states "${states:-null}" --argjson old "$old" "$github_t
      (.startedAt | epoch | or_dash), (if .cycle == null then "-" elif .cycle then "yes" else "no" end),
      (if $states == null then ($old[.id] // "-")
       else [.prs[] as $pr | "\($pr):\($states[$pr] // "UNKNOWN")"] | join(",") | or_dash end),
-     (.subs | or_dash)]
+     (.subs | or_dash), (if .mine then "me" else "none" end)]
   | tsv
 ' <<<"$answer" 2>/dev/null) || { cat "$queue"; exit 1; }
 
@@ -130,6 +151,7 @@ keys=()
 
 # shellcheck disable=SC2154 # record fields, set by each_record
 ticket() {
+  [ "$assignee" = me ] || return 0 # no one's: not notified
   keys+=("$id")
   grep -qxF "$id" "$seen" && return 0
   echo "$id" >>"$seen"

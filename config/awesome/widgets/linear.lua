@@ -33,7 +33,8 @@ return require('widgets.counter').make({
     local count, worse = 0, false
     for _, ticket in ipairs(records) do
       local due = left(ticket.due)
-      if ticket.priority == '1' or (due and due < soon) then
+      if ticket.assignee == 'none' then -- no one's sub-issue: not mine to count
+      elseif ticket.priority == '1' or (due and due < soon) then
         count = count + 1
         worse = worse or ticket.priority == '1' or due < 0
       end
