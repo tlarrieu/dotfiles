@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Sentry issues to watch: those of the view followed (see lib/sentry.sh), by
+# its query, projects, environments and period, as its page lists them.
+# Refreshes the cache, notifies issues new to it, and those regressed or
+# escalating (once each, again should they do it again), then prints them,
+# last seen first.
+# Usage: sentry-issues [--cached]  (--cached: print the cache, skip Sentry)
+# Output: tab separated records under a header naming their fields (see
+#   lib/records.sh and "header" below): last (seen, epoch), id, short id,
+#   level (error, warning…), substatus (new, ongoing, regressed, escalating),
+#   priority, events (in the view's period), day (events, the last 24h),
+#   users, first seen (epoch), assignee (me, a team's name, -), url, project,
+#   title (the exception's type, else the issue's), message, culprit, file
+#   and func (where it was raised, in my code), unhandled (yes, no).
+# On a Sentry failure, prints the cache (stale) and exits 1.
+# Without a view to follow: complains (notifying once, until fixed) and
+# exits 2.
+
+assets=$(dirname "$(readlink -f "$0")")
+# shellcheck source-path=SCRIPTDIR source=lib/github.sh
+. "$assets/lib/github.sh" # records, the lock, notifications
+# shellcheck source-path=SCRIPTDIR source=lib/sentry.sh
+. "$assets/lib/sentry.sh"
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/sentry/issues"
+queue="$state_dir/issues.tsv"
+seen="$state_dir/seen" # notified keys: <id>, <id>:regressed, <id>:escalating
+
+mkdir -p "$state_dir"
+touch "$queue" "$seen"
+
+sentry_view sentry-issues "$state_dir"
+
+[ "$1" = --cached ] && { cat "$queue"; exit 0; }
+
+github_lock "$state_dir" "$queue"
+
+# The view: its query and filters, as its page applies them
+view=$(sentry_api "organizations/$sentry_org/group-search-views/" -d per_page=100 2>/dev/null \
+  | jq -c --arg id "$sentry_view_id" '.[] | select(.id == $id)') || { cat "$queue"; exit 1; }
+[ -n "$view" ] || { echo "sentry-issues: no view $sentry_view_id in $sentry_org" >&2; cat "$queue"; exit 1; }
+params=(--data-urlencode "query=$(jq -r '.query // ""' <<<"$view")" -d "sort=$(jq -r '.querySort // "date"' <<<"$view")"
+  -d limit=100)
+while read -r p; do params+=(-d "project=$p"); done < <(jq -r '.projects[]?' <<<"$view")
+while read -r e; do params+=(--data-urlencode "environment=$e"); done < <(jq -r '.environments[]?' <<<"$view")
+if [ "$(jq -r '.timeFilters.start // ""' <<<"$view")" != "" ]; then
+  params+=(--data-urlencode "start=$(jq -r .timeFilters.start <<<"$view")" --data-urlencode "end=$(jq -r .timeFilters.end <<<"$view")")
+else
+  params+=(-d "statsPeriod=$(jq -r '.timeFilters.period // "14d"' <<<"$view")")
+fi
+
+# Me, to tell my issues from my teams' (once: it doesn't change)
+[ -s "$state_dir/.me" ] || sentry_api users/me/ 2>/dev/null | jq -r '.id // empty' >"$state_dir/.me"
+me=$(cat "$state_dir/.me")
+
+answer=$(sentry_api "organizations/$sentry_org/issues/" "${params[@]}" 2>/dev/null) || { cat "$queue"; exit 1; }
+
+# Records, under this header (see lib/records.sh)
+header=$'#last\tid\tshort\tlevel\tsubstatus\tpriority\tevents\tday\tusers\tfirst\tassignee\turl\tproject\ttitle\tmessage\tculprit\tfile\tfunc\tunhandled'
+fresh=$(jq -r --arg me "$me" "$github_tsv_jq"'
+  def epoch: sub("\\.[0-9]+"; "") | fromdateiso8601;
+  def or_dash: if . == null or . == "" then "-" else . end;
+  .[]
+  | [(.lastSeen | epoch), .id, .shortId, .level, (.substatus | or_dash), (.priority | or_dash),
+     .count, ([.stats."24h"[]?[1]] | add // 0), .userCount, (.firstSeen | epoch),
+     (if .assignedTo == null then "-" elif .assignedTo.type == "user" and .assignedTo.id == $me then "me"
+      else .assignedTo.name end),
+     .permalink, .project.slug,
+     ((.metadata.type // .title) | or_dash), (.metadata.value | or_dash), (.culprit | or_dash),
+     (.metadata.filename | or_dash), (.metadata.function | or_dash),
+     (if .isUnhandled then "yes" else "no" end)]
+  | tsv
+' <<<"$answer" 2>/dev/null) || { cat "$queue"; exit 1; }
+
+fresh=$header$'\n'$(sort -rn <<<"$fresh" | sed '/^$/d')
+
+notify() { github_notify sentry "$@"; } # <urgency> <title> <body> <url>
+
+first_run=''
+[ -f "$state_dir/.initialized" ] || first_run=1
+keys=()
+
+# shellcheck disable=SC2154 # record fields, set by each_record
+issue() {
+  local what=$title
+  [ "$message" != - ] && what="$title: $message"
+  keys+=("$id")
+  if ! grep -qxF "$id" "$seen"; then
+    echo "$id" >>"$seen"
+    # First run: no flood for the backlog, the summary below covers it
+    [ -z "$first_run" ] && notify normal "Sentry: $short" "$what"$'\n'"$culprit" "$url"
+  fi
+  case $substatus in
+    regressed | escalating)
+      keys+=("$id:$substatus")
+      if ! grep -qxF "$id:$substatus" "$seen"; then
+        echo "$id:$substatus" >>"$seen"
+        [ -z "$first_run" ] && notify critical "Sentry: $short $substatus" "$what"$'\n'"$day events today" "$url"
+      fi
+      ;;
+  esac
+}
+each_record issue <<<"$fresh"
+
+if [ -n "$first_run" ]; then
+  touch "$state_dir/.initialized"
+  count=${#keys[@]}
+  [ "$count" -gt 0 ] && notify normal "Sentry followed" "Its issues show in deck" "$(head -n1 "$sentry_config")"
+fi
+
+# Forget what left the view, or regresses no more: should it again, it
+# notifies again
+printf '%s\n' "${keys[@]}" | grep -xFf - "$seen" >"$seen.tmp"
+mv "$seen.tmp" "$seen"
+
+printf '%s\n' "$fresh" | sed '/^$/d' >"$queue.tmp" && mv "$queue.tmp" "$queue"
+# Whoever refreshed, the panel follows (it rereads the cache)
+awesome-client 'awesome.emit_signal("sentry::changed")' >/dev/null 2>&1
+cat "$queue"

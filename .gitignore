@@ -54,6 +54,7 @@ config/rofi/dark.rasi
 config/zathura/light
 config/zathura/dark
 config/github/repos
+config/sentry/view
 config/github/review-teams
 config/agents/projects
 

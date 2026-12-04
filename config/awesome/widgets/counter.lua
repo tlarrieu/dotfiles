@@ -1,5 +1,5 @@
---- Panel counters fed by a GitHub tracker (~/scripts/review-queue,
---- merge-queue): an icon and a count (a red ! when the tracker has no
+--- Panel counters fed by a tracker (~/scripts/review-queue, merge-queue,
+--- sentry-issues…): an icon and a count (a red ! when the tracker has no
 --- repository to watch, its complaint on hover), right click refreshing
 --- (and telling how it went). Hidden while there's nothing to count.
 --- Panel widget factory: require('widgets.counter').make(options) returns a
@@ -25,6 +25,7 @@ local scripts = os.getenv('HOME') .. '/scripts'
 ---@field icon string Glyph
 ---@field icon_size integer Points
 ---@field title string Notification title, as in "<title> refreshed"
+---@field service? string What the tracker asks, as in "Could not reach <service>" (GitHub)
 ---@field describe fun(count: integer): string A refresh's notification text
 ---@field render fun(records: Record[], colors: table): CounterView
 ---@field poll? { idle: integer, busy?: integer } Seconds between refreshes (none: another counter polls the tracker)
@@ -110,11 +111,11 @@ M.make = function(options)
     end
   end
 
-  -- Repaint from the cache, without calling GitHub
+  -- Repaint from the cache, without calling GitHub (or the service)
   ---@type fun()
   local reload = function() awful.spawn.easy_async({ command, '--cached' }, render) end
 
-  -- Tell how a clicked refresh went, so we know GitHub was actually asked
+  -- Tell how a clicked refresh went, so we know GitHub (or the service) was actually asked
   ---@type SpawnCallback
   local report = function(out, err, _, code)
     local naughty = require('naughty')
@@ -127,7 +128,7 @@ M.make = function(options)
         preset = naughty.config.presets.critical,
         title = options.title .. ' not refreshed',
         text = code == 2 and complaint(err)
-            or ('Could not reach GitHub, showing the last known state (%d)'):format(counted),
+            or ('Could not reach %s, showing the last known state (%d)'):format(options.service or 'GitHub', counted),
       })
     end
   end

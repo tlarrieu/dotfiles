@@ -10,6 +10,7 @@ local merge_queue = require('widgets.merge_queue')
 local pull_requests = require('widgets.pull_requests')
 local deploys = require('widgets.deploys')
 local local_work = require('widgets.local_work')
+local sentry = require('widgets.sentry')
 
 -- [[ Clock ]] -----------------------------------------------------------------
 
@@ -35,6 +36,7 @@ M.init = function(screen)
   pull_requests.update()
   deploys.update()
   local_work.update()
+  sentry.update()
 
   local colors = beautiful.colors
 
@@ -109,6 +111,7 @@ M.init = function(screen)
         merge_queue.widget,
         deploys.widget,
         reviews.widget,
+        sentry.widget,
         agents.widget,
         { current_context, layout = wibox.container.margin },
         { spacer, left = 10, right = 10, layout = wibox.container.margin },
