@@ -29,7 +29,7 @@ func TestTicketTab(t *testing.T) {
 	}
 	// Its pull request attached; one failing to fetch: why
 	pickKey(t, m, "linear:INV-12")
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "pull request #4127") || !strings.Contains(view, "in review") {
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "pull request #4127 open") || !strings.Contains(view, "in review") {
 		t.Errorf("INV-12:\n%s", view)
 	}
 	pickKey(t, m, "linear:INV-28")
@@ -116,5 +116,24 @@ func TestTicketKeys(t *testing.T) {
 	press(m, "enter")
 	if got := s.last(s.ran); !strings.HasPrefix(got, env) || !strings.HasSuffix(got, "AGENT_AT=abc123 agent-spawn plan it") {
 		t.Errorf("s: %q", got)
+	}
+}
+
+// A ticket whose pull requests all merged: marked, on its row and atop its
+// pane, needing me (to mark it done)
+func TestShippedTicket(t *testing.T) {
+	m, _ := demoModel(t)
+	r := m.rows[0]
+	for _, x := range m.rows {
+		if x.Key == "linear:INV-28" {
+			r = x
+		}
+	}
+	r.Ticket.PRs = map[string]string{"acme/api#4090": "MERGED"}
+	pickKey(t, m, "linear:INV-28")
+	press(m, "tab")
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "all its pull requests merged: done?") || !strings.Contains(view, gMerged) {
+		t.Errorf("not marked shipped:\n%s", view)
 	}
 }

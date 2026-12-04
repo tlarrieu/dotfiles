@@ -99,7 +99,8 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Priority: 1, Due: now.Add(20 * time.Hour), Team: "Invoicing", Labels: []string{"bug"}, Cycle: "yes"},
 			ago(25*time.Minute), true),
 		ticket(&board.Ticket{ID: "INV-12", Title: "Invoice totals off by a cent", State: "In Review", Type: "started",
-			Priority: 2, Estimate: "2", Team: "Invoicing", Started: ago(3 * 24 * time.Hour), Cycle: "yes"},
+			Priority: 2, Estimate: "2", Team: "Invoicing", Started: ago(3 * 24 * time.Hour), Cycle: "yes",
+			PRs: map[string]string{"acme/api#4127": "OPEN"}},
 			ago(3*time.Hour), false),
 	}
 	for _, r := range rows {

@@ -21,7 +21,24 @@ type Ticket struct {
 	Parent      string // its parent ticket's ID
 	Labels      []string
 	Started     time.Time
-	Cycle       string // yes: in its team's current one, no; "": its team has none
+	Cycle       string            // yes: in its team's current one, no; "": its team has none
+	PRs         map[string]string // the pull requests attached (owner/repo#number): their state, OPEN, MERGED, CLOSED
+}
+
+// Shipped: whether all the pull requests attached to t are done with, one
+// merged at least: the ticket itself likely done
+func (t *Ticket) Shipped() bool {
+	merged := false
+	for _, state := range t.PRs {
+		switch state {
+		case "MERGED":
+			merged = true
+		case "CLOSED":
+		default:
+			return false
+		}
+	}
+	return merged
 }
 
 // TicketKey: what an agent on ticket id works on, as a pull request's
@@ -71,8 +88,10 @@ func (b *builder) tickets() {
 // ticket: a ticket's row, in Plan (under the row at index parent, its unit's
 // last: as faded as it, but for its agent needing me), its id where a pull
 // request's author shows. Its faces: its state, its priority. Needing me:
-// urgent, due within two days (or overdue), or in the current cycle and
-// not started. An agent on it in its own worktree: on the row (see issue)
+// urgent, due within two days (or overdue), in triage, in the current
+// cycle and not started, started (not in review) with no work on it: no
+// branch nor pull request naming it, no agent; or shipped, all its pull
+// requests merged (or closed): to mark done. An agent on it in its own worktree: on the row (see issue)
 func (b *builder) ticket(rec source.Record, parent int) {
 	t := &Ticket{ID: rec.Get("id"), Title: dash(rec.Get("title")), State: dash(rec.Get("state")), Type: rec.Get("type"),
 		Priority: num(rec.Get("priority")), Estimate: dash(rec.Get("estimate")), Team: dash(rec.Get("team")),
@@ -84,6 +103,13 @@ func (b *builder) ticket(rec source.Record, parent int) {
 	if l := dash(rec.Get("labels")); l != "" {
 		t.Labels = strings.Split(l, ",")
 	}
+	if prs := dash(rec.Get("prs")); prs != "" {
+		t.PRs = map[string]string{}
+		for _, pr := range strings.Split(prs, ",") {
+			ref, state, _ := strings.Cut(pr, ":")
+			t.PRs[ref] = state
+		}
+	}
 	key := TicketKey(t.ID)
 	r := &Row{Key: key, Group: Plan, Stage: StTicket, Project: t.ID, Title: t.Title, Author: t.ID,
 		CI: TicketFace(t), Review: PriorityFace(t.Priority), Since: epoch(rec.Get("updated")), URL: rec.Get("url"),
@@ -92,6 +118,7 @@ func (b *builder) ticket(rec source.Record, parent int) {
 		r.Home = b.in.MainCheckout
 	}
 	places := b.places[key]
+	idle := t.Type == "started" && TicketFace(t) != "TICKET_REVIEW" && parent < 0 && len(places) == 0
 	if len(places) > 0 && places[0].agent != "-" {
 		w := places[0]
 		r.Agent, r.Tended, r.Session, r.Changed = b.states[w.agent], true, w.agent, w.changes
@@ -102,7 +129,7 @@ func (b *builder) ticket(rec source.Record, parent int) {
 	}
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
-	r.NeedsMe = needsMe(b.best[key], ifs(t.Priority == 1 || soon || waiting, "ticket"))
+	r.NeedsMe = needsMe(b.best[key], ifs(t.Priority == 1 || soon || waiting || idle || t.Type == "triage" || t.Shipped(), "ticket"))
 	label := ""
 	if parent >= 0 {
 		p := b.rows[parent]

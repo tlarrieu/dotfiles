@@ -345,6 +345,10 @@ func indicators(r *board.Row, fade bool, e egg) string {
 	if t := r.Ticket; t != nil && !t.Due.IsZero() {
 		out = append(out, paint(dueStyle(t.Due, time.Now(), dim), gDue+" "+t.Due.Format("Jan 2")))
 	}
+	// A ticket shipped (its pull requests merged): to mark done
+	if t := r.Ticket; t != nil && t.Shipped() {
+		out = append(out, paint(magenta, gMerged))
+	}
 	// The agent's face, by its state, last (one on its way: an egg; one not
 	// started: a red one)
 	switch f, ok := agentFaces[r.Agent]; {

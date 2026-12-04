@@ -164,6 +164,9 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		}
 	}
 	out = append(out, strings.Join(head, sep))
+	if t.Shipped() {
+		out = append(out, magenta.Render(gMerged+" all its pull requests merged: done?"))
+	}
 
 	var where []span
 	add := func(parts ...span) {
@@ -225,8 +228,12 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 			}
 		}
 		for _, a := range d.Issue.Attachments {
-			if n := pullNumber(a.URL); n != "" {
-				fact(lab("pull request "), val("#"+n), lab(" "+a.Title))
+			if ref, n := pullRef(a.URL); n != "" {
+				parts := []span{lab("pull request "), val("#" + n)}
+				if state, ok := t.PRs[ref]; ok && state != "UNKNOWN" {
+					parts = append(parts, span{" " + strings.ToLower(state), prStateStyle(state)})
+				}
+				fact(append(parts, lab(" "+a.Title))...)
 			}
 		}
 	}
@@ -264,12 +271,24 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	return out
 }
 
-// pullNumber: a GitHub pull request page's number ("": not one)
-func pullNumber(url string) string {
+// pullRef: a GitHub pull request page's repository and number, as
+// owner/repo#number and number ("": not one)
+func pullRef(url string) (string, string) {
 	if m := pullPath.FindStringSubmatch(strings.TrimPrefix(url, "https://github.com")); m != nil {
-		return m[2]
+		return m[1] + "#" + m[2], m[2]
 	}
-	return ""
+	return "", ""
+}
+
+// prStateStyle: a pull request's state's color, as its faces'
+func prStateStyle(state string) lipgloss.Style {
+	switch state {
+	case "MERGED":
+		return magenta
+	case "OPEN":
+		return green
+	}
+	return dim
 }
 
 // dueStyle: a due date's color: red past it, yellow within two days, else

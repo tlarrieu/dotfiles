@@ -282,7 +282,7 @@ func TestLinkedIssues(t *testing.T) {
 	}
 }
 
-const ticketHeader = "updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle"
+const ticketHeader = "updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs"
 
 // Linear tickets: in Plan, but those my branches name (any case), under
 // their row; needing me when urgent, due soon, or waiting in the cycle; an
@@ -298,7 +298,14 @@ func TestTickets(t *testing.T) {
 			tab("1799999000", "INV-12", "Totals off", "In Review", "started", "1", "2", "-", "l12", "Invoicing", "-", "-", "-", "1799000000", "yes"),
 			tab("1799998000", "INV-31", "Credit notes", "Triage", "triage", "3", "-", tomorrow, "l31", "Invoicing", "E-invoicing", "INV-1", "bug,api", "-", "no"),
 			tab("1799997000", "INV-28", "Factur-X", "Todo", "unstarted", "3", "-", "-", "l28", "Invoicing", "-", "-", "-", "-", "yes"),
-			tab("1799996000", "INV-40", "Later", "Backlog", "backlog", "0", "-", "-", "l40", "Invoicing", "-", "-", "-", "-", "no")),
+			tab("1799996000", "INV-40", "Later", "Backlog", "backlog", "0", "-", "-", "l40", "Invoicing", "-", "-", "-", "-", "no"),
+			tab("1799995000", "INV-41", "Begun", "In Progress", "started", "3", "-", "-", "l41", "Invoicing", "-", "-", "-", "-", "-"),
+			tab("1799994000", "INV-42", "Waiting", "In Review", "started", "3", "-", "-", "l42", "Invoicing", "-", "-", "-", "-", "-"),
+			tab("1799993000", "INV-43", "Asked", "Triage", "triage", "4", "-", "-", "l43", "Invoicing", "-", "-", "-", "-", "-"),
+			tab("1799992000", "INV-44", "Shipped", "In Review", "started", "3", "-", "-", "l44", "Invoicing", "-", "-", "-", "-", "-",
+				"o/api#1:MERGED,o/api#2:CLOSED"),
+			tab("1799991000", "INV-45", "Halfway", "In Review", "started", "3", "-", "-", "l45", "Invoicing", "-", "-", "-", "-", "-",
+				"o/api#3:MERGED,o/api#4:OPEN")),
 		Agents:     records(agentHeader, tab("1", "running", "-", "s1", "api-3", "linear:INV-28")),
 		AgentFiles: map[string]source.Record{"s1": {"root": "/c/api-3"}},
 		Worktrees:  map[string]Worktree{"/c/api-3": {Common: "/c/api/.git", Branch: ""}},
@@ -308,7 +315,7 @@ func TestTickets(t *testing.T) {
 	for _, r := range rows {
 		byKey[r.Key] = r
 	}
-	if len(rows) != 5 || rows[0].Group != Plan {
+	if len(rows) != 10 || rows[0].Group != Plan {
 		t.Fatalf("rows: %s", keys(rows))
 	}
 	pr, linked := byKey["pr:o/api#10"], byKey["linear:INV-12"]
@@ -332,6 +339,19 @@ func TestTickets(t *testing.T) {
 	}
 	if later := byKey["linear:INV-40"]; later.NeedsMe || !later.Faded || later.Review != "NO_PRIORITY" {
 		t.Errorf("backlog: %+v", later)
+	}
+	// Its pull requests merged: to mark done (not while one is open)
+	if s := byKey["linear:INV-44"]; !s.NeedsMe || !s.Ticket.Shipped() || s.Ticket.PRs["o/api#2"] != "CLOSED" {
+		t.Errorf("shipped: %+v %+v", s, s.Ticket)
+	}
+	if h := byKey["linear:INV-45"]; h.NeedsMe || h.Ticket.Shipped() {
+		t.Errorf("halfway: %+v", h)
+	}
+	// Started, no work on it: needing me (not once in review, waiting on
+	// others; nor under the work naming it, INV-12); in triage too
+	if !byKey["linear:INV-41"].NeedsMe || byKey["linear:INV-42"].NeedsMe || !byKey["linear:INV-43"].NeedsMe {
+		t.Errorf("started %v, in review %v, triage %v", byKey["linear:INV-41"].NeedsMe, byKey["linear:INV-42"].NeedsMe,
+			byKey["linear:INV-43"].NeedsMe)
 	}
 }
 
