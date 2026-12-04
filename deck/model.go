@@ -36,6 +36,7 @@ type model struct {
 
 	width, height  int
 	cursor, offset int
+	rowLines       []int // the line each visible row was drawn on, in the list (see viewList)
 
 	detailOpen bool
 	tab        int
@@ -242,6 +243,48 @@ func (m *model) move(to int) {
 	m.cursor = to
 }
 
+// detailDown, detailUp: the details scrolled a line (the Agent tab sits at
+// its end: there, scroll counts up from it)
+func (m *model) detailDown() {
+	if m.shownTab() == tabAgent {
+		m.scroll = max(m.scroll-1, 0)
+	} else {
+		m.scroll++
+	}
+}
+
+func (m *model) detailUp() {
+	if m.shownTab() == tabAgent {
+		m.scroll++
+	} else {
+		m.scroll = max(m.scroll-1, 0)
+	}
+}
+
+// halfPage: the list scrolled half a page down (dir 1) or up (-1), the
+// cursor moved as many lines, to the row there (past a header: the next
+// one that way), as vim's ctrl+d, ctrl+u. Not drawn yet: by rows
+func (m *model) halfPage(dir, half int) {
+	if len(m.rowLines) != len(m.visible) || len(m.visible) == 0 {
+		m.move(m.cursor + dir*half)
+		return
+	}
+	last := m.rowLines[len(m.rowLines)-1]
+	m.offset = max(min(m.offset+dir*half, last+1-m.listHeight()), 0)
+	target := m.rowLines[m.cursor] + dir*half
+	to := m.cursor
+	if dir > 0 {
+		for to < len(m.rowLines)-1 && m.rowLines[to] < target {
+			to++
+		}
+	} else {
+		for to > 0 && m.rowLines[to] > target {
+			to--
+		}
+	}
+	m.move(to)
+}
+
 func (m *model) setTab(t int) {
 	m.detailOpen = true
 	m.tab = (t + tabCount) % tabCount
@@ -440,18 +483,20 @@ func (m *model) key(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "G", "end":
 		m.move(len(m.visible) - 1)
 	// The Agent tab sits at its end: there, scroll counts up from it
-	case "J", "ctrl+d":
-		if m.shownTab() == tabAgent {
-			m.scroll = max(m.scroll-1, 0)
-		} else {
-			m.scroll++
+	case "ctrl+d", "ctrl+u":
+		if !m.detailOpen { // as in vim: the list half a page on, the cursor where it was on screen
+			m.halfPage(map[string]int{"ctrl+d": 1, "ctrl+u": -1}[k], half)
+			return m, nil
 		}
-	case "K", "ctrl+u":
-		if m.shownTab() == tabAgent {
-			m.scroll++
+		if k == "ctrl+u" {
+			m.detailUp()
 		} else {
-			m.scroll = max(m.scroll-1, 0)
+			m.detailDown()
 		}
+	case "J":
+		m.detailDown()
+	case "K":
+		m.detailUp()
 	case "tab":
 		m.detailOpen = !m.detailOpen
 	case "l", "right":

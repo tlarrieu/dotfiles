@@ -215,10 +215,10 @@ var keyGroups = []struct {
 	name string
 	keys [][2]string
 }{
-	{"Move", [][2]string{{"j/k ctrl+n/p", "next, previous row"}, {"pgdn/pgup", "half a page down, up"},
+	{"Move", [][2]string{{"j/k ctrl+n/p", "next, previous row"}, {"pgdn/pgup ctrl+d/u", "half a page down, up (ctrl+d/u: as in vim)"},
 		{"g/G", "first, last row"}, {"ctrl+t", "filter (enter keeps it, esc clears it)"}}},
 	{"Details", [][2]string{{"tab", "show, hide them"}, {"h/l", "previous, next tab"}, {"1-4", "a tab"},
-		{"ctrl+d/u J/K", "scroll down, up"}}},
+		{"J/K ctrl+d/u", "scroll down, up (ctrl+d/u: once shown)"}}},
 	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
 		{"f", "an agent to fix, review, investigate or start it"}, {"s", "prompt its agent, or a new one"},
 		{"m", "merge queue: in, out"}, {"M", "its merge queue, in the browser"}, {"p", "push its branch"},
@@ -485,6 +485,7 @@ func (m *model) viewList(width int) string {
 	// The cursor's row's top: its headers' first line, the row heading
 	// its section or subsection (see blockTop), else its own
 	cursorTop, blockTop := 0, -1
+	m.rowLines = m.rowLines[:0]
 	// The sections holding rows (empty ones hidden): their header across
 	// the list, then their rows (the visible ones come grouped, see
 	// refilter). With none at all: why
@@ -536,6 +537,7 @@ func (m *model) viewList(width int) string {
 				}
 			}
 			blockTop = -1
+			m.rowLines = append(m.rowLines, len(lines))
 			lines = append(lines, m.row(r, c, width, i == m.cursor))
 		}
 	}
