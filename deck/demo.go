@@ -94,7 +94,10 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Culprit: "Sidekiq/PayoutsJob", File: "app/jobs/payouts_job.rb", Func: "perform", Assignee: "payments",
 			Project: "api", Events: 1200, Day: 800, First: ago(30 * 24 * time.Hour)}, ago(time.Minute), false),
 		ticket(&board.Ticket{ID: "INV-28", Title: "Export invoices as Factur-X", State: "Todo", Type: "unstarted",
-			Priority: 3, Estimate: "5", Team: "Invoicing", Project: "E-invoicing", Cycle: "no"}, ago(2*24*time.Hour), false),
+			Priority: 3, Estimate: "5", Team: "Invoicing", Project: "E-invoicing", Cycle: "no", Done: 1, Subs: 3, Mine: 1},
+			ago(2*24*time.Hour), false),
+		ticket(&board.Ticket{ID: "INV-29", Title: "Validate Factur-X against the EN 16931 schematron", State: "Triage",
+			Type: "triage", Priority: 4, Team: "Invoicing", Project: "E-invoicing", Parent: "INV-28"}, ago(6*time.Hour), true),
 		ticket(&board.Ticket{ID: "INV-31", Title: "Credit notes can't take a total below zero", State: "Triage", Type: "triage",
 			Priority: 1, Due: now.Add(20 * time.Hour), Team: "Invoicing", Labels: []string{"bug"}, Cycle: "yes"},
 			ago(25*time.Minute), true),
@@ -143,6 +146,16 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			}
 		}
 		break
+	}
+	// INV-29: a sub-issue of INV-28, under it
+	for _, r := range rows {
+		if r.Key == "linear:INV-29" {
+			for _, p := range rows {
+				if p.Key == "linear:INV-28" {
+					r.Child, r.Parent = true, p
+				}
+			}
+		}
 	}
 	// INV-12: under #4127, its branch naming it (as the board puts it)
 	for i, r := range rows {
@@ -259,7 +272,9 @@ func demoTickets(now time.Time) map[string]*ticketDetail {
 	review.Issue.Description = "Totals round half up, they should round half to even."
 	review.Issue.Attachments = []struct{ Title, URL string }{{"Round invoice totals half to even", "https://github.com/acme/api/pull/4127"}}
 	late := &ticketDetail{static: true, at: now, err: "Could not fetch it from Linear: timed out"}
-	return map[string]*ticketDetail{"INV-31": urgent, "INV-12": review, "INV-28": late}
+	sub := &ticketDetail{static: true}
+	sub.Issue.Description = "Run the generated XML through the official schematron in CI."
+	return map[string]*ticketDetail{"INV-31": urgent, "INV-12": review, "INV-28": late, "INV-29": sub}
 }
 
 // The demo agents' transcripts, by session

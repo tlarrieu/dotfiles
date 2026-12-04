@@ -23,6 +23,8 @@ type Ticket struct {
 	Started     time.Time
 	Cycle       string            // yes: in its team's current one, no; "": its team has none
 	PRs         map[string]string // the pull requests attached (owner/repo#number): their state, OPEN, MERGED, CLOSED
+	Done, Subs  int               // its sub-issues done, all of them (whoever's, the canceled ones aside)
+	Mine        int               // its sub-issues assigned to me, open (under it, or under the work naming them)
 }
 
 // Shipped: whether all the pull requests attached to t are done with, one
@@ -54,7 +56,9 @@ var ticketMention = regexp.MustCompile(`(?i)\b([a-z][a-z0-9]*-[0-9]+)\b`)
 var linkRank = map[Group]int{Iterate: 0, Mine: 1, Review: 2, Shipping: 3}
 
 // tickets: each ticket under the row (not a child: a pull request, local
-// work, an agent) whose branch or title names it, else in Plan
+// work, an agent) whose branch or title names it, else under its parent
+// ticket (a sub-issue of it, listed: flat under its topmost one, in tree
+// order), else in Plan
 func (b *builder) tickets() {
 	if len(b.in.Tickets) == 0 {
 		return
@@ -76,23 +80,56 @@ func (b *builder) tickets() {
 			}
 		}
 	}
+	// The sub-issues not named by any work, under their parent's row
+	kids := map[string][]source.Record{}
+	mine := map[string]int{}
+	var roots []source.Record
 	for _, rec := range b.in.Tickets {
-		if i, ok := under[strings.ToUpper(rec.Get("id"))]; ok {
-			b.ticket(rec, i)
-		} else {
-			b.ticket(rec, -1)
+		id, parent := strings.ToUpper(rec.Get("id")), strings.ToUpper(dash(rec.Get("parent")))
+		if known[parent] {
+			mine[parent]++
 		}
+		if _, worked := under[id]; !worked && known[parent] && parent != id {
+			kids[parent] = append(kids[parent], rec)
+		} else {
+			roots = append(roots, rec)
+		}
+	}
+	done := map[string]bool{}
+	var place func(rec source.Record, parent int, sub bool)
+	place = func(rec source.Record, parent int, sub bool) {
+		id := strings.ToUpper(rec.Get("id"))
+		if done[id] {
+			return
+		}
+		done[id] = true
+		at := b.ticket(rec, parent, sub, mine[id])
+		for _, k := range kids[id] {
+			place(k, at, true)
+		}
+	}
+	for _, rec := range roots {
+		if i, ok := under[strings.ToUpper(rec.Get("id"))]; ok {
+			place(rec, i, false)
+		} else {
+			place(rec, -1, false)
+		}
+	}
+	for _, rec := range b.in.Tickets { // in a cycle of parents: on their own
+		place(rec, -1, false)
 	}
 }
 
 // ticket: a ticket's row, in Plan (under the row at index parent, its unit's
-// last: as faded as it, but for its agent needing me), its id where a pull
-// request's author shows. Its faces: its state, its priority. Needing me:
+// last: as faded as it, but for its agent needing me; a sub-issue under its
+// parent ticket's, sub: as it is), its id where a pull request's author
+// shows; where it is, returned. mine: its sub-issues of mine listed. Its faces: its state, its priority. Needing me:
 // urgent, due within two days (or overdue), in triage, in the current
 // cycle and not started, started (not in review) with no work on it: no
 // branch nor pull request naming it, no agent; or shipped, all its pull
-// requests merged (or closed): to mark done. An agent on it in its own worktree: on the row (see issue)
-func (b *builder) ticket(rec source.Record, parent int) {
+// requests merged (or closed): to mark done. An agent on it in its own
+// worktree: on the row (see issue)
+func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
 	t := &Ticket{ID: rec.Get("id"), Title: dash(rec.Get("title")), State: dash(rec.Get("state")), Type: rec.Get("type"),
 		Priority: num(rec.Get("priority")), Estimate: dash(rec.Get("estimate")), Team: dash(rec.Get("team")),
 		Project: dash(rec.Get("project")), Parent: dash(rec.Get("parent")), Started: epoch(rec.Get("started")),
@@ -102,6 +139,10 @@ func (b *builder) ticket(rec source.Record, parent int) {
 	}
 	if l := dash(rec.Get("labels")); l != "" {
 		t.Labels = strings.Split(l, ",")
+	}
+	t.Mine = mine
+	if d, n, ok := strings.Cut(rec.Get("subs"), "/"); ok {
+		t.Done, t.Subs = num(d), num(n)
 	}
 	if prs := dash(rec.Get("prs")); prs != "" {
 		t.PRs = map[string]string{}
@@ -118,7 +159,8 @@ func (b *builder) ticket(rec source.Record, parent int) {
 		r.Home = b.in.MainCheckout
 	}
 	places := b.places[key]
-	idle := t.Type == "started" && TicketFace(t) != "TICKET_REVIEW" && parent < 0 && len(places) == 0
+	worked := parent >= 0 && !sub // under the work naming it
+	idle := t.Type == "started" && TicketFace(t) != "TICKET_REVIEW" && !worked && len(places) == 0
 	if len(places) > 0 && places[0].agent != "-" {
 		w := places[0]
 		r.Agent, r.Tended, r.Session, r.Changed = b.states[w.agent], true, w.agent, w.changes
@@ -134,20 +176,22 @@ func (b *builder) ticket(rec source.Record, parent int) {
 	if parent >= 0 {
 		p := b.rows[parent]
 		r.Child, r.Parent, r.Group, r.Stage, label = true, p, p.Group, p.Stage, p.Label()
-		if p.Faded {
+		if p.Faded && !sub {
 			r.NeedsMe = needsMe(b.best[key])
 		}
 	}
 	// Its state's name plain (Todo's: not :todo, needing me), its type a tag
 	tagged(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
+	at := len(b.rows)
 	b.addUnder(r, parent)
 	for _, w := range places { // its other agents' worktrees: under it
 		c := b.workRow(w, r)
 		c.Key = r.Key + ":" + w.worktree + ":" + w.branch
 		c.Child, c.Parent, c.Group, c.Stage, c.At = true, r, r.Group, r.Stage, c.Dir
 		tagged(c, ":local", ifs(c.Agent != "", ":agent"), r.Search)
-		b.addUnder(c, parent)
+		b.addUnder(c, at) // in its unit (a top-level one's own)
 	}
+	return at
 }
 
 // PlanProject: the project of the ticket heading r's unit in Plan, its

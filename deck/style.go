@@ -57,6 +57,8 @@ const (
 	gLow           = "󰢼" // md signal cellular 1
 	gNoPriority    = "󰍴" // md minus
 	gDue           = "󰃰" // md calendar clock
+	gSubs          = "󰙅" // md file tree: its sub-issues of mine, open
+	gProgress      = "󰦕" // md progress check: its sub-issues done, of all
 	gProject       = "󰉖" // md folder outline: a Plan subsection, a project's
 )
 

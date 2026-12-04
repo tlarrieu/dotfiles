@@ -282,7 +282,7 @@ func TestLinkedIssues(t *testing.T) {
 	}
 }
 
-const ticketHeader = "updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs"
+const ticketHeader = "updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs"
 
 // Linear tickets: in Plan, but those my branches name (any case), under
 // their row; needing me when urgent, due soon, or waiting in the cycle; an
@@ -373,5 +373,46 @@ func TestPlanProjects(t *testing.T) {
 	}
 	if want := "B-1:Beta B-2:Beta A-1:Alpha A-2:Alpha N-1:"; strings.Join(got, " ") != want {
 		t.Errorf("order: %s, want %s", strings.Join(got, " "), want)
+	}
+}
+
+// Sub-issues: under their parent ticket, flat under the topmost, in tree
+// order, as highlighted as they are; one a branch names under it instead.
+// Their parent: its sub-issues counted (mine, done of all)
+func TestSubIssues(t *testing.T) {
+	ticket := func(updated, id, typ, parent, subs string) string {
+		return tab(updated, id, "T "+id, "S", typ, "3", "-", "-", "u", "Team", "Proj", parent, "-", "-", "-", "-", subs)
+	}
+	rows := Build(Inputs{Now: time.Unix(1_800_000_000, 0),
+		Mine: records(mineHeader, tab("other", "o/api", "10", "-", "REVIEW_REQUIRED", "1", "1", "0", "-", "u", "q", "T", "-",
+			"SUCCESS", "REVIEW_REQUIRED", "0", "0", "tl/p-4/x", "-", "-", "h", "yes", "-")),
+		Tickets: records(ticketHeader,
+			ticket("1799999900", "P-3", "unstarted", "P-2", "-"),
+			ticket("1799999800", "X-1", "backlog", "-", "-"),
+			ticket("1799999700", "P-2", "triage", "P-1", "0/1"),
+			ticket("1799999600", "P-1", "backlog", "-", "2/5"),
+			ticket("1799999500", "P-4", "unstarted", "P-1", "-"))})
+	var got []string
+	byKey := map[string]*Row{}
+	for _, r := range rows {
+		got = append(got, r.Key)
+		byKey[r.Key] = r
+	}
+	want := "linear:P-1 linear:P-2 linear:P-3 linear:X-1 pr:o/api#10 linear:P-4"
+	if strings.Join(got, " ") != want {
+		t.Fatalf("order: %s, want %s", strings.Join(got, " "), want)
+	}
+	p1, p2, p3 := byKey["linear:P-1"], byKey["linear:P-2"], byKey["linear:P-3"]
+	if p1.Child || p1.Ticket.Mine != 2 || p1.Ticket.Done != 2 || p1.Ticket.Subs != 5 || p1.NeedsMe {
+		t.Errorf("parent: %+v %+v", p1, p1.Ticket)
+	}
+	if !p2.Child || p2.Parent != p1 || !p2.NeedsMe || p2.Faded || p2.Group != Plan { // in triage, under a faded parent
+		t.Errorf("sub-issue: %+v", p2)
+	}
+	if !p3.Child || p3.Parent != p2 || PlanProject(p3) != "Proj" {
+		t.Errorf("its sub-issue: %+v", p3)
+	}
+	if p4 := byKey["linear:P-4"]; p4.Parent != byKey["pr:o/api#10"] {
+		t.Errorf("named by a branch: %+v", p4)
 	}
 }

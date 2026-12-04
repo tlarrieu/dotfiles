@@ -206,6 +206,13 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	if len(where) > 0 {
 		fact(where...)
 	}
+	if t.Subs > 0 {
+		parts := []span{lab("sub-issues "), val(fmt.Sprintf("%d of %d done", t.Done, t.Subs))}
+		if t.Mine > 0 {
+			parts = append(parts, lab(", "), val(fmt.Sprintf("%d yours open", t.Mine)))
+		}
+		fact(parts...)
+	}
 	if !t.Started.IsZero() {
 		fact(lab("started "), val(ago(t.Started, now)), lab(", updated "), val(ago(r.Since, now)))
 	} else {
