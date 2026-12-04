@@ -198,7 +198,7 @@ func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
 
 const issueHeader = "last\tid\tshort\tlevel\tsubstatus\tpriority\tevents\tday\tusers\tfirst\tassignee\turl\tproject\ttitle\tmessage\tculprit\tfile\tfunc\tunhandled"
 
-// Sentry's issues: in Triage, last; needing me when hot and mine (or no
+// Sentry's issues: in Fix, last; needing me when hot and mine (or no
 // one's), my teams' faded; their agents in my main checkout, when it's
 // their project's repository
 func TestIssues(t *testing.T) {
@@ -253,7 +253,7 @@ func TestIssueAgent(t *testing.T) {
 }
 
 // A Sentry issue a listed pull request links (sentry-issues' prs): under
-// it, in its section; linked from one not listed: in Triage
+// it, in its section; linked from one not listed: in Fix
 func TestLinkedIssues(t *testing.T) {
 	in := Inputs{
 		Now:  time.Unix(1_800_000_000, 0),

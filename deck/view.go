@@ -456,10 +456,10 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 }
 
 var groupNames = map[board.Group]string{board.Plan: "Plan", board.Mine: "Build", board.Iterate: "Iterate", board.Review: "Review",
-	board.Shipping: "Deploy", board.Errors: "Triage"}
+	board.Shipping: "Deploy", board.Errors: "Fix"}
 
 var groupGlyphs = map[board.Group]string{board.Plan: gPlan, board.Mine: gBuild, board.Iterate: gIterate, board.Review: gReview,
-	board.Shipping: gDeploy, board.Errors: gTriage}
+	board.Shipping: gDeploy, board.Errors: gFix}
 
 func (m *model) viewList(width int) string {
 	h := m.listHeight()

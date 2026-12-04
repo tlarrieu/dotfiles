@@ -2,7 +2,7 @@
 // agents and local work joined to the pull requests they're on (findAgents,
 // findLocalWork, findLooseAgents), a row for each (agent, mine, local,
 // review, addPlaces), and what needs me (needsMe). In sections: Build
-// (Mine), Iterate, Review, Deploy, then Triage: the Sentry issues followed
+// (Mine), Iterate, Review, Deploy, then Fix: the Sentry issues followed
 // (see issues.go); first, Plan: my Linear tickets no work is on yet (see
 // tickets.go). By section, see order
 package board
@@ -180,7 +180,7 @@ type builder struct {
 	localWork []work
 	loose     []source.Record
 	linked    map[string][]source.Record // Sentry issues, under the pull request linking them (see linkIssues)
-	unlinked  []source.Record            // the others: in Triage
+	unlinked  []source.Record            // the others: in Fix
 	rows      []*Row
 	unitOf    []int // each row's unit: a row of its own, and its children
 }
