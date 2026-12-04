@@ -11,6 +11,8 @@ import (
 
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 
 	"deck/board"
 )
@@ -624,5 +626,32 @@ func TestSpawnPlaceholder(t *testing.T) {
 	m.now = m.now.Add(spawnShown + time.Second)
 	if strings.Contains(m.View(), gAgentSpawning) {
 		t.Fatal("egg kept past spawnShown")
+	}
+}
+
+// A row's title in its agent's color, as its face; an idle agent's plain
+func TestTitleInAgentColor(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.ANSI)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	m, _ := demoModel(t)
+	c := m.measure()
+	seen := 0
+	for _, r := range m.visible {
+		if r.Faded || r.Italic || r.Main || r.Child || len(r.Title) < 8 {
+			continue
+		}
+		line, start := m.row(r, c, 160, false), r.Title[:8]
+		switch f, ok := agentFaces[r.Agent]; {
+		case ok && r.Agent != "idle":
+			if want := f.style.Render(start); !strings.Contains(line, strings.TrimSuffix(want, "\x1b[0m")) {
+				t.Errorf("%s: title not in its agent's %s color: %q", r.Label(), r.Agent, line)
+			}
+			seen++
+		case !strings.Contains(line, " "+start):
+			t.Errorf("%s: title styled: %q", r.Label(), line)
+		}
+	}
+	if seen == 0 {
+		t.Fatal("no row with an agent in the demo")
 	}
 }

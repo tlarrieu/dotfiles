@@ -404,7 +404,11 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// the far right
 	right := "  " + padLeft(indicators(r, fade, m.spawning(r)), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time) + " "
 	titleW := max(width-w(left)-w(right)-1, 8)
+	// In its agent's color, as its face (an idle one's, dimmed: no color)
 	ts := plain()
+	if f, ok := agentFaces[r.Agent]; ok && r.Agent != "idle" {
+		ts = f.style
+	}
 	if r.Italic {
 		ts = ts.Italic(true)
 	}
