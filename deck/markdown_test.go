@@ -53,3 +53,18 @@ func TestMarkdownBreaksAtSpaces(t *testing.T) {
 		t.Errorf("got %q", s)
 	}
 }
+
+// A table: its columns aligned, a rule under its header, cut to fit
+func TestMarkdownTable(t *testing.T) {
+	body := "| Option | Cost |\n|---|:-:|\n| Wait on `ready` | a helper |\n| a \\| b | x |"
+	got := ansi.Strip(strings.Join(markdown(body, 40, plain()), "\n"))
+	want := "Option        │ Cost\n──────────────┼─────────\nWait on ready │ a helper\na | b         │ x"
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	for _, l := range markdown(body, 14, plain()) {
+		if w(l) > 14 {
+			t.Errorf("wider than 14: %q", ansi.Strip(l))
+		}
+	}
+}

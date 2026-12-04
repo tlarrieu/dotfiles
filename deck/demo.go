@@ -104,7 +104,8 @@ func demoLogs() map[string]*agentLog {
 			t(transcript.Result, "", "1 example, 1 failure\n\nFailures:\n  1) Checkout pays by card", 5),
 			t(transcript.Tool, "Read", "spec/features/checkout_spec.rb", 0),
 			t(transcript.Result, "", "     1\tRSpec.feature \"Checkout\" do", 120),
-			t(transcript.Text, "", "It waits on the payment iframe with a fixed sleep: under load the iframe loads later. "+
+			t(transcript.Text, "", "It waits on the payment iframe with a **fixed sleep**: under load the iframe loads later.\n\n"+
+				"| Option | Cost |\n|---|---|\n| Wait on `ready` | a helper |\n| Retry the spec | hides it |\n\n"+
 				"Should I replace the sleep with a wait on the iframe's ready event, or retry the spec?", 0),
 		}},
 		"2": {static: true, entries: []transcript.Entry{

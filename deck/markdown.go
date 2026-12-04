@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // markdown: a comment's markdown (GitHub's), as lines width wide, in the
@@ -27,6 +28,7 @@ var (
 	mdRule      = regexp.MustCompile(`^(\*\s*){3,}$|^(-\s*){3,}$|^(_\s*){3,}$`)
 	mdItem      = regexp.MustCompile(`^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$`)
 	mdTask      = regexp.MustCompile(`^\[([ xX])\]\s+`)
+	mdTableRule = regexp.MustCompile(`^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$`)
 	mdFence     = regexp.MustCompile("^\\s*(```+|~~~+)\\s*([^`\\s]*)")
 )
 
@@ -60,6 +62,13 @@ func mdBlocks(lines []string, width int, base lipgloss.Style) []string {
 			blank()
 		case mdHeading.MatchString(t):
 			out = append(out, mdWrap(mdInline(mdHeading.FindStringSubmatch(t)[1], base.Bold(true)), width, "", "")...)
+		case strings.HasPrefix(t, "|"):
+			var rows []string
+			for ; i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), "|"); i++ {
+				rows = append(rows, strings.TrimSpace(lines[i]))
+			}
+			i--
+			out = append(out, mdTable(rows, width, base)...)
 		case mdRule.MatchString(t):
 			out = append(out, dim.Inherit(base).Render(strings.Repeat("─", width)))
 		case strings.HasPrefix(t, ">"):
@@ -98,6 +107,103 @@ func mdBlocks(lines []string, width int, base lipgloss.Style) []string {
 		}
 	}
 	return out
+}
+
+// mdTable: a table's rows, its columns aligned, their cells cut for it to
+// fit width (the widest first). Its header bold, a rule under it
+func mdTable(rows []string, width int, base lipgloss.Style) []string {
+	// A header: the first row, when a rule's under it
+	header := len(rows) > 1 && mdTableRule.MatchString(rows[1])
+	var cells [][]string
+	for _, r := range rows {
+		if mdTableRule.MatchString(r) {
+			continue
+		}
+		st := base
+		if header && len(cells) == 0 {
+			st = base.Bold(true)
+		}
+		var row []string
+		for _, c := range splitCells(r) {
+			var b strings.Builder
+			for _, sp := range mdInline(strings.TrimSpace(c), st) {
+				b.WriteString(sp.style.Render(sp.text))
+			}
+			row = append(row, b.String())
+		}
+		cells = append(cells, row)
+	}
+	var cols []int
+	for _, row := range cells {
+		for j, c := range row {
+			if j == len(cols) {
+				cols = append(cols, 0)
+			}
+			cols[j] = max(cols[j], w(c))
+		}
+	}
+	sep := dim.Inherit(base).Render(" │ ")
+	for total := func() int {
+		n := 3 * max(len(cols)-1, 0)
+		for _, c := range cols {
+			n += c
+		}
+		return n
+	}; total() > width; {
+		widest := 0
+		for j, c := range cols {
+			if c > cols[widest] {
+				widest = j
+			}
+		}
+		if cols[widest] <= 3 {
+			break
+		}
+		cols[widest]--
+	}
+	var out []string
+	for i, row := range cells {
+		var parts []string
+		for j, c := range cols {
+			cell := ""
+			if j < len(row) {
+				cell = ansi.Truncate(row[j], c, "…")
+			}
+			parts = append(parts, pad(cell, c))
+		}
+		out = append(out, strings.TrimRight(strings.Join(parts, sep), " "))
+		if i == 0 && header {
+			var rule []string
+			for _, c := range cols {
+				rule = append(rule, strings.Repeat("─", c))
+			}
+			out = append(out, dim.Inherit(base).Render(strings.Join(rule, "─┼─")))
+		}
+	}
+	return out
+}
+
+// splitCells: a table row's cells, at the pipes not escaped nor in code
+func splitCells(row string) []string {
+	row = strings.TrimSuffix(strings.TrimPrefix(row, "|"), "|")
+	var cells []string
+	var b strings.Builder
+	code := false
+	for i := 0; i < len(row); i++ {
+		switch c := row[i]; {
+		case c == '\\' && i+1 < len(row) && row[i+1] == '|':
+			b.WriteByte('|')
+			i++
+		case c == '`':
+			code = !code
+			b.WriteByte(c)
+		case c == '|' && !code:
+			cells, b = append(cells, b.String()), strings.Builder{}
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return append(cells, b.String())
 }
 
 func mdCode(base lipgloss.Style) lipgloss.Style { return yellow.Inherit(base) }

@@ -190,7 +190,13 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 			hang(accent.Render("❯ "), "  ", e.Text, func(s string) string { return bold.Render(s) })
 			out = append(out, "")
 		case transcript.Text:
-			hang(plain().Render("● "), "  ", e.Text, func(s string) string { return s })
+			for i, l := range markdown(e.Text, width-2, plain()) {
+				lead := "  "
+				if i == 0 {
+					lead = "● "
+				}
+				out = append(out, lead+l)
+			}
 			out = append(out, "")
 		case transcript.Tool:
 			head := green.Render("● ") + bold.Render(e.Name)
