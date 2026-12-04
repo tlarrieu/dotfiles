@@ -170,8 +170,16 @@ func TestReviewAgent(t *testing.T) {
 		tab("1", "idle", "-", "s2", "api-4", "o/api#20"))
 	in.AgentFiles["s2"] = source.Record{"root": "/c/api-4"}
 	in.Worktrees["/c/api-4"] = Worktree{Common: "/c/api/.git", Branch: "bob/big"}
-	if rows := Build(in); len(rows) != 3 || rows[0].Session != "" || !rows[1].Child || !rows[2].Child {
+	// Two: the first on the row (as an issue's, a ticket's), the other a
+	// checkout under it
+	if rows := Build(in); len(rows) != 2 || rows[0].Session != "s1" || !rows[1].Child || rows[1].Dir != "/c/api-4" ||
+		!strings.Contains(rows[0].Search, ":local") {
 		t.Fatalf("rows: %s", keys(rows))
+	}
+	// One: no :local left on the row, none showing
+	in.Agents = records(agentHeader, tab("1", "running", "-", "s1", "api-3", "o/api#20"))
+	if rows := Build(in); strings.Contains(rows[0].Search, ":local") {
+		t.Errorf("tagged :local, none showing: %q", rows[0].Search)
 	}
 }
 

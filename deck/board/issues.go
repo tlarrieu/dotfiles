@@ -37,10 +37,7 @@ var hot = map[string]bool{"new": true, "regressed": true, "escalating": true}
 // linkIssues: each Sentry issue under the first pull request linking it
 // (see sentry-issues' prs) among those listed, else in Fix
 func (b *builder) linkIssues() {
-	listed := map[string]bool{}
-	for _, r := range append(append([]source.Record{}, b.in.Mine...), b.in.Reviews...) {
-		listed[prKey(r.Get("repo"), r.Get("number"))] = true
-	}
+	listed := b.listed
 	b.linked = map[string][]source.Record{}
 	for _, rec := range b.in.Issues {
 		pr := ""
@@ -91,14 +88,7 @@ func (b *builder) issue(rec source.Record, parent *Row) {
 		r.Home = b.in.MainCheckout
 	}
 	places := b.places[key]
-	if len(places) > 0 && places[0].agent != "-" {
-		w := places[0]
-		r.Agent, r.Tended, r.Session, r.Changed = b.states[w.agent], true, w.agent, w.changes
-		if w.worktree != "-" {
-			r.Dir = w.worktree
-		}
-		places = places[1:]
-	}
+	places, _ = b.fold(r, places)
 	r.NeedsMe = needsMe(b.best[key], ifs(hot[is.Substatus] && (is.Assignee == "me" || is.Assignee == ""), "hot"))
 	// Under a pull request needing nothing of me (on its way, a team's):
 	// as faded as it, but for its agent needing me

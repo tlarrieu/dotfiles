@@ -48,7 +48,8 @@ const (
 	StDeployed
 )
 
-// Shipping ones need nothing from me: they go to Deploy
+// Shipping ones go to Deploy: needing nothing from me, but for a merge
+// queue failing them
 func (s Stage) Shipping() bool { return s >= StQueued }
 
 type Push struct {
@@ -182,13 +183,15 @@ type builder struct {
 	linked    map[string][]source.Record // Sentry issues, under the pull request linking them (see linkIssues)
 	unlinked  []source.Record            // the others: in Fix
 	rows      []*Row
-	unitOf    []int        // each row's unit: a row of its own, and its children
-	unit      map[*Row]int // the same, by row
+	unitOf    []int           // each row's unit: a row of its own, and its children
+	unit      map[*Row]int    // the same, by row
+	listed    map[string]bool // what has rows of its own: pull requests (owner/repo#number), issues, tickets (their keys)
 }
 
 func Build(in Inputs) []*Row {
 	b := &builder{in: in, unit: map[*Row]int{}}
 	b.findAgents()
+	b.listed = b.list()
 	b.findLocalWork()
 	b.findLooseAgents()
 	b.linkIssues()
@@ -249,24 +252,14 @@ func (b *builder) mainAgent() string {
 func (b *builder) findLocalWork() {
 	in := b.in
 	b.headsAt, b.places = map[string]work{}, map[string][]work{}
-	headOf, branchOf, listed, placed := map[string]string{}, map[string]string{}, map[string]bool{}, map[string]bool{}
+	headOf, branchOf, listed, placed := map[string]string{}, map[string]string{}, b.listed, map[string]bool{}
 	mainAgent := b.mainAgent()
 	for _, r := range in.Mine {
 		pr := prKey(r.Get("repo"), r.Get("number"))
-		listed[pr] = true
 		if r.Has("branch") {
 			headOf[r.Get("repo")+"#"+r.Get("branch")] = pr
 			branchOf[pr] = r.Get("branch")
 		}
-	}
-	for _, r := range in.Reviews {
-		listed[prKey(r.Get("repo"), r.Get("number"))] = true
-	}
-	for _, r := range in.Issues {
-		listed[IssueKey(r.Get("id"))] = true
-	}
-	for _, r := range in.Tickets {
-		listed[TicketKey(r.Get("id"))] = true
 	}
 	for _, r := range in.Work {
 		w := workOf(r)
@@ -333,8 +326,9 @@ func (b *builder) findLocalWork() {
 
 var slot = regexp.MustCompile(`-[0-9]+$`)
 
-func (b *builder) findLooseAgents() {
-	listed, onWork := map[string]bool{}, map[string]bool{}
+// list: what has rows of its own (see builder.listed)
+func (b *builder) list() map[string]bool {
+	listed := map[string]bool{}
 	for _, r := range append(append([]source.Record{}, b.in.Mine...), b.in.Reviews...) {
 		listed[prKey(r.Get("repo"), r.Get("number"))] = true
 	}
@@ -344,6 +338,11 @@ func (b *builder) findLooseAgents() {
 	for _, r := range b.in.Tickets {
 		listed[TicketKey(r.Get("id"))] = true
 	}
+	return listed
+}
+
+func (b *builder) findLooseAgents() {
+	listed, onWork := b.listed, map[string]bool{}
 	for _, w := range b.localWork {
 		onWork[w.agent] = w.agent != "-"
 	}
@@ -691,6 +690,21 @@ func (b *builder) workRow(w work, parent *Row) *Row {
 	return r
 }
 
+// fold: the first of places, when an agent's, on r (its agent, its
+// worktree: no line of its own); the others returned, and the one folded
+// (nil: none)
+func (b *builder) fold(r *Row, places []work) ([]work, *work) {
+	if len(places) == 0 || places[0].agent == "-" {
+		return places, nil
+	}
+	w := places[0]
+	r.Agent, r.Tended, r.Session, r.Changed = b.states[w.agent], true, w.agent, w.changes
+	if w.worktree != "-" {
+		r.Dir = w.worktree
+	}
+	return places[1:], &w
+}
+
 func (b *builder) addPlaces(parent *Row, pr string) {
 	for _, w := range b.places[pr] {
 		r := b.workRow(w, parent)
@@ -768,29 +782,24 @@ func (b *builder) review(rec source.Record) {
 	} else if waited >= 4*time.Hour {
 		r.Tint = "yellow"
 	}
-	// Its only checkout, its agent's own (agent-worktree's, detached at its
-	// head): the agent on the row, no line under it
-	places := b.places[pr]
-	if len(places) == 1 && places[0].agent != "-" && places[0].branch == "-" {
-		w := places[0]
-		r.Agent, r.Tended, r.Session, r.Changed = b.states[w.agent], true, w.agent, w.changes
-		if w.worktree != "-" {
-			r.Dir, r.At = w.worktree, w.worktree
-		}
-		r.Home, places = w.clone, nil
+	// Its first checkout, an agent's: the agent on the row (as an issue's,
+	// a ticket's), its other checkouts under it
+	places, w := b.fold(r, b.places[pr])
+	if w != nil {
+		r.At, r.Home = r.Dir, w.clone
 	}
+	b.places[pr] = places
 	r.NeedsMe = needsMe(b.best[pr], ifs(!team && green, "requested"))
 	tagged(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(b.best[pr] != "", ":agent"),
-		ifs(len(b.places[pr]) > 0, ":local"), "#"+number)
+		ifs(len(places) > 0, ":local"), "#"+number)
 	b.add(r, nil)
-	if places != nil {
-		b.addPlaces(r, pr)
-	}
+	b.addPlaces(r, pr)
 	b.addIssues(r, pr)
 }
 
-// order: by section (Build, Iterate, Review, Deploy). Within a section, by unit (a row and its
-// children): not shipping before shipping (by stage), my main checkout's
+// order: by section (Plan, Build, Iterate, Review, Deploy, Fix). Within a
+// section, by unit (a row and its children): not shipping before shipping
+// (by stage), Plan's by project (see PlanProject), my main checkout's
 // first, then those needing me, then the rest, each by stage
 func (b *builder) order() []*Row {
 	type unit struct {

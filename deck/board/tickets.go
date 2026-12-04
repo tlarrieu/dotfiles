@@ -127,10 +127,9 @@ func (b *builder) tickets() {
 // shows; where it is, returned. mine: its sub-issues of mine listed. Its faces: its state, its priority. Needing me:
 // urgent, due within two days (or overdue), in triage, in the current
 // cycle and not started, started (not in review) with no work on it: no
-// branch nor pull request naming it, no agent; or shipped, all its pull
-// requests merged (or closed): to mark done. No one's: never, but for its
-// agent. An agent on it in its own
-// worktree: on the row (see issue)
+// branch nor pull request naming it, no agent; or shipped (see Shipped):
+// to mark done. No one's: never, but for its agent. An agent on it in its
+// own worktree: on the row (see fold)
 func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
 	t := &Ticket{ID: rec.Get("id"), Title: dash(rec.Get("title")), State: dash(rec.Get("state")), Type: rec.Get("type"),
 		Priority: num(rec.Get("priority")), Estimate: dash(rec.Get("estimate")), Team: dash(rec.Get("team")),
@@ -163,14 +162,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	places := b.places[key]
 	worked := parent >= 0 && !sub // under the work naming it
 	idle := t.Type == "started" && TicketFace(t) != "TICKET_REVIEW" && !worked && len(places) == 0
-	if len(places) > 0 && places[0].agent != "-" {
-		w := places[0]
-		r.Agent, r.Tended, r.Session, r.Changed = b.states[w.agent], true, w.agent, w.changes
-		if w.worktree != "-" {
-			r.Dir = w.worktree
-		}
-		places = places[1:]
-	}
+	places, _ = b.fold(r, places)
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
 	r.NeedsMe = needsMe(b.best[key], ifs(t.Priority == 1 || soon || waiting || idle || t.Type == "triage" || t.Shipped(), "ticket"))
