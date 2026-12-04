@@ -1,0 +1,335 @@
+package main
+
+import (
+	"regexp"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
+
+// markdown: a comment's markdown (GitHub's), as lines width wide, in the
+// terminal's palette: emphasis, code (inline and fenced, suggestions as
+// such), links, headings, lists, quotes, rules. Line breaks hold, as
+// GitHub keeps them in comments. HTML: comments dropped, tags stripped.
+// Every style derives from base (dim, for a resolved thread)
+func markdown(s string, width int, base lipgloss.Style) []string {
+	s = htmlComment.ReplaceAllString(s, "")
+	s = htmlBreak.ReplaceAllString(s, "\n")
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\t", "    ")
+	return trimBlank(mdBlocks(strings.Split(s, "\n"), max(width, 1), base))
+}
+
+var (
+	htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
+	htmlBreak   = regexp.MustCompile(`(?i)<br\s*/?>`)
+	htmlTag     = regexp.MustCompile(`^</?[a-zA-Z][^<>]*>`)
+	mdHeading   = regexp.MustCompile(`^#{1,6}\s+(.*?)\s*#*\s*$`)
+	mdRule      = regexp.MustCompile(`^(\*\s*){3,}$|^(-\s*){3,}$|^(_\s*){3,}$`)
+	mdItem      = regexp.MustCompile(`^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$`)
+	mdTask      = regexp.MustCompile(`^\[([ xX])\]\s+`)
+	mdFence     = regexp.MustCompile("^\\s*(```+|~~~+)\\s*([^`\\s]*)")
+)
+
+func mdBlocks(lines []string, width int, base lipgloss.Style) []string {
+	var out []string
+	blank := func() {
+		if len(out) > 0 && out[len(out)-1] != "" {
+			out = append(out, "")
+		}
+	}
+	code := mdCode(base)
+	for i := 0; i < len(lines); i++ {
+		l := strings.TrimRight(lines[i], " ")
+		t := strings.TrimSpace(l)
+		switch m := mdFence.FindStringSubmatch(l); {
+		case m != nil:
+			// Fenced code, to its closing fence (else the end): as is, each
+			// line cut to the width. A suggestion: the lines it'd put there
+			mark, prefix, style := m[1], dim.Inherit(base).Render("│ "), code
+			if m[2] == "suggestion" {
+				out = append(out, green.Inherit(base).Bold(true).Render("Suggested change"))
+				prefix, style = green.Inherit(base).Render("+ "), green.Inherit(base)
+			}
+			for i++; i < len(lines); i++ {
+				if c := strings.TrimSpace(lines[i]); strings.HasPrefix(c, mark[:3]) && strings.Trim(c, mark[:1]) == "" {
+					break
+				}
+				out = append(out, prefix+style.Render(cut(lines[i], max(width-2, 1))))
+			}
+		case t == "":
+			blank()
+		case mdHeading.MatchString(t):
+			out = append(out, mdWrap(mdInline(mdHeading.FindStringSubmatch(t)[1], base.Bold(true)), width, "", "")...)
+		case mdRule.MatchString(t):
+			out = append(out, dim.Inherit(base).Render(strings.Repeat("─", width)))
+		case strings.HasPrefix(t, ">"):
+			// A quote, all its lines: their content as markdown of its own,
+			// behind a bar
+			var inner []string
+			for ; i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), ">"); i++ {
+				q := strings.TrimPrefix(strings.TrimSpace(lines[i]), ">")
+				inner = append(inner, strings.TrimPrefix(q, " "))
+			}
+			i--
+			bar := dim.Inherit(base).Render("▎ ")
+			for _, q := range trimBlank(mdBlocks(inner, max(width-2, 1), base.Faint(true))) {
+				out = append(out, bar+q)
+			}
+		case mdItem.MatchString(l):
+			m := mdItem.FindStringSubmatch(l)
+			indent := strings.Repeat(" ", min(len(m[1])/2*2, width/2))
+			marker, text := m[2]+" ", m[3]
+			if strings.ContainsAny(m[2], "-*+") {
+				marker = "• "
+			}
+			if tm := mdTask.FindStringSubmatch(text); tm != nil {
+				marker, text = "☐ ", text[len(tm[0]):]
+				if tm[1] != " " {
+					marker = green.Inherit(base).Render("☑") + " "
+				}
+			}
+			first := indent + dim.Inherit(base).Render(marker)
+			out = append(out, mdWrap(mdInline(text, base), width, first, strings.Repeat(" ", w(first)))...)
+		default:
+			// A line of a paragraph: its indent kept (a list item's
+			// continuation)
+			indent := strings.Repeat(" ", min(len(l)-len(strings.TrimLeft(l, " ")), width/2))
+			out = append(out, mdWrap(mdInline(t, base), width, indent, indent)...)
+		}
+	}
+	return out
+}
+
+func mdCode(base lipgloss.Style) lipgloss.Style { return yellow.Inherit(base) }
+
+func trimBlank(lines []string) []string {
+	for len(lines) > 0 && lines[0] == "" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
+}
+
+// span: a run of text in one style
+type span struct {
+	text  string
+	style lipgloss.Style
+}
+
+// mdInline: a line's inline markdown, as spans
+func mdInline(s string, st lipgloss.Style) []span {
+	var out []span
+	var text strings.Builder
+	flush := func() {
+		if text.Len() > 0 {
+			out = append(out, span{text.String(), st})
+			text.Reset()
+		}
+	}
+	emit := func(spans ...span) {
+		flush()
+		out = append(out, spans...)
+	}
+	for i := 0; i < len(s); {
+		rest := s[i:]
+		switch c := s[i]; {
+		case c == '\\' && i+1 < len(s) && strings.IndexByte("\\`*_{}[]()#+-.!~|<>", s[i+1]) >= 0:
+			text.WriteByte(s[i+1])
+			i += 2
+			continue
+		case c == '`':
+			// As many backticks close it as opened it
+			n := len(rest) - len(strings.TrimLeft(rest, "`"))
+			if end := strings.Index(rest[n:], rest[:n]); end >= 0 {
+				emit(span{strings.TrimSpace(rest[n : n+end]), mdCode(st)})
+				i += 2*n + end
+				continue
+			}
+		case strings.HasPrefix(rest, "**") || strings.HasPrefix(rest, "__"):
+			if end := mdClose(rest, rest[:2]); end > 0 {
+				emit(mdInline(rest[2:end], st.Bold(true))...)
+				i += end + 2
+				continue
+			}
+		case strings.HasPrefix(rest, "~~"):
+			if end := mdClose(rest, "~~"); end > 0 {
+				emit(mdInline(rest[2:end], st.Strikethrough(true))...)
+				i += end + 2
+				continue
+			}
+		case c == '*' || c == '_':
+			// _ only at a word's edge: snake_case stays
+			if c == '_' && i > 0 && isWordByte(s[i-1]) {
+				break
+			}
+			if end := mdClose(rest, rest[:1]); end > 0 && (c == '*' || end+1 >= len(rest) || !isWordByte(rest[end+1])) {
+				emit(mdInline(rest[1:end], st.Italic(true))...)
+				i += end + 1
+				continue
+			}
+		case c == '!' && strings.HasPrefix(rest, "!["):
+			if alt, _, n := mdLink(rest[1:]); n > 0 {
+				emit(span{"[" + or(alt, "image") + "]", dim.Inherit(st)})
+				i += 1 + n
+				continue
+			}
+		case c == '[':
+			if label, _, n := mdLink(rest); n > 0 {
+				emit(mdInline(label, blue.Inherit(st).Underline(true))...)
+				i += n
+				continue
+			}
+		case c == '<':
+			if tag := htmlTag.FindString(rest); tag != "" {
+				i += len(tag)
+				continue
+			}
+			if end := strings.IndexByte(rest, '>'); end > 0 && strings.HasPrefix(rest, "<http") && !strings.ContainsAny(rest[:end], " <") {
+				emit(span{rest[1:end], blue.Inherit(st).Underline(true)})
+				i += end + 1
+				continue
+			}
+		}
+		text.WriteByte(s[i])
+		i++
+	}
+	flush()
+	return out
+}
+
+// mdClose: where in s (opening with delim) the delimiter closing it is, 0
+// if none. Neither may have a space on its inner side, as in markdown
+func mdClose(s, delim string) int {
+	n := len(delim)
+	if len(s) <= n || s[n] == ' ' {
+		return 0
+	}
+	for j := n + 1; j+n <= len(s); j++ {
+		if s[j] == '`' { // code inside: its delimiters don't count
+			if k := strings.IndexByte(s[j+1:], '`'); k >= 0 {
+				j += k + 1
+				continue
+			}
+		}
+		if s[j:j+n] == delim && s[j-1] != ' ' && s[j-1] != '\\' {
+			return j
+		}
+	}
+	return 0
+}
+
+// mdLink: a [label](url) at s's start: its label, its url, its length (0
+// if none)
+func mdLink(s string) (label, url string, n int) {
+	depth := 0
+	for j := 0; j < len(s); j++ {
+		switch s[j] {
+		case '[':
+			depth++
+		case ']':
+			if depth--; depth == 0 {
+				if j+1 >= len(s) || s[j+1] != '(' {
+					return "", "", 0
+				}
+				end := strings.IndexByte(s[j+2:], ')')
+				if end < 0 {
+					return "", "", 0
+				}
+				return s[1:j], s[j+2 : j+2+end], j + 3 + end
+			}
+		}
+	}
+	return "", "", 0
+}
+
+func isWordByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
+}
+
+// mdWrap: spans, word-wrapped to width, the first line after first, the
+// others after rest. A span's text rendered once a line: no style runs past
+// a line's end
+func mdWrap(spans []span, width int, first, rest string) []string {
+	var lines []string
+	line, lineW, lead := first, w(first), w(first)
+	var run strings.Builder // the current span's text, on this line
+	space := false          // a space before the next word: lines break there only
+	for _, sp := range spans {
+		own := false // the space came from this span: in its style
+		flush := func() {
+			if run.Len() > 0 {
+				line += sp.style.Render(run.String())
+				run.Reset()
+			}
+		}
+		newLine := func() {
+			flush()
+			lines = append(lines, line)
+			line, lineW, lead, space = rest, w(rest), w(rest), false
+		}
+		for _, tok := range splitSpaces(sp.text) {
+			if tok[0] == ' ' {
+				space, own = lineW > lead, true
+				continue
+			}
+			tw := w(tok)
+			if space && lineW+1+tw > width {
+				newLine()
+			}
+			if space {
+				if own {
+					run.WriteByte(' ')
+				} else {
+					line += " "
+				}
+				lineW++
+				space = false
+			}
+			// Longer than a line: cut, as many lines as it takes
+			for tw > max(width-lineW, 1) {
+				head := cutRunes(tok, max(width-lineW, 1))
+				run.WriteString(head)
+				newLine()
+				tok = tok[len(head):]
+				tw = w(tok)
+			}
+			run.WriteString(tok)
+			lineW += tw
+		}
+		flush()
+	}
+	if lineW > lead || len(lines) == 0 {
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// cutRunes: s's longest prefix n cells wide at most
+func cutRunes(s string, n int) string {
+	width := 0
+	for i, r := range s {
+		if width += w(string(r)); width > n {
+			if i == 0 { // a rune wider than n: it, still
+				return string(r)
+			}
+			return s[:i]
+		}
+	}
+	return s
+}
+
+// splitSpaces: s, in runs of spaces and runs of the rest
+func splitSpaces(s string) []string {
+	var out []string
+	for s != "" {
+		j := 0
+		sp := s[0] == ' '
+		for j < len(s) && (s[j] == ' ') == sp {
+			j++
+		}
+		out, s = append(out, s[:j]), s[j:]
+	}
+	return out
+}

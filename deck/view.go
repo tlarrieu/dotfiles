@@ -668,7 +668,7 @@ func threadsTab(d *detail, width int) []string {
 		}
 		head := cyan.Render(t.Author) + "  " + state
 		out = append(out, st.Render(cutLeft(where, max(width-w(head)-2, 1)))+"  "+head)
-		body := wrap(strings.TrimSpace(t.Body), width-2, st)
+		body := markdown(t.Body, width-2, st)
 		if len(body) > bodyLines {
 			body = append(body[:bodyLines], dim.Render("…"))
 		}

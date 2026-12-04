@@ -77,7 +77,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 		"pr:acme/api#4127": {
 			Checks: checks("SUCCESS", "SUCCESS", "FAILURE", "SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
 			Threads: []thread{
-				{Path: "app/models/money.rb", Line: 31, Author: "bob", Body: "Shouldn't this live in the currency, not Money? Yen has no minor unit.", Replies: 1, Resolved: false},
+				{Path: "app/models/money.rb", Line: 31, Author: "bob", Body: "Shouldn't this live in the **currency**, not `Money`? Yen has [no minor unit](https://en.wikipedia.org/wiki/ISO_4217).\n\n```suggestion\n    currency.round(amount)\n```", Replies: 1, Resolved: false},
 				{Path: "db/migrate/20261201_backfill.rb", Line: 12, Author: "carol", Body: "Batch this, 2k rows at once locks the table.", Replies: 2, Resolved: true},
 			},
 			Files: []file{{Path: "app/models/money.rb", Add: 48, Del: 12}, {Path: "app/models/invoice.rb", Add: 22, Del: 18},
