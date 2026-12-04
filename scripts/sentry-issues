@@ -11,7 +11,9 @@
 #   priority, events (in the view's period), day (events, the last 24h),
 #   users, first seen (epoch), assignee (me, a team's name, -), url, project,
 #   title (the exception's type, else the issue's), message, culprit, file
-#   and func (where it was raised, in my code), unhandled (yes, no).
+#   and func (where it was raised, in my code), unhandled (yes, no), prs
+#   (the pull requests linking it, comma separated owner/repo#number, see
+#   "Linked" below; -: none).
 # On a Sentry failure, prints the cache (stale) and exits 1.
 # Without a view to follow: complains (notifying once, until fixed) and
 # exits 2.
@@ -55,9 +57,37 @@ me=$(cat "$state_dir/.me")
 
 answer=$(sentry_api "organizations/$sentry_org/issues/" "${params[@]}" 2>/dev/null) || { cat "$queue"; exit 1; }
 
+# Linked: the pull requests naming an issue in their description, by its
+# page's URL (its short id or id) or as Sentry's "Fixes <short id>": mine
+# lately (deck shows those deploying, deployed), those awaiting my review.
+# In the repositories GitHub's trackers watch (see lib/github.sh). GitHub
+# unreachable: the links of the last run
+links=null
+gh_repos=$(grep -vE '^\s*(#|$)' "$github_config" 2>/dev/null | sed 's/^/repo:/' | tr '\n' ' ')
+if [ -n "$gh_repos" ]; then
+  since=$(date -d '30 days ago' +%F)
+  # shellcheck disable=SC2016 # GraphQL variables
+  links=$(timeout 30 gh api graphql \
+    -f query='query($mine: String!, $theirs: String!) {
+      mine: search(type: ISSUE, first: 100, query: $mine) { nodes { ...pr } }
+      theirs: search(type: ISSUE, first: 100, query: $theirs) { nodes { ...pr } }
+    }
+    fragment pr on PullRequest { number body repository { nameWithOwner } }' \
+    -f mine="is:pr sentry in:body author:@me updated:>=$since $gh_repos" \
+    -f theirs="is:pr is:open sentry in:body review-requested:@me $gh_repos" \
+    --jq '[.data.mine.nodes[], .data.theirs.nodes[] | select(.number)
+      | {pr: "\(.repository.nameWithOwner)#\(.number)",
+         ids: ([.body | scan("sentry\\.io/(?:organizations/[^/]+/)?issues/([A-Za-z0-9-]+)"),
+                scan("(?i)\\b(?:fix(?:es|ed)?|resolve[sd]?)\\s+([A-Z][A-Z0-9_]*-[0-9A-Z]+)") | .[0]] | unique)}]' \
+    2>/dev/null) || links=null
+fi
+# The last run's, by issue id
+old=$(awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "prs") f = i; next } f { print $2 "\t" $f }' "$queue" \
+  | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')
+
 # Records, under this header (see lib/records.sh)
-header=$'#last\tid\tshort\tlevel\tsubstatus\tpriority\tevents\tday\tusers\tfirst\tassignee\turl\tproject\ttitle\tmessage\tculprit\tfile\tfunc\tunhandled'
-fresh=$(jq -r --arg me "$me" "$github_tsv_jq"'
+header=$'#last\tid\tshort\tlevel\tsubstatus\tpriority\tevents\tday\tusers\tfirst\tassignee\turl\tproject\ttitle\tmessage\tculprit\tfile\tfunc\tunhandled\tprs'
+fresh=$(jq -r --arg me "$me" --argjson links "${links:-null}" --argjson old "$old" "$github_tsv_jq"'
   def epoch: sub("\\.[0-9]+"; "") | fromdateiso8601;
   def or_dash: if . == null or . == "" then "-" else . end;
   .[]
@@ -68,7 +98,10 @@ fresh=$(jq -r --arg me "$me" "$github_tsv_jq"'
      .permalink, .project.slug,
      ((.metadata.type // .title) | or_dash), (.metadata.value | or_dash), (.culprit | or_dash),
      (.metadata.filename | or_dash), (.metadata.function | or_dash),
-     (if .isUnhandled then "yes" else "no" end)]
+     (if .isUnhandled then "yes" else "no" end),
+     (if $links == null then ($old[.id] // "-")
+      else (.shortId as $short | .id as $id
+            | [$links[] | select(.ids | index($short) or index($id)) | .pr] | unique | join(",") | or_dash) end)]
   | tsv
 ' <<<"$answer" 2>/dev/null) || { cat "$queue"; exit 1; }
 
