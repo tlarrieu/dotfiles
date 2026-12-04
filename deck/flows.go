@@ -345,6 +345,7 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 	in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "shift+enter"))
 	in.FocusedStyle.CursorLine = lipgloss.NewStyle()
 	in.FocusedStyle.Prompt = plain()
+	in.FocusedStyle.Placeholder, in.BlurredStyle.Placeholder = dim, dim
 	// The terminal's cursor, not a block (see cursor.go)
 	in.Cursor.SetMode(cursor.CursorStatic)
 	in.Cursor.Style = plain().Transform(markCursor)
