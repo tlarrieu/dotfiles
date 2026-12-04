@@ -270,6 +270,44 @@ func (m *model) detailUp() {
 	}
 }
 
+// wheelLines: the lines a notch of the wheel scrolls the details
+const wheelLines = 3
+
+// wheel: the mouse's wheel over the details, them scrolled (wheelLines a
+// notch); the details hidden, over the list: the cursor a row on, as j, k
+// (nothing while a dialog or the help is up). Whether it did
+func (m *model) wheel(msg tea.MouseMsg) bool {
+	listW, detailW := m.panes()
+	if m.help || m.confirm != nil || m.ask != nil || msg.Action != tea.MouseActionPress ||
+		msg.Y < 2 || msg.Y >= 2+m.listHeight() {
+		return false
+	}
+	dir := 0
+	switch msg.Button {
+	case tea.MouseButtonWheelDown:
+		dir = 1
+	case tea.MouseButtonWheelUp:
+		dir = -1
+	default:
+		return false
+	}
+	switch {
+	case detailW == 0:
+		m.move(m.cursor + dir)
+	case msg.X >= listW:
+		for range wheelLines {
+			if dir > 0 {
+				m.detailDown()
+			} else {
+				m.detailUp()
+			}
+		}
+	default:
+		return false
+	}
+	return true
+}
+
 // halfPage: the list scrolled half a page down (dir 1) or up (-1), the
 // cursor moved as many lines, to the row there (past a header: the next
 // one that way), as vim's ctrl+d, ctrl+u. Not drawn yet: by rows
@@ -436,6 +474,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
+	case tea.MouseMsg:
+		if !m.wheel(msg) {
+			return m, nil
+		}
+		return m, tea.Batch(m.pollTranscript(), m.fetchDetails())
 	case tea.KeyMsg:
 		cmd := m.key(msg)
 		// What the Agent tab now shows, read at once

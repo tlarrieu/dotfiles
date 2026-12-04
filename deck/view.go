@@ -77,19 +77,24 @@ func when(r *board.Row, now time.Time) string {
 // bottom line
 func (m *model) listHeight() int { return max(m.height-3, 1) }
 
+// panes: the list's width and the details' (0: not shown), side by side
+// from 120 columns, the details alone below
+func (m *model) panes() (listW, detailW int) {
+	switch {
+	case !m.detailOpen:
+		return m.width, 0
+	case m.width >= 120:
+		listW = m.width * 52 / 100
+		return listW, m.width - listW
+	}
+	return 0, m.width
+}
+
 func (m *model) View() string {
 	if m.width == 0 {
 		return ""
 	}
-	listW, detailW := m.width, 0
-	if m.detailOpen {
-		if m.width >= 120 {
-			listW = m.width * 52 / 100
-			detailW = m.width - listW
-		} else {
-			listW, detailW = 0, m.width
-		}
-	}
+	listW, detailW := m.panes()
 	var body string
 	switch {
 	case m.help:
@@ -258,10 +263,10 @@ var keyGroups = []struct {
 	name string
 	keys [][2]string
 }{
-	{"Move", [][2]string{{"j/k ctrl+n/p", "next, previous row"}, {"pgdn/pgup ctrl+d/u", "half a page down, up, as in vim"},
+	{"Move", [][2]string{{"j/k ctrl+n/p", "next, previous row (the wheel too, the details hidden)"}, {"pgdn/pgup ctrl+d/u", "half a page down, up, as in vim"},
 		{"g/G", "first, last row"}, {"ctrl+t", "filter (enter keeps it, esc clears it)"}}},
 	{"Details", [][2]string{{"tab", "show, hide them"}, {"h/l", "previous, next tab"}, {"1-4", "a tab"},
-		{"J/K ctrl+d/u", "scroll down, up (ctrl+d/u: once shown)"}}},
+		{"J/K ctrl+d/u", "scroll down, up (ctrl+d/u: once shown; the wheel too)"}}},
 	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
 		{"f", "an agent to fix, review, investigate or start it"}, {"s", "prompt its agent, or a new one"},
 		{"m", "merge queue: in, out"}, {"M", "its merge queue, in the browser"}, {"p", "push its branch"},

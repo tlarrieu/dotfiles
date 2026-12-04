@@ -68,3 +68,52 @@ func TestRerunAfterRefresh(t *testing.T) {
 		t.Errorf("not rerun: refreshing %v, pending %v", m.refreshing, m.rerun)
 	}
 }
+
+// The wheel over the details: them scrolled, three lines a notch; over
+// the list beside them, or with a dialog up: nothing
+func TestWheelScrollsDetails(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	pickKey(t, m, "pr:acme/api#4127")
+	m.setTab(tabChecks)
+	wheel := func(x int, b tea.MouseButton) {
+		m.Update(tea.MouseMsg{X: x, Y: 5, Button: b, Action: tea.MouseActionPress})
+	}
+	wheel(100, tea.MouseButtonWheelDown)
+	if m.scroll != 3 {
+		t.Errorf("over the details, down: %d", m.scroll)
+	}
+	wheel(10, tea.MouseButtonWheelDown)
+	if m.scroll != 3 {
+		t.Errorf("over the list: %d", m.scroll)
+	}
+	wheel(100, tea.MouseButtonWheelUp)
+	if m.scroll != 0 {
+		t.Errorf("over the details, up: %d", m.scroll)
+	}
+	press(m, "s")
+	wheel(100, tea.MouseButtonWheelDown)
+	if m.ask == nil || m.scroll != 0 {
+		t.Errorf("under a prompt: %d", m.scroll)
+	}
+}
+
+// The details hidden: the wheel moves the cursor a row, as j, k
+func TestWheelMovesCursor(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	m.detailOpen = false
+	from := m.cursor
+	wheel := func(b tea.MouseButton) {
+		m.Update(tea.MouseMsg{X: 10, Y: 5, Button: b, Action: tea.MouseActionPress})
+	}
+	wheel(tea.MouseButtonWheelDown)
+	wheel(tea.MouseButtonWheelDown)
+	if m.cursor != from+2 {
+		t.Errorf("down twice: %d, from %d", m.cursor, from)
+	}
+	wheel(tea.MouseButtonWheelUp)
+	if m.cursor != from+1 {
+		t.Errorf("then up: %d, from %d", m.cursor, from)
+	}
+}
