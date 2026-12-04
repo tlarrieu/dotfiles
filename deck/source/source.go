@@ -96,6 +96,32 @@ func AgentsDir() string {
 	return filepath.Join(dir, "agents")
 }
 
+// Unspawned: why pull requests' agents weren't started, by pull request
+// (owner/repo#number): what agent-pr told (see pr_unspawned in
+// scripts/lib/agents.sh), until dismissed
+func Unspawned() map[string]string {
+	out := map[string]string{}
+	paths, _ := filepath.Glob(filepath.Join(AgentsDir(), ".unspawned.*"))
+	for _, p := range paths {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		pr := strings.Replace(strings.TrimPrefix(filepath.Base(p), ".unspawned."), ":", "/", 1)
+		out[pr] = strings.TrimSpace(string(data))
+	}
+	return out
+}
+
+// DismissUnspawned: pull request pr's why (see Unspawned), gone
+func DismissUnspawned(pr string) error {
+	err := os.Remove(filepath.Join(AgentsDir(), ".unspawned."+strings.Replace(pr, "/", ":", 1)))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
+}
+
 // ReadAgent reads session's state file (an empty record when there's none)
 func ReadAgent(session string) Record {
 	r := Record{}

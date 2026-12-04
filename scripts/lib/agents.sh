@@ -468,6 +468,17 @@ agent_stop() {
 # Usage: pr_spawning <owner/repo>#<number>  (prints the mark's path)
 pr_spawning() { echo "$agents_dir/.spawning.${1/\//:}"; }
 
+# Why pull request <owner/repo>#<number>'s agent wasn't started, for deck to
+# tell (its Agent tab, a red egg on its row) until dismissed there (x), or
+# another spawn goes ahead: nothing to do, a failure. A dot file, as
+# pr_spawning's, gone with the session's runtime directory
+# Usage: pr_unspawned <owner/repo>#<number> <why>   (no why: the file's path)
+pr_unspawned() {
+  local file="$agents_dir/.unspawned.${1/\//:}"
+  [ $# -lt 2 ] && { echo "$file"; return; }
+  mkdir -p "$agents_dir" && printf '%s\n' "$2" >"$file"
+}
+
 # Whether pull request <owner/repo>#<number>'s spawn is under way (see
 # pr_spawning)
 # Usage: pr_spawning_now <owner/repo>#<number>

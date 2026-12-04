@@ -142,6 +142,15 @@ func demoDetail(r *board.Row, i int) *detail {
 	return &d
 }
 
+// demoUnspawned: m's whys of agents not started, made up (one: a red egg),
+// dismissed in memory
+func demoUnspawned(m *model) {
+	whys := map[string]string{"acme/api#4111": "could not fetch acme/api#4111"}
+	m.readUnspawned = func() map[string]string { return whys }
+	m.dismiss = func(pr string) error { delete(whys, pr); return nil }
+	m.unspawned = whys
+}
+
 // The demo agents' transcripts, by session
 func demoLogs() map[string]*agentLog {
 	t := func(kind transcript.Kind, name, text string, lines int) transcript.Entry {

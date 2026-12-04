@@ -60,6 +60,7 @@ fail() {
       "Prompt not sent to the agent on $repo#$number: $1"
   else
     spawn_notify failed "Agent ${what:-to $task} $repo#$number not started: $1"
+    pr_unspawned "$repo#$number" "$1"
   fi
   exit 1
 }
@@ -161,6 +162,7 @@ if [ "$task" = fix ] && [ -z "$own" ]; then
     [ "$known_ci" != FAILURE ] && [ "$known_review" != CONFLICT ]; then
     notify-send --app-name=github GitHub \
       "Nothing to fix on $repo#$number: no conflict, no unresolved review thread, no open review comment, no failing CI (refresh with r in deck if that just changed)"
+    pr_unspawned "$repo#$number" "Nothing to fix: no conflict, no unresolved review thread, no open review comment, no failing CI (r refreshes, if that just changed)"
     exit 0
   fi
 fi
@@ -174,6 +176,7 @@ if [ -z "$session" ]; then
   # Going ahead: under way, until its agent is up (see pr_spawning)
   spawning=$(pr_spawning "$repo#$number")
   : >"$spawning"
+  rm -f "$(pr_unspawned "$repo#$number")" # an earlier one's why: moot
   exec 9>&-
 
   # Spawning, which takes a while (the fetch, the worktree, then the harness): say

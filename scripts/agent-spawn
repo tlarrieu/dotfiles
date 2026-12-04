@@ -38,6 +38,7 @@ assets=$(dirname "$(readlink -f "$0")")
 fail() {
   [ -n "$AGENT_PR" ] && rm -f "$(pr_spawning "$AGENT_PR")" # (see agent-pr)
   spawn_notify failed "Agent not started: $1"
+  [ -n "$AGENT_PR" ] && pr_unspawned "$AGENT_PR" "$1"
   exit 1
 }
 harness=$default_harness label=$(harness_brand "$default_harness" label)

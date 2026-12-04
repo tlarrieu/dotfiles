@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -144,6 +146,17 @@ func activity(entries []transcript.Entry) string {
 		return "running " + entries[n-1].Name
 	}
 	return "thinking…"
+}
+
+// unspawnedTab: the Agent tab of a row whose agent wasn't started: why,
+// until dismissed
+func unspawnedTab(why string, width int) []string {
+	out := []string{"", red.Render(gAgentSpawning+" ") + " " + bold.Render("No agent started"), ""}
+	if r, n := utf8.DecodeRuneInString(why); r != utf8.RuneError {
+		why = string(unicode.ToUpper(r)) + why[n:] // agent-pr's, mid-sentence: "could not fetch…"
+	}
+	out = append(out, wrap(why, width, red)...)
+	return append(out, "", dim.Render("x: dismiss  ·  f: try again"))
 }
 
 // agentTab: the lines the Agent tab shows, oldest first

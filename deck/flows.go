@@ -158,6 +158,15 @@ func (m *model) push(r *board.Row) tea.Cmd {
 // x: closes the agent on the row, once confirmed: its harness stopped (see
 // agent_stop), its window goes with it
 func (m *model) stop(r *board.Row) tea.Cmd {
+	if r.Session == "" && m.eggFor(r) == eggFailed { // why one wasn't started: dismissed
+		if err := m.dismiss(r.Repo + "#" + itoa(r.Number)); err != nil {
+			m.warn("Not dismissed: %v", err)
+			return nil
+		}
+		m.unspawned = m.readUnspawned()
+		m.say("%s: dismissed", r.Label())
+		return nil
+	}
 	if r.Session == "" {
 		m.say("No agent there")
 		return nil
@@ -192,7 +201,7 @@ func harness() string {
 // agent on that first prompt: on its pull request, else in its worktree,
 // else in its repository
 func (m *model) prompt(r *board.Row) tea.Cmd {
-	task, repo, number := r.Task, r.Repo, itoa(r.Number)
+	task, repo, number := r.Task, detailRow(r).Repo, itoa(detailRow(r).Number) // a checkout of it: it
 	pr := repo + "#" + number
 	var at []string
 	if r.At != "" {
@@ -232,19 +241,15 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 	case task != "":
 		// One starting already: agent-pr tells
 		if _, err := m.sh("pr_spawning_now", pr); err == nil {
-			m.run(nil, "agent-pr", "--prompt", "", task, repo, number)
-			m.spawnFor(r)
-			return nil
+			return m.agentFor(r, repo, number, "--prompt", "")
 		}
 		dir := r.Dir
 		if dir == "" {
 			dir, _ = m.sh("github_clone", repo)
 		}
 		return m.openAsk("First prompt for an agent on "+pr, dir, func(text string) tea.Cmd {
-			m.run(nil, "agent-pr", append(append([]string{"--prompt", text}, at...), task, repo, number)...)
 			m.say("An agent on %s, on your prompt", pr)
-			m.spawnFor(r)
-			return nil
+			return m.agentFor(r, repo, number, append([]string{"--prompt", text}, at...)...)
 		})
 	case r.Dir != "" && dirExists(r.Dir):
 		// Local work checked out: right there (my main checkout's goes in

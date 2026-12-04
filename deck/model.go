@@ -73,11 +73,16 @@ type model struct {
 	// What runs outside (see actions.go): a script, detached; a shell
 	// library's function; the trackers; a browser window jumped to. Tests
 	// stub them
-	act     func(env []string, name string, args ...string) error
+	act     func(env []string, name string, args ...string) (exited <-chan struct{}, err error)
 	sh      func(fn string, args ...string) (string, error)
 	refresh func(trackers ...string) tea.Cmd
 	where   func(session string) (path, harness string) // nil: no transcript read
 	focus   func(url string) bool                       // see focusPage
+	// Why agents weren't started (see source.Unspawned), read again as the
+	// board reloads and agent-pr ends; dismissed with x
+	unspawned     map[string]string
+	readUnspawned func() map[string]string
+	dismiss       func(pr string) error
 }
 
 type (
@@ -116,6 +121,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
 		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage,
+		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
 	m.setRows(rows, status, false)
 	return m
@@ -190,11 +196,15 @@ func (m *model) warn(format string, args ...any) {
 	m.noteFailed, m.noteUntil = true, time.Now().Add(8*time.Second)
 }
 
-// run starts a script, detached (see spawn); env: added to its environment
-func (m *model) run(env []string, name string, args ...string) {
-	if err := m.act(env, name, args...); err != nil {
+// run starts a script, detached (see spawn); env: added to its
+// environment. exited: closed as it ends (nil: it didn't start)
+func (m *model) run(env []string, name string, args ...string) (exited <-chan struct{}) {
+	exited, err := m.act(env, name, args...)
+	if err != nil {
 		m.warn("%s: %v", name, err)
+		return nil
 	}
+	return exited
 }
 
 func (m *model) startSpinner() tea.Cmd {
@@ -255,6 +265,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case boardMsg:
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
+		m.unspawned = m.readUnspawned()
 	case palette: // the color scheme switched
 		msg.apply()
 		for _, log := range m.logs { // rendered in the old one
@@ -262,6 +273,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case refreshedMsg:
 		m.refreshing = false
+	case spawnEndedMsg:
+		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
+			delete(m.spawns, msg.key) // none coming: why, told (see eggFor)
+		}
+		m.unspawned = m.readUnspawned()
 	case doneMsg:
 		m.working = ""
 		if msg.failed {

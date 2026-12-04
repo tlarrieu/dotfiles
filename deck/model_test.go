@@ -25,6 +25,7 @@ type stubs struct {
 	ran, called, reran, focused []string
 	replies                     map[string]string
 	shown                       map[string]bool // pages a browser window shows
+	exited                      chan struct{}   // the scripts' end, as act tells it: closed
 }
 
 func (s *stubs) last(list []string) string {
@@ -39,14 +40,16 @@ func demoModel(t *testing.T) (*model, *stubs) {
 	rows, details := demoRows(time.Now())
 	m := newModel(rows, board.Status{}, "")
 	m.details, m.logs, m.where = details, demoLogs(), nil
-	s := &stubs{replies: map[string]string{}, shown: map[string]bool{}}
+	demoUnspawned(m)
+	s := &stubs{replies: map[string]string{}, shown: map[string]bool{}, exited: make(chan struct{})}
+	close(s.exited)
 	m.focus = func(url string) bool {
 		s.focused = append(s.focused, url)
 		return s.shown[url]
 	}
-	m.act = func(env []string, name string, args ...string) error {
+	m.act = func(env []string, name string, args ...string) (<-chan struct{}, error) {
 		s.ran = append(s.ran, strings.TrimSpace(strings.Join(env, " ")+" "+name+" "+strings.Join(args, " ")))
-		return nil
+		return s.exited, nil
 	}
 	m.sh = func(fn string, args ...string) (string, error) {
 		s.called = append(s.called, fn+" "+strings.Join(args, " "))
@@ -601,11 +604,11 @@ func TestSpawnPlaceholder(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "#4133")
 	r := m.selected()
-	if r.Session != "" || strings.Contains(m.View(), gAgentSpawning) {
+	if r.Session != "" || strings.Contains(rowShown(m, r.Key), gAgentSpawning) {
 		t.Fatal("not the row expected")
 	}
 	press(m, "f")
-	if !strings.Contains(m.View(), gAgentSpawning) {
+	if !strings.Contains(rowShown(m, r.Key), gAgentSpawning) {
 		t.Fatal("no egg")
 	}
 	// Up: its face instead
@@ -616,7 +619,7 @@ func TestSpawnPlaceholder(t *testing.T) {
 		}
 	}
 	m.Update(boardMsg{rows: rows})
-	if strings.Contains(m.View(), gAgentSpawning) {
+	if strings.Contains(rowShown(m, r.Key), gAgentSpawning) {
 		t.Fatal("egg kept with its agent up")
 	}
 	// Never up: gone in time
@@ -625,7 +628,7 @@ func TestSpawnPlaceholder(t *testing.T) {
 	pick(t, m, "#4133")
 	press(m, "f")
 	m.now = m.now.Add(spawnShown + time.Second)
-	if strings.Contains(m.View(), gAgentSpawning) {
+	if strings.Contains(rowShown(m, r.Key), gAgentSpawning) {
 		t.Fatal("egg kept past spawnShown")
 	}
 }
@@ -680,5 +683,99 @@ func TestToolsFolded(t *testing.T) {
 	}
 	if !strings.Contains(got, "Grep TODO") || !strings.Contains(got, "x.go:1") {
 		t.Errorf("a tool alone folded:\n%s", got)
+	}
+}
+
+// agent-pr ended with no spawn under way (nothing to fix, one on it
+// already, a failure): no egg; a spawn under way, the egg kept, as an
+// earlier f's end leaves a later one's
+func TestSpawnNoneComing(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["pr_spawning_now"] = "!" // no mark
+	pick(t, m, "#4133")
+	press(m, "f")
+	if s.last(s.called) != "pr_spawning_now acme/api#4133" {
+		t.Fatalf("its spawn's mark not checked: %q", s.called)
+	}
+	if strings.Contains(rowShown(m, m.selected().Key), gAgentSpawning) {
+		t.Fatal("egg kept, none coming")
+	}
+
+	// A later spawn's egg: not dropped by an earlier one's end
+	s.exited = make(chan struct{}) // agent-pr still running
+	press(m, "f")
+	stale := spawnEndedMsg{key: m.selected().Key, at: m.now.Add(-time.Minute)}
+	m.Update(stale)
+	if !strings.Contains(rowShown(m, m.selected().Key), gAgentSpawning) {
+		t.Fatal("egg dropped by an earlier spawn's end")
+	}
+}
+
+// rowShown: the row of key, as shown
+func rowShown(m *model, key string) string {
+	for _, r := range m.visible {
+		if r.Key == key {
+			return m.row(r, m.measure(), 160, false)
+		}
+	}
+	return ""
+}
+
+// An agent not started, told why (see pr_unspawned): a red egg, the why in
+// its Agent tab, until x dismisses it
+func TestUnspawnedWhy(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["pr_spawning_now"] = "!" // no mark: none coming
+	whys := map[string]string{}
+	var dismissed []string
+	m.readUnspawned = func() map[string]string { return whys }
+	m.dismiss = func(pr string) error { dismissed = append(dismissed, pr); delete(whys, pr); return nil }
+	pick(t, m, "#4133")
+	key := m.selected().Key
+	whys["acme/api#4133"] = "Nothing to fix: no conflict" // agent-pr's, as it ends
+	press(m, "f")
+	if m.eggFor(m.selected()) != eggFailed || !strings.Contains(rowShown(m, key), gAgentSpawning) {
+		t.Fatal("no red egg")
+	}
+	lipgloss.SetColorProfile(termenv.ANSI)
+	if line := rowShown(m, key); !strings.Contains(line, strings.TrimSuffix(red.Render(m.selected().Title[:8]), "\x1b[0m")) {
+		t.Errorf("title not red, as its egg: %q", line)
+	}
+	lipgloss.SetColorProfile(termenv.Ascii)
+	press(m, "tab") // the Agent tab
+	if v := m.View(); !strings.Contains(v, "No agent started") || !strings.Contains(v, "Nothing to fix: no conflict") {
+		t.Fatalf("why not told:\n%s", v)
+	}
+	press(m, "x")
+	if len(dismissed) != 1 || dismissed[0] != "acme/api#4133" || m.confirm != nil {
+		t.Fatalf("x: dismissed %q, confirm %v", dismissed, m.confirm)
+	}
+	if strings.Contains(rowShown(m, key), gAgentSpawning) || strings.Contains(m.View(), "Nothing to fix") {
+		t.Fatal("why kept, dismissed")
+	}
+	press(m, "x")
+	if len(dismissed) != 1 {
+		t.Fatal("dismissed twice")
+	}
+
+	// An agent on it after all: its face, not the why
+	whys["acme/api#4133"] = "Not started: could not fetch"
+	m.unspawned = whys
+	m.selected().Agent, m.selected().Session = "running", "9"
+	if m.eggFor(m.selected()) != noEgg {
+		t.Fatal("why told over its agent")
+	}
+}
+
+// f on a pull request's other checkout: an agent on that pull request,
+// there
+func TestFixChild(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "api-4")
+	r := m.selected()
+	r.Task, r.At, r.Agent, r.Session = "fix", "/c/api-4", "", ""
+	press(m, "f")
+	if got := s.last(s.ran); got != "agent-pr --send --in /c/api-4 fix acme/api 4127" {
+		t.Fatalf("ran %q", got)
 	}
 }

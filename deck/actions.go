@@ -60,11 +60,12 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		if r.At != "" {
 			args = append(args, "--in", r.At)
 		}
-		run("agent-pr", append(args, r.Task, r.Repo, itoa(r.Number))...)
 		m.say("%s: an agent to %s it", r.Label(), r.Task)
+		pr := detailRow(r) // a checkout of it: it
 		if r.Session == "" {
-			m.spawnFor(r)
+			return m.agentFor(r, pr.Repo, itoa(pr.Number), args...)
 		}
+		run("agent-pr", append(args, r.Task, pr.Repo, itoa(pr.Number))...)
 	case "m":
 		return m.merge(r)
 	case "p":
@@ -79,6 +80,31 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 
 // spawnFor: r's agent on its way (see spawning)
 func (m *model) spawnFor(r *board.Row) { m.spawns[r.Key] = m.now }
+
+// agentFor: agent-pr run on repo#number for r, its agent on its way (see
+// spawning) until agent-pr ends with none under way: nothing to do, one on
+// it already, a failure (it tells which). Its mark tells (see pr_spawning)
+func (m *model) agentFor(r *board.Row, repo, number string, args ...string) tea.Cmd {
+	exited := m.run(nil, "agent-pr", append(args, r.Task, repo, number)...)
+	if exited == nil {
+		return nil
+	}
+	m.spawnFor(r)
+	key, at, sh := r.Key, m.now, m.sh
+	return func() tea.Msg {
+		<-exited
+		_, err := sh("pr_spawning_now", repo+"#"+number)
+		return spawnEndedMsg{key: key, at: at, underWay: err == nil}
+	}
+}
+
+// spawnEndedMsg: agent-pr ended, for the spawn asked at at: its agent
+// under way, or none coming
+type spawnEndedMsg struct {
+	key      string
+	at       time.Time
+	underWay bool
+}
 
 // spawnShown: how long a spawn shows at most (a failing one tells so)
 const spawnShown = 5 * time.Minute
@@ -95,6 +121,35 @@ func (m *model) spawning(r *board.Row) bool {
 		return false
 	}
 	return true
+}
+
+// unspawnedWhy: why r's agent wasn't started, as told (see
+// source.Unspawned): on its pull request's own row, no agent on it
+func (m *model) unspawnedWhy(r *board.Row) string {
+	if r.Number == 0 || r.Agent != "" {
+		return ""
+	}
+	return m.unspawned[r.Repo+"#"+itoa(r.Number)]
+}
+
+// The egg in r's agent's place: on its way (see spawning), not started (see
+// unspawnedWhy: red), or none
+type egg int
+
+const (
+	noEgg egg = iota
+	eggSpawning
+	eggFailed
+)
+
+func (m *model) eggFor(r *board.Row) egg {
+	switch {
+	case m.spawning(r):
+		return eggSpawning
+	case m.unspawnedWhy(r) != "":
+		return eggFailed
+	}
+	return noEgg
 }
 
 func (m *model) agentOn(key string) bool {
@@ -128,18 +183,19 @@ func command(name string) string {
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // spawn starts a command in a session of its own, its output nowhere; env:
-// added to its environment
-func spawn(env []string, name string, args ...string) error {
+// added to its environment. exited: closed as it ends
+func spawn(env []string, name string, args ...string) (exited <-chan struct{}, err error) {
 	cmd := exec.Command(command(name), args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}
 	if err := cmd.Start(); err != nil {
-		return err
+		return nil, err
 	}
-	go cmd.Wait()
-	return nil
+	done := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(done) }()
+	return done, nil
 }
 
 // refreshTrackers reruns trackers: from GitHub (local-work: from the

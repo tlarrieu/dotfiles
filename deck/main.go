@@ -37,9 +37,11 @@ func main() {
 		rows, details := demoRows(time.Now())
 		m = newModel(rows, board.Status{}, *filter)
 		m.details, m.logs, m.where = details, demoLogs(), nil
+		demoUnspawned(m)
 	} else {
 		rows, st := board.Load()
 		m = newModel(rows, st, *filter)
+		m.unspawned = m.readUnspawned()
 	}
 
 	if *snapshot != "" {
@@ -73,7 +75,7 @@ func main() {
 	go watchPalette(p)
 	if !*demo {
 		// local-work's cache lags: refreshed behind us, for the next look
-		_ = spawn(nil, "local-work")
+		_, _ = spawn(nil, "local-work")
 		go watchBoard(p)
 	}
 	if _, err := p.Run(); err != nil {

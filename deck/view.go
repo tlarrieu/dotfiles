@@ -218,7 +218,7 @@ var keyGroups = []struct {
 	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
 		{"f", "an agent to fix or review it"}, {"s", "prompt its agent, or a new one"},
 		{"m", "merge queue: in, out"}, {"M", "its merge queue, in the browser"}, {"p", "push its branch"},
-		{"x", "close its agent"}}},
+		{"x", "close its agent (one not started: dismiss why)"}}},
 	{"deck", [][2]string{{"S", "a new agent, in the current project"}, {"r", "refresh from GitHub"}, {"?", "this page"}, {"esc", "back"}, {"q", "quit"}}},
 }
 
@@ -280,7 +280,7 @@ type columns struct{ ind, lead, time int }
 func (m *model) measure() columns {
 	var c columns
 	for _, r := range m.visible {
-		c.ind = max(c.ind, w(indicators(r, false, m.spawning(r))))
+		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r))))
 		switch {
 		case r.Number != 0:
 			c.lead = max(c.lead, statusW)
@@ -298,7 +298,7 @@ const statusW = 5
 
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
 // over two cells, each in its own style
-func indicators(r *board.Row, fade, spawning bool) string {
+func indicators(r *board.Row, fade bool, e egg) string {
 	paint := func(s lipgloss.Style, t string) string {
 		if fade {
 			s = s.Faint(true)
@@ -328,14 +328,17 @@ func indicators(r *board.Row, fade, spawning bool) string {
 		}
 		out = append(out, paint(s, fmt.Sprintf("%s %d", gChangesLocal, r.Changed)))
 	}
-	// The agent's face, by its state, last (one on its way: an egg)
+	// The agent's face, by its state, last (one on its way: an egg; one not
+	// started: a red one)
 	switch f, ok := agentFaces[r.Agent]; {
 	case ok:
 		out = append(out, paint(f.style, f.glyph))
 	case r.Agent != "":
 		out = append(out, paint(dim, gAgentDone))
-	case spawning:
+	case e == eggSpawning:
 		out = append(out, paint(dim, gAgentSpawning))
+	case e == eggFailed:
+		out = append(out, paint(red, gAgentSpawning))
 	}
 	return strings.Join(out, "")
 }
@@ -402,12 +405,15 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// The indicators (auto-merge, queue, comments, threads, local work, the
 	// agent) right-aligned, then the time, last: in a column of its own at
 	// the far right
-	right := "  " + padLeft(indicators(r, fade, m.spawning(r)), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time) + " "
+	right := "  " + padLeft(indicators(r, fade, m.eggFor(r)), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time) + " "
 	titleW := max(width-w(left)-w(right)-1, 8)
-	// In its agent's color, as its face (an idle one's, dimmed: no color)
+	// In its agent's color, as its face (an idle one's, dimmed: no color);
+	// red, as its egg, for one not started
 	ts := plain()
 	if f, ok := agentFaces[r.Agent]; ok && r.Agent != "idle" {
 		ts = f.style
+	} else if m.eggFor(r) == eggFailed {
+		ts = red
 	}
 	if r.Italic {
 		ts = ts.Italic(true)
@@ -535,6 +541,8 @@ func (m *model) viewDetail(width int) string {
 
 	var content []string
 	switch {
+	case m.tab == tabAgent && m.eggFor(r) == eggFailed:
+		content = unspawnedTab(m.unspawnedWhy(r), inner)
 	case m.tab == tabAgent:
 		content = m.agentTab(r.Session, r.Agent, inner)
 	case detailKey(r) == "":
