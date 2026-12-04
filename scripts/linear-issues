@@ -12,7 +12,8 @@
 #   separated), started (epoch), cycle (yes: in its team's current one, no,
 #   -: its team has none), prs (the pull requests attached to it, as
 #   owner/repo#number:STATE, OPEN, MERGED or CLOSED, comma separated; GitHub
-#   unreachable: the last run's). -: none.
+#   unreachable: the last run's), subs (its sub-issues, as done/total, the
+#   canceled ones aside). -: none.
 # On a failure, prints the cache (stale) and exits 1. Signed out of the
 # portal, or it not configured: complains (notifying once, until fixed) and
 # exits 2.
@@ -64,6 +65,12 @@ answer=$(linear_js 'async () => {
     const full = p(await codemode.linear_mcp_server_get_issue({id: i.id}));
     i.prs = (full.attachments || []).map(a => (a.url || "").match(pull)).filter(Boolean).map(m => m[1] + "#" + m[2]);
   }));
+  // Its sub-issues, whoever they are assigned to: how many, how many done
+  await Promise.all(issues.map(async i => {
+    const r = p(await codemode.linear_mcp_server_list_issues({parentId: i.id, limit: 250, fields: ["statusType"]}));
+    const kids = (r.issues || []).filter(k => k.statusType !== "canceled");
+    i.subs = kids.length ? kids.filter(k => k.statusType === "completed").length + "/" + kids.length : null;
+  }));
   return issues.map(i => ({...i, cycle: cycles[i.teamId] === undefined || cycles[i.teamId] === null ? null
                                           : i.cycleId === cycles[i.teamId]}));
 }' 2>"$state_dir/.error")
@@ -100,7 +107,7 @@ old=$(awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "prs") f = i; ne
   | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')
 
 # Records, under this header (see lib/records.sh)
-header=$'#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs'
+header=$'#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs'
 fresh=$(jq -r --argjson states "${states:-null}" --argjson old "$old" "$github_tsv_jq"'
   def epoch: if . then sub("\\.[0-9]+"; "") | fromdateiso8601 else null end;
   def or_dash: if . == null or . == "" or . == [] then "-" else . end;
@@ -110,7 +117,8 @@ fresh=$(jq -r --argjson states "${states:-null}" --argjson old "$old" "$github_t
      (.project | or_dash), (.parentId | or_dash), ((.labels // []) | map(if type == "object" then .name else . end) | join(",") | or_dash),
      (.startedAt | epoch | or_dash), (if .cycle == null then "-" elif .cycle then "yes" else "no" end),
      (if $states == null then ($old[.id] // "-")
-      else [.prs[] as $pr | "\($pr):\($states[$pr] // "UNKNOWN")"] | join(",") | or_dash end)]
+      else [.prs[] as $pr | "\($pr):\($states[$pr] // "UNKNOWN")"] | join(",") | or_dash end),
+     (.subs | or_dash)]
   | tsv
 ' <<<"$answer" 2>/dev/null) || { cat "$queue"; exit 1; }
 
