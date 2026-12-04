@@ -119,6 +119,7 @@ github_ignored_checks=(
   'Check required reviewers approvals'
   'Check CI breaking changes'
   'Aikido Security: Deep Review'
+  'Request review on gem bump from fellowship teams'
 )
 github_review_workflows=(
   'Claude Code Review'
