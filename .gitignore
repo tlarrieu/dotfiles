@@ -55,6 +55,7 @@ config/zathura/light
 config/zathura/dark
 config/github/repos
 config/sentry/view
+config/mcp-portal/url
 config/github/review-teams
 config/agents/projects
 

@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""A client of an MCP portal (an HTTP MCP server behind OAuth), for scripts
+reaching what it serves (Linear, for linear-issues) the way agents do, as
+me: signed in once in the browser, its tokens kept and refreshed.
+
+The portal: its URL in ~/.config/mcp-portal/url, private: out of the
+dotfiles (gitignored). Its tokens: ~/.local/state/mcp-portal/auth.json
+(mode 600). This client registers itself with the portal (OAuth dynamic
+registration, a public client with PKCE): Claude Code's own credentials
+stay its own.
+
+Usage: mcp-portal login        (sign in, in the browser)
+       mcp-portal tools        (the tools served: name, description, input schema, as JSON)
+       mcp-portal call <tool> [<arguments, as a JSON object>]
+                               (prints the tool's result: its text content, else the result as JSON)
+Exits 2 when not configured or not signed in (says why), 1 on a failure.
+"""
+
+import base64
+import hashlib
+import http.server
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "mcp-portal", "url")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "mcp-portal")
+AUTH = os.path.join(STATE, "auth.json")
+# Where the browser comes back to, as registered (fixed: the registration holds it)
+PORT = 33418
+REDIRECT = f"http://127.0.0.1:{PORT}/callback"
+TIMEOUT = 60
+# Who calls, on every request: this script, as itself (no browser's nor
+# another client's name, nothing of mine: the sign-in tells who I am)
+USER_AGENT = "mcp-portal/1.0 (personal MCP client script)"
+
+
+class Unconfigured(Exception):
+    """Not configured, or not signed in: exit 2"""
+
+
+def die(message, code=1):
+    print(f"mcp-portal: {message}", file=sys.stderr)
+    sys.exit(code)
+
+
+def portal():
+    try:
+        with open(CONFIG) as f:
+            url = next((l.strip() for l in f if l.strip() and not l.lstrip().startswith("#")), "")
+    except OSError:
+        url = ""
+    if not url.startswith("https://"):
+        raise Unconfigured(f"{CONFIG}: put the portal's MCP URL there (https://…/mcp)")
+    return url
+
+
+def request(url, data=None, headers=None, form=False):
+    """A request: its status, headers, body. data: JSON (or a form)"""
+    body = None
+    headers = {"User-Agent": USER_AGENT, **(headers or {})}
+    if data is not None:
+        if form:
+            body = urllib.parse.urlencode(data).encode()
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        else:
+            body = json.dumps(data).encode()
+            headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST" if body is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return r.status, r.headers, r.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers, e.read().decode(errors="replace")
+
+
+def metadata(mcp_url):
+    """The authorization server's endpoints, as the portal tells them"""
+    base = urllib.parse.urlsplit(mcp_url)
+    origin = f"{base.scheme}://{base.netloc}"
+    status, _, body = request(f"{origin}/.well-known/oauth-protected-resource{base.path}")
+    server = json.loads(body)["authorization_servers"][0] if status == 200 else origin
+    status, _, body = request(f"{server.rstrip('/')}/.well-known/oauth-authorization-server")
+    if status != 200:
+        die(f"no OAuth metadata at {server} ({status})")
+    return json.loads(body)
+
+
+def load():
+    try:
+        with open(AUTH) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save(auth):
+    os.makedirs(STATE, exist_ok=True)
+    fd = os.open(AUTH + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(auth, f)
+    os.replace(AUTH + ".tmp", AUTH)
+
+
+def tokens(auth, answer):
+    """auth, with the token endpoint's answer"""
+    t = json.loads(answer)
+    auth["access_token"] = t["access_token"]
+    if t.get("refresh_token"):
+        auth["refresh_token"] = t["refresh_token"]
+    auth["expires_at"] = time.time() + int(t.get("expires_in") or 3600) - 60
+    return auth
+
+
+def login():
+    url = portal()
+    meta = metadata(url)
+    auth = load()
+    if auth.get("portal") != url or not auth.get("client_id"):
+        status, _, body = request(meta["registration_endpoint"], {
+            "client_name": "mcp-portal (dotfiles scripts)", "redirect_uris": [REDIRECT],
+            "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
+            "token_endpoint_auth_method": "none"})
+        if status not in (200, 201):
+            die(f"the portal refused to register this client ({status}): {body[:200]}")
+        auth = {"portal": url, "client_id": json.loads(body)["client_id"]}
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    state = secrets.token_urlsafe(16)
+    page = meta["authorization_endpoint"] + "?" + urllib.parse.urlencode({
+        "response_type": "code", "client_id": auth["client_id"], "redirect_uri": REDIRECT,
+        "code_challenge": challenge, "code_challenge_method": "S256", "state": state, "resource": url})
+
+    got = {}
+
+    class Callback(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            got.update({k: v[0] for k, v in q.items()})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.end_headers()
+            self.wfile.write("Signed in: back to the terminal.\n".encode())
+
+        def log_message(self, *_):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", PORT), Callback)
+    server.timeout = 300
+    print(f"Signing in: {page}", file=sys.stderr)
+    subprocess.Popen(["xdg-open", page], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server.handle_request()
+    if got.get("state") != state or "code" not in got:
+        die(f"not signed in: {got.get('error_description') or got.get('error') or 'no answer'}")
+    status, _, body = request(meta["token_endpoint"], {
+        "grant_type": "authorization_code", "code": got["code"], "redirect_uri": REDIRECT,
+        "client_id": auth["client_id"], "code_verifier": verifier, "resource": url}, form=True)
+    if status != 200:
+        die(f"no token ({status}): {body[:200]}")
+    save(tokens(auth, body))
+    print("Signed in", file=sys.stderr)
+
+
+def access():
+    """A valid access token: refreshed when it expired"""
+    url = portal()
+    auth = load()
+    if auth.get("portal") != url or not auth.get("access_token"):
+        raise Unconfigured("not signed in: run mcp-portal login")
+    if time.time() < auth.get("expires_at", 0):
+        return auth["access_token"]
+    if not auth.get("refresh_token"):
+        raise Unconfigured("signed out (no refresh token): run mcp-portal login")
+    status, _, body = request(metadata(url)["token_endpoint"], {
+        "grant_type": "refresh_token", "refresh_token": auth["refresh_token"],
+        "client_id": auth["client_id"], "resource": url}, form=True)
+    if status != 200:
+        raise Unconfigured(f"signed out ({status}): run mcp-portal login")
+    save(tokens(auth, body))
+    return auth["access_token"]
+
+
+class Session:
+    """An MCP session over streamable HTTP"""
+
+    def __init__(self):
+        self.url, self.token, self.id, self.n = portal(), access(), None, 0
+
+    def send(self, method, params=None, notify=False):
+        message = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            message["params"] = params
+        if not notify:
+            self.n += 1
+            message["id"] = self.n
+        headers = {"Authorization": f"Bearer {self.token}", "Accept": "application/json, text/event-stream",
+                   "MCP-Protocol-Version": "2025-06-18"}
+        if self.id:
+            headers["Mcp-Session-Id"] = self.id
+        status, h, body = request(self.url, message, headers)
+        if status == 401:
+            raise Unconfigured("signed out: run mcp-portal login")
+        if status >= 400:
+            die(f"{method}: {status} {body[:200]}")
+        self.id = h.get("Mcp-Session-Id") or self.id
+        if notify:
+            return None
+        # A JSON answer, or a stream of events: ours, the one with our id
+        if "text/event-stream" in (h.get("Content-Type") or ""):
+            for line in body.splitlines():
+                if line.startswith("data:"):
+                    event = json.loads(line[5:])
+                    if event.get("id") == message["id"]:
+                        body = json.dumps(event)
+                        break
+        answer = json.loads(body)
+        if "error" in answer:
+            die(f"{method}: {answer['error'].get('message')}")
+        return answer["result"]
+
+    def open(self):
+        self.send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                 "clientInfo": {"name": "mcp-portal", "version": "1"}})
+        self.send("notifications/initialized", notify=True)
+        return self
+
+
+def main():
+    args = sys.argv[1:]
+    try:
+        if args == ["login"]:
+            login()
+        elif args == ["tools"]:
+            s, tools, cursor = Session().open(), [], None
+            while True:
+                page = s.send("tools/list", {"cursor": cursor} if cursor else {})
+                tools += page.get("tools", [])
+                cursor = page.get("nextCursor")
+                if not cursor:
+                    break
+            json.dump([{"name": t["name"], "description": t.get("description", ""),
+                        "input": t.get("inputSchema", {})} for t in tools], sys.stdout)
+            print()
+        elif len(args) in (2, 3) and args[0] == "call":
+            result = Session().open().send("tools/call", {"name": args[1],
+                                                          "arguments": json.loads(args[2]) if len(args) == 3 else {}})
+            texts = [c["text"] for c in result.get("content", []) if c.get("type") == "text"]
+            if result.get("isError"):
+                die("; ".join(texts) or json.dumps(result))
+            print("\n".join(texts) if texts else json.dumps(result.get("structuredContent", result)))
+        else:
+            die("usage: mcp-portal login | tools | call <tool> [<arguments JSON>]", 2)
+    except Unconfigured as e:
+        die(str(e), 2)
+    except urllib.error.URLError as e:
+        die(f"could not reach the portal: {e.reason}")
+
+
+if __name__ == "__main__":
+    main()

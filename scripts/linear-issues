@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Linear tickets assigned to me, still open (in triage, the backlog, to do,
+# under way), through the MCP portal (see lib/linear.sh). Refreshes the
+# cache, notifies tickets newly assigned to me, then prints them, last
+# updated first.
+# Usage: linear-issues [--cached]  (--cached: print the cache, skip Linear)
+# Output: tab separated records under a header naming their fields (see
+#   lib/records.sh and "header" below): updated (epoch), id (TAXCO-123),
+#   title, state (its name), type (triage, backlog, unstarted, started),
+#   priority (0 none, 1 urgent, 2 high, 3 medium, 4 low), estimate, due
+#   (YYYY-MM-DD), url, team, project, parent (its id), labels (comma
+#   separated), started (epoch), cycle (yes: in its team's current one, no,
+#   -: its team has none). -: none.
+# On a failure, prints the cache (stale) and exits 1. Signed out of the
+# portal, or it not configured: complains (notifying once, until fixed) and
+# exits 2.
+
+assets=$(dirname "$(readlink -f "$0")")
+# shellcheck source-path=SCRIPTDIR source=lib/github.sh
+. "$assets/lib/github.sh" # records, the lock, notifications
+# shellcheck source-path=SCRIPTDIR source=lib/linear.sh
+. "$assets/lib/linear.sh"
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/linear/issues"
+queue="$state_dir/issues.tsv"
+seen="$state_dir/seen" # notified: the ids of the tickets assigned to me
+
+mkdir -p "$state_dir"
+touch "$queue" "$seen"
+
+[ "$1" = --cached ] && { cat "$queue"; exit 0; }
+
+github_lock "$state_dir" "$queue"
+
+# The open ones, a state type at a time (all of mine, done ones included,
+# would be pages and pages), with their team's current cycle
+# shellcheck disable=SC2016 # JavaScript
+answer=$(linear_js 'async () => {
+  const fields = ["title", "status", "statusType", "priority", "estimate", "dueDate", "url", "team", "teamId",
+                  "project", "parentId", "labels", "startedAt", "updatedAt", "cycleId"];
+  const pages = async state => {
+    const out = [];
+    for (let cursor, n = 0; n < 5; n++) {
+      const r = p(await codemode.linear_mcp_server_list_issues({assignee: "me", state, limit: 100, fields, cursor}));
+      out.push(...r.issues);
+      if (!r.hasNextPage) break;
+      cursor = r.cursor;
+    }
+    return out;
+  };
+  const issues = (await Promise.all(["triage", "backlog", "unstarted", "started"].map(pages))).flat();
+  const cycles = {};
+  await Promise.all([...new Set(issues.map(i => i.teamId))].map(async team => {
+    const c = p(await codemode.linear_mcp_server_list_cycles({teamId: team, type: "current"}));
+    const list = Array.isArray(c) ? c : (c.cycles || []);
+    cycles[team] = list.length ? list[0].id : null;
+  }));
+  return issues.map(i => ({...i, cycle: cycles[i.teamId] === undefined || cycles[i.teamId] === null ? null
+                                          : i.cycleId === cycles[i.teamId]}));
+}' 2>"$state_dir/.error")
+case $? in
+  0) rm -f "$state_dir/.misconfigured" ;;
+  2)
+    message=$(sed 's/^mcp-portal: //' "$state_dir/.error")
+    echo "linear-issues: $message" >&2
+    if [ ! -f "$state_dir/.misconfigured" ]; then
+      touch "$state_dir/.misconfigured"
+      notify-send --app-name=linear --urgency=critical "Linear not followed" "$message"
+    fi
+    exit 2
+    ;;
+  *) cat "$queue"; exit 1 ;;
+esac
+
+# Records, under this header (see lib/records.sh)
+header=$'#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle'
+fresh=$(jq -r "$github_tsv_jq"'
+  def epoch: if . then sub("\\.[0-9]+"; "") | fromdateiso8601 else null end;
+  def or_dash: if . == null or . == "" or . == [] then "-" else . end;
+  .[]
+  | [(.updatedAt | epoch), .id, (.title | or_dash), (.status | or_dash), .statusType,
+     (.priority.value // 0), (.estimate | or_dash), (.dueDate | or_dash), .url, (.team | or_dash),
+     (.project | or_dash), (.parentId | or_dash), ((.labels // []) | map(if type == "object" then .name else . end) | join(",") | or_dash),
+     (.startedAt | epoch | or_dash), (if .cycle == null then "-" elif .cycle then "yes" else "no" end)]
+  | tsv
+' <<<"$answer" 2>/dev/null) || { cat "$queue"; exit 1; }
+
+fresh=$header$'\n'$(sort -rn <<<"$fresh" | sed '/^$/d')
+
+first_run=''
+[ -f "$state_dir/.initialized" ] || first_run=1
+keys=()
+
+# shellcheck disable=SC2154 # record fields, set by each_record
+ticket() {
+  keys+=("$id")
+  grep -qxF "$id" "$seen" && return 0
+  echo "$id" >>"$seen"
+  # First run: no flood for the backlog
+  [ -z "$first_run" ] && github_notify linear normal "Assigned to you: $id" "$title"$'\n'"$state · $team" "$url"
+  return 0
+}
+each_record ticket <<<"$fresh"
+[ -n "$first_run" ] && touch "$state_dir/.initialized"
+
+# Forget those no longer mine (or done): assigned again, they notify again
+printf '%s\n' "${keys[@]}" | grep -xFf - "$seen" >"$seen.tmp"
+mv "$seen.tmp" "$seen"
+
+printf '%s\n' "$fresh" | sed '/^$/d' >"$queue.tmp" && mv "$queue.tmp" "$queue"
+# Whoever refreshed, the panel follows (it rereads the cache)
+awesome-client 'awesome.emit_signal("linear::changed")' >/dev/null 2>&1
+cat "$queue"
