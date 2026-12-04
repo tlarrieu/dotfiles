@@ -257,6 +257,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setRows(msg.rows, msg.status, true)
 	case palette: // the color scheme switched
 		msg.apply()
+		for _, log := range m.logs { // rendered in the old one
+			log.lines = nil
+		}
 	case refreshedMsg:
 		m.refreshing = false
 	case doneMsg:

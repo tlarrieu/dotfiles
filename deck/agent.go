@@ -174,29 +174,28 @@ func (m *model) agentTab(session, state string, width int) []string {
 // ❯, its answers and tools after a ●, what tools returned under a ⎿
 func renderTranscript(entries []transcript.Entry, width int) []string {
 	var out []string
-	hang := func(first, rest string, text string, style func(string) string) {
-		for i, l := range wrap(text, width-2, plain()) {
+	hang := func(first, rest string, lines []string) {
+		for i, l := range lines {
 			lead := rest
 			if i == 0 {
 				lead = first
 			}
-			out = append(out, lead+style(l))
+			out = append(out, lead+l)
 		}
 	}
 	for _, e := range entries {
 		switch e.Kind {
 		case transcript.Prompt:
+			// On its background, the width across
+			var lines []string
+			for _, l := range wrap(e.Text, width-2, plain()) {
+				lines = append(lines, prompt.Render(pad(l, width-2)))
+			}
 			out = append(out, "")
-			hang(accent.Render("❯ "), "  ", e.Text, func(s string) string { return bold.Render(s) })
+			hang(prompt.Render("❯ "), prompt.Render("  "), lines)
 			out = append(out, "")
 		case transcript.Text:
-			for i, l := range markdown(e.Text, width-2, plain()) {
-				lead := "  "
-				if i == 0 {
-					lead = "● "
-				}
-				out = append(out, lead+l)
-			}
+			hang(plain().Render("● "), "  ", markdown(e.Text, width-2, plain()))
 			out = append(out, "")
 		case transcript.Tool:
 			head := green.Render("● ") + bold.Render(e.Name)

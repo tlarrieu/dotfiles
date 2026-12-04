@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -14,8 +16,11 @@ import (
 // background), which the terminal's 16 colors lack: from coloriage's theme
 // for deck, ~/.config/deck/theme.json, a link to the current variant's
 // (light.json or dark.json, see coloriage/templates/deck.tmpl). Without
-// it: magenta, and reversed video for the band
-var band, bandCap lipgloss.Style
+// it: magenta, and reversed video for the band. My prompts in the Agent tab
+// on a background of their own, as Claude Code shows them (the theme's
+// dimmed background, as coloriage gives Claude Code's): bold, without a
+// theme
+var band, bandCap, prompt lipgloss.Style
 
 // themeDir: where coloriage writes deck's theme, and links the current one
 func themeDir() string {
@@ -29,11 +34,11 @@ func themeDir() string {
 
 // palette: the styles the theme's colors make (see loadPalette); a
 // message too, for the program to apply (see watchPalette)
-type palette struct{ accent, band, bandCap lipgloss.Style }
+type palette struct{ accent, band, bandCap, prompt lipgloss.Style }
 
 func loadPalette() palette {
-	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta}
-	var theme struct{ Accent, Band string }
+	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold}
+	var theme struct{ Accent, Band, Prompt, Bg, Fg string }
 	data, err := os.ReadFile(filepath.Join(themeDir(), "theme.json"))
 	if err != nil || json.Unmarshal(data, &theme) != nil || theme.Accent == "" {
 		return p
@@ -43,11 +48,30 @@ func loadPalette() palette {
 	// The band's title in the accent
 	p.band = lipgloss.NewStyle().Background(soft).Foreground(lipgloss.Color(theme.Accent))
 	p.bandCap = lipgloss.NewStyle().Foreground(soft)
+	// The prompt's: a theme from before it, a twentieth of the foreground
+	// into the background (as coloriage's dimmed one, near enough)
+	if c := or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)); c != "" {
+		p.prompt = lipgloss.NewStyle().Background(lipgloss.Color(c))
+	}
 	return p
 }
 
+// blend: f of the color a, the rest of b ("#rrggbb" both), "" if either
+// isn't one
+func blend(a, b string, f float64) string {
+	var ra, ga, ba, rb, gb, bb int
+	if _, err := fmt.Sscanf(a, "#%02x%02x%02x", &ra, &ga, &ba); err != nil || len(a) != 7 {
+		return ""
+	}
+	if _, err := fmt.Sscanf(b, "#%02x%02x%02x", &rb, &gb, &bb); err != nil || len(b) != 7 {
+		return ""
+	}
+	mix := func(x, y int) int { return int(math.Round(f*float64(x) + (1-f)*float64(y))) }
+	return fmt.Sprintf("#%02x%02x%02x", mix(ra, rb), mix(ga, gb), mix(ba, bb))
+}
+
 // apply: on the program's goroutine only (Update), as View reads them
-func (p palette) apply() { accent, band, bandCap = p.accent, p.band, p.bandCap }
+func (p palette) apply() { accent, band, bandCap, prompt = p.accent, p.band, p.bandCap, p.prompt }
 
 func init() { loadPalette().apply() }
 

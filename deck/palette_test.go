@@ -28,8 +28,8 @@ func TestPaletteSwitch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("light.json", `{"accent": "#28579e", "band": "#b4bdc5", "bg": "#f1e9d6"}`)
-	write("dark.json", `{"accent": "#6ba6f0", "band": "#303f52", "bg": "#17140f"}`)
+	write("light.json", `{"accent": "#28579e", "band": "#b4bdc5", "bg": "#f1e9d6", "prompt": "#e5ddc9"}`)
+	write("dark.json", `{"accent": "#6ba6f0", "band": "#303f52", "bg": "#17140f", "fg": "#d0cbc2"}`)
 
 	link("light")
 	light := loadPalette()
@@ -46,9 +46,17 @@ func TestPaletteSwitch(t *testing.T) {
 		t.Errorf("the band's title %v, not in the accent", got)
 	}
 
+	if got := light.prompt.GetBackground(); got != lipgloss.Color("#e5ddc9") {
+		t.Errorf("light prompt %v", got)
+	}
+	// A theme from before its prompt's color: blended from its own
+	if got := dark.prompt.GetBackground(); got != lipgloss.Color("#201d18") {
+		t.Errorf("dark prompt %v, not blended", got)
+	}
+
 	// No theme: the fallback, no panic
 	_ = os.Remove(filepath.Join(dir, "theme.json"))
-	if p := loadPalette(); !p.band.GetReverse() {
+	if p := loadPalette(); !p.band.GetReverse() || !p.prompt.GetBold() {
 		t.Error("no fallback without a theme")
 	}
 }
