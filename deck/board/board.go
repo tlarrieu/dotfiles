@@ -584,7 +584,7 @@ func (b *builder) mine(rec source.Record) {
 		if h.ahead > 0 && stage != StDeploying && stage != StDeployed {
 			r.Push = &Push{h.clone, h.branch, h.upstream, h.ahead}
 		}
-		r.Title = branchTicket(h.branch) + " — " + r.Title
+		r.Author = branchTicket(h.branch) // where a review's author shows
 		r.Main = b.onMain(r.Dir)
 		r.Pinned = r.Main
 	}
