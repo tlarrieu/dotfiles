@@ -34,10 +34,15 @@ linear_issue() {
 }
 
 # The commit a new piece of work starts from: <clone>'s default branch, as
-# on origin now (fetched first)
+# on origin now (fetched first, that branch alone: a monorepo has thousands;
+# a minute at most, never prompting)
 # Usage: git_fresh_default <clone>
 git_fresh_default() {
-  git -C "$1" fetch --quiet origin || return 1
-  git -C "$1" remote set-head origin --auto >/dev/null 2>&1
-  git -C "$1" rev-parse --verify --quiet 'origin/HEAD^{commit}'
+  local head
+  head=$(git -C "$1" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null) || {
+    git -C "$1" remote set-head origin --auto >/dev/null 2>&1
+    head=$(git -C "$1" symbolic-ref --quiet --short refs/remotes/origin/HEAD) || return 1
+  }
+  GIT_TERMINAL_PROMPT=0 timeout 60 git -C "$1" fetch --quiet origin "${head#origin/}" </dev/null || return 1
+  git -C "$1" rev-parse --verify --quiet "refs/remotes/$head^{commit}"
 }

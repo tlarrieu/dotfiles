@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -355,15 +356,50 @@ func (m *model) spawnOnTicket(r *board.Row, prompt string) tea.Cmd {
 	m.spawnFor(r)
 	env := []string{"AGENT_DIR=" + home, "AGENT_PR=" + board.TicketKey(r.Ticket.ID),
 		"AGENT_CONTEXT=" + ticketContext(r, m.tickets[r.Ticket.ID])}
-	sh, run := m.sh, m.run
-	return m.work("Fetching origin", func() tea.Msg {
+	// Not deck's one job at a time (see work): its egg tells it's on its
+	// way, other keys keep working meanwhile
+	m.say("%s: fetching origin, then an agent on it", r.Ticket.ID)
+	sh, id, key, asked := m.sh, r.Ticket.ID, r.Key, m.now
+	return func() tea.Msg {
+		unlock := lockClone(home)
 		at, err := sh("git_fresh_default", home)
+		unlock()
 		if err != nil {
-			return doneMsg{note: "Could not fetch origin: " + firstLine(err.Error()), failed: true}
+			return spawnMsg{key: key, at: asked, note: id + ": could not fetch origin: " + firstLine(err.Error())}
 		}
-		run(append(env, "AGENT_AT="+at), "agent-spawn", prompt)
-		return doneMsg{note: "An agent on " + r.Ticket.ID}
-	})
+		return spawnMsg{key: key, at: asked, env: append(env, "AGENT_AT="+at), prompt: prompt, note: "An agent on " + id}
+	}
+}
+
+// spawnMsg: an agent to spawn for the row key, as asked at at, its clone
+// fetched (prompt ""): failed, why
+type spawnMsg struct {
+	key          string
+	at           time.Time
+	env          []string
+	prompt, note string
+}
+
+func (m *model) gotSpawn(msg spawnMsg) {
+	if msg.prompt == "" {
+		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) {
+			delete(m.spawns, msg.key) // none coming
+		}
+		m.warn("%s", msg.note)
+		return
+	}
+	m.run(msg.env, "agent-spawn", msg.prompt)
+	m.say("%s", msg.note)
+}
+
+// lockClone: one fetch at a time in a clone (git locks its refs: two at
+// once, one fails), returning its unlock
+var clones sync.Map
+
+func lockClone(dir string) func() {
+	mu, _ := clones.LoadOrStore(dir, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	return mu.(*sync.Mutex).Unlock
 }
 
 // startTicket (f, on a ticket): an agent starting it; the one on it

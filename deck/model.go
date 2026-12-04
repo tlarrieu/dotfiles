@@ -304,6 +304,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotIssue(msg)
 	case ticketMsg:
 		m.gotTicket(msg)
+	case spawnMsg:
+		m.gotSpawn(msg)
 	case imageMsg:
 		if m.ask != nil {
 			m.ask.addImage(msg.path)

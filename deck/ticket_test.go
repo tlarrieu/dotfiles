@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -94,8 +96,8 @@ func TestTicketKeys(t *testing.T) {
 	s.replies["git"] = "!not a repository"
 	s.replies["git_fresh_default"] = "!could not fetch"
 	press(m, "f")
-	if len(s.ran) > 0 || !strings.Contains(m.note, "Could not fetch origin") {
-		t.Errorf("f, offline: ran %q, said %q", s.ran, m.note)
+	if len(s.ran) > 0 || !strings.Contains(m.note, "could not fetch origin") || m.eggFor(m.selected()) == eggSpawning {
+		t.Errorf("f, offline: ran %q, said %q, egg %v", s.ran, m.note, m.eggFor(m.selected()))
 	}
 	s.replies["git_fresh_default"] = "abc123"
 	press(m, "f")
@@ -135,5 +137,28 @@ func TestShippedTicket(t *testing.T) {
 	view := ansi.Strip(m.View())
 	if !strings.Contains(view, "all its pull requests merged: done?") || !strings.Contains(view, gMerged) {
 		t.Errorf("not marked shipped:\n%s", view)
+	}
+}
+
+// Fetching origin for a ticket's agent: other keys keep working meanwhile
+// (not deck's one job at a time)
+func TestTicketSpawnNotBlocking(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "linear:INV-31")
+	m.selected().Home = t.TempDir()
+	s.replies["git"] = "!not a repository"
+	s.replies["git_fresh_default"] = "abc123"
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f")}) // its fetch not run yet
+	if m.working != "" || cmd == nil {
+		t.Fatalf("working %q", m.working)
+	}
+	pickKey(t, m, "agent:1")
+	press(m, "enter")
+	if s.last(s.ran) != "agent-jump 1" {
+		t.Errorf("blocked: ran %q", s.ran)
+	}
+	drain(m, cmd)
+	if !strings.Contains(s.last(s.ran), "AGENT_AT=abc123 agent-spawn Start the Linear ticket INV-31") {
+		t.Errorf("not spawned: %q", s.ran)
 	}
 }
