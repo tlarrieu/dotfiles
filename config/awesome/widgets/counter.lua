@@ -29,7 +29,7 @@ local scripts = os.getenv('HOME') .. '/scripts'
 ---@field service? string What the tracker asks, as in "Could not reach <service>" (GitHub)
 ---@field describe fun(count: integer): string A refresh's notification text
 ---@field render fun(records: Record[], colors: table): CounterView
----@field poll? { idle: integer, busy?: integer } Seconds between refreshes (none: another counter polls the tracker)
+---@field poll? { idle: integer, busy?: integer } Seconds between refreshes (none: another counter polls the tracker), paused while it isn't set up (exit 2)
 ---@field quiet_when_unwatched? boolean Hide rather than show a red ! when the tracker has no repository to watch
 
 local M = {}
@@ -89,7 +89,9 @@ M.make = function(options)
     separator.markup = ('<span color="%s">•</span>'):format(colors.fg.dimmer)
 
     -- No repository to watch (exit 2): say so, rather than look all clear
+    -- Nor polling it meanwhile: the --cached reloads tell once it's set up
     if code == 2 then
+      if poller and poller.started then poller:stop() end
       widget.visible = not options.quiet_when_unwatched
       paint(colors.red.base, '!')
       tooltip.text = complaint(err)
@@ -99,6 +101,7 @@ M.make = function(options)
     end
     if complaining then tooltip:remove_from_object(label) end
     complaining = false
+    if poller and not poller.started then poller:start() end
 
     local view = options.render(records.parse(out), colors)
     paint(view.color, tostring(view.count))
