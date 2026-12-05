@@ -289,7 +289,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 	}
 	if session := p.session; session != "" {
 		if p.busy != "" {
-			m.warn("The agent is %s: your prompt not sent (enter: jump to it)", p.busy)
+			m.warn("The agent is %s (enter: jump to it)", p.busy)
 			return nil
 		}
 		on := ""
