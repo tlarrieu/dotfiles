@@ -572,49 +572,53 @@ func agentRank(state string) int {
 }
 
 // related: in the agents' view, what r's agent works on, but r itself:
-// its pull request (the nearest above it, else the first listed of those
-// its Sentry issue or Linear ticket names), then the tickets and the
-// issues on it or on r (above r, else under it, or under the pull request)
+// the row r's a checkout of (a pull request, a ticket, an issue), else r;
+// its pull request (the nearest above it, a sub-issue's parent ticket not
+// followed: its own work; else the first listed of those its issue or
+// ticket names); then the tickets and issues under either, sub-issues
+// left out (the parent's, its own)
 func (m *model) related(r *board.Row) []*board.Row {
+	owner := r
+	if r.Child && r.Parent != nil && r.Number == 0 && r.Issue == nil && r.Ticket == nil {
+		owner = r.Parent
+	}
 	var pr *board.Row
-	anchors := map[*board.Row]bool{}
-	for p := r; p != nil; p = p.Parent {
-		anchors[p] = true
-		if pr == nil && p.Number != 0 {
+	for p := owner; p != nil && pr == nil; p = p.Parent {
+		if p.Number != 0 {
 			pr = p
+		}
+		if p.Ticket != nil && p.Parent != nil && p.Parent.Ticket != nil {
+			break
 		}
 	}
 	if pr == nil {
 		var refs []string
-		if r.Issue != nil {
-			refs = r.Issue.PRs
+		if owner.Issue != nil {
+			refs = owner.Issue.PRs
 		}
-		if r.Ticket != nil {
-			for ref := range r.Ticket.PRs {
+		if owner.Ticket != nil {
+			for ref := range owner.Ticket.PRs {
 				refs = append(refs, ref)
 			}
 			sort.Strings(refs)
 		}
 		for _, ref := range refs {
 			for _, x := range m.rows {
-				if x.Key == "pr:"+ref {
+				if pr == nil && x.Key == "pr:"+ref {
 					pr = x
 				}
-			}
-			if pr != nil {
-				break
 			}
 		}
 	}
 	var out, tickets, issues []*board.Row
-	if pr != nil {
-		anchors[pr] = true
-		if pr != r {
-			out = append(out, pr)
+	for _, x := range []*board.Row{pr, owner} {
+		if x != nil && x != r && (len(out) == 0 || out[0] != x) {
+			out = append(out, x)
 		}
 	}
 	for _, x := range m.rows {
-		if x == r || (x.Issue == nil && x.Ticket == nil) || !(anchors[x] || anchors[x.Parent]) {
+		under := x.Parent != nil && (x.Parent == owner || x.Parent == pr)
+		if x == r || x == owner || (x.Issue == nil && x.Ticket == nil) || !under || x.Parent.Ticket != nil {
 			continue
 		}
 		if x.Ticket != nil {

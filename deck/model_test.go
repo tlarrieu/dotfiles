@@ -889,6 +889,23 @@ func TestAgentsRelated(t *testing.T) {
 	if got := labels("sentry:101"); got != "pr:acme/api#4127 linear:INV-12" {
 		t.Errorf("an issue naming its pull request: %q", got)
 	}
+	// A sub-issue's agent: not its parent ticket, nor the parent's other
+	// sub-issues; the parent's agent: not its sub-issues
+	if got := labels("linear:INV-29"); got != "" {
+		t.Errorf("a sub-issue's agent: %q", got)
+	}
+	if got := labels("linear:INV-28"); got != "" {
+		t.Errorf("a ticket's agent, its sub-issues: %q", got)
+	}
+	// A checkout of a sub-issue, its agent's: the sub-issue alone
+	for _, x := range m.rows {
+		if x.Key == "linear:INV-29" {
+			m.rows = append(m.rows, &board.Row{Key: "place:29", Child: true, Parent: x, Project: "api-5", Agent: "idle"})
+		}
+	}
+	if got := labels("place:29"); got != "linear:INV-29" {
+		t.Errorf("a sub-issue's checkout's agent: %q", got)
+	}
 }
 
 // A long prompt, a word longer than the room left on its line (a path):
