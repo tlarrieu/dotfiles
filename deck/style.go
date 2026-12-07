@@ -86,7 +86,7 @@ func countGlyph(n int) string {
 const (
 	gDeck     = "󰀱" // md anchor: the stages'
 	gAgents   = "󱙺" // md robot outline
-	gProjects = "" // oct project
+	gProjects = "" // U+EABE (codicons)
 )
 
 // The projects' view's: a team's board's section, before its name; a

@@ -62,7 +62,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gInbox", gInbox, 0xEB09},
 		{"gDeck", gDeck, 0xF0031},
 		{"gAgents", gAgents, 0xF167A},
-		{"gProjects", gProjects, 0xF502},
+		{"gProjects", gProjects, 0xEABE},
 		{"gTeam", gTeam, 0xF0849},
 		{"gAssignee", gAssignee, 0xF0009},
 		{"gLabel", gLabel, 0xF04F9},
