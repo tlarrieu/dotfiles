@@ -80,7 +80,6 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gNoPriority", gNoPriority, 0xF0374},
 		{"gDue", gDue, 0xF00F0},
 		{"gProject", gProject, 0xF0256},
-		{"gSubs", gSubs, 0xF0645},
 		{"gProgress", gProgress, 0xF0995},
 		{"gCapLeft", gCapLeft, 0xE0B6},
 		{"gCapRight", gCapRight, 0xE0B4},

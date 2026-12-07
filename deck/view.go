@@ -452,12 +452,9 @@ func indicators(r *board.Row, fade bool, e egg) string {
 	if t := r.Ticket; t != nil && !t.Due.IsZero() {
 		out = append(out, paint(dueStyle(t.Due, time.Now(), dim), gDue+" "+t.Due.Format("Jan 2")))
 	}
-	// A ticket's sub-issues: mine open (under it), then how many are done
-	// of all
+	// A ticket's sub-issues: how many are done of all (mine open: its
+	// Ticket tab tells)
 	if t := r.Ticket; t != nil && t.Subs > 0 {
-		if t.Mine > 0 {
-			out = append(out, paint(dim, fmt.Sprintf("%s %d", gSubs, t.Mine)))
-		}
 		s := dim
 		if t.Done == t.Subs {
 			s = green
