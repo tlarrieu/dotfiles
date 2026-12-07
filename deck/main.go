@@ -48,6 +48,7 @@ func main() {
 		rows, st := board.Load()
 		m = newModel(rows, st, *filter)
 		m.unspawned = m.readUnspawned()
+		m.labelsDir = labelsDir()
 	}
 
 	switch {

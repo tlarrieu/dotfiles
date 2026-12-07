@@ -113,6 +113,14 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyDown}
 		case "ctrl+t":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlT}
+		case "left":
+			msg = tea.KeyMsg{Type: tea.KeyLeft}
+		case "right":
+			msg = tea.KeyMsg{Type: tea.KeyRight}
+		case "ctrl+n":
+			msg = tea.KeyMsg{Type: tea.KeyCtrlN}
+		case "ctrl+p":
+			msg = tea.KeyMsg{Type: tea.KeyCtrlP}
 		default:
 			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 		}
@@ -156,7 +164,7 @@ func TestFlow(t *testing.T) {
 	m, s := demoModel(t)
 
 	pickKey(t, m, "pr:acme/api#4127")
-	press(m, "tab", "l") // #4127, details, Checks
+	press(m, "tab", "ctrl+n") // #4127, details, Checks
 	if !strings.Contains(m.View(), "spec/models/invoice_spec.rb:88") {
 		t.Fatal("checks not shown")
 	}
@@ -459,9 +467,9 @@ func TestAgentTab(t *testing.T) {
 	if v := m.View(); m.shownTab() != tabChecks || strings.Contains(v, "line 39") || !strings.Contains(v, "No pull request") {
 		t.Fatalf("an Agent tab on a row without an agent:\n%s", v)
 	}
-	press(m, "h") // past the hidden Agent tab: Files
+	press(m, "ctrl+p") // past the hidden Agent tab: Files
 	if m.shownTab() != tabFiles {
-		t.Fatalf("h: tab %d, want Files", m.shownTab())
+		t.Fatalf("ctrl+p: tab %d, want Files", m.shownTab())
 	}
 	press(m, "1") // the Agent tab chosen: back on its row, shown
 	pick(t, m, "api")
@@ -530,25 +538,41 @@ func TestStopAgent(t *testing.T) {
 	}
 }
 
-// ctrl+n/p move between rows, ctrl+d/u scroll the details (as J/K)
+// ctrl+n/p step the details' tabs (hidden: nothing, the row kept; h, l:
+// nothing either), ctrl+d/u scroll the details (as J/K)
 func TestCtrlNavigation(t *testing.T) {
 	m, _ := demoModel(t)
 	ctrl := func(k tea.KeyType) { _, cmd := m.Update(tea.KeyMsg{Type: k}); drain(m, cmd) }
 	ctrl(tea.KeyCtrlN)
 	ctrl(tea.KeyCtrlN)
-	ctrl(tea.KeyCtrlP)
-	if m.cursor != 1 {
-		t.Fatalf("cursor %d, want 1", m.cursor)
+	if m.cursor != 0 || m.detailOpen {
+		t.Fatalf("ctrl+n, hidden: cursor %d, open %v", m.cursor, m.detailOpen)
 	}
+	pickKey(t, m, "pr:acme/api#4127")
+	press(m, "tab")
+	tab := m.shownTab()
+	press(m, "h", "l", "left", "right")
+	if m.shownTab() != tab {
+		t.Fatalf("h, l: tab %d, was %d", m.shownTab(), tab)
+	}
+	press(m, "ctrl+n")
+	if m.shownTab() == tab {
+		t.Fatal("ctrl+n: the same tab")
+	}
+	press(m, "ctrl+p")
+	if m.shownTab() != tab {
+		t.Fatalf("ctrl+p: tab %d, want %d", m.shownTab(), tab)
+	}
+	press(m, "tab")
 	at := pickKey(t, m, "agent:1") // api: an agent on it, its Agent tab shown
-	press(m, "tab", "l")           // Checks: from the top
+	press(m, "tab", "ctrl+n")      // Checks: from the top
 	ctrl(tea.KeyCtrlD)
 	ctrl(tea.KeyCtrlD)
 	ctrl(tea.KeyCtrlU)
 	if m.scroll != 1 || m.cursor != at {
 		t.Fatalf("scroll %d, cursor %d", m.scroll, m.cursor)
 	}
-	press(m, "h") // Agent: from its end
+	press(m, "ctrl+p") // Agent: from its end
 	ctrl(tea.KeyCtrlU)
 	if m.scroll != 1 {
 		t.Fatalf("agent tab scroll %d", m.scroll)
@@ -1089,12 +1113,24 @@ func TestAssignTicket(t *testing.T) {
 	if s.last(s.called) != `linear_save INV-33 {"assignee":null}` || m.selected().Ticket.Assignee != "" || !m.selected().Italic {
 		t.Errorf("not unassigned: %q %+v", s.called, m.selected().Ticket)
 	}
-	// Elsewhere, space does nothing of the sort
+	// In the stages' view too: a ticket of mine to no one, under its work
+	// still
 	press(m, "p")
+	pickKey(t, m, "linear:INV-12")
+	parent := m.selected().Parent
+	press(m, " ")
+	if s.last(s.called) != `linear_save INV-12 {"assignee":null}` {
+		t.Fatalf("space in the stages' view: %q", s.called)
+	}
+	if r := m.selected(); r.Key != "linear:INV-12" || r.Parent != parent || !r.Italic {
+		t.Errorf("not on its row, where it was: %+v", r)
+	}
+	// A pull request's row: nothing of the sort
+	pickKey(t, m, "pr:acme/api#4127")
 	n := len(s.called)
 	press(m, " ")
 	if len(s.called) != n {
-		t.Errorf("space in the stages' view: %q", s.called)
+		t.Errorf("space on a pull request: %q", s.called)
 	}
 }
 
@@ -1113,13 +1149,20 @@ func TestLabelTicket(t *testing.T) {
 		t.Errorf("not its team's labels: %q", s.called)
 	}
 	frame := ansi.Strip(m.View())
-	if !strings.Contains(frame, gChecked+" Backend") || !strings.Contains(frame, gUnchecked+" Bug") {
+	if !strings.Contains(frame, gChecked+" Backend") || !strings.Contains(frame, gChecked+" Feature") {
 		t.Errorf("its labels not checked:\n%s", frame)
+	}
+	// Those no ticket of its team's has: found typing only
+	if strings.Contains(frame, "Bug") || !strings.Contains(frame, "type to find 2 others") {
+		t.Errorf("unused labels listed:\n%s", frame)
 	}
 	// Feature off (checked first: it's second), Frontend on (filtered to)
 	press(m, "down", " ")
 	for _, k := range "front" {
 		press(m, string(k))
+	}
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" Frontend") {
+		t.Errorf("not found typing:\n%s", frame)
 	}
 	press(m, " ", "enter")
 	if s.last(s.called) != `linear_save INV-33 {"addLabels":["Frontend"],"removeLabels":["Feature"]}` {
@@ -1128,21 +1171,60 @@ func TestLabelTicket(t *testing.T) {
 	if got := strings.Join(m.selected().Ticket.Labels, ","); got != "Backend,Frontend" {
 		t.Errorf("on its row: %q", got)
 	}
-	// Nothing changed: nothing saved
+	// Nothing changed: nothing saved (its labels not read again)
 	n := len(s.called)
 	press(m, "l", "enter")
-	if len(s.called) != n+1 || m.picker != nil {
-		t.Errorf("saved with nothing changed: %q", s.called)
+	if len(s.called) != n || m.picker != nil {
+		t.Errorf("saved with nothing changed, or read again: %q", s.called)
 	}
 }
 
-// m: another project of mine to pick, or none (its team's board); the row
+// A team's labels, kept on disk: the picker at once, a run later; older
+// than labelsFresh, read again behind it, kept anew
+func TestLabelsKept(t *testing.T) {
+	dir := t.TempDir()
+	m, s := demoModel(t)
+	m.labelsDir = dir
+	s.replies["linear_labels"] = "Backend\nFeature\n"
+	press(m, "p")
+	pickKey(t, m, "space:INV-33")
+	press(m, "l", "esc")
+	if data, _ := os.ReadFile(filepath.Join(dir, "Invoicing")); string(data) != "Backend\nFeature\n" {
+		t.Fatalf("not kept: %q", data)
+	}
+	m, s = demoModel(t)
+	m.labelsDir = dir
+	press(m, "p")
+	pickKey(t, m, "space:INV-33")
+	press(m, "l")
+	if m.picker == nil || len(s.called) != 0 {
+		t.Fatalf("not from the disk: %q %v", s.called, m.picker)
+	}
+	press(m, "esc")
+	old := time.Now().Add(-2 * labelsFresh)
+	_ = os.Chtimes(filepath.Join(dir, "Invoicing"), old, old)
+	m, s = demoModel(t)
+	m.labelsDir = dir
+	s.replies["linear_labels"] = "Backend\nBug\nFeature\n"
+	press(m, "p")
+	pickKey(t, m, "space:INV-33")
+	press(m, "l")
+	if m.picker == nil || m.working != "" {
+		t.Fatalf("no picker at once, the labels kept old: %q", m.note)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "Invoicing")); s.last(s.called) != "linear_labels Invoicing" ||
+		string(data) != "Backend\nBug\nFeature\n" {
+		t.Errorf("not read again, kept: %q %q", s.called, data)
+	}
+}
+
+// P: another project of mine to pick, or none (its team's board); the row
 // moves there at once
 func TestMoveTicket(t *testing.T) {
 	m, s := demoModel(t)
 	press(m, "p")
 	pickKey(t, m, "space:INV-33")
-	press(m, "m")
+	press(m, "P")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
@@ -1157,9 +1239,21 @@ func TestMoveTicket(t *testing.T) {
 	if r := m.selected(); r.Key != "space:INV-33" || r.Space != "project:p2" {
 		t.Errorf("not in Credit notes: %+v", r)
 	}
-	press(m, "m", "down", "enter")
+	press(m, "P", "down", "enter")
 	if s.last(s.called) != `linear_save INV-33 {"project":null}` || m.selected().Space != "team:t1" {
 		t.Errorf("not on its team's board: %q %q", s.called, m.selected().Space)
+	}
+	// In the stages' view: its project named in the title, not to pick
+	press(m, "p")
+	pickKey(t, m, "linear:INV-12")
+	press(m, "P")
+	if m.picker == nil {
+		t.Fatalf("no picker in the stages' view: %q", m.note)
+	}
+	frame = ansi.Strip(m.View())
+	if !strings.Contains(frame, "INV-12: move it from E-invoicing to") || strings.Contains(frame, gCursorOff+" E-invoicing") ||
+		strings.Contains(frame, gCursor+" E-invoicing") {
+		t.Errorf("its own project to pick:\n%s", frame)
 	}
 }
 
@@ -1222,5 +1316,40 @@ func TestProjectsRefresh(t *testing.T) {
 	press(m, "p", "p")
 	if len(s.reran) != n {
 		t.Errorf("asked again at once: %q", s.reran)
+	}
+}
+
+// At start: each team's labels read behind, unless kept and holding
+func TestWarmLabels(t *testing.T) {
+	dir := t.TempDir()
+	m, s := demoModel(t)
+	m.labelsDir = dir
+	s.replies["linear_labels"] = "Backend\nFeature\n"
+	drain(m, m.Init())
+	if data, _ := os.ReadFile(filepath.Join(dir, "Invoicing")); s.last(s.called) != "linear_labels Invoicing" ||
+		string(data) != "Backend\nFeature\n" {
+		t.Fatalf("not read at start: %q %q", s.called, data)
+	}
+	m, s = demoModel(t)
+	m.labelsDir = dir
+	drain(m, m.Init())
+	if len(s.called) != 0 {
+		t.Errorf("read again, kept: %q", s.called)
+	}
+}
+
+// The details shown by tab alone: l, right, a tab's number, nothing hidden
+func TestOnlyTabShowsDetails(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	for _, k := range []string{"l", "right", "1", "2", "3", "4"} {
+		press(m, k)
+		if m.detailOpen {
+			t.Fatalf("%s: the details shown", k)
+		}
+	}
+	press(m, "tab", "2")
+	if !m.detailOpen || m.tab != 1 {
+		t.Errorf("tab, 2: open %v, tab %d", m.detailOpen, m.tab)
 	}
 }

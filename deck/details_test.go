@@ -50,7 +50,7 @@ func TestFetchDetails(t *testing.T) {
 	if strings.Contains(strings.Join(s.called, "|"), "github_pr_details") {
 		t.Fatal("fetched for the Agent tab")
 	}
-	press(m, "l") // Checks
+	press(m, "ctrl+n") // Checks
 	if s.last(s.called) != "github_pr_details acme/api 4133" {
 		t.Fatalf("called %q", s.called)
 	}
@@ -63,12 +63,12 @@ func TestFetchDetails(t *testing.T) {
 	if strings.Index(v, "rspec") > strings.Index(v, "lint") {
 		t.Error("failing check not first")
 	}
-	press(m, "l") // Threads: no fetch again
+	press(m, "ctrl+n") // Threads: no fetch again
 	calls := len(s.called)
 	if v := m.View(); !strings.Contains(v, "…") && !strings.Contains(v, "b.rb:12") || !strings.Contains(v, "2 replies") {
 		t.Errorf("thread not shown:\n%s", v)
 	}
-	press(m, "l") // Files
+	press(m, "ctrl+n") // Files
 	if v := m.View(); !strings.Contains(v, "3 more, on GitHub") {
 		t.Error("files past those fetched not told")
 	}
@@ -103,10 +103,10 @@ func TestDemoDetails(t *testing.T) {
 	}
 	press(m, "tab")
 	for range m.visible {
-		press(m, "l") // Checks
-		press(m, "l") // Threads
-		press(m, "h")
-		press(m, "h")
+		press(m, "ctrl+n") // Checks
+		press(m, "ctrl+n") // Threads
+		press(m, "ctrl+p")
+		press(m, "ctrl+p")
 		press(m, "j")
 	}
 	if len(s.called) > 0 {
@@ -132,8 +132,8 @@ func TestChildDetails(t *testing.T) {
 	m, _ = demoModel(t)
 	pick(t, m, "#4127")
 	press(m, "tab")
-	press(m, "l")
-	press(m, "l") // Threads
+	press(m, "ctrl+n")
+	press(m, "ctrl+n") // Threads
 	if v := m.View(); !strings.Contains(v, "1 reply") || strings.Contains(v, "1 replies") {
 		t.Errorf("one reply, not so told:\n%s", v)
 	}

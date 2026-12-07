@@ -130,16 +130,16 @@ func TestIssueAgent(t *testing.T) {
 	if len(s.ran) != 1 || !strings.Contains(m.note, "already") {
 		t.Errorf("f: ran %q, said %q", s.ran, m.note)
 	}
-	press(m, "1")
+	press(m, "tab", "1")
 	view := ansi.Strip(m.View())
 	if !strings.Contains(view, "Agent") || !strings.Contains(view, "Investigate the Sentry issue API-3F2") {
 		t.Errorf("no Agent tab:\n%s", view)
 	}
-	press(m, "l")
+	press(m, "ctrl+n")
 	if view := ansi.Strip(m.View()); !strings.Contains(view, "app/models/money.rb:31") {
 		t.Errorf("l: no Issue tab:\n%s", view)
 	}
-	press(m, "l")
+	press(m, "ctrl+n")
 	if m.shownTab() != tabAgent {
 		t.Errorf("l again: tab %d", m.shownTab())
 	}
@@ -156,7 +156,7 @@ func TestIssueAgentTabNoFetch(t *testing.T) {
 	if strings.Contains(strings.Join(s.called, "\n"), "sentry_issue_event") {
 		t.Errorf("fetched under its Agent tab: %q", s.called)
 	}
-	press(m, "l")
+	press(m, "ctrl+n")
 	if !strings.Contains(strings.Join(s.called, "\n"), "sentry_issue_event 101") {
 		t.Errorf("not fetched once its Issue tab shows: %q", s.called)
 	}

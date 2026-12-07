@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/cursor"
@@ -13,7 +14,7 @@ import (
 // the item, any case). One item (enter: it), or several (multi: space,
 // tab toggle the one under the cursor; enter: those checked). esc cancels
 type picker struct {
-	title  string
+	title  string // styled
 	items  []pickItem
 	multi  bool
 	filter textinput.Model
@@ -26,6 +27,7 @@ type pickItem struct {
 	value   string // what it stands for (an id), else its label
 	note    string // dimmed after it
 	checked bool
+	rare    bool // shown only once something's typed (or checked)
 }
 
 func newPicker(title string, items []pickItem, multi bool, onDone func([]pickItem) tea.Cmd) *picker {
@@ -38,7 +40,7 @@ func newPicker(title string, items []pickItem, multi bool, onDone func([]pickIte
 }
 
 // shown: the items matching the filter, in order (the checked first, in a
-// multi picker's)
+// multi picker's); the rare ones only filtered
 func (p *picker) shown() []int {
 	words := strings.Fields(lower(p.filter.Value()))
 	var checked, rest []int
@@ -54,11 +56,23 @@ func (p *picker) shown() []int {
 		case !ok:
 		case p.multi && it.checked:
 			checked = append(checked, i)
+		case it.rare && len(words) == 0:
 		default:
 			rest = append(rest, i)
 		}
 	}
 	return append(checked, rest...)
+}
+
+// rare: how many rare items are out of sight, nothing typed
+func (p *picker) rare() int {
+	n := 0
+	for _, it := range p.items {
+		if it.rare && !(p.multi && it.checked) {
+			n++
+		}
+	}
+	return n
 }
 
 func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
@@ -114,7 +128,7 @@ func (m *model) viewPicker(width int) string {
 	if value == "" {
 		value = dim.Render("type to filter")
 	}
-	lines := []string{bold.Render(p.title), "", accent.Render("› ") + value, ""}
+	lines := []string{p.title, "", accent.Render("› ") + value, ""}
 	shown := p.shown()
 	if len(shown) == 0 {
 		lines = append(lines, dim.Render("  Nothing matches"))
@@ -140,7 +154,10 @@ func (m *model) viewPicker(width int) string {
 		lines = append(lines, line)
 	}
 	if more := len(shown) - min(len(shown), from+10); more > 0 {
-		lines = append(lines, dim.Render("  "+plural(more, "more")+" below"))
+		lines = append(lines, dim.Render(fmt.Sprintf("  %d more below", more)))
+	}
+	if rare := p.rare(); rare > 0 && p.filter.Value() == "" {
+		lines = append(lines, dim.Render("  type to find "+plural(rare, "other")))
 	}
 	keys := "enter: pick  ↓/↑: move  esc: cancel"
 	if p.multi {

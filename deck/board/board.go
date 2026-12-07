@@ -27,7 +27,7 @@ const (
 	Mine                 // nothing on GitHub yet: agents, local work
 	Iterate              // mine, a pull request open
 	Review
-	Shipping // mine, queued, deploying or deployed
+	Shipping // mine, auto-merging and approved, queued, deploying or deployed
 	Projects // the projects' view's: my Linear projects' tickets, my teams' boards' (see projects.go)
 )
 
@@ -648,6 +648,12 @@ func (b *builder) mine(rec source.Record) {
 	}
 	agent := b.agentOn(pr, r)
 	r.NeedsMe = needsMe(agent, reasons...)
+	// Auto-merging, approved, nothing in its way nor to push: it'll join the
+	// queue on its own, its checks done
+	if stage == StAuto && rec.Get("review") == "APPROVED" && rec.Get("team_approved") != "no" &&
+		rec.Get("teams") != "no" && len(reasons) == 0 && r.Push == nil {
+		r.Group = Shipping
+	}
 	tag := ":open"
 	if stage == StQueued || stage == StDeploying || stage == StDeployed {
 		tag = ":" + kind

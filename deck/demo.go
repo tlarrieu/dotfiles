@@ -35,6 +35,9 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	}
 	// A Linear ticket's row, as board makes them
 	ticket := func(t *board.Ticket, updated time.Time, needsMe bool) *board.Row {
+		if !t.Unassigned {
+			t.Assignee = "me" // (as linear-issues lists them)
+		}
 		return &board.Row{Key: board.TicketKey(t.ID), Group: board.Plan, Stage: board.StTicket, Project: t.ID,
 			Title: t.Title, Author: t.ID, CI: board.TicketFace(t), Review: board.PriorityFace(t.Priority), Since: updated,
 			URL: "https://linear.app/acme/issue/" + lower(t.ID), Home: "/c/api", Ticket: t, NeedsMe: needsMe, Faded: !needsMe}

@@ -26,7 +26,7 @@ type Ticket struct {
 	Done, Subs  int               // its sub-issues done (canceled, duplicate ones too), all of them (whoever's)
 	Mine        int               // its sub-issues assigned to me, open (under it, or under the work naming them)
 	Unassigned  bool              // no one's: an open sub-issue of one listed, listed too (see linear-issues)
-	Assignee    string            // linear-projects': me, someone else's name, "" no one
+	Assignee    string            // me, someone else's name (linear-projects'), "" no one
 }
 
 // Shipped: whether all the pull requests attached to t are done with, one
@@ -134,6 +134,9 @@ func (b *builder) tickets() {
 func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
 	t := ticketOf(rec)
 	t.Mine, t.Unassigned = mine, rec.Get("assignee") == "none"
+	if !t.Unassigned {
+		t.Assignee = "me" // (linear-issues': mine, else no one's)
+	}
 	if d, n, ok := strings.Cut(rec.Get("subs"), "/"); ok {
 		t.Done, t.Subs = num(d), num(n)
 	}

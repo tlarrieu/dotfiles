@@ -56,6 +56,10 @@ type model struct {
 	// The projects' view's changes saved, shown on their rows until
 	// linear-projects lists them (see setRows): by row key
 	edits map[string]func(*board.Row)
+	// Each team's labels, as linear_labels lists them, and when (see
+	// spaces.go); kept in labelsDir too ("": not kept, as in tests)
+	labelsOf  map[string]teamLabels
+	labelsDir string
 	// When the projects' view last asked linear-projects (see enterProjects)
 	spacesAsked time.Time
 
@@ -130,7 +134,7 @@ func itoa(n int) string        { return strconv.Itoa(n) }
 func lower(s string) string    { return strings.ToLower(s) }
 func dirExists(d string) bool  { st, err := os.Stat(d); return err == nil && st.IsDir() }
 func clock() tea.Cmd           { return tea.Tick(time.Second, func(t time.Time) tea.Msg { return clockMsg(t) }) }
-func (m *model) Init() tea.Cmd { return clock() }
+func (m *model) Init() tea.Cmd { return tea.Batch(clock(), m.warmLabels()) }
 
 func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	f := textinput.New()
@@ -606,15 +610,15 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 
-	// The projects' view's, on its ticket: space (un)assigns me, l its
-	// labels, m its project
-	if r := m.selected(); m.mode == projectsMode && r != nil && r.Ticket != nil && m.working == "" {
+	// On a ticket (any view): space (un)assigns me, l its labels, P its
+	// project (see spaces.go)
+	if r := m.selected(); r != nil && r.Ticket != nil && m.working == "" {
 		switch k {
 		case " ", "space":
 			return m.assign(r)
 		case "l":
 			return m.labels(r)
-		case "m":
+		case "P":
 			return m.moveTicket(r)
 		}
 	}
@@ -632,9 +636,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.filter.SetValue("")
 			m.refilter()
 		}
-	case "j", "down", "ctrl+n":
+	case "j", "down":
 		m.move(m.cursor + 1)
-	case "k", "up", "ctrl+p":
+	case "k", "up":
 		m.move(m.cursor - 1)
 	case "pgdown": // as ctrl+d, ctrl+u, the details hidden (see halfPage)
 		m.halfPage(1, half)
@@ -670,18 +674,18 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "tab":
 		m.detailOpen = !m.detailOpen
-	case "l", "right":
+	case "ctrl+n": // (the details hidden: shown by tab alone)
 		if m.detailOpen {
 			m.stepTab(1)
-		} else {
-			m.setTab(m.tab)
 		}
-	case "h", "left":
+	case "ctrl+p":
 		if m.detailOpen {
 			m.stepTab(-1)
 		}
 	case "1", "2", "3", "4":
-		m.setTab(int(k[0] - '1'))
+		if m.detailOpen {
+			m.setTab(int(k[0] - '1'))
+		}
 	case "?":
 		m.help = true
 	case "a", "p": // a view, again: the stages'

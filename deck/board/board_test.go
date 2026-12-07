@@ -424,8 +424,8 @@ func TestSubIssues(t *testing.T) {
 	}
 	// No one's: under its parent, in italics, never needing me (in
 	// triage though), not counted as mine
-	if p5 := byKey["linear:P-5"]; p5.Parent != p1 || !p5.Italic || p5.NeedsMe || !p5.Ticket.Unassigned ||
-		!strings.Contains(p5.Search, ":unassigned") {
+	if p5 := byKey["linear:P-5"]; p5.Parent != p1 || !p5.Italic || p5.NeedsMe || !p5.Ticket.Unassigned || p5.Ticket.Assignee != "" ||
+		!strings.Contains(p5.Search, ":unassigned") || byKey["linear:P-1"].Ticket.Assignee != "me" {
 		t.Errorf("no one's: %+v", p5)
 	}
 	if p4 := byKey["linear:P-4"]; p4.Parent != byKey["pr:o/api#10"] {
@@ -566,5 +566,27 @@ func TestSpaces(t *testing.T) {
 	if a2, a3, a5 := byKey["space:A-2"], byKey["space:A-3"], byKey["space:A-5"]; !a2.Faded || a3.Faded || a3.Italic || !a5.Italic ||
 		a2.Ticket.Assignee != "Alice Martin" || strings.Join(a3.Ticket.Labels, ",") != "Bug,Backend" {
 		t.Errorf("assignees: %+v %+v %+v", a2.Ticket, a3.Ticket, a5.Ticket)
+	}
+}
+
+// Auto-merging and approved, its checks running: in Deploy, ahead of the
+// queue; not yet approved, or failing: still Iterate
+func TestAutoApprovedShips(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	in := Inputs{Now: now, Mine: records(mineHeader,
+		tab("other", "o/api", "30", "-", "CHECKS_PENDING", "1", "5", "0", "auto", "u30", "q", "Approved", "-", "PENDING", "APPROVED", "0", "0", "b30", "-", "-", "h", "yes", "yes"),
+		tab("other", "o/api", "31", "-", "REVIEW_REQUIRED", "1", "5", "0", "auto", "u31", "q", "Waiting", "-", "PENDING", "REVIEW_REQUIRED", "0", "0", "b31", "-", "-", "h", "yes", "-"),
+		tab("other", "o/api", "32", "-", "CHECKS_FAILING", "1", "5", "0", "auto", "u32", "q", "Failing", "-", "FAILURE", "APPROVED", "0", "0", "b32", "-", "-", "h", "yes", "yes"),
+		tab("other", "o/api", "33", "-", "CHECKS_PENDING", "1", "5", "0", "auto", "u33", "q", "Elsewhere", "-", "PENDING", "APPROVED", "0", "0", "b33", "-", "-", "h", "yes", "no"),
+		tab("queued", "o/api", "34", "1", "-", "600", "5", "0", "-", "u34", "q", "Queued", "-", "SUCCESS", "APPROVED", "0", "0", "b34", "PENDING", "-", "h", "yes", "yes"),
+	)}
+	rows := Build(in)
+	for n, want := range map[string]Group{"30": Shipping, "31": Iterate, "32": Iterate, "33": Iterate, "34": Shipping} {
+		if g := find(t, rows, "pr:o/api#"+n).Group; g != want {
+			t.Errorf("#%s: group %d, want %d", n, g, want)
+		}
+	}
+	if !strings.Contains(keys(rows), "pr:o/api#30 pr:o/api#34") {
+		t.Errorf("order: %s", keys(rows))
 	}
 }
