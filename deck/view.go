@@ -487,7 +487,8 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		gutter = cyan.Render(gCursorOff + " ")
 	}
 
-	size := "  "
+	// Its size (a pull request's), before its title
+	size := ""
 	if r.Sized {
 		s := board.PrSize(r.Add, r.Del)
 		st := sizeStyles[s]
@@ -498,13 +499,11 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	}
 
 	// A row under a pull request's (a checkout of it, an issue it links):
-	// in from it, its mark where the size is (in the agents' view, on its
-	// own: none, as rows under nothing)
-	linked := r.Child && !m.byAgent
-	if linked {
-		size = paint(dim, m.linkMark(r))
-	} else if r.Child {
-		size = "  "
+	// its mark first, in from it (in the agents' view, on its own: none,
+	// as rows under nothing)
+	link := ""
+	if r.Child && !m.byAgent {
+		link = paint(dim, m.linkMark(r)) + " "
 	}
 	var num string
 	switch {
@@ -522,13 +521,9 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		title = r.Project + " — " + title
 	}
 
-	// The selection's mark, the size, then a pull request's CI and review
-	// (else its project)
-	indent := ""
-	if linked {
-		indent = strings.Repeat(" ", linkIndent)
-	}
-	left := gutter + " " + indent + size + " " + num + " "
+	// The selection's mark, a linked row's, then a pull request's CI and
+	// review (else its project)
+	left := gutter + " " + link + num + " "
 	// The indicators (auto-merge, queue, comments, threads, local work, the
 	// agent) right-aligned, then the time, last: in a column of its own at
 	// the far right
@@ -545,11 +540,11 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if r.Italic {
 		ts = ts.Italic(true)
 	}
-	// My main checkout's pin before the title, the author after it,
-	// dimmed, as long as some title shows
-	pin := ""
+	// The size, then my main checkout's pin before the title, the author
+	// after it, dimmed, as long as some title shows
+	pin := size
 	if r.Main {
-		pin = paint(dim, gMain+" ")
+		pin += paint(dim, gMain+" ")
 	}
 	by := ""
 	if r.Author != "" && titleW-w(pin)-w(r.Author)-3 >= 8 {
@@ -660,10 +655,6 @@ func top(r *board.Row) *board.Row {
 	return r
 }
 
-// linkIndent: how far a linked row (a child, a related line) sits in from
-// its parent's, its link under the parent's first face
-const linkIndent = 3
-
 // relatedLine: a row related's (see related), as a child row, faded: its
 // faces (a pull request's CI and review, an issue's level and substatus,
 // a ticket's state and priority), its number or id, its title
@@ -687,7 +678,7 @@ func (m *model) relatedLine(r *board.Row, last bool, c columns, width int) strin
 	case r.Ticket != nil:
 		id = r.Ticket.ID
 	}
-	left := "  " + " " + strings.Repeat(" ", linkIndent) + paint(dim, map[bool]string{true: gLinkLast, false: gLinkTee}[last]) + " " + pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead) + " "
+	left := "  " + " " + paint(dim, map[bool]string{true: gLinkLast, false: gLinkTee}[last]) + " " + pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead) + " "
 	return left + paint(dim, cut(id+"  "+r.Title, max(width-w(left)-1, 8)))
 }
 

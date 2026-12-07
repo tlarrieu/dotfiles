@@ -693,7 +693,7 @@ func TestTitleInAgentColor(t *testing.T) {
 				t.Errorf("%s: title not in its agent's %s color: %q", r.Label(), r.Agent, line)
 			}
 			seen++
-		case !strings.Contains(line, " "+start):
+		case !strings.Contains(line, " "+start) && !strings.Contains(line, "\x1b[0m"+start): // after its size, unstyled
 			t.Errorf("%s: title styled: %q", r.Label(), line)
 		}
 	}
@@ -974,3 +974,4 @@ func TestLinkTree(t *testing.T) {
 		t.Errorf("a checkout on its own, marked:\n%s", frame)
 	}
 }
+
