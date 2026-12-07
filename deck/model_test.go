@@ -113,6 +113,10 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyDown}
 		case "ctrl+t":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlT}
+		case "pgdown":
+			msg = tea.KeyMsg{Type: tea.KeyPgDown}
+		case "pgup":
+			msg = tea.KeyMsg{Type: tea.KeyPgUp}
 		case "left":
 			msg = tea.KeyMsg{Type: tea.KeyLeft}
 		case "right":
@@ -452,11 +456,11 @@ func TestAgentTab(t *testing.T) {
 	}
 	m.selected().Agent = "attention"
 
-	for i := 0; i < 200; i++ {
-		press(m, "K")
+	for i := 0; i < 50; i++ {
+		press(m, "pgup")
 	}
 	if v := m.View(); !strings.Contains(v, "line 0") || strings.Contains(v, "the newest") {
-		t.Fatalf("K: not back to its start, scroll %d:\n%s", m.scroll, v)
+		t.Fatalf("pgup: not back to its start, scroll %d:\n%s", m.scroll, v)
 	}
 
 	// A row without one: no Agent tab, its Checks instead; back on it,
@@ -539,7 +543,7 @@ func TestStopAgent(t *testing.T) {
 }
 
 // ctrl+n/p step the details' tabs (hidden: nothing, the row kept; h, l:
-// nothing either), ctrl+d/u scroll the details (as J/K)
+// nothing either), pgdn/pgup scroll the details, half their height
 func TestCtrlNavigation(t *testing.T) {
 	m, _ := demoModel(t)
 	ctrl := func(k tea.KeyType) { _, cmd := m.Update(tea.KeyMsg{Type: k}); drain(m, cmd) }
@@ -566,15 +570,14 @@ func TestCtrlNavigation(t *testing.T) {
 	press(m, "tab")
 	at := pickKey(t, m, "agent:1") // api: an agent on it, its Agent tab shown
 	press(m, "tab", "ctrl+n")      // Checks: from the top
-	ctrl(tea.KeyCtrlD)
-	ctrl(tea.KeyCtrlD)
-	ctrl(tea.KeyCtrlU)
-	if m.scroll != 1 || m.cursor != at {
-		t.Fatalf("scroll %d, cursor %d", m.scroll, m.cursor)
+	half := m.listHeight() / 2
+	press(m, "pgdown", "pgdown", "pgup")
+	if m.scroll != half || m.cursor != at {
+		t.Fatalf("pgdown, pgdown, pgup: scroll %d (want %d), cursor %d", m.scroll, half, m.cursor)
 	}
 	press(m, "ctrl+p") // Agent: from its end
-	ctrl(tea.KeyCtrlU)
-	if m.scroll != 1 {
+	press(m, "pgup")
+	if m.scroll != half {
 		t.Fatalf("agent tab scroll %d", m.scroll)
 	}
 }

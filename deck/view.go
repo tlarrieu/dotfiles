@@ -299,12 +299,12 @@ var keyGroups = []struct {
 	name string
 	keys [][2]string
 }{
-	{"Move", [][2]string{{"j/k", "next, previous row (the wheel too, the details hidden)"}, {"pgdn/pgup ctrl+d/u", "half a page down, up, as in vim"},
+	{"Move", [][2]string{{"j/k", "next, previous row (the wheel too, the details hidden)"}, {"ctrl+d/u", "half a page down, up, as in vim"},
 		{"gg/G", "first, last row"}, {"ctrl+t", "filter (enter keeps it, esc clears it)"},
 		{"a", "the agents alone, what each is on under it; again: all rows"},
 		{"p", "my Linear projects and teams' boards, their open tickets; again: the stages"}}},
-	{"Details", [][2]string{{"tab", "show, hide them"}, {"ctrl+n/p", "next, previous tab (shown)"}, {"1-4", "a tab (shown)"},
-		{"J/K ctrl+d/u", "scroll down, up (ctrl+d/u: once shown; the wheel too)"}}},
+	{"Details", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab (shown)"}, {"1-4", "a tab (shown)"},
+		{"pgdn/pgup", "scroll down, up, half their height (shown; the wheel too, a line)"}}},
 	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
 		{"f", "an agent to fix, review, investigate or start it"}, {"s", "prompt its agent, or a new one"},
 		{"m", "merge queue: in, out"}, {"M", "its merge queue, in the browser"}, {"gp", "push its branch"}, {"gu", "pull its branch, into its local copy"},

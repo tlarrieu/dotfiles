@@ -33,10 +33,14 @@ func TestHalfPage(t *testing.T) {
 	if m.cursor != 0 || m.offset != 0 {
 		t.Errorf("ctrl+u at the top: cursor %d, offset %d", m.cursor, m.offset)
 	}
-	press(m, "tab") // the details shown: they scroll instead
-	at := m.cursor
+	press(m, "tab") // the details shown: the list still; pgdn the details
 	ctrl(tea.KeyCtrlD)
+	if m.cursor == 0 {
+		t.Errorf("details shown: ctrl+d, the cursor not moved")
+	}
+	at := m.cursor
+	press(m, "pgdown")
 	if m.cursor != at {
-		t.Errorf("details shown: cursor moved to %d", m.cursor)
+		t.Errorf("pgdn: cursor %d (was %d)", m.cursor, at)
 	}
 }

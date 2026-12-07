@@ -640,37 +640,27 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.move(m.cursor + 1)
 	case "k", "up":
 		m.move(m.cursor - 1)
-	case "pgdown": // as ctrl+d, ctrl+u, the details hidden (see halfPage)
-		m.halfPage(1, half)
-	case "pgup":
-		m.halfPage(-1, half)
+	case "pgdown", "pgup": // the details shown, half their height (drawn: kept in them, see paneBody)
+		if m.detailOpen {
+			for range half {
+				if k == "pgup" {
+					m.detailUp()
+				} else {
+					m.detailDown()
+				}
+			}
+		}
 	case "g":
 		m.chord = "g"
 	case "home":
 		m.move(0)
 	case "G", "end":
 		m.move(len(m.visible) - 1)
-	case "ctrl+d", "ctrl+u":
-		dir := 1
+	case "ctrl+d", "ctrl+u": // as in vim: the list half a page on, the cursor where it was on screen
 		if k == "ctrl+u" {
-			dir = -1
-		}
-		if !m.detailOpen { // as in vim: the list half a page on, the cursor where it was on screen
-			m.halfPage(dir, half)
-			return nil
-		}
-		if k == "ctrl+u" {
-			m.detailUp()
+			m.halfPage(-1, half)
 		} else {
-			m.detailDown()
-		}
-	case "J": // the details shown only (hidden: nothing to scroll)
-		if m.detailOpen {
-			m.detailDown()
-		}
-	case "K":
-		if m.detailOpen {
-			m.detailUp()
+			m.halfPage(1, half)
 		}
 	case "tab":
 		m.detailOpen = !m.detailOpen
