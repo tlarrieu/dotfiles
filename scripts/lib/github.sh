@@ -148,6 +148,7 @@ github_ignored_checks=(
   'Check CI breaking changes'
   'Aikido Security: Deep Review'
   'Request review on gem bump from fellowship teams'
+  'Update PR body and request recommended reviewers' # no say on merging
   'review_on_ready / risk-check' # Claude Code Review's: no say on merging
   'review_on_push / risk-check'
 )
