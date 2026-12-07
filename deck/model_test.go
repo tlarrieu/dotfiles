@@ -43,7 +43,6 @@ func demoModel(t *testing.T) (*model, *stubs) {
 	rows, details := demoRows(time.Now())
 	spaces, tickets := demoSpaces(time.Now())
 	m := newModel(append(rows, tickets...), board.Status{Spaces: spaces}, "")
-	m.spacesAsked = time.Now() // (no tracker to ask, but when a test does)
 	m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(time.Now())
 	m.tickets = demoTickets(time.Now())
 	demoUnspawned(m)
@@ -1426,20 +1425,13 @@ func TestPull(t *testing.T) {
 	}
 }
 
-// The projects' view entered, linear-projects asked again when its list
-// is older than spacesFresh, not each time
-func TestProjectsRefresh(t *testing.T) {
+// The projects' view entered: nothing asked (linear-projects is polled
+// behind), no refresh told
+func TestProjectsNotRefreshed(t *testing.T) {
 	m, s := demoModel(t)
-	m.spacesAsked = time.Now().Add(-spacesFresh - time.Second)
 	press(m, "p")
-	if s.last(s.reran) != "linear-projects" {
-		t.Fatalf("not asked: %q", s.reran)
-	}
-	m.refreshing = false
-	n := len(s.reran)
-	press(m, "p", "p")
-	if len(s.reran) != n {
-		t.Errorf("asked again at once: %q", s.reran)
+	if m.mode != projectsMode || len(s.reran) != 0 || m.refreshing {
+		t.Fatalf("mode %v, reran %q, refreshing %v", m.mode, s.reran, m.refreshing)
 	}
 }
 

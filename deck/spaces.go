@@ -22,20 +22,6 @@ import (
 // asked again: linear-projects for it alone (--ticket), linear-issues
 // whole (what's mine changes)
 
-// spacesFresh: how long linear-projects' list holds, the view entered
-// again (a refresh takes some 40 seconds, in the background)
-const spacesFresh = 2 * time.Minute
-
-// enterProjects: linear-projects asked again, its list older than
-// spacesFresh (none under way)
-func (m *model) enterProjects() tea.Cmd {
-	if m.refreshing || time.Since(m.spacesAsked) < spacesFresh {
-		return nil
-	}
-	m.spacesAsked, m.refreshing = time.Now(), true
-	return tea.Batch(m.startSpinner(), m.refresh("linear-projects"))
-}
-
 // saveTicket: fields saved on r's ticket (see linear_save), done its
 // note, edit on its row at once
 func (m *model) saveTicket(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {

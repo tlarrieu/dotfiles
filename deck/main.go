@@ -40,7 +40,6 @@ func main() {
 		rows, details := demoRows(time.Now())
 		spaces, tickets := demoSpaces(time.Now())
 		m = newModel(append(rows, tickets...), board.Status{Spaces: spaces}, *filter)
-		m.spacesAsked = time.Now() // (no tracker to ask)
 		m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(time.Now())
 		m.tickets = demoTickets(time.Now())
 		demoUnspawned(m)

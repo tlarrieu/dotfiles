@@ -6,4 +6,5 @@ require('keymaps').config()
 
 require('signals')
 require('github_refresh')
+require('linear_projects')
 require('rules')

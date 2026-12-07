@@ -60,8 +60,6 @@ type model struct {
 	// (see spaces.go); kept in listsDir too ("": not kept, as in tests)
 	lists    map[string]teamList
 	listsDir string
-	// When the projects' view last asked linear-projects (see enterProjects)
-	spacesAsked time.Time
 
 	spin       spinner.Model
 	spinning   bool
@@ -727,10 +725,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			v = stagesMode
 		}
 		m.mode = v
-		m.refilter()
-		if v == projectsMode {
-			return m.enterProjects()
-		}
+		m.refilter() // (the projects' view: linear-projects polled behind, see config/awesome/linear_projects.lua)
 	case "S": // whatever the row
 		if m.working == "" {
 			return m.promptProject()
