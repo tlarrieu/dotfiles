@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
 	"deck/board"
@@ -816,5 +817,74 @@ func TestFixChild(t *testing.T) {
 	press(m, "f")
 	if got := s.last(s.ran); got != "agent-pr --send --in /c/api-4 fix acme/api 4127" {
 		t.Fatalf("ran %q", got)
+	}
+}
+
+// a: the rows an agent is on alone (a child on its own), in their
+// sections, what needs me first in each, what it's on under it; a again
+// all rows back, the cursor on the same row
+func TestAgentsView(t *testing.T) {
+	m, _ := demoModel(t)
+	m.width, m.height = 150, 40
+	press(m, "a")
+	var states []string
+	for _, r := range m.visible {
+		states = append(states, r.Agent)
+	}
+	if got := strings.Join(states, " "); got != "attention running idle done" {
+		t.Fatalf("agents' view: %q", got)
+	}
+	frame := ansi.Strip(m.View())
+	for _, want := range []string{"Build", "Iterate", "Fix", "api-4 — detached HEAD",
+		"#4127  Round invoice totals half to even", "INV-12  Invoice totals off by a cent",
+		"4 agents: 1 needs you · 1 done · 1 running · 1 idle"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("no %q in:\n%s", want, frame)
+		}
+	}
+	if strings.Contains(frame, "Deploy") || strings.Contains(frame, "Plan") || strings.Contains(frame, "Review") {
+		t.Errorf("sections no agent's in, in the agents' view:\n%s", frame)
+	}
+	press(m, "j", "j")
+	key := m.selected().Key
+	press(m, "a")
+	if m.selected().Key != key || !strings.Contains(ansi.Strip(m.View()), "Deploy") {
+		t.Errorf("back to the stages: on %q, not %q", m.selected().Key, key)
+	}
+}
+
+// In the agents' view, under an agent's row: its pull request, the
+// tickets and issues on it; an issue's agent, the pull request it names
+func TestAgentsRelated(t *testing.T) {
+	m, _ := demoModel(t)
+	labels := func(key string) string {
+		var r *board.Row
+		for _, x := range m.rows {
+			if x.Key == key {
+				r = x
+			}
+		}
+		var out []string
+		for _, x := range m.related(r) {
+			out = append(out, x.Key)
+		}
+		return strings.Join(out, " ")
+	}
+	if got := labels("pr:acme/api#4127"); got != "linear:INV-12" {
+		t.Errorf("the pull request's agent: %q", got)
+	}
+	if got := labels("place:1"); got != "pr:acme/api#4127 linear:INV-12" {
+		t.Errorf("its checkout's: %q", got)
+	}
+	if got := labels("sentry:101"); got != "" {
+		t.Errorf("an issue on no pull request: %q", got)
+	}
+	for _, r := range m.rows {
+		if r.Key == "sentry:101" {
+			r.Issue.PRs = []string{"acme/web#1", "acme/api#4127"} // the first not listed
+		}
+	}
+	if got := labels("sentry:101"); got != "pr:acme/api#4127 linear:INV-12" {
+		t.Errorf("an issue naming its pull request: %q", got)
 	}
 }

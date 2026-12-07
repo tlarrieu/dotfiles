@@ -119,25 +119,52 @@ func (m *model) View() string {
 // viewTop: the name, what needs me, the agents at work (the sections
 // count the rest)
 func (m *model) viewTop() string {
-	var agents, todo int
+	var todo int
+	states := map[string]int{}
 	for _, r := range m.rows {
 		if r.Agent != "" {
-			agents++
+			states[r.Agent]++
 		}
 		if r.NeedsMe {
 			todo++
 		}
 	}
-	line := accent.Bold(true).Render(" deck") + dim.Render("  ·  ")
+	sep := dim.Render("  ·  ")
+	line := accent.Bold(true).Render(" deck") + sep
 	if todo > 0 {
 		line += yellow.Render(fmt.Sprintf("%d need you", todo))
 	} else {
 		line += dim.Render("nothing needs you")
 	}
-	if agents > 0 {
-		line += dim.Render("  ·  ") + plural(agents, "agent")
+	if n := agentCount(states); n > 0 {
+		line += sep + plural(n, "agent") + dim.Render(": ") + agentBreakdown(states)
 	}
 	return pad(lipgloss.NewStyle().MaxWidth(m.width).Render(line), m.width)
+}
+
+func agentCount(states map[string]int) int {
+	n := 0
+	for _, c := range states {
+		n += c
+	}
+	return n
+}
+
+// agentBreakdown: how many agents in each state, in the agents' view's
+// order, each in its face's color
+func agentBreakdown(states map[string]int) string {
+	var parts []string
+	other := agentCount(states)
+	for _, s := range agentStates {
+		if n := states[s]; n > 0 {
+			parts = append(parts, agentFaces[s].style.Render(fmt.Sprintf("%d %s", n, agentFaces[s].word)))
+			other -= n
+		}
+	}
+	if other > 0 {
+		parts = append(parts, dim.Render(fmt.Sprintf("%d other", other)))
+	}
+	return strings.Join(parts, dim.Render(" · "))
 }
 
 // filterWidth: the filter's pill at least, inside its caps
@@ -264,7 +291,8 @@ var keyGroups = []struct {
 	keys [][2]string
 }{
 	{"Move", [][2]string{{"j/k ctrl+n/p", "next, previous row (the wheel too, the details hidden)"}, {"pgdn/pgup ctrl+d/u", "half a page down, up, as in vim"},
-		{"g/G", "first, last row"}, {"ctrl+t", "filter (enter keeps it, esc clears it)"}}},
+		{"g/G", "first, last row"}, {"ctrl+t", "filter (enter keeps it, esc clears it)"},
+		{"a", "the agents alone, what each is on under it; again: all rows"}}},
 	{"Details", [][2]string{{"tab", "show, hide them"}, {"h/l", "previous, next tab"}, {"1-4", "a tab"},
 		{"J/K ctrl+d/u", "scroll down, up (ctrl+d/u: once shown; the wheel too)"}}},
 	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
@@ -340,6 +368,9 @@ func (m *model) measure() columns {
 			c.lead = max(c.lead, w(r.Project))
 		}
 		c.time = max(c.time, w(when(r, m.now)))
+	}
+	if m.byAgent { // the lines of what agents are on, in line with them (see relatedLine)
+		c.lead = max(c.lead, statusW)
 	}
 	return c
 }
@@ -525,6 +556,103 @@ var groupNames = map[board.Group]string{board.Plan: "Plan", board.Mine: "Build",
 var groupGlyphs = map[board.Group]string{board.Plan: gPlan, board.Mine: gBuild, board.Iterate: gIterate, board.Review: gReview,
 	board.Shipping: gDeploy, board.Errors: gFix}
 
+// agentStates: in the order the header counts them (see agentBreakdown),
+// and the agents' view lists them in a section (see agentRank): what needs
+// me first
+var agentStates = []string{"attention", "done", "running", "monitoring", "idle"}
+
+// agentRank: a state's place in agentStates (one unknown: last)
+func agentRank(state string) int {
+	for i, s := range agentStates {
+		if s == state {
+			return i
+		}
+	}
+	return len(agentStates)
+}
+
+// related: in the agents' view, what r's agent works on, but r itself:
+// its pull request (the nearest above it, else the first listed of those
+// its Sentry issue or Linear ticket names), then the tickets and the
+// issues on it or on r (above r, else under it, or under the pull request)
+func (m *model) related(r *board.Row) []*board.Row {
+	var pr *board.Row
+	anchors := map[*board.Row]bool{}
+	for p := r; p != nil; p = p.Parent {
+		anchors[p] = true
+		if pr == nil && p.Number != 0 {
+			pr = p
+		}
+	}
+	if pr == nil {
+		var refs []string
+		if r.Issue != nil {
+			refs = r.Issue.PRs
+		}
+		if r.Ticket != nil {
+			for ref := range r.Ticket.PRs {
+				refs = append(refs, ref)
+			}
+			sort.Strings(refs)
+		}
+		for _, ref := range refs {
+			for _, x := range m.rows {
+				if x.Key == "pr:"+ref {
+					pr = x
+				}
+			}
+			if pr != nil {
+				break
+			}
+		}
+	}
+	var out, tickets, issues []*board.Row
+	if pr != nil {
+		anchors[pr] = true
+		if pr != r {
+			out = append(out, pr)
+		}
+	}
+	for _, x := range m.rows {
+		if x == r || (x.Issue == nil && x.Ticket == nil) || !(anchors[x] || anchors[x.Parent]) {
+			continue
+		}
+		if x.Ticket != nil {
+			tickets = append(tickets, x)
+		} else {
+			issues = append(issues, x)
+		}
+	}
+	return append(append(out, tickets...), issues...)
+}
+
+// relatedLine: a row related's (see related), as a child row, faded: its
+// faces (a pull request's CI and review, an issue's level and substatus,
+// a ticket's state and priority), its number or id, its title
+func (m *model) relatedLine(r *board.Row, c columns, width int) string {
+	paint := func(s lipgloss.Style, t string) string { return s.Faint(true).Render(t) }
+	face := func(name, tint string) string {
+		f, ok := faces[name]
+		if !ok {
+			return "  "
+		}
+		s := f.style
+		if t, ok := tints[tint]; ok {
+			s = t
+		}
+		return paint(s, f.glyph+" ")
+	}
+	id := r.Label()
+	switch {
+	case r.Issue != nil:
+		id = r.Issue.Short
+	case r.Ticket != nil:
+		id = r.Ticket.ID
+	}
+	left := "  " + " " + paint(dim, gLinked+" ") + " " + pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead) + " "
+	return left + paint(dim, cut(id+"  "+r.Title, max(width-w(left)-1, 8)))
+}
+
 func (m *model) viewList(width int) string {
 	h := m.listHeight()
 	c := m.measure()
@@ -540,7 +668,7 @@ func (m *model) viewList(width int) string {
 	for _, g := range []board.Group{board.Plan, board.Mine, board.Iterate, board.Review, board.Shipping, board.Errors} {
 		n := 0
 		for _, r := range m.visible {
-			if r.Group == g && !r.Child {
+			if r.Group == g && (m.byAgent || !r.Child) {
 				n++
 			}
 		}
@@ -564,7 +692,8 @@ func (m *model) viewList(width int) string {
 		// each with its count, the rows heading their unit there
 		project, started := "", false
 		counts := map[string]int{}
-		if g == board.Plan {
+		plan := !m.byAgent && g == board.Plan // (the agents' view: rows apart)
+		if plan {
 			for _, r := range m.visible {
 				if r.Group == board.Plan && !r.Child {
 					counts[board.PlanProject(r)]++
@@ -575,7 +704,7 @@ func (m *model) viewList(width int) string {
 			if r.Group != g {
 				continue
 			}
-			if g == board.Plan && !r.Child {
+			if plan && !r.Child {
 				if p := board.PlanProject(r); !started || p != project {
 					if started {
 						lines = append(lines, "")
@@ -596,12 +725,22 @@ func (m *model) viewList(width int) string {
 			blockTop = -1
 			m.rowLines = append(m.rowLines, len(lines))
 			lines = append(lines, m.row(r, c, width, i == m.cursor))
+			if m.byAgent { // what its agent's on, under it
+				for _, rel := range m.related(r) {
+					lines = append(lines, m.relatedLine(rel, c, width))
+				}
+				if i == m.cursor {
+					cursorLine = len(lines) - 1 // in sight with them
+				}
+			}
 		}
 	}
 	switch {
 	case len(m.visible) > 0:
 	case m.filter.Value() != "":
 		lines = append(lines, dim.Render("  Nothing matches"))
+	case m.byAgent:
+		lines = append(lines, dim.Render("  No agent at work (a: back to the stages)"))
 	default:
 		lines = append(lines, dim.Render("  No agent, no open pull request, nothing lying here, nothing waiting on your review, no Sentry issue"))
 	}

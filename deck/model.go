@@ -44,6 +44,9 @@ type model struct {
 
 	filter    textinput.Model
 	filtering bool
+	// The agents' view (a): the rows an agent is on alone, in their
+	// sections, what each is on under it (see refilter, related)
+	byAgent bool
 
 	spin       spinner.Model
 	spinning   bool
@@ -175,15 +178,21 @@ func (m *model) refilter() {
 	}
 	words := strings.Fields(lower(m.filter.Value()))
 	// The rows matching, and the rows they're under (a child alone: under
-	// no header shown, it wouldn't be drawn)
+	// no header shown, it wouldn't be drawn). In the agents' view, those
+	// an agent's on alone: each agent's on a row of its own (see
+	// board.fold), a child under no header there
 	shown := map[*board.Row]bool{}
 	for _, r := range m.rows {
-		ok := true
+		ok := !m.byAgent || r.Agent != ""
 		for _, w := range words {
 			if !strings.Contains(r.Search, w) {
 				ok = false
 				break
 			}
+		}
+		if m.byAgent {
+			shown[r] = ok
+			continue
 		}
 		for ; ok && r != nil && !shown[r]; r = r.Parent {
 			shown[r] = true
@@ -196,7 +205,14 @@ func (m *model) refilter() {
 		}
 	}
 	// In the order the sections show (see viewList), each's in its own
-	sort.SliceStable(m.visible, func(i, j int) bool { return m.visible[i].Group < m.visible[j].Group })
+	// (the agents' view: in each, what needs me first)
+	sort.SliceStable(m.visible, func(i, j int) bool {
+		a, b := m.visible[i], m.visible[j]
+		if a.Group != b.Group || !m.byAgent {
+			return a.Group < b.Group
+		}
+		return agentRank(a.Agent) < agentRank(b.Agent)
+	})
 	m.cursor = min(m.cursor, max(len(m.visible)-1, 0))
 	for i, r := range m.visible {
 		if r.Key == keep {
@@ -595,6 +611,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.setTab(int(k[0] - '1'))
 	case "?":
 		m.help = true
+	case "a":
+		m.byAgent = !m.byAgent
+		m.refilter()
 	case "S": // whatever the row
 		if m.working == "" {
 			return m.promptProject()

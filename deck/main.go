@@ -4,7 +4,7 @@
 // sentry-issues, linear-issues) and
 // agent-list, and reload as their caches change (see board and watch)
 //
-// Usage: deck [--filter <words>] [--demo]
+// Usage: deck [--filter <words>] [--agents] [--demo]
 //
 //	deck --snapshot 160x40 [--detail agent|checks|threads|files|issue|ticket] [--cursor n] [--color]
 //	(prints one frame and exits: no terminal needed)
@@ -31,6 +31,7 @@ func main() {
 	color := flag.Bool("color", false, "with --snapshot: keep the colors")
 	filter := flag.String("filter", "", "prefilled filter (also matches :todo, :review, :agent…)")
 	demo := flag.Bool("demo", false, "fake rows, nothing read from this machine")
+	agents := flag.Bool("agents", false, "open on the agents' view (a)")
 	flag.Parse()
 
 	var m *model
@@ -44,6 +45,11 @@ func main() {
 		rows, st := board.Load()
 		m = newModel(rows, st, *filter)
 		m.unspawned = m.readUnspawned()
+	}
+
+	if *agents {
+		m.byAgent = true
+		m.refilter()
 	}
 
 	if *snapshot != "" {
