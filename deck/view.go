@@ -299,19 +299,17 @@ var keyGroups = []struct {
 	name string
 	keys [][2]string
 }{
-	{"Move", [][2]string{{"j/k", "next, previous row (the wheel too, the details hidden)"}, {"ctrl+d/u", "half a page down, up, as in vim"},
-		{"gg/G", "first, last row"}, {"ctrl+t", "filter (enter keeps it, esc clears it)"},
-		{"space", "the agents alone, what each is on under it; again: all rows"},
-		{"p", "my Linear projects and teams' boards, their open tickets; again: the stages"}}},
-	{"Details", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab (shown)"}, {"1-4", "a tab (shown)"},
-		{"pgdn/pgup", "scroll down, up, half their height (shown; the wheel too, a line)"}}},
-	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
-		{"f", "an agent to fix, review, investigate or start it"}, {"s", "prompt its agent, or a new one"},
-		{"m", "merge queue: in, out"}, {"M", "its merge queue, in the browser"}, {"gp", "push its branch"}, {"gu", "pull its branch, into its local copy"},
-		{"x", "close its agent (one not started: dismiss why)"}}},
-	{"On a ticket", [][2]string{{"a", "assign it: one of its team, me first, or no one"}, {"l", "its labels: check, uncheck"},
-		{"P", "move it to another project of mine, or none"}}},
-	{"deck", [][2]string{{"S", "a new agent, in the current project"}, {"r", "refresh from GitHub, Sentry and Linear"}, {"?", "this page"}, {"esc", "back"}, {"q", "quit"}}},
+	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"},
+		{"ctrl+t", "filter the rows"}}},
+	{"Views", [][2]string{{"space", "toggle the agents view"}, {"p", "toggle the projects view"}}},
+	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"}, {"1-4", "go to tab 1 to 4"},
+		{"pgdn/pgup", "scroll down, up"}}},
+	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
+		{"f", "agent: fix, review, investigate, start"}, {"s", "prompt an agent"},
+		{"m", "enqueue, dequeue"}, {"M", "open the merge queue in the browser"}, {"gp", "git push"}, {"gu", "git pull"},
+		{"x", "close its agent"}}},
+	{"Ticket", [][2]string{{"a", "assign"}, {"l", "labels"}, {"P", "move to project"}}},
+	{"General", [][2]string{{"S", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q", "quit"}}},
 }
 
 // viewHelp: the keys, the groups in columns as wide as fits, the keys
@@ -339,7 +337,6 @@ func (m *model) viewHelp() string {
 		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, gapped(blocks[:n])...))
 		blocks = blocks[n:]
 	}
-	rows = append(rows, "", dim.Render("? or esc: back"))
 	return lipgloss.JoinVertical(lipgloss.Left, gappedRows(rows)...)
 }
 

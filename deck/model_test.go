@@ -488,7 +488,7 @@ func TestHelp(t *testing.T) {
 	m, s := demoModel(t)
 	for _, back := range []string{"?", "esc", "q"} {
 		press(m, "?")
-		if !m.help || !strings.Contains(m.View(), "On the row") {
+		if !m.help || !strings.Contains(m.View(), "Actions") {
 			t.Fatal("no help page")
 		}
 		press(m, "f") // keys do nothing there
