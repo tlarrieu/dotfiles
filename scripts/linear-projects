@@ -92,7 +92,7 @@ if [ "$1" = --ticket ]; then
     .[] | .row[1] + "\t" + $asked + "\t" + (if .open and (.space | IN($spaces[])) then (.row | ticket) else "" end)
   ' --arg asked "$asked" <<<"$answer") || { cat "$cache"; exit 1; }
   printf '%s\n' "$fresh" >>"$patches"
-  awk -F'\t' 'NR == FNR { id = $1; sub(/^[^\t]*\t[^\t]*\t?/, ""); if (!(id in new)) order[++n] = id; new[id] = $0; next }
+  awk -F'\t' 'FILENAME == ARGV[1] { id = $1; sub(/^[^\t]*\t[^\t]*\t?/, ""); if (!(id in new)) order[++n] = id; new[id] = $0; next }
                $1 == "ticket" && $3 in new { if (new[$3] != "") print new[$3]; done[$3] = 1; next }
                { print }
                END { for (i = 1; i <= n; i++) if (!(order[i] in done) && new[order[i]] != "") print new[order[i]] }' \
@@ -197,7 +197,7 @@ exec 7>"$write_lock"
 flock -w 30 7
 awk -F'\t' -v started="$started" '$2 >= started' "$patches" >"$patches.tmp" && mv "$patches.tmp" "$patches"
 printf '%s\n%s\n' "$header" "$fresh" | sed '/^$/d' |
-  awk -F'\t' 'NR == FNR { id = $1; sub(/^[^\t]*\t[^\t]*\t?/, ""); if (!(id in new)) order[++n] = id; new[id] = $0; next }
+  awk -F'\t' 'FILENAME == ARGV[1] { id = $1; sub(/^[^\t]*\t[^\t]*\t?/, ""); if (!(id in new)) order[++n] = id; new[id] = $0; next }
                $1 == "ticket" && $3 in new { if (new[$3] != "") print new[$3]; done[$3] = 1; next }
                { print }
                END { for (i = 1; i <= n; i++) if (!(order[i] in done) && new[order[i]] != "") print new[order[i]] }' \

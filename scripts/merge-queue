@@ -431,7 +431,7 @@ if [ -n "$partial" ]; then
     exec "$0"
   fi
   each_record pull_request <<<"$header"$'\n'"$rows"
-  awk -F'\t' 'NR == FNR { new[$2 FS $3] = $0; order[++n] = $2 FS $3; next }
+  awk -F'\t' 'FILENAME == ARGV[1] { new[$2 FS $3] = $0; order[++n] = $2 FS $3; next }
                $1 ~ /^(other|ready|queued)$/ && ($2 FS $3) in new { print new[$2 FS $3]; done[$2 FS $3] = 1; next }
                { print }
                END { for (i = 1; i <= n; i++) if (!(order[i] in done)) print new[order[i]] }' \
