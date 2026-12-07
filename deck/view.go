@@ -913,12 +913,12 @@ func (m *model) viewList(width int) string {
 	case m.filter.Value() != "":
 		lines = append(lines, dim.Render("  Nothing matches"))
 	case m.mode == agentsMode:
-		lines = append(lines, dim.Render("  No agent at work (a: back to the stages)"))
+		lines = append(lines, empty(gNoAgent, "No agent at work", width, h)...)
 	case m.mode == projectsMode && len(m.status.Spaces) > 0: // (drawn empty)
 	case m.mode == projectsMode:
-		lines = append(lines, dim.Render("  No Linear project of mine under way, no team of mine (r: refresh)"))
+		lines = append(lines, empty(gNoProject, "No project under way", width, h)...)
 	default:
-		lines = append(lines, dim.Render("  No agent, no open pull request, nothing lying here, nothing waiting on your review, no Sentry issue"))
+		lines = append(lines, empty(gNothing, "All clear", width, h)...)
 	}
 	// Keep the cursor in sight, with its headers (a section's, a
 	// subsection's) when it heads one, else two lines above it
@@ -938,6 +938,17 @@ func (m *model) viewList(width int) string {
 		lines[i] = pad(clip.Render(lines[i]), width)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// empty: a view's empty state, its glyph over its text, centered both
+// ways in the list's width × h
+func empty(glyph, text string, width, h int) []string {
+	center := func(s string) string {
+		return strings.Repeat(" ", max((width-w(s))/2, 0)) + s
+	}
+	out := []string{center(accent.Render(glyph + " ")), "", center(dim.Render(text))}
+	top := make([]string, max((h-len(out))/2, 0))
+	return append(top, out...)
 }
 
 // subsection: an inbox subsection's header, its name (a project's,

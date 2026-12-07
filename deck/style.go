@@ -92,6 +92,13 @@ const (
 	gProjects = "" // U+EABE (codicons)
 )
 
+// The views' empty states' glyphs (see empty)
+var (
+	gNothing   = string(rune(0xF109F)) // md coffee maker: the stages', nothing needs you
+	gNoAgent   = string(rune(0xF167B)) // md robot off outline: the view's, off
+	gNoProject = string(rune(0xF0DB5)) // md cactus
+)
+
 // The projects' view's: a team's board's section, before its name; a
 // ticket's assignee
 const (
