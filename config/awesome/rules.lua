@@ -182,6 +182,7 @@ awful.rules.rules = gears.table.join(awful.rules.rules, {
   {
     rule = { class = 'deck' },
     properties = { height_scale = 0.65 },
+    callback = helpers.resize_and_center,
   },
 
   -- [[ Never kill those ]] ----------------------------------------------------
