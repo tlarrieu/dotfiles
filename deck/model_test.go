@@ -292,13 +292,14 @@ func TestMergeQueue(t *testing.T) {
 	s.replies["toggle_queue"] = "!not mergeable"
 	pick(t, m, "#4127")
 	press(m, "m")
-	if !m.noteFailed || !strings.Contains(m.note, "not mergeable") {
-		t.Fatalf("failure not told: %q", m.note)
+	if !m.noteFailed || !strings.Contains(m.note, "not mergeable") || len(m.syncing) != 0 {
+		t.Fatalf("failure not told, or its row still marked: %q %v", m.note, m.syncing)
 	}
 }
 
-// Queued (or dequeued): only it refreshed, the spinner where its review
-// shows until it is
+// Queued (or dequeued): only it refreshed, at once even while a refresh is
+// under way, the loading bar over its CI and review until it is, no
+// refresh told
 func TestMergeQueueSyncsItsRow(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["queue_concerns"] = ""
@@ -320,16 +321,67 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	}
 	idle := line()
 	press(m, "m")
-	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || !m.syncing[r.Key] {
+	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || m.syncing[r.Key] != 1 {
 		t.Fatalf("reran %q, syncing %v", s.reran, m.syncing)
 	}
-	if row := line(); row == idle || !strings.Contains(row, strings.TrimSuffix(m.spin.View(), " ")) {
-		t.Fatalf("no spinner on its row: %q", row)
+	if row := line(); row == idle || !strings.Contains(row, m.spin.View()) {
+		t.Fatalf("no loading bar on its row: %q", row)
 	}
-	close(done)
-	m.Update(refreshedMsg{})
+	if status := ansi.Strip(m.View()); m.refreshing || m.working != "" || strings.Contains(status, "refreshing") ||
+		strings.Contains(status, "merge queue…") {
+		t.Fatal("told in the status line")
+	}
+	press(m, "m") // under way: not again
+	if n := strings.Count(strings.Join(s.called, "|"), "toggle_queue"); n != 1 || !strings.Contains(m.note, "still under way") {
+		t.Fatalf("toggled %d times, note %q", n, m.note)
+	}
+	m.Update(syncedMsg{key: r.Key})
 	if len(m.syncing) != 0 || line() != idle {
 		t.Fatal("still marked once refreshed")
+	}
+
+	// During a refresh: at once, not after it
+	press(m, "r", "m")
+	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || len(m.rerun) != 0 || m.syncing[r.Key] != 1 {
+		t.Fatalf("reran %q, then %q, syncing %v", s.reran, m.rerun, m.syncing)
+	}
+	close(done)
+	m.Update(refreshedMsg{}) // the refresh's end: not its
+	if m.syncing[r.Key] == 0 {
+		t.Fatal("unmarked before its refresh ended")
+	}
+	m.Update(syncedMsg{key: r.Key})
+	if len(m.syncing) != 0 {
+		t.Fatal("still marked once refreshed")
+	}
+}
+
+// A ticket saved: done once saved (its row unmarked, its edit on it), the
+// trackers catching up unseen; saved twice before either is listed: both
+// edits on its row, until the last of their reruns ends
+func TestTicketEditsHeldUntilListed(t *testing.T) {
+	m, _ := demoModel(t)
+	r := m.rows[0]
+	m.hold(r.Key) // as workOn does
+	m.hold(r.Key)
+	m.Update(doneMsg{rerun: []string{"linear-issues"}, key: r.Key, edit: func(r *board.Row) { r.Title = "one" }})
+	m.Update(doneMsg{rerun: []string{"linear-issues"}, key: r.Key, edit: func(r *board.Row) { r.Author = "two" }})
+	if len(m.syncing) != 0 || m.editing[r.Key] != 2 || m.refreshing {
+		t.Fatalf("syncing %v, editing %v, refreshing %v", m.syncing, m.editing, m.refreshing)
+	}
+	m.Update(syncedMsg{r.Key, true})
+	fresh := *r
+	fresh.Title, fresh.Author = "listed", ""
+	m.setRows([]*board.Row{&fresh}, m.status, false)
+	if fresh.Title != "one" || fresh.Author != "two" {
+		t.Fatalf("edits lost before the last rerun ended: %q %q", fresh.Title, fresh.Author)
+	}
+	m.Update(syncedMsg{r.Key, true})
+	again := fresh
+	again.Title, again.Author = "listed", ""
+	m.setRows([]*board.Row{&again}, m.status, false)
+	if again.Title != "listed" || len(m.editing) != 0 {
+		t.Fatalf("edit kept once listed: %q, editing %v", again.Title, m.editing)
 	}
 }
 
@@ -1156,7 +1208,7 @@ func TestAssignTicket(t *testing.T) {
 		at += k
 	}
 	press(m, "enter")
-	if s.last(s.called) != `linear_save INV-33 {"assignee":"me"}` || !strings.Contains(strings.Join(s.reran, " "), "linear-projects") {
+	if s.last(s.called) != `linear_save INV-33 {"assignee":"me"}` || s.last(s.reran) != "linear-projects --ticket INV-33 linear-issues" {
 		t.Fatalf("not assigned: %q %q", s.called, s.reran)
 	}
 	if r := m.selected(); r.Ticket.Assignee != "me" || r.Faded {

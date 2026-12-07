@@ -67,9 +67,12 @@ type model struct {
 	spinning   bool
 	refreshing bool
 	rerun      []string // trackers to rerun once the refresh under way ends (see doneMsg)
-	// The rows being refreshed alone (see doneMsg.sync), their review's
-	// face the spinner meanwhile: by row key
-	syncing  map[string]bool
+	// The rows being refreshed alone (see doneMsg.key), their reruns under
+	// way, the loading bar over their CI and review meanwhile: by row key
+	syncing map[string]int
+	// The reruns of rows' edits under way, by row key: each edit held on its
+	// row (see edits) until the last is over
+	editing  map[string]int
 	loadedAt time.Time
 	now      time.Time
 
@@ -123,6 +126,11 @@ type (
 		status board.Status
 	}
 	refreshedMsg struct{}
+	// A row refreshed alone (see doneMsg.key): a rerun of its over
+	syncedMsg struct {
+		key  string
+		edit bool // the rerun of an edit (see editing)
+	}
 )
 
 // or: s, else fallback when s is empty
@@ -478,7 +486,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.rerun, m.refreshing = nil, true
 			return m, tea.Batch(m.startSpinner(), m.refresh(again...))
 		}
-		m.edits, m.syncing = nil, nil // listed now (the rows reload from the caches refreshed)
+	case syncedMsg:
+		if !msg.edit {
+			m.release(msg.key) // listed now (its row reloads from the caches refreshed)
+		} else if m.editing[msg.key]--; m.editing[msg.key] <= 0 { // listed now: the edit, no longer
+			delete(m.editing, msg.key)
+			delete(m.edits, msg.key)
+		}
 	case spawnEndedMsg:
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
 			delete(m.spawns, msg.key) // none coming: why, told (see eggFor)
@@ -495,6 +509,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.edits == nil {
 				m.edits = map[string]func(*board.Row){}
 			}
+			if before := m.edits[msg.key]; before != nil { // saved before, not listed yet either
+				now := msg.edit
+				msg.edit = func(r *board.Row) { before(r); now(r) }
+			}
 			m.edits[msg.key] = msg.edit
 			for _, r := range m.rows {
 				if r.Key == msg.key {
@@ -503,11 +521,24 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.refilter()
 		}
-		if !msg.failed && msg.sync != "" && len(msg.rerun) > 0 {
-			if m.syncing == nil {
-				m.syncing = map[string]bool{}
+		// About a row (see workOn): it refreshed alone, still held, else
+		// released. Its edit shown already (a ticket saved): done, released,
+		// the trackers catching up unseen, the edit held until they have
+		if msg.key != "" {
+			if msg.failed || len(msg.rerun) == 0 {
+				m.release(msg.key)
+				return m, nil
 			}
-			m.syncing[msg.sync] = true
+			rerun, key := m.refresh(msg.rerun...), msg.key
+			if msg.edit != nil {
+				m.release(key)
+				if m.editing == nil {
+					m.editing = map[string]int{}
+				}
+				m.editing[key]++
+				return m, func() tea.Msg { rerun(); return syncedMsg{key, true} }
+			}
+			return m, tea.Batch(m.startSpinner(), func() tea.Msg { rerun(); return syncedMsg{key, false} })
 		}
 		switch {
 		case len(msg.rerun) == 0:
@@ -520,7 +551,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case listMsg:
 		return m, m.gotList(msg)
 	case concernsMsg:
-		m.working = ""
+		m.release(msg.row.Key) // the check over (queueing it holds it again)
 		return m, m.concerns(msg.row, msg.concerns)
 	case promptPlan:
 		return m, m.gotPromptPlan(msg)
@@ -540,7 +571,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ask.skills = msg
 		}
 	case spinner.TickMsg:
-		if !m.refreshing && m.working == "" && !m.agentBusy() && len(m.fetching) == 0 {
+		if !m.refreshing && m.working == "" && !m.agentBusy() && len(m.fetching) == 0 && len(m.syncing) == 0 {
 			m.spinning = false
 			return m, nil
 		}
@@ -622,6 +653,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	// On a ticket (any view): a (un)assigns me, l its labels, P its
 	// project (see spaces.go)
 	if r := m.selected(); r != nil && r.Ticket != nil && m.working == "" {
+		if (k == "a" || k == "l" || k == "P") && m.busyOn(r) {
+			return nil
+		}
 		switch k {
 		case "a":
 			return m.assign(r)

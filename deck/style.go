@@ -1,6 +1,10 @@
 package main
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
 
 const (
 	gSuccess        = "󰗠" // md check circle: the size of the md glyphs around it
@@ -111,9 +115,29 @@ var (
 	gDeploy  = "󰠳"
 )
 
-// The spinner's frames: progress spinner 1 to 6, each with the cell kitty
-// draws it over
-var spinFrames = []string{" ", " ", " ", " ", " ", " "}
+// The loading bar's ticks, filled and empty
+const (
+	gTick      = "▰"
+	gTickEmpty = "▱"
+)
+
+// barCells: how many ticks the loading bar has
+const barCells = 5
+
+// The spinner's frames: the loading bar filling up a tick at a time, then
+// empty, again
+var spinFrames = func() []string {
+	frames := make([]string, 0, barCells+1)
+	for filled := 1; filled <= barCells+1; filled++ {
+		frames = append(frames, bar(filled%(barCells+1)))
+	}
+	return frames
+}()
+
+// bar: the loading bar, its first filled ticks filled
+func bar(filled int) string {
+	return strings.Repeat(gTick, filled) + strings.Repeat(gTickEmpty, barCells-filled)
+}
 
 var sizeGlyphs = map[string]string{
 	"XS": "󱎣", "S": "󱎤", "M": "󱎥", "L": "󱎦", "XL": "󱎧",

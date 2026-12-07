@@ -53,12 +53,13 @@ type (
 		note   string
 		failed bool
 		rerun  []string
-		// The row the rerun refreshes alone: marked until it's over (see
-		// syncing)
-		sync string
-		// What was saved, on the row (key) at once: until the trackers list
-		// it (see setRows)
-		key  string
+		// The row it was about (see workOn): the rerun refreshes it alone,
+		// at once (whatever refresh is under way: the trackers' locks run it
+		// after theirs), marked until it's over (see syncing), no refresh
+		// told
+		key string
+		// What was saved, on that row at once: until its rerun ends (see
+		// setRows)
 		edit func(*board.Row)
 	}
 	concernsMsg struct {
@@ -74,6 +75,45 @@ func (m *model) work(what string, op func() tea.Msg) tea.Cmd {
 	return tea.Batch(m.startSpinner(), op)
 }
 
+// workOn runs op, about r's row, in the background: the loading bar on
+// the row meanwhile, then through its rerun (see doneMsg.key), nothing
+// in the status line
+func (m *model) workOn(r *board.Row, op func() tea.Msg) tea.Cmd {
+	key := r.Key
+	m.hold(key)
+	return tea.Batch(m.startSpinner(), func() tea.Msg {
+		msg := op()
+		if d, ok := msg.(doneMsg); ok {
+			d.key = key
+			return d
+		}
+		return msg
+	})
+}
+
+// hold marks a row being worked on (see syncing), release once that's over
+func (m *model) hold(key string) {
+	if m.syncing == nil {
+		m.syncing = map[string]int{}
+	}
+	m.syncing[key]++
+}
+
+func (m *model) release(key string) {
+	if m.syncing[key]--; m.syncing[key] <= 0 {
+		delete(m.syncing, key)
+	}
+}
+
+// busyOn: r's row worked on already (see workOn): said
+func (m *model) busyOn(r *board.Row) bool {
+	if m.syncing[r.Key] == 0 {
+		return false
+	}
+	m.say("%s: still under way", r.Label())
+	return true
+}
+
 func plural(n int, word string) string {
 	if n == 1 {
 		return fmt.Sprintf("%d %s", n, word)
@@ -85,15 +125,15 @@ func plural(n int, word string) string {
 // or dequeue it. The others: their page at the merge box, as GitHub's API
 // only queues ready ones
 func (m *model) merge(r *board.Row) tea.Cmd {
-	pr := fmt.Sprintf("%s#%d", r.Repo, r.Number)
 	switch {
+	case r.Merge != nil && r.Merge.Queue != "page" && m.busyOn(r):
 	case r.Merge == nil:
 		m.say("The merge queue is for my open pull requests")
 	case r.Merge.Queue == "page":
 		return m.browse(r.URL, r.URL+"#issue-comment-box") // the one on it already, as it is
 	case r.Merge.Queue == "out":
 		g := r.Merge
-		return m.work("Checking "+pr+" before queueing it", func() tea.Msg {
+		return m.workOn(r, func() tea.Msg {
 			out, _ := m.sh("queue_concerns", or(g.CI, "-"), or(g.Review, "-"), or(g.State, "-"), itoa(g.Threads),
 				itoa(g.Comments), r.Repo, itoa(r.Number), or(g.Teams, "-"))
 			var concerns []string
@@ -112,13 +152,9 @@ func (m *model) merge(r *board.Row) tea.Cmd {
 
 func (m *model) toggleQueue(r *board.Row, queue string) tea.Cmd {
 	pr := fmt.Sprintf("%s#%d", r.Repo, r.Number)
-	what := "Adding " + pr + " to the merge queue"
-	if queue == "in" {
-		what = "Removing " + pr + " from the merge queue"
-	}
 	// Only it, asked for again: the others haven't moved
-	rerun, key := []string{"merge-queue --pr " + pr}, r.Key
-	return m.work(what, func() tea.Msg {
+	rerun := []string{"merge-queue --pr " + pr}
+	return m.workOn(r, func() tea.Msg {
 		out, err := m.sh("toggle_queue", r.Repo, itoa(r.Number), queue)
 		switch {
 		case err != nil && queue == "in":
@@ -126,9 +162,9 @@ func (m *model) toggleQueue(r *board.Row, queue string) tea.Cmd {
 		case err != nil:
 			return doneMsg{note: "Not added to the merge queue: " + pr + ": " + err.Error(), failed: true}
 		case queue == "in":
-			return doneMsg{note: pr + " left the merge queue", rerun: rerun, sync: key}
+			return doneMsg{note: pr + " left the merge queue", rerun: rerun}
 		}
-		return doneMsg{note: "Merge when ready: " + pr + ". " + out, rerun: rerun, sync: key}
+		return doneMsg{note: "Merge when ready: " + pr + ". " + out, rerun: rerun}
 	})
 }
 
@@ -148,6 +184,9 @@ func (m *model) push(r *board.Row) tea.Cmd {
 		m.say("Nothing to push there")
 		return nil
 	}
+	if m.busyOn(r) {
+		return nil
+	}
 	p := r.Push
 	line := plural(p.Commits, "commit") + " to push"
 	if p.Upstream != "yes" {
@@ -155,7 +194,7 @@ func (m *model) push(r *board.Row) tea.Cmd {
 	}
 	m.confirm = &confirm{title: p.Branch, lines: []string{line}, yes: "Push to origin", onYes: func() tea.Cmd {
 		where := p.Branch + " (" + filepath.Base(p.Clone) + ")"
-		return m.work("Pushing "+where, func() tea.Msg {
+		return m.workOn(r, func() tea.Msg {
 			if _, err := m.sh("push_branch", p.Clone, p.Branch, p.Upstream); err != nil {
 				return doneMsg{note: "Not pushed: " + where + ": " + err.Error(), failed: true}
 			}
@@ -184,8 +223,11 @@ func (m *model) pull(r *board.Row) tea.Cmd {
 		m.say("%s: its remote branch is gone", l.Branch)
 		return nil
 	}
+	if m.busyOn(r) {
+		return nil
+	}
 	where := l.Branch + " (" + filepath.Base(l.Clone) + ")"
-	return m.work("Pulling "+where, func() tea.Msg {
+	return m.workOn(r, func() tea.Msg {
 		if _, err := m.sh("pull_branch", l.Clone, l.Branch, l.Worktree); err != nil {
 			return doneMsg{note: "Not pulled: " + where + ": " + err.Error(), failed: true}
 		}

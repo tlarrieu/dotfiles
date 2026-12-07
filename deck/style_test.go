@@ -95,15 +95,24 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gIterate", gIterate, 0xF04C2},
 		{"gReview", gReview, 0xEC37},
 		{"gDeploy", gDeploy, 0xF0833},
-		{"spinFrames[0]", strings.TrimSuffix(spinFrames[0], " "), 0xEE06},
-		{"spinFrames[1]", strings.TrimSuffix(spinFrames[1], " "), 0xEE07},
-		{"spinFrames[2]", strings.TrimSuffix(spinFrames[2], " "), 0xEE08},
-		{"spinFrames[3]", strings.TrimSuffix(spinFrames[3], " "), 0xEE09},
-		{"spinFrames[4]", strings.TrimSuffix(spinFrames[4], " "), 0xEE0A},
-		{"spinFrames[5]", strings.TrimSuffix(spinFrames[5], " "), 0xEE0B},
+		{"gTick", gTick, 0x25B0},
+		{"gTickEmpty", gTickEmpty, 0x25B1},
 	} {
 		if r := []rune(g.got); len(r) != 1 || r[0] != g.want {
 			t.Errorf("%s: %q, want U+%X", g.name, g.got, g.want)
+		}
+	}
+}
+
+// The loading bar fills up a tick at a time, then starts over empty
+func TestSpinFrames(t *testing.T) {
+	want := []string{"▰▱▱▱▱", "▰▰▱▱▱", "▰▰▰▱▱", "▰▰▰▰▱", "▰▰▰▰▰", "▱▱▱▱▱"}
+	if strings.Join(spinFrames, "|") != strings.Join(want, "|") {
+		t.Fatalf("frames %q, want %q", spinFrames, want)
+	}
+	for _, f := range spinFrames {
+		if w(f) != barCells {
+			t.Errorf("%q: %d cells, want %d", f, w(f), barCells)
 		}
 	}
 }

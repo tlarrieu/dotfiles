@@ -19,7 +19,8 @@ import (
 // leave it (a), its labels (l), its project (P); in the stages' view
 // too, on a ticket's row. Each saved through
 // linear_save, on its row at once (see doneMsg's edit), the trackers
-// asked again (linear-issues too: what's mine changes)
+// asked again: linear-projects for it alone (--ticket), linear-issues
+// whole (what's mine changes)
 
 // spacesFresh: how long linear-projects' list holds, the view entered
 // again (a refresh takes some 40 seconds, in the background)
@@ -35,16 +36,16 @@ func (m *model) enterProjects() tea.Cmd {
 	return tea.Batch(m.startSpinner(), m.refresh("linear-projects"))
 }
 
-// saveTicket: fields saved on r's ticket (see linear_save), as what (its
-// note, done), edit on its row at once
-func (m *model) saveTicket(r *board.Row, what, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
+// saveTicket: fields saved on r's ticket (see linear_save), done its
+// note, edit on its row at once
+func (m *model) saveTicket(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
 	data, _ := json.Marshal(fields)
-	id, key := r.Ticket.ID, r.Key
-	return m.work(what+" "+id, func() tea.Msg {
+	id := r.Ticket.ID
+	return m.workOn(r, func() tea.Msg {
 		if _, err := m.sh("linear_save", id, string(data)); err != nil {
 			return doneMsg{note: id + ": not saved: " + err.Error(), failed: true}
 		}
-		return doneMsg{note: id + ": " + done, rerun: []string{"linear-projects", "linear-issues"}, key: key, edit: edit}
+		return doneMsg{note: id + ": " + done, rerun: []string{"linear-projects --ticket " + id, "linear-issues"}, edit: edit}
 	})
 }
 
@@ -104,7 +105,7 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 		case "me":
 			name, done = "me", "yours now"
 		}
-		return m.saveTicket(r, "Assigning", done, map[string]any{"assignee": assignee}, func(r *board.Row) {
+		return m.saveTicket(r, done, map[string]any{"assignee": assignee}, func(r *board.Row) {
 			r.Ticket.Assignee, r.Ticket.Unassigned, r.Italic = name, name == "", name == ""
 			if r.Group == board.Projects || (name != "me" && name != "") {
 				r.Faded = name != "me" && name != "" // someone else's: faded
@@ -314,7 +315,7 @@ func (m *model) openLabels(r *board.Row, labels []string) {
 		if len(remove) > 0 {
 			fields["removeLabels"] = remove
 		}
-		return m.saveTicket(r, "Labelling", labelNote(add, remove), fields, func(r *board.Row) { r.Ticket.Labels = keep })
+		return m.saveTicket(r, labelNote(add, remove), fields, func(r *board.Row) { r.Ticket.Labels = keep })
 	})
 }
 
@@ -370,7 +371,7 @@ func (m *model) moveTicket(r *board.Row) tea.Cmd {
 		if to.value != "" {
 			project = to.value
 		}
-		return m.saveTicket(r, "Moving", "in "+to.label+" now", map[string]any{"project": project}, func(r *board.Row) {
+		return m.saveTicket(r, "in "+to.label+" now", map[string]any{"project": project}, func(r *board.Row) {
 			r.Ticket.Project = ""
 			if to.value != "" {
 				r.Ticket.Project = to.label
