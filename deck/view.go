@@ -269,7 +269,7 @@ func (m *model) viewBottom() string {
 	default:
 		right = dim.Render("updated " + board.Span(m.now.Sub(m.loadedAt), true, false) + " ago")
 	}
-	right += dim.Render("  ·  ? keys") + " "
+	right += dim.Render(" · ? keys") + " "
 	// The note in what room the right side leaves, else all of it
 	if note != "" {
 		style := cyan
