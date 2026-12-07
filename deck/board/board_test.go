@@ -475,6 +475,10 @@ func TestHeadInTwoClones(t *testing.T) {
 	if len(rows) != 2 || !rows[1].Child || rows[1].Dir != "/c/api2" {
 		t.Errorf("rows: %v", got)
 	}
+	// Its head's local copy, to pull into (gu)
+	if l := rows[0].Local; l == nil || *l != (Local{"/c/api", "feat", "/c/api", "origin/feat"}) {
+		t.Errorf("local copy: %+v", l)
+	}
 }
 
 // An agent started on a ticket, at work on the head branch of the pull
@@ -524,5 +528,43 @@ func TestStacked(t *testing.T) {
 	}
 	if r := got["pr:o/api#21"]; r == nil || r.Stack != "" || strings.Contains(r.Search, ":stacked") {
 		t.Errorf("in no stack: %+v", r)
+	}
+}
+
+const spaceHeader = "kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee"
+
+// linear-projects' records: its spaces in order; their tickets by space,
+// under way first, then by priority (none last), then the latest; a
+// sub-issue under its parent in the same space (not across); someone
+// else's faded, no one's in italics, none needing me
+func TestSpaces(t *testing.T) {
+	spaces, rows := Spaces(records(spaceHeader,
+		tab("project", "-", "p1", "E-invoicing", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "-"),
+		tab("team", "-", "t1", "Invoicing", "-", "-", "-", "-", "-", "-", "INV", "-", "team:t1", "-", "-", "-"),
+		tab("ticket", "100", "A-1", "Backlog one", "Backlog", "backlog", "1", "-", "-", "u", "Invoicing", "-", "team:t1", "-", "-", "-"),
+		tab("ticket", "300", "A-2", "No priority", "Todo", "unstarted", "0", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "Alice Martin"),
+		tab("ticket", "200", "A-3", "High", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "Bug,Backend", "me"),
+		tab("ticket", "50", "A-4", "Started", "In Progress", "started", "4", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me"),
+		tab("ticket", "400", "A-5", "Sub of A-3", "Todo", "unstarted", "3", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "A-3", "-", "-"),
+		tab("ticket", "500", "A-6", "Sub of A-3, elsewhere", "Todo", "unstarted", "3", "-", "-", "u", "Invoicing", "-", "team:t1", "A-3", "-", "-")))
+	if len(spaces) != 2 || spaces[0].Key != "project:p1" || spaces[0].Team || !spaces[1].Team || spaces[1].Name != "Invoicing" {
+		t.Fatalf("spaces: %+v", spaces)
+	}
+	if got := keys(rows); got != "space:A-4 space:A-3 space:A-5 space:A-2 space:A-6 space:A-1" {
+		t.Fatalf("rows: %s", got)
+	}
+	byKey := map[string]*Row{}
+	for _, r := range rows {
+		byKey[r.Key] = r
+		if r.Group != Projects || r.NeedsMe {
+			t.Errorf("%s: %+v", r.Key, r)
+		}
+	}
+	if sub := byKey["space:A-5"]; !sub.Child || sub.Parent != byKey["space:A-3"] || byKey["space:A-6"].Child {
+		t.Errorf("sub-issues: %+v %+v", sub, byKey["space:A-6"])
+	}
+	if a2, a3, a5 := byKey["space:A-2"], byKey["space:A-3"], byKey["space:A-5"]; !a2.Faded || a3.Faded || a3.Italic || !a5.Italic ||
+		a2.Ticket.Assignee != "Alice Martin" || strings.Join(a3.Ticket.Labels, ",") != "Bug,Backend" {
+		t.Errorf("assignees: %+v %+v %+v", a2.Ticket, a3.Ticket, a5.Ticket)
 	}
 }

@@ -1,0 +1,118 @@
+package board
+
+import (
+	"sort"
+	"strings"
+
+	"deck/source"
+)
+
+// Space: one of the projects' view's sections, as linear-projects lists
+// them: a Linear project I'm a member of, under way, or a team of mine's
+// board (its tickets in no project)
+type Space struct {
+	Key  string // project:<id>, team:<id>
+	ID   string
+	Team bool   // a team's board, else a project
+	Name string // the project's, the team's
+	// A project's status (In Progress), its page; a team's: its key
+	State, URL string
+}
+
+// typeRank: a ticket's state type, in the order the projects' view shows
+// them: under way first, then to do, in triage, in the backlog
+var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlog": 3}
+
+// Spaces: linear-projects' records as the projects' view shows them: its
+// spaces, in order, and their tickets' rows (in Projects): by space, then
+// under way first, then by priority (none last), the latest updated
+// first; a sub-issue under its parent when both are in the same space.
+// Someone else's faded, no one's in italics; none needing me
+func Spaces(recs []source.Record) ([]Space, []*Row) {
+	var spaces []Space
+	at := map[string]int{}
+	var tickets []*Row
+	for _, rec := range recs {
+		switch rec.Get("kind") {
+		case "project", "team":
+			s := Space{Key: rec.Get("space"), ID: rec.Get("id"), Team: rec.Get("kind") == "team", Name: dash(rec.Get("title"))}
+			if s.Team {
+				s.State = dash(rec.Get("team"))
+			} else {
+				s.State, s.URL = dash(rec.Get("state")), dash(rec.Get("url"))
+			}
+			at[s.Key] = len(spaces)
+			spaces = append(spaces, s)
+		case "ticket":
+			t := ticketOf(rec)
+			t.Assignee = dash(rec.Get("assignee"))
+			t.Unassigned = t.Assignee == ""
+			r := &Row{Key: "space:" + t.ID, Group: Projects, Stage: StTicket, Project: t.ID, Title: t.Title, Author: t.ID,
+				CI: TicketFace(t), Review: PriorityFace(t.Priority), Since: epoch(rec.Get("updated")), URL: rec.Get("url"),
+				Ticket: t, Space: rec.Get("space")}
+			r.Faded = t.Assignee != "" && t.Assignee != "me"
+			r.Italic = t.Unassigned
+			tagged(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
+				t.Assignee, t.Team, t.Project, strings.Join(t.Labels, " "))
+			tickets = append(tickets, r)
+		}
+	}
+	prio := func(p int) int {
+		if p == 0 {
+			return 5
+		}
+		return p
+	}
+	sort.SliceStable(tickets, func(i, j int) bool {
+		a, b := tickets[i], tickets[j]
+		if x, y := at[a.Space], at[b.Space]; x != y {
+			return x < y
+		}
+		if x, y := typeRank[a.Ticket.Type], typeRank[b.Ticket.Type]; x != y {
+			return x < y
+		}
+		if x, y := prio(a.Ticket.Priority), prio(b.Ticket.Priority); x != y {
+			return x < y
+		}
+		return a.Since.After(b.Since)
+	})
+	// Sub-issues under their parent (in its space), depth first
+	byID := map[string]*Row{}
+	for _, r := range tickets {
+		byID[r.Ticket.ID] = r
+	}
+	kids := map[*Row][]*Row{}
+	var roots []*Row
+	for _, r := range tickets {
+		if p := byID[r.Ticket.Parent]; p != nil && p != r && p.Space == r.Space && !under(p, r, byID) {
+			r.Child, r.Parent = true, p
+			kids[p] = append(kids[p], r)
+		} else {
+			roots = append(roots, r)
+		}
+	}
+	var out []*Row
+	var walk func(r *Row)
+	walk = func(r *Row) {
+		out = append(out, r)
+		for _, k := range kids[r] {
+			walk(k)
+		}
+	}
+	for _, r := range roots {
+		walk(r)
+	}
+	return spaces, out
+}
+
+// under: whether p is under r already (by their parents' ids): a cycle,
+// were r put under p
+func under(p, r *Row, byID map[string]*Row) bool {
+	for seen := 0; p != nil && seen < 32; seen++ {
+		if p == r {
+			return true
+		}
+		p = byID[p.Ticket.Parent]
+	}
+	return false
+}

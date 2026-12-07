@@ -84,8 +84,23 @@ func countGlyph(n int) string {
 
 // The title's glyph, before deck's name: the view's (see modes)
 const (
-	gDeck   = "󰀱" // md anchor: the stages'
-	gAgents = "󱙺" // md robot outline
+	gDeck     = "󰀱" // md anchor: the stages'
+	gAgents   = "󱙺" // md robot outline
+	gProjects = "" // oct project
+)
+
+// The projects' view's: a team's board's section, before its name; a
+// ticket's assignee
+const (
+	gTeam     = "󰡉" // md account group
+	gAssignee = "󰀉" // md account circle
+	gLabel    = "󰓹" // md tag: its labels
+)
+
+// A multi picker's items: checked, not (see picker)
+const (
+	gChecked   = "󰄲" // md checkbox marked
+	gUnchecked = "󰄱" // md checkbox blank outline
 )
 
 // The sections' glyphs, before their names (see viewList)

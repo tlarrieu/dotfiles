@@ -104,6 +104,8 @@ func (m *model) View() string {
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewConfirm(m.width))
 	case m.ask != nil:
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewAsk(m.width))
+	case m.picker != nil:
+		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewPicker(m.width))
 	case detailW == 0:
 		body = m.viewList(listW)
 	case listW == 0:
@@ -298,14 +300,17 @@ var keyGroups = []struct {
 	keys [][2]string
 }{
 	{"Move", [][2]string{{"j/k ctrl+n/p", "next, previous row (the wheel too, the details hidden)"}, {"pgdn/pgup ctrl+d/u", "half a page down, up, as in vim"},
-		{"g/G", "first, last row"}, {"ctrl+t", "filter (enter keeps it, esc clears it)"},
-		{"a", "the agents alone, what each is on under it; again: all rows"}}},
+		{"gg/G", "first, last row"}, {"ctrl+t", "filter (enter keeps it, esc clears it)"},
+		{"a", "the agents alone, what each is on under it; again: all rows"},
+		{"p", "my Linear projects and teams' boards, their open tickets; again: the stages"}}},
 	{"Details", [][2]string{{"tab", "show, hide them"}, {"h/l", "previous, next tab"}, {"1-4", "a tab"},
 		{"J/K ctrl+d/u", "scroll down, up (ctrl+d/u: once shown; the wheel too)"}}},
 	{"On the row", [][2]string{{"enter", "go: its agent, else a terminal there"}, {"o", "its page, in the browser"},
 		{"f", "an agent to fix, review, investigate or start it"}, {"s", "prompt its agent, or a new one"},
-		{"m", "merge queue: in, out"}, {"M", "its merge queue, in the browser"}, {"p", "push its branch"},
+		{"m", "merge queue: in, out"}, {"M", "its merge queue, in the browser"}, {"gp", "push its branch"}, {"gu", "pull its branch, into its local copy"},
 		{"x", "close its agent (one not started: dismiss why)"}}},
+	{"On a ticket, in the projects' view", [][2]string{{"space", "assign it to me; mine: to no one"}, {"l", "its labels: check, uncheck"},
+		{"m", "move it to another project of mine, or none"}}},
 	{"deck", [][2]string{{"S", "a new agent, in the current project"}, {"r", "refresh from GitHub, Sentry and Linear"}, {"?", "this page"}, {"esc", "back"}, {"q", "quit"}}},
 }
 
@@ -422,6 +427,18 @@ func indicators(r *board.Row, fade bool, e egg) string {
 		}
 		out = append(out, paint(s, fmt.Sprintf("%s %d", gChangesLocal, r.Changed)))
 	}
+	// In the projects' view, a ticket's labels, then its assignee: me in
+	// the accent, someone else by their first name, no one: nothing
+	if t := r.Ticket; t != nil && r.Group == board.Projects && len(t.Labels) > 0 { // its labels too
+		out = append(out, paint(dim, gLabel+" "+cut(strings.Join(t.Labels, ", "), 30)))
+	}
+	if t := r.Ticket; t != nil && r.Group == board.Projects && t.Assignee != "" {
+		if t.Assignee == "me" {
+			out = append(out, paint(accent, gAssignee+" me"))
+		} else {
+			out = append(out, paint(dim, gAssignee+" "+strings.Fields(t.Assignee)[0]))
+		}
+	}
 	// A Sentry issue's events today, and the users it hit
 	if is := r.Issue; is != nil {
 		if is.Day > 0 {
@@ -513,7 +530,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// its mark first, in from it (in the agents' view, on its own: none,
 	// as rows under nothing)
 	link := ""
-	if r.Child && m.mode != agentsMode {
+	if m.parentOf(r) != nil && m.mode != agentsMode {
 		link = paint(dim, m.linkMark(r)) + " "
 	}
 	var num string
@@ -568,13 +585,47 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 type mode int
 
 const (
-	stagesMode mode = iota // all rows, by stage
-	agentsMode             // the agents', see model.mode
+	stagesMode   mode = iota // all rows, by stage
+	agentsMode               // the agents', see model.mode
+	projectsMode             // by Linear project
 )
 
 var modes = map[mode]struct{ name, glyph string }{
-	stagesMode: {"", gDeck},
-	agentsMode: {"agents", gAgents},
+	stagesMode:   {"", gDeck},
+	agentsMode:   {"agents", gAgents},
+	projectsMode: {"projects", gProjects},
+}
+
+// section: one of the list's, as its header shows it
+type section struct{ key, glyph, name string }
+
+// sectionKey: the section r shows in: its stage's (see sectionOf), in the
+// projects' view its space's (see board.Space)
+func (m *model) sectionKey(r *board.Row) string {
+	if m.mode == projectsMode {
+		return r.Space
+	}
+	return groupNames[sectionOf(r.Group)]
+}
+
+// sections: the list's, in order: the stages', else the spaces (a project
+// of mine, a team's board), as linear-projects lists them
+func (m *model) sections() []section {
+	var out []section
+	if m.mode == projectsMode {
+		for _, s := range m.status.Spaces {
+			glyph := gProject
+			if s.Team {
+				glyph = gTeam
+			}
+			out = append(out, section{s.Key, glyph, s.Name})
+		}
+		return out
+	}
+	for _, g := range []board.Group{board.Plan, board.Mine, board.Iterate, board.Review, board.Shipping} {
+		out = append(out, section{groupNames[g], groupGlyphs[g], groupNames[g]})
+	}
+	return out
 }
 
 var groupNames = map[board.Group]string{board.Plan: "Inbox", board.Mine: "Build", board.Iterate: "Iterate", board.Review: "Review",
@@ -689,18 +740,50 @@ func ciFace(r *board.Row, now time.Time) string {
 	return r.CI
 }
 
-// linkMark: a linked row's mark, a tree's: its corner when the last of
-// its unit's (the next row shown, no row under the same one)
+// linkMark: a linked row's mark, a tree's: in from the rows it's under
+// (a rule down past those with a row under the same one still to come),
+// then its tee, its corner when the last under its own
 func (m *model) linkMark(r *board.Row) string {
+	mark := gLinkLast
+	if m.followed(r) {
+		mark = gLinkTee
+	}
+	for p := m.parentOf(r); p != nil && m.parentOf(p) != nil; p = m.parentOf(p) {
+		if m.followed(p) {
+			mark = "│  " + mark
+		} else {
+			mark = "   " + mark
+		}
+	}
+	return mark
+}
+
+// followed: whether another row under the one r is under shows after it
+// (past those under r)
+func (m *model) followed(r *board.Row) bool {
+	at := -1
 	for i, x := range m.visible {
 		if x == r {
-			if i+1 < len(m.visible) && m.visible[i+1].Child && top(m.visible[i+1]) == top(r) {
-				return gLinkTee
-			}
+			at = i
 			break
 		}
 	}
-	return gLinkLast
+	if at < 0 {
+		return false
+	}
+	parent := m.parentOf(r)
+	for _, x := range m.visible[at+1:] {
+		p := m.parentOf(x)
+		if p == parent {
+			return true
+		}
+		for ; p != nil && p != r; p = m.parentOf(p) {
+		}
+		if p == nil { // past r's tree, under none of it
+			return false
+		}
+	}
+	return false
 }
 
 // top: the row r's unit heads (r, under none)
@@ -754,14 +837,14 @@ func (m *model) viewList(width int) string {
 	// The sections holding rows (empty ones hidden): their header across
 	// the list, then their rows (the visible ones come grouped, see
 	// refilter). With none at all: why
-	for _, g := range []board.Group{board.Plan, board.Mine, board.Iterate, board.Review, board.Shipping} {
+	for _, sec := range m.sections() {
 		n := 0
 		for _, r := range m.visible {
-			if sectionOf(r.Group) == g && (m.mode == agentsMode || !r.Child) {
+			if m.sectionKey(r) == sec.key && (m.mode == agentsMode || m.parentOf(r) == nil) {
 				n++
 			}
 		}
-		if n == 0 {
+		if n == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // (a space: shown empty too, unfiltered)
 			continue
 		}
 		if len(lines) > 0 {
@@ -770,20 +853,23 @@ func (m *model) viewList(width int) string {
 		// On a band with rounded ends: its glyph and name, then its count
 		// (a glyph, see countGlyph) at the far right, each glyph with the
 		// cell kitty draws it over
-		name := groupGlyphs[g] + " " + groupNames[g]
+		name := sec.glyph + " " + sec.name
 		count := countGlyph(n) + " "
 		gap := strings.Repeat(" ", max(width-2-w(name)-w(count), 1))
 		title := band.Bold(true).Width(max(width-2, 1)).MaxWidth(max(width-2, 1)).Render(name + gap + count)
 		blockTop = len(lines)
 		lines = append(lines, banded(title))
 		lines = append(lines, "") // room under it
+		if n == 0 {
+			lines = append(lines, dim.Render("  Nothing open"))
+		}
 		// The inbox's: in subsections, Plan's by its tickets' project (see
 		// board.order), then Sentry's, each with its count, the rows
 		// heading their unit there
 		var at sub
 		started := false
 		counts := map[sub]int{}
-		inbox := m.mode != agentsMode && g == board.Plan // (the agents' view: rows apart)
+		inbox := m.mode == stagesMode && sec.key == groupNames[board.Plan] // (the agents' view: rows apart)
 		if inbox {
 			for _, r := range m.visible {
 				if sectionOf(r.Group) == board.Plan && !r.Child {
@@ -792,7 +878,7 @@ func (m *model) viewList(width int) string {
 			}
 		}
 		for i, r := range m.visible {
-			if sectionOf(r.Group) != g {
+			if m.sectionKey(r) != sec.key {
 				continue
 			}
 			if inbox && !r.Child {
@@ -833,6 +919,9 @@ func (m *model) viewList(width int) string {
 		lines = append(lines, dim.Render("  Nothing matches"))
 	case m.mode == agentsMode:
 		lines = append(lines, dim.Render("  No agent at work (a: back to the stages)"))
+	case m.mode == projectsMode && len(m.status.Spaces) > 0: // (drawn empty)
+	case m.mode == projectsMode:
+		lines = append(lines, dim.Render("  No Linear project of mine under way, no team of mine (r: refresh)"))
 	default:
 		lines = append(lines, dim.Render("  No agent, no open pull request, nothing lying here, nothing waiting on your review, no Sentry issue"))
 	}

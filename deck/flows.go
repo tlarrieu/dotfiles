@@ -18,7 +18,7 @@ import (
 	"deck/source"
 )
 
-// The keys asking something first: m (the merge queue), p (push),
+// The keys asking something first: m (the merge queue), gp (push),
 // s (prompt an agent). Their dialogs live here, in the window: a
 // confirmation (confirm), a prompt with the skills it can call (ask)
 
@@ -53,6 +53,10 @@ type (
 		note   string
 		failed bool
 		rerun  []string
+		// What was saved, on the row (key) at once: until the trackers list
+		// it (see setRows)
+		key  string
+		edit func(*board.Row)
 	}
 	concernsMsg struct {
 		row      *board.Row
@@ -133,7 +137,7 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 	return nil
 }
 
-// p: push the row's branch, asking first
+// gp: push the row's branch, asking first
 func (m *model) push(r *board.Row) tea.Cmd {
 	if r.Push == nil {
 		m.say("Nothing to push there")
@@ -154,6 +158,34 @@ func (m *model) push(r *board.Row) tea.Cmd {
 		})
 	}}
 	return nil
+}
+
+// gu: pull the row's branch into its local copy, fast-forward only:
+// where it's checked out, else its ref in its clone. None: nothing to
+// pull into
+func (m *model) pull(r *board.Row) tea.Cmd {
+	l := r.Local
+	if l == nil && r.Child && r.Parent != nil { // a checkout of it: its branch's
+		l = r.Parent.Local
+	}
+	switch {
+	case l == nil:
+		m.say("No local copy of that branch")
+		return nil
+	case l.Upstream == "none":
+		m.say("%s: never pushed, nothing to pull", l.Branch)
+		return nil
+	case l.Upstream == "gone":
+		m.say("%s: its remote branch is gone", l.Branch)
+		return nil
+	}
+	where := l.Branch + " (" + filepath.Base(l.Clone) + ")"
+	return m.work("Pulling "+where, func() tea.Msg {
+		if _, err := m.sh("pull_branch", l.Clone, l.Branch, l.Worktree); err != nil {
+			return doneMsg{note: "Not pulled: " + where + ": " + err.Error(), failed: true}
+		}
+		return doneMsg{note: "Pulled " + where, rerun: []string{"local-work"}}
+	})
 }
 
 // x: closes the agent on the row, once confirmed: its harness stopped (see

@@ -4,7 +4,7 @@
 // sentry-issues, linear-issues) and
 // agent-list, and reload as their caches change (see board and watch)
 //
-// Usage: deck [--filter <words>] [--agents] [--demo]
+// Usage: deck [--filter <words>] [--agents | --projects] [--demo]
 //
 //	deck --snapshot 160x40 [--detail agent|checks|threads|files|issue|ticket] [--cursor n] [--color]
 //	(prints one frame and exits: no terminal needed)
@@ -32,12 +32,15 @@ func main() {
 	filter := flag.String("filter", "", "prefilled filter (also matches :todo, :review, :agent…)")
 	demo := flag.Bool("demo", false, "fake rows, nothing read from this machine")
 	agents := flag.Bool("agents", false, "open on the agents' view (a)")
+	projects := flag.Bool("projects", false, "open on the projects' view (p)")
 	flag.Parse()
 
 	var m *model
 	if *demo {
 		rows, details := demoRows(time.Now())
-		m = newModel(rows, board.Status{}, *filter)
+		spaces, tickets := demoSpaces(time.Now())
+		m = newModel(append(rows, tickets...), board.Status{Spaces: spaces}, *filter)
+		m.spacesAsked = time.Now() // (no tracker to ask)
 		m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(time.Now())
 		m.tickets = demoTickets(time.Now())
 		demoUnspawned(m)
@@ -47,8 +50,12 @@ func main() {
 		m.unspawned = m.readUnspawned()
 	}
 
-	if *agents {
+	switch {
+	case *agents:
 		m.mode = agentsMode
+		m.refilter()
+	case *projects:
+		m.mode = projectsMode
 		m.refilter()
 	}
 

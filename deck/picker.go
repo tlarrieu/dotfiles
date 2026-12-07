@@ -1,0 +1,151 @@
+package main
+
+import (
+	"strings"
+
+	"github.com/charmbracelet/bubbles/cursor"
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+)
+
+// A picker: a list to pick from, filtered by what's typed (each word in
+// the item, any case). One item (enter: it), or several (multi: space,
+// tab toggle the one under the cursor; enter: those checked). esc cancels
+type picker struct {
+	title  string
+	items  []pickItem
+	multi  bool
+	filter textinput.Model
+	sel    int // in shown()
+	onDone func(chosen []pickItem) tea.Cmd
+}
+
+type pickItem struct {
+	label   string
+	value   string // what it stands for (an id), else its label
+	note    string // dimmed after it
+	checked bool
+}
+
+func newPicker(title string, items []pickItem, multi bool, onDone func([]pickItem) tea.Cmd) *picker {
+	f := textinput.New()
+	f.Prompt = ""
+	f.Placeholder = "filter"
+	f.Cursor.SetMode(cursor.CursorHide)
+	f.Focus()
+	return &picker{title: title, items: items, multi: multi, filter: f, onDone: onDone}
+}
+
+// shown: the items matching the filter, in order (the checked first, in a
+// multi picker's)
+func (p *picker) shown() []int {
+	words := strings.Fields(lower(p.filter.Value()))
+	var checked, rest []int
+	for i, it := range p.items {
+		ok := true
+		for _, w := range words {
+			if !strings.Contains(lower(it.label+" "+it.note), w) {
+				ok = false
+				break
+			}
+		}
+		switch {
+		case !ok:
+		case p.multi && it.checked:
+			checked = append(checked, i)
+		default:
+			rest = append(rest, i)
+		}
+	}
+	return append(checked, rest...)
+}
+
+func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
+	p := m.picker
+	shown := p.shown()
+	switch msg.String() {
+	case "esc":
+		m.picker = nil
+		return nil
+	case "down", "ctrl+n":
+		p.sel = min(p.sel+1, max(len(shown)-1, 0))
+		return nil
+	case "up", "ctrl+p":
+		p.sel = max(p.sel-1, 0)
+		return nil
+	case " ", "space", "tab":
+		if p.multi {
+			if p.sel < len(shown) {
+				it := &p.items[shown[p.sel]]
+				it.checked = !it.checked
+			}
+			return nil
+		}
+	case "enter":
+		var chosen []pickItem
+		if p.multi {
+			for _, it := range p.items {
+				if it.checked {
+					chosen = append(chosen, it)
+				}
+			}
+		} else if p.sel < len(shown) {
+			chosen = []pickItem{p.items[shown[p.sel]]}
+		} else {
+			return nil // nothing to pick
+		}
+		m.picker = nil
+		return p.onDone(chosen)
+	}
+	var cmd tea.Cmd
+	p.filter, cmd = p.filter.Update(msg)
+	p.sel = min(p.sel, max(len(p.shown())-1, 0))
+	return cmd
+}
+
+// viewPicker: its title, the filter, then the items in sight (10, the
+// cursor's among them), each checked or not in a multi picker, then its
+// keys
+func (m *model) viewPicker(width int) string {
+	p := m.picker
+	inner := min(width-8, 70)
+	value := p.filter.Value()
+	if value == "" {
+		value = dim.Render("type to filter")
+	}
+	lines := []string{bold.Render(p.title), "", accent.Render("› ") + value, ""}
+	shown := p.shown()
+	if len(shown) == 0 {
+		lines = append(lines, dim.Render("  Nothing matches"))
+	}
+	from := max(0, p.sel-9)
+	for k := from; k < min(len(shown), from+10); k++ {
+		it := p.items[shown[k]]
+		mark, label := dim.Render(gCursorOff+" "), it.label
+		if k == p.sel {
+			mark, label = accent.Render(gCursor+" "), accent.Render(label)
+		}
+		box := ""
+		if p.multi {
+			box = dim.Render(gUnchecked + " ")
+			if it.checked {
+				box = accent.Render(gChecked + " ")
+			}
+		}
+		line := mark + box + label
+		if it.note != "" {
+			line += "  " + dim.Render(cut(it.note, max(inner-w(line)-2, 4)))
+		}
+		lines = append(lines, line)
+	}
+	if more := len(shown) - min(len(shown), from+10); more > 0 {
+		lines = append(lines, dim.Render("  "+plural(more, "more")+" below"))
+	}
+	keys := "enter: pick  ↓/↑: move  esc: cancel"
+	if p.multi {
+		keys = "space: check, uncheck  enter: apply  ↓/↑: move  esc: cancel"
+	}
+	lines = append(lines, "", dim.Render(keys))
+	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 6).Render(strings.Join(lines, "\n"))
+}

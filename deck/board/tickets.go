@@ -26,6 +26,7 @@ type Ticket struct {
 	Done, Subs  int               // its sub-issues done (canceled, duplicate ones too), all of them (whoever's)
 	Mine        int               // its sub-issues assigned to me, open (under it, or under the work naming them)
 	Unassigned  bool              // no one's: an open sub-issue of one listed, listed too (see linear-issues)
+	Assignee    string            // linear-projects': me, someone else's name, "" no one
 }
 
 // Shipped: whether all the pull requests attached to t are done with, one
@@ -131,16 +132,7 @@ func (b *builder) tickets() {
 // to mark done. No one's: never, but for its agent. An agent on it in its
 // own worktree: on the row (see fold)
 func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
-	t := &Ticket{ID: rec.Get("id"), Title: dash(rec.Get("title")), State: dash(rec.Get("state")), Type: rec.Get("type"),
-		Priority: num(rec.Get("priority")), Estimate: dash(rec.Get("estimate")), Team: dash(rec.Get("team")),
-		Project: dash(rec.Get("project")), Parent: dash(rec.Get("parent")), Started: epoch(rec.Get("started")),
-		Cycle: dash(rec.Get("cycle"))}
-	if d, err := time.ParseInLocation("2006-01-02", rec.Get("due"), time.Local); err == nil {
-		t.Due = d
-	}
-	if l := dash(rec.Get("labels")); l != "" {
-		t.Labels = strings.Split(l, ",")
-	}
+	t := ticketOf(rec)
 	t.Mine, t.Unassigned = mine, rec.Get("assignee") == "none"
 	if d, n, ok := strings.Cut(rec.Get("subs"), "/"); ok {
 		t.Done, t.Subs = num(d), num(n)
@@ -202,6 +194,22 @@ func PlanProject(r *Row) string {
 		return ""
 	}
 	return r.Ticket.Project
+}
+
+// ticketOf: a ticket, its fields as linear-issues and linear-projects
+// list them
+func ticketOf(rec source.Record) *Ticket {
+	t := &Ticket{ID: rec.Get("id"), Title: dash(rec.Get("title")), State: dash(rec.Get("state")), Type: rec.Get("type"),
+		Priority: num(rec.Get("priority")), Estimate: dash(rec.Get("estimate")), Team: dash(rec.Get("team")),
+		Project: dash(rec.Get("project")), Parent: dash(rec.Get("parent")), Started: epoch(rec.Get("started")),
+		Cycle: dash(rec.Get("cycle"))}
+	if d, err := time.ParseInLocation("2006-01-02", rec.Get("due"), time.Local); err == nil {
+		t.Due = d
+	}
+	if l := dash(rec.Get("labels")); l != "" {
+		t.Labels = strings.Split(l, ",")
+	}
+	return t
 }
 
 // TicketFace: the face of a ticket's state: its type, a state in review

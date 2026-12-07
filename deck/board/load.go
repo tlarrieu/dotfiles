@@ -21,13 +21,19 @@ type Status struct {
 	LinearStale bool   // Linear unreachable: its last known tickets
 	LinearOut   string // Linear not followed (signed out of the portal): why
 	Failed      string // a source that couldn't run at all
+	// The projects' view's sections (see Spaces), linear-projects'; their
+	// tickets in the rows (in Projects)
+	Spaces      []Space
+	SpacesStale bool // Linear unreachable: the last known
 }
 
 // Load reads every input, side by side (the trackers' caches, agent-list,
 // the agents' files and worktrees, my main checkout), then builds the rows
 func Load() ([]*Row, Status) {
 	in, st := Gather()
-	return Build(in), st
+	spaces, rows := Spaces(in.Projects)
+	st.Spaces = spaces
+	return append(Build(in), rows...), st
 }
 
 func Gather() (Inputs, Status) {
@@ -54,7 +60,22 @@ func Gather() (Inputs, Status) {
 		defer wg.Done()
 		tracker(script, into, args...)
 	}
-	wg.Add(7)
+	wg.Add(8)
+	// The projects' view's: as Linear's tickets, unreachable or signed out
+	// said there (see linear-issues)
+	go func() {
+		defer wg.Done()
+		out, code := source.Run("linear-projects", "--cached")
+		mu.Lock()
+		defer mu.Unlock()
+		switch code {
+		case 0, 1:
+			in.Projects, st.SpacesStale = source.Parse(out), code == 1
+		case 2:
+		default:
+			st.Failed = "linear-projects"
+		}
+	}()
 	go run("merge-queue", &in.Mine, "--cached")
 	go run("review-queue", &in.Reviews, "--cached")
 	go run("local-work", &in.Work, "--cached")

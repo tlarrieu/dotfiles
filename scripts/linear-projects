@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# The Linear projects I'm a member of, still under way (not completed nor
+# canceled), and the boards of my teams (their tickets in no project), each
+# with its open tickets, whoever's (in triage, the backlog, to do, under
+# way), through the MCP portal (see lib/linear.sh): deck's projects' view.
+# Refreshes the cache, then prints it.
+# Usage: linear-projects [--cached]  (--cached: print the cache, skip Linear)
+# Output: tab separated records under a header naming their fields (see
+#   lib/records.sh and "header" below), a kind each:
+#   project  a project of mine: id, title (its name), state (its status),
+#            url, team (its teams, comma separated), space (project:<id>)
+#   team     a team of mine, its board: id, title (its name), team (its
+#            key), space (team:<id>)
+#   ticket   an open ticket, in the space of the first of those it's in
+#            (its project's, else its team's board): updated (epoch), id
+#            (TAXCO-123), title, state, type (triage, backlog, unstarted,
+#            started), priority (0 none, 1 urgent, 2 high, 3 medium, 4 low),
+#            estimate, due (YYYY-MM-DD), url, team (its name), project (its
+#            name), space, parent (its id), labels (comma separated),
+#            assignee (me, someone else's name, - no one)
+#   Spaces first, in order (projects under way first, then boards), then
+#   tickets, last updated first. -: no value.
+# On a failure, prints the cache (stale) and exits 1. Signed out of the
+# portal, or it not configured: complains and exits 2.
+
+assets=$(dirname "$(readlink -f "$0")")
+# shellcheck source-path=SCRIPTDIR source=lib/github.sh
+. "$assets/lib/github.sh" # records, the lock
+# shellcheck source-path=SCRIPTDIR source=lib/linear.sh
+. "$assets/lib/linear.sh"
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/linear/projects"
+cache="$state_dir/projects.tsv"
+
+mkdir -p "$state_dir"
+touch "$cache"
+
+[ "$1" = --cached ] && github_cached "$state_dir" "$cache"
+
+github_lock "$state_dir" "$cache"
+github_track "$state_dir"
+
+# The portal cuts long answers short (some 24k characters): the spaces
+# first, then each one's tickets in a call of its own, side by side, their
+# fields only
+# shellcheck disable=SC2016 # JavaScript
+spaces=$(linear_js 'async () => {
+  const me = p(await codemode.linear_mcp_server_get_user({query: "me"}));
+  const all = p(await codemode.linear_mcp_server_list_projects({member: "me", limit: 50}));
+  const projects = (all.projects || all).filter(x => !["completed", "canceled"].includes((x.status || {}).type))
+    .sort((a, b) => (a.status.type === "started" ? 0 : 1) - (b.status.type === "started" ? 0 : 1))
+    .map(x => ({id: x.uuid || x.id, name: x.name, status: x.status.name, url: x.url, teams: (x.teams || []).map(t => t.name)}));
+  return {me: me.id, projects, teams: (me.teams || []).map(t => ({id: t.id, name: t.name, key: t.key}))};
+}' 2>"$state_dir/.error")
+status=$?
+# A page of a space's tickets in a state type, 40 at most (well under the
+# portal's cut; a team's own, its sub-teams' left out): {rows: their fields, as a JSON string, next: the next
+# page's cursor, or null}
+# shellcheck disable=SC2016 # JavaScript
+page() { # <me> <filter: project or team> <its id> <space> <state type> <cursor, or ->
+  linear_js 'async () => {
+    const [me, by, id, space, state, cursor] = '"$(jq -cn --args '$ARGS.positional' "$@")"';
+    const fields = ["title", "status", "statusType", "priority", "estimate", "dueDate", "url", "team",
+                    "project", "projectId", "parentId", "labels", "updatedAt", "assigneeId", "assignee", "teamId"];
+    const r = p(await codemode.linear_mcp_server_list_issues({[by]: id, state, limit: 40, fields,
+                                                              ...(cursor === "-" ? {} : {cursor})}));
+    const rows = (r.issues || []).filter(i => by === "project" || (!i.projectId && i.teamId === id)).map(i => [
+      i.updatedAt, i.id, i.title, i.status, i.statusType, (i.priority || {}).value || 0, i.estimate, i.dueDate, i.url,
+      i.team, i.project, space, i.parentId, (i.labels || []).map(l => typeof l === "object" ? l.name : l).join(","),
+      i.assigneeId === me ? "me" : i.assignee]);
+    return {rows: JSON.stringify(rows), next: r.hasNextPage ? r.cursor : null};
+  }'
+}
+# A space's open tickets, a state type at a time (10 pages at most each),
+# as JSON arrays, one a line
+tickets() { # <me> <filter> <its id> <space>
+  local state cursor answer n
+  for state in triage backlog unstarted started; do
+    cursor=-
+    for ((n = 0; n < 10; n++)); do
+      answer=$(page "$@" "$state" "$cursor") || return
+      jq -c '.rows | fromjson | .[]' <<<"$answer" || return 1
+      cursor=$(jq -r '.next // "-"' <<<"$answer")
+      [ "$cursor" != - ] || break
+    done
+  done
+}
+if [ "$status" = 0 ]; then
+  me=$(jq -r .me <<<"$spaces")
+  work=$(mktemp -d)
+  cleanup() {
+    local status=$?
+    rm -rf "$work"
+    github_tracked "$status" # (github_track's trap, replaced)
+  }
+  trap cleanup EXIT
+  n=0
+  while IFS=$'\t' read -r by id; do
+    tickets "$me" "$by" "$id" "$by:$id" >"$work/$n.json" 2>>"$state_dir/.error" || echo "$?" >"$work/$n.failed" &
+    n=$((n + 1))
+  done < <(jq -r '(.projects[] | "project\t\(.id)"), (.teams[] | "team\t\(.id)")' <<<"$spaces")
+  wait
+  if compgen -G "$work/*.failed" >/dev/null; then
+    status=$(cat "$work"/*.failed | sort -r | head -1)
+  else
+    answer=$(jq -n --argjson spaces "$spaces" '$spaces + {tickets: ([inputs] | unique_by(.[1]))}' "$work"/*.json) || status=1
+  fi
+fi
+case $status in
+  0) rm -f "$state_dir/.misconfigured" ;;
+  2)
+    message=$(sed 's/^mcp-portal: //' "$state_dir/.error")
+    echo "linear-projects: $message" >&2
+    echo "linear-projects: $message" >"$state_dir/.misconfigured" # its reason, for --cached
+    exit 2
+    ;;
+  *) cat "$cache"; exit 1 ;;
+esac
+
+# Records, under this header (see lib/records.sh)
+header=$'#kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee'
+fresh=$(jq -r "$github_tsv_jq"'
+  def epoch: if . then sub("\\.[0-9]+"; "") | fromdateiso8601 else null end;
+  def or_dash: if . == null or . == "" or . == [] then "-" else . end;
+  (.projects[] | ["project", "-", .id, (.name | or_dash), (.status | or_dash), "-", "-", "-", "-", (.url | or_dash),
+                  (.teams | join(",") | or_dash), "-", "project:\(.id)", "-", "-", "-"] | tsv),
+  (.teams[] | ["team", "-", .id, (.name | or_dash), "-", "-", "-", "-", "-", "-", (.key | or_dash), "-", "team:\(.id)",
+               "-", "-", "-"] | tsv),
+  (.tickets | sort_by(.[0]) | reverse | .[]
+   | ["ticket", (.[0] | epoch), .[1], (.[2] | or_dash), (.[3] | or_dash), .[4], .[5], (.[6] | or_dash), (.[7] | or_dash),
+      .[8], (.[9] | or_dash), (.[10] | or_dash), .[11], (.[12] | or_dash), (.[13] | or_dash), (.[14] | or_dash)] | tsv)
+' <<<"$answer" 2>/dev/null) || { cat "$cache"; exit 1; }
+
+printf '%s\n%s\n' "$header" "$fresh" | sed '/^$/d' >"$cache.tmp" && mv "$cache.tmp" "$cache"
+cat "$cache"

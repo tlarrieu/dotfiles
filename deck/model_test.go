@@ -41,7 +41,9 @@ func (s *stubs) last(list []string) string {
 func demoModel(t *testing.T) (*model, *stubs) {
 	t.Helper()
 	rows, details := demoRows(time.Now())
-	m := newModel(rows, board.Status{}, "")
+	spaces, tickets := demoSpaces(time.Now())
+	m := newModel(append(rows, tickets...), board.Status{Spaces: spaces}, "")
+	m.spacesAsked = time.Now() // (no tracker to ask, but when a test does)
 	m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(time.Now())
 	m.tickets = demoTickets(time.Now())
 	demoUnspawned(m)
@@ -165,7 +167,13 @@ func TestFlow(t *testing.T) {
 		t.Fatalf("filter 'review' kept %d rows", got)
 	}
 	press(m, "esc", "esc")
-	if len(m.visible) != len(m.rows) {
+	staged := 0 // (the projects' view's rows apart)
+	for _, r := range m.rows {
+		if r.Group != board.Projects {
+			staged++
+		}
+	}
+	if len(m.visible) != staged {
 		t.Fatal("filter not cleared")
 	}
 
@@ -280,7 +288,7 @@ func TestMergeQueue(t *testing.T) {
 func TestPush(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "web")
-	press(m, "p")
+	press(m, "g", "p")
 	if m.confirm == nil || !strings.Contains(m.View(), "3 commits to push, on a new remote branch") {
 		t.Fatal("not asked")
 	}
@@ -289,7 +297,7 @@ func TestPush(t *testing.T) {
 		t.Fatalf("not pushed: %q", s.called)
 	}
 	pick(t, m, "#4120")
-	press(m, "p")
+	press(m, "g", "p")
 	if m.confirm != nil || m.note != "Nothing to push there" {
 		t.Fatal("pushed what isn't mine")
 	}
@@ -1018,5 +1026,201 @@ func TestTitleShowsView(t *testing.T) {
 	press(m, "a")
 	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gAgents+" deck › agents · ") {
 		t.Errorf("the agents' view, not in the title: %q", top)
+	}
+}
+
+// p: my Linear projects and my teams' boards, each a section (one with
+// nothing open too), their open tickets only (no branch, no agent), a
+// sub-issue under its parent, each its labels and assignee; again: the
+// stages'
+func TestProjectsView(t *testing.T) {
+	m, _ := demoModel(t)
+	m.width, m.height = 120, 60
+	press(m, "p")
+	frame := ansi.Strip(m.View())
+	if top := strings.SplitN(frame, "\n", 2)[0]; !strings.HasPrefix(top, " "+gProjects+" deck › projects · ") {
+		t.Errorf("title: %q", top)
+	}
+	einv, credit, team := strings.Index(frame, gProject+" E-invoicing"), strings.Index(frame, gProject+" Credit notes"),
+		strings.Index(frame, gTeam+" Invoicing")
+	if einv < 0 || credit < einv || team < credit || !strings.Contains(frame[credit:team], "Nothing open") {
+		t.Errorf("not my spaces, in order:\n%s", frame)
+	}
+	for _, r := range m.visible {
+		if r.Group != board.Projects {
+			t.Errorf("not a space's ticket: %s", r.Key)
+		}
+	}
+	for _, want := range []string{gLinkLast + " ", "Validate Factur-X", gLabel + " Feature, Backend", gAssignee + " Alice", gAssignee + " me"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("no %q in:\n%s", want, frame)
+		}
+	}
+	if strings.Contains(frame, "dark-mode-toggle") || strings.Contains(frame, "Round invoice totals") {
+		t.Errorf("branches, pull requests in the projects' view:\n%s", frame)
+	}
+	press(m, "p")
+	if m.mode != stagesMode || !strings.Contains(ansi.Strip(m.View()), "Inbox") || m.selected().Group == board.Projects {
+		t.Errorf("p again: not the stages'")
+	}
+	press(m, "a", "p")
+	if m.mode != projectsMode {
+		t.Errorf("p from the agents': not the projects'")
+	}
+}
+
+// space: a ticket assigned to me, on its row at once (until listed), the
+// trackers asked again; mine: to no one
+func TestAssignTicket(t *testing.T) {
+	m, s := demoModel(t)
+	press(m, "p")
+	pickKey(t, m, "space:INV-33")
+	press(m, " ")
+	if s.last(s.called) != `linear_save INV-33 {"assignee":"me"}` || !strings.Contains(strings.Join(s.reran, " "), "linear-projects") {
+		t.Fatalf("not assigned: %q %q", s.called, s.reran)
+	}
+	r := m.selected()
+	if r.Ticket.Assignee != "me" || r.Faded {
+		t.Errorf("not mine on its row: %+v", r.Ticket)
+	}
+	// Reloaded from the cache not refreshed yet: still mine
+	m.setRows(m.rows, m.status, false)
+	press(m, " ")
+	if s.last(s.called) != `linear_save INV-33 {"assignee":null}` || m.selected().Ticket.Assignee != "" || !m.selected().Italic {
+		t.Errorf("not unassigned: %q %+v", s.called, m.selected().Ticket)
+	}
+	// Elsewhere, space does nothing of the sort
+	press(m, "p")
+	n := len(s.called)
+	press(m, " ")
+	if len(s.called) != n {
+		t.Errorf("space in the stages' view: %q", s.called)
+	}
+}
+
+// l: its team's labels to pick from, its own checked; those checked added,
+// those unchecked removed
+func TestLabelTicket(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["linear_labels"] = "Backend\nBug\nFeature\nFrontend\n"
+	press(m, "p")
+	pickKey(t, m, "space:INV-33")
+	press(m, "l")
+	if m.picker == nil {
+		t.Fatalf("no picker: %q", m.note)
+	}
+	if s.last(s.called) != "linear_labels Invoicing" {
+		t.Errorf("not its team's labels: %q", s.called)
+	}
+	frame := ansi.Strip(m.View())
+	if !strings.Contains(frame, gChecked+" Backend") || !strings.Contains(frame, gUnchecked+" Bug") {
+		t.Errorf("its labels not checked:\n%s", frame)
+	}
+	// Feature off (checked first: it's second), Frontend on (filtered to)
+	press(m, "down", " ")
+	for _, k := range "front" {
+		press(m, string(k))
+	}
+	press(m, " ", "enter")
+	if s.last(s.called) != `linear_save INV-33 {"addLabels":["Frontend"],"removeLabels":["Feature"]}` {
+		t.Fatalf("labels not saved: %q", s.called)
+	}
+	if got := strings.Join(m.selected().Ticket.Labels, ","); got != "Backend,Frontend" {
+		t.Errorf("on its row: %q", got)
+	}
+	// Nothing changed: nothing saved
+	n := len(s.called)
+	press(m, "l", "enter")
+	if len(s.called) != n+1 || m.picker != nil {
+		t.Errorf("saved with nothing changed: %q", s.called)
+	}
+}
+
+// m: another project of mine to pick, or none (its team's board); the row
+// moves there at once
+func TestMoveTicket(t *testing.T) {
+	m, s := demoModel(t)
+	press(m, "p")
+	pickKey(t, m, "space:INV-33")
+	press(m, "m")
+	if m.picker == nil {
+		t.Fatalf("no picker: %q", m.note)
+	}
+	frame := ansi.Strip(m.View())
+	if !strings.Contains(frame, "Credit notes") || !strings.Contains(frame, "No project") || strings.Contains(frame, gCursor+" E-invoicing") {
+		t.Errorf("not the other projects:\n%s", frame)
+	}
+	press(m, "enter")
+	if s.last(s.called) != `linear_save INV-33 {"project":"p2"}` {
+		t.Fatalf("not moved: %q", s.called)
+	}
+	if r := m.selected(); r.Key != "space:INV-33" || r.Space != "project:p2" {
+		t.Errorf("not in Credit notes: %+v", r)
+	}
+	press(m, "m", "down", "enter")
+	if s.last(s.called) != `linear_save INV-33 {"project":null}` || m.selected().Space != "team:t1" {
+		t.Errorf("not on its team's board: %q %q", s.called, m.selected().Space)
+	}
+}
+
+// g waits for its second key: gg the first row; another, nothing (not
+// what it'd do alone)
+func TestGChords(t *testing.T) {
+	m, _ := demoModel(t)
+	press(m, "G", "g")
+	if m.cursor == 0 {
+		t.Fatal("g alone moved")
+	}
+	press(m, "g")
+	if m.cursor != 0 || m.chord != "" {
+		t.Errorf("gg: on %d", m.cursor)
+	}
+	press(m, "G", "g", "p")
+	if m.mode != stagesMode || m.chord != "" {
+		t.Errorf("gp ran p")
+	}
+}
+
+// gu: the row's branch pulled into its local copy (a checkout: its pull
+// request's); none, or never pushed: nothing pulled
+func TestPull(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	press(m, "g", "u")
+	if s.last(s.called) != "pull_branch /c/api tl/inv-12 /c/api" || s.last(s.reran) != "local-work" {
+		t.Fatalf("not pulled: %q", s.called)
+	}
+	n := len(s.called)
+	pickKey(t, m, "place:1")
+	press(m, "g", "u")
+	if len(s.called) != n+1 {
+		t.Errorf("a checkout: its pull request's branch not pulled: %q", s.called)
+	}
+	pickKey(t, m, "local:1")
+	press(m, "g", "u")
+	if len(s.called) != n+1 || !strings.Contains(m.note, "never pushed") {
+		t.Errorf("never pushed, pulled: %q", m.note)
+	}
+	pickKey(t, m, "pr:acme/api#4120")
+	press(m, "g", "u")
+	if len(s.called) != n+1 || m.note != "No local copy of that branch" {
+		t.Errorf("no local copy, pulled: %q", m.note)
+	}
+}
+
+// The projects' view entered, linear-projects asked again when its list
+// is older than spacesFresh, not each time
+func TestProjectsRefresh(t *testing.T) {
+	m, s := demoModel(t)
+	m.spacesAsked = time.Now().Add(-spacesFresh - time.Second)
+	press(m, "p")
+	if s.last(s.reran) != "linear-projects" {
+		t.Fatalf("not asked: %q", s.reran)
+	}
+	m.refreshing = false
+	n := len(s.reran)
+	press(m, "p", "p")
+	if len(s.reran) != n {
+		t.Errorf("asked again at once: %q", s.reran)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"deck/board"
+	"deck/source"
 	"deck/transcript"
 )
 
@@ -50,12 +51,13 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Title: "Round invoice totals half to even", Author: "tl/inv-12", CI: "FAILURE", CIRunning: true, Review: "APPROVED", Add: 180, Del: 42,
 			Since: ago(3 * time.Hour), Threads: 1, Comments: 2, Agent: "running", Session: "2", Tended: true, Main: true, Pinned: true,
 			NeedsMe: true, Task: "fix", Merge: &board.Merge{Queue: "out", CI: "FAILURE", Review: "APPROVED", State: "CHECKS_FAILING",
-				Threads: 1, Comments: 2, Teams: "yes"}}),
+				Threads: 1, Comments: 2, Teams: "yes"}, Local: &board.Local{Clone: "/c/api", Branch: "tl/inv-12", Worktree: "/c/api", Upstream: "yes"}}),
 		{Key: "place:1", Group: board.Iterate, Stage: board.StOpen, Child: true, Project: "api-4",
 			Title: "detached HEAD", Agent: "idle", Since: ago(time.Hour), Faded: true},
 		{Key: "local:1", Group: board.Mine, Stage: board.StLocal, Project: "web", Title: "dark-mode-toggle",
 			Review: "NO_PR", Ahead: 3, Changed: 5, Since: ago(10 * time.Minute), NeedsMe: true, Home: "/c/web",
-			Push: &board.Push{Clone: "/c/web", Branch: "dark-mode-toggle", Upstream: "none", Commits: 3}},
+			Push:  &board.Push{Clone: "/c/web", Branch: "dark-mode-toggle", Upstream: "none", Commits: 3},
+			Local: &board.Local{Clone: "/c/web", Branch: "dark-mode-toggle", Worktree: "/c/web", Upstream: "none"}},
 		pr(&board.Row{Group: board.Iterate, Stage: board.StAuto, Repo: "acme/web", Number: 981,
 			Title: "Show the deploy banner only to admins", CI: "SUCCESS", Review: "REVIEW_REQUIRED", Add: 12, Del: 3,
 			Since: ago(26 * time.Hour), Auto: true, PlainSize: true, Faded: true, Task: "fix"}),
@@ -102,7 +104,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Priority: 1, Due: now.Add(20 * time.Hour), Team: "Invoicing", Labels: []string{"bug"}, Cycle: "yes"},
 			ago(25*time.Minute), true),
 		ticket(&board.Ticket{ID: "INV-12", Title: "Invoice totals off by a cent", State: "In Review", Type: "started",
-			Priority: 2, Estimate: "2", Team: "Invoicing", Started: ago(3 * 24 * time.Hour), Cycle: "yes",
+			Priority: 2, Estimate: "2", Team: "Invoicing", Project: "E-invoicing", Started: ago(3 * 24 * time.Hour), Cycle: "yes",
 			PRs: map[string]string{"acme/api#4127": "OPEN"}},
 			ago(3*time.Hour), false),
 	}
@@ -188,6 +190,32 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 // demoDetail: a pull request's details as its row tells them: checks to
 // its CI's state, its open threads (resolved ones besides), files to its
 // size. i: which of the made-up ones it gets
+// demoSpaces: the projects' view's, as linear-projects would list them:
+// two projects of mine (one with nothing open), my team's board
+func demoSpaces(now time.Time) ([]board.Space, []*board.Row) {
+	at := func(d time.Duration) string { return itoa(int(now.Add(-d).Unix())) }
+	space := func(kind, id, name, state, team string) source.Record {
+		return source.Record{"kind": kind, "id": id, "title": name, "state": state, "team": team, "space": kind + ":" + id,
+			"url": "https://linear.app/acme/project/" + id}
+	}
+	ticket := func(id, title, state, typ, prio, space, project, parent, labels, assignee string, ago time.Duration) source.Record {
+		return source.Record{"kind": "ticket", "id": id, "title": title, "state": state, "type": typ, "priority": prio,
+			"space": space, "team": "Invoicing", "project": project, "parent": parent, "labels": labels, "assignee": assignee,
+			"updated": at(ago), "url": "https://linear.app/acme/issue/" + id}
+	}
+	return board.Spaces([]source.Record{
+		space("project", "p1", "E-invoicing", "In Progress", "Invoicing"),
+		space("project", "p2", "Credit notes", "Planned", "Invoicing"),
+		space("team", "t1", "Invoicing", "-", "INV"),
+		ticket("INV-28", "Export invoices as Factur-X", "In Progress", "started", "3", "project:p1", "E-invoicing", "-", "Feature", "me", 2*24*time.Hour),
+		ticket("INV-29", "Validate Factur-X against the EN 16931 schematron", "Todo", "unstarted", "4", "project:p1", "E-invoicing", "INV-28", "-", "-", 6*time.Hour),
+		ticket("INV-33", "Send invoices through Chorus Pro", "Todo", "unstarted", "2", "project:p1", "E-invoicing", "-", "Feature,Backend", "Alice Martin", 3*time.Hour),
+		ticket("INV-35", "Pick the PDP to register with", "Triage", "triage", "0", "project:p1", "E-invoicing", "-", "-", "-", time.Hour),
+		ticket("INV-31", "Credit notes can't take a total below zero", "Backlog", "backlog", "1", "team:t1", "-", "-", "Bug", "Bob Durand", 25*time.Minute),
+		ticket("INV-40", "Rename the invoices index columns", "Backlog", "backlog", "4", "team:t1", "-", "-", "-", "-", 4*24*time.Hour),
+	})
+}
+
 func demoDetail(r *board.Row, i int) *detail {
 	var d detail
 	switch r.CI {

@@ -33,6 +33,36 @@ linear_issue() {
   }"
 }
 
+# Changes a ticket: <fields> (a JSON object) as save_issue takes them
+# ({"assignee": "me"}, {"assignee": null}, {"addLabels": [...],
+# "removeLabels": [...]}, {"project": "<id>"}, {"project": null}); prints
+# the ticket's id once saved
+# Usage: linear_save <identifier> <fields JSON>
+linear_save() {
+  # shellcheck disable=SC2016 # JavaScript
+  linear_js "async () => {
+    const saved = p(await codemode.linear_mcp_server_save_issue({...$(jq -c . <<<"$2"), id: $(jq -cn --arg id "$1" '$id')}));
+    return saved.identifier || saved.id || true;
+  }"
+}
+
+# The labels a team's tickets can take (its own, the workspace's), their
+# names, one a line, groups left out
+# Usage: linear_labels <team name or id>
+linear_labels() {
+  # shellcheck disable=SC2016 # JavaScript
+  linear_js "async () => {
+    const team = $(jq -cn --arg t "$1" '$t'), out = [];
+    for (let cursor, n = 0; n < 10; n++) {
+      const r = p(await codemode.linear_mcp_server_list_issue_labels({team, limit: 100, ...(cursor ? {cursor} : {})}));
+      out.push(...(r.labels || []).filter(l => !l.isGroup && !l.archivedAt).map(l => l.name));
+      if (!r.hasNextPage) break;
+      cursor = r.cursor;
+    }
+    return [...new Set(out)].sort((a, b) => a.localeCompare(b)).join('\\n'); // (a string: printed as it is)
+  }"
+}
+
 # The commit a new piece of work starts from: <clone>'s default branch, as
 # on origin now (fetched first, that branch alone: a monorepo has thousands;
 # a minute at most, never prompting)

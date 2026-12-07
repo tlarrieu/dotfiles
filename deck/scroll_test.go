@@ -15,7 +15,7 @@ func TestScrollBackToHeaders(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 16})
 	press(m, "G")
 	m.View() // scrolled down (the offset moves as the list draws)
-	press(m, "g")
+	press(m, "g", "g")
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
 	if !strings.Contains(lines[0], "Inbox") || !strings.Contains(lines[2], "E-invoicing") ||
 		!strings.Contains(lines[3], "Export invoices as Factur-X") {

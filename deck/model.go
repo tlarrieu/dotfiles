@@ -44,10 +44,20 @@ type model struct {
 
 	filter    textinput.Model
 	filtering bool
-	// The view shown (see modes): the stages', else the agents' (a): the
-	// rows an agent is on alone, in their sections, what each is on
-	// under it (see refilter, related)
+	// The view shown (see modes): the stages', the agents' (a): the rows
+	// an agent is on alone, in their sections, what each is on under it
+	// (see refilter, related), or the projects' (p): the rows by their
+	// Linear project (see sectionKey)
 	mode mode
+	// A key waiting for its second (g: gg, gp, gu), else ""
+	chord string
+	// A list to pick from, open (a ticket's labels, its project), else nil
+	picker *picker
+	// The projects' view's changes saved, shown on their rows until
+	// linear-projects lists them (see setRows): by row key
+	edits map[string]func(*board.Row)
+	// When the projects' view last asked linear-projects (see enterProjects)
+	spacesAsked time.Time
 
 	spin       spinner.Model
 	spinning   bool
@@ -162,6 +172,11 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 		seen[r.Key] = s
 	}
 	m.sigs, m.rows, m.status, m.loadedAt = seen, rows, status, m.now
+	for _, r := range rows { // saved, not listed yet
+		if edit := m.edits[r.Key]; edit != nil {
+			edit(r)
+		}
+	}
 	m.refilter()
 }
 
@@ -181,10 +196,11 @@ func (m *model) refilter() {
 	// The rows matching, and the rows they're under (a child alone: under
 	// no header shown, it wouldn't be drawn). In the agents' view, those
 	// an agent's on alone: each agent's on a row of its own (see
-	// board.fold), a child under no header there
+	// board.fold), a child under no header there. The projects' view's
+	// rows its own (Linear's projects' tickets), in no other
 	shown := map[*board.Row]bool{}
 	for _, r := range m.rows {
-		ok := m.mode != agentsMode || r.Agent != ""
+		ok := (m.mode != agentsMode || r.Agent != "") && (m.mode == projectsMode) == (r.Group == board.Projects)
 		for _, w := range words {
 			if !strings.Contains(r.Search, w) {
 				ok = false
@@ -206,7 +222,8 @@ func (m *model) refilter() {
 		}
 	}
 	// In the order the sections show (see viewList), each's in its own
-	// (the agents' view: in each, what needs me first)
+	// (the agents' view: in each, what needs me first; the projects': as
+	// board.Spaces orders them)
 	sort.SliceStable(m.visible, func(i, j int) bool {
 		a, b := m.visible[i], m.visible[j]
 		if m.mode != agentsMode {
@@ -223,6 +240,14 @@ func (m *model) refilter() {
 			m.cursor = i
 		}
 	}
+}
+
+// parentOf: the row r shows under, nil when none (heading its unit)
+func (m *model) parentOf(r *board.Row) *board.Row {
+	if r.Child {
+		return r.Parent
+	}
+	return nil
 }
 
 func (m *model) say(format string, args ...any) {
@@ -298,7 +323,7 @@ const wheelLines = 3
 // (nothing while a dialog or the help is up). Whether it did
 func (m *model) wheel(msg tea.MouseMsg) bool {
 	listW, detailW := m.panes()
-	if m.help || m.confirm != nil || m.ask != nil || msg.Action != tea.MouseActionPress ||
+	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
 		msg.Y < 2 || msg.Y >= 2+m.listHeight() {
 		return false
 	}
@@ -446,6 +471,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.rerun, m.refreshing = nil, true
 			return m, tea.Batch(m.startSpinner(), m.refresh(again...))
 		}
+		m.edits = nil // listed now (the rows reload from the caches refreshed)
 	case spawnEndedMsg:
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
 			delete(m.spawns, msg.key) // none coming: why, told (see eggFor)
@@ -458,6 +484,18 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if msg.note != "" {
 			m.say("%s", msg.note)
 		}
+		if !msg.failed && msg.edit != nil { // on its row at once, until listed (see setRows)
+			if m.edits == nil {
+				m.edits = map[string]func(*board.Row){}
+			}
+			m.edits[msg.key] = msg.edit
+			for _, r := range m.rows {
+				if r.Key == msg.key {
+					msg.edit(r)
+				}
+			}
+			m.refilter()
+		}
 		switch {
 		case len(msg.rerun) == 0:
 		case m.refreshing: // after the one under way (it may have read them before)
@@ -466,6 +504,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.refreshing = true
 			return m, tea.Batch(m.startSpinner(), m.refresh(msg.rerun...))
 		}
+	case labelsMsg:
+		return m, m.gotLabels(msg)
 	case concernsMsg:
 		m.working = ""
 		return m, m.concerns(msg.row, msg.concerns)
@@ -527,6 +567,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.confirmKey(msg)
 	case m.ask != nil:
 		return m.askKey(msg)
+	case m.picker != nil:
+		return m.pickerKey(msg)
 	case m.help:
 		if k == "?" || k == "esc" || k == "q" {
 			m.help = false
@@ -552,6 +594,31 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return cmd
 	}
 
+	// g, then a second key: gg the first row, gp push, gu pull (another:
+	// nothing)
+	if m.chord == "g" {
+		m.chord = ""
+		if k == "g" {
+			m.move(0)
+		} else if r := m.selected(); r != nil && m.working == "" && (k == "p" || k == "u") {
+			return m.action("g"+k, r)
+		}
+		return nil
+	}
+
+	// The projects' view's, on its ticket: space (un)assigns me, l its
+	// labels, m its project
+	if r := m.selected(); m.mode == projectsMode && r != nil && r.Ticket != nil && m.working == "" {
+		switch k {
+		case " ", "space":
+			return m.assign(r)
+		case "l":
+			return m.labels(r)
+		case "m":
+			return m.moveTicket(r)
+		}
+	}
+
 	half := m.listHeight() / 2
 	switch k {
 	case "q": // (ctrl+c: whatever is open, see above)
@@ -573,7 +640,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.halfPage(1, half)
 	case "pgup":
 		m.halfPage(-1, half)
-	case "g", "home":
+	case "g":
+		m.chord = "g"
+	case "home":
 		m.move(0)
 	case "G", "end":
 		m.move(len(m.visible) - 1)
@@ -615,9 +684,16 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.setTab(int(k[0] - '1'))
 	case "?":
 		m.help = true
-	case "a":
-		m.mode = map[mode]mode{stagesMode: agentsMode}[m.mode] // (from any other: the stages')
+	case "a", "p": // a view, again: the stages'
+		v := map[string]mode{"a": agentsMode, "p": projectsMode}[k]
+		if m.mode == v {
+			v = stagesMode
+		}
+		m.mode = v
 		m.refilter()
+		if v == projectsMode {
+			return m.enterProjects()
+		}
 	case "S": // whatever the row
 		if m.working == "" {
 			return m.promptProject()
@@ -632,7 +708,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 		m.refreshing = true
 		m.staleDetails()
-		return tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues"), m.fetchDetails())
+		return tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues", "linear-projects"), m.fetchDetails())
 	default:
 		if r := m.selected(); r != nil && m.working == "" {
 			return m.action(k, r)

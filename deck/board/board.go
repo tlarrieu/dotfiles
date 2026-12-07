@@ -28,6 +28,7 @@ const (
 	Iterate              // mine, a pull request open
 	Review
 	Shipping // mine, queued, deploying or deployed
+	Projects // the projects' view's: my Linear projects' tickets, my teams' boards' (see projects.go)
 )
 
 // Stage is where a row stands, in order. A pull request's
@@ -56,6 +57,11 @@ type Push struct {
 	Clone, Branch, Upstream string
 	Commits                 int
 }
+
+// Local: a branch's local copy, to pull into: its clone, where it's
+// checked out (- nowhere), its upstream (yes, none or gone: see
+// local-work)
+type Local struct{ Clone, Branch, Worktree, Upstream string }
 
 // Merge: what the merge queue can do with one of my pull requests. Queue is
 // out (ready to join it), page (not ready: its page's merge box) or in
@@ -111,6 +117,8 @@ type Row struct {
 	At            string // agent-pr --in
 	Home          string // where a new agent starts, without a pull request
 	Push          *Push
+	Space         string // the projects' view's: the space it's in (see Space.Key)
+	Local         *Local // its branch's local copy (gu pulls into it), else nil
 	Merge         *Merge
 	Issue         *Issue  // a Sentry issue's (see issues.go)
 	Ticket        *Ticket // a Linear ticket's (see tickets.go)
@@ -133,6 +141,7 @@ type Inputs struct {
 	Mine, Reviews, Work  []source.Record
 	Issues               []source.Record          // sentry-issues'
 	Tickets              []source.Record          // linear-issues'
+	Projects             []source.Record          // linear-projects'
 	Agents               []source.Record          // agent-list's
 	AgentFiles           map[string]source.Record // state files, by session
 	MainCheckout         string                   // ~/.project's worktree
@@ -613,6 +622,7 @@ func (b *builder) mine(rec source.Record) {
 			r.Dir, r.At = h.worktree, h.worktree
 		}
 		r.Home = h.clone
+		r.Local = &Local{h.clone, h.branch, h.worktree, h.upstream}
 		if h.ahead > 0 && stage != StDeploying && stage != StDeployed {
 			r.Push = &Push{h.clone, h.branch, h.upstream, h.ahead}
 		}
@@ -696,6 +706,9 @@ func (b *builder) workRow(w work, parent *Row) *Row {
 		r.Dir = w.worktree
 		r.Main = b.onMain(w.worktree)
 		r.Pinned = r.Main
+	}
+	if w.branch != "-" {
+		r.Local = &Local{w.clone, w.branch, w.worktree, w.upstream}
 	}
 	if w.branch != "-" && w.ahead > 0 {
 		r.Push = &Push{w.clone, w.branch, w.upstream, w.ahead}

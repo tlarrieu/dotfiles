@@ -79,8 +79,10 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		run("agent-pr", append(args, r.Task, pr.Repo, itoa(pr.Number))...)
 	case "m":
 		return m.merge(r)
-	case "p":
+	case "gp":
 		return m.push(r)
+	case "gu":
+		return m.pull(r)
 	case "x":
 		return m.stop(r)
 	case "s":
