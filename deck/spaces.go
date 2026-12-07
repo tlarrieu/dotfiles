@@ -185,7 +185,7 @@ func (m *model) withList(r *board.Row, kind, what string, open func(*board.Row, 
 			return listMsg{kind: kind, team: team, lines: lines}
 		}
 	}
-	return m.work("Reading "+team+"'s "+what, func() tea.Msg {
+	return m.workOn(r, func() tea.Msg {
 		lines, err := m.readList(kind, team)
 		if err != nil {
 			return doneMsg{note: "No " + what + ": " + err.Error(), failed: true}
@@ -247,7 +247,7 @@ type listMsg struct {
 func (m *model) gotList(msg listMsg) tea.Cmd {
 	m.keepList(msg.kind, msg.team, teamList{msg.lines, time.Now()}, true)
 	if msg.row != nil {
-		m.working = ""
+		m.release(syncKey(msg.row)) // read (see withList)
 		msg.open(msg.row, msg.lines)
 	}
 	return nil

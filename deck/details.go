@@ -181,6 +181,37 @@ func (m *model) staleDetails() {
 	}
 }
 
+// staleRow: the details of what a row's work was about (see syncKey) go
+// stale, every row showing it: fetched again, shown now
+func (m *model) staleRow(key string) tea.Cmd {
+	for _, r := range m.rows {
+		if syncKey(r) != key {
+			continue
+		}
+		if d := m.details[detailKey(r)]; d != nil {
+			d.stale()
+		}
+		if r.Issue != nil && m.issues[r.Issue.ID] != nil {
+			m.issues[r.Issue.ID].stale()
+		}
+		if r.Ticket != nil && m.tickets[r.Ticket.ID] != nil {
+			m.tickets[r.Ticket.ID].stale()
+		}
+	}
+	return m.fetchDetails()
+}
+
+// labelOf: the label of a row showing what key is about (see syncKey),
+// the key itself without one
+func (m *model) labelOf(key string) string {
+	for _, r := range m.rows {
+		if syncKey(r) == key {
+			return r.Label()
+		}
+	}
+	return key
+}
+
 func firstLine(s string) string {
 	l, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	return l

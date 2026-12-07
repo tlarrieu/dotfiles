@@ -151,8 +151,8 @@ func TestTicketSpawnNotBlocking(t *testing.T) {
 	s.replies["git"] = "!not a repository"
 	s.replies["git_fresh_default"] = "abc123"
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("f")}) // its fetch not run yet
-	if m.working != "" || cmd == nil {
-		t.Fatalf("working %q", m.working)
+	if len(m.syncing) != 0 || cmd == nil {
+		t.Fatalf("syncing %v", m.syncing)
 	}
 	pickKey(t, m, "agent:1")
 	press(m, "enter")

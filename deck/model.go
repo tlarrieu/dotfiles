@@ -64,7 +64,6 @@ type model struct {
 	spin       spinner.Model
 	spinning   bool
 	refreshing bool
-	rerun      []string // trackers to rerun once the refresh under way ends (see doneMsg)
 	// The rows being refreshed alone (see doneMsg.key), their reruns under
 	// way, the loading bar over their CI and review meanwhile: by row key
 	syncing map[string]int
@@ -79,7 +78,6 @@ type model struct {
 	noteUntil  time.Time
 
 	help    bool     // the keys' page (?)
-	working string   // an operation going on (see work)
 	confirm *confirm // the dialog open, if any (see flows.go)
 	ask     *ask
 
@@ -123,11 +121,14 @@ type (
 		rows   []*board.Row
 		status board.Status
 	}
-	refreshedMsg struct{}
+	// Trackers rerun: those that failed (unreachable, signed out: their
+	// last known state kept)
+	refreshedMsg struct{ failed []string }
 	// A row refreshed alone (see doneMsg.key): a rerun of its over
 	syncedMsg struct {
-		key  string
-		edit bool // the rerun of an edit (see editing)
+		key    string
+		edit   bool     // the rerun of an edit (see editing)
+		failed []string // the trackers that failed (see refreshedMsg)
 	}
 )
 
@@ -186,7 +187,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 	}
 	m.sigs, m.rows, m.status, m.loadedAt = seen, rows, status, m.now
 	for _, r := range rows { // saved, not listed yet
-		if edit := m.edits[r.Key]; edit != nil {
+		if edit := m.edits[syncKey(r)]; edit != nil {
 			edit(r)
 		}
 	}
@@ -479,14 +480,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		forgetRenders()
 	case refreshedMsg:
 		m.refreshing = false
-		if len(m.rerun) > 0 { // asked for meanwhile: now
-			again := m.rerun
-			m.rerun, m.refreshing = nil, true
-			return m, tea.Batch(m.startSpinner(), m.refresh(again...))
-		}
 	case syncedMsg:
+		if len(msg.failed) > 0 { // its last known state kept: said, as the status line does after r
+			m.warn("%s: not refreshed (%s failed)", m.labelOf(msg.key), strings.Join(msg.failed, ", "))
+		}
 		if !msg.edit {
 			m.release(msg.key) // listed now (its row reloads from the caches refreshed)
+			return m, m.staleRow(msg.key)
 		} else if m.editing[msg.key]--; m.editing[msg.key] <= 0 { // listed now: the edit, no longer
 			delete(m.editing, msg.key)
 			delete(m.edits, msg.key)
@@ -497,7 +497,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.unspawned = m.readUnspawned()
 	case doneMsg:
-		m.working = ""
 		if msg.failed {
 			m.warn("%s", msg.note)
 		} else if msg.note != "" {
@@ -513,7 +512,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.edits[msg.key] = msg.edit
 			for _, r := range m.rows {
-				if r.Key == msg.key {
+				if syncKey(r) == msg.key {
 					msg.edit(r)
 				}
 			}
@@ -522,34 +521,33 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// About a row (see workOn): it refreshed alone, still held, else
 		// released. Its edit shown already (a ticket saved): done, released,
 		// the trackers catching up unseen, the edit held until they have
-		if msg.key != "" {
-			if msg.failed || len(msg.rerun) == 0 {
-				m.release(msg.key)
-				return m, nil
-			}
-			rerun, key := m.refresh(msg.rerun...), msg.key
-			if msg.edit != nil {
-				m.release(key)
-				if m.editing == nil {
-					m.editing = map[string]int{}
-				}
-				m.editing[key]++
-				return m, func() tea.Msg { rerun(); return syncedMsg{key, true} }
-			}
-			return m, tea.Batch(m.startSpinner(), func() tea.Msg { rerun(); return syncedMsg{key, false} })
+		if msg.key == "" {
+			return m, nil
 		}
-		switch {
-		case len(msg.rerun) == 0:
-		case m.refreshing: // after the one under way (it may have read them before)
-			m.rerun = append(m.rerun, msg.rerun...)
-		default:
-			m.refreshing = true
-			return m, tea.Batch(m.startSpinner(), m.refresh(msg.rerun...))
+		if msg.failed || len(msg.rerun) == 0 {
+			m.release(msg.key)
+			return m, nil
 		}
+		rerun, key := m.refresh(msg.rerun...), msg.key
+		synced := func(edit bool) tea.Cmd {
+			return func() tea.Msg {
+				done, _ := rerun().(refreshedMsg)
+				return syncedMsg{key: key, edit: edit, failed: done.failed}
+			}
+		}
+		if msg.edit != nil { // saved: its details too, as they are now
+			m.release(key)
+			if m.editing == nil {
+				m.editing = map[string]int{}
+			}
+			m.editing[key]++
+			return m, tea.Batch(synced(true), m.staleRow(key))
+		}
+		return m, tea.Batch(m.startSpinner(), synced(false))
 	case listMsg:
 		return m, m.gotList(msg)
 	case concernsMsg:
-		m.release(msg.row.Key) // the check over (queueing it holds it again)
+		m.release(syncKey(msg.row)) // the check over (queueing it holds it again)
 		return m, m.concerns(msg.row, msg.concerns)
 	case promptPlan:
 		return m, m.gotPromptPlan(msg)
@@ -569,7 +567,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ask.skills = msg
 		}
 	case spinner.TickMsg:
-		if !m.refreshing && m.working == "" && !m.agentBusy() && len(m.fetching) == 0 && len(m.syncing) == 0 {
+		if !m.refreshing && !m.agentBusy() && len(m.fetching) == 0 && len(m.syncing) == 0 {
 			m.spinning = false
 			return m, nil
 		}
@@ -642,7 +640,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.chord = ""
 		if k == "g" {
 			m.move(0)
-		} else if r := m.selected(); r != nil && m.working == "" && (k == "p" || k == "u") {
+		} else if r := m.selected(); r != nil && (k == "p" || k == "u") {
 			return m.action("g"+k, r)
 		}
 		return nil
@@ -650,7 +648,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 
 	// On a ticket (any view): a (un)assigns me, l its labels, P its
 	// project (see spaces.go)
-	if r := m.selected(); r != nil && r.Ticket != nil && m.working == "" {
+	if r := m.selected(); r != nil && r.Ticket != nil {
 		if (k == "a" || k == "l" || k == "P") && m.busyOn(r) {
 			return nil
 		}
@@ -727,9 +725,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.mode = v
 		m.refilter() // (the projects' view: linear-projects polled behind, see config/awesome/linear_projects.lua)
 	case "S": // whatever the row
-		if m.working == "" {
-			return m.promptProject()
-		}
+		return m.promptProject()
 	case "ctrl+t":
 		m.filtering = true
 		m.filter.CursorEnd()
@@ -742,7 +738,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.staleDetails()
 		return tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues", "linear-projects"), m.fetchDetails())
 	default:
-		if r := m.selected(); r != nil && m.working == "" {
+		if r := m.selected(); r != nil {
 			return m.action(k, r)
 		}
 	}

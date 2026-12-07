@@ -326,7 +326,7 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	if row := line(); row == idle || !strings.Contains(row, m.spin.View()) {
 		t.Fatalf("no loading bar on its row: %q", row)
 	}
-	if status := ansi.Strip(m.View()); m.refreshing || m.working != "" || strings.Contains(status, "refreshing") ||
+	if status := ansi.Strip(m.View()); m.refreshing || strings.Contains(status, "refreshing") ||
 		strings.Contains(status, "merge queue…") {
 		t.Fatal("told in the status line")
 	}
@@ -341,8 +341,8 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 
 	// During a refresh: at once, not after it
 	press(m, "r", "m")
-	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || len(m.rerun) != 0 || m.syncing[r.Key] != 1 {
-		t.Fatalf("reran %q, then %q, syncing %v", s.reran, m.rerun, m.syncing)
+	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || m.syncing[r.Key] != 1 {
+		t.Fatalf("reran %q, syncing %v", s.reran, m.syncing)
 	}
 	close(done)
 	m.Update(refreshedMsg{}) // the refresh's end: not its
@@ -368,14 +368,14 @@ func TestTicketEditsHeldUntilListed(t *testing.T) {
 	if len(m.syncing) != 0 || m.editing[r.Key] != 2 || m.refreshing {
 		t.Fatalf("syncing %v, editing %v, refreshing %v", m.syncing, m.editing, m.refreshing)
 	}
-	m.Update(syncedMsg{r.Key, true})
+	m.Update(syncedMsg{key: r.Key, edit: true})
 	fresh := *r
 	fresh.Title, fresh.Author = "listed", ""
 	m.setRows([]*board.Row{&fresh}, m.status, false)
 	if fresh.Title != "one" || fresh.Author != "two" {
 		t.Fatalf("edits lost before the last rerun ended: %q %q", fresh.Title, fresh.Author)
 	}
-	m.Update(syncedMsg{r.Key, true})
+	m.Update(syncedMsg{key: r.Key, edit: true})
 	again := fresh
 	again.Title, again.Author = "listed", ""
 	m.setRows([]*board.Row{&again}, m.status, false)
@@ -1332,7 +1332,7 @@ func TestLabelsKept(t *testing.T) {
 	press(m, "p")
 	pickKey(t, m, "space:INV-33")
 	press(m, "l")
-	if m.picker == nil || m.working != "" {
+	if m.picker == nil || len(m.syncing) != 0 {
 		t.Fatalf("no picker at once, the labels kept old: %q", m.note)
 	}
 	if data, _ := os.ReadFile(filepath.Join(dir, "labels", "Invoicing")); s.last(s.called) != "linear_labels Invoicing" ||
@@ -1471,5 +1471,81 @@ func TestOnlyTabShowsDetails(t *testing.T) {
 	press(m, "tab", "2")
 	if !m.detailOpen || m.tab != 1 {
 		t.Errorf("tab, 2: open %v, tab %d", m.detailOpen, m.tab)
+	}
+}
+
+// A ticket worked on in one view: marked, and its edit shown, on its row
+// in the other view too; busy from both
+func TestTicketSyncedInBothViews(t *testing.T) {
+	m, _ := demoModel(t)
+	var rows []*board.Row
+	for _, r := range m.rows {
+		if r.Ticket != nil && r.Ticket.ID == "INV-31" {
+			rows = append(rows, r)
+		}
+	}
+	if len(rows) != 2 {
+		t.Fatalf("INV-31 on %d rows", len(rows))
+	}
+	m.workOn(rows[1], func() tea.Msg { return nil })
+	if !m.busyOn(rows[0]) {
+		t.Fatal("not busy from its other row")
+	}
+	m.Update(doneMsg{key: syncKey(rows[1]), rerun: []string{"linear-issues"},
+		edit: func(r *board.Row) { r.Ticket.Labels = []string{"Saved"} }})
+	for _, r := range rows {
+		if len(r.Ticket.Labels) != 1 || r.Ticket.Labels[0] != "Saved" {
+			t.Errorf("%s: %v", r.Key, r.Ticket.Labels)
+		}
+	}
+	fresh := *rows[0]
+	fresh.Ticket = &board.Ticket{ID: "INV-31"}
+	m.setRows([]*board.Row{&fresh}, m.status, false)
+	if len(fresh.Ticket.Labels) != 1 {
+		t.Errorf("reloaded, not listed yet: %v", fresh.Ticket.Labels)
+	}
+}
+
+// A row refreshed alone, its tracker failing: said, its row released; its
+// details fetched again
+func TestRowRefreshFailure(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["queue_concerns"] = ""
+	m.refresh = func(trackers ...string) tea.Cmd {
+		s.reran = append(s.reran, strings.Join(trackers, " "))
+		return func() tea.Msg { return refreshedMsg{failed: []string{"merge-queue"}} }
+	}
+	pick(t, m, "#4102")
+	r := m.selected()
+	d := m.details[detailKey(r)]
+	d.static, d.at = false, time.Now()
+	press(m, "m")
+	if !m.noteFailed || !strings.Contains(m.note, "not refreshed (merge-queue failed)") || len(m.syncing) != 0 {
+		t.Fatalf("note %q, syncing %v", m.note, m.syncing)
+	}
+	if time.Since(d.at) < time.Hour {
+		t.Error("its details not gone stale")
+	}
+}
+
+// An agent closed: on its row alone, nothing in the status line, other rows
+// free meanwhile
+func TestStopOnItsRow(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "agent:1")
+	r := m.selected()
+	m.sh = func(fn string, args ...string) (string, error) {
+		s.called = append(s.called, fn+" "+strings.Join(args, " "))
+		select {} // under way, all along
+	}
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
+	if m.syncing[syncKey(r)] != 1 || strings.Contains(ansi.Strip(m.View()), "Closing") {
+		t.Fatalf("syncing %v\n%s", m.syncing, ansi.Strip(m.View()))
+	}
+	pickKey(t, m, "pr:acme/api#4127")
+	press(m, "o")
+	if s.last(s.focused) == "" && len(s.ran) == 0 {
+		t.Error("another row blocked")
 	}
 }

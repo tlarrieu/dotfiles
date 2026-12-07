@@ -54,21 +54,6 @@ func TestAskAnswersStayTheirs(t *testing.T) {
 	}
 }
 
-// A rerun asked while a refresh runs (a push, during r): run after it,
-// not dropped
-func TestRerunAfterRefresh(t *testing.T) {
-	m, _ := demoModel(t)
-	m.refreshing = true
-	m.Update(doneMsg{rerun: []string{"local-work"}})
-	if len(m.rerun) != 1 {
-		t.Fatalf("rerun dropped: %v", m.rerun)
-	}
-	_, cmd := m.Update(refreshedMsg{})
-	if cmd == nil || !m.refreshing || len(m.rerun) != 0 {
-		t.Errorf("not rerun: refreshing %v, pending %v", m.refreshing, m.rerun)
-	}
-}
-
 // The wheel over the details: them scrolled, three lines a notch; over
 // the list beside them, or with a dialog up: nothing
 func TestWheelScrollsDetails(t *testing.T) {

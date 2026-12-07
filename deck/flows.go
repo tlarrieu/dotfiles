@@ -47,16 +47,17 @@ type ask struct {
 }
 
 type (
-	// An operation over (in the background): what to say, the trackers
-	// to rerun (each with its arguments, space separated)
+	// An operation on a row over (in the background, see workOn): what
+	// to say, the trackers to rerun (each with its arguments, space
+	// separated)
 	doneMsg struct {
 		note   string
 		failed bool
 		rerun  []string
-		// The row it was about (see workOn): the rerun refreshes it alone,
-		// at once (whatever refresh is under way: the trackers' locks run it
-		// after theirs), marked until it's over (see syncing), no refresh
-		// told
+		// The row it was about (see syncKey): the rerun refreshes it
+		// alone, at once (whatever refresh is under way: the trackers' locks
+		// run it after theirs), marked until it's over (see syncing), no
+		// refresh told
 		key string
 		// What was saved, on that row at once: until its rerun ends (see
 		// setRows)
@@ -69,17 +70,20 @@ type (
 	skillsMsg []skill
 )
 
-// work runs op in the background, telling what goes on meanwhile
-func (m *model) work(what string, op func() tea.Msg) tea.Cmd {
-	m.working = what
-	return tea.Batch(m.startSpinner(), op)
+// syncKey: what a row's work is about, whichever row shows it: a ticket
+// (its stages' view's row and its projects' view's alike), else the row
+func syncKey(r *board.Row) string {
+	if r.Ticket != nil {
+		return "ticket:" + r.Ticket.ID
+	}
+	return r.Key
 }
 
 // workOn runs op, about r's row, in the background: the loading bar on
-// the row meanwhile, then through its rerun (see doneMsg.key), nothing
-// in the status line
+// the row meanwhile (on every row showing what it's about, see syncKey),
+// then through its rerun (see doneMsg.key), nothing in the status line
 func (m *model) workOn(r *board.Row, op func() tea.Msg) tea.Cmd {
-	key := r.Key
+	key := syncKey(r)
 	m.hold(key)
 	return tea.Batch(m.startSpinner(), func() tea.Msg {
 		msg := op()
@@ -107,7 +111,7 @@ func (m *model) release(key string) {
 
 // busyOn: r's row worked on already (see workOn): said
 func (m *model) busyOn(r *board.Row) bool {
-	if m.syncing[r.Key] == 0 {
+	if m.syncing[syncKey(r)] == 0 {
 		return false
 	}
 	m.say("%s: still under way", r.Label())
@@ -260,7 +264,7 @@ func (m *model) stop(r *board.Row) tea.Cmd {
 		lines = append([]string{"It's waiting on you."}, lines...)
 	}
 	m.confirm = &confirm{title: "Close the agent on " + name, lines: lines, yes: "Close it", onYes: func() tea.Cmd {
-		return m.work("Closing the agent on "+name, func() tea.Msg {
+		return m.workOn(r, func() tea.Msg {
 			if _, err := m.sh("agent_stop", session); err != nil {
 				return doneMsg{note: "The agent on " + name + " is gone already", failed: true}
 			}
@@ -352,7 +356,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		}
 		cmd := m.openAsk("Prompt for the agent"+on, p.dir, nil)
 		m.ask.live = func(pieces []piece) tea.Cmd {
-			return m.work("Sending your prompt", func() tea.Msg {
+			return m.workOn(r, func() tea.Msg {
 				if err := m.sendPieces(session, pieces); err != nil {
 					return doneMsg{note: "Your prompt not sent to the agent: can't reach its terminal", failed: true}
 				}

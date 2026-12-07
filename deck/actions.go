@@ -247,13 +247,22 @@ func spawn(env []string, name string, args ...string) (exited <-chan struct{}, e
 func refreshTrackers(trackers ...string) tea.Cmd {
 	return func() tea.Msg {
 		var wg sync.WaitGroup
+		var mu sync.Mutex
+		var failed []string
 		for _, t := range trackers {
 			wg.Add(1)
 			args := strings.Fields(t)
-			go func() { defer wg.Done(); source.Run(args[0], args[1:]...) }()
+			go func() {
+				defer wg.Done()
+				if _, code := source.Run(args[0], args[1:]...); code != 0 {
+					mu.Lock()
+					failed = append(failed, args[0])
+					mu.Unlock()
+				}
+			}()
 		}
 		wg.Wait()
-		return refreshedMsg{}
+		return refreshedMsg{failed: failed}
 	}
 }
 

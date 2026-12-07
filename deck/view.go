@@ -252,8 +252,6 @@ func (m *model) viewBottom() string {
 	}
 	var right string
 	switch {
-	case m.working != "":
-		right = m.spin.View() + " " + blue.Render(m.working+"…")
 	case m.refreshing:
 		right = m.spin.View() + " " + blue.Render("refreshing")
 	case m.status.Unwatched != "":
@@ -529,7 +527,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	}
 	var num string
 	switch {
-	case m.syncing[r.Key] > 0: // refreshed alone: the loading bar, over its faces
+	case m.syncing[syncKey(r)] > 0: // refreshed alone: the loading bar, over its faces
 		num = pad(m.spin.View(), c.lead)
 	case r.Issue != nil || r.Ticket != nil: // a Sentry issue's level and substatus, a ticket's state and priority
 		num = pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead)
