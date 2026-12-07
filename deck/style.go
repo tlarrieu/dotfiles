@@ -82,6 +82,12 @@ func countGlyph(n int) string {
 	return string(rune(0xF0C9E + 2*max(n, 0)))
 }
 
+// The title's glyph, before deck's name: the view's (see modes)
+const (
+	gDeck   = "󰀱" // md anchor: the stages'
+	gAgents = "󱙺" // md robot outline
+)
+
 // The sections' glyphs, before their names (see viewList)
 var (
 	gInbox   = "" // cod inbox: Plan's tickets, then Sentry's issues

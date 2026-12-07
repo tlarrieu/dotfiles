@@ -1006,3 +1006,17 @@ func TestFailingBlinks(t *testing.T) {
 		}
 	}
 }
+
+// The title: the view it's in, its glyph, its name past the stages' (a:
+// the agents')
+func TestTitleShowsView(t *testing.T) {
+	m, _ := demoModel(t)
+	m.width, m.height = 150, 40
+	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gDeck+" deck · ") {
+		t.Errorf("the stages' view, named the agents':\n%s", top)
+	}
+	press(m, "a")
+	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gAgents+" deck › agents · ") {
+		t.Errorf("the agents' view, not in the title: %q", top)
+	}
+}

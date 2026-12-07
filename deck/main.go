@@ -48,7 +48,7 @@ func main() {
 	}
 
 	if *agents {
-		m.byAgent = true
+		m.mode = agentsMode
 		m.refilter()
 	}
 

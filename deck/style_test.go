@@ -60,6 +60,8 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gEvents", gEvents, 0xF0430},
 		{"gUsers", gUsers, 0xF0004},
 		{"gInbox", gInbox, 0xEB09},
+		{"gDeck", gDeck, 0xF0031},
+		{"gAgents", gAgents, 0xF167A},
 		{"gTicketTriage", gTicketTriage, 0xF0687},
 		{"gTicketBacklog", gTicketBacklog, 0xF1978},
 		{"gTicketTodo", gTicketTodo, 0xF0130},

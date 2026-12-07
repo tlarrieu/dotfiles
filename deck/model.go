@@ -44,9 +44,10 @@ type model struct {
 
 	filter    textinput.Model
 	filtering bool
-	// The agents' view (a): the rows an agent is on alone, in their
-	// sections, what each is on under it (see refilter, related)
-	byAgent bool
+	// The view shown (see modes): the stages', else the agents' (a): the
+	// rows an agent is on alone, in their sections, what each is on
+	// under it (see refilter, related)
+	mode mode
 
 	spin       spinner.Model
 	spinning   bool
@@ -183,14 +184,14 @@ func (m *model) refilter() {
 	// board.fold), a child under no header there
 	shown := map[*board.Row]bool{}
 	for _, r := range m.rows {
-		ok := !m.byAgent || r.Agent != ""
+		ok := m.mode != agentsMode || r.Agent != ""
 		for _, w := range words {
 			if !strings.Contains(r.Search, w) {
 				ok = false
 				break
 			}
 		}
-		if m.byAgent {
+		if m.mode == agentsMode {
 			shown[r] = ok
 			continue
 		}
@@ -208,7 +209,7 @@ func (m *model) refilter() {
 	// (the agents' view: in each, what needs me first)
 	sort.SliceStable(m.visible, func(i, j int) bool {
 		a, b := m.visible[i], m.visible[j]
-		if !m.byAgent {
+		if m.mode != agentsMode {
 			return a.Group < b.Group
 		}
 		if sa, sb := sectionOf(a.Group), sectionOf(b.Group); sa != sb { // (Sentry's with Plan's)
@@ -615,7 +616,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	case "?":
 		m.help = true
 	case "a":
-		m.byAgent = !m.byAgent
+		m.mode = map[mode]mode{stagesMode: agentsMode}[m.mode] // (from any other: the stages')
 		m.refilter()
 	case "S": // whatever the row
 		if m.working == "" {

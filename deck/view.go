@@ -129,8 +129,15 @@ func (m *model) viewTop() string {
 			todo++
 		}
 	}
-	sep := dim.Render("  ·  ")
-	line := accent.Bold(true).Render(" deck") + sep
+	sep := dim.Render(" · ")
+	// Its glyph, the view's, then deck's name, past it the view's (the
+	// stages' none)
+	v := modes[m.mode]
+	line := accent.Bold(true).Render(" " + v.glyph + " deck")
+	if v.name != "" {
+		line += dim.Render(" › ") + accent.Render(v.name)
+	}
+	line += sep
 	if todo > 0 {
 		line += yellow.Render(fmt.Sprintf("%d need you", todo))
 	} else {
@@ -369,7 +376,7 @@ func (m *model) measure() columns {
 		}
 		c.time = max(c.time, w(when(r, m.now)))
 	}
-	if m.byAgent { // the lines of what agents are on, in line with them (see relatedLine)
+	if m.mode == agentsMode { // the lines of what agents are on, in line with them (see relatedLine)
 		c.lead = max(c.lead, statusW)
 	}
 	return c
@@ -506,7 +513,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// its mark first, in from it (in the agents' view, on its own: none,
 	// as rows under nothing)
 	link := ""
-	if r.Child && !m.byAgent {
+	if r.Child && m.mode != agentsMode {
 		link = paint(dim, m.linkMark(r)) + " "
 	}
 	var num string
@@ -555,6 +562,19 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		by = " " + paint(dim, "("+r.Author+")")
 	}
 	return left + pad(pin+paint(ts, cut(title, titleW-w(pin)-w(by)))+by, titleW) + right
+}
+
+// mode: a view of the rows, as the title names it (see viewTop)
+type mode int
+
+const (
+	stagesMode mode = iota // all rows, by stage
+	agentsMode             // the agents', see model.mode
+)
+
+var modes = map[mode]struct{ name, glyph string }{
+	stagesMode: {"", gDeck},
+	agentsMode: {"agents", gAgents},
 }
 
 var groupNames = map[board.Group]string{board.Plan: "Inbox", board.Mine: "Build", board.Iterate: "Iterate", board.Review: "Review",
@@ -737,7 +757,7 @@ func (m *model) viewList(width int) string {
 	for _, g := range []board.Group{board.Plan, board.Mine, board.Iterate, board.Review, board.Shipping} {
 		n := 0
 		for _, r := range m.visible {
-			if sectionOf(r.Group) == g && (m.byAgent || !r.Child) {
+			if sectionOf(r.Group) == g && (m.mode == agentsMode || !r.Child) {
 				n++
 			}
 		}
@@ -763,7 +783,7 @@ func (m *model) viewList(width int) string {
 		var at sub
 		started := false
 		counts := map[sub]int{}
-		inbox := !m.byAgent && g == board.Plan // (the agents' view: rows apart)
+		inbox := m.mode != agentsMode && g == board.Plan // (the agents' view: rows apart)
 		if inbox {
 			for _, r := range m.visible {
 				if sectionOf(r.Group) == board.Plan && !r.Child {
@@ -796,7 +816,7 @@ func (m *model) viewList(width int) string {
 			blockTop = -1
 			m.rowLines = append(m.rowLines, len(lines))
 			lines = append(lines, m.row(r, c, width, i == m.cursor))
-			if m.byAgent { // what its agent's on, under it
+			if m.mode == agentsMode { // what its agent's on, under it
 				rels := m.related(r)
 				for k, rel := range rels {
 					lines = append(lines, m.relatedLine(rel, k == len(rels)-1, c, width))
@@ -811,7 +831,7 @@ func (m *model) viewList(width int) string {
 	case len(m.visible) > 0:
 	case m.filter.Value() != "":
 		lines = append(lines, dim.Render("  Nothing matches"))
-	case m.byAgent:
+	case m.mode == agentsMode:
 		lines = append(lines, dim.Render("  No agent at work (a: back to the stages)"))
 	default:
 		lines = append(lines, dim.Render("  No agent, no open pull request, nothing lying here, nothing waiting on your review, no Sentry issue"))
