@@ -498,9 +498,13 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	}
 
 	// A row under a pull request's (a checkout of it, an issue it links):
-	// its mark where the size is
-	if r.Child {
-		size = paint(dim, gLinked+" ")
+	// in from it, its mark where the size is (in the agents' view, on its
+	// own: none, as rows under nothing)
+	linked := r.Child && !m.byAgent
+	if linked {
+		size = paint(dim, m.linkMark(r))
+	} else if r.Child {
+		size = "  "
 	}
 	var num string
 	switch {
@@ -520,7 +524,11 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 
 	// The selection's mark, the size, then a pull request's CI and review
 	// (else its project)
-	left := gutter + " " + size + " " + num + " "
+	indent := ""
+	if linked {
+		indent = strings.Repeat(" ", linkIndent)
+	}
+	left := gutter + " " + indent + size + " " + num + " "
 	// The indicators (auto-merge, queue, comments, threads, local work, the
 	// agent) right-aligned, then the time, last: in a column of its own at
 	// the far right
@@ -630,10 +638,36 @@ func (m *model) related(r *board.Row) []*board.Row {
 	return append(append(out, tickets...), issues...)
 }
 
+// linkMark: a linked row's mark, a tree's: its corner when the last of
+// its unit's (the next row shown, no row under the same one)
+func (m *model) linkMark(r *board.Row) string {
+	for i, x := range m.visible {
+		if x == r {
+			if i+1 < len(m.visible) && m.visible[i+1].Child && top(m.visible[i+1]) == top(r) {
+				return gLinkTee
+			}
+			break
+		}
+	}
+	return gLinkLast
+}
+
+// top: the row r's unit heads (r, under none)
+func top(r *board.Row) *board.Row {
+	for r.Child && r.Parent != nil {
+		r = r.Parent
+	}
+	return r
+}
+
+// linkIndent: how far a linked row (a child, a related line) sits in from
+// its parent's, its link under the parent's first face
+const linkIndent = 3
+
 // relatedLine: a row related's (see related), as a child row, faded: its
 // faces (a pull request's CI and review, an issue's level and substatus,
 // a ticket's state and priority), its number or id, its title
-func (m *model) relatedLine(r *board.Row, c columns, width int) string {
+func (m *model) relatedLine(r *board.Row, last bool, c columns, width int) string {
 	paint := func(s lipgloss.Style, t string) string { return s.Faint(true).Render(t) }
 	face := func(name, tint string) string {
 		f, ok := faces[name]
@@ -653,7 +687,7 @@ func (m *model) relatedLine(r *board.Row, c columns, width int) string {
 	case r.Ticket != nil:
 		id = r.Ticket.ID
 	}
-	left := "  " + " " + paint(dim, gLinked+" ") + " " + pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead) + " "
+	left := "  " + " " + strings.Repeat(" ", linkIndent) + paint(dim, map[bool]string{true: gLinkLast, false: gLinkTee}[last]) + " " + pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead) + " "
 	return left + paint(dim, cut(id+"  "+r.Title, max(width-w(left)-1, 8)))
 }
 
@@ -730,8 +764,9 @@ func (m *model) viewList(width int) string {
 			m.rowLines = append(m.rowLines, len(lines))
 			lines = append(lines, m.row(r, c, width, i == m.cursor))
 			if m.byAgent { // what its agent's on, under it
-				for _, rel := range m.related(r) {
-					lines = append(lines, m.relatedLine(rel, c, width))
+				rels := m.related(r)
+				for k, rel := range rels {
+					lines = append(lines, m.relatedLine(rel, k == len(rels)-1, c, width))
 				}
 				if i == m.cursor {
 					cursorLine = len(lines) - 1 // in sight with them

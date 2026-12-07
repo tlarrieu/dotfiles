@@ -946,3 +946,31 @@ func TestWrappedRowsAsTextarea(t *testing.T) {
 		}
 	}
 }
+
+// Linked rows, as a tree draws them: a tee for each in its unit but the
+// last, a corner for that one; the agents' view's lines too, its rows on
+// their own unmarked
+func TestLinkTree(t *testing.T) {
+	m, _ := demoModel(t)
+	m.width, m.height = 130, 60
+	frame := ansi.Strip(m.View())
+	for _, want := range []string{gLinkTee + "       api-4 — detached HEAD", "Invoice totals off by a cent (INV-12)",
+		gLinkLast + " "} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("no %q in:\n%s", want, frame)
+		}
+	}
+	if strings.Contains(frame, gLinkTee+" 󰪡") {
+		t.Errorf("INV-12, the last under #4127, on a tee:\n%s", frame)
+	}
+	press(m, "a")
+	frame = ansi.Strip(m.View())
+	for _, want := range []string{gLinkTee + " 󰅙  󰔓  #4127", gLinkLast + " 󰪡  󰢾  INV-12"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("agents' view: no %q in:\n%s", want, frame)
+		}
+	}
+	if strings.Contains(frame, gLinkLast+"       api-4") || strings.Contains(frame, gLinkTee+"       api-4") {
+		t.Errorf("a checkout on its own, marked:\n%s", frame)
+	}
+}

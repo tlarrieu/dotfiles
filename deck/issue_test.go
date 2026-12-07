@@ -100,7 +100,7 @@ func TestIssueKeys(t *testing.T) {
 	if r := m.selected(); !r.Child || r.Parent.Label() != "#4120" {
 		t.Errorf("not under #4120: %+v", r)
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, gLinked) {
+	if view := ansi.Strip(m.View()); !strings.Contains(view, gLinkLast) {
 		t.Errorf("no mark:\n%s", view)
 	}
 	if m.eggFor(m.selected()) != eggSpawning {

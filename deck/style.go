@@ -39,10 +39,14 @@ const (
 	gNew        = ""
 	gRegressed  = "󰋚" // md history
 	gEscalating = "󰔵" // md trending up
-	gLinked     = "󰘍" // a row under a pull request's: a checkout of it, an issue it links
 	gOngoing    = "󰅐" // md clock outline
-	gEvents     = "󰐰" // md pulse
-	gUsers      = "󰀄" // md account
+	// A row under another, linked to it (a checkout of it, a ticket or an
+	// issue it links): as a tree draws it, the last one of its unit's
+	// corner (see linkMark)
+	gLinkTee  = "├─"
+	gLinkLast = "╰─"
+	gEvents   = "󰐰" // md pulse
+	gUsers    = "󰀄" // md account
 
 	// Linear's tickets: their state (by its type), their priority, their
 	// due date
