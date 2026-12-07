@@ -169,6 +169,16 @@ func epoch(s string) time.Time {
 	return time.Unix(n, 0)
 }
 
+// agentOn: the state of the agents on pull request pr (see best), or of
+// the one its row r shows (on its head branch, started on something else:
+// a ticket, an issue), whichever wants me more (see wants)
+func (b *builder) agentOn(pr string, r *Row) string {
+	if wants[r.Agent] > wants[b.best[pr]] {
+		return r.Agent
+	}
+	return b.best[pr]
+}
+
 // agent_wants: which agent's state a pull request's row shows, of those on it
 var wants = map[string]int{"attention": 4, "done": 3, "running": 2, "monitoring": 2, "idle": 1}
 
@@ -625,12 +635,13 @@ func (b *builder) mine(rec source.Record) {
 		}
 		r.Merge = &Merge{Queue: "in"}
 	}
-	r.NeedsMe = needsMe(b.best[pr], reasons...)
+	agent := b.agentOn(pr, r)
+	r.NeedsMe = needsMe(agent, reasons...)
 	tag := ":open"
 	if stage == StQueued || stage == StDeploying || stage == StDeployed {
 		tag = ":" + kind
 	}
-	tagged(r, tag, ifs(b.best[pr] != "", ":agent"), ifs(held || len(b.places[pr]) > 0, ":local"),
+	tagged(r, tag, ifs(agent != "", ":agent"), ifs(held || len(b.places[pr]) > 0, ":local"),
 		ifs(r.Push != nil, ":unpushed"), "#"+number, h.branch)
 	b.add(r, nil)
 	b.addPlaces(r, pr)
@@ -791,8 +802,9 @@ func (b *builder) review(rec source.Record) {
 		r.At, r.Home = r.Dir, w.clone
 	}
 	b.places[pr] = places
-	r.NeedsMe = needsMe(b.best[pr], ifs(!team && green, "requested"))
-	tagged(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(b.best[pr] != "", ":agent"),
+	agent := b.agentOn(pr, r)
+	r.NeedsMe = needsMe(agent, ifs(!team && green, "requested"))
+	tagged(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(agent != "", ":agent"),
 		ifs(len(places) > 0, ":local"), "#"+number)
 	b.add(r, nil)
 	b.addPlaces(r, pr)

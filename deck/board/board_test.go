@@ -475,3 +475,31 @@ func TestHeadInTwoClones(t *testing.T) {
 		t.Errorf("rows: %v", got)
 	}
 }
+
+// An agent started on a ticket, at work on the head branch of the pull
+// request it opened since: on the pull request's row, which needs nothing
+// of me while it works (faded), its CI failing as it may be
+func TestTicketAgentOnItsPR(t *testing.T) {
+	in := Inputs{
+		Now: time.Unix(1_800_000_000, 0),
+		Mine: records(mineHeader, tab("other", "o/api", "10", "-", "CHECKS_FAILING", "1", "1", "0", "-", "u", "q", "T", "-",
+			"FAILURE", "REVIEW_REQUIRED", "0", "0", "tl/inv-1", "-", "-", "h", "yes", "-")),
+		Work: records(workHeader,
+			tab("o/api", "/c/api", "tl/inv-1", "/c/api-3", "origin/tl/inv-1", "0", "0", "s1", "-", "1799999000")),
+		Agents:     records(agentHeader, tab("1", "running", "-", "s1", "api-3", "linear:INV-1")),
+		AgentFiles: map[string]source.Record{"s1": {"root": "/c/api-3"}},
+		Worktrees:  map[string]Worktree{"/c/api-3": {Common: "/c/api/.git", Branch: "tl/inv-1"}},
+	}
+	rows := Build(in)
+	if len(rows) != 1 || rows[0].Agent != "running" || rows[0].Session != "s1" {
+		t.Fatalf("rows: %s", keys(rows))
+	}
+	if rows[0].NeedsMe || !rows[0].Faded {
+		t.Errorf("its agent at work, needing me: %+v", rows[0])
+	}
+	// Its agent needing me: the row too
+	in.Agents = records(agentHeader, tab("1", "attention", "-", "s1", "api-3", "linear:INV-1"))
+	if rows := Build(in); !rows[0].NeedsMe {
+		t.Errorf("its agent needing me, the row not: %+v", rows[0])
+	}
+}
