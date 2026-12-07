@@ -241,14 +241,16 @@ func spawn(env []string, name string, args ...string) (exited <-chan struct{}, e
 	return done, nil
 }
 
-// refreshTrackers reruns trackers: from GitHub, Sentry, Linear (local-work:
-// from the disk). They rewrite their caches: the watcher reloads
+// refreshTrackers reruns trackers (each with its arguments, space
+// separated): from GitHub, Sentry, Linear (local-work: from the disk). They
+// rewrite their caches: the watcher reloads
 func refreshTrackers(trackers ...string) tea.Cmd {
 	return func() tea.Msg {
 		var wg sync.WaitGroup
 		for _, t := range trackers {
 			wg.Add(1)
-			go func() { defer wg.Done(); source.Run(t) }()
+			args := strings.Fields(t)
+			go func() { defer wg.Done(); source.Run(args[0], args[1:]...) }()
 		}
 		wg.Wait()
 		return refreshedMsg{}

@@ -533,6 +533,8 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		num = pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead)
 	case r.Child:
 		num = strings.Repeat(" ", c.lead)
+	case r.Number != 0 && m.syncing[r.Key]: // refreshed alone: the spinner, where its review shows
+		num = pad(face(ciFace(r, m.now), "")+" "+m.spin.View(), c.lead)
 	case r.Number != 0:
 		num = pad(face(ciFace(r, m.now), "")+" "+face(r.Review, r.Tint), c.lead)
 	default:

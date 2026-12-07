@@ -67,8 +67,11 @@ type model struct {
 	spinning   bool
 	refreshing bool
 	rerun      []string // trackers to rerun once the refresh under way ends (see doneMsg)
-	loadedAt   time.Time
-	now        time.Time
+	// The rows being refreshed alone (see doneMsg.sync), their review's
+	// face the spinner meanwhile: by row key
+	syncing  map[string]bool
+	loadedAt time.Time
+	now      time.Time
 
 	note       string
 	noteFailed bool
@@ -475,7 +478,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.rerun, m.refreshing = nil, true
 			return m, tea.Batch(m.startSpinner(), m.refresh(again...))
 		}
-		m.edits = nil // listed now (the rows reload from the caches refreshed)
+		m.edits, m.syncing = nil, nil // listed now (the rows reload from the caches refreshed)
 	case spawnEndedMsg:
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
 			delete(m.spawns, msg.key) // none coming: why, told (see eggFor)
@@ -499,6 +502,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 			m.refilter()
+		}
+		if !msg.failed && msg.sync != "" && len(msg.rerun) > 0 {
+			if m.syncing == nil {
+				m.syncing = map[string]bool{}
+			}
+			m.syncing[msg.sync] = true
 		}
 		switch {
 		case len(msg.rerun) == 0:

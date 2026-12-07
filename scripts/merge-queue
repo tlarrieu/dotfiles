@@ -10,9 +10,11 @@
 # $tested_workflow had passed when it started (as the workflow itself picks
 # it). Repositories without releases aren't tracked; without those
 # workflows, they only tell deployed.
-# Usage: merge-queue [--cached | --unknown]  (--cached: print the cache, skip
-# GitHub; --unknown: ask again only for those whose mergeability GitHub was
-# still working out, state UNKNOWN, patching their rows in the cache)
+# Usage: merge-queue [--cached | --unknown | --pr <repo>#<number>…]
+# (--cached: print the cache, skip GitHub; --unknown: ask again only for
+# those whose mergeability GitHub was still working out, state UNKNOWN;
+# --pr: only for those, queued or dequeued just now, say: both patching
+# their rows in the cache)
 # Output: records (see lib/records.sh), their fields in $fields (what they
 # hold: above it). On a GitHub failure, prints the cache (stale) and exits 1;
 # without repositories to watch, complains (notifying once) and exits 2.
@@ -40,7 +42,13 @@ github_repos merge-queue merge-queue "Merge queue not watched" "$state_dir"
 
 [ "$1" = --cached ] && github_cached "$state_dir" "$cache"
 partial=''
-[ "$1" = --unknown ] && partial=yes
+case $1 in
+  --unknown) partial=unknown ;;
+  --pr)
+    shift
+    [ $# -gt 0 ] || { echo "Usage: merge-queue --pr <repo>#<number>…" >&2; exit 2; }
+    partial=given ;;
+esac
 
 github_lock "$state_dir" "$cache"
 github_track "$state_dir"
@@ -382,17 +390,27 @@ pull_request() {
     once "$entry:near" && notify normal "Merging in about $(((time + 59) / 60)) min" "$title"$'\n'"$repo#$number, position $position" "$url"
   fi
 }
-# --unknown: those of the cache whose mergeability was UNKNOWN, asked for
-# by number (an answer shaped as github_search_prs'), their rows replaced
-# (in place: the panel and deck sort them). Told as a full run would, nothing
-# forgotten. One merged, closed or queued meanwhile: a full run (the queue
-# and deploys follow it)
+# --unknown, --pr: those (--unknown: the cache's whose mergeability was
+# UNKNOWN) asked for by number (an answer shaped as github_search_prs'),
+# their rows replaced (in place: the panel and deck sort them), added when
+# missing. Told as a full run would, nothing forgotten. Queued or dequeued:
+# the next full run sees it in the queue, or gone from it (and tells why, as
+# it would). One merged or closed meanwhile: a full run (the deploys follow
+# it)
 if [ -n "$partial" ]; then
-  mapfile -t unknown < <(awk -F'\t' '$1 == "other" && $5 == "UNKNOWN" { print $2 "\t" $3 }' "$cache")
-  [ ${#unknown[@]} -gt 0 ] || { cat "$cache"; exit 0; }
+  if [ "$partial" = unknown ]; then
+    mapfile -t targets < <(awk -F'\t' '$1 == "other" && $5 == "UNKNOWN" { print $2 "\t" $3 }' "$cache")
+  else
+    targets=()
+    for pr; do
+      [[ $pr =~ ^([^/#]+/[^/#]+)#([0-9]+)$ ]] || { echo "merge-queue: not <repo>#<number>: $pr" >&2; exit 2; }
+      targets+=("${BASH_REMATCH[1]}"$'\t'"${BASH_REMATCH[2]}")
+    done
+  fi
+  [ ${#targets[@]} -gt 0 ] || { cat "$cache"; exit 0; }
   aliases=''
-  for i in "${!unknown[@]}"; do
-    IFS=$'\t' read -r repo number <<<"${unknown[$i]}"
+  for i in "${!targets[@]}"; do
+    IFS=$'\t' read -r repo number <<<"${targets[$i]}"
     aliases+="p$i: repository(owner: \"${repo%/*}\", name: \"${repo#*/}\") { pullRequest(number: $number) { id $selection } } "
   done
   answer=$(timeout 60 gh api graphql -f query="query { viewer { login } $aliases }" 2>/dev/null) || { cat "$cache"; exit 1; }
@@ -400,15 +418,17 @@ if [ -n "$partial" ]; then
                         search: {nodes: [.data | to_entries[] | select(.key != "viewer") | .value.pullRequest // empty]}}}' \
     <<<"$answer" | rows) || { cat "$cache"; exit 1; }
   rows=$(sed '/^$/d' <<<"$rows")
-  if [ "$(grep -c . <<<"$rows")" -ne ${#unknown[@]} ] || cut -f1 <<<"$rows" | grep -qvxE 'other|ready'; then
+  if [ "$(grep -c . <<<"$rows")" -ne ${#targets[@]} ]; then
     flock -u 9
     exec 9>&-
     exec "$0"
   fi
   each_record pull_request <<<"$header"$'\n'"$rows"
-  awk -F'\t' 'NR == FNR { new[$2 FS $3] = $0; next }
-               ($1 == "other" || $1 == "ready") && ($2 FS $3) in new { print new[$2 FS $3]; next }
-               { print }' <(printf '%s\n' "$rows") "$cache" >"$cache.tmp" && mv "$cache.tmp" "$cache"
+  awk -F'\t' 'NR == FNR { new[$2 FS $3] = $0; order[++n] = $2 FS $3; next }
+               $1 ~ /^(other|ready|queued)$/ && ($2 FS $3) in new { print new[$2 FS $3]; done[$2 FS $3] = 1; next }
+               { print }
+               END { for (i = 1; i <= n; i++) if (!(order[i] in done)) print new[order[i]] }' \
+    <(printf '%s\n' "$rows") "$cache" >"$cache.tmp" && mv "$cache.tmp" "$cache"
   awesome-client 'awesome.emit_signal("merge-queue::changed")' >/dev/null 2>&1
   cat "$cache"
   exit 0

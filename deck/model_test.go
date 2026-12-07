@@ -258,7 +258,7 @@ func TestMergeQueue(t *testing.T) {
 	}
 
 	press(m, "m", "y")
-	if s.last(s.called) != "toggle_queue acme/api 4127 out" || s.last(s.reran) != "merge-queue" {
+	if s.last(s.called) != "toggle_queue acme/api 4127 out" || s.last(s.reran) != "merge-queue --pr acme/api#4127" {
 		t.Fatalf("not queued: %q, reran %q", s.called, s.reran)
 	}
 	if !strings.Contains(m.View(), "Merge when ready: acme/api#4127. In the merge queue, position 3") {
@@ -294,6 +294,42 @@ func TestMergeQueue(t *testing.T) {
 	press(m, "m")
 	if !m.noteFailed || !strings.Contains(m.note, "not mergeable") {
 		t.Fatalf("failure not told: %q", m.note)
+	}
+}
+
+// Queued (or dequeued): only it refreshed, the spinner where its review
+// shows until it is
+func TestMergeQueueSyncsItsRow(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["queue_concerns"] = ""
+	done := make(chan struct{})
+	m.refresh = func(trackers ...string) tea.Cmd {
+		s.reran = append(s.reran, strings.Join(trackers, " "))
+		return func() tea.Msg { <-done; return refreshedMsg{} }
+	}
+	pick(t, m, "#4102")
+	r := m.selected()
+	line := func() string { // its row, as shown
+		for _, l := range strings.Split(m.View(), "\n") {
+			if strings.Contains(l, r.Title[:12]) {
+				return l
+			}
+		}
+		t.Fatal("its row not shown")
+		return ""
+	}
+	idle := line()
+	press(m, "m")
+	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || !m.syncing[r.Key] {
+		t.Fatalf("reran %q, syncing %v", s.reran, m.syncing)
+	}
+	if row := line(); row == idle || !strings.Contains(row, strings.TrimSuffix(m.spin.View(), " ")) {
+		t.Fatalf("no spinner on its row: %q", row)
+	}
+	close(done)
+	m.Update(refreshedMsg{})
+	if len(m.syncing) != 0 || line() != idle {
+		t.Fatal("still marked once refreshed")
 	}
 }
 

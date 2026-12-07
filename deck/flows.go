@@ -48,11 +48,14 @@ type ask struct {
 
 type (
 	// An operation over (in the background): what to say, the trackers
-	// to rerun
+	// to rerun (each with its arguments, space separated)
 	doneMsg struct {
 		note   string
 		failed bool
 		rerun  []string
+		// The row the rerun refreshes alone: marked until it's over (see
+		// syncing)
+		sync string
 		// What was saved, on the row (key) at once: until the trackers list
 		// it (see setRows)
 		key  string
@@ -113,6 +116,8 @@ func (m *model) toggleQueue(r *board.Row, queue string) tea.Cmd {
 	if queue == "in" {
 		what = "Removing " + pr + " from the merge queue"
 	}
+	// Only it, asked for again: the others haven't moved
+	rerun, key := []string{"merge-queue --pr " + pr}, r.Key
 	return m.work(what, func() tea.Msg {
 		out, err := m.sh("toggle_queue", r.Repo, itoa(r.Number), queue)
 		switch {
@@ -121,9 +126,9 @@ func (m *model) toggleQueue(r *board.Row, queue string) tea.Cmd {
 		case err != nil:
 			return doneMsg{note: "Not added to the merge queue: " + pr + ": " + err.Error(), failed: true}
 		case queue == "in":
-			return doneMsg{note: pr + " left the merge queue", rerun: []string{"merge-queue"}}
+			return doneMsg{note: pr + " left the merge queue", rerun: rerun, sync: key}
 		}
-		return doneMsg{note: "Merge when ready: " + pr + ". " + out, rerun: []string{"merge-queue"}}
+		return doneMsg{note: "Merge when ready: " + pr + ". " + out, rerun: rerun, sync: key}
 	})
 }
 
