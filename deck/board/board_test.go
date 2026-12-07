@@ -590,3 +590,25 @@ func TestAutoApprovedShips(t *testing.T) {
 		t.Errorf("order: %s", keys(rows))
 	}
 }
+
+// Linked: a ticket a pull request names, someone else's or no one's:
+// under it, faded (in italics: no one's), never needing me, not mine; one
+// no row names: not shown
+func TestLinkedTickets(t *testing.T) {
+	header := ticketHeader + "\tlinked"
+	ticket := func(id, assignee string) string {
+		return tab("1799999900", id, "T "+id, "In Review", "started", "1", "-", "-", "u", "Team", "-", "-", "-", "-", "-", "-", "-", assignee, "yes")
+	}
+	rows := Build(Inputs{Now: time.Unix(1_800_000_000, 0),
+		Reviews: records(reviewHeader, tab("1799999000", "o/api", "20", "bob", "5", "0", "u20", "[X-9] Theirs", "SUCCESS", "0", "0", "-", "-")),
+		Tickets: records(header, ticket("X-9", "Alice Doe"), ticket("X-7", "none"), ticket("X-8", "Bob"))})
+	x9 := find(t, rows, "linear:X-9")
+	if !x9.Child || x9.Parent == nil || x9.Parent.Key != "pr:o/api#20" || !x9.Faded || x9.NeedsMe || x9.Ticket.Assignee != "Alice Doe" {
+		t.Errorf("someone else's, under its pull request: %+v %+v", x9, x9.Ticket)
+	}
+	for _, r := range rows {
+		if r.Key == "linear:X-8" || r.Key == "linear:X-7" {
+			t.Errorf("named by no row, shown: %s", r.Key)
+		}
+	}
+}

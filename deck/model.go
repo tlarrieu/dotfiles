@@ -56,10 +56,10 @@ type model struct {
 	// The projects' view's changes saved, shown on their rows until
 	// linear-projects lists them (see setRows): by row key
 	edits map[string]func(*board.Row)
-	// Each team's labels, as linear_labels lists them, and when (see
-	// spaces.go); kept in labelsDir too ("": not kept, as in tests)
-	labelsOf  map[string]teamLabels
-	labelsDir string
+	// Each team's lists (labels, members), as Linear tells them, and when
+	// (see spaces.go); kept in listsDir too ("": not kept, as in tests)
+	lists    map[string]teamList
+	listsDir string
 	// When the projects' view last asked linear-projects (see enterProjects)
 	spacesAsked time.Time
 
@@ -134,7 +134,7 @@ func itoa(n int) string        { return strconv.Itoa(n) }
 func lower(s string) string    { return strings.ToLower(s) }
 func dirExists(d string) bool  { st, err := os.Stat(d); return err == nil && st.IsDir() }
 func clock() tea.Cmd           { return tea.Tick(time.Second, func(t time.Time) tea.Msg { return clockMsg(t) }) }
-func (m *model) Init() tea.Cmd { return tea.Batch(clock(), m.warmLabels()) }
+func (m *model) Init() tea.Cmd { return tea.Batch(clock(), m.warmLists()) }
 
 func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	f := textinput.New()
@@ -508,8 +508,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.refreshing = true
 			return m, tea.Batch(m.startSpinner(), m.refresh(msg.rerun...))
 		}
-	case labelsMsg:
-		return m, m.gotLabels(msg)
+	case listMsg:
+		return m, m.gotList(msg)
 	case concernsMsg:
 		m.working = ""
 		return m, m.concerns(msg.row, msg.concerns)
@@ -610,11 +610,11 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 
-	// On a ticket (any view): space (un)assigns me, l its labels, P its
+	// On a ticket (any view): a (un)assigns me, l its labels, P its
 	// project (see spaces.go)
 	if r := m.selected(); r != nil && r.Ticket != nil && m.working == "" {
 		switch k {
-		case " ", "space":
+		case "a":
 			return m.assign(r)
 		case "l":
 			return m.labels(r)
@@ -678,8 +678,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "?":
 		m.help = true
-	case "a", "p": // a view, again: the stages'
-		v := map[string]mode{"a": agentsMode, "p": projectsMode}[k]
+	case " ", "space", "p": // a view, again: the stages'
+		v := map[string]mode{" ": agentsMode, "space": agentsMode, "p": projectsMode}[k]
 		if m.mode == v {
 			v = stagesMode
 		}

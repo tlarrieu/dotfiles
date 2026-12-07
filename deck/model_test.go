@@ -863,7 +863,7 @@ func TestFixChild(t *testing.T) {
 func TestAgentsView(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 150, 40
-	press(m, "a")
+	press(m, " ")
 	var states []string
 	for _, r := range m.visible {
 		states = append(states, r.Agent)
@@ -884,7 +884,7 @@ func TestAgentsView(t *testing.T) {
 	}
 	press(m, "j", "j")
 	key := m.selected().Key
-	press(m, "a")
+	press(m, " ")
 	if m.selected().Key != key || !strings.Contains(ansi.Strip(m.View()), "Deploy") {
 		t.Errorf("back to the stages: on %q, not %q", m.selected().Key, key)
 	}
@@ -999,7 +999,7 @@ func TestLinkTree(t *testing.T) {
 	if strings.Contains(frame, gLinkTee+" 󰪡") {
 		t.Errorf("INV-12, the last under #4127, on a tee:\n%s", frame)
 	}
-	press(m, "a")
+	press(m, " ")
 	frame = ansi.Strip(m.View())
 	for _, want := range []string{gLinkTee + " 󰅙  󰔓  #4127", gLinkLast + " 󰪡  󰢾  INV-12"} {
 		if !strings.Contains(frame, want) {
@@ -1050,7 +1050,7 @@ func TestTitleShowsView(t *testing.T) {
 	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gDeck+" deck · ") {
 		t.Errorf("the stages' view, named the agents':\n%s", top)
 	}
-	press(m, "a")
+	press(m, " ")
 	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gAgents+" deck › agents · ") {
 		t.Errorf("the agents' view, not in the title: %q", top)
 	}
@@ -1090,50 +1090,83 @@ func TestProjectsView(t *testing.T) {
 	if m.mode != stagesMode || !strings.Contains(ansi.Strip(m.View()), "Inbox") || m.selected().Group == board.Projects {
 		t.Errorf("p again: not the stages'")
 	}
-	press(m, "a", "p")
+	press(m, " ", "p")
 	if m.mode != projectsMode {
 		t.Errorf("p from the agents': not the projects'")
 	}
 }
 
-// space: a ticket assigned to me, on its row at once (until listed), the
-// trackers asked again; mine: to no one
+// a: whom a ticket's assigned to, picked among its team's members: me
+// first (the cursor there; mine: on No one), No one, the others by name,
+// its assignee marked (picked: nothing saved); on its row at once (until
+// listed), the trackers asked again
 func TestAssignTicket(t *testing.T) {
 	m, s := demoModel(t)
+	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
 	press(m, "p")
-	pickKey(t, m, "space:INV-33")
-	press(m, " ")
+	pickKey(t, m, "space:INV-33") // Alice's
+	press(m, "a")
+	if m.picker == nil || s.last(s.called) != "linear_members Invoicing" {
+		t.Fatalf("no picker: %q %q", m.note, s.called)
+	}
+	frame := ansi.Strip(m.View())
+	order := []string{gCursor + " Tom Me", "No one", "Alice Martin  assigned", "Bob Durand"}
+	at := 0
+	for _, want := range order {
+		k := strings.Index(frame[at:], want)
+		if k < 0 {
+			t.Fatalf("no %q after the previous in order:\n%s", want, frame)
+		}
+		at += k
+	}
+	press(m, "enter")
 	if s.last(s.called) != `linear_save INV-33 {"assignee":"me"}` || !strings.Contains(strings.Join(s.reran, " "), "linear-projects") {
 		t.Fatalf("not assigned: %q %q", s.called, s.reran)
 	}
-	r := m.selected()
-	if r.Ticket.Assignee != "me" || r.Faded {
+	if r := m.selected(); r.Ticket.Assignee != "me" || r.Faded {
 		t.Errorf("not mine on its row: %+v", r.Ticket)
 	}
-	// Reloaded from the cache not refreshed yet: still mine
+	// Reloaded from the cache not refreshed yet: still mine; the cursor on
+	// No one (its members not read again)
 	m.setRows(m.rows, m.status, false)
-	press(m, " ")
+	n := len(s.called)
+	press(m, "a")
+	if len(s.called) != n || !strings.Contains(ansi.Strip(m.View()), gCursor+" No one") {
+		t.Fatalf("mine: not on No one, or read again: %q\n%s", s.called, ansi.Strip(m.View()))
+	}
+	press(m, "enter")
 	if s.last(s.called) != `linear_save INV-33 {"assignee":null}` || m.selected().Ticket.Assignee != "" || !m.selected().Italic {
 		t.Errorf("not unassigned: %q %+v", s.called, m.selected().Ticket)
+	}
+	// Someone else: by their id, faded
+	press(m, "a", "down", "down", "down", "enter")
+	if r := m.selected(); s.last(s.called) != `linear_save INV-33 {"assignee":"u2"}` || r.Ticket.Assignee != "Bob Durand" || !r.Faded || r.Italic {
+		t.Errorf("not Bob's: %q %+v", s.called, r.Ticket)
+	}
+	// Its assignee picked again: nothing saved
+	n = len(s.called)
+	press(m, "a", "down", "down", "down", "enter")
+	if len(s.called) != n || m.picker != nil {
+		t.Errorf("saved as it was: %q", s.called)
 	}
 	// In the stages' view too: a ticket of mine to no one, under its work
 	// still
 	press(m, "p")
 	pickKey(t, m, "linear:INV-12")
 	parent := m.selected().Parent
-	press(m, " ")
+	press(m, "a", "enter")
 	if s.last(s.called) != `linear_save INV-12 {"assignee":null}` {
-		t.Fatalf("space in the stages' view: %q", s.called)
+		t.Fatalf("a in the stages' view: %q", s.called)
 	}
 	if r := m.selected(); r.Key != "linear:INV-12" || r.Parent != parent || !r.Italic {
 		t.Errorf("not on its row, where it was: %+v", r)
 	}
 	// A pull request's row: nothing of the sort
 	pickKey(t, m, "pr:acme/api#4127")
-	n := len(s.called)
-	press(m, " ")
-	if len(s.called) != n {
-		t.Errorf("space on a pull request: %q", s.called)
+	n = len(s.called)
+	press(m, "a")
+	if len(s.called) != n || m.picker != nil {
+		t.Errorf("a on a pull request: %q", s.called)
 	}
 }
 
@@ -1183,20 +1216,20 @@ func TestLabelTicket(t *testing.T) {
 }
 
 // A team's labels, kept on disk: the picker at once, a run later; older
-// than labelsFresh, read again behind it, kept anew
+// than listsFresh, read again behind it, kept anew
 func TestLabelsKept(t *testing.T) {
 	dir := t.TempDir()
 	m, s := demoModel(t)
-	m.labelsDir = dir
+	m.listsDir = dir
 	s.replies["linear_labels"] = "Backend\nFeature\n"
 	press(m, "p")
 	pickKey(t, m, "space:INV-33")
 	press(m, "l", "esc")
-	if data, _ := os.ReadFile(filepath.Join(dir, "Invoicing")); string(data) != "Backend\nFeature\n" {
+	if data, _ := os.ReadFile(filepath.Join(dir, "labels", "Invoicing")); string(data) != "Backend\nFeature\n" {
 		t.Fatalf("not kept: %q", data)
 	}
 	m, s = demoModel(t)
-	m.labelsDir = dir
+	m.listsDir = dir
 	press(m, "p")
 	pickKey(t, m, "space:INV-33")
 	press(m, "l")
@@ -1204,10 +1237,10 @@ func TestLabelsKept(t *testing.T) {
 		t.Fatalf("not from the disk: %q %v", s.called, m.picker)
 	}
 	press(m, "esc")
-	old := time.Now().Add(-2 * labelsFresh)
-	_ = os.Chtimes(filepath.Join(dir, "Invoicing"), old, old)
+	old := time.Now().Add(-2 * listsFresh)
+	_ = os.Chtimes(filepath.Join(dir, "labels", "Invoicing"), old, old)
 	m, s = demoModel(t)
-	m.labelsDir = dir
+	m.listsDir = dir
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\n"
 	press(m, "p")
 	pickKey(t, m, "space:INV-33")
@@ -1215,7 +1248,7 @@ func TestLabelsKept(t *testing.T) {
 	if m.picker == nil || m.working != "" {
 		t.Fatalf("no picker at once, the labels kept old: %q", m.note)
 	}
-	if data, _ := os.ReadFile(filepath.Join(dir, "Invoicing")); s.last(s.called) != "linear_labels Invoicing" ||
+	if data, _ := os.ReadFile(filepath.Join(dir, "labels", "Invoicing")); s.last(s.called) != "linear_labels Invoicing" ||
 		string(data) != "Backend\nBug\nFeature\n" {
 		t.Errorf("not read again, kept: %q %q", s.called, data)
 	}
@@ -1322,19 +1355,23 @@ func TestProjectsRefresh(t *testing.T) {
 	}
 }
 
-// At start: each team's labels read behind, unless kept and holding
-func TestWarmLabels(t *testing.T) {
+// At start: each team's lists (labels, members) read behind, unless kept
+// and holding
+func TestWarmLists(t *testing.T) {
 	dir := t.TempDir()
 	m, s := demoModel(t)
-	m.labelsDir = dir
+	m.listsDir = dir
 	s.replies["linear_labels"] = "Backend\nFeature\n"
+	s.replies["linear_members"] = "u1\tTom Me\tyes\n"
 	drain(m, m.Init())
-	if data, _ := os.ReadFile(filepath.Join(dir, "Invoicing")); s.last(s.called) != "linear_labels Invoicing" ||
-		string(data) != "Backend\nFeature\n" {
-		t.Fatalf("not read at start: %q %q", s.called, data)
+	labels, _ := os.ReadFile(filepath.Join(dir, "labels", "Invoicing"))
+	members, _ := os.ReadFile(filepath.Join(dir, "members", "Invoicing"))
+	if called := strings.Join(s.called, ","); !strings.Contains(called, "linear_labels Invoicing") ||
+		!strings.Contains(called, "linear_members Invoicing") || string(labels) != "Backend\nFeature\n" || string(members) != "u1\tTom Me\tyes\n" {
+		t.Fatalf("not read at start: %q %q %q", s.called, labels, members)
 	}
 	m, s = demoModel(t)
-	m.labelsDir = dir
+	m.listsDir = dir
 	drain(m, m.Init())
 	if len(s.called) != 0 {
 		t.Errorf("read again, kept: %q", s.called)

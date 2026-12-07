@@ -63,6 +63,20 @@ linear_labels() {
   }"
 }
 
+# A team's members (the active ones, guests left out), one a line: their id,
+# their name, yes when it's me (else -), tab separated
+# Usage: linear_members <team name or id>
+linear_members() {
+  # shellcheck disable=SC2016 # JavaScript
+  linear_js "async () => {
+    const team = $(jq -cn --arg t "$1" '$t');
+    const [me, r] = await Promise.all([codemode.linear_mcp_server_get_user({query: 'me'}).then(p),
+                                       codemode.linear_mcp_server_list_users({team}).then(p)]);
+    return (r.users || r).filter(u => u.isActive !== false && !u.isGuest)
+      .map(u => [u.id, u.name, u.id === me.id ? 'yes' : '-'].join('\\t')).join('\\n'); // (a string: printed as it is)
+  }"
+}
+
 # The commit a new piece of work starts from: <clone>'s default branch, as
 # on origin now (fetched first, that branch alone: a monorepo has thousands;
 # a minute at most, never prompting)

@@ -16,7 +16,7 @@ import (
 
 // The projects' view's: my Linear projects and my teams' boards, their
 // open tickets (see board.Spaces), and what to do with one: take it or
-// leave it (space), its labels (l), its project (P); in the stages' view
+// leave it (a), its labels (l), its project (P); in the stages' view
 // too, on a ticket's row. Each saved through
 // linear_save, on its row at once (see doneMsg's edit), the trackers
 // asked again (linear-issues too: what's mine changes)
@@ -48,109 +48,176 @@ func (m *model) saveTicket(r *board.Row, what, done string, fields map[string]an
 	})
 }
 
-// space: the ticket assigned to me, else (mine) to no one
+// a: whom the ticket's assigned to, picked among its team's members (see
+// linear_members): me first (the cursor there; mine already: on No one),
+// No one, the others by name; its assignee now marked (picked: nothing
+// changes)
 func (m *model) assign(r *board.Row) tea.Cmd {
-	if r.Ticket.Assignee == "me" {
-		return m.saveTicket(r, "Unassigning", "no one's now", map[string]any{"assignee": nil}, func(r *board.Row) {
-			r.Ticket.Assignee, r.Ticket.Unassigned, r.Italic = "", true, true
-			r.Faded = r.Faded && r.Group != board.Projects // (someone else's, faded there)
-		})
-	}
-	return m.saveTicket(r, "Assigning", "yours now", map[string]any{"assignee": "me"}, func(r *board.Row) {
-		r.Ticket.Assignee, r.Ticket.Unassigned, r.Italic = "me", false, false
-		r.Faded = r.Faded && r.Group != board.Projects
-	})
+	return m.withList(r, "members", "members", m.openMembers)
 }
 
-// labelsFresh: how long a team's labels hold (kept: see labelsDir); older,
-// they're used still, asked again behind the picker
-const labelsFresh = 24 * time.Hour
+// noOne: the No one item's value (null, saved)
+const noOne = "-"
 
-type teamLabels struct {
-	names []string
+func (m *model) openMembers(r *board.Row, lines []string) {
+	type member struct{ id, name string }
+	var me *member
+	var others []member
+	for _, l := range lines {
+		f := strings.Split(l, "\t") // id, name, me (yes: me)
+		if len(f) < 2 || f[0] == "" {
+			continue
+		}
+		if len(f) > 2 && f[2] == "yes" {
+			me = &member{f[0], f[1]}
+		} else {
+			others = append(others, member{f[0], f[1]})
+		}
+	}
+	sort.SliceStable(others, func(i, j int) bool { return lower(others[i].name) < lower(others[j].name) })
+	now := r.Ticket.Assignee // me, a name, "" no one
+	assigned := func(it pickItem) pickItem {
+		if (it.value == "me" && now == "me") || (it.value == noOne && now == "") ||
+			(it.value != "me" && it.value != noOne && now != "me" && it.label == now) {
+			it.note = "assigned"
+		}
+		return it
+	}
+	var items []pickItem
+	if me != nil {
+		items = append(items, assigned(pickItem{label: me.name, value: "me", note: ""}))
+	}
+	items = append(items, assigned(pickItem{label: "No one", value: noOne}))
+	for _, o := range others {
+		items = append(items, assigned(pickItem{label: o.name, value: o.id}))
+	}
+	m.picker = newPicker(bold.Render(r.Ticket.ID)+": assign it to", items, false, func(chosen []pickItem) tea.Cmd {
+		to := chosen[0]
+		if to.note == "assigned" {
+			return nil // (as it is)
+		}
+		var assignee any = to.value // an id, "me"; No one: null
+		name, done := to.label, to.label+"'s now"
+		switch to.value {
+		case noOne:
+			assignee, name, done = nil, "", "no one's now"
+		case "me":
+			name, done = "me", "yours now"
+		}
+		return m.saveTicket(r, "Assigning", done, map[string]any{"assignee": assignee}, func(r *board.Row) {
+			r.Ticket.Assignee, r.Ticket.Unassigned, r.Italic = name, name == "", name == ""
+			if r.Group == board.Projects || (name != "me" && name != "") {
+				r.Faded = name != "me" && name != "" // someone else's: faded
+			}
+		})
+	})
+	if now == "me" && len(items) > 1 { // mine: No one, to let it go
+		m.picker.sel = 1
+	}
+}
+
+// listsFresh: how long a team's list (its labels, its members) holds (kept:
+// see listsDir); older, it's used still, asked again behind its picker
+const listsFresh = 24 * time.Hour
+
+// listFns: each list's shell function (see lib/linear.sh), a team its
+// argument; its lines, as the function prints them
+var listFns = map[string]string{"labels": "linear_labels", "members": "linear_members"}
+
+type teamList struct {
+	lines []string
 	at    time.Time
 }
 
-// labelsDir: where each team's labels are kept, one a line, a file a team
-func labelsDir() string {
+// listsDir: where each team's lists are kept: <kind>/<team>, a line an
+// entry
+func listsDir() string {
 	state := os.Getenv("XDG_STATE_HOME")
 	if state == "" {
 		home, _ := os.UserHomeDir()
 		state = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(state, "linear", "labels")
+	return filepath.Join(state, "linear")
 }
 
-// cachedLabels: a team's labels, as last read (this run, else kept), and
-// whether they still hold
-func (m *model) cachedLabels(team string) ([]string, bool) {
-	c, ok := m.labelsOf[team]
-	if !ok && m.labelsDir != "" {
-		file := filepath.Join(m.labelsDir, url.PathEscape(team))
+// cachedList: a team's list of a kind, as last read (this run, else kept),
+// and whether it still holds
+func (m *model) cachedList(kind, team string) ([]string, bool) {
+	c, ok := m.lists[kind+"/"+team]
+	if !ok && m.listsDir != "" {
+		file := filepath.Join(m.listsDir, kind, url.PathEscape(team))
 		if data, err := os.ReadFile(file); err == nil {
 			info, _ := os.Stat(file)
-			c, ok = teamLabels{strings.Split(strings.TrimSpace(string(data)), "\n"), info.ModTime()}, true
-			m.keepLabels(team, c, false)
+			c, ok = teamList{strings.Split(strings.TrimSpace(string(data)), "\n"), info.ModTime()}, true
+			m.keepList(kind, team, c, false)
 		}
 	}
-	return c.names, ok && time.Since(c.at) < labelsFresh
+	return c.lines, ok && time.Since(c.at) < listsFresh
 }
 
-// keepLabels: a team's labels, for this run, and (write) on disk
-func (m *model) keepLabels(team string, c teamLabels, write bool) {
-	if m.labelsOf == nil {
-		m.labelsOf = map[string]teamLabels{}
+// keepList: a team's list, for this run, and (write) on disk
+func (m *model) keepList(kind, team string, c teamList, write bool) {
+	if m.lists == nil {
+		m.lists = map[string]teamList{}
 	}
-	m.labelsOf[team] = c
-	if write && m.labelsDir != "" && os.MkdirAll(m.labelsDir, 0o755) == nil {
-		file := filepath.Join(m.labelsDir, url.PathEscape(team))
-		if os.WriteFile(file+".tmp", []byte(strings.Join(c.names, "\n")+"\n"), 0o644) == nil {
+	m.lists[kind+"/"+team] = c
+	dir := filepath.Join(m.listsDir, kind)
+	if write && m.listsDir != "" && os.MkdirAll(dir, 0o755) == nil {
+		file := filepath.Join(dir, url.PathEscape(team))
+		if os.WriteFile(file+".tmp", []byte(strings.Join(c.lines, "\n")+"\n"), 0o644) == nil {
 			_ = os.Rename(file+".tmp", file)
 		}
 	}
 }
 
-// l: its labels, picked among its team's (see linear_labels): those
-// checked added, those unchecked removed. Its team's read before: the
-// picker at once (asked again behind it, older than labelsFresh); else
-// read first
-func (m *model) labels(r *board.Row) tea.Cmd {
+// readList: a team's list, from Linear
+func (m *model) readList(kind, team string) ([]string, error) {
+	out, err := m.sh(listFns[kind], team)
+	return strings.Split(strings.TrimSpace(out), "\n"), err
+}
+
+// withList: open (r, its team's list of kind) at once, that list read
+// before (asked again behind it, older than listsFresh); else read first
+// (what: what it is, told reading it)
+func (m *model) withList(r *board.Row, kind, what string, open func(*board.Row, []string)) tea.Cmd {
 	team := r.Ticket.Team
 	if team == "" {
-		m.say("%s: in no team, no labels to pick", r.Ticket.ID)
+		m.say("%s: in no team, no %s to pick", r.Ticket.ID, what)
 		return nil
 	}
-	read := func() ([]string, error) {
-		out, err := m.sh("linear_labels", team)
-		return strings.Split(strings.TrimSpace(out), "\n"), err
-	}
-	if names, fresh := m.cachedLabels(team); names != nil {
-		m.openLabels(r, names)
+	if lines, fresh := m.cachedList(kind, team); lines != nil {
+		open(r, lines)
 		if fresh {
 			return nil
 		}
-		return func() tea.Msg { // (failing: the ones kept do)
-			names, err := read()
+		return func() tea.Msg { // (failing: the one kept does)
+			lines, err := m.readList(kind, team)
 			if err != nil {
 				return nil
 			}
-			return labelsMsg{team: team, labels: names}
+			return listMsg{kind: kind, team: team, lines: lines}
 		}
 	}
-	return m.work("Reading "+team+"'s labels", func() tea.Msg {
-		names, err := read()
+	return m.work("Reading "+team+"'s "+what, func() tea.Msg {
+		lines, err := m.readList(kind, team)
 		if err != nil {
-			return doneMsg{note: "No labels: " + err.Error(), failed: true}
+			return doneMsg{note: "No " + what + ": " + err.Error(), failed: true}
 		}
-		return labelsMsg{row: r, team: team, labels: names}
+		return listMsg{row: r, kind: kind, team: team, lines: lines, open: open}
 	})
 }
 
-// warmLabels: at start, the labels of each team listed (its board, its
+// l: its labels, picked among its team's (see linear_labels): those
+// checked added, those unchecked removed
+func (m *model) labels(r *board.Row) tea.Cmd {
+	return m.withList(r, "labels", "labels", m.openLabels)
+}
+
+// warmLists: at start, the lists of each team listed (its board, its
 // tickets') read behind, those kept not holding (none kept: none read, as
 // with --demo)
-func (m *model) warmLabels() tea.Cmd {
-	if m.labelsDir == "" {
+func (m *model) warmLists() tea.Cmd {
+	if m.listsDir == "" {
 		return nil
 	}
 	teams := map[string]bool{}
@@ -166,32 +233,35 @@ func (m *model) warmLabels() tea.Cmd {
 	}
 	var cmds []tea.Cmd
 	for team := range teams {
-		if _, fresh := m.cachedLabels(team); !fresh {
-			cmds = append(cmds, func() tea.Msg {
-				out, err := m.sh("linear_labels", team)
-				if err != nil {
-					return nil
-				}
-				return labelsMsg{team: team, labels: strings.Split(strings.TrimSpace(out), "\n")}
-			})
+		for kind := range listFns {
+			if _, fresh := m.cachedList(kind, team); !fresh {
+				cmds = append(cmds, func() tea.Msg {
+					lines, err := m.readList(kind, team)
+					if err != nil {
+						return nil
+					}
+					return listMsg{kind: kind, team: team, lines: lines}
+				})
+			}
 		}
 	}
 	return tea.Batch(cmds...)
 }
 
-// labelsMsg: a team's labels read, kept; row: its picker to open (none:
-// read behind one open)
-type labelsMsg struct {
-	row    *board.Row
-	team   string
-	labels []string
+// listMsg: a team's list read, kept; row: the picker to open on it (open;
+// none: read behind one open)
+type listMsg struct {
+	row        *board.Row
+	kind, team string
+	lines      []string
+	open       func(*board.Row, []string)
 }
 
-func (m *model) gotLabels(msg labelsMsg) tea.Cmd {
-	m.keepLabels(msg.team, teamLabels{msg.labels, time.Now()}, true)
+func (m *model) gotList(msg listMsg) tea.Cmd {
+	m.keepList(msg.kind, msg.team, teamList{msg.lines, time.Now()}, true)
 	if msg.row != nil {
 		m.working = ""
-		m.openLabels(msg.row, msg.labels)
+		msg.open(msg.row, msg.lines)
 	}
 	return nil
 }

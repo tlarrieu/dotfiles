@@ -9,7 +9,8 @@ import (
 )
 
 // Ticket: a Linear ticket assigned to me, as linear-issues lists it (its
-// fields there): what its row and its Ticket tab tell
+// fields there; or one a pull request listed names, whoever's: linked,
+// under it only): what its row and its Ticket tab tell
 type Ticket struct {
 	ID, Title   string // ID: TAXCO-123
 	State, Type string // its state's name (In Review), its type: triage, backlog, unstarted, started
@@ -88,7 +89,7 @@ func (b *builder) tickets() {
 	var roots []source.Record
 	for _, rec := range b.in.Tickets {
 		id, parent := strings.ToUpper(rec.Get("id")), strings.ToUpper(dash(rec.Get("parent")))
-		if known[parent] && rec.Get("assignee") != "none" {
+		if a := dash(rec.Get("assignee")); known[parent] && (a == "me" || a == "") { // (no field: mine)
 			mine[parent]++
 		}
 		if _, worked := under[id]; !worked && known[parent] && parent != id {
@@ -113,12 +114,14 @@ func (b *builder) tickets() {
 	for _, rec := range roots {
 		if i, ok := under[strings.ToUpper(rec.Get("id"))]; ok {
 			place(rec, i, false)
-		} else {
+		} else if rec.Get("linked") != "yes" { // (linked: there for its pull request alone)
 			place(rec, -1, false)
 		}
 	}
 	for _, rec := range b.in.Tickets { // in a cycle of parents: on their own
-		place(rec, -1, false)
+		if rec.Get("linked") != "yes" {
+			place(rec, -1, false)
+		}
 	}
 }
 
@@ -135,7 +138,10 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	t := ticketOf(rec)
 	t.Mine, t.Unassigned = mine, rec.Get("assignee") == "none"
 	if !t.Unassigned {
-		t.Assignee = "me" // (linear-issues': mine, else no one's)
+		t.Assignee = dash(rec.Get("assignee")) // me, else (a linked one's) someone else's name
+		if t.Assignee == "" {
+			t.Assignee = "me" // (no assignee field: mine, as linear-issues listed them first)
+		}
 	}
 	if d, n, ok := strings.Cut(rec.Get("subs"), "/"); ok {
 		t.Done, t.Subs = num(d), num(n)
@@ -163,6 +169,9 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	r.NeedsMe = needsMe(b.best[key], ifs(t.Priority == 1 || soon || waiting || idle || t.Type == "triage" || t.Shipped(), "ticket"))
 	if t.Unassigned { // no one's: in italics, needing me only for an agent on it
 		r.NeedsMe, r.Italic = needsMe(b.best[key]), true
+	}
+	if t.Assignee != "me" && !t.Unassigned { // someone else's (linked): faded, as their row in the projects' view
+		r.NeedsMe, r.Faded = needsMe(b.best[key]), true
 	}
 	label := ""
 	if parent >= 0 {
