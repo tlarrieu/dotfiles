@@ -10,7 +10,9 @@
 # $tested_workflow had passed when it started (as the workflow itself picks
 # it). Repositories without releases aren't tracked; without those
 # workflows, they only tell deployed.
-# Usage: merge-queue [--cached]  (--cached: print the cache, skip GitHub)
+# Usage: merge-queue [--cached | --unknown]  (--cached: print the cache, skip
+# GitHub; --unknown: ask again only for those whose mergeability GitHub was
+# still working out, state UNKNOWN, patching their rows in the cache)
 # Output: records (see lib/records.sh), their fields in $fields (what they
 # hold: above it). On a GitHub failure, prints the cache (stale) and exits 1;
 # without repositories to watch, complains (notifying once) and exits 2.
@@ -37,6 +39,8 @@ touch "$cache" "$queued" "$seen" "$deployed_at"
 github_repos merge-queue merge-queue "Merge queue not watched" "$state_dir"
 
 [ "$1" = --cached ] && github_cached "$state_dir" "$cache"
+partial=''
+[ "$1" = --unknown ] && partial=yes
 
 github_lock "$state_dir" "$cache"
 github_track "$state_dir"
@@ -142,7 +146,7 @@ deploys_file() { echo "$deploys/deploys.${1//\//_}"; } # <repo>
 # side by side) where their deploys stand. Fails as the merged search does.
 # Writes files only: not our output, which would keep whoever reads it
 # waiting for the job, when the main query fails (we exit at once)
-{
+[ -z "$partial" ] && {
   timeout 60 gh api graphql -f query="$merged_query" \
     -f q="is:pr is:merged author:@me merged:>=$(date -d "$deploy_window days ago" +%F) $repos" --jq "$github_tsv_jq"'
       [.data.search.nodes[] | select(.mergeCommit)
@@ -301,11 +305,9 @@ program='
   | tsv
 '
 program=${program//FIELDS/$(printf '%s\n' "${fields[@]}" | jq -R . | jq -sc .)}
-answer=$(github_search_prs "is:pr is:open author:@me $repos" "$selection") || { cat "$cache"; exit 1; }
-fresh=$(jq -r --argjson teams "${review_teams:-[]}" "$github_tsv_jq$github_ci_jq$github_comments_jq$github_stack_jq$human_reviewer_jq$program" <<<"$answer") ||
-  { cat "$cache"; exit 1; }
-
-fresh=$header$'\n'$(sed '/^$/d' <<<"$fresh")
+rows() { # records (see fields) of a search's answer (see github_search_prs) on stdin
+  jq -r --argjson teams "${review_teams:-[]}" "$github_tsv_jq$github_ci_jq$github_comments_jq$github_stack_jq$human_reviewer_jq$program"
+}
 
 notify() { github_notify merge-queue "$@"; } # <urgency> <title> <body> <url> [<owner/repo> <number>]
 
@@ -380,6 +382,42 @@ pull_request() {
     once "$entry:near" && notify normal "Merging in about $(((time + 59) / 60)) min" "$title"$'\n'"$repo#$number, position $position" "$url"
   fi
 }
+# --unknown: those of the cache whose mergeability was UNKNOWN, asked for
+# by number (an answer shaped as github_search_prs'), their rows replaced
+# (in place: the panel and deck sort them). Told as a full run would, nothing
+# forgotten. One merged, closed or queued meanwhile: a full run (the queue
+# and deploys follow it)
+if [ -n "$partial" ]; then
+  mapfile -t unknown < <(awk -F'\t' '$1 == "other" && $5 == "UNKNOWN" { print $2 "\t" $3 }' "$cache")
+  [ ${#unknown[@]} -gt 0 ] || { cat "$cache"; exit 0; }
+  aliases=''
+  for i in "${!unknown[@]}"; do
+    IFS=$'\t' read -r repo number <<<"${unknown[$i]}"
+    aliases+="p$i: repository(owner: \"${repo%/*}\", name: \"${repo#*/}\") { pullRequest(number: $number) { id $selection } } "
+  done
+  answer=$(timeout 60 gh api graphql -f query="query { viewer { login } $aliases }" 2>/dev/null) || { cat "$cache"; exit 1; }
+  rows=$(jq -c '{data: {viewer: .data.viewer,
+                        search: {nodes: [.data | to_entries[] | select(.key != "viewer") | .value.pullRequest // empty]}}}' \
+    <<<"$answer" | rows) || { cat "$cache"; exit 1; }
+  rows=$(sed '/^$/d' <<<"$rows")
+  if [ "$(grep -c . <<<"$rows")" -ne ${#unknown[@]} ] || cut -f1 <<<"$rows" | grep -qvxE 'other|ready'; then
+    flock -u 9
+    exec 9>&-
+    exec "$0"
+  fi
+  each_record pull_request <<<"$header"$'\n'"$rows"
+  awk -F'\t' 'NR == FNR { new[$2 FS $3] = $0; next }
+               ($1 == "other" || $1 == "ready") && ($2 FS $3) in new { print new[$2 FS $3]; next }
+               { print }' <(printf '%s\n' "$rows") "$cache" >"$cache.tmp" && mv "$cache.tmp" "$cache"
+  awesome-client 'awesome.emit_signal("merge-queue::changed")' >/dev/null 2>&1
+  cat "$cache"
+  exit 0
+fi
+
+answer=$(github_search_prs "is:pr is:open author:@me $repos" "$selection") || { cat "$cache"; exit 1; }
+fresh=$(rows <<<"$answer") || { cat "$cache"; exit 1; }
+fresh=$header$'\n'$(sed '/^$/d' <<<"$fresh")
+
 each_record pull_request <<<"$fresh"
 
 # Entries gone from the queue: merged, or kicked out (GitHub tells us why)

@@ -17,6 +17,7 @@ local scripts = os.getenv('HOME') .. '/scripts'
 ---@field color string #rrggbb
 ---@field count integer
 ---@field busy? boolean Poll at CounterOptions.poll.busy
+---@field partial? string[] The tracker's arguments for a busy poll, when only some records need another look (a full one still every CounterOptions.poll.idle)
 
 ---@class CounterOptions
 ---@field script string The tracker, in ~/scripts (with --cached, it prints its cache)
@@ -79,6 +80,8 @@ M.make = function(options)
 
   ---@type Timer?
   local poller
+  ---@type string[]?, number
+  local partial, full_at = nil, -math.huge
 
   ---@type SpawnCallback
   local render = function(out, err, _, code)
@@ -100,6 +103,7 @@ M.make = function(options)
     local view = options.render(records.parse(out), colors)
     paint(view.color, tostring(view.count))
     widget.visible = view.count > 0
+    partial = view.busy and view.partial or nil
 
     local poll = options.poll
     if poller and poll and poll.busy then
@@ -144,7 +148,15 @@ M.make = function(options)
       timeout = options.poll.idle,
       autostart = true,
       call_now = true,
-      callback = function() awful.spawn.easy_async({ command }, function() end) end,
+      callback = function()
+        local args = { command }
+        if partial and os.time() - full_at < options.poll.idle then
+          gears.table.merge(args, partial)
+        else
+          full_at = os.time()
+        end
+        awful.spawn.easy_async(args, function() end)
+      end,
     })
   end
   gears.timer({ timeout = 60, autostart = true, callback = reload }) -- keep ages (and colors) current
