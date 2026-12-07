@@ -206,7 +206,7 @@ func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
 
 const issueHeader = "last\tid\tshort\tlevel\tsubstatus\tpriority\tevents\tday\tusers\tfirst\tassignee\turl\tproject\ttitle\tmessage\tculprit\tfile\tfunc\tunhandled"
 
-// Sentry's issues: in Fix, last; needing me when hot and mine (or no
+// Sentry's issues: in the inbox (Errors), after Plan's; needing me when hot and mine (or no
 // one's), my teams' faded; their agents in my main checkout, when it's
 // their project's repository
 func TestIssues(t *testing.T) {
@@ -223,10 +223,10 @@ func TestIssues(t *testing.T) {
 				"TypeError", "x is undefined", "-", "-", "-", "no")),
 	}
 	rows := Build(in)
-	if len(rows) != 4 || rows[0].Group != Iterate {
+	if len(rows) != 4 || rows[3].Group != Iterate {
 		t.Fatalf("rows: %s", keys(rows))
 	}
-	one, two, three := rows[1], rows[2], rows[3]
+	one, two, three := rows[0], rows[1], rows[2]
 	if one.Key != "sentry:1" || one.Group != Errors || one.CI != "ERROR" || one.Review != "REGRESSED" || !one.NeedsMe ||
 		one.Title != "RoundingError: cannot round" || one.Author != "API-1" || one.Label() != "API-1" || one.Home != "/c/api" || one.URL != "u1" {
 		t.Errorf("mine: %+v", one)
@@ -261,7 +261,7 @@ func TestIssueAgent(t *testing.T) {
 }
 
 // A Sentry issue a listed pull request links (sentry-issues' prs): under
-// it, in its section; linked from one not listed: in Fix
+// it, in its section; linked from one not listed: in the inbox (Errors)
 func TestLinkedIssues(t *testing.T) {
 	in := Inputs{
 		Now:  time.Unix(1_800_000_000, 0),
@@ -273,9 +273,10 @@ func TestLinkedIssues(t *testing.T) {
 				"TypeError", "-", "-", "-", "-", "no", "o/web#3")),
 	}
 	rows := Build(in)
-	if len(rows) != 3 || rows[0].Key != "pr:o/api#10" || rows[1].Key != "sentry:1" || rows[2].Key != "sentry:2" {
+	if len(rows) != 3 || rows[0].Key != "sentry:2" || rows[1].Key != "pr:o/api#10" || rows[2].Key != "sentry:1" {
 		t.Fatalf("rows: %s", keys(rows))
 	}
+	rows = []*Row{rows[1], rows[2], rows[0]}
 	// The pull request needing nothing of me: its issue faded too (hot,
 	// mine though)
 	if !rows[0].Faded || rows[1].NeedsMe || !rows[1].Faded {

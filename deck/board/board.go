@@ -1,10 +1,10 @@
 // Package board turns the trackers' records and the agents into rows: the
 // agents and local work joined to the pull requests they're on (findAgents,
 // findLocalWork, findLooseAgents), a row for each (agent, mine, local,
-// review, addPlaces), and what needs me (needsMe). In sections: Build
-// (Mine), Iterate, Review, Deploy, then Fix: the Sentry issues followed
-// (see issues.go); first, Plan: my Linear tickets no work is on yet (see
-// tickets.go). By section, see order
+// review, addPlaces), and what needs me (needsMe). In sections: first,
+// Plan: my Linear tickets no work is on yet (see tickets.go), then Errors:
+// the Sentry issues followed (see issues.go), the two shown as one, the
+// inbox; then Build (Mine), Iterate, Review, Deploy. By section, see order
 package board
 
 import (
@@ -23,11 +23,11 @@ type Group int
 
 const (
 	Plan    Group = iota // my Linear tickets, no work on them yet
+	Errors               // Sentry's issues, to triage
 	Mine                 // nothing on GitHub yet: agents, local work
 	Iterate              // mine, a pull request open
 	Review
 	Shipping // mine, queued, deploying or deployed
-	Errors   // Sentry's issues, to triage
 )
 
 // Stage is where a row stands, in order. A pull request's
@@ -193,7 +193,7 @@ type builder struct {
 	localWork []work
 	loose     []source.Record
 	linked    map[string][]source.Record // Sentry issues, under the pull request linking them (see linkIssues)
-	unlinked  []source.Record            // the others: in Fix
+	unlinked  []source.Record            // the others: in the inbox (Errors)
 	rows      []*Row
 	unitOf    []int           // each row's unit: a row of its own, and its children
 	unit      map[*Row]int    // the same, by row
@@ -812,7 +812,7 @@ func (b *builder) review(rec source.Record) {
 	b.addIssues(r, pr)
 }
 
-// order: by section (Plan, Build, Iterate, Review, Deploy, Fix). Within a
+// order: by section (Plan, Errors, Build, Iterate, Review, Deploy). Within a
 // section, by unit (a row and its children): not shipping before shipping
 // (by stage), Plan's by project (see PlanProject), my main checkout's
 // first, then those needing me, then the rest, each by stage

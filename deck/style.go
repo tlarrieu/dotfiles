@@ -84,12 +84,11 @@ func countGlyph(n int) string {
 
 // The sections' glyphs, before their names (see viewList)
 var (
-	gPlan    = ""
+	gInbox   = "" // cod inbox: Plan's tickets, then Sentry's issues
 	gBuild   = ""
 	gIterate = "󰓂"
 	gReview  = ""
 	gDeploy  = "󰠳"
-	gFix     = "" // cod debug
 )
 
 // The spinner's frames: progress spinner 1 to 6, each with the cell kitty

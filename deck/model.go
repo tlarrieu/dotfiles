@@ -208,8 +208,11 @@ func (m *model) refilter() {
 	// (the agents' view: in each, what needs me first)
 	sort.SliceStable(m.visible, func(i, j int) bool {
 		a, b := m.visible[i], m.visible[j]
-		if a.Group != b.Group || !m.byAgent {
+		if !m.byAgent {
 			return a.Group < b.Group
+		}
+		if sa, sb := sectionOf(a.Group), sectionOf(b.Group); sa != sb { // (Sentry's with Plan's)
+			return sa < sb
 		}
 		return agentRank(a.Agent) < agentRank(b.Agent)
 	})

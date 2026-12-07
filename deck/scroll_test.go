@@ -17,7 +17,7 @@ func TestScrollBackToHeaders(t *testing.T) {
 	m.View() // scrolled down (the offset moves as the list draws)
 	press(m, "g")
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
-	if !strings.Contains(lines[0], "Plan") || !strings.Contains(lines[2], "E-invoicing") ||
+	if !strings.Contains(lines[0], "Inbox") || !strings.Contains(lines[2], "E-invoicing") ||
 		!strings.Contains(lines[3], "Export invoices as Factur-X") {
 		t.Errorf("top:\n%s", strings.Join(lines[:5], "\n"))
 	}
@@ -115,5 +115,21 @@ func TestWheelMovesCursor(t *testing.T) {
 	wheel(tea.MouseButtonWheelUp)
 	if m.cursor != from+1 {
 		t.Errorf("then up: %d, from %d", m.cursor, from)
+	}
+}
+
+// Sentry's issues: in the inbox, after Plan's projects, under a Sentry
+// subsection of their own (their glyph, their count: the unlinked ones)
+func TestSentryInInbox(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 200})
+	frame := ansi.Strip(m.viewList(120))
+	inbox, sentry, build := strings.Index(frame, gInbox+" Inbox"), strings.Index(frame, gLevel+" Sentry"), strings.Index(frame, "Build")
+	if inbox < 0 || sentry < inbox || build < sentry ||
+		sentry < strings.LastIndex(frame[:build], gProject) {
+		t.Errorf("no Sentry subsection after the projects, in the inbox:\n%s", frame)
+	}
+	if line := strings.SplitN(frame[sentry:], "\n", 2)[0]; !strings.HasSuffix(strings.TrimSpace(line), "2") {
+		t.Errorf("Sentry's count: %q", line)
 	}
 }

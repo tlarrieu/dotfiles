@@ -833,11 +833,11 @@ func TestAgentsView(t *testing.T) {
 	for _, r := range m.visible {
 		states = append(states, r.Agent)
 	}
-	if got := strings.Join(states, " "); got != "attention running idle done" {
+	if got := strings.Join(states, " "); got != "done attention running idle" {
 		t.Fatalf("agents' view: %q", got)
 	}
 	frame := ansi.Strip(m.View())
-	for _, want := range []string{"Build", "Iterate", "Fix", "api-4 — detached HEAD",
+	for _, want := range []string{"Inbox", "Build", "Iterate", "api-4 — detached HEAD",
 		"#4127  Round invoice totals half to even", "INV-12  Invoice totals off by a cent",
 		"4 agents: 1 needs you · 1 done · 1 running · 1 idle"} {
 		if !strings.Contains(frame, want) {

@@ -28,7 +28,7 @@ func TestTicketTab(t *testing.T) {
 	if strings.Contains(view, "Checks") || strings.Contains(view, "Agent") {
 		t.Error("other tabs on a ticket with no agent")
 	}
-	if !strings.Contains(view, gPlan+" Plan") {
+	if !strings.Contains(view, gInbox+" Inbox") {
 		t.Errorf("no Plan section:\n%s", view)
 	}
 	// Its pull request attached; one failing to fetch: why

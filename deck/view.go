@@ -557,11 +557,34 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	return left + pad(pin+paint(ts, cut(title, titleW-w(pin)-w(by)))+by, titleW) + right
 }
 
-var groupNames = map[board.Group]string{board.Plan: "Plan", board.Mine: "Build", board.Iterate: "Iterate", board.Review: "Review",
-	board.Shipping: "Deploy", board.Errors: "Fix"}
+var groupNames = map[board.Group]string{board.Plan: "Inbox", board.Mine: "Build", board.Iterate: "Iterate", board.Review: "Review",
+	board.Shipping: "Deploy"}
 
-var groupGlyphs = map[board.Group]string{board.Plan: gPlan, board.Mine: gBuild, board.Iterate: gIterate, board.Review: gReview,
-	board.Shipping: gDeploy, board.Errors: gFix}
+var groupGlyphs = map[board.Group]string{board.Plan: gInbox, board.Mine: gBuild, board.Iterate: gIterate, board.Review: gReview,
+	board.Shipping: gDeploy}
+
+// sectionOf: the section a row of group g shows in: Sentry's issues in
+// the inbox, with Plan's tickets (each in a subsection, see subsectionOf)
+func sectionOf(g board.Group) board.Group {
+	if g == board.Errors {
+		return board.Plan
+	}
+	return g
+}
+
+// subsectionOf: the inbox's subsection a row heads there: Sentry, its
+// issues', else its tickets' project (see board.PlanProject)
+func subsectionOf(r *board.Row) sub {
+	if r.Group == board.Errors {
+		return sub{name: "Sentry", glyph: gLevel, sentry: true}
+	}
+	return sub{name: board.PlanProject(r), glyph: gProject}
+}
+
+type sub struct {
+	name, glyph string
+	sentry      bool // (apart from a project of that name)
+}
 
 // agentStates: in the order the header counts them (see agentBreakdown),
 // and the agents' view lists them in a section (see agentRank): what needs
@@ -711,10 +734,10 @@ func (m *model) viewList(width int) string {
 	// The sections holding rows (empty ones hidden): their header across
 	// the list, then their rows (the visible ones come grouped, see
 	// refilter). With none at all: why
-	for _, g := range []board.Group{board.Plan, board.Mine, board.Iterate, board.Review, board.Shipping, board.Errors} {
+	for _, g := range []board.Group{board.Plan, board.Mine, board.Iterate, board.Review, board.Shipping} {
 		n := 0
 		for _, r := range m.visible {
-			if r.Group == g && (m.byAgent || !r.Child) {
+			if sectionOf(r.Group) == g && (m.byAgent || !r.Child) {
 				n++
 			}
 		}
@@ -734,24 +757,26 @@ func (m *model) viewList(width int) string {
 		blockTop = len(lines)
 		lines = append(lines, banded(title))
 		lines = append(lines, "") // room under it
-		// Plan's: in subsections, by its tickets' project (see board.order),
-		// each with its count, the rows heading their unit there
-		project, started := "", false
-		counts := map[string]int{}
-		plan := !m.byAgent && g == board.Plan // (the agents' view: rows apart)
-		if plan {
+		// The inbox's: in subsections, Plan's by its tickets' project (see
+		// board.order), then Sentry's, each with its count, the rows
+		// heading their unit there
+		var at sub
+		started := false
+		counts := map[sub]int{}
+		inbox := !m.byAgent && g == board.Plan // (the agents' view: rows apart)
+		if inbox {
 			for _, r := range m.visible {
-				if r.Group == board.Plan && !r.Child {
-					counts[board.PlanProject(r)]++
+				if sectionOf(r.Group) == board.Plan && !r.Child {
+					counts[subsectionOf(r)]++
 				}
 			}
 		}
 		for i, r := range m.visible {
-			if r.Group != g {
+			if sectionOf(r.Group) != g {
 				continue
 			}
-			if plan && !r.Child {
-				if p := board.PlanProject(r); !started || p != project {
+			if inbox && !r.Child {
+				if p := subsectionOf(r); !started || p != at {
 					if started {
 						lines = append(lines, "")
 					}
@@ -759,7 +784,7 @@ func (m *model) viewList(width int) string {
 						blockTop = len(lines)
 					}
 					lines = append(lines, subsection(p, counts[p], width))
-					project, started = p, true
+					at, started = p, true
 				}
 			}
 			if i == m.cursor {
@@ -811,14 +836,14 @@ func (m *model) viewList(width int) string {
 	return strings.Join(lines, "\n")
 }
 
-// subsection: a Plan subsection's header, its project's name (its count,
-// the rows heading their unit there, at the far right, in line with the
-// section's)
-func subsection(project string, n, width int) string {
-	if project == "" {
-		project = "No project"
+// subsection: an inbox subsection's header, its name (a project's,
+// Sentry), its count (the rows heading their unit there, at the far
+// right, in line with the section's)
+func subsection(p sub, n, width int) string {
+	if p.name == "" {
+		p.name = "No project"
 	}
-	name := accent.Bold(true).Render(gProject + " " + project) // as the sections' names
+	name := accent.Bold(true).Render(p.glyph + " " + p.name) // as the sections' names
 	count := dim.Render(itoa(n))
 	return name + strings.Repeat(" ", max(width-2-w(name)-w(count), 1)) + count + "  "
 }

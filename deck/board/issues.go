@@ -35,7 +35,7 @@ func IssueKey(id string) string { return "sentry:" + id }
 var hot = map[string]bool{"new": true, "regressed": true, "escalating": true}
 
 // linkIssues: each Sentry issue under the first pull request linking it
-// (see sentry-issues' prs) among those listed, else in Fix
+// (see sentry-issues' prs) among those listed, else in the inbox (Errors)
 func (b *builder) linkIssues() {
 	listed := b.listed
 	b.linked = map[string][]source.Record{}
@@ -62,7 +62,7 @@ func (b *builder) addIssues(parent *Row, pr string) {
 	}
 }
 
-// issue: a Sentry issue's row, in Fix (under parent: the pull request
+// issue: a Sentry issue's row, in the inbox (Errors) (under parent: the pull request
 // linking it, in its section), its short id where a pull
 // request's author shows (after its title, as room allows). Its faces: its level, its
 // substatus. Needing me: hot, mine or no one's (my teams' ones are theirs
