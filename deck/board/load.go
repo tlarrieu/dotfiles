@@ -1,7 +1,7 @@
 package board
 
 import (
-	"bufio"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -179,24 +179,25 @@ func mainCheckout() (dir, branch, repo string) {
 	return dir, branch, repo
 }
 
-// Projects' short names: the second word of ~/.config/agents/projects' lines
+// Projects' short names: those deck's agents.projects setting gives (in
+// ~/.config/deck/settings.json, see scripts/lib/settings.sh)
 func shortNames() map[string]string {
 	names := map[string]string{}
-	config := os.Getenv("XDG_CONFIG_HOME")
-	if config == "" {
-		home, _ := os.UserHomeDir()
-		config = filepath.Join(home, ".config")
-	}
-	f, err := os.Open(filepath.Join(config, "agents", "projects"))
+	data, err := os.ReadFile(source.SettingsFile())
 	if err != nil {
 		return names
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		w := strings.Fields(sc.Text())
-		if len(w) >= 2 && !strings.HasPrefix(w[0], "#") {
-			names[w[0]] = w[1]
+	var settings struct {
+		Agents struct {
+			Projects []struct{ Name, Short string }
+		}
+	}
+	if json.Unmarshal(data, &settings) != nil {
+		return names
+	}
+	for _, p := range settings.Agents.Projects {
+		if p.Name != "" && p.Short != "" {
+			names[p.Name] = p.Short
 		}
 	}
 	return names

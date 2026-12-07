@@ -232,7 +232,7 @@ func demoDetail(r *board.Row, i int) *detail {
 	default:
 		d.Checks = checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS", "SKIPPED")
 	}
-	d.Checks = append(d.Checks, check{Name: "Check required reviewers approvals", State: "FAILURE", Ignored: true})
+	d.Checks = append(d.Checks, check{Name: "Required approvals", State: "FAILURE", Ignored: true})
 
 	said := []thread{
 		{Path: "app/models/account.rb", Line: 14, Author: "carol", Body: "Could this be a **scope**? We filter on it in `AccountsController` too."},

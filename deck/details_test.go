@@ -10,7 +10,7 @@ const prDetails = `{"checks": [
   {"name": "lint", "state": "SUCCESS", "started": "2026-12-03T10:00:00Z", "completed": "2026-12-03T10:01:30Z", "ignored": false, "url": "u1"},
   {"name": "rspec", "state": "FAILURE", "started": "2026-12-03T10:00:00Z", "completed": "2026-12-03T10:12:00Z", "ignored": false},
   {"name": "build", "state": "PENDING", "started": "2026-12-03T10:00:00Z", "completed": null, "ignored": false},
-  {"name": "Check required reviewers approvals", "state": "FAILURE", "started": null, "completed": null, "ignored": true},
+  {"name": "required-approvals", "state": "FAILURE", "started": null, "completed": null, "ignored": true},
   {"name": "deploy preview", "state": "SKIPPED", "started": null, "completed": null, "ignored": false}],
  "threads": [
   {"path": "app/a.rb", "line": 3, "resolved": true, "outdated": false, "author": "bob", "body": "old", "replies": 0},
@@ -144,7 +144,7 @@ func TestChildDetails(t *testing.T) {
 func TestChecksOrder(t *testing.T) {
 	d := &detail{Checks: []check{
 		{Name: "green", State: "SUCCESS"},
-		{Name: "aikido", State: "PENDING", Ignored: true},
+		{Name: "security-scan", State: "PENDING", Ignored: true},
 		{Name: "optional-green", State: "SUCCESS", Ignored: true},
 		{Name: "rspec", State: "FAILURE"},
 		{Name: "lint", State: "PENDING"},
@@ -156,7 +156,7 @@ func TestChecksOrder(t *testing.T) {
 			got = append(got, f[1])
 		}
 	}
-	want := "rspec optional-red lint aikido green optional-green"
+	want := "rspec optional-red lint security-scan green optional-green"
 	if strings.Join(got, " ") != want {
 		t.Errorf("order %q, want %q", strings.Join(got, " "), want)
 	}

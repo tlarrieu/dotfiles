@@ -149,6 +149,17 @@ func ReadAgent(session string) Record {
 	return r
 }
 
+// SettingsFile holds deck's settings, the scripts' too (see
+// scripts/lib/settings.sh)
+func SettingsFile() string {
+	config := os.Getenv("XDG_CONFIG_HOME")
+	if config == "" {
+		home, _ := os.UserHomeDir()
+		config = filepath.Join(home, ".config")
+	}
+	return filepath.Join(config, "deck", "settings.json")
+}
+
 // StateDirs are the trackers' cache directories: a change there means new
 // records to show
 func StateDirs() []string {

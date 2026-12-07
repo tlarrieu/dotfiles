@@ -9,7 +9,18 @@
 # shellcheck source-path=SCRIPTDIR source=records.sh
 . "$(dirname "${BASH_SOURCE[0]}")/records.sh"
 
-github_config="${XDG_CONFIG_HOME:-$HOME/.config}/github/repos"
+# shellcheck source-path=SCRIPTDIR source=settings.sh
+. "$(dirname "${BASH_SOURCE[0]}")/settings.sh"
+
+# Its arguments as a JSON array of strings, to put in jq programs
+# Usage: github_json <string>…
+github_json() {
+  if [ $# -eq 0 ]; then
+    echo '[]'
+  else
+    printf '%s\n' "$@" | jq -R . | jq -sc .
+  fi
+}
 
 # The repositories to watch, as search qualifiers ("repo:owner/name …"), in
 # $repos. Without any: complains on stderr, notifies once (until fixed, see
@@ -17,14 +28,12 @@ github_config="${XDG_CONFIG_HOME:-$HOME/.config}/github/repos"
 # Usage: github_repos <script name> <app name> <notification title> <state dir>
 github_repos() {
   local script=$1 app=$2 title=$3 dir=$4 reason message
-  repos=$(grep -vE '^\s*(#|$)' "$github_config" 2>/dev/null | sed 's/^/repo:/' | tr '\n' ' ')
+  repos=$(deck_setting .github.repos | sed 's/^/repo:/' | tr '\n' ' ')
   if [ -n "$repos" ]; then
     rm -f "$dir/.misconfigured"
     return
   fi
-  reason="$github_config is missing"
-  [ -f "$github_config" ] && reason="$github_config lists no repository"
-  message="$reason: list the repositories to watch there, one owner/repo per line"
+  message="missing repos in $deck_settings_shown"
   echo "$script: $message" >&2
   if [ ! -f "$dir/.misconfigured" ]; then
     touch "$dir/.misconfigured"
@@ -143,26 +152,14 @@ github_notify() {
 # github_ci_jq: jq definitions reading it from such a PullRequest: ci, and
 # bot_reviewing (true while a review workflow's check runs), bot_review_failed
 # (true when one failed, none running)
-github_ignored_checks=(
-  'Check required reviewers approvals'
-  'Check CI breaking changes'
-  'Aikido Security: Deep Review'
-  'Request review on gem bump from fellowship teams'
-  'Update PR body and request recommended reviewers' # no say on merging
-  'review_on_ready / risk-check' # Claude Code Review's: no say on merging
-  'review_on_push / risk-check'
-)
-github_review_workflows=(
-  'Claude Code Review'
-)
-
+# These three are deck's settings (see settings.sh; unset: none):
+# github.ignored_checks, github.review_workflows, github.bots
+mapfile -t github_ignored_checks < <(deck_setting .github.ignored_checks)
+mapfile -t github_review_workflows < <(deck_setting .github.review_workflows)
 # Reviewers that are bots, though GitHub sees users (GitHub Apps, Bot to
 # GitHub, are bots anyway): no one to wait a review from
 # shellcheck disable=SC2034 # for the scripts sourcing this
-github_bot_users=(
-  pl-jeanclaude
-  pennylane-jeanclaude
-)
+mapfile -t github_bot_users < <(deck_setting .github.bots)
 github_ci_checks='nodes {
             ... on CheckRun { id name status conclusion checkSuite { workflowRun { createdAt workflow { databaseId name } } } }
             ... on StatusContext { id state }
@@ -187,7 +184,7 @@ github_tsv_jq='
 # shellcheck disable=SC2016,SC2034 # jq variables; for the scripts sourcing this
 github_ci_jq='
   def latest_checks:
-    ['"$(printf '"%s",' "${github_review_workflows[@]}" | sed 's/,$//')"'] as $reviewing
+    '"$(github_json "${github_review_workflows[@]}")"' as $reviewing
     | .commits.nodes[0].commit.statusCheckRollup as $rollup
     | ([$rollup.head.nodes[]?, $rollup.tail.nodes[]?] | unique_by(.id)) as $all
     | [$all[] | select(.status != null) | if .conclusion != null then .status = "COMPLETED" else . end] as $checks
@@ -202,7 +199,7 @@ github_ci_jq='
        statuses: [$all[] | select(.state != null)]};
   def failing_conclusions: ["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"];
   def ignored_check:
-    .name | IN('"$(printf '"%s",' "${github_ignored_checks[@]}" | sed 's/,$//')"');
+    .name | IN('"$(github_json "${github_ignored_checks[@]}")"'[]);
   def bot_reviewing:
     any(latest_checks.checks[] | select(ignored_check | not); .review and .status != "COMPLETED");
   def bot_review_failed:
@@ -212,7 +209,7 @@ github_ci_jq='
       and any($checks[]; .review and .status == "COMPLETED" and (.conclusion | IN($failing[])));
   def ci_counts:
     failing_conclusions as $failing
-    | ['"$(printf '"%s",' "${github_ignored_checks[@]}" | sed 's/,$//')"'] as $ignored
+    | '"$(github_json "${github_ignored_checks[@]}")"' as $ignored
     | latest_checks as $latest
     | [$latest.checks[] | select((.review | not) and (.name | IN($ignored[]) | not))] as $counted
     | $latest.statuses as $statuses
@@ -245,7 +242,7 @@ conversation: comments(last: 50) { nodes { author { login } body isMinimized vie
 # shellcheck disable=SC2034,SC2016 # for the scripts sourcing this; $bots: jq's
 github_comments_jq='
   def open_comment_nodes:
-    ['"$(printf '"%s",' "${github_bot_users[@]}" | sed 's/,$//')"'] as $bots
+    '"$(github_json "${github_bot_users[@]}")"' as $bots
     | [(.reviews.nodes[] | select(.state | IN("DISMISSED", "PENDING") | not)), (.conversation.nodes // [])[]
        | select((.body | test("\\S")) and (.isMinimized | not) and (.viewerDidAuthor | not)
                 and ((.author.login // "" | IN($bots[])) and (.body | test("^\\W*No issues found"; "i")) | not))]
@@ -415,7 +412,7 @@ github_pr_details() {
         files(first: 100) { totalCount nodes { path additions deletions changeType } }
       } }
     }' --jq "$github_ci_jq"'
-    ['"$(printf '"%s",' "${github_ignored_checks[@]}" | sed 's/,$//')"'] as $ignored
+    '"$(github_json "${github_ignored_checks[@]}")"' as $ignored
     | failing_conclusions as $failing
     | .data.repository.pullRequest
     | latest_checks as $latest

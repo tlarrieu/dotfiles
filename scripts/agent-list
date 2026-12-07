@@ -3,10 +3,9 @@
 # lib/records.sh) of fields started, state, since, session, project and pr
 # (the pull request it works on, see lib/agents.sh: by its prompt, or
 # its branch).
-# Ordered by project: those listed in ~/.config/agents/projects, in its
-# order, then their agent worktrees (<project>-<slot>, by slot), then the
-# others by name; then by start time. A line's second word, when any, is its
-# project's short name (see deck): ignored here.
+# Ordered by project: those of deck's agents.projects setting (see
+# lib/settings.sh), in its order, then their agent worktrees
+# (<project>-<slot>, by slot), then the others by name; then by start time.
 # <since> is when the current turn started ("-" when unknown).
 # Each through its harness's adapter (see lib/agents.sh), as far as it goes.
 # Prunes sessions whose process died (or whose pid a new process took), and
@@ -39,8 +38,9 @@ granted() {
   return 1
 }
 
-order="${XDG_CONFIG_HOME:-$HOME/.config}/agents/projects"
-[ -f "$order" ] || order=/dev/null
+# shellcheck source-path=SCRIPTDIR source=lib/settings.sh
+. "$assets/lib/settings.sh"
+order=$(jq -r '.agents.projects[]?.name // empty' <<<"$deck_settings")
 
 printf '#started\tstate\tsince\tsession\tproject\tpr\n'
 # shellcheck disable=SC2154 # state file fields, set by read_agent
@@ -113,7 +113,7 @@ for f in "$agents_dir"/*; do
   [ "${pr:--}" = - ] && pr=$(session_pr "$harness" "$transcript" "$root")
   printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$started" "$state" "${since:--}" "$(basename "$f")" "$project" "${pr:--}"
 done | awk -F'\t' -v OFS='\t' '
-  # The projects file: by the first word of each line (-F splits on tabs only)
+  # The projects, in order, one per line (-F splits on tabs only)
   FILENAME == ARGV[1] { split($0, word, " "); if (word[1] !~ /^(#|$)/) order[word[1]] = ++n; next }
   {
     project = $5; rank = 2 * n + 1; slot = 0
@@ -123,4 +123,4 @@ done | awk -F'\t' -v OFS='\t' '
     }
     print rank, slot, project, $0
   }
-' "$order" - | sort -t$'\t' -k1,1n -k2,2n -k3,3 -k4,4n | cut -f4-
+' <(printf '%s\n' "$order") - | sort -t$'\t' -k1,1n -k2,2n -k3,3 -k4,4n | cut -f4-

@@ -294,6 +294,9 @@ When you disagree with a reviewer's comment, or can't tell what it asks, ask
 the user here before changing anything for it.
 RULES
 
+  # The checks the CI leaves out (see github_ignored_checks): no say on merging
+  skipped=''
+  [ ${#github_ignored_checks[@]} -gt 0 ] && skipped="${github_ignored_checks[*]@Q} (they have no say on merging), and "
   read -r -d '' prompt <<PROMPT
 Fix $url: its conflicts with its base branch, its unresolved review threads,
 its open comments, and its failing CI checks.
@@ -323,9 +326,8 @@ its open comments, and its failing CI checks.
    repeating a point across comments: one change.
 2. CI: list the checks of its latest commit with gh pr checks $number -R $repo
    (tab separated: name, state, duration, link), keeping those whose state is
-   fail; skip ${github_ignored_checks[*]@Q} (one only waits for approvals,
-   the others are optional), and summaries of the others (such as
-   "CI Summary"). For a GitHub Actions job
+   fail; skip ${skipped}summaries of the others (such as "CI Summary").
+   For a GitHub Actions job
    (its link ends with /job/<job id>), read its log with
    gh api repos/$repo/actions/jobs/<job id>/logs (gh run view --log-failed
    prints nothing here): look for ##[error] lines and the test failures above

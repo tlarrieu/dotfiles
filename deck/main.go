@@ -94,6 +94,7 @@ func main() {
 		// local-work's cache lags: refreshed behind us, for the next look
 		_, _ = spawn(nil, "local-work")
 		go watchBoard(p)
+		go watchSettings(p)
 	}
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # My open pull requests (queued, ready to join the queue, or blocked: on
 # what), and those merged lately until deployed, in the repositories listed
-# in ~/.config/github/repos. Refreshes the cache, notifies each event once
+# in deck's github.repos setting (see lib/settings.sh). Refreshes the cache, notifies each event once
 # (see pull_request, "Entries gone from the queue" and track_deploys), then
 # prints it.
 # Deploys: a repository's latest GitHub release is what production runs (its
 # deploy workflow publishes one once deployed). While a run of
-# $deploy_workflow is in progress, it deploys the last commit of master
-# $tested_workflow had passed when it started (as the workflow itself picks
+# $deploy_workflow is in progress, it deploys the last commit of the
+# default branch $tested_workflow had passed when it started (as the workflow itself picks
 # it). Repositories without releases aren't tracked; without those
 # workflows, they only tell deployed.
 # Usage: merge-queue [--cached | --unknown | --pr <repo>#<number>…]
@@ -30,7 +30,11 @@ seen="$state_dir/seen"     # notified keys: <repo>#<number>@<enqueued at>:<event
                            # <repo>#<number>:blocked:<CONFLICT, CHECKS_FAILING or CHANGES_REQUESTED>@<head commit>,
                            # <repo>#<number>:deploying@<run id>, <repo>#<number>:deployed
 near=$((15 * 60))
-deploy_workflow=eks_deployment.yml tested_workflow=specs.yml
+# The workflows deploying, testing the default branch (see Deploys): deck's
+# settings github.deploy.workflow and github.deploy.tested (see
+# lib/settings.sh)
+deploy_workflow=$(deck_setting .github.deploy.workflow)
+tested_workflow=$(deck_setting .github.deploy.tested)
 deploy_window=7 # days after merging to see it deployed (weekends, freezes): older ones are dropped
 recent_window=$((2 * 3600)) # seconds a deployed one stays listed, once in production
 deployed_at="$state_dir/deployed" # deployed ones, while listed: <repo>#<number> <epoch it reached production>
@@ -96,23 +100,25 @@ pending_deploys() {
 # commit> <merged at> <additions> <deletions> <url> <title>)
 # shellcheck disable=SC2016 # GraphQL variables
 fetch_deploys() {
-  local repo=$1 run run_id='' run_at deploy_sha='' prs=() i number sha aliases='' deploy_alias='' answer index status published
+  local repo=$1 run run_id='' run_at branch deploy_sha='' prs=() i number sha aliases='' deploy_alias='' answer index status published
   mapfile -t prs
   [ ${#prs[@]} -gt 0 ] || return 0
 
   # A deploy run in progress: what it ships (none: not this repository's way)
-  run=$(timeout 30 gh api "repos/$repo/actions/workflows/$deploy_workflow/runs?status=in_progress&per_page=1" \
+  [ -n "$deploy_workflow" ] && [ -n "$tested_workflow" ] && run=$(timeout 30 gh api "repos/$repo/actions/workflows/$deploy_workflow/runs?status=in_progress&per_page=1" \
     --jq '.workflow_runs[0] // empty | [.id, .created_at] | @tsv' 2>/dev/null)
   if [ -n "$run" ]; then
     IFS=$'\t' read -r run_id run_at <<<"$run"
-    # Passed by then: a run may succeed after it started (it then lists them)
-    deploy_sha=$(timeout 30 gh api "repos/$repo/actions/workflows/$tested_workflow/runs?branch=master&status=success&per_page=30&created=%3C%3D$run_at" \
+    # Passed by then on the default branch: a run may succeed after it
+    # started (it then lists them)
+    branch=$(timeout 30 gh api "repos/$repo" --jq .default_branch 2>/dev/null)
+    [ -n "$branch" ] && deploy_sha=$(timeout 30 gh api "repos/$repo/actions/workflows/$tested_workflow/runs?branch=$(jq -rn --arg b "$branch" '$b | @uri')&status=success&per_page=30&created=%3C%3D$run_at" \
       --jq "[.workflow_runs[] | select(.updated_at <= \"$run_at\")] | max_by(.created_at) | .head_sha // empty" 2>/dev/null)
   fi
 
   # In the release: the merge commit behind (or at) its tag. Being deployed:
-  # at least as far behind master as what's deployed (both are on master's
-  # line, so the further behind is the older one)
+  # at least as far behind the default branch as what's deployed (both are on
+  # its line, so the further behind is the older one)
   for i in "${!prs[@]}"; do
     IFS=$'\t' read -r _ sha _ <<<"${prs[$i]}"
     aliases+="p$i: compare(headRef: \"$sha\") { status behindBy } "
@@ -121,19 +127,19 @@ fetch_deploys() {
   answer=$(timeout 60 gh api graphql -f owner="${repo%/*}" -f name="${repo#*/}" -f query='
     query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
       latestRelease { publishedAt tag { '"$aliases"' } }
-      master: ref(qualifiedName: "refs/heads/master") { '"$aliases $deploy_alias"' }
+      main: defaultBranchRef { '"$aliases $deploy_alias"' }
     } }' --jq '
     .data.repository
     | if .latestRelease.tag == null then empty else
         . as $r
         | ["BEHIND", "IDENTICAL"] as $in
-        | ($r.master.deploy // null) as $deploy
+        | ($r.main.deploy // null) as $deploy
         | ($r.latestRelease.publishedAt | fromdateiso8601) as $published
         | ($r.latestRelease.tag | keys[]) as $key
         | [($key | ltrimstr("p")),
            (if ($r.latestRelease.tag[$key].status | IN($in[])) then "deployed"
-            elif $deploy != null and ($deploy.status | IN($in[])) and ($r.master[$key].status | IN($in[]))
-                 and $deploy.behindBy <= $r.master[$key].behindBy then "deploying"
+            elif $deploy != null and ($deploy.status | IN($in[])) and ($r.main[$key].status | IN($in[]))
+                 and $deploy.behindBy <= $r.main[$key].behindBy then "deploying"
             else "merged" end),
            $published]
         | @tsv
@@ -228,16 +234,15 @@ selection=${selection//COMMENTS_FIELDS/$github_comments_query}
 selection=${selection//STACK_FIELDS/$github_stack_query}
 fields=(kind repo number position state time additions deletions auto url queue_url title enqueued_at ci ci_running review threads comments branch queue_ci queue_commit head teams team_approved stack)
 # The teams of mine to ask for a review, one of them at least (see Teams):
-# owner/slug, one per line
-review_teams_file="${XDG_CONFIG_HOME:-$HOME/.config}/github/review-teams"
-review_teams=$(grep -vE '^\s*(#|$)' "$review_teams_file" 2>/dev/null | jq -R . | jq -sc .)
+# owner/slug, deck's github.review_teams setting (see lib/settings.sh)
+review_teams=$(jq -c '.github.review_teams // []' <<<"$deck_settings")
 header="#$(IFS=$'\t'; echo "${fields[*]}")"
 # Whether a human is asked to review it, or did: a team, or a user that
 # isn't a bot (see github_bot_users)
 # shellcheck disable=SC2016 # jq variables
 human_reviewer_jq='
   def human_reviewer:
-    ['"$(printf '"%s",' "${github_bot_users[@]}" | sed 's/,$//')"'] as $bots
+    '"$(github_json "${github_bot_users[@]}")"' as $bots
     | any((.reviewRequests.nodes[].requestedReviewer, .latestReviews.nodes[].author) | select(.);
           .__typename == "Team" or (.__typename == "User" and (.login | IN($bots[]) | not)));
 '
@@ -336,7 +341,7 @@ pull_request() {
   if [ "$teams" = no ]; then
     keys+=("$repo#$number:no-team")
     once "$repo#$number:no-team" &&
-      notify normal "No team asked to review it" "$title"$'\n'"$repo#$number"$'\n'"Request $(paste -sd/ <<<"$(grep -vE '^\s*(#|$)' "$review_teams_file" | sed 's#.*/##')")" "$url"
+      notify normal "No team asked to review it" "$title"$'\n'"$repo#$number"$'\n'"Request $(deck_setting .github.review_teams | sed 's#.*/##' | paste -sd/)" "$url"
   fi
   # Blocked on me: tell it once per blocker and head commit (until I push), a
   # fix a click away. Remembered while it's open, whatever its state: it flaps

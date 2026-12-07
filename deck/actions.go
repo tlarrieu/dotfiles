@@ -333,6 +333,31 @@ func watch(dirs []string, every time.Duration, reload func()) {
 	}
 }
 
+// watchSettings tells p once the settings file changed (written over, or
+// renamed into place as editors do: its directory watched), as it settles
+func watchSettings(p *tea.Program) {
+	file := source.SettingsFile()
+	dir := filepath.Dir(file)
+	_ = os.MkdirAll(dir, 0o755)
+	w, err := fsnotify.NewWatcher()
+	if err != nil || w.Add(dir) != nil {
+		return
+	}
+	settle := time.NewTimer(time.Hour)
+	settle.Stop()
+	for {
+		select {
+		case e := <-w.Events:
+			if filepath.Clean(e.Name) == file && e.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) != 0 {
+				settle.Reset(500 * time.Millisecond)
+			}
+		case <-w.Errors:
+		case <-settle.C:
+			p.Send(settingsMsg{})
+		}
+	}
+}
+
 // watchBoard sends p new rows as they change
 func watchBoard(p *tea.Program) {
 	watch(append(source.StateDirs(), source.AgentsDir()), 30*time.Second, func() {

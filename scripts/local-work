@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Work lying on this machine, in the clones of the repositories listed in
-# ~/.config/github/repos (see github_clone) and their worktrees (agents'
+# deck's github.repos setting (see lib/settings.sh, github_clone) and their worktrees (agents'
 # included, see agent-worktree): what GitHub can't tell.
 # Branches (but the default one) holding commits not pushed, worktrees holding
 # uncommitted changes, detached worktrees holding commits on no branch, and
@@ -222,7 +222,7 @@ while read -r repo; do
       "$(git -C "$where" log -1 --format=%ct HEAD --not --branches --remotes ${base_of[$where]:+"${base_of[$where]}"})"
   done
   unset checked_out
-done < <(grep -vE '^\s*(#|$)' "$github_config")
+done < <(deck_setting .github.repos)
 
 {
   printf '#repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime\n'

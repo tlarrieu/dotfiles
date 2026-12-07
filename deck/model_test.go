@@ -1037,7 +1037,7 @@ func TestLongPromptWraps(t *testing.T) {
 	m.width, m.height = 110, 40
 	pick(t, m, "api")
 	press(m, "s")
-	text := "help me build a tool (similar to /home/tlarrieu/dev/jeancaisse/app/tasks/maintenance/duplicate_and_send_to_jedeclare.rb) to test EDI-REQUEST end to end"
+	text := "help me build a tool (similar to /home/tlarrieu/dev/acme-books/app/tasks/maintenance/duplicate_and_send_to_regulator.rb) to test EDI-REQUEST end to end"
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "end to end") {
 		t.Fatalf("its end out of sight (height %d):\n%s", m.ask.input.Height(), v)
@@ -1047,7 +1047,7 @@ func TestLongPromptWraps(t *testing.T) {
 // wrappedRows: as many rows as the textarea wraps a line over, whatever
 // the line (the textarea tells its cursor's line's)
 func TestWrappedRowsAsTextarea(t *testing.T) {
-	words := []string{"a", "to", "test", "EDI-REQUEST", "/home/tlarrieu/dev/jeancaisse/app/tasks/maintenance/duplicate.rb", "é", "日本", " ", "  "}
+	words := []string{"a", "to", "test", "EDI-REQUEST", "/home/tlarrieu/dev/acme-books/app/tasks/maintenance/duplicate.rb", "é", "日本", " ", "  "}
 	rng := rand.New(rand.NewSource(1))
 	for i := range 2000 {
 		var b strings.Builder
@@ -1563,4 +1563,20 @@ func TestTicketLabelsInStages(t *testing.T) {
 		}
 	}
 	t.Fatal("its row not shown")
+}
+
+// The settings edited: every tracker rerun, as r does, once at a time
+func TestSettingsRefresh(t *testing.T) {
+	m, s := demoModel(t)
+	_, cmd := m.Update(settingsMsg{})
+	if !m.refreshing {
+		t.Fatal("not refreshing")
+	}
+	if _, again := m.Update(settingsMsg{}); again != nil {
+		t.Fatal("refreshed twice at once")
+	}
+	drain(m, cmd)
+	if len(s.reran) != 1 || !strings.Contains(s.reran[0], "linear-issues") || m.refreshing {
+		t.Fatalf("reran %q, refreshing %v", s.reran, m.refreshing)
+	}
 }

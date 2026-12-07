@@ -13,3 +13,111 @@ test:
 alias c := clean
 clean:
   -rm -f ./deck
+
+# Once the dotfiles are pulled: the old files' settings (backed up in
+# ~/.local/state/deck/migrated, then gone, their links and emptied folders
+# too); the Sentry token ~/.env exports (its line then gone from there, ~/.env
+# backed up too; settings.json mine alone); the values the scripts used to
+# hard-code and the agents' setup scripts (from git history, see
+# agent-spawn); every other key empty (see scripts/lib/settings.sh). What's
+# set already stays. Rerunnable
+# Move this machine's workplace settings to ~/.config/deck/settings.json
+migrate: build
+  #!/usr/bin/env bash
+  set -euo pipefail
+  config="${XDG_CONFIG_HOME:-$HOME/.config}"
+  settings="$config/deck/settings.json"
+  backup="${XDG_STATE_HOME:-$HOME/.local/state}/deck/migrated"
+  old=(github/repos github/review-teams sentry/view mcp-portal/url agents/projects)
+  cd "$(git rev-parse --show-toplevel)"
+
+  lines() { grep -vE '^\s*(#|$)' "$config/$1" 2>/dev/null || true; }
+  list() { lines "$1" | jq -R . | jq -sc .; }
+
+  # What a script hard-coded, as its last version holding it had it: the
+  # committed one, else the one before the commit that last touched such a
+  # line (dropping it)
+  # Usage: from_history <regex of the line> <file>
+  from_history() {
+    local rev=HEAD
+    if ! git show "HEAD:$2" | grep -qE "$1"; then
+      rev=$(git log -1 --format=%H -G "$1" -- "$2") && [ -n "$rev" ] || return 0
+      rev="$rev^"
+    fi
+    git show "$rev:$2"
+  }
+  github_ignored_checks=() github_review_workflows=() github_bot_users=()
+  eval "$(from_history '^github_bot_users=\(' scripts/lib/github.sh \
+    | sed -n '/^github_\(ignored_checks\|review_workflows\|bot_users\)=(/,/^)/p')"
+  read -r deploy tested < <(from_history '^deploy_workflow=[a-z_.]+ tested_workflow=' scripts/merge-queue \
+    | sed -n 's/^deploy_workflow=\([^ ]*\) tested_workflow=\([^ ]*\)$/\1 \2/p') || true
+  json() { if [ $# -eq 0 ]; then echo '[]'; else printf '%s\n' "$@" | jq -R . | jq -sc .; fi; }
+
+  mkdir -p "$(dirname "$settings")"
+  [ -f "$settings" ] || echo '{}' >"$settings"
+  chmod 600 "$settings"
+  # The token through the environment, out of the process list
+  SENTRY_TOKEN=$(bash -c '. ~/.env >/dev/null 2>&1; printf %s "${SENTRY_API_KEY:-}"') \
+  jq --argjson repos "$(list github/repos)" \
+     --argjson teams "$(list github/review-teams)" \
+     --arg sentry "$(lines sentry/view | head -n1)" \
+     --arg portal "$(lines mcp-portal/url | head -n1)" \
+     --argjson projects "$(lines agents/projects | jq -R 'split(" ") | map(select(. != "")) | {name: .[0]} + (if .[1] then {short: .[1]} else {} end)' | jq -sc .)" \
+     --argjson checks "$(json "${github_ignored_checks[@]}")" \
+     --argjson workflows "$(json "${github_review_workflows[@]}")" \
+     --argjson bots "$(json "${github_bot_users[@]}")" \
+     --arg deploy "${deploy:-}" --arg tested "${tested:-}" '
+    def fill(path; value): if getpath(path) == null or getpath(path) == "" or getpath(path) == [] then setpath(path; value) else . end;
+    fill(["github", "repos"]; $repos)
+    | fill(["github", "review_teams"]; $teams)
+    | fill(["github", "ignored_checks"]; $checks)
+    | fill(["github", "review_workflows"]; $workflows)
+    | fill(["github", "bots"]; $bots)
+    | fill(["github", "deploy", "workflow"]; $deploy)
+    | fill(["github", "deploy", "tested"]; $tested)
+    | fill(["sentry", "view"]; $sentry)
+    | fill(["sentry", "token"]; $ENV.SENTRY_TOKEN)
+    | fill(["linear", "mcp"]; $portal)
+    | fill(["agents", "projects"]; $projects)' "$settings" >"$settings.new"
+  chmod 600 "$settings.new"
+  mv "$settings.new" "$settings"
+
+  # The old files: kept aside, gone (in the dotfiles, they'd show untracked)
+  for rel in "${old[@]}"; do
+    [ -e "$config/$rel" ] || continue
+    real=$(readlink -f "$config/$rel")
+    mkdir -p "$backup/$(dirname "$rel")"
+    cp "$real" "$backup/$rel"
+    rm "$real"
+    rmdir --ignore-fail-on-non-empty "$(dirname "$real")"
+    link="$config/${rel%%/*}"
+    if [ -L "$link" ] && [ ! -e "$link" ]; then rm "$link"; fi
+    echo "moved $config/$rel (backup: $backup/$rel)"
+  done
+
+  # The token's line in ~/.env (export X=…, X=…, fish's set -x X …), once
+  # the token's in the settings: kept aside (mine alone), gone
+  token_line='^[[:space:]]*((export[[:space:]]+)?SENTRY_API_KEY=|set[[:space:]]+(-[[:alpha:]]+[[:space:]]+)*SENTRY_API_KEY([[:space:]]|$))'
+  if [ -n "$(jq -r '.sentry.token // ""' "$settings")" ] && grep -qE "$token_line" ~/.env 2>/dev/null; then
+    mkdir -p "$backup"
+    (umask 077; cp ~/.env "$backup/.env")
+    sed -i --follow-symlinks -E "/$token_line/d" ~/.env
+    echo "dropped SENTRY_API_KEY from ~/.env (backup: $backup/.env)"
+  fi
+
+  # The agents' setup scripts, as the dotfiles last held them, beside the
+  # settings (those there already kept)
+  if ! git cat-file -e HEAD:scripts/agent-setup 2>/dev/null &&
+    rev=$(git log -1 --format=%H -- scripts/agent-setup) && [ -n "$rev" ]; then
+    mkdir -p "$config/deck/agent-setup"
+    while read -r path; do
+      dest="$config/deck/agent-setup/$(basename "$path")"
+      [ -e "$dest" ] && continue
+      git show "$rev^:$path" >"$dest"
+      chmod 755 "$dest"
+      echo "restored $dest"
+    done < <(git ls-tree -r --name-only "$rev^" -- scripts/agent-setup)
+  fi
+
+  jq '.sentry.token |= if . == "" then . else "<set>" end' "$settings"
+  echo "Settings in $settings: restart awesome (its agents widget reads them)"

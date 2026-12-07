@@ -4,9 +4,10 @@
 # tab next to the agent to inspect what it produces.
 # In a git repository, the agent works in its own worktree, with its
 # own TEST_ENV_NUMBER (see agent-worktree), so neither its changes nor
-# its specs get in the way of ours. agent-setup/<repository> prepares
-# the worktree when it exists (<repository>: the name of its origin, else of
-# its folder).
+# its specs get in the way of ours. ~/.config/deck/agent-setup/<repository>
+# prepares the worktree when it exists (<repository>: the name of its origin,
+# else of its folder; out of the dotfiles, as a workplace's settings are, see
+# lib/settings.sh).
 # With AGENT_IN_PLACE, it works right in AGENT_DIR's checkout instead (the
 # user's own, where a pull request's branch is checked out, see agent-pr and
 # deck): no worktree, no TEST_ENV_NUMBER, no setup. The current
@@ -118,8 +119,9 @@ elif primary=$(git -C "$project" rev-parse --show-toplevel 2>/dev/null); then
   env="--env TEST_ENV_NUMBER=$slot"
 
   origin=$(git -C "$primary" remote get-url origin 2>/dev/null)
-  hook="$assets/agent-setup/$(basename "${origin:-$primary}" .git)"
-  [ -x "$hook" ] || hook="$assets/agent-setup/$(basename "$primary")"
+  hooks="${XDG_CONFIG_HOME:-$HOME/.config}/deck/agent-setup"
+  hook="$hooks/$(basename "${origin:-$primary}" .git)"
+  [ -x "$hook" ] || hook="$hooks/$(basename "$primary")"
   # Holding a lock the while (see setting_up in agent-sweep): no
   # agent runs in the worktree yet
   setup_lock="$(git -C "$directory" rev-parse --absolute-git-dir)/agent-setup.lock"

@@ -146,7 +146,7 @@ type Inputs struct {
 	AgentFiles           map[string]source.Record // state files, by session
 	MainCheckout         string                   // ~/.project's worktree
 	MainBranch, MainRepo string                   // as it is now
-	ShortNames           map[string]string        // ~/.config/agents/projects
+	ShortNames           map[string]string        // deck's agents.projects setting
 	Titles               map[string]string        // agents' session titles
 	Worktrees            map[string]Worktree      // agents' roots
 }

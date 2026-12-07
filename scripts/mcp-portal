@@ -3,8 +3,8 @@
 reaching what it serves (Linear, for linear-issues) the way agents do, as
 me: signed in once in the browser, its tokens kept and refreshed.
 
-The portal: its URL in ~/.config/mcp-portal/url, private: out of the
-dotfiles (gitignored). Its tokens: ~/.local/state/mcp-portal/auth.json
+The portal: its URL, deck's linear.mcp setting (in
+~/.config/deck/settings.json, see lib/settings.sh: out of the dotfiles). Its tokens: ~/.local/state/mcp-portal/auth.json
 (mode 600). This client registers itself with the portal (OAuth dynamic
 registration, a public client with PKCE): Claude Code's own credentials
 stay its own.
@@ -29,7 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "mcp-portal", "url")
+CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "deck", "settings.json")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "mcp-portal")
 AUTH = os.path.join(STATE, "auth.json")
 # Where the browser comes back to, as registered (fixed: the registration holds it)
@@ -53,11 +53,12 @@ def die(message, code=1):
 def portal():
     try:
         with open(CONFIG) as f:
-            url = next((l.strip() for l in f if l.strip() and not l.lstrip().startswith("#")), "")
-    except OSError:
+            url = (json.load(f).get("linear") or {}).get("mcp") or ""
+    except (OSError, ValueError, AttributeError):
         url = ""
-    if not url.startswith("https://"):
-        raise Unconfigured(f"{CONFIG}: put the portal's MCP URL there (https://…/mcp)")
+    if not isinstance(url, str) or not url.startswith("https://"):
+        shown = CONFIG.replace(os.path.expanduser("~"), "~", 1)
+        raise Unconfigured(f"invalid mcp in {shown} (https://…/mcp)" if url else f"missing mcp in {shown}")
     return url
 
 

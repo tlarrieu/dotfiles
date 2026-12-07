@@ -255,7 +255,7 @@ func (m *model) viewBottom() string {
 	case m.refreshing:
 		right = m.spin.View() + " " + blue.Render("refreshing")
 	case m.status.Unwatched != "":
-		right = red.Render("GitHub not watched: " + m.status.Unwatched)
+		right = red.Render("github: " + m.status.Unwatched)
 	case m.status.Failed != "":
 		right = red.Render(m.status.Failed + " failed")
 	case m.status.Stale:
@@ -265,7 +265,7 @@ func (m *model) viewBottom() string {
 	case m.status.LinearStale:
 		right = red.Render("Could not reach Linear: its last known tickets")
 	case m.status.LinearOut != "":
-		right = red.Render("Linear not followed: " + m.status.LinearOut)
+		right = red.Render("linear: " + m.status.LinearOut)
 	default:
 		right = dim.Render("updated " + board.Span(m.now.Sub(m.loadedAt), true, false) + " ago")
 	}

@@ -2,12 +2,11 @@
 # Shared by sentry-issues and deck (an issue's latest event). Source it:
 # . "$assets/lib/sentry.sh"
 #
-# The view followed: its page's URL (https://<org>.sentry.io/issues/views/<id>/)
-# in ~/.config/sentry/view, private: out of the dotfiles (gitignored). The
-# token: $SENTRY_API_KEY, else the one ~/.env exports (the trackers run
-# outside my shell).
+# The view followed: its page's URL (https://<org>.sentry.io/issues/views/<id>/),
+# deck's sentry.view setting (see settings.sh). The token: its sentry.token.
 
-sentry_config="${XDG_CONFIG_HOME:-$HOME/.config}/sentry/view"
+# shellcheck source-path=SCRIPTDIR source=settings.sh
+. "$(dirname "${BASH_SOURCE[0]}")/settings.sh"
 
 # The view followed: its organization in $sentry_org, its id in
 # $sentry_view_id. Without one: complains on stderr, notifies once (until
@@ -15,16 +14,15 @@ sentry_config="${XDG_CONFIG_HOME:-$HOME/.config}/sentry/view"
 # Usage: sentry_view <script name> <state dir>
 sentry_view() {
   local script=$1 dir=$2 url message
-  url=$(grep -vE '^\s*(#|$)' "$sentry_config" 2>/dev/null | head -n1)
+  url=$(deck_setting .sentry.view)
   if [[ $url =~ ^https://([a-z0-9-]+)\.sentry\.io/issues/views/([0-9]+) ]]; then
     # shellcheck disable=SC2034 # for the scripts sourcing this
     sentry_org=${BASH_REMATCH[1]} sentry_view_id=${BASH_REMATCH[2]}
     rm -f "$dir/.misconfigured"
     return
   fi
-  message="$sentry_config is missing"
-  [ -f "$sentry_config" ] && message="$sentry_config holds no view's URL"
-  message="$message: put the page of the issues view to follow there (https://<org>.sentry.io/issues/views/<id>/)"
+  message="missing view in $deck_settings_shown"
+  [ -n "$url" ] && message="invalid view in $deck_settings_shown (https://<org>.sentry.io/issues/views/<id>/)"
   echo "$script: $message" >&2
   if [ ! -f "$dir/.misconfigured" ]; then
     touch "$dir/.misconfigured"
@@ -38,11 +36,11 @@ sentry_view() {
 # through a file descriptor, out of the process list
 # Usage: sentry_api <path> [<curl args>…]
 sentry_api() {
-  local path=$1
+  local path=$1 token
   shift
-  [ -n "$SENTRY_API_KEY" ] || SENTRY_API_KEY=$(bash -c '. ~/.env >/dev/null 2>&1; printf %s "$SENTRY_API_KEY"')
-  [ -n "$SENTRY_API_KEY" ] || { echo "No Sentry token: export SENTRY_API_KEY (~/.env)" >&2; return 1; }
-  curl -sSf --max-time 30 -G -H @<(printf 'Authorization: Bearer %s\n' "$SENTRY_API_KEY") \
+  token=$(deck_setting .sentry.token)
+  [ -n "$token" ] || { echo "missing token in $deck_settings_shown" >&2; return 1; }
+  curl -sSf --max-time 30 -G -H @<(printf 'Authorization: Bearer %s\n' "$token") \
     "https://sentry.io/api/0/$path" "$@"
 }
 

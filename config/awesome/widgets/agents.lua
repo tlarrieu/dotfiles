@@ -25,19 +25,22 @@ local widget = wibox.widget({
 
 local scripts = os.getenv('HOME') .. '/scripts'
 
--- Projects' short names: the second word of ~/.config/agents/projects'
--- lines, when any (as deck reads them). Read on each
--- rebuild, so that an edit shows on the next one
+-- Projects' short names: deck's agents.projects setting, those with a short
+-- one (see ~/scripts/lib/settings.sh; as deck reads them), through jq (no
+-- JSON in awesome's Lua). Read on each rebuild, so that an edit shows on the
+-- next one
 ---@return table<string, string>
 local short_names = function()
   local names = {}
-  local file = io.open((os.getenv('XDG_CONFIG_HOME') or os.getenv('HOME') .. '/.config') .. '/agents/projects')
-  if not file then return names end
-  for line in file:lines() do
-    local long, short = line:match('^%s*([^#%s]%S*)%s+(%S+)')
+  local settings = (os.getenv('XDG_CONFIG_HOME') or os.getenv('HOME') .. '/.config') .. '/deck/settings.json'
+  local jq = io.popen(string.format(
+    [[jq -r '.agents.projects[]? | select(.short) | "\(.name)\t\(.short)"' %q 2>/dev/null]], settings))
+  if not jq then return names end
+  for line in jq:lines() do
+    local long, short = line:match('^([^\t]+)\t(%S+)$')
     if long then names[long] = short end
   end
-  file:close()
+  jq:close()
   return names
 end
 
@@ -147,7 +150,7 @@ local rebuild = function(out)
     local label = wibox.widget({ valign = 'center', widget = wibox.widget.textbox })
     local glyph = faces[state] or faces.fallback
     -- Under its short name (see short_name). On a pull request: its number,
-    -- the project without the worktree's slot (jeancaisse-11 → jc #182343),
+    -- the project without the worktree's slot (books-11 → bk #4127),
     -- telling agents apart
     local number = (agent.pr or '-'):match('#(%d+)$')
     local name = gears.string.xml_escape(number and ('%s #%s'):format(short_name(names, (project:gsub('%-%d+$', ''))), number)

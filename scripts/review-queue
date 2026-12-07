@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Pull requests waiting on my review, in the repositories listed in
-# ~/.config/github/repos: requested from me, or from one of my teams (not
+# deck's github.repos setting (see lib/settings.sh): requested from me, or from one of my teams (not
 # mine, team: their slugs). Refreshes the cache, notifies new requests from
 # me (and re-requests), reminds once for those waiting more than a day (team
 # ones: neither), then prints the queue, oldest first.

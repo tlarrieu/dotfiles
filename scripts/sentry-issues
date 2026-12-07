@@ -67,7 +67,7 @@ answer=$(sentry_api "organizations/$sentry_org/issues/" "${params[@]}" 2>"$state
 # In the repositories GitHub's trackers watch (see lib/github.sh). GitHub
 # unreachable: the links of the last run
 links=null
-gh_repos=$(grep -vE '^\s*(#|$)' "$github_config" 2>/dev/null | sed 's/^/repo:/' | tr '\n' ' ')
+gh_repos=$(deck_setting .github.repos | sed 's/^/repo:/' | tr '\n' ' ')
 if [ -n "$gh_repos" ]; then
   since=$(date -d '30 days ago' +%F)
   # shellcheck disable=SC2016 # GraphQL variables
@@ -142,7 +142,7 @@ each_record issue <<<"$fresh"
 if [ -n "$first_run" ]; then
   touch "$state_dir/.initialized"
   count=${#keys[@]}
-  [ "$count" -gt 0 ] && notify normal "Sentry followed" "Its issues show in deck" "$(head -n1 "$sentry_config")"
+  [ "$count" -gt 0 ] && notify normal "Sentry followed" "Its issues show in deck" "$(deck_setting .sentry.view)"
 fi
 
 # Forget what left the view, or regresses no more: should it again, it

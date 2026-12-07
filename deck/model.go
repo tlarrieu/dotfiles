@@ -124,6 +124,8 @@ type (
 	// Trackers rerun: those that failed (unreachable, signed out: their
 	// last known state kept)
 	refreshedMsg struct{ failed []string }
+	// The settings edited (see watchSettings): the trackers rerun with them
+	settingsMsg struct{}
 	// A row refreshed alone (see doneMsg.key): a rerun of its over
 	syncedMsg struct {
 		key    string
@@ -284,6 +286,17 @@ func (m *model) run(env []string, name string, args ...string) (exited <-chan st
 		return nil
 	}
 	return exited
+}
+
+// refreshAll reruns every tracker (r; the settings edited), the details
+// fetched again too; once at a time
+func (m *model) refreshAll() tea.Cmd {
+	if m.refreshing {
+		return nil
+	}
+	m.refreshing = true
+	m.staleDetails()
+	return tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues", "linear-projects"), m.fetchDetails())
 }
 
 func (m *model) startSpinner() tea.Cmd {
@@ -478,6 +491,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			log.lines = nil
 		}
 		forgetRenders()
+	case settingsMsg:
+		return m, m.refreshAll()
 	case refreshedMsg:
 		m.refreshing = false
 	case syncedMsg:
@@ -731,12 +746,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.filter.CursorEnd()
 		return m.filter.Focus()
 	case "r":
-		if m.refreshing {
-			return nil
-		}
-		m.refreshing = true
-		m.staleDetails()
-		return tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues", "linear-projects"), m.fetchDetails())
+		return m.refreshAll()
 	default:
 		if r := m.selected(); r != nil {
 			return m.action(k, r)
