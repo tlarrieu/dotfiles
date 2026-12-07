@@ -7,7 +7,9 @@
 # agent-worktree), and the worktrees holding commits on no branch (made on
 # the detached HEAD).
 # Usage: agent-sweep [--wait <seconds>]
-# --wait gives processes time to exit, e.g. right after closing an agent window.
+# --wait gives processes time to exit, e.g. right after closing an agent window;
+# a worktree skipped as just set up (see fresh: its window closed within a
+# minute of its spawn, say), swept again once that minute is over.
 
 wait=0
 [ "$1" = --wait ] && wait=$2
@@ -79,6 +81,7 @@ idle() {
   done
 }
 
+again=''
 for repository in "$slots"/*/; do
   [ -d "$repository" ] || continue
   for slot_file in "$repository"[0-9]*; do
@@ -88,7 +91,10 @@ for repository in "$slots"/*/; do
       rm -f "$slot_file" "$slot_file.kept"
       continue
     fi
-    fresh "$slot_file" && continue
+    if fresh "$slot_file"; then
+      again=1
+      continue
+    fi
     setting_up "$worktree" && continue
     idle "$worktree" || continue
 
@@ -131,3 +137,10 @@ for repository in "$slots"/*/; do
     ) 9>"$repository/.lock"
   done
 done
+
+# Closed within a minute of its spawn: swept once it's no longer fresh (the
+# window's close the last word on it), unless an agent runs there by then
+if [ -n "$again" ] && [ "$wait" != 0 ]; then
+  sleep 61
+  exec "$assets/agent-sweep"
+fi

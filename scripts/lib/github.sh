@@ -133,7 +133,8 @@ github_notify() {
 # one, failing until approvals come in, which the review state tells already;
 # and the optional ones, whose failure doesn't block merging. So are the
 # review workflows' (github_review_workflows, prefixes of their names): a bot
-# reviewing the pull request is no CI, bot_reviewing tells it instead.
+# reviewing the pull request is no CI, bot_reviewing tells it instead (the
+# ignored ones left out there too: a review workflow's own risk check, say).
 # Reads the checks themselves, 100 from each end of the list (counting them
 # by state per workflow run instead costs GitHub more: it then refuses a
 # search for more than a few pull requests). Past 200, those in the middle
@@ -147,6 +148,8 @@ github_ignored_checks=(
   'Check CI breaking changes'
   'Aikido Security: Deep Review'
   'Request review on gem bump from fellowship teams'
+  'review_on_ready / risk-check' # Claude Code Review's: no say on merging
+  'review_on_push / risk-check'
 )
 github_review_workflows=(
   'Claude Code Review'
@@ -197,11 +200,13 @@ github_ci_jq='
                                                  | any($reviewing[]; . as $prefix | $name | startswith($prefix))))}],
        statuses: [$all[] | select(.state != null)]};
   def failing_conclusions: ["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"];
+  def ignored_check:
+    .name | IN('"$(printf '"%s",' "${github_ignored_checks[@]}" | sed 's/,$//')"');
   def bot_reviewing:
-    any(latest_checks.checks[]; .review and .status != "COMPLETED");
+    any(latest_checks.checks[] | select(ignored_check | not); .review and .status != "COMPLETED");
   def bot_review_failed:
     failing_conclusions as $failing
-    | latest_checks.checks as $checks
+    | [latest_checks.checks[] | select(ignored_check | not)] as $checks
     | (any($checks[]; .review and .status != "COMPLETED") | not)
       and any($checks[]; .review and .status == "COMPLETED" and (.conclusion | IN($failing[])));
   def ci_counts:
