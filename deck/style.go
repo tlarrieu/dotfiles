@@ -119,6 +119,7 @@ type face struct {
 var faces = map[string]face{
 	"SUCCESS":            {gSuccess, green, "passing"},
 	"FAILURE":            {gFailure, red, "failing"},
+	"FAILING":            {gPending, red, "failing, still running"}, // FAILURE's blink, see ciFace
 	"PENDING":            {gPending, blue, "running"},
 	"CONFLICT":           {gConflict, red, "conflicts with its base"},
 	"DRAFT":              {gDraft, dim, "draft"},

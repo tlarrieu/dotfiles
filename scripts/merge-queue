@@ -187,7 +187,8 @@ GRAPHQL
 # Time: estimated seconds to merge (queued), last update epoch (other), merge
 # epoch (deploying), when it reached production (deployed), or -.
 # Auto: auto when auto-merge is on, else -.
-# CI: the last commit's checks, SUCCESS, FAILURE or PENDING (see github_ci_jq).
+# CI: the last commit's checks, SUCCESS, FAILURE or PENDING (see github_ci_jq);
+# CI running: yes while some still run (a FAILURE one: not done yet), else no.
 # Review: the first of CONFLICT, DRAFT, CHANGES_REQUESTED, BOT_REVIEWING (a
 # review workflow runs, see github_review_workflows), BOT_REVIEW_FAILED (one
 # failed), APPROVED, NO_REVIEWER (not approved, and no human asked to
@@ -210,7 +211,7 @@ GRAPHQL
 selection=${selection//CI_FIELDS/$github_ci_query}
 selection=${selection//CI_ROLLUP/$github_ci_rollup}
 selection=${selection//COMMENTS_FIELDS/$github_comments_query}
-fields=(kind repo number position state time additions deletions auto url queue_url title enqueued_at ci review threads comments branch queue_ci queue_commit head teams team_approved)
+fields=(kind repo number position state time additions deletions auto url queue_url title enqueued_at ci ci_running review threads comments branch queue_ci queue_commit head teams team_approved)
 # The teams of mine to ask for a review, one of them at least (see Teams):
 # owner/slug, one per line
 review_teams_file="${XDG_CONFIG_HOME:-$HOME/.config}/github/review-teams"
@@ -243,7 +244,7 @@ program='
       | ([(.reviewRequests.nodes[].requestedReviewer, .timelineItems.nodes[].requestedReviewer)
           | .combinedSlug? // empty | ascii_downcase] | any(IN($teams[] | ascii_downcase))) as $team
       | { repo: .repository.nameWithOwner, number, additions, deletions, url,
-          ci: $c,
+          ci: $c, ci_running: ci_running,
           threads: ([.reviewThreads.nodes[] | select(.isResolved | not)] | length),
           comments: open_comments,
           review: (if .mergeable == "CONFLICTING" then "CONFLICT"

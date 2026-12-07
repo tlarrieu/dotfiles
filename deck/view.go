@@ -512,7 +512,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	case r.Child:
 		num = strings.Repeat(" ", c.lead)
 	case r.Number != 0:
-		num = pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead)
+		num = pad(face(ciFace(r, m.now), "")+" "+face(r.Review, r.Tint), c.lead)
 	default:
 		num = pad(paint(dim, r.Project), c.lead)
 	}
@@ -633,6 +633,15 @@ func (m *model) related(r *board.Row) []*board.Row {
 	return append(append(out, tickets...), issues...)
 }
 
+// ciFace: a pull request's CI face; failing, its checks not all done
+// yet: blinking, the running one every other second (see FAILING)
+func ciFace(r *board.Row, now time.Time) string {
+	if r.CI == "FAILURE" && r.CIRunning && now.Unix()%2 == 1 {
+		return "FAILING"
+	}
+	return r.CI
+}
+
 // linkMark: a linked row's mark, a tree's: its corner when the last of
 // its unit's (the next row shown, no row under the same one)
 func (m *model) linkMark(r *board.Row) string {
@@ -678,7 +687,11 @@ func (m *model) relatedLine(r *board.Row, last bool, c columns, width int) strin
 	case r.Ticket != nil:
 		id = r.Ticket.ID
 	}
-	left := "  " + " " + paint(dim, map[bool]string{true: gLinkLast, false: gLinkTee}[last]) + " " + pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead) + " "
+	ci := r.CI
+	if r.Number != 0 {
+		ci = ciFace(r, m.now)
+	}
+	left := "  " + " " + paint(dim, map[bool]string{true: gLinkLast, false: gLinkTee}[last]) + " " + pad(face(ci, "")+" "+face(r.Review, r.Tint), c.lead) + " "
 	return left + paint(dim, cut(id+"  "+r.Title, max(width-w(left)-1, 8)))
 }
 

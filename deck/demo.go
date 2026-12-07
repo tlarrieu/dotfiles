@@ -47,7 +47,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 		{Key: "agent:1", Group: board.Mine, Stage: board.StAgent, Project: "api", Title: "Investigate flaky checkout spec",
 			Agent: "attention", Session: "1", NeedsMe: true},
 		pr(&board.Row{Group: board.Iterate, Stage: board.StOpen, Repo: "acme/api", Number: 4127,
-			Title: "Round invoice totals half to even", Author: "tl/inv-12", CI: "FAILURE", Review: "APPROVED", Add: 180, Del: 42,
+			Title: "Round invoice totals half to even", Author: "tl/inv-12", CI: "FAILURE", CIRunning: true, Review: "APPROVED", Add: 180, Del: 42,
 			Since: ago(3 * time.Hour), Threads: 1, Comments: 2, Agent: "running", Session: "2", Tended: true, Main: true, Pinned: true,
 			NeedsMe: true, Task: "fix", Merge: &board.Merge{Queue: "out", CI: "FAILURE", Review: "APPROVED", State: "CHECKS_FAILING",
 				Threads: 1, Comments: 2, Teams: "yes"}}),

@@ -204,17 +204,22 @@ github_ci_jq='
     | latest_checks.checks as $checks
     | (any($checks[]; .review and .status != "COMPLETED") | not)
       and any($checks[]; .review and .status == "COMPLETED" and (.conclusion | IN($failing[])));
-  def ci:
+  def ci_counts:
     failing_conclusions as $failing
     | ['"$(printf '"%s",' "${github_ignored_checks[@]}" | sed 's/,$//')"'] as $ignored
     | latest_checks as $latest
     | [$latest.checks[] | select((.review | not) and (.name | IN($ignored[]) | not))] as $counted
     | $latest.statuses as $statuses
-    | (([$counted[] | select(.status == "COMPLETED" and (.conclusion | IN($failing[])))] | length)
-       + ([$statuses[] | select(.state | IN("FAILURE", "ERROR"))] | length)) as $failed
-    | (([$counted[] | select(.status != "COMPLETED")] | length)
-       + ([$statuses[] | select(.state | IN("PENDING", "EXPECTED"))] | length)) as $pending
-    | if $failed > 0 then "FAILURE" elif $pending > 0 then "PENDING" else "SUCCESS" end;
+    | {failed: (([$counted[] | select(.status == "COMPLETED" and (.conclusion | IN($failing[])))] | length)
+                + ([$statuses[] | select(.state | IN("FAILURE", "ERROR"))] | length)),
+       pending: (([$counted[] | select(.status != "COMPLETED")] | length)
+                 + ([$statuses[] | select(.state | IN("PENDING", "EXPECTED"))] | length))};
+  def ci:
+    ci_counts | if .failed > 0 then "FAILURE" elif .pending > 0 then "PENDING" else "SUCCESS" end;
+  # ci_running: yes while checks still run (a FAILURE one: not all of them
+  # done yet), else no
+  def ci_running:
+    if ci_counts.pending > 0 then "yes" else "no" end;
 '
 
 # Open comments: a pull request's comments on no line, the bodies of its

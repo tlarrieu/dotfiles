@@ -80,6 +80,7 @@ type Row struct {
 	Project       string // where a pull request's CI and review show (agents, local work)
 
 	CI, Review string // faces
+	CIRunning  bool   // checks still running (a failing one's: not all done)
 	Italic     bool
 	Tint       string // the review face warmed by the wait: yellow, red
 	Add, Del   int
@@ -581,6 +582,7 @@ func (b *builder) mine(rec source.Record) {
 		face, r.Italic = "UNKNOWN", true
 	}
 	r.CI, r.Review, r.Threads, r.Comments = dash(ci), dash(face), threads, comments
+	r.CIRunning = rec.Get("ci_running") == "yes"
 	if queueURL != "-" {
 		r.QueueURL = queueURL
 	}
@@ -770,7 +772,7 @@ func (b *builder) review(rec source.Record) {
 	at := epoch(rec.Get("at"))
 	waited := b.in.Now.Sub(at)
 	r := &Row{Key: "pr:" + pr, Group: Review, Stage: StReview, Repo: repo, Number: num(number), Title: rec.Get("title"),
-		Author: rec.Get("author"), CI: dash(ci), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
+		Author: rec.Get("author"), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Review: "REVIEW_REQUIRED", Since: at, Sized: true,
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")),
 		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), URL: rec.Get("url"), Task: "review",
 		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position, as mine show

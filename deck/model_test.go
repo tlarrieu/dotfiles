@@ -953,6 +953,7 @@ func TestWrappedRowsAsTextarea(t *testing.T) {
 func TestLinkTree(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 130, 60
+	m.now = m.now.Truncate(2 * time.Second) // an even second: #4127's cross, not its blink (see ciFace)
 	frame := ansi.Strip(m.View())
 	for _, want := range []string{gLinkTee + "       api-4 — detached HEAD", "Invoice totals off by a cent (INV-12)",
 		gLinkLast + " "} {
@@ -975,3 +976,33 @@ func TestLinkTree(t *testing.T) {
 	}
 }
 
+// A pull request failing, its checks still running: its cross blinking
+// with the running face, a second each; all done, the cross alone
+func TestFailingBlinks(t *testing.T) {
+	m, _ := demoModel(t)
+	find := func(key string) *board.Row {
+		for _, r := range m.rows {
+			if r.Key == key {
+				return r
+			}
+		}
+		t.Fatalf("no %s", key)
+		return nil
+	}
+	running, done := find("pr:acme/api#4127"), find("pr:acme/web#975")
+	if !running.CIRunning || done.CIRunning || running.CI != "FAILURE" || done.CI != "FAILURE" {
+		t.Fatal("the demo: #4127 failing and running, #975 failing and done")
+	}
+	c := m.measure()
+	even, odd := time.Unix(1_000_000, 0), time.Unix(1_000_001, 0)
+	for _, tc := range []struct {
+		r    *board.Row
+		at   time.Time
+		want string
+	}{{running, even, gFailure}, {running, odd, gPending}, {done, even, gFailure}, {done, odd, gFailure}} {
+		m.now = tc.at
+		if line := m.row(tc.r, c, 160, false); !strings.HasPrefix(strings.TrimLeft(ansi.Strip(line)[len(gCursorOff)+1:], " "), tc.want) {
+			t.Errorf("%s at %d: %q, want %s first", tc.r.Label(), tc.at.Unix(), ansi.Strip(line), tc.want)
+		}
+	}
+}
