@@ -4,7 +4,9 @@
 # with its open tickets, whoever's (in triage, the backlog, to do, under
 # way), through the MCP portal (see lib/linear.sh): deck's projects' view.
 # Refreshes the cache, then prints it.
-# Usage: linear-projects [--cached]  (--cached: print the cache, skip Linear)
+# Usage: linear-projects [--cached | --ticket <id>…]  (--cached: print the
+# cache, skip Linear; --ticket: ask only for those, saved just now, say,
+# patching their rows in the cache, see "--ticket" below)
 # Output: tab separated records under a header naming their fields (see
 #   lib/records.sh and "header" below), a kind each:
 #   project  a project of mine: id, title (its name), state (its status),
@@ -37,8 +39,71 @@ touch "$cache"
 
 [ "$1" = --cached ] && github_cached "$state_dir" "$cache"
 
+# What a refresh wrote, whoever: under this lock (a full one holds the
+# other, see github_lock, all along)
+write_lock="$state_dir/.write"
+# Rows patched by --ticket, for a full refresh under way to keep: <id>
+# <epoch it was asked> <its row, none: gone>
+patches="$state_dir/patches"
+touch "$patches"
+
+# Records, under this header (see lib/records.sh)
+header=$'#kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee'
+# The JSON arrays of tickets (see page), as ticket records
+# shellcheck disable=SC2016 # jq
+ticket_jq='
+  def epoch: if . then sub("\\.[0-9]+"; "") | fromdateiso8601 else null end;
+  def or_dash: if . == null or . == "" or . == [] then "-" else . end;
+  def ticket: ["ticket", (.[0] | epoch), .[1], (.[2] | or_dash), (.[3] | or_dash), .[4], .[5], (.[6] | or_dash),
+               (.[7] | or_dash), .[8], (.[9] | or_dash), (.[10] | or_dash), .[11], (.[12] | or_dash), (.[13] | or_dash),
+               (.[14] | or_dash)] | tsv;'
+
+# --ticket: those tickets, each as a full refresh would list it, in its
+# space: its project's (one of mine), else its team's board (one of mine,
+# in no project); gone (another's project, done, canceled), its row
+# dropped. Their rows replaced in the cache (added when missing), at once:
+# not waiting on a full refresh under way (40 seconds or so), which keeps
+# them (see patches), having read them before maybe
+if [ "$1" = --ticket ]; then
+  shift
+  [ $# -gt 0 ] || { echo "Usage: linear-projects --ticket <id>…" >&2; exit 2; }
+  asked=$(date +%s)
+  # shellcheck disable=SC2016 # JavaScript
+  answer=$(linear_js 'async () => {
+    const ids = '"$(jq -cn '$ARGS.positional' --args "$@")"';
+    const [me, issues] = await Promise.all([
+      codemode.linear_mcp_server_get_user({query: "me"}).then(p),
+      Promise.all(ids.map(id => codemode.linear_mcp_server_get_issue({id}).then(p)))]);
+    return issues.map(i => ({open: ["triage", "backlog", "unstarted", "started"].includes(i.statusType),
+      space: i.projectId ? "project:" + i.projectId : "team:" + i.teamId,
+      row: [i.updatedAt, i.id, i.title, i.status, i.statusType, (i.priority || {}).value || 0,
+            i.estimate && typeof i.estimate === "object" ? i.estimate.value : i.estimate, i.dueDate, i.url, i.team,
+            i.project, i.projectId ? "project:" + i.projectId : "team:" + i.teamId, i.parentId,
+            (i.labels || []).map(l => typeof l === "object" ? l.name : l).join(","),
+            i.assigneeId === me.id ? "me" : i.assignee]}));
+  }' 2>"$state_dir/.error")
+  status=$?
+  [ "$status" = 0 ] || { cat "$cache"; exit "$status"; }
+  exec 7>"$write_lock"
+  flock -w 30 7 || { cat "$cache"; exit 1; }
+  # In a space of mine (the cache's): its row, else none
+  spaces=$(awk -F'\t' '$1 == "project" || $1 == "team" { print $13 }' "$cache" | jq -Rsc 'split("\n") | map(select(. != ""))')
+  fresh=$(jq -r --argjson spaces "$spaces" "$github_tsv_jq$ticket_jq"'
+    .[] | .row[1] + "\t" + $asked + "\t" + (if .open and (.space | IN($spaces[])) then (.row | ticket) else "" end)
+  ' --arg asked "$asked" <<<"$answer") || { cat "$cache"; exit 1; }
+  printf '%s\n' "$fresh" >>"$patches"
+  awk -F'\t' 'NR == FNR { id = $1; sub(/^[^\t]*\t[^\t]*\t?/, ""); if (!(id in new)) order[++n] = id; new[id] = $0; next }
+               $1 == "ticket" && $3 in new { if (new[$3] != "") print new[$3]; done[$3] = 1; next }
+               { print }
+               END { for (i = 1; i <= n; i++) if (!(order[i] in done) && new[order[i]] != "") print new[order[i]] }' \
+    <(printf '%s\n' "$fresh") "$cache" >"$cache.tmp" && mv "$cache.tmp" "$cache"
+  cat "$cache"
+  exit 0
+fi
+
 github_lock "$state_dir" "$cache"
 github_track "$state_dir"
+started=$(date +%s)
 
 # The portal cuts long answers short (some 24k characters): the spaces
 # first, then each one's tickets in a call of its own, side by side, their
@@ -117,19 +182,24 @@ case $status in
   *) cat "$cache"; exit 1 ;;
 esac
 
-# Records, under this header (see lib/records.sh)
-header=$'#kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee'
-fresh=$(jq -r "$github_tsv_jq"'
-  def epoch: if . then sub("\\.[0-9]+"; "") | fromdateiso8601 else null end;
+fresh=$(jq -r "$github_tsv_jq$ticket_jq"'
   def or_dash: if . == null or . == "" or . == [] then "-" else . end;
   (.projects[] | ["project", "-", .id, (.name | or_dash), (.status | or_dash), "-", "-", "-", "-", (.url | or_dash),
                   (.teams | join(",") | or_dash), "-", "project:\(.id)", "-", "-", "-"] | tsv),
   (.teams[] | ["team", "-", .id, (.name | or_dash), "-", "-", "-", "-", "-", "-", (.key | or_dash), "-", "team:\(.id)",
                "-", "-", "-"] | tsv),
-  (.tickets | sort_by(.[0]) | reverse | .[]
-   | ["ticket", (.[0] | epoch), .[1], (.[2] | or_dash), (.[3] | or_dash), .[4], .[5], (.[6] | or_dash), (.[7] | or_dash),
-      .[8], (.[9] | or_dash), (.[10] | or_dash), .[11], (.[12] | or_dash), (.[13] | or_dash), (.[14] | or_dash)] | tsv)
+  (.tickets | sort_by(.[0]) | reverse | .[] | ticket)
 ' <<<"$answer" 2>/dev/null) || { cat "$cache"; exit 1; }
 
-printf '%s\n%s\n' "$header" "$fresh" | sed '/^$/d' >"$cache.tmp" && mv "$cache.tmp" "$cache"
+# Written: those --ticket patched since we started kept (read before,
+# maybe), the older ones forgotten
+exec 7>"$write_lock"
+flock -w 30 7
+awk -F'\t' -v started="$started" '$2 >= started' "$patches" >"$patches.tmp" && mv "$patches.tmp" "$patches"
+printf '%s\n%s\n' "$header" "$fresh" | sed '/^$/d' |
+  awk -F'\t' 'NR == FNR { id = $1; sub(/^[^\t]*\t[^\t]*\t?/, ""); if (!(id in new)) order[++n] = id; new[id] = $0; next }
+               $1 == "ticket" && $3 in new { if (new[$3] != "") print new[$3]; done[$3] = 1; next }
+               { print }
+               END { for (i = 1; i <= n; i++) if (!(order[i] in done) && new[order[i]] != "") print new[order[i]] }' \
+    "$patches" - >"$cache.tmp" && mv "$cache.tmp" "$cache"
 cat "$cache"
