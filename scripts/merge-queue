@@ -413,11 +413,18 @@ if [ -n "$partial" ]; then
     IFS=$'\t' read -r repo number <<<"${targets[$i]}"
     aliases+="p$i: repository(owner: \"${repo%/*}\", name: \"${repo#*/}\") { pullRequest(number: $number) { id $selection } } "
   done
-  answer=$(timeout 60 gh api graphql -f query="query { viewer { login } $aliases }" 2>/dev/null) || { cat "$cache"; exit 1; }
-  rows=$(jq -c '{data: {viewer: .data.viewer,
-                        search: {nodes: [.data | to_entries[] | select(.key != "viewer") | .value.pullRequest // empty]}}}' \
-    <<<"$answer" | rows) || { cat "$cache"; exit 1; }
-  rows=$(sed '/^$/d' <<<"$rows")
+  # Its mergeability UNKNOWN still (GitHub works it out each time it moves,
+  # dequeued say, asking starts it, it takes seconds): asked again, a few
+  # times, before its row lands
+  for attempt in 1 2 3 4; do
+    [ "$attempt" -gt 1 ] && sleep 2
+    answer=$(timeout 60 gh api graphql -f query="query { viewer { login } $aliases }" 2>/dev/null) || { cat "$cache"; exit 1; }
+    rows=$(jq -c '{data: {viewer: .data.viewer,
+                          search: {nodes: [.data | to_entries[] | select(.key != "viewer") | .value.pullRequest // empty]}}}' \
+      <<<"$answer" | rows) || { cat "$cache"; exit 1; }
+    rows=$(sed '/^$/d' <<<"$rows")
+    awk -F'\t' '$1 == "other" && $5 == "UNKNOWN"' <<<"$rows" | grep -q . || break
+  done
   if [ "$(grep -c . <<<"$rows")" -ne ${#targets[@]} ]; then
     flock -u 9
     exec 9>&-
