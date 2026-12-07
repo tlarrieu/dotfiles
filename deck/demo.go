@@ -72,7 +72,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Title: "Speed up the invoices index", Review: "DEPLOYED", Add: 70, Del: 66,
 			Since: ago(4 * time.Hour), PlainSize: true, Faded: true}),
 		pr(&board.Row{Group: board.Review, Stage: board.StReview, Repo: "acme/api", Number: 4120,
-			Title: "Cache exchange rates for an hour", Author: "bob", CI: "SUCCESS", Review: "REVIEW_REQUIRED",
+			Title: "Cache exchange rates for an hour", Author: "bob", Stack: "1/2", CI: "SUCCESS", Review: "REVIEW_REQUIRED",
 			Tint: "yellow", Add: 96, Del: 20, Since: ago(5 * time.Hour), Threads: 1, NeedsMe: true, Task: "review"}),
 		pr(&board.Row{Group: board.Review, Stage: board.StReview, Repo: "acme/web", Number: 975,
 			Title: "Upgrade to Rails 8.1", Author: "dependabot", CI: "FAILURE", Review: "REVIEW_REQUIRED", Tint: "red",

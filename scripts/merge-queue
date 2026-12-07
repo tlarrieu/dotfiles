@@ -166,6 +166,7 @@ repository { nameWithOwner }
 autoMergeRequest { enabledAt }
 mergeQueueEntry { position state estimatedTimeToMerge enqueuedAt headCommit { oid CI_ROLLUP } }
 CI_FIELDS
+STACK_FIELDS
 reviewThreads(first: 100) { nodes { isResolved } }
 COMMENTS_FIELDS
 reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { combinedSlug } } } }
@@ -208,10 +209,12 @@ GRAPHQL
 # Team approved: an approved one's (review APPROVED), yes when one of those
 # teams approved it (a review on its behalf: given while it was asked, by
 # one of its members), else no; - otherwise (or when no team is listed).
+# Stack: its place in its stack, <position>/<size> (see github_stack_jq), - when in none.
 selection=${selection//CI_FIELDS/$github_ci_query}
 selection=${selection//CI_ROLLUP/$github_ci_rollup}
 selection=${selection//COMMENTS_FIELDS/$github_comments_query}
-fields=(kind repo number position state time additions deletions auto url queue_url title enqueued_at ci ci_running review threads comments branch queue_ci queue_commit head teams team_approved)
+selection=${selection//STACK_FIELDS/$github_stack_query}
+fields=(kind repo number position state time additions deletions auto url queue_url title enqueued_at ci ci_running review threads comments branch queue_ci queue_commit head teams team_approved stack)
 # The teams of mine to ask for a review, one of them at least (see Teams):
 # owner/slug, one per line
 review_teams_file="${XDG_CONFIG_HOME:-$HOME/.config}/github/review-teams"
@@ -244,7 +247,7 @@ program='
       | ([(.reviewRequests.nodes[].requestedReviewer, .timelineItems.nodes[].requestedReviewer)
           | .combinedSlug? // empty | ascii_downcase] | any(IN($teams[] | ascii_downcase))) as $team
       | { repo: .repository.nameWithOwner, number, additions, deletions, url,
-          ci: $c, ci_running: ci_running,
+          ci: $c, ci_running: ci_running, stack: stack,
           threads: ([.reviewThreads.nodes[] | select(.isResolved | not)] | length),
           comments: open_comments,
           review: (if .mergeable == "CONFLICTING" then "CONFLICT"
@@ -299,7 +302,7 @@ program='
 '
 program=${program//FIELDS/$(printf '%s\n' "${fields[@]}" | jq -R . | jq -sc .)}
 answer=$(github_search_prs "is:pr is:open author:@me $repos" "$selection") || { cat "$cache"; exit 1; }
-fresh=$(jq -r --argjson teams "${review_teams:-[]}" "$github_tsv_jq$github_ci_jq$github_comments_jq$human_reviewer_jq$program" <<<"$answer") ||
+fresh=$(jq -r --argjson teams "${review_teams:-[]}" "$github_tsv_jq$github_ci_jq$github_comments_jq$github_stack_jq$human_reviewer_jq$program" <<<"$answer") ||
   { cat "$cache"; exit 1; }
 
 fresh=$header$'\n'$(sed '/^$/d' <<<"$fresh")

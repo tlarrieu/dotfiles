@@ -144,7 +144,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 
 // What a row looks like, to tell which ones a reload changed
 func sig(r *board.Row) string {
-	return fmt.Sprintf("%s|%v|%s|%s|%d|%d|%d|%d|%d|%d|%v|%s", r.CI, r.CIRunning, r.Review, r.Agent, r.QueuePos, r.Threads,
+	return fmt.Sprintf("%s|%v|%s|%s|%s|%d|%d|%d|%d|%d|%d|%v|%s", r.CI, r.CIRunning, r.Stack, r.Review, r.Agent, r.QueuePos, r.Threads,
 		r.Comments, r.Ahead, r.Changed, r.Stage, r.NeedsMe, r.Title)
 }
 

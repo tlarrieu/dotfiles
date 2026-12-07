@@ -503,3 +503,25 @@ func TestTicketAgentOnItsPR(t *testing.T) {
 		t.Errorf("its agent needing me, the row not: %+v", rows[0])
 	}
 }
+
+// A stacked pull request's place in its stack, as the trackers print it
+// (stack: <position>/<size>, - in none): on its row, tagged :stacked
+func TestStacked(t *testing.T) {
+	in := Inputs{
+		Now: time.Unix(1_800_000_000, 0),
+		Reviews: records(reviewHeader+"\tci_running\tstack",
+			tab("1799990000", "o/api", "20", "bob", "5", "0", "u20", "On top", "SUCCESS", "0", "0", "-", "-", "no", "2/3"),
+			tab("1799990000", "o/api", "21", "bob", "5", "0", "u21", "Alone", "SUCCESS", "0", "0", "-", "-", "no", "-")),
+	}
+	rows := Build(in)
+	got := map[string]*Row{}
+	for _, r := range rows {
+		got[r.Key] = r
+	}
+	if r := got["pr:o/api#20"]; r == nil || r.Stack != "2/3" || !strings.Contains(r.Search, ":stacked") {
+		t.Errorf("stacked: %+v", r)
+	}
+	if r := got["pr:o/api#21"]; r == nil || r.Stack != "" || strings.Contains(r.Search, ":stacked") {
+		t.Errorf("in no stack: %+v", r)
+	}
+}

@@ -81,6 +81,7 @@ type Row struct {
 
 	CI, Review string // faces
 	CIRunning  bool   // checks still running (a failing one's: not all done)
+	Stack      string // its place in its stack: <position>/<size> ("": in none)
 	Italic     bool
 	Tint       string // the review face warmed by the wait: yellow, red
 	Add, Del   int
@@ -592,7 +593,7 @@ func (b *builder) mine(rec source.Record) {
 		face, r.Italic = "UNKNOWN", true
 	}
 	r.CI, r.Review, r.Threads, r.Comments = dash(ci), dash(face), threads, comments
-	r.CIRunning = rec.Get("ci_running") == "yes"
+	r.CIRunning, r.Stack = rec.Get("ci_running") == "yes", dash(rec.Get("stack"))
 	if queueURL != "-" {
 		r.QueueURL = queueURL
 	}
@@ -641,7 +642,7 @@ func (b *builder) mine(rec source.Record) {
 	if stage == StQueued || stage == StDeploying || stage == StDeployed {
 		tag = ":" + kind
 	}
-	tagged(r, tag, ifs(agent != "", ":agent"), ifs(held || len(b.places[pr]) > 0, ":local"),
+	tagged(r, tag, ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"), ifs(held || len(b.places[pr]) > 0, ":local"),
 		ifs(r.Push != nil, ":unpushed"), "#"+number, h.branch)
 	b.add(r, nil)
 	b.addPlaces(r, pr)
@@ -783,7 +784,7 @@ func (b *builder) review(rec source.Record) {
 	at := epoch(rec.Get("at"))
 	waited := b.in.Now.Sub(at)
 	r := &Row{Key: "pr:" + pr, Group: Review, Stage: StReview, Repo: repo, Number: num(number), Title: rec.Get("title"),
-		Author: rec.Get("author"), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Review: "REVIEW_REQUIRED", Since: at, Sized: true,
+		Author: rec.Get("author"), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Stack: dash(rec.Get("stack")), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")),
 		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), URL: rec.Get("url"), Task: "review",
 		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position, as mine show
@@ -804,7 +805,7 @@ func (b *builder) review(rec source.Record) {
 	b.places[pr] = places
 	agent := b.agentOn(pr, r)
 	r.NeedsMe = needsMe(agent, ifs(!team && green, "requested"))
-	tagged(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(agent != "", ":agent"),
+	tagged(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"),
 		ifs(len(places) > 0, ":local"), "#"+number)
 	b.add(r, nil)
 	b.addPlaces(r, pr)

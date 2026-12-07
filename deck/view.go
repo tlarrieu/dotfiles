@@ -401,6 +401,10 @@ func indicators(r *board.Row, fade bool, e egg) string {
 	if r.Threads > 0 {
 		out = append(out, paint(dim, fmt.Sprintf("%s %d", gThread, r.Threads)))
 	}
+	// A stacked pull request's place in its stack (1: on the base branch)
+	if r.Stack != "" {
+		out = append(out, paint(dim, gStack+" "+r.Stack))
+	}
 	if r.Ahead > 0 {
 		out = append(out, paint(yellow, fmt.Sprintf("%s %d", gUnpushed, r.Ahead)))
 	}

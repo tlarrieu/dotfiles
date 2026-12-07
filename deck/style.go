@@ -24,6 +24,7 @@ const (
 	gAuto           = "󰘬"
 	gQueuePos       = ""
 	gThread         = ""
+	gStack          = "󰌨" // md layers: a stacked pull request's place in its stack
 	gComment        = ""
 	gMain           = ""
 	gUnpushed       = "󰄝"

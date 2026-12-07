@@ -247,6 +247,17 @@ github_comments_jq='
   def open_comments: open_comment_nodes | length;
 '
 
+# A pull request's stack (GitHub's stacked pull requests): github_stack_query,
+# the GraphQL selection to put in a PullRequest's fields; github_stack_jq's
+# stack, reading it from such a PullRequest: <position>/<size> (1: on the
+# base branch, as GitHub shows it), - when in none
+# shellcheck disable=SC2034 # for the scripts sourcing this
+github_stack_query='stackEntry { position stack { size } }'
+# shellcheck disable=SC2034,SC2016 # for the scripts sourcing this
+github_stack_jq='
+  def stack: if .stackEntry then "\(.stackEntry.position)/\(.stackEntry.stack.size)" else "-" end;
+'
+
 # Searches pull requests (<query>: as in GitHub's search box), fetching
 # <selection> (a PullRequest's fields) for them, github_search_batch at a
 # time: in one search, a heavy selection (the CI's checks) runs into GitHub's
