@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/key"
@@ -491,9 +492,40 @@ func (a *ask) fit() {
 	room := max(a.input.Width(), 1)
 	rows := 0
 	for _, l := range strings.Split(a.input.Value(), "\n") {
-		rows += max((w(l)+room)/room, 1)
+		rows += wrappedRows(l, room)
 	}
 	a.input.SetHeight(min(max(rows, 1), promptLines))
+}
+
+// wrappedRows: the rows the textarea wraps line over at width, word by
+// word, a word too long for a row broken (as its wrap, unexported, does:
+// a line filling its last row exactly takes one more, for the cursor)
+func wrappedRows(line string, width int) int {
+	rows, row, word, spaces := 1, 0, 0, 0 // row, word: their widths
+	for _, r := range line {
+		if unicode.IsSpace(r) {
+			spaces++
+		} else {
+			word += w(string(r))
+		}
+		switch {
+		case spaces > 0:
+			if row+word+spaces > width {
+				rows++
+				row = 0
+			}
+			row, word, spaces = row+word+spaces, 0, 0
+		case word > 0 && word+w(string(r)) > width:
+			if row > 0 {
+				rows++
+			}
+			row, word = word, 0
+		}
+	}
+	if row+word+spaces >= width {
+		rows++
+	}
+	return rows
 }
 
 func (m *model) confirmKey(msg tea.KeyMsg) tea.Cmd {

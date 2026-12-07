@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -886,5 +888,44 @@ func TestAgentsRelated(t *testing.T) {
 	}
 	if got := labels("sentry:101"); got != "pr:acme/api#4127 linear:INV-12" {
 		t.Errorf("an issue naming its pull request: %q", got)
+	}
+}
+
+// A long prompt, a word longer than the room left on its line (a path):
+// the input as tall as it wraps it, word by word, its end in sight
+func TestLongPromptWraps(t *testing.T) {
+	m, _ := demoModel(t)
+	m.width, m.height = 110, 40
+	pick(t, m, "api")
+	press(m, "s")
+	text := "help me build a tool (similar to /home/tlarrieu/dev/jeancaisse/app/tasks/maintenance/duplicate_and_send_to_jedeclare.rb) to test EDI-REQUEST end to end"
+	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "end to end") {
+		t.Fatalf("its end out of sight (height %d):\n%s", m.ask.input.Height(), v)
+	}
+}
+
+// wrappedRows: as many rows as the textarea wraps a line over, whatever
+// the line (the textarea tells its cursor's line's)
+func TestWrappedRowsAsTextarea(t *testing.T) {
+	words := []string{"a", "to", "test", "EDI-REQUEST", "/home/tlarrieu/dev/jeancaisse/app/tasks/maintenance/duplicate.rb", "é", "日本", " ", "  "}
+	rng := rand.New(rand.NewSource(1))
+	for i := range 2000 {
+		var b strings.Builder
+		for range rng.Intn(30) {
+			b.WriteString(words[rng.Intn(len(words))])
+			if rng.Intn(3) > 0 {
+				b.WriteString(" ")
+			}
+		}
+		width := 5 + rng.Intn(60)
+		in := textarea.New()
+		in.ShowLineNumbers, in.Prompt, in.CharLimit = false, "", 0
+		in.SetWidth(width)
+		in.SetValue(b.String())
+		in.CursorEnd()
+		if got, want := wrappedRows(b.String(), in.Width()), in.LineInfo().Height; got != want {
+			t.Fatalf("#%d %q at %d: %d rows, the textarea %d", i, b.String(), in.Width(), got, want)
+		}
 	}
 }
