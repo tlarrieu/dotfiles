@@ -1549,3 +1549,18 @@ func TestStopOnItsRow(t *testing.T) {
 		t.Error("another row blocked")
 	}
 }
+
+// A ticket's labels and assignee: in the stages' view too, but for me
+func TestTicketLabelsInStages(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "linear:INV-31")
+	for _, l := range strings.Split(ansi.Strip(m.View()), "\n") {
+		if strings.Contains(l, "(INV-31)") || strings.Contains(l, m.selected().Title[:12]) {
+			if !strings.Contains(l, gLabel+" bug") || strings.Contains(l, gAssignee) {
+				t.Fatalf("no labels, or me told: %q", l)
+			}
+			return
+		}
+	}
+	t.Fatal("its row not shown")
+}
