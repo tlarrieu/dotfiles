@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -297,36 +298,65 @@ func focusPage(url string) bool {
 	return err == nil && strings.Contains(string(out), "true")
 }
 
-// watch calls reload whenever something changes in dirs (the trackers'
-// caches, the agents' states; a burst of changes: once, as it settles),
-// and every half minute all the same (agents whose process died, my main
-// checkout's branch)
-func watch(dirs []string, every time.Duration, reload func()) {
+// watch calls reload with the sources whose dirs changed (dirs: by
+// source; a burst of changes: once, as it settles, settleQuiet after the
+// last, settleMost after the first at most: agents at work write on and on),
+// and every so often all the same with those of every (agents whose
+// process died, my main checkout's branch)
+func watch(dirs map[string]string, every time.Duration, everySources []string, reload func(sources []string)) {
 	w, err := fsnotify.NewWatcher()
 	var events <-chan fsnotify.Event
 	var errs <-chan error
 	if err == nil {
-		for _, dir := range dirs {
+		for dir := range dirs {
 			_ = w.Add(dir) // missing: nothing to watch there yet
 		}
 		events, errs = w.Events, w.Errors
 	}
+	changed := map[string]bool{}
+	var first time.Time
 	settle := time.NewTimer(time.Hour)
 	settle.Stop()
+	mark := func(sources ...string) {
+		if len(changed) == 0 {
+			first = time.Now()
+		}
+		for _, s := range sources {
+			changed[s] = true
+		}
+		settle.Reset(max(min(settleQuiet, settleMost-time.Since(first)), 0))
+	}
 	tick := time.NewTicker(every)
 	for {
 		select {
-		case <-events:
-			settle.Reset(200 * time.Millisecond)
-		case <-errs: // overflow: a reload catches up
-			settle.Reset(200 * time.Millisecond)
+		case e := <-events:
+			mark(dirs[filepath.Dir(e.Name)])
+		case <-errs: // overflow: a reload of all catches up
+			for _, s := range dirs {
+				mark(s)
+			}
 		case <-settle.C:
-			reload()
+			var sources []string
+			for s := range changed {
+				if s != "" {
+					sources = append(sources, s)
+				}
+			}
+			sort.Strings(sources)
+			clear(changed)
+			reload(sources)
 		case <-tick.C:
-			reload()
+			reload(everySources)
 		}
 	}
 }
+
+// How long watch lets a burst of changes settle: since the last change,
+// since the first at most
+const (
+	settleQuiet = 50 * time.Millisecond
+	settleMost  = 250 * time.Millisecond
+)
 
 // watchSettings tells p once the settings file changed (written over, or
 // renamed into place as editors do: its directory watched), as it settles
@@ -353,10 +383,15 @@ func watchSettings(p *tea.Program) {
 	}
 }
 
-// watchBoard sends p new rows as they change
-func watchBoard(p *tea.Program) {
-	watch(append(source.StateDirs(), source.AgentsDir()), 30*time.Second, func() {
-		rows, st := board.Load()
+// watchBoard sends p new rows as they change, reading again only the
+// sources that did (l: as loaded first)
+func watchBoard(p *tea.Program, l *board.Loader) {
+	dirs := map[string]string{source.AgentsDir(): "agents"}
+	for _, t := range source.Trackers {
+		dirs[source.StateDir(t.Script)] = t.Script
+	}
+	watch(dirs, 30*time.Second, []string{"agents", "main"}, func(sources []string) {
+		rows, st := l.Load(append(sources, "main")...) // (its branch may have moved with them)
 		p.Send(boardMsg{rows, st})
 	})
 }

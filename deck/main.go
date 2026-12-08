@@ -36,10 +36,11 @@ func main() {
 	flag.Parse()
 
 	var m *model
+	loader := new(board.Loader)
 	if *demo {
 		m = newDemo(*filter)
 	} else {
-		rows, st := board.Load()
+		rows, st := loader.Load()
 		m = newModel(rows, st, *filter)
 		m.unspawned = m.readUnspawned()
 		m.listsDir = listsDir()
@@ -92,7 +93,7 @@ func main() {
 	if !*demo {
 		// local-work's cache lags: refreshed behind us, for the next look
 		_, _ = spawn(nil, "local-work")
-		go watchBoard(p)
+		go watchBoard(p, loader)
 		go watchSettings(p)
 	}
 	if _, err := p.Run(); err != nil {

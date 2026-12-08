@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -26,124 +27,167 @@ type Status struct {
 	Spaces []Space
 }
 
-// Load reads every input, side by side (the trackers' caches, agent-list,
-// the agents' files and worktrees, my main checkout), then builds the rows
-func Load() ([]*Row, Status) {
-	in, st := Gather()
-	spaces, rows := Spaces(in.Projects, in.Tickets)
-	st.Spaces = spaces
-	return append(Build(in), rows...), st
+// Sources: what Load reads, each on its own: the trackers' caches (see
+// source.Trackers, by script), the agents (agent-list, their files, titles
+// and worktrees), my main checkout (and the projects' short names)
+var Sources = []string{"merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues",
+	"linear-projects", "agents", "main"}
+
+// Loader: the inputs as last read, each source's, and how reading it went:
+// a reload reads again only the sources said to have changed
+type Loader struct {
+	mu    sync.Mutex
+	in    Inputs
+	reads map[string]read
 }
 
-func Gather() (Inputs, Status) {
-	in := Inputs{Now: time.Now()}
-	var st Status
+// read: how reading a source went: its exit (0, 1 stale, 2 misconfigured,
+// else failed, see source.Run), its complaint (2's)
+type read struct {
+	code      int
+	complaint string
+}
+
+// Load reads every input, side by side, then builds the rows
+func Load() ([]*Row, Status) { return new(Loader).Load() }
+
+// Load reads the sources given again (none: all of them), side by side,
+// the others as last read, then builds the rows
+func (l *Loader) Load(sources ...string) ([]*Row, Status) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.reads == nil {
+		l.reads, sources = map[string]read{}, nil
+	}
+	if len(sources) == 0 {
+		sources = Sources
+	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	tracker := func(script string, into *[]source.Record, args ...string) {
-		out, code := source.Run(script, args...)
+	for _, name := range sources {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r := readSource(name, &l.in, &mu)
+			mu.Lock()
+			l.reads[name] = r
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	l.in.Now = time.Now()
+	st := l.status()
+	spaces, rows := Spaces(l.in.Projects, l.in.Tickets)
+	st.Spaces = spaces
+	return append(Build(l.in), rows...), st
+}
+
+// readSource reads source name into in (its own fields, under mu)
+func readSource(name string, in *Inputs, mu *sync.Mutex) read {
+	set := func(f func()) {
 		mu.Lock()
 		defer mu.Unlock()
-		switch code {
-		case 0:
-		case 1:
-			st.Stale = true
-		case 2:
-			st.Unwatched = strings.TrimPrefix(strings.TrimSpace(string(out)), script+": ")
-		default:
-			st.Failed = script
-		}
-		*into = source.Parse(out)
+		f()
 	}
-	run := func(script string, into *[]source.Record, args ...string) {
-		defer wg.Done()
-		tracker(script, into, args...)
-	}
-	wg.Add(8)
-	// The projects' view's: as Linear's tickets, unreachable or signed out
-	// said there (see linear-issues)
-	go func() {
-		defer wg.Done()
-		out, code := source.Run("linear-projects", "--cached")
-		mu.Lock()
-		defer mu.Unlock()
-		switch code {
-		case 0, 1:
-			in.Projects = source.Parse(out)
-		case 2:
-		default:
-			st.Failed = "linear-projects"
+	switch name {
+	case "agents": // agent-list, then at once its agents' files, titles and worktrees
+		out, code := source.Run("agent-list")
+		r := read{code: code}
+		if code == 2 {
+			r.complaint, out = string(out), nil
 		}
-	}()
-	go run("merge-queue", &in.Mine, "--cached")
-	go run("review-queue", &in.Reviews, "--cached")
-	go run("local-work", &in.Work, "--cached")
-	// The agents, then at once (not waiting for the trackers) their files,
-	// titles and worktrees
-	go func() {
-		defer wg.Done()
-		tracker("agent-list", &in.Agents)
-		in.AgentFiles = map[string]source.Record{}
+		agents := source.Parse(out)
+		files := map[string]source.Record{}
 		var sessions, roots []string
-		for _, a := range in.Agents {
+		for _, a := range agents {
 			s := a.Get("session")
 			f := source.ReadAgent(s)
-			in.AgentFiles[s] = f
+			files[s] = f
 			sessions = append(sessions, s)
 			if root := f.Get("root"); root != "-" {
 				roots = append(roots, root)
 			}
 		}
 		var both sync.WaitGroup
+		var names map[string]string
+		var trees map[string]Worktree
 		both.Add(2)
-		go func() { defer both.Done(); in.Titles = titles(sessions) }()
-		go func() { defer both.Done(); in.Worktrees = worktrees(roots) }()
+		go func() { defer both.Done(); names = titles(sessions) }()
+		go func() { defer both.Done(); trees = worktrees(roots) }()
 		both.Wait()
-	}()
-	// Sentry's: no view followed, no section (sentry-issues complains on
-	// its own); unreachable, said apart from GitHub
-	// Linear's: as Sentry's, but signed out: said (a sign-in away)
-	go func() {
-		defer wg.Done()
-		out, code := source.Run("linear-issues", "--cached")
-		mu.Lock()
-		defer mu.Unlock()
-		switch code {
-		case 0:
-			in.Tickets = source.Parse(out)
-		case 1:
-			in.Tickets, st.LinearStale = source.Parse(out), true
-		case 2:
-			st.LinearOut = strings.TrimPrefix(strings.TrimSpace(string(out)), "linear-issues: ")
-		default:
-			st.Failed = "linear-issues"
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		out, code := source.Run("sentry-issues", "--cached")
-		mu.Lock()
-		defer mu.Unlock()
-		switch code {
-		case 0:
-			in.Issues = source.Parse(out)
-		case 1:
-			in.Issues, st.SentryStale = source.Parse(out), true
-		case 2:
-		default:
-			st.Failed = "sentry-issues"
-		}
-	}()
-	go func() {
-		defer wg.Done()
+		set(func() { in.Agents, in.AgentFiles, in.Titles, in.Worktrees = agents, files, names, trees })
+		return r
+	case "main":
 		main, branch, repo := mainCheckout()
-		mu.Lock()
-		in.MainCheckout, in.MainBranch, in.MainRepo = main, branch, repo
-		mu.Unlock()
-	}()
-	in.ShortNames = shortNames()
-	wg.Wait()
-	return in, st
+		names := shortNames()
+		set(func() { in.MainCheckout, in.MainBranch, in.MainRepo, in.ShortNames = main, branch, repo, names })
+		return read{}
+	}
+	out, code := source.Cached(name)
+	r := read{code: code}
+	if code == 2 {
+		r.complaint, out = string(out), nil
+	}
+	recs := source.Parse(out)
+	set(func() {
+		switch name {
+		case "merge-queue":
+			in.Mine = recs
+		case "review-queue":
+			in.Reviews = recs
+		case "local-work":
+			in.Work = recs
+		case "sentry-issues":
+			in.Issues = recs
+		case "linear-issues":
+			in.Tickets = recs
+		case "linear-projects":
+			in.Projects = recs
+		}
+	})
+	return r
+}
+
+// status: how the sources' last reads went. GitHub's trackers (and
+// agent-list): unreachable, its last known state; no repositories to watch,
+// their complaint. Sentry's: no view followed, no section (sentry-issues
+// complains on its own); unreachable, said apart from GitHub. Linear's: as
+// Sentry's, but signed out: said (a sign-in away); the projects' view's, as
+// Linear's tickets (said there). A source that couldn't run at all: the
+// first one's name
+func (l *Loader) status() Status {
+	var st Status
+	for _, name := range Sources {
+		r := l.reads[name]
+		switch name {
+		case "merge-queue", "review-queue", "local-work", "agents":
+			script := map[string]string{"agents": "agent-list"}[name]
+			if script == "" {
+				script = name
+			}
+			switch r.code {
+			case 0:
+			case 1:
+				st.Stale = true
+			case 2:
+				st.Unwatched = strings.TrimPrefix(strings.TrimSpace(r.complaint), script+": ")
+			default:
+				st.Failed = cmp.Or(st.Failed, script)
+			}
+			continue
+		case "sentry-issues":
+			st.SentryStale = st.SentryStale || r.code == 1
+		case "linear-issues":
+			st.LinearStale = r.code == 1
+			if r.code == 2 {
+				st.LinearOut = strings.TrimPrefix(strings.TrimSpace(r.complaint), "linear-issues: ")
+			}
+		}
+		if r.code > 2 || r.code < 0 {
+			st.Failed = cmp.Or(st.Failed, name)
+		}
+	}
+	return st
 }
 
 func git(dir string, args ...string) string {

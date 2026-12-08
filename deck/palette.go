@@ -80,5 +80,5 @@ func init() { loadPalette().apply() }
 // (coloriage relinks theme.json; the terminal's 16 colors switch by
 // themselves)
 func watchPalette(p *tea.Program) {
-	watch([]string{themeDir()}, time.Hour, func() { p.Send(loadPalette()) })
+	watch(map[string]string{themeDir(): "theme"}, time.Hour, nil, func([]string) { p.Send(loadPalette()) })
 }

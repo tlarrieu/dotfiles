@@ -1,6 +1,6 @@
-// Package source reads what the shell side writes: the GitHub trackers'
-// records (merge-queue, review-queue, local-work), agent-list's, and the
-// agents' state files. Formats: scripts/lib/records.sh, scripts/lib/agents.sh
+// Package source reads what the shell side writes: the trackers' records
+// (merge-queue, review-queue, local-work, sentry-issues, linear-issues,
+// linear-projects), agent-list's, and the agents' state files. Formats: scripts/lib/records.sh, scripts/lib/agents.sh
 package source
 
 import (
@@ -160,19 +160,71 @@ func SettingsFile() string {
 	return filepath.Join(config, "deck", "settings.json")
 }
 
+// Trackers: the trackers whose caches deck reads, their state directory
+// (under $XDG_STATE_HOME) and cache file, as the scripts keep them
+var Trackers = []struct{ Script, Dir, File string }{
+	{"merge-queue", "github/merge-queue", "queue.tsv"},
+	{"review-queue", "github/reviews", "queue.tsv"},
+	{"local-work", "github/local-work", "work.tsv"},
+	{"sentry-issues", "sentry/issues", "issues.tsv"},
+	{"linear-issues", "linear/issues", "issues.tsv"},
+	{"linear-projects", "linear/projects", "projects.tsv"},
+}
+
+func stateHome() string {
+	if state := os.Getenv("XDG_STATE_HOME"); state != "" {
+		return state
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".local", "state")
+}
+
+// StateDir: tracker script's cache directory ("": not a tracker's)
+func StateDir(script string) string {
+	for _, t := range Trackers {
+		if t.Script == script {
+			return filepath.Join(stateHome(), t.Dir)
+		}
+	}
+	return ""
+}
+
 // StateDirs are the trackers' cache directories: a change there means new
 // records to show
 func StateDirs() []string {
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		home, _ := os.UserHomeDir()
-		state = filepath.Join(home, ".local", "state")
-	}
 	var dirs []string
-	for _, t := range []string{"merge-queue", "reviews", "local-work"} {
-		dirs = append(dirs, filepath.Join(state, "github", t))
+	for _, t := range Trackers {
+		dirs = append(dirs, filepath.Join(stateHome(), t.Dir))
 	}
-	return append(dirs, filepath.Join(state, "sentry", "issues"), // sentry-issues
-		filepath.Join(state, "linear", "issues"),   // linear-issues
-		filepath.Join(state, "linear", "projects")) // linear-projects
+	return dirs
 }
+
+// Cached: what `<script> --cached` prints and how it exits (see Run), read
+// here, no shell started: its cache (1: stale, its last refresh failed);
+// misconfigured: why, exiting 2 (see github_cached in scripts/lib/github.sh).
+// local-work's, not computed yet: from local-work, which computes it
+func Cached(script string) ([]byte, int) {
+	for _, t := range Trackers {
+		if t.Script != script {
+			continue
+		}
+		dir := filepath.Join(stateHome(), t.Dir)
+		data, err := os.ReadFile(filepath.Join(dir, t.File))
+		if script == "local-work" { // (never stale nor misconfigured)
+			if err != nil {
+				return Run(script, "--cached")
+			}
+			return data, 0
+		}
+		if why, _ := os.ReadFile(filepath.Join(dir, ".misconfigured")); len(why) > 0 {
+			return why, 2
+		}
+		if fileExists(filepath.Join(dir, ".stale")) {
+			return data, 1
+		}
+		return data, 0
+	}
+	return Run(script, "--cached")
+}
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
