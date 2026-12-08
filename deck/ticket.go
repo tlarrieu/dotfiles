@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -38,7 +39,7 @@ type ticketDetail struct {
 	fetched
 }
 
-type relation struct{ ID, Title string }
+type relation struct{ ID string }
 
 // ticketFresh: how long a ticket's details hold, while shown
 const ticketFresh = 2 * time.Minute
@@ -66,7 +67,7 @@ func (m *model) fetchTicket(r *board.Row) tea.Cmd {
 	return func() tea.Msg {
 		out, err := sh("linear_issue", id)
 		if err != nil {
-			return ticketMsg{id: id, err: "Could not fetch it from Linear: " + firstLine(or(out, err.Error()))}
+			return ticketMsg{id: id, err: "Could not fetch it from Linear: " + firstLine(cmp.Or(out, err.Error()))}
 		}
 		var d ticketDetail
 		if err := json.Unmarshal([]byte(out), &d); err != nil {
@@ -121,6 +122,11 @@ const (
 	ticketCommentRows = 6
 )
 
+// val, lab: a fact's spans (see ticketTab, issueTab): a value plain, what
+// it is dimmed
+func val(s string) span { return span{s, plain()} }
+func lab(s string) span { return span{s, dim} }
+
 // ticketTab: what the ticket is about, first: its state, priority, whose
 // team and project; when due, how big, since when, what it blocks and what
 // blocks it, the pull requests attached. Then its title, its description,
@@ -129,8 +135,6 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	t := r.Ticket
 	var out []string
 	fact := func(parts ...span) { out = append(out, mdWrap(parts, width, "", "")...) }
-	val := func(s string) span { return span{s, plain()} }
-	lab := func(s string) span { return span{s, dim} }
 	sep := dim.Render("  ·  ")
 
 	var head []string
@@ -245,7 +249,7 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 			comments = comments[len(comments)-ticketComments:]
 		}
 		for _, c := range comments {
-			out = append(out, "", cyan.Render(or(c.Author.Name, "someone"))+"  "+dim.Render(ago(c.CreatedAt, now)))
+			out = append(out, "", cyan.Render(cmp.Or(c.Author.Name, "someone"))+"  "+dim.Render(ago(c.CreatedAt, now)))
 			body := markdown(c.Body, width-2, plain())
 			if len(body) > ticketCommentRows {
 				body = append(body[:ticketCommentRows], dim.Render("…"))
@@ -296,7 +300,7 @@ func ticketContext(r *board.Row, d *ticketDetail) string {
 	t := r.Ticket
 	var b strings.Builder
 	fmt.Fprintf(&b, "You work on the Linear ticket %s (%s): %s.\n", t.ID, r.URL, t.Title)
-	fmt.Fprintf(&b, "State %s, priority %s, team %s", t.State, faces[r.Review].word, or(t.Team, "?"))
+	fmt.Fprintf(&b, "State %s, priority %s, team %s", t.State, faces[r.Review].word, cmp.Or(t.Team, "?"))
 	if t.Project != "" {
 		fmt.Fprintf(&b, ", project %s", t.Project)
 	}
@@ -309,7 +313,7 @@ func ticketContext(r *board.Row, d *ticketDetail) string {
 			fmt.Fprintf(&b, "Its description:\n%s\n", desc)
 		}
 		for _, c := range d.Comments {
-			fmt.Fprintf(&b, "A comment by %s (%s):\n%s\n", or(c.Author.Name, "someone"), c.CreatedAt.Format(time.RFC3339), c.Body)
+			fmt.Fprintf(&b, "A comment by %s (%s):\n%s\n", cmp.Or(c.Author.Name, "someone"), c.CreatedAt.Format(time.RFC3339), c.Body)
 		}
 	} else {
 		b.WriteString("Read it in full on Linear (its description, its comments): what is above is all deck knew.\n")
@@ -332,8 +336,11 @@ func (m *model) spawnOnTicket(r *board.Row, prompt string) tea.Cmd {
 }
 
 // mainClone: the main clone dir is a worktree of (dir itself: a clone)
-func (m *model) mainClone(dir string) string {
-	if common, err := m.sh("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil && common != "" {
+func (m *model) mainClone(dir string) string { return mainCloneOf(m.sh, dir) }
+
+// mainCloneOf: mainClone, asking git through sh (off the loop)
+func mainCloneOf(sh func(string, ...string) (string, error), dir string) string {
+	if common, err := sh("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil && common != "" {
 		return filepath.Dir(common)
 	}
 	return dir
@@ -342,7 +349,7 @@ func (m *model) mainClone(dir string) string {
 // spawnFresh: an agent for r (what: as the notes name it), on its first
 // prompt, env added (AGENT_PR, AGENT_CONTEXT): in its own worktree of the
 // clone home, at its default branch as on origin now (fetched first, see
-// git_fresh_default). Not deck's one job at a time (see work): its egg
+// git_fresh_default). Not deck's one job at a time (see workOn): its egg
 // tells it's on its way, other keys keep working meanwhile
 func (m *model) spawnFresh(r *board.Row, home, what, prompt string, env ...string) tea.Cmd {
 	m.spawnFor(r)
@@ -385,10 +392,11 @@ func (m *model) gotSpawn(msg spawnMsg) {
 	m.say("%s", msg.note)
 }
 
-// lockClone: one fetch at a time in a clone (git locks its refs: two at
-// once, one fails), returning its unlock
+// clones: a lock each, by clone dir (see lockClone)
 var clones sync.Map
 
+// lockClone: one fetch at a time in a clone (git locks its refs: two at
+// once, one fails), returning its unlock
 func lockClone(dir string) func() {
 	mu, _ := clones.LoadOrStore(dir, &sync.Mutex{})
 	mu.(*sync.Mutex).Lock()

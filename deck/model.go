@@ -56,7 +56,7 @@ type model struct {
 	// The projects' view's changes saved, shown on their rows until
 	// linear-projects lists them (see setRows): by row key
 	edits map[string]func(*board.Row)
-	// Each team's lists (labels, members), as Linear tells them, and when
+	// Each team's lists (states, labels, members), as Linear tells them, and when
 	// (see spaces.go); kept in listsDir too ("": not kept, as in tests)
 	lists    map[string]teamList
 	listsDir string
@@ -135,13 +135,6 @@ type (
 )
 
 // or: s, else fallback when s is empty
-func or(s, fallback string) string {
-	if s == "" {
-		return fallback
-	}
-	return s
-}
-
 func itoa(n int) string        { return strconv.Itoa(n) }
 func lower(s string) string    { return strings.ToLower(s) }
 func dirExists(d string) bool  { st, err := os.Stat(d); return err == nil && st.IsDir() }
@@ -582,9 +575,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// About a row (see workOn): it refreshed alone, still held, else
 		// released. Its edit shown already (a ticket saved): done, released,
 		// the trackers catching up unseen, the edit held until they have
-		if msg.key == "" {
-			return m, nil
-		}
 		if msg.failed || len(msg.rerun) == 0 {
 			m.release(msg.key)
 			return m, nil

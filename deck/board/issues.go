@@ -1,6 +1,7 @@
 package board
 
 import (
+	"cmp"
 	"path/filepath"
 	"strings"
 	"time"
@@ -82,7 +83,7 @@ func (b *builder) issue(rec source.Record, parent *Row) {
 	}
 	key := IssueKey(is.ID)
 	r := &Row{Key: key, Group: Errors, Stage: StIssue, Project: is.Short, Title: IssueTitle(is), Author: is.Short,
-		CI: strings.ToUpper(is.Level), Review: strings.ToUpper(or(is.Substatus, "ongoing")),
+		CI: strings.ToUpper(is.Level), Review: strings.ToUpper(cmp.Or(is.Substatus, "ongoing")),
 		Since: epoch(rec.Get("last")), URL: rec.Get("url"), Issue: is}
 	if b.in.MainCheckout != "" && strings.EqualFold(filepath.Base(b.in.MainRepo), is.Project) {
 		r.Home = b.in.MainCheckout
@@ -99,7 +100,7 @@ func (b *builder) issue(rec source.Record, parent *Row) {
 			r.NeedsMe = needsMe(b.best[key])
 		}
 	}
-	tagged(r, ":sentry", ":"+is.Level, ifs(is.Substatus != "", ":"+is.Substatus), ifs(r.Session != "", ":agent"),
+	Tag(r, ":sentry", ":"+is.Level, ifs(is.Substatus != "", ":"+is.Substatus), ifs(r.Session != "", ":agent"),
 		is.Culprit, is.File, label)
 	b.add(r, parent)
 	if len(places) > 0 {

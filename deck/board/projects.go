@@ -15,8 +15,8 @@ type Space struct {
 	ID   string
 	Team bool   // a team's board, else a project
 	Name string // the project's, the team's
-	// A project's status (In Progress), its page; a team's: its key
-	State, URL string
+	// A project's status (In Progress); a team's: its key
+	State string
 }
 
 // typeRank: a ticket's state type, in the order the projects' view shows
@@ -41,7 +41,7 @@ func Spaces(recs []source.Record) ([]Space, []*Row) {
 			if s.Team {
 				s.State = dash(rec.Get("team"))
 			} else {
-				s.State, s.URL = dash(rec.Get("state")), dash(rec.Get("url"))
+				s.State = dash(rec.Get("state"))
 			}
 			at[s.Key] = len(spaces)
 			spaces = append(spaces, s)
@@ -54,7 +54,7 @@ func Spaces(recs []source.Record) ([]Space, []*Row) {
 				Ticket: t, Space: rec.Get("space")}
 			r.Faded = t.Assignee != "" && t.Assignee != "me" || t.Closed() // someone else's, or closed
 			r.Italic = t.Unassigned
-			tagged(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
+			Tag(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
 				t.Assignee, t.Team, t.Project, strings.Join(t.Labels, " "))
 			tickets = append(tickets, r)
 		}

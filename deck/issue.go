@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -63,7 +64,7 @@ func (m *model) fetchIssue(r *board.Row) tea.Cmd {
 	return func() tea.Msg {
 		out, err := sh("sentry_issue_event", id)
 		if err != nil {
-			return issueMsg{id: id, err: "Could not fetch its latest event from Sentry: " + firstLine(or(out, err.Error()))}
+			return issueMsg{id: id, err: "Could not fetch its latest event from Sentry: " + firstLine(cmp.Or(out, err.Error()))}
 		}
 		var ev issueEvent
 		if err := json.Unmarshal([]byte(out), &ev); err != nil {
@@ -111,7 +112,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 
 	sep := dim.Render("  ·  ")
 	var head []string
-	for _, name := range []string{strings.ToUpper(is.Level), strings.ToUpper(or(is.Substatus, "ongoing"))} {
+	for _, name := range []string{strings.ToUpper(is.Level), strings.ToUpper(cmp.Or(is.Substatus, "ongoing"))} {
 		if f, ok := faces[name]; ok {
 			head = append(head, f.style.Render(f.glyph+" ")+" "+f.style.Render(f.word))
 		}
@@ -137,8 +138,6 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 
 	// How often, since when, where: the values plain, what they are dimmed
 	fact := func(parts ...span) { out = append(out, mdWrap(parts, width, "", "")...) }
-	val := func(s string) span { return span{s, plain()} }
-	lab := func(s string) span { return span{s, dim} }
 	users := []span{lab("no user")}
 	if is.Users > 0 {
 		users = []span{val(itoa(is.Users)), lab(" " + map[bool]string{true: "user", false: "users"}[is.Users == 1])}
@@ -192,7 +191,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	if i := strings.LastIndex(name, "::"); i >= 0 {
 		name, module = name[i+2:], name[:i]
 	}
-	say(bold, or(name, "Unknown error"))
+	say(bold, cmp.Or(name, "Unknown error"))
 	if module != "" {
 		out = append(out, dim.Render(cutLeft(module, width)))
 	}
@@ -341,7 +340,7 @@ func issueContext(r *board.Row, ev *issueEvent) string {
 	}
 	b.WriteString(".\n")
 	if is.File != "" {
-		fmt.Fprintf(&b, "It is raised in %s (%s).", is.File, or(is.Func, "?"))
+		fmt.Fprintf(&b, "It is raised in %s (%s).", is.File, cmp.Or(is.Func, "?"))
 	}
 	if is.Culprit != "" {
 		fmt.Fprintf(&b, " Its culprit: %s.", is.Culprit)
@@ -357,11 +356,11 @@ func issueContext(r *board.Row, ev *issueEvent) string {
 		assignee = "no one"
 	}
 	fmt.Fprintf(&b, "\nLevel %s, %s, priority %s, %s; %d events (%d in the last 24 hours), %d users; first seen %s, last seen %s; assigned to %s.\n",
-		is.Level, or(is.Substatus, "ongoing"), or(is.Priority, "unset"), handled,
+		is.Level, cmp.Or(is.Substatus, "ongoing"), cmp.Or(is.Priority, "unset"), handled,
 		is.Events, is.Day, is.Users, is.First.UTC().Format(time.RFC3339), r.Since.UTC().Format(time.RFC3339), assignee)
 	if ev != nil && len(ev.Exceptions) > 0 {
 		if rel := ev.Tags.Release; rel != "" {
-			fmt.Fprintf(&b, "Its latest event: release %s, %s environment.\n", rel, or(ev.Tags.Environment, "unknown"))
+			fmt.Fprintf(&b, "Its latest event: release %s, %s environment.\n", rel, cmp.Or(ev.Tags.Environment, "unknown"))
 		}
 		b.WriteString("Its frames in the code, innermost first:\n")
 		for _, f := range ev.Exceptions[0].Frames[:min(len(ev.Exceptions[0].Frames), 10)] {
@@ -386,5 +385,5 @@ func investigation(is *board.Issue, url string) string {
 		"Read its events on Sentry, then find its cause in the code. Tell me what happens and since when "+
 		"(a release, a pull request), whether it is my squad's to fix (else whose, by the code's owners), "+
 		"and how you would fix it. Change nothing before I agree.",
-		is.Short, url, board.IssueTitle(is), where, or(is.Culprit, "no culprit"))
+		is.Short, url, board.IssueTitle(is), where, cmp.Or(is.Culprit, "no culprit"))
 }

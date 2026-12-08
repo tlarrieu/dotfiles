@@ -4,10 +4,12 @@
 // review, addPlaces), and what needs me (needsMe). In sections: first,
 // Plan: my Linear tickets no work is on yet (see tickets.go), then Errors:
 // the Sentry issues followed (see issues.go), the two shown as one, the
-// inbox; then Build (Mine), Iterate, Review, Deploy. By section, see order
+// inbox; then Mine, Iterate, Review, Shipping. By section, see order. The
+// projects' view's rows apart, in Projects (see projects.go)
 package board
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -52,16 +54,6 @@ const (
 // Shipping ones go to Deploy: needing nothing from me, but for a merge
 // queue failing them
 func (s Stage) Shipping() bool { return s >= StQueued }
-
-type Push struct {
-	Clone, Branch, Upstream string
-	Commits                 int
-}
-
-// Local: a branch's local copy, to pull into: its clone, where it's
-// checked out (- nowhere), its upstream (yes, none or gone: see
-// local-work)
-type Local struct{ Clone, Branch, Worktree, Upstream string }
 
 // Merge: what the merge queue can do with one of my pull requests. Queue is
 // out (ready to join it), page (not ready: its page's merge box) or in
@@ -118,9 +110,8 @@ type Row struct {
 	Dir           string // Enter's terminal
 	At            string // agent-pr --in
 	Home          string // where a new agent starts, without a pull request
-	Push          *Push
+	Unpushed      bool   // its branch has commits GitHub hasn't
 	Space         string // the projects' view's: the space it's in (see Space.Key)
-	Local         *Local // its branch's local copy (gu pulls into it), else nil
 	Merge         *Merge
 	Issue         *Issue  // a Sentry issue's (see issues.go)
 	Ticket        *Ticket // a Linear ticket's (see tickets.go)
@@ -191,7 +182,7 @@ func (b *builder) agentOn(pr string, r *Row) string {
 	return b.best[pr]
 }
 
-// agent_wants: which agent's state a pull request's row shows, of those on it
+// wants: which agent's state a pull request's row shows, of those on it
 var wants = map[string]int{"attention": 4, "done": 3, "running": 2, "monitoring": 2, "idle": 1}
 
 type builder struct {
@@ -295,7 +286,7 @@ func (b *builder) findLocalWork() {
 		case in.MainBranch != "" && w.worktree == in.MainCheckout && w.branch != in.MainBranch:
 			w.worktree, w.agent = "-", "-"
 		case in.MainBranch != "" && strings.EqualFold(w.repo, in.MainRepo) && w.branch == in.MainBranch:
-			w.worktree, w.agent = in.MainCheckout, or(mainAgent, "-")
+			w.worktree, w.agent = in.MainCheckout, cmp.Or(mainAgent, "-")
 		}
 		pr := ""
 		if w.branch != "-" {
@@ -320,7 +311,7 @@ func (b *builder) findLocalWork() {
 	// Not in local-work's cache (a branch just created): my main checkout
 	// all the same, for the pull request it's the head branch of
 	if pr := headOf[in.MainRepo+"#"+in.MainBranch]; in.MainBranch != "" && pr != "" && !placed[in.MainCheckout] {
-		b.headsAt[pr] = work{in.MainRepo, in.MainCheckout, in.MainBranch, in.MainCheckout, "-", 0, 0, or(mainAgent, "-"), "-"}
+		b.headsAt[pr] = work{in.MainRepo, in.MainCheckout, in.MainBranch, in.MainCheckout, "-", 0, 0, cmp.Or(mainAgent, "-"), "-"}
 		placed[in.MainCheckout] = true
 		placed[mainAgent] = mainAgent != ""
 	}
@@ -337,7 +328,7 @@ func (b *builder) findLocalWork() {
 			continue
 		}
 		repo, _, _ := strings.Cut(pr, "#")
-		w := work{repo, filepath.Dir(wt.Common), or(wt.Branch, "-"), root, "-", 0, 0, s, "-"}
+		w := work{repo, filepath.Dir(wt.Common), cmp.Or(wt.Branch, "-"), root, "-", 0, 0, s, "-"}
 		if _, held := b.headsAt[pr]; wt.Branch != "" && wt.Branch == branchOf[pr] && !held {
 			b.headsAt[pr] = w
 		} else {
@@ -416,7 +407,7 @@ func (b *builder) localName(w work) string {
 	return b.shortName(filepath.Base(w.clone))
 }
 
-// needs_me: never while an agent works on it, always when one waits on me,
+// needsMe: never while an agent works on it, always when one waits on me,
 // else when there's a reason
 func needsMe(agent string, reasons ...string) bool {
 	switch agent {
@@ -449,7 +440,9 @@ func (b *builder) add(r *Row, under *Row) {
 	b.unitOf = append(b.unitOf, unit)
 }
 
-func tagged(r *Row, tags ...string) {
+// Tag sets what the filter matches on r: its shown text, the tags given
+// ("": none), and those its group and needing me make (:todo, :mine, …)
+func Tag(r *Row, tags ...string) {
 	var t []string
 	for _, tag := range tags {
 		if tag != "" {
@@ -480,7 +473,7 @@ func (b *builder) agent(a source.Record) {
 	main := b.onMain(home)
 	// In my main checkout: the branch it's on first
 	if main {
-		branch := or(b.in.Worktrees[home].Branch, "detached HEAD")
+		branch := cmp.Or(b.in.Worktrees[home].Branch, "detached HEAD")
 		if title != "" {
 			title = branch + " · " + title
 		} else {
@@ -488,7 +481,7 @@ func (b *builder) agent(a source.Record) {
 		}
 	}
 	r := &Row{Key: "agent:" + s, Group: Mine, Stage: StAgent, Project: b.shortName(a.Get("project")),
-		Title: or(title, "new session"), Agent: state, Main: main, Pinned: main,
+		Title: cmp.Or(title, "new session"), Agent: state, Main: main, Pinned: main,
 		Session: s, Dir: home, Home: home, Branch: b.in.Worktrees[home].Branch}
 	if state == "running" || state == "monitoring" {
 		r.Since, r.Seconds = epoch(a.Get("since")), true
@@ -497,7 +490,7 @@ func (b *builder) agent(a source.Record) {
 		r.URL = "https://github.com/" + repo + "/pull/" + n
 	}
 	r.NeedsMe = needsMe(state)
-	tagged(r, ":agent")
+	Tag(r, ":agent")
 	b.add(r, nil)
 }
 
@@ -625,10 +618,7 @@ func (b *builder) mine(rec source.Record) {
 			r.Dir, r.At = h.worktree, h.worktree
 		}
 		r.Home = h.clone
-		r.Local = &Local{h.clone, h.branch, h.worktree, h.upstream}
-		if h.ahead > 0 && stage != StDeploying && stage != StDeployed {
-			r.Push = &Push{h.clone, h.branch, h.upstream, h.ahead}
-		}
+		r.Unpushed = h.ahead > 0 && stage != StDeploying && stage != StDeployed
 		r.Author = branchTicket(h.branch) // where a review's author shows
 		r.Main = b.onMain(r.Dir)
 		r.Pinned = r.Main
@@ -654,15 +644,15 @@ func (b *builder) mine(rec source.Record) {
 	// Auto-merging, approved, nothing in its way nor to push: it'll join the
 	// queue on its own, its checks done
 	if stage == StAuto && rec.Get("review") == "APPROVED" && rec.Get("team_approved") != "no" &&
-		rec.Get("teams") != "no" && len(reasons) == 0 && r.Push == nil {
+		rec.Get("teams") != "no" && len(reasons) == 0 && !r.Unpushed {
 		r.Group = Shipping
 	}
 	tag := ":open"
 	if stage == StQueued || stage == StDeploying || stage == StDeployed {
 		tag = ":" + kind
 	}
-	tagged(r, tag, ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"), ifs(held || len(b.places[pr]) > 0, ":local"),
-		ifs(r.Push != nil, ":unpushed"), "#"+number, h.branch)
+	Tag(r, tag, ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"), ifs(held || len(b.places[pr]) > 0, ":local"),
+		ifs(r.Unpushed, ":unpushed"), "#"+number, h.branch)
 	b.add(r, nil)
 	b.addPlaces(r, pr)
 	b.addIssues(r, pr)
@@ -680,13 +670,6 @@ func ifs(ok bool, s string) string {
 		return s
 	}
 	return ""
-}
-
-func or(s, fallback string) string {
-	if s == "" {
-		return fallback
-	}
-	return s
 }
 
 func workTitle(w work, child bool) string {
@@ -716,12 +699,7 @@ func (b *builder) workRow(w work, parent *Row) *Row {
 		r.Main = b.onMain(w.worktree)
 		r.Pinned = r.Main
 	}
-	if w.branch != "-" {
-		r.Local = &Local{w.clone, w.branch, w.worktree, w.upstream}
-	}
-	if w.branch != "-" && w.ahead > 0 {
-		r.Push = &Push{w.clone, w.branch, w.upstream, w.ahead}
-	}
+	r.Unpushed = w.branch != "-" && w.ahead > 0
 	r.NeedsMe = needsMe(state, ifs(w.ahead > 0, "unpushed"), ifs(w.changes > 0 && w.agent == "-", "changes"))
 	return r
 }
@@ -748,7 +726,7 @@ func (b *builder) addPlaces(parent *Row, pr string) {
 		r.Child, r.Parent, r.Group, r.Stage = true, parent, parent.Group, parent.Stage
 		r.URL, r.QueueURL, r.Task, r.Merge, r.Number = parent.URL, parent.QueueURL, parent.Task, parent.Merge, 0
 		r.At = r.Dir
-		tagged(r, ":local", ifs(r.Push != nil, ":unpushed"), ifs(r.Agent != "", ":agent"), parent.Search)
+		Tag(r, ":local", ifs(r.Unpushed, ":unpushed"), ifs(r.Agent != "", ":agent"), parent.Search)
 		r.Search = strings.ReplaceAll(r.Search, ":todo", "")
 		if r.NeedsMe {
 			r.Search += " :todo"
@@ -768,7 +746,7 @@ func (b *builder) local(w work) {
 		r.URL = "https://github.com/" + w.repo + "/compare/" + urlPath(w.branch) + "?expand=1"
 		r.Review = "NO_PR"
 	}
-	tagged(r, ":local", ifs(r.Push != nil, ":unpushed"), ifs(r.Agent != "", ":agent"), w.branch)
+	Tag(r, ":local", ifs(r.Unpushed, ":unpushed"), ifs(r.Agent != "", ":agent"), w.branch)
 	b.add(r, nil)
 }
 
@@ -827,14 +805,14 @@ func (b *builder) review(rec source.Record) {
 	b.places[pr] = places
 	agent := b.agentOn(pr, r)
 	r.NeedsMe = needsMe(agent, ifs(!team && green, "requested"))
-	tagged(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"),
+	Tag(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"),
 		ifs(len(places) > 0, ":local"), "#"+number)
 	b.add(r, nil)
 	b.addPlaces(r, pr)
 	b.addIssues(r, pr)
 }
 
-// order: by section (Plan, Errors, Build, Iterate, Review, Deploy). Within a
+// order: by section (Plan, Errors, Mine, Iterate, Review, Shipping). Within a
 // section, by unit (a row and its children): not shipping before shipping
 // (by stage), Plan's by project (see PlanProject), my main checkout's
 // first, then those needing me, then the rest, each by stage

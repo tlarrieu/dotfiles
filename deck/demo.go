@@ -54,13 +54,12 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Title: "Round invoice totals half to even", Author: "tl/inv-12", CI: "FAILURE", CIRunning: true, Review: "APPROVED", Add: 180, Del: 42,
 			Since: ago(3 * time.Hour), Threads: 1, Comments: 2, Agent: "running", Session: "2", Tended: true, Main: true, Pinned: true,
 			NeedsMe: true, Task: "fix", Merge: &board.Merge{Queue: "out", CI: "FAILURE", Review: "APPROVED", State: "CHECKS_FAILING",
-				Threads: 1, Comments: 2, Teams: "yes"}, Local: &board.Local{Clone: "/c/api", Branch: "tl/inv-12", Worktree: "/c/api", Upstream: "yes"}}),
+				Threads: 1, Comments: 2, Teams: "yes"}}),
 		{Key: "place:1", Group: board.Iterate, Stage: board.StOpen, Child: true, Project: "api-4",
 			Title: "detached HEAD", Agent: "idle", Since: ago(time.Hour), Faded: true},
 		{Key: "local:1", Group: board.Mine, Stage: board.StLocal, Project: "web", Title: "dark-mode-toggle",
 			Review: "NO_PR", Ahead: 3, Changed: 5, Since: ago(10 * time.Minute), NeedsMe: true, Home: "/c/web",
-			Push:  &board.Push{Clone: "/c/web", Branch: "dark-mode-toggle", Upstream: "none", Commits: 3},
-			Local: &board.Local{Clone: "/c/web", Branch: "dark-mode-toggle", Worktree: "/c/web", Upstream: "none"}},
+			Unpushed: true},
 		pr(&board.Row{Group: board.Iterate, Stage: board.StAuto, Repo: "acme/web", Number: 981,
 			Title: "Show the deploy banner only to admins", CI: "SUCCESS", Review: "REVIEW_REQUIRED", Add: 12, Del: 3,
 			Since: ago(26 * time.Hour), Auto: true, PlainSize: true, Faded: true, Task: "fix"}),
@@ -111,11 +110,18 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			PRs: map[string]string{"acme/api#4127": "OPEN"}},
 			ago(3*time.Hour), false),
 	}
+	// Tagged as board tags real ones (roughly)
+	tag := func(yes bool, t string) string {
+		if yes {
+			return t
+		}
+		return ""
+	}
 	for _, r := range rows {
-		r.Search = lower(r.Label() + " " + r.Repo + " " + r.Title + " " + r.Author + " " + r.Project + " " +
-			map[board.Group]string{board.Mine: ":mine", board.Iterate: ":mine", board.Review: ":review", board.Shipping: ":mine :shipping",
-				board.Errors: ":sentry"}[r.Group] +
-			map[bool]string{true: " :todo"}[r.NeedsMe])
+		board.Tag(r, tag(r.Group == board.Review, ":review"), tag(r.Group == board.Errors, ":sentry"),
+			tag(r.Ticket != nil, ":linear"), tag(r.Agent != "", ":agent"), tag(r.Unpushed, ":unpushed"),
+			tag(r.Stack != "", ":stacked"), tag(r.Home != "" || r.Child, ":local"),
+			tag(r.Number != 0 && (r.Stage == board.StOpen || r.Stage == board.StAuto), ":open"))
 	}
 	details := map[string]*detail{
 		"pr:acme/api#4127": {
@@ -295,7 +301,7 @@ func demoTickets(now time.Time) map[string]*ticketDetail {
 	urgent := &ticketDetail{fetched: fetched{static: true}}
 	urgent.Issue.Description = "Issuing a credit note for more than the invoice left raises `Money::RoundingError`.\n\n" +
 		"- reproduce it on a draft invoice\n- clamp the total, or refuse the note with a clear message"
-	urgent.Issue.Relations.BlockedBy = []relation{{"INV-30", "Credit notes: a total of their own"}}
+	urgent.Issue.Relations.BlockedBy = []relation{{"INV-30"}}
 	urgent.Comments = append(urgent.Comments, struct {
 		Author    struct{ Name string }
 		Body      string

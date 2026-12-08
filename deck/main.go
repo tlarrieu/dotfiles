@@ -1,8 +1,8 @@
 // deck: my agents, local work and pull requests (mine, and those waiting
 // on my review), the Sentry issues I follow and my Linear tickets, live.
 // Its rows come from the trackers (merge-queue, review-queue, local-work,
-// sentry-issues, linear-issues) and
-// agent-list, and reload as their caches change (see board and watch)
+// sentry-issues, linear-issues, linear-projects) and agent-list, and reload
+// as their caches change (see board and watch)
 //
 // Usage: deck [--filter <words>] [--agents | --projects] [--demo]
 //

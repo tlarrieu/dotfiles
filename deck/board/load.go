@@ -23,8 +23,7 @@ type Status struct {
 	Failed      string // a source that couldn't run at all
 	// The projects' view's sections (see Spaces), linear-projects'; their
 	// tickets in the rows (in Projects)
-	Spaces      []Space
-	SpacesStale bool // Linear unreachable: the last known
+	Spaces []Space
 }
 
 // Load reads every input, side by side (the trackers' caches, agent-list,
@@ -70,7 +69,7 @@ func Gather() (Inputs, Status) {
 		defer mu.Unlock()
 		switch code {
 		case 0, 1:
-			in.Projects, st.SpacesStale = source.Parse(out), code == 1
+			in.Projects = source.Parse(out)
 		case 2:
 		default:
 			st.Failed = "linear-projects"

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -306,7 +307,7 @@ func mdInline(s string, st lipgloss.Style) []span {
 			}
 		case c == '!' && strings.HasPrefix(rest, "!["):
 			if alt, _, n := mdLink(rest[1:]); n > 0 {
-				emit(span{"[" + or(alt, "image") + "]", dim.Inherit(st)})
+				emit(span{"[" + cmp.Or(alt, "image") + "]", dim.Inherit(st)})
 				i += 1 + n
 				continue
 			}

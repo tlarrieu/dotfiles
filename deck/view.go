@@ -488,17 +488,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		return s.Render(t)
 	}
 	// A face: its glyph, drawn over two cells (see indicators)
-	face := func(name string, tint string) string {
-		f, ok := faces[name]
-		if !ok {
-			return "  "
-		}
-		s := f.style
-		if t, ok := tints[tint]; ok {
-			s = t
-		}
-		return paint(s, f.glyph+" ")
-	}
+	face := func(name, tint string) string { return paintFace(paint, name, tint) }
 
 	// Filled on the selected row, else empty (cyan on rows a reload just
 	// changed)
@@ -644,15 +634,12 @@ func sectionOf(g board.Group) board.Group {
 // issues', else its tickets' project (see board.PlanProject)
 func subsectionOf(r *board.Row) sub {
 	if r.Group == board.Errors {
-		return sub{name: "Sentry", glyph: gLevel, sentry: true}
+		return sub{name: "Sentry", glyph: gLevel}
 	}
 	return sub{name: board.PlanProject(r), glyph: gProject}
 }
 
-type sub struct {
-	name, glyph string
-	sentry      bool // (apart from a project of that name)
-}
+type sub struct{ name, glyph string }
 
 // agentStates: in the order the header counts them (see agentBreakdown),
 // and the agents' view lists them in a section (see agentRank): what needs
@@ -783,12 +770,18 @@ func (m *model) followed(r *board.Row) bool {
 	return false
 }
 
-// top: the row r's unit heads (r, under none)
-func top(r *board.Row) *board.Row {
-	for r.Child && r.Parent != nil {
-		r = r.Parent
+// paintFace: face name's glyph, as paint paints it, in tint's style when
+// one is given (see tints), else its own; two blanks: no such face
+func paintFace(paint func(lipgloss.Style, string) string, name, tint string) string {
+	f, ok := faces[name]
+	if !ok {
+		return "  "
 	}
-	return r
+	s := f.style
+	if t, ok := tints[tint]; ok {
+		s = t
+	}
+	return paint(s, f.glyph+" ")
 }
 
 // relatedLine: a row related's (see related), as a child row, faded: its
@@ -796,17 +789,7 @@ func top(r *board.Row) *board.Row {
 // a ticket's state and priority), its number or id, its title
 func (m *model) relatedLine(r *board.Row, last bool, c columns, width int) string {
 	paint := func(s lipgloss.Style, t string) string { return s.Faint(true).Render(t) }
-	face := func(name, tint string) string {
-		f, ok := faces[name]
-		if !ok {
-			return "  "
-		}
-		s := f.style
-		if t, ok := tints[tint]; ok {
-			s = t
-		}
-		return paint(s, f.glyph+" ")
-	}
+	face := func(name, tint string) string { return paintFace(paint, name, tint) }
 	id := r.Label()
 	switch {
 	case r.Issue != nil:

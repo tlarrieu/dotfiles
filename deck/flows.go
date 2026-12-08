@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,9 +19,10 @@ import (
 	"deck/source"
 )
 
-// The keys asking something first: m (the merge queue), s (prompt an
-// agent). Their dialogs live here, in the window: a
-// confirmation (confirm), a prompt with the skills it can call (ask)
+// The keys asking something first: m (the merge queue), x (close an
+// agent), s (prompt an agent), S (a new agent, its project picked). Their
+// dialogs live here, in the window: a confirmation (confirm), a prompt
+// with the skills it can call (ask)
 
 // A confirmation: y confirms, n (esc, q) cancels; Enter does nothing
 type confirm struct {
@@ -138,8 +140,8 @@ func (m *model) merge(r *board.Row) tea.Cmd {
 	case r.Merge.Queue == "out":
 		g := r.Merge
 		return m.workOn(r, func() tea.Msg {
-			out, _ := m.sh("queue_concerns", or(g.CI, "-"), or(g.Review, "-"), or(g.State, "-"), itoa(g.Threads),
-				itoa(g.Comments), r.Repo, itoa(r.Number), or(g.Teams, "-"))
+			out, _ := m.sh("queue_concerns", cmp.Or(g.CI, "-"), cmp.Or(g.Review, "-"), cmp.Or(g.State, "-"), itoa(g.Threads),
+				itoa(g.Comments), r.Repo, itoa(r.Number), cmp.Or(g.Teams, "-"))
 			var concerns []string
 			for _, l := range strings.Split(out, "\n") {
 				if strings.TrimSpace(l) != "" {
@@ -247,7 +249,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 		switch {
 		case p.session != "":
 			if busy, err := sh("agent_free", p.session); err != nil {
-				p.busy = or(busy, "gone")
+				p.busy = cmp.Or(busy, "gone")
 			}
 			if p.dir = source.ReadAgent(p.session).Get("root"); !dirExists(p.dir) {
 				p.dir = ""
@@ -261,10 +263,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 			}
 		case r.Dir != "" && dirExists(r.Dir):
 		case r.Home != "":
-			p.dir = r.Home
-			if common, err := sh("git", "-C", r.Home, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil {
-				p.dir = filepath.Dir(common)
-			}
+			p.dir = mainCloneOf(sh, r.Home)
 		}
 		return p
 	}
@@ -454,7 +453,6 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		m.ask = nil
 		return nil
 	case "ctrl+v": // an image, else text (see pasteImage)
-		a := m.ask
 		return func() tea.Msg { return askMsg{a, pasteImage()} }
 	// The skills, while listed; else the prompt's lines
 	case "down", "ctrl+n":

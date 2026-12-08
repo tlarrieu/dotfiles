@@ -210,7 +210,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 		}
 	}
 	// Its state's name plain (Todo's: not :todo, needing me), its type a tag
-	tagged(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(t.Unassigned, ":unassigned"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
+	Tag(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(t.Unassigned, ":unassigned"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
 	at := len(b.rows)
 	var under *Row
 	if parent >= 0 {

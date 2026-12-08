@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -147,7 +148,7 @@ func (m *model) fetchDetails() tea.Cmd {
 	return func() tea.Msg {
 		out, err := sh("github_pr_details", args...)
 		if err != nil {
-			return detailMsg{key: key, err: "Could not fetch it from GitHub: " + firstLine(or(out, err.Error()))}
+			return detailMsg{key: key, err: "Could not fetch it from GitHub: " + firstLine(cmp.Or(out, err.Error()))}
 		}
 		d, err := parseDetails([]byte(out), now)
 		if err != nil {

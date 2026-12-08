@@ -475,10 +475,6 @@ func TestHeadInTwoClones(t *testing.T) {
 	if len(rows) != 2 || !rows[1].Child || rows[1].Dir != "/c/api2" {
 		t.Errorf("rows: %v", got)
 	}
-	// Its head's local copy, to pull into (gu)
-	if l := rows[0].Local; l == nil || *l != (Local{"/c/api", "feat", "/c/api", "origin/feat"}) {
-		t.Errorf("local copy: %+v", l)
-	}
 }
 
 // An agent started on a ticket, at work on the head branch of the pull

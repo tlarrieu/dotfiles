@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -43,14 +44,14 @@ func loadPalette() palette {
 	if err != nil || json.Unmarshal(data, &theme) != nil || theme.Accent == "" {
 		return p
 	}
-	soft := lipgloss.Color(or(theme.Band, theme.Accent))
+	soft := lipgloss.Color(cmp.Or(theme.Band, theme.Accent))
 	p.accent = lipgloss.NewStyle().Foreground(lipgloss.Color(theme.Accent))
 	// The band's title in the accent
 	p.band = lipgloss.NewStyle().Background(soft).Foreground(lipgloss.Color(theme.Accent))
 	p.bandCap = lipgloss.NewStyle().Foreground(soft)
 	// The prompt's: a theme from before it, a twentieth of the foreground
 	// into the background (as coloriage's dimmed one, near enough)
-	if c := or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)); c != "" {
+	if c := cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)); c != "" {
 		p.prompt = lipgloss.NewStyle().Background(lipgloss.Color(c))
 	}
 	return p

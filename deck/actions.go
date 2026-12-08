@@ -43,7 +43,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		switch {
 		case r.URL != "":
 			return m.browse(r.URL, r.URL)
-		case r.Push != nil:
+		case r.Unpushed:
 			m.say("Not on GitHub yet: push it first")
 		default:
 			m.say("Nothing on GitHub there")
@@ -185,10 +185,9 @@ func (m *model) agentOn(key string) bool {
 	return false
 }
 
-// browse: the browser window already showing page, else one opened at
-// url (page, or a spot of it)
-// browse: page's window focused, else url opened (off the loop: focusing
-// asks awesome, it may take a moment)
+// browse: the browser window already showing page focused, else one
+// opened at url (page, or a spot of it); off the loop: focusing asks
+// awesome, it may take a moment
 func (m *model) browse(page, url string) tea.Cmd {
 	focus, act := m.focus, m.act
 	return func() tea.Msg {
