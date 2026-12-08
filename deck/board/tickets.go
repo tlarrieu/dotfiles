@@ -13,7 +13,7 @@ import (
 // fields there; or one a pull request listed names, whoever's: linked,
 // under it only): what its row and its Ticket tab tell
 type Ticket struct {
-	ID, Title   string // ID: TAXCO-123
+	ID, Title   string // ID: API-123
 	State, Type string // its state's name (In Review), its type: triage, backlog, unstarted, started (closed, in the projects' view: completed, canceled, duplicate)
 	Priority    int    // 0 none, 1 urgent, 2 high, 3 medium, 4 low
 	Estimate    string
@@ -62,7 +62,7 @@ func (t *Ticket) Shipped() bool {
 func TicketKey(id string) string { return "linear:" + id }
 
 // ticketMention: a ticket's id, as branches and titles name them
-// (tl/taxco-529/…, [TAXCO-466] …, SUP-11395: …)
+// (tl/api-529/…, [API-466] …, OPS-1395: …)
 var ticketMention = regexp.MustCompile(`(?i)\b([a-z][a-z0-9]*-[0-9]+)\b`)
 
 // Which rows a ticket goes under first: my pull requests open, then my

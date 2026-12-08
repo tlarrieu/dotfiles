@@ -8,7 +8,7 @@
 # updated first.
 # Usage: linear-issues [--cached]  (--cached: print the cache, skip Linear)
 # Output: tab separated records under a header naming their fields (see
-#   lib/records.sh and "header" below): updated (epoch), id (TAXCO-123),
+#   lib/records.sh and "header" below): updated (epoch), id (API-123),
 #   title, state (its name), type (triage, backlog, unstarted, started),
 #   priority (0 none, 1 urgent, 2 high, 3 medium, 4 low), estimate, due
 #   (YYYY-MM-DD), url, team, project, parent (its id), labels (comma

@@ -501,8 +501,8 @@ func (b *builder) agent(a source.Record) {
 	b.add(r, nil)
 }
 
-// branch_ticket: a branch up to its ticket's segment (tl/taxco-529/map-… →
-// tl/taxco-529), else as it is
+// branch_ticket: a branch up to its ticket's segment (tl/api-529/map-… →
+// tl/api-529), else as it is
 var ticket = regexp.MustCompile(`^[A-Za-z]+-[0-9]+$`)
 
 func branchTicket(branch string) string {

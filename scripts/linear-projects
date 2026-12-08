@@ -16,7 +16,7 @@
 #            key), space (team:<id>)
 #   ticket   an open ticket (or one closed lately), in the space of the first of those it's in
 #            (its project's, else its team's board): updated (epoch), id
-#            (TAXCO-123), title, state, type (triage, backlog, unstarted,
+#            (API-123), title, state, type (triage, backlog, unstarted,
 #            started, completed, canceled, duplicate), priority (0 none, 1 urgent, 2 high, 3 medium, 4 low),
 #            estimate, due (YYYY-MM-DD), url, team (its name), project (its
 #            name), space, parent (its id), labels (comma separated),
