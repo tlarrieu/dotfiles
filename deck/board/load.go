@@ -77,7 +77,7 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 	wg.Wait()
 	l.in.Now = time.Now()
 	st := l.status()
-	spaces, rows := Spaces(l.in.Projects, l.in.Tickets)
+	spaces, rows := Spaces(l.in.Projects, l.in.Tickets, PinnedSpaces())
 	st.Spaces = spaces
 	return append(Build(l.in), rows...), st
 }
@@ -220,6 +220,21 @@ func mainCheckout() (dir, branch, repo string) {
 		repo = m[1]
 	}
 	return dir, branch, repo
+}
+
+// PinnedSpaces: the Linear spaces pinned (their names: projects', teams'), as deck's
+// linear.pinned setting lists them: what I focus on, first in the
+// projects' view (see Spaces)
+func PinnedSpaces() []string {
+	data, err := os.ReadFile(source.SettingsFile())
+	if err != nil {
+		return nil
+	}
+	var settings struct{ Linear struct{ Pinned []string } }
+	if json.Unmarshal(data, &settings) != nil {
+		return nil
+	}
+	return settings.Linear.Pinned
 }
 
 // Projects' short names: those deck's agents.projects setting gives (in

@@ -1,6 +1,7 @@
 package board
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"testing"
@@ -547,7 +548,7 @@ func TestSpaces(t *testing.T) {
 		tab("ticket", "10", "A-8", "Done", "Done", "completed", "4", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me")),
 		// linear-issues': A-3's sub-issues and pull requests
 		records(ticketHeader, tab("200", "A-3", "High", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "E-invoicing", "-", "Bug,Backend",
-			"-", "no", "o/api#7:OPEN", "1/2", "me")))
+			"-", "no", "o/api#7:OPEN", "1/2", "me")), nil)
 	if len(spaces) != 2 || spaces[0].Key != "project:p1" || spaces[0].Team || !spaces[1].Team || spaces[1].Name != "Invoicing" {
 		t.Fatalf("spaces: %+v", spaces)
 	}
@@ -649,5 +650,47 @@ func TestTicketsAttached(t *testing.T) {
 	}
 	if !x2.Blink || x3.Blink {
 		t.Errorf("blinking: %v (all done), %v (a sub-issue to go)", x2.Blink, x3.Blink)
+	}
+}
+
+// The spaces holding the most open tickets of mine first (closed ones and
+// others' not counted), as many: as listed; pinned ones before all
+func TestSpacesByMine(t *testing.T) {
+	spaces, rows := Spaces(records(spaceHeader,
+		tab("project", "-", "p1", "Few of mine", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "-"),
+		tab("project", "-", "p2", "Most of mine", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "-"),
+		tab("project", "-", "p3", "None", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "-"),
+		tab("ticket", "1", "A-1", "Mine", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "me"),
+		tab("ticket", "2", "A-2", "Done, mine", "Done", "completed", "2", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "me"),
+		tab("ticket", "3", "A-3", "Done, mine", "Done", "completed", "2", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "me"),
+		tab("ticket", "4", "A-4", "Mine", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "me"),
+		tab("ticket", "5", "A-5", "Mine", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "me"),
+		tab("ticket", "6", "A-6", "Someone's", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "Alice Martin"),
+		tab("ticket", "7", "A-7", "Someone's", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "Alice Martin"),
+		tab("ticket", "8", "A-8", "Someone's", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "Alice Martin")), nil, nil)
+	var names []string
+	for _, s := range spaces {
+		names = append(names, s.Name)
+	}
+	if got := strings.Join(names, ", "); got != "Most of mine, Few of mine, None" {
+		t.Errorf("spaces: %s", got)
+	}
+	// Pinned (any case): first, in their order, whatever's mine there
+	spaces, _ = Spaces(records(spaceHeader,
+		tab("project", "-", "p1", "Few of mine", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "-"),
+		tab("project", "-", "p2", "Most of mine", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "-"),
+		tab("project", "-", "p3", "None", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "-"),
+		tab("ticket", "4", "A-4", "Mine", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "me")),
+		nil, []string{"none", "Few of mine", "Gone since"})
+	names = nil
+	for _, s := range spaces {
+		names = append(names, fmt.Sprintf("%s %v", s.Name, s.Pinned))
+	}
+	if got := strings.Join(names, ", "); got != "None true, Few of mine true, Most of mine false" {
+		t.Errorf("pinned: %s", got)
+	}
+	if got := keys(rows); !strings.Contains(" "+strings.Join(strings.Fields(got)[:2], " ")+" ", " space:A-4 ") ||
+		!strings.Contains(strings.Join(strings.Fields(got)[:2], " "), "space:A-5") {
+		t.Errorf("rows not in their space's order: %s", got)
 	}
 }

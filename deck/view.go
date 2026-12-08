@@ -312,7 +312,7 @@ var keyGroups = []struct {
 		{"f", "agent: fix, review, investigate"}, {"s", "prompt an agent"},
 		{"m", "enqueue, dequeue"}, {"M", "open the merge queue in the browser"}, {"x", "close its agent"}}},
 	{"Linear", [][2]string{{"gs", "status"}, {"gp", "priority"}, {"ga", "assign"}, {"gl", "labels"},
-		{"gm", "project"}}},
+		{"gm", "project"}, {"gP", "pin projects"}}},
 	{"Sentry", [][2]string{{"gs", "resolve, archive"}, {"ga", "assign"}}},
 	{"General", [][2]string{{"S", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q", "quit"}}},
 }
@@ -643,6 +643,9 @@ func (m *model) sections() []section {
 			if s.Team {
 				glyph = gTeam
 			}
+			if s.Pinned { // (see linear.pinned, gP)
+				glyph = gPinned
+			}
 			out = append(out, section{s.Key, glyph, s.Name})
 		}
 		return out
@@ -669,12 +672,19 @@ func sectionOf(g board.Group) board.Group {
 }
 
 // subsectionOf: the inbox's subsection a row heads there: Sentry, its
-// issues', else its tickets' project (see board.PlanProject)
-func subsectionOf(r *board.Row) sub {
+// issues', else its tickets' project (see board.PlanProject), gPinned
+// pinned (see gP)
+func (m *model) subsectionOf(r *board.Row) sub {
 	if r.Group == board.Errors {
 		return sub{name: "Sentry", glyph: gLevel}
 	}
-	return sub{name: board.PlanProject(r), glyph: gProject}
+	name := board.PlanProject(r)
+	for _, s := range m.status.Spaces {
+		if s.Pinned && !s.Team && s.Name == name {
+			return sub{name: name, glyph: gPinned}
+		}
+	}
+	return sub{name: name, glyph: gProject}
 }
 
 type sub struct{ name, glyph string }
@@ -899,7 +909,7 @@ func (m *model) viewList(width int) string {
 		if inbox {
 			for _, r := range m.visible {
 				if sectionOf(r.Group) == board.Plan && !r.Child && !closedTicket(r) {
-					counts[subsectionOf(r)]++
+					counts[m.subsectionOf(r)]++
 				}
 			}
 		}
@@ -908,7 +918,7 @@ func (m *model) viewList(width int) string {
 				continue
 			}
 			if inbox && !r.Child {
-				if p := subsectionOf(r); !started || p != at {
+				if p := m.subsectionOf(r); !started || p != at {
 					if started {
 						lines = append(lines, "")
 					}

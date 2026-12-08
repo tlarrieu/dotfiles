@@ -1,6 +1,7 @@
 package board
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -16,7 +17,8 @@ type Space struct {
 	Team bool   // a team's board, else a project
 	Name string // the project's, the team's
 	// A project's status (In Progress); a team's: its key
-	State string
+	State  string
+	Pinned bool // what I focus on: first (see Spaces)
 }
 
 // typeRank: a ticket's state type, in the order the projects' view shows
@@ -26,13 +28,14 @@ var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlo
 	"completed": 4, "canceled": 5, "duplicate": 5}
 
 // Spaces: linear-projects' records as the projects' view shows them: its
-// spaces, in order, and their tickets' rows (in Projects): by space, then
+// spaces (pinned ones first, as pinned lists their names, any case; then
+// those with the most open tickets of mine), and their tickets' rows (in Projects): by space, then
 // under way first, then by priority (none last), the latest updated
 // first; a sub-issue under its parent when both are in the same space.
 // Someone else's faded, closed ones too, no one's in italics; none needing me.
 // Their sub-issues and pull requests as linear-issues' records (known)
 // tell them, for those it lists (linear-projects doesn't ask)
-func Spaces(recs, known []source.Record) ([]Space, []*Row) {
+func Spaces(recs, known []source.Record, pinned []string) ([]Space, []*Row) {
 	byID := map[string]source.Record{}
 	for _, rec := range known {
 		byID[rec.Get("id")] = rec
@@ -67,6 +70,10 @@ func Spaces(recs, known []source.Record) ([]Space, []*Row) {
 				t.Assignee, t.Team, t.Project, strings.Join(t.Labels, " "))
 			tickets = append(tickets, r)
 		}
+	}
+	spaces = OrderSpaces(spaces, tickets, pinned)
+	for i, s := range spaces {
+		at[s.Key] = i
 	}
 	prio := func(p int) int {
 		if p == 0 {
@@ -114,6 +121,41 @@ func Spaces(recs, known []source.Record) ([]Space, []*Row) {
 		walk(r)
 	}
 	return spaces, out
+}
+
+// OrderSpaces: spaces pinned first (as pinned names them, any case, in its
+// order; marked so), then those holding the most open tickets of mine
+// among tickets (as many: as they were)
+func OrderSpaces(spaces []Space, tickets []*Row, pinned []string) []Space {
+	spaces = slices.Clone(spaces)
+	pin := map[string]int{}
+	for i, name := range pinned {
+		if _, ok := pin[strings.ToLower(name)]; !ok {
+			pin[strings.ToLower(name)] = i
+		}
+	}
+	rank := func(s Space) int {
+		if i, ok := pin[strings.ToLower(s.Name)]; ok {
+			return i
+		}
+		return len(pinned)
+	}
+	for i := range spaces {
+		spaces[i].Pinned = rank(spaces[i]) < len(pinned)
+	}
+	mine := map[string]int{}
+	for _, r := range tickets {
+		if r.Ticket != nil && r.Ticket.Assignee == "me" && !r.Ticket.Closed() {
+			mine[r.Space]++
+		}
+	}
+	sort.SliceStable(spaces, func(i, j int) bool {
+		if x, y := rank(spaces[i]), rank(spaces[j]); x != y {
+			return x < y
+		}
+		return mine[spaces[i].Key] > mine[spaces[j].Key]
+	})
+	return spaces
 }
 
 // under: whether p is under r already (by their parents' ids): a cycle,

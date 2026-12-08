@@ -40,6 +40,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gMerged", gMerged, 0xF419},
 		{"gUnassigned", gUnassigned, 0xF0B55},
 		{"gArchive", gArchive, 0xF003C},
+		{"gPinned", gPinned, 0xEBA0},
 		{"gPullRequest", gPullRequest, 0xF407},
 		{"gPullClosed", gPullClosed, 0xF4DC},
 		{"gDeploying", gDeploying, 0xF14DE},

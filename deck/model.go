@@ -92,6 +92,10 @@ type model struct {
 	// spawning)
 	spawns map[string]time.Time
 
+	// When deck wrote the settings last (see pinSpaces): the change seen
+	// then its own, nothing to refresh
+	ownSettings time.Time
+
 	// What runs outside (see actions.go): a script, detached; a shell
 	// library's function; the trackers; a browser window jumped to. Tests
 	// stub them
@@ -533,6 +537,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		forgetRenders()
 	case settingsMsg:
+		if time.Since(m.ownSettings) < 2*time.Second { // deck's own (see pinSpaces): applied already
+			return m, nil
+		}
 		return m, m.refreshAll()
 	case refreshedMsg:
 		m.refreshing = false
@@ -690,7 +697,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	// g, then a second key: gg the first row; on a ticket (any view), gs
 	// its status, gp its priority, ga its assignee, gl its labels, gm its
 	// project (see spaces.go); on a Sentry issue, ga its assignee, gs its
-	// status (see sentry.go). Another: nothing
+	// status (see sentry.go); anywhere, gP the projects pinned (pins.go). Another: nothing
 	// z, then a second key: zz the cursor's line centered (as vim's)
 	// y, then a second key: yy the row's page copied (o opens it)
 	if m.chord == "y" {
@@ -715,6 +722,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		switch {
 		case k == "g":
 			m.move(0)
+		case k == "P": // wherever, whatever the row
+			return m.pinSpaces()
 		case r == nil || m.busyOn(r):
 		case r.Ticket != nil && edits[k] != nil:
 			return edits[k](r)
