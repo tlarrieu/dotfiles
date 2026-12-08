@@ -1116,12 +1116,12 @@ func TestLinkTree(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, frame)
 		}
 	}
-	if strings.Contains(frame, gLinkTee+" 󰪡") {
+	if strings.Contains(frame, gLinkTee+" "+gTicketReview) {
 		t.Errorf("INV-12, the last under #4127, on a tee:\n%s", frame)
 	}
 	press(m, " ")
 	frame = ansi.Strip(m.View())
-	for _, want := range []string{gLinkTee + " 󰅙  󰔓  #4127", gLinkLast + " 󰪡  󰢾  INV-12"} {
+	for _, want := range []string{gLinkTee + " 󰅙  󰔓  #4127", gLinkLast + " " + gTicketReview + "  󰢾  INV-12"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("agents' view: no %q in:\n%s", want, frame)
 		}

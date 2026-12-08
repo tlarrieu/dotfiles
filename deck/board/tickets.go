@@ -168,7 +168,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	}
 	places := b.places[key]
 	worked := parent >= 0 && !sub // under the work naming it
-	idle := t.Type == "started" && TicketFace(t) != "TICKET_REVIEW" && !worked && len(places) == 0
+	idle := t.Type == "started" && TicketFace(t) == "TICKET_STARTED" && !worked && len(places) == 0
 	places, _ = b.fold(r, places)
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
@@ -230,11 +230,16 @@ func ticketOf(rec source.Record) *Ticket {
 	return t
 }
 
-// TicketFace: the face of a ticket's state: its type, a state in review
-// apart (a started one, to Linear)
+// TicketFace: the face of a ticket's state: its type, those in review and
+// on hold apart (started ones, to Linear)
 func TicketFace(t *Ticket) string {
-	if t.Type == "started" && strings.Contains(strings.ToLower(t.State), "review") {
-		return "TICKET_REVIEW"
+	if t.Type == "started" {
+		switch state := strings.ToLower(t.State); {
+		case strings.Contains(state, "review"):
+			return "TICKET_REVIEW"
+		case strings.Contains(state, "hold"):
+			return "TICKET_HOLD"
+		}
 	}
 	return "TICKET_" + strings.ToUpper(t.Type)
 }
