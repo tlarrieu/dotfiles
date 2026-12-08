@@ -140,7 +140,7 @@ func itoa(n int) string        { return strconv.Itoa(n) }
 func lower(s string) string    { return strings.ToLower(s) }
 func dirExists(d string) bool  { st, err := os.Stat(d); return err == nil && st.IsDir() }
 func clock() tea.Cmd           { return tea.Tick(time.Second, func(t time.Time) tea.Msg { return clockMsg(t) }) }
-func (m *model) Init() tea.Cmd { return tea.Batch(clock(), m.warmLists()) }
+func (m *model) Init() tea.Cmd { return tea.Batch(clock(), m.warmLists(false)) }
 
 func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	f := textinput.New()
@@ -327,7 +327,8 @@ func (m *model) refreshAll() tea.Cmd {
 	}
 	m.refreshing = true
 	m.staleDetails()
-	return tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues", "linear-projects"), m.fetchDetails())
+	return tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues", "linear-projects"), m.fetchDetails(),
+		m.warmLists(true)) // (the teams' lists too: no tracker's)
 }
 
 func (m *model) startSpinner() tea.Cmd {

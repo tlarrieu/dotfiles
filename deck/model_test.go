@@ -1489,7 +1489,7 @@ func TestProjectsNotRefreshed(t *testing.T) {
 }
 
 // At start: each team's lists (labels, members) read behind, unless kept
-// and holding
+// and holding; on r, all of them
 func TestWarmLists(t *testing.T) {
 	dir := t.TempDir()
 	m, s := demoModel(t)
@@ -1508,6 +1508,13 @@ func TestWarmLists(t *testing.T) {
 	drain(m, m.Init())
 	if len(s.called) != 0 {
 		t.Errorf("read again, kept: %q", s.called)
+	}
+	// r: read again all the same, kept or not (a team's members changed)
+	s.replies["linear_members"] = "u1\tTom Me\tyes\nu2\tBob\t-\n"
+	drain(m, m.refreshAll())
+	members, _ = os.ReadFile(filepath.Join(dir, "members", "Invoicing"))
+	if !strings.Contains(strings.Join(s.called, ","), "linear_members Invoicing") || !strings.Contains(string(members), "Bob") {
+		t.Errorf("r: not read again: %q %q", s.called, members)
 	}
 }
 

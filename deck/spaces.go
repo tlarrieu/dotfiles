@@ -289,8 +289,8 @@ func (m *model) labels(r *board.Row) tea.Cmd {
 
 // warmLists: at start, the lists of each team listed (its board, its
 // tickets') read behind, those kept not holding (none kept: none read, as
-// with --demo)
-func (m *model) warmLists() tea.Cmd {
+// with --demo); all of them (all: r, a team's members changing, say)
+func (m *model) warmLists(all bool) tea.Cmd {
 	if m.listsDir == "" {
 		return nil
 	}
@@ -308,7 +308,7 @@ func (m *model) warmLists() tea.Cmd {
 	var cmds []tea.Cmd
 	for team := range teams {
 		for kind := range listFns {
-			if _, fresh := m.cachedList(kind, team); !fresh {
+			if _, fresh := m.cachedList(kind, team); all || !fresh {
 				cmds = append(cmds, func() tea.Msg {
 					lines, err := m.readList(kind, team)
 					if err != nil {
