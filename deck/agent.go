@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -196,9 +197,9 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 			out = append(out, lead+l)
 		}
 	}
-	// The lines of the last prompt, and of the last answer after it, in
-	// out ([start, end)): the rest, faint
-	var asked, answered [2]int
+	// The lines of the last prompt, and of its answers (all it said since,
+	// not its tools), in out ([start, end)): the rest, faint
+	var kept [][2]int
 	for i := 0; i < len(entries); i++ {
 		e := entries[i]
 		start := len(out)
@@ -257,14 +258,13 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 		}
 		switch e.Kind {
 		case transcript.Prompt:
-			asked, answered = [2]int{start, len(out)}, [2]int{}
+			kept = [][2]int{{start, len(out)}}
 		case transcript.Text:
-			answered = [2]int{start, len(out)}
+			kept = append(kept, [2]int{start, len(out)})
 		}
 	}
 	for j := range out {
-		in := func(r [2]int) bool { return r[0] <= j && j < r[1] }
-		if out[j] != "" && !in(asked) && !in(answered) {
+		if out[j] != "" && !slices.ContainsFunc(kept, func(r [2]int) bool { return r[0] <= j && j < r[1] }) {
 			out[j] = faint(out[j])
 		}
 	}

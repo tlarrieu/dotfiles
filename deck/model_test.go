@@ -832,8 +832,8 @@ func TestToolsFolded(t *testing.T) {
 	}
 }
 
-// The last prompt and the last answer to it, as is; the rest (what came
-// before, the tools and what it said on the way), faint
+// The last prompt and all it answered since, as is; the rest (what came
+// before, the tools on the way), faint
 func TestTranscriptPastFaint(t *testing.T) {
 	was := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -855,7 +855,8 @@ func TestTranscriptPastFaint(t *testing.T) {
 	}, 40)
 	for _, l := range lines {
 		plain := ansi.Strip(l)
-		old := !strings.Contains(plain, "second") && !strings.Contains(plain, "new")
+		old := !strings.Contains(plain, "second") && !strings.Contains(plain, "new") &&
+			!strings.Contains(plain, "step") && !strings.Contains(plain, "one more")
 		if l != "" && strings.HasPrefix(l, "\x1b[2m") != old {
 			t.Errorf("%q: faint %v, want %v", plain, !old, old)
 		}
