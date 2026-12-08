@@ -1769,3 +1769,70 @@ func TestCardBox(t *testing.T) {
 		t.Errorf("box %q, want %q", got, want)
 	}
 }
+
+// ga on a Sentry issue: the organization's users and teams, me first, No
+// one, the users by name, then the teams; picked: assigned in Sentry (a
+// team by its id), on its row at once, sentry-issues rerun
+func TestAssignIssue(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["sentry_assignees"] = "user:9\tTom Me\tyes\nuser:2\tBob Durand\t-\nuser:3\tAlice Martin\t-\nteam:7\t#payments\t-\n"
+	pick(t, m, "API-2Z1") // #payments'
+	press(m, "g", "a")
+	if m.picker == nil || s.last(s.called) != "sentry_assignees "+sentryList {
+		t.Fatalf("no picker: %q %q", m.note, s.called)
+	}
+	frame := ansi.Strip(m.View())
+	at := 0
+	for _, want := range []string{gCursor + " " + gAssignee + " Tom Me", gUnassigned + " No one", "Alice Martin", "Bob Durand",
+		gReviewTeam + " #payments  assigned"} {
+		k := strings.Index(frame[at:], want)
+		if k < 0 {
+			t.Fatalf("no %q after the previous in order:\n%s", want, frame)
+		}
+		at += k
+	}
+	press(m, "enter")
+	if s.last(s.called) != `sentry_update 103 {"assignedTo":"user:9"}` || s.last(s.reran) != "sentry-issues" || m.selected().Issue.Assignee != "me" {
+		t.Fatalf("not mine: %q %q %+v", s.called, s.reran, m.selected().Issue)
+	}
+	// Mine: the cursor on No one; picked, no one's
+	press(m, "g", "a", "enter")
+	if s.last(s.called) != `sentry_update 103 {"assignedTo":""}` || m.selected().Issue.Assignee != "" {
+		t.Fatalf("not no one's: %q %+v", s.called, m.selected().Issue)
+	}
+	// A team: by its id, its slug on the row (the Issue tab: its glyph)
+	press(m, "g", "a", "p", "a", "y", "enter")
+	if s.last(s.called) != `sentry_update 103 {"assignedTo":"team:7"}` || m.selected().Issue.Assignee != "#payments" {
+		t.Errorf("not the team's: %q %+v", s.called, m.selected().Issue)
+	}
+}
+
+// gs on a Sentry issue: resolved (in the next release too), archived (until
+// it escalates, it happens n times more, for good), as Sentry takes them; its row faded, sentry-issues
+// rerun (the view lists unresolved ones alone)
+func TestIssueStatus(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "API-2Z1")
+	press(m, "g", "s")
+	frame := ansi.Strip(m.View())
+	at := 0
+	for _, want := range []string{gCursor + " " + gTicketDone + " Resolve", "Resolve in the next release", "Archive until it escalates",
+		"Archive until it happens 10 more times", "Archive until it happens 1000 more times", "Archive forever"} {
+		k := strings.Index(frame[at:], want)
+		if k < 0 {
+			t.Fatalf("no %q after the previous in order:\n%s", want, frame)
+		}
+		at += k
+	}
+	press(m, "down", "down", "enter")
+	r := m.selected()
+	if s.last(s.called) != `sentry_update 103 {"status":"ignored","substatus":"archived_until_escalating"}` ||
+		s.last(s.reran) != "sentry-issues" || !r.Faded {
+		t.Errorf("not archived: %q %q faded %v", s.called, s.reran, r.Faded)
+	}
+	// Until it happens 100 times more
+	press(m, "g", "s", "down", "down", "down", "down", "enter")
+	if want := `sentry_update 103 {"status":"ignored","statusDetails":{"ignoreCount":100},"substatus":"archived_until_condition_met"}`; s.last(s.called) != want {
+		t.Errorf("not until 100 more: %q", s.called)
+	}
+}

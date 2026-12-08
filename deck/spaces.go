@@ -193,7 +193,16 @@ const listsFresh = 24 * time.Hour
 
 // listFns: each list's shell function (see lib/linear.sh), a team its
 // argument; its lines, as the function prints them
-var listFns = map[string]string{"labels": "linear_labels", "members": "linear_members", "states": "linear_states"}
+var listFns = map[string]string{"labels": "linear_labels", "members": "linear_members", "states": "linear_states",
+	"assignees": "sentry_assignees"}
+
+// sentryList: the team Sentry's list (its assignees, the organization's
+// all: see lib/sentry.sh) goes by, as Linear's go by theirs
+const sentryList = "sentry"
+
+// linearLists: the lists a Linear team has (Sentry's: its own, see
+// sentryList)
+var linearLists = []string{"labels", "members", "states"}
 
 type teamList struct {
 	lines []string
@@ -254,7 +263,10 @@ func (m *model) readList(kind, team string) ([]string, error) {
 // before (asked again behind it, older than listsFresh); else read first
 // (what: what it is, told reading it)
 func (m *model) withList(r *board.Row, kind, what string, open func(*board.Row, []string)) tea.Cmd {
-	team := r.Ticket.Team
+	team := sentryList
+	if r.Ticket != nil {
+		team = r.Ticket.Team
+	}
 	if team == "" {
 		m.say("%s: in no team, no %s to pick", r.Ticket.ID, what)
 		return nil
@@ -288,7 +300,7 @@ func (m *model) labels(r *board.Row) tea.Cmd {
 }
 
 // warmLists: at start, the lists of each team listed (its board, its
-// tickets') read behind, those kept not holding (none kept: none read, as
+// tickets'), Sentry's (issues listed), read behind, those kept not holding (none kept: none read, as
 // with --demo); all of them (all: r, a team's members changing, say)
 func (m *model) warmLists(all bool) tea.Cmd {
 	if m.listsDir == "" {
@@ -305,18 +317,29 @@ func (m *model) warmLists(all bool) tea.Cmd {
 			teams[r.Ticket.Team] = true
 		}
 	}
-	var cmds []tea.Cmd
+	type list struct{ kind, team string }
+	var lists []list
 	for team := range teams {
-		for kind := range listFns {
-			if _, fresh := m.cachedList(kind, team); all || !fresh {
-				cmds = append(cmds, func() tea.Msg {
-					lines, err := m.readList(kind, team)
-					if err != nil {
-						return nil
-					}
-					return listMsg{kind: kind, team: team, lines: lines}
-				})
-			}
+		for _, kind := range linearLists {
+			lists = append(lists, list{kind, team})
+		}
+	}
+	for _, r := range m.rows {
+		if r.Issue != nil { // Sentry's too, issues listed
+			lists = append(lists, list{"assignees", sentryList})
+			break
+		}
+	}
+	var cmds []tea.Cmd
+	for _, l := range lists {
+		if _, fresh := m.cachedList(l.kind, l.team); all || !fresh {
+			cmds = append(cmds, func() tea.Msg {
+				lines, err := m.readList(l.kind, l.team)
+				if err != nil {
+					return nil
+				}
+				return listMsg{kind: l.kind, team: l.team, lines: lines}
+			})
 		}
 	}
 	return tea.Batch(cmds...)

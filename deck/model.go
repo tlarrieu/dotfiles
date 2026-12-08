@@ -689,7 +689,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 
 	// g, then a second key: gg the first row; on a ticket (any view), gs
 	// its status, gp its priority, ga its assignee, gl its labels, gm its
-	// project (see spaces.go). Another: nothing
+	// project (see spaces.go); on a Sentry issue, ga its assignee, gs its
+	// status (see sentry.go). Another: nothing
 	// z, then a second key: zz the cursor's line centered (as vim's)
 	// y, then a second key: yy the row's page copied (o opens it)
 	if m.chord == "y" {
@@ -710,10 +711,17 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.chord = ""
 		edits := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "p": m.setPriority, "a": m.assign,
 			"l": m.labels, "m": m.moveTicket}
-		if k == "g" {
+		r := m.selected()
+		switch {
+		case k == "g":
 			m.move(0)
-		} else if r, edit := m.selected(), edits[k]; r != nil && r.Ticket != nil && edit != nil && !m.busyOn(r) {
-			return edit(r)
+		case r == nil || m.busyOn(r):
+		case r.Ticket != nil && edits[k] != nil:
+			return edits[k](r)
+		case r.Issue != nil && k == "a": // a Sentry issue's: whom it's assigned to, its status
+			return m.assignIssue(r)
+		case r.Issue != nil && k == "s":
+			return m.setIssueStatus(r)
 		}
 		return nil
 	}

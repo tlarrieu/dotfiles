@@ -311,7 +311,7 @@ var keyGroups = []struct {
 		{"yy", "copy its link"},
 		{"f", "agent: fix, review, investigate, start"}, {"s", "prompt an agent"},
 		{"m", "enqueue, dequeue"}, {"M", "open the merge queue in the browser"}, {"x", "close its agent"}}},
-	{"Ticket", [][2]string{{"gs", "status"}, {"gp", "priority"}, {"ga", "assign"}, {"gl", "labels"},
+	{"Ticket", [][2]string{{"gs", "status (resolve, archive an issue)"}, {"gp", "priority"}, {"ga", "assign (an issue too)"}, {"gl", "labels"},
 		{"gm", "move to project"}}},
 	{"General", [][2]string{{"S", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q", "quit"}}},
 }

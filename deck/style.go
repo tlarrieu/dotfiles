@@ -111,6 +111,7 @@ const (
 	gTeam       = "󰡉" // md account group
 	gAssignee   = "󰀉" // md account circle
 	gUnassigned = "󰭕" // md account circle outline: no one's (a ticket's, see ticketTab)
+	gArchive    = "󰀼" // md archive: a Sentry issue archived (see setIssueStatus)
 	gLabel      = "󰓹" // md tag: its labels
 )
 

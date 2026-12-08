@@ -136,8 +136,9 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	}
 
 	// Then the card: its level and substatus, named; its priority by its
-	// glyph alone (Linear's); whose: mine, my face in the accent; a team's,
-	// a group's glyph dimmed and its name; no one's, gUnassigned
+	// glyph alone (Linear's); whose: mine, my face in the accent; a team's
+	// (#<slug>), a group's glyph dimmed and its slug; someone else's, their
+	// face dimmed and their name; no one's, gUnassigned
 	sep := dim.Render(" · ")
 	var head []string
 	for _, name := range []string{strings.ToUpper(is.Level), strings.ToUpper(cmp.Or(is.Substatus, "ongoing"))} {
@@ -148,13 +149,15 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	if f, ok := faces[strings.ToUpper(is.Priority)]; ok {
 		head = append(head, f.style.Render(f.glyph+" "))
 	}
-	switch is.Assignee {
-	case "":
+	switch {
+	case is.Assignee == "":
 		head = append(head, dim.Render(gUnassigned+" "))
-	case "me":
+	case is.Assignee == "me":
 		head = append(head, accent.Render(gAssignee+" "))
+	case strings.HasPrefix(is.Assignee, "#"):
+		head = append(head, dim.Render(gReviewTeam+" ")+plain().Render(strings.TrimPrefix(is.Assignee, "#")))
 	default:
-		head = append(head, dim.Render(gReviewTeam+" ")+plain().Render(is.Assignee))
+		head = append(head, dim.Render(gAssignee+" ")+plain().Render(is.Assignee))
 	}
 	out = append(out, cut(strings.Join(head, sep), inner))
 

@@ -97,7 +97,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			Project: "api", Events: 4, Day: 4, First: ago(5 * time.Hour)}, ago(50*time.Minute), true),
 		issue(&board.Issue{ID: "103", Short: "API-2Z1", Level: "error", Substatus: "escalating", Priority: "high",
 			Type: "Stripe::RateLimitError", Message: "Too many requests made to the API too quickly",
-			Culprit: "Sidekiq/PayoutsJob", File: "app/jobs/payouts_job.rb", Func: "perform", Assignee: "payments",
+			Culprit: "Sidekiq/PayoutsJob", File: "app/jobs/payouts_job.rb", Func: "perform", Assignee: "#payments",
 			Project: "api", Events: 1200, Day: 800, First: ago(30 * 24 * time.Hour)}, ago(time.Minute), false),
 		ticket(&board.Ticket{ID: "INV-28", Title: "Export invoices as Factur-X", State: "Todo", Type: "unstarted",
 			Priority: 3, Estimate: "5", Team: "Invoicing", Project: "E-invoicing", Cycle: "no", Done: 1, Subs: 3, Mine: 1},
