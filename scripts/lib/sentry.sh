@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Shared by sentry-issues and deck (an issue's latest event). Source it:
+# Shared by sentry-issues and deck (an issue's latest event, whom to assign
+# it to, its updates). Source it:
 # . "$assets/lib/sentry.sh"
 #
 # The view followed: its page's URL (https://<org>.sentry.io/issues/views/<id>/),
@@ -59,4 +60,75 @@ sentry_issue_event() {
          frames: ([.stacktrace.frames[]? | select(.inApp)
            | {file: (.filename // .module // .absPath), line: .lineNo, function}] | reverse)}] | reverse)
   }' <<<"$event"
+}
+
+# Every page of a list from Sentry's API (as sentry_api, a hundred a page,
+# its Link header telling the next one), as one JSON array
+# Usage: sentry_api_all <path> [<curl args>…]
+sentry_api_all() {
+  local path=$1 cursor='' headers pages n
+  shift
+  headers=$(mktemp) pages=$(mktemp)
+  for n in $(seq 1 20); do
+    sentry_api "$path" -d per_page=100 ${cursor:+-d "cursor=$cursor"} -D "$headers" "$@" >"$pages.$n" ||
+      { rm -f "$headers" "$pages" "$pages".*; return 1; }
+    cursor=$(tr -d '\r' <"$headers" | grep -i '^link:' |
+      grep -o 'rel="next"; results="true"; cursor="[^"]*"' | sed 's/.*cursor="//; s/"$//')
+    [ -n "$cursor" ] || break
+  done
+  jq -cs 'add // []' "$pages".*
+  rm -f "$headers" "$pages" "$pages".*
+}
+
+# Whom an issue can be assigned to, one a line: their id (user:<id>, team:<id>,
+# as Sentry takes them), their name (a user's, out of their email when it's
+# all Sentry has: Jane Doe; a team's: #<slug>), yes when it's me (else -),
+# tab separated. Me first, my teams' members, then my teams. Their members
+# take a token with member:read (sentry.token, see settings.sh); without:
+# the organization's users, all of them
+# Usage: sentry_assignees
+sentry_assignees() {
+  sentry_view sentry_assignees "${XDG_STATE_HOME:-$HOME/.local/state}/sentry/issues" || return
+  local me users teams slug # (files: too long for jq's arguments)
+  me=$(mktemp) users=$(mktemp) teams=$(mktemp)
+  # shellcheck disable=SC2064 # the files now
+  trap "rm -f $me $users $teams $users.*" RETURN
+  sentry_api users/me/ >"$me" && sentry_api_all "organizations/$sentry_org/teams/" |
+    jq -c '[.[] | select(.isMember)] | unique_by(.id)' >"$teams" || return
+  for slug in $(jq -r '.[].slug' "$teams"); do
+    sentry_api_all "teams/$sentry_org/$slug/members/" >"$users.$slug" 2>/dev/null || {
+      rm -f "$users".*
+      break
+    }
+  done
+  if compgen -G "$users.*" >/dev/null; then
+    jq -cs 'add // []' "$users".* >"$users"
+  else # (no member:read: everyone)
+    sentry_api_all "organizations/$sentry_org/users/" >"$users" || return
+  fi
+  jq -rn --slurpfile me "$me" --slurpfile users "$users" --slurpfile teams "$teams" '
+    $me[0] as $me | $users[0] as $users | $teams[0] as $teams
+    | def named: if test("@") | not then .
+      else split("@")[0] | split(".") | map(select(. != "") | (.[:1] | ascii_upcase) + .[1:]) | join(" ") end;
+    ([$users[] | .user // . | select(.id != null and .id != $me.id)] | unique_by(.id)) as $all
+    | (([$me] + $all)[]
+       | ["user:\(.id)", (.name // .email // .username | named), (if .id == $me.id then "yes" else "-" end)]),
+      ($teams[] | ["team:\(.id)", "#\(.slug)", "-"])
+    | @tsv'
+}
+
+# Updates an issue: its fields, as Sentry's API takes them (assignedTo:
+# user:<id>, team:<id>, "" no one, as sentry_assignees names them; status:
+# resolved, resolvedInNextRelease, ignored, with substatus
+# archived_until_escalating, archived_forever, or
+# archived_until_condition_met and statusDetails {ignoreCount: <events>})
+# Usage: sentry_update <issue id> <JSON fields>
+sentry_update() {
+  sentry_view sentry_update "${XDG_STATE_HOME:-$HOME/.local/state}/sentry/issues" || return
+  local token
+  token=$(deck_setting .sentry.token)
+  [ -n "$token" ] || { echo "missing token in $deck_settings_shown" >&2; return 1; }
+  curl -sSf --max-time 30 -X PUT -H @<(printf 'Authorization: Bearer %s\n' "$token") \
+    -H 'Content-Type: application/json' --data "$2" \
+    "https://sentry.io/api/0/organizations/$sentry_org/issues/$1/" >/dev/null
 }
