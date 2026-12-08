@@ -18,7 +18,7 @@ func TestScrollBackToHeaders(t *testing.T) {
 	press(m, "g", "g")
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
 	if !strings.Contains(lines[0], "Inbox") || !strings.Contains(lines[2], "E-invoicing") ||
-		!strings.Contains(lines[3], "Export invoices as Factur-X") {
+		!strings.Contains(lines[4], "Export invoices as Factur-X") {
 		t.Errorf("top:\n%s", strings.Join(lines[:5], "\n"))
 	}
 }
@@ -114,7 +114,7 @@ func TestSentryInInbox(t *testing.T) {
 		sentry < strings.LastIndex(frame[:build], gProject) {
 		t.Errorf("no Sentry subsection after the projects, in the inbox:\n%s", frame)
 	}
-	if line := strings.SplitN(frame[sentry:], "\n", 2)[0]; !strings.HasSuffix(strings.TrimSpace(line), "2") {
+	if line := strings.SplitN(frame[sentry:], "\n", 2)[0]; !strings.HasPrefix(line, gLevel+" Sentry  2"+gCapRight) { // (right after its name)
 		t.Errorf("Sentry's count: %q", line)
 	}
 }

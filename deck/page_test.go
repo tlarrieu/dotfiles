@@ -14,12 +14,13 @@ func TestHalfPage(t *testing.T) {
 	ctrl := func(k tea.KeyType) { m.Update(tea.KeyMsg{Type: k}); m.View() }
 	m.View()
 	half := m.listHeight() / 2
+	start := m.rowLines[m.cursor] - m.offset
 	ctrl(tea.KeyCtrlD)
 	if m.offset != half || m.cursor == 0 {
 		t.Fatalf("ctrl+d: offset %d (want %d), cursor %d", m.offset, half, m.cursor)
 	}
-	if line := m.rowLines[m.cursor] - m.offset; line < 2 || line > 5 {
-		t.Errorf("ctrl+d: cursor on screen line %d, was near the top", line)
+	if line := m.rowLines[m.cursor] - m.offset; line < start || line > start+4 { // (the first row there: past a header, maybe)
+		t.Errorf("ctrl+d: cursor on screen line %d, was on %d", line, start)
 	}
 	for range 20 {
 		ctrl(tea.KeyCtrlD)

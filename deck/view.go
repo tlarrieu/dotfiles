@@ -925,7 +925,7 @@ func (m *model) viewList(width int) string {
 					if blockTop < 0 { // under its section's header: from it
 						blockTop = len(lines)
 					}
-					lines = append(lines, subsection(p, counts[p], width))
+					lines = append(lines, subsection(p, counts[p], width), "") // room under it, as under a section's
 					at, started = p, true
 				}
 			}
@@ -993,15 +993,15 @@ func empty(glyph, text string, width, h int) []string {
 }
 
 // subsection: an inbox subsection's header, its name (a project's,
-// Sentry), its count (the rows heading their unit there, at the far
-// right, in line with the section's)
+// Sentry), its count (the rows heading their unit there)
 func subsection(p sub, n, width int) string {
 	if p.name == "" {
 		p.name = "No project"
 	}
-	name := accent.Bold(true).Render(p.glyph + " " + p.name) // as the sections' names
-	count := dim.Render(itoa(n))
-	return name + strings.Repeat(" ", max(width-2-w(name)-w(count), 1)) + count + "  "
+	// On a pill as a section's (see banded), dimmer, as wide as it says:
+	// its glyph and name, its count right after
+	text := cut(p.glyph+" "+p.name, max(width-8, 1)) + "  " + itoa(n)
+	return subCap.Render(gCapLeft) + subBand.Render(text) + subCap.Render(gCapRight)
 }
 
 func (m *model) viewDetail(width int) string {
