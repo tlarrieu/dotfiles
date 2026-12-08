@@ -13,6 +13,8 @@
 #   sentry.view              the issues view followed (https://<org>.sentry.io/issues/views/<id>/)
 #   sentry.token             the token reaching Sentry's API: the file's mine alone (600)
 #   linear.mcp               the MCP portal reaching Linear (see mcp-portal)
+#   linear.pinned            projects (or teams) I focus on, by name: first in
+#                            deck's projects view, in this order (gP in deck)
 #   agents.projects          projects in order, [{name, short}]: the short
 #                            name shown, when any (see agent-list, deck)
 #
@@ -34,7 +36,7 @@ if [ ! -f "$deck_settings_file" ]; then
     github: {repos: [], review_teams: [], ignored_checks: [], review_workflows: [], bots: [],
              deploy: {workflow: "", tested: ""}},
     sentry: {view: "", token: ""},
-    linear: {mcp: ""},
+    linear: {mcp: "", pinned: []},
     agents: {projects: []}
   }' >"$deck_settings_file.$$") && mv -n "$deck_settings_file.$$" "$deck_settings_file"
   rm -f "$deck_settings_file.$$"
@@ -47,4 +49,18 @@ deck_settings=$(jq -c . "$deck_settings_file") || deck_settings='{}'
 # Usage: deck_setting <jq path> (.github.bots, say)
 deck_setting() {
   jq -r "$1 // empty | if type == \"array\" then .[] else . end" <<<"$deck_settings"
+}
+
+# Sets a setting: its value, JSON (the file written over in one go, mine
+# alone still)
+# Usage: deck_set_setting <jq path> <JSON value> (.linear.pinned '["Billing"]', say)
+deck_set_setting() {
+  local tmp
+  tmp=$(mktemp "$deck_settings_file.XXXXXX") || return
+  if jq --argjson v "$2" "$1 = \$v" "$deck_settings_file" >"$tmp"; then
+    mv "$tmp" "$deck_settings_file"
+  else
+    rm -f "$tmp"
+    return 1
+  fi
 }
