@@ -309,11 +309,11 @@ var keyGroups = []struct {
 		{"pgdn/pgup", "scroll down, up"}}},
 	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
-		{"f", "agent: fix, review"}, {"s", "prompt an agent"},
+		{"f", "agent: fix, review, investigate"}, {"s", "prompt an agent"},
 		{"m", "enqueue, dequeue"}, {"M", "open the merge queue in the browser"}, {"x", "close its agent"}}},
 	{"Linear", [][2]string{{"gs", "status"}, {"gp", "priority"}, {"ga", "assign"}, {"gl", "labels"},
-		{"gm", "project"}, {"f", "agent: start"}}},
-	{"Sentry", [][2]string{{"gs", "resolve, archive"}, {"ga", "assign"}, {"f", "agent: investigate"}}},
+		{"gm", "project"}}},
+	{"Sentry", [][2]string{{"gs", "resolve, archive"}, {"ga", "assign"}}},
 	{"General", [][2]string{{"S", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q", "quit"}}},
 }
 
@@ -332,11 +332,14 @@ func (m *model) viewHelp() string {
 		}
 		blocks = append(blocks, strings.Join(lines, "\n"))
 	}
-	// Side by side when they fit, else in rows of as many as do
+	// Side by side when they fit, else in rows of as many as do, within
+	// margins of an eighth of the width each side (a centered page, not
+	// one across a wide screen)
+	room := max(m.width-2*max(m.width/8, 2), 1)
 	var rows []string
 	for len(blocks) > 0 {
 		n := len(blocks)
-		for n > 1 && w(lipgloss.JoinHorizontal(lipgloss.Top, gapped(blocks[:n])...)) > m.width-4 {
+		for n > 1 && w(lipgloss.JoinHorizontal(lipgloss.Top, gapped(blocks[:n])...)) > room {
 			n--
 		}
 		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, gapped(blocks[:n])...))
