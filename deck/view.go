@@ -298,7 +298,7 @@ var keyGroups = []struct {
 	name string
 	keys [][2]string
 }{
-	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"},
+	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
 		{"ctrl+t", "filter the rows"}}},
 	{"Views", [][2]string{{"space", "toggle the agents view"}, {"p", "toggle the projects view"}}},
 	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"}, {"1-4", "go to tab 1 to 4"},

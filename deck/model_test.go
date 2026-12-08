@@ -1634,3 +1634,78 @@ func TestSettingsRefresh(t *testing.T) {
 		t.Fatalf("reran %q, refreshing %v", s.reran, m.refreshing)
 	}
 }
+
+// p keeps the row in focus where there's one standing for it: a ticket's
+// own row in the other view; from a pull request (a checkout of it too), the
+// ticket under it, else one Linear attaches to it; none, the cursor as it
+// was
+func TestSwitchKeepsRow(t *testing.T) {
+	m, _ := demoModel(t)
+	pr := &board.Row{Key: "pr:o/api#1", Group: board.Iterate, Repo: "o/api", Number: 1, Title: "PR 1"}
+	checkout := &board.Row{Key: "place:9", Group: board.Iterate, Child: true, Parent: pr, Title: "its checkout"}
+	under := &board.Row{Key: "linear:X-1", Group: board.Iterate, Child: true, Parent: pr, Ticket: &board.Ticket{ID: "X-1"}}
+	merged := &board.Row{Key: "pr:o/api#2", Group: board.Shipping, Repo: "o/api", Number: 2, Title: "PR 2"}
+	alone := &board.Row{Key: "linear:X-2", Group: board.Plan, Ticket: &board.Ticket{ID: "X-2", PRs: map[string]string{"o/api#2": "MERGED"}}}
+	other := &board.Row{Key: "pr:o/api#3", Group: board.Review, Repo: "o/api", Number: 3, Title: "PR 3"}
+	space := func(id string) *board.Row {
+		return &board.Row{Key: "space:" + id, Group: board.Projects, Ticket: &board.Ticket{ID: id}, Space: "project:p1"}
+	}
+	m.setRows([]*board.Row{alone, pr, checkout, under, merged, other, space("X-0"), space("X-1"), space("X-2")}, m.status, false)
+	for _, c := range []struct{ from, there, back string }{
+		{"linear:X-1", "space:X-1", "linear:X-1"},
+		{"pr:o/api#1", "space:X-1", "linear:X-1"},
+		{"place:9", "space:X-1", "linear:X-1"},
+		{"pr:o/api#2", "space:X-2", "linear:X-2"},
+	} {
+		if m.mode == projectsMode {
+			press(m, "p")
+		}
+		pickKey(t, m, c.from)
+		press(m, "p")
+		if got := m.selected().Key; got != c.there {
+			t.Errorf("p from %s: on %s, want %s", c.from, got, c.there)
+		}
+		press(m, "p")
+		if got := m.selected().Key; got != c.back {
+			t.Errorf("p back from %s: on %s, want %s", c.there, got, c.back)
+		}
+	}
+	pickKey(t, m, "pr:o/api#3") // no ticket: the cursor as it was
+	at := m.cursor
+	press(m, "p")
+	if m.mode != projectsMode || m.cursor != min(at, len(m.visible)-1) {
+		t.Errorf("no ticket: cursor %d, was %d", m.cursor, at)
+	}
+}
+
+// zz: the cursor's line in the middle of the list, as far as its ends allow;
+// z then another key: nothing
+func TestCenterRow(t *testing.T) {
+	m, _ := demoModel(t)
+	m.width, m.height = 120, 12
+	m.View()
+	press(m, "G")
+	m.View()
+	bottom := m.offset
+	mid := len(m.visible) / 2
+	m.move(mid)
+	m.View()
+	before := m.offset
+	press(m, "z", "z")
+	m.View()
+	if want := max(min(m.rowLines[mid]-m.listHeight()/2, bottom), 0); m.offset != want {
+		t.Errorf("zz: offset %d, want %d (row on line %d)", m.offset, want, m.rowLines[mid])
+	}
+	if m.offset == before {
+		t.Errorf("zz: not scrolled (offset %d)", m.offset)
+	}
+	press(m, "G", "z", "z")
+	m.View()
+	if m.offset != bottom {
+		t.Errorf("zz at the bottom: offset %d, want %d", m.offset, bottom)
+	}
+	press(m, "z", "G")
+	if m.chord != "" || m.cursor != len(m.visible)-1 {
+		t.Errorf("z then G: chord %q, cursor %d", m.chord, m.cursor)
+	}
+}

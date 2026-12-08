@@ -49,7 +49,7 @@ type model struct {
 	// (see refilter, related), or the projects' (p): the rows by their
 	// Linear project (see sectionKey)
 	mode mode
-	// A key waiting for its second (g: gg, gs, gp, ga, gl, gm), else ""
+	// A key waiting for its second (g: gg, gs, gp, ga, gl, gm; z: zz), else ""
 	chord string
 	// A list to pick from, open (a ticket's labels, its project), else nil
 	picker *picker
@@ -258,6 +258,43 @@ func (m *model) refilter() {
 	}
 }
 
+// sameIn: the row of view v standing for r ("": none), as p switches to
+// it: a ticket's own row there; from a pull request (a checkout of it: its
+// own), the ticket under it, else one Linear attaches to it (a merged one's,
+// on its own). Between the stages' and agents' views, keys are the same
+func (m *model) sameIn(v mode, r *board.Row) string {
+	if r == nil || (v == projectsMode) == (r.Group == board.Projects) {
+		return ""
+	}
+	key := func(id string) string {
+		if v == projectsMode {
+			return "space:" + id
+		}
+		return board.TicketKey(id)
+	}
+	if r.Ticket != nil {
+		return key(r.Ticket.ID)
+	}
+	if r.Child && r.Parent != nil {
+		r = r.Parent
+	}
+	if r.Number == 0 {
+		return ""
+	}
+	pr := r.Repo + "#" + itoa(r.Number)
+	attached := ""
+	for _, t := range m.rows {
+		switch {
+		case t.Ticket == nil || t.Group == board.Projects:
+		case t.Parent == r:
+			return key(t.Ticket.ID)
+		case attached == "" && t.Ticket.PRs[pr] != "":
+			attached = key(t.Ticket.ID)
+		}
+	}
+	return attached
+}
+
 // parentOf: the row r shows under, nil when none (heading its unit)
 func (m *model) parentOf(r *board.Row) *board.Row {
 	if r.Child {
@@ -378,6 +415,15 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 		return false
 	}
 	return true
+}
+
+// center: the list scrolled to show the cursor's line in its middle, as
+// far as its ends allow (see viewList). Not drawn yet: nothing
+func (m *model) center() {
+	if len(m.rowLines) != len(m.visible) || len(m.visible) == 0 {
+		return
+	}
+	m.offset = max(m.rowLines[m.cursor]-m.listHeight()/2, 0)
 }
 
 // halfPage: the list scrolled half a page down (dir 1) or up (-1), the
@@ -652,6 +698,14 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	// g, then a second key: gg the first row; on a ticket (any view), gs
 	// its status, gp its priority, ga its assignee, gl its labels, gm its
 	// project (see spaces.go). Another: nothing
+	// z, then a second key: zz the cursor's line centered (as vim's)
+	if m.chord == "z" {
+		m.chord = ""
+		if k == "z" {
+			m.center()
+		}
+		return nil
+	}
 	if m.chord == "g" {
 		m.chord = ""
 		edits := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "p": m.setPriority, "a": m.assign,
@@ -691,8 +745,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				}
 			}
 		}
-	case "g":
-		m.chord = "g"
+	case "g", "z":
+		m.chord = k
 	case "home":
 		m.move(0)
 	case "G", "end":
@@ -724,8 +778,14 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if m.mode == v {
 			v = stagesMode
 		}
+		same := m.sameIn(v, m.selected())
 		m.mode = v
 		m.refilter() // (the projects' view: linear-projects polled behind, see config/awesome/linear_projects.lua)
+		for i, r := range m.visible {
+			if r.Key == same {
+				m.cursor = i
+			}
+		}
 	case "S": // whatever the row
 		return m.promptProject()
 	case "ctrl+t":
