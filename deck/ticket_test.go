@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -18,7 +19,10 @@ func TestTicketTab(t *testing.T) {
 	pickKey(t, m, "linear:INV-31")
 	press(m, "tab")
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"Ticket", "triage", "urgent", "Invoicing", "due ", "in the current cycle", "labels bug",
+	if !regexp.MustCompile(`triage · ` + gUrgent + ` +· ` + gAssignee + ` +· ` + gLabel + ` bug`).MatchString(ansi.Strip(m.View())) {
+		t.Errorf("not whose it is, with its state:\n%s", ansi.Strip(m.View()))
+	}
+	for _, want := range []string{"Ticket", "triage", "Invoicing", "due ", "in the current cycle",
 		"blocked by INV-30", "Credit notes can't take a total below zero", "Money::RoundingError", "clamp the total",
 		"Carol", "Two customers hit it"} {
 		if !strings.Contains(view, want) {
@@ -33,7 +37,7 @@ func TestTicketTab(t *testing.T) {
 	}
 	// Its pull request attached; one failing to fetch: why
 	pickKey(t, m, "linear:INV-12")
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "PR #4127 open") || !strings.Contains(view, "in review") {
+	if view := ansi.Strip(m.View()); !strings.Contains(view, gPullRequest+" #4127 ") || !strings.Contains(view, "in review") {
 		t.Errorf("INV-12:\n%s", view)
 	}
 	pickKey(t, m, "linear:INV-28")
@@ -183,5 +187,19 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 	}
 	if got := unreverse("him"); got != "him" {
 		t.Errorf("unreverse text: %q", got)
+	}
+}
+
+// Whose a ticket is, in the Ticket tab: someone else's, their (dimmed)
+// face and name; no one's, gUnassigned
+func TestTicketAssignee(t *testing.T) {
+	m, _ := demoModel(t)
+	press(m, "p")
+	for key, want := range map[string]string{"space:INV-33": gAssignee + " +Alice Martin", "space:INV-35": gUnassigned + " "} {
+		pickKey(t, m, key)
+		m.detailOpen = true
+		if view := ansi.Strip(m.View()); !regexp.MustCompile(`· ` + want).MatchString(view) {
+			t.Errorf("%s: no %q in:\n%s", key, want, view)
+		}
 	}
 }

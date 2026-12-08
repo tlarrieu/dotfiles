@@ -68,3 +68,31 @@ func TestMarkdownTable(t *testing.T) {
 		}
 	}
 }
+
+// A link's text a hyperlink to it (on each line it wraps over), relative
+// ones none; an image (Linear's editor node, JSON, too) its alt text, else
+// image, linked
+func TestMarkdownLinks(t *testing.T) {
+	node := `{"type":"image","attrs":{"src":"https://uploads.linear.app/a/b?signature=x","alt":null}}`
+	got := strings.Join(markdown("See [the long docs page](https://x.y/docs) and [here](/rel).\n\n"+node+"\n\n![chart](https://x.y/c.png)", 16, plain()), "\n")
+	for _, want := range []string{"\x1b]8;;https://x.y/docs\x1b\\", "\x1b]8;;https://uploads.linear.app/a/b?signature=x\x1b\\",
+		"\x1b]8;;https://x.y/c.png\x1b\\"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in %q", want, got)
+		}
+	}
+	if n := strings.Count(got, "\x1b]8;;https://x.y/docs\x1b\\"); n < 2 {
+		t.Errorf("the link on %d lines, not on each it wraps over: %q", n, got)
+	}
+	if strings.Contains(got, "/rel") || strings.Contains(got, `"type"`) {
+		t.Errorf("a relative link or the node shown: %q", got)
+	}
+	if text := ansi.Strip(got); text != "See the long\ndocs page and\nhere.\n\nimage\n\nchart" {
+		t.Errorf("shown:\n%s", text)
+	}
+	for _, l := range strings.Split(got, "\n") {
+		if w(l) > 16 {
+			t.Errorf("wider than 16: %q", l)
+		}
+	}
+}

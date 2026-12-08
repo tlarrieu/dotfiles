@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -44,13 +45,27 @@ func markdown(s string, width int, base lipgloss.Style) []string {
 }
 
 func renderMarkdown(s string, width int, base lipgloss.Style) []string {
+	s = jsonImage.ReplaceAllStringFunc(s, imageNode)
 	s = htmlComment.ReplaceAllString(s, "")
 	s = htmlBreak.ReplaceAllString(s, "\n")
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\t", "    ")
 	return trimBlank(mdBlocks(strings.Split(s, "\n"), max(width, 1), base))
 }
 
+// imageNode: an image Linear left as its editor's node, JSON
+// ({"type":"image","attrs":{"src":…}}), as markdown's; not one: as is
+func imageNode(node string) string {
+	var n struct {
+		Attrs struct{ Src, Alt string }
+	}
+	if json.Unmarshal([]byte(node), &n) != nil || n.Attrs.Src == "" {
+		return node
+	}
+	return "![" + n.Attrs.Alt + "](" + n.Attrs.Src + ")"
+}
+
 var (
+	jsonImage   = regexp.MustCompile(`\{"type":\s*"image",\s*"attrs":\s*\{[^{}]*\}\}`)
 	htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
 	htmlBreak   = regexp.MustCompile(`(?i)<br\s*/?>`)
 	htmlTag     = regexp.MustCompile(`^</?[a-zA-Z][^<>]*>`)
@@ -252,6 +267,16 @@ func trimBlank(lines []string) []string {
 type span struct {
 	text  string
 	style lipgloss.Style
+	url   string // a link's: its text a hyperlink there (OSC 8, see hyperlink)
+}
+
+// hyperlink: s a link to url, as kitty shows them (shift+click: deck holds
+// the mouse), its width s's
+func hyperlink(s, url string) string {
+	if url == "" {
+		return s
+	}
+	return "\x1b]8;;" + url + "\x1b\\" + s + "\x1b]8;;\x1b\\"
 }
 
 // mdInline: a line's inline markdown, as spans
@@ -260,7 +285,7 @@ func mdInline(s string, st lipgloss.Style) []span {
 	var text strings.Builder
 	flush := func() {
 		if text.Len() > 0 {
-			out = append(out, span{text.String(), st})
+			out = append(out, span{text.String(), st, ""})
 			text.Reset()
 		}
 	}
@@ -279,7 +304,7 @@ func mdInline(s string, st lipgloss.Style) []span {
 			// As many backticks close it as opened it
 			n := len(rest) - len(strings.TrimLeft(rest, "`"))
 			if end := strings.Index(rest[n:], rest[:n]); end >= 0 {
-				emit(span{strings.TrimSpace(rest[n : n+end]), mdCode(st)})
+				emit(span{strings.TrimSpace(rest[n : n+end]), mdCode(st), ""})
 				i += 2*n + end
 				continue
 			}
@@ -306,14 +331,18 @@ func mdInline(s string, st lipgloss.Style) []span {
 				continue
 			}
 		case c == '!' && strings.HasPrefix(rest, "!["):
-			if alt, _, n := mdLink(rest[1:]); n > 0 {
-				emit(span{"[" + cmp.Or(alt, "image") + "]", dim.Inherit(st)})
+			if alt, url, n := mdLink(rest[1:]); n > 0 { // its alt text (else image), a link to it
+				emit(span{cmp.Or(alt, "image"), blue.Inherit(st).Underline(true), linkURL(url)})
 				i += 1 + n
 				continue
 			}
 		case c == '[':
-			if label, _, n := mdLink(rest); n > 0 {
-				emit(mdInline(label, blue.Inherit(st).Underline(true))...)
+			if label, url, n := mdLink(rest); n > 0 {
+				spans := mdInline(label, blue.Inherit(st).Underline(true))
+				for k := range spans {
+					spans[k].url = linkURL(url)
+				}
+				emit(spans...)
 				i += n
 				continue
 			}
@@ -323,7 +352,7 @@ func mdInline(s string, st lipgloss.Style) []span {
 				continue
 			}
 			if end := strings.IndexByte(rest, '>'); end > 0 && strings.HasPrefix(rest, "<http") && !strings.ContainsAny(rest[:end], " <") {
-				emit(span{rest[1:end], blue.Inherit(st).Underline(true)})
+				emit(span{rest[1:end], blue.Inherit(st).Underline(true), rest[1:end]})
 				i += end + 1
 				continue
 			}
@@ -358,6 +387,17 @@ func mdClose(s, delim string) int {
 
 // mdLink: a [label](url) at s's start: its label, its url, its length (0
 // if none)
+// linkURL: a link's target, its title left out ([a](url "title")); none
+// but the web's (a relative one: nowhere to open)
+func linkURL(target string) string {
+	url, _, _ := strings.Cut(strings.TrimSpace(target), " ")
+	url = strings.Trim(url, "<>")
+	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
+		return ""
+	}
+	return url
+}
+
 func mdLink(s string) (label, url string, n int) {
 	depth := 0
 	for j := 0; j < len(s); j++ {
@@ -396,7 +436,7 @@ func mdWrap(spans []span, width int, first, rest string) []string {
 		own := false // the space came from this span: in its style
 		flush := func() {
 			if run.Len() > 0 {
-				line += sp.style.Render(run.String())
+				line += hyperlink(sp.style.Render(run.String()), sp.url)
 				run.Reset()
 			}
 		}

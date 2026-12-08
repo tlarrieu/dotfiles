@@ -1752,3 +1752,12 @@ func TestShade(t *testing.T) {
 		t.Errorf("shade, no background: %q", got)
 	}
 }
+
+// A card: its lines in a rounded border, width wide
+func TestCardBox(t *testing.T) {
+	got := cardBox([]string{"ab", "c"}, 8)
+	want := []string{"╭──────╮", "│ ab   │", "│ c    │", "╰──────╯"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("box %q, want %q", got, want)
+	}
+}

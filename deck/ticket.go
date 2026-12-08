@@ -124,30 +124,47 @@ const (
 
 // val, lab: a fact's spans (see ticketTab, issueTab): a value plain, what
 // it is dimmed
-func val(s string) span { return span{s, plain()} }
-func lab(s string) span { return span{s, dim} }
+func val(s string) span { return span{s, plain(), ""} }
+func lab(s string) span { return span{s, dim, ""} }
 
-// ticketTab: what the ticket is about, first: its state, priority, whose
-// team and project; when due, how big, since when, what it blocks and what
-// blocks it, the pull requests attached. Then its title, its description,
-// its latest comments
+// ticketTab: what the ticket is about: its title first; then, in a card,
+// its state, priority, whom it's assigned to, its labels; its team and
+// project; when due, how big, since when, what it blocks and what blocks
+// it. Then the pull requests attached, its description, its latest
+// comments
 func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin string) []string {
 	t := r.Ticket
 	var out []string
-	fact := func(parts ...span) { out = append(out, mdWrap(parts, width, "", "")...) }
-	sep := dim.Render("  ·  ")
+	// Its facts, a card: in a rounded border, a cell in from it (see
+	// cardBox)
+	inner := max(width-4, 1)
+	fact := func(parts ...span) { out = append(out, mdWrap(parts, inner, "", "")...) }
+	sep := dim.Render(" · ")
 
 	var head []string
 	for _, name := range []string{r.CI, r.Review} {
 		if f, ok := faces[name]; ok {
-			word := f.word
-			if name == r.CI {
-				word = strings.ToLower(t.State)
+			if name == r.CI { // its state, named; its priority by its glyph alone
+				head = append(head, f.style.Render(f.glyph+" ")+" "+f.style.Render(strings.ToLower(t.State)))
+			} else {
+				head = append(head, f.style.Render(f.glyph+" "))
 			}
-			head = append(head, f.style.Render(f.glyph+" ")+" "+f.style.Render(word))
 		}
 	}
-	out = append(out, strings.Join(head, sep))
+	// Whose it is: mine, my face in the accent; someone else's, theirs
+	// dimmed and their name; no one's, gUnassigned
+	switch {
+	case t.Unassigned || t.Assignee == "":
+		head = append(head, dim.Render(gUnassigned+" "))
+	case t.Assignee == "me":
+		head = append(head, accent.Render(gAssignee+" "))
+	default:
+		head = append(head, dim.Render(gAssignee+" ")+plain().Render(t.Assignee))
+	}
+	if len(t.Labels) > 0 { // its labels, as its row tags them
+		head = append(head, dim.Render(gLabel+" ")+plain().Render(strings.Join(t.Labels, ", ")))
+	}
+	out = append(out, cut(strings.Join(head, sep), inner))
 
 	var where []span
 	add := func(parts ...span) {
@@ -170,7 +187,7 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	}
 	where = nil
 	if !t.Due.IsZero() {
-		add(lab("due "), span{t.Due.Format("Jan 2"), dueStyle(t.Due, now, plain())})
+		add(lab("due "), span{t.Due.Format("Jan 2"), dueStyle(t.Due, now, plain()), ""})
 	}
 	if t.Estimate != "" {
 		add(lab("estimate "), val(t.Estimate))
@@ -181,14 +198,8 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	case "no":
 		add(lab("not in the current cycle"))
 	}
-	if len(t.Labels) > 0 {
-		add(lab("labels "), val(strings.Join(t.Labels, ", ")))
-	}
 	if len(where) > 0 {
 		fact(where...)
-	}
-	if t.Unassigned {
-		fact(val("assigned to no one"))
 	}
 	if t.Subs > 0 {
 		parts := []span{lab("sub-issues "), val(fmt.Sprintf("%d of %d done", t.Done, t.Subs))}
@@ -218,19 +229,22 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 				fact(parts...)
 			}
 		}
+	}
+	// Its title first, then its facts' card
+	out = append(wrap(t.Title, width, bold), cardBox(out, width)...) // (its border room enough)
+	// The pull requests attached, under it, in a card too
+	if d != nil && d.err == "" {
+		var prs []string
 		for _, a := range d.Issue.Attachments {
-			if ref, n := pullRef(a.URL); n != "" { // a line each, its title cut to fit
-				line := dim.Render("PR ") + "#" + n
-				if state, ok := t.PRs[ref]; ok && state != "UNKNOWN" {
-					line += " " + prStateStyle(state).Render(strings.ToLower(state))
-				}
-				out = append(out, line+" "+dim.Render(cut(a.Title, max(width-w(line)-1, 1))))
+			if ref, n := pullRef(a.URL); n != "" { // a line each: its state's glyph, its title cut to fit
+				line := prGlyph(t.PRs[ref]) + " #" + n
+				prs = append(prs, line+" "+dim.Render(cut(a.Title, max(inner-w(line)-1, 1))))
 			}
 		}
+		if len(prs) > 0 { // a card of their own, right under
+			out = append(out, cardBox(prs, width)...)
+		}
 	}
-	out = append(out, "")
-	out = append(out, wrap(t.Title, width, bold)...)
-	out = append(out, "")
 
 	switch {
 	case d != nil && d.err != "":
@@ -272,12 +286,26 @@ func pullRef(url string) (string, string) {
 }
 
 // prStateStyle: a pull request's state's color, as its faces'
+// prGlyph: a pull request's, by its state, in its color (unknown: open's,
+// dimmed)
+func prGlyph(state string) string {
+	switch state {
+	case "MERGED":
+		return prStateStyle(state).Render(gMerged)
+	case "CLOSED":
+		return prStateStyle(state).Render(gPullClosed)
+	}
+	return prStateStyle(state).Render(gPullRequest)
+}
+
 func prStateStyle(state string) lipgloss.Style {
 	switch state {
 	case "MERGED":
 		return magenta
 	case "OPEN":
 		return green
+	case "CLOSED":
+		return red
 	}
 	return dim
 }

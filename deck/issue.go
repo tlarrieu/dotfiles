@@ -122,12 +122,12 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	}
 	// Whose: the name plain (no one: in yellow), on the line, else under it
 	// (a team's long name)
-	whose := []span{{"assigned to ", dim}, {is.Assignee, plain()}}
+	whose := []span{{"assigned to ", dim, ""}, {is.Assignee, plain(), ""}}
 	switch is.Assignee {
 	case "me":
 		whose[1].text = "you"
 	case "":
-		whose = []span{{"assigned to no one", yellow}}
+		whose = []span{{"assigned to no one", yellow, ""}}
 	}
 	if line := strings.Join(head, sep) + sep + spans(whose); w(line) <= width {
 		out = append(out, line)
@@ -161,7 +161,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		}
 	}
 	if is.Unhandled {
-		add(span{"unhandled", yellow})
+		add(span{"unhandled", yellow, ""})
 	}
 	if len(where) > 0 {
 		fact(where...)

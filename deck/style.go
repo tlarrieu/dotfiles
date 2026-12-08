@@ -23,6 +23,8 @@ const (
 	gUnknown        = "󰔟"
 	gQueued         = ""
 	gMerged         = ""
+	gPullRequest    = "" // oct git pull request: an open one (a ticket's, see ticket.go)
+	gPullClosed     = "" // oct git pull request closed
 	gDeploying      = "󱓞"
 	gDeployed       = "󰅠"
 	gAuto           = "󰘬"
@@ -106,9 +108,10 @@ var (
 // The projects' view's: a team's board's section, before its name; a
 // ticket's assignee
 const (
-	gTeam     = "󰡉" // md account group
-	gAssignee = "󰀉" // md account circle
-	gLabel    = "󰓹" // md tag: its labels
+	gTeam       = "󰡉" // md account group
+	gAssignee   = "󰀉" // md account circle
+	gUnassigned = "󰭕" // md account circle outline: no one's (a ticket's, see ticketTab)
+	gLabel      = "󰓹" // md tag: its labels
 )
 
 // A multi picker's items: checked, not (see picker)

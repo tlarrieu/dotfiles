@@ -574,6 +574,17 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	return line
 }
 
+// cardBox: lines, a card width wide: in a rounded border (cardLine's
+// color), a cell in from it each side
+func cardBox(lines []string, width int) []string {
+	inner := max(width-2, 1)
+	for i, l := range lines {
+		lines[i] = pad(" "+l, inner)
+	}
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cardLine.GetForeground())
+	return strings.Split(box.Render(strings.Join(lines, "\n")), "\n")
+}
+
 // shade: line, padded to width, on style's background throughout (its
 // styled parts reset it as they end: set again after each)
 func shade(line string, width int, style lipgloss.Style) string {
