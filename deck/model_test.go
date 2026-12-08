@@ -1720,3 +1720,18 @@ func TestYank(t *testing.T) {
 		t.Errorf("y j: copied %q, chord %q, focused %q", s.copied, m.chord, s.focused)
 	}
 }
+
+// A section's count leaves out its closed tickets (shown faded)
+func TestCountOpenTickets(t *testing.T) {
+	m, _ := demoModel(t)
+	press(m, "p")
+	for _, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+		if strings.Contains(line, "E-invoicing") {
+			if !strings.Contains(line, countGlyph(3)) { // INV-28, INV-33, INV-35: not INV-26, INV-27
+				t.Errorf("E-invoicing counted: %q", line)
+			}
+			return
+		}
+	}
+	t.Fatal("no E-invoicing section")
+}

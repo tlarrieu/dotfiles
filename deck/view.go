@@ -806,6 +806,9 @@ func (m *model) relatedLine(r *board.Row, last bool, c columns, width int) strin
 	return left + paint(dim, cut(id+"  "+r.Title, max(width-w(left)-1, 8)))
 }
 
+// closedTicket: whether r is a ticket done, canceled or a duplicate
+func closedTicket(r *board.Row) bool { return r.Ticket != nil && r.Ticket.Closed() }
+
 func (m *model) viewList(width int) string {
 	h := m.listHeight()
 	c := m.measure()
@@ -819,10 +822,15 @@ func (m *model) viewList(width int) string {
 	// the list, then their rows (the visible ones come grouped, see
 	// refilter). With none at all: why
 	for _, sec := range m.sections() {
-		n := 0
+		// n: its rows; counted, the open ones (a closed ticket shown faded
+		// isn't)
+		n, open := 0, 0
 		for _, r := range m.visible {
 			if m.sectionKey(r) == sec.key && (m.mode == agentsMode || m.parentOf(r) == nil) {
 				n++
+				if !closedTicket(r) {
+					open++
+				}
 			}
 		}
 		if n == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // (a space: shown empty too, unfiltered)
@@ -835,7 +843,7 @@ func (m *model) viewList(width int) string {
 		// (a glyph, see countGlyph) at the far right, each glyph with the
 		// cell kitty draws it over
 		name := sec.glyph + " " + sec.name
-		count := countGlyph(n) + " "
+		count := countGlyph(open) + " "
 		gap := strings.Repeat(" ", max(width-2-w(name)-w(count), 1))
 		title := band.Bold(true).Width(max(width-2, 1)).MaxWidth(max(width-2, 1)).Render(name + gap + count)
 		blockTop = len(lines)
@@ -853,7 +861,7 @@ func (m *model) viewList(width int) string {
 		inbox := m.mode == stagesMode && sec.key == groupNames[board.Plan] // (the agents' view: rows apart)
 		if inbox {
 			for _, r := range m.visible {
-				if sectionOf(r.Group) == board.Plan && !r.Child {
+				if sectionOf(r.Group) == board.Plan && !r.Child && !closedTicket(r) {
 					counts[subsectionOf(r)]++
 				}
 			}
