@@ -7,6 +7,8 @@ import (
 	"deck/board"
 	"deck/source"
 	"deck/transcript"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // --demo: fake rows, with the detail tabs filled, to try the UI anywhere
@@ -268,6 +270,25 @@ func demoDetail(r *board.Row, i int) *detail {
 
 // demoUnspawned: m's whys of agents not started, made up (one: a red egg),
 // dismissed in memory
+// newDemo: deck on the demo's rows, its actions stubbed: nothing run
+// (agents, trackers, the merge queue, Linear's edits, the browser)
+func newDemo(filter string) *model {
+	now := time.Now()
+	rows, details := demoRows(now)
+	spaces, tickets := demoSpaces(now)
+	m := newModel(append(rows, tickets...), board.Status{Spaces: spaces}, filter)
+	m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(now)
+	m.tickets = demoTickets(now)
+	demoUnspawned(m)
+	ran := make(chan struct{})
+	close(ran)
+	m.act = func([]string, string, ...string) (<-chan struct{}, error) { return ran, nil }
+	m.sh = func(string, ...string) (string, error) { return "", nil }
+	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { return refreshedMsg{} } }
+	m.focus = func(string) bool { return false }
+	return m
+}
+
 func demoUnspawned(m *model) {
 	whys := map[string]string{"acme/api#4111": "could not fetch acme/api#4111"}
 	m.readUnspawned = func() map[string]string { return whys }

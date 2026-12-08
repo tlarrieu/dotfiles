@@ -6,8 +6,9 @@
 //
 // Usage: deck [--filter <words>] [--agents | --projects] [--demo]
 //
-//	deck --snapshot 160x40 [--detail agent|checks|threads|files|issue|ticket] [--cursor n] [--color]
-//	(prints one frame and exits: no terminal needed)
+//	deck --snapshot 160x40 [--detail agent|checks|threads|files] [--cursor n] [--color]
+//	(prints one frame and exits: no terminal needed; an issue's, a ticket's
+//	row: its own pane, whatever the tab)
 package main
 
 import (
@@ -15,7 +16,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -30,19 +30,14 @@ func main() {
 	cursor := flag.Int("cursor", 0, "with --snapshot: the selected row")
 	color := flag.Bool("color", false, "with --snapshot: keep the colors")
 	filter := flag.String("filter", "", "prefilled filter (also matches :todo, :review, :agent…)")
-	demo := flag.Bool("demo", false, "fake rows, nothing read from this machine")
+	demo := flag.Bool("demo", false, "fake rows, nothing read from this machine nor run")
 	agents := flag.Bool("agents", false, "open on the agents' view (a)")
 	projects := flag.Bool("projects", false, "open on the projects' view (p)")
 	flag.Parse()
 
 	var m *model
 	if *demo {
-		rows, details := demoRows(time.Now())
-		spaces, tickets := demoSpaces(time.Now())
-		m = newModel(append(rows, tickets...), board.Status{Spaces: spaces}, *filter)
-		m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(time.Now())
-		m.tickets = demoTickets(time.Now())
-		demoUnspawned(m)
+		m = newDemo(*filter)
 	} else {
 		rows, st := board.Load()
 		m = newModel(rows, st, *filter)
@@ -69,11 +64,15 @@ func main() {
 		}
 		m.cursor = max(min(*cursor, len(m.visible)-1), 0)
 		if *detail != "" {
-			m.detailOpen = true
+			m.detailOpen, m.tab = true, -1
 			for i, n := range tabNames {
 				if strings.EqualFold(n, *detail) {
 					m.tab = i
 				}
+			}
+			if m.tab < 0 {
+				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, checks, threads or files")
+				os.Exit(2)
 			}
 		}
 		if read := m.pollTranscript(); read != nil { // the Agent tab's, at once

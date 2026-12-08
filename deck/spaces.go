@@ -218,8 +218,11 @@ func (m *model) cachedList(kind, team string) ([]string, bool) {
 	if !ok && m.listsDir != "" {
 		file := filepath.Join(m.listsDir, kind, url.PathEscape(team))
 		if data, err := os.ReadFile(file); err == nil {
-			info, _ := os.Stat(file)
-			c, ok = teamList{strings.Split(strings.TrimSpace(string(data)), "\n"), info.ModTime()}, true
+			var at time.Time // (gone since: as old as can be, refetched)
+			if info, err := os.Stat(file); err == nil {
+				at = info.ModTime()
+			}
+			c, ok = teamList{strings.Split(strings.TrimSpace(string(data)), "\n"), at}, true
 			m.keepList(kind, team, c, false)
 		}
 	}

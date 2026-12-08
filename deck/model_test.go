@@ -40,12 +40,7 @@ func (s *stubs) last(list []string) string {
 
 func demoModel(t *testing.T) (*model, *stubs) {
 	t.Helper()
-	rows, details := demoRows(time.Now())
-	spaces, tickets := demoSpaces(time.Now())
-	m := newModel(append(rows, tickets...), board.Status{Spaces: spaces}, "")
-	m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(time.Now())
-	m.tickets = demoTickets(time.Now())
-	demoUnspawned(m)
+	m := newDemo("")
 	s := &stubs{replies: map[string]string{}, shown: map[string]bool{}, exited: make(chan struct{})}
 	close(s.exited)
 	m.focus = func(url string) bool {
