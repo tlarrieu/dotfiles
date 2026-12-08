@@ -60,6 +60,8 @@ const (
 	gTicketTodo    = "󰄰" // md checkbox blank circle outline
 	gTicketStarted = "󰪟" // md circle slice 4
 	gTicketReview  = "󰪡" // md circle slice 6
+	gTicketDone    = "󰗡" // md check circle outline
+	gTicketClosed  = "󰅚" // md close circle outline
 	gUrgent        = "󰀧" // md alert box
 	gHigh          = "󰢾" // md signal cellular 3
 	gMedium        = "󰢽" // md signal cellular 2
@@ -207,6 +209,9 @@ var faces = map[string]face{
 	"TICKET_UNSTARTED": {gTicketTodo, plain(), "to do"},
 	"TICKET_STARTED":   {gTicketStarted, yellow, "started"},
 	"TICKET_REVIEW":    {gTicketReview, green, "in review"},
+	"TICKET_COMPLETED": {gTicketDone, blue, "done"},
+	"TICKET_CANCELED":  {gTicketClosed, dim, "canceled"},
+	"TICKET_DUPLICATE": {gTicketClosed, dim, "duplicate"},
 	"URGENT":           {gUrgent, red.Bold(true), "urgent"},
 	"HIGH":             {gHigh, red, "high"},
 	"MEDIUM":           {gMedium, yellow, "medium"},

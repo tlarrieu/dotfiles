@@ -13,7 +13,7 @@ import (
 // under it only): what its row and its Ticket tab tell
 type Ticket struct {
 	ID, Title   string // ID: TAXCO-123
-	State, Type string // its state's name (In Review), its type: triage, backlog, unstarted, started
+	State, Type string // its state's name (In Review), its type: triage, backlog, unstarted, started (closed, in the projects' view: completed, canceled, duplicate)
 	Priority    int    // 0 none, 1 urgent, 2 high, 3 medium, 4 low
 	Estimate    string
 	Due         time.Time // zero: none
@@ -28,6 +28,12 @@ type Ticket struct {
 	Mine        int               // its sub-issues assigned to me, open (under it, or under the work naming them)
 	Unassigned  bool              // no one's: an open sub-issue of one listed, listed too (see linear-issues)
 	Assignee    string            // me, someone else's name (linear-projects'), "" no one
+}
+
+// Closed: whether t is done, canceled or a duplicate (the projects' view
+// lists those closed lately, see linear-projects)
+func (t *Ticket) Closed() bool {
+	return t.Type == "completed" || t.Type == "canceled" || t.Type == "duplicate"
 }
 
 // Shipped: whether all the pull requests attached to t are done with, one

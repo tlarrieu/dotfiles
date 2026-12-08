@@ -94,7 +94,7 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 		return m.saveTicket(r, done, map[string]any{"assignee": assignee}, func(r *board.Row) {
 			r.Ticket.Assignee, r.Ticket.Unassigned, r.Italic = name, name == "", name == ""
 			if r.Group == board.Projects || (name != "me" && name != "") {
-				r.Faded = name != "me" && name != "" // someone else's: faded
+				r.Faded = name != "me" && name != "" || r.Ticket.Closed() // someone else's, or closed: faded
 			}
 		})
 	})

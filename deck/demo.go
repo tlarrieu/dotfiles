@@ -214,6 +214,8 @@ func demoSpaces(now time.Time) ([]board.Space, []*board.Row) {
 		ticket("INV-29", "Validate Factur-X against the EN 16931 schematron", "Todo", "unstarted", "4", "project:p1", "E-invoicing", "INV-28", "-", "-", 6*time.Hour),
 		ticket("INV-33", "Send invoices through Chorus Pro", "Todo", "unstarted", "2", "project:p1", "E-invoicing", "-", "Feature,Backend", "Alice Martin", 3*time.Hour),
 		ticket("INV-35", "Pick the PDP to register with", "Triage", "triage", "0", "project:p1", "E-invoicing", "-", "-", "-", time.Hour),
+		ticket("INV-26", "Number invoices per fiscal year", "Done", "completed", "3", "project:p1", "E-invoicing", "-", "-", "me", 3*24*time.Hour),
+		ticket("INV-27", "Stamp invoices with a QR code", "Canceled", "canceled", "4", "project:p1", "E-invoicing", "-", "-", "Alice Martin", 5*24*time.Hour),
 		ticket("INV-31", "Credit notes can't take a total below zero", "Backlog", "backlog", "1", "team:t1", "-", "-", "Bug", "Bob Durand", 25*time.Minute),
 		ticket("INV-40", "Rename the invoices index columns", "Backlog", "backlog", "4", "team:t1", "-", "-", "-", "-", 4*24*time.Hour),
 	})

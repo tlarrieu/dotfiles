@@ -20,14 +20,16 @@ type Space struct {
 }
 
 // typeRank: a ticket's state type, in the order the projects' view shows
-// them: under way first, then to do, in triage, in the backlog
-var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlog": 3}
+// them: under way first, then to do, in triage, in the backlog, then those
+// closed lately (done, then canceled or duplicate)
+var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlog": 3,
+	"completed": 4, "canceled": 5, "duplicate": 5}
 
 // Spaces: linear-projects' records as the projects' view shows them: its
 // spaces, in order, and their tickets' rows (in Projects): by space, then
 // under way first, then by priority (none last), the latest updated
 // first; a sub-issue under its parent when both are in the same space.
-// Someone else's faded, no one's in italics; none needing me
+// Someone else's faded, closed ones too, no one's in italics; none needing me
 func Spaces(recs []source.Record) ([]Space, []*Row) {
 	var spaces []Space
 	at := map[string]int{}
@@ -50,7 +52,7 @@ func Spaces(recs []source.Record) ([]Space, []*Row) {
 			r := &Row{Key: "space:" + t.ID, Group: Projects, Stage: StTicket, Project: t.ID, Title: t.Title, Author: t.ID,
 				CI: TicketFace(t), Review: PriorityFace(t.Priority), Since: epoch(rec.Get("updated")), URL: rec.Get("url"),
 				Ticket: t, Space: rec.Get("space")}
-			r.Faded = t.Assignee != "" && t.Assignee != "me"
+			r.Faded = t.Assignee != "" && t.Assignee != "me" || t.Closed() // someone else's, or closed
 			r.Italic = t.Unassigned
 			tagged(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
 				t.Assignee, t.Team, t.Project, strings.Join(t.Labels, " "))
