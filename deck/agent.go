@@ -196,8 +196,12 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 			out = append(out, lead+l)
 		}
 	}
+	// The lines of the last prompt, and of the last answer after it, in
+	// out ([start, end)): the rest, faint
+	var asked, answered [2]int
 	for i := 0; i < len(entries); i++ {
 		e := entries[i]
+		start := len(out)
 		// Tools run one after another, two or more: a line telling them,
 		// as Claude Code folds them
 		if e.Kind == transcript.Tool {
@@ -251,6 +255,18 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 		case transcript.Compacted:
 			out = append(out, dim.Render("— the context got compacted here —"), "")
 		}
+		switch e.Kind {
+		case transcript.Prompt:
+			asked, answered = [2]int{start, len(out)}, [2]int{}
+		case transcript.Text:
+			answered = [2]int{start, len(out)}
+		}
+	}
+	for j := range out {
+		in := func(r [2]int) bool { return r[0] <= j && j < r[1] }
+		if out[j] != "" && !in(asked) && !in(answered) {
+			out[j] = faint(out[j])
+		}
 	}
 	for len(out) > 0 && out[0] == "" {
 		out = out[1:]
@@ -259,6 +275,11 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 		out = out[:len(out)-1]
 	}
 	return out
+}
+
+// faint: a styled line, faint throughout (faint again after each reset)
+func faint(s string) string {
+	return "\x1b[2m" + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0;2m") + "\x1b[0m"
 }
 
 // The tools, by what they do: how a summary counts them (see toolsSummary).

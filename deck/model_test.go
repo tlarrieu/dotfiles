@@ -850,6 +850,39 @@ func TestToolsFolded(t *testing.T) {
 	}
 }
 
+// The last prompt and the last answer to it, as is; the rest (what came
+// before, the tools and what it said on the way), faint
+func TestTranscriptPastFaint(t *testing.T) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer lipgloss.SetColorProfile(was)
+	e := func(kind transcript.Kind, text string) transcript.Entry {
+		return transcript.Entry{Kind: kind, Text: text}
+	}
+	tool := func(kind transcript.Kind, name, text string, _ bool) transcript.Entry {
+		return transcript.Entry{Kind: kind, Name: name, Text: text}
+	}
+	lines := renderTranscript([]transcript.Entry{
+		e(transcript.Prompt, "first"), e(transcript.Text, "an `old` answer"),
+		e(transcript.Prompt, "second"), e(transcript.Text, "a `step` on the way"),
+		tool(transcript.Tool, "Bash", "ls", false), tool(transcript.Result, "", "a", false),
+		tool(transcript.Tool, "Read", "a.go", false), tool(transcript.Result, "", "b", false),
+		e(transcript.Text, "and one more"),
+		tool(transcript.Tool, "Grep", "TODO", false), tool(transcript.Result, "", "x.go:1", false),
+		e(transcript.Text, "the `new` one"),
+	}, 40)
+	for _, l := range lines {
+		plain := ansi.Strip(l)
+		old := !strings.Contains(plain, "second") && !strings.Contains(plain, "new")
+		if l != "" && strings.HasPrefix(l, "\x1b[2m") != old {
+			t.Errorf("%q: faint %v, want %v", plain, !old, old)
+		}
+		if old && l != "" && strings.Count(l, "\x1b[0m") != 1 {
+			t.Errorf("%q: faint not kept after a reset: %q", plain, l)
+		}
+	}
+}
+
 // agent-pr ended with no spawn under way (nothing to fix, one on it
 // already, a failure): no egg; a spawn under way, the egg kept, as an
 // earlier f's end leaves a later one's
