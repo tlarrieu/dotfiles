@@ -527,7 +527,7 @@ func TestStacked(t *testing.T) {
 	}
 }
 
-const spaceHeader = "kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee"
+const spaceHeader = "kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee\tstarted\tcycle"
 
 // linear-projects' records: its spaces in order; their tickets by space,
 // under way first (closed ones last: done, then canceled), then by priority (none last), then the latest; a
@@ -539,12 +539,15 @@ func TestSpaces(t *testing.T) {
 		tab("team", "-", "t1", "Invoicing", "-", "-", "-", "-", "-", "-", "INV", "-", "team:t1", "-", "-", "-"),
 		tab("ticket", "100", "A-1", "Backlog one", "Backlog", "backlog", "1", "-", "-", "u", "Invoicing", "-", "team:t1", "-", "-", "-"),
 		tab("ticket", "300", "A-2", "No priority", "Todo", "unstarted", "0", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "Alice Martin"),
-		tab("ticket", "200", "A-3", "High", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "Bug,Backend", "me"),
-		tab("ticket", "50", "A-4", "Started", "In Progress", "started", "4", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me"),
+		tab("ticket", "200", "A-3", "High", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "Bug,Backend", "me", "-", "no"),
+		tab("ticket", "50", "A-4", "Started", "In Progress", "started", "4", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me", "40", "yes"),
 		tab("ticket", "400", "A-5", "Sub of A-3", "Todo", "unstarted", "3", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "A-3", "-", "-"),
 		tab("ticket", "500", "A-6", "Sub of A-3, elsewhere", "Todo", "unstarted", "3", "-", "-", "u", "Invoicing", "-", "team:t1", "A-3", "-", "-"),
 		tab("ticket", "900", "A-7", "Canceled, urgent", "Canceled", "canceled", "1", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me"),
-		tab("ticket", "10", "A-8", "Done", "Done", "completed", "4", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me")))
+		tab("ticket", "10", "A-8", "Done", "Done", "completed", "4", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me")),
+		// linear-issues': A-3's sub-issues and pull requests
+		records(ticketHeader, tab("200", "A-3", "High", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "E-invoicing", "-", "Bug,Backend",
+			"-", "no", "o/api#7:OPEN", "1/2", "me")))
 	if len(spaces) != 2 || spaces[0].Key != "project:p1" || spaces[0].Team || !spaces[1].Team || spaces[1].Name != "Invoicing" {
 		t.Fatalf("spaces: %+v", spaces)
 	}
@@ -564,6 +567,12 @@ func TestSpaces(t *testing.T) {
 	if a2, a3, a5 := byKey["space:A-2"], byKey["space:A-3"], byKey["space:A-5"]; !a2.Faded || a3.Faded || a3.Italic || !a5.Italic ||
 		a2.Ticket.Assignee != "Alice Martin" || strings.Join(a3.Ticket.Labels, ",") != "Bug,Backend" {
 		t.Errorf("assignees: %+v %+v %+v", a2.Ticket, a3.Ticket, a5.Ticket)
+	}
+	// Started, in the current cycle, as linear-projects tells; sub-issues
+	// and pull requests as linear-issues does, for those it lists
+	if a3, a4 := byKey["space:A-3"].Ticket, byKey["space:A-4"].Ticket; a4.Started.Unix() != 40 || a4.Cycle != "yes" || a3.Cycle != "no" ||
+		a3.Done != 1 || a3.Subs != 2 || a3.PRs["o/api#7"] != "OPEN" || a4.Subs != 0 || a4.PRs != nil {
+		t.Errorf("facts: %+v %+v", a3, a4)
 	}
 	if !byKey["space:A-7"].Faded || !byKey["space:A-8"].Faded { // mine, but closed
 		t.Errorf("closed, not faded: %+v %+v", byKey["space:A-7"], byKey["space:A-8"])

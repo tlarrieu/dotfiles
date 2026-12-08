@@ -170,20 +170,8 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 			t.Assignee = "me" // (no assignee field: mine, as linear-issues listed them first)
 		}
 	}
-	if d, n, ok := strings.Cut(rec.Get("subs"), "/"); ok {
-		t.Done, t.Subs = num(d), num(n)
-	}
-	if prs := dash(rec.Get("prs")); prs != "" {
-		t.PRs = map[string]string{}
-		for _, pr := range strings.Split(prs, ",") {
-			ref, state, _ := strings.Cut(pr, ":")
-			t.PRs[ref] = state
-		}
-	}
 	key := TicketKey(t.ID)
-	r := &Row{Key: key, Group: Plan, Stage: StTicket, Project: t.ID, Title: t.Title, Author: t.ID,
-		CI: TicketFace(t), Review: PriorityFace(t.Priority), Since: epoch(rec.Get("updated")), URL: rec.Get("url"),
-		Ticket: t}
+	r := ticketRow(key, Plan, t, rec)
 	if b.in.MainCheckout != "" {
 		r.Home = b.in.MainCheckout
 	}
@@ -249,7 +237,38 @@ func ticketOf(rec source.Record) *Ticket {
 	if l := dash(rec.Get("labels")); l != "" {
 		t.Labels = strings.Split(l, ",")
 	}
+	t.Done, t.Subs = subsOf(rec)
+	t.PRs = prsOf(rec)
 	return t
+}
+
+// subsOf: a record's sub-issues (done/total): those done, all of them
+func subsOf(rec source.Record) (done, all int) {
+	d, n, _ := strings.Cut(rec.Get("subs"), "/")
+	return num(d), num(n)
+}
+
+// prsOf: a record's pull requests (owner/repo#number:STATE, comma
+// separated), by reference, their state; nil: none
+func prsOf(rec source.Record) map[string]string {
+	prs := dash(rec.Get("prs"))
+	if prs == "" {
+		return nil
+	}
+	out := map[string]string{}
+	for _, pr := range strings.Split(prs, ",") {
+		ref, state, _ := strings.Cut(pr, ":")
+		out[ref] = state
+	}
+	return out
+}
+
+// ticketRow: ticket t's row, under key, in group g: its id where a pull
+// request's author shows, its faces its state and priority
+func ticketRow(key string, g Group, t *Ticket, rec source.Record) *Row {
+	return &Row{Key: key, Group: g, Stage: StTicket, Project: t.ID, Title: t.Title, Author: t.ID,
+		CI: TicketFace(t), Review: PriorityFace(t.Priority), Since: epoch(rec.Get("updated")), URL: rec.Get("url"),
+		Ticket: t}
 }
 
 // TicketFace: the face of a ticket's state: its type, those in review and

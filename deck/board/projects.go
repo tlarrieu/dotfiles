@@ -29,8 +29,14 @@ var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlo
 // spaces, in order, and their tickets' rows (in Projects): by space, then
 // under way first, then by priority (none last), the latest updated
 // first; a sub-issue under its parent when both are in the same space.
-// Someone else's faded, closed ones too, no one's in italics; none needing me
-func Spaces(recs []source.Record) ([]Space, []*Row) {
+// Someone else's faded, closed ones too, no one's in italics; none needing me.
+// Their sub-issues and pull requests as linear-issues' records (known)
+// tell them, for those it lists (linear-projects doesn't ask)
+func Spaces(recs, known []source.Record) ([]Space, []*Row) {
+	byID := map[string]source.Record{}
+	for _, rec := range known {
+		byID[rec.Get("id")] = rec
+	}
 	var spaces []Space
 	at := map[string]int{}
 	var tickets []*Row
@@ -49,9 +55,12 @@ func Spaces(recs []source.Record) ([]Space, []*Row) {
 			t := ticketOf(rec)
 			t.Assignee = dash(rec.Get("assignee"))
 			t.Unassigned = t.Assignee == ""
-			r := &Row{Key: "space:" + t.ID, Group: Projects, Stage: StTicket, Project: t.ID, Title: t.Title, Author: t.ID,
-				CI: TicketFace(t), Review: PriorityFace(t.Priority), Since: epoch(rec.Get("updated")), URL: rec.Get("url"),
-				Ticket: t, Space: rec.Get("space")}
+			if k, ok := byID[t.ID]; ok {
+				t.Done, t.Subs = subsOf(k)
+				t.PRs = prsOf(k)
+			}
+			r := ticketRow("space:"+t.ID, Projects, t, rec)
+			r.Space = rec.Get("space")
 			r.Faded = t.Assignee != "" && t.Assignee != "me" || t.Closed() // someone else's, or closed
 			r.Italic = t.Unassigned
 			Tag(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
@@ -79,14 +88,14 @@ func Spaces(recs []source.Record) ([]Space, []*Row) {
 		return a.Since.After(b.Since)
 	})
 	// Sub-issues under their parent (in its space), depth first
-	byID := map[string]*Row{}
+	rowOf := map[string]*Row{}
 	for _, r := range tickets {
-		byID[r.Ticket.ID] = r
+		rowOf[r.Ticket.ID] = r
 	}
 	kids := map[*Row][]*Row{}
 	var roots []*Row
 	for _, r := range tickets {
-		if p := byID[r.Ticket.Parent]; p != nil && p != r && p.Space == r.Space && !under(p, r, byID) {
+		if p := rowOf[r.Ticket.Parent]; p != nil && p != r && p.Space == r.Space && !under(p, r, rowOf) {
 			r.Child, r.Parent = true, p
 			kids[p] = append(kids[p], r)
 		} else {

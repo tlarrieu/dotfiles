@@ -30,7 +30,7 @@ type Status struct {
 // the agents' files and worktrees, my main checkout), then builds the rows
 func Load() ([]*Row, Status) {
 	in, st := Gather()
-	spaces, rows := Spaces(in.Projects)
+	spaces, rows := Spaces(in.Projects, in.Tickets)
 	st.Spaces = spaces
 	return append(Build(in), rows...), st
 }

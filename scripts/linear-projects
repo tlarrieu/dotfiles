@@ -20,7 +20,10 @@
 #            started, completed, canceled, duplicate), priority (0 none, 1 urgent, 2 high, 3 medium, 4 low),
 #            estimate, due (YYYY-MM-DD), url, team (its name), project (its
 #            name), space, parent (its id), labels (comma separated),
-#            assignee (me, someone else's name, - no one)
+#            assignee (me, someone else's name, - no one), started (epoch),
+#            cycle (yes: in its team's current one, no, -: its team has
+#            none; --ticket keeps the cache's, Linear's get_issue not
+#            telling)
 #   Spaces first, in order (projects under way first, then boards), then
 #   tickets, last updated first. -: no value.
 # On a failure, prints the cache (stale) and exits 1. Signed out of the
@@ -54,15 +57,44 @@ patches="$state_dir/patches"
 touch "$patches"
 
 # Records, under this header (see lib/records.sh)
-header=$'#kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee'
-# The JSON arrays of tickets (see page), as ticket records
+header=$'#kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee\tstarted\tcycle'
+# The JSON arrays of tickets (see page), as ticket records; $cycles: each
+# team's current cycle, by team id (null: none; missing: unknown)
 # shellcheck disable=SC2016 # jq
 ticket_jq='
   def epoch: if . then sub("\\.[0-9]+"; "") | fromdateiso8601 else null end;
   def or_dash: if . == null or . == "" or . == [] then "-" else . end;
   def ticket: ["ticket", (.[0] | epoch), .[1], (.[2] | or_dash), (.[3] | or_dash), .[4], .[5], (.[6] | or_dash),
                (.[7] | or_dash), .[8], (.[9] | or_dash), (.[10] | or_dash), .[11], (.[12] | or_dash), (.[13] | or_dash),
-               (.[14] | or_dash)] | tsv;'
+               (.[14] | or_dash), (.[15] | epoch | or_dash),
+               (if .[17] == null or $cycles[.[17]] == null then "-" elif .[16] == $cycles[.[17]] then "yes" else "no" end)]
+              | tsv;'
+# Rows replaced in the cache (on stdin): those of the file given (<id>
+# <epoch> <its row, none: gone>), added when missing; a row's cycle as the
+# cache had it when the new one can't tell (-)
+# shellcheck disable=SC2016 # awk
+patch_awk='
+  FILENAME == ARGV[1] { id = $1; sub(/^[^\t]*\t[^\t]*\t?/, ""); if (!(id in new)) order[++n] = id; new[id] = $0; next }
+  $1 == "ticket" && $3 in new {
+    if (new[$3] != "") { split(new[$3], f, "\t"); if (f[18] == "-" && $18 != "") sub(/[^\t]*$/, $18, new[$3]); print new[$3] }
+    done[$3] = 1; next
+  }
+  { print }
+  END { for (i = 1; i <= n; i++) if (!(order[i] in done) && new[order[i]] != "") print new[order[i]] }'
+# Each team's current cycle (see ticket_jq), as JSON, of the team ids given
+# (a JSON array); unreachable: {}
+# shellcheck disable=SC2016 # JavaScript
+cycles() {
+  linear_js 'async () => {
+    const out = {};
+    await Promise.all('"$1"'.map(async team => {
+      const c = p(await codemode.linear_mcp_server_list_cycles({teamId: team, type: "current"}));
+      const list = Array.isArray(c) ? c : (c.cycles || []);
+      out[team] = list.length ? list[0].id : null;
+    }));
+    return out;
+  }' 2>/dev/null || echo '{}'
+}
 
 # --ticket: those tickets, each as a full refresh would list it, in its
 # space: its project's (one of mine), else its team's board (one of mine,
@@ -88,7 +120,7 @@ if [ "$1" = --ticket ]; then
             i.estimate && typeof i.estimate === "object" ? i.estimate.value : i.estimate, i.dueDate, i.url, i.team,
             i.project, i.projectId ? "project:" + i.projectId : "team:" + i.teamId, i.parentId,
             (i.labels || []).map(l => typeof l === "object" ? l.name : l).join(","),
-            i.assigneeId === me.id ? "me" : i.assignee]}));
+            i.assigneeId === me.id ? "me" : i.assignee, i.startedAt, null, null]}));
   }' 2>"$state_dir/.error")
   status=$?
   [ "$status" = 0 ] || { cat "$cache"; exit "$status"; }
@@ -96,15 +128,11 @@ if [ "$1" = --ticket ]; then
   flock -w 30 7 || { cat "$cache"; exit 1; }
   # In a space of mine (the cache's): its row, else none
   spaces=$(awk -F'\t' '$1 == "project" || $1 == "team" { print $13 }' "$cache" | jq -Rsc 'split("\n") | map(select(. != ""))')
-  fresh=$(jq -r --argjson spaces "$spaces" "$github_tsv_jq$ticket_jq"'
+  fresh=$(jq -r --argjson spaces "$spaces" --argjson cycles '{}' "$github_tsv_jq$ticket_jq"'
     .[] | .row[1] + "\t" + $asked + "\t" + (if .open and (.space | IN($spaces[])) then (.row | ticket) else "" end)
   ' --arg asked "$asked" <<<"$answer") || { cat "$cache"; exit 1; }
   printf '%s\n' "$fresh" >>"$patches"
-  awk -F'\t' 'FILENAME == ARGV[1] { id = $1; sub(/^[^\t]*\t[^\t]*\t?/, ""); if (!(id in new)) order[++n] = id; new[id] = $0; next }
-               $1 == "ticket" && $3 in new { if (new[$3] != "") print new[$3]; done[$3] = 1; next }
-               { print }
-               END { for (i = 1; i <= n; i++) if (!(order[i] in done) && new[order[i]] != "") print new[order[i]] }' \
-    <(printf '%s\n' "$fresh") "$cache" >"$cache.tmp" && mv "$cache.tmp" "$cache"
+  awk -F'\t' "$patch_awk" <(printf '%s\n' "$fresh") "$cache" >"$cache.tmp" && mv "$cache.tmp" "$cache"
   cat "$cache"
   exit 0
 fi
@@ -135,14 +163,15 @@ page() { # <me> <filter: project or team> <its id> <space> <state type> <cursor,
   linear_js 'async () => {
     const [me, by, id, space, state, cursor] = '"$(jq -cn --args '$ARGS.positional' "$@")"';
     const fields = ["title", "status", "statusType", "priority", "estimate", "dueDate", "url", "team",
-                    "project", "projectId", "parentId", "labels", "updatedAt", "assigneeId", "assignee", "teamId"];
+                    "project", "projectId", "parentId", "labels", "updatedAt", "assigneeId", "assignee", "teamId",
+                    "startedAt", "cycleId"];
     const closed = ["completed", "canceled", "duplicate"].includes(state) ? {updatedAt: "'"$closed_within"'"} : {};
     const r = p(await codemode.linear_mcp_server_list_issues({[by]: id, state, limit: 40, fields, ...closed,
                                                               ...(cursor === "-" ? {} : {cursor})}));
     const rows = (r.issues || []).filter(i => by === "project" || (!i.projectId && i.teamId === id)).map(i => [
       i.updatedAt, i.id, i.title, i.status, i.statusType, (i.priority || {}).value || 0, i.estimate, i.dueDate, i.url,
       i.team, i.project, space, i.parentId, (i.labels || []).map(l => typeof l === "object" ? l.name : l).join(","),
-      i.assigneeId === me ? "me" : i.assignee]);
+      i.assigneeId === me ? "me" : i.assignee, i.startedAt, i.cycleId, i.teamId]);
     return {rows: JSON.stringify(rows), next: r.hasNextPage ? r.cursor : null};
   }'
 }
@@ -192,12 +221,14 @@ case $status in
   *) cat "$cache"; exit 1 ;;
 esac
 
-fresh=$(jq -r "$github_tsv_jq$ticket_jq"'
+# The tickets' teams' current cycles (see ticket_jq)
+cycles=$(cycles "$(jq -c '[.tickets[][17] | select(. != null)] | unique' <<<"$answer")")
+fresh=$(jq -r --argjson cycles "$cycles" "$github_tsv_jq$ticket_jq"'
   def or_dash: if . == null or . == "" or . == [] then "-" else . end;
   (.projects[] | ["project", "-", .id, (.name | or_dash), (.status | or_dash), "-", "-", "-", "-", (.url | or_dash),
-                  (.teams | join(",") | or_dash), "-", "project:\(.id)", "-", "-", "-"] | tsv),
+                  (.teams | join(",") | or_dash), "-", "project:\(.id)", "-", "-", "-", "-", "-"] | tsv),
   (.teams[] | ["team", "-", .id, (.name | or_dash), "-", "-", "-", "-", "-", "-", (.key | or_dash), "-", "team:\(.id)",
-               "-", "-", "-"] | tsv),
+               "-", "-", "-", "-", "-"] | tsv),
   (.tickets | sort_by(.[0]) | reverse | .[] | ticket)
 ' <<<"$answer" 2>/dev/null) || { cat "$cache"; exit 1; }
 
@@ -207,9 +238,5 @@ exec 7>"$write_lock"
 flock -w 30 7
 awk -F'\t' -v started="$started" '$2 >= started' "$patches" >"$patches.tmp" && mv "$patches.tmp" "$patches"
 printf '%s\n%s\n' "$header" "$fresh" | sed '/^$/d' |
-  awk -F'\t' 'FILENAME == ARGV[1] { id = $1; sub(/^[^\t]*\t[^\t]*\t?/, ""); if (!(id in new)) order[++n] = id; new[id] = $0; next }
-               $1 == "ticket" && $3 in new { if (new[$3] != "") print new[$3]; done[$3] = 1; next }
-               { print }
-               END { for (i = 1; i <= n; i++) if (!(order[i] in done) && new[order[i]] != "") print new[order[i]] }' \
-    "$patches" - >"$cache.tmp" && mv "$cache.tmp" "$cache"
+  awk -F'\t' "$patch_awk" "$patches" - >"$cache.tmp" && mv "$cache.tmp" "$cache"
 cat "$cache"
