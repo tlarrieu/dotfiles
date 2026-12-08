@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
 )
@@ -254,7 +255,7 @@ func (m *model) viewBottom() string {
 	var right string
 	switch {
 	case m.refreshing:
-		right = m.spin.View() + " " + blue.Render("refreshing")
+		right = blue.Render(wideBar(ansi.Strip(m.spin.View()))) // (a loading bar: refreshing, as it is)
 	case m.status.Unwatched != "":
 		right = red.Render("github: " + m.status.Unwatched)
 	case m.status.Failed != "":

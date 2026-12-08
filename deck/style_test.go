@@ -119,4 +119,7 @@ func TestSpinFrames(t *testing.T) {
 			t.Errorf("%q: %d cells, want %d", f, w(f), barCells)
 		}
 	}
+	if got := wideBar("▰▰▱▱▱"); got != "▰▰▰▰▱▱▱▱▱▱" {
+		t.Errorf("wide: %q", got)
+	}
 }

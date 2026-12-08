@@ -324,7 +324,8 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	if row := line(); row == idle || !strings.Contains(row, m.spin.View()) {
 		t.Fatalf("no loading bar on its row: %q", row)
 	}
-	if status := ansi.Strip(m.View()); m.refreshing || strings.Contains(status, "refreshing") ||
+	frame := strings.Split(ansi.Strip(m.View()), "\n")
+	if status := frame[len(frame)-1]; m.refreshing || strings.Contains(status, gTickEmpty) || strings.Contains(status, gTick) ||
 		strings.Contains(status, "merge queue…") {
 		t.Fatal("told in the status line")
 	}

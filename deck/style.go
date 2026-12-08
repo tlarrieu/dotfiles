@@ -150,6 +150,13 @@ func bar(filled int) string {
 	return strings.Repeat(gTick, filled) + strings.Repeat(gTickEmpty, barCells-filled)
 }
 
+// wideBar: the spinner's frame, twice as long (the bottom line's, with room
+// for it, see viewBottom): two ticks a tick
+func wideBar(frame string) string {
+	filled := strings.Count(frame, gTick)
+	return strings.Repeat(gTick, 2*filled) + strings.Repeat(gTickEmpty, 2*(barCells-filled))
+}
+
 var sizeGlyphs = map[string]string{
 	"XS": "󱎣", "S": "󱎤", "M": "󱎥", "L": "󱎦", "XL": "󱎧",
 }
