@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,9 +16,9 @@ import (
 )
 
 // The projects' view's: my Linear projects and my teams' boards, their
-// open tickets (see board.Spaces), and what to do with one: take it or
-// leave it (a), its labels (l), its project (P); in the stages' view
-// too, on a ticket's row. Each saved through
+// open tickets (see board.Spaces), and what to do with one: its status
+// (gs), its priority (gp), take it or leave it (ga), its labels (gl), its
+// project (gm); in the stages' view too, on a ticket's row. Each saved through
 // linear_save, on its row at once (see doneMsg's edit), the trackers
 // asked again: linear-projects for it alone (--ticket), linear-issues
 // whole (what's mine changes)
@@ -35,12 +36,95 @@ func (m *model) saveTicket(r *board.Row, done string, fields map[string]any, edi
 	})
 }
 
-// a: whom the ticket's assigned to, picked among its team's members (see
+// ga: whom the ticket's assigned to, picked among its team's members (see
 // linear_members): me first (the cursor there; mine already: on No one),
 // No one, the others by name; its assignee now marked (picked: nothing
 // changes)
 func (m *model) assign(r *board.Row) tea.Cmd {
 	return m.withList(r, "members", "members", m.openMembers)
+}
+
+// gs: its status, picked among its team's (see linear_states), in Linear's
+// order, each with its face; its own marked, the cursor on it (picked:
+// nothing changes)
+func (m *model) setStatus(r *board.Row) tea.Cmd {
+	return m.withList(r, "states", "statuses", m.openStates)
+}
+
+func (m *model) openStates(r *board.Row, lines []string) {
+	var items []pickItem
+	types := map[string]string{} // a status's type, by its id
+	sel := 0
+	for _, l := range lines {
+		f := strings.Split(l, "\t") // id, name, type
+		if len(f) < 3 || f[0] == "" {
+			continue
+		}
+		types[f[0]] = f[2]
+		it := pickItem{label: f[1], value: f[0], glyph: faceGlyph(board.TicketFace(&board.Ticket{State: f[1], Type: f[2]}))}
+		if f[1] == r.Ticket.State {
+			it.note, sel = "now", len(items)
+		}
+		items = append(items, it)
+	}
+	m.picker = newPicker(bold.Render(r.Ticket.ID)+": its status", items, false, func(chosen []pickItem) tea.Cmd {
+		to := chosen[0]
+		if to.note == "now" {
+			return nil // (as it is)
+		}
+		typ := types[to.value]
+		return m.saveTicket(r, to.label+" now", map[string]any{"state": to.value}, func(r *board.Row) {
+			r.Ticket.State, r.Ticket.Type = to.label, typ
+			r.CI = board.TicketFace(r.Ticket)
+			if r.Group == board.Projects {
+				r.Faded = r.Ticket.Assignee != "" && r.Ticket.Assignee != "me" || r.Ticket.Closed()
+			}
+		})
+	})
+	m.picker.sel = sel
+}
+
+// The priorities, in Linear's order: none first
+var priorities = []struct {
+	n    int
+	name string
+}{{0, "No priority"}, {1, "Urgent"}, {2, "High"}, {3, "Medium"}, {4, "Low"}}
+
+// gp: its priority, picked, each with its face; its own marked, the cursor
+// on it (picked: nothing changes)
+func (m *model) setPriority(r *board.Row) tea.Cmd {
+	var items []pickItem
+	sel := 0
+	for _, p := range priorities {
+		it := pickItem{label: p.name, value: strconv.Itoa(p.n), glyph: faceGlyph(board.PriorityFace(p.n))}
+		if p.n == r.Ticket.Priority {
+			it.note, sel = "now", len(items)
+		}
+		items = append(items, it)
+	}
+	m.picker = newPicker(bold.Render(r.Ticket.ID)+": its priority", items, false, func(chosen []pickItem) tea.Cmd {
+		to := chosen[0]
+		if to.note == "now" {
+			return nil // (as it is)
+		}
+		n, _ := strconv.Atoi(to.value)
+		return m.saveTicket(r, lower(to.label)+" now", map[string]any{"priority": n}, func(r *board.Row) {
+			r.Ticket.Priority, r.Review = n, board.PriorityFace(n)
+		})
+	})
+	m.picker.sel = sel
+	return nil
+}
+
+// faceGlyph: a face's glyph, in its style, over the two cells it's drawn
+// across (the second, the space after it, styled too: else a faint glyph
+// shows half faint), "": none
+func faceGlyph(name string) string {
+	f, ok := faces[name]
+	if !ok {
+		return ""
+	}
+	return f.style.Render(f.glyph + " ")
 }
 
 // noOne: the No one item's value (null, saved)
@@ -109,7 +193,7 @@ const listsFresh = 24 * time.Hour
 
 // listFns: each list's shell function (see lib/linear.sh), a team its
 // argument; its lines, as the function prints them
-var listFns = map[string]string{"labels": "linear_labels", "members": "linear_members"}
+var listFns = map[string]string{"labels": "linear_labels", "members": "linear_members", "states": "linear_states"}
 
 type teamList struct {
 	lines []string
@@ -194,7 +278,7 @@ func (m *model) withList(r *board.Row, kind, what string, open func(*board.Row, 
 	})
 }
 
-// l: its labels, picked among its team's (see linear_labels): those
+// gl: its labels, picked among its team's (see linear_labels): those
 // checked added, those unchecked removed
 func (m *model) labels(r *board.Row) tea.Cmd {
 	return m.withList(r, "labels", "labels", m.openLabels)
@@ -331,7 +415,7 @@ func labelNote(add, remove []string) string {
 	return strings.Join(parts, " ")
 }
 
-// P: its project, picked among my projects (see board.Spaces), or none:
+// gm: its project, picked among my projects (see board.Spaces), or none:
 // its team's board then
 func (m *model) moveTicket(r *board.Row) tea.Cmd {
 	var items []pickItem

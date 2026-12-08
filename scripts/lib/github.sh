@@ -359,27 +359,6 @@ queue_concerns() {
   return 0
 }
 
-# Pushes <branch> of <clone> to origin, under the same name (tracking it
-# when it never was). Prints git's complaint when it refuses
-# Usage: push_branch <clone> <branch> <upstream: yes, none or gone>
-push_branch() {
-  local track=()
-  [ "$3" = yes ] || track=(--set-upstream)
-  timeout 60 git -C "$1" push --quiet "${track[@]}" origin "refs/heads/$2:refs/heads/$2" 2>&1
-}
-
-# Pull a branch from origin into its local copy, fast-forward only: where
-# it's checked out (its worktree), else its ref in the clone (git refuses
-# one that isn't a fast-forward)
-# Usage: pull_branch <clone> <branch> <worktree, or - (nowhere)>
-pull_branch() {
-  if [ "$3" != - ]; then
-    timeout 60 git -C "$3" pull --quiet --ff-only origin "$2" 2>&1
-  else
-    timeout 60 git -C "$1" fetch --quiet origin "refs/heads/$2:refs/heads/$2" 2>&1
-  fi
-}
-
 # A GitHub Actions job's log (its steps' output, each line after a
 # timestamp), for deck to tell why it failed
 # Usage: github_job_log <owner/repo> <job id>

@@ -24,6 +24,7 @@ type picker struct {
 
 type pickItem struct {
 	label   string
+	glyph   string // drawn before its label, styled, its two cells (see faceGlyph; not filtered on)
 	value   string // what it stands for (an id), else its label
 	note    string // dimmed after it
 	checked bool
@@ -148,6 +149,9 @@ func (m *model) viewPicker(width int) string {
 			}
 		}
 		line := mark + box + label
+		if it.glyph != "" {
+			line = mark + box + it.glyph + label
+		}
 		if it.note != "" {
 			line += "  " + dim.Render(cut(it.note, max(inner-w(line)-2, 4)))
 		}

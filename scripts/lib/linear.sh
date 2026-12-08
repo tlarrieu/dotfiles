@@ -34,7 +34,8 @@ linear_issue() {
 }
 
 # Changes a ticket: <fields> (a JSON object) as save_issue takes them
-# ({"assignee": "me"}, {"assignee": null}, {"addLabels": [...],
+# ({"state": "<id>"}, {"priority": 0-4}, {"assignee": "me"},
+# {"assignee": null}, {"addLabels": [...],
 # "removeLabels": [...]}, {"project": "<id>"}, {"project": null}); prints
 # the ticket's id once saved
 # Usage: linear_save <identifier> <fields JSON>
@@ -74,6 +75,24 @@ linear_members() {
                                        codemode.linear_mcp_server_list_users({team}).then(p)]);
     return (r.users || r).filter(u => u.isActive !== false && !u.isGuest)
       .map(u => [u.id, u.name, u.id === me.id ? 'yes' : '-'].join('\\t')).join('\\n'); // (a string: printed as it is)
+  }"
+}
+
+# A team's statuses, one a line: their id, their name, their type (triage,
+# backlog, unstarted, started, completed, canceled, duplicate), tab
+# separated, in Linear's order: by type, then (started ones) in progress,
+# on hold, in review (Linear tells no position)
+# Usage: linear_states <team name or id>
+linear_states() {
+  # shellcheck disable=SC2016 # JavaScript
+  linear_js "async () => {
+    const team = $(jq -cn --arg t "$1" '$t');
+    const types = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled', 'duplicate'];
+    const started = n => /review/i.test(n) ? 2 : /hold/i.test(n) ? 1 : 0;
+    const r = p(await codemode.linear_mcp_server_list_issue_statuses({team}));
+    return (r.statuses || r).slice()
+      .sort((a, b) => types.indexOf(a.type) - types.indexOf(b.type) || started(a.name) - started(b.name))
+      .map(s => [s.id, s.name, s.type].join('\\t')).join('\\n'); // (a string: printed as it is)
   }"
 }
 

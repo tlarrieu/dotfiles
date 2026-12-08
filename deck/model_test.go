@@ -384,24 +384,6 @@ func TestTicketEditsHeldUntilListed(t *testing.T) {
 	}
 }
 
-func TestPush(t *testing.T) {
-	m, s := demoModel(t)
-	pick(t, m, "web")
-	press(m, "g", "p")
-	if m.confirm == nil || !strings.Contains(m.View(), "3 commits to push, on a new remote branch") {
-		t.Fatal("not asked")
-	}
-	press(m, "y")
-	if s.last(s.called) != "push_branch /c/web dark-mode-toggle none" || s.last(s.reran) != "local-work" {
-		t.Fatalf("not pushed: %q", s.called)
-	}
-	pick(t, m, "#4120")
-	press(m, "g", "p")
-	if m.confirm != nil || m.note != "Nothing to push there" {
-		t.Fatal("pushed what isn't mine")
-	}
-}
-
 func TestPromptAgent(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "api") // the agent's row
@@ -1216,7 +1198,7 @@ func TestProjectsView(t *testing.T) {
 	}
 }
 
-// a: whom a ticket's assigned to, picked among its team's members: me
+// ga: whom a ticket's assigned to, picked among its team's members: me
 // first (the cursor there; mine: on No one), No one, the others by name,
 // its assignee marked (picked: nothing saved); on its row at once (until
 // listed), the trackers asked again
@@ -1225,7 +1207,7 @@ func TestAssignTicket(t *testing.T) {
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
 	press(m, "p")
 	pickKey(t, m, "space:INV-33") // Alice's
-	press(m, "a")
+	press(m, "g", "a")
 	if m.picker == nil || s.last(s.called) != "linear_members Invoicing" {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
@@ -1250,7 +1232,7 @@ func TestAssignTicket(t *testing.T) {
 	// No one (its members not read again)
 	m.setRows(m.rows, m.status, false)
 	n := len(s.called)
-	press(m, "a")
+	press(m, "g", "a")
 	if len(s.called) != n || !strings.Contains(ansi.Strip(m.View()), gCursor+" No one") {
 		t.Fatalf("mine: not on No one, or read again: %q\n%s", s.called, ansi.Strip(m.View()))
 	}
@@ -1259,13 +1241,13 @@ func TestAssignTicket(t *testing.T) {
 		t.Errorf("not unassigned: %q %+v", s.called, m.selected().Ticket)
 	}
 	// Someone else: by their id, faded
-	press(m, "a", "down", "down", "down", "enter")
+	press(m, "g", "a", "down", "down", "down", "enter")
 	if r := m.selected(); s.last(s.called) != `linear_save INV-33 {"assignee":"u2"}` || r.Ticket.Assignee != "Bob Durand" || !r.Faded || r.Italic {
 		t.Errorf("not Bob's: %q %+v", s.called, r.Ticket)
 	}
 	// Its assignee picked again: nothing saved
 	n = len(s.called)
-	press(m, "a", "down", "down", "down", "enter")
+	press(m, "g", "a", "down", "down", "down", "enter")
 	if len(s.called) != n || m.picker != nil {
 		t.Errorf("saved as it was: %q", s.called)
 	}
@@ -1274,7 +1256,7 @@ func TestAssignTicket(t *testing.T) {
 	press(m, "p")
 	pickKey(t, m, "linear:INV-12")
 	parent := m.selected().Parent
-	press(m, "a", "enter")
+	press(m, "g", "a", "enter")
 	if s.last(s.called) != `linear_save INV-12 {"assignee":null}` {
 		t.Fatalf("a in the stages' view: %q", s.called)
 	}
@@ -1284,20 +1266,20 @@ func TestAssignTicket(t *testing.T) {
 	// A pull request's row: nothing of the sort
 	pickKey(t, m, "pr:acme/api#4127")
 	n = len(s.called)
-	press(m, "a")
+	press(m, "g", "a")
 	if len(s.called) != n || m.picker != nil {
 		t.Errorf("a on a pull request: %q", s.called)
 	}
 }
 
-// l: its team's labels to pick from, its own checked; those checked added,
+// gl: its team's labels to pick from, its own checked; those checked added,
 // those unchecked removed
 func TestLabelTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\nFrontend\n"
 	press(m, "p")
 	pickKey(t, m, "space:INV-33")
-	press(m, "l")
+	press(m, "g", "l")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
@@ -1329,7 +1311,7 @@ func TestLabelTicket(t *testing.T) {
 	}
 	// Nothing changed: nothing saved (its labels not read again)
 	n := len(s.called)
-	press(m, "l", "enter")
+	press(m, "g", "l", "enter")
 	if len(s.called) != n || m.picker != nil {
 		t.Errorf("saved with nothing changed, or read again: %q", s.called)
 	}
@@ -1344,7 +1326,7 @@ func TestLabelsKept(t *testing.T) {
 	s.replies["linear_labels"] = "Backend\nFeature\n"
 	press(m, "p")
 	pickKey(t, m, "space:INV-33")
-	press(m, "l", "esc")
+	press(m, "g", "l", "esc")
 	if data, _ := os.ReadFile(filepath.Join(dir, "labels", "Invoicing")); string(data) != "Backend\nFeature\n" {
 		t.Fatalf("not kept: %q", data)
 	}
@@ -1352,7 +1334,7 @@ func TestLabelsKept(t *testing.T) {
 	m.listsDir = dir
 	press(m, "p")
 	pickKey(t, m, "space:INV-33")
-	press(m, "l")
+	press(m, "g", "l")
 	if m.picker == nil || len(s.called) != 0 {
 		t.Fatalf("not from the disk: %q %v", s.called, m.picker)
 	}
@@ -1364,7 +1346,7 @@ func TestLabelsKept(t *testing.T) {
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\n"
 	press(m, "p")
 	pickKey(t, m, "space:INV-33")
-	press(m, "l")
+	press(m, "g", "l")
 	if m.picker == nil || len(m.syncing) != 0 {
 		t.Fatalf("no picker at once, the labels kept old: %q", m.note)
 	}
@@ -1374,13 +1356,13 @@ func TestLabelsKept(t *testing.T) {
 	}
 }
 
-// P: another project of mine to pick, or none (its team's board); the row
+// gm: another project of mine to pick, or none (its team's board); the row
 // moves there at once
 func TestMoveTicket(t *testing.T) {
 	m, s := demoModel(t)
 	press(m, "p")
 	pickKey(t, m, "space:INV-33")
-	press(m, "P")
+	press(m, "g", "m")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
@@ -1395,14 +1377,14 @@ func TestMoveTicket(t *testing.T) {
 	if r := m.selected(); r.Key != "space:INV-33" || r.Space != "project:p2" {
 		t.Errorf("not in Credit notes: %+v", r)
 	}
-	press(m, "P", "down", "enter")
+	press(m, "g", "m", "down", "enter")
 	if s.last(s.called) != `linear_save INV-33 {"project":null}` || m.selected().Space != "team:t1" {
 		t.Errorf("not on its team's board: %q %q", s.called, m.selected().Space)
 	}
 	// In the stages' view: its project named in the title, not to pick
 	press(m, "p")
 	pickKey(t, m, "linear:INV-12")
-	press(m, "P")
+	press(m, "g", "m")
 	if m.picker == nil {
 		t.Fatalf("no picker in the stages' view: %q", m.note)
 	}
@@ -1410,6 +1392,71 @@ func TestMoveTicket(t *testing.T) {
 	if !strings.Contains(frame, "INV-12: move it from E-invoicing to") || strings.Contains(frame, gCursorOff+" E-invoicing") ||
 		strings.Contains(frame, gCursor+" E-invoicing") {
 		t.Errorf("its own project to pick:\n%s", frame)
+	}
+}
+
+// gs: its status, picked among its team's in Linear's order, each with
+// its face, the cursor on its own (picked: nothing saved); saved, on its
+// row at once, the trackers asked again
+func TestTicketStatus(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["linear_states"] = "s1\tBacklog\tbacklog\ns2\tTodo\tunstarted\ns3\tIn Progress\tstarted\n" +
+		"s4\tOn Hold\tstarted\ns5\tIn Review\tstarted\ns6\tDone\tcompleted\ns7\tCanceled\tcanceled\n"
+	press(m, "p")
+	pickKey(t, m, "space:INV-33") // Todo
+	press(m, "g", "s")
+	if m.picker == nil || s.last(s.called) != "linear_states Invoicing" {
+		t.Fatalf("no picker: %q %q", m.note, s.called)
+	}
+	frame := ansi.Strip(m.View())
+	for _, want := range []string{gTicketBacklog + " Backlog", gCursor + " " + gTicketTodo + " Todo  now",
+		gTicketHold + " On Hold", gTicketReview + " In Review", gTicketDone + " Done"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("no %q in:\n%s", want, frame)
+		}
+	}
+	press(m, "enter") // its own: nothing saved
+	if m.picker != nil || strings.HasPrefix(s.last(s.called), "linear_save") {
+		t.Fatalf("its own status saved: %q", s.called)
+	}
+	press(m, "g", "s", "down", "down", "enter") // On Hold
+	if s.last(s.called) != `linear_save INV-33 {"state":"s4"}` {
+		t.Fatalf("not saved: %q", s.called)
+	}
+	if r := m.selected(); r.Ticket.State != "On Hold" || r.Ticket.Type != "started" || r.CI != "TICKET_HOLD" {
+		t.Errorf("on its row: %+v %q", r.Ticket, r.CI)
+	}
+	if !strings.Contains(strings.Join(s.reran, " "), "linear-projects --ticket INV-33") {
+		t.Errorf("trackers not asked again: %q", s.reran)
+	}
+}
+
+// gp: its priority, picked in Linear's order (none first), each with its
+// face, the cursor on its own; saved, on its row at once
+func TestTicketPriority(t *testing.T) {
+	m, s := demoModel(t)
+	press(m, "p")
+	pickKey(t, m, "space:INV-33") // High
+	press(m, "g", "p")
+	if m.picker == nil {
+		t.Fatalf("no picker: %q", m.note)
+	}
+	frame := ansi.Strip(m.View())
+	order := []string{"No priority", "Urgent", gCursor + " " + gHigh + " High  now", "Medium", "Low"}
+	at := 0
+	for _, want := range order {
+		i := strings.Index(frame[at:], want)
+		if i < 0 {
+			t.Fatalf("no %q after %d in:\n%s", want, at, frame)
+		}
+		at += i + len(want)
+	}
+	press(m, "up", "enter") // Urgent
+	if s.last(s.called) != `linear_save INV-33 {"priority":1}` {
+		t.Fatalf("not saved: %q", s.called)
+	}
+	if r := m.selected(); r.Ticket.Priority != 1 || r.Review != "URGENT" {
+		t.Errorf("on its row: %+v %q", r.Ticket, r.Review)
 	}
 }
 
@@ -1428,33 +1475,6 @@ func TestGChords(t *testing.T) {
 	press(m, "G", "g", "p")
 	if m.mode != stagesMode || m.chord != "" {
 		t.Errorf("gp ran p")
-	}
-}
-
-// gu: the row's branch pulled into its local copy (a checkout: its pull
-// request's); none, or never pushed: nothing pulled
-func TestPull(t *testing.T) {
-	m, s := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	press(m, "g", "u")
-	if s.last(s.called) != "pull_branch /c/api tl/inv-12 /c/api" || s.last(s.reran) != "local-work" {
-		t.Fatalf("not pulled: %q", s.called)
-	}
-	n := len(s.called)
-	pickKey(t, m, "place:1")
-	press(m, "g", "u")
-	if len(s.called) != n+1 {
-		t.Errorf("a checkout: its pull request's branch not pulled: %q", s.called)
-	}
-	pickKey(t, m, "local:1")
-	press(m, "g", "u")
-	if len(s.called) != n+1 || !strings.Contains(m.note, "never pushed") {
-		t.Errorf("never pushed, pulled: %q", m.note)
-	}
-	pickKey(t, m, "pr:acme/api#4120")
-	press(m, "g", "u")
-	if len(s.called) != n+1 || m.note != "No local copy of that branch" {
-		t.Errorf("no local copy, pulled: %q", m.note)
 	}
 }
 

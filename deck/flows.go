@@ -18,8 +18,8 @@ import (
 	"deck/source"
 )
 
-// The keys asking something first: m (the merge queue), gp (push),
-// s (prompt an agent). Their dialogs live here, in the window: a
+// The keys asking something first: m (the merge queue), s (prompt an
+// agent). Their dialogs live here, in the window: a
 // confirmation (confirm), a prompt with the skills it can call (ask)
 
 // A confirmation: y confirms, n (esc, q) cancels; Enter does nothing
@@ -180,63 +180,6 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 	m.confirm = &confirm{title: fmt.Sprintf("%s#%d", r.Repo, r.Number), lines: concerns,
 		yes: "Add to the merge queue anyway", onYes: func() tea.Cmd { return m.toggleQueue(r, "out") }}
 	return nil
-}
-
-// gp: push the row's branch, asking first
-func (m *model) push(r *board.Row) tea.Cmd {
-	if r.Push == nil {
-		m.say("Nothing to push there")
-		return nil
-	}
-	if m.busyOn(r) {
-		return nil
-	}
-	p := r.Push
-	line := plural(p.Commits, "commit") + " to push"
-	if p.Upstream != "yes" {
-		line += ", on a new remote branch"
-	}
-	m.confirm = &confirm{title: p.Branch, lines: []string{line}, yes: "Push to origin", onYes: func() tea.Cmd {
-		where := p.Branch + " (" + filepath.Base(p.Clone) + ")"
-		return m.workOn(r, func() tea.Msg {
-			if _, err := m.sh("push_branch", p.Clone, p.Branch, p.Upstream); err != nil {
-				return doneMsg{note: "Not pushed: " + where + ": " + err.Error(), failed: true}
-			}
-			return doneMsg{note: "Pushed " + where, rerun: []string{"local-work"}}
-		})
-	}}
-	return nil
-}
-
-// gu: pull the row's branch into its local copy, fast-forward only:
-// where it's checked out, else its ref in its clone. None: nothing to
-// pull into
-func (m *model) pull(r *board.Row) tea.Cmd {
-	l := r.Local
-	if l == nil && r.Child && r.Parent != nil { // a checkout of it: its branch's
-		l = r.Parent.Local
-	}
-	switch {
-	case l == nil:
-		m.say("No local copy of that branch")
-		return nil
-	case l.Upstream == "none":
-		m.say("%s: never pushed, nothing to pull", l.Branch)
-		return nil
-	case l.Upstream == "gone":
-		m.say("%s: its remote branch is gone", l.Branch)
-		return nil
-	}
-	if m.busyOn(r) {
-		return nil
-	}
-	where := l.Branch + " (" + filepath.Base(l.Clone) + ")"
-	return m.workOn(r, func() tea.Msg {
-		if _, err := m.sh("pull_branch", l.Clone, l.Branch, l.Worktree); err != nil {
-			return doneMsg{note: "Not pulled: " + where + ": " + err.Error(), failed: true}
-		}
-		return doneMsg{note: "Pulled " + where, rerun: []string{"local-work"}}
-	})
 }
 
 // x: closes the agent on the row, once confirmed: its harness stopped (see

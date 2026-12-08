@@ -49,7 +49,7 @@ type model struct {
 	// (see refilter, related), or the projects' (p): the rows by their
 	// Linear project (see sectionKey)
 	mode mode
-	// A key waiting for its second (g: gg, gp, gu), else ""
+	// A key waiting for its second (g: gg, gs, gp, ga, gl, gm), else ""
 	chord string
 	// A list to pick from, open (a ticket's labels, its project), else nil
 	picker *picker
@@ -649,32 +649,19 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return cmd
 	}
 
-	// g, then a second key: gg the first row, gp push, gu pull (another:
-	// nothing)
+	// g, then a second key: gg the first row; on a ticket (any view), gs
+	// its status, gp its priority, ga its assignee, gl its labels, gm its
+	// project (see spaces.go). Another: nothing
 	if m.chord == "g" {
 		m.chord = ""
+		edits := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "p": m.setPriority, "a": m.assign,
+			"l": m.labels, "m": m.moveTicket}
 		if k == "g" {
 			m.move(0)
-		} else if r := m.selected(); r != nil && (k == "p" || k == "u") {
-			return m.action("g"+k, r)
+		} else if r, edit := m.selected(), edits[k]; r != nil && r.Ticket != nil && edit != nil && !m.busyOn(r) {
+			return edit(r)
 		}
 		return nil
-	}
-
-	// On a ticket (any view): a (un)assigns me, l its labels, P its
-	// project (see spaces.go)
-	if r := m.selected(); r != nil && r.Ticket != nil {
-		if (k == "a" || k == "l" || k == "P") && m.busyOn(r) {
-			return nil
-		}
-		switch k {
-		case "a":
-			return m.assign(r)
-		case "l":
-			return m.labels(r)
-		case "P":
-			return m.moveTicket(r)
-		}
 	}
 
 	half := m.listHeight() / 2
