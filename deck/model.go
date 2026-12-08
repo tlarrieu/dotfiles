@@ -788,7 +788,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "S": // whatever the row
 		return m.promptProject()
-	case "ctrl+t":
+	case "é": // (an azerty's key, unshifted)
 		m.filtering = true
 		m.filter.CursorEnd()
 		return m.filter.Focus()

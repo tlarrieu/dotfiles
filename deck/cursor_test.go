@@ -34,7 +34,7 @@ func TestCursorInFilter(t *testing.T) {
 	if cursorAt.Load() != nil {
 		t.Fatal("a cursor with nothing to type in")
 	}
-	press(m, "ctrl+t")
+	press(m, "é")
 	line, col := cursorLine(t, m)
 	if got := before(line, col); got != " "+gCapLeft+gFilter+" " {
 		t.Fatalf("empty: cursor after %q", got)
