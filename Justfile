@@ -44,6 +44,11 @@ links: (pending "configuration: linking files...") && (success "configuration: d
   for name in config/*; do ln -rsfFT "$name" ~/."$name"; done
   prune ~/.config config
 
+  # Claude Code's own instructions, for every project (its settings go by
+  # --settings, see config/fish/functions/claude.fish)
+  mkdir -p ~/.claude
+  ln -rsfT config/claude/CLAUDE.md ~/.claude/CLAUDE.md
+
   mkdir -p ~/.local/share/applications
   for name in local/share/applications/*; do ln -rsfFT "$name" ~/."$name"; done
   prune ~/.local/share/applications local/share/applications
