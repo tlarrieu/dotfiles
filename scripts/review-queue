@@ -66,12 +66,16 @@ selection=${selection//STACK_FIELDS/$github_stack_query}
 # the wait starts once it's ready. Position: in the merge queue (- when not)
 header=$'#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack'
 # shellcheck disable=SC2016 # $me and $at are jq variables
-answer=$(github_search_prs "is:pr is:open draft:false review-requested:@me -author:@me $repos" "$selection") || { cat "$queue"; exit 1; }
 # My teams' slugs (the search matches theirs, but a pull request lists all
-# those requested)
-# (gh's failure ours, one page a line before they're joined)
-teams=$(timeout 30 gh api user/teams --paginate --jq '[.[].slug]' 2>/dev/null) || { cat "$queue"; exit 1; }
-teams=$(jq -sc 'add // []' <<<"$teams")
+# those requested), asked meanwhile (gh's failure ours, one page a line
+# before they're joined)
+teams_file=$(mktemp)
+timeout 30 gh api user/teams --paginate --jq '[.[].slug]' >"$teams_file" 2>/dev/null &
+teams_asked=$!
+answer=$(github_search_prs "is:pr is:open draft:false review-requested:@me -author:@me $repos" "$selection") || { rm -f "$teams_file"; cat "$queue"; exit 1; }
+wait "$teams_asked" || { rm -f "$teams_file"; cat "$queue"; exit 1; }
+teams=$(jq -sc 'add // []' "$teams_file")
+rm -f "$teams_file"
 fresh=$(jq -r --argjson teams "$teams" "$github_tsv_jq$github_ci_jq$github_comments_jq$github_stack_jq"'
   .data.viewer.login as $me
   | .data.search.nodes[]

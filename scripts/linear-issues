@@ -71,6 +71,24 @@ answer=$(linear_js 'async () => {
   };
   const issues = (await Promise.all(["triage", "backlog", "unstarted", "started"].map(pages))).flat()
     .map(i => ({...i, mine: true}));
+  // Each listed one, as soon as it is: its team current cycle (once a
+  // team), the pull requests attached to it (by the GitHub integration, or
+  // pasted: their URLs, their state asked of GitHub below), asked side by
+  // side with what follows
+  const pull = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([0-9]+)/;
+  const prsOf = full => (full.attachments || []).map(a => (a.url || "").match(pull)).filter(Boolean).map(m => m[1] + "#" + m[2]);
+  const cycles = {}, pending = [];
+  const known = i => {
+    if (i.teamId && !(i.teamId in cycles)) {
+      cycles[i.teamId] = codemode.linear_mcp_server_list_cycles({teamId: i.teamId, type: "current"}).then(p).then(c => {
+        const list = Array.isArray(c) ? c : (c.cycles || []);
+        return list.length ? list[0].id : null;
+      });
+    }
+    if (i.linked) i.prs = prsOf(i);
+    else pending.push(codemode.linear_mcp_server_get_issue({id: i.id}).then(p).then(full => { i.prs = prsOf(full); }));
+  };
+  issues.forEach(known);
   // Their sub-issues, whoever they are assigned to: how many, how many
   // done; the open ones of no one listed too (under their parent, in deck)
   const listed = new Set(issues.map(i => i.id));
@@ -86,6 +104,7 @@ answer=$(linear_js 'async () => {
         if (k.assigneeId || over(k) || listed.has(k.id)) continue;
         listed.add(k.id);
         found.push({...k, mine: false});
+        known(found[found.length - 1]);
       }
     }));
     return found;
@@ -103,20 +122,10 @@ answer=$(linear_js 'async () => {
     if (!full || ["completed", "canceled", "duplicate"].includes(full.statusType) || listed.has(full.id)) return;
     listed.add(full.id);
     issues.push({...full, mine: false, linked: true});
+    known(issues[issues.length - 1]);
   }));
-  const cycles = {};
-  await Promise.all([...new Set(issues.map(i => i.teamId))].map(async team => {
-    const c = p(await codemode.linear_mcp_server_list_cycles({teamId: team, type: "current"}));
-    const list = Array.isArray(c) ? c : (c.cycles || []);
-    cycles[team] = list.length ? list[0].id : null;
-  }));
-  // The pull requests attached to each (by the GitHub integration, or
-  // pasted): their URLs, their state asked of GitHub below
-  const pull = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([0-9]+)/;
-  await Promise.all(issues.map(async i => {
-    const full = i.linked ? i : p(await codemode.linear_mcp_server_get_issue({id: i.id}));
-    i.prs = (full.attachments || []).map(a => (a.url || "").match(pull)).filter(Boolean).map(m => m[1] + "#" + m[2]);
-  }));
+  await Promise.all(pending);
+  for (const team in cycles) cycles[team] = await cycles[team];
   return issues.map(i => ({...i, description: undefined, attachments: undefined, stateHistory: undefined,
                             cycle: cycles[i.teamId] === undefined || cycles[i.teamId] === null ? null
                                    : i.cycleId === cycles[i.teamId]}));
