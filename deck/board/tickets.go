@@ -2,6 +2,7 @@ package board
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,6 +37,10 @@ func (t *Ticket) Closed() bool {
 	return t.Type == "completed" || t.Type == "canceled" || t.Type == "duplicate"
 }
 
+// Ready: whether t is likely done, to mark so: shipped (see Shipped), its
+// sub-issues (if any) done
+func (t *Ticket) Ready() bool { return t.Shipped() && t.Done >= t.Subs }
+
 // Shipped: whether all the pull requests attached to t are done with, one
 // merged at least: the ticket itself likely done
 func (t *Ticket) Shipped() bool {
@@ -65,7 +70,9 @@ var ticketMention = regexp.MustCompile(`(?i)\b([a-z][a-z0-9]*-[0-9]+)\b`)
 var linkRank = map[Group]int{Iterate: 0, Mine: 1, Review: 2, Shipping: 3}
 
 // tickets: each ticket under the row (not a child: a pull request, local
-// work, an agent) whose branch or title names it, else under its parent
+// work, an agent) whose branch or title names it, or whose pull request
+// it's attached to (as Linear tells), a merged one's never (done with: the
+// ticket on its own, at the top), else under its parent
 // ticket (a sub-issue of it, listed: flat under its topmost one, in tree
 // order), else in Plan
 func (b *builder) tickets() {
@@ -76,14 +83,28 @@ func (b *builder) tickets() {
 	for _, rec := range b.in.Tickets {
 		known[strings.ToUpper(rec.Get("id"))] = true
 	}
+	attached := map[string][]string{} // a pull request (owner/repo#number): the tickets attached to it
+	for _, rec := range b.in.Tickets {
+		for _, pr := range strings.Split(dash(rec.Get("prs")), ",") {
+			if ref, _, _ := strings.Cut(pr, ":"); ref != "" {
+				attached[ref] = append(attached[ref], strings.ToUpper(rec.Get("id")))
+			}
+		}
+	}
 	under := map[string]int{} // ticket id: the row it goes under (its index)
 	for i, r := range b.rows {
 		rank, ok := linkRank[r.Group]
-		if r.Child || !ok || r.Ticket != nil || r.Issue != nil {
+		if r.Child || !ok || r.Ticket != nil || r.Issue != nil || r.Stage == StDeploying || r.Stage == StDeployed {
 			continue
 		}
+		var ids []string
 		for _, m := range ticketMention.FindAllStringSubmatch(r.Branch+" "+r.Title, -1) {
-			id := strings.ToUpper(m[1])
+			ids = append(ids, strings.ToUpper(m[1]))
+		}
+		if r.Number != 0 {
+			ids = append(ids, attached[prKey(r.Repo, strconv.Itoa(r.Number))]...)
+		}
+		for _, id := range ids {
 			if j, seen := under[id]; known[id] && (!seen || rank < linkRank[b.rows[j].Group]) {
 				under[id] = i
 			}
@@ -173,6 +194,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
 	r.NeedsMe = needsMe(b.best[key], ifs(t.Priority == 1 || soon || waiting || idle || t.Type == "triage" || t.Shipped(), "ticket"))
+	r.Blink = t.Ready() && !t.Unassigned && t.Assignee == "me"
 	if t.Unassigned { // no one's: in italics, needing me only for an agent on it
 		r.NeedsMe, r.Italic = needsMe(b.best[key]), true
 	}

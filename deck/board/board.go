@@ -108,6 +108,7 @@ type Row struct {
 
 	NeedsMe bool
 	Faded   bool // needs nothing from me (team reviews included)
+	Blink   bool // a ticket to mark done: its pull requests merged, its sub-issues done (see Ticket.Ready)
 
 	// Actions
 	URL, QueueURL string

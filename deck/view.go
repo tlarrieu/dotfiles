@@ -477,8 +477,9 @@ func indicators(r *board.Row, fade bool, e egg) string {
 }
 
 func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
-	// The selection shows by its mark alone (see gutter)
-	fade := r.Faded
+	// The selection shows by its mark alone (see gutter). One blinking: faded
+	// every other second (by the clock, see clockMsg)
+	fade := r.Faded || r.Blink && m.now.Unix()%2 == 1
 	paint := func(s lipgloss.Style, t string) string {
 		if fade {
 			s = s.Faint(true)

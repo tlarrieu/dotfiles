@@ -617,3 +617,32 @@ func TestLinkedTickets(t *testing.T) {
 		}
 	}
 }
+
+// A ticket under the pull request Linear attaches it to, its title and
+// branch naming it or not; never under a merged one: on its own, at the top,
+// blinking once it's to mark done (its pull requests merged, its sub-issues
+// done), not before
+func TestTicketsAttached(t *testing.T) {
+	ticket := func(id, prs, subs string) string {
+		return tab("1799999900", id, "T "+id, "In Review", "started", "2", "-", "-", "u", "Team", "-", "-", "-", "-", "-", prs, subs, "me")
+	}
+	rows := Build(Inputs{Now: time.Unix(1_800_000_000, 0),
+		Mine: records(mineHeader,
+			tab("other", "o/api", "40", "-", "CHECKS_PENDING", "1", "5", "0", "-", "u40", "-", "No id here", "-", "PENDING", "REVIEW_REQUIRED", "0", "0", "b40", "-", "-", "h", "yes", "-"),
+			tab("deployed", "o/api", "41", "-", "DEPLOYED", "1799999000", "5", "0", "-", "u41", "-", "[X-2] Deployed", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"),
+			tab("deployed", "o/api", "42", "-", "DEPLOYED", "1799999000", "5", "0", "-", "u42", "-", "Deployed, no id", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-")),
+		Tickets: records(ticketHeader,
+			ticket("X-1", "o/api#40:OPEN", "-"),
+			ticket("X-2", "o/api#41:MERGED", "-"),
+			ticket("X-3", "o/api#42:MERGED", "1/2"))})
+	if x1 := find(t, rows, "linear:X-1"); x1.Parent == nil || x1.Parent.Key != "pr:o/api#40" || x1.Blink {
+		t.Errorf("not under the pull request it's attached to: %+v", x1)
+	}
+	x2, x3 := find(t, rows, "linear:X-2"), find(t, rows, "linear:X-3")
+	if x2.Child || x3.Child || x2.Group != Plan || !x2.NeedsMe {
+		t.Errorf("under a merged pull request: %+v %+v", x2, x3)
+	}
+	if !x2.Blink || x3.Blink {
+		t.Errorf("blinking: %v (all done), %v (a sub-issue to go)", x2.Blink, x3.Blink)
+	}
+}
