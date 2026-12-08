@@ -566,7 +566,24 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if r.Author != "" && titleW-w(pin)-w(r.Author)-3 >= 8 {
 		by = " " + paint(dim, "("+r.Author+")")
 	}
-	return left + pad(pin+paint(ts, cut(title, titleW-w(pin)-w(by)))+by, titleW) + right
+	line := left + pad(pin+paint(ts, cut(title, titleW-w(pin)-w(by)))+by, titleW) + right
+	if selected {
+		line = shade(line, width, cursorRow)
+	}
+	return line
+}
+
+// shade: line, padded to width, on style's background throughout (its
+// styled parts reset it as they end: set again after each)
+func shade(line string, width int, style lipgloss.Style) string {
+	on := style.Render(" ")
+	i := strings.Index(on, " ")
+	if i <= 0 { // no background (no theme, no colors)
+		return line
+	}
+	set := on[:i]
+	line = pad(line, width)
+	return set + strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+set) + "\x1b[0m"
 }
 
 // mode: a view of the rows, as the title names it (see viewTop)

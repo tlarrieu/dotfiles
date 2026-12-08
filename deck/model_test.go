@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -1734,4 +1735,19 @@ func TestCountOpenTickets(t *testing.T) {
 		}
 	}
 	t.Fatal("no E-invoicing section")
+}
+
+// The cursor's row on a background throughout, set again after each
+// styled part
+func TestShade(t *testing.T) {
+	r := lipgloss.NewRenderer(io.Discard)
+	r.SetColorProfile(termenv.TrueColor)
+	bg := r.NewStyle().Background(lipgloss.Color("#d3d3ce"))
+	got := shade("a\x1b[0mb", 4, bg)
+	if set := "\x1b[48;2;211;211;206m"; got != set+"a\x1b[0m"+set+"b  \x1b[0m" {
+		t.Errorf("shade: %q", got)
+	}
+	if got := shade("ab", 4, lipgloss.NewStyle()); got != "ab" {
+		t.Errorf("shade, no background: %q", got)
+	}
 }
