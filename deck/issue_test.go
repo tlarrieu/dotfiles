@@ -1,14 +1,17 @@
 package main
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The Issue tab: where it was raised first (its file, plain), the frames
-// leading there, its causes, then how often, where, whose
+// The Issue tab: its exception first, then a card (its level, substatus,
+// priority's glyph, whose face; how often, where), its message, then
+// where it was raised first (its file, plain), the frames leading there,
+// its causes
 func TestIssueTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "API-3F2")
@@ -16,7 +19,7 @@ func TestIssueTab(t *testing.T) {
 	view := ansi.Strip(m.View())
 	for _, want := range []string{"Issue", "regressed", "RoundingError", "cannot round a negative total",
 		"app/models/money.rb:31", "in round", "app/models/invoice.rb:58", "Caused by ArgumentError: negative amount",
-		"42 events today, 310 in all, 7 users", "production, release 9f3c2a1, unhandled", "assigned to you"} {
+		"42 events today, 310 in all, 7 users", "production, release 9f3c2a1, unhandled"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
 		}
@@ -24,10 +27,15 @@ func TestIssueTab(t *testing.T) {
 	if strings.Contains(view, "Checks") {
 		t.Error("a pull request's tabs on an issue")
 	}
+	exc, card, msg := strings.Index(view, "RoundingError"), strings.Index(view, "╭"), strings.Index(view, "cannot round")
+	if !regexp.MustCompile(`regressed · \S+ +· `+gAssignee+` `).MatchString(view) || exc < 0 || card < exc ||
+		msg < card || strings.Index(view, "app/models/money.rb:31") < msg {
+		t.Errorf("not the exception, its card, its message, then its frames:\n%s", view)
+	}
 	// Its event, failing: the issue's own file, then why
 	pick(t, m, "API-2Z1")
 	view = ansi.Strip(m.View())
-	for _, want := range []string{"app/jobs/payouts_job.rb", "in perform", "timed out", "assigned to payments"} {
+	for _, want := range []string{"app/jobs/payouts_job.rb", "in perform", "timed out", gReviewTeam + " payments"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
 		}

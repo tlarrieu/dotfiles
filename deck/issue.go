@@ -109,35 +109,57 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	is := r.Issue
 	var out []string
 	say := func(style lipgloss.Style, s string) { out = append(out, wrap(s, width, style)...) }
+	// Its facts, a card (see cardBox), as a ticket's: a cell in from its
+	// border
+	inner := max(width-4, 1)
 
-	sep := dim.Render("  ·  ")
+	// First, the exception's class, its last name
+	name, module := is.Type, ""
+	if i := strings.LastIndex(name, "::"); i >= 0 {
+		name, module = name[i+2:], name[:i]
+	}
+	say(bold, cmp.Or(name, "Unknown error"))
+	title := out
+	out = nil
+	// Its module dimmed, its message: under the cards, a card of its own,
+	// apart from the frames under it
+	var said []string
+	if module != "" {
+		said = append(said, dim.Render(cutLeft(module, inner)))
+	}
+	if msg := is.Said(); msg != "" {
+		lines := wrap(msg, inner, plain())
+		if len(lines) > 6 {
+			lines = append(lines[:6], dim.Render("…"))
+		}
+		said = append(said, lines...)
+	}
+
+	// Then the card: its level and substatus, named; its priority by its
+	// glyph alone (Linear's); whose: mine, my face in the accent; a team's,
+	// a group's glyph dimmed and its name; no one's, gUnassigned
+	sep := dim.Render(" · ")
 	var head []string
 	for _, name := range []string{strings.ToUpper(is.Level), strings.ToUpper(cmp.Or(is.Substatus, "ongoing"))} {
 		if f, ok := faces[name]; ok {
 			head = append(head, f.style.Render(f.glyph+" ")+" "+f.style.Render(f.word))
 		}
 	}
-	if is.Priority != "" {
-		head = append(head, dim.Render("priority ")+priorityStyle(is.Priority).Render(is.Priority))
+	if f, ok := faces[strings.ToUpper(is.Priority)]; ok {
+		head = append(head, f.style.Render(f.glyph+" "))
 	}
-	// Whose: the name plain (no one: in yellow), on the line, else under it
-	// (a team's long name)
-	whose := []span{{"assigned to ", dim, ""}, {is.Assignee, plain(), ""}}
 	switch is.Assignee {
-	case "me":
-		whose[1].text = "you"
 	case "":
-		whose = []span{{"assigned to no one", yellow, ""}}
+		head = append(head, dim.Render(gUnassigned+" "))
+	case "me":
+		head = append(head, accent.Render(gAssignee+" "))
+	default:
+		head = append(head, dim.Render(gReviewTeam+" ")+plain().Render(is.Assignee))
 	}
-	if line := strings.Join(head, sep) + sep + spans(whose); w(line) <= width {
-		out = append(out, line)
-	} else {
-		out = append(out, strings.Join(head, sep))
-		out = append(out, mdWrap(whose, width, "", "")...)
-	}
+	out = append(out, cut(strings.Join(head, sep), inner))
 
 	// How often, since when, where: the values plain, what they are dimmed
-	fact := func(parts ...span) { out = append(out, mdWrap(parts, width, "", "")...) }
+	fact := func(parts ...span) { out = append(out, mdWrap(parts, inner, "", "")...) }
 	users := []span{lab("no user")}
 	if is.Users > 0 {
 		users = []span{val(itoa(is.Users)), lab(" " + map[bool]string{true: "user", false: "users"}[is.Users == 1])}
@@ -166,43 +188,27 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	if len(where) > 0 {
 		fact(where...)
 	}
-	// The pull requests linking it (their numbers)
-	if len(is.PRs) > 0 {
-		parts := []span{lab("linked from ")}
-		for i, pr := range is.PRs {
-			if i > 0 {
-				parts = append(parts, lab(", "))
-			}
-			_, n, _ := strings.Cut(pr, "#")
-			parts = append(parts, val("#"+n))
-		}
-		fact(parts...)
-	}
 	// The culprit: its last name plain (the job, the action), its
 	// namespace dimmed
 	if c := is.Culprit; c != "" {
 		cut := max(strings.LastIndex(c, "::")+2, strings.LastIndex(c, "/")+1)
 		fact(lab(c[:cut]), val(c[cut:]))
 	}
-	out = append(out, "")
+	out = append(title, cardBox(out, width)...) // (its border room enough, as a ticket's)
 
-	// The exception: its class's last name, its module dimmed, its message
-	name, module := is.Type, ""
-	if i := strings.LastIndex(name, "::"); i >= 0 {
-		name, module = name[i+2:], name[:i]
-	}
-	say(bold, cmp.Or(name, "Unknown error"))
-	if module != "" {
-		out = append(out, dim.Render(cutLeft(module, width)))
-	}
-	if msg := is.Said(); msg != "" {
-		lines := wrap(msg, width, plain())
-		if len(lines) > 6 {
-			lines = append(lines[:6], dim.Render("…"))
+	// The pull requests linking it, a card of their own, right under: a
+	// line each, its glyph dimmed (Sentry tells no state)
+	if len(is.PRs) > 0 {
+		var prs []string
+		for _, pr := range is.PRs {
+			_, n, _ := strings.Cut(pr, "#")
+			prs = append(prs, cut(prGlyph("")+" #"+n, inner))
 		}
-		out = append(out, lines...)
+		out = append(out, cardBox(prs, width)...)
 	}
-	out = append(out, "")
+	if len(said) > 0 {
+		out = append(out, cardBox(said, width)...)
+	}
 
 	// Where: the frames, the first where it was raised (the event's, else
 	// what the issue knows of it)
