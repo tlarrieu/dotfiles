@@ -64,9 +64,12 @@ func cutLeft(s string, width int) string {
 
 func plain() lipgloss.Style { return lipgloss.NewStyle() }
 
-// The time column: since when, or time left to merge
+// The time column: since when, or time left to merge; nothing on a
+// ticket's row but in the projects' view (the Ticket tab tells)
 func when(r *board.Row, now time.Time) string {
 	switch {
+	case r.Ticket != nil && r.Group != board.Projects:
+		return ""
 	case r.ETA > 0:
 		return board.Span(r.ETA, false, true)
 	case !r.Since.IsZero():
@@ -425,10 +428,11 @@ func indicators(r *board.Row, fade bool, e egg) string {
 		}
 		out = append(out, paint(s, fmt.Sprintf("%s %d", gChangesLocal, r.Changed)))
 	}
-	// A ticket's labels, then its assignee (in either view): me in the
+	// A ticket's labels (in the projects' view: the stages' tell them in
+	// the Ticket tab alone), then its assignee (in either view): me in the
 	// accent (in the projects' view only: the stages' view's are mine),
 	// someone else by their first name, no one: nothing
-	if t := r.Ticket; t != nil && len(t.Labels) > 0 {
+	if t := r.Ticket; t != nil && len(t.Labels) > 0 && r.Group == board.Projects {
 		out = append(out, paint(dim, gLabel+" "+cut(strings.Join(t.Labels, ", "), 30)))
 	}
 	if t := r.Ticket; t != nil && t.Assignee != "" && (t.Assignee != "me" || r.Group == board.Projects) {
