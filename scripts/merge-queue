@@ -38,6 +38,10 @@ tested_workflow=$(deck_setting .github.deploy.tested)
 deploy_window=7 # days after merging to see it deployed (weekends, freezes): older ones are dropped
 recent_window=$((2 * 3600)) # seconds a deployed one stays listed, once in production
 deployed_at="$state_dir/deployed" # deployed ones, while listed: <repo>#<number> <epoch it reached production>
+# The head branches of those merged lately (see merged_search), for
+# local-work to leave out (our clones may not have fetched the merge yet):
+# <repo> <branch> <its last commit>, tab separated
+merged_heads="$state_dir/merged-heads"
 
 mkdir -p "$state_dir"
 touch "$cache" "$queued" "$seen" "$deployed_at"
@@ -64,7 +68,7 @@ query($q: String!) {
   search(type: ISSUE, first: 100, query: $q) {
     nodes {
       ... on PullRequest {
-        number title url additions deletions mergedAt
+        number title url additions deletions mergedAt headRefName headRefOid
         mergeCommit { oid }
         repository { nameWithOwner }
       }
@@ -162,11 +166,16 @@ deploys_file() { echo "$deploys/deploys.${1//\//_}"; } # <repo>
 # waiting for the job, when the main query fails (we exit at once)
 [ -z "$partial" ] && {
   timeout 60 gh api graphql -f query="$merged_query" \
-    -f q="is:pr is:merged author:@me merged:>=$(date -d "$deploy_window days ago" +%F) $repos" --jq "$github_tsv_jq"'
+    -f q="is:pr is:merged author:@me merged:>=$(date -d "$deploy_window days ago" +%F) $repos" \
+    >"$merged_search.json" 2>/dev/null || exit 1
+  jq -r "$github_tsv_jq"'
       [.data.search.nodes[] | select(.mergeCommit)
        | [.repository.nameWithOwner, .number, .mergeCommit.oid, (.mergedAt | fromdateiso8601),
           .additions, .deletions, .url, (.title | gsub("[\t\n]"; " "))]]
-      | sort_by(.[3]) | .[] | tsv' >"$merged_search" 2>/dev/null || exit 1
+      | sort_by(.[3]) | .[] | tsv' "$merged_search.json" >"$merged_search" || exit 1
+  jq -r "$github_tsv_jq"'.data.search.nodes[] | select(.mergeCommit)
+      | [.repository.nameWithOwner, .headRefName, .headRefOid] | tsv' "$merged_search.json" >"$merged_heads.tmp" &&
+    mv "$merged_heads.tmp" "$merged_heads"
   pending=$(pending_deploys "$(<"$merged_search")")
   while read -r deploy_repo; do
     [ -n "$deploy_repo" ] || continue

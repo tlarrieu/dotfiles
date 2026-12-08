@@ -7,7 +7,9 @@
 # the worktrees of stopped agents the sweep kept (see agent-sweep).
 # Branches pushed as they are, and clean, are in too, for deck to show
 # those no pull request of mine holds (its rows tell the rest), but for those
-# merged into the default branch already (squashed too, see squashed). Those
+# merged into the default branch already (squashed too, see squashed; or as
+# GitHub tells, the head branch of a pull request of mine merged lately, see
+# merge-queue's merged-heads: before our clone fetches the merge). Those
 # whose upstream is gone are left out (merged, likely: squashed, their commits
 # are on no remote branch, so there's no telling what's left to push), unless
 # checked out with changes, or kept.
@@ -104,6 +106,16 @@ squashed() {
   [ "$verdict" = merged ]
 }
 
+# The head branches of my pull requests merged lately, as GitHub told
+# merge-queue: <repo>\t<branch> -> its last commit then (a commit pushed
+# since is work still)
+declare -A merged_head=()
+if [ -f "${XDG_STATE_HOME:-$HOME/.local/state}/github/merge-queue/merged-heads" ]; then
+  while IFS=$'\t' read -r repo branch tip; do
+    [ -n "$tip" ] && merged_head[$repo$'\t'$branch]=$tip
+  done <"${XDG_STATE_HOME:-$HOME/.local/state}/github/merge-queue/merged-heads"
+fi
+
 rows=()
 # Usage: add <repo> <clone> <branch> <worktree> <upstream> <ahead> <changes> <commit time>
 # (<commit time>: its newest commit of its own, if any; the newest of its
@@ -183,6 +195,7 @@ while read -r repo; do
   # fetch): a pull request to open, or one deck shows already
   pushed_unmerged() {
     [ "$state" = yes ] || return 1
+    [ "${merged_head[$repo$'\t'$branch]}" = "$(git -C "$clone" rev-parse "refs/heads/$branch")" ] && return 1
     git -C "$clone" merge-base --is-ancestor "refs/heads/$branch" "refs/remotes/origin/$default" && return 1
     ! squashed "$clone" "refs/heads/$branch" "refs/remotes/origin/$default"
   }
