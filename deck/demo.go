@@ -286,6 +286,7 @@ func newDemo(filter string) *model {
 	m.sh = func(string, ...string) (string, error) { return "", nil }
 	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { return refreshedMsg{} } }
 	m.focus = func(string) bool { return false }
+	m.clip = func(string) error { return nil }
 	return m
 }
 

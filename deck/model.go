@@ -100,6 +100,7 @@ type model struct {
 	refresh func(trackers ...string) tea.Cmd
 	where   func(session string) (path, harness string) // nil: no transcript read
 	focus   func(url string) bool                       // see focusPage
+	clip    func(text string) error                     // the clipboard given it (see copyText)
 	// The failing checks' logs, excerpted, by job page; those being read
 	// (see checklog.go)
 	jobLogs     map[string][]logLine
@@ -155,7 +156,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
 		tickets: map[string]*ticketDetail{},
-		act:     spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage,
+		act:     spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
 	m.setRows(rows, status, false)
@@ -689,6 +690,14 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	// its status, gp its priority, ga its assignee, gl its labels, gm its
 	// project (see spaces.go). Another: nothing
 	// z, then a second key: zz the cursor's line centered (as vim's)
+	// y, then a second key: yy the row's page copied (o opens it)
+	if m.chord == "y" {
+		m.chord = ""
+		if r := m.selected(); k == "y" && r != nil {
+			return m.yank(r)
+		}
+		return nil
+	}
 	if m.chord == "z" {
 		m.chord = ""
 		if k == "z" {
@@ -735,7 +744,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				}
 			}
 		}
-	case "g", "z":
+	case "g", "z", "y":
 		m.chord = k
 	case "home":
 		m.move(0)

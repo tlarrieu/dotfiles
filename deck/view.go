@@ -304,6 +304,7 @@ var keyGroups = []struct {
 	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"}, {"1-4", "go to tab 1 to 4"},
 		{"pgdn/pgup", "scroll down, up"}}},
 	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
+		{"yy", "copy its link"},
 		{"f", "agent: fix, review, investigate, start"}, {"s", "prompt an agent"},
 		{"m", "enqueue, dequeue"}, {"M", "open the merge queue in the browser"}, {"x", "close its agent"}}},
 	{"Ticket", [][2]string{{"gs", "status"}, {"gp", "priority"}, {"ga", "assign"}, {"gl", "labels"},

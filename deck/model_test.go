@@ -25,10 +25,10 @@ import (
 // answering from replies: output, or an error when it starts with "!"),
 // trackers rerun
 type stubs struct {
-	ran, called, reran, focused []string
-	replies                     map[string]string
-	shown                       map[string]bool // pages a browser window shows
-	exited                      chan struct{}   // the scripts' end, as act tells it: closed
+	ran, called, reran, focused, copied []string
+	replies                             map[string]string
+	shown                               map[string]bool // pages a browser window shows
+	exited                              chan struct{}   // the scripts' end, as act tells it: closed
 }
 
 func (s *stubs) last(list []string) string {
@@ -46,6 +46,10 @@ func demoModel(t *testing.T) (*model, *stubs) {
 	m.focus = func(url string) bool {
 		s.focused = append(s.focused, url)
 		return s.shown[url]
+	}
+	m.clip = func(text string) error {
+		s.copied = append(s.copied, text)
+		return nil
 	}
 	m.act = func(env []string, name string, args ...string) (<-chan struct{}, error) {
 		s.ran = append(s.ran, strings.TrimSpace(strings.Join(env, " ")+" "+name+" "+strings.Join(args, " ")))
@@ -1700,5 +1704,19 @@ func TestCenterRow(t *testing.T) {
 	press(m, "z", "G")
 	if m.chord != "" || m.cursor != len(m.visible)-1 {
 		t.Errorf("z then G: chord %q, cursor %d", m.chord, m.cursor)
+	}
+}
+
+// yy copies the row's page (o's), told; y then another key: nothing
+func TestYank(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "API-3D9")
+	press(m, "y", "y")
+	if s.last(s.copied) != "https://acme.sentry.io/issues/102/" || !strings.Contains(m.note, "Yanked https://acme.sentry.io/issues/102/") {
+		t.Errorf("yy: copied %q, said %q", s.copied, m.note)
+	}
+	press(m, "y", "j")
+	if len(s.copied) != 1 || m.chord != "" || len(s.focused) > 0 {
+		t.Errorf("y j: copied %q, chord %q, focused %q", s.copied, m.chord, s.focused)
 	}
 }

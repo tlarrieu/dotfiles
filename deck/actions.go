@@ -202,6 +202,32 @@ func (m *model) browse(page, url string) tea.Cmd {
 	}
 }
 
+// yank: the row's page (as o opens it) copied, to share it
+func (m *model) yank(r *board.Row) tea.Cmd {
+	switch {
+	case r.URL == "" && r.Unpushed:
+		m.say("Not on GitHub yet: push it first")
+		return nil
+	case r.URL == "":
+		m.say("No page to copy there")
+		return nil
+	}
+	clip, url := m.clip, r.URL
+	return func() tea.Msg {
+		if err := clip(url); err != nil {
+			return noteMsg{"Could not copy it: " + err.Error(), true}
+		}
+		return noteMsg{"Yanked " + url, false}
+	}
+}
+
+// copyText: the clipboard given text (xclip stays behind, serving it)
+func copyText(text string) error {
+	cmd := exec.Command("xclip", "-selection", "clipboard", "-i")
+	cmd.Stdin = strings.NewReader(text)
+	return cmd.Run()
+}
+
 // noteMsg: a note to show (failed: as a warning), from off the loop
 type noteMsg struct {
 	text   string
