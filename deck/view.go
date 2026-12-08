@@ -309,10 +309,11 @@ var keyGroups = []struct {
 		{"pgdn/pgup", "scroll down, up"}}},
 	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
-		{"f", "agent: fix, review, investigate, start"}, {"s", "prompt an agent"},
+		{"f", "agent: fix, review"}, {"s", "prompt an agent"},
 		{"m", "enqueue, dequeue"}, {"M", "open the merge queue in the browser"}, {"x", "close its agent"}}},
-	{"Ticket", [][2]string{{"gs", "status (resolve, archive an issue)"}, {"gp", "priority"}, {"ga", "assign (an issue too)"}, {"gl", "labels"},
-		{"gm", "move to project"}}},
+	{"Linear", [][2]string{{"gs", "status"}, {"gp", "priority"}, {"ga", "assign"}, {"gl", "labels"},
+		{"gm", "project"}, {"f", "agent: start"}}},
+	{"Sentry", [][2]string{{"gs", "resolve, archive"}, {"ga", "assign"}, {"f", "agent: investigate"}}},
 	{"General", [][2]string{{"S", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q", "quit"}}},
 }
 
