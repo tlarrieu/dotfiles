@@ -92,6 +92,21 @@ if [ -n "$AGENT_IN_PLACE" ] && directory=$(git -C "$project" rev-parse --show-to
   current=$(cat ~/.project 2>/dev/null)
   current=$(git -C "${current/#\~/$HOME}" rev-parse --show-toplevel 2>/dev/null)
   [ "$directory" = "$current" ] && main=yes
+  # A stopped agent's worktree (kept, its branch checked out there): its slot
+  # taken again, under agent-sweep's lock, so that a sweep under way (its
+  # window just closed) leaves it be, its agent not up yet (see fresh there);
+  # swept already: gone
+  for slot_file in "${XDG_STATE_HOME:-$HOME/.local/state}"/agents/slots/*/[0-9]*; do
+    [[ $(basename "$slot_file") =~ ^[0-9]+$ ]] || continue # not the .kept markers
+    read -r worktree _ <"$slot_file" 2>/dev/null
+    [ "$worktree" = "$directory" ] || continue
+    (
+      flock 9
+      [ -d "$directory" ] && touch "$slot_file"
+    ) 9>"$(dirname "$slot_file")/.lock" ||
+      fail "its checkout, a stopped agent's worktree, was just removed: $directory (try again)"
+    break
+  done
   branch=$(git -C "$directory" branch --show-current)
   at="${branch:+on $branch, }at $(git -C "$directory" rev-parse --short HEAD)"
   context_file=$(mktemp "$spawn_dir/context.XXXXXX")
