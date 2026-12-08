@@ -64,16 +64,29 @@ linear_labels() {
   }"
 }
 
-# A team's members (the active ones, guests left out), one a line: their id,
-# their name, yes when it's me (else -), tab separated
+# A team's members (the active ones, guests left out), me among them
+# always (of it or not), one a line: their id, their name, yes when it's
+# me (else -), tab separated
 # Usage: linear_members <team name or id>
 linear_members() {
   # shellcheck disable=SC2016 # JavaScript
   linear_js "async () => {
     const team = $(jq -cn --arg t "$1" '$t');
-    const [me, r] = await Promise.all([codemode.linear_mcp_server_get_user({query: 'me'}).then(p),
-                                       codemode.linear_mcp_server_list_users({team}).then(p)]);
-    return (r.users || r).filter(u => u.isActive !== false && !u.isGuest)
+    // Every page of them (Linear tells 50 at a time), me asked meanwhile
+    const users = async () => {
+      const out = [];
+      for (let cursor, n = 0; n < 20; n++) {
+        const r = p(await codemode.linear_mcp_server_list_users({team, limit: 250, ...(cursor ? {cursor} : {})}));
+        out.push(...(r.users || r));
+        if (!r.hasNextPage) break;
+        cursor = r.cursor;
+      }
+      return out;
+    };
+    const [me, all] = await Promise.all([codemode.linear_mcp_server_get_user({query: 'me'}).then(p), users()]);
+    // Me always, of the team or not (a support team's ticket, say)
+    if (!all.some(u => u.id === me.id)) all.unshift(me);
+    return all.filter(u => u.isActive !== false && !u.isGuest)
       .map(u => [u.id, u.name, u.id === me.id ? 'yes' : '-'].join('\\t')).join('\\n'); // (a string: printed as it is)
   }"
 }
