@@ -143,14 +143,26 @@ claude_interrupted() {
 # (Esc as the request goes out) leaves no trace in the transcript (see
 # claude_interrupted), but claude titles its terminal with a ✳ (U+2733) once
 # its turn is over (a spinner while it works)
+# Asking kitty takes some 30ms (it lists the window's processes): its answer
+# kept 3 seconds, for that turn (out of the agents' directory, which deck
+# watches)
 # Usage: claude_idle_shown <kitty socket> <kitty window> <since>
 claude_idle_shown() {
   [ "$1" != - ] && [ "$2" != - ] && [ -n "$2" ] || return 1
   case "$3" in "" | - | *[!0-9]*) return 1 ;; esac
-  [ $(($(date +%s) - $3)) -gt 5 ] || return 1
-  local title
+  local now title kept kept_since kept_at dir="${XDG_RUNTIME_DIR:-/tmp}/agents-shown"
+  now=$(date +%s)
+  [ $((now - $3)) -gt 5 ] || return 1
+  local key="${1//[^A-Za-z0-9_-]/_}.$2"
+  if read -r kept_since kept_at kept 2>/dev/null <"$dir/$key" && [ "$kept_since" = "$3" ] && [ $((now - kept_at)) -lt 3 ]; then
+    [ "$kept" = yes ]
+    return
+  fi
   title=$(kitty @ --to "$1" ls --match "id:$2" 2>/dev/null | jq -r '.[0].tabs[0].windows[0].title // empty' 2>/dev/null)
-  [[ $title == '✳ '* ]]
+  kept=no
+  [[ $title == '✳ '* ]] && kept=yes
+  mkdir -p "$dir" && echo "$3 $now $kept" >"$dir/$key.$$" && mv "$dir/$key.$$" "$dir/$key"
+  [ "$kept" = yes ]
 }
 
 # Whether it continued in another session: backgrounding a session hands it
