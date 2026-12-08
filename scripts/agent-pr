@@ -295,8 +295,9 @@ the user here before changing anything for it.
 RULES
 
   # The checks the CI leaves out (see github_ignored_checks): no say on merging
-  skipped=''
-  [ ${#github_ignored_checks[@]} -gt 0 ] && skipped="${github_ignored_checks[*]@Q} (they have no say on merging), and "
+  skipped='' ignored=()
+  mapfile -t ignored < <(jq -r '.[]' <<<"$github_ignored_checks")
+  [ ${#ignored[@]} -gt 0 ] && skipped="${ignored[*]@Q} (they have no say on merging), and "
   read -r -d '' prompt <<PROMPT
 Fix $url: its conflicts with its base branch, its unresolved review threads,
 its open comments, and its failing CI checks.

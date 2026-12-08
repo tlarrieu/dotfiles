@@ -12,16 +12,6 @@
 # shellcheck source-path=SCRIPTDIR source=settings.sh
 . "$(dirname "${BASH_SOURCE[0]}")/settings.sh"
 
-# Its arguments as a JSON array of strings, to put in jq programs
-# Usage: github_json <string>…
-github_json() {
-  if [ $# -eq 0 ]; then
-    echo '[]'
-  else
-    printf '%s\n' "$@" | jq -R . | jq -sc .
-  fi
-}
-
 # The repositories to watch, as search qualifiers ("repo:owner/name …"), in
 # $repos. Without any: complains on stderr, notifies once (until fixed, see
 # <state dir>/.misconfigured) and exits 2.
@@ -154,12 +144,15 @@ github_notify() {
 # (true when one failed, none running)
 # These three are deck's settings (see settings.sh; unset: none):
 # github.ignored_checks, github.review_workflows, github.bots
-mapfile -t github_ignored_checks < <(deck_setting .github.ignored_checks)
-mapfile -t github_review_workflows < <(deck_setting .github.review_workflows)
-# Reviewers that are bots, though GitHub sees users (GitHub Apps, Bot to
-# GitHub, are bots anyway): no one to wait a review from
-# shellcheck disable=SC2034 # for the scripts sourcing this
-mapfile -t github_bot_users < <(deck_setting .github.bots)
+# Each as a JSON array of strings, read at once (one jq, not one each: every
+# script sourcing us pays for it): github_ignored_checks, github_review_workflows
+# and github_bot_users (reviewers that are bots, though GitHub sees users;
+# GitHub Apps, Bot to GitHub, are bots anyway: no one to wait a review from)
+{ read -r github_ignored_checks; read -r github_review_workflows; read -r github_bot_users; } < <(
+  jq -c 'def list: if . == null then [] elif type == "array" then map(tostring) else [tostring] end;
+         (.github.ignored_checks | list), (.github.review_workflows | list), (.github.bots | list)' <<<"$deck_settings")
+github_ignored_checks=${github_ignored_checks:-[]} github_review_workflows=${github_review_workflows:-[]}
+github_bot_users=${github_bot_users:-[]}
 github_ci_checks='nodes {
             ... on CheckRun { id name status conclusion checkSuite { workflowRun { createdAt workflow { databaseId name } } } }
             ... on StatusContext { id state }
@@ -184,7 +177,7 @@ github_tsv_jq='
 # shellcheck disable=SC2016,SC2034 # jq variables; for the scripts sourcing this
 github_ci_jq='
   def latest_checks:
-    '"$(github_json "${github_review_workflows[@]}")"' as $reviewing
+    '"$github_review_workflows"' as $reviewing
     | .commits.nodes[0].commit.statusCheckRollup as $rollup
     | ([$rollup.head.nodes[]?, $rollup.tail.nodes[]?] | unique_by(.id)) as $all
     | [$all[] | select(.status != null) | if .conclusion != null then .status = "COMPLETED" else . end] as $checks
@@ -199,7 +192,7 @@ github_ci_jq='
        statuses: [$all[] | select(.state != null)]};
   def failing_conclusions: ["FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"];
   def ignored_check:
-    .name | IN('"$(github_json "${github_ignored_checks[@]}")"'[]);
+    .name | IN('"$github_ignored_checks"'[]);
   def bot_reviewing:
     any(latest_checks.checks[] | select(ignored_check | not); .review and .status != "COMPLETED");
   def bot_review_failed:
@@ -209,7 +202,7 @@ github_ci_jq='
       and any($checks[]; .review and .status == "COMPLETED" and (.conclusion | IN($failing[])));
   def ci_counts:
     failing_conclusions as $failing
-    | '"$(github_json "${github_ignored_checks[@]}")"' as $ignored
+    | '"$github_ignored_checks"' as $ignored
     | latest_checks as $latest
     | [$latest.checks[] | select((.review | not) and (.name | IN($ignored[]) | not))] as $counted
     | $latest.statuses as $statuses
@@ -242,7 +235,7 @@ conversation: comments(last: 50) { nodes { author { login } body isMinimized vie
 # shellcheck disable=SC2034,SC2016 # for the scripts sourcing this; $bots: jq's
 github_comments_jq='
   def open_comment_nodes:
-    '"$(github_json "${github_bot_users[@]}")"' as $bots
+    '"$github_bot_users"' as $bots
     | [(.reviews.nodes[] | select(.state | IN("DISMISSED", "PENDING") | not)), (.conversation.nodes // [])[]
        | select((.body | test("\\S")) and (.isMinimized | not) and (.viewerDidAuthor | not)
                 and ((.author.login // "" | IN($bots[])) and (.body | test("^\\W*No issues found"; "i")) | not))]
@@ -399,7 +392,7 @@ github_pr_details() {
         files(first: 100) { totalCount nodes { path additions deletions changeType } }
       } }
     }' --jq "$github_ci_jq"'
-    '"$(github_json "${github_ignored_checks[@]}")"' as $ignored
+    '"$github_ignored_checks"' as $ignored
     | failing_conclusions as $failing
     # A pull request (or as one: a commit under commits) its checks, as deck shows them
     | def shown_checks:

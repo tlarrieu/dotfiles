@@ -251,7 +251,7 @@ header="#$(IFS=$'\t'; echo "${fields[*]}")"
 # shellcheck disable=SC2016 # jq variables
 human_reviewer_jq='
   def human_reviewer:
-    '"$(github_json "${github_bot_users[@]}")"' as $bots
+    '"$github_bot_users"' as $bots
     | any((.reviewRequests.nodes[].requestedReviewer, .latestReviews.nodes[].author) | select(.);
           .__typename == "Team" or (.__typename == "User" and (.login | IN($bots[]) | not)));
 '
