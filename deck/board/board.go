@@ -112,6 +112,7 @@ type Row struct {
 
 	// Actions
 	URL, QueueURL string
+	QueueCommit   string // in the merge queue: its merge group's commit, whose checks matter now
 	Task          string // agent-pr's: fix, review
 	Session       string // the agent on it (Enter, prompts)
 	Dir           string // Enter's terminal
@@ -588,6 +589,7 @@ func (b *builder) mine(rec source.Record) {
 			ci = q
 		}
 		r.QueuePos = num(rec.Get("position"))
+		r.QueueCommit = dash(rec.Get("queue_commit"))
 	}
 	if stage == StDeploying || stage == StDeployed {
 		review, ci, queueURL, threads, comments = state, "", "-", 0, 0

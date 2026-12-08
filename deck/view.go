@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -1031,15 +1032,18 @@ func wrap(s string, width int, style lipgloss.Style) []string {
 	return strings.Split(style.Width(max(width, 1)).Render(s), "\n")
 }
 
-// checksCount: the checks failing, else all those that ran (skipped ones
-// and those left out of the CI aside)
+// checksCount: the checks failing (its merge group's too), else all those
+// of the pull request that ran (skipped ones and those left out of the CI
+// aside)
 func checksCount(checks []check) int {
 	failing, ran := 0, 0
 	for _, c := range checks {
 		if c.Ignored || c.State == "SKIPPED" {
 			continue
 		}
-		ran++
+		if !c.Queue {
+			ran++
+		}
 		if c.State == "FAILURE" {
 			failing++
 		}
@@ -1065,16 +1069,40 @@ func unresolved(threads []thread) int {
 // counted, at the end
 var checkOrder = map[string]int{"FAILURE": 0, "PENDING": 1, "SUCCESS": 2}
 
+// In the merge queue: its merge group's checks first, under a heading, then
+// the pull request's
 func checksTab(d *detail, width int) []string {
-	shown := make([]check, 0, len(d.Checks))
+	var queue, own []check
 	skipped := 0
 	for _, c := range d.Checks {
-		if c.State == "SKIPPED" {
+		switch {
+		case c.State == "SKIPPED":
 			skipped++
-			continue
+		case c.Queue:
+			queue = append(queue, c)
+		default:
+			own = append(own, c)
 		}
-		shown = append(shown, c)
 	}
+	var out []string
+	if len(queue) > 0 {
+		out = append(out, bold.Render("In the merge queue"))
+		out = append(out, checkLines(queue, width)...)
+		out = append(out, "", bold.Render("On the pull request"))
+	}
+	out = append(out, checkLines(own, width)...)
+	if skipped > 0 {
+		out = append(out, "", dim.Render(fmt.Sprintf("%d skipped", skipped)))
+	}
+	if len(d.Checks) == 0 {
+		out = []string{dim.Render("No checks")}
+	}
+	return out
+}
+
+// checkLines: checks, in order (see checkOrder), with their logs' excerpts
+func checkLines(checks []check, width int) []string {
+	shown := slices.Clone(checks)
 	sort.SliceStable(shown, func(i, j int) bool {
 		if a, b := checkOrder[shown[i].State], checkOrder[shown[j].State]; a != b {
 			return a < b
@@ -1111,12 +1139,6 @@ func checksTab(d *detail, width int) []string {
 				out = append(out, dim.Render("   │ ")+style.Render(indent+strings.TrimRight(part, " ")))
 			}
 		}
-	}
-	if skipped > 0 {
-		out = append(out, "", dim.Render(fmt.Sprintf("%d skipped", skipped)))
-	}
-	if len(out) == 0 {
-		out = []string{dim.Render("No checks")}
 	}
 	return out
 }

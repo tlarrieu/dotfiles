@@ -71,6 +71,7 @@ type check struct {
 	Took        time.Duration
 	Running     bool // Took: how long it's been running
 	Ignored     bool // left out of the CI's state (see github_ignored_checks)
+	Queue       bool // its merge group's (in the merge queue), not the pull request's
 	URL         string
 	Log         []logLine // why it failed (see checklog.go)
 }
@@ -138,9 +139,13 @@ func (m *model) fetchDetails() tea.Cmd {
 	}
 	m.fetching[key] = true
 	pr := detailRow(r)
-	sh, repo, number, now := m.sh, pr.Repo, strconv.Itoa(pr.Number), m.now
+	sh, now := m.sh, m.now
+	args := []string{pr.Repo, strconv.Itoa(pr.Number)}
+	if pr.QueueCommit != "" { // its merge group's checks too
+		args = append(args, pr.QueueCommit)
+	}
 	return func() tea.Msg {
-		out, err := sh("github_pr_details", repo, number)
+		out, err := sh("github_pr_details", args...)
 		if err != nil {
 			return detailMsg{key: key, err: "Could not fetch it from GitHub: " + firstLine(or(out, err.Error()))}
 		}
@@ -219,14 +224,16 @@ func firstLine(s string) string {
 
 // parseDetails reads github_pr_details's JSON
 func parseDetails(data []byte, now time.Time) (*detail, error) {
+	type rawCheck struct {
+		Name, URL, State string
+		Started          *time.Time
+		Completed        *time.Time
+		Ignored          bool
+	}
 	var raw struct {
-		Checks []struct {
-			Name, URL, State string
-			Started          *time.Time
-			Completed        *time.Time
-			Ignored          bool
-		}
-		Threads []struct {
+		Checks      []rawCheck
+		QueueChecks []rawCheck `json:"queue_checks"`
+		Threads     []struct {
 			Path, Author, Body string
 			Line               int
 			Resolved, Outdated bool
@@ -243,8 +250,9 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 		return nil, err
 	}
 	d := &detail{FilesTotal: raw.FilesTotal}
-	for _, c := range raw.Checks {
-		ch := check{Name: c.Name, State: c.State, Ignored: c.Ignored, URL: c.URL}
+	queue := len(raw.QueueChecks)
+	for i, c := range append(raw.QueueChecks, raw.Checks...) {
+		ch := check{Name: c.Name, State: c.State, Ignored: c.Ignored, URL: c.URL, Queue: i < queue}
 		switch {
 		case c.Started != nil && c.Completed != nil:
 			ch.Took = max(c.Completed.Sub(*c.Started), 0)

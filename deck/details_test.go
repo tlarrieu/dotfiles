@@ -161,3 +161,41 @@ func TestChecksOrder(t *testing.T) {
 		t.Errorf("order %q, want %q", strings.Join(got, " "), want)
 	}
 }
+
+// In the merge queue: its merge group's checks fetched (by its commit),
+// shown first under a heading, their failures counted; passing, the count
+// the pull request's own
+func TestQueueChecks(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["github_pr_details"] = `{"queue_checks": [
+	  {"name": "lockfile", "state": "FAILURE", "ignored": false},
+	  {"name": "queue-lint", "state": "SUCCESS", "ignored": false}],
+	 "checks": [{"name": "lint", "state": "SUCCESS", "ignored": false},
+	            {"name": "rspec", "state": "SUCCESS", "ignored": false}],
+	 "threads": [], "files": [], "files_total": 0}`
+	delete(m.details, "pr:acme/api#4133")
+	pick(t, m, "#4133")
+	m.selected().QueueCommit = "abc123"
+	press(m, "tab", "2") // the pane, its Checks tab
+	if s.last(s.called) != "github_pr_details acme/api 4133 abc123" {
+		t.Fatalf("called %q", s.called)
+	}
+	d := m.details["pr:acme/api#4133"]
+	if d == nil || len(d.Checks) != 4 || !d.Checks[0].Queue || d.Checks[2].Queue {
+		t.Fatalf("checks: %+v", d)
+	}
+	v := m.View()
+	order := []string{"Checks 1", "In the merge queue", "lockfile", "queue-lint", "On the pull request", "lint", "rspec"}
+	at := 0
+	for _, want := range order {
+		i := strings.Index(v[at:], want)
+		if i < 0 {
+			t.Fatalf("no %q after %d in:\n%s", want, at, v)
+		}
+		at += i + len(want)
+	}
+	d.Checks[0].State = "SUCCESS"
+	if n := checksCount(d.Checks); n != 2 {
+		t.Errorf("all passing: count %d, want the pull request's 2", n)
+	}
+}

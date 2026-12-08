@@ -391,22 +391,30 @@ github_job_log() { timeout 30 gh api "repos/$1/actions/jobs/$2/logs"; }
 # SKIPPED), whether the CI leaves it out (ignored: see github_ignored_checks;
 # a review workflow's), when it ran and its page. Review threads with their
 # first comment and how many replies; changed files with their counts
-# (100 of each at most)
-# Usage: github_pr_details <owner/repo> <number>
+# (100 of each at most). Given its merge group's commit (in the merge
+# queue), queue_checks too: that commit's, the same way
+# Usage: github_pr_details <owner/repo> <number> [<merge group commit>]
 github_pr_details() {
   local checks='nodes {
             ... on CheckRun { id name status conclusion startedAt completedAt detailsUrl
                               checkSuite { workflowRun { createdAt workflow { databaseId name } } } }
             ... on StatusContext { id context state createdAt targetUrl }
           }'
-  # shellcheck disable=SC2016 # GraphQL variables
-  timeout 30 gh api graphql -F owner="${1%/*}" -F name="${1#*/}" -F number="$2" -f query='
-    query($owner: String!, $name: String!, $number: Int!) {
-      repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-        commits(last: 1) { nodes { commit { statusCheckRollup {
+  local rollup='statusCheckRollup {
           head: contexts(first: 100) { '"$checks"' }
           tail: contexts(last: 100) { '"$checks"' }
-        } } } }
+        }'
+  local queue='' args=()
+  if [ -n "$3" ]; then
+    # shellcheck disable=SC2016 # a GraphQL variable
+    queue='queue: object(oid: $commit) { ... on Commit { '"$rollup"' } }'
+    args=(-f commit="$3")
+  fi
+  # shellcheck disable=SC2016 # GraphQL variables
+  timeout 30 gh api graphql -F owner="${1%/*}" -F name="${1#*/}" -F number="$2" "${args[@]}" -f query='
+    query($owner: String!, $name: String!, $number: Int!'"${3:+, \$commit: GitObjectID!}"') {
+      repository(owner: $owner, name: $name) { '"$queue"' pullRequest(number: $number) {
+        commits(last: 1) { nodes { commit { '"$rollup"' } } }
         reviewThreads(first: 100) { nodes { isResolved isOutdated path line originalLine
           comments(first: 1) { totalCount nodes { author { login } body } } } }
         files(first: 100) { totalCount nodes { path additions deletions changeType } }
@@ -414,18 +422,23 @@ github_pr_details() {
     }' --jq "$github_ci_jq"'
     '"$(github_json "${github_ignored_checks[@]}")"' as $ignored
     | failing_conclusions as $failing
+    # A pull request (or as one: a commit under commits) its checks, as deck shows them
+    | def shown_checks:
+        latest_checks as $latest
+        | [$latest.checks[] | {
+            name, url: .detailsUrl, started: .startedAt, completed: .completedAt,
+            ignored: (.review or (.name | IN($ignored[]))),
+            state: (if .status != "COMPLETED" then "PENDING"
+                    elif .conclusion | IN($failing[]) then "FAILURE"
+                    elif .conclusion == "SUCCESS" then "SUCCESS" else "SKIPPED" end)}]
+          + [$latest.statuses[] | {
+            name: .context, url: .targetUrl, started: .createdAt, completed: null, ignored: false,
+            state: (if .state | IN("FAILURE", "ERROR") then "FAILURE"
+                    elif .state | IN("PENDING", "EXPECTED") then "PENDING" else "SUCCESS" end)}];
+      .data.repository.queue as $queue
     | .data.repository.pullRequest
-    | latest_checks as $latest
-    | {checks: ([$latest.checks[] | {
-          name, url: .detailsUrl, started: .startedAt, completed: .completedAt,
-          ignored: (.review or (.name | IN($ignored[]))),
-          state: (if .status != "COMPLETED" then "PENDING"
-                  elif .conclusion | IN($failing[]) then "FAILURE"
-                  elif .conclusion == "SUCCESS" then "SUCCESS" else "SKIPPED" end)}]
-        + [$latest.statuses[] | {
-          name: .context, url: .targetUrl, started: .createdAt, completed: null, ignored: false,
-          state: (if .state | IN("FAILURE", "ERROR") then "FAILURE"
-                  elif .state | IN("PENDING", "EXPECTED") then "PENDING" else "SUCCESS" end)}]),
+    | {checks: shown_checks,
+       queue_checks: (if $queue then {commits: {nodes: [{commit: $queue}]}} | shown_checks else [] end),
        threads: [.reviewThreads.nodes[] | {
           path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
           author: .comments.nodes[0].author.login, body: .comments.nodes[0].body,
