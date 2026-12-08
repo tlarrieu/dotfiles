@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Shared by the GitHub trackers (review-queue, merge-queue) and deck (the
-# merge queue, pushing, a pull request's details). Source it:
+# merge queue, a pull request's details). Source it:
 # . "$assets/lib/github.sh"
 #
 # Tracker outputs are records (see records.sh): readers go by field name, so
@@ -27,7 +27,7 @@ github_json() {
 # <state dir>/.misconfigured) and exits 2.
 # Usage: github_repos <script name> <app name> <notification title> <state dir>
 github_repos() {
-  local script=$1 app=$2 title=$3 dir=$4 reason message
+  local script=$1 app=$2 title=$3 dir=$4 message
   repos=$(deck_setting .github.repos | sed 's/^/repo:/' | tr '\n' ' ')
   if [ -n "$repos" ]; then
     rm -f "$dir/.misconfigured"

@@ -486,7 +486,3 @@ pr_unspawned() {
 # pr_spawning)
 # Usage: pr_spawning_now <owner/repo>#<number>
 pr_spawning_now() { [ -n "$(find "$(pr_spawning "$1")" -mmin -15 2>/dev/null)" ]; }
-
-# The face of each state (mirrored in config/awesome/widgets/agents.lua)
-# shellcheck disable=SC2034 # for the scripts sourcing us
-declare -A agent_faces=([running]='󱚣' [monitoring]='󱚣' [done]='󱜙' [idle]='󱜙' [attention]='󱚟')

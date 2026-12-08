@@ -55,7 +55,7 @@ fi
 
 fail() { agents_notify "$1"; exit 1; }
 
-if [ -z "$target" ]; then fail "No agent to jump to (spawn one with 'cl' in rofi-search)"; fi
+if [ -z "$target" ]; then fail "No agent to jump to (spawn one with 'ai' in rofi-search)"; fi
 [ -f "$agents_dir/$target" ] || fail "This agent is gone"
 read_agent "$agents_dir/$target"
 

@@ -126,7 +126,7 @@ local rebuild = function(out)
     idle = colors.fg.dim,
     attention = colors.yellow.base,
   }
-  -- (mirrors faces in ~/scripts/lib/agents.sh)
+  -- (as deck shows them: see deck/style.go)
   local faces = { running = '󱚣', monitoring = '󱚣', done = '󱜙', idle = '󱜙', attention = '󱚟', fallback = '󰚩' }
   ---@type Widget[]
   local entries = {}

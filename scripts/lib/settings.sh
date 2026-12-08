@@ -19,7 +19,7 @@
 # Beside it, agent-setup/<repository>: scripts preparing an agent's worktree
 # (see agent-spawn).
 #
-# Also read by deck itself (board/load.go), mcp-portal, the git hooks
+# Also read by deck itself (source/source.go), mcp-portal, the git hooks
 # (config/git/hooks) and awesome (widgets/agents.lua)
 
 deck_settings_file="${XDG_CONFIG_HOME:-$HOME/.config}/deck/settings.json"

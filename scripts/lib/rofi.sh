@@ -2,17 +2,13 @@
 # The rofi pickers' palette and key hints (rofi-pass). Source it:
 # . "$assets/lib/rofi.sh"
 
-# Colors from the current rofi palette (see ~/.config/rofi/variant.rasi), in
-# $green, $red, $yellow, $blue, $magenta and $cyan (named colors when the
-# palette lacks them), and $fg (empty then).
-# The palette has no gray: $dim and $dimmer are Pango attributes fading the
-# foreground, close to the panel's fg.dim and fg.dimmer (config/awesome/colors)
+# The current rofi palette's foreground and background (see
+# ~/.config/rofi/variant.rasi), in $fg and $bg (empty when it lacks them).
+# The palette has no gray: $dim is a Pango attribute fading the foreground,
+# close to the panel's fg.dim (config/awesome/colors)
 rofi_dir=~/.config/rofi
 rofi_variant=$(sed -n 's/^@import "\(.*\)".*/\1/p' "$rofi_dir/variant.rasi" 2>/dev/null)
 rofi_color() { sed -n "s/^\s*$1:\s*\(#[0-9a-fA-F]*\);.*/\1/p" "$rofi_dir/${rofi_variant:-dark}.rasi" 2>/dev/null | head -1; }
-green=$(rofi_color green) red=$(rofi_color red) yellow=$(rofi_color yellow) blue=$(rofi_color blue)
-magenta=$(rofi_color magenta) cyan=$(rofi_color cyan)
-# shellcheck disable=SC2034 # for the scripts sourcing this
 fg=$(rofi_color fg) bg=$(rofi_color bg)
 
 # Color <from> blended into color <to> (both #rrggbb) by <percent>%: an
@@ -27,10 +23,7 @@ blend() {
   done
   echo "$out"
 }
-green=${green:-green} red=${red:-red} yellow=${yellow:-yellow} blue=${blue:-blue} magenta=${magenta:-magenta}
-cyan=${cyan:-cyan}
-# shellcheck disable=SC2034 # for the scripts sourcing this
-dim='fgalpha="60%"' dimmer='fgalpha="40%"'
+dim='fgalpha="60%"'
 
 # Text made safe for rows with markup (-markup-rows)
 # (in bash, as are the next ones: no subshell for each hint)

@@ -39,7 +39,7 @@
 # nothing to fix (no conflict, unresolved review thread, open comment
 # or failing CI, as
 # merge-queue's cache tells, which may lag): says so instead. Used by
-# deck (f: --send; s: --prompt), rofi-search (cl fix|review <PR>)
+# deck (f: --send; s: --prompt), rofi-search (ai fix|review <PR>)
 # and merge-queue's notifications.
 # The repository's clone: the one in ~/dev or ~/git whose origin it is.
 # With --in <dir>: in that checkout of mine (one of the pull request's, see
