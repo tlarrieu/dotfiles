@@ -622,9 +622,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+		if pics.on { // (the font's size changed, maybe: the images' sizes with it)
+			measureCells()
+			forgetRenders()
+		}
 	case clockMsg:
 		m.now = time.Time(msg)
-		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.spinIfBusy())
+		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.spinIfBusy(), fetchPics())
+	case picMsg:
+		gotPic(msg)
 	case transcriptMsg:
 		return m, m.gotTranscript(msg)
 	case detailMsg:

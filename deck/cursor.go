@@ -66,15 +66,19 @@ func unreverse(s string) string {
 
 // cursorOutput: the terminal, the cursor shown where the frame has it after
 // each write (Bubble Tea writes a frame at once), hidden again once there's
-// none; left alone on leaving the alternate screen (deck quitting)
+// none; left alone on leaving the alternate screen (deck quitting). Kitty's
+// commands pending (see sendGraphics) before the frame; on leaving, the
+// images freed
 type cursorOutput struct {
 	*os.File
 	shown bool
 }
 
 func (o *cursorOutput) Write(p []byte) (int, error) {
+	leaving := bytes.Contains(p, []byte("\x1b[?1049l"))
+	flushGraphics(o.File, leaving)
 	n, err := o.File.Write(p)
-	if err != nil || bytes.Contains(p, []byte("\x1b[?1049l")) {
+	if err != nil || leaving {
 		return n, err
 	}
 	switch at := cursorAt.Load(); {

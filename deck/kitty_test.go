@@ -1,0 +1,128 @@
+package main
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// picsOn: images shown as in kitty, cells 10×20, until the test's end
+func picsOn(t *testing.T) {
+	t.Helper()
+	old := pics
+	pics.on, pics.cellW, pics.cellH = true, 10, 20
+	pics.byURL, pics.wanted, pics.nextID = map[string]*pic{}, map[string]string{}, 0
+	forgetRenders()
+	t.Cleanup(func() {
+		pics = old
+		forgetRenders()
+		graphics.Lock()
+		graphics.pending, graphics.ids = nil, 0
+		graphics.Unlock()
+	})
+}
+
+// An image's size in cells: as wide as it is, the width at most, its
+// proportions kept, picRows high at most
+func TestPicSize(t *testing.T) {
+	picsOn(t)
+	for _, c := range []struct{ w, h, width, cols, rows int }{
+		{200, 100, 80, 20, 5},    // its own size
+		{2000, 1000, 80, 80, 20}, // cut to the width
+		{100, 2000, 80, 3, 24},   // picRows high at most, narrowed
+	} {
+		if cols, rows := picSize(c.w, c.h, c.width); cols != c.cols || rows != c.rows {
+			t.Errorf("%dx%d in %d: %dx%d, want %dx%d", c.w, c.h, c.width, cols, rows, c.cols, c.rows)
+		}
+	}
+}
+
+// Its placeholders: a row each, cols wide, in its id's color, the first
+// cell its row's and column's diacritics
+func TestPlaceholders(t *testing.T) {
+	lines := placeholders(7, 3, 2)
+	if len(lines) != 2 || lipgloss.Width(lines[1]) != 3 {
+		t.Fatalf("%q", lines)
+	}
+	if want := "\x1b[38;5;7m\U0010EEEE̍̅\U0010EEEE\U0010EEEE\x1b[39m"; lines[1] != want {
+		t.Errorf("row 1: %q, want %q", lines[1], want)
+	}
+}
+
+// Markdown's image alone on its line: a link, asked for; fetched, its
+// placeholders, its link under them (its placement sent first); out of
+// kitty: a link, nothing asked
+func TestPicInMarkdown(t *testing.T) {
+	const md = "Before\n\n![shot.png](https://uploads.example.com/a?signature=x)\n\nAfter"
+	if lines := markdown(md, 40, plain()); strings.Contains(strings.Join(lines, ""), "\U0010EEEE") {
+		t.Fatalf("not in kitty: %q", lines)
+	}
+	picsOn(t)
+	lines := ansi.Strip(strings.Join(markdown(md, 40, plain()), "\n"))
+	if !strings.Contains(lines, "shot.png") || pics.wanted["https://uploads.example.com/a"] == "" {
+		t.Fatalf("not asked for: %q, %v", lines, pics.wanted)
+	}
+	clear(pics.wanted)
+	gotPic(picMsg{key: "https://uploads.example.com/a", file: "/tmp/x.png", w: 100, h: 40})
+	got := markdown(md, 40, plain())
+	if len(got) != 7 || got[2] != placeholders(1, 10, 2)[0] || !strings.Contains(ansi.Strip(got[4]), "shot.png") {
+		t.Errorf("shown:\n%q", got)
+	}
+	var out bytes.Buffer
+	flushGraphics(&out, false)
+	if s := out.String(); !strings.HasPrefix(s, "\x1b_Ga=t,t=f,f=100,i=1,q=2;L3RtcC94LnBuZw==\x1b\\") ||
+		!strings.HasSuffix(s, "\x1b_Ga=p,U=1,i=1,c=10,r=2,C=1,q=2\x1b\\") {
+		t.Errorf("sent: %q", s)
+	}
+	out.Reset()
+	flushGraphics(&out, true)
+	if out.String() != "\x1b_Ga=d,d=I,i=1,q=2\x1b\\" {
+		t.Errorf("on leaving: %q", out.String())
+	}
+	// Linear's node in a description, in its tags: shown, titled
+	node := `<linear-image>{"type":"image","attrs":{"src":"https://uploads.example.com/a?signature=y","title":"CleanShot.png","width":100}}</linear-image>`
+	if got := markdown(node, 40, plain()); len(got) != 3 || got[0] != placeholders(1, 10, 2)[0] || ansi.Strip(got[2]) != "CleanShot.png" {
+		t.Errorf("Linear's node:\n%q", got)
+	}
+	// Inline in a sentence: a link still
+	if l := markdown("see ![shot](https://uploads.example.com/a) here", 40, plain()); len(l) != 1 {
+		t.Errorf("inline: %q", l)
+	}
+}
+
+// An image fetched: decoded, kept as a PNG (a JPEG converted), its size;
+// failing: so
+func TestFetchPic(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	img := image.NewRGBA(image.Rect(0, 0, 30, 12))
+	img.Set(1, 1, color.White)
+	var jpg bytes.Buffer
+	_ = jpeg.Encode(&jpg, img, nil)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/gone" {
+			http.Error(w, "no", http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write(jpg.Bytes())
+	}))
+	defer srv.Close()
+	msg := fetchPic("k", srv.URL+"/a.jpg").(picMsg)
+	if msg.err || msg.w != 30 || msg.h != 12 {
+		t.Fatalf("%+v", msg)
+	}
+	if b, err := os.ReadFile(msg.file); err != nil || !bytes.HasPrefix(b, []byte("\x89PNG")) {
+		t.Errorf("not a PNG: %v", err)
+	}
+	if msg := fetchPic("k", srv.URL+"/gone").(picMsg); !msg.err {
+		t.Errorf("401: %+v", msg)
+	}
+}

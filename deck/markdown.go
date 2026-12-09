@@ -53,19 +53,22 @@ func renderMarkdown(s string, width int, base lipgloss.Style) []string {
 }
 
 // imageNode: an image Linear left as its editor's node, JSON
-// ({"type":"image","attrs":{"src":…}}), as markdown's; not one: as is
+// ({"type":"image","attrs":{"src":…}}, in a description in
+// <linear-image> tags), as markdown's, its alt text else its title (its
+// file's name); not one: as is
 func imageNode(node string) string {
 	var n struct {
-		Attrs struct{ Src, Alt string }
+		Attrs struct{ Src, Alt, Title string }
 	}
-	if json.Unmarshal([]byte(node), &n) != nil || n.Attrs.Src == "" {
+	raw := strings.TrimSuffix(strings.TrimPrefix(node, "<linear-image>"), "</linear-image>")
+	if json.Unmarshal([]byte(raw), &n) != nil || n.Attrs.Src == "" {
 		return node
 	}
-	return "![" + n.Attrs.Alt + "](" + n.Attrs.Src + ")"
+	return "![" + cmp.Or(n.Attrs.Alt, n.Attrs.Title) + "](" + n.Attrs.Src + ")"
 }
 
 var (
-	jsonImage   = regexp.MustCompile(`\{"type":\s*"image",\s*"attrs":\s*\{[^{}]*\}\}`)
+	jsonImage   = regexp.MustCompile(`(?:<linear-image>)?\{"type":\s*"image",\s*"attrs":\s*\{[^{}]*\}\}(?:</linear-image>)?`)
 	htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
 	htmlBreak   = regexp.MustCompile(`(?i)<br\s*/?>`)
 	htmlTag     = regexp.MustCompile(`^</?[a-zA-Z][^<>]*>`)
@@ -144,6 +147,11 @@ func mdBlocks(lines []string, width int, base lipgloss.Style) []string {
 			}
 			first := indent + dim.Inherit(base).Render(marker)
 			out = append(out, mdWrap(mdInline(text, base), width, first, strings.Repeat(" ", w(first)))...)
+		case mdImageLine(t) != nil && picLines(linkURL(mdImageLine(t)[1]), width) != nil:
+			// An image alone on its line, shown (in kitty, see picLines):
+			// its link under it
+			out = append(out, picLines(linkURL(mdImageLine(t)[1]), width)...)
+			out = append(out, mdWrap(mdInline(t, base), width, "", "")...)
 		default:
 			// A line of a paragraph: its indent kept (a list item's
 			// continuation)
@@ -418,6 +426,18 @@ func mdLink(s string) (label, url string, n int) {
 		}
 	}
 	return "", "", 0
+}
+
+// mdImageLine: an image's alt text and target, when it's all of line t
+// (nil otherwise)
+func mdImageLine(t string) []string {
+	if !strings.HasPrefix(t, "![") {
+		return nil
+	}
+	if alt, url, n := mdLink(t[1:]); n > 0 && 1+n == len(t) {
+		return []string{alt, url}
+	}
+	return nil
 }
 
 func isWordByte(c byte) bool {

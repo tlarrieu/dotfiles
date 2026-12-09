@@ -1,0 +1,251 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"image"
+	_ "image/gif" // (decoded, as png and jpeg)
+	_ "image/jpeg"
+	"image/png"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"golang.org/x/sys/unix"
+)
+
+// Images in kitty (its graphics protocol): an image alone on its line in
+// markdown (a ticket's description, a comment), fetched once, shown where
+// its link was, the link under it. Kitty is given the image's file, a
+// virtual placement of it (U=1), then the frame holds Unicode placeholders
+// (U+10EEEE, its row and column in diacritics, its id in their color):
+// text, as the frame's other cells, scrolled and clipped with them.
+// Elsewhere than in kitty, an image stays a link
+
+// pic: an image fetched, by its URL (its query left out: Linear signs
+// its uploads' links for minutes)
+type pic struct {
+	id     int // kitty's (1-255: a 256-color foreground holds it)
+	w, h   int // in pixels
+	placed [2]int
+	err    bool
+}
+
+// pics: the images, while kitty shows them (nil: it doesn't, see
+// startPics)
+var pics struct {
+	on     bool
+	cellW  int
+	cellH  int
+	byURL  map[string]*pic
+	wanted map[string]string // the images to fetch: their links, signed
+	nextID int
+}
+
+// picRows: an image's height at most, in rows
+const picRows = 24
+
+// startPics: images shown, in kitty (not through tmux, nor in a
+// snapshot)
+func startPics() {
+	if os.Getenv("KITTY_WINDOW_ID") == "" || os.Getenv("TMUX") != "" {
+		return
+	}
+	pics.on = true
+	pics.byURL = map[string]*pic{}
+	pics.wanted = map[string]string{}
+	measureCells()
+}
+
+// measureCells: a cell's size in pixels, as the terminal tells it (else a
+// guess)
+func measureCells() {
+	pics.cellW, pics.cellH = 10, 20
+	if ws, err := unix.IoctlGetWinsize(int(os.Stdout.Fd()), unix.TIOCGWINSZ); err == nil && ws.Col > 0 && ws.Row > 0 && ws.Xpixel > 0 {
+		pics.cellW, pics.cellH = int(ws.Xpixel)/int(ws.Col), int(ws.Ypixel)/int(ws.Row)
+	}
+}
+
+func picKey(url string) string { u, _, _ := strings.Cut(url, "?"); return u }
+
+// picLines: an image's lines, width wide at most: its placeholders, its
+// placement asked of kitty at its size; nil when not shown (not in kitty,
+// not fetched yet: asked for, see fetchPics; failing)
+func picLines(url string, width int) []string {
+	if !pics.on || url == "" {
+		return nil
+	}
+	p := pics.byURL[picKey(url)]
+	if p == nil {
+		pics.wanted[picKey(url)] = url
+		return nil
+	}
+	if p.err {
+		return nil
+	}
+	cols, rows := picSize(p.w, p.h, width)
+	if p.placed != [2]int{cols, rows} {
+		p.placed = [2]int{cols, rows}
+		sendGraphics(fmt.Sprintf("\x1b_Ga=p,U=1,i=%d,c=%d,r=%d,C=1,q=2\x1b\\", p.id, cols, rows))
+	}
+	return placeholders(p.id, cols, rows)
+}
+
+// picSize: an image's size in cells: as wide as it is (in cells), the
+// width at most, picRows high at most, its proportions kept
+func picSize(w, h, width int) (cols, rows int) {
+	cols = max(min(width, ceilDiv(w, pics.cellW)), 1)
+	rows = max(ceilDiv(h*cols*pics.cellW, w*pics.cellH), 1)
+	if rows > picRows {
+		rows = picRows
+		cols = max(min(cols, ceilDiv(w*rows*pics.cellH, h*pics.cellW)), 1)
+	}
+	return cols, min(rows, len(kittyDiacritics))
+}
+
+func ceilDiv(a, b int) int { return (a + max(b, 1) - 1) / max(b, 1) }
+
+// placeholders: an image's cells, rows of cols: on each, its first one
+// its row's and column's diacritics, the next ones bare (kitty counts
+// them on), in its id's color
+func placeholders(id, cols, rows int) []string {
+	out := make([]string, rows)
+	for r := range rows {
+		out[r] = fmt.Sprintf("\x1b[38;5;%dm\U0010EEEE%c%c%s\x1b[39m", id, kittyDiacritics[r], kittyDiacritics[0],
+			strings.Repeat("\U0010EEEE", cols-1))
+	}
+	return out
+}
+
+// picMsg: an image fetched (its file, its size), or failing
+type picMsg struct {
+	key, file string
+	w, h      int
+	err       bool
+}
+
+// fetchPics: fetches the images asked for (see picLines)
+func fetchPics() tea.Cmd {
+	if !pics.on || len(pics.wanted) == 0 {
+		return nil
+	}
+	var cmds []tea.Cmd
+	for key, url := range pics.wanted {
+		pics.byURL[key] = &pic{err: true} // (under way: shown as a link meanwhile)
+		cmds = append(cmds, func() tea.Msg { return fetchPic(key, url) })
+	}
+	clear(pics.wanted)
+	return tea.Batch(cmds...)
+}
+
+var picClient = &http.Client{Timeout: 20 * time.Second}
+
+// fetchPic: an image, as a PNG file (as kitty reads it, see sendPic) in
+// imagesDir
+func fetchPic(key, url string) tea.Msg {
+	fail := picMsg{key: key, err: true}
+	resp, err := picClient.Get(url)
+	if err != nil {
+		return fail
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fail
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return fail
+	}
+	img, format, err := image.Decode(bytes.NewReader(body))
+	if err != nil {
+		return fail
+	}
+	sum := sha256.Sum256([]byte(key))
+	dir := imagesDir()
+	if os.MkdirAll(dir, 0o700) != nil {
+		return fail
+	}
+	file := filepath.Join(dir, "shown-"+hex.EncodeToString(sum[:8])+".png")
+	if format != "png" {
+		var buf bytes.Buffer
+		if png.Encode(&buf, img) != nil {
+			return fail
+		}
+		body = buf.Bytes()
+	}
+	if os.WriteFile(file, body, 0o600) != nil {
+		return fail
+	}
+	b := img.Bounds()
+	return picMsg{key: key, file: file, w: b.Dx(), h: b.Dy()}
+}
+
+// gotPic: an image fetched, given to kitty (its file read at once: kept,
+// for it read it there), the renders that showed its link forgotten
+func gotPic(msg picMsg) {
+	if !pics.on {
+		return
+	}
+	if msg.err || msg.w == 0 || msg.h == 0 {
+		pics.byURL[msg.key] = &pic{err: true}
+		return
+	}
+	pics.nextID = pics.nextID%255 + 1
+	p := &pic{id: pics.nextID, w: msg.w, h: msg.h}
+	pics.byURL[msg.key] = p
+	for k, o := range pics.byURL { // (its id reused: the image it had, a link again)
+		if o != p && o.id == p.id {
+			delete(pics.byURL, k)
+		}
+	}
+	sendPic(p.id, msg.file)
+	forgetRenders()
+}
+
+// graphics: kitty's commands, written before the next frame (see
+// cursorOutput: Bubble Tea writes from its own goroutine)
+var graphics struct {
+	sync.Mutex
+	pending []string
+	ids     int // the images given to kitty: ids 1 to this
+}
+
+func sendGraphics(cmd string) {
+	graphics.Lock()
+	graphics.pending = append(graphics.pending, cmd)
+	graphics.Unlock()
+}
+
+// sendPic: an image's file given to kitty, as id
+func sendPic(id int, file string) {
+	sendGraphics(fmt.Sprintf("\x1b_Ga=t,t=f,f=100,i=%d,q=2;%s\x1b\\", id, base64.StdEncoding.EncodeToString([]byte(file))))
+	graphics.Lock()
+	graphics.ids = max(graphics.ids, id)
+	graphics.Unlock()
+}
+
+// flushGraphics: kitty's commands pending, written to out; on leaving the
+// alternate screen, the images freed instead
+func flushGraphics(out io.Writer, leaving bool) {
+	graphics.Lock()
+	defer graphics.Unlock()
+	if leaving {
+		graphics.pending = nil
+		for id := range graphics.ids {
+			_, _ = fmt.Fprintf(out, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", id+1)
+		}
+		return
+	}
+	for _, c := range graphics.pending {
+		_, _ = io.WriteString(out, c)
+	}
+	graphics.pending = nil
+}

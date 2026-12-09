@@ -90,6 +90,7 @@ func main() {
 	}
 
 	m.prefetch = !*demo
+	startPics() // (in kitty: images shown)
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(&cursorOutput{File: os.Stdout}))
 	go watchPalette(p)
 	if !*demo {
