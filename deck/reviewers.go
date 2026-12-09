@@ -67,7 +67,9 @@ func (m *model) requestReviews(r *board.Row) tea.Cmd {
 
 func (m *model) gotReviewers(msg reviewersMsg) tea.Cmd {
 	m.release(syncKey(msg.row))
-	m.openReviewers(msg.row, msg.lines, msg.now)
+	if !m.dialogOpen(msg.row.Label() + "'s reviewers") {
+		m.openReviewers(msg.row, msg.lines, msg.now)
+	}
 	if msg.partial || msg.stale {
 		return m.readBehind(reviewersList, msg.org)
 	}

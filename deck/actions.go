@@ -295,11 +295,8 @@ var pullPath = regexp.MustCompile(`^/([^/]+/[^/]+)/pull/([0-9]+)`)
 // one opened on it, by its instance (chromium's --app windows)
 func focusPage(url string) bool {
 	rest := strings.SplitN(strings.SplitN(strings.TrimPrefix(strings.TrimPrefix(url, "https://"), "http://"), "?", 2)[0], "#", 2)[0]
-	host, path, found := strings.Cut(rest, "/")
-	path = "/" + path
-	if !found {
-		path = "/"
-	}
+	host, path, _ := strings.Cut(rest, "/")
+	path = "/" + path // (none: "/")
 	instance := host + "_" + strings.ReplaceAll(path, "/", "_")
 	pull, number := "", ""
 	if m := pullPath.FindStringSubmatch(path); m != nil {

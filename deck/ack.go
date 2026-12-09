@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -53,38 +54,66 @@ func ackedFile() string {
 
 // pruneAcked: the comments acknowledged of pull requests no longer listed
 // (merged, closed, no longer mine to review) forgotten, as the board's
-// reloaded. Not while GitHub's lists may lack some (unreachable, a tracker
-// failing, no repositories watched): those would be forgotten too; nor
-// while a row's worked on (a gc's lines, written meanwhile, lost)
-func (m *model) pruneAcked() {
-	if m.ackedFile == "" || len(m.syncing) > 0 || m.status.Stale || m.status.Failed != "" || m.status.Unwatched != "" {
-		return
+// reloaded, behind it (its lock waited on, gc's: not by the loop). Not
+// while GitHub's lists may lack some (unreachable, a tracker failing, no
+// repositories watched): those would be forgotten too
+func (m *model) pruneAcked() tea.Cmd {
+	if m.ackedFile == "" || m.status.Stale || m.status.Failed != "" || m.status.Unwatched != "" {
+		return nil
 	}
-	data, err := os.ReadFile(m.ackedFile)
-	if err != nil {
-		return
-	}
-	listed := map[string]bool{}
+	listed := map[string]bool{} // (read here: the rows are the loop's)
 	for _, r := range m.rows {
 		if r.Repo != "" && r.Number > 0 {
 			listed[fmt.Sprintf("%s#%d", r.Repo, r.Number)] = true
 		}
 	}
+	file := m.ackedFile
+	return func() tea.Msg {
+		pruneAcked(file, listed)
+		return nil
+	}
+}
+
+// pruneAcked: file's lines of pull requests not listed, gone, under its
+// lock (github_acknowledge's too: a gc's lines, appended meanwhile, lost
+// otherwise)
+func pruneAcked(file string, listed map[string]bool) {
+	lock, err := os.OpenFile(file+".lock", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		return
+	}
+	defer lock.Close()
+	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX) != nil {
+		return
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return
+	}
 	var keep []string
-	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
-	for _, l := range lines {
+	n := 0 // its lines (an empty one: none, not rewritten each reload)
+	for _, l := range strings.Split(string(data), "\n") {
+		if l == "" {
+			continue
+		}
+		n++
 		if pr, _, ok := strings.Cut(l, "\t"); ok && listed[pr] {
 			keep = append(keep, l)
 		}
 	}
-	if len(keep) == len(lines) {
+	if len(keep) == n {
 		return
 	}
 	out := ""
 	if len(keep) > 0 {
 		out = strings.Join(keep, "\n") + "\n"
 	}
-	if os.WriteFile(m.ackedFile+".tmp", []byte(out), 0o644) == nil {
-		_ = os.Rename(m.ackedFile+".tmp", m.ackedFile)
+	tmp, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".*")
+	if err != nil {
+		return
+	}
+	_, err = tmp.WriteString(out)
+	if tmp.Close() != nil || err != nil || os.Rename(tmp.Name(), file) != nil {
+		_ = os.Remove(tmp.Name())
 	}
 }

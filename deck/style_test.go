@@ -3,6 +3,11 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 func TestCountGlyph(t *testing.T) {
@@ -126,5 +131,31 @@ func TestSpinFrames(t *testing.T) {
 	}
 	if got := wideBar("▰▰▱▱▱"); got != "▰▰▰▰▱▱▱▱▱▱" {
 		t.Errorf("wide: %q", got)
+	}
+}
+
+// cut, cutLeft: within the width, an ellipsis for what's left out, each
+// style closed (what follows not in it); a long line at once
+func TestCut(t *testing.T) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer lipgloss.SetColorProfile(was)
+	s := cyan.Render("someone-with-a-long-name") + dim.Render(" · 2h ago")
+	for name, got := range map[string]string{"cut": cut(s, 20), "cutLeft": cutLeft(s, 20)} {
+		if w(got) != 20 || !strings.Contains(got, "…") || !strings.HasSuffix(got, "\x1b[0m") {
+			t.Errorf("%s: %q, width %d", name, got, w(got))
+		}
+	}
+	if got := ansi.Strip(cutLeft("app/models/money.rb", 10)); got != "…/money.rb" {
+		t.Errorf("cutLeft: %q", got)
+	}
+	if cut("short", 10) != "short" || cut("x", 0) != "" {
+		t.Error("cut: short, or no room")
+	}
+	start := time.Now()
+	cut(strings.Repeat("x", 80000), 70)
+	cutLeft(strings.Repeat("x", 80000), 70)
+	if took := time.Since(start); took > 100*time.Millisecond {
+		t.Errorf("80 KB cut in %s", took)
 	}
 }

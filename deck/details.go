@@ -376,10 +376,18 @@ func (m *model) rowBehind(key string) tea.Cmd {
 			m.caughtUp = map[string]time.Time{}
 		}
 		m.caughtUp[tracker] = m.now
-		return m.refresh(tracker)
+		rerun := m.refresh(tracker)
+		return func() tea.Msg { // (its own message: refreshedMsg tells r's refresh over)
+			rerun()
+			return caughtUpMsg{}
+		}
 	}
 	return nil
 }
+
+// caughtUpMsg: a tracker rerun for a row behind its details, over (its
+// row reloads as the tracker writes its cache: nothing to do)
+type caughtUpMsg struct{}
 
 // checksCI: a pull request's CI, as its tracker tells it (see github_ci_jq's
 // ci, ci_running): FAILURE, one failing; PENDING, one running; else

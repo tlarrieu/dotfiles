@@ -25,8 +25,8 @@ github_repos() {
   fi
   message="missing repos in $deck_settings_shown"
   echo "$script: $message" >&2
-  if [ ! -f "$dir/.misconfigured" ]; then
-    touch "$dir/.misconfigured"
+  if [ ! -s "$dir/.misconfigured" ]; then
+    echo "$script: $message" >"$dir/.misconfigured" # its reason, for --cached and deck (an empty one: not read)
     notify-send --app-name="$app" --urgency=critical "$title" "$message"
   fi
   exit 2
@@ -356,22 +356,30 @@ comment_excerpts() {
 # Usage: github_acknowledge <owner/repo> <number>
 # shellcheck disable=SC2016 # GraphQL and jq variables
 github_acknowledge() {
-  local pr="$1#$2" ids kept
-  ids=$(timeout 30 gh api graphql -f owner="${1%%/*}" -f name="${1#*/}" -F number="$2" -f query='
+  local pr="$1#$2" answer ids kept tmp
+  # (gh's failure, not jq's success on nothing: else every one forgotten)
+  answer=$(timeout 30 gh api graphql -f owner="${1%%/*}" -f name="${1#*/}" -F number="$2" -f query='
     query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) { pullRequest(number: $number) { '"$github_comments_query"' } }
-    }' | jq -r "$github_comments_jq"'.data.repository.pullRequest | open_comment_nodes[].id') || return
+    }') || return
+  jq -e '.data.repository.pullRequest' <<<"$answer" >/dev/null || return # (an error, no pull request)
+  ids=$(jq -r "$github_comments_jq"'.data.repository.pullRequest | open_comment_nodes[].id' <<<"$answer") || return
   mkdir -p "${github_acked_file%/*}"
-  if [ -n "$ids" ]; then
-    sed "s|^|$pr\t|" <<<"$ids" >>"$github_acked_file"
-    echo "acknowledged $(wc -l <<<"$ids")"
-    return
-  fi
-  kept=$(grep -c -F "$pr"$'\t' "$github_acked_file" 2>/dev/null) || kept=0
-  [ "$kept" -gt 0 ] || return 0
-  grep -v -F "$pr"$'\t' "$github_acked_file" >"$github_acked_file.tmp"
-  mv "$github_acked_file.tmp" "$github_acked_file"
-  echo "unacknowledged $kept"
+  # Under its lock: deck rewrites it too (forgetting those no longer listed)
+  (
+    flock 9 || exit 1
+    if [ -n "$ids" ]; then
+      sed "s|^|$pr\t|" <<<"$ids" >>"$github_acked_file"
+      echo "acknowledged $(wc -l <<<"$ids")"
+      exit 0
+    fi
+    kept=$(grep -c -F "$pr"$'\t' "$github_acked_file" 2>/dev/null) || kept=0
+    [ "$kept" -gt 0 ] || exit 0
+    tmp=$(mktemp "$github_acked_file.XXXXXX") || exit 1
+    grep -v -F "$pr"$'\t' "$github_acked_file" >"$tmp"
+    mv "$tmp" "$github_acked_file"
+    echo "unacknowledged $kept"
+  ) 9>>"$github_acked_file.lock"
 }
 
 # What to check before queueing one of my pull requests, one per line
@@ -553,16 +561,20 @@ github_people() {
     teams=$(jq -c '[.[] | {slug, name}]' <<<"$mine")
     all=$(jq -c --argjson me "$me" '[$me] + [.[] | select(.members.totalCount <= 50) | .members.nodes[]]' <<<"$mine")
   else
+    # Each read whole first: through a pipe, gh's failure would be jq's
+    # success on nothing ([], kept a day)
     # shellcheck disable=SC2016 # GraphQL variables
     teams=$(timeout 60 gh api graphql --paginate -F org="$1" -f query='
       query($org: String!, $endCursor: String) { organization(login: $org) {
         teams(first: 100, after: $endCursor) { nodes { slug name } pageInfo { hasNextPage endCursor } } } }' \
-      --jq '.data.organization.teams.nodes[]' | jq -s .) || return
+      --jq '.data.organization.teams.nodes[]') || return
+    teams=$(jq -s . <<<"$teams") || return
     # shellcheck disable=SC2016 # GraphQL variables
     all=$(timeout 120 gh api graphql --paginate -F org="$1" -f query='
       query($org: String!, $endCursor: String) { organization(login: $org) {
         membersWithRole(first: 100, after: $endCursor) { nodes { login name } pageInfo { hasNextPage endCursor } } } }' \
-      --jq '.data.organization.membersWithRole.nodes[]' | jq -s .) || return
+      --jq '.data.organization.membersWithRole.nodes[]') || return
+    all=$(jq -s . <<<"$all") || return
   fi
   jq -rn --arg me "$login" --argjson mine "$mine" --argjson teams "$teams" --argjson all "$all" '
     ([$mine[].slug]) as $myTeams

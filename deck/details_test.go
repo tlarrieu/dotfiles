@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
@@ -49,7 +50,7 @@ func TestDetailsFollowRow(t *testing.T) {
 	s.replies["github_pr_details"] = prDetails
 	delete(m.details, "pr:acme/api#4133")
 	pick(t, m, "#4133")
-	press(m, "tab", "2") // its Checks tab, fetched
+	showTab(m, tabChecks) // its Checks tab, fetched
 	reload := func(ci string) {
 		var rows []*board.Row
 		for _, r := range m.rows {
@@ -83,10 +84,15 @@ func TestRowBehindDetails(t *testing.T) {
 	pick(t, m, "#4133")
 	r := m.selected()
 	r.CI, r.CIRunning = "SUCCESS", false
-	press(m, "tab", "2")
+	m.refreshing = true // r's refresh under way: not over as the row's rerun is
+	showTab(m, tabChecks)
 	if s.last(s.reran) != "merge-queue --pr acme/api#4133" {
 		t.Fatalf("not caught up: reran %q", s.reran)
 	}
+	if !m.refreshing {
+		t.Error("the row's rerun over: r's refresh told over too")
+	}
+	m.refreshing = false
 	n := len(s.reran)
 	press(m, "r") // fetched again at once (r: every tracker rerun besides): not rerun again
 	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") {
@@ -98,6 +104,31 @@ func TestRowBehindDetails(t *testing.T) {
 	press(m, "r")
 	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") { // (r's own: every tracker, at once)
 		t.Errorf("rerun, agreeing: %q", s.reran[n:])
+	}
+}
+
+// A tab's lines: built once while only the clock and the spinner come
+// (each second, each frame), again once anything else does (its details
+// fetched, a key, its row edited) or a minute passes
+func TestTabLinesCached(t *testing.T) {
+	m, _ := demoModel(t)
+	built := 0
+	build := func() []string { built++; return []string{"x"} }
+	lines := func() { m.tabLines("pr:a#1", tabChecks, 80, build) }
+	lines()
+	m.Update(clockMsg(m.now.Add(time.Second)))
+	m.Update(spinner.TickMsg{})
+	lines()
+	if built != 1 {
+		t.Fatalf("built %d times across the clock's, the spinner's", built)
+	}
+	m.Update(noteMsg{text: "something else"})
+	lines()
+	m.tabLines("pr:a#1", tabDiscussion, 80, build) // another tab
+	m.Update(clockMsg(m.now.Add(time.Minute)))
+	lines()
+	if built != 4 {
+		t.Errorf("built %d times, want 4 (a message, another tab, a minute)", built)
 	}
 }
 
@@ -145,7 +176,7 @@ func TestFetchDetails(t *testing.T) {
 	s.replies["github_pr_details"] = "!HTTP 502"
 	delete(m.details, "pr:acme/web#981")
 	pick(t, m, "#981")
-	press(m, "2") // its Checks tab
+	showTab(m, tabChecks)
 	if !strings.Contains(m.View(), "Could not fetch it from GitHub: HTTP 502") {
 		t.Error("failure not told")
 	}
@@ -264,7 +295,7 @@ func TestQueueChecks(t *testing.T) {
 	delete(m.details, "pr:acme/api#4133")
 	pick(t, m, "#4133")
 	m.selected().QueueCommit = "abc123"
-	press(m, "tab", "2") // the pane, its Checks tab
+	showTab(m, tabChecks) // the pane, its Checks tab
 	if s.last(s.called) != "github_pr_details acme/api 4133 abc123" {
 		t.Fatalf("called %q", s.called)
 	}

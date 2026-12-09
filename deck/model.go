@@ -77,6 +77,15 @@ type model struct {
 	spin       spinner.Model
 	spinning   bool
 	refreshing bool
+	// The settings edited while refreshing: refreshed again once over
+	refreshAgain bool
+	// gen: bumped by each message but the clock's, the spinner's; the tab
+	// shown, its lines as built last (see tabLines)
+	gen      int
+	tabCache struct {
+		key   tabKey
+		lines []string
+	}
 	// The rows being refreshed alone (see doneMsg.key), their reruns under
 	// way, the loading bar over their CI and review meanwhile: by row key
 	syncing map[string]int
@@ -210,7 +219,63 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 			edit(r)
 		}
 	}
+	m.forget()
 	m.refilter()
+}
+
+// forget: what's kept of rows no longer listed (merged, closed, their
+// agent gone), as deck runs for days: their details, tickets', issues'
+// events, agents' transcripts; the job logs no details tell of; the
+// flashes over, the reruns caught up a while ago
+func (m *model) forget() {
+	details, tickets, issues, sessions := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, r := range m.rows {
+		details[detailKey(r)] = true
+		if r.Ticket != nil {
+			tickets[r.Ticket.ID] = true
+		}
+		if r.Issue != nil {
+			issues[r.Issue.ID] = true
+		}
+		sessions[r.Session] = true
+	}
+	pages := map[string]bool{}
+	for key, d := range m.details {
+		if !details[key] && !m.fetching[key] {
+			delete(m.details, key)
+			continue
+		}
+		for _, c := range d.Checks {
+			pages[c.URL] = true
+		}
+	}
+	for page := range m.jobLogs {
+		if !pages[page] {
+			delete(m.jobLogs, page)
+		}
+	}
+	forget(m.tickets, tickets)
+	forget(m.issues, issues)
+	forget(m.logs, sessions)
+	for key, until := range m.flash {
+		if m.now.After(until) {
+			delete(m.flash, key)
+		}
+	}
+	for tracker, at := range m.caughtUp {
+		if m.now.Sub(at) > time.Minute {
+			delete(m.caughtUp, tracker)
+		}
+	}
+}
+
+// forget: kept's entries not listed, gone
+func forget[V any](kept map[string]V, listed map[string]bool) {
+	for k := range kept {
+		if !listed[k] {
+			delete(kept, k)
+		}
+	}
 }
 
 func (m *model) selected() *board.Row {
@@ -524,6 +589,11 @@ func (m *model) shownTab() int {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case clockMsg, spinner.TickMsg: // (the shown tab as it was: see tabLines)
+	default:
+		m.gen++
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -560,8 +630,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
 		m.unspawned = m.readUnspawned()
-		m.pruneAcked()
-		return m, m.fetchDetails() // the one shown, its row changed (see setRows); the others prefetched
+		return m, tea.Batch(m.fetchDetails(), m.pruneAcked()) // the one shown, its row changed (see setRows); the others prefetched
 	case palette: // the color scheme switched
 		msg.apply()
 		for _, log := range m.logs { // rendered in the old one
@@ -572,9 +641,17 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if time.Since(m.ownSettings) < 2*time.Second { // deck's own (see pinSpaces): applied already
 			return m, nil
 		}
+		if m.refreshing { // its trackers may have read them before: run again once over
+			m.refreshAgain = true
+			return m, nil
+		}
 		return m, m.refreshAll()
 	case refreshedMsg:
 		m.refreshing = false
+		if m.refreshAgain {
+			m.refreshAgain = false
+			return m, m.refreshAll()
+		}
 	case syncedMsg:
 		if len(msg.failed) > 0 { // its last known state kept: said, as the status line does after r
 			m.warn("%s: not refreshed (%s failed)", m.labelOf(msg.key), strings.Join(msg.failed, ", "))
@@ -830,10 +907,6 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	case "ctrl+p":
 		if m.detailOpen {
 			m.stepTab(-1)
-		}
-	case "1", "2", "3", "4":
-		if m.detailOpen {
-			m.setTab(int(k[0] - '1'))
 		}
 	case "?":
 		m.help = true

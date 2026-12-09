@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"deck/board"
 )
@@ -101,7 +100,12 @@ func (m *model) gotIssue(msg issueMsg) {
 // (see viewDetail)
 func (m *model) issuePane(r *board.Row, width, height int) string {
 	return m.pane(r, "Issue", func() []string {
-		return issueTab(r, m.issues[r.Issue.ID], width, m.now, m.spin.View())
+		ev := m.issues[r.Issue.ID]
+		build := func() []string { return issueTab(r, ev, width, m.now, m.spin.View()) }
+		if ev == nil || ev.at.IsZero() && !ev.static { // (its spinner in it, each frame's)
+			return build()
+		}
+		return m.tabLines(r.Key, tabChecks, width, build)
 	}, width, height)
 }
 
@@ -316,26 +320,6 @@ func codeLines(f frame, width int) []string {
 		}
 	}
 	return append(out, "")
-}
-
-// priorityStyle: a Sentry priority's color: high red, medium yellow
-func priorityStyle(p string) lipgloss.Style {
-	switch p {
-	case "high":
-		return red
-	case "medium":
-		return yellow
-	}
-	return dim
-}
-
-// spans: spans rendered on a line
-func spans(parts []span) string {
-	var b strings.Builder
-	for _, p := range parts {
-		b.WriteString(p.style.Render(p.text))
-	}
-	return b.String()
 }
 
 // ago: how long since t ("?" unknown)

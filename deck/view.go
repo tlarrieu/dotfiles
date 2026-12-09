@@ -33,18 +33,13 @@ func padLeft(s string, width int) string {
 	return s
 }
 
+// cut: s within width, an ellipsis for what's left out; its styles kept
+// whole (each closed), in time linear in s (a minified file's line, say)
 func cut(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	if w(s) <= width {
-		return s
-	}
-	r := []rune(s)
-	for len(r) > 0 && w(string(r))+1 > width {
-		r = r[:len(r)-1]
-	}
-	return string(r) + "…"
+	return ansi.Truncate(s, width, "…")
 }
 
 // cutLeft: as cut, from the left (a path keeps its file name)
@@ -52,14 +47,10 @@ func cutLeft(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	if w(s) <= width {
-		return s
+	if n := w(s); n > width {
+		return ansi.TruncateLeft(s, n-width+1, "…")
 	}
-	r := []rune(s)
-	for len(r) > 0 && w(string(r))+1 > width {
-		r = r[1:]
-	}
-	return "…" + string(r)
+	return s
 }
 
 func plain() lipgloss.Style { return lipgloss.NewStyle() }
@@ -309,7 +300,7 @@ var keyGroups = []struct {
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
 		{"é", "filter the rows"}}},
 	{"Views", [][2]string{{"space", "toggle the agents view"}, {"p", "toggle the projects view"}}},
-	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"}, {"1-3", "go to tab 1 to 3"},
+	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}},
 	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
@@ -888,10 +879,11 @@ func (m *model) viewList(width int) string {
 		// On a band with rounded ends: its glyph and name, then its count
 		// (a glyph, see countGlyph) at the far right, each glyph with the
 		// cell kitty draws it over
-		name := sec.glyph + " " + sec.name
+		// (its name cut to fit: wrapped, the header would take two lines)
 		count := countGlyph(open) + " "
+		name := cut(sec.glyph+" "+sec.name, max(width-2-w(count)-1, 1))
 		gap := strings.Repeat(" ", max(width-2-w(name)-w(count), 1))
-		title := band.Bold(true).Width(max(width-2, 1)).MaxWidth(max(width-2, 1)).Render(name + gap + count)
+		title := band.Bold(true).Render(name + gap + count)
 		blockTop = len(lines)
 		lines = append(lines, banded(title))
 		lines = append(lines, "") // room under it
@@ -1017,11 +1009,31 @@ func (m *model) viewDetail(width int) string {
 	case !fetched:
 		content = []string{m.spin.View() + " " + blue.Render("fetching from GitHub")}
 	case tab == tabChecks:
-		content = checksTab(d, inner)
+		content = m.tabLines(r.Key, tab, inner, func() []string { return checksTab(d, inner) })
 	case tab == tabDiscussion:
-		content = discussionTab(d, inner, m.now)
+		content = m.tabLines(r.Key, tab, inner, func() []string { return discussionTab(d, inner, m.now) })
 	}
 	return box.Render(m.paneBody(tabs, content, tab == tabAgent, inner, h))
+}
+
+// tabKey: what a tab's lines are built from: what came since (see gen),
+// its row, which tab, how wide, the minute (its "3m ago"s)
+type tabKey struct {
+	gen, tab, width int
+	row             string
+	minute          int64
+}
+
+// tabLines: a detail tab's lines (build), as built last while nothing but
+// the clock and the spinner came since (each second, each spinner frame:
+// its cards, its markdown, built again otherwise); a minute old at most,
+// its "ago"s
+func (m *model) tabLines(row string, tab, width int, build func() []string) []string {
+	k := tabKey{m.gen, tab, width, row, m.now.Unix() / 60}
+	if m.tabCache.lines == nil || m.tabCache.key != k {
+		m.tabCache.key, m.tabCache.lines = k, build()
+	}
+	return m.tabCache.lines
 }
 
 func wrap(s string, width int, style lipgloss.Style) []string {

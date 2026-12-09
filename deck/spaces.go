@@ -375,8 +375,10 @@ func (m *model) gotList(msg listMsg) tea.Cmd {
 	}
 	m.keepList(msg.kind, msg.team, teamList{msg.lines, time.Now()}, true)
 	if msg.row != nil {
-		m.release(syncKey(msg.row)) // read (see withList)
-		msg.open(msg.row, msg.lines)
+		m.release(syncKey(msg.row)) // read (see withList), kept: its key opens it at once
+		if !m.dialogOpen(msg.row.Label() + "'s " + msg.kind) {
+			msg.open(msg.row, msg.lines)
+		}
 	}
 	return nil
 }

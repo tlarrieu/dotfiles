@@ -15,7 +15,7 @@ import (
 func TestIssueTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "API-3F2")
-	press(m, "tab", "2")
+	showTab(m, tabChecks)
 	view := ansi.Strip(m.View())
 	for _, want := range []string{"Issue", "regressed", "RoundingError", "cannot round a negative total",
 		"app/models/money.rb:31", "in round", "app/models/invoice.rb:58", "Caused by ArgumentError: negative amount",
@@ -64,7 +64,7 @@ func TestFetchIssue(t *testing.T) {
 		`"exceptions":[{"type":"Money::RoundingError","value":"cannot round","frames":[{"file":"app/models/money.rb","line":7,"function":"round",` +
 		`"context":[{"line":6,"code":"\t\tdef round\n"},{"line":7,"code":"\t\t\traise RoundingError\n"}]}]}]}`
 	pick(t, m, "API-3F2")
-	press(m, "tab", "2")
+	showTab(m, tabChecks)
 	if s.last(s.called) != "sentry_issue_event 101" {
 		t.Fatalf("called: %q", s.called)
 	}
@@ -153,7 +153,7 @@ func TestIssueAgent(t *testing.T) {
 	if len(s.ran) != 1 || !strings.Contains(m.note, "already") {
 		t.Errorf("f: ran %q, said %q", s.ran, m.note)
 	}
-	press(m, "tab", "1")
+	showTab(m, tabAgent)
 	view := ansi.Strip(m.View())
 	if !strings.Contains(view, "Agent") || !strings.Contains(view, "Investigate the Sentry issue API-3F2") {
 		t.Errorf("no Agent tab:\n%s", view)
@@ -175,7 +175,7 @@ func TestIssueAgentTabNoFetch(t *testing.T) {
 	delete(m.issues, "101")
 	s.replies["sentry_issue_event"] = `{"tags":{},"exceptions":[]}`
 	pick(t, m, "API-3F2")
-	press(m, "tab", "1")
+	showTab(m, tabAgent)
 	if strings.Contains(strings.Join(s.called, "\n"), "sentry_issue_event") {
 		t.Errorf("fetched under its Agent tab: %q", s.called)
 	}

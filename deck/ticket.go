@@ -102,7 +102,12 @@ func (m *model) gotTicket(msg ticketMsg) {
 // agent's once one is on it (as an issue's, see issuePane)
 func (m *model) ticketPane(r *board.Row, width, height int) string {
 	return m.pane(r, "Ticket", func() []string {
-		return ticketTab(r, m.tickets[r.Ticket.ID], width, m.now, m.spin.View())
+		d := m.tickets[r.Ticket.ID]
+		build := func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }
+		if d == nil || d.at.IsZero() && !d.static { // (its spinner in it, each frame's)
+			return build()
+		}
+		return m.tabLines(r.Key, tabChecks, width, build)
 	}, width, height)
 }
 

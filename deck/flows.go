@@ -108,6 +108,9 @@ func (m *model) hold(key string) {
 }
 
 func (m *model) release(key string) {
+	if m.syncing[key] == 0 { // (not held)
+		return
+	}
 	if m.syncing[key]--; m.syncing[key] <= 0 {
 		delete(m.syncing, key)
 	}
@@ -181,6 +184,9 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 	if len(concerns) == 0 {
 		return m.toggleQueue(r, "out")
 	}
+	if m.dialogOpen(fmt.Sprintf("#%d's check before queueing", r.Number)) {
+		return nil
+	}
 	// The comments (see comment_excerpts): JSON lines, in cards
 	var lines []string
 	var comments []said
@@ -195,6 +201,17 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 	m.confirm = &confirm{title: fmt.Sprintf("%s#%d", r.Repo, r.Number), lines: lines, said: comments,
 		yes: "Add to the merge queue anyway", onYes: func() tea.Cmd { return m.toggleQueue(r, "out") }}
 	return nil
+}
+
+// dialogOpen: a dialog open already (a confirmation, a prompt, a picker),
+// one answered late (a list read, a check) not to replace it: told (what,
+// ready), dropped, its key to press again
+func (m *model) dialogOpen(what string) bool {
+	if m.confirm == nil && m.ask == nil && m.picker == nil {
+		return false
+	}
+	m.say("%s: ready, another dialog open meanwhile (press its key again once closed)", what)
+	return true
 }
 
 // x: closes the agent on the row, once confirmed: its harness stopped (see
@@ -296,6 +313,9 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 	r := p.row
 	task, repo, number := r.Task, detailRow(r).Repo, itoa(detailRow(r).Number)
 	pr := repo + "#" + number
+	if !(p.session == "" && task != "" && p.spawning) && m.dialogOpen("The prompt") { // (spawning: no dialog)
+		return nil
+	}
 	var at []string
 	if r.At != "" {
 		at = []string{"--in", r.At}

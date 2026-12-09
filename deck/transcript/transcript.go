@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -32,28 +34,36 @@ type Entry struct {
 // Tail: how much of a transcript's end Read reads (they grow to many MB)
 const Tail = 2 << 20
 
-// Read: the entries in the last Tail bytes of the transcript at path
-func Read(path string) ([]Entry, error) {
+// Read: the entries of the transcript at path appended past after (where
+// a Read before told its last whole line ended: appended true), else (0,
+// or the file now shorter: rewritten) those in its last Tail bytes; and
+// where its last whole line ends now (one still being written: read whole
+// next time). A running agent's grows by a line or two a poll: read alone
+func Read(path string, after int64) (entries []Entry, end int64, appended bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, 0, false, err
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		return nil, err
+		return nil, 0, false, err
 	}
-	from := max(st.Size()-Tail, 0)
+	from, appended := after, after > 0 && after <= st.Size()
+	if !appended {
+		from = max(st.Size()-Tail, 0)
+	}
 	data, err := io.ReadAll(io.NewSectionReader(f, from, st.Size()-from))
 	if err != nil {
-		return nil, err
+		return nil, 0, false, err
 	}
-	if from > 0 { // mid-line: from the next one
+	if !appended && from > 0 { // mid-line: from the next one
 		if i := bytes.IndexByte(data, '\n'); i >= 0 {
-			data = data[i+1:]
+			data, from = data[i+1:], from+int64(i)+1
 		}
 	}
-	return Parse(data), nil
+	whole := bytes.LastIndexByte(data, '\n') + 1 // (past it, a line being written)
+	return Parse(data[:whole]), from + int64(whole), appended, nil
 }
 
 type block struct {
@@ -156,8 +166,9 @@ func summary(input json.RawMessage) string {
 			return firstLine(v)
 		}
 	}
-	for _, v := range fields {
-		if s, ok := v.(string); ok && s != "" {
+	keys := slices.Sorted(maps.Keys(fields)) // (in a map's order: another each parse)
+	for _, k := range keys {
+		if s, ok := fields[k].(string); ok && s != "" {
 			return firstLine(s)
 		}
 	}

@@ -50,11 +50,44 @@ func TestReadTail(t *testing.T) {
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Read(path)
+	got, end, appended, err := Read(path, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := len(got); n == 0 || got[n-1].Text != "last" || n > Tail/len(filler)+1 {
-		t.Fatalf("%d entries, last %+v", n, got[n-1])
+	if n := len(got); n == 0 || got[n-1].Text != "last" || n > Tail/len(filler)+1 || appended || end != int64(len(data)) {
+		t.Fatalf("%d entries, last %+v, end %d of %d", n, got[n-1], end, len(data))
+	}
+}
+
+// Past where it ended before: what was appended since alone; a line being
+// written, read once whole; the file shorter (rewritten), its tail again
+func TestReadAppended(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	line := func(s string) string { return `{"type":"user","message":{"content":"` + s + `"}}` + "\n" }
+	write := func(s string, flag int) {
+		f, err := os.OpenFile(path, flag|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = f.WriteString(s)
+		_ = f.Close()
+	}
+	write(line("one"), os.O_TRUNC)
+	_, end, _, _ := Read(path, 0)
+	full := line("two")
+	write(line("two")[:10], os.O_APPEND) // being written
+	got, end2, appended, _ := Read(path, end)
+	if len(got) != 0 || end2 != end || !appended {
+		t.Fatalf("half a line: %+v, end %d (was %d)", got, end2, end)
+	}
+	write(full[10:]+line("three"), os.O_APPEND)
+	got, end3, appended, _ := Read(path, end2)
+	if len(got) != 2 || got[0].Text != "two" || got[1].Text != "three" || !appended {
+		t.Fatalf("appended: %+v", got)
+	}
+	write(line("anew"), os.O_TRUNC)
+	got, _, appended, _ = Read(path, end3)
+	if len(got) != 1 || got[0].Text != "anew" || appended {
+		t.Errorf("rewritten: %+v, appended %v", got, appended)
 	}
 }

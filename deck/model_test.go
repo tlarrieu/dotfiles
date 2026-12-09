@@ -74,6 +74,13 @@ func demoModel(t *testing.T) (*model, *stubs) {
 
 // drain runs cmd and what follows from it, as Bubble Tea would, skipping
 // the animations (and what takes longer than a moment: the cursor's blink)
+// showTab: the pane open on tab, what it shows fetched (as a key's, see
+// Update)
+func showTab(m *model, tab int) {
+	m.setTab(tab)
+	drain(m, tea.Batch(m.pollTranscript(), m.fetchDetails()))
+}
+
 func drain(m *model, cmd tea.Cmd) {
 	if cmd == nil {
 		return
@@ -514,9 +521,13 @@ func TestAgentTab(t *testing.T) {
 	time.Sleep(10 * time.Millisecond)
 	say("the newest")
 	_, cmd = m.Update(pollMsg{})
-	drain(m, cmd)
-	if !strings.Contains(m.View(), "the newest") {
-		t.Fatal("growth not shown")
+	if msg, ok := cmd().(transcriptMsg); !ok || !msg.appended || len(msg.entries) != 1 {
+		t.Fatalf("not what was appended alone: %+v", msg)
+	} else {
+		m.Update(msg)
+	}
+	if !strings.Contains(m.View(), "the newest") || len(m.logs[m.selected().Session].entries) != 41 {
+		t.Fatal("growth not shown, or the entries before it lost")
 	}
 	// At work: what it does now, under its last entry
 	m.selected().Agent = "running"
@@ -547,7 +558,7 @@ func TestAgentTab(t *testing.T) {
 	if m.shownTab() != tabDiscussion {
 		t.Fatalf("ctrl+p: tab %d, want Discussion", m.shownTab())
 	}
-	press(m, "1") // the Agent tab chosen: back on its row, shown
+	showTab(m, tabAgent) // the Agent tab chosen: back on its row, shown
 	pick(t, m, "api")
 	if m.shownTab() != tabAgent || !strings.Contains(m.View(), "line 39") {
 		t.Fatal("Agent tab not back on a row with an agent")
@@ -1594,7 +1605,7 @@ func TestOnlyTabShowsDetails(t *testing.T) {
 			t.Fatalf("%s: the details shown", k)
 		}
 	}
-	press(m, "tab", "2")
+	showTab(m, tabChecks)
 	if !m.detailOpen || m.tab != 1 {
 		t.Errorf("tab, 2: open %v, tab %d", m.detailOpen, m.tab)
 	}
@@ -1693,17 +1704,21 @@ func TestTicketLabelsInStages(t *testing.T) {
 }
 
 // The settings edited: every tracker rerun, as r does, once at a time
+// (edited again meanwhile: once more, after)
 func TestSettingsRefresh(t *testing.T) {
 	m, s := demoModel(t)
 	_, cmd := m.Update(settingsMsg{})
 	if !m.refreshing {
 		t.Fatal("not refreshing")
 	}
-	if _, again := m.Update(settingsMsg{}); again != nil {
-		t.Fatal("refreshed twice at once")
+	// Edited again meanwhile: not twice at once, but once more after (the
+	// trackers under way may have read them before)
+	m.Update(settingsMsg{})
+	if len(s.reran) != 1 {
+		t.Fatalf("refreshed twice at once: %q", s.reran)
 	}
 	drain(m, cmd)
-	if len(s.reran) != 1 || !strings.Contains(s.reran[0], "linear-issues") || m.refreshing {
+	if len(s.reran) != 2 || !strings.Contains(s.reran[1], "linear-issues") || m.refreshing {
 		t.Fatalf("reran %q, refreshing %v", s.reran, m.refreshing)
 	}
 }
@@ -1960,13 +1975,79 @@ func TestPruneAcked(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.status.Stale = true
-	m.Update(boardMsg{rows: m.rows, status: m.status})
+	_, cmd := m.Update(boardMsg{rows: m.rows, status: m.status})
+	drain(m, cmd)
 	if data, _ := os.ReadFile(m.ackedFile); !strings.Contains(string(data), "#9999") {
 		t.Fatalf("pruned, GitHub unreachable: %q", data)
 	}
-	m.Update(boardMsg{rows: m.rows, status: board.Status{}})
+	_, cmd = m.Update(boardMsg{rows: m.rows, status: board.Status{}})
+	drain(m, cmd) // (behind the loop)
 	if data, _ := os.ReadFile(m.ackedFile); string(data) != kept {
 		t.Errorf("not pruned: %q", data)
+	}
+}
+
+// A result answered late (a list read, a prompt's plan, reviewers): not
+// replacing a dialog opened meanwhile, told ready instead
+func TestLateDialog(t *testing.T) {
+	m, _ := demoModel(t)
+	pick(t, m, "#4127")
+	press(m, "g", "s") // a confirmation open
+	c := m.confirm
+	if c == nil {
+		t.Fatal("no confirmation")
+	}
+	opened := false
+	open := func(*board.Row, []string) { opened = true }
+	for _, msg := range []tea.Msg{
+		listMsg{row: m.selected(), kind: "labels", team: "Invoicing", lines: []string{"bug"}, open: open},
+		reviewersMsg{row: m.selected(), org: "acme", lines: []string{"user\tbob\tBob"}},
+		promptPlan{row: m.selected(), dir: t.TempDir()},
+	} {
+		m.Update(msg)
+		if m.confirm != c || m.picker != nil || m.ask != nil || opened {
+			t.Fatalf("%T: replaced the dialog open", msg)
+		}
+		if !strings.Contains(m.note, "ready") {
+			t.Errorf("%T: not told: %q", msg, m.note)
+		}
+	}
+}
+
+// A section's name too long for the list: cut, its header on its line
+// (wrapped, it pushed the view past the terminal's height)
+func TestLongSectionName(t *testing.T) {
+	m, _ := demoModel(t)
+	press(m, "p")
+	for i := range m.status.Spaces {
+		m.status.Spaces[i].Name = strings.Repeat("A very long project name ", 6)
+	}
+	m.width, m.height = 90, 30
+	lines := strings.Split(m.View(), "\n")
+	if len(lines) != m.height {
+		t.Errorf("%d lines, the terminal %d high", len(lines), m.height)
+	}
+	for _, l := range lines {
+		if w(l) > m.width {
+			t.Errorf("line %d wide: %q", w(l), ansi.Strip(l))
+		}
+	}
+}
+
+// A row no longer listed: what was kept of it forgotten (its details, its
+// job logs); the others kept
+func TestForget(t *testing.T) {
+	m, _ := demoModel(t)
+	m.details["pr:acme/api#4127"].Checks = append(m.details["pr:acme/api#4127"].Checks, check{URL: "https://kept/job/1"})
+	m.details["pr:gone/repo#1"] = &detail{Checks: []check{{URL: "https://gone/job/2"}}}
+	m.jobLogs = map[string][]logLine{"https://kept/job/1": {}, "https://gone/job/2": {}}
+	m.flash = map[string]time.Time{"old": m.now.Add(-time.Second)}
+	m.setRows(m.rows, m.status, true)
+	if m.details["pr:gone/repo#1"] != nil || m.jobLogs["https://gone/job/2"] != nil || len(m.flash) != 0 {
+		t.Errorf("not forgotten: %v %v %v", m.details["pr:gone/repo#1"], m.jobLogs, m.flash)
+	}
+	if m.details["pr:acme/api#4127"] == nil || m.jobLogs["https://kept/job/1"] == nil || m.tickets["INV-31"] == nil {
+		t.Error("a listed row's forgotten")
 	}
 }
 

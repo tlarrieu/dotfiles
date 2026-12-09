@@ -48,9 +48,6 @@ type read struct {
 	complaint string
 }
 
-// Load reads every input, side by side, then builds the rows
-func Load() ([]*Row, Status) { return new(Loader).Load() }
-
 // Load reads the sources given again (none: all of them), side by side,
 // the others as last read, then builds the rows
 func (l *Loader) Load(sources ...string) ([]*Row, Status) {
@@ -99,12 +96,14 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 		agents := source.Parse(out)
 		files := map[string]source.Record{}
 		var sessions, roots []string
+		seen := map[string]bool{} // (agents sharing a checkout: git asked once)
 		for _, a := range agents {
 			s := a.Get("session")
 			f := source.ReadAgent(s)
 			files[s] = f
 			sessions = append(sessions, s)
-			if root := f.Get("root"); root != "-" {
+			if root := f.Get("root"); root != "-" && !seen[root] {
+				seen[root] = true
 				roots = append(roots, root)
 			}
 		}
@@ -177,10 +176,10 @@ func (l *Loader) status() Status {
 			continue
 		case "sentry-issues":
 			st.SentryStale = st.SentryStale || r.code == 1
-		case "linear-issues":
-			st.LinearStale = r.code == 1
+		case "linear-issues", "linear-projects": // (either: said, in the status line)
+			st.LinearStale = st.LinearStale || r.code == 1
 			if r.code == 2 {
-				st.LinearOut = strings.TrimPrefix(strings.TrimSpace(r.complaint), "linear-issues: ")
+				st.LinearOut = cmp.Or(st.LinearOut, strings.TrimPrefix(strings.TrimSpace(r.complaint), name+": "))
 			}
 		}
 		if r.code > 2 || r.code < 0 {

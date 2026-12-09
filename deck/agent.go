@@ -25,6 +25,8 @@ import (
 type agentLog struct {
 	size    int64
 	mod     time.Time
+	path    string // its transcript's
+	end     int64  // where its last line read ends (see transcript.Read)
 	entries []transcript.Entry
 	err     string
 	static  bool // the demo's: never read
@@ -35,11 +37,14 @@ type agentLog struct {
 }
 
 type transcriptMsg struct {
-	session string
-	size    int64
-	mod     time.Time
-	entries []transcript.Entry
-	err     string
+	session  string
+	size     int64
+	mod      time.Time
+	path     string
+	end      int64
+	entries  []transcript.Entry
+	appended bool // entries: those after the ones kept (else all of them)
+	err      string
 }
 
 // keepEntries: the last ones deck keeps of a transcript
@@ -47,6 +52,9 @@ const keepEntries = 400
 
 // pollEvery: how often the Agent tab checks its transcript for news
 const pollEvery = 300 * time.Millisecond
+
+// pollFailed: how often, its transcript not read (see gotTranscript)
+const pollFailed = 5 * time.Second
 
 type pollMsg struct{}
 
@@ -69,10 +77,11 @@ func (m *model) pollTranscript() tea.Cmd {
 	if log != nil && log.static || m.reading[session] || m.pollArmed {
 		return nil
 	}
-	var size int64
+	var size, end int64
 	var mod time.Time
-	if log != nil {
-		size, mod = log.size, log.mod
+	var was string
+	if log != nil { // (read here: the log's the loop's, not the read's)
+		size, mod, was, end = log.size, log.mod, log.path, log.end
 	}
 	m.reading[session] = true
 	where := m.where
@@ -92,12 +101,15 @@ func (m *model) pollTranscript() tea.Cmd {
 			msg.err = err.Error()
 			return msg
 		}
-		if log != nil && st.Size() == size && st.ModTime().Equal(mod) {
+		if log != nil && path == was && st.Size() == size && st.ModTime().Equal(mod) {
 			msg.entries = nil // unchanged
 			msg.size = -1
 			return msg
 		}
-		entries, err := transcript.Read(path)
+		if path != was { // another transcript: read whole
+			end = 0
+		}
+		entries, end, appended, err := transcript.Read(path, end)
 		if err != nil {
 			msg.err = err.Error()
 			return msg
@@ -105,7 +117,7 @@ func (m *model) pollTranscript() tea.Cmd {
 		if len(entries) > keepEntries {
 			entries = entries[len(entries)-keepEntries:]
 		}
-		msg.size, msg.mod, msg.entries = st.Size(), st.ModTime(), entries
+		msg.size, msg.mod, msg.path, msg.end, msg.entries, msg.appended = st.Size(), st.ModTime(), path, end, entries, appended
 		return msg
 	}
 }
@@ -115,7 +127,11 @@ func (m *model) pollTranscript() tea.Cmd {
 func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	delete(m.reading, msg.session)
 	m.pollArmed = true
-	next := tea.Tick(pollEvery, func(time.Time) tea.Msg { return pollMsg{} })
+	every := pollEvery
+	if msg.err != "" { // (unknown, gone, another harness's: not every 300ms)
+		every = pollFailed
+	}
+	next := tea.Tick(every, func(time.Time) tea.Msg { return pollMsg{} })
 	if msg.size == -1 { // unchanged
 		return next
 	}
@@ -124,9 +140,18 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		log = &agentLog{}
 		m.logs[msg.session] = log
 	}
+	if msg.err == "" && msg.appended && len(msg.entries) == 0 { // (half a line more: its render holds)
+		log.size, log.mod, log.end = msg.size, msg.mod, msg.end
+		return next
+	}
 	log.err = msg.err
 	if msg.err == "" {
-		log.size, log.mod, log.entries = msg.size, msg.mod, msg.entries
+		entries := msg.entries
+		if msg.appended { // (those kept, then what came since: the last keepEntries)
+			entries = append(slices.Clip(log.entries), entries...)
+			entries = entries[max(len(entries)-keepEntries, 0):]
+		}
+		log.size, log.mod, log.path, log.end, log.entries = msg.size, msg.mod, msg.path, msg.end, entries
 	}
 	log.lines = nil
 	return next

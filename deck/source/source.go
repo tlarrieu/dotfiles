@@ -69,7 +69,8 @@ func Scripts() string {
 // success, -1 when it couldn't run). Exiting 2 (not configured, signed
 // out): its complaint instead, what it said on stderr
 func Run(script string, args ...string) ([]byte, int) {
-	cmd := exec.Command(filepath.Join(Scripts(), script), args...)
+	cmd, _, cancel := limited(filepath.Join(Scripts(), script), args, runLimit)
+	defer cancel()
 	var out, complaint bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &complaint
 	err := cmd.Run()
@@ -187,16 +188,6 @@ func StateDir(script string) string {
 		}
 	}
 	return ""
-}
-
-// StateDirs are the trackers' cache directories: a change there means new
-// records to show
-func StateDirs() []string {
-	var dirs []string
-	for _, t := range Trackers {
-		dirs = append(dirs, filepath.Join(stateHome(), t.Dir))
-	}
-	return dirs
 }
 
 // Cached: what `<script> --cached` prints and how it exits (see Run), read

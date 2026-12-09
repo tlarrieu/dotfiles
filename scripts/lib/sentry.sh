@@ -25,8 +25,8 @@ sentry_view() {
   message="missing view in $deck_settings_shown"
   [ -n "$url" ] && message="invalid view in $deck_settings_shown (https://<org>.sentry.io/issues/views/<id>/)"
   echo "$script: $message" >&2
-  if [ ! -f "$dir/.misconfigured" ]; then
-    touch "$dir/.misconfigured"
+  if [ ! -s "$dir/.misconfigured" ]; then
+    echo "$script: $message" >"$dir/.misconfigured" # its reason, for --cached and deck (an empty one: not read)
     notify-send --app-name=sentry --urgency=critical "Sentry not followed" "$message"
   fi
   exit 2
@@ -94,9 +94,10 @@ sentry_assignees() {
   local me users teams slug # (files: too long for jq's arguments)
   me=$(mktemp) users=$(mktemp) teams=$(mktemp)
   # shellcheck disable=SC2064 # the files now
-  trap "rm -f $me $users $teams $users.*" RETURN
-  sentry_api users/me/ >"$me" && sentry_api_all "organizations/$sentry_org/teams/" |
-    jq -c '[.[] | select(.isMember)] | unique_by(.id)' >"$teams" || return
+  trap "rm -f $me $users $teams $teams.mine $users.*" RETURN
+  # (each read whole first: through a pipe, a failure would be jq's success)
+  sentry_api users/me/ >"$me" && sentry_api_all "organizations/$sentry_org/teams/" >"$teams" || return
+  jq -c '[.[] | select(.isMember)] | unique_by(.id)' "$teams" >"$teams.mine" && mv "$teams.mine" "$teams" || return
   for slug in $(jq -r '.[].slug' "$teams"); do
     sentry_api_all "teams/$sentry_org/$slug/members/" >"$users.$slug" 2>/dev/null || {
       rm -f "$users".*

@@ -19,8 +19,9 @@ type picker struct {
 	items  []pickItem
 	multi  bool
 	filter textinput.Model
-	sel    int    // in shown()
-	was    []bool // each item checked, at first (see changed)
+	sel    int      // in shown()
+	was    []bool   // each item checked, at first (see changed)
+	search []string // each item's label and note, lowered (filtered on each key: some hundred labels)
 	onDone func(chosen []pickItem) tea.Cmd
 }
 
@@ -43,7 +44,11 @@ func newPicker(title string, items []pickItem, multi bool, onDone func([]pickIte
 	for i, it := range items {
 		was[i] = it.checked
 	}
-	return &picker{title: title, items: items, multi: multi, filter: f, was: was, onDone: onDone}
+	search := make([]string, len(items))
+	for i, it := range items {
+		search[i] = lower(it.label + " " + it.note)
+	}
+	return &picker{title: title, items: items, multi: multi, filter: f, was: was, search: search, onDone: onDone}
 }
 
 // changed: some item checked, or unchecked, since the picker opened
@@ -64,7 +69,7 @@ func (p *picker) shown() []int {
 	for i, it := range p.items {
 		ok := true
 		for _, w := range words {
-			if !strings.Contains(lower(it.label+" "+it.note), w) {
+			if !strings.Contains(p.search[i], w) {
 				ok = false
 				break
 			}
