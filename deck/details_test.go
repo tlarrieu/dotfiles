@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"deck/board"
 )
 
 const prDetails = `{"checks": [
@@ -284,5 +286,66 @@ func TestApprovalBar(t *testing.T) {
 		if all := strings.Contains(l[0], "all given"); all != (c.given >= c.required) {
 			t.Errorf("%+v: %q", c, l[0])
 		}
+	}
+}
+
+// Details prefetched behind the list: a few at a time, the view's rows
+// first, the static (the demo's) never; one in, the next; fetched, not
+// again until prefetchFresh
+func TestPrefetch(t *testing.T) {
+	m, _ := demoModel(t)
+	if m.prefetchDetails() != nil {
+		t.Fatal("prefetched in tests")
+	}
+	m.prefetch = true
+	// The demo's details, static: all but one gone (fetched as any)
+	kept := "pr:acme/api#4127"
+	for k := range m.details {
+		if k != kept {
+			delete(m.details, k)
+		}
+	}
+	clear(m.tickets)
+	m.prefetchDetails()
+	if len(m.prefetching) != prefetchAtOnce {
+		t.Fatalf("prefetching %v", m.prefetching)
+	}
+	inView := map[string]bool{}
+	for _, r := range m.visible {
+		inView[detailKey(r)] = true
+		if r.Ticket != nil {
+			inView[board.TicketKey(r.Ticket.ID)] = true
+		}
+	}
+	var first string
+	for k := range m.prefetching {
+		if !inView[k] {
+			t.Errorf("%s prefetched before the view's rows", k)
+		}
+		if d := m.details[k]; d != nil && d.static {
+			t.Errorf("%s prefetched: static", k)
+		}
+		if strings.HasPrefix(k, "pr:") || first == "" {
+			first = k
+		}
+	}
+	if strings.HasPrefix(first, "pr:") {
+		m.Update(detailMsg{key: first, d: &detail{}})
+	} else {
+		m.Update(ticketMsg{id: strings.TrimPrefix(first, "linear:"), d: &ticketDetail{}})
+	}
+	if m.prefetching[first] || len(m.prefetching) != prefetchAtOnce-1 {
+		t.Fatalf("not over: %v", m.prefetching)
+	}
+	m.prefetchDetails()
+	if len(m.prefetching) != prefetchAtOnce || m.prefetching[first] {
+		t.Errorf("not the next, or %s again: %v", first, m.prefetching)
+	}
+	m.now = m.now.Add(prefetchFresh)
+	clear(m.prefetching)
+	clear(m.fetching)
+	m.prefetchDetails()
+	if !m.prefetching[first] {
+		t.Errorf("%s not again, prefetchFresh later: %v", first, m.prefetching)
 	}
 }

@@ -62,7 +62,12 @@ func (m *model) fetchTicket(r *board.Row) tea.Cmd {
 	if !m.toFetch(key, f, ticketFresh) {
 		return nil
 	}
-	m.fetching[key] = true
+	return m.fetchTicketNow(id)
+}
+
+// fetchTicketNow: fetches ticket id's details, whatever they are
+func (m *model) fetchTicketNow(id string) tea.Cmd {
+	m.fetching[board.TicketKey(id)] = true
 	sh := m.sh
 	return func() tea.Msg {
 		out, err := sh("linear_issue", id)
@@ -79,6 +84,7 @@ func (m *model) fetchTicket(r *board.Row) tea.Cmd {
 
 func (m *model) gotTicket(msg ticketMsg) {
 	delete(m.fetching, board.TicketKey(msg.id))
+	m.prefetched(board.TicketKey(msg.id))
 	if msg.err != "" {
 		d := m.tickets[msg.id]
 		if d == nil {

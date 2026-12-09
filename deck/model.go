@@ -33,6 +33,10 @@ type model struct {
 	status   board.Status
 	details  map[string]*detail // the detail tabs' data, by pull request (see detailKey)
 	fetching map[string]bool    // those being fetched
+	// Details fetched before they're shown (see prefetch.go): whether at all
+	// (not in tests, nor the demo), those being so
+	prefetch    bool
+	prefetching map[string]bool
 
 	width, height  int
 	cursor, offset int
@@ -502,7 +506,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case clockMsg:
 		m.now = time.Time(msg)
-		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.spinIfBusy())
+		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.spinIfBusy())
 	case transcriptMsg:
 		return m, m.gotTranscript(msg)
 	case detailMsg:

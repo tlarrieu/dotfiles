@@ -246,6 +246,12 @@ func (m *model) fetchDetails() tea.Cmd {
 	if key == "" || !m.toFetch(key, f, detailsFresh) {
 		return nil
 	}
+	return m.fetchPR(r)
+}
+
+// fetchPR: fetches r's pull request's details (detailKey), whatever they are
+func (m *model) fetchPR(r *board.Row) tea.Cmd {
+	key := detailKey(r)
 	m.fetching[key] = true
 	pr := detailRow(r)
 	sh, now := m.sh, m.now
@@ -268,6 +274,7 @@ func (m *model) fetchDetails() tea.Cmd {
 
 func (m *model) gotDetails(msg detailMsg) {
 	delete(m.fetching, msg.key)
+	m.prefetched(msg.key)
 	if msg.err != "" {
 		d := m.details[msg.key]
 		if d == nil {
