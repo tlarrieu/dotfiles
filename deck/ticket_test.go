@@ -299,3 +299,22 @@ func TestTicketThreads(t *testing.T) {
 		t.Errorf("threads:\n%s", talk)
 	}
 }
+
+// The bottom line: the selected row's keys (its ticket's, its pull
+// request's, its Sentry issue's; gP not), a note over them
+func TestRowKeys(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+	bottom := func() string { return ansi.Strip(m.viewBottom()) }
+	for key, want := range map[string]string{"linear:INV-31": "gs status · gp priority", "pr:acme/api#4127": "ga reviewers · gs draft",
+		"sentry:101": "gs resolve, archive · ga assign"} {
+		pickKey(t, m, key)
+		if b := bottom(); !strings.HasPrefix(b, " "+want) || strings.Contains(b, "gP") {
+			t.Errorf("%s: %q", key, b)
+		}
+	}
+	m.say("Copied")
+	if b := bottom(); strings.Contains(b, "ga assign") {
+		t.Errorf("under a note: %q", b)
+	}
+}

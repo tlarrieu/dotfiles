@@ -289,6 +289,12 @@ func (m *model) viewBottom() string {
 		right = dim.Render("updated " + board.Span(m.now.Sub(m.loadedAt), true, false) + " ago")
 	}
 	right += dim.Render(" · ? keys") + " "
+	// Else (no filter, no note): the selected row's keys (see rowKeys)
+	if left == "" && note == "" {
+		if hints := keyHints(m.rowKeys(), m.width-w(right)-3); hints != "" {
+			left = " " + hints
+		}
+	}
 	// The note in what room the right side leaves, else all of it
 	if note != "" {
 		style := cyan
@@ -311,6 +317,46 @@ func (m *model) viewBottom() string {
 	return left + strings.Repeat(" ", m.width-w(left)-w(right)) + right
 }
 
+// rowKeys: the keys of the selected row's own (its pull request's,
+// ticket's, Sentry issue's, see keyGroups), as the bottom line shows them
+// (gP left out: wherever the cursor is)
+func (m *model) rowKeys() [][2]string {
+	r := m.selected()
+	group := ""
+	switch {
+	case r == nil:
+	case r.Ticket != nil:
+		group = "Linear"
+	case r.Issue != nil:
+		group = "Sentry"
+	case prRow(r):
+		group = "GitHub"
+	}
+	for _, g := range keyGroups {
+		if g.name == group {
+			return slices.DeleteFunc(slices.Clone(g.keys), func(k [2]string) bool { return k[0] == "gP" })
+		}
+	}
+	return nil
+}
+
+// keyHints: keys, each plain, what it does dimmed, apart by a dot, as many
+// as fit room
+func keyHints(keys [][2]string, room int) string {
+	var out string
+	for _, k := range keys {
+		hint := k[0] + " " + dim.Render(k[1])
+		if out != "" {
+			hint = dim.Render(" · ") + hint
+		}
+		if w(out)+w(hint) > room {
+			break
+		}
+		out += hint
+	}
+	return out
+}
+
 // The keys, by what they're for (the help page, ?)
 var keyGroups = []struct {
 	name string
@@ -324,11 +370,12 @@ var keyGroups = []struct {
 	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
 		{"f", "agent: fix, review, investigate"}, {"s", "prompt an agent"},
-		{"m", "enqueue, dequeue"}, {"M", "open the merge queue in the browser"}, {"x", "close its agent"}}},
+		{"x", "close its agent"}}},
 	{"Linear", [][2]string{{"gs", "status"}, {"gp", "priority"}, {"ga", "assign"}, {"gl", "labels"},
 		{"gm", "project"}, {"gP", "pin projects"}}},
 	{"Sentry", [][2]string{{"gs", "resolve, archive"}, {"ga", "assign"}}},
-	{"GitHub", [][2]string{{"ga", "reviewers"}, {"gs", "draft, ready for review"}, {"gc", "acknowledge its comments, or not"}}},
+	{"GitHub", [][2]string{{"ga", "reviewers"}, {"gs", "draft, ready for review"}, {"gc", "acknowledge its comments, or not"},
+		{"m", "enqueue, dequeue"}, {"M", "open the merge queue in the browser"}}},
 	{"General", [][2]string{{"S", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q", "quit"}}},
 }
 
