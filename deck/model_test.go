@@ -1263,12 +1263,64 @@ func TestAssignTicket(t *testing.T) {
 	if r := m.selected(); r.Key != "linear:INV-12" || r.Parent != parent || !r.Italic {
 		t.Errorf("not on its row, where it was: %+v", r)
 	}
-	// A pull request's row: nothing of the sort
+}
+
+// ga on a pull request: its organization's teams and people, my teams and
+// teammates listed, the others found typing (space typed too), me never;
+// those asked checked; those checked asked (tab), those unchecked no more.
+// None kept yet: on mine alone at once, all of them read behind
+func TestRequestReviews(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["github_people"] = "team\tinvoicing\tInvoicing\tmine\nteam\tplatform\tPlatform\t-\n" +
+		"user\tme1\tMe Myself\tme\nuser\tbob\tBob\tteammate\nuser\tzoe\tZoé Far\t-\nuser\tyann\tyann\t-\n"
+	s.replies["github_review_requests"] = "user:bob\nuser:out\n" // (out: of the organization no more)
 	pickKey(t, m, "pr:acme/api#4127")
-	n = len(s.called)
 	press(m, "g", "a")
-	if len(s.called) != n || m.picker != nil {
-		t.Errorf("a on a pull request: %q", s.called)
+	if m.picker == nil {
+		t.Fatalf("no picker: %q", m.note)
+	}
+	if got := strings.Join(s.called[len(s.called)-3:], "|"); got != "github_review_requests acme/api 4127|github_people acme mine|github_people acme" {
+		t.Errorf("called %q", got)
+	}
+	frame := ansi.Strip(m.View())
+	if !strings.Contains(frame, gChecked+" "+gAssignee+" Bob") || !strings.Contains(frame, gChecked+" "+gAssignee+" out") ||
+		!strings.Contains(frame, gUnchecked+" "+gReviewTeam+" Invoicing") || strings.Contains(frame, "Me Myself") ||
+		strings.Contains(frame, "Platform") || strings.Contains(frame, "Zoé") || !strings.Contains(frame, "type to find 3 others") {
+		t.Errorf("not as listed:\n%s", frame)
+	}
+	// Bob off (checked first: first); a team and a person found typing on
+	press(m, "tab")
+	for _, k := range "plat" {
+		press(m, string(k))
+	}
+	press(m, "tab")
+	for range "plat" {
+		press(m, "backspace")
+	}
+	for _, k := range "zoe" { // (by login)
+		press(m, string(k))
+	}
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" "+gAssignee+" Zoé Far") {
+		t.Fatalf("not found typing:\n%s", frame)
+	}
+	for _, k := range " far" { // a space: typed, nothing checked
+		press(m, string(k))
+	}
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" "+gAssignee+" Zoé Far") || !strings.Contains(frame, "zoe far") {
+		t.Fatalf("space not typed:\n%s", frame)
+	}
+	press(m, "tab", "enter")
+	if got := s.last(s.called); got != "github_request_reviews acme/api 4127 team:platform,user:zoe user:bob" {
+		t.Fatalf("not requested: %q", s.called)
+	}
+	if !strings.Contains(m.note, "#4127: review requested from") {
+		t.Errorf("note %q", m.note)
+	}
+	// Nothing changed: nothing saved (its people not read again)
+	n := len(s.called)
+	press(m, "g", "a", "enter")
+	if s.last(s.called) != "github_review_requests acme/api 4127" || len(s.called) != n+1 {
+		t.Errorf("saved with nothing changed, or read again: %q", s.called[n:])
 	}
 }
 
@@ -1295,14 +1347,14 @@ func TestLabelTicket(t *testing.T) {
 		t.Errorf("unused labels listed:\n%s", frame)
 	}
 	// Feature off (checked first: it's second), Frontend on (filtered to)
-	press(m, "down", " ")
+	press(m, "down", "tab")
 	for _, k := range "front" {
 		press(m, string(k))
 	}
 	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" Frontend") {
 		t.Errorf("not found typing:\n%s", frame)
 	}
-	press(m, " ", "enter")
+	press(m, "tab", "enter")
 	if s.last(s.called) != `linear_save INV-33 {"addLabels":["Frontend"],"removeLabels":["Feature"]}` {
 		t.Fatalf("labels not saved: %q", s.called)
 	}
@@ -1834,5 +1886,23 @@ func TestIssueStatus(t *testing.T) {
 	press(m, "g", "s", "down", "down", "down", "down", "enter")
 	if want := `sentry_update 103 {"status":"ignored","statusDetails":{"ignoreCount":100},"substatus":"archived_until_condition_met"}`; s.last(s.called) != want {
 		t.Errorf("not until 100 more: %q", s.called)
+	}
+}
+
+// A list read behind once at a time (some take 20 seconds: ga meanwhile
+// waits on that read, starting none of its own), again once it's in
+func TestReadBehindOnce(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["github_people"] = "team\tinvoicing\tInvoicing\tmine\n"
+	first := m.readBehind(reviewersList, "acme")
+	if first == nil || m.readBehind(reviewersList, "acme") != nil {
+		t.Fatal("read twice at once")
+	}
+	m.Update(first())
+	if lines, fresh := m.cachedList(reviewersList, "acme"); !fresh || len(lines) != 1 {
+		t.Errorf("not kept: %q", lines)
+	}
+	if m.readBehind(reviewersList, "acme") == nil {
+		t.Error("not read again once in")
 	}
 }

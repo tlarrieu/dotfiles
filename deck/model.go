@@ -60,6 +60,9 @@ type model struct {
 	// (see spaces.go); kept in listsDir too ("": not kept, as in tests)
 	lists    map[string]teamList
 	listsDir string
+	// The lists being read behind (see readBehind), by kind/team: one read
+	// of each at a time
+	listsReading map[string]bool
 
 	spin       spinner.Model
 	spinning   bool
@@ -606,6 +609,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.startSpinner(), synced(false))
 	case listMsg:
 		return m, m.gotList(msg)
+	case reviewersMsg:
+		return m, m.gotReviewers(msg)
 	case concernsMsg:
 		m.release(syncKey(msg.row)) // the check over (queueing it holds it again)
 		return m, m.concerns(msg.row, msg.concerns)
@@ -697,7 +702,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	// g, then a second key: gg the first row; on a ticket (any view), gs
 	// its status, gp its priority, ga its assignee, gl its labels, gm its
 	// project (see spaces.go); on a Sentry issue, ga its assignee, gs its
-	// status (see sentry.go); anywhere, gP the projects pinned (pins.go). Another: nothing
+	// status (see sentry.go); on a pull request, ga its reviewers
+	// (reviewers.go); anywhere, gP the projects pinned (pins.go). Another: nothing
 	// z, then a second key: zz the cursor's line centered (as vim's)
 	// y, then a second key: yy the row's page copied (o opens it)
 	if m.chord == "y" {
@@ -731,6 +737,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			return m.assignIssue(r)
 		case r.Issue != nil && k == "s":
 			return m.setIssueStatus(r)
+		case prRow(r) && k == "a": // a pull request's: its reviewers (see reviewers.go)
+			return m.requestReviews(r)
 		}
 		return nil
 	}

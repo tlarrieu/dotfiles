@@ -11,8 +11,9 @@ import (
 )
 
 // A picker: a list to pick from, filtered by what's typed (each word in
-// the item, any case). One item (enter: it), or several (multi: space,
-// tab toggle the one under the cursor; enter: those checked). esc cancels
+// the item, any case; space typed as any letter). One item (enter: it), or
+// several (multi: tab toggles the one under the cursor; enter: those
+// checked). esc cancels
 type picker struct {
 	title  string // styled
 	items  []pickItem
@@ -89,7 +90,7 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 	case "up", "ctrl+p":
 		p.sel = max(p.sel-1, 0)
 		return nil
-	case " ", "space", "tab":
+	case "tab": // (space: typed, as any letter)
 		if p.multi {
 			if p.sel < len(shown) {
 				it := &p.items[shown[p.sel]]
@@ -165,7 +166,7 @@ func (m *model) viewPicker(width int) string {
 	}
 	keys := "enter: pick  ↓/↑: move  esc: cancel"
 	if p.multi {
-		keys = "space: check, uncheck  enter: apply  ↓/↑: move  esc: cancel"
+		keys = "tab: check, uncheck  enter: apply  ↓/↑: move  esc: cancel"
 	}
 	lines = append(lines, "", dim.Render(keys))
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 6).Render(strings.Join(lines, "\n"))

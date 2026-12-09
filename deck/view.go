@@ -318,6 +318,7 @@ var keyGroups = []struct {
 	{"Linear", [][2]string{{"gs", "status"}, {"gp", "priority"}, {"ga", "assign"}, {"gl", "labels"},
 		{"gm", "project"}, {"gP", "pin projects"}}},
 	{"Sentry", [][2]string{{"gs", "resolve, archive"}, {"ga", "assign"}}},
+	{"GitHub", [][2]string{{"ga", "reviewers"}}},
 	{"General", [][2]string{{"S", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q", "quit"}}},
 }
 

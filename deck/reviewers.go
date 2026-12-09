@@ -1,0 +1,154 @@
+package main
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"deck/board"
+)
+
+// ga on a pull request: whom its review is requested from, picked among its
+// organization's teams and people (see github_people, lib/github.sh): my
+// teams, my teammates, the others found typing (their name, their slug or
+// login), me never (its author can't be asked); those asked checked (as
+// GitHub tells it now, asked as ga opens it), those checked once done
+// asked, the others no more
+
+// reviewersMsg: a pull request's review requests, and its organization's
+// teams and people (partial: my teams and teammates alone, none kept yet,
+// all of them read behind; stale: kept, read again behind)
+type reviewersMsg struct {
+	row            *board.Row
+	org            string
+	now, lines     []string
+	partial, stale bool
+}
+
+// reviewersList: the list of an organization's teams and people (see
+// listFns), by its name
+const reviewersList = "reviewers"
+
+// prRow: whether r is a pull request's (not a ticket's, an issue's)
+func prRow(r *board.Row) bool {
+	return r.Number != 0 && r.Repo != "" && r.Ticket == nil && r.Issue == nil
+}
+
+// prOrg: the organization of a pull request's repository
+func prOrg(r *board.Row) string {
+	org, _, _ := strings.Cut(r.Repo, "/")
+	return org
+}
+
+// requestReviews: the picker as soon as its requests are known (half a
+// second), on the list kept; none kept yet (all of them: some 20 seconds),
+// on my teams and teammates alone (a second or two)
+func (m *model) requestReviews(r *board.Row) tea.Cmd {
+	repo, number, org := r.Repo, strconv.Itoa(r.Number), prOrg(r)
+	lines, fresh := m.cachedList(reviewersList, org)
+	return m.workOn(r, func() tea.Msg {
+		out, err := m.sh("github_review_requests", repo, number)
+		if err != nil {
+			return doneMsg{note: "#" + number + ": its reviewers unknown: " + err.Error(), failed: true}
+		}
+		msg := reviewersMsg{row: r, org: org, now: strings.Fields(out), lines: lines, stale: lines != nil && !fresh}
+		if lines == nil {
+			out, err := m.sh("github_people", org, "mine")
+			if err != nil {
+				return doneMsg{note: "No reviewers in " + org + ": " + err.Error(), failed: true}
+			}
+			msg.lines, msg.partial = strings.Split(strings.TrimSpace(out), "\n"), true
+		}
+		return msg
+	})
+}
+
+func (m *model) gotReviewers(msg reviewersMsg) tea.Cmd {
+	m.release(syncKey(msg.row))
+	m.openReviewers(msg.row, msg.lines, msg.now)
+	if msg.partial || msg.stale {
+		return m.readBehind(reviewersList, msg.org)
+	}
+	return nil
+}
+
+// openReviewers: the picker, those asked (now: user:<login>, team:<slug>)
+// checked, those the list lacks too (outside the organization, say)
+func (m *model) openReviewers(r *board.Row, lines, now []string) {
+	var mine, mates, others []pickItem
+	listed := map[string]bool{}
+	for _, l := range lines {
+		f := strings.Split(l, "\t") // kind (team, user), id, name, whose (mine, me, teammate, -)
+		if len(f) < 4 || f[1] == "" || f[3] == "me" {
+			continue
+		}
+		id := f[0] + ":" + f[1]
+		if listed[id] {
+			continue
+		}
+		listed[id] = true
+		it := pickItem{label: f[2], value: id, glyph: dim.Render(gAssignee + " "), checked: slices.Contains(now, id)}
+		if f[0] == "team" {
+			it.glyph = dim.Render(gReviewTeam + " ")
+		}
+		if f[2] != f[1] {
+			it.note = f[1]
+		}
+		switch f[3] {
+		case "mine":
+			mine = append(mine, it)
+		case "teammate":
+			mates = append(mates, it)
+		default:
+			it.rare = true
+			others = append(others, it)
+		}
+	}
+	items := slices.Concat(mine, mates, others)
+	for _, id := range now {
+		if !listed[id] {
+			kind, name, _ := strings.Cut(id, ":")
+			glyph := gAssignee
+			if kind == "team" {
+				glyph = gReviewTeam
+			}
+			items = append(items, pickItem{label: name, value: id, glyph: dim.Render(glyph + " "), checked: true})
+		}
+	}
+	number := strconv.Itoa(r.Number)
+	m.picker = newPicker(bold.Render("#"+number)+": review requested from", items, true, func(chosen []pickItem) tea.Cmd {
+		var to, names, added, removed []string
+		for _, it := range chosen {
+			to, names = append(to, it.value), append(names, it.label)
+			if !slices.Contains(now, it.value) {
+				added = append(added, it.value)
+			}
+		}
+		for _, id := range now {
+			if !slices.Contains(to, id) {
+				removed = append(removed, id)
+			}
+		}
+		if len(added) == 0 && len(removed) == 0 {
+			return nil // (as it is)
+		}
+		done := "review requested from no one"
+		if len(names) > 0 {
+			done = "review requested from " + strings.Join(names, ", ")
+		}
+		repo, tracker := r.Repo, "merge-queue" // (mine: see board.Inputs.Mine)
+		if r.Group == board.Review {
+			tracker = "review-queue"
+		}
+		return m.workOn(r, func() tea.Msg {
+			if _, err := m.sh("github_request_reviews", repo, number, strings.Join(added, ","), strings.Join(removed, ",")); err != nil {
+				return doneMsg{note: "#" + number + ": reviews not requested: " + err.Error(), failed: true}
+			}
+			// Its row's tracker refreshed, then the Checks tab's reviewers
+			// (see reviewers) fetched again
+			return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}}
+		})
+	})
+}

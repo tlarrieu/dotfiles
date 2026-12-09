@@ -194,7 +194,7 @@ const listsFresh = 24 * time.Hour
 // listFns: each list's shell function (see lib/linear.sh), a team its
 // argument; its lines, as the function prints them
 var listFns = map[string]string{"labels": "linear_labels", "members": "linear_members", "states": "linear_states",
-	"assignees": "sentry_assignees"}
+	"assignees": "sentry_assignees", reviewersList: "github_people"}
 
 // sentryList: the team Sentry's list (its assignees, the organization's
 // all: see lib/sentry.sh) goes by, as Linear's go by theirs
@@ -276,13 +276,7 @@ func (m *model) withList(r *board.Row, kind, what string, open func(*board.Row, 
 		if fresh {
 			return nil
 		}
-		return func() tea.Msg { // (failing: the one kept does)
-			lines, err := m.readList(kind, team)
-			if err != nil {
-				return nil
-			}
-			return listMsg{kind: kind, team: team, lines: lines}
-		}
+		return m.readBehind(kind, team)
 	}
 	return m.workOn(r, func() tea.Msg {
 		lines, err := m.readList(kind, team)
@@ -330,19 +324,36 @@ func (m *model) warmLists(all bool) tea.Cmd {
 			break
 		}
 	}
+	orgs := map[string]bool{} // GitHub's teams and people, by the organizations of the pull requests listed (see requestReviews)
+	for _, r := range m.rows {
+		if prRow(r) && prOrg(r) != "" && !orgs[prOrg(r)] {
+			orgs[prOrg(r)] = true
+			lists = append(lists, list{reviewersList, prOrg(r)})
+		}
+	}
 	var cmds []tea.Cmd
 	for _, l := range lists {
 		if _, fresh := m.cachedList(l.kind, l.team); all || !fresh {
-			cmds = append(cmds, func() tea.Msg {
-				lines, err := m.readList(l.kind, l.team)
-				if err != nil {
-					return nil
-				}
-				return listMsg{kind: l.kind, team: l.team, lines: lines}
-			})
+			cmds = append(cmds, m.readBehind(l.kind, l.team))
 		}
 	}
 	return tea.Batch(cmds...)
+}
+
+// readBehind: a team's list read, kept, no picker waiting on it; nil while
+// being read already (by warmLists, say: some take 20 seconds)
+func (m *model) readBehind(kind, team string) tea.Cmd {
+	if m.listsReading[kind+"/"+team] {
+		return nil
+	}
+	if m.listsReading == nil {
+		m.listsReading = map[string]bool{}
+	}
+	m.listsReading[kind+"/"+team] = true
+	return func() tea.Msg {
+		lines, err := m.readList(kind, team)
+		return listMsg{kind: kind, team: team, lines: lines, failed: err != nil} // (failing: the one kept does)
+	}
 }
 
 // listMsg: a team's list read, kept; row: the picker to open on it (open;
@@ -352,9 +363,16 @@ type listMsg struct {
 	kind, team string
 	lines      []string
 	open       func(*board.Row, []string)
+	failed     bool // read behind (see readBehind), and failed: nothing kept
 }
 
 func (m *model) gotList(msg listMsg) tea.Cmd {
+	if msg.row == nil {
+		delete(m.listsReading, msg.kind+"/"+msg.team)
+	}
+	if msg.failed {
+		return nil
+	}
 	m.keepList(msg.kind, msg.team, teamList{msg.lines, time.Now()}, true)
 	if msg.row != nil {
 		m.release(syncKey(msg.row)) // read (see withList)

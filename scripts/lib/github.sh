@@ -447,3 +447,75 @@ github_pr_details() {
               | [.latestOpinionatedReviews.nodes[] | select(.state == "APPROVED" and (($dismiss | not) or .commit.oid == $head))]
               | length)})'
 }
+
+# Who can review in organization <org>, for deck's ga on a pull request:
+# its teams, then its people, each line their kind (team, user), their id (a
+# team's slug, a login), their name (else the id), whose (mine: a team of
+# mine, me, teammate: a member of a team of mine, but company-wide ones,
+# over 50 members; -: none of those), tab separated. All of them asked 100
+# at a time: some 20 seconds for a thousand people (deck keeps it, see
+# listsFresh). mine: my teams and teammates alone (and me), at once
+# Usage: github_people <org> [mine]
+github_people() {
+  local me login teams all mine
+  me=$(timeout 30 gh api user --jq '{login, name}') || return
+  login=$(jq -r .login <<<"$me")
+  # shellcheck disable=SC2016 # GraphQL variables
+  mine=$(timeout 30 gh api graphql -F org="$1" -F me="$login" -f query='
+    query($org: String!, $me: String!) { organization(login: $org) {
+      teams(first: 100, userLogins: [$me]) { nodes { slug name members(first: 51) { totalCount nodes { login name } } } } } }' \
+    --jq '.data.organization.teams.nodes') || return
+  if [ "$2" = mine ]; then
+    teams=$(jq -c '[.[] | {slug, name}]' <<<"$mine")
+    all=$(jq -c --argjson me "$me" '[$me] + [.[] | select(.members.totalCount <= 50) | .members.nodes[]]' <<<"$mine")
+  else
+    # shellcheck disable=SC2016 # GraphQL variables
+    teams=$(timeout 60 gh api graphql --paginate -F org="$1" -f query='
+      query($org: String!, $endCursor: String) { organization(login: $org) {
+        teams(first: 100, after: $endCursor) { nodes { slug name } pageInfo { hasNextPage endCursor } } } }' \
+      --jq '.data.organization.teams.nodes[]' | jq -s .) || return
+    # shellcheck disable=SC2016 # GraphQL variables
+    all=$(timeout 120 gh api graphql --paginate -F org="$1" -f query='
+      query($org: String!, $endCursor: String) { organization(login: $org) {
+        membersWithRole(first: 100, after: $endCursor) { nodes { login name } pageInfo { hasNextPage endCursor } } } }' \
+      --jq '.data.organization.membersWithRole.nodes[]' | jq -s .) || return
+  fi
+  jq -rn --arg me "$login" --argjson mine "$mine" --argjson teams "$teams" --argjson all "$all" '
+    ([$mine[].slug]) as $myTeams
+    | ([$mine[] | select(.members.totalCount <= 50) | .members.nodes[].login] | unique) as $mates
+    | def named(id): if (.name // "") == "" then id else .name end;
+    ([$teams[] | {kind: "team", id: .slug, name: named(.slug), whose: (if IN(.slug; $myTeams[]) then "mine" else "-" end)}]
+     | sort_by(.whose != "mine")[]),
+    ([$all[] | {kind: "user", id: .login, name: named(.login),
+       whose: (if .login == $me then "me" elif IN(.login; $mates[]) then "teammate" else "-" end)}]
+     | unique_by(.id) | sort_by({me: 0, teammate: 1}[.whose] // 2)[])
+    | [.kind, .id, .name, .whose] | @tsv'
+}
+
+# Pull request <owner/repo>#<number>'s review requests (those not reviewed
+# yet), one a line: user:<login>, team:<slug>
+# Usage: github_review_requests <owner/repo> <number>
+github_review_requests() {
+  timeout 30 gh api "repos/$1/pulls/$2/requested_reviewers" --jq '(.users[] | "user:" + .login), (.teams[] | "team:" + .slug)'
+}
+
+# Pull request <owner/repo>#<number>'s review requests changed: those added,
+# those removed (user:<login>, team:<slug>, comma separated, "": none)
+# Usage: github_request_reviews <owner/repo> <number> <added> <removed>
+github_request_reviews() {
+  local method list id
+  local -a args
+  for method in POST DELETE; do
+    list=$3
+    [ "$method" = DELETE ] && list=$4
+    [ -n "$list" ] || continue
+    args=()
+    for id in ${list//,/ }; do
+      case $id in
+      user:*) args+=(-f "reviewers[]=${id#user:}") ;;
+      team:*) args+=(-f "team_reviewers[]=${id#team:}") ;;
+      esac
+    done
+    timeout 30 gh api -X "$method" "repos/$1/pulls/$2/requested_reviewers" "${args[@]}" >/dev/null || return
+  done
+}
