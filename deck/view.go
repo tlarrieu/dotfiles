@@ -1291,6 +1291,7 @@ func threadsTab(d *detail, width int) []string {
 	threads := append([]thread(nil), d.Threads...)
 	sort.SliceStable(threads, func(i, j int) bool { return !threads[i].Resolved && threads[j].Resolved })
 	const bodyLines = 6
+	inner := max(width-4, 1) // each in a card (see cardBox)
 	var out []string
 	for _, t := range threads {
 		st := plain()
@@ -1306,22 +1307,20 @@ func threadsTab(d *detail, width int) []string {
 			where = fmt.Sprintf("%s:%d", t.Path, t.Line)
 		}
 		head := cyan.Render(t.Author) + "  " + state
-		out = append(out, st.Render(cutLeft(where, max(width-w(head)-2, 1)))+"  "+head)
-		body := markdown(t.Body, width-2, st)
+		card := []string{st.Render(cutLeft(where, max(inner-w(head)-2, 1))) + "  " + head}
+		body := markdown(t.Body, inner, st)
 		if len(body) > bodyLines {
 			body = append(body[:bodyLines], dim.Render("…"))
 		}
-		for _, l := range body {
-			out = append(out, "  "+l)
-		}
+		card = append(card, body...)
 		if t.Replies > 0 {
 			replies := "replies"
 			if t.Replies == 1 {
 				replies = "reply"
 			}
-			out = append(out, dim.Render(fmt.Sprintf("  %s %d %s", gComment, t.Replies, replies)))
+			card = append(card, dim.Render(fmt.Sprintf("%s %d %s", gComment, t.Replies, replies)))
 		}
-		out = append(out, "")
+		out = append(out, cardBox(card, width)...)
 	}
 	if len(out) == 0 {
 		out = []string{dim.Render("No review threads")}
