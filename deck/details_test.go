@@ -20,10 +20,7 @@ const prDetails = `{"checks": [
   {"name": "deploy preview", "state": "SKIPPED", "started": null, "completed": null, "ignored": false}],
  "threads": [
   {"path": "app/a.rb", "line": 3, "resolved": true, "outdated": false, "author": "bob", "body": "old", "replies": 0},
-  {"path": "app/models/very/deep/b.rb", "line": 12, "resolved": false, "outdated": true, "author": "carol", "body": "Batch this", "replies": 2}],
- "files": [{"path": "app/a.rb", "additions": 10, "deletions": 2, "change": "MODIFIED"},
-           {"path": "app/new.rb", "additions": 40, "deletions": 0, "change": "ADDED"}],
- "files_total": 5}`
+  {"path": "app/models/very/deep/b.rb", "line": 12, "resolved": false, "outdated": true, "author": "carol", "body": "Batch this", "replies": 2}]}`
 
 func TestParseDetails(t *testing.T) {
 	now, _ := time.Parse(time.RFC3339, "2026-12-03T10:05:00Z")
@@ -35,9 +32,8 @@ func TestParseDetails(t *testing.T) {
 		d.Checks[2].Took != 5*time.Minute || !d.Checks[3].Ignored {
 		t.Fatalf("checks: %+v", d.Checks)
 	}
-	if len(d.Threads) != 2 || d.Threads[1].Replies != 2 || !d.Threads[1].Outdated || d.FilesTotal != 5 ||
-		d.Files[1].Change != "ADDED" {
-		t.Fatalf("threads, files: %+v %+v", d.Threads, d.Files)
+	if len(d.Threads) != 2 || d.Threads[1].Replies != 2 || !d.Threads[1].Outdated {
+		t.Fatalf("threads: %+v", d.Threads)
 	}
 	if n := checksCount(d.Checks); n != 1 {
 		t.Errorf("checks count %d, want 1 (the failing one, not the ignored)", n)
@@ -61,7 +57,7 @@ func TestFetchDetails(t *testing.T) {
 		t.Fatalf("called %q", s.called)
 	}
 	v := m.View()
-	for _, want := range []string{"Checks 1", "Discussion 1", "Files 5", "rspec", "(not counted)", "1 skipped"} {
+	for _, want := range []string{"Checks 1", "Discussion 1", "rspec", "(not counted)", "1 skipped"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("no %q in the Checks tab", want)
 		}
@@ -73,10 +69,6 @@ func TestFetchDetails(t *testing.T) {
 	calls := len(s.called)
 	if v := m.View(); !strings.Contains(v, "…") && !strings.Contains(v, "b.rb:12") || !strings.Contains(v, "2 more on GitHub") {
 		t.Errorf("thread not shown:\n%s", v)
-	}
-	press(m, "ctrl+n") // Files
-	if v := m.View(); !strings.Contains(v, "3 more, on GitHub") {
-		t.Error("files past those fetched not told")
 	}
 	if len(s.called) != calls {
 		t.Fatalf("fetched again: %q", s.called[calls:])
@@ -200,7 +192,7 @@ func TestQueueChecks(t *testing.T) {
 	  {"name": "queue-lint", "state": "SUCCESS", "ignored": false}],
 	 "checks": [{"name": "lint", "state": "SUCCESS", "ignored": false},
 	            {"name": "rspec", "state": "SUCCESS", "ignored": false}],
-	 "threads": [], "files": [], "files_total": 0}`
+	 "threads": []}`
 	delete(m.details, "pr:acme/api#4133")
 	pick(t, m, "#4133")
 	m.selected().QueueCommit = "abc123"

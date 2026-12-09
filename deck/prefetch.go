@@ -9,7 +9,7 @@ import (
 )
 
 // The detail pane's data fetched before it's shown, behind the list: each
-// pull request's (its Checks, Discussion and Files tabs), each ticket's (its
+// pull request's (its Checks and Discussion tabs), each ticket's (its
 // Ticket tab); the view's rows first, then the others', a few at a time.
 // Shown, they're fetched again as they always were (see detailsFresh,
 // ticketFresh), what was prefetched shown meanwhile

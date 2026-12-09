@@ -150,12 +150,9 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			},
 			Comments: []comment{
 				{Author: "dave", Body: "Deploying this needs the rates refreshed first: I'll do it Monday.", At: ago(3 * time.Hour)},
-			},
-			Files: []file{{Path: "app/models/money.rb", Add: 48, Del: 12}, {Path: "app/models/invoice.rb", Add: 22, Del: 18},
-				{Path: "db/migrate/20261201_backfill.rb", Add: 61, Del: 0}, {Path: "spec/models/invoice_spec.rb", Add: 40, Del: 10}}},
+			}},
 		"pr:acme/api#4120": {
-			Checks: checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
-			Files:  []file{{Path: "app/services/rates.rb", Add: 60, Del: 20}, {Path: "spec/services/rates_spec.rb", Add: 36, Del: 0}}},
+			Checks: checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS")},
 	}
 	rows[2].Parent = rows[1] // api-4: a checkout of #4127
 	for _, r := range rows { // API-3F2: its agent on it
@@ -218,8 +215,8 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 }
 
 // demoDetail: a pull request's details as its row tells them: checks to
-// its CI's state, its open threads (resolved ones besides), files to its
-// size. i: which of the made-up ones it gets
+// its CI's state, its open threads (resolved ones besides). i: which of
+// the made-up ones it gets
 // demoSpaces: the projects' view's, as linear-projects would list them:
 // two projects of mine (one with nothing open), my team's board
 func demoSpaces(now time.Time) ([]board.Space, []*board.Row) {
@@ -272,17 +269,6 @@ func demoDetail(r *board.Row, i int) *detail {
 		t := said[(i+j)%len(said)]
 		t.Resolved, t.Replies = j >= r.Threads, j+1
 		d.Threads = append(d.Threads, t)
-	}
-
-	paths := []string{"app/models/account.rb", "app/controllers/accounts_controller.rb", "config/routes.rb",
-		"spec/models/account_spec.rb", "db/migrate/20261130_drop_webhooks.rb"}
-	add, del := max(r.Add, 1), r.Del
-	for j, p := range paths[:3] {
-		d.Files = append(d.Files, file{Path: p, Add: add / (j + 2), Del: del / (j + 2)})
-	}
-	d.FilesTotal = len(d.Files)
-	if add+del > 300 {
-		d.FilesTotal = len(d.Files) + 4
 	}
 	return &d
 }

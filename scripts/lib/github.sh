@@ -376,12 +376,11 @@ queue_concerns() {
 github_job_log() { timeout 30 gh api "repos/$1/actions/jobs/$2/logs"; }
 
 # A pull request's details, for deck's tabs, as JSON: {checks, threads,
-# files}. Checks as github_ci_jq counts them (each workflow's latest run;
+# reviews…}. Checks as github_ci_jq counts them (each workflow's latest run;
 # StatusContexts too), each with its state (SUCCESS, FAILURE, PENDING or
 # SKIPPED), whether the CI leaves it out (ignored: see github_ignored_checks;
 # a review workflow's), when it ran and its page. Review threads with their
-# first comment and how many replies; changed files with their counts
-# (100 of each at most). Given its merge group's commit (in the merge
+# first comment and how many replies (100 at most). Given its merge group's commit (in the merge
 # queue), queue_checks too: that commit's, the same way
 # Usage: github_pr_details <owner/repo> <number> [<merge group commit>]
 github_pr_details() {
@@ -411,7 +410,6 @@ github_pr_details() {
             pullRequestReview { id } } } } }
         allReviews: reviews(first: 100) { nodes { id author { __typename login } state body isMinimized submittedAt url } }
         comments(first: 100) { nodes { author { __typename login } body isMinimized createdAt url } }
-        files(first: 100) { totalCount nodes { path additions deletions changeType } }
         headRefOid
         reviewRequests(first: 50) { nodes { asCodeOwner
           requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { slug name } } } }
@@ -457,8 +455,6 @@ github_pr_details() {
        discussion_reviews: [.allReviews.nodes[] | select(.state != "PENDING" and heard) | {id, author: .author.login,
           bot: (.author.__typename == "Bot"), state, body, at: .submittedAt, url}],
        conversation: [.comments.nodes[] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt, url}],
-       files: [.files.nodes[] | {path, additions, deletions, change: .changeType}],
-       files_total: .files.totalCount,
        # Its reviewers (see reviewers in deck, details.go): those asked, when
        # last; when each team was (those asked no more too: reviewed); the
        # reviews, on its head commit or an older one

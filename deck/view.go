@@ -983,7 +983,7 @@ func (m *model) viewDetail(width int) string {
 		return box.Render(m.ticketPane(r, inner, h))
 	}
 	d := m.details[detailKey(r)]
-	fetched := d != nil && (d.static || !d.at.IsZero() && d.err == "" || d.Checks != nil || d.Files != nil)
+	fetched := d != nil && (d.static || !d.at.IsZero() && d.err == "" || d.Checks != nil)
 
 	// The Agent tab only with something to show (see shownTab)
 	tab := m.shownTab()
@@ -993,7 +993,7 @@ func (m *model) viewDetail(width int) string {
 			continue
 		}
 		// Its count: the checks failing (else all those that ran), the threads
-		// unresolved, the files
+		// unresolved
 		count := ""
 		if fetched {
 			switch i {
@@ -1001,8 +1001,6 @@ func (m *model) viewDetail(width int) string {
 				count = fmt.Sprintf(" %d", checksCount(d.Checks))
 			case tabDiscussion:
 				count = fmt.Sprintf(" %d", unresolved(d.Threads))
-			case tabFiles:
-				count = fmt.Sprintf(" %d", max(d.FilesTotal, len(d.Files)))
 			}
 		}
 		tabs = append(tabs, tabPill(name+count, i == tab))
@@ -1022,8 +1020,6 @@ func (m *model) viewDetail(width int) string {
 		content = checksTab(d, inner)
 	case tab == tabDiscussion:
 		content = discussionTab(d, inner, m.now)
-	case tab == tabFiles:
-		content = filesTab(d, inner)
 	}
 	return box.Render(m.paneBody(tabs, content, tab == tabAgent, inner, h))
 }
@@ -1320,46 +1316,6 @@ func checkLines(checks []check, width int) []string {
 				out = append(out, dim.Render("   │ ")+style.Render(indent+strings.TrimRight(part, " ")))
 			}
 		}
-	}
-	return out
-}
-
-// How a file changed, as git status tells it
-var changeMarks = map[string]string{"ADDED": "A", "DELETED": "D", "RENAMED": "R", "COPIED": "C"}
-
-func filesTab(d *detail, width int) []string {
-	// Its counts in columns of their own, then its bar: the files' bars
-	// line up
-	most, addW, delW := 1, 0, 0
-	for _, f := range d.Files {
-		most = max(most, f.Add+f.Del)
-		addW, delW = max(addW, w(fmt.Sprintf("+%d", f.Add))), max(delW, w(fmt.Sprintf("−%d", f.Del)))
-	}
-	const bar = 12
-	var out []string
-	for _, f := range d.Files {
-		a, dl := (f.Add*bar+most-1)/most, (f.Del*bar+most-1)/most
-		stats := padLeft(green.Render(fmt.Sprintf("+%d", f.Add)), addW) + " " +
-			padLeft(red.Render(fmt.Sprintf("−%d", f.Del)), delW) + " " +
-			green.Render(strings.Repeat("■", a)) + red.Render(strings.Repeat("■", dl)) + dim.Render(strings.Repeat("·", max(bar*2-a-dl, 0)))
-		mark := dim.Render("  ")
-		switch c := changeMarks[f.Change]; c {
-		case "A":
-			mark = green.Render(c + " ")
-		case "D":
-			mark = red.Render(c + " ")
-		case "":
-		default:
-			mark = yellow.Render(c + " ")
-		}
-		room := width - w(stats) - w(mark) - 1
-		out = append(out, mark+pad(cutLeft(f.Path, room), room)+" "+stats)
-	}
-	if more := d.FilesTotal - len(d.Files); more > 0 {
-		out = append(out, "", dim.Render(fmt.Sprintf("%d more, on GitHub (o)", more)))
-	}
-	if len(out) == 0 {
-		out = []string{dim.Render("No files")}
 	}
 	return out
 }

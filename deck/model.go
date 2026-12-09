@@ -22,11 +22,10 @@ const (
 	tabAgent = iota
 	tabChecks
 	tabDiscussion
-	tabFiles
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Checks", "Discussion", "Files"}
+var tabNames = [tabCount]string{"Agent", "Checks", "Discussion"}
 
 type model struct {
 	rows     []*board.Row

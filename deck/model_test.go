@@ -543,9 +543,9 @@ func TestAgentTab(t *testing.T) {
 	if v := m.View(); m.shownTab() != tabChecks || strings.Contains(v, "line 39") || !strings.Contains(v, "No pull request") {
 		t.Fatalf("an Agent tab on a row without an agent:\n%s", v)
 	}
-	press(m, "ctrl+p") // past the hidden Agent tab: Files
-	if m.shownTab() != tabFiles {
-		t.Fatalf("ctrl+p: tab %d, want Files", m.shownTab())
+	press(m, "ctrl+p") // past the hidden Agent tab: Discussion
+	if m.shownTab() != tabDiscussion {
+		t.Fatalf("ctrl+p: tab %d, want Discussion", m.shownTab())
 	}
 	press(m, "1") // the Agent tab chosen: back on its row, shown
 	pick(t, m, "api")

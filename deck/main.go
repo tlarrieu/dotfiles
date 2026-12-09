@@ -6,7 +6,7 @@
 //
 // Usage: deck [--filter <words>] [--agents | --projects] [--demo]
 //
-//	deck --snapshot 160x40 [--detail agent|checks|discussion|files] [--cursor n] [--color]
+//	deck --snapshot 160x40 [--detail agent|checks|discussion] [--cursor n] [--color]
 //	(prints one frame and exits: no terminal needed; an issue's, a ticket's
 //	row: its own pane, whatever the tab)
 package main
@@ -72,7 +72,7 @@ func main() {
 				}
 			}
 			if m.tab < 0 {
-				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, checks, discussion or files")
+				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, checks or discussion")
 				os.Exit(2)
 			}
 		}

@@ -14,7 +14,7 @@ import (
 	"deck/board"
 )
 
-// The Checks, Discussion and Files tabs: a pull request's details, fetched
+// The Checks and Discussion tabs: a pull request's details, fetched
 // from GitHub as the pane opens on it (github_pr_details, lib/github.sh),
 // again once they're detailsFresh old, or on r
 
@@ -27,8 +27,6 @@ type detail struct {
 	Threads                      []thread
 	Reviews                      []review  // those submitted, for the Discussion tab
 	Comments                     []comment // those on the pull request
-	Files                        []file
-	FilesTotal                   int // all its changed files (Files: 100 at most)
 
 	fetched
 }
@@ -260,12 +258,6 @@ type review struct {
 	At                      time.Time
 }
 
-type file struct {
-	Path     string
-	Add, Del int
-	Change   string // ADDED, DELETED, RENAMED, MODIFIED…
-}
-
 // detailsFresh: how long fetched details hold, while shown
 const detailsFresh = time.Minute
 
@@ -426,16 +418,10 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 		}
 		DiscussionReviews []review  `json:"discussion_reviews"`
 		Conversation      []comment // the comments on the pull request
-		Files             []struct {
-			Path                 string
-			Additions, Deletions int
-			Change               string
-		}
-		FilesTotal   int `json:"files_total"`
-		Requests     []rawRequest
-		Reviews      []rawReview
-		TeamRequests []teamAsk           `json:"team_requests"`
-		Memberships  map[string][]string // the people asked, their teams among those asked just before
+		Requests          []rawRequest
+		Reviews           []rawReview
+		TeamRequests      []teamAsk           `json:"team_requests"`
+		Memberships       map[string][]string // the people asked, their teams among those asked just before
 
 		ApprovalsRequired int `json:"approvals_required"`
 		Approvals         int
@@ -443,7 +429,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
-	d := &detail{FilesTotal: raw.FilesTotal, Reviews: raw.DiscussionReviews, Comments: raw.Conversation, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
+	d := &detail{Reviews: raw.DiscussionReviews, Comments: raw.Conversation, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
 		ApprovalsRequired: raw.ApprovalsRequired, Approvals: raw.Approvals}
 	queue := len(raw.QueueChecks)
 	for i, c := range append(raw.QueueChecks, raw.Checks...) {
@@ -460,9 +446,6 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 		d.Threads = append(d.Threads, thread{Path: t.Path, Line: t.Line, Author: t.Author, Body: t.Body, At: t.At,
 			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated, Hunk: t.Hunk, Comments: t.Comments,
 			Review: t.Review})
-	}
-	for _, f := range raw.Files {
-		d.Files = append(d.Files, file{Path: f.Path, Add: f.Additions, Del: f.Deletions, Change: f.Change})
 	}
 	return d, nil
 }
