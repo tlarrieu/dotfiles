@@ -858,6 +858,7 @@ func (m *model) viewList(width int) string {
 	// heading its section (see blockTop), else its own
 	cursorTop, blockTop := 0, -1
 	m.rowLines = m.rowLines[:0]
+	var headers []int // the lines the sections' headers are on
 	// The sections holding rows (empty ones hidden): their header across
 	// the list, then their rows (the visible ones come grouped, see
 	// refilter). With none at all: why
@@ -888,6 +889,7 @@ func (m *model) viewList(width int) string {
 		gap := strings.Repeat(" ", max(width-2-w(name)-w(count), 1))
 		title := band.Bold(true).Render(name + gap + count)
 		blockTop = len(lines)
+		headers = append(headers, len(lines))
 		lines = append(lines, banded(title))
 		lines = append(lines, "") // room under it
 		if n == 0 {
@@ -938,7 +940,24 @@ func (m *model) viewList(width int) string {
 		m.offset = cursorLine - h + 1
 	}
 	m.offset = min(m.offset, max(len(lines)-h, 0))
+	// The next header a line or two down: the list snapped up to it,
+	// rather than its section's last row on top, headless (see
+	// stickyHeader), past the end if need be
+	for _, l := range headers {
+		if l > m.offset && l <= m.offset+2 && l <= cursorLine {
+			m.offset = l
+		}
+	}
+	// A long section scrolled past its header: the header pinned on top
+	sticky := stickyHeader(headers, m.offset, h)
+	stuck := ""
+	if sticky >= 0 {
+		stuck = lines[sticky]
+	}
 	lines = lines[m.offset:min(m.offset+h, len(lines))]
+	if sticky >= 0 {
+		lines[0] = stuck
+	}
 	for len(lines) < h {
 		lines = append(lines, "")
 	}
@@ -947,6 +966,30 @@ func (m *model) viewList(width int) string {
 		lines[i] = pad(clip.Render(lines[i]), width)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// stickyHeader: the line of the header to pin over the list's top, its
+// section scrolled past it (-1: none): the last one above offset, while
+// a line of its section shows under it (the next header two lines down:
+// over its last row, the gap's blank under it, none does)
+// (and none in a list too short to spare its top line: the cursor, kept
+// two lines under it, see viewList)
+func stickyHeader(headers []int, offset, h int) int {
+	if h < 3 {
+		return -1
+	}
+	sticky := -1
+	for _, l := range headers {
+		switch {
+		case l < offset:
+			sticky = l
+		case l <= offset+2: // its section all scrolled by
+			return -1
+		default:
+			return sticky
+		}
+	}
+	return sticky
 }
 
 // empty: a view's empty state, its glyph over its text, centered both

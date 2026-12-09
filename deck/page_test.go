@@ -16,8 +16,8 @@ func TestHalfPage(t *testing.T) {
 	half := m.listHeight() / 2
 	start := m.rowLines[m.cursor] - m.offset
 	ctrl(tea.KeyCtrlD)
-	if m.offset != half || m.cursor == 0 {
-		t.Fatalf("ctrl+d: offset %d (want %d), cursor %d", m.offset, half, m.cursor)
+	if m.offset < half || m.offset > half+2 || m.cursor == 0 { // (snapped up to a header, maybe)
+		t.Fatalf("ctrl+d: offset %d (want %d, up to 2 more), cursor %d", m.offset, half, m.cursor)
 	}
 	if line := m.rowLines[m.cursor] - m.offset; line < start || line > start+4 { // (the first row there: past a header, maybe)
 		t.Errorf("ctrl+d: cursor on screen line %d, was on %d", line, start)

@@ -171,3 +171,55 @@ func TestHomeEndScrollDetails(t *testing.T) {
 		t.Errorf("home, the details hidden: cursor %d", m.cursor)
 	}
 }
+
+// A section scrolled past its header: the header pinned over the list's
+// top, while a line of its section shows under it
+func TestStickyHeader(t *testing.T) {
+	headers := []int{0, 10, 20}
+	for _, c := range []struct{ offset, h, want int }{
+		{0, 8, -1},  // its header on top already
+		{1, 8, 0},   // scrolled past it
+		{7, 8, 0},   // its last row under it
+		{8, 8, -1},  // over its last row: pushed out
+		{9, 8, -1},  // the next one's gap on top
+		{10, 8, -1}, // the next one on top
+		{11, 8, 10},
+		{25, 8, 20}, // the last one's
+		{5, 2, -1},  // no room to spare
+	} {
+		if got := stickyHeader(headers, c.offset, c.h); got != c.want {
+			t.Errorf("offset %d, height %d: %d, want %d", c.offset, c.h, got, c.want)
+		}
+	}
+}
+
+// At the end of the list, scrolled past Deploy's header: the header on
+// top, over the blank line under it
+func TestStickyHeaderDrawn(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 7})
+	press(m, "G")
+	m.View()
+	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
+	if m.offset == 0 || !strings.Contains(lines[0], "Deploy") || !strings.Contains(lines[1], "Log the request id") {
+		t.Errorf("offset %d, top:\n%s", m.offset, strings.Join(lines[:2], "\n"))
+	}
+}
+
+// Scrolled to a section's last row, the next header two lines down: the
+// list snapped up to that header, no headless row on top
+func TestSnapToHeader(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 8}) // (5 lines: 6 to 10)
+	m.viewList(120)
+	for i, l := range m.rowLines {
+		if l == 10 { // Build's first row, its header on 8, Inbox's last row on 6
+			m.cursor = i
+		}
+	}
+	m.offset = 6
+	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
+	if m.offset != 8 || !strings.Contains(lines[0], "Build") {
+		t.Errorf("offset %d, top:\n%s", m.offset, strings.Join(lines, "\n"))
+	}
+}
