@@ -142,17 +142,19 @@ github_notify() {
 # github_ci_jq: jq definitions reading it from such a PullRequest: ci, and
 # bot_reviewing (true while a review workflow's check runs), bot_review_failed
 # (true when one failed, none running)
-# These three are deck's settings (see settings.sh; unset: none):
-# github.ignored_checks, github.review_workflows, github.bots
+# These four are deck's settings (see settings.sh; unset: none):
+# github.ignored_checks, github.review_workflows, github.bots, github.muted
 # Each as a JSON array of strings, read at once (one jq, not one each: every
-# script sourcing us pays for it): github_ignored_checks, github_review_workflows
-# and github_bot_users (reviewers that are bots, though GitHub sees users;
+# script sourcing us pays for it): github_ignored_checks, github_review_workflows,
+# github_bot_users (reviewers that are bots, though GitHub sees users;
 # GitHub Apps, Bot to GitHub, are bots anyway: no one to wait a review from)
-{ read -r github_ignored_checks; read -r github_review_workflows; read -r github_bot_users; } < <(
+# and github_muted_users (those whose words are ignored, see github_heard_jq)
+{ read -r github_ignored_checks; read -r github_review_workflows; read -r github_bot_users; read -r github_muted_users; } < <(
   jq -c 'def list: if . == null then [] elif type == "array" then map(tostring) else [tostring] end;
-         (.github.ignored_checks | list), (.github.review_workflows | list), (.github.bots | list)' <<<"$deck_settings")
+         (.github.ignored_checks | list), (.github.review_workflows | list), (.github.bots | list),
+         (.github.muted | list)' <<<"$deck_settings")
 github_ignored_checks=${github_ignored_checks:-[]} github_review_workflows=${github_review_workflows:-[]}
-github_bot_users=${github_bot_users:-[]}
+github_bot_users=${github_bot_users:-[]} github_muted_users=${github_muted_users:-[]}
 github_ci_checks='nodes {
             ... on CheckRun { id name status conclusion checkSuite { workflowRun { createdAt workflow { databaseId name } } } }
             ... on StatusContext { id state }
@@ -218,13 +220,25 @@ github_ci_jq='
     if ci_counts.pending > 0 then "yes" else "no" end;
 '
 
+# github_heard_jq: a jq definition, heard: whether a review or a comment
+# (its author, body, isMinimized) is worth telling, on a row as in the
+# details (see github_pr_details): not by one muted (github.muted), not
+# hidden on GitHub, not a bot's "No issues found"
+# shellcheck disable=SC2034,SC2016 # for the scripts sourcing this
+github_heard_jq='
+  def heard:
+    (.author.login // "") as $who
+    | ($who | IN('"$github_muted_users"'[]) | not) and (.isMinimized | not)
+      and (($who | IN('"$github_bot_users"'[])) and (.body // "" | test("^\\W*No issues found"; "i")) | not);
+'
+
 # Open comments: a pull request's comments on no line, the bodies of its
 # reviews (their top-level comment, as a bot leaves for findings it can't
 # anchor) and those of its conversation (a bot's nudge, say), out of the last
 # 50 of each. They have no resolved state, hiding one is how it gets
 # settled: those counted aren't hidden, nor empty, nor mine, nor a dismissed
 # review (nor a pending one, which only its author sees), nor a bot's saying
-# it found nothing (see github_bot_users: "✅ No issues found.")
+# it found nothing, nor by one muted (see github_heard_jq)
 # github_comments_query: the GraphQL selection to put in a PullRequest's fields
 # github_comments_jq: jq definitions reading it from such a PullRequest:
 # open_comment_nodes (reviews and comments, oldest first), open_comments (how
@@ -232,13 +246,11 @@ github_ci_jq='
 # shellcheck disable=SC2034 # for the scripts sourcing this
 github_comments_query='reviews(last: 50) { nodes { author { login } state body isMinimized viewerDidAuthor createdAt } }
 conversation: comments(last: 50) { nodes { author { login } body isMinimized viewerDidAuthor createdAt } }'
-# shellcheck disable=SC2034,SC2016 # for the scripts sourcing this; $bots: jq's
-github_comments_jq='
+# shellcheck disable=SC2034,SC2016 # for the scripts sourcing this
+github_comments_jq="$github_heard_jq"'
   def open_comment_nodes:
-    '"$github_bot_users"' as $bots
-    | [(.reviews.nodes[] | select(.state | IN("DISMISSED", "PENDING") | not)), (.conversation.nodes // [])[]
-       | select((.body | test("\\S")) and (.isMinimized | not) and (.viewerDidAuthor | not)
-                and ((.author.login // "" | IN($bots[])) and (.body | test("^\\W*No issues found"; "i")) | not))]
+    [(.reviews.nodes[] | select(.state | IN("DISMISSED", "PENDING") | not)), (.conversation.nodes // [])[]
+       | select((.body | test("\\S")) and heard and (.viewerDidAuthor | not))]
     | sort_by(.createdAt);
   def open_comments: open_comment_nodes | length;
 '
@@ -389,7 +401,10 @@ github_pr_details() {
       repository(owner: $owner, name: $name) { '"$queue"' pullRequest(number: $number) {
         commits(last: 1) { nodes { commit { '"$rollup"' } } }
         reviewThreads(first: 100) { nodes { isResolved isOutdated path line originalLine
-          comments(first: 1) { totalCount nodes { author { login } body } } } }
+          comments(first: 50) { totalCount nodes { author { __typename login } body isMinimized createdAt url diffHunk
+            pullRequestReview { id } } } } }
+        allReviews: reviews(first: 100) { nodes { id author { __typename login } state body isMinimized submittedAt url } }
+        comments(first: 100) { nodes { author { __typename login } body isMinimized createdAt url } }
         files(first: 100) { totalCount nodes { path additions deletions changeType } }
         headRefOid
         reviewRequests(first: 50) { nodes { asCodeOwner
@@ -403,7 +418,7 @@ github_pr_details() {
           ... on ReviewRequestedEvent { createdAt
             requestedReviewer { ... on User { login } ... on Bot { login } ... on Team { slug } } } } }
       } }
-    }' --jq "$github_ci_jq"'
+    }' --jq "$github_ci_jq$github_heard_jq"'
     '"$github_ignored_checks"' as $ignored
     | failing_conclusions as $failing
     # A pull request (or as one: a commit under commits) its checks, as deck shows them
@@ -423,10 +438,19 @@ github_pr_details() {
     | .data.repository.pullRequest
     | {checks: shown_checks,
        queue_checks: (if $queue then {commits: {nodes: [{commit: $queue}]}} | shown_checks else [] end),
-       threads: [.reviewThreads.nodes[] | {
+       # The discussion (see the Discussion tab in deck, view.go): threads,
+       # with the code they are on (their hunk, its last lines) and every
+       # comment; the reviews they come in; the comments on the pull request
+       # (as rows count them, see github_heard_jq: those muted, hidden left out)
+       threads: [.reviewThreads.nodes[] | select(.comments.nodes[0] | heard) | .comments.nodes[0] as $first | {
           path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
-          author: .comments.nodes[0].author.login, body: .comments.nodes[0].body,
-          replies: (.comments.totalCount - 1)}],
+          author: $first.author.login, body: $first.body, at: $first.createdAt, url: $first.url,
+          review: $first.pullRequestReview.id, hunk: ($first.diffHunk // "" | split("\n") | .[-6:]),
+          replies: (.comments.totalCount - 1 - ([.comments.nodes[1:][] | select(heard | not)] | length)),
+          comments: [.comments.nodes[1:][] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt}]}],
+       discussion_reviews: [.allReviews.nodes[] | select(.state != "PENDING" and heard) | {id, author: .author.login,
+          bot: (.author.__typename == "Bot"), state, body, at: .submittedAt, url}],
+       conversation: [.comments.nodes[] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt, url}],
        files: [.files.nodes[] | {path, additions, deletions, change: .changeType}],
        files_total: .files.totalCount,
        # Its reviewers (see reviewers in deck, details.go): those asked, when
@@ -439,7 +463,7 @@ github_pr_details() {
          | [.reviewRequests.nodes[] | .requestedReviewer as $r | select($r.__typename != null) | {
              team: $r.slug, name: ($r.name // $r.login), login: $r.login, bot: ($r.__typename == "Bot"),
              code_owner: .asCodeOwner, at: $asked[$r.slug // $r.login]}]),
-       reviews: (.headRefOid as $head | [.latestReviews.nodes[] | select(.author != null) | {
+       reviews: (.headRefOid as $head | [.latestReviews.nodes[] | select(.author != null and (.author.login | IN('"$github_muted_users"'[]) | not)) | {
          login: .author.login, bot: (.author.__typename == "Bot"), state,
          stale: (.commit.oid != $head), teams: [.onBehalfOf.nodes[] | {slug, name}]}])}
      # The approvals its base branch requires (its strictest rule), and

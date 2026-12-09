@@ -61,7 +61,7 @@ func TestFetchDetails(t *testing.T) {
 		t.Fatalf("called %q", s.called)
 	}
 	v := m.View()
-	for _, want := range []string{"Checks 1", "Threads 1", "Files 5", "rspec", "(not counted)", "1 skipped"} {
+	for _, want := range []string{"Checks 1", "Discussion 1", "Files 5", "rspec", "(not counted)", "1 skipped"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("no %q in the Checks tab", want)
 		}
@@ -69,9 +69,9 @@ func TestFetchDetails(t *testing.T) {
 	if strings.Index(v, "rspec") > strings.Index(v, "lint") {
 		t.Error("failing check not first")
 	}
-	press(m, "ctrl+n") // Threads: no fetch again
+	press(m, "ctrl+n") // Discussion: no fetch again
 	calls := len(s.called)
-	if v := m.View(); !strings.Contains(v, "…") && !strings.Contains(v, "b.rb:12") || !strings.Contains(v, "2 replies") {
+	if v := m.View(); !strings.Contains(v, "…") && !strings.Contains(v, "b.rb:12") || !strings.Contains(v, "2 more on GitHub") {
 		t.Errorf("thread not shown:\n%s", v)
 	}
 	press(m, "ctrl+n") // Files
@@ -121,7 +121,7 @@ func TestDemoDetails(t *testing.T) {
 }
 
 // A pull request's other checkout: its pull request's details, fetched
-// for it as for its row; a thread's one reply, so told
+// for it as for its row
 func TestChildDetails(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_details"] = prDetails
@@ -135,13 +135,35 @@ func TestChildDetails(t *testing.T) {
 		t.Errorf("its pull request's checks not shown:\n%s", v)
 	}
 
-	m, _ = demoModel(t)
-	pick(t, m, "#4127")
-	press(m, "tab")
-	press(m, "ctrl+n")
-	press(m, "ctrl+n") // Threads
-	if v := m.View(); !strings.Contains(v, "1 reply") || strings.Contains(v, "1 replies") {
-		t.Errorf("one reply, not so told:\n%s", v)
+}
+
+// The Discussion tab: the reviews, each with its threads (apart by rules
+// across its card; the code each is on, its comments, its first one's
+// author the review's: not told again), the open first, then the latest; a
+// resolved thread on a line; the comments on the pull request; a bot's
+// footer cut
+func TestDiscussion(t *testing.T) {
+	m, _ := demoModel(t)
+	v := ansi.Strip(strings.Join(discussionTab(m.details["pr:acme/api#4127"], 100, m.now), "\n"))
+	order := []string{"bob changes requested", "Rounding belongs to the currency", "├", "money.rb:31", "+    amount.round(currency.exponent)",
+		"Shouldn't this live", "↳ alice", "Fair: moving it", "erin approved", "dave commented", "Deploying this",
+		"carol reviewed", "backfill.rb:12  resolved · 3 comments"}
+	at := 0
+	for _, want := range order {
+		i := strings.Index(v[at:], want)
+		if i < 0 {
+			t.Fatalf("no %q after %q:\n%s", want, v[:at], v)
+		}
+		at += i
+	}
+	if strings.Contains(v, "Batch this") || strings.Count(v, "bob") != 1 {
+		t.Errorf("a resolved thread's body, or its author told again:\n%s", v)
+	}
+	if got := cleanBody("Two nits.\n\n---\n_Was this review helpful? Please 👍 or 👎_"); got != "Two nits." {
+		t.Errorf("footer kept: %q", got)
+	}
+	if got := cleanBody("A rule\n\n---\n\nthen more"); got != "A rule\n\n---\n\nthen more" {
+		t.Errorf("not a footer, cut: %q", got)
 	}
 }
 

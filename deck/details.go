@@ -14,7 +14,7 @@ import (
 	"deck/board"
 )
 
-// The Checks, Threads and Files tabs: a pull request's details, fetched
+// The Checks, Discussion and Files tabs: a pull request's details, fetched
 // from GitHub as the pane opens on it (github_pr_details, lib/github.sh),
 // again once they're detailsFresh old, or on r
 
@@ -25,6 +25,8 @@ type detail struct {
 	// The approvals its base branch requires (0: none), those given
 	ApprovalsRequired, Approvals int
 	Threads                      []thread
+	Reviews                      []review  // those submitted, for the Discussion tab
+	Comments                     []comment // those on the pull request
 	Files                        []file
 	FilesTotal                   int // all its changed files (Files: 100 at most)
 
@@ -225,14 +227,37 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 	return out
 }
 
+// thread: a review thread: where, its first comment (Author, Body, At),
+// the code it's on (Hunk: its diff's last lines), the replies (Replies of
+// them, Comments those told), the review it came in (its id)
 type thread struct {
 	Path     string
 	Line     int
 	Author   string
 	Body     string
+	At       time.Time
 	Replies  int
 	Resolved bool
 	Outdated bool
+	Hunk     []string
+	Comments []comment
+	Review   string
+}
+
+// comment: a reply in a thread, a comment on the pull request
+type comment struct {
+	Author string
+	Bot    bool
+	Body   string
+	At     time.Time
+}
+
+// review: a review submitted, its summary (Body, "": none), for the
+// Discussion tab (see discussionTab), its threads by its id
+type review struct {
+	ID, Author, State, Body string
+	Bot                     bool
+	At                      time.Time
 }
 
 type file struct {
@@ -394,8 +419,14 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 			Line               int
 			Resolved, Outdated bool
 			Replies            int
+			At                 time.Time
+			Review             string
+			Hunk               []string
+			Comments           []comment
 		}
-		Files []struct {
+		DiscussionReviews []review  `json:"discussion_reviews"`
+		Conversation      []comment // the comments on the pull request
+		Files             []struct {
 			Path                 string
 			Additions, Deletions int
 			Change               string
@@ -412,7 +443,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
-	d := &detail{FilesTotal: raw.FilesTotal, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
+	d := &detail{FilesTotal: raw.FilesTotal, Reviews: raw.DiscussionReviews, Comments: raw.Conversation, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
 		ApprovalsRequired: raw.ApprovalsRequired, Approvals: raw.Approvals}
 	queue := len(raw.QueueChecks)
 	for i, c := range append(raw.QueueChecks, raw.Checks...) {
@@ -426,8 +457,9 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 		d.Checks = append(d.Checks, ch)
 	}
 	for _, t := range raw.Threads {
-		d.Threads = append(d.Threads, thread{Path: t.Path, Line: t.Line, Author: t.Author, Body: t.Body,
-			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated})
+		d.Threads = append(d.Threads, thread{Path: t.Path, Line: t.Line, Author: t.Author, Body: t.Body, At: t.At,
+			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated, Hunk: t.Hunk, Comments: t.Comments,
+			Review: t.Review})
 	}
 	for _, f := range raw.Files {
 		d.Files = append(d.Files, file{Path: f.Path, Add: f.Additions, Del: f.Deletions, Change: f.Change})

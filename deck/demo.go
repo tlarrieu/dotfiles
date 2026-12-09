@@ -136,8 +136,20 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 				{Name: "review-bot", Bot: true, State: "COMMENTED"},
 			},
 			Threads: []thread{
-				{Path: "app/models/money.rb", Line: 31, Author: "bob", Body: "Shouldn't this live in the **currency**, not `Money`? Yen has [no minor unit](https://en.wikipedia.org/wiki/ISO_4217).\n\n```suggestion\n    currency.round(amount)\n```", Replies: 1, Resolved: false},
-				{Path: "db/migrate/20261201_backfill.rb", Line: 12, Author: "carol", Body: "Batch this, 2k rows at once locks the table.", Replies: 2, Resolved: true},
+				{Path: "app/models/money.rb", Line: 31, Author: "bob", Body: "Shouldn't this live in the **currency**, not `Money`? Yen has [no minor unit](https://en.wikipedia.org/wiki/ISO_4217).\n\n```suggestion\n    currency.round(amount)\n```",
+					Replies: 1, Resolved: false, Review: "r1", At: ago(5 * time.Hour),
+					Hunk:     []string{"   def round(amount)", "-    amount.round(2)", "+    amount.round(currency.exponent)", "   end"},
+					Comments: []comment{{Author: "alice", Body: "Fair: moving it in the next commit.", At: ago(4 * time.Hour)}}},
+				{Path: "db/migrate/20261201_backfill.rb", Line: 12, Author: "carol", Body: "Batch this, 2k rows at once locks the table.", Replies: 2, Resolved: true,
+					Review: "r2", At: ago(26 * time.Hour)},
+			},
+			Reviews: []review{
+				{ID: "r1", Author: "bob", State: "CHANGES_REQUESTED", Body: "Rounding belongs to the currency: one change before it goes.", At: ago(5 * time.Hour)},
+				{ID: "r2", Author: "carol", State: "COMMENTED", At: ago(26 * time.Hour)},
+				{ID: "r3", Author: "erin", State: "APPROVED", At: ago(2 * time.Hour)},
+			},
+			Comments: []comment{
+				{Author: "dave", Body: "Deploying this needs the rates refreshed first: I'll do it Monday.", At: ago(3 * time.Hour)},
 			},
 			Files: []file{{Path: "app/models/money.rb", Add: 48, Del: 12}, {Path: "app/models/invoice.rb", Add: 22, Del: 18},
 				{Path: "db/migrate/20261201_backfill.rb", Add: 61, Del: 0}, {Path: "spec/models/invoice_spec.rb", Add: 40, Del: 10}}},

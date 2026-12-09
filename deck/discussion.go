@@ -1,0 +1,199 @@
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+// The Discussion tab: what was said on a pull request, as cards, so that
+// GitHub is needed only for the full context around it. Each review
+// submitted, its summary, then its threads (the code each is on, every
+// comment); the threads of no review listed, each a card; the comments on
+// the pull request, each a card. Those holding an open thread first, then
+// the latest first. A resolved thread: on a line. What rows don't count
+// isn't there either (see github_heard_jq: those muted, hidden, a bot's
+// "No issues found")
+
+// Body lines shown at most: a review's summary, a comment's
+const (
+	summaryLines = 8
+	commentLines = 6
+)
+
+// card: one of the tab's, what sorts it
+type card struct {
+	open  bool // an open thread in it
+	at    time.Time
+	lines []string
+}
+
+func discussionTab(d *detail, width int, now time.Time) []string {
+	inner := max(width-4, 1) // (see cardBox)
+	byReview := map[string][]thread{}
+	for _, t := range d.Threads {
+		byReview[t.Review] = append(byReview[t.Review], t)
+	}
+	var cards []card
+	known := map[string]bool{}
+	for _, r := range d.Reviews {
+		known[r.ID] = true
+		threads := byReview[r.ID]
+		body := cleanBody(r.Body)
+		if len(threads) == 0 && body == "" && r.State == "COMMENTED" { // a reply in a thread, as GitHub makes it
+			continue
+		}
+		lines := []string{reviewHead(r, inner, now)}
+		if body != "" {
+			lines = append(lines, clipped(markdown(body, inner, plain()), summaryLines)...)
+		}
+		open := false
+		for _, t := range openFirst(threads) { // each apart, by a rule across the card
+			open = open || !t.Resolved
+			lines = append(lines, cardRule)
+			lines = append(lines, threadLines(t, r.Author, inner, now)...)
+		}
+		cards = append(cards, card{open, r.At, lines})
+	}
+	for id, threads := range byReview { // (of a review not listed: on their own)
+		if known[id] {
+			continue
+		}
+		for _, t := range threads {
+			cards = append(cards, card{!t.Resolved, t.At, threadLines(t, "", inner, now)})
+		}
+	}
+	for _, c := range d.Comments {
+		body := cleanBody(c.Body)
+		if body == "" {
+			continue
+		}
+		head := dim.Render(gComment+" ") + " " + authorName(c.Author, c.Bot) + " " + dim.Render("commented"+since(c.At, now))
+		cards = append(cards, card{false, c.At, append([]string{cut(head, inner)}, clipped(markdown(body, inner, plain()), summaryLines)...)})
+	}
+	slices.SortStableFunc(cards, func(a, b card) int {
+		if a.open != b.open {
+			return boolInt(b.open) - boolInt(a.open)
+		}
+		return b.at.Compare(a.at)
+	})
+	var out []string
+	for _, c := range cards {
+		out = append(out, cardBox(c.lines, width)...)
+	}
+	if len(out) == 0 {
+		return []string{dim.Render("Nothing said")}
+	}
+	return out
+}
+
+// openFirst: threads, the open ones first, as they came otherwise
+func openFirst(threads []thread) []thread {
+	out := slices.Clone(threads)
+	slices.SortStableFunc(out, func(a, b thread) int { return boolInt(a.Resolved) - boolInt(b.Resolved) })
+	return out
+}
+
+// reviewHead: a review's first line: its state's glyph, who, its state's
+// word, how long ago
+func reviewHead(r review, width int, now time.Time) string {
+	f, ok := reviewFaces[r.State]
+	if !ok {
+		f = face{gComment, dim, lower(r.State)}
+	}
+	if r.State == "COMMENTED" {
+		f.word = "reviewed"
+	}
+	head := f.style.Render(f.glyph+" ") + " " + authorName(r.Author, r.Bot) + " " + f.style.Render(f.word) + dim.Render(since(r.At, now))
+	return cut(head, width)
+}
+
+// threadLines: a thread, resolved on a line (where, resolved, how many
+// comments); open: where, the code it's on, its comments (its first one's
+// author left out when the review's, by)
+func threadLines(t thread, by string, width int, now time.Time) []string {
+	where := t.Path
+	if t.Line > 0 {
+		where = fmt.Sprintf("%s:%d", t.Path, t.Line)
+	}
+	if t.Resolved {
+		state := "resolved"
+		if t.Outdated {
+			state += " · outdated"
+		}
+		if n := t.Replies + 1; n > 1 {
+			state += fmt.Sprintf(" · %d comments", n)
+		}
+		return []string{dim.Render(cutLeft(where, max(width-w(state)-2, 1)) + "  " + state)}
+	}
+	state := yellow.Render(gThread + " open")
+	if t.Outdated {
+		state += dim.Render(" · outdated")
+	}
+	out := []string{plain().Render(cutLeft(where, max(width-w(state)-2, 1))) + "  " + state}
+	for _, l := range t.Hunk {
+		style := dim
+		switch {
+		case strings.HasPrefix(l, "+"):
+			style = green
+		case strings.HasPrefix(l, "-"):
+			style = red
+		}
+		out = append(out, style.Render(cut(strings.ReplaceAll(l, "\t", "  "), width)))
+	}
+	if t.Author != by {
+		out = append(out, authorName(t.Author, false)+dim.Render(since(t.At, now)))
+	}
+	out = append(out, clipped(markdown(cleanBody(t.Body), width, plain()), commentLines)...)
+	for _, c := range t.Comments {
+		out = append(out, dim.Render("↳ ")+authorName(c.Author, c.Bot)+dim.Render(since(c.At, now)))
+		for _, l := range clipped(markdown(cleanBody(c.Body), width-2, plain()), commentLines) {
+			out = append(out, "  "+l)
+		}
+	}
+	if more := t.Replies - len(t.Comments); more > 0 {
+		out = append(out, dim.Render(fmt.Sprintf("↳ %d more on GitHub", more)))
+	}
+	return out
+}
+
+// authorName: who, a bot's dimmed
+func authorName(login string, bot bool) string {
+	login = cmp.Or(login, "someone")
+	if bot {
+		return dim.Render(login)
+	}
+	return cyan.Render(login)
+}
+
+// since: " · <how long> ago" (see ago), "" not known
+func since(at, now time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	return " · " + ago(at, now)
+}
+
+// clipped: lines, at most n, an ellipsis for those left out
+func clipped(lines []string, n int) []string {
+	if len(lines) <= n {
+		return lines
+	}
+	return append(lines[:n:n], dim.Render("…"))
+}
+
+// cleanBody: a body, its HTML comments (bots' markers) left out, and a bot's
+// footer (an italic paragraph after a last rule: "Was this review
+// helpful?"), trimmed
+func cleanBody(s string) string {
+	s = strings.TrimSpace(htmlComment.ReplaceAllString(s, ""))
+	if i := strings.LastIndex(s, "\n---\n"); i >= 0 {
+		tail := strings.TrimSpace(s[i+5:])
+		if !strings.Contains(tail, "\n") && (strings.HasPrefix(tail, "_") || strings.HasPrefix(tail, "*")) {
+			s = strings.TrimSpace(s[:i])
+		}
+	}
+	return s
+}

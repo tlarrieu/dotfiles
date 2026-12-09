@@ -8,6 +8,8 @@
 #   github.ignored_checks    checks the CI leaves out: no say on merging
 #   github.review_workflows  prefixes of the workflows a bot reviews with: no CI
 #   github.bots              reviewers that are bots, though GitHub sees users
+#   github.muted             those whose words deck ignores (logins, Linear's bot
+#                            say): not counted on rows, not shown in the details
 #   github.deploy.workflow   the workflow deploying the default branch, and
 #   github.deploy.tested     the one testing it (see merge-queue's Deploys)
 #   sentry.view              the issues view followed (https://<org>.sentry.io/issues/views/<id>/)

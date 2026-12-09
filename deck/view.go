@@ -588,15 +588,27 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 }
 
 // cardBox: lines, a card width wide: in a rounded border (cardLine's
-// color), a cell in from it each side
+// color), a cell in from it each side; a cardRule line, a rule across it,
+// joining its border
 func cardBox(lines []string, width int) []string {
 	inner := max(width-2, 1)
+	var rules []int
 	for i, l := range lines {
+		if l == cardRule {
+			rules, l = append(rules, i), ""
+		}
 		lines[i] = pad(" "+l, inner)
 	}
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cardLine.GetForeground())
-	return strings.Split(box.Render(strings.Join(lines, "\n")), "\n")
+	out := strings.Split(box.Render(strings.Join(lines, "\n")), "\n")
+	for _, i := range rules {
+		out[i+1] = cardLine.Render("├" + strings.Repeat("─", inner) + "┤") // (under its top border)
+	}
+	return out
 }
+
+// cardRule: a line of a card drawn as a rule across it (see cardBox)
+const cardRule = "\x00rule"
 
 // shade: line, padded to width, on style's background throughout (its
 // styled parts reset it as they end: set again after each)
@@ -987,7 +999,7 @@ func (m *model) viewDetail(width int) string {
 			switch i {
 			case tabChecks:
 				count = fmt.Sprintf(" %d", checksCount(d.Checks))
-			case tabThreads:
+			case tabDiscussion:
 				count = fmt.Sprintf(" %d", unresolved(d.Threads))
 			case tabFiles:
 				count = fmt.Sprintf(" %d", max(d.FilesTotal, len(d.Files)))
@@ -1008,8 +1020,8 @@ func (m *model) viewDetail(width int) string {
 		content = []string{m.spin.View() + " " + blue.Render("fetching from GitHub")}
 	case tab == tabChecks:
 		content = checksTab(d, inner)
-	case tab == tabThreads:
-		content = threadsTab(d, inner)
+	case tab == tabDiscussion:
+		content = discussionTab(d, inner, m.now)
 	case tab == tabFiles:
 		content = filesTab(d, inner)
 	}
@@ -1307,49 +1319,6 @@ func checkLines(checks []check, width int) []string {
 				out = append(out, dim.Render("   │ ")+style.Render(indent+strings.TrimRight(part, " ")))
 			}
 		}
-	}
-	return out
-}
-
-// The threads, unresolved first: where, who, the first comment (its first
-// lines), how many replies
-func threadsTab(d *detail, width int) []string {
-	threads := append([]thread(nil), d.Threads...)
-	sort.SliceStable(threads, func(i, j int) bool { return !threads[i].Resolved && threads[j].Resolved })
-	const bodyLines = 6
-	inner := max(width-4, 1) // each in a card (see cardBox)
-	var out []string
-	for _, t := range threads {
-		st := plain()
-		state := yellow.Render(gThread + " open")
-		if t.Resolved {
-			st, state = dim, dim.Render("resolved")
-		}
-		if t.Outdated {
-			state += dim.Render(" · outdated")
-		}
-		where := t.Path
-		if t.Line > 0 {
-			where = fmt.Sprintf("%s:%d", t.Path, t.Line)
-		}
-		head := cyan.Render(t.Author) + "  " + state
-		card := []string{st.Render(cutLeft(where, max(inner-w(head)-2, 1))) + "  " + head}
-		body := markdown(t.Body, inner, st)
-		if len(body) > bodyLines {
-			body = append(body[:bodyLines], dim.Render("…"))
-		}
-		card = append(card, body...)
-		if t.Replies > 0 {
-			replies := "replies"
-			if t.Replies == 1 {
-				replies = "reply"
-			}
-			card = append(card, dim.Render(fmt.Sprintf("%s %d %s", gComment, t.Replies, replies)))
-		}
-		out = append(out, cardBox(card, width)...)
-	}
-	if len(out) == 0 {
-		out = []string{dim.Render("No review threads")}
 	}
 	return out
 }

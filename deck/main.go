@@ -6,7 +6,7 @@
 //
 // Usage: deck [--filter <words>] [--agents | --projects] [--demo]
 //
-//	deck --snapshot 160x40 [--detail agent|checks|threads|files] [--cursor n] [--color]
+//	deck --snapshot 160x40 [--detail agent|checks|discussion|files] [--cursor n] [--color]
 //	(prints one frame and exits: no terminal needed; an issue's, a ticket's
 //	row: its own pane, whatever the tab)
 package main
@@ -67,12 +67,12 @@ func main() {
 		if *detail != "" {
 			m.detailOpen, m.tab = true, -1
 			for i, n := range tabNames {
-				if strings.EqualFold(n, *detail) {
+				if strings.EqualFold(n, *detail) || i == tabDiscussion && strings.EqualFold(*detail, "threads") { // (its old name)
 					m.tab = i
 				}
 			}
 			if m.tab < 0 {
-				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, checks, threads or files")
+				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, checks, discussion or files")
 				os.Exit(2)
 			}
 		}

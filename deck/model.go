@@ -21,12 +21,12 @@ import (
 const (
 	tabAgent = iota
 	tabChecks
-	tabThreads
+	tabDiscussion
 	tabFiles
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Checks", "Threads", "Files"}
+var tabNames = [tabCount]string{"Agent", "Checks", "Discussion", "Files"}
 
 type model struct {
 	rows     []*board.Row
