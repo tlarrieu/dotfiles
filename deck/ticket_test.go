@@ -35,10 +35,16 @@ func TestTicketTab(t *testing.T) {
 	if !strings.Contains(view, gInbox+" Inbox") {
 		t.Errorf("no Plan section:\n%s", view)
 	}
-	// Its pull request attached; one failing to fetch: why
+	// Its pull request attached, in its facts' card under a rule (its
+	// glyph over two cells, a space after); one failing to fetch: why
 	pickKey(t, m, "linear:INV-12")
-	if view := ansi.Strip(m.View()); !strings.Contains(view, gPullRequest+" #4127 ") || !strings.Contains(view, "in review") {
+	if view := ansi.Strip(m.View()); !strings.Contains(view, gPullRequest+"  #4127 ") || !strings.Contains(view, "in review") {
 		t.Errorf("INV-12:\n%s", view)
+	}
+	pane := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-12"], 70, m.now, ""), "\n"))
+	if strings.Count(pane, "╭") != 1 || !strings.Contains(pane, "├") ||
+		strings.Index(pane, "in review") > strings.Index(pane, "├") || strings.Index(pane, "├") > strings.Index(pane, "#4127") {
+		t.Errorf("not one card, its pull requests under a rule:\n%s", pane)
 	}
 	pickKey(t, m, "linear:INV-28")
 	if view := ansi.Strip(m.View()); !strings.Contains(view, "timed out") || !strings.Contains(view, "project E-invoicing") {

@@ -236,9 +236,7 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 			}
 		}
 	}
-	// Its title first, then its facts' card
-	out = append(wrap(t.Title, width, bold), cardBox(out, width)...) // (its border room enough)
-	// The pull requests attached, under it, in a card too
+	// The pull requests attached, in its facts' card, under a rule
 	if d != nil && d.err == "" {
 		var prs []string
 		for _, a := range d.Issue.Attachments {
@@ -247,10 +245,12 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 				prs = append(prs, line+" "+dim.Render(cut(a.Title, max(inner-w(line)-1, 1))))
 			}
 		}
-		if len(prs) > 0 { // a card of their own, right under
-			out = append(out, cardBox(prs, width)...)
+		if len(prs) > 0 {
+			out = append(append(out, cardRule), prs...)
 		}
 	}
+	// Its title first, then its facts' card
+	out = append(wrap(t.Title, width, bold), cardBox(out, width)...) // (its border room enough)
 
 	switch {
 	case d != nil && d.err != "":
@@ -295,13 +295,14 @@ func pullRef(url string) (string, string) {
 // prGlyph: a pull request's, by its state, in its color (unknown: open's,
 // dimmed)
 func prGlyph(state string) string {
+	glyph := gPullRequest
 	switch state {
 	case "MERGED":
-		return prStateStyle(state).Render(gMerged)
+		glyph = gMerged
 	case "CLOSED":
-		return prStateStyle(state).Render(gPullClosed)
+		glyph = gPullClosed
 	}
-	return prStateStyle(state).Render(gPullRequest)
+	return prStateStyle(state).Render(glyph + " ") // over the two cells kitty draws it (see faceGlyph)
 }
 
 func prStateStyle(state string) lipgloss.Style {

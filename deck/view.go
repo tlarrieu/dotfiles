@@ -1084,38 +1084,39 @@ func checksTab(d *detail, width int) []string {
 			own = append(own, c)
 		}
 	}
-	inner := max(width-4, 1) // within a card (see cardBox)
-	var out []string
-	if len(d.Reviewers) > 0 || d.ApprovalsRequired > 0 {
-		var card []string
-		if d.ApprovalsRequired > 0 {
-			card = approvalLines(d.Approvals, d.ApprovalsRequired, inner)
-		} else {
-			card = []string{bold.Render("Reviews")}
+	inner := max(width-4, 1) // within its card (see cardBox)
+	// One card: its reviews, then the merge group's checks, then its own,
+	// each part under a rule
+	var card []string
+	part := func(lines ...string) {
+		if len(card) > 0 {
+			card = append(card, cardRule)
 		}
-		card = append(card, reviewLines(d.Reviewers, inner)...)
-		out = cardBox(card, width)
+		card = append(card, lines...)
 	}
-	// The checks in cards too: the merge group's first, the skipped told by
-	// the pull request's title
+	if len(d.Reviewers) > 0 || d.ApprovalsRequired > 0 {
+		head := []string{bold.Render("Reviews")}
+		if d.ApprovalsRequired > 0 {
+			head = approvalLines(d.Approvals, d.ApprovalsRequired, inner)
+		}
+		part(append(head, reviewLines(d.Reviewers, inner)...)...)
+	}
+	// The skipped told by the pull request's checks' title
 	title := "Checks"
 	if len(queue) > 0 {
-		card := []string{bold.Render("In the merge queue"), checksBar(queue, 0, inner)}
-		out = append(out, cardBox(append(card, checkLines(queue, inner)...), width)...)
+		part(append([]string{bold.Render("In the merge queue"), checksBar(queue, 0, inner)}, checkLines(queue, inner)...)...)
 		title = "On the pull request"
 	}
 	head := bold.Render(title)
 	if skipped > 0 {
 		head += " " + dim.Render(fmt.Sprintf("%d skipped", skipped))
 	}
-	card := []string{head}
 	if len(d.Checks) == 0 {
-		card = append(card, dim.Render("No checks"))
+		part(head, dim.Render("No checks"))
 	} else {
-		card = append(card, checksBar(own, skipped, inner))
-		card = append(card, checkLines(own, inner)...)
+		part(append([]string{head, checksBar(own, skipped, inner)}, checkLines(own, inner)...)...)
 	}
-	return append(out, cardBox(card, width)...)
+	return cardBox(card, width)
 }
 
 // checksBar: checks (and skipped ones), as GitHub's merge box shows them: a

@@ -197,21 +197,20 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		cut := max(strings.LastIndex(c, "::")+2, strings.LastIndex(c, "/")+1)
 		fact(lab(c[:cut]), val(c[cut:]))
 	}
-	out = append(title, cardBox(out, width)...) // (its border room enough, as a ticket's)
-
-	// The pull requests linking it, a card of their own, right under: a
-	// line each, its glyph dimmed (Sentry tells no state)
+	// The pull requests linking it, in its facts' card, under a rule: a
+	// line each, its glyph dimmed (Sentry tells no state); then what's
+	// said, under another
 	if len(is.PRs) > 0 {
-		var prs []string
+		out = append(out, cardRule)
 		for _, pr := range is.PRs {
 			_, n, _ := strings.Cut(pr, "#")
-			prs = append(prs, cut(prGlyph("")+" #"+n, inner))
+			out = append(out, cut(prGlyph("")+" #"+n, inner))
 		}
-		out = append(out, cardBox(prs, width)...)
 	}
 	if len(said) > 0 {
-		out = append(out, cardBox(said, width)...)
+		out = append(append(out, cardRule), said...)
 	}
+	out = append(title, cardBox(out, width)...) // (its border room enough, as a ticket's)
 
 	// Where: the frames, the first where it was raised (the event's, else
 	// what the issue knows of it)
