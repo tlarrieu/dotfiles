@@ -1144,18 +1144,111 @@ func checksTab(d *detail, width int) []string {
 	// the pull request's title
 	title := "Checks"
 	if len(queue) > 0 {
-		out = append(out, cardBox(append([]string{bold.Render("In the merge queue")}, checkLines(queue, inner)...), width)...)
+		card := []string{bold.Render("In the merge queue"), checksBar(queue, 0, inner)}
+		out = append(out, cardBox(append(card, checkLines(queue, inner)...), width)...)
 		title = "On the pull request"
 	}
 	head := bold.Render(title)
 	if skipped > 0 {
 		head += " " + dim.Render(fmt.Sprintf("%d skipped", skipped))
 	}
-	lines := checkLines(own, inner)
+	card := []string{head}
 	if len(d.Checks) == 0 {
-		lines = []string{dim.Render("No checks")}
+		card = append(card, dim.Render("No checks"))
+	} else {
+		card = append(card, checksBar(own, skipped, inner))
+		card = append(card, checkLines(own, inner)...)
 	}
-	return append(out, cardBox(append([]string{head}, lines...), width)...)
+	return append(out, cardBox(card, width)...)
+}
+
+// checksBar: checks (and skipped ones), as GitHub's merge box shows them: a
+// bar width wide, a stretch for each state in its order (passing, skipped,
+// running, failing), as long as its share of them (a cell at least), apart
+// by a gap
+func checksBar(checks []check, skipped, width int) string {
+	states := []struct {
+		state string
+		style lipgloss.Style
+	}{{"SUCCESS", green}, {"SKIPPED", dim}, {"PENDING", blue}, {"FAILURE", red}}
+	counts := make([]int, len(states))
+	for _, c := range checks {
+		for i, s := range states {
+			if c.State == s.state {
+				counts[i]++
+			}
+		}
+	}
+	counts[1] += skipped
+	var segs []barSeg
+	for i, n := range counts {
+		if n > 0 {
+			segs = append(segs, barSeg{n, states[i].style})
+		}
+	}
+	return stretchBar(segs, width)
+}
+
+// barSeg: a stretch of a bar: how much of it, its color
+type barSeg struct {
+	n     int
+	style lipgloss.Style
+}
+
+// stretchBar: segs over a bar width wide, each as long as its share (a cell
+// at least, the cells left to the largest remainders), a gap between them
+// (none, too narrow)
+func stretchBar(segs []barSeg, width int) string {
+	total := 0
+	for _, s := range segs {
+		total += s.n
+	}
+	if total == 0 || width <= 0 {
+		return ""
+	}
+	gaps := len(segs) - 1
+	if width-gaps < len(segs) {
+		gaps = 0
+	}
+	room := width - gaps
+	cells := make([]int, len(segs))
+	rems := make([]int, len(segs))
+	used := 0
+	for i, s := range segs {
+		cells[i], rems[i] = s.n*room/total, s.n*room%total
+		used += cells[i]
+	}
+	for used < room { // the cells left: the largest remainders first
+		best := 0
+		for i := range rems {
+			if rems[i] > rems[best] {
+				best = i
+			}
+		}
+		cells[best]++
+		rems[best] = -1
+		used++
+	}
+	for i := range cells { // a cell at least, taken from the longest
+		for cells[i] == 0 && room >= len(segs) {
+			longest := 0
+			for j := range cells {
+				if cells[j] > cells[longest] {
+					longest = j
+				}
+			}
+			cells[longest]--
+			cells[i]++
+		}
+	}
+	var b strings.Builder
+	for i, s := range segs {
+		if i > 0 && gaps > 0 {
+			b.WriteString(" ")
+		}
+		b.WriteString(s.style.Render(strings.Repeat("━", max(cells[i], 0))))
+	}
+	return b.String()
 }
 
 // approvalLines: the approvals given out of those required, as GitHub's

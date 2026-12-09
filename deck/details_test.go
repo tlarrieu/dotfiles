@@ -1,9 +1,13 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
 )
@@ -153,7 +157,7 @@ func TestChecksOrder(t *testing.T) {
 		{Name: "optional-red", State: "FAILURE", Ignored: true},
 	}}
 	var got []string
-	for _, l := range checksTab(d, 80)[2:] { // in their card, under its title
+	for _, l := range checksTab(d, 80)[3:] { // in their card, under its title and bar
 		if f := strings.Fields(l); len(f) > 2 {
 			got = append(got, f[2]) // (its border, the check's glyph, its name)
 		}
@@ -347,5 +351,33 @@ func TestPrefetch(t *testing.T) {
 	m.prefetchDetails()
 	if !m.prefetching[first] {
 		t.Errorf("%s not again, prefetchFresh later: %v", first, m.prefetching)
+	}
+}
+
+// The checks' bar: a stretch a state (passing, skipped, running,
+// failing: GitHub's order), as long as its share, a gap between them, a cell at least
+// each; as wide as asked
+func TestChecksBar(t *testing.T) {
+	checks := []check{{State: "SUCCESS"}, {State: "SUCCESS"}, {State: "SUCCESS"}, {State: "FAILURE"}}
+	for _, c := range []struct {
+		checks  []check
+		skipped int
+		width   int
+		want    string // the stretches' lengths
+	}{
+		{checks, 4, 41, "15 19 5"},  // 1 failing, 3 passing, 4 skipped: 40 cells and 2 gaps
+		{checks[:3], 0, 30, "30"},   // passing only: no gap
+		{checks, 100, 20, "1 16 1"}, // a cell at least each
+		{nil, 0, 20, ""},            // none
+		{checks, 4, 2, "2"},         // too narrow for gaps: stretches run together
+	} {
+		bar := ansi.Strip(checksBar(c.checks, c.skipped, c.width))
+		var got []string
+		for _, s := range strings.Fields(bar) {
+			got = append(got, strconv.Itoa(utf8.RuneCountInString(s)))
+		}
+		if c.want != "" && w(bar) != c.width || strings.Join(got, " ") != c.want {
+			t.Errorf("%d checks, %d skipped, %d wide: %q (%s)", len(c.checks), c.skipped, c.width, bar, strings.Join(got, " "))
+		}
 	}
 }
