@@ -310,7 +310,7 @@ var keyGroups = []struct {
 		{"é", "filter the rows"}}},
 	{"Views", [][2]string{{"space", "toggle the agents view"}, {"p", "toggle the projects view"}}},
 	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"}, {"1-4", "go to tab 1 to 4"},
-		{"pgdn/pgup", "scroll down, up"}}},
+		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}},
 	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
 		{"f", "agent: fix, review, investigate"}, {"s", "prompt an agent"},

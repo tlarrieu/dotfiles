@@ -114,6 +114,10 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyPgDown}
 		case "pgup":
 			msg = tea.KeyMsg{Type: tea.KeyPgUp}
+		case "home":
+			msg = tea.KeyMsg{Type: tea.KeyHome}
+		case "end":
+			msg = tea.KeyMsg{Type: tea.KeyEnd}
 		case "left":
 			msg = tea.KeyMsg{Type: tea.KeyLeft}
 		case "right":

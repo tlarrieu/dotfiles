@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"sort"
 	"strconv"
@@ -382,6 +383,17 @@ func (m *model) detailUp() {
 		m.scroll++
 	} else {
 		m.scroll = max(m.scroll-1, 0)
+	}
+}
+
+// detailEdge: the details scrolled to their end (else their top), as far
+// as they go (see paneBody: it keeps the scroll within them, the Agent
+// tab's up from its end)
+func (m *model) detailEdge(end bool) {
+	if end == (m.shownTab() == tabAgent) {
+		m.scroll = 0
+	} else {
+		m.scroll = math.MaxInt32
 	}
 }
 
@@ -776,9 +788,15 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "g", "z", "y":
 		m.chord = k
-	case "home":
-		m.move(0)
-	case "G", "end":
+	case "home", "end": // the details shown, to their top, their end; else the list, as gg, G
+		if m.detailOpen {
+			m.detailEdge(k == "end")
+		} else if k == "home" {
+			m.move(0)
+		} else {
+			m.move(len(m.visible) - 1)
+		}
+	case "G":
 		m.move(len(m.visible) - 1)
 	case "ctrl+d", "ctrl+u": // as in vim: the list half a page on, the cursor where it was on screen
 		if k == "ctrl+u" {

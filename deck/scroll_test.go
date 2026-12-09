@@ -118,3 +118,46 @@ func TestSentryInInbox(t *testing.T) {
 		t.Errorf("Sentry's count: %q", line)
 	}
 }
+
+// home, end: the details to their top, their end (the Agent tab's: up from
+// its end, flipped), the cursor where it was; the details hidden, the
+// list's first row, its last
+func TestHomeEndScrollDetails(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 16})
+	i := pickKey(t, m, "pr:acme/api#4127")
+	m.setTab(tabChecks)
+	press(m, "end")
+	m.View()
+	if m.scroll == 0 || m.cursor != i {
+		t.Fatalf("end: scrolled %d, cursor %d (was %d)", m.scroll, m.cursor, i)
+	}
+	bottom := m.scroll
+	press(m, "pgdown")
+	m.View()
+	if m.scroll != bottom {
+		t.Errorf("end: not the end, %d then %d", bottom, m.scroll)
+	}
+	press(m, "home")
+	if m.scroll != 0 || m.cursor != i {
+		t.Errorf("home: scrolled %d, cursor %d", m.scroll, m.cursor)
+	}
+	m.setTab(tabAgent)
+	press(m, "home")
+	if m.scroll == 0 {
+		t.Errorf("home on the Agent tab: not up from its end")
+	}
+	press(m, "end")
+	if m.scroll != 0 {
+		t.Errorf("end on the Agent tab: %d", m.scroll)
+	}
+	m.detailOpen = false
+	press(m, "end")
+	if m.cursor != len(m.visible)-1 {
+		t.Errorf("end, the details hidden: cursor %d", m.cursor)
+	}
+	press(m, "home")
+	if m.cursor != 0 {
+		t.Errorf("home, the details hidden: cursor %d", m.cursor)
+	}
+}
