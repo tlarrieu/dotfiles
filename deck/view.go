@@ -286,11 +286,12 @@ func (m *model) viewBottom() string {
 	case m.status.LinearOut != "":
 		right = red.Render("linear: " + m.status.LinearOut)
 	default:
-		right = dim.Render("updated " + board.Span(m.now.Sub(m.loadedAt), true, false) + " ago")
+		right = dim.Render("updated " + updatedAgo(m.now.Sub(m.loadedAt)) + " ago")
 	}
 	right += dim.Render(" · ? keys") + " "
-	// Else (no filter, no note): the selected row's keys (see rowKeys)
-	if left == "" && note == "" {
+	// Else (no filter, no note): the selected row's keys (see rowKeys),
+	// but under the help, a dialog
+	if left == "" && note == "" && !m.help && m.confirm == nil && m.ask == nil && m.picker == nil {
 		if hints := keyHints(m.rowKeys(), m.width-w(right)-3); hints != "" {
 			left = " " + hints
 		}
@@ -355,6 +356,20 @@ func keyHints(keys [][2]string, room int) string {
 		out += hint
 	}
 	return out
+}
+
+// updatedAgo: how long since the data was read, under a minute by steps
+// (<5s, <1m: not a count each second), then as rows tell it
+func updatedAgo(d time.Duration) string {
+	for _, step := range []struct {
+		under time.Duration
+		say   string
+	}{{5 * time.Second, "<5s"}, {time.Minute, "<1m"}} {
+		if d < step.under {
+			return step.say
+		}
+	}
+	return board.Span(d, true, false)
 }
 
 // The keys, by what they're for (the help page, ?)

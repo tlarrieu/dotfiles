@@ -301,7 +301,8 @@ func TestTicketThreads(t *testing.T) {
 }
 
 // The bottom line: the selected row's keys (its ticket's, its pull
-// request's, its Sentry issue's; gP not), a note over them
+// request's, its Sentry issue's; gP not), a note over them, none under
+// the help
 func TestRowKeys(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
@@ -313,6 +314,12 @@ func TestRowKeys(t *testing.T) {
 			t.Errorf("%s: %q", key, b)
 		}
 	}
+	pickKey(t, m, "sentry:101")
+	press(m, "?")
+	if b := bottom(); strings.Contains(b, "ga assign") {
+		t.Errorf("under the help: %q", b)
+	}
+	press(m, "?")
 	m.say("Copied")
 	if b := bottom(); strings.Contains(b, "ga assign") {
 		t.Errorf("under a note: %q", b)

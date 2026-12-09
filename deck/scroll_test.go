@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -271,5 +272,15 @@ func TestClick(t *testing.T) {
 	click(10, 2+m.rowLines[0]-m.offset)
 	if m.ask == nil || m.cursor == 0 && m.visible[0].Key != "pr:acme/api#4127" {
 		t.Errorf("under a prompt: cursor %d", m.cursor)
+	}
+}
+
+// How long since the data was read: by steps under a minute
+func TestUpdatedAgo(t *testing.T) {
+	for d, want := range map[time.Duration]string{0: "<5s", 4 * time.Second: "<5s", 5 * time.Second: "<1m", 29 * time.Second: "<1m",
+		59 * time.Second: "<1m", 90 * time.Second: board.Span(90*time.Second, true, false)} {
+		if got := updatedAgo(d); got != want {
+			t.Errorf("%s: %q, want %q", d, got, want)
+		}
 	}
 }
