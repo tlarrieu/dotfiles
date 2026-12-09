@@ -24,7 +24,7 @@ import (
 // none without a theme (its mark tells it, see row). A card's border (a
 // ticket's facts, see ticketTab): a tenth of the foreground into the
 // background, dimmed without a theme
-var band, bandCap, prompt, cursorRow, cardLine, subBand, subCap lipgloss.Style
+var band, bandCap, prompt, cursorRow, cardLine lipgloss.Style
 
 // themeDir: where coloriage writes deck's theme, and links the current one
 func themeDir() string {
@@ -40,12 +40,10 @@ func themeDir() string {
 // message too, for the program to apply (see watchPalette)
 type palette struct {
 	accent, band, bandCap, prompt, cursorRow, cardLine lipgloss.Style
-	subBand, subCap                                    lipgloss.Style // a subsection's pill: the band's, dimmer
 }
 
 func loadPalette() palette {
-	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim,
-		lipgloss.NewStyle().Reverse(true).Inherit(dim), dim}
+	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim}
 	var theme struct{ Accent, Band, Prompt, Bg, Fg string }
 	data, err := os.ReadFile(filepath.Join(themeDir(), "theme.json"))
 	if err != nil || json.Unmarshal(data, &theme) != nil || theme.Accent == "" {
@@ -56,13 +54,6 @@ func loadPalette() palette {
 	// The band's title in the accent
 	p.band = lipgloss.NewStyle().Background(soft).Foreground(lipgloss.Color(theme.Accent))
 	p.bandCap = lipgloss.NewStyle().Foreground(soft)
-	// A subsection's pill: half the band's, its title the accent faded
-	// (a third of it into the background)
-	p.subBand, p.subCap = p.band, p.bandCap
-	if c := blend(cmp.Or(theme.Band, theme.Accent), theme.Bg, 0.5); c != "" {
-		p.subBand = lipgloss.NewStyle().Background(lipgloss.Color(c)).Foreground(lipgloss.Color(cmp.Or(blend(theme.Accent, theme.Bg, 0.65), theme.Accent)))
-		p.subCap = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
-	}
 	if c := blend(cmp.Or(theme.Band, theme.Accent), theme.Bg, 0.3); c != "" {
 		p.cursorRow = lipgloss.NewStyle().Background(lipgloss.Color(c))
 	}
@@ -93,7 +84,7 @@ func blend(a, b string, f float64) string {
 
 // apply: on the program's goroutine only (Update), as View reads them
 func (p palette) apply() {
-	accent, band, bandCap, prompt, cursorRow, cardLine, subBand, subCap = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.subBand, p.subCap
+	accent, band, bandCap, prompt, cursorRow, cardLine = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine
 }
 
 func init() { loadPalette().apply() }

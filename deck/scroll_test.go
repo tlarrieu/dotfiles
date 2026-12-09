@@ -6,10 +6,12 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+
+	"deck/board"
 )
 
-// Back at the top (G, then g): the first section's header and its first
-// subsection's in sight, the cursor's row under them
+// Back at the top (G, then g): the first section's header in sight, the
+// cursor's row under it
 func TestScrollBackToHeaders(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 16})
@@ -17,9 +19,8 @@ func TestScrollBackToHeaders(t *testing.T) {
 	m.View() // scrolled down (the offset moves as the list draws)
 	press(m, "g", "g")
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
-	if !strings.Contains(lines[0], "Inbox") || !strings.Contains(lines[2], "E-invoicing") ||
-		!strings.Contains(lines[4], "Export invoices as Factur-X") {
-		t.Errorf("top:\n%s", strings.Join(lines[:5], "\n"))
+	if !strings.Contains(lines[0], "Inbox") || !strings.Contains(lines[2], "Export invoices as Factur-X") {
+		t.Errorf("top:\n%s", strings.Join(lines[:3], "\n"))
 	}
 }
 
@@ -103,19 +104,28 @@ func TestWheelMovesCursor(t *testing.T) {
 	}
 }
 
-// Sentry's issues: in the inbox, after Plan's projects, under a Sentry
-// subsection of their own (their glyph, their count: the unlinked ones)
+// Sentry's issues: in the inbox, after Plan's tickets (no subsection
+// over either: no header but the inbox's)
 func TestSentryInInbox(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 200})
 	frame := ansi.Strip(m.viewList(120))
-	inbox, sentry, build := strings.Index(frame, gInbox+" Inbox"), strings.Index(frame, gLevel+" Sentry"), strings.Index(frame, "Build")
-	if inbox < 0 || sentry < inbox || build < sentry ||
-		sentry < strings.LastIndex(frame[:build], gProject) {
-		t.Errorf("no Sentry subsection after the projects, in the inbox:\n%s", frame)
+	inbox, build := strings.Index(frame, gInbox+" Inbox"), strings.Index(frame, "Build")
+	var lastTicket, firstIssue int
+	for i, r := range m.visible {
+		if l := m.rowLines[i]; sectionOf(r.Group) == board.Plan && r.Ticket != nil {
+			lastTicket = l
+		} else if r.Group == board.Errors && firstIssue == 0 {
+			firstIssue = l
+		}
 	}
-	if line := strings.SplitN(frame[sentry:], "\n", 2)[0]; !strings.HasPrefix(line, gLevel+" Sentry  2"+gCapRight) { // (right after its name)
-		t.Errorf("Sentry's count: %q", line)
+	if inbox < 0 || build < inbox || firstIssue == 0 || firstIssue < lastTicket {
+		t.Errorf("Sentry's issues not after the tickets, in the inbox:\n%s", frame)
+	}
+	for _, header := range []string{gLevel + " Sentry", gProject + " ", gCapLeft + gProject, "No project"} {
+		if strings.Contains(frame[inbox:build], header) {
+			t.Errorf("a subsection's header (%q) in the inbox:\n%s", header, frame[inbox:build])
+		}
 	}
 }
 

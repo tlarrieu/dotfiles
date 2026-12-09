@@ -63,25 +63,3 @@ func TestPinSpaces(t *testing.T) {
 		t.Fatal("its own write refreshed again")
 	}
 }
-
-// A pinned project's inbox subsection: gPinned
-func TestPinnedInbox(t *testing.T) {
-	m, _ := demoModel(t)
-	var project string
-	for _, r := range m.visible {
-		if r.Group == board.Plan && board.PlanProject(r) != "" {
-			project = board.PlanProject(r)
-			break
-		}
-	}
-	if project == "" {
-		t.Skip("no project in the demo's inbox")
-	}
-	if strings.Contains(m.View(), gPinned) {
-		t.Fatal("pinned glyph shown, none pinned")
-	}
-	m.applyPins([]string{project})
-	if !strings.Contains(m.View(), gPinned) {
-		t.Fatal("no pinned glyph on its subsection")
-	}
-}

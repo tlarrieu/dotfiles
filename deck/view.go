@@ -668,31 +668,13 @@ var groupGlyphs = map[board.Group]string{board.Plan: gInbox, board.Mine: gBuild,
 	board.Shipping: gDeploy}
 
 // sectionOf: the section a row of group g shows in: Sentry's issues in
-// the inbox, with Plan's tickets (each in a subsection, see subsectionOf)
+// the inbox, with Plan's tickets
 func sectionOf(g board.Group) board.Group {
 	if g == board.Errors {
 		return board.Plan
 	}
 	return g
 }
-
-// subsectionOf: the inbox's subsection a row heads there: Sentry, its
-// issues', else its tickets' project (see board.PlanProject), gPinned
-// pinned (see gP)
-func (m *model) subsectionOf(r *board.Row) sub {
-	if r.Group == board.Errors {
-		return sub{name: "Sentry", glyph: gLevel}
-	}
-	name := board.PlanProject(r)
-	for _, s := range m.status.Spaces {
-		if s.Pinned && !s.Team && s.Name == name {
-			return sub{name: name, glyph: gPinned}
-		}
-	}
-	return sub{name: name, glyph: gProject}
-}
-
-type sub struct{ name, glyph string }
 
 // agentStates: in the order the header counts them (see agentBreakdown),
 // and the agents' view lists them in a section (see agentRank): what needs
@@ -866,8 +848,8 @@ func (m *model) viewList(width int) string {
 	c := m.measure()
 	var lines []string
 	cursorLine := 0
-	// The cursor's row's top: its headers' first line, the row heading
-	// its section or subsection (see blockTop), else its own
+	// The cursor's row's top: its section's header's first line, the row
+	// heading its section (see blockTop), else its own
 	cursorTop, blockTop := 0, -1
 	m.rowLines = m.rowLines[:0]
 	// The sections holding rows (empty ones hidden): their header across
@@ -904,35 +886,9 @@ func (m *model) viewList(width int) string {
 		if n == 0 {
 			lines = append(lines, dim.Render("  Nothing open"))
 		}
-		// The inbox's: in subsections, Plan's by its tickets' project (see
-		// board.order), then Sentry's, each with its count, the rows
-		// heading their unit there
-		var at sub
-		started := false
-		counts := map[sub]int{}
-		inbox := m.mode == stagesMode && sec.key == groupNames[board.Plan] // (the agents' view: rows apart)
-		if inbox {
-			for _, r := range m.visible {
-				if sectionOf(r.Group) == board.Plan && !r.Child && !closedTicket(r) {
-					counts[m.subsectionOf(r)]++
-				}
-			}
-		}
 		for i, r := range m.visible {
 			if m.sectionKey(r) != sec.key {
 				continue
-			}
-			if inbox && !r.Child {
-				if p := m.subsectionOf(r); !started || p != at {
-					if started {
-						lines = append(lines, "")
-					}
-					if blockTop < 0 { // under its section's header: from it
-						blockTop = len(lines)
-					}
-					lines = append(lines, subsection(p, counts[p], width), "") // room under it, as under a section's
-					at, started = p, true
-				}
 			}
 			if i == m.cursor {
 				cursorLine, cursorTop = len(lines), len(lines)
@@ -966,8 +922,8 @@ func (m *model) viewList(width int) string {
 	default:
 		lines = append(lines, empty(gNothing, "All clear", width, h)...)
 	}
-	// Keep the cursor in sight, with its headers (a section's, a
-	// subsection's) when it heads one, else two lines above it
+	// Keep the cursor in sight, with its section's header when it heads
+	// one, else two lines above it
 	if top := min(cursorTop, cursorLine-2); top < m.offset {
 		m.offset = max(top, 0)
 	}
@@ -995,18 +951,6 @@ func empty(glyph, text string, width, h int) []string {
 	out := []string{center(accent.Render(glyph + " ")), "", center(dim.Render(text))}
 	top := make([]string, max((h-len(out))/2, 0))
 	return append(top, out...)
-}
-
-// subsection: an inbox subsection's header, its name (a project's,
-// Sentry), its count (the rows heading their unit there)
-func subsection(p sub, n, width int) string {
-	if p.name == "" {
-		p.name = "No project"
-	}
-	// On a pill as a section's (see banded), dimmer, as wide as it says:
-	// its glyph and name, its count right after
-	text := cut(p.glyph+" "+p.name, max(width-8, 1)) + "  " + itoa(n)
-	return subCap.Render(gCapLeft) + subBand.Render(text) + subCap.Render(gCapRight)
 }
 
 func (m *model) viewDetail(width int) string {

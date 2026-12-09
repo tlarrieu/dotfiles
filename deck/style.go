@@ -73,7 +73,7 @@ const (
 	gNoPriority      = "󰍴" // md minus
 	gDue             = "󰃰" // md calendar clock
 	gProgress        = "󰦕" // md progress check: its sub-issues done, of all
-	gProject         = "󰉖" // md folder outline: a Plan subsection, a project's
+	gProject         = "󰉖" // md folder outline: a project's
 )
 
 const (

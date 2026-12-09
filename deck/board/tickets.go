@@ -212,8 +212,8 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	return at
 }
 
-// PlanProject: the project of the ticket heading r's unit in Plan, its
-// subsection ("": none, a ticket of no project, or not a ticket's)
+// PlanProject: the project of the ticket heading r's unit in Plan, as Plan
+// is ordered by ("": none, a ticket of no project, or not a ticket's)
 func PlanProject(r *Row) string {
 	for r.Child && r.Parent != nil {
 		r = r.Parent
