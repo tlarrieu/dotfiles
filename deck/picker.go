@@ -13,13 +13,14 @@ import (
 // A picker: a list to pick from, filtered by what's typed (each word in
 // the item, any case; space typed as any letter). One item (enter: it), or
 // several (multi: tab toggles the one under the cursor; enter: those
-// checked). esc cancels
+// checked, once they're not those checked at first). esc cancels
 type picker struct {
 	title  string // styled
 	items  []pickItem
 	multi  bool
 	filter textinput.Model
-	sel    int // in shown()
+	sel    int    // in shown()
+	was    []bool // each item checked, at first (see changed)
 	onDone func(chosen []pickItem) tea.Cmd
 }
 
@@ -38,7 +39,21 @@ func newPicker(title string, items []pickItem, multi bool, onDone func([]pickIte
 	f.Placeholder = "filter"
 	f.Cursor.SetMode(cursor.CursorHide)
 	f.Focus()
-	return &picker{title: title, items: items, multi: multi, filter: f, onDone: onDone}
+	was := make([]bool, len(items))
+	for i, it := range items {
+		was[i] = it.checked
+	}
+	return &picker{title: title, items: items, multi: multi, filter: f, was: was, onDone: onDone}
+}
+
+// changed: some item checked, or unchecked, since the picker opened
+func (p *picker) changed() bool {
+	for i, it := range p.items {
+		if it.checked != p.was[i] {
+			return true
+		}
+	}
+	return false
 }
 
 // shown: the items matching the filter, in order (the checked first, in a
@@ -101,6 +116,9 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 	case "enter":
 		var chosen []pickItem
 		if p.multi {
+			if !p.changed() {
+				return nil // (nothing to apply)
+			}
 			for _, it := range p.items {
 				if it.checked {
 					chosen = append(chosen, it)
@@ -166,7 +184,10 @@ func (m *model) viewPicker(width int) string {
 	}
 	keys := "enter: pick  ↓/↑: move  esc: cancel"
 	if p.multi {
-		keys = "tab: check, uncheck  enter: apply  ↓/↑: move  esc: cancel"
+		keys = "tab: toggle  ↓/↑: move  esc: cancel"
+		if p.changed() {
+			keys = "tab: toggle  enter: apply  ↓/↑: move  esc: cancel"
+		}
 	}
 	lines = append(lines, "", dim.Render(keys))
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 6).Render(strings.Join(lines, "\n"))

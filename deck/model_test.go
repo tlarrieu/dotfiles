@@ -1365,11 +1365,21 @@ func TestLabelTicket(t *testing.T) {
 	if got := strings.Join(m.selected().Ticket.Labels, ","); got != "Backend,Frontend" {
 		t.Errorf("on its row: %q", got)
 	}
-	// Nothing changed: nothing saved (its labels not read again)
+	// Nothing changed: enter does nothing, not offered (its labels not read
+	// again); a label checked then unchecked, the same
 	n := len(s.called)
 	press(m, "g", "l", "enter")
-	if len(s.called) != n || m.picker != nil {
-		t.Errorf("saved with nothing changed, or read again: %q", s.called)
+	if len(s.called) != n || m.picker == nil || strings.Contains(ansi.Strip(m.View()), "enter: apply") {
+		t.Errorf("enter with nothing changed: saved, read again %q, or closed", s.called)
+	}
+	typed(m, "backend") // (the one shown: unchecked, it'd move from under the cursor)
+	press(m, "tab")
+	if !strings.Contains(ansi.Strip(m.View()), "enter: apply") {
+		t.Error("enter not offered, a label toggled")
+	}
+	press(m, "tab", "enter")
+	if len(s.called) != n || m.picker == nil {
+		t.Errorf("enter, toggled back: saved %q, or closed", s.called)
 	}
 }
 
