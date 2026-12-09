@@ -143,14 +143,9 @@ type paneTab struct {
 func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	shown := m.shownTab()
 	var pills []string
+	var ids []int
 	if m.agentTabShown(r) {
-		pills = append(pills, tabPill("Agent", shown == tabAgent))
-	}
-	if shown == tabAgent {
-		for _, t := range tabs {
-			pills = append(pills, tabPill(t.name, false))
-		}
-		return m.paneBody(pills, m.agentContent(r, width), true, width, height)
+		pills, ids = append(pills, tabPill("Agent", shown == tabAgent)), append(ids, tabAgent)
 	}
 	on := tabs[0]
 	for _, t := range tabs {
@@ -159,7 +154,11 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 		}
 	}
 	for _, t := range tabs {
-		pills = append(pills, tabPill(t.name, t.tab == on.tab))
+		pills, ids = append(pills, tabPill(t.name, shown != tabAgent && t.tab == on.tab)), append(ids, t.tab)
+	}
+	pills = m.tabBar(pills, ids)
+	if shown == tabAgent {
+		return m.paneBody(pills, m.agentContent(r, width), true, width, height)
 	}
 	return m.paneBody(pills, on.content(), false, width, height)
 }

@@ -40,7 +40,9 @@ type model struct {
 
 	width, height  int
 	cursor, offset int
-	rowLines       []int // the line each visible row was drawn on, in the list (see viewList)
+	rowLines       []int     // the line each visible row was drawn on, in the list (see viewList)
+	shownRows      []int     // the row on each of the list's lines on screen (-1: none), as last drawn
+	tabSpots       []tabSpot // the detail pane's tabs, as last drawn
 
 	detailOpen bool
 	tab        int
@@ -476,9 +478,9 @@ func (m *model) detailEdge(end bool) {
 // wheelLines: the lines a notch of the wheel scrolls the details
 const wheelLines = 3
 
-// wheel: the mouse's wheel over the details, them scrolled (wheelLines a
-// notch); the details hidden, over the list: the cursor a row on, as j, k
-// (nothing while a dialog or the help is up). Whether it did
+// wheel: the mouse's wheel, on the pane under it: over the details, them
+// scrolled (wheelLines a notch); over the list, the cursor a row on, as j,
+// k (nothing while a dialog or the help is up). Whether it did
 func (m *model) wheel(msg tea.MouseMsg) bool {
 	listW, detailW := m.panes()
 	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
@@ -494,21 +496,47 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 	default:
 		return false
 	}
-	switch {
-	case detailW == 0:
+	if detailW == 0 || msg.X < listW {
 		m.move(m.cursor + dir)
-	case msg.X >= listW:
-		for range wheelLines {
-			if dir > 0 {
-				m.detailDown()
-			} else {
-				m.detailUp()
-			}
+		return true
+	}
+	for range wheelLines {
+		if dir > 0 {
+			m.detailDown()
+		} else {
+			m.detailUp()
 		}
-	default:
-		return false
 	}
 	return true
+}
+
+// click: a left click, on the list: the cursor on the row there; on a tab
+// of the details': that tab (nothing while a dialog or the help is up).
+// Whether it did
+func (m *model) click(msg tea.MouseMsg) bool {
+	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
+		msg.Button != tea.MouseButtonLeft || msg.Y < 2 {
+		return false
+	}
+	listW, detailW := m.panes()
+	line := msg.Y - 2
+	if detailW == 0 || msg.X < listW {
+		if line >= len(m.shownRows) || m.shownRows[line] < 0 || m.shownRows[line] >= len(m.visible) {
+			return false
+		}
+		m.move(m.shownRows[line])
+		return true
+	}
+	x := msg.X - listW - 2 // (the pane's rule, a cell of padding)
+	for _, s := range m.tabSpots {
+		if line == 0 && x >= s.x && x < s.end {
+			if s.tab != m.shownTab() {
+				m.setTab(s.tab)
+			}
+			return true
+		}
+	}
+	return false
 }
 
 // center: the list scrolled to show the cursor's line in its middle, as
@@ -777,7 +805,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
 	case tea.MouseMsg:
-		if !m.wheel(msg) {
+		if !m.wheel(msg) && !m.click(msg) {
 			return m, nil
 		}
 		return m, tea.Batch(m.pollTranscript(), m.fetchDetails())

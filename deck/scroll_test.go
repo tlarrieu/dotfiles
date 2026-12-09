@@ -56,7 +56,8 @@ func TestAskAnswersStayTheirs(t *testing.T) {
 }
 
 // The wheel over the details: them scrolled, three lines a notch; over
-// the list beside them, or with a dialog up: nothing
+// the list beside them: the cursor moved, the details as they were; with
+// a dialog up: nothing
 func TestWheelScrollsDetails(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
@@ -69,14 +70,16 @@ func TestWheelScrollsDetails(t *testing.T) {
 	if m.scroll != 3 {
 		t.Errorf("over the details, down: %d", m.scroll)
 	}
-	wheel(10, tea.MouseButtonWheelDown)
-	if m.scroll != 3 {
-		t.Errorf("over the list: %d", m.scroll)
-	}
 	wheel(100, tea.MouseButtonWheelUp)
 	if m.scroll != 0 {
 		t.Errorf("over the details, up: %d", m.scroll)
 	}
+	from := m.cursor
+	wheel(10, tea.MouseButtonWheelDown)
+	if m.cursor != from+1 || m.scroll != 0 {
+		t.Errorf("over the list: cursor %d (from %d), scroll %d", m.cursor, from, m.scroll)
+	}
+	wheel(10, tea.MouseButtonWheelUp)
 	press(m, "s")
 	wheel(100, tea.MouseButtonWheelDown)
 	if m.ask == nil || m.scroll != 0 {
@@ -221,5 +224,52 @@ func TestSnapToHeader(t *testing.T) {
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
 	if m.offset != 8 || !strings.Contains(lines[0], "Build") {
 		t.Errorf("offset %d, top:\n%s", m.offset, strings.Join(lines, "\n"))
+	}
+}
+
+// A click on a row: the cursor on it; on a section's header, a pinned
+// one, a blank line: nothing; on a tab of the details': that tab
+func TestClick(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	pickKey(t, m, "pr:acme/api#4127")
+	m.setTab(tabChecks)
+	m.View()
+	click := func(x, y int) {
+		m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.View()
+	}
+	want := -1 // the last row on screen
+	for i, l := range m.rowLines {
+		if l-m.offset > 0 && l-m.offset < m.listHeight() && i != m.cursor {
+			want = i
+		}
+	}
+	click(10, 2+m.rowLines[want]-m.offset)
+	if m.cursor != want {
+		t.Errorf("a row: cursor %d, want %d", m.cursor, want)
+	}
+	click(10, 2) // (Inbox's header, or one pinned)
+	if m.cursor != want {
+		t.Errorf("a header: cursor %d", m.cursor)
+	}
+	pickKey(t, m, "pr:acme/api#4127")
+	m.View()
+	listW, _ := m.panes()
+	for _, s := range m.tabSpots {
+		if s.tab == tabDiscussion {
+			click(listW+2+s.x, 2)
+		}
+	}
+	if m.shownTab() != tabDiscussion {
+		t.Errorf("the Discussion tab: tab %d (spots %v)", m.shownTab(), m.tabSpots)
+	}
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "Discussion") {
+		t.Errorf("not shown:\n%s", view)
+	}
+	press(m, "s")
+	click(10, 2+m.rowLines[0]-m.offset)
+	if m.ask == nil || m.cursor == 0 && m.visible[0].Key != "pr:acme/api#4127" {
+		t.Errorf("under a prompt: cursor %d", m.cursor)
 	}
 }

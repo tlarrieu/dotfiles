@@ -198,6 +198,22 @@ func (m *model) filterPill() string {
 // the filter, the active tab)
 func banded(s string) string { return bandCap.Render(gCapLeft) + s + bandCap.Render(gCapRight) }
 
+// tabSpot: a tab's pill on screen, its columns (from x, to before end, in
+// the pane's content) and the tab it stands for (see click)
+type tabSpot struct{ x, end, tab int }
+
+// tabBar: the pills, as paneBody lays them (two cells apart), their spots
+// noted (tabs: the tab each stands for)
+func (m *model) tabBar(pills []string, tabs []int) []string {
+	m.tabSpots = m.tabSpots[:0]
+	x := 0
+	for i, p := range pills {
+		m.tabSpots = append(m.tabSpots, tabSpot{x, x + w(p), tabs[i]})
+		x += w(p) + 2
+	}
+	return pills
+}
+
 // tabPill: a tab's name, the active one on a pill (as a section's header),
 // the others a cell in on each side, so that none moves
 func tabPill(name string, on bool) string {
@@ -858,7 +874,8 @@ func (m *model) viewList(width int) string {
 	// heading its section (see blockTop), else its own
 	cursorTop, blockTop := 0, -1
 	m.rowLines = m.rowLines[:0]
-	var headers []int // the lines the sections' headers are on
+	var headers []int      // the lines the sections' headers are on
+	rowOf := map[int]int{} // the row each line of a row's is of (see clicked)
 	// The sections holding rows (empty ones hidden): their header across
 	// the list, then their rows (the visible ones come grouped, see
 	// refilter). With none at all: why
@@ -908,10 +925,12 @@ func (m *model) viewList(width int) string {
 			blockTop = -1
 			m.rowLines = append(m.rowLines, len(lines))
 			lines = append(lines, m.row(r, c, width, i == m.cursor))
+			rowOf[len(lines)-1] = i
 			if m.mode == agentsMode { // what its agent's on, under it
 				rels := m.related(r)
 				for k, rel := range rels {
 					lines = append(lines, m.relatedLine(rel, k == len(rels)-1, c, width))
+					rowOf[len(lines)-1] = i
 				}
 				if i == m.cursor {
 					cursorLine = len(lines) - 1 // in sight with them
@@ -957,6 +976,14 @@ func (m *model) viewList(width int) string {
 	lines = lines[m.offset:min(m.offset+h, len(lines))]
 	if sticky >= 0 {
 		lines[0] = stuck
+	}
+	// The rows on screen, by line (see click), but under a header pinned
+	m.shownRows = make([]int, len(lines))
+	for i := range lines {
+		m.shownRows[i] = -1
+		if r, ok := rowOf[m.offset+i]; ok && (i > 0 || sticky < 0) {
+			m.shownRows[i] = r
+		}
 	}
 	for len(lines) < h {
 		lines = append(lines, "")
@@ -1004,6 +1031,7 @@ func empty(glyph, text string, width, h int) []string {
 }
 
 func (m *model) viewDetail(width int) string {
+	m.tabSpots = m.tabSpots[:0]
 	h := m.listHeight()
 	inner := width - 3
 	r := m.selected()
@@ -1026,6 +1054,7 @@ func (m *model) viewDetail(width int) string {
 	// The Agent tab only with something to show (see shownTab)
 	tab := m.shownTab()
 	var tabs []string
+	var ids []int
 	for i, name := range tabNames {
 		if i == tabAgent && !m.agentTabShown(r) || i != tabAgent && noPR(r) {
 			continue
@@ -1042,7 +1071,9 @@ func (m *model) viewDetail(width int) string {
 			}
 		}
 		tabs = append(tabs, tabPill(name+count, i == tab))
+		ids = append(ids, i)
 	}
+	tabs = m.tabBar(tabs, ids)
 
 	var content []string
 	switch {
