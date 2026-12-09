@@ -1947,3 +1947,26 @@ func TestToggleDraft(t *testing.T) {
 		}
 	}
 }
+
+// The merge queue's dialog: the comments not hidden (see comment_excerpts),
+// each in a card as the Discussion tab draws them, whole (but long ones),
+// with no line counting them
+func TestConfirmComments(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["queue_concerns"] = "Its CI fails\n" +
+		`{"author":"vincsb","bot":false,"state":"APPROVED","body":"Looks good, thanks for the upgrade and handling both components on frontend side","at":"2026-12-09T08:26:39Z"}`
+	pick(t, m, "#4127")
+	press(m, "m")
+	if m.confirm == nil || len(m.confirm.said) != 1 {
+		t.Fatalf("not asked, or no comment: %+v", m.confirm)
+	}
+	v := ansi.Strip(m.viewConfirm(100))
+	for _, want := range []string{"Its CI fails", "╭", "vincsb approved", "handling both components", "╰", "Add to the merge queue anyway?"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("no %q in:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, `"author"`) || strings.Contains(v, "not hidden") {
+		t.Errorf("its JSON, or how many, shown:\n%s", v)
+	}
+}

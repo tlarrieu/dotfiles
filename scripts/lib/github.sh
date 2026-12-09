@@ -244,8 +244,8 @@ github_heard_jq='
 # open_comment_nodes (reviews and comments, oldest first), open_comments (how
 # many there are)
 # shellcheck disable=SC2034 # for the scripts sourcing this
-github_comments_query='reviews(last: 50) { nodes { author { login } state body isMinimized viewerDidAuthor createdAt } }
-conversation: comments(last: 50) { nodes { author { login } body isMinimized viewerDidAuthor createdAt } }'
+github_comments_query='reviews(last: 50) { nodes { author { __typename login } state body isMinimized viewerDidAuthor createdAt } }
+conversation: comments(last: 50) { nodes { author { __typename login } body isMinimized viewerDidAuthor createdAt } }'
 # shellcheck disable=SC2034,SC2016 # for the scripts sourcing this
 github_comments_jq="$github_heard_jq"'
   def open_comment_nodes:
@@ -323,9 +323,10 @@ toggle_queue() {
   fi
 }
 
-# The open comments of a pull request (see github_comments_jq), one
-# oldest first: its author, then, on the next line, its start (markdown
-# stripped) cut to fit the dialog (see confirm_queue). Nothing when GitHub can't tell
+# The open comments of a pull request (see github_comments_jq), oldest
+# first, a line each: a JSON object, {author, bot, state (a review's: its
+# state; a comment's: null), body, at}, for deck to draw as the Discussion
+# tab does. Nothing when GitHub can't tell
 # Usage: comment_excerpts <owner/repo> <number>
 # shellcheck disable=SC2016 # GraphQL and jq variables
 comment_excerpts() {
@@ -334,9 +335,8 @@ comment_excerpts() {
       repository(owner: $owner, name: $name) { pullRequest(number: $number) { '"$github_comments_query"' } }
     }' 2>/dev/null | jq -r "$github_comments_jq"'
     .data.repository.pullRequest | open_comment_nodes[]
-    | "  \((.author.login // "ghost") | sub("\\[bot\\]$"; ""))",
-      ("    " + (.body | gsub("<[^>]*>|-{3,}|[*`#_>~]"; "") | gsub("\\s+"; " ") | ltrimstr(" ") | ltrimstr("- "))
-       | if length > 46 then .[:45] + "…" else . end)' 2>/dev/null
+    | {author: ((.author.login // "ghost") | sub("\\[bot\\]$"; "")), bot: (.author.__typename == "Bot"),
+       state: (.state // null), body, at: .createdAt} | tojson' 2>/dev/null
   return 0
 }
 
@@ -358,8 +358,14 @@ queue_concerns() {
   [ "$3" = UNKNOWN ] && echo "GitHub can't tell whether it's mergeable"
   [ "${4:-0}" -gt 0 ] 2>/dev/null && echo "$4 review thread$([ "$4" -gt 1 ] && echo s) unresolved"
   if [ "${5:-0}" -gt 0 ] 2>/dev/null; then
-    echo "$5 comment$([ "$5" -gt 1 ] && echo s) not hidden"
-    comment_excerpts "$6" "$7"
+    # The comments themselves (deck draws each in a card), else how many
+    local excerpts
+    excerpts=$(comment_excerpts "$6" "$7")
+    if [ -n "$excerpts" ]; then
+      echo "$excerpts"
+    else
+      echo "$5 comment$([ "$5" -gt 1 ] && echo s) not hidden"
+    fi
   fi
   return 0
 }

@@ -45,7 +45,7 @@ func discussionTab(d *detail, width int, now time.Time) []string {
 		if len(threads) == 0 && body == "" && r.State == "COMMENTED" { // a reply in a thread, as GitHub makes it
 			continue
 		}
-		lines := []string{reviewHead(r, inner, now)}
+		lines := []string{saidHead(r.Author, r.Bot, r.State, r.At, now, inner)}
 		if body != "" {
 			lines = append(lines, clipped(markdown(body, inner, plain()), summaryLines)...)
 		}
@@ -70,8 +70,7 @@ func discussionTab(d *detail, width int, now time.Time) []string {
 		if body == "" {
 			continue
 		}
-		head := dim.Render(gComment+" ") + " " + authorName(c.Author, c.Bot) + " " + dim.Render("commented"+since(c.At, now))
-		cards = append(cards, card{false, c.At, append([]string{cut(head, inner)}, clipped(markdown(body, inner, plain()), summaryLines)...)})
+		cards = append(cards, card{false, c.At, saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, summaryLines)})
 	}
 	slices.SortStableFunc(cards, func(a, b card) int {
 		if a.open != b.open {
@@ -96,17 +95,37 @@ func openFirst(threads []thread) []thread {
 	return out
 }
 
-// reviewHead: a review's first line: its state's glyph, who, its state's
-// word, how long ago
-func reviewHead(r review, width int, now time.Time) string {
-	f, ok := reviewFaces[r.State]
-	if !ok {
-		f = face{gComment, dim, lower(r.State)}
+// said: a review's summary or a comment (State ""), as a card tells it
+// (see saidLines): here, in the merge queue's dialog (see concerns)
+type said struct {
+	Author, State, Body string
+	Bot                 bool
+	At                  time.Time
+}
+
+// saidLines: what was said, a card's lines: its head (see saidHead), its
+// body (at most n lines)
+func saidLines(s said, width int, now time.Time, n int) []string {
+	lines := []string{saidHead(s.Author, s.Bot, s.State, s.At, now, width)}
+	if body := cleanBody(s.Body); body != "" {
+		lines = append(lines, clipped(markdown(body, width, plain()), n)...)
 	}
-	if r.State == "COMMENTED" {
+	return lines
+}
+
+// saidHead: a review's first line (its state's glyph, who, its state's
+// word, how long ago), a comment's (state "": "commented")
+func saidHead(author string, bot bool, state string, at, now time.Time, width int) string {
+	f, ok := reviewFaces[state]
+	switch {
+	case state == "":
+		f = face{gComment, dim, "commented"}
+	case !ok:
+		f = face{gComment, dim, lower(state)}
+	case state == "COMMENTED":
 		f.word = "reviewed"
 	}
-	head := f.style.Render(f.glyph+" ") + " " + authorName(r.Author, r.Bot) + " " + f.style.Render(f.word) + dim.Render(since(r.At, now))
+	head := f.style.Render(f.glyph+" ") + " " + authorName(author, bot) + " " + f.style.Render(f.word) + dim.Render(since(at, now))
 	return cut(head, width)
 }
 

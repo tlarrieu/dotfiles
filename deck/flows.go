@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,6 +29,7 @@ import (
 type confirm struct {
 	title string
 	lines []string
+	said  []said // drawn in cards under them (see saidLines)
 	yes   string // what y does, asked as a question
 	onYes func() tea.Cmd
 }
@@ -179,7 +181,18 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 	if len(concerns) == 0 {
 		return m.toggleQueue(r, "out")
 	}
-	m.confirm = &confirm{title: fmt.Sprintf("%s#%d", r.Repo, r.Number), lines: concerns,
+	// The comments (see comment_excerpts): JSON lines, in cards
+	var lines []string
+	var comments []said
+	for _, l := range concerns {
+		var c said
+		if strings.HasPrefix(l, "{") && json.Unmarshal([]byte(l), &c) == nil {
+			comments = append(comments, c)
+			continue
+		}
+		lines = append(lines, l)
+	}
+	m.confirm = &confirm{title: fmt.Sprintf("%s#%d", r.Repo, r.Number), lines: lines, said: comments,
 		yes: "Add to the merge queue anyway", onYes: func() tea.Cmd { return m.toggleQueue(r, "out") }}
 	return nil
 }
@@ -565,12 +578,19 @@ func (m *model) confirmKey(msg tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
+// confirmBodyLines: the body lines a comment's card shows at most, in a
+// confirmation
+const confirmBodyLines = 4
+
 func (m *model) viewConfirm(width int) string {
 	c := m.confirm
 	inner := min(width-8, 70)
 	lines := []string{bold.Render(c.title), ""}
 	for _, l := range c.lines {
 		lines = append(lines, wrap(l, inner, plain())...)
+	}
+	for _, s := range c.said {
+		lines = append(lines, cardBox(saidLines(s, inner-4, m.now, confirmBodyLines), inner)...)
 	}
 	// The question, then its keys: y, n in the accent
 	key := accent.Bold(true).Render
