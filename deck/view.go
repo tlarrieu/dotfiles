@@ -1194,13 +1194,13 @@ var reviewFaces = map[string]face{
 	"DISMISSED":         {gComment, dim, "dismissed"},
 }
 
-// reviewLines: the reviewers (see reviewers), a team's members under it:
-// their state, what qualifies it (a code owner, an older commit's, asked
-// again)
+// reviewLines: the reviewers (see reviewers), a team's members under it,
+// linked to it: their state, what qualifies it (a code owner, an older
+// commit's, asked again)
 func reviewLines(rs []reviewer, width int) []string {
 	var out []string
-	var line func(r reviewer, member bool)
-	line = func(r reviewer, member bool) {
+	var line func(r reviewer, lead string)
+	line = func(r reviewer, lead string) {
 		f, ok := reviewFaces[r.State]
 		if !ok {
 			f = face{gReviewRequired, dim, strings.ToLower(r.State)}
@@ -1216,10 +1216,7 @@ func reviewLines(rs []reviewer, width int) []string {
 			notes = append(notes, yellow.Render("asked again"))
 		}
 		right := strings.Join(notes, dim.Render(" · "))
-		lead, name := "", r.Name
-		if member {
-			lead = dim.Render("  └ ")
-		}
+		name := r.Name
 		if r.Bot {
 			name += " (bot)"
 		}
@@ -1233,12 +1230,12 @@ func reviewLines(rs []reviewer, width int) []string {
 		room := width - w(right) - w(lead) - 4
 		out = append(out, lead+f.style.Render(f.glyph+" ")+" "+
 			pad(style.Render(cut(name, max(room, 1))), room+1)+right)
-		for _, m := range r.Members {
-			line(m, true)
+		for i, m := range r.Members { // linked as the list's children (see gLinkTee)
+			line(m, dim.Render(map[bool]string{true: gLinkLast, false: gLinkTee}[i == len(r.Members)-1]+" "))
 		}
 	}
 	for _, r := range rs {
-		line(r, false)
+		line(r, "")
 	}
 	return out
 }

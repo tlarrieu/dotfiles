@@ -257,7 +257,7 @@ func TestReviewers(t *testing.T) {
 	// Atop the checks, in a card: a team's members under it; full width
 	lines := checksTab(d, 70)
 	text := strings.Join(lines, "\n")
-	for _, want := range []string{"Approvals", "└", "code owner", "older commit", "asked again", "review-bot (bot)", "Checks", "lint"} {
+	for _, want := range []string{"Approvals", gLinkLast, "code owner", "older commit", "asked again", "review-bot (bot)", "Checks", "lint"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)
 		}
@@ -267,7 +267,7 @@ func TestReviewers(t *testing.T) {
 			t.Errorf("%d wide: %q", n, l)
 		}
 	}
-	if !strings.Contains(lines[1], "Approvals 1 still required") || !strings.Contains(lines[4], "└") ||
+	if !strings.Contains(lines[1], "Approvals 1 still required") || !strings.Contains(lines[4], gLinkLast) ||
 		!strings.Contains(lines[4], "steven") {
 		t.Errorf("approvals, then steven under Accounting:\n%s", text)
 	}
