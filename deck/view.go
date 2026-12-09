@@ -232,6 +232,9 @@ func (m *model) paneBody(tabs, content []string, agent bool, width, height int) 
 	for i := range content {
 		content[i] = clip.Render(content[i])
 	}
+	if len(tabs) == 0 { // (no tab: what's shown alone)
+		return strings.Join(content, "\n")
+	}
 	gap := "\n\n"
 	if len(content) > 0 && strings.HasPrefix(ansi.Strip(content[0]), "╭") { // a card: its border gap enough
 		gap = "\n"
@@ -981,7 +984,7 @@ func (m *model) viewDetail(width int) string {
 	tab := m.shownTab()
 	var tabs []string
 	for i, name := range tabNames {
-		if i == tabAgent && !m.agentTabShown(r) {
+		if i == tabAgent && !m.agentTabShown(r) || i != tabAgent && noPR(r) {
 			continue
 		}
 		// Its count: the checks failing (else all those that ran), the threads
@@ -1000,10 +1003,10 @@ func (m *model) viewDetail(width int) string {
 
 	var content []string
 	switch {
+	case noPR(r) && !m.agentTabShown(r): // (no tab at all: as a view's empty state, centered)
+		content = empty(gNoPR, "No pull request", inner, h)
 	case tab == tabAgent:
 		content = m.agentContent(r, inner)
-	case detailKey(r) == "":
-		content = []string{"", dim.Render("No pull request")}
 	case !fetched && d != nil && d.err != "":
 		content = []string{red.Render(d.err)}
 	case !fetched:

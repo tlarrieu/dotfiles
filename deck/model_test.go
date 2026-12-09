@@ -546,12 +546,12 @@ func TestAgentTab(t *testing.T) {
 		t.Fatalf("pgup: not back to its start, scroll %d:\n%s", m.scroll, v)
 	}
 
-	// A row without one: no Agent tab, its Checks instead; back on it,
-	// its Agent tab again
-	pick(t, m, "web")
+	// A pull request without one: no Agent tab, its Checks instead; back
+	// on it, its Agent tab again
+	pick(t, m, "#4120")
 	_, cmd = m.Update(pollMsg{})
 	drain(m, cmd)
-	if v := m.View(); m.shownTab() != tabChecks || strings.Contains(v, "line 39") || !strings.Contains(v, "No pull request") {
+	if v := m.View(); m.shownTab() != tabChecks || strings.Contains(v, "line 39") || strings.Contains(v, " Agent ") {
 		t.Fatalf("an Agent tab on a row without an agent:\n%s", v)
 	}
 	press(m, "ctrl+p") // past the hidden Agent tab: Discussion
@@ -562,6 +562,17 @@ func TestAgentTab(t *testing.T) {
 	pick(t, m, "api")
 	if m.shownTab() != tabAgent || !strings.Contains(m.View(), "line 39") {
 		t.Fatal("Agent tab not back on a row with an agent")
+	}
+	// No pull request, no agent: no tab at all (no Checks, no Discussion)
+	pick(t, m, "web")
+	m.selected().Session = ""
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "No pull request") || strings.Contains(v, "Checks") ||
+		strings.Contains(v, "Discussion") {
+		t.Fatalf("a pull request's tabs on a row without one:\n%s", v)
+	}
+	press(m, "ctrl+n")
+	if m.shownTab() != tabAgent {
+		t.Errorf("ctrl+n: tab %d", m.shownTab())
 	}
 }
 
@@ -651,8 +662,8 @@ func TestCtrlNavigation(t *testing.T) {
 		t.Fatalf("ctrl+p: tab %d, want %d", m.shownTab(), tab)
 	}
 	press(m, "tab")
-	at := pickKey(t, m, "agent:1") // api: an agent on it, its Agent tab shown
-	press(m, "tab", "ctrl+n")      // Checks: from the top
+	at := pickKey(t, m, "pr:acme/api#4127") // an agent on it, its Agent tab shown
+	press(m, "tab", "ctrl+n")               // Checks: from the top
 	half := m.listHeight() / 2
 	press(m, "pgdown", "pgdown", "pgup")
 	if m.scroll != half || m.cursor != at {

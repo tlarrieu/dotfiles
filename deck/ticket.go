@@ -269,9 +269,9 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 
 	switch {
 	case d != nil && d.err != "":
-		out = append(out, wrap(d.err, width, red)...)
+		out = append(out, underCard(wrap(d.err, width-4, red), width)...)
 	case !fetchedOK:
-		out = append(out, spin+" "+blue.Render("fetching it from Linear"))
+		out = append(out, underCard([]string{spin + " " + blue.Render("fetching it from Linear")}, width)...)
 	default:
 		// Its comments, each a card (as the Discussion tab's, see
 		// saidLines)
@@ -283,6 +283,16 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		for _, c := range comments {
 			out = append(out, cardBox(saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, inner, now, ticketCommentRows), width)...)
 		}
+	}
+	return out
+}
+
+// underCard: what's told under a pane's card (its fetch under way,
+// failing), apart from it by a line, each line centered
+func underCard(lines []string, width int) []string {
+	out := []string{""}
+	for _, l := range lines {
+		out = append(out, strings.Repeat(" ", max((width-w(l))/2, 0))+l)
 	}
 	return out
 }

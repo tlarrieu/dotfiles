@@ -553,6 +553,9 @@ func (m *model) setTab(t int) {
 // stepTab: the tab d after the one shown, past a hidden Agent tab (see
 // shownTab)
 func (m *model) stepTab(d int) {
+	if noPR(m.selected()) { // (its Agent tab alone, if any)
+		return
+	}
 	// A Sentry issue's, a Linear ticket's: its Agent tab, its own (any other)
 	if r := m.selected(); r != nil && (r.Issue != nil || r.Ticket != nil) {
 		if m.shownTab() == tabAgent {
@@ -572,6 +575,12 @@ func (m *model) stepTab(d int) {
 	m.setTab(t)
 }
 
+// noPR: r a row with no pull request (local work, its branch not pushed),
+// not a Sentry issue's nor a ticket's: no Checks, no Discussion tab
+func noPR(r *board.Row) bool {
+	return r != nil && r.Issue == nil && r.Ticket == nil && detailKey(r) == ""
+}
+
 // agentTabShown: whether r's Agent tab has anything to show: its agent's
 // transcript, or why one wasn't started
 func (m *model) agentTabShown(r *board.Row) bool {
@@ -580,8 +589,11 @@ func (m *model) agentTabShown(r *board.Row) bool {
 
 // shownTab: the tab shown: the one chosen, but for an Agent tab with nothing
 // to show (see agentTabShown): Checks then, the Agent tab again on a row
-// with an agent
+// with an agent. A row with no pull request (see noPR): its Agent tab
 func (m *model) shownTab() int {
+	if noPR(m.selected()) {
+		return tabAgent
+	}
 	if m.tab == tabAgent && !m.agentTabShown(m.selected()) {
 		return tabChecks
 	}
