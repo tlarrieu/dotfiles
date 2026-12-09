@@ -67,6 +67,9 @@ type model struct {
 	// Where the comments acknowledged are kept (see ack.go; "": nowhere,
 	// as in tests)
 	ackedFile string
+	// When each tracker was last rerun for a row behind its details (see
+	// rowBehind): once a minute at most
+	caughtUp map[string]time.Time
 	// The lists being read behind (see readBehind), by kind/team: one read
 	// of each at a time
 	listsReading map[string]bool
@@ -531,7 +534,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotTranscript(msg)
 	case detailMsg:
 		m.gotDetails(msg)
-		return m, m.fetchLogs(msg.key)
+		return m, tea.Batch(m.fetchLogs(msg.key), m.rowBehind(msg.key))
 	case logsMsg:
 		m.gotLogs(msg)
 	case issueMsg:

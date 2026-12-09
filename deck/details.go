@@ -347,6 +347,65 @@ func (m *model) gotDetails(msg detailMsg) {
 	m.details[msg.key] = msg.d
 }
 
+// rowBehind: a pull request's row behind its details just fetched (its
+// checks failing, done, since its tracker last ran): its tracker rerun,
+// the row catching up (then its details fetched again, see setRows); once
+// a minute at most (see caughtUp), lest the two never agree. An open one's
+// alone: a queued one's CI, its merge group's
+func (m *model) rowBehind(key string) tea.Cmd {
+	d := m.details[key]
+	if d == nil || d.err != "" || d.static {
+		return nil
+	}
+	for _, r := range m.rows {
+		if detailKey(r) != key || r.Group != board.Review && r.Stage != board.StOpen && r.Stage != board.StAuto {
+			continue
+		}
+		ci, running := checksCI(d.Checks)
+		if r.CI == ci && r.CIRunning == running || r.CI != "FAILURE" && r.CI != "PENDING" && r.CI != "SUCCESS" {
+			return nil
+		}
+		tracker := fmt.Sprintf("merge-queue --pr %s#%d", r.Repo, r.Number) // (mine: see board.Inputs.Mine)
+		if r.Group == board.Review {
+			tracker = "review-queue"
+		}
+		if at, ok := m.caughtUp[tracker]; ok && m.now.Sub(at) < time.Minute {
+			return nil
+		}
+		if m.caughtUp == nil {
+			m.caughtUp = map[string]time.Time{}
+		}
+		m.caughtUp[tracker] = m.now
+		return m.refresh(tracker)
+	}
+	return nil
+}
+
+// checksCI: a pull request's CI, as its tracker tells it (see github_ci_jq's
+// ci, ci_running): FAILURE, one failing; PENDING, one running; else
+// SUCCESS. Its own checks counted, not those the CI leaves out
+func checksCI(checks []check) (string, bool) {
+	failed, pending := 0, 0
+	for _, c := range checks {
+		if c.Queue || c.Ignored {
+			continue
+		}
+		switch c.State {
+		case "FAILURE":
+			failed++
+		case "PENDING":
+			pending++
+		}
+	}
+	switch {
+	case failed > 0:
+		return "FAILURE", pending > 0
+	case pending > 0:
+		return "PENDING", true
+	}
+	return "SUCCESS", false
+}
+
 // staleDetails: the details fetched go stale (r): fetched again when shown,
 // shown meanwhile
 func (m *model) staleDetails() {

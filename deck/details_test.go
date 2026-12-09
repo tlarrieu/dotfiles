@@ -2,6 +2,7 @@ package main
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -69,6 +70,34 @@ func TestDetailsFollowRow(t *testing.T) {
 	reload("FAILURE")
 	if got := strings.Count(strings.Join(s.called, "|"), "github_pr_details acme/api 4133"); got != n+1 {
 		t.Errorf("not fetched again, its row changed: %q", s.called)
+	}
+}
+
+// Its details fresher than its row (a check failing since its tracker
+// ran): its tracker rerun, the row catching up; once a minute at most;
+// agreeing, not
+func TestRowBehindDetails(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["github_pr_details"] = prDetails // (rspec failing, build running)
+	delete(m.details, "pr:acme/api#4133")
+	pick(t, m, "#4133")
+	r := m.selected()
+	r.CI, r.CIRunning = "SUCCESS", false
+	press(m, "tab", "2")
+	if s.last(s.reran) != "merge-queue --pr acme/api#4133" {
+		t.Fatalf("not caught up: reran %q", s.reran)
+	}
+	n := len(s.reran)
+	press(m, "r") // fetched again at once (r: every tracker rerun besides): not rerun again
+	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") {
+		t.Errorf("rerun again within a minute: %q", s.reran[n:])
+	}
+	m.caughtUp = nil
+	r.CI, r.CIRunning = "FAILURE", true // agreeing
+	n = len(s.reran)
+	press(m, "r")
+	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") { // (r's own: every tracker, at once)
+		t.Errorf("rerun, agreeing: %q", s.reran[n:])
 	}
 }
 
