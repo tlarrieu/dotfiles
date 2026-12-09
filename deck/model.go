@@ -64,6 +64,9 @@ type model struct {
 	// (see spaces.go); kept in listsDir too ("": not kept, as in tests)
 	lists    map[string]teamList
 	listsDir string
+	// Where the comments acknowledged are kept (see ack.go; "": nowhere,
+	// as in tests)
+	ackedFile string
 	// The lists being read behind (see readBehind), by kind/team: one read
 	// of each at a time
 	listsReading map[string]bool
@@ -548,6 +551,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
 		m.unspawned = m.readUnspawned()
+		m.pruneAcked()
 	case palette: // the color scheme switched
 		msg.apply()
 		for _, log := range m.logs { // rendered in the old one
@@ -756,6 +760,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			return m.requestReviews(r)
 		case prRow(r) && k == "s": // a draft, or not (see draft.go)
 			return m.toggleDraft(r)
+		case prRow(r) && k == "c": // its comments acknowledged, or not (see ack.go)
+			return m.acknowledge(r)
 		}
 		return nil
 	}

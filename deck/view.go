@@ -309,7 +309,7 @@ var keyGroups = []struct {
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
 		{"é", "filter the rows"}}},
 	{"Views", [][2]string{{"space", "toggle the agents view"}, {"p", "toggle the projects view"}}},
-	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"}, {"1-4", "go to tab 1 to 4"},
+	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"}, {"1-3", "go to tab 1 to 3"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}},
 	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
@@ -318,7 +318,7 @@ var keyGroups = []struct {
 	{"Linear", [][2]string{{"gs", "status"}, {"gp", "priority"}, {"ga", "assign"}, {"gl", "labels"},
 		{"gm", "project"}, {"gP", "pin projects"}}},
 	{"Sentry", [][2]string{{"gs", "resolve, archive"}, {"ga", "assign"}}},
-	{"GitHub", [][2]string{{"ga", "reviewers"}, {"gs", "draft, ready for review"}}},
+	{"GitHub", [][2]string{{"ga", "reviewers"}, {"gs", "draft, ready for review"}, {"gc", "acknowledge its comments, or not"}}},
 	{"General", [][2]string{{"S", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q", "quit"}}},
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -150,6 +151,13 @@ func TestDiscussion(t *testing.T) {
 	}
 	if strings.Contains(v, "Batch this") || strings.Count(v, "bob") != 1 {
 		t.Errorf("a resolved thread's body, or its author told again:\n%s", v)
+	}
+	// One acknowledged: still shown, marked
+	d := *m.details["pr:acme/api#4127"]
+	d.Comments = []comment{{Author: "dave", Body: "Deploying this needs the rates refreshed first", At: m.now, Acked: true}}
+	if v := ansi.Strip(strings.Join(discussionTab(&d, 100, m.now), "\n")); !regexp.MustCompile(`dave commented · .* acknowledged`).MatchString(v) ||
+		!strings.Contains(v, "Deploying this") {
+		t.Errorf("acknowledged comment not shown, marked:\n%s", v)
 	}
 	if got := cleanBody("Two nits.\n\n---\n_Was this review helpful? Please 👍 or 👎_"); got != "Two nits." {
 		t.Errorf("footer kept: %q", got)

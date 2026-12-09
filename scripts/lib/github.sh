@@ -155,6 +155,13 @@ github_notify() {
          (.github.muted | list)' <<<"$deck_settings")
 github_ignored_checks=${github_ignored_checks:-[]} github_review_workflows=${github_review_workflows:-[]}
 github_bot_users=${github_bot_users:-[]} github_muted_users=${github_muted_users:-[]}
+
+# The comments I acknowledged (see github_acknowledge): still shown, no
+# longer counted as open. A line each: <owner/repo>#<number>, a tab, its
+# GraphQL id. github_acked_ids: those ids, as a JSON array
+github_acked_file=${XDG_STATE_HOME:-$HOME/.local/state}/github/acknowledged
+github_acked_ids=$(jq -Rsc 'split("\n") | map(split("\t")[1] // empty)' "$github_acked_file" 2>/dev/null)
+github_acked_ids=${github_acked_ids:-[]}
 github_ci_checks='nodes {
             ... on CheckRun { id name status conclusion checkSuite { workflowRun { createdAt workflow { databaseId name } } } }
             ... on StatusContext { id state }
@@ -238,20 +245,22 @@ github_heard_jq='
 # 50 of each. They have no resolved state, hiding one is how it gets
 # settled: those counted aren't hidden, nor empty, nor mine, nor a dismissed
 # review (nor a pending one, which only its author sees), nor a bot's saying
-# it found nothing, nor by one muted (see github_heard_jq)
+# it found nothing, nor by one muted (see github_heard_jq), nor one I
+# acknowledged (see github_acknowledge)
 # github_comments_query: the GraphQL selection to put in a PullRequest's fields
 # github_comments_jq: jq definitions reading it from such a PullRequest:
 # open_comment_nodes (reviews and comments, oldest first), open_comments (how
-# many there are)
+# many there are); said_comment_nodes, the same with those acknowledged
 # shellcheck disable=SC2034 # for the scripts sourcing this
-github_comments_query='reviews(last: 50) { nodes { author { __typename login } state body isMinimized viewerDidAuthor createdAt } }
-conversation: comments(last: 50) { nodes { author { __typename login } body isMinimized viewerDidAuthor createdAt } }'
+github_comments_query='reviews(last: 50) { nodes { id author { __typename login } state body isMinimized viewerDidAuthor createdAt } }
+conversation: comments(last: 50) { nodes { id author { __typename login } body isMinimized viewerDidAuthor createdAt } }'
 # shellcheck disable=SC2034,SC2016 # for the scripts sourcing this
 github_comments_jq="$github_heard_jq"'
-  def open_comment_nodes:
+  def said_comment_nodes:
     [(.reviews.nodes[] | select(.state | IN("DISMISSED", "PENDING") | not)), (.conversation.nodes // [])[]
        | select((.body | test("\\S")) and heard and (.viewerDidAuthor | not))]
     | sort_by(.createdAt);
+  def open_comment_nodes: [said_comment_nodes[] | select(.id | IN('"$github_acked_ids"'[]) | not)];
   def open_comments: open_comment_nodes | length;
 '
 
@@ -340,6 +349,31 @@ comment_excerpts() {
   return 0
 }
 
+# Acknowledge a pull request's open comments (see github_comments_jq): kept
+# in github_acked_file, they're still shown (in deck, marked), no longer
+# counted. None open, but some acknowledged: those forgotten, open again.
+# Prints acknowledged <n>, unacknowledged <n>, or nothing (none to tell)
+# Usage: github_acknowledge <owner/repo> <number>
+# shellcheck disable=SC2016 # GraphQL and jq variables
+github_acknowledge() {
+  local pr="$1#$2" ids kept
+  ids=$(timeout 30 gh api graphql -f owner="${1%%/*}" -f name="${1#*/}" -F number="$2" -f query='
+    query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) { '"$github_comments_query"' } }
+    }' | jq -r "$github_comments_jq"'.data.repository.pullRequest | open_comment_nodes[].id') || return
+  mkdir -p "${github_acked_file%/*}"
+  if [ -n "$ids" ]; then
+    sed "s|^|$pr\t|" <<<"$ids" >>"$github_acked_file"
+    echo "acknowledged $(wc -l <<<"$ids")"
+    return
+  fi
+  kept=$(grep -c -F "$pr"$'\t' "$github_acked_file" 2>/dev/null) || kept=0
+  [ "$kept" -gt 0 ] || return 0
+  grep -v -F "$pr"$'\t' "$github_acked_file" >"$github_acked_file.tmp"
+  mv "$github_acked_file.tmp" "$github_acked_file"
+  echo "unacknowledged $kept"
+}
+
 # What to check before queueing one of my pull requests, one per line
 # (nothing: go ahead). Running checks are fine: the queue waits for them
 # Usage: queue_concerns <CI> <review> <state> <unresolved threads> <open comments> <owner/repo> <number> <teams>
@@ -409,7 +443,7 @@ github_pr_details() {
           comments(first: 50) { totalCount nodes { author { __typename login } body isMinimized createdAt url diffHunk
             pullRequestReview { id } } } } }
         allReviews: reviews(first: 100) { nodes { id author { __typename login } state body isMinimized submittedAt url } }
-        comments(first: 100) { nodes { author { __typename login } body isMinimized createdAt url } }
+        comments(first: 100) { nodes { id author { __typename login } body isMinimized createdAt url } }
         headRefOid
         reviewRequests(first: 50) { nodes { asCodeOwner
           requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { slug name } } } }
@@ -445,7 +479,8 @@ github_pr_details() {
        # The discussion (see the Discussion tab in deck, view.go): threads,
        # with the code they are on (their hunk, its last lines) and every
        # comment; the reviews they come in; the comments on the pull request
-       # (as rows count them, see github_heard_jq: those muted, hidden left out)
+       # (as rows count them, see github_heard_jq: those muted, hidden left out;
+       # those acknowledged, see github_acknowledge: acked)
        threads: [.reviewThreads.nodes[] | select(.comments.nodes[0] | heard) | .comments.nodes[0] as $first | {
           path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
           author: $first.author.login, body: $first.body, at: $first.createdAt, url: $first.url,
@@ -453,8 +488,9 @@ github_pr_details() {
           replies: (.comments.totalCount - 1 - ([.comments.nodes[1:][] | select(heard | not)] | length)),
           comments: [.comments.nodes[1:][] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt}]}],
        discussion_reviews: [.allReviews.nodes[] | select(.state != "PENDING" and heard) | {id, author: .author.login,
-          bot: (.author.__typename == "Bot"), state, body, at: .submittedAt, url}],
-       conversation: [.comments.nodes[] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt, url}],
+          bot: (.author.__typename == "Bot"), state, body, at: .submittedAt, url, acked: (.id | IN('"$github_acked_ids"'[]))}],
+       conversation: [.comments.nodes[] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body,
+          at: .createdAt, url, acked: (.id | IN('"$github_acked_ids"'[]))}],
        # Its reviewers (see reviewers in deck, details.go): those asked, when
        # last; when each team was (those asked no more too: reviewed); the
        # reviews, on its head commit or an older one

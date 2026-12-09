@@ -13,7 +13,7 @@ import (
 // submitted, its summary, then its threads (the code each is on, every
 // comment); the threads of no review listed, each a card; the comments on
 // the pull request, each a card. Those holding an open thread first, then
-// the latest first. A resolved thread: on a line. What rows don't count
+// the latest first. Those acknowledged (gc, see acknowledge): marked. A resolved thread: on a line. What rows don't count
 // isn't there either (see github_heard_jq: those muted, hidden, a bot's
 // "No issues found")
 
@@ -45,7 +45,7 @@ func discussionTab(d *detail, width int, now time.Time) []string {
 		if len(threads) == 0 && body == "" && r.State == "COMMENTED" { // a reply in a thread, as GitHub makes it
 			continue
 		}
-		lines := []string{saidHead(r.Author, r.Bot, r.State, r.At, now, inner)}
+		lines := []string{ackedHead(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Acked, inner)}
 		if body != "" {
 			lines = append(lines, clipped(markdown(body, inner, plain()), summaryLines)...)
 		}
@@ -70,7 +70,9 @@ func discussionTab(d *detail, width int, now time.Time) []string {
 		if body == "" {
 			continue
 		}
-		cards = append(cards, card{false, c.At, saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, summaryLines)})
+		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, summaryLines)
+		lines[0] = ackedHead(lines[0], c.Acked, inner)
+		cards = append(cards, card{false, c.At, lines})
 	}
 	slices.SortStableFunc(cards, func(a, b card) int {
 		if a.open != b.open {
@@ -127,6 +129,15 @@ func saidHead(author string, bot bool, state string, at, now time.Time, width in
 	}
 	head := f.style.Render(f.glyph+" ") + " " + authorName(author, bot) + " " + f.style.Render(f.word) + dim.Render(since(at, now))
 	return cut(head, width)
+}
+
+// ackedHead: a card's head, " · acknowledged" after it (acked: see
+// acknowledge)
+func ackedHead(head string, acked bool, width int) string {
+	if !acked {
+		return head
+	}
+	return cut(head+dim.Render(" · "+gChecked+" acknowledged"), width)
 }
 
 // threadLines: a thread, resolved on a line (where, resolved, how many

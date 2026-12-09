@@ -1924,6 +1924,52 @@ func TestReadBehindOnce(t *testing.T) {
 // gs on a pull request of mine: a draft marked ready for review, else back
 // to a draft, once confirmed (n: nothing), it refreshed alone; someone
 // else's, a queued one: told why not
+// gc on a pull request: its open comments acknowledged (or, none open,
+// those acknowledged open again: github_acknowledge tells), its tracker
+// asked again; on someone else's, review-queue
+func TestAcknowledge(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "#4127")
+	s.replies["github_acknowledge"] = "acknowledged 2"
+	press(m, "g", "c")
+	if s.last(s.called) != "github_acknowledge acme/api 4127" || s.last(s.reran) != "merge-queue --pr acme/api#4127" ||
+		!strings.Contains(m.note, "2 comments acknowledged") {
+		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, m.note)
+	}
+	s.replies["github_acknowledge"] = "unacknowledged 1"
+	pick(t, m, "#4120") // someone else's
+	press(m, "g", "c")
+	if s.last(s.reran) != "review-queue" || !strings.Contains(m.note, "1 comment open again") {
+		t.Fatalf("reran %q, said %q", s.reran, m.note)
+	}
+	n := len(s.reran)
+	s.replies["github_acknowledge"] = ""
+	press(m, "g", "c")
+	if len(s.reran) != n || !strings.Contains(m.note, "no comment to acknowledge") {
+		t.Errorf("nothing to acknowledge: reran %q, said %q", s.reran[n:], m.note)
+	}
+}
+
+// The comments acknowledged of pull requests no longer listed: forgotten
+// as the board reloads; not while GitHub's unreachable
+func TestPruneAcked(t *testing.T) {
+	m, _ := demoModel(t)
+	m.ackedFile = filepath.Join(t.TempDir(), "acknowledged")
+	kept := "acme/api#4127\tIC_1\nacme/api#4120\tIC_2\n"
+	if err := os.WriteFile(m.ackedFile, []byte(kept+"acme/api#9999\tIC_3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.status.Stale = true
+	m.Update(boardMsg{rows: m.rows, status: m.status})
+	if data, _ := os.ReadFile(m.ackedFile); !strings.Contains(string(data), "#9999") {
+		t.Fatalf("pruned, GitHub unreachable: %q", data)
+	}
+	m.Update(boardMsg{rows: m.rows, status: board.Status{}})
+	if data, _ := os.ReadFile(m.ackedFile); string(data) != kept {
+		t.Errorf("not pruned: %q", data)
+	}
+}
+
 func TestToggleDraft(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "#4127")

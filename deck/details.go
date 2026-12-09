@@ -248,6 +248,7 @@ type comment struct {
 	Bot    bool
 	Body   string
 	At     time.Time
+	Acked  bool // acknowledged (see acknowledge): shown, not counted
 }
 
 // review: a review submitted, its summary (Body, "": none), for the
@@ -256,6 +257,7 @@ type review struct {
 	ID, Author, State, Body string
 	Bot                     bool
 	At                      time.Time
+	Acked                   bool // its summary acknowledged (see acknowledge)
 }
 
 // detailsFresh: how long fetched details hold, while shown
