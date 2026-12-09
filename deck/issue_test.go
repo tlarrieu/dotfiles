@@ -8,10 +8,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The Issue tab: its exception first, then a card (its level, substatus,
-// priority's glyph, whose face; how often, where), its message, then
-// where it was raised first (its file, plain), the frames leading there,
-// its causes
+// The Issue tab: its exception first (its full name), then a card (its
+// level, substatus, priority's glyph, whose face; how often, where), its
+// message, then where it was raised first (its file, plain, its code
+// around its line), the frames leading there, its causes
 func TestIssueTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "API-3F2")
@@ -31,7 +31,7 @@ func TestIssueTab(t *testing.T) {
 	// message, its frames, its cause
 	pane := ansi.Strip(strings.Join(issueTab(m.selected(), m.issues[m.selected().Issue.ID], 70, m.now, ""), "\n"))
 	last := 0
-	for _, part := range []string{"RoundingError", "regressed", "cannot round", "app/models/money.rb:31", "Caused by"} {
+	for _, part := range []string{"Money::RoundingError", "regressed", "cannot round", "app/models/money.rb:31", "Caused by"} {
 		at := strings.Index(pane, part)
 		if at < last || last > 0 && !strings.Contains(pane[last:at], "├") {
 			t.Errorf("no %q under a rule:\n%s", part, pane)
@@ -41,6 +41,10 @@ func TestIssueTab(t *testing.T) {
 	if !regexp.MustCompile(`regressed · \S+ +· `+gAssignee+` `).MatchString(view) || strings.Count(pane, "╭") != 1 ||
 		!strings.HasPrefix(pane, "╭") {
 		t.Errorf("not one card:\n%s", pane)
+	}
+	if !strings.Contains(pane, "▌ 31   raise RoundingError") || !strings.Contains(pane, "  28 def round") ||
+		strings.Index(pane, "28 def round") > strings.Index(pane, "app/models/invoice.rb:58") {
+		t.Errorf("not the code where it was raised, numbered, its line marked, before its callers:\n%s", pane)
 	}
 	// Its event, failing: the issue's own file, then why
 	pick(t, m, "API-2Z1")
@@ -57,13 +61,14 @@ func TestFetchIssue(t *testing.T) {
 	m, s := demoModel(t)
 	delete(m.issues, "101")
 	s.replies["sentry_issue_event"] = `{"date":"2026-12-04T11:24:28Z","tags":{"release":"155dd90dc9","environment":"production"},` +
-		`"exceptions":[{"type":"Money::RoundingError","value":"cannot round","frames":[{"file":"app/models/money.rb","line":7,"function":"round"}]}]}`
+		`"exceptions":[{"type":"Money::RoundingError","value":"cannot round","frames":[{"file":"app/models/money.rb","line":7,"function":"round",` +
+		`"context":[{"line":6,"code":"\t\tdef round\n"},{"line":7,"code":"\t\t\traise RoundingError\n"}]}]}]}`
 	pick(t, m, "API-3F2")
 	press(m, "tab", "2")
 	if s.last(s.called) != "sentry_issue_event 101" {
 		t.Fatalf("called: %q", s.called)
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "app/models/money.rb:7") || !strings.Contains(view, "release 155dd90") {
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "app/models/money.rb:7") || !strings.Contains(view, "▌ 7   raise RoundingError") || !strings.Contains(view, "release 155dd90") {
 		t.Errorf("event not shown:\n%s", view)
 	}
 	press(m, "j", "k")

@@ -311,11 +311,15 @@ func demoIssues(now time.Time) map[string]*issueEvent {
 		Type, Value string
 		Frames      []frame
 	}{"Money::RoundingError", "cannot round a negative total", []frame{
-		{"app/models/money.rb", 31, "round"}, {"app/models/invoice.rb", 58, "total"},
-		{"app/controllers/invoices_controller.rb", 12, "show"}}}, struct {
+		{"app/models/money.rb", 31, "round", []codeLine{{28, "  def round(mode = :half_up)"},
+			{29, "    return self if cents.zero?"}, {30, ""},
+			{31, "    raise RoundingError, \"cannot round a negative total\" if cents.negative?"},
+			{32, "    Money.new(cents.round(mode), currency)"}, {33, "  end"}}},
+		{"app/models/invoice.rb", 58, "total", nil},
+		{"app/controllers/invoices_controller.rb", 12, "show", nil}}}, struct {
 		Type, Value string
 		Frames      []frame
-	}{"ArgumentError", "negative amount: -10.25", []frame{{"app/models/credit_note.rb", 22, "amount"}}})
+	}{"ArgumentError", "negative amount: -10.25", []frame{{"app/models/credit_note.rb", 22, "amount", nil}}})
 	late := &issueEvent{fetched: fetched{static: true, at: now, err: "Could not fetch its latest event from Sentry: timed out"}}
 	timeout := &issueEvent{fetched: fetched{static: true}} // no stack: the issue's file
 	timeout.Tags.Environment = "production"

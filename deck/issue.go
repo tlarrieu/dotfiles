@@ -35,6 +35,13 @@ type frame struct {
 	File     string
 	Line     int
 	Function string
+	Context  []codeLine // its code around its line, as Sentry has it
+}
+
+// codeLine: a line of a frame's code, its number
+type codeLine struct {
+	Line int
+	Code string
 }
 
 // issueFresh: how long an issue's event holds, while shown (one comes in
@@ -112,19 +119,20 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	// border
 	inner := max(width-4, 1)
 
-	// First, the exception's class, its last name: atop the card, a rule
-	// under it
-	name, module := is.Type, ""
+	// First, the exception's class, as Sentry names it, atop the card, a
+	// rule under it: its namespace dimmed (cut from the left, too long),
+	// its last name strong
+	name, module := cmp.Or(is.Type, "Unknown error"), ""
 	if i := strings.LastIndex(name, "::"); i >= 0 {
-		name, module = name[i+2:], name[:i]
+		name, module = name[i+2:], name[:i+2]
 	}
-	title := append(wrap(cmp.Or(name, "Unknown error"), inner, bold), cardRule)
-	// Its module dimmed, its message: under the cards, a card of its own,
-	// apart from the frames under it
+	class := bold.Render(cut(name, inner))
+	if module != "" && w(name) < inner {
+		class = dim.Render(cutLeft(module, inner-w(name))) + class
+	}
+	title := []string{class, cardRule}
+	// Its message, under a rule
 	var said []string
-	if module != "" {
-		said = append(said, dim.Render(cutLeft(module, inner)))
-	}
 	if msg := is.Said(); msg != "" {
 		lines := wrap(msg, inner, plain())
 		if len(lines) > 6 {
@@ -228,6 +236,9 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		if f.Function != "" {
 			frames = append(frames, dim.Render(cut("  in "+f.Function, inner)))
 		}
+		if first {
+			frames = append(frames, codeLines(f, inner)...)
+		}
 	}
 	var after []string
 	switch {
@@ -268,6 +279,43 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		card = append(append(card, cardRule), frames...)
 	}
 	return append(cardBox(card, width), after...) // (its border room enough, as a ticket's)
+}
+
+// codeLines: the code around where a frame is (see frame's Context),
+// numbered, its own line strong, an accent bar before it; indented as
+// little as it can be (each line's common indent left out), cut to fit.
+// None known: none
+func codeLines(f frame, width int) []string {
+	if len(f.Context) == 0 {
+		return nil
+	}
+	codes := make([]string, len(f.Context))
+	indent, numW := -1, 0
+	for i, c := range f.Context {
+		codes[i] = strings.TrimRight(strings.ReplaceAll(c.Code, "\t", "  "), " \r\n")
+		if strings.TrimSpace(codes[i]) != "" {
+			n := len(codes[i]) - len(strings.TrimLeft(codes[i], " "))
+			if indent < 0 || n < indent {
+				indent = n
+			}
+		}
+		numW = max(numW, len(itoa(c.Line)))
+	}
+	out := []string{""}
+	for i, c := range f.Context {
+		code := codes[i]
+		if len(code) >= max(indent, 0) {
+			code = code[max(indent, 0):]
+		}
+		num := fmt.Sprintf("%*d ", numW, c.Line)
+		room := max(width-w(num)-2, 1)
+		if c.Line == f.Line {
+			out = append(out, accent.Render("▌")+" "+plain().Render(num)+bold.Render(cut(code, room)))
+		} else {
+			out = append(out, "  "+dim.Render(num)+plain().Render(cut(code, room)))
+		}
+	}
+	return append(out, "")
 }
 
 // priorityStyle: a Sentry priority's color: high red, medium yellow

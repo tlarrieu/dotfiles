@@ -47,7 +47,8 @@ sentry_api() {
 
 # An issue's latest event, as deck's Issue tab reads it: its release and
 # environment, its exceptions (the one raised, the issue's, then its causes), each
-# with its frames in my code, innermost first
+# with its frames in my code, innermost first (each with its code around
+# its line, as Sentry keeps it: context)
 # Usage: sentry_issue_event <issue id>
 sentry_issue_event() {
   sentry_view sentry_issue_event "${XDG_STATE_HOME:-$HOME/.local/state}/sentry/issues" || return
@@ -58,7 +59,8 @@ sentry_issue_event() {
     exceptions: ([.entries[]? | select(.type == "exception") | .data.values[]?
       | {type, value,
          frames: ([.stacktrace.frames[]? | select(.inApp)
-           | {file: (.filename // .module // .absPath), line: .lineNo, function}] | reverse)}] | reverse)
+           | {file: (.filename // .module // .absPath), line: .lineNo, function,
+              context: [.context[]? | {line: .[0], code: .[1]}]}] | reverse)}] | reverse)
   }' <<<"$event"
 }
 
