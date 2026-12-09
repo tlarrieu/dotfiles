@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -100,6 +101,42 @@ type rawRequest struct {
 	At                string
 }
 
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// teamAsk: a team asked for a review, when (all of them, those asked no
+// more too)
+type teamAsk struct{ Slug, At string }
+
+// assignedBy: the team that auto-assigned the person asked (q), as far as
+// GitHub tells (it doesn't, quite): one asked up to 15 seconds before them,
+// that they are a member of (members: their teams among those), the first
+// whose auto-assignment isn't known yet (marked so), else the first (one
+// assigning several); "": none
+func assignedBy(q rawRequest, asks []teamAsk, members map[string][]string, assigned map[string]bool) string {
+	at, err := time.Parse(time.RFC3339, q.At)
+	if err != nil {
+		return ""
+	}
+	var first string
+	for _, a := range asks {
+		t, err := time.Parse(time.RFC3339, a.At)
+		if d := at.Sub(t); err != nil || d < 0 || d > 15*time.Second || !slices.Contains(members[q.Login], a.Slug) {
+			continue
+		}
+		if !assigned[a.Slug] {
+			assigned[a.Slug] = true
+			return a.Slug
+		}
+		first = cmp.Or(first, a.Slug)
+	}
+	return first
+}
+
 type rawReview struct {
 	Login, State string
 	Bot, Stale   bool
@@ -108,10 +145,9 @@ type rawReview struct {
 
 // reviewers: who reviews, as GitHub's sidebar shows them: the teams (code
 // owners first), each with the members reviewing for it (on its behalf,
-// else asked the same second as it, the one team still asked then: its
-// auto-assignment, GitHub telling no more), then the people on their own,
-// bots last
-func reviewers(requests []rawRequest, reviews []rawReview) []reviewer {
+// else asked as it auto-assigned them, see assignedBy), then the people on
+// their own, bots last
+func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, members map[string][]string) []reviewer {
 	var teams []*reviewer
 	bySlug := map[string]*reviewer{}
 	team := func(slug, name string) *reviewer {
@@ -123,12 +159,10 @@ func reviewers(requests []rawRequest, reviews []rawReview) []reviewer {
 		teams = append(teams, t)
 		return t
 	}
-	askedAt := map[string][]string{} // the teams still asked, by when
 	for _, q := range requests {
 		if q.Team != "" {
 			t := team(q.Team, q.Name)
 			t.State, t.CodeOwner = "REQUESTED", q.CodeOwner
-			askedAt[q.At] = append(askedAt[q.At], q.Team)
 		}
 	}
 	asked, reviewed := map[string]bool{}, map[string]bool{} // people asked, people who reviewed
@@ -155,17 +189,23 @@ func reviewers(requests []rawRequest, reviews []rawReview) []reviewer {
 			t.Members = append(t.Members, p)
 		}
 	}
+	assigned := map[string]bool{}                                                                     // the teams whose auto-assignment is known
+	slices.SortStableFunc(requests, func(a, b rawRequest) int { return strings.Compare(a.At, b.At) }) // (RFC 3339: in order)
 	for _, q := range requests {
 		if q.Team != "" || reviewed[q.Login] {
 			continue
 		}
 		p := reviewer{Name: q.Name, Bot: q.Bot, State: "REQUESTED", CodeOwner: q.CodeOwner}
-		if slugs := askedAt[q.At]; q.At != "" && len(slugs) == 1 {
-			t := bySlug[slugs[0]]
+		if t := bySlug[assignedBy(q, asks, members, assigned)]; t != nil {
 			t.Members = append(t.Members, p)
 			continue
 		}
 		people = append(people, p)
+	}
+	for _, t := range teams { // those asked first, as GitHub lists them
+		slices.SortStableFunc(t.Members, func(a, b reviewer) int {
+			return cmp.Compare(boolInt(a.State != "REQUESTED"), boolInt(b.State != "REQUESTED"))
+		})
 	}
 	var out []reviewer
 	for _, owner := range []bool{true, false} {
@@ -360,16 +400,19 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 			Additions, Deletions int
 			Change               string
 		}
-		FilesTotal        int `json:"files_total"`
-		Requests          []rawRequest
-		Reviews           []rawReview
+		FilesTotal   int `json:"files_total"`
+		Requests     []rawRequest
+		Reviews      []rawReview
+		TeamRequests []teamAsk           `json:"team_requests"`
+		Memberships  map[string][]string // the people asked, their teams among those asked just before
+
 		ApprovalsRequired int `json:"approvals_required"`
 		Approvals         int
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
-	d := &detail{FilesTotal: raw.FilesTotal, Reviewers: reviewers(raw.Requests, raw.Reviews),
+	d := &detail{FilesTotal: raw.FilesTotal, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
 		ApprovalsRequired: raw.ApprovalsRequired, Approvals: raw.Approvals}
 	queue := len(raw.QueueChecks)
 	for i, c := range append(raw.QueueChecks, raw.Checks...) {

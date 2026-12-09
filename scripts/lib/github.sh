@@ -382,8 +382,9 @@ github_pr_details() {
     queue='queue: object(oid: $commit) { ... on Commit { '"$rollup"' } }'
     args=(-f commit="$3")
   fi
+  local out query members
   # shellcheck disable=SC2016 # GraphQL variables
-  timeout 30 gh api graphql -F owner="${1%/*}" -F name="${1#*/}" -F number="$2" "${args[@]}" -f query='
+  out=$(timeout 30 gh api graphql -F owner="${1%/*}" -F name="${1#*/}" -F number="$2" "${args[@]}" -f query='
     query($owner: String!, $name: String!, $number: Int!'"${3:+, \$commit: GitObjectID!}"') {
       repository(owner: $owner, name: $name) { '"$queue"' pullRequest(number: $number) {
         commits(last: 1) { nodes { commit { '"$rollup"' } } }
@@ -429,8 +430,10 @@ github_pr_details() {
        files: [.files.nodes[] | {path, additions, deletions, change: .changeType}],
        files_total: .files.totalCount,
        # Its reviewers (see reviewers in deck, details.go): those asked, when
-       # last (a member a team auto-assigned: asked the same second), and
-       # the reviews, on its head commit or an older one
+       # last; when each team was (those asked no more too: reviewed); the
+       # reviews, on its head commit or an older one
+       team_requests: [.requested.nodes[] | select(.requestedReviewer.slug != null)
+         | {slug: .requestedReviewer.slug, at: .createdAt}],
        requests: ((reduce .requested.nodes[] as $e ({};
            .[$e.requestedReviewer.slug // $e.requestedReviewer.login // ""] = $e.createdAt)) as $asked
          | [.reviewRequests.nodes[] | .requestedReviewer as $r | select($r.__typename != null) | {
@@ -445,7 +448,26 @@ github_pr_details() {
          | {approvals_required: ([$rules[].requiredApprovingReviewCount] | max // 0),
             approvals: (any($rules[]; .dismissStaleReviewsOnPush) as $dismiss
               | [.latestOpinionatedReviews.nodes[] | select(.state == "APPROVED" and (($dismiss | not) or .commit.oid == $head))]
-              | length)})'
+              | length)})') || return
+  # Whether each person asked is a member of the teams asked up to 15
+  # seconds before them (a team's auto-assignment, as GitHub's sidebar shows
+  # it, see reviewers in deck): asked of GitHub at once, any to ask
+  query=$(jq -r '[.team_requests as $teams | .requests[] | select(.login != null and .at != null)
+      | .login as $login | (.at | fromdateiso8601) as $at
+      | $teams[] | select(($at - (.at | fromdateiso8601)) as $d | $d >= 0 and $d <= 15) | {login: $login, slug}]
+    | unique | to_entries
+    | if length == 0 then empty else
+        map("p\(.key): team(slug: \(.value.slug | @json)) { slug members(query: \(.value.login | @json), first: 10) { nodes { login } } }")
+        | "query($org: String!) { organization(login: $org) { " + join(" ") + " } }" end' <<<"$out")
+  if [ -z "$query" ]; then
+    jq -c '. + {memberships: {}}' <<<"$out"
+    return
+  fi
+  # shellcheck disable=SC2016 # jq variables
+  members=$(timeout 30 gh api graphql -F org="${1%/*}" -f query="$query" --jq '
+    reduce (.data.organization[] | select(. != null) | .slug as $slug | .members.nodes[].login | {login: ., slug: $slug}) as $m
+      ({}; .[$m.login] += [$m.slug])') || members='{}' # (unknown: none nested)
+  jq -c --argjson m "$members" '. + {memberships: $m}' <<<"$out"
 }
 
 # Who can review in organization <org>, for deck's ga on a pull request:

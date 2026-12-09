@@ -221,10 +221,14 @@ const prReviewers = `{"checks": [{"name": "lint", "state": "SUCCESS", "ignored":
   {"bot": true, "login": "review-bot", "stale": true, "state": "COMMENTED", "teams": []},
   {"bot": false, "login": "jc", "stale": true, "state": "APPROVED", "teams": [{"name": "Meta approvers", "slug": "meta"}]},
   {"bot": false, "login": "carol", "stale": false, "state": "CHANGES_REQUESTED", "teams": []},
-  {"bot": false, "login": "dave", "stale": false, "state": "PENDING", "teams": []}]}`
+  {"bot": false, "login": "dave", "stale": false, "state": "PENDING", "teams": []}],
+ "team_requests": [{"slug": "accounting", "at": "2026-12-08T15:22:58Z"}, {"slug": "meta", "at": "2026-12-08T15:22:58Z"},
+  {"slug": "back-end", "at": "2026-12-08T15:23:05Z"}],
+ "memberships": {"steven": ["accounting"], "yin": ["accounting", "back-end"]}}`
 
 // Teams first (code owners first), each with its members: those reviewing
-// on its behalf, those asked the same second as it (its auto-assignment);
+// on its behalf, those it auto-assigned (see assignedBy: yin to the team
+// with none yet, though a member of both);
 // then people, bots last. Asked again since a review: told so, not twice.
 // Not submitted yet: none
 func TestReviewers(t *testing.T) {
@@ -379,5 +383,37 @@ func TestChecksBar(t *testing.T) {
 		if c.want != "" && w(bar) != c.width || strings.Join(got, " ") != c.want {
 			t.Errorf("%d checks, %d skipped, %d wide: %q (%s)", len(c.checks), c.skipped, c.width, bar, strings.Join(got, " "))
 		}
+	}
+}
+
+// Auto-assigned (see assignedBy), as GitHub's sidebar shows them (a real
+// pull request's, renamed): to the team asked just before them, that they
+// are a member of, not to one asked after; to one reviewed for already
+// (no more asked); to one assigning someone already, none else theirs;
+// asked long after, none's. Those asked first, then those who reviewed
+func TestAssignedBy(t *testing.T) {
+	asks := []teamAsk{{"tax-return", "2026-12-08T14:42:43Z"}, {"meta", "2026-12-08T14:42:43Z"},
+		{"tax-connect", "2026-12-08T14:42:44Z"}, {"back-end", "2026-12-08T14:42:49Z"}}
+	members := map[string][]string{"tilde": {"tax-return"}, "marie": {"tax-connect", "back-end"}, "ann": {"tax-connect"}}
+	requests := []rawRequest{
+		{Team: "tax-connect", Name: "Tax Connect", CodeOwner: true, At: "2026-12-08T14:42:44Z"},
+		{Login: "tilde", Name: "tilde", At: "2026-12-08T14:42:44Z"},
+		{Login: "marie", Name: "marie", At: "2026-12-08T14:42:45Z"},
+		{Login: "ann", Name: "ann", At: "2026-12-08T14:42:46Z"},
+		{Team: "back-end", Name: "Back-End only", At: "2026-12-08T14:42:49Z"},
+		{Login: "later", Name: "later", At: "2026-12-09T10:00:00Z"},
+	}
+	reviews := []rawReview{{Login: "vinc", State: "APPROVED", Teams: []struct{ Slug, Name string }{{"tax-return", "Tax return"}}}}
+	var got []string
+	for _, r := range reviewers(requests, reviews, asks, members) {
+		var under []string
+		for _, m := range r.Members {
+			under = append(under, m.Name)
+		}
+		got = append(got, r.Name+"["+strings.Join(under, " ")+"]")
+	}
+	want := "Tax Connect[marie ann] Back-End only[] Tax return[tilde vinc] later[]"
+	if strings.Join(got, " ") != want {
+		t.Errorf("got  %s\nwant %s", strings.Join(got, " "), want)
 	}
 }
