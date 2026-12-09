@@ -95,7 +95,7 @@ func TestBuild(t *testing.T) {
 
 	draft := find(t, rows, "pr:o/api#10")
 	if draft.Title != "Draft one" || draft.Author != "tl/abc-1" || draft.Agent != "running" || draft.Session != "s1" ||
-		draft.Dir != "/c/api-agents/api-3" || draft.Changed != 2 || !draft.Tended {
+		draft.Dir != "/c/api-agents/api-3" || draft.Changed != 2 || !draft.Tended || !draft.Draft {
 		t.Errorf("head branch not joined: %+v", draft)
 	}
 	if draft.NeedsMe {

@@ -111,6 +111,7 @@ type Row struct {
 	At            string // agent-pr --in
 	Home          string // where a new agent starts, without a pull request
 	Unpushed      bool   // its branch has commits GitHub hasn't
+	Draft         bool   // a pull request of mine, open, as a draft (see gs)
 	Space         string // the projects' view's: the space it's in (see Space.Key)
 	Merge         *Merge
 	Issue         *Issue  // a Sentry issue's (see issues.go)
@@ -565,7 +566,8 @@ func (b *builder) mine(rec source.Record) {
 	}
 	r := &Row{Key: "pr:" + pr, Group: group, Stage: stage, Repo: repo, Number: num(number), Title: rec.Get("title"),
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")), Sized: true, PlainSize: stage != StOpen,
-		Auto: rec.Get("auto") == "auto", URL: rec.Get("url"), Task: "fix", Branch: dash(rec.Get("branch"))}
+		Auto: rec.Get("auto") == "auto", URL: rec.Get("url"), Task: "fix", Branch: dash(rec.Get("branch")),
+		Draft: (stage == StOpen || stage == StAuto) && state == "DRAFT"} // (its first blocker, see merge-queue)
 	switch kind {
 	case "queued":
 		if s := rec.Get("time"); s != "-" {

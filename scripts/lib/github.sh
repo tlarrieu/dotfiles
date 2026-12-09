@@ -541,3 +541,12 @@ github_request_reviews() {
     timeout 30 gh api -X "$method" "repos/$1/pulls/$2/requested_reviewers" "${args[@]}" >/dev/null || return
   done
 }
+
+# Pull request <owner/repo>#<number> marked ready for review, or (undo) back
+# to a draft
+# Usage: github_ready <owner/repo> <number> [undo]
+github_ready() {
+  local -a undo=()
+  [ "$3" = undo ] && undo=(--undo)
+  timeout 30 gh pr ready "$2" -R "$1" "${undo[@]}" >/dev/null
+}

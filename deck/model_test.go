@@ -1910,3 +1910,40 @@ func TestReadBehindOnce(t *testing.T) {
 		t.Error("not read again once in")
 	}
 }
+
+// gs on a pull request of mine: a draft marked ready for review, else back
+// to a draft, once confirmed (n: nothing), it refreshed alone; someone
+// else's, a queued one: told why not
+func TestToggleDraft(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "#4127")
+	press(m, "g", "s")
+	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Turn it back into a draft") {
+		t.Fatal("not asked to turn it into a draft")
+	}
+	press(m, "n")
+	if m.confirm != nil || strings.Contains(strings.Join(s.called, "|"), "github_ready") {
+		t.Fatal("n turned it into a draft")
+	}
+	press(m, "g", "s", "y")
+	if s.last(s.called) != "github_ready acme/api 4127 undo" || s.last(s.reran) != "merge-queue --pr acme/api#4127" {
+		t.Fatalf("called %q, reran %q", s.called, s.reran)
+	}
+	m.selected().Draft = true
+	press(m, "g", "s")
+	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Mark it ready for review") {
+		t.Fatal("not asked to mark it ready")
+	}
+	press(m, "y")
+	if s.last(s.called) != "github_ready acme/api 4127" {
+		t.Fatalf("called %q", s.last(s.called))
+	}
+	n := len(s.called)
+	for _, label := range []string{"#4120", "#4102"} { // someone else's, queued
+		pick(t, m, label)
+		press(m, "g", "s")
+		if m.confirm != nil || len(s.called) != n {
+			t.Errorf("%s: asked, or called %q", label, s.called[n:])
+		}
+	}
+}

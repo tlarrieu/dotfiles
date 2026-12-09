@@ -719,7 +719,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	// its status, gp its priority, ga its assignee, gl its labels, gm its
 	// project (see spaces.go); on a Sentry issue, ga its assignee, gs its
 	// status (see sentry.go); on a pull request, ga its reviewers
-	// (reviewers.go); anywhere, gP the projects pinned (pins.go). Another: nothing
+	// (reviewers.go), gs a draft or not (draft.go); anywhere, gP the projects pinned (pins.go). Another: nothing
 	// z, then a second key: zz the cursor's line centered (as vim's)
 	// y, then a second key: yy the row's page copied (o opens it)
 	if m.chord == "y" {
@@ -755,6 +755,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			return m.setIssueStatus(r)
 		case prRow(r) && k == "a": // a pull request's: its reviewers (see reviewers.go)
 			return m.requestReviews(r)
+		case prRow(r) && k == "s": // a draft, or not (see draft.go)
+			return m.toggleDraft(r)
 		}
 		return nil
 	}
