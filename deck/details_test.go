@@ -41,6 +41,37 @@ func TestParseDetails(t *testing.T) {
 	}
 }
 
+// A reload changing a pull request's row (its CI failing since, say): its
+// details fetched again, the pane agreeing with its row; unchanged: not
+func TestDetailsFollowRow(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["github_pr_details"] = prDetails
+	delete(m.details, "pr:acme/api#4133")
+	pick(t, m, "#4133")
+	press(m, "tab", "2") // its Checks tab, fetched
+	reload := func(ci string) {
+		var rows []*board.Row
+		for _, r := range m.rows {
+			c := *r
+			if c.Number == 4133 && ci != "" {
+				c.CI = ci
+			}
+			rows = append(rows, &c)
+		}
+		_, cmd := m.Update(boardMsg{rows: rows, status: m.status})
+		drain(m, cmd)
+	}
+	n := strings.Count(strings.Join(s.called, "|"), "github_pr_details acme/api 4133")
+	reload("")
+	if got := strings.Count(strings.Join(s.called, "|"), "github_pr_details acme/api 4133"); got != n {
+		t.Fatalf("fetched again, its row unchanged: %q", s.called)
+	}
+	reload("FAILURE")
+	if got := strings.Count(strings.Join(s.called, "|"), "github_pr_details acme/api 4133"); got != n+1 {
+		t.Errorf("not fetched again, its row changed: %q", s.called)
+	}
+}
+
 // The tabs fetch a pull request's details as the pane opens on them, show
 // them, and fetch again on r
 func TestFetchDetails(t *testing.T) {

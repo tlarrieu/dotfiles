@@ -189,6 +189,12 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 		s := sig(r)
 		if old, ok := m.sigs[r.Key]; flash && old != s {
 			m.flash[r.Key] = m.now.Add(3 * time.Second)
+			// Its details, fetched before it changed (its CI failing since,
+			// say), fetched again: the pane agrees with its row (shown
+			// meanwhile, see fetched's stale)
+			if d := m.details[detailKey(r)]; ok && d != nil {
+				d.stale()
+			}
 			if !ok && r.Group == board.Review {
 				m.say("Review requested: %s %s", r.Label(), r.Title)
 			}
@@ -552,6 +558,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setRows(msg.rows, msg.status, true)
 		m.unspawned = m.readUnspawned()
 		m.pruneAcked()
+		return m, m.fetchDetails() // the one shown, its row changed (see setRows); the others prefetched
 	case palette: // the color scheme switched
 		msg.apply()
 		for _, log := range m.logs { // rendered in the old one
