@@ -1127,9 +1127,9 @@ func checksTab(d *detail, width int) []string {
 			own = append(own, c)
 		}
 	}
+	inner := max(width-4, 1) // within a card (see cardBox)
 	var out []string
-	if len(d.Reviewers) > 0 || d.ApprovalsRequired > 0 { // in a card, as a ticket's
-		inner := max(width-4, 1)
+	if len(d.Reviewers) > 0 || d.ApprovalsRequired > 0 {
 		var card []string
 		if d.ApprovalsRequired > 0 {
 			card = approvalLines(d.Approvals, d.ApprovalsRequired, inner)
@@ -1138,23 +1138,23 @@ func checksTab(d *detail, width int) []string {
 		}
 		card = append(card, reviewLines(d.Reviewers, inner)...)
 		out = cardBox(card, width)
-		if len(queue) == 0 {
-			out = append(out, bold.Render("Checks"))
-		}
 	}
-	if len(d.Checks) == 0 {
-		return append(out, dim.Render("No checks"))
-	}
+	// The checks in cards too: the merge group's first, the skipped told by
+	// the pull request's title
+	title := "Checks"
 	if len(queue) > 0 {
-		out = append(out, bold.Render("In the merge queue"))
-		out = append(out, checkLines(queue, width)...)
-		out = append(out, "", bold.Render("On the pull request"))
+		out = append(out, cardBox(append([]string{bold.Render("In the merge queue")}, checkLines(queue, inner)...), width)...)
+		title = "On the pull request"
 	}
-	out = append(out, checkLines(own, width)...)
+	head := bold.Render(title)
 	if skipped > 0 {
-		out = append(out, "", dim.Render(fmt.Sprintf("%d skipped", skipped)))
+		head += " " + dim.Render(fmt.Sprintf("%d skipped", skipped))
 	}
-	return out
+	lines := checkLines(own, inner)
+	if len(d.Checks) == 0 {
+		lines = []string{dim.Render("No checks")}
+	}
+	return append(out, cardBox(append([]string{head}, lines...), width)...)
 }
 
 // approvalLines: the approvals given out of those required, as GitHub's

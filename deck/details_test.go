@@ -151,9 +151,9 @@ func TestChecksOrder(t *testing.T) {
 		{Name: "optional-red", State: "FAILURE", Ignored: true},
 	}}
 	var got []string
-	for _, l := range checksTab(d, 80) {
-		if f := strings.Fields(l); len(f) > 1 {
-			got = append(got, f[1])
+	for _, l := range checksTab(d, 80)[2:] { // in their card, under its title
+		if f := strings.Fields(l); len(f) > 2 {
+			got = append(got, f[2]) // (its border, the check's glyph, its name)
 		}
 	}
 	want := "rspec optional-red lint security-scan green optional-green"
