@@ -335,7 +335,10 @@ func watch(dirs map[string]string, every time.Duration, everySources []string, r
 	var errs <-chan error
 	if err == nil {
 		for dir := range dirs {
-			_ = w.Add(dir) // missing: nothing to watch there yet
+			// Made if missing (the agents' one, until an agent first starts
+			// after login): else never watched, left to the clock
+			_ = os.MkdirAll(dir, 0o755)
+			_ = w.Add(dir)
 		}
 		events, errs = w.Events, w.Errors
 	}

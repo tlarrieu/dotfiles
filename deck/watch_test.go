@@ -35,6 +35,27 @@ func TestWatch(t *testing.T) {
 	}
 }
 
+// A directory missing as watching starts (the agents' one, before any agent
+// after login): watched all the same, once made
+func TestWatchMissingDir(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "agents")
+	reloads := make(chan string, 10)
+	go watch(map[string]string{dir: "agents"}, time.Hour, nil, func(s []string) { reloads <- strings.Join(s, " ") })
+	time.Sleep(100 * time.Millisecond)
+	_ = os.MkdirAll(dir, 0o755)
+	if err := os.WriteFile(filepath.Join(dir, "session"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-reloads:
+		if got != "agents" {
+			t.Errorf("reloaded %q, want agents", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no reload")
+	}
+}
+
 // Changes on and on (an agent at work): a reload all the same, settleMost
 // after the first at most
 func TestWatchSettlesAtMost(t *testing.T) {
