@@ -503,22 +503,34 @@ const wheelRest = 150 * time.Millisecond
 type wheelRestMsg int
 
 // wheel: the mouse's wheel, on the pane under it: over the details, them
-// scrolled (wheelLines a notch); over the list, the cursor a row on, as j,
-// k (nothing while a dialog or the help is up). Whether it did
+// scrolled (wheelLines a notch), shift held (or sideways) their tabs
+// stepped through; over the list, the cursor a row on, as j, k (nothing
+// while a dialog or the help is up). Whether it did
 func (m *model) wheel(msg tea.MouseMsg) bool {
 	listW, detailW := m.panes()
 	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
 		msg.Y < 2 || msg.Y >= 2+m.listHeight() {
 		return false
 	}
-	dir := 0
+	dir, tabs := 0, msg.Shift // (shift held: its tabs, see below)
 	switch msg.Button {
 	case tea.MouseButtonWheelDown:
 		dir = 1
 	case tea.MouseButtonWheelUp:
 		dir = -1
+	case tea.MouseButtonWheelRight: // (sideways: as shift, some terminals' shift+wheel)
+		dir, tabs = 1, true
+	case tea.MouseButtonWheelLeft:
+		dir, tabs = -1, true
 	default:
 		return false
+	}
+	if tabs { // over the details: the next tab, the previous one (as ctrl+n, ctrl+p)
+		if detailW == 0 || msg.X < listW {
+			return false
+		}
+		m.stepTab(dir)
+		return true
 	}
 	if detailW == 0 || msg.X < listW {
 		m.move(m.cursor + dir)

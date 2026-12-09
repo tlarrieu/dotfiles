@@ -406,3 +406,33 @@ func TestDoneLineInSight(t *testing.T) {
 		t.Errorf("offset %d:\n%s", m.offset, strings.Join(lines, "\n"))
 	}
 }
+
+// Shift+wheel (or sideways) over the details: the next tab, the previous
+// one; over the list: nothing
+func TestShiftWheelTabs(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	pickKey(t, m, "pr:acme/api#4127")
+	m.setTab(tabChecks)
+	wheel := func(x int, b tea.MouseButton, shift bool) {
+		m.Update(tea.MouseMsg{X: x, Y: 5, Button: b, Shift: shift, Action: tea.MouseActionPress})
+	}
+	from := m.cursor
+	wheel(100, tea.MouseButtonWheelDown, true)
+	if m.shownTab() != tabDiscussion {
+		t.Errorf("shift+down: tab %d", m.shownTab())
+	}
+	wheel(100, tea.MouseButtonWheelRight, false)
+	if m.shownTab() != tabDescription {
+		t.Errorf("right: tab %d", m.shownTab())
+	}
+	wheel(100, tea.MouseButtonWheelUp, true)
+	wheel(100, tea.MouseButtonWheelLeft, false)
+	if m.shownTab() != tabChecks {
+		t.Errorf("shift+up, left: tab %d", m.shownTab())
+	}
+	wheel(10, tea.MouseButtonWheelDown, true)
+	if m.shownTab() != tabChecks || m.cursor != from {
+		t.Errorf("over the list: tab %d, cursor %d", m.shownTab(), m.cursor)
+	}
+}
