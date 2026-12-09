@@ -19,10 +19,13 @@ import (
 
 // What the detail tabs show beyond the row
 type detail struct {
-	Checks     []check
-	Threads    []thread
-	Files      []file
-	FilesTotal int // all its changed files (Files: 100 at most)
+	Checks    []check
+	Reviewers []reviewer // atop the Checks tab
+	// The approvals its base branch requires (0: none), those given
+	ApprovalsRequired, Approvals int
+	Threads                      []thread
+	Files                        []file
+	FilesTotal                   int // all its changed files (Files: 100 at most)
 
 	fetched
 }
@@ -75,6 +78,111 @@ type check struct {
 	Queue       bool // its merge group's (in the merge queue), not the pull request's
 	URL         string
 	Log         []logLine // why it failed (see checklog.go)
+}
+
+// reviewer: a team or a person asked for a review, or who reviewed (State:
+// REQUESTED, APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED)
+type reviewer struct {
+	Name      string
+	Team, Bot bool
+	CodeOwner bool       // asked as a code owner (a team still asked: GitHub tells no more)
+	State     string     // a team's: its review's, REQUESTED while asked
+	Stale     bool       // a review of an older commit than the head
+	Again     bool       // asked again since its review
+	Members   []reviewer // a team's: those it auto-assigned, those who reviewed on its behalf
+}
+
+// rawRequest, rawReview: github_pr_details's reviewers, as it tells them
+type rawRequest struct {
+	Team, Name, Login string
+	Bot               bool
+	CodeOwner         bool `json:"code_owner"`
+	At                string
+}
+
+type rawReview struct {
+	Login, State string
+	Bot, Stale   bool
+	Teams        []struct{ Slug, Name string }
+}
+
+// reviewers: who reviews, as GitHub's sidebar shows them: the teams (code
+// owners first), each with the members reviewing for it (on its behalf,
+// else asked the same second as it, the one team still asked then: its
+// auto-assignment, GitHub telling no more), then the people on their own,
+// bots last
+func reviewers(requests []rawRequest, reviews []rawReview) []reviewer {
+	var teams []*reviewer
+	bySlug := map[string]*reviewer{}
+	team := func(slug, name string) *reviewer {
+		if t := bySlug[slug]; t != nil {
+			return t
+		}
+		t := &reviewer{Name: cmp.Or(name, slug), Team: true}
+		bySlug[slug] = t
+		teams = append(teams, t)
+		return t
+	}
+	askedAt := map[string][]string{} // the teams still asked, by when
+	for _, q := range requests {
+		if q.Team != "" {
+			t := team(q.Team, q.Name)
+			t.State, t.CodeOwner = "REQUESTED", q.CodeOwner
+			askedAt[q.At] = append(askedAt[q.At], q.Team)
+		}
+	}
+	asked, reviewed := map[string]bool{}, map[string]bool{} // people asked, people who reviewed
+	for _, q := range requests {
+		if q.Team == "" {
+			asked[q.Login] = true
+		}
+	}
+	var people []reviewer
+	for _, v := range reviews {
+		if v.State == "PENDING" { // a review not submitted yet
+			continue
+		}
+		reviewed[v.Login] = true
+		p := reviewer{Name: v.Login, Bot: v.Bot, State: v.State, Stale: v.Stale, Again: asked[v.Login]}
+		if len(v.Teams) == 0 {
+			people = append(people, p)
+		}
+		for _, on := range v.Teams {
+			t := team(on.Slug, on.Name)
+			if t.State == "" {
+				t.State = v.State
+			}
+			t.Members = append(t.Members, p)
+		}
+	}
+	for _, q := range requests {
+		if q.Team != "" || reviewed[q.Login] {
+			continue
+		}
+		p := reviewer{Name: q.Name, Bot: q.Bot, State: "REQUESTED", CodeOwner: q.CodeOwner}
+		if slugs := askedAt[q.At]; q.At != "" && len(slugs) == 1 {
+			t := bySlug[slugs[0]]
+			t.Members = append(t.Members, p)
+			continue
+		}
+		people = append(people, p)
+	}
+	var out []reviewer
+	for _, owner := range []bool{true, false} {
+		for _, t := range teams {
+			if t.CodeOwner == owner {
+				out = append(out, *t)
+			}
+		}
+	}
+	for _, bot := range []bool{false, true} {
+		for _, p := range people {
+			if p.Bot == bot {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
 }
 
 type thread struct {
@@ -245,12 +353,17 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 			Additions, Deletions int
 			Change               string
 		}
-		FilesTotal int `json:"files_total"`
+		FilesTotal        int `json:"files_total"`
+		Requests          []rawRequest
+		Reviews           []rawReview
+		ApprovalsRequired int `json:"approvals_required"`
+		Approvals         int
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
-	d := &detail{FilesTotal: raw.FilesTotal}
+	d := &detail{FilesTotal: raw.FilesTotal, Reviewers: reviewers(raw.Requests, raw.Reviews),
+		ApprovalsRequired: raw.ApprovalsRequired, Approvals: raw.Approvals}
 	queue := len(raw.QueueChecks)
 	for i, c := range append(raw.QueueChecks, raw.Checks...) {
 		ch := check{Name: c.Name, State: c.State, Ignored: c.Ignored, URL: c.URL, Queue: i < queue}

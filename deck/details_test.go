@@ -199,3 +199,90 @@ func TestQueueChecks(t *testing.T) {
 		t.Errorf("all passing: count %d, want the pull request's 2", n)
 	}
 }
+
+// A pull request's reviewers, as github_pr_details tells them (a real
+// one's, renamed)
+const prReviewers = `{"checks": [{"name": "lint", "state": "SUCCESS", "ignored": false}],
+ "approvals_required": 2, "approvals": 1,
+ "requests": [
+  {"at": "2026-12-08T15:22:58Z", "bot": false, "code_owner": true, "login": null, "name": "Accounting", "team": "accounting"},
+  {"at": "2026-12-08T15:22:58Z", "bot": false, "code_owner": false, "login": "steven", "name": "steven", "team": null},
+  {"at": "2026-12-08T15:23:05Z", "bot": false, "code_owner": false, "login": null, "name": "Back-End only", "team": "back-end"},
+  {"at": "2026-12-08T15:23:05Z", "bot": false, "code_owner": false, "login": "yin", "name": "yin", "team": null},
+  {"at": "2026-12-09T08:35:03Z", "bot": false, "code_owner": false, "login": "ioana", "name": "ioana", "team": null},
+  {"at": "2026-12-09T09:00:00Z", "bot": false, "code_owner": false, "login": "carol", "name": "carol", "team": null}],
+ "reviews": [
+  {"bot": true, "login": "review-bot", "stale": true, "state": "COMMENTED", "teams": []},
+  {"bot": false, "login": "jc", "stale": true, "state": "APPROVED", "teams": [{"name": "Meta approvers", "slug": "meta"}]},
+  {"bot": false, "login": "carol", "stale": false, "state": "CHANGES_REQUESTED", "teams": []},
+  {"bot": false, "login": "dave", "stale": false, "state": "PENDING", "teams": []}]}`
+
+// Teams first (code owners first), each with its members: those reviewing
+// on its behalf, those asked the same second as it (its auto-assignment);
+// then people, bots last. Asked again since a review: told so, not twice.
+// Not submitted yet: none
+func TestReviewers(t *testing.T) {
+	d, err := parseDetails([]byte(prReviewers), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	var walk func(rs []reviewer, in string)
+	walk = func(rs []reviewer, in string) {
+		for _, r := range rs {
+			s := in + r.Name + ":" + r.State
+			if r.CodeOwner {
+				s += ",owner"
+			}
+			if r.Stale {
+				s += ",stale"
+			}
+			if r.Again {
+				s += ",again"
+			}
+			got = append(got, s)
+			walk(r.Members, in+"  ")
+		}
+	}
+	walk(d.Reviewers, "")
+	want := []string{
+		"Accounting:REQUESTED,owner", "  steven:REQUESTED",
+		"Back-End only:REQUESTED", "  yin:REQUESTED",
+		"Meta approvers:APPROVED", "  jc:APPROVED,stale",
+		"carol:CHANGES_REQUESTED,again", "ioana:REQUESTED", "review-bot:COMMENTED,stale",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("reviewers:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// Atop the checks, in a card: a team's members under it; full width
+	lines := checksTab(d, 70)
+	text := strings.Join(lines, "\n")
+	for _, want := range []string{"Approvals", "└", "code owner", "older commit", "asked again", "review-bot (bot)", "Checks", "lint"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in:\n%s", want, text)
+		}
+	}
+	for _, l := range lines {
+		if n := w(l); n > 70 {
+			t.Errorf("%d wide: %q", n, l)
+		}
+	}
+	if !strings.Contains(lines[1], "Approvals 1 still required") || !strings.Contains(lines[4], "└") ||
+		!strings.Contains(lines[4], "steven") {
+		t.Errorf("approvals, then steven under Accounting:\n%s", text)
+	}
+}
+
+// The approvals' bar: one segment a required approval, as wide as the pane
+// (one bar when too narrow for gaps); all given, told so
+func TestApprovalBar(t *testing.T) {
+	for _, c := range []struct{ given, required, width int }{{1, 2, 70}, {0, 3, 40}, {3, 3, 41}, {1, 5, 6}, {2, 1, 10}} {
+		l := approvalLines(c.given, c.required, c.width)
+		if n := w(l[1]); n != c.width {
+			t.Errorf("%+v: bar %d wide", c, n)
+		}
+		if all := strings.Contains(l[0], "all given"); all != (c.given >= c.required) {
+			t.Errorf("%+v: %q", c, l[0])
+		}
+	}
+}

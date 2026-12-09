@@ -390,6 +390,17 @@ github_pr_details() {
         reviewThreads(first: 100) { nodes { isResolved isOutdated path line originalLine
           comments(first: 1) { totalCount nodes { author { login } body } } } }
         files(first: 100) { totalCount nodes { path additions deletions changeType } }
+        headRefOid
+        reviewRequests(first: 50) { nodes { asCodeOwner
+          requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { slug name } } } }
+        baseRef { rules(first: 50) { nodes { type parameters {
+          ... on PullRequestParameters { requiredApprovingReviewCount dismissStaleReviewsOnPush } } } } }
+        latestOpinionatedReviews(first: 50) { nodes { state commit { oid } } }
+        latestReviews(first: 50) { nodes { state author { __typename login } commit { oid }
+          onBehalfOf(first: 10) { nodes { slug name } } } }
+        requested: timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) { nodes {
+          ... on ReviewRequestedEvent { createdAt
+            requestedReviewer { ... on User { login } ... on Bot { login } ... on Team { slug } } } } }
       } }
     }' --jq "$github_ci_jq"'
     '"$github_ignored_checks"' as $ignored
@@ -416,5 +427,23 @@ github_pr_details() {
           author: .comments.nodes[0].author.login, body: .comments.nodes[0].body,
           replies: (.comments.totalCount - 1)}],
        files: [.files.nodes[] | {path, additions, deletions, change: .changeType}],
-       files_total: .files.totalCount}'
+       files_total: .files.totalCount,
+       # Its reviewers (see reviewers in deck, details.go): those asked, when
+       # last (a member a team auto-assigned: asked the same second), and
+       # the reviews, on its head commit or an older one
+       requests: ((reduce .requested.nodes[] as $e ({};
+           .[$e.requestedReviewer.slug // $e.requestedReviewer.login // ""] = $e.createdAt)) as $asked
+         | [.reviewRequests.nodes[] | .requestedReviewer as $r | select($r.__typename != null) | {
+             team: $r.slug, name: ($r.name // $r.login), login: $r.login, bot: ($r.__typename == "Bot"),
+             code_owner: .asCodeOwner, at: $asked[$r.slug // $r.login]}]),
+       reviews: (.headRefOid as $head | [.latestReviews.nodes[] | select(.author != null) | {
+         login: .author.login, bot: (.author.__typename == "Bot"), state,
+         stale: (.commit.oid != $head), teams: [.onBehalfOf.nodes[] | {slug, name}]}])}
+     # The approvals its base branch requires (its strictest rule), and
+     # those given (those on an older commit too, unless pushes dismiss them)
+     + (.headRefOid as $head | [.baseRef.rules.nodes[]? | select(.type == "PULL_REQUEST") | .parameters] as $rules
+         | {approvals_required: ([$rules[].requiredApprovingReviewCount] | max // 0),
+            approvals: (any($rules[]; .dismissStaleReviewsOnPush) as $dismiss
+              | [.latestOpinionatedReviews.nodes[] | select(.state == "APPROVED" and (($dismiss | not) or .commit.oid == $head))]
+              | length)})'
 }

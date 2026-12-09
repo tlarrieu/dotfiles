@@ -241,7 +241,11 @@ func (m *model) paneBody(tabs, content []string, agent bool, width, height int) 
 	for i := range content {
 		content[i] = clip.Render(content[i])
 	}
-	return strings.Join(tabs, "  ") + "\n\n" + strings.Join(content, "\n")
+	gap := "\n\n"
+	if len(content) > 0 && strings.HasPrefix(ansi.Strip(content[0]), "╭") { // a card: its border gap enough
+		gap = "\n"
+	}
+	return strings.Join(tabs, "  ") + gap + strings.Join(content, "\n")
 }
 
 // viewBottom: the filter, as it's typed or kept (see filterPill), then
@@ -1124,6 +1128,23 @@ func checksTab(d *detail, width int) []string {
 		}
 	}
 	var out []string
+	if len(d.Reviewers) > 0 || d.ApprovalsRequired > 0 { // in a card, as a ticket's
+		inner := max(width-4, 1)
+		var card []string
+		if d.ApprovalsRequired > 0 {
+			card = approvalLines(d.Approvals, d.ApprovalsRequired, inner)
+		} else {
+			card = []string{bold.Render("Reviews")}
+		}
+		card = append(card, reviewLines(d.Reviewers, inner)...)
+		out = cardBox(card, width)
+		if len(queue) == 0 {
+			out = append(out, bold.Render("Checks"))
+		}
+	}
+	if len(d.Checks) == 0 {
+		return append(out, dim.Render("No checks"))
+	}
 	if len(queue) > 0 {
 		out = append(out, bold.Render("In the merge queue"))
 		out = append(out, checkLines(queue, width)...)
@@ -1133,8 +1154,90 @@ func checksTab(d *detail, width int) []string {
 	if skipped > 0 {
 		out = append(out, "", dim.Render(fmt.Sprintf("%d skipped", skipped)))
 	}
-	if len(d.Checks) == 0 {
-		out = []string{dim.Render("No checks")}
+	return out
+}
+
+// approvalLines: the approvals given out of those required, as GitHub's
+// merge box tells them: how many still required, a bar of one segment each
+func approvalLines(given, required, width int) []string {
+	left := max(required-given, 0)
+	note := green.Render("all given")
+	if left > 0 {
+		note = dim.Render(fmt.Sprintf("%d still required", left))
+	}
+	gaps := required - 1
+	if width-gaps < required { // too narrow for gaps: one bar
+		gaps = 0
+	}
+	var bar strings.Builder
+	for i := range required {
+		seg := (width-gaps)*(i+1)/required - (width-gaps)*i/required
+		style := dim
+		if i < given {
+			style = green
+		}
+		bar.WriteString(style.Render(strings.Repeat("━", seg)))
+		if gaps > 0 && i < required-1 {
+			bar.WriteString(" ")
+		}
+	}
+	return []string{bold.Render("Approvals") + " " + note, bar.String()}
+}
+
+// reviewFaces: a reviewer's state, as reviewLines shows it
+var reviewFaces = map[string]face{
+	"REQUESTED":         {gReviewRequired, yellow, "requested"},
+	"APPROVED":          faces["APPROVED"],
+	"CHANGES_REQUESTED": faces["CHANGES_REQUESTED"],
+	"COMMENTED":         {gComment, dim, "commented"},
+	"DISMISSED":         {gComment, dim, "dismissed"},
+}
+
+// reviewLines: the reviewers (see reviewers), a team's members under it:
+// their state, what qualifies it (a code owner, an older commit's, asked
+// again)
+func reviewLines(rs []reviewer, width int) []string {
+	var out []string
+	var line func(r reviewer, member bool)
+	line = func(r reviewer, member bool) {
+		f, ok := reviewFaces[r.State]
+		if !ok {
+			f = face{gReviewRequired, dim, strings.ToLower(r.State)}
+		}
+		notes := []string{f.style.Render(f.word)}
+		if r.CodeOwner {
+			notes = append(notes, plain().Render("code owner"))
+		}
+		if r.Stale {
+			notes = append(notes, dim.Render("older commit"))
+		}
+		if r.Again {
+			notes = append(notes, yellow.Render("asked again"))
+		}
+		right := strings.Join(notes, dim.Render(" · "))
+		lead, name := "", r.Name
+		if member {
+			lead = dim.Render("  └ ")
+		}
+		if r.Bot {
+			name += " (bot)"
+		}
+		style := plain()
+		if r.Team {
+			style = bold
+		}
+		if r.State != "REQUESTED" && r.State != "CHANGES_REQUESTED" && r.Stale || r.Bot {
+			style = dim
+		}
+		room := width - w(right) - w(lead) - 4
+		out = append(out, lead+f.style.Render(f.glyph+" ")+" "+
+			pad(style.Render(cut(name, max(room, 1))), room+1)+right)
+		for _, m := range r.Members {
+			line(m, true)
+		}
+	}
+	for _, r := range rs {
+		line(r, false)
 	}
 	return out
 }

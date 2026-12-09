@@ -127,7 +127,14 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	}
 	details := map[string]*detail{
 		"pr:acme/api#4127": {
-			Checks: checks("SUCCESS", "SUCCESS", "FAILURE", "SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
+			Checks:            checks("SUCCESS", "SUCCESS", "FAILURE", "SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
+			ApprovalsRequired: 2, Approvals: 1,
+			Reviewers: []reviewer{
+				{Name: "Invoicing", Team: true, CodeOwner: true, State: "REQUESTED", Members: []reviewer{{Name: "dave", State: "REQUESTED"}}},
+				{Name: "Platform", Team: true, State: "APPROVED", Members: []reviewer{{Name: "erin", State: "APPROVED", Stale: true}}},
+				{Name: "bob", State: "CHANGES_REQUESTED", Again: true},
+				{Name: "review-bot", Bot: true, State: "COMMENTED"},
+			},
 			Threads: []thread{
 				{Path: "app/models/money.rb", Line: 31, Author: "bob", Body: "Shouldn't this live in the **currency**, not `Money`? Yen has [no minor unit](https://en.wikipedia.org/wiki/ISO_4217).\n\n```suggestion\n    currency.round(amount)\n```", Replies: 1, Resolved: false},
 				{Path: "db/migrate/20261201_backfill.rb", Line: 12, Author: "carol", Body: "Batch this, 2k rows at once locks the table.", Replies: 2, Resolved: true},
