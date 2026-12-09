@@ -562,8 +562,9 @@ func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 	return nil
 }
 
-// click: a left click, on the list: the cursor on the row there; on a tab
-// of the details': that tab (nothing while a dialog or the help is up).
+// click: a left click, on the list: the cursor on the row there, its
+// details shown; on a tab of the details': that tab (nothing while a
+// dialog or the help is up).
 // Whether it did
 func (m *model) click(msg tea.MouseMsg) bool {
 	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
@@ -589,6 +590,7 @@ func (m *model) click(msg tea.MouseMsg) bool {
 			return false
 		}
 		m.move(m.shownRows[line])
+		m.detailOpen = true // (its details: what it was clicked for)
 		return true
 	}
 	x := msg.X - listW - 2 // (the pane's rule, a cell of padding)

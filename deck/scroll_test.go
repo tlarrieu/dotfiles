@@ -246,9 +246,11 @@ func TestClick(t *testing.T) {
 			want = i
 		}
 	}
+	m.detailOpen = false
+	m.View()
 	click(10, 2+m.rowLines[want]-m.offset)
-	if m.cursor != want {
-		t.Errorf("a row: cursor %d, want %d", m.cursor, want)
+	if m.cursor != want || !m.detailOpen {
+		t.Errorf("a row: cursor %d, want %d, details shown %v", m.cursor, want, m.detailOpen)
 	}
 	click(10, 2) // (Inbox's header, or one pinned)
 	if m.cursor != want {
