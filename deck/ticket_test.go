@@ -55,7 +55,7 @@ func TestTicketTab(t *testing.T) {
 		t.Errorf("not its description in its card:\n%s", pane)
 	}
 	// Its thread: a card, its reply under a rule
-	if talk := ansi.Strip(strings.Join(ticketTalk(m.tickets["INV-31"], 70, m.now, ""), "\n")); strings.Count(talk, "╭") != 1 ||
+	if talk := ansi.Strip(strings.Join(ticketTalk(m.tickets["INV-31"], 70, m.now, "", time.Time{}), "\n")); strings.Count(talk, "╭") != 1 ||
 		strings.Index(talk, "╭") > strings.Index(talk, "Carol") || strings.Count(talk, "├") != 1 ||
 		strings.Index(talk, "├") > strings.Index(talk, "Dave") || strings.Index(talk, "├") < strings.Index(talk, "Two customers") {
 		t.Errorf("not its thread, a card:\n%s", talk)
@@ -292,7 +292,7 @@ func TestTicketThreads(t *testing.T) {
 	add("b", "", "second thread", false)
 	add("c", "a", "reply to the first", false)
 	add("d", "gone", "reply to one not fetched", false)
-	talk := ansi.Strip(strings.Join(ticketTalk(d, 70, m.now, ""), "\n"))
+	talk := ansi.Strip(strings.Join(ticketTalk(d, 70, m.now, "", time.Time{}), "\n"))
 	cards := strings.Split(talk, "╭")[1:]
 	if len(cards) != 3 || !strings.Contains(cards[0], "resolved") || !strings.Contains(cards[0], "reply to the first") ||
 		strings.Contains(cards[1], "resolved") || !strings.Contains(cards[2], "not fetched") {

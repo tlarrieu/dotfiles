@@ -111,7 +111,9 @@ func (m *model) View() string {
 	}
 	// What's there on top, where the data stands (and the filter) at the
 	// bottom
-	return placeCursor(lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom()))
+	frame, spots := notePics(lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom()))
+	m.picSpots = spots
+	return placeCursor(frame)
 }
 
 // viewTop: the name, what needs me, the agents at work (the sections
@@ -136,8 +138,11 @@ func (m *model) viewTop() string {
 		line += dim.Render(" › ") + accent.Render(v.name)
 	}
 	line += sep
+	m.todoSpot = [2]int{}
 	if todo > 0 {
-		line += yellow.Render(fmt.Sprintf("%d need you", todo))
+		what := yellow.Render(fmt.Sprintf("%d need you", todo))
+		m.todoSpot = [2]int{w(line), w(line) + w(what)} // (a click: the next, see click)
+		line += what
 	} else {
 		line += dim.Render("nothing needs you")
 	}
@@ -378,8 +383,10 @@ var keyGroups = []struct {
 	keys [][2]string
 }{
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
+		{"þ/ß", "next, previous needing you"},
 		{"é", "filter the rows"}}},
-	{"Views", [][2]string{{"space", "toggle the agents view"}, {"p", "toggle the projects view"}}},
+	{"Views", [][2]string{{"space", "toggle the agents view"}, {"p", "toggle the projects view"},
+		{"h", "show, hide what's done"}}},
 	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}},
 	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
@@ -629,7 +636,13 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// The indicators (auto-merge, queue, comments, threads, local work, the
 	// agent) right-aligned, then the time, last: in a column of its own at
 	// the far right
-	right := "  " + padLeft(indicators(r, fade, m.eggFor(r)), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time) + " "
+	// Its last cell: a dot, its activity new since I last looked (see
+	// seen.go)
+	dot := " "
+	if m.unseen(r) {
+		dot = accent.Render(gUnseen)
+	}
+	right := "  " + padLeft(indicators(r, fade, m.eggFor(r)), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time) + dot
 	titleW := max(width-w(left)-w(right)-1, 8)
 	// In its agent's color, as its face (an idle one's, dimmed: no color);
 	// red, as its egg, for one not started
@@ -935,6 +948,7 @@ func (m *model) viewList(width int) string {
 	// The cursor's row's top: its section's header's first line, the row
 	// heading its section (see blockTop), else its own
 	cursorTop, blockTop := 0, -1
+	cursorEnd := -1 // its bottom, past its line: its section's done line (see below)
 	m.rowLines = m.rowLines[:0]
 	var headers []int      // the lines the sections' headers are on
 	rowOf := map[int]int{} // the row each line of a row's is of (see clicked)
@@ -953,7 +967,8 @@ func (m *model) viewList(width int) string {
 				}
 			}
 		}
-		if n == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // (a space: shown empty too, unfiltered)
+		done := m.hiddenDone[sec.key]                                                  // (its closed tickets hidden: said so, under its rows)
+		if n == 0 && done == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // (a space: shown empty too, unfiltered)
 			continue
 		}
 		if len(lines) > 0 {
@@ -999,6 +1014,13 @@ func (m *model) viewList(width int) string {
 				}
 			}
 		}
+		if done > 0 {
+			if cursorLine == len(lines)-1 { // (the cursor on its last row: in sight with it)
+				cursorEnd = len(lines)
+			}
+			lines = append(lines, dim.Render(fmt.Sprintf("  %d done · h to show", done)))
+			rowOf[len(lines)-1] = doneLine
+		}
 	}
 	switch {
 	case len(m.visible) > 0:
@@ -1017,8 +1039,8 @@ func (m *model) viewList(width int) string {
 	if top := min(cursorTop, cursorLine-2); top < m.offset {
 		m.offset = max(top, 0)
 	}
-	if cursorLine >= m.offset+h {
-		m.offset = cursorLine - h + 1
+	if cursorEnd = max(cursorEnd, cursorLine); cursorEnd >= m.offset+h {
+		m.offset = cursorEnd - h + 1
 	}
 	m.offset = min(m.offset, max(len(lines)-h, 0))
 	// The next header a line or two down: the list snapped up to it,
@@ -1039,7 +1061,8 @@ func (m *model) viewList(width int) string {
 	if sticky >= 0 {
 		lines[0] = stuck
 	}
-	// The rows on screen, by line (see click), but under a header pinned
+	// The rows on screen, by line (see click; doneLine: a section's closed
+	// tickets hidden), but under a header pinned
 	m.shownRows = make([]int, len(lines))
 	for i := range lines {
 		m.shownRows[i] = -1
@@ -1056,6 +1079,10 @@ func (m *model) viewList(width int) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// doneLine: in shownRows, a section's line saying its closed tickets
+// hidden (a click: shown, as h)
+const doneLine = -2
 
 // stickyHeader: the line of the header to pin over the list's top, its
 // section scrolled past it (-1: none): the last one above offset, while
@@ -1150,7 +1177,7 @@ func (m *model) viewDetail(width int) string {
 	case tab == tabChecks:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return checksTab(d, inner) })
 	case tab == tabDiscussion:
-		content = m.tabLines(r.Key, tab, inner, func() []string { return discussionTab(d, inner, m.now) })
+		content = m.tabLines(r.Key, tab, inner, func() []string { return discussionTab(d, inner, m.now, m.lookSince) })
 	}
 	return box.Render(m.paneBody(tabs, content, tab == tabAgent, inner, h))
 }

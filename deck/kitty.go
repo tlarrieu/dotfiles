@@ -14,11 +14,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/sys/unix"
 )
 
@@ -27,8 +29,9 @@ import (
 // its link was. Kitty is given the image's file, a
 // virtual placement of it (U=1), then the frame holds Unicode placeholders
 // (U+10EEEE, its row and column in diacritics, its id in their color):
-// text, as the frame's other cells, scrolled and clipped with them, a
-// link to the image (its link, dropped).
+// text, as the frame's other cells, scrolled and clipped with them; a
+// click on it opens it (see picMark; not a hyperlink: kitty would
+// underline it all, hovered).
 // Elsewhere than in kitty, an image stays a link
 
 // pic: an image fetched, by its URL (its query left out: Linear signs
@@ -249,4 +252,46 @@ func flushGraphics(out io.Writer, leaving bool) {
 		_, _ = io.WriteString(out, c)
 	}
 	graphics.pending = nil
+}
+
+// picMark: zero cells wide (an APC nothing reads, as cursorMark), before an
+// image's line: its link, its width; the frame drawn, where it is noted,
+// the mark dropped (see notePics)
+func picMark(url string, width int) string {
+	return fmt.Sprintf("\x1b_deck-pic;%d;%s\x1b\\", width, url)
+}
+
+// picSpot: an image's line on screen, its columns (from x, to before end)
+type picSpot struct {
+	y, x, end int
+	url       string
+}
+
+// notePics: the frame without its images' marks (see picMark), where
+// they were
+func notePics(frame string) (string, []picSpot) {
+	if !strings.Contains(frame, "\x1b_deck-pic;") {
+		return frame, nil
+	}
+	var spots []picSpot
+	lines := strings.Split(frame, "\n")
+	for y, l := range lines {
+		for {
+			i := strings.Index(l, "\x1b_deck-pic;")
+			if i < 0 {
+				break
+			}
+			end := strings.Index(l[i:], "\x1b\\")
+			if end < 0 {
+				break
+			}
+			width, url, _ := strings.Cut(l[i+len("\x1b_deck-pic;"):i+end], ";")
+			n, _ := strconv.Atoi(width)
+			x := ansi.StringWidth(l[:i])
+			spots = append(spots, picSpot{y, x, x + n, url})
+			l = l[:i] + l[i+end+2:]
+		}
+		lines[y] = l
+	}
+	return strings.Join(lines, "\n"), spots
 }

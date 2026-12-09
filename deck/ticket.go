@@ -126,7 +126,7 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 	}
 	return m.pane(r, []paneTab{
 		{tabChecks, "Ticket", lines(tabChecks, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) })},
-		{tabDiscussion, talk, lines(tabDiscussion, func() []string { return ticketTalk(d, width, m.now, m.spin.View()) })},
+		{tabDiscussion, talk, lines(tabDiscussion, func() []string { return ticketTalk(d, width, m.now, m.spin.View(), m.lookSince) })},
 	}, width, height)
 }
 
@@ -316,7 +316,7 @@ func ticketState(d *ticketDetail, width int, spin string) []string {
 // a card: its comments in full (see saidLines), a rule between them; a
 // resolved one, said on its head. A reply its thread's start not fetched
 // (see linear_issue's limit): a card of its own. With none, so
-func ticketTalk(d *ticketDetail, width int, now time.Time, spin string) []string {
+func ticketTalk(d *ticketDetail, width int, now time.Time, spin string, seen time.Time) []string {
 	if out := ticketState(d, width, spin); out != nil {
 		return out
 	}
@@ -334,8 +334,10 @@ func ticketTalk(d *ticketDetail, width int, now time.Time, spin string) []string
 			replies[c.ParentID] = append(replies[c.ParentID], c)
 		}
 	}
-	told := func(c ticketComment) []string {
-		return saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, inner, now, math.MaxInt)
+	told := func(c ticketComment) []string { // (said since my previous look: marked new)
+		lines := saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, inner, now, math.MaxInt)
+		lines[0] = cut(lines[0]+newSince(c.CreatedAt, seen), inner)
+		return lines
 	}
 	var out []string
 	for _, c := range d.Comments {

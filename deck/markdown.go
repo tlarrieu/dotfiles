@@ -148,11 +148,11 @@ func mdBlocks(lines []string, width int, base lipgloss.Style) []string {
 			first := indent + dim.Inherit(base).Render(marker)
 			out = append(out, mdWrap(mdInline(text, base), width, first, strings.Repeat(" ", w(first)))...)
 		case mdImageLine(t) != nil && picLines(linkURL(mdImageLine(t)[1]), width) != nil:
-			// An image alone on its line, shown (in kitty, see picLines), a
-			// link to itself (shift+click, as a link's text)
+			// An image alone on its line, shown (in kitty, see picLines),
+			// opened by a click (see picMark)
 			url := linkURL(mdImageLine(t)[1])
 			for _, l := range picLines(url, width) {
-				out = append(out, hyperlink(l, url))
+				out = append(out, picMark(url, w(l))+l)
 			}
 		default:
 			// A line of a paragraph: its indent kept (a list item's

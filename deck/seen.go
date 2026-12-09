@@ -1,0 +1,156 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"deck/board"
+)
+
+// What's new since I last looked: a row's activity (see rowActivity) told
+// apart from what it was when I last looked at it (selected, the details
+// shown), its dot at the row's end until I do; in its Discussion tab, what
+// was said since my previous look, marked new. A row first seen: seen
+// then (what came before it, not new). Kept across runs (see seenFile)
+
+// seenMark: when I last looked at a row, its activity then
+type seenMark struct {
+	at  time.Time
+	sig string
+}
+
+// seenKeep: how long a row's mark is kept, not looked at again (it gone:
+// merged, closed)
+const seenKeep = 30 * 24 * time.Hour
+
+// rowActivity: what tells a row's new activity apart: a pull request's
+// comments and threads counted, a ticket's last update ("": none told, a
+// Sentry issue's, local work's)
+func rowActivity(r *board.Row) string {
+	switch {
+	case r.Ticket != nil:
+		return strconv.FormatInt(r.Since.Unix(), 10)
+	case prRow(r):
+		return fmt.Sprintf("%d/%d", r.Threads, r.Comments)
+	}
+	return ""
+}
+
+// unseen: r's activity new since I last looked at it (not while I do)
+func (m *model) unseen(r *board.Row) bool {
+	e, ok := m.seen[r.Key]
+	return ok && r.Key != m.looking && e.sig != rowActivity(r)
+}
+
+// seedSeen: the rows not seen yet, seen now (as they are)
+func (m *model) seedSeen() {
+	added := false
+	for _, r := range m.rows {
+		if _, ok := m.seen[r.Key]; !ok {
+			if sig := rowActivity(r); sig != "" {
+				m.seen[r.Key] = seenMark{m.now, sig}
+				added = true
+			}
+		}
+	}
+	if added {
+		m.saveSeen()
+	}
+}
+
+// look: after each message, the row I look at (selected, the details
+// shown) seen: when I last did kept for its tab (lookSince), its mark now;
+// while I look, its activity as it comes
+func (m *model) look() {
+	cur := ""
+	r := m.selected()
+	if r != nil && m.detailOpen && !m.help && rowActivity(r) != "" {
+		cur = r.Key
+	}
+	if cur == "" {
+		m.looking = ""
+		return
+	}
+	e, ok := m.seen[cur]
+	if cur != m.looking {
+		m.looking, m.lookSince = cur, e.at
+		m.seen[cur] = seenMark{m.now, rowActivity(r)}
+		m.saveSeen()
+		return
+	}
+	if sig := rowActivity(r); !ok || e.sig != sig {
+		m.seen[cur] = seenMark{e.at, sig}
+		m.saveSeen()
+	}
+}
+
+// newSince: said after since (my previous look at its row; zero: none),
+// a mark after its head
+func newSince(at, since time.Time) string {
+	if since.IsZero() || !at.After(since) {
+		return ""
+	}
+	return accent.Render(" · new")
+}
+
+// seenFile: where the marks are kept, a line each: its row's key, when, its
+// activity, tab apart
+func seenFile() string {
+	state := os.Getenv("XDG_STATE_HOME")
+	if state == "" {
+		home, _ := os.UserHomeDir()
+		state = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(state, "deck", "seen")
+}
+
+// loadSeen: the marks kept (none: none yet)
+func loadSeen(file string) map[string]seenMark {
+	out := map[string]seenMark{}
+	f, err := os.Open(file)
+	if err != nil {
+		return out
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		parts := strings.Split(sc.Text(), "\t")
+		if len(parts) != 3 {
+			continue
+		}
+		at, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		out[parts[0]] = seenMark{time.Unix(at, 0), parts[2]}
+	}
+	return out
+}
+
+// saveSeen: the marks kept (but those seenKeep old), when they're kept
+// (m.seenFile: "" in tests, a snapshot)
+func (m *model) saveSeen() {
+	if m.seenFile == "" {
+		return
+	}
+	var lines []string
+	for k, e := range m.seen {
+		if m.now.Sub(e.at) < seenKeep {
+			lines = append(lines, fmt.Sprintf("%s\t%d\t%s", k, e.at.Unix(), e.sig))
+		}
+	}
+	sort.Strings(lines)
+	if os.MkdirAll(filepath.Dir(m.seenFile), 0o700) != nil {
+		return
+	}
+	tmp := m.seenFile + ".tmp"
+	if os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600) == nil {
+		_ = os.Rename(tmp, m.seenFile)
+	}
+}

@@ -45,6 +45,11 @@ func main() {
 		m.unspawned = m.readUnspawned()
 		m.listsDir = listsDir()
 		m.ackedFile = ackedFile()
+		m.seenFile = seenFile() // (what was seen before: over what's seen first here)
+		for k, e := range loadSeen(m.seenFile) {
+			m.seen[k] = e
+		}
+		m.seedSeen()
 	}
 
 	switch {

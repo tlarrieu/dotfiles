@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -59,7 +60,7 @@ func TestPlaceholders(t *testing.T) {
 }
 
 // Markdown's image alone on its line: a link, asked for; fetched, its
-// placeholders, a link to it (its placement sent first); out of
+// placeholders, marked as its (its placement sent first); out of
 // kitty: a link, nothing asked
 func TestPicInMarkdown(t *testing.T) {
 	const md = "Before\n\n![shot.png](https://uploads.example.com/a?signature=x)\n\nAfter"
@@ -74,7 +75,7 @@ func TestPicInMarkdown(t *testing.T) {
 	clear(pics.wanted)
 	gotPic(picMsg{key: "https://uploads.example.com/a", file: "/tmp/x.png", w: 100, h: 40})
 	got := markdown(md, 40, plain())
-	link := func(l string) string { return hyperlink(l, "https://uploads.example.com/a?signature=x") }
+	link := func(l string) string { return picMark("https://uploads.example.com/a?signature=x", 10) + l }
 	if len(got) != 6 || got[2] != link(placeholders(1, 10, 2)[0]) || got[3] != link(placeholders(1, 10, 2)[1]) ||
 		strings.Contains(ansi.Strip(strings.Join(got, "")), "shot.png") {
 		t.Errorf("shown:\n%q", got)
@@ -92,7 +93,7 @@ func TestPicInMarkdown(t *testing.T) {
 	}
 	// Linear's node in a description, in its tags: shown
 	node := `<linear-image>{"type":"image","attrs":{"src":"https://uploads.example.com/a?signature=y","title":"CleanShot.png","width":100}}</linear-image>`
-	if got := markdown(node, 40, plain()); len(got) != 2 || got[0] != hyperlink(placeholders(1, 10, 2)[0], "https://uploads.example.com/a?signature=y") {
+	if got := markdown(node, 40, plain()); len(got) != 2 || got[0] != picMark("https://uploads.example.com/a?signature=y", 10)+placeholders(1, 10, 2)[0] {
 		t.Errorf("Linear's node:\n%q", got)
 	}
 	// Inline in a sentence: a link still
@@ -126,5 +127,37 @@ func TestFetchPic(t *testing.T) {
 	}
 	if msg := fetchPic("k", srv.URL+"/gone").(picMsg); !msg.err {
 		t.Errorf("401: %+v", msg)
+	}
+}
+
+// The frame drawn: its images' marks dropped, where they were noted; a
+// click there opens the image, elsewhere not
+func TestClickPic(t *testing.T) {
+	frame := "top\n  " + picMark("https://x.y/a.png", 3) + "\x1b[38;5;1mabc\x1b[39m  rest"
+	out, spots := notePics(frame)
+	if out != "top\n  \x1b[38;5;1mabc\x1b[39m  rest" || len(spots) != 1 || spots[0] != (picSpot{1, 2, 5, "https://x.y/a.png"}) {
+		t.Fatalf("%q, %+v", out, spots)
+	}
+	m, _ := demoModel(t)
+	var opened []string
+	m.act = func(_ []string, name string, args ...string) (<-chan struct{}, error) {
+		opened = append(opened, name+" "+strings.Join(args, " "))
+		return nil, nil
+	}
+	m.focus = func(string) bool { return false }
+	m.picSpots = spots
+	click := func(x, y int) tea.Cmd {
+		return m.clickPic(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	}
+	if cmd := click(5, 1); cmd != nil {
+		t.Error("past it: opened")
+	}
+	cmd := click(3, 1)
+	if cmd == nil {
+		t.Fatal("on it: not opened")
+	}
+	cmd()
+	if len(opened) != 1 || opened[0] != "browser-kiosk https://x.y/a.png" {
+		t.Errorf("opened %q", opened)
 	}
 }

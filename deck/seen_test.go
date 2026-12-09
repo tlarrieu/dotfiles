@@ -1,0 +1,61 @@
+package main
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// A row first seen: seen (no dot); its activity since (a comment, a
+// ticket's update): its dot, until I look at it (selected, the details
+// shown); what was said since my previous look, marked new there
+func TestSeen(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	m.detailOpen = false
+	at := pickKey(t, m, "linear:INV-31")
+	r := m.visible[at]
+	m.cursor = 0
+	row := func() string { return ansi.Strip(m.row(r, m.measure(), 160, false)) }
+	if strings.HasSuffix(row(), gUnseen) {
+		t.Fatalf("first seen, a dot: %q", row())
+	}
+	r.Since = m.now.Add(time.Minute) // (updated: a comment, say)
+	d := m.tickets["INV-31"]
+	c := d.Comments[0]
+	c.ID, c.ParentID, c.CreatedAt, c.Body = "c9", "", m.now.Add(time.Minute), "Any news?"
+	d.Comments = append(d.Comments, c)
+	if !strings.HasSuffix(row(), gUnseen) {
+		t.Fatalf("updated, no dot: %q", row())
+	}
+	m.now = m.now.Add(2 * time.Minute)
+	m.cursor = at
+	press(m, "tab") // looked at
+	if strings.HasSuffix(row(), gUnseen) {
+		t.Errorf("looked at, a dot: %q", row())
+	}
+	talk := ansi.Strip(strings.Join(ticketTalk(d, 70, m.now, "", m.lookSince), "\n"))
+	if strings.Count(talk, "· new") != 1 || !strings.Contains(talk[strings.Index(talk, "· new"):], "Any news?") {
+		t.Errorf("not the new one marked:\n%s", talk)
+	}
+	press(m, "j") // gone on: seen as it is
+	if strings.HasSuffix(row(), gUnseen) {
+		t.Errorf("left, a dot: %q", row())
+	}
+}
+
+// The marks kept across runs, those seenKeep old dropped
+func TestSeenKept(t *testing.T) {
+	m, _ := demoModel(t)
+	m.seenFile = filepath.Join(t.TempDir(), "deck", "seen")
+	m.seen = map[string]seenMark{"pr:a#1": {m.now.Truncate(time.Second), "1/2"}, "pr:old#1": {m.now.Add(-seenKeep - time.Hour), "0/0"}}
+	m.saveSeen()
+	got := loadSeen(m.seenFile)
+	if len(got) != 1 || got["pr:a#1"] != m.seen["pr:a#1"] {
+		t.Errorf("%v", got)
+	}
+}

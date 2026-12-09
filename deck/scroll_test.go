@@ -284,3 +284,123 @@ func TestUpdatedAgo(t *testing.T) {
 		}
 	}
 }
+
+// The wheel over the list: the row it rests on fetched, wheelRest on, not
+// each row it goes by
+func TestWheelFetchesAtRest(t *testing.T) {
+	m, s := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	delete(m.tickets, "INV-31")
+	at := pickKey(t, m, "linear:INV-31")
+	m.cursor = at - 1
+	press(m, "tab")
+	n := len(s.called)
+	_, rest := m.Update(tea.MouseMsg{X: 10, Y: 5, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	drain(m, rest) // (drain waits 100ms: not wheelRest)
+	if m.cursor != at || len(s.called) != n {
+		t.Fatalf("cursor %d (want %d), called %q", m.cursor, at, s.called[n:])
+	}
+	drain(m, func() tea.Msg { return wheelRestMsg(m.wheelSeq - 1) }) // (an earlier notch's)
+	if len(s.called) != n {
+		t.Errorf("an earlier notch: called %q", s.called[n:])
+	}
+	drain(m, func() tea.Msg { return wheelRestMsg(m.wheelSeq) })
+	if s.last(s.called) != "linear_issue INV-31" {
+		t.Errorf("at rest: called %q", s.called[n:])
+	}
+}
+
+// þ, ß: the next row needing me, the previous one, around the ends; a
+// click on "n need you": the next; on the rest of the top line: nothing
+func TestNextNeedsMe(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	var need []int
+	for i, r := range m.visible {
+		if r.NeedsMe {
+			need = append(need, i)
+		}
+	}
+	if len(need) < 2 {
+		t.Fatalf("the demo: %d rows needing me", len(need))
+	}
+	m.cursor = need[0]
+	press(m, "þ")
+	if m.cursor != need[1] {
+		t.Errorf("þ: %d, want %d", m.cursor, need[1])
+	}
+	press(m, "ß", "ß")
+	if m.cursor != need[len(need)-1] {
+		t.Errorf("ß twice: %d, want %d (around)", m.cursor, need[len(need)-1])
+	}
+	m.View()
+	click := func(x, y int) {
+		m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	}
+	click(m.todoSpot[0], 0)
+	if m.cursor != need[0] {
+		t.Errorf("a click on it: %d, want %d", m.cursor, need[0])
+	}
+	click(m.todoSpot[1]+5, 0)
+	click(0, 1)
+	if m.cursor != need[0] {
+		t.Errorf("a click past it: %d", m.cursor)
+	}
+}
+
+// Closed tickets: hidden, each section saying how many (a click there, or
+// h: shown); h again: hidden
+func TestHideDone(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	press(m, "p")
+	closed := 0
+	for _, r := range m.rows {
+		if r.Group == board.Projects && closedTicket(r) {
+			closed++
+		}
+	}
+	shown := func() (n int) {
+		for _, r := range m.visible {
+			if closedTicket(r) {
+				n++
+			}
+		}
+		return n
+	}
+	view := ansi.Strip(m.viewList(140))
+	if closed == 0 || shown() != 0 || !strings.Contains(view, "done · h to show") {
+		t.Fatalf("hidden: %d of %d shown:\n%s", shown(), closed, view)
+	}
+	press(m, "h")
+	if shown() != closed || strings.Contains(ansi.Strip(m.viewList(140)), "h to show") {
+		t.Errorf("h: %d of %d shown", shown(), closed)
+	}
+	press(m, "h")
+	lines := strings.Split(ansi.Strip(m.viewList(140)), "\n")
+	for y, l := range lines {
+		if strings.Contains(l, "h to show") {
+			m.Update(tea.MouseMsg{X: 4, Y: 2 + y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+			break
+		}
+	}
+	if shown() != closed {
+		t.Errorf("a click on its line: %d of %d shown", shown(), closed)
+	}
+}
+
+// The cursor on a section's last row, its done line under it: in sight too
+// (at the bottom, scrolled down to it)
+func TestDoneLineInSight(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 8}) // (5 lines)
+	press(m, "p")
+	m.cursor = 0
+	m.offset = 0
+	m.viewList(140)
+	press(m, "j", "j", "j") // E-invoicing's last row, its done line under it
+	lines := strings.Split(ansi.Strip(m.viewList(140)), "\n")
+	if !strings.Contains(lines[len(lines)-1], "done · h to show") || !strings.Contains(lines[len(lines)-2], "INV-35") {
+		t.Errorf("offset %d:\n%s", m.offset, strings.Join(lines, "\n"))
+	}
+}

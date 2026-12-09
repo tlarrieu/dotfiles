@@ -30,7 +30,9 @@ type card struct {
 	lines []string
 }
 
-func discussionTab(d *detail, width int, now time.Time) []string {
+// (seen: my previous look at its row, what came after it marked new, see
+// newSince)
+func discussionTab(d *detail, width int, now, seen time.Time) []string {
 	inner := max(width-4, 1) // (see cardBox)
 	byReview := map[string][]thread{}
 	for _, t := range d.Threads {
@@ -45,7 +47,7 @@ func discussionTab(d *detail, width int, now time.Time) []string {
 		if len(threads) == 0 && body == "" && r.State == "COMMENTED" { // a reply in a thread, as GitHub makes it
 			continue
 		}
-		lines := []string{ackedHead(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Acked, inner)}
+		lines := []string{cut(ackedHead(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Acked, inner)+newSince(r.At, seen), inner)}
 		if body != "" {
 			lines = append(lines, clipped(markdown(body, inner, plain()), summaryLines)...)
 		}
@@ -53,7 +55,7 @@ func discussionTab(d *detail, width int, now time.Time) []string {
 		for _, t := range openFirst(threads) { // each apart, by a rule across the card
 			open = open || !t.Resolved
 			lines = append(lines, cardRule)
-			lines = append(lines, threadLines(t, r.Author, inner, now)...)
+			lines = append(lines, threadLines(t, r.Author, inner, now, seen)...)
 		}
 		cards = append(cards, card{open, r.At, lines})
 	}
@@ -62,7 +64,7 @@ func discussionTab(d *detail, width int, now time.Time) []string {
 			continue
 		}
 		for _, t := range threads {
-			cards = append(cards, card{!t.Resolved, t.At, threadLines(t, "", inner, now)})
+			cards = append(cards, card{!t.Resolved, t.At, threadLines(t, "", inner, now, seen)})
 		}
 	}
 	for _, c := range d.Comments {
@@ -71,7 +73,7 @@ func discussionTab(d *detail, width int, now time.Time) []string {
 			continue
 		}
 		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, summaryLines)
-		lines[0] = ackedHead(lines[0], c.Acked, inner)
+		lines[0] = cut(ackedHead(lines[0], c.Acked, inner)+newSince(c.At, seen), inner)
 		cards = append(cards, card{false, c.At, lines})
 	}
 	slices.SortStableFunc(cards, func(a, b card) int {
@@ -143,7 +145,7 @@ func ackedHead(head string, acked bool, width int) string {
 // threadLines: a thread, resolved on a line (where, resolved, how many
 // comments); open: where, the code it's on, its comments (its first one's
 // author left out when the review's, by)
-func threadLines(t thread, by string, width int, now time.Time) []string {
+func threadLines(t thread, by string, width int, now, seen time.Time) []string {
 	where := t.Path
 	if t.Line > 0 {
 		where = fmt.Sprintf("%s:%d", t.Path, t.Line)
@@ -174,11 +176,11 @@ func threadLines(t thread, by string, width int, now time.Time) []string {
 		out = append(out, style.Render(cut(strings.ReplaceAll(l, "\t", "  "), width)))
 	}
 	if t.Author != by {
-		out = append(out, authorName(t.Author, false)+dim.Render(since(t.At, now)))
+		out = append(out, authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen))
 	}
 	out = append(out, clipped(markdown(cleanBody(t.Body), width, plain()), commentLines)...)
 	for _, c := range t.Comments {
-		out = append(out, dim.Render("↳ ")+authorName(c.Author, c.Bot)+dim.Render(since(c.At, now)))
+		out = append(out, dim.Render("↳ ")+authorName(c.Author, c.Bot)+dim.Render(since(c.At, now))+newSince(c.At, seen))
 		for _, l := range clipped(markdown(cleanBody(c.Body), width-2, plain()), commentLines) {
 			out = append(out, "  "+l)
 		}

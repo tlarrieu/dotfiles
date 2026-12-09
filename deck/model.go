@@ -40,9 +40,18 @@ type model struct {
 
 	width, height  int
 	cursor, offset int
-	rowLines       []int     // the line each visible row was drawn on, in the list (see viewList)
-	shownRows      []int     // the row on each of the list's lines on screen (-1: none), as last drawn
-	tabSpots       []tabSpot // the detail pane's tabs, as last drawn
+	rowLines       []int               // the line each visible row was drawn on, in the list (see viewList)
+	shownRows      []int               // the row on each of the list's lines on screen (-1: none), as last drawn
+	tabSpots       []tabSpot           // the detail pane's tabs, as last drawn
+	picSpots       []picSpot           // the images' lines on screen, as last drawn (see notePics)
+	todoSpot       [2]int              // "n need you" on the top line, its columns, as last drawn
+	showDone       bool                // closed tickets shown (h), else hidden
+	seen           map[string]seenMark // when I last looked at each row (see seen.go)
+	seenFile       string              // where they're kept ("": not kept)
+	looking        string              // the row I look at, its key (see look)
+	lookSince      time.Time           // when I looked at it before (zero: never)
+	hiddenDone     map[string]int      // the closed tickets hidden, by section (see refilter)
+	wheelSeq       int                 // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
 	detailOpen bool
 	tab        int
@@ -183,8 +192,8 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
-		tickets: map[string]*ticketDetail{},
-		act:     spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText,
+		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, seen: map[string]seenMark{},
+		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
 	m.setRows(rows, status, false)
@@ -223,6 +232,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 	}
 	m.forget()
 	m.refilter()
+	m.seedSeen()
 }
 
 // forget: what's kept of rows no longer listed (merged, closed, their
@@ -298,7 +308,9 @@ func (m *model) refilter() {
 	// an agent's on alone: each agent's on a row of its own (see
 	// board.fold), a child under no header there. The projects' view's
 	// rows its own (Linear's projects' tickets), in no other
+	// Closed tickets: hidden but with h (counted, by section: see viewList)
 	shown := map[*board.Row]bool{}
+	clear(m.hiddenDone)
 	for _, r := range m.rows {
 		ok := (m.mode != agentsMode || r.Agent != "") && (m.mode == projectsMode) == (r.Group == board.Projects)
 		for _, w := range words {
@@ -306,6 +318,10 @@ func (m *model) refilter() {
 				ok = false
 				break
 			}
+		}
+		if ok && !m.showDone && closedTicket(r) {
+			m.hiddenDone[m.sectionKey(r)]++
+			ok = false
 		}
 		if m.mode == agentsMode {
 			shown[r] = ok
@@ -478,6 +494,13 @@ func (m *model) detailEdge(end bool) {
 // wheelLines: the lines a notch of the wheel scrolls the details
 const wheelLines = 3
 
+// wheelRest: how long the wheel rests before the row it's left on is
+// fetched (not each row it went by)
+const wheelRest = 150 * time.Millisecond
+
+// wheelRestMsg: the wheel's notch, wheelRest on (see wheelSeq)
+type wheelRestMsg int
+
 // wheel: the mouse's wheel, on the pane under it: over the details, them
 // scrolled (wheelLines a notch); over the list, the cursor a row on, as j,
 // k (nothing while a dialog or the help is up). Whether it did
@@ -510,17 +533,57 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 	return true
 }
 
+// nextNeedsMe: the cursor on the next row needing me (dir: 1, else -1
+// the previous one), past the end back at the start; none shown: so
+func (m *model) nextNeedsMe(dir int) {
+	n := len(m.visible)
+	for i := 1; i <= n; i++ {
+		if at := ((m.cursor+dir*i)%n + n) % n; m.visible[at].NeedsMe {
+			m.move(at)
+			return
+		}
+	}
+	m.say("Nothing needs you here")
+}
+
+// clickPic: a left click on an image (see notePics): it opened (nil:
+// none there, or a dialog up)
+func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
+	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
+		msg.Button != tea.MouseButtonLeft {
+		return nil
+	}
+	for _, s := range m.picSpots {
+		if msg.Y == s.y && msg.X >= s.x && msg.X < s.end {
+			return m.browse(s.url, s.url)
+		}
+	}
+	return nil
+}
+
 // click: a left click, on the list: the cursor on the row there; on a tab
 // of the details': that tab (nothing while a dialog or the help is up).
 // Whether it did
 func (m *model) click(msg tea.MouseMsg) bool {
 	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
-		msg.Button != tea.MouseButtonLeft || msg.Y < 2 {
+		msg.Button != tea.MouseButtonLeft || msg.Y == 1 {
+		return false
+	}
+	if msg.Y == 0 && msg.X >= m.todoSpot[0] && msg.X < m.todoSpot[1] { // "n need you": the next of those
+		m.nextNeedsMe(1)
+		return true
+	}
+	if msg.Y < 2 {
 		return false
 	}
 	listW, detailW := m.panes()
 	line := msg.Y - 2
 	if detailW == 0 || msg.X < listW {
+		if line < len(m.shownRows) && m.shownRows[line] == doneLine {
+			m.showDone = true
+			m.refilter()
+			return true
+		}
 		if line >= len(m.shownRows) || m.shownRows[line] < 0 || m.shownRows[line] >= len(m.visible) {
 			return false
 		}
@@ -642,6 +705,7 @@ func (m *model) shownTab() int {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	defer m.look() // (the row looked at, seen: see seen.go)
 	switch msg.(type) {
 	case clockMsg, spinner.TickMsg: // (the shown tab as it was: see tabLines)
 	default:
@@ -805,7 +869,20 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
 	case tea.MouseMsg:
-		if !m.wheel(msg) && !m.click(msg) {
+		if open := m.clickPic(msg); open != nil {
+			return m, open
+		}
+		if m.wheel(msg) { // (fetched once it rests: see wheelRest)
+			m.wheelSeq++
+			seq := m.wheelSeq
+			return m, tea.Tick(wheelRest, func(time.Time) tea.Msg { return wheelRestMsg(seq) })
+		}
+		if !m.click(msg) {
+			return m, nil
+		}
+		return m, tea.Batch(m.pollTranscript(), m.fetchDetails())
+	case wheelRestMsg:
+		if int(msg) != m.wheelSeq {
 			return m, nil
 		}
 		return m, tea.Batch(m.pollTranscript(), m.fetchDetails())
@@ -954,6 +1031,11 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "G":
 		m.move(len(m.visible) - 1)
+	case "h": // closed tickets shown, hidden again
+		m.showDone = !m.showDone
+		m.refilter()
+	case "þ", "ß": // the next row needing me, the previous one
+		m.nextNeedsMe(map[string]int{"þ": 1, "ß": -1}[k])
 	case "ctrl+d", "ctrl+u": // as in vim: the list half a page on, the cursor where it was on screen
 		if k == "ctrl+u" {
 			m.halfPage(-1, half)

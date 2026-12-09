@@ -229,7 +229,7 @@ func TestChildDetails(t *testing.T) {
 // footer cut
 func TestDiscussion(t *testing.T) {
 	m, _ := demoModel(t)
-	v := ansi.Strip(strings.Join(discussionTab(m.details["pr:acme/api#4127"], 100, m.now), "\n"))
+	v := ansi.Strip(strings.Join(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}), "\n"))
 	order := []string{"bob changes requested", "Rounding belongs to the currency", "├", "money.rb:31", "+    amount.round(currency.exponent)",
 		"Shouldn't this live", "↳ alice", "Fair: moving it", "erin approved", "dave commented", "Deploying this",
 		"carol reviewed", "backfill.rb:12  resolved · 3 comments"}
@@ -247,7 +247,7 @@ func TestDiscussion(t *testing.T) {
 	// One acknowledged: still shown, marked
 	d := *m.details["pr:acme/api#4127"]
 	d.Comments = []comment{{Author: "dave", Body: "Deploying this needs the rates refreshed first", At: m.now, Acked: true}}
-	if v := ansi.Strip(strings.Join(discussionTab(&d, 100, m.now), "\n")); !regexp.MustCompile(`dave commented · .* acknowledged`).MatchString(v) ||
+	if v := ansi.Strip(strings.Join(discussionTab(&d, 100, m.now, time.Time{}), "\n")); !regexp.MustCompile(`dave commented · .* acknowledged`).MatchString(v) ||
 		!strings.Contains(v, "Deploying this") {
 		t.Errorf("acknowledged comment not shown, marked:\n%s", v)
 	}

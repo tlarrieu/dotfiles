@@ -81,6 +81,7 @@ const (
 	gCapRight  = ""
 	gCursor    = "󰫈"
 	gCursorOff = "󰋙"
+	gUnseen    = "•" // a row's activity new since I last looked (see seen.go)
 	gFilter    = "󰈳"
 )
 
