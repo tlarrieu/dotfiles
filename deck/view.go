@@ -1259,23 +1259,14 @@ func approvalLines(given, required, width int) []string {
 	if left > 0 {
 		note = dim.Render(fmt.Sprintf("%d still required", left))
 	}
-	gaps := required - 1
-	if width-gaps < required { // too narrow for gaps: one bar
-		gaps = 0
-	}
-	var bar strings.Builder
-	for i := range required {
-		seg := (width-gaps)*(i+1)/required - (width-gaps)*i/required
-		style := dim
+	segs := make([]barSeg, required) // one an approval, equal (see stretchBar)
+	for i := range segs {
+		segs[i] = barSeg{1, dim}
 		if i < given {
-			style = green
-		}
-		bar.WriteString(style.Render(strings.Repeat("━", seg)))
-		if gaps > 0 && i < required-1 {
-			bar.WriteString(" ")
+			segs[i].style = green
 		}
 	}
-	return []string{bold.Render("Approvals") + " " + note, bar.String()}
+	return []string{bold.Render("Approvals") + " " + note, stretchBar(segs, width)}
 }
 
 // reviewFaces: a reviewer's state, as reviewLines shows it
