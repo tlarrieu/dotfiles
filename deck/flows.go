@@ -47,7 +47,8 @@ type ask struct {
 	images  []string                  // pasted, [Image #n] the nth (see images.go)
 	// To an agent at work: what to send instead, cut at its images (see
 	// pieces)
-	live func(pieces []piece) tea.Cmd
+	live  func(pieces []piece) tea.Cmd
+	plain bool // text alone (see openText)
 }
 
 type (
@@ -419,28 +420,7 @@ func (m *model) sendPieces(session string, pieces []piece) error {
 var imageSettle = 300 * time.Millisecond
 
 func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
-	// ❯ before its first line, as Claude Code's prompt; a line break on
-	// alt+enter (kitty sends it for shift+enter in deck, see keymaps.conf),
-	// Enter sending it; no line highlighted, no numbers
-	in := textarea.New()
-	in.SetPromptFunc(2, func(line int) string {
-		if line == 0 {
-			return "❯ "
-		}
-		return "  "
-	})
-	in.ShowLineNumbers = false
-	in.Placeholder = "a prompt, or /skill"
-	in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "shift+enter"))
-	in.FocusedStyle.CursorLine = lipgloss.NewStyle()
-	in.FocusedStyle.Prompt = plain()
-	in.FocusedStyle.Placeholder, in.BlurredStyle.Placeholder = dim, dim
-	// The terminal's cursor, not a block (see cursor.go)
-	in.Cursor.SetMode(cursor.CursorStatic)
-	in.Cursor.Style = plain().Transform(markCursor)
-	in.SetWidth(80)
-	in.SetHeight(1)
-	m.ask = &ask{heading: heading, input: in, sel: -1, submit: submit}
+	m.ask = &ask{heading: heading, input: promptInput("a prompt, or /skill"), sel: -1, submit: submit}
 	a, sh := m.ask, m.sh
 	return tea.Batch(m.ask.input.Focus(), func() tea.Msg {
 		out, _ := sh("harness_do", harness(), "skills", dir)
@@ -452,6 +432,39 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 		}
 		return askMsg{a, skillsMsg(skills)}
 	})
+}
+
+// openText: the prompt for text alone (a comment: no skills, no images,
+// ctrl+v pasting text), submit given it
+func (m *model) openText(heading, placeholder string, submit func(string) tea.Cmd) tea.Cmd {
+	m.ask = &ask{heading: heading, input: promptInput(placeholder), sel: -1, submit: submit, plain: true}
+	return m.ask.input.Focus()
+}
+
+// promptInput: a prompt's input, placeholder in it while empty
+func promptInput(placeholder string) textarea.Model {
+	// ❯ before its first line, as Claude Code's prompt; a line break on
+	// alt+enter (kitty sends it for shift+enter in deck, see keymaps.conf),
+	// Enter sending it; no line highlighted, no numbers
+	in := textarea.New()
+	in.SetPromptFunc(2, func(line int) string {
+		if line == 0 {
+			return "❯ "
+		}
+		return "  "
+	})
+	in.ShowLineNumbers = false
+	in.Placeholder = placeholder
+	in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "shift+enter"))
+	in.FocusedStyle.CursorLine = lipgloss.NewStyle()
+	in.FocusedStyle.Prompt = plain()
+	in.FocusedStyle.Placeholder, in.BlurredStyle.Placeholder = dim, dim
+	// The terminal's cursor, not a block (see cursor.go)
+	in.Cursor.SetMode(cursor.CursorStatic)
+	in.Cursor.Style = plain().Transform(markCursor)
+	in.SetWidth(80)
+	in.SetHeight(1)
+	return in
 }
 
 // askMsg: msg, for the prompt to (dropped once another one, or none, is
@@ -485,8 +498,10 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	case "esc":
 		m.ask = nil
 		return nil
-	case "ctrl+v": // an image, else text (see pasteImage)
-		return func() tea.Msg { return askMsg{a, pasteImage()} }
+	case "ctrl+v": // an image, else text (see pasteImage); text alone: the input's own
+		if !a.plain {
+			return func() tea.Msg { return askMsg{a, pasteImage()} }
+		}
 	// The skills, while listed; else the prompt's lines
 	case "down", "ctrl+n":
 		if len(shown) > 0 {
@@ -648,7 +663,11 @@ func (m *model) viewAsk(width int) string {
 			lines = append(lines, mark+name+"  "+dim.Render(cut(s.description, inner-longest-4)))
 		}
 	}
-	lines = append(lines, "", dim.Render("enter: send  shift+enter: new line  ctrl+v: paste (an image too)  ↓/↑: pick a skill  tab: its arguments  esc: cancel"))
+	keys := "enter: send  shift+enter: new line  ctrl+v: paste (an image too)  ↓/↑: pick a skill  tab: its arguments  esc: cancel"
+	if a.plain { // (text alone: see openText)
+		keys = "enter: send  shift+enter: new line  ctrl+v: paste  esc: cancel"
+	}
+	lines = append(lines, "", dim.Render(keys))
 	// No frame around it: the room it takes, padded
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
 }

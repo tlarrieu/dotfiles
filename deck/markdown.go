@@ -46,6 +46,7 @@ func markdown(s string, width int, base lipgloss.Style) []string {
 
 func renderMarkdown(s string, width int, base lipgloss.Style) []string {
 	s = jsonImage.ReplaceAllStringFunc(s, imageNode)
+	s = htmlImage.ReplaceAllStringFunc(s, imageTag)
 	s = htmlComment.ReplaceAllString(s, "")
 	s = htmlBreak.ReplaceAllString(s, "\n")
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\t", "    ")
@@ -67,7 +68,23 @@ func imageNode(node string) string {
 	return "![" + cmp.Or(n.Attrs.Alt, n.Attrs.Title) + "](" + n.Attrs.Src + ")"
 }
 
+// imageTag: an image as HTML (<img src=… alt=…>, GitHub's editor's), as
+// markdown's; no src: as is
+func imageTag(tag string) string {
+	attr := func(name string) string {
+		if m := regexp.MustCompile(`\b` + name + `\s*=\s*"([^"]*)"`).FindStringSubmatch(tag); m != nil {
+			return m[1]
+		}
+		return ""
+	}
+	if src := attr("src"); src != "" {
+		return "![" + attr("alt") + "](" + src + ")"
+	}
+	return tag
+}
+
 var (
+	htmlImage   = regexp.MustCompile(`(?i)<img\b[^<>]*>`)
 	jsonImage   = regexp.MustCompile(`(?:<linear-image>)?\{"type":\s*"image",\s*"attrs":\s*\{[^{}]*\}\}(?:</linear-image>)?`)
 	htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
 	htmlBreak   = regexp.MustCompile(`(?i)<br\s*/?>`)

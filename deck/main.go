@@ -78,7 +78,7 @@ func main() {
 				}
 			}
 			if m.tab < 0 {
-				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, checks or discussion")
+				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, checks, discussion or description")
 				os.Exit(2)
 			}
 		}

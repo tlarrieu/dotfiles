@@ -307,7 +307,7 @@ func TestRowKeys(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
 	bottom := func() string { return ansi.Strip(m.viewBottom()) }
-	for key, want := range map[string]string{"linear:INV-31": "gs status · gp priority", "pr:acme/api#4127": "ga reviewers · gs draft",
+	for key, want := range map[string]string{"linear:INV-31": "c reply · C new comment · gs status", "pr:acme/api#4127": "c reply · C new comment · ga reviewers",
 		"sentry:101": "gs resolve, archive · ga assign"} {
 		pickKey(t, m, key)
 		if b := bottom(); !strings.HasPrefix(b, " "+want) || strings.Contains(b, "gP") {

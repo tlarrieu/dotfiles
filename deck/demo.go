@@ -129,6 +129,8 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 		"pr:acme/api#4127": {
 			Checks:            checks("SUCCESS", "SUCCESS", "FAILURE", "SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS"),
 			ApprovalsRequired: 2, Approvals: 1,
+			Description: "Totals rounded half up, by `Money`: off by a cent on some invoices (INV-12).\n\n" +
+				"## Changes\n\n- Round in the currency, to its exponent\n- Backfill the totals already issued",
 			Reviewers: []reviewer{
 				{Name: "Invoicing", Team: true, CodeOwner: true, State: "REQUESTED", Members: []reviewer{{Name: "dave", State: "REQUESTED"}}},
 				{Name: "Platform", Team: true, State: "APPROVED", Members: []reviewer{{Name: "erin", State: "APPROVED", Stale: true}}},

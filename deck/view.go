@@ -112,7 +112,7 @@ func (m *model) View() string {
 	// What's there on top, where the data stands (and the filter) at the
 	// bottom
 	frame, spots := notePics(lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom()))
-	m.picSpots = spots
+	m.picSpots = append(spots, noteLinks(frame)...)
 	return placeCursor(frame)
 }
 
@@ -393,10 +393,10 @@ var keyGroups = []struct {
 		{"yy", "copy its link"},
 		{"f", "agent: fix, review, investigate"}, {"s", "prompt an agent"},
 		{"x", "close its agent"}}},
-	{"Linear", [][2]string{{"gs", "status"}, {"gp", "priority"}, {"ga", "assign"}, {"gl", "labels"},
+	{"Linear", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"gs", "status"}, {"gp", "priority"}, {"ga", "assign"}, {"gl", "labels"},
 		{"gm", "project"}, {"gP", "pin projects"}}},
 	{"Sentry", [][2]string{{"gs", "resolve, archive"}, {"ga", "assign"}}},
-	{"GitHub", [][2]string{{"ga", "reviewers"}, {"gs", "draft, ready for review"}, {"gc", "acknowledge its comments, or not"},
+	{"GitHub", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"ga", "reviewers"}, {"gs", "draft, ready for review"}, {"gc", "acknowledge its comments, or not"},
 		{"m", "enqueue, dequeue"}, {"M", "open the merge queue in the browser"}}},
 	{"General", [][2]string{{"S", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q", "quit"}}},
 }
@@ -1178,8 +1178,19 @@ func (m *model) viewDetail(width int) string {
 		content = m.tabLines(r.Key, tab, inner, func() []string { return checksTab(d, inner) })
 	case tab == tabDiscussion:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return discussionTab(d, inner, m.now, m.lookSince) })
+	case tab == tabDescription:
+		content = m.tabLines(r.Key, tab, inner, func() []string { return descriptionTab(d, inner) })
 	}
 	return box.Render(m.paneBody(tabs, content, tab == tabAgent, inner, h))
+}
+
+// descriptionTab: a pull request's description, as markdown (its
+// images shown, see picLines), else so
+func descriptionTab(d *detail, width int) []string {
+	if body := cleanBody(d.Description); strings.TrimSpace(body) != "" {
+		return markdown(body, width, plain())
+	}
+	return []string{dim.Render("No description")}
 }
 
 // tabKey: what a tab's lines are built from: what came since (see gen),

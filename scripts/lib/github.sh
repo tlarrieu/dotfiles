@@ -415,6 +415,21 @@ queue_concerns() {
 # A GitHub Actions job's log (its steps' output, each line after a
 # timestamp), for deck to tell why it failed
 # Usage: github_job_log <owner/repo> <job id>
+# Comments on a pull request: <body> (markdown), as a reply in its review
+# thread <thread> (its node id) when given, else on its conversation
+# Usage: github_comment <owner/repo> <number> <body> [<thread id>]
+# shellcheck disable=SC2016 # GraphQL variables
+github_comment() {
+  if [ -n "${4:-}" ]; then
+    timeout 30 gh api graphql -f thread="$4" -f body="$3" -f query='
+      mutation($thread: ID!, $body: String!) {
+        addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) { comment { id } }
+      }' --jq '.data.addPullRequestReviewThreadReply.comment.id'
+  else
+    timeout 30 gh pr comment "$2" -R "$1" --body-file - <<<"$3"
+  fi
+}
+
 github_job_log() { timeout 30 gh api "repos/$1/actions/jobs/$2/logs"; }
 
 # A pull request's details, for deck's tabs, as JSON: {checks, threads,
@@ -447,12 +462,12 @@ github_pr_details() {
     query($owner: String!, $name: String!, $number: Int!'"${3:+, \$commit: GitObjectID!}"') {
       repository(owner: $owner, name: $name) { '"$queue"' pullRequest(number: $number) {
         commits(last: 1) { nodes { commit { '"$rollup"' } } }
-        reviewThreads(first: 100) { nodes { isResolved isOutdated path line originalLine
+        reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine
           comments(first: 50) { totalCount nodes { author { __typename login } body isMinimized createdAt url diffHunk
             pullRequestReview { id } } } } }
         allReviews: reviews(first: 100) { nodes { id author { __typename login } state body isMinimized submittedAt url } }
         comments(first: 100) { nodes { id author { __typename login } body isMinimized createdAt url } }
-        headRefOid
+        headRefOid body
         reviewRequests(first: 50) { nodes { asCodeOwner
           requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { slug name } } } }
         baseRef { rules(first: 50) { nodes { type parameters {
@@ -482,7 +497,7 @@ github_pr_details() {
                     elif .state | IN("PENDING", "EXPECTED") then "PENDING" else "SUCCESS" end)}];
       .data.repository.queue as $queue
     | .data.repository.pullRequest
-    | {checks: shown_checks,
+    | {checks: shown_checks, description: .body,
        queue_checks: (if $queue then {commits: {nodes: [{commit: $queue}]}} | shown_checks else [] end),
        # The discussion (see the Discussion tab in deck, view.go): threads,
        # with the code they are on (their hunk, its last lines) and every
@@ -490,7 +505,7 @@ github_pr_details() {
        # (as rows count them, see github_heard_jq: those muted, hidden left out;
        # those acknowledged, see github_acknowledge: acked)
        threads: [.reviewThreads.nodes[] | select(.comments.nodes[0] | heard) | .comments.nodes[0] as $first | {
-          path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
+          id, path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
           author: $first.author.login, body: $first.body, at: $first.createdAt, url: $first.url,
           review: $first.pullRequestReview.id, hunk: ($first.diffHunk // "" | split("\n") | .[-6:]),
           replies: (.comments.totalCount - 1 - ([.comments.nodes[1:][] | select(heard | not)] | length)),

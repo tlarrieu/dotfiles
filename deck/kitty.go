@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -152,11 +153,37 @@ func fetchPics() tea.Cmd {
 
 var picClient = &http.Client{Timeout: 20 * time.Second}
 
+// picRequest: an image's request: GitHub's attachments (a private
+// repository's) mine to see, with my token (github.com's alone: off it, a
+// redirect to S3's, the client drops it)
+func picRequest(url string) (*http.Request, error) {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err == nil && req.URL.Host == "github.com" {
+		if token := ghToken(); token != "" {
+			req.Header.Set("Authorization", "token "+token)
+		}
+	}
+	return req, err
+}
+
+// ghToken: my GitHub token, as gh has it, read once ("": none)
+var ghToken = sync.OnceValue(func() string {
+	out, err := exec.Command("gh", "auth", "token").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+})
+
 // fetchPic: an image, as a PNG file (as kitty reads it, see sendPic) in
 // imagesDir
 func fetchPic(key, url string) tea.Msg {
 	fail := picMsg{key: key, err: true}
-	resp, err := picClient.Get(url)
+	req, err := picRequest(url)
+	if err != nil {
+		return fail
+	}
+	resp, err := picClient.Do(req)
 	if err != nil {
 		return fail
 	}
@@ -261,7 +288,8 @@ func picMark(url string, width int) string {
 	return fmt.Sprintf("\x1b_deck-pic;%d;%s\x1b\\", width, url)
 }
 
-// picSpot: an image's line on screen, its columns (from x, to before end)
+// picSpot: an image's line on screen, a link's, its columns (from x, to
+// before end)
 type picSpot struct {
 	y, x, end int
 	url       string
@@ -294,4 +322,34 @@ func notePics(frame string) (string, []picSpot) {
 		lines[y] = l
 	}
 	return strings.Join(lines, "\n"), spots
+}
+
+// noteLinks: where the frame's hyperlinks are (OSC 8, see hyperlink), each
+// line's: a plain click opens them as shift+click does (the mouse is
+// deck's: see clickLink)
+func noteLinks(frame string) []picSpot {
+	if !strings.Contains(frame, "\x1b]8;;") {
+		return nil
+	}
+	var spots []picSpot
+	for y, l := range strings.Split(frame, "\n") {
+		for {
+			i := strings.Index(l, "\x1b]8;;")
+			if i < 0 {
+				break
+			}
+			end := strings.Index(l[i:], "\x1b\\")
+			if end < 0 {
+				break
+			}
+			url, rest := l[i+len("\x1b]8;;"):i+end], l[i+end+2:]
+			x := ansi.StringWidth(l[:i])
+			text, after, _ := strings.Cut(rest, "\x1b]8;;\x1b\\") // (cut off: to the line's end)
+			if url != "" {
+				spots = append(spots, picSpot{y, x, x + ansi.StringWidth(text), url})
+			}
+			l = l[:i] + text + after
+		}
+	}
+	return spots
 }

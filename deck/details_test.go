@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/spinner"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
@@ -529,5 +530,25 @@ func TestAssignedBy(t *testing.T) {
 	want := "Tax Connect[marie ann] Back-End only[] Tax return[tilde vinc] later[]"
 	if strings.Join(got, " ") != want {
 		t.Errorf("got  %s\nwant %s", strings.Join(got, " "), want)
+	}
+}
+
+// A pull request's Description tab: its body, as markdown, else so; not a
+// ticket's nor an issue's (its Ticket, Issue tab instead)
+func TestDescriptionTab(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDescription)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "Description") || !strings.Contains(v, "Round in the currency") ||
+		strings.Contains(v, "## Changes") {
+		t.Errorf("its description:\n%s", v)
+	}
+	if got := ansi.Strip(strings.Join(descriptionTab(&detail{}, 40), "")); got != "No description" {
+		t.Errorf("none: %q", got)
+	}
+	pickKey(t, m, "linear:INV-31")
+	if m.shownTab() != tabChecks || strings.Contains(ansi.Strip(m.View()), "Description") {
+		t.Errorf("a ticket: tab %d", m.shownTab())
 	}
 }

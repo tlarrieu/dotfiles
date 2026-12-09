@@ -22,10 +22,11 @@ const (
 	tabAgent = iota
 	tabChecks
 	tabDiscussion
+	tabDescription // a pull request's alone
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Checks", "Discussion"}
+var tabNames = [tabCount]string{"Agent", "Checks", "Discussion", "Description"}
 
 type model struct {
 	rows     []*board.Row
@@ -43,7 +44,7 @@ type model struct {
 	rowLines       []int               // the line each visible row was drawn on, in the list (see viewList)
 	shownRows      []int               // the row on each of the list's lines on screen (-1: none), as last drawn
 	tabSpots       []tabSpot           // the detail pane's tabs, as last drawn
-	picSpots       []picSpot           // the images' lines on screen, as last drawn (see notePics)
+	picSpots       []picSpot           // the images' lines on screen, the links', as last drawn (see notePics, noteLinks)
 	todoSpot       [2]int              // "n need you" on the top line, its columns, as last drawn
 	showDone       bool                // closed tickets shown (h), else hidden
 	seen           map[string]seenMark // when I last looked at each row (see seen.go)
@@ -546,8 +547,8 @@ func (m *model) nextNeedsMe(dir int) {
 	m.say("Nothing needs you here")
 }
 
-// clickPic: a left click on an image (see notePics): it opened (nil:
-// none there, or a dialog up)
+// clickPic: a left click on an image, a link (see notePics, noteLinks): it
+// opened (nil: none there, or a dialog up)
 func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
 		msg.Button != tea.MouseButtonLeft {
@@ -691,14 +692,16 @@ func (m *model) agentTabShown(r *board.Row) bool {
 
 // shownTab: the tab shown: the one chosen, but for an Agent tab with nothing
 // to show (see agentTabShown): Checks then, the Agent tab again on a row
-// with an agent; for a Sentry issue's Discussion tab, which it hasn't. A
+// with an agent; for a Sentry issue's Discussion tab, which it hasn't, an
+// issue's or a ticket's Description tab (theirs: on their own tab). A
 // row with no pull request (see noPR): its Agent tab
 func (m *model) shownTab() int {
 	if noPR(m.selected()) {
 		return tabAgent
 	}
 	if r := m.selected(); m.tab == tabAgent && !m.agentTabShown(r) ||
-		m.tab == tabDiscussion && r != nil && r.Issue != nil { // (an issue's: no Discussion tab)
+		m.tab == tabDiscussion && r != nil && r.Issue != nil || // (an issue's: no Discussion tab)
+		m.tab == tabDescription && r != nil && (r.Issue != nil || r.Ticket != nil) { // (its description: on its own tab)
 		return tabChecks
 	}
 	return m.tab
@@ -881,6 +884,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, tea.Batch(m.pollTranscript(), m.fetchDetails())
+	case commentedMsg:
+		return m, m.gotCommented(msg)
 	case wheelRestMsg:
 		if int(msg) != m.wheelSeq {
 			return m, nil
@@ -1031,6 +1036,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "G":
 		m.move(len(m.visible) - 1)
+	case "c", "C": // a reply, a new comment (see comment.go)
+		if r := m.selected(); r != nil && !m.busyOn(r) {
+			return m.comment(r, k == "c")
+		}
 	case "h": // closed tickets shown, hidden again
 		m.showDone = !m.showDone
 		m.refilter()

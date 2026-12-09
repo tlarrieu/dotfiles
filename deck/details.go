@@ -27,6 +27,7 @@ type detail struct {
 	Threads                      []thread
 	Reviews                      []review  // those submitted, for the Discussion tab
 	Comments                     []comment // those on the pull request
+	Description                  string    // its body, markdown
 
 	fetched
 }
@@ -229,6 +230,7 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 // the code it's on (Hunk: its diff's last lines), the replies (Replies of
 // them, Comments those told), the review it came in (its id)
 type thread struct {
+	ID       string // GitHub's (a reply's: see github_comment)
 	Path     string
 	Line     int
 	Author   string
@@ -476,15 +478,16 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 		Checks      []rawCheck
 		QueueChecks []rawCheck `json:"queue_checks"`
 		Threads     []struct {
-			Path, Author, Body string
-			Line               int
-			Resolved, Outdated bool
-			Replies            int
-			At                 time.Time
-			Review             string
-			Hunk               []string
-			Comments           []comment
+			ID, Path, Author, Body string
+			Line                   int
+			Resolved, Outdated     bool
+			Replies                int
+			At                     time.Time
+			Review                 string
+			Hunk                   []string
+			Comments               []comment
 		}
+		Description       string
 		DiscussionReviews []review  `json:"discussion_reviews"`
 		Conversation      []comment // the comments on the pull request
 		Requests          []rawRequest
@@ -498,7 +501,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
-	d := &detail{Reviews: raw.DiscussionReviews, Comments: raw.Conversation, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
+	d := &detail{Description: raw.Description, Reviews: raw.DiscussionReviews, Comments: raw.Conversation, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
 		ApprovalsRequired: raw.ApprovalsRequired, Approvals: raw.Approvals}
 	queue := len(raw.QueueChecks)
 	for i, c := range append(raw.QueueChecks, raw.Checks...) {
@@ -512,7 +515,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 		d.Checks = append(d.Checks, ch)
 	}
 	for _, t := range raw.Threads {
-		d.Threads = append(d.Threads, thread{Path: t.Path, Line: t.Line, Author: t.Author, Body: t.Body, At: t.At,
+		d.Threads = append(d.Threads, thread{ID: t.ID, Path: t.Path, Line: t.Line, Author: t.Author, Body: t.Body, At: t.At,
 			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated, Hunk: t.Hunk, Comments: t.Comments,
 			Review: t.Review})
 	}

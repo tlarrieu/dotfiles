@@ -47,6 +47,21 @@ linear_save() {
   }"
 }
 
+# Comments on a ticket: <body> (markdown), as a reply in the thread of
+# <parent> (its first comment's id) when given; prints the comment's id
+# once saved
+# Usage: linear_comment <identifier> <body> [<parent comment id>]
+linear_comment() {
+  # shellcheck disable=SC2016 # JavaScript
+  linear_js "async () => {
+    const args = {issueId: $(jq -cn --arg id "$1" '$id'), body: $(jq -cn --arg b "$2" '$b')};
+    const parent = $(jq -cn --arg p "${3:-}" '$p');
+    if (parent) args.parentId = parent;
+    const saved = p(await codemode.linear_mcp_server_save_comment(args));
+    return saved.id || true;
+  }"
+}
+
 # The labels a team's tickets can take (its own, the workspace's), their
 # names, one a line, groups left out
 # Usage: linear_labels <team name or id>

@@ -161,3 +161,78 @@ func TestClickPic(t *testing.T) {
 		t.Errorf("opened %q", opened)
 	}
 }
+
+// GitHub's attachments fetched with my token, github.com's alone
+func TestPicRequest(t *testing.T) {
+	old := ghToken
+	ghToken = func() string { return "tok" }
+	defer func() { ghToken = old }()
+	for url, want := range map[string]string{"https://github.com/user-attachments/assets/a": "token tok",
+		"https://uploads.linear.app/a": "", "https://github.com.evil.example/a": ""} {
+		req, err := picRequest(url)
+		if err != nil || req.Header.Get("Authorization") != want {
+			t.Errorf("%s: %q, %v", url, req.Header.Get("Authorization"), err)
+		}
+	}
+}
+
+// An image as HTML (GitHub's editor's), alone on its line: shown as an
+// image is; in a table's cell: a link
+func TestImageTag(t *testing.T) {
+	if got := imageTag(`<img width="1834" alt="step 1" src="https://github.com/user-attachments/assets/b" />`); got != "![step 1](https://github.com/user-attachments/assets/b)" {
+		t.Errorf("%q", got)
+	}
+	picsOn(t)
+	gotPic(picMsg{key: "https://github.com/user-attachments/assets/b", file: "/tmp/b.png", w: 100, h: 40})
+	got := markdown(`<img width="400" src="https://github.com/user-attachments/assets/b" />`, 40, plain())
+	if len(got) != 2 || !strings.HasSuffix(got[0], placeholders(1, 10, 2)[0]) {
+		t.Errorf("alone: %q", got)
+	}
+}
+
+// The frame's links noted: their columns on their line (their text's,
+// styled), one cut off to the line's end; a click there opens it
+func TestNoteLinks(t *testing.T) {
+	frame := "top\n  " + hyperlink("\x1b[4mdocs\x1b[0m", "https://x.y/docs") + " and " + hyperlink("here", "https://x.y/h") +
+		"\n" + "\x1b]8;;https://x.y/cut\x1b\\cut off"
+	spots := noteLinks(frame)
+	want := []picSpot{{1, 2, 6, "https://x.y/docs"}, {1, 11, 15, "https://x.y/h"}, {2, 0, 7, "https://x.y/cut"}}
+	if len(spots) != len(want) {
+		t.Fatalf("%+v", spots)
+	}
+	for i := range want {
+		if spots[i] != want[i] {
+			t.Errorf("%d: %+v, want %+v", i, spots[i], want[i])
+		}
+	}
+}
+
+// A link in the details, drawn: a plain click on it opens it
+func TestClickLink(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	var opened []string
+	m.act = func(_ []string, name string, args ...string) (<-chan struct{}, error) {
+		opened = append(opened, name+" "+strings.Join(args, " "))
+		return nil, nil
+	}
+	m.focus = func(string) bool { return false }
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	m.View()
+	const url = "https://en.wikipedia.org/wiki/ISO_4217"
+	for _, s := range m.picSpots {
+		if s.url == url {
+			cmd := m.clickPic(tea.MouseMsg{X: s.x, Y: s.y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+			if cmd == nil {
+				t.Fatal("not opened")
+			}
+			cmd()
+			if len(opened) != 1 || opened[0] != "browser-kiosk "+url {
+				t.Errorf("opened %q", opened)
+			}
+			return
+		}
+	}
+	t.Errorf("no link noted: %+v", m.picSpots)
+}
