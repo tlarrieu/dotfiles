@@ -82,6 +82,11 @@ const (
 	gCursor    = "󰫈"
 	gCursorOff = "󰋙"
 	gUnseen    = "•" // a row's activity new since I last looked (see seen.go)
+	gNote      = "" // a callout's: > [!NOTE] (see mdAlert)
+	gTip       = "" // > [!TIP]
+	gImportant = "" // > [!IMPORTANT]
+	gWarning   = "" // > [!WARNING]
+	gCaution   = "" // > [!CAUTION]
 	gFilter    = "󰈳"
 )
 

@@ -96,3 +96,56 @@ func TestMarkdownLinks(t *testing.T) {
 		}
 	}
 }
+
+// A table's cell broken by <br>s (GitHub's): its lines, in its column,
+// the row's other cells on its first; rows over lines apart by a rule;
+// its links still links
+func TestTableBreaks(t *testing.T) {
+	md := "| File | Reviewer |\n| --- | --- |\n| [a.rb](https://x.y/a)<br/>a_spec.rb | `@team-a` |\n| b.rb | `@team-b` |"
+	got := markdown(md, 60, plain())
+	want := []string{"File      │ Reviewer", "──────────┼─────────", "a.rb      │ @team-a", "a_spec.rb │", "──────────┼─────────", "b.rb      │ @team-b"}
+	text := strings.Split(ansi.Strip(strings.Join(got, "\n")), "\n")
+	if strings.Join(text, "\n") != strings.Join(want, "\n") {
+		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(text, "\n"), strings.Join(want, "\n"))
+	}
+	if !strings.Contains(got[2], "\x1b]8;;https://x.y/a\x1b\\") {
+		t.Errorf("its link: %q", got[2])
+	}
+}
+
+// A shields.io badge: its label dimmed, its message in its color, a link
+// (another next to it: a dot between them);
+// both its links' forms; another image: its alt text, a link
+func TestBadges(t *testing.T) {
+	md := "![badge](https://img.shields.io/static/v1?color=green&label=bundle+size&message=120+MB+%28same+as+prod%29) " +
+		"![b](https://img.shields.io/badge/new_JS--chunks-0.00_MiB-yellow.svg) ![x](https://x.y/a.png)"
+	got := markdown(md, 200, plain())
+	if text := ansi.Strip(strings.Join(got, "")); text != "bundle size 120 MB (same as prod) · new JS-chunks 0.00 MiB x" {
+		t.Errorf("shown: %q", text)
+	}
+	if !strings.Contains(got[0], green.Bold(true).Render("120 MB (same as prod)")) || !strings.Contains(got[0], yellow.Bold(true).Render("0.00 MiB")) {
+		t.Errorf("not in their colors: %q", got[0])
+	}
+	if strings.Count(got[0], "\x1b]8;;https://img.shields.io") != 4 {
+		t.Errorf("not links: %q", got[0])
+	}
+	picsOn(t)
+	if got := markdown("![badge](https://img.shields.io/badge/a-b-red)", 40, plain()); len(pics.wanted) != 0 || ansi.Strip(got[0]) != "a b" {
+		t.Errorf("alone: %q, fetched %v", got, pics.wanted)
+	}
+}
+
+// A callout (GitHub's alert): its kind's glyph and name over its text, its
+// bar in its color, its text plain (a quote's: faint); not one: a quote
+func TestCallout(t *testing.T) {
+	got := markdown("> [!IMPORTANT]\n> Some reviewers may not be **assigned**.\n> Check them.", 60, plain())
+	if text := ansi.Strip(strings.Join(got, "\n")); text != "▎ "+gImportant+"  Important\n▎ Some reviewers may not be assigned.\n▎ Check them." {
+		t.Errorf("shown:\n%s", text)
+	}
+	if !strings.HasPrefix(got[0], magenta.Render("▎ ")) || strings.Contains(got[1], "\x1b[2m") {
+		t.Errorf("not in its color, or faint: %q", got)
+	}
+	if got := markdown("> just a quote", 60, plain()); ansi.Strip(got[0]) != "▎ just a quote" {
+		t.Errorf("a quote: %q", got)
+	}
+}

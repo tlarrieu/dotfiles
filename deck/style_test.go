@@ -28,6 +28,11 @@ func TestGlyphsPinned(t *testing.T) {
 		want rune
 	}{
 		{"gSuccess", gSuccess, 0xF05E0},
+		{"gNote", gNote, 0xF449},
+		{"gTip", gTip, 0xF400},
+		{"gImportant", gImportant, 0xF50A},
+		{"gWarning", gWarning, 0xF421},
+		{"gCaution", gCaution, 0xF46E},
 		{"gFailure", gFailure, 0xF0159},
 		{"gPending", gPending, 0xF0996},
 		{"gConflict", gConflict, 0xEC6E},

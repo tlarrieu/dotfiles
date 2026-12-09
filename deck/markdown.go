@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"encoding/json"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -48,9 +49,95 @@ func renderMarkdown(s string, width int, base lipgloss.Style) []string {
 	s = jsonImage.ReplaceAllStringFunc(s, imageNode)
 	s = htmlImage.ReplaceAllStringFunc(s, imageTag)
 	s = htmlComment.ReplaceAllString(s, "")
-	s = htmlBreak.ReplaceAllString(s, "\n")
+	s = breakLines(s)
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\t", "    ")
 	return trimBlank(mdBlocks(strings.Split(s, "\n"), max(width, 1), base))
+}
+
+// alert: a callout's kind, as shown
+type alert struct {
+	glyph, name string
+	style       lipgloss.Style
+}
+
+// mdAlert: a quote's first line, a callout's kind ([!NOTE], [!TIP],
+// [!IMPORTANT], [!WARNING], [!CAUTION]: GitHub's alerts); not one: ok false
+func mdAlert(line string) (alert, bool) {
+	a, ok := map[string]alert{
+		"[!NOTE]":      {gNote, "Note", blue},
+		"[!TIP]":       {gTip, "Tip", green},
+		"[!IMPORTANT]": {gImportant, "Important", magenta},
+		"[!WARNING]":   {gWarning, "Warning", yellow},
+		"[!CAUTION]":   {gCaution, "Caution", red},
+	}[strings.ToUpper(strings.TrimSpace(line))]
+	return a, ok
+}
+
+// shieldsBadge: a shields.io badge's label, message and color (as a
+// style), its link's (/static/v1?label=…&message=…&color=…,
+// /badge/<label>-<message>-<color>); not one: ok false. Shown as text
+// (theirs is SVG, a row high: unreadable, see picLines)
+func shieldsBadge(link string) (label, msg string, style lipgloss.Style, ok bool) {
+	u, err := url.Parse(link)
+	if err != nil || u.Host != "img.shields.io" {
+		return "", "", style, false
+	}
+	color := ""
+	switch {
+	case u.Path == "/static/v1":
+		q := u.Query()
+		label, msg, color = q.Get("label"), q.Get("message"), q.Get("color")
+	case strings.HasPrefix(u.Path, "/badge/"):
+		// Its parts apart by single dashes ("--": a dash; "__": an
+		// underscore; "_": a space)
+		raw := strings.TrimSuffix(strings.TrimPrefix(u.Path, "/badge/"), ".svg")
+		raw = strings.NewReplacer("--", "\x00", "__", "\x01", "_", " ").Replace(raw)
+		parts := strings.Split(raw, "-")
+		for i := range parts {
+			parts[i] = strings.NewReplacer("\x00", "-", "\x01", "_").Replace(parts[i])
+		}
+		switch len(parts) {
+		case 2:
+			msg, color = parts[0], parts[1]
+		case 3:
+			label, msg, color = parts[0], parts[1], parts[2]
+		default:
+			return "", "", style, false
+		}
+	default:
+		return "", "", style, false
+	}
+	if msg == "" {
+		return "", "", style, false
+	}
+	switch strings.ToLower(color) {
+	case "brightgreen", "green", "success":
+		style = green
+	case "yellowgreen", "yellow":
+		style = yellow
+	case "orange", "red", "critical", "important":
+		style = red
+	case "blue", "blueviolet", "informational":
+		style = blue
+	default:
+		style = plain()
+	}
+	return label, msg, style, true
+}
+
+// isBadge: target a shields.io badge (shown as text, see shieldsBadge)
+func isBadge(target string) bool { _, _, _, ok := shieldsBadge(linkURL(target)); return ok }
+
+// breakLines: s, its <br>s line breaks, but in a table's rows (a cell's
+// lines there, see mdTable)
+func breakLines(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		if !strings.HasPrefix(strings.TrimSpace(l), "|") {
+			lines[i] = htmlBreak.ReplaceAllString(l, "\n")
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // imageNode: an image Linear left as its editor's node, JSON
@@ -145,6 +232,16 @@ func mdBlocks(lines []string, width int, base lipgloss.Style) []string {
 				inner = append(inner, strings.TrimPrefix(q, " "))
 			}
 			i--
+			// A callout (GitHub's alert, > [!NOTE]…): its kind's glyph and
+			// name over it, its bar in its color, its text plain
+			if a, ok := mdAlert(inner[0]); ok {
+				bar := a.style.Inherit(base).Render("▎ ")
+				out = append(out, bar+a.style.Inherit(base).Bold(true).Render(a.glyph+"  "+a.name))
+				for _, q := range trimBlank(mdBlocks(inner[1:], max(width-2, 1), base)) {
+					out = append(out, bar+q)
+				}
+				break
+			}
 			bar := dim.Inherit(base).Render("▎ ")
 			for _, q := range trimBlank(mdBlocks(inner, max(width-2, 1), base.Faint(true))) {
 				out = append(out, bar+q)
@@ -164,7 +261,7 @@ func mdBlocks(lines []string, width int, base lipgloss.Style) []string {
 			}
 			first := indent + dim.Inherit(base).Render(marker)
 			out = append(out, mdWrap(mdInline(text, base), width, first, strings.Repeat(" ", w(first)))...)
-		case mdImageLine(t) != nil && picLines(linkURL(mdImageLine(t)[1]), width) != nil:
+		case mdImageLine(t) != nil && !isBadge(mdImageLine(t)[1]) && picLines(linkURL(mdImageLine(t)[1]), width) != nil:
 			// An image alone on its line, shown (in kitty, see picLines),
 			// opened by a click (see picMark)
 			url := linkURL(mdImageLine(t)[1])
@@ -184,9 +281,10 @@ func mdBlocks(lines []string, width int, base lipgloss.Style) []string {
 // mdTable: a table's rows, its columns aligned, their cells cut for it to
 // fit width (the widest first). Its header bold, a rule under it
 func mdTable(rows []string, width int, base lipgloss.Style) []string {
-	// A header: the first row, when a rule's under it
+	// A header: the first row, when a rule's under it. A cell's lines: as
+	// <br>s break it (GitHub's), each as markdown inline (links linked)
 	header := len(rows) > 1 && mdTableRule.MatchString(rows[1])
-	var cells [][]string
+	var cells [][][]string
 	for _, r := range rows {
 		if mdTableRule.MatchString(r) {
 			continue
@@ -195,13 +293,17 @@ func mdTable(rows []string, width int, base lipgloss.Style) []string {
 		if header && len(cells) == 0 {
 			st = base.Bold(true)
 		}
-		var row []string
+		var row [][]string
 		for _, c := range splitCells(r) {
-			var b strings.Builder
-			for _, sp := range mdInline(strings.TrimSpace(c), st) {
-				b.WriteString(sp.style.Render(sp.text))
+			var lines []string
+			for _, part := range htmlBreak.Split(c, -1) {
+				var b strings.Builder
+				for _, sp := range mdInline(strings.TrimSpace(part), st) {
+					b.WriteString(hyperlink(sp.style.Render(sp.text), sp.url))
+				}
+				lines = append(lines, b.String())
 			}
-			row = append(row, b.String())
+			row = append(row, lines)
 		}
 		cells = append(cells, row)
 	}
@@ -211,7 +313,9 @@ func mdTable(rows []string, width int, base lipgloss.Style) []string {
 			if j == len(cols) {
 				cols = append(cols, 0)
 			}
-			cols[j] = max(cols[j], w(c))
+			for _, l := range c {
+				cols[j] = max(cols[j], w(l))
+			}
 		}
 	}
 	sep := dim.Inherit(base).Render(" │ ")
@@ -233,29 +337,50 @@ func mdTable(rows []string, width int, base lipgloss.Style) []string {
 		}
 		cols[widest]--
 	}
+	// Rows over lines of their own: apart, by a rule (as the header's)
+	tall := false
+	for _, row := range cells {
+		for _, c := range row {
+			tall = tall || len(c) > 1
+		}
+	}
+	rule := func(line, cross string) string {
+		var parts []string
+		for _, c := range cols {
+			parts = append(parts, strings.Repeat(line, c))
+		}
+		return dim.Inherit(base).Render(strings.Join(parts, line+cross+line))
+	}
 	var out []string
 	for i, row := range cells {
-		var parts []string
-		for j, c := range cols {
-			cell := ""
-			if j < len(row) {
-				cell = ansi.Truncate(row[j], c, "…")
-			}
-			parts = append(parts, pad(cell, c))
+		if tall && i > 0 && (i > 1 || !header) {
+			out = append(out, rule("─", "┼"))
 		}
-		out = append(out, strings.TrimRight(strings.Join(parts, sep), " "))
-		if i == 0 && header {
-			var rule []string
-			for _, c := range cols {
-				rule = append(rule, strings.Repeat("─", c))
+		height := 1
+		for _, c := range row {
+			height = max(height, len(c))
+		}
+		for k := range height {
+			var parts []string
+			for j, c := range cols {
+				cell := ""
+				if j < len(row) && k < len(row[j]) {
+					cell = ansi.Truncate(row[j][k], c, "…")
+					if strings.Contains(cell, "\x1b]8;") { // (its link's end cut off, maybe: closed)
+						cell += "\x1b]8;;\x1b\\"
+					}
+				}
+				parts = append(parts, pad(cell, c))
 			}
-			out = append(out, dim.Inherit(base).Render(strings.Join(rule, "─┼─")))
+			out = append(out, strings.TrimRight(strings.Join(parts, sep), " "))
+		}
+		if i == 0 && header {
+			out = append(out, rule("─", "┼"))
 		}
 	}
 	return out
 }
 
-// splitCells: a table row's cells, at the pipes not escaped nor in code
 func splitCells(row string) []string {
 	row = strings.TrimSuffix(strings.TrimPrefix(row, "|"), "|")
 	var cells []string
@@ -358,8 +483,21 @@ func mdInline(s string, st lipgloss.Style) []span {
 				continue
 			}
 		case c == '!' && strings.HasPrefix(rest, "!["):
-			if alt, url, n := mdLink(rest[1:]); n > 0 { // its alt text (else image), a link to it
-				emit(span{cmp.Or(alt, "image"), blue.Inherit(st).Underline(true), linkURL(url)})
+			if alt, url, n := mdLink(rest[1:]); n > 0 { // its alt text (else image), a link to it; a badge, as text
+				if label, msg, style, ok := shieldsBadge(linkURL(url)); ok {
+					if label != "" {
+						emit(span{label + " ", dim.Inherit(st), linkURL(url)})
+					}
+					emit(span{msg, style.Inherit(st).Bold(true), linkURL(url)})
+					// Another badge next (a space apart): a dot between them
+					next := strings.TrimLeft(rest[1+n:], " ")
+					if _, target, m := mdLink(strings.TrimPrefix(next, "!")); strings.HasPrefix(next, "![") && m > 0 && isBadge(target) {
+						emit(span{" · ", dim.Inherit(st), ""})
+						i += len(rest[1+n:]) - len(next)
+					}
+				} else {
+					emit(span{cmp.Or(alt, "image"), blue.Inherit(st).Underline(true), linkURL(url)})
+				}
 				i += 1 + n
 				continue
 			}
