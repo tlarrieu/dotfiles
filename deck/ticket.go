@@ -249,34 +249,34 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 			out = append(append(out, cardRule), prs...)
 		}
 	}
-	// Its title first, then its facts' card
-	out = append(wrap(t.Title, width, bold), cardBox(out, width)...) // (its border room enough)
+	// Its title first, atop the card, a rule under it; its description
+	// last in it, under another (fetched)
+	card := append(append(wrap(t.Title, inner, bold), cardRule), out...)
+	fetchedOK := d != nil && d.err == "" && (!d.at.IsZero() || d.static)
+	if fetchedOK {
+		desc := []string{dim.Render("No description")}
+		if s := strings.TrimSpace(d.Issue.Description); s != "" {
+			desc = markdown(s, inner, plain())
+		}
+		card = append(append(card, cardRule), desc...)
+	}
+	out = cardBox(card, width)
 
 	switch {
 	case d != nil && d.err != "":
 		out = append(out, wrap(d.err, width, red)...)
-	case d == nil || d.at.IsZero() && !d.static:
+	case !fetchedOK:
 		out = append(out, spin+" "+blue.Render("fetching it from Linear"))
 	default:
-		if desc := strings.TrimSpace(d.Issue.Description); desc != "" {
-			out = append(out, markdown(desc, width, plain())...)
-		} else {
-			out = append(out, dim.Render("No description"))
-		}
+		// Its comments, each a card (as the Discussion tab's, see
+		// saidLines)
 		comments := d.Comments
 		if len(comments) > ticketComments {
-			out = append(out, "", dim.Render(fmt.Sprintf("%d earlier comments, on Linear (o)", len(comments)-ticketComments)))
+			out = append(out, dim.Render(fmt.Sprintf("%d earlier comments, on Linear (o)", len(comments)-ticketComments)))
 			comments = comments[len(comments)-ticketComments:]
 		}
 		for _, c := range comments {
-			out = append(out, "", cyan.Render(cmp.Or(c.Author.Name, "someone"))+"  "+dim.Render(ago(c.CreatedAt, now)))
-			body := markdown(c.Body, width-2, plain())
-			if len(body) > ticketCommentRows {
-				body = append(body[:ticketCommentRows], dim.Render("…"))
-			}
-			for _, l := range body {
-				out = append(out, "  "+l)
-			}
+			out = append(out, cardBox(saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, inner, now, ticketCommentRows), width)...)
 		}
 	}
 	return out

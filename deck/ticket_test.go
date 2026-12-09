@@ -35,16 +35,29 @@ func TestTicketTab(t *testing.T) {
 	if !strings.Contains(view, gInbox+" Inbox") {
 		t.Errorf("no Plan section:\n%s", view)
 	}
-	// Its pull request attached, in its facts' card under a rule (its
+	// Its description, last in its card, under a rule; its comment, a card
+	if pane := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-31"], 70, m.now, ""), "\n")); strings.Count(pane, "╭") != 2 ||
+		strings.LastIndex(pane, "├") > strings.Index(pane, "Issuing a credit note") ||
+		strings.Index(pane, "clamp the total") > strings.LastIndex(pane, "╭") || strings.LastIndex(pane, "╭") > strings.Index(pane, "Carol") {
+		t.Errorf("not its description in its card, then its comment's:\n%s", pane)
+	}
+	// Its pull request attached, in its card under a rule (its
 	// glyph over two cells, a space after); one failing to fetch: why
 	pickKey(t, m, "linear:INV-12")
 	if view := ansi.Strip(m.View()); !strings.Contains(view, gPullRequest+"  #4127 ") || !strings.Contains(view, "in review") {
 		t.Errorf("INV-12:\n%s", view)
 	}
 	pane := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-12"], 70, m.now, ""), "\n"))
-	if strings.Count(pane, "╭") != 1 || !strings.Contains(pane, "├") ||
-		strings.Index(pane, "in review") > strings.Index(pane, "├") || strings.Index(pane, "├") > strings.Index(pane, "#4127") {
-		t.Errorf("not one card, its pull requests under a rule:\n%s", pane)
+	last := 0 // one card, each part under a rule: its title, its facts, its pull requests, its description
+	for _, part := range []string{m.selected().Ticket.Title, "in review", "#4127", "Totals round half up"} {
+		at := strings.Index(pane, part)
+		if at < last || last > 0 && strings.Count(pane[last:at], "├") != 1 {
+			t.Errorf("no %q under a rule:\n%s", part, pane)
+		}
+		last = at
+	}
+	if !strings.HasPrefix(pane, "╭") || strings.Count(pane, "╭") != 1 {
+		t.Errorf("not one card:\n%s", pane)
 	}
 	pickKey(t, m, "linear:INV-28")
 	if view := ansi.Strip(m.View()); !strings.Contains(view, "timed out") || !strings.Contains(view, "project E-invoicing") {

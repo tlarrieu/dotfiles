@@ -108,19 +108,17 @@ const issueFrames = 5
 func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin string) []string {
 	is := r.Issue
 	var out []string
-	say := func(style lipgloss.Style, s string) { out = append(out, wrap(s, width, style)...) }
 	// Its facts, a card (see cardBox), as a ticket's: a cell in from its
 	// border
 	inner := max(width-4, 1)
 
-	// First, the exception's class, its last name
+	// First, the exception's class, its last name: atop the card, a rule
+	// under it
 	name, module := is.Type, ""
 	if i := strings.LastIndex(name, "::"); i >= 0 {
 		name, module = name[i+2:], name[:i]
 	}
-	say(bold, cmp.Or(name, "Unknown error"))
-	title := out
-	out = nil
+	title := append(wrap(cmp.Or(name, "Unknown error"), inner, bold), cardRule)
 	// Its module dimmed, its message: under the cards, a card of its own,
 	// apart from the frames under it
 	var said []string
@@ -210,59 +208,66 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	if len(said) > 0 {
 		out = append(append(out, cardRule), said...)
 	}
-	out = append(title, cardBox(out, width)...) // (its border room enough, as a ticket's)
+	card := append(title, out...)
 
-	// Where: the frames, the first where it was raised (the event's, else
-	// what the issue knows of it)
+	// Where, last in the card, under a rule: the frames, the first where it
+	// was raised (the event's, else what the issue knows of it); its
+	// causes, each under a rule. Its fetch failing, under way: told under
+	// the card
+	var frames []string
 	shown := func(f frame, first bool) {
-		where := f.File
+		at := f.File
 		if f.Line > 0 {
-			where = fmt.Sprintf("%s:%d", f.File, f.Line)
+			at = fmt.Sprintf("%s:%d", f.File, f.Line)
 		}
 		style := dim
 		if first {
 			style = plain()
 		}
-		say(style, where)
+		frames = append(frames, wrap(at, inner, style)...)
 		if f.Function != "" {
-			out = append(out, dim.Render(cut("  in "+f.Function, width)))
+			frames = append(frames, dim.Render(cut("  in "+f.Function, inner)))
 		}
 	}
+	var after []string
 	switch {
 	case ev != nil && ev.err != "":
 		if is.File != "" {
 			shown(frame{File: is.File, Function: is.Func}, true)
 		}
-		say(red, ev.err)
+		after = wrap(ev.err, width, red)
 	case ev == nil || ev.at.IsZero() && !ev.static:
 		if is.File != "" {
 			shown(frame{File: is.File, Function: is.Func}, true)
 		}
-		out = append(out, spin+" "+blue.Render("fetching its latest event from Sentry"))
+		after = []string{spin + " " + blue.Render("fetching its latest event from Sentry")}
 	case len(ev.Exceptions) == 0 || len(ev.Exceptions[0].Frames) == 0:
 		if is.File != "" {
 			shown(frame{File: is.File, Function: is.Func}, true)
 		} else {
-			out = append(out, dim.Render("No frame in your code"))
+			frames = append(frames, dim.Render("No frame in your code"))
 		}
 	default:
-		frames := ev.Exceptions[0].Frames
-		for i, f := range frames[:min(len(frames), issueFrames)] {
+		all := ev.Exceptions[0].Frames
+		for i, f := range all[:min(len(all), issueFrames)] {
 			shown(f, i == 0)
 		}
-		if more := len(frames) - issueFrames; more > 0 {
-			out = append(out, dim.Render(fmt.Sprintf("… %d more in your code", more)))
+		if more := len(all) - issueFrames; more > 0 {
+			frames = append(frames, dim.Render(fmt.Sprintf("… %d more in your code", more)))
 		}
-		// Its causes (two at most): each, where
+		// Its causes (two at most): each, frames
 		for _, e := range ev.Exceptions[1:min(len(ev.Exceptions), 3)] {
-			out = append(out, "")
-			say(dim, "Caused by "+board.LastName(e.Type)+": "+e.Value)
+			frames = append(frames, cardRule)
+			frames = append(frames, wrap("Caused by "+board.LastName(e.Type)+": "+e.Value, inner, dim)...)
 			if len(e.Frames) > 0 {
 				shown(e.Frames[0], false)
 			}
 		}
 	}
-	return out
+	if len(frames) > 0 {
+		card = append(append(card, cardRule), frames...)
+	}
+	return append(cardBox(card, width), after...) // (its border room enough, as a ticket's)
 }
 
 // priorityStyle: a Sentry priority's color: high red, medium yellow
@@ -293,7 +298,7 @@ func ago(t time.Time, now time.Time) string {
 	return board.Span(now.Sub(t), false, false) + " ago"
 }
 
-// issueHome: where an agent on the issue starts: its project's clone (the
+// issueHome: frames an agent on the issue starts: its project's clone (the
 // main one, of a worktree), in a worktree of its own (see agent-spawn).
 // "" (said why): none here
 func (m *model) issueHome(r *board.Row) string {
@@ -385,13 +390,13 @@ func issueContext(r *board.Row, ev *issueEvent) string {
 
 // investigation: the prompt of an agent investigating an issue
 func investigation(is *board.Issue, url string) string {
-	where := ""
+	frames := ""
 	if is.File != "" {
-		where = ", raised in " + is.File
+		frames = ", raised in " + is.File
 	}
 	return fmt.Sprintf("Investigate the Sentry issue %s (%s): %s%s (%s). "+
 		"Read its events on Sentry, then find its cause in the code. Tell me what happens and since when "+
 		"(a release, a pull request), whether it is my squad's to fix (else whose, by the code's owners), "+
 		"and how you would fix it. Change nothing before I agree.",
-		is.Short, url, board.IssueTitle(is), where, cmp.Or(is.Culprit, "no culprit"))
+		is.Short, url, board.IssueTitle(is), frames, cmp.Or(is.Culprit, "no culprit"))
 }

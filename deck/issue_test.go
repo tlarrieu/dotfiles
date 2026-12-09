@@ -27,10 +27,20 @@ func TestIssueTab(t *testing.T) {
 	if strings.Contains(view, "Checks") {
 		t.Error("a pull request's tabs on an issue")
 	}
-	exc, card, msg := strings.Index(view, "RoundingError"), strings.Index(view, "╭"), strings.Index(view, "cannot round")
-	if !regexp.MustCompile(`regressed · \S+ +· `+gAssignee+` `).MatchString(view) || exc < 0 || card < exc ||
-		msg < card || strings.Index(view, "app/models/money.rb:31") < msg {
-		t.Errorf("not the exception, its card, its message, then its frames:\n%s", view)
+	// One card, each part under a rule: the exception, its facts, its
+	// message, its frames, its cause
+	pane := ansi.Strip(strings.Join(issueTab(m.selected(), m.issues[m.selected().Issue.ID], 70, m.now, ""), "\n"))
+	last := 0
+	for _, part := range []string{"RoundingError", "regressed", "cannot round", "app/models/money.rb:31", "Caused by"} {
+		at := strings.Index(pane, part)
+		if at < last || last > 0 && !strings.Contains(pane[last:at], "├") {
+			t.Errorf("no %q under a rule:\n%s", part, pane)
+		}
+		last = at
+	}
+	if !regexp.MustCompile(`regressed · \S+ +· `+gAssignee+` `).MatchString(view) || strings.Count(pane, "╭") != 1 ||
+		!strings.HasPrefix(pane, "╭") {
+		t.Errorf("not one card:\n%s", pane)
 	}
 	// Its event, failing: the issue's own file, then why
 	pick(t, m, "API-2Z1")
