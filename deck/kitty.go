@@ -24,10 +24,11 @@ import (
 
 // Images in kitty (its graphics protocol): an image alone on its line in
 // markdown (a ticket's description, a comment), fetched once, shown where
-// its link was, the link under it. Kitty is given the image's file, a
+// its link was. Kitty is given the image's file, a
 // virtual placement of it (U=1), then the frame holds Unicode placeholders
 // (U+10EEEE, its row and column in diacritics, its id in their color):
-// text, as the frame's other cells, scrolled and clipped with them.
+// text, as the frame's other cells, scrolled and clipped with them, a
+// link to the image (its link, dropped).
 // Elsewhere than in kitty, an image stays a link
 
 // pic: an image fetched, by its URL (its query left out: Linear signs

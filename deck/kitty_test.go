@@ -59,7 +59,7 @@ func TestPlaceholders(t *testing.T) {
 }
 
 // Markdown's image alone on its line: a link, asked for; fetched, its
-// placeholders, its link under them (its placement sent first); out of
+// placeholders, a link to it (its placement sent first); out of
 // kitty: a link, nothing asked
 func TestPicInMarkdown(t *testing.T) {
 	const md = "Before\n\n![shot.png](https://uploads.example.com/a?signature=x)\n\nAfter"
@@ -74,7 +74,9 @@ func TestPicInMarkdown(t *testing.T) {
 	clear(pics.wanted)
 	gotPic(picMsg{key: "https://uploads.example.com/a", file: "/tmp/x.png", w: 100, h: 40})
 	got := markdown(md, 40, plain())
-	if len(got) != 7 || got[2] != placeholders(1, 10, 2)[0] || !strings.Contains(ansi.Strip(got[4]), "shot.png") {
+	link := func(l string) string { return hyperlink(l, "https://uploads.example.com/a?signature=x") }
+	if len(got) != 6 || got[2] != link(placeholders(1, 10, 2)[0]) || got[3] != link(placeholders(1, 10, 2)[1]) ||
+		strings.Contains(ansi.Strip(strings.Join(got, "")), "shot.png") {
 		t.Errorf("shown:\n%q", got)
 	}
 	var out bytes.Buffer
@@ -88,9 +90,9 @@ func TestPicInMarkdown(t *testing.T) {
 	if out.String() != "\x1b_Ga=d,d=I,i=1,q=2\x1b\\" {
 		t.Errorf("on leaving: %q", out.String())
 	}
-	// Linear's node in a description, in its tags: shown, titled
+	// Linear's node in a description, in its tags: shown
 	node := `<linear-image>{"type":"image","attrs":{"src":"https://uploads.example.com/a?signature=y","title":"CleanShot.png","width":100}}</linear-image>`
-	if got := markdown(node, 40, plain()); len(got) != 3 || got[0] != placeholders(1, 10, 2)[0] || ansi.Strip(got[2]) != "CleanShot.png" {
+	if got := markdown(node, 40, plain()); len(got) != 2 || got[0] != hyperlink(placeholders(1, 10, 2)[0], "https://uploads.example.com/a?signature=y") {
 		t.Errorf("Linear's node:\n%q", got)
 	}
 	// Inline in a sentence: a link still
