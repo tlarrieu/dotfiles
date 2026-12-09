@@ -112,6 +112,7 @@ func TestRowBehindDetails(t *testing.T) {
 // fetched, a key, its row edited) or a minute passes
 func TestTabLinesCached(t *testing.T) {
 	m, _ := demoModel(t)
+	m.now = m.now.Truncate(time.Minute) // (a second on: the same minute)
 	built := 0
 	build := func() []string { built++; return []string{"x"} }
 	lines := func() { m.tabLines("pr:a#1", tabChecks, 80, build) }

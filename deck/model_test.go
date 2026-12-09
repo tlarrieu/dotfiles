@@ -576,11 +576,17 @@ func TestAgentTab(t *testing.T) {
 	}
 }
 
-// ? shows the keys, in place of the list; ?, esc, q go back (q quits
-// only from the list)
+// ? shows the keys, in place of the list; ?, esc go back; q quits
 func TestHelp(t *testing.T) {
 	m, s := demoModel(t)
-	for _, back := range []string{"?", "esc", "q"} {
+	press(m, "?")
+	if cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}); cmd == nil {
+		t.Error("q on the help page: not quitting")
+	} else if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Error("q on the help page: not quitting")
+	}
+	press(m, "esc")
+	for _, back := range []string{"?", "esc"} {
 		press(m, "?")
 		if !m.help || !strings.Contains(m.View(), "Actions") {
 			t.Fatal("no help page")

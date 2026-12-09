@@ -840,7 +840,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	case m.picker != nil:
 		return m.pickerKey(msg)
 	case m.help:
-		if k == "?" || k == "esc" || k == "q" {
+		switch k {
+		case "q": // (quits, as from the list)
+			return tea.Quit
+		case "?", "esc":
 			m.help = false
 		}
 		return nil
