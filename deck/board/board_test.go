@@ -548,7 +548,7 @@ func TestSpaces(t *testing.T) {
 		tab("ticket", "10", "A-8", "Done", "Done", "completed", "4", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me")),
 		// linear-issues': A-3's sub-issues and pull requests
 		records(ticketHeader, tab("200", "A-3", "High", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "E-invoicing", "-", "Bug,Backend",
-			"-", "no", "o/api#7:OPEN", "1/2", "me")), nil)
+			"-", "no", "o/api#7:OPEN", "1/2", "me")), nil, "/c/api")
 	if len(spaces) != 2 || spaces[0].Key != "project:p1" || spaces[0].Team || !spaces[1].Team || spaces[1].Name != "Invoicing" {
 		t.Fatalf("spaces: %+v", spaces)
 	}
@@ -558,7 +558,7 @@ func TestSpaces(t *testing.T) {
 	byKey := map[string]*Row{}
 	for _, r := range rows {
 		byKey[r.Key] = r
-		if r.Group != Projects || r.NeedsMe {
+		if r.Group != Projects || r.NeedsMe || r.Home != "/c/api" { // an agent startable on any, mine or not
 			t.Errorf("%s: %+v", r.Key, r)
 		}
 	}
@@ -667,7 +667,7 @@ func TestSpacesByMine(t *testing.T) {
 		tab("ticket", "5", "A-5", "Mine", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "me"),
 		tab("ticket", "6", "A-6", "Someone's", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "Alice Martin"),
 		tab("ticket", "7", "A-7", "Someone's", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "Alice Martin"),
-		tab("ticket", "8", "A-8", "Someone's", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "Alice Martin")), nil, nil)
+		tab("ticket", "8", "A-8", "Someone's", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "Alice Martin")), nil, nil, "")
 	var names []string
 	for _, s := range spaces {
 		names = append(names, s.Name)
@@ -681,7 +681,7 @@ func TestSpacesByMine(t *testing.T) {
 		tab("project", "-", "p2", "Most of mine", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "-"),
 		tab("project", "-", "p3", "None", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "-"),
 		tab("ticket", "4", "A-4", "Mine", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "me")),
-		nil, []string{"none", "Few of mine", "Gone since"})
+		nil, []string{"none", "Few of mine", "Gone since"}, "")
 	names = nil
 	for _, s := range spaces {
 		names = append(names, fmt.Sprintf("%s %v", s.Name, s.Pinned))

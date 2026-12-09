@@ -77,7 +77,7 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 	wg.Wait()
 	l.in.Now = time.Now()
 	st := l.status()
-	spaces, rows := Spaces(l.in.Projects, l.in.Tickets, PinnedSpaces())
+	spaces, rows := Spaces(l.in.Projects, l.in.Tickets, PinnedSpaces(), l.in.MainCheckout)
 	st.Spaces = spaces
 	return append(Build(l.in), rows...), st
 }

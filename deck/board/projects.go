@@ -34,8 +34,9 @@ var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlo
 // first; a sub-issue under its parent when both are in the same space.
 // Someone else's faded, closed ones too, no one's in italics; none needing me.
 // Their sub-issues and pull requests as linear-issues' records (known)
-// tell them, for those it lists (linear-projects doesn't ask)
-func Spaces(recs, known []source.Record, pinned []string) ([]Space, []*Row) {
+// tell them, for those it lists (linear-projects doesn't ask). Their agents
+// to start in my main checkout, home ("": none), as Plan's tickets
+func Spaces(recs, known []source.Record, pinned []string, home string) ([]Space, []*Row) {
 	byID := map[string]source.Record{}
 	for _, rec := range known {
 		byID[rec.Get("id")] = rec
@@ -63,7 +64,7 @@ func Spaces(recs, known []source.Record, pinned []string) ([]Space, []*Row) {
 				t.PRs = prsOf(k)
 			}
 			r := ticketRow("space:"+t.ID, Projects, t, rec)
-			r.Space = rec.Get("space")
+			r.Space, r.Home = rec.Get("space"), home
 			r.Faded = t.Assignee != "" && t.Assignee != "me" || t.Closed() // someone else's, or closed
 			r.Italic = t.Unassigned
 			Tag(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
