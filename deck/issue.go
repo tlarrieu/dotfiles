@@ -99,14 +99,14 @@ func (m *model) gotIssue(msg issueMsg) {
 // its agent's (see agentTab) once one is on it, on pills as the others'
 // (see viewDetail)
 func (m *model) issuePane(r *board.Row, width, height int) string {
-	return m.pane(r, "Issue", func() []string {
+	return m.pane(r, []paneTab{{tabChecks, "Issue", func() []string {
 		ev := m.issues[r.Issue.ID]
 		build := func() []string { return issueTab(r, ev, width, m.now, m.spin.View()) }
 		if ev == nil || ev.at.IsZero() && !ev.static { // (its spinner in it, each frame's)
 			return build()
 		}
 		return m.tabLines(r.Key, tabChecks, width, build)
-	}, width, height)
+	}}}, width, height)
 }
 
 // issueFrames: the frames shown, at most (the others counted)

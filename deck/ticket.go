@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -30,16 +31,23 @@ type ticketDetail struct {
 			BlockedBy []relation `json:"blockedBy"`
 		}
 	}
-	Comments []struct {
-		Author    struct{ Name string }
-		Body      string
-		CreatedAt time.Time `json:"createdAt"`
-	}
+	Comments []ticketComment
 
 	fetched
 }
 
 type relation struct{ ID string }
+
+// ticketComment: a comment on a ticket; a reply: its thread's first
+// comment's id (Linear's threads, a level deep), its parent
+type ticketComment struct {
+	ID         string
+	ParentID   string `json:"parentId"`
+	Author     struct{ Name string }
+	Body       string
+	CreatedAt  time.Time  `json:"createdAt"`
+	ResolvedAt *time.Time `json:"resolvedAt"` // (its thread's first comment's)
+}
 
 // ticketFresh: how long a ticket's details hold, while shown
 const ticketFresh = 2 * time.Minute
@@ -98,40 +106,63 @@ func (m *model) gotTicket(msg ticketMsg) {
 	m.tickets[msg.id] = msg.d
 }
 
-// ticketPane: the detail pane of a ticket's row: its Ticket tab, and its
-// agent's once one is on it (as an issue's, see issuePane)
+// ticketPane: the detail pane of a ticket's row: its Ticket tab, its
+// Discussion tab (its comments, counted once fetched), and its agent's
+// once one is on it (as an issue's, see issuePane)
 func (m *model) ticketPane(r *board.Row, width, height int) string {
-	return m.pane(r, "Ticket", func() []string {
-		d := m.tickets[r.Ticket.ID]
-		build := func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }
-		if d == nil || d.at.IsZero() && !d.static { // (its spinner in it, each frame's)
-			return build()
+	d := m.tickets[r.Ticket.ID]
+	fetching := d == nil || d.at.IsZero() && !d.static // (its spinner in it, each frame's)
+	lines := func(tab int, build func() []string) func() []string {
+		return func() []string {
+			if fetching {
+				return build()
+			}
+			return m.tabLines(r.Key, tab, width, build)
 		}
-		return m.tabLines(r.Key, tabChecks, width, build)
+	}
+	talk := "Discussion"
+	if !fetching && d.err == "" {
+		talk += fmt.Sprintf(" %d", len(d.Comments))
+	}
+	return m.pane(r, []paneTab{
+		{tabChecks, "Ticket", lines(tabChecks, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) })},
+		{tabDiscussion, talk, lines(tabDiscussion, func() []string { return ticketTalk(d, width, m.now, m.spin.View()) })},
 	}, width, height)
 }
 
-// pane: a detail pane of two tabs, the Agent tab (when it has something to
-// show) and name's, its content (built only when shown)
-func (m *model) pane(r *board.Row, name string, content func() []string, width, height int) string {
-	agent := m.shownTab() == tabAgent
-	var tabs []string
-	if m.agentTabShown(r) {
-		tabs = append(tabs, tabPill("Agent", agent))
-	}
-	tabs = append(tabs, tabPill(name, !agent))
-	if agent {
-		return m.paneBody(tabs, m.agentContent(r, width), true, width, height)
-	}
-	return m.paneBody(tabs, content(), false, width, height)
+// paneTab: a tab of a pane (see pane): the one it stands for (tabChecks,
+// tabDiscussion), its pill's name, its content (built only when shown)
+type paneTab struct {
+	tab     int
+	name    string
+	content func() []string
 }
 
-// ticketComments: the comments shown, the latest ones; their lines, at
-// most
-const (
-	ticketComments    = 5
-	ticketCommentRows = 6
-)
+// pane: a detail pane of a row with no pull request's tabs (an issue's, a
+// ticket's): the Agent tab (when it has something to show), then tabs
+func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
+	shown := m.shownTab()
+	var pills []string
+	if m.agentTabShown(r) {
+		pills = append(pills, tabPill("Agent", shown == tabAgent))
+	}
+	if shown == tabAgent {
+		for _, t := range tabs {
+			pills = append(pills, tabPill(t.name, false))
+		}
+		return m.paneBody(pills, m.agentContent(r, width), true, width, height)
+	}
+	on := tabs[0]
+	for _, t := range tabs {
+		if t.tab == shown {
+			on = t
+		}
+	}
+	for _, t := range tabs {
+		pills = append(pills, tabPill(t.name, t.tab == on.tab))
+	}
+	return m.paneBody(pills, on.content(), false, width, height)
+}
 
 // val, lab: a fact's spans (see ticketTab, issueTab): a value plain, what
 // it is dimmed
@@ -141,8 +172,8 @@ func lab(s string) span { return span{s, dim, ""} }
 // ticketTab: what the ticket is about: its title first; then, in a card,
 // its state, priority, whom it's assigned to, its labels; its team and
 // project; when due, how big, since when, what it blocks and what blocks
-// it. Then the pull requests attached, its description, its latest
-// comments
+// it. Then the pull requests attached, its description (its comments: on
+// the Discussion tab, see ticketTalk)
 func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin string) []string {
 	t := r.Ticket
 	var out []string
@@ -267,22 +298,59 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	}
 	out = cardBox(card, width)
 
+	return append(out, ticketState(d, width, spin)...)
+}
+
+// ticketState: a ticket's fetch, under its card: failing, why; under way,
+// a spinner; done, nothing
+func ticketState(d *ticketDetail, width int, spin string) []string {
 	switch {
 	case d != nil && d.err != "":
-		out = append(out, underCard(wrap(d.err, width-4, red), width)...)
-	case !fetchedOK:
-		out = append(out, underCard([]string{spin + " " + blue.Render("fetching it from Linear")}, width)...)
-	default:
-		// Its comments, each a card (as the Discussion tab's, see
-		// saidLines)
-		comments := d.Comments
-		if len(comments) > ticketComments {
-			out = append(out, dim.Render(fmt.Sprintf("%d earlier comments, on Linear (o)", len(comments)-ticketComments)))
-			comments = comments[len(comments)-ticketComments:]
+		return underCard(wrap(d.err, width-4, red), width)
+	case d == nil || d.at.IsZero() && !d.static:
+		return underCard([]string{spin + " " + blue.Render("fetching it from Linear")}, width)
+	}
+	return nil
+}
+
+// ticketTalk: a ticket's Discussion tab: its threads, as they came, each
+// a card: its comments in full (see saidLines), a rule between them; a
+// resolved one, said on its head. A reply its thread's start not fetched
+// (see linear_issue's limit): a card of its own. With none, so
+func ticketTalk(d *ticketDetail, width int, now time.Time, spin string) []string {
+	if out := ticketState(d, width, spin); out != nil {
+		return out
+	}
+	if len(d.Comments) == 0 {
+		return underCard([]string{dim.Render("No comments")}, width)
+	}
+	inner := max(width-4, 1)
+	known := map[string]bool{}
+	for _, c := range d.Comments {
+		known[c.ID] = true
+	}
+	replies := map[string][]ticketComment{}
+	for _, c := range d.Comments {
+		if c.ParentID != "" && known[c.ParentID] {
+			replies[c.ParentID] = append(replies[c.ParentID], c)
 		}
-		for _, c := range comments {
-			out = append(out, cardBox(saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, inner, now, ticketCommentRows), width)...)
+	}
+	told := func(c ticketComment) []string {
+		return saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, inner, now, math.MaxInt)
+	}
+	var out []string
+	for _, c := range d.Comments {
+		if c.ParentID != "" && known[c.ParentID] {
+			continue // (in its thread's card)
 		}
+		lines := told(c)
+		if c.ResolvedAt != nil {
+			lines[0] = cut(lines[0]+dim.Render(" · "+gChecked+" resolved"), inner)
+		}
+		for _, r := range replies[c.ID] {
+			lines = append(append(lines, cardRule), told(r)...)
+		}
+		out = append(out, cardBox(lines, width)...)
 	}
 	return out
 }

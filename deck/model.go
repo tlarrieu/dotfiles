@@ -556,13 +556,24 @@ func (m *model) stepTab(d int) {
 	if noPR(m.selected()) { // (its Agent tab alone, if any)
 		return
 	}
-	// A Sentry issue's, a Linear ticket's: its Agent tab, its own (any other)
+	// A Sentry issue's: its Agent tab, its Issue tab; a Linear ticket's:
+	// its Ticket, Discussion tabs too
 	if r := m.selected(); r != nil && (r.Issue != nil || r.Ticket != nil) {
-		if m.shownTab() == tabAgent {
-			m.setTab(tabChecks)
-		} else if m.agentTabShown(r) {
-			m.setTab(tabAgent)
+		var tabs []int
+		if m.agentTabShown(r) {
+			tabs = append(tabs, tabAgent)
 		}
+		tabs = append(tabs, tabChecks)
+		if r.Ticket != nil {
+			tabs = append(tabs, tabDiscussion)
+		}
+		at := 0
+		for i, t := range tabs {
+			if t == m.shownTab() {
+				at = i
+			}
+		}
+		m.setTab(tabs[(at+d+len(tabs))%len(tabs)])
 		return
 	}
 	t := m.shownTab()
@@ -589,12 +600,14 @@ func (m *model) agentTabShown(r *board.Row) bool {
 
 // shownTab: the tab shown: the one chosen, but for an Agent tab with nothing
 // to show (see agentTabShown): Checks then, the Agent tab again on a row
-// with an agent. A row with no pull request (see noPR): its Agent tab
+// with an agent; for a Sentry issue's Discussion tab, which it hasn't. A
+// row with no pull request (see noPR): its Agent tab
 func (m *model) shownTab() int {
 	if noPR(m.selected()) {
 		return tabAgent
 	}
-	if m.tab == tabAgent && !m.agentTabShown(m.selected()) {
+	if r := m.selected(); m.tab == tabAgent && !m.agentTabShown(r) ||
+		m.tab == tabDiscussion && r != nil && r.Issue != nil { // (an issue's: no Discussion tab)
 		return tabChecks
 	}
 	return m.tab

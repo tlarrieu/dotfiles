@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -13,7 +14,8 @@ import (
 )
 
 // The Ticket tab: its state and priority first, where it belongs, when
-// due, what blocks it; then its title, its description, its comments
+// due, what blocks it; then its title, its description. Its comments: on
+// its Discussion tab (ctrl+n), counted, each a card
 func TestTicketTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
@@ -24,7 +26,7 @@ func TestTicketTab(t *testing.T) {
 	}
 	for _, want := range []string{"Ticket", "triage", "Invoicing", "due ", "in the current cycle",
 		"blocked by INV-30", "Credit notes can't take a total below zero", "Money::RoundingError", "clamp the total",
-		"Carol", "Two customers hit it"} {
+		"Discussion 2"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
 		}
@@ -32,14 +34,31 @@ func TestTicketTab(t *testing.T) {
 	if strings.Contains(view, "Checks") || strings.Contains(view, "Agent") {
 		t.Error("other tabs on a ticket with no agent")
 	}
+	if strings.Contains(view, "Carol") {
+		t.Errorf("its comment on its Ticket tab:\n%s", view)
+	}
+	press(m, "ctrl+n")
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "Carol") || !strings.Contains(view, "Two customers hit it") ||
+		strings.Contains(view, "clamp the total") {
+		t.Errorf("Discussion tab:\n%s", view)
+	}
+	press(m, "ctrl+n") // (no agent: back on its Ticket tab)
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "clamp the total") {
+		t.Errorf("ctrl+n again, not its Ticket tab:\n%s", view)
+	}
 	if !strings.Contains(view, gInbox+" Inbox") {
 		t.Errorf("no Plan section:\n%s", view)
 	}
-	// Its description, last in its card, under a rule; its comment, a card
-	if pane := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-31"], 70, m.now, ""), "\n")); strings.Count(pane, "╭") != 2 ||
-		strings.LastIndex(pane, "├") > strings.Index(pane, "Issuing a credit note") ||
-		strings.Index(pane, "clamp the total") > strings.LastIndex(pane, "╭") || strings.LastIndex(pane, "╭") > strings.Index(pane, "Carol") {
-		t.Errorf("not its description in its card, then its comment's:\n%s", pane)
+	// Its description, last in its card, under a rule
+	if pane := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-31"], 70, m.now, ""), "\n")); strings.Count(pane, "╭") != 1 ||
+		strings.LastIndex(pane, "├") > strings.Index(pane, "Issuing a credit note") {
+		t.Errorf("not its description in its card:\n%s", pane)
+	}
+	// Its thread: a card, its reply under a rule
+	if talk := ansi.Strip(strings.Join(ticketTalk(m.tickets["INV-31"], 70, m.now, ""), "\n")); strings.Count(talk, "╭") != 1 ||
+		strings.Index(talk, "╭") > strings.Index(talk, "Carol") || strings.Count(talk, "├") != 1 ||
+		strings.Index(talk, "├") > strings.Index(talk, "Dave") || strings.Index(talk, "├") < strings.Index(talk, "Two customers") {
+		t.Errorf("not its thread, a card:\n%s", talk)
 	}
 	// Its pull request attached, in its card under a rule (its
 	// glyph over two cells, a space after); one failing to fetch: why
@@ -78,11 +97,16 @@ func TestFetchTicket(t *testing.T) {
 		t.Fatalf("called: %q", s.called)
 	}
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"Fresh words", "blocks INV-50", "Dave", "on it?"} {
+	for _, want := range []string{"Fresh words", "blocks INV-50", "Discussion 1"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
 		}
 	}
+	press(m, "ctrl+n")
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "Dave") || !strings.Contains(view, "on it?") {
+		t.Errorf("no comment on its Discussion tab:\n%s", view)
+	}
+	press(m, "ctrl+p")
 	press(m, "j", "k")
 	if n := strings.Count(strings.Join(s.called, "\n"), "linear_issue INV-31"); n != 1 {
 		t.Errorf("fetched %d times", n)
@@ -220,5 +244,58 @@ func TestTicketAssignee(t *testing.T) {
 		if view := ansi.Strip(m.View()); !regexp.MustCompile(`· ` + want).MatchString(view) {
 			t.Errorf("%s: no %q in:\n%s", key, want, view)
 		}
+	}
+}
+
+// ctrl+n on a ticket with an agent: its Ticket, Discussion, Agent tabs in
+// turn; a Sentry issue: no Discussion tab, its Issue tab shown for it
+func TestTicketTabsCycle(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "linear:INV-31")
+	m.selected().Session = "9"
+	press(m, "tab")
+	m.setTab(tabChecks)
+	var got []int
+	for range 3 {
+		press(m, "ctrl+n")
+		got = append(got, m.shownTab())
+	}
+	if got[0] != tabDiscussion || got[1] != tabAgent || got[2] != tabChecks {
+		t.Errorf("ctrl+n: tabs %v", got)
+	}
+	press(m, "ctrl+p")
+	if m.shownTab() != tabAgent {
+		t.Errorf("ctrl+p: tab %d", m.shownTab())
+	}
+	m.setTab(tabDiscussion)
+	pickKey(t, m, "sentry:101")
+	if m.shownTab() != tabChecks || !strings.Contains(ansi.Strip(m.View()), "Issue") {
+		t.Errorf("an issue on Discussion: tab %d", m.shownTab())
+	}
+}
+
+// Threads apart, each a card; a resolved one said so; a reply its
+// thread's start not fetched: a card of its own
+func TestTicketThreads(t *testing.T) {
+	m, _ := demoModel(t)
+	d := &ticketDetail{fetched: fetched{static: true}}
+	at := m.now.Add(-time.Hour)
+	add := func(id, parent, body string, resolved bool) {
+		c := ticketComment{ID: id, ParentID: parent, Body: body, CreatedAt: at}
+		c.Author.Name = "Eve"
+		if resolved {
+			c.ResolvedAt = &at
+		}
+		d.Comments = append(d.Comments, c)
+	}
+	add("a", "", "first thread", true)
+	add("b", "", "second thread", false)
+	add("c", "a", "reply to the first", false)
+	add("d", "gone", "reply to one not fetched", false)
+	talk := ansi.Strip(strings.Join(ticketTalk(d, 70, m.now, ""), "\n"))
+	cards := strings.Split(talk, "╭")[1:]
+	if len(cards) != 3 || !strings.Contains(cards[0], "resolved") || !strings.Contains(cards[0], "reply to the first") ||
+		strings.Contains(cards[1], "resolved") || !strings.Contains(cards[2], "not fetched") {
+		t.Errorf("threads:\n%s", talk)
 	}
 }
