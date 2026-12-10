@@ -8,6 +8,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+
+	"deck/board"
 )
 
 // A row first seen: seen (unmarked); its activity since (a comment, a
@@ -89,5 +91,32 @@ func TestSessionDone(t *testing.T) {
 	press(m, "esc")
 	if r.NeedsMe {
 		t.Errorf("seen, gone on: needing me again")
+	}
+}
+
+// A pull request a bot opened: its glyph before its title, its author
+// after it still
+func TestBotRow(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	var r *board.Row
+	for _, v := range m.visible {
+		if v.Number != 0 && v.Ticket == nil && !v.Child {
+			r = v
+			break
+		}
+	}
+	if r == nil {
+		t.Fatal("no pull request row")
+	}
+	r.Bot, r.Author = true, "pl-jeanclaude"
+	row := ansi.Strip(m.row(r, m.measure(), 160, false))
+	title := r.Title[:8]
+	if i, j := strings.Index(row, gAppUser+" "), strings.Index(row, title); i < 0 || j < i || !strings.Contains(row, "(pl-jeanclaude)") {
+		t.Errorf("bot's row: %q", row)
+	}
+	r.Bot = false
+	if row := ansi.Strip(m.row(r, m.measure(), 160, false)); strings.Contains(row, gAppUser) {
+		t.Errorf("not a bot's, marked: %q", row)
 	}
 }

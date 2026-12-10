@@ -725,3 +725,23 @@ func TestDelegatedTickets(t *testing.T) {
 		t.Errorf("not under its agent's pull request: %+v", x3)
 	}
 }
+
+// A pull request a bot opened: marked so, its login among github.bots
+// (any case) or an app's (<name>[bot]); a person's not
+func TestBotAuthor(t *testing.T) {
+	in := Inputs{
+		Now:  time.Unix(1_800_000_000, 0),
+		Bots: map[string]bool{"pl-jeanclaude": true},
+		Reviews: records(reviewHeader,
+			tab("1799990000", "o/api", "20", "PL-JeanClaude", "5", "0", "u20", "Big", "SUCCESS", "0", "0", "-", "-"),
+			tab("1799990000", "o/api", "21", "renovate[bot]", "5", "0", "u21", "Deps", "SUCCESS", "0", "0", "-", "-"),
+			tab("1799990000", "o/api", "22", "bob", "5", "0", "u22", "Fix", "SUCCESS", "0", "0", "-", "-")),
+	}
+	bots := map[int]bool{}
+	for _, r := range Build(in) {
+		bots[r.Number] = r.Bot
+	}
+	if !bots[20] || !bots[21] || bots[22] {
+		t.Errorf("bots: %v", bots)
+	}
+}

@@ -680,11 +680,15 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if r.Italic {
 		ts = ts.Italic(true)
 	}
-	// The size, then my main checkout's pin before the title, the author
-	// after it, dimmed, as long as some title shows
+	// The size, then my main checkout's pin before the title, a bot's
+	// glyph (its pull request), the author after it, dimmed, as long as
+	// some title shows
 	pin := size
 	if r.Main {
 		pin += paint(dim, gMain+" ")
+	}
+	if r.Bot {
+		pin += paint(dim, gAppUser+" ")
 	}
 	by := ""
 	if r.Author != "" && titleW-w(pin)-w(r.Author)-3 >= 8 {

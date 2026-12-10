@@ -118,8 +118,10 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 		return r
 	case "main":
 		main, branch, repo := mainCheckout()
-		names := shortNames()
-		set(func() { in.MainCheckout, in.MainBranch, in.MainRepo, in.ShortNames = main, branch, repo, names })
+		names, bots := shortNames(), botUsers()
+		set(func() {
+			in.MainCheckout, in.MainBranch, in.MainRepo, in.ShortNames, in.Bots = main, branch, repo, names, bots
+		})
 		return read{}
 	}
 	out, code := source.Cached(name)
@@ -258,6 +260,24 @@ func shortNames() map[string]string {
 		}
 	}
 	return names
+}
+
+// botUsers: the logins of bots GitHub sees as users (agents' accounts),
+// as deck's github.bots setting lists them
+func botUsers() map[string]bool {
+	bots := map[string]bool{}
+	data, err := os.ReadFile(source.SettingsFile())
+	if err != nil {
+		return bots
+	}
+	var settings struct{ Github struct{ Bots []string } }
+	if json.Unmarshal(data, &settings) != nil {
+		return bots
+	}
+	for _, b := range settings.Github.Bots {
+		bots[strings.ToLower(b)] = true
+	}
+	return bots
 }
 
 // The agents' session titles, through their harness's adapter (see
