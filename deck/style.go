@@ -81,7 +81,6 @@ const (
 	gCapRight  = ""
 	gCursor    = "󰫈"
 	gCursorOff = "󰋙"
-	gUnseen    = "•" // a row's activity new since I last looked (see seen.go)
 	gNote      = "" // a callout's: > [!NOTE] (see mdAlert)
 	gTip       = "" // > [!TIP]
 	gImportant = "" // > [!IMPORTANT]
@@ -89,6 +88,10 @@ const (
 	gCaution   = "" // > [!CAUTION]
 	gFilter    = "󰈳"
 )
+
+// md creation (sparkles): a row's activity new since I last looked, last
+// of its icons (see seen.go)
+const gUnseen = string(rune(0xF0674))
 
 func countGlyph(n int) string {
 	if n > 9 {

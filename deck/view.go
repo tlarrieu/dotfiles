@@ -94,7 +94,7 @@ func (m *model) View() string {
 	var body string
 	switch {
 	case m.help:
-		help := lipgloss.NewStyle().MaxWidth(m.width).Render(m.viewHelp())
+		help := lipgloss.NewStyle().MaxWidth(m.width).MaxHeight(m.listHeight()).Render(m.viewHelp(m.listHeight()))
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, help)
 	case m.confirm != nil:
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewConfirm(m.width))
@@ -376,35 +376,39 @@ func updatedAgo(d time.Duration) string {
 	return board.Span(d, true, false)
 }
 
-// The keys, by what they're for (the help page, ?)
+// The keys, by what they're for (the help page, ?): the app's, then
+// the rows'; a group breaking (first in its row, on the page) when so
 var keyGroups = []struct {
-	name string
-	keys [][2]string
+	name   string
+	keys   [][2]string
+	breaks bool
 }{
+	{"General", [][2]string{{"I", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q/à", "quit"}}, false},
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
 		{"þ/ß", "next, previous needing you"}, {"Þ/ẞ", "next, previous section"},
-		{"é", "filter the rows"}}},
+		{"é", "filter the rows"}}, false},
 	{"Views", [][2]string{{"\"", "stages"}, {"«", "agents"}, {"»", "projects"},
-		{"za", "show, hide what's done"}, {"gp", "pin projects"}}},
+		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
 	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"},
-		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}},
+		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
 	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
 		{"f", "agent: fix, review, investigate"}, {"i", "prompt an agent"},
-		{"x", "close its agent"}}},
+		{"x", "close its agent"}}, true},
 	{"Linear", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"s", "status"}, {"p", "priority"}, {"a", "assign"}, {"l", "labels"},
-		{"P", "project"}}},
-	{"Sentry", [][2]string{{"s", "resolve, archive"}, {"a", "assign"}}},
+		{"P", "project"}}, false},
+	{"Sentry", [][2]string{{"s", "resolve, archive"}, {"a", "assign"}}, false},
 	{"GitHub", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"a", "reviewers"}, {"s", "toggle draft"}, {"e", "acknowledge"},
-		{"m", "(en/de)queue"}, {"O", "open the merge queue in the browser"}}},
-	{"General", [][2]string{{"I", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q/à", "quit"}}},
+		{"m", "(en/de)queue"}, {"O", "open the merge queue in the browser"}}, false},
 }
 
 // viewHelp: the keys, the groups in columns as wide as fits, the keys
 // plain, what they do dimmed
-func (m *model) viewHelp() string {
+func (m *model) viewHelp(h int) string {
 	var blocks []string
+	var breaks []bool
 	for _, g := range keyGroups {
+		breaks = append(breaks, g.breaks)
 		longest := 0
 		for _, k := range g.keys {
 			longest = max(longest, w(k[0]))
@@ -417,18 +421,32 @@ func (m *model) viewHelp() string {
 	}
 	// Side by side when they fit, else in rows of as many as do, within
 	// margins of an eighth of the width each side (a centered page, not
-	// one across a wide screen)
-	room := max(m.width-2*max(m.width/8, 2), 1)
-	var rows []string
-	for len(blocks) > 0 {
-		n := len(blocks)
-		for n > 1 && w(lipgloss.JoinHorizontal(lipgloss.Top, gapped(blocks[:n])...)) > room {
-			n--
+	// one across a wide screen); higher than h so: across the width, the
+	// margins dropped (still higher: cut, see View). A group breaking: in a
+	// row of its own
+	page := func(room int) string {
+		var rows []string
+		for at := 0; at < len(blocks); {
+			rest := blocks[at:]
+			n := len(rest)
+			for i := 1; i < n; i++ {
+				if breaks[at+i] {
+					n = i
+				}
+			}
+			for n > 1 && w(lipgloss.JoinHorizontal(lipgloss.Top, gapped(rest[:n])...)) > room {
+				n--
+			}
+			at += n
+			rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, gapped(rest[:n])...))
 		}
-		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, gapped(blocks[:n])...))
-		blocks = blocks[n:]
+		return lipgloss.JoinVertical(lipgloss.Left, gappedRows(rows)...)
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, gappedRows(rows)...)
+	out := page(max(m.width-2*max(m.width/8, 2), 1))
+	if lipgloss.Height(out) > h {
+		out = page(max(m.width-2, 1))
+	}
+	return out
 }
 
 func gapped(blocks []string) []string {
@@ -460,7 +478,7 @@ type columns struct{ ind, lead, time int }
 func (m *model) measure() columns {
 	var c columns
 	for _, r := range m.visible {
-		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r))))
+		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r), m.unseen(r))))
 		switch {
 		case r.Number != 0 || r.Issue != nil || r.Ticket != nil:
 			c.lead = max(c.lead, statusW)
@@ -481,7 +499,7 @@ const statusW = 5
 
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
 // over two cells, each in its own style
-func indicators(r *board.Row, fade bool, e egg) string {
+func indicators(r *board.Row, fade bool, e egg, unseen bool) string {
 	paint := func(s lipgloss.Style, t string) string {
 		if fade {
 			s = s.Faint(true)
@@ -567,6 +585,10 @@ func indicators(r *board.Row, fade bool, e egg) string {
 	case e == eggFailed:
 		out = append(out, paint(red, gAgentSpawning))
 	}
+	// Its activity new since I last looked (see seen.go), last of all
+	if unseen {
+		out = append(out, paint(accent, gUnseen))
+	}
 	return strings.Join(out, "")
 }
 
@@ -635,13 +657,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// The indicators (auto-merge, queue, comments, threads, local work, the
 	// agent) right-aligned, then the time, last: in a column of its own at
 	// the far right
-	// Its last cell: a dot, its activity new since I last looked (see
-	// seen.go)
-	dot := " "
-	if m.unseen(r) {
-		dot = accent.Render(gUnseen)
-	}
-	right := "  " + padLeft(indicators(r, fade, m.eggFor(r)), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time) + dot
+	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r)), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time)
 	titleW := max(width-w(left)-w(right)-1, 8)
 	// In its agent's color, as its face (an idle one's, dimmed: no color);
 	// red, as its egg, for one not started

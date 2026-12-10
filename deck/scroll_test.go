@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
@@ -456,5 +457,23 @@ func TestEmptyStates(t *testing.T) {
 			t.Errorf("their glyphs not on one line:\n%s", view)
 			break
 		}
+	}
+}
+
+// The help, higher than the room under the title: the margins dropped to
+// fit, else cut; the frame no higher than the window, its title kept
+func TestHelpFits(t *testing.T) {
+	m, _ := demoModel(t)
+	for _, size := range [][2]int{{180, 28}, {120, 20}} {
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		press(m, "?")
+		v := m.View()
+		if lipgloss.Height(v) > size[1] || !strings.Contains(ansi.Strip(strings.Split(v, "\n")[0]), "deck") {
+			t.Errorf("%dx%d: %d lines high:\n%s", size[0], size[1], lipgloss.Height(v), ansi.Strip(v))
+		}
+		if size[1] == 28 && !strings.Contains(ansi.Strip(v), "Move") {
+			t.Errorf("%dx%d: Move's header cut:\n%s", size[0], size[1], ansi.Strip(v))
+		}
+		press(m, "?")
 	}
 }

@@ -15,9 +15,10 @@ import (
 
 // What's new since I last looked: a row's activity (see rowActivity) told
 // apart from what it was when I last looked at it (selected, the details
-// shown), its dot at the row's end until I do; in its Discussion tab, what
-// was said since my previous look, marked new. A row first seen: seen
-// then (what came before it, not new). Kept across runs (see seenFile)
+// shown), its sparkles last of its icons until I do; in its Discussion
+// tab, what was said since my previous look, marked new. A row first
+// seen: seen then (what came before it, not new). Kept across runs (see
+// seenFile)
 
 // seenMark: when I last looked at a row, its activity then
 type seenMark struct {

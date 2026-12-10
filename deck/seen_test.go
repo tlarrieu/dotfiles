@@ -10,8 +10,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// A row first seen: seen (no dot); its activity since (a comment, a
-// ticket's update): its dot, until I look at it (selected, the details
+// A row first seen: seen (unmarked); its activity since (a comment, a
+// ticket's update): its sparkles, last of its icons, until I look at it (selected, the details
 // shown); what was said since my previous look, marked new there
 func TestSeen(t *testing.T) {
 	m, _ := demoModel(t)
@@ -21,30 +21,30 @@ func TestSeen(t *testing.T) {
 	r := m.visible[at]
 	m.cursor = 0
 	row := func() string { return ansi.Strip(m.row(r, m.measure(), 160, false)) }
-	if strings.HasSuffix(row(), gUnseen) {
-		t.Fatalf("first seen, a dot: %q", row())
+	if strings.Contains(row(), gUnseen) {
+		t.Fatalf("first seen, marked: %q", row())
 	}
 	r.Since = m.now.Add(time.Minute) // (updated: a comment, say)
 	d := m.tickets["INV-31"]
 	c := d.Comments[0]
 	c.ID, c.ParentID, c.CreatedAt, c.Body = "c9", "", m.now.Add(time.Minute), "Any news?"
 	d.Comments = append(d.Comments, c)
-	if !strings.HasSuffix(row(), gUnseen) {
-		t.Fatalf("updated, no dot: %q", row())
+	if !strings.Contains(row(), gUnseen+" ") {
+		t.Fatalf("updated, not marked among its icons: %q", row())
 	}
 	m.now = m.now.Add(2 * time.Minute)
 	m.cursor = at
 	press(m, "tab") // looked at
-	if strings.HasSuffix(row(), gUnseen) {
-		t.Errorf("looked at, a dot: %q", row())
+	if strings.Contains(row(), gUnseen) {
+		t.Errorf("looked at, marked: %q", row())
 	}
 	talk := ansi.Strip(strings.Join(ticketTalk(d, 70, m.now, "", m.lookSince), "\n"))
 	if strings.Count(talk, "· new") != 1 || !strings.Contains(talk[strings.Index(talk, "· new"):], "Any news?") {
 		t.Errorf("not the new one marked:\n%s", talk)
 	}
 	press(m, "j") // gone on: seen as it is
-	if strings.HasSuffix(row(), gUnseen) {
-		t.Errorf("left, a dot: %q", row())
+	if strings.Contains(row(), gUnseen) {
+		t.Errorf("left, marked: %q", row())
 	}
 }
 
