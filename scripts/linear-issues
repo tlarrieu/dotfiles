@@ -19,7 +19,10 @@
 #   canceled and duplicate ones done, as Linear counts them), assignee (me;
 #   none: an open sub-issue of a ticket listed, no one's, listed too; or a
 #   linked one's: someone's name, none), linked (yes: named by a pull
-#   request deck shows, not mine, listed for it: see "linked" below).
+#   request deck shows, not mine, listed for it: see "linked" below),
+#   delegate (the agent it's delegated to, by name; a linked one's: -),
+#   session (its agent's: running:<epoch>, done:<epoch>, see
+#   linear_session_js).
 #   -: no value.
 # On a failure, prints the cache (stale) and exits 1. Signed out of the
 # portal, or it not configured: complains (notifying once, until fixed) and
@@ -56,9 +59,9 @@ linked=$(awk -F'\t' 'FNR == 1 { b = 0; t = 0; for (i = 1; i <= NF; i++) { if ($i
 # would be pages and pages), with their team's current cycle
 # shellcheck disable=SC2016 # JavaScript
 answer=$(linear_js 'async () => {
-  const linked = '"${linked:-[]}"';
+  const linked = '"${linked:-[]}"';'"$linear_session_js"'
   const fields = ["title", "status", "statusType", "priority", "estimate", "dueDate", "url", "team", "teamId",
-                  "project", "parentId", "labels", "startedAt", "updatedAt", "cycleId"];
+                  "project", "parentId", "labels", "startedAt", "updatedAt", "cycleId", "delegate"];
   const pages = async state => {
     const out = [];
     for (let cursor, n = 0; n < 5; n++) {
@@ -125,6 +128,8 @@ answer=$(linear_js 'async () => {
     known(issues[issues.length - 1]);
   }));
   await Promise.all(pending);
+  // The sessions of their agents, those delegated (see linear_session_js)
+  await Promise.all(issues.map(async i => { i.session = await sessionOf(i.id, i.delegate); }));
   for (const team in cycles) cycles[team] = await cycles[team];
   return issues.map(i => ({...i, description: undefined, attachments: undefined, stateHistory: undefined,
                             cycle: cycles[i.teamId] === undefined || cycles[i.teamId] === null ? null
@@ -167,7 +172,7 @@ old=$(awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "prs") f = i; ne
   | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')
 
 # Records, under this header (see lib/records.sh)
-header=$'#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked'
+header=$'#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession'
 fresh=$(jq -r --argjson states "${states:-null}" --argjson old "$old" "$github_tsv_jq"'
   def epoch: if . then sub("\\.[0-9]+"; "") | fromdateiso8601 else null end;
   def or_dash: if . == null or . == "" or . == [] then "-" else . end;
@@ -180,7 +185,7 @@ fresh=$(jq -r --argjson states "${states:-null}" --argjson old "$old" "$github_t
       else [.prs[] as $pr | "\($pr):\($states[$pr] // "UNKNOWN")"] | join(",") | or_dash end),
      (.subs | or_dash),
      (if .mine then "me" elif .linked then (.assignee | or_dash | if . == "-" then "none" else . end) else "none" end),
-     (if .linked then "yes" else "-" end)]
+     (if .linked then "yes" else "-" end), (.delegate | or_dash), (.session | or_dash)]
   | tsv
 ' <<<"$answer" 2>/dev/null) || { cat "$queue"; exit 1; }
 

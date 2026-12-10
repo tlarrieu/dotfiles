@@ -54,10 +54,11 @@ type model struct {
 	hiddenDone     map[string]int      // the closed tickets hidden, by section (see refilter)
 	wheelSeq       int                 // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
-	detailOpen bool
-	detailFull bool // the details across the window, the list hidden (tab, see panes); closed: the split next
-	tab        int
-	scroll     int
+	detailOpen  bool
+	detailFull  bool                // the details across the window, the list hidden (tab, see panes); closed: the split next
+	sessionBase map[*board.Row]bool // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
+	tab         int
+	scroll      int
 
 	filter    textinput.Model
 	filtering bool
@@ -782,7 +783,8 @@ func (m *model) shownTab() int {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	defer m.look() // (the row looked at, seen: see seen.go)
+	defer m.sessions() // (after look: a row looked at, its session's done seen)
+	defer m.look()     // (the row looked at, seen: see seen.go)
 	switch msg.(type) {
 	case clockMsg, spinner.TickMsg: // (the shown tab as it was: see tabLines)
 	default:

@@ -567,7 +567,8 @@ func (b *builder) mine(rec source.Record) {
 	r := &Row{Key: "pr:" + pr, Group: group, Stage: stage, Repo: repo, Number: num(number), Title: rec.Get("title"),
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")), Sized: true, PlainSize: stage != StOpen,
 		Auto: rec.Get("auto") == "auto", URL: rec.Get("url"), Task: "fix", Branch: dash(rec.Get("branch")),
-		Draft: (stage == StOpen || stage == StAuto) && state == "DRAFT"} // (its first blocker, see merge-queue)
+		Author: dash(rec.Get("author")),                                  // (an agent's, one of my tickets delegated to it: see merge-queue)
+		Draft:  (stage == StOpen || stage == StAuto) && state == "DRAFT"} // (its first blocker, see merge-queue)
 	switch kind {
 	case "queued":
 		if s := rec.Get("time"); s != "-" {

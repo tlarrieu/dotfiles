@@ -155,3 +155,51 @@ func (m *model) saveSeen() {
 		_ = os.Rename(tmp, m.seenFile)
 	}
 }
+
+// sessions: the tickets whose agent (Linear's, delegated to) is done since
+// I last looked at them needing me, as my own agents do once done; looked
+// at (on either of its rows: the stages', the projects'), as the board
+// had it. Not looked at ever: as the board has it (a session done before
+// deck knew it, not new)
+func (m *model) sessions() {
+	if m.sessionBase == nil {
+		m.sessionBase = map[*board.Row]bool{}
+	}
+	listed := map[*board.Row]bool{}
+	for _, r := range m.rows {
+		listed[r] = true
+		base, flagged := m.sessionBase[r]
+		if flagged {
+			r.NeedsMe = base
+			delete(m.sessionBase, r)
+		}
+		if m.sessionDone(r) {
+			m.sessionBase[r] = r.NeedsMe
+			r.NeedsMe = true
+		}
+	}
+	for r := range m.sessionBase { // (rows no longer listed)
+		if !listed[r] {
+			delete(m.sessionBase, r)
+		}
+	}
+}
+
+// sessionDone: whether r's ticket's agent session is done since I last
+// looked at it (not looking now)
+func (m *model) sessionDone(r *board.Row) bool {
+	t := r.Ticket
+	if t == nil || t.Session != "done" || r.Key == m.looking {
+		return false
+	}
+	var last time.Time
+	for _, key := range []string{board.TicketKey(t.ID), "space:" + t.ID} {
+		if key == m.looking {
+			return false
+		}
+		if e, ok := m.seen[key]; ok && e.at.After(last) {
+			last = e.at
+		}
+	}
+	return !last.IsZero() && last.Before(t.SessionAt)
+}

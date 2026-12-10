@@ -1245,7 +1245,7 @@ func TestAssignTicket(t *testing.T) {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
 	frame := ansi.Strip(m.View())
-	order := []string{gCursor + " Tom Me", "No one", "Alice Martin  assigned", "Bob Durand"}
+	order := []string{gCursor + " " + gAssignee + " Tom Me", gUnassigned + " No one", gAssignee + " Alice Martin  assigned", gAssignee + " Bob Durand"}
 	at := 0
 	for _, want := range order {
 		k := strings.Index(frame[at:], want)
@@ -1266,7 +1266,7 @@ func TestAssignTicket(t *testing.T) {
 	m.setRows(m.rows, m.status, false)
 	n := len(s.called)
 	press(m, "a")
-	if len(s.called) != n || !strings.Contains(ansi.Strip(m.View()), gCursor+" No one") {
+	if len(s.called) != n || !strings.Contains(ansi.Strip(m.View()), gCursor+" "+gUnassigned+" No one") {
 		t.Fatalf("mine: not on No one, or read again: %q\n%s", s.called, ansi.Strip(m.View()))
 	}
 	press(m, "enter")
@@ -1305,7 +1305,7 @@ func TestAssignTicket(t *testing.T) {
 func TestRequestReviews(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_people"] = "team\tinvoicing\tInvoicing\tmine\nteam\tplatform\tPlatform\t-\n" +
-		"user\tme1\tMe Myself\tme\nuser\tbob\tBob\tteammate\nuser\tzoe\tZoé Far\t-\nuser\tyann\tyann\t-\n"
+		"user\tme1\tMe Myself\tme\t-\nuser\tbob\tBob\tteammate\t-\nuser\trobo\trobo\tteammate\tbot\nuser\tzoe\tZoé Far\t-\t-\nuser\tyann\tyann\t-\t-\n"
 	s.replies["github_review_requests"] = "user:bob\nuser:out\n" // (out: of the organization no more)
 	pickKey(t, m, "pr:acme/api#4127")
 	press(m, "a")
@@ -1317,7 +1317,7 @@ func TestRequestReviews(t *testing.T) {
 	}
 	frame := ansi.Strip(m.View())
 	if !strings.Contains(frame, gChecked+" "+gAssignee+" Bob") || !strings.Contains(frame, gChecked+" "+gAssignee+" out") ||
-		!strings.Contains(frame, gUnchecked+" "+gReviewTeam+" Invoicing") || strings.Contains(frame, "Me Myself") ||
+		!strings.Contains(frame, gUnchecked+" "+gReviewTeam+" Invoicing") || !strings.Contains(frame, gUnchecked+" "+gAppUser+" robo") || strings.Contains(frame, "Me Myself") ||
 		strings.Contains(frame, "Platform") || strings.Contains(frame, "Zoé") || !strings.Contains(frame, "type to find 3 others") {
 		t.Errorf("not as listed:\n%s", frame)
 	}
@@ -2264,5 +2264,55 @@ func TestTabFull(t *testing.T) {
 		if got := state(); got != c.want {
 			t.Errorf("narrow, %d, %s: %s, want %s", i, c.key, got, c.want)
 		}
+	}
+}
+
+// An agent (linear.agents, see linear_members): after No one, its own
+// glyph, so noted; picked, the ticket delegated to it, whose it is kept
+func TestDelegateTicket(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu9\tJeanClaude\tagent\n"
+	press(m, "$")
+	pickKey(t, m, "space:INV-33") // Alice's
+	press(m, "a")
+	frame := ansi.Strip(m.View())
+	at := 0
+	for _, want := range []string{"No one", gAppUser + " JeanClaude  agent", gAssignee + " Bob Durand"} {
+		k := strings.Index(frame[at:], want)
+		if k < 0 {
+			t.Fatalf("no %q after the previous in order:\n%s", want, frame)
+		}
+		at += k
+	}
+	press(m, "down", "down", "enter")
+	if s.last(s.called) != `linear_save INV-33 {"delegate":"u9"}` {
+		t.Fatalf("not delegated: %q", s.called)
+	}
+	r := m.selected()
+	if r.Ticket.Assignee != "Alice Martin" || r.Ticket.Delegate != "JeanClaude" {
+		t.Fatalf("not delegated on its row, or its assignee changed: %+v", r.Ticket)
+	}
+	// Shown: its glyph on its row, its name with it in the Ticket tab
+	if row := ansi.Strip(m.row(r, m.measure(), 160, false)); !strings.Contains(row, gAppUser) {
+		t.Errorf("no delegate on its row: %q", row)
+	}
+	press(m, "tab")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gAppUser+" JeanClaude") {
+		t.Errorf("no delegate in the Ticket tab:\n%s", v)
+	}
+	// Its session, as deck's own agents': running for so long, done so
+	// long ago
+	r.Ticket.Session, r.Ticket.SessionAt = "running", m.now.Add(-4*time.Minute)
+	m.gen++ // (its tab drawn again, as a reload would)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gAppUser+" JeanClaude running 4m") {
+		t.Errorf("not running:\n%s", v)
+	}
+	r.Ticket.Session, r.Ticket.SessionAt = "done", m.now.Add(-2*time.Hour)
+	m.gen++ // (its tab drawn again, as a reload would)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gAppUser+" JeanClaude done 2h ago") {
+		t.Errorf("not done:\n%s", v)
+	}
+	if sessionStyle("running").Render("x") != agentFaces["running"].style.Render("x") {
+		t.Error("running: not in a running agent's color")
 	}
 }

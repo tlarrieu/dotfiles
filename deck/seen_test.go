@@ -59,3 +59,35 @@ func TestSeenKept(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// A ticket's agent (Linear's) done since I last looked at it: needing me,
+// as my own agents once done, until I look at it again; never looked at:
+// as the board had it
+func TestSessionDone(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	m.detailOpen = false
+	at := pickKey(t, m, "linear:INV-31")
+	r := m.visible[at]
+	r.NeedsMe = false
+	r.Ticket.Delegate, r.Ticket.Session, r.Ticket.SessionAt = "JeanClaude", "done", m.now.Add(-time.Minute)
+	delete(m.seen, r.Key)
+	delete(m.seen, "space:INV-31")
+	m.sessions()
+	if r.NeedsMe {
+		t.Fatal("never looked at: needing me")
+	}
+	m.seen[r.Key] = seenMark{m.now.Add(-time.Hour), rowActivity(r)}
+	m.sessions()
+	if !r.NeedsMe {
+		t.Fatal("done since I looked: not needing me")
+	}
+	press(m, "tab") // looked at
+	if r.NeedsMe {
+		t.Errorf("looked at: needing me still")
+	}
+	press(m, "esc")
+	if r.NeedsMe {
+		t.Errorf("seen, gone on: needing me again")
+	}
+}

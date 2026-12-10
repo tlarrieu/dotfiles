@@ -23,7 +23,9 @@
 #            assignee (me, someone else's name, - no one), started (epoch),
 #            cycle (yes: in its team's current one, no, -: its team has
 #            none; --ticket keeps the cache's, Linear's get_issue not
-#            telling)
+#            telling), delegate (the agent it's delegated to, by name),
+#            session (its agent's: running:<epoch>, done:<epoch>, see
+#            linear_session_js)
 #   Spaces first, in order (projects under way first, then boards), then
 #   tickets, last updated first. -: no value.
 # On a failure, prints the cache (stale) and exits 1. Signed out of the
@@ -57,7 +59,7 @@ patches="$state_dir/patches"
 touch "$patches"
 
 # Records, under this header (see lib/records.sh)
-header=$'#kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee\tstarted\tcycle'
+header=$'#kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee\tstarted\tcycle\tdelegate\tsession'
 # The JSON arrays of tickets (see page), as ticket records; $cycles: each
 # team's current cycle, by team id (null: none; missing: unknown)
 # shellcheck disable=SC2016 # jq
@@ -67,7 +69,8 @@ ticket_jq='
   def ticket: ["ticket", (.[0] | epoch), .[1], (.[2] | or_dash), (.[3] | or_dash), .[4], .[5], (.[6] | or_dash),
                (.[7] | or_dash), .[8], (.[9] | or_dash), (.[10] | or_dash), .[11], (.[12] | or_dash), (.[13] | or_dash),
                (.[14] | or_dash), (.[15] | epoch | or_dash),
-               (if .[17] == null or $cycles[.[17]] == null then "-" elif .[16] == $cycles[.[17]] then "yes" else "no" end)]
+               (if .[17] == null or $cycles[.[17]] == null then "-" elif .[16] == $cycles[.[17]] then "yes" else "no" end),
+               (.[18] | or_dash), (.[19] | or_dash)]
               | tsv;'
 # Rows replaced in the cache (on stdin): those of the file given (<id>
 # <epoch> <its row, none: gone>), added when missing; a row's cycle as the
@@ -76,7 +79,11 @@ ticket_jq='
 patch_awk='
   FILENAME == ARGV[1] { id = $1; sub(/^[^\t]*\t[^\t]*\t?/, ""); if (!(id in new)) order[++n] = id; new[id] = $0; next }
   $1 == "ticket" && $3 in new {
-    if (new[$3] != "") { split(new[$3], f, "\t"); if (f[18] == "-" && $18 != "") sub(/[^\t]*$/, $18, new[$3]); print new[$3] }
+    if (new[$3] != "") {
+      n = split(new[$3], f, "\t")
+      if (f[18] == "-" && $18 != "") { f[18] = $18; s = f[1]; for (i = 2; i <= n; i++) s = s "\t" f[i]; new[$3] = s }
+      print new[$3]
+    }
     done[$3] = 1; next
   }
   { print }
@@ -108,19 +115,25 @@ if [ "$1" = --ticket ]; then
   asked=$(date +%s)
   # shellcheck disable=SC2016 # JavaScript
   answer=$(linear_js 'async () => {
-    const ids = '"$(jq -cn '$ARGS.positional' --args "$@")"';
+    const ids = '"$(jq -cn '$ARGS.positional' --args "$@")"';'"$linear_session_js"'
     const [me, issues] = await Promise.all([
       codemode.linear_mcp_server_get_user({query: "me"}).then(p),
       Promise.all(ids.map(id => codemode.linear_mcp_server_get_issue({id}).then(p)))]);
+    // Their delegates, get_issue not telling: found by their ids (a search)
+    const delegates = await Promise.all(ids.map(async id => {
+      const r = p(await codemode.linear_mcp_server_list_issues({query: id, limit: 5, fields: ["delegate"]}));
+      return ((r.issues || []).find(i => i.id === issues[ids.indexOf(id)].id) || {}).delegate || null;
+    }));
+    const sessions = await Promise.all(issues.map((i, n) => sessionOf(i.id, delegates[n])));
     const since = Date.now() - '"$closed_seconds"' * 1000;
-    return issues.map(i => ({open: ["triage", "backlog", "unstarted", "started"].includes(i.statusType) ||
+    return issues.map((i, n) => ({open: ["triage", "backlog", "unstarted", "started"].includes(i.statusType) ||
                                    Date.parse(i.updatedAt) >= since,
       space: i.projectId ? "project:" + i.projectId : "team:" + i.teamId,
       row: [i.updatedAt, i.id, i.title, i.status, i.statusType, (i.priority || {}).value || 0,
             i.estimate && typeof i.estimate === "object" ? i.estimate.value : i.estimate, i.dueDate, i.url, i.team,
             i.project, i.projectId ? "project:" + i.projectId : "team:" + i.teamId, i.parentId,
             (i.labels || []).map(l => typeof l === "object" ? l.name : l).join(","),
-            i.assigneeId === me.id ? "me" : i.assignee, i.startedAt, null, null]}));
+            i.assigneeId === me.id ? "me" : i.assignee, i.startedAt, null, null, delegates[n], sessions[n]]}));
   }' 2>"$state_dir/.error")
   status=$?
   [ "$status" = 0 ] || { cat "$cache"; exit "$status"; }
@@ -171,10 +184,10 @@ status=$?
 # shellcheck disable=SC2016 # JavaScript
 page() { # <me> <filter: project or team> <its id> <space> <state type> <cursor, or ->
   linear_js 'async () => {
-    const [me, by, id, space, state, start] = '"$(jq -cn --args '$ARGS.positional' "$@")"';
+    const [me, by, id, space, state, start] = '"$(jq -cn --args '$ARGS.positional' "$@")"';'"$linear_session_js"'
     const fields = ["title", "status", "statusType", "priority", "estimate", "dueDate", "url", "team",
                     "project", "projectId", "parentId", "labels", "updatedAt", "assigneeId", "assignee", "teamId",
-                    "startedAt", "cycleId"];
+                    "startedAt", "cycleId", "delegate"];
     const closed = ["completed", "canceled", "duplicate"].includes(state) ? {updatedAt: "'"$closed_within"'"} : {};
     const rows = [];
     let cursor = start === "-" ? null : start, limit = by === "team" ? 250 : 40;
@@ -183,10 +196,11 @@ page() { # <me> <filter: project or team> <its id> <space> <state type> <cursor,
                                                                 ...(cursor ? {cursor} : {})}));
       const kept = (r.issues || []).filter(i => by === "project" || (!i.projectId && i.teamId === id));
       if (rows.length + kept.length > 59 && limit > 40) { limit = 40; continue; }
-      rows.push(...kept.map(i => [
+      const sessions = await Promise.all(kept.map(i => sessionOf(i.id, i.delegate)));
+      rows.push(...kept.map((i, n) => [
         i.updatedAt, i.id, i.title, i.status, i.statusType, (i.priority || {}).value || 0, i.estimate, i.dueDate, i.url,
         i.team, i.project, space, i.parentId, (i.labels || []).map(l => typeof l === "object" ? l.name : l).join(","),
-        i.assigneeId === me ? "me" : i.assignee, i.startedAt, i.cycleId, i.teamId]));
+        i.assigneeId === me ? "me" : i.assignee, i.startedAt, i.cycleId, i.teamId, i.delegate, sessions[n]]));
       if (!r.hasNextPage) return {rows: JSON.stringify(rows), next: null};
       cursor = r.cursor;
       if (rows.length >= 20) break;

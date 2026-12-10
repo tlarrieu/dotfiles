@@ -528,7 +528,7 @@ func TestStacked(t *testing.T) {
 	}
 }
 
-const spaceHeader = "kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee\tstarted\tcycle"
+const spaceHeader = "kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee\tstarted\tcycle\tdelegate\tsession"
 
 // linear-projects' records: its spaces in order; their tickets by space,
 // under way first (closed ones last: done, then canceled), then by priority (none last), then the latest; a
@@ -541,7 +541,7 @@ func TestSpaces(t *testing.T) {
 		tab("ticket", "100", "A-1", "Backlog one", "Backlog", "backlog", "1", "-", "-", "u", "Invoicing", "-", "team:t1", "-", "-", "-"),
 		tab("ticket", "300", "A-2", "No priority", "Todo", "unstarted", "0", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "Alice Martin"),
 		tab("ticket", "200", "A-3", "High", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "Bug,Backend", "me", "-", "no"),
-		tab("ticket", "50", "A-4", "Started", "In Progress", "started", "4", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me", "40", "yes"),
+		tab("ticket", "50", "A-4", "Started", "In Progress", "started", "4", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me", "40", "yes", "JeanClaude", "running:30"),
 		tab("ticket", "400", "A-5", "Sub of A-3", "Todo", "unstarted", "3", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "A-3", "-", "-"),
 		tab("ticket", "500", "A-6", "Sub of A-3, elsewhere", "Todo", "unstarted", "3", "-", "-", "u", "Invoicing", "-", "team:t1", "A-3", "-", "-"),
 		tab("ticket", "900", "A-7", "Canceled, urgent", "Canceled", "canceled", "1", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me"),
@@ -566,7 +566,9 @@ func TestSpaces(t *testing.T) {
 		t.Errorf("sub-issues: %+v %+v", sub, byKey["space:A-6"])
 	}
 	if a2, a3, a5 := byKey["space:A-2"], byKey["space:A-3"], byKey["space:A-5"]; !a2.Faded || a3.Faded || a3.Italic || !a5.Italic ||
-		a2.Ticket.Assignee != "Alice Martin" || strings.Join(a3.Ticket.Labels, ",") != "Bug,Backend" {
+		a2.Ticket.Assignee != "Alice Martin" || strings.Join(a3.Ticket.Labels, ",") != "Bug,Backend" ||
+		byKey["space:A-4"].Ticket.Delegate != "JeanClaude" || a3.Ticket.Delegate != "" ||
+		byKey["space:A-4"].Ticket.Session != "running" || byKey["space:A-4"].Ticket.SessionAt.Unix() != 30 || a3.Ticket.Session != "" {
 		t.Errorf("assignees: %+v %+v %+v", a2.Ticket, a3.Ticket, a5.Ticket)
 	}
 	// Started, in the current cycle, as linear-projects tells; sub-issues
@@ -692,5 +694,34 @@ func TestSpacesByMine(t *testing.T) {
 	if got := keys(rows); !strings.Contains(" "+strings.Join(strings.Fields(got)[:2], " ")+" ", " space:A-4 ") ||
 		!strings.Contains(strings.Join(strings.Fields(got)[:2], " "), "space:A-5") {
 		t.Errorf("rows not in their space's order: %s", got)
+	}
+}
+
+// Delegated to an agent (Linear's): in Build, never needing me while its
+// session runs (as my own agents; urgent though); its pull request (the
+// agent's, merge-queue listing it as mine, its author told) attached and
+// shown: under it, as mine are
+func TestDelegatedTickets(t *testing.T) {
+	header := ticketHeader + "\tlinked\tdelegate\tsession"
+	ticket := func(id, prs, delegate, session string) string {
+		return tab("1799999900", id, "T "+id, "Todo", "unstarted", "1", "-", "-", "u", "Team", "-", "-", "-", "-", "-", prs, "-", "me", "-", delegate, session)
+	}
+	rows := Build(Inputs{Now: time.Unix(1_800_000_000, 0),
+		Mine: records(mineHeader+"\tauthor",
+			tab("other", "o/api", "50", "-", "DRAFT", "1", "5", "0", "-", "u50", "-", "[X-3] By the agent", "-", "PENDING", "DRAFT", "0", "0", "b50", "-", "-", "h", "-", "-", "agent-bot")),
+		Tickets: records(header,
+			ticket("X-1", "-", "JeanClaude", "running:1799999000"),
+			ticket("X-2", "-", "JeanClaude", "done:1799999000"),
+			ticket("X-3", "o/api#50:OPEN", "JeanClaude", "done:1799999000"),
+			ticket("X-4", "-", "-", "-"))})
+	x1, x2, x3, x4 := find(t, rows, "linear:X-1"), find(t, rows, "linear:X-2"), find(t, rows, "linear:X-3"), find(t, rows, "linear:X-4")
+	if x1.Group != Mine || x2.Group != Mine || x4.Group != Plan {
+		t.Errorf("groups: %v %v, not delegated %v", x1.Group, x2.Group, x4.Group)
+	}
+	if x1.NeedsMe || !x2.NeedsMe || !x4.NeedsMe {
+		t.Errorf("needing me (urgent all): running %v, done %v, not delegated %v", x1.NeedsMe, x2.NeedsMe, x4.NeedsMe)
+	}
+	if x3.Parent == nil || x3.Parent.Key != "pr:o/api#50" || x3.Parent.Author != "agent-bot" || x3.Group != Iterate {
+		t.Errorf("not under its agent's pull request: %+v", x3)
 	}
 }

@@ -93,6 +93,10 @@ const (
 // of its icons (see seen.go)
 const gUnseen = string(rune(0xF0674))
 
+// md face agent: an agent, a bot, as a person's face would be (Linear's
+// agents in the assign picker, GitHub's bots among the reviewers)
+const gAppUser = string(rune(0xF0D70))
+
 func countGlyph(n int) string {
 	if n > 9 {
 		return "󰲲"

@@ -559,7 +559,8 @@ github_pr_details() {
 # its teams, then its people, each line their kind (team, user), their id (a
 # team's slug, a login), their name (else the id), whose (mine: a team of
 # mine, me, teammate: a member of a team of mine, but company-wide ones,
-# over 50 members; -: none of those), tab separated. All of them asked 100
+# over 50 members; -: none of those), bot when it's one (deck's github.bots
+# setting; else -), tab separated. All of them asked 100
 # at a time: some 20 seconds for a thousand people (deck keeps it, see
 # listsFresh). mine: my teams and teammates alone (and me), at once
 # Usage: github_people <org> [mine]
@@ -591,7 +592,7 @@ github_people() {
       --jq '.data.organization.membersWithRole.nodes[]') || return
     all=$(jq -s . <<<"$all") || return
   fi
-  jq -rn --arg me "$login" --argjson mine "$mine" --argjson teams "$teams" --argjson all "$all" '
+  jq -rn --arg me "$login" --argjson mine "$mine" --argjson teams "$teams" --argjson all "$all" --argjson bots "$github_bot_users" '
     ([$mine[].slug]) as $myTeams
     | ([$mine[] | select(.members.totalCount <= 50) | .members.nodes[].login] | unique) as $mates
     | def named(id): if (.name // "") == "" then id else .name end;
@@ -600,7 +601,7 @@ github_people() {
     ([$all[] | {kind: "user", id: .login, name: named(.login),
        whose: (if .login == $me then "me" elif IN(.login; $mates[]) then "teammate" else "-" end)}]
      | unique_by(.id) | sort_by({me: 0, teammate: 1}[.whose] // 2)[])
-    | [.kind, .id, .name, .whose] | @tsv'
+    | [.kind, .id, .name, .whose, (if .kind == "user" and IN(.id; $bots[]) then "bot" else "-" end)] | @tsv'
 }
 
 # Pull request <owner/repo>#<number>'s review requests (those not reviewed

@@ -7,6 +7,9 @@
 # Linear's MCP tools (codemode.linear_mcp_server_<tool>), its result printed
 # as JSON.
 
+# shellcheck source-path=SCRIPTDIR source=settings.sh
+. "$(dirname "${BASH_SOURCE[0]}")/settings.sh"
+
 # Runs <code> (an async arrow function) in the portal, with p() at hand to
 # read a Linear tool's answer (its text content, JSON). Prints what it
 # returns, as JSON. Exits as mcp-portal does: 2 signed out or not
@@ -17,6 +20,26 @@ linear_js() {
   code="async () => { const p = x => Array.isArray(x) ? JSON.parse(x[0].text) : (typeof x === 'string' ? JSON.parse(x) : x); return await ($1)(); }"
   "$(dirname "${BASH_SOURCE[0]}")/../mcp-portal" call portal_codemode_execute "$(jq -cn --arg code "$code" '{code: $code}')"
 }
+
+# JavaScript defining sessionOf(<ticket id>, <its delegate's name>), for
+# linear_js code: the state of the agent's latest session on it, as deck
+# tells its own agents', from its comments (Linear tells no more: its
+# progress, said as it works, is no comment): "running:<epoch>" since its
+# thread opened (Linear's "This thread is for an agent session with …"),
+# or someone spoke in it last; "done:<epoch>" when the agent did; null: no
+# delegate, no session
+# shellcheck disable=SC2016,SC2034 # JavaScript; used by the scripts sourcing us
+linear_session_js='
+  const sessionOf = async (id, delegate) => {
+    if (!delegate) return null;
+    const r = p(await codemode.linear_mcp_server_list_comments({issueId: id, limit: 100, orderBy: "createdAt"}));
+    const all = (r.comments || r).slice().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    const root = all.filter(c => !c.parentId && /^This thread is for an agent session with /.test(c.body || "")).pop();
+    if (!root) return null;
+    const thread = all.filter(c => c.parentId === root.id), last = thread[thread.length - 1] || root;
+    const at = Math.floor(Date.parse(last.createdAt) / 1000);
+    return ((last.author || {}).name === delegate ? "done:" : "running:") + at;
+  };'
 
 # A ticket, as deck's Ticket tab reads it: its description in full, its
 # relations, the pull requests attached to it, its comments (the latest 20,
@@ -80,13 +103,17 @@ linear_labels() {
 }
 
 # A team's members (the active ones, guests left out), me among them
-# always (of it or not), one a line: their id, their name, yes when it's
-# me (else -), tab separated
+# always (of it or not), then the agents to delegate to (deck's
+# linear.agents setting: app users, by name, of no team), one a line:
+# their id, their name, yes when it's me (agent: an agent; else -), tab
+# separated
 # Usage: linear_members <team name or id>
 linear_members() {
+  local agents
+  agents=$(deck_setting .linear.agents | jq -Rsc 'split("\n") | map(select(. != ""))')
   # shellcheck disable=SC2016 # JavaScript
   linear_js "async () => {
-    const team = $(jq -cn --arg t "$1" '$t');
+    const team = $(jq -cn --arg t "$1" '$t'), agentNames = $agents;
     // Every page of them (Linear tells 50 at a time), me asked meanwhile
     const users = async () => {
       const out = [];
@@ -98,11 +125,20 @@ linear_members() {
       }
       return out;
     };
-    const [me, all] = await Promise.all([codemode.linear_mcp_server_get_user({query: 'me'}).then(p), users()]);
+    // An agent: the app user (its email Linear's apps', @oauthapp.linear.app)
+    // by that name, any case (none such: left out)
+    const agent = async name => {
+      const r = p(await codemode.linear_mcp_server_list_users({query: name, limit: 50}));
+      return (r.users || r).find(u => u.name.toLowerCase() === name.toLowerCase() && (u.email || '').endsWith('@oauthapp.linear.app'));
+    };
+    const [me, all, agents] = await Promise.all([codemode.linear_mcp_server_get_user({query: 'me'}).then(p), users(),
+      Promise.all(agentNames.map(agent))]);
     // Me always, of the team or not (a support team's ticket, say)
     if (!all.some(u => u.id === me.id)) all.unshift(me);
-    return all.filter(u => u.isActive !== false && !u.isGuest)
-      .map(u => [u.id, u.name, u.id === me.id ? 'yes' : '-'].join('\\t')).join('\\n'); // (a string: printed as it is)
+    const line = (u, whose) => [u.id, u.name, whose].join('\\t');
+    return [...all.filter(u => u.isActive !== false && !u.isGuest).map(u => line(u, u.id === me.id ? 'yes' : '-')),
+      ...agents.filter(u => u && u.isActive !== false && !all.some(m => m.id === u.id)).map(u => line(u, 'agent'))]
+      .join('\\n'); // (a string: printed as it is)
   }"
 }
 

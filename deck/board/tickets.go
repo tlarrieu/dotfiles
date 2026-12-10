@@ -29,6 +29,9 @@ type Ticket struct {
 	Mine        int               // its sub-issues assigned to me, open (under it, or under the work naming them)
 	Unassigned  bool              // no one's: an open sub-issue of one listed, listed too (see linear-issues)
 	Assignee    string            // me, someone else's name (linear-projects'), "" no one
+	Delegate    string            // the agent it's delegated to (Linear's, by name), "" none
+	Session     string            // its agent's latest session: running, done (as deck's own agents), "" none
+	SessionAt   time.Time         // since when: its thread opened or last spoken in, the agent's reply
 }
 
 // Closed: whether t is done, canceled or a duplicate (the projects' view
@@ -160,7 +163,10 @@ func (b *builder) tickets() {
 // cycle and not started, started (not in review) with no work on it: no
 // branch nor pull request naming it, no agent; or shipped (see Shipped):
 // to mark done. No one's: never, but for its agent. An agent on it in its
-// own worktree: on the row (see fold)
+// own worktree: on the row (see fold). Delegated to an agent (Linear's):
+// in Build, as work under way (its pull request, once attached and shown:
+// under it, see tickets), never needing me while its session runs (as my
+// own agents; done: see deck's sessions, its seen marks telling)
 func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
 	t := ticketOf(rec)
 	t.Mine, t.Unassigned = mine, rec.Get("assignee") == "none"
@@ -172,6 +178,13 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	}
 	key := TicketKey(t.ID)
 	r := ticketRow(key, Plan, t, rec)
+	if t.Delegate != "" && !t.Closed() {
+		r.Group, r.Stage = Mine, StAgent
+	}
+	agent := b.best[key]
+	if agent == "" && t.Session == "running" {
+		agent = "running"
+	}
 	if b.in.MainCheckout != "" {
 		r.Home = b.in.MainCheckout
 	}
@@ -181,20 +194,20 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	places, _ = b.fold(r, places)
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
-	r.NeedsMe = needsMe(b.best[key], ifs(t.Priority == 1 || soon || waiting || idle || t.Type == "triage" || t.Shipped(), "ticket"))
+	r.NeedsMe = needsMe(agent, ifs(t.Priority == 1 || soon || waiting || idle || t.Type == "triage" || t.Shipped(), "ticket"))
 	r.Blink = t.Ready() && !t.Unassigned && t.Assignee == "me"
 	if t.Unassigned { // no one's: in italics, needing me only for an agent on it
-		r.NeedsMe, r.Italic = needsMe(b.best[key]), true
+		r.NeedsMe, r.Italic = needsMe(agent), true
 	}
 	if t.Assignee != "me" && !t.Unassigned { // someone else's (linked): faded, as their row in the projects' view
-		r.NeedsMe, r.Faded = needsMe(b.best[key]), true
+		r.NeedsMe, r.Faded = needsMe(agent), true
 	}
 	label := ""
 	if parent >= 0 {
 		p := b.rows[parent]
 		r.Child, r.Parent, r.Group, r.Stage, label = true, p, p.Group, p.Stage, p.Label()
 		if p.Faded && !sub {
-			r.NeedsMe = needsMe(b.best[key])
+			r.NeedsMe = needsMe(agent)
 		}
 	}
 	// Its state's name plain (Todo's: not :todo, needing me), its type a tag
@@ -230,7 +243,10 @@ func ticketOf(rec source.Record) *Ticket {
 	t := &Ticket{ID: rec.Get("id"), Title: dash(rec.Get("title")), State: dash(rec.Get("state")), Type: rec.Get("type"),
 		Priority: num(rec.Get("priority")), Estimate: dash(rec.Get("estimate")), Team: dash(rec.Get("team")),
 		Project: dash(rec.Get("project")), Parent: dash(rec.Get("parent")), Started: epoch(rec.Get("started")),
-		Cycle: dash(rec.Get("cycle"))}
+		Cycle: dash(rec.Get("cycle")), Delegate: dash(rec.Get("delegate"))}
+	if state, at, ok := strings.Cut(rec.Get("session"), ":"); ok && (state == "running" || state == "done") {
+		t.Session, t.SessionAt = state, epoch(at)
+	}
 	if d, err := time.ParseInLocation("2006-01-02", rec.Get("due"), time.Local); err == nil {
 		t.Due = d
 	}

@@ -38,8 +38,9 @@ func (m *model) saveTicket(r *board.Row, done string, fields map[string]any, edi
 
 // a: whom the ticket's assigned to, picked among its team's members (see
 // linear_members): me first (the cursor there; mine already: on No one),
-// No one, the others by name; its assignee now marked (picked: nothing
-// changes)
+// No one, the agents (linear.agents: picked, the ticket delegated to, its
+// assignee kept, as Linear does), the others by name; its assignee now
+// marked (picked: nothing changes)
 func (m *model) assign(r *board.Row) tea.Cmd {
 	return m.withList(r, "members", "members", m.openMembers)
 }
@@ -130,18 +131,24 @@ func faceGlyph(name string) string {
 // noOne: the No one item's value (null, saved)
 const noOne = "-"
 
+// agentPick: an agent's item's value, before its id (see openMembers)
+const agentPick = "agent:"
+
 func (m *model) openMembers(r *board.Row, lines []string) {
 	type member struct{ id, name string }
 	var me *member
-	var others []member
+	var agents, others []member
 	for _, l := range lines {
-		f := strings.Split(l, "\t") // id, name, me (yes: me)
+		f := strings.Split(l, "\t") // id, name, whose (yes: me, agent: an agent)
 		if len(f) < 2 || f[0] == "" {
 			continue
 		}
-		if len(f) > 2 && f[2] == "yes" {
+		switch {
+		case len(f) > 2 && f[2] == "yes":
 			me = &member{f[0], f[1]}
-		} else {
+		case len(f) > 2 && f[2] == "agent":
+			agents = append(agents, member{f[0], f[1]})
+		default:
 			others = append(others, member{f[0], f[1]})
 		}
 	}
@@ -154,18 +161,25 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 		}
 		return it
 	}
+	person := dim.Render(gAssignee + " ")
 	var items []pickItem
 	if me != nil {
-		items = append(items, assigned(pickItem{label: me.name, value: "me", note: ""}))
+		items = append(items, assigned(pickItem{label: me.name, value: "me", glyph: person}))
 	}
-	items = append(items, assigned(pickItem{label: "No one", value: noOne}))
+	items = append(items, assigned(pickItem{label: "No one", value: noOne, glyph: dim.Render(gUnassigned + " ")}))
+	for _, a := range agents {
+		items = append(items, pickItem{label: a.name, value: agentPick + a.id, glyph: dim.Render(gAppUser + " "), note: "agent"})
+	}
 	for _, o := range others {
-		items = append(items, assigned(pickItem{label: o.name, value: o.id}))
+		items = append(items, assigned(pickItem{label: o.name, value: o.id, glyph: person}))
 	}
 	m.picker = newPicker(bold.Render(r.Ticket.ID)+": assign it to", items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "assigned" {
 			return nil // (as it is)
+		}
+		if id, ok := strings.CutPrefix(to.value, agentPick); ok { // (whose it is: as it was)
+			return m.saveTicket(r, "delegated to "+to.label, map[string]any{"delegate": id}, func(r *board.Row) { r.Ticket.Delegate = to.label })
 		}
 		var assignee any = to.value // an id, "me"; No one: null
 		name, done := to.label, to.label+"'s now"

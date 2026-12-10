@@ -82,7 +82,7 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 	var mine, mates, others []pickItem
 	listed := map[string]bool{}
 	for _, l := range lines {
-		f := strings.Split(l, "\t") // kind (team, user), id, name, whose (mine, me, teammate, -)
+		f := strings.Split(l, "\t") // kind (team, user), id, name, whose (mine, me, teammate, -), bot (else -)
 		if len(f) < 4 || f[1] == "" || f[3] == "me" {
 			continue
 		}
@@ -92,8 +92,11 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 		}
 		listed[id] = true
 		it := pickItem{label: f[2], value: id, glyph: dim.Render(gAssignee + " "), checked: slices.Contains(now, id)}
-		if f[0] == "team" {
+		switch {
+		case f[0] == "team":
 			it.glyph = dim.Render(gReviewTeam + " ")
+		case len(f) > 4 && f[4] == "bot": // (deck's github.bots)
+			it.glyph = dim.Render(gAppUser + " ")
 		}
 		if f[2] != f[1] {
 			it.note = f[1]

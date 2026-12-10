@@ -16,7 +16,9 @@
 #   sentry.token             the token reaching Sentry's API: the file's mine alone (600)
 #   linear.mcp               the MCP portal reaching Linear (see mcp-portal)
 #   linear.pinned            projects (or teams) I focus on, by name: first in
-#                            deck's projects view, in this order (gP in deck)
+#                            deck's projects view, in this order (gp in deck)
+#   linear.agents            Linear's agents (app users) to delegate a ticket
+#                            to, by name: in deck's assign picker (a)
 #   agents.projects          projects in order, [{name, short}]: the short
 #                            name shown, when any (see agent-list, deck)
 #
@@ -38,7 +40,7 @@ if [ ! -f "$deck_settings_file" ]; then
     github: {repos: [], review_teams: [], ignored_checks: [], review_workflows: [], bots: [],
              deploy: {workflow: "", tested: ""}},
     sentry: {view: "", token: ""},
-    linear: {mcp: "", pinned: []},
+    linear: {mcp: "", pinned: [], agents: []},
     agents: {projects: []}
   }' >"$deck_settings_file.$$") && mv -n "$deck_settings_file.$$" "$deck_settings_file"
   rm -f "$deck_settings_file.$$"

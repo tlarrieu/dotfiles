@@ -202,6 +202,9 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	default:
 		head = append(head, dim.Render(gAssignee+" ")+plain().Render(t.Assignee))
 	}
+	if t.Delegate != "" { // the agent it's delegated to, its glyph as in the assign picker, its session's state
+		head = append(head, sessionStyle(t.Session).Render(gAppUser+" ")+plain().Render(t.Delegate)+sessionSaid(t, now))
+	}
 	if len(t.Labels) > 0 { // its labels, as its row tags them
 		head = append(head, dim.Render(gLabel+" ")+plain().Render(strings.Join(t.Labels, ", ")))
 	}
@@ -539,4 +542,25 @@ func (m *model) promptTicket(r *board.Row) tea.Cmd {
 	return m.openAsk("First prompt for an agent on "+r.Ticket.ID, r.Home, func(text string) tea.Cmd {
 		return m.spawnOnTicket(r, text)
 	})
+}
+
+// sessionStyle: a Linear agent's session's color, as deck's own agents'
+// faces (see agentFaces): running, done; none, dimmed
+func sessionStyle(state string) lipgloss.Style {
+	if f, ok := agentFaces[state]; ok {
+		return f.style
+	}
+	return dim
+}
+
+// sessionSaid: a Linear agent's session on t, after its name: running
+// for how long, done how long ago ("": none known)
+func sessionSaid(t *board.Ticket, now time.Time) string {
+	switch t.Session {
+	case "running":
+		return " " + sessionStyle(t.Session).Render("running") + dim.Render(" "+board.Span(now.Sub(t.SessionAt), true, false))
+	case "done":
+		return " " + sessionStyle(t.Session).Render("done") + dim.Render(" "+board.Span(now.Sub(t.SessionAt), false, false)+" ago")
+	}
+	return ""
 }

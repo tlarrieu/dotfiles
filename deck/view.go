@@ -552,6 +552,11 @@ func indicators(r *board.Row, fade bool, e egg, unseen bool) string {
 			out = append(out, paint(dim, gAssignee+" "+strings.Fields(t.Assignee)[0]))
 		}
 	}
+	// Its delegate, an agent (in either view): its glyph alone (its name in
+	// the Ticket tab), in its session's color, as deck's own agents' faces
+	if t := r.Ticket; t != nil && t.Delegate != "" {
+		out = append(out, paint(sessionStyle(t.Session), gAppUser))
+	}
 	// A Sentry issue's events today, and the users it hit
 	if is := r.Issue; is != nil {
 		if is.Day > 0 {
