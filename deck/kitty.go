@@ -42,6 +42,7 @@ type pic struct {
 	w, h   int // in pixels
 	placed [2]int
 	err    bool
+	tried  string // failing (or under way): the link it was, signed (see picLines)
 }
 
 // pics: the images, while kitty shows them (nil: it doesn't, see
@@ -83,13 +84,16 @@ func picKey(url string) string { u, _, _ := strings.Cut(url, "?"); return u }
 
 // picLines: an image's lines, width wide at most: its placeholders, its
 // placement asked of kitty at its size; nil when not shown (not in kitty,
-// not fetched yet: asked for, see fetchPics; failing)
+// not fetched yet: asked for, see fetchPics; failing). Failing, it's asked
+// for again when its link is signed anew: Linear's signatures last 5
+// minutes, a description prefetched (see prefetchFresh) can hold one
+// expired, its next fetch a fresh one
 func picLines(url string, width int) []string {
 	if !pics.on || url == "" {
 		return nil
 	}
 	p := pics.byURL[picKey(url)]
-	if p == nil {
+	if p == nil || p.err && p.tried != "" && p.tried != url {
 		pics.wanted[picKey(url)] = url
 		return nil
 	}
@@ -132,9 +136,10 @@ func placeholders(id, cols, rows int) []string {
 
 // picMsg: an image fetched (its file, its size), or failing
 type picMsg struct {
-	key, file string
-	w, h      int
-	err       bool
+	key, url string // (url: as signed)
+	file     string
+	w, h     int
+	err      bool
 }
 
 // fetchPics: fetches the images asked for (see picLines)
@@ -144,7 +149,7 @@ func fetchPics() tea.Cmd {
 	}
 	var cmds []tea.Cmd
 	for key, url := range pics.wanted {
-		pics.byURL[key] = &pic{err: true} // (under way: shown as a link meanwhile)
+		pics.byURL[key] = &pic{err: true, tried: url} // (under way: shown as a link meanwhile)
 		cmds = append(cmds, func() tea.Msg { return fetchPic(key, url) })
 	}
 	clear(pics.wanted)
@@ -178,7 +183,7 @@ var ghToken = sync.OnceValue(func() string {
 // fetchPic: an image, as a PNG file (as kitty reads it, see sendPic) in
 // imagesDir
 func fetchPic(key, url string) tea.Msg {
-	fail := picMsg{key: key, err: true}
+	fail := picMsg{key: key, url: url, err: true}
 	req, err := picRequest(url)
 	if err != nil {
 		return fail
@@ -226,7 +231,7 @@ func gotPic(msg picMsg) {
 		return
 	}
 	if msg.err || msg.w == 0 || msg.h == 0 {
-		pics.byURL[msg.key] = &pic{err: true}
+		pics.byURL[msg.key] = &pic{err: true, tried: msg.url}
 		return
 	}
 	pics.nextID = pics.nextID%255 + 1

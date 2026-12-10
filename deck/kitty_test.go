@@ -96,6 +96,21 @@ func TestPicInMarkdown(t *testing.T) {
 	if got := markdown(node, 40, plain()); len(got) != 2 || got[0] != picMark("https://uploads.example.com/a?signature=y", 10)+placeholders(1, 10, 2)[0] {
 		t.Errorf("Linear's node:\n%q", got)
 	}
+	// Failing (a signature expired): a link, not asked for again; signed
+	// anew (the ticket fetched again), asked for again
+	const expired = "![shot.png](https://uploads.example.com/b?signature=old)"
+	markdown(expired, 40, plain())
+	fetchPics()
+	gotPic(picMsg{key: "https://uploads.example.com/b", url: "https://uploads.example.com/b?signature=old", err: true})
+	forgetRenders()
+	if markdown(expired, 40, plain()); len(pics.wanted) != 0 {
+		t.Errorf("asked for again, as signed: %v", pics.wanted)
+	}
+	markdown("![shot.png](https://uploads.example.com/b?signature=new)", 40, plain())
+	if pics.wanted["https://uploads.example.com/b"] != "https://uploads.example.com/b?signature=new" {
+		t.Errorf("signed anew, not asked for: %v", pics.wanted)
+	}
+	clear(pics.wanted)
 	// Inline in a sentence: a link still
 	if l := markdown("see ![shot](https://uploads.example.com/a) here", 40, plain()); len(l) != 1 {
 		t.Errorf("inline: %q", l)
