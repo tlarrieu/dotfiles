@@ -2,8 +2,9 @@ package main
 
 import (
 	"cmp"
+	"fmt"
+	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -28,11 +29,15 @@ import (
 // comment's, a pull request's thread's), else a comment quoted (quote,
 // by: its author, mentioned)
 type answer struct {
-	label  string // as the picker, the prompt's heading show it
+	label  string // its gist: who, what they said
+	who    string // who said it (a thread: who opened it), the prompt's heading's
 	at     time.Time
 	thread string
 	quote  string
 	by     string
+	// What it is, in full: a card's lines width wide (a thread's comments
+	// all, its latest last), shown above a reply's input (see openReply)
+	card func(width int, now time.Time) []string
 }
 
 // comment: c (reply: what was said, picked, its discussion fetched first),
@@ -62,27 +67,51 @@ func (m *model) comment(r *board.Row, reply bool) tea.Cmd {
 		return nil
 	}
 	if !reply || len(answers) == 0 {
-		return m.openComment(r, what, answer{})
+		return m.openComment(r, what)
 	}
 	slices.SortStableFunc(answers, func(a, b answer) int { return b.at.Compare(a.at) })
-	items := make([]pickItem, len(answers))
-	for i, a := range answers {
-		items[i] = pickItem{label: a.label, value: strconv.Itoa(i), note: ago(a.at, m.now)}
-	}
-	m.picker = newPicker(bold.Render(what)+": reply to", items, false, func(chosen []pickItem) tea.Cmd {
-		if len(chosen) == 0 {
-			return nil
+	return m.openReply(r, what, answers)
+}
+
+// openReply: the prompt for a reply on r, to the latest of answers (the
+// latest first), shown in full above its input; ctrl+n, ctrl+p: to an
+// older one, a newer one, shown instead (see askKey)
+func (m *model) openReply(r *board.Row, what string, answers []answer) tea.Cmd {
+	cmd := m.openText(answerHeading(what, answers[0]), "a comment, in markdown", nil)
+	a := m.ask
+	a.replies, a.what, a.scroll = answers, what, -1
+	people, read := m.mentionsFor(r)
+	a.people, cmd = people, tea.Batch(cmd, read)
+	a.submit = func(text string) tea.Cmd {
+		to := answers[a.reply]
+		if to.quote != "" {
+			text = quoted(to, text)
 		}
-		i, _ := strconv.Atoi(chosen[0].value)
-		return m.openComment(r, what, answers[i])
-	})
-	return nil
+		return m.postComment(r, what, to.thread, text, true)
+	}
+	return cmd
+}
+
+// answerHeading: a prompt's heading, answering a (zero: a new comment) on
+// what
+func answerHeading(what string, a answer) string {
+	switch {
+	case a.thread != "":
+		return bold.Render(what) + ": a reply to " + a.who + "'s thread"
+	case a.quote != "":
+		return bold.Render(what) + ": a comment quoting " + a.who
+	}
+	return bold.Render(what) + ": a new comment"
 }
 
 // ticketAnswers: a ticket's threads, to reply in, each when last said in
 func ticketAnswers(d *ticketDetail) []answer {
 	last := map[string]time.Time{}
+	replies := map[string][]ticketComment{}
 	for _, c := range d.Comments {
+		if c.ParentID != "" {
+			replies[c.ParentID] = append(replies[c.ParentID], c)
+		}
 		root := cmp.Or(c.ParentID, c.ID)
 		if c.CreatedAt.After(last[root]) {
 			last[root] = c.CreatedAt
@@ -91,7 +120,19 @@ func ticketAnswers(d *ticketDetail) []answer {
 	var out []answer
 	for _, c := range d.Comments {
 		if c.ParentID == "" {
-			out = append(out, answer{label: cmp.Or(c.Author.Name, "someone") + ": " + gist(c.Body), at: last[c.ID], thread: c.ID})
+			thread := append([]ticketComment{c}, replies[c.ID]...)
+			card := func(width int, now time.Time) []string {
+				var lines []string
+				for i, c := range thread {
+					if i > 0 {
+						lines = append(lines, cardRule)
+					}
+					lines = append(lines, saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, width, now, math.MaxInt)...)
+				}
+				return lines
+			}
+			out = append(out, answer{label: cmp.Or(c.Author.Name, "someone") + ": " + gist(c.Body), at: last[c.ID], thread: c.ID, card: card,
+				who: cmp.Or(c.Author.Name, "someone")})
 		}
 	}
 	return out
@@ -116,9 +157,13 @@ func prAnswers(d *detail) []answer {
 		if t.Line > 0 {
 			where += ":" + itoa(t.Line)
 		}
-		out = append(out, answer{label: where + ", " + cmp.Or(t.Author, "someone") + ": " + gist(t.Body), at: last, thread: t.ID})
+		card := func(width int, now time.Time) []string {
+			return threadLinesN(t, "", width, now, time.Time{}, math.MaxInt)
+		}
+		out = append(out, answer{label: where + ", " + cmp.Or(t.Author, "someone") + ": " + gist(t.Body), at: last, thread: t.ID, card: card,
+			who: cmp.Or(t.Author, "someone")})
 	}
-	said := func(author, body string, bot bool, at time.Time) {
+	told := func(author, state, body string, bot bool, at time.Time) {
 		if strings.TrimSpace(cleanBody(body)) == "" {
 			return
 		}
@@ -126,13 +171,17 @@ func prAnswers(d *detail) []answer {
 		if bot {
 			by = ""
 		}
-		out = append(out, answer{label: cmp.Or(author, "someone") + ": " + gist(body), at: at, quote: body, by: by})
+		card := func(width int, now time.Time) []string {
+			return saidLines(said{author, state, body, bot, at}, width, now, math.MaxInt)
+		}
+		out = append(out, answer{label: cmp.Or(author, "someone") + ": " + gist(body), at: at, quote: body, by: by, card: card,
+			who: cmp.Or(author, "someone")})
 	}
 	for _, c := range d.Comments {
-		said(c.Author, c.Body, c.Bot, c.At)
+		told(c.Author, "", c.Body, c.Bot, c.At)
 	}
 	for _, r := range d.Reviews {
-		said(r.Author, r.Body, r.Bot, r.At)
+		told(r.Author, r.State, r.Body, r.Bot, r.At)
 	}
 	return out
 }
@@ -164,22 +213,15 @@ func quoted(a answer, text string) string {
 	return strings.Join(lines, "\n") + "\n\n" + mention + text
 }
 
-// openComment: the prompt for a comment on r (what: its name), answering
-// a (zero: a new comment), posted once written
-func (m *model) openComment(r *board.Row, what string, a answer) tea.Cmd {
-	heading := bold.Render(what) + ": a new comment"
-	switch {
-	case a.thread != "":
-		heading = bold.Render(what) + ": a reply to " + a.label
-	case a.quote != "":
-		heading = bold.Render(what) + ": a comment quoting " + a.label
-	}
-	return m.openText(heading, "a comment, in markdown", func(text string) tea.Cmd {
-		if a.quote != "" {
-			text = quoted(a, text)
-		}
-		return m.postComment(r, what, a.thread, text, a != answer{})
+// openComment: the prompt for a new comment on r (what: its name),
+// posted once written (a reply's: see openReply)
+func (m *model) openComment(r *board.Row, what string) tea.Cmd {
+	cmd := m.openText(answerHeading(what, answer{}), "a comment, in markdown", func(text string) tea.Cmd {
+		return m.postComment(r, what, "", text, false)
 	})
+	people, read := m.mentionsFor(r)
+	m.ask.people = people
+	return tea.Batch(cmd, read)
 }
 
 // postComment: text posted on r, in thread ("": none), its details fetched
@@ -237,4 +279,41 @@ func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 		}
 	}
 	return m.fetchDetails()
+}
+
+// replyCard: what the reply answers, in full, a card width wide: as much
+// of it as room holds (its lines left above and below told, a line each),
+// a blank line after. Scrolled (see askKey): as it opens, a thread at its
+// end (its latest comment), a comment at its start
+func (m *model) replyCard(width, room int) []string {
+	a := m.ask
+	to := a.replies[a.reply]
+	if to.card == nil {
+		return nil
+	}
+	card := cardBox(to.card(max(width-4, 1), m.now), width)
+	room = max(room-1, 3)
+	if len(card) <= room {
+		a.scroll, a.room = 0, len(card)
+		return append(card, "")
+	}
+	room = max(room-2, 1)
+	top := a.scroll
+	if top < 0 {
+		top = 0
+		if to.thread != "" {
+			top = len(card) - room
+		}
+	}
+	top = min(top, len(card)-room)
+	a.scroll, a.room = top, room
+	more := func(n int, where, key string) string {
+		if n == 0 {
+			return ""
+		}
+		return dim.Render(fmt.Sprintf("%s %s %s (%s)", map[bool]string{true: "↑", false: "↓"}[where == "above"], plural(n, "line"), where, key))
+	}
+	out := []string{more(top, "above", "ctrl+u")}
+	out = append(out, card[top:top+room]...)
+	return append(out, more(len(card)-top-room, "below", "ctrl+d"), "")
 }

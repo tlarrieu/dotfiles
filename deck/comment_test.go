@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -19,15 +20,22 @@ func TestCommentTicket(t *testing.T) {
 	older := ticketComment{ID: "c0", Body: "First things first", CreatedAt: m.now.Add(-2 * time.Hour)}
 	older.Author.Name = "Erin"
 	d.Comments = append([]ticketComment{older}, d.Comments...)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	press(m, "tab", "c")
-	if m.picker == nil || len(m.picker.items) != 2 || !strings.Contains(m.picker.items[0].label, "Carol: Two customers") ||
-		!strings.Contains(m.picker.items[1].label, "Erin") {
-		t.Fatalf("picker: %+v", m.picker)
+	if m.picker != nil || m.ask == nil || len(m.ask.replies) != 2 || !strings.Contains(ansi.Strip(m.ask.heading), "a reply to Carol") {
+		t.Fatalf("no prompt for the reply to the latest: %+v", m.ask)
 	}
-	press(m, "enter") // the latest
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a reply to Carol") {
-		t.Fatalf("no prompt for the reply: %+v", m.ask)
+	// The latest in full above the input, its thread's replies too;
+	// ctrl+n: the older one instead, ctrl+p: back
+	view := ansi.Strip(m.viewAsk(160, 40))
+	if !strings.Contains(view, "Two customers") || !strings.Contains(view, "1/2") || strings.Contains(view, "First things first") {
+		t.Fatalf("the latest not shown:\n%s", view)
 	}
+	press(m, "ctrl+n")
+	if view := ansi.Strip(m.viewAsk(160, 40)); !strings.Contains(view, "First things first") || !strings.Contains(view, "a reply to Erin") {
+		t.Fatalf("ctrl+n, the older not shown:\n%s", view)
+	}
+	press(m, "ctrl+n", "ctrl+p") // (none older: as it was)
 	typed(m, "Fixed")
 	press(m, "enter")
 	if !strings.Contains(strings.Join(s.called, "\n"), "linear_comment INV-31 Fixed c1") {
@@ -56,26 +64,22 @@ func TestCommentPR(t *testing.T) {
 	d := m.details["pr:acme/api#4127"]
 	d.Threads[0].ID = "t1"
 	press(m, "tab", "c")
-	if m.picker == nil {
-		t.Fatal("no picker")
+	if m.ask == nil {
+		t.Fatal("no prompt")
 	}
 	var labels []string
-	for _, it := range m.picker.items {
-		labels = append(labels, it.label)
+	for _, a := range m.ask.replies {
+		labels = append(labels, a.label)
 	}
 	if len(labels) != 3 || !strings.HasPrefix(labels[0], "dave: Deploying") ||
 		!strings.HasPrefix(labels[1], "app/models/money.rb:31, bob: Shouldn't this live in the currency, not Money?") ||
 		!strings.HasPrefix(labels[2], "bob: Rounding belongs") {
 		t.Fatalf("answers, the latest first: %q", labels)
 	}
-	for i, l := range labels { // bob's review, quoted
-		if strings.HasPrefix(l, "bob: Rounding belongs") {
-			for range i {
-				press(m, "down")
-			}
-		}
+	press(m, "ctrl+n", "ctrl+n") // bob's review, quoted
+	if view := ansi.Strip(m.viewAsk(160, 40)); !strings.Contains(view, "Rounding belongs") || !strings.Contains(view, "3/3") {
+		t.Fatalf("bob's review not shown:\n%s", view)
 	}
-	press(m, "enter")
 	typed(m, "Done")
 	press(m, "enter")
 	if !strings.Contains(strings.Join(s.called, "\n"), "github_comment acme/api 4127 > Rounding belongs to the currency: one change before it goes.\n\n@bob Done ") {
@@ -108,5 +112,36 @@ func TestPRAnswers(t *testing.T) {
 	}
 	if q := quoted(got[2], "Thanks"); q != "> Risk: low\n\nThanks" {
 		t.Errorf("a bot quoted: %q", q)
+	}
+}
+
+// A picker's item too long for it (a path, no space to wrap at): cut, on
+// its own line still, its note after it
+func TestPickerCuts(t *testing.T) {
+	m, _ := demoModel(t)
+	long := "app/javascript/" + strings.Repeat("modules/", 20) + "useThing.spec.tsx:72, bob: why?"
+	m.picker = newPicker("x: reply to", []pickItem{{label: long, value: "0", note: "1h ago"}, {label: "short", value: "1"}}, false, nil)
+	view := ansi.Strip(m.viewPicker(120))
+	if !strings.Contains(view, gCursor+" app/javascript/") || !strings.Contains(view, "…  1h ago") {
+		t.Errorf("not cut on its line:\n%s", view)
+	}
+}
+
+// A reply's answer too long for the room: as much as fits, the lines left
+// told; a thread at its end, ctrl+u, ctrl+d scrolling it
+func TestReplyScrolls(t *testing.T) {
+	m, _ := demoModel(t)
+	long := strings.TrimSpace(strings.Repeat("A line of it\n\n", 40))
+	thread := answer{label: "a.rb:1, bob: long", thread: "t1", card: func(width int, now time.Time) []string {
+		return saidLines(said{Author: "bob", Body: long + "\n\nThe end", At: now}, width, now, 1000)
+	}}
+	m.ask = &ask{input: promptInput(""), plain: true, replies: []answer{thread}, scroll: -1}
+	view := ansi.Strip(m.viewAsk(120, 30))
+	if n := strings.Count(view, "\n"); n > 30 || !strings.Contains(view, "The end") || !strings.Contains(view, "lines above (ctrl+u)") {
+		t.Fatalf("not at its end, in %d lines:\n%s", n, view)
+	}
+	press(m, "ctrl+u")
+	if view := ansi.Strip(m.viewAsk(120, 30)); strings.Contains(view, "The end") || !strings.Contains(view, "below (ctrl+d)") {
+		t.Fatalf("ctrl+u, not scrolled up:\n%s", view)
 	}
 }

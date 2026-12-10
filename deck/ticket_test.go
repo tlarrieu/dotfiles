@@ -221,7 +221,7 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
 	press(m, "i")
-	line := strings.Split(placeCursor(m.viewAsk(120)), "\n")[3]
+	line := strings.Split(placeCursor(m.viewAsk(120, 40)), "\n")[3]
 	if strings.Contains(line, "\x1b[7") || !strings.Contains(line, "\x1b[2ma") {
 		t.Errorf("placeholder: %q", line)
 	}

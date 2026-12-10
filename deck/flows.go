@@ -49,6 +49,22 @@ type ask struct {
 	// pieces)
 	live  func(pieces []piece) tea.Cmd
 	plain bool // text alone (see openText)
+	// A reply's: what it may answer (the latest first), the one it does,
+	// shown in full above the input (see openReply); scrolled by (its
+	// first line shown, -1: as it opens, see replyCard), room its lines'
+	// last shown (see viewAsk); what: the row's name
+	replies      []answer
+	reply        int
+	scroll, room int
+	what         string
+	// A comment's: who it can mention, asked once needed (folks: as told),
+	// the match picked, the @word it's for (see mentions), the one whose
+	// list esc closed (see mentionAt)
+	people      func() []person
+	folks       []person
+	mentionSel  int
+	mentionQ    string
+	mentionShut string
 }
 
 type (
@@ -494,6 +510,29 @@ func (a *ask) shown() []skill {
 func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	a := m.ask
 	shown := a.shown()
+	if a.mentionKey(msg) { // (the people to mention listed: see mention.go)
+		return nil
+	}
+	if len(a.replies) > 0 { // a reply's: ctrl+n, ctrl+p another answer; ctrl+d, ctrl+u scroll it
+		switch msg.String() {
+		case "ctrl+n", "ctrl+p":
+			to := a.reply + 1
+			if msg.String() == "ctrl+p" {
+				to = a.reply - 1
+			}
+			if to >= 0 && to < len(a.replies) {
+				a.reply, a.scroll = to, -1
+				a.heading = answerHeading(a.what, a.replies[to])
+			}
+			return nil
+		case "ctrl+d":
+			a.scroll += max(a.room/2, 1)
+			return nil
+		case "ctrl+u":
+			a.scroll = max(a.scroll-max(a.room/2, 1), 0)
+			return nil
+		}
+	}
 	switch msg.String() {
 	case "esc":
 		m.ask = nil
@@ -635,17 +674,31 @@ func (m *model) viewConfirm(width int) string {
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 6).Render(strings.Join(lines, "\n"))
 }
 
-func (m *model) viewAsk(width int) string {
+func (m *model) viewAsk(width, height int) string {
 	a := m.ask
 	inner := min(width-8, 96)
 	a.input.SetWidth(inner)
 	a.fit()
+	var above []string
+	if len(a.replies) > 0 {
+		// The rest: padding, heading, blanks, the input, the keys
+		above = m.replyCard(inner, height-(2+1+1+a.input.Height()+1+1+1))
+	}
 	// The cursor on the placeholder's first letter: muted as the rest of it
 	a.input.Cursor.Style = plain().Transform(markCursor)
 	if a.input.Value() == "" {
 		a.input.Cursor.Style = dim.Transform(markCursor)
 	}
-	lines := []string{bold.Render(a.heading), "", a.input.View()}
+	heading := bold.Render(a.heading)
+	if n := len(a.replies); n > 1 {
+		heading += dim.Render(fmt.Sprintf(" · %d/%d", a.reply+1, n))
+	}
+	lines := append(append([]string{cut(heading, inner)}, ""), above...)
+	lines = append(lines, a.input.View())
+	found := a.mentions()
+	if len(found) > 0 {
+		lines = append(lines, a.mentionLines(found, inner)...)
+	}
 	shown := a.shown()
 	if len(shown) > 0 {
 		lines = append(lines, "")
@@ -666,6 +719,15 @@ func (m *model) viewAsk(width int) string {
 	keys := "enter: send  shift+enter: new line  ctrl+v: paste (an image too)  ↓/↑: pick a skill  tab: its arguments  esc: cancel"
 	if a.plain { // (text alone: see openText)
 		keys = "enter: send  shift+enter: new line  ctrl+v: paste  esc: cancel"
+	}
+	if len(a.replies) > 0 {
+		keys = "enter: send  shift+enter: new line  ctrl+n/p: older, newer  ctrl+d/u: scroll  esc: cancel"
+	}
+	if a.people != nil {
+		keys = strings.Replace(keys, "  esc: cancel", "  @: mention  esc: cancel", 1)
+	}
+	if len(found) > 0 {
+		keys = "tab: mention  ctrl+n/p: move  esc: close the list"
 	}
 	lines = append(lines, "", dim.Render(keys))
 	// No frame around it: the room it takes, padded

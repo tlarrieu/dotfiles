@@ -105,7 +105,8 @@ linear_labels() {
 # A team's members (the active ones, guests left out), me among them
 # always (of it or not), then the agents to delegate to (deck's
 # linear.agents setting: app users, by name, of no team), one a line:
-# their id, their name, yes when it's me (agent: an agent; else -), tab
+# their id, their name, yes when it's me (agent: an agent; else -), their
+# username (displayName: a mention's, see deck's mention.go; else -), tab
 # separated
 # Usage: linear_members <team name or id>
 linear_members() {
@@ -135,7 +136,7 @@ linear_members() {
       Promise.all(agentNames.map(agent))]);
     // Me always, of the team or not (a support team's ticket, say)
     if (!all.some(u => u.id === me.id)) all.unshift(me);
-    const line = (u, whose) => [u.id, u.name, whose].join('\\t');
+    const line = (u, whose) => [u.id, u.name, whose, u.displayName || '-'].join('\\t');
     return [...all.filter(u => u.isActive !== false && !u.isGuest).map(u => line(u, u.id === me.id ? 'yes' : '-')),
       ...agents.filter(u => u && u.isActive !== false && !all.some(m => m.id === u.id)).map(u => line(u, 'agent'))]
       .join('\\n'); // (a string: printed as it is)

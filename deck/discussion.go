@@ -146,6 +146,12 @@ func ackedHead(head string, acked bool, width int) string {
 // comments); open: where, the code it's on, its comments (its first one's
 // author left out when the review's, by)
 func threadLines(t thread, by string, width int, now, seen time.Time) []string {
+	return threadLinesN(t, by, width, now, seen, commentLines)
+}
+
+// threadLinesN: as threadLines, each comment n lines at most (a reply's
+// prompt: math.MaxInt, in full)
+func threadLinesN(t thread, by string, width int, now, seen time.Time, n int) []string {
 	where := t.Path
 	if t.Line > 0 {
 		where = fmt.Sprintf("%s:%d", t.Path, t.Line)
@@ -178,10 +184,10 @@ func threadLines(t thread, by string, width int, now, seen time.Time) []string {
 	if t.Author != by {
 		out = append(out, authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen))
 	}
-	out = append(out, clipped(markdown(cleanBody(t.Body), width, plain()), commentLines)...)
+	out = append(out, clipped(markdown(cleanBody(t.Body), width, plain()), n)...)
 	for _, c := range t.Comments {
 		out = append(out, dim.Render("↳ ")+authorName(c.Author, c.Bot)+dim.Render(since(c.At, now))+newSince(c.At, seen))
-		for _, l := range clipped(markdown(cleanBody(c.Body), width-2, plain()), commentLines) {
+		for _, l := range clipped(markdown(cleanBody(c.Body), width-2, plain()), n) {
 			out = append(out, "  "+l)
 		}
 	}
