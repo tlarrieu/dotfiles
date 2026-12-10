@@ -210,8 +210,9 @@ func TestFlow(t *testing.T) {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		press(m, "tab")
 		_ = m.View()
-		press(m, "tab")
+		press(m, "tab") // (full)
 		_ = m.View()
+		press(m, "esc")
 	}
 }
 
@@ -667,7 +668,7 @@ func TestCtrlNavigation(t *testing.T) {
 	if m.shownTab() != tab {
 		t.Fatalf("ctrl+p: tab %d, want %d", m.shownTab(), tab)
 	}
-	press(m, "tab")
+	press(m, "esc")
 	at := pickKey(t, m, "pr:acme/api#4127") // an agent on it, its Agent tab shown
 	press(m, "tab", "ctrl+n")               // Checks: from the top
 	half := m.listHeight() / 2
@@ -2194,5 +2195,74 @@ func TestQuitKeys(t *testing.T) {
 	}
 	if _, ok := cmd().(tea.QuitMsg); !ok {
 		t.Error("à: not quitting")
+	}
+}
+
+// tab: the details beside the list, then across the window, then beside
+// it again; esc, from either: closed, the split next; another view: the
+// split. Full, j, k, gg, G, ctrl+d/u move in the details, þ ß Þ ẞ nothing.
+// Too narrow for a split: across it at once, tab no further
+func TestTabFull(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	state := func() string {
+		listW, detailW := m.panes()
+		switch {
+		case detailW == 0:
+			return "list"
+		case listW == 0:
+			return "full"
+		}
+		return "split"
+	}
+	for i, c := range []struct{ key, want string }{
+		{"tab", "split"}, {"tab", "full"}, {"tab", "split"}, {"tab", "full"}, {"esc", "list"},
+		{"tab", "split"}, {"esc", "list"},
+		{"tab", "split"}, {"tab", "full"}, {" ", "split"}, {"tab", "full"}, {"$", "split"}, // another view: the split
+	} {
+		press(m, c.key)
+		if got := state(); got != c.want {
+			t.Fatalf("%d, %s: %s, want %s", i, c.key, got, c.want)
+		}
+	}
+	// Full, the moves in the details (as in a vim buffer), the row kept;
+	// the jumps from row to row: nothing
+	press(m, "$", "esc")
+	pickKey(t, m, "linear:INV-31") // (a long description)
+	press(m, "tab", "tab")
+	at := m.cursor
+	press(m, "j", "j")
+	if m.scroll != 2 || m.cursor != at || state() != "full" {
+		t.Fatalf("j, j, full: scroll %d, cursor %d (was %d), %s", m.scroll, m.cursor, at, state())
+	}
+	press(m, "k")
+	if m.scroll != 1 {
+		t.Errorf("k: scroll %d", m.scroll)
+	}
+	press(m, "g", "g")
+	if m.scroll != 0 || m.cursor != at {
+		t.Errorf("gg: scroll %d, cursor %d", m.scroll, m.cursor)
+	}
+	press(m, "ctrl+d")
+	if m.scroll != m.listHeight()/2 {
+		t.Errorf("ctrl+d: scroll %d, want %d", m.scroll, m.listHeight()/2)
+	}
+	press(m, "ctrl+u", "þ", "ß", "Þ", "ẞ")
+	if m.scroll != 0 || m.cursor != at || state() != "full" {
+		t.Errorf("ctrl+u, then the jumps: scroll %d, cursor %d (was %d), %s", m.scroll, m.cursor, at, state())
+	}
+	press(m, "tab", "j") // the split: the rows again
+	if m.cursor != at+1 {
+		t.Errorf("j, split: cursor %d, was %d", m.cursor, at)
+	}
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "deck") {
+		t.Errorf("no title:\n%s", v)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	for i, c := range []struct{ key, want string }{{"tab", "full"}, {"tab", "full"}, {"esc", "list"}} {
+		press(m, c.key)
+		if got := state(); got != c.want {
+			t.Errorf("narrow, %d, %s: %s, want %s", i, c.key, got, c.want)
+		}
 	}
 }

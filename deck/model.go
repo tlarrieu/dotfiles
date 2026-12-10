@@ -55,6 +55,7 @@ type model struct {
 	wheelSeq       int                 // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
 	detailOpen bool
+	detailFull bool // the details across the window, the list hidden (tab, see panes); closed: the split next
 	tab        int
 	scroll     int
 
@@ -548,6 +549,10 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 
 // nextNeedsMe: the cursor on the next row needing me (dir: 1, else -1
 // the previous one), past the end back at the start; none shown: so
+// full: whether the details are across the window, made so (tab; not as
+// a narrow window shows them, see panes)
+func (m *model) full() bool { return m.detailOpen && m.detailFull }
+
 // edit: a key on r's fields, the same on every row it applies to: s its
 // state (a ticket's status, a Sentry issue's, a pull request a draft or
 // not), a whom it's assigned to (a pull request: its reviewers); a
@@ -1035,8 +1040,12 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		case "za":
 			m.showDone = !m.showDone
 			m.refilter()
-		case "gg":
-			m.move(0)
+		case "gg": // (the details full: their top)
+			if m.full() {
+				m.detailEdge(false)
+			} else {
+				m.move(0)
+			}
 		case "gp": // wherever, whatever the row
 			return m.pinSpaces()
 		}
@@ -1044,6 +1053,32 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	}
 
 	half := m.listHeight() / 2
+	// The details full (tab): the moves move in them, as in a vim buffer;
+	// the jumps from row to row, nothing
+	if m.full() {
+		switch k {
+		case "j", "down":
+			m.detailDown()
+			return nil
+		case "k", "up":
+			m.detailUp()
+			return nil
+		case "G":
+			m.detailEdge(true)
+			return nil
+		case "ctrl+d", "ctrl+u":
+			for range half {
+				if k == "ctrl+u" {
+					m.detailUp()
+				} else {
+					m.detailDown()
+				}
+			}
+			return nil
+		case "þ", "ß", "Þ", "ẞ":
+			return nil
+		}
+	}
 	switch k {
 	case "q", "à": // (à: my vim's; ctrl+c: whatever is open, see above)
 		return tea.Quit
@@ -1051,7 +1086,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		// Backs out of the details, then the filter; never quits (q does)
 		switch {
 		case m.detailOpen:
-			m.detailOpen = false
+			m.detailOpen, m.detailFull = false, false
 		case m.filter.Value() != "":
 			m.filter.SetValue("")
 			m.refilter()
@@ -1100,8 +1135,13 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		} else {
 			m.halfPage(1, half)
 		}
-	case "tab":
-		m.detailOpen = !m.detailOpen
+	case "tab": // the details beside the list, then across the window, then beside it again (esc closes them)
+		switch {
+		case !m.detailOpen:
+			m.detailOpen, m.detailFull = true, false
+		case m.width >= splitMin: // (narrower: across it already)
+			m.detailFull = !m.detailFull
+		}
 	case "ctrl+n": // (the details hidden: shown by tab alone)
 		if m.detailOpen {
 			m.stepTab(1)
@@ -1117,6 +1157,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if m.mode == v {
 			v = stagesMode
 		}
+		m.detailFull = false // (another row: beside the list again)
 		same := m.sameIn(v, m.selected())
 		m.mode = v
 		m.refilter() // (the projects' view: linear-projects polled behind, see config/awesome/linear_projects.lua)

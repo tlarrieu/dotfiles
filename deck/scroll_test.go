@@ -477,3 +477,37 @@ func TestHelpFits(t *testing.T) {
 		press(m, "?")
 	}
 }
+
+// Scrolled a line, a card's details (its border first): all of them a
+// line up under the tabs, the border gone first, the room filled as
+// before (not a blank line in its place, one more at the bottom)
+func TestScrollCardLine(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 10})
+	pickKey(t, m, "linear:INV-31")
+	press(m, "tab", "tab") // full
+	before := strings.Split(ansi.Strip(m.View()), "\n")
+	press(m, "j")
+	after := strings.Split(ansi.Strip(m.View()), "\n")
+	tabs := -1
+	for i, l := range before {
+		if strings.Contains(l, "Ticket") && strings.Contains(l, "Discussion") {
+			tabs = i
+			break
+		}
+	}
+	if tabs < 0 || !strings.Contains(before[tabs+1], "╭") {
+		t.Fatalf("no card under the tabs:\n%s", strings.Join(before, "\n"))
+	}
+	if after[tabs] != before[tabs] {
+		t.Errorf("the tabs moved: %q, was %q", after[tabs], before[tabs])
+	}
+	for i := tabs + 1; i < len(after)-2; i++ { // (the bottom line, the last of the pane's: new)
+		if after[i] != before[i+1] {
+			t.Errorf("line %d: %q, want %q (a line up)", i, after[i], before[i+1])
+		}
+	}
+	if strings.TrimSpace(before[len(before)-2]) == "" {
+		t.Errorf("unscrolled, its last line blank:\n%s", strings.Join(before, "\n"))
+	}
+}

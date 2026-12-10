@@ -73,13 +73,16 @@ func when(r *board.Row, now time.Time) string {
 // bottom line
 func (m *model) listHeight() int { return max(m.height-3, 1) }
 
+// splitMin: the narrowest window the list and the details share
+const splitMin = 120
+
 // panes: the list's width and the details' (0: not shown), side by side
-// from 120 columns, the details alone below
+// from splitMin columns, the details alone below it, or made full (tab)
 func (m *model) panes() (listW, detailW int) {
 	switch {
 	case !m.detailOpen:
 		return m.width, 0
-	case m.width >= 120:
+	case m.width >= splitMin && !m.detailFull:
 		listW = m.width * 52 / 100
 		return listW, m.width - listW
 	}
@@ -241,7 +244,13 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 // m.scroll; the Agent tab's: up from its end) to fit height, clipped to
 // width
 func (m *model) paneBody(tabs, content []string, agent bool, width, height int) string {
-	room := max(height-2, 0)
+	// Under the tabs, a blank line; a card's border gap enough, its own.
+	// Told by the content unscrolled: scrolled, all of it a line up (the
+	// border going first), the room the same
+	gap, room := "\n\n", max(height-2, 0)
+	if len(content) > 0 && strings.HasPrefix(ansi.Strip(content[0]), "╭") {
+		gap, room = "\n", max(height-1, 0)
+	}
 	m.scroll = min(m.scroll, max(len(content)-room, 0))
 	if agent {
 		end := len(content) - m.scroll
@@ -255,10 +264,6 @@ func (m *model) paneBody(tabs, content []string, agent bool, width, height int) 
 	}
 	if len(tabs) == 0 { // (no tab: what's shown alone)
 		return strings.Join(content, "\n")
-	}
-	gap := "\n\n"
-	if len(content) > 0 && strings.HasPrefix(ansi.Strip(content[0]), "╭") { // a card: its border gap enough
-		gap = "\n"
 	}
 	return strings.Join(tabs, "  ") + gap + strings.Join(content, "\n")
 }
@@ -389,7 +394,7 @@ var keyGroups = []struct {
 		{"é", "filter the rows"}}, false},
 	{"Views", [][2]string{{"space", "toggle the agents view"}, {"$", "toggle the projects view"},
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
-	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"},
+	{"Side pane", [][2]string{{"tab", "open, full screen, split"}, {"esc", "close"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
 	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
