@@ -21,7 +21,7 @@ func TestTicketTab(t *testing.T) {
 	pickKey(t, m, "linear:INV-31")
 	press(m, "tab")
 	view := ansi.Strip(m.View())
-	if !regexp.MustCompile(`triage · ` + gUrgent + ` +· ` + gAssignee + ` +· ` + gLabel + ` bug`).MatchString(ansi.Strip(m.View())) {
+	if !regexp.MustCompile(`triage · ` + gUrgent + ` +· ` + gAssignee + ` me · ` + gLabel + ` bug`).MatchString(ansi.Strip(m.View())) {
 		t.Errorf("not whose it is, with its state:\n%s", ansi.Strip(m.View()))
 	}
 	for _, want := range []string{"Ticket", "triage", "Invoicing", "due ", "in the current cycle",

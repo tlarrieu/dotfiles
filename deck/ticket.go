@@ -192,13 +192,13 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 			}
 		}
 	}
-	// Whose it is: mine, my face in the accent; someone else's, theirs
+	// Whose it is: mine, my face in the accent, "me"; someone else's, theirs
 	// dimmed and their name; no one's, gUnassigned
 	switch {
 	case t.Unassigned || t.Assignee == "":
 		head = append(head, dim.Render(gUnassigned+" "))
 	case t.Assignee == "me":
-		head = append(head, accent.Render(gAssignee+" "))
+		head = append(head, accent.Render(gAssignee+" me"))
 	default:
 		head = append(head, dim.Render(gAssignee+" ")+plain().Render(t.Assignee))
 	}

@@ -163,7 +163,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	case is.Assignee == "":
 		head = append(head, dim.Render(gUnassigned+" "))
 	case is.Assignee == "me":
-		head = append(head, accent.Render(gAssignee+" "))
+		head = append(head, accent.Render(gAssignee+" me"))
 	case strings.HasPrefix(is.Assignee, "#"):
 		head = append(head, dim.Render(gReviewTeam+" ")+plain().Render(strings.TrimPrefix(is.Assignee, "#")))
 	default:
