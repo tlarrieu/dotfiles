@@ -1024,14 +1024,14 @@ func (m *model) viewList(width int) string {
 	switch {
 	case len(m.visible) > 0:
 	case m.filter.Value() != "":
-		lines = append(lines, dim.Render("  Nothing matches"))
+		lines = append(lines, empty(gNoMatch, "Nothing matches “"+m.filter.Value()+"”", "esc clears the filter", width, h)...)
 	case m.mode == agentsMode:
-		lines = append(lines, empty(gNoAgent, "No agent at work", width, h)...)
+		lines = append(lines, empty(gNoAgent, "No agent at work", "I starts one", width, h)...)
 	case m.mode == projectsMode && len(m.status.Spaces) > 0: // (drawn empty)
 	case m.mode == projectsMode:
-		lines = append(lines, empty(gNoProject, "No project under way", width, h)...)
+		lines = append(lines, empty(gNoProject, "No project under way", "", width, h)...)
 	default:
-		lines = append(lines, empty(gNothing, "All clear", width, h)...)
+		lines = append(lines, empty(gNothing, "All clear", "", width, h)...)
 	}
 	// Keep the cursor in sight, with its section's header when it heads
 	// one, else two lines above it
@@ -1107,14 +1107,17 @@ func stickyHeader(headers []int, offset, h int) int {
 	return sticky
 }
 
-// empty: a view's empty state, its glyph over its text, centered both
-// ways in the list's width × h
-func empty(glyph, text string, width, h int) []string {
+// empty: a view's empty state, its glyph over its text, a hint under them
+// (how out of it, "": none), centered both ways in width × h
+func empty(glyph, text, hint string, width, h int) []string {
 	center := func(s string) string {
 		return strings.Repeat(" ", max((width-w(s))/2, 0)) + s
 	}
 	out := []string{center(accent.Render(glyph + " ")), "", center(dim.Render(text))}
-	top := make([]string, max((h-len(out))/2, 0))
+	top := make([]string, max((h-len(out))/2, 0)) // (the hint under, not counted: empty states side by side alike)
+	if hint != "" {
+		out = append(out, center(dim.Faint(true).Render(hint)))
+	}
 	return append(top, out...)
 }
 
@@ -1128,7 +1131,7 @@ func (m *model) viewDetail(width int) string {
 	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder(), false, false, false, true).
 		BorderForeground(lipgloss.Color("8")).Padding(0, 1).Width(width - 1).Height(h)
 	if r == nil {
-		return box.Render(dim.Render("Nothing selected"))
+		return box.Render(strings.Join(empty(gNoRow, "Nothing selected", "", inner, h), "\n"))
 	}
 	if r.Issue != nil {
 		return box.Render(m.issuePane(r, inner, h))
@@ -1166,7 +1169,7 @@ func (m *model) viewDetail(width int) string {
 	var content []string
 	switch {
 	case noPR(r) && !m.agentTabShown(r): // (no tab at all: as a view's empty state, centered)
-		content = empty(gNoPR, "No pull request", inner, h)
+		content = empty(gNoPR, "No pull request", "", inner, h)
 	case tab == tabAgent:
 		content = m.agentContent(r, inner)
 	case !fetched && d != nil && d.err != "":

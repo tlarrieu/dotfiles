@@ -109,6 +109,8 @@ var (
 	gNothing   = string(rune(0xF109F)) // md coffee maker: the stages', nothing needs you
 	gNoAgent   = string(rune(0xF167B)) // md robot off outline: the view's, off
 	gNoProject = string(rune(0xF0DB5)) // md cactus
+	gNoMatch   = string(rune(0xF0980)) // md magnify close: the filter's, nothing matching
+	gNoRow     = string(rune(0xF0CFE)) // md cursor default click outline: the details', no row
 )
 
 // The projects' view's: a team's board's section, before its name; a

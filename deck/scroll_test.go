@@ -436,3 +436,25 @@ func TestShiftWheelTabs(t *testing.T) {
 		t.Errorf("over the list: tab %d, cursor %d", m.shownTab(), m.cursor)
 	}
 }
+
+// Nothing matching the filter: its glyph, the filter quoted, how out of it;
+// nothing selected beside it, its glyph on the same line
+func TestEmptyStates(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 16})
+	press(m, "tab", "é")
+	typed(m, "auniset")
+	press(m, "enter")
+	view := ansi.Strip(m.View())
+	for _, want := range []string{"Nothing matches “auniset”", "esc clears the filter", "Nothing selected"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("no %q:\n%s", want, view)
+		}
+	}
+	for _, l := range strings.Split(view, "\n") {
+		if strings.Contains(l, gNoMatch) != strings.Contains(l, gNoRow) {
+			t.Errorf("their glyphs not on one line:\n%s", view)
+			break
+		}
+	}
+}
