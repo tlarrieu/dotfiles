@@ -41,7 +41,7 @@ func TestPasteImageLive(t *testing.T) {
 	fakeImageClipboard(t)
 	m, s := demoModel(t)
 	pick(t, m, "api") // its agent
-	press(m, "s")
+	press(m, "i")
 	typed(m, "look at ")
 	pasteKey(m)
 	typed(m, " please")
@@ -69,7 +69,7 @@ func TestPasteImageFirstPrompt(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["pr_spawning_now"] = "!no"
 	pick(t, m, "#4133")
-	press(m, "s")
+	press(m, "i")
 	pasteKey(m)
 	typed(m, " fails on Safari")
 	path := m.ask.images[0]
@@ -84,7 +84,7 @@ func TestFirstPromptNoImage(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["pr_spawning_now"] = "!no"
 	pick(t, m, "#4133")
-	press(m, "s")
+	press(m, "i")
 	typed(m, "fails on Safari")
 	press(m, "enter")
 	if want := "agent-pr --prompt fails on Safari fix acme/api 4133"; s.last(s.ran) != want {

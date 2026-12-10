@@ -30,9 +30,9 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		case r.Session != "":
 			run("agent-jump", r.Session)
 		case r.Issue != nil:
-			m.say("No agent on it (f: one investigating it, s: one on your prompt, o: its page on Sentry)")
+			m.say("No agent on it (f: one investigating it, i: one on your prompt, o: its page on Sentry)")
 		case r.Ticket != nil:
-			m.say("No agent on it (f: one starting it, s: one on your prompt, o: its page on Linear)")
+			m.say("No agent on it (f: one starting it, i: one on your prompt, o: its page on Linear)")
 		case r.Dir != "" && dirExists(r.Dir):
 			run("kitty-at", r.Dir)
 		case r.URL != "":
@@ -49,7 +49,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		default:
 			m.say("Nothing on GitHub there")
 		}
-	case "M":
+	case "O":
 		if r.QueueURL != "" {
 			return m.browse(r.QueueURL, r.QueueURL)
 		} else {
@@ -65,7 +65,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 			return m.startTicket(r)
 		}
 		if r.Task == "" {
-			m.say("No pull request to fix or review there (s: prompt an agent)")
+			m.say("No pull request to fix or review there (i: prompt an agent)")
 			return nil
 		}
 		args := []string{"--send"}
@@ -82,7 +82,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		return m.merge(r)
 	case "x":
 		return m.stop(r)
-	case "s":
+	case "i":
 		return m.prompt(r)
 	}
 	return nil

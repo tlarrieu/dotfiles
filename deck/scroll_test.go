@@ -44,7 +44,7 @@ func TestFilterKeepsParent(t *testing.T) {
 func TestAskAnswersStayTheirs(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
-	press(m, "s")
+	press(m, "i")
 	open := m.ask
 	m.Update(askMsg{&ask{}, skillsMsg{{"stale", "from an earlier prompt"}}})
 	if len(open.skills) > 0 && open.skills[0].name == "stale" {
@@ -81,7 +81,7 @@ func TestWheelScrollsDetails(t *testing.T) {
 		t.Errorf("over the list: cursor %d (from %d), scroll %d", m.cursor, from, m.scroll)
 	}
 	wheel(10, tea.MouseButtonWheelUp)
-	press(m, "s")
+	press(m, "i")
 	wheel(100, tea.MouseButtonWheelDown)
 	if m.ask == nil || m.scroll != 0 {
 		t.Errorf("under a prompt: %d", m.scroll)
@@ -270,7 +270,7 @@ func TestClick(t *testing.T) {
 	if view := ansi.Strip(m.View()); !strings.Contains(view, "Discussion") {
 		t.Errorf("not shown:\n%s", view)
 	}
-	press(m, "s")
+	press(m, "i")
 	click(10, 2+m.rowLines[0]-m.offset)
 	if m.ask == nil || m.cursor == 0 && m.visible[0].Key != "pr:acme/api#4127" {
 		t.Errorf("under a prompt: cursor %d", m.cursor)
@@ -351,11 +351,11 @@ func TestNextNeedsMe(t *testing.T) {
 }
 
 // Closed tickets: hidden, each section saying how many (a click there, or
-// h: shown); h again: hidden
+// za: shown); za again: hidden
 func TestHideDone(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
-	press(m, "p")
+	press(m, "»")
 	closed := 0
 	for _, r := range m.rows {
 		if r.Group == board.Projects && closedTicket(r) {
@@ -371,17 +371,17 @@ func TestHideDone(t *testing.T) {
 		return n
 	}
 	view := ansi.Strip(m.viewList(140))
-	if closed == 0 || shown() != 0 || !strings.Contains(view, "done · h to show") {
+	if closed == 0 || shown() != 0 || !strings.Contains(view, "done · za to show") {
 		t.Fatalf("hidden: %d of %d shown:\n%s", shown(), closed, view)
 	}
-	press(m, "h")
-	if shown() != closed || strings.Contains(ansi.Strip(m.viewList(140)), "h to show") {
-		t.Errorf("h: %d of %d shown", shown(), closed)
+	press(m, "z", "a")
+	if shown() != closed || strings.Contains(ansi.Strip(m.viewList(140)), "za to show") {
+		t.Errorf("za: %d of %d shown", shown(), closed)
 	}
-	press(m, "h")
+	press(m, "z", "a")
 	lines := strings.Split(ansi.Strip(m.viewList(140)), "\n")
 	for y, l := range lines {
-		if strings.Contains(l, "h to show") {
+		if strings.Contains(l, "za to show") {
 			m.Update(tea.MouseMsg{X: 4, Y: 2 + y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 			break
 		}
@@ -396,13 +396,13 @@ func TestHideDone(t *testing.T) {
 func TestDoneLineInSight(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 8}) // (5 lines)
-	press(m, "p")
+	press(m, "»")
 	m.cursor = 0
 	m.offset = 0
 	m.viewList(140)
 	press(m, "j", "j", "j") // E-invoicing's last row, its done line under it
 	lines := strings.Split(ansi.Strip(m.viewList(140)), "\n")
-	if !strings.Contains(lines[len(lines)-1], "done · h to show") || !strings.Contains(lines[len(lines)-2], "INV-35") {
+	if !strings.Contains(lines[len(lines)-1], "done · za to show") || !strings.Contains(lines[len(lines)-2], "INV-35") {
 		t.Errorf("offset %d:\n%s", m.offset, strings.Join(lines, "\n"))
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"deck/board"
 )
 
-// gc on a pull request: its open comments (those its row counts: a bot's
+// e on a pull request: its open comments (those its row counts: a bot's
 // risk rating, say) acknowledged, here only (see github_acknowledge): no
 // longer counted, its row dimmed again, still shown (in the Discussion tab,
 // marked). None open, some acknowledged: those open again. Its row's
@@ -54,7 +54,7 @@ func ackedFile() string {
 
 // pruneAcked: the comments acknowledged of pull requests no longer listed
 // (merged, closed, no longer mine to review) forgotten, as the board's
-// reloaded, behind it (its lock waited on, gc's: not by the loop). Not
+// reloaded, behind it (its lock waited on, e's: not by the loop). Not
 // while GitHub's lists may lack some (unreachable, a tracker failing, no
 // repositories watched): those would be forgotten too
 func (m *model) pruneAcked() tea.Cmd {
@@ -75,7 +75,7 @@ func (m *model) pruneAcked() tea.Cmd {
 }
 
 // pruneAcked: file's lines of pull requests not listed, gone, under its
-// lock (github_acknowledge's too: a gc's lines, appended meanwhile, lost
+// lock (github_acknowledge's too: an e's lines, appended meanwhile, lost
 // otherwise)
 func pruneAcked(file string, listed map[string]bool) {
 	lock, err := os.OpenFile(file+".lock", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)

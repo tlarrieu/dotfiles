@@ -8,7 +8,7 @@ import (
 	"deck/board"
 )
 
-// gs on a pull request of mine, open: a draft marked ready for review, else
+// s on a pull request of mine, open: a draft marked ready for review, else
 // turned back into a draft, once confirmed (see github_ready); its row
 // refreshed (it alone, as toggleQueue's)
 func (m *model) toggleDraft(r *board.Row) tea.Cmd {

@@ -115,7 +115,7 @@ var (
 // ticket's assignee
 const (
 	gTeam       = "󰡉" // md account group
-	gPinned     = "" // cod pinned: a space pinned (see gP, linear.pinned)
+	gPinned     = "" // cod pinned: a space pinned (see gp, linear.pinned)
 	gAssignee   = "󰀉" // md account circle
 	gUnassigned = "󰭕" // md account circle outline: no one's (a ticket's, see ticketTab)
 	gArchive    = "󰀼" // md archive: a Sentry issue archived (see setIssueStatus)

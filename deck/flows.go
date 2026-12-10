@@ -21,7 +21,7 @@ import (
 )
 
 // The keys asking something first: m (the merge queue), x (close an
-// agent), s (prompt an agent), S (a new agent, its project picked). Their
+// agent), i (prompt an agent), I (a new agent, its project picked). Their
 // dialogs live here, in the window: a confirmation (confirm), a prompt
 // with the skills it can call (ask)
 
@@ -257,7 +257,7 @@ func harness() string {
 	return "claude"
 }
 
-// s: a prompt for the agent on the row (once its turn is over), else a new
+// i: a prompt for the agent on the row (once its turn is over), else a new
 // agent on that first prompt: on its pull request, else in its worktree,
 // else in its repository. Where it goes (the agent on it, whether it's
 // free, the clone): found off the loop (see promptPlan), then asked
@@ -371,7 +371,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 	return nil
 }
 
-// S: a new agent in the current project (~/.project), on a first prompt,
+// I: a new agent in the current project (~/.project), on a first prompt,
 // whatever the row: as rofi-search's ai (agent-spawn goes there by itself)
 func (m *model) promptProject() tea.Cmd {
 	home, _ := os.UserHomeDir()

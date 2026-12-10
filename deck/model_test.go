@@ -399,13 +399,13 @@ func TestPromptAgent(t *testing.T) {
 	pick(t, m, "api") // the agent's row
 
 	s.replies["agent_free"] = "!still working"
-	press(m, "s")
+	press(m, "i")
 	if m.ask != nil || !strings.Contains(m.note, "The agent is still working") {
 		t.Fatalf("busy agent prompted: %q", m.note)
 	}
 
 	s.replies["agent_free"] = ""
-	press(m, "s")
+	press(m, "i")
 	if m.ask == nil {
 		t.Fatal("no prompt")
 	}
@@ -423,7 +423,7 @@ func TestPromptNewAgent(t *testing.T) {
 	s.replies["harness_do"] = "approve\tApprove a pull request\nopen\tMark a draft ready"
 	pick(t, m, "#4133")
 
-	press(m, "s")
+	press(m, "i")
 	if m.ask == nil || len(m.ask.skills) != 2 || !strings.Contains(m.View(), "First prompt for an agent on acme/api#4133") {
 		t.Fatal("no prompt, or no skills")
 	}
@@ -436,7 +436,7 @@ func TestPromptNewAgent(t *testing.T) {
 	// Local work, not checked out here: in its repository
 	s.replies["git"] = "/c/web/.git"
 	pick(t, m, "web")
-	press(m, "s")
+	press(m, "i")
 	typed(m, "tidy up")
 	press(m, "enter")
 	if want := "AGENT_DIR=/c/web agent-spawn tidy up"; s.last(s.ran) != want {
@@ -687,7 +687,7 @@ func TestPromptProject(t *testing.T) {
 	m, s := demoModel(t)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	press(m, "S")
+	press(m, "I")
 	if m.ask != nil || !m.noteFailed {
 		t.Fatal("prompted with no current project")
 	}
@@ -697,7 +697,7 @@ func TestPromptProject(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(home, ".project"), []byte("~/dev/api\n"), 0o644)
 	pick(t, m, "#4120") // someone else's: no matter
-	press(m, "S")
+	press(m, "I")
 	if m.ask == nil || !strings.Contains(m.View(), "First prompt for an agent in api") {
 		t.Fatal("no prompt")
 	}
@@ -726,7 +726,7 @@ func TestPasteClipboard(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["pr_spawning_now"] = "!no"
 	pick(t, m, "#4133")
-	press(m, "s")
+	press(m, "i")
 	typed(m, "see ")
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlV})
 	drain(m, cmd)
@@ -740,7 +740,7 @@ func TestPasteClipboard(t *testing.T) {
 func TestMultilinePrompt(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "api") // the agent's row: its prompt goes to agent_send
-	press(m, "s")
+	press(m, "i")
 	if m.ask.input.Height() != 1 {
 		t.Fatalf("height %d, want 1", m.ask.input.Height())
 	}
@@ -997,7 +997,7 @@ func TestFixChild(t *testing.T) {
 func TestAgentsView(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 150, 40
-	press(m, " ")
+	press(m, "«")
 	var states []string
 	for _, r := range m.visible {
 		states = append(states, r.Agent)
@@ -1018,7 +1018,7 @@ func TestAgentsView(t *testing.T) {
 	}
 	press(m, "j", "j")
 	key := m.selected().Key
-	press(m, " ")
+	press(m, "\"")
 	if m.selected().Key != key || !strings.Contains(ansi.Strip(m.View()), "Deploy") {
 		t.Errorf("back to the stages: on %q, not %q", m.selected().Key, key)
 	}
@@ -1083,7 +1083,7 @@ func TestLongPromptWraps(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 110, 40
 	pick(t, m, "api")
-	press(m, "s")
+	press(m, "i")
 	text := "help me build a tool (similar to /home/tlarrieu/dev/acme-books/app/tasks/maintenance/duplicate_and_send_to_regulator.rb) to test EDI-REQUEST end to end"
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "end to end") {
@@ -1133,7 +1133,7 @@ func TestLinkTree(t *testing.T) {
 	if strings.Contains(frame, gLinkTee+" "+gTicketReview) {
 		t.Errorf("INV-12, the last under #4127, on a tee:\n%s", frame)
 	}
-	press(m, " ")
+	press(m, "«")
 	frame = ansi.Strip(m.View())
 	for _, want := range []string{gLinkTee + " 󰅙  󰔓  #4127", gLinkLast + " " + gTicketReview + "  󰢾  INV-12"} {
 		if !strings.Contains(frame, want) {
@@ -1184,7 +1184,7 @@ func TestTitleShowsView(t *testing.T) {
 	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gDeck+" deck · ") {
 		t.Errorf("the stages' view, named the agents':\n%s", top)
 	}
-	press(m, " ")
+	press(m, "«")
 	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gAgents+" deck › agents · ") {
 		t.Errorf("the agents' view, not in the title: %q", top)
 	}
@@ -1197,7 +1197,7 @@ func TestTitleShowsView(t *testing.T) {
 func TestProjectsView(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 120, 60
-	press(m, "p")
+	press(m, "»")
 	frame := ansi.Strip(m.View())
 	if top := strings.SplitN(frame, "\n", 2)[0]; !strings.HasPrefix(top, " "+gProjects+" deck › projects · ") {
 		t.Errorf("title: %q", top)
@@ -1220,11 +1220,11 @@ func TestProjectsView(t *testing.T) {
 	if strings.Contains(frame, "dark-mode-toggle") || strings.Contains(frame, "Round invoice totals") {
 		t.Errorf("branches, pull requests in the projects' view:\n%s", frame)
 	}
-	press(m, "p")
+	press(m, "\"")
 	if m.mode != stagesMode || !strings.Contains(ansi.Strip(m.View()), "Inbox") || m.selected().Group == board.Projects {
 		t.Errorf("p again: not the stages'")
 	}
-	press(m, " ", "p")
+	press(m, "«", "»")
 	if m.mode != projectsMode {
 		t.Errorf("p from the agents': not the projects'")
 	}
@@ -1237,9 +1237,9 @@ func TestProjectsView(t *testing.T) {
 func TestAssignTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
-	press(m, "p")
+	press(m, "»")
 	pickKey(t, m, "space:INV-33") // Alice's
-	press(m, "g", "a")
+	press(m, "a")
 	if m.picker == nil || s.last(s.called) != "linear_members Invoicing" {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
@@ -1264,7 +1264,7 @@ func TestAssignTicket(t *testing.T) {
 	// No one (its members not read again)
 	m.setRows(m.rows, m.status, false)
 	n := len(s.called)
-	press(m, "g", "a")
+	press(m, "a")
 	if len(s.called) != n || !strings.Contains(ansi.Strip(m.View()), gCursor+" No one") {
 		t.Fatalf("mine: not on No one, or read again: %q\n%s", s.called, ansi.Strip(m.View()))
 	}
@@ -1273,22 +1273,22 @@ func TestAssignTicket(t *testing.T) {
 		t.Errorf("not unassigned: %q %+v", s.called, m.selected().Ticket)
 	}
 	// Someone else: by their id, faded
-	press(m, "g", "a", "down", "down", "down", "enter")
+	press(m, "a", "down", "down", "down", "enter")
 	if r := m.selected(); s.last(s.called) != `linear_save INV-33 {"assignee":"u2"}` || r.Ticket.Assignee != "Bob Durand" || !r.Faded || r.Italic {
 		t.Errorf("not Bob's: %q %+v", s.called, r.Ticket)
 	}
 	// Its assignee picked again: nothing saved
 	n = len(s.called)
-	press(m, "g", "a", "down", "down", "down", "enter")
+	press(m, "a", "down", "down", "down", "enter")
 	if len(s.called) != n || m.picker != nil {
 		t.Errorf("saved as it was: %q", s.called)
 	}
 	// In the stages' view too: a ticket of mine to no one, under its work
 	// still
-	press(m, "p")
+	press(m, "\"")
 	pickKey(t, m, "linear:INV-12")
 	parent := m.selected().Parent
-	press(m, "g", "a", "enter")
+	press(m, "a", "enter")
 	if s.last(s.called) != `linear_save INV-12 {"assignee":null}` {
 		t.Fatalf("a in the stages' view: %q", s.called)
 	}
@@ -1307,7 +1307,7 @@ func TestRequestReviews(t *testing.T) {
 		"user\tme1\tMe Myself\tme\nuser\tbob\tBob\tteammate\nuser\tzoe\tZoé Far\t-\nuser\tyann\tyann\t-\n"
 	s.replies["github_review_requests"] = "user:bob\nuser:out\n" // (out: of the organization no more)
 	pickKey(t, m, "pr:acme/api#4127")
-	press(m, "g", "a")
+	press(m, "a")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
@@ -1350,7 +1350,7 @@ func TestRequestReviews(t *testing.T) {
 	}
 	// Nothing changed: nothing saved (its people not read again)
 	n := len(s.called)
-	press(m, "g", "a", "enter")
+	press(m, "a", "enter")
 	if s.last(s.called) != "github_review_requests acme/api 4127" || len(s.called) != n+1 {
 		t.Errorf("saved with nothing changed, or read again: %q", s.called[n:])
 	}
@@ -1361,9 +1361,9 @@ func TestRequestReviews(t *testing.T) {
 func TestLabelTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\nFrontend\n"
-	press(m, "p")
+	press(m, "»")
 	pickKey(t, m, "space:INV-33")
-	press(m, "g", "l")
+	press(m, "l")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
@@ -1396,7 +1396,7 @@ func TestLabelTicket(t *testing.T) {
 	// Nothing changed: enter does nothing, not offered (its labels not read
 	// again); a label checked then unchecked, the same
 	n := len(s.called)
-	press(m, "g", "l", "enter")
+	press(m, "l", "enter")
 	if len(s.called) != n || m.picker == nil || strings.Contains(ansi.Strip(m.View()), "enter: apply") {
 		t.Errorf("enter with nothing changed: saved, read again %q, or closed", s.called)
 	}
@@ -1418,17 +1418,17 @@ func TestLabelsKept(t *testing.T) {
 	m, s := demoModel(t)
 	m.listsDir = dir
 	s.replies["linear_labels"] = "Backend\nFeature\n"
-	press(m, "p")
+	press(m, "»")
 	pickKey(t, m, "space:INV-33")
-	press(m, "g", "l", "esc")
+	press(m, "l", "esc")
 	if data, _ := os.ReadFile(filepath.Join(dir, "labels", "Invoicing")); string(data) != "Backend\nFeature\n" {
 		t.Fatalf("not kept: %q", data)
 	}
 	m, s = demoModel(t)
 	m.listsDir = dir
-	press(m, "p")
+	press(m, "»")
 	pickKey(t, m, "space:INV-33")
-	press(m, "g", "l")
+	press(m, "l")
 	if m.picker == nil || len(s.called) != 0 {
 		t.Fatalf("not from the disk: %q %v", s.called, m.picker)
 	}
@@ -1438,9 +1438,9 @@ func TestLabelsKept(t *testing.T) {
 	m, s = demoModel(t)
 	m.listsDir = dir
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\n"
-	press(m, "p")
+	press(m, "»")
 	pickKey(t, m, "space:INV-33")
-	press(m, "g", "l")
+	press(m, "l")
 	if m.picker == nil || len(m.syncing) != 0 {
 		t.Fatalf("no picker at once, the labels kept old: %q", m.note)
 	}
@@ -1454,9 +1454,9 @@ func TestLabelsKept(t *testing.T) {
 // moves there at once
 func TestMoveTicket(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "p")
+	press(m, "»")
 	pickKey(t, m, "space:INV-33")
-	press(m, "g", "m")
+	press(m, "P")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
@@ -1471,14 +1471,14 @@ func TestMoveTicket(t *testing.T) {
 	if r := m.selected(); r.Key != "space:INV-33" || r.Space != "project:p2" {
 		t.Errorf("not in Credit notes: %+v", r)
 	}
-	press(m, "g", "m", "down", "enter")
+	press(m, "P", "down", "enter")
 	if s.last(s.called) != `linear_save INV-33 {"project":null}` || m.selected().Space != "team:t1" {
 		t.Errorf("not on its team's board: %q %q", s.called, m.selected().Space)
 	}
 	// In the stages' view: its project named in the title, not to pick
-	press(m, "p")
+	press(m, "\"")
 	pickKey(t, m, "linear:INV-12")
-	press(m, "g", "m")
+	press(m, "P")
 	if m.picker == nil {
 		t.Fatalf("no picker in the stages' view: %q", m.note)
 	}
@@ -1496,9 +1496,9 @@ func TestTicketStatus(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_states"] = "s1\tBacklog\tbacklog\ns2\tTodo\tunstarted\ns3\tIn Progress\tstarted\n" +
 		"s4\tOn Hold\tstarted\ns5\tIn Review\tstarted\ns6\tDone\tcompleted\ns7\tCanceled\tcanceled\n"
-	press(m, "p")
+	press(m, "»")
 	pickKey(t, m, "space:INV-33") // Todo
-	press(m, "g", "s")
+	press(m, "s")
 	if m.picker == nil || s.last(s.called) != "linear_states Invoicing" {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
@@ -1513,7 +1513,7 @@ func TestTicketStatus(t *testing.T) {
 	if m.picker != nil || strings.HasPrefix(s.last(s.called), "linear_save") {
 		t.Fatalf("its own status saved: %q", s.called)
 	}
-	press(m, "g", "s", "down", "down", "enter") // On Hold
+	press(m, "s", "down", "down", "enter") // On Hold
 	if s.last(s.called) != `linear_save INV-33 {"state":"s4"}` {
 		t.Fatalf("not saved: %q", s.called)
 	}
@@ -1529,9 +1529,9 @@ func TestTicketStatus(t *testing.T) {
 // face, the cursor on its own; saved, on its row at once
 func TestTicketPriority(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "p")
+	press(m, "»")
 	pickKey(t, m, "space:INV-33") // High
-	press(m, "g", "p")
+	press(m, "p")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
@@ -1566,7 +1566,7 @@ func TestGChords(t *testing.T) {
 	if m.cursor != 0 || m.chord != "" {
 		t.Errorf("gg: on %d", m.cursor)
 	}
-	press(m, "G", "g", "p")
+	press(m, "G", "p")
 	if m.mode != stagesMode || m.chord != "" {
 		t.Errorf("gp ran p")
 	}
@@ -1576,7 +1576,7 @@ func TestGChords(t *testing.T) {
 // behind), no refresh told
 func TestProjectsNotRefreshed(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "p")
+	press(m, "»")
 	if m.mode != projectsMode || len(s.reran) != 0 || m.refreshing {
 		t.Fatalf("mode %v, reran %q, refreshing %v", m.mode, s.reran, m.refreshing)
 	}
@@ -1763,21 +1763,21 @@ func TestSwitchKeepsRow(t *testing.T) {
 		{"pr:o/api#2", "space:X-2", "linear:X-2"},
 	} {
 		if m.mode == projectsMode {
-			press(m, "p")
+			press(m, "\"")
 		}
 		pickKey(t, m, c.from)
-		press(m, "p")
+		press(m, "»")
 		if got := m.selected().Key; got != c.there {
-			t.Errorf("p from %s: on %s, want %s", c.from, got, c.there)
+			t.Errorf("» from %s: on %s, want %s", c.from, got, c.there)
 		}
-		press(m, "p")
+		press(m, "\"")
 		if got := m.selected().Key; got != c.back {
-			t.Errorf("p back from %s: on %s, want %s", c.there, got, c.back)
+			t.Errorf("\" back from %s: on %s, want %s", c.there, got, c.back)
 		}
 	}
 	pickKey(t, m, "pr:o/api#3") // no ticket: the cursor as it was
 	at := m.cursor
-	press(m, "p")
+	press(m, "»")
 	if m.mode != projectsMode || m.cursor != min(at, len(m.visible)-1) {
 		t.Errorf("no ticket: cursor %d, was %d", m.cursor, at)
 	}
@@ -1832,7 +1832,7 @@ func TestYank(t *testing.T) {
 // A section's count leaves out its closed tickets (shown faded)
 func TestCountOpenTickets(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "p")
+	press(m, "»")
 	for _, line := range strings.Split(ansi.Strip(m.View()), "\n") {
 		if strings.Contains(line, "E-invoicing") {
 			if !strings.Contains(line, countGlyph(3)) { // INV-28, INV-33, INV-35: not INV-26, INV-27
@@ -1875,7 +1875,7 @@ func TestAssignIssue(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["sentry_assignees"] = "user:9\tTom Me\tyes\nuser:2\tBob Durand\t-\nuser:3\tAlice Martin\t-\nteam:7\t#payments\t-\n"
 	pick(t, m, "API-2Z1") // #payments'
-	press(m, "g", "a")
+	press(m, "a")
 	if m.picker == nil || s.last(s.called) != "sentry_assignees "+sentryList {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
@@ -1894,12 +1894,12 @@ func TestAssignIssue(t *testing.T) {
 		t.Fatalf("not mine: %q %q %+v", s.called, s.reran, m.selected().Issue)
 	}
 	// Mine: the cursor on No one; picked, no one's
-	press(m, "g", "a", "enter")
+	press(m, "a", "enter")
 	if s.last(s.called) != `sentry_update 103 {"assignedTo":""}` || m.selected().Issue.Assignee != "" {
 		t.Fatalf("not no one's: %q %+v", s.called, m.selected().Issue)
 	}
 	// A team: by its id, its slug on the row (the Issue tab: its glyph)
-	press(m, "g", "a", "p", "a", "y", "enter")
+	press(m, "a", "p", "a", "y", "enter")
 	if s.last(s.called) != `sentry_update 103 {"assignedTo":"team:7"}` || m.selected().Issue.Assignee != "#payments" {
 		t.Errorf("not the team's: %q %+v", s.called, m.selected().Issue)
 	}
@@ -1911,7 +1911,7 @@ func TestAssignIssue(t *testing.T) {
 func TestIssueStatus(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "API-2Z1")
-	press(m, "g", "s")
+	press(m, "s")
 	frame := ansi.Strip(m.View())
 	at := 0
 	for _, want := range []string{gCursor + " " + gTicketDone + " Resolve", "Resolve in the next release", "Archive until it escalates",
@@ -1929,7 +1929,7 @@ func TestIssueStatus(t *testing.T) {
 		t.Errorf("not archived: %q %q faded %v", s.called, s.reran, r.Faded)
 	}
 	// Until it happens 100 times more
-	press(m, "g", "s", "down", "down", "down", "down", "enter")
+	press(m, "s", "down", "down", "down", "down", "enter")
 	if want := `sentry_update 103 {"status":"ignored","statusDetails":{"ignoreCount":100},"substatus":"archived_until_condition_met"}`; s.last(s.called) != want {
 		t.Errorf("not until 100 more: %q", s.called)
 	}
@@ -1963,20 +1963,20 @@ func TestAcknowledge(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "#4127")
 	s.replies["github_acknowledge"] = "acknowledged 2"
-	press(m, "g", "c")
+	press(m, "e")
 	if s.last(s.called) != "github_acknowledge acme/api 4127" || s.last(s.reran) != "merge-queue --pr acme/api#4127" ||
 		!strings.Contains(m.note, "2 comments acknowledged") {
 		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, m.note)
 	}
 	s.replies["github_acknowledge"] = "unacknowledged 1"
 	pick(t, m, "#4120") // someone else's
-	press(m, "g", "c")
+	press(m, "e")
 	if s.last(s.reran) != "review-queue" || !strings.Contains(m.note, "1 comment open again") {
 		t.Fatalf("reran %q, said %q", s.reran, m.note)
 	}
 	n := len(s.reran)
 	s.replies["github_acknowledge"] = ""
-	press(m, "g", "c")
+	press(m, "e")
 	if len(s.reran) != n || !strings.Contains(m.note, "no comment to acknowledge") {
 		t.Errorf("nothing to acknowledge: reran %q, said %q", s.reran[n:], m.note)
 	}
@@ -2009,7 +2009,7 @@ func TestPruneAcked(t *testing.T) {
 func TestLateDialog(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "#4127")
-	press(m, "g", "s") // a confirmation open
+	press(m, "s") // a confirmation open
 	c := m.confirm
 	if c == nil {
 		t.Fatal("no confirmation")
@@ -2035,7 +2035,7 @@ func TestLateDialog(t *testing.T) {
 // (wrapped, it pushed the view past the terminal's height)
 func TestLongSectionName(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "p")
+	press(m, "»")
 	for i := range m.status.Spaces {
 		m.status.Spaces[i].Name = strings.Repeat("A very long project name ", 6)
 	}
@@ -2071,7 +2071,7 @@ func TestForget(t *testing.T) {
 func TestToggleDraft(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "#4127")
-	press(m, "g", "s")
+	press(m, "s")
 	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Turn it back into a draft") {
 		t.Fatal("not asked to turn it into a draft")
 	}
@@ -2079,12 +2079,12 @@ func TestToggleDraft(t *testing.T) {
 	if m.confirm != nil || strings.Contains(strings.Join(s.called, "|"), "github_ready") {
 		t.Fatal("n turned it into a draft")
 	}
-	press(m, "g", "s", "y")
+	press(m, "s", "y")
 	if s.last(s.called) != "github_ready acme/api 4127 undo" || s.last(s.reran) != "merge-queue --pr acme/api#4127" {
 		t.Fatalf("called %q, reran %q", s.called, s.reran)
 	}
 	m.selected().Draft = true
-	press(m, "g", "s")
+	press(m, "s")
 	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Mark it ready for review") {
 		t.Fatal("not asked to mark it ready")
 	}
@@ -2095,7 +2095,7 @@ func TestToggleDraft(t *testing.T) {
 	n := len(s.called)
 	for _, label := range []string{"#4120", "#4102"} { // someone else's, queued
 		pick(t, m, label)
-		press(m, "g", "s")
+		press(m, "s")
 		if m.confirm != nil || len(s.called) != n {
 			t.Errorf("%s: asked, or called %q", label, s.called[n:])
 		}
@@ -2122,5 +2122,76 @@ func TestConfirmComments(t *testing.T) {
 	}
 	if strings.Contains(v, `"author"`) || strings.Contains(v, "not hidden") {
 		t.Errorf("its JSON, or how many, shown:\n%s", v)
+	}
+}
+
+// Þ, ẞ: the next section's first row, its own section's top, else the
+// previous section's; at the list's ends: where it is
+func TestNextSection(t *testing.T) {
+	m, _ := demoModel(t)
+	sec := func(i int) string { return m.sectionKey(m.visible[i]) }
+	var tops []int
+	for i := range m.visible {
+		if i == 0 || sec(i) != sec(i-1) {
+			tops = append(tops, i)
+		}
+	}
+	if len(tops) < 3 || tops[1]-tops[0] < 2 {
+		t.Fatalf("the demo's sections: %v", tops)
+	}
+	press(m, "Þ")
+	if m.cursor != tops[1] {
+		t.Fatalf("Þ: cursor %d, want %d", m.cursor, tops[1])
+	}
+	press(m, "Þ")
+	if m.cursor != tops[2] {
+		t.Fatalf("Þ again: cursor %d, want %d", m.cursor, tops[2])
+	}
+	m.move(tops[2] + 1)
+	if sec(m.cursor) == sec(tops[2]) {
+		press(m, "ẞ")
+		if m.cursor != tops[2] {
+			t.Errorf("ẞ inside a section: cursor %d, want its top %d", m.cursor, tops[2])
+		}
+	}
+	m.move(tops[2])
+	press(m, "ẞ")
+	if m.cursor != tops[1] {
+		t.Errorf("ẞ at a section's top: cursor %d, want %d", m.cursor, tops[1])
+	}
+	press(m, "ẞ", "ẞ")
+	if m.cursor != 0 {
+		t.Errorf("ẞ at the top: cursor %d", m.cursor)
+	}
+	m.move(len(m.visible) - 1)
+	press(m, "Þ")
+	if m.cursor != len(m.visible)-1 {
+		t.Errorf("Þ in the last section: cursor %d", m.cursor)
+	}
+}
+
+// " « »: a view each (bépo's 1, 2, 3), the same again: it stays
+func TestViewKeys(t *testing.T) {
+	m, _ := demoModel(t)
+	for _, c := range []struct {
+		key  string
+		want mode
+	}{{"«", agentsMode}, {"«", agentsMode}, {"»", projectsMode}, {"\"", stagesMode}, {"\"", stagesMode}} {
+		press(m, c.key)
+		if m.mode != c.want {
+			t.Errorf("%s: mode %v, want %v", c.key, m.mode, c.want)
+		}
+	}
+}
+
+// à quits, as in my vim
+func TestQuitKeys(t *testing.T) {
+	m, _ := demoModel(t)
+	cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("à")})
+	if cmd == nil {
+		t.Fatal("à: not quitting")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Error("à: not quitting")
 	}
 }

@@ -17,8 +17,8 @@ import (
 
 // The projects' view's: my Linear projects and my teams' boards, their
 // open tickets (see board.Spaces), and what to do with one: its status
-// (gs), its priority (gp), take it or leave it (ga), its labels (gl), its
-// project (gm); in the stages' view too, on a ticket's row. Each saved through
+// (s), its priority (p), take it or leave it (a), its labels (l), its
+// project (P); in the stages' view too, on a ticket's row. Each saved through
 // linear_save, on its row at once (see doneMsg's edit), the trackers
 // asked again: linear-projects for it alone (--ticket), linear-issues
 // whole (what's mine changes)
@@ -36,7 +36,7 @@ func (m *model) saveTicket(r *board.Row, done string, fields map[string]any, edi
 	})
 }
 
-// ga: whom the ticket's assigned to, picked among its team's members (see
+// a: whom the ticket's assigned to, picked among its team's members (see
 // linear_members): me first (the cursor there; mine already: on No one),
 // No one, the others by name; its assignee now marked (picked: nothing
 // changes)
@@ -44,7 +44,7 @@ func (m *model) assign(r *board.Row) tea.Cmd {
 	return m.withList(r, "members", "members", m.openMembers)
 }
 
-// gs: its status, picked among its team's (see linear_states), in Linear's
+// s: its status, picked among its team's (see linear_states), in Linear's
 // order, each with its face; its own marked, the cursor on it (picked:
 // nothing changes)
 func (m *model) setStatus(r *board.Row) tea.Cmd {
@@ -90,7 +90,7 @@ var priorities = []struct {
 	name string
 }{{0, "No priority"}, {1, "Urgent"}, {2, "High"}, {3, "Medium"}, {4, "Low"}}
 
-// gp: its priority, picked, each with its face; its own marked, the cursor
+// p: its priority, picked, each with its face; its own marked, the cursor
 // on it (picked: nothing changes)
 func (m *model) setPriority(r *board.Row) tea.Cmd {
 	var items []pickItem
@@ -287,7 +287,7 @@ func (m *model) withList(r *board.Row, kind, what string, open func(*board.Row, 
 	})
 }
 
-// gl: its labels, picked among its team's (see linear_labels): those
+// l: its labels, picked among its team's (see linear_labels): those
 // checked added, those unchecked removed
 func (m *model) labels(r *board.Row) tea.Cmd {
 	return m.withList(r, "labels", "labels", m.openLabels)
@@ -461,7 +461,7 @@ func labelNote(add, remove []string) string {
 	return strings.Join(parts, " ")
 }
 
-// gm: its project, picked among my projects (see board.Spaces), or none:
+// P: its project, picked among my projects (see board.Spaces), or none:
 // its team's board then
 func (m *model) moveTicket(r *board.Row) tea.Cmd {
 	var items []pickItem

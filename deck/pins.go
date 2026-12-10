@@ -11,7 +11,7 @@ import (
 	"deck/board"
 )
 
-// gP, wherever: the Linear spaces (projects, team boards) to pin, ticked,
+// gp, wherever: the Linear spaces (projects, team boards) to pin, ticked,
 // those pinned already ticked, as the projects' view orders them; picked:
 // pinned (linear.pinned, see board.PinnedSpaces), those kept in their
 // order, those added after them, the view sorted again at once

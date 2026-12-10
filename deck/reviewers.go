@@ -10,11 +10,11 @@ import (
 	"deck/board"
 )
 
-// ga on a pull request: whom its review is requested from, picked among its
+// a on a pull request: whom its review is requested from, picked among its
 // organization's teams and people (see github_people, lib/github.sh): my
 // teams, my teammates, the others found typing (their name, their slug or
 // login), me never (its author can't be asked); those asked checked (as
-// GitHub tells it now, asked as ga opens it), those checked once done
+// GitHub tells it now, asked as a opens it), those checked once done
 // asked, the others no more
 
 // reviewersMsg: a pull request's review requests, and its organization's

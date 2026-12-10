@@ -13,7 +13,7 @@ import (
 // submitted, its summary, then its threads (the code each is on, every
 // comment); the threads of no review listed, each a card; the comments on
 // the pull request, each a card. Those holding an open thread first, then
-// the latest first. Those acknowledged (gc, see acknowledge): marked. A resolved thread: on a line. What rows don't count
+// the latest first. Those acknowledged (e, see acknowledge): marked. A resolved thread: on a line. What rows don't count
 // isn't there either (see github_heard_jq: those muted, hidden, a bot's
 // "No issues found")
 

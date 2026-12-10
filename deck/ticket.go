@@ -526,14 +526,14 @@ func lockClone(dir string) func() {
 // already: said so
 func (m *model) startTicket(r *board.Row) tea.Cmd {
 	if r.Session != "" {
-		m.say("An agent is on it already (enter: jump to it, s: prompt it)")
+		m.say("An agent is on it already (enter: jump to it, i: prompt it)")
 		return nil
 	}
 	return m.spawnOnTicket(r, fmt.Sprintf("Start the Linear ticket %s (%s): %s. Read it and its comments, "+
 		"explore the code it is about, then tell me your plan before changing anything.", r.Ticket.ID, r.URL, r.Ticket.Title))
 }
 
-// promptTicket (s, on a ticket with no agent): an agent on it, on my first
+// promptTicket (i, on a ticket with no agent): an agent on it, on my first
 // prompt
 func (m *model) promptTicket(r *board.Row) tea.Cmd {
 	return m.openAsk("First prompt for an agent on "+r.Ticket.ID, r.Home, func(text string) tea.Cmd {

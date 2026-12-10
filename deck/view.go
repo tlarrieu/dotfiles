@@ -325,7 +325,6 @@ func (m *model) viewBottom() string {
 
 // rowKeys: the keys of the selected row's own (its pull request's,
 // ticket's, Sentry issue's, see keyGroups), as the bottom line shows them
-// (gP left out: wherever the cursor is)
 func (m *model) rowKeys() [][2]string {
 	r := m.selected()
 	group := ""
@@ -340,7 +339,7 @@ func (m *model) rowKeys() [][2]string {
 	}
 	for _, g := range keyGroups {
 		if g.name == group {
-			return slices.DeleteFunc(slices.Clone(g.keys), func(k [2]string) bool { return k[0] == "gP" })
+			return g.keys
 		}
 	}
 	return nil
@@ -383,22 +382,22 @@ var keyGroups = []struct {
 	keys [][2]string
 }{
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
-		{"þ/ß", "next, previous needing you"},
+		{"þ/ß", "next, previous needing you"}, {"Þ/ẞ", "next, previous section"},
 		{"é", "filter the rows"}}},
-	{"Views", [][2]string{{"space", "toggle the agents view"}, {"p", "toggle the projects view"},
-		{"h", "show, hide what's done"}}},
+	{"Views", [][2]string{{"\"", "stages"}, {"«", "agents"}, {"»", "projects"},
+		{"za", "show, hide what's done"}, {"gp", "pin projects"}}},
 	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}},
 	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
-		{"f", "agent: fix, review, investigate"}, {"s", "prompt an agent"},
+		{"f", "agent: fix, review, investigate"}, {"i", "prompt an agent"},
 		{"x", "close its agent"}}},
-	{"Linear", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"gs", "status"}, {"gp", "priority"}, {"ga", "assign"}, {"gl", "labels"},
-		{"gm", "project"}, {"gP", "pin projects"}}},
-	{"Sentry", [][2]string{{"gs", "resolve, archive"}, {"ga", "assign"}}},
-	{"GitHub", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"ga", "reviewers"}, {"gs", "draft, ready for review"}, {"gc", "acknowledge its comments, or not"},
-		{"m", "enqueue, dequeue"}, {"M", "open the merge queue in the browser"}}},
-	{"General", [][2]string{{"S", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q", "quit"}}},
+	{"Linear", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"s", "status"}, {"p", "priority"}, {"a", "assign"}, {"l", "labels"},
+		{"P", "project"}}},
+	{"Sentry", [][2]string{{"s", "resolve, archive"}, {"a", "assign"}}},
+	{"GitHub", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"a", "reviewers"}, {"s", "draft, ready for review"}, {"e", "acknowledge its comments, or not"},
+		{"m", "enqueue, dequeue"}, {"O", "open the merge queue in the browser"}}},
+	{"General", [][2]string{{"I", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q/à", "quit"}}},
 }
 
 // viewHelp: the keys, the groups in columns as wide as fits, the keys
@@ -745,7 +744,7 @@ func (m *model) sections() []section {
 			if s.Team {
 				glyph = gTeam
 			}
-			if s.Pinned { // (see linear.pinned, gP)
+			if s.Pinned { // (see linear.pinned, gp)
 				glyph = gPinned
 			}
 			out = append(out, section{s.Key, glyph, s.Name})
@@ -1018,7 +1017,7 @@ func (m *model) viewList(width int) string {
 			if cursorLine == len(lines)-1 { // (the cursor on its last row: in sight with it)
 				cursorEnd = len(lines)
 			}
-			lines = append(lines, dim.Render(fmt.Sprintf("  %d done · h to show", done)))
+			lines = append(lines, dim.Render(fmt.Sprintf("  %d done · za to show", done)))
 			rowOf[len(lines)-1] = doneLine
 		}
 	}

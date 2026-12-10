@@ -353,7 +353,7 @@ func (m *model) spawnOnIssue(r *board.Row, home, prompt string) tea.Cmd {
 // is, and how to fix it; the one on it already: jumped to (enter's)
 func (m *model) investigate(r *board.Row) tea.Cmd {
 	if r.Session != "" {
-		m.say("An agent is on it already (enter: jump to it, s: prompt it)")
+		m.say("An agent is on it already (enter: jump to it, i: prompt it)")
 		return nil
 	}
 	if home := m.issueHome(r); home != "" {
@@ -362,7 +362,7 @@ func (m *model) investigate(r *board.Row) tea.Cmd {
 	return nil
 }
 
-// promptIssue (s, on an issue with no agent): an agent on it, on my first
+// promptIssue (i, on an issue with no agent): an agent on it, on my first
 // prompt
 func (m *model) promptIssue(r *board.Row) tea.Cmd {
 	home := m.issueHome(r)

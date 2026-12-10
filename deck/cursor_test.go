@@ -50,7 +50,7 @@ func TestCursorInFilter(t *testing.T) {
 func TestCursorInPrompt(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "api") // its agent
-	press(m, "s")
+	press(m, "i")
 	typed(m, "ab")
 	m.Update(tea.KeyMsg{Type: tea.KeyLeft})
 	line, col := cursorLine(t, m)

@@ -11,7 +11,7 @@ import (
 	"deck/board"
 )
 
-// ga on a Sentry issue: whom it's assigned to, picked among the
+// a on a Sentry issue: whom it's assigned to, picked among the
 // organization's users and teams (see sentry_assignees, lib/sentry.sh): me
 // first (the cursor there; mine already: on No one), No one, the users by
 // name, then the teams (#<slug>, a group's glyph); its assignee now marked
@@ -94,7 +94,7 @@ func (m *model) saveIssue(r *board.Row, done string, fields map[string]any, edit
 	})
 }
 
-// gs on a Sentry issue: resolved, in the next release, archived until it
+// s on a Sentry issue: resolved, in the next release, archived until it
 // escalates, until it happens so many times more, or for good (Sentry's
 // own choices); its row faded at once, gone
 // as sentry-issues lists the view again (unresolved issues alone)

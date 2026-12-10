@@ -159,7 +159,7 @@ func TestTicketKeys(t *testing.T) {
 	if !strings.Contains(s.last(s.called), "git_fresh_default "+dir) {
 		t.Errorf("not fetched: %q", s.called)
 	}
-	press(m, "s")
+	press(m, "i")
 	if m.ask == nil {
 		t.Fatal("s: no prompt asked")
 	}
@@ -220,7 +220,7 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 	defer lipgloss.SetColorProfile(was)
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
-	press(m, "s")
+	press(m, "i")
 	line := strings.Split(placeCursor(m.viewAsk(120)), "\n")[3]
 	if strings.Contains(line, "\x1b[7") || !strings.Contains(line, "\x1b[2ma") {
 		t.Errorf("placeholder: %q", line)
@@ -237,7 +237,7 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 // face and name; no one's, gUnassigned
 func TestTicketAssignee(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "p")
+	press(m, "»")
 	for key, want := range map[string]string{"space:INV-33": gAssignee + " +Alice Martin", "space:INV-35": gUnassigned + " "} {
 		pickKey(t, m, key)
 		m.detailOpen = true
@@ -301,27 +301,27 @@ func TestTicketThreads(t *testing.T) {
 }
 
 // The bottom line: the selected row's keys (its ticket's, its pull
-// request's, its Sentry issue's; gP not), a note over them, none under
+// request's, its Sentry issue's; gp not), a note over them, none under
 // the help
 func TestRowKeys(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
 	bottom := func() string { return ansi.Strip(m.viewBottom()) }
-	for key, want := range map[string]string{"linear:INV-31": "c reply · C new comment · gs status", "pr:acme/api#4127": "c reply · C new comment · ga reviewers",
-		"sentry:101": "gs resolve, archive · ga assign"} {
+	for key, want := range map[string]string{"linear:INV-31": "c reply · C new comment · s status", "pr:acme/api#4127": "c reply · C new comment · a reviewers",
+		"sentry:101": "s resolve, archive · a assign"} {
 		pickKey(t, m, key)
-		if b := bottom(); !strings.HasPrefix(b, " "+want) || strings.Contains(b, "gP") {
+		if b := bottom(); !strings.HasPrefix(b, " "+want) || strings.Contains(b, "gp") {
 			t.Errorf("%s: %q", key, b)
 		}
 	}
 	pickKey(t, m, "sentry:101")
 	press(m, "?")
-	if b := bottom(); strings.Contains(b, "ga assign") {
+	if b := bottom(); strings.Contains(b, "a assign") {
 		t.Errorf("under the help: %q", b)
 	}
 	press(m, "?")
 	m.say("Copied")
-	if b := bottom(); strings.Contains(b, "ga assign") {
+	if b := bottom(); strings.Contains(b, "a assign") {
 		t.Errorf("under a note: %q", b)
 	}
 }

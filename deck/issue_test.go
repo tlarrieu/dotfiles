@@ -129,7 +129,7 @@ func TestIssueKeys(t *testing.T) {
 	if m.eggFor(m.selected()) != eggSpawning {
 		t.Error("no egg on its way")
 	}
-	press(m, "s")
+	press(m, "i")
 	if m.ask == nil {
 		t.Fatal("s: no prompt asked")
 	}

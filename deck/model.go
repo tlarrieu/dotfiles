@@ -65,7 +65,7 @@ type model struct {
 	// (see refilter, related), or the projects' (p): the rows by their
 	// Linear project (see sectionKey)
 	mode mode
-	// A key waiting for its second (g: gg, gs, gp, ga, gl, gm; z: zz), else ""
+	// A key waiting for its second (g: gg, gp; z: zz, za; y: yy), else ""
 	chord string
 	// A list to pick from, open (a ticket's labels, its project), else nil
 	picker *picker
@@ -309,7 +309,7 @@ func (m *model) refilter() {
 	// an agent's on alone: each agent's on a row of its own (see
 	// board.fold), a child under no header there. The projects' view's
 	// rows its own (Linear's projects' tickets), in no other
-	// Closed tickets: hidden but with h (counted, by section: see viewList)
+	// Closed tickets: hidden but with za (counted, by section: see viewList)
 	shown := map[*board.Row]bool{}
 	clear(m.hiddenDone)
 	for _, r := range m.rows {
@@ -359,7 +359,7 @@ func (m *model) refilter() {
 	}
 }
 
-// sameIn: the row of view v standing for r ("": none), as p switches to
+// sameIn: the row of view v standing for r ("": none), as » switches to
 // it: a ticket's own row there; from a pull request (a checkout of it: its
 // own), the ticket under it, else one Linear attaches to it (a merged one's,
 // on its own). Between the stages' and agents' views, keys are the same
@@ -548,6 +548,61 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 
 // nextNeedsMe: the cursor on the next row needing me (dir: 1, else -1
 // the previous one), past the end back at the start; none shown: so
+// edit: a key on r's fields, the same on every row it applies to: s its
+// state (a ticket's status, a Sentry issue's, a pull request a draft or
+// not), a whom it's assigned to (a pull request: its reviewers); a
+// ticket's p priority, l labels, P project; e a pull request's comments
+// acknowledged, or not (as gmail archives)
+func (m *model) edit(k string, r *board.Row) tea.Cmd {
+	switch {
+	case r.Ticket != nil:
+		if f := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "a": m.assign, "p": m.setPriority,
+			"l": m.labels, "P": m.moveTicket}[k]; f != nil {
+			return f(r)
+		}
+	case r.Issue != nil && k == "s":
+		return m.setIssueStatus(r)
+	case r.Issue != nil && k == "a":
+		return m.assignIssue(r)
+	case prRow(r) && k == "s": // (see draft.go)
+		return m.toggleDraft(r)
+	case prRow(r) && k == "a": // (see reviewers.go)
+		return m.requestReviews(r)
+	case prRow(r) && k == "e": // (see ack.go)
+		return m.acknowledge(r)
+	}
+	return nil
+}
+
+// nextSection: the cursor on the next section's first row (dir 1), else
+// its own section's, else the previous one's (-1), as ]] and [[ go; at the
+// list's end: where it is
+func (m *model) nextSection(dir int) {
+	if len(m.visible) == 0 {
+		return
+	}
+	sec := func(i int) string { return m.sectionKey(m.visible[i]) }
+	at, here := m.cursor, sec(m.cursor)
+	if dir > 0 {
+		for at < len(m.visible) && sec(at) == here {
+			at++
+		}
+		if at < len(m.visible) {
+			m.move(at)
+		}
+		return
+	}
+	if at > 0 && sec(at-1) == here { // (inside its section: to its top)
+		for at > 0 && sec(at-1) == here {
+			at--
+		}
+	} else if at > 0 {
+		for at--; at > 0 && sec(at-1) == sec(at); at-- {
+		}
+	}
+	m.move(at)
+}
+
 func (m *model) nextNeedsMe(dir int) {
 	n := len(m.visible)
 	for i := 1; i <= n; i++ {
@@ -963,57 +1018,34 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return cmd
 	}
 
-	// g, then a second key: gg the first row; on a ticket (any view), gs
-	// its status, gp its priority, ga its assignee, gl its labels, gm its
-	// project (see spaces.go); on a Sentry issue, ga its assignee, gs its
-	// status (see sentry.go); on a pull request, ga its reviewers
-	// (reviewers.go), gs a draft or not (draft.go); anywhere, gP the projects pinned (pins.go). Another: nothing
-	// z, then a second key: zz the cursor's line centered (as vim's)
-	// y, then a second key: yy the row's page copied (o opens it)
-	if m.chord == "y" {
+	// g, then a second key: gg the first row, gp the projects pinned
+	// (pins.go). z, then a second key: zz the cursor's line centered, za
+	// closed tickets shown or hidden (as vim's, a fold toggled). y, then a
+	// second key: yy the row's page copied (o opens it). Another: nothing
+	if m.chord != "" {
+		chord := m.chord
 		m.chord = ""
-		if r := m.selected(); k == "y" && r != nil {
-			return m.yank(r)
-		}
-		return nil
-	}
-	if m.chord == "z" {
-		m.chord = ""
-		if k == "z" {
+		switch chord + k {
+		case "yy":
+			if r := m.selected(); r != nil {
+				return m.yank(r)
+			}
+		case "zz":
 			m.center()
-		}
-		return nil
-	}
-	if m.chord == "g" {
-		m.chord = ""
-		edits := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "p": m.setPriority, "a": m.assign,
-			"l": m.labels, "m": m.moveTicket}
-		r := m.selected()
-		switch {
-		case k == "g":
+		case "za":
+			m.showDone = !m.showDone
+			m.refilter()
+		case "gg":
 			m.move(0)
-		case k == "P": // wherever, whatever the row
+		case "gp": // wherever, whatever the row
 			return m.pinSpaces()
-		case r == nil || m.busyOn(r):
-		case r.Ticket != nil && edits[k] != nil:
-			return edits[k](r)
-		case r.Issue != nil && k == "a": // a Sentry issue's: whom it's assigned to, its status
-			return m.assignIssue(r)
-		case r.Issue != nil && k == "s":
-			return m.setIssueStatus(r)
-		case prRow(r) && k == "a": // a pull request's: its reviewers (see reviewers.go)
-			return m.requestReviews(r)
-		case prRow(r) && k == "s": // a draft, or not (see draft.go)
-			return m.toggleDraft(r)
-		case prRow(r) && k == "c": // its comments acknowledged, or not (see ack.go)
-			return m.acknowledge(r)
 		}
 		return nil
 	}
 
 	half := m.listHeight() / 2
 	switch k {
-	case "q": // (ctrl+c: whatever is open, see above)
+	case "q", "à": // (à: my vim's; ctrl+c: whatever is open, see above)
 		return tea.Quit
 	case "esc":
 		// Backs out of the details, then the filter; never quits (q does)
@@ -1038,7 +1070,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				}
 			}
 		}
-	case "g", "z", "y":
+	case "g", "z", "y": // (a second key, see above)
 		m.chord = k
 	case "home", "end": // the details shown, to their top, their end; else the list, as gg, G
 		if m.detailOpen {
@@ -1054,11 +1086,14 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.comment(r, k == "c")
 		}
-	case "h": // closed tickets shown, hidden again
-		m.showDone = !m.showDone
-		m.refilter()
-	case "þ", "ß": // the next row needing me, the previous one
+	case "s", "a", "p", "l", "P", "e": // its fields, whatever the row (see edit)
+		if r := m.selected(); r != nil && !m.busyOn(r) {
+			return m.edit(k, r)
+		}
+	case "þ", "ß": // the next row needing me, the previous one (as ]], [[ in my vim)
 		m.nextNeedsMe(map[string]int{"þ": 1, "ß": -1}[k])
+	case "Þ", "ẞ": // the next section, the previous one
+		m.nextSection(map[string]int{"Þ": 1, "ẞ": -1}[k])
 	case "ctrl+d", "ctrl+u": // as in vim: the list half a page on, the cursor where it was on screen
 		if k == "ctrl+u" {
 			m.halfPage(-1, half)
@@ -1077,10 +1112,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "?":
 		m.help = true
-	case " ", "space", "p": // a view, again: the stages'
-		v := map[string]mode{" ": agentsMode, "space": agentsMode, "p": projectsMode}[k]
+	case "\"", "«", "»": // a view: bépo's 1, 2, 3 (as my vim has them)
+		v := map[string]mode{"\"": stagesMode, "«": agentsMode, "»": projectsMode}[k]
 		if m.mode == v {
-			v = stagesMode
+			return nil
 		}
 		same := m.sameIn(v, m.selected())
 		m.mode = v
@@ -1090,7 +1125,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				m.cursor = i
 			}
 		}
-	case "S": // whatever the row
+	case "I": // whatever the row
 		return m.promptProject()
 	case "é": // (an azerty's key, unshifted)
 		m.filtering = true
