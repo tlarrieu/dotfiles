@@ -37,7 +37,7 @@ deck_settings_shown=${deck_settings_file/#$HOME/\~}
 if [ ! -f "$deck_settings_file" ]; then
   mkdir -p "$(dirname "$deck_settings_file")"
   (umask 077; jq -n '{
-    github: {repos: [], review_teams: [], ignored_checks: [], review_workflows: [], bots: [],
+    github: {repos: [], review_teams: [], ignored_checks: [], review_workflows: [], bots: [], muted: [],
              deploy: {workflow: "", tested: ""}},
     sentry: {view: "", token: ""},
     linear: {mcp: "", pinned: [], agents: []},
