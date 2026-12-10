@@ -12,13 +12,15 @@
 # shellcheck source-path=SCRIPTDIR source=settings.sh
 . "$(dirname "${BASH_SOURCE[0]}")/settings.sh"
 
-# The repositories to watch, as search qualifiers ("repo:owner/name …"), in
+# The repositories to watch, as a search qualifier ("(repo:owner/name OR
+# …)": GitHub's advanced search, see github_search_prs, ANDs them else), in
 # $repos. Without any: complains on stderr, notifies once (until fixed, see
 # <state dir>/.misconfigured) and exits 2.
 # Usage: github_repos <script name> <app name> <notification title> <state dir>
 github_repos() {
   local script=$1 app=$2 title=$3 dir=$4 message
-  repos=$(deck_setting .github.repos | sed 's/^/repo:/' | tr '\n' ' ')
+  repos=$(deck_setting .github.repos | sed 's/^/repo:/' | paste -sd '\v' | sed 's/\v/ OR /g')
+  [ -z "$repos" ] || repos="($repos)"
   if [ -n "$repos" ]; then
     rm -f "$dir/.misconfigured"
     return
@@ -155,6 +157,11 @@ github_notify() {
          (.github.muted | list)' <<<"$deck_settings")
 github_ignored_checks=${github_ignored_checks:-[]} github_review_workflows=${github_review_workflows:-[]}
 github_bot_users=${github_bot_users:-[]} github_muted_users=${github_muted_users:-[]}
+# github_mine: the search qualifier of my pull requests: mine, or a bot's
+# (an agent's, as github_bot_users tells) assigned to me
+# shellcheck disable=SC2034 # used by the scripts sourcing us
+github_mine=$(jq -r 'if length == 0 then "author:@me"
+  else "(author:@me OR (assignee:@me (" + (map("author:" + .) | join(" OR ")) + ")))" end' <<<"$github_bot_users")
 
 # The comments I acknowledged (see github_acknowledge): still shown, no
 # longer counted as open. A line each: <owner/repo>#<number>, a tab, its
@@ -280,7 +287,8 @@ github_stack_jq='
 # time: in one search, a heavy selection (the CI's checks) runs into GitHub's
 # resource limits past 15 pull requests or so. The first batch comes with the
 # search itself (the usual handful: one call); past it, the others are found
-# by id, then fetched by batch. Prints what one search would have,
+# by id, then fetched by batch. GitHub's advanced search: OR, AND and
+# parentheses hold (the classic one ignores them). Prints what one search would have,
 # {data: {viewer: {login}, search: {nodes}}}, in the search's order (the
 # first 100). Fails when GitHub does (or can't be reached).
 # Usage: github_search_prs <query> <selection>
@@ -291,7 +299,7 @@ github_search_prs() {
   # shellcheck disable=SC2016 # GraphQL variables
   first=$(timeout 60 gh api graphql -f q="$1" -f query='query($q: String!) {
     viewer { login }
-    search(type: ISSUE, first: '"$github_search_batch"', query: $q) {
+    search(type: ISSUE_ADVANCED, first: '"$github_search_batch"', query: $q) {
       issueCount
       nodes { ... on PullRequest { id '"$2"' } }
     }
@@ -299,7 +307,7 @@ github_search_prs() {
   if [ "$(jq '.data.search.issueCount' <<<"$first")" -gt "$github_search_batch" ]; then
     # shellcheck disable=SC2016 # GraphQL variables
     found=$(timeout 60 gh api graphql -f q="$1" -f query='query($q: String!) {
-      search(type: ISSUE, first: 100, query: $q) { nodes { ... on PullRequest { id } } }
+      search(type: ISSUE_ADVANCED, first: 100, query: $q) { nodes { ... on PullRequest { id } } }
     }' 2>/dev/null) || return 1
     mapfile -t ids < <(jq -r --argjson skip "$github_search_batch" '.data.search.nodes[$skip:][].id // empty' <<<"$found")
     for ((i = 0; i < ${#ids[@]}; i += github_search_batch)); do

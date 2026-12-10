@@ -61,11 +61,12 @@ esac
 github_lock "$state_dir" "$cache"
 github_track "$state_dir"
 
-# My pull requests merged lately (for deploys, see below), searched for while
+# My pull requests merged lately (for deploys, see below; mine: see
+# github_mine, an agent's assigned to me too), searched for while
 # the main query runs: neither waits on the other
 read -r -d '' merged_query <<'GRAPHQL'
 query($q: String!) {
-  search(type: ISSUE, first: 100, query: $q) {
+  search(type: ISSUE_ADVANCED, first: 100, query: $q) {
     nodes {
       ... on PullRequest {
         number title url additions deletions mergedAt headRefName headRefOid
@@ -166,7 +167,7 @@ deploys_file() { echo "$deploys/deploys.${1//\//_}"; } # <repo>
 # waiting for the job, when the main query fails (we exit at once)
 [ -z "$partial" ] && {
   timeout 60 gh api graphql -f query="$merged_query" \
-    -f q="is:pr is:merged author:@me merged:>=$(date -d "$deploy_window days ago" +%F) $repos" \
+    -f q="is:pr is:merged $github_mine merged:>=$(date -d "$deploy_window days ago" +%F) $repos" \
     >"$merged_search.json" 2>/dev/null || exit 1
   jq -r "$github_tsv_jq"'
       [.data.search.nodes[] | select(.mergeCommit)
@@ -458,27 +459,8 @@ if [ -n "$partial" ]; then
   exit 0
 fi
 
-answer=$(github_search_prs "is:pr is:open author:@me $repos" "$selection") || { cat "$cache"; exit 1; }
-# Mine too: those attached to my tickets delegated to an agent (Linear's,
-# see linear-issues: its cache's), open, as its agent opened them; asked
-# for by number, beside the search's (on a failure: left out, next time)
-attached=$(awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) f[$i] = i; next }
-  f["delegate"] && $f["delegate"] != "-" && $f["prs"] != "-" {
-    n = split($f["prs"], prs, ","); for (i = 1; i <= n; i++) if (prs[i] ~ /:OPEN$/) { sub(/:OPEN$/, "", prs[i]); print prs[i] } }' \
-  "${XDG_STATE_HOME:-$HOME/.local/state}/linear/issues/issues.tsv" 2>/dev/null | sort -u)
-if [ -n "$attached" ]; then
-  aliases='' i=0
-  while IFS= read -r pr; do
-    [[ $pr =~ ^([^/#]+)/([^/#]+)#([0-9]+)$ ]] || continue
-    aliases+="p$i: repository(owner: \"${BASH_REMATCH[1]}\", name: \"${BASH_REMATCH[2]}\") { pullRequest(number: ${BASH_REMATCH[3]}) { id $selection } } "
-    i=$((i + 1))
-  done <<<"$attached"
-  if [ -n "$aliases" ] && more=$(timeout 60 gh api graphql -f query="query { $aliases }" 2>/dev/null); then
-    answer=$(printf '%s\n%s\n' "$answer" "$more" | jq -sc '.[1] as $more | .[0]
-      | .data.search.nodes += [$more.data | to_entries[] | .value.pullRequest // empty]
-      | .data.search.nodes |= unique_by(.id)') || { cat "$cache"; exit 1; }
-  fi
-fi
+# Mine: as github_mine tells, an agent's assigned to me too
+answer=$(github_search_prs "is:pr is:open $github_mine $repos" "$selection") || { cat "$cache"; exit 1; }
 fresh=$(rows <<<"$answer") || { cat "$cache"; exit 1; }
 fresh=$header$'\n'$(sed '/^$/d' <<<"$fresh")
 
