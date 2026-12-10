@@ -997,7 +997,7 @@ func TestFixChild(t *testing.T) {
 func TestAgentsView(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 150, 40
-	press(m, "«")
+	press(m, " ")
 	var states []string
 	for _, r := range m.visible {
 		states = append(states, r.Agent)
@@ -1018,7 +1018,7 @@ func TestAgentsView(t *testing.T) {
 	}
 	press(m, "j", "j")
 	key := m.selected().Key
-	press(m, "\"")
+	press(m, " ")
 	if m.selected().Key != key || !strings.Contains(ansi.Strip(m.View()), "Deploy") {
 		t.Errorf("back to the stages: on %q, not %q", m.selected().Key, key)
 	}
@@ -1133,7 +1133,7 @@ func TestLinkTree(t *testing.T) {
 	if strings.Contains(frame, gLinkTee+" "+gTicketReview) {
 		t.Errorf("INV-12, the last under #4127, on a tee:\n%s", frame)
 	}
-	press(m, "«")
+	press(m, " ")
 	frame = ansi.Strip(m.View())
 	for _, want := range []string{gLinkTee + " 󰅙  󰔓  #4127", gLinkLast + " " + gTicketReview + "  󰢾  INV-12"} {
 		if !strings.Contains(frame, want) {
@@ -1184,7 +1184,7 @@ func TestTitleShowsView(t *testing.T) {
 	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gDeck+" deck · ") {
 		t.Errorf("the stages' view, named the agents':\n%s", top)
 	}
-	press(m, "«")
+	press(m, " ")
 	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gAgents+" deck › agents · ") {
 		t.Errorf("the agents' view, not in the title: %q", top)
 	}
@@ -1197,7 +1197,7 @@ func TestTitleShowsView(t *testing.T) {
 func TestProjectsView(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 120, 60
-	press(m, "»")
+	press(m, "$")
 	frame := ansi.Strip(m.View())
 	if top := strings.SplitN(frame, "\n", 2)[0]; !strings.HasPrefix(top, " "+gProjects+" deck › projects · ") {
 		t.Errorf("title: %q", top)
@@ -1220,11 +1220,11 @@ func TestProjectsView(t *testing.T) {
 	if strings.Contains(frame, "dark-mode-toggle") || strings.Contains(frame, "Round invoice totals") {
 		t.Errorf("branches, pull requests in the projects' view:\n%s", frame)
 	}
-	press(m, "\"")
+	press(m, "$")
 	if m.mode != stagesMode || !strings.Contains(ansi.Strip(m.View()), "Inbox") || m.selected().Group == board.Projects {
 		t.Errorf("p again: not the stages'")
 	}
-	press(m, "«", "»")
+	press(m, " ", "$")
 	if m.mode != projectsMode {
 		t.Errorf("p from the agents': not the projects'")
 	}
@@ -1237,7 +1237,7 @@ func TestProjectsView(t *testing.T) {
 func TestAssignTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
-	press(m, "»")
+	press(m, "$")
 	pickKey(t, m, "space:INV-33") // Alice's
 	press(m, "a")
 	if m.picker == nil || s.last(s.called) != "linear_members Invoicing" {
@@ -1285,7 +1285,7 @@ func TestAssignTicket(t *testing.T) {
 	}
 	// In the stages' view too: a ticket of mine to no one, under its work
 	// still
-	press(m, "\"")
+	press(m, "$")
 	pickKey(t, m, "linear:INV-12")
 	parent := m.selected().Parent
 	press(m, "a", "enter")
@@ -1361,7 +1361,7 @@ func TestRequestReviews(t *testing.T) {
 func TestLabelTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\nFrontend\n"
-	press(m, "»")
+	press(m, "$")
 	pickKey(t, m, "space:INV-33")
 	press(m, "l")
 	if m.picker == nil {
@@ -1418,7 +1418,7 @@ func TestLabelsKept(t *testing.T) {
 	m, s := demoModel(t)
 	m.listsDir = dir
 	s.replies["linear_labels"] = "Backend\nFeature\n"
-	press(m, "»")
+	press(m, "$")
 	pickKey(t, m, "space:INV-33")
 	press(m, "l", "esc")
 	if data, _ := os.ReadFile(filepath.Join(dir, "labels", "Invoicing")); string(data) != "Backend\nFeature\n" {
@@ -1426,7 +1426,7 @@ func TestLabelsKept(t *testing.T) {
 	}
 	m, s = demoModel(t)
 	m.listsDir = dir
-	press(m, "»")
+	press(m, "$")
 	pickKey(t, m, "space:INV-33")
 	press(m, "l")
 	if m.picker == nil || len(s.called) != 0 {
@@ -1438,7 +1438,7 @@ func TestLabelsKept(t *testing.T) {
 	m, s = demoModel(t)
 	m.listsDir = dir
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\n"
-	press(m, "»")
+	press(m, "$")
 	pickKey(t, m, "space:INV-33")
 	press(m, "l")
 	if m.picker == nil || len(m.syncing) != 0 {
@@ -1454,7 +1454,7 @@ func TestLabelsKept(t *testing.T) {
 // moves there at once
 func TestMoveTicket(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "»")
+	press(m, "$")
 	pickKey(t, m, "space:INV-33")
 	press(m, "P")
 	if m.picker == nil {
@@ -1476,7 +1476,7 @@ func TestMoveTicket(t *testing.T) {
 		t.Errorf("not on its team's board: %q %q", s.called, m.selected().Space)
 	}
 	// In the stages' view: its project named in the title, not to pick
-	press(m, "\"")
+	press(m, "$")
 	pickKey(t, m, "linear:INV-12")
 	press(m, "P")
 	if m.picker == nil {
@@ -1496,7 +1496,7 @@ func TestTicketStatus(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_states"] = "s1\tBacklog\tbacklog\ns2\tTodo\tunstarted\ns3\tIn Progress\tstarted\n" +
 		"s4\tOn Hold\tstarted\ns5\tIn Review\tstarted\ns6\tDone\tcompleted\ns7\tCanceled\tcanceled\n"
-	press(m, "»")
+	press(m, "$")
 	pickKey(t, m, "space:INV-33") // Todo
 	press(m, "s")
 	if m.picker == nil || s.last(s.called) != "linear_states Invoicing" {
@@ -1529,7 +1529,7 @@ func TestTicketStatus(t *testing.T) {
 // face, the cursor on its own; saved, on its row at once
 func TestTicketPriority(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "»")
+	press(m, "$")
 	pickKey(t, m, "space:INV-33") // High
 	press(m, "p")
 	if m.picker == nil {
@@ -1576,7 +1576,7 @@ func TestGChords(t *testing.T) {
 // behind), no refresh told
 func TestProjectsNotRefreshed(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "»")
+	press(m, "$")
 	if m.mode != projectsMode || len(s.reran) != 0 || m.refreshing {
 		t.Fatalf("mode %v, reran %q, refreshing %v", m.mode, s.reran, m.refreshing)
 	}
@@ -1763,21 +1763,21 @@ func TestSwitchKeepsRow(t *testing.T) {
 		{"pr:o/api#2", "space:X-2", "linear:X-2"},
 	} {
 		if m.mode == projectsMode {
-			press(m, "\"")
+			press(m, "$")
 		}
 		pickKey(t, m, c.from)
-		press(m, "»")
+		press(m, "$")
 		if got := m.selected().Key; got != c.there {
-			t.Errorf("» from %s: on %s, want %s", c.from, got, c.there)
+			t.Errorf("$ from %s: on %s, want %s", c.from, got, c.there)
 		}
-		press(m, "\"")
+		press(m, "$")
 		if got := m.selected().Key; got != c.back {
-			t.Errorf("\" back from %s: on %s, want %s", c.there, got, c.back)
+			t.Errorf("$ back from %s: on %s, want %s", c.there, got, c.back)
 		}
 	}
 	pickKey(t, m, "pr:o/api#3") // no ticket: the cursor as it was
 	at := m.cursor
-	press(m, "»")
+	press(m, "$")
 	if m.mode != projectsMode || m.cursor != min(at, len(m.visible)-1) {
 		t.Errorf("no ticket: cursor %d, was %d", m.cursor, at)
 	}
@@ -1832,7 +1832,7 @@ func TestYank(t *testing.T) {
 // A section's count leaves out its closed tickets (shown faded)
 func TestCountOpenTickets(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "»")
+	press(m, "$")
 	for _, line := range strings.Split(ansi.Strip(m.View()), "\n") {
 		if strings.Contains(line, "E-invoicing") {
 			if !strings.Contains(line, countGlyph(3)) { // INV-28, INV-33, INV-35: not INV-26, INV-27
@@ -2035,7 +2035,7 @@ func TestLateDialog(t *testing.T) {
 // (wrapped, it pushed the view past the terminal's height)
 func TestLongSectionName(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "»")
+	press(m, "$")
 	for i := range m.status.Spaces {
 		m.status.Spaces[i].Name = strings.Repeat("A very long project name ", 6)
 	}
@@ -2170,13 +2170,14 @@ func TestNextSection(t *testing.T) {
 	}
 }
 
-// " « »: a view each (bépo's 1, 2, 3), the same again: it stays
+// space, $: the agents' view, the projects' (from either), the same
+// again: the stages'
 func TestViewKeys(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, c := range []struct {
 		key  string
 		want mode
-	}{{"«", agentsMode}, {"«", agentsMode}, {"»", projectsMode}, {"\"", stagesMode}, {"\"", stagesMode}} {
+	}{{" ", agentsMode}, {" ", stagesMode}, {"$", projectsMode}, {" ", agentsMode}, {"$", projectsMode}, {"$", stagesMode}} {
 		press(m, c.key)
 		if m.mode != c.want {
 			t.Errorf("%s: mode %v, want %v", c.key, m.mode, c.want)

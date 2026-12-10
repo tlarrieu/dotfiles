@@ -237,7 +237,7 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 // face and name; no one's, gUnassigned
 func TestTicketAssignee(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "»")
+	press(m, "$")
 	for key, want := range map[string]string{"space:INV-33": gAssignee + " +Alice Martin", "space:INV-35": gUnassigned + " "} {
 		pickKey(t, m, key)
 		m.detailOpen = true

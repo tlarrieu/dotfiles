@@ -359,7 +359,7 @@ func (m *model) refilter() {
 	}
 }
 
-// sameIn: the row of view v standing for r ("": none), as » switches to
+// sameIn: the row of view v standing for r ("": none), as space and $ switch to
 // it: a ticket's own row there; from a pull request (a checkout of it: its
 // own), the ticket under it, else one Linear attaches to it (a merged one's,
 // on its own). Between the stages' and agents' views, keys are the same
@@ -1112,10 +1112,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "?":
 		m.help = true
-	case "\"", "«", "»": // a view: bépo's 1, 2, 3 (as my vim has them)
-		v := map[string]mode{"\"": stagesMode, "«": agentsMode, "»": projectsMode}[k]
+	case " ", "space", "$": // a view, again: the stages'
+		v := map[string]mode{" ": agentsMode, "space": agentsMode, "$": projectsMode}[k]
 		if m.mode == v {
-			return nil
+			v = stagesMode
 		}
 		same := m.sameIn(v, m.selected())
 		m.mode = v

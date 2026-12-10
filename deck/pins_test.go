@@ -55,7 +55,7 @@ func TestPinSpaces(t *testing.T) {
 	if len(s.called) == 0 || s.called[len(s.called)-1] != want {
 		t.Fatalf("called %q, want %q", s.called, want)
 	}
-	press(m, "»") // the projects view
+	press(m, "$") // the projects view
 	if !strings.Contains(m.View(), gPinned) {
 		t.Fatal("no pinned glyph shown")
 	}

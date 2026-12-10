@@ -387,7 +387,7 @@ var keyGroups = []struct {
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
 		{"þ/ß", "next, previous needing you"}, {"Þ/ẞ", "next, previous section"},
 		{"é", "filter the rows"}}, false},
-	{"Views", [][2]string{{"\"", "stages"}, {"«", "agents"}, {"»", "projects"},
+	{"Views", [][2]string{{"space", "toggle the agents view"}, {"$", "toggle the projects view"},
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
 	{"Side pane", [][2]string{{"tab", "toggle"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
