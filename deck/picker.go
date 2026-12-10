@@ -161,9 +161,9 @@ func (m *model) viewPicker(width int) string {
 	from := max(0, p.sel-9)
 	for k := from; k < min(len(shown), from+10); k++ {
 		it := p.items[shown[k]]
-		mark, label := dim.Render(gCursorOff+" "), it.label
+		mark := dim.Render(gCursorOff + " ")
 		if k == p.sel {
-			mark, label = accent.Render(gCursor+" "), accent.Render(label)
+			mark = accent.Render(gCursor + " ")
 		}
 		box := ""
 		if p.multi {
@@ -172,13 +172,18 @@ func (m *model) viewPicker(width int) string {
 				box = accent.Render(gChecked + " ")
 			}
 		}
-		line := mark + box + label
-		if it.glyph != "" {
-			line = mark + box + it.glyph + label
-		}
+		// Its label cut to fit, its note's room kept (a line wrapped, the
+		// cursor's glyph would be left on its own, broken)
+		head := mark + box + it.glyph
+		note := ""
 		if it.note != "" {
-			line += "  " + dim.Render(cut(it.note, max(inner-w(line)-2, 4)))
+			note = "  " + dim.Render(cut(it.note, max(inner-w(head)-12, 4)))
 		}
+		label := cut(it.label, max(inner-w(head)-w(note), 1))
+		if k == p.sel {
+			label = accent.Render(label)
+		}
+		line := head + label + note
 		lines = append(lines, line)
 	}
 	if more := len(shown) - min(len(shown), from+10); more > 0 {
