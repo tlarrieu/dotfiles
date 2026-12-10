@@ -395,8 +395,8 @@ var keyGroups = []struct {
 	{"Linear", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"s", "status"}, {"p", "priority"}, {"a", "assign"}, {"l", "labels"},
 		{"P", "project"}}},
 	{"Sentry", [][2]string{{"s", "resolve, archive"}, {"a", "assign"}}},
-	{"GitHub", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"a", "reviewers"}, {"s", "draft, ready for review"}, {"e", "acknowledge its comments, or not"},
-		{"m", "enqueue, dequeue"}, {"O", "open the merge queue in the browser"}}},
+	{"GitHub", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"a", "reviewers"}, {"s", "toggle draft"}, {"e", "acknowledge"},
+		{"m", "(en/de)queue"}, {"O", "open the merge queue in the browser"}}},
 	{"General", [][2]string{{"I", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q/à", "quit"}}},
 }
 
