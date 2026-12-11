@@ -1301,10 +1301,12 @@ func TestAssignTicket(t *testing.T) {
 // ga on a pull request: its organization's teams and people, my teams and
 // teammates listed, the others found typing (space typed too), me never;
 // those asked checked; those checked asked (tab), those unchecked no more.
-// None kept yet: on mine alone at once, all of them read behind
+// Under a header each, teams, people, bots; a team's slug that is its name
+// again not shown, found typing. None kept yet: on mine alone at once, all
+// of them read behind
 func TestRequestReviews(t *testing.T) {
 	m, s := demoModel(t)
-	s.replies["github_people"] = "team\tinvoicing\tInvoicing\tmine\nteam\tplatform\tPlatform\t-\n" +
+	s.replies["github_people"] = "team\tinvoicing\tInvoicing\tmine\nteam\tplatform\tPlatform\t-\nteam\tbilling-back-end-only\tBilling - Back-End only\tmine\n" +
 		"user\tme1\tMe Myself\tme\t-\nuser\tbob\tBob\tteammate\t-\nuser\trobo\trobo\tteammate\tbot\nuser\tzoe\tZoé Far\t-\t-\nuser\tyann\tyann\t-\t-\n"
 	s.replies["github_review_requests"] = "user:bob\nuser:out\n" // (out: of the organization no more)
 	pickKey(t, m, "pr:acme/api#4127")
@@ -1316,13 +1318,22 @@ func TestRequestReviews(t *testing.T) {
 		t.Errorf("called %q", got)
 	}
 	frame := ansi.Strip(m.View())
-	if !strings.Contains(frame, gChecked+" "+gAssignee+" Bob") || !strings.Contains(frame, gChecked+" "+gAssignee+" out") ||
-		!strings.Contains(frame, gUnchecked+" "+gReviewTeam+" Invoicing") || !strings.Contains(frame, gUnchecked+" "+gAppUser+" robo") || strings.Contains(frame, "Me Myself") ||
-		strings.Contains(frame, "Platform") || strings.Contains(frame, "Zoé") || !strings.Contains(frame, "type to find 3 others") {
+	var shown []string
+	for _, l := range strings.Split(frame, "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.Contains(l, "deck") && !strings.Contains(l, "updated") {
+			shown = append(shown, l)
+		}
+	}
+	want := []string{"#4127: review requested from", "› type to filter",
+		"Teams", gUnchecked + " Invoicing", gUnchecked + " Billing - Back-End only",
+		"People", gChecked + " Bob", gChecked + " out", "Bots", gUnchecked + " robo",
+		"type to find 3 others", "tab: toggle  ↓/↑: move  esc: cancel"}
+	if strings.Join(shown, "\n") != strings.Join(want, "\n") {
 		t.Errorf("not as listed:\n%s", frame)
 	}
-	// Bob off (checked first: first); a team and a person found typing on
-	press(m, "tab")
+	// Bob off (checked first in his group: under the teams); a team and a
+	// person found typing on
+	press(m, "down", "down", "tab")
 	for _, k := range "plat" {
 		press(m, string(k))
 	}
@@ -1330,16 +1341,25 @@ func TestRequestReviews(t *testing.T) {
 	for range "plat" {
 		press(m, "backspace")
 	}
+	for _, k := range "billing-back" { // (by its slug, not shown)
+		press(m, string(k))
+	}
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" Billing - Back-End only") {
+		t.Fatalf("a team not found by its slug:\n%s", frame)
+	}
+	for range "billing-back" {
+		press(m, "backspace")
+	}
 	for _, k := range "zoe" { // (by login)
 		press(m, string(k))
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" "+gAssignee+" Zoé Far") {
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" Zoé Far  zoe") {
 		t.Fatalf("not found typing:\n%s", frame)
 	}
 	for _, k := range " far" { // a space: typed, nothing checked
 		press(m, string(k))
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" "+gAssignee+" Zoé Far") || !strings.Contains(frame, "zoe far") {
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" Zoé Far") || !strings.Contains(frame, "zoe far") {
 		t.Fatalf("space not typed:\n%s", frame)
 	}
 	press(m, "tab", "enter")

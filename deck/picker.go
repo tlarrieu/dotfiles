@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/cursor"
@@ -30,6 +31,8 @@ type pickItem struct {
 	glyph   string // drawn before its label, styled, its two cells (see faceGlyph; not filtered on)
 	value   string // what it stands for (an id), else its label
 	note    string // dimmed after it
+	find    string // matched as typed too, not shown (a team's slug, the same as its name)
+	group   string // its header (none: no header); a group's items together, as the first of them came
 	checked bool
 	rare    bool // shown only once something's typed (or checked)
 }
@@ -46,7 +49,7 @@ func newPicker(title string, items []pickItem, multi bool, onDone func([]pickIte
 	}
 	search := make([]string, len(items))
 	for i, it := range items {
-		search[i] = lower(it.label + " " + it.note)
+		search[i] = lower(it.label + " " + it.note + " " + it.find)
 	}
 	return &picker{title: title, items: items, multi: multi, filter: f, was: was, search: search, onDone: onDone}
 }
@@ -61,11 +64,13 @@ func (p *picker) changed() bool {
 	return false
 }
 
-// shown: the items matching the filter, in order (the checked first, in a
-// multi picker's); the rare ones only filtered
+// shown: the items matching the filter, in order, by group (see
+// pickItem.group), the checked first in each, in a multi picker's; the
+// rare ones only filtered
 func (p *picker) shown() []int {
 	words := strings.Fields(lower(p.filter.Value()))
-	var checked, rest []int
+	var groups []string
+	checked, rest := map[string][]int{}, map[string][]int{}
 	for i, it := range p.items {
 		ok := true
 		for _, w := range words {
@@ -74,16 +79,24 @@ func (p *picker) shown() []int {
 				break
 			}
 		}
+		g := it.group
+		if !slices.Contains(groups, g) {
+			groups = append(groups, g)
+		}
 		switch {
 		case !ok:
 		case p.multi && it.checked:
-			checked = append(checked, i)
+			checked[g] = append(checked[g], i)
 		case it.rare && len(words) == 0:
 		default:
-			rest = append(rest, i)
+			rest[g] = append(rest[g], i)
 		}
 	}
-	return append(checked, rest...)
+	var out []int
+	for _, g := range groups {
+		out = append(append(out, checked[g]...), rest[g]...)
+	}
+	return out
 }
 
 // rare: how many rare items are out of sight, nothing typed
@@ -144,8 +157,9 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 }
 
 // viewPicker: its title, the filter, then the items in sight (10, the
-// cursor's among them), each checked or not in a multi picker, then its
-// keys
+// cursor's among them), under their group's header, each checked or not in
+// a multi picker (its box the only mark: the cursor's row shaded, as the
+// list's), then its keys
 func (m *model) viewPicker(width int) string {
 	p := m.picker
 	inner := min(width-8, 70)
@@ -159,31 +173,43 @@ func (m *model) viewPicker(width int) string {
 		lines = append(lines, dim.Render("  Nothing matches"))
 	}
 	from := max(0, p.sel-9)
+	group := "" // (the header last drawn)
 	for k := from; k < min(len(shown), from+10); k++ {
 		it := p.items[shown[k]]
-		mark := dim.Render(gCursorOff + " ")
-		if k == p.sel {
-			mark = accent.Render(gCursor + " ")
+		if it.group != "" && (k == from || it.group != group) {
+			if k > from {
+				lines = append(lines, "")
+			}
+			lines = append(lines, dim.Bold(true).Render(it.group))
 		}
-		box := ""
+		group = it.group
+		head := dim.Render(gCursorOff + " ")
+		if k == p.sel {
+			head = accent.Render(gCursor + " ")
+		}
 		if p.multi {
-			box = dim.Render(gUnchecked + " ")
+			head = dim.Render(gUnchecked + " ")
 			if it.checked {
-				box = accent.Render(gChecked + " ")
+				head = accent.Render(gChecked + " ")
 			}
 		}
-		// Its label cut to fit, its note's room kept (a line wrapped, the
-		// cursor's glyph would be left on its own, broken)
-		head := mark + box + it.glyph
+		head += it.glyph
+		// Its label whole if it can, its note cut first, 10 cells of it
+		// kept at least (a time, a state: whole); a line wrapped, the
+		// cursor's glyph would be left on its own, broken
 		note := ""
 		if it.note != "" {
-			note = "  " + dim.Render(cut(it.note, max(inner-w(head)-12, 4)))
+			n := min(w(it.note), max(inner-w(head)-w(it.label)-2, 10))
+			note = "  " + dim.Render(cut(it.note, n))
 		}
 		label := cut(it.label, max(inner-w(head)-w(note), 1))
 		if k == p.sel {
 			label = accent.Render(label)
 		}
 		line := head + label + note
+		if k == p.sel && p.multi {
+			line = shade(line, inner, cursorRow)
+		}
 		lines = append(lines, line)
 	}
 	if more := len(shown) - min(len(shown), from+10); more > 0 {

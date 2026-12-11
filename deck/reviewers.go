@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -76,6 +77,25 @@ func (m *model) gotReviewers(msg reviewersMsg) tea.Cmd {
 	return nil
 }
 
+// slug: a name as GitHub makes a team's slug of it: lowered, each run of
+// other than letters and digits a dash, none at its ends
+func slug(name string) string {
+	var b strings.Builder
+	dash := false
+	for _, c := range lower(name) {
+		if unicode.IsLetter(c) || unicode.IsDigit(c) {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(c)
+			dash = false
+		} else {
+			dash = true
+		}
+	}
+	return b.String()
+}
+
 // openReviewers: the picker, those asked (now: user:<login>, team:<slug>)
 // checked, those the list lacks too (outside the organization, say)
 func (m *model) openReviewers(r *board.Row, lines, now []string) {
@@ -91,14 +111,18 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 			continue
 		}
 		listed[id] = true
-		it := pickItem{label: f[2], value: id, glyph: dim.Render(gAssignee + " "), checked: slices.Contains(now, id)}
+		it := pickItem{label: f[2], value: id, group: "People", checked: slices.Contains(now, id)}
 		switch {
 		case f[0] == "team":
-			it.glyph = dim.Render(gReviewTeam + " ")
+			it.group = "Teams"
 		case len(f) > 4 && f[4] == "bot": // (deck's github.bots)
-			it.glyph = dim.Render(gAppUser + " ")
+			it.group = "Bots"
 		}
-		if f[2] != f[1] {
+		switch {
+		case f[2] == f[1]:
+		case slug(f[2]) == lower(f[1]): // (a team's slug, its name again: found by it, not shown)
+			it.find = f[1]
+		default:
 			it.note = f[1]
 		}
 		switch f[3] {
@@ -115,11 +139,11 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 	for _, id := range now {
 		if !listed[id] {
 			kind, name, _ := strings.Cut(id, ":")
-			glyph := gAssignee
+			group := "People"
 			if kind == "team" {
-				glyph = gReviewTeam
+				group = "Teams"
 			}
-			items = append(items, pickItem{label: name, value: id, glyph: dim.Render(glyph + " "), checked: true})
+			items = append(items, pickItem{label: name, value: id, group: group, checked: true})
 		}
 	}
 	number := strconv.Itoa(r.Number)
