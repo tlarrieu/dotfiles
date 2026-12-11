@@ -44,14 +44,14 @@ func TestCommentTicket(t *testing.T) {
 	if s.last(s.called) != "linear_issue INV-31" || !strings.Contains(m.note, "INV-31: replied") {
 		t.Errorf("not fetched again (%q), note %q", s.called, m.note)
 	}
-	press(m, "C")
+	press(m, "c", "ctrl+p") // (a new comment: newer than the latest)
 	if m.picker != nil || m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") {
-		t.Fatalf("C: picker %v, ask %+v", m.picker != nil, m.ask)
+		t.Fatalf("c, ctrl+p: picker %v, ask %+v", m.picker != nil, m.ask)
 	}
 	typed(m, "Shipped")
 	press(m, "enter")
 	if !strings.Contains(strings.Join(s.called, "\n"), "linear_comment INV-31 Shipped ") {
-		t.Errorf("C, called: %q", s.called)
+		t.Errorf("c, ctrl+p, called: %q", s.called)
 	}
 }
 
@@ -176,5 +176,16 @@ func TestReplyFillsTheRoom(t *testing.T) {
 	now, lines := inputRow()
 	if now != at || !strings.Contains(strings.Join(lines, "\n"), "@bea") {
 		t.Errorf("the input at %d, was %d:\n%s", now, at, strings.Join(lines, "\n"))
+	}
+}
+
+// c, the discussion not fetched yet: a new comment at once, so told
+func TestCommentNotFetched(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "linear:INV-31")
+	delete(m.tickets, "INV-31")
+	press(m, "c")
+	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") || !strings.Contains(m.note, "not fetched yet") {
+		t.Fatalf("not a new comment: %+v %q", m.ask, m.note)
 	}
 }

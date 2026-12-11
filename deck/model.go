@@ -1156,9 +1156,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "G":
 		m.move(len(m.visible) - 1)
-	case "c", "C": // a reply, a new comment (see comment.go)
+	case "c": // a reply, a new comment (see comment.go)
 		if r := m.selected(); r != nil && !m.busyOn(r) {
-			return m.comment(r, k == "c")
+			return m.comment(r)
 		}
 	case "s", "a", "p", "l", "P", "e": // its fields, whatever the row (see edit)
 		if r := m.selected(); r != nil && !m.busyOn(r) {

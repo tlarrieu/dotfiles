@@ -16,13 +16,13 @@ import (
 
 // Comments written here (a prompt, see openText), on a ticket (see
 // linear_comment) or a pull request (see github_comment):
-//   - c: an answer to what was said, picked (the latest first, Enter: it).
-//     A ticket's thread: a reply in it. A pull request's open thread: a
-//     reply in it; its conversation's comments, its reviews' summaries
-//     (GitHub threads neither): a comment quoting it, its author mentioned
-//     (but a bot).
-//     Nothing to answer: a new comment, as C
-//   - C: a new comment (a ticket's thread, its conversation's)
+//   - c: an answer to what was said, the latest first (ctrl+n: an older
+//     one; ctrl+p from the latest: a new comment, a ticket's thread, its
+//     conversation's). A ticket's thread: a reply in it. A pull request's
+//     open thread: a reply in it; its conversation's comments, its
+//     reviews' summaries (GitHub threads neither): a comment quoting it,
+//     its author mentioned (but a bot).
+//     Nothing to answer (its discussion not fetched yet): a new comment
 // Its details fetched again once it's posted
 
 // answer: what a comment answers: a thread (its id: a ticket's first
@@ -40,9 +40,9 @@ type answer struct {
 	card func(width int, now time.Time) []string
 }
 
-// comment: c (reply: what was said, picked, its discussion fetched first),
-// C (a new comment)
-func (m *model) comment(r *board.Row, reply bool) tea.Cmd {
+// comment: c, a reply to what was said (its discussion fetched first), a
+// new comment a ctrl+p away; nothing to answer: a new comment
+func (m *model) comment(r *board.Row) tea.Cmd {
 	var answers []answer
 	what, fetched := "", false
 	switch {
@@ -62,11 +62,10 @@ func (m *model) comment(r *board.Row, reply bool) tea.Cmd {
 		m.say("Nothing to comment on there")
 		return nil
 	}
-	if reply && !fetched {
-		m.say("Its discussion not fetched yet (C: a new comment)")
-		return nil
+	if !fetched {
+		m.say("%s: its discussion not fetched yet, a new comment", what)
 	}
-	if !reply || len(answers) == 0 {
+	if len(answers) == 0 {
 		return m.openComment(r, what)
 	}
 	slices.SortStableFunc(answers, func(a, b answer) int { return b.at.Compare(a.at) })
@@ -75,7 +74,8 @@ func (m *model) comment(r *board.Row, reply bool) tea.Cmd {
 
 // openReply: the prompt for a reply on r, to the latest of answers (the
 // latest first), shown in full above its input; ctrl+n, ctrl+p: to an
-// older one, a newer one, shown instead (see askKey)
+// older one, a newer one, shown instead (see askKey), the latest's newer
+// a new comment
 func (m *model) openReply(r *board.Row, what string, answers []answer) tea.Cmd {
 	cmd := m.openText(answerHeading(what, answers[0]), "a comment, in markdown", nil)
 	a := m.ask
@@ -83,6 +83,9 @@ func (m *model) openReply(r *board.Row, what string, answers []answer) tea.Cmd {
 	people, read := m.mentionsFor(r)
 	a.people, cmd = people, tea.Batch(cmd, read)
 	a.submit = func(text string) tea.Cmd {
+		if a.reply < 0 {
+			return m.postComment(r, what, "", text, false)
+		}
 		to := answers[a.reply]
 		if to.quote != "" {
 			text = quoted(to, text)
@@ -90,6 +93,14 @@ func (m *model) openReply(r *board.Row, what string, answers []answer) tea.Cmd {
 		return m.postComment(r, what, to.thread, text, true)
 	}
 	return cmd
+}
+
+// answering: what the reply answers (zero: none, a new comment)
+func (a *ask) answering() answer {
+	if a.reply < 0 || a.reply >= len(a.replies) {
+		return answer{}
+	}
+	return a.replies[a.reply]
 }
 
 // answerHeading: a prompt's heading, answering a (zero: a new comment) on
@@ -287,8 +298,8 @@ func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 // end (its latest comment), a comment at its start
 func (m *model) replyCard(width, room int) []string {
 	a := m.ask
-	to := a.replies[a.reply]
-	if to.card == nil {
+	to := a.answering()
+	if to.card == nil { // (a new comment's: none)
 		return nil
 	}
 	card := cardBox(to.card(max(width-4, 1), m.now), width)

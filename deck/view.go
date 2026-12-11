@@ -436,10 +436,10 @@ var keyGroups = []struct {
 		{"yy", "copy its link"},
 		{"f", "agent: fix, review, investigate, start"}, {"i", "prompt an agent"},
 		{"x", "close its agent, dismiss a failed start"}}, true},
-	{"Linear", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"s", "status"}, {"p", "priority"}, {"a", "assign"}, {"l", "labels"},
+	{"Linear", [][2]string{{"c", "comment, reply"}, {"s", "status"}, {"p", "priority"}, {"a", "assign"}, {"l", "labels"},
 		{"P", "project"}}, false},
 	{"Sentry", [][2]string{{"s", "resolve, archive"}, {"a", "assign"}}, false},
-	{"GitHub", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"a", "reviewers"}, {"s", "toggle draft"}, {"e", "acknowledge"},
+	{"GitHub", [][2]string{{"c", "comment, reply"}, {"a", "reviewers"}, {"s", "toggle draft"}, {"e", "acknowledge"},
 		{"m", "(en/de)queue"}, {"O", "open the merge queue in the browser"}}, false},
 }
 

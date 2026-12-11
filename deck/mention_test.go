@@ -22,7 +22,7 @@ func TestMentionGitHub(t *testing.T) {
 		"user\tbea\tBéatrice\t-\t-",
 		"user\tzed\tBo Zed\t-\t-",
 	}, time.Now()}, false)
-	press(m, "C")
+	press(m, "c", "ctrl+p") // (a new comment: newer than the latest)
 	typed(m, "Thanks @b")
 	view := ansi.Strip(m.viewAsk(120, 40))
 	bob, bobby, zed := strings.Index(view, "@bob "), strings.Index(view, "@bobby"), strings.Index(view, "@zed")
@@ -64,7 +64,7 @@ func TestMentionLinear(t *testing.T) {
 		"u1\tCarol\t-\tcarol",
 		"u2\tCamille Roy\t-\tcamille",
 	}, time.Now()}, false)
-	press(m, "C")
+	press(m, "c", "ctrl+p") // (a new comment: newer than the latest)
 	typed(m, "@c")
 	found := m.ask.mentions()
 	if len(found) != 2 || found[0].handle != "carol" || found[0].tier != 0 {
@@ -77,7 +77,7 @@ func TestMentionLinear(t *testing.T) {
 	press(m, "esc")
 	m.keepList("members", r.Ticket.Team, teamList{[]string{"u1\tCarol\t-"}, time.Now()}, false)
 	s.called = nil
-	press(m, "C")
+	press(m, "c", "ctrl+p") // (a new comment: newer than the latest)
 	if !strings.Contains(strings.Join(s.called, "\n"), "linear_members") {
 		t.Errorf("not read again: %q", s.called)
 	}

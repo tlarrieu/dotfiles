@@ -56,7 +56,7 @@ type ask struct {
 	// first line shown, -1: as it opens, see replyCard), room its lines'
 	// last shown (see viewAsk); what: the row's name
 	replies      []answer
-	reply        int
+	reply        int // (-1: none, a new comment)
 	scroll, room int
 	what         string
 	// A comment's: who it can mention, asked once needed (folks: as told),
@@ -549,16 +549,16 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	if a.mentionKey(msg) { // (the people to mention listed: see mention.go)
 		return nil
 	}
-	if len(a.replies) > 0 { // a reply's: ctrl+n, ctrl+p another answer; ctrl+d, ctrl+u scroll it
+	if len(a.replies) > 0 { // a reply's: ctrl+n, ctrl+p another answer (newer than the latest: a new comment); ctrl+d, ctrl+u scroll it
 		switch msg.String() {
 		case "ctrl+n", "ctrl+p":
 			to := a.reply + 1
 			if msg.String() == "ctrl+p" {
 				to = a.reply - 1
 			}
-			if to >= 0 && to < len(a.replies) {
+			if to >= -1 && to < len(a.replies) {
 				a.reply, a.scroll = to, -1
-				a.heading = answerHeading(a.what, a.replies[to])
+				a.heading = answerHeading(a.what, a.answering())
 			}
 			return nil
 		case "ctrl+d":
@@ -780,7 +780,7 @@ func (m *model) viewAsk(width, height int) string {
 		a.input.Cursor.Style = dim.Transform(markCursor)
 	}
 	heading := bold.Render(a.heading)
-	if n := len(a.replies); n > 1 {
+	if n := len(a.replies); n > 1 && a.reply >= 0 {
 		heading += dim.Render(fmt.Sprintf(" · %d/%d", a.reply+1, n))
 	}
 	lines := append(append([]string{cut(heading, inner)}, ""), above...)
