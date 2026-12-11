@@ -533,7 +533,8 @@ func TestAssignedBy(t *testing.T) {
 	}
 }
 
-// A pull request's Description tab: its body, as markdown, else so; not a
+// A pull request's Description tab: its title in full, over its body, as
+// markdown, else so; not a
 // ticket's nor an issue's (its Ticket, Issue tab instead)
 func TestDescriptionTab(t *testing.T) {
 	m, _ := demoModel(t)
@@ -544,7 +545,13 @@ func TestDescriptionTab(t *testing.T) {
 		strings.Contains(v, "## Changes") {
 		t.Errorf("its description:\n%s", v)
 	}
-	if got := ansi.Strip(strings.Join(descriptionTab(&detail{}, 40), "")); got != "No description" {
+	title := strings.Repeat("a long title ", 6) + "end"
+	got := descriptionTab(title, &detail{}, 40)
+	if lines := ansi.Strip(strings.Join(got, "\n")); !strings.HasPrefix(lines, "a long title") ||
+		!strings.Contains(lines, "end\n\nNo description") {
+		t.Errorf("a title over none:\n%s", lines)
+	}
+	if got := ansi.Strip(strings.Join(descriptionTab("", &detail{}, 40), "")); got != "No description" {
 		t.Errorf("none: %q", got)
 	}
 	pickKey(t, m, "linear:INV-31")

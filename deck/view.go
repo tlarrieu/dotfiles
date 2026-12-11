@@ -1224,18 +1224,23 @@ func (m *model) viewDetail(width int) string {
 	case tab == tabDiscussion:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return discussionTab(d, inner, m.now, m.lookSince) })
 	case tab == tabDescription:
-		content = m.tabLines(r.Key, tab, inner, func() []string { return descriptionTab(d, inner) })
+		content = m.tabLines(r.Key, tab, inner, func() []string { return descriptionTab(detailRow(r).Title, d, inner) })
 	}
 	return box.Render(m.paneBody(tabs, content, tab == tabAgent, inner, h))
 }
 
-// descriptionTab: a pull request's description, as markdown (its
-// images shown, see picLines), else so
-func descriptionTab(d *detail, width int) []string {
-	if body := cleanBody(d.Description); strings.TrimSpace(body) != "" {
-		return markdown(body, width, plain())
+// descriptionTab: a pull request's title in full (its row's: cut to fit),
+// over its description, as markdown (its images shown, see picLines), else
+// so
+func descriptionTab(title string, d *detail, width int) []string {
+	var out []string
+	if title != "" {
+		out = append(wrap(title, width, bold), "")
 	}
-	return []string{dim.Render("No description")}
+	if body := cleanBody(d.Description); strings.TrimSpace(body) != "" {
+		return append(out, markdown(body, width, plain())...)
+	}
+	return append(out, dim.Render("No description"))
 }
 
 // tabKey: what a tab's lines are built from: what came since (see gen),
