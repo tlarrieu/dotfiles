@@ -260,3 +260,62 @@ func TestChordHints(t *testing.T) {
 		t.Errorf("z: %q", got)
 	}
 }
+
+// A click on the row selected already, its details shown: full screen,
+// as enter (not shown: shown, beside the list); a right
+// click: out of full screen, as esc (back to what was before), else the
+// details closed, as tab
+func TestClickAgainFull(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	at := pickKey(t, m, "pr:acme/api#4127")
+	m.View()
+	y := -1
+	for i, r := range m.shownRows {
+		if r == at {
+			y = i + 2
+		}
+	}
+	if y < 0 {
+		t.Fatal("its row not on screen")
+	}
+	click := func(b tea.MouseButton) {
+		m.Update(tea.MouseMsg{X: 10, Y: y, Button: b, Action: tea.MouseActionPress})
+		m.View()
+	}
+	state := func() string {
+		switch {
+		case m.full():
+			return "full"
+		case m.detailOpen:
+			return "split"
+		}
+		return "list"
+	}
+	for i, c := range []struct {
+		b    tea.MouseButton
+		want string
+	}{
+		{tea.MouseButtonLeft, "split"}, {tea.MouseButtonLeft, "full"}, {tea.MouseButtonRight, "split"},
+		{tea.MouseButtonRight, "list"}, {tea.MouseButtonRight, "list"},
+		{tea.MouseButtonLeft, "split"}, {tea.MouseButtonRight, "list"},
+	} {
+		click(c.b)
+		if got := state(); got != c.want {
+			t.Fatalf("%d: %s, want %s", i, got, c.want)
+		}
+	}
+	press(m, "tab") // the split
+	click(tea.MouseButtonLeft)
+	if got := state(); got != "full" {
+		t.Fatalf("split, clicked again: %s", got)
+	}
+	click(tea.MouseButtonRight)
+	if got := state(); got != "split" {
+		t.Fatalf("right click, full from the split: %s", got)
+	}
+	click(tea.MouseButtonRight)
+	if got := state(); got != "list" {
+		t.Fatalf("right click, split: %s", got)
+	}
+}

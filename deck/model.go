@@ -665,12 +665,28 @@ func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 }
 
 // click: a left click, on the list: the cursor on the row there, its
-// details shown; on a tab of the details': that tab (nothing while a
-// dialog or the help is up).
+// details shown (the row selected already, they're shown: full screen,
+// as enter); on a
+// tab of the details': that tab. A right click, anywhere: out of full
+// screen (as esc), else the details closed (as tab). Nothing while a
+// dialog or the help is up.
 // Whether it did
 func (m *model) click(msg tea.MouseMsg) bool {
-	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
-		msg.Button != tea.MouseButtonLeft || msg.Y == 1 {
+	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress {
+		return false
+	}
+	if msg.Button == tea.MouseButtonRight {
+		switch {
+		case m.full():
+			m.leaveFull()
+		case m.detailOpen:
+			m.detailOpen = false
+		default:
+			return false
+		}
+		return true
+	}
+	if msg.Button != tea.MouseButtonLeft || msg.Y == 1 {
 		return false
 	}
 	if msg.Y == 0 && msg.X >= m.todoSpot[0] && msg.X < m.todoSpot[1] { // "n need you": the next of those
@@ -691,8 +707,12 @@ func (m *model) click(msg tea.MouseMsg) bool {
 		if line >= len(m.shownRows) || m.shownRows[line] < 0 || m.shownRows[line] >= len(m.visible) {
 			return false
 		}
-		m.move(m.shownRows[line])
-		m.detailOpen = true // (its details: what it was clicked for)
+		if at := m.shownRows[line]; at == m.cursor && m.detailOpen {
+			m.enterFull() // (selected already, its details shown: clicked again, as enter)
+		} else {
+			m.move(at)
+			m.detailOpen = true // (its details: what it was clicked for)
+		}
 		return true
 	}
 	x := msg.X - listW - m.detailInset() // (the pane's rule, if any, a cell of padding)
