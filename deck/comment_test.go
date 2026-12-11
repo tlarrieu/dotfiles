@@ -145,3 +145,36 @@ func TestReplyScrolls(t *testing.T) {
 		t.Fatalf("ctrl+u, not scrolled up:\n%s", view)
 	}
 }
+
+// A reply's answer: as much of it as fits, the input as far down as it
+// takes; the people to mention over the input, in the card's room, the
+// input where it was
+func TestReplyFillsTheRoom(t *testing.T) {
+	m, _ := demoModel(t)
+	long := strings.TrimSpace(strings.Repeat("A line of it\n\n", 40))
+	answerIt := answer{label: "bob: long", card: func(width int, now time.Time) []string {
+		return saidLines(said{Author: "bob", Body: long, At: now}, width, now, 1000)
+	}}
+	people := []person{{handle: "bob", name: "Bob", insert: "@bob"}, {handle: "bea", name: "Béa", insert: "@bea"}}
+	m.ask = &ask{input: promptInput(""), plain: true, replies: []answer{answerIt}, scroll: -1,
+		people: func() []person { return people }}
+	m.ask.input.Focus()
+	inputRow := func() (int, []string) {
+		lines := strings.Split(ansi.Strip(m.viewAsk(120, 30)), "\n")
+		for i, l := range lines {
+			if strings.Contains(l, "❯") {
+				return i, lines
+			}
+		}
+		return -1, lines
+	}
+	at, lines := inputRow()
+	if shown := strings.Count(strings.Join(lines, "\n"), "A line of it"); len(lines) > 30 || shown < 9 {
+		t.Fatalf("%d lines of it shown, in %d:\n%s", shown, len(lines), strings.Join(lines, "\n"))
+	}
+	typed(m, "@b")
+	now, lines := inputRow()
+	if now != at || !strings.Contains(strings.Join(lines, "\n"), "@bea") {
+		t.Errorf("the input at %d, was %d:\n%s", now, at, strings.Join(lines, "\n"))
+	}
+}

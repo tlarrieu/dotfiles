@@ -728,20 +728,51 @@ func (m *model) viewAsk(width, height int) string {
 	inner := min(width-8, 96)
 	a.input.SetWidth(inner)
 	a.fit()
-	// The room its lists take at most, kept (they come and go as it's
-	// typed in, its skills told after it opened: it stays put, centered):
-	// its skills, the people to mention
-	room := 0
-	if !a.plain && len(a.replies) == 0 {
-		room = 1 + skillsShown
+	reply := len(a.replies) > 0
+	found := a.mentions()
+	var listed []string // the people to mention, the one picked
+	if len(found) > 0 {
+		listed = a.mentionLines(found, inner)
+	}
+	// Its keys, wrapped, as many rows as the longest takes (theirs kept as
+	// the mention list's come and go)
+	keys := "enter: send  shift+enter: new line  ctrl+v: paste (an image too)  ↓/↑: pick a skill  tab: its arguments  esc: cancel"
+	if a.plain { // (text alone: see openText)
+		keys = "enter: send  shift+enter: new line  ctrl+v: paste  esc: cancel"
+	}
+	if reply {
+		keys = "enter: send  shift+enter: new line  ctrl+n/p: older, newer  ctrl+d/u: scroll  esc: cancel"
 	}
 	if a.people != nil {
-		room = max(room, 1+mentionsShown)
+		keys = strings.Replace(keys, "  esc: cancel", "  @: mention  esc: cancel", 1)
 	}
+	keyRows := len(wrap(keys, inner+2, dim))
+	if len(found) > 0 {
+		keys = "tab: mention  ↓/↑: move  esc: close the list"
+	}
+	keyLines := wrap(keys, inner+2, dim)
+	for len(keyLines) < keyRows {
+		keyLines = append(keyLines, "")
+	}
+	// A reply's: what it answers, as much of it as fits (the input as far
+	// down as it takes), the people to mention over the input, in the
+	// card's room (the input where it was); room for them kept from what
+	// the card leaves. Else: the room its lists take at most kept under
+	// the input (they come and go as it's typed in, its skills told after
+	// it opened: it stays put, centered)
+	fixed := 2 + 1 + 1 + a.input.Height() + 1 + keyRows // padding, heading, a blank, the input, a blank, the keys
 	var above []string
-	if len(a.replies) > 0 {
-		// The rest: padding, heading, blanks, the input, its lists, the keys
-		above = m.replyCard(inner, height-(2+1+1+a.input.Height()+room+1+1+1))
+	room := 0
+	if reply {
+		above = m.replyCard(inner, height-fixed-len(listed))
+		room = max(len(listed), min(1+mentionsShown, height-fixed-len(above)))
+	} else {
+		if !a.plain {
+			room = 1 + skillsShown
+		}
+		if a.people != nil {
+			room = max(room, 1+mentionsShown)
+		}
 	}
 	// The cursor on the placeholder's first letter: muted as the rest of it
 	a.input.Cursor.Style = plain().Transform(markCursor)
@@ -753,53 +784,41 @@ func (m *model) viewAsk(width, height int) string {
 		heading += dim.Render(fmt.Sprintf(" · %d/%d", a.reply+1, n))
 	}
 	lines := append(append([]string{cut(heading, inner)}, ""), above...)
-	lines = append(lines, a.input.View())
-	under := len(lines)
-	found := a.mentions()
-	if len(found) > 0 {
-		lines = append(lines, a.mentionLines(found, inner)...)
-	}
-	shown := a.shown()
-	if len(shown) > 0 {
-		lines = append(lines, "")
-		longest := 0
-		for _, s := range shown {
-			longest = max(longest, w(s.name)+1)
+	if reply {
+		for k := len(listed); k < room; k++ {
+			lines = append(lines, "")
 		}
-		from := max(0, a.sel-(skillsShown-1))
-		for i := from; i < min(len(shown), from+skillsShown); i++ {
-			s := shown[i]
-			mark, name := dim.Render(gCursorOff+" "), pad("/"+s.name, longest)
-			if i == a.sel {
-				mark, name = accent.Render(gCursor+" "), accent.Render(name)
-			}
-			line := mark + name + "  " + dim.Render(cut(s.description, inner-longest-4))
-			if i == a.sel { // (shaded, as the list's)
-				line = shade(line, inner, cursorRow)
-			}
-			lines = append(lines, line)
+		if len(listed) > 0 { // (its blank line under it, not over: the card's there)
+			lines = append(append(lines, listed[1:]...), "")
 		}
-	}
-	keys := "enter: send  shift+enter: new line  ctrl+v: paste (an image too)  ↓/↑: pick a skill  tab: its arguments  esc: cancel"
-	if a.plain { // (text alone: see openText)
-		keys = "enter: send  shift+enter: new line  ctrl+v: paste  esc: cancel"
-	}
-	if len(a.replies) > 0 {
-		keys = "enter: send  shift+enter: new line  ctrl+n/p: older, newer  ctrl+d/u: scroll  esc: cancel"
-	}
-	if a.people != nil {
-		keys = strings.Replace(keys, "  esc: cancel", "  @: mention  esc: cancel", 1)
-	}
-	keyRows := len(wrap(keys, inner+2, dim)) // (the longest: theirs kept)
-	if len(found) > 0 {
-		keys = "tab: mention  ↓/↑: move  esc: close the list"
-	}
-	for len(lines) < under+room {
-		lines = append(lines, "")
-	}
-	keyLines := wrap(keys, inner+2, dim)
-	for len(keyLines) < keyRows {
-		keyLines = append(keyLines, "")
+		lines = append(lines, a.input.View())
+	} else {
+		lines = append(lines, a.input.View())
+		under := len(lines)
+		lines = append(lines, listed...)
+		if shown := a.shown(); len(shown) > 0 {
+			lines = append(lines, "")
+			longest := 0
+			for _, s := range shown {
+				longest = max(longest, w(s.name)+1)
+			}
+			from := max(0, a.sel-(skillsShown-1))
+			for i := from; i < min(len(shown), from+skillsShown); i++ {
+				s := shown[i]
+				mark, name := dim.Render(gCursorOff+" "), pad("/"+s.name, longest)
+				if i == a.sel {
+					mark, name = accent.Render(gCursor+" "), accent.Render(name)
+				}
+				line := mark + name + "  " + dim.Render(cut(s.description, inner-longest-4))
+				if i == a.sel { // (shaded, as the list's)
+					line = shade(line, inner, cursorRow)
+				}
+				lines = append(lines, line)
+			}
+		}
+		for len(lines) < under+room {
+			lines = append(lines, "")
+		}
 	}
 	lines = append(append(lines, ""), keyLines...)
 	// No frame around it: the room it takes, padded
