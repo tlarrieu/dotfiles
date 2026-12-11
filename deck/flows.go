@@ -805,11 +805,11 @@ func (m *model) viewAsk(width, height int) string {
 			from := max(0, a.sel-(skillsShown-1))
 			for i := from; i < min(len(shown), from+skillsShown); i++ {
 				s := shown[i]
-				mark, name := dim.Render(gCursorOff+" "), pad("/"+s.name, longest)
+				name := pad("/"+s.name, longest) // (no mark before it: its row shaded tells the cursor)
 				if i == a.sel {
-					mark, name = accent.Render(gCursor+" "), accent.Render(name)
+					name = accent.Render(name)
 				}
-				line := mark + name + "  " + dim.Render(cut(s.description, inner-longest-4))
+				line := name + "  " + dim.Render(cut(s.description, inner-longest-2))
 				if i == a.sel { // (shaded, as the list's)
 					line = shade(line, inner, cursorRow)
 				}

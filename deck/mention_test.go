@@ -96,3 +96,28 @@ func TestMatching(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// Each one to mention after its glyph: a person, a team (mentioned as
+// @org/slug), a bot
+func TestMentionKinds(t *testing.T) {
+	m, _ := demoModel(t)
+	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
+	m.keepList(reviewersList, prOrg(r), teamList{[]string{
+		"team\tdevs\tDevs\tmine\t-",
+		"user\tdeb\tDeborah\tteammate\t-",
+		"user\tdepbot\tdepbot\t-\tbot",
+	}, time.Now()}, false)
+	press(m, "c", "ctrl+p")
+	typed(m, "@de")
+	view := ansi.Strip(m.viewAsk(120, 40))
+	for _, want := range []string{gReviewTeam + " @devs", "Devs · my team", gAssignee + " @deb", gAppUser + " @depbot"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("no %q:\n%s", want, view)
+		}
+	}
+	typed(m, "v")
+	press(m, "tab")
+	if v := m.ask.input.Value(); v != "@acme/devs " {
+		t.Errorf("a team written as %q", v)
+	}
+}

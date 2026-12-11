@@ -23,7 +23,12 @@ type person struct {
 	name   string
 	insert string // what's written, picked
 	tier   int    // see tierNotes
+	kind   string // "" a person, a team (GitHub's), a bot (deck's github.bots, Linear's agents): its glyph (see kindGlyphs)
 }
+
+// kindGlyphs: before each one to mention, what it is: a person, a team, a
+// bot (as the reviewers picker, the assignees' tell them)
+var kindGlyphs = map[string]string{"": gAssignee, "team": gReviewTeam, "bot": gAppUser}
 
 // The tiers, in order: in the conversation, a teammate (a team of mine's,
 // on GitHub; the ticket's team's, on Linear), anyone; each's note
@@ -75,7 +80,7 @@ func (m *model) mentionsFor(r *board.Row) (func() []person, tea.Cmd) {
 				said[lower(rv.Author)] = true
 			}
 		}
-		return githubPeople(lines, said)
+		return githubPeople(lines, said, org)
 	}, read
 }
 
@@ -113,6 +118,9 @@ func linearPeople(lines []string, said map[string]bool, ws string) []person {
 			continue
 		}
 		p := person{handle: f[1], name: f[1], insert: "@" + f[1], tier: 1}
+		if f[2] == "agent" { // (linear.agents: delegated to, mentioned too)
+			p.kind = "bot"
+		}
 		if len(f) > 3 && f[3] != "-" && f[3] != "" {
 			p.handle = f[3]
 			if ws != "" {
@@ -127,24 +135,30 @@ func linearPeople(lines []string, said map[string]bool, ws string) []person {
 	return out
 }
 
-// githubPeople: an organization's people (see github_people), me left
-// out: those who said something (said, by login) first, my teammates, the
-// others
-func githubPeople(lines []string, said map[string]bool) []person {
+// githubPeople: an organization's people and teams (see github_people), me
+// left out: those who said something (said, by login) first, my teammates
+// and teams, the others. A team mentioned as GitHub has it, @org/slug
+func githubPeople(lines []string, said map[string]bool, org string) []person {
 	var out []person
 	for _, l := range lines {
-		f := strings.Split(l, "\t") // kind, login, name, whose, bot
-		if len(f) < 4 || f[0] != "user" || f[3] == "me" {
+		f := strings.Split(l, "\t") // kind, login (a team's slug), name, whose, bot
+		if len(f) < 4 || f[0] != "user" && f[0] != "team" || f[3] == "me" {
 			continue
 		}
 		p := person{handle: f[1], insert: "@" + f[1], tier: 2}
+		switch {
+		case f[0] == "team":
+			p.kind, p.insert = "team", "@"+org+"/"+f[1]
+		case len(f) > 4 && f[4] == "bot":
+			p.kind = "bot"
+		}
 		if f[2] != f[1] {
 			p.name = f[2]
 		}
 		switch {
 		case said[lower(f[1])]:
 			p.tier = 0
-		case f[3] == "teammate":
+		case f[3] == "teammate", f[3] == "mine": // (mine: a team of mine)
 			p.tier = 1
 		}
 		out = append(out, p)
@@ -285,8 +299,8 @@ func (a *ask) mention(p person) {
 	a.fit()
 }
 
-// mentionLines: the list under the input: each match's @handle, its name
-// and tier dimmed, the one picked in the accent, its row shaded
+// mentionLines: the list under the input: each match's glyph (a person, a
+// team, a bot), its @handle, its name and tier dimmed, the one picked in the accent, its row shaded
 func (a *ask) mentionLines(found []person, width int) []string {
 	longest := 0
 	for _, p := range found {
@@ -294,15 +308,20 @@ func (a *ask) mentionLines(found []person, width int) []string {
 	}
 	out := []string{""}
 	for i, p := range found {
-		mark, handle := dim.Render(gCursorOff+" "), pad("@"+p.handle, longest)
+		handle := pad("@"+p.handle, longest) // (no mark before it: its row shaded tells the cursor)
 		if i == a.mentionSel {
-			mark, handle = accent.Render(gCursor+" "), accent.Render(handle)
+			handle = accent.Render(handle)
 		}
+		handle = dim.Render(kindGlyphs[p.kind]+" ") + handle
 		about := p.name
-		if note := tierNotes[p.tier]; note != "" {
+		note := tierNotes[p.tier]
+		if p.kind == "team" && p.tier == 1 {
+			note = "my team"
+		}
+		if note != "" {
 			about = strings.TrimPrefix(about+" · "+note, " · ")
 		}
-		line := mark + handle + "  " + dim.Render(cut(about, max(width-longest-4, 1)))
+		line := handle + "  " + dim.Render(cut(about, max(width-longest-4, 1)))
 		if i == a.mentionSel { // (shaded, as the list's)
 			line = shade(line, width, cursorRow)
 		}
