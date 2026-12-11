@@ -48,6 +48,7 @@ STACK_FIELDS
 reviewThreads(first: 100) { nodes { isResolved } }
 COMMENTS_FIELDS
 reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
+latestOpinionatedReviews(first: 50) { nodes { author { login } state } }
 timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, READY_FOR_REVIEW_EVENT], last: 50) {
   nodes {
     __typename
@@ -63,8 +64,10 @@ selection=${selection//STACK_FIELDS/$github_stack_query}
 # Records, under this header (see lib/records.sh). Requested at (epoch): my
 # latest (re-)request (a team's, for team ones), so being added late or
 # re-requested restarts the clock, or its latest exit from draft when later:
-# the wait starts once it's ready. Position: in the merge queue (- when not)
-header=$'#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack'
+# the wait starts once it's ready. Position: in the merge queue (- when not).
+# Approved: yes when my latest review approves it (a team's request stays
+# once I did: deck tells an agent's, mine, see board's findAsked)
+header=$'#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved'
 # shellcheck disable=SC2016 # $me and $at are jq variables
 # My teams' slugs (the search matches theirs, but a pull request lists all
 # those requested), asked meanwhile (gh's failure ours, one page a line
@@ -95,7 +98,8 @@ fresh=$(jq -r --argjson teams "$teams" "$github_tsv_jq$github_ci_jq$github_comme
      open_comments,
      (if $team == null then "-" elif $team == "" then "team" else $team end),
      (.mergeQueueEntry.position // "-"),
-     ci_running, stack]
+     ci_running, stack,
+     (if any(.latestOpinionatedReviews.nodes[]; .author.login == $me and .state == "APPROVED") then "yes" else "-" end)]
   | tsv
 ' <<<"$answer" 2>/dev/null) || { cat "$queue"; exit 1; }
 

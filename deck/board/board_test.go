@@ -745,3 +745,29 @@ func TestBotAuthor(t *testing.T) {
 		t.Errorf("bots: %v", bots)
 	}
 }
+
+// An agent's pull request assigned to me (merge-queue's: mine), my review
+// asked on it (review-queue's, a team of mine's): under Iterate alone, as I
+// pilot it; needing me until I approve it, then not
+func TestAgentPRAskedOfMe(t *testing.T) {
+	mine := records(mineHeader+"\tauthor",
+		tab("other", "o/api", "50", "-", "BLOCKED", "1799999000", "5", "0", "-", "u50", "-", "[X-5] The agent's", "-", "SUCCESS", "REVIEW_REQUIRED", "0", "0", "b50", "-", "-", "h", "yes", "-", "jeanclaude"))
+	for _, approved := range []string{"-", "yes"} {
+		rows := Build(Inputs{Now: time.Unix(1_800_000_000, 0), Mine: mine,
+			Reviews: records(reviewHeader+"\tapproved",
+				tab("1799999000", "o/api", "50", "jeanclaude", "5", "0", "u50", "[X-5] The agent's", "SUCCESS", "0", "0", "backend", "-", approved))})
+		n := 0
+		for _, r := range rows {
+			if r.Key == "pr:o/api#50" {
+				n++
+			}
+		}
+		r := find(t, rows, "pr:o/api#50")
+		if n != 1 || r.Group != Iterate {
+			t.Errorf("approved %s: %d rows, in %v", approved, n, r.Group)
+		}
+		if r.NeedsMe != (approved != "yes") {
+			t.Errorf("approved %s: needing me %v", approved, r.NeedsMe)
+		}
+	}
+}

@@ -203,12 +203,15 @@ type builder struct {
 	unitOf    []int           // each row's unit: a row of its own, and its children
 	unit      map[*Row]int    // the same, by row
 	listed    map[string]bool // what has rows of its own: pull requests (owner/repo#number), issues, tickets (their keys)
+	mineKeys  map[string]bool // my pull requests (an agent's assigned to me too): never under Review
+	asked     map[string]bool // those of mine a review is asked of me on (or a team of mine), not approved by me yet
 }
 
 func Build(in Inputs) []*Row {
 	b := &builder{in: in, unit: map[*Row]int{}}
 	b.findAgents()
 	b.listed = b.list()
+	b.findAsked()
 	b.findLocalWork()
 	b.findLooseAgents()
 	b.linkIssues()
@@ -223,12 +226,12 @@ func Build(in Inputs) []*Row {
 		b.local(w)
 	}
 	for _, r := range bySize(in.Reviews) {
-		if !r.Has("team") {
+		if !r.Has("team") && !b.mineKeys[prKey(r.Get("repo"), r.Get("number"))] {
 			b.review(r)
 		}
 	}
 	for _, r := range in.Reviews {
-		if r.Has("team") {
+		if r.Has("team") && !b.mineKeys[prKey(r.Get("repo"), r.Get("number"))] {
 			b.review(r)
 		}
 	}
@@ -356,6 +359,22 @@ func (b *builder) list() map[string]bool {
 		listed[TicketKey(r.Get("id"))] = true
 	}
 	return listed
+}
+
+// findAsked: my pull requests, and those of them a review is asked of me
+// on: an agent's, assigned to me (see merge-queue's github_mine), its
+// review requested of me or of a team of mine (see review-queue). Their row
+// under Iterate alone (I pilot them), flagged until I approve
+func (b *builder) findAsked() {
+	b.mineKeys, b.asked = map[string]bool{}, map[string]bool{}
+	for _, r := range b.in.Mine {
+		b.mineKeys[prKey(r.Get("repo"), r.Get("number"))] = true
+	}
+	for _, r := range b.in.Reviews {
+		if pr := prKey(r.Get("repo"), r.Get("number")); b.mineKeys[pr] && r.Get("approved") != "yes" {
+			b.asked[pr] = true
+		}
+	}
 }
 
 func (b *builder) findLooseAgents() {
@@ -633,6 +652,9 @@ func (b *builder) mine(rec source.Record) {
 	switch stage {
 	case StOpen, StAuto:
 		reasons = openReasons(rec)
+		if b.asked[pr] { // (my review asked: in Iterate still, see findAsked)
+			reasons = append(reasons, "asked")
+		}
 		if kind == "ready" {
 			r.Merge = &Merge{Queue: "out", CI: ci, Review: rec.Get("review"), State: state, Teams: rec.Get("teams"),
 				Threads: threads, Comments: comments}
