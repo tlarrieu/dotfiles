@@ -559,8 +559,6 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 	return true
 }
 
-// nextNeedsMe: the cursor on the next row needing me (dir: 1, else -1
-// the previous one), past the end back at the start; none shown: so
 // full: whether the details are across the window, made so (enter; not as
 // a narrow window shows them, see panes)
 func (m *model) full() bool { return m.detailOpen && m.detailFull }
@@ -638,6 +636,8 @@ func (m *model) nextSection(dir int) {
 	m.move(at)
 }
 
+// nextNeedsMe: the cursor on the next row needing me (dir: 1, else -1
+// the previous one), past the end back at the start; none shown: said so
 func (m *model) nextNeedsMe(dir int) {
 	n := len(m.visible)
 	for i := 1; i <= n; i++ {
@@ -1090,7 +1090,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 
-	half := m.listHeight() / 2
+	half := max(m.listHeight()/2, 1) // (a window a few lines high: a line still)
 	// The details full (enter): the moves move in them, as in a vim buffer;
 	// the jumps from row to row, nothing
 	if m.full() {

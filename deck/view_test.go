@@ -233,3 +233,27 @@ func TestColumnsSettle(t *testing.T) {
 		t.Errorf("another width: %v", got)
 	}
 }
+
+// A chord begun: the keys ending it, bottom left, in the row's keys'
+// stead; ended, the row's again
+func TestChordHints(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	bottom := func() string {
+		lines := strings.Split(ansi.Strip(m.View()), "\n")
+		return lines[len(lines)-1]
+	}
+	before := bottom()
+	press(m, "g")
+	if got := bottom(); !strings.Contains(got, "gg top") || !strings.Contains(got, "gp pin projects") {
+		t.Errorf("g: %q", got)
+	}
+	press(m, "z")
+	if got := bottom(); got != before {
+		t.Errorf("gz, nothing: %q, was %q", got, before)
+	}
+	press(m, "z")
+	if got := bottom(); !strings.Contains(got, "zz center the row") || !strings.Contains(got, "za show, hide what's done") {
+		t.Errorf("z: %q", got)
+	}
+}

@@ -299,7 +299,7 @@ func (m *model) viewBottom() string {
 	if m.filtering || m.filter.Value() != "" {
 		left = " " + m.filterPill()
 	}
-	if !m.filtering && m.note != "" && time.Now().Before(m.noteUntil) {
+	if !m.filtering && m.note != "" && time.Now().Before(m.noteUntil) && m.chord == "" {
 		note = m.note
 	}
 	var right string
@@ -324,8 +324,13 @@ func (m *model) viewBottom() string {
 	right += dim.Render(" · ? keys") + " "
 	// Else (no filter, no note): the selected row's keys (see rowKeys),
 	// but under the help, a dialog
+	// A chord begun (g, z, y): the keys that end it, in their stead
 	if left == "" && note == "" && !m.help && m.confirm == nil && m.ask == nil && m.picker == nil {
-		if hints := keyHints(m.rowKeys(), m.width-w(right)-3); hints != "" {
+		keys := m.rowKeys()
+		if m.chord != "" {
+			keys = chordKeys[m.chord]
+		}
+		if hints := keyHints(keys, m.width-w(right)-3); hints != "" {
 			left = " " + hints
 		}
 	}
@@ -371,6 +376,14 @@ func (m *model) rowKeys() [][2]string {
 		}
 	}
 	return nil
+}
+
+// chordKeys: the keys ending a chord, by its first (see model.key), as the
+// help tells them
+var chordKeys = map[string][][2]string{
+	"g": {{"gg", "top"}, {"gp", "pin projects"}},
+	"z": {{"zz", "center the row"}, {"za", "show, hide what's done"}},
+	"y": {{"yy", "copy its link"}},
 }
 
 // keyHints: keys, each plain, what it does dimmed, apart by a dot, as many
