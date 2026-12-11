@@ -28,14 +28,15 @@ M.create_tag_and_attach_to = function(client, force)
   tag:view_only()
 end
 
-M.resize_and_center = function(client)
+-- A floating window's usual size, centered: its height_scale's share of it (scale, given: instead)
+M.resize_and_center = function(client, scale)
   local factor = 0.8
 
   local swidth = client.screen.geometry.width
   local sheight = client.screen.geometry.height
 
   local width = math.min(1920, swidth * factor)
-  local height = math.min(1080, sheight * factor) * (client.height_scale or 1)
+  local height = math.min(1080, sheight * factor) * (scale or client.height_scale or 1)
   local x = (swidth - width) / 2
   local y = (sheight - height) / 2
 

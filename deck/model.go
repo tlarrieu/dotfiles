@@ -56,6 +56,8 @@ type model struct {
 	hiddenDone     map[string]int      // the closed tickets hidden, by section (see refilter)
 	wheelSeq       int                 // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
+	title       string // the window's, as last set (see Update)
+	reviewing   bool   // neovim given the terminal (see review.go)
 	detailOpen  bool
 	detailFull  bool                // the details across the window, the list hidden (enter, see panes); closed: the split next
 	openBefore  bool                // full: whether the details were shown before (see enterFull)
@@ -191,7 +193,7 @@ func itoa(n int) string        { return strconv.Itoa(n) }
 func lower(s string) string    { return strings.ToLower(s) }
 func dirExists(d string) bool  { st, err := os.Stat(d); return err == nil && st.IsDir() }
 func clock() tea.Cmd           { return tea.Tick(time.Second, func(t time.Time) tea.Msg { return clockMsg(t) }) }
-func (m *model) Init() tea.Cmd { return tea.Batch(clock(), m.warmLists(false), titled) }
+func (m *model) Init() tea.Cmd { return tea.Batch(clock(), m.warmLists(false)) }
 
 func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	f := textinput.New()
@@ -835,7 +837,7 @@ func (m *model) shownTab() int {
 	return m.tab
 }
 
-func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer m.sessions() // (after look: a row looked at, its session's done seen)
 	defer m.look()     // (the row looked at, seen: see seen.go)
 	switch msg.(type) {

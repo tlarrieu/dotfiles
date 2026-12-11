@@ -68,11 +68,31 @@ awful.screen.connect_for_each_screen(function(screen)
   require('panel').init(screen)
 end)
 
+-- [[ deck ]] -------------------------------------------------------------------
+
+-- deck titles its window by what it shows (~/git/dotfiles/deck, title.go): its list alone (deck), small (its
+-- height_scale); its details too (deck · details), a floating window's usual height; anything else, neovim reviewing
+-- (deck · review, then neovim's own title), large. Brought here meanwhile (see client::custom): its size kept
+local deck_sizes = {
+  ['deck'] = 'small',
+  ['deck · details'] = 'regular',
+}
+
+local resize_deck = function(c)
+  if c.deck_size == 'large' then
+    helpers.resize_large_and_center(c)
+  elseif c.deck_size == 'regular' then
+    helpers.resize_and_center(c, 1)
+  else
+    helpers.resize_and_center(c)
+  end
+end
+
 client.connect_signal('client::custom', function(client, action)
   if action == spawner.actions.MOVE then
     client:move_to_screen(mouse.screen)
-    if client.reviewing then
-      helpers.resize_large_and_center(client)
+    if client.class == 'deck' and client.deck_size then
+      resize_deck(client)
     elseif client.floating then
       helpers.resize_and_center(client)
     end
@@ -103,16 +123,12 @@ client.connect_signal('unmanage', function(c)
   awful.spawn({ os.getenv('HOME') .. '/scripts/agent-sweep', '--wait', '10' })
 end)
 
--- [[ deck ]] -------------------------------------------------------------------
-
--- deck titles its window deck (~/git/dotfiles/deck); anything else, it runs neovim for a review (see review.go, which
--- titles it so, then neovim its own way): large then, back to its usual size once deck's title is back (brought here
--- meanwhile, see client::custom: large still)
+-- deck's window sized by its title (see above)
 client.connect_signal('property::name', function(c)
   if c.class ~= 'deck' or not c.name then return end
-  local reviewing = c.name ~= 'deck'
+  local size = deck_sizes[c.name] or 'large'
   -- (kitty's own title first, until deck's: not a review)
-  if c.reviewing == reviewing or c.reviewing == nil and reviewing then return end
-  c.reviewing = reviewing
-  if reviewing then helpers.resize_large_and_center(c) else helpers.resize_and_center(c) end
+  if c.deck_size == size or c.deck_size == nil and size == 'large' then return end
+  c.deck_size = size
+  resize_deck(c)
 end)
