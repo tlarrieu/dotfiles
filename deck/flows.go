@@ -42,6 +42,7 @@ type ask struct {
 	heading string
 	input   textarea.Model // a line, growing with what's typed (see fit)
 	skills  []skill
+	dir     string                    // where its agent starts (its skills: see skillsIn)
 	sel     int                       // the skill picked, -1: none
 	submit  func(text string) tea.Cmd // its images as "(image: <path>)" (see inline)
 	images  []string                  // pasted, [Image #n] the nth (see images.go)
@@ -436,7 +437,8 @@ func (m *model) sendPieces(session string, pieces []piece) error {
 var imageSettle = 300 * time.Millisecond
 
 func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
-	m.ask = &ask{heading: heading, input: promptInput("a prompt, or /skill"), sel: -1, submit: submit}
+	m.ask = &ask{heading: heading, input: promptInput("a prompt, or /skill"), sel: -1, submit: submit,
+		dir: dir, skills: m.skillsIn[dir]}
 	a, sh := m.ask, m.sh
 	return tea.Batch(m.ask.input.Focus(), func() tea.Msg {
 		out, _ := sh("harness_do", harness(), "skills", dir)
@@ -658,7 +660,18 @@ const confirmBodyLines = 4
 
 func (m *model) viewConfirm(width int) string {
 	c := m.confirm
+	// As wide as it needs (a comment's card: all its room), at most 70:
+	// centered, no room on its right
+	key := accent.Bold(true).Render
+	question := bold.Render(c.yes+"?") + "  " + dim.Render("(") + key("y") + dim.Render(")es / (") + key("n") + dim.Render(")o")
 	inner := min(width-8, 70)
+	if len(c.said) == 0 {
+		need := max(w(c.title), w(question))
+		for _, l := range c.lines {
+			need = max(need, w(l))
+		}
+		inner = min(inner, need)
+	}
 	lines := []string{bold.Render(c.title), ""}
 	for _, l := range c.lines {
 		lines = append(lines, wrap(l, inner, plain())...)
@@ -667,22 +680,34 @@ func (m *model) viewConfirm(width int) string {
 		lines = append(lines, cardBox(saidLines(s, inner-4, m.now, confirmBodyLines), inner)...)
 	}
 	// The question, then its keys: y, n in the accent
-	key := accent.Bold(true).Render
-	lines = append(lines, "", bold.Render(c.yes+"?")+"  "+
-		dim.Render("(")+key("y")+dim.Render(")es / (")+key("n")+dim.Render(")o"))
+	lines = append(lines, "", question)
 	// No frame around it (as the prompt): the room it takes, padded
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 6).Render(strings.Join(lines, "\n"))
 }
+
+// skillsShown: the skills the prompt lists at once (the others: scrolled
+// to, ↓/↑)
+const skillsShown = 6
 
 func (m *model) viewAsk(width, height int) string {
 	a := m.ask
 	inner := min(width-8, 96)
 	a.input.SetWidth(inner)
 	a.fit()
+	// The room its lists take at most, kept (they come and go as it's
+	// typed in, its skills told after it opened: it stays put, centered):
+	// its skills, the people to mention
+	room := 0
+	if !a.plain && len(a.replies) == 0 {
+		room = 1 + skillsShown
+	}
+	if a.people != nil {
+		room = max(room, 1+mentionsShown)
+	}
 	var above []string
 	if len(a.replies) > 0 {
-		// The rest: padding, heading, blanks, the input, the keys
-		above = m.replyCard(inner, height-(2+1+1+a.input.Height()+1+1+1))
+		// The rest: padding, heading, blanks, the input, its lists, the keys
+		above = m.replyCard(inner, height-(2+1+1+a.input.Height()+room+1+1+1))
 	}
 	// The cursor on the placeholder's first letter: muted as the rest of it
 	a.input.Cursor.Style = plain().Transform(markCursor)
@@ -695,6 +720,7 @@ func (m *model) viewAsk(width, height int) string {
 	}
 	lines := append(append([]string{cut(heading, inner)}, ""), above...)
 	lines = append(lines, a.input.View())
+	under := len(lines)
 	found := a.mentions()
 	if len(found) > 0 {
 		lines = append(lines, a.mentionLines(found, inner)...)
@@ -706,8 +732,8 @@ func (m *model) viewAsk(width, height int) string {
 		for _, s := range shown {
 			longest = max(longest, w(s.name)+1)
 		}
-		from := max(0, a.sel-9)
-		for i := from; i < min(len(shown), from+10); i++ {
+		from := max(0, a.sel-(skillsShown-1))
+		for i := from; i < min(len(shown), from+skillsShown); i++ {
 			s := shown[i]
 			mark, name := dim.Render(gCursorOff+" "), pad("/"+s.name, longest)
 			if i == a.sel {
@@ -726,10 +752,18 @@ func (m *model) viewAsk(width, height int) string {
 	if a.people != nil {
 		keys = strings.Replace(keys, "  esc: cancel", "  @: mention  esc: cancel", 1)
 	}
+	keyRows := len(wrap(keys, inner+2, dim)) // (the longest: theirs kept)
 	if len(found) > 0 {
 		keys = "tab: mention  ctrl+n/p: move  esc: close the list"
 	}
-	lines = append(lines, "", dim.Render(keys))
+	for len(lines) < under+room {
+		lines = append(lines, "")
+	}
+	keyLines := wrap(keys, inner+2, dim)
+	for len(keyLines) < keyRows {
+		keyLines = append(keyLines, "")
+	}
+	lines = append(append(lines, ""), keyLines...)
 	// No frame around it: the room it takes, padded
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
 }

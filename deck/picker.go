@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // A picker: a list to pick from, filtered by what's typed (each word in
@@ -23,7 +24,10 @@ type picker struct {
 	sel    int      // in shown()
 	was    []bool   // each item checked, at first (see changed)
 	search []string // each item's label and note, lowered (filtered on each key: some hundred labels)
-	onDone func(chosen []pickItem) tea.Cmd
+	// Its size, of all its items (see size): the same as it filters, so
+	// that it stays put, centered
+	natural, body int
+	onDone        func(chosen []pickItem) tea.Cmd
 }
 
 type pickItem struct {
@@ -51,7 +55,63 @@ func newPicker(title string, items []pickItem, multi bool, onDone func([]pickIte
 	for i, it := range items {
 		search[i] = lower(it.label + " " + it.note + " " + it.find)
 	}
-	return &picker{title: title, items: items, multi: multi, filter: f, was: was, search: search, onDone: onDone}
+	p := &picker{title: title, items: items, multi: multi, filter: f, was: was, search: search, onDone: onDone}
+	p.size()
+	return p
+}
+
+// pickerMax: the widest a picker gets (its items' text past it cut)
+const pickerMax = 100
+
+// pickerRows: the items a picker shows at once
+const pickerRows = 10
+
+// size: the picker's natural width, its widest line of all it may show,
+// whatever's typed (its title, its items, its notes, its keys), and its
+// body's height, the most lines its items take (headers, the lines under
+// them told): fixed, it stays as it opened as it filters
+func (p *picker) size() {
+	n := max(w(p.title), w("› type to filter"), w("  Nothing matches"), w(p.keys(true)))
+	var groups []string
+	rare := 0
+	for _, it := range p.items {
+		line := 2 + w(it.glyph) + w(it.label)
+		if it.note != "" {
+			line += 2 + w(it.note)
+		}
+		n = max(n, line, w(it.group))
+		if it.group != "" && !slices.Contains(groups, it.group) {
+			groups = append(groups, it.group)
+		}
+		if it.rare {
+			rare++
+		}
+	}
+	rows := max(min(len(p.items), pickerRows), 1) // ("Nothing matches": a row)
+	if g := len(groups); g > 0 {
+		rows += 2*min(g, pickerRows) - 1 // (a header each, a blank line between)
+	}
+	if len(p.items) > pickerRows {
+		rows++
+		n = max(n, w(fmt.Sprintf("  %d more below", len(p.items))))
+	}
+	if rare > 0 {
+		rows++
+		n = max(n, w("  type to find "+plural(rare, "other")))
+	}
+	p.natural, p.body = n, rows
+}
+
+// keys: the picker's keys (changed: those once something's checked, or
+// unchecked)
+func (p *picker) keys(changed bool) string {
+	switch {
+	case !p.multi:
+		return "enter: pick  ↓/↑: move  esc: cancel"
+	case changed:
+		return "tab: toggle  enter: apply  ↓/↑: move  esc: cancel"
+	}
+	return "tab: toggle  ↓/↑: move  esc: cancel"
 }
 
 // changed: some item checked, or unchecked, since the picker opened
@@ -159,22 +219,27 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 // viewPicker: its title, the filter, then the items in sight (10, the
 // cursor's among them), under their group's header, each checked or not in
 // a multi picker (its box the only mark: the cursor's row shaded, as the
-// list's), then its keys
+// list's), then its keys. As wide as its widest (see size), as high as it
+// opened: centered, it stays put as it filters
 func (m *model) viewPicker(width int) string {
 	p := m.picker
-	inner := min(width-8, 70)
+	inner := max(min(p.natural, pickerMax, width-8), 1)
 	value := p.filter.Value()
+	if over := w(value) - (inner - 2); over > 0 { // (its end in sight, as typed)
+		value = ansi.TruncateLeft(value, over+1, "…")
+	}
 	if value == "" {
 		value = dim.Render("type to filter")
 	}
-	lines := []string{p.title, "", accent.Render("› ") + value, ""}
+	lines := []string{cut(p.title, inner), "", accent.Render("› ") + value, ""}
+	top := len(lines)
 	shown := p.shown()
 	if len(shown) == 0 {
 		lines = append(lines, dim.Render("  Nothing matches"))
 	}
-	from := max(0, p.sel-9)
+	from := max(0, p.sel-(pickerRows-1))
 	group := "" // (the header last drawn)
-	for k := from; k < min(len(shown), from+10); k++ {
+	for k := from; k < min(len(shown), from+pickerRows); k++ {
 		it := p.items[shown[k]]
 		if it.group != "" && (k == from || it.group != group) {
 			if k > from {
@@ -212,19 +277,15 @@ func (m *model) viewPicker(width int) string {
 		}
 		lines = append(lines, line)
 	}
-	if more := len(shown) - min(len(shown), from+10); more > 0 {
+	if more := len(shown) - min(len(shown), from+pickerRows); more > 0 {
 		lines = append(lines, dim.Render(fmt.Sprintf("  %d more below", more)))
 	}
 	if rare := p.rare(); rare > 0 && p.filter.Value() == "" {
 		lines = append(lines, dim.Render("  type to find "+plural(rare, "other")))
 	}
-	keys := "enter: pick  ↓/↑: move  esc: cancel"
-	if p.multi {
-		keys = "tab: toggle  ↓/↑: move  esc: cancel"
-		if p.changed() {
-			keys = "tab: toggle  enter: apply  ↓/↑: move  esc: cancel"
-		}
+	for len(lines) < top+p.body { // (its room kept, the keys where they were)
+		lines = append(lines, "")
 	}
-	lines = append(lines, "", dim.Render(keys))
+	lines = append(lines, "", dim.Render(cut(p.keys(p.changed()), inner)))
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 6).Render(strings.Join(lines, "\n"))
 }

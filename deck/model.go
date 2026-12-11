@@ -94,6 +94,10 @@ type model struct {
 	refreshing bool
 	// The settings edited while refreshing: refreshed again once over
 	refreshAgain bool
+	// skillsIn: the skills an agent can call, by the folder it starts in,
+	// as told last (a prompt opened there again: listed at once, asked
+	// again behind)
+	skillsIn map[string][]skill
 	// gen: bumped by each message but the clock's, the spinner's; the tab
 	// shown, its lines as built last (see tabLines)
 	gen      int
@@ -955,8 +959,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.Update(msg.msg)
 	case skillsMsg:
-		if m.ask != nil {
+		if m.ask != nil && len(msg) > 0 { // (none told, its harness failing: those known kept)
 			m.ask.skills = msg
+			if m.skillsIn == nil {
+				m.skillsIn = map[string][]skill{}
+			}
+			m.skillsIn[m.ask.dir] = msg
 		}
 	case spinner.TickMsg:
 		if !m.refreshing && !m.agentBusy() && len(m.fetching) == 0 && len(m.syncing) == 0 {
