@@ -196,7 +196,7 @@ autoMergeRequest { enabledAt }
 mergeQueueEntry { position state estimatedTimeToMerge enqueuedAt headCommit { oid CI_ROLLUP } }
 CI_FIELDS
 STACK_FIELDS
-reviewThreads(first: 100) { nodes { isResolved } }
+THREADS_FIELDS
 COMMENTS_FIELDS
 reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { combinedSlug } } } }
 latestReviews(first: 50) { nodes { state author { __typename login } onBehalfOf(first: 10) { nodes { combinedSlug } } } }
@@ -224,7 +224,9 @@ GRAPHQL
 # failed), APPROVED, NO_REVIEWER (not approved, and no human asked to
 # review it nor reviewing it: bots only, see human_reviewer) or
 # REVIEW_REQUIRED.
-# Threads: how many review threads are unresolved (out of the first 100).
+# Threads: how many review threads are unresolved (out of the first 100),
+# but those my pending review starts. Drafts: how many comments my pending
+# review holds, 0 without one (see github_threads_jq).
 # Comments: how many comments are open, reviews' and the conversation's (see
 # github_comments_jq).
 # Queue CI: a queued one's merge group checks (the tests run on it merged
@@ -242,8 +244,9 @@ GRAPHQL
 selection=${selection//CI_FIELDS/$github_ci_query}
 selection=${selection//CI_ROLLUP/$github_ci_rollup}
 selection=${selection//COMMENTS_FIELDS/$github_comments_query}
+selection=${selection//THREADS_FIELDS/$github_threads_query}
 selection=${selection//STACK_FIELDS/$github_stack_query}
-fields=(kind repo number position state time additions deletions auto url queue_url title enqueued_at ci ci_running review threads comments branch queue_ci queue_commit head teams team_approved stack author)
+fields=(kind repo number position state time additions deletions auto url queue_url title enqueued_at ci ci_running review threads comments branch queue_ci queue_commit head teams team_approved stack author drafts)
 # The teams of mine to ask for a review, one of them at least (see Teams):
 # owner/slug, deck's github.review_teams setting (see lib/settings.sh)
 review_teams=$(jq -c '.github.review_teams // []' <<<"$deck_settings")
@@ -277,7 +280,7 @@ program='
           | .combinedSlug? // empty | ascii_downcase] | any(IN($teams[] | ascii_downcase))) as $team
       | { repo: .repository.nameWithOwner, number, additions, deletions, url,
           ci: $c, ci_running: ci_running, stack: stack,
-          threads: ([.reviewThreads.nodes[] | select(.isResolved | not)] | length),
+          threads: unresolved_threads, drafts: drafts,
           comments: open_comments,
           review: (if .mergeable == "CONFLICTING" then "CONFLICT"
                    elif .isDraft then "DRAFT"
@@ -332,7 +335,7 @@ program='
 '
 program=${program//FIELDS/$(printf '%s\n' "${fields[@]}" | jq -R . | jq -sc .)}
 rows() { # records (see fields) of a search's answer (see github_search_prs) on stdin
-  jq -r --argjson teams "${review_teams:-[]}" "$github_tsv_jq$github_ci_jq$github_comments_jq$github_stack_jq$human_reviewer_jq$program"
+  jq -r --argjson teams "${review_teams:-[]}" "$github_tsv_jq$github_ci_jq$github_comments_jq$github_threads_jq$github_stack_jq$human_reviewer_jq$program"
 }
 
 notify() { github_notify merge-queue "$@"; } # <urgency> <title> <body> <url> [<owner/repo> <number>]

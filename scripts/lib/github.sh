@@ -271,6 +271,21 @@ github_comments_jq="$github_heard_jq"'
   def open_comments: open_comment_nodes | length;
 '
 
+# A pull request's review threads, for the rows' counts: github_threads_query,
+# the GraphQL selection to put in a PullRequest's fields; github_threads_jq's
+# unresolved_threads, those unresolved (out of the first 100) but my drafts'
+# (started in my pending review: only I see them, until I submit it), and
+# drafts, how many comments my pending review holds (threads it starts,
+# replies to others'), 0 without one
+# shellcheck disable=SC2034 # for the scripts sourcing this
+github_threads_query='reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { state } } } }
+drafts: reviews(states: PENDING, first: 1) { nodes { comments { totalCount } } }'
+# shellcheck disable=SC2034 # for the scripts sourcing this
+github_threads_jq='
+  def unresolved_threads: [.reviewThreads.nodes[] | select((.isResolved | not) and .comments.nodes[0].state != "PENDING")] | length;
+  def drafts: [.drafts.nodes[].comments.totalCount] | add // 0;
+'
+
 # A pull request's stack (GitHub's stacked pull requests): github_stack_query,
 # the GraphQL selection to put in a PullRequest's fields; github_stack_jq's
 # stack, reading it from such a PullRequest: <position>/<size> (1: on the
@@ -445,7 +460,8 @@ github_job_log() { timeout 30 gh api "repos/$1/actions/jobs/$2/logs"; }
 # StatusContexts too), each with its state (SUCCESS, FAILURE, PENDING or
 # SKIPPED), whether the CI leaves it out (ignored: see github_ignored_checks;
 # a review workflow's), when it ran and its page. Review threads with their
-# first comment and how many replies (100 at most). Given its merge group's commit (in the merge
+# first comment and how many replies (100 at most), mine in my pending
+# review marked (draft: only I see them, until I submit it). Given its merge group's commit (in the merge
 # queue), queue_checks too: that commit's, the same way
 # Usage: github_pr_details <owner/repo> <number> [<merge group commit>]
 github_pr_details() {
@@ -471,7 +487,7 @@ github_pr_details() {
       repository(owner: $owner, name: $name) { '"$queue"' pullRequest(number: $number) {
         commits(last: 1) { nodes { commit { '"$rollup"' } } }
         reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine
-          comments(first: 50) { totalCount nodes { author { __typename login } body isMinimized createdAt url diffHunk
+          comments(first: 50) { totalCount nodes { author { __typename login } body isMinimized createdAt url diffHunk state
             pullRequestReview { id } } } } }
         allReviews: reviews(first: 100) { nodes { id author { __typename login } state body isMinimized submittedAt url } }
         comments(first: 100) { nodes { id author { __typename login } body isMinimized createdAt url } }
@@ -516,8 +532,10 @@ github_pr_details() {
           id, path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
           author: $first.author.login, body: $first.body, at: $first.createdAt, url: $first.url,
           review: $first.pullRequestReview.id, hunk: ($first.diffHunk // "" | split("\n") | .[-6:]),
+          draft: ($first.state == "PENDING"),
           replies: (.comments.totalCount - 1 - ([.comments.nodes[1:][] | select(heard | not)] | length)),
-          comments: [.comments.nodes[1:][] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt}]}],
+          comments: [.comments.nodes[1:][] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt,
+            draft: (.state == "PENDING")}]}],
        discussion_reviews: [.allReviews.nodes[] | select(.state != "PENDING" and heard) | {id, author: .author.login,
           bot: (.author.__typename == "Bot"), state, body, at: .submittedAt, url, acked: (.id | IN('"$github_acked_ids"'[]))}],
        conversation: [.comments.nodes[] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body,
