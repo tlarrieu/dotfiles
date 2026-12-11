@@ -241,6 +241,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 	m.forget()
 	m.refilter()
 	m.seedSeen()
+	m.dropStale()
 }
 
 // forget: what's kept of rows no longer listed (merged, closed, their
@@ -363,6 +364,9 @@ func (m *model) refilter() {
 		if r.Key == keep {
 			m.cursor = i
 		}
+	}
+	if r := m.selected(); r == nil || r.Key != keep { // (another row's details: from their top, as move)
+		m.scroll = 0
 	}
 }
 

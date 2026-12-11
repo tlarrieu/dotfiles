@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,6 +11,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+
+	"deck/board"
 )
 
 // A picker: a list to pick from, filtered by what's typed (each word in
@@ -17,6 +20,12 @@ import (
 // several (multi: tab toggles the one under the cursor; enter: those
 // checked, once they're not those checked at first). esc cancels
 type picker struct {
+	about string // the row it's about (its syncKey; "": none): closed once it's gone (see dropStale)
+	// Opened on a list kept, or partial, read again behind: its list
+	// (kind/team, see readBehind), and how it's opened again on it once
+	// read (see refill)
+	list   string
+	reopen func(lines []string)
 	title  string // styled
 	items  []pickItem
 	multi  bool
@@ -41,7 +50,7 @@ type pickItem struct {
 	rare    bool // shown only once something's typed (or checked)
 }
 
-func newPicker(title string, items []pickItem, multi bool, onDone func([]pickItem) tea.Cmd) *picker {
+func newPicker(about *board.Row, title string, items []pickItem, multi bool, onDone func([]pickItem) tea.Cmd) *picker {
 	f := textinput.New()
 	f.Prompt = ""
 	f.Placeholder = "filter"
@@ -55,7 +64,7 @@ func newPicker(title string, items []pickItem, multi bool, onDone func([]pickIte
 	for i, it := range items {
 		search[i] = lower(it.label + " " + it.note + " " + it.find)
 	}
-	p := &picker{title: title, items: items, multi: multi, filter: f, was: was, search: search, onDone: onDone}
+	p := &picker{about: rowKey(about), title: title, items: items, multi: multi, filter: f, was: was, search: search, onDone: onDone}
 	p.size()
 	return p
 }
@@ -112,6 +121,55 @@ func (p *picker) keys(changed bool) string {
 		return "tab: toggle  enter: apply  ↓/↑: move  esc: cancel"
 	}
 	return "tab: toggle  ↓/↑: move  esc: cancel"
+}
+
+// id: what an item stands for, to find it again in a list read since
+func (it pickItem) id() string { return cmp.Or(it.value, it.label) }
+
+// refillOn: the picker open, opened on the list kind/team as it was
+// (kept, partial), opened again (reopen) once it's read behind
+func (m *model) refillOn(kind, team string, reopen func(lines []string)) {
+	if m.picker != nil {
+		m.picker.list, m.picker.reopen = kind+"/"+team, reopen
+	}
+}
+
+// refill: the picker open on list, opened again on its lines read since,
+// as it was: what's checked, unchecked meanwhile, what's typed, the item
+// under the cursor (its size: the new list's, see size)
+func (m *model) refill(list string, lines []string) {
+	old := m.picker
+	if old == nil || old.list != list || old.reopen == nil {
+		return
+	}
+	old.reopen(lines)
+	p := m.picker
+	if p == nil || p == old {
+		m.picker = old
+		return
+	}
+	p.list, p.reopen = old.list, old.reopen
+	toggled := map[string]bool{}
+	for i, it := range old.items {
+		if it.checked != old.was[i] {
+			toggled[it.id()] = it.checked
+		}
+	}
+	for i := range p.items {
+		if checked, ok := toggled[p.items[i].id()]; ok {
+			p.items[i].checked = checked
+		}
+	}
+	p.filter.SetValue(old.filter.Value())
+	p.filter.CursorEnd()
+	if shown := old.shown(); old.sel < len(shown) {
+		at := old.items[shown[old.sel]].id()
+		for k, i := range p.shown() {
+			if p.items[i].id() == at {
+				p.sel = k
+			}
+		}
+	}
 }
 
 // changed: some item checked, or unchecked, since the picker opened

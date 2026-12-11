@@ -120,7 +120,7 @@ func TestPRAnswers(t *testing.T) {
 func TestPickerCuts(t *testing.T) {
 	m, _ := demoModel(t)
 	long := "app/javascript/" + strings.Repeat("modules/", 20) + "useThing.spec.tsx:72, bob: why?"
-	m.picker = newPicker("x: reply to", []pickItem{{label: long, value: "0", note: "1h ago"}, {label: "short", value: "1"}}, false, nil)
+	m.picker = newPicker(nil, "x: reply to", []pickItem{{label: long, value: "0", note: "1h ago"}, {label: "short", value: "1"}}, false, nil)
 	view := ansi.Strip(m.viewPicker(120))
 	if !strings.Contains(view, gCursor+" app/javascript/") || !strings.Contains(view, "…  1h ago") {
 		t.Errorf("not cut on its line:\n%s", view)

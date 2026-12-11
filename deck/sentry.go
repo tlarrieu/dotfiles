@@ -62,7 +62,7 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 	if me != nil {
 		ids["me"] = me.id
 	}
-	m.picker = newPicker(bold.Render(r.Issue.Short)+": assign it to", items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, bold.Render(r.Issue.Short)+": assign it to", items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "assigned" {
 			return nil // (as it is)
@@ -124,7 +124,7 @@ func (m *model) setIssueStatus(r *board.Row) tea.Cmd {
 		items = append(items, pickItem{label: st.label, glyph: st.glyph})
 		byLabel[st.label] = st
 	}
-	m.picker = newPicker(bold.Render(r.Issue.Short)+": its status", items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, bold.Render(r.Issue.Short)+": its status", items, false, func(chosen []pickItem) tea.Cmd {
 		st := byLabel[chosen[0].label]
 		return m.saveIssue(r, st.done, st.fields, func(r *board.Row) { r.Faded = true })
 	})

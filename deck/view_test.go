@@ -7,6 +7,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+
+	"deck/board"
 )
 
 // The rule parts the details from the list: full screen, no list, no rule,
@@ -121,5 +123,84 @@ func TestPromptStaysPut(t *testing.T) {
 	typed(m, "x hello")
 	if got := lipgloss.Height(m.viewAsk(m.width, m.listHeight())); got != h {
 		t.Errorf("no skill listed: %d lines, opened %d", got, h)
+	}
+}
+
+// A picker opened on a partial list (mine alone), the full one read
+// behind: on it in place, what's checked, unchecked and typed kept
+func TestPickerRefilled(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	r := m.selected()
+	mine := []string{"team\tinvoicing\tInvoicing\tmine", "user\tbob\tBob\tteammate\t-"}
+	m.Update(reviewersMsg{row: r, org: "acme", now: []string{"user:bob"}, lines: mine, partial: true})
+	if m.picker == nil {
+		t.Fatal("no picker")
+	}
+	press(m, "tab") // Invoicing checked
+	typed(m, "o")
+	all := append(mine, "user\tzoe\tZoé Far\t-\t-", "team\tops\tOps\t-")
+	m.Update(listMsg{kind: reviewersList, team: "acme", lines: all})
+	p := m.picker
+	if p == nil {
+		t.Fatal("closed")
+	}
+	frame := ansi.Strip(m.View())
+	if p.filter.Value() != "o" || !strings.Contains(frame, gChecked+" Invoicing") || !strings.Contains(frame, "Zoé Far") ||
+		!strings.Contains(frame, "Ops") || !strings.Contains(frame, gChecked+" Bob") {
+		t.Errorf("not refilled as it was (typed %q):\n%s", p.filter.Value(), frame)
+	}
+}
+
+// A narrow pane: its tabs on a line, those past it dropped (the active
+// one kept), each clickable where it shows
+func TestTabsFitNarrowPane(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
+	pickKey(t, m, "pr:acme/api#4127")
+	m.setTab(tabDescription)
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	if !strings.Contains(lines[2], "Description") || strings.Contains(lines[3], "Discussion") || strings.Contains(lines[3], "Checks") {
+		t.Errorf("the tabs not on a line, the active one kept:\n%s", strings.Join(lines[:5], "\n"))
+	}
+	for _, s := range m.tabSpots {
+		if s.end > m.width-1-m.detailInset() {
+			t.Errorf("a tab past the pane: %+v", s)
+		}
+	}
+}
+
+// A confirmation, a picker about a row gone on a reload (merged, closed):
+// closed, so told, y not acting on it; a prompt stays (what's typed kept)
+func TestDialogsGoWithTheirRow(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["queue_concerns"] = "Its CI fails"
+	pickKey(t, m, "pr:acme/api#4127")
+	press(m, "m")
+	if m.confirm == nil {
+		t.Fatal("no confirmation")
+	}
+	without := func(key string) []*board.Row {
+		var rows []*board.Row
+		for _, r := range m.rows {
+			if r.Key != key && (r.Parent == nil || r.Parent.Key != key) {
+				rows = append(rows, r)
+			}
+		}
+		return rows
+	}
+	all := m.rows
+	m.Update(boardMsg{rows: without("pr:acme/api#4127")})
+	n := len(s.called)
+	press(m, "y")
+	if m.confirm != nil || !strings.Contains(m.note, "gone meanwhile") || len(s.called) != n {
+		t.Errorf("the confirmation kept, or acted on: %v %q %q", m.confirm != nil, m.note, s.called[n:])
+	}
+	m.Update(boardMsg{rows: all})
+	m.openText("A comment on #4127", "", nil) // (a prompt, whatever its row)
+	typed(m, "half typed")
+	m.Update(boardMsg{rows: without("pr:acme/api#4127")})
+	if m.ask == nil || m.ask.input.Value() != "half typed" {
+		t.Errorf("the prompt closed with its row")
 	}
 }

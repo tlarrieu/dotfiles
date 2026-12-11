@@ -28,7 +28,7 @@ func (m *model) pinSpaces() tea.Cmd {
 		}
 		items = append(items, pickItem{label: s.Name, value: s.Name, glyph: dim.Render(glyph + " "), checked: s.Pinned})
 	}
-	m.picker = newPicker(bold.Render("Pin")+": what you focus on", items, true, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(nil, bold.Render("Pin")+": what you focus on", items, true, func(chosen []pickItem) tea.Cmd {
 		picked := map[string]bool{}
 		for _, it := range chosen {
 			picked[strings.ToLower(it.value)] = true

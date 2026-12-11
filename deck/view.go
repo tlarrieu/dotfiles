@@ -220,8 +220,22 @@ func banded(s string) string { return bandCap.Render(gCapLeft) + s + bandCap.Ren
 type tabSpot struct{ x, end, tab int }
 
 // tabBar: the pills, as paneBody lays them (two cells apart), their spots
-// noted (tabs: the tab each stands for)
-func (m *model) tabBar(pills []string, tabs []int) []string {
+// noted (tabs: the tab each stands for); too many for width, the last
+// ones dropped, the active one's kept (on, see shownTab): on a line, each
+// shown where a click finds it
+func (m *model) tabBar(pills []string, tabs []int, on, width int) []string {
+	total := func() int {
+		n := 0
+		for _, p := range pills {
+			n += w(p) + 2
+		}
+		return n - 2
+	}
+	for i := len(pills) - 1; i >= 0 && len(pills) > 1 && total() > width; i-- {
+		if tabs[i] != on {
+			pills, tabs = slices.Delete(pills, i, i+1), slices.Delete(tabs, i, i+1)
+		}
+	}
 	m.tabSpots = m.tabSpots[:0]
 	x := 0
 	for i, p := range pills {
@@ -1207,7 +1221,7 @@ func (m *model) viewDetail(width int) string {
 		tabs = append(tabs, tabPill(name+count, i == tab))
 		ids = append(ids, i)
 	}
-	tabs = m.tabBar(tabs, ids)
+	tabs = m.tabBar(tabs, ids, tab, inner)
 
 	var content []string
 	switch {

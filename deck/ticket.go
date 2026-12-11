@@ -156,7 +156,11 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	for _, t := range tabs {
 		pills, ids = append(pills, tabPill(t.name, shown != tabAgent && t.tab == on.tab)), append(ids, t.tab)
 	}
-	pills = m.tabBar(pills, ids)
+	active := on.tab
+	if shown == tabAgent {
+		active = tabAgent
+	}
+	pills = m.tabBar(pills, ids, active, width)
 	if shown == tabAgent {
 		return m.paneBody(pills, m.agentContent(r, width), true, width, height)
 	}

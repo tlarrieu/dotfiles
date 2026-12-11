@@ -70,6 +70,10 @@ func (m *model) gotReviewers(msg reviewersMsg) tea.Cmd {
 	m.release(syncKey(msg.row))
 	if !m.dialogOpen(msg.row.Label() + "'s reviewers") {
 		m.openReviewers(msg.row, msg.lines, msg.now)
+		if msg.partial || msg.stale {
+			row, now := msg.row, msg.now
+			m.refillOn(reviewersList, msg.org, func(lines []string) { m.openReviewers(row, lines, now) })
+		}
 	}
 	if msg.partial || msg.stale {
 		return m.readBehind(reviewersList, msg.org)
@@ -147,7 +151,7 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 		}
 	}
 	number := strconv.Itoa(r.Number)
-	m.picker = newPicker(bold.Render("#"+number)+": review requested from", items, true, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, bold.Render("#"+number)+": review requested from", items, true, func(chosen []pickItem) tea.Cmd {
 		var to, names, added, removed []string
 		for _, it := range chosen {
 			to, names = append(to, it.value), append(names, it.label)

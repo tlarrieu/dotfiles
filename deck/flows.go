@@ -27,6 +27,7 @@ import (
 
 // A confirmation: y confirms, n (esc, q) cancels; Enter does nothing
 type confirm struct {
+	about string // the row it's about (its syncKey): closed once it's gone (see dropStale)
 	title string
 	lines []string
 	said  []said // drawn in cards under them (see saidLines)
@@ -163,8 +164,11 @@ func (m *model) merge(r *board.Row) tea.Cmd {
 	case r.Merge.Queue == "out":
 		g := r.Merge
 		return m.workOn(r, func() tea.Msg {
-			out, _ := m.sh("queue_concerns", cmp.Or(g.CI, "-"), cmp.Or(g.Review, "-"), cmp.Or(g.State, "-"), itoa(g.Threads),
+			out, err := m.sh("queue_concerns", cmp.Or(g.CI, "-"), cmp.Or(g.Review, "-"), cmp.Or(g.State, "-"), itoa(g.Threads),
 				itoa(g.Comments), r.Repo, itoa(r.Number), cmp.Or(g.Teams, "-"))
+			if err != nil { // (what's in its way unknown: not queued blind)
+				return doneMsg{note: fmt.Sprintf("%s#%d: not added to the merge queue, its checks before it failed: %v", r.Repo, r.Number, err), failed: true}
+			}
 			var concerns []string
 			for _, l := range strings.Split(out, "\n") {
 				if strings.TrimSpace(l) != "" {
@@ -216,7 +220,7 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 		}
 		lines = append(lines, l)
 	}
-	m.confirm = &confirm{title: fmt.Sprintf("%s#%d", r.Repo, r.Number), lines: lines, said: comments,
+	m.confirm = &confirm{about: syncKey(r), title: fmt.Sprintf("%s#%d", r.Repo, r.Number), lines: lines, said: comments,
 		yes: "Add to the merge queue anyway", onYes: func() tea.Cmd { return m.toggleQueue(r, "out") }}
 	return nil
 }
@@ -224,6 +228,30 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 // dialogOpen: a dialog open already (a confirmation, a prompt, a picker),
 // one answered late (a list read, a check) not to replace it: told (what,
 // ready), dropped, its key to press again
+// rowKey: r's syncKey, "" for none
+func rowKey(r *board.Row) string {
+	if r == nil {
+		return ""
+	}
+	return syncKey(r)
+}
+
+// dropStale: a confirmation, a picker about a row no longer listed (merged,
+// closed, gone since it opened) closed, so so: y, enter would act on what
+// it was. A prompt stays (what's typed in it: not lost)
+func (m *model) dropStale() {
+	listed := map[string]bool{}
+	for _, r := range m.rows {
+		listed[syncKey(r)] = true
+	}
+	gone := m.confirm != nil && m.confirm.about != "" && !listed[m.confirm.about] ||
+		m.picker != nil && m.picker.about != "" && !listed[m.picker.about]
+	if gone {
+		m.confirm, m.picker = nil, nil
+		m.warn("Its row gone meanwhile (merged, closed): the dialog closed, nothing done")
+	}
+}
+
 func (m *model) dialogOpen(what string) bool {
 	if m.confirm == nil && m.ask == nil && m.picker == nil {
 		return false
@@ -256,7 +284,7 @@ func (m *model) stop(r *board.Row) tea.Cmd {
 	case "attention":
 		lines = append([]string{"It's waiting on you."}, lines...)
 	}
-	m.confirm = &confirm{title: "Close the agent on " + name, lines: lines, yes: "Close it", onYes: func() tea.Cmd {
+	m.confirm = &confirm{about: syncKey(r), title: "Close the agent on " + name, lines: lines, yes: "Close it", onYes: func() tea.Cmd {
 		return m.workOn(r, func() tea.Msg {
 			if _, err := m.sh("agent_stop", session); err != nil {
 				return doneMsg{note: "The agent on " + name + " is gone already", failed: true}
@@ -292,7 +320,10 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 		p := promptPlan{row: r, session: r.Session}
 		// Checked out: there; else the agent on it, wherever it works
 		if p.session == "" && task != "" && r.At == "" {
-			p.session, _ = sh("pr_agent", pr)
+			var err error
+			if p.session, err = sh("pr_agent", pr); err != nil { // (the agents unknown: not one more on it blind)
+				return doneMsg{note: pr + ": its agent unknown, the agents not listed: " + err.Error(), failed: true}
+			}
 		}
 		switch {
 		case p.session != "":
@@ -441,7 +472,10 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 		dir: dir, skills: m.skillsIn[dir]}
 	a, sh := m.ask, m.sh
 	return tea.Batch(m.ask.input.Focus(), func() tea.Msg {
-		out, _ := sh("harness_do", harness(), "skills", dir)
+		out, err := sh("harness_do", harness(), "skills", dir)
+		if err != nil {
+			return askMsg{a, doneMsg{note: "Its skills not listed: " + err.Error(), failed: true}}
+		}
 		var skills []skill
 		for _, l := range strings.Split(out, "\n") {
 			if name, desc, ok := strings.Cut(l, "\t"); ok && name != "" {

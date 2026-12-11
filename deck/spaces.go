@@ -68,7 +68,7 @@ func (m *model) openStates(r *board.Row, lines []string) {
 		}
 		items = append(items, it)
 	}
-	m.picker = newPicker(bold.Render(r.Ticket.ID)+": its status", items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, bold.Render(r.Ticket.ID)+": its status", items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "now" {
 			return nil // (as it is)
@@ -103,7 +103,7 @@ func (m *model) setPriority(r *board.Row) tea.Cmd {
 		}
 		items = append(items, it)
 	}
-	m.picker = newPicker(bold.Render(r.Ticket.ID)+": its priority", items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, bold.Render(r.Ticket.ID)+": its priority", items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "now" {
 			return nil // (as it is)
@@ -173,7 +173,7 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 	for _, o := range others {
 		items = append(items, assigned(pickItem{label: o.name, value: o.id, glyph: person}))
 	}
-	m.picker = newPicker(bold.Render(r.Ticket.ID)+": assign it to", items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, bold.Render(r.Ticket.ID)+": assign it to", items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "assigned" {
 			return nil // (as it is)
@@ -290,6 +290,7 @@ func (m *model) withList(r *board.Row, kind, what string, open func(*board.Row, 
 		if fresh {
 			return nil
 		}
+		m.refillOn(kind, team, func(lines []string) { open(r, lines) })
 		return m.readBehind(kind, team)
 	}
 	return m.workOn(r, func() tea.Msg {
@@ -388,6 +389,9 @@ func (m *model) gotList(msg listMsg) tea.Cmd {
 		return nil
 	}
 	m.keepList(msg.kind, msg.team, teamList{msg.lines, time.Now()}, true)
+	if msg.row == nil { // (read behind: the picker open on it, if any, on it now)
+		m.refill(msg.kind+"/"+msg.team, msg.lines)
+	}
 	if msg.row != nil {
 		m.release(syncKey(msg.row)) // read (see withList), kept: its key opens it at once
 		if !m.dialogOpen(msg.row.Label() + "'s " + msg.kind) {
@@ -420,7 +424,7 @@ func (m *model) openLabels(r *board.Row, labels []string) {
 			items = append(items, pickItem{label: l, value: l, checked: true})
 		}
 	}
-	m.picker = newPicker(bold.Render(r.Ticket.ID)+": its labels", items, true, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, bold.Render(r.Ticket.ID)+": its labels", items, true, func(chosen []pickItem) tea.Cmd {
 		now := map[string]bool{}
 		var keep, add, remove []string
 		for _, it := range chosen {
@@ -495,7 +499,7 @@ func (m *model) moveTicket(r *board.Row) tea.Cmd {
 	if r.Ticket.Project != "" {
 		title = bold.Render(r.Ticket.ID) + ": move it from " + bold.Render(r.Ticket.Project) + " to"
 	}
-	m.picker = newPicker(title, items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, title, items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		var project any // none: null
 		if to.value != "" {

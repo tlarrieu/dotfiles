@@ -296,6 +296,15 @@ func TestMergeQueue(t *testing.T) {
 	}
 	delete(s.shown, "https://github.com/acme/api/pull/4133")
 
+	// Its checks failing: not queued blind, said, in red
+	s.replies["queue_concerns"] = "!timed out"
+	pick(t, m, "#4127")
+	n := len(s.called)
+	press(m, "m")
+	if !m.noteFailed || !strings.Contains(m.note, "timed out") || m.confirm != nil || strings.Contains(strings.Join(s.called[n:], "|"), "toggle_queue") {
+		t.Fatalf("its checks failing: queued, or not told: %q %q", m.note, s.called[n:])
+	}
+
 	// GitHub refuses: said, in red
 	s.replies["queue_concerns"] = ""
 	s.replies["toggle_queue"] = "!not mergeable"
