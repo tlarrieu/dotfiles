@@ -768,7 +768,9 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if r.Author != "" && titleW-w(pin)-w(r.Author)-3 >= 8 {
 		by = " " + paint(dim, "("+r.Author+")")
 	}
-	line := left + pad(pin+paint(ts, cut(title, titleW-w(pin)-w(by)))+by, titleW) + right
+	room := titleW - w(pin) - w(by)
+	title = slide(title, m.filterWords(), room) // (what the filter matched in sight, past the cut)
+	line := left + pad(pin+paint(ts, cut(title, room))+by, titleW) + right
 	if selected {
 		line = shade(line, width, cursorRow)
 	}
@@ -1107,13 +1109,13 @@ func (m *model) viewList(width int) string {
 			}
 			blockTop = -1
 			m.rowLines = append(m.rowLines, len(lines))
-			drawn[len(lines)] = func() string { return m.row(r, c, width, i == m.cursor) }
+			drawn[len(lines)] = func() string { return m.lit(m.row(r, c, width, i == m.cursor), i == m.cursor) }
 			lines = append(lines, "")
 			rowOf[len(lines)-1] = i
 			if m.mode == agentsMode { // what its agent's on, under it
 				rels := m.related(r)
 				for k, rel := range rels {
-					drawn[len(lines)] = func() string { return m.relatedLine(rel, k == len(rels)-1, c, width) }
+					drawn[len(lines)] = func() string { return m.lit(m.relatedLine(rel, k == len(rels)-1, c, width), false) }
 					lines = append(lines, "")
 					rowOf[len(lines)-1] = i
 				}

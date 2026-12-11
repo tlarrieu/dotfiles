@@ -24,7 +24,7 @@ import (
 // none without a theme (its mark tells it, see row). A card's border (a
 // ticket's facts, see ticketTab): a tenth of the foreground into the
 // background, dimmed without a theme
-var band, bandCap, prompt, cursorRow, cardLine lipgloss.Style
+var band, bandCap, prompt, cursorRow, cardLine, match lipgloss.Style
 
 // themeDir: where coloriage writes deck's theme, and links the current one
 func themeDir() string {
@@ -39,11 +39,11 @@ func themeDir() string {
 // palette: the styles the theme's colors make (see loadPalette); a
 // message too, for the program to apply (see watchPalette)
 type palette struct {
-	accent, band, bandCap, prompt, cursorRow, cardLine lipgloss.Style
+	accent, band, bandCap, prompt, cursorRow, cardLine, match lipgloss.Style
 }
 
 func loadPalette() palette {
-	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim}
+	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle()}
 	var theme struct{ Accent, Band, Prompt, Bg, Fg string }
 	data, err := os.ReadFile(filepath.Join(themeDir(), "theme.json"))
 	if err != nil || json.Unmarshal(data, &theme) != nil || theme.Accent == "" {
@@ -54,6 +54,7 @@ func loadPalette() palette {
 	// The band's title in the accent
 	p.band = lipgloss.NewStyle().Background(soft).Foreground(lipgloss.Color(theme.Accent))
 	p.bandCap = lipgloss.NewStyle().Foreground(soft)
+	p.match = lipgloss.NewStyle().Background(soft) // (what the filter matched, in the rows: see highlight)
 	if c := blend(cmp.Or(theme.Band, theme.Accent), theme.Bg, 0.3); c != "" {
 		p.cursorRow = lipgloss.NewStyle().Background(lipgloss.Color(c))
 	}
@@ -84,7 +85,7 @@ func blend(a, b string, f float64) string {
 
 // apply: on the program's goroutine only (Update), as View reads them
 func (p palette) apply() {
-	accent, band, bandCap, prompt, cursorRow, cardLine = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine
+	accent, band, bandCap, prompt, cursorRow, cardLine, match = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match
 }
 
 func init() { loadPalette().apply() }
