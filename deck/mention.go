@@ -286,7 +286,7 @@ func (a *ask) mention(p person) {
 }
 
 // mentionLines: the list under the input: each match's @handle, its name
-// and tier dimmed, the one picked in the accent
+// and tier dimmed, the one picked in the accent, its row shaded
 func (a *ask) mentionLines(found []person, width int) []string {
 	longest := 0
 	for _, p := range found {
@@ -302,7 +302,11 @@ func (a *ask) mentionLines(found []person, width int) []string {
 		if note := tierNotes[p.tier]; note != "" {
 			about = strings.TrimPrefix(about+" · "+note, " · ")
 		}
-		out = append(out, mark+handle+"  "+dim.Render(cut(about, max(width-longest-4, 1))))
+		line := mark + handle + "  " + dim.Render(cut(about, max(width-longest-4, 1)))
+		if i == a.mentionSel { // (shaded, as the list's)
+			line = shade(line, width, cursorRow)
+		}
+		out = append(out, line)
 	}
 	return out
 }

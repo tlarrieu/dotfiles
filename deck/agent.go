@@ -181,7 +181,7 @@ func unspawnedTab(why string, width int) []string {
 		why = string(unicode.ToUpper(r)) + why[n:] // agent-pr's, mid-sentence: "could not fetch…"
 	}
 	out = append(out, wrap(why, width, red)...)
-	return append(out, "", dim.Render("x: dismiss  ·  f: try again"))
+	return append(out, "", dim.Render("x: dismiss  f: try again"))
 }
 
 // agentTab: the lines the Agent tab shows, oldest first

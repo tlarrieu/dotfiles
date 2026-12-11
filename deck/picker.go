@@ -80,7 +80,7 @@ const pickerRows = 10
 // body's height, the most lines its items take (headers, the lines under
 // them told): fixed, it stays as it opened as it filters
 func (p *picker) size() {
-	n := max(w(p.title), w("› type to filter"), w("  Nothing matches"), w(p.keys(true)))
+	n := max(w(p.title), w("❯ type to filter"), w("  Nothing matches"), w(p.keys(true)))
 	var groups []string
 	rare := 0
 	for _, it := range p.items {
@@ -276,8 +276,8 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 
 // viewPicker: its title, the filter, then the items in sight (10, the
 // cursor's among them), under their group's header, each checked or not in
-// a multi picker (its box the only mark: the cursor's row shaded, as the
-// list's), then its keys. As wide as its widest (see size), as high as it
+// a multi picker (its box in the cursor's glyph's stead), the cursor's
+// row shaded as the list's, then its keys. As wide as its widest (see size), as high as it
 // opened: centered, it stays put as it filters
 func (m *model) viewPicker(width int) string {
 	p := m.picker
@@ -289,7 +289,7 @@ func (m *model) viewPicker(width int) string {
 	if value == "" {
 		value = dim.Render("type to filter")
 	}
-	lines := []string{cut(p.title, inner), "", accent.Render("› ") + value, ""}
+	lines := []string{cut(p.title, inner), "", accent.Render("❯ ") + value, ""}
 	top := len(lines)
 	shown := p.shown()
 	if len(shown) == 0 {
@@ -330,7 +330,7 @@ func (m *model) viewPicker(width int) string {
 			label = accent.Render(label)
 		}
 		line := head + label + note
-		if k == p.sel && p.multi {
+		if k == p.sel { // (shaded, as the list's)
 			line = shade(line, inner, cursorRow)
 		}
 		lines = append(lines, line)

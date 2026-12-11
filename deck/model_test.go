@@ -1333,7 +1333,7 @@ func TestRequestReviews(t *testing.T) {
 			shown = append(shown, l)
 		}
 	}
-	want := []string{"#4127: review requested from", "› type to filter",
+	want := []string{"#4127: review requested from", "❯ type to filter",
 		"Teams", gUnchecked + " Invoicing", gUnchecked + " Billing - Back-End only",
 		"People", gChecked + " Bob", gChecked + " out", "Bots", gUnchecked + " robo",
 		"type to find 3 others", "tab: toggle  ↓/↑: move  esc: cancel"}

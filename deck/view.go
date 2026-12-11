@@ -411,7 +411,7 @@ var keyGroups = []struct {
 	keys   [][2]string
 	breaks bool
 }{
-	{"General", [][2]string{{"I", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back"}, {"q/à", "quit"}}, false},
+	{"General", [][2]string{{"I", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back, clear the filter"}, {"q/à", "quit"}}, false},
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
 		{"þ/ß", "next, previous needing you"}, {"Þ/ẞ", "next, previous section"},
 		{"é", "filter the rows"}}, false},
@@ -421,8 +421,8 @@ var keyGroups = []struct {
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
-		{"f", "agent: fix, review, investigate"}, {"i", "prompt an agent"},
-		{"x", "close its agent"}}, true},
+		{"f", "agent: fix, review, investigate, start"}, {"i", "prompt an agent"},
+		{"x", "close its agent, dismiss a failed start"}}, true},
 	{"Linear", [][2]string{{"c", "reply"}, {"C", "new comment"}, {"s", "status"}, {"p", "priority"}, {"a", "assign"}, {"l", "labels"},
 		{"P", "project"}}, false},
 	{"Sentry", [][2]string{{"s", "resolve, archive"}, {"a", "assign"}}, false},
@@ -1113,7 +1113,7 @@ func (m *model) viewList(width int) string {
 			if cursorLine == len(lines)-1 { // (the cursor on its last row: in sight with it)
 				cursorEnd = len(lines)
 			}
-			lines = append(lines, dim.Render(fmt.Sprintf("  %d done · za to show", done)))
+			lines = append(lines, dim.Render(fmt.Sprintf("  %d done · za: show", done)))
 			rowOf[len(lines)-1] = doneLine
 		}
 	}

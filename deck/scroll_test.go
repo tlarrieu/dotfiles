@@ -372,17 +372,17 @@ func TestHideDone(t *testing.T) {
 		return n
 	}
 	view := ansi.Strip(m.viewList(140))
-	if closed == 0 || shown() != 0 || !strings.Contains(view, "done · za to show") {
+	if closed == 0 || shown() != 0 || !strings.Contains(view, "done · za: show") {
 		t.Fatalf("hidden: %d of %d shown:\n%s", shown(), closed, view)
 	}
 	press(m, "z", "a")
-	if shown() != closed || strings.Contains(ansi.Strip(m.viewList(140)), "za to show") {
+	if shown() != closed || strings.Contains(ansi.Strip(m.viewList(140)), "za: show") {
 		t.Errorf("za: %d of %d shown", shown(), closed)
 	}
 	press(m, "z", "a")
 	lines := strings.Split(ansi.Strip(m.viewList(140)), "\n")
 	for y, l := range lines {
-		if strings.Contains(l, "za to show") {
+		if strings.Contains(l, "za: show") {
 			m.Update(tea.MouseMsg{X: 4, Y: 2 + y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 			break
 		}
@@ -403,7 +403,7 @@ func TestDoneLineInSight(t *testing.T) {
 	m.viewList(140)
 	press(m, "j", "j", "j") // E-invoicing's last row, its done line under it
 	lines := strings.Split(ansi.Strip(m.viewList(140)), "\n")
-	if !strings.Contains(lines[len(lines)-1], "done · za to show") || !strings.Contains(lines[len(lines)-2], "INV-35") {
+	if !strings.Contains(lines[len(lines)-1], "done · za: show") || !strings.Contains(lines[len(lines)-2], "INV-35") {
 		t.Errorf("offset %d:\n%s", m.offset, strings.Join(lines, "\n"))
 	}
 }

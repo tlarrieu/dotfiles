@@ -773,7 +773,11 @@ func (m *model) viewAsk(width, height int) string {
 			if i == a.sel {
 				mark, name = accent.Render(gCursor+" "), accent.Render(name)
 			}
-			lines = append(lines, mark+name+"  "+dim.Render(cut(s.description, inner-longest-4)))
+			line := mark + name + "  " + dim.Render(cut(s.description, inner-longest-4))
+			if i == a.sel { // (shaded, as the list's)
+				line = shade(line, inner, cursorRow)
+			}
+			lines = append(lines, line)
 		}
 	}
 	keys := "enter: send  shift+enter: new line  ctrl+v: paste (an image too)  ↓/↑: pick a skill  tab: its arguments  esc: cancel"
@@ -788,7 +792,7 @@ func (m *model) viewAsk(width, height int) string {
 	}
 	keyRows := len(wrap(keys, inner+2, dim)) // (the longest: theirs kept)
 	if len(found) > 0 {
-		keys = "tab: mention  ctrl+n/p: move  esc: close the list"
+		keys = "tab: mention  ↓/↑: move  esc: close the list"
 	}
 	for len(lines) < under+room {
 		lines = append(lines, "")
