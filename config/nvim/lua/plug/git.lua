@@ -391,7 +391,6 @@ vim.api.nvim_create_autocmd('User', {
 
 vim.keymap.set('n', '<leader>dm', '<cmd>CodeDiff origin/master...<cr>',
   { silent = true, desc = 'code(diff) review (origin/master...)' })
-vim.keymap.set('n', '<leader>dd', '<cmd>CodeDiff HEAD<cr>', { silent = true, desc = 'code(diff) review (HEAD~)' })
 
 -- Diff against the local branch this one was forked from, guessed as the one whose merge base is the fewest commits
 -- behind HEAD (then the one with the fewest commits of its own, then the default branch). The remote default branch
@@ -416,16 +415,21 @@ local first_reflog_entry = function(git_dir, branch)
   return tonumber(line:match('^[^>]*> (%d+) ')), line:find('\tbranch: Created from', 1, true) ~= nil
 end
 
-vim.keymap.set('n', '<leader>db', function()
+-- Nothing to review: told, or, neovim started for a review alone (see CodeDiffClose below), quit with a status telling
+-- why to whoever started it (deck: see review.go): 2 nothing uncommitted, 3 on the default branch, 4 no base found
+local nothing_to_review = function(status, message)
+  if vim.g.review_only then return vim.cmd.cquit(status) end
+  vim.notify(message, vim.log.levels.WARN, { title = 'CodeDiff' })
+end
+
+local review_base = function()
   vim.system({ 'sh', '-c', base_candidates }, { text = true }, function(res)
     local lines = vim.split(res.stdout or '', '\n', { trimempty = false })
     local remote_default = lines[1] ~= '' and lines[1] or nil
     local default = remote_default and remote_default:gsub('^origin/', '')
     local current, git_dir = lines[2], lines[3]
     if current == default then
-      return vim.schedule(function()
-        vim.notify(default .. ' is the default branch, nothing to show', vim.log.levels.WARN, { title = 'CodeDiff' })
-      end)
+      return vim.schedule(function() nothing_to_review(3, default .. ' is the default branch, nothing to show') end)
     end
     -- A branch created after this one can't be its base: it was forked from it, and has diverged since
     local since = first_reflog_entry(git_dir, current)
@@ -457,14 +461,45 @@ vim.keymap.set('n', '<leader>db', function()
     end
     base = base and base.ref or remote_default
     vim.schedule(function()
-      if not base then
-        return vim.notify('Could not determine base branch', vim.log.levels.WARN, { title = 'CodeDiff' })
-      end
+      if not base then return nothing_to_review(4, 'Could not determine base branch') end
       vim.notify('Diffing against ' .. base, vim.log.levels.INFO, { title = 'CodeDiff' })
       vim.cmd('CodeDiff ' .. base .. '...')
     end)
   end)
-end, { desc = 'code(diff) review (base branch...)' })
+end
+
+local review_work = function()
+  if vim.g.review_only and vim.system({ 'git', 'status', '--porcelain' }, { text = true }):wait().stdout == '' then
+    return nothing_to_review(2, 'Nothing uncommitted')
+  end
+  vim.cmd('CodeDiff HEAD')
+end
+
+-- :Review the uncommitted work, :Review base the branch against its base (see review_base)
+vim.api.nvim_create_user_command('Review', function(opts)
+  if opts.args == 'base' then review_base() else review_work() end
+end, { nargs = '?', complete = function() return { 'base' } end, desc = 'code(diff) review' })
+
+vim.keymap.set('n', '<leader>dd', review_work, { silent = true, desc = 'code(diff) review (HEAD~)' })
+vim.keymap.set('n', '<leader>db', review_base, { desc = 'code(diff) review (base branch...)' })
+
+-- A neovim started for a review alone (deck's dd, db: nvim --cmd 'let g:review_only = 1' +Review) quits once its diff
+-- closes, unless something else was opened meanwhile (another tab, a file: in the first tab, say)
+vim.api.nvim_create_autocmd('User', {
+  pattern = 'CodeDiffClose',
+  callback = function()
+    if not vim.g.review_only then return end
+    vim.schedule(function()
+      local tabs = vim.api.nvim_list_tabpages()
+      if #tabs > 1 then return end
+      for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabs[1])) do
+        local buf = vim.api.nvim_win_get_buf(win)
+        if vim.api.nvim_buf_get_name(buf) ~= '' or vim.bo[buf].modified then return end
+      end
+      vim.cmd('qa')
+    end)
+  end,
+})
 
 ------------------------------------------------------| Gitsigns |------------------------------------------------------
 
