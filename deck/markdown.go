@@ -36,8 +36,14 @@ func markdown(s string, width int, base lipgloss.Style) []string {
 	key := mdKey{s, base.Render("x"), width} // the style, as it renders
 	lines, ok := mdCache[key]
 	if !ok {
-		if len(mdCache) >= mdCacheMax {
-			clear(mdCache)
+		if len(mdCache) >= mdCacheMax { // (half of them forgotten, at random: the others kept)
+			n := 0
+			for k := range mdCache {
+				if n++; n > mdCacheMax/2 {
+					break
+				}
+				delete(mdCache, k)
+			}
 		}
 		lines = renderMarkdown(s, width, base)
 		mdCache[key] = lines
@@ -158,19 +164,21 @@ func imageNode(node string) string {
 // imageTag: an image as HTML (<img src=… alt=…>, GitHub's editor's), as
 // markdown's; no src: as is
 func imageTag(tag string) string {
-	attr := func(name string) string {
-		if m := regexp.MustCompile(`\b` + name + `\s*=\s*"([^"]*)"`).FindStringSubmatch(tag); m != nil {
+	attr := func(re *regexp.Regexp) string {
+		if m := re.FindStringSubmatch(tag); m != nil {
 			return m[1]
 		}
 		return ""
 	}
-	if src := attr("src"); src != "" {
-		return "![" + attr("alt") + "](" + src + ")"
+	if src := attr(imageSrc); src != "" {
+		return "![" + attr(imageAlt) + "](" + src + ")"
 	}
 	return tag
 }
 
 var (
+	imageSrc    = regexp.MustCompile(`\bsrc\s*=\s*"([^"]*)"`)
+	imageAlt    = regexp.MustCompile(`\balt\s*=\s*"([^"]*)"`)
 	htmlImage   = regexp.MustCompile(`(?i)<img\b[^<>]*>`)
 	jsonImage   = regexp.MustCompile(`(?:<linear-image>)?\{"type":\s*"image",\s*"attrs":\s*\{[^{}]*\}\}(?:</linear-image>)?`)
 	htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)

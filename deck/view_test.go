@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -202,5 +203,33 @@ func TestDialogsGoWithTheirRow(t *testing.T) {
 	m.Update(boardMsg{rows: without("pr:acme/api#4127")})
 	if m.ask == nil || m.ask.input.Value() != "half typed" {
 		t.Errorf("the prompt closed with its row")
+	}
+}
+
+// The list's columns: wider at once, narrower once they've needed less
+// room a while (colsSettle); anew at another width
+func TestColumnsSettle(t *testing.T) {
+	m, _ := demoModel(t)
+	at := m.now
+	wide, narrow := columns{6, 5, 4}, columns{4, 5, 3}
+	if got := m.settled(wide, 100); got != wide {
+		t.Fatalf("first: %v", got)
+	}
+	if got := m.settled(narrow, 100); got != wide {
+		t.Errorf("narrower at once: %v", got)
+	}
+	m.now = at.Add(colsSettle - time.Second)
+	if got := m.settled(narrow, 100); got != wide {
+		t.Errorf("narrower before it settled: %v", got)
+	}
+	m.now = at.Add(colsSettle)
+	if got := m.settled(narrow, 100); got != narrow {
+		t.Errorf("not narrower once settled: %v", got)
+	}
+	if got := m.settled(wide, 100); got != wide {
+		t.Errorf("not wider at once: %v", got)
+	}
+	if got := m.settled(narrow, 120); got != narrow {
+		t.Errorf("another width: %v", got)
 	}
 }

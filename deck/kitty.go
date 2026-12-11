@@ -54,7 +54,14 @@ var pics struct {
 	byURL  map[string]*pic
 	wanted map[string]string // the images to fetch: their links, signed
 	nextID int
+	// wake: tells deck images are wanted (a frame asks for them, see
+	// picLines: no message to answer with), so it fetches them at once,
+	// not on the clock's next tick (nil: the tick does)
+	wake func()
 }
+
+// picsWantedMsg: images asked for by a frame, to fetch (see pics.wake)
+type picsWantedMsg struct{}
 
 // picRows: an image's height at most, in rows
 const picRows = 24
@@ -94,6 +101,9 @@ func picLines(url string, width int) []string {
 	}
 	p := pics.byURL[picKey(url)]
 	if p == nil || p.err && p.tried != "" && p.tried != url {
+		if len(pics.wanted) == 0 && pics.wake != nil {
+			go pics.wake() // (off the frame: its program waits on it)
+		}
 		pics.wanted[picKey(url)] = url
 		return nil
 	}

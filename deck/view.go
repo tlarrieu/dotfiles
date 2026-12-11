@@ -503,6 +503,44 @@ func gappedRows(rows []string) []string {
 // title (CI and review, or the project), the time
 type columns struct{ ind, lead, time int }
 
+// colsSettle: how long the list's columns stay as wide as they were, the
+// rows needing less room (see settled)
+const colsSettle = 30 * time.Second
+
+// settled: the columns c measured, as wide as they were at least for a
+// while (a reload, a clock's tick dropping a row's widest indicator, its
+// time: every row shifting back and forth, else); wider at once, as wide
+// as they were until colsSettle passed narrower. Anew in another view,
+// another width
+func (m *model) settled(c columns, width int) columns {
+	k := &m.cols
+	if k.mode != m.mode || k.width != width {
+		*k = colsKept{c: c, mode: m.mode, width: width}
+		return c
+	}
+	wide := columns{max(c.ind, k.c.ind), max(c.lead, k.c.lead), max(c.time, k.c.time)}
+	switch {
+	case wide == c: // (as wide as it needs: no room to give back)
+		k.c, k.narrower = c, time.Time{}
+	case k.narrower.IsZero():
+		k.c, k.narrower = wide, m.now
+	case m.now.Sub(k.narrower) >= colsSettle:
+		k.c, k.narrower = c, time.Time{}
+	default:
+		k.c = wide
+	}
+	return k.c
+}
+
+// colsKept: the list's columns as drawn last (see settled): in view mode,
+// width wide, narrower ones measured since (zero: none)
+type colsKept struct {
+	c        columns
+	mode     mode
+	width    int
+	narrower time.Time
+}
+
 func (m *model) measure() columns {
 	var c columns
 	for _, r := range m.visible {
@@ -994,7 +1032,7 @@ func closedTicket(r *board.Row) bool { return r.Ticket != nil && r.Ticket.Closed
 
 func (m *model) viewList(width int) string {
 	h := m.listHeight()
-	c := m.measure()
+	c := m.settled(m.measure(), width)
 	var lines []string
 	cursorLine := 0
 	// The cursor's row's top: its section's header's first line, the row
@@ -1004,6 +1042,9 @@ func (m *model) viewList(width int) string {
 	m.rowLines = m.rowLines[:0]
 	var headers []int      // the lines the sections' headers are on
 	rowOf := map[int]int{} // the row each line of a row's is of (see clicked)
+	// The rows' lines, drawn once in sight alone (a row's: the frame's
+	// most work, some hundreds listed, a few dozen shown)
+	drawn := map[int]func() string{}
 	// The sections holding rows (empty ones hidden): their header across
 	// the list, then their rows (the visible ones come grouped, see
 	// refilter). With none at all: why
@@ -1053,12 +1094,14 @@ func (m *model) viewList(width int) string {
 			}
 			blockTop = -1
 			m.rowLines = append(m.rowLines, len(lines))
-			lines = append(lines, m.row(r, c, width, i == m.cursor))
+			drawn[len(lines)] = func() string { return m.row(r, c, width, i == m.cursor) }
+			lines = append(lines, "")
 			rowOf[len(lines)-1] = i
 			if m.mode == agentsMode { // what its agent's on, under it
 				rels := m.related(r)
 				for k, rel := range rels {
-					lines = append(lines, m.relatedLine(rel, k == len(rels)-1, c, width))
+					drawn[len(lines)] = func() string { return m.relatedLine(rel, k == len(rels)-1, c, width) }
+					lines = append(lines, "")
 					rowOf[len(lines)-1] = i
 				}
 				if i == m.cursor {
@@ -1110,6 +1153,11 @@ func (m *model) viewList(width int) string {
 		stuck = lines[sticky]
 	}
 	lines = lines[m.offset:min(m.offset+h, len(lines))]
+	for i := range lines {
+		if draw := drawn[m.offset+i]; draw != nil {
+			lines[i] = draw()
+		}
+	}
 	if sticky >= 0 {
 		lines[0] = stuck
 	}

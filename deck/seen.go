@@ -134,12 +134,18 @@ func loadSeen(file string) map[string]seenMark {
 	return out
 }
 
-// saveSeen: the marks kept (but those seenKeep old), when they're kept
-// (m.seenFile: "" in tests, a snapshot)
-func (m *model) saveSeen() {
-	if m.seenFile == "" {
+// saveSeen: the marks to keep, on the clock's next tick (see flushSeen): a
+// row looked at on each move of the cursor, their file written over each
+// time else
+func (m *model) saveSeen() { m.seenDirty = true }
+
+// flushSeen: the marks kept (but those seenKeep old), when they're kept
+// (m.seenFile: "" in tests, a snapshot), changed since they last were
+func (m *model) flushSeen() {
+	if !m.seenDirty || m.seenFile == "" {
 		return
 	}
+	m.seenDirty = false
 	var lines []string
 	for k, e := range m.seen {
 		if m.now.Sub(e.at) < seenKeep {

@@ -50,12 +50,17 @@ func TestSeen(t *testing.T) {
 	}
 }
 
-// The marks kept across runs, those seenKeep old dropped
+// The marks kept across runs, those seenKeep old dropped; written on the
+// clock's tick, not as they change
 func TestSeenKept(t *testing.T) {
 	m, _ := demoModel(t)
 	m.seenFile = filepath.Join(t.TempDir(), "deck", "seen")
 	m.seen = map[string]seenMark{"pr:a#1": {m.now.Truncate(time.Second), "1/2"}, "pr:old#1": {m.now.Add(-seenKeep - time.Hour), "0/0"}}
 	m.saveSeen()
+	if len(loadSeen(m.seenFile)) != 0 {
+		t.Error("written as they changed")
+	}
+	m.Update(clockMsg(m.now))
 	got := loadSeen(m.seenFile)
 	if len(got) != 1 || got["pr:a#1"] != m.seen["pr:a#1"] {
 		t.Errorf("%v", got)

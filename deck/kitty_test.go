@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -250,4 +251,27 @@ func TestClickLink(t *testing.T) {
 		}
 	}
 	t.Errorf("no link noted: %+v", m.picSpots)
+}
+
+// An image a frame asks for: deck woken at once to fetch it (not on the
+// clock's next tick), once for those asked together
+func TestPicsWake(t *testing.T) {
+	picsOn(t)
+	woke := make(chan struct{}, 4)
+	pics.wake = func() { woke <- struct{}{} }
+	picLines("https://example.com/a.png", 40)
+	picLines("https://example.com/b.png", 40)
+	select {
+	case <-woke:
+	case <-time.After(time.Second):
+		t.Fatal("not woken")
+	}
+	select {
+	case <-woke:
+		t.Error("woken twice")
+	case <-time.After(50 * time.Millisecond):
+	}
+	if len(pics.wanted) != 2 || fetchPics() == nil {
+		t.Errorf("not wanted: %v", pics.wanted)
+	}
 }

@@ -288,8 +288,14 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 			kept = append(kept, [2]int{start, len(out)})
 		}
 	}
+	bright := make([]bool, len(out)) // (the ranges kept, marked: a line's looked up at once)
+	for _, r := range kept {
+		for j := r[0]; j < r[1]; j++ {
+			bright[j] = true
+		}
+	}
 	for j := range out {
-		if out[j] != "" && !slices.ContainsFunc(kept, func(r [2]int) bool { return r[0] <= j && j < r[1] }) {
+		if out[j] != "" && !bright[j] {
 			out[j] = faint(out[j])
 		}
 	}

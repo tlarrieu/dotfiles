@@ -49,6 +49,7 @@ type model struct {
 	showDone       bool                // closed tickets shown (h), else hidden
 	seen           map[string]seenMark // when I last looked at each row (see seen.go)
 	seenFile       string              // where they're kept ("": not kept)
+	seenDirty      bool                // changed since they were (see flushSeen)
 	looking        string              // the row I look at, its key (see look)
 	lookSince      time.Time           // when I looked at it before (zero: never)
 	hiddenDone     map[string]int      // the closed tickets hidden, by section (see refilter)
@@ -98,6 +99,7 @@ type model struct {
 	// as told last (a prompt opened there again: listed at once, asked
 	// again behind)
 	skillsIn map[string][]skill
+	cols     colsKept // the list's columns, as wide as they were a while (see settled)
 	// gen: bumped by each message but the clock's, the spinner's; the tab
 	// shown, its lines as built last (see tabLines)
 	gen      int
@@ -826,7 +828,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case clockMsg:
 		m.now = time.Time(msg)
+		m.flushSeen()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.spinIfBusy(), fetchPics())
+	case picsWantedMsg:
+		return m, fetchPics()
 	case picMsg:
 		gotPic(msg)
 	case transcriptMsg:

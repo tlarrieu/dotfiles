@@ -97,6 +97,7 @@ func main() {
 	m.prefetch = !*demo
 	startPics() // (in kitty: images shown)
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(&cursorOutput{File: os.Stdout}))
+	pics.wake = func() { p.Send(picsWantedMsg{}) }
 	go watchPalette(p)
 	if !*demo {
 		// local-work's cache lags: refreshed behind us, for the next look
@@ -104,7 +105,9 @@ func main() {
 		go watchBoard(p, loader)
 		go watchSettings(p)
 	}
-	if _, err := p.Run(); err != nil {
+	_, err := p.Run()
+	m.flushSeen() // (those of the last second: kept too)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
