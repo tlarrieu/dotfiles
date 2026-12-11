@@ -42,6 +42,19 @@ M.resize_and_center = function(client)
   client:geometry({ x = x, y = y, width = width, height = height })
 end
 
+-- Most of the screen's work area (all of it but the panel), a margin left around it: a floating window, large
+M.resize_large_and_center = function(client)
+  local area = client.screen.workarea
+  local factor = 0.90
+  local width, height = area.width * factor, area.height * factor
+  client:geometry({
+    x = area.x + (area.width - width) / 2,
+    y = area.y + (area.height - height) / 2,
+    width = width,
+    height = height
+  })
+end
+
 M.center_mouse_in_client = function(client)
   local geo = client:geometry()
 

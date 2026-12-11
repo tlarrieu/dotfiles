@@ -71,7 +71,11 @@ end)
 client.connect_signal('client::custom', function(client, action)
   if action == spawner.actions.MOVE then
     client:move_to_screen(mouse.screen)
-    if client.floating then helpers.resize_and_center(client) end
+    if client.reviewing then
+      helpers.resize_large_and_center(client)
+    elseif client.floating then
+      helpers.resize_and_center(client)
+    end
     if #client:tags() == 0 or client.screen ~= mouse.screen then
       helpers.create_tag_and_attach_to(client)
     else
@@ -97,4 +101,18 @@ end)
 client.connect_signal('unmanage', function(c)
   if c.instance ~= 'agent' then return end
   awful.spawn({ os.getenv('HOME') .. '/scripts/agent-sweep', '--wait', '10' })
+end)
+
+-- [[ deck ]] -------------------------------------------------------------------
+
+-- deck titles its window deck (~/git/dotfiles/deck); anything else, it runs neovim for a review (see review.go, which
+-- titles it so, then neovim its own way): large then, back to its usual size once deck's title is back (brought here
+-- meanwhile, see client::custom: large still)
+client.connect_signal('property::name', function(c)
+  if c.class ~= 'deck' or not c.name then return end
+  local reviewing = c.name ~= 'deck'
+  -- (kitty's own title first, until deck's: not a review)
+  if c.reviewing == reviewing or c.reviewing == nil and reviewing then return end
+  c.reviewing = reviewing
+  if reviewing then helpers.resize_large_and_center(c) else helpers.resize_and_center(c) end
 end)

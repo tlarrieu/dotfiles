@@ -49,6 +49,7 @@
 ---@field instance string? Its WM_CLASS instance (browser-kiosk apps: their URL, e.g. github.com__pulls)
 ---@field immortal boolean? Ours: hidden instead of killed (see spawner.soft_kill)
 ---@field height_scale number? Ours: the share of the usual height it takes when centered (see helpers.resize_and_center)
+---@field reviewing boolean? Ours: deck running neovim for a review, large meanwhile (see signals.lua)
 ---@field raise fun(self: Client)
 ---@field emit_signal fun(self: Client, name: string, ...)
 

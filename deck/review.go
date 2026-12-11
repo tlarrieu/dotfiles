@@ -38,6 +38,16 @@ func reviewDir(r *board.Row) (dir, why string) {
 	}
 }
 
+// deck's window's titles: its own, while neovim reviews (then neovim's
+// own): awesome makes it large meanwhile (see config/awesome/signals.lua)
+const (
+	deckTitle   = "deck"
+	reviewTitle = "deck · review"
+)
+
+// titled: deck's window titled deck's (see deckTitle)
+var titled = tea.SetWindowTitle(deckTitle)
+
 // reviewWhy: why neovim quit at once, by its status ("": it didn't say)
 var reviewWhy = map[int]string{
 	2: "Nothing uncommitted",
@@ -98,7 +108,7 @@ func (m *model) reviewNow(p reviewPlan) tea.Cmd {
 	// cursorOutput), which exec would pipe through: neovim, its output not a
 	// terminal, would draw at 80x24 and leave the keys echoed, unread
 	c.Dir, c.Stdin, c.Stdout, c.Stderr = p.dir, os.Stdin, os.Stdout, os.Stderr
-	return m.exec(c, func(err error) tea.Msg { return reviewedMsg{err} })
+	return tea.Sequence(tea.SetWindowTitle(reviewTitle), m.exec(c, func(err error) tea.Msg { return reviewedMsg{err} }))
 }
 
 // gitReviewable: why there's nothing to review in dir ("": there may be):
@@ -132,5 +142,5 @@ func (m *model) reviewed(msg reviewedMsg) tea.Cmd {
 	default:
 		m.warn("nvim: %v", msg.err)
 	}
-	return m.refresh("local-work")
+	return tea.Batch(titled, m.refresh("local-work"))
 }
