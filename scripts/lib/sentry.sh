@@ -32,17 +32,49 @@ sentry_view() {
   exit 2
 }
 
-# GET a path of Sentry's API (after /api/0/), its parameters as curl's -G
-# data (-d, --data-urlencode). Fails on an HTTP error. The token goes
-# through a file descriptor, out of the process list
-# Usage: sentry_api <path> [<curl args>…]
-sentry_api() {
-  local path=$1 token
+# Sentry's API, for the organization followed: its region's (us, de), where
+# its data lives: sentry.io's own forwards there, and fails on its own at
+# times (503s from its proxy, the region answering). Found once (the region
+# knowing it), kept in <state>/sentry/region.<org>; neither answering
+# (offline, say), sentry.io's, found again next time
+# Usage: sentry_base <token>
+sentry_base() {
+  local cache="${XDG_STATE_HOME:-$HOME/.local/state}/sentry/region.$sentry_org" host
+  if [ -s "$cache" ]; then
+    cat "$cache"
+    return
+  fi
+  for host in us.sentry.io de.sentry.io; do
+    if curl -sf --max-time 10 -o /dev/null -H @<(printf 'Authorization: Bearer %s\n' "$1") \
+      "https://$host/api/0/organizations/$sentry_org/"; then
+      mkdir -p "$(dirname "$cache")"
+      echo "https://$host" | tee "$cache"
+      return
+    fi
+  done
+  echo https://sentry.io
+}
+
+# A request to a path of Sentry's API (after /api/0/), curl's arguments
+# after it. Fails on an HTTP error. The token goes through a file
+# descriptor, out of the process list
+# Usage: sentry_curl <path> [<curl args>…]
+sentry_curl() {
+  local path=$1 token base
   shift
   token=$(deck_setting .sentry.token)
   [ -n "$token" ] || { echo "missing token in $deck_settings_shown" >&2; return 1; }
-  curl -sSf --max-time 30 -G -H @<(printf 'Authorization: Bearer %s\n' "$token") \
-    "https://sentry.io/api/0/$path" "$@"
+  base=$(sentry_base "$token")
+  curl -sSf --max-time 30 -H @<(printf 'Authorization: Bearer %s\n' "$token") "$@" "$base/api/0/$path"
+}
+
+# GET a path of Sentry's API, its parameters as curl's -G data (-d,
+# --data-urlencode)
+# Usage: sentry_api <path> [<curl args>…]
+sentry_api() {
+  local path=$1
+  shift
+  sentry_curl "$path" -G "$@"
 }
 
 # An issue's latest event, as deck's Issue tab reads it: its release and
@@ -128,10 +160,5 @@ sentry_assignees() {
 # Usage: sentry_update <issue id> <JSON fields>
 sentry_update() {
   sentry_view sentry_update "${XDG_STATE_HOME:-$HOME/.local/state}/sentry/issues" || return
-  local token
-  token=$(deck_setting .sentry.token)
-  [ -n "$token" ] || { echo "missing token in $deck_settings_shown" >&2; return 1; }
-  curl -sSf --max-time 30 -X PUT -H @<(printf 'Authorization: Bearer %s\n' "$token") \
-    -H 'Content-Type: application/json' --data "$2" \
-    "https://sentry.io/api/0/organizations/$sentry_org/issues/$1/" >/dev/null
+  sentry_curl "organizations/$sentry_org/issues/$1/" -X PUT -H 'Content-Type: application/json' --data "$2" >/dev/null
 }
