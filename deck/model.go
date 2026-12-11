@@ -666,7 +666,7 @@ func (m *model) click(msg tea.MouseMsg) bool {
 		m.detailOpen = true // (its details: what it was clicked for)
 		return true
 	}
-	x := msg.X - listW - 2 // (the pane's rule, a cell of padding)
+	x := msg.X - listW - m.detailInset() // (the pane's rule, if any, a cell of padding)
 	for _, s := range m.tabSpots {
 		if line == 0 && x >= s.x && x < s.end {
 			if s.tab != m.shownTab() {

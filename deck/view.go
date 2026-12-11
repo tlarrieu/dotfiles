@@ -89,6 +89,15 @@ func (m *model) panes() (listW, detailW int) {
 	return 0, m.width
 }
 
+// detailInset: the details' text from the pane's left edge: past the rule
+// and a cell of padding beside the list, the padding only alone
+func (m *model) detailInset() int {
+	if listW, _ := m.panes(); listW == 0 {
+		return 1
+	}
+	return 2
+}
+
 func (m *model) View() string {
 	if m.width == 0 {
 		return ""
@@ -1154,12 +1163,16 @@ func empty(glyph, text, hint string, width, h int) []string {
 func (m *model) viewDetail(width int) string {
 	m.tabSpots = m.tabSpots[:0]
 	h := m.listHeight()
-	inner := width - 3
+	inner := width - 1 - m.detailInset()
 	r := m.selected()
 	// A rule on its left only, from the top: its tabs on the first
-	// section header's row, a blank line under them as under it
-	box := lipgloss.NewStyle().Border(lipgloss.NormalBorder(), false, false, false, true).
-		BorderForeground(lipgloss.Color("8")).Padding(0, 1).Width(width - 1).Height(h)
+	// section header's row, a blank line under them as under it. Alone
+	// (full screen, or a narrow window): no list to part it from, no rule
+	box := lipgloss.NewStyle().Padding(0, 1).Width(width).Height(h)
+	if m.detailInset() == 2 {
+		box = box.Border(lipgloss.NormalBorder(), false, false, false, true).
+			BorderForeground(lipgloss.Color("8")).Width(width - 1)
+	}
 	if r == nil {
 		return box.Render(strings.Join(empty(gNoRow, "Nothing selected", "", inner, h), "\n"))
 	}
