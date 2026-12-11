@@ -88,7 +88,7 @@ func TestSessionDone(t *testing.T) {
 	if r.NeedsMe {
 		t.Errorf("looked at: needing me still")
 	}
-	press(m, "esc")
+	press(m, "tab")
 	if r.NeedsMe {
 		t.Errorf("seen, gone on: needing me again")
 	}

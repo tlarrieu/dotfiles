@@ -84,7 +84,7 @@ func TestFetchIssue(t *testing.T) {
 	}
 }
 
-// On an issue with no agent: o opens its page, enter tells; f starts an
+// On an issue with no agent: o opens its page, t tells; f starts an
 // agent investigating it, s one on my prompt: in its project's clone, at
 // origin's default branch fetched, told about it, on its row (AGENT_PR)
 func TestIssueKeys(t *testing.T) {
@@ -95,9 +95,9 @@ func TestIssueKeys(t *testing.T) {
 	if s.last(s.focused) != "https://acme.sentry.io/issues/102/" {
 		t.Errorf("o: %q", s.focused)
 	}
-	press(m, "enter")
+	press(m, "t")
 	if len(s.ran) > 0 || !strings.Contains(m.note, "No agent on it") {
-		t.Errorf("enter: ran %q, said %q", s.ran, m.note)
+		t.Errorf("t: ran %q, said %q", s.ran, m.note)
 	}
 	press(m, "f")
 	if len(s.ran) > 0 || !strings.Contains(m.note, "No clone of api") {
@@ -145,9 +145,9 @@ func TestIssueKeys(t *testing.T) {
 func TestIssueAgent(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "API-3F2")
-	press(m, "enter")
+	press(m, "t")
 	if s.last(s.ran) != "agent-jump 3" {
-		t.Errorf("enter: %q", s.ran)
+		t.Errorf("t: %q", s.ran)
 	}
 	press(m, "f")
 	if len(s.ran) != 1 || !strings.Contains(m.note, "already") {

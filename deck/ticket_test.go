@@ -120,7 +120,7 @@ func TestFetchTicket(t *testing.T) {
 	}
 }
 
-// On a ticket with no agent: o opens it, enter tells; f starts an agent on
+// On a ticket with no agent: o opens it, t tells; f starts an agent on
 // it, s one on my prompt: in my main clone, at origin's default branch
 // fetched, told about it, on its row (AGENT_PR)
 func TestTicketKeys(t *testing.T) {
@@ -132,9 +132,9 @@ func TestTicketKeys(t *testing.T) {
 	if s.last(s.focused) != url {
 		t.Errorf("o: %q", s.focused)
 	}
-	press(m, "enter")
+	press(m, "t")
 	if len(s.ran) > 0 || !strings.Contains(m.note, "No agent on it") {
-		t.Errorf("enter: ran %q, said %q", s.ran, m.note)
+		t.Errorf("t: ran %q, said %q", s.ran, m.note)
 	}
 	press(m, "f")
 	if len(s.ran) > 0 || !strings.Contains(m.note, "No main checkout") {
@@ -202,7 +202,7 @@ func TestTicketSpawnNotBlocking(t *testing.T) {
 		t.Fatalf("syncing %v", m.syncing)
 	}
 	pickKey(t, m, "agent:1")
-	press(m, "enter")
+	press(m, "t")
 	if s.last(s.ran) != "agent-jump 1" {
 		t.Errorf("blocked: ran %q", s.ran)
 	}

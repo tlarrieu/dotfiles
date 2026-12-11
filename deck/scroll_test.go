@@ -485,7 +485,7 @@ func TestScrollCardLine(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 10})
 	pickKey(t, m, "linear:INV-31")
-	press(m, "tab", "tab") // full
+	press(m, "enter") // full
 	before := strings.Split(ansi.Strip(m.View()), "\n")
 	press(m, "j")
 	after := strings.Split(ansi.Strip(m.View()), "\n")

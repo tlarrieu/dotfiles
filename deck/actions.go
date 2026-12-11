@@ -24,7 +24,7 @@ import (
 func (m *model) action(k string, r *board.Row) tea.Cmd {
 	run := func(name string, args ...string) { m.run(nil, name, args...) }
 	switch k {
-	case "enter":
+	case "t":
 		// The agent on it, else a terminal where it's checked out
 		switch {
 		case r.Session != "":

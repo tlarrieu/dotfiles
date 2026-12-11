@@ -198,9 +198,9 @@ func TestFlow(t *testing.T) {
 	}
 
 	pickKey(t, m, "agent:1")
-	press(m, "enter")      // the agent's row
-	press(m, "j", "enter") // local work: not checked out on this machine
-	press(m, "j", "f")     // #4127: fix
+	press(m, "t")      // the agent's row
+	press(m, "j", "t") // local work: not checked out on this machine
+	press(m, "j", "f") // #4127: fix
 	want := []string{"agent-jump 1", "agent-pr --send fix acme/api 4127"}
 	if strings.Join(s.ran, "|") != strings.Join(want, "|") {
 		t.Fatalf("ran %q, want %q", s.ran, want)
@@ -210,9 +210,9 @@ func TestFlow(t *testing.T) {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		press(m, "tab")
 		_ = m.View()
-		press(m, "tab") // (full)
+		press(m, "enter") // (full)
 		_ = m.View()
-		press(m, "esc")
+		press(m, "tab")
 	}
 }
 
@@ -668,7 +668,7 @@ func TestCtrlNavigation(t *testing.T) {
 	if m.shownTab() != tab {
 		t.Fatalf("ctrl+p: tab %d, want %d", m.shownTab(), tab)
 	}
-	press(m, "esc")
+	press(m, "tab")
 	at := pickKey(t, m, "pr:acme/api#4127") // an agent on it, its Agent tab shown
 	press(m, "tab", "ctrl+n")               // Checks: from the top
 	half := m.listHeight() / 2
@@ -2198,10 +2198,10 @@ func TestQuitKeys(t *testing.T) {
 	}
 }
 
-// tab: the details beside the list, then across the window, then beside
-// it again; esc, from either: closed, the split next; another view: the
-// split. Full, j, k, gg, G, ctrl+d/u move in the details, þ ß Þ ẞ nothing.
-// Too narrow for a split: across it at once, tab no further
+// tab: the details shown beside the list, hidden; enter: across the
+// window, from either; esc, another view: back to what was there before
+// (the details hidden unless I opened them); tab, full: nothing. Full, j, k, gg, G, ctrl+d/u move in the details, þ ß Þ
+// ẞ nothing. Too narrow for a split: across it at once
 func TestTabFull(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
@@ -2216,9 +2216,10 @@ func TestTabFull(t *testing.T) {
 		return "split"
 	}
 	for i, c := range []struct{ key, want string }{
-		{"tab", "split"}, {"tab", "full"}, {"tab", "split"}, {"tab", "full"}, {"esc", "list"},
-		{"tab", "split"}, {"esc", "list"},
-		{"tab", "split"}, {"tab", "full"}, {" ", "split"}, {"tab", "full"}, {"$", "split"}, // another view: the split
+		{"tab", "split"}, {"tab", "list"}, {"enter", "full"}, {"enter", "full"}, {"esc", "list"}, {"esc", "list"},
+		{"tab", "split"}, {"enter", "full"}, {"esc", "split"}, {"esc", "split"},
+		{"enter", "full"}, {"tab", "full"}, {"esc", "split"}, {"tab", "list"}, {"enter", "full"}, {"tab", "full"}, {"esc", "list"},
+		{"tab", "split"}, {"enter", "full"}, {" ", "split"}, {"tab", "list"}, {"enter", "full"}, {"$", "list"}, // another view: what was before
 	} {
 		press(m, c.key)
 		if got := state(); got != c.want {
@@ -2227,9 +2228,9 @@ func TestTabFull(t *testing.T) {
 	}
 	// Full, the moves in the details (as in a vim buffer), the row kept;
 	// the jumps from row to row: nothing
-	press(m, "$", "esc")
+	press(m, "$")
 	pickKey(t, m, "linear:INV-31") // (a long description)
-	press(m, "tab", "tab")
+	press(m, "enter")
 	at := m.cursor
 	press(m, "j", "j")
 	if m.scroll != 2 || m.cursor != at || state() != "full" {
@@ -2251,7 +2252,7 @@ func TestTabFull(t *testing.T) {
 	if m.scroll != 0 || m.cursor != at || state() != "full" {
 		t.Errorf("ctrl+u, then the jumps: scroll %d, cursor %d (was %d), %s", m.scroll, m.cursor, at, state())
 	}
-	press(m, "tab", "j") // the split: the rows again
+	press(m, "esc", "j") // the list again: its rows
 	if m.cursor != at+1 {
 		t.Errorf("j, split: cursor %d, was %d", m.cursor, at)
 	}
@@ -2259,7 +2260,7 @@ func TestTabFull(t *testing.T) {
 		t.Errorf("no title:\n%s", v)
 	}
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	for i, c := range []struct{ key, want string }{{"tab", "full"}, {"tab", "full"}, {"esc", "list"}} {
+	for i, c := range []struct{ key, want string }{{"enter", "full"}, {"esc", "list"}, {"tab", "full"}, {"esc", "full"}, {"tab", "list"}} {
 		press(m, c.key)
 		if got := state(); got != c.want {
 			t.Errorf("narrow, %d, %s: %s, want %s", i, c.key, got, c.want)

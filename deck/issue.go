@@ -350,10 +350,10 @@ func (m *model) spawnOnIssue(r *board.Row, home, prompt string) tea.Cmd {
 }
 
 // investigate (f, on an issue): an agent finding out what it is, whose it
-// is, and how to fix it; the one on it already: jumped to (enter's)
+// is, and how to fix it; the one on it already: jumped to (t's)
 func (m *model) investigate(r *board.Row) tea.Cmd {
 	if r.Session != "" {
-		m.say("An agent is on it already (enter: jump to it, i: prompt it)")
+		m.say("An agent is on it already (t: jump to it, i: prompt it)")
 		return nil
 	}
 	if home := m.issueHome(r); home != "" {

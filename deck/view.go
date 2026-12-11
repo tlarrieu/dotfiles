@@ -77,7 +77,7 @@ func (m *model) listHeight() int { return max(m.height-3, 1) }
 const splitMin = 120
 
 // panes: the list's width and the details' (0: not shown), side by side
-// from splitMin columns, the details alone below it, or made full (tab)
+// from splitMin columns, the details alone below it, or made full (enter)
 func (m *model) panes() (listW, detailW int) {
 	switch {
 	case !m.detailOpen:
@@ -403,9 +403,9 @@ var keyGroups = []struct {
 		{"é", "filter the rows"}}, false},
 	{"Views", [][2]string{{"space", "toggle the agents view"}, {"$", "toggle the projects view"},
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
-	{"Side pane", [][2]string{{"tab", "open, full screen, split"}, {"esc", "close"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
+	{"Side pane", [][2]string{{"tab", "toggle"}, {"enter", "full screen"}, {"esc", "leave full screen"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
-	{"Actions", [][2]string{{"enter", "jump to its agent or terminal"}, {"o", "open in the browser"},
+	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
 		{"f", "agent: fix, review, investigate"}, {"i", "prompt an agent"},
 		{"x", "close its agent"}}, true},
