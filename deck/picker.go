@@ -84,7 +84,10 @@ func (p *picker) size() {
 	var groups []string
 	rare := 0
 	for _, it := range p.items {
-		line := 2 + w(it.glyph) + w(it.label)
+		line := w(it.glyph) + w(it.label)
+		if p.multi {
+			line += 2 // (its box)
+		}
 		if it.note != "" {
 			line += 2 + w(it.note)
 		}
@@ -276,8 +279,8 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 
 // viewPicker: its title, the filter, then the items in sight (10, the
 // cursor's among them), under their group's header, each checked or not in
-// a multi picker (its box in the cursor's glyph's stead), the cursor's
-// row shaded as the list's, then its keys. As wide as its widest (see size), as high as it
+// a multi picker (its box before it), the cursor's row shaded as the
+// list's (one to pick: nothing before it), then its keys. As wide as its widest (see size), as high as it
 // opened: centered, it stays put as it filters
 func (m *model) viewPicker(width int) string {
 	p := m.picker
@@ -306,10 +309,7 @@ func (m *model) viewPicker(width int) string {
 			lines = append(lines, dim.Bold(true).Render(it.group))
 		}
 		group = it.group
-		head := dim.Render(gCursorOff + " ")
-		if k == p.sel {
-			head = accent.Render(gCursor + " ")
-		}
+		head := "" // (one to pick: its row shaded alone tells the cursor)
 		if p.multi {
 			head = dim.Render(gUnchecked + " ")
 			if it.checked {

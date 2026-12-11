@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -103,6 +104,27 @@ func drain(m *model, cmd tea.Cmd) {
 		_, next := m.Update(msg)
 		drain(m, next)
 	}
+}
+
+// picked: the label of the picker's item under the cursor ("": none)
+func picked(m *model) string {
+	if p := m.picker; p != nil {
+		if shown := p.shown(); p.sel < len(shown) {
+			return p.items[shown[p.sel]].label
+		}
+	}
+	return ""
+}
+
+// pickable: the labels of the picker's items
+func pickable(m *model) []string {
+	var out []string
+	if m.picker != nil {
+		for _, it := range m.picker.items {
+			out = append(out, it.label)
+		}
+	}
+	return out
 }
 
 func press(m *model, keys ...string) {
@@ -1254,7 +1276,10 @@ func TestAssignTicket(t *testing.T) {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
 	frame := ansi.Strip(m.View())
-	order := []string{gCursor + " " + gAssignee + " Tom Me", gUnassigned + " No one", gAssignee + " Alice Martin  assigned", gAssignee + " Bob Durand"}
+	order := []string{gAssignee + " Tom Me", gUnassigned + " No one", gAssignee + " Alice Martin  assigned", gAssignee + " Bob Durand"}
+	if got := picked(m); got != "Tom Me" {
+		t.Errorf("the cursor on %q", got)
+	}
 	at := 0
 	for _, want := range order {
 		k := strings.Index(frame[at:], want)
@@ -1275,7 +1300,7 @@ func TestAssignTicket(t *testing.T) {
 	m.setRows(m.rows, m.status, false)
 	n := len(s.called)
 	press(m, "a")
-	if len(s.called) != n || !strings.Contains(ansi.Strip(m.View()), gCursor+" "+gUnassigned+" No one") {
+	if len(s.called) != n || picked(m) != "No one" {
 		t.Fatalf("mine: not on No one, or read again: %q\n%s", s.called, ansi.Strip(m.View()))
 	}
 	press(m, "enter")
@@ -1491,7 +1516,7 @@ func TestMoveTicket(t *testing.T) {
 		t.Fatalf("no picker: %q", m.note)
 	}
 	frame := ansi.Strip(m.View())
-	if !strings.Contains(frame, "Credit notes") || !strings.Contains(frame, "No project") || strings.Contains(frame, gCursor+" E-invoicing") {
+	if !strings.Contains(frame, "Credit notes") || !strings.Contains(frame, "No project") || slices.Contains(pickable(m), "E-invoicing") {
 		t.Errorf("not the other projects:\n%s", frame)
 	}
 	press(m, "enter")
@@ -1513,8 +1538,7 @@ func TestMoveTicket(t *testing.T) {
 		t.Fatalf("no picker in the stages' view: %q", m.note)
 	}
 	frame = ansi.Strip(m.View())
-	if !strings.Contains(frame, "INV-12: move from E-invoicing to") || strings.Contains(frame, gCursorOff+" E-invoicing") ||
-		strings.Contains(frame, gCursor+" E-invoicing") {
+	if !strings.Contains(frame, "INV-12: move from E-invoicing to") || slices.Contains(pickable(m), "E-invoicing") {
 		t.Errorf("its own project to pick:\n%s", frame)
 	}
 }
@@ -1533,7 +1557,7 @@ func TestTicketStatus(t *testing.T) {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
 	frame := ansi.Strip(m.View())
-	for _, want := range []string{gTicketBacklog + " Backlog", gCursor + " " + gTicketTodo + " Todo  now",
+	for _, want := range []string{gTicketBacklog + " Backlog", gTicketTodo + " Todo  now",
 		gTicketHold + " On Hold", gTicketReview + " In Review", gTicketDone + " Done"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("no %q in:\n%s", want, frame)
@@ -1566,7 +1590,10 @@ func TestTicketPriority(t *testing.T) {
 		t.Fatalf("no picker: %q", m.note)
 	}
 	frame := ansi.Strip(m.View())
-	order := []string{"No priority", "Urgent", gCursor + " " + gHigh + " High  now", "Medium", "Low"}
+	order := []string{"No priority", "Urgent", gHigh + " High  now", "Medium", "Low"}
+	if got := picked(m); got != "High" {
+		t.Errorf("the cursor on %q", got)
+	}
 	at := 0
 	for _, want := range order {
 		i := strings.Index(frame[at:], want)
@@ -1911,7 +1938,10 @@ func TestAssignIssue(t *testing.T) {
 	}
 	frame := ansi.Strip(m.View())
 	at := 0
-	for _, want := range []string{gCursor + " " + gAssignee + " Tom Me", gUnassigned + " No one", "Alice Martin", "Bob Durand",
+	if got := picked(m); got != "Tom Me" {
+		t.Errorf("the cursor on %q", got)
+	}
+	for _, want := range []string{gAssignee + " Tom Me", gUnassigned + " No one", "Alice Martin", "Bob Durand",
 		gReviewTeam + " #payments  assigned"} {
 		k := strings.Index(frame[at:], want)
 		if k < 0 {
@@ -1944,7 +1974,10 @@ func TestIssueStatus(t *testing.T) {
 	press(m, "s")
 	frame := ansi.Strip(m.View())
 	at := 0
-	for _, want := range []string{gCursor + " " + gTicketDone + " Resolve", "Resolve in the next release", "Archive until it escalates",
+	if got := picked(m); got != "Resolve" {
+		t.Errorf("the cursor on %q", got)
+	}
+	for _, want := range []string{gTicketDone + " Resolve", "Resolve in the next release", "Archive until it escalates",
 		"Archive until it happens 10 more times", "Archive until it happens 1000 more times", "Archive forever"} {
 		k := strings.Index(frame[at:], want)
 		if k < 0 {
