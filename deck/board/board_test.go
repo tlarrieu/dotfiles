@@ -771,3 +771,25 @@ func TestAgentPRAskedOfMe(t *testing.T) {
 		}
 	}
 }
+
+// My pending review's comments, as the trackers print them (drafts): on
+// the row, mine or another's; none while it deploys
+func TestDrafts(t *testing.T) {
+	in := Inputs{
+		Now: time.Unix(1_800_000_000, 0),
+		Reviews: records(reviewHeader+"\tdrafts",
+			tab("1799990000", "o/api", "20", "bob", "5", "0", "u20", "Theirs", "SUCCESS", "2", "0", "-", "-", "3")),
+		Mine: records(mineHeader+"\tdrafts",
+			tab("other", "o/api", "11", "-", "REVIEW_REQUIRED", "1799990000", "300", "0", "-", "u11", "q", "Mine", "-", "SUCCESS", "REVIEW_REQUIRED", "1", "0", "b11", "-", "-", "h", "yes", "-", "1"),
+			tab("deployed", "o/api", "14", "-", "DEPLOYED", "1799990000", "5", "0", "-", "u14", "q", "Shipped", "-", "SUCCESS", "APPROVED", "0", "0", "b14", "-", "-", "h", "-", "-", "2")),
+	}
+	got := map[string]*Row{}
+	for _, r := range Build(in) {
+		got[r.Key] = r
+	}
+	for key, want := range map[string]int{"pr:o/api#20": 3, "pr:o/api#11": 1, "pr:o/api#14": 0} {
+		if r := got[key]; r == nil || r.Drafts != want {
+			t.Errorf("%s: drafts %+v, want %d", key, r, want)
+		}
+	}
+}

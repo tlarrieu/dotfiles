@@ -32,6 +32,7 @@ const (
 	gThread         = ""
 	gStack          = "󰌨" // md layers: a stacked pull request's place in its stack
 	gComment        = ""
+	gDraftComment   = "" // cod pencil: in my pending review
 	gMain           = ""
 	gUnpushed       = "󰄝"
 	gChangesLocal   = "󰴓"

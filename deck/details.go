@@ -242,6 +242,7 @@ type thread struct {
 	Hunk     []string
 	Comments []comment
 	Review   string
+	Draft    bool // started in my pending review: only I see it, until I submit it
 }
 
 // comment: a reply in a thread, a comment on the pull request
@@ -251,6 +252,7 @@ type comment struct {
 	Body   string
 	At     time.Time
 	Acked  bool // acknowledged (see acknowledge): shown, not counted
+	Draft  bool // a reply in my pending review (see thread)
 }
 
 // review: a review submitted, its summary (Body, "": none), for the
@@ -484,6 +486,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 			Replies                int
 			At                     time.Time
 			Review                 string
+			Draft                  bool
 			Hunk                   []string
 			Comments               []comment
 		}
@@ -517,7 +520,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	for _, t := range raw.Threads {
 		d.Threads = append(d.Threads, thread{ID: t.ID, Path: t.Path, Line: t.Line, Author: t.Author, Body: t.Body, At: t.At,
 			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated, Hunk: t.Hunk, Comments: t.Comments,
-			Review: t.Review})
+			Review: t.Review, Draft: t.Draft})
 	}
 	return d, nil
 }

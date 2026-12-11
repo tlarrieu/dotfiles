@@ -252,6 +252,26 @@ func TestDiscussion(t *testing.T) {
 		!strings.Contains(v, "Deploying this") {
 		t.Errorf("acknowledged comment not shown, marked:\n%s", v)
 	}
+	// My pending review: its threads in one card, first, each a draft (not
+	// open); a draft reply in another's thread, marked; neither counted
+	// unresolved, both drafts
+	d = *m.details["pr:acme/api#4127"]
+	d.Threads = append(slices.Clone(d.Threads),
+		thread{Path: "fx.rb", Line: 3, Author: "me", Body: "Why not cache it?", At: m.now, Review: "mine", Draft: true},
+		thread{Path: "fx.rb", Line: 9, Author: "me", Body: "Typo", At: m.now, Review: "mine", Draft: true})
+	d.Threads[0].Comments = append(slices.Clone(d.Threads[0].Comments), comment{Author: "me", Body: "Agreed", At: m.now, Draft: true})
+	v = ansi.Strip(strings.Join(discussionTab(&d, 100, m.now, time.Time{}), "\n"))
+	at = 0
+	for _, want := range []string{"me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo", "bob changes requested", "↳ me", "draft", "Agreed"} {
+		i := strings.Index(v[at:], want)
+		if i < 0 {
+			t.Fatalf("drafts: no %q after %q:\n%s", want, v[:at], v)
+		}
+		at += i
+	}
+	if unresolved(d.Threads) != unresolved(m.details["pr:acme/api#4127"].Threads) || drafts(d.Threads) != 3 {
+		t.Errorf("drafts counted unresolved (%d), or not as such (%d)", unresolved(d.Threads), drafts(d.Threads))
+	}
 	if got := cleanBody("Two nits.\n\n---\n_Was this review helpful? Please 👍 or 👎_"); got != "Two nits." {
 		t.Errorf("footer kept: %q", got)
 	}

@@ -594,6 +594,9 @@ func indicators(r *board.Row, fade bool, e egg, unseen bool) string {
 	if r.QueuePos > 0 {
 		out = append(out, paint(dim, fmt.Sprintf("%s %d", gQueuePos, r.QueuePos)))
 	}
+	if r.Drafts > 0 { // (mine to submit: lit)
+		out = append(out, paint(accent, fmt.Sprintf("%s %d", gDraftComment, r.Drafts)))
+	}
 	if r.Comments > 0 {
 		out = append(out, paint(dim, fmt.Sprintf("%s %d", gComment, r.Comments)))
 	}
@@ -1281,6 +1284,9 @@ func (m *model) viewDetail(width int) string {
 				count = fmt.Sprintf(" %d", checksCount(d.Checks))
 			case tabDiscussion:
 				count = fmt.Sprintf(" %d", unresolved(d.Threads))
+				if n := drafts(d.Threads); n > 0 {
+					count += fmt.Sprintf(" %s %d", gDraftComment, n)
+				}
 			}
 		}
 		tabs = append(tabs, tabPill(name+count, i == tab))
@@ -1368,11 +1374,25 @@ func checksCount(checks []check) int {
 	return ran
 }
 
+// unresolved: the threads unresolved, but my drafts (see drafts)
 func unresolved(threads []thread) int {
 	n := 0
 	for _, t := range threads {
-		if !t.Resolved {
+		if !t.Resolved && !t.Draft {
 			n++
+		}
+	}
+	return n
+}
+
+// drafts: the comments in my pending review, the threads it starts and the
+// replies to others'
+func drafts(threads []thread) int {
+	n := 0
+	for _, t := range threads {
+		n += boolInt(t.Draft)
+		for _, c := range t.Comments {
+			n += boolInt(c.Draft)
 		}
 	}
 	return n

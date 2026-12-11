@@ -319,3 +319,21 @@ func TestClickAgainFull(t *testing.T) {
 		t.Fatalf("right click, split: %s", got)
 	}
 }
+
+// My pending review's comments, on the row: their count, before the
+// others'
+func TestDraftsOnRow(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	r := m.selected()
+	r.Drafts, r.Comments = 2, 1
+	for _, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+		if strings.Contains(line, r.Title[:20]) {
+			if i, j := strings.Index(line, gDraftComment+" 2"), strings.Index(line, gComment+" 1"); i < 0 || j < 0 || i > j {
+				t.Errorf("drafts not before the comments: %q", line)
+			}
+			return
+		}
+	}
+	t.Fatal("no row")
+}

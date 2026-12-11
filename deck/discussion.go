@@ -28,6 +28,7 @@ type card struct {
 	open  bool // an open thread in it
 	at    time.Time
 	lines []string
+	mine  bool // my pending review's: first
 }
 
 // (seen: my previous look at its row, what came after it marked new, see
@@ -57,14 +58,33 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 			lines = append(lines, cardRule)
 			lines = append(lines, threadLines(t, r.Author, inner, now, seen)...)
 		}
-		cards = append(cards, card{open, r.At, lines})
+		cards = append(cards, card{open, r.At, lines, false})
+	}
+	// My pending review (not listed: only submitted ones are): its threads
+	// in one card, first (mine to submit)
+	var mine []thread
+	for id, threads := range byReview {
+		if !known[id] && len(threads) > 0 && threads[0].Draft {
+			known[id] = true
+			mine = append(mine, threads...)
+		}
+	}
+	if len(mine) > 0 {
+		slices.SortStableFunc(mine, func(a, b thread) int { return a.At.Compare(b.At) })
+		lines := []string{cut(accent.Render(gDraftComment+" ")+" "+authorName(mine[0].Author, false)+" "+
+			accent.Render("pending review")+dim.Render(" · only you see it, until submitted on GitHub"), inner)}
+		for _, t := range mine {
+			lines = append(lines, cardRule)
+			lines = append(lines, threadLines(t, t.Author, inner, now, seen)...)
+		}
+		cards = append(cards, card{true, now, lines, true})
 	}
 	for id, threads := range byReview { // (of a review not listed: on their own)
 		if known[id] {
 			continue
 		}
 		for _, t := range threads {
-			cards = append(cards, card{!t.Resolved, t.At, threadLines(t, "", inner, now, seen)})
+			cards = append(cards, card{!t.Resolved, t.At, threadLines(t, "", inner, now, seen), false})
 		}
 	}
 	for _, c := range d.Comments {
@@ -74,9 +94,12 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 		}
 		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, summaryLines)
 		lines[0] = cut(ackedHead(lines[0], c.Acked, inner)+newSince(c.At, seen), inner)
-		cards = append(cards, card{false, c.At, lines})
+		cards = append(cards, card{false, c.At, lines, false})
 	}
 	slices.SortStableFunc(cards, func(a, b card) int {
+		if a.mine != b.mine {
+			return boolInt(b.mine) - boolInt(a.mine)
+		}
 		if a.open != b.open {
 			return boolInt(b.open) - boolInt(a.open)
 		}
@@ -167,6 +190,9 @@ func threadLinesN(t thread, by string, width int, now, seen time.Time, n int) []
 		return []string{dim.Render(cutLeft(where, max(width-w(state)-2, 1)) + "  " + state)}
 	}
 	state := yellow.Render(gThread + " open")
+	if t.Draft {
+		state = accent.Render(gDraftComment + " draft")
+	}
 	if t.Outdated {
 		state += dim.Render(" · outdated")
 	}
@@ -186,7 +212,11 @@ func threadLinesN(t thread, by string, width int, now, seen time.Time, n int) []
 	}
 	out = append(out, clipped(markdown(cleanBody(t.Body), width, plain()), n)...)
 	for _, c := range t.Comments {
-		out = append(out, dim.Render("↳ ")+authorName(c.Author, c.Bot)+dim.Render(since(c.At, now))+newSince(c.At, seen))
+		head := dim.Render("↳ ") + authorName(c.Author, c.Bot) + dim.Render(since(c.At, now)) + newSince(c.At, seen)
+		if c.Draft {
+			head += dim.Render(" · ") + accent.Render(gDraftComment+" draft")
+		}
+		out = append(out, head)
 		for _, l := range clipped(markdown(cleanBody(c.Body), width-2, plain()), n) {
 			out = append(out, "  "+l)
 		}

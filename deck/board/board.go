@@ -94,6 +94,7 @@ type Row struct {
 	Auto              bool
 	QueuePos          int
 	Threads, Comments int
+	Drafts            int // comments in my pending review (only I see them, until I submit it)
 	Ahead, Changed    int
 	Tended            bool // an agent works where its changes lie
 	Agent             string
@@ -623,6 +624,9 @@ func (b *builder) mine(rec source.Record) {
 		face, r.Italic = "UNKNOWN", true
 	}
 	r.CI, r.Review, r.Threads, r.Comments = dash(ci), dash(face), threads, comments
+	if stage != StDeploying && stage != StDeployed {
+		r.Drafts = num(rec.Get("drafts"))
+	}
 	r.CIRunning, r.Stack = rec.Get("ci_running") == "yes", dash(rec.Get("stack"))
 	if queueURL != "-" {
 		r.QueueURL = queueURL
@@ -820,7 +824,7 @@ func (b *builder) review(rec source.Record) {
 	r := &Row{Key: "pr:" + pr, Group: Review, Stage: StReview, Repo: repo, Number: num(number), Title: rec.Get("title"),
 		Author: rec.Get("author"), Bot: b.isBot(rec.Get("author")), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Stack: dash(rec.Get("stack")), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")),
-		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), URL: rec.Get("url"), Task: "review",
+		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), Drafts: num(rec.Get("drafts")), URL: rec.Get("url"), Task: "review",
 		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position, as mine show
 	green := ci != "FAILURE" && ci != "PENDING"
 	if team {
