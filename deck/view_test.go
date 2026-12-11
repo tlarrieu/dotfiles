@@ -72,10 +72,13 @@ func TestPickerStaysPut(t *testing.T) {
 			t.Errorf("%q: %dx%d, opened %dx%d", typed, lipgloss.Width(got), lipgloss.Height(got), bw, bh)
 		}
 	}
+	if !strings.Contains(ansi.Strip(m.viewPicker(m.width)), "Nothing matches “nobody here”") {
+		t.Error("nothing matching: not told what")
+	}
 	// Centered: as many columns left of it as right
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
 	for _, l := range lines {
-		if i := strings.Index(l, "INV-33: assign it to"); i >= 0 {
+		if i := strings.Index(l, "INV-33: assign to"); i >= 0 {
 			if left := w(l[:i]) - 3; left != m.width-left-bw && left != m.width-left-bw-1 {
 				t.Errorf("not centered: %d left of %d, in %d", left, bw, m.width)
 			}

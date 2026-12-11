@@ -217,7 +217,7 @@ func TestChildDetails(t *testing.T) {
 	if s.last(s.called) != "github_pr_details acme/api 4127" {
 		t.Fatalf("called %q", s.called)
 	}
-	if v := m.View(); !strings.Contains(v, "rspec") || strings.Contains(v, "fetching from GitHub") {
+	if v := m.View(); !strings.Contains(v, "rspec") || strings.Contains(v, "Fetching from GitHub") {
 		t.Errorf("its pull request's checks not shown:\n%s", v)
 	}
 

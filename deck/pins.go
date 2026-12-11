@@ -53,7 +53,7 @@ func (m *model) pinSpaces() tea.Cmd {
 		m.ownSettings = time.Now()
 		return func() tea.Msg {
 			if _, err := m.sh("deck_set_setting", ".linear.pinned", string(data)); err != nil {
-				return noteMsg{"Not pinned: " + err.Error(), true}
+				return noteMsg{"Pins: not saved: " + err.Error(), true}
 			}
 			return nil
 		}

@@ -191,9 +191,9 @@ func (m *model) toggleQueue(r *board.Row, queue string) tea.Cmd {
 		out, err := m.sh("toggle_queue", r.Repo, itoa(r.Number), queue)
 		switch {
 		case err != nil && queue == "in":
-			return doneMsg{note: "Not removed from the merge queue: " + pr + ": " + err.Error(), failed: true}
+			return doneMsg{note: pr + ": not removed from the merge queue: " + err.Error(), failed: true}
 		case err != nil:
-			return doneMsg{note: "Not added to the merge queue: " + pr + ": " + err.Error(), failed: true}
+			return doneMsg{note: pr + ": not added to the merge queue: " + err.Error(), failed: true}
 		case queue == "in":
 			return doneMsg{note: pr + " left the merge queue", rerun: rerun}
 		}
@@ -265,7 +265,7 @@ func (m *model) dialogOpen(what string) bool {
 func (m *model) stop(r *board.Row) tea.Cmd {
 	if r.Session == "" && m.eggFor(r) == eggFailed { // why one wasn't started: dismissed
 		if err := m.dismiss(unspawnedKey(r)); err != nil {
-			m.warn("Not dismissed: %v", err)
+			m.warn("%s: not dismissed: %v", r.Label(), err)
 			return nil
 		}
 		m.unspawned = m.readUnspawned()
@@ -382,7 +382,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		m.ask.live = func(pieces []piece) tea.Cmd {
 			return m.workOn(r, func() tea.Msg {
 				if err := m.sendPieces(session, pieces); err != nil {
-					return doneMsg{note: "Your prompt not sent to the agent: can't reach its terminal", failed: true}
+					return doneMsg{note: "Not sent to the agent: its terminal can't be reached", failed: true}
 				}
 				return doneMsg{note: "Sent to the agent" + on}
 			})
@@ -474,7 +474,7 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 	return tea.Batch(m.ask.input.Focus(), func() tea.Msg {
 		out, err := sh("harness_do", harness(), "skills", dir)
 		if err != nil {
-			return askMsg{a, doneMsg{note: "Its skills not listed: " + err.Error(), failed: true}}
+			return askMsg{a, doneMsg{note: "Skills: not listed: " + err.Error(), failed: true}}
 		}
 		var skills []skill
 		for _, l := range strings.Split(out, "\n") {

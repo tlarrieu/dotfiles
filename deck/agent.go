@@ -186,10 +186,7 @@ func unspawnedTab(why string, width int) []string {
 
 // agentTab: the lines the Agent tab shows, oldest first
 func (m *model) agentTab(session, state string, width int) []string {
-	if session == "" {
-		return []string{"", dim.Render("No agent on this: i starts one")}
-	}
-	log := m.logs[session]
+	log := m.logs[session] // (no session: no Agent tab, see agentTabShown)
 	switch {
 	case log == nil:
 		return []string{"", dim.Render("Reading its transcript…")}

@@ -307,7 +307,7 @@ func (m *model) viewBottom() string {
 	case m.refreshing:
 		right = blue.Render(wideBar(ansi.Strip(m.spin.View()))) // (a loading bar: refreshing, as it is)
 	case m.status.Unwatched != "":
-		right = red.Render("github: " + m.status.Unwatched)
+		right = red.Render("GitHub: " + m.status.Unwatched)
 	case m.status.Failed != "":
 		right = red.Render(m.status.Failed + " failed")
 	case m.status.Stale:
@@ -317,7 +317,7 @@ func (m *model) viewBottom() string {
 	case m.status.LinearStale:
 		right = red.Render("Could not reach Linear: its last known tickets")
 	case m.status.LinearOut != "":
-		right = red.Render("linear: " + m.status.LinearOut)
+		right = red.Render("Linear: " + m.status.LinearOut)
 	default:
 		right = dim.Render("updated " + updatedAgo(m.now.Sub(m.loadedAt)) + " ago")
 	}
@@ -1135,7 +1135,7 @@ func (m *model) viewList(width int) string {
 	case m.filter.Value() != "":
 		lines = append(lines, empty(gNoMatch, "Nothing matches “"+m.filter.Value()+"”", "esc clears the filter", width, h)...)
 	case m.mode == agentsMode:
-		lines = append(lines, empty(gNoAgent, "No agent at work", "I starts one", width, h)...)
+		lines = append(lines, empty(gNoAgent, "No agent at work", "", width, h)...)
 	case m.mode == projectsMode && len(m.status.Spaces) > 0: // (drawn empty)
 	case m.mode == projectsMode:
 		lines = append(lines, empty(gNoProject, "No project under way", "", width, h)...)
@@ -1293,7 +1293,7 @@ func (m *model) viewDetail(width int) string {
 	case !fetched && d != nil && d.err != "":
 		content = []string{red.Render(d.err)}
 	case !fetched:
-		content = []string{m.spin.View() + " " + blue.Render("fetching from GitHub")}
+		content = []string{m.spin.View() + " " + blue.Render("Fetching from GitHub…")}
 	case tab == tabChecks:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return checksTab(d, inner) })
 	case tab == tabDiscussion:

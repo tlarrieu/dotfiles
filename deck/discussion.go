@@ -87,7 +87,7 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 		out = append(out, cardBox(c.lines, width)...)
 	}
 	if len(out) == 0 {
-		return []string{dim.Render("Nothing said")}
+		return []string{dim.Render("Nothing said yet")}
 	}
 	return out
 }

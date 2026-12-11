@@ -293,7 +293,7 @@ func (m *model) viewPicker(width int) string {
 	top := len(lines)
 	shown := p.shown()
 	if len(shown) == 0 {
-		lines = append(lines, dim.Render("  Nothing matches"))
+		lines = append(lines, dim.Render("  Nothing matches “"+cut(p.filter.Value(), max(inner-20, 1))+"”"))
 	}
 	from := max(0, p.sel-(pickerRows-1))
 	group := "" // (the header last drawn)

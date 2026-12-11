@@ -1333,7 +1333,7 @@ func TestRequestReviews(t *testing.T) {
 			shown = append(shown, l)
 		}
 	}
-	want := []string{"#4127: review requested from", "❯ type to filter",
+	want := []string{"#4127: reviewers", "❯ type to filter",
 		"Teams", gUnchecked + " Invoicing", gUnchecked + " Billing - Back-End only",
 		"People", gChecked + " Bob", gChecked + " out", "Bots", gUnchecked + " robo",
 		"type to find 3 others", "tab: toggle  ↓/↑: move  esc: cancel"}
@@ -1513,7 +1513,7 @@ func TestMoveTicket(t *testing.T) {
 		t.Fatalf("no picker in the stages' view: %q", m.note)
 	}
 	frame = ansi.Strip(m.View())
-	if !strings.Contains(frame, "INV-12: move it from E-invoicing to") || strings.Contains(frame, gCursorOff+" E-invoicing") ||
+	if !strings.Contains(frame, "INV-12: move from E-invoicing to") || strings.Contains(frame, gCursorOff+" E-invoicing") ||
 		strings.Contains(frame, gCursor+" E-invoicing") {
 		t.Errorf("its own project to pick:\n%s", frame)
 	}
