@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -145,9 +146,12 @@ type model struct {
 	act     func(env []string, name string, args ...string) (exited <-chan struct{}, err error)
 	sh      func(fn string, args ...string) (string, error)
 	refresh func(trackers ...string) tea.Cmd
-	where   func(session string) (path, harness string) // nil: no transcript read
-	focus   func(url string) bool                       // see focusPage
-	clip    func(text string) error                     // the clipboard given it (see copyText)
+	where   func(session string) (path, harness string)      // nil: no transcript read
+	focus   func(url string) bool                            // see focusPage
+	clip    func(text string) error                          // the clipboard given it (see copyText)
+	exec    func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd // a program given the terminal (see review.go)
+	// why there's nothing to review in a checkout (see review.go)
+	reviewable func(dir string, base bool) string
 	// The failing checks' logs, excerpted, by job page; those being read
 	// (see checklog.go)
 	jobLogs     map[string][]logLine
@@ -203,7 +207,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
 		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, seen: map[string]seenMark{},
-		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText,
+		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess, reviewable: gitReviewable,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
 	m.setRows(rows, status, false)
@@ -917,6 +921,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			delete(m.editing, msg.key)
 			delete(m.edits, msg.key)
 		}
+	case reviewPlan:
+		return m, m.reviewNow(msg)
+	case reviewedMsg:
+		return m, m.reviewed(msg)
 	case spawnEndedMsg:
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
 			delete(m.spawns, msg.key) // none coming: why, told (see eggFor)
@@ -1084,7 +1092,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	// g, then a second key: gg the first row, gp the projects pinned
 	// (pins.go). z, then a second key: zz the cursor's line centered, za
 	// closed tickets shown or hidden (as vim's, a fold toggled). y, then a
-	// second key: yy the row's page copied (o opens it). Another: nothing
+	// second key: yy the row's page copied (o opens it). d, then a second
+	// key: dd, db a review of the row's work (review.go). Another: nothing
 	if m.chord != "" {
 		chord := m.chord
 		m.chord = ""
@@ -1106,6 +1115,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			}
 		case "gp": // wherever, whatever the row
 			return m.pinSpaces()
+		case "dd", "db": // (see review.go)
+			return m.review(m.selected(), k == "b")
 		}
 		return nil
 	}
@@ -1164,7 +1175,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				}
 			}
 		}
-	case "g", "z", "y": // (a second key, see above)
+	case "g", "z", "y", "d": // (a second key, see above)
 		m.chord = k
 	case "home", "end": // the details shown, to their top, their end; else the list, as gg, G
 		if m.detailOpen {

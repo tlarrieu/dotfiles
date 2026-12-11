@@ -384,6 +384,7 @@ var chordKeys = map[string][][2]string{
 	"g": {{"gg", "top"}, {"gp", "pin projects"}},
 	"z": {{"zz", "center the row"}, {"za", "show, hide what's done"}},
 	"y": {{"yy", "copy its link"}},
+	"d": {{"dd", "review uncommitted work"}, {"db", "review against its base"}},
 }
 
 // keyHints: keys, each plain, what it does dimmed, apart by a dot, as many
@@ -434,6 +435,7 @@ var keyGroups = []struct {
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
+		{"dd", "review uncommitted work"}, {"db", "review against its base"},
 		{"f", "agent: fix, review, investigate, start"}, {"i", "prompt an agent"},
 		{"x", "close its agent, dismiss a failed start"}}, true},
 	{"Linear", [][2]string{{"c", "comment, reply"}, {"s", "status"}, {"p", "priority"}, {"a", "assign"}, {"l", "labels"},
