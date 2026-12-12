@@ -18,6 +18,8 @@ local find_client = function(props)
   end
 end
 
+M.find = find_client
+
 M.shell = function(command)
   return 'fish -c "' .. command .. '"'
 end

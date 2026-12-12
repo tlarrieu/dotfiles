@@ -227,8 +227,32 @@ local keyboard = {
     spawner.key({ super, shift }, 'Escape', 'rofi-bluetooth'),
     spawner.key({ super }, 'Escape', 'rofi-pass'),
     spawner.key({ super }, 'q', 'rofi-power'),
-    -- Jump to the agent that wants us the most, or open the hub when none does
-    spawner.key({ super }, 'u', 'agent-jump'),
+    -- What needs me, most urgent first (deck's focus view, u): deck brought
+    -- here on the top one, its details open; deck focused already: on the
+    -- one after the row selected, around (SIGUSR1, SIGUSR2: see watchNext
+    -- in deck/next.go)
+    awful.key({ super }, 'u', function()
+      local deck = spawner.find({ class = 'deck' })
+      if not deck then
+        spawner.spawn(spawner.terminal(string.format('%s/deck/deck --next', dotfiles), { class = 'deck' }))
+        return
+      end
+      local focused = deck == client.focus and deck.screen == mouse.screen
+      deck:emit_signal('client::custom', spawner.actions.MOVE)
+
+      local f = io.open(string.format('%s/deck.pid', os.getenv('XDG_RUNTIME_DIR') or '/tmp'), 'r')
+      if not f then return end
+      local pid = tonumber(f:read('*l'))
+      f:close()
+      if not pid then return end
+      local comm = io.open(string.format('/proc/%d/comm', pid), 'r')
+      if not comm then return end
+      local name = comm:read('*l')
+      comm:close()
+      if name ~= 'deck' then return end
+
+      if pid then awesome.kill(pid, awesome.unix_signal[focused and 'SIGUSR2' or 'SIGUSR1']) end
+    end),
     -- deck (~/git/dotfiles/deck): agents, local work and pull requests, live.
     -- It keeps running: hidden when focused (see immortal in rules.lua),
     -- brought here otherwise
