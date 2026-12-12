@@ -1,0 +1,104 @@
+package main
+
+import (
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
+)
+
+// Fenced code: as is at first, asked for (its fence's language, else the
+// file the thread is on's), colored once neovim answers; a suggestion's
+// too, behind its marks
+func TestCodeColored(t *testing.T) {
+	startCode()
+	t.Cleanup(func() { codes.on = false; clear(mdCache) })
+	clear(mdCache)
+	body := "Look:\n\n```ruby\ndef x\nend\n```\n\n```\nputs 1\n```\n\n```suggestion\ny = 2\n```"
+	lines := markdownIn(body, "app/a.rb", 40, plain())
+	if v := ansi.Strip(strings.Join(lines, "\n")); !strings.Contains(v, "│ def x") || !strings.Contains(v, "+ y = 2") {
+		t.Fatalf("not as is meanwhile:\n%s", v)
+	}
+	want := []codeKey{{"ruby", "def x\nend"}, {"app/a.rb", "puts 1"}, {"app/a.rb", "y = 2"}}
+	for _, k := range want {
+		if !codes.wanted[k] {
+			t.Errorf("not asked: %+v (asked %v)", k, codes.wanted)
+		}
+	}
+	if fetchCode() == nil || len(codes.wanted) != 0 || fetchCode() != nil {
+		t.Fatal("not fetched once")
+	}
+	gotCode(codeMsg{want, [][]string{{"DEF", "END"}, {"PUTS"}, {"Y"}}})
+	v := ansi.Strip(strings.Join(markdownIn(body, "app/a.rb", 40, plain()), "\n"))
+	for _, l := range []string{"│ DEF", "│ END", "│ PUTS", "+ Y"} {
+		if !strings.Contains(v, l) {
+			t.Errorf("no %q:\n%s", l, v)
+		}
+	}
+	// Asked again in another palette, not before
+	markdownIn("```go\nx := 1\n```", "", 40, plain())
+	if fetchCode(); len(codes.wanted) != 0 { // (asked, not run)
+		t.Error("wanted still")
+	}
+	markdownIn("```go\nx := 1\n```", "", 40, plain())
+	if len(codes.wanted) != 0 {
+		t.Error("asked again")
+	}
+	forgetCode()
+	markdownIn("```go\nx := 1\n```", "", 41, plain())
+	if !codes.wanted[codeKey{"go", "x := 1"}] {
+		t.Error("not asked again in a new palette")
+	}
+}
+
+// neovim's colors, its own: each line colored, its text kept
+func TestColorCode(t *testing.T) {
+	if _, err := exec.LookPath("nvim"); err != nil {
+		t.Skip("no neovim")
+	}
+	keys := []codeKey{{"ruby", "def x\n  :y # z\nend"}, {"a.go", "x := 1"}, {"nosuchlanguage", "as is"}}
+	got, err := colorCode(keys)
+	if err != nil || len(got) != len(keys) {
+		t.Fatalf("%v, %d blocks", err, len(got))
+	}
+	for i, k := range keys {
+		var plain []string
+		for _, l := range got[i] {
+			plain = append(plain, ansi.Strip(l))
+		}
+		if !slices.Equal(plain, strings.Split(k.text, "\n")) {
+			t.Errorf("%s: text changed: %q", k.lang, plain)
+		}
+	}
+	if !strings.Contains(got[0][0], "\x1b[38;2;") || !strings.Contains(got[1][0], "\x1b[38;2;") || got[2][0] != "as is" {
+		t.Errorf("colors: %q", got)
+	}
+}
+
+// Code on a background of its own (the theme's): inline, its text alone;
+// fenced, across the block (no bar before it: a margin in it), as is or
+// colored; a suggestion's marks kept
+func TestCodeBack(t *testing.T) {
+	old, was := codeBack, lipgloss.ColorProfile()
+	codeBack = lipgloss.NewStyle().Background(lipgloss.Color("#123456"))
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { codeBack = old; lipgloss.SetColorProfile(was); clear(mdCache) })
+	clear(mdCache)
+	const on = "48;2;18;52;86"
+	lines := markdown("Say `x` here\n\n```\ndef y\n```\n\n```suggestion\nz\n```", 20, plain())
+	if sug := ansi.Strip(lines[len(lines)-1]); sug != "+ z"+strings.Repeat(" ", 17) {
+		t.Errorf("suggestion: %q", sug)
+	}
+	lines = lines[:len(lines)-3] // (a blank line, its heading, its line)
+	if !strings.Contains(lines[0], on) || strings.Count(lines[0], on) != 1 {
+		t.Errorf("inline: %q", lines[0])
+	}
+	fenced := lines[len(lines)-1]
+	if !strings.Contains(fenced, on) || w(fenced) != 20 || ansi.Strip(fenced) != " def y"+strings.Repeat(" ", 14) {
+		t.Errorf("fenced: %q (%d wide)", fenced, w(fenced))
+	}
+}

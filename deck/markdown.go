@@ -18,8 +18,8 @@ import (
 var mdCache = map[mdKey][]string{}
 
 type mdKey struct {
-	text, style string
-	width       int
+	text, style, lang string
+	width             int
 }
 
 const mdCacheMax = 512
@@ -33,7 +33,14 @@ func forgetRenders() { clear(mdCache) }
 // GitHub keeps them in comments. HTML: comments dropped, tags stripped.
 // Every style derives from base (dim, for a resolved thread)
 func markdown(s string, width int, base lipgloss.Style) []string {
-	key := mdKey{s, base.Render("x"), width} // the style, as it renders
+	return markdownIn(s, "", width, base)
+}
+
+// markdownIn: as markdown, said on file (a thread's: its fenced code,
+// a suggestion's, colored as that file's language when the fence tells
+// none, see codeColored)
+func markdownIn(s, file string, width int, base lipgloss.Style) []string {
+	key := mdKey{s, base.Render("x"), file, width} // the style, as it renders
 	lines, ok := mdCache[key]
 	if !ok {
 		if len(mdCache) >= mdCacheMax { // (half of them forgotten, at random: the others kept)
@@ -45,19 +52,19 @@ func markdown(s string, width int, base lipgloss.Style) []string {
 				delete(mdCache, k)
 			}
 		}
-		lines = renderMarkdown(s, width, base)
+		lines = renderMarkdown(s, file, width, base)
 		mdCache[key] = lines
 	}
 	return slices.Clone(lines) // callers cut and append to theirs
 }
 
-func renderMarkdown(s string, width int, base lipgloss.Style) []string {
+func renderMarkdown(s, file string, width int, base lipgloss.Style) []string {
 	s = jsonImage.ReplaceAllStringFunc(s, imageNode)
 	s = htmlImage.ReplaceAllStringFunc(s, imageTag)
 	s = htmlComment.ReplaceAllString(s, "")
 	s = breakLines(s)
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\t", "    ")
-	return trimBlank(mdBlocks(strings.Split(s, "\n"), max(width, 1), base))
+	return trimBlank(mdBlocks(strings.Split(s, "\n"), file, max(width, 1), base))
 }
 
 // alert: a callout's kind, as shown
@@ -192,7 +199,7 @@ var (
 	mdFence     = regexp.MustCompile("^\\s*(```+|~~~+)\\s*([^`\\s]*)")
 )
 
-func mdBlocks(lines []string, width int, base lipgloss.Style) []string {
+func mdBlocks(lines []string, file string, width int, base lipgloss.Style) []string {
 	var out []string
 	blank := func() {
 		if len(out) > 0 && out[len(out)-1] != "" {
@@ -205,18 +212,42 @@ func mdBlocks(lines []string, width int, base lipgloss.Style) []string {
 		t := strings.TrimSpace(l)
 		switch m := mdFence.FindStringSubmatch(l); {
 		case m != nil:
-			// Fenced code, to its closing fence (else the end): as is, each
-			// line cut to the width. A suggestion: the lines it'd put there
-			mark, prefix, style := m[1], dim.Inherit(base).Render("│ "), code
-			if m[2] == "suggestion" {
+			// Fenced code, to its closing fence (else the end): each line
+			// cut to the width, colored as neovim colors its language (the
+			// fence's, else file's, see codeColored), as is meanwhile. A
+			// suggestion: the lines it'd put there
+			mark, prefix, style, lang := m[1], dim.Inherit(base).Render("│ "), code, m[2]
+			if lang == "suggestion" {
 				out = append(out, green.Inherit(base).Bold(true).Render("Suggested change"))
-				prefix, style = green.Inherit(base).Render("+ "), green.Inherit(base)
+				prefix, style, lang = green.Inherit(base).Render("+ "), green.Inherit(base), ""
 			}
+			var block []string
 			for i++; i < len(lines); i++ {
 				if c := strings.TrimSpace(lines[i]); strings.HasPrefix(c, mark[:3]) && strings.Trim(c, mark[:1]) == "" {
 					break
 				}
-				out = append(out, prefix+style.Render(cut(lines[i], max(width-2, 1))))
+				block = append(block, lines[i])
+			}
+			// On code's background (see codeBack), across the block: no bar
+			// before it then (a suggestion's marks kept), a cell's margin in
+			// it instead
+			room, back, margin := max(width-2, 1), sgrOf(codeBack), ""
+			if back != "" && m[2] != "suggestion" {
+				prefix, margin, room = "", " ", max(width-1, 1)
+			}
+			fill := func(l string) string {
+				if back == "" {
+					return l
+				}
+				return back + margin + l + back + strings.Repeat(" ", max(room-w(l), 0)) + "\x1b[0m" // (its own styles closed: the background again, after)
+			}
+			colored := codeColored(cmp.Or(lang, file), strings.Join(block, "\n"))
+			for k, l := range block {
+				if colored != nil {
+					out = append(out, prefix+fill(cut(colored[k], room)))
+					continue
+				}
+				out = append(out, prefix+fill(style.Render(cut(l, room))))
 			}
 		case t == "":
 			blank()
@@ -245,13 +276,13 @@ func mdBlocks(lines []string, width int, base lipgloss.Style) []string {
 			if a, ok := mdAlert(inner[0]); ok {
 				bar := a.style.Inherit(base).Render("▎ ")
 				out = append(out, bar+a.style.Inherit(base).Bold(true).Render(a.glyph+"  "+a.name))
-				for _, q := range trimBlank(mdBlocks(inner[1:], max(width-2, 1), base)) {
+				for _, q := range trimBlank(mdBlocks(inner[1:], file, max(width-2, 1), base)) {
 					out = append(out, bar+q)
 				}
 				break
 			}
 			bar := dim.Inherit(base).Render("▎ ")
-			for _, q := range trimBlank(mdBlocks(inner, max(width-2, 1), base.Faint(true))) {
+			for _, q := range trimBlank(mdBlocks(inner, file, max(width-2, 1), base.Faint(true))) {
 				out = append(out, bar+q)
 			}
 		case mdItem.MatchString(l):
@@ -411,7 +442,9 @@ func splitCells(row string) []string {
 	return append(cells, b.String())
 }
 
-func mdCode(base lipgloss.Style) lipgloss.Style { return yellow.Inherit(base) }
+// mdCode: code's style, inline (fenced: as is, before neovim colors it), on
+// its background (see codeBack)
+func mdCode(base lipgloss.Style) lipgloss.Style { return yellow.Inherit(codeBack).Inherit(base) }
 
 func trimBlank(lines []string) []string {
 	for len(lines) > 0 && lines[0] == "" {

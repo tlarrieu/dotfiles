@@ -871,6 +871,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.spinIfBusy(), fetchPics())
 	case picsWantedMsg:
 		return m, fetchPics()
+	case codeWantedMsg:
+		return m, fetchCode()
+	case codeMsg:
+		gotCode(msg)
 	case nextMsg:
 		return m, m.goNext(msg.top)
 	case picMsg:
@@ -912,6 +916,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			log.lines = nil
 		}
 		forgetRenders()
+		forgetCode()
 	case settingsMsg:
 		if time.Since(m.ownSettings) < 2*time.Second { // deck's own (see pinSpaces): applied already
 			return m, nil

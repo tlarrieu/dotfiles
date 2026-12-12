@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strconv"
@@ -271,6 +272,27 @@ func TestDiscussion(t *testing.T) {
 	}
 	if unresolved(d.Threads) != unresolved(m.details["pr:acme/api#4127"].Threads) || drafts(d.Threads) != 3 {
 		t.Errorf("drafts counted unresolved (%d), or not as such (%d)", unresolved(d.Threads), drafts(d.Threads))
+	}
+	// Every comment in full, however long; the code a thread is on between
+	// blank lines
+	var long []string
+	for i := range 20 {
+		long = append(long, fmt.Sprintf("Paragraph %d.", i))
+	}
+	th := thread{Path: "a.rb", Line: 2, Author: "bob", Body: strings.Join(long, "\n\n"), At: m.now, Hunk: []string{"@@ -1,2 +1,2 @@", "+x"},
+		Comments: []comment{{Author: "alice", Body: strings.Join(long, "\n\n"), At: m.now}}}
+	lines := threadLines(th, "", 100, m.now, time.Time{})
+	v = ansi.Strip(strings.Join(lines, "\n"))
+	if strings.Count(v, "Paragraph 19.") != 2 || strings.Contains(v, "…") {
+		t.Errorf("comments clipped:\n%s", v)
+	}
+	if lines[1] != "" || ansi.Strip(lines[2]) != "@@ -1,2 +1,2 @@" || ansi.Strip(lines[3]) != "+x" || lines[4] != "" {
+		t.Errorf("the code not between blank lines:\n%s", strings.Join(lines[:6], "\n"))
+	}
+	d = *m.details["pr:acme/api#4127"]
+	d.Comments = []comment{{Author: "dave", Body: strings.Join(long, "\n\n"), At: m.now}}
+	if v := ansi.Strip(strings.Join(discussionTab(&d, 100, m.now, time.Time{}), "\n")); !strings.Contains(v, "Paragraph 19.") {
+		t.Errorf("a comment clipped:\n%s", v)
 	}
 	if got := cleanBody("Two nits.\n\n---\n_Was this review helpful? Please 👍 or 👎_"); got != "Two nits." {
 		t.Errorf("footer kept: %q", got)

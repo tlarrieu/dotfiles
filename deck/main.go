@@ -86,6 +86,8 @@ func main() {
 				os.Exit(2)
 			}
 		}
+		// Its code colored at once (see below)
+		startCode()
 		if read := m.pollTranscript(); read != nil { // the Agent tab's, at once
 			m.Update(read())
 		}
@@ -93,6 +95,10 @@ func main() {
 			if _, logs := m.Update(fetch()); logs != nil { // the failing checks' logs too
 				m.Update(logs())
 			}
+		}
+		m.View()
+		if fetch := fetchCode(); fetch != nil { // the code it shows, colored
+			m.Update(fetch())
 		}
 		fmt.Println(m.View())
 		return
@@ -102,6 +108,8 @@ func main() {
 	startPics() // (in kitty: images shown)
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(&cursorOutput{File: os.Stdout}))
 	pics.wake = func() { p.Send(picsWantedMsg{}) }
+	startCode()
+	codes.wake = func() { p.Send(codeWantedMsg{}) }
 	go watchPalette(p)
 	if *next { // (once sized: see goNext's center)
 		go p.Send(nextMsg{top: true})

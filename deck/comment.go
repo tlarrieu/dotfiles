@@ -169,7 +169,7 @@ func prAnswers(d *detail) []answer {
 			where += ":" + itoa(t.Line)
 		}
 		card := func(width int, now time.Time) []string {
-			return threadLinesN(t, "", width, now, time.Time{}, math.MaxInt)
+			return threadLines(t, "", width, now, time.Time{})
 		}
 		out = append(out, answer{label: where + ", " + cmp.Or(t.Author, "someone") + ": " + gist(t.Body), at: last, thread: t.ID, card: card,
 			who: cmp.Or(t.Author, "someone")})

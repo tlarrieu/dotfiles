@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -16,12 +17,6 @@ import (
 // the latest first. Those acknowledged (e, see acknowledge): marked. A resolved thread: on a line. What rows don't count
 // isn't there either (see github_heard_jq: those muted, hidden, a bot's
 // "No issues found")
-
-// Body lines shown at most: a review's summary, a comment's
-const (
-	summaryLines = 8
-	commentLines = 6
-)
 
 // card: one of the tab's, what sorts it
 type card struct {
@@ -50,7 +45,7 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 		}
 		lines := []string{cut(ackedHead(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Acked, inner)+newSince(r.At, seen), inner)}
 		if body != "" {
-			lines = append(lines, clipped(markdown(body, inner, plain()), summaryLines)...)
+			lines = append(lines, markdown(body, inner, plain())...)
 		}
 		open := false
 		for _, t := range openFirst(threads) { // each apart, by a rule across the card
@@ -92,7 +87,7 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 		if body == "" {
 			continue
 		}
-		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, summaryLines)
+		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, math.MaxInt)
 		lines[0] = cut(ackedHead(lines[0], c.Acked, inner)+newSince(c.At, seen), inner)
 		cards = append(cards, card{false, c.At, lines, false})
 	}
@@ -166,15 +161,9 @@ func ackedHead(head string, acked bool, width int) string {
 }
 
 // threadLines: a thread, resolved on a line (where, resolved, how many
-// comments); open: where, the code it's on, its comments (its first one's
-// author left out when the review's, by)
+// comments); open: where, the code it's on (blank lines around it), its
+// comments in full (its first one's author left out when the review's, by)
 func threadLines(t thread, by string, width int, now, seen time.Time) []string {
-	return threadLinesN(t, by, width, now, seen, commentLines)
-}
-
-// threadLinesN: as threadLines, each comment n lines at most (a reply's
-// prompt: math.MaxInt, in full)
-func threadLinesN(t thread, by string, width int, now, seen time.Time, n int) []string {
 	where := t.Path
 	if t.Line > 0 {
 		where = fmt.Sprintf("%s:%d", t.Path, t.Line)
@@ -197,6 +186,9 @@ func threadLinesN(t thread, by string, width int, now, seen time.Time, n int) []
 		state += dim.Render(" · outdated")
 	}
 	out := []string{plain().Render(cutLeft(where, max(width-w(state)-2, 1))) + "  " + state}
+	if len(t.Hunk) > 0 {
+		out = append(out, "")
+	}
 	for _, l := range t.Hunk {
 		style := dim
 		switch {
@@ -207,17 +199,20 @@ func threadLinesN(t thread, by string, width int, now, seen time.Time, n int) []
 		}
 		out = append(out, style.Render(cut(strings.ReplaceAll(l, "\t", "  "), width)))
 	}
+	if len(t.Hunk) > 0 {
+		out = append(out, "")
+	}
 	if t.Author != by {
 		out = append(out, authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen))
 	}
-	out = append(out, clipped(markdown(cleanBody(t.Body), width, plain()), n)...)
+	out = append(out, markdownIn(cleanBody(t.Body), t.Path, width, plain())...)
 	for _, c := range t.Comments {
 		head := dim.Render("↳ ") + authorName(c.Author, c.Bot) + dim.Render(since(c.At, now)) + newSince(c.At, seen)
 		if c.Draft {
 			head += dim.Render(" · ") + accent.Render(gDraftComment+" draft")
 		}
 		out = append(out, head)
-		for _, l := range clipped(markdown(cleanBody(c.Body), width-2, plain()), n) {
+		for _, l := range markdownIn(cleanBody(c.Body), t.Path, width-2, plain()) {
 			out = append(out, "  "+l)
 		}
 	}
