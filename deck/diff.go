@@ -1,0 +1,113 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
+
+// A diff's lines, as deck shows them (the code a thread is on, a
+// suggestion): added and removed ones on neovim's backgrounds for them
+// (see codes.added; code's until it answers), the others on code's (see
+// codeBack), across the width, a margin in it; each its number (those
+// told), its sign, its text colored as the file's language (see
+// codeColored), as is meanwhile (added ones green, removed ones red); the
+// lines commented marked (▌) before them. Their common indent left out,
+// each cut to the width
+
+// diffLine: a diff's line: its sign ('+', '-', ' '), its number (0: none),
+// its text, commented (marked)
+type diffLine struct {
+	sign byte
+	num  int
+	text string
+	mark bool
+}
+
+func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []string {
+	if len(lines) == 0 {
+		return nil
+	}
+	texts := make([]string, len(lines))
+	indent, numW, marked := -1, 0, false
+	for i, l := range lines {
+		texts[i] = strings.TrimRight(strings.ReplaceAll(l.text, "\t", "  "), " \r")
+		if strings.TrimSpace(texts[i]) != "" {
+			n := len(texts[i]) - len(strings.TrimLeft(texts[i], " "))
+			if indent < 0 || n < indent {
+				indent = n
+			}
+		}
+		if l.num > 0 {
+			numW = max(numW, len(itoa(l.num)))
+		}
+		marked = marked || l.mark
+	}
+	for i := range texts {
+		texts[i] = texts[i][min(max(indent, 0), len(texts[i])):]
+	}
+	colored := codeColored(file, strings.Join(texts, "\n"))
+	room := width // (the background's: past the marks)
+	if marked {
+		room = max(width-2, 1)
+	}
+	backs := make([]lipgloss.Style, len(lines))
+	margin := ""
+	for i, l := range lines {
+		backs[i] = codeBack
+		switch {
+		case l.sign == '+' && sgrOf(codes.added) != "":
+			backs[i] = codes.added
+		case l.sign == '-' && sgrOf(codes.removed) != "":
+			backs[i] = codes.removed
+		}
+		if sgrOf(backs[i]) != "" {
+			margin = " " // (as fenced code's, on a background)
+		}
+	}
+	var out []string
+	for i, l := range lines {
+		mark := ""
+		if marked {
+			mark = "  "
+			if l.mark {
+				mark = accent.Render("▌") + " "
+			}
+		}
+		style, sign := base, " "
+		switch l.sign {
+		case '+':
+			style, sign = green.Inherit(base), "+"
+		case '-':
+			style, sign = red.Inherit(base), "-"
+		}
+		head := style.Render(sign) + " "
+		if numW > 0 {
+			num := ""
+			if l.num > 0 {
+				num = itoa(l.num)
+			}
+			head = dim.Inherit(base).Render(fmt.Sprintf("%*s", numW, num)) + " " + head
+		}
+		head = margin + head
+		text, left := "", max(room-w(head), 1)
+		if colored != nil {
+			text = cut(colored[i], left)
+		} else {
+			text = style.Render(cut(texts[i], left))
+		}
+		out = append(out, mark+onBack(backs[i], head+text, room))
+	}
+	return out
+}
+
+// onBack: s on back's background, width wide (padded); as is without one
+func onBack(back lipgloss.Style, s string, width int) string {
+	b := sgrOf(back)
+	if b == "" {
+		return s
+	}
+	pad := strings.Repeat(" ", max(width-w(s), 0))
+	return b + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+b) + pad + "\x1b[0m" // (its own styles closed: the background again, after)
+}

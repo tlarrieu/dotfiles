@@ -226,13 +226,18 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 	return out
 }
 
-// thread: a review thread: where, its first comment (Author, Body, At),
-// the code it's on (Hunk: its diff's last lines), the replies (Replies of
-// them, Comments those told), the review it came in (its id)
+// thread: a review thread: where (Start: its first line, a comment on
+// several; Side: LEFT, on the old file's), its first comment (Author,
+// Body, At), the code it's on (Hunk: its diff's last lines, the first's
+// numbers in the old file and the new: HunkOld, HunkNew, 0 not known), the
+// replies (Replies of them, Comments those told), the review it came in
+// (its id)
 type thread struct {
 	ID       string // GitHub's (a reply's: see github_comment)
 	Path     string
 	Line     int
+	Start    int
+	Side     string
 	Author   string
 	Body     string
 	At       time.Time
@@ -240,6 +245,8 @@ type thread struct {
 	Resolved bool
 	Outdated bool
 	Hunk     []string
+	HunkOld  int
+	HunkNew  int
 	Comments []comment
 	Review   string
 	Draft    bool // started in my pending review: only I see it, until I submit it
@@ -481,7 +488,10 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 		QueueChecks []rawCheck `json:"queue_checks"`
 		Threads     []struct {
 			ID, Path, Author, Body string
-			Line                   int
+			Line, Start            int
+			Side                   string
+			HunkOld                int `json:"hunk_old"`
+			HunkNew                int `json:"hunk_new"`
 			Resolved, Outdated     bool
 			Replies                int
 			At                     time.Time
@@ -518,8 +528,8 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 		d.Checks = append(d.Checks, ch)
 	}
 	for _, t := range raw.Threads {
-		d.Threads = append(d.Threads, thread{ID: t.ID, Path: t.Path, Line: t.Line, Author: t.Author, Body: t.Body, At: t.At,
-			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated, Hunk: t.Hunk, Comments: t.Comments,
+		d.Threads = append(d.Threads, thread{ID: t.ID, Path: t.Path, Line: t.Line, Start: t.Start, Side: t.Side, Author: t.Author, Body: t.Body, At: t.At,
+			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated, Hunk: t.Hunk, HunkOld: t.HunkOld, HunkNew: t.HunkNew, Comments: t.Comments,
 			Review: t.Review, Draft: t.Draft})
 	}
 	return d, nil

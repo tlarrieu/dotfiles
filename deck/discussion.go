@@ -161,11 +161,16 @@ func ackedHead(head string, acked bool, width int) string {
 }
 
 // threadLines: a thread, resolved on a line (where, resolved, how many
-// comments); open: where, the code it's on (blank lines around it), its
-// comments in full (its first one's author left out when the review's, by)
+// comments); open: where, the code it's on (see hunkLines, blank lines
+// around it), its comments in full (its first one's author left out when
+// the review's, by; a suggestion's as a diff of the lines commented), a
+// blank line before each reply
 func threadLines(t thread, by string, width int, now, seen time.Time) []string {
 	where := t.Path
-	if t.Line > 0 {
+	switch {
+	case t.Start > 0 && t.Start < t.Line:
+		where = fmt.Sprintf("%s:%d-%d", t.Path, t.Start, t.Line)
+	case t.Line > 0:
 		where = fmt.Sprintf("%s:%d", t.Path, t.Line)
 	}
 	if t.Resolved {
@@ -186,40 +191,86 @@ func threadLines(t thread, by string, width int, now, seen time.Time) []string {
 		state += dim.Render(" · outdated")
 	}
 	out := []string{plain().Render(cutLeft(where, max(width-w(state)-2, 1))) + "  " + state}
-	if len(t.Hunk) > 0 {
+	code := hunkLines(t)
+	if len(code) > 0 {
+		out = append(out, "")
+		out = append(out, diffBlock(code, t.Path, width, plain())...)
 		out = append(out, "")
 	}
-	for _, l := range t.Hunk {
-		style := dim
-		switch {
-		case strings.HasPrefix(l, "+"):
-			style = green
-		case strings.HasPrefix(l, "-"):
-			style = red
+	at := codeAt{file: t.Path}
+	if t.Side != "LEFT" { // (a suggestion: of the new file's lines)
+		var commented []string
+		for _, l := range code {
+			if l.mark && l.sign != '-' {
+				commented = append(commented, l.text)
+			}
 		}
-		out = append(out, style.Render(cut(strings.ReplaceAll(l, "\t", "  "), width)))
-	}
-	if len(t.Hunk) > 0 {
-		out = append(out, "")
+		at.lines = strings.Join(commented, "\n")
 	}
 	if t.Author != by {
 		out = append(out, authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen))
 	}
-	out = append(out, markdownIn(cleanBody(t.Body), t.Path, width, plain())...)
+	out = append(out, markdownIn(cleanBody(t.Body), at, width, plain())...)
 	for _, c := range t.Comments {
 		head := dim.Render("↳ ") + authorName(c.Author, c.Bot) + dim.Render(since(c.At, now)) + newSince(c.At, seen)
 		if c.Draft {
 			head += dim.Render(" · ") + accent.Render(gDraftComment+" draft")
 		}
-		out = append(out, head)
-		for _, l := range markdownIn(cleanBody(c.Body), t.Path, width-2, plain()) {
+		out = append(out, "", head)
+		for _, l := range markdownIn(cleanBody(c.Body), at, width-2, plain()) {
 			out = append(out, "  "+l)
 		}
 	}
 	if more := t.Replies - len(t.Comments); more > 0 {
-		out = append(out, dim.Render(fmt.Sprintf("↳ %d more on GitHub", more)))
+		out = append(out, "", dim.Render(fmt.Sprintf("↳ %d more on GitHub", more)))
 	}
 	return out
+}
+
+// hunkLines: the code a thread is on, as a diff's lines (see diffBlock):
+// numbered as its side's file (the new one's, the old one's on LEFT, see
+// HunkNew, HunkOld), those commented marked (its last ones, Start to Line
+// on its side); a few before the first of them
+func hunkLines(t thread) []diffLine {
+	const before = 5
+	left := t.Side == "LEFT"
+	side := func(sign byte) bool { return sign != '+' && left || sign != '-' && !left } // (a line of its side's file)
+	old, next := t.HunkOld, t.HunkNew
+	var lines []diffLine
+	for _, l := range t.Hunk {
+		if strings.HasPrefix(l, "@@") || strings.HasPrefix(l, "\\") { // (its header, "\ No newline at end of file")
+			continue
+		}
+		d := diffLine{sign: ' ', text: l}
+		if l != "" && strings.ContainsRune("+- ", rune(l[0])) {
+			d.sign, d.text = l[0], l[1:]
+		}
+		switch {
+		case side(d.sign) && left:
+			d.num = old
+		case side(d.sign):
+			d.num = next
+		}
+		if d.sign != '+' && old > 0 {
+			old++
+		}
+		if d.sign != '-' && next > 0 {
+			next++
+		}
+		lines = append(lines, d)
+	}
+	span := 1
+	if t.Start > 0 && t.Start < t.Line {
+		span = t.Line - t.Start + 1
+	}
+	first := len(lines)
+	for i, n := len(lines)-1, 0; i >= 0 && n < span; i-- {
+		lines[i].mark, first = true, i
+		if side(lines[i].sign) {
+			n++
+		}
+	}
+	return lines[max(first-before, 0):]
 }
 
 // authorName: who, a bot's dimmed

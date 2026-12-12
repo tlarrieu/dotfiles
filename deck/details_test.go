@@ -232,8 +232,9 @@ func TestChildDetails(t *testing.T) {
 func TestDiscussion(t *testing.T) {
 	m, _ := demoModel(t)
 	v := ansi.Strip(strings.Join(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}), "\n"))
-	order := []string{"bob changes requested", "Rounding belongs to the currency", "├", "money.rb:31", "+    amount.round(currency.exponent)",
-		"Shouldn't this live", "↳ alice", "Fair: moving it", "erin approved", "dave commented", "Deploying this",
+	order := []string{"bob changes requested", "Rounding belongs to the currency", "├", "money.rb:30-31", "▌ 30 +   exponent = currency.exponent", "▌ 31 +   amount.round(exponent)",
+		"Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
+		"↳ alice", "Fair: moving it", "erin approved", "dave commented", "Deploying this",
 		"carol reviewed", "backfill.rb:12  resolved · 3 comments"}
 	at := 0
 	for _, want := range order {
@@ -286,8 +287,11 @@ func TestDiscussion(t *testing.T) {
 	if strings.Count(v, "Paragraph 19.") != 2 || strings.Contains(v, "…") {
 		t.Errorf("comments clipped:\n%s", v)
 	}
-	if lines[1] != "" || ansi.Strip(lines[2]) != "@@ -1,2 +1,2 @@" || ansi.Strip(lines[3]) != "+x" || lines[4] != "" {
+	if lines[1] != "" || ansi.Strip(lines[2]) != "▌ + x" || lines[3] != "" {
 		t.Errorf("the code not between blank lines:\n%s", strings.Join(lines[:6], "\n"))
+	}
+	if !strings.Contains(v, "Paragraph 19.\n\n↳ alice") {
+		t.Errorf("no blank line before a reply:\n%s", v)
 	}
 	d = *m.details["pr:acme/api#4127"]
 	d.Comments = []comment{{Author: "dave", Body: strings.Join(long, "\n\n"), At: m.now}}

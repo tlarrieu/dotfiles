@@ -12,6 +12,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 // Fenced code (a comment's, a suggestion's), colored as neovim colors it:
@@ -19,7 +21,9 @@ import (
 // the fence's, else the file the thread is on's. A frame shows it as is
 // (see mdBlocks) and asks for its colors (see codeColored), deck asking
 // neovim off the frame, all those wanted at once (see fetchCode), the
-// frames after showing them; neovim failing (not there, too slow): as is
+// frames after showing them; neovim failing (not there, too slow), no
+// colors (NO_COLOR, not a terminal): as is. A diff's lines (a thread's
+// code, a suggestion) on neovim's backgrounds for them too (see diffBlock)
 
 //go:embed code.lua
 var codeLua []byte
@@ -31,6 +35,9 @@ var codes struct {
 	lines  map[codeKey][]string // colored, by block
 	wanted map[codeKey]bool     // to ask neovim for
 	asked  map[codeKey]bool     // asked (under way, or failed: not again)
+	// added, removed: a diff's lines' backgrounds, neovim's (its
+	// diffAdded, diffRemoved), none until it answers
+	added, removed lipgloss.Style
 	// wake: tells deck colors are wanted (see pics.wake)
 	wake func()
 }
@@ -38,10 +45,12 @@ var codes struct {
 // codeWantedMsg: code asked to be colored by a frame (see codes.wake)
 type codeWantedMsg struct{}
 
-// codeMsg: neovim's colors for the blocks asked (lines nil: it failed)
+// codeMsg: neovim's colors for the blocks asked (lines nil: it failed),
+// its diffs' backgrounds
 type codeMsg struct {
-	keys  []codeKey
-	lines [][]string
+	keys           []codeKey
+	lines          [][]string
+	added, removed string
 }
 
 // startCode: code colored by neovim, from now on
@@ -56,6 +65,7 @@ func forgetCode() {
 	if codes.on {
 		clear(codes.lines)
 		clear(codes.asked)
+		codes.added, codes.removed = lipgloss.NewStyle(), lipgloss.NewStyle()
 	}
 }
 
@@ -63,7 +73,7 @@ func forgetCode() {
 // name); nil not yet (asked for, see fetchCode), nor ever (no lang, neovim
 // failing)
 func codeColored(lang, text string) []string {
-	if !codes.on || lang == "" || strings.TrimSpace(text) == "" {
+	if !codes.on || lang == "" || strings.TrimSpace(text) == "" || lipgloss.ColorProfile() == termenv.Ascii {
 		return nil
 	}
 	key := codeKey{lang, text}
@@ -91,8 +101,8 @@ func fetchCode() tea.Cmd {
 	}
 	clear(codes.wanted)
 	return func() tea.Msg {
-		lines, _ := colorCode(keys)
-		return codeMsg{keys, lines}
+		out, _ := colorCode(keys)
+		return codeMsg{keys, out.Blocks, out.Added, out.Removed}
 	}
 }
 
@@ -101,6 +111,7 @@ func gotCode(msg codeMsg) {
 	if !codes.on || len(msg.lines) != len(msg.keys) {
 		return
 	}
+	codes.added, codes.removed = backOf(msg.added), backOf(msg.removed)
 	for i, k := range msg.keys {
 		if want := strings.Count(k.text, "\n") + 1; len(msg.lines[i]) == want { // (else: as is)
 			codes.lines[k] = msg.lines[i]
@@ -109,17 +120,30 @@ func gotCode(msg codeMsg) {
 	clear(mdCache)
 }
 
-// colorCode: the blocks, colored by a headless neovim (see code.lua), each
-// block's lines
-func colorCode(keys []codeKey) ([][]string, error) {
+// colored: neovim's answer (see code.lua)
+type colored struct {
+	Blocks         [][]string // each block's lines
+	Added, Removed string     // "#rrggbb", "" none
+}
+
+// backOf: a background of color c, none for ""
+func backOf(c string) lipgloss.Style {
+	if c == "" {
+		return lipgloss.NewStyle()
+	}
+	return lipgloss.NewStyle().Background(lipgloss.Color(c))
+}
+
+// colorCode: the blocks, colored by a headless neovim (see code.lua)
+func colorCode(keys []codeKey) (colored, error) {
 	script := filepath.Join(os.TempDir(), "deck-code.lua")
 	if old, err := os.ReadFile(script); err != nil || !bytes.Equal(old, codeLua) {
 		tmp := script + "." + itoa(os.Getpid())
 		if err := os.WriteFile(tmp, codeLua, 0o600); err != nil {
-			return nil, err
+			return colored{}, err
 		}
 		if err := os.Rename(tmp, script); err != nil {
-			return nil, err
+			return colored{}, err
 		}
 	}
 	type block struct {
@@ -132,7 +156,7 @@ func colorCode(keys []codeKey) ([][]string, error) {
 	}
 	data, err := json.Marshal(in)
 	if err != nil {
-		return nil, err
+		return colored{}, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -140,8 +164,8 @@ func colorCode(keys []codeKey) ([][]string, error) {
 	c.Stdin = bytes.NewReader(data)
 	out, err := c.Output()
 	if err != nil {
-		return nil, err
+		return colored{}, err
 	}
-	var lines [][]string
-	return lines, json.Unmarshal(out, &lines)
+	var got colored
+	return got, json.Unmarshal(out, &got)
 }

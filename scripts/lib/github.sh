@@ -486,7 +486,7 @@ github_pr_details() {
     query($owner: String!, $name: String!, $number: Int!'"${3:+, \$commit: GitObjectID!}"') {
       repository(owner: $owner, name: $name) { '"$queue"' pullRequest(number: $number) {
         commits(last: 1) { nodes { commit { '"$rollup"' } } }
-        reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine
+        reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine startLine originalStartLine diffSide
           comments(first: 50) { totalCount nodes { author { __typename login } body isMinimized createdAt url diffHunk state
             pullRequestReview { id } } } } }
         allReviews: reviews(first: 100) { nodes { id author { __typename login } state body isMinimized submittedAt url } }
@@ -519,6 +519,18 @@ github_pr_details() {
             name: .context, url: .targetUrl, started: .createdAt, completed: null, ignored: false,
             state: (if .state | IN("FAILURE", "ERROR") then "FAILURE"
                     elif .state | IN("PENDING", "EXPECTED") then "PENDING" else "SUCCESS" end)}];
+      # The code a thread is on: the last lines of its diff (n at most, its
+      # header left out), the numbers of the first of them in the old file
+      # and the new
+      def hunk($n):
+        (. // "" | split("\n")) as $l
+        | ([$l[0] // "" | capture("^@@ -(?<o>[0-9]+)(,[0-9]+)? \\+(?<n>[0-9]+)")] | first) as $h
+        | (if $h then $l[1:] else $l end) as $b
+        | ([($b | length) - $n, 0] | max) as $k
+        | def count($sign): [$b[:$k][] | select((startswith($sign) or startswith("\\")) | not)] | length;
+          {hunk: $b[$k:],
+           hunk_old: (if $h then ($h.o | tonumber) + count("+") else 0 end),
+           hunk_new: (if $h then ($h.n | tonumber) + count("-") else 0 end)};
       .data.repository.queue as $queue
     | .data.repository.pullRequest
     | {checks: shown_checks, description: .body,
@@ -530,12 +542,13 @@ github_pr_details() {
        # those acknowledged, see github_acknowledge: acked)
        threads: [.reviewThreads.nodes[] | select(.comments.nodes[0] | heard) | .comments.nodes[0] as $first | {
           id, path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
+          start: (if .line then .startLine else .originalStartLine end), side: .diffSide,
           author: $first.author.login, body: $first.body, at: $first.createdAt, url: $first.url,
-          review: $first.pullRequestReview.id, hunk: ($first.diffHunk // "" | split("\n") | .[-6:]),
+          review: $first.pullRequestReview.id,
           draft: ($first.state == "PENDING"),
           replies: (.comments.totalCount - 1 - ([.comments.nodes[1:][] | select(heard | not)] | length)),
           comments: [.comments.nodes[1:][] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt,
-            draft: (.state == "PENDING")}]}],
+            draft: (.state == "PENDING")}]} + ($first.diffHunk | hunk(40))],
        discussion_reviews: [.allReviews.nodes[] | select(.state != "PENDING" and heard) | {id, author: .author.login,
           bot: (.author.__typename == "Bot"), state, body, at: .submittedAt, url, acked: (.id | IN('"$github_acked_ids"'[]))}],
        conversation: [.comments.nodes[] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body,

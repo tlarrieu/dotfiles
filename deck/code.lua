@@ -1,7 +1,8 @@
 -- deck's code blocks, colored as neovim colors them (see code.go): read from
 -- stdin, a JSON array of { code, lang } (lang: a fence's language, a
--- filetype, or a file's name), written to stdout, a JSON array of each
--- block's lines, with ANSI colors (24-bit). The colorscheme: neovim's
+-- filetype, or a file's name), written to stdout, { blocks, added, removed }:
+-- each block's lines, with ANSI colors (24-bit); a diff's added lines'
+-- background, its removed ones' ("#rrggbb", "" none). The colorscheme: neovim's
 -- (chromatic, in its light or dark mode), the parsers and their queries:
 -- the editor's; nothing else of its config loaded (fast). Treesitter's
 -- highlights, else (no parser) the legacy syntax's; not known: as is
@@ -126,4 +127,9 @@ for _, b in ipairs(vim.json.decode(io.read('*a'))) do
   end
   out[#out + 1] = colored
 end
-io.write(vim.json.encode(out))
+-- back: a group's background, "" none
+local back = function(name)
+  local h = vim.api.nvim_get_hl(0, { name = name, link = false })
+  return h.bg and string.format('#%06x', h.bg) or ''
+end
+io.write(vim.json.encode({ blocks = out, added = back('diffAdded'), removed = back('diffRemoved') }))

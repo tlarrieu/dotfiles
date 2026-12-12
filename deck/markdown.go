@@ -18,8 +18,9 @@ import (
 var mdCache = map[mdKey][]string{}
 
 type mdKey struct {
-	text, style, lang string
-	width             int
+	text, style string
+	at          codeAt
+	width       int
 }
 
 const mdCacheMax = 512
@@ -33,14 +34,18 @@ func forgetRenders() { clear(mdCache) }
 // GitHub keeps them in comments. HTML: comments dropped, tags stripped.
 // Every style derives from base (dim, for a resolved thread)
 func markdown(s string, width int, base lipgloss.Style) []string {
-	return markdownIn(s, "", width, base)
+	return markdownIn(s, codeAt{}, width, base)
 }
 
-// markdownIn: as markdown, said on file (a thread's: its fenced code,
+// codeAt: where markdown is said (a thread's): on file (its fenced code,
 // a suggestion's, colored as that file's language when the fence tells
-// none, see codeColored)
-func markdownIn(s, file string, width int, base lipgloss.Style) []string {
-	key := mdKey{s, base.Render("x"), file, width} // the style, as it renders
+// none, see codeColored), on its lines (a suggestion's: those it'd
+// replace, shown as removed before it, see diffBlock)
+type codeAt struct{ file, lines string }
+
+// markdownIn: as markdown, said at a thread's code (see codeAt)
+func markdownIn(s string, at codeAt, width int, base lipgloss.Style) []string {
+	key := mdKey{s, base.Render("x"), at, width} // the style, as it renders
 	lines, ok := mdCache[key]
 	if !ok {
 		if len(mdCache) >= mdCacheMax { // (half of them forgotten, at random: the others kept)
@@ -52,19 +57,19 @@ func markdownIn(s, file string, width int, base lipgloss.Style) []string {
 				delete(mdCache, k)
 			}
 		}
-		lines = renderMarkdown(s, file, width, base)
+		lines = renderMarkdown(s, at, width, base)
 		mdCache[key] = lines
 	}
 	return slices.Clone(lines) // callers cut and append to theirs
 }
 
-func renderMarkdown(s, file string, width int, base lipgloss.Style) []string {
+func renderMarkdown(s string, at codeAt, width int, base lipgloss.Style) []string {
 	s = jsonImage.ReplaceAllStringFunc(s, imageNode)
 	s = htmlImage.ReplaceAllStringFunc(s, imageTag)
 	s = htmlComment.ReplaceAllString(s, "")
 	s = breakLines(s)
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\t", "    ")
-	return trimBlank(mdBlocks(strings.Split(s, "\n"), file, max(width, 1), base))
+	return trimBlank(mdBlocks(strings.Split(s, "\n"), at, max(width, 1), base))
 }
 
 // alert: a callout's kind, as shown
@@ -199,7 +204,7 @@ var (
 	mdFence     = regexp.MustCompile("^\\s*(```+|~~~+)\\s*([^`\\s]*)")
 )
 
-func mdBlocks(lines []string, file string, width int, base lipgloss.Style) []string {
+func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []string {
 	var out []string
 	blank := func() {
 		if len(out) > 0 && out[len(out)-1] != "" {
@@ -214,13 +219,10 @@ func mdBlocks(lines []string, file string, width int, base lipgloss.Style) []str
 		case m != nil:
 			// Fenced code, to its closing fence (else the end): each line
 			// cut to the width, colored as neovim colors its language (the
-			// fence's, else file's, see codeColored), as is meanwhile. A
-			// suggestion: the lines it'd put there
+			// fence's, else the file's, see codeColored), as is meanwhile. A
+			// suggestion: as a diff, the lines it'd replace (those told),
+			// then those it'd put there
 			mark, prefix, style, lang := m[1], dim.Inherit(base).Render("│ "), code, m[2]
-			if lang == "suggestion" {
-				out = append(out, green.Inherit(base).Bold(true).Render("Suggested change"))
-				prefix, style, lang = green.Inherit(base).Render("+ "), green.Inherit(base), ""
-			}
 			var block []string
 			for i++; i < len(lines); i++ {
 				if c := strings.TrimSpace(lines[i]); strings.HasPrefix(c, mark[:3]) && strings.Trim(c, mark[:1]) == "" {
@@ -228,20 +230,28 @@ func mdBlocks(lines []string, file string, width int, base lipgloss.Style) []str
 				}
 				block = append(block, lines[i])
 			}
+			if lang == "suggestion" {
+				var diff []diffLine
+				if at.lines != "" {
+					for _, l := range strings.Split(at.lines, "\n") {
+						diff = append(diff, diffLine{sign: '-', text: l})
+					}
+				}
+				for _, l := range block {
+					diff = append(diff, diffLine{sign: '+', text: l})
+				}
+				out = append(out, green.Inherit(base).Bold(true).Render("Suggested change"))
+				out = append(out, diffBlock(diff, at.file, width, base)...)
+				continue
+			}
 			// On code's background (see codeBack), across the block: no bar
-			// before it then (a suggestion's marks kept), a cell's margin in
-			// it instead
-			room, back, margin := max(width-2, 1), sgrOf(codeBack), ""
-			if back != "" && m[2] != "suggestion" {
+			// before it then, a cell's margin in it instead
+			room, margin := max(width-2, 1), ""
+			if sgrOf(codeBack) != "" {
 				prefix, margin, room = "", " ", max(width-1, 1)
 			}
-			fill := func(l string) string {
-				if back == "" {
-					return l
-				}
-				return back + margin + l + back + strings.Repeat(" ", max(room-w(l), 0)) + "\x1b[0m" // (its own styles closed: the background again, after)
-			}
-			colored := codeColored(cmp.Or(lang, file), strings.Join(block, "\n"))
+			fill := func(l string) string { return onBack(codeBack, margin+l, w(margin)+room) }
+			colored := codeColored(cmp.Or(lang, at.file), strings.Join(block, "\n"))
 			for k, l := range block {
 				if colored != nil {
 					out = append(out, prefix+fill(cut(colored[k], room)))
@@ -276,13 +286,13 @@ func mdBlocks(lines []string, file string, width int, base lipgloss.Style) []str
 			if a, ok := mdAlert(inner[0]); ok {
 				bar := a.style.Inherit(base).Render("▎ ")
 				out = append(out, bar+a.style.Inherit(base).Bold(true).Render(a.glyph+"  "+a.name))
-				for _, q := range trimBlank(mdBlocks(inner[1:], file, max(width-2, 1), base)) {
+				for _, q := range trimBlank(mdBlocks(inner[1:], at, max(width-2, 1), base)) {
 					out = append(out, bar+q)
 				}
 				break
 			}
 			bar := dim.Inherit(base).Render("▎ ")
-			for _, q := range trimBlank(mdBlocks(inner, file, max(width-2, 1), base.Faint(true))) {
+			for _, q := range trimBlank(mdBlocks(inner, at, max(width-2, 1), base.Faint(true))) {
 				out = append(out, bar+q)
 			}
 		case mdItem.MatchString(l):

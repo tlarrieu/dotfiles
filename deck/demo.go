@@ -139,9 +139,10 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 				{Name: "review-bot", Bot: true, State: "COMMENTED"},
 			},
 			Threads: []thread{
-				{Path: "app/models/money.rb", Line: 31, Author: "bob", Body: "Shouldn't this live in the **currency**, not `Money`? Yen has [no minor unit](https://en.wikipedia.org/wiki/ISO_4217).\n\n```suggestion\n    currency.round(amount)\n```",
+				{Path: "app/models/money.rb", Start: 30, Line: 31, Author: "bob", Body: "Shouldn't this live in the **currency**, not `Money`? Yen has [no minor unit](https://en.wikipedia.org/wiki/ISO_4217).\n\n```suggestion\n    currency.round(amount)\n```",
 					Replies: 1, Resolved: false, Review: "r1", At: ago(5 * time.Hour),
-					Hunk:     []string{"   def round(amount)", "-    amount.round(2)", "+    amount.round(currency.exponent)", "   end"},
+					Hunk: []string{"   # Half up, to the minor unit", "   def round(amount)", "-    amount.round(2)",
+						"+    exponent = currency.exponent", "+    amount.round(exponent)"}, HunkOld: 28, HunkNew: 28,
 					Comments: []comment{{Author: "alice", Body: "Fair: moving it in the next commit.", At: ago(4 * time.Hour)}}},
 				{Path: "db/migrate/20261201_backfill.rb", Line: 12, Author: "carol", Body: "Batch this, 2k rows at once locks the table.", Replies: 2, Resolved: true,
 					Review: "r2", At: ago(26 * time.Hour)},
