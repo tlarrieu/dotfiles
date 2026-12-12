@@ -60,17 +60,21 @@ if [ -z "$target" ]; then fail "No agent to jump to (spawn one with 'ai' in rofi
 read_agent "$agents_dir/$target"
 
 # Focuses X window <window> (giving it a tag, if it has none); fails when it
-# is gone
+# is gone. The other agents' windows sent back to the background (off every
+# tag, as soft killed: see rules.lua), so that one agent at a time shows
 focus() {
   awesome-client "
+    local target
     for _, c in ipairs(client.get()) do
-      if c.window == $1 then
-        if #c:tags() == 0 then require('helpers').create_tag_and_attach_to(c, false) end
-        c:jump_to()
-        return true
-      end
+      if c.window == $1 then target = c end
     end
-    return false
+    if not target then return false end
+    for _, c in ipairs(client.get()) do
+      if c ~= target and c.instance == 'agent' and #c:tags() > 0 then c:tags({}) end
+    end
+    if #target:tags() == 0 then require('helpers').create_tag_and_attach_to(target, false) end
+    target:jump_to()
+    return true
   " 2>/dev/null | grep -q true
 }
 
