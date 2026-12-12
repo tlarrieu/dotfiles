@@ -4,7 +4,7 @@
 // sentry-issues, linear-issues, linear-projects) and agent-list, and reload
 // as their caches change (see board and watch)
 //
-// Usage: deck [--filter <words>] [--agents | --projects] [--demo]
+// Usage: deck [--filter <words>] [--agents | --projects] [--next] [--demo]
 //
 //	deck --snapshot 160x40 [--detail agent|checks|discussion] [--cursor n] [--color]
 //	(prints one frame and exits: no terminal needed; an issue's, a ticket's
@@ -33,6 +33,7 @@ func main() {
 	demo := flag.Bool("demo", false, "fake rows, nothing read from this machine nor run")
 	agents := flag.Bool("agents", false, "open on the agents' view (a)")
 	projects := flag.Bool("projects", false, "open on the projects' view (p)")
+	next := flag.Bool("next", false, "open on what needs me the most (super+u)")
 	flag.Parse()
 
 	var m *model
@@ -50,6 +51,9 @@ func main() {
 			m.seen[k] = e
 		}
 		m.seedSeen()
+		m.levelsFile = levelsFile()
+		m.levelMarks = loadLevels(m.levelsFile) // (as seen before: over the board's first guesses)
+		m.trackLevels()
 	}
 
 	switch {
@@ -99,7 +103,12 @@ func main() {
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(&cursorOutput{File: os.Stdout}))
 	pics.wake = func() { p.Send(picsWantedMsg{}) }
 	go watchPalette(p)
+	if *next { // (once sized: see goNext's center)
+		go p.Send(nextMsg{top: true})
+	}
 	if !*demo {
+		defer writePid()() // (super+u's: see next.go)
+		go watchNext(p)
 		// local-work's cache lags: refreshed behind us, for the next look
 		_, _ = spawn(nil, "local-work")
 		go watchBoard(p, loader)
@@ -107,6 +116,7 @@ func main() {
 	}
 	_, err := p.Run()
 	m.flushSeen() // (those of the last second: kept too)
+	m.flushLevels()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

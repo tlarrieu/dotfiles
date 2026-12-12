@@ -4,6 +4,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"deck/board"
 )
 
 const (
@@ -110,6 +112,7 @@ const (
 	gDeck     = "󰀱" // md anchor: the stages'
 	gAgents   = "󱙺" // md robot outline
 	gProjects = "" // U+EABE (codicons)
+	gNext     = "󰣉" // md bullseye arrow: the next view's (what needs me)
 )
 
 // The views' empty states' glyphs (see empty)
@@ -248,6 +251,23 @@ var faces = map[string]face{
 	"MEDIUM":           {gMedium, yellow, "medium"},
 	"LOW":              {gLow, blue, "low"},
 	"NO_PRIORITY":      {gNoPriority, dim, "no priority"},
+}
+
+// levelFace: a level's color and name, as the header and the next view
+// tell it
+type levelFace struct {
+	style lipgloss.Style
+	word  string
+}
+
+var levelFaces = map[board.Level]levelFace{
+	board.Blocked: {red.Bold(true), "blocked"},
+	board.Stuck:   {yellow, "stuck"},
+	board.Done:    {green, "done"},
+	board.Work:    {cyan, "to review"},
+	board.MyPR:    {blue, "pull requests"},
+	board.Sentry:  {magenta, "Sentry"},
+	board.Quiet:   {dim, "when you can"},
 }
 
 var agentFaces = map[string]face{

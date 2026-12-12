@@ -128,17 +128,19 @@ func (m *model) View() string {
 	return placeCursor(frame)
 }
 
-// viewTop: the name, what needs me, the agents at work (the sections
-// count the rest)
+// viewTop: the name, what needs me (the most urgent level's count, then
+// all), the agents at work (the sections count the rest)
 func (m *model) viewTop() string {
 	var todo int
 	states := map[string]int{}
+	levels := map[board.Level]int{}
 	for _, r := range m.rows {
 		if r.Agent != "" {
 			states[r.Agent]++
 		}
-		if r.NeedsMe {
+		if r.NeedsMe && r.Group != board.Projects {
 			todo++
+			levels[r.Level]++
 		}
 	}
 	sep := dim.Render(" · ")
@@ -152,7 +154,15 @@ func (m *model) viewTop() string {
 	line += sep
 	m.todoSpot = [2]int{}
 	if todo > 0 {
-		what := yellow.Render(fmt.Sprintf("%d need you", todo))
+		what := ""
+		for _, l := range board.Levels { // the most urgent one, first
+			if n := levels[l]; n > 0 {
+				f := levelFaces[l]
+				what = f.style.Render(fmt.Sprintf("%d %s", n, f.word)) + sep
+				break
+			}
+		}
+		what += yellow.Render(fmt.Sprintf("%d need you", todo))
 		m.todoSpot = [2]int{w(line), w(line) + w(what)} // (a click: the next, see click)
 		line += what
 	} else {
@@ -430,6 +440,7 @@ var keyGroups = []struct {
 		{"þ/ß", "next, previous needing you"}, {"Þ/ẞ", "next, previous section"},
 		{"é", "filter the rows"}}, false},
 	{"Views", [][2]string{{"space", "toggle the agents view"}, {"$", "toggle the projects view"},
+		{"u", "toggle the focus view"},
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
 	{"Side pane", [][2]string{{"tab", "toggle"}, {"enter", "full screen"}, {"esc", "leave full screen"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
@@ -694,14 +705,16 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// A face: its glyph, drawn over two cells (see indicators)
 	face := func(name, tint string) string { return paintFace(paint, name, tint) }
 
-	// Filled on the selected row, else empty (cyan on rows a reload just
-	// changed)
+	// Filled on the selected row, else empty: lit on rows needing me,
+	// dimmed on the others; cyan on rows a reload just changed
 	gutter := dim.Render(gCursorOff + " ")
 	switch {
 	case selected:
 		gutter = accent.Render(gCursor + " ")
 	case m.now.Before(m.flash[r.Key]):
 		gutter = cyan.Render(gCursorOff + " ")
+	case r.NeedsMe:
+		gutter = gCursorOff + " "
 	}
 
 	// Its size (a pull request's), before its title
@@ -719,7 +732,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// its mark first, in from it (in the agents' view, on its own: none,
 	// as rows under nothing)
 	link := ""
-	if m.parentOf(r) != nil && m.mode != agentsMode {
+	if m.parentOf(r) != nil && !m.flat() {
 		link = paint(dim, m.linkMark(r)) + " "
 	}
 	var num string
@@ -746,7 +759,11 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// The indicators (auto-merge, queue, comments, threads, local work, the
 	// agent) right-aligned, then the time, last: in a column of its own at
 	// the far right
-	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r)), c.ind) + " " + padLeft(paint(dim, when(r, m.now)), c.time)
+	since := when(r, m.now)
+	if m.mode == nextMode { // how long it has waited, at its level
+		since = board.Span(m.now.Sub(m.levelAt(r)), false, false)
+	}
+	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r)), c.ind) + " " + padLeft(paint(dim, since), c.time)
 	titleW := max(width-w(left)-w(right)-1, 8)
 	// In its agent's color, as its face (an idle one's, dimmed: no color);
 	// red, as its egg, for one not started
@@ -825,12 +842,18 @@ const (
 	stagesMode   mode = iota // all rows, by stage
 	agentsMode               // the agents', see model.mode
 	projectsMode             // by Linear project
+	nextMode                 // what needs me, by level (see board.Level), the most urgent first
 )
+
+// flat: whether the view lists rows on their own, not under the rows
+// they're under (the agents', the next view)
+func (m *model) flat() bool { return m.mode == agentsMode || m.mode == nextMode }
 
 var modes = map[mode]struct{ name, glyph string }{
 	stagesMode:   {"", gDeck},
 	agentsMode:   {"agents", gAgents},
 	projectsMode: {"projects", gProjects},
+	nextMode:     {"focus", gNext},
 }
 
 // section: one of the list's, as its header shows it
@@ -839,8 +862,11 @@ type section struct{ key, glyph, name string }
 // sectionKey: the section r shows in: its stage's (see sectionOf), in the
 // projects' view its space's (see board.Space)
 func (m *model) sectionKey(r *board.Row) string {
-	if m.mode == projectsMode {
+	switch m.mode {
+	case projectsMode:
 		return r.Space
+	case nextMode:
+		return levelFaces[r.Level].word
 	}
 	return groupNames[sectionOf(r.Group)]
 }
@@ -859,6 +885,13 @@ func (m *model) sections() []section {
 				glyph = gPinned
 			}
 			out = append(out, section{s.Key, glyph, s.Name})
+		}
+		return out
+	}
+	if m.mode == nextMode {
+		for _, l := range board.Levels {
+			f := levelFaces[l]
+			out = append(out, section{f.word, "", strings.ToUpper(f.word[:1]) + f.word[1:]})
 		}
 		return out
 	}
@@ -1073,7 +1106,7 @@ func (m *model) viewList(width int) string {
 		// isn't)
 		n, open := 0, 0
 		for _, r := range m.visible {
-			if m.sectionKey(r) == sec.key && (m.mode == agentsMode || m.parentOf(r) == nil) {
+			if m.sectionKey(r) == sec.key && (m.flat() || m.parentOf(r) == nil) {
 				n++
 				if !closedTicket(r) {
 					open++
@@ -1092,7 +1125,11 @@ func (m *model) viewList(width int) string {
 		// cell kitty draws it over
 		// (its name cut to fit: wrapped, the header would take two lines)
 		count := countGlyph(open) + " "
-		name := cut(sec.glyph+" "+sec.name, max(width-2-w(count)-1, 1))
+		name := sec.name
+		if sec.glyph != "" { // (the next view's levels: none)
+			name = sec.glyph + " " + name
+		}
+		name = cut(name, max(width-2-w(count)-1, 1))
 		gap := strings.Repeat(" ", max(width-2-w(name)-w(count), 1))
 		title := band.Bold(true).Render(name + gap + count)
 		blockTop = len(lines)
@@ -1143,6 +1180,8 @@ func (m *model) viewList(width int) string {
 		lines = append(lines, empty(gNoMatch, "Nothing matches “"+m.filter.Value()+"”", "esc clears the filter", width, h)...)
 	case m.mode == agentsMode:
 		lines = append(lines, empty(gNoAgent, "No agent at work", "", width, h)...)
+	case m.mode == nextMode:
+		lines = append(lines, empty(gNothing, "Nothing needs you", "", width, h)...)
 	case m.mode == projectsMode && len(m.status.Spaces) > 0: // (drawn empty)
 	case m.mode == projectsMode:
 		lines = append(lines, empty(gNoProject, "No project under way", "", width, h)...)

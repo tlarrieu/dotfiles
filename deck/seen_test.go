@@ -76,7 +76,7 @@ func TestSessionDone(t *testing.T) {
 	m.detailOpen = false
 	at := pickKey(t, m, "linear:INV-31")
 	r := m.visible[at]
-	r.NeedsMe = false
+	r.SetLevel(board.None)
 	r.Ticket.Delegate, r.Ticket.Session, r.Ticket.SessionAt = "JeanClaude", "done", m.now.Add(-time.Minute)
 	delete(m.seen, r.Key)
 	delete(m.seen, "space:INV-31")

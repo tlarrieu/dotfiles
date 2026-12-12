@@ -42,26 +42,29 @@ type model struct {
 
 	width, height  int
 	cursor, offset int
-	rowLines       []int               // the line each visible row was drawn on, in the list (see viewList)
-	shownRows      []int               // the row on each of the list's lines on screen (-1: none), as last drawn
-	tabSpots       []tabSpot           // the detail pane's tabs, as last drawn
-	picSpots       []picSpot           // the images' lines on screen, the links', as last drawn (see notePics, noteLinks)
-	todoSpot       [2]int              // "n need you" on the top line, its columns, as last drawn
-	showDone       bool                // closed tickets shown (h), else hidden
-	seen           map[string]seenMark // when I last looked at each row (see seen.go)
-	seenFile       string              // where they're kept ("": not kept)
-	seenDirty      bool                // changed since they were (see flushSeen)
-	looking        string              // the row I look at, its key (see look)
-	lookSince      time.Time           // when I looked at it before (zero: never)
-	hiddenDone     map[string]int      // the closed tickets hidden, by section (see refilter)
-	wheelSeq       int                 // the wheel's notches: a fetch once the last one rests (see wheelRest)
+	rowLines       []int                // the line each visible row was drawn on, in the list (see viewList)
+	shownRows      []int                // the row on each of the list's lines on screen (-1: none), as last drawn
+	tabSpots       []tabSpot            // the detail pane's tabs, as last drawn
+	picSpots       []picSpot            // the images' lines on screen, the links', as last drawn (see notePics, noteLinks)
+	todoSpot       [2]int               // "n need you" on the top line, its columns, as last drawn
+	showDone       bool                 // closed tickets shown (h), else hidden
+	seen           map[string]seenMark  // when I last looked at each row (see seen.go)
+	seenFile       string               // where they're kept ("": not kept)
+	seenDirty      bool                 // changed since they were (see flushSeen)
+	levelMarks     map[string]levelMark // since when each row needing me has its level (see levels.go)
+	levelsFile     string               // where they're kept ("": not kept)
+	levelsDirty    bool                 // changed since they were (see flushLevels)
+	looking        string               // the row I look at, its key (see look)
+	lookSince      time.Time            // when I looked at it before (zero: never)
+	hiddenDone     map[string]int       // the closed tickets hidden, by section (see refilter)
+	wheelSeq       int                  // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
 	title       string // the window's, as last set (see Update)
 	reviewing   bool   // neovim given the terminal (see review.go)
 	detailOpen  bool
-	detailFull  bool                // the details across the window, the list hidden (enter, see panes); closed: the split next
-	openBefore  bool                // full: whether the details were shown before (see enterFull)
-	sessionBase map[*board.Row]bool // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
+	detailFull  bool                       // the details across the window, the list hidden (enter, see panes); closed: the split next
+	openBefore  bool                       // full: whether the details were shown before (see enterFull)
+	sessionBase map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
 	tab         int
 	scroll      int
 
@@ -247,6 +250,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 		}
 	}
 	m.forget()
+	m.trackLevels()
 	m.refilter()
 	m.seedSeen()
 	m.dropStale()
@@ -329,7 +333,8 @@ func (m *model) refilter() {
 	shown := map[*board.Row]bool{}
 	clear(m.hiddenDone)
 	for _, r := range m.rows {
-		ok := (m.mode != agentsMode || r.Agent != "") && (m.mode == projectsMode) == (r.Group == board.Projects)
+		ok := (m.mode != agentsMode || r.Agent != "") && (m.mode == projectsMode) == (r.Group == board.Projects) &&
+			(m.mode != nextMode || r.NeedsMe)
 		for _, w := range words {
 			if !strings.Contains(r.Search, w) {
 				ok = false
@@ -340,7 +345,7 @@ func (m *model) refilter() {
 			m.hiddenDone[m.sectionKey(r)]++
 			ok = false
 		}
-		if m.mode == agentsMode {
+		if m.flat() {
 			shown[r] = ok
 			continue
 		}
@@ -356,8 +361,14 @@ func (m *model) refilter() {
 	}
 	// In the order the sections show (see viewList), each's in its own
 	// (the agents' view: in each, what needs me first; the projects': as
-	// board.Spaces orders them)
+	// board.Spaces orders them; the next view: ranked, see ranked)
+	if m.mode == nextMode {
+		m.ranked(m.visible)
+	}
 	sort.SliceStable(m.visible, func(i, j int) bool {
+		if m.mode == nextMode {
+			return false // (ranked)
+		}
 		a, b := m.visible[i], m.visible[j]
 		if m.mode != agentsMode {
 			return a.Group < b.Group
@@ -838,8 +849,9 @@ func (m *model) shownTab() int {
 }
 
 func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	defer m.sessions() // (after look: a row looked at, its session's done seen)
-	defer m.look()     // (the row looked at, seen: see seen.go)
+	defer m.trackLevels() // (after sessions: their levels as they made them)
+	defer m.sessions()    // (after look: a row looked at, its session's done seen)
+	defer m.look()        // (the row looked at, seen: see seen.go)
 	switch msg.(type) {
 	case clockMsg, spinner.TickMsg: // (the shown tab as it was: see tabLines)
 	default:
@@ -855,9 +867,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clockMsg:
 		m.now = time.Time(msg)
 		m.flushSeen()
+		m.flushLevels()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.spinIfBusy(), fetchPics())
 	case picsWantedMsg:
 		return m, fetchPics()
+	case nextMsg:
+		return m, m.goNext(msg.top)
 	case picMsg:
 		gotPic(msg)
 	case transcriptMsg:
@@ -1223,8 +1238,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "?":
 		m.help = true
-	case " ", "space", "$": // a view, again: the stages'
-		v := map[string]mode{" ": agentsMode, "space": agentsMode, "$": projectsMode}[k]
+	case " ", "space", "$", "u": // a view, again: the stages'
+		v := map[string]mode{" ": agentsMode, "space": agentsMode, "$": projectsMode, "u": nextMode}[k]
 		if m.mode == v {
 			v = stagesMode
 		}
@@ -1236,6 +1251,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			if r.Key == same {
 				m.cursor = i
 			}
+		}
+		if v == nextMode { // (as super+u: on what needs me the most)
+			m.move(0)
 		}
 	case "I": // whatever the row
 		return m.promptProject()

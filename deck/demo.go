@@ -214,7 +214,30 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	for _, d := range details {
 		d.static = true
 	}
+	for _, r := range rows {
+		r.SetLevel(demoLevel(r))
+	}
 	return rows, details
+}
+
+// demoLevel: a demo row's level, as the board would tell it from what the
+// row is (lit as it's made: NeedsMe)
+func demoLevel(r *board.Row) board.Level {
+	switch {
+	case !r.NeedsMe:
+		return board.None
+	case r.Agent == "attention":
+		return board.Blocked
+	case r.Agent == "done":
+		return board.Done
+	case r.Group == board.Errors:
+		return board.Sentry
+	case r.Group == board.Plan || r.Group == board.Review:
+		return board.Quiet
+	case r.Stage == board.StLocal:
+		return board.Work
+	}
+	return board.MyPR
 }
 
 // demoDetail: a pull request's details as its row tells them: checks to

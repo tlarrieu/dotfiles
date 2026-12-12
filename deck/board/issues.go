@@ -90,14 +90,14 @@ func (b *builder) issue(rec source.Record, parent *Row) {
 	}
 	places := b.places[key]
 	places, _ = b.fold(r, places)
-	r.NeedsMe = needsMe(b.best[key], ifs(hot[is.Substatus] && (is.Assignee == "me" || is.Assignee == ""), "hot"))
+	r.SetLevel(level(b.best[key], b.stuckPR[key], ifs(hot[is.Substatus] && (is.Assignee == "me" || is.Assignee == ""), "hot")))
 	// Under a pull request needing nothing of me (on its way, a team's):
 	// as faded as it, but for its agent needing me
 	label := ""
 	if parent != nil {
 		r.Child, r.Parent, r.Group, r.Stage, label = true, parent, parent.Group, parent.Stage, parent.Label()
 		if parent.Faded {
-			r.NeedsMe = needsMe(b.best[key])
+			r.SetLevel(level(b.best[key], b.stuckPR[key]))
 		}
 	}
 	Tag(r, ":sentry", ":"+is.Level, ifs(is.Substatus != "", ":"+is.Substatus), ifs(r.Session != "", ":agent"),

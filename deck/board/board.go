@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -100,9 +101,10 @@ type Row struct {
 	Agent             string
 	Main              bool // my main checkout's own row: the pin
 
-	NeedsMe bool
-	Faded   bool // needs nothing from me (team reviews included)
-	Blink   bool // a ticket to mark done: its pull requests merged, its sub-issues done (see Ticket.Ready)
+	NeedsMe bool  // its level lit (see SetLevel)
+	Level   Level // how much it needs me (see level)
+	Faded   bool  // needs nothing from me (team reviews included)
+	Blink   bool  // a ticket to mark done: its pull requests merged, its sub-issues done (see Ticket.Ready)
 
 	// Actions
 	URL, QueueURL string
@@ -146,6 +148,7 @@ type Inputs struct {
 	Bots                 map[string]bool          // deck's github.bots setting: logins, lowercased
 	Titles               map[string]string        // agents' session titles
 	Worktrees            map[string]Worktree      // agents' roots
+	Failing              map[string]bool          // the running agents failing over and over (see transcript.Failing), by session
 }
 
 type Worktree struct{ Common, Branch string }
@@ -186,6 +189,13 @@ func (b *builder) agentOn(pr string, r *Row) string {
 	return b.best[pr]
 }
 
+// stuckOn: whether the agent agentOn tells (pr's, or the one r shows) is
+// stuck: at work StuckAfter or more since its turn started, or failing over
+// and over (see Inputs.Failing)
+func (b *builder) stuckOn(pr string, r *Row) bool {
+	return b.stuckPR[pr] || r.Session != "" && b.stuck[r.Session]
+}
+
 // wants: which agent's state a pull request's row shows, of those on it
 var wants = map[string]int{"attention": 4, "done": 3, "running": 2, "monitoring": 2, "idle": 1}
 
@@ -194,6 +204,8 @@ type builder struct {
 	states    map[string]string // agent state, by session
 	agentPRs  map[string]string // the pull request each works on
 	best      map[string]string // the state shown, by pull request
+	stuck     map[string]bool   // the agents stuck (see stuckOn), by session
+	stuckPR   map[string]bool   // the pull requests one is stuck on
 	headsAt   map[string]work
 	places    map[string][]work
 	localWork []work
@@ -245,13 +257,21 @@ func Build(in Inputs) []*Row {
 
 func (b *builder) findAgents() {
 	b.states, b.agentPRs, b.best = map[string]string{}, map[string]string{}, map[string]string{}
+	b.stuck, b.stuckPR = map[string]bool{}, map[string]bool{}
 	for _, a := range b.in.Agents {
 		s, state, pr := a.Get("session"), a.Get("state"), a.Get("pr")
 		b.states[s] = state
+		if state == "running" {
+			since := epoch(a.Get("since"))
+			b.stuck[s] = b.in.Failing[s] || !since.IsZero() && b.in.Now.Sub(since) >= StuckAfter
+		}
 		if pr == "-" {
 			continue
 		}
 		b.agentPRs[s] = pr
+		if b.stuck[s] {
+			b.stuckPR[pr] = true
+		}
 		if wants[state] > wants[b.best[pr]] {
 			b.best[pr] = state
 		}
@@ -430,24 +450,6 @@ func (b *builder) localName(w work) string {
 	return b.shortName(filepath.Base(w.clone))
 }
 
-// needsMe: never while an agent works on it, always when one waits on me,
-// else when there's a reason
-func needsMe(agent string, reasons ...string) bool {
-	switch agent {
-	case "running", "monitoring":
-		return false
-	case "":
-	default:
-		return true
-	}
-	for _, r := range reasons {
-		if r != "" {
-			return true
-		}
-	}
-	return false
-}
-
 // add: r, in the unit of the row under (after what it holds already, see
 // order), else (nil) in a unit of its own
 func (b *builder) add(r *Row, under *Row) {
@@ -512,7 +514,7 @@ func (b *builder) agent(a source.Record) {
 	if repo, n, ok := strings.Cut(pr, "#"); ok { // a pull request's (not an issue's, gone from the view)
 		r.URL = "https://github.com/" + repo + "/pull/" + n
 	}
-	r.NeedsMe = needsMe(state)
+	r.SetLevel(level(state, b.stuck[s]))
 	Tag(r, ":agent")
 	b.add(r, nil)
 }
@@ -656,6 +658,9 @@ func (b *builder) mine(rec source.Record) {
 	switch stage {
 	case StOpen, StAuto:
 		reasons = openReasons(rec)
+		if r.CIRunning { // (a draft's, a reviewer's: once its checks are done)
+			reasons = slices.DeleteFunc(reasons, func(s string) bool { return s == "draft" || s == "reviewer" || s == "team" })
+		}
 		if b.asked[pr] { // (my review asked: in Iterate still, see findAsked)
 			reasons = append(reasons, "asked")
 		}
@@ -672,7 +677,7 @@ func (b *builder) mine(rec source.Record) {
 		r.Merge = &Merge{Queue: "in"}
 	}
 	agent := b.agentOn(pr, r)
-	r.NeedsMe = needsMe(agent, reasons...)
+	r.SetLevel(level(agent, b.stuckOn(pr, r), reasons...))
 	// Auto-merging, approved, nothing in its way nor to push: it'll join the
 	// queue on its own, its checks done
 	if stage == StAuto && rec.Get("review") == "APPROVED" && rec.Get("team_approved") != "no" &&
@@ -732,7 +737,9 @@ func (b *builder) workRow(w work, parent *Row) *Row {
 		r.Pinned = r.Main
 	}
 	r.Unpushed = w.branch != "-" && w.ahead > 0
-	r.NeedsMe = needsMe(state, ifs(w.ahead > 0, "unpushed"), ifs(w.changes > 0 && w.agent == "-", "changes"))
+	// Changes: left behind (no agent, or an idle one), not under way
+	left := w.agent == "-" || state == "idle"
+	r.SetLevel(level(state, w.agent != "-" && b.stuck[w.agent], ifs(w.ahead > 0, "unpushed"), ifs(w.changes > 0 && left, "changes")))
 	return r
 }
 
@@ -842,7 +849,7 @@ func (b *builder) review(rec source.Record) {
 	}
 	b.places[pr] = places
 	agent := b.agentOn(pr, r)
-	r.NeedsMe = needsMe(agent, ifs(!team && green, "requested"))
+	r.SetLevel(level(agent, b.stuckOn(pr, r), ifs(!team && green, "requested")))
 	Tag(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"),
 		ifs(len(places) > 0, ":local"), "#"+number)
 	b.add(r, nil)

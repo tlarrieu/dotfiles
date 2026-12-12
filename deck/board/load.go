@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"deck/source"
+	"deck/transcript"
 )
 
 // Status: how the last load went
@@ -107,14 +108,18 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 				roots = append(roots, root)
 			}
 		}
-		var both sync.WaitGroup
+		var all sync.WaitGroup
 		var names map[string]string
 		var trees map[string]Worktree
-		both.Add(2)
-		go func() { defer both.Done(); names = titles(sessions) }()
-		go func() { defer both.Done(); trees = worktrees(roots) }()
-		both.Wait()
-		set(func() { in.Agents, in.AgentFiles, in.Titles, in.Worktrees = agents, files, names, trees })
+		var failing map[string]bool
+		all.Add(3)
+		go func() { defer all.Done(); names = titles(sessions) }()
+		go func() { defer all.Done(); trees = worktrees(roots) }()
+		go func() { defer all.Done(); failing = failingAgents(agents, files) }()
+		all.Wait()
+		set(func() {
+			in.Agents, in.AgentFiles, in.Titles, in.Worktrees, in.Failing = agents, files, names, trees, failing
+		})
 		return r
 	case "main":
 		main, branch, repo := mainCheckout()
@@ -328,5 +333,22 @@ func worktrees(roots []string) map[string]Worktree {
 		}()
 	}
 	wg.Wait()
+	return out
+}
+
+// failingAgents: the running agents failing over and over (see
+// transcript.Failing), by session: Claude's, whose transcripts deck reads
+func failingAgents(agents []source.Record, files map[string]source.Record) map[string]bool {
+	out := map[string]bool{}
+	for _, a := range agents {
+		s := a.Get("session")
+		f := files[s]
+		if a.Get("state") != "running" || cmp.Or(f.Get("harness"), "claude") != "claude" {
+			continue
+		}
+		if path := f.Get("transcript"); path != "" && path != "-" && transcript.Failing(path) {
+			out[s] = true
+		}
+	}
 	return out
 }

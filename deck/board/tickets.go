@@ -194,20 +194,23 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	places, _ = b.fold(r, places)
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
-	r.NeedsMe = needsMe(agent, ifs(t.Priority == 1 || soon || waiting || idle || t.Type == "triage" || t.Shipped(), "ticket"))
+	stuck := b.stuckPR[key] || r.Session != "" && b.stuck[r.Session]
+	r.SetLevel(level(agent, stuck, ifs(t.Priority == 1 || soon || waiting || idle || t.Type == "triage" || t.Shipped(), "ticket")))
 	r.Blink = t.Ready() && !t.Unassigned && t.Assignee == "me"
 	if t.Unassigned { // no one's: in italics, needing me only for an agent on it
-		r.NeedsMe, r.Italic = needsMe(agent), true
+		r.SetLevel(level(agent, stuck))
+		r.Italic = true
 	}
 	if t.Assignee != "me" && !t.Unassigned { // someone else's (linked): faded, as their row in the projects' view
-		r.NeedsMe, r.Faded = needsMe(agent), true
+		r.SetLevel(level(agent, stuck))
+		r.Faded = true
 	}
 	label := ""
 	if parent >= 0 {
 		p := b.rows[parent]
 		r.Child, r.Parent, r.Group, r.Stage, label = true, p, p.Group, p.Stage, p.Label()
 		if p.Faded && !sub {
-			r.NeedsMe = needsMe(agent)
+			r.SetLevel(level(agent, stuck))
 		}
 	}
 	// Its state's name plain (Todo's: not :todo, needing me), its type a tag

@@ -169,19 +169,21 @@ func (m *model) flushSeen() {
 // deck knew it, not new)
 func (m *model) sessions() {
 	if m.sessionBase == nil {
-		m.sessionBase = map[*board.Row]bool{}
+		m.sessionBase = map[*board.Row]board.Level{}
 	}
 	listed := map[*board.Row]bool{}
 	for _, r := range m.rows {
 		listed[r] = true
 		base, flagged := m.sessionBase[r]
 		if flagged {
-			r.NeedsMe = base
+			r.SetLevel(base)
 			delete(m.sessionBase, r)
 		}
 		if m.sessionDone(r) {
-			m.sessionBase[r] = r.NeedsMe
-			r.NeedsMe = true
+			m.sessionBase[r] = r.Level
+			if board.Done.Over(r.Level) {
+				r.SetLevel(board.Done)
+			}
 		}
 	}
 	for r := range m.sessionBase { // (rows no longer listed)

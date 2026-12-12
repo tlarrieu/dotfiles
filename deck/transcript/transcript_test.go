@@ -91,3 +91,39 @@ func TestReadAppended(t *testing.T) {
 		t.Errorf("rewritten: %+v, appended %v", got, appended)
 	}
 }
+
+// Failing: the last FailingRuns tool results of the turn, all failed
+func TestFailing(t *testing.T) {
+	res := func(failed bool) string {
+		if failed {
+			return `{"type":"user","message":{"content":[{"type":"tool_result","content":"boom","is_error":true}]}}` + "\n"
+		}
+		return `{"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}` + "\n"
+	}
+	tool := `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"x"}}]}}` + "\n"
+	prompt := `{"type":"user","message":{"role":"user","content":"Fix it"}}` + "\n"
+	cases := []struct {
+		name, text string
+		want       bool
+	}{
+		{"three failed", prompt + tool + res(false) + tool + res(true) + tool + res(true) + tool + res(true), true},
+		{"two failed", prompt + tool + res(true) + tool + res(true), false},
+		{"one passed since", prompt + tool + res(true) + tool + res(true) + tool + res(true) + tool + res(false), false},
+		{"a prompt since", tool + res(true) + tool + res(true) + prompt + tool + res(true), false},
+		{"text between", prompt + tool + res(true) + `{"type":"assistant","message":{"content":[{"type":"text","text":"Retrying."}]}}` + "\n" +
+			tool + res(true) + tool + res(true), true},
+	}
+	dir := t.TempDir()
+	for _, c := range cases {
+		path := filepath.Join(dir, strings.ReplaceAll(c.name, " ", "-")+".jsonl")
+		if err := os.WriteFile(path, []byte(c.text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := Failing(path); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+	if Failing(filepath.Join(dir, "missing")) {
+		t.Error("a missing transcript failing")
+	}
+}

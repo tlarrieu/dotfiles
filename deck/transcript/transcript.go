@@ -201,3 +201,50 @@ func resultText(raw json.RawMessage) string {
 	}
 	return strings.TrimSpace(strings.Join(parts, "\n"))
 }
+
+// FailingRuns: how many tool results in a row, all failing, tell an agent
+// failing over and over (see Failing)
+const FailingRuns = 3
+
+// failingTail: how much of a transcript's end Failing reads (its last tool
+// results: a running agent's, each board load)
+const failingTail = 256 << 10
+
+// Failing: whether the agent's last FailingRuns tool results, in its
+// current turn (since my last prompt), all failed, by its transcript at
+// path's end (unreadable: no)
+func Failing(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	from := max(st.Size()-failingTail, 0)
+	data, err := io.ReadAll(io.NewSectionReader(f, from, st.Size()-from))
+	if err != nil {
+		return false
+	}
+	if from > 0 { // mid-line: from the next one
+		if i := bytes.IndexByte(data, '\n'); i >= 0 {
+			data = data[i+1:]
+		}
+	}
+	entries := Parse(data[:bytes.LastIndexByte(data, '\n')+1])
+	failed := 0
+	for i := len(entries) - 1; i >= 0 && failed < FailingRuns; i-- {
+		switch e := entries[i]; e.Kind {
+		case Prompt:
+			return false
+		case Result:
+			if !e.Error {
+				return false
+			}
+			failed++
+		}
+	}
+	return failed == FailingRuns
+}
