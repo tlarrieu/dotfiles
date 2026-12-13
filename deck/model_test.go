@@ -1167,7 +1167,7 @@ func TestLinkTree(t *testing.T) {
 	}
 	press(m, " ")
 	frame = ansi.Strip(m.View())
-	for _, want := range []string{gLinkTee + " 󰅙  " + gApproved + "  #4127", gLinkLast + " " + gTicketReview + "  󰢾  INV-12"} {
+	for _, want := range []string{gLinkTee + " " + gFailure + "  " + gApproved + "  #4127", gLinkLast + " " + gTicketReview + "  󰢾  INV-12"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("agents' view: no %q in:\n%s", want, frame)
 		}

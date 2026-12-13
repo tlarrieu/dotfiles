@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	gSuccess        = "󰗠" // md check circle: the size of the md glyphs around it
-	gFailure        = "󰅙" // md close circle: as gSuccess
+	gSuccess        = "󰗡" // md check circle outline: the size of the md glyphs around it
+	gFailure        = "󰅚" // md close circle outline: as gSuccess
 	gPending        = "󰦖"
 	gConflict       = ""
 	gDraft          = ""
