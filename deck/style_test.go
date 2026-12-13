@@ -38,6 +38,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gConflict", gConflict, 0xEC6E},
 		{"gDraft", gDraft, 0xF4DD},
 		{"gChanges", gChanges, 0xF03EB},
+		{"gDiscard", gDiscard, 0xF09E7},
 		{"gBotReviewing", gBotReviewing, 0xF477},
 		{"gApproved", gApproved, 0xF0513},
 		{"gReviewRequired", gReviewRequired, 0xF0208},

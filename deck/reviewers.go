@@ -171,10 +171,7 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 		if len(names) > 0 {
 			done = "review requested from " + strings.Join(names, ", ")
 		}
-		repo, tracker := r.Repo, "merge-queue" // (mine: see board.Inputs.Mine)
-		if r.Group == board.Review {
-			tracker = "review-queue"
-		}
+		repo, tracker := r.Repo, reviewTracker(r)
 		return m.workOn(r, func() tea.Msg {
 			if _, err := m.sh("github_request_reviews", repo, number, strings.Join(added, ","), strings.Join(removed, ",")); err != nil {
 				return doneMsg{note: "#" + number + ": reviews not requested: " + err.Error(), failed: true}

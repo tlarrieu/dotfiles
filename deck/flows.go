@@ -51,6 +51,7 @@ type ask struct {
 	// pieces)
 	live  func(pieces []piece) tea.Cmd
 	plain bool // text alone (see openText)
+	empty bool // Enter sending it empty too (else: nothing done)
 	// A reply's: what it may answer (the latest first), the one it does,
 	// shown in full above the input (see openReply); scrolled by (its
 	// first line shown, -1: as it opens, see replyCard), room its lines'
@@ -601,7 +602,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		if a.sel >= 0 && a.sel < len(shown) {
 			text = "/" + shown[a.sel].name
 		}
-		if text == "" {
+		if text == "" && !a.empty {
 			return nil
 		}
 		m.ask = nil

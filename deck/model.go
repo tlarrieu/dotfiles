@@ -1048,6 +1048,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.pollTranscript(), m.fetchDetails())
 	case commentedMsg:
 		return m, m.gotCommented(msg)
+	case draftsMsg:
+		return m, m.gotDrafts(msg)
 	case wheelRestMsg:
 		if int(msg) != m.wheelSeq {
 			return m, nil
@@ -1212,6 +1214,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	case "c": // a reply, a new comment (see comment.go)
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.comment(r)
+		}
+	case "v": // my review submitted, or discarded (see submit.go)
+		if r := m.selected(); r != nil && !m.busyOn(r) {
+			return m.submitReview(r)
 		}
 	case "s", "a", "p", "l", "P", "e": // its fields, whatever the row (see edit)
 		if r := m.selected(); r != nil && !m.busyOn(r) {
