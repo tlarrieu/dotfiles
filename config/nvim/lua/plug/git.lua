@@ -475,28 +475,48 @@ local review_work = function()
   vim.cmd('CodeDiff HEAD')
 end
 
--- :Review the uncommitted work, :Review base the branch against its base (see review_base)
+-- :Review the uncommitted work, :Review base the branch against its base (see review_base), :Review <number> (or
+-- <owner/repo>#<number>, another repository's) a pull request as GitHub has it, comments on its code in my pending
+-- review (see lua/review/)
 vim.api.nvim_create_user_command('Review', function(opts)
-  if opts.args == 'base' then review_base() else review_work() end
-end, { nargs = '?', complete = function() return { 'base' } end, desc = 'code(diff) review' })
+  local arg = vim.trim(opts.args)
+  if arg == '' then return review_work() end
+  if arg == 'base' then return review_base() end
+  local repo, number = arg:match('^([%w._-]+/[%w._-]+)#(%d+)$')
+  number = number or arg:match('^#?(%d+)$')
+  if not number then
+    return vim.notify('Usage: Review [base | <number> | <owner/repo>#<number>]', vim.log.levels.ERROR,
+      { title = 'Review' })
+  end
+  require('review').open(repo, tonumber(number))
+end, { nargs = '?', complete = function() return { 'base' } end, desc = 'code(diff) review, a pull request\'s too' })
 
 vim.keymap.set('n', '<leader>dd', review_work, { silent = true, desc = 'code(diff) review (HEAD~)' })
 vim.keymap.set('n', '<leader>db', review_base, { desc = 'code(diff) review (base branch...)' })
 
--- A neovim started for a review alone (deck's dd, db: nvim --cmd 'let g:review_only = 1' +Review) quits once its diff
--- closes, unless something else was opened meanwhile (another tab, a file: in the first tab, say)
+-- A neovim started for a review alone (deck's dd, db, r: nvim --cmd 'let g:review_only = 1' +Review…) quits
+-- once its diff closes, however it closed (q, :tabclose, :q in a pane: its explorer left, in its tab), unless something
+-- else was opened meanwhile: a file, a terminal, in any tab, or something written not saved (a comment's float, say).
+-- What the diff leaves behind doesn't count: its explorer, its files' revisions (codediff://), scratch buffers and floats
+-- (notifications), the empty buffer neovim started with
+local review_leftover = function(buf)
+  local name, buftype = vim.api.nvim_buf_get_name(buf), vim.bo[buf].buftype
+  return not vim.bo[buf].modified
+      and (name == '' or name:match('^codediff://') ~= nil or buftype == 'nofile' or buftype == 'nowrite')
+end
+
 vim.api.nvim_create_autocmd('User', {
   pattern = 'CodeDiffClose',
   callback = function()
     if not vim.g.review_only then return end
     vim.schedule(function()
-      local tabs = vim.api.nvim_list_tabpages()
-      if #tabs > 1 then return end
-      for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tabs[1])) do
-        local buf = vim.api.nvim_win_get_buf(win)
-        if vim.api.nvim_buf_get_name(buf) ~= '' or vim.bo[buf].modified then return end
+      for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
+        if require('codediff.api').get_session(tab) then return end -- (another diff, still open)
       end
-      vim.cmd('qa')
+      for _, win in ipairs(vim.api.nvim_list_wins()) do
+        if not review_leftover(vim.api.nvim_win_get_buf(win)) then return end
+      end
+      pcall(vim.cmd.qa) -- (a buffer modified, hidden: kept, neovim too)
     end)
   end,
 })
