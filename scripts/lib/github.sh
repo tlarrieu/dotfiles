@@ -456,9 +456,11 @@ github_comment() {
 github_job_log() { timeout 30 gh api "repos/$1/actions/jobs/$2/logs"; }
 
 # My pending review on pull request <owner/repo>#<number> (only I see it, until
-# I submit it), as JSON: {pr, head, review, commit, drafts}. pr: its node id,
-# head: its head commit; review, commit: my pending review's node id and the
-# commit it's on (null: none started); drafts: the threads I started in it
+# I submit it), as JSON: {pr, head, review, commit, count, drafts}. pr: its
+# node id, head: its head commit; review, commit: my pending review's node id
+# and the commit it's on (null: none started); count: the comments it holds
+# (threads it starts, replies to others', 0 without one); drafts: the threads
+# I started in it
 # ({id, body, path, line, start, side, file}: id and body its comment's, start
 # null on a single line, side LEFT on the old code, RIGHT on the new; file:
 # on the whole file, line null then)
@@ -470,13 +472,13 @@ github_pending_review() {
       viewer { login }
       repository(owner: $owner, name: $name) { pullRequest(number: $number) {
         id headRefOid
-        reviews(states: PENDING, first: 10) { nodes { id author { login } commit { oid } } }
+        reviews(states: PENDING, first: 10) { nodes { id author { login } commit { oid } comments { totalCount } } }
         reviewThreads(first: 100) { nodes { path line startLine diffSide subjectType
           comments(first: 1) { nodes { id body state pullRequestReview { id } } } } }
       } }
     }' --jq '.data.viewer.login as $me | .data.repository.pullRequest
       | ([.reviews.nodes[] | select(.author.login == $me)] | first) as $mine
-      | {pr: .id, head: .headRefOid, review: $mine.id, commit: $mine.commit.oid,
+      | {pr: .id, head: .headRefOid, review: $mine.id, commit: $mine.commit.oid, count: ($mine.comments.totalCount // 0),
          drafts: [.reviewThreads.nodes[] | select((.subjectType == "FILE" or .line != null)
              and .comments.nodes[0].state == "PENDING" and .comments.nodes[0].pullRequestReview.id == $mine.id)
            | {id: .comments.nodes[0].id, body: .comments.nodes[0].body, path, line, start: .startLine, side: .diffSide,
@@ -560,6 +562,53 @@ github_edit_draft() {
         updatePullRequestReviewComment(input: {pullRequestReviewCommentId: $id, body: $body}) { pullRequestReviewComment { id } }
       }' >/dev/null
   fi
+}
+
+# My review of pull request <owner/repo>#<number> submitted: <event>
+# (APPROVE, REQUEST_CHANGES or COMMENT), <body> its summary (empty: none,
+# GitHub refusing a review left with nothing in it). My pending review's
+# drafts go with it; none pending, a review of its own, on the head. Prints
+# its page
+# Usage: github_submit_review <owner/repo> <number> <event> <body>
+# shellcheck disable=SC2016 # GraphQL variables
+github_submit_review() {
+  local state pr review out
+  state=$(github_pending_review "$1" "$2") || return
+  { read -r pr; read -r review; } < <(jq -r '.pr, .review // ""' <<<"$state")
+  if [ -n "$review" ]; then
+    out=$(timeout 30 gh api graphql -f review="$review" -f event="$3" -f body="$4" -f query='
+      mutation($review: ID!, $event: PullRequestReviewEvent!, $body: String) {
+        submitPullRequestReview(input: {pullRequestReviewId: $review, event: $event, body: $body}) {
+          pullRequestReview { url } }
+      }' --jq '.data.submitPullRequestReview.pullRequestReview.url' 2>&1)
+  else
+    out=$(timeout 30 gh api graphql -f pr="$pr" -f event="$3" -f body="$4" -f query='
+      mutation($pr: ID!, $event: PullRequestReviewEvent!, $body: String) {
+        addPullRequestReview(input: {pullRequestId: $pr, event: $event, body: $body}) { pullRequestReview { url } }
+      }' --jq '.data.addPullRequestReview.pullRequestReview.url' 2>&1)
+  fi
+  local status=$?
+  if [ "$status" -ne 0 ] || [ -z "$out" ]; then
+    echo "${out#gh: }"
+    return 1
+  fi
+  echo "$out"
+}
+
+# My pending review of pull request <owner/repo>#<number> discarded, its
+# drafts all with it
+# Usage: github_discard_review <owner/repo> <number>
+# shellcheck disable=SC2016 # GraphQL variables
+github_discard_review() {
+  local state review
+  state=$(github_pending_review "$1" "$2") || return
+  review=$(jq -r '.review // ""' <<<"$state")
+  if [ -z "$review" ]; then
+    echo "No pending review of mine there"
+    return 1
+  fi
+  timeout 30 gh api graphql -f review="$review" -f query='
+    mutation($review: ID!) { deletePullRequestReview(input: {pullRequestReviewId: $review}) { clientMutationId } }' >/dev/null
 }
 
 # A pull request's details, for deck's tabs, as JSON: {checks, threads,
