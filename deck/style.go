@@ -17,11 +17,11 @@ const (
 	gChanges        = "󰏫"
 	gBotReviewing   = ""
 	gApproved       = "󰔔" // md thumb up outline
-	gReviewRequired = "󰈈"
+	gReviewRequired = "󰛐" // md eye outline
 	gReviewTeam     = "󰀎"
 	gNoTeam         = "󰭙"
 	gNoPR           = ""
-	gNoReviewer     = "󰈉"
+	gNoReviewer     = "󰛑" // md eye off outline: gReviewRequired's pair
 	gUnknown        = "󰔟"
 	gQueued         = ""
 	gMerged         = ""
