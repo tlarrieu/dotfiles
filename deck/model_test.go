@@ -382,7 +382,7 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	}
 
 	// During a refresh: at once, not after it
-	press(m, "r", "m")
+	press(m, "R", "m")
 	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || m.syncing[r.Key] != 1 {
 		t.Fatalf("reran %q, syncing %v", s.reran, m.syncing)
 	}

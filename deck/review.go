@@ -14,10 +14,14 @@ import (
 // Reviews, in deck's own window: dd the uncommitted work where the row is
 // checked out, db its branch against its base; a pull request checked out
 // nowhere, db in its repository's clone, as GitHub has it (CodeDiff pr:
-// nothing checked out, its target branch GitHub's). Neovim takes the
-// terminal over, CodeDiff open (:Review, see config/nvim/lua/plug/git.lua),
-// deck back as it was once it quits (closing the diff quits it). Nothing to
-// review, neovim quits at once, its status telling why (see reviewWhy)
+// nothing checked out, its target branch GitHub's). r, on a pull request
+// I'm asked to review (see prReview): its review, as GitHub has it too
+// (:Review <repo>#<n>, see config/nvim/lua/review/: o comments on its code,
+// in my pending review; its details fetched again once neovim quits).
+// Neovim takes the terminal over, CodeDiff open (:Review, see
+// config/nvim/lua/plug/git.lua), deck back as it was once it quits
+// (closing the diff quits it). Nothing to review, neovim quits at once, its
+// status telling why (see reviewWhy)
 
 // reviewArgs: neovim's, for a review (review: its command)
 func reviewArgs(review string) []string {
@@ -45,8 +49,12 @@ var reviewWhy = map[int]string{
 	4: "Could not tell its base branch",
 }
 
-// reviewedMsg: neovim quit, a review over (err: its status, if not 0)
-type reviewedMsg struct{ err error }
+// reviewedMsg: neovim quit, a review over (err: its status, if not 0; row:
+// its plan's)
+type reviewedMsg struct {
+	err error
+	row string
+}
 
 // review: neovim reviewing r's work (see above), once told there's some
 // (see reviewable: neovim started for nothing, quitting at once, the
@@ -59,7 +67,7 @@ func (m *model) review(r *board.Row, base bool) tea.Cmd {
 		if base {
 			review += " base"
 		}
-		return func() tea.Msg { return reviewPlan{dir, review, reviewable(dir, base)} }
+		return func() tea.Msg { return reviewPlan{dir: dir, review: review, why: reviewable(dir, base)} }
 	}
 	if r == nil || !prRow(r) || r.Dir != "" { // (checked out, gone since: not GitHub's to tell)
 		if why != "" {
@@ -71,20 +79,45 @@ func (m *model) review(r *board.Row, base bool) tea.Cmd {
 		m.say("Not checked out: db reviews it as on GitHub")
 		return nil
 	}
-	sh, repo, number := m.sh, r.Repo, itoa(r.Number)
+	return m.inClone(r, "CodeDiff pr "+itoa(r.Number), "")
+}
+
+// prReview: r, a pull request I'm asked to review (its row the Review
+// section's: not mine) reviewed (see above), in its repository's clone
+// (where it's checked out, if it is)
+func (m *model) prReview(r *board.Row) tea.Cmd {
+	if r == nil || r.Group != board.Review || !prRow(r) {
+		m.say("r reviews the pull requests I'm asked to: db for this one")
+		return nil
+	}
+	review := "Review " + r.Repo + "#" + itoa(r.Number)
+	if r.Dir != "" && dirExists(r.Dir) {
+		dir, key := r.Dir, syncKey(r)
+		return func() tea.Msg { return reviewPlan{dir: dir, review: review, row: key} }
+	}
+	return m.inClone(r, review, syncKey(r))
+}
+
+// inClone: review (neovim's command) in r's repository's clone (row: see
+// reviewPlan)
+func (m *model) inClone(r *board.Row, review, row string) tea.Cmd {
+	sh, repo := m.sh, r.Repo
 	return func() tea.Msg {
 		clone, err := sh("github_clone", repo)
 		if err != nil || clone == "" {
 			return reviewPlan{why: "No clone of " + repo + " here (in ~/dev or ~/git)"}
 		}
-		return reviewPlan{dir: clone, review: "CodeDiff pr " + number}
+		return reviewPlan{dir: clone, review: review, row: row}
 	}
 }
 
-// reviewPlan: neovim's review (its command), in dir; else why none
+// reviewPlan: neovim's review (its command), in dir; else why none. row: a
+// pull request reviewed, comments and all (its syncKey, see prReview), maybe
+// commented on
 type reviewPlan struct {
 	dir, review string
 	why         string
+	row         string
 }
 
 // reviewNow: neovim given the terminal, something to review
@@ -99,7 +132,7 @@ func (m *model) reviewNow(p reviewPlan) tea.Cmd {
 	// terminal, would draw at 80x24 and leave the keys echoed, unread
 	c.Dir, c.Stdin, c.Stdout, c.Stderr = p.dir, os.Stdin, os.Stdout, os.Stderr
 	m.reviewing, m.title = true, reviewTitle // (titled below, before neovim starts: see Update)
-	return tea.Sequence(tea.SetWindowTitle(reviewTitle), m.exec(c, func(err error) tea.Msg { return reviewedMsg{err} }))
+	return tea.Sequence(tea.SetWindowTitle(reviewTitle), m.exec(c, func(err error) tea.Msg { return reviewedMsg{err, p.row} }))
 }
 
 // gitReviewable: why there's nothing to review in dir ("": there may be):
@@ -124,7 +157,8 @@ func gitReviewable(dir string, base bool) string {
 }
 
 // reviewed: what neovim's status told, the local work reloaded (the
-// window's title deck's again: see Update)
+// window's title deck's again: see Update); a pull request reviewed as on
+// GitHub's, its details and the review queue (its drafts) too
 func (m *model) reviewed(msg reviewedMsg) tea.Cmd {
 	m.reviewing = false
 	var exit *exec.ExitError
@@ -135,5 +169,8 @@ func (m *model) reviewed(msg reviewedMsg) tea.Cmd {
 	default:
 		m.warn("nvim: %v", msg.err)
 	}
-	return m.refresh("local-work")
+	if msg.row == "" {
+		return m.refresh("local-work")
+	}
+	return tea.Batch(m.refresh("local-work", "review-queue"), m.staleRow(msg.row))
 }

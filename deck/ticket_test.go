@@ -111,7 +111,7 @@ func TestFetchTicket(t *testing.T) {
 	if n := strings.Count(strings.Join(s.called, "\n"), "linear_issue INV-31"); n != 1 {
 		t.Errorf("fetched %d times", n)
 	}
-	press(m, "r")
+	press(m, "R")
 	if n := strings.Count(strings.Join(s.called, "\n"), "linear_issue INV-31"); n != 2 {
 		t.Errorf("r: fetched %d times", n)
 	}

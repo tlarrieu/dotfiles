@@ -435,7 +435,7 @@ var keyGroups = []struct {
 	keys   [][2]string
 	breaks bool
 }{
-	{"General", [][2]string{{"I", "new agent"}, {"r", "refresh"}, {"?", "toggle help"}, {"esc", "back, clear the filter"}, {"q/à", "quit"}}, false},
+	{"General", [][2]string{{"I", "new agent"}, {"R", "refresh"}, {"?", "toggle help"}, {"esc", "back, clear the filter"}, {"q/à", "quit"}}, false},
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
 		{"þ/ß", "next, previous needing you"}, {"Þ/ẞ", "next, previous section"},
 		{"é", "filter the rows"}}, false},
@@ -446,7 +446,8 @@ var keyGroups = []struct {
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},
-		{"dd", "review uncommitted work"}, {"db", "review against its base"},
+		{"r", "review a pull request I'm asked to, comments"}, {"db", "diff against its base"},
+		{"dd", "review uncommitted work"},
 		{"f", "agent: fix, review, investigate, start"}, {"i", "prompt an agent"},
 		{"x", "close its agent, dismiss a failed start"}}, true},
 	{"Linear", [][2]string{{"c", "comment, reply"}, {"s", "status"}, {"p", "priority"}, {"a", "assign"}, {"l", "labels"},

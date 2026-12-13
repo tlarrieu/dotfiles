@@ -96,14 +96,14 @@ func TestRowBehindDetails(t *testing.T) {
 	}
 	m.refreshing = false
 	n := len(s.reran)
-	press(m, "r") // fetched again at once (r: every tracker rerun besides): not rerun again
+	press(m, "R") // fetched again at once (R: every tracker rerun besides): not rerun again
 	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") {
 		t.Errorf("rerun again within a minute: %q", s.reran[n:])
 	}
 	m.caughtUp = nil
 	r.CI, r.CIRunning = "FAILURE", true // agreeing
 	n = len(s.reran)
-	press(m, "r")
+	press(m, "R")
 	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") { // (r's own: every tracker, at once)
 		t.Errorf("rerun, agreeing: %q", s.reran[n:])
 	}
@@ -170,7 +170,7 @@ func TestFetchDetails(t *testing.T) {
 	}
 
 	// r: fetched again
-	press(m, "r")
+	press(m, "R")
 	if s.last(s.called) != "github_pr_details acme/api 4133" || len(s.called) == calls {
 		t.Fatalf("r: not fetched again: %q", s.called)
 	}

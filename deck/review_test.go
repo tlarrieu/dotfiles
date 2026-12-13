@@ -67,9 +67,10 @@ func TestReviewNowhere(t *testing.T) {
 }
 
 // A pull request checked out nowhere: db in its repository's clone, as
-// GitHub has it; dd: nothing to review, told; no clone: told
+// GitHub has it, a diff alone (CodeDiff pr); dd: nothing to review, told;
+// no clone: told
 func TestReviewOnGitHub(t *testing.T) {
-	m, s, ran, _ := reviewing(t)
+	m, s, ran, done := reviewing(t)
 	clone := t.TempDir()
 	s.replies["github_clone"] = clone
 	pickKey(t, m, "pr:acme/api#4127")
@@ -82,10 +83,43 @@ func TestReviewOnGitHub(t *testing.T) {
 		s.last(s.called) != "github_clone acme/api" {
 		t.Fatalf("db: ran %d, called %q", len(*ran), s.called)
 	}
+	drain(m, func() tea.Msg { return (*done)(nil) })
+	if s.last(s.reran) != "local-work" {
+		t.Errorf("quit: reran %q", s.reran)
+	}
 	s.replies["github_clone"] = "!none"
 	press(m, "d", "b")
 	if len(*ran) != 1 || m.note != "No clone of acme/api here (in ~/dev or ~/git)" {
 		t.Errorf("no clone: ran %d, said %q", len(*ran), m.note)
+	}
+}
+
+// r: a pull request I'm asked to review, its review (:Review <repo>#<n>, comments
+// on its code), in its repository's clone; its details fetched again once
+// neovim quits, the review queue too. Mine (or not a pull request): told,
+// nothing run
+func TestPRReview(t *testing.T) {
+	m, s, ran, done := reviewing(t)
+	clone := t.TempDir()
+	s.replies["github_clone"] = clone
+	s.replies["github_pr_details"] = prDetails
+	pickKey(t, m, "pr:acme/api#4127") // (mine)
+	press(m, "r")
+	if len(*ran) != 0 || m.note != "r reviews the pull requests I'm asked to: db for this one" {
+		t.Fatalf("mine: ran %d, said %q", len(*ran), m.note)
+	}
+	delete(m.details, "pr:acme/api#4120") // (the demo's: never fetched)
+	pickKey(t, m, "pr:acme/api#4120")
+	showTab(m, tabChecks) // fetched
+	press(m, "r")
+	if len(*ran) != 1 || (*ran)[0].Dir != clone || !slices.Equal((*ran)[0].Args[1:], []string{"--cmd", "let g:review_only = 1", "+Review acme/api#4120"}) {
+		t.Fatalf("r: ran %d, called %q", len(*ran), s.called)
+	}
+	before := strings.Count(strings.Join(s.called, "|"), "github_pr_details acme/api 4120")
+	drain(m, func() tea.Msg { return (*done)(nil) })
+	if got := strings.Count(strings.Join(s.called, "|"), "github_pr_details acme/api 4120"); got != before+1 ||
+		s.last(s.reran) != "local-work review-queue" {
+		t.Errorf("quit: details fetched %d times (before: %d), reran %q", got, before, s.reran)
 	}
 }
 

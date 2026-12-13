@@ -1266,8 +1266,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.filtering = true
 		m.filter.CursorEnd()
 		return m.filter.Focus()
-	case "r":
+	case "R":
 		return m.refreshAll()
+	case "r": // (see review.go)
+		return m.prReview(m.selected())
 	default:
 		if r := m.selected(); r != nil {
 			return m.action(k, r)
