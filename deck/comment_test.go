@@ -93,15 +93,18 @@ func TestCommentPR(t *testing.T) {
 }
 
 // A pull request's answers: its open threads with an id (when last said
-// in), the comments (a bot's: its author not to mention)
+// in), the comments (a bot's: its author not to mention); my drafts not
+// (a thread my pending review started, a draft reply in another's)
 func TestPRAnswers(t *testing.T) {
 	at := time.Now().Add(-time.Hour)
 	d := &detail{
 		Threads: []thread{
 			{ID: "t1", Path: "a.rb", Line: 3, Author: "bob", Body: "why?", At: at},
-			{ID: "t2", Path: "b.rb", Author: "eve", Body: "nit", At: at.Add(-time.Hour), Comments: []comment{{At: at.Add(time.Minute)}}},
+			{ID: "t2", Path: "b.rb", Author: "eve", Body: "nit", At: at.Add(-time.Hour), Replies: 2,
+				Comments: []comment{{At: at.Add(time.Minute)}, {Author: "me", Body: "my draft reply", At: at.Add(time.Hour), Draft: true}}},
 			{ID: "t3", Path: "c.rb", Body: "done", At: at, Resolved: true},
 			{Path: "d.rb", Body: "no id", At: at},
+			{ID: "t4", Path: "e.rb", Author: "me", Body: "my draft", At: at, Draft: true},
 		},
 		Comments: []comment{{Author: "risk-bot", Bot: true, Body: "Risk: low", At: at}, {Author: "dave", Body: "ok?", At: at}},
 	}
@@ -109,6 +112,9 @@ func TestPRAnswers(t *testing.T) {
 	if len(got) != 4 || got[0].label != "a.rb:3, bob: why?" || got[1].thread != "t2" || !got[1].at.Equal(at.Add(time.Minute)) ||
 		got[2].label != "risk-bot: Risk: low" || got[2].by != "" || got[3].quote != "ok?" || got[3].by != "dave" {
 		t.Errorf("%+v", got)
+	}
+	if card := ansi.Strip(strings.Join(got[1].card(80, time.Now()), "\n")); strings.Contains(card, "my draft reply") || strings.Contains(card, "more on GitHub") {
+		t.Errorf("my draft reply shown, or counted as more:\n%s", card)
 	}
 	if q := quoted(got[2], "Thanks"); q != "> Risk: low\n\nThanks" {
 		t.Errorf("a bot quoted: %q", q)

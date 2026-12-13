@@ -151,19 +151,27 @@ func ticketAnswers(d *ticketDetail) []answer {
 
 // prAnswers: a pull request's open threads (a reply in each), its
 // conversation's comments and its reviews' summaries (quoted; a bot's not
-// mentioned: called, it might run again)
+// mentioned: called, it might run again). My drafts left out: the threads
+// my pending review started, my draft replies (in a thread's card, its
+// latest's time)
 func prAnswers(d *detail) []answer {
 	var out []answer
 	for _, t := range d.Threads {
-		if t.Resolved || t.ID == "" {
+		if t.Resolved || t.ID == "" || t.Draft {
 			continue
 		}
-		last := t.At
+		last, said := t.At, t.Comments[:0:0]
 		for _, c := range t.Comments {
+			if c.Draft {
+				continue
+			}
+			said = append(said, c)
 			if c.At.After(last) {
 				last = c.At
 			}
 		}
+		t.Replies -= len(t.Comments) - len(said) // (else told as more on GitHub)
+		t.Comments = said
 		where := t.Path
 		if t.Line > 0 {
 			where += ":" + itoa(t.Line)
