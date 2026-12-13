@@ -16,7 +16,7 @@ const (
 	gDraft          = ""
 	gChanges        = "󰏫"
 	gBotReviewing   = ""
-	gApproved       = "󰔓"
+	gApproved       = "󰔔" // md thumb up outline
 	gReviewRequired = "󰈈"
 	gReviewTeam     = "󰀎"
 	gNoTeam         = "󰭙"
@@ -35,7 +35,7 @@ const (
 	gStack          = "󰌨" // md layers: a stacked pull request's place in its stack
 	gComment        = ""
 	gDraftComment   = "" // cod pencil: in my pending review
-	gDiscard        = "󰧧" // md delete outline: my pending review discarded (see submit.go)
+	gDiscard        = "󰆇" // md comment remove outline: my pending review discarded (see submit.go)
 	gMain           = ""
 	gUnpushed       = "󰄝"
 	gChangesLocal   = "󰴓"
