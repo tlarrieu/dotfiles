@@ -455,6 +455,113 @@ github_comment() {
 
 github_job_log() { timeout 30 gh api "repos/$1/actions/jobs/$2/logs"; }
 
+# My pending review on pull request <owner/repo>#<number> (only I see it, until
+# I submit it), as JSON: {pr, head, review, commit, drafts}. pr: its node id,
+# head: its head commit; review, commit: my pending review's node id and the
+# commit it's on (null: none started); drafts: the threads I started in it
+# ({id, body, path, line, start, side, file}: id and body its comment's, start
+# null on a single line, side LEFT on the old code, RIGHT on the new; file:
+# on the whole file, line null then)
+# Usage: github_pending_review <owner/repo> <number>
+# shellcheck disable=SC2016 # GraphQL variables
+github_pending_review() {
+  timeout 30 gh api graphql -F owner="${1%/*}" -F name="${1#*/}" -F number="$2" -f query='
+    query($owner: String!, $name: String!, $number: Int!) {
+      viewer { login }
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+        id headRefOid
+        reviews(states: PENDING, first: 10) { nodes { id author { login } commit { oid } } }
+        reviewThreads(first: 100) { nodes { path line startLine diffSide subjectType
+          comments(first: 1) { nodes { id body state pullRequestReview { id } } } } }
+      } }
+    }' --jq '.data.viewer.login as $me | .data.repository.pullRequest
+      | ([.reviews.nodes[] | select(.author.login == $me)] | first) as $mine
+      | {pr: .id, head: .headRefOid, review: $mine.id, commit: $mine.commit.oid,
+         drafts: [.reviewThreads.nodes[] | select((.subjectType == "FILE" or .line != null)
+             and .comments.nodes[0].state == "PENDING" and .comments.nodes[0].pullRequestReview.id == $mine.id)
+           | {id: .comments.nodes[0].id, body: .comments.nodes[0].body, path, line, start: .startLine, side: .diffSide,
+              file: (.subjectType == "FILE")}]}'
+}
+
+# A comment on pull request <owner/repo>#<number>'s code, in my pending
+# review (started on <commit> when there's none yet), not posted until I
+# submit it: on <path>'s lines <start> to <line> (<start> empty: <line>
+# alone), on its old code (<side> LEFT) or its new (RIGHT); <line> empty, on
+# the whole file (<side>, <start> unused). Refused when
+# <commit>, the diff it was written on, isn't the head of the pull request
+# (pushed since) or of my pending review (one started on an older one):
+# its lines may be others. Prints the new comment's id
+# Usage: github_draft_comment <owner/repo> <number> <commit> <path> <side> <start> <line> <body>
+# shellcheck disable=SC2016 # GraphQL variables
+github_draft_comment() {
+  local state pr head review commit created='' thread failed=''
+  state=$(github_pending_review "$1" "$2") || return
+  { read -r pr; read -r head; read -r review; read -r commit; } < <(jq -r '.pr, .head, .review // "", .commit // ""' <<<"$state")
+  if [ "$head" != "$3" ]; then
+    echo "Pushed to since (now on ${head:0:7}, the diff is of ${3:0:7}): reopen it to comment"
+    return 1
+  fi
+  if [ -n "$review" ] && [ "$commit" != "$3" ]; then
+    echo "My pending review is on an older commit (${commit:0:7}): submit it, or discard it, first"
+    return 1
+  fi
+  if [ -z "$review" ]; then
+    review=$(timeout 30 gh api graphql -f pr="$pr" -f commit="$3" -f query='
+      mutation($pr: ID!, $commit: GitObjectID!) {
+        addPullRequestReview(input: {pullRequestId: $pr, commitOID: $commit}) { pullRequestReview { id } }
+      }' --jq '.data.addPullRequestReview.pullRequestReview.id') || return
+    created=$review
+  fi
+  # GitHub answers no thread, no error, for lines out of the diff. A thread
+  # failing, the review started for it is discarded
+  local -a where
+  if [ -z "$7" ]; then
+    where=(-f subject=FILE -F line=null -F side=null -F start=null -F start_side=null)
+  elif [ -n "$6" ]; then
+    where=(-f subject=LINE -F line="$7" -f side="$5" -F start="$6" -f start_side="$5")
+  else
+    where=(-f subject=LINE -F line="$7" -f side="$5" -F start=null -F start_side=null)
+  fi
+  thread=$(timeout 30 gh api graphql -f review="$review" -f path="$4" "${where[@]}" -f body="$8" -f query='
+      mutation($review: ID!, $path: String!, $subject: PullRequestReviewThreadSubjectType!, $line: Int, $side: DiffSide,
+               $start: Int, $start_side: DiffSide, $body: String!) {
+        addPullRequestReviewThread(input: {pullRequestReviewId: $review, path: $path, body: $body, subjectType: $subject,
+          line: $line, side: $side, startLine: $start, startSide: $start_side}) {
+          thread { comments(first: 1) { nodes { id } } } }
+      }' --jq '.data.addPullRequestReviewThread.thread.comments.nodes[0].id // empty' 2>&1) || failed=$thread
+  if [ -n "$failed" ] || [ -z "$thread" ]; then
+    [ -n "$created" ] && timeout 30 gh api graphql -f review="$created" -f query='
+      mutation($review: ID!) { deletePullRequestReview(input: {pullRequestReviewId: $review}) { clientMutationId } }' >/dev/null
+    echo "${failed:+${failed#gh: }}${failed:-GitHub took no comment there: lines in the diff alone, or near its changes}"
+    return 1
+  fi
+  echo "$thread"
+}
+
+# A comment of my pending review (its node id, see github_pending_review)
+# written anew: <body>; <body> empty, deleted. Refused once it's no longer a
+# draft (the review submitted since)
+# Usage: github_edit_draft <comment id> <body>
+# shellcheck disable=SC2016 # GraphQL variables
+github_edit_draft() {
+  local state
+  state=$(timeout 30 gh api graphql -f id="$1" -f query='
+    query($id: ID!) { node(id: $id) { ... on PullRequestReviewComment { state } } }' --jq '.data.node.state') || return
+  if [ "$state" != PENDING ]; then
+    echo "No longer a draft (my review submitted since): left as it is"
+    return 1
+  fi
+  if [ -z "$2" ]; then
+    timeout 30 gh api graphql -f id="$1" -f query='
+      mutation($id: ID!) { deletePullRequestReviewComment(input: {id: $id}) { clientMutationId } }' >/dev/null
+  else
+    timeout 30 gh api graphql -f id="$1" -f body="$2" -f query='
+      mutation($id: ID!, $body: String!) {
+        updatePullRequestReviewComment(input: {pullRequestReviewCommentId: $id, body: $body}) { pullRequestReviewComment { id } }
+      }' >/dev/null
+  fi
+}
+
 # A pull request's details, for deck's tabs, as JSON: {checks, threads,
 # reviews…}. Checks as github_ci_jq counts them (each workflow's latest run;
 # StatusContexts too), each with its state (SUCCESS, FAILURE, PENDING or
