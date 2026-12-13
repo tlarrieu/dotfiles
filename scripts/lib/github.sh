@@ -604,7 +604,7 @@ github_discard_review() {
   state=$(github_pending_review "$1" "$2") || return
   review=$(jq -r '.review // ""' <<<"$state")
   if [ -z "$review" ]; then
-    echo "No pending review of mine there"
+    echo "no pending review of mine there"
     return 1
   fi
   timeout 30 gh api graphql -f review="$review" -f query='

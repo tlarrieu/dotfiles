@@ -1048,8 +1048,6 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.pollTranscript(), m.fetchDetails())
 	case commentedMsg:
 		return m, m.gotCommented(msg)
-	case draftsMsg:
-		return m, m.gotDrafts(msg)
 	case wheelRestMsg:
 		if int(msg) != m.wheelSeq {
 			return m, nil

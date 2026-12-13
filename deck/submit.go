@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -10,13 +9,14 @@ import (
 	"deck/board"
 )
 
-// My review of a pull request, submitted from here (v), my pending review
-// holding a draft at least (none: told, nothing done): its verdict picked (approve, request changes, comment:
-// mine, comment alone, GitHub refusing the others), then its summary
-// written, if any (see openText), its drafts going with it (see
-// github_submit_review); or that pending review discarded, drafts and all,
-// once confirmed (see github_discard_review). The review queue refreshed
-// after, the row's details fetched again
+// My review of a pull request, submitted from here (v), at once, my drafts
+// counted as deck shows them (see seenDrafts): its verdict picked (approve,
+// request changes, comment; mine: comment alone, GitHub refusing the
+// others, a draft in it needed: none, told, nothing done), then its summary
+// written (see openText), its drafts going with it (see
+// github_submit_review); or, drafts showing, that pending review discarded,
+// drafts and all, once confirmed (see github_discard_review). The review
+// queue refreshed after, the row's details fetched again
 
 // verdicts: what a review can say, GitHub's event for each, how it's told
 // once submitted
@@ -26,44 +26,52 @@ var verdicts = []struct {
 }{
 	{"Approve", "APPROVE", "approved", dim.Render(gApproved + " ")},
 	{"Request changes", "REQUEST_CHANGES", "changes requested", dim.Render(gChanges + " ")},
-	{"Comment", "COMMENT", "reviewed, commented", dim.Render(gComment + " ")},
+	{"Comment", "COMMENT", "commented", dim.Render(gComment + " ")},
 }
 
 // discard: the picker's item discarding my pending review
 const discard = "discard"
 
-// submitReview: v, my review of r's pull request, its verdict asked at
-// once when its drafts show (on its row, in its details: see seenDrafts);
-// none showing, my pending review read first (drafts written since, in
-// nvim, say, the row not refreshed yet: see gotDrafts)
+// submitReview: v, my review of r's pull request, its verdict asked
 func (m *model) submitReview(r *board.Row) tea.Cmd {
 	pr := detailRow(r)
 	if pr == nil || !prRow(pr) {
-		m.say("v submits my review of a pull request")
+		m.say("Not a pull request: nothing to review")
 		return nil
 	}
-	if n := m.seenDrafts(pr); n > 0 {
-		return m.openVerdict(r, pr, n)
+	number := "#" + itoa(pr.Number)
+	drafts := m.seenDrafts(pr)
+	mine := pr.Group == board.Iterate || pr.Group == board.Shipping
+	if mine && drafts == 0 {
+		m.say("%s is mine: no review to submit (c comments on it)", number)
+		return nil
 	}
-	key, repo, number := syncKey(r), pr.Repo, itoa(pr.Number)
-	m.hold(key)
-	return tea.Batch(m.startSpinner(), func() tea.Msg {
-		out, err := m.sh("github_pending_review", repo, number)
-		if err != nil {
-			return draftsMsg{key: key, r: r, pr: pr, err: firstLine(cmp.Or(strings.TrimSpace(out), err.Error()))}
+	var items []pickItem
+	for _, v := range verdicts {
+		if mine && v.event != "COMMENT" {
+			continue // (my own: GitHub refuses them)
 		}
-		var state struct {
-			Count int `json:"count"`
+		items = append(items, pickItem{label: v.label, value: v.event, glyph: v.glyph})
+	}
+	count := ""
+	if drafts > 0 {
+		items = append(items, pickItem{label: "Discard", value: discard, glyph: dim.Render(gDiscard + " ")})
+		count = dim.Render(" · " + plural(drafts, "draft"))
+	}
+	m.picker = newPicker(r, bold.Render(number)+": verdict"+count, items, false, func(chosen []pickItem) tea.Cmd {
+		it := chosen[0]
+		if it.value == discard {
+			return m.confirmDiscard(r, pr, drafts)
 		}
-		if err := json.Unmarshal([]byte(out), &state); err != nil {
-			return draftsMsg{key: key, r: r, pr: pr, err: "not read: " + err.Error()}
-		}
-		return draftsMsg{key: key, r: r, pr: pr, n: state.Count}
+		return m.writeSummary(r, pr, it, drafts, count)
 	})
+	return nil
 }
 
 // seenDrafts: my drafts on pr as deck shows them: its row's count (see
-// board.Row.Drafts), its details' (fetched since, maybe), the larger
+// board.Row.Drafts), its details' (fetched since, maybe), the larger. Some
+// written moments ago (in nvim) may not show yet: they go with the review
+// all the same (see github_submit_review)
 func (m *model) seenDrafts(pr *board.Row) int {
 	n := 0
 	if d := m.details[detailKey(pr)]; d != nil && (!d.at.IsZero() || d.static) {
@@ -81,65 +89,21 @@ func (m *model) seenDrafts(pr *board.Row) int {
 	return max(n, pr.Drafts)
 }
 
-// draftsMsg: my pending review on pr read, for v (n: the comments it
-// holds; err: why it wasn't)
-type draftsMsg struct {
-	key   string
-	r, pr *board.Row
-	n     int
-	err   string
-}
-
-// gotDrafts: my pending review read: its verdict asked, a draft in it at
-// least (none: told, nothing done)
-func (m *model) gotDrafts(msg draftsMsg) tea.Cmd {
-	m.release(msg.key)
-	number := "#" + itoa(msg.pr.Number)
-	switch {
-	case msg.err != "":
-		m.warn("%s: my pending review not read: %s", number, msg.err)
-		return nil
-	case msg.n == 0:
-		m.say("%s: no draft comment of mine, nothing to submit", number)
-		return nil
-	case m.dialogOpen(number + ": my review"):
-		return nil
+// writeSummary: the review's summary asked, then the review submitted.
+// Approving, or my drafts in it: optional (Enter on nothing submits it);
+// else needed, GitHub refusing a review with nothing in it (Enter does
+// nothing without). count: its drafts', told after the verdict
+func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, drafts int, count string) tea.Cmd {
+	needed := verdict.value != "APPROVE" && drafts == 0
+	placeholder := "a summary, in markdown (optional)"
+	if needed {
+		placeholder = "a summary, in markdown (required: no comments in this review)"
 	}
-	return m.openVerdict(msg.r, msg.pr, msg.n)
-}
-
-// openVerdict: the verdict picker, for my review of pr holding drafts
-func (m *model) openVerdict(r, pr *board.Row, drafts int) tea.Cmd {
-	number := "#" + itoa(pr.Number)
-	mine := pr.Group == board.Iterate || pr.Group == board.Shipping
-	var items []pickItem
-	for _, v := range verdicts {
-		if mine && v.event != "COMMENT" {
-			continue // (my own: GitHub refuses them)
-		}
-		items = append(items, pickItem{label: v.label, value: v.event, glyph: v.glyph})
-	}
-	items = append(items, pickItem{label: "Discard", value: discard, glyph: dim.Render(gDiscard + " ")})
-	count := dim.Render(" · " + plural(drafts, "draft"))
-	m.picker = newPicker(r, bold.Render(number)+": verdict"+count, items, false, func(chosen []pickItem) tea.Cmd {
-		it := chosen[0]
-		if it.value == discard {
-			return m.confirmDiscard(r, pr, drafts)
-		}
-		return m.writeSummary(r, pr, it, count)
-	})
-	return nil
-}
-
-// writeSummary: the review's summary asked (optional: Enter on nothing
-// submits it), then the review submitted. count: its drafts', told after
-// the verdict
-func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, count string) tea.Cmd {
 	heading := bold.Render("#"+itoa(pr.Number)) + ": " + lower(verdict.label) + count
-	cmd := m.openText(heading, "a summary, in markdown (optional)", func(text string) tea.Cmd {
+	cmd := m.openText(heading, placeholder, func(text string) tea.Cmd {
 		return m.postReview(r, pr, verdict.value, strings.TrimSpace(text))
 	})
-	m.ask.empty = true
+	m.ask.empty = !needed
 	people, read := m.mentionsFor(pr)
 	m.ask.people = people
 	return tea.Batch(cmd, read)
@@ -158,7 +122,7 @@ func (m *model) postReview(r, pr *board.Row, event, text string) tea.Cmd {
 	return m.workOn(r, func() tea.Msg {
 		out, err := m.sh("github_submit_review", repo, number, event, text)
 		if err != nil {
-			return doneMsg{note: "#" + number + ": not submitted: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true}
+			return doneMsg{note: "#" + number + ": review not submitted: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true}
 		}
 		return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}}
 	})
@@ -168,18 +132,18 @@ func (m *model) postReview(r, pr *board.Row, event, text string) tea.Cmd {
 // n, esc: kept)
 func (m *model) confirmDiscard(r, pr *board.Row, drafts int) tea.Cmd {
 	number := "#" + itoa(pr.Number)
-	gone := " go with it: only you saw them, nothing gets them back."
+	gone := " are deleted for good. Only you could see them."
 	if drafts == 1 {
-		gone = " goes with it: only you saw it, nothing gets it back."
+		gone = " is deleted for good. Only you could see it."
 	}
-	lines := []string{"Its " + plural(drafts, "draft") + gone}
+	lines := []string{"Its " + plural(drafts, "draft comment") + gone}
 	m.confirm = &confirm{about: syncKey(r), title: number + ": discard my pending review", lines: lines, yes: "Discard it",
 		onYes: func() tea.Cmd {
 			repo, n, tracker := pr.Repo, itoa(pr.Number), reviewTracker(pr)
 			return m.workOn(r, func() tea.Msg {
 				out, err := m.sh("github_discard_review", repo, n)
 				if err != nil {
-					return doneMsg{note: number + ": not discarded: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true}
+					return doneMsg{note: number + ": review not discarded: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true}
 				}
 				return doneMsg{note: number + ": my pending review discarded", rerun: []string{tracker}}
 			})
