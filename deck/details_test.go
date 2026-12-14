@@ -142,7 +142,7 @@ func TestFetchDetails(t *testing.T) {
 	s.replies["github_pr_details"] = prDetails
 	delete(m.details, "pr:acme/api#4133") // no demo details: fetched
 	pick(t, m, "#4133")
-	m.selected().Session, m.selected().Agent = "1", "done" // its Agent tab shown, landed on: its agent waits on me
+	m.selected().Session, m.selected().Agent = "1", "done" // its Agent tab shown, landed on
 	m.selected().SetLevel(board.Done)
 	press(m, "tab") // the Agent tab: nothing fetched
 	if strings.Contains(strings.Join(s.called, "|"), "github_pr_details") {

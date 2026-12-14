@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -80,11 +81,11 @@ func TestPromptDraft(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(m.draftsDir, "1")); !strings.Contains(string(data), "half a thought") {
 		t.Errorf("not on disk: %q", data)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ half a thought") || !strings.Contains(v, "draft · i to edit") {
+	if v := ansi.Strip(m.View()); !regexp.MustCompile("❯ half a thought +"+gDraftComment+" draft").MatchString(v) || !strings.Contains(v, "i edit the draft") {
 		t.Errorf("no draft in its Agent tab:\n%s", v)
 	}
 	press(m, "i")
-	if m.ask == nil || m.ask.input.Value() != "half a thought" || strings.Contains(ansi.Strip(m.View()), "draft · i to edit") {
+	if m.ask == nil || m.ask.input.Value() != "half a thought" || strings.Contains(ansi.Strip(m.View()), "edit the draft") {
 		t.Fatal("its draft not back in it")
 	}
 	// Not sent: back as a draft, said so

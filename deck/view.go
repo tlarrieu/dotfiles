@@ -515,6 +515,9 @@ func (m *model) viewBottom() string {
 	inline := m.ask != nil && m.ask.pane // (its keys, in the row's stead; a request's card's too)
 	if left == "" && note == "" && !m.help && m.confirm == nil && (m.ask == nil || inline) && m.picker == nil {
 		keys := m.rowKeys()
+		if r := m.selected(); r != nil && m.drafted(r) && m.detailShown() && m.shownTab() == tabAgent { // (its draft's card, see promptTail)
+			keys = append([][2]string{{"i", "edit the draft"}}, keys...)
+		}
 		if m.chord != "" {
 			keys = chordKeys[m.chord]
 		}

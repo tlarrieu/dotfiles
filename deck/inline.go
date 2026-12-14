@@ -197,7 +197,11 @@ func (m *model) promptTail(session string, writing bool, width int) []string {
 	}
 	if d, ok := m.drafts[session]; ok && !writing {
 		first, _, _ := strings.Cut(strings.TrimSpace(d.Text), "\n")
-		out = append(out, cardBox([]string{faint.Render(cut("❯ "+first, inner)), dim.Render("draft · i to edit")}, width)...)
+		// Said a draft at its line's end (no line of its own); i, editing
+		// it: in the bottom bar
+		tag := dim.Render(gDraftComment + " draft")
+		text := faint.Render(cut("❯ "+first, max(inner-w(tag)-3, 1)))
+		out = append(out, cardBox([]string{text + strings.Repeat(" ", max(inner-1-w(text)-w(tag), 1)) + tag}, width)...)
 	}
 	return out
 }

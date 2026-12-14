@@ -72,25 +72,13 @@ func (m *model) tabOrder(r *board.Row) []int {
 	return out
 }
 
-// landTab: the tab r opens on, moved to: its first, but for its Agent tab
-// on a row of its own (a pull request's, a ticket's, an issue's), landed
-// on only when its agent waits on me (see agentWaits); local work's: its
-// Agent tab always. -1: no tab at all
+// landTab: the tab r opens on, moved to: its first (an agent on it: its
+// Agent tab, see tabOrder). -1: no tab at all
 func (m *model) landTab(r *board.Row) int {
-	order := m.tabOrder(r)
-	switch {
-	case len(order) == 0:
-		return -1
-	case order[0] == tabAgent && len(order) > 1 && !noPR(r) && !m.agentWaits(r):
-		return order[1]
+	if order := m.tabOrder(r); len(order) > 0 {
+		return order[0]
 	}
-	return order[0]
-}
-
-// agentWaits: whether r's agent waits on me: asking, done (not yet seen:
-// seen, idle), or it couldn't be started
-func (m *model) agentWaits(r *board.Row) bool {
-	return r.Session != "" && (r.Level == board.Blocked || r.Level == board.Done) || m.eggFor(r) == eggFailed
+	return -1
 }
 
 // checksNeedMe: whether my pull request's checks need me: one failed (its

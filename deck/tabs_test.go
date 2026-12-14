@@ -51,9 +51,9 @@ func TestTabOrder(t *testing.T) {
 	m.details[detailKey(mine)] = &detail{Threads: []thread{{Author: "bob", Resolved: true}}}
 	check("mine, a thread resolved", mine, []int{C, D, Co, De}, C)
 
-	// Its agent: first, landed on only when it waits on me
+	// Its agent: first, landed on
 	mine.Session, mine.Agent = "1", "running"
-	check("mine, its agent at work", mine, []int{A, C, D, Co, De}, C)
+	check("mine, its agent at work", mine, []int{A, C, D, Co, De}, A)
 	mine.Agent = "done"
 	mine.SetLevel(board.Done)
 	check("mine, its agent done", mine, []int{A, C, D, Co, De}, A)
@@ -100,7 +100,7 @@ func TestTabOrder(t *testing.T) {
 	m.tickets["T-1"] = &ticketDetail{Comments: []ticketComment{asked}}
 	check("a ticket, resolved", tk, []int{C, D}, C)
 	tk.Session = "1"
-	check("a ticket, its agent at work", tk, []int{A, C, D}, C)
+	check("a ticket, its agent at work", tk, []int{A, C, D}, A)
 	tk.SetLevel(board.Blocked)
 	check("a ticket, its agent asking", tk, []int{A, C, D}, A)
 
@@ -129,8 +129,8 @@ func TestTabLanding(t *testing.T) {
 		t.Fatalf("a review: landed on %d", m.shownTab())
 	}
 	showTab(m, tabChecks)
-	at := pickKey(t, m, "pr:acme/api#4127") // mine, a check failing
-	if m.shownTab() != tabChecks {
+	at := pickKey(t, m, "pr:acme/api#4127") // mine, its agent at work
+	if m.shownTab() != tabAgent {
 		t.Fatalf("mine: landed on %d", m.shownTab())
 	}
 	showTab(m, tabDescription)
@@ -141,8 +141,8 @@ func TestTabLanding(t *testing.T) {
 		t.Fatalf("changed under me: tab %d", m.shownTab())
 	}
 	press(m, "j", "k") // off it and back: its first again
-	if m.cursor != at || m.shownTab() != m.tabOrder(r)[1] {
-		t.Errorf("back on it: tab %d, want %d (its first, past its agent at work)", m.shownTab(), m.tabOrder(r)[1])
+	if m.cursor != at || m.shownTab() != tabAgent {
+		t.Errorf("back on it: tab %d, want its Agent tab, first", m.shownTab())
 	}
 	// Its details coming once landed: no jump
 	delete(m.details, detailKey(r))

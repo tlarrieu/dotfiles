@@ -330,11 +330,11 @@ func TestDiffTabTicketWork(t *testing.T) {
 		!strings.Contains(v, "app/models/invoice.rb") {
 		t.Fatalf("its Code tab:\n%s", v)
 	}
-	// Nothing changed: none, its Ticket tab shown instead
+	// Nothing changed: none, its first shown instead (its agent's)
 	s.replies["work_diff"] = ""
 	m.diffs[diffKey(r)].stale()
 	drain(m, m.fetchDetails())
-	if m.codeShown(r) || m.shownTab() != tabChecks || strings.Contains(ansi.Strip(m.View()), "Code") {
+	if m.codeShown(r) || m.shownTab() != tabAgent || strings.Contains(ansi.Strip(m.View()), "Code") {
 		t.Errorf("a Code tab with nothing in it: tab %d", m.shownTab())
 	}
 	// Not checked out here: none

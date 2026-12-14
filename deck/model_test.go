@@ -209,7 +209,8 @@ func TestFlow(t *testing.T) {
 	m, s := demoModel(t)
 
 	pickKey(t, m, "pr:acme/api#4127")
-	// #4127, details: landed on its Checks, one failing
+	// #4127, details: its Checks, one failing (landed on its agent's)
+	showTab(m, tabChecks)
 	if !strings.Contains(m.View(), "spec/models/invoice_spec.rb:88") {
 		t.Fatal("checks not shown")
 	}
