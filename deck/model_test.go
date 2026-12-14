@@ -907,7 +907,7 @@ func TestTranscriptPastFaint(t *testing.T) {
 	tool := func(kind transcript.Kind, name, text string, _ bool) transcript.Entry {
 		return transcript.Entry{Kind: kind, Name: name, Text: text}
 	}
-	lines := renderTranscript([]transcript.Entry{
+	turns := transcriptTurns([]transcript.Entry{
 		e(transcript.Prompt, "first"), e(transcript.Text, "an `old` answer"),
 		e(transcript.Prompt, "second"), e(transcript.Text, "a `step` on the way"),
 		tool(transcript.Tool, "Bash", "ls", false), tool(transcript.Result, "", "a", false),
@@ -916,7 +916,13 @@ func TestTranscriptPastFaint(t *testing.T) {
 		tool(transcript.Tool, "Grep", "TODO", false), tool(transcript.Result, "", "x.go:1", false),
 		e(transcript.Text, "the `new` one"),
 	}, 40)
-	for _, l := range lines {
+	if len(turns) != 2 {
+		t.Fatalf("%d turns, want 2", len(turns))
+	}
+	for _, l := range append(turns[0], turns[1]...) {
+		if l == cardRule {
+			continue
+		}
 		plain := ansi.Strip(l)
 		old := !strings.Contains(plain, "second") && !strings.Contains(plain, "new") &&
 			!strings.Contains(plain, "step") && !strings.Contains(plain, "one more")
@@ -2377,5 +2383,40 @@ func TestDelegateTicket(t *testing.T) {
 	}
 	if sessionStyle("running").Render("x") != agentFaces["running"].style.Render("x") {
 		t.Error("running: not in a running agent's color")
+	}
+}
+
+// A card each turn: its prompt strong after a ❯, a rule under it, then
+// what came of it, no blank line at their ends nor under the rule; what
+// came before a prompt, a card of its own; a prompt not answered yet,
+// alone
+func TestTranscriptCards(t *testing.T) {
+	e := func(kind transcript.Kind, text string) transcript.Entry {
+		return transcript.Entry{Kind: kind, Text: text}
+	}
+	got := ansi.Strip(strings.Join(renderTranscript([]transcript.Entry{
+		e(transcript.Text, "resumed"),
+		e(transcript.Prompt, "first"), e(transcript.Text, "an answer"),
+		{Kind: transcript.Tool, Name: "Grep", Text: "TODO"}, {Kind: transcript.Result, Text: "x.go:1"},
+		e(transcript.Prompt, "second"),
+	}, 30), "\n"))
+	want := strings.Join([]string{
+		"╭────────────────────────────╮",
+		"│ ● resumed                  │",
+		"╰────────────────────────────╯",
+		"╭────────────────────────────╮",
+		"│ ❯ first                    │",
+		"├────────────────────────────┤",
+		"│ ● an answer                │",
+		"│                            │",
+		"│ ● Grep TODO                │",
+		"│   ⎿ x.go:1                 │",
+		"╰────────────────────────────╯",
+		"╭────────────────────────────╮",
+		"│ ❯ second                   │",
+		"╰────────────────────────────╯",
+	}, "\n")
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }

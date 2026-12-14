@@ -200,16 +200,29 @@ func (m *model) agentTab(session, state string, width int) []string {
 	}
 	lines := log.lines
 	if state == "running" {
-		lines = append(lines[:len(lines):len(lines)], "", m.spin.View()+" "+blue.Render(activity(log.entries)))
+		lines = append(lines[:len(lines):len(lines)], underCard([]string{m.spin.View() + " " + blue.Render(activity(log.entries))}, width)...)
 	}
 	return lines
 }
 
-// renderTranscript: as Claude Code shows it, roughly: my prompts after a
-// ❯, its answers and tools after a ●, what tools returned under a ⎿ (tools
-// run one after another, folded: see toolsSummary)
+// renderTranscript: a card each turn (see transcriptTurns), one under
+// another, as the Discussion tab's threads
 func renderTranscript(entries []transcript.Entry, width int) []string {
 	var out []string
+	for _, turn := range transcriptTurns(entries, max(width-4, 1)) {
+		out = append(out, cardBox(turn, width)...)
+	}
+	return out
+}
+
+// transcriptTurns: the lines of each turn's card (see cardBox): my
+// prompt after a ❯, strong, a rule under it; then, as Claude Code shows
+// them, roughly, its answers and tools after a ●, what tools returned
+// under a ⎿ (tools run one after another, folded: see toolsSummary). What
+// came before a prompt: a card of its own, none atop it
+func transcriptTurns(entries []transcript.Entry, width int) [][]string {
+	var out []string
+	var starts []int // (each turn's first line in out)
 	hang := func(first, rest string, lines []string) {
 		for i, l := range lines {
 			lead := rest
@@ -224,6 +237,9 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 	var kept [][2]int
 	for i := 0; i < len(entries); i++ {
 		e := entries[i]
+		if i == 0 || e.Kind == transcript.Prompt {
+			starts = append(starts, len(out))
+		}
 		start := len(out)
 		// Tools run one after another, two or more: a line telling them,
 		// as Claude Code folds them
@@ -244,14 +260,8 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 		}
 		switch e.Kind {
 		case transcript.Prompt:
-			// On its background, the width across
-			var lines []string
-			for _, l := range wrap(e.Text, width-2, plain()) {
-				lines = append(lines, prompt.Render(pad(l, width-2)))
-			}
-			out = append(out, "")
-			hang(prompt.Render("❯ "), prompt.Render("  "), lines)
-			out = append(out, "")
+			hang(bold.Render("❯ "), "  ", wrap(e.Text, width-2, bold))
+			out = append(out, cardRule)
 		case transcript.Text:
 			hang(plain().Render("● "), "  ", markdown(e.Text, width-2, plain()))
 			out = append(out, "")
@@ -292,17 +302,33 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 		}
 	}
 	for j := range out {
-		if out[j] != "" && !bright[j] {
+		if out[j] != "" && out[j] != cardRule && !bright[j] {
 			out[j] = faint(out[j])
 		}
 	}
-	for len(out) > 0 && out[0] == "" {
-		out = out[1:]
+	// Each turn's lines, no blank line at their ends nor under its rule; a
+	// prompt not answered yet, no rule under it
+	var turns [][]string
+	for k, from := range starts {
+		to := len(out)
+		if k+1 < len(starts) {
+			to = starts[k+1]
+		}
+		turn := trimBlank(out[from:to:to])
+		if len(turn) > 0 && turn[len(turn)-1] == cardRule {
+			turn = turn[:len(turn)-1]
+		}
+		for j := 0; j+1 < len(turn); j++ {
+			if turn[j] == cardRule && turn[j+1] == "" {
+				turn = append(turn[:j+1:j+1], trimBlank(turn[j+1:])...)
+				break
+			}
+		}
+		if len(turn) > 0 {
+			turns = append(turns, turn)
+		}
 	}
-	for len(out) > 0 && out[len(out)-1] == "" {
-		out = out[:len(out)-1]
-	}
-	return out
+	return turns
 }
 
 // faint: a styled line, faint throughout (faint again after each reset)
