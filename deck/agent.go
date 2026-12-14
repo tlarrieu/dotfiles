@@ -206,8 +206,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		if typing { // (the prompt's card alone)
 			return nil
 		}
-		empty := dim.Render(gAgentSilent + "  Nothing said yet")
-		return cardBox([]string{strings.Repeat(" ", max((width-4-w(empty))/2, 0)) + empty}, width)
+		return emptyCard(gAgentSilent, "Nothing said yet", width)
 	}
 	if log.width != width {
 		log.lines, log.last, log.lastCard = renderTurns(log.entries, width)

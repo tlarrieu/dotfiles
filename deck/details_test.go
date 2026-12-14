@@ -592,7 +592,7 @@ func TestDescriptionTab(t *testing.T) {
 		t.Errorf("its description:\n%s", v)
 	}
 	none := ansi.Strip(strings.Join(descriptionTab(&detail{}, 40), "\n"))
-	if lines := strings.Split(none, "\n"); len(lines) != 3 || !strings.Contains(lines[1], "│ No description") {
+	if lines := strings.Split(none, "\n"); len(lines) != 3 || !strings.Contains(lines[1], "No description") {
 		t.Errorf("none:\n%s", none)
 	}
 	ruled := ansi.Strip(strings.Join(descriptionTab(&detail{Description: "above\n\n---\n\nbelow\n\n---"}, 40), "\n"))

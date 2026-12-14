@@ -255,7 +255,7 @@ func hunkStarts(l string) (int, int) {
 // Discussion tab's, what's new marked)
 func diffTab(d *rowDiff, threads []thread, width int, now, seen time.Time) []string {
 	if len(d.files) == 0 {
-		return underCard([]string{dim.Render("No changes")}, width)
+		return emptyCard(gChangesLocal, "No changes", width)
 	}
 	inner := max(width-4, 1)
 	byPath := map[string][]thread{}

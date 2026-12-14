@@ -1503,6 +1503,14 @@ func empty(glyph, text, hint string, width, h int) []string {
 	return append(top, out...)
 }
 
+// emptyCard: a tab's empty state: its glyph and text, dim, centered in a
+// card of a line, where its content's cards would be (a prompt's card
+// under it, the Agent tab's, lined up as under them)
+func emptyCard(glyph, text string, width int) []string {
+	s := dim.Render(glyph + "  " + text)
+	return cardBox([]string{strings.Repeat(" ", max((width-4-w(s))/2, 0)) + s}, width)
+}
+
 func (m *model) viewDetail(width int) string {
 	m.tabSpots = m.tabSpots[:0]
 	h := m.listHeight()
@@ -1587,7 +1595,7 @@ func descriptionTab(d *detail, width int) []string {
 	inner := max(width-4, 1) // (see cardBox)
 	body := cleanBody(d.Description)
 	if strings.TrimSpace(body) == "" {
-		return cardBox([]string{dim.Render("No description")}, width)
+		return emptyCard(gNote, "No description", width)
 	}
 	hr := strings.Repeat("─", inner)
 	var card []string

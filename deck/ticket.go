@@ -344,7 +344,7 @@ func ticketTalk(d *ticketDetail, width int, now time.Time, spin string, seen tim
 		return out
 	}
 	if len(d.Comments) == 0 {
-		return underCard([]string{dim.Render("No comments")}, width)
+		return emptyCard(gComment, "No comments", width)
 	}
 	inner := max(width-4, 1)
 	known := map[string]bool{}
