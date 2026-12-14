@@ -52,11 +52,14 @@ linear_issue() {
     const [issue, comments, me] = await Promise.all([
       codemode.linear_mcp_server_get_issue({id, includeRelations: true}).then(p),
       codemode.linear_mcp_server_list_comments({issueId: id, limit: 20, orderBy: 'createdAt'}).then(p),
-      codemode.linear_mcp_server_get_user({query: 'me'}).then(p)]);
-    // Mine: by its author's id, else name (deck lands on what waits on me)
+      codemode.linear_mcp_server_get_user({query: 'me'}).then(p).catch(() => null)]);
+    // Mine: by its author's id, else name (deck lands on what waits on me);
+    // who I am not known: none
     const mine = c => {
-      const id = (c.author && c.author.id) || c.authorId;
-      return id ? id === me.id : !!c.author && c.author.name === me.name;
+      const author = (c.author && c.author.id) || c.authorId;
+      if (!me) return false;
+      if (author) return !!me.id && author === me.id;
+      return !!c.author && !!c.author.name && c.author.name === me.name;
     };
     return {issue, comments: (comments.comments || comments).slice().reverse().map(c => ({...c, mine: mine(c)}))};
   }"
