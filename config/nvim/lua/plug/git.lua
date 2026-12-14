@@ -389,6 +389,25 @@ vim.api.nvim_create_autocmd('User', {
   end,
 })
 
+-- Either pane of a diff closed (:q, <c-w>c): the whole diff closed, its explorer and tab with it (codediff only does
+-- once both are), as its own close does (unsaved changes asked about first). Not when codediff closes one itself: a
+-- file on one side only (single_pane, marked before), inline (one pane), a layout toggled (its panes repointed first)
+vim.api.nvim_create_autocmd('WinClosed', {
+  callback = function(ev)
+    local win = tonumber(ev.match)
+    local lifecycle = require('codediff.ui.lifecycle')
+    for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
+      local session = lifecycle.get_session(tab)
+      if session and (win == session.original_win or win == session.modified_win)
+          and not session.single_pane and session.layout ~= 'inline' then
+        return vim.schedule(function()
+          if vim.api.nvim_tabpage_is_valid(tab) and lifecycle.get_session(tab) then lifecycle.close(tab) end
+        end)
+      end
+    end
+  end,
+})
+
 vim.keymap.set('n', '<leader>dm', '<cmd>CodeDiff origin/master...<cr>',
   { silent = true, desc = 'code(diff) review (origin/master...)' })
 
