@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Writes lib/emoji.tsv: GitHub's emoji shortcodes (as its comments take
+# them, :name:), one a line, sorted: name, the emoji (as GitHub shows it),
+# then its light skin tone variant (-: none, it takes no tone). Read by
+# deck (shown, completed in its comment prompt) and neovim's review
+# comments (see config/nvim/lua/review/emoji.lua). GitHub's own images, no
+# Unicode emoji (:octocat:), left out. Run again for newer emojis.
+# Usage: emoji-gen
+set -euo pipefail
+
+assets=$(dirname "$(readlink -f "$0")")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/data"
+
+gh api emojis >"$work/data/github.json"
+curl -fsSL https://unicode.org/Public/emoji/latest/emoji-test.txt -o "$work/data/emoji-test.txt"
+curl -fsSL https://www.unicode.org/Public/UCD/latest/ucd/emoji/emoji-data.txt -o "$work/data/emoji-data.txt"
+
+python3 -I - "$work/data" >"$assets/lib/emoji.tsv.tmp" <<'EOF'
+import json, re, sys
+from itertools import combinations
+
+data = sys.argv[1]
+LIGHT, VS16, ZWJ = 0x1F3FB, 0xFE0F, 0x200D
+key = lambda seq: tuple(c for c in seq if c not in (VS16, ZWJ))
+
+# Fully-qualified sequences, by their codepoints without VS16 nor ZWJ
+# (GitHub's image names drop them, mostly)
+qualified = {}
+for line in open(f"{data}/emoji-test.txt", encoding="utf-8"):
+    m = re.match(r"^([0-9A-F ]+?)\s*; fully-qualified", line)
+    if m:
+        seq = tuple(int(c, 16) for c in m.group(1).split())
+        qualified.setdefault(key(seq), seq)
+
+# What takes a skin tone (Emoji_Modifier_Base)
+bases = set()
+for line in open(f"{data}/emoji-data.txt", encoding="utf-8"):
+    m = re.match(r"^([0-9A-F]+)(?:\.\.([0-9A-F]+))?\s*; Emoji_Modifier_Base", line)
+    if m:
+        lo = int(m.group(1), 16)
+        bases.update(range(lo, int(m.group(2) or m.group(1), 16) + 1))
+
+def toned(seq, which):
+    """seq, light-toned on its bases at those positions"""
+    out = []
+    for i, c in enumerate(seq):
+        if c == VS16 and out and out[-1] == LIGHT:
+            continue  # (the tone replaces it)
+        out.append(c)
+        if i in which:
+            out.append(LIGHT)
+    return tuple(out)
+
+def light(seq):
+    """seq light-toned, as Unicode has it: on as many of its bases as it can
+    (people together, both), None when it takes no tone"""
+    at = [i for i, c in enumerate(seq) if c in bases]
+    if not at or LIGHT in seq:
+        return None
+    for n in range(len(at), 0, -1):
+        for which in combinations(at, n):
+            t = qualified.get(key(toned(seq, set(which))))
+            if t:
+                return t
+    return None
+
+text = lambda seq: "".join(map(chr, seq))
+rows = []
+for name, url in json.load(open(f"{data}/github.json")).items():
+    m = re.search(r"/unicode/([0-9a-f-]+)\.png", url)
+    if not m:
+        continue  # (GitHub's own: :octocat:)
+    seq = tuple(int(c, 16) for c in m.group(1).split("-"))
+    seq = qualified.get(key(seq), seq)
+    tone = light(seq)
+    rows.append(f"{name}\t{text(seq)}\t{text(tone) if tone else '-'}")
+print("\n".join(sorted(rows)))
+EOF
+mv "$assets/lib/emoji.tsv.tmp" "$assets/lib/emoji.tsv"

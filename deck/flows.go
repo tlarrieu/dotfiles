@@ -68,6 +68,10 @@ type ask struct {
 	mentionSel  int
 	mentionQ    string
 	mentionShut string
+	// The emojis listed as a :word's typed (see emoji.go): the one picked,
+	// the :word they're for, the one whose list esc closed
+	emojiSel          int
+	emojiQ, emojiShut string
 }
 
 type (
@@ -547,7 +551,7 @@ func (a *ask) shown() []skill {
 func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	a := m.ask
 	shown := a.shown()
-	if a.mentionKey(msg) { // (the people to mention listed: see mention.go)
+	if a.mentionKey(msg) || a.emojiKey(msg) { // (the people to mention listed: see mention.go; the emojis, emoji.go)
 		return nil
 	}
 	if len(a.replies) > 0 { // a reply's: ctrl+n, ctrl+p another answer (newer than the latest: a new comment); ctrl+d, ctrl+u scroll it
@@ -612,6 +616,9 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		return a.submit(a.inline(text))
 	}
 	cmd := a.update(msg)
+	if msg.Type == tea.KeyRunes && strings.HasSuffix(string(msg.Runes), ":") { // (a :name: typed whole: its emoji)
+		a.emojiClosed()
+	}
 	// A /word typed: its first match picked, as Enter would take it
 	if shown := a.shown(); strings.HasPrefix(a.input.Value(), "/") && len(shown) > 0 {
 		a.sel = 0
@@ -731,9 +738,12 @@ func (m *model) viewAsk(width, height int) string {
 	a.fit()
 	reply := len(a.replies) > 0
 	found := a.mentions()
-	var listed []string // the people to mention, the one picked
+	var listed []string // the people to mention, else the emojis, the one picked
+	picking := ""
 	if len(found) > 0 {
-		listed = a.mentionLines(found, inner)
+		listed, picking = a.mentionLines(found, inner), "tab: mention  ↓/↑: move  esc: close the list"
+	} else if picks := a.emojiPicks(); len(picks) > 0 {
+		listed, picking = a.emojiLines(picks, inner), "tab: write it  ↓/↑: move  esc: close the list"
 	}
 	// Its keys, wrapped, as many rows as the longest takes (theirs kept as
 	// the mention list's come and go)
@@ -745,11 +755,11 @@ func (m *model) viewAsk(width, height int) string {
 		keys = "enter: send  shift+enter: new line  ctrl+n/p: older, newer  ctrl+d/u: scroll  esc: cancel"
 	}
 	if a.people != nil {
-		keys = strings.Replace(keys, "  esc: cancel", "  @: mention  esc: cancel", 1)
+		keys = strings.Replace(keys, "  esc: cancel", "  @: mention  :: emoji  esc: cancel", 1)
 	}
 	keyRows := len(wrap(keys, inner+2, dim))
-	if len(found) > 0 {
-		keys = "tab: mention  ↓/↑: move  esc: close the list"
+	if picking != "" {
+		keys = picking
 	}
 	keyLines := wrap(keys, inner+2, dim)
 	for len(keyLines) < keyRows {

@@ -257,6 +257,7 @@ local write = function(title, body, post)
   -- concealing (backticks, fences) in the windows showing it then alone (none: the pane's conceallevel kept)
   vim.bo[buf].filetype = 'markdown'
   pcall(function() require('markview.actions').attach(buf) end)
+  require('review.emoji').attach(buf) -- (emojis completed: see lua/review/emoji.lua)
   local close = function()
     if not vim.api.nvim_buf_is_valid(buf) then return end
     vim.bo[buf].modified = false

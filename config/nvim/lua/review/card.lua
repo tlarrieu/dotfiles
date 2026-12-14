@@ -5,12 +5,14 @@
 
 local M = {}
 
+local emoji = require('review.emoji')
+
 local width_of = vim.fn.strdisplaywidth
 
 -- A line's inline markdown: { text, groups } tokens, groups nil when plain
 local inline = function(line)
   local tokens, i = {}, 1
-  local plain = function(text) if text ~= '' then tokens[#tokens + 1] = { text } end end
+  local plain = function(text) if text ~= '' then tokens[#tokens + 1] = { emoji.shown(text) } end end -- (its emojis as GitHub shows them)
   while i <= #line do
     local at = line:find('[`*%[]', i)
     if not at then

@@ -562,6 +562,16 @@ func mdInline(s string, st lipgloss.Style) []span {
 				i += n
 				continue
 			}
+		case c == ':':
+			var before byte
+			if i > 0 {
+				before = s[i-1]
+			}
+			if glyph, n := emojiCode(rest, before); n > 0 { // (as GitHub shows it: see emoji.go)
+				text.WriteString(glyph)
+				i += n
+				continue
+			}
 		case c == '<':
 			if tag := htmlTag.FindString(rest); tag != "" {
 				i += len(tag)
