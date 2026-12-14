@@ -47,7 +47,7 @@ func TestPromptInline(t *testing.T) {
 	if len(m.syncing) != 0 { // (its row held while sending, free after)
 		t.Errorf("its row still loading: %v", m.syncing)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ hello there") || !strings.Contains(v, "sending") {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ hello there") || !strings.Contains(v, "╭─ sending ─") {
 		t.Errorf("no turn pending:\n%s", v)
 	}
 	m.promptsRead("1", 1, false) // (its transcript: the prompt read)

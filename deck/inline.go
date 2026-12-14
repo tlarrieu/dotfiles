@@ -193,7 +193,11 @@ func (m *model) promptTail(session string, writing bool, width int) []string {
 		if p.queued {
 			state = "queued, for after its turn"
 		}
-		out = append(out, cardBox(append(lines, cardRule, dim.Render(state)), width)...)
+		// Its state on its top border (no lines of its own)
+		card := cardBox(lines, width)
+		label := " " + state + " "
+		card[0] = cardLine.Render("╭─") + dim.Render(label) + cardLine.Render(strings.Repeat("─", max(width-3-w(label), 0))+"╮")
+		out = append(out, card...)
 	}
 	if d, ok := m.drafts[session]; ok && !writing {
 		first, _, _ := strings.Cut(strings.TrimSpace(d.Text), "\n")
