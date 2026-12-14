@@ -612,16 +612,16 @@ func TestDescriptionTab(t *testing.T) {
 	}
 }
 
-// Whatever the tab, the pane's title pinned under its tabs (its number
-// dimmed) in a card: joined to the card under it on Checks, Description
+// Whatever the tab, the pane's title pinned under its tabs (its stage's
+// glyph first, its number dimmed) in a card: joined to the card under it on Checks, Description
 // (its top border a rule), closed over the others'; wrapped whole, the
 // pane narrow
 func TestPaneHead(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
-	head := "│ #4127 " + r.Title
-	press(m, "enter") // full: no list beside, its row
+	head := "│ " + gIterate + " │ #4127 " + r.Title // (mine, to iterate on: its stage's glyph, in a cell of its own)
+	press(m, "enter")                               // full: no list beside, its row
 	tabsAt := func() ([]string, int) {
 		lines := strings.Split(ansi.Strip(m.View()), "\n")
 		for i := range lines {
@@ -639,7 +639,7 @@ func TestPaneHead(t *testing.T) {
 		showTab(m, tab)
 		m.scroll = 0
 		lines, at := tabsAt()
-		if !strings.HasPrefix(lines[at+1], "╭") || !strings.HasPrefix(lines[at+2], head) || !strings.HasPrefix(lines[at+3], under) {
+		if !strings.HasPrefix(lines[at+1], "╭───┬─") || !strings.HasPrefix(lines[at+2], head) || !strings.HasPrefix(lines[at+3], under+"───┴─") {
 			t.Errorf("tab %d: no %q in a card under the tabs, %s under it:\n%s", tab, head, under, strings.Join(lines, "\n"))
 		}
 		if under == "├" && (strings.HasPrefix(lines[at+4], "╭") || strings.HasPrefix(lines[at+4], "├")) {
@@ -665,10 +665,27 @@ func TestPaneHead(t *testing.T) {
 		if !strings.HasPrefix(l, "│") {
 			break
 		}
-		words = append(words, strings.Fields(strings.Trim(l, "│"))...)
+		for _, f := range strings.Fields(strings.Trim(l, "│")) {
+			if f != "│" { // (the glyph's cell's rule)
+				words = append(words, f)
+			}
+		}
 	}
-	if got := strings.Join(words, " "); got != "#4127 "+r.Title {
+	if got := strings.Join(words, " "); got != gIterate+" #4127 "+r.Title {
 		t.Errorf("narrow: its title %q, not whole:\n%s", got, strings.Join(lines, "\n"))
+	}
+	for _, l := range lines[at+3:] { // (its lines after the first: in from the glyph)
+		if !strings.HasPrefix(l, "│") {
+			break
+		}
+		if !strings.HasPrefix(l, "│   │ ") {
+			t.Errorf("narrow: %q not past the glyph's cell", l)
+		}
+	}
+	// Someone else's: the glyph of what's asked, a review
+	pickKey(t, m, "pr:acme/api#4120")
+	if lines, at := tabsAt(); !strings.HasPrefix(lines[at+2], "│ "+gReview+" │ #4120 ") {
+		t.Errorf("a review's head: %q", lines[at+2])
 	}
 }
 

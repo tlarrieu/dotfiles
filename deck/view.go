@@ -314,6 +314,9 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	} else {
 		content = torn(content, start, all-end, width)
 	}
+	if len(head) > 0 && strings.Contains(ansi.Strip(head[0]), "┬") { // (its glyph's rule, down to its bottom)
+		top[len(top)-1] = joint(top[len(top)-1], headSplit, "┴")
+	}
 	clip := lipgloss.NewStyle().MaxWidth(width)
 	lines := append([]string{}, top...)
 	for _, l := range content {
@@ -387,10 +390,12 @@ func headBottom(joined bool, width int) string {
 }
 
 // paneHead: what a detail pane shows, atop its content whatever the tab
-// (see paneBody): its id dimmed (a pull request's number, a ticket's, an
-// issue's), its title strong, wrapped whole; in a card, its bottom
-// border left to paneBody
-func paneHead(id, title string, width int) []string {
+// (see paneBody): its stage's glyph (what's expected of me: to start, to
+// build, to iterate on, to review, to ship; see groupGlyphs) in a cell of
+// its own, a rule parting it (see headSplit); then its id dimmed (a pull
+// request's number, a ticket's, an issue's), its title strong, wrapped
+// whole. In a card, its bottom border left to paneBody
+func paneHead(glyph, id, title string, width int) []string {
 	if title == "" {
 		return nil
 	}
@@ -398,33 +403,61 @@ func paneHead(id, title string, width int) []string {
 	if id != "" {
 		text = id + " " + title
 	}
-	lines := strings.Split(ansi.Wrap(text, max(width-4, 1), ""), "\n")
+	cell := ""
+	if glyph != "" {
+		cell = "  " + cardLine.Render("│") + " " // (the glyph's cell, its rule; the glyph in it on the first line)
+	}
+	lines := strings.Split(ansi.Wrap(text, max(width-4-w(cell), 1), ""), "\n")
 	for i, l := range lines {
 		l = strings.TrimRight(l, " ")
-		if i == 0 && id != "" && strings.HasPrefix(l, id) {
+		switch {
+		case i == 0 && id != "" && strings.HasPrefix(l, id):
 			lines[i] = dim.Render(id) + bold.Render(l[len(id):])
-		} else {
+		default:
 			lines[i] = bold.Render(l)
+		}
+		if i == 0 && glyph != "" {
+			lines[i] = plain().Render(glyph) + cell[1:] + lines[i]
+		} else {
+			lines[i] = cell + lines[i]
 		}
 	}
 	box := cardBox(lines, width)
+	if glyph != "" {
+		box[0] = joint(box[0], headSplit, "┬")
+	}
 	return box[:len(box)-1]
 }
 
-// rowHead: paneHead of a row's pane (a pull request's child: its parent's)
+// headSplit: the column of the rule parting a head's glyph from its title
+// (its card's border, a cell of padding, the glyph, another)
+const headSplit = 4
+
+// joint: line (a card's border), its cell at col a joint instead (r):
+// where a rule across meets one down. Not a border's line there (cut, or
+// a label over it), as is
+func joint(line string, col int, r string) string {
+	if cells := []rune(ansi.Strip(line)); col >= len(cells) || !strings.ContainsRune("─┄", cells[col]) {
+		return line
+	}
+	return ansi.Cut(line, 0, col) + cardLine.Render(r) + ansi.Cut(line, col+1, w(line))
+}
+
+// rowHead: paneHead of a row's pane (a pull request's child: its
+// parent's), its stage's glyph first
 func rowHead(r *board.Row, width int) []string {
 	switch {
 	case r.Issue != nil:
-		return paneHead(r.Issue.Short, r.Title, width)
+		return paneHead(groupGlyphs[sectionOf(r.Group)], r.Issue.Short, r.Title, width)
 	case r.Ticket != nil:
-		return paneHead(r.Ticket.ID, r.Title, width)
+		return paneHead(groupGlyphs[sectionOf(r.Group)], r.Ticket.ID, r.Title, width)
 	}
 	r = detailRow(r)
 	id := ""
 	if r.Number != 0 {
 		id = fmt.Sprintf("#%d", r.Number)
 	}
-	return paneHead(id, r.Title, width)
+	return paneHead(groupGlyphs[sectionOf(r.Group)], id, r.Title, width)
 }
 
 // viewBottom: the filter, as it's typed or kept (see filterPill), then
