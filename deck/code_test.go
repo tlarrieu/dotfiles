@@ -115,3 +115,19 @@ func TestCodeBack(t *testing.T) {
 		t.Errorf("fenced: %q (%d wide)", fenced, w(fenced))
 	}
 }
+
+// Neovim failing on a block (its batch's colors lost): the diffs'
+// backgrounds kept still, told apart (see fetchCode)
+func TestGotCodeBacksOnFailure(t *testing.T) {
+	on, added, removed, lines := codes.on, codes.added, codes.removed, codes.lines
+	defer func() { codes.on, codes.added, codes.removed, codes.lines = on, added, removed, lines }()
+	codes.on, codes.lines = true, map[codeKey][]string{}
+	codes.added, codes.removed = lipgloss.NewStyle(), lipgloss.NewStyle()
+	gotCode(codeMsg{keys: []codeKey{{"x.rb", "a"}}, lines: nil, added: "#c8d1c5", removed: "#e2bccb"})
+	if codes.added.GetBackground() != lipgloss.Color("#c8d1c5") || codes.removed.GetBackground() != lipgloss.Color("#e2bccb") {
+		t.Errorf("backgrounds lost with the blocks: %v %v", codes.added.GetBackground(), codes.removed.GetBackground())
+	}
+	if len(codes.lines) != 0 {
+		t.Error("a failed block kept")
+	}
+}

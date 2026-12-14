@@ -101,17 +101,27 @@ func fetchCode() tea.Cmd {
 	}
 	clear(codes.wanted)
 	return func() tea.Msg {
-		out, _ := colorCode(keys)
+		out, err := colorCode(keys)
+		if err != nil { // (its blocks as is: the diffs' backgrounds asked alone, still)
+			backs, _ := colorCode(nil)
+			out.Added, out.Removed = backs.Added, backs.Removed
+		}
 		return codeMsg{keys, out.Blocks, out.Added, out.Removed}
 	}
 }
 
 // gotCode: neovim's colors kept, the renders made without them forgotten
 func gotCode(msg codeMsg) {
-	if !codes.on || len(msg.lines) != len(msg.keys) {
+	if !codes.on {
 		return
 	}
-	codes.added, codes.removed = backOf(msg.added), backOf(msg.removed)
+	if msg.added != "" || msg.removed != "" { // (told, even when its blocks failed)
+		codes.added, codes.removed = backOf(msg.added), backOf(msg.removed)
+		clear(mdCache)
+	}
+	if len(msg.lines) != len(msg.keys) {
+		return
+	}
 	for i, k := range msg.keys {
 		if want := strings.Count(k.text, "\n") + 1; len(msg.lines[i]) == want { // (else: as is)
 			codes.lines[k] = msg.lines[i]

@@ -13,15 +13,19 @@ for _, dir in ipairs(vim.fn.globpath(data .. '/site/pack/*/*', 'nvim-treesitter/
 end
 vim.opt.termguicolors = true
 pcall(vim.cmd.colorscheme, 'chromatic')
+-- The editor's own filetypes (*.jbuilder: ruby, *.tsx: typescript…), as it opens files
+pcall(require, 'config.filetypes')
 
--- filetype: lang's (a language's name, a file's), nil not known
+-- filetype: lang's (a language's name, a file's), nil not known. A name
+-- alone taken as a language (a parser's, a syntax file's), not a path
 local filetype = function(lang)
   if not lang or lang == '' then return nil end
-  return vim.filetype.match({ filename = lang })
-    or vim.filetype.match({ filename = 'x.' .. lang })
-    or (pcall(vim.treesitter.language.add, lang) and lang)
-    or (#vim.api.nvim_get_runtime_file('syntax/' .. lang .. '.vim', false) > 0 and lang)
-    or nil
+  local ft = vim.filetype.match({ filename = lang }) or vim.filetype.match({ filename = 'x.' .. lang })
+  if ft or not lang:match('^[%w_]+$') then return ft end
+  local ok, added = pcall(vim.treesitter.language.add, lang)
+  if ok and added then return lang end
+  if #vim.api.nvim_get_runtime_file('syntax/' .. lang .. '.vim', false) > 0 then return lang end
+  return nil
 end
 
 -- hl: a group's colors, resolved (@capture.lang falling back on @capture,
@@ -107,7 +111,12 @@ for _, b in ipairs(vim.json.decode(io.read('*a'))) do
     local buf = vim.api.nvim_create_buf(false, true)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
     local lang = vim.treesitter.language.get_lang(ft) or ft
-    if not captured(buf, lang, lines, marks) then syntax(buf, ft, lines, marks) end
+    -- (failing, as is: the others colored still, the backgrounds told)
+    local ok, done = pcall(captured, buf, lang, lines, marks)
+    if not (ok and done) then
+      for i = 1, #lines do marks[i] = {} end
+      pcall(syntax, buf, ft, lines, marks)
+    end
     vim.api.nvim_buf_delete(buf, { force = true })
   end
   local colored = {}
