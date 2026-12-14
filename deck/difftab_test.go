@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 const sampleDiff = `diff --git a/app/models/invoice.rb b/app/models/invoice.rb
@@ -254,5 +256,31 @@ func TestDiffTabThreads(t *testing.T) {
 	}
 	if strings.Contains(tab, "Not in this diff") {
 		t.Error("another file's thread shown")
+	}
+}
+
+// On the added and removed lines' backgrounds (neovim's: see codes), no
+// sign before them in the cards, their backgrounds tell; without, signs
+// (threads' code elsewhere keeps them)
+func TestDiffTabNoSigns(t *testing.T) {
+	profile, added, removed := lipgloss.ColorProfile(), codes.added, codes.removed
+	defer func() {
+		lipgloss.SetColorProfile(profile)
+		codes.added, codes.removed = added, removed
+	}()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	codes.added = lipgloss.NewStyle().Background(lipgloss.Color("#203020"))
+	codes.removed = lipgloss.NewStyle().Background(lipgloss.Color("#302020"))
+	lines := parseDiff(sampleDiff).files[0].hunks[0].lines
+	bare := ansi.Strip(strings.Join(diffLines(lines, "x.rb", 80, plain(), true, nil), "\n"))
+	if !strings.Contains(bare, "12 │   [amount, 0].max") || !strings.Contains(bare, "11 │   lines.sum") || strings.Contains(bare, "│ +") || strings.Contains(bare, "│ -") {
+		t.Errorf("signs on their backgrounds:\n%s", bare)
+	}
+	if block := ansi.Strip(strings.Join(diffBlock(lines, "x.rb", 80, plain()), "\n")); !strings.Contains(block, "+ ") {
+		t.Errorf("a thread's code lost its signs:\n%s", block)
+	}
+	codes.added = lipgloss.NewStyle()
+	if bare := ansi.Strip(strings.Join(diffLines(lines, "x.rb", 80, plain(), true, nil), "\n")); !strings.Contains(bare, "│ +") {
+		t.Errorf("no background, no sign either:\n%s", bare)
 	}
 }
