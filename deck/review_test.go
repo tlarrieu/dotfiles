@@ -198,3 +198,31 @@ func TestReviewed(t *testing.T) {
 		}
 	}
 }
+
+// Neovim quit, the mouse on again: Bubble Tea turns it off as it gives
+// neovim the terminal, never on again after (wheel and clicks lost)
+func TestReviewedMouseBack(t *testing.T) {
+	m, _ := demoModel(t)
+	mouseOn := fmt.Sprintf("%T", tea.EnableMouseCellMotion())
+	for _, msg := range []reviewedMsg{{}, {row: "acme/api#4120"}} {
+		var found bool
+		var walk func(tea.Cmd)
+		walk = func(cmd tea.Cmd) {
+			if cmd == nil {
+				return
+			}
+			switch got := cmd().(type) {
+			case tea.BatchMsg:
+				for _, c := range got {
+					walk(c)
+				}
+			default:
+				found = found || fmt.Sprintf("%T", got) == mouseOn
+			}
+		}
+		walk(m.reviewed(msg))
+		if !found {
+			t.Errorf("%+v: the mouse left off", msg)
+		}
+	}
+}

@@ -158,7 +158,8 @@ func gitReviewable(dir string, base bool) string {
 
 // reviewed: what neovim's status told, the local work reloaded (the
 // window's title deck's again: see Update); a pull request reviewed as on
-// GitHub's, its details and the review queue (its drafts) too
+// GitHub's, its details and the review queue (its drafts) too. The mouse
+// back on: Bubble Tea turns it off for neovim, not on again after
 func (m *model) reviewed(msg reviewedMsg) tea.Cmd {
 	m.reviewing = false
 	var exit *exec.ExitError
@@ -170,7 +171,7 @@ func (m *model) reviewed(msg reviewedMsg) tea.Cmd {
 		m.warn("nvim: %v", msg.err)
 	}
 	if msg.row == "" {
-		return m.refresh("local-work")
+		return tea.Batch(tea.EnableMouseCellMotion, m.refresh("local-work"))
 	}
-	return tea.Batch(m.refresh("local-work", "review-queue"), m.staleRow(msg.row))
+	return tea.Batch(tea.EnableMouseCellMotion, m.refresh("local-work", "review-queue"), m.staleRow(msg.row))
 }
