@@ -91,11 +91,27 @@ func main() {
 		if read := m.pollTranscript(); read != nil { // the Agent tab's, at once
 			m.Update(read())
 		}
-		if fetch := m.fetchDetails(); fetch != nil { // the other tabs', at once
-			if _, logs := m.Update(fetch()); logs != nil { // the failing checks' logs too
-				m.Update(logs())
+		// The other tabs', at once (the details, the diff: a batch), the
+		// failing checks' logs too
+		var run func(tea.Cmd)
+		run = func(cmd tea.Cmd) {
+			if cmd == nil {
+				return
+			}
+			msg := cmd()
+			if batch, ok := msg.(tea.BatchMsg); ok {
+				for _, c := range batch {
+					run(c)
+				}
+				return
+			}
+			if _, then := m.Update(msg); then != nil {
+				if _, isDetail := msg.(detailMsg); isDetail {
+					run(then)
+				}
 			}
 		}
+		run(m.fetchDetails())
 		m.View()
 		if fetch := fetchCode(); fetch != nil { // the code it shows, colored
 			m.Update(fetch())

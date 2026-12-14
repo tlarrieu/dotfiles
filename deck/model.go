@@ -24,17 +24,19 @@ const (
 	tabChecks
 	tabDiscussion
 	tabDescription // a pull request's alone
+	tabDiff        // a pull request's, local work's (see difftab.go)
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Checks", "Discussion", "Description"}
+var tabNames = [tabCount]string{"Agent", "Checks", "Discussion", "Description", "Diff"}
 
 type model struct {
 	rows     []*board.Row
 	visible  []*board.Row
 	status   board.Status
-	details  map[string]*detail // the detail tabs' data, by pull request (see detailKey)
-	fetching map[string]bool    // those being fetched
+	details  map[string]*detail  // the detail tabs' data, by pull request (see detailKey)
+	diffs    map[string]*rowDiff // the Diff tab's, by row (see diffKey)
+	fetching map[string]bool     // those being fetched
 	// Details fetched before they're shown (see prefetch.go): whether at all
 	// (not in tests, nor the demo), those being so
 	prefetch    bool
@@ -243,6 +245,9 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 			if d := m.details[detailKey(r)]; ok && d != nil {
 				d.stale()
 			}
+			if d := m.diffs[diffKey(r)]; ok && d != nil {
+				d.stale()
+			}
 			if !ok && r.Group == board.Review {
 				m.say("Review requested: %s %s", r.Label(), r.Title)
 			}
@@ -279,6 +284,15 @@ func (m *model) forget() {
 		sessions[r.Session] = true
 	}
 	pages := map[string]bool{}
+	kept := map[string]bool{}
+	for _, r := range m.rows {
+		kept[diffKey(r)] = true
+	}
+	for key := range m.diffs { // (their rows gone)
+		if !kept[key] && !m.fetching[key] {
+			delete(m.diffs, key)
+		}
+	}
 	for key, d := range m.details {
 		if !details[key] && !m.fetching[key] {
 			delete(m.details, key)
@@ -792,7 +806,14 @@ func (m *model) setTab(t int) {
 // stepTab: the tab d after the one shown, past a hidden Agent tab (see
 // shownTab)
 func (m *model) stepTab(d int) {
-	if noPR(m.selected()) { // (its Agent tab alone, if any)
+	if r := m.selected(); noPR(r) { // (its Agent tab, its Diff tab, if any)
+		if workDiff(r) && m.agentTabShown(r) {
+			if m.shownTab() == tabDiff {
+				m.setTab(tabAgent)
+			} else {
+				m.setTab(tabDiff)
+			}
+		}
 		return
 	}
 	// A Sentry issue's: its Agent tab, its Issue tab; a Linear ticket's:
@@ -843,12 +864,15 @@ func (m *model) agentTabShown(r *board.Row) bool {
 // issue's or a ticket's Description tab (theirs: on their own tab). A
 // row with no pull request (see noPR): its Agent tab
 func (m *model) shownTab() int {
-	if noPR(m.selected()) {
+	if r := m.selected(); noPR(r) { // (its Diff tab, its work's: chosen, or the Agent tab having nothing)
+		if workDiff(r) && (m.tab == tabDiff || !m.agentTabShown(r)) {
+			return tabDiff
+		}
 		return tabAgent
 	}
 	if r := m.selected(); m.tab == tabAgent && !m.agentTabShown(r) ||
 		m.tab == tabDiscussion && r != nil && r.Issue != nil || // (an issue's: no Discussion tab)
-		m.tab == tabDescription && r != nil && (r.Issue != nil || r.Ticket != nil) { // (its description: on its own tab)
+		(m.tab == tabDescription || m.tab == tabDiff) && r != nil && (r.Issue != nil || r.Ticket != nil) { // (its description: on its own tab; no diff)
 		return tabChecks
 	}
 	return m.tab
@@ -887,6 +911,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		gotPic(msg)
 	case transcriptMsg:
 		return m, m.gotTranscript(msg)
+	case diffMsg:
+		m.gotDiff(msg)
 	case detailMsg:
 		m.gotDetails(msg)
 		return m, tea.Batch(m.fetchLogs(msg.key), m.rowBehind(msg.key))

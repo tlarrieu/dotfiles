@@ -1,0 +1,258 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+const sampleDiff = `diff --git a/app/models/invoice.rb b/app/models/invoice.rb
+index 1111111..2222222 100644
+--- a/app/models/invoice.rb
++++ b/app/models/invoice.rb
+@@ -10,4 +10,5 @@ class Invoice
+   def total
+-    lines.sum(&:amount)
++    amount = lines.sum(&:amount)
++    [amount, 0].max
+   end
+diff --git a/old_name.rb b/new_name.rb
+similarity index 90%
+rename from old_name.rb
+rename to new_name.rb
+diff --git a/spec/invoice_spec.rb b/spec/invoice_spec.rb
+new file mode 100644
+--- /dev/null
++++ b/spec/invoice_spec.rb
+@@ -0,0 +1,2 @@
++describe Invoice do
++end
+\ No newline at end of file
+diff --git a/logo.png b/logo.png
+Binary files a/logo.png and b/logo.png differ
+`
+
+// A unified diff's files: renamed (from what), new, binary; its hunks'
+// lines numbered (the old code's on removed lines, the new's on others),
+// what they're in
+func TestParseDiff(t *testing.T) {
+	d := parseDiff(sampleDiff)
+	if len(d.files) != 4 || d.left != 0 {
+		t.Fatalf("files: %+v", d.files)
+	}
+	inv, ren, spec, logo := d.files[0], d.files[1], d.files[2], d.files[3]
+	if inv.path != "app/models/invoice.rb" || inv.add != 2 || inv.del != 1 || len(inv.hunks) != 1 || inv.hunks[0].in != "class Invoice" {
+		t.Errorf("invoice.rb: %+v", inv)
+	}
+	want := []diffLine{{' ', 10, "  def total", false}, {'-', 11, "    lines.sum(&:amount)", false},
+		{'+', 11, "    amount = lines.sum(&:amount)", false}, {'+', 12, "    [amount, 0].max", false}, {' ', 13, "  end", false}}
+	if fmt.Sprint(inv.hunks[0].lines) != fmt.Sprint(want) {
+		t.Errorf("lines:\n%v\nwant\n%v", inv.hunks[0].lines, want)
+	}
+	if ren.path != "new_name.rb" || ren.from != "old_name.rb" || len(ren.hunks) != 0 {
+		t.Errorf("renamed: %+v", ren)
+	}
+	if spec.note != "new" || spec.add != 2 || len(spec.hunks[0].lines) != 2 { // (no "\ No newline" line)
+		t.Errorf("new: %+v", spec)
+	}
+	if logo.note != "binary" {
+		t.Errorf("binary: %+v", logo)
+	}
+
+	// Past the caps: the files left out counted, a file cut still counted whole
+	var big strings.Builder
+	for i := range diffMaxFiles + 3 {
+		fmt.Fprintf(&big, "diff --git a/f%d b/f%d\n@@ -1,1 +1,1 @@\n-a\n+b\n", i, i)
+	}
+	if d := parseDiff(big.String()); len(d.files) != diffMaxFiles || d.left != 3 {
+		t.Errorf("files: %d shown, %d left", len(d.files), d.left)
+	}
+	big.Reset()
+	big.WriteString("diff --git a/f b/f\n@@ -1,1 +1,9000 @@\n")
+	for range diffMaxLines + 10 {
+		big.WriteString("+x\n")
+	}
+	if d := parseDiff(big.String()); d.files[0].add != diffMaxLines+10 || !diffCapped(d) ||
+		!strings.Contains(ansi.Strip(strings.Join(diffTab(d, nil, 80, time.Time{}, time.Time{}), "\n")), "too long to show here") {
+		t.Errorf("lines cut: %d told, capped %v", d.files[0].add, diffCapped(d))
+	}
+}
+
+// A pull request's Diff tab: GitHub's diff, fetched as it's shown, its
+// files counted on the tab; each under its path and counts
+func TestDiffTabPR(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["github_pr_diff"] = sampleDiff
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiff)
+	if s.last(s.called) != "github_pr_diff acme/api 4127" {
+		t.Fatalf("called %q", s.called)
+	}
+	view := ansi.Strip(m.View())
+	for _, want := range []string{"Diff 4", "app/models/invoice.rb  +2 −1", "⋯ class Invoice", "[amount, 0].max",
+		"old_name.rb → new_name.rb", "spec/invoice_spec.rb  +2 −0 · new", "logo.png  +0 −0 · binary"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("no %q in:\n%s", want, view)
+		}
+	}
+	// A card a file, a rule over each hunk (two here: the renamed file's
+	// and the binary one's have none), the first one's under what it's in
+	tab := ansi.Strip(strings.Join(diffTab(parseDiff(sampleDiff), nil, 80, time.Time{}, time.Time{}), "\n"))
+	if strings.Count(tab, "╭") != 4 || strings.Count(tab, "╰") != 4 || strings.Count(tab, "├") != 2 ||
+		strings.Index(tab, "├") > strings.Index(tab, "⋯ class Invoice") {
+		t.Errorf("not a card a file, a rule a hunk:\n%s", tab)
+	}
+	// Fresh: not fetched again; its row changed: at once
+	n := len(s.called)
+	drain(m, m.fetchDetails())
+	if strings.Contains(strings.Join(s.called[n:], "|"), "github_pr_diff") {
+		t.Error("fetched again, fresh")
+	}
+	m.diffs[diffKey(m.selected())].stale()
+	drain(m, m.fetchDetails())
+	if !strings.Contains(strings.Join(s.called[n:], "|"), "github_pr_diff") {
+		t.Error("not fetched again, stale")
+	}
+	// Failing: why, unless fetched once (that kept)
+	s.replies["github_pr_diff"] = "!HTTP 502"
+	m.diffs[diffKey(m.selected())].stale()
+	drain(m, m.fetchDetails())
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "invoice.rb") {
+		t.Errorf("what was fetched lost:\n%s", v)
+	}
+	delete(m.diffs, diffKey(m.selected()))
+	drain(m, m.fetchDetails())
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "Could not fetch it from GitHub: HTTP 502") {
+		t.Errorf("not why:\n%s", v)
+	}
+}
+
+// Local work no pull request holds, checked out here: its Diff tab (its
+// branch against its base, what's uncommitted), in place of "No pull
+// request"; with an agent, ctrl+n between its Agent tab and it
+func TestDiffTabWork(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["work_diff"] = sampleDiff
+	pick(t, m, "web")
+	r := m.selected()
+	r.Session, r.Dir = "", t.TempDir()
+	if !workDiff(r) {
+		t.Fatal("no diff to show")
+	}
+	m.detailOpen = true
+	drain(m, m.fetchDetails())
+	if s.last(s.called) != "work_diff "+r.Dir {
+		t.Fatalf("called %q", s.called)
+	}
+	if v := ansi.Strip(m.View()); strings.Contains(v, "No pull request") || !strings.Contains(v, "Diff 4") ||
+		!strings.Contains(v, "app/models/invoice.rb") || strings.Contains(v, "Checks") {
+		t.Fatalf("its Diff tab:\n%s", v)
+	}
+	r.Session = "1" // (an agent on it)
+	showTab(m, tabAgent)
+	if m.shownTab() != tabAgent {
+		t.Fatalf("tab %d, want its Agent tab", m.shownTab())
+	}
+	press(m, "ctrl+n")
+	if m.shownTab() != tabDiff {
+		t.Fatalf("ctrl+n: tab %d, want Diff", m.shownTab())
+	}
+	press(m, "ctrl+n")
+	if m.shownTab() != tabAgent {
+		t.Fatalf("ctrl+n again: tab %d, want Agent", m.shownTab())
+	}
+	// Not checked out here: none
+	r.Session, r.Dir = "", ""
+	if workDiff(r) || !strings.Contains(ansi.Strip(m.View()), "No pull request") {
+		t.Error("a diff with nothing checked out")
+	}
+}
+
+// In its cards: a rule between the lines' numbers and their code, no code
+// background but on what's added, removed (threads' code keeps its own); a
+// long path cut from the left, its file name and counts in sight
+func TestDiffTabCards(t *testing.T) {
+	d := parseDiff(sampleDiff)
+	tab := ansi.Strip(strings.Join(diffTab(d, nil, 80, time.Time{}, time.Time{}), "\n"))
+	if !strings.Contains(tab, "10 │   def total") || !strings.Contains(tab, "12 │ +   [amount, 0].max") {
+		t.Errorf("no rule between numbers and code:\n%s", tab)
+	}
+	if strings.Contains(ansi.Strip(strings.Join(diffBlock(d.files[0].hunks[0].lines, "x.rb", 80, plain()), "\n")), "│") {
+		t.Error("a rule in a thread's code too")
+	}
+	if back := sgrOf(codeBack); back != "" {
+		context := diffLines(d.files[0].hunks[0].lines[:1], "x.rb", 80, plain(), true, nil)[0]
+		if strings.Contains(context, back) {
+			t.Errorf("code's background on an unchanged line: %q", context)
+		}
+	}
+	d.files[0].path = strings.Repeat("deep/", 30) + "invoice.rb"
+	title := ansi.Strip(strings.Split(strings.Join(diffTab(d, nil, 60, time.Time{}, time.Time{}), "\n"), "\n")[1])
+	if !strings.Contains(title, "…") || !strings.Contains(title, "/invoice.rb  +2 −1") {
+		t.Errorf("not cut from the left: %q", title)
+	}
+}
+
+// The review threads in the cards: each under the last line it's on (the
+// new code's by its numbers; LEFT, the old's), those lines marked, a bar
+// along it; a resolved one a line alone; an outdated one, or one on lines
+// not shown, last in its file's card with its code; another file's, not
+// there
+func TestDiffTabThreads(t *testing.T) {
+	now := time.Now()
+	threads := []thread{
+		{Path: "app/models/invoice.rb", Line: 12, Start: 11, Side: "RIGHT", Author: "bob", Body: "Clamp it in the model?", At: now,
+			Replies: 1, Comments: []comment{{Author: "me", Body: "Done", At: now}}},
+		{Path: "app/models/invoice.rb", Line: 13, Side: "RIGHT", Author: "carol", Body: "ok", Resolved: true, Replies: 2},
+		{Path: "app/models/invoice.rb", Line: 11, Side: "LEFT", Author: "dave", Body: "Why not keep sum?", At: now},
+		{Path: "app/models/invoice.rb", Line: 40, Side: "RIGHT", Author: "erin", Body: "Old remark", At: now, Outdated: true,
+			Hunk: []string{"@@ -40,1 +40,1 @@", "-a", "+b"}, HunkOld: 40, HunkNew: 40},
+		{Path: "elsewhere.rb", Line: 1, Side: "RIGHT", Author: "fred", Body: "Not in this diff", At: now},
+	}
+	tab := ansi.Strip(strings.Join(diffTab(parseDiff(sampleDiff), threads, 90, now, time.Time{}), "\n"))
+	rows := strings.Split(tab, "\n")
+	findFrom := func(from int, s string) int {
+		for i := from; i < len(rows); i++ {
+			if strings.Contains(rows[i], s) {
+				return i
+			}
+		}
+		t.Fatalf("no %q in:\n%s", s, tab)
+		return -1
+	}
+	find := func(s string) int { return findFrom(0, s) }
+	removed, line12 := find("11 │ -"), find("12 │ +")
+	open, said, reply := findFrom(line12, gThread+" open"), find("Clamp it in the model?"), find("Done")
+	if !(line12 < open && open < said && said < reply) || !strings.Contains(rows[open], "▎") || !strings.Contains(rows[said], "▎") {
+		t.Errorf("bob's thread not under line 12, a bar along it:\n%s", tab)
+	}
+	if !strings.Contains(rows[line12], "▎ 12") || !strings.Contains(rows[find("11 │ +")], "▎ 11") || strings.Contains(rows[find("10 │")], "▎") ||
+		strings.Contains(tab, "▌") {
+		t.Errorf("not its lines alone marked (11, 12 new), as its bar:\n%s", tab)
+	}
+	// A line two threads are on: the most pressing one's color (open, a
+	// draft, resolved), as their bars'
+	open1, draft, done := thread{}, thread{Draft: true}, thread{Resolved: true}
+	if !(threadRank(open1) > threadRank(draft) && threadRank(draft) > threadRank(done)) ||
+		threadBar(open1).GetForeground() != yellow.GetForeground() || threadBar(draft).GetForeground() != accent.GetForeground() {
+		t.Error("not open first, then drafts, then resolved")
+	}
+	if !strings.Contains(rows[open], gThread+" open · bob · 0m ago") {
+		t.Errorf("its state not before its author: %q", rows[open])
+	}
+	if left := find("Why not keep sum?"); left != removed+2 { // (under the removed line 11: its state and author, then it)
+		t.Errorf("dave's (LEFT) not under the removed line 11:\n%s", tab)
+	}
+	if r := find("resolved · carol · 3 comments"); r != find("13 │")+1 {
+		t.Errorf("carol's resolved one not a line under 13:\n%s", tab)
+	}
+	if not, old := find("Not on these lines"), find("Old remark"); not < find("13 │") || old < not || !strings.Contains(tab, "invoice.rb:40") {
+		t.Errorf("the outdated one not last, with its code:\n%s", tab)
+	}
+	if strings.Contains(tab, "Not in this diff") {
+		t.Error("another file's thread shown")
+	}
+}

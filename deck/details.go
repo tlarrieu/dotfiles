@@ -299,8 +299,14 @@ func detailKey(r *board.Row) string {
 }
 
 // fetchDetails: fetches the selected row's pull request's details, when the
-// pane shows one of their tabs and they're missing or stale (nil otherwise)
+// pane shows one of their tabs and they're missing or stale (nil otherwise);
+// its diff, its Diff tab shown (see fetchDiff)
 func (m *model) fetchDetails() tea.Cmd {
+	return tea.Batch(m.fetchDiff(), m.fetchRowDetails())
+}
+
+// fetchRowDetails: the shown row's details (but its diff: see fetchDiff)
+func (m *model) fetchRowDetails() tea.Cmd {
 	r := m.selected()
 	if r != nil && r.Issue != nil { // a Sentry issue's, instead
 		return m.fetchIssue(r)

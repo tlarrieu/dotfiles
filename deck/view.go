@@ -1312,12 +1312,15 @@ func (m *model) viewDetail(width int) string {
 	var tabs []string
 	var ids []int
 	for i, name := range tabNames {
-		if i == tabAgent && !m.agentTabShown(r) || i != tabAgent && noPR(r) {
+		if i == tabAgent && !m.agentTabShown(r) || i != tabAgent && noPR(r) && (i != tabDiff || !workDiff(r)) {
 			continue
 		}
 		// Its count: the checks failing (else all those that ran), the threads
 		// unresolved
 		count := ""
+		if diff := m.diffs[diffKey(r)]; i == tabDiff && diff != nil && diff.err == "" && !diff.at.IsZero() { // its files
+			count = fmt.Sprintf(" %d", len(diff.files)+diff.left)
+		}
 		if fetched {
 			switch i {
 			case tabChecks:
@@ -1336,10 +1339,12 @@ func (m *model) viewDetail(width int) string {
 
 	var content []string
 	switch {
-	case noPR(r) && !m.agentTabShown(r): // (no tab at all: as a view's empty state, centered)
+	case noPR(r) && !m.agentTabShown(r) && !workDiff(r): // (no tab at all: as a view's empty state, centered)
 		content = empty(gNoPR, "No pull request", "", inner, h)
 	case tab == tabAgent:
 		content = m.agentContent(r, inner)
+	case tab == tabDiff: // (fetched apart from the details, see difftab.go)
+		content = m.diffContent(r, inner)
 	case !fetched && d != nil && d.err != "":
 		content = []string{red.Render(d.err)}
 	case !fetched:

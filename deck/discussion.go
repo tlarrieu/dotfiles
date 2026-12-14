@@ -51,7 +51,7 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 		for _, t := range openFirst(threads) { // each apart, by a rule across the card
 			open = open || !t.Resolved
 			lines = append(lines, cardRule)
-			lines = append(lines, threadLines(t, r.Author, inner, now, seen)...)
+			lines = append(lines, threadLines(t, inner, now, seen)...)
 		}
 		cards = append(cards, card{open, r.At, lines, false})
 	}
@@ -70,7 +70,7 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 			accent.Render("pending review")+dim.Render(" · only you see it, until submitted on GitHub"), inner)}
 		for _, t := range mine {
 			lines = append(lines, cardRule)
-			lines = append(lines, threadLines(t, t.Author, inner, now, seen)...)
+			lines = append(lines, threadLines(t, inner, now, seen)...)
 		}
 		cards = append(cards, card{true, now, lines, true})
 	}
@@ -79,7 +79,7 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 			continue
 		}
 		for _, t := range threads {
-			cards = append(cards, card{!t.Resolved, t.At, threadLines(t, "", inner, now, seen), false})
+			cards = append(cards, card{!t.Resolved, t.At, threadLines(t, inner, now, seen), false})
 		}
 	}
 	for _, c := range d.Comments {
@@ -161,11 +161,10 @@ func ackedHead(head string, acked bool, width int) string {
 }
 
 // threadLines: a thread, resolved on a line (where, resolved, how many
-// comments); open: where, the code it's on (see hunkLines, blank lines
-// around it), its comments in full (its first one's author left out when
-// the review's, by; a suggestion's as a diff of the lines commented), a
-// blank line before each reply
-func threadLines(t thread, by string, width int, now, seen time.Time) []string {
+// comments); open: as the Diff tab shows it (see threadWithCode): where,
+// the code it's on (see hunkLines), its state and author, its comments in
+// full (a suggestion's as a diff of the lines commented), a bar along it
+func threadLines(t thread, width int, now, seen time.Time) []string {
 	where := t.Path
 	switch {
 	case t.Start > 0 && t.Start < t.Line:
@@ -183,20 +182,14 @@ func threadLines(t thread, by string, width int, now, seen time.Time) []string {
 		}
 		return []string{dim.Render(cutLeft(where, max(width-w(state)-2, 1)) + "  " + state)}
 	}
-	state := yellow.Render(gThread + " open")
-	if t.Draft {
-		state = accent.Render(gDraftComment + " draft")
-	}
-	if t.Outdated {
-		state += dim.Render(" · outdated")
-	}
-	out := []string{plain().Render(cutLeft(where, max(width-w(state)-2, 1))) + "  " + state}
-	code := hunkLines(t)
-	if len(code) > 0 {
-		out = append(out, "")
-		out = append(out, diffBlock(code, t.Path, width, plain())...)
-		out = append(out, "")
-	}
+	return threadWithCode(t, width, now, seen) // (as the Diff tab shows those its cards can't place)
+}
+
+// threadTalk: what's said in t: its first comment (its author's name, but
+// by's: the review's), its replies, those left on GitHub; code: the lines
+// it's on (its suggestions' code, see markdownIn)
+func threadTalk(t thread, code []diffLine, by string, width int, now, seen time.Time) []string {
+	var out []string
 	at := codeAt{file: t.Path}
 	if t.Side != "LEFT" { // (a suggestion: of the new file's lines)
 		var commented []string

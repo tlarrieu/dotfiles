@@ -225,15 +225,16 @@ func TestChildDetails(t *testing.T) {
 }
 
 // The Discussion tab: the reviews, each with its threads (apart by rules
-// across its card; the code each is on, its comments, its first one's
-// author the review's: not told again), the open first, then the latest; a
+// across its card; as the Diff tab shows them: the code each is on, its
+// lines marked as its bar, its state and author, its comments), the open
+// first, then the latest; a
 // resolved thread on a line; the comments on the pull request; a bot's
 // footer cut
 func TestDiscussion(t *testing.T) {
 	m, _ := demoModel(t)
 	v := ansi.Strip(strings.Join(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}), "\n"))
-	order := []string{"bob changes requested", "Rounding belongs to the currency", "├", "money.rb:30-31", "▌ 30 +   exponent = currency.exponent", "▌ 31 +   amount.round(exponent)",
-		"Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
+	order := []string{"bob changes requested", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
+		"▎ " + gThread + " open · bob · 5h ago", "▎ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
 		"↳ alice", "Fair: moving it", "erin approved", "dave commented", "Deploying this",
 		"carol reviewed", "backfill.rb:12  resolved · 3 comments"}
 	at := 0
@@ -244,8 +245,8 @@ func TestDiscussion(t *testing.T) {
 		}
 		at += i
 	}
-	if strings.Contains(v, "Batch this") || strings.Count(v, "bob") != 1 {
-		t.Errorf("a resolved thread's body, or its author told again:\n%s", v)
+	if strings.Contains(v, "Batch this") || strings.Count(v, "bob") != 2 || strings.Contains(v, "▌") {
+		t.Errorf("a resolved thread's body, its author not on its state's line, or a mark not its bar:\n%s", v)
 	}
 	// One acknowledged: still shown, marked
 	d := *m.details["pr:acme/api#4127"]
@@ -274,24 +275,24 @@ func TestDiscussion(t *testing.T) {
 	if unresolved(d.Threads) != unresolved(m.details["pr:acme/api#4127"].Threads) || drafts(d.Threads) != 3 {
 		t.Errorf("drafts counted unresolved (%d), or not as such (%d)", unresolved(d.Threads), drafts(d.Threads))
 	}
-	// Every comment in full, however long; the code a thread is on between
-	// blank lines
+	// Every comment in full, however long; the code a thread is on under
+	// where it is, a bar along what's said
 	var long []string
 	for i := range 20 {
 		long = append(long, fmt.Sprintf("Paragraph %d.", i))
 	}
 	th := thread{Path: "a.rb", Line: 2, Author: "bob", Body: strings.Join(long, "\n\n"), At: m.now, Hunk: []string{"@@ -1,2 +1,2 @@", "+x"},
 		Comments: []comment{{Author: "alice", Body: strings.Join(long, "\n\n"), At: m.now}}}
-	lines := threadLines(th, "", 100, m.now, time.Time{})
+	lines := threadLines(th, 100, m.now, time.Time{})
 	v = ansi.Strip(strings.Join(lines, "\n"))
 	if strings.Count(v, "Paragraph 19.") != 2 || strings.Contains(v, "…") {
 		t.Errorf("comments clipped:\n%s", v)
 	}
-	if lines[1] != "" || ansi.Strip(lines[2]) != "▌ + x" || lines[3] != "" {
-		t.Errorf("the code not between blank lines:\n%s", strings.Join(lines[:6], "\n"))
+	if strings.TrimRight(ansi.Strip(lines[1]), " ") != "▎ + x" || !strings.HasPrefix(ansi.Strip(lines[2]), "▎ "+gThread+" open · bob") {
+		t.Errorf("not the code under where it is, then its state and author:\n%s", strings.Join(lines[:6], "\n"))
 	}
-	if !strings.Contains(v, "Paragraph 19.\n\n↳ alice") {
-		t.Errorf("no blank line before a reply:\n%s", v)
+	if !regexp.MustCompile(`Paragraph 19\. *\n▎ *\n▎ ↳ alice`).MatchString(v) {
+		t.Errorf("no blank line before a reply, its bar along:\n%s", v)
 	}
 	d = *m.details["pr:acme/api#4127"]
 	d.Comments = []comment{{Author: "dave", Body: strings.Join(long, "\n\n"), At: m.now}}

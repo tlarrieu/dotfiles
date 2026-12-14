@@ -26,6 +26,14 @@ type diffLine struct {
 }
 
 func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []string {
+	return diffLines(lines, file, width, base, false, nil)
+}
+
+// diffLines: as diffBlock; bare (the Diff tab's, in its cards): the lines
+// kept on no background (the added and removed ones on theirs), a rule
+// between their numbers and their code, those marked by a bar (▎) as its
+// threads' (marks: each line's color, its thread's, see threadBar)
+func diffLines(lines []diffLine, file string, width int, base lipgloss.Style, bare bool, marks []lipgloss.Style) []string {
 	if len(lines) == 0 {
 		return nil
 	}
@@ -56,6 +64,9 @@ func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []
 	margin := ""
 	for i, l := range lines {
 		backs[i] = codeBack
+		if bare {
+			backs[i] = plain()
+		}
 		switch {
 		case l.sign == '+' && sgrOf(codes.added) != "":
 			backs[i] = codes.added
@@ -72,7 +83,14 @@ func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []
 		if marked {
 			mark = "  "
 			if l.mark {
-				mark = accent.Render("▌") + " "
+				switch {
+				case bare && i < len(marks):
+					mark = marks[i].Render("▎") + " "
+				case bare:
+					mark = accent.Render("▎") + " "
+				default:
+					mark = accent.Render("▌") + " "
+				}
 			}
 		}
 		style, sign := base, " "
@@ -88,7 +106,11 @@ func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []
 			if l.num > 0 {
 				num = itoa(l.num)
 			}
-			head = dim.Inherit(base).Render(fmt.Sprintf("%*s", numW, num)) + " " + head
+			sep := " "
+			if bare {
+				sep = " " + cardLine.Inherit(base).Render("│") + " "
+			}
+			head = dim.Inherit(base).Render(fmt.Sprintf("%*s", numW, num)) + sep + head
 		}
 		head = margin + head
 		text, left := "", max(room-w(head), 1)
