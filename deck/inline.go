@@ -201,7 +201,11 @@ func (m *model) promptTail(session string, writing bool, width int) []string {
 		// it: in the bottom bar
 		tag := dim.Render(gDraftComment + " draft")
 		text := faint.Render(cut("❯ "+first, max(inner-w(tag)-3, 1)))
-		out = append(out, cardBox([]string{text + strings.Repeat(" ", max(inner-1-w(text)-w(tag), 1)) + tag}, width)...)
+		// Its border dotted: not sent, a draft
+		line := text + strings.Repeat(" ", max(inner-1-w(text)-w(tag), 1)) + tag
+		edge := strings.Repeat("┄", max(width-2, 1))
+		out = append(out, cardLine.Render("╭"+edge+"╮"), cardLine.Render("┆")+pad(" "+line, max(width-2, 1))+cardLine.Render("┆"),
+			cardLine.Render("╰"+edge+"╯"))
 	}
 	return out
 }
