@@ -17,6 +17,7 @@ const (
 	glowPeriod = 2 * time.Second // dimmed, lit, dimmed again
 	glowFPS    = 12
 	glowLow    = 0.3 // at its dimmest: as much of the blue over the background
+	glowRise   = 0.7 // of glowPeriod, lighting up; the rest, dimming (steeper)
 )
 
 type glowMsg time.Time
@@ -52,8 +53,13 @@ func (m *model) thinkingStyle() lipgloss.Style {
 }
 
 // glowAt: how much of the blue the label has at t: glowLow, eased up to
-// all of it and down again, each glowPeriod
+// all of it (over glowRise of glowPeriod), then down again, quicker (a
+// half cosine each way)
 func glowAt(t time.Time) float64 {
 	phase := float64(t.UnixMilli()%glowPeriod.Milliseconds()) / float64(glowPeriod.Milliseconds())
-	return glowLow + (1-glowLow)*(1-math.Cos(2*math.Pi*phase))/2
+	lit := (1 - math.Cos(math.Pi*phase/glowRise)) / 2
+	if phase > glowRise {
+		lit = (1 + math.Cos(math.Pi*(phase-glowRise)/(1-glowRise))) / 2
+	}
+	return glowLow + (1-glowLow)*lit
 }

@@ -195,13 +195,13 @@ func (m *model) agentTab(session string, running bool, width int) []string {
 		log.lines, log.last, log.lastCard = renderTurns(log.entries, width)
 		log.width = width
 	}
-	// Its agent at work: its last card's border blue, dimmed, Thinking…
-	// on its bottom left, glowing (see thinkingStyle)
+	// Its agent at work: its last card's border blue, Thinking… on its
+	// bottom left, both glowing (see thinkingStyle)
 	last := log.lastCard
 	if running && len(log.last) > 0 {
-		edge := blue.Faint(true)
+		edge := m.thinkingStyle() // (its border glowing with it)
 		last = cardBoxIn(slices.Clone(log.last), width, edge)
-		label := m.thinkingStyle().Render(thinking)
+		label := edge.Render(thinking)
 		last[len(last)-1] = edge.Render("╰─ ") + label + edge.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
 	}
 	return append(log.lines[:len(log.lines):len(log.lines)], last...)
