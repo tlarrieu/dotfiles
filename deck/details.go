@@ -310,7 +310,7 @@ func detailKey(r *board.Row) string {
 // pane shows one of their tabs and they're missing or stale (nil otherwise);
 // its diff, its Code tab shown (see fetchDiff)
 func (m *model) fetchDetails() tea.Cmd {
-	return tea.Batch(m.fetchDiff(), m.fetchRowDetails())
+	return tea.Batch(m.fetchDiff(), m.fetchPending(), m.fetchRowDetails())
 }
 
 // fetchRowDetails: the shown row's details (but its diff: see fetchDiff)

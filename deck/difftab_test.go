@@ -148,7 +148,7 @@ func TestDiffTabWork(t *testing.T) {
 		t.Fatal("no diff to show")
 	}
 	drain(m, m.fetchDetails())
-	if s.last(s.called) != "work_diff "+r.Dir {
+	if s.lastOf("work_diff") != "work_diff "+r.Dir {
 		t.Fatalf("called %q", s.called)
 	}
 	if v := ansi.Strip(m.View()); strings.Contains(v, "No pull request") || !strings.Contains(v, "Code 4") ||

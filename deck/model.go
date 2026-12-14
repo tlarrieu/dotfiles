@@ -26,10 +26,11 @@ const (
 	tabDiscussion
 	tabDescription // a pull request's alone
 	tabDiff        // a pull request's, the work checked out (local, a ticket's, an issue's: see difftab.go)
+	tabPending     // its checkout's work not on origin yet (see pending.go)
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Checks", "Discussion", "Description", "Code"}
+var tabNames = [tabCount]string{"Agent", "Checks", "Discussion", "Description", "Code", "Pending"}
 
 type model struct {
 	rows     []*board.Row
@@ -273,6 +274,9 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 			if d := m.diffs[diffKey(r)]; ok && d != nil {
 				d.stale()
 			}
+			if d := m.diffs[pendingKey(r.Dir)]; ok && d != nil { // (a pull request's, its checkout's row changing too)
+				d.stale()
+			}
 			if !ok && r.Group == board.Review {
 				m.say("Review requested: %s %s", r.Label(), r.Title)
 			}
@@ -312,6 +316,7 @@ func (m *model) forget() {
 	kept := map[string]bool{}
 	for _, r := range m.rows {
 		kept[diffKey(r)] = true
+		kept[pendingKey(r.Dir)] = true
 	}
 	for key := range m.diffs { // (their rows gone)
 		if !kept[key] && !m.fetching[key] {
@@ -938,15 +943,17 @@ func (m *model) agentTabShown(r *board.Row) bool {
 
 // shownTab: the tab shown: the one chosen on the row selected, while it
 // has it; else where the row lands (see landTab), as chosen: held as it
-// changes (-1: no tab at all). Its work's Code tab chosen, its diff not
-// fetched yet (deck --detail code): where it lands meanwhile, the choice
-// kept for once it's there
+// changes (-1: no tab at all). Its work's Code or Pending tab chosen, its
+// diff not fetched yet (deck --detail code): where it lands meanwhile, the
+// choice kept for once it's there
 func (m *model) shownTab() int {
 	r := m.selected()
 	if r == nil {
 		return m.tab
 	}
-	if m.tabRow == r.Key && m.tab == tabDiff && workDiff(r) && m.diffs[diffKey(r)] == nil {
+	early := m.tab == tabDiff && workDiff(r) && m.diffs[diffKey(r)] == nil ||
+		m.tab == tabPending && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil
+	if m.tabRow == r.Key && early {
 		return m.landTab(r)
 	}
 	if m.tabRow != r.Key || !slices.Contains(m.tabOrder(r), m.tab) {

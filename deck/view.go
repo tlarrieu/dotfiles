@@ -1531,8 +1531,11 @@ func (m *model) viewDetail(width int) string {
 		// Its count: the checks failing (else all those that ran), the threads
 		// unresolved
 		count := ""
-		if i == tabDiff { // its files
+		switch i {
+		case tabDiff: // its files
 			count = m.diffCount(r)
+		case tabPending:
+			count = m.pendingCount(r)
 		}
 		if fetched {
 			switch i {
@@ -1558,6 +1561,8 @@ func (m *model) viewDetail(width int) string {
 		content = m.agentContent(r, inner)
 	case tab == tabDiff: // (fetched apart from the details, see difftab.go)
 		content = m.diffContent(r, inner)
+	case tab == tabPending: // (as the Code tab, see pending.go)
+		content = m.pendingContent(r, inner)
 	case !fetched && d != nil && d.err != "":
 		content = underCard(wrap(d.err, inner-4, red), inner)
 	case !fetched:

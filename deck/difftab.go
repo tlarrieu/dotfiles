@@ -35,8 +35,9 @@ const (
 
 // rowDiff: a row's diff, its files (left: those left out, past the caps)
 type rowDiff struct {
-	files []diffFile
-	left  int
+	files    []diffFile
+	left     int
+	unpushed bool // pending work's (see pending.go): its branch never pushed, all of it
 	fetched
 }
 
@@ -81,9 +82,13 @@ func workDiff(r *board.Row) bool { return strings.HasPrefix(diffKey(r), "work:")
 
 // codeShown: whether r's work has its Code tab: fetched, something to show
 // (files changed, or why it failed); not yet fetched, or nothing changed:
-// none (a pull request's Code tab: always there, see tabOrder)
+// none (a pull request's Code tab: always there, see tabOrder); its
+// branch never pushed, its Pending tab showing it: none either
 func (m *model) codeShown(r *board.Row) bool {
 	d := m.diffs[diffKey(r)]
+	if p := m.pendingOf(r); p != nil && p.unpushed && m.pendingShown(r) { // (its branch never pushed: all of it in its Pending tab)
+		return false
+	}
 	return workDiff(r) && d != nil && (d.err != "" || len(d.files)+d.left > 0)
 }
 

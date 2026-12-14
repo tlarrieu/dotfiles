@@ -12,7 +12,7 @@ import (
 // pills reordering under it as it changes, until the cursor leaves it
 
 // tabOrder: r's tabs, in order. Its Agent tab first (when it has something
-// to show), then:
+// to show), its Pending tab (something in it, see pending.go), then:
 //   - my pull request's (Iterate, Shipping): Checks, Discussion, Code,
 //     Description, those needing me first (see checksNeedMe, talkWaits)
 //   - one I review: Description, Discussion, Code, Checks; Discussion
@@ -28,6 +28,9 @@ func (m *model) tabOrder(r *board.Row) []int {
 	var out []int
 	if m.agentTabShown(r) {
 		out = append(out, tabAgent)
+	}
+	if m.pendingShown(r) { // (right after its agent's: its work, not pushed yet)
+		out = append(out, tabPending)
 	}
 	code := func() []int { // (its agent's work: something in it, see codeShown)
 		if m.codeShown(r) {

@@ -673,6 +673,32 @@ work_diff() {
   git -C "$1" --no-optional-locks diff --no-color --no-ext-diff "$base"
 }
 
+# The work in <dir> not on origin yet: its commits no remote branch has
+# (from the first of them on), what's uncommitted, files untracked (as
+# added), as one unified diff: deck's Pending tab. Its first line tells
+# whether its branch was pushed ever ("# base pushed": an upstream, or
+# origin's branch of its name; else "# base unpushed": all of its work)
+# Usage: work_pending <dir>
+work_pending() {
+  local dir=$1 kind=unpushed base first branch
+  branch=$(git -C "$dir" symbolic-ref -q --short HEAD)
+  if git -C "$dir" rev-parse -q --verify '@{upstream}' >/dev/null 2>&1 ||
+    { [ -n "$branch" ] && git -C "$dir" rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null; }; then
+    kind=pushed
+  fi
+  base=HEAD
+  first=$(git -C "$dir" rev-list --reverse HEAD --not --remotes | head -n 1)
+  if [ -n "$first" ]; then
+    base=$(git -C "$dir" rev-parse -q --verify "$first^") || base=$(git -C "$dir" hash-object -t tree /dev/null)
+  fi
+  echo "# base $kind"
+  git -C "$dir" --no-optional-locks diff --no-color --no-ext-diff "$base" || return
+  git -C "$dir" ls-files --others --exclude-standard -z | while IFS= read -r -d '' f; do
+    git -C "$dir" --no-optional-locks diff --no-color --no-ext-diff --no-index -- /dev/null "$f"
+  done
+  return 0
+}
+
 # A pull request's details, for deck's tabs, as JSON: {checks, threads,
 # reviews…}. Checks as github_ci_jq counts them (each workflow's latest run;
 # StatusContexts too), each with its state (SUCCESS, FAILURE, PENDING or

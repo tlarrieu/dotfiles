@@ -150,6 +150,9 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	if m.codeShown(r) {
 		tabs = append(tabs, paneTab{tabDiff, "Code" + m.diffCount(r), func() []string { return m.diffContent(r, width) }, false})
 	}
+	if m.pendingShown(r) {
+		tabs = append(tabs, paneTab{tabPending, "Pending" + m.pendingCount(r), func() []string { return m.pendingContent(r, width) }, false})
+	}
 	byTab := map[int]paneTab{tabAgent: {tabAgent, "Agent", nil, false}}
 	for _, t := range tabs {
 		byTab[t.tab] = t
