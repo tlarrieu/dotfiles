@@ -191,12 +191,15 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	}
 	places := b.places[key]
 	worked := parent >= 0 && !sub // under the work naming it
-	idle := t.Type == "started" && TicketFace(t) == "TICKET_STARTED" && !worked && len(places) == 0
+	// Its work under way (a pull request, a worktree on it): needing me
+	// through it alone (its agent, its pull request), but once shipped
+	busy := worked || len(places) > 0
+	idle := t.Type == "started" && TicketFace(t) == "TICKET_STARTED" && !busy
 	places, _ = b.fold(r, places)
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
 	stuck := b.stuckPR[key] || r.Session != "" && b.stuck[r.Session]
-	r.SetLevel(level(agent, stuck, ifs(t.Priority == 1 || soon || waiting || idle || t.Type == "triage" || t.Shipped(), "ticket")))
+	r.SetLevel(level(agent, stuck, ifs(!busy && (t.Priority == 1 || soon || waiting || idle || t.Type == "triage") || t.Shipped(), "ticket")))
 	r.Blink = t.Ready() && !t.Unassigned && t.Assignee == "me"
 	if t.Unassigned { // no one's: in italics, needing me only for an agent on it
 		r.SetLevel(level(agent, stuck))

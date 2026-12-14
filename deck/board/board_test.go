@@ -303,7 +303,9 @@ func TestTickets(t *testing.T) {
 	in := Inputs{
 		Now: now, MainCheckout: "/c/api",
 		Mine: records(mineHeader, tab("other", "o/api", "10", "-", "REVIEW_REQUIRED", "1", "1", "0", "-", "u", "q", "T", "-",
-			"SUCCESS", "REVIEW_REQUIRED", "0", "0", "tl/inv-12/round", "-", "-", "h", "yes", "-")),
+			"SUCCESS", "REVIEW_REQUIRED", "0", "0", "tl/inv-12/round", "-", "-", "h", "yes", "-"),
+			tab("ready", "o/api", "13", "-", "-", "-", "5", "0", "-", "u13", "q", "Ready", "-", "SUCCESS", "APPROVED", "0", "0",
+				"tl/inv-46/dedupe", "-", "-", "h", "yes", "yes")),
 		Tickets: records(ticketHeader,
 			tab("1799999000", "INV-12", "Totals off", "In Review", "started", "1", "2", "-", "l12", "Invoicing", "-", "-", "-", "1799000000", "yes"),
 			tab("1799998000", "INV-31", "Credit notes", "Triage", "triage", "3", "-", tomorrow, "l31", "Invoicing", "E-invoicing", "INV-1", "bug,api", "-", "no"),
@@ -315,7 +317,8 @@ func TestTickets(t *testing.T) {
 			tab("1799992000", "INV-44", "Shipped", "In Review", "started", "3", "-", "-", "l44", "Invoicing", "-", "-", "-", "-", "-",
 				"o/api#1:MERGED,o/api#2:CLOSED"),
 			tab("1799991000", "INV-45", "Halfway", "In Review", "started", "3", "-", "-", "l45", "Invoicing", "-", "-", "-", "-", "-",
-				"o/api#3:MERGED,o/api#4:OPEN")),
+				"o/api#3:MERGED,o/api#4:OPEN"),
+			tab("1799990000", "INV-46", "Dedupe", "In Progress", "started", "1", "-", "-", "l46", "Invoicing", "-", "-", "-", "-", "-")),
 		Agents:     records(agentHeader, tab("1", "running", "-", "s1", "api-3", "linear:INV-28")),
 		AgentFiles: map[string]source.Record{"s1": {"root": "/c/api-3"}},
 		Worktrees:  map[string]Worktree{"/c/api-3": {Common: "/c/api/.git", Branch: ""}},
@@ -325,7 +328,7 @@ func TestTickets(t *testing.T) {
 	for _, r := range rows {
 		byKey[r.Key] = r
 	}
-	if len(rows) != 10 || rows[0].Group != Plan {
+	if len(rows) != 12 || rows[0].Group != Plan {
 		t.Fatalf("rows: %s", keys(rows))
 	}
 	pr, linked := byKey["pr:o/api#10"], byKey["linear:INV-12"]
@@ -335,6 +338,11 @@ func TestTickets(t *testing.T) {
 	}
 	if linked.NeedsMe || !linked.Faded { // under a pull request needing nothing of me
 		t.Errorf("not faded as its pull request: %+v", linked)
+	}
+	// Urgent, its work under way (a pull request of mine needing me): needing
+	// me through it alone, not on its own too
+	if w := byKey["linear:INV-46"]; w == nil || !w.Child || w.Parent != byKey["pr:o/api#13"] || w.NeedsMe {
+		t.Errorf("worked on: %+v", w)
 	}
 	due := byKey["linear:INV-31"]
 	if due.Group != Plan || due.Child || !due.NeedsMe || due.CI != "TICKET_TRIAGE" || due.Review != "MEDIUM" ||
