@@ -368,16 +368,16 @@ agent_state_of() {
   echo "$found"
 }
 
-# Whether agent <session> can take a prompt: its turn over (done or idle, see
-# agent_state_of). Typed in as it works, or asks, a prompt would queue up, or
-# answer its question. Else prints what it's at instead, in words. Needs
+# Whether agent <session> can take a prompt: its turn over (done, idle, or
+# monitoring: what it left running in the background, its prompt free, see
+# agent_state_of). Typed in as it works, or asks, a prompt would queue up,
+# or answer its question. Else prints what it's at instead, in words. Needs
 # $assets and records.sh.
 # Usage: agent_free <session>
 agent_free() {
   case $(agent_state_of "$1") in
-    done | idle) return 0 ;;
+    done | idle | monitoring) return 0 ;;
     running) echo 'still working' ;;
-    monitoring) echo 'watching something it left running' ;;
     attention) echo 'waiting on you' ;;
     *) echo gone ;;
   esac

@@ -62,10 +62,10 @@ type promptSentMsg struct {
 }
 
 // freeEnough: whether an agent busy so (see agent_free) takes a prompt
-// still: at work (running, monitoring), it queues it; waiting on me (a
-// question in its terminal it'd answer), gone: not
+// still: at work (running), it queues it; waiting on me (a question in its
+// terminal it'd answer), gone: not (monitoring: free, its turn over)
 func freeEnough(busy string) bool {
-	return busy == "" || busy == "still working" || busy == "watching something it left running"
+	return busy == "" || busy == "still working"
 }
 
 // openInline: r's agent's prompt, in its Agent tab (a narrow window: the
