@@ -212,9 +212,6 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	if len(t.Labels) > 0 { // its labels, as its row tags them
 		head = append(head, dim.Render(gLabel+" ")+plain().Render(strings.Join(t.Labels, ", ")))
 	}
-	if !t.Created.IsZero() { // how old it is
-		head = append(head, dim.Render("created ")+plain().Render(ago(t.Created, now)))
-	}
 	out = append(out, cut(strings.Join(head, sep), inner))
 
 	var where []span
@@ -259,11 +256,18 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		}
 		fact(parts...)
 	}
-	if !t.Started.IsZero() {
-		fact(lab("started "), val(ago(t.Started, now)), lab(", updated "), val(ago(r.Since, now)))
-	} else {
-		fact(lab("updated "), val(ago(r.Since, now)))
+	// Its dates: how old it is (not known, a cache from before it was
+	// listed: left out), since when it's started, when it last changed;
+	// each warmed by its age (see ageStyle)
+	date := func(at time.Time) span { return span{ago(at, now), ageStyle(at, now), ""} }
+	var dates []span
+	if !t.Created.IsZero() {
+		dates = append(dates, lab("created "), date(t.Created), lab(", "))
 	}
+	if !t.Started.IsZero() {
+		dates = append(dates, lab("started "), date(t.Started), lab(", "))
+	}
+	fact(append(dates, lab("updated "), date(r.Since))...)
 	if d != nil && d.err == "" {
 		for _, rel := range []struct {
 			word string
@@ -409,6 +413,18 @@ func prStateStyle(state string) lipgloss.Style {
 		return red
 	}
 	return dim
+}
+
+// ageStyle: a date's, by how long ago it was: over two weeks, red; over
+// one, yellow; else plain
+func ageStyle(at, now time.Time) lipgloss.Style {
+	switch age := now.Sub(at); {
+	case age > 14*24*time.Hour:
+		return red
+	case age > 7*24*time.Hour:
+		return yellow
+	}
+	return plain()
 }
 
 // dueStyle: a due date's color: red past it, yellow within two days, else

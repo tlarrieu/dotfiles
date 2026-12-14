@@ -24,13 +24,13 @@ func TestTicketTab(t *testing.T) {
 	if !regexp.MustCompile(`triage · ` + gUrgent + ` +· ` + gAssignee + ` me · ` + gLabel + ` bug`).MatchString(ansi.Strip(m.View())) {
 		t.Errorf("not whose it is, with its state:\n%s", ansi.Strip(m.View()))
 	}
-	// How old it is, after what's on its first line; not known (a cache
+	// How old it is, first of its dates; not known (a cache
 	// from before it was listed), nothing
 	if strings.Contains(view, "created ") {
 		t.Errorf("an age not known, shown:\n%s", view)
 	}
 	m.selected().Ticket.Created = m.now.Add(-5 * 24 * time.Hour)
-	if head := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-31"], 120, m.now, ""), "\n")); !regexp.MustCompile(gLabel + ` bug · created 5d ago`).MatchString(head) {
+	if head := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-31"], 120, m.now, ""), "\n")); !strings.Contains(head, "created 5d ago, updated ") || regexp.MustCompile(`triage .*created`).MatchString(head) {
 		t.Errorf("not how old it is:\n%s", head)
 	}
 	for _, want := range []string{"Ticket", "triage", "Invoicing", "due ", "in the current cycle",
@@ -332,5 +332,22 @@ func TestRowKeys(t *testing.T) {
 	m.say("Copied")
 	if b := bottom(); strings.Contains(b, "a assign") {
 		t.Errorf("under a note: %q", b)
+	}
+}
+
+// A ticket's dates warmed by their age: over a week yellow, over two red
+func TestAgeStyle(t *testing.T) {
+	now := time.Now()
+	day := 24 * time.Hour
+	for _, c := range []struct {
+		ago  time.Duration
+		want lipgloss.Style
+	}{{6 * day, plain()}, {8 * day, yellow}, {15 * day, red}} {
+		if got := ageStyle(now.Add(-c.ago), now).GetForeground(); got != c.want.GetForeground() {
+			t.Errorf("%v ago: %v, want %v", c.ago, got, c.want.GetForeground())
+		}
+	}
+	if yellow.GetForeground() == red.GetForeground() || yellow.GetForeground() == plain().GetForeground() {
+		t.Fatal("the colors told apart by nothing")
 	}
 }
