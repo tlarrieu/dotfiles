@@ -478,9 +478,10 @@ func TestHelpFits(t *testing.T) {
 	}
 }
 
-// Scrolled a line, a card's details (its border first): all of them a
-// line up under the tabs, the border gone first, the room filled as
-// before (not a blank line in its place, one more at the bottom)
+// Scrolled a line, a card's details (its top border the pinned title's
+// bottom, a rule): all of them a line up under it, the title where it
+// was, the room filled as before (not a blank line in its place, one
+// more at the bottom)
 func TestScrollCardLine(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 10})
@@ -496,13 +497,17 @@ func TestScrollCardLine(t *testing.T) {
 			break
 		}
 	}
-	if tabs < 0 || !strings.Contains(before[tabs+1], "╭") {
-		t.Fatalf("no card under the tabs:\n%s", strings.Join(before, "\n"))
+	head := tabs + 4 // (its card's bottom: a rule, the ticket's card joined)
+	if tabs < 0 || !strings.Contains(before[tabs+3], "INV-31 ") || !strings.HasPrefix(strings.TrimSpace(before[head]), "├") ||
+		!strings.HasPrefix(strings.TrimSpace(before[head+1]), "│") {
+		t.Fatalf("no title, then a card joined, under the tabs:\n%s", strings.Join(before, "\n"))
 	}
-	if after[tabs] != before[tabs] {
-		t.Errorf("the tabs moved: %q, was %q", after[tabs], before[tabs])
+	for i := 0; i <= head; i++ {
+		if after[i] != before[i] {
+			t.Errorf("line %d moved: %q, was %q", i, after[i], before[i])
+		}
 	}
-	for i := tabs + 1; i < len(after)-2; i++ { // (the bottom line, the last of the pane's: new)
+	for i := head + 1; i < len(after)-2; i++ { // (the bottom line, the last of the pane's: new)
 		if after[i] != before[i+1] {
 			t.Errorf("line %d: %q, want %q (a line up)", i, after[i], before[i+1])
 		}

@@ -106,7 +106,7 @@ func (m *model) issuePane(r *board.Row, width, height int) string {
 			return build()
 		}
 		return m.tabLines(r.Key, tabChecks, width, build)
-	}}}, width, height)
+	}, true}}, width, height)
 }
 
 // issueFrames: the frames shown, at most (the others counted)

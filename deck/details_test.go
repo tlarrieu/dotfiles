@@ -580,9 +580,9 @@ func TestAssignedBy(t *testing.T) {
 	}
 }
 
-// A pull request's Description tab: its title in full, over its body, as
-// markdown, else so; not a
-// ticket's nor an issue's (its Ticket, Issue tab instead)
+// A pull request's Description tab: its body, as markdown, in a card,
+// its thematic breaks rules across it, else so; not a ticket's nor an
+// issue's (its Ticket, Issue tab instead)
 func TestDescriptionTab(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
@@ -592,17 +592,81 @@ func TestDescriptionTab(t *testing.T) {
 		strings.Contains(v, "## Changes") {
 		t.Errorf("its description:\n%s", v)
 	}
-	title := strings.Repeat("a long title ", 6) + "end"
-	got := descriptionTab(title, &detail{}, 40)
-	if lines := ansi.Strip(strings.Join(got, "\n")); !strings.HasPrefix(lines, "a long title") ||
-		!strings.Contains(lines, "end\n\nNo description") {
-		t.Errorf("a title over none:\n%s", lines)
+	none := ansi.Strip(strings.Join(descriptionTab(&detail{}, 40), "\n"))
+	if lines := strings.Split(none, "\n"); len(lines) != 3 || !strings.Contains(lines[1], "│ No description") {
+		t.Errorf("none:\n%s", none)
 	}
-	if got := ansi.Strip(strings.Join(descriptionTab("", &detail{}, 40), "")); got != "No description" {
-		t.Errorf("none: %q", got)
+	ruled := ansi.Strip(strings.Join(descriptionTab(&detail{Description: "above\n\n---\n\nbelow\n\n---"}, 40), "\n"))
+	if want := []string{"╭", "│ above", "├", "│ below", "╰"}; strings.Count(ruled, "\n") != len(want)-1 {
+		t.Errorf("a break: not a rule across it, no blank line around:\n%s", ruled)
+	} else {
+		for i, l := range strings.Split(ruled, "\n") {
+			if !strings.HasPrefix(l, want[i]) {
+				t.Errorf("a break, line %d: %q, want %q…", i, l, want[i])
+			}
+		}
 	}
 	pickKey(t, m, "linear:INV-31")
 	if m.shownTab() != tabChecks || strings.Contains(ansi.Strip(m.View()), "Description") {
 		t.Errorf("a ticket: tab %d", m.shownTab())
+	}
+}
+
+// Whatever the tab, the pane's title pinned under its tabs (its number
+// dimmed) in a card: joined to the card under it on Checks, Description
+// (its top border a rule), closed over the others'; wrapped whole, the
+// pane narrow
+func TestPaneHead(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
+	head := "│ #4127 " + r.Title
+	press(m, "enter") // full: no list beside, its row
+	tabsAt := func() ([]string, int) {
+		lines := strings.Split(ansi.Strip(m.View()), "\n")
+		for i := range lines {
+			lines[i] = strings.TrimSpace(lines[i]) // (the pane's padding)
+		}
+		for i, l := range lines {
+			if strings.HasPrefix(l, "╭") { // (the tabs two lines above, cut narrow)
+				return lines, i - 2
+			}
+		}
+		t.Fatalf("no tabs:\n%s", strings.Join(lines, "\n"))
+		return nil, 0
+	}
+	for tab, under := range map[int]string{tabChecks: "├", tabDescription: "├", tabDiscussion: "╰", tabDiff: "╰"} {
+		showTab(m, tab)
+		m.scroll = 0
+		lines, at := tabsAt()
+		if !strings.HasPrefix(lines[at+2], "╭") || !strings.HasPrefix(lines[at+3], head) || !strings.HasPrefix(lines[at+4], under) {
+			t.Errorf("tab %d: no %q in a card under the tabs, %s under it:\n%s", tab, head, under, strings.Join(lines, "\n"))
+		}
+		if under == "├" && (strings.HasPrefix(lines[at+5], "╭") || strings.HasPrefix(lines[at+5], "├")) {
+			t.Errorf("tab %d: joined, a border under the head's:\n%s", tab, strings.Join(lines, "\n"))
+		}
+		if n := strings.Count(strings.Join(lines, "\n"), r.Title); n != 1 {
+			t.Errorf("tab %d: its title %d times", tab, n)
+		}
+	}
+	// Scrolled: the head where it was, the card's lines under it
+	showTab(m, tabChecks)
+	before, at := tabsAt()
+	press(m, "j")
+	after, _ := tabsAt()
+	if after[at+4] != before[at+4] || after[at+5] != before[at+6] {
+		t.Errorf("scrolled:\n%s", strings.Join(after, "\n"))
+	}
+	m.Update(tea.WindowSizeMsg{Width: 30, Height: 30})
+	lines, at := tabsAt()
+	var words []string
+	for _, l := range lines[at+3:] {
+		if !strings.HasPrefix(l, "│") {
+			break
+		}
+		words = append(words, strings.Fields(strings.Trim(l, "│"))...)
+	}
+	if got := strings.Join(words, " "); got != "#4127 "+r.Title {
+		t.Errorf("narrow: its title %q, not whole:\n%s", got, strings.Join(lines, "\n"))
 	}
 }

@@ -273,17 +273,31 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 	return m.agentTab(r.Session, r.Agent, width)
 }
 
-// paneBody: a detail pane, its tabs over its content, scrolled (see
-// m.scroll; the Agent tab's: up from its end) to fit height, clipped to
-// width
-func (m *model) paneBody(tabs, content []string, agent bool, width, height int) string {
-	// Under the tabs, a blank line; a card's border gap enough, its own.
-	// Told by the content unscrolled: scrolled, all of it a line up (the
-	// border going first), the room the same
-	gap, room := "\n\n", max(height-2, 0)
-	if len(content) > 0 && strings.HasPrefix(ansi.Strip(content[0]), "╭") {
-		gap, room = "\n", max(height-1, 0)
+// paneBody: a detail pane: its tabs, a blank line under them; then
+// what's shown (see paneHead), in a card pinned there; then its content,
+// scrolled (see m.scroll; the Agent tab's: up from its end) to fit
+// height, clipped to width. Joined (join: the content a card), the head's
+// bottom border a rule while the card's under it, its top border gone;
+// else closed, the content straight under it
+func (m *model) paneBody(tabs, head []string, join bool, content []string, agent bool, width, height int) string {
+	var top []string
+	if len(tabs) > 0 {
+		top = []string{strings.Join(tabs, "  "), ""}
 	}
+	card := len(content) > 0 && strings.HasPrefix(ansi.Strip(content[0]), "╭")
+	switch {
+	case len(head) > 0 && join && card && !agent: // (its top border the head's bottom)
+		content = content[1:]
+	case len(head) == 0 && card && len(top) > 0:
+		// No head: a card's border gap enough, its own. Told by the
+		// content unscrolled: scrolled, all of it a line up (the border
+		// going first), the room the same
+		top = top[:1]
+	}
+	if len(head) > 0 {
+		top = append(append(top, head...), "") // (its bottom, see below)
+	}
+	room := max(height-len(top), 0)
 	m.scroll = min(m.scroll, max(len(content)-room, 0))
 	if agent {
 		end := len(content) - m.scroll
@@ -291,14 +305,73 @@ func (m *model) paneBody(tabs, content []string, agent bool, width, height int) 
 	} else {
 		content = content[m.scroll:min(m.scroll+room, len(content))]
 	}
+	if len(head) > 0 {
+		top[len(top)-1] = headBottom(join && !agent && len(content) > 0 && inCard(content[0]), width)
+	}
 	clip := lipgloss.NewStyle().MaxWidth(width)
-	for i := range content {
-		content[i] = clip.Render(content[i])
+	lines := append([]string{}, top...)
+	for _, l := range content {
+		lines = append(lines, clip.Render(l))
 	}
-	if len(tabs) == 0 { // (no tab: what's shown alone)
-		return strings.Join(content, "\n")
+	return strings.Join(lines, "\n")
+}
+
+// inCard: whether line is a card's, within it (its side border first; a
+// rule across it): what the head joins (see paneBody)
+func inCard(line string) bool {
+	l := ansi.Strip(line)
+	return strings.HasPrefix(l, "│") || strings.HasPrefix(l, "├") || strings.HasPrefix(l, "╰")
+}
+
+// headBottom: the head's bottom border (see paneHead): a rule, joined to
+// the card under it, else closed
+func headBottom(joined bool, width int) string {
+	inner := strings.Repeat("─", max(width-2, 0))
+	if joined {
+		return cardLine.Render("├" + inner + "┤")
 	}
-	return strings.Join(tabs, "  ") + gap + strings.Join(content, "\n")
+	return cardLine.Render("╰" + inner + "╯")
+}
+
+// paneHead: what a detail pane shows, atop its content whatever the tab
+// (see paneBody): its id dimmed (a pull request's number, a ticket's, an
+// issue's), its title strong, wrapped whole; in a card, its bottom
+// border left to paneBody
+func paneHead(id, title string, width int) []string {
+	if title == "" {
+		return nil
+	}
+	text := title
+	if id != "" {
+		text = id + " " + title
+	}
+	lines := strings.Split(ansi.Wrap(text, max(width-4, 1), ""), "\n")
+	for i, l := range lines {
+		l = strings.TrimRight(l, " ")
+		if i == 0 && id != "" && strings.HasPrefix(l, id) {
+			lines[i] = dim.Render(id) + bold.Render(l[len(id):])
+		} else {
+			lines[i] = bold.Render(l)
+		}
+	}
+	box := cardBox(lines, width)
+	return box[:len(box)-1]
+}
+
+// rowHead: paneHead of a row's pane (a pull request's child: its parent's)
+func rowHead(r *board.Row, width int) []string {
+	switch {
+	case r.Issue != nil:
+		return paneHead(r.Issue.Short, r.Title, width)
+	case r.Ticket != nil:
+		return paneHead(r.Ticket.ID, r.Title, width)
+	}
+	r = detailRow(r)
+	id := ""
+	if r.Number != 0 {
+		id = fmt.Sprintf("#%d", r.Number)
+	}
+	return paneHead(id, r.Title, width)
 }
 
 // viewBottom: the filter, as it's typed or kept (see filterPill), then
@@ -1354,23 +1427,38 @@ func (m *model) viewDetail(width int) string {
 	case tab == tabDiscussion:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return discussionTab(d, inner, m.now, m.lookSince) })
 	case tab == tabDescription:
-		content = m.tabLines(r.Key, tab, inner, func() []string { return descriptionTab(detailRow(r).Title, d, inner) })
+		content = m.tabLines(r.Key, tab, inner, func() []string { return descriptionTab(d, inner) })
 	}
-	return box.Render(m.paneBody(tabs, content, tab == tabAgent, inner, h))
+	join := tab == tabChecks || tab == tabDescription // (their cards: see paneBody)
+	return box.Render(m.paneBody(tabs, rowHead(r, inner), join, content, tab == tabAgent, inner, h))
 }
 
-// descriptionTab: a pull request's title in full (its row's: cut to fit),
-// over its description, as markdown (its images shown, see picLines), else
-// so
-func descriptionTab(title string, d *detail, width int) []string {
-	var out []string
-	if title != "" {
-		out = append(wrap(title, width, bold), "")
+// descriptionTab: a pull request's description, as markdown (its images
+// shown, see picLines), else so; in a card (joined to the pane's head,
+// see paneBody), its thematic breaks rules across it, no blank line
+// around them
+func descriptionTab(d *detail, width int) []string {
+	inner := max(width-4, 1) // (see cardBox)
+	body := cleanBody(d.Description)
+	if strings.TrimSpace(body) == "" {
+		return cardBox([]string{dim.Render("No description")}, width)
 	}
-	if body := cleanBody(d.Description); strings.TrimSpace(body) != "" {
-		return append(out, markdown(body, width, plain())...)
+	hr := strings.Repeat("─", inner)
+	var card []string
+	for _, l := range markdown(body, inner, plain()) {
+		switch {
+		case ansi.Strip(l) == hr:
+			card = append(trimBlank(card), cardRule)
+		case l == "" && (len(card) == 0 || card[len(card)-1] == cardRule):
+		default:
+			card = append(card, l)
+		}
 	}
-	return append(out, dim.Render("No description"))
+	card = trimBlank(card)
+	if len(card) > 0 && card[len(card)-1] == cardRule {
+		card = card[:len(card)-1]
+	}
+	return cardBox(card, width)
 }
 
 // tabKey: what a tab's lines are built from: what came since (see gen),

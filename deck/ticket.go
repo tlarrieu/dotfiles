@@ -125,17 +125,19 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 		talk += fmt.Sprintf(" %d", len(d.Comments))
 	}
 	return m.pane(r, []paneTab{
-		{tabChecks, "Ticket", lines(tabChecks, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) })},
-		{tabDiscussion, talk, lines(tabDiscussion, func() []string { return ticketTalk(d, width, m.now, m.spin.View(), m.lookSince) })},
+		{tabChecks, "Ticket", lines(tabChecks, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }), true},
+		{tabDiscussion, talk, lines(tabDiscussion, func() []string { return ticketTalk(d, width, m.now, m.spin.View(), m.lookSince) }), false},
 	}, width, height)
 }
 
 // paneTab: a tab of a pane (see pane): the one it stands for (tabChecks,
-// tabDiscussion), its pill's name, its content (built only when shown)
+// tabDiscussion), its pill's name, its content (built only when shown),
+// whether it's a card joined to the pane's head (see paneBody)
 type paneTab struct {
 	tab     int
 	name    string
 	content func() []string
+	join    bool
 }
 
 // pane: a detail pane of a row with no pull request's tabs (an issue's, a
@@ -161,10 +163,11 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 		active = tabAgent
 	}
 	pills = m.tabBar(pills, ids, active, width)
+	head := rowHead(r, width)
 	if shown == tabAgent {
-		return m.paneBody(pills, m.agentContent(r, width), true, width, height)
+		return m.paneBody(pills, head, false, m.agentContent(r, width), true, width, height)
 	}
-	return m.paneBody(pills, on.content(), false, width, height)
+	return m.paneBody(pills, head, on.join, on.content(), false, width, height)
 }
 
 // val, lab: a fact's spans (see ticketTab, issueTab): a value plain, what
@@ -298,9 +301,9 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 			out = append(append(out, cardRule), prs...)
 		}
 	}
-	// Its title first, atop the card, a rule under it; its description
-	// last in it, under another (fetched)
-	card := append(append(wrap(t.Title, inner, bold), cardRule), out...)
+	// Its description last in it, under a rule (fetched); its title atop
+	// the pane (see paneHead)
+	card := out
 	fetchedOK := d != nil && d.err == "" && (!d.at.IsZero() || d.static)
 	if fetchedOK {
 		desc := []string{dim.Render("No description")}

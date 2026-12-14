@@ -76,8 +76,11 @@ func TestTicketTab(t *testing.T) {
 		t.Errorf("INV-12:\n%s", view)
 	}
 	pane := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-12"], 70, m.now, ""), "\n"))
-	last := 0 // one card, each part under a rule: its title, its facts, its pull requests, its description
-	for _, part := range []string{m.selected().Ticket.Title, "in review", "#4127", "Totals round half up"} {
+	if strings.Contains(pane, m.selected().Ticket.Title) { // (pinned atop the pane, see paneHead)
+		t.Errorf("its title in the card, whole atop the pane:\n%s", pane)
+	}
+	last := 0 // one card, each part under a rule: its facts, its pull requests, its description
+	for _, part := range []string{"in review", "#4127", "Totals round half up"} {
 		at := strings.Index(pane, part)
 		if at < last || last > 0 && strings.Count(pane[last:at], "├") != 1 {
 			t.Errorf("no %q under a rule:\n%s", part, pane)
