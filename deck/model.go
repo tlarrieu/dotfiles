@@ -51,22 +51,30 @@ type model struct {
 
 	width, height  int
 	cursor, offset int
-	rowLines       []int                // the line each visible row was drawn on, in the list (see viewList)
-	shownRows      []int                // the row on each of the list's lines on screen (-1: none), as last drawn
-	tabSpots       []tabSpot            // the detail pane's tabs, as last drawn
-	picSpots       []picSpot            // the images' lines on screen, the links', as last drawn (see notePics, noteLinks)
-	todoSpot       [2]int               // "n need you" on the top line, its columns, as last drawn
-	showDone       bool                 // closed tickets shown (h), else hidden
-	seen           map[string]seenMark  // when I last looked at each row (see seen.go)
-	seenFile       string               // where they're kept ("": not kept)
-	seenDirty      bool                 // changed since they were (see flushSeen)
-	levelMarks     map[string]levelMark // since when each row needing me has its level (see levels.go)
-	levelsFile     string               // where they're kept ("": not kept)
-	levelsDirty    bool                 // changed since they were (see flushLevels)
-	looking        string               // the row I look at, its key (see look)
-	lookSince      time.Time            // when I looked at it before (zero: never)
-	hiddenDone     map[string]int       // the closed tickets hidden, by section (see refilter)
-	wheelSeq       int                  // the wheel's notches: a fetch once the last one rests (see wheelRest)
+	// held: the row selected as the data changed under it, kept where it
+	// was (see keepHeld) till I move off it; pin: the selected row's line on
+	// screen, kept as rows come and go around it (see viewList)
+	held *heldRow
+	pin  struct {
+		key  string
+		line int
+	}
+	rowLines    []int                // the line each visible row was drawn on, in the list (see viewList)
+	shownRows   []int                // the row on each of the list's lines on screen (-1: none), as last drawn
+	tabSpots    []tabSpot            // the detail pane's tabs, as last drawn
+	picSpots    []picSpot            // the images' lines on screen, the links', as last drawn (see notePics, noteLinks)
+	todoSpot    [2]int               // "n need you" on the top line, its columns, as last drawn
+	showDone    bool                 // closed tickets shown (h), else hidden
+	seen        map[string]seenMark  // when I last looked at each row (see seen.go)
+	seenFile    string               // where they're kept ("": not kept)
+	seenDirty   bool                 // changed since they were (see flushSeen)
+	levelMarks  map[string]levelMark // since when each row needing me has its level (see levels.go)
+	levelsFile  string               // where they're kept ("": not kept)
+	levelsDirty bool                 // changed since they were (see flushLevels)
+	looking     string               // the row I look at, its key (see look)
+	lookSince   time.Time            // when I looked at it before (zero: never)
+	hiddenDone  map[string]int       // the closed tickets hidden, by section (see refilter)
+	wheelSeq    int                  // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
 	title       string                     // the window's, as last set (see Update)
 	reviewing   bool                       // neovim given the terminal (see review.go)
@@ -275,7 +283,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 	}
 	m.forget()
 	m.trackLevels()
-	m.refilter()
+	m.relist()
 	m.seedSeen()
 	m.dropStale()
 }
@@ -351,10 +359,21 @@ func (m *model) selected() *board.Row {
 	return m.visible[m.cursor]
 }
 
+// refilter: the rows listed again, as I changed what shows (a filter, a
+// view, the closed tickets): the row held, released (see relist)
 func (m *model) refilter() {
-	keep := ""
+	m.held = nil
+	m.list(false)
+}
+
+// relist: the rows listed again, as the data changed: the selected row
+// held where it was (see keepHeld)
+func (m *model) relist() { m.list(true) }
+
+func (m *model) list(hold bool) {
+	keep, at, sec := "", m.cursor, ""
 	if r := m.selected(); r != nil {
-		keep = r.Key
+		keep, sec = r.Key, m.sectionKey(r)
 	}
 	words := strings.Fields(lower(m.filter.Value()))
 	// The rows matching, and the rows they're under (a child alone: under
@@ -411,6 +430,9 @@ func (m *model) refilter() {
 		}
 		return agentRank(a.Agent) < agentRank(b.Agent)
 	})
+	if hold {
+		m.keepHeld(keep, at, sec)
+	}
 	m.cursor = min(m.cursor, max(len(m.visible)-1, 0))
 	for i, r := range m.visible {
 		if r.Key == keep {
@@ -524,6 +546,53 @@ func (m *model) move(to int) {
 		m.scroll, m.tabRow = 0, "" // (landed on anew, back on it too)
 	}
 	m.cursor = to
+	if m.held != nil && m.visible[to].Key != m.held.key { // moved off it: where it belongs now, if anywhere
+		m.refilter()
+	}
+}
+
+// heldRow: the row held (see keepHeld), in the section it was in; stray: no
+// longer listed there (faded, see row)
+type heldRow struct {
+	key, sec string
+	stray    bool
+}
+
+// keepHeld: the row selected (key, at visible's at, in section sec) kept
+// listed as the data changed: where it belongs still, as listed; else
+// where it was, in its section, faded. Gone from the data: not
+func (m *model) keepHeld(key string, at int, sec string) {
+	m.held = nil
+	i := slices.IndexFunc(m.rows, func(r *board.Row) bool { return r.Key == key })
+	if key == "" || i < 0 {
+		return
+	}
+	r := m.rows[i]
+	j := slices.IndexFunc(m.visible, func(v *board.Row) bool { return v.Key == key })
+	if j >= 0 && m.sectionKey(r) == sec {
+		m.held = &heldRow{key: key, sec: sec}
+		return
+	}
+	if j >= 0 {
+		m.visible = slices.Delete(m.visible, j, j+1)
+	}
+	// Among its section's rows (the visible grouped, see list), as near
+	// its place as they allow
+	order := map[string]int{}
+	for k, s := range m.sections() {
+		order[s.key] = k
+	}
+	lo, hi := 0, len(m.visible)
+	for k, v := range m.visible {
+		switch o := order[m.sectionKey(v)]; {
+		case o < order[sec]:
+			lo = k + 1
+		case o > order[sec] && hi == len(m.visible):
+			hi = k
+		}
+	}
+	m.visible = slices.Insert(m.visible, max(min(at, hi), lo), r)
+	m.held = &heldRow{key: key, sec: sec, stray: true}
 }
 
 // detailDown, detailUp: the details scrolled a line (the Agent tab sits at
@@ -769,6 +838,7 @@ func (m *model) center() {
 		return
 	}
 	m.offset = max(m.rowLines[m.cursor]-m.listHeight()/2, 0)
+	m.pin.key = "" // (its line: this one, see viewList)
 }
 
 // halfPage: the list scrolled half a page down (dir 1) or up (-1), the
@@ -780,6 +850,7 @@ func (m *model) halfPage(dir, half int) {
 		return
 	}
 	last := m.rowLines[len(m.rowLines)-1]
+	m.pin.key = ""
 	m.offset = max(min(m.offset+dir*half, last+1-m.listHeight()), 0)
 	target := m.rowLines[m.cursor] + dir*half
 	to := m.cursor
@@ -969,7 +1040,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					msg.edit(r)
 				}
 			}
-			m.refilter()
+			m.relist() // (the row edited, held: see keepHeld)
 		}
 		// About a row (see workOn): it refreshed alone, still held, else
 		// released. Its edit shown already (a ticket saved): done, released,

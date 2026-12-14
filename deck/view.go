@@ -885,7 +885,8 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// every other second (by the clock, see clockMsg). In the focus view
 	// (by level, not stage), someone else's work (to review) faded too, mine
 	// lit: told apart
-	fade := r.Faded || r.Blink && m.now.Unix()%2 == 1 || m.mode == nextMode && sectionOf(r.Group) == board.Review
+	fade := r.Faded || r.Blink && m.now.Unix()%2 == 1 || m.mode == nextMode && sectionOf(r.Group) == board.Review ||
+		m.held != nil && m.held.stray && r.Key == m.held.key // (held where it no longer belongs, see hold)
 	paint := func(s lipgloss.Style, t string) string {
 		if fade {
 			s = s.Faint(true)
@@ -1072,7 +1073,13 @@ func (m *model) sectionKey(r *board.Row) string {
 	case projectsMode:
 		return r.Space
 	case nextMode:
+		if m.held != nil && r.Key == m.held.key { // (in the section it was in, see keepHeld)
+			return m.held.sec
+		}
 		return levelFaces[r.Level].word
+	}
+	if m.held != nil && r.Key == m.held.key {
+		return m.held.sec
 	}
 	return groupNames[sectionOf(r.Group)]
 }
@@ -1394,23 +1401,34 @@ func (m *model) viewList(width int) string {
 	default:
 		lines = append(lines, empty(gNothing, "All clear", "", width, h)...)
 	}
-	// Keep the cursor in sight, with its section's header when it heads
-	// one, else two lines above it
-	if top := min(cursorTop, cursorLine-2); top < m.offset {
-		m.offset = max(top, 0)
+	// The selected row as it was drawn last, still: on the same line
+	// (rows come and gone around it, the list scrolled under it, as far
+	// as its ends allow). Else, kept in sight, with its section's header
+	// when it heads one, else two lines above it
+	key := ""
+	if r := m.selected(); r != nil {
+		key = r.Key
 	}
-	if cursorEnd = max(cursorEnd, cursorLine); cursorEnd >= m.offset+h {
-		m.offset = cursorEnd - h + 1
-	}
-	m.offset = min(m.offset, max(len(lines)-h, 0))
-	// The next header a line or two down: the list snapped up to it,
-	// rather than its section's last row on top, headless (see
-	// stickyHeader), past the end if need be
-	for _, l := range headers {
-		if l > m.offset && l <= m.offset+2 && l <= cursorLine {
-			m.offset = l
+	if key != "" && key == m.pin.key && m.pin.line < h {
+		m.offset = max(min(cursorLine-m.pin.line, len(lines)-h), 0)
+	} else {
+		if top := min(cursorTop, cursorLine-2); top < m.offset {
+			m.offset = max(top, 0)
+		}
+		if cursorEnd = max(cursorEnd, cursorLine); cursorEnd >= m.offset+h {
+			m.offset = cursorEnd - h + 1
+		}
+		m.offset = min(m.offset, max(len(lines)-h, 0))
+		// The next header a line or two down: the list snapped up to it,
+		// rather than its section's last row on top, headless (see
+		// stickyHeader), past the end if need be
+		for _, l := range headers {
+			if l > m.offset && l <= m.offset+2 && l <= cursorLine {
+				m.offset = l
+			}
 		}
 	}
+	m.pin.key, m.pin.line = key, cursorLine-m.offset
 	// A long section scrolled past its header: the header pinned on top
 	sticky := stickyHeader(headers, m.offset, h)
 	stuck := ""
