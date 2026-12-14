@@ -101,10 +101,11 @@ type Row struct {
 	Agent             string
 	Main              bool // my main checkout's own row: the pin
 
-	NeedsMe bool  // its level lit (see SetLevel)
-	Level   Level // how much it needs me (see level)
-	Faded   bool  // needs nothing from me (team reviews included)
-	Blink   bool  // a ticket to mark done: its pull requests merged, its sub-issues done (see Ticket.Ready)
+	NeedsMe bool     // its level lit (see SetLevel)
+	Reasons []string // my pull request's, why it needs me (see openReasons: ci, conflict, queue...)
+	Level   Level    // how much it needs me (see level)
+	Faded   bool     // needs nothing from me (team reviews included)
+	Blink   bool     // a ticket to mark done: its pull requests merged, its sub-issues done (see Ticket.Ready)
 
 	// Actions
 	URL, QueueURL string
@@ -677,6 +678,7 @@ func (b *builder) mine(rec source.Record) {
 		r.Merge = &Merge{Queue: "in"}
 	}
 	agent := b.agentOn(pr, r)
+	r.Reasons = reasons
 	r.SetLevel(level(agent, b.stuckOn(pr, r), reasons...))
 	// Auto-merging, approved, nothing in its way nor to push: it'll join the
 	// queue on its own, its checks done

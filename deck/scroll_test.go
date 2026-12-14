@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -419,13 +420,15 @@ func TestShiftWheelTabs(t *testing.T) {
 		m.Update(tea.MouseMsg{X: x, Y: 5, Button: b, Shift: shift, Action: tea.MouseActionPress})
 	}
 	from := m.cursor
+	order := m.tabOrder(m.selected())
+	at := slices.Index(order, tabChecks)
 	wheel(100, tea.MouseButtonWheelDown, true)
-	if m.shownTab() != tabDiscussion {
-		t.Errorf("shift+down: tab %d", m.shownTab())
+	if m.shownTab() != order[at+1] {
+		t.Errorf("shift+down: tab %d, want %d", m.shownTab(), order[at+1])
 	}
 	wheel(100, tea.MouseButtonWheelRight, false)
-	if m.shownTab() != tabDescription {
-		t.Errorf("right: tab %d", m.shownTab())
+	if m.shownTab() != order[at+2] {
+		t.Errorf("right: tab %d, want %d", m.shownTab(), order[at+2])
 	}
 	wheel(100, tea.MouseButtonWheelUp, true)
 	wheel(100, tea.MouseButtonWheelLeft, false)
@@ -486,7 +489,8 @@ func TestScrollCardLine(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 10})
 	pickKey(t, m, "linear:INV-31")
-	press(m, "enter") // full
+	press(m, "enter")     // full
+	showTab(m, tabChecks) // its Ticket tab (landed on: its Discussion, a comment waiting on me)
 	before := strings.Split(ansi.Strip(m.View()), "\n")
 	press(m, "j")
 	after := strings.Split(ansi.Strip(m.View()), "\n")

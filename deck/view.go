@@ -1463,14 +1463,12 @@ func (m *model) viewDetail(width int) string {
 	d := m.details[detailKey(r)]
 	fetched := d != nil && (d.static || !d.at.IsZero() && d.err == "" || d.Checks != nil)
 
-	// The Agent tab only with something to show (see shownTab)
+	// Its tabs, in the order its task wants (see tabOrder)
 	tab := m.shownTab()
 	var tabs []string
 	var ids []int
-	for i, name := range tabNames {
-		if i == tabAgent && !m.agentTabShown(r) || i != tabAgent && noPR(r) && (i != tabDiff || !m.codeShown(r)) {
-			continue
-		}
+	for _, i := range m.tabOrder(r) {
+		name := tabNames[i]
 		// Its count: the checks failing (else all those that ran), the threads
 		// unresolved
 		count := ""
@@ -1495,7 +1493,7 @@ func (m *model) viewDetail(width int) string {
 
 	var content []string
 	switch {
-	case noPR(r) && !m.agentTabShown(r) && !m.codeShown(r): // (no tab at all: as a view's empty state, centered)
+	case tab < 0: // (no tab at all: as a view's empty state, centered)
 		content = empty(gNoPR, "No pull request", "", inner, h)
 	case tab == tabAgent:
 		content = m.agentContent(r, inner)

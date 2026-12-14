@@ -49,10 +49,16 @@ linear_issue() {
   # shellcheck disable=SC2016 # JavaScript
   linear_js "async () => {
     const id = $(jq -cn --arg id "$1" '$id');
-    const [issue, comments] = await Promise.all([
+    const [issue, comments, me] = await Promise.all([
       codemode.linear_mcp_server_get_issue({id, includeRelations: true}).then(p),
-      codemode.linear_mcp_server_list_comments({issueId: id, limit: 20, orderBy: 'createdAt'}).then(p)]);
-    return {issue, comments: (comments.comments || comments).slice().reverse()};
+      codemode.linear_mcp_server_list_comments({issueId: id, limit: 20, orderBy: 'createdAt'}).then(p),
+      codemode.linear_mcp_server_get_user({query: 'me'}).then(p)]);
+    // Mine: by its author's id, else name (deck lands on what waits on me)
+    const mine = c => {
+      const id = (c.author && c.author.id) || c.authorId;
+      return id ? id === me.id : !!c.author && c.author.name === me.name;
+    };
+    return {issue, comments: (comments.comments || comments).slice().reverse().map(c => ({...c, mine: mine(c)}))};
   }"
 }
 

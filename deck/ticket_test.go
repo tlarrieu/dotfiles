@@ -20,6 +20,7 @@ func TestTicketTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
 	press(m, "tab")
+	showTab(m, tabChecks) // (landed on: its Discussion, a comment waiting on me)
 	view := ansi.Strip(m.View())
 	if !regexp.MustCompile(`triage · ` + gUrgent + ` +· ` + gAssignee + ` me · ` + gLabel + ` bug`).MatchString(ansi.Strip(m.View())) {
 		t.Errorf("not whose it is, with its state:\n%s", ansi.Strip(m.View()))
@@ -259,8 +260,9 @@ func TestTicketAssignee(t *testing.T) {
 	}
 }
 
-// ctrl+n on a ticket with an agent: its Ticket, Discussion, Agent tabs in
-// turn; a Sentry issue: no Discussion tab, its Issue tab shown for it
+// ctrl+n on a ticket with an agent: its Agent tab, then its Discussion (a
+// comment waiting on me: first), its Ticket tab, in turn; a Sentry issue:
+// no Discussion tab, its Issue tab shown for it
 func TestTicketTabsCycle(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
@@ -272,15 +274,16 @@ func TestTicketTabsCycle(t *testing.T) {
 		press(m, "ctrl+n")
 		got = append(got, m.shownTab())
 	}
-	if got[0] != tabDiscussion || got[1] != tabAgent || got[2] != tabChecks {
+	if got[0] != tabAgent || got[1] != tabDiscussion || got[2] != tabChecks {
 		t.Errorf("ctrl+n: tabs %v", got)
 	}
 	press(m, "ctrl+p")
-	if m.shownTab() != tabAgent {
+	if m.shownTab() != tabDiscussion {
 		t.Errorf("ctrl+p: tab %d", m.shownTab())
 	}
 	m.setTab(tabDiscussion)
 	pickKey(t, m, "sentry:101")
+	press(m, "ctrl+n") // (landed on its Agent tab, its agent done)
 	if m.shownTab() != tabChecks || !strings.Contains(ansi.Strip(m.View()), "Issue") {
 		t.Errorf("an issue on Discussion: tab %d", m.shownTab())
 	}

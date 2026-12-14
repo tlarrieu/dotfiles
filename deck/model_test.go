@@ -198,7 +198,7 @@ func TestFlow(t *testing.T) {
 	m, s := demoModel(t)
 
 	pickKey(t, m, "pr:acme/api#4127")
-	press(m, "tab", "ctrl+n") // #4127, details, Checks
+	press(m, "tab") // #4127, details: landed on its Checks, one failing
 	if !strings.Contains(m.View(), "spec/models/invoice_spec.rb:88") {
 		t.Fatal("checks not shown")
 	}
@@ -578,19 +578,18 @@ func TestAgentTab(t *testing.T) {
 		t.Fatalf("pgup: not back to its start, scroll %d:\n%s", m.scroll, v)
 	}
 
-	// A pull request without one: no Agent tab, its Checks instead; back
-	// on it, its Agent tab again
+	// A pull request I review without one: no Agent tab, its Description
+	// first; back on the row with one, its Agent tab again
 	pick(t, m, "#4120")
 	_, cmd = m.Update(pollMsg{})
 	drain(m, cmd)
-	if v := m.View(); m.shownTab() != tabChecks || strings.Contains(v, "line 39") || strings.Contains(v, " Agent ") {
+	if v := m.View(); m.shownTab() != tabDescription || strings.Contains(v, "line 39") || strings.Contains(v, " Agent ") {
 		t.Fatalf("an Agent tab on a row without an agent:\n%s", v)
 	}
-	press(m, "ctrl+p") // past the hidden Agent tab: the last, Diff
-	if m.shownTab() != tabDiff {
-		t.Fatalf("ctrl+p: tab %d, want Diff", m.shownTab())
+	press(m, "ctrl+p") // no Agent tab: the last, Checks
+	if m.shownTab() != tabChecks {
+		t.Fatalf("ctrl+p: tab %d, want Checks", m.shownTab())
 	}
-	showTab(m, tabAgent) // the Agent tab chosen: back on its row, shown
 	pick(t, m, "api")
 	if m.shownTab() != tabAgent || !strings.Contains(m.View(), "line 39") {
 		t.Fatal("Agent tab not back on a row with an agent")
@@ -602,9 +601,9 @@ func TestAgentTab(t *testing.T) {
 		strings.Contains(v, "Discussion") {
 		t.Fatalf("a pull request's tabs on a row without one:\n%s", v)
 	}
-	press(m, "ctrl+n")
-	if m.shownTab() != tabAgent {
-		t.Errorf("ctrl+n: tab %d", m.shownTab())
+	press(m, "ctrl+n") // (none to step to)
+	if m.shownTab() != -1 {
+		t.Errorf("ctrl+n: tab %d, want none", m.shownTab())
 	}
 }
 
@@ -700,14 +699,15 @@ func TestCtrlNavigation(t *testing.T) {
 		t.Fatalf("ctrl+p: tab %d, want %d", m.shownTab(), tab)
 	}
 	press(m, "tab")
-	at := pickKey(t, m, "pr:acme/api#4127") // an agent on it, its Agent tab shown
-	press(m, "tab", "ctrl+n")               // Checks: from the top
+	at := pickKey(t, m, "pr:acme/api#4127") // an agent on it, its Agent tab first
+	press(m, "tab")
+	showTab(m, tabChecks) // Checks: from the top
 	half := m.listHeight() / 2
 	press(m, "pgdown", "pgdown", "pgup")
 	if m.scroll != half || m.cursor != at {
 		t.Fatalf("pgdown, pgdown, pgup: scroll %d (want %d), cursor %d", m.scroll, half, m.cursor)
 	}
-	press(m, "ctrl+p") // Agent: from its end
+	showTab(m, tabAgent) // Agent: from its end
 	press(m, "pgup")
 	if m.scroll != half {
 		t.Fatalf("agent tab scroll %d", m.scroll)
@@ -991,7 +991,8 @@ func TestUnspawnedWhy(t *testing.T) {
 		t.Errorf("title not red, as its egg: %q", line)
 	}
 	lipgloss.SetColorProfile(termenv.Ascii)
-	press(m, "tab") // the Agent tab
+	press(m, "tab")
+	showTab(m, tabAgent) // (landed on before it failed: kept, see shownTab)
 	if v := m.View(); !strings.Contains(v, "No agent started") || !strings.Contains(v, "Nothing to fix: no conflict") {
 		t.Fatalf("why not told:\n%s", v)
 	}

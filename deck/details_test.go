@@ -142,8 +142,9 @@ func TestFetchDetails(t *testing.T) {
 	s.replies["github_pr_details"] = prDetails
 	delete(m.details, "pr:acme/api#4133") // no demo details: fetched
 	pick(t, m, "#4133")
-	m.selected().Session, m.selected().Agent = "1", "idle" // its Agent tab shown
-	press(m, "tab")                                        // the Agent tab: nothing fetched
+	m.selected().Session, m.selected().Agent = "1", "done" // its Agent tab shown, landed on: its agent waits on me
+	m.selected().SetLevel(board.Done)
+	press(m, "tab") // the Agent tab: nothing fetched
 	if strings.Contains(strings.Join(s.called, "|"), "github_pr_details") {
 		t.Fatal("fetched for the Agent tab")
 	}
@@ -160,8 +161,8 @@ func TestFetchDetails(t *testing.T) {
 	if strings.Index(v, "rspec") > strings.Index(v, "lint") {
 		t.Error("failing check not first")
 	}
-	press(m, "ctrl+n") // Discussion: no fetch again
 	calls := len(s.called)
+	showTab(m, tabDiscussion) // Discussion: no fetch again
 	if v := m.View(); !strings.Contains(v, "…") && !strings.Contains(v, "b.rb:12") || !strings.Contains(v, "2 more on GitHub") {
 		t.Errorf("thread not shown:\n%s", v)
 	}
@@ -196,10 +197,9 @@ func TestDemoDetails(t *testing.T) {
 	}
 	press(m, "tab")
 	for range m.visible {
-		press(m, "ctrl+n") // Checks
-		press(m, "ctrl+n") // Threads
-		press(m, "ctrl+p")
-		press(m, "ctrl+p")
+		for _, tab := range []int{tabChecks, tabDiscussion, tabDescription} { // (the diff: none in the demo)
+			showTab(m, tab)
+		}
 		press(m, "j")
 	}
 	if len(s.called) > 0 {
@@ -607,7 +607,7 @@ func TestDescriptionTab(t *testing.T) {
 		}
 	}
 	pickKey(t, m, "linear:INV-31")
-	if m.shownTab() != tabChecks || strings.Contains(ansi.Strip(m.View()), "Description") {
+	if m.shownTab() == tabDescription || strings.Contains(ansi.Strip(m.View()), "Description") {
 		t.Errorf("a ticket: tab %d", m.shownTab())
 	}
 }

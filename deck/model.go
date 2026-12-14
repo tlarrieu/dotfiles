@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -73,7 +74,8 @@ type model struct {
 	detailFull  bool                       // the details across the window, the list hidden (enter, see panes); closed: the split next
 	openBefore  bool                       // full: whether the details were shown before (see enterFull)
 	sessionBase map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
-	tab         int
+	tab         int                        // the tab chosen (see shownTab)…
+	tabRow      string                     // …on this row (another: its own, see landTab)
 	scroll      int
 
 	filter    textinput.Model
@@ -508,7 +510,7 @@ func (m *model) spinIfBusy() tea.Cmd {
 func (m *model) move(to int) {
 	to = max(min(to, len(m.visible)-1), 0)
 	if to != m.cursor {
-		m.scroll = 0
+		m.scroll, m.tabRow = 0, "" // (landed on anew, back on it too)
 	}
 	m.cursor = to
 }
@@ -801,52 +803,19 @@ func (m *model) setTab(t int) {
 	m.detailOpen = true
 	m.tab = (t + tabCount) % tabCount
 	m.scroll = 0
+	if r := m.selected(); r != nil {
+		m.tabRow = r.Key
+	}
 }
 
-// stepTab: the tab d after the one shown, past a hidden Agent tab (see
-// shownTab)
+// stepTab: the tab d after the one shown, in r's order (see tabOrder)
 func (m *model) stepTab(d int) {
-	if r := m.selected(); noPR(r) { // (its Agent tab, its Code tab, if any)
-		if m.codeShown(r) && m.agentTabShown(r) {
-			if m.shownTab() == tabDiff {
-				m.setTab(tabAgent)
-			} else {
-				m.setTab(tabDiff)
-			}
-		}
+	order := m.tabOrder(m.selected())
+	if len(order) == 0 {
 		return
 	}
-	// A Sentry issue's: its Agent tab, its Issue tab; a Linear ticket's:
-	// its Ticket, Discussion tabs too; then its agent's work's Code tab
-	if r := m.selected(); r != nil && (r.Issue != nil || r.Ticket != nil) {
-		var tabs []int
-		if m.agentTabShown(r) {
-			tabs = append(tabs, tabAgent)
-		}
-		tabs = append(tabs, tabChecks)
-		if r.Ticket != nil {
-			tabs = append(tabs, tabDiscussion)
-		}
-		if m.codeShown(r) { // (its agent's work)
-			tabs = append(tabs, tabDiff)
-		}
-		at := 0
-		for i, t := range tabs {
-			if t == m.shownTab() {
-				at = i
-			}
-		}
-		m.setTab(tabs[(at+d+len(tabs))%len(tabs)])
-		return
-	}
-	t := m.shownTab()
-	for {
-		t = (t + d + tabCount) % tabCount
-		if t != tabAgent || m.agentTabShown(m.selected()) {
-			break
-		}
-	}
-	m.setTab(t)
+	at := max(slices.Index(order, m.shownTab()), 0)
+	m.setTab(order[(at+d+len(order))%len(order)])
 }
 
 // noPR: r a row with no pull request (local work, its branch not pushed),
@@ -861,22 +830,16 @@ func (m *model) agentTabShown(r *board.Row) bool {
 	return r != nil && (r.Session != "" || m.eggFor(r) == eggFailed)
 }
 
-// shownTab: the tab shown: the one chosen, but for an Agent tab with nothing
-// to show (see agentTabShown): Checks then, the Agent tab again on a row
-// with an agent; for a Sentry issue's Discussion tab, which it hasn't, an
-// issue's or a ticket's Description tab (theirs: on their own tab). A
-// row with no pull request (see noPR): its Agent tab
+// shownTab: the tab shown: the one chosen on the row selected, while it
+// has it; else where the row lands (see landTab), as chosen: held as it
+// changes (-1: no tab at all)
 func (m *model) shownTab() int {
-	if r := m.selected(); noPR(r) { // (its Code tab, its work's: chosen, or the Agent tab having nothing)
-		if m.codeShown(r) && (m.tab == tabDiff || !m.agentTabShown(r)) {
-			return tabDiff
-		}
-		return tabAgent
+	r := m.selected()
+	if r == nil {
+		return m.tab
 	}
-	if r := m.selected(); m.tab == tabAgent && !m.agentTabShown(r) ||
-		m.tab == tabDiscussion && r != nil && r.Issue != nil || // (an issue's: no Discussion tab)
-		(m.tab == tabDescription || m.tab == tabDiff && !m.codeShown(r)) && r != nil && (r.Issue != nil || r.Ticket != nil) { // (its description: on its own tab; no diff but its agent's work)
-		return tabChecks
+	if m.tabRow != r.Key || !slices.Contains(m.tabOrder(r), m.tab) {
+		m.tab, m.tabRow = m.landTab(r), r.Key
 	}
 	return m.tab
 }

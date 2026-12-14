@@ -82,8 +82,11 @@ func main() {
 				}
 			}
 			if m.tab < 0 {
-				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, checks, discussion or description")
+				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, checks, discussion, description or code")
 				os.Exit(2)
+			}
+			if r := m.selected(); r != nil { // (its row's, as chosen on it: see shownTab)
+				m.tabRow = r.Key
 			}
 		}
 		// Its code colored at once (see below)

@@ -47,6 +47,7 @@ type ticketComment struct {
 	Body       string
 	CreatedAt  time.Time  `json:"createdAt"`
 	ResolvedAt *time.Time `json:"resolvedAt"` // (its thread's first comment's)
+	Mine       bool       // I wrote it (see linear_issue)
 }
 
 // ticketFresh: how long a ticket's details hold, while shown
@@ -141,34 +142,32 @@ type paneTab struct {
 }
 
 // pane: a detail pane of a row with no pull request's tabs (an issue's, a
-// ticket's): the Agent tab (when it has something to show), then tabs, then
-// the Code tab of its agent's work (see codeShown)
+// ticket's): its tabs, the Agent tab (when it has something to show) and
+// the Code tab of its agent's work (see codeShown) with them, in the order
+// its task wants (see tabOrder)
 func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	shown := m.shownTab()
 	if m.codeShown(r) {
 		tabs = append(tabs, paneTab{tabDiff, "Code" + m.diffCount(r), func() []string { return m.diffContent(r, width) }, false})
 	}
+	byTab := map[int]paneTab{tabAgent: {tabAgent, "Agent", nil, false}}
+	for _, t := range tabs {
+		byTab[t.tab] = t
+	}
+	on, ok := byTab[shown]
+	if !ok {
+		on = tabs[0]
+	}
 	var pills []string
 	var ids []int
-	if m.agentTabShown(r) {
-		pills, ids = append(pills, tabPill("Agent", shown == tabAgent)), append(ids, tabAgent)
-	}
-	on := tabs[0]
-	for _, t := range tabs {
-		if t.tab == shown {
-			on = t
+	for _, i := range m.tabOrder(r) {
+		if t, ok := byTab[i]; ok {
+			pills, ids = append(pills, tabPill(t.name, t.tab == on.tab)), append(ids, t.tab)
 		}
 	}
-	for _, t := range tabs {
-		pills, ids = append(pills, tabPill(t.name, shown != tabAgent && t.tab == on.tab)), append(ids, t.tab)
-	}
-	active := on.tab
-	if shown == tabAgent {
-		active = tabAgent
-	}
-	pills = m.tabBar(pills, ids, active, width)
+	pills = m.tabBar(pills, ids, on.tab, width)
 	head := rowHead(r, width)
-	if shown == tabAgent {
+	if on.tab == tabAgent {
 		return m.paneBody(pills, head, false, m.agentContent(r, width), true, width, height)
 	}
 	return m.paneBody(pills, head, on.join, on.content(), false, width, height)

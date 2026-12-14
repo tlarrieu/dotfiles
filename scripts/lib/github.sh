@@ -705,10 +705,10 @@ github_pr_details() {
       repository(owner: $owner, name: $name) { '"$queue"' pullRequest(number: $number) {
         commits(last: 1) { nodes { commit { '"$rollup"' } } }
         reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine startLine originalStartLine diffSide
-          comments(first: 50) { totalCount nodes { author { __typename login } body isMinimized createdAt url diffHunk state
+          comments(first: 50) { totalCount nodes { author { __typename login } viewerDidAuthor body isMinimized createdAt url diffHunk state
             pullRequestReview { id } } } } }
         allReviews: reviews(first: 100) { nodes { id author { __typename login } state body isMinimized submittedAt url } }
-        comments(first: 100) { nodes { id author { __typename login } body isMinimized createdAt url } }
+        comments(first: 100) { nodes { id author { __typename login } viewerDidAuthor body isMinimized createdAt url } }
         headRefOid body
         reviewRequests(first: 50) { nodes { asCodeOwner
           requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { slug name } } } }
@@ -757,20 +757,21 @@ github_pr_details() {
        # with the code they are on (their hunk, its last lines) and every
        # comment; the reviews they come in; the comments on the pull request
        # (as rows count them, see github_heard_jq: those muted, hidden left out;
-       # those acknowledged, see github_acknowledge: acked)
+       # those acknowledged, see github_acknowledge: acked); mine: written by me
+       # (deck lands on what waits on me, see tabOrder)
        threads: [.reviewThreads.nodes[] | select(.comments.nodes[0] | heard) | .comments.nodes[0] as $first | {
           id, path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
           start: (if .line then .startLine else .originalStartLine end), side: .diffSide,
           author: $first.author.login, body: $first.body, at: $first.createdAt, url: $first.url,
           review: $first.pullRequestReview.id,
-          draft: ($first.state == "PENDING"),
+          draft: ($first.state == "PENDING"), mine: $first.viewerDidAuthor,
           replies: (.comments.totalCount - 1 - ([.comments.nodes[1:][] | select(heard | not)] | length)),
           comments: [.comments.nodes[1:][] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt,
-            draft: (.state == "PENDING")}]} + ($first.diffHunk | hunk(40))],
+            draft: (.state == "PENDING"), mine: .viewerDidAuthor}]} + ($first.diffHunk | hunk(40))],
        discussion_reviews: [.allReviews.nodes[] | select(.state != "PENDING" and heard) | {id, author: .author.login,
           bot: (.author.__typename == "Bot"), state, body, at: .submittedAt, url, acked: (.id | IN('"$github_acked_ids"'[]))}],
        conversation: [.comments.nodes[] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body,
-          at: .createdAt, url, acked: (.id | IN('"$github_acked_ids"'[]))}],
+          at: .createdAt, url, acked: (.id | IN('"$github_acked_ids"'[])), mine: .viewerDidAuthor}],
        # Its reviewers (see reviewers in deck, details.go): those asked, when
        # last; when each team was (those asked no more too: reviewed); the
        # reviews, on its head commit or an older one
