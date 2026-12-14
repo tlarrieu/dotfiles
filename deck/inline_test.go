@@ -15,6 +15,7 @@ import (
 	"github.com/muesli/termenv"
 
 	"deck/board"
+	"deck/transcript"
 )
 
 // i on a row with an agent: its prompt inline, in its Agent tab (no
@@ -55,7 +56,7 @@ func TestPromptInline(t *testing.T) {
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ hello there") || !strings.Contains(v, "╭─ sending ─") {
 		t.Errorf("no turn pending:\n%s", v)
 	}
-	m.promptsRead("1", []string{"hello there"}, false) // (its transcript: the prompt read)
+	m.promptsRead("1", []readPrompt{{text: "hello there"}}) // (its transcript: the prompt read)
 	if v := ansi.Strip(m.View()); strings.Contains(v, "sending") {
 		t.Errorf("pending still, read:\n%s", v)
 	}
@@ -266,13 +267,17 @@ func TestWorkingGlows(t *testing.T) {
 
 // Prompts pending, gone as their transcript has them, by their text: one
 // taken mid-turn ahead of those before it, several queued as one; one
-// typed in its terminal: none of them (an image's mark: numbered anew there)
+// typed in its terminal: none of them (an image's mark: numbered anew
+// there); one the same from before they were sent (read again, whole):
+// not them, those queued still kept
 func TestPromptsRead(t *testing.T) {
 	m := newModel(nil, board.Status{}, "")
+	sent := time.Unix(1_800_000_000, 0)
 	pend := func(texts ...string) {
 		m.pending["s"] = nil
 		for _, s := range texts {
-			m.pending["s"] = append(m.pending["s"], pendingPrompt{text: s, queued: true})
+			m.sends++
+			m.pending["s"] = append(m.pending["s"], pendingPrompt{id: m.sends, text: s, at: sent, queued: true})
 		}
 	}
 	left := func() string {
@@ -282,25 +287,90 @@ func TestPromptsRead(t *testing.T) {
 		}
 		return strings.Join(out, ", ")
 	}
+	now, before := sent.Add(time.Second), sent.Add(-time.Hour)
+	read := func(texts ...string) []readPrompt {
+		var out []readPrompt
+		for _, s := range texts {
+			out = append(out, readPrompt{s, now})
+		}
+		return out
+	}
 	for _, c := range []struct {
 		name    string
 		pending []string
-		read    []string
-		anew    bool
+		read    []readPrompt
 		want    string
 	}{
-		{"in order", []string{"a", "b"}, []string{"a"}, false, "b"},
-		{"out of order", []string{"a", "b"}, []string{"b"}, false, "a"},
-		{"typed in its terminal", []string{"a", "b"}, []string{"c"}, false, "a, b"},
-		{"queued as one", []string{"a one", "b two", "c"}, []string{"a one\nb two"}, false, "c"},
-		{"an image", []string{"see [Image #1]  here"}, []string{"see [Image #3] here"}, false, ""},
-		{"the same twice", []string{"ok", "ok"}, []string{"ok"}, false, "ok"},
-		{"read anew", []string{"a", "b"}, nil, true, ""},
+		{"in order", []string{"a", "b"}, read("a"), "b"},
+		{"out of order", []string{"a", "b"}, read("b"), "a"},
+		{"typed in its terminal", []string{"a", "b"}, read("c"), "a, b"},
+		{"typed in its terminal, one's words in it", []string{"yes", "b"}, read("yes, and also this"), "yes, b"},
+		{"queued as one", []string{"a one", "b two", "c"}, read("a one\nb two"), "c"},
+		{"an image", []string{"see [Image #1]  here"}, read("see [Image #3] here"), ""},
+		{"the same twice", []string{"ok", "ok"}, read("ok"), "ok"},
+		{"read again, whole", []string{"ok", "b"}, []readPrompt{{"ok", before}, {"b", before}, {"ok", now}}, "b"},
+		{"no time said", []string{"a"}, []readPrompt{{text: "a"}}, ""},
 	} {
 		pend(c.pending...)
-		m.promptsRead("s", c.read, c.anew)
+		m.promptsRead("s", c.read)
 		if got := left(); got != c.want {
 			t.Errorf("%s: left %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+// A send failing: its own pending turn gone (another sent meanwhile kept),
+// it back as a draft, before a draft kept since (that one's images
+// numbered after its), into the prompt open
+func TestPromptSendFails(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	pick(t, m, "api")
+	m.pending["1"] = []pendingPrompt{{id: 1, text: "first"}, {id: 2, text: "second"}}
+	m.drafts["1"] = promptDraft{"since [Image #1]", []string{"/b.png"}}
+	m.gotPromptSent(promptSentMsg{session: "1", id: 1, draft: promptDraft{"first [Image #1]", []string{"/a.png"}}, err: errors.New("no terminal")})
+	if len(m.pending["1"]) != 1 || m.pending["1"][0].text != "second" {
+		t.Errorf("pending: %+v", m.pending["1"])
+	}
+	if d := m.drafts["1"]; d.Text != "first [Image #1]\n\nsince [Image #2]" || strings.Join(d.Images, " ") != "/a.png /b.png" {
+		t.Errorf("draft: %+v", d)
+	}
+	press(m, "i")
+	typed(m, " more")
+	m.gotPromptSent(promptSentMsg{session: "1", id: 2, draft: promptDraft{"second", nil}, err: errors.New("no terminal")})
+	if v := m.ask.input.Value(); !strings.HasPrefix(v, "second\n\nfirst [Image #1]") || !strings.HasSuffix(v, " more") ||
+		len(m.pending["1"]) != 0 {
+		t.Errorf("open: %q, pending %+v", v, m.pending["1"])
+	}
+}
+
+// The prompt inline open, its row gone: closed, what's typed a draft
+func TestPromptRowGone(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	pick(t, m, "api")
+	key := m.selected().Key
+	press(m, "i")
+	typed(m, "half")
+	var rows []*board.Row
+	for _, r := range m.rows {
+		if r.Key != key && r.Parent == nil {
+			rows = append(rows, r)
+		}
+	}
+	m.setRows(rows, m.status, false)
+	if m.ask != nil || m.drafts["1"].Text != "half" {
+		t.Errorf("still open (%v), draft %+v", m.ask != nil, m.drafts["1"])
+	}
+}
+
+// A transcript of a single turn: rendered once, not every frame
+func TestOneTurnCached(t *testing.T) {
+	m, _ := demoModel(t)
+	m.logs["s"] = &agentLog{entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "hi"}}}
+	first := m.agentTab("s", false, 60)
+	m.logs["s"].entries = append(m.logs["s"].entries, transcript.Entry{Kind: transcript.Text, Text: "not read anew"})
+	if got := m.agentTab("s", false, 60); strings.Contains(ansi.Strip(strings.Join(got, "\n")), "not read anew") || len(got) != len(first) {
+		t.Error("rendered again")
 	}
 }

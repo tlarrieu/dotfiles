@@ -9,7 +9,7 @@ import (
 // The detail pane's tabs, in the order the task at hand wants them: a row
 // lands on its first (moved to: whatever was looked at before, see
 // landTab), ctrl+n walks them. The tab chosen holds on that row, its
-// pills reordering under it as it changes, until another row's chosen
+// pills reordering under it as it changes, until the cursor leaves it
 
 // tabOrder: r's tabs, in order. Its Agent tab first (when it has something
 // to show), then:

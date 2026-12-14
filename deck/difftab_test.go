@@ -343,3 +343,22 @@ func TestDiffTabTicketWork(t *testing.T) {
 		t.Error("a diff with nothing checked out")
 	}
 }
+
+// Its work's Code tab chosen before its diff's fetched (deck --detail
+// code): where it lands meanwhile, then its Code tab once there
+func TestDiffTabChosenEarly(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["work_diff"] = sampleDiff
+	pick(t, m, "web")
+	r := m.selected()
+	r.Number, r.Repo, r.Ticket = 0, "", &board.Ticket{ID: "X-1", Title: r.Title}
+	r.Session, r.Dir = "1", t.TempDir()
+	m.tab, m.tabRow = tabDiff, r.Key
+	if m.shownTab() != m.landTab(r) || m.tab != tabDiff {
+		t.Fatalf("before its diff: tab %d (chosen %d)", m.shownTab(), m.tab)
+	}
+	drain(m, m.fetchDetails())
+	if m.shownTab() != tabDiff {
+		t.Errorf("its diff fetched: tab %d", m.shownTab())
+	}
+}

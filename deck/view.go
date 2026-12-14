@@ -886,7 +886,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// (by level, not stage), someone else's work (to review) faded too, mine
 	// lit: told apart
 	fade := r.Faded || r.Blink && m.now.Unix()%2 == 1 || m.mode == nextMode && sectionOf(r.Group) == board.Review ||
-		m.held != nil && m.held.stray && r.Key == m.held.key // (held where it no longer belongs, see hold)
+		m.held != nil && m.held.stray && m.underHeld(r) // (held where it no longer belongs, the rows under it too: see keepHeld)
 	paint := func(s lipgloss.Style, t string) string {
 		if fade {
 			s = s.Faint(true)
@@ -1069,17 +1069,14 @@ type section struct{ key, glyph, name string }
 // sectionKey: the section r shows in: its stage's (see sectionOf), in the
 // projects' view its space's (see board.Space)
 func (m *model) sectionKey(r *board.Row) string {
+	if m.underHeld(r) { // (in the section it was in, see keepHeld)
+		return m.held.sec
+	}
 	switch m.mode {
 	case projectsMode:
 		return r.Space
 	case nextMode:
-		if m.held != nil && r.Key == m.held.key { // (in the section it was in, see keepHeld)
-			return m.held.sec
-		}
 		return levelFaces[r.Level].word
-	}
-	if m.held != nil && r.Key == m.held.key {
-		return m.held.sec
 	}
 	return groupNames[sectionOf(r.Group)]
 }

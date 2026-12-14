@@ -108,7 +108,8 @@ func TestTabOrder(t *testing.T) {
 	is := &board.Row{Key: "sentry:1", Issue: &board.Issue{ID: "1"}}
 	check("an issue", is, []int{C}, C)
 
-	// Local work: its Agent tab always, its Code once something's in it
+	// Local work: its Agent tab with an agent on it, its Code once
+	// something's in it
 	dir := t.TempDir()
 	work := &board.Row{Key: "work:" + dir, Dir: dir, Session: "1", Agent: "running"}
 	check("local work", work, []int{A}, A)

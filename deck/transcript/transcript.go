@@ -9,8 +9,10 @@ import (
 	"io"
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 type Kind int
@@ -27,8 +29,9 @@ type Entry struct {
 	Kind  Kind
 	Name  string // the tool's
 	Text  string
-	Lines int  // a result's, in all
-	Error bool // a result's
+	Lines int       // a result's, in all
+	Error bool      // a result's
+	At    time.Time // a prompt's: when Claude Code took it (zero: not said)
 }
 
 // Tail: how much of a transcript's end Read reads (they grow to many MB)
@@ -76,10 +79,11 @@ type block struct {
 }
 
 type line struct {
-	Type             string `json:"type"`
-	IsMeta           bool   `json:"isMeta"`
-	IsSidechain      bool   `json:"isSidechain"`
-	IsCompactSummary bool   `json:"isCompactSummary"`
+	Type             string    `json:"type"`
+	IsMeta           bool      `json:"isMeta"`
+	IsSidechain      bool      `json:"isSidechain"`
+	IsCompactSummary bool      `json:"isCompactSummary"`
+	Timestamp        time.Time `json:"timestamp"`
 	Message          struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
@@ -103,7 +107,7 @@ func Parse(data []byte) []Entry {
 		}
 		if a := l.Attachment; l.Type == "attachment" && a.Type == "queued_command" && a.CommandMode == "prompt" {
 			if p, ok := queued(a.Prompt); ok {
-				out = append(out, Entry{Kind: Prompt, Text: p})
+				out = append(out, Entry{Kind: Prompt, Text: p, At: l.Timestamp})
 			}
 			continue
 		}
@@ -117,7 +121,7 @@ func Parse(data []byte) []Entry {
 		var s string
 		if json.Unmarshal(l.Message.Content, &s) == nil {
 			if p, ok := prompt(s); ok {
-				out = append(out, Entry{Kind: Prompt, Text: p})
+				out = append(out, Entry{Kind: Prompt, Text: p, At: l.Timestamp})
 			}
 			continue
 		}
@@ -129,7 +133,7 @@ func Parse(data []byte) []Entry {
 			switch {
 			case b.Type == "text" && l.Type == "user":
 				if p, ok := prompt(b.Text); ok {
-					out = append(out, Entry{Kind: Prompt, Text: p})
+					out = append(out, Entry{Kind: Prompt, Text: p, At: l.Timestamp})
 				}
 			case b.Type == "text" && strings.TrimSpace(b.Text) != "":
 				out = append(out, Entry{Kind: Text, Text: strings.TrimSpace(b.Text)})
@@ -145,18 +149,30 @@ func Parse(data []byte) []Entry {
 }
 
 // prompt: what I typed, out of a user message; slash commands by their
-// name; what the harness adds (reminders, commands' output) skipped
+// name, shell ones (!) by theirs; a paste out of its tags; what the
+// harness adds (reminders, notifications, commands' output) skipped. One
+// of mine opening with < (<esc>, some markup): a prompt still
 func prompt(s string) (string, bool) {
-	s = strings.TrimSpace(s)
+	s = strings.TrimSpace(pasted.ReplaceAllString(s, ""))
 	if name, ok := between(s, "<command-name>", "</command-name>"); ok {
 		args, _ := between(s, "<command-args>", "</command-args>")
 		return strings.TrimSpace(name + " " + args), true
 	}
-	if s == "" || strings.HasPrefix(s, "<") || strings.HasPrefix(s, "[Request interrupted") {
+	if cmd, ok := between(s, "<bash-input>", "</bash-input>"); ok && strings.HasPrefix(s, "<bash-input>") {
+		return "! " + cmd, true
+	}
+	if s == "" || strings.HasPrefix(s, "[Request interrupted") || slices.ContainsFunc(harness, func(t string) bool { return strings.HasPrefix(s, t) }) {
 		return "", false
 	}
 	return s, true
 }
+
+// pasted: a paste's tags, around it in what I typed
+var pasted = regexp.MustCompile(`</?pasted_content[^>]*>`)
+
+// harness: how what Claude Code adds to user messages opens
+var harness = []string{"<system-reminder", "<task-notification", "<agent-message", "<local-command-", "<command-message",
+	"<command-stdout", "<command-stderr", "<bash-stdout", "<bash-stderr", "<user-prompt-submit-hook"}
 
 // queued: a prompt taken in mid-turn: its text (images with it: its
 // blocks', joined)

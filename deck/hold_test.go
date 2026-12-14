@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
 )
@@ -106,5 +107,34 @@ func TestHeldLine(t *testing.T) {
 	m.setRows(heldRows(40, blocked)[5:], board.Status{}, false)
 	if got := line(); got != at {
 		t.Errorf("row30 on line %d, was on %d", got, at)
+	}
+}
+
+// The stages' view: a row moving to another stage held in its own, the
+// rows under it with it (its checkout, there with it), faded too
+func TestHeldWithChildren(t *testing.T) {
+	rows := func(g board.Group) []*board.Row {
+		rs := heldRows(3, blocked)
+		rs[1].Group = g
+		kid := &board.Row{Key: "kid", Group: g, Title: "its checkout", Child: true, Parent: rs[1]}
+		return append(rs[:2], append([]*board.Row{kid}, rs[2:]...)...)
+	}
+	m := newModel(rows(board.Mine), board.Status{}, "")
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m.move(1)
+	m.setRows(rows(board.Shipping), board.Status{}, false)
+	if got := strings.Join(keys(m), " "); got != "k0 k1 kid k2" {
+		t.Fatalf("listed %s", got)
+	}
+	kid := m.visible[2]
+	if m.sectionKey(kid) != groupNames[board.Mine] || !m.underHeld(kid) {
+		t.Errorf("its checkout in %q", m.sectionKey(kid))
+	}
+	if v := ansi.Strip(m.View()); strings.Index(v, "its checkout") < strings.Index(v, "row1") || strings.Contains(v, "Deploy") {
+		t.Errorf("not under it, in its stage:\n%s", v)
+	}
+	m.move(3)
+	if m.sectionKey(m.rows[1]) != groupNames[board.Shipping] || m.underHeld(kid) {
+		t.Error("moved off: still held")
 	}
 }

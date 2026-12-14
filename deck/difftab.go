@@ -81,7 +81,7 @@ func workDiff(r *board.Row) bool { return strings.HasPrefix(diffKey(r), "work:")
 
 // codeShown: whether r's work has its Code tab: fetched, something to show
 // (files changed, or why it failed); not yet fetched, or nothing changed:
-// none (a pull request's: see noPR)
+// none (a pull request's Code tab: always there, see tabOrder)
 func (m *model) codeShown(r *board.Row) bool {
 	d := m.diffs[diffKey(r)]
 	return workDiff(r) && d != nil && (d.err != "" || len(d.files)+d.left > 0)

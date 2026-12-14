@@ -144,8 +144,8 @@ func TestFetchDetails(t *testing.T) {
 	pick(t, m, "#4133")
 	m.selected().Session, m.selected().Agent = "1", "done" // its Agent tab shown, landed on
 	m.selected().SetLevel(board.Done)
-	press(m, "tab") // the Agent tab: nothing fetched
-	if strings.Contains(strings.Join(s.called, "|"), "github_pr_details") {
+	drain(m, m.fetchDetails()) // (landed on its Agent tab: nothing fetched)
+	if m.shownTab() != tabAgent || strings.Contains(strings.Join(s.called, "|"), "github_pr_details") {
 		t.Fatal("fetched for the Agent tab")
 	}
 	press(m, "ctrl+n") // Checks
@@ -195,7 +195,6 @@ func TestDemoDetails(t *testing.T) {
 			t.Errorf("%s: no demo details", r.Label())
 		}
 	}
-	press(m, "tab")
 	for range m.visible {
 		for _, tab := range []int{tabChecks, tabDiscussion, tabDescription} { // (the diff: none in the demo)
 			showTab(m, tab)
@@ -214,8 +213,8 @@ func TestChildDetails(t *testing.T) {
 	s.replies["github_pr_details"] = prDetails
 	delete(m.details, "pr:acme/api#4127")
 	pick(t, m, "api-4")
-	press(m, "tab") // Checks: no Agent tab (no session of its own)
-	if s.last(s.called) != "github_pr_details acme/api 4127" {
+	drain(m, m.fetchDetails()) // (landed on its Checks: no Agent tab, no session of its own)
+	if m.shownTab() != tabChecks || s.last(s.called) != "github_pr_details acme/api 4127" {
 		t.Fatalf("called %q", s.called)
 	}
 	if v := m.View(); !strings.Contains(v, "rspec") || strings.Contains(v, "fetching it from GitHub") {

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const sample = `{"type":"permission-mode","mode":"default"}
@@ -12,12 +13,18 @@ const sample = `{"type":"permission-mode","mode":"default"}
 {"type":"user","isMeta":true,"message":{"content":[{"type":"text","text":"[Image: source: /tmp/x.png]"}]}}
 {"type":"user","message":{"content":"<command-name>/fix</command-name>\n<command-args>acme/api#1</command-args>"}}
 {"type":"user","message":{"content":"<system-reminder>noise</system-reminder>"}}
+{"type":"user","message":{"content":"<task-notification>done</task-notification>"}}
+{"type":"user","message":{"content":"<local-command-stdout>out</local-command-stdout>"}}
+{"type":"user","message":{"content":"<esc> drops my input"}}
+{"type":"user","message":{"content":"\n\n<pasted_content id=\"e6\">\nYou work on #1\n</pasted_content id=\"e6\">\n"}}
+{"type":"user","message":{"content":"<bash-input>git status</bash-input>"}}
+{"type":"user","message":{"content":"<bash-stdout>clean</bash-stdout><bash-stderr></bash-stderr>"}}
 {"type":"assistant","message":{"content":[{"type":"thinking","thinking":"hmm"},{"type":"text","text":"Looking."}]}}
 {"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"rspec\nmore","description":"Run it"}}]}}
 {"type":"user","message":{"content":[{"type":"tool_result","content":"1 failure\nline 2","is_error":true}]}}
 {"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text","text":"read ok"}]}]}}
 {"type":"queue-operation","operation":"enqueue","content":"and this too"}
-{"type":"attachment","attachment":{"type":"queued_command","prompt":"and this too","commandMode":"prompt"}}
+{"type":"attachment","timestamp":"2026-12-14T14:52:32.580Z","attachment":{"type":"queued_command","prompt":"and this too","commandMode":"prompt"}}
 {"type":"attachment","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"with an image"},{"type":"image"}],"commandMode":"prompt"}}
 {"type":"attachment","attachment":{"type":"queued_command","prompt":"ls","commandMode":"bash"}}
 {"type":"attachment","attachment":{"type":"skill_listing","prompt":"x"}}
@@ -31,11 +38,14 @@ func TestParse(t *testing.T) {
 	want := []Entry{
 		{Kind: Prompt, Text: "Fix the flaky spec"},
 		{Kind: Prompt, Text: "/fix acme/api#1"},
+		{Kind: Prompt, Text: "<esc> drops my input"}, // (mine, opening with <)
+		{Kind: Prompt, Text: "You work on #1"},       // (a paste, out of its tags)
+		{Kind: Prompt, Text: "! git status"},
 		{Kind: Text, Text: "Looking."},
 		{Kind: Tool, Name: "Bash", Text: "rspec …"},
 		{Kind: Result, Text: "1 failure\nline 2", Lines: 2, Error: true},
 		{Kind: Result, Text: "read ok", Lines: 1},
-		{Kind: Prompt, Text: "and this too"}, // (taken in mid-turn)
+		{Kind: Prompt, Text: "and this too", At: time.Date(2026, 12, 14, 14, 52, 32, 580_000_000, time.UTC)}, // (taken in mid-turn)
 		{Kind: Prompt, Text: "with an image"},
 		{Kind: Compacted},
 	}

@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -32,14 +34,29 @@ type promptDraft struct {
 // yet: to an agent at work, queued (its terminal holds it for after its
 // turn)
 type pendingPrompt struct {
+	id     int // (its send's, see promptSentMsg)
 	text   string
+	at     time.Time // sent (see promptsRead)
 	queued bool
 }
+
+// readPrompt: a prompt the transcript has, when Claude Code took it (zero:
+// not said)
+type readPrompt struct {
+	text string
+	at   time.Time
+}
+
+// sendSlack: how long before a prompt pending was sent one the same,
+// read, may be it still (Claude Code's time for it: when typed, the paste
+// begun, maybe)
+const sendSlack = 30 * time.Second
 
 // promptSentMsg: a prompt inline sent to session's agent (err: not, its
 // draft back), from its row (key: held meanwhile, see workOn)
 type promptSentMsg struct {
 	session, key string
+	id           int // its pending turn's (see pendingPrompt)
 	draft        promptDraft
 	err          error
 }
@@ -68,11 +85,13 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 	m.note = ""        // (its keys in the bottom bar, no note over them)
 	a.live = func(pieces []piece) tea.Cmd {
 		draft := promptDraft{a.input.Value(), a.images}
-		m.pending[session] = append(m.pending[session], pendingPrompt{text: strings.TrimSpace(draft.Text), queued: queued})
+		m.sends++
+		id := m.sends
+		m.pending[session] = append(m.pending[session], pendingPrompt{id: id, text: strings.TrimSpace(draft.Text), at: time.Now(), queued: queued})
 		m.dropDraft(session)
 		key := syncKey(r)
 		return m.workOn(r, func() tea.Msg {
-			return promptSentMsg{session: session, key: key, draft: draft, err: m.sendPieces(session, pieces)}
+			return promptSentMsg{session: session, key: key, id: id, draft: draft, err: m.sendPieces(session, pieces)}
 		})
 	}
 	return cmd
@@ -99,34 +118,62 @@ func (m *model) gotPromptSent(msg promptSentMsg) {
 		m.say("Sent to the agent")
 		return
 	}
-	// Not sent: its turn pending gone, the prompt kept as a draft
-	if p := m.pending[msg.session]; len(p) > 0 {
-		m.pending[msg.session] = p[:len(p)-1]
+	// Not sent: its turn pending gone (its own: another may be on its way
+	// meanwhile), the prompt kept as a draft (one kept since: after it)
+	m.pending[msg.session] = slices.DeleteFunc(m.pending[msg.session], func(p pendingPrompt) bool { return p.id == msg.id })
+	d := msg.draft
+	if a := m.inlineOn(m.selected()); a != nil && a.session == msg.session { // (open: in it, what's typed so far after)
+		d = joinDrafts(d, promptDraft{a.input.Value(), a.images})
+		a.input.SetValue(d.Text)
+		a.images = d.Images
+	} else if since, ok := m.drafts[msg.session]; ok {
+		d = joinDrafts(d, since)
 	}
-	m.keepDraft(msg.session, msg.draft)
+	m.keepDraft(msg.session, d)
 	m.warn("Not sent to the agent: its terminal can't be reached (kept as a draft, i to send it again)")
 }
 
-// promptsRead: prompts more read from session's transcript (their texts):
-// each, the one pending it is, gone, in whatever order they went (one
-// taken mid-turn, before those before it). One typed in its terminal: none
-// of those; several sent as one (queued together): each in it. All read
-// anew: all gone
-func (m *model) promptsRead(session string, read []string, anew bool) {
-	p := m.pending[session]
-	if anew {
-		p = nil
+// joinDrafts: a's then b's, a blank line between; b's images numbered
+// after a's
+func joinDrafts(a, b promptDraft) promptDraft {
+	if strings.TrimSpace(b.Text) == "" {
+		return a
 	}
-	for _, text := range read {
-		text = samePrompt(text)
-		if i := slices.IndexFunc(p, func(q pendingPrompt) bool { return samePrompt(q.text) == text }); i >= 0 {
+	n := len(a.Images)
+	text := imageRef.ReplaceAllStringFunc(b.Text, func(ref string) string {
+		var i int
+		fmt.Sscanf(ref, "[Image #%d]", &i)
+		return fmt.Sprintf("[Image #%d]", i+n)
+	})
+	return promptDraft{strings.TrimRight(a.Text, "\n") + "\n\n" + text, append(slices.Clip(a.Images), b.Images...)}
+}
+
+// promptsRead: prompts more read from session's transcript: each, the
+// one pending it is (its text, taken since it was sent: an older one the
+// same, read again, isn't), gone, in whatever order they went (one taken
+// mid-turn, before those before it). One typed in its terminal: none of
+// those; several sent as one (queued together): each of those it's made of
+func (m *model) promptsRead(session string, read []readPrompt) {
+	p := m.pending[session]
+	for _, r := range read {
+		text := samePrompt(r.text)
+		since := func(q pendingPrompt) bool { return r.at.IsZero() || q.at.IsZero() || r.at.After(q.at.Add(-sendSlack)) }
+		if i := slices.IndexFunc(p, func(q pendingPrompt) bool { return samePrompt(q.text) == text && since(q) }); i >= 0 {
 			p = slices.Delete(p, i, i+1)
 			continue
 		}
-		p = slices.DeleteFunc(p, func(q pendingPrompt) bool {
-			s := samePrompt(q.text)
-			return s != "" && strings.Contains(text, s)
-		})
+		// Several queued together, sent as one: those in it, if all of it
+		// (one typed in its terminal, holding one's words: none)
+		var in []string
+		var ids []int
+		for _, q := range p {
+			if s := samePrompt(q.text); s != "" && strings.Contains(text, s) && since(q) {
+				in, ids = append(in, s), append(ids, q.id)
+			}
+		}
+		if len(in) > 1 && strings.Join(in, " ") == text {
+			p = slices.DeleteFunc(p, func(q pendingPrompt) bool { return slices.Contains(ids, q.id) })
+		}
 	}
 	m.pending[session] = p
 }

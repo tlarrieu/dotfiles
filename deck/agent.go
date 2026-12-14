@@ -35,7 +35,7 @@ type agentLog struct {
 	// its cards but the last; the last's lines, its card (drawn glowing
 	// while its agent's at work, see agentTab)
 	lines, last, lastCard []string
-	width                 int
+	width                 int // (0: not rendered yet)
 }
 
 type transcriptMsg struct {
@@ -45,7 +45,8 @@ type transcriptMsg struct {
 	path     string
 	end      int64
 	entries  []transcript.Entry
-	appended bool // entries: those after the ones kept (else all of them)
+	appended bool         // entries: those after the ones kept (else all of them)
+	prompts  []readPrompt // the prompts in all of what was read (entries: its last keepEntries)
 	err      string
 	request  *agentRequest // what it asks of me, pending (see answer.go)
 }
@@ -117,6 +118,7 @@ func (m *model) pollTranscript() tea.Cmd {
 			msg.err = err.Error()
 			return msg
 		}
+		msg.prompts = promptTexts(entries) // (before its last ones alone: a prompt pending in those before too)
 		if len(entries) > keepEntries {
 			entries = entries[len(entries)-keepEntries:]
 		}
@@ -150,7 +152,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	}
 	log.err = msg.err
 	if msg.err == "" {
-		m.promptsRead(msg.session, promptTexts(msg.entries), !msg.appended) // (its prompts pending: in it now)
+		m.promptsRead(msg.session, msg.prompts) // (its prompts pending: in it now)
 		entries := msg.entries
 		if msg.appended { // (those kept, then what came since: the last keepEntries)
 			entries = append(slices.Clip(log.entries), entries...)
@@ -158,7 +160,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		}
 		log.size, log.mod, log.path, log.end, log.entries = msg.size, msg.mod, msg.path, msg.end, entries
 	}
-	log.lines = nil
+	log.width = 0 // (rendered anew)
 	return next
 }
 
@@ -191,7 +193,7 @@ func (m *model) agentTab(session string, running bool, width int) []string {
 	case len(log.entries) == 0:
 		return underCard([]string{dim.Render("Nothing said yet")}, width)
 	}
-	if log.lines == nil || log.width != width {
+	if log.width != width {
 		log.lines, log.last, log.lastCard = renderTurns(log.entries, width)
 		log.width = width
 	}
@@ -410,12 +412,12 @@ func toolsSummary(run []transcript.Entry) (line string, failed int) {
 	return strings.ToUpper(line[:1]) + line[1:], failed
 }
 
-// promptTexts: the texts of entries' prompts of mine
-func promptTexts(entries []transcript.Entry) []string {
-	var out []string
+// promptTexts: entries' prompts of mine
+func promptTexts(entries []transcript.Entry) []readPrompt {
+	var out []readPrompt
 	for _, e := range entries {
 		if e.Kind == transcript.Prompt {
-			out = append(out, e.Text)
+			out = append(out, readPrompt{e.Text, e.At})
 		}
 	}
 	return out

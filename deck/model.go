@@ -25,7 +25,7 @@ const (
 	tabChecks
 	tabDiscussion
 	tabDescription // a pull request's alone
-	tabDiff        // a pull request's, local work's (see difftab.go)
+	tabDiff        // a pull request's, the work checked out (local, a ticket's, an issue's: see difftab.go)
 	tabCount
 )
 
@@ -108,6 +108,7 @@ type model struct {
 	drafts    map[string]promptDraft
 	draftsDir string
 	pending   map[string][]pendingPrompt
+	sends     int // prompts sent so far (each pending one's id)
 	// What agents ask (see answer.go): pending, by session; the card I'm
 	// in; the requests I answered, not yet gone (by session, their id)
 	requests map[string]*agentRequest
@@ -445,6 +446,15 @@ func (m *model) list(hold bool) {
 	if r := m.selected(); r == nil || r.Key != keep { // (another row's details: from their top, as move)
 		m.scroll = 0
 	}
+	// Its row gone (no longer listed at all): the prompt inline closed
+	// (kept as a draft), the request's card left
+	r := m.selected()
+	if a := m.ask; a != nil && a.pane && m.inlineOn(r) == nil {
+		m.closeInline()
+	}
+	if m.answer != nil && (r == nil || r.Session != m.answer.session) {
+		m.leaveAnswer()
+	}
 }
 
 // sameIn: the row of view v standing for r ("": none), as space and $ switch to
@@ -576,9 +586,16 @@ func (m *model) keepHeld(key string, at int, sec string) {
 		m.held = &heldRow{key: key, sec: sec}
 		return
 	}
-	if j >= 0 {
-		m.visible = slices.Delete(m.visible, j, j+1)
-	}
+	// It, and the rows under it (its checkouts, its tickets: with it, see
+	// underHeld), out of where they'd be
+	var under []*board.Row
+	m.visible = slices.DeleteFunc(m.visible, func(v *board.Row) bool {
+		if m.below(v, key) {
+			under = append(under, v)
+			return true
+		}
+		return v.Key == key
+	})
 	// Among its section's rows (the visible grouped, see list), as near
 	// its place as they allow
 	order := map[string]int{}
@@ -594,8 +611,28 @@ func (m *model) keepHeld(key string, at int, sec string) {
 			hi = k
 		}
 	}
-	m.visible = slices.Insert(m.visible, max(min(at, hi), lo), r)
+	m.visible = slices.Insert(m.visible, max(min(at, hi), lo), append([]*board.Row{r}, under...)...)
 	m.held = &heldRow{key: key, sec: sec, stray: true}
+}
+
+// below: whether r is listed under the row of that key (the views of rows
+// on their own: none is)
+func (m *model) below(r *board.Row, key string) bool {
+	if m.flat() {
+		return false
+	}
+	for p := r.Parent; p != nil; p = p.Parent {
+		if p.Key == key {
+			return true
+		}
+	}
+	return false
+}
+
+// underHeld: whether r is the row held's, or under it (in its section
+// with it, see keepHeld)
+func (m *model) underHeld(r *board.Row) bool {
+	return m.held != nil && (r.Key == m.held.key || m.below(r, m.held.key))
 }
 
 // detailDown, detailUp: the details scrolled a line (the Agent tab sits at
@@ -797,7 +834,7 @@ func (m *model) click(msg tea.MouseMsg) bool {
 	if msg.Button != tea.MouseButtonLeft || msg.Y == 1 {
 		return false
 	}
-	if msg.Y == 0 && msg.X >= m.todoSpot[0] && msg.X < m.todoSpot[1] { // "n need you": the next of those
+	if msg.Y == 0 && msg.X >= m.todoSpot[0] && msg.X < m.todoSpot[1] && !m.full() { // "n need you": the next of those (full screen: no jump, as its key)
 		m.nextNeedsMe(1)
 		return true
 	}
@@ -901,11 +938,16 @@ func (m *model) agentTabShown(r *board.Row) bool {
 
 // shownTab: the tab shown: the one chosen on the row selected, while it
 // has it; else where the row lands (see landTab), as chosen: held as it
-// changes (-1: no tab at all)
+// changes (-1: no tab at all). Its work's Code tab chosen, its diff not
+// fetched yet (deck --detail code): where it lands meanwhile, the choice
+// kept for once it's there
 func (m *model) shownTab() int {
 	r := m.selected()
 	if r == nil {
 		return m.tab
+	}
+	if m.tabRow == r.Key && m.tab == tabDiff && workDiff(r) && m.diffs[diffKey(r)] == nil {
+		return m.landTab(r)
 	}
 	if m.tabRow != r.Key || !slices.Contains(m.tabOrder(r), m.tab) {
 		m.tab, m.tabRow = m.landTab(r), r.Key
@@ -988,7 +1030,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case palette: // the color scheme switched
 		msg.apply()
 		for _, log := range m.logs { // rendered in the old one
-			log.lines = nil
+			log.width = 0
 		}
 		forgetRenders()
 		forgetCode()
