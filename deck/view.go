@@ -106,7 +106,7 @@ func (m *model) View() string {
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, help)
 	case m.confirm != nil:
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewConfirm(m.width))
-	case m.ask != nil:
+	case m.ask != nil && !m.ask.pane: // (inline: in the Agent tab, see paneBody)
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewAsk(m.width, m.listHeight()))
 	case m.picker != nil:
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewPicker(m.width))
@@ -266,7 +266,11 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 	if m.eggFor(r) == eggFailed {
 		return unspawnedTab(m.unspawnedWhy(r), width)
 	}
-	return m.agentTab(r.Session, r.Agent, width)
+	lines := m.agentTab(r.Session, r.Agent, width)
+	if tail := m.promptTail(r.Session, m.inlineOn(r) != nil, width); len(tail) > 0 { // (its prompts pending, its draft)
+		lines = append(lines[:len(lines):len(lines)], tail...)
+	}
+	return lines
 }
 
 // paneBody: a detail pane: its tabs; then what's shown (see paneHead),
@@ -293,7 +297,13 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	if len(head) > 0 { // (right under the tabs, no blank line)
 		top = append(append(top[:min(len(top), 1)], head...), "") // (its bottom, see below)
 	}
-	room := max(height-len(top), 0)
+	// The Agent tab's prompt inline (see inline.go): its card under the
+	// transcript, its skills over the transcript right above it
+	var foot, pop []string
+	if a := m.inlineOn(m.selected()); a != nil && agent {
+		foot, pop = m.promptCard(a, width), m.promptPop(a, width)
+	}
+	room := max(height-len(top)-len(foot), 0)
 	m.scroll = min(m.scroll, max(len(content)-room, 0))
 	start, end := m.scroll, min(m.scroll+room, len(content))
 	if agent {
@@ -318,6 +328,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	if len(head) > 0 && strings.Contains(ansi.Strip(head[0]), "┬") { // (its glyph's rule, down to its bottom)
 		top[len(top)-1] = joint(top[len(top)-1], headSplit, "┴")
 	}
+	content = append(overPop(content, pop, room), foot...)
 	clip := lipgloss.NewStyle().MaxWidth(width)
 	lines := append([]string{}, top...)
 	for _, l := range content {
@@ -495,10 +506,14 @@ func (m *model) viewBottom() string {
 	// Else (no filter, no note): the selected row's keys (see rowKeys),
 	// but under the help, a dialog
 	// A chord begun (g, z, y): the keys that end it, in their stead
-	if left == "" && note == "" && !m.help && m.confirm == nil && m.ask == nil && m.picker == nil {
+	inline := m.ask != nil && m.ask.pane // (its keys, in the row's stead)
+	if left == "" && note == "" && !m.help && m.confirm == nil && (m.ask == nil || inline) && m.picker == nil {
 		keys := m.rowKeys()
 		if m.chord != "" {
 			keys = chordKeys[m.chord]
+		}
+		if inline {
+			keys = m.ask.inlineKeys()
 		}
 		if hints := keyHints(keys, m.width-w(right)-3); hints != "" {
 			left = " " + hints
@@ -731,7 +746,7 @@ type colsKept struct {
 func (m *model) measure() columns {
 	var c columns
 	for _, r := range m.visible {
-		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r), m.unseen(r))))
+		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r), m.unseen(r), m.drafted(r))))
 		switch {
 		case r.Number != 0 || r.Issue != nil || r.Ticket != nil:
 			c.lead = max(c.lead, statusW)
@@ -752,7 +767,7 @@ const statusW = 5
 
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
 // over two cells, each in its own style
-func indicators(r *board.Row, fade bool, e egg, unseen bool) string {
+func indicators(r *board.Row, fade bool, e egg, unseen, drafted bool) string {
 	paint := func(s lipgloss.Style, t string) string {
 		if fade {
 			s = s.Faint(true)
@@ -768,6 +783,9 @@ func indicators(r *board.Row, fade bool, e egg, unseen bool) string {
 	}
 	if r.Drafts > 0 { // (mine to submit: lit)
 		out = append(out, paint(accent, fmt.Sprintf("%s %d", gDraftComment, r.Drafts)))
+	}
+	if drafted { // its agent's prompt, kept (see inline.go)
+		out = append(out, paint(accent, gDraftComment))
 	}
 	if r.Comments > 0 {
 		out = append(out, paint(dim, fmt.Sprintf("%s %d", gComment, r.Comments)))
@@ -926,7 +944,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if m.mode == nextMode { // how long it has waited, at its level
 		since = board.Span(m.now.Sub(m.levelAt(r)), false, false)
 	}
-	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r)), c.ind) + " " + padLeft(paint(dim, since), c.time)
+	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r)), c.ind) + " " + padLeft(paint(dim, since), c.time)
 	titleW := max(width-w(left)-w(right)-1, 8)
 	// In its agent's color, as its face (an idle one's, dimmed: no color);
 	// red, as its egg, for one not started

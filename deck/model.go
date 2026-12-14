@@ -94,6 +94,12 @@ type model struct {
 	// (see spaces.go); kept in listsDir too ("": not kept, as in tests)
 	lists    map[string]teamList
 	listsDir string
+	// The agents' prompts inline: kept (esc'd), by session, in draftsDir
+	// too ("": not kept, as in tests); sent, not yet in their transcript
+	// (see inline.go)
+	drafts    map[string]promptDraft
+	draftsDir string
+	pending   map[string][]pendingPrompt
 	// Where the comments acknowledged are kept (see ack.go; "": nowhere,
 	// as in tests)
 	ackedFile string
@@ -218,6 +224,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 			spinner.WithStyle(blue)),
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
+		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
 		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, seen: map[string]seenMark{},
 		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess, reviewable: gitReviewable,
@@ -558,7 +565,8 @@ type wheelRestMsg int
 // while a dialog or the help is up). Whether it did
 func (m *model) wheel(msg tea.MouseMsg) bool {
 	listW, detailW := m.panes()
-	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
+	inline := m.ask != nil && m.ask.pane // (its Agent tab's prompt: the transcript scrolled, no more)
+	if m.help || m.confirm != nil || m.ask != nil && !inline || m.picker != nil || msg.Action != tea.MouseActionPress ||
 		msg.Y < 2 || msg.Y >= 2+m.listHeight() {
 		return false
 	}
@@ -576,13 +584,16 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 		return false
 	}
 	if tabs { // over the details: the next tab, the previous one (as ctrl+n, ctrl+p)
-		if detailW == 0 || msg.X < listW {
+		if detailW == 0 || msg.X < listW || inline {
 			return false
 		}
 		m.stepTab(dir)
 		return true
 	}
 	if detailW == 0 || msg.X < listW {
+		if inline {
+			return false
+		}
 		m.move(m.cursor + dir)
 		return true
 	}
@@ -855,6 +866,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		gotPic(msg)
 	case transcriptMsg:
 		return m, m.gotTranscript(msg)
+	case promptSentMsg:
+		m.gotPromptSent(msg)
 	case diffMsg:
 		m.gotDiff(msg)
 	case detailMsg:
@@ -1057,6 +1070,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return tea.Quit
 	case m.confirm != nil:
 		return m.confirmKey(msg)
+	case m.ask != nil && m.ask.pane && m.inlineOn(m.selected()) == nil: // (its row gone from under it: closed, kept)
+		m.closeInline()
+		return nil
 	case m.ask != nil:
 		return m.askKey(msg)
 	case m.picker != nil:

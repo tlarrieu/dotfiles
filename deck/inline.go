@@ -1,0 +1,265 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"deck/board"
+	"deck/source"
+)
+
+// The prompt for an agent on the row (i), inline: at the bottom of its
+// Agent tab, a card under its last turn, its skills (once / is typed)
+// over the transcript right above it, its keys in the bottom bar. Closed
+// (esc), what's typed kept as a draft (see promptDraft), shown on its
+// row and in its Agent tab; sent, it shows as a turn pending, until its
+// transcript has it (see pendingPrompt). A row with no agent yet: the
+// dialog still (see openAsk)
+
+// promptDraft: an agent's prompt, closed before sent: its text, its
+// images pasted ([Image #n], the nth)
+type promptDraft struct {
+	Text   string
+	Images []string
+}
+
+// pendingPrompt: a prompt sent to an agent, its transcript not showing it
+// yet: to an agent at work, queued (its terminal holds it for after its
+// turn)
+type pendingPrompt struct {
+	text   string
+	queued bool
+}
+
+// promptSentMsg: a prompt inline sent to session's agent (err: not, its
+// draft back)
+type promptSentMsg struct {
+	session string
+	draft   promptDraft
+	err     error
+}
+
+// freeEnough: whether an agent busy so (see agent_free) takes a prompt
+// still: at work (running, monitoring), it queues it; waiting on me (a
+// question in its terminal it'd answer), gone: not
+func freeEnough(busy string) bool {
+	return busy == "" || busy == "still working" || busy == "watching something it left running"
+}
+
+// openInline: r's agent's prompt, in its Agent tab (a narrow window: the
+// details full, for it, back to the list once closed), its draft in it
+func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.Cmd {
+	cmd := m.openAsk("", dir, nil)
+	a := m.ask
+	a.pane, a.session, a.row = true, session, r.Key
+	if d, ok := m.drafts[session]; ok {
+		a.input.SetValue(d.Text)
+		a.images = append([]string(nil), d.Images...)
+	}
+	if !m.detailShown() {
+		m.detailFull, a.back = true, true
+	}
+	m.setTab(tabAgent) // (its end: scrolled from it)
+	m.note = ""        // (its keys in the bottom bar, no note over them)
+	a.live = func(pieces []piece) tea.Cmd {
+		draft := promptDraft{a.input.Value(), a.images}
+		m.pending[session] = append(m.pending[session], pendingPrompt{text: strings.TrimSpace(draft.Text), queued: queued})
+		m.dropDraft(session)
+		return m.workOn(r, func() tea.Msg {
+			return promptSentMsg{session: session, draft: draft, err: m.sendPieces(session, pieces)}
+		})
+	}
+	return cmd
+}
+
+// closeInline: the inline prompt closed, what's typed kept as its agent's
+// draft (nothing typed: none)
+func (m *model) closeInline() {
+	a := m.ask
+	m.ask = nil
+	if a.back {
+		m.detailFull = false
+	}
+	if strings.TrimSpace(a.input.Value()) == "" {
+		m.dropDraft(a.session)
+		return
+	}
+	m.keepDraft(a.session, promptDraft{a.input.Value(), a.images})
+}
+
+func (m *model) gotPromptSent(msg promptSentMsg) {
+	if msg.err == nil {
+		m.say("Sent to the agent")
+		return
+	}
+	// Not sent: its turn pending gone, the prompt kept as a draft
+	if p := m.pending[msg.session]; len(p) > 0 {
+		m.pending[msg.session] = p[:len(p)-1]
+	}
+	m.keepDraft(msg.session, msg.draft)
+	m.warn("Not sent to the agent: its terminal can't be reached (kept as a draft, i to send it again)")
+}
+
+// promptsRead: n prompts more read from session's transcript: those
+// pending as many, gone (all: read anew)
+func (m *model) promptsRead(session string, n int, anew bool) {
+	p := m.pending[session]
+	if anew {
+		n = len(p)
+	}
+	m.pending[session] = p[min(n, len(p)):]
+}
+
+// inlineOn: the inline prompt, when it's r's (nil: none, or another row's)
+func (m *model) inlineOn(r *board.Row) *ask {
+	if a := m.ask; a != nil && a.pane && r != nil && a.row == r.Key {
+		return a
+	}
+	return nil
+}
+
+// promptCard: the inline prompt's card, width wide: its input, as tall
+// as what it holds (see fit)
+func (m *model) promptCard(a *ask, width int) []string {
+	a.input.SetWidth(max(width-4, 1))
+	a.fit()
+	a.input.Cursor.Style = plain().Transform(markCursor)
+	if a.input.Value() == "" { // (the cursor on the placeholder's first letter: muted as it)
+		a.input.Cursor.Style = dim.Transform(markCursor)
+	}
+	return cardBox(strings.Split(a.input.View(), "\n"), width)
+}
+
+// promptPop: the skills the inline prompt lists, a card width wide (none
+// listed: nothing), drawn over the transcript right above it
+func (m *model) promptPop(a *ask, width int) []string {
+	shown := a.shown()
+	if len(shown) == 0 {
+		return nil
+	}
+	inner := max(width-4, 1)
+	longest := 0
+	for _, s := range shown {
+		longest = max(longest, w(s.name)+1)
+	}
+	var lines []string
+	from := max(0, a.sel-(skillsShown-1))
+	for i := from; i < min(len(shown), from+skillsShown); i++ {
+		s := shown[i]
+		name := pad("/"+s.name, longest)
+		if i == a.sel {
+			name = accent.Render(name)
+		}
+		line := name + "  " + dim.Render(cut(s.description, max(inner-longest-2, 1)))
+		if i == a.sel { // (shaded, as the list's)
+			line = shade(line, inner, cursorRow)
+		}
+		lines = append(lines, line)
+	}
+	return cardBox(lines, width)
+}
+
+// overPop: content, pop drawn over its last lines (content shorter: blank
+// lines over it, room at most)
+func overPop(content, pop []string, room int) []string {
+	if len(pop) == 0 {
+		return content
+	}
+	out := append([]string{}, content...)
+	for len(out) < min(len(pop), room) {
+		out = append(out, "")
+	}
+	at := max(len(out)-len(pop), 0)
+	copy(out[at:], pop[max(len(pop)-(len(out)-at), 0):])
+	return out
+}
+
+// promptTail: under session's transcript, the prompts sent it pending
+// (faint, as a turn to come: sending, queued), then its draft (but while
+// it's being written), each a card
+func (m *model) promptTail(session string, writing bool, width int) []string {
+	var out []string
+	inner := max(width-4, 1)
+	faint := dim.Faint(true)
+	for _, p := range m.pending[session] {
+		lines := wrap("❯ "+p.text, inner, faint)
+		state := "sending"
+		if p.queued {
+			state = "queued, for after its turn"
+		}
+		out = append(out, cardBox(append(lines, cardRule, dim.Render(state)), width)...)
+	}
+	if d, ok := m.drafts[session]; ok && !writing {
+		first, _, _ := strings.Cut(strings.TrimSpace(d.Text), "\n")
+		out = append(out, cardBox([]string{faint.Render(cut("❯ "+first, inner)), dim.Render("draft · i to edit")}, width)...)
+	}
+	return out
+}
+
+// drafted: whether r's agent has a prompt kept for it
+func (m *model) drafted(r *board.Row) bool {
+	_, ok := m.drafts[r.Session]
+	return ok && r.Session != ""
+}
+
+// inlineKeys: the bottom bar's keys while the inline prompt's open
+func (a *ask) inlineKeys() [][2]string {
+	if len(a.shown()) > 0 {
+		return [][2]string{{"enter", "send"}, {"↓/↑", "pick a skill"}, {"tab", "its arguments"}, {"esc", "close, kept"}}
+	}
+	return [][2]string{{"enter", "send"}, {"shift+enter", "new line"}, {"ctrl+v", "paste (an image too)"},
+		{"/", "a skill"}, {"pgup/pgdn", "scroll"}, {"esc", "close, kept"}}
+}
+
+// Drafts: kept in memory, and (draftsDir set) on disk, a file each
+// session's (JSON), so that quitting deck keeps them
+
+func (m *model) keepDraft(session string, d promptDraft) {
+	m.drafts[session] = d
+	if m.draftsDir == "" {
+		return
+	}
+	if data, err := json.Marshal(d); err == nil && os.MkdirAll(m.draftsDir, 0o755) == nil {
+		_ = os.WriteFile(filepath.Join(m.draftsDir, session), data, 0o644)
+	}
+}
+
+func (m *model) dropDraft(session string) {
+	delete(m.drafts, session)
+	if m.draftsDir != "" {
+		_ = os.Remove(filepath.Join(m.draftsDir, session))
+	}
+}
+
+// draftsDir: where drafts are kept: deck's state, drafts/<session>
+func draftsDir() string {
+	state := os.Getenv("XDG_STATE_HOME")
+	if state == "" {
+		home, _ := os.UserHomeDir()
+		state = filepath.Join(home, ".local", "state")
+	}
+	return filepath.Join(state, "deck", "drafts")
+}
+
+// loadDrafts: the drafts kept in dir, those of agents gone (no state file
+// of theirs) dropped
+func loadDrafts(dir string) map[string]promptDraft {
+	out := map[string]promptDraft{}
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		file := filepath.Join(dir, e.Name())
+		if _, err := os.Stat(filepath.Join(source.AgentsDir(), e.Name())); err != nil {
+			_ = os.Remove(file)
+			continue
+		}
+		var d promptDraft
+		if data, err := os.ReadFile(file); err == nil && json.Unmarshal(data, &d) == nil {
+			out[e.Name()] = d
+		}
+	}
+	return out
+}

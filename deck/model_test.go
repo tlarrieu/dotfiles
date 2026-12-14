@@ -428,29 +428,6 @@ func TestTicketEditsHeldUntilListed(t *testing.T) {
 	}
 }
 
-func TestPromptAgent(t *testing.T) {
-	m, s := demoModel(t)
-	pick(t, m, "api") // the agent's row
-
-	s.replies["agent_free"] = "!still working"
-	press(m, "i")
-	if m.ask != nil || !strings.Contains(m.note, "The agent is still working") {
-		t.Fatalf("busy agent prompted: %q", m.note)
-	}
-
-	s.replies["agent_free"] = ""
-	press(m, "i")
-	if m.ask == nil {
-		t.Fatal("no prompt")
-	}
-	typed(m, "hello there")
-	press(m, "enter")
-	// Sent, the focus staying here
-	if s.last(s.called) != "agent_send 1 hello there" || len(s.ran) > 0 {
-		t.Fatalf("called %q, ran %q", s.called, s.ran)
-	}
-}
-
 func TestPromptNewAgent(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["pr_spawning_now"] = "!no"

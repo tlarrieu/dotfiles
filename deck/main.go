@@ -45,6 +45,8 @@ func main() {
 		m = newModel(rows, st, *filter)
 		m.unspawned = m.readUnspawned()
 		m.listsDir = listsDir()
+		m.draftsDir = draftsDir()
+		m.drafts = loadDrafts(m.draftsDir)
 		m.ackedFile = ackedFile()
 		m.seenFile = seenFile() // (what was seen before: over what's seen first here)
 		for k, e := range loadSeen(m.seenFile) {

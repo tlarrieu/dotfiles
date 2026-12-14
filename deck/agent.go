@@ -146,6 +146,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	}
 	log.err = msg.err
 	if msg.err == "" {
+		m.promptsRead(msg.session, prompts(msg.entries), !msg.appended) // (its prompts pending: in it now)
 		entries := msg.entries
 		if msg.appended { // (those kept, then what came since: the last keepEntries)
 			entries = append(slices.Clip(log.entries), entries...)
@@ -393,4 +394,15 @@ func toolsSummary(run []transcript.Entry) (line string, failed int) {
 	}
 	line = strings.Join(parts, ", ")
 	return strings.ToUpper(line[:1]) + line[1:], failed
+}
+
+// prompts: how many of entries are prompts of mine
+func prompts(entries []transcript.Entry) int {
+	n := 0
+	for _, e := range entries {
+		if e.Kind == transcript.Prompt {
+			n++
+		}
+	}
+	return n
 }

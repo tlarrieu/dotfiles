@@ -40,13 +40,19 @@ type skill struct{ name, description string }
 // A prompt for an agent: what's typed, or one of the skills it can call
 // (/name), picked from the list under the input
 type ask struct {
-	heading string
-	input   textarea.Model // a line, growing with what's typed (see fit)
-	skills  []skill
-	dir     string                    // where its agent starts (its skills: see skillsIn)
-	sel     int                       // the skill picked, -1: none
-	submit  func(text string) tea.Cmd // its images as "(image: <path>)" (see inline)
-	images  []string                  // pasted, [Image #n] the nth (see images.go)
+	// Inline (pane): in the Agent tab of the row (its key) whose agent's
+	// (session) it is, not a dialog (see inline.go); opened for it in a
+	// narrow window, the details full (back: to the list once closed)
+	pane         bool
+	session, row string
+	back         bool
+	heading      string
+	input        textarea.Model // a line, growing with what's typed (see fit)
+	skills       []skill
+	dir          string                    // where its agent starts (its skills: see skillsIn)
+	sel          int                       // the skill picked, -1: none
+	submit       func(text string) tea.Cmd // its images as "(image: <path>)" (see inline)
+	images       []string                  // pasted, [Image #n] the nth (see images.go)
 	// To an agent at work: what to send instead, cut at its images (see
 	// pieces)
 	live  func(pieces []piece) tea.Cmd
@@ -375,9 +381,14 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		at = []string{"--in", r.At}
 	}
 	if session := p.session; session != "" {
-		if p.busy != "" {
+		sel := m.selected()
+		here := sel != nil && sel.Key == r.Key // (still the row shown: inline, in its Agent tab)
+		if !freeEnough(p.busy) || p.busy != "" && !here {
 			m.warn("The agent is %s (t: jump to it)", p.busy)
 			return nil
+		}
+		if here { // (at work: queued)
+			return m.openInline(r, session, p.dir, p.busy != "")
 		}
 		on := ""
 		if task != "" {
@@ -538,6 +549,9 @@ type askMsg struct {
 // matching a single /word as it's typed, none once it's a prompt
 func (a *ask) shown() []skill {
 	v := a.input.Value()
+	if v == "" && a.pane { // (inline: once / is typed, over the transcript)
+		return nil
+	}
 	if v != "" && (!strings.HasPrefix(v, "/") || strings.ContainsAny(v, " \t\n")) {
 		return nil
 	}
@@ -579,8 +593,23 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	}
 	switch msg.String() {
 	case "esc":
+		if a.pane { // (what's typed kept, see closeInline)
+			m.closeInline()
+			return nil
+		}
 		m.ask = nil
 		return nil
+	case "pgup", "pgdown": // inline: the transcript above scrolled, half the room
+		if a.pane {
+			for range max(m.listHeight()/2, 1) {
+				if msg.String() == "pgup" {
+					m.detailUp()
+				} else {
+					m.detailDown()
+				}
+			}
+			return nil
+		}
 	case "ctrl+v": // an image, else text (see pasteImage); text alone: the input's own
 		if !a.plain {
 			return func() tea.Msg { return askMsg{a, pasteImage()} }
@@ -613,6 +642,12 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		m.ask = nil
+		if a.back {
+			m.detailFull = false
+		}
+		if a.pane { // (what it shows pending: what's sent, a skill picked too)
+			a.input.SetValue(text)
+		}
 		if a.live != nil {
 			return a.live(a.pieces(text))
 		}
