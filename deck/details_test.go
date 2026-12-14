@@ -225,7 +225,7 @@ func TestChildDetails(t *testing.T) {
 }
 
 // The Discussion tab: the reviews, each with its threads (apart by rules
-// across its card; as the Diff tab shows them: the code each is on, its
+// across its card; as the Code tab shows them: the code each is on, its
 // lines marked as its bar, its state and author, its comments), the open
 // first, then the latest; a
 // resolved thread on a line; the comments on the pull request; a bot's

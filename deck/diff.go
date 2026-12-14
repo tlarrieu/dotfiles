@@ -29,7 +29,7 @@ func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []
 	return diffLines(lines, file, width, base, false, nil)
 }
 
-// diffLines: as diffBlock; bare (the Diff tab's, in its cards): the lines
+// diffLines: as diffBlock; bare (the Code tab's, in its cards): the lines
 // kept on no background (the added and removed ones on theirs, across), a
 // rule between their numbers and their code (on a background, as its
 // line: green added, red removed), no sign before them when their

@@ -77,7 +77,7 @@ func main() {
 		if *detail != "" {
 			m.detailOpen, m.tab = true, -1
 			for i, n := range tabNames {
-				if strings.EqualFold(n, *detail) || i == tabDiscussion && strings.EqualFold(*detail, "threads") { // (its old name)
+				if strings.EqualFold(n, *detail) || i == tabDiscussion && strings.EqualFold(*detail, "threads") || i == tabDiff && strings.EqualFold(*detail, "diff") { // (their old names)
 					m.tab = i
 				}
 			}

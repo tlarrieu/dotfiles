@@ -15,7 +15,7 @@ import (
 	"deck/board"
 )
 
-// The Diff tab: the code a row changes. A pull request's, as GitHub has it
+// The Code tab: the code a row changes. A pull request's, as GitHub has it
 // (github_pr_diff, lib/github.sh: checked out here or not, as r reviews
 // it); local work no pull request holds, in its checkout: its branch
 // against its base, what's uncommitted with it (work_diff). Fetched as the
@@ -60,12 +60,13 @@ type diffMsg struct {
 }
 
 // diffKey: what r's diff is kept by ("": it has none to show): its pull
-// request's, else the work in its checkout
+// request's, else the work in its checkout (a ticket's, an issue's too:
+// their agent's)
 func diffKey(r *board.Row) string {
 	switch {
-	case r == nil || r.Issue != nil || r.Ticket != nil:
+	case r == nil:
 		return ""
-	case detailKey(r) != "":
+	case r.Issue == nil && r.Ticket == nil && detailKey(r) != "":
 		return "diff:" + detailKey(r)
 	case r.Dir != "" && dirExists(r.Dir):
 		return "work:" + r.Dir
@@ -74,22 +75,45 @@ func diffKey(r *board.Row) string {
 }
 
 // workDiff: whether r is local work with a diff to show, no pull request
-// holding it (see noPR: else its Agent tab alone)
-func workDiff(r *board.Row) bool { return noPR(r) && diffKey(r) != "" }
+// holding it (see noPR: else its Agent tab alone; a ticket's, an issue's:
+// their agent's checkout)
+func workDiff(r *board.Row) bool { return strings.HasPrefix(diffKey(r), "work:") }
 
-// fetchDiff: the shown row's diff, its tab shown, when missing or past
-// diffFresh (failed: errRetry)
+// codeShown: whether r's work has its Code tab: fetched, something to show
+// (files changed, or why it failed); not yet fetched, or nothing changed:
+// none (a pull request's: see noPR)
+func (m *model) codeShown(r *board.Row) bool {
+	d := m.diffs[diffKey(r)]
+	return workDiff(r) && d != nil && (d.err != "" || len(d.files)+d.left > 0)
+}
+
+// diffCount: the Code tab's pill's count, its files (" 3"; not fetched
+// yet: "")
+func (m *model) diffCount(r *board.Row) string {
+	if d := m.diffs[diffKey(r)]; d != nil && d.err == "" && !d.at.IsZero() {
+		return fmt.Sprintf(" %d", len(d.files)+d.left)
+	}
+	return ""
+}
+
+// fetchDiff: the shown row's diff, its tab shown (its work's: whatever
+// tab, its Code tab shown only with something in it, see codeShown), when
+// missing or past diffFresh (failed: errRetry)
 func (m *model) fetchDiff() tea.Cmd {
 	r := m.selected()
 	key := diffKey(r)
-	if key == "" || m.shownTab() != tabDiff {
+	if key == "" || m.shownTab() != tabDiff && !workDiff(r) {
 		return nil
 	}
 	var f *fetched
 	if d := m.diffs[key]; d != nil {
 		f = &d.fetched
 	}
-	if !m.toFetch(key, f, diffFresh) {
+	ok := m.toFetch(key, f, diffFresh)
+	if workDiff(r) { // (its work's: under its Agent tab too)
+		ok = m.detailOpen && !m.fetching[key] && m.stale(f, diffFresh)
+	}
+	if !ok {
 		return nil
 	}
 	m.fetching[key] = true
@@ -372,8 +396,8 @@ func threadRank(t thread) int {
 }
 
 // threadWithCode: t with the code it's on: where it is, its code (as the
-// Diff tab's cards show code, its lines marked as its bar), then it (see
-// threadInline). The Discussion tab's threads, the Diff tab's it can't
+// Code tab's cards show code, its lines marked as its bar), then it (see
+// threadInline). The Discussion tab's threads, the Code tab's it can't
 // place on its lines
 func threadWithCode(t thread, width int, now, seen time.Time) []string {
 	where := t.Path
@@ -434,7 +458,7 @@ func diffCapped(d *rowDiff) bool {
 	return n >= diffMaxLines
 }
 
-// diffContent: the Diff tab's lines, r's (fetching meanwhile: said so;
+// diffContent: the Code tab's lines, r's (fetching meanwhile: said so;
 // failed: why, unless fetched once already: that shown)
 func (m *model) diffContent(r *board.Row, width int) []string {
 	d := m.diffs[diffKey(r)]

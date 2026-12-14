@@ -161,7 +161,7 @@ func ackedHead(head string, acked bool, width int) string {
 }
 
 // threadLines: a thread, resolved on a line (where, resolved, how many
-// comments); open: as the Diff tab shows it (see threadWithCode): where,
+// comments); open: as the Code tab shows it (see threadWithCode): where,
 // the code it's on (see hunkLines), its state and author, its comments in
 // full (a suggestion's as a diff of the lines commented), a bar along it
 func threadLines(t thread, width int, now, seen time.Time) []string {
@@ -182,7 +182,7 @@ func threadLines(t thread, width int, now, seen time.Time) []string {
 		}
 		return []string{dim.Render(cutLeft(where, max(width-w(state)-2, 1)) + "  " + state)}
 	}
-	return threadWithCode(t, width, now, seen) // (as the Diff tab shows those its cards can't place)
+	return threadWithCode(t, width, now, seen) // (as the Code tab shows those its cards can't place)
 }
 
 // threadTalk: what's said in t: its first comment (its author's name, but

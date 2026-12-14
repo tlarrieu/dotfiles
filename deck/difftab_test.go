@@ -1,6 +1,9 @@
 package main
 
 import (
+	"deck/board"
+	"slices"
+
 	"fmt"
 	"strings"
 	"testing"
@@ -83,7 +86,7 @@ func TestParseDiff(t *testing.T) {
 	}
 }
 
-// A pull request's Diff tab: GitHub's diff, fetched as it's shown, its
+// A pull request's Code tab: GitHub's diff, fetched as it's shown, its
 // files counted on the tab; each under its path and counts
 func TestDiffTabPR(t *testing.T) {
 	m, s := demoModel(t)
@@ -94,7 +97,7 @@ func TestDiffTabPR(t *testing.T) {
 		t.Fatalf("called %q", s.called)
 	}
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"Diff 4", "app/models/invoice.rb  +2 −1", "⋯ class Invoice", "[amount, 0].max",
+	for _, want := range []string{"Code 4", "app/models/invoice.rb  +2 −1", "⋯ class Invoice", "[amount, 0].max",
 		"old_name.rb → new_name.rb", "spec/invoice_spec.rb  +2 −0 · new", "logo.png  +0 −0 · binary"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
@@ -132,7 +135,7 @@ func TestDiffTabPR(t *testing.T) {
 	}
 }
 
-// Local work no pull request holds, checked out here: its Diff tab (its
+// Local work no pull request holds, checked out here: its Code tab (its
 // branch against its base, what's uncommitted), in place of "No pull
 // request"; with an agent, ctrl+n between its Agent tab and it
 func TestDiffTabWork(t *testing.T) {
@@ -149,9 +152,9 @@ func TestDiffTabWork(t *testing.T) {
 	if s.last(s.called) != "work_diff "+r.Dir {
 		t.Fatalf("called %q", s.called)
 	}
-	if v := ansi.Strip(m.View()); strings.Contains(v, "No pull request") || !strings.Contains(v, "Diff 4") ||
+	if v := ansi.Strip(m.View()); strings.Contains(v, "No pull request") || !strings.Contains(v, "Code 4") ||
 		!strings.Contains(v, "app/models/invoice.rb") || strings.Contains(v, "Checks") {
-		t.Fatalf("its Diff tab:\n%s", v)
+		t.Fatalf("its Code tab:\n%s", v)
 	}
 	r.Session = "1" // (an agent on it)
 	showTab(m, tabAgent)
@@ -160,7 +163,7 @@ func TestDiffTabWork(t *testing.T) {
 	}
 	press(m, "ctrl+n")
 	if m.shownTab() != tabDiff {
-		t.Fatalf("ctrl+n: tab %d, want Diff", m.shownTab())
+		t.Fatalf("ctrl+n: tab %d, want Code", m.shownTab())
 	}
 	press(m, "ctrl+n")
 	if m.shownTab() != tabAgent {
@@ -296,5 +299,48 @@ func TestDiffTabNoSigns(t *testing.T) {
 	codes.added = lipgloss.NewStyle()
 	if bare := ansi.Strip(strings.Join(diffLines(lines, "x.rb", 80, plain(), true, nil), "\n")); !strings.Contains(bare, "│ +") {
 		t.Errorf("no background, no sign either:\n%s", bare)
+	}
+}
+
+// A ticket's, an issue's agent at work in a checkout: its Code tab too,
+// after their own, once fetched (under its Agent tab too); ctrl+n through
+// all of them. Nothing changed: none
+func TestDiffTabTicketWork(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["work_diff"] = sampleDiff
+	pick(t, m, "web")
+	r := m.selected()
+	r.Number, r.Repo, r.Ticket = 0, "", &board.Ticket{ID: "X-1", Title: r.Title}
+	r.Session, r.Dir = "1", t.TempDir()
+	if m.codeShown(r) {
+		t.Fatal("a Code tab before its diff")
+	}
+	showTab(m, tabAgent)
+	drain(m, m.fetchDetails())
+	if !slices.Contains(s.called, "work_diff "+r.Dir) {
+		t.Fatalf("called %q", s.called)
+	}
+	for _, want := range []int{tabChecks, tabDiscussion, tabDiff, tabAgent} {
+		press(m, "ctrl+n")
+		if m.shownTab() != want {
+			t.Fatalf("ctrl+n: tab %d, want %d", m.shownTab(), want)
+		}
+	}
+	showTab(m, tabDiff)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "Ticket") || !strings.Contains(v, "Code 4") ||
+		!strings.Contains(v, "app/models/invoice.rb") {
+		t.Fatalf("its Code tab:\n%s", v)
+	}
+	// Nothing changed: none, its Ticket tab shown instead
+	s.replies["work_diff"] = ""
+	m.diffs[diffKey(r)].stale()
+	drain(m, m.fetchDetails())
+	if m.codeShown(r) || m.shownTab() != tabChecks || strings.Contains(ansi.Strip(m.View()), "Code") {
+		t.Errorf("a Code tab with nothing in it: tab %d", m.shownTab())
+	}
+	// Not checked out here: none
+	r.Dir = ""
+	if workDiff(r) || m.codeShown(r) {
+		t.Error("a diff with nothing checked out")
 	}
 }

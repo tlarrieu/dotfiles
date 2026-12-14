@@ -141,9 +141,13 @@ type paneTab struct {
 }
 
 // pane: a detail pane of a row with no pull request's tabs (an issue's, a
-// ticket's): the Agent tab (when it has something to show), then tabs
+// ticket's): the Agent tab (when it has something to show), then tabs, then
+// the Code tab of its agent's work (see codeShown)
 func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	shown := m.shownTab()
+	if m.codeShown(r) {
+		tabs = append(tabs, paneTab{tabDiff, "Code" + m.diffCount(r), func() []string { return m.diffContent(r, width) }, false})
+	}
 	var pills []string
 	var ids []int
 	if m.agentTabShown(r) {

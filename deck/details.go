@@ -51,6 +51,12 @@ func (m *model) toFetch(key string, f *fetched, fresh time.Duration) bool {
 	if !m.detailOpen || m.shownTab() == tabAgent || m.fetching[key] {
 		return false
 	}
+	return m.stale(f, fresh)
+}
+
+// stale: whether f is to be fetched again: never fetched, failed past
+// errRetry, fetched past fresh; never, static
+func (m *model) stale(f *fetched, fresh time.Duration) bool {
 	switch {
 	case f == nil:
 		return true
@@ -300,7 +306,7 @@ func detailKey(r *board.Row) string {
 
 // fetchDetails: fetches the selected row's pull request's details, when the
 // pane shows one of their tabs and they're missing or stale (nil otherwise);
-// its diff, its Diff tab shown (see fetchDiff)
+// its diff, its Code tab shown (see fetchDiff)
 func (m *model) fetchDetails() tea.Cmd {
 	return tea.Batch(m.fetchDiff(), m.fetchRowDetails())
 }
