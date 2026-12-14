@@ -821,8 +821,10 @@ func indicators(r *board.Row, fade bool, e egg, unseen bool) string {
 
 func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// The selection shows by its mark alone (see gutter). One blinking: faded
-	// every other second (by the clock, see clockMsg)
-	fade := r.Faded || r.Blink && m.now.Unix()%2 == 1
+	// every other second (by the clock, see clockMsg). In the focus view
+	// (by level, not stage), someone else's work (to review) faded too, mine
+	// lit: told apart
+	fade := r.Faded || r.Blink && m.now.Unix()%2 == 1 || m.mode == nextMode && sectionOf(r.Group) == board.Review
 	paint := func(s lipgloss.Style, t string) string {
 		if fade {
 			s = s.Faint(true)

@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 
 	"deck/board"
 )
@@ -341,4 +342,33 @@ func TestDraftsOnRow(t *testing.T) {
 		}
 	}
 	t.Fatal("no row")
+}
+
+// The focus view, by level: someone else's work (to review) faded, mine
+// lit, told apart; by stage, a review lit as mine (its section tells)
+func TestFocusReviewsFaded(t *testing.T) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer lipgloss.SetColorProfile(was)
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	faded := func(r *board.Row) bool { return strings.Contains(rowShown(m, r.Key), "\x1b[2;") }
+	press(m, "u")
+	seen := map[bool]bool{}
+	for _, r := range m.visible {
+		review := sectionOf(r.Group) == board.Review
+		if faded(r) != review {
+			t.Errorf("focus, %s (a review: %v): faded %v", r.Key, review, faded(r))
+		}
+		seen[review] = true
+	}
+	if !seen[true] || !seen[false] {
+		t.Fatalf("no review and no work of mine to tell apart: %v", seen)
+	}
+	press(m, "u") // (back to the stages)
+	for _, r := range m.visible {
+		if sectionOf(r.Group) == board.Review && !r.Faded && faded(r) {
+			t.Errorf("by stage, %s: faded", r.Key)
+		}
+	}
 }
