@@ -12,35 +12,40 @@ import (
 	"deck/board"
 )
 
-// The rule parts the details from the list: full screen, no list, no rule,
-// nor a blank column for it; their text a cell in, as the top line's, and
-// a click on a tab still that tab
-func TestDetailRuleOnlyBesideList(t *testing.T) {
+// No rule parting the details from the list (their cards do), full
+// screen nor beside it: their text a cell in, as the top line's, and a
+// click on a tab that tab, either way
+func TestDetailNoRule(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	pickKey(t, m, "pr:acme/api#4127")
 	m.setTab(tabChecks)
-	if split := ansi.Strip(m.View()); !strings.Contains(split, "│") {
-		t.Fatal("split: no rule")
-	}
-	m.detailFull = true
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	for i, line := range lines {
-		if strings.HasPrefix(line, "│") {
-			t.Fatalf("full: the rule on line %d: %q", i, line)
+	listW, _ := m.panes()
+	for _, full := range []bool{false, true} {
+		m.detailFull = full
+		left := 0
+		if !full {
+			left = listW
 		}
-		if w(line) > m.width {
-			t.Fatalf("full: line %d wider than the window: %q", i, line)
+		lines := strings.Split(ansi.Strip(m.View()), "\n")
+		for i, line := range lines[2 : len(lines)-1] {
+			if cell := []rune(line + strings.Repeat(" ", m.width)); strings.ContainsRune("│┃", cell[left]) {
+				t.Fatalf("full %v: a rule on line %d: %q", full, i+2, line)
+			}
+			if w(line) > m.width {
+				t.Fatalf("full %v: line %d wider than the window: %q", full, i+2, line)
+			}
 		}
-	}
-	tabs := lines[2]                         // (the top line, a blank one, the tabs)
-	if !strings.HasPrefix(tabs, "  Agent") { // (a cell of padding, the pill's: its cap's room)
-		t.Fatalf("full: the tabs not a cell in: %q", tabs)
-	}
-	at := strings.Index(tabs, "Discussion")
-	m.Update(tea.MouseMsg{X: w(tabs[:at]), Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	if m.shownTab() != tabDiscussion {
-		t.Fatalf("full: a click on Discussion, tab %d", m.shownTab())
+		tabs := string([]rune(lines[2])[left:])  // (the top line, a blank one, the tabs)
+		if !strings.HasPrefix(tabs, "  Agent") { // (a cell of padding, the pill's: its cap's room)
+			t.Fatalf("full %v: the tabs not a cell in: %q", full, tabs)
+		}
+		m.setTab(tabChecks)
+		at := strings.Index(tabs, "Discussion")
+		m.Update(tea.MouseMsg{X: left + w(tabs[:at]), Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		if m.shownTab() != tabDiscussion {
+			t.Fatalf("full %v: a click on Discussion, tab %d", full, m.shownTab())
+		}
 	}
 }
 
@@ -168,7 +173,7 @@ func TestTabsFitNarrowPane(t *testing.T) {
 		t.Errorf("the tabs not on a line, the active one kept:\n%s", strings.Join(lines[:5], "\n"))
 	}
 	for _, s := range m.tabSpots {
-		if s.end > m.width-1-m.detailInset() {
+		if s.end > m.width-1-detailInset {
 			t.Errorf("a tab past the pane: %+v", s)
 		}
 	}

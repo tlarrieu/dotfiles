@@ -679,16 +679,17 @@ func TestLoadingAlike(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	said := func(what string) {
 		t.Helper()
+		listW, _ := m.panes()
 		lines := strings.Split(ansi.Strip(m.View()), "\n")
 		for i, l := range lines {
 			if !strings.Contains(l, what) {
 				continue
 			}
-			// The pane's own: right of the list's divider
-			pane := l[strings.LastIndex(l, "│")+len("│"):]
+			// The pane's own: right of the list (and its cell of padding)
+			pane := ansi.Cut(l, listW+1, m.width-1)
 			text := strings.TrimSpace(pane)
 			left, right := len(pane)-len(strings.TrimLeft(pane, " ")), len(pane)-len(strings.TrimRight(pane, " "))
-			if above := lines[i-1]; strings.TrimSpace(above[strings.LastIndex(above, "│")+len("│"):]) != "" {
+			if above := ansi.Cut(lines[i-1], listW+1, m.width-1); strings.TrimSpace(above) != "" {
 				t.Errorf("%q: no blank line above:\n%s", what, strings.Join(lines, "\n"))
 			}
 			if d := left - right; d < -2 || d > 2 {
