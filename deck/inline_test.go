@@ -368,9 +368,23 @@ func TestPromptRowGone(t *testing.T) {
 func TestOneTurnCached(t *testing.T) {
 	m, _ := demoModel(t)
 	m.logs["s"] = &agentLog{entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "hi"}}}
-	first := m.agentTab("s", false, 60)
+	first := m.agentTab("s", false, false, 60)
 	m.logs["s"].entries = append(m.logs["s"].entries, transcript.Entry{Kind: transcript.Text, Text: "not read anew"})
-	if got := m.agentTab("s", false, 60); strings.Contains(ansi.Strip(strings.Join(got, "\n")), "not read anew") || len(got) != len(first) {
+	if got := m.agentTab("s", false, false, 60); strings.Contains(ansi.Strip(strings.Join(got, "\n")), "not read anew") || len(got) != len(first) {
 		t.Error("rendered again")
+	}
+}
+
+// A transcript not there yet, then written: its turns shown, not
+// "Nothing said yet" still
+func TestTranscriptWrittenAfterWaiting(t *testing.T) {
+	m, _ := demoModel(t)
+	m.gotTranscript(transcriptMsg{session: "s", waiting: true})
+	if got := ansi.Strip(strings.Join(m.agentTab("s", false, false, 60), "\n")); !strings.Contains(got, "Nothing said yet") {
+		t.Fatalf("waiting: %q", got)
+	}
+	m.gotTranscript(transcriptMsg{session: "s", size: 1, entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "hi there"}}})
+	if got := ansi.Strip(strings.Join(m.agentTab("s", false, false, 60), "\n")); !strings.Contains(got, "hi there") {
+		t.Errorf("written: %q", got)
 	}
 }

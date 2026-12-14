@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -29,6 +31,7 @@ type agentLog struct {
 	end     int64  // where its last line read ends (see transcript.Read)
 	entries []transcript.Entry
 	err     string
+	waiting bool // its transcript not written yet (Claude Code writes it on its first prompt)
 	static  bool // the demo's: never read
 
 	// Rendered, for this width (rendering it all each frame is too slow):
@@ -48,6 +51,7 @@ type transcriptMsg struct {
 	appended bool         // entries: those after the ones kept (else all of them)
 	prompts  []readPrompt // the prompts in all of what was read (entries: its last keepEntries)
 	err      string
+	waiting  bool          // its transcript not there yet
 	request  *agentRequest // what it asks of me, pending (see answer.go)
 }
 
@@ -101,6 +105,10 @@ func (m *model) pollTranscript() tea.Cmd {
 			return msg
 		}
 		st, err := os.Stat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			msg.waiting = true
+			return msg
+		}
 		if err != nil {
 			msg.err = err.Error()
 			return msg
@@ -141,6 +149,10 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	if msg.size == -1 { // unchanged
 		return next
 	}
+	if msg.waiting { // (read whole once there)
+		m.logs[msg.session] = &agentLog{waiting: true}
+		return next
+	}
 	log := m.logs[msg.session]
 	if log == nil {
 		log = &agentLog{}
@@ -150,7 +162,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		log.size, log.mod, log.end = msg.size, msg.mod, msg.end
 		return next
 	}
-	log.err = msg.err
+	log.err, log.waiting = msg.err, false // (there now)
 	if msg.err == "" {
 		m.promptsRead(msg.session, msg.prompts) // (its prompts pending: in it now)
 		entries := msg.entries
@@ -183,15 +195,19 @@ func unspawnedTab(why string, width int) []string {
 }
 
 // agentTab: the lines the Agent tab shows, oldest first
-func (m *model) agentTab(session string, running bool, width int) []string {
+func (m *model) agentTab(session string, running, typing bool, width int) []string {
 	log := m.logs[session] // (no session: no Agent tab, see agentTabShown)
 	switch {
 	case log == nil:
 		return underCard([]string{m.spin.View() + " " + blue.Render("reading its transcript")}, width)
 	case log.err != "":
 		return underCard(wrap(log.err, width-4, red), width)
-	case len(log.entries) == 0:
-		return underCard([]string{dim.Render("Nothing said yet")}, width)
+	case log.waiting, len(log.entries) == 0: // (no transcript yet: nothing said, in a card as its turns are)
+		if typing { // (the prompt's card alone)
+			return nil
+		}
+		empty := dim.Render(gAgentSilent + "  Nothing said yet")
+		return cardBox([]string{strings.Repeat(" ", max((width-4-w(empty))/2, 0)) + empty}, width)
 	}
 	if log.width != width {
 		log.lines, log.last, log.lastCard = renderTurns(log.entries, width)

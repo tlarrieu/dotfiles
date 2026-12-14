@@ -266,11 +266,12 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 	if m.eggFor(r) == eggFailed {
 		return unspawnedTab(m.unspawnedWhy(r), width)
 	}
-	lines := m.agentTab(r.Session, r.Agent == "running", width)
+	typing := m.inlineOn(r) != nil
+	lines := m.agentTab(r.Session, r.Agent == "running", typing, width)
 	if card := m.requestCard(r.Session, width); len(card) > 0 { // (what it asks of me)
 		lines = append(lines[:len(lines):len(lines)], card...)
 	}
-	if tail := m.promptTail(r.Session, m.inlineOn(r) != nil, width); len(tail) > 0 { // (its prompts pending, its draft)
+	if tail := m.promptTail(r.Session, typing, width); len(tail) > 0 { // (its prompts pending, its draft)
 		lines = append(lines[:len(lines):len(lines)], tail...)
 	}
 	return lines

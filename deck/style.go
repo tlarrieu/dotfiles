@@ -44,6 +44,7 @@ const (
 	gAgentDone      = "󱜙"
 	gAgentAttention = "󱚟"
 	gAgentSpawning  = "󱏲"
+	gAgentSilent    = "󱚠" // nothing said yet (see agentTab)
 
 	// Sentry's issues: their level, their substatus, their events today
 	// and users
