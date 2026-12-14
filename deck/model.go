@@ -39,6 +39,12 @@ type model struct {
 	// (not in tests, nor the demo), those being so
 	prefetch    bool
 	prefetching map[string]bool
+	// The review queue's merge refs, fetched before r (see prefetchRefs):
+	// when each was last, whether one is under way, the queue the cached
+	// ones were last pruned to (nil: not yet)
+	refsAt     map[string]time.Time
+	refsBusy   bool
+	refsPruned *string
 
 	width, height  int
 	cursor, offset int
@@ -868,7 +874,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Time(msg)
 		m.flushSeen()
 		m.flushLevels()
-		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.spinIfBusy(), fetchPics())
+		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics())
 	case picsWantedMsg:
 		return m, fetchPics()
 	case codeWantedMsg:
@@ -902,6 +908,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.ask != nil {
 			return m, m.ask.update(tea.KeyMsg{Type: tea.KeyCtrlV})
 		}
+	case refsFetchedMsg:
+		m.refsBusy = false
 	case pollMsg:
 		m.pollArmed = false
 		return m, m.pollTranscript()
@@ -909,7 +917,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
 		m.unspawned = m.readUnspawned()
-		return m, tea.Batch(m.fetchDetails(), m.pruneAcked()) // the one shown, its row changed (see setRows); the others prefetched
+		return m, tea.Batch(m.fetchDetails(), m.pruneAcked(), m.pruneRefs()) // the one shown, its row changed (see setRows); the others prefetched
 	case palette: // the color scheme switched
 		msg.apply()
 		for _, log := range m.logs { // rendered in the old one
