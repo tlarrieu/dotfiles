@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -106,14 +107,34 @@ func (m *model) gotPromptSent(msg promptSentMsg) {
 	m.warn("Not sent to the agent: its terminal can't be reached (kept as a draft, i to send it again)")
 }
 
-// promptsRead: n prompts more read from session's transcript: those
-// pending as many, gone (all: read anew)
-func (m *model) promptsRead(session string, n int, anew bool) {
+// promptsRead: prompts more read from session's transcript (their texts):
+// each, the one pending it is, gone, in whatever order they went (one
+// taken mid-turn, before those before it). One typed in its terminal: none
+// of those; several sent as one (queued together): each in it. All read
+// anew: all gone
+func (m *model) promptsRead(session string, read []string, anew bool) {
 	p := m.pending[session]
 	if anew {
-		n = len(p)
+		p = nil
 	}
-	m.pending[session] = p[min(n, len(p)):]
+	for _, text := range read {
+		text = samePrompt(text)
+		if i := slices.IndexFunc(p, func(q pendingPrompt) bool { return samePrompt(q.text) == text }); i >= 0 {
+			p = slices.Delete(p, i, i+1)
+			continue
+		}
+		p = slices.DeleteFunc(p, func(q pendingPrompt) bool {
+			s := samePrompt(q.text)
+			return s != "" && strings.Contains(text, s)
+		})
+	}
+	m.pending[session] = p
+}
+
+// samePrompt: a prompt's text, as compared sent and read: its images'
+// marks out (numbered anew in its terminal), its spaces as one
+func samePrompt(s string) string {
+	return strings.Join(strings.Fields(imageRef.ReplaceAllString(s, "")), " ")
 }
 
 // inlineOn: the inline prompt, when it's r's (nil: none, or another row's)

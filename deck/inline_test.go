@@ -13,6 +13,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
+
+	"deck/board"
 )
 
 // i on a row with an agent: its prompt inline, in its Agent tab (no
@@ -53,7 +55,7 @@ func TestPromptInline(t *testing.T) {
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ hello there") || !strings.Contains(v, "╭─ sending ─") {
 		t.Errorf("no turn pending:\n%s", v)
 	}
-	m.promptsRead("1", 1, false) // (its transcript: the prompt read)
+	m.promptsRead("1", []string{"hello there"}, false) // (its transcript: the prompt read)
 	if v := ansi.Strip(m.View()); strings.Contains(v, "sending") {
 		t.Errorf("pending still, read:\n%s", v)
 	}
@@ -217,5 +219,46 @@ func TestWorkingGlows(t *testing.T) {
 	r.Agent = "attention"
 	if content := strings.Join(m.agentContent(r, 80), "\n"); strings.Contains(content, thinking) || strings.Contains(content, edge) {
 		t.Error("thinking at rest")
+	}
+}
+
+// Prompts pending, gone as their transcript has them, by their text: one
+// taken mid-turn ahead of those before it, several queued as one; one
+// typed in its terminal: none of them (an image's mark: numbered anew there)
+func TestPromptsRead(t *testing.T) {
+	m := newModel(nil, board.Status{}, "")
+	pend := func(texts ...string) {
+		m.pending["s"] = nil
+		for _, s := range texts {
+			m.pending["s"] = append(m.pending["s"], pendingPrompt{text: s, queued: true})
+		}
+	}
+	left := func() string {
+		var out []string
+		for _, p := range m.pending["s"] {
+			out = append(out, p.text)
+		}
+		return strings.Join(out, ", ")
+	}
+	for _, c := range []struct {
+		name    string
+		pending []string
+		read    []string
+		anew    bool
+		want    string
+	}{
+		{"in order", []string{"a", "b"}, []string{"a"}, false, "b"},
+		{"out of order", []string{"a", "b"}, []string{"b"}, false, "a"},
+		{"typed in its terminal", []string{"a", "b"}, []string{"c"}, false, "a, b"},
+		{"queued as one", []string{"a one", "b two", "c"}, []string{"a one\nb two"}, false, "c"},
+		{"an image", []string{"see [Image #1]  here"}, []string{"see [Image #3] here"}, false, ""},
+		{"the same twice", []string{"ok", "ok"}, []string{"ok"}, false, "ok"},
+		{"read anew", []string{"a", "b"}, nil, true, ""},
+	} {
+		pend(c.pending...)
+		m.promptsRead("s", c.read, c.anew)
+		if got := left(); got != c.want {
+			t.Errorf("%s: left %q, want %q", c.name, got, c.want)
+		}
 	}
 }
