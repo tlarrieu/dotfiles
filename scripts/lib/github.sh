@@ -51,6 +51,51 @@ github_clone() {
   return 1
 }
 
+# Where a pull request's merge ref is kept, fetched (see github_prefetch_pr):
+# where codediff's CodeDiff pr keeps it too, neovim's :Review reading it (see
+# config/nvim/lua/review/), opening at once when it's at the head GitHub has
+github_pr_refs=refs/codediff/pull-requests/origin
+
+# Pull request <owner/repo>#<number>'s merge ref fetched, in the background,
+# into <dir> (where it's checked out; empty: its clone, see github_clone):
+# reviewing it then needs nothing fetched. Fetching it again, unchanged since,
+# downloads nothing. Fails when it has none (conflicts, say)
+# Usage: github_prefetch_pr <dir> <owner/repo> <number>
+github_prefetch_pr() {
+  local dir=$1
+  [[ -n $dir && -d $dir ]] || dir=$(github_clone "$2") || return 1
+  GIT_TERMINAL_PROMPT=0 timeout 120 git -C "$dir" fetch --quiet --no-tags --no-write-fetch-head origin \
+    "+refs/pull/$3/merge:$github_pr_refs/$3/merge" </dev/null
+}
+
+# The pull requests' refs (see github_pr_refs) of every clone (in ~/dev,
+# ~/git) deleted, but for those given (<owner/repo>#<number>, the ones I'm
+# asked to review): so prefetching doesn't pile them up, their objects left
+# to git's own gc (gc --auto, run by the fetches: unreachable, pruned once
+# gc.pruneExpire old). Prints the refs deleted
+# Usage: github_prune_pr_refs [<owner/repo>#<number>...]
+github_prune_pr_refs() {
+  local -A keep=()
+  local key dir origin repo ref number refs deletes
+  for key; do keep[${key,,}]=1; done
+  for dir in ~/dev/*/ ~/git/*/; do
+    refs=$(git -C "$dir" for-each-ref --format='%(refname)' "$github_pr_refs/" 2>/dev/null) || continue
+    [[ -n $refs ]] || continue
+    origin=$(git -C "$dir" remote get-url origin 2>/dev/null) || continue
+    origin=${origin%.git} origin=${origin%/}
+    [[ $origin == *github.com[:/]*/* ]] || continue
+    repo=${origin#*github.com[:/]}
+    deletes=''
+    while read -r ref; do
+      number=${ref#"$github_pr_refs/"} number=${number%%/*}
+      [[ -n ${keep[${repo,,}#$number]} ]] && continue
+      deletes+="delete $ref"$'\n'
+      echo "$ref"
+    done <<<"$refs"
+    [[ -z $deletes ]] || git -C "$dir" update-ref --stdin <<<"${deletes%$'\n'}"
+  done
+}
+
 # One refresh at a time, so that timer runs and clicked ones don't notify
 # twice. One already running? It may have asked GitHub before what we were
 # called for (a push, say): queue behind it, to run next. Another one queued
