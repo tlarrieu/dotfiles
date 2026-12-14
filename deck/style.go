@@ -35,6 +35,7 @@ const (
 	gStack          = "󰌨" // md layers: a stacked pull request's place in its stack
 	gComment        = ""
 	gDraftComment   = "" // cod pencil: in my pending review
+	gThinking       = "󰧑" // md brain: an agent at work (see agentTab)
 	gDiscard        = "󰆇" // md comment remove outline: my pending review discarded (see submit.go)
 	gMain           = ""
 	gUnpushed       = "󰄝"

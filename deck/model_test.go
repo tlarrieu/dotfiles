@@ -541,14 +541,6 @@ func TestAgentTab(t *testing.T) {
 	if !strings.Contains(m.View(), "the newest") || len(m.logs[m.selected().Session].entries) != 41 {
 		t.Fatal("growth not shown, or the entries before it lost")
 	}
-	// At work: what it does now, under its last entry
-	m.selected().Agent = "running"
-	say("x")
-	_, cmd = m.Update(pollMsg{})
-	drain(m, cmd)
-	if !strings.Contains(m.View(), "thinking…") {
-		t.Fatal("no activity shown")
-	}
 	m.selected().Agent = "attention"
 
 	for i := 0; i < 50; i++ {

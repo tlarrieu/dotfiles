@@ -31,9 +31,11 @@ type agentLog struct {
 	err     string
 	static  bool // the demo's: never read
 
-	// Rendered, for this width (rendering it all each frame is too slow)
-	lines []string
-	width int
+	// Rendered, for this width (rendering it all each frame is too slow):
+	// its cards but the last; the last's lines, its card (drawn glowing
+	// while its agent's at work, see agentTab)
+	lines, last, lastCard []string
+	width                 int
 }
 
 type transcriptMsg struct {
@@ -160,20 +162,11 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	return next
 }
 
-// agentBusy: whether the Agent tab shows an agent at work (its spinner
+// agentBusy: whether the Agent tab reads its transcript (its spinner
 // turns)
 func (m *model) agentBusy() bool {
 	r := m.selected()
-	return m.detailShown() && m.shownTab() == tabAgent && r != nil && r.Session != "" && r.Agent == "running"
-}
-
-// activity: what the agent does now, by its transcript's last entry: a
-// tool running (no result yet), else thinking or writing
-func activity(entries []transcript.Entry) string {
-	if n := len(entries); n > 0 && entries[n-1].Kind == transcript.Tool {
-		return "running " + entries[n-1].Name
-	}
-	return "thinking…"
+	return m.detailShown() && m.shownTab() == tabAgent && r != nil && r.Session != "" && m.logs[r.Session] == nil
 }
 
 // unspawnedTab: the Agent tab of a row whose agent wasn't started: why,
@@ -188,7 +181,7 @@ func unspawnedTab(why string, width int) []string {
 }
 
 // agentTab: the lines the Agent tab shows, oldest first
-func (m *model) agentTab(session string, width int) []string {
+func (m *model) agentTab(session string, running bool, width int) []string {
 	log := m.logs[session] // (no session: no Agent tab, see agentTabShown)
 	switch {
 	case log == nil:
@@ -199,29 +192,42 @@ func (m *model) agentTab(session string, width int) []string {
 		return underCard([]string{dim.Render("Nothing said yet")}, width)
 	}
 	if log.lines == nil || log.width != width {
-		log.lines, log.width = renderTranscript(log.entries, width), width
+		log.lines, log.last, log.lastCard = renderTurns(log.entries, width)
+		log.width = width
 	}
-	return log.lines // (its agent at work: what it does, last of the tab, see agentContent)
+	// Its agent at work: its last card's border blue, dimmed, Thinking…
+	// on its bottom left, blinking (a second lit, a second faint)
+	last := log.lastCard
+	if running && len(log.last) > 0 {
+		edge := blue.Faint(true)
+		last = cardBoxIn(slices.Clone(log.last), width, edge)
+		label := blue.Faint(m.now.Unix()%2 == 1).Render(thinking)
+		last[len(last)-1] = edge.Render("╰─ ") + label + edge.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
+	}
+	return append(log.lines[:len(log.lines):len(log.lines)], last...)
 }
 
-// working: what session's agent does, at work (running): under all else in
-// its Agent tab (nothing read yet, or not at work: nothing)
-func (m *model) working(session, state string, width int) []string {
-	log := m.logs[session]
-	if state != "running" || log == nil || log.err != "" || len(log.entries) == 0 {
-		return nil
-	}
-	return underCard([]string{m.spin.View() + " " + blue.Render(activity(log.entries))}, width)
-}
+// thinking: its agent at work, on its last card's bottom border (see agentTab)
+const thinking = gThinking + " Thinking…"
 
 // renderTranscript: a card each turn (see transcriptTurns), one under
 // another, as the Discussion tab's threads
 func renderTranscript(entries []transcript.Entry, width int) []string {
-	var out []string
-	for _, turn := range transcriptTurns(entries, max(width-4, 1)) {
-		out = append(out, cardBox(turn, width)...)
+	cards, _, last := renderTurns(entries, width)
+	return append(cards, last...)
+}
+
+// renderTurns: the cards of the turns but the last; the last's lines, its
+// card
+func renderTurns(entries []transcript.Entry, width int) (cards, last, lastCard []string) {
+	turns := transcriptTurns(entries, max(width-4, 1))
+	for i, turn := range turns {
+		if i == len(turns)-1 {
+			return cards, slices.Clone(turn), cardBox(turn, width) // (cardBox pads them in place)
+		}
+		cards = append(cards, cardBox(turn, width)...)
 	}
-	return out
+	return cards, nil, nil
 }
 
 // transcriptTurns: the lines of each turn's card (see cardBox): my

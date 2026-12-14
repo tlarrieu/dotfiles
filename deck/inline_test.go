@@ -7,9 +7,12 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 // i on a row with an agent: its prompt inline, in its Agent tab (no
@@ -186,20 +189,33 @@ func TestPromptInlineNarrow(t *testing.T) {
 	}
 }
 
-// Its agent at work: what it does, under all else (a prompt pending, a
-// draft: above it)
-func TestWorkingLast(t *testing.T) {
+// Its agent at work: its last turn's card's border blue, dimmed, Thinking…
+// on its bottom left, blinking (a second lit, a second faint), a prompt
+// pending under it; at rest: not
+func TestWorkingGlows(t *testing.T) {
 	m, s := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	pick(t, m, "api")
 	s.replies["agent_free"] = "!still working"
-	m.selected().Agent = "running"
+	r := m.selected()
+	r.Agent = "running"
 	press(m, "i")
 	typed(m, "after that")
 	press(m, "enter")
-	v := ansi.Strip(m.View())
-	sent, working := strings.Index(v, "❯ after that"), strings.Index(v, "thinking…")
-	if sent < 0 || working < 0 || working < sent {
-		t.Errorf("not at work under the prompt pending (%d, %d):\n%s", sent, working, v)
+	lipgloss.SetColorProfile(termenv.ANSI)
+	defer lipgloss.SetColorProfile(termenv.Ascii)
+	m.now = time.Unix(m.now.Unix()/2*2, 0)
+	edge := blue.Faint(true).Render("╰─ ")
+	for _, faint := range []bool{false, true} {
+		content := strings.Join(m.agentContent(r, 80), "\n")
+		at, sent := strings.LastIndex(content, edge+blue.Faint(faint).Render(thinking)), strings.Index(content, "❯ after that")
+		if at < 0 || sent < at {
+			t.Errorf("faint %v: not thinking, over the prompt pending (%d, %d)", faint, at, sent)
+		}
+		m.now = m.now.Add(time.Second)
+	}
+	r.Agent = "attention"
+	if content := strings.Join(m.agentContent(r, 80), "\n"); strings.Contains(content, thinking) || strings.Contains(content, edge) {
+		t.Error("thinking at rest")
 	}
 }
