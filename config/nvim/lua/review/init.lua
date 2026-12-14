@@ -19,8 +19,8 @@ local ns_filler = require('codediff.ui.highlights').ns_filler
 local ns = vim.api.nvim_create_namespace('review')
 local ns_tail = vim.api.nvim_create_namespace('review.tail')
 
--- Each tab's pull request, by its tabpage: { repo, number, drafts }, its drafts my pending review's threads
--- ({ id, body, path, line, start, side }, see github_pending_review)
+-- Each tab's pull request, by its tabpage: { repo, number, drafts, pending }, its drafts my pending review's threads
+-- ({ id, body, path, line, start, side }, see github_pending_review), pending what it answered as it opened (see open)
 local reviews = {}
 -- The pull request open opens, its diff's tab not open yet (see CodeDiffOpen below)
 local opening
@@ -485,21 +485,19 @@ local file_comment = function()
   post(tab, review, head, { path = path, side = 'RIGHT', line = 0, start = vim.NIL, file = true }, what)
 end
 
--- My pending review's drafts, marked
-local load_drafts = function(tab)
+-- My pending review's drafts, marked (out, err: github_pending_review's, fetched as the diff opened, see open)
+local mark_drafts = function(tab, out, err)
   local review = reviews[tab]
-  github('github_pending_review', { review.repo, tostring(review.number) }, function(out, err)
-    if not reviews[tab] then return end
-    if err then return notify('My pending review not fetched: ' .. err, vim.log.levels.WARN) end
-    local ok, state = pcall(vim.json.decode, out)
-    if not ok then return end
-    review.drafts = state.drafts or {}
-    for _, draft in ipairs(review.drafts) do
-      if draft.file then draft.line, draft.start, draft.side = 0, vim.NIL, 'RIGHT' end -- (see first_line)
-    end
-    render(tab)
-    reveal(tab)
-  end)
+  if not review then return end
+  if err then return notify('My pending review not fetched: ' .. err, vim.log.levels.WARN) end
+  local ok, state = pcall(vim.json.decode, out)
+  if not ok then return end
+  review.drafts = state.drafts or {}
+  for _, draft in ipairs(review.drafts) do
+    if draft.file then draft.line, draft.start, draft.side = 0, vim.NIL, 'RIGHT' end -- (see first_line)
+  end
+  render(tab)
+  reveal(tab)
 end
 
 local M = {}
@@ -512,8 +510,52 @@ M.open = function(repo, number)
     repo = vim.trim(res.stdout or '')
     if res.code ~= 0 or repo == '' then return notify('Which repository? (gh repo view failed)', vim.log.levels.ERROR) end
   end
-  opening = { repo = repo, number = number, drafts = {} }
-  vim.cmd('CodeDiff pr ' .. number)
+  local review = { repo = repo, number = number, drafts = {} }
+  opening = review
+  -- Its merge ref's parents diffed (base...head): what CodeDiff pr diffs too, without the ls-remote it starts with (its
+  -- patterns matched here, not by the remote: a big repository's every ref sent, seconds of it). Prefetched (deck
+  -- does, see deck/prefetch.go), at the head GitHub has (my pending review telling it, its drafts marked once open):
+  -- opened at once. Else fetched first; no merge ref (conflicts, say), CodeDiff pr, its head's ref and its base's
+  local ref = ('refs/codediff/pull-requests/origin/%d/merge'):format(number)
+  local parents = function(on_done)
+    vim.system({ 'git', 'rev-parse', ref .. '^1', ref .. '^2' }, { text = true }, function(res)
+      vim.schedule(function()
+        local base, head = (res.stdout or ''):match('^(%x+)\n(%x+)')
+        on_done(res.code == 0 and base, head)
+      end)
+    end)
+  end
+  local diff = function(base, head)
+    if opening ~= review then return end -- (another opened since)
+    if not base then return vim.cmd('CodeDiff pr ' .. number) end
+    vim.cmd(('CodeDiff %s...%s'):format(base, head))
+  end
+  local fetch = function()
+    notify(('Fetching pull request #%d…'):format(number))
+    vim.system({ 'git', 'fetch', '--no-tags', '--no-write-fetch-head', 'origin',
+      ('+refs/pull/%d/merge:%s'):format(number, ref) }, { text = true }, function(res)
+      vim.schedule(function()
+        if res.code ~= 0 then return diff(nil) end
+        parents(diff)
+      end)
+    end)
+  end
+  local prefetched, github_head
+  local decide = function()
+    if prefetched == nil or github_head == nil then return end
+    if prefetched and prefetched.head == github_head then return diff(prefetched.base, prefetched.head) end
+    fetch()
+  end
+  parents(function(base, head)
+    prefetched = base and { base = base, head = head } or false
+    decide()
+  end)
+  github('github_pending_review', { repo, tostring(number) }, function(out, err)
+    review.pending = { out, err }
+    local ok, state = pcall(vim.json.decode, out or '')
+    github_head = ok and type(state) == 'table' and type(state.head) == 'string' and state.head or false
+    decide()
+  end)
 end
 
 vim.api.nvim_create_autocmd('User', {
@@ -532,7 +574,8 @@ vim.api.nvim_create_autocmd('User', {
     codediff.set_keymap(tab, 'n', 'O', file_comment, { desc = 'Comment on the whole file, or edit my draft on it' })
     codediff.set_keymap(tab, 'n', '<c-n>', function() step(tab, true) end, { desc = 'My next comment' })
     codediff.set_keymap(tab, 'n', '<c-p>', function() step(tab, false) end, { desc = 'My previous comment' })
-    load_drafts(tab)
+    local pending = reviews[tab].pending
+    mark_drafts(tab, pending[1], pending[2])
   end,
 })
 
