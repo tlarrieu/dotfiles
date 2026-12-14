@@ -192,8 +192,9 @@ func TestPromptInlineNarrow(t *testing.T) {
 }
 
 // Its agent at work: its last turn's card's border blue, dimmed, Thinking…
-// on its bottom left, blinking (a second lit, a second faint), a prompt
-// pending under it; at rest: not
+// on its bottom left, a prompt pending under it; at rest: not. Its blue
+// eased in and out: dimmed (the blue into the background), lit midway,
+// smoothly; without a theme's blue: dimmed, still
 func TestWorkingGlows(t *testing.T) {
 	m, s := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
@@ -204,17 +205,40 @@ func TestWorkingGlows(t *testing.T) {
 	press(m, "i")
 	typed(m, "after that")
 	press(m, "enter")
-	lipgloss.SetColorProfile(termenv.ANSI)
+	lipgloss.SetColorProfile(termenv.TrueColor)
 	defer lipgloss.SetColorProfile(termenv.Ascii)
-	m.now = time.Unix(m.now.Unix()/2*2, 0)
+	from, to := glowFrom, glowTo
+	defer func() { glowFrom, glowTo = from, to }()
+	glowFrom, glowTo = "#000000", "#6496c8"
+	start := time.UnixMilli(0)
 	edge := blue.Faint(true).Render("╰─ ")
-	for _, faint := range []bool{false, true} {
+	for _, c := range []struct {
+		at   time.Duration
+		want string
+	}{{0, blend(glowTo, glowFrom, glowLow)}, {glowPeriod / 2, glowTo}, {glowPeriod, blend(glowTo, glowFrom, glowLow)}} {
+		m.glowAt = start.Add(c.at)
 		content := strings.Join(m.agentContent(r, 80), "\n")
-		at, sent := strings.LastIndex(content, edge+blue.Faint(faint).Render(thinking)), strings.Index(content, "❯ after that")
+		label := lipgloss.NewStyle().Foreground(lipgloss.Color(c.want)).Render(thinking)
+		at, sent := strings.LastIndex(content, edge+label), strings.Index(content, "❯ after that")
 		if at < 0 || sent < at {
-			t.Errorf("faint %v: not thinking, over the prompt pending (%d, %d)", faint, at, sent)
+			t.Errorf("at %v: not %s, over the prompt pending (%d, %d)", c.at, c.want, at, sent)
 		}
-		m.now = m.now.Add(time.Second)
+	}
+	last := glowAt(start)
+	for k := 1; k <= 12; k++ { // (eased: rising to its peak, by little)
+		now := glowAt(start.Add(glowPeriod * time.Duration(k) / 24))
+		if now < last || now-last > 0.15 {
+			t.Errorf("step %d: %.2f after %.2f", k, now, last)
+		}
+		last = now
+	}
+	m.glowAt = time.Time{}
+	if !m.glowing() || m.glowTick() == nil || m.glowTick() != nil { // (a frame due, one at a time)
+		t.Error("no frame due, glowing, or two")
+	}
+	glowTo = ""
+	if !strings.Contains(strings.Join(m.agentContent(r, 80), "\n"), edge+blue.Faint(true).Render(thinking)) || m.glowing() {
+		t.Error("no theme: not dimmed, still")
 	}
 	r.Agent = "attention"
 	if content := strings.Join(m.agentContent(r, 80), "\n"); strings.Contains(content, thinking) || strings.Contains(content, edge) {

@@ -161,6 +161,9 @@ type model struct {
 	reading map[string]bool      // those being read
 	// A check of the shown one's due (see pollMsg)
 	pollArmed bool
+	// The Thinking… label's glow (see glow.go): its frame due, its time
+	glowArmed bool
+	glowAt    time.Time
 
 	sigs  map[string]string    // each row's look, by key: what changed on a reload
 	flash map[string]time.Time // rows changed lately, until then
@@ -915,7 +918,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer m.sessions()    // (after look: a row looked at, its session's done seen)
 	defer m.look()        // (the row looked at, seen: see seen.go)
 	switch msg.(type) {
-	case clockMsg, spinner.TickMsg: // (the shown tab as it was: see tabLines)
+	case clockMsg, spinner.TickMsg, glowMsg: // (the shown tab as it was: see tabLines)
 	default:
 		m.gen++
 	}
@@ -930,7 +933,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Time(msg)
 		m.flushSeen()
 		m.flushLevels()
-		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics())
+		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
+			m.glowTick())
+	case glowMsg:
+		m.glowArmed, m.glowAt = false, time.Time(msg)
+		return m, m.glowTick()
 	case picsWantedMsg:
 		return m, fetchPics()
 	case codeWantedMsg:
