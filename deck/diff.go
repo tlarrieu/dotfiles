@@ -30,8 +30,9 @@ func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []
 }
 
 // diffLines: as diffBlock; bare (the Diff tab's, in its cards): the lines
-// kept on no background (the added and removed ones on theirs), a rule
-// between their numbers and their code, no sign before them when their
+// kept on no background (the added and removed ones on theirs, across), a
+// rule between their numbers and their code (on a background, as its
+// line: green added, red removed), no sign before them when their
 // backgrounds tell what's added and removed, those marked by a bar (▎) as
 // its threads' (marks: each line's color, its thread's, see threadBar)
 func diffLines(lines []diffLine, file string, width int, base lipgloss.Style, bare bool, marks []lipgloss.Style) []string {
@@ -113,8 +114,12 @@ func diffLines(lines []diffLine, file string, width int, base lipgloss.Style, ba
 				num = itoa(l.num)
 			}
 			sep := " "
-			if bare {
-				sep = " " + cardLine.Inherit(base).Render("│") + " "
+			if bare { // (an added line's green, a removed one's red: a line still, across the band)
+				rule := cardLine
+				if sgrOf(backs[i]) != "" && l.sign != ' ' {
+					rule = style
+				}
+				sep = " " + rule.Inherit(base).Render("│") + " "
 			}
 			head = dim.Inherit(base).Render(fmt.Sprintf("%*s", numW, num)) + sep + head
 		}

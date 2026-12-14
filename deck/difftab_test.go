@@ -276,6 +276,20 @@ func TestDiffTabNoSigns(t *testing.T) {
 	if !strings.Contains(bare, "12 │   [amount, 0].max") || !strings.Contains(bare, "11 │   lines.sum") || strings.Contains(bare, "│ +") || strings.Contains(bare, "│ -") {
 		t.Errorf("signs on their backgrounds:\n%s", bare)
 	}
+	// Its background across, its number too; the rule on it as its line
+	// (an added one's green, a removed one's red), elsewhere the cards'
+	rule := green.Render("│")
+	for k, row := range diffLines(lines, "x.rb", 80, plain(), true, nil) {
+		back := strings.Index(row, sgrOf(codes.added))
+		switch {
+		case lines[k].sign == '+' && (back < 0 || back > strings.Index(row, "│") || !strings.Contains(row, rule)):
+			t.Errorf("an added line's band not across, or its rule not green: %q", row)
+		case lines[k].sign == '-' && !strings.Contains(row, red.Render("│")):
+			t.Errorf("a removed line's rule not red: %q", row)
+		case lines[k].sign == ' ' && (back >= 0 || !strings.Contains(row, cardLine.Render("│"))):
+			t.Errorf("an unchanged line's rule not the cards': %q", row)
+		}
+	}
 	if block := ansi.Strip(strings.Join(diffBlock(lines, "x.rb", 80, plain()), "\n")); !strings.Contains(block, "+ ") {
 		t.Errorf("a thread's code lost its signs:\n%s", block)
 	}
