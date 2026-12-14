@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -301,9 +300,9 @@ func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 }
 
 // replyCard: what the reply answers, in full, a card width wide: as much
-// of it as room holds (its lines left above and below told, a line each),
-// a blank line after. Scrolled (see askKey): as it opens, a thread at its
-// end (its latest comment), a comment at its start
+// of it as room holds (its lines left above and below told on its edges,
+// see torn), a blank line after. Scrolled (see askKey): as it opens, a
+// thread at its end (its latest comment), a comment at its start
 func (m *model) replyCard(width, room int) []string {
 	a := m.ask
 	to := a.answering()
@@ -316,7 +315,6 @@ func (m *model) replyCard(width, room int) []string {
 		a.scroll, a.room = 0, len(card)
 		return append(card, "")
 	}
-	room = max(room-2, 1)
 	top := a.scroll
 	if top < 0 {
 		top = 0
@@ -326,13 +324,5 @@ func (m *model) replyCard(width, room int) []string {
 	}
 	top = min(top, len(card)-room)
 	a.scroll, a.room = top, room
-	more := func(n int, where, key string) string {
-		if n == 0 {
-			return ""
-		}
-		return dim.Render(fmt.Sprintf("%s %s %s (%s)", map[bool]string{true: "↑", false: "↓"}[where == "above"], plural(n, "line"), where, key))
-	}
-	out := []string{more(top, "above", "ctrl+u")}
-	out = append(out, card[top:top+room]...)
-	return append(out, more(len(card)-top-room, "below", "ctrl+d"), "")
+	return append(torn(card[top:top+room], top, len(card)-top-room, width), "")
 }

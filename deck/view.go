@@ -273,8 +273,8 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 	return m.agentTab(r.Session, r.Agent, width)
 }
 
-// paneBody: a detail pane: its tabs, a blank line under them; then
-// what's shown (see paneHead), in a card pinned there; then its content,
+// paneBody: a detail pane: its tabs; then what's shown (see paneHead),
+// in a card pinned right under them (none: a blank line instead); then its content,
 // scrolled (see m.scroll; the Agent tab's: up from its end) to fit
 // height, clipped to width. Joined (join: the content a card), the head's
 // bottom border a rule while the card's under it, its top border gone;
@@ -294,19 +294,30 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		// going first), the room the same
 		top = top[:1]
 	}
-	if len(head) > 0 {
-		top = append(append(top, head...), "") // (its bottom, see below)
+	if len(head) > 0 { // (right under the tabs, no blank line)
+		top = append(append(top[:min(len(top), 1)], head...), "") // (its bottom, see below)
 	}
 	room := max(height-len(top), 0)
 	m.scroll = min(m.scroll, max(len(content)-room, 0))
+	start, end := m.scroll, min(m.scroll+room, len(content))
 	if agent {
-		end := len(content) - m.scroll
-		content = content[max(end-room, 0):end]
-	} else {
-		content = content[m.scroll:min(m.scroll+room, len(content))]
+		end = len(content) - m.scroll
+		start = max(end-room, 0)
 	}
+	all := len(content)
+	content = content[start:end]
+	// What's hidden above, below, told on the window's edges (see torn);
+	// joined, above on the head's bottom rule, no line of the card's
+	// taken for it
+	joined := len(head) > 0 && join && !agent && len(content) > 0 && inCard(content[0])
 	if len(head) > 0 {
-		top[len(top)-1] = headBottom(join && !agent && len(content) > 0 && inCard(content[0]), width)
+		top[len(top)-1] = headBottom(joined, width)
+	}
+	if joined && start > 0 {
+		top[len(top)-1] = dashed("├", "┤", hidden("↑", start), width)
+		content = torn(content, 0, all-end, width)
+	} else {
+		content = torn(content, start, all-end, width)
 	}
 	clip := lipgloss.NewStyle().MaxWidth(width)
 	lines := append([]string{}, top...)
@@ -321,6 +332,53 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 func inCard(line string) bool {
 	l := ansi.Strip(line)
 	return strings.HasPrefix(l, "│") || strings.HasPrefix(l, "├") || strings.HasPrefix(l, "╰")
+}
+
+// torn: lines, a window of a longer whole (above, below: its lines
+// hidden over, under it), told so on its edges: its first line, its last,
+// as a card's border, dashed, how many lines are hidden in it (that line
+// one of them); out of a card, a line of its own, centered. Too short
+// (under 3 lines), as is
+func torn(lines []string, above, below, width int) []string {
+	if above == 0 && below == 0 || len(lines) < 3 {
+		return lines
+	}
+	lines = append([]string{}, lines...) // (a tab's cached lines: kept)
+	edge := func(l string, n int, up bool) string {
+		arrow := map[bool]string{true: "↑", false: "↓"}[up]
+		s := ansi.Strip(l)
+		switch {
+		case strings.HasPrefix(s, "╭") || up && !strings.HasPrefix(s, "╰") && inCard(l):
+			return dashed("╭", "╮", hidden(arrow, n), width)
+		case strings.HasPrefix(s, "╰") || !up && inCard(l):
+			return dashed("╰", "╯", hidden(arrow, n), width)
+		}
+		label := hidden(arrow, n)
+		return strings.Repeat(" ", max((width-w(label))/2, 0)) + label
+	}
+	if above > 0 {
+		lines[0] = edge(lines[0], above+1, true)
+	}
+	if below > 0 {
+		lines[len(lines)-1] = edge(lines[len(lines)-1], below+1, false)
+	}
+	return lines
+}
+
+// hidden: how many lines a window hides, which way: "↑ 3 lines"
+func hidden(arrow string, n int) string {
+	return dim.Render(arrow + " " + plural(n, "line"))
+}
+
+// dashed: a card's border, width wide, between left and right, dashed,
+// label at its middle (too narrow for it: none)
+func dashed(left, right, label string, width int) string {
+	n := max(width-2, 0)
+	if w(label)+4 > n {
+		return cardLine.Render(left + strings.Repeat("┄", n) + right)
+	}
+	side := (n - w(label) - 2) / 2
+	return cardLine.Render(left+strings.Repeat("┄", side)+" ") + label + cardLine.Render(" "+strings.Repeat("┄", n-side-w(label)-2)+right)
 }
 
 // headBottom: the head's bottom border (see paneHead): a rule, joined to

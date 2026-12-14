@@ -628,8 +628,8 @@ func TestPaneHead(t *testing.T) {
 			lines[i] = strings.TrimSpace(lines[i]) // (the pane's padding)
 		}
 		for i, l := range lines {
-			if strings.HasPrefix(l, "╭") { // (the tabs two lines above, cut narrow)
-				return lines, i - 2
+			if strings.HasPrefix(l, "╭") { // (the tabs right above, cut narrow)
+				return lines, i - 1
 			}
 		}
 		t.Fatalf("no tabs:\n%s", strings.Join(lines, "\n"))
@@ -639,10 +639,10 @@ func TestPaneHead(t *testing.T) {
 		showTab(m, tab)
 		m.scroll = 0
 		lines, at := tabsAt()
-		if !strings.HasPrefix(lines[at+2], "╭") || !strings.HasPrefix(lines[at+3], head) || !strings.HasPrefix(lines[at+4], under) {
+		if !strings.HasPrefix(lines[at+1], "╭") || !strings.HasPrefix(lines[at+2], head) || !strings.HasPrefix(lines[at+3], under) {
 			t.Errorf("tab %d: no %q in a card under the tabs, %s under it:\n%s", tab, head, under, strings.Join(lines, "\n"))
 		}
-		if under == "├" && (strings.HasPrefix(lines[at+5], "╭") || strings.HasPrefix(lines[at+5], "├")) {
+		if under == "├" && (strings.HasPrefix(lines[at+4], "╭") || strings.HasPrefix(lines[at+4], "├")) {
 			t.Errorf("tab %d: joined, a border under the head's:\n%s", tab, strings.Join(lines, "\n"))
 		}
 		if n := strings.Count(strings.Join(lines, "\n"), r.Title); n != 1 {
@@ -650,17 +650,18 @@ func TestPaneHead(t *testing.T) {
 		}
 	}
 	// Scrolled: the head where it was, the card's lines under it
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 16}) // (the card longer than the room)
 	showTab(m, tabChecks)
 	before, at := tabsAt()
 	press(m, "j")
 	after, _ := tabsAt()
-	if after[at+4] != before[at+4] || after[at+5] != before[at+6] {
+	if !strings.Contains(after[at+3], "├┄") || !strings.Contains(after[at+3], "↑ 1 line ") || after[at+4] != before[at+5] {
 		t.Errorf("scrolled:\n%s", strings.Join(after, "\n"))
 	}
 	m.Update(tea.WindowSizeMsg{Width: 30, Height: 30})
 	lines, at := tabsAt()
 	var words []string
-	for _, l := range lines[at+3:] {
+	for _, l := range lines[at+2:] {
 		if !strings.HasPrefix(l, "│") {
 			break
 		}

@@ -497,22 +497,59 @@ func TestScrollCardLine(t *testing.T) {
 			break
 		}
 	}
-	head := tabs + 4 // (its card's bottom: a rule, the ticket's card joined)
-	if tabs < 0 || !strings.Contains(before[tabs+3], "INV-31 ") || !strings.HasPrefix(strings.TrimSpace(before[head]), "├") ||
+	head := tabs + 3 // (its card's bottom: a rule, the ticket's card joined)
+	if tabs < 0 || !strings.Contains(before[tabs+2], "INV-31 ") || !strings.HasPrefix(strings.TrimSpace(before[head]), "├") ||
 		!strings.HasPrefix(strings.TrimSpace(before[head+1]), "│") {
 		t.Fatalf("no title, then a card joined, under the tabs:\n%s", strings.Join(before, "\n"))
 	}
-	for i := 0; i <= head; i++ {
+	for i := 0; i < head; i++ {
 		if after[i] != before[i] {
 			t.Errorf("line %d moved: %q, was %q", i, after[i], before[i])
 		}
 	}
-	for i := head + 1; i < len(after)-2; i++ { // (the bottom line, the last of the pane's: new)
+	if !strings.Contains(after[head], "├┄") || !strings.Contains(after[head], "↑ 1 line ") {
+		t.Errorf("the line above not told on the head's rule: %q", after[head])
+	}
+	for i := head + 1; i < len(after)-3; i++ { // (the pane's last line: what's below told, see torn)
 		if after[i] != before[i+1] {
 			t.Errorf("line %d: %q, want %q (a line up)", i, after[i], before[i+1])
 		}
 	}
-	if strings.TrimSpace(before[len(before)-2]) == "" {
+	if !strings.Contains(before[len(before)-2], "╰┄") || !strings.Contains(before[len(before)-2], "↓ ") {
+		t.Errorf("unscrolled, what's below not told:\n%s", strings.Join(before, "\n"))
+	}
+	if strings.TrimSpace(before[len(before)-3]) == "" {
 		t.Errorf("unscrolled, its last line blank:\n%s", strings.Join(before, "\n"))
+	}
+}
+
+// A window's hidden lines told on its edges: a card's border, dashed,
+// how many in it (the edge's line one of them), a card's top or bottom
+// as it's cut; out of a card, a line centered; nothing hidden, or too
+// short, as is
+func TestTorn(t *testing.T) {
+	card := cardBox([]string{"a", "b", "c", "d", "e"}, 20)
+	got := func(lines []string, above, below int) []string {
+		var out []string
+		for _, l := range torn(lines, above, below, 20) {
+			out = append(out, ansi.Strip(l))
+		}
+		return out
+	}
+	window := card[2:5] // (b, c, d)
+	if g := got(window, 2, 2); g[0] != "╭┄┄┄ ↑ 3 lines ┄┄┄┄╮" || g[1] != ansi.Strip(window[1]) || g[2] != "╰┄┄┄ ↓ 3 lines ┄┄┄┄╯" {
+		t.Errorf("a card cut: %q", g)
+	}
+	if g := got(card[4:], 4, 0); g[2] != ansi.Strip(card[6]) || g[0] != "╭┄┄┄ ↑ 5 lines ┄┄┄┄╮" {
+		t.Errorf("its end shown: %q", g)
+	}
+	if g := got([]string{"x", "y", "z"}, 0, 1); g[2] != "     ↓ 2 lines" || g[0] != "x" {
+		t.Errorf("out of a card: %q", g)
+	}
+	if g := got(window, 0, 0); g[0] != ansi.Strip(window[0]) {
+		t.Errorf("nothing hidden: %q", g)
+	}
+	if g := got(card[2:4], 2, 3); g[0] != ansi.Strip(card[2]) {
+		t.Errorf("too short: %q", g)
 	}
 }
