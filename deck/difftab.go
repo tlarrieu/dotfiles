@@ -226,7 +226,7 @@ func hunkStarts(l string) (int, int) {
 // Discussion tab's, what's new marked)
 func diffTab(d *rowDiff, threads []thread, width int, now, seen time.Time) []string {
 	if len(d.files) == 0 {
-		return []string{dim.Render("No changes")}
+		return underCard([]string{dim.Render("No changes")}, width)
 	}
 	inner := max(width-4, 1)
 	byPath := map[string][]thread{}
@@ -444,9 +444,9 @@ func (m *model) diffContent(r *board.Row, width int) []string {
 		if workDiff(r) {
 			from = filepath.Base(r.Dir)
 		}
-		return []string{m.spin.View() + " " + blue.Render("Fetching its diff from "+from+"…")}
+		return underCard([]string{m.spin.View() + " " + blue.Render("fetching its diff from "+from)}, width)
 	case d.err != "" && len(d.files) == 0: // (failed again, fetched once: what was, meanwhile)
-		return []string{red.Render(d.err)}
+		return underCard(wrap(d.err, width-4, red), width)
 	}
 	var threads []thread // (its review threads, as its details tell: none fetched yet, none)
 	if det := m.details[detailKey(r)]; det != nil && !workDiff(r) {

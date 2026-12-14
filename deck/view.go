@@ -1419,9 +1419,9 @@ func (m *model) viewDetail(width int) string {
 	case tab == tabDiff: // (fetched apart from the details, see difftab.go)
 		content = m.diffContent(r, inner)
 	case !fetched && d != nil && d.err != "":
-		content = []string{red.Render(d.err)}
+		content = underCard(wrap(d.err, inner-4, red), inner)
 	case !fetched:
-		content = []string{m.spin.View() + " " + blue.Render("Fetching from GitHub…")}
+		content = underCard([]string{m.spin.View() + " " + blue.Render("fetching it from GitHub")}, inner)
 	case tab == tabChecks:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return checksTab(d, inner) })
 	case tab == tabDiscussion:

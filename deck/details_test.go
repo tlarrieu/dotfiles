@@ -218,7 +218,7 @@ func TestChildDetails(t *testing.T) {
 	if s.last(s.called) != "github_pr_details acme/api 4127" {
 		t.Fatalf("called %q", s.called)
 	}
-	if v := m.View(); !strings.Contains(v, "rspec") || strings.Contains(v, "Fetching from GitHub") {
+	if v := m.View(); !strings.Contains(v, "rspec") || strings.Contains(v, "fetching it from GitHub") {
 		t.Errorf("its pull request's checks not shown:\n%s", v)
 	}
 
@@ -669,4 +669,46 @@ func TestPaneHead(t *testing.T) {
 	if got := strings.Join(words, " "); got != "#4127 "+r.Title {
 		t.Errorf("narrow: its title %q, not whole:\n%s", got, strings.Join(lines, "\n"))
 	}
+}
+
+// Fetching, whatever the tab and whoever from (GitHub, the diff, the
+// transcript, Linear): said alike, a blank line above, centered
+func TestLoadingAlike(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	said := func(what string) {
+		t.Helper()
+		lines := strings.Split(ansi.Strip(m.View()), "\n")
+		for i, l := range lines {
+			if !strings.Contains(l, what) {
+				continue
+			}
+			// The pane's own: right of the list's divider
+			pane := l[strings.LastIndex(l, "│")+len("│"):]
+			text := strings.TrimSpace(pane)
+			left, right := len(pane)-len(strings.TrimLeft(pane, " ")), len(pane)-len(strings.TrimRight(pane, " "))
+			if above := lines[i-1]; strings.TrimSpace(above[strings.LastIndex(above, "│")+len("│"):]) != "" {
+				t.Errorf("%q: no blank line above:\n%s", what, strings.Join(lines, "\n"))
+			}
+			if d := left - right; d < -2 || d > 2 {
+				t.Errorf("%q: not centered (%d left, %d right): %q", what, left, right, text)
+			}
+			return
+		}
+		t.Errorf("no %q:\n%s", what, strings.Join(lines, "\n"))
+	}
+	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
+	delete(m.details, detailKey(r))
+	m.setTab(tabChecks)
+	said("fetching it from GitHub")
+	delete(m.diffs, diffKey(r))
+	m.setTab(tabDiff)
+	said("fetching its diff from GitHub")
+	delete(m.logs, r.Session)
+	m.setTab(tabAgent)
+	said("reading its transcript")
+	pickKey(t, m, "linear:INV-31")
+	m.tickets["INV-31"] = nil
+	m.setTab(tabChecks)
+	said("fetching it from Linear")
 }

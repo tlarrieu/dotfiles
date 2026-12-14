@@ -189,11 +189,11 @@ func (m *model) agentTab(session, state string, width int) []string {
 	log := m.logs[session] // (no session: no Agent tab, see agentTabShown)
 	switch {
 	case log == nil:
-		return []string{"", dim.Render("Reading its transcript…")}
+		return underCard([]string{m.spin.View() + " " + blue.Render("reading its transcript")}, width)
 	case log.err != "":
-		return []string{"", red.Render(log.err)}
+		return underCard(wrap(log.err, width-4, red), width)
 	case len(log.entries) == 0:
-		return []string{"", dim.Render("Nothing said yet")}
+		return underCard([]string{dim.Render("Nothing said yet")}, width)
 	}
 	if log.lines == nil || log.width != width {
 		log.lines, log.width = renderTranscript(log.entries, width), width

@@ -373,8 +373,9 @@ func ticketTalk(d *ticketDetail, width int, now time.Time, spin string, seen tim
 	return out
 }
 
-// underCard: what's told under a pane's card (its fetch under way,
-// failing), apart from it by a line, each line centered
+// underCard: what a detail tab tells of its content (its fetch under
+// way, failing; none), apart by a line from what's above it (the
+// pane's head, a card), each line centered: alike whatever the tab
 func underCard(lines []string, width int) []string {
 	out := []string{""}
 	for _, l := range lines {
