@@ -16,6 +16,11 @@ const sample = `{"type":"permission-mode","mode":"default"}
 {"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"rspec\nmore","description":"Run it"}}]}}
 {"type":"user","message":{"content":[{"type":"tool_result","content":"1 failure\nline 2","is_error":true}]}}
 {"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text","text":"read ok"}]}]}}
+{"type":"queue-operation","operation":"enqueue","content":"and this too"}
+{"type":"attachment","attachment":{"type":"queued_command","prompt":"and this too","commandMode":"prompt"}}
+{"type":"attachment","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"with an image"},{"type":"image"}],"commandMode":"prompt"}}
+{"type":"attachment","attachment":{"type":"queued_command","prompt":"ls","commandMode":"bash"}}
+{"type":"attachment","attachment":{"type":"skill_listing","prompt":"x"}}
 {"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"a subagent's"}]}}
 {"type":"user","isCompactSummary":true,"message":{"content":"summary"}}
 not json
@@ -30,6 +35,8 @@ func TestParse(t *testing.T) {
 		{Kind: Tool, Name: "Bash", Text: "rspec …"},
 		{Kind: Result, Text: "1 failure\nline 2", Lines: 2, Error: true},
 		{Kind: Result, Text: "read ok", Lines: 1},
+		{Kind: Prompt, Text: "and this too"}, // (taken in mid-turn)
+		{Kind: Prompt, Text: "with an image"},
 		{Kind: Compacted},
 	}
 	if len(got) != len(want) {

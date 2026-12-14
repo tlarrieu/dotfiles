@@ -83,6 +83,13 @@ type line struct {
 	Message          struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+	// A prompt sent while it was at work, taken in mid-turn (no user
+	// message of its own: see Parse)
+	Attachment struct {
+		Type        string          `json:"type"`
+		Prompt      json.RawMessage `json:"prompt"`
+		CommandMode string          `json:"commandMode"`
+	} `json:"attachment"`
 }
 
 // Parse: the entries in a transcript's lines (those it can't read, or
@@ -92,6 +99,12 @@ func Parse(data []byte) []Entry {
 	for _, raw := range bytes.Split(data, []byte("\n")) {
 		var l line
 		if len(raw) == 0 || json.Unmarshal(raw, &l) != nil || l.IsMeta || l.IsSidechain {
+			continue
+		}
+		if a := l.Attachment; l.Type == "attachment" && a.Type == "queued_command" && a.CommandMode == "prompt" {
+			if p, ok := queued(a.Prompt); ok {
+				out = append(out, Entry{Kind: Prompt, Text: p})
+			}
 			continue
 		}
 		if l.Type != "user" && l.Type != "assistant" {
@@ -143,6 +156,26 @@ func prompt(s string) (string, bool) {
 		return "", false
 	}
 	return s, true
+}
+
+// queued: a prompt taken in mid-turn: its text (images with it: its
+// blocks', joined)
+func queued(raw json.RawMessage) (string, bool) {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return prompt(s)
+	}
+	var blocks []block
+	if json.Unmarshal(raw, &blocks) != nil {
+		return "", false
+	}
+	var texts []string
+	for _, b := range blocks {
+		if b.Type == "text" {
+			texts = append(texts, b.Text)
+		}
+	}
+	return prompt(strings.Join(texts, "\n"))
 }
 
 func between(s, open, close string) (string, bool) {
