@@ -90,11 +90,11 @@ func TestWheelScrollsDetails(t *testing.T) {
 	}
 }
 
-// The details hidden: the wheel moves the cursor a row, as j, k
+// The details hidden (a narrow window: the list alone): the wheel moves
+// the cursor a row, as j, k
 func TestWheelMovesCursor(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
-	m.detailOpen = false
+	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30})
 	from := m.cursor
 	wheel := func(b tea.MouseButton) {
 		m.Update(tea.MouseMsg{X: 10, Y: 5, Button: b, Action: tea.MouseActionPress})
@@ -167,7 +167,7 @@ func TestHomeEndScrollDetails(t *testing.T) {
 	if m.scroll != 0 {
 		t.Errorf("end on the Agent tab: %d", m.scroll)
 	}
-	m.detailOpen = false
+	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30}) // (the list alone)
 	press(m, "end")
 	if m.cursor != len(m.visible)-1 {
 		t.Errorf("end, the details hidden: cursor %d", m.cursor)
@@ -248,11 +248,10 @@ func TestClick(t *testing.T) {
 			want = i
 		}
 	}
-	m.detailOpen = false
 	m.View()
 	click(10, 2+m.rowLines[want]-m.offset)
-	if m.cursor != want || !m.detailOpen {
-		t.Errorf("a row: cursor %d, want %d, details shown %v", m.cursor, want, m.detailOpen)
+	if m.cursor != want || m.full() {
+		t.Errorf("a row: cursor %d, want %d, full %v", m.cursor, want, m.full())
 	}
 	click(10, 2) // (Inbox's header, or one pinned)
 	if m.cursor != want {
@@ -297,7 +296,6 @@ func TestWheelFetchesAtRest(t *testing.T) {
 	delete(m.tickets, "INV-31")
 	at := pickKey(t, m, "linear:INV-31")
 	m.cursor = at - 1
-	press(m, "tab")
 	n := len(s.called)
 	_, rest := m.Update(tea.MouseMsg{X: 10, Y: 5, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
 	drain(m, rest) // (drain waits 100ms: not wheelRest)
@@ -446,7 +444,7 @@ func TestShiftWheelTabs(t *testing.T) {
 func TestEmptyStates(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 16})
-	press(m, "tab", "é")
+	press(m, "é")
 	typed(m, "auniset")
 	press(m, "enter")
 	view := ansi.Strip(m.View())
@@ -489,7 +487,7 @@ func TestScrollCardLine(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 10})
 	pickKey(t, m, "linear:INV-31")
-	press(m, "enter")     // full
+	press(m, "tab")       // full
 	showTab(m, tabChecks) // its Ticket tab (landed on: its Discussion, a comment waiting on me)
 	before := strings.Split(ansi.Strip(m.View()), "\n")
 	press(m, "j")

@@ -33,6 +33,17 @@ type stubs struct {
 	exited                              chan struct{}   // the scripts' end, as act tells it: closed
 }
 
+// lastOf: the last call to fn (its arguments too; "": none), whatever
+// came after it (the details shown, fetched)
+func (s *stubs) lastOf(fn string) string {
+	for _, c := range slices.Backward(s.called) {
+		if strings.HasPrefix(c, fn+" ") {
+			return c
+		}
+	}
+	return ""
+}
+
 func (s *stubs) last(list []string) string {
 	if len(list) == 0 {
 		return ""
@@ -198,7 +209,7 @@ func TestFlow(t *testing.T) {
 	m, s := demoModel(t)
 
 	pickKey(t, m, "pr:acme/api#4127")
-	press(m, "tab") // #4127, details: landed on its Checks, one failing
+	// #4127, details: landed on its Checks, one failing
 	if !strings.Contains(m.View(), "spec/models/invoice_spec.rb:88") {
 		t.Fatal("checks not shown")
 	}
@@ -230,9 +241,8 @@ func TestFlow(t *testing.T) {
 
 	for _, size := range [][2]int{{80, 20}, {119, 30}, {200, 50}, {30, 5}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		press(m, "tab")
 		_ = m.View()
-		press(m, "enter") // (full)
+		press(m, "tab") // (full)
 		_ = m.View()
 		press(m, "tab")
 	}
@@ -350,15 +360,7 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	}
 	pick(t, m, "#4102")
 	r := m.selected()
-	line := func() string { // its row, as shown
-		for _, l := range strings.Split(m.View(), "\n") {
-			if strings.Contains(l, r.Title[:12]) {
-				return l
-			}
-		}
-		t.Fatal("its row not shown")
-		return ""
-	}
+	line := func() string { return rowShown(m, r.Key) } // its row, as shown
 	idle := line()
 	press(m, "m")
 	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || m.syncing[r.Key] != 1 {
@@ -673,19 +675,23 @@ func TestStopAgent(t *testing.T) {
 	}
 }
 
-// ctrl+n/p step the details' tabs (hidden: nothing, the row kept; h, l:
-// nothing either), pgdn/pgup scroll the details, half their height
+// ctrl+n/p step the details' tabs (hidden, a narrow window's list alone:
+// nothing, the row kept; h, l: nothing either), pgdn/pgup scroll the
+// details, half their height
 func TestCtrlNavigation(t *testing.T) {
 	m, _ := demoModel(t)
 	ctrl := func(k tea.KeyType) { _, cmd := m.Update(tea.KeyMsg{Type: k}); drain(m, cmd) }
-	ctrl(tea.KeyCtrlN)
-	ctrl(tea.KeyCtrlN)
-	if m.cursor != 0 || m.detailOpen {
-		t.Fatalf("ctrl+n, hidden: cursor %d, open %v", m.cursor, m.detailOpen)
-	}
-	pickKey(t, m, "pr:acme/api#4127")
-	press(m, "tab")
+	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30})
 	tab := m.shownTab()
+	ctrl(tea.KeyCtrlN)
+	ctrl(tea.KeyCtrlN)
+	if m.cursor != 0 || m.full() || m.shownTab() != tab {
+		t.Fatalf("ctrl+n, hidden: cursor %d, full %v, tab %d", m.cursor, m.full(), m.shownTab())
+	}
+	m.width = 0
+	pickKey(t, m, "pr:acme/api#4127")
+	// (its details beside the list)
+	tab = m.shownTab()
 	press(m, "h", "l", "left", "right")
 	if m.shownTab() != tab {
 		t.Fatalf("h, l: tab %d, was %d", m.shownTab(), tab)
@@ -1235,7 +1241,7 @@ func TestTitleShowsView(t *testing.T) {
 // stages'
 func TestProjectsView(t *testing.T) {
 	m, _ := demoModel(t)
-	m.width, m.height = 120, 60
+	m.width, m.height = splitMin-1, 60 // (the list alone)
 	press(m, "$")
 	frame := ansi.Strip(m.View())
 	if top := strings.SplitN(frame, "\n", 2)[0]; !strings.HasPrefix(top, " "+gProjects+" deck › projects · ") {
@@ -1279,7 +1285,7 @@ func TestAssignTicket(t *testing.T) {
 	press(m, "$")
 	pickKey(t, m, "space:INV-33") // Alice's
 	press(m, "a")
-	if m.picker == nil || s.last(s.called) != "linear_members Invoicing" {
+	if m.picker == nil || s.lastOf("linear_members") != "linear_members Invoicing" {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
 	frame := ansi.Strip(m.View())
@@ -1296,7 +1302,7 @@ func TestAssignTicket(t *testing.T) {
 		at += k
 	}
 	press(m, "enter")
-	if s.last(s.called) != `linear_save INV-33 {"assignee":"me"}` || s.last(s.reran) != "linear-projects --ticket INV-33 linear-issues" {
+	if s.lastOf("linear_save") != `linear_save INV-33 {"assignee":"me"}` || s.last(s.reran) != "linear-projects --ticket INV-33 linear-issues" {
 		t.Fatalf("not assigned: %q %q", s.called, s.reran)
 	}
 	if r := m.selected(); r.Ticket.Assignee != "me" || r.Faded {
@@ -1311,12 +1317,12 @@ func TestAssignTicket(t *testing.T) {
 		t.Fatalf("mine: not on No one, or read again: %q\n%s", s.called, ansi.Strip(m.View()))
 	}
 	press(m, "enter")
-	if s.last(s.called) != `linear_save INV-33 {"assignee":null}` || m.selected().Ticket.Assignee != "" || !m.selected().Italic {
+	if s.lastOf("linear_save") != `linear_save INV-33 {"assignee":null}` || m.selected().Ticket.Assignee != "" || !m.selected().Italic {
 		t.Errorf("not unassigned: %q %+v", s.called, m.selected().Ticket)
 	}
 	// Someone else: by their id, faded
 	press(m, "a", "down", "down", "down", "enter")
-	if r := m.selected(); s.last(s.called) != `linear_save INV-33 {"assignee":"u2"}` || r.Ticket.Assignee != "Bob Durand" || !r.Faded || r.Italic {
+	if r := m.selected(); s.lastOf("linear_save") != `linear_save INV-33 {"assignee":"u2"}` || r.Ticket.Assignee != "Bob Durand" || !r.Faded || r.Italic {
 		t.Errorf("not Bob's: %q %+v", s.called, r.Ticket)
 	}
 	// Its assignee picked again: nothing saved
@@ -1429,7 +1435,7 @@ func TestLabelTicket(t *testing.T) {
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
-	if s.last(s.called) != "linear_labels Invoicing" {
+	if s.lastOf("linear_labels") != "linear_labels Invoicing" {
 		t.Errorf("not its team's labels: %q", s.called)
 	}
 	frame := ansi.Strip(m.View())
@@ -1449,7 +1455,7 @@ func TestLabelTicket(t *testing.T) {
 		t.Errorf("not found typing:\n%s", frame)
 	}
 	press(m, "tab", "enter")
-	if s.last(s.called) != `linear_save INV-33 {"addLabels":["Frontend"],"removeLabels":["Feature"]}` {
+	if s.lastOf("linear_save") != `linear_save INV-33 {"addLabels":["Frontend"],"removeLabels":["Feature"]}` {
 		t.Fatalf("labels not saved: %q", s.called)
 	}
 	if got := strings.Join(m.selected().Ticket.Labels, ","); got != "Backend,Frontend" {
@@ -1491,7 +1497,7 @@ func TestLabelsKept(t *testing.T) {
 	press(m, "$")
 	pickKey(t, m, "space:INV-33")
 	press(m, "l")
-	if m.picker == nil || len(s.called) != 0 {
+	if m.picker == nil || s.lastOf("linear_labels") != "" {
 		t.Fatalf("not from the disk: %q %v", s.called, m.picker)
 	}
 	press(m, "esc")
@@ -1506,7 +1512,7 @@ func TestLabelsKept(t *testing.T) {
 	if m.picker == nil || len(m.syncing) != 0 {
 		t.Fatalf("no picker at once, the labels kept old: %q", m.note)
 	}
-	if data, _ := os.ReadFile(filepath.Join(dir, "labels", "Invoicing")); s.last(s.called) != "linear_labels Invoicing" ||
+	if data, _ := os.ReadFile(filepath.Join(dir, "labels", "Invoicing")); s.lastOf("linear_labels") != "linear_labels Invoicing" ||
 		string(data) != "Backend\nBug\nFeature\n" {
 		t.Errorf("not read again, kept: %q %q", s.called, data)
 	}
@@ -1527,14 +1533,14 @@ func TestMoveTicket(t *testing.T) {
 		t.Errorf("not the other projects:\n%s", frame)
 	}
 	press(m, "enter")
-	if s.last(s.called) != `linear_save INV-33 {"project":"p2"}` {
+	if s.lastOf("linear_save") != `linear_save INV-33 {"project":"p2"}` {
 		t.Fatalf("not moved: %q", s.called)
 	}
 	if r := m.selected(); r.Key != "space:INV-33" || r.Space != "project:p2" {
 		t.Errorf("not in Credit notes: %+v", r)
 	}
 	press(m, "P", "down", "enter")
-	if s.last(s.called) != `linear_save INV-33 {"project":null}` || m.selected().Space != "team:t1" {
+	if s.lastOf("linear_save") != `linear_save INV-33 {"project":null}` || m.selected().Space != "team:t1" {
 		t.Errorf("not on its team's board: %q %q", s.called, m.selected().Space)
 	}
 	// In the stages' view: its project named in the title, not to pick
@@ -1560,7 +1566,7 @@ func TestTicketStatus(t *testing.T) {
 	press(m, "$")
 	pickKey(t, m, "space:INV-33") // Todo
 	press(m, "s")
-	if m.picker == nil || s.last(s.called) != "linear_states Invoicing" {
+	if m.picker == nil || s.lastOf("linear_states") != "linear_states Invoicing" {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
 	frame := ansi.Strip(m.View())
@@ -1575,7 +1581,7 @@ func TestTicketStatus(t *testing.T) {
 		t.Fatalf("its own status saved: %q", s.called)
 	}
 	press(m, "s", "down", "down", "enter") // On Hold
-	if s.last(s.called) != `linear_save INV-33 {"state":"s4"}` {
+	if s.lastOf("linear_save") != `linear_save INV-33 {"state":"s4"}` {
 		t.Fatalf("not saved: %q", s.called)
 	}
 	if r := m.selected(); r.Ticket.State != "On Hold" || r.Ticket.Type != "started" || r.CI != "TICKET_HOLD" {
@@ -1610,7 +1616,7 @@ func TestTicketPriority(t *testing.T) {
 		at += i + len(want)
 	}
 	press(m, "up", "enter") // Urgent
-	if s.last(s.called) != `linear_save INV-33 {"priority":1}` {
+	if s.lastOf("linear_save") != `linear_save INV-33 {"priority":1}` {
 		t.Fatalf("not saved: %q", s.called)
 	}
 	if r := m.selected(); r.Ticket.Priority != 1 || r.Review != "URGENT" {
@@ -1676,19 +1682,41 @@ func TestWarmLists(t *testing.T) {
 	}
 }
 
-// The details shown by tab alone: l, right, a tab's number, nothing hidden
+// The details always beside the list (a narrow window: the list alone);
+// full screen by tab alone (l, right, enter, a tab's number: not), left by
+// tab again (esc: not, its filter cleared)
 func TestOnlyTabShowsDetails(t *testing.T) {
 	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	pickKey(t, m, "pr:acme/api#4127")
-	for _, k := range []string{"l", "right", "1", "2", "3", "4"} {
+	if l, d := m.panes(); l == 0 || d == 0 {
+		t.Fatalf("not side by side: %d, %d", l, d)
+	}
+	for _, k := range []string{"l", "right", "enter", "1", "2", "3", "4"} {
 		press(m, k)
-		if m.detailOpen {
-			t.Fatalf("%s: the details shown", k)
+		if m.full() {
+			t.Fatalf("%s: full screen", k)
 		}
 	}
-	showTab(m, tabChecks)
-	if !m.detailOpen || m.tab != 1 {
-		t.Errorf("tab, 2: open %v, tab %d", m.detailOpen, m.tab)
+	press(m, "tab")
+	if l, d := m.panes(); !m.full() || l != 0 || d != 160 {
+		t.Fatalf("tab: full %v, panes %d, %d", m.full(), l, d)
+	}
+	press(m, "esc")
+	if !m.full() {
+		t.Fatal("esc: full screen left")
+	}
+	press(m, "tab")
+	if m.full() {
+		t.Fatal("tab again: still full")
+	}
+	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30})
+	if l, d := m.panes(); l != splitMin-1 || d != 0 || m.detailShown() {
+		t.Errorf("narrow: panes %d, %d", l, d)
+	}
+	press(m, "tab")
+	if l, d := m.panes(); l != 0 || d != splitMin-1 {
+		t.Errorf("narrow, tab: panes %d, %d", l, d)
 	}
 }
 
@@ -1733,6 +1761,7 @@ func TestRowRefreshFailure(t *testing.T) {
 		s.reran = append(s.reran, strings.Join(trackers, " "))
 		return func() tea.Msg { return refreshedMsg{failed: []string{"merge-queue"}} }
 	}
+	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30}) // (the list alone: its details not fetched again at once)
 	pick(t, m, "#4102")
 	r := m.selected()
 	d := m.details[detailKey(r)]
@@ -2267,10 +2296,10 @@ func TestQuitKeys(t *testing.T) {
 	}
 }
 
-// tab: the details shown beside the list, hidden; enter: across the
-// window, from either; esc, another view: back to what was there before
-// (the details hidden unless I opened them); tab, full: nothing. Full, j, k, gg, G, ctrl+d/u move in the details, þ ß Þ
-// ẞ nothing. Too narrow for a split: across it at once
+// tab: the details across the window, the list hidden; tab again: back
+// beside it (esc: not, enter: nothing, another view: back beside it). Full,
+// j, k, gg, G, ctrl+d/u move in the details, þ ß Þ ẞ nothing. Too narrow
+// for a split: the list alone, tab the details alone
 func TestTabFull(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
@@ -2285,10 +2314,8 @@ func TestTabFull(t *testing.T) {
 		return "split"
 	}
 	for i, c := range []struct{ key, want string }{
-		{"tab", "split"}, {"tab", "list"}, {"enter", "full"}, {"enter", "full"}, {"esc", "list"}, {"esc", "list"},
-		{"tab", "split"}, {"enter", "full"}, {"esc", "split"}, {"esc", "split"},
-		{"enter", "full"}, {"tab", "full"}, {"esc", "split"}, {"tab", "list"}, {"enter", "full"}, {"tab", "full"}, {"esc", "list"},
-		{"tab", "split"}, {"enter", "full"}, {" ", "split"}, {"tab", "list"}, {"enter", "full"}, {"$", "list"}, // another view: what was before
+		{"enter", "split"}, {"esc", "split"}, {"tab", "full"}, {"esc", "full"}, {"enter", "full"}, {"tab", "split"},
+		{"tab", "full"}, {" ", "split"}, {"tab", "full"}, {"$", "split"}, // another view: beside the list
 	} {
 		press(m, c.key)
 		if got := state(); got != c.want {
@@ -2299,7 +2326,7 @@ func TestTabFull(t *testing.T) {
 	// the jumps from row to row: nothing
 	press(m, "$")
 	pickKey(t, m, "linear:INV-31") // (a long description)
-	press(m, "enter")
+	press(m, "tab")
 	at := m.cursor
 	press(m, "j", "j")
 	if m.scroll != 2 || m.cursor != at || state() != "full" {
@@ -2321,7 +2348,7 @@ func TestTabFull(t *testing.T) {
 	if m.scroll != 0 || m.cursor != at || state() != "full" {
 		t.Errorf("ctrl+u, then the jumps: scroll %d, cursor %d (was %d), %s", m.scroll, m.cursor, at, state())
 	}
-	press(m, "esc", "j") // the list again: its rows
+	press(m, "tab", "j") // the list again: its rows
 	if m.cursor != at+1 {
 		t.Errorf("j, split: cursor %d, was %d", m.cursor, at)
 	}
@@ -2329,7 +2356,7 @@ func TestTabFull(t *testing.T) {
 		t.Errorf("no title:\n%s", v)
 	}
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	for i, c := range []struct{ key, want string }{{"enter", "full"}, {"esc", "list"}, {"tab", "full"}, {"esc", "full"}, {"tab", "list"}} {
+	for i, c := range []struct{ key, want string }{{"enter", "list"}, {"tab", "full"}, {"esc", "full"}, {"tab", "list"}} {
 		press(m, c.key)
 		if got := state(); got != c.want {
 			t.Errorf("narrow, %d, %s: %s, want %s", i, c.key, got, c.want)
@@ -2355,7 +2382,7 @@ func TestDelegateTicket(t *testing.T) {
 		at += k
 	}
 	press(m, "down", "down", "enter")
-	if s.last(s.called) != `linear_save INV-33 {"delegate":"u9"}` {
+	if s.lastOf("linear_save") != `linear_save INV-33 {"delegate":"u9"}` {
 		t.Fatalf("not delegated: %q", s.called)
 	}
 	r := m.selected()

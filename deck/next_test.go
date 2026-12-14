@@ -103,8 +103,8 @@ func TestGoNext(t *testing.T) {
 	}
 	on := func(i int) {
 		t.Helper()
-		if r := m.selected(); r == nil || r.Key != ranking[i].Key || !m.detailOpen || m.mode != nextMode {
-			t.Errorf("on %v (details %v) in %v, want %s in the next view", r, m.detailOpen, m.mode, ranking[i].Key)
+		if r := m.selected(); r == nil || r.Key != ranking[i].Key || !m.detailShown() || m.mode != nextMode {
+			t.Errorf("on %v (details %v) in %v, want %s in the next view", r, m.detailShown(), m.mode, ranking[i].Key)
 		}
 	}
 	m.Update(nextMsg{top: true})

@@ -621,7 +621,7 @@ func TestPaneHead(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
 	head := "│ " + gIterate + " │ #4127 " + r.Title // (mine, to iterate on: its stage's glyph, in a cell of its own)
-	press(m, "enter")                               // full: no list beside, its row
+	press(m, "tab")                                 // full: no list beside, its row
 	tabsAt := func() ([]string, int) {
 		lines := strings.Split(ansi.Strip(m.View()), "\n")
 		for i := range lines {

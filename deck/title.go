@@ -3,11 +3,10 @@ package main
 import tea "github.com/charmbracelet/bubbletea"
 
 // deck's window's title tells awesome what it shows, so it sizes the
-// window to fit (see config/awesome/signals.lua): the list alone, small;
-// the details too (beside it, or full), the usual floating height; neovim
-// reviewing (see review.go), large
+// window to fit (see config/awesome/signals.lua): the details (always,
+// beside the list, or full), the usual floating height; neovim reviewing
+// (see review.go), large
 const (
-	deckTitle    = "deck"
 	detailsTitle = "deck · details"
 	reviewTitle  = "deck · review" // (then neovim's own)
 )
@@ -17,10 +16,7 @@ func (m *model) windowTitle() string {
 	if m.reviewing {
 		return reviewTitle
 	}
-	if m.detailOpen {
-		return detailsTitle
-	}
-	return deckTitle
+	return detailsTitle
 }
 
 // Update: as update, then the window titled anew when what it shows

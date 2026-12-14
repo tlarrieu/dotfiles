@@ -68,11 +68,9 @@ type model struct {
 	hiddenDone     map[string]int       // the closed tickets hidden, by section (see refilter)
 	wheelSeq       int                  // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
-	title       string // the window's, as last set (see Update)
-	reviewing   bool   // neovim given the terminal (see review.go)
-	detailOpen  bool
-	detailFull  bool                       // the details across the window, the list hidden (enter, see panes); closed: the split next
-	openBefore  bool                       // full: whether the details were shown before (see enterFull)
+	title       string                     // the window's, as last set (see Update)
+	reviewing   bool                       // neovim given the terminal (see review.go)
+	detailFull  bool                       // the details across the window, the list hidden (tab, see panes)
 	sessionBase map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
 	tab         int                        // the tab chosen (see shownTab)…
 	tabRow      string                     // …on this row (another: its own, see landTab)
@@ -598,26 +596,14 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 	return true
 }
 
-// full: whether the details are across the window, made so (enter; not as
-// a narrow window shows them, see panes)
-func (m *model) full() bool { return m.detailOpen && m.detailFull }
+// full: whether the details are across the window, made so (tab)
+func (m *model) full() bool { return m.detailFull }
 
-// enterFull: the details across the window, whether shown before or not
-// (remembered: leaveFull goes back to it)
-func (m *model) enterFull() {
-	if !m.full() {
-		m.openBefore = m.detailOpen
-	}
-	m.detailOpen, m.detailFull = true, true
-}
-
-// leaveFull: back to what was there before full screen, the details beside
-// the list or hidden (not shown unless I opened them)
-func (m *model) leaveFull() {
-	if m.full() {
-		m.detailOpen = m.openBefore
-	}
-	m.detailFull = false
+// detailShown: whether the details show: always, beside the list (from
+// splitMin columns: a narrower window, the list alone), across the window
+// once made full (tab). Its size not known yet: as shown
+func (m *model) detailShown() bool {
+	return m.detailFull || m.width == 0 || m.width >= splitMin
 }
 
 // edit: a key on r's fields, the same on every row it applies to: s its
@@ -703,26 +689,20 @@ func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 	return nil
 }
 
-// click: a left click, on the list: the cursor on the row there, its
-// details shown (the row selected already, they're shown: full screen,
-// as enter); on a
-// tab of the details': that tab. A right click, anywhere: out of full
-// screen (as esc), else the details closed (as tab). Nothing while a
-// dialog or the help is up.
+// click: a left click, on the list: the cursor on the row there (the row
+// selected already: its details full screen, as tab); on a tab of the
+// details': that tab. A right click, anywhere: out of full screen (as tab
+// again). Nothing while a dialog or the help is up.
 // Whether it did
 func (m *model) click(msg tea.MouseMsg) bool {
 	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress {
 		return false
 	}
-	if msg.Button == tea.MouseButtonRight {
-		switch {
-		case m.full():
-			m.leaveFull()
-		case m.detailOpen:
-			m.detailOpen = false
-		default:
+	if msg.Button == tea.MouseButtonRight { // full screen left
+		if !m.full() {
 			return false
 		}
+		m.detailFull = false
 		return true
 	}
 	if msg.Button != tea.MouseButtonLeft || msg.Y == 1 {
@@ -746,11 +726,10 @@ func (m *model) click(msg tea.MouseMsg) bool {
 		if line >= len(m.shownRows) || m.shownRows[line] < 0 || m.shownRows[line] >= len(m.visible) {
 			return false
 		}
-		if at := m.shownRows[line]; at == m.cursor && m.detailOpen {
-			m.enterFull() // (selected already, its details shown: clicked again, as enter)
+		if at := m.shownRows[line]; at == m.cursor {
+			m.detailFull = true // (selected already: clicked again, as tab)
 		} else {
 			m.move(at)
-			m.detailOpen = true // (its details: what it was clicked for)
 		}
 		return true
 	}
@@ -800,7 +779,6 @@ func (m *model) halfPage(dir, half int) {
 }
 
 func (m *model) setTab(t int) {
-	m.detailOpen = true
 	m.tab = (t + tabCount) % tabCount
 	m.scroll = 0
 	if r := m.selected(); r != nil {
@@ -1144,7 +1122,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	}
 
 	half := max(m.listHeight()/2, 1) // (a window a few lines high: a line still)
-	// The details full (enter): the moves move in them, as in a vim buffer;
+	// The details full (tab): the moves move in them, as in a vim buffer;
 	// the jumps from row to row, nothing
 	if m.full() {
 		switch k {
@@ -1173,13 +1151,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	switch k {
 	case "q", "à": // (à: my vim's; ctrl+c: whatever is open, see above)
 		return tea.Quit
-	case "esc":
-		// Backs out of full screen (to what was there before it; tab
-		// hides them), then the filter; never quits (q does)
-		switch {
-		case m.full():
-			m.leaveFull()
-		case m.filter.Value() != "":
+	case "esc": // the filter cleared (full screen: kept, tab leaves it); never quits (q does)
+		if m.filter.Value() != "" {
 			m.filter.SetValue("")
 			m.refilter()
 		}
@@ -1188,7 +1161,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	case "k", "up":
 		m.move(m.cursor - 1)
 	case "pgdown", "pgup": // the details shown, half their height (drawn: kept in them, see paneBody)
-		if m.detailOpen {
+		if m.detailShown() {
 			for range half {
 				if k == "pgup" {
 					m.detailUp()
@@ -1200,7 +1173,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	case "g", "z", "y", "d": // (a second key, see above)
 		m.chord = k
 	case "home", "end": // the details shown, to their top, their end; else the list, as gg, G
-		if m.detailOpen {
+		if m.detailShown() {
 			m.detailEdge(k == "end")
 		} else if k == "home" {
 			m.move(0)
@@ -1231,18 +1204,14 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		} else {
 			m.halfPage(1, half)
 		}
-	case "tab": // the details shown (beside the list), hidden; full: nothing (esc leaves it)
-		if !m.full() {
-			m.detailOpen = !m.detailOpen
-		}
-	case "enter": // the details across the window (esc: back to before)
-		m.enterFull()
-	case "ctrl+n": // (the details hidden: shown by tab alone)
-		if m.detailOpen {
+	case "tab": // the details across the window, the list hidden; back beside it
+		m.detailFull = !m.detailFull
+	case "ctrl+n": // (a narrow window's list alone: nothing)
+		if m.detailShown() {
 			m.stepTab(1)
 		}
 	case "ctrl+p":
-		if m.detailOpen {
+		if m.detailShown() {
 			m.stepTab(-1)
 		}
 	case "?":
@@ -1252,7 +1221,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if m.mode == v {
 			v = stagesMode
 		}
-		m.leaveFull() // (another row: what was there before full screen)
+		m.detailFull = false // (another row: beside the list)
 		same := m.sameIn(v, m.selected())
 		m.mode = v
 		m.refilter() // (the projects' view: linear-projects polled behind, see config/awesome/linear_projects.lua)

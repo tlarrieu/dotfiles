@@ -69,7 +69,7 @@ func whereTranscript(session string) (path, harness string) {
 // Agent tab shows it and the file changed since (nil otherwise)
 func (m *model) pollTranscript() tea.Cmd {
 	r := m.selected()
-	if !m.detailOpen || m.shownTab() != tabAgent || r == nil || r.Session == "" || m.where == nil {
+	if !m.detailShown() || m.shownTab() != tabAgent || r == nil || r.Session == "" || m.where == nil {
 		return nil
 	}
 	session := r.Session
@@ -161,7 +161,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 // turns)
 func (m *model) agentBusy() bool {
 	r := m.selected()
-	return m.detailOpen && m.shownTab() == tabAgent && r != nil && r.Session != "" && r.Agent == "running"
+	return m.detailShown() && m.shownTab() == tabAgent && r != nil && r.Session != "" && r.Agent == "running"
 }
 
 // activity: what the agent does now, by its transcript's last entry: a

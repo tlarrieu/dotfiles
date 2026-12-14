@@ -48,7 +48,7 @@ const errRetry = 15 * time.Second
 // nothing yet) now: the pane open on them (not its Agent tab), not under
 // way, missing or older than fresh (failed: than errRetry)
 func (m *model) toFetch(key string, f *fetched, fresh time.Duration) bool {
-	if !m.detailOpen || m.shownTab() == tabAgent || m.fetching[key] {
+	if !m.detailShown() || m.shownTab() == tabAgent || m.fetching[key] {
 		return false
 	}
 	return m.stale(f, fresh)

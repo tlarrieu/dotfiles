@@ -147,7 +147,6 @@ func TestDiffTabWork(t *testing.T) {
 	if !workDiff(r) {
 		t.Fatal("no diff to show")
 	}
-	m.detailOpen = true
 	drain(m, m.fetchDetails())
 	if s.last(s.called) != "work_diff "+r.Dir {
 		t.Fatalf("called %q", s.called)

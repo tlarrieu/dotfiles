@@ -54,7 +54,7 @@ func watchNext(p *tea.Program) {
 }
 
 // goNext: the next view (u), the cursor on the next row needing me (see
-// nextMsg), its details shown: the filter cleared if it hides it, closed
+// nextMsg), its details beside the list: the filter cleared if it hides it, closed
 // tickets shown if it's one. Nothing needing me: the view, empty. A dialog
 // open (a prompt, a question, the filter typed in, neovim reviewing):
 // nothing done, so that nothing typed gets lost
@@ -64,7 +64,7 @@ func (m *model) goNext(top bool) tea.Cmd {
 	}
 	m.help = false
 	if m.mode != nextMode {
-		m.leaveFull()
+		m.detailFull = false
 		m.mode = nextMode
 		m.refilter()
 	}
@@ -93,9 +93,6 @@ func (m *model) goNext(top bool) tea.Cmd {
 		if v.Key == r.Key {
 			m.move(i)
 		}
-	}
-	if !m.full() {
-		m.detailOpen = true
 	}
 	m.center()
 	return tea.Batch(m.pollTranscript(), m.fetchDetails())

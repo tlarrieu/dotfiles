@@ -125,7 +125,6 @@ func TestTabOrder(t *testing.T) {
 func TestTabLanding(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4120") // one I review
-	press(m, "tab")
 	if m.shownTab() != tabDescription {
 		t.Fatalf("a review: landed on %d", m.shownTab())
 	}

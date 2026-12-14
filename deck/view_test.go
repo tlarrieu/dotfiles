@@ -168,6 +168,7 @@ func TestTabsFitNarrowPane(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 	pickKey(t, m, "pr:acme/api#4127")
+	press(m, "tab") // (full: a window this narrow, the list alone else)
 	m.setTab(tabDescription)
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
 	if !strings.Contains(lines[2], "Description") || strings.Contains(lines[3], "Discussion") || strings.Contains(lines[3], "Checks") {
@@ -267,62 +268,50 @@ func TestChordHints(t *testing.T) {
 	}
 }
 
-// A click on the row selected already, its details shown: full screen,
-// as enter (not shown: shown, beside the list); a right
-// click: out of full screen, as esc (back to what was before), else the
-// details closed, as tab
+// A click on the row selected already: full screen, as tab; on another:
+// selected, the details beside the list still; a right click: out of full
+// screen, as tab again (beside the list: nothing)
 func TestClickAgainFull(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	at := pickKey(t, m, "pr:acme/api#4127")
 	m.View()
-	y := -1
-	for i, r := range m.shownRows {
-		if r == at {
-			y = i + 2
+	rowY := func(at int) int {
+		for i, r := range m.shownRows {
+			if r == at {
+				return i + 2
+			}
 		}
-	}
-	if y < 0 {
 		t.Fatal("its row not on screen")
+		return 0
 	}
+	y := rowY(at)
 	click := func(b tea.MouseButton) {
 		m.Update(tea.MouseMsg{X: 10, Y: y, Button: b, Action: tea.MouseActionPress})
 		m.View()
 	}
 	state := func() string {
-		switch {
-		case m.full():
+		if m.full() {
 			return "full"
-		case m.detailOpen:
-			return "split"
 		}
-		return "list"
+		return "split"
 	}
 	for i, c := range []struct {
 		b    tea.MouseButton
 		want string
 	}{
-		{tea.MouseButtonLeft, "split"}, {tea.MouseButtonLeft, "full"}, {tea.MouseButtonRight, "split"},
-		{tea.MouseButtonRight, "list"}, {tea.MouseButtonRight, "list"},
-		{tea.MouseButtonLeft, "split"}, {tea.MouseButtonRight, "list"},
+		{tea.MouseButtonLeft, "full"}, {tea.MouseButtonRight, "split"}, {tea.MouseButtonRight, "split"},
+		{tea.MouseButtonLeft, "full"}, {tea.MouseButtonRight, "split"},
 	} {
 		click(c.b)
 		if got := state(); got != c.want {
 			t.Fatalf("%d: %s, want %s", i, got, c.want)
 		}
 	}
-	press(m, "tab") // the split
+	y = rowY(at + 1)
 	click(tea.MouseButtonLeft)
-	if got := state(); got != "full" {
-		t.Fatalf("split, clicked again: %s", got)
-	}
-	click(tea.MouseButtonRight)
-	if got := state(); got != "split" {
-		t.Fatalf("right click, full from the split: %s", got)
-	}
-	click(tea.MouseButtonRight)
-	if got := state(); got != "list" {
-		t.Fatalf("right click, split: %s", got)
+	if got := state(); got != "split" || m.cursor != at+1 {
+		t.Fatalf("another row: %s, cursor %d", got, m.cursor)
 	}
 }
 
@@ -333,15 +322,10 @@ func TestDraftsOnRow(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	r := m.selected()
 	r.Drafts, r.Comments = 2, 1
-	for _, line := range strings.Split(ansi.Strip(m.View()), "\n") {
-		if strings.Contains(line, r.Title[:20]) {
-			if i, j := strings.Index(line, gDraftComment+" 2"), strings.Index(line, gComment+" 1"); i < 0 || j < 0 || i > j {
-				t.Errorf("drafts not before the comments: %q", line)
-			}
-			return
-		}
+	line := ansi.Strip(rowShown(m, r.Key))
+	if i, j := strings.Index(line, gDraftComment+" 2"), strings.Index(line, gComment+" 1"); i < 0 || j < 0 || i > j {
+		t.Errorf("drafts not before the comments: %q", line)
 	}
-	t.Fatal("no row")
 }
 
 // The focus view, by level: someone else's work (to review) faded, mine

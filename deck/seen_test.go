@@ -17,8 +17,7 @@ import (
 // shown); what was said since my previous look, marked new there
 func TestSeen(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
-	m.detailOpen = false
+	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30}) // (the list alone: not looked at)
 	at := pickKey(t, m, "linear:INV-31")
 	r := m.visible[at]
 	m.cursor = 0
@@ -72,8 +71,7 @@ func TestSeenKept(t *testing.T) {
 // as the board had it
 func TestSessionDone(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
-	m.detailOpen = false
+	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30}) // (the list alone: not looked at)
 	at := pickKey(t, m, "linear:INV-31")
 	r := m.visible[at]
 	r.SetLevel(board.None)

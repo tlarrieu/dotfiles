@@ -19,7 +19,6 @@ import (
 func TestTicketTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
-	press(m, "tab")
 	showTab(m, tabChecks) // (landed on: its Discussion, a comment waiting on me)
 	view := ansi.Strip(m.View())
 	if !regexp.MustCompile(`triage · ` + gUrgent + ` +· ` + gAssignee + ` me · ` + gLabel + ` bug`).MatchString(ansi.Strip(m.View())) {
@@ -195,7 +194,6 @@ func TestShippedTicket(t *testing.T) {
 	}
 	r.Ticket.PRs = map[string]string{"acme/api#4090": "MERGED"}
 	pickKey(t, m, "linear:INV-28")
-	press(m, "tab")
 	view := ansi.Strip(m.View())
 	if !strings.Contains(view, gMerged) {
 		t.Errorf("not marked shipped:\n%s", view)
@@ -253,7 +251,6 @@ func TestTicketAssignee(t *testing.T) {
 	press(m, "$")
 	for key, want := range map[string]string{"space:INV-33": gAssignee + " +Alice Martin", "space:INV-35": gUnassigned + " "} {
 		pickKey(t, m, key)
-		m.detailOpen = true
 		if view := ansi.Strip(m.View()); !regexp.MustCompile(`· ` + want).MatchString(view) {
 			t.Errorf("%s: no %q in:\n%s", key, want, view)
 		}

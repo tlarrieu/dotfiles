@@ -77,16 +77,17 @@ func (m *model) listHeight() int { return max(m.height-3, 1) }
 const splitMin = 120
 
 // panes: the list's width and the details' (0: not shown), side by side
-// from splitMin columns, the details alone below it, or made full (enter)
+// from splitMin columns, the list alone below it; the details alone, made
+// full (tab)
 func (m *model) panes() (listW, detailW int) {
 	switch {
-	case !m.detailOpen:
-		return m.width, 0
-	case m.width >= splitMin && !m.detailFull:
+	case m.detailFull:
+		return 0, m.width
+	case m.width >= splitMin:
 		listW = m.width * 52 / 100
 		return listW, m.width - listW
 	}
-	return 0, m.width
+	return m.width, 0
 }
 
 // detailInset: the details' text from the pane's left edge: past a cell
@@ -594,14 +595,14 @@ var keyGroups = []struct {
 	keys   [][2]string
 	breaks bool
 }{
-	{"General", [][2]string{{"I", "new agent"}, {"R", "refresh"}, {"?", "toggle help"}, {"esc", "back, clear the filter"}, {"q/à", "quit"}}, false},
+	{"General", [][2]string{{"I", "new agent"}, {"R", "refresh"}, {"?", "toggle help"}, {"esc", "clear the filter"}, {"q/à", "quit"}}, false},
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
 		{"þ/ß", "next, previous needing you"}, {"Þ/ẞ", "next, previous section"},
 		{"é", "filter the rows"}}, false},
 	{"Views", [][2]string{{"space", "toggle the agents view"}, {"$", "toggle the projects view"},
 		{"u", "toggle the focus view"},
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
-	{"Side pane", [][2]string{{"tab", "toggle"}, {"enter", "full screen"}, {"esc", "leave full screen"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
+	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"},

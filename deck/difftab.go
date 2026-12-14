@@ -111,7 +111,7 @@ func (m *model) fetchDiff() tea.Cmd {
 	}
 	ok := m.toFetch(key, f, diffFresh)
 	if workDiff(r) { // (its work's: under its Agent tab too)
-		ok = m.detailOpen && !m.fetching[key] && m.stale(f, diffFresh)
+		ok = m.detailShown() && !m.fetching[key] && m.stale(f, diffFresh)
 	}
 	if !ok {
 		return nil

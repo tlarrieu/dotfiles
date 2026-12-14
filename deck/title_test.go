@@ -6,8 +6,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// The window titled by what deck shows: the list alone, the details (beside
-// it, full), neovim reviewing; back to the list's, or the details', after
+// The window titled by what deck shows: the details (always: beside the
+// list, full), neovim reviewing; back to the details', after
 func TestWindowTitle(t *testing.T) {
 	m, _, _, done := reviewing(t)
 	check := func(what, want string) {
@@ -16,17 +16,15 @@ func TestWindowTitle(t *testing.T) {
 			t.Errorf("%s: titled %q, want %q", what, m.title, want)
 		}
 	}
-	check("the list", deckTitle)
-	press(m, "tab")
+	press(m, "j")
 	check("the details beside it", detailsTitle)
-	press(m, "enter")
+	press(m, "tab")
 	check("the details full", detailsTitle)
-	press(m, "esc", "tab")
-	check("the details closed", deckTitle)
+	press(m, "tab")
 
 	pickKey(t, m, "pr:acme/api#4127")
 	m.selected().Dir = t.TempDir()
-	press(m, "tab", "d", "d")
+	press(m, "d", "d")
 	check("reviewing", reviewTitle)
 	drain(m, func() tea.Msg { return (*done)(nil) })
 	check("reviewed", detailsTitle)

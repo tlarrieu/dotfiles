@@ -89,7 +89,7 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 		t.Fatalf("no draft: %q, %q", got, ansi.Strip(m.picker.title))
 	}
 	press(m, "enter", "enter") // Approve, no summary
-	if s.last(s.called) != "github_submit_review acme/api 4120 APPROVE " || m.note != "#4120: approved" {
+	if s.lastOf("github_submit_review") != "github_submit_review acme/api 4120 APPROVE " || m.note != "#4120: approved" {
 		t.Fatalf("approving, no summary: %q, said %q", s.last(s.called), m.note)
 	}
 	press(m, "v")
