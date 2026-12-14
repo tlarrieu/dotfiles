@@ -502,7 +502,8 @@ func (m *model) openText(heading, placeholder string, submit func(string) tea.Cm
 func promptInput(placeholder string) textarea.Model {
 	// ❯ before its first line, as Claude Code's prompt; a line break on
 	// alt+enter (kitty sends it for shift+enter in deck, see keymaps.conf),
-	// Enter sending it; no line highlighted, no numbers
+	// Enter sending it; ctrl+left/right across words, as in the filters
+	// (textinput's own keys); no line highlighted, no numbers
 	in := textarea.New()
 	in.SetPromptFunc(2, func(line int) string {
 		if line == 0 {
@@ -513,6 +514,8 @@ func promptInput(placeholder string) textarea.Model {
 	in.ShowLineNumbers = false
 	in.Placeholder = placeholder
 	in.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "shift+enter"))
+	in.KeyMap.WordForward = key.NewBinding(key.WithKeys("alt+right", "ctrl+right", "alt+f"))
+	in.KeyMap.WordBackward = key.NewBinding(key.WithKeys("alt+left", "ctrl+left", "alt+b"))
 	in.FocusedStyle.CursorLine = lipgloss.NewStyle()
 	in.FocusedStyle.Prompt = plain()
 	in.FocusedStyle.Placeholder, in.BlurredStyle.Placeholder = dim, dim
