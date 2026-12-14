@@ -45,6 +45,7 @@ type transcriptMsg struct {
 	entries  []transcript.Entry
 	appended bool // entries: those after the ones kept (else all of them)
 	err      string
+	request  *agentRequest // what it asks of me, pending (see answer.go)
 }
 
 // keepEntries: the last ones deck keeps of a transcript
@@ -87,7 +88,7 @@ func (m *model) pollTranscript() tea.Cmd {
 	where := m.where
 	return func() tea.Msg {
 		path, harness := where(session)
-		msg := transcriptMsg{session: session, size: size, mod: mod}
+		msg := transcriptMsg{session: session, size: size, mod: mod, request: readRequest(session)}
 		switch {
 		case path == "" || path == "-":
 			msg.err = "Its transcript is unknown"
@@ -126,6 +127,7 @@ func (m *model) pollTranscript() tea.Cmd {
 // pollMsg: unless the tab went, then the clock or a key starts it again)
 func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	delete(m.reading, msg.session)
+	m.gotRequest(msg.session, msg.request)
 	m.pollArmed = true
 	every := pollEvery
 	if msg.err != "" { // (unknown, gone, another harness's: not every 300ms)
@@ -186,7 +188,7 @@ func unspawnedTab(why string, width int) []string {
 }
 
 // agentTab: the lines the Agent tab shows, oldest first
-func (m *model) agentTab(session, state string, width int) []string {
+func (m *model) agentTab(session string, width int) []string {
 	log := m.logs[session] // (no session: no Agent tab, see agentTabShown)
 	switch {
 	case log == nil:
@@ -199,11 +201,17 @@ func (m *model) agentTab(session, state string, width int) []string {
 	if log.lines == nil || log.width != width {
 		log.lines, log.width = renderTranscript(log.entries, width), width
 	}
-	lines := log.lines
-	if state == "running" {
-		lines = append(lines[:len(lines):len(lines)], underCard([]string{m.spin.View() + " " + blue.Render(activity(log.entries))}, width)...)
+	return log.lines // (its agent at work: what it does, last of the tab, see agentContent)
+}
+
+// working: what session's agent does, at work (running): under all else in
+// its Agent tab (nothing read yet, or not at work: nothing)
+func (m *model) working(session, state string, width int) []string {
+	log := m.logs[session]
+	if state != "running" || log == nil || log.err != "" || len(log.entries) == 0 {
+		return nil
 	}
-	return lines
+	return underCard([]string{m.spin.View() + " " + blue.Render(activity(log.entries))}, width)
 }
 
 // renderTranscript: a card each turn (see transcriptTurns), one under

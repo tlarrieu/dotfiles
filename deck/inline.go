@@ -36,11 +36,11 @@ type pendingPrompt struct {
 }
 
 // promptSentMsg: a prompt inline sent to session's agent (err: not, its
-// draft back)
+// draft back), from its row (key: held meanwhile, see workOn)
 type promptSentMsg struct {
-	session string
-	draft   promptDraft
-	err     error
+	session, key string
+	draft        promptDraft
+	err          error
 }
 
 // freeEnough: whether an agent busy so (see agent_free) takes a prompt
@@ -69,8 +69,9 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 		draft := promptDraft{a.input.Value(), a.images}
 		m.pending[session] = append(m.pending[session], pendingPrompt{text: strings.TrimSpace(draft.Text), queued: queued})
 		m.dropDraft(session)
+		key := syncKey(r)
 		return m.workOn(r, func() tea.Msg {
-			return promptSentMsg{session: session, draft: draft, err: m.sendPieces(session, pieces)}
+			return promptSentMsg{session: session, key: key, draft: draft, err: m.sendPieces(session, pieces)}
 		})
 	}
 	return cmd
@@ -92,6 +93,7 @@ func (m *model) closeInline() {
 }
 
 func (m *model) gotPromptSent(msg promptSentMsg) {
+	m.release(msg.key) // (its row free again)
 	if msg.err == nil {
 		m.say("Sent to the agent")
 		return

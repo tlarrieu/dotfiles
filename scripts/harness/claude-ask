@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Claude Code's PermissionRequest hook (see config/claude/settings.json):
+# lets deck answer what an agent asks (a tool's permission, its questions,
+# its plan), as its terminal can meanwhile (its dialog shown all along),
+# whichever answers first. The request written to <requests>/<session>
+# (JSON: its id, the tool, its input, Claude's rules to stop asking), for
+# any deck, running or started later; its answer awaited in
+# <requests>/<session>.answer (JSON: the id, Claude's decision), then
+# told Claude. Steps aside (no decision) once the agent no longer waits
+# (answered in its terminal), or after 10 minutes.
+# Usage (from hooks): claude-ask, the request's payload on stdin
+
+input=$(cat)
+runtime=${XDG_RUNTIME_DIR:-/tmp}
+
+session=$(jq -r '.session_id // empty' <<<"$input")
+[ -n "$session" ] || exit 0
+requests=$runtime/agent-requests
+state_file=$runtime/agents/$session
+request=$requests/$session answer=$requests/$session.answer
+id=$(jq -r '.prompt_id // empty' <<<"$input")-$$
+mkdir -p "$requests"
+rm -f "$answer"
+jq -c --arg id "$id" '{id: $id, tool: .tool_name, input: .tool_input, rules: (.permission_suggestions // [])}' \
+  <<<"$input" >"$request.$$" && mv "$request.$$" "$request"
+trap 'rm -f "$request" "$request.$$"' EXIT
+
+# Its state: attention once the hook beside this one told it (see
+# claude-hook); after, anything else: answered in its terminal
+state() { read -r s _ <"$state_file" 2>/dev/null && echo "$s"; }
+waited=false
+for _ in $(seq 2000); do # (0.3s each: 10 minutes)
+  if [ -s "$answer" ] && [ "$(jq -r .id "$answer" 2>/dev/null)" = "$id" ]; then
+    jq -c '{hookSpecificOutput: {hookEventName: "PermissionRequest", decision: .decision}}' "$answer"
+    rm -f "$answer"
+    exit 0
+  fi
+  case $(state) in
+    attention) waited=true ;;
+    *) $waited && exit 0 ;;
+  esac
+  sleep 0.3
+done

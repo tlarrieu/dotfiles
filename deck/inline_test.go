@@ -43,6 +43,9 @@ func TestPromptInline(t *testing.T) {
 	if s.last(s.called) != "agent_send 1 hello there" || m.ask != nil {
 		t.Fatalf("called %q", s.called)
 	}
+	if len(m.syncing) != 0 { // (its row held while sending, free after)
+		t.Errorf("its row still loading: %v", m.syncing)
+	}
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ hello there") || !strings.Contains(v, "sending") {
 		t.Errorf("no turn pending:\n%s", v)
 	}
@@ -96,6 +99,9 @@ func TestPromptDraft(t *testing.T) {
 	press(m, "enter")
 	if m.drafts["1"].Text != "half a thought, whole" || !m.noteFailed || strings.Contains(ansi.Strip(m.View()), "sending") {
 		t.Fatalf("not kept, failing: %+v, %q", m.drafts, m.note)
+	}
+	if len(m.syncing) != 0 {
+		t.Errorf("its row still loading, failed: %v", m.syncing)
 	}
 	m.sh = sh
 	press(m, "i", "enter") // sent: gone
@@ -176,5 +182,23 @@ func TestPromptInlineNarrow(t *testing.T) {
 	press(m, "esc")
 	if m.full() || m.ask != nil {
 		t.Error("closed: not back to the list")
+	}
+}
+
+// Its agent at work: what it does, under all else (a prompt pending, a
+// draft: above it)
+func TestWorkingLast(t *testing.T) {
+	m, s := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	pick(t, m, "api")
+	s.replies["agent_free"] = "!still working"
+	m.selected().Agent = "running"
+	press(m, "i")
+	typed(m, "after that")
+	press(m, "enter")
+	v := ansi.Strip(m.View())
+	sent, working := strings.Index(v, "❯ after that"), strings.Index(v, "thinking…")
+	if sent < 0 || working < 0 || working < sent {
+		t.Errorf("not at work under the prompt pending (%d, %d):\n%s", sent, working, v)
 	}
 }

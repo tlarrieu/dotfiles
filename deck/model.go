@@ -100,6 +100,11 @@ type model struct {
 	drafts    map[string]promptDraft
 	draftsDir string
 	pending   map[string][]pendingPrompt
+	// What agents ask (see answer.go): pending, by session; the card I'm
+	// in; the requests I answered, not yet gone (by session, their id)
+	requests map[string]*agentRequest
+	answer   *answering
+	answered map[string]string
 	// Where the comments acknowledged are kept (see ack.go; "": nowhere,
 	// as in tests)
 	ackedFile string
@@ -225,6 +230,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
+		requests: map[string]*agentRequest{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
 		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, seen: map[string]seenMark{},
 		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess, reviewable: gitReviewable,
@@ -565,7 +571,7 @@ type wheelRestMsg int
 // while a dialog or the help is up). Whether it did
 func (m *model) wheel(msg tea.MouseMsg) bool {
 	listW, detailW := m.panes()
-	inline := m.ask != nil && m.ask.pane // (its Agent tab's prompt: the transcript scrolled, no more)
+	inline := m.ask != nil && m.ask.pane || m.answer != nil // (its Agent tab's prompt, a request's card: the transcript scrolled, no more)
 	if m.help || m.confirm != nil || m.ask != nil && !inline || m.picker != nil || msg.Action != tea.MouseActionPress ||
 		msg.Y < 2 || msg.Y >= 2+m.listHeight() {
 		return false
@@ -706,7 +712,7 @@ func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 // again). Nothing while a dialog or the help is up.
 // Whether it did
 func (m *model) click(msg tea.MouseMsg) bool {
-	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress {
+	if m.help || m.confirm != nil || m.ask != nil || m.answer != nil || m.picker != nil || msg.Action != tea.MouseActionPress {
 		return false
 	}
 	if msg.Button == tea.MouseButtonRight { // full screen left
@@ -1070,6 +1076,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return tea.Quit
 	case m.confirm != nil:
 		return m.confirmKey(msg)
+	case m.answer != nil:
+		return m.answerKey(msg)
 	case m.ask != nil && m.ask.pane && m.inlineOn(m.selected()) == nil: // (its row gone from under it: closed, kept)
 		m.closeInline()
 		return nil

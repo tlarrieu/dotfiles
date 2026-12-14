@@ -82,7 +82,11 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		return m.merge(r)
 	case "x":
 		return m.stop(r)
-	case "i":
+	case "i": // what its agent asks, answered; else a prompt
+		if q := m.requests[r.Session]; r.Session != "" && q != nil && m.answered[r.Session] != q.ID {
+			m.openAnswer(r.Session, q)
+			return nil
+		}
 		return m.prompt(r)
 	}
 	return nil

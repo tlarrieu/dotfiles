@@ -266,9 +266,15 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 	if m.eggFor(r) == eggFailed {
 		return unspawnedTab(m.unspawnedWhy(r), width)
 	}
-	lines := m.agentTab(r.Session, r.Agent, width)
+	lines := m.agentTab(r.Session, width)
+	if card := m.requestCard(r.Session, width); len(card) > 0 { // (what it asks of me)
+		lines = append(lines[:len(lines):len(lines)], card...)
+	}
 	if tail := m.promptTail(r.Session, m.inlineOn(r) != nil, width); len(tail) > 0 { // (its prompts pending, its draft)
 		lines = append(lines[:len(lines):len(lines)], tail...)
+	}
+	if at := m.working(r.Session, r.Agent, width); len(at) > 0 { // (what it does now: last of all)
+		lines = append(lines[:len(lines):len(lines)], at...)
 	}
 	return lines
 }
@@ -506,7 +512,7 @@ func (m *model) viewBottom() string {
 	// Else (no filter, no note): the selected row's keys (see rowKeys),
 	// but under the help, a dialog
 	// A chord begun (g, z, y): the keys that end it, in their stead
-	inline := m.ask != nil && m.ask.pane // (its keys, in the row's stead)
+	inline := m.ask != nil && m.ask.pane // (its keys, in the row's stead; a request's card's too)
 	if left == "" && note == "" && !m.help && m.confirm == nil && (m.ask == nil || inline) && m.picker == nil {
 		keys := m.rowKeys()
 		if m.chord != "" {
@@ -514,6 +520,9 @@ func (m *model) viewBottom() string {
 		}
 		if inline {
 			keys = m.ask.inlineKeys()
+		}
+		if m.answer != nil {
+			keys = m.answerKeys()
 		}
 		if hints := keyHints(keys, m.width-w(right)-3); hints != "" {
 			left = " " + hints
@@ -998,6 +1007,22 @@ func cardBox(lines []string, width int) []string {
 		out[i+1] = cardLine.Render("├" + strings.Repeat("─", inner) + "┤") // (under its top border)
 	}
 	return out
+}
+
+// cardBoxIn: as cardBox, its border (its rules) in line's style, faint
+// too if it is (lipgloss's borders: a color alone). Lines too long: cut
+func cardBoxIn(lines []string, width int, line lipgloss.Style) []string {
+	inner := max(width-2, 1)
+	edge := strings.Repeat("─", inner)
+	out := []string{line.Render("╭" + edge + "╮")}
+	for _, l := range lines {
+		if l == cardRule {
+			out = append(out, line.Render("├"+edge+"┤"))
+			continue
+		}
+		out = append(out, line.Render("│")+pad(cut(" "+l, inner), inner)+line.Render("│"))
+	}
+	return append(out, line.Render("╰"+edge+"╯"))
 }
 
 // cardRule: a line of a card drawn as a rule across it (see cardBox)

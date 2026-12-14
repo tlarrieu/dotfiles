@@ -90,6 +90,11 @@
             "type": "command",
             "command": "~/scripts/harness/claude-hook attention",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "~/scripts/harness/claude-ask",
+            "timeout": 610
           }
         ]
       }
