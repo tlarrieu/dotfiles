@@ -23,6 +23,7 @@ type Ticket struct {
 	Parent      string // its parent ticket's ID
 	Labels      []string
 	Started     time.Time
+	Created     time.Time         // zero: not known (a cache from before it was listed)
 	Cycle       string            // yes: in its team's current one, no; "": its team has none
 	PRs         map[string]string // the pull requests attached (owner/repo#number): their state, OPEN, MERGED, CLOSED
 	Done, Subs  int               // its sub-issues done (canceled, duplicate ones too), all of them (whoever's)
@@ -246,7 +247,7 @@ func ticketOf(rec source.Record) *Ticket {
 	t := &Ticket{ID: rec.Get("id"), Title: dash(rec.Get("title")), State: dash(rec.Get("state")), Type: rec.Get("type"),
 		Priority: num(rec.Get("priority")), Estimate: dash(rec.Get("estimate")), Team: dash(rec.Get("team")),
 		Project: dash(rec.Get("project")), Parent: dash(rec.Get("parent")), Started: epoch(rec.Get("started")),
-		Cycle: dash(rec.Get("cycle")), Delegate: dash(rec.Get("delegate"))}
+		Created: epoch(rec.Get("created")), Cycle: dash(rec.Get("cycle")), Delegate: dash(rec.Get("delegate"))}
 	if state, at, ok := strings.Cut(rec.Get("session"), ":"); ok && (state == "running" || state == "done") {
 		t.Session, t.SessionAt = state, epoch(at)
 	}

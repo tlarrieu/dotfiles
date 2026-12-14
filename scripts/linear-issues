@@ -22,7 +22,7 @@
 #   request deck shows, not mine, listed for it: see "linked" below),
 #   delegate (the agent it's delegated to, by name; a linked one's: -),
 #   session (its agent's: running:<epoch>, done:<epoch>, see
-#   linear_session_js).
+#   linear_session_js), created (epoch).
 #   -: no value.
 # On a failure, prints the cache (stale) and exits 1. Signed out of the
 # portal, or it not configured: complains (notifying once, until fixed) and
@@ -61,7 +61,7 @@ linked=$(awk -F'\t' 'FNR == 1 { b = 0; t = 0; for (i = 1; i <= NF; i++) { if ($i
 answer=$(linear_js 'async () => {
   const linked = '"${linked:-[]}"';'"$linear_session_js"'
   const fields = ["title", "status", "statusType", "priority", "estimate", "dueDate", "url", "team", "teamId",
-                  "project", "parentId", "labels", "startedAt", "updatedAt", "cycleId", "delegate"];
+                  "project", "parentId", "labels", "startedAt", "createdAt", "updatedAt", "cycleId", "delegate"];
   const pages = async state => {
     const out = [];
     for (let cursor, n = 0; n < 5; n++) {
@@ -172,7 +172,7 @@ old=$(awk -F'\t' 'NR == 1 { for (i = 1; i <= NF; i++) if ($i == "prs") f = i; ne
   | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}')
 
 # Records, under this header (see lib/records.sh)
-header=$'#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession'
+header=$'#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession\tcreated'
 fresh=$(jq -r --argjson states "${states:-null}" --argjson old "$old" "$github_tsv_jq"'
   def epoch: if . then sub("\\.[0-9]+"; "") | fromdateiso8601 else null end;
   def or_dash: if . == null or . == "" or . == [] then "-" else . end;
@@ -185,7 +185,8 @@ fresh=$(jq -r --argjson states "${states:-null}" --argjson old "$old" "$github_t
       else [.prs[] as $pr | "\($pr):\($states[$pr] // "UNKNOWN")"] | join(",") | or_dash end),
      (.subs | or_dash),
      (if .mine then "me" elif .linked then (.assignee | or_dash | if . == "-" then "none" else . end) else "none" end),
-     (if .linked then "yes" else "-" end), (.delegate | or_dash), (.session | or_dash)]
+     (if .linked then "yes" else "-" end), (.delegate | or_dash), (.session | or_dash),
+     (.createdAt | epoch | or_dash)]
   | tsv
 ' <<<"$answer" 2>/dev/null) || { cat "$queue"; exit 1; }
 

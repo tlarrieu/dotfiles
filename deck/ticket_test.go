@@ -24,6 +24,15 @@ func TestTicketTab(t *testing.T) {
 	if !regexp.MustCompile(`triage · ` + gUrgent + ` +· ` + gAssignee + ` me · ` + gLabel + ` bug`).MatchString(ansi.Strip(m.View())) {
 		t.Errorf("not whose it is, with its state:\n%s", ansi.Strip(m.View()))
 	}
+	// How old it is, after what's on its first line; not known (a cache
+	// from before it was listed), nothing
+	if strings.Contains(view, "created ") {
+		t.Errorf("an age not known, shown:\n%s", view)
+	}
+	m.selected().Ticket.Created = m.now.Add(-5 * 24 * time.Hour)
+	if head := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-31"], 120, m.now, ""), "\n")); !regexp.MustCompile(gLabel + ` bug · created 5d ago`).MatchString(head) {
+		t.Errorf("not how old it is:\n%s", head)
+	}
 	for _, want := range []string{"Ticket", "triage", "Invoicing", "due ", "in the current cycle",
 		"blocked by INV-30", "Credit notes can't take a total below zero", "Money::RoundingError", "clamp the total",
 		"Discussion 2"} {

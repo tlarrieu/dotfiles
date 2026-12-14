@@ -212,6 +212,9 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	if len(t.Labels) > 0 { // its labels, as its row tags them
 		head = append(head, dim.Render(gLabel+" ")+plain().Render(strings.Join(t.Labels, ", ")))
 	}
+	if !t.Created.IsZero() { // how old it is
+		head = append(head, dim.Render("created ")+plain().Render(ago(t.Created, now)))
+	}
 	out = append(out, cut(strings.Join(head, sep), inner))
 
 	var where []span
