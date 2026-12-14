@@ -656,6 +656,23 @@ github_discard_review() {
     mutation($review: ID!) { deletePullRequestReview(input: {pullRequestReviewId: $review}) { clientMutationId } }' >/dev/null
 }
 
+# Pull request <owner/repo>#<number>'s diff, as GitHub has it (unified, no
+# color): deck's Diff tab
+# Usage: github_pr_diff <owner/repo> <number>
+github_pr_diff() { timeout 30 gh pr diff "$2" -R "$1" --color never; }
+
+# The work in <dir>: its branch against its base (where it forked off the
+# default branch, origin's: its commits not there, pushed or not) and what's
+# uncommitted, as one unified diff (untracked files aside): deck's Diff tab,
+# for local work no pull request holds. No default branch known: what's
+# uncommitted alone
+# Usage: work_diff <dir>
+work_diff() {
+  local base
+  base=$(git -C "$1" merge-base HEAD origin/HEAD 2>/dev/null) || base=HEAD
+  git -C "$1" --no-optional-locks diff --no-color --no-ext-diff "$base"
+}
+
 # A pull request's details, for deck's tabs, as JSON: {checks, threads,
 # reviews…}. Checks as github_ci_jq counts them (each workflow's latest run;
 # StatusContexts too), each with its state (SUCCESS, FAILURE, PENDING or
