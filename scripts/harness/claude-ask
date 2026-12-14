@@ -21,9 +21,14 @@ request=$requests/$session answer=$requests/$session.answer
 id=$(jq -r '.prompt_id // empty' <<<"$input")-$$
 mkdir -p "$requests"
 rm -f "$answer"
-jq -c --arg id "$id" '{id: $id, tool: .tool_name, input: .tool_input, rules: (.permission_suggestions // [])}' \
-  <<<"$input" >"$request.$$" && mv "$request.$$" "$request"
-trap 'rm -f "$request" "$request.$$"' EXIT
+if ! jq -c --arg id "$id" '{id: $id, tool: .tool_name, input: .tool_input, rules: (.permission_suggestions // [])}' \
+  <<<"$input" >"$request.$$" || ! mv "$request.$$" "$request"; then
+  rm -f "$request.$$"
+  exit 0 # (no request written: nothing to wait for)
+fi
+# Gone with it: its request, unless another's since (the next one asked,
+# right as this one steps aside)
+trap '[ "$(jq -r .id "$request" 2>/dev/null)" = "$id" ] && rm -f "$request"; rm -f "$request.$$"' EXIT
 
 # Its state: attention once the hook beside this one told it (see
 # claude-hook); after, anything else: answered in its terminal

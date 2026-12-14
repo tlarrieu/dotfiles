@@ -217,4 +217,40 @@ func TestClaudeAskHook(t *testing.T) {
 	if out.Len() != 0 {
 		t.Errorf("answered elsewhere: told %q", out)
 	}
+	// Stepping aside as the next one's asked: that one's request kept
+	_ = os.WriteFile(state, []byte("attention 1 2\n"), 0o644)
+	cmd, _ = run()
+	waitFor("request", func() bool { _, err := os.Stat(request); return err == nil })
+	_ = os.WriteFile(request, []byte(`{"id":"next","tool":"Bash"}`), 0o644)
+	_ = os.WriteFile(state, []byte("running 1 2\n"), 0o644)
+	_ = cmd.Wait()
+	if data, _ := os.ReadFile(request); !strings.Contains(string(data), `"next"`) {
+		t.Errorf("the next one's request gone: %q", data)
+	}
+}
+
+// A multi question: a box ticked then unticked, none ticked: the one
+// under the cursor taken
+func TestAnswerUntick(t *testing.T) {
+	m := answerModel(t, `{"id":"p1","tool":"AskUserQuestion","input":{"questions":[`+
+		`{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"},{"label":"Y"}]}]}}`)
+	press(m, "i", " ", " ", "j", "enter")
+	in, _ := answered(t)["updatedInput"].(map[string]any)
+	if got := asJSON(in["answers"]); got != `{"Which ones?":"Y"}` {
+		t.Errorf("answers: %s", got)
+	}
+}
+
+// Questions asked without any: nothing to choose (its terminal answers
+// it), esc out of it
+func TestAnswerNoQuestions(t *testing.T) {
+	m := answerModel(t, `{"id":"p1","tool":"AskUserQuestion","input":{"questions":[]}}`)
+	press(m, "i", "j", "enter", "1", " ")
+	if m.answer == nil {
+		t.Fatal("left on a key but esc")
+	}
+	press(m, "esc")
+	if m.answer != nil {
+		t.Error("not left on esc")
+	}
 }

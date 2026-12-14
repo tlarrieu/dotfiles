@@ -170,6 +170,12 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 	}
 	cs := m.choices(r, a)
 	k := msg.String()
+	if len(cs) == 0 { // (a question asked without one: its terminal answers it)
+		if k == "esc" {
+			m.leaveAnswer()
+		}
+		return nil
+	}
 	if a.typing {
 		switch k {
 		case "esc":
@@ -191,7 +197,11 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 		a.sel = max(a.sel-1, 0)
 	case " ", "space":
 		if qs := r.questions(); len(qs) > 0 && qs[a.step].MultiSelect && cs[a.sel].typing == "" {
-			a.ticked[a.sel] = !a.ticked[a.sel]
+			if a.ticked[a.sel] { // (none ticked: the one under the cursor, see take)
+				delete(a.ticked, a.sel)
+			} else {
+				a.ticked[a.sel] = true
+			}
 		}
 	case "pgup", "pgdown": // (a long plan: scrolled)
 		for range max(m.listHeight()/2, 1) {
