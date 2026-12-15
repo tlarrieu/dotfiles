@@ -424,21 +424,32 @@ an event.
    lines within the diff's hunks can carry one (see the patch of each file in
    gh api repos/$repo/pulls/$number/files): a point about other lines goes in
    the review's body instead, with its file and lines.
-2. Each comment says what is wrong and why, then the alternative: as a
-   suggestion block (\`\`\`suggestion) when it rewrites those very lines,
-   else as a code block when code helps. No diff excerpt (GitHub shows the
-   lines), no number, no severity label. Write plainly, as the user would,
-   in the language of the pull request's description.
-3. Create it in one call, without an event (which leaves it pending):
+2. Write each comment as the user would, a colleague's quick note, not a
+   report. First read how they write: their latest review comments on this
+   repository (gh api "repos/$repo/pulls/comments?sort=created&direction=desc&per_page=100",
+   pages 1 to 3, keeping those whose user.login is theirs), and match their
+   length, tone, wording and punctuation. None there: keep to the rules below
+   alone.
+3. A comment is one to three sentences, leading with what to change. Say why
+   only when it isn't obvious, in a few words. When a suggestion block
+   (\`\`\`suggestion, rewriting those very lines) or a short code block says
+   it, let it: no prose around it repeating it. A question is fine when it's
+   how a person would put it ("Why not reuse X here?"). Never: restating
+   what the code does, "Consider…", "It might be worth…", "This
+   ensures/improves/makes it…", hedges piled up, a closing sentence summing
+   up, em dashes, bold, headings or lists, a diff excerpt (GitHub shows the
+   lines), a number or severity label. Write in the language of the pull
+   request's description.
+4. Create it in one call, without an event (which leaves it pending):
    gh api repos/$repo/pulls/$number/reviews -X POST --input - fed
    {"commit_id": "$head", "body": <empty, or the points that could not be
    anchored>, "comments": [...]}.
-4. GitHub keeps one pending review per person and pull request: when it
+5. GitHub keeps one pending review per person and pull request: when it
    refuses, as the user has one already, add your comments to theirs: its id
    from gh api graphql (the pull request's reviews(states: PENDING, first: 1)),
    then one addPullRequestReviewThread mutation per comment
    (pullRequestReviewId, path, line, side, startLine, startSide, body).
-5. Then give the user its page, to go over and submit it: $url/files.
+6. Then give the user its page, to go over and submit it: $url/files.
 RULES
 
   read -r -d '' prompt <<PROMPT
@@ -466,12 +477,18 @@ already.
 Then report design and naming issues, the most severe first, numbered (one
 numbering across both sections below). For each:
 
+- its gist, in one line, first: what's wrong and what to do instead, so that
+  reading those lines alone gives the whole review,
 - the file and line range,
 - the part of the diff it is about, as a diff code block: only the lines
   concerned, with a few lines of context (not the whole hunk); when the issue
   recurs, the most telling excerpt, then the other places it occurs,
-- what is wrong and why,
-- a concrete alternative (as code when it helps).
+- why, in a sentence or two: the concrete case that goes wrong, no
+  restating the code nor the gist,
+- the alternative, as code when it helps (none when the gist says it all).
+
+Write it tersely, for someone reading fast: no preamble, no closing summary,
+no repeating a point in other words.
 
 Then, in a short separate section, bugs you noticed along the way (same
 format). Leave out style nitpicks a linter would catch.
