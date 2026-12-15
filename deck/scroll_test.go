@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
+	"deck/source"
 )
 
 // Back at the top (G, then g): the first section's header in sight, the
@@ -553,5 +554,57 @@ func TestTorn(t *testing.T) {
 	}
 	if g := got(card[2:4], 2, 3); g[0] != ansi.Strip(card[2]) {
 		t.Errorf("too short: %q", g)
+	}
+}
+
+// A list longer than the screen, by section (the projects' view's,
+// tickets in Linear projects): moved through, either way, each row drawn
+// where it'll stay, a redraw (a tick) leaving it there, the list never
+// scrolling against the move (its end clamping the snap onto a header,
+// the next redraw undid it: each k back up from the bottom a jolt)
+func TestScrollHoldsOnRedraw(t *testing.T) {
+	now := time.Now()
+	var recs []source.Record
+	n := 0
+	for p := range 4 {
+		id := "p" + itoa(p)
+		recs = append(recs, source.Record{"kind": "project", "id": id, "title": "Project " + itoa(p), "state": "In Progress",
+			"team": "Invoicing", "space": "project:" + id, "url": "u"})
+		for i := range 9 {
+			n++
+			parent := "-"
+			if i%4 == 3 { // (some sub-issues)
+				parent = "INV-" + itoa(n-1)
+			}
+			recs = append(recs, source.Record{"kind": "ticket", "id": "INV-" + itoa(n), "title": "Ticket " + itoa(n), "state": "Todo",
+				"type": "unstarted", "priority": "2", "space": "project:" + id, "team": "Invoicing", "project": "Project " + itoa(p),
+				"parent": parent, "labels": "-", "assignee": "-", "updated": itoa(int(now.Add(-time.Duration(n) * time.Hour).Unix())), "url": "u"})
+		}
+	}
+	spaces, tickets := board.Spaces(recs, nil, nil, demoLabels, "/c/api")
+	for h := 10; h <= 30; h++ {
+		m := newModel(tickets, board.Status{Spaces: spaces}, "")
+		m.refresh = func(...string) tea.Cmd { return nil }
+		m.Update(tea.WindowSizeMsg{Width: 100, Height: h})
+		press(m, "$")
+		m.View()
+		for _, way := range []struct{ start, key string }{{"G", "k"}, {"gg", "j"}} {
+			for _, k := range way.start {
+				press(m, string(k))
+			}
+			m.View()
+			for i := range len(m.visible) {
+				before := m.offset
+				press(m, way.key)
+				m.View()
+				drawn := m.offset
+				if m.View(); m.offset != drawn {
+					t.Fatalf("h %d, %s #%d: drawn at %d, redrawn at %d", h, way.key, i, drawn, m.offset)
+				}
+				if way.key == "k" && drawn > before || way.key == "j" && drawn < before {
+					t.Fatalf("h %d, %s #%d: scrolled from %d to %d", h, way.key, i, before, drawn)
+				}
+			}
+		}
 	}
 }

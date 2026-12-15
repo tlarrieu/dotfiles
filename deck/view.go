@@ -1474,8 +1474,22 @@ func (m *model) viewList(width int) string {
 	if r := m.selected(); r != nil {
 		key = r.Key
 	}
+	// The next header a line or two down: the list snapped up to it,
+	// rather than its section's last row on top, headless (see
+	// stickyHeader), past the end if need be
+	snap := func() {
+		for _, l := range headers {
+			if l > m.offset && l <= m.offset+2 && l <= cursorLine {
+				m.offset = l
+			}
+		}
+	}
 	if key != "" && key == m.pin.key && m.pin.line < h {
-		m.offset = max(min(cursorLine-m.pin.line, len(lines)-h), 0)
+		want := cursorLine - m.pin.line
+		m.offset = max(min(want, len(lines)-h), 0)
+		if want > m.offset { // (held back by the end: snapped again, as when it got there, else each redraw undoes it)
+			snap()
+		}
 	} else {
 		if top := min(cursorTop, cursorLine-2); top < m.offset {
 			m.offset = max(top, 0)
@@ -1484,14 +1498,7 @@ func (m *model) viewList(width int) string {
 			m.offset = cursorEnd - h + 1
 		}
 		m.offset = min(m.offset, max(len(lines)-h, 0))
-		// The next header a line or two down: the list snapped up to it,
-		// rather than its section's last row on top, headless (see
-		// stickyHeader), past the end if need be
-		for _, l := range headers {
-			if l > m.offset && l <= m.offset+2 && l <= cursorLine {
-				m.offset = l
-			}
-		}
+		snap()
 	}
 	m.pin.key, m.pin.line = key, cursorLine-m.offset
 	// A long section scrolled past its header: the header pinned on top
