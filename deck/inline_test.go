@@ -682,3 +682,22 @@ func TestShippedGlows(t *testing.T) {
 		t.Error("no theme's colors: not blinking, or glowing still")
 	}
 }
+
+// The prompt its agent works on, its card glowing (Thinking…): its lines
+// as wide as the plain card's, none cut short (cardBox once padded them
+// in place, the glowing card padding them again: a … for each border)
+func TestGlowingPromptCardFits(t *testing.T) {
+	glowFrom, glowTo = "#000000", "#6496c8"
+	t.Cleanup(func() { glowFrom, glowTo = "", "" })
+	m, _ := demoModel(t)
+	m.pending["s"] = []pendingPrompt{{id: 1, text: "let's write the release notes (keep the migration out of them) and then open the pull request"}}
+	for _, width := range []int{40, 60, 81} {
+		for _, working := range []bool{false, true} {
+			for _, l := range m.promptTail("s", working, width) {
+				if s := ansi.Strip(l); w(l) != width || strings.Contains(s, "…") && !strings.Contains(s, "Thinking…") {
+					t.Errorf("width %d, working %v: %d wide %q", width, working, w(l), s)
+				}
+			}
+		}
+	}
+}

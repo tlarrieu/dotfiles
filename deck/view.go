@@ -1064,14 +1064,15 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 func cardBox(lines []string, width int) []string {
 	inner := max(width-2, 1)
 	var rules []int
+	padded := make([]string, len(lines)) // (lines its caller's still, as given: see promptTail)
 	for i, l := range lines {
 		if l == cardRule {
 			rules, l = append(rules, i), ""
 		}
-		lines[i] = pad(" "+l, inner)
+		padded[i] = pad(" "+l, inner)
 	}
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cardLine.GetForeground())
-	out := strings.Split(box.Render(strings.Join(lines, "\n")), "\n")
+	out := strings.Split(box.Render(strings.Join(padded, "\n")), "\n")
 	for _, i := range rules {
 		out[i+1] = cardLine.Render("├" + strings.Repeat("─", inner) + "┤") // (under its top border)
 	}

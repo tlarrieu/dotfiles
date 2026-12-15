@@ -367,9 +367,12 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 			state = "queued, for after its turn"
 		}
 		// Its state on its top border (no lines of its own)
-		card, edge := cardBox(lines, width), cardLine
+		var card []string
+		edge := cardLine
 		if i == on {
 			card, edge = m.glowCard(lines, thinking, width)
+		} else {
+			card = cardBox(lines, width)
 		}
 		card[0] = cardLabel(state, width, edge)
 		out = append(out, card...)
