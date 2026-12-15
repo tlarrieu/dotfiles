@@ -68,3 +68,27 @@ func TestEmojiTyped(t *testing.T) {
 		t.Error("closed, open again typing on")
 	}
 }
+
+// A prompt's box centered, not the box and the room its lists keep under
+// it: as many blank lines over it as under it, nothing listed
+func TestAskCentered(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	press(m, "c", "ctrl+p") // (a new comment)
+	lines := strings.Split(ansi.Strip(m.viewAsk(120, 40)), "\n")
+	top, bottom := -1, -1
+	for i, l := range lines {
+		if strings.Contains(l, "╭") && top < 0 {
+			top = i
+		}
+		if strings.Contains(l, "╰") {
+			bottom = i
+		}
+	}
+	if top < 0 || bottom < 0 {
+		t.Fatalf("no box:\n%s", strings.Join(lines, "\n"))
+	}
+	if over, under := top, len(lines)-1-bottom; over != under || over < 3 {
+		t.Fatalf("%d lines over the box, %d under:\n%s", over, under, strings.Join(lines, "\n"))
+	}
+}

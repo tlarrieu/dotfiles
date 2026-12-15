@@ -874,6 +874,11 @@ func (m *model) viewAsk(width, height int) string {
 	for len(lines) < under+room {
 		lines = append(lines, "")
 	}
+	// The same room kept over it, as much as fits: the box centered, not
+	// the box and its room
+	if pad := min(room, height-2-len(lines)); pad > 0 {
+		lines = append(make([]string, pad), lines...)
+	}
 	// No frame around it: the room it takes, padded
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
 }
