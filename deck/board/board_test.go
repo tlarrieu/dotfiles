@@ -679,7 +679,8 @@ func TestLinkedTickets(t *testing.T) {
 // A ticket under the pull request Linear attaches it to, its title and
 // branch naming it or not; never under a merged one: on its own, at the top,
 // blinking once it's to mark done (its pull requests merged, its sub-issues
-// done), not before
+// done), not before; nor while one merged still deploys (needing nothing
+// then): deployed, or in Deploy no more, it is
 func TestTicketsAttached(t *testing.T) {
 	ticket := func(id, prs, subs string) string {
 		return tab("1799999900", id, "T "+id, "In Review", "started", "2", "-", "-", "u", "Team", "-", "-", "-", "-", "-", prs, subs, "me")
@@ -688,11 +689,14 @@ func TestTicketsAttached(t *testing.T) {
 		Mine: records(mineHeader,
 			tab("other", "o/api", "40", "-", "CHECKS_PENDING", "1", "5", "0", "-", "u40", "-", "No id here", "-", "PENDING", "REVIEW_REQUIRED", "0", "0", "b40", "-", "-", "h", "yes", "-"),
 			tab("deployed", "o/api", "41", "-", "DEPLOYED", "1799999000", "5", "0", "-", "u41", "-", "[X-2] Deployed", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"),
-			tab("deployed", "o/api", "42", "-", "DEPLOYED", "1799999000", "5", "0", "-", "u42", "-", "Deployed, no id", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-")),
+			tab("deployed", "o/api", "42", "-", "DEPLOYED", "1799999000", "5", "0", "-", "u42", "-", "Deployed, no id", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"),
+			tab("deploying", "o/api", "43", "-", "DEPLOYING", "1799999000", "5", "0", "-", "u43", "-", "Deploying, no id", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-")),
 		Tickets: records(ticketHeader,
 			ticket("X-1", "o/api#40:OPEN", "-"),
 			ticket("X-2", "o/api#41:MERGED", "-"),
-			ticket("X-3", "o/api#42:MERGED", "1/2"))})
+			ticket("X-3", "o/api#42:MERGED", "1/2"),
+			ticket("X-4", "o/api#41:MERGED,o/api#43:MERGED", "-"),
+			ticket("X-5", "o/api#44:MERGED", "-"))})
 	if x1 := find(t, rows, "linear:X-1"); x1.Parent == nil || x1.Parent.Key != "pr:o/api#40" || x1.Blink {
 		t.Errorf("not under the pull request it's attached to: %+v", x1)
 	}
@@ -702,6 +706,12 @@ func TestTicketsAttached(t *testing.T) {
 	}
 	if !x2.Blink || x3.Blink {
 		t.Errorf("blinking: %v (all done), %v (a sub-issue to go)", x2.Blink, x3.Blink)
+	}
+	if x4 := find(t, rows, "linear:X-4"); x4.Blink || x4.NeedsMe || !x4.Ticket.Landing || !x4.Ticket.Shipped() {
+		t.Errorf("one still deploying, to mark done: %+v %+v", x4, x4.Ticket)
+	}
+	if x5 := find(t, rows, "linear:X-5"); !x5.Blink || !x5.NeedsMe || x5.Ticket.Landing {
+		t.Errorf("in Deploy no more, not to mark done: %+v %+v", x5, x5.Ticket)
 	}
 }
 

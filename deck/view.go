@@ -916,9 +916,10 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted bool) string {
 		}
 		out = append(out, paint(s, fmt.Sprintf("%s %d/%d", gProgress, t.Done, t.Subs)))
 	}
-	// A ticket shipped (its pull requests merged): to mark done
+	// A ticket shipped (its pull requests merged): to mark done, once
+	// landed (one still deploying: dim, see Ticket.Landing)
 	if t := r.Ticket; t != nil && t.Shipped() {
-		out = append(out, paint(magenta, gMerged))
+		out = append(out, paint(map[bool]lipgloss.Style{false: magenta, true: dim}[t.Landing], gMerged))
 	}
 	// The agent's face, by its state, last (one on its way: an egg; one not
 	// started: a red one)
