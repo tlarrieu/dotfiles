@@ -356,3 +356,25 @@ func TestFocusReviewsFaded(t *testing.T) {
 		}
 	}
 }
+
+// Cancelled checks: as such (their glyph, muted), after those failing and
+// running, no log read for them; counted when none fails, failing the CI
+// all the same
+func TestChecksCancelled(t *testing.T) {
+	checks := []check{{Name: "Ruby tests (1)", State: "CANCELLED"}, {Name: "Lint", State: "SUCCESS"},
+		{Name: "Ruby tests (2)", State: "FAILURE"}, {Name: "Ruby tests (3)", State: "CANCELLED"}}
+	lines := ansi.Strip(strings.Join(checkLines(checks, 60), "\n"))
+	failed, cancelled, passed := strings.Index(lines, "Ruby tests (2)"), strings.Index(lines, gCanceled+"  Ruby tests (1)"), strings.Index(lines, "Lint")
+	if failed < 0 || cancelled < failed || passed < cancelled {
+		t.Errorf("order, glyphs:\n%s", lines)
+	}
+	if n := checksCount(checks); n != 1 {
+		t.Errorf("counted %d, want the failing one", n)
+	}
+	if n := checksCount(checks[:2]); n != 1 {
+		t.Errorf("none failing: counted %d, want the cancelled one", n)
+	}
+	if ci, _ := checksCI(checks[:2]); ci != "FAILURE" {
+		t.Errorf("CI %s", ci)
+	}
+}

@@ -34,6 +34,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gWarning", gWarning, 0xF421},
 		{"gCaution", gCaution, 0xF46E},
 		{"gFailure", gFailure, 0xF015A},
+		{"gCanceled", gCanceled, 0xF073A},
 		{"gPending", gPending, 0xF0996},
 		{"gConflict", gConflict, 0xEC6E},
 		{"gDraft", gDraft, 0xF4DD},

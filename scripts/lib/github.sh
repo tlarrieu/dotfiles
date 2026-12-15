@@ -723,7 +723,8 @@ work_pending() {
 # A pull request's details, for deck's tabs, as JSON: {checks, threads,
 # reviews…}. Checks as github_ci_jq counts them (each workflow's latest run;
 # StatusContexts too), each with its state (SUCCESS, FAILURE, PENDING or
-# SKIPPED), whether the CI leaves it out (ignored: see github_ignored_checks;
+# SKIPPED; CANCELLED, shown as such, counted failing in the CI as GitHub
+# does), whether the CI leaves it out (ignored: see github_ignored_checks;
 # a review workflow's), when it ran and its page. Review threads with their
 # first comment and how many replies (100 at most), mine in my pending
 # review marked (draft: only I see them, until I submit it). Given its merge group's commit (in the merge
@@ -778,6 +779,7 @@ github_pr_details() {
             name, url: .detailsUrl, started: .startedAt, completed: .completedAt,
             ignored: (.review or (.name | IN($ignored[]))),
             state: (if .status != "COMPLETED" then "PENDING"
+                    elif .conclusion == "CANCELLED" then "CANCELLED"
                     elif .conclusion | IN($failing[]) then "FAILURE"
                     elif .conclusion == "SUCCESS" then "SUCCESS" else "SKIPPED" end)}]
           + [$latest.statuses[] | {

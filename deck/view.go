@@ -1652,11 +1652,11 @@ func wrap(s string, width int, style lipgloss.Style) []string {
 	return strings.Split(style.Width(max(width, 1)).Render(s), "\n")
 }
 
-// checksCount: the checks failing (its merge group's too), else all those
-// of the pull request that ran (skipped ones and those left out of the CI
-// aside)
+// checksCount: the checks failing (its merge group's too), else those
+// cancelled, else all those of the pull request that ran (skipped ones and
+// those left out of the CI aside)
 func checksCount(checks []check) int {
-	failing, ran := 0, 0
+	failing, cancelled, ran := 0, 0, 0
 	for _, c := range checks {
 		if c.Ignored || c.State == "SKIPPED" {
 			continue
@@ -1664,12 +1664,18 @@ func checksCount(checks []check) int {
 		if !c.Queue {
 			ran++
 		}
-		if c.State == "FAILURE" {
+		switch c.State {
+		case "FAILURE":
 			failing++
+		case "CANCELLED":
+			cancelled++
 		}
 	}
 	if failing > 0 {
 		return failing
+	}
+	if cancelled > 0 {
+		return cancelled
 	}
 	return ran
 }
@@ -1698,10 +1704,11 @@ func drafts(threads []thread) int {
 	return n
 }
 
-// The order checks show in: failing first, then running, then passing
-// (those left out of the CI after the others of their state); skipped ones
-// counted, at the end
-var checkOrder = map[string]int{"FAILURE": 0, "PENDING": 1, "SUCCESS": 2}
+// The order checks show in: failing first, then running, then cancelled
+// (another run, a failure elsewhere, the merge queue's entry gone: none
+// of their own), then passing (those left out of the CI after the others
+// of their state); skipped ones counted, at the end
+var checkOrder = map[string]int{"FAILURE": 0, "PENDING": 1, "CANCELLED": 2, "SUCCESS": 3}
 
 // In the merge queue: its merge group's checks first, under a heading, then
 // the pull request's
@@ -1755,13 +1762,13 @@ func checksTab(d *detail, width int) []string {
 
 // checksBar: checks (and skipped ones), as GitHub's merge box shows them: a
 // bar width wide, a stretch for each state in its order (passing, skipped,
-// running, failing), as long as its share of them (a cell at least), apart
+// cancelled, running, failing), as long as its share of them (a cell at least), apart
 // by a gap
 func checksBar(checks []check, skipped, width int) string {
 	states := []struct {
 		state string
 		style lipgloss.Style
-	}{{"SUCCESS", green}, {"SKIPPED", dim}, {"PENDING", blue}, {"FAILURE", red}}
+	}{{"SUCCESS", green}, {"SKIPPED", dim}, {"CANCELLED", dim}, {"PENDING", blue}, {"FAILURE", red}}
 	counts := make([]int, len(states))
 	for _, c := range checks {
 		for i, s := range states {

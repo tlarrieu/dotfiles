@@ -79,7 +79,7 @@ func (f *fetched) stale() {
 }
 
 type check struct {
-	Name, State string // State: SUCCESS, FAILURE, PENDING, SKIPPED
+	Name, State string // State: SUCCESS, FAILURE, CANCELLED, PENDING, SKIPPED
 	Took        time.Duration
 	Running     bool // Took: how long it's been running
 	Ignored     bool // left out of the CI's state (see github_ignored_checks)
@@ -418,8 +418,9 @@ func (m *model) rowBehind(key string) tea.Cmd {
 type caughtUpMsg struct{}
 
 // checksCI: a pull request's CI, as its tracker tells it (see github_ci_jq's
-// ci, ci_running): FAILURE, one failing; PENDING, one running; else
-// SUCCESS. Its own checks counted, not those the CI leaves out
+// ci, ci_running): FAILURE, one failing (cancelled too: it blocks merging
+// all the same); PENDING, one running; else SUCCESS. Its own checks
+// counted, not those the CI leaves out
 func checksCI(checks []check) (string, bool) {
 	failed, pending := 0, 0
 	for _, c := range checks {
@@ -427,7 +428,7 @@ func checksCI(checks []check) (string, bool) {
 			continue
 		}
 		switch c.State {
-		case "FAILURE":
+		case "FAILURE", "CANCELLED":
 			failed++
 		case "PENDING":
 			pending++

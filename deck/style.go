@@ -11,6 +11,7 @@ import (
 const (
 	gSuccess        = "󰗡" // md check circle outline: the size of the md glyphs around it
 	gFailure        = "󰅚" // md close circle outline: as gSuccess
+	gCanceled       = "󰜺" // md cancel: a check cancelled (as GitHub's, not a failure of its own)
 	gPending        = "󰦖"
 	gConflict       = ""
 	gDraft          = ""
@@ -208,6 +209,7 @@ type face struct {
 var faces = map[string]face{
 	"SUCCESS":            {gSuccess, green, "passing"},
 	"FAILURE":            {gFailure, red, "failing"},
+	"CANCELLED":          {gCanceled, dim, "cancelled"},
 	"FAILING":            {gPending, red, "failing, still running"}, // FAILURE's blink, see ciFace
 	"PENDING":            {gPending, blue, "running"},
 	"CONFLICT":           {gConflict, red, "conflicts with its base"},
