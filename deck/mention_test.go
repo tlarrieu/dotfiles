@@ -54,7 +54,7 @@ func TestMentionGitHub(t *testing.T) {
 }
 
 // @ in a ticket's comment: its team's members, those who commented first;
-// picked, their profile's link (Linear's mention); no username kept, @
+// picked, @ their username (Linear's mention); no username kept, @
 // their name, the members read again
 func TestMentionLinear(t *testing.T) {
 	m, s := demoModel(t)
@@ -71,7 +71,7 @@ func TestMentionLinear(t *testing.T) {
 		t.Fatalf("found: %+v", found)
 	}
 	press(m, "tab")
-	if v := m.ask.input.Value(); v != "https://linear.app/acme/profiles/carol " {
+	if v := m.ask.input.Value(); v != "@carol " {
 		t.Fatalf("written: %q", v)
 	}
 	press(m, "esc")
@@ -81,7 +81,7 @@ func TestMentionLinear(t *testing.T) {
 	if !strings.Contains(strings.Join(s.called, "\n"), "linear_members") {
 		t.Errorf("not read again: %q", s.called)
 	}
-	if p := linearPeople([]string{"u1\tCarol\t-"}, nil, "acme"); len(p) != 1 || p[0].insert != "@Carol" {
+	if p := linearPeople([]string{"u1\tCarol\t-"}, nil); len(p) != 1 || p[0].insert != "@Carol" {
 		t.Errorf("no username: %+v", p)
 	}
 }

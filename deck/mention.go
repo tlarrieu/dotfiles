@@ -13,9 +13,9 @@ import (
 // @ in a comment's prompt (see openComment, openReply): the people to
 // mention, those matching what's typed after it listed under the input,
 // the conversation's first, then teammates, then anyone; tab writes the
-// one picked (GitHub: @login; Linear: their profile's link, a mention
-// there), ctrl+n, ctrl+p (↓, ↑) move, esc closes the list (the prompt
-// open still)
+// one picked (GitHub: @login; Linear: @username, as its MCP's
+// save_comment takes a mention), ctrl+n, ctrl+p (↓, ↑) move, esc closes
+// the list (the prompt open still)
 
 // person: someone to mention
 type person struct {
@@ -39,12 +39,12 @@ const mentionsShown = 8
 
 // mentionsFor: who r's comments can mention, as its lists kept tell (see
 // cachedList), asked as the prompt needs them; and its list read behind,
-// not kept yet (or kept without Linear's usernames: a mention's link
-// needs them)
+// not kept yet (or kept without Linear's usernames: a mention needs
+// them)
 func (m *model) mentionsFor(r *board.Row) (func() []person, tea.Cmd) {
 	var read tea.Cmd
 	if r.Ticket != nil {
-		team, id, ws := r.Ticket.Team, r.Ticket.ID, linearWorkspace(r.URL)
+		team, id := r.Ticket.Team, r.Ticket.ID
 		if lines, _ := m.cachedList("members", team); team != "" && (lines == nil || !usernames(lines)) {
 			read = m.readBehind("members", team)
 		}
@@ -56,7 +56,7 @@ func (m *model) mentionsFor(r *board.Row) (func() []person, tea.Cmd) {
 					said[lower(c.Author.Name)] = true
 				}
 			}
-			return linearPeople(lines, said, ws)
+			return linearPeople(lines, said)
 		}, read
 	}
 	org, key := prOrg(r), detailKey(r)
@@ -84,17 +84,6 @@ func (m *model) mentionsFor(r *board.Row) (func() []person, tea.Cmd) {
 	}, read
 }
 
-// linearWorkspace: a Linear page's workspace (https://linear.app/<it>/…),
-// "" not one
-func linearWorkspace(url string) string {
-	rest, ok := strings.CutPrefix(url, "https://linear.app/")
-	if !ok {
-		return ""
-	}
-	ws, _, _ := strings.Cut(rest, "/")
-	return ws
-}
-
 // usernames: whether a team's members, as kept, have their usernames (a
 // fourth field: linear_members's since mentions)
 func usernames(lines []string) bool {
@@ -108,9 +97,9 @@ func usernames(lines []string) bool {
 
 // linearPeople: a team's members (see linear_members), me left out: those
 // who said something (said, by their name) first, then the others (its
-// team's). Their mention: their profile's link (in workspace ws), else (no
-// username kept) @ their name, as text
-func linearPeople(lines []string, said map[string]bool, ws string) []person {
+// team's). Their mention: @ their username (a profile's link is no
+// mention, just a link), else (no username kept) @ their name, as text
+func linearPeople(lines []string, said map[string]bool) []person {
 	var out []person
 	for _, l := range lines {
 		f := strings.Split(l, "\t") // id, name, whose, username
@@ -122,10 +111,7 @@ func linearPeople(lines []string, said map[string]bool, ws string) []person {
 			p.kind = "bot"
 		}
 		if len(f) > 3 && f[3] != "-" && f[3] != "" {
-			p.handle = f[3]
-			if ws != "" {
-				p.insert = "https://linear.app/" + ws + "/profiles/" + f[3]
-			}
+			p.handle, p.insert = f[3], "@"+f[3]
 		}
 		if said[lower(f[1])] {
 			p.tier = 0
