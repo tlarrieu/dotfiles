@@ -469,7 +469,12 @@ have no status. For every other point they made, tell from the code at HEAD
 addressed, partly addressed, not addressed, or no longer applies (the code it
 was about is gone), weighing any reply the author made.
 
-Start your report with those earlier points, oldest first, unnumbered (none:
+Start your report with a recap of the pull request, two lines at most, no
+heading: what it changes and why (its motivation, from its description, its
+linked issue or the code; can't tell: say so), in your own words, not its
+title restated.
+
+Then those earlier points, oldest first, unnumbered (none:
 say so in one line): for each, its link, what it asked in a few words, its
 status and why. Don't raise again, as a new point, what an earlier one covers
 already.
