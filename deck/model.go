@@ -640,10 +640,25 @@ func (m *model) underHeld(r *board.Row) bool {
 	return m.held != nil && (r.Key == m.held.key || m.below(r, m.held.key))
 }
 
-// detailDown, detailUp: the details scrolled a line (the Agent tab sits at
-// its end: there, scroll counts up from it)
+// fromEnd: whether the tab shown sits at its end, its latest last (scroll
+// counting up from it): the Agent tab, a ticket's Discussion tab (its
+// comments oldest first; a pull request's: the latest first, open threads
+// before)
+func (m *model) fromEnd() bool {
+	switch m.shownTab() {
+	case tabAgent:
+		return true
+	case tabDiscussion:
+		r := m.selected()
+		return r != nil && r.Issue == nil && r.Ticket != nil
+	}
+	return false
+}
+
+// detailDown, detailUp: the details scrolled a line (see fromEnd: there,
+// scroll counts up from the end)
 func (m *model) detailDown() {
-	if m.shownTab() == tabAgent {
+	if m.fromEnd() {
 		m.scroll = max(m.scroll-1, 0)
 	} else {
 		m.scroll++
@@ -651,7 +666,7 @@ func (m *model) detailDown() {
 }
 
 func (m *model) detailUp() {
-	if m.shownTab() == tabAgent {
+	if m.fromEnd() {
 		m.scroll++
 	} else {
 		m.scroll = max(m.scroll-1, 0)
@@ -660,9 +675,9 @@ func (m *model) detailUp() {
 
 // detailEdge: the details scrolled to their end (else their top), as far
 // as they go (see paneBody: it keeps the scroll within them, the Agent
-// tab's up from its end)
+// tab's, a ticket's Discussion tab's up from its end, see fromEnd)
 func (m *model) detailEdge(end bool) {
-	if end == (m.shownTab() == tabAgent) {
+	if end == m.fromEnd() {
 		m.scroll = 0
 	} else {
 		m.scroll = math.MaxInt32

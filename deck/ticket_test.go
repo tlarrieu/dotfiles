@@ -354,3 +354,45 @@ func TestAgeStyle(t *testing.T) {
 		t.Fatal("the colors told apart by nothing")
 	}
 }
+
+// A ticket's Discussion tab, as the Agent tab: at its end, its latest
+// comment in view; k up from it, j back down, gg its top, G its end. A
+// pull request's: from its top (the latest first there)
+func TestTicketTalkFromEnd(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 20})
+	pickKey(t, m, "linear:INV-31")
+	d := m.tickets["INV-31"]
+	for i := range 12 {
+		c := ticketComment{ID: "x" + itoa(i), Body: "Comment number " + itoa(i), CreatedAt: m.now.Add(time.Duration(i-20) * time.Minute)}
+		c.Author.Name = "Erin"
+		d.Comments = append(d.Comments, c)
+	}
+	m.setTab(tabDiscussion)
+	press(m, "tab")
+	view := func() string { return ansi.Strip(m.View()) }
+	if v := view(); !strings.Contains(v, "Comment number 11") || strings.Contains(v, "Two customers") {
+		t.Fatalf("not at its end:\n%s", v)
+	}
+	press(m, "k", "k")
+	if m.scroll != 2 {
+		t.Errorf("k, k: scroll %d", m.scroll)
+	}
+	press(m, "j")
+	if m.scroll != 1 {
+		t.Errorf("j: scroll %d", m.scroll)
+	}
+	press(m, "g", "g")
+	if v := view(); !strings.Contains(v, "Two customers") || strings.Contains(v, "Comment number 11") {
+		t.Errorf("gg, not at its top:\n%s", v)
+	}
+	press(m, "G")
+	if m.scroll != 0 {
+		t.Errorf("G: scroll %d", m.scroll)
+	}
+	pickKey(t, m, "pr:acme/api#4127")
+	m.setTab(tabDiscussion)
+	if m.fromEnd() {
+		t.Error("a pull request's, from its end")
+	}
+}

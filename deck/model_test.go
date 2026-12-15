@@ -2296,6 +2296,7 @@ func TestTabFull(t *testing.T) {
 	// the jumps from row to row: nothing
 	press(m, "$")
 	pickKey(t, m, "linear:INV-31") // (a long description)
+	m.setTab(tabChecks)            // (its Ticket tab: from its top, see fromEnd)
 	press(m, "tab")
 	at := m.cursor
 	press(m, "j", "j")

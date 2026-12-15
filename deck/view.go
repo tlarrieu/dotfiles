@@ -283,7 +283,8 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 
 // paneBody: a detail pane: its tabs; then what's shown (see paneHead),
 // in a card pinned right under them (none: a blank line instead); then its content,
-// scrolled (see m.scroll; the Agent tab's: up from its end) to fit
+// scrolled (see m.scroll; the Agent tab's, a ticket's Discussion tab's: up
+// from its end, see fromEnd) to fit
 // height, clipped to width. Joined (join: the content a card), the head's
 // bottom border a rule while the card's under it, its top border gone;
 // else closed, the content straight under it
@@ -314,7 +315,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	room := max(height-len(top)-len(foot), 0)
 	m.scroll = min(m.scroll, max(len(content)-room, 0))
 	start, end := m.scroll, min(m.scroll+room, len(content))
-	if agent {
+	if m.fromEnd() { // (its latest last: up from its end)
 		end = len(content) - m.scroll
 		start = max(end-room, 0)
 	}
