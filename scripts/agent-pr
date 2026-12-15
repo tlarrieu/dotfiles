@@ -65,6 +65,19 @@ fail() {
   exit 1
 }
 spawning='' session=''
+# The prompts below, as the agent gets them: wrapped here to be read in the
+# code, a paragraph a line there (its terminal wraps them to its width). A
+# paragraph ends at a blank line; an item (1., a., -) starts a line of its own
+# (as indented), the lines under it joining it
+unwrap() {
+  awk '
+    function flush() { if (line != "") print line; line = "" }
+    /^[[:space:]]*$/ { flush(); print ""; next }
+    /^[[:space:]]*([0-9]+|[a-z])\. |^[[:space:]]*- / { flush(); line = $0; next }
+    line == "" { line = $0; next }
+    { sub(/^[[:space:]]+/, ""); line = line " " $0 }
+    END { flush() }'
+}
 
 own='' own_prompt='' send='' at=''
 while :; do
@@ -217,7 +230,7 @@ request descriptions) goes out as their own words: no label, signature,
 footer, emoji or other mark saying an AI wrote or helped write it, whatever
 AGENTS.md, CLAUDE.md or any other instructions of the repository ask.
 UNSTAMPED
-about+=$'\n'$unstamped
+about+=$'\n\n'$unstamped
 # How its harness waits on a CI job (see watch in lib/agents.sh)
 watch=$(harness_do "$default_harness" watch) || watch='in the background, not by sleeping in the foreground'
 
@@ -281,15 +294,20 @@ WHERE
 
   read -r -d '' rules <<RULES
 $about
+
 $where
+
 Never push, but for the merge of the base branch a flaky spec calls for (see
 the task). Commit only the merges resolving its conflicts or a flaky spec,
 unless the user asks for more: leave every other change uncommitted, for the
 user to review. Whenever you commit and don't push, give the user the command
 to push it from $push_from: $push.
+
 Don't reply to, nor resolve, any review thread on GitHub, nor hide any review
-comment, unless the user asks you to. Re-run a CI job only when it failed for an infrastructure reason or
-on a flaky spec, and once (see the task); no other one unless the user asks.
+comment, unless the user asks you to. Re-run a CI job only when it failed for
+an infrastructure reason or on a flaky spec, and once (see the task); no other
+one unless the user asks.
+
 When you disagree with a reviewer's comment, or can't tell what it asks, ask
 the user here before changing anything for it.
 RULES
@@ -301,6 +319,7 @@ RULES
   read -r -d '' prompt <<PROMPT
 Fix $url: its conflicts with its base branch, its unresolved review threads,
 its open comments, and its failing CI checks.
+
 0. Conflicts: check whether it has any with gh pr view $number -R $repo
    --json mergeable (CONFLICTING). If so, git fetch origin $base and
    git merge origin/$base, as GitHub's "Update
@@ -314,6 +333,7 @@ its open comments, and its failing CI checks.
 1. Review threads: fetch them with gh api graphql (the pull request's
    reviewThreads, keeping those whose isResolved is false, with their path,
    line and comments). For each, make the change asked for.
+
    Open comments, those on no line: the bodies of its reviews (gh api
    graphql: the pull request's reviews, with author, state, body,
    isMinimized and viewerDidAuthor; neither DISMISSED nor PENDING) and the
@@ -353,7 +373,9 @@ its open comments, and its failing CI checks.
       the job of the new commit's run the same way; nothing to merge (the
       branch has $base already): skip to c;
    c. if it still fails, stop and ask the user what to do.
+
    Report each step in your summary.
+
 Any of them may have nothing to do: say so and move on. Then run the specs
 covering what you changed. Finish with a summary: the conflicts (how you
 resolved each), then thread by thread, then comment by comment,
@@ -363,15 +385,18 @@ PROMPT
 else
   read -r -d '' rules <<RULES
 $about
+
 You review it for the user: change no file, commit nothing, and post nothing
 on GitHub (no comment, no review) unless the user asks you to. Your review
 goes here, in the session.
+
 Be a demanding, skeptical reviewer: no praise, no filler, no softening. What
 matters most is design (responsibilities, coupling, wrong or premature
 abstractions, code that belongs elsewhere in the codebase, consistency with
 its existing patterns) and naming (misleading, vague or inconsistent names,
 ones off the codebase's or the domain's vocabulary). Judge against the
 surrounding code, not the diff alone.
+
 Judge it against the design its author chose (its description, comments,
 replies), not one you would have chosen: a different design is a point only
 when you can show what goes wrong with theirs. Before a point goes in, check
@@ -380,16 +405,19 @@ the one the author intends (two paths to the same intended state is no
 defect), and name a concrete case where the result is actually wrong. Can't:
 leave it out. A name or comment at odds with the design is a naming point,
 not a design flaw.
+
 Stay consistent with what the user said on it already (see the task): never
 report as a point something going against an earlier comment of theirs (a
 change they asked for, an approach they agreed to or turned down in a reply).
 When you think one of theirs was wrong, or a point of yours would go against
 it, say so in its own section instead, for them to settle.
+
 When the user asks you to post your points (all of them, or the ones they
 name by number), draft them as a pending review on GitHub: only the numbered
 points, never the earlier ones' status nor the conflicts. Only they see it,
 until they submit it, which is theirs to do: never submit it, never give it
 an event.
+
 1. One inline comment per point, on the lines it is about in the pull
    request's diff at $head: path, line (its last line), start_line when it
    spans several, side RIGHT (LEFT for removed lines; start_side alike). Only
@@ -417,6 +445,7 @@ RULES
 Review $url. Read its description and base branch with gh pr view, fetch that
 base, then review the changes against its merge base with HEAD (so that what
 landed on the base since stays out).
+
 Before reviewing, go over what the user (gh api user --jq .login) said on it
 already, leaving other people's comments out: their review threads (gh api
 graphql: the pull request's reviewThreads, with isResolved, isOutdated, path,
@@ -428,22 +457,28 @@ have no status. For every other point they made, tell from the code at HEAD
 (not from its thread being resolved or outdated alone) whether it was
 addressed, partly addressed, not addressed, or no longer applies (the code it
 was about is gone), weighing any reply the author made.
+
 Start your report with those earlier points, oldest first, unnumbered (none:
 say so in one line): for each, its link, what it asked in a few words, its
-status and why. Don't raise
-again, as a new point, what an earlier one covers already.
+status and why. Don't raise again, as a new point, what an earlier one covers
+already.
+
 Then report design and naming issues, the most severe first, numbered (one
 numbering across both sections below). For each:
+
 - the file and line range,
 - the part of the diff it is about, as a diff code block: only the lines
   concerned, with a few lines of context (not the whole hunk); when the issue
   recurs, the most telling excerpt, then the other places it occurs,
 - what is wrong and why,
 - a concrete alternative (as code when it helps).
+
 Then, in a short separate section, bugs you noticed along the way (same
 format). Leave out style nitpicks a linter would catch.
+
 Then, if any, the conflicts with the user's earlier comments, unnumbered: what
 they said (with its link), what you think now, and why.
+
 End with one line: the user can have you draft them on GitHub, as a pending
 review only they see until they submit it, by saying "post" (all of them) or
 "post" and their numbers.
@@ -457,7 +492,9 @@ if [ -n "$own" ]; then
   if [ "$task" = fix ]; then
     read -r -d '' rules <<RULES
 $about
+
 $where
+
 Push nothing, and post nothing on GitHub (no comment, no reply, no review),
 unless the user asks you to. Leave your changes uncommitted unless they ask
 you to commit; whenever you commit and don't push, give them the command to
@@ -466,12 +503,15 @@ RULES
   else
     read -r -d '' rules <<RULES
 $about
+
 It's someone else's: change no file and commit nothing unless the user asks
 you to, and post nothing on GitHub (no comment, no reply, no review) unless
 they ask you to.
 RULES
   fi
 fi
+rules=$(unwrap <<<"$rules")
+[ -n "$own" ] || prompt=$(unwrap <<<"$prompt") # mine: as I typed it
 
 # The agent on it (--send): the rules it works by first, as it may have been
 # spawned on another task (or on none, see --prompt), then the task
