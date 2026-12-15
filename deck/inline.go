@@ -60,6 +60,7 @@ type promptSentMsg struct {
 	id           int // its pending turn's (see pendingPrompt)
 	draft        promptDraft
 	err          error
+	queued       *bool // whether its agent was at work as it went (nil: not told), so queued
 }
 
 // freeEnough: whether an agent busy so (see agent_free) takes a prompt
@@ -100,11 +101,21 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 		draft := promptDraft{a.input.Value(), a.images}
 		m.sends++
 		id := m.sends
+		// Queued if its agent's at work as it goes, not as the prompt opened
+		// (its turn over meanwhile: taken at once, Thinking… on it, see
+		// sending): as the rows tell, then as its terminal does (see
+		// gotPromptSent)
+		if state, ok := m.agentState(session); ok {
+			queued = state == "running"
+		}
 		m.pending[session] = append(m.pending[session], pendingPrompt{id: id, text: strings.TrimSpace(draft.Text), at: time.Now(), queued: queued})
 		m.dropDraft(session)
 		key := syncKey(r)
+		sh := m.sh
 		return m.workOn(r, func() tea.Msg {
-			return promptSentMsg{session: session, key: key, id: id, draft: draft, err: m.sendPieces(session, pieces)}
+			_, busy := sh("agent_free", session)
+			working := busy != nil
+			return promptSentMsg{session: session, key: key, id: id, draft: draft, err: m.sendPieces(session, pieces), queued: &working}
 		})
 	}
 	return cmd
@@ -168,6 +179,17 @@ func (a *ask) setBash(on bool) {
 	}
 }
 
+// agentState: session's agent's state, as its row tells it (false: no row
+// of it)
+func (m *model) agentState(session string) (string, bool) {
+	for _, r := range m.rows {
+		if r.Session == session && r.Agent != "" {
+			return r.Agent, true
+		}
+	}
+	return "", false
+}
+
 // marked: text, "! " before it in a shell command
 func (a *ask) marked(text string) string {
 	if a.bash {
@@ -179,6 +201,13 @@ func (a *ask) marked(text string) string {
 func (m *model) gotPromptSent(msg promptSentMsg) {
 	m.release(msg.key) // (its row free again)
 	if msg.err == nil {
+		if msg.queued != nil { // (its agent's state as it went, the rows' maybe behind)
+			for i := range m.pending[msg.session] {
+				if p := &m.pending[msg.session][i]; p.id == msg.id {
+					p.queued = *msg.queued
+				}
+			}
+		}
 		m.say("Sent to the agent")
 		return
 	}

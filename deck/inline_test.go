@@ -701,3 +701,50 @@ func TestGlowingPromptCardFits(t *testing.T) {
 		}
 	}
 }
+
+// Queued or not, as its agent is when the prompt goes, not when it
+// opened: its turn over meanwhile, taken at once, Thinking… on it (not on
+// the turn before it); at work by then, though its row said otherwise,
+// queued (its terminal telling)
+func TestPromptQueuedAsSent(t *testing.T) {
+	m, s := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	pick(t, m, "api")
+	r := m.selected()
+	setAgent := func(state string) {
+		for _, row := range m.rows {
+			if row.Session == r.Session {
+				row.Agent = state
+			}
+		}
+	}
+	setAgent("running")
+	s.replies["agent_free"] = "!still working"
+	press(m, "i") // (at work as it opens)
+	typed(m, "now this")
+	setAgent("idle") // (its turn over, meanwhile)
+	s.replies["agent_free"] = ""
+	press(m, "enter")
+	if len(m.pending[r.Session]) != 1 || m.pending[r.Session][0].queued || m.sending(r.Session) != 0 {
+		t.Fatalf("its turn over, queued still: %+v", m.pending[r.Session])
+	}
+	setAgent("running") // (on it)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "╭─ sending ─") || strings.Contains(v, "queued, for after its turn") {
+		t.Errorf("not shown sending:\n%s", v)
+	}
+	content := ansi.Strip(strings.Join(agentLines(m, m.selected(), 80), "\n"))
+	if at, sent := strings.Index(content, thinking), strings.Index(content, "❯ now this"); strings.Count(content, thinking) != 1 || at < sent {
+		t.Errorf("Thinking… not on it (%d, %d):\n%s", at, sent, content)
+	}
+
+	m.pending[r.Session] = nil
+	setAgent("idle") // (its row behind: at work, by its terminal)
+	s.replies["agent_free"] = "!still working"
+	press(m, "i")
+	typed(m, "and that")
+	press(m, "enter")
+	if p := m.pending[r.Session]; len(p) != 1 || !p[0].queued {
+		t.Errorf("at work as it went: not queued: %+v", p)
+	}
+}
+
