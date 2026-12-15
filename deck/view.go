@@ -279,14 +279,19 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 	typing := m.inlineOn(r) != nil
 	running := r.Agent == "running"
 	onSent := running && m.sending(r.Session) >= 0
-	lines := m.agentTab(r.Session, running && !onSent, typing, width)
-	if card := m.requestCard(r.Session, width); len(card) > 0 { // (what it asks of me)
-		lines = append(lines[:len(lines):len(lines)], card...)
+	return m.agentTab(r.Session, running && !onSent, typing, width)
+}
+
+// agentFoot: what the Agent tab pins under its transcript, whatever its
+// scroll (see paneBody), as tall as it is: what its agent asks of me,
+// then my prompts pending (sending, queued), its draft
+func (m *model) agentFoot(r *board.Row, width int) []string {
+	if r == nil || r.Session == "" || m.eggFor(r) == eggFailed {
+		return nil
 	}
-	if tail := m.promptTail(r.Session, typing, onSent, width); len(tail) > 0 { // (its prompts pending, its draft)
-		lines = append(lines[:len(lines):len(lines)], tail...)
-	}
-	return lines
+	onSent := r.Agent == "running" && m.sending(r.Session) >= 0 // (Thinking… on it: see agentContent)
+	foot := m.requestCard(r.Session, width)
+	return append(foot[:len(foot):len(foot)], m.promptTail(r.Session, m.inlineOn(r) != nil, onSent, width)...)
 }
 
 // paneBody: a detail pane: its tabs; then what's shown (see paneHead),
@@ -314,13 +319,21 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	if len(head) > 0 { // (right under the tabs, no blank line)
 		top = append(append(top[:min(len(top), 1)], head...), "") // (its bottom, see below)
 	}
-	// The Agent tab's prompt inline (see inline.go): its card under the
-	// transcript, its skills over the transcript right above it
-	var foot, pop []string
-	if a := m.inlineOn(m.selected()); a != nil && agent {
-		foot, pop = m.promptCard(a, width), m.promptPop(a, width)
+	// The Agent tab's foot, pinned under the transcript (see agentFoot),
+	// as tall as it is (its top cut, past the pane: its choices, my
+	// prompts last kept); then its prompt inline (see inline.go), its
+	// skills over what's right above it
+	var pinned, foot, pop []string
+	if agent {
+		pinned = m.agentFoot(m.selected(), width)
+		if a := m.inlineOn(m.selected()); a != nil {
+			foot, pop = m.promptCard(a, width), m.promptPop(a, width)
+		}
+		if over := len(top) + len(pinned) + len(foot) - height; over > 0 {
+			pinned = pinned[min(over, len(pinned)):]
+		}
 	}
-	room := max(height-len(top)-len(foot), 0)
+	room := max(height-len(top)-len(pinned)-len(foot), 0)
 	m.scroll = min(m.scroll, max(len(content)-room, 0))
 	start, end := m.scroll, min(m.scroll+room, len(content))
 	if m.fromEnd() { // (its latest last: up from its end)
@@ -345,7 +358,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	if len(head) > 0 && strings.Contains(ansi.Strip(head[0]), "┬") { // (its glyph's rule, down to its bottom)
 		top[len(top)-1] = joint(top[len(top)-1], headSplit, "┴")
 	}
-	content = append(overPop(content, pop, room), foot...)
+	content = append(overPop(append(content, pinned...), pop, room+len(pinned)), foot...)
 	clip := lipgloss.NewStyle().MaxWidth(width)
 	lines := append([]string{}, top...)
 	for _, l := range content {

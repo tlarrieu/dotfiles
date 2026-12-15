@@ -217,7 +217,7 @@ func TestWorkingGlows(t *testing.T) {
 		want string
 	}{{0, blend(glowTo, glowFrom, glowLow)}, {glowPeriod * 7 / 10, glowTo}, {glowPeriod, blend(glowTo, glowFrom, glowLow)}} {
 		m.glowAt = start.Add(c.at)
-		content := strings.Join(m.agentContent(r, 80), "\n")
+		content := strings.Join(agentLines(m, r, 80), "\n")
 		glow := lipgloss.NewStyle().Foreground(lipgloss.Color(c.want))
 		top := glow.Render("╭" + strings.Repeat("─", 78) + "╮")
 		at, sent := strings.LastIndex(content, glow.Render("╰─ ")+glow.Render(thinking)), strings.Index(content, "❯ after that")
@@ -256,11 +256,11 @@ func TestWorkingGlows(t *testing.T) {
 	}
 	glowTo = ""
 	edge := blue.Faint(true).Render("╰─ ")
-	if !strings.Contains(strings.Join(m.agentContent(r, 80), "\n"), edge+blue.Faint(true).Render(thinking)) || m.glowing() {
+	if !strings.Contains(strings.Join(agentLines(m, r, 80), "\n"), edge+blue.Faint(true).Render(thinking)) || m.glowing() {
 		t.Error("no theme: not dimmed, still")
 	}
 	r.Agent = "attention"
-	if content := strings.Join(m.agentContent(r, 80), "\n"); strings.Contains(content, thinking) || strings.Contains(content, edge) {
+	if content := strings.Join(agentLines(m, r, 80), "\n"); strings.Contains(content, thinking) || strings.Contains(content, edge) {
 		t.Error("thinking at rest")
 	}
 }
@@ -320,7 +320,7 @@ func TestThinkingOnSent(t *testing.T) {
 	r := m.selected()
 	r.Agent = "running"
 	m.pending[r.Session] = []pendingPrompt{{id: 1, text: "commit this"}, {id: 2, text: "then push", queued: true}}
-	content := ansi.Strip(strings.Join(m.agentContent(r, 80), "\n"))
+	content := ansi.Strip(strings.Join(agentLines(m, r, 80), "\n"))
 	at, sent, queued := strings.Index(content, thinking), strings.Index(content, "❯ commit this"), strings.Index(content, "❯ then push")
 	if strings.Count(content, thinking) != 1 || at < sent || at > queued {
 		t.Errorf("not on the prompt sent (%d, %d, %d):\n%s", at, sent, queued, content)
@@ -329,7 +329,7 @@ func TestThinkingOnSent(t *testing.T) {
 		t.Errorf("its borders:\n%s", content)
 	}
 	m.pending[r.Session] = m.pending[r.Session][1:] // (queued alone: its turn's still)
-	content = ansi.Strip(strings.Join(m.agentContent(r, 80), "\n"))
+	content = ansi.Strip(strings.Join(agentLines(m, r, 80), "\n"))
 	if at, queued := strings.Index(content, thinking), strings.Index(content, "❯ then push"); at < 0 || at > queued {
 		t.Errorf("queued alone: not on its last turn (%d, %d)", at, queued)
 	}
@@ -456,5 +456,36 @@ func TestTranscriptWrittenAfterWaiting(t *testing.T) {
 	m.gotTranscript(transcriptMsg{session: "s", size: 1, entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "hi there"}}})
 	if got := ansi.Strip(strings.Join(m.agentTab("s", false, false, 60), "\n")); !strings.Contains(got, "hi there") {
 		t.Errorf("written: %q", got)
+	}
+}
+
+// agentLines: the Agent tab's lines whole, its transcript then its foot
+// (see agentFoot)
+func agentLines(m *model, r *board.Row, width int) []string {
+	return append(m.agentContent(r, width), m.agentFoot(r, width)...)
+}
+
+// Its foot pinned at the bottom of the pane, whatever the transcript's
+// scroll: a prompt pending in sight, the transcript scrolled up as far as
+// it goes
+func TestAgentFootPinned(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 18})
+	pick(t, m, "api")
+	r := m.selected()
+	m.pending[r.Session] = []pendingPrompt{{id: 1, text: "commit this", queued: true}}
+	showTab(m, tabAgent)
+	press(m, "tab") // (its pane full)
+	for range 200 {
+		m.detailUp()
+	}
+	v := ansi.Strip(m.View())
+	if !strings.Contains(v, "❯ commit this") || !strings.Contains(v, "queued, for after its turn") {
+		t.Fatalf("not pinned, scrolled up:\n%s", v)
+	}
+	// The transcript scrolled: what's under it told, above the foot
+	below, pinned := strings.Index(v, "↓ "), strings.Index(v, "❯ commit this")
+	if below < 0 || below > pinned {
+		t.Errorf("not scrolled, or the foot not under it (%d, %d):\n%s", below, pinned, v)
 	}
 }
