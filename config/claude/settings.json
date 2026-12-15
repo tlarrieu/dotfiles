@@ -34,6 +34,11 @@
             "type": "command",
             "command": "~/scripts/harness/claude-hook running",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "~/scripts/harness/claude-changed",
+            "timeout": 5
           }
         ]
       }

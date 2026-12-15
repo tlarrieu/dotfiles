@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Claude Code's PostToolUse hook (see config/claude/settings.json): a tool
+# call that changed something on GitHub or Linear, its trackers rerun in
+# the background, at once (not on their 5 minutes), so that the panel and
+# deck tell it as soon as it's done. And deck told which agent it was (a
+# file a session, see deck's watchTouched): the details of its rows, and
+# of the tickets named, fetched again. Returns at once; nothing printed.
+#   GitHub: gh pr create, edit, ready, merge, close, reopen, comment,
+#     review; gh run rerun; gh api writing (a GraphQL mutation, a REST
+#     call but a GET): merge-queue, review-queue, local-work (see
+#     github-refresh). A push (git push): deck told alone, its trackers
+#     the pre-push hook's (config/git/hooks/pre-push)
+#   Linear: its MCP's save_, create_, update_, delete_ tools (through the
+#     portal's codemode, its code read): linear-issues, linear-projects
+#     for the tickets named
+# Payload on stdin. CLAUDE_CHANGED_DRY set: what it'd do printed, not done
+
+input=$(cat)
+assets=$(dirname "$(dirname "$(readlink -f "$0")")")
+
+fields=()
+mapfile -d '' fields < <(jq -j '
+  [ .session_id // "", .tool_name // "",
+    (.tool_input.command // .tool_input.code // "") ] | map(tostring + "\u0000") | add
+' <<<"$input" 2>/dev/null)
+session=${fields[0]} tool=${fields[1]} what=${fields[2]}
+[ -n "$session" ] && [ -n "$what" ] || exit 0
+
+kind=''
+case $tool in
+  Bash)
+    # (a word boundary before gh: not in another word, as ugh)
+    if grep -qE '(^|[^[:alnum:]_-])git +push\b' <<<"$what"; then
+      kind=push
+    elif grep -qE '(^|[^[:alnum:]_-])gh +(pr +(create|edit|ready|merge|close|reopen|comment|review)|run +rerun)\b' <<<"$what"; then
+      kind=github
+    elif grep -qE '(^|[^[:alnum:]_-])gh +api\b' <<<"$what"; then
+      # GraphQL: a mutation; REST: its method told, but GET (gh's -f, -F
+      # alone make it a POST: a GraphQL query's too, told above)
+      if grep -qE '(^|[^[:alnum:]_-])gh +api +graphql\b' <<<"$what"; then
+        grep -qE '\bmutation\b' <<<"$what" && kind=github
+      elif grep -qiE '(-X|--method)[ =]*(POST|PATCH|PUT|DELETE)\b' <<<"$what"; then
+        kind=github
+      elif grep -qE ' (-f|-F|--field|--raw-field|--input)[ =]' <<<"$what" && ! grep -qiE '(-X|--method)[ =]*GET\b' <<<"$what"; then
+        kind=github
+      fi
+    fi
+    ;;
+  mcp__*codemode_execute)
+    grep -qE 'linear_mcp_server_(save|create|update|delete)_' <<<"$what" && kind=linear
+    ;;
+  mcp__*linear*__save_* | mcp__*linear*__create_* | mcp__*linear*__update_* | mcp__*linear*__delete_*)
+    kind=linear
+    what=$(jq -r '.tool_input | tostring' <<<"$input" 2>/dev/null)
+    ;;
+esac
+[ -n "$kind" ] || exit 0
+
+# The tickets named (their identifiers), for linear-projects and deck:
+# those of teams the caches know (UTF-8, SHA-256 not: one unknown fails
+# linear-projects' --ticket whole)
+linear_state=${XDG_STATE_HOME:-$HOME/.local/state}/linear
+teams=$(cat "$linear_state/issues/issues.tsv" "$linear_state/projects/projects.tsv" 2>/dev/null |
+  grep -oE '\b[A-Z][A-Z0-9]{1,9}-[0-9]+\b' | sed 's/-[0-9]*$//' | sort -u | paste -sd '|')
+tickets=()
+if [ -n "$teams" ]; then
+  mapfile -t tickets < <(grep -oE "\\b($teams)-[0-9]+\\b" <<<"$what" | sort -u | head -10)
+fi
+
+# CLAUDE_CHANGED_DRY set: what would be done told, nothing done (tests)
+if [ -n "${CLAUDE_CHANGED_DRY:-}" ]; then
+  echo "$kind ${tickets[*]}"
+  exit 0
+fi
+
+# deck: told, the session's file written anew (renamed into place: read
+# whole), kind and tickets tab separated
+dir=${XDG_RUNTIME_DIR:-/tmp}/deck/touched
+if mkdir -p "$dir" 2>/dev/null; then
+  printf '%s\t%s\n' "$kind" "${tickets[*]}" >"$dir/.$session.$$" && mv -f "$dir/.$session.$$" "$dir/$session"
+fi
+
+case $kind in
+  github) exec "$assets/github-refresh" merge-queue review-queue local-work ;;
+  linear)
+    # shellcheck disable=SC2016 # $1, $2… belong to the inner bash
+    setsid -f bash -c '
+      assets=$1; shift
+      [ $# -gt 0 ] && "$assets/linear-projects" --ticket "$@" >/dev/null 2>&1 &
+      "$assets/linear-issues" >/dev/null 2>&1 &
+      wait' bash "$assets" "${tickets[@]}" </dev/null >/dev/null 2>&1
+    ;;
+esac
