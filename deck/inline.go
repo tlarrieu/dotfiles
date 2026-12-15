@@ -179,6 +179,23 @@ func (a *ask) setBash(on bool) {
 	}
 }
 
+// tookQueued: the prompts queued for an agent whose new turn started
+// (was, now: their starts, by session, see board.Status's Turns): on them,
+// its terminal sending those queued as one, sending now, Thinking… on them
+// (see sending) until its transcript has them, not on the turn before.
+// Its turn's start, not its state: the moment idle between its two turns
+// too short for deck to see (see watch)
+func (m *model) tookQueued(was, now map[string]time.Time) {
+	for session, at := range now {
+		if before, ok := was[session]; !ok || !at.After(before) {
+			continue
+		}
+		for i := range m.pending[session] {
+			m.pending[session][i].queued = false
+		}
+	}
+}
+
 // agentState: session's agent's state, as its row tells it (false: no row
 // of it)
 func (m *model) agentState(session string) (string, bool) {

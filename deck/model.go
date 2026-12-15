@@ -294,6 +294,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 		}
 		seen[r.Key] = s
 	}
+	m.tookQueued(m.status.Turns, status.Turns)
 	m.sigs, m.rows, m.status, m.loadedAt = seen, rows, status, m.now
 	for _, r := range rows { // saved, not listed yet
 		if edit := m.edits[syncKey(r)]; edit != nil {

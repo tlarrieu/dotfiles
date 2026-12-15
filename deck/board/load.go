@@ -27,6 +27,10 @@ type Status struct {
 	// The projects' view's sections (see Spaces), linear-projects'; their
 	// tickets in the rows (in Projects)
 	Spaces []Space
+	// When each agent's current turn started (its last prompt taken, see
+	// agent-state's since), by session: one queued for it taken once a new
+	// one starts (see deck's tookQueued)
+	Turns map[string]time.Time
 }
 
 // Sources: what Load reads, each on its own: the trackers' caches (see
@@ -78,6 +82,12 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 	st := l.status()
 	spaces, rows := Spaces(l.in.Projects, l.in.Tickets, PinnedSpaces(), LinearLabels(), l.in.MainCheckout)
 	st.Spaces = spaces
+	st.Turns = map[string]time.Time{}
+	for _, a := range l.in.Agents {
+		if since := epoch(a.Get("since")); !since.IsZero() {
+			st.Turns[a.Get("session")] = since
+		}
+	}
 	return append(Build(l.in), rows...), st
 }
 

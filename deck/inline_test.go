@@ -748,3 +748,36 @@ func TestPromptQueuedAsSent(t *testing.T) {
 	}
 }
 
+// Prompts queued for an agent at work: queued still while its turn goes
+// on, sending once a new one starts (on them, its terminal sending them as
+// one), though deck never saw it idle in between; Thinking… on the last of
+// them, not on the turn before
+func TestQueuedTakenAsItWorksAgain(t *testing.T) {
+	m, _ := demoModel(t)
+	pick(t, m, "api")
+	session := m.selected().Session
+	turn := time.Now().Add(-time.Minute).Truncate(time.Second)
+	update := func(started time.Time) {
+		rows, _ := demoRows(time.Now())
+		for _, r := range rows {
+			if r.Session == session {
+				r.Agent = "running"
+			}
+		}
+		m.Update(boardMsg{rows: rows, status: board.Status{Turns: map[string]time.Time{session: started}}})
+	}
+	update(turn)
+	m.pending[session] = []pendingPrompt{{id: 1, text: "then this", queued: true}, {id: 2, text: "and that", queued: true}}
+	update(turn) // (its turn going on)
+	if m.sending(session) >= 0 {
+		t.Fatalf("taken mid-turn: %+v", m.pending[session])
+	}
+	update(turn.Add(40 * time.Second)) // (its turn over, a new one started: running all along, as deck saw it)
+	if m.sending(session) != 1 {
+		t.Fatalf("not taken: %+v", m.pending[session])
+	}
+	content := ansi.Strip(strings.Join(agentLines(m, m.selected(), 80), "\n"))
+	if at, last := strings.Index(content, thinking), strings.Index(content, "❯ and that"); strings.Count(content, thinking) != 1 || at < last {
+		t.Errorf("Thinking… not on them (%d, %d):\n%s", at, last, content)
+	}
+}
