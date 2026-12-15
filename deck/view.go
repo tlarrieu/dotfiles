@@ -320,6 +320,9 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		// going first), the room the same
 		top = top[:1]
 	}
+	if agent && m.selected() != nil { // (what its agent is at, under its title)
+		head = headPrompt(head, m.latestPrompt(m.selected().Session), width)
+	}
 	if len(head) > 0 { // (right under the tabs, no blank line)
 		top = append(append(top[:min(len(top), 1)], head...), "") // (its bottom, see below)
 	}
@@ -383,7 +386,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	} else {
 		content = torn(content, start, all-end, width)
 	}
-	if len(head) > 0 && strings.Contains(ansi.Strip(head[0]), "┬") { // (its glyph's rule, down to its bottom)
+	if len(head) > 0 && headGlyph(head) { // (its glyph's rule, down to its bottom)
 		top[len(top)-1] = joint(top[len(top)-1], headSplit, "┴")
 	}
 	// The Agent tab's box at the bottom, however short its transcript: the

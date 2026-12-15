@@ -13,6 +13,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"deck/source"
 	"deck/transcript"
@@ -458,4 +459,57 @@ func promptTexts(entries []transcript.Entry) []readPrompt {
 		}
 	}
 	return out
+}
+
+// headPromptLines: how many lines of its agent's latest prompt the pane's head
+// shows (see headPrompt), the last cut short past them
+const headPromptLines = 3
+
+// latestPrompt: the last prompt in session's transcript ("": none read)
+func (m *model) latestPrompt(session string) string {
+	if log := m.logs[session]; log != nil {
+		for i := len(log.entries) - 1; i >= 0; i-- {
+			if e := log.entries[i]; e.Kind == transcript.Prompt {
+				return e.Text
+			}
+		}
+	}
+	return ""
+}
+
+// headPrompt: head (see paneHead: its bottom border to come), the latest
+// prompt under its title, a rule between them: what its agent is at, in
+// sight whatever the scroll. On a line, headPromptLines of it at most, the
+// last ended with … when cut; none, head as is
+func headPrompt(head []string, prompt string, width int) []string {
+	prompt = strings.Join(strings.Fields(prompt), " ")
+	if len(head) == 0 || prompt == "" {
+		return head
+	}
+	inner := max(width-2, 1)
+	text := max(inner-4, 1) // (a cell in from each border, ❯ and its space)
+	lines := strings.Split(ansi.Wrap(prompt, text, ""), "\n")
+	if len(lines) > headPromptLines {
+		lines = append(lines[:headPromptLines-1], cut(strings.Join(lines[headPromptLines-1:], " "), text))
+	}
+	rule := cardLine.Render("├" + strings.Repeat("─", inner) + "┤")
+	if headGlyph(head) { // (its glyph's rule, down to here)
+		rule = joint(rule, headSplit, "┴")
+	}
+	out := append(head[:len(head):len(head)], rule)
+	for i, l := range lines {
+		lead := "  "
+		if i == 0 {
+			lead = dim.Render("❯ ")
+		}
+		out = append(out, cardLine.Render("│")+pad(" "+lead+strings.TrimRight(l, " "), inner)+cardLine.Render("│"))
+	}
+	return out
+}
+
+// headGlyph: whether head's last line goes on in its glyph's cell (its
+// rule: see paneHead), down to its bottom border
+func headGlyph(head []string) bool {
+	cells := []rune(ansi.Strip(head[len(head)-1]))
+	return headSplit < len(cells) && cells[headSplit] == '│'
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
+	"deck/transcript"
 )
 
 const prDetails = `{"checks": [
@@ -744,5 +745,42 @@ func TestPaneHeadCreator(t *testing.T) {
 	}
 	if none := ansi.Strip(strings.Join(paneHead("", "INV-7", "Round totals", "", 60), "\n")); strings.Contains(none, "(") {
 		t.Errorf("no creator, parens:\n%s", none)
+	}
+}
+
+// The Agent tab's head: its agent's latest prompt under the title, a rule
+// between (the glyph's ending on it), headPromptLines of it at most, cut
+// with …; another tab's, none
+func TestHeadPrompt(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
+	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
+	log := m.logs[r.Session]
+	log.entries = append(log.entries, transcript.Entry{Kind: transcript.Prompt,
+		Text: strings.Repeat("Round the totals half to even, then check the invoices again. ", 6) + "LAST WORDS"})
+	log.width = 0
+	m.setTab(tabAgent)
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	at := -1
+	for i, l := range lines {
+		if strings.Contains(l, "#4127 Round invoice totals") {
+			at = i
+		}
+	}
+	if at < 0 {
+		t.Fatalf("no head:\n%s", strings.Join(lines, "\n"))
+	}
+	head := strings.Join(lines[at:at+6], "\n")
+	if !strings.Contains(lines[at+1], "├───┴─") || !strings.Contains(lines[at+2], "│ ❯ Round the totals") ||
+		!strings.Contains(lines[at+4], "…") || !strings.Contains(lines[at+5], "╰────") || strings.Contains(lines[at+5], "┴") ||
+		strings.Contains(head, "LAST WORDS") {
+		t.Errorf("not its latest prompt, 3 lines cut, under its title:\n%s", head)
+	}
+	showTab(m, tabChecks)
+	if strings.Contains(ansi.Strip(m.View()), "❯ Round the totals") {
+		t.Error("the prompt atop another tab")
+	}
+	if got := headPrompt([]string{"│ x │"}, "  ", 20); len(got) != 1 {
+		t.Errorf("no prompt, a head anyway: %q", got)
 	}
 }

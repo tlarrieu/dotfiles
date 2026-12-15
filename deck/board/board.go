@@ -599,7 +599,7 @@ func (b *builder) mine(rec source.Record) {
 		Auto: rec.Get("auto") == "auto", URL: rec.Get("url"), Task: "fix", Branch: dash(rec.Get("branch")),
 		Author: dash(rec.Get("author")), // (an agent's, one of my tickets delegated to it: see merge-queue)
 		Bot:    b.isBot(dash(rec.Get("author"))), Creator: dash(rec.Get("creator")),
-		Draft:  (stage == StOpen || stage == StAuto) && state == "DRAFT"} // (its first blocker, see merge-queue)
+		Draft: (stage == StOpen || stage == StAuto) && state == "DRAFT"} // (its first blocker, see merge-queue)
 	switch kind {
 	case "queued":
 		if s := rec.Get("time"); s != "-" {
