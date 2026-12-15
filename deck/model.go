@@ -1337,6 +1337,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.comment(r)
 		}
+	case "C": // a comment of mine edited (see editcomment.go)
+		if r := m.selected(); r != nil && !m.busyOn(r) {
+			return m.editComment(r)
+		}
 	case "v": // my review submitted, or discarded (see submit.go)
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.submitReview(r)

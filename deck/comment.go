@@ -37,6 +37,9 @@ type answer struct {
 	// What it is, in full: a card's lines width wide (a thread's comments
 	// all, its latest last), shown above a reply's input (see openReply)
 	card func(width int, now time.Time) []string
+	// A comment of mine to edit (see editComment): its id, its text, when
+	// it was written (the prompt's heading's)
+	edit, body, when string
 }
 
 // comment: c, a reply to what was said (its discussion fetched first), a

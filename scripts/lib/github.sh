@@ -480,6 +480,27 @@ queue_concerns() {
   return 0
 }
 
+# A comment of mine on a pull request (its node id: on its conversation,
+# in a review thread, a review's summary) written anew: <body> (markdown)
+# Usage: github_edit_comment <comment id> <body>
+# shellcheck disable=SC2016 # GraphQL variables
+github_edit_comment() {
+  local kind mutation
+  kind=$(timeout 30 gh api graphql -f id="$1" -f query='
+    query($id: ID!) { node(id: $id) { __typename } }' --jq '.data.node.__typename') || return
+  case "$kind" in
+    IssueComment) mutation='updateIssueComment(input: {id: $id, body: $body}) { clientMutationId }' ;;
+    PullRequestReviewComment) mutation='updatePullRequestReviewComment(input: {pullRequestReviewCommentId: $id, body: $body}) { clientMutationId }' ;;
+    PullRequestReview) mutation='updatePullRequestReview(input: {pullRequestReviewId: $id, body: $body}) { clientMutationId }' ;;
+    *)
+      echo "Not a comment I can edit (${kind:-not found})"
+      return 1
+      ;;
+  esac
+  timeout 30 gh api graphql -f id="$1" -f body="$2" -f query='
+    mutation($id: ID!, $body: String!) { '"$mutation"' }' >/dev/null
+}
+
 # A GitHub Actions job's log (its steps' output, each line after a
 # timestamp), for deck to tell why it failed
 # Usage: github_job_log <owner/repo> <job id>
@@ -731,9 +752,9 @@ github_pr_details() {
       repository(owner: $owner, name: $name) { '"$queue"' pullRequest(number: $number) {
         commits(last: 1) { nodes { commit { '"$rollup"' } } }
         reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine startLine originalStartLine diffSide
-          comments(first: 50) { totalCount nodes { author { __typename login } viewerDidAuthor body isMinimized createdAt url diffHunk state
+          comments(first: 50) { totalCount nodes { id author { __typename login } viewerDidAuthor body isMinimized createdAt url diffHunk state
             pullRequestReview { id } } } } }
-        allReviews: reviews(first: 100) { nodes { id author { __typename login } state body isMinimized submittedAt url } }
+        allReviews: reviews(first: 100) { nodes { id author { __typename login } viewerDidAuthor state body isMinimized submittedAt url } }
         comments(first: 100) { nodes { id author { __typename login } viewerDidAuthor body isMinimized createdAt url } }
         headRefOid body
         reviewRequests(first: 50) { nodes { asCodeOwner
@@ -788,15 +809,15 @@ github_pr_details() {
        threads: [.reviewThreads.nodes[] | select(.comments.nodes[0] | heard) | .comments.nodes[0] as $first | {
           id, path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
           start: (if .line then .startLine else .originalStartLine end), side: .diffSide,
-          author: $first.author.login, body: $first.body, at: $first.createdAt, url: $first.url,
+          author: $first.author.login, body: $first.body, at: $first.createdAt, url: $first.url, comment_id: $first.id,
           review: $first.pullRequestReview.id,
           draft: ($first.state == "PENDING"), mine: $first.viewerDidAuthor,
           replies: (.comments.totalCount - 1 - ([.comments.nodes[1:][] | select(heard | not)] | length)),
-          comments: [.comments.nodes[1:][] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt,
+          comments: [.comments.nodes[1:][] | select(heard) | {id, author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt,
             draft: (.state == "PENDING"), mine: .viewerDidAuthor}]} + ($first.diffHunk | hunk(40))],
        discussion_reviews: [.allReviews.nodes[] | select(.state != "PENDING" and heard) | {id, author: .author.login,
-          bot: (.author.__typename == "Bot"), state, body, at: .submittedAt, url, acked: (.id | IN('"$github_acked_ids"'[]))}],
-       conversation: [.comments.nodes[] | select(heard) | {author: .author.login, bot: (.author.__typename == "Bot"), body,
+          bot: (.author.__typename == "Bot"), state, body, at: .submittedAt, url, mine: .viewerDidAuthor, acked: (.id | IN('"$github_acked_ids"'[]))}],
+       conversation: [.comments.nodes[] | select(heard) | {id, author: .author.login, bot: (.author.__typename == "Bot"), body,
           at: .createdAt, url, acked: (.id | IN('"$github_acked_ids"'[])), mine: .viewerDidAuthor}],
        # Its reviewers (see reviewers in deck, details.go): those asked, when
        # last; when each team was (those asked no more too: reviewed); the

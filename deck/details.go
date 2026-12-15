@@ -255,12 +255,14 @@ type thread struct {
 	HunkNew  int
 	Comments []comment
 	Review   string
-	Draft    bool // started in my pending review: only I see it, until I submit it
-	Mine     bool // its first comment mine
+	Draft    bool   // started in my pending review: only I see it, until I submit it
+	Mine     bool   // its first comment mine
+	Comment  string // its first comment's id (see editComment)
 }
 
 // comment: a reply in a thread, a comment on the pull request
 type comment struct {
+	ID     string // GitHub's (see editComment)
 	Author string
 	Bot    bool
 	Body   string
@@ -277,6 +279,7 @@ type review struct {
 	Bot                     bool
 	At                      time.Time
 	Acked                   bool // its summary acknowledged (see acknowledge)
+	Mine                    bool // I wrote it
 }
 
 // detailsFresh: how long fetched details hold, while shown
@@ -510,6 +513,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 			Replies                int
 			At                     time.Time
 			Review                 string
+			CommentID              string `json:"comment_id"`
 			Draft, Mine            bool
 			Hunk                   []string
 			Comments               []comment
@@ -544,7 +548,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	for _, t := range raw.Threads {
 		d.Threads = append(d.Threads, thread{ID: t.ID, Path: t.Path, Line: t.Line, Start: t.Start, Side: t.Side, Author: t.Author, Body: t.Body, At: t.At,
 			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated, Hunk: t.Hunk, HunkOld: t.HunkOld, HunkNew: t.HunkNew, Comments: t.Comments,
-			Review: t.Review, Draft: t.Draft, Mine: t.Mine})
+			Review: t.Review, Draft: t.Draft, Mine: t.Mine, Comment: t.CommentID})
 	}
 	return d, nil
 }

@@ -11,7 +11,7 @@ import (
 
 // c on a ticket: its threads to reply in, the latest first (Enter: it),
 // written, posted in it (its first comment's id), the ticket fetched
-// again; C: a new comment, no thread
+// again; c, ctrl+p: a new comment, no thread
 func TestCommentTicket(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "linear:INV-31")

@@ -94,6 +94,17 @@ linear_comment() {
   }"
 }
 
+# A comment of mine on a ticket (its id) written anew: <body> (markdown);
+# prints its id once saved
+# Usage: linear_edit_comment <comment id> <body>
+linear_edit_comment() {
+  # shellcheck disable=SC2016 # JavaScript
+  linear_js "async () => {
+    const saved = p(await codemode.linear_mcp_server_save_comment({id: $(jq -cn --arg id "$1" '$id'), body: $(jq -cn --arg b "$2" '$b')}));
+    return saved.id || true;
+  }"
+}
+
 # The labels a team's tickets can take (its own, the workspace's), their
 # names, one a line, groups left out
 # Usage: linear_labels <team name or id>

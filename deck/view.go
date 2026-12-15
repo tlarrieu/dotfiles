@@ -635,10 +635,10 @@ var keyGroups = []struct {
 		{"dd", "review uncommitted work"},
 		{"f", "agent: fix, review, investigate, start"}, {"i", "prompt an agent"},
 		{"x", "close its agent, dismiss a failed start"}}, true},
-	{"Linear", [][2]string{{"c", "comment, reply"}, {"s", "status"}, {"p", "priority"}, {"a", "assign"}, {"l", "labels"},
+	{"Linear", [][2]string{{"c", "comment, reply"}, {"C", "edit my comment"}, {"s", "status"}, {"p", "priority"}, {"a", "assign"}, {"l", "labels"},
 		{"P", "project"}}, false},
 	{"Sentry", [][2]string{{"s", "resolve, archive"}, {"a", "assign"}}, false},
-	{"GitHub", [][2]string{{"c", "comment, reply"}, {"v", "submit, discard my review"}, {"a", "reviewers"}, {"s", "toggle draft"}, {"e", "acknowledge"},
+	{"GitHub", [][2]string{{"c", "comment, reply"}, {"C", "edit my comment"}, {"v", "submit, discard my review"}, {"a", "reviewers"}, {"s", "toggle draft"}, {"e", "acknowledge"},
 		{"m", "(en/de)queue"}, {"O", "open the merge queue in the browser"}}, false},
 }
 

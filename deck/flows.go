@@ -66,6 +66,7 @@ type ask struct {
 	reply        int // (-1: none, a new comment)
 	scroll, room int
 	what         string
+	edits        map[int]string // editing my comments (see editComment): what's typed in each, left for another
 	// A comment's: who it can mention, asked once needed (folks: as told),
 	// the match picked, the @word it's for (see mentions), the one whose
 	// list esc closed (see mentionAt)
@@ -577,6 +578,12 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 			to := a.reply + 1
 			if msg.String() == "ctrl+p" {
 				to = a.reply - 1
+			}
+			if a.edits != nil { // (editing: no new comment, newer than the latest)
+				if to >= 0 && to < len(a.replies) {
+					a.editTo(to)
+				}
+				return nil
 			}
 			if to >= -1 && to < len(a.replies) {
 				a.reply, a.scroll = to, -1
