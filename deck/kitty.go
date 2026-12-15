@@ -210,7 +210,7 @@ func fetchPic(key, url string) tea.Msg {
 	if err != nil {
 		return fail
 	}
-	img, format, err := image.Decode(bytes.NewReader(body))
+	img, format, err := decodePic(body)
 	if err != nil {
 		return fail
 	}
@@ -232,6 +232,27 @@ func fetchPic(key, url string) tea.Msg {
 	}
 	b := img.Bounds()
 	return picMsg{key: key, file: file, w: b.Dx(), h: b.Dy()}
+}
+
+// An image's bounds, to decode it: a few KB of PNG can claim 20000×20000
+// pixels, which decoding would fill (gigabytes); a screenshot's well
+// within (8K: 33M)
+const (
+	picMaxSide   = 16384
+	picMaxPixels = 50_000_000
+)
+
+// decodePic: an image's pixels, once its header (read first) tells a size
+// within bounds (see picMaxPixels)
+func decodePic(body []byte) (image.Image, string, error) {
+	c, _, err := image.DecodeConfig(bytes.NewReader(body))
+	if err != nil {
+		return nil, "", err
+	}
+	if c.Width <= 0 || c.Height <= 0 || c.Width > picMaxSide || c.Height > picMaxSide || c.Width*c.Height > picMaxPixels {
+		return nil, "", fmt.Errorf("image too large: %d×%d", c.Width, c.Height)
+	}
+	return image.Decode(bytes.NewReader(body))
 }
 
 // gotPic: an image fetched, given to kitty (its file read at once: kept,
