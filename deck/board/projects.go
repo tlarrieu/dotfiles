@@ -33,10 +33,12 @@ var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlo
 // under way first, then by priority (none last), the latest updated
 // first; a sub-issue under its parent when both are in the same space.
 // Someone else's faded, closed ones too, no one's in italics; none needing me.
+// Another area's (see Labels.elsewhere): faded too, under the others still
+// open (a sub-issue under its parent still), their labels' glyphs in theirs.
 // Their sub-issues and pull requests as linear-issues' records (known)
 // tell them, for those it lists (linear-projects doesn't ask). Their agents
 // to start in my main checkout, home ("": none), as Plan's tickets
-func Spaces(recs, known []source.Record, pinned []string, home string) ([]Space, []*Row) {
+func Spaces(recs, known []source.Record, pinned []string, labels Labels, home string) ([]Space, []*Row) {
 	byID := map[string]source.Record{}
 	for _, rec := range known {
 		byID[rec.Get("id")] = rec
@@ -65,7 +67,9 @@ func Spaces(recs, known []source.Record, pinned []string, home string) ([]Space,
 			}
 			r := ticketRow("space:"+t.ID, Projects, t, rec)
 			r.Space, r.Home = rec.Get("space"), home
-			r.Faded = t.Assignee != "" && t.Assignee != "me" || t.Closed() // someone else's, or closed
+			r.Elsewhere = labels.elsewhere(t.Labels)
+			r.Glyphs = labels.glyphs(t.Labels)
+			r.Faded = t.Assignee != "" && t.Assignee != "me" || t.Closed() || r.Elsewhere // someone else's, closed, another area's
 			r.Italic = t.Unassigned
 			Tag(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
 				t.Assignee, t.Team, t.Project, strings.Join(t.Labels, " "))
@@ -86,6 +90,12 @@ func Spaces(recs, known []source.Record, pinned []string, home string) ([]Space,
 		a, b := tickets[i], tickets[j]
 		if x, y := at[a.Space], at[b.Space]; x != y {
 			return x < y
+		}
+		if x, y := a.Ticket.Closed(), b.Ticket.Closed(); x != y { // (closed last, whoever's)
+			return y
+		}
+		if a.Elsewhere != b.Elsewhere {
+			return b.Elsewhere
 		}
 		if x, y := typeRank[a.Ticket.Type], typeRank[b.Ticket.Type]; x != y {
 			return x < y

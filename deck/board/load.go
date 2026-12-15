@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -75,7 +76,7 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 	wg.Wait()
 	l.in.Now = time.Now()
 	st := l.status()
-	spaces, rows := Spaces(l.in.Projects, l.in.Tickets, PinnedSpaces(), l.in.MainCheckout)
+	spaces, rows := Spaces(l.in.Projects, l.in.Tickets, PinnedSpaces(), LinearLabels(), l.in.MainCheckout)
 	st.Spaces = spaces
 	return append(Build(l.in), rows...), st
 }
@@ -241,6 +242,54 @@ func PinnedSpaces() []string {
 		return nil
 	}
 	return settings.Linear.Pinned
+}
+
+// Labels: what the projects' view makes of a ticket's labels, as deck's
+// linear settings tell: mine (my areas: linear.mine, Backend say), the
+// others' (linear.others, Frontend), their glyphs (linear.glyphs: a
+// label's, the glyph itself, its row showing it in its labels' place).
+// Labels matched in any case
+type Labels struct {
+	Mine, Others []string
+	Glyphs       map[string]string
+}
+
+// LinearLabels: deck's linear settings' Labels (none: nothing made of them)
+func LinearLabels() Labels {
+	data, err := os.ReadFile(source.SettingsFile())
+	if err != nil {
+		return Labels{}
+	}
+	var settings struct{ Linear Labels }
+	if json.Unmarshal(data, &settings) != nil {
+		return Labels{}
+	}
+	return settings.Linear
+}
+
+// elsewhere: whether labels make a ticket someone else's area's: one of the
+// others' and none of mine (both: it touches mine too; none: no telling)
+func (l Labels) elsewhere(labels []string) bool {
+	has := func(set []string) bool {
+		return slices.ContainsFunc(labels, func(a string) bool {
+			return slices.ContainsFunc(set, func(b string) bool { return strings.EqualFold(a, b) })
+		})
+	}
+	return has(l.Others) && !has(l.Mine)
+}
+
+// glyphs: labels' glyphs, in their order, each once (Bug and Defect
+// sharing one, say); those without one left out
+func (l Labels) glyphs(labels []string) []string {
+	var out []string
+	for _, a := range labels {
+		for name, g := range l.Glyphs {
+			if strings.EqualFold(name, a) && g != "" && !slices.Contains(out, g) {
+				out = append(out, g)
+			}
+		}
+	}
+	return out
 }
 
 // Projects' short names: those deck's agents.projects setting gives (in

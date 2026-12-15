@@ -17,6 +17,12 @@
 #   linear.mcp               the MCP portal reaching Linear (see mcp-portal)
 #   linear.pinned            projects (or teams) I focus on, by name: first in
 #                            deck's projects view, in this order (gp in deck)
+#   linear.mine              my areas' labels (Backend, say): a ticket of
+#                            another area's (one of linear.others, none of
+#                            these) faded, under the others, in the projects view
+#   linear.others            the other areas' labels (Frontend, say)
+#   linear.glyphs            labels' glyphs, the glyph itself ({"Bug": "󰃤"}):
+#                            the projects view's rows show those, not names
 #   linear.agents            Linear's agents (app users) to delegate a ticket
 #                            to, by name: in deck's assign picker (a)
 #   agents.projects          projects in order, [{name, short}]: the short
@@ -40,7 +46,7 @@ if [ ! -f "$deck_settings_file" ]; then
     github: {repos: [], review_teams: [], ignored_checks: [], review_workflows: [], bots: [], muted: [],
              deploy: {workflow: "", tested: ""}},
     sentry: {view: "", token: ""},
-    linear: {mcp: "", pinned: [], agents: []},
+    linear: {mcp: "", pinned: [], mine: [], others: [], glyphs: {}, agents: []},
     agents: {projects: []}
   }' >"$deck_settings_file.$$") && mv -n "$deck_settings_file.$$" "$deck_settings_file"
   rm -f "$deck_settings_file.$$"

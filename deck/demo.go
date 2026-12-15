@@ -269,8 +269,13 @@ func demoSpaces(now time.Time) ([]board.Space, []*board.Row) {
 		ticket("INV-27", "Stamp invoices with a QR code", "Canceled", "canceled", "4", "project:p1", "E-invoicing", "-", "-", "Alice Martin", 5*24*time.Hour),
 		ticket("INV-31", "Credit notes can't take a total below zero", "Backlog", "backlog", "1", "team:t1", "-", "-", "Bug", "Bob Durand", 25*time.Minute),
 		ticket("INV-40", "Rename the invoices index columns", "Backlog", "backlog", "4", "team:t1", "-", "-", "-", "-", 4*24*time.Hour),
-	}, []source.Record{{"id": "INV-28", "subs": "1/2", "prs": "acme/api#4127:OPEN"}}, nil, "/c/api") // as linear-issues lists it
+	}, []source.Record{{"id": "INV-28", "subs": "1/2", "prs": "acme/api#4127:OPEN"}}, nil, demoLabels, "/c/api") // as linear-issues lists it
 }
+
+// demoLabels: the demo's linear settings (see board.Labels): Backend mine,
+// Frontend the others', a bug glyph for Bug (md bug, escaped: kept as is)
+var demoLabels = board.Labels{Mine: []string{"Backend"}, Others: []string{"Frontend"},
+	Glyphs: map[string]string{"Bug": "\U000F00E4"}}
 
 func demoDetail(r *board.Row, i int) *detail {
 	var d detail

@@ -1307,8 +1307,8 @@ func TestTitleShowsView(t *testing.T) {
 
 // p: my Linear projects and my teams' boards, each a section (one with
 // nothing open too), their open tickets only (no branch, no agent), a
-// sub-issue under its parent, each its labels and assignee; again: the
-// stages'
+// sub-issue under its parent, each its labels' glyphs (those set, their
+// names not) and assignee; again: the stages'
 func TestProjectsView(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = splitMin-1, 60 // (the list alone)
@@ -1327,10 +1327,13 @@ func TestProjectsView(t *testing.T) {
 			t.Errorf("not a space's ticket: %s", r.Key)
 		}
 	}
-	for _, want := range []string{gLinkLast + " ", "Validate Factur-X", gLabel + " Feature, Backend", gAssignee + " Alice", gAssignee + " me"} {
+	for _, want := range []string{gLinkLast + " ", "Validate Factur-X", demoLabels.Glyphs["Bug"] + " " + gAssignee + " Bob", gAssignee + " Alice", gAssignee + " me"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("no %q in:\n%s", want, frame)
 		}
+	}
+	if strings.Contains(frame, "Feature") || strings.Contains(frame, gLabel) {
+		t.Errorf("labels named in the rows:\n%s", frame)
 	}
 	if strings.Contains(frame, "dark-mode-toggle") || strings.Contains(frame, "Round invoice totals") {
 		t.Errorf("branches, pull requests in the projects' view:\n%s", frame)

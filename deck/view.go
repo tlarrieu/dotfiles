@@ -875,12 +875,12 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted bool) string {
 		}
 		out = append(out, paint(s, fmt.Sprintf("%s %d", gChangesLocal, r.Changed)))
 	}
-	// A ticket's labels (in the projects' view: the stages' tell them in
-	// the Ticket tab alone), then its assignee (in either view): me in the
+	// A ticket's labels' glyphs, those set (in the projects' view: all its
+	// labels in the Ticket tab, as the stages' view's), then its assignee (in either view): me in the
 	// accent (in the projects' view only: the stages' view's are mine),
 	// someone else by their first name, no one: nothing
-	if t := r.Ticket; t != nil && len(t.Labels) > 0 && r.Group == board.Projects {
-		out = append(out, paint(dim, gLabel+" "+cut(strings.Join(t.Labels, ", "), 30)))
+	if len(r.Glyphs) > 0 && r.Group == board.Projects {
+		out = append(out, paint(dim, strings.Join(r.Glyphs, " ")))
 	}
 	if t := r.Ticket; t != nil && t.Assignee != "" && (t.Assignee != "me" || r.Group == board.Projects) {
 		if t.Assignee == "me" {

@@ -105,7 +105,11 @@ type Row struct {
 	Reasons []string // my pull request's, why it needs me (see openReasons: ci, conflict, queue...)
 	Level   Level    // how much it needs me (see level)
 	Faded   bool     // needs nothing from me (team reviews included)
-	Blink   bool     // a ticket to mark done: its pull requests merged, its sub-issues done (see Ticket.Ready)
+	// A ticket of the projects' view's (see Spaces): another area's, by its
+	// labels; its labels' glyphs, those set (see Labels)
+	Elsewhere bool
+	Glyphs    []string
+	Blink     bool // a ticket to mark done: its pull requests merged, its sub-issues done (see Ticket.Ready)
 
 	// Actions
 	URL, QueueURL string
