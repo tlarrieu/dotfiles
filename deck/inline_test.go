@@ -265,6 +265,31 @@ func TestWorkingGlows(t *testing.T) {
 	}
 }
 
+// Its agent at work on a prompt sent, not in its transcript yet:
+// Thinking… on that prompt's card (its bottom), not on its last turn's;
+// queued ones under it as they were
+func TestThinkingOnSent(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	pick(t, m, "api")
+	r := m.selected()
+	r.Agent = "running"
+	m.pending[r.Session] = []pendingPrompt{{id: 1, text: "commit this"}, {id: 2, text: "then push", queued: true}}
+	content := ansi.Strip(strings.Join(m.agentContent(r, 80), "\n"))
+	at, sent, queued := strings.Index(content, thinking), strings.Index(content, "❯ commit this"), strings.Index(content, "❯ then push")
+	if strings.Count(content, thinking) != 1 || at < sent || at > queued {
+		t.Errorf("not on the prompt sent (%d, %d, %d):\n%s", at, sent, queued, content)
+	}
+	if !strings.Contains(content, "╰─ "+thinking) || !strings.Contains(content, "╭─ sending ") {
+		t.Errorf("its borders:\n%s", content)
+	}
+	m.pending[r.Session] = m.pending[r.Session][1:] // (queued alone: its turn's still)
+	content = ansi.Strip(strings.Join(m.agentContent(r, 80), "\n"))
+	if at, queued := strings.Index(content, thinking), strings.Index(content, "❯ then push"); at < 0 || at > queued {
+		t.Errorf("queued alone: not on its last turn (%d, %d)", at, queued)
+	}
+}
+
 // Prompts pending, gone as their transcript has them, by their text: one
 // taken mid-turn ahead of those before it, several queued as one; one
 // typed in its terminal: none of them (an image's mark: numbered anew

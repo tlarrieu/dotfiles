@@ -248,23 +248,47 @@ func overPop(content, pop []string, room int) []string {
 	return out
 }
 
+// sending: the last of session's prompts pending sent, not queued (its
+// place among them; -1: none), the one its agent works on
+func (m *model) sending(session string) int {
+	at := -1
+	for i, p := range m.pending[session] {
+		if !p.queued {
+			at = i
+		}
+	}
+	return at
+}
+
 // promptTail: under session's transcript, the prompts sent it pending
 // (faint, as a turn to come: sending, queued), then its draft (but while
-// it's being written), each a card
-func (m *model) promptTail(session string, writing bool, width int) []string {
+// it's being written), each a card. working: its agent at work on the
+// one sending (see sending): its border glowing, Thinking… on its bottom
+// left, as agentTab's last card's
+func (m *model) promptTail(session string, writing, working bool, width int) []string {
 	var out []string
 	inner := max(width-4, 1)
 	faint := dim.Faint(true)
-	for _, p := range m.pending[session] {
+	on := -1
+	if working {
+		on = m.sending(session)
+	}
+	for i, p := range m.pending[session] {
 		lines := wrap("❯ "+p.text, inner, faint)
 		state := "sending"
 		if p.queued {
 			state = "queued, for after its turn"
 		}
 		// Its state on its top border (no lines of its own)
-		card := cardBox(lines, width)
+		card, edge := cardBox(lines, width), cardLine
+		if i == on {
+			edge = m.thinkingStyle()
+			card = cardBoxIn(lines, width, edge)
+			label := edge.Render(thinking)
+			card[len(card)-1] = edge.Render("╰─ ") + label + edge.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
+		}
 		label := " " + state + " "
-		card[0] = cardLine.Render("╭─") + dim.Render(label) + cardLine.Render(strings.Repeat("─", max(width-3-w(label), 0))+"╮")
+		card[0] = edge.Render("╭─") + dim.Render(label) + edge.Render(strings.Repeat("─", max(width-3-w(label), 0))+"╮")
 		out = append(out, card...)
 	}
 	if d, ok := m.drafts[session]; ok && !writing {

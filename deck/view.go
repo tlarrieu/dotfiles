@@ -266,12 +266,16 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 	if m.eggFor(r) == eggFailed {
 		return unspawnedTab(m.unspawnedWhy(r), width)
 	}
+	// At work on a prompt sent, not in its transcript yet: Thinking… on
+	// that prompt's card, not on its last turn's (see promptTail)
 	typing := m.inlineOn(r) != nil
-	lines := m.agentTab(r.Session, r.Agent == "running", typing, width)
+	running := r.Agent == "running"
+	onSent := running && m.sending(r.Session) >= 0
+	lines := m.agentTab(r.Session, running && !onSent, typing, width)
 	if card := m.requestCard(r.Session, width); len(card) > 0 { // (what it asks of me)
 		lines = append(lines[:len(lines):len(lines)], card...)
 	}
-	if tail := m.promptTail(r.Session, typing, width); len(tail) > 0 { // (its prompts pending, its draft)
+	if tail := m.promptTail(r.Session, typing, onSent, width); len(tail) > 0 { // (its prompts pending, its draft)
 		lines = append(lines[:len(lines):len(lines)], tail...)
 	}
 	return lines

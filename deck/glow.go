@@ -23,14 +23,15 @@ const (
 type glowMsg time.Time
 
 // glowing: whether the Agent tab shows an agent at work, its last card
-// drawn (its transcript read, a turn in it), the theme's blue known
+// drawn (its transcript read, a turn in it) or a prompt sent's, the
+// theme's blue known
 func (m *model) glowing() bool {
 	r := m.selected()
 	if glowTo == "" || !m.detailShown() || m.shownTab() != tabAgent || r == nil || r.Session == "" || r.Agent != "running" {
 		return false
 	}
 	log := m.logs[r.Session]
-	return log != nil && log.err == "" && len(log.entries) > 0
+	return log != nil && log.err == "" && len(log.entries) > 0 || m.sending(r.Session) >= 0 // (its prompt sent's card: see promptTail)
 }
 
 // glowTick: its next frame, glowing (one at a time)
