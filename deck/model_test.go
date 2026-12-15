@@ -861,8 +861,8 @@ func TestSpawnPlaceholder(t *testing.T) {
 }
 
 // f on a row: its Agent tab at once, switched to, its agent starting
-// told (its spinner turning); up, its transcript there, the tab kept;
-// moved away and back, on it still
+// told (on its card, see TestSpawnPrompt); up, its transcript there, the
+// tab kept; moved away and back, on it still
 func TestSpawnAgentTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "#4133")
@@ -871,7 +871,7 @@ func TestSpawnAgentTab(t *testing.T) {
 		t.Fatal("an Agent tab before")
 	}
 	press(m, "f")
-	if m.shownTab() != tabAgent || !m.agentBusy() || !strings.Contains(ansi.Strip(m.View()), "starting its agent") {
+	if m.shownTab() != tabAgent || !strings.Contains(ansi.Strip(m.View()), starting) {
 		t.Fatalf("not on its Agent tab, starting: tab %d\n%s", m.shownTab(), ansi.Strip(m.View()))
 	}
 	press(m, "j", "k")
@@ -885,21 +885,25 @@ func TestSpawnAgentTab(t *testing.T) {
 		}
 	}
 	m.Update(boardMsg{rows: rows})
-	if m.shownTab() != tabAgent || strings.Contains(ansi.Strip(m.View()), "starting its agent") {
+	if m.shownTab() != tabAgent || strings.Contains(ansi.Strip(m.View()), starting) {
 		t.Errorf("up: tab %d\n%s", m.shownTab(), ansi.Strip(m.View()))
 	}
 }
 
-// Its agent starting: its first prompt under, as a turn to come: mine
-// (s: --prompt), else agent-pr's, its mark's
+// Its agent starting: its first prompt, as a turn to come: mine (s:
+// --prompt), else agent-pr's, its mark's (none yet: what it's for); on
+// its card, glowing, its agent starting told, as Thinking…
 func TestSpawnPrompt(t *testing.T) {
 	m, _ := demoModel(t)
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	glowFrom, glowTo = "#000000", "#6496c8"
+	t.Cleanup(func() { glowFrom, glowTo = "", "" })
 	pick(t, m, "#4133")
 	r := m.selected()
 	press(m, "f")
-	if v := ansi.Strip(m.View()); strings.Contains(v, "╭─ starting ") {
-		t.Fatalf("a prompt not known yet:\n%s", v)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "╰─ "+starting+" ─") || !strings.Contains(v, "Its prompt to fix it on its way") ||
+		!m.glowing() || m.agentBusy() {
+		t.Fatalf("a prompt not known yet, glowing:\n%s", v)
 	}
 	dir := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "agents")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -909,8 +913,9 @@ func TestSpawnPrompt(t *testing.T) {
 	if err := os.WriteFile(mark, []byte("Fix the failing checks\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "╭─ starting ") || !strings.Contains(v, "❯ Fix the failing checks") {
-		t.Fatalf("agent-pr's prompt not shown:\n%s", v)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "╰─ "+starting+" ─") || !strings.Contains(v, "❯ Fix the failing checks") ||
+		strings.Contains(v, "on its way") || !m.glowing() {
+		t.Fatalf("agent-pr's prompt not shown, glowing:\n%s", v)
 	}
 	m.spawnFor(r, "my own task")
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ my own task") {

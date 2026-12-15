@@ -369,10 +369,7 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 		// Its state on its top border (no lines of its own)
 		card, edge := cardBox(lines, width), cardLine
 		if i == on {
-			edge = m.thinkingStyle()
-			card = cardBoxIn(lines, width, edge)
-			label := edge.Render(thinking)
-			card[len(card)-1] = edge.Render("╰─ ") + label + edge.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
+			card, edge = m.glowCard(lines, thinking, width)
 		}
 		card[0] = cardLabel(state, width, edge)
 		out = append(out, card...)
@@ -385,14 +382,6 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 func cardLabel(label string, width int, edge lipgloss.Style) string {
 	label = " " + label + " "
 	return edge.Render("╭─") + dim.Render(label) + edge.Render(strings.Repeat("─", max(width-3-w(label), 0))+"╮")
-}
-
-// labeledCard: lines in a card width wide, label on its top border (as a
-// prompt pending's, see promptTail)
-func labeledCard(lines []string, label string, width int) []string {
-	card := cardBox(lines, width)
-	card[0] = cardLabel(label, width, cardLine)
-	return card
 }
 
 // drafted: whether r's agent has a prompt kept for it

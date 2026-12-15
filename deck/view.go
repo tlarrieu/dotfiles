@@ -266,13 +266,17 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 	switch {
 	case m.eggFor(r) == eggFailed:
 		return unspawnedTab(m.unspawnedWhy(r), width)
-	case r.Session == "": // (on its way, see spawnFor): its first prompt under, as a turn to come
-		lines := underCard([]string{m.spin.View() + " " + blue.Render("starting its agent")}, width)
-		if p := m.spawnPrompt(r); p != "" {
-			lines = append(lines, "")
-			lines = append(lines, labeledCard(wrap("❯ "+p, max(width-4, 1), dim.Faint(true)), "starting", width)...)
+	case r.Session == "": // (on its way, see spawnFor): its first prompt, as a turn to come, glowing as a turn at work (see agentTab)
+		// Not known yet (agent-pr's, once it fetched the pull request): what for
+		text := "❯ " + m.spawnPrompt(r)
+		if text == "❯ " {
+			text = "Its prompt on its way"
+			if r.Task != "" && r.Number != 0 {
+				text = "Its prompt to " + r.Task + " it on its way, once agent-pr has fetched #" + itoa(r.Number)
+			}
 		}
-		return lines
+		card, _ := m.glowCard(wrap(text, max(width-4, 1), dim.Faint(true)), starting, width)
+		return card
 	}
 	// At work on a prompt sent, not in its transcript yet: Thinking… on
 	// that prompt's card, not on its last turn's (see promptTail)

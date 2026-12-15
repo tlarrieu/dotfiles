@@ -31,14 +31,20 @@ type glowMsg time.Time
 
 // glowing: whether a row to mark done is shown, its glow known (see
 // shippedGlows), or the Agent tab shows an agent at work, its last card
-// drawn (its transcript read, a turn in it) or a prompt sent's, the
-// theme's blue known
+// drawn (its transcript read, a turn in it) or a prompt sent's, or one
+// on its way, its first prompt's card, the theme's blue known
 func (m *model) glowing() bool {
 	if shippedGlows() && slices.ContainsFunc(m.visible, func(r *board.Row) bool { return r.Blink }) {
 		return true
 	}
 	r := m.selected()
-	if glowTo == "" || glowFrom == "" || !m.detailShown() || m.shownTab() != tabAgent || r == nil || r.Session == "" || r.Agent != "running" {
+	if glowTo == "" || glowFrom == "" || !m.detailShown() || m.shownTab() != tabAgent || r == nil {
+		return false
+	}
+	if r.Session == "" { // (on its way, its first prompt's card: see agentContent)
+		return m.eggFor(r) == eggSpawning
+	}
+	if r.Agent != "running" {
 		return false
 	}
 	log := m.logs[r.Session]

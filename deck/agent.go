@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"deck/source"
 	"deck/transcript"
@@ -182,17 +183,14 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	return next
 }
 
-// agentBusy: whether the Agent tab reads its transcript, or its agent's
-// on its way (its spinner turns)
+// agentBusy: whether the Agent tab reads its transcript (its spinner
+// turns; its agent on its way: its card glowing instead, see agentContent)
 func (m *model) agentBusy() bool {
 	r := m.selected()
 	if !m.detailShown() || m.shownTab() != tabAgent || r == nil {
 		return false
 	}
-	if r.Session == "" {
-		return m.eggFor(r) == eggSpawning
-	}
-	return m.logs[r.Session] == nil
+	return r.Session != "" && m.logs[r.Session] == nil
 }
 
 // unspawnedTab: the Agent tab of a row whose agent wasn't started: why,
@@ -228,16 +226,28 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	// bottom left, both glowing (see thinkingStyle)
 	last := log.lastCard
 	if running && len(log.last) > 0 {
-		edge := m.thinkingStyle() // (its border glowing with it)
-		last = cardBoxIn(slices.Clone(log.last), width, edge)
-		label := edge.Render(thinking)
-		last[len(last)-1] = edge.Render("╰─ ") + label + edge.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
+		last, _ = m.glowCard(slices.Clone(log.last), thinking, width)
 	}
 	return append(log.lines[:len(log.lines):len(log.lines)], last...)
 }
 
 // thinking: its agent at work, on its last card's bottom border (see agentTab)
 const thinking = gThinking + " Thinking…"
+
+// starting: its agent on its way, on its first prompt's card's bottom
+// border (see agentContent)
+const starting = gAgentSpawning + " Starting its agent…"
+
+// glowCard: lines in a card width wide, its border glowing (see
+// thinkingStyle), label on its bottom left, in the glow too; and that
+// border's style, for its top border's label (see promptTail)
+func (m *model) glowCard(lines []string, label string, width int) ([]string, lipgloss.Style) {
+	edge := m.thinkingStyle()
+	card := cardBoxIn(lines, width, edge)
+	label = edge.Render(label)
+	card[len(card)-1] = edge.Render("╰─ ") + label + edge.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
+	return card, edge
+}
 
 // renderTranscript: a card each turn (see transcriptTurns), one under
 // another, as the Discussion tab's threads
