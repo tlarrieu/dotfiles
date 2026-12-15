@@ -142,6 +142,7 @@ func main() {
 		_, _ = spawn(nil, "local-work")
 		go watchBoard(p, loader)
 		go watchSettings(p)
+		go watchTouched(p)
 	}
 	_, err := p.Run()
 	m.flushSeen() // (those of the last second: kept too)

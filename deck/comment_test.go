@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -193,5 +194,63 @@ func TestCommentNotFetched(t *testing.T) {
 	press(m, "c")
 	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") || !strings.Contains(m.note, "not fetched yet") {
 		t.Fatalf("not a new comment: %+v %q", m.ask, m.note)
+	}
+}
+
+// A comment posted, edited: its row's trackers rerun behind (it held no
+// longer), its details fetched again
+func TestCommentReruns(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "linear:INV-31")
+	d := m.tickets["INV-31"]
+	d.static, d.at = false, m.now
+	press(m, "tab", "c")
+	typed(m, "On it")
+	press(m, "enter")
+	if !slices.Contains(s.reran, "linear-projects --ticket INV-31 linear-issues") || len(m.syncing) != 0 {
+		t.Errorf("reran %q, held %v", s.reran, m.syncing)
+	}
+	pickKey(t, m, "pr:acme/api#4127")
+	s.reran = nil
+	press(m, "c", "ctrl+p")
+	typed(m, "Done")
+	press(m, "enter")
+	if !slices.Contains(s.reran, "merge-queue") {
+		t.Errorf("a pull request's, reran %q", s.reran)
+	}
+}
+
+// An agent's change, as its hook tells it: the details of its rows, and
+// of the tickets it named, fetched again at once; others' not
+func TestTouched(t *testing.T) {
+	m, _ := demoModel(t)
+	var mine, named, other *ticketDetail
+	for _, r := range m.rows {
+		if r.Ticket == nil {
+			continue
+		}
+		d := m.tickets[r.Ticket.ID]
+		if d == nil {
+			continue
+		}
+		d.static, d.at = false, m.now
+		switch r.Ticket.ID {
+		case "INV-31":
+			r.Session, mine = "s9", d
+		case "INV-12":
+			named = d
+		case "INV-29":
+			other = d
+		}
+	}
+	if mine == nil || named == nil || other == nil {
+		t.Fatal("demo tickets missing")
+	}
+	m.Update(touchedMsg{session: "s9", kind: "linear", tickets: []string{"INV-12"}})
+	if !mine.at.Before(m.now.Add(-time.Hour)) || !named.at.Before(m.now.Add(-time.Hour)) {
+		t.Errorf("not stale: its own %v, named %v", mine.at, named.at)
+	}
+	if !other.at.Equal(m.now) {
+		t.Errorf("another's stale: %v", other.at)
 	}
 }

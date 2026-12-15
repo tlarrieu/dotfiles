@@ -100,6 +100,17 @@ func AgentsDir() string {
 	return filepath.Join(dir, "agents")
 }
 
+// TouchedDir: where agents' changes are told, a file a session (see
+// harness/claude-changed): what changed (github, linear, push), tab, the
+// tickets named
+func TouchedDir() string {
+	dir := os.Getenv("XDG_RUNTIME_DIR")
+	if dir == "" {
+		dir = "/tmp"
+	}
+	return filepath.Join(dir, "deck", "touched")
+}
+
 // Unspawned: why agents weren't started, by what they were for: a pull
 // request (owner/repo#number), a Sentry issue (sentry/<id>), a Linear
 // ticket (linear/<id>): what agent-pr told (see pr_unspawned in

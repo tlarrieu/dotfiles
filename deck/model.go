@@ -1056,6 +1056,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		forgetRenders()
 		forgetCode()
+	case touchedMsg: // (an agent's change, see gotTouched)
+		return m, m.gotTouched(msg)
 	case settingsMsg:
 		if time.Since(m.ownSettings) < 2*time.Second { // deck's own (see pinSpaces): applied already
 			return m, nil

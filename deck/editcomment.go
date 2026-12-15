@@ -175,6 +175,6 @@ func (m *model) saveEdit(r *board.Row, what, id, text string) tea.Cmd {
 		if err != nil {
 			return commentedMsg{key: key, row: r.Key, note: what + ": not edited: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true}
 		}
-		return commentedMsg{key: key, row: r.Key, note: what + ": comment edited"}
+		return commentedMsg{key: key, row: r.Key, note: what + ": comment edited", rerun: commentTrackers(r)}
 	})
 }

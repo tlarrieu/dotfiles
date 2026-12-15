@@ -269,7 +269,7 @@ func (m *model) postComment(r *board.Row, what, thread, text string, reply bool)
 		if reply {
 			note = what + ": replied"
 		}
-		return commentedMsg{key: key, row: r.Key, note: note}
+		return commentedMsg{key: key, row: r.Key, note: note, rerun: commentTrackers(r)}
 	})
 }
 
@@ -278,6 +278,16 @@ func (m *model) postComment(r *board.Row, what, thread, text string, reply bool)
 type commentedMsg struct {
 	key, row, note string
 	failed         bool
+	rerun          []string // its row's trackers (see commentTrackers)
+}
+
+// commentTrackers: the trackers telling r's row (whether it needs me),
+// rerun once I commented on it
+func commentTrackers(r *board.Row) []string {
+	if r.Ticket != nil {
+		return []string{"linear-projects --ticket " + r.Ticket.ID, "linear-issues"}
+	}
+	return []string{reviewTracker(detailRow(r))}
 }
 
 func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
@@ -287,6 +297,11 @@ func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 		return nil
 	}
 	m.say("%s", msg.note)
+	var rerun tea.Cmd
+	if len(msg.rerun) > 0 { // (behind: its row reloads as their caches change, held no longer)
+		run := m.refresh(msg.rerun...)
+		rerun = func() tea.Msg { run(); return nil }
+	}
 	for _, r := range m.rows {
 		if r.Key != msg.row {
 			continue
@@ -299,7 +314,7 @@ func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 			d.stale()
 		}
 	}
-	return m.fetchDetails()
+	return tea.Batch(m.fetchDetails(), rerun)
 }
 
 // replyCard: what the reply answers, in full, a card width wide: as much

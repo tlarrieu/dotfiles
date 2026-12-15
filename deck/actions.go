@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -411,6 +412,62 @@ func watchSettings(p *tea.Program) {
 			p.Send(settingsMsg{})
 		}
 	}
+}
+
+// watchTouched tells p what agents changed on GitHub, on Linear, as their
+// hook tells it (see source.TouchedDir): a file a session, renamed into
+// place (its dotted temporary left out)
+func watchTouched(p *tea.Program) {
+	dir := source.TouchedDir()
+	_ = os.MkdirAll(dir, 0o755)
+	w, err := fsnotify.NewWatcher()
+	if err != nil || w.Add(dir) != nil {
+		return
+	}
+	for {
+		select {
+		case e := <-w.Events:
+			name := filepath.Base(e.Name)
+			if strings.HasPrefix(name, ".") || e.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) == 0 {
+				continue
+			}
+			data, err := os.ReadFile(e.Name)
+			if err != nil { // (renamed away: its new name's event follows)
+				continue
+			}
+			kind, ids, _ := strings.Cut(strings.TrimSpace(string(data)), "\t")
+			p.Send(touchedMsg{session: name, kind: kind, tickets: strings.Fields(ids)})
+		case <-w.Errors:
+		}
+	}
+}
+
+// touchedMsg: an agent's change (session: its), on GitHub, on Linear, a
+// push (kind), the tickets it named
+type touchedMsg struct {
+	session, kind string
+	tickets       []string
+}
+
+// gotTouched: the details of the rows an agent's change is about fetched
+// again at once (its own: its agent's rows, their checkouts'; the
+// tickets it named), not on their schedule; its rows' state as its
+// trackers tell it, rerun by its hook (see harness/claude-changed)
+func (m *model) gotTouched(msg touchedMsg) tea.Cmd {
+	for _, r := range m.rows {
+		mine := r.Session == msg.session || r.Parent != nil && r.Parent.Session == msg.session
+		named := r.Ticket != nil && slices.Contains(msg.tickets, r.Ticket.ID)
+		if !mine && !named {
+			continue
+		}
+		if d := m.details[detailKey(r)]; d != nil {
+			d.stale()
+		}
+		if r.Ticket != nil && m.tickets[r.Ticket.ID] != nil {
+			m.tickets[r.Ticket.ID].stale()
+		}
+	}
+	return m.fetchDetails()
 }
 
 // watchBoard sends p new rows as they change, reading again only the
