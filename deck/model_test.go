@@ -850,6 +850,34 @@ func TestSpawnAgentTab(t *testing.T) {
 	}
 }
 
+// Its agent starting: its first prompt under, as a turn to come: mine
+// (s: --prompt), else agent-pr's, its mark's
+func TestSpawnPrompt(t *testing.T) {
+	m, _ := demoModel(t)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	pick(t, m, "#4133")
+	r := m.selected()
+	press(m, "f")
+	if v := ansi.Strip(m.View()); strings.Contains(v, "╭─ starting ") {
+		t.Fatalf("a prompt not known yet:\n%s", v)
+	}
+	dir := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "agents")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mark := filepath.Join(dir, ".spawning."+strings.Replace(r.Repo, "/", ":", 1)+"#"+itoa(r.Number))
+	if err := os.WriteFile(mark, []byte("Fix the failing checks\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "╭─ starting ") || !strings.Contains(v, "❯ Fix the failing checks") {
+		t.Fatalf("agent-pr's prompt not shown:\n%s", v)
+	}
+	m.spawnFor(r, "my own task")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ my own task") {
+		t.Errorf("mine not shown:\n%s", v)
+	}
+}
+
 // A row's title in its agent's color, as its face; an idle agent's plain
 func TestTitleInAgentColor(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.ANSI)

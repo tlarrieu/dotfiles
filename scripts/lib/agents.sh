@@ -478,7 +478,8 @@ agent_stop() {
 # it starting already, from its going ahead until its agent first tells its
 # state on it (agent-state then drops the mark), its spawn fails, or 15
 # minutes pass (a harness failing in its window, before any state). A dot
-# file: no session's
+# file: no session's. It holds its agent's first prompt once agent-pr built
+# it (deck shows it while it starts)
 # Usage: pr_spawning <owner/repo>#<number>  (prints the mark's path)
 pr_spawning() { echo "$agents_dir/.spawning.${1/\//:}"; }
 

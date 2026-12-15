@@ -422,7 +422,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		return m.openAsk("First prompt for an agent in "+filepath.Base(r.Dir), r.Dir, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", text)
 			m.say("An agent in %s", filepath.Base(r.Dir))
-			m.spawnFor(r)
+			m.spawnFor(r, text)
 			return nil
 		})
 	case r.Home != "":

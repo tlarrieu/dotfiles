@@ -507,7 +507,7 @@ func mainCloneOf(sh func(string, ...string) (string, error), dir string) string 
 // git_fresh_default). Not deck's one job at a time (see workOn): its egg
 // tells it's on its way, other keys keep working meanwhile
 func (m *model) spawnFresh(r *board.Row, home, what, prompt string, env ...string) tea.Cmd {
-	m.spawnFor(r)
+	m.spawnFor(r, prompt)
 	env = append([]string{"AGENT_DIR=" + home}, env...)
 	m.say("%s: fetching origin, then an agent on it", what)
 	sh, key, asked := m.sh, r.Key, m.now

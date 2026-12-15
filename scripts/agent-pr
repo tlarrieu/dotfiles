@@ -480,6 +480,10 @@ if [ -n "$session" ]; then
   exit 0
 fi
 
+# Its first prompt in its mark, for deck to show while it starts (see
+# spawnPrompt there)
+[ -n "$spawning" ] && printf '%s\n' "$prompt" >"$spawning"
+
 if [ -n "$in_place" ]; then
   AGENT_DIR=$in_place AGENT_IN_PLACE=yes AGENT_CONTEXT=$rules AGENT_PR="$repo#$number" \
     exec "$assets/agent-spawn" ${prompt:+"$prompt"}

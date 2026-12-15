@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"deck/board"
 	"deck/source"
@@ -349,8 +350,7 @@ func (m *model) promptTail(session string, writing, working bool, width int) []s
 			label := edge.Render(thinking)
 			card[len(card)-1] = edge.Render("╰─ ") + label + edge.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
 		}
-		label := " " + state + " "
-		card[0] = edge.Render("╭─") + dim.Render(label) + edge.Render(strings.Repeat("─", max(width-3-w(label), 0))+"╮")
+		card[0] = cardLabel(state, width, edge)
 		out = append(out, card...)
 	}
 	if d, ok := m.drafts[session]; ok && !writing {
@@ -369,6 +369,21 @@ func (m *model) promptTail(session string, writing, working bool, width int) []s
 			cardLine.Render("╰"+edge+"╯"))
 	}
 	return out
+}
+
+// cardLabel: a card's top border (width wide, edge its style), label on
+// it, muted
+func cardLabel(label string, width int, edge lipgloss.Style) string {
+	label = " " + label + " "
+	return edge.Render("╭─") + dim.Render(label) + edge.Render(strings.Repeat("─", max(width-3-w(label), 0))+"╮")
+}
+
+// labeledCard: lines in a card width wide, label on its top border (as a
+// prompt pending's, see promptTail)
+func labeledCard(lines []string, label string, width int) []string {
+	card := cardBox(lines, width)
+	card[0] = cardLabel(label, width, cardLine)
+	return card
 }
 
 // drafted: whether r's agent has a prompt kept for it

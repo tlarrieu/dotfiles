@@ -172,6 +172,9 @@ type model struct {
 	// Rows an agent was asked for from here (f, s), since then (see
 	// spawning)
 	spawns map[string]time.Time
+	// The first prompts of agents on their way, by row key, as deck sent
+	// them (agent-pr's own: its mark's, see spawnPrompt)
+	spawnPrompts map[string]string
 
 	// When deck wrote the settings last (see pinSpaces): the change seen
 	// then its own, nothing to refresh
@@ -240,7 +243,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	m := &model{
 		filter: f, spin: spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: spinFrames, FPS: time.Second / 8}),
 			spinner.WithStyle(blue)),
-		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{},
+		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{}, spawnPrompts: map[string]string{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
 		requests: map[string]*agentRequest{}, answered: map[string]string{},

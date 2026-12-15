@@ -96,11 +96,31 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 // spawnFor: r's agent on its way (see spawning): its Agent tab shown at
 // once (see agentTabShown), switched to (r selected), its transcript
 // there once its session's up
-func (m *model) spawnFor(r *board.Row) {
+func (m *model) spawnFor(r *board.Row, prompt string) {
 	m.spawns[r.Key] = m.now
+	m.spawnPrompts[r.Key] = strings.TrimSpace(prompt)
 	if s := m.selected(); s != nil && s.Key == r.Key {
 		m.setTab(tabAgent)
 	}
+}
+
+// spawnPrompt: the first prompt of r's agent on its way: deck's, else
+// agent-pr's (its mark holds it, see pr_spawning), kept once read; ""
+// not known (yet)
+func (m *model) spawnPrompt(r *board.Row) string {
+	if p := m.spawnPrompts[r.Key]; p != "" || r.Number == 0 || r.Repo == "" {
+		return p
+	}
+	mark := filepath.Join(source.AgentsDir(), ".spawning."+strings.Replace(r.Repo, "/", ":", 1)+"#"+itoa(r.Number))
+	data, err := os.ReadFile(mark)
+	if err != nil {
+		return ""
+	}
+	p := strings.TrimSpace(string(data))
+	if p != "" {
+		m.spawnPrompts[r.Key] = p
+	}
+	return p
 }
 
 // agentFor: agent-pr run on repo#number for r, its agent on its way (see
@@ -111,7 +131,11 @@ func (m *model) agentFor(r *board.Row, repo, number string, args ...string) tea.
 	if exited == nil {
 		return nil
 	}
-	m.spawnFor(r)
+	prompt := "" // (--prompt: mine; else agent-pr's, its mark's: see spawnPrompt)
+	if i := slices.Index(args, "--prompt"); i >= 0 && i+1 < len(args) {
+		prompt = args[i+1]
+	}
+	m.spawnFor(r, prompt)
 	key, at, sh := r.Key, m.now, m.sh
 	return func() tea.Msg {
 		<-exited
@@ -140,6 +164,7 @@ func (m *model) spawning(r *board.Row) bool {
 	}
 	if m.now.Sub(at) > spawnShown || m.agentOn(r.Key) {
 		delete(m.spawns, r.Key)
+		delete(m.spawnPrompts, r.Key)
 		return false
 	}
 	return true

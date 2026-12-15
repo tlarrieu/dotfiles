@@ -266,8 +266,13 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 	switch {
 	case m.eggFor(r) == eggFailed:
 		return unspawnedTab(m.unspawnedWhy(r), width)
-	case r.Session == "": // (on its way, see spawnFor)
-		return underCard([]string{m.spin.View() + " " + blue.Render("starting its agent")}, width)
+	case r.Session == "": // (on its way, see spawnFor): its first prompt under, as a turn to come
+		lines := underCard([]string{m.spin.View() + " " + blue.Render("starting its agent")}, width)
+		if p := m.spawnPrompt(r); p != "" {
+			lines = append(lines, "")
+			lines = append(lines, labeledCard(wrap("❯ "+p, max(width-4, 1), dim.Faint(true)), "starting", width)...)
+		}
+		return lines
 	}
 	// At work on a prompt sent, not in its transcript yet: Thinking… on
 	// that prompt's card, not on its last turn's (see promptTail)
