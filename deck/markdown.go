@@ -244,6 +244,11 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 				out = append(out, diffBlock(diff, at.file, width, base)...)
 				continue
 			}
+			if lang == "diff" || lang == "patch" {
+				diff, file := fencedDiff(block)
+				out = append(out, diffBlock(diff, cmp.Or(file, at.file), width, base)...)
+				continue
+			}
 			// On code's background (see codeBack), across the block: no bar
 			// before it then, a cell's margin in it instead
 			room, margin := max(width-2, 1), ""
@@ -325,6 +330,33 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 		}
 	}
 	return out
+}
+
+// fencedDiff: a diff fence's lines (```diff), as a diff's: signed by their
+// first character (+, -, a space); the others (its headers, @@ hunks, an
+// elision) as they are, unchanged lines. Its file: its +++ header's, if any
+// (colored as its language then)
+func fencedDiff(block []string) (diff []diffLine, file string) {
+	for len(block) > 0 && strings.TrimSpace(block[len(block)-1]) == "" {
+		block = block[:len(block)-1] // (a blank line before its fence: none of it)
+	}
+	diff = make([]diffLine, 0, len(block))
+	for _, l := range block {
+		switch {
+		case strings.HasPrefix(l, "+++ "):
+			if file == "" {
+				file = strings.TrimPrefix(strings.TrimSpace(l[4:]), "b/")
+			}
+			diff = append(diff, diffLine{sign: ' ', text: l})
+		case strings.HasPrefix(l, "--- "), l == "":
+			diff = append(diff, diffLine{sign: ' ', text: l})
+		case l[0] == '+' || l[0] == '-' || l[0] == ' ':
+			diff = append(diff, diffLine{sign: l[0], text: l[1:]})
+		default:
+			diff = append(diff, diffLine{sign: ' ', text: l})
+		}
+	}
+	return diff, file
 }
 
 // mdTable: a table's rows, its columns aligned, their cells cut for it to

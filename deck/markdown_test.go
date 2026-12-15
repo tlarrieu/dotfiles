@@ -25,6 +25,28 @@ func TestMarkdown(t *testing.T) {
 	}
 }
 
+// A diff fence (an agent's review quoting the diff): as a diff, signed by its
+// lines' first character, the others (headers, hunks, an elision) unchanged
+// lines; its file, its +++ header's
+func TestMarkdownDiffFence(t *testing.T) {
+	got := markdown("```diff\n+++ b/app/a.rb\n@@ -1,3 +1,3 @@\n   def x\n-    old\n+    new\n …\n\n```", 40, plain())
+	want := "  +++ b/app/a.rb\n  @@ -1,3 +1,3 @@\n    def x\n-     old\n+     new\n  …"
+	if plainText := ansi.Strip(strings.Join(got, "\n")); plainText != want {
+		t.Errorf("got:\n%q\nwant:\n%q", plainText, want)
+	}
+	diff, file := fencedDiff([]string{"--- a/x.go", "+++ b/x.go", "-a", "+b", " c", "…", "", " "})
+	if file != "x.go" {
+		t.Errorf("file: %q", file)
+	}
+	var signs string
+	for _, l := range diff {
+		signs += string(l.sign)
+	}
+	if signs != "  -+  " || diff[2].text != "a" || diff[5].text != "…" {
+		t.Errorf("signs %q, lines %+v", signs, diff)
+	}
+}
+
 // Wrapped: words kept whole, a list item's hanging indent, a word longer
 // than a line cut; every line its own styles
 func TestMarkdownWraps(t *testing.T) {
