@@ -128,3 +128,38 @@ func TestMentionKinds(t *testing.T) {
 		t.Errorf("a team written as %q", v)
 	}
 }
+
+// A ticket's commenters out of its team's members (someone of support's
+// on one of mine): listed too, in the thread, by their username (else
+// their name); its members once, me never
+func TestTicketOutsidersMentioned(t *testing.T) {
+	members := []string{"u1\tBob Durand\t-\tbob", "u2\tDave Leroy\tyes\tdave"}
+	comment := func(name, username string, mine bool) ticketComment {
+		var c ticketComment
+		c.Author.Name, c.Author.Username, c.Mine = name, username, mine
+		return c
+	}
+	comments := []ticketComment{comment("Carol Petit", "carol.petit", false), comment("Bob Durand", "bob", false),
+		comment("Carol Petit", "carol.petit", false), comment("Dave Leroy", "dave", true), comment("Ann Old", "", false)}
+	said := map[string]bool{"carol petit": true, "bob durand": true, "ann old": true}
+	people := append(linearPeople(members, said), outsiders(members, comments)...)
+	found := matching(people, "carol")
+	if len(found) != 1 || found[0].insert != "@carol.petit" || found[0].tier != 0 {
+		t.Fatalf("carol: %+v", found)
+	}
+	if found := matching(people, "ann"); len(found) != 1 || found[0].insert != "@Ann Old" {
+		t.Errorf("no username, by name: %+v", found)
+	}
+	n := 0
+	for _, p := range people {
+		if p.name == "Bob Durand" {
+			n++
+		}
+		if p.name == "Dave Leroy" {
+			t.Errorf("me listed: %+v", p)
+		}
+	}
+	if n != 1 {
+		t.Errorf("a member listed %d times", n)
+	}
+}

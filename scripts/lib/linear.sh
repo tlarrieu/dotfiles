@@ -43,7 +43,7 @@ linear_session_js='
 
 # A ticket, as deck's Ticket tab reads it: its description in full, its
 # relations, the pull requests attached to it, its comments (the latest 20,
-# oldest first)
+# oldest first, their authors' usernames: displayName)
 # Usage: linear_issue <identifier>
 linear_issue() {
   # shellcheck disable=SC2016 # JavaScript
@@ -61,7 +61,14 @@ linear_issue() {
       if (author) return !!me.id && author === me.id;
       return !!c.author && !!c.author.name && c.author.name === me.name;
     };
-    return {issue, comments: (comments.comments || comments).slice().reverse().map(c => ({...c, mine: mine(c)}))};
+    // Their authors' usernames (a comment tells their id and name alone):
+    // to mention them, of the ticket's team or not (see deck's mentionsFor)
+    const list = (comments.comments || comments).slice().reverse();
+    const ids = [...new Set(list.map(c => c.author && c.author.id).filter(Boolean))];
+    const users = Object.fromEntries((await Promise.all(ids.map(id =>
+      codemode.linear_mcp_server_get_user({query: id}).then(p).catch(() => null)))).filter(Boolean).map(u => [u.id, u]));
+    return {issue, comments: list.map(c => ({...c, mine: mine(c),
+      author: c.author && {...c.author, displayName: (users[c.author.id] || {}).displayName || null}}))};
   }"
 }
 

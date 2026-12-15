@@ -51,12 +51,14 @@ func (m *model) mentionsFor(r *board.Row) (func() []person, tea.Cmd) {
 		return func() []person {
 			lines, _ := m.cachedList("members", team)
 			said := map[string]bool{}
+			var comments []ticketComment
 			if d := m.tickets[id]; d != nil {
-				for _, c := range d.Comments {
+				comments = d.Comments
+				for _, c := range comments {
 					said[lower(c.Author.Name)] = true
 				}
 			}
-			return linearPeople(lines, said)
+			return append(linearPeople(lines, said), outsiders(lines, comments)...)
 		}, read
 	}
 	org, key := prOrg(r), detailKey(r)
@@ -115,6 +117,33 @@ func linearPeople(lines []string, said map[string]bool) []person {
 		}
 		if said[lower(f[1])] {
 			p.tier = 0
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// outsiders: those who commented on a ticket out of its team's members
+// (lines, see linear_members): someone of support's, say, on one of mine.
+// In the thread, mentioned by their username (see linear_issue), else by
+// name; me left out
+func outsiders(lines []string, comments []ticketComment) []person {
+	members := map[string]bool{}
+	for _, l := range lines {
+		if f := strings.Split(l, "\t"); len(f) > 1 {
+			members[lower(f[1])] = true
+		}
+	}
+	var out []person
+	for _, c := range comments {
+		name := c.Author.Name
+		if c.Mine || name == "" || members[lower(name)] {
+			continue
+		}
+		members[lower(name)] = true // (once)
+		p := person{handle: name, name: name, insert: "@" + name}
+		if c.Author.Username != "" {
+			p.handle, p.insert = c.Author.Username, "@"+c.Author.Username
 		}
 		out = append(out, p)
 	}

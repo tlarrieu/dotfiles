@@ -41,9 +41,12 @@ type relation struct{ ID string }
 // ticketComment: a comment on a ticket; a reply: its thread's first
 // comment's id (Linear's threads, a level deep), its parent
 type ticketComment struct {
-	ID         string
-	ParentID   string `json:"parentId"`
-	Author     struct{ Name string }
+	ID       string
+	ParentID string `json:"parentId"`
+	Author   struct {
+		Name     string
+		Username string `json:"displayName"` // (to mention them, see mentionsFor)
+	}
 	Body       string
 	CreatedAt  time.Time  `json:"createdAt"`
 	ResolvedAt *time.Time `json:"resolvedAt"` // (its thread's first comment's)
