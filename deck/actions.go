@@ -93,8 +93,15 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 	return nil
 }
 
-// spawnFor: r's agent on its way (see spawning)
-func (m *model) spawnFor(r *board.Row) { m.spawns[r.Key] = m.now }
+// spawnFor: r's agent on its way (see spawning): its Agent tab shown at
+// once (see agentTabShown), switched to (r selected), its transcript
+// there once its session's up
+func (m *model) spawnFor(r *board.Row) {
+	m.spawns[r.Key] = m.now
+	if s := m.selected(); s != nil && s.Key == r.Key {
+		m.setTab(tabAgent)
+	}
+}
 
 // agentFor: agent-pr run on repo#number for r, its agent on its way (see
 // spawning) until agent-pr ends with none under way: nothing to do, one on

@@ -820,6 +820,36 @@ func TestSpawnPlaceholder(t *testing.T) {
 	}
 }
 
+// f on a row: its Agent tab at once, switched to, its agent starting
+// told (its spinner turning); up, its transcript there, the tab kept;
+// moved away and back, on it still
+func TestSpawnAgentTab(t *testing.T) {
+	m, _ := demoModel(t)
+	pick(t, m, "#4133")
+	r := m.selected()
+	if m.agentTabShown(r) {
+		t.Fatal("an Agent tab before")
+	}
+	press(m, "f")
+	if m.shownTab() != tabAgent || !m.agentBusy() || !strings.Contains(ansi.Strip(m.View()), "starting its agent") {
+		t.Fatalf("not on its Agent tab, starting: tab %d\n%s", m.shownTab(), ansi.Strip(m.View()))
+	}
+	press(m, "j", "k")
+	if m.selected().Key != r.Key || m.shownTab() != tabAgent {
+		t.Errorf("back on it: tab %d", m.shownTab())
+	}
+	rows, _ := demoRows(time.Now())
+	for _, row := range rows {
+		if row.Key == r.Key {
+			row.Agent, row.Session = "running", "9"
+		}
+	}
+	m.Update(boardMsg{rows: rows})
+	if m.shownTab() != tabAgent || strings.Contains(ansi.Strip(m.View()), "starting its agent") {
+		t.Errorf("up: tab %d\n%s", m.shownTab(), ansi.Strip(m.View()))
+	}
+}
+
 // A row's title in its agent's color, as its face; an idle agent's plain
 func TestTitleInAgentColor(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.ANSI)

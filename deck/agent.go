@@ -176,11 +176,17 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	return next
 }
 
-// agentBusy: whether the Agent tab reads its transcript (its spinner
-// turns)
+// agentBusy: whether the Agent tab reads its transcript, or its agent's
+// on its way (its spinner turns)
 func (m *model) agentBusy() bool {
 	r := m.selected()
-	return m.detailShown() && m.shownTab() == tabAgent && r != nil && r.Session != "" && m.logs[r.Session] == nil
+	if !m.detailShown() || m.shownTab() != tabAgent || r == nil {
+		return false
+	}
+	if r.Session == "" {
+		return m.eggFor(r) == eggSpawning
+	}
+	return m.logs[r.Session] == nil
 }
 
 // unspawnedTab: the Agent tab of a row whose agent wasn't started: why,

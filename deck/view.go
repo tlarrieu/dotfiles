@@ -263,8 +263,11 @@ func tabPill(name string, on bool) string {
 // agentContent: the Agent tab's lines: its agent's transcript, else why
 // none was started
 func (m *model) agentContent(r *board.Row, width int) []string {
-	if m.eggFor(r) == eggFailed {
+	switch {
+	case m.eggFor(r) == eggFailed:
 		return unspawnedTab(m.unspawnedWhy(r), width)
+	case r.Session == "": // (on its way, see spawnFor)
+		return underCard([]string{m.spin.View() + " " + blue.Render("starting its agent")}, width)
 	}
 	// At work on a prompt sent, not in its transcript yet: Thinking… on
 	// that prompt's card, not on its last turn's (see promptTail)

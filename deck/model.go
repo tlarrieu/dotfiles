@@ -953,7 +953,7 @@ func noPR(r *board.Row) bool {
 // agentTabShown: whether r's Agent tab has anything to show: its agent's
 // transcript, or why one wasn't started
 func (m *model) agentTabShown(r *board.Row) bool {
-	return r != nil && (r.Session != "" || m.eggFor(r) == eggFailed)
+	return r != nil && (r.Session != "" || m.eggFor(r) != noEgg) // (its agent on its way too: see spawnFor)
 }
 
 // shownTab: the tab shown: the one chosen on the row selected, while it
