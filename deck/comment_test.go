@@ -153,8 +153,8 @@ func TestReplyScrolls(t *testing.T) {
 	}
 }
 
-// A reply's answer: as much of it as fits, the input as far down as it
-// takes; the people to mention over the input, in the card's room, the
+// A reply's answer: as much of it as fits over the input, the room the
+// people to mention take kept under it; listed, there, growing down, the
 // input where it was
 func TestReplyFillsTheRoom(t *testing.T) {
 	m, _ := demoModel(t)
@@ -176,13 +176,14 @@ func TestReplyFillsTheRoom(t *testing.T) {
 		return -1, lines
 	}
 	at, lines := inputRow()
-	if shown := strings.Count(strings.Join(lines, "\n"), "A line of it"); len(lines) > 30 || shown < 9 {
+	if shown := strings.Count(strings.Join(lines, "\n"), "A line of it"); len(lines) > 30 || shown < 5 {
 		t.Fatalf("%d lines of it shown, in %d:\n%s", shown, len(lines), strings.Join(lines, "\n"))
 	}
 	typed(m, "@b")
 	now, lines := inputRow()
-	if now != at || !strings.Contains(strings.Join(lines, "\n"), "@bea") {
-		t.Errorf("the input at %d, was %d:\n%s", now, at, strings.Join(lines, "\n"))
+	listed := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "@bea") })
+	if now != at || listed < now || len(lines) > 30 {
+		t.Errorf("the input at %d, was %d; listed at %d, under it:\n%s", now, at, listed, strings.Join(lines, "\n"))
 	}
 }
 

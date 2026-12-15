@@ -813,18 +813,22 @@ func (m *model) viewAsk(width, height int) string {
 	if len(listed) > 0 {
 		listed = cardBox(listed, inner)
 	}
-	// A reply's: what it answers, as much of it as fits, the input's card
-	// right under it (as the Agent tab's transcript and its inline
-	// prompt), the people to mention drawn over its last lines (it as tall
-	// as they take at least, blank over it: the input put). Else: the room
-	// its lists take at most kept under the input (they come and go as
-	// it's typed in, its skills told after it opened: it stays put,
-	// centered)
+	// Its lists under the input, growing down, the room they take at most
+	// kept there (they come and go as it's typed in, its skills told after
+	// it opened: it stays put, centered). A reply's: what it answers over
+	// the input, as much of it as fits in what's left, the input's card
+	// right under it (as the Agent tab's transcript and its inline prompt)
 	fixed := 2 + 2 + a.input.Height() + 2 // padding, its heading's box, the input's under it (joined)
 	var above []string
 	room := 0
+	if !a.plain {
+		room = 2 + skillsShown
+	}
+	if a.people != nil {
+		room = max(room, 2+mentionsShown)
+	}
 	if reply { // (its card's borders the rules between its heading, it, the input: see below)
-		above = m.replyCard(inner, height-fixed)
+		above = m.replyCard(inner, max(height-fixed-room, 1))
 		if len(above) > 0 && above[len(above)-1] == "" {
 			above = above[:len(above)-1]
 		}
@@ -832,13 +836,6 @@ func (m *model) viewAsk(width, height int) string {
 			if i == 0 || i == len(above)-1 {
 				above[i] = joinedEdge(l)
 			}
-		}
-	} else {
-		if !a.plain {
-			room = 2 + skillsShown
-		}
-		if a.people != nil {
-			room = max(room, 2+mentionsShown)
 		}
 	}
 	// The cursor on the placeholder's first letter: muted as the rest of it
@@ -852,31 +849,18 @@ func (m *model) viewAsk(width, height int) string {
 	}
 	// One box: its heading atop, a reply's card (what it answers) under
 	// it, the input last, a rule between each (as a pane's head over its
-	// card); the people to mention drawn over what's right above the
-	// input (that as tall as they take at least, blank over the box: the
-	// input put)
+	// card); its lists under it
 	head := cardBox([]string{cut(heading, max(inner-4, 1))}, inner)[:2]
 	rule := cardLine.Render("├" + strings.Repeat("─", max(inner-2, 1)) + "┤")
 	input := cardBox(strings.Split(a.input.View(), "\n"), inner)[1:]
 	if len(above) == 0 {
 		above = []string{rule}
 	}
-	box := append(head, above...)
-	var lines []string
-	if reply {
-		if a.people != nil {
-			for len(box) < min(2+mentionsShown, height-fixed) {
-				box = append([]string{""}, box...)
-			}
-		}
-		lines = append(overPop(box, listed, len(box)), input...)
-	} else {
-		lines = append(box, input...)
-		under := len(lines)
-		lines = append(lines, listed...)
-		for len(lines) < under+room {
-			lines = append(lines, "")
-		}
+	lines := append(append(head, above...), input...)
+	under := len(lines)
+	lines = append(lines, listed...)
+	for len(lines) < under+room {
+		lines = append(lines, "")
 	}
 	// No frame around it: the room it takes, padded
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
