@@ -327,10 +327,25 @@ func refreshTrackers(trackers ...string) tea.Cmd {
 
 var pullPath = regexp.MustCompile(`^/([^/]+/[^/]+)/pull/([0-9]+)`)
 
+// luaSafe: what focusPage puts in its Lua's strings: no quote, bracket,
+// backslash, space nor control character (none can end a [==[ ]==] one)
+var luaSafe = regexp.MustCompile(`^[A-Za-z0-9._~%:@+/-]*$`)
+
 // focusPage jumps to a browser window already showing url (as
 // awesome-client would): a pull request's, on any of its tabs, by its title; else the
 // one opened on it, by its instance (chromium's --app windows)
 func focusPage(url string) bool {
+	lua, ok := focusLua(url)
+	if !ok {
+		return false
+	}
+	out, err := exec.Command("awesome-client", lua).Output()
+	return err == nil && strings.Contains(string(out), "true")
+}
+
+// focusLua: the Lua focusPage has awesome run for url; false: none, url
+// not safe to put in it (see luaSafe)
+func focusLua(url string) (string, bool) {
 	rest := strings.SplitN(strings.SplitN(strings.TrimPrefix(strings.TrimPrefix(url, "https://"), "http://"), "?", 2)[0], "#", 2)[0]
 	host, path, _ := strings.Cut(rest, "/")
 	path = "/" + path // (none: "/")
@@ -339,7 +354,13 @@ func focusPage(url string) bool {
 	if m := pullPath.FindStringSubmatch(path); m != nil {
 		pull, number = m[1], m[2]
 	}
-	lua := fmt.Sprintf(`
+	// Spliced into Lua that awesome runs: a URL anyone wrote (a link in a
+	// comment) could close its string and run code. Anything but these
+	// characters: not focused (the page opens anew, see browse)
+	if !luaSafe.MatchString(instance) || !luaSafe.MatchString(pull) {
+		return "", false
+	}
+	return fmt.Sprintf(`
     local instance, pull, number = ([==[%s]==]):gsub('_+$', ''), [==[%s]==], [==[%s]==]
     local title = ' · Pull Request #' .. number .. ' · ' .. pull .. ' '
     for _, c in ipairs(client.get()) do
@@ -353,9 +374,7 @@ func focusPage(url string) bool {
         return true
       end
     end
-    return false`, instance, pull, number)
-	out, err := exec.Command("awesome-client", lua).Output()
-	return err == nil && strings.Contains(string(out), "true")
+    return false`, instance, pull, number), true
 }
 
 // watch calls reload with the sources whose dirs changed (dirs: by
