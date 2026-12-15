@@ -41,12 +41,17 @@ local github = function(fn, args, on_done)
   end)
 end
 
--- A diff's revisions, the base and the head (nil: not those of two commits)
+-- A diff's revisions, the base and the head (nil: not a diff of commits). A file added has no base, one deleted no head:
+-- the diff's head still, as its pull request's review keeps it (see open), its base nil
 local revisions = function(tab)
   local session = codediff.get_session(tab)
   if not session then return end
-  local base, head = session.original.revision, session.modified.revision
-  if not (base and head and base:match('^%x+$') and head:match('^%x+$')) then return end
+  local commit = function(rev) return type(rev) == 'string' and rev:match('^%x+$') and rev or nil end
+  local base, head = commit(session.original.revision), commit(session.modified.revision)
+  local review = reviews[tab]
+  if review and head then review.head = head end
+  head = head or review and review.head
+  if not head then return end
   return base, head, session
 end
 
@@ -529,6 +534,7 @@ M.open = function(repo, number)
   local diff = function(base, head)
     if opening ~= review then return end -- (another opened since)
     if not base then return vim.cmd('CodeDiff pr ' .. number) end
+    review.head = head -- (its first file maybe deleted: no head of its own, see revisions)
     vim.cmd(('CodeDiff %s...%s'):format(base, head))
   end
   local fetch = function()
