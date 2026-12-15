@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Pull requests waiting on my review, in the repositories listed in
 # deck's github.repos setting (see lib/settings.sh): requested from me, or from one of my teams (not
-# mine, team: their slugs). Refreshes the cache, notifies new requests from
+# mine, team: their slugs; not while more than 3 of a review bot's comments
+# are unsettled, see bot_jq). Refreshes the cache, notifies new requests from
 # me (and re-requests), reminds once for those waiting more than a day (team
 # ones: neither), then prints the queue, oldest first.
 # Usage: review-queue [--cached]  (--cached: print the cache, skip GitHub)
@@ -49,7 +50,7 @@ CI_FIELDS
 STACK_FIELDS
 THREADS_FIELDS
 COMMENTS_FIELDS
-reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
+reviewRequests(first: 100) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
 latestOpinionatedReviews(first: 50) { nodes { author { login } state } }
 timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, READY_FOR_REVIEW_EVENT], last: 50) {
   nodes {
@@ -82,12 +83,23 @@ answer=$(github_search_prs "is:pr is:open draft:false review-requested:@me -auth
 wait "$teams_asked" || { rm -f "$teams_file"; cat "$queue"; exit 1; }
 teams=$(jq -sc 'add // []' "$teams_file")
 rm -f "$teams_file"
-fresh=$(jq -r --argjson teams "$teams" "$github_tsv_jq$github_ci_jq$github_comments_jq$github_threads_jq$github_stack_jq"'
+# A review bot's comments not settled yet (see github_bot_users): its
+# unresolved threads, its open comments. A team's request with more than 3
+# waits for them: its author's to go through first, not a person's review
+# yet (a few left: shown; mine, asked myself, shows whatever)
+# shellcheck disable=SC2016 # $bots: jq's
+bot_jq='
+  def bot_unaddressed:
+    ([.reviewThreads.nodes[] | select((.isResolved | not) and (.comments.nodes[0].author.login // "" | IN($bots[])))]
+     + [open_comment_nodes[] | select(.author.login // "" | IN($bots[]))]) | length;
+'
+fresh=$(jq -r --argjson teams "$teams" --argjson bots "$github_bot_users" "$github_tsv_jq$github_ci_jq$github_comments_jq$github_threads_jq$github_stack_jq$bot_jq"'
   .data.viewer.login as $me
   | .data.search.nodes[]
   | select(.state == "OPEN") # the search lags behind, listing one merged (or closed) moments ago
   | (if any(.reviewRequests.nodes[]; .requestedReviewer.login == $me) then null
      else [.reviewRequests.nodes[].requestedReviewer.slug | select(. != null and IN($teams[]))] | join(",") end) as $team
+  | select($team == null or bot_unaddressed <= 3)
   | .createdAt as $created
   | ([.timelineItems.nodes[]
       | select(if $team then (.requestedReviewer.slug // "" | IN($teams[])) else .requestedReviewer.login == $me end)

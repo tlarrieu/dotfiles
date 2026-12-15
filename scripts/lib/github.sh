@@ -321,9 +321,10 @@ github_comments_jq="$github_heard_jq"'
 # unresolved_threads, those unresolved (out of the first 100) but my drafts'
 # (started in my pending review: only I see them, until I submit it), and
 # drafts, how many comments my pending review holds (threads it starts,
-# replies to others'), 0 without one
+# replies to others'), 0 without one. Each thread's author: its first
+# comment's (see review-queue's bot_unaddressed)
 # shellcheck disable=SC2034 # for the scripts sourcing this
-github_threads_query='reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { state } } } }
+github_threads_query='reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { state author { login } } } } }
 drafts: reviews(states: PENDING, first: 1) { nodes { comments { totalCount } } }'
 # shellcheck disable=SC2034 # for the scripts sourcing this
 github_threads_jq='
