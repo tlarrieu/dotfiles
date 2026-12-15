@@ -10,15 +10,19 @@ vim.api.nvim_create_autocmd('BufWritePost', {
 -- Balance splits size upon changing host window size
 vim.api.nvim_create_autocmd('VimResized', { callback = function() vim.api.nvim_input('<esc><c-w>=') end })
 
+-- Do not show listchars on certain filetypes. On BufWinEnter too: a plugin may set a buffer's filetype before opening
+-- a window on it (codediff's explorer), FileType then firing with another window current
+local no_list = { help = true, man = true, ['codediff-explorer'] = true, floggraph = true }
+vim.api.nvim_create_autocmd('BufWinEnter', {
+  callback = function(ctx) if no_list[vim.bo[ctx.buf].filetype] then vim.opt_local.list = false end end
+})
+
 vim.api.nvim_create_autocmd('FileType', {
   callback = function(ctx)
     -- Do not insert comments upon <cr> or o/O
     vim.opt_local.formatoptions:remove({ 'o', 'r' })
 
-    -- do not show listchars on certain filetypes
-    for _, ft in ipairs({ 'help', 'man', 'codediff-explorer', 'floggraph' }) do
-      if ctx.match == ft then vim.opt_local.list = false end
-    end
+    if no_list[ctx.match] then vim.opt_local.list = false end
 
     local ft_after_path = vim.fs.joinpath(vim.fn.stdpath('config'), 'after', 'ftplugin', ctx.match .. '.lua')
     local ft_path = vim.fs.joinpath(vim.fn.stdpath('config'), 'ftplugin', ctx.match .. '.lua')
