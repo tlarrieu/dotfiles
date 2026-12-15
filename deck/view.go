@@ -472,8 +472,9 @@ func headBottom(joined bool, width int) string {
 // build, to iterate on, to review, to ship; see groupGlyphs) in a cell of
 // its own, a rule parting it (see headSplit); then its id dimmed (a pull
 // request's number, a ticket's, an issue's), its title strong, wrapped
-// whole. In a card, its bottom border left to paneBody
-func paneHead(glyph, id, title string, width int) []string {
+// whole, who opened it after (by: "" none) dimmed, in parens. In a card,
+// its bottom border left to paneBody
+func paneHead(glyph, id, title, by string, width int) []string {
 	if title == "" {
 		return nil
 	}
@@ -481,18 +482,45 @@ func paneHead(glyph, id, title string, width int) []string {
 	if id != "" {
 		text = id + " " + title
 	}
+	tail := ""
+	if by != "" {
+		tail = "(" + by + ")"
+		text += " " + tail
+	}
 	cell := ""
 	if glyph != "" {
 		cell = "  " + cardLine.Render("│") + " " // (the glyph's cell, its rule; the glyph in it on the first line)
 	}
 	lines := strings.Split(ansi.Wrap(text, max(width-4-w(cell), 1), ""), "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], " ")
+	}
+	// The tail's part on each line (wrapped, it may span a few: from the
+	// last one up)
+	dimmed := make([]int, len(lines))
+	for i, rest := len(lines)-1, tail; i >= 0 && rest != ""; i-- {
+		if l := lines[i]; strings.HasSuffix(rest, l) {
+			dimmed[i], rest = len(l), strings.TrimRight(strings.TrimSuffix(rest, l), " ")
+		} else if strings.HasSuffix(l, rest) {
+			dimmed[i], rest = len(rest), ""
+		} else {
+			break
+		}
+	}
 	for i, l := range lines {
-		l = strings.TrimRight(l, " ")
-		switch {
-		case i == 0 && id != "" && strings.HasPrefix(l, id):
-			lines[i] = dim.Render(id) + bold.Render(l[len(id):])
-		default:
-			lines[i] = bold.Render(l)
+		head, body, end := "", l[:len(l)-dimmed[i]], l[len(l)-dimmed[i]:]
+		if i == 0 && id != "" && strings.HasPrefix(body, id) {
+			head, body = id, body[len(id):]
+		}
+		lines[i] = ""
+		if body != "" {
+			lines[i] = bold.Render(body)
+		}
+		if head != "" {
+			lines[i] = dim.Render(head) + lines[i]
+		}
+		if end != "" {
+			lines[i] += dim.Render(end)
 		}
 		if i == 0 && glyph != "" {
 			lines[i] = plain().Render(glyph) + cell[1:] + lines[i]
@@ -526,16 +554,16 @@ func joint(line string, col int, r string) string {
 func rowHead(r *board.Row, width int) []string {
 	switch {
 	case r.Issue != nil:
-		return paneHead(groupGlyphs[sectionOf(r.Group)], r.Issue.Short, r.Title, width)
+		return paneHead(groupGlyphs[sectionOf(r.Group)], r.Issue.Short, r.Title, "", width)
 	case r.Ticket != nil:
-		return paneHead(groupGlyphs[sectionOf(r.Group)], r.Ticket.ID, r.Title, width)
+		return paneHead(groupGlyphs[sectionOf(r.Group)], r.Ticket.ID, r.Title, r.Ticket.Creator, width)
 	}
 	r = detailRow(r)
 	id := ""
 	if r.Number != 0 {
 		id = fmt.Sprintf("#%d", r.Number)
 	}
-	return paneHead(groupGlyphs[sectionOf(r.Group)], id, r.Title, width)
+	return paneHead(groupGlyphs[sectionOf(r.Group)], id, r.Title, r.Creator, width)
 }
 
 // viewBottom: the filter, as it's typed or kept (see filterPill), then

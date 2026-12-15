@@ -77,6 +77,7 @@ type Row struct {
 	Number        int
 	Title, Author string
 	Bot           bool   // a pull request a bot opened (its author: see isBot)
+	Creator       string // who opened a pull request (me too), its login: atop its pane ("": not known)
 	Project       string // where a pull request's CI and review show (agents, local work)
 
 	CI, Review string // faces
@@ -597,7 +598,7 @@ func (b *builder) mine(rec source.Record) {
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")), Sized: true, PlainSize: stage != StOpen,
 		Auto: rec.Get("auto") == "auto", URL: rec.Get("url"), Task: "fix", Branch: dash(rec.Get("branch")),
 		Author: dash(rec.Get("author")), // (an agent's, one of my tickets delegated to it: see merge-queue)
-		Bot:    b.isBot(dash(rec.Get("author"))),
+		Bot:    b.isBot(dash(rec.Get("author"))), Creator: dash(rec.Get("creator")),
 		Draft:  (stage == StOpen || stage == StAuto) && state == "DRAFT"} // (its first blocker, see merge-queue)
 	switch kind {
 	case "queued":
@@ -835,7 +836,7 @@ func (b *builder) review(rec source.Record) {
 	at := epoch(rec.Get("at"))
 	waited := b.in.Now.Sub(at)
 	r := &Row{Key: "pr:" + pr, Group: Review, Stage: StReview, Repo: repo, Number: num(number), Title: rec.Get("title"),
-		Author: rec.Get("author"), Bot: b.isBot(rec.Get("author")), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Stack: dash(rec.Get("stack")), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
+		Author: rec.Get("author"), Creator: rec.Get("author"), Bot: b.isBot(rec.Get("author")), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Stack: dash(rec.Get("stack")), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")),
 		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), Drafts: num(rec.Get("drafts")), URL: rec.Get("url"), Task: "review",
 		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position, as mine show

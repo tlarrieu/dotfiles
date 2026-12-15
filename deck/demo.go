@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"os/exec"
 	"strings"
 	"time"
@@ -41,12 +42,17 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 		if !t.Unassigned {
 			t.Assignee = "me" // (as linear-issues lists them)
 		}
+		t.Creator = cmp.Or(t.Creator, "Hugo Ferrand")
 		return &board.Row{Key: board.TicketKey(t.ID), Group: board.Plan, Stage: board.StTicket, Project: t.ID,
 			Title: t.Title, Author: t.ID, CI: board.TicketFace(t), Review: board.PriorityFace(t.Priority), Since: updated,
 			URL: "https://linear.app/acme/issue/" + lower(t.ID), Home: "/c/api", Ticket: t, NeedsMe: needsMe, Faded: !needsMe}
 	}
 	pr := func(r *board.Row) *board.Row {
 		r.Key, r.Sized = "pr:"+r.Repo+"#"+itoa(r.Number), true
+		r.Creator = "alice" // (mine: as merge-queue lists them)
+		if r.Group == board.Review {
+			r.Creator = r.Author
+		}
 		r.URL = "https://github.com/" + r.Repo + "/pull/" + itoa(r.Number)
 		return r
 	}
