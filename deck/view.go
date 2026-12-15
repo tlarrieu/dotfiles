@@ -382,7 +382,13 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	if len(head) > 0 && strings.Contains(ansi.Strip(head[0]), "┬") { // (its glyph's rule, down to its bottom)
 		top[len(top)-1] = joint(top[len(top)-1], headSplit, "┴")
 	}
-	body := append(append(content, pinned...), make([]string, past)...)
+	// The Agent tab's box at the bottom, however short its transcript: the
+	// room left blank over what's pinned (right over the box, as ever)
+	gap := 0
+	if agent && len(foot) > 0 {
+		gap = max(avail-reserve-len(content)-len(pinned)-past, 0)
+	}
+	body := append(append(append(content, make([]string, gap)...), pinned...), make([]string, past)...)
 	under := max(min(len(body), avail-len(foot)), 0) // (past it: hidden by the prompt)
 	content = append(overPop(body[:under], pop, under), foot...)
 	clip := lipgloss.NewStyle().MaxWidth(width)

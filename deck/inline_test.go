@@ -561,7 +561,34 @@ func TestInlineMovesNothing(t *testing.T) {
 	}
 }
 
-// The Agent tab's input box, always: empty, what i does; its draft in
+// The Agent tab's input box at the pane's bottom, its transcript short (one
+// line here, still being read: none); focused, nothing moves
+func TestAgentBoxAtBottom(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	pick(t, m, "api")
+	showTab(m, tabAgent)
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	last := func(lines []string) int { // (its box's: a prompt in its transcript has one too)
+		for i := len(lines) - 1; i >= 0; i-- {
+			if strings.Contains(lines[i], "❯") {
+				return i
+			}
+		}
+		return -1
+	}
+	box := last(lines)
+	if box < 0 || box < len(lines)-5 {
+		t.Fatalf("box on line %d of %d, not at the bottom:\n%s", box, len(lines), strings.Join(lines, "\n"))
+	}
+	press(m, "i")
+	after := strings.Split(ansi.Strip(m.View()), "\n")
+	if at := last(after); at != box {
+		t.Fatalf("focused, the box moved from line %d to %d:\n%s", box, at, strings.Join(after, "\n"))
+	}
+}
+
+// The Agent tab's input box, always: empty, its prompt alone; its draft in
 // full (its lines all), muted; a request pending, the request in its
 // place; its agent gone, why nothing goes. i on it, a draft of two
 // lines: nothing moves
@@ -571,7 +598,7 @@ func TestAgentBoxAlways(t *testing.T) {
 	pick(t, m, "api")
 	r := m.selected()
 	showTab(m, tabAgent)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ i: write to the agent") {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ ") || strings.Contains(v, "write to the agent") {
 		t.Fatalf("no box:\n%s", v)
 	}
 	m.drafts[r.Session] = promptDraft{Text: "first line\nsecond line"}

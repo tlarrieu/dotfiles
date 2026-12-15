@@ -272,7 +272,7 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 	d, ok := m.drafts[r.Session]
 	text := strings.TrimRight(d.Text, " \n")
 	if !ok || strings.TrimSpace(text) == "" {
-		return cardBox([]string{faint.Render("❯ ") + dim.Render("i: write to the agent")}, width)
+		return cardBox([]string{faint.Render("❯ ")}, width) // (i writes there: no telling)
 	}
 	glyph, edge := "❯ ", cardLine
 	if cmd, bash := strings.CutPrefix(text, "!"); bash { // (a shell command's: as its mode shows it, see setBash)
