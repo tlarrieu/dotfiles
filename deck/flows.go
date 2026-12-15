@@ -53,6 +53,7 @@ type ask struct {
 	sel          int                       // the skill picked, -1: none
 	submit       func(text string) tea.Cmd // its images as "(image: <path>)" (see inline)
 	images       []string                  // pasted, [Image #n] the nth (see images.go)
+	fitted       string                    // what the input held when last fit (see fit)
 	// To an agent at work: what to send instead, cut at its images (see
 	// pieces)
 	live  func(pieces []piece) tea.Cmd
@@ -709,6 +710,17 @@ func (a *ask) fit() {
 		rows += wrappedRows(l, room)
 	}
 	a.input.SetHeight(min(max(rows, 1), promptLines))
+	// Its text changed (a paste, say): scrolled to the cursor. The
+	// textarea scrolls to it as it takes a key, but over what it last
+	// drew (a line, before the paste), so it can't: past its rows, the
+	// cursor out of sight till the next key. Drawn first (its content
+	// what it holds now), then a no-op Update (which ends by scrolling
+	// to the cursor, see textarea's repositionView)
+	if v := a.input.Value(); v != a.fitted {
+		a.fitted = v
+		a.input.View()
+		a.input, _ = a.input.Update(nil)
+	}
 }
 
 // wrappedRows: the rows the textarea wraps line over at width, word by
