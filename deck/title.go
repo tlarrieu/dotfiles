@@ -23,6 +23,7 @@ func (m *model) windowTitle() string {
 // changed (once at first)
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
+	m.watchPending() // (the pending work shown, as it is now)
 	if t := m.windowTitle(); t != m.title {
 		m.title = t
 		cmd = tea.Batch(cmd, tea.SetWindowTitle(t))

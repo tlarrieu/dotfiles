@@ -1030,6 +1030,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotPromptSent(msg)
 	case diffMsg:
 		m.gotDiff(msg)
+	case pendingChangedMsg:
+		return m, m.gotPendingChanged(msg)
 	case detailMsg:
 		m.gotDetails(msg)
 		return m, tea.Batch(m.fetchLogs(msg.key), m.rowBehind(msg.key))

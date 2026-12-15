@@ -131,6 +131,7 @@ func main() {
 	pics.wake = func() { p.Send(picsWantedMsg{}) }
 	startCode()
 	codes.wake = func() { p.Send(codeWantedMsg{}) }
+	pendingWatch.send = p.Send
 	go watchPalette(p)
 	if *next { // (once sized: see goNext's center)
 		go p.Send(nextMsg{top: true})

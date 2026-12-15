@@ -1,9 +1,12 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -66,5 +69,62 @@ func TestPendingOfPR(t *testing.T) {
 	drain(m, m.fetchDetails())
 	if got := m.tabOrder(pr); len(got) < 2 || got[0] != tabAgent || got[1] != tabPending {
 		t.Errorf("tabs %v", got)
+	}
+}
+
+// The Pending tab shown: its checkout watched, its root and its files'
+// directories; a file written there, its pending work fetched again at
+// once (not past diffFresh), the tab showing it. Another row: watched no
+// more
+func TestPendingWatched(t *testing.T) {
+	m, s := demoModel(t)
+	sent := make(chan tea.Msg, 10)
+	pendingWatch.send = func(msg tea.Msg) { sent <- msg }
+	t.Cleanup(func() {
+		pendingWatch.Lock()
+		if pendingWatch.stop != nil {
+			pendingWatch.stop()
+		}
+		pendingWatch.key, pendingWatch.dirs, pendingWatch.stop, pendingWatch.send = "", nil, nil, nil
+		pendingWatch.Unlock()
+	})
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	s.replies["work_pending"] = "# base pushed\n" + sampleDiff
+	pick(t, m, "web")
+	r := m.selected()
+	r.Session, r.Dir = "1", t.TempDir()
+	models := filepath.Join(r.Dir, "app", "models")
+	if err := os.MkdirAll(models, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	drain(m, m.fetchDetails())
+	showTab(m, tabPending)
+	if _, dirs := m.pendingDirs(); !slices.Equal(dirs, []string{r.Dir, models, filepath.Join(r.Dir, "spec")}) || !slices.Equal(pendingWatch.dirs, dirs) {
+		t.Fatalf("watched %q, want its root, app/models, spec", pendingWatch.dirs)
+	}
+	time.Sleep(50 * time.Millisecond) // (its watcher up)
+	if err := os.WriteFile(filepath.Join(models, "invoice.rb"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var msg tea.Msg
+	select {
+	case msg = <-sent:
+	case <-time.After(2 * time.Second):
+		t.Fatal("a file written, nothing told")
+	}
+	s.replies["work_pending"] = "# base pushed\n" + strings.ReplaceAll(sampleDiff, "invoice.rb", "receipt.rb")
+	before := len(s.called)
+	_, cmd := m.Update(msg)
+	drain(m, cmd)
+	if s.lastOf("work_pending") == "" || len(s.called) == before {
+		t.Fatalf("not fetched again: %q", s.called[before:])
+	}
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "receipt.rb") {
+		t.Errorf("not its change:\n%s", v)
+	}
+	pick(t, m, "#4127")
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50}) // (a message: watched as shown, see Update)
+	if pendingWatch.key == pendingKey(r.Dir) {
+		t.Errorf("another row, its checkout still watched: %q", pendingWatch.dirs)
 	}
 }
