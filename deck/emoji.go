@@ -173,6 +173,9 @@ func (a *ask) emojiPicks() []emoji {
 		return nil
 	}
 	q, at, ok := a.emojiAt()
+	if !ok || at != a.emojiShut { // (left, or gone: the one esc closed forgotten, as mentions')
+		a.emojiShut = ""
+	}
 	if !ok || at == a.emojiShut {
 		return nil
 	}

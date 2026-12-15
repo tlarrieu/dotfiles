@@ -43,6 +43,13 @@ func TestMentionGitHub(t *testing.T) {
 	if len(m.ask.mentions()) != 0 {
 		t.Error("closed, open again typing on")
 	}
+	press(m, "backspace", "backspace", "backspace") // (the @word gone)
+	typed(m, "@b")
+	if len(m.ask.mentions()) == 0 {
+		t.Error("closed once, an @ anew there: not listed again")
+	}
+	press(m, "esc", "backspace", "backspace")
+	typed(m, "@z")
 	typed(m, " me@b")
 	if len(m.ask.mentions()) != 0 {
 		t.Error("an email's @: listed")

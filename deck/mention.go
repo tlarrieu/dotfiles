@@ -238,6 +238,9 @@ func (a *ask) mentions() []person {
 		return nil
 	}
 	q, at, ok := a.mentionAt()
+	if !ok || at != a.mentionShut { // (left, or gone: the one esc closed forgotten, an @ there anew lists them again)
+		a.mentionShut = ""
+	}
 	if !ok || at == a.mentionShut {
 		return nil
 	}
