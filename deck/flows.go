@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,6 +16,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"deck/board"
+	"deck/clean"
 	"deck/source"
 )
 
@@ -230,11 +230,11 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 	var comments []said
 	for _, l := range concerns {
 		var c said
-		if strings.HasPrefix(l, "{") && json.Unmarshal([]byte(l), &c) == nil {
+		if strings.HasPrefix(l, "{") && clean.Unmarshal([]byte(l), &c) == nil {
 			comments = append(comments, c)
 			continue
 		}
-		lines = append(lines, l)
+		lines = append(lines, clean.String(l))
 	}
 	m.confirm = &confirm{about: syncKey(r), title: fmt.Sprintf("%s#%d", r.Repo, r.Number), lines: lines, said: comments,
 		yes: "Add to the merge queue anyway", onYes: func() tea.Cmd { return m.toggleQueue(r, "out") }}

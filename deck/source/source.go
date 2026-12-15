@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"deck/clean"
 )
 
 // Record is one line of a tracker's output, by field name. Missing fields
@@ -47,7 +49,7 @@ func Parse(out []byte) []Record {
 		r := Record{}
 		for i, f := range fields {
 			if i < len(values) {
-				r[f] = values[i]
+				r[f] = clean.String(values[i]) // (others' text: titles, branches)
 			}
 		}
 		records = append(records, r)

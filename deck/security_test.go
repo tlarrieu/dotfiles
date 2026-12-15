@@ -3,6 +3,9 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"deck/source"
 )
 
 // A link anyone wrote (a comment's), clicked: never Lua awesome runs
@@ -32,6 +35,37 @@ func TestFocusLuaRefusesInjection(t *testing.T) {
 	} {
 		if lua, ok := focusLua(url); ok || strings.Contains(lua, "io.popen") {
 			t.Errorf("%q: put in awesome's Lua", url)
+		}
+	}
+}
+
+// Escapes in what others wrote (a pull request's title, a comment, a
+// diff's lines), as they come in: dropped, none left to drive the terminal
+// (an OSC 52 writing the clipboard, here)
+func TestOthersEscapesDropped(t *testing.T) {
+	const osc52 = "\x1b]52;c;cHduZWQ=\x07"
+	recs := source.Parse([]byte("#repo\ttitle\nacme/api\tFix it" + osc52 + "\n"))
+	if got := recs[0]["title"]; got != "Fix it]52;c;cHduZWQ=" {
+		t.Errorf("title: %q", got)
+	}
+	d, err := parseDetails([]byte(`{"description":"see\u001b]52;c;cHduZWQ=\u0007 this","conversation":[{"author":"eve","body":"hi\u001b[2J"}]}`), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsAny(d.Description, "\x1b\x07") || len(d.Comments) != 1 || strings.Contains(d.Comments[0].Body, "\x1b") {
+		t.Errorf("details: %q, %+v", d.Description, d.Comments)
+	}
+	diff := parseDiff("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b" + osc52 + "\n")
+	if len(diff.files) != 1 || len(diff.files[0].hunks) != 1 || len(diff.files[0].hunks[0].lines) != 2 {
+		t.Fatalf("diff: %+v", diff.files)
+	}
+	for _, f := range diff.files {
+		for _, h := range f.hunks {
+			for _, l := range h.lines {
+				if strings.ContainsAny(l.text, "\x1b\x07") {
+					t.Errorf("diff line: %q", l.text)
+				}
+			}
 		}
 	}
 }

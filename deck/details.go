@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -12,6 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/clean"
 )
 
 // The Checks and Discussion tabs: a pull request's details, fetched
@@ -530,7 +530,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 		ApprovalsRequired int `json:"approvals_required"`
 		Approvals         int
 	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := clean.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
 	d := &detail{Description: raw.Description, Reviews: raw.DiscussionReviews, Comments: raw.Conversation, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),

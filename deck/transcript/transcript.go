@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"deck/clean"
 )
 
 type Kind int
@@ -144,6 +146,9 @@ func Parse(data []byte) []Entry {
 				out = append(out, Entry{Kind: Result, Text: text, Lines: strings.Count(text, "\n") + 1, Error: b.IsError})
 			}
 		}
+	}
+	for i := range out { // (what it quotes, reads: others' text, maybe)
+		out[i].Name, out[i].Text = clean.String(out[i].Name), clean.String(out[i].Text)
 	}
 	return out
 }

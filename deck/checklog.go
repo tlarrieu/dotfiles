@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"deck/clean"
 )
 
 // The Checks tab: why a failing check failed, under it, from its job's log
@@ -129,7 +131,7 @@ func logExcerpt(raw string) []logLine {
 	var lines []string
 	for _, l := range strings.Split(raw, "\n") {
 		l = ansiSeq.ReplaceAllString(logStamp.ReplaceAllString(strings.TrimRight(l, "\r"), ""), "")
-		lines = append(lines, strings.ReplaceAll(l, "\t", "  "))
+		lines = append(lines, clean.String(strings.ReplaceAll(l, "\t", "  "))) // (what's left of other escapes too: the code tested prints it)
 	}
 	out := rspecExcerpt(lines)
 	if out == nil {

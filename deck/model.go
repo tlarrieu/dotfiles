@@ -17,6 +17,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/clean"
 	"deck/source"
 )
 
@@ -518,7 +519,7 @@ func (m *model) parentOf(r *board.Row) *board.Row {
 }
 
 func (m *model) say(format string, args ...any) {
-	m.note, m.noteFailed = fmt.Sprintf(format, args...), false
+	m.note, m.noteFailed = clean.String(fmt.Sprintf(format, args...)), false // (a failure's output quoted: maybe others' text)
 	m.noteUntil = time.Now().Add(4 * time.Second)
 }
 

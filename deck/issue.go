@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -10,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/clean"
 )
 
 // A Sentry issue's detail pane, its Issue tab: what its row knows (see
@@ -73,7 +73,7 @@ func (m *model) fetchIssue(r *board.Row) tea.Cmd {
 			return issueMsg{id: id, err: "Could not fetch its latest event from Sentry: " + firstLine(cmp.Or(out, err.Error()))}
 		}
 		var ev issueEvent
-		if err := json.Unmarshal([]byte(out), &ev); err != nil {
+		if err := clean.Unmarshal([]byte(out), &ev); err != nil {
 			return issueMsg{id: id, err: "Sentry's answer made no sense: " + err.Error()}
 		}
 		return issueMsg{id: id, ev: &ev}

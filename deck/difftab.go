@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"deck/board"
+	"deck/clean"
 )
 
 // The Code tab: the code a row changes. A pull request's, as GitHub has it
@@ -160,6 +161,7 @@ func (m *model) gotDiff(msg diffMsg) {
 // parseDiff: a unified diff's files (git's: diff --git headers), up to the
 // caps
 func parseDiff(text string) *rowDiff {
+	text = clean.String(text) // (its files: others' text, any byte)
 	d := &rowDiff{}
 	var f *diffFile
 	var h *diffHunk

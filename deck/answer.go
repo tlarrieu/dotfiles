@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"deck/clean"
 	"deck/source"
 )
 
@@ -60,7 +61,7 @@ func readRequest(session string) *agentRequest {
 		return nil
 	}
 	var r agentRequest
-	if json.Unmarshal(data, &r) != nil || r.ID == "" {
+	if clean.Unmarshal(data, &r) != nil || r.ID == "" { // (its tool's input: maybe others' text, quoted)
 		return nil
 	}
 	return &r

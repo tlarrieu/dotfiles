@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"deck/board"
+	"deck/clean"
 )
 
 // A Linear ticket's detail pane, its Ticket tab: what its row knows (see
@@ -84,7 +84,7 @@ func (m *model) fetchTicketNow(id string) tea.Cmd {
 			return ticketMsg{id: id, err: "Could not fetch it from Linear: " + firstLine(cmp.Or(out, err.Error()))}
 		}
 		var d ticketDetail
-		if err := json.Unmarshal([]byte(out), &d); err != nil {
+		if err := clean.Unmarshal([]byte(out), &d); err != nil {
 			return ticketMsg{id: id, err: "Linear's answer made no sense: " + err.Error()}
 		}
 		return ticketMsg{id: id, d: &d}
