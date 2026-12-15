@@ -318,7 +318,7 @@ func (a *ask) inlineKeys() [][2]string {
 		return [][2]string{{"enter", "send"}, {"↓/↑", "pick a skill"}, {"tab", "its arguments"}, {"esc", "close, kept"}}
 	}
 	return [][2]string{{"enter", "send"}, {"shift+enter", "new line"}, {"ctrl+v", "paste (an image too)"},
-		{"/", "a skill"}, {"pgup/pgdn", "scroll"}, {"esc", "close, kept"}}
+		{"pgup/pgdn", "scroll"}, {"esc", "close, kept"}}
 }
 
 // Drafts: kept in memory, and (draftsDir set) on disk, a file each
