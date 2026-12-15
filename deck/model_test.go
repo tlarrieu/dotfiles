@@ -498,6 +498,46 @@ func TestFrameFits(t *testing.T) {
 	}
 }
 
+// The Agent tab of an agent just started, its transcript not written yet:
+// nothing said yet (not an error), checked as often; shown once written. One
+// read, gone since: an error
+func TestAgentTabTranscriptNotYetWritten(t *testing.T) {
+	m, _ := demoModel(t)
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	m.logs = map[string]*agentLog{}
+	m.where = func(string) (string, string) { return path, "claude" }
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 20})
+	pick(t, m, "api")
+	press(m, "tab")
+	if v := m.View(); strings.Contains(v, "no such file") || !strings.Contains(v, "Nothing said yet") {
+		t.Fatalf("not yet written, told as:\n%s", v)
+	}
+	_, cmd := m.Update(pollMsg{})
+	if cmd == nil {
+		t.Fatal("no check due")
+	} else if msg := cmd().(transcriptMsg); msg.size != -1 || msg.err != "" {
+		t.Fatalf("still missing, not as unchanged: %+v", msg)
+	} else if next := m.gotTranscript(msg); next == nil {
+		t.Fatal("no next check")
+	}
+
+	if err := os.WriteFile(path, []byte(`{"type":"assistant","message":{"content":[{"type":"text","text":"hello there"}]}}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, cmd = m.Update(pollMsg{})
+	m.Update(cmd())
+	if !strings.Contains(m.View(), "hello there") {
+		t.Fatal("written since, not shown")
+	}
+
+	os.Remove(path)
+	_, cmd = m.Update(pollMsg{})
+	m.Update(cmd())
+	if !strings.Contains(m.View(), "no such file") {
+		t.Fatal("read, then gone: not told")
+	}
+}
+
 // The Agent tab: the transcript of the agent on the row, at its end, read
 // again as it grows
 func TestAgentTab(t *testing.T) {

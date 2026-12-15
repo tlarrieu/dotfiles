@@ -105,8 +105,14 @@ func (m *model) pollTranscript() tea.Cmd {
 			return msg
 		}
 		st, err := os.Stat(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			msg.waiting = true
+		if errors.Is(err, fs.ErrNotExist) && (log == nil || len(log.entries) == 0) {
+			// Not written yet (its harness writes it once its first prompt is
+			// in): nothing said yet, not an error (one it read, gone: is)
+			if log != nil && log.waiting && path == was {
+				msg.size = -1 // unchanged
+			} else {
+				msg.path, msg.waiting = path, true
+			}
 			return msg
 		}
 		if err != nil {
@@ -150,7 +156,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		return next
 	}
 	if msg.waiting { // (read whole once there)
-		m.logs[msg.session] = &agentLog{waiting: true}
+		m.logs[msg.session] = &agentLog{waiting: true, path: msg.path}
 		return next
 	}
 	log := m.logs[msg.session]
