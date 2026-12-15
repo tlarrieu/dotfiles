@@ -487,7 +487,7 @@ func headPrompt(head []string, prompt string, width int) []string {
 		return head
 	}
 	inner := max(width-2, 1)
-	text := max(inner-4, 1) // (a cell in from each border, ❯ and its space)
+	text := max(inner-4, 1) // (a cell in from each border, gPrompt and its space)
 	lines := strings.Split(ansi.Wrap(prompt, text, ""), "\n")
 	if len(lines) > headPromptLines {
 		lines = append(lines[:headPromptLines-1], cut(strings.Join(lines[headPromptLines-1:], " "), text))
@@ -500,7 +500,7 @@ func headPrompt(head []string, prompt string, width int) []string {
 	for i, l := range lines {
 		lead := "  "
 		if i == 0 {
-			lead = dim.Render("❯ ")
+			lead = dim.Render(gPrompt + " ")
 		}
 		out = append(out, cardLine.Render("│")+pad(" "+lead+strings.TrimRight(l, " "), inner)+cardLine.Render("│"))
 	}

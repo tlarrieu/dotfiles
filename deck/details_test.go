@@ -771,13 +771,13 @@ func TestHeadPrompt(t *testing.T) {
 		t.Fatalf("no head:\n%s", strings.Join(lines, "\n"))
 	}
 	head := strings.Join(lines[at:at+6], "\n")
-	if !strings.Contains(lines[at+1], "├───┴─") || !strings.Contains(lines[at+2], "│ ❯ Round the totals") ||
+	if !strings.Contains(lines[at+1], "├───┴─") || !strings.Contains(lines[at+2], "│ "+gPrompt+" Round the totals") ||
 		!strings.Contains(lines[at+4], "…") || !strings.Contains(lines[at+5], "╰────") || strings.Contains(lines[at+5], "┴") ||
 		strings.Contains(head, "LAST WORDS") {
 		t.Errorf("not its latest prompt, 3 lines cut, under its title:\n%s", head)
 	}
 	showTab(m, tabChecks)
-	if strings.Contains(ansi.Strip(m.View()), "❯ Round the totals") {
+	if strings.Contains(ansi.Strip(m.View()), gPrompt+" Round the totals") {
 		t.Error("the prompt atop another tab")
 	}
 	if got := headPrompt([]string{"│ x │"}, "  ", 20); len(got) != 1 {

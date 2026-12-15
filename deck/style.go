@@ -37,6 +37,7 @@ const (
 	gComment        = ""
 	gDraftComment   = "" // cod pencil: in my pending review
 	gThinking       = "󰧑" // md brain: an agent at work (see agentTab)
+	gPrompt         = "󰝗" // md format quote open: my latest prompt, atop the Agent tab (see headPrompt)
 	gDiscard        = "󰆇" // md comment remove outline: my pending review discarded (see submit.go)
 	gMain           = ""
 	gUnpushed       = "󰄝"
