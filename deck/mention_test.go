@@ -27,7 +27,7 @@ func TestMentionGitHub(t *testing.T) {
 	view := ansi.Strip(m.viewAsk(120, 40))
 	bob, bobby, zed := strings.Index(view, "@bob "), strings.Index(view, "@bobby"), strings.Index(view, "@zed")
 	if bob < 0 || bobby < bob || zed < bobby || strings.Contains(view, "@me1") || strings.Contains(view, "@devs") ||
-		!strings.Contains(view, "in the thread") || !strings.Contains(view, "tab: mention") {
+		!strings.Contains(view, "in the thread") {
 		t.Fatalf("list:\n%s", view)
 	}
 	press(m, "ctrl+n", "tab")

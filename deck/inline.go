@@ -266,28 +266,9 @@ func (m *model) promptCard(a *ask, width int) []string {
 // promptPop: the skills the inline prompt lists, a card width wide (none
 // listed: nothing), drawn over the transcript right above it
 func (m *model) promptPop(a *ask, width int) []string {
-	shown := a.shown()
-	if len(shown) == 0 {
+	lines := a.skillLines(max(width-4, 1))
+	if len(lines) == 0 {
 		return nil
-	}
-	inner := max(width-4, 1)
-	longest := 0
-	for _, s := range shown {
-		longest = max(longest, w(s.name)+1)
-	}
-	var lines []string
-	from := max(0, a.sel-(skillsShown-1))
-	for i := from; i < min(len(shown), from+skillsShown); i++ {
-		s := shown[i]
-		name := pad("/"+s.name, longest)
-		if i == a.sel {
-			name = accent.Render(name)
-		}
-		line := name + "  " + dim.Render(cut(s.description, max(inner-longest-2, 1)))
-		if i == a.sel { // (shaded, as the list's)
-			line = shade(line, inner, cursorRow)
-		}
-		lines = append(lines, line)
 	}
 	return cardBox(lines, width)
 }

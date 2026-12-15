@@ -93,8 +93,8 @@ func TestPickerStaysPut(t *testing.T) {
 }
 
 // The prompt as high as it opened, its skills told yet or not, listed or
-// not, 6 at most (the one picked among them); opened again where they were
-// told, listed at once
+// not (once / is typed), 6 at most (the one picked among them); opened
+// again where they were told, known at once; no keys told
 func TestPromptStaysPut(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
@@ -114,6 +114,10 @@ func TestPromptStaysPut(t *testing.T) {
 	if len(m.ask.skills) != len(skills) {
 		t.Errorf("opened again: %d skills at once", len(m.ask.skills))
 	}
+	if view := ansi.Strip(m.viewAsk(m.width, m.listHeight())); strings.Contains(view, "/one") || strings.Contains(view, "enter: send") {
+		t.Errorf("listed before /, or its keys told:\n%s", view)
+	}
+	typed(m, "/")
 	view := ansi.Strip(m.viewAsk(m.width, m.listHeight()))
 	if !strings.Contains(view, "/six") || strings.Contains(view, "/seven") {
 		t.Errorf("not 6 skills listed:\n%s", view)
@@ -124,7 +128,7 @@ func TestPromptStaysPut(t *testing.T) {
 	}
 	press(m, "up", "up", "up", "up", "up", "up", "up", "up")
 	h := lipgloss.Height(m.viewAsk(m.width, m.listHeight()))
-	for _, k := range "/tw" {
+	for _, k := range "tw" {
 		press(m, string(k))
 		if got := lipgloss.Height(m.viewAsk(m.width, m.listHeight())); got != h {
 			t.Errorf("typed %q: %d lines, opened %d", m.ask.input.Value(), got, h)

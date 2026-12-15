@@ -41,7 +41,7 @@ func TestEmojiTyped(t *testing.T) {
 	press(m, "c", "ctrl+p") // (a new comment)
 	typed(m, "Nice :thumbs")
 	view := ansi.Strip(m.viewAsk(120, 40))
-	if !strings.Contains(view, ":thumbsup:") || !strings.Contains(view, "👍🏻") || !strings.Contains(view, "tab: write it") {
+	if !strings.Contains(view, ":thumbsup:") || !strings.Contains(view, "👍🏻") {
 		t.Fatalf("list:\n%s", view)
 	}
 	if found := m.ask.emojiPicks(); found[0].name != "thumbsdown" && found[0].name != "thumbsup" {

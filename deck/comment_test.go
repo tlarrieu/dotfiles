@@ -144,11 +144,11 @@ func TestReplyScrolls(t *testing.T) {
 	}}
 	m.ask = &ask{input: promptInput(""), plain: true, replies: []answer{thread}, scroll: -1}
 	view := ansi.Strip(m.viewAsk(120, 30))
-	if n := strings.Count(view, "\n"); n > 30 || !strings.Contains(view, "The end") || !strings.Contains(view, "╭┄") || !strings.Contains(view, "↑ ") {
+	if n := strings.Count(view, "\n"); n > 30 || !strings.Contains(view, "The end") || !strings.Contains(view, "├┄") || !strings.Contains(view, "↑ ") {
 		t.Fatalf("not at its end, in %d lines:\n%s", n, view)
 	}
 	press(m, "ctrl+u")
-	if view := ansi.Strip(m.viewAsk(120, 30)); strings.Contains(view, "The end") || !strings.Contains(view, "╰┄") || !strings.Contains(view, "↓ ") {
+	if view := ansi.Strip(m.viewAsk(120, 30)); strings.Contains(view, "The end") || !strings.Contains(view, "├┄") || !strings.Contains(view, "↓ ") {
 		t.Fatalf("ctrl+u, not scrolled up:\n%s", view)
 	}
 }

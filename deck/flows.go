@@ -554,7 +554,7 @@ type askMsg struct {
 // matching a single /word as it's typed, none once it's a prompt
 func (a *ask) shown() []skill {
 	v := a.input.Value()
-	if v == "" && a.pane || a.bash { // (inline: once / is typed, over the transcript; a shell command: none)
+	if v == "" || a.bash { // (once / is typed; a shell command: none)
 		return nil
 	}
 	if v != "" && (!strings.HasPrefix(v, "/") || strings.ContainsAny(v, " \t\n")) {
@@ -789,56 +789,53 @@ const skillsShown = 6
 
 func (m *model) viewAsk(width, height int) string {
 	a := m.ask
-	inner := min(width-8, 96)
-	a.input.SetWidth(inner)
+	inner := min(width-8, 96) // (its cards' width: the input's, 4 less, see cardBox)
+	a.input.SetWidth(max(inner-4, 1))
 	a.fit()
 	reply := len(a.replies) > 0
 	found := a.mentions()
-	var listed []string // the people to mention, else the emojis, the one picked
-	picking := ""
-	if len(found) > 0 {
-		listed, picking = a.mentionLines(found, inner), "tab: mention  ↓/↑: move  esc: close the list"
-	} else if picks := a.emojiPicks(); len(picks) > 0 {
-		listed, picking = a.emojiLines(picks, inner), "tab: write it  ↓/↑: move  esc: close the list"
+	// No keys told (? tells them). Its input in a card, as the Agent
+	// tab's inline prompt (see promptCard); what's listed in one too:
+	// the people to mention, else the emojis, else the skills (once /
+	// is typed), the one picked
+	var listed []string
+	switch picks := a.emojiPicks(); {
+	case len(found) > 0:
+		listed = a.mentionLines(found, inner-4)[1:]
+	case len(picks) > 0:
+		listed = a.emojiLines(picks, inner-4)[1:]
+	default:
+		listed = a.skillLines(inner - 4)
 	}
-	// Its keys, wrapped, as many rows as the longest takes (theirs kept as
-	// the mention list's come and go)
-	keys := "enter: send  shift+enter: new line  ctrl+v: paste (an image too)  ↓/↑: pick a skill  tab: its arguments  esc: cancel"
-	if a.plain { // (text alone: see openText)
-		keys = "enter: send  shift+enter: new line  ctrl+v: paste  esc: cancel"
+	if len(listed) > 0 {
+		listed = cardBox(listed, inner)
 	}
-	if reply {
-		keys = "enter: send  shift+enter: new line  ctrl+n/p: older, newer  ctrl+d/u: scroll  esc: cancel"
-	}
-	if a.people != nil {
-		keys = strings.Replace(keys, "  esc: cancel", "  @: mention  :: emoji  esc: cancel", 1)
-	}
-	keyRows := len(wrap(keys, inner+2, dim))
-	if picking != "" {
-		keys = picking
-	}
-	keyLines := wrap(keys, inner+2, dim)
-	for len(keyLines) < keyRows {
-		keyLines = append(keyLines, "")
-	}
-	// A reply's: what it answers, as much of it as fits (the input as far
-	// down as it takes), the people to mention over the input, in the
-	// card's room (the input where it was); room for them kept from what
-	// the card leaves. Else: the room its lists take at most kept under
-	// the input (they come and go as it's typed in, its skills told after
-	// it opened: it stays put, centered)
-	fixed := 2 + 1 + 1 + a.input.Height() + 1 + keyRows // padding, heading, a blank, the input, a blank, the keys
+	// A reply's: what it answers, as much of it as fits, the input's card
+	// right under it (as the Agent tab's transcript and its inline
+	// prompt), the people to mention drawn over its last lines (it as tall
+	// as they take at least, blank over it: the input put). Else: the room
+	// its lists take at most kept under the input (they come and go as
+	// it's typed in, its skills told after it opened: it stays put,
+	// centered)
+	fixed := 2 + 2 + a.input.Height() + 2 // padding, its heading's box, the input's under it (joined)
 	var above []string
 	room := 0
-	if reply {
-		above = m.replyCard(inner, height-fixed-len(listed))
-		room = max(len(listed), min(1+mentionsShown, height-fixed-len(above)))
+	if reply { // (its card's borders the rules between its heading, it, the input: see below)
+		above = m.replyCard(inner, height-fixed)
+		if len(above) > 0 && above[len(above)-1] == "" {
+			above = above[:len(above)-1]
+		}
+		for i, l := range above {
+			if i == 0 || i == len(above)-1 {
+				above[i] = joinedEdge(l)
+			}
+		}
 	} else {
 		if !a.plain {
-			room = 1 + skillsShown
+			room = 2 + skillsShown
 		}
 		if a.people != nil {
-			room = max(room, 1+mentionsShown)
+			room = max(room, 2+mentionsShown)
 		}
 	}
 	// The cursor on the placeholder's first letter: muted as the rest of it
@@ -850,44 +847,76 @@ func (m *model) viewAsk(width, height int) string {
 	if n := len(a.replies); n > 1 && a.reply >= 0 {
 		heading += dim.Render(fmt.Sprintf(" · %d/%d", a.reply+1, n))
 	}
-	lines := append(append([]string{cut(heading, inner)}, ""), above...)
+	// One box: its heading atop, a reply's card (what it answers) under
+	// it, the input last, a rule between each (as a pane's head over its
+	// card); the people to mention drawn over what's right above the
+	// input (that as tall as they take at least, blank over the box: the
+	// input put)
+	head := cardBox([]string{cut(heading, max(inner-4, 1))}, inner)[:2]
+	rule := cardLine.Render("├" + strings.Repeat("─", max(inner-2, 1)) + "┤")
+	input := cardBox(strings.Split(a.input.View(), "\n"), inner)[1:]
+	if len(above) == 0 {
+		above = []string{rule}
+	}
+	box := append(head, above...)
+	var lines []string
 	if reply {
-		for k := len(listed); k < room; k++ {
-			lines = append(lines, "")
+		if a.people != nil {
+			for len(box) < min(2+mentionsShown, height-fixed) {
+				box = append([]string{""}, box...)
+			}
 		}
-		if len(listed) > 0 { // (its blank line under it, not over: the card's there)
-			lines = append(append(lines, listed[1:]...), "")
-		}
-		lines = append(lines, a.input.View())
+		lines = append(overPop(box, listed, len(box)), input...)
 	} else {
-		lines = append(lines, a.input.View())
+		lines = append(box, input...)
 		under := len(lines)
 		lines = append(lines, listed...)
-		if shown := a.shown(); len(shown) > 0 {
-			lines = append(lines, "")
-			longest := 0
-			for _, s := range shown {
-				longest = max(longest, w(s.name)+1)
-			}
-			from := max(0, a.sel-(skillsShown-1))
-			for i := from; i < min(len(shown), from+skillsShown); i++ {
-				s := shown[i]
-				name := pad("/"+s.name, longest) // (no mark before it: its row shaded tells the cursor)
-				if i == a.sel {
-					name = accent.Render(name)
-				}
-				line := name + "  " + dim.Render(cut(s.description, inner-longest-2))
-				if i == a.sel { // (shaded, as the list's)
-					line = shade(line, inner, cursorRow)
-				}
-				lines = append(lines, line)
-			}
-		}
 		for len(lines) < under+room {
 			lines = append(lines, "")
 		}
 	}
-	lines = append(append(lines, ""), keyLines...)
 	// No frame around it: the room it takes, padded
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
+}
+
+// joinedEdge: a card's top or bottom border (dashed too, see torn) as a
+// rule joining it to the cards over and under it: ├, ┤ its ends
+func joinedEdge(l string) string {
+	for _, c := range []string{"╭", "╰"} {
+		l = strings.Replace(l, c, "├", 1)
+	}
+	for _, c := range []string{"╮", "╯"} {
+		if i := strings.LastIndex(l, c); i >= 0 {
+			l = l[:i] + "┤" + l[i+len(c):]
+		}
+	}
+	return l
+}
+
+// skillLines: the skills listed (once / is typed, see shown), skillsShown
+// at most, the one picked among them, width wide; none: nothing
+func (a *ask) skillLines(width int) []string {
+	shown := a.shown()
+	if len(shown) == 0 {
+		return nil
+	}
+	longest := 0
+	for _, s := range shown {
+		longest = max(longest, w(s.name)+1)
+	}
+	var lines []string
+	from := max(0, a.sel-(skillsShown-1))
+	for i := from; i < min(len(shown), from+skillsShown); i++ {
+		s := shown[i]
+		name := pad("/"+s.name, longest) // (no mark before it: its row shaded tells the cursor)
+		if i == a.sel {
+			name = accent.Render(name)
+		}
+		line := name + "  " + dim.Render(cut(s.description, max(width-longest-2, 1)))
+		if i == a.sel { // (shaded, as the list's)
+			line = shade(line, width, cursorRow)
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
