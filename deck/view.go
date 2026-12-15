@@ -814,7 +814,7 @@ type colsKept struct {
 func (m *model) measure() columns {
 	var c columns
 	for _, r := range m.visible {
-		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r), m.unseen(r), m.drafted(r))))
+		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r), m.unseen(r), m.drafted(r), 0)))
 		switch {
 		case r.Number != 0 || r.Issue != nil || r.Ticket != nil:
 			c.lead = max(c.lead, statusW)
@@ -835,8 +835,9 @@ const statusW = 5
 
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
 // over two cells, each in its own style
-func indicators(r *board.Row, fade bool, e egg, unseen, drafted bool) string {
+func indicators(r *board.Row, fade bool, e egg, unseen, drafted bool, g glow) string {
 	paint := func(s lipgloss.Style, t string) string {
+		s = glowed(s, g)
 		if fade {
 			s = s.Faint(true)
 		}
@@ -941,13 +942,16 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted bool) string {
 }
 
 func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
-	// The selection shows by its mark alone (see gutter). One blinking: faded
-	// every other second (by the clock, see clockMsg). In the focus view
+	// The selection shows by its mark alone (see gutter). One blinking: all
+	// of it but its mark glowing, each part in its own color (see glowed);
+	// without the theme's colors, faded every other second (by the clock, see clockMsg). In the focus view
 	// (by level, not stage), someone else's work (to review) faded too, mine
 	// lit: told apart
-	fade := r.Faded || r.Blink && m.now.Unix()%2 == 1 || m.mode == nextMode && sectionOf(r.Group) == board.Review ||
+	fade := r.Faded || r.Blink && !shippedGlows() && m.now.Unix()%2 == 1 || m.mode == nextMode && sectionOf(r.Group) == board.Review ||
 		m.held != nil && m.held.stray && m.underHeld(r) // (held where it no longer belongs, the rows under it too: see keepHeld)
+	g := m.shippedGlow(r)
 	paint := func(s lipgloss.Style, t string) string {
+		s = glowed(s, g)
 		if fade {
 			s = s.Faint(true)
 		}
@@ -1014,7 +1018,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if m.mode == nextMode { // how long it has waited, at its level
 		since = board.Span(m.now.Sub(m.levelAt(r)), false, false)
 	}
-	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r)), c.ind) + " " + padLeft(paint(dim, since), c.time)
+	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), g), c.ind) + " " + padLeft(paint(dim, since), c.time)
 	titleW := max(width-w(left)-w(right)-1, 8)
 	// In its agent's color, as its face (an idle one's, dimmed: no color);
 	// red, as its egg, for one not started

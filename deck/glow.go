@@ -1,8 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"time"
+
+	"deck/board"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -11,7 +15,10 @@ import (
 // The Thinking… label (see agentTab): its blue eased in and out, from
 // dimmed to lit and back, as long as its agent's at work: between the
 // theme's blue blended into its background (see glowFrom) and the blue
-// itself. Without a theme (or one from before its blue): dimmed, still
+// itself. Without a theme (or one from before its blue): dimmed, still.
+// A ticket to mark done (Blink, see board.Ticket.Ready): its whole row
+// alike, each part in its own color (see glowed); without it, its row
+// blinking instead (see row)
 
 const (
 	glowPeriod = 2 * time.Second // dimmed, lit, dimmed again
@@ -22,12 +29,16 @@ const (
 
 type glowMsg time.Time
 
-// glowing: whether the Agent tab shows an agent at work, its last card
+// glowing: whether a row to mark done is shown, its glow known (see
+// shippedGlows), or the Agent tab shows an agent at work, its last card
 // drawn (its transcript read, a turn in it) or a prompt sent's, the
 // theme's blue known
 func (m *model) glowing() bool {
+	if shippedGlows() && slices.ContainsFunc(m.visible, func(r *board.Row) bool { return r.Blink }) {
+		return true
+	}
 	r := m.selected()
-	if glowTo == "" || !m.detailShown() || m.shownTab() != tabAgent || r == nil || r.Session == "" || r.Agent != "running" {
+	if glowTo == "" || glowFrom == "" || !m.detailShown() || m.shownTab() != tabAgent || r == nil || r.Session == "" || r.Agent != "running" {
 		return false
 	}
 	log := m.logs[r.Session]
@@ -46,14 +57,62 @@ func (m *model) glowTick() tea.Cmd {
 // thinkingStyle: the label's, now: eased (a cosine) between dimmed and
 // lit; no theme's blue: dimmed
 func (m *model) thinkingStyle() lipgloss.Style {
-	if glowTo == "" {
+	if glowTo == "" || glowFrom == "" {
 		return blue.Faint(true)
 	}
-	at := m.glowAt
-	if at.IsZero() {
-		at = m.now
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(blend(glowTo, glowFrom, glowAt(m.glowNow()))))
+}
+
+// shippedGlows: whether a ticket to mark done glows (the theme's
+// background and foreground known), else blinks
+func shippedGlows() bool { return glowFrom != "" && glowTones[""] != "" }
+
+// glow: how lit a row glowing is (see glowAt), 0 for one not glowing
+type glow float64
+
+// shippedGlow: a row's glow, now: a row to mark done's eased as the
+// Thinking… label; none for any other row, or without the theme's colors
+// (blinking instead)
+func (m *model) shippedGlow(r *board.Row) glow {
+	if !r.Blink || !shippedGlows() {
+		return 0
 	}
-	return lipgloss.NewStyle().Foreground(lipgloss.Color(blend(glowTo, glowFrom, glowAt(at))))
+	return glow(glowAt(m.glowNow()))
+}
+
+// glowFaint: how much of its color something faint keeps, glowing
+const glowFaint = 0.5
+
+// glowed: s glowing at g: its own color (the theme's, for a terminal's;
+// the foreground, for none; glowFaint of it, faint) blended into the
+// background by g, its faintness gone; s itself, not glowing or its
+// color unknown
+func glowed(s lipgloss.Style, g glow) lipgloss.Style {
+	if g == 0 {
+		return s
+	}
+	c := ""
+	switch fg := s.GetForeground().(type) {
+	case lipgloss.Color:
+		c = cmp.Or(glowTones[string(fg)], string(fg))
+	case lipgloss.NoColor:
+		c = glowTones[""]
+	}
+	if s.GetFaint() {
+		c = blend(c, glowFrom, glowFaint)
+	}
+	if c = blend(c, glowFrom, float64(g)); c == "" {
+		return s
+	}
+	return s.UnsetFaint().Foreground(lipgloss.Color(c))
+}
+
+// glowNow: the glow's time: its last frame's, else the clock's
+func (m *model) glowNow() time.Time {
+	if m.glowAt.IsZero() {
+		return m.now
+	}
+	return m.glowAt
 }
 
 // glowAt: how much of the blue the label has at t: glowLow, eased up to

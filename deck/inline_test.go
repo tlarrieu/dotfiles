@@ -629,3 +629,56 @@ func TestAgentBoxAlways(t *testing.T) {
 		t.Errorf("its agent gone, not said:\n%s", v)
 	}
 }
+
+// A ticket to mark done (Blink): its whole row glowing as Thinking…
+// (eased between the background and each part's own color, the theme's):
+// its merged glyph in magenta, its title in the foreground, its author
+// (faint) at half of it, none faded, frames due; without the theme's
+// colors, its row blinking (faded every other second), its glyph
+// magenta, no frame due
+func TestShippedGlows(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	i := slices.IndexFunc(m.visible, func(r *board.Row) bool { return r.Ticket != nil && r.Session == "" && !r.Faded })
+	if i < 0 {
+		t.Fatal("no ticket shown")
+	}
+	r := m.visible[i]
+	r.Blink, r.Ticket.PRs, r.Agent = true, map[string]string{"o/api#1": "MERGED"}, ""
+	m.cols = colsKept{} // (its glyph's room: measured again)
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer lipgloss.SetColorProfile(termenv.Ascii)
+	from, to, tones := glowFrom, glowTo, glowTones
+	defer func() { glowFrom, glowTo, glowTones = from, to, tones }()
+	const fg, mag = "#ffffff", "#c864b4"
+	glowFrom, glowTo, glowTones = "#000000", "", map[string]string{"": fg, "5": mag}
+	start := time.UnixMilli(0)
+	for _, at := range []time.Duration{0, glowPeriod * 7 / 10} {
+		m.glowAt = start.Add(at)
+		lit := glowAt(m.glowAt)
+		for _, sec := range []int64{0, 1} { // (lit, either second)
+			m.now = time.Unix(sec, 0)
+			v := m.View()
+			for _, c := range []struct{ part, color string }{
+				{gMerged + " ", blend(mag, glowFrom, lit)},
+				{r.Title[:8], blend(fg, glowFrom, lit)},
+				{"(" + r.Author + ")", blend(blend(fg, glowFrom, glowFaint), glowFrom, lit)},
+			} {
+				glow := lipgloss.NewStyle().Foreground(lipgloss.Color(c.color))
+				if !strings.Contains(v, strings.TrimSuffix(glow.Render(c.part), "\x1b[0m")) {
+					t.Errorf("at %v, second %d: %q not %s", at, sec, c.part, c.color)
+				}
+			}
+		}
+	}
+	m.glowAt = time.Time{}
+	if !m.glowing() || m.glowTick() == nil {
+		t.Error("no frame due")
+	}
+	m.glowArmed = false
+	glowTones = nil
+	m.now = time.Unix(1, 0)
+	if v := m.View(); !strings.Contains(v, magenta.Faint(true).Render(gMerged+" ")) || m.glowing() {
+		t.Error("no theme's colors: not blinking, or glowing still")
+	}
+}
