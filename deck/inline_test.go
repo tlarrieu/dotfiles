@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -87,7 +88,7 @@ func TestPromptDraft(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(m.draftsDir, "1")); !strings.Contains(string(data), "half a thought") {
 		t.Errorf("not on disk: %q", data)
 	}
-	if v := ansi.Strip(m.View()); !regexp.MustCompile("❯ half a thought +"+gDraftComment+" draft").MatchString(v) || !strings.Contains(v, "i edit the draft") {
+	if v := ansi.Strip(m.View()); !regexp.MustCompile(`│ ❯ half a thought +│`).MatchString(v) || !strings.Contains(v, "i edit the draft") { // (in its box, see agentBox)
 		t.Errorf("no draft in its Agent tab:\n%s", v)
 	}
 	press(m, "i")
@@ -487,5 +488,117 @@ func TestAgentFootPinned(t *testing.T) {
 	below, pinned := strings.Index(v, "↓ "), strings.Index(v, "❯ commit this")
 	if below < 0 || below > pinned {
 		t.Errorf("not scrolled, or the foot not under it (%d, %d):\n%s", below, pinned, v)
+	}
+}
+
+// i scrolled up in the Agent tab: the inline prompt opens there, its
+// transcript where it was (what I read in sight); from another tab: the
+// Agent tab, at its end
+func TestInlineKeepsScroll(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 18})
+	pick(t, m, "api")
+	showTab(m, tabAgent)
+	m.detailUp()
+	m.detailUp()
+	press(m, "i")
+	if m.ask == nil || !m.ask.pane || m.scroll != 2 {
+		t.Fatalf("scroll %d, prompt %+v", m.scroll, m.ask)
+	}
+	press(m, "esc")
+	showTab(m, tabDiff)
+	press(m, "i")
+	if m.shownTab() != tabAgent || m.scroll != 0 {
+		t.Errorf("from another tab: tab %d, scroll %d", m.shownTab(), m.scroll)
+	}
+}
+
+// i: nothing moves, scrolled up or at its end, the box drawn over the
+// bottom (hiding what's there), nor as it grows; pgdown past the end, as
+// far as it hides, shows what it hides
+func TestInlineMovesNothing(t *testing.T) {
+	for _, up := range []int{0, 3} {
+		m, _ := demoModel(t)
+		m.Update(tea.WindowSizeMsg{Width: 160, Height: 22})
+		pick(t, m, "api")
+		showTab(m, tabAgent)
+		for range up {
+			m.detailUp()
+		}
+		before := strings.Split(ansi.Strip(m.View()), "\n")
+		press(m, "i")
+		same := func(when string) {
+			after := strings.Split(ansi.Strip(m.View()), "\n")
+			box := slices.IndexFunc(after, func(l string) bool { return strings.Contains(l, "❯ a prompt") || strings.Contains(l, "❯ one") })
+			if box < 2 || len(after) != len(before) {
+				t.Fatalf("scrolled %d, %s: no box, or %d lines (%d before):\n%s", up, when, len(after), len(before), strings.Join(after, "\n"))
+			}
+			for i := 0; i < box-1; i++ { // (its top border, then it)
+				if after[i] != before[i] {
+					t.Fatalf("scrolled %d, %s: line %d moved:\n%q\nwas\n%q", up, when, i, after[i], before[i])
+				}
+			}
+		}
+		same("opened")
+		typed(m, "one")
+		m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true}) // (a line break)
+		typed(m, "two")
+		if m.ask.input.Value() != "one\ntwo" {
+			t.Fatalf("not two lines: %q", m.ask.input.Value())
+		}
+		same("grown")
+		if up == 0 {
+			if m.pastEnd == 0 {
+				t.Fatal("hiding nothing at its end")
+			}
+			for range m.pastEnd {
+				press(m, "pgdown")
+			}
+			if m.scroll != -m.pastEnd {
+				t.Errorf("pgdown: scroll %d, past %d", m.scroll, m.pastEnd)
+			}
+		}
+	}
+}
+
+// The Agent tab's input box, always: empty, what i does; its draft in
+// full (its lines all), muted; a request pending, the request in its
+// place; its agent gone, why nothing goes. i on it, a draft of two
+// lines: nothing moves
+func TestAgentBoxAlways(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 22})
+	pick(t, m, "api")
+	r := m.selected()
+	showTab(m, tabAgent)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ i: write to the agent") {
+		t.Fatalf("no box:\n%s", v)
+	}
+	m.drafts[r.Session] = promptDraft{Text: "first line\nsecond line"}
+	before := strings.Split(ansi.Strip(m.View()), "\n")
+	v := strings.Join(before, "\n")
+	if !strings.Contains(v, "❯ first line") || !strings.Contains(v, "  second line") {
+		t.Fatalf("its draft not in full:\n%s", v)
+	}
+	press(m, "i")
+	after := strings.Split(ansi.Strip(m.View()), "\n")
+	box := slices.IndexFunc(after, func(l string) bool { return strings.Contains(l, "❯ first line") })
+	if m.ask == nil || box < 2 || len(after) != len(before) {
+		t.Fatalf("i: not in its box:\n%s", strings.Join(after, "\n"))
+	}
+	for i := 0; i < box-1; i++ {
+		if after[i] != before[i] {
+			t.Fatalf("i: line %d moved:\n%q\nwas\n%q", i, after[i], before[i])
+		}
+	}
+	press(m, "esc")
+	m.requests[r.Session] = &agentRequest{Tool: "ExitPlanMode", Input: []byte(`{"plan":"Do it"}`)}
+	if v := ansi.Strip(m.View()); strings.Contains(v, "❯ first line") || !strings.Contains(v, "Its plan") {
+		t.Errorf("a request: the box in its place still:\n%s", v)
+	}
+	delete(m.requests, r.Session)
+	r.Agent = ""
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "its agent's gone") {
+		t.Errorf("its agent gone, not said:\n%s", v)
 	}
 }

@@ -58,7 +58,10 @@ type ask struct {
 	live  func(pieces []piece) tea.Cmd
 	plain bool // text alone (see openText)
 	bash  bool // inline, a shell command (see bashKey): ! typed first, as Claude Code's
-	empty bool // Enter sending it empty too (else: nothing done)
+	// Inline: the rows its box took, unfocused, as it opened (see
+	// agentBox): kept, what it grows by drawn over (see paneBody)
+	reserved int
+	empty    bool // Enter sending it empty too (else: nothing done)
 	// A reply's: what it may answer (the latest first), the one it does,
 	// shown in full above the input (see openReply); scrolled by (its
 	// first line shown, -1: as it opens, see replyCard), room its lines'

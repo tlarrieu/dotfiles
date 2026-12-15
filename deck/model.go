@@ -175,6 +175,13 @@ type model struct {
 	// The first prompts of agents on their way, by row key, as deck sent
 	// them (agent-pr's own: its mark's, see spawnPrompt)
 	spawnPrompts map[string]string
+	// How far past its end the Agent tab scrolls: as much as its inline
+	// prompt hides, open (see paneBody)
+	pastEnd int
+	// The rows the Agent tab's input box took, last drawn unfocused (see
+	// agentBox): kept as it's focused (see openInline)
+	boxRows int
+	boxRow  string // (whose: the row's key)
 
 	// When deck wrote the settings last (see pinSpaces): the change seen
 	// then its own, nothing to refresh
@@ -661,8 +668,8 @@ func (m *model) fromEnd() bool {
 // detailDown, detailUp: the details scrolled a line (see fromEnd: there,
 // scroll counts up from the end)
 func (m *model) detailDown() {
-	if m.fromEnd() {
-		m.scroll = max(m.scroll-1, 0)
+	if m.fromEnd() { // (past its end, as far as the inline prompt hides: see paneBody)
+		m.scroll = max(m.scroll-1, -m.pastEnd)
 	} else {
 		m.scroll++
 	}

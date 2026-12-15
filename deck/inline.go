@@ -86,8 +86,16 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 	if !m.detailShown() {
 		m.detailFull, a.back = true, true
 	}
-	m.setTab(tabAgent) // (its end: scrolled from it)
-	m.note = ""        // (its keys in the bottom bar, no note over them)
+	// Its box's rows, as drawn unfocused: kept, what it grows by drawn
+	// over (see paneBody); not shown (another tab, row): as tall as it is
+	a.reserved = -1
+	if m.shownTab() == tabAgent && m.boxRow == r.Key {
+		a.reserved = m.boxRows
+	}
+	if m.shownTab() != tabAgent { // (on it already: its scroll kept, what I read in sight)
+		m.setTab(tabAgent)
+	}
+	m.note = "" // (its keys in the bottom bar, no note over them)
 	a.live = func(pieces []piece) tea.Cmd {
 		draft := promptDraft{a.input.Value(), a.images}
 		m.sends++
@@ -248,6 +256,41 @@ func (m *model) inlineOn(r *board.Row) *ask {
 	return nil
 }
 
+// agentBox: r's Agent tab's input box, unfocused (i focuses it, see
+// openInline): its draft in full, muted, else what i does; its agent
+// gone, why nothing goes. None: no session, or a request pending (its
+// card in its place, see agentFoot)
+func (m *model) agentBox(r *board.Row, width int) []string {
+	if r == nil || r.Session == "" || m.eggFor(r) == eggFailed || m.requests[r.Session] != nil {
+		return nil
+	}
+	inner := max(width-4, 1)
+	faint := dim.Faint(true)
+	if r.Agent == "" {
+		return cardBox([]string{faint.Render("❯ ") + dim.Render("its agent's gone: nothing to send it")}, width)
+	}
+	d, ok := m.drafts[r.Session]
+	text := strings.TrimRight(d.Text, " \n")
+	if !ok || strings.TrimSpace(text) == "" {
+		return cardBox([]string{faint.Render("❯ ") + dim.Render("i: write to the agent")}, width)
+	}
+	glyph, edge := "❯ ", cardLine
+	if cmd, bash := strings.CutPrefix(text, "!"); bash { // (a shell command's: as its mode shows it, see setBash)
+		glyph, edge, text = "! ", accent.Faint(true), strings.TrimLeft(cmd, " ")
+	}
+	var lines []string
+	for i, l := range strings.Split(text, "\n") {
+		for j, part := range wrap(l, max(inner-2, 1), faint) {
+			lead := "  "
+			if i == 0 && j == 0 {
+				lead = glyph
+			}
+			lines = append(lines, faint.Render(lead)+strings.TrimRight(part, " "))
+		}
+	}
+	return cardBoxIn(lines, width, edge)
+}
+
 // promptCard: the inline prompt's card, width wide: its input, as tall
 // as what it holds (see fit)
 func (m *model) promptCard(a *ask, width int) []string {
@@ -301,11 +344,11 @@ func (m *model) sending(session string) int {
 }
 
 // promptTail: under session's transcript, the prompts sent it pending
-// (faint, as a turn to come: sending, queued), then its draft (but while
-// it's being written), each a card. working: its agent at work on the
+// (faint, as a turn to come: sending, queued), each a card (its draft:
+// in its box, see agentBox). working: its agent at work on the
 // one sending (see sending): its border glowing, Thinking… on its bottom
 // left, as agentTab's last card's
-func (m *model) promptTail(session string, writing, working bool, width int) []string {
+func (m *model) promptTail(session string, working bool, width int) []string {
 	var out []string
 	inner := max(width-4, 1)
 	faint := dim.Faint(true)
@@ -333,21 +376,6 @@ func (m *model) promptTail(session string, writing, working bool, width int) []s
 		}
 		card[0] = cardLabel(state, width, edge)
 		out = append(out, card...)
-	}
-	if d, ok := m.drafts[session]; ok && !writing {
-		first, _, _ := strings.Cut(strings.TrimSpace(d.Text), "\n")
-		// Said a draft at its line's end (no line of its own); i, editing
-		// it: in the bottom bar
-		tag := dim.Render(gDraftComment + " draft")
-		if !strings.HasPrefix(first, "!") { // (a shell command's: its ! enough)
-			first = "❯ " + first
-		}
-		text := faint.Render(cut(first, max(inner-w(tag)-3, 1)))
-		// Its border dotted: not sent, a draft
-		line := text + strings.Repeat(" ", max(inner-1-w(text)-w(tag), 1)) + tag
-		edge := strings.Repeat("┄", max(width-2, 1))
-		out = append(out, cardLine.Render("╭"+edge+"╮"), cardLine.Render("┆")+pad(" "+line, max(width-2, 1))+cardLine.Render("┆"),
-			cardLine.Render("╰"+edge+"╯"))
 	}
 	return out
 }
