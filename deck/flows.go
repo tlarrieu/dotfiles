@@ -57,6 +57,7 @@ type ask struct {
 	// pieces)
 	live  func(pieces []piece) tea.Cmd
 	plain bool // text alone (see openText)
+	bash  bool // inline, a shell command (see bashKey): ! typed first, as Claude Code's
 	empty bool // Enter sending it empty too (else: nothing done)
 	// A reply's: what it may answer (the latest first), the one it does,
 	// shown in full above the input (see openReply); scrolled by (its
@@ -467,8 +468,11 @@ func (m *model) sendPieces(session string, pieces []piece) error {
 	}
 	for _, p := range pieces {
 		fn := "agent_paste"
-		if p.image {
+		switch {
+		case p.image:
 			fn = "agent_paste_image"
+		case p.typed:
+			fn = "agent_type"
 		}
 		if _, err := m.sh(fn, session, p.text); err != nil {
 			return err
@@ -550,7 +554,7 @@ type askMsg struct {
 // matching a single /word as it's typed, none once it's a prompt
 func (a *ask) shown() []skill {
 	v := a.input.Value()
-	if v == "" && a.pane { // (inline: once / is typed, over the transcript)
+	if v == "" && a.pane || a.bash { // (inline: once / is typed, over the transcript; a shell command: none)
 		return nil
 	}
 	if v != "" && (!strings.HasPrefix(v, "/") || strings.ContainsAny(v, " \t\n")) {
@@ -570,6 +574,9 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	a := m.ask
 	shown := a.shown()
 	if a.mentionKey(msg) || a.emojiKey(msg) { // (the people to mention listed: see mention.go; the emojis, emoji.go)
+		return nil
+	}
+	if a.bashKey(msg) { // (! first: a shell command, see inline.go)
 		return nil
 	}
 	if len(a.replies) > 0 { // a reply's: ctrl+n, ctrl+p another answer (newer than the latest: a new comment); ctrl+d, ctrl+u scroll it
@@ -652,11 +659,15 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		if a.back {
 			m.detailFull = false
 		}
-		if a.pane { // (what it shows pending: what's sent, a skill picked too)
-			a.input.SetValue(text)
+		if a.pane { // (what it shows pending: what's sent, a skill picked too, a shell command after its !)
+			a.input.SetValue(a.marked(text))
 		}
 		if a.live != nil {
-			return a.live(a.pieces(text))
+			pieces := a.pieces(text)
+			if a.bash { // (its ! typed, as a key: see sendPieces)
+				pieces = append([]piece{{text: "!", typed: true}}, pieces...)
+			}
+			return a.live(pieces)
 		}
 		return a.submit(a.inline(text))
 	}

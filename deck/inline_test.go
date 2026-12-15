@@ -265,6 +265,51 @@ func TestWorkingGlows(t *testing.T) {
 	}
 }
 
+// ! first in the inline prompt: a shell command (its glyph !, no
+// skills), backspace in it empty: a prompt again. Sent: its ! typed as a
+// key, the command pasted; pending as "! …", read back as the transcript
+// tells it; closed, kept as a draft, its mode back once reopened
+func TestInlineBash(t *testing.T) {
+	m, s := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	pick(t, m, "api")
+	press(m, "i")
+	typed(m, "!")
+	if !m.ask.bash || m.ask.input.Value() != "" || !strings.Contains(ansi.Strip(m.View()), "! a shell command") {
+		t.Fatalf("not a shell command: %+v\n%s", m.ask, ansi.Strip(m.View()))
+	}
+	press(m, "backspace")
+	if m.ask.bash || !strings.Contains(ansi.Strip(m.View()), "❯ a prompt, or /skill") {
+		t.Fatal("backspace: still a shell command")
+	}
+	typed(m, "!")
+	typed(m, "/usr/bin/true")
+	if len(m.ask.shown()) != 0 {
+		t.Error("skills listed")
+	}
+	press(m, "esc")
+	if d := m.drafts["1"]; d.Text != "! /usr/bin/true" {
+		t.Fatalf("draft: %q", d.Text)
+	}
+	press(m, "i")
+	if !m.ask.bash || m.ask.input.Value() != "/usr/bin/true" {
+		t.Fatalf("reopened: bash %v, %q", m.ask.bash, m.ask.input.Value())
+	}
+	m.ask.input.SetValue("git status")
+	press(m, "enter")
+	called := strings.Join(s.called, "\n")
+	if !strings.Contains(called, "agent_type 1 !\nagent_send 1 git status") {
+		t.Fatalf("called %q", s.called)
+	}
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "! git status") || strings.Contains(v, "❯ ! git status") {
+		t.Errorf("not pending as a shell command:\n%s", v)
+	}
+	m.promptsRead("1", []readPrompt{{text: "! git status"}}) // (as transcript.prompt reads it)
+	if v := ansi.Strip(m.View()); strings.Contains(v, "sending") {
+		t.Errorf("pending still, read:\n%s", v)
+	}
+}
+
 // Its agent at work on a prompt sent, not in its transcript yet:
 // Thinking… on that prompt's card (its bottom), not on its last turn's;
 // queued ones under it as they were

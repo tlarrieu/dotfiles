@@ -421,6 +421,17 @@ agent_paste() {
   printf '%s' "$2" | kitty @ --to "$socket" send-text --match "id:$id" --bracketed-paste=enable --stdin 2>/dev/null
 }
 
+# Types <text> in agent <session>'s terminal, as keys, not pasted (a
+# shell command's !, its harness's mode on: a paste wouldn't). Fails as
+# agent_paste
+# Usage: agent_type <session> <text>
+agent_type() {
+  local socket id
+  read -r socket id < <(agent_terminal "$1") || return 1
+  printf '%s' "$2" | kitty @ --to "$socket" send-text --match "id:$id" --stdin 2>/dev/null || return 1
+  sleep 0.2
+}
+
 # Gives agent <session> the image <file> (png, jpg, webp, gif), as pasting
 # one in it does: the image put in the clipboard, then ctrl+v sent to its
 # terminal (see agent_terminal), its harness reading the clipboard (a path

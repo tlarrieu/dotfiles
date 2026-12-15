@@ -77,6 +77,10 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 	if d, ok := m.drafts[session]; ok {
 		a.input.SetValue(d.Text)
 		a.images = append([]string(nil), d.Images...)
+		if cmd, ok := strings.CutPrefix(d.Text, "!"); ok { // (a shell command's: its mode back)
+			a.setBash(true)
+			a.input.SetValue(strings.TrimLeft(cmd, " "))
+		}
 	}
 	if !m.detailShown() {
 		m.detailFull, a.back = true, true
@@ -109,7 +113,58 @@ func (m *model) closeInline() {
 		m.dropDraft(a.session)
 		return
 	}
-	m.keepDraft(a.session, promptDraft{a.input.Value(), a.images})
+	m.keepDraft(a.session, promptDraft{a.marked(a.input.Value()), a.images})
+}
+
+// Shell commands (as Claude Code's !): ! typed first in the inline
+// prompt, its mode on, the ! not in the input (its prompt's glyph, its
+// card magenta); backspace in it empty: off. Sent, its ! typed in the
+// agent's terminal (as a key: its mode on there), then the command
+// pasted; pending, a draft: "! " before it
+
+// bashKey: msg taken as ! typed first, or backspace in a shell command
+// empty: its mode on, off (whether it was)
+func (a *ask) bashKey(msg tea.KeyMsg) bool {
+	if !a.pane || a.input.Value() != "" {
+		return false
+	}
+	switch {
+	case !a.bash && msg.Type == tea.KeyRunes && string(msg.Runes) == "!":
+		a.setBash(true)
+	case a.bash && msg.Type == tea.KeyBackspace:
+		a.setBash(false)
+	default:
+		return false
+	}
+	return true
+}
+
+// setBash: the inline prompt a shell command (its glyph !, magenta), or
+// a prompt again (❯)
+func (a *ask) setBash(on bool) {
+	a.bash = on
+	glyph, style := "❯ ", plain()
+	if on {
+		glyph, style = "! ", accent
+	}
+	a.input.SetPromptFunc(2, func(line int) string {
+		if line == 0 {
+			return style.Render(glyph)
+		}
+		return "  "
+	})
+	a.input.Placeholder = "a prompt, or /skill"
+	if on {
+		a.input.Placeholder = "a shell command"
+	}
+}
+
+// marked: text, "! " before it in a shell command
+func (a *ask) marked(text string) string {
+	if a.bash {
+		return "! " + text
+	}
+	return text
 }
 
 func (m *model) gotPromptSent(msg promptSentMsg) {
@@ -201,6 +256,9 @@ func (m *model) promptCard(a *ask, width int) []string {
 	if a.input.Value() == "" { // (the cursor on the placeholder's first letter: muted as it)
 		a.input.Cursor.Style = dim.Transform(markCursor)
 	}
+	if a.bash {
+		return cardBoxIn(strings.Split(a.input.View(), "\n"), width, accent)
+	}
 	return cardBox(strings.Split(a.input.View(), "\n"), width)
 }
 
@@ -274,7 +332,11 @@ func (m *model) promptTail(session string, writing, working bool, width int) []s
 		on = m.sending(session)
 	}
 	for i, p := range m.pending[session] {
-		lines := wrap("❯ "+p.text, inner, faint)
+		lead := "❯ "
+		if strings.HasPrefix(p.text, "! ") { // (a shell command's: its ! enough)
+			lead = ""
+		}
+		lines := wrap(lead+p.text, inner, faint)
 		state := "sending"
 		if p.queued {
 			state = "queued, for after its turn"
@@ -296,7 +358,10 @@ func (m *model) promptTail(session string, writing, working bool, width int) []s
 		// Said a draft at its line's end (no line of its own); i, editing
 		// it: in the bottom bar
 		tag := dim.Render(gDraftComment + " draft")
-		text := faint.Render(cut("❯ "+first, max(inner-w(tag)-3, 1)))
+		if !strings.HasPrefix(first, "!") { // (a shell command's: its ! enough)
+			first = "❯ " + first
+		}
+		text := faint.Render(cut(first, max(inner-w(tag)-3, 1)))
 		// Its border dotted: not sent, a draft
 		line := text + strings.Repeat(" ", max(inner-1-w(text)-w(tag), 1)) + tag
 		edge := strings.Repeat("┄", max(width-2, 1))
