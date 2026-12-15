@@ -403,7 +403,7 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 		on = m.sending(session)
 	}
 	for i, p := range m.pending[session] {
-		lead := "❯ "
+		lead := gPrompt + " "
 		if strings.HasPrefix(p.text, "! ") { // (a shell command's: its ! enough)
 			lead = ""
 		}

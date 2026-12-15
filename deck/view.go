@@ -268,8 +268,8 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 		return unspawnedTab(m.unspawnedWhy(r), width)
 	case r.Session == "": // (on its way, see spawnFor): its first prompt, as a turn to come, glowing as a turn at work (see agentTab)
 		// Not known yet (agent-pr's, once it fetched the pull request): what for
-		text := "❯ " + m.spawnPrompt(r)
-		if text == "❯ " {
+		text := gPrompt + " " + m.spawnPrompt(r)
+		if text == gPrompt+" " {
 			text = "Its prompt on its way"
 			if r.Task != "" && r.Number != 0 {
 				text = "Its prompt to " + r.Task + " it on its way, once agent-pr has fetched #" + itoa(r.Number)

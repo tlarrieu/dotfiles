@@ -913,12 +913,12 @@ func TestSpawnPrompt(t *testing.T) {
 	if err := os.WriteFile(mark, []byte("Fix the failing checks\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "╰─ "+starting+" ─") || !strings.Contains(v, "❯ Fix the failing checks") ||
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "╰─ "+starting+" ─") || !strings.Contains(v, gPrompt+" Fix the failing checks") ||
 		strings.Contains(v, "on its way") || !m.glowing() {
 		t.Fatalf("agent-pr's prompt not shown, glowing:\n%s", v)
 	}
 	m.spawnFor(r, "my own task")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ my own task") {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gPrompt+" my own task") {
 		t.Errorf("mine not shown:\n%s", v)
 	}
 }
@@ -996,7 +996,7 @@ func TestTranscriptPastFaint(t *testing.T) {
 		e(transcript.Text, "and one more"),
 		tool(transcript.Tool, "Grep", "TODO", false), tool(transcript.Result, "", "x.go:1", false),
 		e(transcript.Text, "the `new` one"),
-	}, 40)
+	}, 40, false)
 	if len(turns) != 2 {
 		t.Fatalf("%d turns, want 2", len(turns))
 	}
@@ -2493,7 +2493,7 @@ func TestDelegateTicket(t *testing.T) {
 	}
 }
 
-// A card each turn: its prompt strong after a ❯, a rule under it, then
+// A card each turn: its prompt strong after gPrompt, a rule under it, then
 // what came of it, no blank line at their ends nor under the rule; what
 // came before a prompt, a card of its own; a prompt not answered yet,
 // alone
@@ -2512,7 +2512,7 @@ func TestTranscriptCards(t *testing.T) {
 		"│ ● resumed                  │",
 		"╰────────────────────────────╯",
 		"╭────────────────────────────╮",
-		"│ ❯ first                    │",
+		"│ " + gPrompt + " first                    │",
 		"├────────────────────────────┤",
 		"│ ● an answer                │",
 		"│                            │",
@@ -2520,10 +2520,32 @@ func TestTranscriptCards(t *testing.T) {
 		"│   ⎿ x.go:1                 │",
 		"╰────────────────────────────╯",
 		"╭────────────────────────────╮",
-		"│ ❯ second                   │",
+		"│ " + gPrompt + " second                   │",
 		"╰────────────────────────────╯",
 	}, "\n")
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Headed (its latest prompt atop the Agent tab), the transcript leaves it
+// out: its turn's card what came of it alone, told when nothing did; the
+// older prompts kept
+func TestTranscriptHeaded(t *testing.T) {
+	e := func(kind transcript.Kind, text string) transcript.Entry {
+		return transcript.Entry{Kind: kind, Text: text}
+	}
+	entries := []transcript.Entry{
+		e(transcript.Prompt, "first"), e(transcript.Text, "an answer"),
+		e(transcript.Prompt, "second"), e(transcript.Text, "on it"),
+	}
+	strip := func(turns [][]string) string { return ansi.Strip(fmt.Sprint(turns)) }
+	got := strip(transcriptTurns(entries, 30, true))
+	if !strings.Contains(got, "first") || strings.Contains(got, "second") || !strings.Contains(got, "on it") {
+		t.Errorf("not the latest prompt left out, the rest kept: %s", got)
+	}
+	turns := transcriptTurns(append(entries, e(transcript.Prompt, "third")), 30, true)
+	if last := strip(turns[len(turns)-1:]); strings.Contains(last, "third") || !strings.Contains(last, "No answer yet") {
+		t.Errorf("a prompt unanswered: %s", last)
 	}
 }

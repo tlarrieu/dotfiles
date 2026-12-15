@@ -220,7 +220,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		return emptyCard(gAgentSilent, "Nothing said yet", width)
 	}
 	if log.width != width {
-		log.lines, log.last, log.lastCard = renderTurns(log.entries, width)
+		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, true)
 		log.width = width
 	}
 	// Its agent at work: its last card's border blue, Thinking… on its
@@ -253,14 +253,14 @@ func (m *model) glowCard(lines []string, label string, width int) ([]string, lip
 // renderTranscript: a card each turn (see transcriptTurns), one under
 // another, as the Discussion tab's threads
 func renderTranscript(entries []transcript.Entry, width int) []string {
-	cards, _, last := renderTurns(entries, width)
+	cards, _, last := renderTurns(entries, width, false)
 	return append(cards, last...)
 }
 
 // renderTurns: the cards of the turns but the last; the last's lines, its
-// card
-func renderTurns(entries []transcript.Entry, width int) (cards, last, lastCard []string) {
-	turns := transcriptTurns(entries, max(width-4, 1))
+// card. headed: its latest prompt left out (see transcriptTurns)
+func renderTurns(entries []transcript.Entry, width int, headed bool) (cards, last, lastCard []string) {
+	turns := transcriptTurns(entries, max(width-4, 1), headed)
 	for i, turn := range turns {
 		if i == len(turns)-1 {
 			return cards, slices.Clone(turn), cardBox(turn, width) // (cardBox pads them in place)
@@ -271,11 +271,21 @@ func renderTurns(entries []transcript.Entry, width int) (cards, last, lastCard [
 }
 
 // transcriptTurns: the lines of each turn's card (see cardBox): my
-// prompt after a ❯, strong, a rule under it; then, as Claude Code shows
+// prompt after a gPrompt, strong, a rule under it; then, as Claude Code shows
 // them, roughly, its answers and tools after a ●, what tools returned
 // under a ⎿ (tools run one after another, folded: see toolsSummary). What
-// came before a prompt: a card of its own, none atop it
-func transcriptTurns(entries []transcript.Entry, width int) [][]string {
+// came before a prompt: a card of its own, none atop it. headed: the
+// latest prompt left out, told atop the tab already (see headPrompt), its
+// turn's card what came of it alone (none yet: told so)
+func transcriptTurns(entries []transcript.Entry, width int, headed bool) [][]string {
+	latest := -1 // (the latest prompt's entry, headed)
+	if headed {
+		for i := len(entries) - 1; i >= 0 && latest < 0; i-- {
+			if entries[i].Kind == transcript.Prompt {
+				latest = i
+			}
+		}
+	}
 	var out []string
 	var starts []int // (each turn's first line in out)
 	hang := func(first, rest string, lines []string) {
@@ -315,7 +325,10 @@ func transcriptTurns(entries []transcript.Entry, width int) [][]string {
 		}
 		switch e.Kind {
 		case transcript.Prompt:
-			hang(bold.Render("❯ "), "  ", wrap(e.Text, width-2, bold))
+			if i == latest {
+				break
+			}
+			hang(bold.Render(gPrompt+" "), "  ", wrap(e.Text, width-2, bold))
 			out = append(out, cardRule)
 		case transcript.Text:
 			hang(plain().Render("● "), "  ", markdown(e.Text, width-2, plain()))
@@ -378,6 +391,9 @@ func transcriptTurns(entries []transcript.Entry, width int) [][]string {
 				turn = append(turn[:j+1:j+1], trimBlank(turn[j+1:])...)
 				break
 			}
+		}
+		if len(turn) == 0 && latest >= 0 && k == len(starts)-1 { // (its prompt atop the tab, nothing under it)
+			turn = []string{dim.Render("No answer yet")}
 		}
 		if len(turn) > 0 {
 			turns = append(turns, turn)
