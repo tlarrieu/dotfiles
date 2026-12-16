@@ -14,10 +14,12 @@ import (
 )
 
 // e on a pull request: its open comments (those its row counts: a bot's
-// risk rating, say) acknowledged, here only (see github_acknowledge): no
-// longer counted, its row dimmed again, still shown (in the Discussion tab,
-// marked). None open, some acknowledged: those open again. Its row's
-// tracker asked again, then its details (as requestReviews's)
+// risk rating, say) and unresolved threads (a question to someone else, by
+// its latest comment: a reply counts it again) acknowledged, here only (see
+// github_acknowledge): no longer counted, its row dimmed again, still shown
+// (in the Discussion tab, marked). None open, some acknowledged: those open
+// again. Its row's tracker asked again, then its details (as
+// requestReviews's)
 func (m *model) acknowledge(r *board.Row) tea.Cmd {
 	pr := fmt.Sprintf("%s#%d", r.Repo, r.Number)
 	tracker := "merge-queue --pr " + pr // (mine: see board.Inputs.Mine)
@@ -29,15 +31,28 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 		if err != nil {
 			return doneMsg{note: pr + ": not acknowledged: " + err.Error(), failed: true}
 		}
-		what, count, _ := strings.Cut(strings.TrimSpace(out), " ")
-		n, _ := strconv.Atoi(count)
-		switch what {
-		case "acknowledged":
-			return doneMsg{note: pr + ": " + plural(n, "comment") + " acknowledged", rerun: []string{tracker}}
-		case "unacknowledged":
-			return doneMsg{note: pr + ": " + plural(n, "comment") + " open again", rerun: []string{tracker}}
+		f := strings.Fields(out)
+		count := func(i int) int {
+			if i >= len(f) {
+				return 0
+			}
+			n, _ := strconv.Atoi(f[i])
+			return n
 		}
-		return doneMsg{note: pr + ": no comment to acknowledge"}
+		switch {
+		case len(f) > 0 && f[0] == "acknowledged":
+			var said []string
+			if n := count(1); n > 0 {
+				said = append(said, plural(n, "comment"))
+			}
+			if n := count(2); n > 0 {
+				said = append(said, plural(n, "thread"))
+			}
+			return doneMsg{note: pr + ": " + strings.Join(said, ", ") + " acknowledged", rerun: []string{tracker}}
+		case len(f) > 0 && f[0] == "unacknowledged":
+			return doneMsg{note: pr + ": " + plural(count(1), "acknowledgement") + " undone", rerun: []string{tracker}}
+		}
+		return doneMsg{note: pr + ": nothing to acknowledge"}
 	})
 }
 

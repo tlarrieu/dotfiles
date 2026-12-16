@@ -2140,9 +2140,9 @@ func TestReadBehindOnce(t *testing.T) {
 // gs on a pull request of mine: a draft marked ready for review, else back
 // to a draft, once confirmed (n: nothing), it refreshed alone; someone
 // else's, a queued one: told why not
-// gc on a pull request: its open comments acknowledged (or, none open,
-// those acknowledged open again: github_acknowledge tells), its tracker
-// asked again; on someone else's, review-queue
+// e on a pull request: its open comments and threads acknowledged (or, none
+// open, those acknowledged open again: github_acknowledge tells), its
+// tracker asked again; on someone else's, review-queue
 func TestAcknowledge(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "#4127")
@@ -2152,16 +2152,26 @@ func TestAcknowledge(t *testing.T) {
 		!strings.Contains(m.note, "2 comments acknowledged") {
 		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, m.note)
 	}
+	s.replies["github_acknowledge"] = "acknowledged 1 1"
+	press(m, "e")
+	if !strings.Contains(m.note, "1 comment, 1 thread acknowledged") {
+		t.Errorf("a comment and a thread: said %q", m.note)
+	}
+	s.replies["github_acknowledge"] = "acknowledged 0 2"
+	press(m, "e")
+	if !strings.Contains(m.note, ": 2 threads acknowledged") {
+		t.Errorf("threads alone: said %q", m.note)
+	}
 	s.replies["github_acknowledge"] = "unacknowledged 1"
 	pick(t, m, "#4120") // someone else's
 	press(m, "e")
-	if s.last(s.reran) != "review-queue" || !strings.Contains(m.note, "1 comment open again") {
+	if s.last(s.reran) != "review-queue" || !strings.Contains(m.note, "1 acknowledgement undone") {
 		t.Fatalf("reran %q, said %q", s.reran, m.note)
 	}
 	n := len(s.reran)
 	s.replies["github_acknowledge"] = ""
 	press(m, "e")
-	if len(s.reran) != n || !strings.Contains(m.note, "no comment to acknowledge") {
+	if len(s.reran) != n || !strings.Contains(m.note, "nothing to acknowledge") {
 		t.Errorf("nothing to acknowledge: reran %q, said %q", s.reran[n:], m.note)
 	}
 }

@@ -332,17 +332,21 @@ github_comments_jq="$github_heard_jq"'
 
 # A pull request's review threads, for the rows' counts: github_threads_query,
 # the GraphQL selection to put in a PullRequest's fields; github_threads_jq's
-# unresolved_threads, those unresolved (out of the first 100) but my drafts'
-# (started in my pending review: only I see them, until I submit it), and
+# unresolved_thread_nodes, those unresolved (out of the first 100) but my
+# drafts' (started in my pending review: only I see them, until I submit
+# it); unresolved_threads, how many of them count: not those whose latest
+# comment I acknowledged (see github_acknowledge: a reply, counted again); and
 # drafts, how many comments my pending review holds (threads it starts,
 # replies to others'), 0 without one. Each thread's author: its first
 # comment's (see review-queue's bot_unaddressed)
 # shellcheck disable=SC2034 # for the scripts sourcing this
-github_threads_query='reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { state author { login } } } } }
+github_threads_query='reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { state author { login } } }
+  latest: comments(last: 1) { nodes { id } } } }
 drafts: reviews(states: PENDING, first: 1) { nodes { comments { totalCount } } }'
-# shellcheck disable=SC2034 # for the scripts sourcing this
+# shellcheck disable=SC2034,SC2016 # for the scripts sourcing this
 github_threads_jq='
-  def unresolved_threads: [.reviewThreads.nodes[] | select((.isResolved | not) and .comments.nodes[0].state != "PENDING")] | length;
+  def unresolved_thread_nodes: [.reviewThreads.nodes[] | select((.isResolved | not) and .comments.nodes[0].state != "PENDING")];
+  def unresolved_threads: [unresolved_thread_nodes[] | select(.latest.nodes[0].id // "" | IN('"$github_acked_ids"'[]) | not)] | length;
   def drafts: [.drafts.nodes[].comments.totalCount] | add // 0;
 '
 
@@ -432,28 +436,33 @@ comment_excerpts() {
   return 0
 }
 
-# Acknowledge a pull request's open comments (see github_comments_jq): kept
-# in github_acked_file, they're still shown (in deck, marked), no longer
-# counted. None open, but some acknowledged: those forgotten, open again.
-# Prints acknowledged <n>, unacknowledged <n>, or nothing (none to tell)
+# Acknowledge a pull request's open comments (see github_comments_jq) and
+# unresolved threads (see github_threads_jq: by their latest comment, a reply
+# counting the thread again): kept in github_acked_file, they're still shown
+# (in deck, marked), no longer counted. None open, but some acknowledged:
+# those forgotten, open again. Prints acknowledged <comments> <threads>,
+# unacknowledged <n>, or nothing (none to tell)
 # Usage: github_acknowledge <owner/repo> <number>
 # shellcheck disable=SC2016 # GraphQL and jq variables
 github_acknowledge() {
-  local pr="$1#$2" answer ids kept tmp
+  local pr="$1#$2" answer ids threads all kept tmp
   # (gh's failure, not jq's success on nothing: else every one forgotten)
   answer=$(timeout 30 gh api graphql -f owner="${1%%/*}" -f name="${1#*/}" -F number="$2" -f query='
     query($owner: String!, $name: String!, $number: Int!) {
-      repository(owner: $owner, name: $name) { pullRequest(number: $number) { '"$github_comments_query"' } }
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) { '"$github_comments_query $github_threads_query"' } }
     }') || return
   jq -e '.data.repository.pullRequest' <<<"$answer" >/dev/null || return # (an error, no pull request)
   ids=$(jq -r "$github_comments_jq"'.data.repository.pullRequest | open_comment_nodes[].id' <<<"$answer") || return
+  threads=$(jq -r "$github_threads_jq"'.data.repository.pullRequest | unresolved_thread_nodes[] | .latest.nodes[0].id // empty
+    | select(IN('"$github_acked_ids"'[]) | not)' <<<"$answer") || return
   mkdir -p "${github_acked_file%/*}"
   # Under its lock: deck rewrites it too (forgetting those no longer listed)
   (
     flock 9 || exit 1
-    if [ -n "$ids" ]; then
-      sed "s|^|$pr\t|" <<<"$ids" >>"$github_acked_file"
-      echo "acknowledged $(wc -l <<<"$ids")"
+    all=$(printf '%s\n' "$ids" "$threads" | sed '/^$/d')
+    if [ -n "$all" ]; then
+      sed "s|^|$pr\t|" <<<"$all" >>"$github_acked_file"
+      echo "acknowledged $(sed '/^$/d' <<<"$ids" | wc -l) $(sed '/^$/d' <<<"$threads" | wc -l)"
       exit 0
     fi
     kept=$(grep -c -F "$pr"$'\t' "$github_acked_file" 2>/dev/null) || kept=0
@@ -821,7 +830,8 @@ github_pr_details() {
        # with the code they are on (their hunk, its last lines) and every
        # comment; the reviews they come in; the comments on the pull request
        # (as rows count them, see github_heard_jq: those muted, hidden left out;
-       # those acknowledged, see github_acknowledge: acked); mine: written by me
+       # those acknowledged, see github_acknowledge: acked, a thread by its
+       # latest comment); mine: written by me
        # (deck lands on what waits on me, see tabOrder)
        threads: [.reviewThreads.nodes[] | select(.comments.nodes[0] | heard) | .comments.nodes[0] as $first | {
           id, path, line: (.line // .originalLine), resolved: .isResolved, outdated: .isOutdated,
@@ -829,6 +839,7 @@ github_pr_details() {
           author: $first.author.login, body: $first.body, at: $first.createdAt, url: $first.url, comment_id: $first.id,
           review: $first.pullRequestReview.id,
           draft: ($first.state == "PENDING"), mine: $first.viewerDidAuthor,
+          acked: ((.comments.nodes | last | .id) // "" | IN('"$github_acked_ids"'[])),
           replies: (.comments.totalCount - 1 - ([.comments.nodes[1:][] | select(heard | not)] | length)),
           comments: [.comments.nodes[1:][] | select(heard) | {id, author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt,
             draft: (.state == "PENDING"), mine: .viewerDidAuthor}]} + ($first.diffHunk | hunk(40))],

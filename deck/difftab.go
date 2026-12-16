@@ -445,7 +445,7 @@ func threadInline(t thread, width int, now, seen time.Time) []string {
 	}
 	// Its state before its author, on a line (as a resolved one's), what's
 	// said under it (its author not told again)
-	head := cut(state+dim.Render(" · ")+authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen), max(width-2, 1))
+	head := cut(ackedHead(state+dim.Render(" · ")+authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen), t.Acked && !t.Draft, max(width-2, 1)), max(width-2, 1))
 	lines := append([]string{head}, threadTalk(t, hunkLines(t), t.Author, max(width-2, 1), now, seen)...) // (its code: its suggestions', see markdownIn)
 	out := make([]string, len(lines))
 	for i, l := range lines {

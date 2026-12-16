@@ -259,6 +259,7 @@ type thread struct {
 	Draft    bool   // started in my pending review: only I see it, until I submit it
 	Mine     bool   // its first comment mine
 	Comment  string // its first comment's id (see editComment)
+	Acked    bool   // open, its latest comment acknowledged (see acknowledge): not counted, till a reply
 }
 
 // comment: a reply in a thread, a comment on the pull request
@@ -516,7 +517,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 			At                     time.Time
 			Review                 string
 			CommentID              string `json:"comment_id"`
-			Draft, Mine            bool
+			Draft, Mine, Acked     bool
 			Hunk                   []string
 			Comments               []comment
 		}
@@ -551,7 +552,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	for _, t := range raw.Threads {
 		d.Threads = append(d.Threads, thread{ID: t.ID, Path: t.Path, Line: t.Line, Start: t.Start, Side: t.Side, Author: t.Author, Body: t.Body, At: t.At,
 			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated, Hunk: t.Hunk, HunkOld: t.HunkOld, HunkNew: t.HunkNew, Comments: t.Comments,
-			Review: t.Review, Draft: t.Draft, Mine: t.Mine, Comment: t.CommentID})
+			Review: t.Review, Draft: t.Draft, Mine: t.Mine, Comment: t.CommentID, Acked: t.Acked})
 	}
 	return d, nil
 }
