@@ -150,9 +150,9 @@ const (
 // The sections' glyphs, before their names (see viewList)
 var (
 	gInbox  = "󰄠" // md tray arrow down: Plan's tickets, then Sentry's issues
-	gBench  = "󰖼" // md table furniture: the work under way
+	gBench  = "󰲽" // md progress wrench: the work under way
 	gOutbox = "󰄝" // md tray arrow up: gInbox's pair, my pull requests out
-	gLoupe  = "󱉶" // md magnify scan: others' pull requests to review
+	gLoupe  = "󱉶" // md magnify scan: a review's, in its pane's head (see paneHead)
 	gDock   = "󰔾" // md truck delivery: on its way out
 )
 

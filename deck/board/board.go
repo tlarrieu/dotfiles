@@ -3,8 +3,10 @@
 // findLocalWork, findLooseAgents), a row for each (agent, mine, local,
 // review, addPlaces), and what needs me (needsMe). In sections: first,
 // Plan: my Linear tickets no work is on yet (see tickets.go), then Errors:
-// the Sentry issues followed (see issues.go), the two shown as one, the
-// inbox; then Mine, Iterate, Review, Shipping. By section, see order. The
+// the Sentry issues followed (see issues.go); then Mine, Iterate, Review,
+// Shipping. By group, see order; deck shows them in sections of its own
+// (Errors and Review in the inbox with Plan, a review under way on the
+// bench: see its sectionOf). The
 // projects' view's rows apart, in Projects (see projects.go)
 package board
 

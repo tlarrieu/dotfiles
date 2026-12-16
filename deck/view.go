@@ -557,16 +557,20 @@ func joint(line string, col int, r string) string {
 func rowHead(r *board.Row, width int) []string {
 	switch {
 	case r.Issue != nil:
-		return paneHead(groupGlyphs[sectionOf(r.Group)], r.Issue.Short, r.Title, "", width)
+		return paneHead(groupGlyphs[sectionOf(r)], r.Issue.Short, r.Title, "", width)
 	case r.Ticket != nil:
-		return paneHead(groupGlyphs[sectionOf(r.Group)], r.Ticket.ID, r.Title, r.Ticket.Creator, width)
+		return paneHead(groupGlyphs[sectionOf(r)], r.Ticket.ID, r.Title, r.Ticket.Creator, width)
 	}
 	r = detailRow(r)
 	id := ""
 	if r.Number != 0 {
 		id = fmt.Sprintf("#%d", r.Number)
 	}
-	return paneHead(groupGlyphs[sectionOf(r.Group)], id, r.Title, r.Creator, width)
+	glyph := groupGlyphs[sectionOf(r)]
+	if r.Group == board.Review { // (a review, in whichever section: the loupe)
+		glyph = gLoupe
+	}
+	return paneHead(glyph, id, r.Title, r.Creator, width)
 }
 
 // viewBottom: the filter, as it's typed or kept (see filterPill), then
@@ -982,7 +986,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// without the theme's colors, faded every other second (by the clock, see clockMsg). In the focus view
 	// (by level, not stage), someone else's work (to review) faded too, mine
 	// lit: told apart
-	fade := r.Faded || r.Blink && !shippedGlows() && m.now.Unix()%2 == 1 || m.mode == nextMode && sectionOf(r.Group) == board.Review ||
+	fade := r.Faded || r.Blink && !shippedGlows() && m.now.Unix()%2 == 1 || m.mode == nextMode && r.Group == board.Review ||
 		m.held != nil && m.held.stray && m.underHeld(r) // (held where it no longer belongs, the rows under it too: see keepHeld)
 	g := m.shippedGlow(r)
 	paint := func(s lipgloss.Style, t string) string {
@@ -1178,7 +1182,7 @@ func (m *model) sectionKey(r *board.Row) string {
 	case nextMode:
 		return levelFaces[r.Level].word
 	}
-	return groupNames[sectionOf(r.Group)]
+	return groupNames[sectionOf(r)]
 }
 
 // sections: the list's, in order: the stages', else the spaces (a project
@@ -1205,25 +1209,48 @@ func (m *model) sections() []section {
 		}
 		return out
 	}
-	for _, g := range []board.Group{board.Plan, board.Mine, board.Iterate, board.Review, board.Shipping} {
+	for _, g := range []board.Group{board.Plan, board.Mine, board.Iterate, board.Shipping} {
 		out = append(out, section{groupNames[g], groupGlyphs[g], groupNames[g]})
 	}
 	return out
 }
 
-var groupNames = map[board.Group]string{board.Plan: "Inbox", board.Mine: "Bench", board.Iterate: "Outbox", board.Review: "Loupe",
-	board.Shipping: "Dock"}
+var groupNames = map[board.Group]string{board.Plan: "Inbox", board.Mine: "Bench", board.Iterate: "Outbox", board.Shipping: "Dock"}
 
-var groupGlyphs = map[board.Group]string{board.Plan: gInbox, board.Mine: gBench, board.Iterate: gOutbox, board.Review: gLoupe,
-	board.Shipping: gDock}
+var groupGlyphs = map[board.Group]string{board.Plan: gInbox, board.Mine: gBench, board.Iterate: gOutbox, board.Shipping: gDock}
 
-// sectionOf: the section a row of group g shows in: Sentry's issues in
-// the inbox, with Plan's tickets
-func sectionOf(g board.Group) board.Group {
-	if g == board.Errors {
+// sectionOf: the section r shows in, its group's: Sentry's issues and
+// reviews in the inbox, with Plan's tickets; a review under way (an agent
+// on it, my pending review holding drafts) on the bench, after my own
+// work (see listRank). A child: its parent's
+func sectionOf(r *board.Row) board.Group {
+	if r.Child && r.Parent != nil {
+		r = r.Parent
+	}
+	switch {
+	case r.Group == board.Errors:
+		return board.Plan
+	case r.Group == board.Review && (r.Agent != "" || r.Drafts > 0):
+		return board.Mine
+	case r.Group == board.Review:
 		return board.Plan
 	}
-	return g
+	return r.Group
+}
+
+// listRank: where r goes in the list: by section (see sectionOf), then
+// by kind: in the inbox Sentry's issues, tickets, then reviews; on the
+// bench my work, then reviews
+func listRank(r *board.Row) [2]int {
+	g := r.Group
+	if r.Child && r.Parent != nil {
+		g = r.Parent.Group
+	}
+	kind := int(g)
+	if g == board.Errors {
+		kind = -1
+	}
+	return [2]int{int(sectionOf(r)), kind}
 }
 
 // agentStates: in the order the header counts them (see agentBreakdown),

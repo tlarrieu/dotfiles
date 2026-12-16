@@ -444,9 +444,10 @@ func (m *model) list(hold bool) {
 		}
 		a, b := m.visible[i], m.visible[j]
 		if m.mode != agentsMode {
-			return a.Group < b.Group
+			ra, rb := listRank(a), listRank(b)
+			return ra[0] < rb[0] || ra[0] == rb[0] && ra[1] < rb[1]
 		}
-		if sa, sb := sectionOf(a.Group), sectionOf(b.Group); sa != sb { // (Sentry's with Plan's)
+		if sa, sb := sectionOf(a), sectionOf(b); sa != sb { // (Sentry's, reviews with Plan's)
 			return sa < sb
 		}
 		return agentRank(a.Agent) < agentRank(b.Agent)

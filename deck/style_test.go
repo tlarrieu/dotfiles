@@ -117,7 +117,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"sizeGlyphs[M]", sizeGlyphs["M"], 0xF13A5},
 		{"sizeGlyphs[L]", sizeGlyphs["L"], 0xF13A6},
 		{"sizeGlyphs[XL]", sizeGlyphs["XL"], 0xF13A7},
-		{"gBench", gBench, 0xF05BC},
+		{"gBench", gBench, 0xF0CBD},
 		{"gOutbox", gOutbox, 0xF011D},
 		{"gLoupe", gLoupe, 0xF1276},
 		{"gDock", gDock, 0xF053E},

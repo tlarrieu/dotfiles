@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"testing"
@@ -23,7 +24,7 @@ func TestScrollBackToHeaders(t *testing.T) {
 	m.View() // scrolled down (the offset moves as the list draws)
 	press(m, "g", "g")
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
-	if !strings.Contains(lines[0], "Inbox") || !strings.Contains(lines[2], "Export invoices as Factur-X") {
+	if !strings.Contains(lines[0], "Inbox") || !strings.Contains(lines[2], "RoundingError: cannot round a negative total") {
 		t.Errorf("top:\n%s", strings.Join(lines[:3], "\n"))
 	}
 }
@@ -111,23 +112,35 @@ func TestWheelMovesCursor(t *testing.T) {
 	}
 }
 
-// Sentry's issues: in the inbox, after Plan's tickets (no subsection
-// over either: no header but the inbox's)
+// The inbox: Sentry's issues, Plan's tickets, then reviews, in that order
+// (no subsection over any: no header but the inbox's, the loupe's gone)
 func TestSentryInInbox(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 200})
 	frame := ansi.Strip(m.viewList(120))
 	inbox, build := strings.Index(frame, gInbox+" Inbox"), strings.Index(frame, "Bench")
-	var lastTicket, firstIssue int
+	bench := slices.IndexFunc(strings.Split(frame, "\n"), func(l string) bool { return strings.Contains(l, gBench+" Bench") })
+	var lastIssue, firstTicket, lastTicket, firstReview, lastReview int
 	for i, r := range m.visible {
-		if l := m.rowLines[i]; sectionOf(r.Group) == board.Plan && r.Ticket != nil {
-			lastTicket = l
-		} else if r.Group == board.Errors && firstIssue == 0 {
-			firstIssue = l
+		if r.Child || sectionOf(r) != board.Plan {
+			continue
+		}
+		l := m.rowLines[i]
+		switch r.Group {
+		case board.Errors:
+			lastIssue = l
+		case board.Plan:
+			firstTicket, lastTicket = cmp.Or(firstTicket, l), l
+		case board.Review:
+			firstReview, lastReview = cmp.Or(firstReview, l), l
 		}
 	}
-	if inbox < 0 || build < inbox || firstIssue == 0 || firstIssue < lastTicket {
-		t.Errorf("Sentry's issues not after the tickets, in the inbox:\n%s", frame)
+	if inbox < 0 || build < inbox || lastIssue == 0 || firstTicket == 0 || firstReview == 0 ||
+		lastIssue > firstTicket || lastTicket > firstReview || lastReview > bench {
+		t.Errorf("not Sentry's issues, tickets, then reviews, in the inbox:\n%s", frame)
+	}
+	if strings.Contains(frame, "Loupe") {
+		t.Errorf("a Loupe section:\n%s", frame)
 	}
 	for _, header := range []string{gLevel + " Sentry", gProject + " ", gCapLeft + gProject, "No project"} {
 		if strings.Contains(frame[inbox:build], header) {
@@ -217,16 +230,18 @@ func TestStickyHeaderDrawn(t *testing.T) {
 // list snapped up to that header, no headless row on top
 func TestSnapToHeader(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 8}) // (5 lines: 6 to 10)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 8}) // (5 lines)
 	m.viewList(120)
-	for i, l := range m.rowLines {
-		if l == 10 { // Bench's first row, its header on 8, Inbox's last row on 6
-			m.cursor = i
-		}
+	first := slices.IndexFunc(m.visible, func(r *board.Row) bool { return sectionOf(r) == board.Mine })
+	if first < 0 {
+		t.Fatal("no row on the Bench")
 	}
-	m.offset = 6
+	// Bench's first row, its header two lines up, Inbox's last row two more
+	m.cursor = first
+	header := m.rowLines[first] - 2
+	m.offset = header - 2
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
-	if m.offset != 8 || !strings.Contains(lines[0], "Bench") {
+	if m.offset != header || !strings.Contains(lines[0], "Bench") {
 		t.Errorf("offset %d, top:\n%s", m.offset, strings.Join(lines, "\n"))
 	}
 }

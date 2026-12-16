@@ -470,17 +470,18 @@ func TestEscStays(t *testing.T) {
 	}
 }
 
-// j walks the rows in the order they show, section by section
+// j walks the rows in the order they show, section by section (each's
+// kinds in their order, see listRank)
 func TestWalkInShownOrder(t *testing.T) {
 	m, _ := demoModel(t)
-	var groups []board.Group
+	var ranks [][2]int
 	for i := range m.visible {
 		m.cursor = i
-		groups = append(groups, m.selected().Group)
+		ranks = append(ranks, listRank(m.selected()))
 	}
-	for i := 1; i < len(groups); i++ {
-		if groups[i] < groups[i-1] {
-			t.Fatalf("sections out of order: %v", groups)
+	for i := 1; i < len(ranks); i++ {
+		if a, b := ranks[i-1], ranks[i]; b[0] < a[0] || b[0] == a[0] && b[1] < a[1] {
+			t.Fatalf("sections out of order: %v", ranks)
 		}
 	}
 }
@@ -1954,7 +1955,8 @@ func TestSwitchKeepsRow(t *testing.T) {
 	}
 }
 
-// zz: the cursor's line in the middle of the list, as far as its ends allow;
+// zz: the cursor's line in the middle of the list, as far as its ends allow
+// (a header a line or two down: snapped up to it, see viewList's snap);
 // z then another key: nothing
 func TestCenterRow(t *testing.T) {
 	m, _ := demoModel(t)
@@ -1963,13 +1965,18 @@ func TestCenterRow(t *testing.T) {
 	press(m, "G")
 	m.View()
 	bottom := m.offset
+	press(m, "g", "g") // (from the top: the row kept in sight at the bottom, zz scrolling down to it)
+	m.View()
 	mid := len(m.visible) / 2
 	m.move(mid)
 	m.View()
 	before := m.offset
 	press(m, "z", "z")
 	m.View()
-	if want := max(min(m.rowLines[mid]-m.listHeight()/2, bottom), 0); m.offset != want {
+	want := max(min(m.rowLines[mid]-m.listHeight()/2, bottom), 0)
+	top := strings.Split(ansi.Strip(m.viewList(120)), "\n")[0]
+	snapped := m.offset > want && m.offset <= want+2 && slices.ContainsFunc(m.sections(), func(s section) bool { return strings.Contains(top, s.name) })
+	if m.offset != want && !snapped {
 		t.Errorf("zz: offset %d, want %d (row on line %d)", m.offset, want, m.rowLines[mid])
 	}
 	if m.offset == before {

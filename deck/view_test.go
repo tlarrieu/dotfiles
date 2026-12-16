@@ -344,7 +344,7 @@ func TestFocusReviewsFaded(t *testing.T) {
 	press(m, "u")
 	seen := map[bool]bool{}
 	for _, r := range m.visible {
-		review := sectionOf(r.Group) == board.Review
+		review := r.Group == board.Review
 		if faded(r) != review {
 			t.Errorf("focus, %s (a review: %v): faded %v", r.Key, review, faded(r))
 		}
@@ -355,7 +355,7 @@ func TestFocusReviewsFaded(t *testing.T) {
 	}
 	press(m, "u") // (back to the stages)
 	for _, r := range m.visible {
-		if sectionOf(r.Group) == board.Review && !r.Faded && faded(r) {
+		if r.Group == board.Review && !r.Faded && faded(r) {
 			t.Errorf("by stage, %s: faded", r.Key)
 		}
 	}
@@ -380,5 +380,36 @@ func TestChecksCancelled(t *testing.T) {
 	}
 	if ci, _ := checksCI(checks[:2]); ci != "FAILURE" {
 		t.Errorf("CI %s", ci)
+	}
+}
+
+// A row's section: Sentry's issues and reviews in the inbox; a review
+// under way (an agent on it, drafts in my pending review) on the bench,
+// its children with it; in each, by kind (see listRank)
+func TestSectionOf(t *testing.T) {
+	review := &board.Row{Group: board.Review}
+	working := &board.Row{Group: board.Review, Agent: "running"}
+	drafted := &board.Row{Group: board.Review, Drafts: 2}
+	child := &board.Row{Group: board.Review, Child: true, Parent: working}
+	issue, ticket, mine := &board.Row{Group: board.Errors}, &board.Row{Group: board.Plan}, &board.Row{Group: board.Mine}
+	for _, c := range []struct {
+		name string
+		r    *board.Row
+		want board.Group
+	}{
+		{"review", review, board.Plan}, {"agent on it", working, board.Mine}, {"drafts", drafted, board.Mine},
+		{"its child", child, board.Mine}, {"issue", issue, board.Plan}, {"ticket", ticket, board.Plan}, {"mine", mine, board.Mine},
+	} {
+		if got := sectionOf(c.r); got != c.want {
+			t.Errorf("%s: in %v, not %v", c.name, got, c.want)
+		}
+	}
+	before := func(a, b *board.Row) bool {
+		ra, rb := listRank(a), listRank(b)
+		return ra[0] < rb[0] || ra[0] == rb[0] && ra[1] < rb[1]
+	}
+	if !before(issue, ticket) || !before(ticket, review) || !before(mine, working) {
+		t.Errorf("out of order: issue %v, ticket %v, review %v; mine %v, working %v",
+			listRank(issue), listRank(ticket), listRank(review), listRank(mine), listRank(working))
 	}
 }
