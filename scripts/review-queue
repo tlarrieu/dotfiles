@@ -2,7 +2,8 @@
 # Pull requests waiting on my review, in the repositories listed in
 # deck's github.repos setting (see lib/settings.sh): requested from me, or from one of my teams (not
 # mine, team: their slugs; not while more than 3 of a review bot's comments
-# are unsettled, see bot_jq). Refreshes the cache, notifies new requests from
+# are unsettled, see bot_jq), or reviewed by me without approving, changed
+# since (see changed_jq). Refreshes the cache, notifies new requests from
 # me (and re-requests), reminds once for those waiting more than a day (team
 # ones: neither), then prints the queue, oldest first.
 # Usage: review-queue [--cached]  (--cached: print the cache, skip GitHub)
@@ -16,7 +17,8 @@
 #   github_comments_jq), team (the teams it's requested from, comma separated,
 #   when not from me; else -), position, ci_running, stack, approved, drafts
 #   (comments in my pending review, see github_threads_jq; threads leaves
-#   out those it starts).
+#   out those it starts), changed (yes: not requested, back as changed since
+#   my latest review; else -).
 # On a GitHub failure, prints the cache (stale) and exits 1.
 # Without repositories to watch, complains (notifying once, until fixed) and
 # exits 2. That list is private, so it stays out of the dotfiles (gitignored).
@@ -52,6 +54,8 @@ THREADS_FIELDS
 COMMENTS_FIELDS
 reviewRequests(first: 100) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
 latestOpinionatedReviews(first: 50) { nodes { author { login } state } }
+latestReviews(first: 30) { nodes { author { login } submittedAt commit { oid } } }
+history: commits(last: 30) { nodes { commit { oid committedDate parents { totalCount } } } }
 timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, READY_FOR_REVIEW_EVENT], last: 50) {
   nodes {
     __typename
@@ -70,8 +74,10 @@ selection=${selection//STACK_FIELDS/$github_stack_query}
 # re-requested restarts the clock, or its latest exit from draft when later:
 # the wait starts once it's ready. Position: in the merge queue (- when not).
 # Approved: yes when my latest review approves it (a team's request stays
-# once I did: deck tells an agent's, mine, see board's findAsked)
-header=$'#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts'
+# once I did: deck tells an agent's, mine, see board's findAsked). Changed:
+# yes for one back as changed since my review, its at that change's (see
+# changed_jq)
+header=$'#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts\tchanged'
 # shellcheck disable=SC2016 # $me and $at are jq variables
 # My teams' slugs (the search matches theirs, but a pull request lists all
 # those requested), asked meanwhile (gh's failure ours, one page a line
@@ -80,6 +86,12 @@ teams_file=$(mktemp)
 timeout 30 gh api user/teams --paginate --jq '[.[].slug]' >"$teams_file" 2>/dev/null &
 teams_asked=$!
 answer=$(github_search_prs "is:pr is:open draft:false review-requested:@me -author:@me $repos" "$selection") || { rm -f "$teams_file"; cat "$queue"; exit 1; }
+# Those I reviewed, no longer requested from me (a review clears it): back
+# once changed (see changed_jq), marked returned
+reviewed=$(github_search_prs "is:pr is:open draft:false reviewed-by:@me -review-requested:@me -author:@me $repos" "$selection") || { rm -f "$teams_file"; cat "$queue"; exit 1; }
+answer=$(jq -sc '.[1].data.search.nodes as $reviewed | .[0] | [.data.search.nodes[].id] as $ids
+  | .data.search.nodes += [$reviewed[] | select(.id | IN($ids[]) | not) | .returned = true]' \
+  <<<"$answer"$'\n'"$reviewed") || { rm -f "$teams_file"; cat "$queue"; exit 1; }
 wait "$teams_asked" || { rm -f "$teams_file"; cat "$queue"; exit 1; }
 teams=$(jq -sc 'add // []' "$teams_file")
 rm -f "$teams_file"
@@ -93,11 +105,31 @@ bot_jq='
     ([.reviewThreads.nodes[] | select((.isResolved | not) and (.comments.nodes[0].author.login // "" | IN($bots[])))]
      + [open_comment_nodes[] | select(.author.login // "" | IN($bots[]))]) | length;
 '
-fresh=$(jq -r --argjson teams "$teams" --argjson bots "$github_bot_users" "$github_tsv_jq$github_ci_jq$github_comments_jq$github_threads_jq$github_stack_jq$bot_jq"'
+# One I reviewed, not approving it, changed since: commits after the one my
+# latest review was on (merges of its base, bringing it up to date, aside:
+# a merge commit's no change of its author's), or that one gone from it (a
+# force-push). Changed: when, the first of those commits' date (else my
+# review's), null when not
+# shellcheck disable=SC2016 # $me: jq's
+changed_jq='
+  def changed($me):
+    ([.latestReviews.nodes[] | select(.author.login == $me)] | last) as $mine
+    | if $mine == null or any(.latestOpinionatedReviews.nodes[]; .author.login == $me and .state == "APPROVED") then null
+      else [.history.nodes[].commit] as $commits
+      | ([$commits | to_entries[] | select(.value.oid == $mine.commit.oid) | .key] | first) as $at
+      | if $at == null then $mine.submittedAt
+        else [$commits[$at + 1:][] | select(.parents.totalCount < 2) | .committedDate] as $new
+        | if $new == [] then null else [($new | min), $mine.submittedAt] | max end
+        end
+      end;
+'
+fresh=$(jq -r --argjson teams "$teams" --argjson bots "$github_bot_users" "$github_tsv_jq$github_ci_jq$github_comments_jq$github_threads_jq$github_stack_jq$bot_jq$changed_jq"'
   .data.viewer.login as $me
   | .data.search.nodes[]
   | select(.state == "OPEN") # the search lags behind, listing one merged (or closed) moments ago
-  | (if any(.reviewRequests.nodes[]; .requestedReviewer.login == $me) then null
+  | (if .returned then changed($me) else null end) as $changed
+  | select((.returned | not) or $changed != null)
+  | (if .returned or any(.reviewRequests.nodes[]; .requestedReviewer.login == $me) then null
      else [.reviewRequests.nodes[].requestedReviewer.slug | select(. != null and IN($teams[]))] | join(",") end) as $team
   | select($team == null or bot_unaddressed <= 3)
   | .createdAt as $created
@@ -105,7 +137,7 @@ fresh=$(jq -r --argjson teams "$teams" --argjson bots "$github_bot_users" "$gith
       | select(if $team then (.requestedReviewer.slug // "" | IN($teams[])) else .requestedReviewer.login == $me end)
       | .createdAt] | last // $created) as $requested
   | ([.timelineItems.nodes[] | select(.__typename == "ReadyForReviewEvent") | .createdAt] | last) as $ready
-  | ([$requested, $ready] | max) as $at
+  | (if .returned then $changed else [$requested, $ready] | max end) as $at
   | [($at | fromdateiso8601), .repository.nameWithOwner, .number, (.author.login // "ghost"),
      .additions, .deletions, .url, (.title | gsub("[\t\n]"; " ")),
      ci,
@@ -115,7 +147,8 @@ fresh=$(jq -r --argjson teams "$teams" --argjson bots "$github_bot_users" "$gith
      (.mergeQueueEntry.position // "-"),
      ci_running, stack,
      (if any(.latestOpinionatedReviews.nodes[]; .author.login == $me and .state == "APPROVED") then "yes" else "-" end),
-     drafts]
+     drafts,
+     (if .returned then "yes" else "-" end)]
   | tsv
 ' <<<"$answer" 2>/dev/null) || { cat "$queue"; exit 1; }
 
@@ -139,7 +172,7 @@ review() {
     echo "$key" >>"$seen"
     # First run: no flood for the backlog, the summary below covers it
     [ -z "$first_run" ] && [ "$waited" -lt "$remind_after" ] \
-      && notify normal "Review requested by $author" "$title"$'\n'"$repo#$number  +$additions −$deletions" "$url"
+      && notify normal "$([ "$changed" = yes ] && echo "Changed since your review by" || echo "Review requested by") $author" "$title"$'\n'"$repo#$number  +$additions −$deletions" "$url"
   fi
 
   if [ "$waited" -ge "$remind_after" ] && ! grep -qxF "$key:stale" "$seen"; then

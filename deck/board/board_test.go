@@ -151,6 +151,28 @@ func TestPlaces(t *testing.T) {
 	}
 }
 
+// One I reviewed without approving, back as changed since (see
+// review-queue): a review's row, marked so; a team's stays a team's
+func TestReviewChanged(t *testing.T) {
+	in := Inputs{
+		Now: time.Unix(1_800_000_000, 0),
+		Reviews: records(reviewHeader+"\tchanged",
+			tab("1799990000", "o/api", "20", "bob", "5", "0", "u20", "Changed", "SUCCESS", "0", "0", "-", "-", "yes"),
+			tab("1799990000", "o/api", "21", "eve", "5", "0", "u21", "Asked", "SUCCESS", "0", "0", "-", "-", "-")),
+	}
+	rows := Build(in)
+	byNumber := map[int]*Row{}
+	for _, r := range rows {
+		byNumber[r.Number] = r
+	}
+	if r := byNumber[20]; r == nil || r.Group != Review || r.Review != "REVIEW_CHANGED" || !strings.Contains(r.Search, ":changed") {
+		t.Errorf("changed: %+v", r)
+	}
+	if r := byNumber[21]; r == nil || r.Review != "REVIEW_REQUIRED" || strings.Contains(r.Search, ":changed") {
+		t.Errorf("asked: %+v", r)
+	}
+}
+
 // A review's agent, in its own detached worktree: on the review's row. Next
 // to a checkout of mine: each under it
 func TestReviewAgent(t *testing.T) {

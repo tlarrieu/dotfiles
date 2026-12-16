@@ -19,6 +19,7 @@ const (
 	gBotReviewing   = ""
 	gApproved       = "󰔔" // md thumb up outline
 	gReviewRequired = "󰛐" // md eye outline
+	gReviewChanged  = "󱥽" // md eye refresh outline: gReviewRequired's, changed since my review
 	gReviewTeam     = "󰀎"
 	gNoTeam         = "󰭙"
 	gNoPR           = ""
@@ -222,6 +223,7 @@ var faces = map[string]face{
 	"APPROVED_ELSEWHERE": {gApproved, dim, "approved, by none of my teams"},
 	"REVIEW_REQUIRED":    {gReviewRequired, dim, "review required"},
 	"REVIEW_TEAM":        {gReviewTeam, dim, "requested from my team"},
+	"REVIEW_CHANGED":     {gReviewChanged, yellow, "changed since my review"},
 	"NO_TEAM":            {gNoTeam, yellow, "none of my teams asked"},
 	"NO_REVIEWER":        {gNoReviewer, yellow, "bots only, no human"},
 	"UNKNOWN":            {gUnknown, blue, "mergeability unknown"},

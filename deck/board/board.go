@@ -841,6 +841,10 @@ func (b *builder) review(rec source.Record) {
 		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), Drafts: num(rec.Get("drafts")), URL: rec.Get("url"), Task: "review",
 		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position, as mine show
 	green := ci != "FAILURE" && ci != "PENDING"
+	changed := !team && rec.Get("changed") == "yes" // reviewed by me, not approved, changed since (see review-queue)
+	if changed {
+		r.Review = "REVIEW_CHANGED"
+	}
 	if team {
 		r.Stage, r.Review = StTeam, "REVIEW_TEAM"
 	} else if waited >= 24*time.Hour {
@@ -857,7 +861,7 @@ func (b *builder) review(rec source.Record) {
 	b.places[pr] = places
 	agent := b.agentOn(pr, r)
 	r.SetLevel(level(agent, b.stuckOn(pr, r), ifs(!team && green, "requested")))
-	Tag(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"),
+	Tag(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(changed, ":changed"), ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"),
 		ifs(len(places) > 0, ":local"), "#"+number)
 	b.add(r, nil)
 	b.addPlaces(r, pr)
