@@ -378,16 +378,31 @@ func markThread(t thread, lines []diffLine, at int) []int {
 }
 
 // threadBar: the color of t's bar, along it and its lines: an open
-// thread's yellow (as its state), my draft's the accent, a resolved one's
+// thread's yellow (as its state) while it waits on me (see threadWaits),
+// else (my draft's, answered, acknowledged) the accent, a resolved one's
 // dimmed
 func threadBar(t thread) lipgloss.Style {
 	switch {
-	case t.Draft:
-		return accent
-	case t.Resolved:
+	case t.Resolved && !t.Draft:
 		return dim
+	case threadWaits(t):
+		return yellow
 	}
-	return yellow
+	return accent
+}
+
+// threadWaits: whether t, open, waits on me: not my draft, not
+// acknowledged, its last word not mine (its replies all here: else not
+// known, waiting)
+func threadWaits(t thread) bool {
+	if t.Draft || t.Resolved || t.Acked {
+		return false
+	}
+	mine := t.Mine
+	if n := len(t.Comments); n > 0 {
+		mine = t.Comments[n-1].Mine
+	}
+	return !mine || t.Replies > len(t.Comments)
 }
 
 // threadRank: how pressing t is, its color the one of the lines it shares
@@ -428,14 +443,14 @@ func threadWithCode(t thread, width int, now, seen time.Time) []string {
 }
 
 // threadInline: t, in its file's card under its lines, told apart from the
-// code it's on: a bar along it in its color (an open thread's yellow, my
-// draft's in the accent; a terminal draws ▎ unbroken, line to line), beside
+// code it's on: a bar along it in its color (an open thread's yellow
+// while it waits on me, else in the accent, as my draft's; a terminal draws ▎ unbroken, line to line), beside
 // it a card (dim edges, as a file's): the thread's state and author atop,
 // ruled off, its comments (see threadTalk), each reply's author ruled off
 // as well, those left on GitHub told last; a resolved one's, its head alone,
 // dimmed
 func threadInline(t thread, width int, now, seen time.Time) []string {
-	bar, state := threadBar(t), yellow.Render(gThread+" open")
+	bar, state := threadBar(t), threadBar(t).Render(gThread+" open")
 	switch {
 	case t.Draft:
 		state = accent.Render(gDraftComment + " draft")
