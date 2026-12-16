@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"html"
 	"net/url"
 	"regexp"
@@ -66,6 +67,7 @@ func markdownIn(s string, at codeAt, width int, base lipgloss.Style) []string {
 
 func renderMarkdown(s string, at codeAt, width int, base lipgloss.Style) []string {
 	s = jsonImage.ReplaceAllStringFunc(s, imageNode)
+	s = fileEmbed.ReplaceAllStringFunc(s, fileNode)
 	s = htmlImage.ReplaceAllStringFunc(s, imageTag)
 	s = linearMention.ReplaceAllStringFunc(s, mentionTag)
 	s = htmlComment.ReplaceAllString(s, "")
@@ -175,6 +177,41 @@ func imageNode(node string) string {
 	return "![" + cmp.Or(n.Attrs.Alt, n.Attrs.Title) + "](" + n.Attrs.Src + ")"
 }
 
+// fileNode: a file Linear embeds (a PDF, say: <linear-embed
+// node-type="file"> around its editor's node, JSON), as a link to it, its
+// name, its size: deck can't show it, a click opens it; not one: as is
+func fileNode(node string) string {
+	var f struct {
+		Href, Name string
+		Size       int64
+	}
+	raw := fileEmbed.FindStringSubmatch(node)
+	if raw == nil || json.Unmarshal([]byte(raw[1]), &f) != nil || f.Href == "" {
+		return node
+	}
+	name := strings.NewReplacer("[", "(", "]", ")").Replace(cmp.Or(strings.TrimSpace(f.Name), "file"))
+	link := gPaperclip + " [" + name + "](<" + f.Href + ">)"
+	if f.Size > 0 {
+		link += " · " + byteSize(f.Size)
+	}
+	return link
+}
+
+// byteSize: n bytes, as a file's size reads (6.3 kB, 1.2 MB)
+func byteSize(n int64) string {
+	if n < 1000 {
+		return fmt.Sprintf("%d B", n)
+	}
+	size, units := float64(n)/1000, "kB"
+	for _, u := range []string{"MB", "GB"} {
+		if size < 1000 {
+			break
+		}
+		size, units = size/1000, u
+	}
+	return fmt.Sprintf("%.1f %s", size, units)
+}
+
 // mentionTag: a mention as Linear's MCP gives it, a tag of its own
 // (<user id=… label="name" />, <issue id=… label="SUP-1" href=… />), as
 // markdown's: a user's, @name; else its label, linked to its href when it
@@ -218,6 +255,7 @@ var (
 	imageAlt      = regexp.MustCompile(`\balt\s*=\s*"([^"]*)"`)
 	htmlImage     = regexp.MustCompile(`(?i)<img\b[^<>]*>`)
 	jsonImage     = regexp.MustCompile(`(?:<linear-image>)?\{"type":\s*"image",\s*"attrs":\s*\{[^{}]*\}\}(?:</linear-image>)?`)
+	fileEmbed     = regexp.MustCompile(`(?s)<linear-embed\b[^<>]*\bnode-type\s*=\s*"file"[^<>]*>(.*?)</linear-embed>`)
 	mentionLabel  = regexp.MustCompile(`\blabel\s*=\s*"([^"]*)"`)
 	mentionHref   = regexp.MustCompile(`\bhref\s*=\s*"([^"]*)"`)
 	linearMention = regexp.MustCompile(`<[a-z]+\b[^<>]*\blabel\s*=\s*"[^"]*"[^<>]*/>`)

@@ -184,3 +184,24 @@ func TestCallout(t *testing.T) {
 		t.Errorf("a quote: %q", got)
 	}
 }
+
+// A file Linear embeds (a PDF): a link to it, its name, its size, deck
+// showing no JSON; one with no href: as is
+func TestMarkdownLinearFile(t *testing.T) {
+	file := `<linear-embed node-type="file">{"uploadState":"finished","href":"https://uploads.example.com/f?signature=x","name":"Receipt - 2025 [final].pdf","size":6256,"mimetype":"application/pdf","contentAttribution":{"userId":"u1"}}</linear-embed>`
+	v := ansi.Strip(strings.Join(markdown("Attached:\n\n"+file+"\n\nAfter it.", 80, plain()), "\n"))
+	if !strings.Contains(v, gPaperclip+" Receipt - 2025 (final).pdf · 6.3 kB") || strings.Contains(v, "uploadState") || !strings.Contains(v, "After it.") {
+		t.Errorf("rendered:\n%s", v)
+	}
+	if lines := markdown(file, 80, plain()); !strings.Contains(strings.Join(lines, ""), "https://uploads.example.com/f?signature=x") {
+		t.Errorf("no link: %q", lines)
+	}
+	if got := fileNode(`<linear-embed node-type="file">{"name":"x.pdf"}</linear-embed>`); !strings.Contains(got, "x.pdf\"}") {
+		t.Errorf("no href: %q", got)
+	}
+	for n, want := range map[int64]string{999: "999 B", 6256: "6.3 kB", 1_234_567: "1.2 MB"} {
+		if got := byteSize(n); got != want {
+			t.Errorf("%d: %q", n, got)
+		}
+	}
+}

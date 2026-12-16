@@ -66,6 +66,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gThread", gThread, 0xEC37},
 		{"gStack", gStack, 0xF0328},
 		{"gComment", gComment, 0xEA6B},
+		{"gPaperclip", gPaperclip, 0xF03E2},
 		{"gReply", gReply, 0xF0F20},
 		{"gDraftComment", gDraftComment, 0xEA73},
 		{"gMain", gMain, 0xEC43},
