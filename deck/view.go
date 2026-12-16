@@ -1211,11 +1211,11 @@ func (m *model) sections() []section {
 	return out
 }
 
-var groupNames = map[board.Group]string{board.Plan: "Inbox", board.Mine: "Build", board.Iterate: "Iterate", board.Review: "Review",
-	board.Shipping: "Deploy"}
+var groupNames = map[board.Group]string{board.Plan: "Inbox", board.Mine: "Bench", board.Iterate: "Outbox", board.Review: "Loupe",
+	board.Shipping: "Dock"}
 
-var groupGlyphs = map[board.Group]string{board.Plan: gInbox, board.Mine: gBuild, board.Iterate: gIterate, board.Review: gReview,
-	board.Shipping: gDeploy}
+var groupGlyphs = map[board.Group]string{board.Plan: gInbox, board.Mine: gBench, board.Iterate: gOutbox, board.Review: gLoupe,
+	board.Shipping: gDock}
 
 // sectionOf: the section a row of group g shows in: Sentry's issues in
 // the inbox, with Plan's tickets

@@ -27,7 +27,7 @@ type Ticket struct {
 	Creator     string            // who filed it, by name ("": not known)
 	Cycle       string            // yes: in its team's current one, no; "": its team has none
 	PRs         map[string]string // the pull requests attached (owner/repo#number): their state, OPEN, MERGED, CLOSED
-	Landing     bool              // one merged still on its way: in Deploy, not deployed yet (see landing)
+	Landing     bool              // one merged still on its way: in Dock, not deployed yet (see landing)
 	Done, Subs  int               // its sub-issues done (canceled, duplicate ones too), all of them (whoever's)
 	Mine        int               // its sub-issues assigned to me, open (under it, or under the work naming them)
 	Unassigned  bool              // no one's: an open sub-issue of one listed, listed too (see linear-issues)
@@ -48,7 +48,7 @@ func (t *Ticket) Closed() bool {
 func (t *Ticket) Ready() bool { return t.Shipped() && !t.Landing && t.Done >= t.Subs }
 
 // landing: whether one of t's merged pull requests is still on its way:
-// its row in Deploy, not deployed yet (deployed, or not there at all: landed)
+// its row in Dock, not deployed yet (deployed, or not there at all: landed)
 func (b *builder) landing(t *Ticket) bool {
 	for _, r := range b.rows {
 		if r.Stage == StDeploying && t.PRs[prKey(r.Repo, strconv.Itoa(r.Number))] == "MERGED" {
@@ -177,8 +177,8 @@ func (b *builder) tickets() {
 // cycle and not started, started (not in review) with no work on it: no
 // branch nor pull request naming it, no agent; or shipped (see Shipped)
 // and landed (see landing): to mark done. No one's: never, but for its agent. An agent on it in its
-// own worktree: on the row (see fold). Delegated to an agent (Linear's):
-// in Build, as work under way (its pull request, once attached and shown:
+// own worktree: on the row (see fold), the ticket on the Bench. Delegated to an agent (Linear's):
+// on the Bench, as work under way (its pull request, once attached and shown:
 // under it, see tickets), never needing me while its session runs (as my
 // own agents; done: see deck's sessions, its seen marks telling)
 func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
@@ -208,6 +208,11 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	// Its work under way (a pull request, a worktree on it): needing me
 	// through it alone (its agent, its pull request), but once shipped
 	busy := worked || len(places) > 0
+	// An agent's worktree on it, no branch naming it yet (detached): under
+	// way, on the Bench, as a delegated one
+	if len(places) > 0 && !worked && !t.Closed() {
+		r.Group, r.Stage = Mine, StAgent
+	}
 	idle := t.Type == "started" && TicketFace(t) == "TICKET_STARTED" && !busy
 	places, _ = b.fold(r, places)
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour

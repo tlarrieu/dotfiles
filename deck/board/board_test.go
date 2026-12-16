@@ -465,7 +465,8 @@ func TestSubIssues(t *testing.T) {
 }
 
 // A ticket's other agents' worktrees: under it, in its unit, tagged as
-// themselves (not :todo for its needing me)
+// themselves (not :todo for its needing me); the ticket under way, in
+// Build (after Plan's, there)
 func TestTicketWorktrees(t *testing.T) {
 	in := Inputs{
 		Now: time.Unix(1_800_000_000, 0),
@@ -482,11 +483,14 @@ func TestTicketWorktrees(t *testing.T) {
 	for _, r := range rows {
 		got = append(got, r.Key)
 	}
-	if len(rows) != 3 || rows[0].Key != "linear:INV-31" || !rows[1].Child || rows[1].Parent != rows[0] || rows[2].Key != "linear:INV-32" {
+	if len(rows) != 3 || rows[0].Key != "linear:INV-32" || rows[1].Key != "linear:INV-31" || !rows[2].Child || rows[2].Parent != rows[1] {
 		t.Fatalf("rows: %v", got)
 	}
-	if !rows[0].NeedsMe || rows[1].NeedsMe || strings.Contains(rows[1].Search, ":todo") {
-		t.Errorf("worktree tagged as its ticket: %+v", rows[1])
+	if rows[0].Group != Plan || rows[1].Group != Mine || rows[2].Group != Mine {
+		t.Errorf("sections: %v %v %v", rows[0].Group, rows[1].Group, rows[2].Group)
+	}
+	if !rows[1].NeedsMe || rows[2].NeedsMe || strings.Contains(rows[2].Search, ":todo") {
+		t.Errorf("worktree tagged as its ticket: %+v", rows[2])
 	}
 }
 
@@ -654,7 +658,7 @@ func TestSpacesAreas(t *testing.T) {
 	}
 }
 
-// Auto-merging and approved, its checks running: in Deploy, ahead of the
+// Auto-merging and approved, its checks running: in Dock, ahead of the
 // queue; not yet approved, or failing: still Iterate
 func TestAutoApprovedShips(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
@@ -702,7 +706,7 @@ func TestLinkedTickets(t *testing.T) {
 // branch naming it or not; never under a merged one: on its own, at the top,
 // blinking once it's to mark done (its pull requests merged, its sub-issues
 // done), not before; nor while one merged still deploys (needing nothing
-// then): deployed, or in Deploy no more, it is
+// then): deployed, or in Dock no more, it is
 func TestTicketsAttached(t *testing.T) {
 	ticket := func(id, prs, subs string) string {
 		return tab("1799999900", id, "T "+id, "In Review", "started", "2", "-", "-", "u", "Team", "-", "-", "-", "-", "-", prs, subs, "me")
@@ -733,7 +737,7 @@ func TestTicketsAttached(t *testing.T) {
 		t.Errorf("one still deploying, to mark done: %+v %+v", x4, x4.Ticket)
 	}
 	if x5 := find(t, rows, "linear:X-5"); !x5.Blink || !x5.NeedsMe || x5.Ticket.Landing {
-		t.Errorf("in Deploy no more, not to mark done: %+v %+v", x5, x5.Ticket)
+		t.Errorf("in Dock no more, not to mark done: %+v %+v", x5, x5.Ticket)
 	}
 }
 
@@ -779,7 +783,7 @@ func TestSpacesByMine(t *testing.T) {
 	}
 }
 
-// Delegated to an agent (Linear's): in Build, never needing me while its
+// Delegated to an agent (Linear's): on the Bench, never needing me while its
 // session runs (as my own agents; urgent though); its pull request (the
 // agent's, merge-queue listing it as mine, its author told) attached and
 // shown: under it, as mine are

@@ -130,7 +130,7 @@ func TestHeldWithChildren(t *testing.T) {
 	if m.sectionKey(kid) != groupNames[board.Mine] || !m.underHeld(kid) {
 		t.Errorf("its checkout in %q", m.sectionKey(kid))
 	}
-	if v := ansi.Strip(m.View()); strings.Index(v, "its checkout") < strings.Index(v, "row1") || strings.Contains(v, "Deploy") {
+	if v := ansi.Strip(m.View()); strings.Index(v, "its checkout") < strings.Index(v, "row1") || strings.Contains(v, "Dock") {
 		t.Errorf("not under it, in its stage:\n%s", v)
 	}
 	m.move(3)

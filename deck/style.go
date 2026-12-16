@@ -149,11 +149,11 @@ const (
 
 // The sections' glyphs, before their names (see viewList)
 var (
-	gInbox   = "" // cod inbox: Plan's tickets, then Sentry's issues
-	gBuild   = ""
-	gIterate = "󰓂"
-	gReview  = ""
-	gDeploy  = "󰠳"
+	gInbox  = "󰄠" // md tray arrow down: Plan's tickets, then Sentry's issues
+	gBench  = "󰖼" // md table furniture: the work under way
+	gOutbox = "󰄝" // md tray arrow up: gInbox's pair, my pull requests out
+	gLoupe  = "󱉶" // md magnify scan: others' pull requests to review
+	gDock   = "󰔾" // md truck delivery: on its way out
 )
 
 // The loading bar's ticks, filled and empty

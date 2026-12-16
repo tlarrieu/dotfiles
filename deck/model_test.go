@@ -1126,20 +1126,20 @@ func TestAgentsView(t *testing.T) {
 		t.Fatalf("agents' view: %q", got)
 	}
 	frame := ansi.Strip(m.View())
-	for _, want := range []string{"Inbox", "Build", "Iterate", "api-4 — detached HEAD",
+	for _, want := range []string{"Inbox", "Bench", "Outbox", "api-4 — detached HEAD",
 		"#4127  Round invoice totals half to even", "INV-12  Invoice totals off by a cent",
 		"4 agents: 1 needs you · 1 done · 1 running · 1 idle"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("no %q in:\n%s", want, frame)
 		}
 	}
-	if strings.Contains(frame, "Deploy") || strings.Contains(frame, "Plan") || strings.Contains(frame, "Review") {
+	if strings.Contains(frame, "Dock") || strings.Contains(frame, "Plan") || strings.Contains(frame, "Loupe") {
 		t.Errorf("sections no agent's in, in the agents' view:\n%s", frame)
 	}
 	press(m, "j", "j")
 	key := m.selected().Key
 	press(m, " ")
-	if m.selected().Key != key || !strings.Contains(ansi.Strip(m.View()), "Deploy") {
+	if m.selected().Key != key || !strings.Contains(ansi.Strip(m.View()), "Dock") {
 		t.Errorf("back to the stages: on %q, not %q", m.selected().Key, key)
 	}
 }

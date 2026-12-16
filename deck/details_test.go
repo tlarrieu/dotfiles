@@ -620,8 +620,8 @@ func TestPaneHead(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
-	head := "│ " + gIterate + " │ #4127 " + r.Title // (mine, to iterate on: its stage's glyph, in a cell of its own)
-	press(m, "tab")                                 // full: no list beside, its row
+	head := "│ " + gOutbox + " │ #4127 " + r.Title // (mine, to iterate on: its stage's glyph, in a cell of its own)
+	press(m, "tab")                                // full: no list beside, its row
 	tabsAt := func() ([]string, int) {
 		lines := strings.Split(ansi.Strip(m.View()), "\n")
 		for i := range lines {
@@ -671,7 +671,7 @@ func TestPaneHead(t *testing.T) {
 			}
 		}
 	}
-	if got := strings.Join(words, " "); got != gIterate+" #4127 "+r.Title+" (alice)" {
+	if got := strings.Join(words, " "); got != gOutbox+" #4127 "+r.Title+" (alice)" {
 		t.Errorf("narrow: its title %q, not whole:\n%s", got, strings.Join(lines, "\n"))
 	}
 	for _, l := range lines[at+3:] { // (its lines after the first: in from the glyph)
@@ -684,7 +684,7 @@ func TestPaneHead(t *testing.T) {
 	}
 	// Someone else's: the glyph of what's asked, a review
 	pickKey(t, m, "pr:acme/api#4120")
-	if lines, at := tabsAt(); !strings.HasPrefix(lines[at+2], "│ "+gReview+" │ #4120 ") {
+	if lines, at := tabsAt(); !strings.HasPrefix(lines[at+2], "│ "+gLoupe+" │ #4120 ") {
 		t.Errorf("a review's head: %q", lines[at+2])
 	}
 }

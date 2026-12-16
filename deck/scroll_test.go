@@ -117,7 +117,7 @@ func TestSentryInInbox(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 200})
 	frame := ansi.Strip(m.viewList(120))
-	inbox, build := strings.Index(frame, gInbox+" Inbox"), strings.Index(frame, "Build")
+	inbox, build := strings.Index(frame, gInbox+" Inbox"), strings.Index(frame, "Bench")
 	var lastTicket, firstIssue int
 	for i, r := range m.visible {
 		if l := m.rowLines[i]; sectionOf(r.Group) == board.Plan && r.Ticket != nil {
@@ -200,7 +200,7 @@ func TestStickyHeader(t *testing.T) {
 	}
 }
 
-// At the end of the list, scrolled past Deploy's header: the header on
+// At the end of the list, scrolled past Dock's header: the header on
 // top, over the blank line under it
 func TestStickyHeaderDrawn(t *testing.T) {
 	m, _ := demoModel(t)
@@ -208,7 +208,7 @@ func TestStickyHeaderDrawn(t *testing.T) {
 	press(m, "G")
 	m.View()
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
-	if m.offset == 0 || !strings.Contains(lines[0], "Deploy") || !strings.Contains(lines[1], "Log the request id") {
+	if m.offset == 0 || !strings.Contains(lines[0], "Dock") || !strings.Contains(lines[1], "Log the request id") {
 		t.Errorf("offset %d, top:\n%s", m.offset, strings.Join(lines[:2], "\n"))
 	}
 }
@@ -220,13 +220,13 @@ func TestSnapToHeader(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 8}) // (5 lines: 6 to 10)
 	m.viewList(120)
 	for i, l := range m.rowLines {
-		if l == 10 { // Build's first row, its header on 8, Inbox's last row on 6
+		if l == 10 { // Bench's first row, its header on 8, Inbox's last row on 6
 			m.cursor = i
 		}
 	}
 	m.offset = 6
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
-	if m.offset != 8 || !strings.Contains(lines[0], "Build") {
+	if m.offset != 8 || !strings.Contains(lines[0], "Bench") {
 		t.Errorf("offset %d, top:\n%s", m.offset, strings.Join(lines, "\n"))
 	}
 }
