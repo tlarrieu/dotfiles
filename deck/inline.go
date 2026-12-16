@@ -470,12 +470,7 @@ func (m *model) dropDraft(session string) {
 
 // draftsDir: where drafts are kept: deck's state, drafts/<session>
 func draftsDir() string {
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		home, _ := os.UserHomeDir()
-		state = filepath.Join(home, ".local", "state")
-	}
-	return filepath.Join(state, "deck", "drafts")
+	return filepath.Join(source.StateHome(), "deck", "drafts")
 }
 
 // loadDrafts: the drafts kept in dir, those of agents gone (no state file

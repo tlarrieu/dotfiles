@@ -190,6 +190,17 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	return m.paneBody(pills, head, on.join, on.content(), false, width, height)
 }
 
+// facts: a fact's parts, comma apart (see add)
+type facts []span
+
+// add: parts on f, after a comma (f not empty)
+func (f *facts) add(parts ...span) {
+	if len(*f) > 0 {
+		*f = append(*f, lab(", "))
+	}
+	*f = append(*f, parts...)
+}
+
 // val, lab: a fact's spans (see ticketTab, issueTab): a value plain, what
 // it is dimmed
 func val(s string) span { return span{s, plain(), ""} }
@@ -237,13 +248,8 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	}
 	out = append(out, cut(strings.Join(head, sep), inner))
 
-	var where []span
-	add := func(parts ...span) {
-		if len(where) > 0 {
-			where = append(where, lab(", "))
-		}
-		where = append(where, parts...)
-	}
+	var where facts
+	add := where.add
 	if t.Team != "" {
 		add(val(t.Team))
 	}

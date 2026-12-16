@@ -180,13 +180,8 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	fact(append([]span{val(itoa(is.Day)), lab(" " + map[bool]string{true: "event", false: "events"}[is.Day == 1] + " today, "),
 		val(itoa(is.Events)), lab(" in all, ")}, users...)...)
 	fact(lab("first seen "), val(ago(is.First, now)), lab(", last seen "), val(ago(r.Since, now)))
-	var where []span
-	add := func(parts ...span) {
-		if len(where) > 0 {
-			where = append(where, lab(", "))
-		}
-		where = append(where, parts...)
-	}
+	var where facts
+	add := where.add
 	if ev != nil {
 		if e := ev.Tags.Environment; e != "" {
 			add(val(e))

@@ -166,13 +166,7 @@ func ackedHead(head string, acked bool, width int) string {
 // the code it's on (see hunkLines), its state and author, its comments in
 // full (a suggestion's as a diff of the lines commented), a bar along it
 func threadLines(t thread, width int, now, seen time.Time) []string {
-	where := t.Path
-	switch {
-	case t.Start > 0 && t.Start < t.Line:
-		where = fmt.Sprintf("%s:%d-%d", t.Path, t.Start, t.Line)
-	case t.Line > 0:
-		where = fmt.Sprintf("%s:%d", t.Path, t.Line)
-	}
+	where := threadWhere(t)
 	if t.Resolved {
 		state := "resolved"
 		if t.Outdated {

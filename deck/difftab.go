@@ -403,13 +403,7 @@ func threadRank(t thread) int {
 // threadInline). The Discussion tab's threads, the Code tab's it can't
 // place on its lines
 func threadWithCode(t thread, width int, now, seen time.Time) []string {
-	where := t.Path
-	switch {
-	case t.Start > 0 && t.Start < t.Line:
-		where = fmt.Sprintf("%s:%d-%d", t.Path, t.Start, t.Line)
-	case t.Line > 0:
-		where = fmt.Sprintf("%s:%d", t.Path, t.Line)
-	}
+	where := threadWhere(t)
 	if t.Outdated {
 		where += " · outdated"
 	}
@@ -423,9 +417,20 @@ func threadWithCode(t thread, width int, now, seen time.Time) []string {
 	return append(out, threadInline(t, width, now, seen)...)
 }
 
+// threadWhere: where t is: its file, its line (its lines, from Start)
+func threadWhere(t thread) string {
+	switch {
+	case t.Start > 0 && t.Start < t.Line:
+		return fmt.Sprintf("%s:%d-%d", t.Path, t.Start, t.Line)
+	case t.Line > 0:
+		return fmt.Sprintf("%s:%d", t.Path, t.Line)
+	}
+	return t.Path
+}
+
 // threadInline: t, in its file's card under its lines, told apart from the
-// code it's on: a bar along it in its color (the accent, see threadBar; a terminal draws ▎ unbroken, line to line), beside
-// it a card (dim edges, as a file's): the thread's state and author atop,
+// code it's on: a bar along it in its color (see threadBar; a terminal
+// draws ▎ unbroken, line to line), beside it a card (dim edges, as a file's): the thread's state and author atop,
 // ruled off, its comments (see threadTalk), each reply's author ruled off
 // as well, those left on GitHub told last; a resolved one's, its head alone,
 // dimmed

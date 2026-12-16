@@ -253,13 +253,6 @@ func (m *model) glowCard(lines []string, label string, width int) ([]string, lip
 	return card, edge
 }
 
-// renderTranscript: a card each turn (see transcriptTurns), one under
-// another, as the Discussion tab's threads
-func renderTranscript(entries []transcript.Entry, width int) []string {
-	cards, _, last := renderTurns(entries, width, false)
-	return append(cards, last...)
-}
-
 // renderTurns: the cards of the turns but the last; the last's lines, its
 // card. headed: its latest prompt left out (see transcriptTurns)
 func renderTurns(entries []transcript.Entry, width int, headed bool) (cards, last, lastCard []string) {

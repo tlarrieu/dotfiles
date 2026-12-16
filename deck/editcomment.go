@@ -23,22 +23,8 @@ import (
 // editComment: C, the prompt editing my latest comment on r (its
 // discussion fetched first)
 func (m *model) editComment(r *board.Row) tea.Cmd {
-	var mine []answer
-	what, fetched := "", false
-	switch {
-	case r.Ticket != nil:
-		d := m.tickets[r.Ticket.ID]
-		what, fetched = r.Ticket.ID, d != nil && d.err == "" && (!d.at.IsZero() || d.static)
-		if fetched {
-			mine = ticketMine(d)
-		}
-	case prRow(r):
-		d := m.details[detailKey(r)]
-		what, fetched = detailRow(r).Label(), d != nil && (!d.at.IsZero() || d.static)
-		if fetched {
-			mine = prMine(d)
-		}
-	default:
+	what, mine, fetched, ok := m.discussion(r, ticketMine, prMine)
+	if !ok {
 		m.say("Nothing to edit there")
 		return nil
 	}
@@ -106,17 +92,7 @@ func ticketMine(d *ticketDetail) []answer {
 			continue
 		}
 		thread := byThread[cmp.Or(c.ParentID, c.ID)]
-		card := func(width int, now time.Time) []string {
-			var lines []string
-			for i, c := range thread {
-				if i > 0 {
-					lines = append(lines, cardRule)
-				}
-				lines = append(lines, saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, width, now, math.MaxInt)...)
-			}
-			return lines
-		}
-		out = append(out, mineToEdit(c.ID, c.Body, c.CreatedAt, len(thread) > 1, card))
+		out = append(out, mineToEdit(c.ID, c.Body, c.CreatedAt, len(thread) > 1, ticketThreadCard(thread)))
 	}
 	return out
 }

@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/source"
 )
 
 // The projects' view's: my Linear projects and my teams' boards, their
@@ -226,12 +227,7 @@ type teamList struct {
 // listsDir: where each team's lists are kept: <kind>/<team>, a line an
 // entry
 func listsDir() string {
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		home, _ := os.UserHomeDir()
-		state = filepath.Join(home, ".local", "state")
-	}
-	return filepath.Join(state, "linear")
+	return filepath.Join(source.StateHome(), "linear")
 }
 
 // cachedList: a team's list of a kind, as last read (this run, else kept),

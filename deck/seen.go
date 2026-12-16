@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"deck/board"
+	"deck/source"
 )
 
 // What's new since I last looked: a row's activity (see rowActivity) told
@@ -103,35 +104,47 @@ func newSince(at, since time.Time) string {
 // seenFile: where the marks are kept, a line each: its row's key, when, its
 // activity, tab apart
 func seenFile() string {
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		home, _ := os.UserHomeDir()
-		state = filepath.Join(home, ".local", "state")
-	}
-	return filepath.Join(state, "deck", "seen")
+	return filepath.Join(source.StateHome(), "deck", "seen")
 }
 
 // loadSeen: the marks kept (none: none yet)
 func loadSeen(file string) map[string]seenMark {
 	out := map[string]seenMark{}
+	readMarks(file, func(key, a, b string) {
+		if at, err := strconv.ParseInt(a, 10, 64); err == nil {
+			out[key] = seenMark{time.Unix(at, 0), b}
+		}
+	})
+	return out
+}
+
+// readMarks: a marks file's lines (seen's, levels'), each its key and
+// two fields, tab apart (others: skipped); none: none
+func readMarks(file string, each func(key, a, b string)) {
 	f, err := os.Open(file)
 	if err != nil {
-		return out
+		return
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
-		parts := strings.Split(sc.Text(), "\t")
-		if len(parts) != 3 {
-			continue
+		if parts := strings.Split(sc.Text(), "\t"); len(parts) == 3 {
+			each(parts[0], parts[1], parts[2])
 		}
-		at, err := strconv.ParseInt(parts[1], 10, 64)
-		if err != nil {
-			continue
-		}
-		out[parts[0]] = seenMark{time.Unix(at, 0), parts[2]}
 	}
-	return out
+}
+
+// writeMarks: a marks file written over with lines, sorted (its
+// directory made; written aside, then renamed into place)
+func writeMarks(file string, lines []string) {
+	sort.Strings(lines)
+	if os.MkdirAll(filepath.Dir(file), 0o700) != nil {
+		return
+	}
+	tmp := file + ".tmp"
+	if os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600) == nil {
+		_ = os.Rename(tmp, file)
+	}
 }
 
 // saveSeen: the marks to keep, on the clock's next tick (see flushSeen): a
@@ -152,14 +165,7 @@ func (m *model) flushSeen() {
 			lines = append(lines, fmt.Sprintf("%s\t%d\t%s", k, e.at.Unix(), e.sig))
 		}
 	}
-	sort.Strings(lines)
-	if os.MkdirAll(filepath.Dir(m.seenFile), 0o700) != nil {
-		return
-	}
-	tmp := m.seenFile + ".tmp"
-	if os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600) == nil {
-		_ = os.Rename(tmp, m.seenFile)
-	}
+	writeMarks(m.seenFile, lines)
 }
 
 // sessions: the tickets whose agent (Linear's, delegated to) is done since

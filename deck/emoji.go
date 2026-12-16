@@ -147,22 +147,7 @@ func emojiMatching(q string) []emoji {
 // : is (as mentionAt tells); ok: one there, two characters typed at least,
 // its : starting a word (not a time's, 10:30)
 func (a *ask) emojiAt() (q, at string, ok bool) {
-	lines := strings.Split(a.input.Value(), "\n")
-	row := a.input.Line()
-	if row >= len(lines) {
-		return "", "", false
-	}
-	li := a.input.LineInfo()
-	line := []rune(lines[row])
-	col := min(li.StartColumn+li.ColumnOffset, len(line))
-	i := col
-	for i > 0 && emojiRune(line[i-1]) {
-		i--
-	}
-	if col-i < 2 || i == 0 || line[i-1] != ':' || i >= 2 && !unicode.IsSpace(line[i-2]) && !strings.ContainsRune("([{\"'", line[i-2]) {
-		return "", "", false
-	}
-	return string(line[i:col]), itoa(row) + ":" + itoa(i-1), true
+	return a.wordAt(':', emojiRune, 2)
 }
 
 // emojiPicks: those matching the :word the cursor ends, listed (none: not

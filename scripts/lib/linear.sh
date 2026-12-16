@@ -59,6 +59,18 @@ linear_acknowledge() {
   ) 9>>"$linear_acked_file.lock"
 }
 
+# Whether a comment is mine, me being get_user's answer for me: by its
+# author's id, else name; who I am not known (null): none. Usage, in
+# linear_js: its text in the script (see linear_issue), then mineOf(me)(comment)
+# shellcheck disable=SC2016,SC2034 # JavaScript; used by the scripts sourcing us
+linear_mine_js='
+  const mineOf = me => c => {
+    const author = (c.author && c.author.id) || c.authorId;
+    if (!me) return false;
+    if (author) return !!me.id && author === me.id;
+    return !!c.author && !!c.author.name && c.author.name === me.name;
+  };'
+
 # A ticket, as deck's Ticket tab reads it: its description in full, its
 # relations, the pull requests attached to it, its comments (the latest 20,
 # oldest first, their authors' usernames: displayName)
@@ -71,14 +83,9 @@ linear_issue() {
       codemode.linear_mcp_server_get_issue({id, includeRelations: true}).then(p),
       codemode.linear_mcp_server_list_comments({issueId: id, limit: 20, orderBy: 'createdAt'}).then(p),
       codemode.linear_mcp_server_get_user({query: 'me'}).then(p).catch(() => null)]);
-    // Mine: by its author's id, else name (deck lands on what waits on me);
-    // who I am not known: none
-    const mine = c => {
-      const author = (c.author && c.author.id) || c.authorId;
-      if (!me) return false;
-      if (author) return !!me.id && author === me.id;
-      return !!c.author && !!c.author.name && c.author.name === me.name;
-    };
+    // Mine (see linear_mine_js): deck lands on what waits on me
+    $linear_mine_js
+    const mine = mineOf(me);
     // Their authors' usernames (a comment tells their id and name alone):
     // to mention them, of the ticket's team or not (see deck's mentionsFor)
     const list = (comments.comments || comments).slice().reverse();

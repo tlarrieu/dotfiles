@@ -1,13 +1,10 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 
 	"deck/board"
@@ -79,24 +76,13 @@ func levelsFile() string { return filepath.Join(filepath.Dir(seenFile()), "level
 // loadLevels: the marks kept (none: none yet; a level unknown: skipped)
 func loadLevels(file string) map[string]levelMark {
 	out := map[string]levelMark{}
-	f, err := os.Open(file)
-	if err != nil {
-		return out
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		parts := strings.Split(sc.Text(), "\t")
-		if len(parts) != 3 {
-			continue
+	readMarks(file, func(key, a, b string) {
+		l, err1 := strconv.Atoi(a)
+		at, err2 := strconv.ParseInt(b, 10, 64)
+		if err1 == nil && err2 == nil && board.Level(l).Lit() && l <= int(board.Quiet) {
+			out[key] = levelMark{board.Level(l), time.Unix(at, 0)}
 		}
-		l, err1 := strconv.Atoi(parts[1])
-		at, err2 := strconv.ParseInt(parts[2], 10, 64)
-		if err1 != nil || err2 != nil || !board.Level(l).Lit() || l > int(board.Quiet) {
-			continue
-		}
-		out[parts[0]] = levelMark{board.Level(l), time.Unix(at, 0)}
-	}
+	})
 	return out
 }
 
@@ -111,14 +97,7 @@ func (m *model) flushLevels() {
 	for k, e := range m.levelMarks {
 		lines = append(lines, fmt.Sprintf("%s\t%d\t%d", k, int(e.level), e.at.Unix()))
 	}
-	sort.Strings(lines)
-	if os.MkdirAll(filepath.Dir(m.levelsFile), 0o700) != nil {
-		return
-	}
-	tmp := m.levelsFile + ".tmp"
-	if os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600) == nil {
-		_ = os.Rename(tmp, m.levelsFile)
-	}
+	writeMarks(m.levelsFile, lines)
 }
 
 // ranked: rows, the most urgent level first, the newest first in each (see

@@ -2649,3 +2649,10 @@ func TestPushFor(t *testing.T) {
 		t.Errorf("someone else's: ran %q", s.last(s.ran))
 	}
 }
+
+// renderTranscript: a card each turn (see transcriptTurns), one under
+// another, as the Discussion tab's threads
+func renderTranscript(entries []transcript.Entry, width int) []string {
+	cards, _, last := renderTurns(entries, width, false)
+	return append(cards, last...)
+}

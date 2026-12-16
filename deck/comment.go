@@ -45,22 +45,8 @@ type answer struct {
 // comment: c, a reply to what was said (its discussion fetched first), a
 // new comment a ctrl+p away; nothing to answer: a new comment
 func (m *model) comment(r *board.Row) tea.Cmd {
-	var answers []answer
-	what, fetched := "", false
-	switch {
-	case r.Ticket != nil:
-		d := m.tickets[r.Ticket.ID]
-		what, fetched = r.Ticket.ID, d != nil && d.err == "" && (!d.at.IsZero() || d.static)
-		if fetched {
-			answers = ticketAnswers(d)
-		}
-	case prRow(r):
-		d := m.details[detailKey(r)]
-		what, fetched = detailRow(r).Label(), d != nil && (!d.at.IsZero() || d.static)
-		if fetched {
-			answers = prAnswers(d)
-		}
-	default:
+	what, answers, fetched, ok := m.discussion(r, ticketAnswers, prAnswers)
+	if !ok {
 		m.say("Nothing to comment on there")
 		return nil
 	}
@@ -72,6 +58,27 @@ func (m *model) comment(r *board.Row) tea.Cmd {
 	}
 	slices.SortStableFunc(answers, func(a, b answer) int { return b.at.Compare(a.at) })
 	return m.openReply(r, what, answers)
+}
+
+// discussion: what r's discussion is (a ticket's id, a pull request's
+// label), what of it tickets or prs pick (once fetched); ok: one there
+// (a ticket, a pull request)
+func (m *model) discussion(r *board.Row, tickets func(*ticketDetail) []answer, prs func(*detail) []answer) (what string, got []answer, fetched, ok bool) {
+	switch {
+	case r.Ticket != nil:
+		d := m.tickets[r.Ticket.ID]
+		if fetched = d != nil && d.err == "" && (!d.at.IsZero() || d.static); fetched {
+			got = tickets(d)
+		}
+		return r.Ticket.ID, got, fetched, true
+	case prRow(r):
+		d := m.details[detailKey(r)]
+		if fetched = d != nil && (!d.at.IsZero() || d.static); fetched {
+			got = prs(d)
+		}
+		return detailRow(r).Label(), got, fetched, true
+	}
+	return "", nil, false, false
 }
 
 // openReply: the prompt for a reply on r, to the latest of answers (the
@@ -134,21 +141,26 @@ func ticketAnswers(d *ticketDetail) []answer {
 	for _, c := range d.Comments {
 		if c.ParentID == "" {
 			thread := append([]ticketComment{c}, replies[c.ID]...)
-			card := func(width int, now time.Time) []string {
-				var lines []string
-				for i, c := range thread {
-					if i > 0 {
-						lines = append(lines, cardRule)
-					}
-					lines = append(lines, saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, width, now, math.MaxInt)...)
-				}
-				return lines
-			}
-			out = append(out, answer{label: cmp.Or(c.Author.Name, "someone") + ": " + gist(c.Body), at: last[c.ID], thread: c.ID, card: card,
+			out = append(out, answer{label: cmp.Or(c.Author.Name, "someone") + ": " + gist(c.Body), at: last[c.ID], thread: c.ID, card: ticketThreadCard(thread),
 				who: cmp.Or(c.Author.Name, "someone")})
 		}
 	}
 	return out
+}
+
+// ticketThreadCard: a ticket's thread, as a picker's card shows it: its
+// comments in full, ruled apart
+func ticketThreadCard(thread []ticketComment) func(width int, now time.Time) []string {
+	return func(width int, now time.Time) []string {
+		var lines []string
+		for i, c := range thread {
+			if i > 0 {
+				lines = append(lines, cardRule)
+			}
+			lines = append(lines, saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, width, now, math.MaxInt)...)
+		}
+		return lines
+	}
 }
 
 // prAnswers: a pull request's open threads (a reply in each), its

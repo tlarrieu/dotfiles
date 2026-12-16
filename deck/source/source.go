@@ -96,24 +96,12 @@ var agentFields = []string{"state", "pid", "started", "window", "listen_on", "ki
 	"transcript", "since", "pr", "root", "untold", "harness", "tools"}
 
 // AgentsDir holds the agents' state files, one per session
-func AgentsDir() string {
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if dir == "" {
-		dir = "/tmp"
-	}
-	return filepath.Join(dir, "agents")
-}
+func AgentsDir() string { return filepath.Join(RuntimeHome(), "agents") }
 
 // TouchedDir: where agents' changes are told, a file a session (see
 // harness/claude-changed): what changed (github, linear, push), tab, the
 // tickets named
-func TouchedDir() string {
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if dir == "" {
-		dir = "/tmp"
-	}
-	return filepath.Join(dir, "deck", "touched")
-}
+func TouchedDir() string { return filepath.Join(RuntimeHome(), "deck", "touched") }
 
 // Unspawned: why agents weren't started, by what they were for: a pull
 // request (owner/repo#number), a Sentry issue (sentry/<id>), a Linear
@@ -189,14 +177,7 @@ func ReadAgent(session string) Record {
 
 // SettingsFile holds deck's settings, the scripts' too (see
 // scripts/lib/settings.sh)
-func SettingsFile() string {
-	config := os.Getenv("XDG_CONFIG_HOME")
-	if config == "" {
-		home, _ := os.UserHomeDir()
-		config = filepath.Join(home, ".config")
-	}
-	return filepath.Join(config, "deck", "settings.json")
-}
+func SettingsFile() string { return filepath.Join(ConfigHome(), "deck", "settings.json") }
 
 // Trackers: the trackers whose caches deck reads, their state directory
 // (under $XDG_STATE_HOME) and cache file, as the scripts keep them
@@ -209,19 +190,32 @@ var Trackers = []struct{ Script, Dir, File string }{
 	{"linear-projects", "linear/projects", "projects.tsv"},
 }
 
-func stateHome() string {
-	if state := os.Getenv("XDG_STATE_HOME"); state != "" {
-		return state
+// StateHome, ConfigHome, RuntimeHome: $XDG_STATE_HOME, $XDG_CONFIG_HOME,
+// $XDG_RUNTIME_DIR, else their defaults (as the scripts fall back:
+// ~/.local/state, ~/.config, /tmp)
+func StateHome() string  { return xdg("XDG_STATE_HOME", ".local/state") }
+func ConfigHome() string { return xdg("XDG_CONFIG_HOME", ".config") }
+func RuntimeHome() string {
+	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" {
+		return dir
+	}
+	return "/tmp"
+}
+
+// xdg: the variable's directory, else under home
+func xdg(variable, under string) string {
+	if dir := os.Getenv(variable); dir != "" {
+		return dir
 	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, ".local", "state")
+	return filepath.Join(home, under)
 }
 
 // StateDir: tracker script's cache directory ("": not a tracker's)
 func StateDir(script string) string {
 	for _, t := range Trackers {
 		if t.Script == script {
-			return filepath.Join(stateHome(), t.Dir)
+			return filepath.Join(StateHome(), t.Dir)
 		}
 	}
 	return ""
@@ -236,7 +230,7 @@ func Cached(script string) ([]byte, int) {
 		if t.Script != script {
 			continue
 		}
-		dir := filepath.Join(stateHome(), t.Dir)
+		dir := filepath.Join(StateHome(), t.Dir)
 		data, err := os.ReadFile(filepath.Join(dir, t.File))
 		if script == "local-work" { // (never stale nor misconfigured)
 			if err != nil {

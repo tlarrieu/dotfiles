@@ -11,6 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/source"
 )
 
 // e on a pull request: its open comments (those its row counts: a bot's
@@ -59,12 +60,7 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 // ackedFile: where github_acknowledge keeps the comments acknowledged (its
 // github_acked_file), a line each: <owner/repo>#<number>, a tab, its id
 func ackedFile() string {
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		home, _ := os.UserHomeDir()
-		state = filepath.Join(home, ".local", "state")
-	}
-	return filepath.Join(state, "github", "acknowledged")
+	return filepath.Join(source.StateHome(), "github", "acknowledged")
 }
 
 // pruneAcked: the comments acknowledged of pull requests no longer listed

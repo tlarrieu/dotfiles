@@ -65,7 +65,7 @@ acked=${acked:-[]}
 
 # shellcheck disable=SC2016 # JavaScript
 answer=$(linear_js 'async () => {
-  const linked = '"${linked:-[]}"', acked = new Set('"$acked"');'"$linear_session_js"'
+  const linked = '"${linked:-[]}"', acked = new Set('"$acked"');'"$linear_session_js$linear_mine_js"'
   const fields = ["title", "status", "statusType", "priority", "estimate", "dueDate", "url", "team", "teamId",
                   "project", "parentId", "labels", "startedAt", "createdAt", "createdBy", "updatedAt", "cycleId", "delegate"];
   const pages = async state => {
@@ -126,17 +126,13 @@ answer=$(linear_js 'async () => {
   // last word not mine (my reply: done with): listed again (talk), to
   // answer; its latest comment acknowledged (e in deck, see
   // linear_acknowledge): not, till another. Comments asked of those changed since done alone (a comment
-  // changes its ticket updatedAt). Mine: as linear_issue tells it
+  // changes its ticket updatedAt). Mine: see linear_mine_js
   const month = Date.now() - 30 * 24 * 3600 * 1000;
   const [done, me] = await Promise.all([
     codemode.linear_mcp_server_list_issues({assignee: "me", state: "completed", updatedAt: "-P30D", limit: 100,
                                             fields: [...fields, "completedAt"]}).then(p).then(r => r.issues || []).catch(() => []),
     codemode.linear_mcp_server_get_user({query: "me"}).then(p).catch(() => null)]);
-  const said = c => {
-    const author = (c.author && c.author.id) || c.authorId;
-    if (author) return !!me.id && author === me.id;
-    return !!c.author && !!c.author.name && c.author.name === me.name;
-  };
+  const said = mineOf(me);
   await Promise.all((me ? done : []).filter(i => !listed.has(i.id) && Date.parse(i.completedAt) > month &&
                                                  Date.parse(i.updatedAt) - Date.parse(i.completedAt) > 5000).map(async i => {
     let all;

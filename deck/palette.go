@@ -11,6 +11,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"deck/source"
 )
 
 // The palette's accent, and a section's band (the accent blended into the
@@ -48,12 +50,7 @@ var fadeTones map[int]string
 
 // themeDir: where coloriage writes deck's theme, and links the current one
 func themeDir() string {
-	config := os.Getenv("XDG_CONFIG_HOME")
-	if config == "" {
-		home, _ := os.UserHomeDir()
-		config = filepath.Join(home, ".config")
-	}
-	return filepath.Join(config, "deck")
+	return filepath.Join(source.ConfigHome(), "deck")
 }
 
 // palette: the styles the theme's colors make (see loadPalette); a
