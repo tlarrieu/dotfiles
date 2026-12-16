@@ -54,7 +54,7 @@ const (
 	StDeployed
 )
 
-// Shipping ones go to Dock: needing nothing from me, but for a merge
+// Shipping ones go to the Outbox: needing nothing from me, but for a merge
 // queue failing them
 func (s Stage) Shipping() bool { return s >= StQueued }
 

@@ -151,9 +151,9 @@ const (
 var (
 	gInbox  = "󰄠" // md tray arrow down: Plan's tickets, then Sentry's issues
 	gBench  = "󰲽" // md progress wrench: the work under way
-	gOutbox = "󰄝" // md tray arrow up: gInbox's pair, my pull requests out
+	gAudit  = "󰢨" // md clipboard check outline: my pull requests, checked and reviewed
 	gLoupe  = "󱉶" // md magnify scan: a review's, in its pane's head (see paneHead)
-	gDock   = "󰔾" // md truck delivery: on its way out
+	gOutbox = "󰄝" // md tray arrow up: gInbox's pair, on its way out
 )
 
 // The loading bar's ticks, filled and empty

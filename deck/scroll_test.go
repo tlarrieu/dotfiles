@@ -213,7 +213,7 @@ func TestStickyHeader(t *testing.T) {
 	}
 }
 
-// At the end of the list, scrolled past Dock's header: the header on
+// At the end of the list, scrolled past the Outbox's header: the header on
 // top, over the blank line under it
 func TestStickyHeaderDrawn(t *testing.T) {
 	m, _ := demoModel(t)
@@ -221,7 +221,7 @@ func TestStickyHeaderDrawn(t *testing.T) {
 	press(m, "G")
 	m.View()
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
-	if m.offset == 0 || !strings.Contains(lines[0], "Dock") || !strings.Contains(lines[1], "Log the request id") {
+	if m.offset == 0 || !strings.Contains(lines[0], "Outbox") || !strings.Contains(lines[1], "Log the request id") {
 		t.Errorf("offset %d, top:\n%s", m.offset, strings.Join(lines[:2], "\n"))
 	}
 }

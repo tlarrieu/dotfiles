@@ -658,7 +658,7 @@ func TestSpacesAreas(t *testing.T) {
 	}
 }
 
-// Auto-merging and approved, its checks running: in Dock, ahead of the
+// Auto-merging and approved, its checks running: in the Outbox, ahead of the
 // queue; not yet approved, or failing: still Iterate
 func TestAutoApprovedShips(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
@@ -706,7 +706,7 @@ func TestLinkedTickets(t *testing.T) {
 // branch naming it or not; never under a merged one: on its own, at the top,
 // blinking once it's to mark done (its pull requests merged, its sub-issues
 // done), not before; nor while one merged still deploys (needing nothing
-// then): deployed, or in Dock no more, it is
+// then): deployed, or in the Outbox no more, it is
 func TestTicketsAttached(t *testing.T) {
 	ticket := func(id, prs, subs string) string {
 		return tab("1799999900", id, "T "+id, "In Review", "started", "2", "-", "-", "u", "Team", "-", "-", "-", "-", "-", prs, subs, "me")
@@ -737,7 +737,7 @@ func TestTicketsAttached(t *testing.T) {
 		t.Errorf("one still deploying, to mark done: %+v %+v", x4, x4.Ticket)
 	}
 	if x5 := find(t, rows, "linear:X-5"); !x5.Blink || !x5.NeedsMe || x5.Ticket.Landing {
-		t.Errorf("in Dock no more, not to mark done: %+v %+v", x5, x5.Ticket)
+		t.Errorf("in the Outbox no more, not to mark done: %+v %+v", x5, x5.Ticket)
 	}
 }
 

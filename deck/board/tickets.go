@@ -27,7 +27,7 @@ type Ticket struct {
 	Creator     string            // who filed it, by name ("": not known)
 	Cycle       string            // yes: in its team's current one, no; "": its team has none
 	PRs         map[string]string // the pull requests attached (owner/repo#number): their state, OPEN, MERGED, CLOSED
-	Landing     bool              // one merged still on its way: in Dock, not deployed yet (see landing)
+	Landing     bool              // one merged still on its way: in the Outbox, not deployed yet (see landing)
 	Done, Subs  int               // its sub-issues done (canceled, duplicate ones too), all of them (whoever's)
 	Mine        int               // its sub-issues assigned to me, open (under it, or under the work naming them)
 	Unassigned  bool              // no one's: an open sub-issue of one listed, listed too (see linear-issues)
@@ -48,7 +48,7 @@ func (t *Ticket) Closed() bool {
 func (t *Ticket) Ready() bool { return t.Shipped() && !t.Landing && t.Done >= t.Subs }
 
 // landing: whether one of t's merged pull requests is still on its way:
-// its row in Dock, not deployed yet (deployed, or not there at all: landed)
+// its row in the Outbox, not deployed yet (deployed, or not there at all: landed)
 func (b *builder) landing(t *Ticket) bool {
 	for _, r := range b.rows {
 		if r.Stage == StDeploying && t.PRs[prKey(r.Repo, strconv.Itoa(r.Number))] == "MERGED" {
