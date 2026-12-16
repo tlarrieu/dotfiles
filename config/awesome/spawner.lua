@@ -27,8 +27,10 @@ end
 M.terminal = function(cmd, opts)
   local options = ''
   if opts then
-    for name, value in pairs(opts) do
-      options = string.format('%s --%s %s', options, name, value)
+    for name, value in pairs(opts) do -- (a list: the option once for each)
+      for _, v in ipairs(type(value) == 'table' and value or { value }) do
+        options = string.format('%s --%s %s', options, name, v)
+      end
     end
   end
 
