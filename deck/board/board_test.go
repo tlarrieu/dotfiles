@@ -765,8 +765,9 @@ func TestTicketsAttached(t *testing.T) {
 	if !x2.Blink || x3.Blink {
 		t.Errorf("blinking: %v (all done), %v (a sub-issue to go)", x2.Blink, x3.Blink)
 	}
-	if x4 := find(t, rows, "linear:X-4"); x4.Blink || x4.NeedsMe || !x4.Ticket.Landing || !x4.Ticket.Shipped() {
-		t.Errorf("one still deploying, to mark done: %+v %+v", x4, x4.Ticket)
+	if x4 := find(t, rows, "linear:X-4"); x4.Blink || x4.NeedsMe || !x4.Ticket.Landing || !x4.Ticket.Shipped() ||
+		x4.Parent == nil || x4.Parent.Key != "pr:o/api#43" || x4.Group != Shipping {
+		t.Errorf("one still deploying: under it, not to mark done yet: %+v %+v", x4, x4.Ticket)
 	}
 	if x5 := find(t, rows, "linear:X-5"); !x5.Blink || !x5.NeedsMe || x5.Ticket.Landing {
 		t.Errorf("in the Outbox no more, not to mark done: %+v %+v", x5, x5.Ticket)

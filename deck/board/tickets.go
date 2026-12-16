@@ -93,8 +93,9 @@ var linkRank = map[Group]int{Iterate: 0, Mine: 1, Review: 2, Shipping: 3}
 
 // tickets: each ticket under the row (not a child: a pull request, local
 // work, an agent) whose branch or title names it, or whose pull request
-// it's attached to (as Linear tells), a merged one's never (done with: the
-// ticket on its own, at the top), else under its parent
+// it's attached to (as Linear tells), a merged one's while it deploys
+// alone (as faded as it, nothing to do yet; deployed: done with, the
+// ticket on its own, at the top, to mark done), else under its parent
 // ticket (a sub-issue of it, listed: flat under its topmost one, in tree
 // order), else in Plan
 func (b *builder) tickets() {
@@ -116,7 +117,7 @@ func (b *builder) tickets() {
 	under := map[string]int{} // ticket id: the row it goes under (its index)
 	for i, r := range b.rows {
 		rank, ok := linkRank[r.Group]
-		if r.Child || !ok || r.Ticket != nil || r.Issue != nil || r.Stage == StDeploying || r.Stage == StDeployed {
+		if r.Child || !ok || r.Ticket != nil || r.Issue != nil || r.Stage == StDeployed {
 			continue
 		}
 		var ids []string
