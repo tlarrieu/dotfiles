@@ -102,13 +102,14 @@ func (m *model) diffCount(r *board.Row) string {
 	return ""
 }
 
-// fetchDiff: the shown row's diff, its tab shown (its work's: whatever
-// tab, its Code tab shown only with something in it, see codeShown), when
-// missing or past diffFresh (failed: errRetry)
+// fetchDiff: the shown row's diff, whatever its tab (but its Agent tab: a
+// pull request's, its Code tab then shown at once; its work's, under its
+// Agent tab too, its Code tab shown only with something in it, see
+// codeShown), when missing or past diffFresh (failed: errRetry)
 func (m *model) fetchDiff() tea.Cmd {
 	r := m.selected()
 	key := diffKey(r)
-	if key == "" || m.shownTab() != tabDiff && !workDiff(r) {
+	if key == "" {
 		return nil
 	}
 	var f *fetched

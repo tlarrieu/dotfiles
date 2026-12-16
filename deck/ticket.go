@@ -91,7 +91,7 @@ func (m *model) fetchTicket(r *board.Row) tea.Cmd {
 // fetchTicketNow: fetches ticket id's details, whatever they are
 func (m *model) fetchTicketNow(id string) tea.Cmd {
 	m.fetching[board.TicketKey(id)] = true
-	sh := m.sh
+	sh, kept := m.sh, m.keptDir
 	return func() tea.Msg {
 		out, err := sh("linear_issue", id)
 		if err != nil {
@@ -101,6 +101,7 @@ func (m *model) fetchTicketNow(id string) tea.Cmd {
 		if err := clean.Unmarshal([]byte(out), &d); err != nil {
 			return ticketMsg{id: id, err: "Linear's answer made no sense: " + err.Error()}
 		}
+		keep(kept, board.TicketKey(id), out)
 		return ticketMsg{id: id, d: &d}
 	}
 }

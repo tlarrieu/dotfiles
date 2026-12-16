@@ -28,6 +28,7 @@ import (
 // trackers rerun
 type stubs struct {
 	ran, called, reran, focused, copied []string
+	diffs                               []string // the diffs fetched (github_pr_diff: as a row's shown, whatever its tab), apart from called
 	replies                             map[string]string
 	shown                               map[string]bool // pages a browser window shows
 	exited                              chan struct{}   // the scripts' end, as act tells it: closed
@@ -69,7 +70,11 @@ func demoModel(t *testing.T) (*model, *stubs) {
 		return s.exited, nil
 	}
 	m.sh = func(fn string, args ...string) (string, error) {
-		s.called = append(s.called, fn+" "+strings.Join(args, " "))
+		if fn == "github_pr_diff" {
+			s.diffs = append(s.diffs, fn+" "+strings.Join(args, " "))
+		} else {
+			s.called = append(s.called, fn+" "+strings.Join(args, " "))
+		}
 		out := s.replies[fn]
 		if strings.HasPrefix(out, "!") {
 			return strings.TrimPrefix(out, "!"), errors.New(strings.TrimPrefix(out, "!"))
@@ -2655,4 +2660,21 @@ func TestPushFor(t *testing.T) {
 func renderTranscript(entries []transcript.Entry, width int) []string {
 	cards, _, last := renderTurns(entries, width, false)
 	return append(cards, last...)
+}
+
+// An action over (its trackers rerun, see doneMsg): the row's details
+// fetched again at once, not once the trackers are over
+func TestDoneFetchesAtOnce(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	r := m.selected()
+	m.details[detailKey(r)].static = false
+	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { select {} } } // (never over)
+	n := len(s.called)
+	_, cmd := m.Update(doneMsg{key: syncKey(r), rerun: []string{"merge-queue --pr acme/api#4127"}})
+	drain(m, cmd)
+	if !strings.Contains(strings.Join(s.called[n:], "|"), "github_pr_details acme/api 4127") {
+		t.Errorf("details not fetched while the trackers run: %q", s.called[n:])
+	}
 }

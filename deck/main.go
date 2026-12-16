@@ -48,6 +48,8 @@ func main() {
 		m.draftsDir = draftsDir()
 		m.drafts = loadDrafts(m.draftsDir)
 		m.ackedFile = ackedFile()
+		m.keptDir = keptDir() // (the details fetched last time: shown at once)
+		m.loadKept(m.keptDir, keptKeys(m))
 		m.seenFile = seenFile() // (what was seen before: over what's seen first here)
 		for k, e := range loadSeen(m.seenFile) {
 			m.seen[k] = e

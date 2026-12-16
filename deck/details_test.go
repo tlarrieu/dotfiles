@@ -518,10 +518,7 @@ func TestPrefetch(t *testing.T) {
 	} else {
 		m.Update(ticketMsg{id: strings.TrimPrefix(first, "linear:"), d: &ticketDetail{}})
 	}
-	if m.prefetching[first] || len(m.prefetching) != prefetchAtOnce-1 {
-		t.Fatalf("not over: %v", m.prefetching)
-	}
-	m.prefetchDetails()
+	// Over: the next one at once (not on the next second)
 	if len(m.prefetching) != prefetchAtOnce || m.prefetching[first] {
 		t.Errorf("not the next, or %s again: %v", first, m.prefetching)
 	}

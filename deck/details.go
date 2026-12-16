@@ -343,7 +343,7 @@ func (m *model) fetchPR(r *board.Row) tea.Cmd {
 	key := detailKey(r)
 	m.fetching[key] = true
 	pr := detailRow(r)
-	sh, now := m.sh, m.now
+	sh, now, kept := m.sh, m.now, m.keptDir
 	args := []string{pr.Repo, strconv.Itoa(pr.Number)}
 	if pr.QueueCommit != "" { // its merge group's checks too
 		args = append(args, pr.QueueCommit)
@@ -357,6 +357,7 @@ func (m *model) fetchPR(r *board.Row) tea.Cmd {
 		if err != nil {
 			return detailMsg{key: key, err: "GitHub's answer made no sense: " + err.Error()}
 		}
+		keep(kept, key, out)
 		return detailMsg{key: key, d: d}
 	}
 }

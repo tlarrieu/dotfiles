@@ -86,16 +86,18 @@ func TestParseDiff(t *testing.T) {
 	}
 }
 
-// A pull request's Code tab: GitHub's diff, fetched as it's shown, its
-// files counted on the tab; each under its path and counts
+// A pull request's Code tab: GitHub's diff, fetched as its row's shown
+// (whatever its tab: the Code tab then at once), its files counted on the
+// tab; each under its path and counts
 func TestDiffTabPR(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_diff"] = sampleDiff
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiff)
-	if s.last(s.called) != "github_pr_diff acme/api 4127" {
-		t.Fatalf("called %q", s.called)
+	showTab(m, tabDiscussion) // (its Agent tab: nothing else fetched, as its details)
+	if s.last(s.diffs) != "github_pr_diff acme/api 4127" || m.shownTab() == tabDiff {
+		t.Fatalf("not fetched before its tab's shown: %q", s.diffs)
 	}
+	showTab(m, tabDiff)
 	view := ansi.Strip(m.View())
 	for _, want := range []string{"Code 4", "app/models/invoice.rb  +2 −1", "⋯ class Invoice", "[amount, 0].max",
 		"old_name.rb → new_name.rb", "spec/invoice_spec.rb  +2 −0 · new", "logo.png  +0 −0 · binary"} {
@@ -111,14 +113,14 @@ func TestDiffTabPR(t *testing.T) {
 		t.Errorf("not a card a file, a rule a hunk:\n%s", tab)
 	}
 	// Fresh: not fetched again; its row changed: at once
-	n := len(s.called)
+	n := len(s.diffs)
 	drain(m, m.fetchDetails())
-	if strings.Contains(strings.Join(s.called[n:], "|"), "github_pr_diff") {
+	if len(s.diffs) != n {
 		t.Error("fetched again, fresh")
 	}
 	m.diffs[diffKey(m.selected())].stale()
 	drain(m, m.fetchDetails())
-	if !strings.Contains(strings.Join(s.called[n:], "|"), "github_pr_diff") {
+	if len(s.diffs) == n {
 		t.Error("not fetched again, stale")
 	}
 	// Failing: why, unless fetched once (that kept)

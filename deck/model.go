@@ -71,6 +71,7 @@ type model struct {
 	showDone    bool                 // closed tickets shown (h), else hidden
 	seen        map[string]seenMark  // when I last looked at each row (see seen.go)
 	seenFile    string               // where they're kept ("": not kept)
+	keptDir     string               // where fetched details are kept ("": not kept, see kept.go)
 	seenDirty   bool                 // changed since they were (see flushSeen)
 	levelMarks  map[string]levelMark // since when each row needing me has its level (see levels.go)
 	levelsFile  string               // where they're kept ("": not kept)
@@ -1054,6 +1055,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			measureCells()
 			forgetRenders()
 		}
+		// Sized (the pane shown, or not): the details fetched at once, not
+		// on the first second
+		return m, tea.Batch(m.fetchDetails(), m.prefetchDetails())
 	case clockMsg:
 		m.now = time.Time(msg)
 		m.flushSeen()
@@ -1081,15 +1085,16 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotDiff(msg)
 	case pendingChangedMsg:
 		return m, m.gotPendingChanged(msg)
-	case detailMsg:
+	case detailMsg: // (the next prefetch at once: not on the next second)
 		m.gotDetails(msg)
-		return m, tea.Batch(m.fetchLogs(msg.key), m.rowBehind(msg.key))
+		return m, tea.Batch(m.fetchLogs(msg.key), m.rowBehind(msg.key), m.prefetchDetails())
 	case logsMsg:
 		m.gotLogs(msg)
 	case issueMsg:
 		m.gotIssue(msg)
 	case ticketMsg:
 		m.gotTicket(msg)
+		return m, m.prefetchDetails()
 	case spawnMsg:
 		m.gotSpawn(msg)
 	case imageMsg:
@@ -1200,7 +1205,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.editing[key]++
 			return m, tea.Batch(synced(true), m.staleRow(key))
 		}
-		return m, tea.Batch(m.startSpinner(), synced(false))
+		// Its details fetched again at once too (what was done shows there
+		// without waiting on the trackers), and once they're over (what
+		// they tell may change them: a merge group's commit, say)
+		return m, tea.Batch(m.startSpinner(), synced(false), m.staleRow(key))
 	case listMsg:
 		return m, m.gotList(msg)
 	case reviewersMsg:
