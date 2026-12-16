@@ -56,7 +56,7 @@ func TestPickerStaysPut(t *testing.T) {
 	m, s := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
-	press(m, "$")
+	press(m, "$", "z", "a") // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33")
 	press(m, "a")
 	if m.picker == nil {

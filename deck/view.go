@@ -1420,6 +1420,18 @@ func (m *model) relatedLine(r *board.Row, last bool, c columns, width int) strin
 // closedTicket: whether r is a ticket done, canceled or a duplicate
 func closedTicket(r *board.Row) bool { return r.Ticket != nil && r.Ticket.Closed() }
 
+// ticketOf: whether r is an open ticket of who's (as Linear tells its
+// assignee: "me", a name)
+func ticketOf(r *board.Row, who string) bool {
+	return r.Ticket != nil && !r.Ticket.Closed() && r.Ticket.Assignee == who
+}
+
+// takenTicket: whether r is an open ticket someone else has (the projects'
+// view: folded, as closed ones, see list)
+func takenTicket(r *board.Row) bool {
+	return r.Ticket != nil && !r.Ticket.Closed() && r.Ticket.Assignee != "" && r.Ticket.Assignee != "me"
+}
+
 func (m *model) viewList(width int) string {
 	h := m.listHeight()
 	c := m.settled(m.measure(), width)
@@ -1450,8 +1462,8 @@ func (m *model) viewList(width int) string {
 				}
 			}
 		}
-		done := m.hiddenDone[sec.key]                                                  // (its closed tickets hidden: said so, under its rows)
-		if n == 0 && done == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // (a space: shown empty too, unfiltered)
+		done, taken := m.hiddenDone[sec.key], m.hiddenTaken[sec.key]                         // (its closed tickets hidden, others': said so, under its rows)
+		if n == 0 && done+taken == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // (a space: shown empty too, unfiltered)
 			continue
 		}
 		if len(lines) > 0 {
@@ -1503,11 +1515,18 @@ func (m *model) viewList(width int) string {
 				}
 			}
 		}
-		if done > 0 {
+		if done+taken > 0 {
 			if cursorLine == len(lines)-1 { // (the cursor on its last row: in sight with it)
 				cursorEnd = len(lines)
 			}
-			lines = append(lines, dim.Render(fmt.Sprintf("  %d done · za: show", done)))
+			var told []string
+			if done > 0 {
+				told = append(told, fmt.Sprintf("%d done", done))
+			}
+			if taken > 0 {
+				told = append(told, fmt.Sprintf("%d taken", taken))
+			}
+			lines = append(lines, dim.Render("  "+strings.Join(told, " · ")+" · za: show"))
 			rowOf[len(lines)-1] = doneLine
 		}
 	}

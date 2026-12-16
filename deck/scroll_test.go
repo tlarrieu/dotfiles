@@ -387,7 +387,7 @@ func TestHideDone(t *testing.T) {
 		return n
 	}
 	view := ansi.Strip(m.viewList(140))
-	if closed == 0 || shown() != 0 || !strings.Contains(view, "done · za: show") {
+	if closed == 0 || shown() != 0 || !strings.Contains(view, "done · 1 taken · za: show") {
 		t.Fatalf("hidden: %d of %d shown:\n%s", shown(), closed, view)
 	}
 	press(m, "z", "a")
@@ -416,9 +416,9 @@ func TestDoneLineInSight(t *testing.T) {
 	m.cursor = 0
 	m.offset = 0
 	m.viewList(140)
-	press(m, "j", "j", "j") // E-invoicing's last row, its done line under it
+	press(m, "j", "j") // E-invoicing's last row (INV-35), its done line under it
 	lines := strings.Split(ansi.Strip(m.viewList(140)), "\n")
-	if !strings.Contains(lines[len(lines)-1], "done · za: show") || !strings.Contains(lines[len(lines)-2], "INV-35") {
+	if !strings.Contains(lines[len(lines)-1], "za: show") || !strings.Contains(lines[len(lines)-2], "INV-35") {
 		t.Errorf("offset %d:\n%s", m.offset, strings.Join(lines, "\n"))
 	}
 }

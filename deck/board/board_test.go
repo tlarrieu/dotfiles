@@ -631,7 +631,7 @@ func TestSpaces(t *testing.T) {
 	if sub := byKey["space:A-5"]; !sub.Child || sub.Parent != byKey["space:A-3"] || byKey["space:A-6"].Child {
 		t.Errorf("sub-issues: %+v %+v", sub, byKey["space:A-6"])
 	}
-	if a2, a3, a5 := byKey["space:A-2"], byKey["space:A-3"], byKey["space:A-5"]; !a2.Faded || a3.Faded || a3.Italic || !a5.Italic ||
+	if a2, a3, a5 := byKey["space:A-2"], byKey["space:A-3"], byKey["space:A-5"]; !a2.Faded || !a3.Faded || a3.Italic || !a5.Italic ||
 		a2.Ticket.Assignee != "Alice Martin" || strings.Join(a3.Ticket.Labels, ",") != "Bug,Backend" ||
 		byKey["space:A-4"].Ticket.Delegate != "JeanClaude" || a3.Ticket.Delegate != "" ||
 		byKey["space:A-4"].Ticket.Session != "running" || byKey["space:A-4"].Ticket.SessionAt.Unix() != 30 || a3.Ticket.Session != "" {
@@ -656,7 +656,7 @@ func TestSpaces(t *testing.T) {
 // each once
 func TestSpacesAreas(t *testing.T) {
 	ticket := func(updated, id, typ, parent, labels string) string {
-		return tab("ticket", updated, id, id, "S", typ, "2", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", parent, labels, "me")
+		return tab("ticket", updated, id, id, "S", typ, "2", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", parent, labels, "-") // (no one's: faded only another area's)
 	}
 	_, rows := Spaces(records(spaceHeader,
 		tab("project", "-", "p1", "E-invoicing", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "-"),

@@ -76,6 +76,7 @@ type model struct {
 	looking     string               // the row I look at, its key (see look)
 	lookSince   time.Time            // when I looked at it before (zero: never)
 	hiddenDone  map[string]int       // the closed tickets hidden, by section (see refilter)
+	hiddenTaken map[string]int       // the projects' view's tickets someone else has, hidden, by section (see list)
 	wheelSeq    int                  // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
 	title       string                     // the window's, as last set (see Update)
@@ -256,7 +257,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
 		requests: map[string]*agentRequest{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
-		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, seen: map[string]seenMark{},
+		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, seen: map[string]seenMark{},
 		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess, reviewable: gitReviewable,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
@@ -401,21 +402,25 @@ func (m *model) list(hold bool) {
 	// no header shown, it wouldn't be drawn). In the agents' view, those
 	// an agent's on alone: each agent's on a row of its own (see
 	// board.fold), a child under no header there. The projects' view's
-	// rows its own (Linear's projects' tickets), in no other
-	// Closed tickets: hidden but with za (counted, by section: see viewList)
+	// rows its own (Linear's projects' tickets), in no other: what's up for
+	// grabs there, mine left out (in the stages' view already).
+	// Closed tickets, and there others' too: hidden but with za (counted,
+	// by section, those not shown over a row they're under: see viewList)
 	shown := map[*board.Row]bool{}
+	var folded []*board.Row
 	clear(m.hiddenDone)
+	clear(m.hiddenTaken)
 	for _, r := range m.rows {
 		ok := (m.mode != agentsMode || r.Agent != "") && (m.mode == projectsMode) == (r.Group == board.Projects) &&
-			(m.mode != nextMode || r.NeedsMe)
+			(m.mode != nextMode || r.NeedsMe) && (m.mode != projectsMode || !ticketOf(r, "me"))
 		for _, w := range words {
 			if !strings.Contains(r.Search, w) {
 				ok = false
 				break
 			}
 		}
-		if ok && !m.showDone && closedTicket(r) {
-			m.hiddenDone[m.sectionKey(r)]++
+		if ok && !m.showDone && (closedTicket(r) || m.mode == projectsMode && takenTicket(r)) {
+			folded = append(folded, r)
 			ok = false
 		}
 		if m.flat() {
@@ -424,6 +429,15 @@ func (m *model) list(hold bool) {
 		}
 		for ; ok && r != nil && !shown[r]; r = r.Parent {
 			shown[r] = true
+		}
+	}
+	for _, r := range folded {
+		switch {
+		case shown[r]:
+		case closedTicket(r):
+			m.hiddenDone[m.sectionKey(r)]++
+		default:
+			m.hiddenTaken[m.sectionKey(r)]++
 		}
 	}
 	m.visible = m.visible[:0]

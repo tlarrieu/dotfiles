@@ -32,7 +32,8 @@ var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlo
 // those with the most open tickets of mine), and their tickets' rows (in Projects): by space, then
 // under way first, then by priority (none last), the latest updated
 // first; a sub-issue under its parent when both are in the same space.
-// Someone else's faded, closed ones too, no one's in italics; none needing me.
+// Someone's faded (mine too), closed ones too, no one's in italics; none
+// needing me.
 // Another area's (see Labels.elsewhere): faded too, under the others still
 // open (a sub-issue under its parent still), their labels' glyphs in theirs.
 // Their sub-issues and pull requests as linear-issues' records (known)
@@ -69,7 +70,7 @@ func Spaces(recs, known []source.Record, pinned []string, labels Labels, home st
 			r.Space, r.Home = rec.Get("space"), home
 			r.Elsewhere = labels.elsewhere(t.Labels)
 			r.Glyphs = labels.glyphs(t.Labels)
-			r.Faded = t.Assignee != "" && t.Assignee != "me" || t.Closed() || r.Elsewhere // someone else's, closed, another area's
+			r.Faded = t.Assignee != "" || t.Closed() || r.Elsewhere // someone's (mine: listed only over what's up for grabs under it, see deck's list), closed, another area's
 			r.Italic = t.Unassigned
 			Tag(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
 				t.Assignee, t.Team, t.Project, strings.Join(t.Labels, " "))

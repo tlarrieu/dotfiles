@@ -1314,7 +1314,8 @@ func TestTitleShowsView(t *testing.T) {
 // p: my Linear projects and my teams' boards, each a section (one with
 // nothing open too), their open tickets only (no branch, no agent), a
 // sub-issue under its parent, each its labels' glyphs (those set, their
-// names not) and assignee; again: the stages'
+// names not) and assignee; mine left out (but over what's up for grabs
+// under it), others' folded, as closed ones; again: the stages'
 func TestProjectsView(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = splitMin-1, 60 // (the list alone)
@@ -1333,11 +1334,23 @@ func TestProjectsView(t *testing.T) {
 			t.Errorf("not a space's ticket: %s", r.Key)
 		}
 	}
-	for _, want := range []string{gLinkLast + " ", "Validate Factur-X", demoLabels.Glyphs["Bug"] + " " + gAssignee + " Bob", gAssignee + " Alice", gAssignee + " me"} {
+	// What's up for grabs: mine only over a sub-issue no one has (INV-28,
+	// over INV-29), others' folded (as closed ones), shown with za
+	for _, want := range []string{gLinkLast + " ", "Validate Factur-X", gAssignee + " me", "2 done · 1 taken · za: show", "1 taken · za: show"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("no %q in:\n%s", want, frame)
 		}
 	}
+	for _, r := range m.visible {
+		if takenTicket(r) || ticketOf(r, "me") && !(r.Ticket.ID == "INV-28" && strings.Contains(frame, "INV-29")) {
+			t.Errorf("not up for grabs, listed: %s", r.Key)
+		}
+	}
+	press(m, "z", "a")
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, demoLabels.Glyphs["Bug"]+" "+gAssignee+" Bob") || !strings.Contains(frame, gAssignee+" Alice") {
+		t.Errorf("za: others' not shown:\n%s", frame)
+	}
+	press(m, "z", "a")
 	if strings.Contains(frame, "Feature") || strings.Contains(frame, gLabel) {
 		t.Errorf("labels named in the rows:\n%s", frame)
 	}
@@ -1361,7 +1374,7 @@ func TestProjectsView(t *testing.T) {
 func TestAssignTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
-	press(m, "$")
+	press(m, "$", "z", "a")       // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33") // Alice's
 	press(m, "a")
 	if m.picker == nil || s.lastOf("linear_members") != "linear_members Invoicing" {
@@ -1508,7 +1521,7 @@ func TestRequestReviews(t *testing.T) {
 func TestLabelTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\nFrontend\n"
-	press(m, "$")
+	press(m, "$", "z", "a") // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33")
 	press(m, "l")
 	if m.picker == nil {
@@ -1565,7 +1578,7 @@ func TestLabelsKept(t *testing.T) {
 	m, s := demoModel(t)
 	m.listsDir = dir
 	s.replies["linear_labels"] = "Backend\nFeature\n"
-	press(m, "$")
+	press(m, "$", "z", "a") // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33")
 	press(m, "l", "esc")
 	if data, _ := os.ReadFile(filepath.Join(dir, "labels", "Invoicing")); string(data) != "Backend\nFeature\n" {
@@ -1573,7 +1586,7 @@ func TestLabelsKept(t *testing.T) {
 	}
 	m, s = demoModel(t)
 	m.listsDir = dir
-	press(m, "$")
+	press(m, "$", "z", "a") // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33")
 	press(m, "l")
 	if m.picker == nil || s.lastOf("linear_labels") != "" {
@@ -1585,7 +1598,7 @@ func TestLabelsKept(t *testing.T) {
 	m, s = demoModel(t)
 	m.listsDir = dir
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\n"
-	press(m, "$")
+	press(m, "$", "z", "a") // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33")
 	press(m, "l")
 	if m.picker == nil || len(m.syncing) != 0 {
@@ -1601,7 +1614,7 @@ func TestLabelsKept(t *testing.T) {
 // moves there at once
 func TestMoveTicket(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "$")
+	press(m, "$", "z", "a") // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33")
 	press(m, "P")
 	if m.picker == nil {
@@ -1642,7 +1655,7 @@ func TestTicketStatus(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_states"] = "s1\tBacklog\tbacklog\ns2\tTodo\tunstarted\ns3\tIn Progress\tstarted\n" +
 		"s4\tOn Hold\tstarted\ns5\tIn Review\tstarted\ns6\tDone\tcompleted\ns7\tCanceled\tcanceled\n"
-	press(m, "$")
+	press(m, "$", "z", "a")       // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33") // Todo
 	press(m, "s")
 	if m.picker == nil || s.lastOf("linear_states") != "linear_states Invoicing" {
@@ -1675,7 +1688,7 @@ func TestTicketStatus(t *testing.T) {
 // face, the cursor on its own; saved, on its row at once
 func TestTicketPriority(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "$")
+	press(m, "$", "z", "a")       // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33") // High
 	press(m, "p")
 	if m.picker == nil {
@@ -2013,7 +2026,7 @@ func TestCountOpenTickets(t *testing.T) {
 	press(m, "$")
 	for _, line := range strings.Split(ansi.Strip(m.View()), "\n") {
 		if strings.Contains(line, "E-invoicing") {
-			if !strings.Contains(line, countGlyph(3)) { // INV-28, INV-33, INV-35: not INV-26, INV-27
+			if !strings.Contains(line, countGlyph(2)) { // INV-28 (over INV-29), INV-35: not INV-26, INV-27, nor INV-33 (Alice's: folded)
 				t.Errorf("E-invoicing counted: %q", line)
 			}
 			return
@@ -2465,7 +2478,7 @@ func TestTabFull(t *testing.T) {
 func TestDelegateTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu9\tJeanClaude\tagent\n"
-	press(m, "$")
+	press(m, "$", "z", "a")       // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33") // Alice's
 	press(m, "a")
 	frame := ansi.Strip(m.View())
