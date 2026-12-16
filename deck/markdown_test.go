@@ -119,6 +119,19 @@ func TestMarkdownLinks(t *testing.T) {
 	}
 }
 
+// Mentions as Linear's MCP gives them, tags of their own: a user's as
+// @name, an issue's as its label, linked
+func TestMarkdownLinearMentions(t *testing.T) {
+	body := `<user id="u-1" label="ada.lovell" />, a question for you (on <issue id="i-1" label="ABC-12" href="https://linear.app/acme/issue/ABC-12/a-title" />, <project id="p-1" label="Q&amp;A" />).`
+	got := strings.Join(markdown(body, 80, plain()), "\n")
+	if text := ansi.Strip(got); text != "@ada.lovell, a question for you (on ABC-12, Q&A)." {
+		t.Errorf("shown: %q", text)
+	}
+	if !strings.Contains(got, "\x1b]8;;https://linear.app/acme/issue/ABC-12/a-title\x1b\\") {
+		t.Errorf("the issue not linked: %q", got)
+	}
+}
+
 // A table's cell broken by <br>s (GitHub's): its lines, in its column,
 // the row's other cells on its first; rows over lines apart by a rule;
 // its links still links

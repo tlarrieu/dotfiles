@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"encoding/json"
+	"html"
 	"net/url"
 	"regexp"
 	"slices"
@@ -66,6 +67,7 @@ func markdownIn(s string, at codeAt, width int, base lipgloss.Style) []string {
 func renderMarkdown(s string, at codeAt, width int, base lipgloss.Style) []string {
 	s = jsonImage.ReplaceAllStringFunc(s, imageNode)
 	s = htmlImage.ReplaceAllStringFunc(s, imageTag)
+	s = linearMention.ReplaceAllStringFunc(s, mentionTag)
 	s = htmlComment.ReplaceAllString(s, "")
 	s = breakLines(s)
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\t", "    ")
@@ -173,6 +175,29 @@ func imageNode(node string) string {
 	return "![" + cmp.Or(n.Attrs.Alt, n.Attrs.Title) + "](" + n.Attrs.Src + ")"
 }
 
+// mentionTag: a mention as Linear's MCP gives it, a tag of its own
+// (<user id=… label="name" />, <issue id=… label="SUP-1" href=… />), as
+// markdown's: a user's, @name; else its label, linked to its href when it
+// has one; no label: as is (stripped, as HTML)
+func mentionTag(tag string) string {
+	attr := func(re *regexp.Regexp) string {
+		if m := re.FindStringSubmatch(tag); m != nil {
+			return html.UnescapeString(m[1])
+		}
+		return ""
+	}
+	label, href := attr(mentionLabel), attr(mentionHref)
+	switch {
+	case label == "":
+		return tag
+	case strings.HasPrefix(tag, "<user"):
+		return "@" + label
+	case href != "":
+		return "[" + label + "](<" + href + ">)"
+	}
+	return label
+}
+
 // imageTag: an image as HTML (<img src=… alt=…>, GitHub's editor's), as
 // markdown's; no src: as is
 func imageTag(tag string) string {
@@ -189,19 +214,22 @@ func imageTag(tag string) string {
 }
 
 var (
-	imageSrc    = regexp.MustCompile(`\bsrc\s*=\s*"([^"]*)"`)
-	imageAlt    = regexp.MustCompile(`\balt\s*=\s*"([^"]*)"`)
-	htmlImage   = regexp.MustCompile(`(?i)<img\b[^<>]*>`)
-	jsonImage   = regexp.MustCompile(`(?:<linear-image>)?\{"type":\s*"image",\s*"attrs":\s*\{[^{}]*\}\}(?:</linear-image>)?`)
-	htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
-	htmlBreak   = regexp.MustCompile(`(?i)<br\s*/?>`)
-	htmlTag     = regexp.MustCompile(`^</?[a-zA-Z][^<>]*>`)
-	mdHeading   = regexp.MustCompile(`^#{1,6}\s+(.*?)\s*#*\s*$`)
-	mdRule      = regexp.MustCompile(`^(\*\s*){3,}$|^(-\s*){3,}$|^(_\s*){3,}$`)
-	mdItem      = regexp.MustCompile(`^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$`)
-	mdTask      = regexp.MustCompile(`^\[([ xX])\]\s+`)
-	mdTableRule = regexp.MustCompile(`^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$`)
-	mdFence     = regexp.MustCompile("^\\s*(```+|~~~+)\\s*([^`\\s]*)")
+	imageSrc      = regexp.MustCompile(`\bsrc\s*=\s*"([^"]*)"`)
+	imageAlt      = regexp.MustCompile(`\balt\s*=\s*"([^"]*)"`)
+	htmlImage     = regexp.MustCompile(`(?i)<img\b[^<>]*>`)
+	jsonImage     = regexp.MustCompile(`(?:<linear-image>)?\{"type":\s*"image",\s*"attrs":\s*\{[^{}]*\}\}(?:</linear-image>)?`)
+	mentionLabel  = regexp.MustCompile(`\blabel\s*=\s*"([^"]*)"`)
+	mentionHref   = regexp.MustCompile(`\bhref\s*=\s*"([^"]*)"`)
+	linearMention = regexp.MustCompile(`<[a-z]+\b[^<>]*\blabel\s*=\s*"[^"]*"[^<>]*/>`)
+	htmlComment   = regexp.MustCompile(`(?s)<!--.*?-->`)
+	htmlBreak     = regexp.MustCompile(`(?i)<br\s*/?>`)
+	htmlTag       = regexp.MustCompile(`^</?[a-zA-Z][^<>]*>`)
+	mdHeading     = regexp.MustCompile(`^#{1,6}\s+(.*?)\s*#*\s*$`)
+	mdRule        = regexp.MustCompile(`^(\*\s*){3,}$|^(-\s*){3,}$|^(_\s*){3,}$`)
+	mdItem        = regexp.MustCompile(`^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$`)
+	mdTask        = regexp.MustCompile(`^\[([ xX])\]\s+`)
+	mdTableRule   = regexp.MustCompile(`^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$`)
+	mdFence       = regexp.MustCompile("^\\s*(```+|~~~+)\\s*([^`\\s]*)")
 )
 
 func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []string {
