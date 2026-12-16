@@ -5,7 +5,8 @@
 # (we get told once), as are the branches the agent committed on, those
 # there before it (its worktree's, the ones it switched to: see
 # agent-worktree), and the worktrees holding commits on no branch (made on
-# the detached HEAD).
+# the detached HEAD). A pull request's head ref (see agent-pr) goes with
+# the last worktree on it.
 # Usage: agent-sweep [--wait <seconds>]
 # --wait gives processes time to exit, e.g. right after closing an agent window;
 # a worktree skipped as just set up (see fresh: its window closed within a
@@ -81,6 +82,16 @@ idle() {
   done
 }
 
+# Whether a worktree of the clone $1 works on the pull request $2
+# (<owner/repo>#<number>, see agent-spawn's agent-pr)
+on_pr() {
+  local dir
+  while read -r dir; do
+    [ "$(cat "$(git -C "$dir" rev-parse --absolute-git-dir 2>/dev/null)/agent-pr" 2>/dev/null)" = "$2" ] && return 0
+  done < <(git -C "$1" worktree list --porcelain | sed -n 's/^worktree //p')
+  return 1
+}
+
 again=''
 for repository in "$slots"/*/; do
   [ -d "$repository" ] || continue
@@ -121,8 +132,13 @@ for repository in "$slots"/*/; do
       setting_up "$worktree" && exit
       busy "$worktree" && exit
       branch=$(git -C "$worktree" branch --show-current)
+      pr=$(cat "$(git -C "$worktree" rev-parse --absolute-git-dir)/agent-pr" 2>/dev/null)
       stop "$worktree"
       git -C "$primary" worktree remove "$worktree" || exit
+      # Its pull request's head, fetched for it (see pull_ref in agent-pr),
+      # unless another worktree still works on that pull request
+      [ -n "$pr" ] && ! on_pr "$primary" "$pr" &&
+        git -C "$primary" update-ref -d "refs/remotes/pull/${pr##*#}" 2>/dev/null
       # Its own branch (made after its slot), left with nothing on it. Not
       # one there before it, its worktree's included: its slot lists them
       # (slots older than that list tell none: kept)

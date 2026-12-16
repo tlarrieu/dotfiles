@@ -203,11 +203,17 @@ url="https://github.com/$repo/pull/$number"
 # clone (an agent's worktree goes once it stops)
 push_from="their clone, $clone (your worktree goes once you stop; the branch stays, as worktrees share their clone's branches)"
 [ -n "$in_place" ] && push_from="this checkout of theirs"
+# Where its head is fetched to: under refs/remotes, for git to count it
+# pushed (rev-list --remotes), out of origin's (a fetch --prune drops those
+# not a branch there)
+pull_ref=refs/remotes/pull/$number
 if [ -z "$session" ] && [ -z "$in_place" ]; then
-  # The pull request's latest commit, whichever fork its branch lives in
-  timeout 60 git -C "$clone" fetch --quiet origin "refs/pull/$number/head" 2>/dev/null \
+  # The pull request's latest commit, whichever fork its branch lives in,
+  # kept as a remote-tracking ref (see pull_ref): a commit it lacks reads as
+  # mine, not pushed yet (work_pending in lib/github.sh, deck's Pending tab)
+  timeout 60 git -C "$clone" fetch --quiet origin "+refs/pull/$number/head:$pull_ref" 2>/dev/null \
     || fail "could not fetch $repo#$number"
-  head=$(git -C "$clone" rev-parse FETCH_HEAD)
+  head=$(git -C "$clone" rev-parse "$pull_ref")
   about="You work on pull request #$number of $repo ($url), at its latest commit."
 else
   # The agent's worktree (or the checkout it goes to) stays as it is: it
@@ -215,11 +221,11 @@ else
   head='<its latest commit: gh pr view --json headRefOid>'
   read -r -d '' about <<ABOUT
 You work on pull request #$number of $repo ($url). It may have moved on since
-your worktree was last updated: first git fetch origin refs/pull/$number/head, and
-bring your worktree to FETCH_HEAD if it's behind (git merge --ff-only
-FETCH_HEAD, which keeps your uncommitted changes); when it can't (your commits
-and its new ones diverged, or a change of yours is in the way), ask the user
-before going on.
+your worktree was last updated: first git fetch origin
++refs/pull/$number/head:$pull_ref, and bring your worktree to $pull_ref if
+it's behind (git merge --ff-only $pull_ref, which keeps your uncommitted
+changes); when it can't (your commits and its new ones diverged, or a change
+of yours is in the way), ask the user before going on.
 ABOUT
 fi
 # What it posts on GitHub goes out as mine: no stamp the project's agent
