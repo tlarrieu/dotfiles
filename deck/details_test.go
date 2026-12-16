@@ -226,7 +226,7 @@ func TestChildDetails(t *testing.T) {
 
 // The Discussion tab: the reviews, each with its threads (apart by rules
 // across its card; as the Code tab shows them: the code each is on, its
-// lines marked as its bar, its state and author, its comments), the open
+// lines marked as its bar, a card beside it: its state and author atop, its comments), the open
 // first, then the latest; a
 // resolved thread on a line; the comments on the pull request; a bot's
 // footer cut
@@ -234,8 +234,8 @@ func TestDiscussion(t *testing.T) {
 	m, _ := demoModel(t)
 	v := ansi.Strip(strings.Join(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}), "\n"))
 	order := []string{"bob changes requested", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
-		"▎ " + gThread + " open · bob · 5h ago", "▎ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
-		"↳ alice", "Fair: moving it", "erin approved", "dave commented", "Deploying this",
+		"▎ ╭─", "▎ │ " + gThread + " open · bob · 5h ago", "▎ ├─", "▎ │ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
+		"▎ ├─", "▎ │ ↳ alice", "Fair: moving it", "▎ ╰─", "erin approved", "dave commented", "Deploying this",
 		"carol reviewed", "backfill.rb:12  resolved · 3 comments"}
 	at := 0
 	for _, want := range order {
@@ -288,11 +288,13 @@ func TestDiscussion(t *testing.T) {
 	if strings.Count(v, "Paragraph 19.") != 2 || strings.Contains(v, "…") {
 		t.Errorf("comments clipped:\n%s", v)
 	}
-	if strings.TrimRight(ansi.Strip(lines[1]), " ") != "▎ + x" || !strings.HasPrefix(ansi.Strip(lines[2]), "▎ "+gThread+" open · bob") {
+	if strings.TrimRight(ansi.Strip(lines[1]), " ") != "▎ + x" || !strings.HasPrefix(ansi.Strip(lines[2]), "▎ ╭─") ||
+		!strings.HasPrefix(ansi.Strip(lines[3]), "▎ │ "+gThread+" open · bob") || !strings.HasPrefix(ansi.Strip(lines[4]), "▎ ├─") ||
+		!strings.HasPrefix(ansi.Strip(lines[len(lines)-1]), "▎ ╰─") {
 		t.Errorf("not the code under where it is, then its state and author:\n%s", strings.Join(lines[:6], "\n"))
 	}
-	if !regexp.MustCompile(`Paragraph 19\. *\n▎ *\n▎ ↳ alice`).MatchString(v) {
-		t.Errorf("no blank line before a reply, its bar along:\n%s", v)
+	if !regexp.MustCompile(`Paragraph 19\. *│\n▎ ├─+┤\n▎ │ ↳ alice`).MatchString(v) {
+		t.Errorf("a reply not ruled apart in the card, its author atop, the bar along:\n%s", v)
 	}
 	d = *m.details["pr:acme/api#4127"]
 	d.Comments = []comment{{Author: "dave", Body: strings.Join(long, "\n\n"), At: m.now}}

@@ -427,30 +427,52 @@ func threadWithCode(t thread, width int, now, seen time.Time) []string {
 	return append(out, threadInline(t, width, now, seen)...)
 }
 
-// threadInline: t, in its file's card under its lines: a bar along it (an
-// open thread's yellow, my draft's in the accent, a resolved one's dimmed:
-// a line alone), its state and author on a line, then what's said in it
-// (see threadTalk)
+// threadInline: t, in its file's card under its lines, told apart from the
+// code it's on: a bar along it in its color (an open thread's yellow, my
+// draft's in the accent; a terminal draws ▎ unbroken, line to line), beside
+// it a card (dim edges, as a file's): the thread's state and author atop,
+// ruled off, its comments (see threadTalk), each reply's author ruled off
+// as well, those left on GitHub told last; a resolved one's, its head alone,
+// dimmed
 func threadInline(t thread, width int, now, seen time.Time) []string {
 	bar, state := threadBar(t), yellow.Render(gThread+" open")
 	switch {
 	case t.Draft:
 		state = accent.Render(gDraftComment + " draft")
-	case t.Resolved:
+	}
+	// The card: width-2 wide, beside the bar; each head (the first's, its
+	// state before its author: not told again in it) ruled off on its row
+	card := max(width-2, 6)
+	inner := card - 4
+	lead := bar.Render("▎") + " "
+	row := func(l string) string {
+		return lead + dim.Render("│") + " " + pad(cut(l, inner), inner) + " " + dim.Render("│")
+	}
+	top, bottom := lead+dim.Render("╭"+strings.Repeat("─", card-2)+"╮"), lead+dim.Render("╰"+strings.Repeat("─", card-2)+"╯")
+	if t.Resolved { // (its head alone, dimmed)
 		said := ""
 		if n := t.Replies + 1; n > 1 {
 			said = fmt.Sprintf(" · %d comments", n)
 		}
-		return []string{dim.Render(cut("▎ "+gThread+" resolved · "+t.Author+said, width))}
+		return []string{top, row(dim.Render(gThread + " resolved · " + t.Author + said)), bottom}
 	}
-	// Its state before its author, on a line (as a resolved one's), what's
-	// said under it (its author not told again)
-	head := cut(ackedHead(state+dim.Render(" · ")+authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen), t.Acked && !t.Draft, max(width-2, 1)), max(width-2, 1))
-	lines := append([]string{head}, threadTalk(t, hunkLines(t), t.Author, max(width-2, 1), now, seen)...) // (its code: its suggestions', see markdownIn)
-	out := make([]string, len(lines))
-	for i, l := range lines {
-		out[i] = bar.Render("▎") + " " + l
+	rule := lead + dim.Render("├"+strings.Repeat("─", card-2)+"┤")
+	out := []string{top}
+	talk, more := threadTalk(t, hunkLines(t), inner, now, seen) // (its code: its suggestions', see markdownIn)
+	for i, s := range talk {
+		if i == 0 {
+			out = append(out, row(ackedHead(state+dim.Render(" · ")+authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen), t.Acked && !t.Draft, inner)), rule)
+		} else {
+			out = append(out, rule, row(s.head), rule)
+		}
+		for _, l := range s.lines {
+			out = append(out, row(l))
+		}
 	}
+	if more != "" {
+		out = append(out, rule, row(more))
+	}
+	out = append(out, bottom)
 	return out
 }
 

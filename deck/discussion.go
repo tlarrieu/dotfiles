@@ -185,11 +185,18 @@ func threadLines(t thread, width int, now, seen time.Time) []string {
 	return threadWithCode(t, width, now, seen) // (as the Code tab shows those its cards can't place)
 }
 
-// threadTalk: what's said in t: its first comment (its author's name, but
-// by's: the review's), its replies, those left on GitHub; code: the lines
-// it's on (its suggestions' code, see markdownIn)
-func threadTalk(t thread, code []diffLine, by string, width int, now, seen time.Time) []string {
-	var out []string
+// remark: a comment of a thread, as threadInline draws it, ruled apart
+// from the others in its card: its head (its author, when: "" for the first, the thread's state
+// told instead), its lines
+type remark struct {
+	head  string
+	lines []string
+}
+
+// threadTalk: what's said in t, a remark each: its first comment, its
+// replies; those left on GitHub, told (more: "" none); code: the lines it's
+// on (its suggestions' code, see markdownIn)
+func threadTalk(t thread, code []diffLine, width int, now, seen time.Time) (talk []remark, more string) {
 	at := codeAt{file: t.Path}
 	if t.Side != "LEFT" { // (a suggestion: of the new file's lines)
 		var commented []string
@@ -200,24 +207,18 @@ func threadTalk(t thread, code []diffLine, by string, width int, now, seen time.
 		}
 		at.lines = strings.Join(commented, "\n")
 	}
-	if t.Author != by {
-		out = append(out, authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen))
-	}
-	out = append(out, markdownIn(cleanBody(t.Body), at, width, plain())...)
+	talk = append(talk, remark{lines: markdownIn(cleanBody(t.Body), at, width, plain())})
 	for _, c := range t.Comments {
 		head := dim.Render("↳ ") + authorName(c.Author, c.Bot) + dim.Render(since(c.At, now)) + newSince(c.At, seen)
 		if c.Draft {
 			head += dim.Render(" · ") + accent.Render(gDraftComment+" draft")
 		}
-		out = append(out, "", head)
-		for _, l := range markdownIn(cleanBody(c.Body), at, width-2, plain()) {
-			out = append(out, "  "+l)
-		}
+		talk = append(talk, remark{head, markdownIn(cleanBody(c.Body), at, width, plain())})
 	}
-	if more := t.Replies - len(t.Comments); more > 0 {
-		out = append(out, "", dim.Render(fmt.Sprintf("↳ %d more on GitHub", more)))
+	if n := t.Replies - len(t.Comments); n > 0 {
+		more = dim.Render(fmt.Sprintf("↳ %d more on GitHub", n))
 	}
-	return out
+	return talk, more
 }
 
 // hunkLines: the code a thread is on, as a diff's lines (see diffBlock):

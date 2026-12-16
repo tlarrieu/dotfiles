@@ -230,8 +230,12 @@ func TestDiffTabThreads(t *testing.T) {
 	find := func(s string) int { return findFrom(0, s) }
 	removed, line12 := find("11 │ -"), find("12 │ +")
 	open, said, reply := findFrom(line12, gThread+" open"), find("Clamp it in the model?"), find("Done")
-	if !(line12 < open && open < said && said < reply) || !strings.Contains(rows[open], "▎") || !strings.Contains(rows[said], "▎") {
-		t.Errorf("bob's thread not under line 12, a bar along it:\n%s", tab)
+	closed := findFrom(reply, "▎ ╰─")
+	if !(line12 < open && open < said && said < reply && reply < closed) || !strings.Contains(rows[open], "▎ │ "+gThread) ||
+		!strings.HasSuffix(strings.TrimRight(rows[open-1], " │"), "╮") || !strings.Contains(rows[open+1], "▎ ├─") || !strings.Contains(rows[reply-2], "▎ │ ↳ me") ||
+		!strings.Contains(rows[reply-3], "▎ ├─") || !strings.Contains(rows[reply-1], "▎ ├─") || !strings.Contains(rows[said], "▎ │ Clamp") ||
+		!strings.HasSuffix(strings.TrimRight(rows[closed], " │"), "╯") {
+		t.Errorf("bob's thread not under line 12, a bar along it, a card beside it (its state atop, ruled off, replies' authors ruled off):\n%s", tab)
 	}
 	if !strings.Contains(rows[line12], "▎ 12") || !strings.Contains(rows[find("11 │ +")], "▎ 11") || strings.Contains(rows[find("10 │")], "▎") ||
 		strings.Contains(tab, "▌") {
@@ -247,11 +251,11 @@ func TestDiffTabThreads(t *testing.T) {
 	if !strings.Contains(rows[open], gThread+" open · bob · 0m ago") {
 		t.Errorf("its state not before its author: %q", rows[open])
 	}
-	if left := find("Why not keep sum?"); left != removed+2 { // (under the removed line 11: its state and author, then it)
+	if left := find("Why not keep sum?"); left != removed+4 { // (under the removed line 11: the card's edge, its state and author, a rule, then it)
 		t.Errorf("dave's (LEFT) not under the removed line 11:\n%s", tab)
 	}
-	if r := find("resolved · carol · 3 comments"); r != find("13 │")+1 {
-		t.Errorf("carol's resolved one not a line under 13:\n%s", tab)
+	if r := find("resolved · carol · 3 comments"); r != find("13 │")+2 || !strings.Contains(rows[r-1], "▎ ╭─") || !strings.Contains(rows[r+1], "▎ ╰─") {
+		t.Errorf("carol's resolved one not a card of a line under 13:\n%s", tab)
 	}
 	if not, old := find("Not on these lines"), find("Old remark"); not < find("13 │") || old < not || !strings.Contains(tab, "invoice.rb:40") {
 		t.Errorf("the outdated one not last, with its code:\n%s", tab)
