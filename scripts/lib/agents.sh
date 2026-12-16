@@ -474,6 +474,21 @@ agent_stop() {
   kill -TERM "$stop_pid"
 }
 
+# Records a prompt a script sends an agent (agent-pr's tasks) as what it
+# stands for, label: deck tells it so in place of its text (see
+# source.TaskPrompts), whatever its wording. Its text by its sha256, its
+# whitespace collapsed (as a transcript may wrap or trim it); the latest
+# 500 kept
+# Usage: agent_prompt_told <text> <label>
+agent_prompt_told() {
+  local told="$agents_dir/.prompts" hash
+  hash=$(printf '%s' "$1" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//' | sha256sum | cut -d' ' -f1)
+  mkdir -p "$agents_dir"
+  printf '%s\t%s\n' "$hash" "$2" >>"$told"
+  [ "$(wc -l <"$told")" -gt 600 ] && { tail -n 500 "$told" >"$told.new" && mv "$told.new" "$told"; }
+  return 0
+}
+
 # Marks a pull request's spawn under way (see agent-pr), for another to tell
 # it starting already, from its going ahead until its agent first tells its
 # state on it (agent-state then drops the mark), its spawn fails, or 15

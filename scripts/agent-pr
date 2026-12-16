@@ -617,15 +617,22 @@ fi
 rules=$(unwrap <<<"$rules")
 [ -n "$own" ] || prompt=$(unwrap <<<"$prompt") # mine: as I typed it
 
+# What deck tells of the task's prompt (see agent_prompt_told): the task, the
+# pull request, not its text (mine, --prompt: as typed)
+label="agent-pr: $task #$number"
+[ "$task" = push ] && label="agent-pr: push & resolve #$number"
+
 # The agent on it (--send): the rules it works by first, as it may have been
 # spawned on another task (or on none, see --prompt), then the task
 if [ -n "$session" ]; then
+  [ -n "$own" ] || agent_prompt_told "$rules"$'\n\n'"$prompt" "$label"
   agent_send "$session" "$rules"$'\n\n'"$prompt" || fail "can't reach its terminal"
   exit 0
 fi
 
 # Its first prompt in its mark, for deck to show while it starts (see
 # spawnPrompt there)
+[ -n "$own" ] || agent_prompt_told "$prompt" "$label" # (its rules in its system prompt: its first prompt the task alone; told before its mark, read at once)
 [ -n "$spawning" ] && printf '%s\n' "$prompt" >"$spawning"
 
 if [ -n "$in_place" ]; then

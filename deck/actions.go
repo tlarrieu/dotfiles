@@ -142,7 +142,7 @@ func (m *model) spawnPrompt(r *board.Row) string {
 	if err != nil {
 		return ""
 	}
-	p := strings.TrimSpace(string(data))
+	p := taskPrompt(strings.TrimSpace(string(data)), source.TaskPrompts()) // (what it stands for, see taskPrompts)
 	if p != "" {
 		m.spawnPrompts[r.Key] = p
 	}

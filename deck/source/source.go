@@ -5,6 +5,8 @@ package source
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"os/exec"
@@ -129,6 +131,28 @@ func Unspawned() map[string]string {
 		out[pr] = strings.TrimSpace(string(data))
 	}
 	return out
+}
+
+// TaskPrompts: what the prompts scripts sent agents stand for (agent-pr's
+// tasks: "agent-pr: fix #12"), by their text's key (see PromptKey), as
+// agent_prompt_told in scripts/lib/agents.sh records them
+func TaskPrompts() map[string]string {
+	out := map[string]string{}
+	data, _ := os.ReadFile(filepath.Join(AgentsDir(), ".prompts"))
+	for _, line := range strings.Split(string(data), "\n") {
+		if key, label, ok := strings.Cut(line, "\t"); ok && label != "" {
+			out[key] = label
+		}
+	}
+	return out
+}
+
+// PromptKey: a prompt's key, as agent_prompt_told makes it: the sha256 of
+// its text, its whitespace collapsed (a transcript wrapping or trimming it
+// alike)
+func PromptKey(text string) string {
+	sum := sha256.Sum256([]byte(strings.Join(strings.Fields(text), " ")))
+	return hex.EncodeToString(sum[:])
 }
 
 // DismissUnspawned: pull request pr's why (see Unspawned), gone

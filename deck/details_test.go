@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
+	"deck/source"
 	"deck/transcript"
 )
 
@@ -795,5 +796,31 @@ func TestHeadPrompt(t *testing.T) {
 	}
 	if got := headPrompt([]string{"│ x │"}, "  ", 20); len(got) != 1 {
 		t.Errorf("no prompt, a head anyway: %q", got)
+	}
+}
+
+// The prompts a script sent (agent-pr's), as recorded (see
+// source.TaskPrompts): what they stand for, whatever their wording or
+// wrapping, in the Agent tab's head and its turns; others: as typed
+func TestTaskPrompt(t *testing.T) {
+	sent := "You work on pull request #4127.\n\nPush your changes to it, then resolve\nwhat they address."
+	told := map[string]string{source.PromptKey(sent): "agent-pr: push & resolve #4127"}
+	for prompt, want := range map[string]string{
+		sent: "agent-pr: push & resolve #4127",
+		"  You work on pull request #4127.\n\nPush your changes to it, then resolve what they address.\n": "agent-pr: push & resolve #4127",
+		"Push your changes to it": "Push your changes to it",
+	} {
+		if got := taskPrompt(prompt, told); got != want {
+			t.Errorf("%q: %q, want %q", prompt, got, want)
+		}
+	}
+	entries := []transcript.Entry{{Kind: transcript.Prompt, Text: sent}, {Kind: transcript.Text, Text: sent}}
+	taskPrompts(entries, told)
+	if entries[0].Text != "agent-pr: push & resolve #4127" || entries[1].Text != sent {
+		t.Errorf("entries: %+v", entries)
+	}
+	head := headPrompt([]string{"╭" + strings.Repeat("─", 58) + "╮"}, entries[0].Text, 60)
+	if v := ansi.Strip(strings.Join(head, "\n")); len(head) != 3 || !strings.Contains(v, gPrompt+" agent-pr: push & resolve #4127") {
+		t.Errorf("head:\n%s", v)
 	}
 }

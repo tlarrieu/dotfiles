@@ -138,6 +138,9 @@ func (m *model) pollTranscript() tea.Cmd {
 		if len(entries) > keepEntries {
 			entries = entries[len(entries)-keepEntries:]
 		}
+		if slices.ContainsFunc(entries, func(e transcript.Entry) bool { return e.Kind == transcript.Prompt }) {
+			taskPrompts(entries, source.TaskPrompts()) // (a script's: what they stand for)
+		}
 		msg.size, msg.mod, msg.path, msg.end, msg.entries, msg.appended = st.Size(), st.ModTime(), path, end, entries, appended
 		return msg
 	}
@@ -491,6 +494,25 @@ func (m *model) latestPrompt(session string) string {
 		}
 	}
 	return ""
+}
+
+// taskPrompts: entries' prompts a script sent (agent-pr's tasks), as what
+// they stand for (told: see source.TaskPrompts), not their text
+func taskPrompts(entries []transcript.Entry, told map[string]string) {
+	for i, e := range entries {
+		if e.Kind == transcript.Prompt {
+			entries[i].Text = taskPrompt(e.Text, told)
+		}
+	}
+}
+
+// taskPrompt: prompt as told: what it stands for, a script's (see
+// taskPrompts), else as is
+func taskPrompt(prompt string, told map[string]string) string {
+	if label := told[source.PromptKey(prompt)]; label != "" {
+		return label
+	}
+	return prompt
 }
 
 // headPrompt: head (see paneHead: its bottom border to come), the latest
