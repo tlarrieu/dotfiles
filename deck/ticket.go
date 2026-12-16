@@ -27,7 +27,17 @@ type ticketDetail struct {
 	Issue struct {
 		Description string
 		Attachments []struct{ Title, URL string }
-		Relations   struct {
+		// Its head, as a row's (a peek's own, not listed: see peekTicket)
+		Title, Status, Team, Project, Assignee string
+		StatusType                             string `json:"statusType"`
+		CreatedBy                              string `json:"createdBy"`
+		Priority                               struct{ Value int }
+		Labels                                 []string
+		CreatedAt                              time.Time `json:"createdAt"`
+		StartedAt                              time.Time `json:"startedAt"`
+		UpdatedAt                              time.Time `json:"updatedAt"`
+		DueDate                                string    `json:"dueDate"`
+		Relations                              struct {
 			Blocks    []relation
 			BlockedBy []relation `json:"blockedBy"`
 		}

@@ -77,6 +77,24 @@ sentry_api() {
   sentry_curl "$path" -G "$@"
 }
 
+# An issue, as deck's Issue tab heads it, one not listed (a link to it,
+# peeked at: see deck's peek.go): its short id, title, level, substatus,
+# priority, exception (metadata), culprit, counts, first seen, assignee
+# (me: "me"), project, permalink, unhandled
+# Usage: sentry_issue <issue id>
+sentry_issue() {
+  sentry_view sentry_issue "${XDG_STATE_HOME:-$HOME/.local/state}/sentry/issues" || return
+  local issue me # kept first: through a pipe, its failure would be jq's success
+  issue=$(sentry_api "organizations/$sentry_org/issues/$1/") || return
+  me=$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/sentry/issues/.me" 2>/dev/null)
+  jq -c --arg me "$me" '{id, shortId, title, level, substatus, priority, culprit, permalink,
+    count: (.count | tonumber? // 0), userCount, firstSeen, isUnhandled, project: .project.slug,
+    type: (.metadata.type // .title), value: .metadata.value, filename: .metadata.filename,
+    function: .metadata.function,
+    assignee: (if .assignedTo == null then null elif .assignedTo.type == "user" and .assignedTo.id == $me then "me"
+               elif .assignedTo.type == "team" then "#\(.assignedTo.name)" else .assignedTo.name end)}' <<<"$issue"
+}
+
 # An issue's latest event, as deck's Issue tab reads it: its release and
 # environment, its exceptions (the one raised, the issue's, then its causes), each
 # with its frames in my code, innermost first (each with its code around

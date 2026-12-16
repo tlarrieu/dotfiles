@@ -744,6 +744,13 @@ work_pending() {
   return 0
 }
 
+# A pull request, as deck heads it, one not listed (a link to it, peeked
+# at: see deck's peek.go): its title, author, state, draft or not, size
+# Usage: github_pr_head <owner/repo> <number>
+github_pr_head() {
+  timeout 30 gh pr view "$2" -R "$1" --json title,author,state,isDraft,additions,deletions,url
+}
+
 # A pull request's details, for deck's tabs, as JSON: {checks, threads,
 # reviews…}. Checks as github_ci_jq counts them (each workflow's latest run;
 # StatusContexts too), each with its state (SUCCESS, FAILURE, PENDING or

@@ -119,7 +119,11 @@ func (m *model) View() string {
 	}
 	// What's there on top, where the data stands (and the filter) at the
 	// bottom
-	frame, spots := notePics(lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom()))
+	frame := lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom())
+	if m.peekShown() != nil { // (a link peeked at, over it: see peek.go)
+		frame = m.viewPeek(frame)
+	}
+	frame, spots := notePics(frame)
 	m.picSpots = append(spots, noteLinks(frame)...)
 	return placeCursor(frame)
 }
@@ -295,6 +299,9 @@ func (m *model) agentFoot(r *board.Row, width int) []string {
 	}
 	onSent := r.Agent == "running" && m.sending(r.Session) >= 0 // (Thinking… on it: see agentContent)
 	foot := m.requestCard(r.Session, width)
+	if m.peekOn != nil { // (a peek's: to look, no prompt to type, see peek.go)
+		return foot
+	}
 	return append(foot[:len(foot):len(foot)], m.promptTail(r.Session, onSent, width)...)
 }
 
@@ -344,7 +351,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 			if a.reserved >= 0 {
 				reserve = min(a.reserved, len(foot))
 			}
-		} else {
+		} else if m.peekOn == nil { // (a peek's: no input box, see peek.go)
 			foot = m.agentBox(r, width)
 			reserve, m.boxRows = len(foot), len(foot)
 			if r != nil {

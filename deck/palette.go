@@ -33,6 +33,13 @@ var band, bandCap, prompt, cursorRow, cardLine, match, codeBack lipgloss.Style
 var glowFrom, glowTo string
 var glowTones map[string]string
 
+// fadeBg: the theme's background, what deck fades into under a peek (see
+// fade); "": no theme (its colors dropped, dimmed, instead). fadeTones: the
+// theme's colors for the terminal's (by index, 0 to 15: the bright ones as
+// the others; the foreground's at -1), to fade them alike
+var fadeBg string
+var fadeTones map[int]string
+
 // themeDir: where coloriage writes deck's theme, and links the current one
 func themeDir() string {
 	config := os.Getenv("XDG_CONFIG_HOME")
@@ -49,16 +56,28 @@ type palette struct {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack lipgloss.Style
 	glowFrom, glowTo                                                    string
 	glowTones                                                           map[string]string
+	fadeBg                                                              string
+	fadeTones                                                           map[int]string
 }
 
 func loadPalette() palette {
-	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), "", "", nil}
+	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), "", "", nil, "", nil}
 	var theme struct {
 		Accent, Band, Prompt, Bg, Fg, Red, Green, Yellow, Blue, Magenta, Cyan string
 	}
 	data, err := os.ReadFile(filepath.Join(themeDir(), "theme.json"))
 	if err != nil || json.Unmarshal(data, &theme) != nil || theme.Accent == "" {
 		return p
+	}
+	p.fadeBg = blend(theme.Bg, theme.Bg, 1) // (checked: "" unless #rrggbb)
+	p.fadeTones = map[int]string{}
+	for i, c := range []string{theme.Bg, theme.Red, theme.Green, theme.Yellow, theme.Blue, theme.Magenta, theme.Cyan, theme.Fg} {
+		if blend(c, c, 1) != "" {
+			p.fadeTones[i], p.fadeTones[i+8] = c, c
+		}
+	}
+	if blend(theme.Fg, theme.Fg, 1) != "" {
+		p.fadeTones[-1] = theme.Fg
 	}
 	soft := lipgloss.Color(cmp.Or(theme.Band, theme.Accent))
 	p.accent = lipgloss.NewStyle().Foreground(lipgloss.Color(theme.Accent))
@@ -111,6 +130,7 @@ func blend(a, b string, f float64) string {
 func (p palette) apply() {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.codeBack
 	glowFrom, glowTo, glowTones = p.glowFrom, p.glowTo, p.glowTones
+	fadeBg, fadeTones = p.fadeBg, p.fadeTones
 }
 
 func init() { loadPalette().apply() }

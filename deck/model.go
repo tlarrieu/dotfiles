@@ -64,6 +64,8 @@ type model struct {
 	rowLines    []int                // the line each visible row was drawn on, in the list (see viewList)
 	shownRows   []int                // the row on each of the list's lines on screen (-1: none), as last drawn
 	tabSpots    []tabSpot            // the detail pane's tabs, as last drawn
+	peeks       []*peek              // the links peeked at, over deck, the last on top (see peek.go)
+	peekOn      *board.Row           // the peek's row, as the one selected, while it's drawn or keyed (see inPeek)
 	picSpots    []picSpot            // the images' lines on screen, the links', as last drawn (see notePics, noteLinks)
 	todoSpot    [2]int               // "n need you" on the top line, its columns, as last drawn
 	showDone    bool                 // closed tickets shown (h), else hidden
@@ -315,7 +317,11 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 // flashes over, the reruns caught up a while ago
 func (m *model) forget() {
 	details, tickets, issues, sessions := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for _, r := range m.rows {
+	rows := m.rows
+	for _, p := range m.peeks { // (their own rows: kept while peeked at)
+		rows = append(slices.Clip(rows), m.peekRow(p))
+	}
+	for _, r := range rows {
 		details[detailKey(r)] = true
 		if r.Ticket != nil {
 			tickets[r.Ticket.ID] = true
@@ -327,7 +333,7 @@ func (m *model) forget() {
 	}
 	pages := map[string]bool{}
 	kept := map[string]bool{}
-	for _, r := range m.rows {
+	for _, r := range rows {
 		kept[diffKey(r)] = true
 		kept[pendingKey(r.Dir)] = true
 	}
@@ -375,6 +381,9 @@ func forget[V any](kept map[string]V, listed map[string]bool) {
 }
 
 func (m *model) selected() *board.Row {
+	if m.peekOn != nil { // (a peek's: see inPeek)
+		return m.peekOn
+	}
 	if m.cursor < 0 || m.cursor >= len(m.visible) {
 		return nil
 	}
@@ -868,7 +877,8 @@ func (m *model) nextNeedsMe(dir int) {
 }
 
 // clickPic: a left click on an image, a link (see notePics, noteLinks): it
-// opened (nil: none there, or a dialog up)
+// opened (one deck shows: peeked at, see peek.go; nil: none there, or a
+// dialog up)
 func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
 		msg.Button != tea.MouseButtonLeft {
@@ -876,6 +886,9 @@ func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 	}
 	for _, s := range m.picSpots {
 		if msg.Y == s.y && msg.X >= s.x && msg.X < s.end {
+			if peekOf(s.url) != nil { // (one deck shows: peeked at, over it, see peek.go)
+				return tea.Batch(m.openPeek(s.url), func() tea.Msg { return nil })
+			}
 			return m.browse(s.url, s.url)
 		}
 	}
@@ -1045,7 +1058,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.flushSeen()
 		m.flushLevels()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
-			m.glowTick())
+			m.glowTick(), m.peekFetch())
 	case glowMsg:
 		m.glowArmed, m.glowAt = false, time.Time(msg)
 		return m, m.glowTick()
@@ -1223,7 +1236,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.spin, cmd = m.spin.Update(msg)
 		return m, cmd
+	case peekHeadMsg:
+		m.gotPeekHead(msg)
 	case tea.MouseMsg:
+		if m.peekShown() != nil && m.confirm == nil {
+			return m, m.peekMouse(msg)
+		}
 		if open := m.clickPic(msg); open != nil {
 			return m, open
 		}
@@ -1244,6 +1262,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(m.pollTranscript(), m.fetchDetails())
 	case tea.KeyMsg:
+		if m.peekShown() != nil && m.confirm == nil {
+			return m, m.peekKey(msg)
+		}
 		cmd := m.key(msg)
 		// What the Agent tab now shows, read at once
 		return m, tea.Batch(cmd, m.pollTranscript(), m.fetchDetails(), m.spinIfBusy())
