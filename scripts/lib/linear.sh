@@ -76,9 +76,11 @@ linear_mine_js='
 # oldest first, their authors' usernames: displayName)
 # Usage: linear_issue <identifier>
 linear_issue() {
+  local known out
+  known=$(jq -c 'objects' "$linear_users_file" 2>/dev/null) || known='{}'
   # shellcheck disable=SC2016 # JavaScript
-  linear_js "async () => {
-    const id = $(jq -cn --arg id "$1" '$id');
+  out=$(linear_js "async () => {
+    const id = $(jq -cn --arg id "$1" '$id'), known = $known;
     const [issue, comments, me] = await Promise.all([
       codemode.linear_mcp_server_get_issue({id, includeRelations: true}).then(p),
       codemode.linear_mcp_server_list_comments({issueId: id, limit: 20, orderBy: 'createdAt'}).then(p),
@@ -87,15 +89,35 @@ linear_issue() {
     $linear_mine_js
     const mine = mineOf(me);
     // Their authors' usernames (a comment tells their id and name alone):
-    // to mention them, of the ticket's team or not (see deck's mentionsFor)
+    // to mention them, of the ticket's team or not (see deck's mentionsFor).
+    // Those known (see linear_users_file) not asked again; those asked
+    // told back (found), to keep
     const list = (comments.comments || comments).slice().reverse();
-    const ids = [...new Set(list.map(c => c.author && c.author.id).filter(Boolean))];
-    const users = Object.fromEntries((await Promise.all(ids.map(id =>
-      codemode.linear_mcp_server_get_user({query: id}).then(p).catch(() => null)))).filter(Boolean).map(u => [u.id, u]));
-    return {issue, comments: list.map(c => ({...c, mine: mine(c),
-      author: c.author && {...c.author, displayName: (users[c.author.id] || {}).displayName || null}}))};
-  }"
+    const ids = [...new Set(list.map(c => c.author && c.author.id).filter(Boolean))].filter(id => !(id in known));
+    const found = Object.fromEntries((await Promise.all(ids.map(id =>
+      codemode.linear_mcp_server_get_user({query: id}).then(p).catch(() => null))))
+      .filter(u => u && u.displayName).map(u => [u.id, u.displayName]));
+    const names = {...known, ...found};
+    return {issue, found, comments: list.map(c => ({...c, mine: mine(c),
+      author: c.author && {...c.author, displayName: names[c.author.id] || null}}))};
+  }") || { local failed=$?; printf '%s\n' "$out"; return "$failed"; }
+  # The usernames found kept (under its lock: tickets fetched at once)
+  if [ "$(jq -c '.found // {} | length' <<<"$out" 2>/dev/null)" != 0 ]; then
+    mkdir -p "${linear_users_file%/*}"
+    (
+      flock 9 || exit 0
+      jq -c --argjson found "$(jq -c '.found' <<<"$out")" '(objects // {}) + $found' "$linear_users_file" 2>/dev/null \
+        >"$linear_users_file.tmp" || jq -cn --argjson found "$(jq -c '.found' <<<"$out")" '$found' >"$linear_users_file.tmp"
+      mv "$linear_users_file.tmp" "$linear_users_file"
+    ) 9>>"$linear_users_file.lock"
+  fi
+  jq -c 'del(.found)' <<<"$out" 2>/dev/null || printf '%s\n' "$out"
 }
+
+# Linear's usernames (displayName), by user id, as linear_issue found them:
+# a JSON object (usernames hardly change: kept, never asked again)
+# shellcheck disable=SC2034 # used by the scripts sourcing us
+linear_users_file=${XDG_STATE_HOME:-$HOME/.local/state}/linear/users.json
 
 # Changes a ticket: <fields> (a JSON object) as save_issue takes them
 # ({"state": "<id>"}, {"priority": 0-4}, {"assignee": "me"},

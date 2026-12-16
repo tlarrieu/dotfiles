@@ -78,6 +78,34 @@ answer=$(linear_js 'async () => {
     }
     return out;
   };
+  // Talk: mine done lately (30 days), someone else having commented since, the
+  // last word not mine (my reply: done with): listed again (talk), to
+  // answer; its latest comment acknowledged (e in deck, see
+  // linear_acknowledge): not, till another. Comments asked of those changed
+  // since done alone (a comment changes its ticket updatedAt). Mine: see
+  // linear_mine_js. Asked from the start, side by side with the rest (done
+  // ones: none of those listed otherwise, open)
+  const month = Date.now() - 30 * 24 * 3600 * 1000;
+  const talked = (async () => {
+    const [done, me] = await Promise.all([
+      codemode.linear_mcp_server_list_issues({assignee: "me", state: "completed", updatedAt: "-P30D", limit: 100,
+                                              fields: [...fields, "completedAt"]}).then(p).then(r => r.issues || []).catch(() => []),
+      codemode.linear_mcp_server_get_user({query: "me"}).then(p).catch(() => null)]);
+    const said = mineOf(me);
+    return (await Promise.all((me ? done : []).filter(i => Date.parse(i.completedAt) > month &&
+                                                      Date.parse(i.updatedAt) - Date.parse(i.completedAt) > 5000).map(async i => {
+      let all;
+      try {
+        const r = p(await codemode.linear_mcp_server_list_comments({issueId: i.id, limit: 50, orderBy: "createdAt"}));
+        all = r.comments || r;
+      } catch (e) { return null; }
+      const since = all.filter(c => Date.parse(c.createdAt) > Date.parse(i.completedAt))
+        .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+      const last = since[since.length - 1];
+      if (!last || said(last) || acked.has(i.id + " " + last.id)) return null;
+      return {...i, mine: true, talk: last.id};
+    }))).filter(Boolean);
+  })();
   const issues = (await Promise.all(["triage", "backlog", "unstarted", "started"].map(pages))).flat()
     .map(i => ({...i, mine: true}));
   // Each listed one, as soon as it is: its team current cycle (once a
@@ -122,32 +150,13 @@ answer=$(linear_js 'async () => {
     issues.push(...found);
     found = await subs(found);
   }
-  // Talk: mine done lately (30 days), someone else having commented since, the
-  // last word not mine (my reply: done with): listed again (talk), to
-  // answer; its latest comment acknowledged (e in deck, see
-  // linear_acknowledge): not, till another. Comments asked of those changed since done alone (a comment
-  // changes its ticket updatedAt). Mine: see linear_mine_js
-  const month = Date.now() - 30 * 24 * 3600 * 1000;
-  const [done, me] = await Promise.all([
-    codemode.linear_mcp_server_list_issues({assignee: "me", state: "completed", updatedAt: "-P30D", limit: 100,
-                                            fields: [...fields, "completedAt"]}).then(p).then(r => r.issues || []).catch(() => []),
-    codemode.linear_mcp_server_get_user({query: "me"}).then(p).catch(() => null)]);
-  const said = mineOf(me);
-  await Promise.all((me ? done : []).filter(i => !listed.has(i.id) && Date.parse(i.completedAt) > month &&
-                                                 Date.parse(i.updatedAt) - Date.parse(i.completedAt) > 5000).map(async i => {
-    let all;
-    try {
-      const r = p(await codemode.linear_mcp_server_list_comments({issueId: i.id, limit: 50, orderBy: "createdAt"}));
-      all = r.comments || r;
-    } catch (e) { return; }
-    const since = all.filter(c => Date.parse(c.createdAt) > Date.parse(i.completedAt))
-      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-    const last = since[since.length - 1];
-    if (!last || said(last) || acked.has(i.id + " " + last.id) || listed.has(i.id)) return;
+  // Those talked about (see talked, asked from the start), not listed yet
+  for (const i of await talked) {
+    if (listed.has(i.id)) continue;
     listed.add(i.id);
-    issues.push({...i, mine: true, talk: last.id});
-    known(issues[issues.length - 1]);
-  }));
+    issues.push(i);
+    known(i);
+  }
   // Those my pull requests name, not listed yet, still open (a mention
   // naming no ticket, utf-8 say: left out), as get_issue tells them (no
   // parent, cycle nor estimate there), their pull requests with them

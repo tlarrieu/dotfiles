@@ -85,10 +85,17 @@ header=$'#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthread
 teams_file=$(mktemp)
 timeout 30 gh api user/teams --paginate --jq '[.[].slug]' >"$teams_file" 2>/dev/null &
 teams_asked=$!
-answer=$(github_search_prs "is:pr is:open draft:false review-requested:@me -author:@me $repos" "$selection") || { rm -f "$teams_file"; cat "$queue"; exit 1; }
 # Those I reviewed, no longer requested from me (a review clears it): back
-# once changed (see changed_jq), marked returned
-reviewed=$(github_search_prs "is:pr is:open draft:false reviewed-by:@me -review-requested:@me -author:@me $repos" "$selection") || { rm -f "$teams_file"; cat "$queue"; exit 1; }
+# once changed (see changed_jq), marked returned; searched at the same time
+# as those requested (the slower search: by far)
+reviewed_file=$(mktemp)
+github_search_prs "is:pr is:open draft:false reviewed-by:@me -review-requested:@me -author:@me $repos" "$selection" >"$reviewed_file" &
+reviewed_asked=$!
+answer=$(github_search_prs "is:pr is:open draft:false review-requested:@me -author:@me $repos" "$selection") ||
+  { wait "$reviewed_asked"; rm -f "$teams_file" "$reviewed_file"; cat "$queue"; exit 1; }
+wait "$reviewed_asked" || { rm -f "$teams_file" "$reviewed_file"; cat "$queue"; exit 1; }
+reviewed=$(cat "$reviewed_file")
+rm -f "$reviewed_file"
 answer=$(jq -sc '.[1].data.search.nodes as $reviewed | .[0] | [.data.search.nodes[].id] as $ids
   | .data.search.nodes += [$reviewed[] | select(.id | IN($ids[]) | not) | .returned = true]' \
   <<<"$answer"$'\n'"$reviewed") || { rm -f "$teams_file"; cat "$queue"; exit 1; }

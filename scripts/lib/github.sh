@@ -751,6 +751,10 @@ github_pr_head() {
   timeout 30 gh pr view "$2" -R "$1" --json title,author,state,isDraft,additions,deletions,url
 }
 
+# The answers about team memberships github_pr_details asked, a day each
+# shellcheck disable=SC2034 # used by github_pr_details
+github_memberships_dir=${XDG_STATE_HOME:-$HOME/.local/state}/github/memberships
+
 # A pull request's details, for deck's tabs, as JSON: {checks, threads,
 # reviews…}. Checks as github_ci_jq counts them (each workflow's latest run;
 # StatusContexts too), each with its state (SUCCESS, FAILURE, PENDING or
@@ -777,12 +781,21 @@ github_pr_details() {
     queue='queue: object(oid: $commit) { ... on Commit { '"$rollup"' } }'
     args=(-f commit="$3")
   fi
-  local out query members
+  local out query members checks_file
+  # Its checks (the slowest part to answer) asked aside, at the same time
+  # as the rest; both answers merged
+  checks_file=$(mktemp) || return
   # shellcheck disable=SC2016 # GraphQL variables
-  out=$(timeout 30 gh api graphql -F owner="${1%/*}" -F name="${1#*/}" -F number="$2" "${args[@]}" -f query='
+  timeout 30 gh api graphql -F owner="${1%/*}" -F name="${1#*/}" -F number="$2" "${args[@]}" -f query='
     query($owner: String!, $name: String!, $number: Int!'"${3:+, \$commit: GitObjectID!}"') {
       repository(owner: $owner, name: $name) { '"$queue"' pullRequest(number: $number) {
-        commits(last: 1) { nodes { commit { '"$rollup"' } } }
+        commits(last: 1) { nodes { commit { '"$rollup"' } } } } }
+    }' >"$checks_file" &
+  local checks_pid=$!
+  # shellcheck disable=SC2016 # GraphQL variables
+  out=$(timeout 30 gh api graphql -F owner="${1%/*}" -F name="${1#*/}" -F number="$2" -f query='
+    query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) {
         reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine startLine originalStartLine diffSide
           comments(first: 50) { totalCount nodes { id author { __typename login } viewerDidAuthor body isMinimized createdAt url diffHunk state
             pullRequestReview { id } } } } }
@@ -800,7 +813,12 @@ github_pr_details() {
           ... on ReviewRequestedEvent { createdAt
             requestedReviewer { ... on User { login } ... on Bot { login } ... on Team { slug } } } } }
       } }
-    }' --jq "$github_ci_jq$github_heard_jq"'
+    }') || { wait "$checks_pid"; rm -f "$checks_file"; return 1; }
+  if ! wait "$checks_pid"; then
+    rm -f "$checks_file"
+    return 1
+  fi
+  out=$(jq -c -s '.[0] * .[1]' <(printf '%s' "$out") "$checks_file" | jq -c "$github_ci_jq$github_heard_jq"'
     '"$github_ignored_checks"' as $ignored
     | failing_conclusions as $failing
     # A pull request (or as one: a commit under commits) its checks, as deck shows them
@@ -876,7 +894,10 @@ github_pr_details() {
             owners_missing: (if any($rules[]; .requireCodeOwnerReview) then [.reviewRequests.nodes[] | select(.asCodeOwner)] | length else 0 end),
             approvals: (any($rules[]; .dismissStaleReviewsOnPush) as $dismiss
               | [.latestOpinionatedReviews.nodes[] | select(.state == "APPROVED" and (($dismiss | not) or .commit.oid == $head))]
-              | length)})') || return
+              | length)})')
+  local failed=$?
+  rm -f "$checks_file"
+  [ "$failed" = 0 ] || return "$failed"
   # Whether each person asked is a member of the teams asked up to 15
   # seconds before them (a team's auto-assignment, as GitHub's sidebar shows
   # it, see reviewers in deck): asked of GitHub at once, any to ask
@@ -891,10 +912,23 @@ github_pr_details() {
     jq -c '. + {memberships: {}}' <<<"$out"
     return
   fi
+  # Teams change little: each answer kept a day (by what was asked), not
+  # asked again meanwhile
+  local kept
+  kept="$github_memberships_dir/$(printf '%s' "${1%/*} $query" | md5sum | cut -c1-32).json"
+  if [ -n "$(find "$kept" -mmin -1440 2>/dev/null)" ] && members=$(jq -c 'objects' "$kept" 2>/dev/null) && [ -n "$members" ]; then
+    jq -c --argjson m "$members" '. + {memberships: $m}' <<<"$out"
+    return
+  fi
   # shellcheck disable=SC2016 # jq variables
-  members=$(timeout 30 gh api graphql -F org="${1%/*}" -f query="$query" --jq '
+  if members=$(timeout 30 gh api graphql -F org="${1%/*}" -f query="$query" --jq '
     reduce (.data.organization[] | select(. != null) | .slug as $slug | .members.nodes[].login | {login: ., slug: $slug}) as $m
-      ({}; .[$m.login] += [$m.slug])') || members='{}' # (unknown: none nested)
+      ({}; .[$m.login] += [$m.slug])'); then
+    mkdir -p "$github_memberships_dir" && printf '%s\n' "$members" >"$kept.$$" && mv "$kept.$$" "$kept"
+    find "$github_memberships_dir" -name '*.json' -mmin +1440 -delete 2>/dev/null
+  else
+    members='{}' # (unknown: none nested)
+  fi
   jq -c --argjson m "$members" '. + {memberships: $m}' <<<"$out"
 }
 

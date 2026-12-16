@@ -4,8 +4,9 @@ reaching what it serves (Linear, for linear-issues) the way agents do, as
 me: signed in once in the browser, its tokens kept and refreshed.
 
 The portal: its URL, deck's linear.mcp setting (in
-~/.config/deck/settings.json, see lib/settings.sh: out of the dotfiles). Its tokens: ~/.local/state/mcp-portal/auth.json
-(mode 600). This client registers itself with the portal (OAuth dynamic
+~/.config/deck/settings.json, see lib/settings.sh: out of the dotfiles). Its
+tokens: ~/.local/state/mcp-portal/auth.json, its MCP session (reused by every
+call, till it expires): session.json there (mode 600). This client registers itself with the portal (OAuth dynamic
 registration, a public client with PKCE): Claude Code's own credentials
 stay its own.
 
@@ -21,6 +22,7 @@ import hashlib
 import http.server
 import json
 import os
+import random
 import secrets
 import subprocess
 import sys
@@ -32,6 +34,9 @@ import urllib.request
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "deck", "settings.json")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "mcp-portal")
 AUTH = os.path.join(STATE, "auth.json")
+# The MCP session calls reuse (opening one: two requests more, most of a
+# call's time), kept until the portal says it expired (mode 600)
+SESSION = os.path.join(STATE, "session.json")
 # Where the browser comes back to, as registered (fixed: the registration holds it)
 PORT = 33418
 REDIRECT = f"http://127.0.0.1:{PORT}/callback"
@@ -43,6 +48,10 @@ USER_AGENT = "mcp-portal/1.0 (personal MCP client script)"
 
 class Unconfigured(Exception):
     """Not configured, or not signed in: exit 2"""
+
+
+class Expired(Exception):
+    """The MCP session is gone (expired, or never was): open another"""
 
 
 def die(message, code=1):
@@ -101,12 +110,15 @@ def load():
         return {}
 
 
-def save(auth):
+def save(auth, path=AUTH):
+    """path written over with auth (mode 600): aside, then renamed into
+    place (calls at once: each its own aside, the last one's kept)"""
     os.makedirs(STATE, exist_ok=True)
-    fd = os.open(AUTH + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    tmp = f"{path}.{os.getpid()}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(auth, f)
-    os.replace(AUTH + ".tmp", AUTH)
+    os.replace(tmp, path)
 
 
 def tokens(auth, answer):
@@ -191,7 +203,8 @@ class Session:
     """An MCP session over streamable HTTP"""
 
     def __init__(self):
-        self.url, self.token, self.id, self.n = portal(), access(), None, 0
+        # (ids random: calls at once share the session kept)
+        self.url, self.token, self.id, self.n = portal(), access(), None, random.randrange(1 << 40)
 
     def send(self, method, params=None, notify=False):
         message = {"jsonrpc": "2.0", "method": method}
@@ -207,6 +220,8 @@ class Session:
         status, h, body = request(self.url, message, headers)
         if status == 401:
             raise Unconfigured("signed out: run mcp-portal login")
+        if status == 404 and self.id:
+            raise Expired()
         if status >= 400:
             die(f"{method}: {status} {body[:200]}")
         self.id = h.get("Mcp-Session-Id") or self.id
@@ -231,6 +246,34 @@ class Session:
         self.send("notifications/initialized", notify=True)
         return self
 
+    def kept(self):
+        """The session kept (see SESSION), else a new one, kept"""
+        try:
+            with open(SESSION) as f:
+                kept = json.load(f)
+            if kept.get("portal") == self.url and kept.get("id"):
+                self.id = kept["id"]
+                return self
+        except (OSError, ValueError, AttributeError):
+            pass
+        return self.renew()
+
+    def renew(self):
+        """A new session, kept"""
+        self.id = None
+        self.open()
+        if self.id:
+            save({"portal": self.url, "id": self.id}, SESSION)
+        return self
+
+    def call(self, method, params):
+        """method, in the session kept: once more in a new one, it expired"""
+        self.kept()
+        try:
+            return self.send(method, params)
+        except Expired:
+            return self.renew().send(method, params)
+
 
 def main():
     args = sys.argv[1:]
@@ -249,8 +292,8 @@ def main():
                         "input": t.get("inputSchema", {})} for t in tools], sys.stdout)
             print()
         elif len(args) in (2, 3) and args[0] == "call":
-            result = Session().open().send("tools/call", {"name": args[1],
-                                                          "arguments": json.loads(args[2]) if len(args) == 3 else {}})
+            result = Session().call("tools/call", {"name": args[1],
+                                                   "arguments": json.loads(args[2]) if len(args) == 3 else {}})
             texts = [c["text"] for c in result.get("content", []) if c.get("type") == "text"]
             if result.get("isError"):
                 die("; ".join(texts) or json.dumps(result))
