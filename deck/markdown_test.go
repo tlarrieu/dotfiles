@@ -205,3 +205,25 @@ func TestMarkdownLinearFile(t *testing.T) {
 		}
 	}
 }
+
+// A bare URL, as GitHub autolinks it: a link (its trailing punctuation,
+// an unmatched closing parenthesis left out), in a word: not
+func TestMarkdownBareURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"Fixes INV-31: https://linear.app/acme/issue/INV-31.": "https://linear.app/acme/issue/INV-31",
+		"(see https://example.com/a_(b))":                     "https://example.com/a_(b)",
+		"(see https://example.com/x)":                         "https://example.com/x",
+		"go https://":                                         "",
+		"nohttps://example.com":                               "",
+	} {
+		var links []string
+		for _, sp := range mdInline(in, plain()) {
+			if sp.url != "" {
+				links = append(links, sp.url)
+			}
+		}
+		if got := strings.Join(links, " "); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

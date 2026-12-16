@@ -670,6 +670,12 @@ func mdInline(s string, st lipgloss.Style) []span {
 				i += n
 				continue
 			}
+		case c == 'h' && (i == 0 || !isWordByte(s[i-1])) && (strings.HasPrefix(rest, "https://") || strings.HasPrefix(rest, "http://")):
+			if url := bareURL(rest); url != "" { // (as GitHub links it: a link, its peek a click away, see peek.go)
+				emit(span{url, blue.Inherit(st).Underline(true), url})
+				i += len(url)
+				continue
+			}
 		case c == '<':
 			if tag := htmlTag.FindString(rest); tag != "" {
 				i += len(tag)
@@ -686,6 +692,32 @@ func mdInline(s string, st lipgloss.Style) []span {
 	}
 	flush()
 	return out
+}
+
+// bareURL: the URL at s's start, as GitHub's autolinks take it: up to a
+// space or <, its trailing punctuation left out (a closing parenthesis
+// too, unless it closes one in it); "": none past its scheme
+func bareURL(s string) string {
+	end := strings.IndexAny(s, " \t\n<")
+	if end < 0 {
+		end = len(s)
+	}
+	url := s[:end]
+	for len(url) > 0 {
+		switch last := url[len(url)-1]; {
+		case strings.IndexByte(".,:;!?*_~'\"", last) >= 0:
+			url = url[:len(url)-1]
+			continue
+		case last == ')' && strings.Count(url, ")") > strings.Count(url, "("):
+			url = url[:len(url)-1]
+			continue
+		}
+		break
+	}
+	if strings.TrimPrefix(strings.TrimPrefix(url, "https://"), "http://") == "" {
+		return ""
+	}
+	return url
 }
 
 // mdClose: where in s (opening with delim) the delimiter closing it is, 0
