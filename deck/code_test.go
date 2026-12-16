@@ -92,22 +92,23 @@ func TestColorCode(t *testing.T) {
 	}
 }
 
-// Code on a background of its own (the theme's): inline, its text alone;
+// Code on a background of its own (the theme's): inline, its text alone (a darker one);
 // fenced, across the block (no bar before it: a margin in it), as is or
 // colored; a suggestion's marks kept
 func TestCodeBack(t *testing.T) {
-	old, was := codeBack, lipgloss.ColorProfile()
+	old, oldInline, was := codeBack, codeInline, lipgloss.ColorProfile()
 	codeBack = lipgloss.NewStyle().Background(lipgloss.Color("#123456"))
+	codeInline = lipgloss.NewStyle().Background(lipgloss.Color("#654321"))
 	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { codeBack = old; lipgloss.SetColorProfile(was); clear(mdCache) })
+	t.Cleanup(func() { codeBack, codeInline = old, oldInline; lipgloss.SetColorProfile(was); clear(mdCache) })
 	clear(mdCache)
-	const on = "48;2;18;52;86"
+	const on, inline = "48;2;18;52;86", "48;2;101;67;32"
 	lines := markdown("Say `x` here\n\n```\ndef y\n```\n\n```suggestion\nz\n```", 20, plain())
 	if sug := ansi.Strip(lines[len(lines)-1]); sug != " + z"+strings.Repeat(" ", 16) {
 		t.Errorf("suggestion: %q", sug)
 	}
 	lines = lines[:len(lines)-3] // (a blank line, its heading, its line)
-	if !strings.Contains(lines[0], on) || strings.Count(lines[0], on) != 1 {
+	if strings.Count(lines[0], inline) != 1 || strings.Contains(lines[0], on) {
 		t.Errorf("inline: %q", lines[0])
 	}
 	fenced := lines[len(lines)-1]

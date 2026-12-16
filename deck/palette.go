@@ -23,13 +23,19 @@ import (
 // theme. The cursor's row on a background of its own: 30% the band's,
 // none without a theme (its mark tells it, see row). A card's border (a
 // ticket's facts, see ticketTab): a tenth of the foreground into the
-// background, dimmed without a theme. Code (inline, fenced: see markdown)
-// on the prompts' background, none without a theme. The Thinking… label's
+// background, dimmed without a theme. Code fenced (see markdown)
+// on the prompts' background, inline on the theme's code one (darker,
+// else the same), none without a theme. The Thinking… label's
 // glow (see glow.go): from the background (glowFrom) to the theme's blue
 // (glowTo), "" without; a ticket's to mark done (see glowed): to each
 // part's color, the theme's (glowTones: by terminal color, "" for the
 // foreground), none without
 var band, bandCap, prompt, cursorRow, cardLine, match, codeBack lipgloss.Style
+
+// codeInline: inline code's background, darker than codeBack (the
+// theme's code, as markview draws it in neovim; a theme from before it:
+// codeBack)
+var codeInline lipgloss.Style
 var glowFrom, glowTo string
 var glowTones map[string]string
 
@@ -53,17 +59,17 @@ func themeDir() string {
 // palette: the styles the theme's colors make (see loadPalette); a
 // message too, for the program to apply (see watchPalette)
 type palette struct {
-	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack lipgloss.Style
-	glowFrom, glowTo                                                    string
-	glowTones                                                           map[string]string
-	fadeBg                                                              string
-	fadeTones                                                           map[int]string
+	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack, codeInline lipgloss.Style
+	glowFrom, glowTo                                                                string
+	glowTones                                                                       map[string]string
+	fadeBg                                                                          string
+	fadeTones                                                                       map[int]string
 }
 
 func loadPalette() palette {
-	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), "", "", nil, "", nil}
+	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), "", "", nil, "", nil}
 	var theme struct {
-		Accent, Band, Prompt, Bg, Fg, Red, Green, Yellow, Blue, Magenta, Cyan string
+		Accent, Band, Prompt, Code, Bg, Fg, Red, Green, Yellow, Blue, Magenta, Cyan string
 	}
 	data, err := os.ReadFile(filepath.Join(themeDir(), "theme.json"))
 	if err != nil || json.Unmarshal(data, &theme) != nil || theme.Accent == "" {
@@ -97,6 +103,10 @@ func loadPalette() palette {
 		p.prompt = lipgloss.NewStyle().Background(lipgloss.Color(c))
 		p.codeBack = p.prompt
 	}
+	p.codeInline = p.codeBack
+	if blend(theme.Code, theme.Code, 1) != "" {
+		p.codeInline = lipgloss.NewStyle().Background(lipgloss.Color(theme.Code))
+	}
 	if blend(theme.Bg, theme.Bg, 1) != "" {
 		p.glowFrom = theme.Bg
 	}
@@ -128,7 +138,7 @@ func blend(a, b string, f float64) string {
 
 // apply: on the program's goroutine only (Update), as View reads them
 func (p palette) apply() {
-	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.codeBack
+	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack, codeInline = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.codeBack, p.codeInline
 	glowFrom, glowTo, glowTones = p.glowFrom, p.glowTo, p.glowTones
 	fadeBg, fadeTones = p.fadeBg, p.fadeTones
 }

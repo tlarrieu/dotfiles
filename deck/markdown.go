@@ -277,7 +277,7 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 			out = append(out, "")
 		}
 	}
-	code := mdCode(base)
+	code := codeBack.Inherit(base) // (fenced, as is: see mdCode for inline)
 	for i := 0; i < len(lines); i++ {
 		l := strings.TrimRight(lines[i], " ")
 		t := strings.TrimSpace(l)
@@ -550,9 +550,9 @@ func splitCells(row string) []string {
 	return append(cells, b.String())
 }
 
-// mdCode: code's style, inline (fenced: as is, before neovim colors it), on
-// its background (see codeBack)
-func mdCode(base lipgloss.Style) lipgloss.Style { return yellow.Inherit(codeBack).Inherit(base) }
+// mdCode: inline code's style, on its background (see codeInline; fenced
+// code's, codeBack, lighter: as markview's in neovim)
+func mdCode(base lipgloss.Style) lipgloss.Style { return codeInline.Inherit(base) }
 
 func trimBlank(lines []string) []string {
 	for len(lines) > 0 && lines[0] == "" {
