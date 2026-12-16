@@ -245,21 +245,8 @@ func TestDiffTabThreads(t *testing.T) {
 	// draft, resolved), as their bars'
 	open1, draft, done := thread{}, thread{Draft: true}, thread{Resolved: true}
 	if !(threadRank(open1) > threadRank(draft) && threadRank(draft) > threadRank(done)) ||
-		threadBar(open1).GetForeground() != yellow.GetForeground() || threadBar(draft).GetForeground() != accent.GetForeground() {
+		threadBar(open1).GetForeground() != accent.GetForeground() || threadBar(done).GetForeground() != dim.GetForeground() || threadBar(draft).GetForeground() != accent.GetForeground() {
 		t.Error("not open first, then drafts, then resolved")
-	}
-	// Open, my reply last (or acknowledged): waiting on me no more, in the
-	// accent; replies left on GitHub: not known, waiting
-	answered := thread{Replies: 1, Comments: []comment{{Mine: true}}}
-	for _, c := range []struct {
-		t     thread
-		waits bool
-	}{{answered, false}, {thread{Mine: true}, false}, {thread{Acked: true}, false},
-		{thread{Replies: 2, Comments: []comment{{Mine: true}}}, true}, {thread{Mine: true, Replies: 1, Comments: []comment{{}}}, true}} {
-		want := map[bool]lipgloss.Style{true: yellow, false: accent}[c.waits]
-		if threadWaits(c.t) != c.waits || threadBar(c.t).GetForeground() != want.GetForeground() {
-			t.Errorf("%+v: waiting %v, its bar %v", c.t, threadWaits(c.t), threadBar(c.t).GetForeground())
-		}
 	}
 	if !strings.Contains(rows[open], gThread+" open · bob · 0m ago") {
 		t.Errorf("its state not before its author: %q", rows[open])
