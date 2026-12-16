@@ -413,3 +413,13 @@ func TestSectionOf(t *testing.T) {
 			listRank(issue), listRank(ticket), listRank(review), listRank(mine), listRank(working))
 	}
 }
+
+// A ticket done but talked about since (Talk): not closed, shown without
+// za to answer; done alone: closed
+func TestClosedTicketTalked(t *testing.T) {
+	done := &board.Row{Ticket: &board.Ticket{Type: "completed"}}
+	talked := &board.Row{Ticket: &board.Ticket{Type: "completed", Talk: "c9"}}
+	if !closedTicket(done) || closedTicket(talked) {
+		t.Errorf("closed: %v (done), %v (talked about since)", closedTicket(done), closedTicket(talked))
+	}
+}

@@ -132,3 +132,28 @@ func pruneAcked(file string, listed map[string]bool) {
 		_ = os.Remove(tmp.Name())
 	}
 }
+
+// acknowledgeTalk: e on a ticket done but talked about since (see
+// board.Ticket.Talk): its latest comment acknowledged (see
+// linear_acknowledge), its row gone (closed again, behind za), till
+// another comes; any other ticket: nothing to acknowledge
+func (m *model) acknowledgeTalk(r *board.Row) tea.Cmd {
+	id, latest := r.Ticket.ID, r.Ticket.Talk
+	if latest == "" {
+		m.warn("%s: nothing to acknowledge", id)
+		return nil
+	}
+	return m.workOn(r, func() tea.Msg {
+		if _, err := m.sh("linear_acknowledge", id, latest); err != nil {
+			return doneMsg{note: id + ": not acknowledged: " + err.Error(), failed: true}
+		}
+		return doneMsg{note: id + ": acknowledged", rerun: []string{"linear-issues"},
+			edit: func(r *board.Row) {
+				if r.Ticket != nil {
+					t := *r.Ticket
+					t.Talk = ""
+					r.Ticket = &t
+				}
+			}}
+	})
+}

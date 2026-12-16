@@ -809,13 +809,14 @@ func (m *model) detailShown() bool {
 // state (a ticket's status, a Sentry issue's, a pull request a draft or
 // not), a whom it's assigned to (a pull request: its reviewers); a
 // ticket's p priority, l labels, P project; e a pull request's comments
-// acknowledged, or not (as gmail archives); p a pull request's agent to
+// acknowledged, or not (as gmail archives), a done ticket's talk (see
+// acknowledgeTalk); p a pull request's agent to
 // push its changes (see pushFor)
 func (m *model) edit(k string, r *board.Row) tea.Cmd {
 	switch {
 	case r.Ticket != nil:
 		if f := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "a": m.assign, "p": m.setPriority,
-			"l": m.labels, "P": m.moveTicket}[k]; f != nil {
+			"l": m.labels, "P": m.moveTicket, "e": m.acknowledgeTalk}[k]; f != nil {
 			return f(r)
 		}
 	case r.Issue != nil && k == "s":

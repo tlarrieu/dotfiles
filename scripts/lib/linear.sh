@@ -41,6 +41,24 @@ linear_session_js='
     return ((last.author || {}).name === delegate ? "done:" : "running:") + at;
   };'
 
+# The talk on done tickets acknowledged (e in deck, see linear-issues): a
+# line each, <id>, a tab, its latest comment's id; that comment's ticket no
+# longer listed for it, till another comes (the latest 200 kept)
+# shellcheck disable=SC2034 # used by the scripts sourcing us
+linear_acked_file=${XDG_STATE_HOME:-$HOME/.local/state}/linear/issues/acknowledged
+
+# Acknowledge a done ticket's talk, up to its comment given
+# Usage: linear_acknowledge <id> <comment id>
+linear_acknowledge() {
+  [ -n "$1" ] && [ -n "$2" ] || return 1
+  mkdir -p "${linear_acked_file%/*}"
+  (
+    flock 9 || exit 1
+    { tail -n 199 "$linear_acked_file" 2>/dev/null; printf '%s\t%s\n' "$1" "$2"; } >"$linear_acked_file.tmp" &&
+      mv "$linear_acked_file.tmp" "$linear_acked_file"
+  ) 9>>"$linear_acked_file.lock"
+}
+
 # A ticket, as deck's Ticket tab reads it: its description in full, its
 # relations, the pull requests attached to it, its comments (the latest 20,
 # oldest first, their authors' usernames: displayName)

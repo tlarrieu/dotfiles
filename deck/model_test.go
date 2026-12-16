@@ -2189,6 +2189,34 @@ func TestAcknowledge(t *testing.T) {
 	}
 }
 
+// e on a ticket done but talked about since: its latest comment
+// acknowledged, linear-issues rerun, the row closed again at once; on any
+// other ticket: nothing to acknowledge, nothing called
+func TestAcknowledgeTalk(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "INV-31")
+	n := len(s.called)
+	press(m, "e")
+	if len(s.called) != n || !strings.Contains(m.note, "INV-31: nothing to acknowledge") {
+		t.Fatalf("nothing to acknowledge: called %q, said %q", s.called[n:], m.note)
+	}
+	r := m.selected()
+	r.Ticket.Type, r.Ticket.Talk = "completed", "c9"
+	if k := m.rowKeys(); len(k) < 3 || k[2][0] != "e" {
+		t.Errorf("its keys: %q", k)
+	}
+	press(m, "e")
+	if s.last(s.called) != "linear_acknowledge INV-31 c9" || s.last(s.reran) != "linear-issues" ||
+		!strings.Contains(m.note, "INV-31: acknowledged") {
+		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, m.note)
+	}
+	for _, r := range m.rows {
+		if r.Key == "linear:INV-31" && (r.Ticket.Talk != "" || !closedTicket(r)) {
+			t.Errorf("not closed again: %+v", r.Ticket)
+		}
+	}
+}
+
 // The comments acknowledged of pull requests no longer listed: forgotten
 // as the board reloads; not while GitHub's unreachable
 func TestPruneAcked(t *testing.T) {

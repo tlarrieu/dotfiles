@@ -773,6 +773,31 @@ func TestTicketsAttached(t *testing.T) {
 	}
 }
 
+// In validation (waiting on others): not needing me, its pull requests
+// merged or urgent; done but talked about since (talk): needing me, in
+// Plan, not to mark done
+func TestTicketsWaitingTalked(t *testing.T) {
+	header := ticketHeader + "\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk"
+	ticket := func(id, state, typ, priority, talk string) string {
+		return tab("1799999900", id, "T "+id, state, typ, priority, "-", "-", "u", "Team", "-", "-", "-", "-", "-",
+			"o/api#50:MERGED", "-", "me", "-", "-", "-", "-", "-", talk)
+	}
+	rows := Build(Inputs{Now: time.Unix(1_800_000_000, 0),
+		Tickets: records(header,
+			ticket("Y-1", "In Validation", "started", "1", "-"),
+			ticket("Y-2", "Done", "completed", "3", "c9"),
+			ticket("Y-3", "In Review", "started", "3", "-"))})
+	if y1 := find(t, rows, "linear:Y-1"); y1.NeedsMe || y1.Blink || y1.Group != Plan {
+		t.Errorf("in validation: %+v", y1)
+	}
+	if y2 := find(t, rows, "linear:Y-2"); !y2.NeedsMe || y2.Blink || y2.Group != Plan || y2.Ticket.Talk != "c9" {
+		t.Errorf("talked about since done: %+v %+v", y2, y2.Ticket)
+	}
+	if y3 := find(t, rows, "linear:Y-3"); !y3.NeedsMe || !y3.Blink {
+		t.Errorf("to mark done: %+v", y3)
+	}
+}
+
 // The spaces holding the most open tickets of mine first (closed ones and
 // others' not counted), as many: as listed; pinned ones before all
 func TestSpacesByMine(t *testing.T) {

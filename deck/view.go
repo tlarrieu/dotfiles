@@ -657,6 +657,7 @@ func (m *model) viewBottom() string {
 
 // rowKeys: the keys of the selected row's own (its pull request's,
 // ticket's, Sentry issue's, see keyGroups), as the bottom line shows them
+// (a ticket's e: if talked about since done alone)
 func (m *model) rowKeys() [][2]string {
 	r := m.selected()
 	group := ""
@@ -670,9 +671,19 @@ func (m *model) rowKeys() [][2]string {
 		group = "GitHub"
 	}
 	for _, g := range keyGroups {
-		if g.name == group {
+		if g.name != group {
+			continue
+		}
+		if group != "Linear" || r.Ticket.Talk != "" {
 			return g.keys
 		}
+		var keys [][2]string // (e: a done ticket's talk alone, see acknowledgeTalk)
+		for _, k := range g.keys {
+			if k[0] != "e" {
+				keys = append(keys, k)
+			}
+		}
+		return keys
 	}
 	return nil
 }
@@ -739,8 +750,8 @@ var keyGroups = []struct {
 		{"dd", "review uncommitted work"},
 		{"f", "agent: fix, review, investigate, start"}, {"i", "prompt an agent"},
 		{"x", "close its agent, dismiss a failed start"}}, true},
-	{"Linear", [][2]string{{"c", "comment, reply"}, {"C", "edit my comment"}, {"s", "status"}, {"p", "priority"}, {"a", "assign"}, {"l", "labels"},
-		{"P", "project"}}, false},
+	{"Linear", [][2]string{{"c", "comment, reply"}, {"C", "edit my comment"}, {"e", "acknowledge (done, talked about)"}, {"s", "status"}, {"p", "priority"},
+		{"a", "assign"}, {"l", "labels"}, {"P", "project"}}, false},
 	{"Sentry", [][2]string{{"s", "resolve, archive"}, {"a", "assign"}}, false},
 	{"GitHub", [][2]string{{"c", "comment, reply"}, {"C", "edit my comment"}, {"v", "verdict"}, {"a", "reviewers"}, {"s", "toggle draft"}, {"e", "acknowledge"},
 		{"p", "agent: push & resolve"}, {"m", "(en/de)queue"}, {"O", "open the merge queue in the browser"}}, false},
@@ -1424,8 +1435,11 @@ func (m *model) relatedLine(r *board.Row, last bool, c columns, width int) strin
 	return left + paint(dim, cut(id+"  "+r.Title, max(width-w(left)-1, 8)))
 }
 
-// closedTicket: whether r is a ticket done, canceled or a duplicate
-func closedTicket(r *board.Row) bool { return r.Ticket != nil && r.Ticket.Closed() }
+// closedTicket: whether r is a ticket done, canceled or a duplicate (done
+// but talked about since, Talk: not, shown to answer)
+func closedTicket(r *board.Row) bool {
+	return r.Ticket != nil && r.Ticket.Closed() && r.Ticket.Talk == ""
+}
 
 // ticketOf: whether r is an open ticket of who's (as Linear tells its
 // assignee: "me", a name)

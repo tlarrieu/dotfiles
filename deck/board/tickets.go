@@ -35,7 +35,12 @@ type Ticket struct {
 	Delegate    string            // the agent it's delegated to (Linear's, by name), "" none
 	Session     string            // its agent's latest session: running, done (as deck's own agents), "" none
 	SessionAt   time.Time         // since when: its thread opened or last spoken in, the agent's reply
+	Talk        string            // done lately, others' comments since, unanswered (see linear-issues): listed again, to answer; the latest's id ("": none)
 }
+
+// Waits: whether t waits on others, nothing for me to do on it (in
+// validation): never needing me for its state, nor to mark done
+func (t *Ticket) Waits() bool { return TicketFace(t) == "TICKET_VALIDATION" }
 
 // Closed: whether t is done, canceled or a duplicate (the projects' view
 // lists those closed lately, see linear-projects)
@@ -176,7 +181,8 @@ func (b *builder) tickets() {
 // urgent, due within two days (or overdue), in triage, in the current
 // cycle and not started, started (not in review) with no work on it: no
 // branch nor pull request naming it, no agent; or shipped (see Shipped)
-// and landed (see landing): to mark done. No one's: never, but for its agent. An agent on it in its
+// and landed (see landing): to mark done; done, but talked about since
+// (Talk): to answer. In validation (see Waits): never but for that. No one's: never, but for its agent. An agent on it in its
 // own worktree: on the row (see fold), the ticket on the Bench. Delegated to an agent (Linear's):
 // on the Bench, as work under way (its pull request, once attached and shown:
 // under it, see tickets), never needing me while its session runs (as my
@@ -218,8 +224,9 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
 	stuck := b.stuckPR[key] || r.Session != "" && b.stuck[r.Session]
-	r.SetLevel(level(agent, stuck, ifs(!busy && (t.Priority == 1 || soon || waiting || idle || t.Type == "triage") || t.Shipped() && !t.Landing, "ticket")))
-	r.Blink = t.Ready() && !t.Unassigned && t.Assignee == "me"
+	open := !t.Closed() && !t.Waits() // (closed, waiting on others: nothing to do on it, nothing to mark done)
+	r.SetLevel(level(agent, stuck, ifs(open && (!busy && (t.Priority == 1 || soon || waiting || idle || t.Type == "triage") || t.Shipped() && !t.Landing) || t.Talk != "", "ticket")))
+	r.Blink = open && t.Ready() && !t.Unassigned && t.Assignee == "me"
 	if t.Unassigned { // no one's: in italics, needing me only for an agent on it
 		r.SetLevel(level(agent, stuck))
 		r.Italic = true
@@ -270,7 +277,7 @@ func ticketOf(rec source.Record) *Ticket {
 		Priority: num(rec.Get("priority")), Estimate: dash(rec.Get("estimate")), Team: dash(rec.Get("team")),
 		Project: dash(rec.Get("project")), Parent: dash(rec.Get("parent")), Started: epoch(rec.Get("started")),
 		Created: epoch(rec.Get("created")), Cycle: dash(rec.Get("cycle")), Delegate: dash(rec.Get("delegate")),
-		Creator: dash(rec.Get("creator"))}
+		Creator: dash(rec.Get("creator")), Talk: dash(rec.Get("talk"))}
 	if state, at, ok := strings.Cut(rec.Get("session"), ":"); ok && (state == "running" || state == "done") {
 		t.Session, t.SessionAt = state, epoch(at)
 	}
