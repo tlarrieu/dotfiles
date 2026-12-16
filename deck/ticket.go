@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -339,8 +340,8 @@ func ticketState(d *ticketDetail, width int, spin string) []string {
 }
 
 // ticketTalk: a ticket's Discussion tab: its threads, as they came, each
-// a card: its comments in full (see saidLines), a rule between them; a
-// resolved one, said on its head. A reply its thread's start not fetched
+// a card: its comments in full (see saidLines), each head ruled off, a
+// rule between them; a resolved one, said on its head. A reply its thread's start not fetched
 // (see linear_issue's limit): a card of its own. With none, so
 func ticketTalk(d *ticketDetail, width int, now time.Time, spin string, seen time.Time) []string {
 	if out := ticketState(d, width, spin); out != nil {
@@ -363,6 +364,9 @@ func ticketTalk(d *ticketDetail, width int, now time.Time, spin string, seen tim
 	told := func(c ticketComment) []string { // (said since my previous look: marked new)
 		lines := saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, inner, now, math.MaxInt)
 		lines[0] = cut(lines[0]+newSince(c.CreatedAt, seen), inner)
+		if len(lines) > 1 { // (its head ruled off, as a review thread's, see threadInline)
+			lines = slices.Insert(lines, 1, cardRule)
+		}
 		return lines
 	}
 	var out []string

@@ -63,10 +63,13 @@ func TestTicketTab(t *testing.T) {
 		strings.LastIndex(pane, "├") > strings.Index(pane, "Issuing a credit note") {
 		t.Errorf("not its description in its card:\n%s", pane)
 	}
-	// Its thread: a card, its reply under a rule
-	if talk := ansi.Strip(strings.Join(ticketTalk(m.tickets["INV-31"], 70, m.now, "", time.Time{}), "\n")); strings.Count(talk, "╭") != 1 ||
-		strings.Index(talk, "╭") > strings.Index(talk, "Carol") || strings.Count(talk, "├") != 1 ||
-		strings.Index(talk, "├") > strings.Index(talk, "Dave") || strings.Index(talk, "├") < strings.Index(talk, "Two customers") {
+	// Its thread: a card, its reply under a rule, each head ruled off (as
+	// a review thread's)
+	talk := ansi.Strip(strings.Join(ticketTalk(m.tickets["INV-31"], 70, m.now, "", time.Time{}), "\n"))
+	if rules := regexp.MustCompile(`├─+┤`).FindAllStringIndex(talk, -1); strings.Count(talk, "╭") != 1 || len(rules) != 3 ||
+		strings.Index(talk, "╭") > strings.Index(talk, "Carol") || !(strings.Index(talk, "Carol") < rules[0][0] &&
+		rules[0][0] < strings.Index(talk, "Two customers") && strings.Index(talk, "Two customers") < rules[1][0] &&
+		rules[1][0] < strings.Index(talk, "Dave") && strings.Index(talk, "Dave") < rules[2][0] && rules[2][0] < strings.Index(talk, "Looking into it")) {
 		t.Errorf("not its thread, a card:\n%s", talk)
 	}
 	// Its pull request attached, in its card under a rule (its
