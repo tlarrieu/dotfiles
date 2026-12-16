@@ -232,7 +232,7 @@ func TestDiffTabThreads(t *testing.T) {
 	open, said, reply := findFrom(line12, gThread+" open"), find("Clamp it in the model?"), find("Done")
 	closed := findFrom(reply, "▎ ╰─")
 	if !(line12 < open && open < said && said < reply && reply < closed) || !strings.Contains(rows[open], "▎ │ "+gThread) ||
-		!strings.HasSuffix(strings.TrimRight(rows[open-1], " │"), "╮") || !strings.Contains(rows[open+1], "▎ ├─") || !strings.Contains(rows[reply-2], "▎ │ ↳ me") ||
+		!strings.HasSuffix(strings.TrimRight(rows[open-1], " │"), "╮") || !strings.Contains(rows[open+1], "▎ ├─") || !strings.Contains(rows[reply-2], "▎ │ "+gReply+" me") ||
 		!strings.Contains(rows[reply-3], "▎ ├─") || !strings.Contains(rows[reply-1], "▎ ├─") || !strings.Contains(rows[said], "▎ │ Clamp") ||
 		!strings.HasSuffix(strings.TrimRight(rows[closed], " │"), "╯") {
 		t.Errorf("bob's thread not under line 12, a bar along it, a card beside it (its state atop, ruled off, replies' authors ruled off):\n%s", tab)

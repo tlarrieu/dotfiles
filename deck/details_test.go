@@ -235,7 +235,7 @@ func TestDiscussion(t *testing.T) {
 	v := ansi.Strip(strings.Join(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}), "\n"))
 	order := []string{"bob changes requested", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
 		"▎ ╭─", "▎ │ " + gThread + " open · bob · 5h ago", "▎ ├─", "▎ │ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
-		"▎ ├─", "▎ │ ↳ alice", "Fair: moving it", "▎ ╰─", "erin approved", "dave commented", "Deploying this",
+		"▎ ├─", "▎ │ " + gReply + " alice", "Fair: moving it", "▎ ╰─", "erin approved", "dave commented", "Deploying this",
 		"carol reviewed", "backfill.rb:12  resolved · 3 comments"}
 	at := 0
 	for _, want := range order {
@@ -265,7 +265,7 @@ func TestDiscussion(t *testing.T) {
 	d.Threads[0].Comments = append(slices.Clone(d.Threads[0].Comments), comment{Author: "me", Body: "Agreed", At: m.now, Draft: true})
 	v = ansi.Strip(strings.Join(discussionTab(&d, 100, m.now, time.Time{}), "\n"))
 	at = 0
-	for _, want := range []string{"me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo", "bob changes requested", "↳ me", "draft", "Agreed"} {
+	for _, want := range []string{"me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo", "bob changes requested", gReply + " me", "draft", "Agreed"} {
 		i := strings.Index(v[at:], want)
 		if i < 0 {
 			t.Fatalf("drafts: no %q after %q:\n%s", want, v[:at], v)
@@ -293,7 +293,7 @@ func TestDiscussion(t *testing.T) {
 		!strings.HasPrefix(ansi.Strip(lines[len(lines)-1]), "▎ ╰─") {
 		t.Errorf("not the code under where it is, then its state and author:\n%s", strings.Join(lines[:6], "\n"))
 	}
-	if !regexp.MustCompile(`Paragraph 19\. *│\n▎ ├─+┤\n▎ │ ↳ alice`).MatchString(v) {
+	if !regexp.MustCompile(`Paragraph 19\. *│\n▎ ├─+┤\n▎ │ ` + gReply + ` alice`).MatchString(v) {
 		t.Errorf("a reply not ruled apart in the card, its author atop, the bar along:\n%s", v)
 	}
 	d = *m.details["pr:acme/api#4127"]

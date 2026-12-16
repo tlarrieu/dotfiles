@@ -37,6 +37,7 @@ const (
 	gThread         = ""
 	gStack          = "󰌨" // md layers: a stacked pull request's place in its stack
 	gComment        = ""
+	gReply          = "󰼠" // md reply outline: a reply in a review thread (see threadTalk)
 	gDraftComment   = "" // cod pencil: in my pending review
 	gThinking       = "󰧑" // md brain: an agent at work (see agentTab)
 	gPrompt         = "󰝗" // md format quote open: my latest prompt, atop the Agent tab (see headPrompt)

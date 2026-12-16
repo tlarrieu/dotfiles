@@ -209,7 +209,7 @@ func threadTalk(t thread, code []diffLine, width int, now, seen time.Time) (talk
 	}
 	talk = append(talk, remark{lines: markdownIn(cleanBody(t.Body), at, width, plain())})
 	for _, c := range t.Comments {
-		head := dim.Render("↳ ") + authorName(c.Author, c.Bot) + dim.Render(since(c.At, now)) + newSince(c.At, seen)
+		head := dim.Render(gReply+" ") + authorName(c.Author, c.Bot) + dim.Render(since(c.At, now)) + newSince(c.At, seen)
 		if c.Draft {
 			head += dim.Render(" · ") + accent.Render(gDraftComment+" draft")
 		}
