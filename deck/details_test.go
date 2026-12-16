@@ -229,13 +229,13 @@ func TestChildDetails(t *testing.T) {
 // lines marked as its bar, a card beside it: its state and author atop, its comments), the open
 // first, then the latest; a
 // resolved thread on a line; the comments on the pull request; a bot's
-// footer cut
+// footer cut; each head with a body ruled off from it
 func TestDiscussion(t *testing.T) {
 	m, _ := demoModel(t)
 	v := ansi.Strip(strings.Join(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}), "\n"))
-	order := []string{"bob changes requested", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
+	order := []string{"bob changes requested", "├", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
 		"▎ ╭─", "▎ │ " + gThread + " open · bob · 5h ago", "▎ ├─", "▎ │ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
-		"▎ ├─", "▎ │ " + gReply + " alice", "Fair: moving it", "▎ ╰─", "erin approved", "dave commented", "Deploying this",
+		"▎ ├─", "▎ │ " + gReply + " alice", "Fair: moving it", "▎ ╰─", "erin approved", "dave commented", "├", "Deploying this",
 		"carol reviewed", "backfill.rb:12  resolved · 3 comments"}
 	at := 0
 	for _, want := range order {

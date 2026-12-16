@@ -44,8 +44,8 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 			continue
 		}
 		lines := []string{cut(ackedHead(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Acked, inner)+newSince(r.At, seen), inner)}
-		if body != "" {
-			lines = append(lines, markdown(body, inner, plain())...)
+		if body != "" { // (its head ruled off, as a comment's)
+			lines = append(append(lines, cardRule), markdown(body, inner, plain())...)
 		}
 		open := false
 		for _, t := range openFirst(threads) { // each apart, by a rule across the card
@@ -89,6 +89,7 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 		}
 		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, math.MaxInt)
 		lines[0] = cut(ackedHead(lines[0], c.Acked, inner)+newSince(c.At, seen), inner)
+		lines = slices.Insert(lines, 1, cardRule) // (its head ruled off, as a review thread's, see threadInline)
 		cards = append(cards, card{false, c.At, lines, false})
 	}
 	slices.SortStableFunc(cards, func(a, b card) int {
