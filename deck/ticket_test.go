@@ -11,6 +11,8 @@ import (
 	"github.com/muesli/termenv"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"deck/board"
 )
 
 // The Ticket tab: its state and priority first, where it belongs, when
@@ -200,6 +202,19 @@ func TestShippedTicket(t *testing.T) {
 	view := ansi.Strip(m.View())
 	if !strings.Contains(view, gMerged) {
 		t.Errorf("not marked shipped:\n%s", view)
+	}
+}
+
+// Under a pull request (deploying, say): not marked, its row tells
+func TestShippedTicketUnderPR(t *testing.T) {
+	pr := &board.Row{Repo: "acme/api", Number: 4090}
+	r := &board.Row{Ticket: &board.Ticket{PRs: map[string]string{"acme/api#4090": "MERGED"}, Landing: true}}
+	if !strings.Contains(indicators(r, false, 0, false, false, 0), gMerged) {
+		t.Error("on its own: not marked shipped")
+	}
+	r.Child, r.Parent = true, pr
+	if strings.Contains(indicators(r, false, 0, false, false, 0), gMerged) {
+		t.Error("under its pull request: marked shipped")
 	}
 }
 
