@@ -452,6 +452,10 @@ func (m *model) list(hold bool) {
 		}
 		return agentRank(a.Agent) < agentRank(b.Agent)
 	})
+	if hold && m.shipped(keep, sec) { // (off to the Outbox: let go, the cursor where it was, on the row after)
+		hold, keep, m.cursor = false, "", at
+		m.held = nil
+	}
 	if hold {
 		m.keepHeld(keep, at, sec)
 	}
@@ -580,6 +584,19 @@ func (m *model) move(to int) {
 	if m.held != nil && m.visible[to].Key != m.held.key { // moved off it: where it belongs now, if anywhere
 		m.refilter()
 	}
+}
+
+// shipped: whether the row of that key, selected in section sec, has just
+// moved to the Outbox (merging, say): nothing left of it for me, it goes
+// there at once, not held (see keepHeld), so I go on down the list, as when
+// merging the pull requests a review streak approved
+func (m *model) shipped(key, sec string) bool {
+	outbox := groupNames[board.Shipping]
+	if key == "" || sec == outbox || m.mode == projectsMode || m.mode == nextMode {
+		return false
+	}
+	i := slices.IndexFunc(m.visible, func(v *board.Row) bool { return v.Key == key })
+	return i >= 0 && groupNames[sectionOf(m.visible[i])] == outbox
 }
 
 // heldRow: the row held (see keepHeld), in the section it was in; stray: no

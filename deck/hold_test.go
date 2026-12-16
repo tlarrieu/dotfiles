@@ -64,8 +64,8 @@ func TestHeldPrompted(t *testing.T) {
 	}
 }
 
-// The stages' view: a row moving to another stage stays in its own till
-// I move off it
+// The stages' view: a row moving to another stage (but the Outbox) stays
+// in its own till I move off it
 func TestHeldStage(t *testing.T) {
 	rows := func(g board.Group) []*board.Row {
 		rs := heldRows(3, blocked)
@@ -75,13 +75,41 @@ func TestHeldStage(t *testing.T) {
 	m := newModel(rows(board.Mine), board.Status{}, "")
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.move(1)
-	m.setRows(rows(board.Shipping), board.Status{}, false)
+	m.setRows(rows(board.Iterate), board.Status{}, false)
 	if m.selected().Key != "k1" || m.sectionKey(m.selected()) != groupNames[board.Mine] {
 		t.Fatalf("on %s, in %q", m.selected().Key, m.sectionKey(m.selected()))
 	}
 	m.move(2)
-	if m.selected().Key != "k2" || m.sectionKey(m.rows[1]) != groupNames[board.Shipping] {
+	if m.selected().Key != "k2" || m.sectionKey(m.rows[1]) != groupNames[board.Iterate] {
 		t.Errorf("moved off: on %s, k1 in %q", m.selected().Key, m.sectionKey(m.rows[1]))
+	}
+}
+
+// The stages' view: the row selected moving to the Outbox (merged, say):
+// there at once, its checkout with it, the cursor on its line, on the row
+// after (I go on down the list); the next one shipped too: the same
+func TestShippedNotHeld(t *testing.T) {
+	rows := func(shipped ...int) []*board.Row {
+		rs := heldRows(4, blocked)
+		for _, i := range shipped {
+			rs[i].Group = board.Shipping
+		}
+		kid := &board.Row{Key: "kid", Group: rs[1].Group, Title: "its checkout", Child: true, Parent: rs[1]}
+		return append(rs[:2], append([]*board.Row{kid}, rs[2:]...)...)
+	}
+	m := newModel(rows(), board.Status{}, "")
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m.move(1)
+	m.setRows(rows(1), board.Status{}, false)
+	if got := strings.Join(keys(m), " "); got != "k0 k2 k3 k1 kid" || m.selected().Key != "k2" || m.held != nil {
+		t.Fatalf("listed %s, on %s, held %+v", got, m.selected().Key, m.held)
+	}
+	if v := ansi.Strip(m.View()); strings.Index(v, "Outbox") > strings.Index(v, "row1") {
+		t.Errorf("not in the Outbox:\n%s", v)
+	}
+	m.setRows(rows(1, 2), board.Status{}, false)
+	if got := strings.Join(keys(m), " "); got != "k0 k3 k1 kid k2" || m.selected().Key != "k3" {
+		t.Errorf("the next one shipped: listed %s, on %s", got, m.selected().Key)
 	}
 }
 
@@ -122,7 +150,7 @@ func TestHeldWithChildren(t *testing.T) {
 	m := newModel(rows(board.Mine), board.Status{}, "")
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.move(1)
-	m.setRows(rows(board.Shipping), board.Status{}, false)
+	m.setRows(rows(board.Iterate), board.Status{}, false)
 	if got := strings.Join(keys(m), " "); got != "k0 k1 kid k2" {
 		t.Fatalf("listed %s", got)
 	}
@@ -130,11 +158,11 @@ func TestHeldWithChildren(t *testing.T) {
 	if m.sectionKey(kid) != groupNames[board.Mine] || !m.underHeld(kid) {
 		t.Errorf("its checkout in %q", m.sectionKey(kid))
 	}
-	if v := ansi.Strip(m.View()); strings.Index(v, "its checkout") < strings.Index(v, "row1") || strings.Contains(v, "Outbox") {
+	if v := ansi.Strip(m.View()); strings.Index(v, "its checkout") < strings.Index(v, "row1") || strings.Contains(v, "Audit") {
 		t.Errorf("not under it, in its stage:\n%s", v)
 	}
 	m.move(3)
-	if m.sectionKey(m.rows[1]) != groupNames[board.Shipping] || m.underHeld(kid) {
+	if m.sectionKey(m.rows[1]) != groupNames[board.Iterate] || m.underHeld(kid) {
 		t.Error("moved off: still held")
 	}
 }
