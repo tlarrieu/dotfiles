@@ -93,6 +93,32 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 	return nil
 }
 
+// pushFor: the agent on r (a pull request of mine, a checkout of it) to
+// commit its changes, push them, then resolve the review threads they
+// address (agent-pr push); none on it: one spawned for it, as f. Someone
+// else's, or nothing to commit nor push: warned, nothing run
+func (m *model) pushFor(r *board.Row) tea.Cmd {
+	if r.Task != "fix" {
+		m.warn("%s: not my PR", r.Label())
+		return nil
+	}
+	if r.Changed == 0 && !r.Unpushed { // (its checkout's, as local-work tells; none here: nothing either)
+		m.warn("%s: nothing to push", r.Label())
+		return nil
+	}
+	args := []string{}
+	if r.At != "" {
+		args = append(args, "--in", r.At)
+	}
+	pr := detailRow(r) // a checkout of it: it
+	m.say("%s: its agent to push, resolve what it addressed", r.Label())
+	if r.Session == "" {
+		return m.agentTo(r, "push", pr.Repo, itoa(pr.Number), args...)
+	}
+	m.run(nil, "agent-pr", append(args, "push", pr.Repo, itoa(pr.Number))...)
+	return nil
+}
+
 // spawnFor: r's agent on its way (see spawning): its Agent tab shown at
 // once (see agentTabShown), switched to (r selected), its transcript
 // there once its session's up
@@ -127,7 +153,12 @@ func (m *model) spawnPrompt(r *board.Row) string {
 // spawning) until agent-pr ends with none under way: nothing to do, one on
 // it already, a failure (it tells which). Its mark tells (see pr_spawning)
 func (m *model) agentFor(r *board.Row, repo, number string, args ...string) tea.Cmd {
-	exited := m.run(nil, "agent-pr", append(args, r.Task, repo, number)...)
+	return m.agentTo(r, r.Task, repo, number, args...)
+}
+
+// agentTo: as agentFor, for that task of agent-pr's
+func (m *model) agentTo(r *board.Row, task, repo, number string, args ...string) tea.Cmd {
+	exited := m.run(nil, "agent-pr", append(args, task, repo, number)...)
 	if exited == nil {
 		return nil
 	}

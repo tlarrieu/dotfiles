@@ -800,7 +800,8 @@ func (m *model) detailShown() bool {
 // state (a ticket's status, a Sentry issue's, a pull request a draft or
 // not), a whom it's assigned to (a pull request: its reviewers); a
 // ticket's p priority, l labels, P project; e a pull request's comments
-// acknowledged, or not (as gmail archives)
+// acknowledged, or not (as gmail archives); p a pull request's agent to
+// push its changes (see pushFor)
 func (m *model) edit(k string, r *board.Row) tea.Cmd {
 	switch {
 	case r.Ticket != nil:
@@ -818,6 +819,8 @@ func (m *model) edit(k string, r *board.Row) tea.Cmd {
 		return m.requestReviews(r)
 	case prRow(r) && k == "e": // (see ack.go)
 		return m.acknowledge(r)
+	case r.Ticket == nil && r.Issue == nil && r.Task != "" && k == "p": // (a checkout of it too, as f)
+		return m.pushFor(r)
 	}
 	return nil
 }

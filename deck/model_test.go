@@ -2579,3 +2579,45 @@ func TestTranscriptHeaded(t *testing.T) {
 		t.Errorf("a prompt unanswered: %s", last)
 	}
 }
+
+// p on a pull request of mine: its agent to push, resolve what it
+// addressed (none on it: one on its way, as f's); on a checkout of it:
+// there; on someone else's, or nothing to commit nor push: nothing run
+func TestPushFor(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	m.selected().Changed, m.selected().Unpushed = 0, false
+	n := len(s.ran)
+	press(m, "p")
+	if len(s.ran) != n || !strings.Contains(m.note, "nothing to push") {
+		t.Fatalf("clean: ran %q, told %q", s.ran[n:], m.note)
+	}
+	m.selected().Changed = 2
+	s.exited = make(chan struct{}) // agent-pr still running
+	for _, session := range []string{"3", ""} {
+		m.selected().Session = session
+		if session == "" {
+			m.selected().Agent = ""
+		}
+		press(m, "p")
+		if got := s.last(s.ran); got != "agent-pr push acme/api 4127" {
+			t.Fatalf("session %q: ran %q", session, got)
+		}
+		if _, on := m.spawns["pr:acme/api#4127"]; on != (session == "") {
+			t.Errorf("session %q: spawning %v", session, on)
+		}
+	}
+	pick(t, m, "api-4")
+	r := m.selected()
+	r.Task, r.At, r.Unpushed = "fix", "/c/api-4", true
+	press(m, "p")
+	if got := s.last(s.ran); got != "agent-pr --in /c/api-4 push acme/api 4127" {
+		t.Fatalf("a checkout: ran %q", got)
+	}
+	r.Task = "review"
+	n = len(s.ran)
+	press(m, "p")
+	if len(s.ran) != n {
+		t.Errorf("someone else's: ran %q", s.last(s.ran))
+	}
+}

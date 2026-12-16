@@ -19,7 +19,12 @@
 #            ("post", or "post 1 3"), it drafts its points as a pending
 #            review on GitHub, inline on their lines, for me to go over and
 #            submit (it never submits it)
-# Either way, it pushes nothing, and posts nothing on GitHub unless asked
+#   push     the agent on it (mine), once I went over its changes: commits
+#            them, pushes, then resolves the review threads they address
+#            (no reply), leaving the others open; sent as with --send, an
+#            agent spawned for it when none is on it (no --prompt); nothing
+#            to commit nor push there (or no checkout of it): says so instead
+# Either way (fix, review), it pushes nothing, and posts nothing on GitHub unless asked
 # (re-runs and the flaky spec's merge aside; reviews drafted are pending, mine
 # to submit).
 # With --prompt: the same agent, set up the same way (the worktree, the
@@ -39,13 +44,13 @@
 # nothing to fix (no conflict, unresolved review thread, open comment
 # or failing CI, as
 # merge-queue's cache tells, which may lag): says so instead. Used by
-# deck (f: --send; s: --prompt), rofi-search (ai fix|review <PR>)
+# deck (f: --send; s: --prompt; p: push), rofi-search (ai fix|review <PR>)
 # and merge-queue's notifications.
 # The repository's clone: the one in ~/dev or ~/git whose origin it is.
 # With --in <dir>: in that checkout of mine (one of the pull request's, see
 # deck), its agent the one working there, if any, whether it's on
 # its head branch or not.
-# Usage: agent-pr [--prompt <prompt> | --send] [--in <dir>] <fix|review> <owner/repo> <number>
+# Usage: agent-pr [--prompt <prompt> | --send] [--in <dir>] <fix|review|push> <owner/repo> <number>
 
 assets=$(dirname "$(readlink -f "$0")")
 # shellcheck source-path=SCRIPTDIR source=lib/github.sh
@@ -89,9 +94,11 @@ while :; do
   esac
 done
 task=$1 repo=$2 number=$3
-case $task in fix | review) ;; *) task='' ;; esac
+case $task in fix | review | push) ;; *) task='' ;; esac
+[ "$task" = push ] && [ -n "$own" ] && task='' # (its prompt its own)
+[ "$task" = push ] && send=yes # (to the agent on it only)
 [ -n "$task" ] && [ -n "$repo" ] && [ -n "$number" ] \
-  || { echo "Usage: agent-pr [--prompt <prompt> | --send] [--in <dir>] <fix|review> <owner/repo> <number>" >&2; exit 2; }
+  || { echo "Usage: agent-pr [--prompt <prompt> | --send] [--in <dir>] <fix|review|push> <owner/repo> <number>" >&2; exit 2; }
 if [ -n "$at" ]; then
   at=$(git -C "$at" rev-parse --show-toplevel 2>/dev/null) || { echo "agent-pr: not a checkout: $at" >&2; exit 2; }
 fi
@@ -143,9 +150,25 @@ if [ -z "$session" ] && [ -n "$checkout" ]; then
   [ -n "$session" ] && [ -z "$send" ] && [ -z "$own_prompt" ] && there
 fi
 
+# Push: nothing to commit nor push where it'd work (that checkout, clean,
+# all of it on GitHub; none: a fresh worktree, clean too), no work for an
+# agent: say so instead
+nothing_to_push() {
+  [ -z "$1" ] && return 0
+  [ -z "$(git -C "$1" status --porcelain 2>/dev/null)" ] &&
+    [ -z "$(git -C "$1" rev-list -1 HEAD --not --remotes 2>/dev/null)" ]
+}
+clean() {
+  [ -n "$spawning" ] && rm -f "$spawning"
+  agents_notify "$repo#$number: nothing to push"
+  exit 0
+}
+
 if [ -n "$session" ]; then
   exec 9>&- # (no spawn)
   read_agent "$agents_dir/$session" agent_
+  # shellcheck disable=SC2154 # set by read_agent
+  [ "$task" = push ] && nothing_to_push "$agent_root" && clean
   if ! busy=$(agent_free "$session"); then
     agent_busy_notify "$session" "$agent_harness" "$busy" \
       "$([ -n "$own" ] && echo "your prompt on $repo#$number" || echo "its prompt to $task $repo#$number")"
@@ -184,6 +207,7 @@ fi
 # there (see AGENT_IN_PLACE in agent-spawn)
 in_place=''
 [ -z "$session" ] && in_place=$checkout
+[ "$task" = push ] && [ -z "$session" ] && nothing_to_push "$in_place" && { exec 9>&-; clean; }
 
 if [ -z "$session" ]; then
   # Going ahead: under way, until its agent is up (see pr_spawning)
@@ -240,7 +264,7 @@ about+=$'\n\n'$unstamped
 # How its harness waits on a CI job (see watch in lib/agents.sh)
 watch=$(harness_do "$default_harness" watch) || watch='in the background, not by sleeping in the foreground'
 
-if [ "$task" = fix ]; then
+if [ "$task" = fix ] || [ "$task" = push ]; then
   # Its branches (read above) are for the merge (left to the agent to find
   # out without them). Checked out somewhere, the agent works there, on it.
   # The agent on it (--send): its worktree as it is, on that branch or not.
@@ -401,6 +425,45 @@ resolved each), then thread by thread, then comment by comment,
 then check by check, what you changed,
 re-ran, merged and pushed, or why you did none of it.
 PROMPT
+  # Push (the agent on it, else one spawned for it): the user went over its
+  # changes, if any
+  if [ "$task" = push ]; then
+    read -r -d '' rules <<RULES
+$about
+
+$where
+
+The user went over the changes in your worktree, yours or not: this is their
+go-ahead to commit and push them, and to resolve the review threads they address, as the task says.
+Reply to no thread, post no comment, and resolve no thread whose point isn't
+fully addressed by what you pushed.
+RULES
+    read -r -d '' prompt <<PROMPT
+Push your changes to $url, then resolve the review threads they address.
+
+1. Commit what's uncommitted in your worktree (git status): a commit per
+   point addressed (a review thread, a comment, a failing check), its
+   message in the repository's style (see git log), or one commit when the
+   changes don't split that way. Commit only changes made for the pull
+   request: leave anything unrelated to it out, and tell the user. Nothing
+   to commit nor to push: say so, and go on to 3.
+2. Push: $push. Rejected (the branch moved on GitHub): git fetch origin
+   +refs/pull/$number/head:$pull_ref and git merge $pull_ref, resolving any
+   conflict as you would its base branch's (ask the user when unclear), then
+   push again.
+3. Resolve: fetch its unresolved review threads with gh api graphql (the pull
+   request's reviewThreads, keeping those whose isResolved is false, with
+   their id, path, line and comments). For each, tell from the code you
+   pushed (HEAD), not from what you meant to do, whether its point is fully
+   addressed. If so, resolve it, with no reply: the resolveReviewThread
+   mutation (threadId: its id). Partly addressed, not addressed, or one you
+   asked the user about and they didn't settle: leave it open.
+
+Finish with a summary: the commits pushed (short hash, subject), the threads
+resolved (their links), then the threads left open, each with its link and
+why.
+PROMPT
+  fi
 else
   read -r -d '' rules <<RULES
 $about
