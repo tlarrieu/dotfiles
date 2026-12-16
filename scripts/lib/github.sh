@@ -762,7 +762,7 @@ github_pr_details() {
         reviewRequests(first: 50) { nodes { asCodeOwner
           requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { slug name } } } }
         baseRef { rules(first: 50) { nodes { type parameters {
-          ... on PullRequestParameters { requiredApprovingReviewCount dismissStaleReviewsOnPush } } } } }
+          ... on PullRequestParameters { requiredApprovingReviewCount dismissStaleReviewsOnPush requireCodeOwnerReview } } } } }
         latestOpinionatedReviews(first: 50) { nodes { state commit { oid } } }
         latestReviews(first: 50) { nodes { state author { __typename login } commit { oid }
           onBehalfOf(first: 10) { nodes { slug name } } } }
@@ -836,9 +836,12 @@ github_pr_details() {
          login: .author.login, bot: (.author.__typename == "Bot"), state,
          stale: (.commit.oid != $head), teams: [.onBehalfOf.nodes[] | {slug, name}]}])}
      # The approvals its base branch requires (its strictest rule), and
-     # those given (those on an older commit too, unless pushes dismiss them)
+     # those given (those on an older commit too, unless pushes dismiss them);
+     # code owner reviews required too (a rule says so): the teams still asked as
+     # such, each an approval missing, as the merge box of GitHub counts them
      + (.headRefOid as $head | [.baseRef.rules.nodes[]? | select(.type == "PULL_REQUEST") | .parameters] as $rules
          | {approvals_required: ([$rules[].requiredApprovingReviewCount] | max // 0),
+            owners_missing: (if any($rules[]; .requireCodeOwnerReview) then [.reviewRequests.nodes[] | select(.asCodeOwner)] | length else 0 end),
             approvals: (any($rules[]; .dismissStaleReviewsOnPush) as $dismiss
               | [.latestOpinionatedReviews.nodes[] | select(.state == "APPROVED" and (($dismiss | not) or .commit.oid == $head))]
               | length)})') || return

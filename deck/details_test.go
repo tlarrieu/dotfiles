@@ -439,22 +439,33 @@ func TestReviewers(t *testing.T) {
 			t.Errorf("%d wide: %q", n, l)
 		}
 	}
+	for _, l := range lines { // (a code owner: its shield, not its state's glyph)
+		if strings.Contains(l, "code owner") && !strings.Contains(l, gCodeOwner) {
+			t.Errorf("a code owner without its shield: %q", l)
+		}
+	}
 	if !strings.Contains(lines[1], "Approvals 1 still required") || !strings.Contains(lines[4], gLinkLast) ||
 		!strings.Contains(lines[4], "steven") {
 		t.Errorf("approvals, then steven under Accounting:\n%s", text)
 	}
 }
 
-// The approvals' bar: one segment a required approval, as wide as the pane
-// (one bar when too narrow for gaps); all given, told so
+// The approvals' bar: one segment a required approval (a code owner's
+// missing too), as wide as the pane (one bar when too narrow for gaps); all
+// given, told so; else how many still required, the owners' counted
 func TestApprovalBar(t *testing.T) {
-	for _, c := range []struct{ given, required, width int }{{1, 2, 70}, {0, 3, 40}, {3, 3, 41}, {1, 5, 6}, {2, 1, 10}} {
-		l := approvalLines(c.given, c.required, c.width)
+	for _, c := range []struct{ given, required, owners, width int }{{1, 2, 0, 70}, {0, 3, 0, 40}, {3, 3, 0, 41},
+		{1, 5, 0, 6}, {2, 1, 0, 10}, {3, 2, 1, 60}, {0, 0, 2, 30}} {
+		l := approvalLines(c.given, c.required, c.owners, c.width)
 		if n := w(l[1]); n != c.width {
 			t.Errorf("%+v: bar %d wide", c, n)
 		}
-		if all := strings.Contains(l[0], "all given"); all != (c.given >= c.required) {
+		left := max(c.required-c.given, 0) + c.owners
+		if all := strings.Contains(l[0], "all given"); all != (left == 0) {
 			t.Errorf("%+v: %q", c, l[0])
+		}
+		if left > 0 && !strings.Contains(ansi.Strip(l[0]), fmt.Sprintf("%d still required", left)) {
+			t.Errorf("%+v: not %d still required: %q", c, left, ansi.Strip(l[0]))
 		}
 	}
 }

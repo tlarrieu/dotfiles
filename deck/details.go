@@ -22,12 +22,13 @@ import (
 type detail struct {
 	Checks    []check
 	Reviewers []reviewer // atop the Checks tab
-	// The approvals its base branch requires (0: none), those given
-	ApprovalsRequired, Approvals int
-	Threads                      []thread
-	Reviews                      []review  // those submitted, for the Discussion tab
-	Comments                     []comment // those on the pull request
-	Description                  string    // its body, markdown
+	// The approvals its base branch requires (0: none), those given; the
+	// code owners still asked, their approval required (see github_pr_details)
+	ApprovalsRequired, Approvals, OwnersMissing int
+	Threads                                     []thread
+	Reviews                                     []review  // those submitted, for the Discussion tab
+	Comments                                    []comment // those on the pull request
+	Description                                 string    // its body, markdown
 
 	fetched
 }
@@ -529,12 +530,13 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 
 		ApprovalsRequired int `json:"approvals_required"`
 		Approvals         int
+		OwnersMissing     int `json:"owners_missing"`
 	}
 	if err := clean.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
 	d := &detail{Description: raw.Description, Reviews: raw.DiscussionReviews, Comments: raw.Conversation, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
-		ApprovalsRequired: raw.ApprovalsRequired, Approvals: raw.Approvals}
+		ApprovalsRequired: raw.ApprovalsRequired, Approvals: raw.Approvals, OwnersMissing: raw.OwnersMissing}
 	queue := len(raw.QueueChecks)
 	for i, c := range append(raw.QueueChecks, raw.Checks...) {
 		ch := check{Name: c.Name, State: c.State, Ignored: c.Ignored, URL: c.URL, Queue: i < queue}

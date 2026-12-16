@@ -19,6 +19,7 @@ const (
 	gBotReviewing   = ""
 	gApproved       = "󰔔" // md thumb up outline
 	gReviewRequired = "󰛐" // md eye outline
+	gCodeOwner      = "󰨒" // md shield account outline: a code owner asked, in a pull request's reviewers
 	gReviewChanged  = "󱥽" // md eye refresh outline: gReviewRequired's, changed since my review
 	gReviewTeam     = "󰀎"
 	gNoTeam         = "󰭙"

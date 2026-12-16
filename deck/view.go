@@ -1855,10 +1855,10 @@ func checksTab(d *detail, width int) []string {
 		}
 		card = append(card, lines...)
 	}
-	if len(d.Reviewers) > 0 || d.ApprovalsRequired > 0 {
+	if len(d.Reviewers) > 0 || d.ApprovalsRequired+d.OwnersMissing > 0 {
 		head := []string{bold.Render("Reviews")}
-		if d.ApprovalsRequired > 0 {
-			head = approvalLines(d.Approvals, d.ApprovalsRequired, inner)
+		if d.ApprovalsRequired+d.OwnersMissing > 0 {
+			head = approvalLines(d.Approvals, d.ApprovalsRequired, d.OwnersMissing, inner)
 		}
 		part(append(head, reviewLines(d.Reviewers, inner)...)...)
 	}
@@ -1970,14 +1970,16 @@ func stretchBar(segs []barSeg, width int) string {
 }
 
 // approvalLines: the approvals given out of those required, as GitHub's
-// merge box tells them: how many still required, a bar of one segment each
-func approvalLines(given, required, width int) []string {
-	left := max(required-given, 0)
+// merge box tells them: how many still required, a bar of one segment each;
+// owners: the code owners' still missing, a segment each (never given)
+func approvalLines(given, required, owners, width int) []string {
+	given = min(given, required) // (more than required: all given, owners aside)
+	left := required - given + owners
 	note := green.Render("all given")
 	if left > 0 {
 		note = dim.Render(fmt.Sprintf("%d still required", left))
 	}
-	segs := make([]barSeg, required) // one an approval, equal (see stretchBar)
+	segs := make([]barSeg, required+owners) // one an approval, equal (see stretchBar)
 	for i := range segs {
 		segs[i] = barSeg{1, dim}
 		if i < given {
@@ -1997,8 +1999,9 @@ var reviewFaces = map[string]face{
 }
 
 // reviewLines: the reviewers (see reviewers), a team's members under it,
-// linked to it: their state, what qualifies it (a code owner, an older
-// commit's, asked again)
+// linked to it: their state (a code owner's glyph its shield, see
+// gCodeOwner), what qualifies it (a code owner, an older commit's, asked
+// again)
 func reviewLines(rs []reviewer, width int) []string {
 	var out []string
 	var line func(r reviewer, lead string)
@@ -2006,6 +2009,9 @@ func reviewLines(rs []reviewer, width int) []string {
 		f, ok := reviewFaces[r.State]
 		if !ok {
 			f = face{gReviewRequired, dim, strings.ToLower(r.State)}
+		}
+		if r.CodeOwner { // (its own glyph, its state's color)
+			f.glyph = gCodeOwner
 		}
 		notes := []string{f.style.Render(f.word)}
 		if r.CodeOwner {

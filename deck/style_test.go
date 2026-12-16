@@ -45,6 +45,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gBotReviewing", gBotReviewing, 0xF477},
 		{"gApproved", gApproved, 0xF0514},
 		{"gReviewRequired", gReviewRequired, 0xF06D0},
+		{"gCodeOwner", gCodeOwner, 0xF0A12},
 		{"gReviewChanged", gReviewChanged, 0xF197D},
 		{"gReviewTeam", gReviewTeam, 0xF000E},
 		{"gNoTeam", gNoTeam, 0xF0B59},
