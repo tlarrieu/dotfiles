@@ -314,8 +314,9 @@ func ticketRow(key string, g Group, t *Ticket, rec source.Record) *Row {
 		Ticket: t}
 }
 
-// TicketFace: the face of a ticket's state: its type, those in review and
-// on hold apart (started ones, to Linear)
+// TicketFace: the face of a ticket's state: its type, those in review, on
+// hold and in validation apart (started ones, to Linear, which tells no
+// state's color or place to its MCP: their names told instead)
 func TicketFace(t *Ticket) string {
 	if t.Type == "started" {
 		switch state := strings.ToLower(t.State); {
@@ -323,6 +324,8 @@ func TicketFace(t *Ticket) string {
 			return "TICKET_REVIEW"
 		case strings.Contains(state, "hold"):
 			return "TICKET_HOLD"
+		case strings.Contains(state, "validation"):
+			return "TICKET_VALIDATION"
 		}
 	}
 	return "TICKET_" + strings.ToUpper(t.Type)

@@ -98,6 +98,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gTicketStarted", gTicketStarted, 0xF0A9F},
 		{"gTicketHold", gTicketHold, 0xF0AA1},
 		{"gTicketReview", gTicketReview, 0xF0AA3},
+		{"gTicketValidation", gTicketValidation, 0xF0AA4},
 		{"gTicketDone", gTicketDone, 0xF05E0},
 		{"gTicketCanceled", gTicketCanceled, 0xF0159},
 		{"gTicketDuplicate", gTicketDuplicate, 0xF073A},

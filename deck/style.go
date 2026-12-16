@@ -68,23 +68,24 @@ const (
 
 	// Linear's tickets: their state (by its type), their priority, their
 	// due date
-	gTicketTriage    = "󰚇" // md inbox
-	gTicketBacklog   = "󱥸" // md dots circle
-	gTicketTodo      = "󰝦" // md circle outline
-	gTicketStarted   = "󰪟" // md circle slice 2
-	gTicketHold      = "󰪡" // md circle slice 4
-	gTicketReview    = "󰪣" // md circle slice 6
-	gTicketDone      = "󰗠" // md check circle
-	gTicketCanceled  = "󰅙" // md close circle
-	gTicketDuplicate = "󰜺" // md cancel
-	gUrgent          = "󰀧" // md alert box
-	gHigh            = "󰢾" // md signal cellular 3
-	gMedium          = "󰢽" // md signal cellular 2
-	gLow             = "󰢼" // md signal cellular 1
-	gNoPriority      = "󰍴" // md minus
-	gDue             = "󰃰" // md calendar clock
-	gProgress        = "󰦕" // md progress check: its sub-issues done, of all
-	gProject         = "󰉖" // md folder outline: a project's
+	gTicketTriage     = "󰚇" // md inbox
+	gTicketBacklog    = "󱥸" // md dots circle
+	gTicketTodo       = "󰝦" // md circle outline
+	gTicketStarted    = "󰪟" // md circle slice 2
+	gTicketHold       = "󰪡" // md circle slice 4
+	gTicketReview     = "󰪣" // md circle slice 6
+	gTicketValidation = "󰪤" // md circle slice 7
+	gTicketDone       = "󰗠" // md check circle
+	gTicketCanceled   = "󰅙" // md close circle
+	gTicketDuplicate  = "󰜺" // md cancel
+	gUrgent           = "󰀧" // md alert box
+	gHigh             = "󰢾" // md signal cellular 3
+	gMedium           = "󰢽" // md signal cellular 2
+	gLow              = "󰢼" // md signal cellular 1
+	gNoPriority       = "󰍴" // md minus
+	gDue              = "󰃰" // md calendar clock
+	gProgress         = "󰦕" // md progress check: its sub-issues done, of all
+	gProject          = "󰉖" // md folder outline: a project's
 )
 
 const (
@@ -247,20 +248,21 @@ var faces = map[string]face{
 	"ONGOING":    {gOngoing, dim, "ongoing"},
 
 	// A Linear ticket's state (see board.TicketFace), then its priority
-	"TICKET_TRIAGE":    {gTicketTriage, magenta, "in triage"},
-	"TICKET_BACKLOG":   {gTicketBacklog, dim, "in the backlog"},
-	"TICKET_UNSTARTED": {gTicketTodo, plain(), "to do"},
-	"TICKET_STARTED":   {gTicketStarted, yellow, "started"},
-	"TICKET_HOLD":      {gTicketHold, red, "on hold"},
-	"TICKET_REVIEW":    {gTicketReview, green, "in review"},
-	"TICKET_COMPLETED": {gTicketDone, dim, "done"},
-	"TICKET_CANCELED":  {gTicketCanceled, dim, "canceled"},
-	"TICKET_DUPLICATE": {gTicketDuplicate, dim, "duplicate"},
-	"URGENT":           {gUrgent, red.Bold(true), "urgent"},
-	"HIGH":             {gHigh, red, "high"},
-	"MEDIUM":           {gMedium, yellow, "medium"},
-	"LOW":              {gLow, blue, "low"},
-	"NO_PRIORITY":      {gNoPriority, dim, "no priority"},
+	"TICKET_TRIAGE":     {gTicketTriage, magenta, "in triage"},
+	"TICKET_BACKLOG":    {gTicketBacklog, dim, "in the backlog"},
+	"TICKET_UNSTARTED":  {gTicketTodo, plain(), "to do"},
+	"TICKET_STARTED":    {gTicketStarted, yellow, "started"},
+	"TICKET_HOLD":       {gTicketHold, red, "on hold"},
+	"TICKET_REVIEW":     {gTicketReview, green, "in review"},
+	"TICKET_VALIDATION": {gTicketValidation, cyan, "in validation"},
+	"TICKET_COMPLETED":  {gTicketDone, dim, "done"},
+	"TICKET_CANCELED":   {gTicketCanceled, dim, "canceled"},
+	"TICKET_DUPLICATE":  {gTicketDuplicate, dim, "duplicate"},
+	"URGENT":            {gUrgent, red.Bold(true), "urgent"},
+	"HIGH":              {gHigh, red, "high"},
+	"MEDIUM":            {gMedium, yellow, "medium"},
+	"LOW":               {gLow, blue, "low"},
+	"NO_PRIORITY":       {gNoPriority, dim, "no priority"},
 }
 
 // levelFace: a level's color and name, as the header and the next view

@@ -911,3 +911,15 @@ func TestDrafts(t *testing.T) {
 		}
 	}
 }
+
+// A started ticket in review, on hold, in validation: faces of their own
+// (as Linear draws them), by their state's name; another started one, the
+// started face
+func TestTicketFaceByState(t *testing.T) {
+	for state, want := range map[string]string{"In Review": "TICKET_REVIEW", "On Hold": "TICKET_HOLD",
+		"Support validation": "TICKET_VALIDATION", "In Progress": "TICKET_STARTED"} {
+		if got := TicketFace(&Ticket{State: state, Type: "started"}); got != want {
+			t.Errorf("%s: %s, not %s", state, got, want)
+		}
+	}
+}
