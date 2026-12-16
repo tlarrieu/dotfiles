@@ -79,10 +79,8 @@ if [ -n "$gh_repos" ]; then
     fragment pr on PullRequest { number body repository { nameWithOwner } }' \
     -f mine="is:pr sentry in:body author:@me updated:>=$since $gh_repos" \
     -f theirs="is:pr is:open sentry in:body review-requested:@me $gh_repos" \
-    --jq '[.data.mine.nodes[], .data.theirs.nodes[] | select(.number)
-      | {pr: "\(.repository.nameWithOwner)#\(.number)",
-         ids: ([.body | scan("sentry\\.io/(?:organizations/[^/]+/)?issues/([A-Za-z0-9-]+)"),
-                scan("(?i)\\b(?:fix(?:es|ed)?|resolve[sd]?)\\s+([A-Z][A-Z0-9_]*-[0-9A-Z]+)") | .[0]] | unique)}]' \
+    --jq "$github_sentry_ids_jq"'[.data.mine.nodes[], .data.theirs.nodes[] | select(.number)
+      | {pr: "\(.repository.nameWithOwner)#\(.number)", ids: (.body | sentry_ids)}]' \
     2>/dev/null) || links=null
 fi
 # The last run's, by issue id

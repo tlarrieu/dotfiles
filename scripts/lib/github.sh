@@ -56,6 +56,20 @@ github_clone() {
 # config/nvim/lua/review/), opening at once when it's at the head GitHub has
 github_pr_refs=refs/codediff/pull-requests/origin
 
+# The Sentry issues a pull request names in its body (a string, on stdin):
+# by their page URL (short id or id), or as Sentry's "Fixes <short id>"
+# (fixes, fixed, resolves…), unique. Shared by sentry-issues, which links
+# them through a search, and merge-queue, which tells them of mine (the
+# search lagging behind one just opened, deck links them from there too).
+# A ticket's "Fixes ABC-12" is caught too: matched against Sentry's issues,
+# it links none
+# shellcheck disable=SC2016,SC2034 # jq; used by the trackers sourcing this
+github_sentry_ids_jq='
+  def sentry_ids:
+    [scan("sentry\\.io/(?:organizations/[^/]+/)?issues/([A-Za-z0-9-]+)"),
+     scan("(?i)\\b(?:fix(?:es|ed)?|resolve[sd]?)\\s+([A-Z][A-Z0-9_]*-[0-9A-Z]+)") | .[0]] | unique;
+'
+
 # Pull request <owner/repo>#<number>'s merge ref fetched, in the background,
 # into <dir> (where it's checked out; empty: its clone, see github_clone):
 # reviewing it then needs nothing fetched. Fetching it again, unchanged since,

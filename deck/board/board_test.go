@@ -314,6 +314,38 @@ func TestLinkedIssues(t *testing.T) {
 	}
 }
 
+// A pull request of mine naming Sentry issues (merge-queue's sentry: one
+// just opened, sentry-issues' search not telling yet): those under it, by
+// short id or id, whatever runs on them; an issue named by none, in the inbox
+func TestIssueNamedByMyPR(t *testing.T) {
+	in := Inputs{
+		Now: time.Unix(1_800_000_000, 0),
+		Mine: records(mineHeader+"\tsentry",
+			tab("other", "o/api", "10", "-", "REVIEW_REQUIRED", "1", "1", "0", "-", "u", "q", "T", "-", "SUCCESS", "REVIEW_REQUIRED",
+				"0", "0", "fix-it", "-", "-", "h", "yes", "-", "API-1,77,INV-3")),
+		Issues: records(issueHeader+"\tprs",
+			tab("1799999000", "1", "API-1", "error", "new", "-", "9", "5", "2", "1799000000", "me", "u1", "api",
+				"TypeError", "-", "-", "-", "-", "no", "-"),
+			tab("1799998000", "77", "API-2", "error", "new", "-", "1", "1", "0", "1799998000", "me", "u2", "api",
+				"KeyError", "-", "-", "-", "-", "no", "-"),
+			tab("1799997000", "3", "API-3", "error", "new", "-", "1", "1", "0", "1799997000", "me", "u3", "api",
+				"NameError", "-", "-", "-", "-", "no", "-")),
+	}
+	for _, r := range Build(in) {
+		under := r.Child && r.Parent != nil && r.Parent.Key == "pr:o/api#10"
+		switch r.Key {
+		case "sentry:1", "sentry:77":
+			if !under {
+				t.Errorf("%s not under the pull request naming it: %+v", r.Key, r)
+			}
+		case "sentry:3":
+			if r.Child {
+				t.Errorf("%s named by none, under %s", r.Key, r.Parent.Key)
+			}
+		}
+	}
+}
+
 const ticketHeader = "updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee"
 
 // Linear tickets: in Plan, but those my branches name (any case), under
