@@ -34,9 +34,9 @@ const (
 	gDeployed       = "󰅠"
 	gAuto           = "󰘬"
 	gQueuePos       = ""
-	gThread         = ""
+	gThread         = "" // cod code review: a review thread (on lines of code), apart from comments
 	gStack          = "󰌨" // md layers: a stacked pull request's place in its stack
-	gComment        = ""
+	gComment        = "" // cod comment: a comment, a review's summary (on no line)
 	gReply          = "󰼠" // md reply outline: a reply in a review thread (see threadTalk)
 	gDraftComment   = "" // cod pencil: in my pending review
 	gThinking       = "󰧑" // md brain: an agent at work (see agentTab)
