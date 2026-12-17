@@ -442,12 +442,14 @@ $about
 $where
 
 The user went over the changes in your worktree, yours or not: this is their
-go-ahead to commit and push them, and to resolve the review threads they address, as the task says.
-Reply to no thread, post no comment, and resolve no thread whose point isn't
-fully addressed by what you pushed.
+go-ahead to commit and push them, to bring the pull request's description up
+to date with them, and to resolve the review threads they address, as the
+task says. Reply to no thread, post no comment, and resolve no thread whose
+point isn't fully addressed by what you pushed.
 RULES
     read -r -d '' prompt <<PROMPT
-Push your changes to $url, then resolve the review threads they address.
+Push your changes to $url, bring its description up to date, then resolve
+the review threads they address.
 
 1. Commit what's uncommitted in your worktree (git status): a commit per
    point addressed (a review thread, a comment, a failing check), its
@@ -459,7 +461,15 @@ Push your changes to $url, then resolve the review threads they address.
    +refs/pull/$number/head:$pull_ref and git merge $pull_ref, resolving any
    conflict as you would its base branch's (ask the user when unclear), then
    push again.
-3. Resolve: fetch its unresolved review threads with gh api graphql (the pull
+3. Description: read it (gh pr view $number -R $repo --json body) and
+   check it against what the pull request does now (gh pr diff $number -R
+   $repo, HEAD's code), not against what it did before. Fix only what it gets
+   wrong or leaves out now (a behavior, a rule, a technical choice told
+   otherwise than the code does it), as its author wrote it: its sections,
+   wording, tone, language and formatting kept, the rest untouched, no note
+   saying it was updated. Write it to a file and gh pr edit $number -R $repo
+   --body-file <it>. Nothing out of date: leave it as is.
+4. Resolve: fetch its unresolved review threads with gh api graphql (the pull
    request's reviewThreads, keeping those whose isResolved is false, with
    their id, path, line and comments). For each, tell from the code you
    pushed (HEAD), not from what you meant to do, whether its point is fully
@@ -467,9 +477,9 @@ Push your changes to $url, then resolve the review threads they address.
    mutation (threadId: its id). Partly addressed, not addressed, or one you
    asked the user about and they didn't settle: leave it open.
 
-Finish with a summary: the commits pushed (short hash, subject), the threads
-resolved (their links), then the threads left open, each with its link and
-why.
+Finish with a summary: the commits pushed (short hash, subject), what you
+changed in the description (or that it needed nothing), the threads resolved
+(their links), then the threads left open, each with its link and why.
 PROMPT
   fi
 else
