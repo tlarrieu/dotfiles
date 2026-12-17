@@ -12,7 +12,7 @@ import (
 )
 
 // a on a Sentry issue: whom it's assigned to, picked among the
-// organization's users and teams (see sentry_assignees, lib/sentry.sh): me
+// organization's users and teams (see sentry_assignees): me
 // first (the cursor there; mine already: on No one), No one, the users by
 // name, then the teams (#<slug>, a group's glyph); its assignee now marked
 // (picked: nothing changes)

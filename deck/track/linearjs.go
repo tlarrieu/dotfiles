@@ -1,7 +1,7 @@
 package track
 
-// The JavaScript the Linear trackers have the portal run (see
-// scripts/lib/linear.sh: linear_js), word for word as the scripts sent it
+// The JavaScript the Linear trackers have the portal run, word for word as
+// the scripts sent it (linear_js)
 
 // sessionJS: sessionOf(<ticket id>, <its delegate's name>): the state of
 // the agent's latest session on it (linear_session_js)

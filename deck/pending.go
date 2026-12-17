@@ -13,8 +13,8 @@ import (
 
 // The Pending tab: the work in a row's checkout not on origin yet, to
 // review before it goes: its commits no remote branch has, what's
-// uncommitted, files untracked (as added), as one diff (work_pending,
-// lib/github.sh), its files as the Code tab's. Right after the Agent tab,
+// uncommitted, files untracked (as added), as one diff (work_pending),
+// its files as the Code tab's. Right after the Agent tab,
 // shown only with something in it. A branch never pushed: all its work
 // (the Code tab's, then: that one not shown, see codeShown). A pull
 // request's row: its agent's checkout's (see pendingDir). Fetched as the

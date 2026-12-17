@@ -7,7 +7,7 @@
 # its specs get in the way of ours. ~/.config/deck/agent-setup/<repository>
 # prepares the worktree when it exists (<repository>: the name of its origin,
 # else of its folder; out of the dotfiles, as a workplace's settings are, see
-# lib/settings.sh).
+# deck/settings).
 # With AGENT_IN_PLACE, it works right in AGENT_DIR's checkout instead (the
 # user's own, where a pull request's branch is checked out, see agent-pr and
 # deck): no worktree, no TEST_ENV_NUMBER, no setup. The current
@@ -24,8 +24,8 @@
 #                         worktree to check out, instead of a detached HEAD
 #   AGENT_CONTEXT  more instructions, appended to its system prompt
 #   AGENT_NOTIFICATION  the notification telling of this spawn, to
-#                         carry on with (see spawn_notify), instead of a new one
-#   AGENT_HARNESS  the harness running it (see lib/agents.sh), instead of the
+#                         carry on with (see spawnNotify in deck/agents), instead of a new one
+#   AGENT_HARNESS  the harness running it (see deck/agents), instead of the
 #                         default one, claude
 #   AGENT_PR       the pull request it works on (<owner/repo>#<number>), or
 #                         the Sentry issue (sentry:<id>, see deck), marked

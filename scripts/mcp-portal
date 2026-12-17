@@ -6,7 +6,7 @@
 # here); this, for the scripts and awesome to call it by name.
 #
 # The portal: its URL, deck's linear.mcp setting (in
-# ~/.config/deck/settings.json, see lib/settings.sh: out of the dotfiles).
+# ~/.config/deck/settings.json, see deck/settings: out of the dotfiles).
 # Its tokens: ~/.local/state/mcp-portal/auth.json, its MCP sessions (reused,
 # till they expire): session.<n>.json there (mode 600), a call at a time
 # each. It registers itself with the portal (OAuth dynamic registration, a

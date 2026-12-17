@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Lists live agents (fed by agent-state hooks), as records (see
-# lib/records.sh) of fields started, state, since, session, project and pr
-# (the pull request it works on, see lib/agents.sh: by its prompt, or
+# deck/source/records.go) of fields started, state, since, session, project and pr
+# (the pull request it works on, see deck/agents: by its prompt, or
 # its branch).
 # Ordered by project: those of deck's agents.projects setting (see
-# lib/settings.sh), in its order, then their agent worktrees
+# deck/settings), in its order, then their agent worktrees
 # (<project>-<slot>, by slot), then the others by name; then by start time.
 # <since> is when the current turn started ("-" when unknown).
-# Each through its harness's adapter (see lib/agents.sh), as far as it goes.
+# Each through its harness's adapter (see deck/agents), as far as it goes.
 # Prunes sessions whose process died (or whose pid a new process took), and
 # those continued in another session (backgrounded, see handed_over).
 # Interrupts (rejected question/permission, Esc) fire no hook, so a busy
@@ -16,9 +16,9 @@
 # as idle.
 # Done sessions become idle (and stay so) once their terminal gets displayed.
 # Sessions with live subagents are reported as running, as are those waiting
-# on me since granted what they asked (see the tools field in lib/agents.sh).
+# on me since granted what they asked (see the tools field in deck/agents).
 # Done (or idle) ones whose turn left a Monitor or a background shell
-# running, as monitoring (see busy in lib/agents.sh). Subagents silent for
+# running, as monitoring (see busy in deck/agents). Subagents silent for
 # 10 minutes are deemed gone (in case their SubagentStop hook never fired),
 # even those that were waiting for us: an Esc on their prompt fires no hook.
 # In Go: deck agent list (see deck/agents)

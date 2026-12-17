@@ -217,13 +217,13 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 // see listsDir); older, it's used still, asked again behind its picker
 const listsFresh = 24 * time.Hour
 
-// listFns: each list's shell function (see lib/linear.sh), a team its
+// listFns: each list's helper (see deck/linear), a team its
 // argument; its lines, as the function prints them
 var listFns = map[string]string{"labels": "linear_labels", "members": "linear_members", "states": "linear_states",
 	"assignees": "sentry_assignees", reviewersList: "github_people"}
 
 // sentryList: the team Sentry's list (its assignees, the organization's
-// all: see lib/sentry.sh) goes by, as Linear's go by theirs
+// all: see deck/sentry) goes by, as Linear's go by theirs
 const sentryList = "sentry"
 
 // linearLists: the lists a Linear team has (Sentry's: its own, see

@@ -1,6 +1,6 @@
-// Package sentry: Sentry's API in-process, for deck: the helpers of
-// scripts/lib/sentry.sh it calls (their names in each comment), printing
-// what they print. The view followed, the token: deck's settings
+// Package sentry: Sentry's API in-process, for deck and sentry-issues:
+// the helpers deck calls (their names in each comment, as native.go calls
+// them). The view followed, the token: deck's settings
 // (sentry.view, sentry.token)
 package sentry
 

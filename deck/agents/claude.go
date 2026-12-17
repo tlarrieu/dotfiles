@@ -15,8 +15,8 @@ import (
 	"deck/source"
 )
 
-// Claude Code's adapter, the parts deck needs (lib/harness/claude.sh's
-// claude_<what>, the same)
+// Claude Code's adapter (see the contract in doc.go), as the shell's
+// claude_<what> had it
 
 // version: claude's process name, as its binary names it (2.1.3, say)
 var version = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+$`)

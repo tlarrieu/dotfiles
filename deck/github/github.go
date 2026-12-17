@@ -1,7 +1,7 @@
 // Package github: GitHub's API in-process, as gh is signed in (its token:
 // gh's config, else gh auth token, once), its connections kept open from
-// call to call: what scripts/lib/github.sh asks through gh api, a process
-// and a TLS handshake each (see deck/GO-PLAN.md)
+// call to call (gh api: a process and a TLS handshake each, as the shell
+// side had it; see deck/GO-PLAN.md)
 package github
 
 import (
@@ -129,8 +129,8 @@ func text(resp *http.Response, err error) (string, error) {
 	return string(b), err
 }
 
-// Why: what a failed call means, said as the trackers do (see github_why
-// in scripts/lib/github.sh): what happened, what to do (but to wait:
+// Why: what a failed call means, said as the trackers do (as the shell's
+// github_why did): what happened, what to do (but to wait:
 // retrying, the next call trying again), else its first line
 func Why(err error) string {
 	if err == nil {

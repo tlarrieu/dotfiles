@@ -18,8 +18,7 @@ import (
 )
 
 // What deck asks of GitHub besides a pull request's details: the helpers
-// of scripts/lib/github.sh deck calls (their names, in each comment),
-// in-process, printing what they print
+// deck calls (their names, in each comment, as native.go calls them)
 
 // PRDiff: repo#number's diff, as GitHub has it (unified, no color):
 // github_pr_diff, deck's Diff tab

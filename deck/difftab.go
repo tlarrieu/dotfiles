@@ -17,7 +17,7 @@ import (
 )
 
 // The Code tab: the code a row changes. A pull request's, as GitHub has it
-// (github_pr_diff, lib/github.sh: checked out here or not, as r reviews
+// (github_pr_diff: checked out here or not, as r reviews
 // it); local work no pull request holds, in its checkout: its branch
 // against its base, what's uncommitted with it (work_diff). Fetched as the
 // tab's shown, fetched again past diffFresh (its row changed: at once, see

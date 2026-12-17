@@ -20,9 +20,8 @@ import (
 	"deck/source"
 )
 
-// A pull request's details, for deck's tabs: github_pr_details of
-// scripts/lib/github.sh, in-process, its JSON the same (field for field,
-// see TestPRDetailsLive): its checks (each workflow's latest run), those
+// A pull request's details, for deck's tabs (github_pr_details), its
+// JSON the shell's (field for field, checked live before it went): its checks (each workflow's latest run), those
 // of its merge group's commit (queue given), its threads, reviews and
 // comments, its reviewers, the approvals its base branch requires and
 // those given, the memberships of the teams asked

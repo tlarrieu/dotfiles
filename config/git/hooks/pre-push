@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pushing to a watched repository (deck's github.repos setting, see
-# ~/scripts/lib/settings.sh): once the push is over, refresh what tracks it
+# deck/settings in the dotfiles): once the push is over, refresh what tracks it
 # (see ~/scripts/github-refresh). Leaves stdin (the refs pushed) to the
 # repository's own hook
 settings="${XDG_CONFIG_HOME:-$HOME/.config}/deck/settings.json"

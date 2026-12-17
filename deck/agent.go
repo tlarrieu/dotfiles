@@ -69,7 +69,7 @@ const pollFailed = 5 * time.Second
 type pollMsg struct{}
 
 // whereTranscript: a session's transcript, and its harness (from its
-// state file, see lib/agents.sh)
+// state file, see deck/agents)
 func whereTranscript(session string) (path, harness string) {
 	a := source.ReadAgent(session)
 	return a.Get("transcript"), a.Get("harness")

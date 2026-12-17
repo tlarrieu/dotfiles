@@ -86,7 +86,7 @@ func (m *model) prefetchRow(r *board.Row, seen map[string]bool) tea.Cmd {
 func (m *model) prefetched(key string) { delete(m.prefetching, key) }
 
 // The pull requests I'm asked to review, their merge refs fetched before r
-// opens them (see github_prefetch_pr, lib/github.sh): neovim's :Review then
+// opens them (see github_prefetch_pr): neovim's :Review then
 // opens at once, when the ref is at the head GitHub has (else fetches it
 // again, see config/nvim/lua/review/). One fetch at a time, each pull
 // request's every prefetchFresh at most (failed too: no merge ref, its

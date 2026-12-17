@@ -1,6 +1,6 @@
-// Package linear: Linear through the MCP portal, for deck: the helpers of
-// scripts/lib/linear.sh it calls (their names in each comment), printing
-// what they print. Each call a JavaScript function the portal runs
+// Package linear: Linear through the MCP portal, for deck and the Linear
+// trackers: the helpers deck calls (their names in each comment, as
+// native.go calls them). Each call a JavaScript function the portal runs
 // (portal_codemode_execute), calling Linear's MCP tools
 // (codemode.linear_mcp_server_<tool>): the same JavaScript as there
 package linear

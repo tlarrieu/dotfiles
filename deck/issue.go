@@ -14,7 +14,7 @@ import (
 
 // A Sentry issue's detail pane, its Issue tab: what its row knows (see
 // board.Issue), then its latest event, fetched as the pane opens on it
-// (sentry_issue_event, lib/sentry.sh): its frames in my code, innermost
+// (sentry_issue_event): its frames in my code, innermost
 // first, the first one where it was raised; its release, environment
 
 // issueEvent: an issue's latest event, as sentry_issue_event tells it

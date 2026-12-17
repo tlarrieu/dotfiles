@@ -11,9 +11,9 @@ import (
 )
 
 // What the trackers read of a pull request, for their rows (merge-queue's,
-// review-queue's): lib/github.sh's github_*_query selections, and their
-// jq (github_ci_jq, github_threads_jq, github_comments_jq,
-// github_stack_jq), the same
+// review-queue's): the shell's github_*_query selections, and their jq
+// (github_ci_jq, github_threads_jq, github_comments_jq, github_stack_jq),
+// as they were
 
 // CIChecks: a commit's checks, as the CI reads them (github_ci_checks)
 const CIChecks = `nodes {

@@ -15,8 +15,8 @@ import (
 	lifecycle "deck/agents" // (agents: the test's agents directory)
 )
 
-// TestFakeHarness: scripts/harness/fake-test's checks, in Go: the fake
-// harness (deck/agents/fake.go) driven through the agent scripts
+// TestFakeHarness: the agent scripts' checks (fake-test's, before it
+// went): the fake harness (deck/agents/fake.go) driven through them
 // (agent-state, agent-list, agent-spawn, agent-sweep, agent-jump,
 // agent-pr), each step's outcome checked: they need nothing Claude's.
 // Black-box, whatever runs them (bash, or deck behind their wrappers:

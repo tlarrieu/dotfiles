@@ -3,13 +3,13 @@
 # canceled), and the boards of my teams (their tickets in no project), each
 # with its open tickets, whoever's (in triage, the backlog, to do, under
 # way), and those closed (done, canceled, duplicate) updated within the
-# week (see closed_within), through the MCP portal (see lib/linear.sh): deck's projects' view.
+# week (see deck/track/projects.go), through the MCP portal (see deck/linear): deck's projects' view.
 # Refreshes the cache, then prints it.
 # Usage: linear-projects [--cached | --ticket <id>…]  (--cached: print the
 # cache, skip Linear; --ticket: ask only for those, saved just now, say,
-# patching their rows in the cache, see "--ticket" below)
+# patching their rows in the cache, see deck/track/projects.go)
 # Output: tab separated records under a header naming their fields (see
-#   lib/records.sh and "header" below), a kind each:
+#   deck/source/records.go and the header in deck/track/projects.go), a kind each:
 #   project  a project of mine: id, title (its name), state (its status),
 #            url, team (its teams, comma separated), space (project:<id>)
 #   team     a team of mine, its board: id, title (its name), team (its

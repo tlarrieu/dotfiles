@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # My open pull requests (queued, ready to join the queue, or blocked: on
 # what), and those merged lately until deployed, in the repositories listed
-# in deck's github.repos setting (see lib/settings.sh). Refreshes the cache, notifies each event once
+# in deck's github.repos setting (see deck/settings). Refreshes the cache, notifies each event once
 # (see pull_request, "Entries gone from the queue" and track_deploys), then
 # prints it.
 # Deploys: a repository's latest GitHub release is what production runs (its
@@ -15,7 +15,7 @@
 # those whose mergeability GitHub was still working out, state UNKNOWN;
 # --pr: only for those, queued or dequeued just now, say: both patching
 # their rows in the cache)
-# Output: records (see lib/records.sh), their fields in $fields (what they
+# Output: records (see deck/source/records.go), their fields in deck/track/merge.go (what they
 # hold: above it). On a GitHub failure, prints the cache (stale) and exits 1;
 # without repositories to watch, complains (notifying once) and exits 2.
 # In Go: deck track merge-queue (see deck/track)

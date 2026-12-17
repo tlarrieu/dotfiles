@@ -12,8 +12,7 @@ import (
 	"deck/source"
 )
 
-// The agents' lifecycle (scripts/lib/agents.sh's, for agent-state,
-// agent-list and the rest, in Go): their state files, their
+// The agents' lifecycle (for agent-state, agent-list and the rest): their state files, their
 // notifications, what they work on
 
 // fields: a state file's, in order (agent_fields)

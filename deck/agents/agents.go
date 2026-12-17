@@ -1,9 +1,3 @@
-// Package agents: deck's helpers about the agents (those of
-// scripts/lib/agents.sh it calls, their names in each comment): their
-// terminals (kitty's remote control), their states (agent-list's), the
-// prompts told, the spawns under way. The harness adapters' parts they
-// need: Claude's here (claude.go), another's through its shell adapter
-// (lib/harness/<name>.sh, harness_do)
 package agents
 
 import (

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Pull requests waiting on my review, in the repositories listed in
-# deck's github.repos setting (see lib/settings.sh): requested from me, or from one of my teams (not
+# deck's github.repos setting (see deck/settings): requested from me, or from one of my teams (not
 # mine, team: their slugs; not while more than 3 of a review bot's comments
 # are unsettled, see bot_jq), or reviewed by me without approving, changed
-# since (see changed_jq). Refreshes the cache, notifies new requests from
+# since (see changedSince in deck/track/review.go). Refreshes the cache, notifies new requests from
 # me (and re-requests), reminds once for those waiting more than a day (team
 # ones: neither), then prints the queue, oldest first.
 # Usage: review-queue [--cached]  (--cached: print the cache, skip GitHub)
 # Output: tab separated records under a header naming their fields (see
-#   lib/github.sh and "header" below): requested at (epoch), repo, number,
+#   deck/source/records.go and the header in deck/track/review.go): requested at (epoch), repo, number,
 #   author, additions, deletions, url, title, ci (the last commit's checks:
 #   SUCCESS, FAILURE or PENDING; ci_running, further on: yes while some
 #   still run; stack, after it: its place in its stack, see github_stack_jq),

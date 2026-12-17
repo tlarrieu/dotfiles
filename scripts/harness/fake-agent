@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The fake harness's agent (see lib/harness/fake.sh): answers each prompt by
+# The fake harness's agent (see deck/agents/fake.go): answers each prompt by
 # echoing it, telling agent-state each step as a harness's hooks would.
 # Prompts come from the command line (the first one), then one a line on
 # stdin: one starting with "?" asks something back (attention, until the next

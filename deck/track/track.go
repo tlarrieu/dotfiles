@@ -1,6 +1,6 @@
 // Package track: the trackers (merge-queue, review-queue, local-work,
 // sentry-issues, linear-issues, linear-projects) in Go, run as deck track
-// <name> (their scripts, wrappers on it): what lib/github.sh's tracker
+// <name> (their scripts, wrappers on it): what the shell's tracker
 // machinery did (github_lock, github_track, github_cached, github_why,
 // github_notify), and each tracker in a file of its own. Their caches,
 // state files, output and exit statuses as the scripts had them: 0, 1

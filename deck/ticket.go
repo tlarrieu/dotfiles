@@ -19,7 +19,7 @@ import (
 )
 
 // A Linear ticket's detail pane, its Ticket tab: what its row knows (see
-// board.Ticket), then what linear_issue (lib/linear.sh) fetches as the pane
+// board.Ticket), then what linear_issue fetches as the pane
 // opens on it: its description, the pull requests attached, what it blocks
 // and what blocks it, its latest comments
 

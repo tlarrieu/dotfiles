@@ -15,7 +15,7 @@ import (
 )
 
 // The Checks and Discussion tabs: a pull request's details, fetched
-// from GitHub as the pane opens on it (github_pr_details, lib/github.sh),
+// from GitHub as the pane opens on it (github_pr_details),
 // again once they're detailsFresh old, or on r
 
 // What the detail tabs show beyond the row

@@ -1,6 +1,5 @@
-// Package work: deck's helpers about clones and the work in them (those
-// of scripts/lib/github.sh and linear.sh it calls, their names in each
-// comment), running git as they did
+// Package work: deck's helpers about clones and the work in them (their
+// names in each comment, as native.go calls them), running git
 package work
 
 import (

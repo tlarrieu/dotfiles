@@ -1,6 +1,7 @@
 // Package source reads what the shell side writes: the trackers' records
 // (merge-queue, review-queue, local-work, sentry-issues, linear-issues,
-// linear-projects), agent-list's, and the agents' state files. Formats: scripts/lib/records.sh, scripts/lib/agents.sh
+// linear-projects), agent-list's, and the agents' state files. Formats:
+// records.go (the records), deck/agents (the state files)
 package source
 
 import (
@@ -92,7 +93,7 @@ func Run(script string, args ...string) ([]byte, int) {
 }
 
 // The fields of an agent's state file, space separated, in this order (see
-// agent_fields in scripts/lib/agents.sh)
+// deck/agents)
 var agentFields = []string{"state", "pid", "started", "window", "listen_on", "kitty_window", "project",
 	"transcript", "since", "pr", "root", "untold", "harness", "tools"}
 
@@ -106,8 +107,8 @@ func TouchedDir() string { return filepath.Join(RuntimeHome(), "deck", "touched"
 
 // Unspawned: why agents weren't started, by what they were for: a pull
 // request (owner/repo#number), a Sentry issue (sentry/<id>), a Linear
-// ticket (linear/<id>): what agent-pr told (see pr_unspawned in
-// scripts/lib/agents.sh), until dismissed
+// ticket (linear/<id>): what agent-pr told (see unspawned in
+// deck/agents), until dismissed
 func Unspawned() map[string]string {
 	out := map[string]string{}
 	paths, _ := filepath.Glob(filepath.Join(AgentsDir(), ".unspawned.*"))
@@ -124,7 +125,7 @@ func Unspawned() map[string]string {
 
 // TaskPrompts: what the prompts scripts sent agents stand for (agent-pr's
 // tasks: "agent-pr: fix #12"), by their text's key (see PromptKey), as
-// agent_prompt_told in scripts/lib/agents.sh records them
+// agents.PromptTold records them
 func TaskPrompts() map[string]string {
 	out := map[string]string{}
 	data, _ := os.ReadFile(filepath.Join(AgentsDir(), ".prompts"))
@@ -223,7 +224,7 @@ func StateDir(script string) string {
 
 // Cached: what `<script> --cached` prints and how it exits (see Run), read
 // here, no shell started: its cache (1: stale, its last refresh failed);
-// misconfigured: why, exiting 2 (see github_cached in scripts/lib/github.sh).
+// misconfigured: why, exiting 2 (see track's Misconfigured).
 // local-work's, not computed yet: from local-work, which computes it
 func Cached(script string) ([]byte, int) {
 	for _, t := range Trackers {

@@ -5,7 +5,7 @@
 # config/awesome/github_refresh.lua). Returns at once: the trackers run
 # detached, side by side, after <pid> exits when given (the push, which
 # hasn't happened yet when its hook runs). Each tells the panel itself; their
-# lock lets one refresh run at a time (see github_lock).
+# lock lets one refresh run at a time (see Lock in deck/track).
 # Usage: github-refresh [--after <pid>] <tracker>…
 
 # In Go: deck track github-refresh (see deck/track)

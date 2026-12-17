@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Focuses the terminal of an agent: its awesome client, then its kitty tab
 # (a background session: a terminal showing it, else a new one attached to
-# it; see background and terminals in lib/agents.sh).
+# it; see background and terminals in deck/agents).
 # Usage: agent-jump [session_id]
 # Without a session, picks the agent that wants us the most: the first one
 # needing attention (in agent-list's order), else the first done one,

@@ -16,9 +16,9 @@
 # With --subagent, running and attention are a subagent's (it used a tool,
 # it waits on me), told on its session.
 # Run as a child of the harness's process (its hooks are): it finds its
-# session's process up its parents (see alive).
+# session's process up its parents (see alive in deck/agents).
 # State files: $XDG_RUNTIME_DIR/agents/<session_id>, see
-# lib/agents.sh for their fields (<since>: when the current turn
+# deck/agents for their fields (<since>: when the current turn
 # started, i.e. the last prompt submission).
 # A "done" session whose terminal is on screen is stored as "idle" (already seen);
 # the panel turns the remaining "done" ones into "idle" once they get displayed.

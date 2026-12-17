@@ -26,7 +26,7 @@ local widget = wibox.widget({
 local scripts = os.getenv('HOME') .. '/scripts'
 
 -- Projects' short names: deck's agents.projects setting, those with a short
--- one (see ~/scripts/lib/settings.sh; as deck reads them), through jq (no
+-- one (see deck/settings in the dotfiles; as deck reads them), through jq (no
 -- JSON in awesome's Lua). Read on each rebuild, so that an edit shows on the
 -- next one
 ---@return table<string, string>

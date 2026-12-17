@@ -2,8 +2,7 @@ package source
 
 import "strings"
 
-// Writing records, as the trackers print them (see scripts/lib/records.sh,
-// read back by Parse, awesome's records.lua): a "#<field>\t<field>…"
+// Writing records, as the trackers print them (read back by Parse, awesome's records.lua): a "#<field>\t<field>…"
 // header, then a line each, its values tab separated (as github_tsv_jq's
 // tsv: tabs, line breaks in a value turned to spaces; "-" for none: the
 // writer's to give, as the trackers' or_dash)
