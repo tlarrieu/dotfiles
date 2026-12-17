@@ -231,13 +231,13 @@ func TestFakeHarness(t *testing.T) {
 	check("a harness with no launch: not started, told why", called("the nope harness can't launch agents")())
 
 	t.Log("-- its worktree (agent-sweep)")
-	slots, _ := filepath.Glob(filepath.Join(T, "state", "agents", "slots", "*", "*"))
+	// Every slot not fresh, the sweep free to drop them: its worktree's, and
+	// the one the nope harness's spawn set up before failing (fresh, it'd
+	// have the sweep wait its minute out, then sweep again)
+	slots, _ := filepath.Glob(filepath.Join(T, "state", "agents", "slots", "*", "[0-9]*"))
+	old := time.Now().Add(-2 * time.Minute)
 	for _, s := range slots {
-		if b, _ := os.ReadFile(s); worktree != "" && strings.Contains(string(b), worktree) {
-			old := time.Now().Add(-2 * time.Minute) // (not fresh: the sweep may drop it)
-			_ = os.Chtimes(s, old, old)
-			break
-		}
+		_ = os.Chtimes(s, old, old)
 	}
 	cmd, in = agent(worktree, "Something")
 	until(is("done - " + filepath.Base(worktree)))
