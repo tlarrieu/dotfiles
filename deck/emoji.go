@@ -3,19 +3,16 @@ package main
 import (
 	"bufio"
 	"cmp"
-	"os"
-	"path/filepath"
+	_ "embed"
 	"sort"
 	"strings"
 	"sync"
 	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
-
-	"deck/source"
 )
 
-// GitHub's emoji shortcodes (lib/emoji.tsv, see emoji-gen): :name: in
+// GitHub's emoji shortcodes (emoji.tsv, built in: see emoji-gen): :name: in
 // what's shown (comments, descriptions) as the emoji GitHub shows (see
 // mdInline). In a comment's prompt (see openComment, openReply): : and two
 // letters list the emojis matching what's typed after it, under the input
@@ -30,10 +27,13 @@ type emoji struct{ name, glyph, light string }
 // insert: what's written for it, picked
 func (e emoji) insert() string { return cmp.Or(e.light, e.glyph) }
 
-// emojiPath: where the emojis are listed (tests: the repository's)
-var emojiPath = func() string { return filepath.Join(source.Scripts(), "lib", "emoji.tsv") }
+// emojiTSV: the emojis, one a line: name, emoji, light skin tone variant
+// (-: none)
+//
+//go:embed emoji.tsv
+var emojiTSV string
 
-// emojiData: the emojis, read once needed (none: the file missing)
+// emojiData: the emojis, read once needed
 var emojiData struct {
 	once  sync.Once
 	list  []emoji
@@ -43,12 +43,7 @@ var emojiData struct {
 func emojis() ([]emoji, map[string]emoji) {
 	emojiData.once.Do(func() {
 		emojiData.named = map[string]emoji{}
-		f, err := os.Open(emojiPath())
-		if err != nil {
-			return
-		}
-		defer f.Close()
-		lines := bufio.NewScanner(f)
+		lines := bufio.NewScanner(strings.NewReader(emojiTSV))
 		for lines.Scan() {
 			fields := strings.Split(lines.Text(), "\t")
 			if len(fields) != 3 {

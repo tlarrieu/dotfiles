@@ -61,17 +61,6 @@ func Parse(out []byte) []Record {
 	return records
 }
 
-// Scripts is where what's left of the shell side lives, deck's assets
-// among it (lib/emoji.tsv): ~/scripts,
-// linked to the dotfiles' scripts/; $DECK_SCRIPTS overrides it
-func Scripts() string {
-	if dir := os.Getenv("DECK_SCRIPTS"); dir != "" {
-		return dir
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "scripts")
-}
-
 // Run runs one of deck's commands (see Commands), returning its output and
 // exit status (0 on success, -1 when it couldn't run). Exiting 2 (not
 // configured, signed out): its complaint instead, what it said on stderr

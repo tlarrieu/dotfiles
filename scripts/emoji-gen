@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Writes lib/emoji.tsv: GitHub's emoji shortcodes (as its comments take
+# Writes deck/emoji.tsv: GitHub's emoji shortcodes (as its comments take
 # them, :name:), one a line, sorted: name, the emoji (as GitHub shows it),
 # then its light skin tone variant (-: none, it takes no tone). Read by
 # deck (shown, completed in its comment prompt) and neovim's review
 # comments (see config/nvim/lua/review/emoji.lua). GitHub's own images, no
-# Unicode emoji (:octocat:), left out. Run again for newer emojis.
+# Unicode emoji (:octocat:), left out. Run again for newer emojis (deck
+# rebuilt after: it has them built in).
 # Usage: emoji-gen
 set -euo pipefail
 
-assets=$(dirname "$(readlink -f "$0")")
+deck=$(dirname "$(readlink -f "$0")")/../deck
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/data"
@@ -17,7 +18,7 @@ gh api emojis >"$work/data/github.json"
 curl -fsSL https://unicode.org/Public/emoji/latest/emoji-test.txt -o "$work/data/emoji-test.txt"
 curl -fsSL https://www.unicode.org/Public/UCD/latest/ucd/emoji/emoji-data.txt -o "$work/data/emoji-data.txt"
 
-python3 -I - "$work/data" >"$assets/lib/emoji.tsv.tmp" <<'EOF'
+python3 -I - "$work/data" >"$deck/emoji.tsv.tmp" <<'EOF'
 import json, re, sys
 from itertools import combinations
 
@@ -78,4 +79,5 @@ for name, url in json.load(open(f"{data}/github.json")).items():
     rows.append(f"{name}\t{text(seq)}\t{text(tone) if tone else '-'}")
 print("\n".join(sorted(rows)))
 EOF
-mv "$assets/lib/emoji.tsv.tmp" "$assets/lib/emoji.tsv"
+mv "$deck/emoji.tsv.tmp" "$deck/emoji.tsv"
+cd "$deck" && just build

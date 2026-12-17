@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -21,18 +20,13 @@ import (
 // (agent-state, agent-list, agent-spawn, agent-sweep, agent-jump,
 // agent-pr), each step's outcome checked: they need nothing Claude's.
 // Black-box: run as commands of this deck, built for the test (DECK_BIN,
-// first on PATH too), its assets from scripts/ (DECK_TEST_SCRIPTS: from
-// another copy of them). In a throwaway directory
+// first on PATH too). In a throwaway directory
 // (state, runtime files, a git repository and its agent worktree), kitty,
 // notifications, sounds and awesome stubbed: nothing shows on screen,
 // nothing of the live agents is touched
 func TestFakeHarness(t *testing.T) {
 	if testing.Short() {
 		t.Skip("drives the agents' commands for some seconds")
-	}
-	scripts, err := filepath.Abs(cmp.Or(os.Getenv("DECK_TEST_SCRIPTS"), "../scripts")) // (another: a copy of them)
-	if err != nil {
-		t.Fatal(err)
 	}
 	// (not t.TempDir: what the scripts leave in the background, a refresh,
 	// may still write there as the test ends)
@@ -78,13 +72,13 @@ func TestFakeHarness(t *testing.T) {
 	for _, e := range os.Environ() {
 		switch strings.SplitN(e, "=", 2)[0] {
 		case "PATH", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CACHE_HOME", "FAKE_AGENT_DELAY", "WINDOWID", "KITTY_LISTEN_ON",
-			"KITTY_WINDOW_ID", "AGENT_HARNESS", "AGENT_NOTIFICATION", "DECK_SCRIPTS", "DECK_BIN":
+			"KITTY_WINDOW_ID", "AGENT_HARNESS", "AGENT_NOTIFICATION", "DECK_BIN":
 			continue
 		}
 		env = append(env, e)
 	}
 	env = append(env, "PATH="+filepath.Join(T, "bin")+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+filepath.Join(T, "run"),
-		"XDG_STATE_HOME="+filepath.Join(T, "state"), "XDG_CACHE_HOME="+filepath.Join(T, "cache"), "FAKE_AGENT_DELAY=0.2", "DECK_SCRIPTS="+scripts,
+		"XDG_STATE_HOME="+filepath.Join(T, "state"), "XDG_CACHE_HOME="+filepath.Join(T, "cache"), "FAKE_AGENT_DELAY=0.2",
 		"DECK_BIN="+deck)
 	agents := filepath.Join(T, "run", "agents")
 

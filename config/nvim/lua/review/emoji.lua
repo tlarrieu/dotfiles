@@ -1,11 +1,12 @@
--- GitHub's emoji shortcodes (~/scripts/lib/emoji.tsv, see scripts/emoji-gen), as deck has them too (deck/emoji.go):
+-- GitHub's emoji shortcodes (deck/emoji.tsv, see scripts/emoji-gen), as deck has them too (deck/emoji.go):
 -- :name: in a card shown as GitHub shows it (see shown); in a comment's float (see attach), : and two letters complete
 -- them (nvim-cmp), a :name: typed whole (its closing :) written as its emoji. Either way, light-toned when it takes a
 -- skin tone (GitHub's own, :+1:, being toneless)
 
 local M = {}
 
-local path = vim.fn.expand('~/scripts/lib/emoji.tsv')
+-- (the dotfiles' deck/, beside config/nvim: the config's link resolved)
+local path = vim.fn.fnamemodify(vim.fn.resolve(vim.fn.stdpath('config')), ':h:h') .. '/deck/emoji.tsv'
 
 -- The emojis, read once needed (none: the file missing): { name, glyph, light }, in order, and by name
 local list, named

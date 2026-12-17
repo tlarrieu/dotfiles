@@ -7,9 +7,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The repository's emojis (see emoji-gen), not the machine's
-func init() { emojiPath = func() string { return "../scripts/lib/emoji.tsv" } }
-
 // :name: shown as GitHub shows it (no tone added), outside code, words and
 // times; unknown names as typed
 func TestEmojiShown(t *testing.T) {
