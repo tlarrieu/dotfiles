@@ -54,7 +54,7 @@ func main() {
 			os.Exit(0)
 		case (args[0] == "agent" || args[0] == "track") && help.Asked(args[2:]):
 			os.Exit(commandHelp(args[:2]))
-		case args[0] == "mcp-portal" && help.Asked(args[1:]):
+		case (args[0] == "mcp-portal" || args[0] == "kitty-at") && help.Asked(args[1:]):
 			os.Exit(commandHelp(args[:1]))
 		}
 	}
@@ -66,6 +66,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "mcp-portal" { // (see deck/mcp)
 		os.Exit(mcp.Main(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "kitty-at" { // (see kittyat.go)
+		os.Exit(kittyAt(os.Args[2:]))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "agent" { // (the agents' commands: see deck/agents)
 		os.Exit(agents.Main(os.Args[2:], os.Stdout, os.Stderr))

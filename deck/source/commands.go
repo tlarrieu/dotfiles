@@ -31,6 +31,7 @@ var Commands = map[string][]string{
 	"merge-queue":        {"track", "merge-queue"},
 	"review-queue":       {"track", "review-queue"},
 	"sentry-issues":      {"track", "sentry-issues"},
+	"kitty-at":           {"kitty-at"},
 	"mcp-portal":         {"mcp-portal"},
 }
 
