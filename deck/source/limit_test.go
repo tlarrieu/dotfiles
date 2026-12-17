@@ -7,18 +7,18 @@ import (
 	"time"
 )
 
-// A script hung (a child of its too): stopped past its limit, not waited
+// A command hung (a child of its too): stopped past its limit, not waited
 // on for ever
 func TestLimits(t *testing.T) {
-	dir := t.TempDir()
-	_ = os.WriteFile(filepath.Join(dir, "tracker"), []byte("#!/bin/sh\necho partial\nsleep 30\n"), 0o755)
-	t.Setenv("DECK_SCRIPTS", dir)
+	bin := filepath.Join(t.TempDir(), "deck")
+	_ = os.WriteFile(bin, []byte("#!/bin/sh\necho partial\nsleep 30\n"), 0o755)
+	t.Setenv("DECK_BIN", bin)
 	was := runLimit
 	runLimit = 200 * time.Millisecond
 	defer func() { runLimit = was }()
 
 	start := time.Now()
-	if _, code := Run("tracker"); code == 0 || time.Since(start) > 3*time.Second {
+	if _, code := Run("merge-queue"); code == 0 || time.Since(start) > 3*time.Second {
 		t.Errorf("Run: exit %d after %s", code, time.Since(start))
 	}
 }

@@ -61,8 +61,9 @@ func Parse(out []byte) []Record {
 	return records
 }
 
-// Scripts is where the shell side lives (~/scripts, linked to the
-// dotfiles' scripts/); $DECK_SCRIPTS overrides it
+// Scripts is where what's left of the shell side lives, deck's assets
+// among it (claude.png, lib/emoji.tsv, harness/fake-agent): ~/scripts,
+// linked to the dotfiles' scripts/; $DECK_SCRIPTS overrides it
 func Scripts() string {
 	if dir := os.Getenv("DECK_SCRIPTS"); dir != "" {
 		return dir
@@ -71,11 +72,15 @@ func Scripts() string {
 	return filepath.Join(home, "scripts")
 }
 
-// Run runs one of the scripts, returning its output and exit status (0 on
-// success, -1 when it couldn't run). Exiting 2 (not configured, signed
-// out): its complaint instead, what it said on stderr
-func Run(script string, args ...string) ([]byte, int) {
-	cmd, _, cancel := limited(filepath.Join(Scripts(), script), args, runLimit)
+// Run runs one of deck's commands (see Commands), returning its output and
+// exit status (0 on success, -1 when it couldn't run). Exiting 2 (not
+// configured, signed out): its complaint instead, what it said on stderr
+func Run(name string, args ...string) ([]byte, int) {
+	line := Command(name, args...)
+	if line == nil {
+		return nil, -1
+	}
+	cmd, _, cancel := limited(line[0], line[1:], runLimit)
 	defer cancel()
 	var out, complaint bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &complaint

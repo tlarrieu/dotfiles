@@ -1,0 +1,7 @@
+Claude Code's hooks (see config/claude/settings.json): tells agent-state
+what one says, its payload on stdin.
+Usage (from hooks): deck agent claude-hook <idle|running|done|attention|end|subagent>
+Claude's own: notifications of idle reminders and auth notices don't want
+us; what an attention is for (a notification's message, a question, the
+tool asking permission); a turn's last words (the Stop payload's); new
+turns (UserPromptSubmit); subagents (agent_id, SubagentStop).

@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +12,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
+
+	"deck/agents"
 )
 
 // answerModel: the demo, its agent "api" (session 1) asking req, the
@@ -168,21 +169,21 @@ func TestAnswerPlan(t *testing.T) {
 // later finds it), deck's answer told Claude; the agent no longer waiting
 // (answered in its terminal): it steps aside
 func TestClaudeAskHook(t *testing.T) {
-	hook, _ := filepath.Abs("../scripts/harness/claude-ask")
 	runtime := t.TempDir()
+	t.Setenv("XDG_RUNTIME_DIR", runtime)
 	_ = os.MkdirAll(filepath.Join(runtime, "agents"), 0o755)
 	state := filepath.Join(runtime, "agents", "s1")
 	payload := `{"session_id":"s1","prompt_id":"p","tool_name":"Bash","tool_input":{"command":"date"}}`
-	run := func() (*exec.Cmd, *strings.Builder) {
-		cmd := exec.Command("bash", hook)
-		cmd.Env = append(os.Environ(), "XDG_RUNTIME_DIR="+runtime)
-		cmd.Stdin = strings.NewReader(payload)
-		out := &strings.Builder{}
-		cmd.Stdout = out
-		if err := cmd.Start(); err != nil {
-			t.Fatal(err)
-		}
-		return cmd, out
+	// hook: deck agent claude-ask, in-process: waited on, what it told
+	// Claude
+	type hook struct {
+		done chan struct{}
+		out  *strings.Builder
+	}
+	run := func() (hook, *strings.Builder) {
+		h := hook{make(chan struct{}), &strings.Builder{}}
+		go func() { defer close(h.done); agents.ClaudeAsk(strings.NewReader(payload), h.out) }()
+		return h, h.out
 	}
 	waitFor := func(what string, ok func() bool) {
 		t.Helper()
@@ -203,7 +204,7 @@ func TestClaudeAskHook(t *testing.T) {
 		t.Errorf("request: %+v", r)
 	}
 	_ = os.WriteFile(request+".answer", []byte(`{"id":"`+r.ID+`","decision":{"behavior":"allow"}}`), 0o644)
-	_ = cmd.Wait()
+	<-cmd.done
 	if got := strings.TrimSpace(out.String()); got != `{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}` {
 		t.Errorf("told Claude %q", got)
 	}
@@ -213,7 +214,7 @@ func TestClaudeAskHook(t *testing.T) {
 	cmd, out = run() // answered in its terminal: running again
 	waitFor("request", func() bool { _, err := os.Stat(request); return err == nil })
 	_ = os.WriteFile(state, []byte("running 1 2\n"), 0o644)
-	_ = cmd.Wait()
+	<-cmd.done
 	if out.Len() != 0 {
 		t.Errorf("answered elsewhere: told %q", out)
 	}
@@ -223,7 +224,7 @@ func TestClaudeAskHook(t *testing.T) {
 	waitFor("request", func() bool { _, err := os.Stat(request); return err == nil })
 	_ = os.WriteFile(request, []byte(`{"id":"next","tool":"Bash"}`), 0o644)
 	_ = os.WriteFile(state, []byte("running 1 2\n"), 0o644)
-	_ = cmd.Wait()
+	<-cmd.done
 	if data, _ := os.ReadFile(request); !strings.Contains(string(data), `"next"`) {
 		t.Errorf("the next one's request gone: %q", data)
 	}

@@ -30,7 +30,7 @@ var Trackers = map[string]func(t *T, args []string) int{}
 
 // Main: deck track <name> [<argument>…]
 func Main(args []string, out, errs io.Writer) int {
-	if len(args) > 0 && args[0] == "github-refresh" { // (scripts/github-refresh)
+	if len(args) > 0 && args[0] == "github-refresh" { // (deck help github-refresh)
 		return Refresh(args[1:], errs)
 	}
 	if len(args) > 0 && args[0] == "github-refresh-detached" { // (its background part)
@@ -346,17 +346,17 @@ func (t *T) Initialize() {
 // notifyScript: a notification which, clicked, opens its page; one of my
 // pull requests needing a fix, a second action: Fix with an agent (see
 // agent-pr). Waiting for the click detached (github_notify's)
-const notifyScript = `app=$1 urgency=$2 title=$3 body=$4 url=$5 repo=$6 number=$7 assets=$8; shift 8
+const notifyScript = `app=$1 urgency=$2 title=$3 body=$4 url=$5 repo=$6 number=$7 deck=$8; shift 8
     case "$(notify-send --app-name="$app" --urgency="$urgency" --action=default=Open "$@" --wait "$title" "$body")" in
       default) exec browser-kiosk "$url" ;;
-      fix) exec "$assets/agent-pr" fix "$repo" "$number" ;;
+      fix) exec "$deck" agent pr fix "$repo" "$number" ;;
     esac`
 
 // Notify: a notification (app: whose, awesome colors it; urgency: normal,
 // critical), clicked opening url; given repo and number, Fix with an
 // agent too (github_notify)
 func Notify(app, urgency, title, body, url, repo string, number int) {
-	args := []string{"-f", "sh", "-c", notifyScript, "sh", app, urgency, title, body, url, "-", "-", source.Scripts()}
+	args := []string{"-f", "sh", "-c", notifyScript, "sh", app, urgency, title, body, url, "-", "-", source.Bin()}
 	if repo != "" {
 		args[9], args[10] = repo, fmt.Sprint(number)
 		args = append(args, "--action=fix=Fix with an agent")

@@ -140,7 +140,8 @@ var slotName = regexp.MustCompile(`^[0-9]+$`)
 // committed on, those there before it. A pull request's head ref goes with
 // the last worktree on it. wait: how long processes get to exit; a
 // worktree skipped as just set up, swept again once its minute is over
-// (see scripts/agent-sweep)
+//
+// Its usage: deck help agent-sweep (help/text/agent-sweep.txt)
 func Sweep(wait time.Duration) {
 	deadline := time.Now().Add(wait)
 	mine := ours()
@@ -247,7 +248,9 @@ func free(slot, worktree, base, primary string, mine map[int]bool) {
 	_ = os.Remove(slot)
 	_ = os.Remove(slot + ".kept")
 	// What it held is gone: local work's cache too
-	setsid(filepath.Join(source.Scripts(), "local-work"))
+	if line := source.Command("local-work"); line != nil {
+		setsid(line...)
+	}
 }
 
 // slotLine: a slot file's worktree and base commit (its first line)

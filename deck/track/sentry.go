@@ -22,13 +22,15 @@ import (
 
 func init() { Trackers["sentry-issues"] = sentryIssues }
 
-// sentryHeader: sentry-issues' records' fields (see scripts/sentry-issues)
+// sentryHeader: sentry-issues' records' fields (see deck help sentry-issues)
 const sentryHeader = "#last\tid\tshort\tlevel\tsubstatus\tpriority\tevents\tday\tusers\tfirst\tassignee\turl\tproject\ttitle\tmessage\tculprit\tfile\tfunc\tunhandled\tprs"
 
 // sentryIssues: the Sentry issues of the view followed, by its query,
 // projects, environments and period, as its page lists them; those new to
 // the cache notified, those regressed or escalating too (once each, again
-// should they do it again); last seen first (scripts/sentry-issues)
+// should they do it again); last seen first
+//
+// Its usage: deck help sentry-issues (help/text/sentry-issues.txt)
 func sentryIssues(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "sentry", "issues")
 	t.Setup(dir, filepath.Join(dir, "issues.tsv"), filepath.Join(dir, "seen"))

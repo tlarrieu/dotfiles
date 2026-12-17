@@ -1,0 +1,4 @@
+A notification about agents in general (no session's: one not started, say),
+under the default harness's branding (see AGENT_HARNESS in agent-spawn).
+Used by rofi-search.
+Usage: deck agent notify <body…>

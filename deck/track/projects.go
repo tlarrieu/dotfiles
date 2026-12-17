@@ -20,7 +20,7 @@ import (
 func init() { Trackers["linear-projects"] = linearProjects }
 
 // projectsHeader: linear-projects' records' fields (see
-// scripts/linear-projects)
+// deck help linear-projects)
 const projectsHeader = "#kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee\tstarted\tcycle\tdelegate\tsession\tcreated\tcreator"
 
 // closedWithin: the closed tickets listed, those updated within this (an
@@ -36,7 +36,9 @@ var states = []string{"triage", "backlog", "unstarted", "started", "completed", 
 // linearProjects: the Linear projects I'm a member of, under way, and the
 // boards of my teams, each with its open tickets, whoever's, and those
 // closed within the week: deck's projects' view. --ticket <id>…: those
-// alone, their rows patched in the cache (scripts/linear-projects)
+// alone, their rows patched in the cache
+//
+// Its usage: deck help linear-projects (help/text/linear-projects.txt)
 func linearProjects(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "linear", "projects")
 	t.Setup(dir, filepath.Join(dir, "projects.tsv"), filepath.Join(dir, "patches"))

@@ -20,7 +20,7 @@ import (
 
 func init() { Trackers["merge-queue"] = mergeQueue }
 
-// mergeFields: merge-queue's records' fields (see scripts/merge-queue)
+// mergeFields: merge-queue's records' fields (see deck help merge-queue)
 var mergeFields = []string{"kind", "repo", "number", "position", "state", "time", "additions", "deletions", "auto", "url",
 	"queue_url", "title", "enqueued_at", "ci", "ci_running", "review", "threads", "comments", "branch", "queue_ci",
 	"queue_commit", "head", "teams", "team_approved", "stack", "author", "drafts", "creator", "sentry"}
@@ -65,7 +65,7 @@ func (r mergeRow) line() string {
 var blockers = []string{"DRAFT", "CONFLICT", "CHECKS_FAILING", "CHANGES_REQUESTED", "CHECKS_PENDING", "BOT_REVIEWING",
 	"BOT_REVIEW_FAILED", "NO_REVIEWER", "REVIEW_REQUIRED", "UNKNOWN"}
 
-// mergeRows: the records of my open pull requests (see scripts/merge-queue:
+// mergeRows: the records of my open pull requests (see deck help merge-queue:
 // its program), in lifecycle order: drafts, others that can't join the
 // queue yet (by blocker), ready, then queued (by position)
 func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR) []mergeRow {
@@ -375,9 +375,11 @@ var prArg = regexp.MustCompile(`^([^/#]+/[^/#]+)#([0-9]+)$`)
 
 // mergeQueue: my open pull requests (queued, ready to join the queue, or
 // blocked: on what), and those merged lately until deployed, each event
-// told once (scripts/merge-queue). --unknown: those whose mergeability
+// told once. --unknown: those whose mergeability
 // GitHub was working out asked again; --pr <repo>#<number>…: those alone;
 // both patching their rows in the cache
+//
+// Its usage: deck help merge-queue (help/text/merge-queue.txt)
 func mergeQueue(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "github", "merge-queue")
 	t.Setup(dir, filepath.Join(dir, "queue.tsv"), filepath.Join(dir, "queued"), filepath.Join(dir, "seen"), filepath.Join(dir, "deployed"))

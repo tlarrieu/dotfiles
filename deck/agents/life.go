@@ -95,12 +95,12 @@ func notification(session string) string {
 }
 
 // notifyScript: agent_notify's, detached: the notification, its id kept,
-// clicked: agent-jump to it
+// clicked: agent-jump to it ($1: deck)
 const notifyScript = `
     notify-send --app-name=agents ${8:+--icon="$8"} --urgency="$3" ${6:+--replace-id="$6"} \
       --action=default=Jump --print-id --wait "$4" "$5" | {
       read -r id && echo "$id" >"$7"
-      read -r action && [ "$action" = default ] && exec "$1/agent-jump" "$2"
+      read -r action && [ "$action" = default ] && exec "$1" agent jump "$2"
     }`
 
 // notify: a notification about an agent which, clicked, jumps to it; one
@@ -108,7 +108,7 @@ const notifyScript = `
 // agent_notify
 func notify(session, h, urgency, title, body string) {
 	id, _ := os.ReadFile(notification(session))
-	setsid("sh", "-c", notifyScript, "sh", source.Scripts(), session, urgency, title, body,
+	setsid("sh", "-c", notifyScript, "sh", source.Bin(), session, urgency, title, body,
 		strings.TrimRight(string(id), "\n"), notification(session), brand(h, "icon"))
 }
 
@@ -127,6 +127,8 @@ func unnotify(session string) {
 // Displayed: whether a terminal is on screen: its X window visible in
 // awesome and, kitty's remote control reachable, its tab active ("-":
 // unknown): agent-displayed
+//
+// Its usage: deck help agent-displayed (help/text/agent-displayed.txt)
 func Displayed(window, socket, id string) bool {
 	if window == "" || strings.Trim(window, "0123456789") != "" {
 		return false

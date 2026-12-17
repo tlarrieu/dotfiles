@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// The mcp-portal command (scripts/mcp-portal runs it: deck mcp-portal):
+// The mcp-portal command (deck mcp-portal):
 // signing in, the tools served, a tool called
 
 const usage = "usage: mcp-portal login | tools | call <tool> [<arguments JSON>]"
@@ -25,6 +25,8 @@ const usage = "usage: mcp-portal login | tools | call <tool> [<arguments JSON>]"
 // Main: mcp-portal's arguments run, what it prints on out, its complaints
 // on errs; its exit status: 2 not configured or signed out (says why), 1
 // a failure
+//
+// Its usage: deck help mcp-portal (help/text/mcp-portal.txt)
 func Main(args []string, out, errs io.Writer) int {
 	ctx := context.Background()
 	var err error

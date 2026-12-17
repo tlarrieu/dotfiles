@@ -23,7 +23,9 @@ import (
 // others by name), then by start time. Prunes the sessions gone, those
 // continued in another; tells interrupted ones idle, those granted what
 // they asked or with subagents at work running, those whose turn left
-// something running monitoring (see scripts/agent-list)
+// something running monitoring
+//
+// Its usage: deck help agent-list (help/text/agent-list.txt)
 func List(out io.Writer) int {
 	var rows []string
 	files, _ := filepath.Glob(filepath.Join(source.AgentsDir(), "*"))
@@ -230,6 +232,8 @@ func order(rows []string) []string {
 // what one says (its payload on stdin), as <idle|running|done|attention|
 // end|subagent>. Idle reminders' and auth notices' notifications aside;
 // what an attention is for; a turn's last words; new turns; subagents
+//
+// Its usage: deck help claude-hook (help/text/claude-hook.txt)
 func ClaudeHook(args []string, in io.Reader, errs io.Writer) int {
 	if len(args) == 0 {
 		return 0

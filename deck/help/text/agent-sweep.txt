@@ -1,0 +1,12 @@
+Drops the worktrees of stopped agents (see agent-worktree), the
+ones no agent runs in anymore (whatever else does, left behind by them or
+us, a rubocop server, an nvim, is stopped with them). Those holding uncommitted changes are kept
+(we get told once), as are the branches the agent committed on, those
+there before it (its worktree's, the ones it switched to: see
+agent-worktree), and the worktrees holding commits on no branch (made on
+the detached HEAD). A pull request's head ref (see agent-pr) goes with
+the last worktree on it.
+Usage: deck agent sweep [--wait <seconds>]
+--wait gives processes time to exit, e.g. right after closing an agent window;
+a worktree skipped as just set up (see fresh: its window closed within a
+minute of its spawn, say), swept again once that minute is over.

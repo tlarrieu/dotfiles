@@ -1,0 +1,8 @@
+Refreshes GitHub trackers (merge-queue, review-queue, local-work) in the
+background, once something changed what they track: a push (see
+config/git/hooks/pre-push), a page of GitHub's left (see
+config/awesome/github_refresh.lua). Returns at once: the trackers run
+detached, side by side, after <pid> exits when given (the push, which
+hasn't happened yet when its hook runs). Each tells the panel itself; their
+lock lets one refresh run at a time (see Lock in deck/track).
+Usage: deck track github-refresh [--after <pid>] <tracker>…

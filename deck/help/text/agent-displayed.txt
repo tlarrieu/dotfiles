@@ -1,0 +1,4 @@
+Whether an agent session's terminal is on screen: its kitty window is visible
+in awesome and, when kitty remote control is reachable, its tab is active.
+Usage: deck agent displayed <x_window_id> [kitty_listen_on] [kitty_window_id]
+("-" stands for an unknown value)

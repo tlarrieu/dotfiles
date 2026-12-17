@@ -1,0 +1,27 @@
+Tracks an agent's state, as its harness tells it (from its hooks: Claude's
+go through harness/claude-hook), for the panel and deck.
+Usage: deck agent state <idle|running|done|attention|end|subagent> --harness <name>
+         --session <id> [--transcript <path>] [--cwd <dir>] [--turn]
+         [--message <text>] [--subagent <id> [--subagent-done]]
+  idle        a session just started, resumed or cleared: tracked, but
+              nothing to tell
+  running     at work (a tool used, a prompt submitted: --turn, a new turn)
+  done        its turn is over (--message: what it said last, else its
+              harness's last_words)
+  attention   it waits on me (--message: for what)
+  end         the session is over
+  subagent    a subagent of its started (--subagent), or stopped
+              (--subagent-done)
+With --subagent, running and attention are a subagent's (it used a tool,
+it waits on me), told on its session.
+Run as a child of the harness's process (its hooks are): it finds its
+session's process up its parents (see alive in deck/agents).
+State files: $XDG_RUNTIME_DIR/agents/<session_id>, see
+deck/agents for their fields (<since>: when the current turn
+started, i.e. the last prompt submission).
+A "done" session whose terminal is on screen is stored as "idle" (already seen);
+the panel turns the remaining "done" ones into "idle" once they get displayed.
+Live subagents are tracked as $XDG_RUNTIME_DIR/agents/<session_id>.subagents/<agent_id>
+markers (touched on each of their tool uses), so that a session whose main
+agent is done still shows as running while subagents work. Subagents needing
+us mark the session for attention, as the main agent does.

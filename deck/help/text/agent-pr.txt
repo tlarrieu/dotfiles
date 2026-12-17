@@ -1,0 +1,52 @@
+Spawns an agent (see agent-spawn) on a pull request, in a
+worktree at its latest commit, for one of these tasks:
+  fix      fix it (mine): resolve its conflicts with its base branch (merging
+           it in, committed on my local copy of its branch, which its worktree
+           checks out when it can), address its unresolved
+           review threads, its open comments (see
+           github_comments_jq) and its failing CI checks; it leaves those other
+           changes uncommitted for me to review, asks in the session when it
+           disagrees with a comment, and re-runs the jobs that failed for
+           infrastructure reasons; on a flaky spec, it re-runs its job once,
+           then merges the base branch in and pushes, then asks me
+           (the only push it makes unasked)
+  review   review it (someone else's), critically: design and naming first,
+           bugs on the side; in the session, changing nothing. It first
+           goes over what I said on it already, telling whether each point
+           was addressed, and never contradicts me: it flags that for me to
+           settle instead (neither is ever posted). Asked to
+           ("post", or "post 1 3"), it drafts its points as a pending
+           review on GitHub, inline on their lines, for me to go over and
+           submit (it never submits it)
+  push     the agent on it (mine), once I went over its changes: commits
+           them, pushes, then resolves the review threads they address
+           (no reply), leaving the others open; sent as with --send, an
+           agent spawned for it when none is on it (no --prompt); nothing
+           to commit nor push there (or no checkout of it): says so instead
+Either way (fix, review), it pushes nothing, and posts nothing on GitHub unless asked
+(re-runs and the flaky spec's merge aside; reviews drafted are pending, mine
+to submit).
+With --prompt: the same agent, set up the same way (the worktree, the
+rules: --prompt fix for mine, --prompt review for the others'), but on the
+user's own task: <prompt> as its first prompt, none (empty) for an
+interactive session.
+Its head branch checked out here already (my clone, a worktree of mine):
+the agent works right there instead of in a worktree of its own (see
+AGENT_IN_PLACE in agent-spawn: my main checkout's goes in my dev window).
+An agent on it already (or working where its branch is checked out): no
+other one; with --send, gives it the task's prompt (the rules first, as it
+may have been spawned on another), with --prompt, <prompt> as is: only
+once its turn is over (done or idle), else warns (clicked, the warning
+jumps to it) and sends nothing; without, says it's there.
+It never takes the focus: agents work in the background, and show in the
+panel and deck. To fix one of mine with
+nothing to fix (no conflict, unresolved review thread, open comment
+or failing CI, as
+merge-queue's cache tells, which may lag): says so instead. Used by
+deck (f: --send; s: --prompt; p: push), rofi-search (ai fix|review <PR>)
+and merge-queue's notifications.
+The repository's clone: the one in ~/dev or ~/git whose origin it is.
+With --in <dir>: in that checkout of mine (one of the pull request's, see
+deck), its agent the one working there, if any, whether it's on
+its head branch or not.
+Usage: deck agent pr [--prompt <prompt> | --send] [--in <dir>] <fix|review|push> <owner/repo> <number>

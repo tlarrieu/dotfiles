@@ -22,7 +22,7 @@ import (
 
 func init() { Trackers["linear-issues"] = linearIssues }
 
-// linearHeader: linear-issues' records' fields (see scripts/linear-issues)
+// linearHeader: linear-issues' records' fields (see deck help linear-issues)
 const linearHeader = "#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk"
 
 // ticketMention: a ticket named (API-123), as deck's ticketMention
@@ -31,7 +31,9 @@ var ticketMention = regexp.MustCompile(`(?i)\b[a-z][a-z0-9]*-[0-9]+\b`)
 // linearIssues: the Linear tickets assigned to me, still open, the open
 // sub-issues of theirs no one is assigned to, the open ones the pull
 // requests deck shows name; those newly assigned to me notified; last
-// updated first (scripts/linear-issues)
+// updated first
+//
+// Its usage: deck help linear-issues (help/text/linear-issues.txt)
 func linearIssues(t *T, args []string) int {
 	state := source.StateHome()
 	dir := filepath.Join(state, "linear", "issues")

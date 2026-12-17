@@ -215,8 +215,9 @@ func nothingToFix(repo, number string) bool {
 	return false
 }
 
-// PR: agent-pr, an agent on a pull request (see scripts/agent-pr: its
-// tasks, fix, review and push, and its options)
+// PR: agent-pr, an agent on a pull request
+//
+// Its usage: deck help agent-pr (help/text/agent-pr.txt)
 func PR(args []string, errs io.Writer) int {
 	own, ownPrompt, send, at := false, "", false, ""
 	for len(args) > 0 {

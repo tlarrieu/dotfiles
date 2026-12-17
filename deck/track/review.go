@@ -16,7 +16,7 @@ import (
 
 func init() { Trackers["review-queue"] = reviewQueue }
 
-// reviewHeader: review-queue's records' fields (see scripts/review-queue)
+// reviewHeader: review-queue's records' fields (see deck help review-queue)
 const reviewHeader = "#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts\tchanged"
 
 // reviewSelection: what review-queue reads of each pull request
@@ -48,7 +48,9 @@ const remindAfter = 24 * time.Hour
 // 3 of a review bot's comments are unsettled), or reviewed by me without
 // approving, changed since. New requests from me notified (and
 // re-requests), those waiting more than a day reminded of once (team ones:
-// neither); oldest first (scripts/review-queue)
+// neither); oldest first
+//
+// Its usage: deck help review-queue (help/text/review-queue.txt)
 func reviewQueue(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "github", "reviews")
 	t.Setup(dir, filepath.Join(dir, "queue.tsv"), filepath.Join(dir, "seen"))

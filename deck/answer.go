@@ -17,7 +17,7 @@ import (
 
 // What an agent asks of me (a tool's permission, its questions, its plan
 // to approve), answered here as in its terminal, whichever first: Claude's
-// PermissionRequest hook (scripts/harness/claude-ask) writes the request
+// PermissionRequest hook (deck agent claude-ask) writes the request
 // to requestsDir, awaits deck's answer beside it. Shown in the agent's
 // Agent tab, a card at its end; its choices live once i takes me in it
 

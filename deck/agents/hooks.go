@@ -26,6 +26,8 @@ import (
 // awaited in <requests>/<session>.answer (the id, Claude's decision), then
 // told Claude. Steps aside (no decision) once the agent no longer waits
 // (answered in its terminal), or after 10 minutes
+//
+// Its usage: deck help claude-ask (help/text/claude-ask.txt)
 func ClaudeAsk(in io.Reader, out io.Writer) int {
 	var payload struct {
 		Session     string          `json:"session_id"`
@@ -224,6 +226,8 @@ func namedTickets(text, caches string) []string {
 // rerun in the background, at once, and deck told which agent it was
 // (source.TouchedDir: a file a session). CLAUDE_CHANGED_DRY set: what it'd
 // do printed, not done
+//
+// Its usage: deck help claude-changed (help/text/claude-changed.txt)
 func ClaudeChanged(in io.Reader, out io.Writer) int {
 	var payload struct {
 		Session string          `json:"session_id"`
@@ -271,17 +275,19 @@ func ClaudeChanged(in io.Reader, out io.Writer) int {
 		}
 	}
 
-	scripts := source.Scripts()
 	switch kind {
 	case "github":
-		refresh := filepath.Join(scripts, "github-refresh")
-		_ = syscall.Exec(refresh, []string{refresh, "merge-queue", "review-queue", "local-work"}, os.Environ())
+		if line := source.Command("github-refresh", "merge-queue", "review-queue", "local-work"); line != nil {
+			_ = syscall.Exec(line[0], line, os.Environ())
+		}
 	case "linear":
-		setsid(append([]string{"bash", "-c", `
-      assets=$1; shift
-      [ $# -gt 0 ] && "$assets/linear-projects" --ticket "$@" >/dev/null 2>&1 &
-      "$assets/linear-issues" >/dev/null 2>&1 &
-      wait`, "bash", scripts}, tickets...)...)
+		if bin := source.Bin(); bin != "" {
+			setsid(append([]string{"bash", "-c", `
+      deck=$1; shift
+      [ $# -gt 0 ] && "$deck" track linear-projects --ticket "$@" >/dev/null 2>&1 &
+      "$deck" track linear-issues >/dev/null 2>&1 &
+      wait`, "bash", bin}, tickets...)...)
+		}
 	}
 	return 0
 }
@@ -305,6 +311,8 @@ var nvim = regexp.MustCompile(`(^|/)nvim$`)
 // calling kitty window closed (all its tabs), once an agent stopped, so
 // that its neovim tab does not keep it around. Neovim is asked to quit
 // rather than killed: with unsaved changes, it asks what to do with them
+//
+// Its usage: deck help agent-close-window (help/text/agent-close-window.txt)
 func CloseWindow() int {
 	if os.Getenv("KITTY_LISTEN_ON") == "" || os.Getenv("KITTY_WINDOW_ID") == "" {
 		return 1

@@ -17,7 +17,9 @@ import (
 // one attached to it). No session: the agent wanting me the most (the
 // first one needing attention, else the first done one, else the one I
 // last focused, else the newest one). Fails, saying so, without such an
-// agent (see scripts/agent-jump)
+// agent
+//
+// Its usage: deck help agent-jump (help/text/agent-jump.txt)
 func Jump(target string) int {
 	fail := func(why string) int {
 		notifyAgents(why)

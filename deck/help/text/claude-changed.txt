@@ -1,0 +1,16 @@
+Claude Code's PostToolUse hook (see config/claude/settings.json): a tool
+call that changed something on GitHub or Linear, its trackers rerun in
+the background, at once (not on their 5 minutes), so that the panel and
+deck tell it as soon as it's done. And deck told which agent it was (a
+file a session, see deck's watchTouched): the details of its rows, and
+of the tickets named, fetched again. Returns at once; nothing printed.
+  GitHub: gh pr create, edit, ready, merge, close, reopen, comment,
+    review; gh run rerun; gh api writing (a GraphQL mutation, a REST
+    call but a GET): merge-queue, review-queue, local-work (see
+    github-refresh). A push (git push): deck told alone, its trackers
+    the pre-push hook's (config/git/hooks/pre-push)
+  Linear: its MCP's save_, create_, update_, delete_ tools (through the
+    portal's codemode, its code read): linear-issues, linear-projects
+    for the tickets named
+Payload on stdin. CLAUDE_CHANGED_DRY set: what it'd do printed, not done
+Usage (from hooks): deck agent claude-changed, the payload on stdin

@@ -3,9 +3,7 @@ package track
 import (
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -24,6 +22,8 @@ var refreshable = map[string]bool{"merge-queue": true, "review-queue": true, "lo
 // detached, side by side, after <pid> exits when given (the push, which
 // hasn't happened yet when its hook runs). Each tells the panel itself;
 // their lock lets one refresh run at a time (see Lock)
+//
+// Its usage: deck help github-refresh (help/text/github-refresh.txt)
 func Refresh(args []string, errs io.Writer) int {
 	after := ""
 	if len(args) > 0 && args[0] == "--after" {
@@ -43,8 +43,8 @@ func Refresh(args []string, errs io.Writer) int {
 			return 2
 		}
 	}
-	self, err := os.Executable()
-	if err != nil {
+	self := source.Bin()
+	if self == "" {
 		return 1
 	}
 	cmd := exec.Command(self, append([]string{"track", "github-refresh-detached", after}, args...)...)
@@ -75,7 +75,9 @@ func refreshDetached(args []string) int {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_ = exec.Command(filepath.Join(source.Scripts(), tracker)).Run()
+			if line := source.Command(tracker); line != nil {
+				_ = exec.Command(line[0], line[1:]...).Run()
+			}
 		}()
 	}
 	wg.Wait()

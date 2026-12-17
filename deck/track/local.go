@@ -3,6 +3,7 @@ package track
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -19,7 +20,7 @@ import (
 
 func init() { Trackers["local-work"] = localWork }
 
-// localHeader: local-work's records' fields (see scripts/local-work)
+// localHeader: local-work's records' fields (see deck help local-work)
 const localHeader = "#repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime"
 
 // localWork: work lying on this machine, in the clones of the repositories
@@ -27,7 +28,8 @@ const localHeader = "#repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\ta
 // not pushed, worktrees holding uncommitted changes, detached ones holding
 // commits on no branch, the kept worktrees of stopped agents; branches
 // pushed as they are, but for those merged. Most recent first
-// (scripts/local-work)
+//
+// Its usage: deck help local-work (help/text/local-work.txt)
 func localWork(t *T, args []string) int {
 	state := source.StateHome()
 	t.Dir = filepath.Join(state, "github", "local-work")
@@ -51,7 +53,7 @@ func localWork(t *T, args []string) int {
 
 	// Agents by the project they run in: a worktree's directory name
 	agentIn, agentStateIn := map[string]string{}, map[string]string{}
-	if out, err := exec.Command(filepath.Join(source.Scripts(), "agent-list")).Output(); err == nil || len(out) > 0 {
+	if out, err := agentList(); err == nil || len(out) > 0 {
 		for _, r := range source.Parse(out) {
 			agentIn[r["project"]], agentStateIn[r["project"]] = r["session"], r["state"]
 		}
@@ -298,7 +300,7 @@ type changes struct {
 // countChanges: the changes of worktrees, counted side by side. No
 // optional locks (an agent may be committing there), but where writable
 // says (an agent's worktree, its agent done or idle: nobody there), the
-// status writing back the index it refreshed (see scripts/local-work)
+// status writing back the index it refreshed (see deck help local-work)
 func countChanges(ctx context.Context, worktrees []string, into map[string]*changes, writable func(string) bool) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -407,4 +409,13 @@ func sortRows[R any](rows []R, line func(R) string, opts ...string) []R {
 		by[l] = by[l][1:]
 	}
 	return out
+}
+
+// agentList: what agent-list prints (it failing: what it printed still)
+func agentList() ([]byte, error) {
+	line := source.Command("agent-list")
+	if line == nil {
+		return nil, errors.New("no deck to run agent-list")
+	}
+	return exec.Command(line[0], line[1:]...).Output()
 }

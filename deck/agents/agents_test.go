@@ -13,20 +13,20 @@ import (
 	"deck/source"
 )
 
-// world: a machine of its own: home, runtime directory, the scripts
-// (agent-list telling list), kitty on PATH answering ls with
+// world: a machine of its own: home, runtime directory, the scripts, deck
+// (DECK_BIN: deck agent list telling list), kitty on PATH answering ls with
 // title and keeping what it's sent (see sent)
 type world struct{ home, runtime, scripts, bin string }
 
 func newWorld(t *testing.T, list, title string) *world {
 	t.Helper()
 	w := &world{home: t.TempDir(), runtime: t.TempDir(), scripts: t.TempDir(), bin: t.TempDir()}
-	_ = os.WriteFile(filepath.Join(w.scripts, "agent-list"), []byte("#!/bin/sh\ncat <<'EOF'\n"+list+"EOF\n"), 0o755)
+	_ = os.WriteFile(filepath.Join(w.bin, "deck"), []byte("#!/bin/sh\n[ \"$*\" = 'agent list' ] || exit 3\ncat <<'EOF'\n"+list+"EOF\n"), 0o755)
 	_ = os.WriteFile(filepath.Join(w.bin, "kitty"), []byte(`#!/bin/bash
 printf '%s\n' "$*" >>"$KITTY_SENT"
 case "$*" in *" ls "*) printf '[{"tabs": [{"windows": [{"title": "%s"}]}]}]' "$KITTY_TITLE" ;; *--stdin*) cat >>"$KITTY_SENT"; echo >>"$KITTY_SENT" ;; esac
 `), 0o755)
-	for k, v := range map[string]string{"HOME": w.home, "XDG_RUNTIME_DIR": w.runtime, "DECK_SCRIPTS": w.scripts,
+	for k, v := range map[string]string{"HOME": w.home, "XDG_RUNTIME_DIR": w.runtime, "DECK_SCRIPTS": w.scripts, "DECK_BIN": filepath.Join(w.bin, "deck"),
 		"PATH": w.bin + ":" + os.Getenv("PATH"), "KITTY_SENT": w.runtime + "/sent", "KITTY_TITLE": title, "AGENT_HARNESS": ""} {
 		t.Setenv(k, v)
 	}

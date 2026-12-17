@@ -9,9 +9,8 @@
 # of stdin, ends the session.
 # Usage: fake-agent [--context <instructions>] [-- <prompt>]
 # Environment: FAKE_AGENT_DELAY, seconds each answer takes (default 1).
-# Transcripts: $XDG_STATE_HOME/agents-fake/<session>.jsonl (see fake.sh).
+# Transcripts: $XDG_STATE_HOME/agents-fake/<session>.jsonl (see deck/agents/fake.go).
 
-assets=$(dirname "$(dirname "$(readlink -f "$0")")")
 context='' prompt=''
 while [ $# -gt 0 ]; do
   case $1 in
@@ -28,7 +27,7 @@ mkdir -p "$dir"
 transcript="$dir/$session.jsonl"
 
 # Tells agent-state <state> [options] for this session
-tell() { "$assets/agent-state" "$1" --harness fake --session "$session" --transcript "$transcript" --cwd "$PWD" "${@:2}"; }
+tell() { "${DECK_BIN:-$HOME/bin/deck}" agent state "$1" --harness fake --session "$session" --transcript "$transcript" --cwd "$PWD" "${@:2}"; }
 # Adds <kind>'s <text> to the transcript
 record() { jq -nc --arg kind "$1" --arg text "$2" '{kind: $kind, text: $text}' >>"$transcript"; }
 

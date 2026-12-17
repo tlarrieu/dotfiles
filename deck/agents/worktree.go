@@ -17,7 +17,9 @@ import (
 // (the TEST_ENV_NUMBER its specs run with), taken as long as the worktree
 // exists. Its slot and the worktree (<parent>/<repo>-agents/<repo>-<slot>).
 // Slot files: "<worktree> <base commit> [<branch>]", then the repository's
-// branches at that time, one a line (see scripts/agent-worktree)
+// branches at that time, one a line
+//
+// Its usage: deck help agent-worktree (help/text/agent-worktree.txt)
 func Worktree(repository, commit, branch string) (int, string, error) {
 	first, last := 11, 19 // (a range clear of ours: AGENT_SLOTS overrides it, 11-19 say)
 	if s := os.Getenv("AGENT_SLOTS"); s != "" {

@@ -14,6 +14,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -23,35 +24,55 @@ import (
 
 	"deck/agents"
 	"deck/board"
+	"deck/help"
 	"deck/mcp"
 	"deck/settings"
 	"deck/track"
 )
 
 func main() {
-	// The settings' file, missing: created, to fill in
-	_ = settings.Ensure()
-	if len(os.Args) > 1 && os.Args[1] == "call" { // (deck call <helper>…: see call)
-		os.Exit(call(os.Args[2:]))
-	}
-	if len(os.Args) > 1 && os.Args[1] == "mcp-portal" { // (scripts/mcp-portal: see deck/mcp)
-		os.Exit(mcp.Main(os.Args[2:], os.Stdout, os.Stderr))
-	}
-	if len(os.Args) > 1 && os.Args[1] == "agent" { // (the agent scripts: see deck/agents)
-		os.Exit(agents.Main(os.Args[2:], os.Stdout, os.Stderr))
-	}
-	if len(os.Args) > 1 && os.Args[1] == "track" { // (the trackers' scripts: see deck/track)
-		os.Exit(track.Main(os.Args[2:], os.Stdout, os.Stderr))
-	}
 	snapshot := flag.String("snapshot", "", "print one frame at WIDTHxHEIGHT and exit")
 	detail := flag.String("detail", "", "with --snapshot: the detail pane open on this tab")
 	cursor := flag.Int("cursor", 0, "with --snapshot: the selected row")
 	color := flag.Bool("color", false, "with --snapshot: keep the colors")
 	filter := flag.String("filter", "", "prefilled filter (also matches :todo, :review, :agent…)")
 	demo := flag.Bool("demo", false, "fake rows, nothing read from this machine nor run")
-	agents := flag.Bool("agents", false, "open on the agents' view (a)")
+	agentsView := flag.Bool("agents", false, "open on the agents' view (a)")
 	projects := flag.Bool("projects", false, "open on the projects' view (p)")
 	next := flag.Bool("next", false, "open on what needs me the most (super+u)")
+	flag.Usage = func() { usage(os.Stderr) }
+
+	// Help: deck help [<command>], deck <command> --help
+	if args := os.Args[1:]; len(args) > 0 {
+		switch {
+		case args[0] == "help" || args[0] == "--help" || args[0] == "-h":
+			os.Exit(commandHelp(args[1:]))
+		case (args[0] == "agent" || args[0] == "track") && (len(args) == 1 || help.Asked(args[1:])):
+			fmt.Printf("deck %s <command> [<argument>…]: one of\n", args[0])
+			help.Commands(os.Stdout, args[0])
+			fmt.Println("Each one's help: deck help <command>, deck " + args[0] + " <command> --help")
+			os.Exit(0)
+		case (args[0] == "agent" || args[0] == "track") && help.Asked(args[2:]):
+			os.Exit(commandHelp(args[:2]))
+		case args[0] == "mcp-portal" && help.Asked(args[1:]):
+			os.Exit(commandHelp(args[:1]))
+		}
+	}
+
+	// The settings' file, missing: created, to fill in
+	_ = settings.Ensure()
+	if len(os.Args) > 1 && os.Args[1] == "call" { // (deck call <helper>…: see call)
+		os.Exit(call(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "mcp-portal" { // (see deck/mcp)
+		os.Exit(mcp.Main(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "agent" { // (the agents' commands: see deck/agents)
+		os.Exit(agents.Main(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "track" { // (the trackers: see deck/track)
+		os.Exit(track.Main(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	flag.Parse()
 
 	var m *model
@@ -79,7 +100,7 @@ func main() {
 	}
 
 	switch {
-	case *agents:
+	case *agentsView:
 		m.mode = agentsMode
 		m.refilter()
 	case *projects:
@@ -172,4 +193,37 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+// usage: deck's help: the board's flags, its commands
+func usage(out io.Writer) {
+	fmt.Fprint(out, `deck: the board (pull requests, reviews, tickets, issues, agents), and its commands
+
+Usage: deck [<flag>…]                 the board
+       deck <command> [<argument>…]   one of its commands (below)
+       deck help <command>            a command's help (deck <command> --help too)
+
+Flags:
+`)
+	flag.CommandLine.SetOutput(out)
+	flag.PrintDefaults()
+	fmt.Fprintln(out, "\nCommands:")
+	help.Commands(out, "")
+	fmt.Fprintln(out, "  deck call <helper> [<argument>…]  a helper of deck's, for neovim's :Review (deck call: their names)")
+}
+
+// commandHelp: deck help [<command>]: a command's help (none: deck's)
+func commandHelp(words []string) int {
+	if len(words) == 0 {
+		usage(os.Stdout)
+		return 0
+	}
+	text, ok := help.Text(words...)
+	if !ok {
+		fmt.Fprintln(os.Stderr, "deck help: no such command: "+strings.Join(words, " "))
+		usage(os.Stderr)
+		return 2
+	}
+	fmt.Print(text)
+	return 0
 }

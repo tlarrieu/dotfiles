@@ -6,23 +6,34 @@ import (
 	"testing"
 )
 
-// A script's output and status; exiting 2: its complaint (stderr) instead
+// A command's output and status (deck run with its subcommand); exiting
+// 2: its complaint (stderr) instead; no such command: -1
 func TestRun(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("DECK_SCRIPTS", dir)
-	write := func(name, body string) {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
-			t.Fatal(err)
-		}
+	bin := filepath.Join(t.TempDir(), "deck")
+	t.Setenv("DECK_BIN", bin)
+	if err := os.WriteFile(bin, []byte(`#!/bin/sh
+case "$*" in
+  "track merge-queue --cached") echo records ;;
+  "track review-queue") echo records; exit 1 ;;
+  "agent list") echo nothing; echo 'agent-list: signed out' >&2; exit 2 ;;
+  *) echo "$*"; exit 3 ;;
+esac
+`), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	write("fine", "echo records\n")
-	write("stale", "echo records; exit 1\n")
-	write("out", "echo nothing; echo 'out: signed out' >&2; exit 2\n")
+	if out, code := Run("nothing-of-deck's"); out != nil || code != -1 {
+		t.Errorf("no such command: %q %d", out, code)
+	}
 	for _, c := range []struct {
-		script, want string
-		code         int
-	}{{"fine", "records\n", 0}, {"stale", "records\n", 1}, {"out", "out: signed out\n", 2}} {
-		if out, code := Run(c.script); string(out) != c.want || code != c.code {
+		script, arg, want string
+		code              int
+	}{{"merge-queue", "--cached", "records\n", 0}, {"review-queue", "", "records\n", 1},
+		{"agent-list", "", "agent-list: signed out\n", 2}} {
+		var args []string
+		if c.arg != "" {
+			args = []string{c.arg}
+		}
+		if out, code := Run(c.script, args...); string(out) != c.want || code != c.code {
 			t.Errorf("%s: %q %d, want %q %d", c.script, out, code, c.want, c.code)
 		}
 	}

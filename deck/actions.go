@@ -318,7 +318,8 @@ type noteMsg struct {
 	failed bool
 }
 
-// Where a command lives: the scripts' directory, ~/apps, else $PATH
+// Where a command lives: the scripts' directory, ~/apps, else $PATH (one
+// of deck's own: see spawn)
 func command(name string) string {
 	home, _ := os.UserHomeDir()
 	for _, dir := range []string{source.Scripts(), filepath.Join(home, "apps")} {
@@ -334,7 +335,11 @@ func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 // spawn starts a command in a session of its own, its output nowhere; env:
 // added to its environment. exited: closed as it ends
 func spawn(env []string, name string, args ...string) (exited <-chan struct{}, err error) {
-	cmd := exec.Command(command(name), args...)
+	line := source.Command(name, args...) // (one of deck's own commands)
+	if line == nil {
+		line = append([]string{command(name)}, args...)
+	}
+	cmd := exec.Command(line[0], line[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)

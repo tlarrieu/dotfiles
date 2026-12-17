@@ -1,5 +1,5 @@
 // Package mcp: a client of the MCP portal (an HTTP MCP server behind
-// OAuth, deck's linear.mcp setting), in-process: scripts/mcp-portal's
+// OAuth, deck's linear.mcp setting), in-process: deck mcp-portal's
 // calls (its login aside: mcp-portal login), sharing its state: its tokens
 // (refreshed, either way), its MCP sessions, a call at a time each, their
 // slots locked as it locks them. Its errors said as it says them

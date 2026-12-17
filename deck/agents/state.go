@@ -18,7 +18,9 @@ import (
 // hooks), for the panel and deck: <idle|running|done|attention|end|subagent>
 // --harness <name> --session <id> [--transcript <path>] [--cwd <dir>]
 // [--turn] [--message <text>] [--subagent <id> [--subagent-done]] (see
-// scripts/agent-state, whose usage tells what each means)
+// deck help agent-state, whose usage tells what each means)
+//
+// Its usage: deck help agent-state (help/text/agent-state.txt)
 func State(args []string, errs io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(errs, "agent-state: --harness and --session are required")
@@ -230,7 +232,9 @@ func State(args []string, errs io.Writer) int {
 	}
 	// A turn's end: what it left in its worktree, for local work
 	if state == "done" || state == "idle" {
-		setsid(filepath.Join(source.Scripts(), "local-work"))
+		if line := source.Command("local-work"); line != nil {
+			setsid(line...)
+		}
 	}
 	return 0
 }

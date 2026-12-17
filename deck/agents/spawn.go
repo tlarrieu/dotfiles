@@ -97,7 +97,9 @@ func currentProject() string {
 // repository, in a worktree of its own (see Worktree), set up by
 // ~/.config/deck/agent-setup/<repository>; with AGENT_IN_PLACE, right in
 // AGENT_DIR's checkout. Its prompt (none: an interactive session). How it
-// goes told in a notification (see scripts/agent-spawn: its environment)
+// goes told in a notification
+//
+// Its usage: deck help agent-spawn (help/text/agent-spawn.txt)
 func Spawn(prompt string, errs io.Writer) int {
 	pr := os.Getenv("AGENT_PR")
 	var files []string
@@ -280,7 +282,9 @@ test databases and Redis: keep it as is.
 	}
 	agent += `; echo; echo "` + label + ` exited with status $code: press Enter to close"; read; end`
 	if !main { // (the main terminal stays: only the agent's tab goes)
-		agent += "; " + filepath.Join(source.Scripts(), "agent-close-window")
+		if line := source.Command("agent-close-window"); line != nil {
+			agent += "; " + strings.Join(line, " ")
+		}
 	}
 
 	// The user's main terminal, when open: a tab of its own there, the

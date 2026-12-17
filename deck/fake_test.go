@@ -12,23 +12,25 @@ import (
 	"testing"
 	"time"
 
-	lifecycle "deck/agents" // (agents: the test's agents directory)
+	lifecycle "deck/agents"
+	"deck/source" // (agents: the test's agents directory)
 )
 
-// TestFakeHarness: the agent scripts' checks (fake-test's, before it
+// TestFakeHarness: the agents' commands' checks (fake-test's, before it
 // went): the fake harness (deck/agents/fake.go) driven through them
 // (agent-state, agent-list, agent-spawn, agent-sweep, agent-jump,
 // agent-pr), each step's outcome checked: they need nothing Claude's.
-// Black-box, whatever runs them (bash, or deck behind their wrappers:
-// this deck, built for the test, first on PATH). In a throwaway directory
+// Black-box: run as commands of this deck, built for the test (DECK_BIN,
+// first on PATH too), its assets from scripts/ (DECK_TEST_SCRIPTS: from
+// another copy of them). In a throwaway directory
 // (state, runtime files, a git repository and its agent worktree), kitty,
 // notifications, sounds and awesome stubbed: nothing shows on screen,
 // nothing of the live agents is touched
 func TestFakeHarness(t *testing.T) {
 	if testing.Short() {
-		t.Skip("drives the agent scripts for some seconds")
+		t.Skip("drives the agents' commands for some seconds")
 	}
-	scripts, err := filepath.Abs(cmp.Or(os.Getenv("DECK_TEST_SCRIPTS"), "../scripts")) // (another: a copy, its scripts swapped)
+	scripts, err := filepath.Abs(cmp.Or(os.Getenv("DECK_TEST_SCRIPTS"), "../scripts")) // (another: a copy of them)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +49,8 @@ func TestFakeHarness(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	build := exec.Command("go", "build", "-o", filepath.Join(T, "bin", "deck"), ".")
+	deck := filepath.Join(T, "bin", "deck")
+	build := exec.Command("go", "build", "-o", deck, ".")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
@@ -75,13 +78,14 @@ func TestFakeHarness(t *testing.T) {
 	for _, e := range os.Environ() {
 		switch strings.SplitN(e, "=", 2)[0] {
 		case "PATH", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "FAKE_AGENT_DELAY", "WINDOWID", "KITTY_LISTEN_ON",
-			"KITTY_WINDOW_ID", "AGENT_HARNESS", "AGENT_NOTIFICATION", "DECK_SCRIPTS":
+			"KITTY_WINDOW_ID", "AGENT_HARNESS", "AGENT_NOTIFICATION", "DECK_SCRIPTS", "DECK_BIN":
 			continue
 		}
 		env = append(env, e)
 	}
 	env = append(env, "PATH="+filepath.Join(T, "bin")+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+filepath.Join(T, "run"),
-		"XDG_STATE_HOME="+filepath.Join(T, "state"), "FAKE_AGENT_DELAY=0.2", "DECK_SCRIPTS="+scripts)
+		"XDG_STATE_HOME="+filepath.Join(T, "state"), "FAKE_AGENT_DELAY=0.2", "DECK_SCRIPTS="+scripts,
+		"DECK_BIN="+deck)
 	agents := filepath.Join(T, "run", "agents")
 
 	run := func(dir string, extra []string, name string, args ...string) string {
@@ -90,7 +94,10 @@ func TestFakeHarness(t *testing.T) {
 		out, _ := cmd.Output()
 		return string(out)
 	}
-	script := func(name string, args ...string) string { return run(T, nil, filepath.Join(scripts, name), args...) }
+	// script: one of deck's commands, by its name (agent-list: deck agent list)
+	script := func(name string, args ...string) string {
+		return run(T, nil, deck, append(append([]string{}, source.Commands[name]...), args...)...)
+	}
 	start := time.Now()
 	check := func(what string, ok bool) {
 		t.Helper()
@@ -214,7 +221,7 @@ func TestFakeHarness(t *testing.T) {
 	in.Close()
 
 	t.Log("-- spawning one (agent-spawn)")
-	run(T, []string{"AGENT_HARNESS=fake", "AGENT_DIR=" + project}, filepath.Join(scripts, "agent-spawn"), "Do it")
+	run(T, []string{"AGENT_HARNESS=fake", "AGENT_DIR=" + project}, deck, "agent", "spawn", "Do it")
 	session, _ := os.ReadFile(filepath.Join(T, "session"))
 	check("its window runs the fake agent, prompt and context passed",
 		strings.Contains(string(session), "harness/fake-agent --context $context -- $prompt"))
@@ -229,7 +236,7 @@ func TestFakeHarness(t *testing.T) {
 	}
 	info, err := os.Stat(worktree)
 	check("in an agent worktree of its own", err == nil && info.IsDir() && worktree != project)
-	run(T, []string{"AGENT_HARNESS=nope", "AGENT_DIR=" + project}, filepath.Join(scripts, "agent-spawn"), "Do it")
+	run(T, []string{"AGENT_HARNESS=nope", "AGENT_DIR=" + project}, deck, "agent", "spawn", "Do it")
 	check("a harness with no launch: not started, told why", called("the nope harness can't launch agents")())
 
 	t.Log("-- its worktree (agent-sweep)")

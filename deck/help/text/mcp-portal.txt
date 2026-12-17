@@ -1,0 +1,18 @@
+A client of an MCP portal (an HTTP MCP server behind OAuth), for scripts
+reaching what it serves (Linear, for linear-issues) the way agents do, as
+me: signed in once in the browser, its tokens kept and refreshed. deck's,
+now (deck/mcp, in Go: deck runs its calls in-process, sharing what's kept
+here); this, for what calls it from outside deck.
+
+The portal: its URL, deck's linear.mcp setting (in
+~/.config/deck/settings.json, see deck/settings: out of the dotfiles).
+Its tokens: ~/.local/state/mcp-portal/auth.json, its MCP sessions (reused,
+till they expire): session.<n>.json there (mode 600), a call at a time
+each. It registers itself with the portal (OAuth dynamic registration, a
+public client with PKCE): Claude Code's own credentials stay its own.
+
+Usage: deck mcp-portal login        (sign in, in the browser)
+       deck mcp-portal tools   (the tools served: name, description, input schema, as JSON)
+       deck mcp-portal call <tool> [<arguments, as a JSON object>]
+                               (prints the tool's result: its text content, else the result as JSON)
+Exits 2 when not configured or not signed in (says why), 1 on a failure.
