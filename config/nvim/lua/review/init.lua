@@ -2,7 +2,7 @@
 -- :Review in lua/plug/git.lua: CodeDiff pr, as GitHub has it, nothing checked out; deck's r does, see deck/review.go), then, in either pane (the old code on the left, the
 -- new on the right): o on a line, or lines (visual), comments on them; O on the whole file. Written in a float (:w
 -- posts it, q leaves it, :q! drops what's written), the comment goes in my pending review on GitHub (see
--- github_draft_comment in scripts/lib/github.sh): only I see it, until the review is submitted. Those in it shown: a
+-- github_draft_comment in deck/github/drafts.go): only I see it, until the review is submitted. Those in it shown: a
 -- bar along their lines, a card after them (see lua/review/card.lua); a file's, a card before its first line. o on a
 -- line of one of my drafts, O on a file with one, edits it (emptied, :w deletes it, see github_edit_draft); a visual
 -- selection, a new comment still. <c-n>, <c-p>: to my next draft, my previous, file after file.
@@ -10,7 +10,6 @@
 local codediff = require('codediff.api')
 local card = require('review.card')
 
-local github_sh = vim.fn.expand('~/scripts/lib/github.sh')
 -- The panes stay aligned (scrolled together, row for row) by codediff's fillers, virtual lines where one side has no
 -- lines the other has. A card's as many rows go in the other pane too, as fillers, at the same row: in the middle of a
 -- block of fillers, the block split, its rows after the card's moved to ns_tail. Neovim draws a line's virtual lines
@@ -29,9 +28,9 @@ local notify = function(message, level)
   vim.notify(message, level or vim.log.levels.INFO, { title = 'Review' })
 end
 
--- One of scripts/lib/github.sh's functions, on_done(out) once it's done, on_done(nil, why) when it fails
+-- One of deck's helpers (deck call, see deck/native.go), on_done(out) once it's done, on_done(nil, why) when it fails
 local github = function(fn, args, on_done)
-  local cmd = vim.list_extend({ 'bash', '-c', '. "$0"; "$@"', github_sh, fn }, args)
+  local cmd = vim.list_extend({ 'deck', 'call', fn }, args)
   vim.system(cmd, { text = true }, function(res)
     vim.schedule(function()
       local out = vim.trim(res.stdout or '')

@@ -57,14 +57,15 @@ sentry_base() {
 
 # A request to a path of Sentry's API (after /api/0/), curl's arguments
 # after it. Fails on an HTTP error. The token goes through a file
-# descriptor, out of the process list
+# descriptor, out of the process list. $sentry_api_base set: that API's
+# (https://sentry.io: users/me, which a region's lacks), not the region's
 # Usage: sentry_curl <path> [<curl args>…]
 sentry_curl() {
   local path=$1 token base
   shift
   token=$(deck_setting .sentry.token)
   [ -n "$token" ] || { echo "missing token in $deck_settings_shown" >&2; return 1; }
-  base=$(sentry_base "$token")
+  base=${sentry_api_base:-$(sentry_base "$token")}
   curl -sSf --max-time 30 -H @<(printf 'Authorization: Bearer %s\n' "$token") "$@" "$base/api/0/$path"
 }
 
@@ -146,7 +147,7 @@ sentry_assignees() {
   # shellcheck disable=SC2064 # the files now
   trap "rm -f $me $users $teams $teams.mine $users.*" RETURN
   # (each read whole first: through a pipe, a failure would be jq's success)
-  sentry_api users/me/ >"$me" && sentry_api_all "organizations/$sentry_org/teams/" >"$teams" || return
+  sentry_api_base=https://sentry.io sentry_api users/me/ >"$me" && sentry_api_all "organizations/$sentry_org/teams/" >"$teams" || return
   jq -c '[.[] | select(.isMember)] | unique_by(.id)' "$teams" >"$teams.mine" && mv "$teams.mine" "$teams" || return
   for slug in $(jq -r '.[].slug' "$teams"); do
     sentry_api_all "teams/$sentry_org/$slug/members/" >"$users.$slug" 2>/dev/null || {

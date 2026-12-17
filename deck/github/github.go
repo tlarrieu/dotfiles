@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -25,8 +26,8 @@ const Timeout = 60 * time.Second
 
 // Client: GitHub's GraphQL and REST APIs, one connection pool for both
 type Client struct {
-	gql  *api.GraphQLClient
-	rest *api.RESTClient
+	gql        *api.GraphQLClient
+	rest, diff *api.RESTClient // (diff: answering diffs, see PRDiff)
 }
 
 // New: a client, given its options (tests: a Transport of their own, an
@@ -55,7 +56,12 @@ func New(opts api.ClientOptions) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{gql, rest}, nil
+	opts.Headers = map[string]string{"Accept": "application/vnd.github.v3.diff"}
+	diff, err := api.NewRESTClient(opts)
+	if err != nil {
+		return nil, err
+	}
+	return &Client{gql, rest, diff}, nil
 }
 
 // ErrSignedOut: gh holds no token (see Why)
@@ -106,6 +112,21 @@ func (c *Client) REST(ctx context.Context, method, path string, body, out any) e
 		return c.rest.DoWithContext(ctx, method, path, nil, out)
 	}
 	return c.rest.DoWithContext(ctx, method, path, sent, out)
+}
+
+// Text: a REST call's answer as it comes (a job's log, say: GitHub's
+// redirect followed), not JSON
+func (c *Client) Text(ctx context.Context, path string) (string, error) {
+	return text(c.rest.RequestWithContext(ctx, http.MethodGet, path, nil))
+}
+
+func text(resp *http.Response, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	return string(b), err
 }
 
 // Why: what a failed call means, said as the trackers do (see github_why

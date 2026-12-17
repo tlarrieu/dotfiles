@@ -1,8 +1,10 @@
 package settings
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -27,5 +29,33 @@ func TestLoad(t *testing.T) {
 		s.GitHub.ReviewWorkflows[0] != "Bot" || s.GitHub.Deploy.Tested != "t.yml" || s.Sentry.View == "" ||
 		s.Linear.MCP != "https://m/mcp" || s.Linear.Glyphs["Bug"] != "b" || s.Agents.Projects[0].Short != "a" {
 		t.Errorf("%+v", s)
+	}
+}
+
+// Set: the value set, the rest as it was (its order, jq's layout)
+func TestSet(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	_ = os.MkdirAll(dir+"/deck", 0o755)
+	was := "{\n  \"github\": {\n    \"repos\": [],\n    \"bots\": [\n      \"robot\"\n    ]\n  },\n  \"linear\": {\n    \"mcp\": \"https://x\",\n    \"glyphs\": {\n      \"Bug\": \"<&>\"\n    },\n    \"pinned\": [\n      \"A\"\n    ],\n    \"agents\": []\n  }\n}\n"
+	_ = os.WriteFile(File(), []byte(was), 0o600)
+	if err := Set(".linear.pinned", json.RawMessage(`["Billing", "Café"]`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Set(".agents.projects", json.RawMessage(`[]`)); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(File())
+	want := strings.Replace(was, "\"pinned\": [\n      \"A\"\n    ]", "\"pinned\": [\n      \"Billing\",\n      \"Café\"\n    ]", 1)
+	want = strings.TrimSuffix(want, "}\n") + ",\n  \"agents\": {\n    \"projects\": []\n  }\n}\n"
+	want = strings.Replace(want, "  }\n,\n", "  },\n", 1)
+	if string(got) != want {
+		t.Errorf("%s\nwant\n%s", got, want)
+	}
+	if info, _ := os.Stat(File()); info.Mode().Perm() != 0o600 {
+		t.Errorf("%v", info.Mode())
+	}
+	if Set(".linear.pinned", json.RawMessage(`[`)) == nil || Set("..x", json.RawMessage(`1`)) == nil {
+		t.Error("taken")
 	}
 }

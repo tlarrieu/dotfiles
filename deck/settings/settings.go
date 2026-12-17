@@ -6,9 +6,12 @@
 package settings
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -64,4 +67,109 @@ func Load() Settings {
 		_ = json.Unmarshal(data, &s)
 	}
 	return s
+}
+
+// Set: a setting (path: its keys, as jq's .linear.pinned) given its value
+// (JSON), the file written over in one go (mine alone still), the rest of
+// it as it was: its keys in their order, laid out as jq lays it out
+// (deck_set_setting)
+func Set(path string, value json.RawMessage) error {
+	file := File()
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	keys := strings.Split(strings.TrimPrefix(path, "."), ".")
+	if !json.Valid(value) || slices.Contains(keys, "") {
+		return errors.New("not a setting and its JSON value: " + path + " " + string(value))
+	}
+	set, err := setIn(data, keys, value)
+	if err != nil {
+		return err
+	}
+	var out bytes.Buffer
+	if err := json.Indent(&out, set, "", "  "); err != nil {
+		return err
+	}
+	out.WriteByte('\n')
+	tmp, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".*")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.Write(out.Bytes())
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), file)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
+}
+
+// setIn: obj (JSON: an object, else null) with keys' value set, compact,
+// its keys in order (a new one last)
+func setIn(obj json.RawMessage, keys []string, value json.RawMessage) (json.RawMessage, error) {
+	if len(keys) == 0 {
+		return compact(value)
+	}
+	type kv struct {
+		k string
+		v json.RawMessage
+	}
+	var fields []kv
+	if t := bytes.TrimSpace(obj); len(t) > 0 && string(t) != "null" {
+		d := json.NewDecoder(bytes.NewReader(t))
+		if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
+			return nil, errors.New("not an object, where " + keys[0] + " goes")
+		}
+		for d.More() {
+			tok, err := d.Token()
+			if err != nil {
+				return nil, err
+			}
+			var v json.RawMessage
+			if err := d.Decode(&v); err != nil {
+				return nil, err
+			}
+			fields = append(fields, kv{tok.(string), v})
+		}
+	}
+	i := slices.IndexFunc(fields, func(f kv) bool { return f.k == keys[0] })
+	if i < 0 {
+		fields = append(fields, kv{k: keys[0]})
+		i = len(fields) - 1
+	}
+	v, err := setIn(fields[i].v, keys[1:], value)
+	if err != nil {
+		return nil, err
+	}
+	fields[i].v = v
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for j, f := range fields {
+		if j > 0 {
+			b.WriteByte(',')
+		}
+		enc := json.NewEncoder(&b) // (no HTML escapes, as jq)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(f.k)
+		b.Truncate(b.Len() - 1) // (its line break)
+		b.WriteByte(':')
+		c, err := compact(f.v)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(c)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
+
+func compact(v json.RawMessage) (json.RawMessage, error) {
+	var b bytes.Buffer
+	err := json.Compact(&b, v)
+	return b.Bytes(), err
 }

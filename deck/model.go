@@ -261,7 +261,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		requests: map[string]*agentRequest{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
 		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, seen: map[string]seenMark{},
-		act: spawn, sh: source.Shell, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess, reviewable: gitReviewable,
+		act: spawn, sh: helper, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess, reviewable: gitReviewable,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
 	m.setRows(rows, status, false)

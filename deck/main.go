@@ -25,6 +25,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "call" { // (deck call <helper>…: see call)
+		os.Exit(call(os.Args[2:]))
+	}
 	snapshot := flag.String("snapshot", "", "print one frame at WIDTHxHEIGHT and exit")
 	detail := flag.String("detail", "", "with --snapshot: the detail pane open on this tab")
 	cursor := flag.Int("cursor", 0, "with --snapshot: the selected row")
