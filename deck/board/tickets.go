@@ -359,6 +359,31 @@ func TicketFace(t *Ticket) string {
 	return "TICKET_" + strings.ToUpper(t.Type)
 }
 
+// StateRank: where a status goes among its team's, in Linear's order: by
+// type, then (started ones, Linear telling no position) in progress, on
+// hold, in review, then validation, verification, QA: by their names (as
+// linear_states sorts them; a list kept from before, sorted again)
+func StateRank(name, typ string) [2]int {
+	types := map[string]int{"triage": 0, "backlog": 1, "unstarted": 2, "started": 3, "completed": 4, "canceled": 5, "duplicate": 6}
+	t, ok := types[typ]
+	if !ok {
+		t = len(types)
+	}
+	started := 0
+	switch n := strings.ToLower(name); {
+	case strings.Contains(n, "validat") || strings.Contains(n, "verif") || qaWord.MatchString(name):
+		started = 3
+	case strings.Contains(n, "review"):
+		started = 2
+	case strings.Contains(n, "hold"):
+		started = 1
+	}
+	return [2]int{t, started}
+}
+
+// qaWord: QA, a word of a status's name
+var qaWord = regexp.MustCompile(`(?i)\bQA\b`)
+
 // PriorityFace: the face of a ticket's priority
 func PriorityFace(p int) string {
 	if f, ok := map[int]string{1: "URGENT", 2: "HIGH", 3: "MEDIUM", 4: "LOW"}[p]; ok {

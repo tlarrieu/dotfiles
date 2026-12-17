@@ -1,10 +1,12 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -57,6 +59,15 @@ func (m *model) openStates(r *board.Row, lines []string) {
 	var items []pickItem
 	types := map[string]string{} // a status's type, by its id
 	sel := 0
+	lines = slices.Clone(lines)
+	slices.SortStableFunc(lines, func(a, b string) int { // (in Linear's order, see StateRank: a list kept from before too)
+		fa, fb := strings.Split(a, "\t"), strings.Split(b, "\t")
+		if len(fa) < 3 || len(fb) < 3 {
+			return 0
+		}
+		ra, rb := board.StateRank(fa[1], fa[2]), board.StateRank(fb[1], fb[2])
+		return cmp.Or(cmp.Compare(ra[0], rb[0]), cmp.Compare(ra[1], rb[1]))
+	})
 	for _, l := range lines {
 		f := strings.Split(l, "\t") // id, name, type
 		if len(f) < 3 || f[0] == "" {

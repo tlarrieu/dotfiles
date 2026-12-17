@@ -433,3 +433,20 @@ func TestTicketPRLinked(t *testing.T) {
 	}
 	t.Errorf("no link to it:\n%s", ansi.Strip(m.View()))
 }
+
+// A team's statuses in Linear's order whatever the list's (one kept from
+// before, sorted otherwise): by type, then in progress, on hold, in
+// review, validation
+func TestStatesOrdered(t *testing.T) {
+	m, _ := demoModel(t)
+	r := m.visible[pickKey(t, m, "linear:INV-31")]
+	m.openStates(r, []string{"s5\tDone\tcompleted", "s3\tSupport validation\tstarted", "s1\tIn Progress\tstarted",
+		"s2\tOn Hold\tstarted", "s4\tIn Review\tstarted", "s0\tTodo\tunstarted"})
+	var got []string
+	for _, it := range m.picker.items {
+		got = append(got, it.label)
+	}
+	if want := "Todo,In Progress,On Hold,In Review,Support validation,Done"; strings.Join(got, ",") != want {
+		t.Errorf("%s, want %s", strings.Join(got, ","), want)
+	}
+}
