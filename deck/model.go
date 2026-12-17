@@ -91,6 +91,7 @@ type model struct {
 	tab         int                        // the tab chosen (see shownTab)…
 	tabRow      string                     // …on this row (another: its own, see landTab)
 	scroll      int
+	drawnScroll int // the scroll as last drawn: which way it went since (see snapSticky)
 
 	filter    textinput.Model
 	filtering bool

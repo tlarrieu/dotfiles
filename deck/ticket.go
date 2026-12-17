@@ -187,9 +187,9 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	pills = m.tabBar(pills, ids, on.tab, width)
 	head := m.rowHead(r, width)
 	if on.tab == tabAgent {
-		return m.paneBody(pills, head, false, m.agentContent(r, width), true, width, height)
+		return m.paneBody(pills, head, false, m.agentContent(r, width), true, false, width, height)
 	}
-	return m.paneBody(pills, head, on.join, on.content(), false, width, height)
+	return m.paneBody(pills, head, on.join, on.content(), false, on.tab == tabDiff || on.tab == tabPending, width, height)
 }
 
 // facts: a fact's parts, comma apart (see add)

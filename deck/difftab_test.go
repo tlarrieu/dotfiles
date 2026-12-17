@@ -368,3 +368,118 @@ func TestDiffTabChosenEarly(t *testing.T) {
 		t.Errorf("its diff fetched: tab %d", m.shownTab())
 	}
 }
+
+// The Code tab scrolled, a line at a time, either way, windows of a few
+// heights: where it settles (see snapSticky), the topmost file's head
+// (its name, its counts) pinned over the window's first lines exactly
+// while some of its content shows under it, what's hidden above on its
+// border; none while its own top shows. What's left of a file too short
+// for its head and a line: snapped past, on to the next one's top
+// scrolling down, back to its head over its content scrolling up
+func TestStickyFileHead(t *testing.T) {
+	const width = 60
+	full := diffTab(parseDiff(sampleDiff), nil, width, time.Time{}, time.Time{})
+	plain := make([]string, len(full))
+	for i, l := range full {
+		plain[i] = ansi.Strip(l)
+	}
+	head := func(top int) string { // (a card's head, as its line has it, inside its border)
+		return strings.TrimSpace(strings.Trim(plain[top+1], "│"))
+	}
+	pinnedOnce, snappedOnce := false, false
+	for _, n := range []int{6, 8, 10} {
+		for start := 1; start+n <= len(full); start++ {
+			for _, down := range []bool{true, false} {
+				at := snapSticky(full, start, n, down)
+				if at+n > len(full) {
+					continue // (past the end: kept within it, see paneBody)
+				}
+				if again := snapSticky(full, at, n, down); again != at {
+					t.Errorf("n %d start %d down %v: snapped to %d, then %d", n, start, down, at, again)
+				}
+				if at != start {
+					snappedOnce = true
+					switch {
+					case down && !strings.HasPrefix(plain[at], "╭"):
+						t.Errorf("n %d start %d: snapped down to %d, not a file's top: %q", n, start, at, plain[at])
+					case at > start == !down:
+						t.Errorf("n %d start %d down %v: snapped the other way, to %d", n, start, down, at)
+					}
+				}
+				end := at + n
+				lines := stickyHead(full, at, torn(full[at:end], at, len(full)-end, width), width)
+				top, bottom, inside := stickyCard(full, at)
+				content := false // (lines of it in sight, as drawn, past its head)
+				for i, l := range lines {
+					if a := at + i; inside && a > top+1 && a < bottom && l == full[a] {
+						content = true
+					}
+				}
+				pinned := inside && strings.Contains(ansi.Strip(lines[1]), head(top))
+				switch {
+				case inside && !pinned:
+					t.Errorf("n %d at %d: inside %q, not pinned:\n%s", n, at, head(top), ansi.Strip(strings.Join(lines, "\n")))
+				case pinned && !content:
+					t.Errorf("n %d at %d: %q pinned over nothing of it", n, at, head(top))
+				case pinned && (!strings.Contains(ansi.Strip(lines[0]), "↑") || !strings.HasPrefix(ansi.Strip(lines[2]), "├")):
+					t.Errorf("n %d at %d: not its card's top, what's hidden on its border:\n%s", n, at, ansi.Strip(strings.Join(lines, "\n")))
+				}
+				pinnedOnce = pinnedOnce || pinned
+			}
+		}
+	}
+	if !pinnedOnce || !snappedOnce {
+		t.Errorf("not both seen: pinned %v, snapped %v", pinnedOnce, snappedOnce)
+	}
+}
+
+// The Code tab scrolled down a line at a time: every window starts on a
+// file's top, its own or pinned (never on what's left of one), each
+// file's at most once in a row, in order
+func TestStickySnapsInPane(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["github_pr_diff"] = sampleDiff
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiff)
+	m.height = 14
+	var seen []string
+	for range 40 {
+		lines := strings.Split(ansi.Strip(m.viewDetail(64)), "\n")
+		first := strings.TrimSpace(lines[4])
+		if !strings.HasPrefix(first, "╭") {
+			t.Fatalf("scroll %d: not a file's top first:\n%s", m.scroll, strings.Join(lines, "\n"))
+		}
+		name := strings.TrimSpace(strings.Trim(strings.TrimSpace(lines[5]), "│"))
+		if len(seen) == 0 || seen[len(seen)-1] != name {
+			seen = append(seen, name)
+		}
+		m.scroll++
+	}
+	want := []string{"app/models/invoice.rb  +2 −1", "old_name.rb → new_name.rb  +0 −0", "spec/invoice_spec.rb  +2 −0 · new"}
+	if len(seen) < len(want) || strings.Join(seen[:len(want)], "|") != strings.Join(want, "|") {
+		t.Errorf("files at the top, in turn: %q", seen)
+	}
+}
+
+// The Code tab scrolled into a file: its head pinned atop the window, one
+// with the card it heads: what's hidden above on its top border, its name,
+// a rule into its content (no box of its own, no count under it)
+func TestStickyFileHeadInPane(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["github_pr_diff"] = sampleDiff
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiff)
+	m.height = 14
+	m.scroll = 2
+	lines := strings.Split(ansi.Strip(m.viewDetail(64)), "\n")
+	at := -1
+	for i, l := range lines {
+		if strings.Contains(l, "app/models/invoice.rb") {
+			at = i
+		}
+	}
+	if at < 1 || !strings.Contains(lines[at-1], "↑") || !strings.HasPrefix(strings.TrimSpace(lines[at-1]), "╭") ||
+		!strings.HasPrefix(strings.TrimSpace(lines[at+1]), "├") || strings.Contains(lines[at+2], "↑") {
+		t.Errorf("not its card's top, what's hidden on its border:\n%s", strings.Join(lines, "\n"))
+	}
+}

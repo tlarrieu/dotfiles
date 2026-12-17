@@ -312,7 +312,7 @@ func (m *model) agentFoot(r *board.Row, width int) []string {
 // height, clipped to width. Joined (join: the content a card), the head's
 // bottom border a rule while the card's under it, its top border gone;
 // else closed, the content straight under it
-func (m *model) paneBody(tabs, head []string, join bool, content []string, agent bool, width, height int) string {
+func (m *model) paneBody(tabs, head []string, join bool, content []string, agent, sticky bool, width, height int) string {
 	var top []string
 	if len(tabs) > 0 {
 		top = []string{strings.Join(tabs, "  "), ""}
@@ -372,13 +372,17 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		m.pastEnd = hides
 	}
 	m.scroll = max(min(m.scroll, max(len(content)-room, 0)), -m.pastEnd)
+	if sticky { // (past what's left of a file under its pinned head, see snapSticky)
+		m.scroll = max(min(snapSticky(content, m.scroll, room, m.scroll >= m.drawnScroll), max(len(content)-room, 0)), 0)
+		m.drawnScroll = m.scroll
+	}
 	past := max(-m.scroll, 0) // (blank under it, all shown above it once)
 	start, end := m.scroll, min(m.scroll+room, len(content))
 	if m.fromEnd() { // (its latest last: up from its end)
 		end = len(content) - max(m.scroll, 0)
 		start = max(end-(room-past), 0)
 	}
-	all := len(content)
+	all, full := len(content), content
 	content = content[start:end]
 	// What's hidden above, below, told on the window's edges (see torn);
 	// joined, above on the head's bottom rule, no line of the card's
@@ -392,6 +396,9 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		content = torn(content, 0, all-end, width)
 	} else {
 		content = torn(content, start, all-end, width)
+	}
+	if sticky { // (the topmost file's head, pinned over the window's first lines, see stickyHead)
+		content = stickyHead(full, start, content, width)
 	}
 	if len(head) > 0 && headGlyph(head) { // (its glyph's rule, down to its bottom)
 		top[len(top)-1] = joint(top[len(top)-1], headSplit, "┴")
@@ -411,6 +418,78 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		lines = append(lines, clip.Render(l))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// stickyCard: the card full[start] is in, scrolled past its top (its
+// top, its bottom border's line); ok false: none (between cards, its own
+// top in sight)
+func stickyCard(full []string, start int) (top, bottom int, ok bool) {
+	if start <= 0 || start >= len(full) {
+		return 0, 0, false
+	}
+	top = -1
+	for i := start; i >= 0; i-- {
+		if strings.HasPrefix(ansi.Strip(full[i]), "╭") {
+			top = i
+			break
+		}
+		if !inCard(full[i]) { // (between cards)
+			return 0, 0, false
+		}
+	}
+	if top < 0 || top >= start || top+1 >= len(full) {
+		return 0, 0, false
+	}
+	bottom = top + 1
+	for bottom < len(full)-1 && !strings.HasPrefix(ansi.Strip(full[bottom]), "╰") {
+		bottom++
+	}
+	return top, bottom, true
+}
+
+// stickyContent: the last row of a card's content in a window room tall
+// on full from start (before its bottom border, before the window's last
+// line when that tells what's below: see torn); its head pinned over the
+// rows above it (see stickyHead), 3
+func stickyContent(full []string, start, bottom, room int) int {
+	return min(bottom-1-start, room-1-b2i(start+room < len(full)))
+}
+
+// snapSticky: the scroll of a window room tall on full, start, where a
+// file's pinned head (see stickyHead) has none of its content left under
+// it: on to the next card's top (down), else back to where its content
+// last showed under it (its own top, too short a card)
+func snapSticky(full []string, start, room int, down bool) int {
+	top, bottom, ok := stickyCard(full, start)
+	if !ok || room-1-b2i(start+room < len(full)) < 4 || stickyContent(full, start, bottom, room) >= 3 {
+		return start // (a window too short for its head and a line: as it is)
+	}
+	if down {
+		return bottom + 1
+	}
+	if up := bottom - 4; up > top && stickyContent(full, up, bottom, room) >= 3 {
+		return up
+	}
+	return top
+}
+
+// stickyHead: lines, full[start:] in a window (torn already: its first
+// line telling what's hidden above, its last what's below if more is),
+// the topmost card's top pinned over its first three (a file's, in the
+// Code and Pending tabs): its border (what's hidden above told on it),
+// its head (its name, its counts), its rule into its content. While that
+// card's own top is scrolled past and some of its content shows under it
+// (else snapped past, see snapSticky)
+func stickyHead(full []string, start int, lines []string, width int) []string {
+	top, bottom, ok := stickyCard(full, start)
+	if !ok || len(lines) < 4 || stickyContent(full, start, bottom, len(lines)) < 3 {
+		return lines
+	}
+	lines = append([]string{}, lines...)
+	lines[0] = dashed("╭", "╮", hidden("↑", start), width)
+	lines[1] = full[top+1]
+	lines[2] = cardLine.Render("├" + strings.Repeat("─", max(width-2, 0)) + "┤")
+	return lines
 }
 
 // inCard: whether line is a card's, within it (its side border first; a
@@ -1800,7 +1879,7 @@ func (m *model) viewDetail(width int) string {
 		content = m.tabLines(r.Key, tab, inner, func() []string { return descriptionTab(d, inner) })
 	}
 	join := tab == tabChecks || tab == tabDescription // (their cards: see paneBody)
-	return box.Render(m.paneBody(tabs, m.rowHead(r, inner), join, content, tab == tabAgent, inner, h))
+	return box.Render(m.paneBody(tabs, m.rowHead(r, inner), join, content, tab == tabAgent, tab == tabDiff || tab == tabPending, inner, h))
 }
 
 // descriptionTab: a pull request's description, as markdown (its images
