@@ -242,7 +242,7 @@ local keyboard = {
     awful.key({ super }, 'u', function()
       local deck = spawner.find({ class = 'deck' })
       if not deck then
-        spawner.spawn(spawner.terminal(string.format('%s/deck/deck --next', dotfiles), deck_kitty))
+        spawner.spawn(spawner.terminal('deck --next', deck_kitty))
         return
       end
       local focused = deck == client.focus and deck.screen == mouse.screen
@@ -265,7 +265,7 @@ local keyboard = {
     -- It keeps running: hidden when focused (see immortal in rules.lua),
     -- brought here otherwise
     spawner.key({ ctrl }, ' ', {
-      app = spawner.terminal(string.format('%s/deck/deck', dotfiles), deck_kitty),
+      app = spawner.terminal('deck', deck_kitty),
       props = { class = 'deck' },
       signal = spawner.actions.MOVE,
     }),

@@ -2,8 +2,11 @@
   just -l
 
 alias b := build
+[doc("build deck, linked as ~/bin/deck (on PATH: deck, deck <subcommand>)")]
 build:
   go build .
+  mkdir -p ~/bin
+  ln -sfT "$PWD/deck" ~/bin/deck
 
 alias t := test
 test:
