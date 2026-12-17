@@ -43,7 +43,7 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 		if len(threads) == 0 && body == "" && r.State == "COMMENTED" { // a reply in a thread, as GitHub makes it
 			continue
 		}
-		lines := []string{cut(ackedHead(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Acked, inner)+newSince(r.At, seen), inner)}
+		lines := []string{cut(ackedHead(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Acked, inner)+newSince(r.At, seen, r.Mine), inner)}
 		if body != "" { // (its head ruled off, as a comment's)
 			lines = append(append(lines, cardRule), markdown(body, inner, plain())...)
 		}
@@ -88,7 +88,7 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 			continue
 		}
 		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, math.MaxInt)
-		lines[0] = cut(ackedHead(lines[0], c.Acked, inner)+newSince(c.At, seen), inner)
+		lines[0] = cut(ackedHead(lines[0], c.Acked, inner)+newSince(c.At, seen, c.Mine), inner)
 		lines = slices.Insert(lines, 1, cardRule) // (its head ruled off, as a review thread's, see threadInline)
 		cards = append(cards, card{false, c.At, lines, false})
 	}
@@ -204,7 +204,7 @@ func threadTalk(t thread, code []diffLine, width int, now, seen time.Time) (talk
 	}
 	talk = append(talk, remark{lines: markdownIn(cleanBody(t.Body), at, width, plain())})
 	for _, c := range t.Comments {
-		head := dim.Render(gReply+" ") + authorName(c.Author, c.Bot) + dim.Render(since(c.At, now)) + newSince(c.At, seen)
+		head := dim.Render(gReply+" ") + authorName(c.Author, c.Bot) + dim.Render(since(c.At, now)) + newSince(c.At, seen, c.Mine)
 		if c.Draft {
 			head += dim.Render(" · ") + accent.Render(gDraftComment+" draft")
 		}

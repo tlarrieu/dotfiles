@@ -14,7 +14,8 @@ import (
 
 // A row first seen: seen (unmarked); its activity since (a comment, a
 // ticket's update): its sparkles, last of its icons, until I look at it (selected, the details
-// shown); what was said since my previous look, marked new there
+// shown); what was said since my previous look, marked new there (but
+// mine)
 func TestSeen(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30}) // (the list alone: not looked at)
@@ -42,6 +43,10 @@ func TestSeen(t *testing.T) {
 	talk := ansi.Strip(strings.Join(ticketTalk(d, 70, m.now, "", m.lookSince), "\n"))
 	if strings.Count(talk, "· new") != 1 || !strings.Contains(talk[strings.Index(talk, "· new"):], "Any news?") {
 		t.Errorf("not the new one marked:\n%s", talk)
+	}
+	d.Comments[len(d.Comments)-1].Mine = true // mine (from deck or not): never new
+	if talk := ansi.Strip(strings.Join(ticketTalk(d, 70, m.now, "", m.lookSince), "\n")); strings.Contains(talk, "· new") {
+		t.Errorf("mine marked new:\n%s", talk)
 	}
 	press(m, "j") // gone on: seen as it is
 	if strings.Contains(row(), gUnseen) {

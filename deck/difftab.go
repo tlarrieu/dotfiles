@@ -462,7 +462,7 @@ func threadInline(t thread, width int, now, seen time.Time) []string {
 	talk, more := threadTalk(t, hunkLines(t), inner, now, seen) // (its code: its suggestions', see markdownIn)
 	for i, s := range talk {
 		if i == 0 {
-			out = append(out, row(ackedHead(state+dim.Render(" · ")+authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen), t.Acked && !t.Draft, inner)), rule)
+			out = append(out, row(ackedHead(state+dim.Render(" · ")+authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen, t.Mine), t.Acked && !t.Draft, inner)), rule)
 		} else {
 			out = append(out, rule, row(s.head), rule)
 		}

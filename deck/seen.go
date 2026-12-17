@@ -93,9 +93,9 @@ func (m *model) look() {
 }
 
 // newSince: said after since (my previous look at its row; zero: none),
-// a mark after its head
-func newSince(at, since time.Time) string {
-	if since.IsZero() || !at.After(since) {
+// a mark after its head; mine (from deck or not): never new
+func newSince(at, since time.Time, mine bool) string {
+	if mine || since.IsZero() || !at.After(since) {
 		return ""
 	}
 	return accent.Render(" · new")
