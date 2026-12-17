@@ -120,7 +120,7 @@ end)
 -- leaves its worktree behind: drop it once its processes exited
 client.connect_signal('unmanage', function(c)
   if c.instance ~= 'agent' then return end
-  awful.spawn({ os.getenv('HOME') .. '/scripts/agent-sweep', '--wait', '10' })
+  awful.spawn({ os.getenv('HOME') .. '/bin/deck', 'agent', 'sweep', '--wait', '10' })
 end)
 
 -- deck's window sized by its title (see above)

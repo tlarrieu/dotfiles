@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# Closes the kitty OS window holding the calling kitty window (all its tabs),
-# e.g. once an agent stopped, so that its neovim tab does not keep it around.
-# Neovim is asked to quit rather than killed: with unsaved changes, it asks
-# what to do with them, and its tab stays until we answer.
-# In Go: deck agent close-window (see deck/agents)
-
-command -v deck >/dev/null || PATH=$HOME/bin:$PATH # (deck: built by just build in deck/, linked there)
-exec deck agent close-window "$@"

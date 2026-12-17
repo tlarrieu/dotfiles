@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# Claude Code's hooks (see config/claude/settings.json): tells agent-state
-# what one says, its payload on stdin.
-# Usage (from hooks): claude-hook <idle|running|done|attention|end|subagent>
-# Claude's own: notifications of idle reminders and auth notices don't want
-# us; what an attention is for (a notification's message, a question, the
-# tool asking permission); a turn's last words (the Stop payload's); new
-# turns (UserPromptSubmit); subagents (agent_id, SubagentStop).
-# In Go: deck agent claude-hook (see deck/agents)
+# Kept for the Claude Code sessions started before their hooks moved to
+# deck (config/claude/settings.json: ~/bin/deck agent claude-hook), which still
+# call it here; to delete once none runs. See deck help claude-hook.
 
 command -v deck >/dev/null || PATH=$HOME/bin:$PATH # (deck: built by just build in deck/, linked there)
 exec deck agent claude-hook "$@"

@@ -1,5 +1,5 @@
 -- Sentry: the issues of the view followed calling for a look, new, regressed
--- or escalating (see ~/scripts/sentry-issues), mine or no one's (as deck
+-- or escalating (see deck track sentry-issues), mine or no one's (as deck
 -- counts them: my teams' and others' wait for their owners); deck lists them
 -- all
 -- Panel widget, see panel.lua: returns { widget, update }

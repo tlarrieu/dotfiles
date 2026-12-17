@@ -1,13 +1,13 @@
 #!/bin/sh
 # A branch switch (not a file checkout: $3 is 1) in a watched repository
 # (deck's github.repos setting, see deck/settings in the dotfiles): refresh local-work, which tells deck where
-# each branch is checked out (see ~/scripts/github-refresh: detached, it
+# each branch is checked out (see deck help github-refresh: detached, it
 # returns at once). Then the repository's own hook
 if [ "$3" = 1 ]; then
   settings="${XDG_CONFIG_HOME:-$HOME/.config}/deck/settings.json"
   repo=$(git remote get-url origin 2>/dev/null | sed -n 's#^.*github\.com[:/]\(.*\)$#\1#p' | sed 's#/$##; s#\.git$##')
   if [ -n "$repo" ] && jq -e --arg r "$repo" '.github.repos // [] | any(ascii_downcase == ($r | ascii_downcase))' "$settings" >/dev/null 2>&1; then
-    "$HOME/scripts/github-refresh" local-work </dev/null >/dev/null 2>&1
+    "$HOME/bin/deck" track github-refresh local-work </dev/null >/dev/null 2>&1
   fi
 fi
 repo_hook="$(git rev-parse --git-common-dir)/hooks/post-checkout"

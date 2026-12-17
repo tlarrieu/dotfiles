@@ -1,4 +1,4 @@
---- Refreshes the GitHub trackers (~/scripts/github-refresh) when leaving a
+--- Refreshes the GitHub trackers (deck track github-refresh) when leaving a
 --- GitHub page (a browser-kiosk window: its instance starts with
 --- github.com__), which is where threads get resolved, comments hidden,
 --- reviews submitted. At most once every `gap` seconds: leaving one again
@@ -8,7 +8,7 @@
 local awful = require('awful')
 local gears = require('gears')
 
-local command = { os.getenv('HOME') .. '/scripts/github-refresh', 'merge-queue', 'review-queue' }
+local command = { os.getenv('HOME') .. '/bin/deck', 'track', 'github-refresh', 'merge-queue', 'review-queue' }
 local gap = 30
 
 local last = -math.huge

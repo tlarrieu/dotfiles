@@ -1,5 +1,5 @@
 -- Pull requests: mine outside the merge queue (drafts, blocked, ready to
--- enqueue; see ~/scripts/merge-queue). Doesn't poll: widgets/merge_queue.lua
+-- enqueue; see deck track merge-queue). Doesn't poll: widgets/merge_queue.lua
 -- does, and the tracker's signal repaints both.
 -- Panel widget, see panel.lua: returns { widget, update }
 

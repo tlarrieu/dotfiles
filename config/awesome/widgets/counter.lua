@@ -1,4 +1,4 @@
---- Panel counters fed by a tracker (~/scripts/review-queue, merge-queue,
+--- Panel counters fed by a tracker (deck track review-queue, merge-queue,
 --- sentry-issues…): an icon and a count (a red ! when the tracker has no
 --- repository to watch, its complaint on hover), right click refreshing
 --- (and telling how it went). Hidden while there's nothing to count.
@@ -11,7 +11,7 @@ local wibox = require('wibox')
 local gears = require('gears')
 local records = require('records')
 
-local scripts = os.getenv('HOME') .. '/scripts'
+local deck = os.getenv('HOME') .. '/bin/deck'
 
 ---@class CounterView What a counter shows of its tracker's records
 ---@field color string #rrggbb
@@ -20,7 +20,7 @@ local scripts = os.getenv('HOME') .. '/scripts'
 ---@field partial? string[] The tracker's arguments for a busy poll, when only some records need another look (a full one still every CounterOptions.poll.idle)
 
 ---@class CounterOptions
----@field script string The tracker, in ~/scripts (with --cached, it prints its cache)
+---@field script string The tracker, deck track's (with --cached, it prints its cache)
 ---@field signal string What the tracker emits once it refreshed
 ---@field app string Notifications app name
 ---@field icon string Glyph
@@ -37,7 +37,7 @@ local M = {}
 ---@param options CounterOptions
 ---@return PanelWidget
 M.make = function(options)
-  local command = scripts .. '/' .. options.script
+  local command = { deck, 'track', options.script } -- (its tracker: deck track <script>)
 
   ---@type Widget
   local icon = wibox.widget({ valign = 'center', widget = wibox.widget.textbox })
@@ -120,7 +120,7 @@ M.make = function(options)
 
   -- Repaint from the cache, without calling GitHub (or the service)
   ---@type fun()
-  local reload = function() awful.spawn.easy_async({ command, '--cached' }, render) end
+  local reload = function() awful.spawn.easy_async(gears.table.join(command, { '--cached' }), render) end
 
   -- Tell how a clicked refresh went, so we know GitHub (or the service) was actually asked
   ---@type SpawnCallback
@@ -141,7 +141,7 @@ M.make = function(options)
   end
 
   label:buttons(gears.table.join(
-    awful.button({}, 3, function() awful.spawn.easy_async({ command }, report) end)
+    awful.button({}, 3, function() awful.spawn.easy_async(command, report) end)
   ))
 
   -- The tracker signals each refresh, whoever asked for it
@@ -152,7 +152,7 @@ M.make = function(options)
       autostart = true,
       call_now = true,
       callback = function()
-        local args = { command }
+        local args = gears.table.clone(command, false)
         if partial and os.time() - full_at < options.poll.idle then
           gears.table.merge(args, partial)
         else

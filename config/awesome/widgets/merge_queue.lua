@@ -1,4 +1,4 @@
--- Merge queue: my pull requests in it (see ~/scripts/merge-queue; the others
+-- Merge queue: my pull requests in it (see deck track merge-queue; the others
 -- are in widgets/pull_requests.lua). Polls the tracker for both.
 -- Panel widget, see panel.lua: returns { widget, update }
 

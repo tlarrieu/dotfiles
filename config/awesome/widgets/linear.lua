@@ -1,5 +1,5 @@
 -- Linear: the tickets assigned to me calling for a look, urgent or due
--- within two days (overdue: worse; see ~/scripts/linear-issues); deck lists
+-- within two days (overdue: worse; see deck track linear-issues); deck lists
 -- them all
 -- Panel widget, see panel.lua: returns { widget, update }
 

@@ -70,7 +70,7 @@ return {
     -- - job notifications from nvim (git, see config/nvim/lua/plug/git.lua; rspec, see config/nvim/ftplugin/ruby.lua):
     --   blue when started, green when done, red when failed (still expiring, unlike errors);
     -- - agents' alike for their spawns (see spawnNotify in deck/agents; their failures are
-    --   critical), and all of theirs show at the bottom center, apart from the rest (see scripts/agent-*).
+    --   critical), and all of theirs show at the bottom center, apart from the rest (see deck/agents).
     local notifications = {
       ['nvim.job.started'] = { color = colors.blue },
       ['nvim.job.done'] = { color = colors.green },

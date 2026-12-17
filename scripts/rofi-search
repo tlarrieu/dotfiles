@@ -128,7 +128,7 @@ end
 # Spawns a background agent in the current project, the rest of the query
 # being its prompt (none: interactive session). "fix <PR>" or "review <PR>" (the
 # whole query) spawns one on that pull request instead, as deck's f
-# does (see agent-pr: back to the agent already on it, if any).
+# does (see deck help agent-pr: back to the agent already on it, if any).
 # <PR>: 1234 or #1234 (the current project's repository), owner/repo#1234, or
 # its URL
 class Agent
@@ -143,13 +143,13 @@ class Agent
     repo ||= url_repo || project_repo
     return notify('No repository for this pull request: not in a GitHub project (see ~/.project)') unless repo
 
-    system(script('agent-pr'), task, repo, number)
+    deck('agent', 'pr', task, repo, number)
   end
 
   private
 
   def spawn(str)
-    system(script('agent-spawn'), *([str] unless str.empty?))
+    deck('agent', 'spawn', *([str] unless str.empty?))
   end
 
   # The current project's repository (owner/repo), from its origin
@@ -163,11 +163,12 @@ class Agent
 
   # Under the default harness's branding (deck agent notify, see deck/agents)
   def notify(message)
-    system(File.expand_path('~/bin/deck'), 'agent', 'notify', message)
+    deck('agent', 'notify', message)
   end
 
-  def script(name)
-    File.expand_path("~/scripts/#{name}")
+  # One of deck's commands (deck help: which)
+  def deck(*args)
+    system(File.expand_path('~/bin/deck'), *args)
   end
 
 end

@@ -1,5 +1,5 @@
 -- Deploys: my pull requests merged, not in production yet (see
--- ~/scripts/merge-queue). Doesn't poll: widgets/merge_queue.lua does, and the
+-- deck track merge-queue). Doesn't poll: widgets/merge_queue.lua does, and the
 -- tracker's signal repaints both.
 -- Panel widget, see panel.lua: returns { widget, update }
 

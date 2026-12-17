@@ -233,7 +233,7 @@ awful.rules.rules = gears.table.join(awful.rules.rules, {
     properties = { size_hints_honor = false },
   },
 
-  -- [[ Background agents (see ~/scripts/agent-spawn) ]] -----------------------
+  -- [[ Background agents (see deck agent spawn) ]] ----------------------------
 
   -- Kept off every tag, like soft-killed clients, until we jump to them.
   -- Untagging is deferred: once rules ran, awesome puts tagless clients back

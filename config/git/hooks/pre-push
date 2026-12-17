@@ -1,12 +1,12 @@
 #!/bin/sh
 # Pushing to a watched repository (deck's github.repos setting, see
 # deck/settings in the dotfiles): once the push is over, refresh what tracks it
-# (see ~/scripts/github-refresh). Leaves stdin (the refs pushed) to the
+# (see deck help github-refresh). Leaves stdin (the refs pushed) to the
 # repository's own hook
 settings="${XDG_CONFIG_HOME:-$HOME/.config}/deck/settings.json"
 repo=$(printf '%s\n' "$2" | sed -n 's#^.*github\.com[:/]\(.*\)$#\1#p' | sed 's#/$##; s#\.git$##')
 if [ -n "$repo" ] && jq -e --arg r "$repo" '.github.repos // [] | any(ascii_downcase == ($r | ascii_downcase))' "$settings" >/dev/null 2>&1; then
-  "$HOME/scripts/github-refresh" --after "$PPID" merge-queue local-work </dev/null >/dev/null 2>&1
+  "$HOME/bin/deck" track github-refresh --after "$PPID" merge-queue local-work </dev/null >/dev/null 2>&1
 fi
 repo_hook="$(git rev-parse --git-common-dir)/hooks/pre-push"
 if [ -x "$repo_hook" ]; then

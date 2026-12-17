@@ -1,5 +1,5 @@
 -- Local work: commits to push, and the worktrees stopped agents left behind
--- (see ~/scripts/local-work). Local only: polls often, at no cost.
+-- (see deck track local-work). Local only: polls often, at no cost.
 -- Panel widget, see panel.lua: returns { widget, update }
 
 -- What needs me: commits to push (a branch's, or a detached worktree's, on no

@@ -1,4 +1,4 @@
--- Agents (fed by ~/scripts/agent-state hooks)
+-- Agents (fed by deck agent state, from their harness's hooks)
 -- Panel widget, see panel.lua: returns { widget, update }
 
 local awful = require('awful')
@@ -23,7 +23,7 @@ local widget = wibox.widget({
   layout = wibox.layout.fixed.horizontal,
 })
 
-local scripts = os.getenv('HOME') .. '/scripts'
+local deck = os.getenv('HOME') .. '/bin/deck'
 
 -- Projects' short names: deck's agents.projects setting, those with a short
 -- one (see deck/settings in the dotfiles; as deck reads them), through jq (no
@@ -194,7 +194,7 @@ local rebuild = function(out)
 end
 
 ---@type fun()
-local update = function() awful.spawn.easy_async({ scripts .. '/agent-list' }, rebuild) end
+local update = function() awful.spawn.easy_async({ deck, 'agent', 'list' }, rebuild) end
 
 poll:connect_signal('timeout', update)
 

@@ -1,9 +1,0 @@
-#!/usr/bin/env bash
-# Whether an agent session's terminal is on screen: its kitty window is visible
-# in awesome and, when kitty remote control is reachable, its tab is active.
-# Usage: agent-displayed <x_window_id> [kitty_listen_on] [kitty_window_id]
-# ("-" stands for an unknown value)
-# In Go: deck agent displayed (see deck/agents)
-
-command -v deck >/dev/null || PATH=$HOME/bin:$PATH # (deck: built by just build in deck/, linked there)
-exec deck agent displayed "$@"

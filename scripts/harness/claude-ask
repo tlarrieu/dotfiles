@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
-# Claude Code's PermissionRequest hook (see config/claude/settings.json):
-# lets deck answer what an agent asks (a tool's permission, its questions,
-# its plan), as its terminal can meanwhile (its dialog shown all along),
-# whichever answers first. The request written to <requests>/<session>
-# (JSON: its id, the tool, its input, Claude's rules to stop asking), for
-# any deck, running or started later; its answer awaited in
-# <requests>/<session>.answer (JSON: the id, Claude's decision), then
-# told Claude. Steps aside (no decision) once the agent no longer waits
-# (answered in its terminal), or after 10 minutes.
-# Usage (from hooks): claude-ask, the request's payload on stdin
-# In Go: deck agent claude-ask (see deck/agents)
+# Kept for the Claude Code sessions started before their hooks moved to
+# deck (config/claude/settings.json: ~/bin/deck agent claude-ask), which still
+# call it here; to delete once none runs. See deck help claude-ask.
 
 command -v deck >/dev/null || PATH=$HOME/bin:$PATH # (deck: built by just build in deck/, linked there)
 exec deck agent claude-ask "$@"

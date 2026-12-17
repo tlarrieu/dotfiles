@@ -10,7 +10,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-hook idle",
+            "command": "~/bin/deck agent claude-hook idle",
             "timeout": 5
           }
         ]
@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-hook running",
+            "command": "~/bin/deck agent claude-hook running",
             "timeout": 5
           }
         ]
@@ -32,12 +32,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-hook running",
+            "command": "~/bin/deck agent claude-hook running",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-changed",
+            "command": "~/bin/deck agent claude-changed",
             "timeout": 5
           }
         ]
@@ -48,7 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-hook done",
+            "command": "~/bin/deck agent claude-hook done",
             "timeout": 5
           }
         ]
@@ -59,7 +59,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-hook attention",
+            "command": "~/bin/deck agent claude-hook attention",
             "timeout": 5
           }
         ]
@@ -70,7 +70,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-hook end",
+            "command": "~/bin/deck agent claude-hook end",
             "timeout": 5
           }
         ]
@@ -82,7 +82,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-hook attention",
+            "command": "~/bin/deck agent claude-hook attention",
             "timeout": 5
           }
         ]
@@ -93,12 +93,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-hook attention",
+            "command": "~/bin/deck agent claude-hook attention",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-ask",
+            "command": "~/bin/deck agent claude-ask",
             "timeout": 610
           }
         ]
@@ -109,7 +109,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-hook subagent",
+            "command": "~/bin/deck agent claude-hook subagent",
             "timeout": 5
           }
         ]
@@ -120,7 +120,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/scripts/harness/claude-hook subagent",
+            "command": "~/bin/deck agent claude-hook subagent",
             "timeout": 5
           }
         ]

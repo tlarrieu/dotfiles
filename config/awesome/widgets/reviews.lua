@@ -1,4 +1,4 @@
--- Reviews: pull requests waiting on me (see ~/scripts/review-queue), not
+-- Reviews: pull requests waiting on me (see deck track review-queue), not
 -- those requested from my teams only (deck lists them)
 -- Panel widget, see panel.lua: returns { widget, update }
 
