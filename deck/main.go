@@ -97,6 +97,8 @@ func main() {
 			m.seen[k] = e
 		}
 		m.seedSeen()
+		m.notesFile = notesFile()
+		m.notes = loadNotes(m.notesFile)
 		m.levelsFile = levelsFile()
 		m.levelMarks = loadLevels(m.levelsFile) // (as seen before: over the board's first guesses)
 		m.trackLevels()

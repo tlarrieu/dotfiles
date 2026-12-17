@@ -71,6 +71,8 @@ type model struct {
 	showDone    bool                 // closed tickets shown (h), else hidden
 	seen        map[string]seenMark  // when I last looked at each row (see seen.go)
 	seenFile    string               // where they're kept ("": not kept)
+	notes       map[string]string    // my notes on rows, by noteKey (see notes.go)
+	notesFile   string               // where they're kept ("": not kept)
 	keptDir     string               // where fetched details are kept ("": not kept, see kept.go)
 	seenDirty   bool                 // changed since they were (see flushSeen)
 	levelMarks  map[string]levelMark // since when each row needing me has its level (see levels.go)
@@ -260,7 +262,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
 		requests: map[string]*agentRequest{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
-		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, seen: map[string]seenMark{},
+		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
 		act: spawn, sh: helper, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess, reviewable: gitReviewable,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
@@ -1486,6 +1488,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "I": // whatever the row
 		return m.promptProject()
+	case "A": // my note on it (see notes.go)
+		if r := m.selected(); r != nil {
+			return m.annotate(r)
+		}
 	case "é": // (an azerty's key, unshifted)
 		m.filtering = true
 		m.filter.CursorEnd()

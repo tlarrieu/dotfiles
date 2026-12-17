@@ -484,7 +484,7 @@ func headBottom(joined bool, width int) string {
 // request's number, a ticket's, an issue's), its title strong, wrapped
 // whole, who opened it after (by: "" none) dimmed, in parens. In a card,
 // its bottom border left to paneBody
-func paneHead(glyph, id, title, by string, width int) []string {
+func paneHead(glyph, id, title, by, note string, width int) []string {
 	if title == "" {
 		return nil
 	}
@@ -538,11 +538,47 @@ func paneHead(glyph, id, title, by string, width int) []string {
 			lines[i] = cell + lines[i]
 		}
 	}
+	// My note (see notes.go): a part of its own under it, a rule across
+	// between them, as markdown, its glyph (dimmed) in the glyph's cell
+	rule := -1 // (the rule's line, in the box: under its top border)
+	noteW := width - 4 - w(cell)
+	if glyph == "" { // (its glyph before it, the lines under it in as far)
+		noteW -= 2
+	}
+	if body := noteLines(note, max(noteW, 1)); len(body) > 0 {
+		rule = len(lines) + 1
+		lines = append(lines, cardRule)
+		for i, l := range body {
+			switch {
+			case i == 0 && glyph != "":
+				l = dim.Render(gAnnotation+" ") + cell[2:] + l // (its second cell dimmed too: kitty draws it over both)
+			case i == 0:
+				l = dim.Render(gAnnotation+" ") + l
+			case glyph != "":
+				l = cell + l
+			default:
+				l = "  " + l
+			}
+			lines = append(lines, l)
+		}
+	}
 	box := cardBox(lines, width)
 	if glyph != "" {
 		box[0] = joint(box[0], headSplit, "┬")
+		if rule >= 0 {
+			box[rule] = joint(box[rule], headSplit, "┼")
+		}
 	}
 	return box[:len(box)-1]
+}
+
+// noteLines: a note's lines, its markdown rendered width wide (blank:
+// none)
+func noteLines(note string, width int) []string {
+	if strings.TrimSpace(note) == "" {
+		return nil
+	}
+	return trimBlank(markdown(note, width, plain()))
 }
 
 // headSplit: the column of the rule parting a head's glyph from its title
@@ -561,12 +597,13 @@ func joint(line string, col int, r string) string {
 
 // rowHead: paneHead of a row's pane (a pull request's child: its
 // parent's), its stage's glyph first
-func rowHead(r *board.Row, width int) []string {
+func (m *model) rowHead(r *board.Row, width int) []string {
+	note := m.noteOf(r)
 	switch {
 	case r.Issue != nil:
-		return paneHead(groupGlyphs[sectionOf(r)], r.Issue.Short, r.Title, "", width)
+		return paneHead(groupGlyphs[sectionOf(r)], r.Issue.Short, r.Title, "", note, width)
 	case r.Ticket != nil:
-		return paneHead(groupGlyphs[sectionOf(r)], r.Ticket.ID, r.Title, r.Ticket.Creator, width)
+		return paneHead(groupGlyphs[sectionOf(r)], r.Ticket.ID, r.Title, r.Ticket.Creator, note, width)
 	}
 	r = detailRow(r)
 	id := ""
@@ -577,7 +614,7 @@ func rowHead(r *board.Row, width int) []string {
 	if r.Group == board.Review { // (a review, in whichever section: the loupe)
 		glyph = gLoupe
 	}
-	return paneHead(glyph, id, r.Title, r.Creator, width)
+	return paneHead(glyph, id, r.Title, r.Creator, note, width)
 }
 
 // viewBottom: the filter, as it's typed or kept (see filterPill), then
@@ -747,7 +784,7 @@ var keyGroups = []struct {
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
-		{"yy", "copy its link"},
+		{"yy", "copy its link"}, {"A", "annotate (my note)"},
 		{"r", "review a pull request I'm asked to, comments"}, {"db", "diff against its base"},
 		{"dd", "review uncommitted work"},
 		{"f", "agent: fix, review, investigate, start"}, {"i", "prompt an agent"},
@@ -1095,6 +1132,9 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// glyph (its pull request), the author after it, dimmed, as long as
 	// some title shows
 	pin := size
+	if m.noteOf(r) != "" { // (my note on it, first: see notes.go)
+		pin = paint(dim, gAnnotation+" ") + pin
+	}
 	if r.Main {
 		pin += paint(dim, gMain+" ")
 	}
@@ -1760,7 +1800,7 @@ func (m *model) viewDetail(width int) string {
 		content = m.tabLines(r.Key, tab, inner, func() []string { return descriptionTab(d, inner) })
 	}
 	join := tab == tabChecks || tab == tabDescription // (their cards: see paneBody)
-	return box.Render(m.paneBody(tabs, rowHead(r, inner), join, content, tab == tabAgent, inner, h))
+	return box.Render(m.paneBody(tabs, m.rowHead(r, inner), join, content, tab == tabAgent, inner, h))
 }
 
 // descriptionTab: a pull request's description, as markdown (its images

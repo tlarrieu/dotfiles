@@ -29,6 +29,7 @@ func TestGlyphsPinned(t *testing.T) {
 	}{
 		{"gSuccess", gSuccess, 0xF05E1},
 		{"gNote", gNote, 0xF449},
+		{"gAnnotation", gAnnotation, 0xEB26},
 		{"gTip", gTip, 0xF400},
 		{"gImportant", gImportant, 0xF50A},
 		{"gWarning", gWarning, 0xF421},

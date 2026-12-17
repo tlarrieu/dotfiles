@@ -185,7 +185,7 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 		}
 	}
 	pills = m.tabBar(pills, ids, on.tab, width)
-	head := rowHead(r, width)
+	head := m.rowHead(r, width)
 	if on.tab == tabAgent {
 		return m.paneBody(pills, head, false, m.agentContent(r, width), true, width, height)
 	}

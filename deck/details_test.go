@@ -746,15 +746,15 @@ func TestLoadingAlike(t *testing.T) {
 // Who opened it, after its title, dimmed in parens; wrapped onto the next
 // line, dimmed there too; not known, none
 func TestPaneHeadCreator(t *testing.T) {
-	head := strings.Join(paneHead("", "INV-7", "Round totals", "Hugo Ferrand", 60), "\n")
+	head := strings.Join(paneHead("", "INV-7", "Round totals", "Hugo Ferrand", "", 60), "\n")
 	if !strings.Contains(head, dim.Render("(Hugo Ferrand)")) || !strings.Contains(head, bold.Render(" Round totals ")) {
 		t.Errorf("not its creator dimmed after its title:\n%q", head)
 	}
-	wrapped := strings.Join(paneHead("", "INV-7", "Round totals", "Hugo Ferrand", 30), "\n")
+	wrapped := strings.Join(paneHead("", "INV-7", "Round totals", "Hugo Ferrand", "", 30), "\n")
 	if !strings.Contains(wrapped, dim.Render("(Hugo")) || !strings.Contains(wrapped, dim.Render("Ferrand)")) {
 		t.Errorf("wrapped, not its creator dimmed on both lines:\n%s\n%q", ansi.Strip(wrapped), wrapped)
 	}
-	if none := ansi.Strip(strings.Join(paneHead("", "INV-7", "Round totals", "", 60), "\n")); strings.Contains(none, "(") {
+	if none := ansi.Strip(strings.Join(paneHead("", "INV-7", "Round totals", "", "", 60), "\n")); strings.Contains(none, "(") {
 		t.Errorf("no creator, parens:\n%s", none)
 	}
 }

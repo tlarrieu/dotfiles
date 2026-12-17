@@ -43,6 +43,7 @@ const (
 	gThinking       = "󰧑" // md brain: an agent at work (see agentTab)
 	gPrompt         = "󰝗" // md format quote open: my latest prompt, atop the Agent tab (see headPrompt)
 	gDiscard        = "󰆇" // md comment remove outline: my pending review discarded (see submit.go)
+	gAnnotation     = "" // cod note: my note on a row (see notes.go)
 	gMain           = ""
 	gUnpushed       = "󰄝"
 	gChangesLocal   = "󰴓"
