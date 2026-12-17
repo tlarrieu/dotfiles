@@ -50,3 +50,15 @@ func TestStaleWhy(t *testing.T) {
 		t.Errorf("not a tracker: %q", why)
 	}
 }
+
+// Records written as the trackers print them, read back as written
+func TestRecordsWritten(t *testing.T) {
+	out := Header("repo", "title", "url") + "\n" + Line("o/r", "Fix\tthe\nbug\r", "-") + "\n"
+	if out != "#repo\ttitle\turl\no/r\tFix the bug \t-\n" {
+		t.Fatalf("%q", out)
+	}
+	recs := Parse([]byte(out))
+	if len(recs) != 1 || recs[0].Get("title") != "Fix the bug " || recs[0].Has("url") {
+		t.Errorf("%+v", recs)
+	}
+}

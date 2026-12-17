@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"deck/clean"
+	"deck/settings"
 )
 
 // Record is one line of a tracker's output, by field name. Missing fields
@@ -177,7 +178,7 @@ func ReadAgent(session string) Record {
 
 // SettingsFile holds deck's settings, the scripts' too (see
 // scripts/lib/settings.sh)
-func SettingsFile() string { return filepath.Join(ConfigHome(), "deck", "settings.json") }
+func SettingsFile() string { return settings.File() }
 
 // Trackers: the trackers whose caches deck reads, their state directory
 // (under $XDG_STATE_HOME) and cache file, as the scripts keep them

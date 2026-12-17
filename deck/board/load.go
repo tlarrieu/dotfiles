@@ -2,7 +2,6 @@ package board
 
 import (
 	"cmp"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"deck/settings"
 	"deck/source"
 	"deck/transcript"
 )
@@ -259,17 +259,7 @@ func mainCheckout() (dir, branch, repo string) {
 // PinnedSpaces: the Linear spaces pinned (their names: projects', teams'), as deck's
 // linear.pinned setting lists them: what I focus on, first in the
 // projects' view (see Spaces)
-func PinnedSpaces() []string {
-	data, err := os.ReadFile(source.SettingsFile())
-	if err != nil {
-		return nil
-	}
-	var settings struct{ Linear struct{ Pinned []string } }
-	if json.Unmarshal(data, &settings) != nil {
-		return nil
-	}
-	return settings.Linear.Pinned
-}
+func PinnedSpaces() []string { return settings.Load().Linear.Pinned }
 
 // Labels: what the projects' view makes of a ticket's labels, as deck's
 // linear settings tell: mine (my areas: linear.mine, Backend say), the
@@ -283,15 +273,8 @@ type Labels struct {
 
 // LinearLabels: deck's linear settings' Labels (none: nothing made of them)
 func LinearLabels() Labels {
-	data, err := os.ReadFile(source.SettingsFile())
-	if err != nil {
-		return Labels{}
-	}
-	var settings struct{ Linear Labels }
-	if json.Unmarshal(data, &settings) != nil {
-		return Labels{}
-	}
-	return settings.Linear
+	l := settings.Load().Linear
+	return Labels{Mine: l.Mine, Others: l.Others, Glyphs: l.Glyphs}
 }
 
 // elsewhere: whether labels make a ticket someone else's area's: one of the
@@ -323,19 +306,7 @@ func (l Labels) glyphs(labels []string) []string {
 // ~/.config/deck/settings.json, see scripts/lib/settings.sh)
 func shortNames() map[string]string {
 	names := map[string]string{}
-	data, err := os.ReadFile(source.SettingsFile())
-	if err != nil {
-		return names
-	}
-	var settings struct {
-		Agents struct {
-			Projects []struct{ Name, Short string }
-		}
-	}
-	if json.Unmarshal(data, &settings) != nil {
-		return names
-	}
-	for _, p := range settings.Agents.Projects {
+	for _, p := range settings.Load().Agents.Projects {
 		if p.Name != "" && p.Short != "" {
 			names[p.Name] = p.Short
 		}
@@ -347,15 +318,7 @@ func shortNames() map[string]string {
 // as deck's github.bots setting lists them
 func botUsers() map[string]bool {
 	bots := map[string]bool{}
-	data, err := os.ReadFile(source.SettingsFile())
-	if err != nil {
-		return bots
-	}
-	var settings struct{ Github struct{ Bots []string } }
-	if json.Unmarshal(data, &settings) != nil {
-		return bots
-	}
-	for _, b := range settings.Github.Bots {
+	for _, b := range settings.Load().GitHub.Bots {
 		bots[strings.ToLower(b)] = true
 	}
 	return bots
