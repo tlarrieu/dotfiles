@@ -176,6 +176,11 @@ func TestTicketKeys(t *testing.T) {
 	if !strings.Contains(s.last(s.called), "git_fresh_default "+dir) {
 		t.Errorf("not fetched: %q", s.called)
 	}
+	// Its prompt told as what it stands for (its card, its transcript's turn)
+	if told := s.lastOf("agent_prompt_told"); !strings.HasPrefix(told, "agent_prompt_told Start the Linear ticket INV-31") ||
+		!strings.HasSuffix(told, " deck: start INV-31") || m.spawnPrompt(m.selected()) != "deck: start INV-31" {
+		t.Errorf("not told: %q, its card %q", told, m.spawnPrompt(m.selected()))
+	}
 	press(m, "i")
 	if m.ask == nil {
 		t.Fatal("s: no prompt asked")

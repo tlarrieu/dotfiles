@@ -130,6 +130,22 @@ func (m *model) spawnFor(r *board.Row, prompt string) {
 	}
 }
 
+// toldAs: spawn (a spawn of r's agent on prompt, one of deck's own: f on
+// a ticket, an issue), its prompt told as label, as agent-pr's tasks are
+// (see agent_prompt_told, taskPrompts): its card, its transcript's turn
+// showing label, not its text (nil spawn: none, nothing told)
+func (m *model) toldAs(r *board.Row, prompt, label string, spawn tea.Cmd) tea.Cmd {
+	if spawn == nil {
+		return nil
+	}
+	m.spawnPrompts[r.Key] = label
+	sh := m.sh
+	return tea.Batch(func() tea.Msg {
+		_, _ = sh("agent_prompt_told", prompt, label)
+		return nil
+	}, spawn)
+}
+
 // spawnPrompt: the first prompt of r's agent on its way: deck's, else
 // agent-pr's (its mark holds it, see pr_spawning), kept once read; ""
 // not known (yet)

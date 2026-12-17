@@ -590,8 +590,9 @@ func (m *model) startTicket(r *board.Row) tea.Cmd {
 		m.say("An agent is on it already (t: jump to it, i: prompt it)")
 		return nil
 	}
-	return m.spawnOnTicket(r, fmt.Sprintf("Start the Linear ticket %s (%s): %s. Read it and its comments, "+
-		"explore the code it is about, then tell me your plan before changing anything.", r.Ticket.ID, r.URL, r.Ticket.Title))
+	prompt := fmt.Sprintf("Start the Linear ticket %s (%s): %s. Read it and its comments, "+
+		"explore the code it is about, then tell me your plan before changing anything.", r.Ticket.ID, r.URL, r.Ticket.Title)
+	return m.toldAs(r, prompt, "deck: start "+r.Ticket.ID, m.spawnOnTicket(r, prompt))
 }
 
 // promptTicket (i, on a ticket with no agent): an agent on it, on my first

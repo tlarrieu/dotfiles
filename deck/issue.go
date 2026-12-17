@@ -352,7 +352,8 @@ func (m *model) investigate(r *board.Row) tea.Cmd {
 		return nil
 	}
 	if home := m.issueHome(r); home != "" {
-		return m.spawnOnIssue(r, home, investigation(r.Issue, r.URL))
+		prompt := investigation(r.Issue, r.URL)
+		return m.toldAs(r, prompt, "deck: investigate "+r.Issue.Short, m.spawnOnIssue(r, home, prompt))
 	}
 	return nil
 }
