@@ -48,6 +48,8 @@ links: (pending "configuration: linking files...") && (success "configuration: d
   # --settings, see config/fish/functions/claude.fish)
   mkdir -p ~/.claude
   ln -rsfT config/claude/CLAUDE.md ~/.claude/CLAUDE.md
+  mkdir -p ~/.claude/skills
+  ln -rsfT config/claude/skills/deck-note ~/.claude/skills/deck-note
 
   mkdir -p ~/.local/share/applications
   for name in local/share/applications/*; do ln -rsfFT "$name" ~/."$name"; done
