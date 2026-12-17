@@ -30,6 +30,12 @@ var Trackers = map[string]func(t *T, args []string) int{}
 
 // Main: deck track <name> [<argument>…]
 func Main(args []string, out, errs io.Writer) int {
+	if len(args) > 0 && args[0] == "github-refresh" { // (scripts/github-refresh)
+		return Refresh(args[1:], errs)
+	}
+	if len(args) > 0 && args[0] == "github-refresh-detached" { // (its background part)
+		return refreshDetached(args[1:])
+	}
 	if len(args) == 0 || Trackers[args[0]] == nil {
 		var names []string
 		for n := range Trackers {

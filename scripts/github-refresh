@@ -8,20 +8,7 @@
 # lock lets one refresh run at a time (see github_lock).
 # Usage: github-refresh [--after <pid>] <tracker>…
 
-assets=$(dirname "$(readlink -f "$0")")
-after=''
-[ "$1" = --after ] && { after=$2; shift 2; }
-[ $# -gt 0 ] || { echo "Usage: github-refresh [--after <pid>] <tracker>…" >&2; exit 2; }
-for tracker; do
-  case $tracker in merge-queue | review-queue | local-work) ;; *) echo "github-refresh: unknown tracker $tracker" >&2; exit 2 ;; esac
-done
+# In Go: deck track github-refresh (see deck/track)
 
-# shellcheck disable=SC2016 # $1, $2… belong to the inner bash
-setsid -f bash -c '
-  assets=$1 after=$2; shift 2
-  # The push: once over (bounded, should it hang)
-  if [ -n "$after" ]; then
-    for _ in $(seq 600); do kill -0 "$after" 2>/dev/null || break; sleep 0.2; done
-  fi
-  for tracker; do "$assets/$tracker" >/dev/null 2>&1 & done
-  wait' bash "$assets" "$after" "$@" </dev/null >/dev/null 2>&1
+command -v deck >/dev/null || PATH=$HOME/bin:$PATH # (deck: built by just build in deck/, linked there)
+exec deck track github-refresh "$@"
