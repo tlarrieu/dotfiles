@@ -33,7 +33,7 @@ func TestEmojiShown(t *testing.T) {
 }
 
 // In a comment's prompt: :word listed (the names it starts first), tab
-// writes the one picked, light-toned; a :name: typed whole, its emoji;
+// (enter) writes the one picked, light-toned; a :name: typed whole, its emoji;
 // esc closes the list, the prompt open still
 func TestEmojiTyped(t *testing.T) {
 	m, _ := demoModel(t)
@@ -57,6 +57,11 @@ func TestEmojiTyped(t *testing.T) {
 	typed(m, " :tada: :+1: at 10:30:")
 	if v := m.ask.input.Value(); v != "Nice 👍🏻 🎉 👍🏻 at 10:30:" {
 		t.Fatalf("typed whole: %q", v)
+	}
+	typed(m, " :roc")
+	press(m, "enter") // (picks, as tab: never sends while listed)
+	if m.ask == nil || !strings.HasPrefix(m.ask.input.Value(), "Nice 👍🏻 🎉 👍🏻 at 10:30: ") || strings.HasSuffix(m.ask.input.Value(), ":roc") {
+		t.Fatalf("sent, or not written: %+v", m.ask)
 	}
 	typed(m, " :roc")
 	press(m, "esc")

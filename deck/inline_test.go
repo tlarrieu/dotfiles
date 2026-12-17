@@ -43,7 +43,7 @@ func TestPromptInline(t *testing.T) {
 	v := ansi.Strip(m.View())
 	lines := strings.Split(v, "\n")
 	if strings.Contains(v, "Prompt for the agent") || !strings.Contains(v, "❯ a prompt, or /skill") ||
-		!strings.Contains(lines[len(lines)-1], "enter send") || !strings.Contains(v, "Investigate flaky checkout spec") {
+		strings.Contains(lines[len(lines)-1], "enter") /* (no keys under it) */ || !strings.Contains(v, "Investigate flaky checkout spec") {
 		t.Fatalf("its prompt, in its Agent tab, the list beside:\n%s", v)
 	}
 	typed(m, "hello there")
@@ -160,6 +160,10 @@ func TestPromptInlineSkills(t *testing.T) {
 	}
 	if after[2] != before[2] || len(after) != len(before) {
 		t.Errorf("the pane moved:\n%s", strings.Join(after, "\n"))
+	}
+	press(m, "enter") // (picked, not sent)
+	if m.ask == nil || m.ask.input.Value() != "/approve " {
+		t.Fatalf("not picked: %+v", m.ask)
 	}
 	press(m, "enter")
 	if s.last(s.called) != "agent_send 1 /approve" {

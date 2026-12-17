@@ -439,15 +439,6 @@ func (m *model) drafted(r *board.Row) bool {
 	return ok && r.Session != ""
 }
 
-// inlineKeys: the bottom bar's keys while the inline prompt's open
-func (a *ask) inlineKeys() [][2]string {
-	if len(a.shown()) > 0 {
-		return [][2]string{{"enter", "send"}, {"↓/↑", "pick a skill"}, {"tab", "its arguments"}, {"esc", "close, kept"}}
-	}
-	return [][2]string{{"enter", "send"}, {"shift+enter", "new line"}, {"ctrl+v", "paste (an image too)"},
-		{"pgup/pgdn", "scroll"}, {"esc", "close, kept"}}
-}
-
 // Drafts: kept in memory, and (draftsDir set) on disk, a file each
 // session's (JSON), so that quitting deck keeps them
 

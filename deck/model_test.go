@@ -447,7 +447,7 @@ func TestPromptNewAgent(t *testing.T) {
 		t.Fatal("no prompt, or no skills")
 	}
 	typed(m, "/ap")
-	press(m, "enter")
+	press(m, "enter", "enter") // (picked, then sent)
 	if want := "agent-pr --prompt /approve fix acme/api 4133"; s.last(s.ran) != want {
 		t.Fatalf("ran %q, want %q", s.last(s.ran), want)
 	}

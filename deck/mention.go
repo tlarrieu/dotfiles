@@ -12,7 +12,7 @@ import (
 
 // @ in a comment's prompt (see openComment, openReply): the people to
 // mention, those matching what's typed after it listed under the input,
-// the conversation's first, then teammates, then anyone; tab writes the
+// the conversation's first, then teammates, then anyone; tab (enter) writes the
 // one picked (GitHub: @login; Linear: @username, as its MCP's
 // save_comment takes a mention), ctrl+n, ctrl+p (↓, ↑) move, esc closes
 // the list (the prompt open still)
@@ -306,7 +306,7 @@ func (a *ask) mentionKey(msg tea.KeyMsg) bool {
 		a.mentionSel = min(a.mentionSel+1, len(found)-1)
 	case "ctrl+p", "up":
 		a.mentionSel = max(a.mentionSel-1, 0)
-	case "tab":
+	case "tab", "enter": // (enter: picks, never sends while listed)
 		a.mention(found[a.mentionSel])
 	case "esc":
 		_, a.mentionShut, _ = a.mentionAt()

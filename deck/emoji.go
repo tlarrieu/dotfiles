@@ -19,7 +19,7 @@ import (
 // what's shown (comments, descriptions) as the emoji GitHub shows (see
 // mdInline). In a comment's prompt (see openComment, openReply): : and two
 // letters list the emojis matching what's typed after it, under the input
-// (as @ the people to mention, see mention.go); tab writes the one picked,
+// (as @ the people to mention, see mention.go); tab (enter) writes the one picked,
 // a :name: typed whole (its closing : typed) written as its emoji too.
 // Either way: light-toned, when it takes a skin tone (GitHub's own,
 // :+1:, being toneless)
@@ -185,7 +185,7 @@ func (a *ask) emojiKey(msg tea.KeyMsg) bool {
 		a.emojiSel = min(a.emojiSel+1, len(found)-1)
 	case "ctrl+p", "up":
 		a.emojiSel = max(a.emojiSel-1, 0)
-	case "tab":
+	case "tab", "enter": // (enter: picks, never sends while listed)
 		q, _, _ := a.emojiAt()
 		a.emojiWrite(len([]rune(q))+1, found[a.emojiSel])
 	case "esc":

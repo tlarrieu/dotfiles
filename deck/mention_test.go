@@ -77,9 +77,9 @@ func TestMentionLinear(t *testing.T) {
 	if len(found) != 2 || found[0].handle != "carol" || found[0].tier != 0 {
 		t.Fatalf("found: %+v", found)
 	}
-	press(m, "tab")
-	if v := m.ask.input.Value(); v != "@carol " {
-		t.Fatalf("written: %q", v)
+	press(m, "enter") // (picks, as tab: never sends while listed)
+	if m.ask == nil || m.ask.input.Value() != "@carol " {
+		t.Fatalf("sent, or written: %+v", m.ask)
 	}
 	press(m, "esc")
 	m.keepList("members", r.Ticket.Team, teamList{[]string{"u1\tCarol\t-"}, time.Now()}, false)

@@ -614,7 +614,7 @@ func (m *model) viewBottom() string {
 	// Else (no filter, no note): the selected row's keys (see rowKeys),
 	// but under the help, a dialog
 	// A chord begun (g, z, y): the keys that end it, in their stead
-	inline := m.ask != nil && m.ask.pane // (its keys, in the row's stead; a request's card's too)
+	inline := m.ask != nil && m.ask.pane // (no keys: the row's gone, its own not shown; a request's card's, see answerKeys)
 	if left == "" && note == "" && !m.help && m.confirm == nil && (m.ask == nil || inline) && m.picker == nil {
 		keys := m.rowKeys()
 		if r := m.selected(); r != nil && m.drafted(r) && m.detailShown() && m.shownTab() == tabAgent { // (its draft's card, see promptTail)
@@ -624,7 +624,7 @@ func (m *model) viewBottom() string {
 			keys = chordKeys[m.chord]
 		}
 		if inline {
-			keys = m.ask.inlineKeys()
+			keys = nil
 		}
 		if m.answer != nil {
 			keys = m.answerKeys()

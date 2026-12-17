@@ -643,19 +643,19 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 			a.sel = max(a.sel-1, -1)
 			return nil
 		}
-	case "tab":
-		// The skill picked, typed in, to add arguments
+	case "tab", "enter":
+		// The skill picked, typed in, to add arguments (enter too: the
+		// list open, it picks, never sends; enter again sends)
 		if a.sel >= 0 && a.sel < len(shown) {
 			a.input.SetValue("/" + shown[a.sel].name + " ")
 			a.input.CursorEnd()
 			a.sel = -1
+			return nil
 		}
-		return nil
-	case "enter":
+		if msg.String() == "tab" {
+			return nil
+		}
 		text := strings.TrimSpace(a.input.Value())
-		if a.sel >= 0 && a.sel < len(shown) {
-			text = "/" + shown[a.sel].name
-		}
 		if text == "" && !a.empty {
 			return nil
 		}
@@ -679,7 +679,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	if msg.Type == tea.KeyRunes && strings.HasSuffix(string(msg.Runes), ":") { // (a :name: typed whole: its emoji)
 		a.emojiClosed()
 	}
-	// A /word typed: its first match picked, as Enter would take it
+	// A /word typed: its first match picked, as tab or enter would take it
 	if shown := a.shown(); strings.HasPrefix(a.input.Value(), "/") && len(shown) > 0 {
 		a.sel = 0
 	} else {
