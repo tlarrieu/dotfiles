@@ -54,7 +54,7 @@ func main() {
 			os.Exit(0)
 		case (args[0] == "agent" || args[0] == "track") && help.Asked(args[2:]):
 			os.Exit(commandHelp(args[:2]))
-		case (args[0] == "mcp-portal" || args[0] == "kitty-at") && help.Asked(args[1:]):
+		case (args[0] == "mcp-portal" || args[0] == "kitty-at" || args[0] == "note") && help.Asked(args[1:]):
 			os.Exit(commandHelp(args[:1]))
 		}
 	}
@@ -66,6 +66,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "mcp-portal" { // (see deck/mcp)
 		os.Exit(mcp.Main(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "note" { // (see notecmd.go)
+		os.Exit(noteMain(os.Args[2:]))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "kitty-at" { // (see kittyat.go)
 		os.Exit(kittyAt(os.Args[2:]))
@@ -97,8 +100,8 @@ func main() {
 			m.seen[k] = e
 		}
 		m.seedSeen()
-		m.notesFile = notesFile()
-		m.notes = loadNotes(m.notesFile)
+		m.notesDir = notesDir()
+		m.notes = loadNotes(m.notesDir)
 		m.levelsFile = levelsFile()
 		m.levelMarks = loadLevels(m.levelsFile) // (as seen before: over the board's first guesses)
 		m.trackLevels()
@@ -190,6 +193,7 @@ func main() {
 		go watchBoard(p, loader)
 		go watchSettings(p)
 		go watchTouched(p)
+		go watchNotes(p, m.notesDir)
 	}
 	_, err := p.Run()
 	m.flushSeen() // (those of the last second: kept too)

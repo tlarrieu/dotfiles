@@ -266,6 +266,9 @@ test databases and Redis: keep it as is.
 	}
 	icon := brand(h, "icon")
 	agent := reads + "rm -f " + strings.Join(files, " ") + "; " + setup + command
+	if RowSafe(pr) { // (the row it's on, for its own commands: deck note, see deck help note)
+		agent = `set -x DECK_ROW "` + pr + `"; ` + agent
+	}
 	agent += "; set -l code $status"
 	agent += "; if test $code -ne 0 -a $code -ne 143"
 	agent += "; notify-send --app-name=agents.spawn.failed "
@@ -410,3 +413,10 @@ func devTab(socket string) string {
 	}
 	return ""
 }
+
+// rowSafe: what a row's key, as AGENT_PR has it, may hold to go in the
+// agent's command line as is: owner/repo#1, linear:INV-31, sentry:42
+var rowSafe = regexp.MustCompile(`^[A-Za-z0-9:/#._-]+$`)
+
+// RowSafe: pr not empty, safe in a command line (see rowSafe)
+func RowSafe(pr string) bool { return rowSafe.MatchString(pr) }

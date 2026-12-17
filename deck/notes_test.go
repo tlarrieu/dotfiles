@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ import (
 // its pane, a part of its own (a rule above it), as markdown; A again: the note to edit; saved empty: cleared
 func TestAnnotate(t *testing.T) {
 	m, _ := demoModel(t)
-	m.notesFile = filepath.Join(t.TempDir(), "notes.json")
+	m.notesDir = filepath.Join(t.TempDir(), "notes")
 	pickKey(t, m, "pr:acme/api#4127")
 	row := func() string { return ansi.Strip(m.row(m.selected(), m.settled(m.measure(), 120), 120, true)) }
 	if strings.Contains(row(), gAnnotation) {
@@ -40,7 +41,7 @@ func TestAnnotate(t *testing.T) {
 	if strings.Contains(pane, "**") || !strings.Contains(pane, "├───┼") {
 		t.Errorf("not as markdown, not apart from the title:\n%s", pane)
 	}
-	if got := loadNotes(m.notesFile)["pr:acme/api#4127"]; got != "**Wait** for the migration\nthen ping Odile" {
+	if got := loadNotes(m.notesDir)["pr:acme/api#4127"]; got != "**Wait** for the migration\nthen ping Odile" {
 		t.Errorf("not kept: %q", got)
 	}
 
@@ -53,8 +54,8 @@ func TestAnnotate(t *testing.T) {
 	if _, ok := m.notes["pr:acme/api#4127"]; ok || strings.Contains(row(), gAnnotation) {
 		t.Errorf("not cleared: %q", m.notes)
 	}
-	if len(loadNotes(m.notesFile)) != 0 {
-		t.Errorf("still kept: %v", loadNotes(m.notesFile))
+	if len(loadNotes(m.notesDir)) != 0 {
+		t.Errorf("still kept: %v", loadNotes(m.notesDir))
 	}
 }
 
@@ -84,5 +85,103 @@ func TestNoteGlyphDimmedWhole(t *testing.T) {
 		if !strings.Contains(head, dim.Render(gAnnotation+" ")) {
 			t.Errorf("glyph %q: its second cell not dimmed with it: %q", glyph, head)
 		}
+	}
+}
+
+// noteTarget: a row as people and agents name it, as deck keys its note
+func TestNoteTarget(t *testing.T) {
+	for in, want := range map[string]string{
+		"inv-31":                                  "linear:INV-31",
+		"linear:INV-31":                           "linear:INV-31",
+		"https://linear.app/acme/issue/INV-31/x":  "linear:INV-31",
+		"acme/api#4127":                           "pr:acme/api#4127",
+		"pr:acme/api#4127":                        "pr:acme/api#4127",
+		"https://github.com/acme/api/pull/4127/f": "pr:acme/api#4127",
+		"sentry:7781":                             "sentry:7781",
+	} {
+		if got, err := noteTarget(in); got != want || err != nil {
+			t.Errorf("%q: %q, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"", "nope", "agent:x", "acme/api"} {
+		if got, err := noteTarget(in); err == nil {
+			t.Errorf("%q: %q, no error", in, got)
+		}
+	}
+}
+
+// deck note: the agent's own row's note (DECK_ROW), another's (--on);
+// add: a paragraph more, set: replaced, from arguments or stdin; clear:
+// gone; read back as deck reads them
+func TestNoteCommand(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "notes")
+	run := func(row string, stdin string, args ...string) (string, string, int) {
+		var out, errs strings.Builder
+		env := noteEnv{dir: dir, row: func() string { return row }}
+		if stdin != "" {
+			env.stdin = strings.NewReader(stdin)
+		}
+		code := runNote(args, env, &out, &errs)
+		return out.String(), errs.String(), code
+	}
+	if _, errs, code := run("", "", "add", "x"); code != 1 || !strings.Contains(errs, "which row") {
+		t.Errorf("no row: %d %q", code, errs)
+	}
+	if _, errs, code := run("linear:INV-31", ""); code != 0 || !strings.Contains(errs, "no note on linear:INV-31") {
+		t.Errorf("none yet: %d %q", code, errs)
+	}
+	run("linear:INV-31", "", "add", "Maintenance task: https://example.com/tasks/backfill-totals")
+	run("linear:INV-31", "Run it with:\n\n- `batch_size`: 500\n- `dry_run`: false\n", "add")
+	want := "Maintenance task: https://example.com/tasks/backfill-totals\n\nRun it with:\n\n- `batch_size`: 500\n- `dry_run`: false"
+	if out, _, _ := run("linear:INV-31", ""); out != want+"\n" {
+		t.Errorf("show: %q", out)
+	}
+	if got := loadNotes(dir)["linear:INV-31"]; got != want {
+		t.Errorf("as deck reads it: %q", got)
+	}
+	if out, _, _ := run("acme/api#4127", "", "show", "--on", "INV-31"); out != want+"\n" {
+		t.Errorf("--on another row: %q", out)
+	}
+	run("acme/api#4127", "", "set", "Rebase first")
+	run("acme/api#4127", "", "set", "--on=acme/api#4127", "Rebase", "on", "main")
+	if got := loadNotes(dir)["pr:acme/api#4127"]; got != "Rebase on main" {
+		t.Errorf("set: %q", got)
+	}
+	if out, _, _ := run("acme/api#4127", "", "path"); out != noteFile(dir, "pr:acme/api#4127")+"\n" {
+		t.Errorf("path: %q", out)
+	}
+	if _, _, code := run("acme/api#4127", "", "set"); code != 1 {
+		t.Errorf("set, nothing to write: %d", code)
+	}
+	if _, _, code := run("acme/api#4127", "", "show", "extra"); code != 2 {
+		t.Errorf("show, words after it: %d", code)
+	}
+	run("acme/api#4127", "", "clear")
+	if _, ok := loadNotes(dir)["pr:acme/api#4127"]; ok {
+		t.Error("not cleared")
+	}
+	if _, ok := loadNotes(dir)["linear:INV-31"]; !ok {
+		t.Error("another row's cleared too")
+	}
+}
+
+// notes.json (where notes were kept first): a file each, then gone; a
+// file there already: kept over it
+func TestNotesMigrated(t *testing.T) {
+	state := t.TempDir()
+	dir := filepath.Join(state, "notes")
+	if err := writeNote(dir, "linear:INV-31", "Newer"); err != nil {
+		t.Fatal(err)
+	}
+	old := filepath.Join(state, "notes.json")
+	if err := os.WriteFile(old, []byte(`{"linear:INV-31": "Older", "pr:acme/api#4127": "Wait"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := loadNotes(dir)
+	if got["linear:INV-31"] != "Newer" || got["pr:acme/api#4127"] != "Wait" || len(got) != 2 {
+		t.Errorf("migrated: %v", got)
+	}
+	if _, err := os.Stat(old); err == nil {
+		t.Error("notes.json left")
 	}
 }

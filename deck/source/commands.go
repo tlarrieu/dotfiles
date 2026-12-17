@@ -33,6 +33,7 @@ var Commands = map[string][]string{
 	"sentry-issues":      {"track", "sentry-issues"},
 	"kitty-at":           {"kitty-at"},
 	"mcp-portal":         {"mcp-portal"},
+	"note":               {"note"},
 }
 
 // Bin: the deck binary deck's commands run: $DECK_BIN, else this one. ""

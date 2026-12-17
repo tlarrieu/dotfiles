@@ -72,7 +72,7 @@ type model struct {
 	seen        map[string]seenMark  // when I last looked at each row (see seen.go)
 	seenFile    string               // where they're kept ("": not kept)
 	notes       map[string]string    // my notes on rows, by noteKey (see notes.go)
-	notesFile   string               // where they're kept ("": not kept)
+	notesDir    string               // where they're kept ("": not kept)
 	keptDir     string               // where fetched details are kept ("": not kept, see kept.go)
 	seenDirty   bool                 // changed since they were (see flushSeen)
 	levelMarks  map[string]levelMark // since when each row needing me has its level (see levels.go)
@@ -1119,6 +1119,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setRows(msg.rows, msg.status, true)
 		m.unspawned = m.readUnspawned()
 		return m, tea.Batch(m.fetchDetails(), m.pruneAcked(), m.pruneRefs()) // the one shown, its row changed (see setRows); the others prefetched
+	case notesMsg: // an agent wrote one (see watchNotes)
+		m.notes = msg
+		return m, nil
 	case palette: // the color scheme switched
 		msg.apply()
 		for _, log := range m.logs { // rendered in the old one

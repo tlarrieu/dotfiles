@@ -1,0 +1,21 @@
+Reads and writes my notes on deck's rows (A in deck): a ticket's, a pull
+request's, a Sentry issue's, in markdown. For agents above all: leaving
+instructions for later on the row they work on (a ticket that ended up as
+a maintenance task: its link, the parameters to run it with), reading what
+was left there. deck shows a note as soon as it's written.
+
+The row: the one the agent running it is on ($DECK_ROW, set as deck starts
+it; an agent started before that: its worktree's agent-pr), unless --on
+names another: a ticket (INV-31, its Linear link), a pull request
+(owner/repo#123, its GitHub link), a Sentry issue (sentry:<id>).
+
+The notes: ~/.local/state/deck/notes/, a markdown file each (deck note path:
+its own), mine alone: never sent anywhere.
+
+Usage: deck note [show] [--on <row>]          (prints the note; none: says so, on stderr)
+       deck note add [--on <row>] [<text>…]   (adds a paragraph to it)
+       deck note set [--on <row>] [<text>…]   (replaces it)
+       deck note clear [--on <row>]           (deletes it)
+       deck note path [--on <row>]            (its file, to edit in place)
+add, set: the text as arguments, else on stdin. Exits 1 on a failure
+(which row, none given; nothing to write), 2 on a wrong usage.
