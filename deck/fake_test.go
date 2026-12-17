@@ -77,14 +77,14 @@ func TestFakeHarness(t *testing.T) {
 	var env []string
 	for _, e := range os.Environ() {
 		switch strings.SplitN(e, "=", 2)[0] {
-		case "PATH", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "FAKE_AGENT_DELAY", "WINDOWID", "KITTY_LISTEN_ON",
+		case "PATH", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CACHE_HOME", "FAKE_AGENT_DELAY", "WINDOWID", "KITTY_LISTEN_ON",
 			"KITTY_WINDOW_ID", "AGENT_HARNESS", "AGENT_NOTIFICATION", "DECK_SCRIPTS", "DECK_BIN":
 			continue
 		}
 		env = append(env, e)
 	}
 	env = append(env, "PATH="+filepath.Join(T, "bin")+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+filepath.Join(T, "run"),
-		"XDG_STATE_HOME="+filepath.Join(T, "state"), "FAKE_AGENT_DELAY=0.2", "DECK_SCRIPTS="+scripts,
+		"XDG_STATE_HOME="+filepath.Join(T, "state"), "XDG_CACHE_HOME="+filepath.Join(T, "cache"), "FAKE_AGENT_DELAY=0.2", "DECK_SCRIPTS="+scripts,
 		"DECK_BIN="+deck)
 	agents := filepath.Join(T, "run", "agents")
 
@@ -179,6 +179,8 @@ func TestFakeHarness(t *testing.T) {
 	_ = os.WriteFile(spawning, nil, 0o644)
 	script("agent-pr", "review", "acme/app", "42")
 	check("another spawn on its pull request, before it's up: none, told so", called("is starting already")())
+	icon := filepath.Join(T, "cache", "deck", "claude.png")
+	check("under the default harness's icon, written out", called("--icon="+icon)() && func() bool { _, err := os.Stat(icon); return err == nil }())
 	reset() // (told under the default harness's icon)
 	cmd, in := agent(project, "Fix https://github.com/acme/app/pull/42 for me")
 	check("its first turn ends: done, on the pull request its prompt names", until(is("done acme/app#42 fakeproject")))

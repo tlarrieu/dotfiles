@@ -38,8 +38,14 @@ func do(h, what string, args ...string) (string, bool) {
 func brand(h, what string) string {
 	switch h {
 	case "claude":
-		return map[string]string{"label": "Claude", "icon": filepath.Join(source.Scripts(), "claude.png"),
-			"sound": filepath.Join(source.Scripts(), "claude.ogg")}[what]
+		switch what {
+		case "label":
+			return "Claude"
+		case "icon":
+			return asset("claude.png")
+		case "sound":
+			return asset("claude.ogg")
+		}
 	case "fake":
 		return map[string]string{"label": "Fake"}[what]
 	}
