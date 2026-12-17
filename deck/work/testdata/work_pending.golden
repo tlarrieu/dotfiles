@@ -1,0 +1,22 @@
+# base unpushed
+diff --git a/a.txt b/a.txt
+new file mode 100644
+index 0000000..0e3d3f3
+--- /dev/null
++++ b/a.txt
+@@ -0,0 +1 @@
++one, changed
+diff --git a/b.txt b/b.txt
+new file mode 100644
+index 0000000..f719efd
+--- /dev/null
++++ b/b.txt
+@@ -0,0 +1 @@
++two
+diff --git a/new file.txt b/new file.txt
+new file mode 100644
+index 0000000..3e75765
+--- /dev/null
++++ b/new file.txt	
+@@ -0,0 +1 @@
++new

@@ -1,0 +1,2 @@
+@ --to unix:/k1 send-text --match id:7 --stdin
+!

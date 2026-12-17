@@ -16,12 +16,11 @@ import (
 	"deck/linear"
 	"deck/sentry"
 	"deck/settings"
-	"deck/source"
 	"deck/work"
 )
 
 // The shell helpers deck runs in-process, ported to Go (see GO-PLAN.md):
-// what they print the same; any other, through source.Shell. Each given
+// what they print the same (no other: helper fails). Each given
 // the helper's arguments
 var native = map[string]func(a args) (string, error){
 	// GitHub (deck/github)
@@ -185,17 +184,17 @@ func (a args) commas(i int) []string {
 	return strings.Split(a.at(i), ",")
 }
 
-// nativeLimit: how long a helper takes at most, as source.Shell's
+// nativeLimit: how long a helper takes at most (the organization's people,
+// the slowest, up to 3 minutes)
 const nativeLimit = 5 * time.Minute
 
-// helper: what m.sh calls: a helper in-process if ported, else the
-// shell's. Failing, its error says why (GitHub's: see github.Why); what
-// it printed (failing too: agent_free's words), its line breaks at the end
-// trimmed, as source.Shell has it
+// helper: what m.sh calls, a helper of native's (none: it fails).
+// Failing, its error says why (GitHub's: see github.Why); what it printed
+// (failing too: agent_free's words), its line breaks at the end trimmed
 func helper(fn string, list ...string) (string, error) {
 	f, ok := native[fn]
 	if !ok {
-		return source.Shell(fn, list...)
+		return "", errors.New("deck: no such helper: " + fn)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), nativeLimit)
 	defer cancel()

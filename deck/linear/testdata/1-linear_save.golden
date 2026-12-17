@@ -1,0 +1,1 @@
+portal_codemode_execute {"code":"async () => { const p = x => Array.isArray(x) ? JSON.parse(x[0].text) : (typeof x === 'string' ? JSON.parse(x) : x); return await (async () => {\n    const saved = p(await codemode.linear_mcp_server_save_issue({...{\"state\":\"s1\",\"addLabels\":[\"Bug\"]}, id: \"ABC-1\"}));\n    return saved.identifier || saved.id || true;\n  })(); }"}

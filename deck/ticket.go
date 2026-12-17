@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -516,11 +517,12 @@ func (m *model) spawnOnTicket(r *board.Row, prompt string) tea.Cmd {
 }
 
 // mainClone: the main clone dir is a worktree of (dir itself: a clone)
-func (m *model) mainClone(dir string) string { return mainCloneOf(m.sh, dir) }
+func (m *model) mainClone(dir string) string { return mainCloneOf(dir) }
 
-// mainCloneOf: mainClone, asking git through sh (off the loop)
-func mainCloneOf(sh func(string, ...string) (string, error), dir string) string {
-	if common, err := sh("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir"); err == nil && common != "" {
+// mainCloneOf: mainClone, asking git (off the loop)
+func mainCloneOf(dir string) string {
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if common := strings.TrimRight(string(out), "\n"); err == nil && common != "" {
 		return filepath.Dir(common)
 	}
 	return dir

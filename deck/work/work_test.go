@@ -50,44 +50,36 @@ func home(t *testing.T) string {
 	return h
 }
 
-// shell: a function of scripts/lib/github.sh, run in home
-func shell(t *testing.T, h, fn string, args ...string) string {
-	t.Helper()
-	lib, _ := filepath.Abs("../../scripts/lib/github.sh")
-	cmd := exec.Command("bash", append([]string{"-c", `. "$0"; "$@"`, lib, fn}, args...)...)
-	cmd.Env = append(os.Environ(), "HOME="+h, "XDG_CONFIG_HOME="+h+"/.config", "XDG_STATE_HOME="+h+"/.state")
-	out, _ := cmd.Output()
-	return string(out)
-}
-
 func refs(t *testing.T, dir string) string {
 	return run(t, dir, nil, "git", "for-each-ref", "--format=%(refname)", PRRefs+"/")
 }
 
-// PrunePRRefs, Clone: as the shell's (each on a home of its own)
-func TestAsTheShell(t *testing.T) {
+// PrunePRRefs: the refs of pull requests but those given (still open)
+// dropped, and listed; Clone: the clone whose origin a repository is, whatever
+// its case
+func TestPruneAndClone(t *testing.T) {
 	ctx := context.Background()
-	sh := home(t)
-	want := shell(t, sh, "github_prune_pr_refs", "own/repo#2", "Me/Other#9")
-	wantRepo, wantOther := refs(t, sh+"/dev/repo"), refs(t, sh+"/git/other")
 	h := home(t)
 	got := PrunePRRefs(ctx, []string{"own/repo#2", "Me/Other#9"})
-	if strings.Join(got, "\n")+"\n" != want || refs(t, h+"/dev/repo") != wantRepo || refs(t, h+"/git/other") != wantOther {
-		t.Errorf("%q, shell %q; refs %q %q, shell's %q %q", got, want, refs(t, h+"/dev/repo"), refs(t, h+"/git/other"), wantRepo, wantOther)
+	if want := []string{PRRefs + "/1/merge", PRRefs + "/3/merge", PRRefs + "/1/merge"}; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("dropped %q, want %q", got, want)
 	}
-	if want != PRRefs+"/1/merge\n"+PRRefs+"/3/merge\n"+PRRefs+"/1/merge\n" {
-		t.Errorf("shell: %q", want)
+	if got, want := refs(t, h+"/dev/repo"), PRRefs+"/2/merge\n"; got != want {
+		t.Errorf("repo's refs %q, want %q", got, want)
 	}
-	for _, repo := range []string{"own/repo", "OWN/REPO", "me/other", "own/rep", "nobody/repo"} {
+	if got, want := refs(t, h+"/git/other"), ""; got != want {
+		t.Errorf("other's refs %q, want %q", got, want)
+	}
+	for repo, want := range map[string]string{"own/repo": h + "/dev/repo", "OWN/REPO": h + "/dev/repo",
+		"me/other": h + "/git/other", "own/rep": "", "nobody/repo": ""} {
 		got, err := Clone(ctx, repo)
-		want := strings.TrimSuffix(shell(t, h, "github_clone", repo), "\n")
 		if got != want || (err == nil) != (want != "") {
-			t.Errorf("%s: %q %v, shell %q", repo, got, err, want)
+			t.Errorf("%s: %q %v, want %q", repo, got, err, want)
 		}
 	}
 }
 
-// Diff, Pending: as the shell's, the work changed (a commit unpushed,
+// Diff, Pending: as the shell's were (testdata), the work changed (a commit unpushed,
 // a file changed, one untracked)
 func TestWork(t *testing.T) {
 	ctx := context.Background()
@@ -101,11 +93,82 @@ func TestWork(t *testing.T) {
 	_ = os.WriteFile(dir+"/new file.txt", []byte("new\n"), 0o644)
 	for fn, f := range map[string]func(context.Context, string) (string, error){"work_diff": Diff, "work_pending": Pending} {
 		got, err := f(ctx, dir)
-		if want := shell(t, h, fn, dir); err != nil || got != want {
-			t.Errorf("%s: %v\n%s\nshell:\n%s", fn, err, got, want)
+		if want := golden(t, fn); err != nil || got != want {
+			t.Errorf("%s: %v\n%s\nwant:\n%s", fn, err, got, want)
 		}
 	}
 	if got, _ := Pending(ctx, dir); !strings.HasPrefix(got, "# base unpushed\n") || !strings.Contains(got, "+new") || !strings.Contains(got, "+two") {
 		t.Errorf("%s", got)
+	}
+}
+
+// golden: testdata/<name>.golden, what the shell's version gave (recorded
+// from it before it went)
+func golden(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", name+".golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// Pending: the work not on origin yet: its commits no remote has,
+// what's uncommitted, files untracked; its branch pushed or not; all of it
+// pushed: nothing
+func TestWorkPending(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = filepath.Join(dir, "w")
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(dir, "w", name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.MkdirAll(filepath.Join(dir, "w"), 0o755)
+	if out, err := exec.Command("git", "init", "-q", "--bare", filepath.Join(dir, "origin.git")).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	git("init", "-q", "-b", "main")
+	git("remote", "add", "origin", filepath.Join(dir, "origin.git"))
+	write("a.txt", "a\n")
+	git("add", "a.txt")
+	git("commit", "-qm", "base")
+	git("push", "-q", "origin", "main")
+	git("checkout", "-qb", "feat")
+	write("a.txt", "a\nb\n")
+	git("commit", "-qam", "pushed")
+	git("push", "-qu", "origin", "feat")
+	pending := func() string {
+		t.Helper()
+		out, err := Pending(context.Background(), filepath.Join(dir, "w"))
+		if err != nil {
+			t.Fatalf("Pending: %v %s", err, out)
+		}
+		return strings.TrimRight(out, "\n") // (as deck's helper has it)
+	}
+	if out := pending(); out != "# base pushed" {
+		t.Errorf("all pushed: %q", out)
+	}
+	write("a.txt", "a\nb\nc\n")
+	git("commit", "-qam", "unpushed")
+	write("a.txt", "a\nb\nc\nd\n")
+	write("new.txt", "new\n")
+	out := pending()
+	if !strings.HasPrefix(out, "# base pushed\n") || !strings.Contains(out, "+c\n+d\n") || strings.Contains(out, "+b") ||
+		!strings.Contains(out, "+++ b/new.txt") {
+		t.Errorf("pending, pushed:\n%s", out)
+	}
+	git("checkout", "-qb", "fresh")
+	if out := pending(); !strings.HasPrefix(out, "# base unpushed\n") || !strings.Contains(out, "+c\n") {
+		t.Errorf("never pushed:\n%s", out)
 	}
 }

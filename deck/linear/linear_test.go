@@ -3,8 +3,8 @@ package linear
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -25,28 +25,6 @@ func sent(t *testing.T, answer string) *[]string {
 	return &calls
 }
 
-// shellSent: what linear.sh's function asks the portal (a fake
-// mcp-portal beside a copy of the libraries, telling it), state and
-// settings home's
-func shellSent(t *testing.T, home, fn string, args ...string) string {
-	t.Helper()
-	dir := t.TempDir()
-	_ = os.MkdirAll(dir+"/lib", 0o755)
-	libs, _ := filepath.Glob("../../scripts/lib/*.sh")
-	for _, l := range libs {
-		b, _ := os.ReadFile(l)
-		_ = os.WriteFile(filepath.Join(dir, "lib", filepath.Base(l)), b, 0o644)
-	}
-	_ = os.WriteFile(dir+"/mcp-portal", []byte("#!/bin/bash\nprintf '%s %s\\n' \"$2\" \"$3\" >>\"$SENT\"\necho '{}'\n"), 0o755)
-	cmd := exec.Command("bash", append([]string{"-c", `. "$0"; "$@"`, dir + "/lib/linear.sh", fn}, args...)...)
-	cmd.Env = append(os.Environ(), "XDG_CONFIG_HOME="+home+"/config", "XDG_STATE_HOME="+home+"/state", "SENT="+dir+"/sent")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%s: %v %s", fn, err, out)
-	}
-	b, _ := os.ReadFile(dir + "/sent")
-	return strings.TrimSuffix(string(b), "\n")
-}
-
 // home: settings and state of their own (agents to delegate to; the
 // usernames known)
 func home(t *testing.T) string {
@@ -60,12 +38,13 @@ func home(t *testing.T) string {
 	return h
 }
 
-// Each asks the portal what linear.sh's asks, word for word
-func TestAsTheShell(t *testing.T) {
-	h := home(t)
+// Each asks the portal what linear.sh's asked, word for word (testdata,
+// recorded from it before it went)
+func TestPortalCalls(t *testing.T) {
+	home(t)
 	ctx := context.Background()
 	text := "Quote \"this\", it's <b>\\n</b>\ttab\nline, $HOME `x` ${y}"
-	for _, c := range []struct {
+	for i, c := range []struct {
 		fn   string
 		args []string
 		run  func() (string, error)
@@ -81,7 +60,7 @@ func TestAsTheShell(t *testing.T) {
 		{"linear_members", []string{"Support"}, func() (string, error) { return Members(ctx, "Support") }},
 		{"linear_states", []string{"Support"}, func() (string, error) { return States(ctx, "Support") }},
 	} {
-		want := shellSent(t, h, c.fn, c.args...)
+		want := golden(t, fmt.Sprintf("%d-%s", i, c.fn))
 		calls := sent(t, "{}")
 		if _, err := c.run(); err != nil {
 			t.Fatalf("%s: %v", c.fn, err)
@@ -92,7 +71,7 @@ func TestAsTheShell(t *testing.T) {
 		_ = json.Unmarshal([]byte(gj), &g)
 		_ = json.Unmarshal([]byte(wj), &w)
 		if gt != wt || g.Code != w.Code || g.Code == "" {
-			t.Errorf("%s %q: %s\n%s\nshell: %s\n%s", c.fn, c.args, gt, g.Code, wt, w.Code)
+			t.Errorf("%s %q: %s\n%s\nwant: %s\n%s", c.fn, c.args, gt, g.Code, wt, w.Code)
 		}
 	}
 }
@@ -125,17 +104,26 @@ func TestAcknowledge(t *testing.T) {
 	}
 	was := strings.Join(lines, "\n") + "\n"
 	_ = os.WriteFile(file, []byte(was), 0o644)
-	shellSent(t, h, "linear_acknowledge", "ABC-7", "c1")
-	want, _ := os.ReadFile(file)
-	_ = os.WriteFile(file, []byte(was), 0o644)
+	want := strings.Join(append(lines[6:], "ABC-7\tc1"), "\n") + "\n" // (its line added, the oldest 6 gone)
 	if err := Acknowledge("ABC-7", "c1"); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(file)
-	if string(got) != string(want) || strings.Count(string(got), "\n") != 200 {
-		t.Errorf("%d lines, shell %d", strings.Count(string(got), "\n"), strings.Count(string(want), "\n"))
+	if string(got) != want || strings.Count(string(got), "\n") != 200 {
+		t.Errorf("%d lines:\n%s", strings.Count(string(got), "\n"), got)
 	}
 	if Acknowledge("", "c1") == nil {
 		t.Error("no ticket, taken")
 	}
+}
+
+// golden: testdata/<name>.golden, what the shell's version gave (recorded
+// from it before it went)
+func golden(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", name+".golden"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

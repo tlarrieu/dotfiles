@@ -359,7 +359,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 			}
 		case r.Dir != "" && dirExists(r.Dir):
 		case r.Home != "":
-			p.dir = mainCloneOf(sh, r.Home)
+			p.dir = mainCloneOf(r.Home)
 		}
 		return p
 	}

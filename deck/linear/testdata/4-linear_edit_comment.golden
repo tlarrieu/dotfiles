@@ -1,0 +1,1 @@
+portal_codemode_execute {"code":"async () => { const p = x => Array.isArray(x) ? JSON.parse(x[0].text) : (typeof x === 'string' ? JSON.parse(x) : x); return await (async () => {\n    const saved = p(await codemode.linear_mcp_server_save_comment({id: \"c9\", body: \"Quote \\\"this\\\", it's <b>\\\\n</b>\\ttab\\nline, $HOME `x` ${y}\"}));\n    return saved.id || true;\n  })(); }"}

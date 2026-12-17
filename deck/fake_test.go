@@ -11,10 +11,12 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	lifecycle "deck/agents" // (agents: the test's agents directory)
 )
 
 // TestFakeHarness: scripts/harness/fake-test's checks, in Go: the fake
-// harness (lib/harness/fake.sh) driven through the agent scripts
+// harness (deck/agents/fake.go) driven through the agent scripts
 // (agent-state, agent-list, agent-spawn, agent-sweep, agent-jump,
 // agent-pr), each step's outcome checked: they need nothing Claude's.
 // Black-box, whatever runs them (bash, or deck behind their wrappers:
@@ -183,8 +185,8 @@ func TestFakeHarness(t *testing.T) {
 	script("agent-pr", "review", "acme/app", "42")
 	check("another spawn on its pull request, once up: none, told so (no jump)", called("An agent is on acme/app#42 already")())
 	check("and no jump to it", !called("Can't find this agent's terminal")())
-	title := run(T, nil, "bash", "-c", ". \"$1/lib/agents.sh\"; agent_title fake \"$2\"", "bash", scripts, field(8))
-	check("its title", strings.TrimRight(title, "\n") == "Fix https://github.com/acme/app/pull/42 for me")
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Dir(agents)) // (agents.Title reads its state file there)
+	check("its title", lifecycle.Title(filepath.Base(stateFile())) == "Fix https://github.com/acme/app/pull/42 for me")
 	say(in, "?Which branch")
 	check("asking something: attention", until(is("attention acme/app#42 fakeproject")))
 	check("told: what it asks", until(called("fakeproject #42 Which branch")))
