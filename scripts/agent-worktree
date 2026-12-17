@@ -12,47 +12,7 @@
 # to tell whether the agent committed anything, then the repository's
 # branches at that time, one a line: those were there before the agent, not
 # its to delete (readers of the first line only: read -r).
+# In Go: deck agent worktree (see deck/agents)
 
-# Slots, a range of TEST_ENV_NUMBER values clear of ours (AGENT_SLOTS
-# overrides it, e.g. 11-19)
-slots=${AGENT_SLOTS:-11-19}
-first_slot=${slots%-*} last_slot=${slots#*-}
-
-root=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || exit 1
-repo=$(basename "$root")
-agents_dir="$(dirname "$root")/$repo-agents"
-slots_dir="${XDG_STATE_HOME:-$HOME/.local/state}/agents/slots/$repo"
-mkdir -p "$agents_dir" "$slots_dir"
-
-# Free the slots of agents stopped without us noticing
-"$(dirname "$(readlink -f "$0")")/agent-sweep"
-
-# Serialize spawns, so two of them can't grab the same slot
-exec 9>"$slots_dir/.lock"
-flock 9
-
-slot=''
-for n in $(seq "$first_slot" "$last_slot"); do
-  taken=''
-  [ -f "$slots_dir/$n" ] && read -r taken _ <"$slots_dir/$n"
-  if [ -z "$taken" ] || [ ! -d "$taken" ]; then slot=$n; break; fi
-done
-[ -n "$slot" ] || { echo "All $repo agent slots are taken (remove some worktrees in $agents_dir)" >&2; exit 1; }
-
-worktree="$agents_dir/$repo-$slot"
-git -C "$root" worktree prune
-base=$(git -C "$root" rev-parse --verify "${2:-HEAD}^{commit}") || exit 1
-branch=$3
-if [ -n "$branch" ]; then
-  [ "$(git -C "$root" rev-parse --verify --quiet "refs/heads/$branch")" = "$base" ] \
-    || { echo "Branch $branch is not at $base" >&2; exit 1; }
-  git -C "$root" worktree add --quiet "$worktree" "$branch" >&2 || exit 1
-else
-  git -C "$root" worktree add --quiet --detach "$worktree" "$base" >&2 || exit 1
-fi
-
-{
-  echo "$worktree $base${branch:+ $branch}"
-  git -C "$root" for-each-ref --format='%(refname:short)' refs/heads
-} >"$slots_dir/$slot"
-echo "$slot $worktree"
+command -v deck >/dev/null || PATH=$HOME/bin:$PATH # (deck: built by just build in deck/, linked there)
+exec deck agent worktree "$@"

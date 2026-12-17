@@ -1,0 +1,263 @@
+package main
+
+import (
+	"bufio"
+	"cmp"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestFakeHarness: scripts/harness/fake-test's checks, in Go: the fake
+// harness (lib/harness/fake.sh) driven through the agent scripts
+// (agent-state, agent-list, agent-spawn, agent-sweep, agent-jump,
+// agent-pr), each step's outcome checked: they need nothing Claude's.
+// Black-box, whatever runs them (bash, or deck behind their wrappers:
+// this deck, built for the test, first on PATH). In a throwaway directory
+// (state, runtime files, a git repository and its agent worktree), kitty,
+// notifications, sounds and awesome stubbed: nothing shows on screen,
+// nothing of the live agents is touched
+func TestFakeHarness(t *testing.T) {
+	if testing.Short() {
+		t.Skip("drives the agent scripts for some seconds")
+	}
+	scripts, err := filepath.Abs(cmp.Or(os.Getenv("DECK_TEST_SCRIPTS"), "../scripts")) // (another: a copy, its scripts swapped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// (not t.TempDir: what the scripts leave in the background, a refresh,
+	// may still write there as the test ends)
+	T, err := os.MkdirTemp("", "deck-fake-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		time.Sleep(time.Second)
+		_ = os.RemoveAll(T)
+	})
+	for _, d := range []string{"bin", "run", "state"} {
+		if err := os.MkdirAll(filepath.Join(T, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	build := exec.Command("go", "build", "-o", filepath.Join(T, "bin", "deck"), ".")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	calls := filepath.Join(T, "calls")
+	// Stubs: each logs its call; kitty saves the session it's given; setsid
+	// runs kitty at once (its session read next), the rest in the
+	// background (local-work's refresh, notifications waiting for a click).
+	// An agent's notifications (waiting for a click) get an id, to close
+	stub := func(name, body string) {
+		if err := os.WriteFile(filepath.Join(T, "bin", name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, s := range []string{"notify-send", "paplay", "awesome-client", "gdbus"} {
+		body := fmt.Sprintf("echo \"%s $*\" >>\"%s\"\n", s, calls)
+		if s == "notify-send" {
+			body += "case \" $* \" in *\" --wait \"*) echo 7 ;; esac\n"
+		}
+		stub(s, body)
+	}
+	stub("kitty", fmt.Sprintf("while [ $# -gt 0 ]; do [ \"$1\" = --session ] && cp \"$2\" \"%s/session\"; shift; done\n", T))
+	stub("setsid", "[ \"$1\" = -f ] && shift\n[ \"$1\" = kitty ] && exec \"$@\"\n\"$@\" >/dev/null 2>&1 &\n")
+
+	var env []string
+	for _, e := range os.Environ() {
+		switch strings.SplitN(e, "=", 2)[0] {
+		case "PATH", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "FAKE_AGENT_DELAY", "WINDOWID", "KITTY_LISTEN_ON",
+			"KITTY_WINDOW_ID", "AGENT_HARNESS", "AGENT_NOTIFICATION", "DECK_SCRIPTS":
+			continue
+		}
+		env = append(env, e)
+	}
+	env = append(env, "PATH="+filepath.Join(T, "bin")+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+filepath.Join(T, "run"),
+		"XDG_STATE_HOME="+filepath.Join(T, "state"), "FAKE_AGENT_DELAY=0.2", "DECK_SCRIPTS="+scripts)
+	agents := filepath.Join(T, "run", "agents")
+
+	run := func(dir string, extra []string, name string, args ...string) string {
+		cmd := exec.Command(name, args...)
+		cmd.Dir, cmd.Env = dir, append(append([]string{}, env...), extra...)
+		out, _ := cmd.Output()
+		return string(out)
+	}
+	script := func(name string, args ...string) string { return run(T, nil, filepath.Join(scripts, name), args...) }
+	start := time.Now()
+	check := func(what string, ok bool) {
+		t.Helper()
+		t.Logf("%5.1fs %s", time.Since(start).Seconds(), what)
+		if !ok {
+			t.Errorf("FAIL  %s", what)
+		}
+	}
+	// until: f, true within 10 seconds
+	until := func(f func() bool) bool {
+		for range 100 {
+			if f() {
+				return true
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		return false
+	}
+	// record: the only agent's, from agent-list: <state> <pr> <project>
+	record := func() string {
+		lines := strings.Split(script("agent-list"), "\n")
+		if len(lines) < 2 || lines[1] == "" {
+			return ""
+		}
+		f := strings.Split(lines[1], "\t")
+		if len(f) < 6 {
+			return lines[1]
+		}
+		return f[1] + " " + f[5] + " " + f[4]
+	}
+	is := func(want string) func() bool { return func() bool { return record() == want } }
+	stateFile := func() string {
+		files, _ := filepath.Glob(filepath.Join(agents, "*"))
+		for _, f := range files {
+			if info, err := os.Stat(f); err == nil && info.Mode().IsRegular() && !strings.HasPrefix(filepath.Base(f), ".") {
+				return f
+			}
+		}
+		return ""
+	}
+	field := func(n int) string {
+		b, _ := os.ReadFile(stateFile())
+		f := strings.Fields(string(b))
+		if n <= len(f) {
+			return f[n-1]
+		}
+		return ""
+	}
+	called := func(s string) func() bool {
+		return func() bool { b, _ := os.ReadFile(calls); return strings.Contains(string(b), s) }
+	}
+	reset := func() { _ = os.WriteFile(calls, nil, 0o644) }
+
+	// A project to work in: a git repository
+	project := filepath.Join(T, "fakeproject")
+	if out, err := exec.Command("sh", "-c", "git init -q \"$1\" && git -C \"$1\" commit -q --allow-empty -m init", "sh", project).CombinedOutput(); err != nil {
+		t.Fatalf("git: %v\n%s", err, out)
+	}
+	// agent: a fake agent, in dir, on prompt; its stdin, to tell it more
+	agent := func(dir, prompt string) (*exec.Cmd, io.WriteCloser) {
+		cmd := exec.Command(filepath.Join(scripts, "harness", "fake-agent"), "--", prompt)
+		cmd.Dir, cmd.Env = dir, env
+		in, err := cmd.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		return cmd, in
+	}
+	say := func(in io.Writer, line string) { _, _ = io.WriteString(in, line+"\n") }
+
+	t.Log("-- a fake agent's turns (agent-state, agent-list)")
+	// Its spawn under way (as agent-pr marks it), before it's up
+	_ = os.MkdirAll(agents, 0o755)
+	spawning := filepath.Join(agents, ".spawning.acme:app#42")
+	_ = os.WriteFile(spawning, nil, 0o644)
+	script("agent-pr", "review", "acme/app", "42")
+	check("another spawn on its pull request, before it's up: none, told so", called("is starting already")())
+	reset() // (told under the default harness's icon)
+	cmd, in := agent(project, "Fix https://github.com/acme/app/pull/42 for me")
+	check("its first turn ends: done, on the pull request its prompt names", until(is("done acme/app#42 fakeproject")))
+	check("its state file tells its harness", field(13) == "fake")
+	_, err = os.Stat(spawning)
+	check("up: its spawn's mark dropped", os.IsNotExist(err))
+	check("told: Done, with its name and last words", until(called("Done: fakeproject #42 Did: Fix https://github.com/acme/app/pull/42 for me")))
+	check("under no icon (the fake harness has none)", !called("--icon")())
+	check("with no sound (none either)", !called("paplay")())
+	reset()
+	script("agent-pr", "review", "acme/app", "42")
+	check("another spawn on its pull request, once up: none, told so (no jump)", called("An agent is on acme/app#42 already")())
+	check("and no jump to it", !called("Can't find this agent's terminal")())
+	title := run(T, nil, "bash", "-c", ". \"$1/lib/agents.sh\"; agent_title fake \"$2\"", "bash", scripts, field(8))
+	check("its title", strings.TrimRight(title, "\n") == "Fix https://github.com/acme/app/pull/42 for me")
+	say(in, "?Which branch")
+	check("asking something: attention", until(is("attention acme/app#42 fakeproject")))
+	check("told: what it asks", until(called("fakeproject #42 Which branch")))
+	say(in, "main")
+	check("answered: done again", until(is("done acme/app#42 fakeproject")))
+	say(in, "!Run it")
+	check("asking permission: attention", until(is("attention acme/app#42 fakeproject")))
+	reset() // (closes before, from earlier turns)
+	say(in, "y")
+	check("granted, its tool running (no hook telling): running", until(is("running acme/app#42 fakeproject")))
+	check("its notification closed", until(called("CloseNotification 7")))
+	check("its tool over: done", until(is("done acme/app#42 fakeproject")))
+	say(in, "/quit")
+	check("ended: gone from the list", until(is("")))
+	check("its state file too", stateFile() == "")
+	in.Close()
+	_ = cmd.Wait()
+
+	t.Log("-- a fake agent killed (agent-list prunes it)")
+	cmd, in = agent(project, "Something")
+	check("listed while it runs", until(is("done - fakeproject")))
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	check("dead: pruned", until(is("")))
+	in.Close()
+
+	t.Log("-- spawning one (agent-spawn)")
+	run(T, []string{"AGENT_HARNESS=fake", "AGENT_DIR=" + project}, filepath.Join(scripts, "agent-spawn"), "Do it")
+	session, _ := os.ReadFile(filepath.Join(T, "session"))
+	check("its window runs the fake agent, prompt and context passed",
+		strings.Contains(string(session), "harness/fake-agent --context $context -- $prompt"))
+	check("told: launched, in the fake harness's name", called("agents.spawn.launched --urgency=normal --print-id Fake")())
+	worktree := ""
+	sc := bufio.NewScanner(strings.NewReader(string(session)))
+	for sc.Scan() {
+		if f := strings.Fields(sc.Text()); len(f) > 1 && f[0] == "cd" {
+			worktree = f[1]
+			break
+		}
+	}
+	info, err := os.Stat(worktree)
+	check("in an agent worktree of its own", err == nil && info.IsDir() && worktree != project)
+	run(T, []string{"AGENT_HARNESS=nope", "AGENT_DIR=" + project}, filepath.Join(scripts, "agent-spawn"), "Do it")
+	check("a harness with no launch: not started, told why", called("the nope harness can't launch agents")())
+
+	t.Log("-- its worktree (agent-sweep)")
+	slots, _ := filepath.Glob(filepath.Join(T, "state", "agents", "slots", "*", "*"))
+	for _, s := range slots {
+		if b, _ := os.ReadFile(s); worktree != "" && strings.Contains(string(b), worktree) {
+			old := time.Now().Add(-2 * time.Minute) // (not fresh: the sweep may drop it)
+			_ = os.Chtimes(s, old, old)
+			break
+		}
+	}
+	cmd, in = agent(worktree, "Something")
+	until(is("done - " + filepath.Base(worktree)))
+	script("agent-sweep")
+	_, err = os.Stat(worktree)
+	check("kept while a fake agent runs in it", err == nil)
+	say(in, "/quit")
+	in.Close()
+	_ = cmd.Wait()
+	script("agent-sweep", "--wait", "5")
+	_, err = os.Stat(worktree)
+	check("dropped once it stopped", os.IsNotExist(err))
+
+	t.Log("-- jumping to one (agent-jump)")
+	cmd, in = agent(project, "Something")
+	until(is("done - fakeproject"))
+	reset()
+	script("agent-jump")
+	check("picked (done), its terminal unknown: told so", called("Can't find this agent's terminal")())
+	say(in, "/quit")
+	in.Close()
+	_ = cmd.Wait()
+}

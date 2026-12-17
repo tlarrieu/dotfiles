@@ -21,6 +21,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
+	"deck/agents"
 	"deck/board"
 	"deck/mcp"
 	"deck/track"
@@ -32,6 +33,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "mcp-portal" { // (scripts/mcp-portal: see deck/mcp)
 		os.Exit(mcp.Main(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "agent" { // (the agent scripts: see deck/agents)
+		os.Exit(agents.Main(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "track" { // (the trackers' scripts: see deck/track)
 		os.Exit(track.Main(os.Args[2:], os.Stdout, os.Stderr))

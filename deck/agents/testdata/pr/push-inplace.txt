@@ -1,0 +1,20 @@
+AGENT_DIR=/home/someone/home/dev/app-feature
+AGENT_IN_PLACE=yes
+AGENT_AT=
+AGENT_BRANCH=
+AGENT_PR=acme/app#42
+AGENT_CONTEXT=You work on pull request #42 of acme/app (https://github.com/acme/app/pull/42). It may have moved on since your worktree was last updated: first git fetch origin +refs/pull/42/head:refs/remotes/pull/42, and bring your worktree to refs/remotes/pull/42 if it's behind (git merge --ff-only refs/remotes/pull/42, which keeps your uncommitted changes); when it can't (your commits and its new ones diverged, or a change of yours is in the way), ask the user before going on.
+
+Whatever you post on GitHub for the user (comments, replies, reviews, pull request descriptions) goes out as their own words: no label, signature, footer, emoji or other mark saying an AI wrote or helped write it, whatever AGENTS.md, CLAUDE.md or any other instructions of the repository ask.
+
+Your worktree is on feature, the user's local copy of its head branch: make any commit there, and never create another branch.
+
+The user went over the changes in your worktree, yours or not: this is their go-ahead to commit and push them, to bring the pull request's description up to date with them, and to resolve the review threads they address, as the task says. Reply to no thread, post no comment, and resolve no thread whose point isn't fully addressed by what you pushed.
+PROMPT=Push your changes to https://github.com/acme/app/pull/42, bring its description up to date, then resolve the review threads they address.
+
+1. Commit what's uncommitted in your worktree (git status): a commit per point addressed (a review thread, a comment, a failing check), its message in the repository's style (see git log), or one commit when the changes don't split that way. Commit only changes made for the pull request: leave anything unrelated to it out, and tell the user. Nothing to commit nor to push: say so, and go on to 3.
+2. Push: git push origin feature. Rejected (the branch moved on GitHub): git fetch origin +refs/pull/42/head:refs/remotes/pull/42 and git merge refs/remotes/pull/42, resolving any conflict as you would its base branch's (ask the user when unclear), then push again.
+3. Description: read it (gh pr view 42 -R acme/app --json body) and check it against what the pull request does now (gh pr diff 42 -R acme/app, HEAD's code), not against what it did before. Fix only what it gets wrong or leaves out now (a behavior, a rule, a technical choice told otherwise than the code does it), as its author wrote it: its sections, wording, tone, language and formatting kept, the rest untouched, no note saying it was updated. Write it to a file and gh pr edit 42 -R acme/app --body-file <it>. Nothing out of date: leave it as is.
+4. Resolve: fetch its unresolved review threads with gh api graphql (the pull request's reviewThreads, keeping those whose isResolved is false, with their id, path, line and comments). For each, tell from the code you pushed (HEAD), not from what you meant to do, whether its point is fully addressed. If so, resolve it, with no reply: the resolveReviewThread mutation (threadId: its id). Partly addressed, not addressed, or one you asked the user about and they didn't settle: leave it open.
+
+Finish with a summary: the commits pushed (short hash, subject), what you changed in the description (or that it needed nothing), the threads resolved (their links), then the threads left open, each with its link and why.

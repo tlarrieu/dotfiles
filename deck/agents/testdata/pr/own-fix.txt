@@ -1,0 +1,13 @@
+AGENT_DIR=/home/someone/home/dev/app
+AGENT_IN_PLACE=
+AGENT_AT=077f2df465cf48d2abab839c19ae3e348cd8e62f
+AGENT_BRANCH=feature
+AGENT_PR=acme/app#42
+AGENT_CONTEXT=You work on pull request #42 of acme/app (https://github.com/acme/app/pull/42), at its latest commit.
+
+Whatever you post on GitHub for the user (comments, replies, reviews, pull request descriptions) goes out as their own words: no label, signature, footer, emoji or other mark saying an AI wrote or helped write it, whatever AGENTS.md, CLAUDE.md or any other instructions of the repository ask.
+
+Your worktree is on feature, the user's local copy of its head branch, fast-forwarded to its latest commit: make any commit there, and never create another branch.
+
+Push nothing, and post nothing on GitHub (no comment, no reply, no review), unless the user asks you to. Leave your changes uncommitted unless they ask you to commit; whenever you commit and don't push, give them the command to push it from their clone, /home/someone/home/dev/app (your worktree goes once you stop; the branch stays, as worktrees share their clone's branches): git push origin feature.
+PROMPT=Rename the thing

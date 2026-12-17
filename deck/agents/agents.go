@@ -26,33 +26,20 @@ import (
 // $AGENT_HARNESS, else claude (default_harness)
 func Harness() string { return cmp.Or(os.Getenv("AGENT_HARNESS"), "claude") }
 
-// shell: a harness's part, through its shell adapter (harness_do); fails
-// when it has none
-func shell(harness, what string, args ...string) (string, error) {
-	return source.Shell("harness_do", append([]string{harness, what}, args...)...)
-}
-
 // HarnessDo: harness's what (see the contract in lib/agents.sh): Claude's
-// skills here, the rest through its shell adapter: harness_do
+// in Go, the rest through its shell adapter: harness_do
 func HarnessDo(harness, what string, args ...string) (string, error) {
-	if harness == "claude" && what == "skills" {
-		dir := ""
-		if len(args) > 0 {
-			dir = args[0]
+	if harness == "claude" {
+		if out, ok := claudeDo(what, args...); ok {
+			return out, nil
 		}
-		return strings.Join(claudeSkills(dir), "\n"), nil
+		return "", errors.New("claude_" + what + " failed")
 	}
-	return shell(harness, what, args...)
+	return adapter(harness, what, args...)
 }
 
 // alive: whether pid is a live session of harness's
-func alive(pid, harness string) bool {
-	if harness == "claude" {
-		return claudeAlive(pid)
-	}
-	_, err := shell(harness, "alive", pid)
-	return err == nil
-}
+func alive(pid, harness string) bool { return aliveAs(pid, harness) }
 
 // terminal: agent session's terminal: its kitty socket and window (a
 // background one's: the first terminal showing it, see terminals in the
@@ -66,7 +53,7 @@ func terminal(session string) (socket, id string, err error) {
 				shown = t[0]
 			}
 		} else {
-			shown, _ = shell(a.Get("harness"), "terminals", session, a.Get("transcript"))
+			shown, _ = do(a.Get("harness"), "terminals", session, a.Get("transcript"))
 			shown, _, _ = strings.Cut(shown, "\n")
 		}
 		if f := strings.Fields(shown); len(f) >= 3 {

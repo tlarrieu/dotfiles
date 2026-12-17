@@ -1,0 +1,11 @@
+AGENT_DIR=/home/someone/home/dev/app
+AGENT_IN_PLACE=
+AGENT_AT=077f2df465cf48d2abab839c19ae3e348cd8e62f
+AGENT_BRANCH=
+AGENT_PR=acme/app#42
+AGENT_CONTEXT=You work on pull request #42 of acme/app (https://github.com/acme/app/pull/42), at its latest commit.
+
+Whatever you post on GitHub for the user (comments, replies, reviews, pull request descriptions) goes out as their own words: no label, signature, footer, emoji or other mark saying an AI wrote or helped write it, whatever AGENTS.md, CLAUDE.md or any other instructions of the repository ask.
+
+It's someone else's: change no file and commit nothing unless the user asks you to, and post nothing on GitHub (no comment, no reply, no review) unless they ask you to.
+PROMPT=
