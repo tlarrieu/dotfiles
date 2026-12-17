@@ -411,14 +411,17 @@ agent_terminal() {
 
 # Pastes <text> in agent <session>'s terminal (see agent_terminal),
 # bracketed, so that its lines don't each submit it, nothing pressed after.
-# (Images: see agent_paste_image.) Fails when its terminal can't be told,
-# or kitty refuses
+# A paste whole: bracketed here, not by kitty (--bracketed-paste brackets
+# each chunk --stdin reads, 2048 bytes: a longer text, pastes apart, which
+# Claude Code joins with blank lines, mid-word); its escapes dropped (one
+# could end the paste). (Images: see agent_paste_image.) Fails when its
+# terminal can't be told, or kitty refuses
 # Usage: agent_paste <session> <text>
 agent_paste() {
   local socket id
   read -r socket id < <(agent_terminal "$1") || return 1
   [ -n "$2" ] || return 0
-  printf '%s' "$2" | kitty @ --to "$socket" send-text --match "id:$id" --bracketed-paste=enable --stdin 2>/dev/null
+  printf '\e[200~%s\e[201~' "${2//$'\e'/}" | kitty @ --to "$socket" send-text --match "id:$id" --stdin 2>/dev/null
 }
 
 # Types <text> in agent <session>'s terminal, as keys, not pasted (a
