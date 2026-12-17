@@ -774,28 +774,39 @@ func TestTicketsAttached(t *testing.T) {
 	}
 }
 
-// In validation (waiting on others): not needing me, its pull requests
-// merged or urgent; done but talked about since (talk): needing me, in
-// Plan, not to mark done
+// In validation (waiting on others), its pull requests shipped: not in the
+// list (the projects' view alone), but for someone else's word last
+// (talk): needing me; one still open: listed, not needing me; done but
+// talked about since (talk): needing me, in Plan, not to mark done
 func TestTicketsWaitingTalked(t *testing.T) {
 	header := ticketHeader + "\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk"
-	ticket := func(id, state, typ, priority, talk string) string {
+	ticket := func(id, state, typ, priority, prs, talk string) string {
 		return tab("1799999900", id, "T "+id, state, typ, priority, "-", "-", "u", "Team", "-", "-", "-", "-", "-",
-			"o/api#50:MERGED", "-", "me", "-", "-", "-", "-", "-", talk)
+			prs, "-", "me", "-", "-", "-", "-", "-", talk)
 	}
 	rows := Build(Inputs{Now: time.Unix(1_800_000_000, 0),
 		Tickets: records(header,
-			ticket("Y-1", "In Validation", "started", "1", "-"),
-			ticket("Y-2", "Done", "completed", "3", "c9"),
-			ticket("Y-3", "In Review", "started", "3", "-"))})
-	if y1 := find(t, rows, "linear:Y-1"); y1.NeedsMe || y1.Blink || y1.Group != Plan {
-		t.Errorf("in validation: %+v", y1)
+			ticket("Y-1", "In Validation", "started", "1", "o/api#50:MERGED", "-"),
+			ticket("Y-2", "Done", "completed", "3", "o/api#50:MERGED", "c9"),
+			ticket("Y-3", "In Review", "started", "3", "o/api#50:MERGED", "-"),
+			ticket("Y-4", "Support validation", "started", "3", "o/api#51:MERGED", "c7"),
+			ticket("Y-5", "In Validation", "started", "3", "o/api#52:OPEN", "-"))})
+	for _, r := range rows {
+		if r.Key == "linear:Y-1" {
+			t.Errorf("in validation, shipped: listed %+v", r)
+		}
 	}
 	if y2 := find(t, rows, "linear:Y-2"); !y2.NeedsMe || y2.Blink || y2.Group != Plan || y2.Ticket.Talk != "c9" {
 		t.Errorf("talked about since done: %+v %+v", y2, y2.Ticket)
 	}
 	if y3 := find(t, rows, "linear:Y-3"); !y3.NeedsMe || !y3.Blink {
 		t.Errorf("to mark done: %+v", y3)
+	}
+	if y4 := find(t, rows, "linear:Y-4"); !y4.NeedsMe || y4.Blink || y4.Group != Plan {
+		t.Errorf("in validation, someone else's word last: %+v", y4)
+	}
+	if y5 := find(t, rows, "linear:Y-5"); y5.NeedsMe || y5.Blink {
+		t.Errorf("in validation, its pull request open: %+v", y5)
 	}
 }
 

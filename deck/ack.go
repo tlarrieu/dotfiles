@@ -129,10 +129,11 @@ func pruneAcked(file string, listed map[string]bool) {
 	}
 }
 
-// acknowledgeTalk: e on a ticket done but talked about since (see
-// board.Ticket.Talk): its latest comment acknowledged (see
-// linear_acknowledge), its row gone (closed again, behind za), till
-// another comes; any other ticket: nothing to acknowledge
+// acknowledgeTalk: e on a ticket done but talked about since, or in
+// validation someone else's word last (see board.Ticket.Talk): its latest
+// comment acknowledged (see linear_acknowledge), its row gone (closed
+// again, behind za; in validation, shipped: in the projects' view alone),
+// till another comes; any other ticket: nothing to acknowledge
 func (m *model) acknowledgeTalk(r *board.Row) tea.Cmd {
 	id, latest := r.Ticket.ID, r.Ticket.Talk
 	if latest == "" {

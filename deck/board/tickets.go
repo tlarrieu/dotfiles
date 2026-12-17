@@ -162,8 +162,11 @@ func (b *builder) tickets() {
 		}
 	}
 	for _, rec := range roots {
-		if i, ok := under[strings.ToUpper(rec.Get("id"))]; ok {
+		id := strings.ToUpper(rec.Get("id"))
+		if i, ok := under[id]; ok {
 			place(rec, i, false)
+		} else if len(kids[id]) == 0 && b.settled(rec) { // (in the projects' view alone)
+			done[id] = true
 		} else if rec.Get("linked") != "yes" { // (linked: there for its pull request alone)
 			place(rec, -1, false)
 		}
@@ -175,6 +178,21 @@ func (b *builder) tickets() {
 	}
 }
 
+// settled: whether a ticket of mine, on its own (no work naming it), has
+// nothing for me: waiting on others (in validation, see Waits), its pull
+// requests shipped (see Shipped) and landed (see landing), no one else's
+// word last (Talk), no agent on it (mine, nor Linear's), no worktree: not
+// in the list, in the projects' view alone (its tickets: linear-projects')
+func (b *builder) settled(rec source.Record) bool {
+	if a := dash(rec.Get("assignee")); a != "me" && a != "" {
+		return false
+	}
+	t := ticketOf(rec)
+	key := TicketKey(t.ID)
+	return t.Waits() && t.Shipped() && !b.landing(t) && t.Talk == "" && b.best[key] == "" && t.Session == "" &&
+		len(b.places[key]) == 0
+}
+
 // ticket: a ticket's row, in Plan (under the row at index parent, its unit's
 // last: as faded as it, but for its agent needing me; a sub-issue under its
 // parent ticket's, sub: as it is), its id where a pull request's author
@@ -183,7 +201,9 @@ func (b *builder) tickets() {
 // cycle and not started, started (not in review) with no work on it: no
 // branch nor pull request naming it, no agent; or shipped (see Shipped)
 // and landed (see landing): to mark done; done, but talked about since
-// (Talk): to answer. In validation (see Waits): never but for that. No one's: never, but for its agent. An agent on it in its
+// (Talk): to answer. In validation (see Waits): never but for that (its
+// talk then: someone else's word last); shipped and landed, nothing for
+// me: not listed at all (see settled). No one's: never, but for its agent. An agent on it in its
 // own worktree: on the row (see fold), the ticket on the Bench. Delegated to an agent (Linear's):
 // on the Bench, as work under way (its pull request, once attached and shown:
 // under it, see tickets), never needing me while its session runs (as my

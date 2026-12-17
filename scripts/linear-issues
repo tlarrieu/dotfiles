@@ -86,11 +86,12 @@ answer=$(linear_js 'async () => {
   // linear_mine_js. Asked from the start, side by side with the rest (done
   // ones: none of those listed otherwise, open)
   const month = Date.now() - 30 * 24 * 3600 * 1000;
+  const meAsked = codemode.linear_mcp_server_get_user({query: "me"}).then(p).catch(() => null);
   const talked = (async () => {
     const [done, me] = await Promise.all([
       codemode.linear_mcp_server_list_issues({assignee: "me", state: "completed", updatedAt: "-P30D", limit: 100,
                                               fields: [...fields, "completedAt"]}).then(p).then(r => r.issues || []).catch(() => []),
-      codemode.linear_mcp_server_get_user({query: "me"}).then(p).catch(() => null)]);
+      meAsked]);
     const said = mineOf(me);
     return (await Promise.all((me ? done : []).filter(i => Date.parse(i.completedAt) > month &&
                                                       Date.parse(i.updatedAt) - Date.parse(i.completedAt) > 5000).map(async i => {
@@ -169,6 +170,19 @@ answer=$(linear_js 'async () => {
     known(issues[issues.length - 1]);
   }));
   await Promise.all(pending);
+  // Talk on mine in validation (waiting on others, see Waits in deck): the
+  // last word of someone else, not acknowledged: its id (talk), to answer
+  // (deck lists them only then, once shipped)
+  const me = await meAsked, said = mineOf(me);
+  await Promise.all(issues.filter(i => i.mine && me && i.statusType === "started" && /validation/i.test(i.status || "")).map(async i => {
+    let all;
+    try {
+      const r = p(await codemode.linear_mcp_server_list_comments({issueId: i.id, limit: 50, orderBy: "createdAt"}));
+      all = r.comments || r;
+    } catch (e) { return; }
+    const last = all.slice().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).pop();
+    if (last && !said(last) && !acked.has(i.id + " " + last.id)) i.talk = last.id;
+  }));
   // The sessions of their agents, those delegated (see linear_session_js)
   await Promise.all(issues.map(async i => { i.session = await sessionOf(i.id, i.delegate); }));
   for (const team in cycles) cycles[team] = await cycles[team];
