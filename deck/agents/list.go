@@ -228,7 +228,7 @@ func order(rows []string) []string {
 	return out
 }
 
-// ClaudeHook: harness/claude-hook, Claude Code's hooks told agent-state:
+// ClaudeHook: deck agent claude-hook, Claude Code's hooks told agent-state:
 // what one says (its payload on stdin), as <idle|running|done|attention|
 // end|subagent>. Idle reminders' and auth notices' notifications aside;
 // what an attention is for; a turn's last words; new turns; subagents

@@ -106,7 +106,7 @@ var agentFields = []string{"state", "pid", "started", "window", "listen_on", "ki
 func AgentsDir() string { return filepath.Join(RuntimeHome(), "agents") }
 
 // TouchedDir: where agents' changes are told, a file a session (see
-// harness/claude-changed): what changed (github, linear, push), tab, the
+// deck agent claude-changed): what changed (github, linear, push), tab, the
 // tickets named
 func TouchedDir() string { return filepath.Join(RuntimeHome(), "deck", "touched") }
 

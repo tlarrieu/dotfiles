@@ -19,7 +19,7 @@ import (
 	"deck/source"
 )
 
-// ClaudeAsk: Claude Code's PermissionRequest hook (harness/claude-ask):
+// ClaudeAsk: Claude Code's PermissionRequest hook (deck agent claude-ask):
 // lets deck answer what an agent asks, as its terminal can meanwhile,
 // whichever answers first. The request written to <requests>/<session>
 // (its id, the tool, its input, Claude's rules to stop asking), its answer
@@ -221,7 +221,7 @@ func namedTickets(text, caches string) []string {
 	return found
 }
 
-// ClaudeChanged: Claude Code's PostToolUse hook (harness/claude-changed):
+// ClaudeChanged: Claude Code's PostToolUse hook (deck agent claude-changed):
 // a tool call that changed something on GitHub or Linear, its trackers
 // rerun in the background, at once, and deck told which agent it was
 // (source.TouchedDir: a file a session). CLAUDE_CHANGED_DRY set: what it'd

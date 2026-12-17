@@ -24,7 +24,7 @@
 //     in $context with --context; it exits non-zero on failure
 //   - alive <pid>: whether a pid is one of its sessions (agent-list, sweep)
 //   - its states: each session's told as it changes, through agent-state,
-//     from its hooks (Claude: harness/claude-hook; the fake one's agent
+//     from its hooks (Claude: deck agent claude-hook; the fake one's agent
 //     tells them itself); without hooks, agent-list would have to guess
 //     from the process
 //

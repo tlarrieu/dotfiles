@@ -555,7 +555,7 @@ type touchedMsg struct {
 // gotTouched: the details of the rows an agent's change is about fetched
 // again at once (its own: its agent's rows, their checkouts'; the
 // tickets it named), not on their schedule; its rows' state as its
-// trackers tell it, rerun by its hook (see harness/claude-changed)
+// trackers tell it, rerun by its hook (see deck agent claude-changed)
 func (m *model) gotTouched(msg touchedMsg) tea.Cmd {
 	for _, r := range m.rows {
 		mine := r.Session == msg.session || r.Parent != nil && r.Parent.Session == msg.session
