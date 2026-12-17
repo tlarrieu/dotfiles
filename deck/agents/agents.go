@@ -26,16 +26,23 @@ import (
 // $AGENT_HARNESS, else claude (default_harness)
 func Harness() string { return cmp.Or(os.Getenv("AGENT_HARNESS"), "claude") }
 
-// HarnessDo: harness's what (see the contract in lib/agents.sh): Claude's
-// in Go, the rest through its shell adapter: harness_do
+// HarnessDo: harness's what (see the contract in the package's doc),
+// failing when it has none, or it failed
 func HarnessDo(harness, what string, args ...string) (string, error) {
-	if harness == "claude" {
-		if out, ok := claudeDo(what, args...); ok {
-			return out, nil
-		}
-		return "", errors.New("claude_" + what + " failed")
+	out, ok := do(harness, what, args...)
+	if !ok {
+		return out, errors.New(harness + "_" + what + " failed")
 	}
-	return adapter(harness, what, args...)
+	return out, nil
+}
+
+// Title: agent session's title, its first line (see title in the
+// contract): "" when its harness tells none
+func Title(session string) string {
+	a, _ := readFile(file(session))
+	title, _ := do(a["harness"], "title", a["transcript"])
+	first, _, _ := strings.Cut(title, "\n")
+	return first
 }
 
 // alive: whether pid is a live session of harness's

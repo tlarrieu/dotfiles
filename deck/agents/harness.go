@@ -2,87 +2,48 @@ package agents
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/json"
-	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"deck/source"
 )
 
-// The harnesses' adapters (see the contract in scripts/lib/agents.sh):
-// Claude's in Go (here and claude.go), another's through its shell adapter,
-// lib/harness/<name>.sh
+// The harnesses' adapters, filling the contract (see the package's doc):
+// Claude's (here and claude.go), the fake one's (fake.go)
 
-// errNone: a harness without the part asked (an optional one: what needs
-// it goes without)
-var errNone = errors.New("no such part")
+// harnesses: the harnesses there are
+func harnesses() []string { return []string{"claude", "fake"} }
 
 // do: harness h's part what, its output (its trailing line breaks
-// trimmed); ok: it has it, and it succeeded (harness_do)
+// trimmed); ok: it has it, and it succeeded (an optional one missing:
+// what needs it goes without)
 func do(h, what string, args ...string) (string, bool) {
-	if h == "claude" {
-		return claudeDo(what, args...)
+	var out string
+	var ok bool
+	switch h {
+	case "claude":
+		out, ok = claudeDo(what, args...)
+	case "fake":
+		out, ok = fakeDo(what, args...)
 	}
-	out, err := adapter(h, what, args...)
-	return out, err == nil
+	return strings.TrimRight(out, "\n"), ok
 }
 
-// adapter: harness h's part what, through its shell adapter: errNone when
-// it has none
-func adapter(h, what string, args ...string) (string, error) {
-	script := `. "$0/lib/agents.sh"; declare -F "$1_$2" >/dev/null || exit 3; harness_do "$@"`
-	cmd := exec.Command("bash", append([]string{"-c", script, source.Scripts(), h, what}, args...)...)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	err := cmd.Run()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 3 {
-		return "", errNone
-	}
-	return strings.TrimRight(out.String(), "\n"), err
-}
-
-// harnesses: the harnesses there are, by their adapters (lib/harness/*.sh)
-func harnesses() []string {
-	files, _ := filepath.Glob(filepath.Join(source.Scripts(), "lib", "harness", "*.sh"))
-	sort.Strings(files)
-	var out []string
-	for _, f := range files {
-		if !strings.HasPrefix(filepath.Base(f), ".") {
-			out = append(out, strings.TrimSuffix(filepath.Base(f), ".sh"))
-		}
-	}
-	return out
-}
-
-var (
-	brandsMu sync.Mutex
-	brands   = map[string]string{}
-)
-
-// brand: harness h's label, icon or sound ("": none): harness_brand
+// brand: harness h's label, icon (a notification's) or sound (its "Done"
+// notifications'): "" when it has none
 func brand(h, what string) string {
-	if h == "claude" {
+	switch h {
+	case "claude":
 		return map[string]string{"label": "Claude", "icon": filepath.Join(source.Scripts(), "claude.png"),
 			"sound": filepath.Join(source.Scripts(), "claude.ogg")}[what]
+	case "fake":
+		return map[string]string{"label": "Fake"}[what]
 	}
-	brandsMu.Lock()
-	defer brandsMu.Unlock()
-	k := h + "_" + what
-	if v, ok := brands[k]; ok {
-		return v
-	}
-	out, _ := exec.Command("bash", "-c", `. "$0/lib/agents.sh"; harness_brand "$@"`, source.Scripts(), h, what).Output()
-	brands[k] = strings.TrimRight(string(out), "\n")
-	return brands[k]
+	return ""
 }
 
 // aliveAs: whether pid is a live session of harness h (of any, h ""):

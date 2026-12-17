@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// Main: deck agent <state|list|displayed|sweep|worktree|spawn|jump|pr|close-window|claude-hook|claude-ask|claude-changed> [<argument>…]: the agent
+// Main: deck agent <state|list|displayed|sweep|worktree|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed> [<argument>…]: the agent
 // scripts of that name (agent-state, agent-list, agent-displayed), their
 // wrappers on it
 func Main(args []string, out, errs io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errs, "usage: deck agent <state|list|displayed|sweep|worktree|spawn|jump|pr|close-window|claude-hook|claude-ask|claude-changed> [<argument>…]")
+		fmt.Fprintln(errs, "usage: deck agent <state|list|displayed|sweep|worktree|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed> [<argument>…]")
 		return 2
 	}
 	arg := func(i int) string {
@@ -69,6 +69,9 @@ func Main(args []string, out, errs io.Writer) int {
 		return Jump(target)
 	case "pr":
 		return PR(args[1:], errs)
+	case "notify": // (a notification about agents in general, under the default harness's branding)
+		notifyAgents(strings.Join(args[1:], " "))
+		return 0
 	case "claude-ask":
 		return ClaudeAsk(os.Stdin, out)
 	case "claude-changed":

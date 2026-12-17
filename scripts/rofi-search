@@ -161,9 +161,9 @@ class Agent
     nil
   end
 
-  # Under the default harness's branding (see agents_notify in lib/agents.sh)
+  # Under the default harness's branding (deck agent notify, see deck/agents)
   def notify(message)
-    system('bash', '-c', '. "$1/lib/agents.sh" && agents_notify "$2"', 'notify', script(''), message)
+    system(File.expand_path('~/bin/deck'), 'agent', 'notify', message)
   end
 
   def script(name)

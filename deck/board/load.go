@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"deck/agents"
 	"deck/settings"
 	"deck/source"
 	"deck/transcript"
@@ -324,26 +325,11 @@ func botUsers() map[string]bool {
 	return bots
 }
 
-// The agents' session titles, through their harness's adapter (see
-// agent_title in scripts/lib/agents.sh), in one go
+// The agents' session titles (see agents.Title)
 func titles(sessions []string) map[string]string {
 	out := map[string]string{}
-	if len(sessions) == 0 {
-		return out
-	}
-	script := `. "$0/lib/agents.sh"
-for s; do
-  read_agent "$agents_dir/$s" a_
-  printf '%s\t%s\n' "$s" "$(agent_title "$a_harness" "$a_transcript" | head -n1)"
-done`
-	data, err := exec.Command("bash", append([]string{"-c", script, source.Scripts()}, sessions...)...).Output()
-	if err != nil && len(data) == 0 {
-		return out
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		if s, title, ok := strings.Cut(line, "\t"); ok {
-			out[s] = title
-		}
+	for _, s := range sessions {
+		out[s] = agents.Title(s)
 	}
 	return out
 }
