@@ -193,10 +193,11 @@ func TestMarks(t *testing.T) {
 	for i := range 600 {
 		lines = append(lines, "h"+itoa(i+1)+"\tl")
 	}
-	for text, hash := range map[string]string{
-		"Fix it":               "8c6c8d92dfc9629db098a304705ff137117450bb551fa3021149b83a0bf4e2fa",
-		"  Fix\n\tthe   CI \n": "1ccb018185da55438316ff5042fd816ab0d3f66fb91f3a4fa88fc02f3e3afc9a",
+	for _, c := range [][2]string{ // (the last one's read back below)
+		{"Fix it", "8c6c8d92dfc9629db098a304705ff137117450bb551fa3021149b83a0bf4e2fa"},
+		{"  Fix\n\tthe   CI \n", "1ccb018185da55438316ff5042fd816ab0d3f66fb91f3a4fa88fc02f3e3afc9a"},
 	} {
+		text, hash := c[0], c[1]
 		_ = os.WriteFile(told, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 		if err := PromptTold(text, "agent-pr: fix #1"); err != nil {
 			t.Fatal(err)
