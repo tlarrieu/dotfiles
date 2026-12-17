@@ -247,3 +247,119 @@ func TestSlots(t *testing.T) {
 		s.release()
 	}
 }
+
+// tools: the portal's tools/list, page after page
+func TestTools(t *testing.T) {
+	says := &portalSays{newSession: "s9"}
+	url := fakePortal(t, says)
+	signedIn(t, url, "a1", time.Now().Add(time.Hour))
+	pages := map[string]string{"": `{"tools": [{"name": "a", "description": "A", "inputSchema": {"type": "object"}}], "nextCursor": "p2"}`,
+		"p2": `{"tools": [{"name": "b"}]}`}
+	was := client
+	client = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		var m struct {
+			Method string
+			ID     int64
+			Params struct{ Cursor string }
+		}
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &m)
+		r.Body = io.NopCloser(strings.NewReader(string(body)))
+		if m.Method != "tools/list" {
+			return was.Transport.RoundTrip(r)
+		}
+		answer := fmt.Sprintf(`{"jsonrpc": "2.0", "id": %d, "result": %s}`, m.ID, pages[m.Params.Cursor])
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}},
+			Body: io.NopCloser(strings.NewReader(answer)), Request: r}, nil
+	})}
+	var out, errs strings.Builder
+	if code := Main([]string{"tools"}, &out, &errs); code != 0 ||
+		out.String() != `[{"name":"a","description":"A","input":{"type":"object"}},{"name":"b","description":"","input":{}}]`+"\n" {
+		t.Errorf("%d %q %q", code, out.String(), errs.String())
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Main: its exit statuses, what it says
+func TestMain(t *testing.T) {
+	says := &portalSays{sessions: []string{"s1"}, result: `{"content": [{"type": "text", "text": "{\"ok\": true}"}]}`}
+	url := fakePortal(t, says)
+	signedIn(t, url, "a1", time.Now().Add(time.Hour))
+	keepSessions(t, url, "s1")
+	for _, c := range []struct {
+		args       []string
+		code       int
+		out, errs  string
+		configured bool
+	}{
+		{[]string{"call", "tool", `{"code": "x"}`}, 0, "{\"ok\": true}\n", "", true},
+		{[]string{"call", "tool", `nope`}, 1, "", "mcp-portal: not a JSON object: nope\n", true},
+		{[]string{"what"}, 2, "", "mcp-portal: " + usage + "\n", true},
+		{[]string{"call", "tool"}, 2, "", "mcp-portal: missing mcp in ", false},
+	} {
+		if !c.configured {
+			_ = os.WriteFile(os.Getenv("XDG_CONFIG_HOME")+"/deck/settings.json", []byte(`{}`), 0o600)
+		}
+		var out, errs strings.Builder
+		code := Main(c.args, &out, &errs)
+		if code != c.code || out.String() != c.out || !strings.HasPrefix(errs.String(), c.errs) {
+			t.Errorf("%q: %d %q %q", c.args, code, out.String(), errs.String())
+		}
+	}
+}
+
+// login: the client registered, the browser sent (xdg-open: answering
+// the callback as a browser would, the portal having said yes), the
+// tokens kept
+func TestLogin(t *testing.T) {
+	says := &portalSays{}
+	url := fakePortal(t, says)
+	was := client
+	var registered, exchanged map[string]any
+	client = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		answer := ""
+		switch r.URL.Path {
+		case "/.well-known/oauth-authorization-server":
+			answer = `{"registration_endpoint": "https://portal/register", "authorization_endpoint": "https://portal/authorize",
+			  "token_endpoint": "https://portal/token"}`
+		case "/register":
+			_ = json.NewDecoder(r.Body).Decode(&registered)
+			answer = `{"client_id": "c7"}`
+		case "/token":
+			_ = r.ParseForm()
+			exchanged = map[string]any{}
+			for k := range r.Form {
+				exchanged[k] = r.Form.Get(k)
+			}
+			answer = `{"access_token": "a7", "refresh_token": "r7", "expires_in": "3600"}`
+		default:
+			return was.Transport.RoundTrip(r)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(answer)), Request: r, Header: http.Header{}}, nil
+	})}
+	bin := t.TempDir()
+	// (the page's state handed back, as the portal would, with a code)
+	_ = os.WriteFile(bin+"/xdg-open", []byte(`#!/bin/bash
+state=$(printf '%s' "$1" | sed 's/.*[?&]state=\([^&]*\).*/\1/')
+sleep 0.2; curl -s "http://127.0.0.1:33418/callback?code=C1&state=$state" >/dev/null
+`), 0o755)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	var out, errs strings.Builder
+	if code := Main([]string{"login"}, &out, &errs); code != 0 {
+		t.Fatalf("%d %q", code, errs.String())
+	}
+	auth := load(filepath.Join(state(), "auth.json"))
+	if auth["portal"] != url || auth["client_id"] != "c7" || auth["access_token"] != "a7" || auth["refresh_token"] != "r7" {
+		t.Errorf("%v", auth)
+	}
+	if registered["token_endpoint_auth_method"] != "none" || exchanged["code"] != "C1" || exchanged["client_id"] != "c7" ||
+		exchanged["grant_type"] != "authorization_code" || len(exchanged["code_verifier"].(string)) != 64 || exchanged["resource"] != url {
+		t.Errorf("%v %v", registered, exchanged)
+	}
+	if !strings.HasPrefix(errs.String(), "Signing in: https://portal/authorize?") || !strings.HasSuffix(errs.String(), "Signed in\n") {
+		t.Errorf("%q", errs.String())
+	}
+}

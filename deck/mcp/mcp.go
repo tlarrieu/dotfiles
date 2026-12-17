@@ -114,40 +114,6 @@ func request(ctx context.Context, u string, data any, headers map[string]string,
 	return resp.StatusCode, resp.Header, string(b), err
 }
 
-// tokenEndpoint: the authorization server's, as the portal tells it
-func tokenEndpoint(ctx context.Context, mcp string) (string, error) {
-	base, err := url.Parse(mcp)
-	if err != nil {
-		return "", err
-	}
-	origin := base.Scheme + "://" + base.Host
-	server := origin
-	status, _, body, err := request(ctx, origin+"/.well-known/oauth-protected-resource"+base.Path, nil, nil, false)
-	if err != nil {
-		return "", err
-	}
-	if status == 200 {
-		var r struct {
-			AuthorizationServers []string `json:"authorization_servers"`
-		}
-		if err := json.Unmarshal([]byte(body), &r); err != nil || len(r.AuthorizationServers) == 0 {
-			return "", failed("no authorization server at %s", origin)
-		}
-		server = r.AuthorizationServers[0]
-	}
-	status, _, body, err = request(ctx, strings.TrimRight(server, "/")+"/.well-known/oauth-authorization-server", nil, nil, false)
-	if err != nil {
-		return "", err
-	}
-	var meta struct {
-		TokenEndpoint string `json:"token_endpoint"`
-	}
-	if status != 200 || json.Unmarshal([]byte(body), &meta) != nil {
-		return "", failed("no OAuth metadata at %s (%d)", server, status)
-	}
-	return meta.TokenEndpoint, nil
-}
-
 // load: a file of mcp-portal's state, as JSON ({} unreadable)
 func load(path string) map[string]any {
 	out := map[string]any{}
@@ -191,11 +157,11 @@ func access(ctx context.Context, mcp string) (string, error) {
 	if str(auth["refresh_token"]) == "" {
 		return "", unconfigured("signed out (no refresh token): run mcp-portal login")
 	}
-	endpoint, err := tokenEndpoint(ctx, mcp)
+	meta, err := metadataOf(ctx, mcp)
 	if err != nil {
 		return "", err
 	}
-	status, _, body, err := request(ctx, endpoint, map[string]string{"grant_type": "refresh_token",
+	status, _, body, err := request(ctx, meta.Token, map[string]string{"grant_type": "refresh_token",
 		"refresh_token": str(auth["refresh_token"]), "client_id": str(auth["client_id"]), "resource": mcp}, nil, true)
 	if err != nil {
 		return "", err
@@ -203,27 +169,10 @@ func access(ctx context.Context, mcp string) (string, error) {
 	if status != 200 {
 		return "", unconfigured(fmt.Sprintf("signed out (%d): run mcp-portal login", status))
 	}
-	var t struct {
-		AccessToken  string          `json:"access_token"`
-		RefreshToken string          `json:"refresh_token"`
-		ExpiresIn    json.RawMessage `json:"expires_in"`
-	}
-	if err := json.Unmarshal([]byte(body), &t); err != nil || t.AccessToken == "" {
-		return "", failed("no token in the answer (%d)", status)
-	}
-	auth["access_token"] = t.AccessToken
-	if t.RefreshToken != "" {
-		auth["refresh_token"] = t.RefreshToken
-	}
-	in, _ := strconv.ParseFloat(strings.Trim(string(t.ExpiresIn), `"`), 64)
-	if in == 0 {
-		in = 3600
-	}
-	auth["expires_at"] = float64(time.Now().UnixNano())/1e9 + in - 60
-	if err := save(auth, file); err != nil {
+	if err := keepTokens(auth, body, file); err != nil {
 		return "", err
 	}
-	return t.AccessToken, nil
+	return str(auth["access_token"]), nil
 }
 
 // session: an MCP session over streamable HTTP, in a slot (locked)

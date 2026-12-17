@@ -22,11 +22,15 @@ import (
 	"github.com/muesli/termenv"
 
 	"deck/board"
+	"deck/mcp"
 )
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "call" { // (deck call <helper>…: see call)
 		os.Exit(call(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "mcp-portal" { // (scripts/mcp-portal: see deck/mcp)
+		os.Exit(mcp.Main(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	snapshot := flag.String("snapshot", "", "print one frame at WIDTHxHEIGHT and exit")
 	detail := flag.String("detail", "", "with --snapshot: the detail pane open on this tab")

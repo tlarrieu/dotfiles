@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"deck/agents"
 	"deck/github"
 	"deck/linear"
 	"deck/sentry"
@@ -20,8 +21,8 @@ import (
 )
 
 // The shell helpers deck runs in-process, ported to Go (see GO-PLAN.md):
-// what they print the same; the others (the agents'), through
-// source.Shell. Each given the helper's arguments
+// what they print the same; any other, through source.Shell. Each given
+// the helper's arguments
 var native = map[string]func(a args) (string, error){
 	// GitHub (deck/github)
 	"github_pr_details": func(a args) (string, error) {
@@ -105,6 +106,27 @@ var native = map[string]func(a args) (string, error){
 	"linear_members":      func(a args) (string, error) { return linear.Members(a.ctx, a.at(0)) },
 	"linear_states":       func(a args) (string, error) { return linear.States(a.ctx, a.at(0)) },
 	"linear_acknowledge":  func(a args) (string, error) { return "", linear.Acknowledge(a.at(0), a.at(1)) },
+	// The agents (deck/agents)
+	"agent_paste":       func(a args) (string, error) { return "", agents.Paste(a.at(0), a.at(1)) },
+	"agent_type":        func(a args) (string, error) { return "", agents.Type(a.at(0), a.at(1)) },
+	"agent_paste_image": func(a args) (string, error) { return "", agents.PasteImage(a.at(0), a.at(1)) },
+	"agent_send":        func(a args) (string, error) { return "", agents.Send(a.at(0), a.at(1)) },
+	"agent_stop":        func(a args) (string, error) { return "", agents.Stop(a.at(0)) },
+	"agent_free":        func(a args) (string, error) { return agents.Free(a.at(0)) },
+	"agent_prompt_told": func(a args) (string, error) { return "", agents.PromptTold(a.at(0), a.at(1)) },
+	"pr_agent":          func(a args) (string, error) { return agents.PRAgent(a.at(0)) },
+	"pr_spawning_now": func(a args) (string, error) {
+		if !agents.SpawningNow(a.at(0)) {
+			return "", errors.New("no spawn under way")
+		}
+		return "", nil
+	},
+	"harness_do": func(a args) (string, error) {
+		if len(a.list) < 2 {
+			return "", errors.New("usage: harness_do <harness> <what> [args…]")
+		}
+		return agents.HarnessDo(a.at(0), a.at(1), a.list[2:]...)
+	},
 	// Settings
 	"deck_set_setting": func(a args) (string, error) { return "", settings.Set(a.at(0), json.RawMessage(a.at(1))) },
 }
@@ -168,7 +190,8 @@ const nativeLimit = 5 * time.Minute
 
 // helper: what m.sh calls: a helper in-process if ported, else the
 // shell's. Failing, its error says why (GitHub's: see github.Why); what
-// it printed, its line breaks at the end trimmed, as source.Shell has it
+// it printed (failing too: agent_free's words), its line breaks at the end
+// trimmed, as source.Shell has it
 func helper(fn string, list ...string) (string, error) {
 	f, ok := native[fn]
 	if !ok {
@@ -178,9 +201,9 @@ func helper(fn string, list ...string) (string, error) {
 	defer cancel()
 	out, err := f(args{ctx, list})
 	if err != nil {
-		return "", errors.New(github.Why(err))
+		err = errors.New(github.Why(err))
 	}
-	return strings.TrimRight(out, "\n"), nil
+	return strings.TrimRight(out, "\n"), err
 }
 
 func marshal(v any, err error) (string, error) {
