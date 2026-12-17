@@ -18,7 +18,7 @@ import (
 
 // Status: how the last load went
 type Status struct {
-	Unwatched   string // no repositories to watch: the trackers' complaint
+	Unwatched string // no repositories to watch: the trackers' complaint
 	// A provider's last refresh failed (its last known state shown): why,
 	// as its tracker told it (see source.StaleWhy); "": it didn't
 	Stale       string // GitHub's

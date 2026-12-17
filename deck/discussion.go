@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // The Discussion tab: what was said on a pull request, as cards, so that
@@ -15,8 +17,9 @@ import (
 // comment); the threads of no review listed, each a card; the comments on
 // the pull request, each a card. Those holding an open thread first, then
 // the latest first. Those acknowledged (e, see acknowledge): marked. A resolved thread: on a line. What rows don't count
-// isn't there either (see github_heard_jq: those muted, hidden, a bot's
-// "No issues found")
+// isn't there either (see github_heard_jq: those muted, a bot's "No
+// issues found"), but for the reviews and comments hidden on GitHub:
+// folded, on a line, why they are (see hiddenHead)
 
 // card: one of the tab's, what sorts it
 type card struct {
@@ -82,6 +85,9 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 			cards = append(cards, card{!t.Resolved, t.At, threadLines(t, inner, now, seen), false})
 		}
 	}
+	for _, h := range d.Hidden { // folded: its head, why it's hidden (its threads: on their own, as of a review not listed)
+		cards = append(cards, card{false, h.At, []string{hiddenHead(h, now, inner)}, false})
+	}
 	for _, c := range d.Comments {
 		body := cleanBody(c.Body)
 		if body == "" {
@@ -109,6 +115,13 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 		return emptyCard(gComment, "No comments", width)
 	}
 	return out
+}
+
+// hiddenHead: a review or comment hidden on GitHub, folded: its head
+// dimmed, why it's hidden after it (its body not shown)
+func hiddenHead(h review, now time.Time, width int) string {
+	head := ansi.Strip(saidHead(h.Author, h.Bot, h.State, h.At, now, width))
+	return cut(dim.Render(head+" · hidden ("+h.Hidden+")"), width)
 }
 
 // openFirst: threads, the open ones first, as they came otherwise

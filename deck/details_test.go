@@ -821,3 +821,30 @@ func TestTaskPrompt(t *testing.T) {
 		t.Errorf("head:\n%s", v)
 	}
 }
+
+// The reviews and comments hidden on GitHub: apart (out of what waits on
+// me, answers, edits), folded in the Discussion tab, why told, their body
+// not shown; their threads on their own
+func TestDiscussionHidden(t *testing.T) {
+	raw := `{"discussion_reviews":[
+	  {"id":"R1","author":"bot","state":"COMMENTED","body":"Old findings","at":"2026-12-16T10:00:00Z","hidden":"outdated"},
+	  {"id":"R2","author":"erin","state":"APPROVED","body":"","at":"2026-12-16T11:00:00Z","hidden":null}],
+	 "conversation":[{"id":"C1","author":"dave","body":"Spammy","at":"2026-12-16T12:00:00Z","hidden":"spam"}],
+	 "threads":[{"id":"T1","path":"a.rb","line":3,"author":"bot","body":"Here","at":"2026-12-16T10:00:00Z","review":"R1","resolved":true}]}`
+	d, err := parseDetails([]byte(raw), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Reviews) != 1 || len(d.Comments) != 0 || len(d.Hidden) != 2 {
+		t.Fatalf("reviews %d, comments %d, hidden %d", len(d.Reviews), len(d.Comments), len(d.Hidden))
+	}
+	v := ansi.Strip(strings.Join(discussionTab(d, 100, time.Now(), time.Time{}), "\n"))
+	for _, want := range []string{"bot reviewed", "hidden (outdated)", "dave commented", "hidden (spam)", "a.rb:3", "erin approved"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("no %q:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, "Old findings") || strings.Contains(v, "Spammy") {
+		t.Errorf("a hidden body shown:\n%s", v)
+	}
+}

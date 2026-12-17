@@ -359,16 +359,20 @@ github_ci_jq='
     if ci_counts.pending > 0 then "yes" else "no" end;
 '
 
-# github_heard_jq: a jq definition, heard: whether a review or a comment
+# github_heard_jq: jq definitions. heard: whether a review or a comment
 # (its author, body, isMinimized) is worth telling, on a row as in the
-# details (see github_pr_details): not by one muted (github.muted), not
-# hidden on GitHub, not a bot's "No issues found"
+# details (see github_pr_details): kept, not hidden on GitHub. kept: not by
+# one muted (github.muted), not a bot's "No issues found" (the details'
+# hidden ones: kept, folded, see github_pr_details). hidden: why GitHub
+# hides it (its minimizedReason, lowercase), else null
 # shellcheck disable=SC2034,SC2016 # for the scripts sourcing this
 github_heard_jq='
-  def heard:
+  def kept:
     (.author.login // "") as $who
-    | ($who | IN('"$github_muted_users"'[]) | not) and (.isMinimized | not)
+    | ($who | IN('"$github_muted_users"'[]) | not)
       and (($who | IN('"$github_bot_users"'[])) and (.body // "" | test("^\\W*No issues found"; "i")) | not);
+  def heard: kept and (.isMinimized | not);
+  def hidden: if .isMinimized then (.minimizedReason // "hidden" | ascii_downcase | gsub("_"; "-")) else null end;
 '
 
 # Open comments: a pull request's comments on no line, the bodies of its
@@ -865,8 +869,8 @@ github_pr_details() {
         reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine startLine originalStartLine diffSide
           comments(first: 50) { totalCount nodes { id author { __typename login } viewerDidAuthor body isMinimized createdAt url diffHunk state
             pullRequestReview { id } } } } }
-        allReviews: reviews(first: 100) { nodes { id author { __typename login } viewerDidAuthor state body isMinimized submittedAt url } }
-        comments(first: 100) { nodes { id author { __typename login } viewerDidAuthor body isMinimized createdAt url } }
+        allReviews: reviews(first: 100) { nodes { id author { __typename login } viewerDidAuthor state body isMinimized minimizedReason submittedAt url } }
+        comments(first: 100) { nodes { id author { __typename login } viewerDidAuthor body isMinimized minimizedReason createdAt url } }
         headRefOid body
         reviewRequests(first: 50) { nodes { asCodeOwner
           requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { slug name } } } }
@@ -920,7 +924,8 @@ github_pr_details() {
        # The discussion (see the Discussion tab in deck, view.go): threads,
        # with the code they are on (their hunk, its last lines) and every
        # comment; the reviews they come in; the comments on the pull request
-       # (as rows count them, see github_heard_jq: those muted, hidden left out;
+       # (as rows count them, see github_heard_jq: those muted left out; the
+       # hidden reviews and comments kept, why in hidden, hidden threads not;
        # those acknowledged, see github_acknowledge: acked, a thread by its
        # latest comment); mine: written by me
        # (deck lands on what waits on me, see tabOrder)
@@ -934,10 +939,11 @@ github_pr_details() {
           replies: (.comments.totalCount - 1 - ([.comments.nodes[1:][] | select(heard | not)] | length)),
           comments: [.comments.nodes[1:][] | select(heard) | {id, author: .author.login, bot: (.author.__typename == "Bot"), body, at: .createdAt,
             draft: (.state == "PENDING"), mine: .viewerDidAuthor}]} + ($first.diffHunk | hunk(40))],
-       discussion_reviews: [.allReviews.nodes[] | select(.state != "PENDING" and heard) | {id, author: .author.login,
-          bot: (.author.__typename == "Bot"), state, body, at: .submittedAt, url, mine: .viewerDidAuthor, acked: (.id | IN('"$github_acked_ids"'[]))}],
-       conversation: [.comments.nodes[] | select(heard) | {id, author: .author.login, bot: (.author.__typename == "Bot"), body,
-          at: .createdAt, url, acked: (.id | IN('"$github_acked_ids"'[])), mine: .viewerDidAuthor}],
+       discussion_reviews: [.allReviews.nodes[] | select(.state != "PENDING" and kept) | {id, author: .author.login,
+          bot: (.author.__typename == "Bot"), state, body, at: .submittedAt, url, mine: .viewerDidAuthor, acked: (.id | IN('"$github_acked_ids"'[])),
+          hidden: hidden}],
+       conversation: [.comments.nodes[] | select(kept) | {id, author: .author.login, bot: (.author.__typename == "Bot"), body,
+          at: .createdAt, url, acked: (.id | IN('"$github_acked_ids"'[])), mine: .viewerDidAuthor, hidden: hidden}],
        # Its reviewers (see reviewers in deck, details.go): those asked, when
        # last; when each team was (those asked no more too: reviewed); the
        # reviews, on its head commit or an older one

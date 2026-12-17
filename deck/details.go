@@ -28,7 +28,11 @@ type detail struct {
 	Threads                                     []thread
 	Reviews                                     []review  // those submitted, for the Discussion tab
 	Comments                                    []comment // those on the pull request
-	Description                                 string    // its body, markdown
+	// The reviews and comments hidden on GitHub (comments: State ""): in
+	// the Discussion tab alone, folded, why told (see hiddenCard); out of
+	// what waits on me, of what's answered, edited, mentioned
+	Hidden      []review
+	Description string // its body, markdown
 
 	fetched
 }
@@ -269,9 +273,10 @@ type comment struct {
 	Bot    bool
 	Body   string
 	At     time.Time
-	Acked  bool // acknowledged (see acknowledge): shown, not counted
-	Draft  bool // a reply in my pending review (see thread)
-	Mine   bool // I wrote it
+	Acked  bool   // acknowledged (see acknowledge): shown, not counted
+	Draft  bool   // a reply in my pending review (see thread)
+	Mine   bool   // I wrote it
+	Hidden string // hidden on GitHub: why (its minimizedReason: outdated, resolved, off-topic…), see detail.Hidden
 }
 
 // review: a review submitted, its summary (Body, "": none), for the
@@ -280,8 +285,9 @@ type review struct {
 	ID, Author, State, Body string
 	Bot                     bool
 	At                      time.Time
-	Acked                   bool // its summary acknowledged (see acknowledge)
-	Mine                    bool // I wrote it
+	Acked                   bool   // its summary acknowledged (see acknowledge)
+	Mine                    bool   // I wrote it
+	Hidden                  string // hidden on GitHub: why, as a comment's
 }
 
 // detailsFresh: how long fetched details hold, while shown
@@ -537,8 +543,22 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	if err := clean.Unmarshal(data, &raw); err != nil {
 		return nil, err
 	}
-	d := &detail{Description: raw.Description, Reviews: raw.DiscussionReviews, Comments: raw.Conversation, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
+	d := &detail{Description: raw.Description, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
 		ApprovalsRequired: raw.ApprovalsRequired, Approvals: raw.Approvals, OwnersMissing: raw.OwnersMissing}
+	for _, r := range raw.DiscussionReviews { // (hidden ones apart, see detail.Hidden)
+		if r.Hidden != "" {
+			d.Hidden = append(d.Hidden, r)
+		} else {
+			d.Reviews = append(d.Reviews, r)
+		}
+	}
+	for _, c := range raw.Conversation {
+		if c.Hidden != "" {
+			d.Hidden = append(d.Hidden, review{ID: c.ID, Author: c.Author, Bot: c.Bot, Body: c.Body, At: c.At, Mine: c.Mine, Hidden: c.Hidden})
+		} else {
+			d.Comments = append(d.Comments, c)
+		}
+	}
 	queue := len(raw.QueueChecks)
 	for i, c := range append(raw.QueueChecks, raw.Checks...) {
 		ch := check{Name: c.Name, State: c.State, Ignored: c.Ignored, URL: c.URL, Queue: i < queue}
