@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The file's settings, by lib/settings.sh's names; missing: none set
+// The file's settings, by their JSON names; missing: none set
 func TestLoad(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
@@ -57,5 +57,30 @@ func TestSet(t *testing.T) {
 	}
 	if Set(".linear.pinned", json.RawMessage(`[`)) == nil || Set("..x", json.RawMessage(`1`)) == nil {
 		t.Error("taken")
+	}
+}
+
+// Ensure: missing, the file created, every setting unset, mine alone;
+// there, left as it is
+func TestEnsure(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := Ensure(); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(File())
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("%v %v", info, err)
+	}
+	data, _ := os.ReadFile(File())
+	var v map[string]map[string]any
+	if json.Unmarshal(data, &v) != nil || len(v) != 4 || len(v["github"]) != 7 || len(v["linear"]) != 6 {
+		t.Errorf("created:\n%s", data)
+	}
+	_ = os.WriteFile(File(), []byte(`{"github": {"repos": ["o/r"]}}`), 0o600)
+	if err := Ensure(); err != nil || Load().GitHub.Repos[0] != "o/r" {
+		t.Errorf("there: %v %v", err, Load())
+	}
+	if files, _ := filepath.Glob(filepath.Join(filepath.Dir(File()), "*")); len(files) != 1 {
+		t.Errorf("left behind: %q", files)
 	}
 }

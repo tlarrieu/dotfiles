@@ -24,10 +24,13 @@ import (
 	"deck/agents"
 	"deck/board"
 	"deck/mcp"
+	"deck/settings"
 	"deck/track"
 )
 
 func main() {
+	// The settings' file, missing: created, to fill in
+	_ = settings.Ensure()
 	if len(os.Args) > 1 && os.Args[1] == "call" { // (deck call <helper>…: see call)
 		os.Exit(call(os.Args[2:]))
 	}

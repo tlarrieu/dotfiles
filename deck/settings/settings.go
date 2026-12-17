@@ -1,8 +1,10 @@
 // Package settings: deck's settings, what ties it and the scripts to a
-// workplace, kept out of the dotfiles in ~/.config/deck/settings.json (see
-// scripts/lib/settings.sh, which documents each and creates the file
-// missing). Read again at each Load: the file changes while deck runs
-// (see watchSettings)
+// workplace, kept out of the dotfiles in ~/.config/deck/settings.json
+// (created missing, every setting unset, to fill in: see Ensure). Beside
+// it, agent-setup/<repository>: scripts preparing an agent's worktree (see
+// agents.Spawn). Read again at each Load: the file changes while deck runs
+// (see watchSettings). Also read by the git hooks (config/git/hooks) and
+// awesome (widgets/agents.lua), with jq
 package settings
 
 import (
@@ -15,28 +17,120 @@ import (
 	"strings"
 )
 
-// Settings: the file's, as lib/settings.sh lists them
+// Settings: the file's, by their JSON names (github.repos, say)
 type Settings struct {
 	GitHub struct {
-		Repos           []string // owner/repo, those watched
-		ReviewTeams     []string `json:"review_teams"`     // owner/slug
-		IgnoredChecks   []string `json:"ignored_checks"`   // no say on merging
-		ReviewWorkflows []string `json:"review_workflows"` // prefixes of a bot's review workflows
-		Bots            []string // reviewers that are bots, users to GitHub
-		Muted           []string // those whose words deck ignores
-		Deploy          struct{ Workflow, Tested string }
+		// repos: the repositories watched (owner/repo)
+		Repos []string
+		// review_teams: my teams, one at least to ask for a review
+		// (owner/slug)
+		ReviewTeams []string `json:"review_teams"`
+		// ignored_checks: checks the CI leaves out: no say on merging
+		IgnoredChecks []string `json:"ignored_checks"`
+		// review_workflows: prefixes of the workflows a bot reviews
+		// with: no CI
+		ReviewWorkflows []string `json:"review_workflows"`
+		// bots: reviewers that are bots, though GitHub sees users
+		Bots []string
+		// muted: those whose words deck ignores (logins, Linear's bot
+		// say): not counted on rows, not shown in the details
+		Muted []string
+		// deploy.workflow: the workflow deploying the default branch;
+		// deploy.tested: the one testing it (see merge-queue's deploys)
+		Deploy struct{ Workflow, Tested string }
 	} `json:"github"`
-	Sentry struct{ View, Token string }
+	Sentry struct {
+		// view: the issues view followed
+		// (https://<org>.sentry.io/issues/views/<id>/)
+		View string
+		// token: the token reaching Sentry's API (the file: mine alone,
+		// 600)
+		Token string
+	}
 	Linear struct {
-		MCP          string `json:"mcp"`
-		Pinned       []string
+		// mcp: the MCP portal reaching Linear (see deck/mcp)
+		MCP string `json:"mcp"`
+		// pinned: projects (or teams) I focus on, by name: first in
+		// deck's projects view, in this order (gp in deck)
+		Pinned []string
+		// mine: my areas' labels (Backend, say): a ticket of another
+		// area's (one of others, none of these) faded, under the others,
+		// in the projects view; others: the other areas' labels
+		// (Frontend, say)
 		Mine, Others []string
-		Glyphs       map[string]string
-		Agents       []string
+		// glyphs: labels' glyphs, the glyph itself ({"Bug": "󰃤"}): the
+		// projects view's rows show those, not names
+		Glyphs map[string]string
+		// agents: Linear's agents (app users) to delegate a ticket to, by
+		// name: in deck's assign picker (a)
+		Agents []string
 	}
 	Agents struct {
+		// projects: projects in order, [{name, short}]: the short name
+		// shown, when any (see agent-list, deck)
 		Projects []struct{ Name, Short string }
 	}
+}
+
+// unset: the file, every setting there unset (empty), as Ensure creates it
+const unset = `{
+  "github": {
+    "repos": [],
+    "review_teams": [],
+    "ignored_checks": [],
+    "review_workflows": [],
+    "bots": [],
+    "muted": [],
+    "deploy": {
+      "workflow": "",
+      "tested": ""
+    }
+  },
+  "sentry": {
+    "view": "",
+    "token": ""
+  },
+  "linear": {
+    "mcp": "",
+    "pinned": [],
+    "mine": [],
+    "others": [],
+    "glyphs": {},
+    "agents": []
+  },
+  "agents": {
+    "projects": []
+  }
+}
+`
+
+// Ensure: the file created when missing, every setting unset, to fill
+// in; mine alone (a token goes there). One there already (another
+// creating it meanwhile, say): left as it is
+func Ensure() error {
+	file := File()
+	if _, err := os.Stat(file); err == nil {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.WriteString(unset)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.Link(f.Name(), file); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	return nil
 }
 
 // File: where they're kept ($XDG_CONFIG_HOME/deck/settings.json)
@@ -49,8 +143,7 @@ func File() string {
 	return filepath.Join(dir, "deck", "settings.json")
 }
 
-// Shown: File as told ("missing <setting> in ~/.config/deck/settings.json",
-// as deck_settings_shown)
+// Shown: File as told ("missing <setting> in ~/.config/deck/settings.json")
 func Shown() string {
 	file := File()
 	if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(file, home+"/") {

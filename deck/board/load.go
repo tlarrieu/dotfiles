@@ -304,7 +304,7 @@ func (l Labels) glyphs(labels []string) []string {
 }
 
 // Projects' short names: those deck's agents.projects setting gives (in
-// ~/.config/deck/settings.json, see scripts/lib/settings.sh)
+// ~/.config/deck/settings.json, see deck/settings)
 func shortNames() map[string]string {
 	names := map[string]string{}
 	for _, p := range settings.Load().Agents.Projects {

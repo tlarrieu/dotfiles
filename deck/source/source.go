@@ -176,8 +176,7 @@ func ReadAgent(session string) Record {
 	return r
 }
 
-// SettingsFile holds deck's settings, the scripts' too (see
-// scripts/lib/settings.sh)
+// SettingsFile holds deck's settings, the scripts' too (see deck/settings)
 func SettingsFile() string { return settings.File() }
 
 // Trackers: the trackers whose caches deck reads, their state directory
