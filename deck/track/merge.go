@@ -1,0 +1,927 @@
+package track
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"deck/github"
+	"deck/settings"
+	"deck/source"
+)
+
+func init() { Trackers["merge-queue"] = mergeQueue }
+
+// mergeFields: merge-queue's records' fields (see scripts/merge-queue)
+var mergeFields = []string{"kind", "repo", "number", "position", "state", "time", "additions", "deletions", "auto", "url",
+	"queue_url", "title", "enqueued_at", "ci", "ci_running", "review", "threads", "comments", "branch", "queue_ci",
+	"queue_commit", "head", "teams", "team_approved", "stack", "author", "drafts", "creator", "sentry"}
+
+const (
+	near         = 15 * 60  // seconds to merge, about to
+	deployWindow = 7        // days after merging to see it deployed: older ones are dropped
+	recentWindow = 2 * 3600 // seconds a deployed one stays listed, once in production
+)
+
+// mergeSelection: what merge-queue reads of each pull request
+var mergeSelection = `state number title url baseRefName headRefName headRefOid isDraft updatedAt reviewDecision mergeable additions deletions body
+author { login }
+repository { nameWithOwner }
+autoMergeRequest { enabledAt }
+mergeQueueEntry { position state estimatedTimeToMerge enqueuedAt headCommit { oid ` + github.CIRollup + ` } }
+` + github.CIQuery + `
+` + github.StackQuery + `
+` + github.ThreadsQuery + `
+` + github.CommentsQuery + `
+reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { combinedSlug } } } }
+latestReviews(first: 50) { nodes { state author { __typename login } onBehalfOf(first: 10) { nodes { combinedSlug } } } }
+timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], first: 100) {
+  nodes { ... on ReviewRequestedEvent { requestedReviewer { ... on Team { combinedSlug } } } }
+}`
+
+// mergeRow: a record, by field ("": -), and where it sorts
+type mergeRow struct {
+	rank   []float64
+	fields map[string]string
+}
+
+func (r mergeRow) line() string {
+	out := make([]string, len(mergeFields))
+	for i, f := range mergeFields {
+		out[i] = breaks.Replace(cmp.Or(r.fields[f], "-"))
+	}
+	return strings.Join(out, "\t")
+}
+
+// blockers: what keeps one from the queue, first first
+var blockers = []string{"DRAFT", "CONFLICT", "CHECKS_FAILING", "CHANGES_REQUESTED", "CHECKS_PENDING", "BOT_REVIEWING",
+	"BOT_REVIEW_FAILED", "NO_REVIEWER", "REVIEW_REQUIRED", "UNKNOWN"}
+
+// mergeRows: the records of my open pull requests (see scripts/merge-queue:
+// its program), in lifecycle order: drafts, others that can't join the
+// queue yet (by blocker), ready, then queued (by position)
+func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR) []mergeRow {
+	lower := func(l []string) []string {
+		out := make([]string, len(l))
+		for i, s := range l {
+			out[i] = asciiLower(s)
+		}
+		return out
+	}
+	myTeams := lower(teams)
+	var rows []mergeRow
+	for i := range prs {
+		p := &prs[i]
+		if p.State != "OPEN" { // (the search lags behind, listing one merged, or closed, moments ago)
+			continue
+		}
+		ci := github.CI(env, p.Head())
+		bot, botFailed := github.BotReviewing(env, p.Head()), github.BotReviewFailed(env, p.Head())
+		human := false
+		for _, n := range p.ReviewRequests.Nodes {
+			if r := n.RequestedReviewer; r != nil && (r.Typename == "Team" || r.Typename == "User" && !slices.Contains(env.Bots, deref(r.Login))) {
+				human = true
+			}
+		}
+		for _, n := range p.LatestReviews.Nodes {
+			if a := n.Author; a != nil && (a.Typename == "Team" || a.Typename == "User" && !slices.Contains(env.Bots, deref(a.Login))) {
+				human = true
+			}
+		}
+		asked := false
+		for _, r := range append(requested(p), timelineRequested(p)...) {
+			if r != nil && r.CombinedSlug != nil && slices.Contains(myTeams, asciiLower(*r.CombinedSlug)) {
+				asked = true
+			}
+		}
+		decision := deref(p.ReviewDecision)
+		review := "REVIEW_REQUIRED"
+		switch {
+		case p.Mergeable == "CONFLICTING":
+			review = "CONFLICT"
+		case p.IsDraft:
+			review = "DRAFT"
+		case decision == "CHANGES_REQUESTED":
+			review = "CHANGES_REQUESTED"
+		case bot:
+			review = "BOT_REVIEWING"
+		case botFailed:
+			review = "BOT_REVIEW_FAILED"
+		case decision == "APPROVED":
+			review = "APPROVED"
+		case !human:
+			review = "NO_REVIEWER"
+		}
+		auto := "-"
+		if p.AutoMergeRequest != nil {
+			auto = "auto"
+		}
+		teamsField := "-"
+		if len(teams) > 0 && !p.IsDraft && p.MergeQueueEntry == nil {
+			teamsField = "no"
+			if asked {
+				teamsField = "yes"
+			}
+		}
+		approved := "-"
+		if len(teams) > 0 && decision == "APPROVED" {
+			approved = "no"
+			for _, r := range p.LatestReviews.Nodes {
+				if r.State != "APPROVED" {
+					continue
+				}
+				for _, b := range r.OnBehalfOf.Nodes {
+					if b.CombinedSlug != nil && slices.Contains(myTeams, asciiLower(*b.CombinedSlug)) {
+						approved = "yes"
+					}
+				}
+			}
+		}
+		author := p.Login()
+		if author == me {
+			author = ""
+		}
+		f := map[string]string{
+			"repo": p.Repository.NameWithOwner, "number": strconv.Itoa(p.Number), "additions": strconv.Itoa(p.Additions),
+			"deletions": strconv.Itoa(p.Deletions), "url": p.URL, "ci": ci, "ci_running": github.CIRunning(env, p.Head()),
+			"stack": p.Stack(), "threads": strconv.Itoa(p.Threads(env)), "drafts": strconv.Itoa(p.DraftCount()),
+			"comments": strconv.Itoa(p.OpenCount(env)), "review": review, "auto": auto, "branch": p.HeadRefName,
+			"head": p.HeadRefOid, "teams": teamsField, "team_approved": approved,
+			"queue_url": "https://github.com/" + p.Repository.NameWithOwner + "/queue/" + p.BaseRefName,
+			"author":    author, "creator": p.Login(), "sentry": strings.Join(github.SentryIDs(deref(p.Body)), ","),
+			"title": strings.NewReplacer("\t", " ", "\n", " ").Replace(p.Title),
+		}
+		if e := p.MergeQueueEntry; e != nil {
+			f["kind"], f["position"], f["state"], f["enqueued_at"] = "queued", strconv.Itoa(e.Position), e.State, e.EnqueuedAt
+			if e.EstimatedTimeToMerge != nil {
+				f["time"] = strconv.Itoa(*e.EstimatedTimeToMerge)
+			}
+			switch {
+			case e.State == "UNMERGEABLE":
+				f["queue_ci"] = "FAILURE"
+			case e.HeadCommit != nil && e.HeadCommit.StatusCheckRollup != nil:
+				f["queue_ci"] = github.CI(env, &e.HeadCommit.Rollup)
+			}
+			if e.HeadCommit != nil {
+				f["queue_commit"] = e.HeadCommit.OID
+			}
+			rows = append(rows, mergeRow{[]float64{2, float64(e.Position)}, f})
+			continue
+		}
+		var blocker string
+		switch {
+		case p.IsDraft:
+			blocker = "DRAFT"
+		case p.Mergeable == "CONFLICTING":
+			blocker = "CONFLICT"
+		case ci == "FAILURE":
+			blocker = "CHECKS_FAILING"
+		case decision == "CHANGES_REQUESTED":
+			blocker = "CHANGES_REQUESTED"
+		case ci != "SUCCESS":
+			blocker = "CHECKS_PENDING"
+		case bot:
+			blocker = "BOT_REVIEWING"
+		case botFailed:
+			blocker = "BOT_REVIEW_FAILED"
+		case decision != "APPROVED":
+			blocker = "NO_REVIEWER"
+			if human {
+				blocker = "REVIEW_REQUIRED"
+			}
+		case p.Mergeable != "MERGEABLE":
+			blocker = "UNKNOWN"
+		default:
+			f["kind"], f["state"] = "ready", "READY"
+			rows = append(rows, mergeRow{[]float64{1, float64(p.Number)}, f})
+			continue
+		}
+		updated, _ := time.Parse(time.RFC3339, p.UpdatedAt)
+		f["kind"], f["state"], f["time"] = "other", blocker, strconv.FormatInt(updated.Unix(), 10)
+		rows = append(rows, mergeRow{[]float64{0, float64(slices.Index(blockers, blocker)), -float64(updated.Unix())}, f})
+	}
+	slices.SortStableFunc(rows, func(a, b mergeRow) int { return slices.Compare(a.rank, b.rank) })
+	return rows
+}
+
+func requested(p *github.PR) []*github.ReviewerNode {
+	var out []*github.ReviewerNode
+	for _, n := range p.ReviewRequests.Nodes {
+		out = append(out, n.RequestedReviewer)
+	}
+	return out
+}
+
+func timelineRequested(p *github.PR) []*github.ReviewerNode {
+	var out []*github.ReviewerNode
+	for _, n := range p.TimelineItems.Nodes {
+		out = append(out, n.RequestedReviewer)
+	}
+	return out
+}
+
+// asciiLower: ascii_downcase
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
+}
+
+// mine: the search qualifier of my pull requests: mine, or a bot's (an
+// agent's, as github.bots tells) assigned to me (github_mine)
+func mine(bots []string) string {
+	if len(bots) == 0 {
+		return "author:@me"
+	}
+	var by []string
+	for _, b := range bots {
+		by = append(by, "author:"+b)
+	}
+	return "(author:@me OR (assignee:@me (" + strings.Join(by, " OR ") + ")))"
+}
+
+// merged: one of my pull requests merged lately
+type merged struct {
+	repo, number, commit, at, additions, deletions, url, title string
+	mergedAt                                                   int64
+}
+
+// deploysOf: where a repository's deploying ones stand: ok (GitHub could
+// tell), the deploy run in progress (none: ""), each one's state (deployed,
+// deploying, merged) and its latest release's publication, by its index
+type deploysOf struct {
+	ok      bool
+	asked   []merged // (in the order asked: the entries' indexes)
+	runID   string
+	entries []struct {
+		index            int
+		status, released string
+	}
+}
+
+// mergeState: a run's bookkeeping (what it tells, once)
+type mergeState struct {
+	t          *T
+	seenFile   string
+	seen, keys []string
+	current    []string // queued entries: <repo>\t<number>\t<enqueued at>
+	reviewTeam string   // my teams to ask, their slugs (a/b)
+}
+
+func (m *mergeState) has(k string) bool { return slices.Contains(m.seen, k) }
+
+// once: true the first time a key is seen (remembering it); first run:
+// remembered silently
+func (m *mergeState) once(k string) bool {
+	if m.has(k) {
+		return false
+	}
+	m.seen = append(m.seen, k)
+	appendLine(m.seenFile, k)
+	return m.t.Initialized()
+}
+
+// keepSeen: the keys of the seen ones holding all of parts (grep -F)
+func (m *mergeState) keepSeen(match func(string) bool) {
+	for _, s := range m.seen {
+		if match(s) {
+			m.keys = append(m.keys, s)
+		}
+	}
+}
+
+func notifyMerge(urgency, title, body, url, repo, number string) {
+	n, _ := strconv.Atoi(number)
+	Notify("merge-queue", urgency, title, body, url, repo, n)
+}
+
+// pullRequest: what a record tells, once (merge-queue's pull_request)
+func (m *mergeState) pullRequest(f map[string]string) {
+	get := func(k string) string { return cmp.Or(f[k], "-") }
+	repo, number, title, url, state, head := get("repo"), get("number"), get("title"), get("url"), get("state"), get("head")
+	pr := repo + "#" + number
+	if get("teams") == "no" {
+		m.keys = append(m.keys, pr+":no-team")
+		if m.once(pr + ":no-team") {
+			notifyMerge("normal", "No team asked to review it", title+"\n"+pr+"\nRequest "+m.reviewTeam, url, "", "")
+		}
+	}
+	m.keepSeen(func(s string) bool { return strings.Contains(s, pr+":blocked:") && strings.Contains(s, "@"+head) })
+	switch get("kind") {
+	case "other":
+		if state == "UNKNOWN" && m.has(pr+":ready") {
+			m.keys = append(m.keys, pr+":ready")
+		}
+		why := map[string]string{"CONFLICT": "Conflicts with its base branch", "CHECKS_FAILING": "CI failing",
+			"CHANGES_REQUESTED": "Changes requested"}[state]
+		if why != "" {
+			k := pr + ":blocked:" + state + "@" + head
+			m.keys = append(m.keys, k)
+			if m.once(k) {
+				u := url
+				if state == "CHECKS_FAILING" {
+					u += "/checks"
+				}
+				notifyMerge("normal", why, title+"\n"+pr, u, repo, number)
+			}
+		}
+		return
+	case "ready":
+		if get("auto") == "auto" || get("team_approved") == "no" {
+			return // (GitHub enqueues it by itself; my teams' review still to come)
+		}
+		m.keys = append(m.keys, pr+":ready")
+		if m.once(pr + ":ready") {
+			notifyMerge("normal", "Ready to enqueue", title+"\n"+pr, url, "", "")
+		}
+		return
+	}
+	enqueued, position := get("enqueued_at"), get("position")
+	m.current = append(m.current, repo+"\t"+number+"\t"+enqueued)
+	entry := pr + "@" + enqueued
+	m.keys = append(m.keys, entry+":checks", entry+":near")
+	if (state == "AWAITING_CHECKS" || state == "MERGEABLE") && m.once(entry+":checks") {
+		notifyMerge("normal", "Merge queue checks started", title+"\n"+pr+", position "+position, url, "", "")
+	}
+	if get("queue_ci") == "FAILURE" {
+		commit := get("queue_commit")
+		m.keys = append(m.keys, entry+":failing@"+commit)
+		if m.once(entry + ":failing@" + commit) {
+			u := get("queue_url")
+			if commit != "-" {
+				u = "https://github.com/" + repo + "/commit/" + commit + "/checks"
+			}
+			notifyMerge("critical", "Tests failing in the merge queue", title+"\n"+pr+", position "+position, u, "", "")
+		}
+	}
+	if t, err := strconv.Atoi(get("time")); err == nil && t <= near && m.once(entry+":near") {
+		notifyMerge("normal", fmt.Sprintf("Merging in about %d min", (t+59)/60), title+"\n"+pr+", position "+position, url, "", "")
+	}
+}
+
+var prArg = regexp.MustCompile(`^([^/#]+/[^/#]+)#([0-9]+)$`)
+
+// mergeQueue: my open pull requests (queued, ready to join the queue, or
+// blocked: on what), and those merged lately until deployed, each event
+// told once (scripts/merge-queue). --unknown: those whose mergeability
+// GitHub was working out asked again; --pr <repo>#<number>…: those alone;
+// both patching their rows in the cache
+func mergeQueue(t *T, args []string) int {
+	dir := filepath.Join(source.StateHome(), "github", "merge-queue")
+	t.Setup(dir, filepath.Join(dir, "queue.tsv"), filepath.Join(dir, "queued"), filepath.Join(dir, "seen"), filepath.Join(dir, "deployed"))
+	deployedAt, mergedHeads := t.File("deployed"), t.File("merged-heads")
+	repos, ok := t.Repos("merge-queue", "Merge queue not watched")
+	if !ok {
+		return 2
+	}
+	s := settings.Load()
+	partial := ""
+	var targets [][2]string
+	if len(args) > 0 {
+		switch args[0] {
+		case "--cached":
+			return t.Cached()
+		case "--unknown":
+			partial = "unknown"
+		case "--pr":
+			if len(args) < 2 {
+				fmt.Fprintln(t.Errs, "Usage: merge-queue --pr <repo>#<number>…")
+				return 2
+			}
+			partial = "given"
+		}
+	}
+	if code, ok := t.Lock(); !ok {
+		return code
+	}
+	t.Track("github")
+	ctx := t.Ctx()
+	c, err := github.Default()
+	if err != nil {
+		return t.Failed(err)
+	}
+	env := github.Env()
+	var slugs []string
+	for _, team := range s.GitHub.ReviewTeams {
+		slugs = append(slugs, team[strings.LastIndex(team, "/")+1:])
+	}
+	m := &mergeState{t: t, seenFile: t.File("seen"), seen: Lines(t.File("seen")), reviewTeam: strings.Join(slugs, "/")}
+
+	if partial != "" {
+		if partial == "unknown" {
+			for _, l := range Lines(t.Cache) {
+				if f := strings.Split(l, "\t"); len(f) > 4 && f[0] == "other" && f[4] == "UNKNOWN" {
+					targets = append(targets, [2]string{f[1], f[2]})
+				}
+			}
+		} else {
+			for _, a := range args[1:] {
+				g := prArg.FindStringSubmatch(a)
+				if g == nil {
+					fmt.Fprintln(t.Errs, "merge-queue: not <repo>#<number>: "+a)
+					return 2
+				}
+				targets = append(targets, [2]string{g[1], g[2]})
+			}
+		}
+		return mergePartial(t, c, m, env, s.GitHub.ReviewTeams, targets)
+	}
+
+	// Side by side with the main query: my pull requests merged lately,
+	// then (each repository side by side) where their deploys stand
+	var (
+		wg        sync.WaitGroup
+		mergedOK  bool
+		mergedAll []merged
+		deploys   = map[string]*deploysOf{}
+	)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		mergedAll, mergedOK = mergedSearch(ctx, c, mine(env.Bots), repos, mergedHeads)
+		if !mergedOK {
+			return
+		}
+		byRepo := map[string][]merged{}
+		var names []string
+		for _, mr := range mergedAll {
+			if !m.hasFile(mr.repo + "#" + mr.number + ":deployed") {
+				if byRepo[mr.repo] == nil {
+					names = append(names, mr.repo)
+				}
+				byRepo[mr.repo] = append(byRepo[mr.repo], mr)
+			}
+		}
+		var dw sync.WaitGroup
+		var mu sync.Mutex
+		for _, repo := range names {
+			dw.Add(1)
+			go func() {
+				defer dw.Done()
+				d := fetchDeploys(ctx, c, s.GitHub.Deploy.Workflow, s.GitHub.Deploy.Tested, repo, byRepo[repo])
+				mu.Lock()
+				deploys[repo] = d
+				mu.Unlock()
+			}()
+		}
+		dw.Wait()
+	}()
+
+	me, prs, err := c.SearchPRs(ctx, "is:pr is:open "+mine(env.Bots)+" "+repos, mergeSelection)
+	if err != nil {
+		return t.Failed(err)
+	}
+	rows := mergeRows(env, me, s.GitHub.ReviewTeams, prs)
+	fresh := []string{"#" + strings.Join(mergeFields, "\t")}
+	for _, r := range rows {
+		fresh = append(fresh, r.line())
+		m.pullRequest(r.fields)
+	}
+
+	// Entries gone from the queue: merged, or kicked out (GitHub tells why)
+	for _, l := range Lines(t.File("queued")) {
+		f := strings.Fields(l)
+		if len(f) == 0 {
+			continue
+		}
+		for len(f) < 3 {
+			f = append(f, "")
+		}
+		repo, number, enqueued := f[0], f[1], strings.Join(f[2:], " ")
+		if slices.Contains(m.current, repo+"\t"+number+"\t"+enqueued) {
+			continue
+		}
+		reason, url, title, ok := leftQueue(ctx, c, repo, number)
+		if !ok {
+			m.current = append(m.current, repo+"\t"+number+"\t"+enqueued) // (retried next time)
+			continue
+		}
+		if !t.Initialized() {
+			continue
+		}
+		pr := repo + "#" + number
+		switch reason {
+		case "merged":
+			notifyMerge("normal", "Merged", title+"\n"+pr, url, "", "")
+		case "manual":
+			notifyMerge("normal", "Removed from the merge queue", title+"\n"+pr, url, "", "")
+		default:
+			notifyMerge("critical", "Kicked out of the merge queue: "+strings.ReplaceAll(reason, "_", " "), title+"\n"+pr, url+"/checks", "", "")
+		}
+	}
+	_ = Replace(t.File("queued"), joinLines(m.current))
+
+	// Deploys: my pull requests merged lately, until production runs them
+	wg.Wait()
+	now := time.Now().Unix()
+	var deploying, deployed []string
+	deployingRow := func(state string, mr merged) {
+		deploying = append(deploying, strings.Join([]string{"deploying", mr.repo, mr.number, "-", state, mr.at, mr.additions,
+			mr.deletions, "-", mr.url, "-", mr.title, "-", "-", "-", "-", "-", "-", "-", "-", "-"}, "\t"))
+	}
+	deployedRow := func(mr merged, reached string) {
+		if n, _ := strconv.ParseInt(reached, 10, 64); now-n >= recentWindow {
+			return
+		}
+		deployed = append(deployed, strings.Join([]string{"deployed", mr.repo, mr.number, "-", "DEPLOYED", reached, mr.additions,
+			mr.deletions, "-", mr.url, "-", mr.title, "-", "-", "-", "-", "-", "-", "-", "-", "-"}, "\t"))
+	}
+	if mergedOK {
+		pending := map[string][]merged{}
+		var names []string
+		for _, mr := range mergedAll {
+			pr := mr.repo + "#" + mr.number
+			if m.has(pr + ":deployed") {
+				m.keys = append(m.keys, pr+":deployed")
+				for _, l := range Lines(deployedAt) {
+					if f := strings.Split(l, "\t"); f[0] == pr && len(f) > 1 {
+						deployedRow(mr, f[1])
+						break
+					}
+				}
+				continue
+			}
+			m.keepSeen(func(s string) bool { return strings.Contains(s, pr+":deploying@") }) // (told already)
+			if pending[mr.repo] == nil {
+				names = append(names, mr.repo)
+			}
+			pending[mr.repo] = append(pending[mr.repo], mr)
+		}
+		for _, repo := range sortLines(names, "-u") {
+			d := deploys[repo]
+			if d == nil || !d.ok || len(pending[repo]) == 0 {
+				continue
+			}
+			byNumber := map[string]merged{}
+			for _, mr := range pending[repo] {
+				byNumber[mr.number] = mr
+			}
+			asked := d.asked
+			for _, e := range d.entries {
+				if e.index >= len(asked) {
+					continue
+				}
+				mr, ok := byNumber[asked[e.index].number]
+				if !ok {
+					continue
+				}
+				pr := repo + "#" + mr.number
+				switch e.status {
+				case "deployed":
+					m.keys = append(m.keys, pr+":deployed")
+					if m.once(pr + ":deployed") {
+						notifyMerge("normal", "Deployed to production", mr.title+"\n"+pr, mr.url, "", "")
+						appendLine(deployedAt, pr+"\t"+e.released)
+						deployedRow(mr, e.released)
+					}
+				case "deploying":
+					m.keys = append(m.keys, pr+":deploying@"+d.runID)
+					if m.once(pr + ":deploying@" + d.runID) {
+						notifyMerge("normal", "Deploying to production", mr.title+"\n"+pr, mr.url, "", "")
+					}
+					deployingRow("DEPLOYING", mr)
+				default:
+					deployingRow("MERGED", mr)
+				}
+			}
+		}
+		fresh = append(append(fresh, deploying...), deployed...)
+		// No longer listed: forgotten
+		var kept []string
+		for _, l := range Lines(deployedAt) {
+			f := strings.Split(l, "\t")
+			n := int64(0)
+			if len(f) > 1 {
+				n, _ = strconv.ParseInt(f[1], 10, 64)
+			}
+			if now-n < recentWindow {
+				kept = append(kept, l)
+			}
+		}
+		_ = Replace(deployedAt, joinLines(kept))
+	} else {
+		// GitHub unreachable: what we told kept, and the deploying (and
+		// deployed) ones we knew of
+		told := regexp.MustCompile(`:deploy(ed|ing@)`)
+		m.keepSeen(told.MatchString)
+		for _, l := range Lines(t.Cache) {
+			if strings.HasPrefix(l, "deploying\t") || strings.HasPrefix(l, "deployed\t") {
+				fresh = append(fresh, l)
+			}
+		}
+	}
+
+	// Forget what's gone, so that a new entry (or readiness) notifies again
+	KeepSeen(m.seenFile, m.keys)
+	t.Initialize()
+	_ = Replace(t.Cache, joinLines(fresh))
+	Emit("merge-queue::changed")
+	t.PrintCache()
+	return 0
+}
+
+// hasFile: whether the seen file holds k (as it is: read anew)
+func (m *mergeState) hasFile(k string) bool { return slices.Contains(Lines(m.seenFile), k) }
+
+// mergedSearch: my pull requests merged lately (deployWindow days), by
+// when, oldest first; their head branches written to heads (for
+// local-work: our clones may not have fetched the merge yet). ok: GitHub
+// answered
+func mergedSearch(ctx context.Context, c *github.Client, mine, repos, heads string) ([]merged, bool) {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	var a struct {
+		Search struct {
+			Nodes []struct {
+				Number, Additions, Deletions int
+				Title, URL, MergedAt         string
+				HeadRefName, HeadRefOid      string
+				MergeCommit                  *struct{ OID string }
+				Repository                   struct{ NameWithOwner string }
+			}
+		}
+	}
+	since := time.Now().AddDate(0, 0, -deployWindow).Format("2006-01-02")
+	err := c.Query(ctx, `query($q: String!) {
+  search(type: ISSUE_ADVANCED, first: 100, query: $q) {
+    nodes {
+      ... on PullRequest {
+        number title url additions deletions mergedAt headRefName headRefOid
+        mergeCommit { oid }
+        repository { nameWithOwner }
+      }
+    }
+  }
+}`, map[string]any{"q": "is:pr is:merged " + mine + " merged:>=" + since + " " + repos}, &a)
+	if err != nil {
+		return nil, false
+	}
+	var out []merged
+	var headLines []string
+	for _, n := range a.Search.Nodes {
+		if n.MergeCommit == nil {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339, n.MergedAt)
+		if err != nil {
+			return nil, false
+		}
+		out = append(out, merged{repo: n.Repository.NameWithOwner, number: strconv.Itoa(n.Number), commit: n.MergeCommit.OID,
+			at: strconv.FormatInt(at.Unix(), 10), additions: strconv.Itoa(n.Additions), deletions: strconv.Itoa(n.Deletions),
+			url: n.URL, title: breaks.Replace(n.Title), mergedAt: at.Unix()})
+		headLines = append(headLines, strings.Join([]string{n.Repository.NameWithOwner, breaks.Replace(n.HeadRefName), breaks.Replace(n.HeadRefOid)}, "\t"))
+	}
+	slices.SortStableFunc(out, func(a, b merged) int { return cmp.Compare(a.mergedAt, b.mergedAt) })
+	_ = Replace(heads, joinLines(headLines))
+	return out, true
+}
+
+// fetchDeploys: where a repository's merged ones stand (see deploysOf). A
+// repository's latest GitHub release is what production runs; while a run
+// of the deploy workflow is in progress, it deploys the last commit of the
+// default branch the tested workflow had passed when it started
+// (merge-queue's fetch_deploys)
+func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo string, prs []merged) *deploysOf {
+	d := &deploysOf{asked: prs}
+	if len(prs) == 0 {
+		return d
+	}
+	ctx30, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	deploySHA := ""
+	if workflow != "" && tested != "" {
+		var runs struct {
+			WorkflowRuns []struct {
+				ID        int64
+				CreatedAt string `json:"created_at"`
+			} `json:"workflow_runs"`
+		}
+		if c.REST(ctx30, "GET", "repos/"+repo+"/actions/workflows/"+workflow+"/runs?status=in_progress&per_page=1", nil, &runs) == nil &&
+			len(runs.WorkflowRuns) > 0 {
+			run := runs.WorkflowRuns[0]
+			d.runID = strconv.FormatInt(run.ID, 10)
+			var info struct {
+				DefaultBranch string `json:"default_branch"`
+			}
+			if c.REST(ctx30, "GET", "repos/"+repo, nil, &info) == nil && info.DefaultBranch != "" {
+				var passed struct {
+					WorkflowRuns []struct {
+						HeadSHA   string `json:"head_sha"`
+						CreatedAt string `json:"created_at"`
+						UpdatedAt string `json:"updated_at"`
+					} `json:"workflow_runs"`
+				}
+				if c.REST(ctx30, "GET", "repos/"+repo+"/actions/workflows/"+tested+"/runs?branch="+url.QueryEscape(info.DefaultBranch)+
+					"&status=success&per_page=30&created=%3C%3D"+run.CreatedAt, nil, &passed) == nil {
+					latest, found := "", false
+					for _, r := range passed.WorkflowRuns { // (max_by: the last of the latest)
+						if r.UpdatedAt <= run.CreatedAt && (!found || r.CreatedAt >= latest) {
+							latest, deploySHA, found = r.CreatedAt, r.HeadSHA, true
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// In the release: the merge commit behind (or at) its tag. Being
+	// deployed: at least as far behind the default branch as what's
+	// deployed
+	var aliases strings.Builder
+	for i, p := range prs {
+		fmt.Fprintf(&aliases, "p%d: compare(headRef: %q) { status behindBy } ", i, p.commit)
+	}
+	deployAlias := ""
+	if deploySHA != "" {
+		deployAlias = fmt.Sprintf("deploy: compare(headRef: %q) { status behindBy }", deploySHA)
+	}
+	type compare struct {
+		Status   string
+		BehindBy int
+	}
+	var a struct {
+		Repository struct {
+			LatestRelease *struct {
+				PublishedAt string
+				Tag         map[string]*compare
+			}
+			Main map[string]*compare
+		}
+	}
+	owner, name, _ := strings.Cut(repo, "/")
+	ctx60, cancel60 := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel60()
+	if c.Query(ctx60, `
+    query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+      latestRelease { publishedAt tag { `+aliases.String()+` } }
+      main: defaultBranchRef { `+aliases.String()+" "+deployAlias+` }
+    } }`, map[string]any{"owner": owner, "name": name}, &a) != nil {
+		return d // (GitHub unreachable: as before, next time maybe)
+	}
+	d.ok = true
+	r := a.Repository
+	if r.LatestRelease == nil || r.LatestRelease.Tag == nil {
+		return d
+	}
+	published, err := time.Parse(time.RFC3339, r.LatestRelease.PublishedAt)
+	if err != nil {
+		d.ok = false
+		return d
+	}
+	in := func(c *compare) bool { return c != nil && (c.Status == "BEHIND" || c.Status == "IDENTICAL") }
+	deploy := r.Main["deploy"]
+	keys := make([]string, 0, len(r.LatestRelease.Tag))
+	for k := range r.LatestRelease.Tag {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys) // (jq's keys: sorted)
+	for _, k := range keys {
+		i, err := strconv.Atoi(strings.TrimPrefix(k, "p"))
+		if err != nil {
+			continue
+		}
+		status := "merged"
+		switch main := r.Main[k]; {
+		case in(r.LatestRelease.Tag[k]):
+			status = "deployed"
+		case deploy != nil && in(deploy) && in(main) && deploy.BehindBy <= main.BehindBy:
+			status = "deploying"
+		}
+		d.entries = append(d.entries, struct {
+			index            int
+			status, released string
+		}{i, status, strconv.FormatInt(published.Unix(), 10)})
+	}
+	return d
+}
+
+// leftQueue: why one left the queue: merged, else GitHub's reason
+// (manual, …) or its state, lowercased; its url, its title. ok: GitHub
+// answered
+func leftQueue(ctx context.Context, c *github.Client, repo, number string) (reason, url, title string, ok bool) {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	owner, name, _ := strings.Cut(repo, "/")
+	n, err := strconv.Atoi(number)
+	if err != nil {
+		return "", "", "", false
+	}
+	var a struct {
+		Repository struct {
+			PullRequest *struct {
+				Merged        bool
+				State         string
+				Title         *string
+				URL           string
+				TimelineItems struct {
+					Nodes []struct{ Reason *string }
+				}
+			}
+		}
+	}
+	if c.Query(ctx, `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      merged state title url
+      timelineItems(itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT], last: 1) {
+        nodes { ... on RemovedFromMergeQueueEvent { reason } }
+      }
+    }
+  }
+}`, map[string]any{"owner": owner, "name": name, "number": n}, &a) != nil {
+		return "", "", "", false
+	}
+	p := a.Repository.PullRequest
+	if p == nil || p.Title == nil {
+		return "", "", "", false
+	}
+	reason = strings.ToLower(p.State)
+	switch {
+	case p.Merged:
+		reason = "merged"
+	case len(p.TimelineItems.Nodes) > 0 && p.TimelineItems.Nodes[0].Reason != nil:
+		reason = *p.TimelineItems.Nodes[0].Reason
+	}
+	return breaks.Replace(reason), breaks.Replace(p.URL), breaks.Replace(*p.Title), true
+}
+
+// mergePartial: --unknown, --pr: those asked for by number, their rows
+// replaced in the cache (in place), added when missing; told as a full run
+// would, nothing forgotten. One merged or closed meanwhile: a full run
+func mergePartial(t *T, c *github.Client, m *mergeState, env github.DetailsEnv, teams []string, targets [][2]string) int {
+	if len(targets) == 0 {
+		t.PrintCache()
+		return 0
+	}
+	var aliases strings.Builder
+	for i, tg := range targets {
+		owner, name, _ := strings.Cut(tg[0], "/")
+		fmt.Fprintf(&aliases, "p%d: repository(owner: \"%s\", name: \"%s\") { pullRequest(number: %s) { id %s } } ", i, owner, name, tg[1], mergeSelection)
+	}
+	// Its mergeability UNKNOWN still (GitHub works it out each time it
+	// moves): asked again, a few times, before its row lands
+	var rows []mergeRow
+	for attempt := 1; attempt <= 4; attempt++ {
+		if attempt > 1 {
+			time.Sleep(2 * time.Second)
+		}
+		me, prs, err := c.PRsByAlias(t.Ctx(), aliases.String(), len(targets))
+		if err != nil {
+			return t.Failed(err)
+		}
+		rows = mergeRows(env, me, teams, prs)
+		if !slices.ContainsFunc(rows, func(r mergeRow) bool { return r.fields["kind"] == "other" && r.fields["state"] == "UNKNOWN" }) {
+			break
+		}
+	}
+	if len(rows) != len(targets) {
+		t.Unlock()
+		t.tracked = false
+		*t = T{Name: t.Name, Out: t.Out, Errs: t.Errs, ctx: t.ctx}
+		return mergeQueue(t, nil)
+	}
+	fresh := map[string]string{}
+	var order []string
+	for _, r := range rows {
+		m.pullRequest(r.fields)
+		k := r.fields["repo"] + "\t" + r.fields["number"]
+		if _, ok := fresh[k]; !ok {
+			order = append(order, k)
+		}
+		fresh[k] = r.line()
+	}
+	done := map[string]bool{}
+	var out []string
+	for _, l := range Lines(t.Cache) {
+		f := strings.SplitN(l, "\t", 4)
+		if len(f) > 2 && (f[0] == "other" || f[0] == "ready" || f[0] == "queued") {
+			if row, ok := fresh[f[1]+"\t"+f[2]]; ok {
+				out = append(out, row)
+				done[f[1]+"\t"+f[2]] = true
+				continue
+			}
+		}
+		out = append(out, l)
+	}
+	for _, k := range order {
+		if !done[k] {
+			out = append(out, fresh[k])
+		}
+	}
+	_ = Replace(t.Cache, joinLines(out))
+	Emit("merge-queue::changed")
+	t.PrintCache()
+	return 0
+}

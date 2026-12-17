@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -471,3 +472,40 @@ func tsv(fields ...string) string {
 	}
 	return strings.Join(fields, "\t")
 }
+
+// Get: a path of Sentry's API (after /api/0/), its parameters encoded, its
+// answer as it comes (sentry_api)
+func (c *Client) Get(ctx context.Context, path string, params url.Values) ([]byte, error) {
+	if len(params) > 0 {
+		path += "?" + params.Encode()
+	}
+	b, _, err := c.call(ctx, http.MethodGet, path, nil)
+	return b, err
+}
+
+// Me: my user's id (sentry.io's users/me: a region's has none); unknown, ""
+func (c *Client) Me(ctx context.Context) string {
+	var me map[string]any
+	b, _, err := c.callAt(ctx, "https://sentry.io", http.MethodGet, "users/me/", nil)
+	if err != nil || decode(b, &me) != nil {
+		return ""
+	}
+	if id, ok := me["id"].(string); ok {
+		return id
+	}
+	if id := me["id"]; truthy(id) {
+		return str(id)
+	}
+	return ""
+}
+
+// View: the view followed's id (sentry.view's)
+func View() string {
+	if m := viewURL.FindStringSubmatch(settings.Load().Sentry.View); m != nil {
+		return m[2]
+	}
+	return ""
+}
+
+// Decode: JSON decoded, numbers as they are
+func Decode(b []byte, out any) error { return decode(b, out) }

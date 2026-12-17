@@ -170,3 +170,29 @@ func isTimeout(err error) bool {
 	var t interface{ Timeout() bool }
 	return errors.As(err, &t) && t.Timeout()
 }
+
+// RateLimitReset: when the exhausted rate limit (REST's or GraphQL's) is
+// back, its latest; none exhausted (or unknown): zero
+func (c *Client) RateLimitReset(ctx context.Context) time.Time {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var limits struct {
+		Resources map[string]struct {
+			Remaining int
+			Reset     int64
+		}
+	}
+	if c.REST(ctx, http.MethodGet, "rate_limit", nil, &limits) != nil {
+		return time.Time{}
+	}
+	var reset int64
+	for _, name := range []string{"core", "graphql"} {
+		if r, ok := limits.Resources[name]; ok && r.Remaining == 0 && r.Reset > reset {
+			reset = r.Reset
+		}
+	}
+	if reset == 0 {
+		return time.Time{}
+	}
+	return time.Unix(reset, 0)
+}

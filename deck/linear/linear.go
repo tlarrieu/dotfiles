@@ -29,6 +29,9 @@ func js(ctx context.Context, code string) (string, error) {
 	return call(ctx, "portal_codemode_execute", map[string]string{"code": code})
 }
 
+// JS: js, for the trackers
+func JS(ctx context.Context, code string) (string, error) { return js(ctx, code) }
+
 // call: a tool of the portal called (tests: their own)
 var call = mcp.Call
 

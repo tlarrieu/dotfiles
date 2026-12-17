@@ -483,55 +483,12 @@ var failing = []string{"FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "
 // workflow's latest run alone; a review workflow's, ignored)
 func shownChecks(env DetailsEnv, r *rollup) []Check {
 	out := []Check{}
-	if r.StatusCheckRollup == nil {
-		return out
-	}
-	all := append(slices.Clone(r.StatusCheckRollup.Head.Nodes), r.StatusCheckRollup.Tail.Nodes...)
-	slices.SortStableFunc(all, func(a, b checkNode) int { return cmpNil(a.ID, b.ID) }) // (unique_by(.id): sorted)
-	all = slices.CompactFunc(all, func(a, b checkNode) bool { return cmpNil(a.ID, b.ID) == 0 })
-	runKey := func(c *checkNode) (key string, at *string, ok bool) {
-		if c.CheckSuite == nil || c.CheckSuite.WorkflowRun == nil {
-			return "", nil, false
-		}
-		run := c.CheckSuite.WorkflowRun
-		key = "null"
-		if run.Workflow != nil && run.Workflow.DatabaseID != nil {
-			key = strconv.FormatInt(*run.Workflow.DatabaseID, 10)
-		}
-		return key, run.CreatedAt, true
-	}
-	newest := map[string]*string{}
-	for i := range all {
-		if all[i].Status == nil {
-			continue
-		}
-		if key, at, ok := runKey(&all[i]); ok {
-			if cur, seen := newest[key]; !seen || cmpNil(at, cur) > 0 {
-				newest[key] = at
-			}
-		}
-	}
-	for i := range all {
-		c := &all[i]
-		if c.Status == nil {
-			continue
-		}
-		review := false
-		if key, at, ok := runKey(c); ok {
-			if cmpNil(at, newest[key]) != 0 {
-				continue
-			}
-			if wf := c.CheckSuite.WorkflowRun.Workflow; wf != nil && wf.Name != nil {
-				review = slices.ContainsFunc(env.ReviewWorkflows, func(p string) bool { return strings.HasPrefix(*wf.Name, p) })
-			}
-		}
-		status, conclusion := *c.Status, deref(c.Conclusion)
-		if c.Conclusion != nil {
-			status = "COMPLETED"
-		}
+	checks, statuses := latestChecks(env, r)
+	for _, l := range checks {
+		c := l.node
 		state := "SKIPPED"
-		switch {
-		case status != "COMPLETED":
+		switch conclusion := deref(c.Conclusion); {
+		case l.status != "COMPLETED":
 			state = "PENDING"
 		case conclusion == "CANCELLED":
 			state = "CANCELLED"
@@ -541,13 +498,9 @@ func shownChecks(env DetailsEnv, r *rollup) []Check {
 			state = "SUCCESS"
 		}
 		out = append(out, Check{Name: c.Name, URL: c.DetailsURL, Started: c.StartedAt, Completed: c.CompletedAt,
-			Ignored: review || c.Name != nil && slices.Contains(env.IgnoredChecks, *c.Name), State: state})
+			Ignored: l.review || ignoredCheck(env, c), State: state})
 	}
-	for i := range all {
-		c := &all[i]
-		if c.State == nil {
-			continue
-		}
+	for _, c := range statuses {
 		state := "SUCCESS"
 		switch *c.State {
 		case "FAILURE", "ERROR":
