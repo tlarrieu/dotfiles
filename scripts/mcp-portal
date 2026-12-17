@@ -5,8 +5,8 @@ me: signed in once in the browser, its tokens kept and refreshed.
 
 The portal: its URL, deck's linear.mcp setting (in
 ~/.config/deck/settings.json, see lib/settings.sh: out of the dotfiles). Its
-tokens: ~/.local/state/mcp-portal/auth.json, its MCP session (reused by every
-call, till it expires): session.json there (mode 600). This client registers itself with the portal (OAuth dynamic
+tokens: ~/.local/state/mcp-portal/auth.json, its MCP sessions (reused, till
+they expire): session.<n>.json there (mode 600), a call at a time each. This client registers itself with the portal (OAuth dynamic
 registration, a public client with PKCE): Claude Code's own credentials
 stay its own.
 
@@ -18,6 +18,7 @@ Exits 2 when not configured or not signed in (says why), 1 on a failure.
 """
 
 import base64
+import fcntl
 import hashlib
 import http.server
 import json
@@ -34,9 +35,16 @@ import urllib.request
 CONFIG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "deck", "settings.json")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "mcp-portal")
 AUTH = os.path.join(STATE, "auth.json")
-# The MCP session calls reuse (opening one: two requests more, most of a
-# call's time), kept until the portal says it expired (mode 600)
-SESSION = os.path.join(STATE, "session.json")
+# The MCP sessions calls reuse (opening one: two requests more, most of a
+# call's time), kept until the portal says they expired (mode 600). A call
+# at a time in each, its slot locked (the portal runs 10 at most at once
+# in a session, and scripts call side by side: linear-projects, some 30):
+# SLOTS of them, calls past that waiting for one
+SLOTS = 16
+
+
+def session_file(slot):
+    return os.path.join(STATE, f"session.{slot}.json")
 # Where the browser comes back to, as registered (fixed: the registration holds it)
 PORT = 33418
 REDIRECT = f"http://127.0.0.1:{PORT}/callback"
@@ -205,6 +213,23 @@ class Session:
     def __init__(self):
         # (ids random: calls at once share the session kept)
         self.url, self.token, self.id, self.n = portal(), access(), None, random.randrange(1 << 40)
+        self.slot, self.lock = None, None
+
+    def take(self):
+        """A slot of SLOTS, locked till exit: a free one, else (all busy)
+        one at random, waited for"""
+        os.makedirs(STATE, exist_ok=True)
+        order = random.sample(range(SLOTS), SLOTS)
+        for wait in (False, True):
+            for slot in order if not wait else order[:1]:
+                lock = open(os.path.join(STATE, f".session.{slot}.lock"), "w")
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    lock.close()
+                    continue
+                self.slot, self.lock = slot, lock
+                return
 
     def send(self, method, params=None, notify=False):
         message = {"jsonrpc": "2.0", "method": method}
@@ -247,9 +272,10 @@ class Session:
         return self
 
     def kept(self):
-        """The session kept (see SESSION), else a new one, kept"""
+        """The session kept in a slot taken (see SLOTS), else a new one, kept"""
+        self.take()
         try:
-            with open(SESSION) as f:
+            with open(session_file(self.slot)) as f:
                 kept = json.load(f)
             if kept.get("portal") == self.url and kept.get("id"):
                 self.id = kept["id"]
@@ -263,7 +289,7 @@ class Session:
         self.id = None
         self.open()
         if self.id:
-            save({"portal": self.url, "id": self.id}, SESSION)
+            save({"portal": self.url, "id": self.id}, session_file(self.slot))
         return self
 
     def call(self, method, params):
