@@ -220,14 +220,15 @@ linear_members() {
 # A team's statuses, one a line: their id, their name, their type (triage,
 # backlog, unstarted, started, completed, canceled, duplicate), tab
 # separated, in Linear's order: by type, then (started ones) in progress,
-# on hold, in review (Linear tells no position)
+# on hold, in review, then validation, verification, QA (Linear tells no
+# position: told by their names)
 # Usage: linear_states <team name or id>
 linear_states() {
   # shellcheck disable=SC2016 # JavaScript
   linear_js "async () => {
     const team = $(jq -cn --arg t "$1" '$t');
     const types = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled', 'duplicate'];
-    const started = n => /review/i.test(n) ? 2 : /hold/i.test(n) ? 1 : 0;
+    const started = n => /validat|verif|\\bQA\\b/i.test(n) ? 3 : /review/i.test(n) ? 2 : /hold/i.test(n) ? 1 : 0;
     const r = p(await codemode.linear_mcp_server_list_issue_statuses({team}));
     return (r.statuses || r).slice()
       .sort((a, b) => types.indexOf(a.type) - types.indexOf(b.type) || started(a.name) - started(b.name))
