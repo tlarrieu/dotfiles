@@ -207,9 +207,9 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	// said, under another
 	if len(is.PRs) > 0 {
 		out = append(out, cardRule)
-		for _, pr := range is.PRs {
-			_, n, _ := strings.Cut(pr, "#")
-			out = append(out, cut(prGlyph("")+" #"+n, inner))
+		for _, pr := range is.PRs { // (a link to it: a click opens it)
+			repo, n, _ := strings.Cut(pr, "#")
+			out = append(out, prGlyph("")+" "+hyperlink(cut("#"+n, max(inner-2, 1)), "https://github.com/"+repo+"/pull/"+n))
 		}
 	}
 	if len(said) > 0 {

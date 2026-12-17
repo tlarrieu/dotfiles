@@ -319,9 +319,10 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	if d != nil && d.err == "" {
 		var prs []string
 		for _, a := range d.Issue.Attachments {
-			if ref, n := pullRef(a.URL); n != "" { // a line each: its state's glyph, its title cut to fit
+			if ref, n := pullRef(a.URL); n != "" { // a line each: its state's glyph, its title cut to fit, a link to it (a click opens it)
 				line := prGlyph(t.PRs[ref]) + " #" + n
-				prs = append(prs, line+" "+dim.Render(cut(a.Title, max(inner-w(line)-1, 1))))
+				title := dim.Render(cut(a.Title, max(inner-w(line)-1, 1)))
+				prs = append(prs, prGlyph(t.PRs[ref])+" "+hyperlink("#"+n+" "+title, a.URL))
 			}
 		}
 		if len(prs) > 0 {

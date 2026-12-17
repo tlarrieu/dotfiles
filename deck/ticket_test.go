@@ -419,3 +419,17 @@ func TestTicketTalkFromEnd(t *testing.T) {
 		t.Error("a pull request's, from its end")
 	}
 }
+
+// A ticket's pull requests attached: links to them (a click opens them)
+func TestTicketPRLinked(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 200, Height: 40})
+	pickKey(t, m, "linear:INV-12")
+	showTab(m, tabChecks) // (its Ticket tab)
+	for _, s := range noteLinks(m.View()) {
+		if s.url == "https://github.com/acme/api/pull/4127" {
+			return
+		}
+	}
+	t.Errorf("no link to it:\n%s", ansi.Strip(m.View()))
+}
