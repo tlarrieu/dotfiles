@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -328,14 +329,16 @@ func PR(args []string, errs io.Writer) int {
 	// Where its head branch is checked out here already, if anywhere: its
 	// agent works right there
 	clone, _ := work.Clone(context.Background(), repo)
-	branch, base, checkout := "", "", ""
+	branch, base, headOid, checkout := "", "", "", ""
 	if clone != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		out, _ := exec.CommandContext(ctx, "gh", "pr", "view", number, "-R", repo,
-			"--json", "headRefName,baseRefName", "--jq", "[.headRefName, .baseRefName] | @tsv").Output()
+			"--json", "headRefName,baseRefName,headRefOid", "--jq", "[.headRefName, .baseRefName, .headRefOid] | @tsv").Output()
 		cancel()
 		line, _, _ := strings.Cut(string(out), "\n")
-		branch, base, _ = strings.Cut(line, "\t")
+		if fields := strings.Split(line, "\t"); len(fields) == 3 {
+			branch, base, headOid = fields[0], fields[1], fields[2]
+		}
 		if branch != "" {
 			checkout = checkedOut(clone, branch)
 		}
@@ -420,28 +423,12 @@ func PR(args []string, errs io.Writer) int {
 	if session == "" && inPlace == "" {
 		// The pull request's latest commit, whichever fork its branch lives
 		// in, kept as a remote-tracking ref (a commit it lacks reads as
-		// mine, not pushed yet)
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		out, err := exec.CommandContext(ctx, "git", "-C", clone, "fetch", "--quiet", "origin",
-			"+refs/pull/"+number+"/head:"+pullRef).CombinedOutput()
-		timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
-		cancel()
-		if timedOut {
-			return fail("could not fetch " + pr + " (timed out after 60s)")
-		}
-		if err != nil {
-			lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
-			why := lines[len(lines)-1]
-			for _, l := range lines {
-				if strings.HasPrefix(l, "fatal: ") || strings.HasPrefix(l, "error: ") {
-					why = l
-					break
-				}
+		// mine, not pushed yet): here already (prefetched for a review, my
+		// own branch), as is; else fetched (see fetchPull)
+		if !hasCommit(clone, headOid) || exec.Command("git", "-C", clone, "update-ref", pullRef, headOid).Run() != nil {
+			if why := fetchPull(clone, pr, number, pullRef); why != "" {
+				return fail("could not fetch " + pr + " (" + why + ")")
 			}
-			if why != "" {
-				why = " (" + why + ")"
-			}
-			return fail("could not fetch " + pr + why)
 		}
 		head, _ = git(clone, "rev-parse", pullRef)
 	}
@@ -529,4 +516,69 @@ func PR(args []string, errs io.Writer) int {
 		os.Setenv("AGENT_BRANCH", job.local)
 	}
 	return Spawn(prompt, errs)
+}
+
+// oid: a full commit id
+var oid = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// hasCommit: whether clone has commit id (a full one) already
+func hasCommit(clone, id string) bool {
+	return oid.MatchString(id) && exec.Command("git", "-C", clone, "cat-file", "-e", id+"^{commit}").Run() == nil
+}
+
+// fetchTraces: where a pull request's fetch keeps its traces (git's,
+// ssh's) when it fails, a week at most: what it waited on, told
+func fetchTraces() string { return filepath.Join(source.StateHome(), "deck", "fetch-traces") }
+
+// fetchPull: pull request pr's latest commit (number's head) fetched from
+// origin into ref, a minute at most (its SSH connection: 15 seconds, my
+// own ssh command's options kept); "" fetched, else why not: git's error,
+// or its timeout, the traces kept said where (see fetchTraces): git's
+// timings, its packets (timed), ssh's debug log (where it got to:
+// connected, authenticated through the agent, answered)
+func fetchPull(clone, pr, number, ref string) string {
+	dir := fetchTraces()
+	_ = os.MkdirAll(dir, 0o700)
+	if old, _ := os.ReadDir(dir); len(old) > 0 { // (those of a week ago: gone)
+		for _, e := range old {
+			if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > 7*24*time.Hour {
+				_ = os.Remove(filepath.Join(dir, e.Name()))
+			}
+		}
+	}
+	stem := filepath.Join(dir, strings.NewReplacer("/", "_", "#", "_").Replace(pr)+"-"+time.Now().Format("20060102-150405"))
+	traces := []string{stem + ".git", stem + ".packets", stem + ".ssh"}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", clone, "fetch", "--quiet", "--no-tags", "origin", "+refs/pull/"+number+"/head:"+ref)
+	cmd.Env = append(os.Environ(), "GIT_TRACE2_PERF="+traces[0], "GIT_TRACE_PACKET="+traces[1])
+	if os.Getenv("GIT_SSH") == "" { // (an ssh program of mine, not a command: as is)
+		// My ssh command (the clone's, the environment's), else ssh, its
+		// connection given 15 seconds, its debug log kept (where it got to)
+		ssh := cmp.Or(os.Getenv("GIT_SSH_COMMAND"), "ssh")
+		if own, _ := git(clone, "config", "core.sshCommand"); own != "" && os.Getenv("GIT_SSH_COMMAND") == "" {
+			ssh = own
+		}
+		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND="+ssh+" -o ConnectTimeout=15 -v -E "+traces[2])
+	}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		for _, f := range traces {
+			_ = os.Remove(f)
+		}
+		return ""
+	}
+	where := "; traces: " + stem + ".{git,packets,ssh}"
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "timed out after 60s" + where
+	}
+	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	why := lines[len(lines)-1]
+	for _, l := range lines {
+		if strings.HasPrefix(l, "fatal: ") || strings.HasPrefix(l, "error: ") {
+			why = l
+			break
+		}
+	}
+	return strings.TrimSpace(why + where)
 }
