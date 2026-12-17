@@ -158,7 +158,7 @@ func TestFakeHarness(t *testing.T) {
 	}
 	// agent: a fake agent, in dir, on prompt; its stdin, to tell it more
 	agent := func(dir, prompt string) (*exec.Cmd, io.WriteCloser) {
-		cmd := exec.Command(filepath.Join(scripts, "harness", "fake-agent"), "--", prompt)
+		cmd := exec.Command(deck, "agent", "fake", "--", prompt)
 		cmd.Dir, cmd.Env = dir, env
 		in, err := cmd.StdinPipe()
 		if err != nil {
@@ -224,7 +224,7 @@ func TestFakeHarness(t *testing.T) {
 	run(T, []string{"AGENT_HARNESS=fake", "AGENT_DIR=" + project}, deck, "agent", "spawn", "Do it")
 	session, _ := os.ReadFile(filepath.Join(T, "session"))
 	check("its window runs the fake agent, prompt and context passed",
-		strings.Contains(string(session), "harness/fake-agent --context $context -- $prompt"))
+		strings.Contains(string(session), deck+" agent fake --context $context -- $prompt"))
 	check("told: launched, in the fake harness's name", called("agents.spawn.launched --urgency=normal --print-id Fake")())
 	worktree := ""
 	sc := bufio.NewScanner(strings.NewReader(string(session)))

@@ -23,6 +23,7 @@ var Commands = map[string][]string{
 	"claude-ask":         {"agent", "claude-ask"},
 	"claude-changed":     {"agent", "claude-changed"},
 	"claude-hook":        {"agent", "claude-hook"},
+	"fake-agent":         {"agent", "fake"},
 	"github-refresh":     {"track", "github-refresh"},
 	"linear-issues":      {"track", "linear-issues"},
 	"linear-projects":    {"track", "linear-projects"},

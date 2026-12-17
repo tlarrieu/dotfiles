@@ -62,7 +62,7 @@ func Parse(out []byte) []Record {
 }
 
 // Scripts is where what's left of the shell side lives, deck's assets
-// among it (claude.png, lib/emoji.tsv, harness/fake-agent): ~/scripts,
+// among it (claude.png, lib/emoji.tsv): ~/scripts,
 // linked to the dotfiles' scripts/; $DECK_SCRIPTS overrides it
 func Scripts() string {
 	if dir := os.Getenv("DECK_SCRIPTS"); dir != "" {

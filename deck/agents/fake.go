@@ -4,19 +4,18 @@ import (
 	"bufio"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"deck/source"
 )
 
-// The fake harness: its agent, scripts/harness/fake-agent, answers each
+// The fake harness: its agent, deck agent fake (fakeagent.go), answers each
 // prompt by echoing it, so that TestFakeHarness checks the agent scripts
 // need nothing Claude's; the smallest adapter to start a real one from:
 // only what the contract requires (launch, alive; its state told by
-// fake-agent itself), and the transcript readers. No background sessions,
+// FakeAgent itself), and the transcript readers. No background sessions,
 // interrupts, handovers, busy turns, nor branding but its label: what
-// needs them goes without. Tools, for its permissions (see fake-agent).
+// needs them goes without. Tools, for its permissions (see FakeAgent).
 // Its transcripts: JSON lines, {"kind": "prompt", "said" or "title", "text"}
 
 // fakeDo: the fake harness's part what
@@ -44,17 +43,17 @@ func fakeDo(what string, args ...string) (string, bool) {
 	return "", false
 }
 
-// fakeAlive: whether pid is a fake agent: bash running harness/fake-agent
-// (by its command line: its process goes by bash's name)
+// fakeAlive: whether pid is a fake agent: deck running agent fake (by its
+// command line: its process goes by deck's name)
 func fakeAlive(pid string) bool {
 	if pid == "" || strings.Trim(pid, "0123456789") != "" {
 		return false
 	}
-	argv := args(pid, 2)
-	return len(argv) == 2 && strings.HasSuffix(argv[0], "bash") && strings.HasSuffix(argv[1], "/harness/fake-agent")
+	argv := args(pid, 3)
+	return len(argv) == 3 && argv[1] == "agent" && argv[2] == "fake"
 }
 
-// fakeTools: the tools fake agent pid runs: its sleeps (see fake-agent)
+// fakeTools: the tools fake agent pid runs: its sleeps (see FakeAgent)
 func fakeTools(pid string) []string {
 	var out []string
 	for _, c := range children(pid) {
@@ -69,7 +68,7 @@ func fakeTools(pid string) []string {
 // contract): its first prompt in $prompt with --prompt, more instructions
 // in $context with --context
 func fakeLaunch(flags []string) string {
-	command := filepath.Join(source.Scripts(), "harness", "fake-agent")
+	command := strings.Join(source.Command("fake-agent"), " ")
 	prompt := false
 	for _, f := range flags {
 		switch f {
