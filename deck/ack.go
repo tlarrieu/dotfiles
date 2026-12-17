@@ -69,7 +69,7 @@ func ackedFile() string {
 // while GitHub's lists may lack some (unreachable, a tracker failing, no
 // repositories watched): those would be forgotten too
 func (m *model) pruneAcked() tea.Cmd {
-	if m.ackedFile == "" || m.status.Stale || m.status.Failed != "" || m.status.Unwatched != "" {
+	if m.ackedFile == "" || m.status.Stale != "" || m.status.Failed != "" || m.status.Unwatched != "" {
 		return nil
 	}
 	listed := map[string]bool{} // (read here: the rows are the loop's)

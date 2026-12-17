@@ -91,12 +91,12 @@ func TestPrefetchRefs(t *testing.T) {
 			rows = append(rows, r)
 		}
 	}
-	m.status.Stale = true
+	m.status.Stale = "timed out · retrying"
 	m.rows = rows
 	if m.pruneRefs() != nil {
 		t.Fatal("pruned while GitHub can't be reached")
 	}
-	m.status.Stale = false
+	m.status.Stale = ""
 	drain(m, m.pruneRefs())
 	if got := pruned(); len(got) != 2 || strings.Contains(got[1], refsKey(gone)) {
 		t.Fatalf("pruned %q", got)

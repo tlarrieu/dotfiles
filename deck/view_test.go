@@ -423,3 +423,24 @@ func TestClosedTicketTalked(t *testing.T) {
 		t.Errorf("closed: %v (done), %v (talked about since)", closedTicket(done), closedTicket(talked))
 	}
 }
+
+// A provider's refresh failed: its name, why as its tracker told it
+func TestStaleSaid(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+	m.refreshing = false
+	for _, c := range []struct {
+		st   board.Status
+		want string
+	}{
+		{board.Status{Stale: "signed out · run gh auth login"}, "GitHub: signed out · run gh auth login"},
+		{board.Status{SentryStale: "timed out · retrying"}, "Sentry: timed out · retrying"},
+		{board.Status{LinearStale: "portal busy (too many calls at once) · retrying"}, "Linear: portal busy (too many calls at once) · retrying"},
+		{board.Status{Agents: "agent-list failed (exit 1)"}, "Agents: agent-list failed (exit 1)"},
+	} {
+		m.status = c.st
+		if b := strings.TrimSpace(ansi.Strip(m.viewBottom())); !strings.HasSuffix(b, c.want+" · ? keys") {
+			t.Errorf("%q: %q", c.want, b)
+		}
+	}
+}

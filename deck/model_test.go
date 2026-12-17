@@ -2231,7 +2231,7 @@ func TestPruneAcked(t *testing.T) {
 	if err := os.WriteFile(m.ackedFile, []byte(kept+"acme/api#9999\tIC_3\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	m.status.Stale = true
+	m.status.Stale = "timed out · retrying"
 	_, cmd := m.Update(boardMsg{rows: m.rows, status: m.status})
 	drain(m, cmd)
 	if data, _ := os.ReadFile(m.ackedFile); !strings.Contains(string(data), "#9999") {

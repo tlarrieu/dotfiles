@@ -83,7 +83,7 @@ header=$'#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthread
 # those requested), asked meanwhile (gh's failure ours, one page a line
 # before they're joined)
 teams_file=$(mktemp)
-timeout 30 gh api user/teams --paginate --jq '[.[].slug]' >"$teams_file" 2>/dev/null &
+github_gh 30 api user/teams --paginate --jq '[.[].slug]' >"$teams_file" &
 teams_asked=$!
 # Those I reviewed, no longer requested from me (a review clears it): back
 # once changed (see changed_jq), marked returned; searched at the same time
@@ -98,7 +98,7 @@ reviewed=$(cat "$reviewed_file")
 rm -f "$reviewed_file"
 answer=$(jq -sc '.[1].data.search.nodes as $reviewed | .[0] | [.data.search.nodes[].id] as $ids
   | .data.search.nodes += [$reviewed[] | select(.id | IN($ids[]) | not) | .returned = true]' \
-  <<<"$answer"$'\n'"$reviewed") || { rm -f "$teams_file"; cat "$queue"; exit 1; }
+  <<<"$answer"$'\n'"$reviewed" 2>>"$state_dir/.error") || { github_unexpected; rm -f "$teams_file"; cat "$queue"; exit 1; }
 wait "$teams_asked" || { rm -f "$teams_file"; cat "$queue"; exit 1; }
 teams=$(jq -sc 'add // []' "$teams_file")
 rm -f "$teams_file"
@@ -157,7 +157,7 @@ fresh=$(jq -r --argjson teams "$teams" --argjson bots "$github_bot_users" "$gith
      drafts,
      (if .returned then "yes" else "-" end)]
   | tsv
-' <<<"$answer" 2>/dev/null) || { cat "$queue"; exit 1; }
+' <<<"$answer" 2>>"$state_dir/.error") || { github_unexpected; cat "$queue"; exit 1; }
 
 fresh=$header$'\n'$(sort -n <<<"$fresh" | sed '/^$/d')
 

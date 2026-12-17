@@ -19,9 +19,12 @@ import (
 // Status: how the last load went
 type Status struct {
 	Unwatched   string // no repositories to watch: the trackers' complaint
-	Stale       bool   // GitHub unreachable: the last known state
-	SentryStale bool   // Sentry unreachable: its last known issues
-	LinearStale bool   // Linear unreachable: its last known tickets
+	// A provider's last refresh failed (its last known state shown): why,
+	// as its tracker told it (see source.StaleWhy); "": it didn't
+	Stale       string // GitHub's
+	SentryStale string
+	LinearStale string
+	Agents      string // agent-list failed: how
 	LinearOut   string // Linear not followed (signed out of the portal): why
 	Failed      string // a source that couldn't run at all
 	// The projects' view's sections (see Spaces), linear-projects'; their
@@ -48,10 +51,17 @@ type Loader struct {
 }
 
 // read: how reading a source went: its exit (0, 1 stale, 2 misconfigured,
-// else failed, see source.Run), its complaint (2's)
+// else failed, see source.Run), its complaint (2's), why it's stale (1's)
 type read struct {
 	code      int
 	complaint string
+	why       string
+}
+
+// staleWhy: why a tracker's last refresh failed, as it told (none told,
+// a .stale of before: that it did)
+func staleWhy(script string) string {
+	return cmp.Or(source.StaleWhy(script), "last refresh failed")
 }
 
 // Load reads the sources given again (none: all of them), side by side,
@@ -142,7 +152,10 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 	}
 	out, code := source.Cached(name)
 	r := read{code: code}
-	if code == 2 {
+	switch code {
+	case 1:
+		r.why = staleWhy(name)
+	case 2:
 		r.complaint, out = string(out), nil
 	}
 	recs := source.Parse(out)
@@ -185,7 +198,11 @@ func (l *Loader) status() Status {
 			switch r.code {
 			case 0:
 			case 1:
-				st.Stale = true
+				if name == "agents" { // (not GitHub's: its own)
+					st.Agents = "agent-list failed (exit 1)"
+					continue
+				}
+				st.Stale = cmp.Or(st.Stale, r.why)
 			case 2:
 				st.Unwatched = strings.TrimPrefix(strings.TrimSpace(r.complaint), script+": ")
 			default:
@@ -193,9 +210,9 @@ func (l *Loader) status() Status {
 			}
 			continue
 		case "sentry-issues":
-			st.SentryStale = st.SentryStale || r.code == 1
+			st.SentryStale = r.why
 		case "linear-issues", "linear-projects": // (either: said, in the status line)
-			st.LinearStale = st.LinearStale || r.code == 1
+			st.LinearStale = cmp.Or(st.LinearStale, r.why)
 			if r.code == 2 {
 				st.LinearOut = cmp.Or(st.LinearOut, strings.TrimPrefix(strings.TrimSpace(r.complaint), name+": "))
 			}

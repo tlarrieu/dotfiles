@@ -142,7 +142,7 @@ func (m *model) prefetchRefs() tea.Cmd {
 // deleted, in every clone, once it changed (as GitHub told: not when it
 // couldn't be reached, the queue as last known)
 func (m *model) pruneRefs() tea.Cmd {
-	if !m.prefetch || m.status.Stale || m.status.Failed != "" || m.status.Unwatched != "" {
+	if !m.prefetch || m.status.Stale != "" || m.status.Failed != "" || m.status.Unwatched != "" {
 		return nil
 	}
 	var keys []string

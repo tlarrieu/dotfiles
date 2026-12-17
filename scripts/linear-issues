@@ -46,7 +46,7 @@ touch "$queue" "$seen"
 [ "$1" = --cached ] && github_cached "$state_dir" "$queue"
 
 github_lock "$state_dir" "$queue"
-github_track "$state_dir"
+github_track "$state_dir" linear
 
 # The tickets the pull requests deck shows name (mine: their branches,
 # their titles; those I review: their titles; see merge-queue's and
@@ -229,7 +229,7 @@ fresh=$(jq -r --argjson states "${states:-null}" --argjson old "$old" "$github_t
      (if .linked then "yes" else "-" end), (.delegate | or_dash), (.session | or_dash),
      (.createdAt | epoch | or_dash), (.createdBy | or_dash), (.talk | or_dash)]
   | tsv
-' <<<"$answer" 2>/dev/null) || { cat "$queue"; exit 1; }
+' <<<"$answer" 2>>"$state_dir/.error") || { github_unexpected; cat "$queue"; exit 1; }
 
 fresh=$header$'\n'$(sort -rn <<<"$fresh" | sed '/^$/d')
 

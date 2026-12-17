@@ -599,12 +599,14 @@ func (m *model) viewBottom() string {
 		right = red.Render("GitHub: " + m.status.Unwatched)
 	case m.status.Failed != "":
 		right = red.Render(m.status.Failed + " failed")
-	case m.status.Stale:
-		right = red.Render("Could not reach GitHub: the last known state")
-	case m.status.SentryStale:
-		right = red.Render("Could not reach Sentry: its last known issues")
-	case m.status.LinearStale:
-		right = red.Render("Could not reach Linear: its last known tickets")
+	case m.status.Agents != "":
+		right = red.Render("Agents: " + m.status.Agents)
+	case m.status.Stale != "": // (why, as the tracker told it: what to do, if anything)
+		right = red.Render("GitHub: " + m.status.Stale)
+	case m.status.SentryStale != "":
+		right = red.Render("Sentry: " + m.status.SentryStale)
+	case m.status.LinearStale != "":
+		right = red.Render("Linear: " + m.status.LinearStale)
 	case m.status.LinearOut != "":
 		right = red.Render("Linear: " + m.status.LinearOut)
 	default:

@@ -138,16 +138,82 @@ github_lock() {
 }
 
 # How the tracker's refresh ends, for --cached to replay it (see
-# github_cached): failing (exit 1, its cache stale): <state dir>/.stale;
-# else none. Call it once holding the lock (a lock given up on is no
-# refresh); a tracker trapping EXIT itself calls github_tracked there
-# Usage: github_track <state dir>
+# github_cached): failing (exit 1, its cache stale): <state dir>/.stale,
+# why it did, a line (see github_why: deck shows it after its provider's
+# name); else none. Its calls' complaints: in <state dir>/.error, emptied
+# as it starts (see github_gh). Call it once holding the lock (a lock given
+# up on is no refresh); a tracker trapping EXIT itself calls github_tracked
+# there. provider: whose complaints they are (github, sentry, linear)
+# Usage: github_track <state dir> [<provider>]
 github_track() {
-  github_track_dir=$1
+  github_track_dir=$1 github_provider=${2:-github} github_stale_why=
+  : >"$1/.error"
   trap 'github_tracked $?' EXIT
 }
 github_tracked() {
-  if [ "$1" = 1 ]; then touch "$github_track_dir/.stale"; else rm -f "$github_track_dir/.stale"; fi
+  if [ "$1" = 1 ]; then
+    github_why >"$github_track_dir/.stale"
+  else
+    rm -f "$github_track_dir/.stale"
+  fi
+}
+
+# Why the refresh failed, said: github_stale's, else what its calls
+# complained of (in .error) told as what it means, what to do (but to
+# wait: "retrying", the poll trying again on its own), else its first
+# line, its file to see
+github_why() {
+  local file="$github_track_dir/.error" text shown reset
+  shown=${file/#$HOME/\~}
+  if [ -n "$github_stale_why" ]; then
+    echo "$github_stale_why"
+    return
+  fi
+  text=$(grep -v '^[[:space:]]*$' "$file" 2>/dev/null | sed 's/^mcp-portal: //; s/^Error: //')
+  case $text in
+    *"timed out"*) echo "timed out · retrying" ;;
+    *"Dynamic worker concurrency limit"*) echo "portal busy (too many calls at once) · retrying" ;;
+    *"rate limit"* | *"returned error: 429"*)
+      if [ "$github_provider" = github ] &&
+        reset=$(timeout 10 gh api rate_limit --jq '[.resources.core, .resources.graphql] | map(select(.remaining == 0).reset) | max // empty' 2>/dev/null) &&
+        [ -n "$reset" ]; then
+        echo "rate limited until $(date -d "@$reset" +%H:%M)"
+      else
+        echo "rate limited · retrying"
+      fi
+      ;;
+    *"gh auth login"* | *"HTTP 401"* | *"Bad credentials"*) echo "signed out · run gh auth login" ;;
+    *"returned error: 401"* | *"returned error: 403"*) echo "token rejected · renew sentry.token in $deck_settings_shown" ;;
+    *"missing token in"*) grep -o 'missing token in .*' <<<"$text" | head -1 ;;
+    *"error connecting to"* | *"dial tcp"* | *"no such host"* | *"Could not resolve host"* | *"Failed to connect"* | \
+      *"name resolution"* | *"Network is unreachable"* | *"could not reach the portal"*) echo "offline · retrying" ;;
+    "") echo "failed without saying why" ;;
+    *) echo "$(head -1 <<<"$text" | cut -c1-120) · see $shown" ;;
+  esac
+}
+
+# The refresh failing, why (github_why says it, over what .error tells)
+# Usage: github_stale <why>
+github_stale() { github_stale_why=$1; }
+
+# A refresh's answer not as expected (a jq failing on it): said, its file
+# to see (jq's complaint in it)
+# Usage: github_unexpected
+github_unexpected() {
+  github_stale "unexpected answer to $(basename "$0") · see ${github_track_dir/#$HOME/\~}/.error"
+}
+
+# gh, given <seconds> at most, for a call a refresh fails without: its
+# complaint kept (see github_track; none tracked: dropped), a timeout said
+# Usage: github_gh <seconds> <gh args>…
+github_gh() {
+  local limit=$1 errors=/dev/null status
+  shift
+  [ -z "$github_track_dir" ] || errors="$github_track_dir/.error"
+  timeout "$limit" gh "$@" 2>>"$errors"
+  status=$?
+  [ "$status" != 124 ] || echo "gh: timed out" >>"$errors"
+  return "$status"
 }
 
 # --cached: the cache, ending as the last refresh did: 2, not configured or
@@ -376,7 +442,7 @@ github_search_prs() {
   local first found answer i batch
   local -a ids answers=()
   # shellcheck disable=SC2016 # GraphQL variables
-  first=$(timeout 60 gh api graphql -f q="$1" -f query='query($q: String!) {
+  first=$(github_gh 60 api graphql -f q="$1" -f query='query($q: String!) {
     viewer { login }
     search(type: ISSUE_ADVANCED, first: '"$github_search_batch"', query: $q) {
       issueCount
@@ -385,13 +451,13 @@ github_search_prs() {
   }' 2>/dev/null) || return 1
   if [ "$(jq '.data.search.issueCount' <<<"$first")" -gt "$github_search_batch" ]; then
     # shellcheck disable=SC2016 # GraphQL variables
-    found=$(timeout 60 gh api graphql -f q="$1" -f query='query($q: String!) {
+    found=$(github_gh 60 api graphql -f q="$1" -f query='query($q: String!) {
       search(type: ISSUE_ADVANCED, first: 100, query: $q) { nodes { ... on PullRequest { id } } }
     }' 2>/dev/null) || return 1
     mapfile -t ids < <(jq -r --argjson skip "$github_search_batch" '.data.search.nodes[$skip:][].id // empty' <<<"$found")
     for ((i = 0; i < ${#ids[@]}; i += github_search_batch)); do
       batch=$(printf '"%s", ' "${ids[@]:i:github_search_batch}")
-      answer=$(timeout 60 gh api graphql -f query="query { nodes(ids: [${batch%, }]) { ... on PullRequest { id $2 } } }" 2>/dev/null) || return 1
+      answer=$(github_gh 60 api graphql -f query="query { nodes(ids: [${batch%, }]) { ... on PullRequest { id $2 } } }" 2>/dev/null) || return 1
       answers+=("$answer")
     done
   fi

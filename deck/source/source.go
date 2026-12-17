@@ -249,4 +249,17 @@ func Cached(script string) ([]byte, int) {
 	return Run(script, "--cached")
 }
 
+// StaleWhy: why script's last refresh failed, as it told in its .stale
+// (see the scripts' github_why), its first line ("": none told)
+func StaleWhy(script string) string {
+	for _, t := range Trackers {
+		if t.Script == script {
+			data, _ := os.ReadFile(filepath.Join(StateHome(), t.Dir, ".stale"))
+			why, _, _ := strings.Cut(strings.TrimSpace(string(data)), "\n")
+			return why
+		}
+	}
+	return ""
+}
+
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }

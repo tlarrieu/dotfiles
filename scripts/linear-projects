@@ -152,7 +152,7 @@ if [ "$1" = --ticket ]; then
 fi
 
 github_lock "$state_dir" "$cache"
-github_track "$state_dir"
+github_track "$state_dir" linear
 started=$(date +%s)
 
 # The portal cuts long answers short (some 24k characters): the spaces
@@ -281,7 +281,7 @@ fresh=$(jq -r --argjson cycles "$cycles" "$github_tsv_jq$ticket_jq"'
   (.teams[] | ["team", "-", .id, (.name | or_dash), "-", "-", "-", "-", "-", "-", (.key | or_dash), "-", "team:\(.id)",
                "-", "-", "-", "-", "-"] | tsv),
   (.tickets | sort_by(.[0]) | reverse | .[] | ticket)
-' <<<"$answer" 2>/dev/null) || { cat "$cache"; exit 1; }
+' <<<"$answer" 2>>"$state_dir/.error") || { github_unexpected; cat "$cache"; exit 1; }
 
 # Written: those --ticket patched since we started kept (read before,
 # maybe), the older ones forgotten

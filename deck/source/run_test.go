@@ -27,3 +27,26 @@ func TestRun(t *testing.T) {
 		}
 	}
 }
+
+// Why a tracker's last refresh failed: its .stale's first line; none
+// told (an empty one, none at all, not a tracker): ""
+func TestStaleWhy(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	dir := filepath.Join(state, "linear", "projects")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if why := StaleWhy("linear-projects"); why != "" {
+		t.Errorf("none: %q", why)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".stale"), []byte("timed out · retrying\nmore\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if why := StaleWhy("linear-projects"); why != "timed out · retrying" {
+		t.Errorf("told: %q", why)
+	}
+	if why := StaleWhy("agent-list"); why != "" {
+		t.Errorf("not a tracker: %q", why)
+	}
+}

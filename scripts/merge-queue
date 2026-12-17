@@ -445,10 +445,10 @@ if [ -n "$partial" ]; then
   # times, before its row lands
   for attempt in 1 2 3 4; do
     [ "$attempt" -gt 1 ] && sleep 2
-    answer=$(timeout 60 gh api graphql -f query="query { viewer { login } $aliases }" 2>/dev/null) || { cat "$cache"; exit 1; }
+    answer=$(github_gh 60 api graphql -f query="query { viewer { login } $aliases }") || { cat "$cache"; exit 1; }
     rows=$(jq -c '{data: {viewer: .data.viewer,
                           search: {nodes: [.data | to_entries[] | select(.key != "viewer") | .value.pullRequest // empty]}}}' \
-      <<<"$answer" | rows) || { cat "$cache"; exit 1; }
+      <<<"$answer" | rows 2>>"$state_dir/.error") || { github_unexpected; cat "$cache"; exit 1; }
     rows=$(sed '/^$/d' <<<"$rows")
     awk -F'\t' '$1 == "other" && $5 == "UNKNOWN"' <<<"$rows" | grep -q . || break
   done
@@ -470,7 +470,7 @@ fi
 
 # Mine: as github_mine tells, an agent's assigned to me too
 answer=$(github_search_prs "is:pr is:open $github_mine $repos" "$selection") || { cat "$cache"; exit 1; }
-fresh=$(rows <<<"$answer") || { cat "$cache"; exit 1; }
+fresh=$(rows <<<"$answer" 2>>"$state_dir/.error") || { github_unexpected; cat "$cache"; exit 1; }
 fresh=$header$'\n'$(sed '/^$/d' <<<"$fresh")
 
 each_record pull_request <<<"$fresh"
