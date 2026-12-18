@@ -638,7 +638,8 @@ func paneHead(glyph, id, title, by, note string, width int) []string {
 
 // paneHeadBadge: paneHead, badges (styled) in cells of their own at its
 // title's end, side by side, their edges down the title's lines (see
-// cardCell)
+// cardCell); its title wrapped beside them, a line of their own under it
+// instead, past a rule (its title the whole width)
 func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int) []string {
 	if title == "" {
 		return nil
@@ -656,15 +657,24 @@ func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int
 	if glyph != "" {
 		cell = "  " + cardLine.Render("│") + " " // (the glyph's cell, its rule; the glyph in it on the first line)
 	}
-	room := width - 4 - w(cell)
+	full := width - 4 - w(cell)
+	room := full
 	var badge, blank string // (on its first line; on the others, blank, their edges kept)
 	for _, b := range badges {
 		badge, blank = badge+cardCell+b, blank+cardCell+strings.Repeat(" ", w(b))
 		room -= w(b) + 3 // (its cell's edge, a space each side)
 	}
-	lines := strings.Split(ansi.Wrap(text, max(room, 1), ""), "\n")
-	for i := range lines {
-		lines[i] = strings.TrimRight(lines[i], " ")
+	wrapped := func(room int) []string {
+		lines := strings.Split(ansi.Wrap(text, max(room, 1), ""), "\n")
+		for i := range lines {
+			lines[i] = strings.TrimRight(lines[i], " ")
+		}
+		return lines
+	}
+	lines := wrapped(room)
+	below := ""                        // (its badges' line, under its title)
+	if badge != "" && len(lines) > 1 { // (wrapped beside them: under it, the title the whole width)
+		lines, below, badge, blank = wrapped(full), badge, "", ""
 	}
 	// The tail's part on each line (wrapped, it may span a few: from the
 	// last one up)
@@ -704,6 +714,11 @@ func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int
 			lines[i] += blank
 		}
 	}
+	sizes := -1 // (the rule over its badges' line, in the box)
+	if below != "" {
+		sizes = len(lines) + 1
+		lines = append(lines, cardRule, cell+below)
+	}
 	// My note (see notes.go): a part of its own under it, a rule across
 	// between them, as markdown, its glyph (dimmed) in the glyph's cell
 	rule := -1 // (the rule's line, in the box: under its top border)
@@ -731,8 +746,10 @@ func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int
 	box := cardBox(lines, width)
 	if glyph != "" {
 		box[0] = joint(box[0], headSplit, "┬")
-		if rule >= 0 {
-			box[rule] = joint(box[rule], headSplit, "┼")
+		for _, r := range []int{sizes, rule} {
+			if r >= 0 {
+				box[r] = joint(box[r], headSplit, "┼")
+			}
 		}
 	}
 	return box[:len(box)-1]

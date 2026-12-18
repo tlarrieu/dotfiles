@@ -611,3 +611,29 @@ func TestDiffSizeShown(t *testing.T) {
 		t.Errorf("local work: %q", got)
 	}
 }
+
+// Its sizes beside its title, when it fits a line so; else a line of their
+// own under it, past a rule (the glyph's rule crossing it), its title the
+// whole width; my note under them
+func TestDiffSizeBelow(t *testing.T) {
+	sizes := []string{"+170 −44", gSpecMode + " +419 −0", gNoiseHidden + " +0 −2"}
+	head := func(title, note string) []string {
+		return strings.Split(ansi.Strip(strings.Join(paneHeadBadge(gAudit, "#1", title, "me", note, sizes, 60), "\n")), "\n")
+	}
+	if got := head("Short", ""); len(got) != 2 || !strings.HasSuffix(got[1], "│ +170 −44 │ "+gSpecMode+" +419 −0 │ "+gNoiseHidden+" +0 −2 │") {
+		t.Errorf("short: not beside its title:\n%s", strings.Join(got, "\n"))
+	}
+	got := head("Sync Teledec tax return statuses on All Declarations", "check it")
+	want := []string{"╭───┬────", "│ " + gAudit + " │ #1 Sync Teledec tax return statuses on All", "│   │ Declarations (me)", "├───┼────", "│   │      ", "├───┼────", "│ " + gAnnotation + " │ check it"}
+	if len(got) != len(want) {
+		t.Fatalf("long: %d lines, want %d:\n%s", len(got), len(want), strings.Join(got, "\n"))
+	}
+	for i, l := range got {
+		if !strings.HasPrefix(l, want[i]) {
+			t.Errorf("long, line %d: %q, want %q…", i, l, want[i])
+		}
+	}
+	if !strings.HasSuffix(got[4], "│ +170 −44 │ "+gSpecMode+" +419 −0 │ "+gNoiseHidden+" +0 −2 │") || strings.Count(got[3], "┬") != 3 || strings.Count(got[5], "┴") != 3 {
+		t.Errorf("long: its sizes not in their cells, joined:\n%s", strings.Join(got, "\n"))
+	}
+}
