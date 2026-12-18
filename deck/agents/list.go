@@ -272,6 +272,13 @@ func ClaudeHook(args []string, in io.Reader, errs io.Writer) int {
 	if p.SessionID == "" {
 		return 0
 	}
+	// A spawn's phases (see spawnMark): its harness up, its first prompt,
+	// its first tool used
+	for _, phase := range [][2]string{{"SessionStart", "claude-up"}, {"UserPromptSubmit", "prompt"}, {"PostToolUse", "first-tool"}} {
+		if p.HookEventName == phase[0] && p.AgentID == "" && !spawnMarked(phase[1]) {
+			spawnMark(phase[1])
+		}
+	}
 	// The message: what an attention is for, else a turn's last words
 	// (their first line, cut by character)
 	message := ""

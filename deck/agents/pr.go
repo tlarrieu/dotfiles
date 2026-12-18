@@ -276,6 +276,8 @@ func PR(args []string, errs io.Writer) int {
 		at = top
 	}
 	pr := repo + "#" + number
+	spawnID()
+	spawnMark("agent-pr")
 	what := "to " + task
 	if own {
 		what = "on"
@@ -335,6 +337,7 @@ func PR(args []string, errs io.Writer) int {
 		out, _ := exec.CommandContext(ctx, "gh", "pr", "view", number, "-R", repo,
 			"--json", "headRefName,baseRefName,headRefOid", "--jq", "[.headRefName, .baseRefName, .headRefOid] | @tsv").Output()
 		cancel()
+		spawnMark("gh-pr-view")
 		line, _, _ := strings.Cut(string(out), "\n")
 		if fields := strings.Split(line, "\t"); len(fields) == 3 {
 			branch, base, headOid = fields[0], fields[1], fields[2]
@@ -429,6 +432,7 @@ func PR(args []string, errs io.Writer) int {
 			if why := fetchPull(clone, pr, number, pullRef); why != "" {
 				return fail("could not fetch " + pr + " (" + why + ")")
 			}
+			spawnMark("fetched")
 		}
 		head, _ = git(clone, "rev-parse", pullRef)
 	}

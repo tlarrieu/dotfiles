@@ -86,6 +86,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -z \"$DECK_SETUP\" ] || ~/bin/deck agent setup-wait",
+            "timeout": 1800
+          }
+        ]
       }
     ],
     "PermissionRequest": [

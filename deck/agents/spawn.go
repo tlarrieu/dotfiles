@@ -93,19 +93,25 @@ func currentProject() string {
 // Spawn: agent-spawn, an agent for the current project (~/.project), in a
 // kitty window of the agents', with a neovim tab next to it; in a git
 // repository, in a worktree of its own (see Worktree), set up by
-// ~/.config/deck/agent-setup/<repository>; with AGENT_IN_PLACE, right in
+// ~/.config/deck/agent-setup/<repository> beside it (see Setup); with AGENT_IN_PLACE, right in
 // AGENT_DIR's checkout. Its prompt (none: an interactive session). How it
 // goes told in a notification
 //
 // Its usage: deck help agent-spawn (help/text/agent-spawn.txt)
 func Spawn(prompt string, errs io.Writer) int {
+	spawnID()
+	spawnMark("spawn")
 	pr := os.Getenv("AGENT_PR")
 	var files []string
+	pending := "" // (its worktree's setup to come, see Setup)
 	launched := false
 	defer func() {
 		if !launched {
 			for _, f := range files {
 				_ = os.Remove(f)
+			}
+			if pending != "" {
+				_ = os.Remove(pending)
 			}
 		}
 	}()
@@ -214,6 +220,7 @@ share their test databases and Redis.
 			return fail("could not create its worktree: " + err.Error())
 		}
 		directory = wt
+		spawnMark("worktree")
 		gitDir, _ := git(directory, "rev-parse", "--absolute-git-dir")
 		if pr != "" {
 			_ = os.WriteFile(gitDir+"/agent-pr", []byte(pr+"\n"), 0o644)
@@ -232,10 +239,14 @@ share their test databases and Redis.
 		if !executable(hook) {
 			hook = filepath.Join(hooks, filepath.Base(primary))
 		}
-		// Holding a lock the while (see settingUp): no agent runs in the
-		// worktree yet
-		if executable(hook) {
-			setup = "flock " + gitDir + "/agent-setup.lock " + hook + " " + primary + `; or echo "Worktree setup failed, carrying on"; `
+		// Beside its agent, in the background (see Setup): its shell
+		// commands wait for it, pending till then
+		if line := source.Command("agent-setup", gitDir, hook, primary); executable(hook) && line != nil {
+			pending = gitDir + "/agent-setup.pending"
+			if err := os.WriteFile(pending, nil, 0o644); err != nil {
+				return fail("could not mark its setup pending: " + err.Error())
+			}
+			setup = `set -x DECK_SETUP "` + gitDir + `"; ` + strings.Join(line, " ") + " &; "
 		}
 		head := `It sits on a detached HEAD, at the user's current commit (` + base + `): before
 your first commit, create a branch named after your work (git switch -c
@@ -267,6 +278,7 @@ test databases and Redis: keep it as is.
 	if RowSafe(pr) { // (the row it's on, for its own commands: deck note, see deck help note)
 		agent = `set -x DECK_ROW "` + pr + `"; ` + agent
 	}
+	agent = `set -x DECK_SPAWN "` + spawnID() + `"; ` + agent // (its phases timed, see spawnMark)
 	agent += "; set -l code $status"
 	agent += "; if test $code -ne 0 -a $code -ne 143"
 	agent += "; notify-send --app-name=agents.spawn.failed "
@@ -291,6 +303,7 @@ test databases and Redis: keep it as is.
 	// The user's main terminal, when open: a tab of its own there, the
 	// focus left where it is. Its OS window by class, in whichever kitty
 	// holds it
+	spawnMark("kitty")
 	if main {
 		for _, socket := range kittySockets() {
 			tab := devTab(socket)

@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// Main: deck agent <state|list|displayed|sweep|worktree|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|fake> [<argument>…]: the agent
+// Main: deck agent <state|list|displayed|sweep|worktree|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]: the agent
 // scripts of that name (agent-state, agent-list, agent-displayed), their
 // wrappers on it
 func Main(args []string, out, errs io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errs, "usage: deck agent <state|list|displayed|sweep|worktree|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|fake> [<argument>…]")
+		fmt.Fprintln(errs, "usage: deck agent <state|list|displayed|sweep|worktree|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]")
 		return 2
 	}
 	arg := func(i int) string {
@@ -80,6 +80,12 @@ func Main(args []string, out, errs io.Writer) int {
 		return CloseWindow()
 	case "claude-hook":
 		return ClaudeHook(args[1:], os.Stdin, errs)
+	case "setup":
+		return Setup(args[1:])
+	case "setup-wait":
+		return SetupWait()
+	case "spawn-times":
+		return SpawnTimes(args[1:], out)
 	case "fake":
 		return FakeAgent(args[1:], os.Stdin, out, errs)
 	}

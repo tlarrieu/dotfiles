@@ -90,10 +90,13 @@ func fresh(slot string) bool {
 	return err == nil && time.Since(info.ModTime()) < time.Minute
 }
 
-// settingUp: whether worktree dir is being set up for its agent, not
-// started yet (agent-spawn holds this lock the while)
+// settingUp: whether worktree dir is being set up for its agent, or about
+// to (see Setup: it holds this lock the while)
 func settingUp(dir string) bool {
 	gitDir, _ := git(dir, "rev-parse", "--absolute-git-dir")
+	if info, err := os.Stat(gitDir + "/agent-setup.pending"); err == nil && time.Since(info.ModTime()) < setupPendingFor {
+		return true
+	}
 	lock := gitDir + "/agent-setup.lock"
 	if _, err := os.Stat(lock); err != nil {
 		return false

@@ -1,0 +1,10 @@
+Tells how long the latest spawns took, phase by phase: agent-pr's (started,
+gh pr view, fetched), agent-spawn's (spawn, worktree, kitty), the setup's
+(setup, setup-done, setup-waited: a shell command held for it), then the
+harness's (claude-up, prompt: the first sent, first-tool: the first tool
+used). Each spawn has an id (DECK_SPAWN), its phases a line each in
+$XDG_STATE_HOME/deck/spawn-times ("<unix ms> <id> <phase>", the last 2000
+kept); its agent's shell exports it, its harness's hooks read it.
+Usage: deck agent spawn-times [<n>]  (n: the last n spawns, 5 by default)
+Output: each spawn's start and id, then each phase: since the start, since
+the phase before

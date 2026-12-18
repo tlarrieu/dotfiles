@@ -1,0 +1,6 @@
+Waits while an agent's worktree is being set up (see agent-setup): its
+agent's shell commands run once that's done. A PreToolUse hook, on Bash
+(see config/claude/settings.json), its worktree's git dir in $DECK_SETUP
+(none: returns at once): it waits for agent-setup.pending to go (30
+seconds at most, its setup never started), then for the setup lock.
+Usage: deck agent setup-wait
