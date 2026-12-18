@@ -723,8 +723,8 @@ func (m *model) viewBottom() string {
 		right = red.Render("Sentry: " + m.status.SentryStale)
 	case m.status.LinearStale != "":
 		right = red.Render("Linear: " + m.status.LinearStale)
-	case m.status.LinearOut != "":
-		right = red.Render("Linear: " + m.status.LinearOut)
+	case m.status.LinearOut != "": // (its way out: L, see signin.go)
+		right = red.Render("Linear: "+signedOutWhy(m.status.LinearOut)) + dim.Render(" · ") + "L" + dim.Render(" MCP login")
 	default:
 		right = dim.Render("updated " + updatedAgo(m.now.Sub(m.loadedAt)) + " ago")
 	}
@@ -853,7 +853,7 @@ var keyGroups = []struct {
 	keys   [][2]string
 	breaks bool
 }{
-	{"General", [][2]string{{"I", "new agent"}, {"R", "refresh"}, {"?", "toggle help"}, {"esc", "clear the filter"}, {"q/à", "quit"}}, false},
+	{"General", [][2]string{{"I", "new agent"}, {"R", "refresh"}, {"L", "MCP login"}, {"?", "toggle help"}, {"esc", "clear the filter"}, {"q/à", "quit"}}, false},
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
 		{"þ/ß", "next, previous needing you"}, {"Þ/ẞ", "next, previous section"},
 		{"é", "filter the rows"}}, false},

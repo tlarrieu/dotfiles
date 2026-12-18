@@ -192,11 +192,11 @@ func TestFailures(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 	signedIn(t, url, "revoked", time.Now().Add(time.Hour))
-	if _, err := Call(ctx, "tool", nil); err == nil || err.Error() != "mcp-portal: signed out: run mcp-portal login" || !errors.Is(err, ErrUnconfigured) {
+	if _, err := Call(ctx, "tool", nil); err == nil || err.Error() != "mcp-portal: signed out: run deck mcp-portal login" || !errors.Is(err, ErrUnconfigured) {
 		t.Errorf("%v", err)
 	}
 	signedIn(t, "https://elsewhere/mcp", "a1", time.Now().Add(time.Hour))
-	if _, err := Call(ctx, "tool", nil); err == nil || err.Error() != "mcp-portal: not signed in: run mcp-portal login" {
+	if _, err := Call(ctx, "tool", nil); err == nil || err.Error() != "mcp-portal: not signed in: run deck mcp-portal login" {
 		t.Errorf("%v", err)
 	}
 	_ = os.WriteFile(os.Getenv("XDG_CONFIG_HOME")+"/deck/settings.json", []byte(`{"linear": {"mcp": "http://plain"}}`), 0o600)

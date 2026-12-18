@@ -85,6 +85,7 @@ func demoModel(t *testing.T) (*model, *stubs) {
 		s.reran = append(s.reran, strings.Join(trackers, " "))
 		return func() tea.Msg { return refreshedMsg{} }
 	}
+	m.login = func() error { return errors.New("no browser in tests") }
 	m.Update(tea.WindowSizeMsg{Width: 170, Height: 36})
 	return m, s
 }

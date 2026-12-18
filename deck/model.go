@@ -138,6 +138,8 @@ type model struct {
 	refreshing bool
 	// The settings edited while refreshing: refreshed again once over
 	refreshAgain bool
+	// signing in to Linear (L, see signin.go): its browser's answer awaited
+	signingIn bool
 	// skillsIn: the skills an agent can call, by the folder it starts in,
 	// as told last (a prompt opened there again: listed at once, asked
 	// again behind)
@@ -201,6 +203,7 @@ type model struct {
 	act     func(env []string, name string, args ...string) (exited <-chan struct{}, err error)
 	sh      func(fn string, args ...string) (string, error)
 	refresh func(trackers ...string) tea.Cmd
+	login   func() error                                     // Linear's portal signed in to, in the browser (see signin.go)
 	where   func(session string) (path, harness string)      // nil: no transcript read
 	focus   func(url string) bool                            // see focusPage
 	clip    func(text string) error                          // the clipboard given it (see copyText)
@@ -264,7 +267,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		requests: map[string]*agentRequest{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
 		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
-		act: spawn, sh: helper, refresh: refreshTrackers, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess, reviewable: gitReviewable,
+		act: spawn, sh: helper, refresh: refreshTrackers, login: portalLogin, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess, reviewable: gitReviewable,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
 	m.setRows(rows, status, false)
@@ -1141,6 +1144,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, m.refreshAll()
+	case signedInMsg:
+		return m, m.signedIn(msg.err)
 	case refreshedMsg:
 		m.refreshing = false
 		if m.refreshAgain {
@@ -1502,6 +1507,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.filter.Focus()
 	case "R":
 		return m.refreshAll()
+	case "L": // Linear signed in again (see signin.go)
+		return m.signIn()
 	case "r": // (see review.go)
 		return m.prReview(m.selected())
 	default:

@@ -20,7 +20,7 @@ import (
 // The mcp-portal command (deck mcp-portal):
 // signing in, the tools served, a tool called
 
-const usage = "usage: mcp-portal login | tools | call <tool> [<arguments JSON>]"
+const usage = "usage: deck mcp-portal login | tools | call <tool> [<arguments JSON>]"
 
 // Main: mcp-portal's arguments run, what it prints on out, its complaints
 // on errs; its exit status: 2 not configured or signed out (says why), 1
@@ -32,7 +32,7 @@ func Main(args []string, out, errs io.Writer) int {
 	var err error
 	switch {
 	case len(args) == 1 && args[0] == "login":
-		err = login(ctx, errs)
+		err = Login(ctx, errs)
 	case len(args) == 1 && args[0] == "tools":
 		var tools []byte
 		if tools, err = Tools(ctx); err == nil {
@@ -187,10 +187,11 @@ func token(n int) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// login: signed in, in the browser (the client registered with the portal
+// Login: signed in, in the browser (the client registered with the portal
 // first, once: OAuth dynamic registration, a public client with PKCE), the
-// tokens kept
-func login(ctx context.Context, errs io.Writer) error {
+// tokens kept; errs told the page and the outcome. deck's L too (see
+// signin.go)
+func Login(ctx context.Context, errs io.Writer) error {
 	u, err := portal()
 	if err != nil {
 		return err

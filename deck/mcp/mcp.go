@@ -149,13 +149,13 @@ func access(ctx context.Context, mcp string) (string, error) {
 	file := filepath.Join(state(), "auth.json")
 	auth := load(file)
 	if str(auth["portal"]) != mcp || str(auth["access_token"]) == "" {
-		return "", unconfigured("not signed in: run mcp-portal login")
+		return "", unconfigured("not signed in: run deck mcp-portal login")
 	}
 	if at, _ := auth["expires_at"].(float64); float64(time.Now().UnixNano())/1e9 < at {
 		return str(auth["access_token"]), nil
 	}
 	if str(auth["refresh_token"]) == "" {
-		return "", unconfigured("signed out (no refresh token): run mcp-portal login")
+		return "", unconfigured("signed out (no refresh token): run deck mcp-portal login")
 	}
 	meta, err := metadataOf(ctx, mcp)
 	if err != nil {
@@ -167,7 +167,7 @@ func access(ctx context.Context, mcp string) (string, error) {
 		return "", err
 	}
 	if status != 200 {
-		return "", unconfigured(fmt.Sprintf("signed out (%d): run mcp-portal login", status))
+		return "", unconfigured(fmt.Sprintf("signed out (%d): run deck mcp-portal login", status))
 	}
 	if err := keepTokens(auth, body, file); err != nil {
 		return "", err
@@ -245,7 +245,7 @@ func (s *session) send(ctx context.Context, method string, params any, notify bo
 	case err != nil:
 		return nil, err
 	case status == 401:
-		return nil, unconfigured("signed out: run mcp-portal login")
+		return nil, unconfigured("signed out: run deck mcp-portal login")
 	case status == 404 && s.id != "":
 		return nil, expired
 	case status >= 400:

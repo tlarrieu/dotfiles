@@ -328,6 +328,7 @@ func newDemo(filter string) *model {
 	m.act = func([]string, string, ...string) (<-chan struct{}, error) { return ran, nil }
 	m.sh = func(string, ...string) (string, error) { return "", nil }
 	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { return refreshedMsg{} } }
+	m.login = func() error { return nil } // (signed in at once: no browser)
 	m.focus = func(string) bool { return false }
 	m.clip = func(string) error { return nil }
 	m.reviewable = func(string, bool) string { return "" }
