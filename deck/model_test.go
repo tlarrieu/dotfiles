@@ -1479,7 +1479,7 @@ func TestRequestReviews(t *testing.T) {
 	want := []string{"#4127: reviewers", "❯ type to filter",
 		"Teams", gUnchecked + " Invoicing", gUnchecked + " Billing - Back-End only",
 		"People", gChecked + " Bob", gChecked + " out", "Bots", gUnchecked + " robo",
-		"type to find 3 others", "tab: toggle  ↓/↑: move  esc: cancel"}
+		"type to find 3 others"}
 	if strings.Join(shown, "\n") != strings.Join(want, "\n") {
 		t.Errorf("not as listed:\n%s", frame)
 	}
@@ -1570,15 +1570,11 @@ func TestLabelTicket(t *testing.T) {
 	// again); a label checked then unchecked, the same
 	n := len(s.called)
 	press(m, "l", "enter")
-	if len(s.called) != n || m.picker == nil || strings.Contains(ansi.Strip(m.View()), "enter: apply") {
+	if len(s.called) != n || m.picker == nil {
 		t.Errorf("enter with nothing changed: saved, read again %q, or closed", s.called)
 	}
 	typed(m, "backend") // (the one shown: unchecked, it'd move from under the cursor)
-	press(m, "tab")
-	if !strings.Contains(ansi.Strip(m.View()), "enter: apply") {
-		t.Error("enter not offered, a label toggled")
-	}
-	press(m, "tab", "enter")
+	press(m, "tab", "tab", "enter")
 	if len(s.called) != n || m.picker == nil {
 		t.Errorf("enter, toggled back: saved %q, or closed", s.called)
 	}

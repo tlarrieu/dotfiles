@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -109,7 +110,10 @@ func (m *model) View() string {
 	case m.ask != nil && !m.ask.pane: // (inline: in the Agent tab, see paneBody)
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewAsk(m.width, m.listHeight()))
 	case m.picker != nil:
-		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewPicker(m.width))
+		box := m.viewPicker(m.width)
+		gap := max(m.listHeight()-lipgloss.Height(box), 0) // (its top as Place puts it, for the mouse)
+		m.picker.top = lipgloss.Height(m.viewTop()) + 1 + gap - int(math.Round(float64(gap)/2))
+		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, box)
 	case detailW == 0:
 		body = m.viewList(listW)
 	case listW == 0:

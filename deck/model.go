@@ -1270,6 +1270,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.peekShown() != nil && m.confirm == nil {
 			return m, m.peekMouse(msg)
 		}
+		if m.picker != nil && !m.help && m.confirm == nil && (m.ask == nil || m.ask.pane) { // (as View shows it)
+			return m, m.pickerMouse(msg)
+		}
 		if open := m.clickPic(msg); open != nil {
 			return m, open
 		}

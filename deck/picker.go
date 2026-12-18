@@ -38,6 +38,12 @@ type picker struct {
 	natural, body int
 	onDone        func(chosen []pickItem) tea.Cmd
 	keyed         bool // a digit picks its item at once (1: the first), as its glyph tells
+	// Where it was drawn last, for the mouse (see pickerMouse): its box's
+	// top line on screen, the item each of its lines shows (in shown(),
+	// -1: none)
+	top  int
+	hits []int
+	from int // its first item in sight (in shown()): moved only to keep the cursor in sight
 }
 
 type pickItem struct {
@@ -77,11 +83,11 @@ const pickerMax = 100
 const pickerRows = 10
 
 // size: the picker's natural width, its widest line of all it may show,
-// whatever's typed (its title, its items, its notes, its keys), and its
+// whatever's typed (its title, its items, its notes), and its
 // body's height, the most lines its items take (headers, the lines under
 // them told): fixed, it stays as it opened as it filters
 func (p *picker) size() {
-	n := max(w(p.title), w("❯ type to filter"), w("  Nothing matches"), w(p.keys(true)))
+	n := max(w(p.title), w("❯ type to filter"), w("  Nothing matches"))
 	var groups []string
 	rare := 0
 	for _, it := range p.items {
@@ -113,18 +119,6 @@ func (p *picker) size() {
 		n = max(n, w("  type to find "+plural(rare, "other")))
 	}
 	p.natural, p.body = n, rows
-}
-
-// keys: the picker's keys (changed: those once something's checked, or
-// unchecked)
-func (p *picker) keys(changed bool) string {
-	switch {
-	case !p.multi:
-		return "enter: pick  ↓/↑: move  esc: cancel"
-	case changed:
-		return "tab: toggle  enter: apply  ↓/↑: move  esc: cancel"
-	}
-	return "tab: toggle  ↓/↑: move  esc: cancel"
 }
 
 // id: what an item stands for, to find it again in a list read since
@@ -286,8 +280,9 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 // viewPicker: its title, the filter, then the items in sight (10, the
 // cursor's among them), under their group's header, each checked or not in
 // a multi picker (its box before it), the cursor's row shaded as the
-// list's (one to pick: nothing before it), then its keys. As wide as its widest (see size), as high as it
-// opened: centered, it stays put as it filters
+// list's (one to pick: nothing before it). As wide as its widest (see
+// size), as high as it opened: centered, it stays put as it filters. Where
+// its items are drawn kept, for the mouse (see pickerMouse)
 func (m *model) viewPicker(width int) string {
 	p := m.picker
 	inner := max(min(p.natural, pickerMax, width-8), 1)
@@ -300,11 +295,20 @@ func (m *model) viewPicker(width int) string {
 	}
 	lines := []string{cut(p.title, inner), "", accent.Render("❯ ") + value, ""}
 	top := len(lines)
+	p.hits = p.hits[:0]
+	hit := func(k int) { // (lines[len(lines)-1]: item k's)
+		for len(p.hits) < len(lines)-1 {
+			p.hits = append(p.hits, -1)
+		}
+		p.hits = append(p.hits, k)
+	}
 	shown := p.shown()
 	if len(shown) == 0 {
 		lines = append(lines, dim.Render("  Nothing matches “"+cut(p.filter.Value(), max(inner-20, 1))+"”"))
 	}
-	from := max(0, p.sel-(pickerRows-1))
+	from := min(max(p.from, p.sel-(pickerRows-1), 0), p.sel) // (a click above: it stays put)
+	from = max(min(from, len(shown)-pickerRows), 0)
+	p.from = from
 	group := "" // (the header last drawn)
 	for k := from; k < min(len(shown), from+pickerRows); k++ {
 		it := p.items[shown[k]]
@@ -340,6 +344,7 @@ func (m *model) viewPicker(width int) string {
 			line = shade(line, inner, cursorRow)
 		}
 		lines = append(lines, line)
+		hit(k)
 	}
 	if more := len(shown) - min(len(shown), from+pickerRows); more > 0 {
 		lines = append(lines, dim.Render(fmt.Sprintf("  %d more below", more)))
@@ -347,9 +352,38 @@ func (m *model) viewPicker(width int) string {
 	if rare := p.rare(); rare > 0 && p.filter.Value() == "" {
 		lines = append(lines, dim.Render("  type to find "+plural(rare, "other")))
 	}
-	for len(lines) < top+p.body { // (its room kept, the keys where they were)
+	for len(lines) < top+p.body { // (its room kept: it stays as it opened)
 		lines = append(lines, "")
 	}
-	lines = append(lines, "", dim.Render(cut(p.keys(p.changed()), inner)))
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 6).Render(strings.Join(lines, "\n"))
+}
+
+// pickerMouse: the mouse on a picker: the wheel moving its cursor (as ↓,
+// ↑: its items in sight follow it), an item clicked picked (a multi
+// picker's: checked, unchecked, as tab), a right click closing it (as
+// esc); the rest of deck: nothing, under it
+func (m *model) pickerMouse(msg tea.MouseMsg) tea.Cmd {
+	p := m.picker
+	if msg.Action != tea.MouseActionPress {
+		return nil
+	}
+	switch msg.Button {
+	case tea.MouseButtonWheelDown:
+		return m.pickerKey(tea.KeyMsg{Type: tea.KeyDown})
+	case tea.MouseButtonWheelUp:
+		return m.pickerKey(tea.KeyMsg{Type: tea.KeyUp})
+	case tea.MouseButtonRight:
+		return m.pickerKey(tea.KeyMsg{Type: tea.KeyEsc})
+	case tea.MouseButtonLeft:
+		line := msg.Y - p.top - 1 // (its padding's line)
+		if line < 0 || line >= len(p.hits) || p.hits[line] < 0 {
+			return nil
+		}
+		p.sel = p.hits[line]
+		if p.multi {
+			return m.pickerKey(tea.KeyMsg{Type: tea.KeyTab})
+		}
+		return m.pickerKey(tea.KeyMsg{Type: tea.KeyEnter})
+	}
+	return nil
 }

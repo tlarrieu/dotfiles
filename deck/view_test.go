@@ -71,7 +71,7 @@ func TestPickerStaysPut(t *testing.T) {
 	if bw >= 76 {
 		t.Errorf("as wide as before: %d", bw)
 	}
-	for _, typed := range []string{"b", "bob", "nobody here"} {
+	for _, typed := range []string{"b", "bob", "nope"} {
 		for range typed {
 			press(m, "backspace")
 		}
@@ -82,8 +82,8 @@ func TestPickerStaysPut(t *testing.T) {
 			t.Errorf("%q: %dx%d, opened %dx%d", typed, lipgloss.Width(got), lipgloss.Height(got), bw, bh)
 		}
 	}
-	if !strings.Contains(ansi.Strip(m.viewPicker(m.width)), "Nothing matches “nobody here”") {
-		t.Error("nothing matching: not told what")
+	if !strings.Contains(ansi.Strip(m.viewPicker(m.width)), "Nothing matches “nope”") {
+		t.Errorf("nothing matching: not told what:\n%s", ansi.Strip(m.viewPicker(m.width)))
 	}
 	// Centered: as many columns left of it as right
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
