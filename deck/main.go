@@ -90,7 +90,6 @@ func main() {
 		m = newModel(rows, st, *filter)
 		m.unspawned = m.readUnspawned()
 		m.listsDir = listsDir()
-		m.holdResize = true // (see heldFrame)
 		m.draftsDir = draftsDir()
 		m.drafts = loadDrafts(m.draftsDir)
 		m.ackedFile = ackedFile()

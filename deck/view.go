@@ -97,16 +97,6 @@ func (m *model) panes() (listW, detailW int) {
 const detailInset = 1
 
 func (m *model) View() string {
-	if m.heldFrame() { // (awesome resizing the window: see title.go)
-		_ = m.draw() // (its code's colors asked for meanwhile, see codeColored: there once it's resized, maybe)
-		return m.frame
-	}
-	m.frame = m.draw()
-	return m.frame
-}
-
-// draw: deck as View draws it
-func (m *model) draw() string {
 	if m.width == 0 {
 		return ""
 	}

@@ -28,32 +28,19 @@ M.create_tag_and_attach_to = function(client, force)
   tag:view_only()
 end
 
--- A floating window's usual size, centered: its height_scale's share of it (scale, given: instead)
-M.resize_and_center = function(client, scale)
+-- A floating window's usual size, centered
+M.resize_and_center = function(client)
   local factor = 0.8
 
   local swidth = client.screen.geometry.width
   local sheight = client.screen.geometry.height
 
   local width = math.min(1920, swidth * factor)
-  local height = math.min(1080, sheight * factor) * (scale or client.height_scale or 1)
+  local height = math.min(1080, sheight * factor)
   local x = (swidth - width) / 2
   local y = (sheight - height) / 2
 
   client:geometry({ x = x, y = y, width = width, height = height })
-end
-
--- Most of the screen's work area (all of it but the panel), a margin left around it: a floating window, large
-M.resize_large_and_center = function(client)
-  local area = client.screen.workarea
-  local factor = 0.90
-  local width, height = area.width * factor, area.height * factor
-  client:geometry({
-    x = area.x + (area.width - width) / 2,
-    y = area.y + (area.height - height) / 2,
-    width = width,
-    height = height
-  })
 end
 
 M.center_mouse_in_client = function(client)
