@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,8 +11,8 @@ import (
 	"deck/board"
 )
 
-// Reactions: each comment's under it, on a line (👍 2  🎉 1), mine in the
-// accent, the others dimmed. In comment mode, + on the selected comment:
+// Reactions: each comment's on its head, after when it was said (· 👍 2
+// 🎉 1), mine in the accent, the others dimmed. In comment mode, + on the selected comment:
 // GitHub's 8 reactions picked (1-8, or filtered), mine checked; picked, mine
 // added, or taken back if it was (told "mine" in the picker). Shown at once, taken back if GitHub
 // refuses (see talkChange). Linear's MCP reacts not: said
@@ -46,13 +47,13 @@ func reactionLine(rs []reaction, width int) string {
 	return cut(strings.Join(parts, "  "), width)
 }
 
-// withReactions: a comment's lines, its reactions' line after them (a
-// blank line between)
-func withReactions(lines []string, rs []reaction, width int) []string {
-	if l := reactionLine(rs, width); l != "" {
-		return append(lines, "", l)
+// headReactions: a comment's head, its reactions after it (none: as it
+// was)
+func headReactions(head string, rs []reaction) string {
+	if l := reactionLine(rs, math.MaxInt); l != "" {
+		return head + dim.Render(" · ") + l
 	}
-	return lines
+	return head
 }
 
 // reactionsOf: what's on id in d (a review thread's comment, a comment, a

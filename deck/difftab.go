@@ -500,7 +500,7 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 	for i, s := range talk {
 		from := len(out)
 		if i == 0 {
-			out = append(out, row(ackedHead(state+dim.Render(" · ")+authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen, t.Mine), t.Acked && !t.Draft, inner)), rule)
+			out = append(out, row(ackedHead(headReactions(state+dim.Render(" · ")+authorName(t.Author, false)+dim.Render(since(t.At, now)), t.Reactions)+newSince(t.At, seen, t.Mine), t.Acked && !t.Draft, inner)), rule)
 		} else {
 			out = append(out, rule, row(s.head), rule)
 			from++

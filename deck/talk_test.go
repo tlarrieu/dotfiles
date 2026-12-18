@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -480,7 +481,7 @@ func TestReactionLine(t *testing.T) {
 	if got := ansi.Strip(reactionLine(rs, 80)); got != "👍 2  👀 1" {
 		t.Errorf("%q", got)
 	}
-	if reactionLine(nil, 80) != "" || len(withReactions([]string{"a"}, nil, 80)) != 1 {
+	if reactionLine(nil, 80) != "" || headReactions("a", nil) != "a" || ansi.Strip(headReactions("a", rs)) != "a · 👍 2  👀 1" {
 		t.Error("none: no line")
 	}
 	added := reacted(rs, "HEART", true)
@@ -503,8 +504,8 @@ func TestTalkReact(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabDiscussion)
 	talkOnKey(t, m, "c1")
-	if !shown(m, "👍 2  👀 1") {
-		t.Fatal("its reactions not shown")
+	if !regexp.MustCompile(`dave commented · .*ago · 👍 2  👀 1`).MatchString(ansi.Strip(m.View())) {
+		t.Fatal("its reactions not on its head, after when it was said")
 	}
 	press(m, "+")
 	if m.picker == nil || len(m.picker.items) != 8 || m.picker.items[0].note == "" || m.picker.items[7].note != "" {

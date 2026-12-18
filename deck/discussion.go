@@ -63,10 +63,10 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		if len(threads) == 0 && body == "" && r.State == "COMMENTED" { // a reply in a thread, as GitHub makes it
 			continue
 		}
-		lines := []string{cut(ackedHead(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Acked, inner)+newSince(r.At, seen, r.Mine), inner)}
+		lines := []string{cut(ackedHead(headReactions(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Reactions), r.Acked, inner)+newSince(r.At, seen, r.Mine), inner)}
 		var stops []stop
 		if body != "" { // (its head ruled off, as a comment's)
-			lines = append(append(lines, cardRule), withReactions(markdown(body, inner, plain()), r.Reactions, inner)...)
+			lines = append(append(lines, cardRule), markdown(body, inner, plain())...)
 			stops = grouped([]stop{saidStop(r.ID, r.Author, r.State, r.Body, r.URL, r.Bot, r.Mine, r.At, 0, len(lines))}, &group)
 		}
 		open := false
@@ -121,9 +121,8 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 			continue
 		}
 		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, math.MaxInt)
-		lines[0] = cut(ackedHead(lines[0], c.Acked, inner)+newSince(c.At, seen, c.Mine), inner)
+		lines[0] = cut(ackedHead(headReactions(lines[0], c.Reactions), c.Acked, inner)+newSince(c.At, seen, c.Mine), inner)
 		lines = slices.Insert(lines, 1, cardRule) // (its head ruled off, as a review thread's, see threadInline)
-		lines = withReactions(lines, c.Reactions, inner)
 		at := saidStop(c.ID, c.Author, "", c.Body, c.URL, c.Bot, c.Mine, c.At, 0, len(lines))
 		cards = append(cards, card{false, c.At, lines, false, grouped([]stop{at}, &group)})
 	}
@@ -255,13 +254,13 @@ func threadTalk(t thread, code []diffLine, width int, now, seen time.Time) (talk
 		}
 		at.lines = strings.Join(commented, "\n")
 	}
-	talk = append(talk, remark{lines: withReactions(markdownIn(cleanBody(t.Body), at, width, plain()), t.Reactions, width)})
+	talk = append(talk, remark{lines: markdownIn(cleanBody(t.Body), at, width, plain())}) // (its head, its reactions: see threadInline)
 	for _, c := range t.Comments {
-		head := dim.Render(gReply+" ") + authorName(c.Author, c.Bot) + dim.Render(since(c.At, now)) + newSince(c.At, seen, c.Mine)
+		head := headReactions(dim.Render(gReply+" ")+authorName(c.Author, c.Bot)+dim.Render(since(c.At, now)), c.Reactions) + newSince(c.At, seen, c.Mine)
 		if c.Draft {
 			head += dim.Render(" · ") + accent.Render(gDraftComment+" draft")
 		}
-		talk = append(talk, remark{head, withReactions(markdownIn(cleanBody(c.Body), at, width, plain()), c.Reactions, width)})
+		talk = append(talk, remark{head, markdownIn(cleanBody(c.Body), at, width, plain())})
 	}
 	if n := t.Replies - len(t.Comments); n > 0 {
 		more = dim.Render(fmt.Sprintf("↳ %d more on GitHub", n))
