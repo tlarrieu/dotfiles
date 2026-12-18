@@ -36,11 +36,15 @@ func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []
 // backgrounds tell what's added and removed, those marked by a bar (▎) as
 // its threads' (marks: each line's color, its thread's, see threadBar)
 func diffLines(lines []diffLine, file string, width int, base lipgloss.Style, bare bool, marks []lipgloss.Style) []string {
-	if len(lines) == 0 {
-		return nil
-	}
+	texts := lineTexts(lines)
+	return diffLinesIn(lines, texts, codeColored(file, strings.Join(texts, "\n")), width, base, bare, marks)
+}
+
+// lineTexts: lines' texts as diffLines shows them: tabs two spaces, no
+// trailing space, their common indent left out
+func lineTexts(lines []diffLine) []string {
 	texts := make([]string, len(lines))
-	indent, numW, marked := -1, 0, false
+	indent := -1
 	for i, l := range lines {
 		texts[i] = strings.TrimRight(strings.ReplaceAll(l.text, "\t", "  "), " \r")
 		if strings.TrimSpace(texts[i]) != "" {
@@ -49,15 +53,27 @@ func diffLines(lines []diffLine, file string, width int, base lipgloss.Style, ba
 				indent = n
 			}
 		}
+	}
+	for i := range texts {
+		texts[i] = texts[i][min(max(indent, 0), len(texts[i])):]
+	}
+	return texts
+}
+
+// diffLinesIn: diffLines, its texts given (see lineTexts), colored
+// (nil: not yet, as is meanwhile): a split hunk's sides, colored as the
+// hunk whole (see splitHunk)
+func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipgloss.Style, bare bool, marks []lipgloss.Style) []string {
+	if len(lines) == 0 {
+		return nil
+	}
+	numW, marked := 0, false
+	for _, l := range lines {
 		if l.num > 0 {
 			numW = max(numW, len(itoa(l.num)))
 		}
 		marked = marked || l.mark
 	}
-	for i := range texts {
-		texts[i] = texts[i][min(max(indent, 0), len(texts[i])):]
-	}
-	colored := codeColored(file, strings.Join(texts, "\n"))
 	room := width // (the background's: past the marks)
 	if marked {
 		room = max(width-2, 1)

@@ -43,11 +43,10 @@ Caps (diffMaxFiles, diffMaxLines): unchanged, counting every file.
   þ/ß the next, previous hunk, atop (under its file's head), an arrow on it; gg, G: the first, the last. Hunks only: no stop on files,
   nor threads.
 
-## Split view
+## Split view (done 2026-12-18: split.go)
 
-- Automatic, wide enough (full screen on a wide terminal; threshold to
-  pick, about 160 columns: each side a usual line's width), unified
-  again below it.
+- Automatic, wide enough (a card's inside 160 columns at least: full
+  screen on a wide terminal), unified again below it.
 - Old code left, new right, aligned row for row (fillers where a side
   has no lines); a thread's card on its own side, the other filled.
 

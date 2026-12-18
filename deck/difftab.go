@@ -53,6 +53,7 @@ type diffFile struct {
 type diffHunk struct {
 	in    string
 	lines []diffLine
+	old   int // its first line's number in the old code (see splitRows)
 }
 
 type diffMsg struct {
@@ -198,7 +199,7 @@ func parseDiff(text string) *rowDiff {
 		case strings.HasPrefix(l, "@@"):
 			oldN, newN = hunkStarts(l)
 			_, in, _ := strings.Cut(strings.TrimPrefix(l, "@@"), "@@")
-			f.hunks = append(f.hunks, diffHunk{in: strings.TrimSpace(in)})
+			f.hunks = append(f.hunks, diffHunk{in: strings.TrimSpace(in), old: oldN})
 			h = &f.hunks[len(f.hunks)-1]
 		case h == nil || l == "" || l[0] == '\\':
 		default:
@@ -477,6 +478,12 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 						}
 					}
 				}
+			}
+			if inner >= splitMinWidth { // (side by side, see split.go)
+				rows, at := splitHunk(lines, marks, after, h.old, f.path, inner, now, seen, &group)
+				stops = append(stops, shifted(at, len(card))...)
+				card = append(card, rows...)
+				continue
 			}
 			for k, row := range diffLines(lines, f.path, inner, plain(), true, marks) {
 				card = append(card, row)

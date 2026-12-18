@@ -169,6 +169,9 @@ type model struct {
 	fileJump            string     // the file the window goes to, as the pane's drawn next (see landFile)
 	fileScroll          int        // where it went last, the file, its tab (see fileAtop)
 	fileWas, fileOn     string
+	frame               string               // drawn last (see View)
+	holdUntil           time.Time            // held till then, awesome resizing the window (see heldFrame)
+	holdResize          bool                 // whether it is held so (not in tests)
 	viewed              map[string]*prViewed // pull requests' files viewed, by key (see viewed.go)
 	hunkJump            int
 	hunkScroll, hunkWas int
@@ -1082,6 +1085,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gen++
 	}
 	switch msg := msg.(type) {
+	case resizeHeldMsg: // (drawn anew, see title.go)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		if pics.on { // (the font's size changed, maybe: the images' sizes with it)

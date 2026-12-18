@@ -71,11 +71,13 @@ end)
 -- [[ deck ]] -------------------------------------------------------------------
 
 -- deck titles its window by what it shows (~/git/dotfiles/deck, title.go): its list alone (deck), small (its
--- height_scale); its details too (deck · details), a floating window's usual height; anything else, neovim reviewing
--- (deck · review, then neovim's own title), large. Brought here meanwhile (see client::custom): its size kept
+-- height_scale); its details too (deck · details), a floating window's usual height; a diff (deck · code: its Code,
+-- Pending tabs), large; anything else, neovim reviewing (deck · review, then neovim's own title), large too. Brought
+-- here meanwhile (see client::custom): its size kept
 local deck_sizes = {
   ['deck'] = 'small',
   ['deck · details'] = 'regular',
+  ['deck · code'] = 'large',
 }
 
 local resize_deck = function(c)
