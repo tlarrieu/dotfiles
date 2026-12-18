@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/settings"
 )
 
 // neovimWrites: m's neovim stubbed: the file it's given, as it was (seen),
@@ -131,4 +132,33 @@ func TestDescribeTicket(t *testing.T) {
 	if d.Issue.Description != "What it's about, written anew." {
 		t.Fatal("not shown at once")
 	}
+}
+
+// ctrl+, (alt+, as kitty sends it in deck): the settings in neovim, created
+// when missing; deck back once it quits
+func TestEditSettings(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m, _ := demoModel(t)
+	var file string
+	m.exec = func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
+		file = c.Args[len(c.Args)-1]
+		if !m.reviewing {
+			t.Error("not told neovim has the terminal")
+		}
+		return func() tea.Msg { return done(nil) }
+	}
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{','}, Alt: true}) // (alt+,)
+	drain(m, cmd)
+	if file != settings.File() || missing(file) {
+		t.Fatalf("not the settings: %q", file)
+	}
+	if m.reviewing {
+		t.Error("neovim over, still told reviewing")
+	}
+}
+
+// missing: whether file is not there
+func missing(file string) bool {
+	_, err := os.Stat(file)
+	return err != nil
 }

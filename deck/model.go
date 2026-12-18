@@ -1183,6 +1183,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.reviewed(msg)
 	case described:
 		return m, m.gotDescribed(msg)
+	case settingsEdited:
+		return m, m.gotSettingsEdited(msg)
 	case spawnEndedMsg:
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
 			delete(m.spawns, msg.key) // none coming: why, told (see eggFor)
@@ -1538,6 +1540,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.refreshAll()
 	case "L": // Linear signed in again (see signin.go)
 		return m.signIn()
+	case "alt+,", "ctrl+,": // (ctrl+,: kitty sends alt+, in deck, see editsettings.go)
+		return m.editSettings()
 	case "r": // (see review.go)
 		return m.prReview(m.selected())
 	case "h": // (see noise.go)
