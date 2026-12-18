@@ -188,6 +188,22 @@ defect), and name a concrete case where the result is actually wrong. Can't:
 leave it out. A name or comment at odds with the design is a naming point,
 not a design flaw.
 
+Check its performance too, against the data it runs on in production, not
+the tests': queries run once per item of a loop or a serializer (N+1),
+queries in loops, whole tables loaded where batches or a pluck would do,
+filters or orders on columns no index covers, lists left unpaginated;
+migrations locking a big table (an index built without CONCURRENTLY, a
+backfill in the same transaction, a column rewritten); slow or external
+calls made synchronously in a request or a transaction, where a background
+job belongs; big collections built in memory where a stream would do, work
+done again in a loop, caches never invalidated or keyed wrong. Judge it by
+the repository's own practices (its AGENTS.md, its existing patterns). A
+performance point names the size or the call pattern that makes it hurt
+("a query per declaration: thousands for a big company") and you checked
+that this path gets it (its callers, the scopes and limits on the way).
+Can't name both: leave it out. A cost only a hypothetical caller would pay
+is no point.
+
 Stay consistent with what the user said on it already (see the task): never
 report as a point something going against an earlier comment of theirs (a
 change they asked for, an approach they agreed to or turned down in a reply).
@@ -260,7 +276,7 @@ status and why. Don't raise again, as a new point, what an earlier one covers
 already.
 
 Then report design and naming issues, the most severe first, numbered (one
-numbering across both sections below). For each:
+numbering across the sections below). For each:
 
 - its gist, in one line, first: what's wrong and what to do instead, so that
   reading those lines alone gives the whole review,
@@ -274,6 +290,10 @@ numbering across both sections below). For each:
 
 Write it tersely, for someone reading fast: no preamble, no closing summary,
 no repeating a point in other words.
+
+Then, in a separate section, performance issues, the most costly first (same
+format, its why naming the data size or call pattern that makes it hurt;
+none: say so in one line).
 
 Then, in a short separate section, bugs you noticed along the way (same
 format). Leave out style nitpicks a linter would catch.
