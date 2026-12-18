@@ -185,8 +185,6 @@ func (c *Client) Comment(ctx context.Context, repo string, number int, body, thr
 	return a.AddComment.CommentEdge.Node.URL, err
 }
 
-// EditComment: a comment of mine (its node id: on a conversation, in a
-// review thread, a review's summary) written anew: github_edit_comment
 // Resolve: the review thread id resolved (resolved false: unresolved)
 func (c *Client) Resolve(ctx context.Context, id string, resolved bool) error {
 	op := "resolveReviewThread"
@@ -230,6 +228,8 @@ func (c *Client) React(ctx context.Context, id, content string, add bool) error 
 		map[string]any{"id": id, "content": content}, &struct{}{})
 }
 
+// EditComment: a comment of mine (its node id: on a conversation, in a
+// review thread, a review's summary) written anew
 func (c *Client) EditComment(ctx context.Context, id, body string) error {
 	var a struct {
 		Node *struct {

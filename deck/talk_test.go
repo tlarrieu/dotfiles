@@ -531,7 +531,7 @@ func TestTalkReact(t *testing.T) {
 // What comment mode calls (stubbed in its tests): deck's own helpers,
 // each of them (see native)
 func TestTalkHelpersNative(t *testing.T) {
-	for _, fn := range []string{"github_comment", "github_edit_comment", "github_resolve", "github_hide", "github_react",
+	for _, fn := range []string{"github_comment", "github_edit_comment", "github_resolve", "github_hide", "github_react", "github_edit_draft",
 		"linear_comment", "linear_edit_comment", "github_edit_pr", "linear_save"} {
 		if native[fn] == nil {
 			t.Errorf("%s: not one of deck's helpers", fn)
@@ -571,5 +571,57 @@ func TestTalkEditDraft(t *testing.T) {
 	press(m, "enter")
 	if !strings.Contains(strings.Join(s.called, "\n"), "github_edit_comment PRRC_9 My draft, edited") {
 		t.Errorf("called: %q", s.called)
+	}
+}
+
+// x on a draft of mine: deleted once confirmed (n: kept), at once on its
+// tab; its thread's first: the thread with it; GitHub failing: back
+func TestTalkDropDraft(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	d := m.details["pr:acme/api#4127"]
+	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Author: "me", Body: "Drop me", Mine: true, Draft: true,
+		Comment: "PRRC_9", Review: "mine", At: m.now})
+	m.gen++
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "enter")
+	m.View()
+	on := func() {
+		for i, st := range m.paneStops {
+			if st.drop == "PRRC_9" {
+				m.talkTo(i)
+				m.View()
+				return
+			}
+		}
+		t.Fatal("my draft: nothing to drop")
+	}
+	on()
+	press(m, "x")
+	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Drop me") {
+		t.Fatalf("x on my draft: no confirmation showing it: %q", m.note)
+	}
+	n := len(s.called)
+	press(m, "n")
+	if m.confirm != nil || len(s.called) != n || len(dropDraft(d.Threads, "")) != len(d.Threads) {
+		t.Fatalf("n: deleted %q", s.called[n:])
+	}
+	s.replies["github_edit_draft"] = "!No longer a draft (my review submitted since): left as it is"
+	on()
+	press(m, "x", "y")
+	if !strings.Contains(m.note, "not done") || !slices.ContainsFunc(m.details["pr:acme/api#4127"].Threads, func(t thread) bool { return t.Comment == "PRRC_9" }) {
+		t.Fatalf("GitHub failing: not back, or not told: %q", m.note)
+	}
+	delete(s.replies, "github_edit_draft")
+	on()
+	press(m, "x", "y")
+	if s.lastOf("github_edit_draft") != "github_edit_draft PRRC_9 " || strings.Contains(ansi.Strip(m.View()), "Drop me") {
+		t.Errorf("y: not deleted %q", s.called[n:])
+	}
+	// A draft reply in another's thread: it alone, the thread left
+	th := thread{ID: "t8", Comment: "PRRC_1", Author: "bob", Body: "Hm", Replies: 1, Comments: []comment{{ID: "PRRC_2", Author: "me", Mine: true, Draft: true}}}
+	if got := dropDraft([]thread{th}, "PRRC_2"); len(got) != 1 || len(got[0].Comments) != 0 || got[0].Replies != 0 || len(th.Comments) != 1 {
+		t.Errorf("a draft reply dropped: %+v (was %+v)", got, th)
 	}
 }

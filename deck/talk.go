@@ -46,6 +46,7 @@ type stop struct {
 	resolve, hide    string
 	resolved, hidden bool
 	react            string // what + reacts to (a comment's id, a review's)
+	drop             string // x's first: a draft of mine, deleted (its id)
 	fold             string // what's unfolded while the cursor's on it (see talkOpen): a resolved thread's id, a hidden comment's
 }
 
@@ -106,6 +107,12 @@ func threadStop(t thread, i, from, to, left, right int) stop {
 	}
 	if i == 0 && !t.Draft || i > 0 && i <= len(t.Comments) && !t.Comments[i-1].Draft { // (a draft's: GitHub's not yet)
 		s.react = s.key
+	}
+	switch {
+	case i == 0 && t.Draft && t.Mine && t.Comment != "":
+		s.drop = t.Comment
+	case i > 0 && i <= len(t.Comments) && t.Comments[i-1].Draft && t.Comments[i-1].Mine && t.Comments[i-1].ID != "":
+		s.drop = t.Comments[i-1].ID
 	}
 	if t.Resolved {
 		s.fold = t.ID
@@ -359,6 +366,8 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 	case r.Ticket != nil:
 		m.say("Linear's MCP can't resolve a ticket's threads")
 		return nil
+	case s.drop != "":
+		return m.confirmDrop(r, s.drop)
 	case s.resolve != "":
 		id, now := s.resolve, !s.resolved
 		toggle := func(to bool) func(*detail) {
@@ -571,4 +580,51 @@ func talkScroll(s stop, n, room, top int, fromEnd bool) int {
 		return n - (start + room)
 	}
 	return start
+}
+
+// confirmDrop: x on a draft of mine (id): deleted once confirmed (y; n,
+// esc: kept), at once on its tab (its thread with it, its first), back
+// if GitHub won't
+func (m *model) confirmDrop(r *board.Row, id string) tea.Cmd {
+	d := m.details[detailKey(r)]
+	if d == nil {
+		return nil
+	}
+	var shown []said
+	for _, t := range d.Threads {
+		if t.Comment == id {
+			shown = append(shown, said{Author: t.Author, Body: t.Body, At: t.At})
+		}
+		for _, c := range t.Comments {
+			if c.ID == id {
+				shown = append(shown, said{Author: c.Author, Body: c.Body, At: c.At})
+			}
+		}
+	}
+	what := talkWhat(r)
+	lines := []string{"It's deleted for good. Only you could see it."}
+	var before []thread
+	m.confirm = &confirm{about: syncKey(r), title: what + ": delete my draft", lines: lines, said: shown, yes: "Delete it",
+		onYes: func() tea.Cmd {
+			return m.talkChange(r, func(d *detail) { before, d.Threads = d.Threads, dropDraft(d.Threads, id) },
+				func(d *detail) { d.Threads = before }, what+": draft deleted", "github_edit_draft", id, "") // (no body: deleted, see EditDraft)
+		}}
+	return nil
+}
+
+// dropDraft: threads, my draft id gone (a thread's first: the thread), as
+// a copy (the details' own kept, to take it back)
+func dropDraft(threads []thread, id string) []thread {
+	var out []thread
+	for _, t := range threads {
+		if t.Comment == id && t.Draft {
+			continue
+		}
+		if i := slices.IndexFunc(t.Comments, func(c comment) bool { return c.ID == id }); i >= 0 {
+			t.Comments = slices.Delete(slices.Clone(t.Comments), i, i+1)
+			t.Replies = max(t.Replies-1, 0)
+		}
+		out = append(out, t)
+	}
+	return out
 }

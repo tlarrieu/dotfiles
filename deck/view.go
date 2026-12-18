@@ -851,7 +851,7 @@ func (m *model) rowKeys() [][2]string {
 }
 
 // talkKeys: comment mode's, as the bottom line tells them (see talk.go)
-var talkKeys = [][2]string{{"j/k", "comment"}, {"J/K", "thread"}, {"c", "reply"}, {"C", "edit mine"}, {"x", "resolve, hide"}, {"+", "react"}, {"y", "copy link"}, {"o", "open"},
+var talkKeys = [][2]string{{"j/k", "comment"}, {"J/K", "thread"}, {"c", "reply"}, {"C", "edit mine"}, {"x", "resolve, hide, drop draft"}, {"+", "react"}, {"y", "copy link"}, {"o", "open"},
 	{"esc", "leave"}}
 
 // chordKeys: the keys ending a chord, by its first (see model.key), as the
@@ -909,7 +909,7 @@ var keyGroups = []struct {
 		{"u", "toggle the focus view"},
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
 	{"Comments", [][2]string{{"enter", "comment mode (Discussion, Code); edit (Description, Ticket)"}, {"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
-		{"c", "reply"}, {"C", "edit mine"}, {"x", "resolve its thread, hide it"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
+		{"c", "reply"}, {"C", "edit mine"}, {"x", "resolve its thread, hide it, delete my draft"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
