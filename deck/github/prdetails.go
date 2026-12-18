@@ -66,9 +66,9 @@ const detailsQuery = `query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) { pullRequest(number: $number) {
         reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine startLine originalStartLine diffSide
           comments(first: 50) { totalCount nodes { id author { __typename login } viewerDidAuthor body isMinimized createdAt url diffHunk state
-            pullRequestReview { id } } } } }
-        allReviews: reviews(first: 100) { nodes { id author { __typename login } viewerDidAuthor state body isMinimized minimizedReason submittedAt url } }
-        comments(first: 100) { nodes { id author { __typename login } viewerDidAuthor body isMinimized minimizedReason createdAt url } }
+            pullRequestReview { id } reactionGroups { content viewerHasReacted reactors { totalCount } } } } } }
+        allReviews: reviews(first: 100) { nodes { id author { __typename login } viewerDidAuthor state body isMinimized minimizedReason submittedAt url reactionGroups { content viewerHasReacted reactors { totalCount } } } }
+        comments(first: 100) { nodes { id author { __typename login } viewerDidAuthor body isMinimized minimizedReason createdAt url reactionGroups { content viewerHasReacted reactors { totalCount } } } }
         headRefOid body
         reviewRequests(first: 50) { nodes { asCodeOwner
           requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { slug name } } } }
@@ -130,6 +130,30 @@ type said struct {
 	CreatedAt, SubmittedAt, URL, DiffHunk *string
 	State                                 *string
 	PullRequestReview                     *struct{ ID *string }
+	ReactionGroups                        []struct {
+		Content          string
+		ViewerHasReacted bool
+		Reactors         struct{ TotalCount int }
+	}
+}
+
+// Reaction: one of GitHub's (its content: THUMBS_UP, HEART…) on a
+// comment: how many gave it, whether I did
+type Reaction struct {
+	Content string `json:"content"`
+	Count   int    `json:"count"`
+	Mine    bool   `json:"mine"`
+}
+
+// reactions: what was said's, those given only
+func reactions(s *said) []Reaction {
+	var out []Reaction
+	for _, g := range s.ReactionGroups {
+		if g.Reactors.TotalCount > 0 {
+			out = append(out, Reaction{g.Content, g.Reactors.TotalCount, g.ViewerHasReacted})
+		}
+	}
+	return out
 }
 
 type reviewer struct {
@@ -222,14 +246,15 @@ type Check struct {
 }
 
 type Comment struct {
-	ID     *string `json:"id"`
-	Author *string `json:"author"`
-	Bot    bool    `json:"bot"`
-	Body   *string `json:"body"`
-	At     *string `json:"at"`
-	Draft  bool    `json:"draft"`
-	Mine   bool    `json:"mine"`
-	URL    *string `json:"url"`
+	ID        *string    `json:"id"`
+	Author    *string    `json:"author"`
+	Bot       bool       `json:"bot"`
+	Body      *string    `json:"body"`
+	At        *string    `json:"at"`
+	Draft     bool       `json:"draft"`
+	Mine      bool       `json:"mine"`
+	URL       *string    `json:"url"`
+	Reactions []Reaction `json:"reactions,omitempty"`
 }
 
 type Thread struct {
@@ -254,31 +279,35 @@ type Thread struct {
 	Hunk      []string  `json:"hunk"`
 	HunkOld   int       `json:"hunk_old"`
 	HunkNew   int       `json:"hunk_new"`
+	// its first comment's
+	Reactions []Reaction `json:"reactions,omitempty"`
 }
 
 type Review struct {
-	ID     *string `json:"id"`
-	Author *string `json:"author"`
-	Bot    bool    `json:"bot"`
-	State  *string `json:"state"`
-	Body   *string `json:"body"`
-	At     *string `json:"at"`
-	URL    *string `json:"url"`
-	Mine   bool    `json:"mine"`
-	Acked  bool    `json:"acked"`
-	Hidden *string `json:"hidden"`
+	ID        *string    `json:"id"`
+	Author    *string    `json:"author"`
+	Bot       bool       `json:"bot"`
+	State     *string    `json:"state"`
+	Body      *string    `json:"body"`
+	At        *string    `json:"at"`
+	URL       *string    `json:"url"`
+	Mine      bool       `json:"mine"`
+	Acked     bool       `json:"acked"`
+	Hidden    *string    `json:"hidden"`
+	Reactions []Reaction `json:"reactions,omitempty"`
 }
 
 type Said struct {
-	ID     *string `json:"id"`
-	Author *string `json:"author"`
-	Bot    bool    `json:"bot"`
-	Body   *string `json:"body"`
-	At     *string `json:"at"`
-	URL    *string `json:"url"`
-	Acked  bool    `json:"acked"`
-	Mine   bool    `json:"mine"`
-	Hidden *string `json:"hidden"`
+	ID        *string    `json:"id"`
+	Author    *string    `json:"author"`
+	Bot       bool       `json:"bot"`
+	Body      *string    `json:"body"`
+	At        *string    `json:"at"`
+	URL       *string    `json:"url"`
+	Acked     bool       `json:"acked"`
+	Mine      bool       `json:"mine"`
+	Hidden    *string    `json:"hidden"`
+	Reactions []Reaction `json:"reactions,omitempty"`
 }
 
 type TeamRequest struct {
@@ -384,6 +413,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			}
 			th.Draft, th.Mine, hunk = deref(first.State) == "PENDING", first.ViewerDidAuthor, first.DiffHunk
 			th.Acked = env.Acked[deref(nodes[len(nodes)-1].ID)]
+			th.Reactions = reactions(first)
 		}
 		for i := 1; i < len(nodes); i++ {
 			c := &nodes[i]
@@ -392,7 +422,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 				continue
 			}
 			th.Comments = append(th.Comments, Comment{ID: c.ID, Author: login(c.Author), Bot: isBot(c.Author), Body: c.Body,
-				At: c.CreatedAt, Draft: deref(c.State) == "PENDING", Mine: c.ViewerDidAuthor, URL: c.URL})
+				At: c.CreatedAt, Draft: deref(c.State) == "PENDING", Mine: c.ViewerDidAuthor, URL: c.URL, Reactions: reactions(c)})
 		}
 		th.Hunk, th.HunkOld, th.HunkNew = hunkOf(deref(hunk), 40)
 		d.Threads = append(d.Threads, th)
@@ -403,7 +433,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			continue
 		}
 		d.DiscussionReviews = append(d.DiscussionReviews, Review{ID: r.ID, Author: login(r.Author), Bot: isBot(r.Author), State: r.State,
-			Body: r.Body, At: r.SubmittedAt, URL: r.URL, Mine: r.ViewerDidAuthor, Acked: env.Acked[deref(r.ID)], Hidden: hidden(r)})
+			Body: r.Body, At: r.SubmittedAt, URL: r.URL, Mine: r.ViewerDidAuthor, Acked: env.Acked[deref(r.ID)], Hidden: hidden(r), Reactions: reactions(r)})
 	}
 	for i := range pr.Comments.Nodes {
 		c := &pr.Comments.Nodes[i]
@@ -411,7 +441,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			continue
 		}
 		d.Conversation = append(d.Conversation, Said{ID: c.ID, Author: login(c.Author), Bot: isBot(c.Author), Body: c.Body,
-			At: c.CreatedAt, URL: c.URL, Acked: env.Acked[deref(c.ID)], Mine: c.ViewerDidAuthor, Hidden: hidden(c)})
+			At: c.CreatedAt, URL: c.URL, Acked: env.Acked[deref(c.ID)], Mine: c.ViewerDidAuthor, Hidden: hidden(c), Reactions: reactions(c)})
 	}
 	// Its reviewers: those asked, when last; when each team was; the
 	// reviews, on its head commit or an older one

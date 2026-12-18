@@ -21,7 +21,8 @@ import (
 // then. On it: c a reply (in its thread, else quoting it), C edited (mine),
 // x its review thread resolved (unresolved), else it hidden on GitHub, its
 // reason picked (shown again), y its link copied, o opened. A resolved
-// thread, a hidden comment: folded, but under the cursor. The selected comment framed: its borders
+// thread, a hidden comment: folded, but under the cursor. + a reaction
+// (see reactions.go). The selected comment framed: its borders
 // in the accent, centered as the cursor moves (the eyes kept
 // where they are). What the tab doesn't scroll, j, k don't either: they move
 // the cursor alone
@@ -44,6 +45,7 @@ type stop struct {
 	// else what it is, to hide (hidden: to show again)
 	resolve, hide    string
 	resolved, hidden bool
+	react            string // what + reacts to (a comment's id, a review's)
 	fold             string // what's unfolded while the cursor's on it (see talkOpen): a resolved thread's id, a hidden comment's
 }
 
@@ -102,6 +104,9 @@ func threadStop(t thread, i, from, to, left, right int) stop {
 	if !t.Draft && t.ID != "" {
 		s.resolve, s.resolved = t.ID, t.Resolved
 	}
+	if i == 0 && !t.Draft || i > 0 && i <= len(t.Comments) && !t.Comments[i-1].Draft { // (a draft's: GitHub's not yet)
+		s.react = s.key
+	}
 	if t.Resolved {
 		s.fold = t.ID
 	}
@@ -111,7 +116,7 @@ func threadStop(t thread, i, from, to, left, right int) stop {
 // saidStop: the stop on a review's summary, a conversation's comment:
 // lines from, to, in a card of its own lines
 func saidStop(id, author, state, body, url string, bot, mine bool, at time.Time, from, to int) stop {
-	s := stop{from: from, to: to, full: true, key: id, url: url, hide: id}
+	s := stop{from: from, to: to, full: true, key: id, url: url, hide: id, react: id}
 	if a, ok := toldAnswer(author, state, body, bot, at); ok {
 		s.reply = a
 	} else {
@@ -324,7 +329,7 @@ func (m *model) talkKey(k string) (tea.Cmd, bool) {
 	case "x":
 		return m.talkX(r, s), true
 	case "+":
-		m.say("Not there yet: reactions come next")
+		return m.talkReact(r, s), true
 	default:
 		return nil, false
 	}

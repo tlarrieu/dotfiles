@@ -244,42 +244,52 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 // replies (Replies of them, Comments those told), the review it came in
 // (its id)
 type thread struct {
-	ID       string // GitHub's (a reply's: see github_comment)
-	Path     string
-	Line     int
-	Start    int
-	Side     string
-	Author   string
-	Body     string
-	At       time.Time
-	Replies  int
-	Resolved bool
-	Outdated bool
-	Hunk     []string
-	HunkOld  int
-	HunkNew  int
-	Comments []comment
-	Review   string
-	Draft    bool   // started in my pending review: only I see it, until I submit it
-	Mine     bool   // its first comment mine
-	Comment  string // its first comment's id (see editComment)
-	Acked    bool   // open, its latest comment acknowledged (see acknowledge): not counted, till a reply
-	URL      string // its first comment's page
-	Unfolded bool   // resolved, shown in full all the same: comment mode's cursor on it (see unfolded)
+	ID        string // GitHub's (a reply's: see github_comment)
+	Path      string
+	Line      int
+	Start     int
+	Side      string
+	Author    string
+	Body      string
+	At        time.Time
+	Replies   int
+	Resolved  bool
+	Outdated  bool
+	Hunk      []string
+	HunkOld   int
+	HunkNew   int
+	Comments  []comment
+	Review    string
+	Draft     bool       // started in my pending review: only I see it, until I submit it
+	Mine      bool       // its first comment mine
+	Comment   string     // its first comment's id (see editComment)
+	Acked     bool       // open, its latest comment acknowledged (see acknowledge): not counted, till a reply
+	URL       string     // its first comment's page
+	Unfolded  bool       // resolved, shown in full all the same: comment mode's cursor on it (see unfolded)
+	Reactions []reaction // its first comment's
+}
+
+// reaction: one of GitHub's on a comment (Content: THUMBS_UP, HEART…, see
+// reactionFaces), how many gave it, whether I did
+type reaction struct {
+	Content string
+	Count   int
+	Mine    bool
 }
 
 // comment: a reply in a thread, a comment on the pull request
 type comment struct {
-	ID     string // GitHub's (see editComment)
-	Author string
-	Bot    bool
-	Body   string
-	At     time.Time
-	Acked  bool   // acknowledged (see acknowledge): shown, not counted
-	Draft  bool   // a reply in my pending review (see thread)
-	Mine   bool   // I wrote it
-	Hidden string // hidden on GitHub: why (its minimizedReason: outdated, resolved, off-topic…), see detail.Hidden
-	URL    string // its page
+	ID        string // GitHub's (see editComment)
+	Author    string
+	Bot       bool
+	Body      string
+	At        time.Time
+	Acked     bool   // acknowledged (see acknowledge): shown, not counted
+	Draft     bool   // a reply in my pending review (see thread)
+	Mine      bool   // I wrote it
+	Hidden    string // hidden on GitHub: why (its minimizedReason: outdated, resolved, off-topic…), see detail.Hidden
+	URL       string // its page
+	Reactions []reaction
 }
 
 // review: a review submitted, its summary (Body, "": none), for the
@@ -292,6 +302,7 @@ type review struct {
 	Mine                    bool   // I wrote it
 	Hidden                  string // hidden on GitHub: why, as a comment's
 	URL                     string // its page
+	Reactions               []reaction
 }
 
 // detailsFresh: how long fetched details hold, while shown
@@ -532,6 +543,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 			Hunk                   []string
 			Comments               []comment
 			URL                    string
+			Reactions              []reaction
 		}
 		Description       string
 		DiscussionReviews []review  `json:"discussion_reviews"`
@@ -559,7 +571,8 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	}
 	for _, c := range raw.Conversation {
 		if c.Hidden != "" {
-			d.Hidden = append(d.Hidden, review{ID: c.ID, Author: c.Author, Bot: c.Bot, Body: c.Body, At: c.At, Mine: c.Mine, Hidden: c.Hidden, URL: c.URL})
+			d.Hidden = append(d.Hidden, review{ID: c.ID, Author: c.Author, Bot: c.Bot, Body: c.Body, At: c.At, Mine: c.Mine, Hidden: c.Hidden, URL: c.URL,
+				Reactions: c.Reactions})
 		} else {
 			d.Comments = append(d.Comments, c)
 		}
@@ -578,7 +591,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	for _, t := range raw.Threads {
 		d.Threads = append(d.Threads, thread{ID: t.ID, Path: t.Path, Line: t.Line, Start: t.Start, Side: t.Side, Author: t.Author, Body: t.Body, At: t.At,
 			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated, Hunk: t.Hunk, HunkOld: t.HunkOld, HunkNew: t.HunkNew, Comments: t.Comments,
-			Review: t.Review, Draft: t.Draft, Mine: t.Mine, Comment: t.CommentID, Acked: t.Acked, URL: t.URL})
+			Review: t.Review, Draft: t.Draft, Mine: t.Mine, Comment: t.CommentID, Acked: t.Acked, URL: t.URL, Reactions: t.Reactions})
 	}
 	return d, nil
 }

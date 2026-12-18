@@ -66,7 +66,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		lines := []string{cut(ackedHead(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Acked, inner)+newSince(r.At, seen, r.Mine), inner)}
 		var stops []stop
 		if body != "" { // (its head ruled off, as a comment's)
-			lines = append(append(lines, cardRule), markdown(body, inner, plain())...)
+			lines = append(append(lines, cardRule), withReactions(markdown(body, inner, plain()), r.Reactions, inner)...)
 			stops = grouped([]stop{saidStop(r.ID, r.Author, r.State, r.Body, r.URL, r.Bot, r.Mine, r.At, 0, len(lines))}, &group)
 		}
 		open := false
@@ -123,6 +123,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, math.MaxInt)
 		lines[0] = cut(ackedHead(lines[0], c.Acked, inner)+newSince(c.At, seen, c.Mine), inner)
 		lines = slices.Insert(lines, 1, cardRule) // (its head ruled off, as a review thread's, see threadInline)
+		lines = withReactions(lines, c.Reactions, inner)
 		at := saidStop(c.ID, c.Author, "", c.Body, c.URL, c.Bot, c.Mine, c.At, 0, len(lines))
 		cards = append(cards, card{false, c.At, lines, false, grouped([]stop{at}, &group)})
 	}
@@ -254,13 +255,13 @@ func threadTalk(t thread, code []diffLine, width int, now, seen time.Time) (talk
 		}
 		at.lines = strings.Join(commented, "\n")
 	}
-	talk = append(talk, remark{lines: markdownIn(cleanBody(t.Body), at, width, plain())})
+	talk = append(talk, remark{lines: withReactions(markdownIn(cleanBody(t.Body), at, width, plain()), t.Reactions, width)})
 	for _, c := range t.Comments {
 		head := dim.Render(gReply+" ") + authorName(c.Author, c.Bot) + dim.Render(since(c.At, now)) + newSince(c.At, seen, c.Mine)
 		if c.Draft {
 			head += dim.Render(" · ") + accent.Render(gDraftComment+" draft")
 		}
-		talk = append(talk, remark{head, markdownIn(cleanBody(c.Body), at, width, plain())})
+		talk = append(talk, remark{head, withReactions(markdownIn(cleanBody(c.Body), at, width, plain()), c.Reactions, width)})
 	}
 	if n := t.Replies - len(t.Comments); n > 0 {
 		more = dim.Render(fmt.Sprintf("↳ %d more on GitHub", n))

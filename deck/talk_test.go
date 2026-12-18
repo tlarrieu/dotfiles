@@ -473,3 +473,56 @@ func TestTalkXTicket(t *testing.T) {
 		t.Fatalf("x on a ticket: %q, %v", m.note, s.called[called:])
 	}
 }
+
+// Reactions under their comment, in GitHub's order, mine told apart
+func TestReactionLine(t *testing.T) {
+	rs := []reaction{{Content: "EYES", Count: 1}, {Content: "THUMBS_UP", Count: 2, Mine: true}, {Content: "HEART"}}
+	if got := ansi.Strip(reactionLine(rs, 80)); got != "👍 2  👀 1" {
+		t.Errorf("%q", got)
+	}
+	if reactionLine(nil, 80) != "" || len(withReactions([]string{"a"}, nil, 80)) != 1 {
+		t.Error("none: no line")
+	}
+	added := reacted(rs, "HEART", true)
+	taken := reacted(rs, "THUMBS_UP", false)
+	if ansi.Strip(reactionLine(added, 80)) != "👍 2  ❤️ 1  👀 1" || ansi.Strip(reactionLine(taken, 80)) != "👍 1  👀 1" {
+		t.Errorf("added %q, taken back %q", ansi.Strip(reactionLine(added, 80)), ansi.Strip(reactionLine(taken, 80)))
+	}
+	if gone := reacted([]reaction{{Content: "EYES", Count: 1, Mine: true}}, "EYES", false); len(gone) != 0 {
+		t.Errorf("the last taken back: %v", gone)
+	}
+	if len(rs) != 3 || rs[1].Count != 2 {
+		t.Error("reacted changed what it was given")
+	}
+}
+
+// + on a comment: GitHub's 8, mine told; a digit: mine added at once (a
+// line under the comment); + again on mine: taken back. Linear: said
+func TestTalkReact(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	talkOnKey(t, m, "c1")
+	if !shown(m, "👍 2  👀 1") {
+		t.Fatal("its reactions not shown")
+	}
+	press(m, "+")
+	if m.picker == nil || len(m.picker.items) != 8 || m.picker.items[0].note == "" || m.picker.items[7].note != "" {
+		t.Fatalf("+: %v", m.picker)
+	}
+	press(m, "6")
+	if s.last(s.called) != "github_react c1 HEART true" || !shown(m, "👍 2  ❤️ 1  👀 1") {
+		t.Fatalf("heart: %q", s.last(s.called))
+	}
+	m.View()
+	press(m, "+", "1")
+	if s.last(s.called) != "github_react c1 THUMBS_UP false" || !shown(m, "👍 1  ❤️ 1  👀 1") {
+		t.Fatalf("thumbs up taken back: %q", s.last(s.called))
+	}
+	s.replies["github_react"] = "!Something went wrong"
+	m.View()
+	press(m, "+", "8")
+	if !m.noteFailed || !shown(m, "👍 1  ❤️ 1  👀 1") {
+		t.Fatalf("refused: %q", m.note)
+	}
+}

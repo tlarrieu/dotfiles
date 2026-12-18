@@ -44,7 +44,7 @@ func recorder(t *testing.T, answers map[string]string) (*Client, *[]sent) {
 			"addPullRequestReviewThreadReply", "addPullRequestReviewThread(", "addComment", "updateIssueComment", "updatePullRequestReviewComment", "updatePullRequestReview",
 			"submitPullRequestReview", "addPullRequestReview", "deletePullRequestReviewComment", "deletePullRequestReview",
 			"PullRequestReviewComment { state }", "node(id", "reviews(states: PENDING", "id isDraft state",
-			"unresolveReviewThread", "resolveReviewThread", "unminimizeComment", "minimizeComment"} {
+			"unresolveReviewThread", "resolveReviewThread", "unminimizeComment", "minimizeComment", "addReaction", "removeReaction"} {
 			if strings.Contains(q.Query, name) {
 				op = name
 				break
@@ -254,5 +254,22 @@ func TestHide(t *testing.T) {
 	}
 	if err := c.Hide(context.Background(), "C1", "BORING"); err == nil || len(*calls) != 2 {
 		t.Errorf("a reason GitHub has not: %v %v", err, *calls)
+	}
+}
+
+func TestReact(t *testing.T) {
+	c, calls := recorder(t, map[string]string{"addReaction": `{}`, "removeReaction": `{}`})
+	if err := c.React(context.Background(), "C1", "HEART", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.React(context.Background(), "C1", "HEART", false); err != nil {
+		t.Fatal(err)
+	}
+	want := []sent{{"addReaction", map[string]any{"id": "C1", "content": "HEART"}}, {"removeReaction", map[string]any{"id": "C1", "content": "HEART"}}}
+	if !reflect.DeepEqual(*calls, want) {
+		t.Errorf("%v", *calls)
+	}
+	if err := c.React(context.Background(), "C1", "SHRUG", true); err == nil || len(*calls) != 2 {
+		t.Errorf("not GitHub's: %v", err)
 	}
 }

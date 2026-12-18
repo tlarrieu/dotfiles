@@ -149,7 +149,8 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 					Replies: 1, Resolved: false, Review: "r1", At: ago(5 * time.Hour),
 					Hunk: []string{"   # Half up, to the minor unit", "   def round(amount)", "-    amount.round(2)",
 						"+    exponent = currency.exponent", "+    amount.round(exponent)"}, HunkOld: 28, HunkNew: 28,
-					Comments: []comment{{ID: "k2", URL: "https://github.com/acme/api/pull/4127#discussion_r2", Author: "alice", Body: "Fair: moving it in the next commit.", At: ago(4 * time.Hour), Mine: true}}},
+					Comments: []comment{{ID: "k2", URL: "https://github.com/acme/api/pull/4127#discussion_r2", Author: "alice", Body: "Fair: moving it in the next commit.", At: ago(4 * time.Hour), Mine: true,
+						Reactions: []reaction{{Content: "THUMBS_UP", Count: 1}}}}},
 				{ID: "t2", Comment: "k3", Path: "db/migrate/20261201_backfill.rb", Line: 12, Author: "carol", Body: "Batch this, 2k rows at once locks the table.", Replies: 2, Resolved: true,
 					Review: "r2", At: ago(26 * time.Hour)},
 			},
@@ -159,7 +160,8 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 				{ID: "r3", Author: "erin", State: "APPROVED", At: ago(2 * time.Hour)},
 			},
 			Comments: []comment{
-				{ID: "c1", URL: "https://github.com/acme/api/pull/4127#issuecomment-1", Author: "dave", Body: "Deploying this needs the rates refreshed first: I'll do it Monday.", At: ago(3 * time.Hour)},
+				{ID: "c1", URL: "https://github.com/acme/api/pull/4127#issuecomment-1", Author: "dave", Body: "Deploying this needs the rates refreshed first: I'll do it Monday.", At: ago(3 * time.Hour),
+					Reactions: []reaction{{Content: "THUMBS_UP", Count: 2, Mine: true}, {Content: "EYES", Count: 1}}},
 			}},
 		"pr:acme/api#4120": {
 			Checks: checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS")},

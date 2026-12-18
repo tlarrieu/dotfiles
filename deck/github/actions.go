@@ -198,6 +198,23 @@ func (c *Client) Hide(ctx context.Context, id, reason string) error {
 		map[string]any{"id": id, "why": reason}, &struct{}{})
 }
 
+// Reactions: GitHub's (ReactionContent), in its picker's order
+var Reactions = []string{"THUMBS_UP", "THUMBS_DOWN", "LAUGH", "HOORAY", "CONFUSED", "HEART", "ROCKET", "EYES"}
+
+// React: my reaction content (one of Reactions) on id (a comment, a
+// review), added (add false: removed)
+func (c *Client) React(ctx context.Context, id, content string, add bool) error {
+	if !slices.Contains(Reactions, content) {
+		return fmt.Errorf("Not one of GitHub's reactions: %s", content)
+	}
+	op := "addReaction"
+	if !add {
+		op = "removeReaction"
+	}
+	return c.Query(ctx, `mutation($id: ID!, $content: ReactionContent!) { `+op+`(input: {subjectId: $id, content: $content}) { reaction { content } } }`,
+		map[string]any{"id": id, "content": content}, &struct{}{})
+}
+
 func (c *Client) EditComment(ctx context.Context, id, body string) error {
 	var a struct {
 		Node *struct {
