@@ -11,23 +11,25 @@ Pull requests only: local work (dd, db, Pending) shows everything.
   other file, in its place.
 - The Code pill counts them all, noise included.
 - h: noise hidden altogether, shown again on the next press. Remembered
-  per pull request.
+  per pull request. Told in a cell on the pull request's head (󰘓 N noise
+  hidden), as S is (󱈬 spec mode).
 
-## Specs
+## Specs (done 2026-12-18: specs.go)
 
 - What a spec is: a single global list of patterns in settings.json,
   defaulting to the conventions (`*_spec.rb`, `spec/**`, `*.spec.ts(x)`,
   `*.test.ts(x)`, `__tests__/**`).
 - Pairing a spec to the code it tests, by path, nothing smarter: mirrored
   (`app/x/y.rb` ↔ `spec/x/y_spec.rb`, `packs/p/app/x/y.rb` ↔
-  `packs/p/spec/x/y_spec.rb`) or beside it (`Foo.tsx` ↔ `Foo.spec.tsx`).
+  `packs/p/spec/x/y_spec.rb`) or beside it (`Foo.tsx` ↔ `Foo.spec.tsx`);
+  a controller's request spec too (`controllers/x` ↔ `requests/x`).
   A file may have several.
 - View 1 (the default): the code; each spec a one-line card (path, +/−),
   right after the code it covers when paired, else in its place. Threads
   on specs don't expand them.
 - View 2 (S), "is this change tested right": each code file, its specs
-  after it as full cards, back to back; code with no spec a one-line card
-  marked untested; specs of code the PR doesn't change, alone. Noise left
+  after it as full cards, back to back; code with no spec a one-line card,
+  marked untested when new (one there before may have its own); specs of code the PR doesn't change, alone. Noise left
   out entirely.
 - The view remembered per pull request.
 

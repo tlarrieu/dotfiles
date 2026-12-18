@@ -102,7 +102,7 @@ func TestGithubNoise(t *testing.T) {
 // asked for once
 func TestNoiseCodeTab(t *testing.T) {
 	m, s := demoModel(t)
-	m.noiseHiddenFile = filepath.Join(t.TempDir(), "noise-hidden")
+	m.noiseHidden.file = filepath.Join(t.TempDir(), "noise-hidden")
 	s.replies["github_pr_diff"] = sampleDiff
 	s.replies["github_noise"] = `["*.png", "app/models/**"]`
 	pickKey(t, m, "pr:acme/api#4127")
@@ -130,20 +130,20 @@ func TestNoiseCodeTab(t *testing.T) {
 	// h: hidden, then shown
 	press(m, "h")
 	view = ansi.Strip(m.View())
-	if strings.Contains(view, "logo.png") || strings.Contains(view, "app/models/invoice.rb") || !strings.Contains(view, "2 files hidden as noise") {
+	if strings.Contains(view, "logo.png") || strings.Contains(view, "app/models/invoice.rb") || !strings.Contains(view, "│ "+gNoiseHidden+" 2 noise hidden │") {
 		t.Errorf("not hidden:\n%s", view)
 	}
-	if data, _ := os.ReadFile(m.noiseHiddenFile); !strings.HasPrefix(string(data), "pr:acme/api#4127\t") {
+	if data, _ := os.ReadFile(m.noiseHidden.file); !strings.HasPrefix(string(data), "pr:acme/api#4127\t") {
 		t.Errorf("not kept: %q", data)
 	}
-	if loadNoiseHidden(m.noiseHiddenFile)["pr:acme/api#4127"].IsZero() {
+	if was := loadPRMarks(m.noiseHidden.file); !was.on("pr:acme/api#4127") {
 		t.Error("not read back")
 	}
 	press(m, "h")
 	if view = ansi.Strip(m.View()); !strings.Contains(view, "logo.png") {
 		t.Errorf("not shown again:\n%s", view)
 	}
-	if data, _ := os.ReadFile(m.noiseHiddenFile); strings.TrimSpace(string(data)) != "" {
+	if data, _ := os.ReadFile(m.noiseHidden.file); strings.TrimSpace(string(data)) != "" {
 		t.Errorf("kept, shown: %q", data)
 	}
 	// Elsewhere than its Code tab: told

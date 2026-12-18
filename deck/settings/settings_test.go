@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -73,7 +74,7 @@ func TestEnsure(t *testing.T) {
 	}
 	data, _ := os.ReadFile(File())
 	var v map[string]map[string]any
-	if json.Unmarshal(data, &v) != nil || len(v) != 4 || len(v["github"]) != 8 || len(v["linear"]) != 6 {
+	if json.Unmarshal(data, &v) != nil || len(v) != 4 || len(v["github"]) != 9 || len(v["linear"]) != 6 {
 		t.Errorf("created:\n%s", data)
 	}
 	_ = os.WriteFile(File(), []byte(`{"github": {"repos": ["o/r"]}}`), 0o600)
@@ -82,5 +83,22 @@ func TestEnsure(t *testing.T) {
 	}
 	if files, _ := filepath.Glob(filepath.Join(filepath.Dir(File()), "*")); len(files) != 1 {
 		t.Errorf("left behind: %q", files)
+	}
+}
+
+// The specs' patterns: the conventions, unset (as the file's created);
+// set, those (none too)
+func TestSpecPatterns(t *testing.T) {
+	var s Settings
+	if !slices.Equal(s.SpecPatterns(), DefaultSpecs) {
+		t.Errorf("unset: %q", s.SpecPatterns())
+	}
+	var v struct{ GitHub struct{ Specs []string } }
+	if json.Unmarshal([]byte(unset), &v) != nil || !slices.Equal(v.GitHub.Specs, DefaultSpecs) {
+		t.Errorf("the file's: %q", v.GitHub.Specs)
+	}
+	s.GitHub.Specs = []string{}
+	if len(s.SpecPatterns()) != 0 {
+		t.Errorf("none: %q", s.SpecPatterns())
 	}
 }

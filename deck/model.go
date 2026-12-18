@@ -62,32 +62,33 @@ type model struct {
 		key  string
 		line int
 	}
-	rowLines        []int                // the line each visible row was drawn on, in the list (see viewList)
-	shownRows       []int                // the row on each of the list's lines on screen (-1: none), as last drawn
-	tabSpots        []tabSpot            // the detail pane's tabs, as last drawn
-	peeks           []*peek              // the links peeked at, over deck, the last on top (see peek.go)
-	peekOn          *board.Row           // the peek's row, as the one selected, while it's drawn or keyed (see inPeek)
-	picSpots        []picSpot            // the images' lines on screen, the links', as last drawn (see notePics, noteLinks)
-	todoSpot        [2]int               // "n need you" on the top line, its columns, as last drawn
-	showDone        bool                 // closed tickets shown (za), else hidden
-	seen            map[string]seenMark  // when I last looked at each row (see seen.go)
-	seenFile        string               // where they're kept ("": not kept)
-	noise           map[string][]string  // the files I don't read, by repository (github.noise, see noise.go)
-	seeding         map[string]time.Time // the repositories whose noise is asked for (zero), or failed (when)
-	noiseHidden     map[string]time.Time // the pull requests whose noise is hidden (h), since when
-	noiseHiddenFile string               // where they're kept ("": not kept)
-	notes           map[string]string    // my notes on rows, by noteKey (see notes.go)
-	notesDir        string               // where they're kept ("": not kept)
-	keptDir         string               // where fetched details are kept ("": not kept, see kept.go)
-	seenDirty       bool                 // changed since they were (see flushSeen)
-	levelMarks      map[string]levelMark // since when each row needing me has its level (see levels.go)
-	levelsFile      string               // where they're kept ("": not kept)
-	levelsDirty     bool                 // changed since they were (see flushLevels)
-	looking         string               // the row I look at, its key (see look)
-	lookSince       time.Time            // when I looked at it before (zero: never)
-	hiddenDone      map[string]int       // the closed tickets hidden, by section (see refilter)
-	hiddenTaken     map[string]int       // the projects' view's tickets someone else has, hidden, by section (see list)
-	wheelSeq        int                  // the wheel's notches: a fetch once the last one rests (see wheelRest)
+	rowLines    []int                // the line each visible row was drawn on, in the list (see viewList)
+	shownRows   []int                // the row on each of the list's lines on screen (-1: none), as last drawn
+	tabSpots    []tabSpot            // the detail pane's tabs, as last drawn
+	peeks       []*peek              // the links peeked at, over deck, the last on top (see peek.go)
+	peekOn      *board.Row           // the peek's row, as the one selected, while it's drawn or keyed (see inPeek)
+	picSpots    []picSpot            // the images' lines on screen, the links', as last drawn (see notePics, noteLinks)
+	todoSpot    [2]int               // "n need you" on the top line, its columns, as last drawn
+	showDone    bool                 // closed tickets shown (za), else hidden
+	seen        map[string]seenMark  // when I last looked at each row (see seen.go)
+	seenFile    string               // where they're kept ("": not kept)
+	noise       map[string][]string  // the files I don't read, by repository (github.noise, see noise.go)
+	specs       []string             // what a spec is (github.specs, see specs.go)
+	seeding     map[string]time.Time // the repositories whose noise is asked for (zero), or failed (when)
+	noiseHidden prMarks              // the pull requests whose noise is hidden (h, see noise.go)
+	specsShown  prMarks              // those whose specs show beside their code (S, see specs.go)
+	notes       map[string]string    // my notes on rows, by noteKey (see notes.go)
+	notesDir    string               // where they're kept ("": not kept)
+	keptDir     string               // where fetched details are kept ("": not kept, see kept.go)
+	seenDirty   bool                 // changed since they were (see flushSeen)
+	levelMarks  map[string]levelMark // since when each row needing me has its level (see levels.go)
+	levelsFile  string               // where they're kept ("": not kept)
+	levelsDirty bool                 // changed since they were (see flushLevels)
+	looking     string               // the row I look at, its key (see look)
+	lookSince   time.Time            // when I looked at it before (zero: never)
+	hiddenDone  map[string]int       // the closed tickets hidden, by section (see refilter)
+	hiddenTaken map[string]int       // the projects' view's tickets someone else has, hidden, by section (see list)
+	wheelSeq    int                  // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
 	title       string                     // the window's, as last set (see Update)
 	reviewing   bool                       // neovim given the terminal (see review.go)
@@ -1149,7 +1150,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case touchedMsg: // (an agent's change, see gotTouched)
 		return m, m.gotTouched(msg)
 	case settingsMsg:
-		m.noise = settings.Load().GitHub.Noise         // (mine, edited: at once)
+		s := settings.Load() // (mine, edited: at once)
+		m.noise, m.specs = s.GitHub.Noise, s.SpecPatterns()
 		if time.Since(m.ownSettings) < 2*time.Second { // deck's own (see pinSpaces): applied already
 			return m, nil
 		}
@@ -1546,6 +1548,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.prReview(m.selected())
 	case "h": // (see noise.go)
 		m.toggleNoise(m.selected())
+	case "S": // (see specs.go)
+		m.toggleSpecs(m.selected())
 	default:
 		if r := m.selected(); r != nil {
 			return m.action(k, r)

@@ -100,9 +100,10 @@ func main() {
 			m.seen[k] = e
 		}
 		m.seedSeen()
-		m.noise = settings.Load().GitHub.Noise
-		m.noiseHiddenFile = noiseHiddenFile()
-		m.noiseHidden = loadNoiseHidden(m.noiseHiddenFile)
+		s := settings.Load()
+		m.noise, m.specs = s.GitHub.Noise, s.SpecPatterns()
+		m.noiseHidden = loadPRMarks(prMarksFile("noise-hidden"))
+		m.specsShown = loadPRMarks(prMarksFile("specs-shown"))
 		m.notesDir = notesDir()
 		m.notes = loadNotes(m.notesDir)
 		m.levelsFile = levelsFile()

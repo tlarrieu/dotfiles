@@ -444,6 +444,14 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	if len(head) > 0 && headGlyph(head) { // (its glyph's rule, down to its bottom)
 		top[len(top)-1] = joint(top[len(top)-1], headSplit, "┴")
 	}
+	if len(head) > 0 { // (a badge's cell's edge, down to its bottom too, see paneHeadBadge)
+		last := []rune(ansi.Strip(head[len(head)-1]))
+		for col := headSplit + 1; col < len(last)-1; col++ {
+			if last[col] == '│' {
+				top[len(top)-1] = joint(top[len(top)-1], col, "┴")
+			}
+		}
+	}
 	// The Agent tab's box at the bottom, however short its transcript: the
 	// room left blank over what's pinned (right over the box, as ever)
 	gap := 0
@@ -621,6 +629,12 @@ func headBottom(joined bool, width int) string {
 // whole, who opened it after (by: "" none) dimmed, in parens. In a card,
 // its bottom border left to paneBody
 func paneHead(glyph, id, title, by, note string, width int) []string {
+	return paneHeadBadge(glyph, id, title, by, note, "", width)
+}
+
+// paneHeadBadge: paneHead, badge (styled; "": none) in a cell of its own
+// at its title's end, its edge down the title's lines (see cardCell)
+func paneHeadBadge(glyph, id, title, by, note, badge string, width int) []string {
 	if title == "" {
 		return nil
 	}
@@ -637,7 +651,11 @@ func paneHead(glyph, id, title, by, note string, width int) []string {
 	if glyph != "" {
 		cell = "  " + cardLine.Render("│") + " " // (the glyph's cell, its rule; the glyph in it on the first line)
 	}
-	lines := strings.Split(ansi.Wrap(text, max(width-4-w(cell), 1), ""), "\n")
+	room := width - 4 - w(cell)
+	if badge != "" {
+		room -= w(badge) + 3 // (its cell's edge, a space each side)
+	}
+	lines := strings.Split(ansi.Wrap(text, max(room, 1), ""), "\n")
 	for i := range lines {
 		lines[i] = strings.TrimRight(lines[i], " ")
 	}
@@ -672,6 +690,12 @@ func paneHead(glyph, id, title, by, note string, width int) []string {
 			lines[i] = plain().Render(glyph) + cell[1:] + lines[i]
 		} else {
 			lines[i] = cell + lines[i]
+		}
+		switch {
+		case badge != "" && i == 0:
+			lines[i] += cardCell + badge
+		case badge != "":
+			lines[i] += cardCell + strings.Repeat(" ", w(badge))
 		}
 	}
 	// My note (see notes.go): a part of its own under it, a rule across
@@ -750,7 +774,7 @@ func (m *model) rowHead(r *board.Row, width int) []string {
 	if r.Group == board.Review { // (a review, in whichever section: the loupe)
 		glyph = gLoupe
 	}
-	return paneHead(glyph, id, r.Title, r.Creator, note, width)
+	return paneHeadBadge(glyph, id, r.Title, r.Creator, note, m.codeBadge(r), width)
 }
 
 // viewBottom: the filter, as it's typed or kept (see filterPill), then
@@ -928,7 +952,7 @@ var keyGroups = []struct {
 		{"c", "reply"}, {"C", "edit mine"}, {"x", "resolve its thread, hide it, delete my draft"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"},
-		{"h", "Code tab: hide, show noise"}}, false},
+		{"h", "Code tab: hide, show noise"}, {"S", "Code tab: specs beside their code"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"}, {"A", "annotate (my note)"},
 		{"r", "review a pull request I'm asked to, comments"}, {"db", "diff against its base"},

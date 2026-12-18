@@ -2,10 +2,7 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
-	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -13,7 +10,6 @@ import (
 
 	"deck/board"
 	"deck/settings"
-	"deck/source"
 )
 
 // Noise: the files of a pull request I don't read (github.noise, by
@@ -195,49 +191,5 @@ func (m *model) toggleNoise(r *board.Row) {
 		m.say("h hides a pull request's noise, on its Code tab (see github.noise in %s)", settings.Shown())
 		return
 	}
-	key := detailKey(r)
-	if m.noiseHidden == nil {
-		m.noiseHidden = map[string]time.Time{}
-	}
-	if _, ok := m.noiseHidden[key]; ok {
-		delete(m.noiseHidden, key)
-	} else {
-		m.noiseHidden[key] = m.now
-	}
-	m.flushNoiseHidden()
-}
-
-// noiseHiddenKeep: how long a pull request's noise stays hidden, unseen
-// (merged, closed)
-const noiseHiddenKeep = 30 * 24 * time.Hour
-
-// noiseHiddenFile: the pull requests whose noise is hidden, a line each:
-// its key, when, tab apart (see readMarks)
-func noiseHiddenFile() string {
-	return filepath.Join(source.StateHome(), "deck", "noise-hidden")
-}
-
-func loadNoiseHidden(file string) map[string]time.Time {
-	out := map[string]time.Time{}
-	readMarks(file, func(key, a, _ string) {
-		if at, err := strconv.ParseInt(a, 10, 64); err == nil {
-			out[key] = time.Unix(at, 0)
-		}
-	})
-	return out
-}
-
-// flushNoiseHidden: the marks written over (m.noiseHiddenFile: "" in
-// tests), those noiseHiddenKeep old dropped
-func (m *model) flushNoiseHidden() {
-	if m.noiseHiddenFile == "" {
-		return
-	}
-	var lines []string
-	for k, at := range m.noiseHidden {
-		if m.now.Sub(at) < noiseHiddenKeep {
-			lines = append(lines, fmt.Sprintf("%s\t%d\t-", k, at.Unix()))
-		}
-	}
-	writeMarks(m.noiseHiddenFile, lines)
+	m.noiseHidden.toggle(detailKey(r), m.now)
 }

@@ -44,6 +44,11 @@ type Settings struct {
 		// first seen, from its .gitattributes linguist-generated ones
 		// (see deck's noise.go): this list alone after that
 		Noise map[string][]string
+		// specs: what's a spec, whatever the repository (patterns, as
+		// noise's; unset: DefaultSpecs): in a pull request's Code tab,
+		// a line each by the code it tests, S beside it in full (see
+		// deck's specs.go)
+		Specs []string
 	} `json:"github"`
 	Sentry struct {
 		// view: the issues view followed
@@ -78,6 +83,18 @@ type Settings struct {
 	}
 }
 
+// DefaultSpecs: github.specs, unset (as unset has them)
+var DefaultSpecs = []string{"*_spec.rb", "**/spec/**", "*.spec.ts", "*.spec.tsx", "*.test.ts", "*.test.tsx",
+	"*.spec.js", "*.spec.jsx", "*.test.js", "*.test.jsx", "**/__tests__/**"}
+
+// SpecPatterns: github.specs, else DefaultSpecs
+func (s Settings) SpecPatterns() []string {
+	if s.GitHub.Specs == nil {
+		return DefaultSpecs
+	}
+	return s.GitHub.Specs
+}
+
 // unset: the file, every setting there unset (empty), as Ensure creates it
 const unset = `{
   "github": {
@@ -91,7 +108,9 @@ const unset = `{
       "workflow": "",
       "tested": ""
     },
-    "noise": {}
+    "noise": {},
+    "specs": ["*_spec.rb", "**/spec/**", "*.spec.ts", "*.spec.tsx", "*.test.ts", "*.test.tsx",
+      "*.spec.js", "*.spec.jsx", "*.test.js", "*.test.jsx", "**/__tests__/**"]
   },
   "sentry": {
     "view": "",

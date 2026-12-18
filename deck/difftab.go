@@ -264,49 +264,104 @@ func diffTab(d *rowDiff, threads []thread, width int, now, seen time.Time) []str
 }
 
 // codeView: how the Code tab shows a pull request's files: its noise
-// (nil: none, see noise.go) last, faded, or hidden
+// (nil: none, see noise.go) last, faded, or hidden; its specs (nil: none,
+// see specs.go) a line each by their code, or beside it in full
 type codeView struct {
-	noise     func(path string) bool
-	hideNoise bool
+	noise, specs func(path string) bool
+	hideNoise    bool
+	showSpecs    bool
 }
 
-// codeView: r's (see noise.go)
+// codeView: r's (see noise.go, specs.go)
 func (m *model) codeView(r *board.Row) codeView {
-	_, hidden := m.noiseHidden[detailKey(r)]
-	return codeView{noise: m.prNoise(r), hideNoise: hidden}
+	key := detailKey(r)
+	return codeView{noise: m.prNoise(r), specs: m.prSpecs(r), hideNoise: m.noiseHidden.on(key), showSpecs: m.specsShown.on(key)}
 }
 
-// noiseOrder: d's files as view shows them, by index: those I read, then
-// the noise (one with a thread on it: read, in its place), unless hidden
-// (hidden: their count)
-func noiseOrder(d *rowDiff, threads []thread, view codeView) (order []int, noisy map[int]bool, hidden int) {
+// codeEntry: a file as the Code tab shows it (d.files' index): in full,
+// faded (noise), or a line (a spec's; code with none in the pull request,
+// untested when new: one there before may have its own, unchanged)
+type codeEntry struct {
+	file        int
+	faded, line bool
+	untested    bool
+}
+
+// codeLayout: d's files as view shows them (see noise.go, specs.go): its
+// noise last (one with a thread on it: in its place, as code), hidden
+// (their count told), or left out (specs beside their code); each spec a
+// line after the code it tests (none: in its place), else in full there,
+// code with none a line (untested, new)
+func codeLayout(d *rowDiff, threads []thread, view codeView) (out []codeEntry, hidden int) {
 	talked := map[string]bool{}
 	for _, t := range threads {
 		talked[t.Path] = true
 	}
-	noisy = map[int]bool{}
-	var noise []int
+	is := func(match func(string) bool, f diffFile) bool {
+		return match != nil && (match(f.path) || f.from != "" && match(f.from))
+	}
+	noisy, spec := map[int]bool{}, map[int]bool{}
 	for i, f := range d.files {
-		if view.noise != nil && !talked[f.path] && (view.noise(f.path) || f.from != "" && view.noise(f.from)) {
+		switch {
+		case !talked[f.path] && is(view.noise, f):
 			noisy[i] = true
-			noise = append(noise, i)
+		case is(view.specs, f):
+			spec[i] = true
+		}
+	}
+	// Each spec's code: the first file of code its key's
+	byKey := map[string]int{}
+	for i, f := range d.files {
+		if noisy[i] || spec[i] {
 			continue
 		}
-		order = append(order, i)
+		for _, k := range codeKeys(f.path) {
+			if _, ok := byKey[k]; !ok {
+				byKey[k] = i
+			}
+		}
 	}
-	if view.hideNoise {
-		return order, noisy, len(noise)
+	tests, paired := map[int][]int{}, map[int]bool{}
+	for i, f := range d.files {
+		if c, ok := byKey[specKey(f.path)]; spec[i] && ok {
+			tests[c], paired[i] = append(tests[c], i), true
+		}
 	}
-	return append(order, noise...), noisy, 0
+	var noise []codeEntry
+	for i := range d.files {
+		switch {
+		case noisy[i]:
+			noise = append(noise, codeEntry{file: i, faded: true})
+		case paired[i]: // (after its code)
+		case spec[i]:
+			out = append(out, codeEntry{file: i, line: !view.showSpecs})
+		default:
+			alone := view.showSpecs && len(tests[i]) == 0
+			out = append(out, codeEntry{file: i, line: alone, untested: alone && d.files[i].note == "new"})
+			for _, s := range tests[i] {
+				out = append(out, codeEntry{file: s, line: !view.showSpecs})
+			}
+		}
+	}
+	switch {
+	case view.showSpecs: // (left out)
+	case view.hideNoise:
+		hidden = len(noise)
+	default:
+		out = append(out, noise...)
+	}
+	return out, hidden
 }
 
 // diffTabStops: diffTab, a stop on each comment of its threads (see stop),
-// its files as view has them
+// its files as view has them (see codeLayout)
 func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time, view codeView) ([]string, []stop) {
 	if len(d.files) == 0 {
 		return emptyCard(gChangesLocal, "No changes", width), nil
 	}
-	order, noisy, hidden := noiseOrder(d, threads, view)
+	view.showSpecs = view.showSpecs && view.specs != nil // (none to show: local work's)
+	view.hideNoise = view.hideNoise && view.noise != nil
+	entries, _ := codeLayout(d, threads, view) // (those hidden told on its head, see codeBadge)
 	var all, stops []stop
 	group := 0
 	inner := max(width-4, 1)
@@ -317,11 +372,14 @@ func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		}
 	}
 	var out []string
-	for _, i := range order {
-		f := d.files[i]
+	for _, e := range entries {
+		f := d.files[e.file]
 		counts := green.Render(fmt.Sprintf("+%d", f.add)) + " " + red.Render(fmt.Sprintf("−%d", f.del))
 		if f.note != "" {
 			counts += dim.Render(" · " + f.note)
+		}
+		if e.untested {
+			counts += yellow.Render(" · untested")
 		}
 		// Its path cut from the left (its file name kept), its counts in a
 		// cell of their own at the end (see cardCell)
@@ -331,6 +389,10 @@ func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 			name = cutLeft(dim.Render(f.from+" → ")+name, room)
 		}
 		card := []string{name + cardCell + counts}
+		if e.line { // (its head alone)
+			out = append(out, cardBox(card, width)...)
+			continue
+		}
 		placed := map[int]bool{} // (its threads shown on its lines, by index)
 		for _, h := range f.hunks {
 			card = append(card, cardRule)
@@ -383,18 +445,15 @@ func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		all = append(all, boxed(stops, len(out))...)
 		stops = nil
 		box := cardBox(card, width)
-		if noisy[i] {
+		if e.faded {
 			for k, l := range box {
 				box[k] = fade(l)
 			}
 		}
 		out = append(out, box...)
 	}
-	if len(order) == 0 {
+	if len(entries) == 0 {
 		out = emptyCard(gChangesLocal, "Nothing but noise", width)
-	}
-	if hidden > 0 {
-		out = append(out, "", dim.Render(plural(hidden, "file")+" hidden as noise (h shows them)"))
 	}
 	if d.left > 0 || diffCapped(d) {
 		note := "The rest left out: too long to show here"
@@ -569,6 +628,38 @@ func diffCapped(d *rowDiff) bool {
 	return n >= diffMaxLines
 }
 
+// diffThreads: r's review threads, as its details tell (none fetched yet,
+// local work: none)
+func (m *model) diffThreads(r *board.Row) []thread {
+	if det := m.details[detailKey(r)]; det != nil && !workDiff(r) {
+		return unfolded(det.Threads, m.talkOpen())
+	}
+	return nil
+}
+
+// codeBadge: what the Code tab of r's pull request shows of its files,
+// told on its head (see paneHeadBadge; "": nothing to tell, another tab):
+// its specs beside their code (S), else its noise hidden (h), how many
+func (m *model) codeBadge(r *board.Row) string {
+	if m.shownTab() != tabDiff {
+		return ""
+	}
+	view := m.codeView(r)
+	switch {
+	case view.specs != nil && view.showSpecs:
+		return accent.Render(gSpecMode + " spec mode")
+	case view.noise != nil && view.hideNoise:
+		d := m.diffs[diffKey(r)]
+		if d == nil {
+			return ""
+		}
+		if _, hidden := codeLayout(d, m.diffThreads(r), view); hidden > 0 {
+			return accent.Render(fmt.Sprintf("%s %d noise hidden", gNoiseHidden, hidden))
+		}
+	}
+	return ""
+}
+
 // diffContent: the Code tab's lines, r's (fetching meanwhile: said so;
 // failed: why, unless fetched once already: that shown)
 func (m *model) diffContent(r *board.Row, width int) []string {
@@ -583,9 +674,6 @@ func (m *model) diffContent(r *board.Row, width int) []string {
 	case d.err != "" && len(d.files) == 0: // (failed again, fetched once: what was, meanwhile)
 		return underCard(wrap(d.err, width-4, red), width)
 	}
-	var threads []thread // (its review threads, as its details tell: none fetched yet, none)
-	if det := m.details[detailKey(r)]; det != nil && !workDiff(r) {
-		threads = unfolded(det.Threads, m.talkOpen())
-	}
+	threads := m.diffThreads(r)
 	return m.tabStops(r.Key, tabDiff, width, func() ([]string, []stop) { return diffTabStops(d, threads, width, m.now, m.lookSince, m.codeView(r)) })
 }

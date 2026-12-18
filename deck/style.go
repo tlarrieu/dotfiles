@@ -18,6 +18,8 @@ const (
 	gChanges        = "󰏫"
 	gBotReviewing   = ""
 	gApproved       = "󰔔" // md thumb up outline
+	gSpecMode       = "󱈬" // md beaker check outline (S, see specs.go)
+	gNoiseHidden    = "󰘓" // md file hidden (h, see noise.go)
 	gReviewRequired = "󰛐" // md eye outline
 	gCodeOwner      = "󰨒" // md shield account outline: a code owner asked, in a pull request's reviewers
 	gReviewChanged  = "󱥽" // md eye refresh outline: gReviewRequired's, changed since my review
