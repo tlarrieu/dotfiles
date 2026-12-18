@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -449,7 +450,7 @@ func TestStickySnapsInPane(t *testing.T) {
 	m.height = 14
 	var seen []string
 	for range 40 {
-		lines := strings.Split(ansi.Strip(m.viewDetail(64)), "\n")
+		lines := strings.Split(ansi.Strip(m.viewDetail(80)), "\n") // (its title a line, its size's cell beside: see diffSize)
 		first := strings.TrimSpace(lines[4])
 		if !strings.HasPrefix(first, "╭") {
 			t.Fatalf("scroll %d: not a file's top first:\n%s", m.scroll, strings.Join(lines, "\n"))
@@ -501,5 +502,112 @@ func TestStickyFileHeadInPane(t *testing.T) {
 	if at < 1 || !strings.Contains(lines[at-1], "↑") || !strings.HasPrefix(strings.TrimSpace(lines[at-1]), "╭") ||
 		!strings.HasPrefix(strings.TrimSpace(lines[at+1]), "├") || strings.Contains(lines[at+2], "↑") {
 		t.Errorf("not its card's top, what's hidden on its border:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+// The pane's head: a pull request's size in cells at its title's end,
+// their edges joined: GitHub's, its diff not fetched (or cut short, or
+// empty); its diff's once fetched, a cell each, its code's, its specs',
+// its noise's; local work's, its diff's, once fetched; a ticket's: none
+func TestDiffSize(t *testing.T) {
+	m, _ := demoModel(t)
+	m.specs = []string{"spec/**"}
+	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
+	m.noise = map[string][]string{r.Repo: {"*.de.yml"}}
+	r.Add, r.Del = 12, 3
+	delete(m.diffs, diffKey(r))
+	showTab(m, tabMain)
+	head := headOf(t, ansi.Strip(m.View()), "#4127")
+	if !strings.HasSuffix(strings.TrimRight(head[1], " "), "│ +12 −3 │") || strings.Count(head[0], "┬") != 2 || strings.Count(head[2], "┴") != 2 {
+		t.Errorf("a pull request's, not in its cell:\n%s", strings.Join(head, "\n"))
+	}
+	cells := func(r *board.Row) string { return ansi.Strip(strings.Join(m.diffSize(r), " | ")) }
+	size := func(files ...diffFile) string {
+		m.diffs[diffKey(r)] = &rowDiff{files: files, fetched: fetched{at: m.now}}
+		return cells(r)
+	}
+	code := diffFile{path: "app/models/invoice.rb", add: 8, del: 2}
+	spec := diffFile{path: "spec/invoice_spec.rb", add: 4, del: 1}
+	noise := diffFile{path: "config/locales/invoices.de.yml", add: 30}
+	for _, c := range []struct {
+		files []diffFile
+		want  string
+	}{
+		{[]diffFile{code, spec, noise}, "+8 −2 | " + gSpecMode + " +4 −1 | " + gNoiseHidden + " +30 −0"},
+		{[]diffFile{code, noise}, "+8 −2 | " + gNoiseHidden + " +30 −0"},
+		{[]diffFile{code}, "+8 −2"},
+		{[]diffFile{spec}, gSpecMode + " +4 −1"},
+		{nil, "+12 −3"}, // (empty: GitHub's)
+	} {
+		if got := size(c.files...); got != c.want {
+			t.Errorf("%v: %q, want %q", c.files, got, c.want)
+		}
+	}
+	// Its cells side by side, each its edge joined to the borders
+	size(code, spec)
+	head = headOf(t, ansi.Strip(m.View()), "#4127")
+	if !strings.HasSuffix(strings.TrimRight(head[1], " "), "│ +8 −2 │ "+gSpecMode+" +4 −1 │") || strings.Count(head[0], "┬") != 3 || strings.Count(head[2], "┴") != 3 {
+		t.Errorf("not a cell each:\n%s", strings.Join(head, "\n"))
+	}
+	m.diffs[diffKey(r)].left = 3 // (cut short: GitHub's)
+	if got := cells(r); got != "+12 −3" {
+		t.Errorf("cut short: %q, want GitHub's", got)
+	}
+	w := &board.Row{Key: "work:api-9", Dir: t.TempDir(), Title: "Try a fix"}
+	if got := cells(w); got != "" {
+		t.Errorf("local work, its diff not fetched: %q", got)
+	}
+	m.diffs[diffKey(w)] = &rowDiff{files: []diffFile{{path: "a.rb", add: 4, del: 1}, {path: "b.rb", add: 2}, spec}, fetched: fetched{at: m.now}}
+	if got := cells(w); got != "+6 −1 | "+gSpecMode+" +4 −1" {
+		t.Errorf("local work: %q, want its files' sums", got)
+	}
+	if got := cells(&board.Row{Key: "linear:T-1", Ticket: &board.Ticket{ID: "T-1"}}); got != "" {
+		t.Errorf("a ticket: %q", got)
+	}
+}
+
+// Its size's cells dimmed whole while its Code tab doesn't show their
+// files: specs a line each (but in spec mode, S), noise hidden (h) or
+// left out (in spec mode); local work's, all shown
+func TestDiffSizeShown(t *testing.T) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+	m, _ := demoModel(t)
+	m.specs = []string{"spec/**"}
+	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
+	m.noise = map[string][]string{r.Repo: {"*.de.yml"}}
+	m.noiseHidden.file, m.specsShown.file = filepath.Join(t.TempDir(), "noise-hidden"), filepath.Join(t.TempDir(), "specs-shown")
+	if m.diffs == nil {
+		m.diffs = map[string]*rowDiff{}
+	}
+	m.diffs[diffKey(r)] = &rowDiff{files: []diffFile{
+		{path: "app/models/invoice.rb", add: 8, del: 2},
+		{path: "spec/invoice_spec.rb", add: 4, del: 1},
+		{path: "config/locales/invoices.de.yml", add: 30},
+	}, fetched: fetched{at: m.now}}
+	shown := func(glyph, n string) string {
+		g, c, _ := strings.Cut(n, " ")
+		return dim.Render(glyph+" ") + green.Render(g) + " " + red.Render(c)
+	}
+	hidden := func(glyph, n string) string { return dim.Render(glyph + " " + n) }
+	check := func(name string, specs, noise string) {
+		t.Helper()
+		got := m.diffSize(r)
+		if len(got) != 3 || got[1] != specs || got[2] != noise {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	check("at first", hidden(gSpecMode, "+4 −1"), shown(gNoiseHidden, "+30 −0"))
+	m.noiseHidden.toggle(detailKey(r), m.now)
+	check("noise hidden", hidden(gSpecMode, "+4 −1"), hidden(gNoiseHidden, "+30 −0"))
+	m.noiseHidden.toggle(detailKey(r), m.now)
+	m.specsShown.toggle(detailKey(r), m.now)
+	check("spec mode", shown(gSpecMode, "+4 −1"), hidden(gNoiseHidden, "+30 −0"))
+
+	w := &board.Row{Key: "work:api-9", Dir: t.TempDir(), Title: "Try a fix"}
+	m.diffs[diffKey(w)] = &rowDiff{files: []diffFile{{path: "a.rb", add: 2}, {path: "spec/a_spec.rb", add: 4, del: 1}}, fetched: fetched{at: m.now}}
+	if got := m.diffSize(w); len(got) != 2 || got[1] != shown(gSpecMode, "+4 −1") {
+		t.Errorf("local work: %q", got)
 	}
 }

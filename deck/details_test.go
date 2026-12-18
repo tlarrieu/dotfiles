@@ -708,10 +708,9 @@ func TestPaneHead(t *testing.T) {
 		if !strings.HasPrefix(l, "│") {
 			break
 		}
-		for _, f := range strings.Fields(strings.Trim(l, "│")) {
-			if f != "│" { // (the glyph's cell's rule)
-				words = append(words, f)
-			}
+		cells := strings.Split(strings.Trim(l, "│"), "│") // (its glyph's, its title's, its size's: see diffSize)
+		for _, c := range cells[:min(len(cells), 2)] {
+			words = append(words, strings.Fields(c)...)
 		}
 	}
 	if got := strings.Join(words, " "); got != gAudit+" #4127 "+r.Title+" (alice)" {

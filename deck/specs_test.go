@@ -129,11 +129,9 @@ func TestSpecsCodeTab(t *testing.T) {
 	if !strings.Contains(view, "describe Invoice do") || strings.Contains(view, "untested") || strings.Contains(view, "lines.sum") {
 		t.Errorf("not beside their code:\n%s", view)
 	}
-	// Told on its head, in a cell at its title's end, its edge joined
-	head := headOf(t, view, "#4127")
-	if !strings.HasSuffix(strings.TrimRight(head[1], " "), "│ "+gSpecMode+" spec mode │") || !strings.HasPrefix(head[0], "╭") ||
-		strings.Count(head[0], "┬") != 2 || strings.Count(head[len(head)-1], "┴") != 2 {
-		t.Errorf("not told on its head:\n%s", strings.Join(head, "\n"))
+	// Told by its head's sizes alone (see TestDiffSizeShown)
+	if head := headOf(t, view, "#4127"); strings.Contains(strings.Join(head, "\n"), "spec mode") || strings.Count(head[0], "┬") != 3 { // (its glyph's, its code's and its specs' sizes: see diffSize)
+		t.Errorf("told on its head:\n%s", strings.Join(head, "\n"))
 	}
 	if was := loadPRMarks(m.specsShown.file); !was.on("pr:acme/api#4127") {
 		t.Error("not kept")

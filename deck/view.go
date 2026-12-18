@@ -633,12 +633,13 @@ func headBottom(joined bool, width int) string {
 // whole, who opened it after (by: "" none) dimmed, in parens. In a card,
 // its bottom border left to paneBody
 func paneHead(glyph, id, title, by, note string, width int) []string {
-	return paneHeadBadge(glyph, id, title, by, note, "", width)
+	return paneHeadBadge(glyph, id, title, by, note, nil, width)
 }
 
-// paneHeadBadge: paneHead, badge (styled; "": none) in a cell of its own
-// at its title's end, its edge down the title's lines (see cardCell)
-func paneHeadBadge(glyph, id, title, by, note, badge string, width int) []string {
+// paneHeadBadge: paneHead, badges (styled) in cells of their own at its
+// title's end, side by side, their edges down the title's lines (see
+// cardCell)
+func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int) []string {
 	if title == "" {
 		return nil
 	}
@@ -656,8 +657,10 @@ func paneHeadBadge(glyph, id, title, by, note, badge string, width int) []string
 		cell = "  " + cardLine.Render("│") + " " // (the glyph's cell, its rule; the glyph in it on the first line)
 	}
 	room := width - 4 - w(cell)
-	if badge != "" {
-		room -= w(badge) + 3 // (its cell's edge, a space each side)
+	var badge, blank string // (on its first line; on the others, blank, their edges kept)
+	for _, b := range badges {
+		badge, blank = badge+cardCell+b, blank+cardCell+strings.Repeat(" ", w(b))
+		room -= w(b) + 3 // (its cell's edge, a space each side)
 	}
 	lines := strings.Split(ansi.Wrap(text, max(room, 1), ""), "\n")
 	for i := range lines {
@@ -695,11 +698,10 @@ func paneHeadBadge(glyph, id, title, by, note, badge string, width int) []string
 		} else {
 			lines[i] = cell + lines[i]
 		}
-		switch {
-		case badge != "" && i == 0:
-			lines[i] += cardCell + badge
-		case badge != "":
-			lines[i] += cardCell + strings.Repeat(" ", w(badge))
+		if i == 0 {
+			lines[i] += badge
+		} else {
+			lines[i] += blank
 		}
 	}
 	// My note (see notes.go): a part of its own under it, a rule across
@@ -778,7 +780,64 @@ func (m *model) rowHead(r *board.Row, width int) []string {
 	if r.Group == board.Review { // (a review, in whichever section: the loupe)
 		glyph = gLoupe
 	}
-	return paneHeadBadge(glyph, id, r.Title, r.Creator, note, m.codeBadge(r), width)
+	return paneHeadBadge(glyph, id, r.Title, r.Creator, note, m.diffSize(r), width)
+}
+
+// diffSize: how much r's code changes, told on its pane's head (see
+// rowHead) as a file's head tells its own (see diffTabStops), whatever its
+// tab: its diff's once fetched whole, a cell each, its code's, its specs'
+// (see github.specs, after gSpecMode), its noise's (see noise.go, after
+// gNoiseHidden), each left out at nothing, dimmed while its Code tab
+// doesn't show it (specs: a line each but in spec mode, S; noise: hidden,
+// h, or left out in spec mode); a pull request's before (its
+// diff cut short, or empty: all of it, as GitHub counts it, a cell). None:
+// not known, not code (a ticket's, an issue's)
+func (m *model) diffSize(r *board.Row) []string {
+	p := detailRow(r)
+	pr := p != nil && prRow(p)
+	if !pr && (!workDiff(r) || r.Ticket != nil || r.Issue != nil) {
+		return nil
+	}
+	counts := func(n [2]int) string {
+		return green.Render(fmt.Sprintf("+%d", n[0])) + " " + red.Render(fmt.Sprintf("−%d", n[1]))
+	}
+	cell := func(glyph string, n [2]int, shown bool) string { // (not shown: dimmed whole)
+		if !shown {
+			return dim.Render(fmt.Sprintf("%s +%d −%d", glyph, n[0], n[1]))
+		}
+		return dim.Render(glyph+" ") + counts(n)
+	}
+	if d := m.diffs[diffKey(r)]; d != nil && !d.at.IsZero() && d.left == 0 && (len(d.files) > 0 || !pr) {
+		view := m.codeView(r)
+		noise, spec := view.noise, noiseMatcher(m.specs) // (local work's specs too: apart, though shown as code)
+		var code, specs, noisy [2]int
+		for _, f := range d.files {
+			n := &code
+			switch {
+			case noise != nil && noise(f.path):
+				n = &noisy
+			case spec != nil && spec(f.path):
+				n = &specs
+			}
+			n[0], n[1] = n[0]+f.add, n[1]+f.del
+		}
+		var out []string
+		if code != [2]int{} || specs == [2]int{} && noisy == [2]int{} {
+			out = append(out, counts(code))
+		}
+		inFull := view.specs == nil || view.showSpecs // (else a line each)
+		if specs != [2]int{} {
+			out = append(out, cell(gSpecMode, specs, inFull))
+		}
+		if noisy != [2]int{} {
+			out = append(out, cell(gNoiseHidden, noisy, !view.hideNoise && (view.specs == nil || !view.showSpecs)))
+		}
+		return out
+	}
+	if !pr || !p.Sized {
+		return nil
+	}
+	return []string{counts([2]int{p.Add, p.Del})}
 }
 
 // viewBottom: the filter, as it's typed or kept (see filterPill), then
@@ -1334,24 +1393,45 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 func cardBox(lines []string, width int) []string {
 	inner := max(width-2, 1)
 	var rules []int
-	cells := map[int]int{}               // (a line's cell: where its edge is, see cardCell)
+	cells := map[int][]int{}             // (a line's cells: where their edges are, left to right, see cardCell)
 	padded := make([]string, len(lines)) // (lines its caller's still, as given: see promptTail)
 	for i, l := range lines {
 		if l == cardRule {
 			rules, l = append(rules, i), ""
 		}
-		if left, right, ok := strings.Cut(l, cardCell); ok {
-			at := max(inner-w(right)-3, 2) // (its edge's column, a space each side of right)
-			cells[i] = at
-			padded[i] = pad(cut(" "+left, at-1), at) + cardLine.Render("│") + pad(" "+right, inner-at-1)
+		if parts := strings.Split(l, cardCell); len(parts) > 1 {
+			// Its edges' columns, from the right: a space each side of
+			// each cell's text
+			ats := make([]int, len(parts)-1)
+			end := inner
+			for j := len(parts) - 1; j > 0; j-- {
+				ats[j-1] = max(end-w(parts[j])-3, 2*j)
+				end = ats[j-1]
+			}
+			cells[i] = ats
+			line := pad(cut(" "+parts[0], ats[0]-1), ats[0])
+			for j, at := range ats {
+				next := inner
+				if j+1 < len(ats) {
+					next = ats[j+1]
+				}
+				line += cardLine.Render("│") + pad(" "+parts[j+1], next-at-1)
+			}
+			padded[i] = line
 			continue
 		}
 		padded[i] = pad(" "+l, inner)
 	}
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cardLine.GetForeground())
 	out := strings.Split(box.Render(strings.Join(padded, "\n")), "\n")
-	edge := func(left, join, right string, at int) string {
-		return cardLine.Render(left + strings.Repeat("─", at) + join + strings.Repeat("─", inner-at-1) + right)
+	edge := func(left, join, right string, ats []int) string {
+		b := []rune(strings.Repeat("─", inner))
+		for _, at := range ats {
+			if at >= 0 && at < inner {
+				b[at] = []rune(join)[0]
+			}
+		}
+		return cardLine.Render(left + string(b) + right)
 	}
 	for _, i := range rules {
 		out[i+1] = cardLine.Render("├" + strings.Repeat("─", inner) + "┤") // (under its top border)
@@ -1376,7 +1456,8 @@ func cardBox(lines []string, width int) []string {
 }
 
 // cardCell: a card line's cell apart: what's after it, in a box of its own
-// at the line's end, its edge joining the card's borders (see cardBox)
+// at the line's end, its edge joining the card's borders (see cardBox);
+// a few on a line, a box each, side by side
 const cardCell = "\x00cell"
 
 // cardBoxIn: as cardBox, its border (its rules) in line's style, faint

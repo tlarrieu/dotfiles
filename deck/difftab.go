@@ -407,7 +407,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 	var marks diffMarks
 	view.showSpecs = view.showSpecs && view.specs != nil // (none to show: local work's)
 	view.hideNoise = view.hideNoise && view.noise != nil
-	entries, _ := codeLayout(d, threads, view) // (those hidden told on its head, see codeBadge)
+	entries, _ := codeLayout(d, threads, view) // (those hidden: told dimmed on its head, see diffSize)
 	var all, stops []stop
 	group := 0
 	inner := max(width-4, 1)
@@ -688,29 +688,6 @@ func (m *model) diffThreads(r *board.Row) []thread {
 		return unfolded(det.Threads, m.talkOpen())
 	}
 	return nil
-}
-
-// codeBadge: what the Code tab of r's pull request shows of its files,
-// told on its head (see paneHeadBadge; "": nothing to tell, another tab):
-// its specs beside their code (S), else its noise hidden (h), how many
-func (m *model) codeBadge(r *board.Row) string {
-	if m.shownTab() != tabDiff {
-		return ""
-	}
-	view := m.codeView(r)
-	switch {
-	case view.specs != nil && view.showSpecs:
-		return accent.Render(gSpecMode + " spec mode")
-	case view.noise != nil && view.hideNoise:
-		d := m.diffs[diffKey(r)]
-		if d == nil {
-			return ""
-		}
-		if _, hidden := codeLayout(d, m.diffThreads(r), view); hidden > 0 {
-			return accent.Render(fmt.Sprintf("%s %d noise hidden", gNoiseHidden, hidden))
-		}
-	}
-	return ""
 }
 
 // diffContent: the Code tab's lines, r's (fetching meanwhile: said so;

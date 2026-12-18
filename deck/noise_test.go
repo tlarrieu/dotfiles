@@ -136,8 +136,8 @@ func TestNoiseCodeTab(t *testing.T) {
 	// h: hidden, then shown
 	press(m, "h")
 	view = ansi.Strip(m.View())
-	if strings.Contains(view, "logo.png") || strings.Contains(view, "app/models/invoice.rb") || !strings.Contains(view, "│ "+gNoiseHidden+" 2 noise hidden │") {
-		t.Errorf("not hidden:\n%s", view)
+	if strings.Contains(view, "logo.png") || strings.Contains(view, "app/models/invoice.rb") || strings.Contains(view, "noise hidden") {
+		t.Errorf("not hidden (told dimmed on its head alone, see TestDiffSizeShown):\n%s", view)
 	}
 	if data, _ := os.ReadFile(m.noiseHidden.file); !strings.HasPrefix(string(data), "pr:acme/api#4127\t") {
 		t.Errorf("not kept: %q", data)
