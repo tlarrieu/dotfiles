@@ -526,3 +526,14 @@ func TestTalkReact(t *testing.T) {
 		t.Fatalf("refused: %q", m.note)
 	}
 }
+
+// What comment mode calls (stubbed in its tests): deck's own helpers,
+// each of them (see native)
+func TestTalkHelpersNative(t *testing.T) {
+	for _, fn := range []string{"github_comment", "github_edit_comment", "github_resolve", "github_hide", "github_react",
+		"linear_comment", "linear_edit_comment"} {
+		if native[fn] == nil {
+			t.Errorf("%s: not one of deck's helpers", fn)
+		}
+	}
+}
