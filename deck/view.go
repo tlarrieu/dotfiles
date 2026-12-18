@@ -344,7 +344,8 @@ func (m *model) agentFoot(r *board.Row, width int) []string {
 // bottom border a rule while the card's under it, its top border gone;
 // else closed, the content straight under it
 func (m *model) paneBody(tabs, head []string, join bool, content []string, agent, sticky bool, width, height int) string {
-	var follow *stop // (comment mode's cursor, moved: scrolled to, see talk.go)
+	var follow *stop  // (comment mode's cursor, moved: scrolled to, see talk.go)
+	var border string // (the card's top border, joined: its cells' edges on the head's bottom, see below)
 	if !agent {
 		content, follow = m.talkFrame(content)
 	}
@@ -355,7 +356,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	card := len(content) > 0 && strings.HasPrefix(ansi.Strip(content[0]), "╭")
 	switch {
 	case len(head) > 0 && join && card && !agent: // (its top border the head's bottom)
-		content = content[1:]
+		border, content = content[0], content[1:]
 		m.paneHunks, m.paneFiles = shiftedLines(m.paneHunks), shiftedFiles(m.paneFiles) // (their lines as drawn, see hunks.go)
 	case len(head) == 0 && card && len(top) > 0:
 		// No head: a card's border gap enough, its own. Told by the
@@ -453,6 +454,19 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		for col := headSplit + 1; col < len(last)-1; col++ {
 			if last[col] == '│' {
 				top[len(top)-1] = joint(top[len(top)-1], col, "┴")
+			}
+		}
+	}
+	if joined && border != "" { // (the card's cells' edges, up to it too: its first line's in sight)
+		edges, first := []rune(ansi.Strip(border)), []rune(ansi.Strip(content[0]))
+		for col := 1; col < min(len(edges), len(first))-1; col++ {
+			if edges[col] != '┬' || first[col] != '│' {
+				continue
+			}
+			if on := []rune(ansi.Strip(top[len(top)-1])); col < len(on) && on[col] == '┴' {
+				top[len(top)-1] = ansi.Cut(top[len(top)-1], 0, col) + cardLine.Render("┼") + ansi.Cut(top[len(top)-1], col+1, w(top[len(top)-1]))
+			} else {
+				top[len(top)-1] = joint(top[len(top)-1], col, "┬")
 			}
 		}
 	}
@@ -2110,14 +2124,51 @@ func (m *model) viewDetail(width int) string {
 // description under them (see descriptionLines), each part under a rule
 func overviewTab(d *detail, width int) []string {
 	inner := max(width-4, 1) // (see cardBox)
+	parts := checksParts(d, inner)
+	if right := (inner - 3) / 2; right >= columnMin && reviewsPart(d, 1) != nil { // (right: the narrower)
+		// Wide: its reviews and its checks side by side, a column each
+		left := inner - 3 - right
+		var checks []string
+		for i, p := range checksParts(d, right)[1:] { // (its reviews first: see checksParts)
+			if i > 0 {
+				checks = append(checks, "")
+			}
+			checks = append(checks, p...)
+		}
+		parts = [][]string{sideBySide(reviewsPart(d, left), checks, left, right)}
+	}
 	var card []string
-	for _, p := range append(checksParts(d, inner), descriptionLines(d, inner)) {
+	for _, p := range append(parts, descriptionLines(d, inner)) {
 		if len(card) > 0 {
 			card = append(card, cardRule)
 		}
 		card = append(card, p...)
 	}
 	return cardBox(card, width)
+}
+
+// columnMin: how wide a column of the Overview tab's at least, its
+// reviews' and its checks' side by side (see overviewTab): a reviewer's
+// name, its state, whether on an older commit; narrower, one under the
+// other
+const columnMin = 56
+
+// sideBySide: left and right side by side in a card (see cardBox), as wide as
+// told (the edge between them a cell's, see cardCell), the shorter's
+// bottom blank
+func sideBySide(left, right []string, lw, rw int) []string {
+	out := make([]string, max(len(left), len(right)))
+	for i := range out {
+		var l, r string
+		if i < len(left) {
+			l = left[i]
+		}
+		if i < len(right) {
+			r = right[i]
+		}
+		out[i] = pad(l, lw) + cardCell + pad(r, rw)
+	}
+	return out
 }
 
 // descriptionLines: a pull request's description, as markdown (its
@@ -2239,9 +2290,22 @@ func drafts(threads []thread) int {
 // of their state); skipped ones counted, at the end
 var checkOrder = map[string]int{"FAILURE": 0, "PENDING": 1, "CANCELLED": 2, "SUCCESS": 3}
 
-// checksParts: a pull request's reviews, then its merge group's checks
-// (in the merge queue), then its own, each a part of its card (see
-// overviewTab), inner wide (see checksPart)
+// reviewsPart: a pull request's reviews, inner wide: its approvals (those
+// required), each reviewer's; none: nil
+func reviewsPart(d *detail, inner int) []string {
+	if len(d.Reviewers) == 0 && d.ApprovalsRequired+d.OwnersMissing == 0 {
+		return nil
+	}
+	head := []string{bold.Render("Reviews")}
+	if d.ApprovalsRequired+d.OwnersMissing > 0 {
+		head = approvalLines(d.Approvals, d.ApprovalsRequired, d.OwnersMissing, inner)
+	}
+	return append(head, reviewLines(d.Reviewers, inner)...)
+}
+
+// checksParts: a pull request's reviews (see reviewsPart), then its merge
+// group's checks (in the merge queue), then its own, each a part of its
+// card (see overviewTab), inner wide (see checksPart)
 func checksParts(d *detail, inner int) [][]string {
 	var queue, own []check
 	skipped := 0
@@ -2257,12 +2321,8 @@ func checksParts(d *detail, inner int) [][]string {
 	}
 	var parts [][]string
 	part := func(lines ...string) { parts = append(parts, lines) }
-	if len(d.Reviewers) > 0 || d.ApprovalsRequired+d.OwnersMissing > 0 {
-		head := []string{bold.Render("Reviews")}
-		if d.ApprovalsRequired+d.OwnersMissing > 0 {
-			head = approvalLines(d.Approvals, d.ApprovalsRequired, d.OwnersMissing, inner)
-		}
-		part(append(head, reviewLines(d.Reviewers, inner)...)...)
+	if rev := reviewsPart(d, inner); rev != nil {
+		part(rev...)
 	}
 	// The skipped told by the pull request's checks' title
 	title := "Checks"

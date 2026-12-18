@@ -879,3 +879,49 @@ func TestDiscussionHidden(t *testing.T) {
 		t.Errorf("a hidden body shown:\n%s", v)
 	}
 }
+
+// Its Overview tab wide enough for two columns (see columnMin): its
+// reviews and its checks side by side, the edge between them joined to
+// the pane's head and to the description's rule; narrower, or no
+// reviews, one under the other
+func TestOverviewColumns(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 300, Height: 40})
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabMain)
+	d := m.details["pr:acme/api#4127"]
+	lines := strings.Split(ansi.Strip(strings.Join(overviewTab(d, 2*columnMin+7), "\n")), "\n")
+	approvals, checks := -1, -1
+	for i, l := range lines {
+		if strings.Contains(l, "Approvals") && strings.Contains(l, "Checks") {
+			approvals, checks = i, i
+		}
+	}
+	if approvals != 1 || checks != 1 || strings.Count(lines[0], "┬") != 1 {
+		t.Fatalf("wide: not side by side:\n%s", strings.Join(lines, "\n"))
+	}
+	if !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, "├") && strings.Count(l, "┴") == 1 }) {
+		t.Errorf("wide: its edge not joined to the description's rule:\n%s", strings.Join(lines, "\n"))
+	}
+	narrow := ansi.Strip(strings.Join(overviewTab(d, 2*columnMin+6), "\n"))
+	if strings.Contains(narrow, "┬") || strings.Index(narrow, "Checks") < strings.Index(narrow, "Approvals") {
+		t.Errorf("narrow: not one under the other:\n%s", narrow)
+	}
+	alone := ansi.Strip(strings.Join(overviewTab(&detail{Checks: d.Checks}, 200), "\n"))
+	if strings.Contains(alone, "┬") {
+		t.Errorf("no reviews: in columns:\n%s", alone)
+	}
+	// In its pane: the edge joined to the head's bottom (┼ under its size's
+	// cell, ┬ else)
+	view := ansi.Strip(m.View())
+	for _, l := range strings.Split(view, "\n") {
+		if at := strings.Index(l, "├───┴"); at >= 0 {
+			l = l[at:]
+			if strings.Count(l, "┬")+strings.Count(l, "┼") != 1 {
+				t.Errorf("its head's bottom, the edge not joined: %q", l)
+			}
+			return
+		}
+	}
+	t.Errorf("no head's bottom:\n%s", view)
+}
