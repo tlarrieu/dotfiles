@@ -14,8 +14,8 @@ import (
 
 // C: a comment of mine edited, on a ticket (see linear_edit_comment) or a
 // pull request (see github_edit_comment: its conversation's, a review
-// thread's, a review's summary; my pending review's drafts left out, r's
-// review edits them): the latest first, its text in the input; ctrl+n,
+// thread's, a review's summary, my pending review's drafts too): the
+// latest first, its text in the input; ctrl+n,
 // ctrl+p an older one, a newer one (what's typed in each kept, see
 // askKey). Enter: saved (unchanged, empty: nothing done), its details
 // fetched again
@@ -104,7 +104,7 @@ func ticketMine(d *ticketDetail) []answer {
 }
 
 // prMine: my comments on a pull request: in its review threads, on its
-// conversation, my reviews' summaries (drafts left out)
+// conversation, my reviews' summaries (my pending review's drafts too)
 func prMine(d *detail) []answer {
 	var out []answer
 	for _, t := range d.Threads {
@@ -128,11 +128,8 @@ func prMine(d *detail) []answer {
 }
 
 // threadMine: t's comment i (0: its first, then its replies), to edit: ok
-// false, not mine (a draft's: r's review edits them)
+// false, not mine (a draft of mine: mine, GitHub edits it as any)
 func threadMine(t thread, i int) (answer, bool) {
-	if t.Draft {
-		return answer{}, false
-	}
 	card := func(width int, now time.Time) []string {
 		return threadLines(t, width, now, time.Time{})
 	}
@@ -140,7 +137,7 @@ func threadMine(t thread, i int) (answer, bool) {
 		return mineToEdit(t.Comment, t.Body, t.At, true, card), t.Mine && t.Comment != ""
 	}
 	c := t.Comments[i-1]
-	return mineToEdit(c.ID, c.Body, c.At, true, card), c.Mine && !c.Draft && c.ID != ""
+	return mineToEdit(c.ID, c.Body, c.At, true, card), c.Mine && c.ID != ""
 }
 
 // saidMine: a conversation's comment, a review's summary, to edit: ok

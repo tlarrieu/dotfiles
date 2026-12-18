@@ -69,7 +69,7 @@ func TestEditCommentTicket(t *testing.T) {
 }
 
 // C on a pull request: mine in its threads, on its conversation, my
-// reviews' summaries (drafts left out), the latest first, saved by id
+// reviews' summaries, my drafts too, the latest first, saved by id
 func TestEditCommentPR(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
@@ -86,10 +86,10 @@ func TestEditCommentPR(t *testing.T) {
 	for _, a := range m.ask.replies {
 		ids = append(ids, a.edit)
 	}
-	if strings.Join(ids, " ") != "IC_1 PRR_1 PRRC_1" {
+	if strings.Join(ids, " ") != "PRRC_2 IC_1 PRR_1 PRRC_1" {
 		t.Fatalf("mine, the latest first: %q", ids)
 	}
-	press(m, "ctrl+n", "ctrl+n")
+	press(m, "ctrl+n", "ctrl+n", "ctrl+n")
 	if m.ask.input.Value() != "Fair: moving it in the next commit." {
 		t.Fatalf("the thread's: %q", m.ask.input.Value())
 	}

@@ -538,3 +538,38 @@ func TestTalkHelpersNative(t *testing.T) {
 		}
 	}
 }
+
+// C on a draft of mine (my pending review's thread, a draft reply): it
+// edited, as any comment of mine
+func TestTalkEditDraft(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	d := m.details["pr:acme/api#4127"]
+	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Author: "me", Body: "My draft", Mine: true, Draft: true,
+		Comment: "PRRC_9", Review: "mine", At: m.now})
+	m.gen++
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "enter")
+	m.View()
+	at := -1
+	for i, st := range m.paneStops {
+		if st.edit != nil && st.edit.edit == "PRRC_9" {
+			at = i
+		}
+	}
+	if at < 0 {
+		t.Fatal("my draft: not mine to edit")
+	}
+	m.talkTo(at)
+	m.View()
+	press(m, "C")
+	if m.ask == nil || m.ask.input.Value() != "My draft" {
+		t.Fatalf("C on my draft: %v, %q", m.ask, m.note)
+	}
+	typed(m, ", edited")
+	press(m, "enter")
+	if !strings.Contains(strings.Join(s.called, "\n"), "github_edit_comment PRRC_9 My draft, edited") {
+		t.Errorf("called: %q", s.called)
+	}
+}
