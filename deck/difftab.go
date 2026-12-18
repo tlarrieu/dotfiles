@@ -281,13 +281,14 @@ func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time) 
 		if f.note != "" {
 			counts += dim.Render(" · " + f.note)
 		}
-		// Its path cut from the left (its file name kept), its counts in sight
-		room := max(inner-w(counts)-2, 1)
+		// Its path cut from the left (its file name kept), its counts in a
+		// cell of their own at the end (see cardCell)
+		room := max(inner-w(counts)-3, 1)
 		name := bold.Render(cutLeft(f.path, room))
 		if f.from != "" {
 			name = cutLeft(dim.Render(f.from+" → ")+name, room)
 		}
-		card := []string{cut(name+"  "+counts, inner)}
+		card := []string{name + cardCell + counts}
 		placed := map[int]bool{} // (its threads shown on its lines, by index)
 		for _, h := range f.hunks {
 			card = append(card, cardRule)

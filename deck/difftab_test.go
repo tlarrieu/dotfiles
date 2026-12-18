@@ -99,8 +99,8 @@ func TestDiffTabPR(t *testing.T) {
 	}
 	showTab(m, tabDiff)
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"Code │ 4", "app/models/invoice.rb  +2 −1", "⋯ class Invoice", "[amount, 0].max",
-		"old_name.rb → new_name.rb", "spec/invoice_spec.rb  +2 −0 · new", "logo.png  +0 −0 · binary"} {
+	for _, want := range []string{"Code │ 4", "app/models/invoice.rb", "│ +2 −1 │", "⋯ class Invoice", "[amount, 0].max",
+		"old_name.rb → new_name.rb", "spec/invoice_spec.rb", "│ +2 −0 · new │", "logo.png", "│ +0 −0 · binary │"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
 		}
@@ -196,9 +196,14 @@ func TestDiffTabCards(t *testing.T) {
 		}
 	}
 	d.files[0].path = strings.Repeat("deep/", 30) + "invoice.rb"
-	title := ansi.Strip(strings.Split(strings.Join(diffTab(d, nil, 60, time.Time{}, time.Time{}), "\n"), "\n")[1])
-	if !strings.Contains(title, "…") || !strings.Contains(title, "/invoice.rb  +2 −1") {
-		t.Errorf("not cut from the left: %q", title)
+	card := strings.Split(ansi.Strip(strings.Join(diffTab(d, nil, 60, time.Time{}, time.Time{}), "\n")), "\n")
+	if title := card[1]; !strings.Contains(title, "…") || !strings.HasSuffix(title, "/invoice.rb │ +2 −1 │") {
+		t.Errorf("not cut from the left, its counts not in a cell at its end: %q", title)
+	}
+	// The cell's edge joining the card's top border, the rule under it
+	at := len([]rune(card[1][:strings.LastIndex(card[1], "│ +2")])) // (by cell: its lines' box drawing is multibyte)
+	if top, rule := []rune(card[0]), []rune(card[2]); at >= len(top) || at >= len(rule) || top[at] != '┬' || rule[at] != '┴' {
+		t.Errorf("its cell's edge not joined:\n%s", strings.Join(card[:3], "\n"))
 	}
 }
 
@@ -449,13 +454,28 @@ func TestStickySnapsInPane(t *testing.T) {
 		if !strings.HasPrefix(first, "╭") {
 			t.Fatalf("scroll %d: not a file's top first:\n%s", m.scroll, strings.Join(lines, "\n"))
 		}
-		name := strings.TrimSpace(strings.Trim(strings.TrimSpace(lines[5]), "│"))
+		name := strings.Join(strings.Fields(strings.Trim(strings.TrimSpace(lines[5]), "│")), " ") // (its cell's padding aside)
+		// Its counts' cell joined to its borders, pinned or not (┬ unless
+		// the top's label is where it'd go)
+		head, top, rule := []rune(lines[5]), []rune(lines[4]), []rune(lines[6])
+		var bars []int
+		for i, r := range head {
+			if r == '│' {
+				bars = append(bars, i)
+			}
+		}
+		if under := strings.TrimSpace(lines[6]); len(bars) == 3 && (strings.HasPrefix(under, "├") || strings.HasPrefix(under, "╰")) { // (a card's head: a rule, its border, under it)
+			at := bars[1]
+			if rule[at] != '┴' || top[at] != '┬' && top[at] != ' ' && !strings.ContainsRune("0123456789lines↑", top[at]) {
+				t.Errorf("scroll %d: its cell's edge not joined:\n%s", m.scroll, strings.Join(lines[4:7], "\n"))
+			}
+		}
 		if len(seen) == 0 || seen[len(seen)-1] != name {
 			seen = append(seen, name)
 		}
 		m.scroll++
 	}
-	want := []string{"app/models/invoice.rb  +2 −1", "old_name.rb → new_name.rb  +0 −0", "spec/invoice_spec.rb  +2 −0 · new"}
+	want := []string{"app/models/invoice.rb │ +2 −1", "old_name.rb → new_name.rb │ +0 −0", "spec/invoice_spec.rb │ +2 −0 · new"}
 	if len(seen) < len(want) || strings.Join(seen[:len(want)], "|") != strings.Join(want, "|") {
 		t.Errorf("files at the top, in turn: %q", seen)
 	}

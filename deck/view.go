@@ -527,10 +527,26 @@ func stickyHead(full []string, start int, lines []string, width int) []string {
 		return lines
 	}
 	lines = append([]string{}, lines...)
-	lines[0] = dashed("╭", "╮", hidden("↑", start), width)
+	lines[0] = cellJoined(dashed("╭", "╮", hidden("↑", start), width), full[top], '┬')
 	lines[1] = full[top+1]
 	lines[2] = cardLine.Render("├" + strings.Repeat("─", max(width-2, 0)) + "┤")
+	if rule := full[top+2]; strings.HasPrefix(ansi.Strip(rule), "├") { // (its own: its cell's edge joined, see cardCell)
+		lines[2] = rule
+	}
 	return lines
+}
+
+// cellJoined: border, drawn over was (a card's border, a rule), its joins
+// kept (join: ┬, a cell's edge under it; ┴, over it: see cardCell) where
+// it has a dash (not its label)
+func cellJoined(border, was string, join rune) string {
+	plain, old := []rune(ansi.Strip(border)), []rune(ansi.Strip(was))
+	for at := 1; at < min(len(plain), len(old))-1; at++ {
+		if old[at] == join && (plain[at] == '┄' || plain[at] == '─') {
+			border = ansi.Cut(border, 0, at) + cardLine.Render(string(join)) + ansi.Cut(border, at+1, len(plain))
+		}
+	}
+	return border
 }
 
 // inCard: whether line is a card's, within it (its side border first; a
@@ -563,10 +579,10 @@ func torn(lines []string, above, below, width int) []string {
 		return strings.Repeat(" ", max((width-w(label))/2, 0)) + label
 	}
 	if above > 0 {
-		lines[0] = edge(lines[0], above+1, true)
+		lines[0] = cellJoined(edge(lines[0], above+1, true), lines[0], '┬')
 	}
 	if below > 0 {
-		lines[len(lines)-1] = edge(lines[len(lines)-1], below+1, false)
+		lines[len(lines)-1] = cellJoined(edge(lines[len(lines)-1], below+1, false), lines[len(lines)-1], '┴')
 	}
 	return lines
 }
@@ -1289,20 +1305,50 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 func cardBox(lines []string, width int) []string {
 	inner := max(width-2, 1)
 	var rules []int
+	cells := map[int]int{}               // (a line's cell: where its edge is, see cardCell)
 	padded := make([]string, len(lines)) // (lines its caller's still, as given: see promptTail)
 	for i, l := range lines {
 		if l == cardRule {
 			rules, l = append(rules, i), ""
 		}
+		if left, right, ok := strings.Cut(l, cardCell); ok {
+			at := max(inner-w(right)-3, 2) // (its edge's column, a space each side of right)
+			cells[i] = at
+			padded[i] = pad(cut(" "+left, at-1), at) + cardLine.Render("│") + pad(" "+right, inner-at-1)
+			continue
+		}
 		padded[i] = pad(" "+l, inner)
 	}
 	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cardLine.GetForeground())
 	out := strings.Split(box.Render(strings.Join(padded, "\n")), "\n")
+	edge := func(left, join, right string, at int) string {
+		return cardLine.Render(left + strings.Repeat("─", at) + join + strings.Repeat("─", inner-at-1) + right)
+	}
 	for _, i := range rules {
 		out[i+1] = cardLine.Render("├" + strings.Repeat("─", inner) + "┤") // (under its top border)
 	}
+	// A cell's edge joining the borders above and under it (the card's, a
+	// rule's)
+	for i, at := range cells {
+		switch {
+		case i == 0:
+			out[0] = edge("╭", "┬", "╮", at)
+		case lines[i-1] == cardRule:
+			out[i] = edge("├", "┬", "┤", at)
+		}
+		switch {
+		case i == len(lines)-1:
+			out[i+2] = edge("╰", "┴", "╯", at)
+		case lines[i+1] == cardRule:
+			out[i+2] = edge("├", "┴", "┤", at)
+		}
+	}
 	return out
 }
+
+// cardCell: a card line's cell apart: what's after it, in a box of its own
+// at the line's end, its edge joining the card's borders (see cardBox)
+const cardCell = "\x00cell"
 
 // cardBoxIn: as cardBox, its border (its rules) in line's style, faint
 // too if it is (lipgloss's borders: a color alone). Lines too long: cut
