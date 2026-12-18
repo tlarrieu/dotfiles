@@ -46,7 +46,7 @@ func TestDescribeText(t *testing.T) {
 func TestDescribePR(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDescription)
+	showTab(m, tabMain)
 	m.View()
 	pr := detailRow(m.selected())
 	was := pr.Title
@@ -87,7 +87,7 @@ func TestDescribeNotMine(t *testing.T) {
 	if r := m.selected(); r == nil || !prRow(r) {
 		t.Skip("no pull request to review in the demo")
 	}
-	showTab(m, tabDescription)
+	showTab(m, tabMain)
 	m.View()
 	var seen string
 	neovimWrites(m, "x\n", &seen)
@@ -115,7 +115,7 @@ func TestDescribeTicket(t *testing.T) {
 	if id == "" {
 		t.Fatal("no ticket fetched in the demo")
 	}
-	showTab(m, tabChecks)
+	showTab(m, tabMain)
 	m.View()
 	r := m.selected()
 	d := m.tickets[r.Ticket.ID]

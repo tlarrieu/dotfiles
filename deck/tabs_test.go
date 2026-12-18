@@ -13,9 +13,8 @@ func TestTabOrder(t *testing.T) {
 	m, _ := demoModel(t)
 	const (
 		A  = tabAgent
-		C  = tabChecks
+		C  = tabMain
 		D  = tabDiscussion
-		De = tabDescription
 		Co = tabDiff
 	)
 	pr := func(g board.Group, n int) *board.Row {
@@ -34,29 +33,30 @@ func TestTabOrder(t *testing.T) {
 		}
 	}
 
-	// Mine: Checks, Discussion, Code, Description; those needing me first
+	// Mine: Overview, Discussion, Code; Discussion first when it waits on me,
+	// its checks not failing
 	mine := pr(board.Iterate, 1)
-	check("mine", mine, []int{C, D, Co, De}, C)
+	check("mine", mine, []int{C, D, Co}, C)
 	m.details[detailKey(mine)] = waiting
-	check("mine, a thread waiting", mine, []int{D, C, Co, De}, D)
+	check("mine, a thread waiting", mine, []int{D, C, Co}, D)
 	mine.Reasons = []string{"conflict"}
-	check("mine, a conflict, a thread waiting", mine, []int{C, D, Co, De}, C)
+	check("mine, a conflict, a thread waiting", mine, []int{C, D, Co}, C)
 	m.details[detailKey(mine)] = answered
 	mine.Reasons = []string{"feedback"} // (not the checks')
-	check("mine, answered", mine, []int{C, D, Co, De}, C)
+	check("mine, answered", mine, []int{C, D, Co}, C)
 	m.details[detailKey(mine)] = &detail{Comments: []comment{{Mine: true}, {Author: "dave"}}}
-	check("mine, a comment past my last", mine, []int{D, C, Co, De}, D)
+	check("mine, a comment past my last", mine, []int{D, C, Co}, D)
 	m.details[detailKey(mine)] = &detail{Comments: []comment{{Author: "dave", Acked: true}}}
-	check("mine, a comment acknowledged", mine, []int{C, D, Co, De}, C)
+	check("mine, a comment acknowledged", mine, []int{C, D, Co}, C)
 	m.details[detailKey(mine)] = &detail{Threads: []thread{{Author: "bob", Resolved: true}}}
-	check("mine, a thread resolved", mine, []int{C, D, Co, De}, C)
+	check("mine, a thread resolved", mine, []int{C, D, Co}, C)
 
 	// Its agent: first, landed on
 	mine.Session, mine.Agent = "1", "running"
-	check("mine, its agent at work", mine, []int{A, C, D, Co, De}, A)
+	check("mine, its agent at work", mine, []int{A, C, D, Co}, A)
 	mine.Agent = "done"
 	mine.SetLevel(board.Done)
-	check("mine, its agent done", mine, []int{A, C, D, Co, De}, A)
+	check("mine, its agent done", mine, []int{A, C, D, Co}, A)
 	mine.Session, mine.Agent = "", ""
 	mine.SetLevel(board.None)
 
@@ -64,27 +64,27 @@ func TestTabOrder(t *testing.T) {
 	ship := pr(board.Shipping, 2)
 	ship.Reasons = []string{"queue"}
 	m.details[detailKey(ship)] = waiting
-	check("shipping, its queue failing", ship, []int{C, D, Co, De}, C)
+	check("shipping, its queue failing", ship, []int{C, D, Co}, C)
 
-	// One I review: Description first, Checks last; a thread of mine
-	// answered: Discussion first; one not mine: not
+	// One I review: Overview first; a thread of mine answered: Discussion
+	// first; one not mine: not
 	rev := pr(board.Review, 3)
-	check("a review", rev, []int{De, D, Co, C}, De)
+	check("a review", rev, []int{C, D, Co}, C)
 	m.details[detailKey(rev)] = waiting
-	check("a review, others' thread", rev, []int{De, D, Co, C}, De)
+	check("a review, others' thread", rev, []int{C, D, Co}, C)
 	m.details[detailKey(rev)] = reviewing
-	check("a review, mine answered", rev, []int{D, De, Co, C}, D)
+	check("a review, mine answered", rev, []int{D, C, Co}, D)
 	m.details[detailKey(rev)] = &detail{Comments: []comment{{Author: "dave"}}}
-	check("a review, a comment", rev, []int{De, D, Co, C}, De)
+	check("a review, a comment", rev, []int{C, D, Co}, C)
 
-	// A bot's: Checks, Code first
+	// A bot's: Overview, Code first
 	bot := pr(board.Review, 4)
 	bot.Bot = true
-	check("a bot's", bot, []int{C, Co, De, D}, C)
+	check("a bot's", bot, []int{C, Co, D}, C)
 
 	// A checkout of mine: as its pull request
 	child := &board.Row{Key: "work:x", Child: true, Parent: mine}
-	check("a checkout of mine", child, []int{C, D, Co, De}, C)
+	check("a checkout of mine", child, []int{C, D, Co}, C)
 
 	// A ticket: Ticket, Discussion (first: a comment waiting on me)
 	tk := &board.Row{Key: "linear:T-1", Ticket: &board.Ticket{ID: "T-1"}}
@@ -126,19 +126,18 @@ func TestTabOrder(t *testing.T) {
 func TestTabLanding(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4120") // one I review
-	if m.shownTab() != tabDescription {
+	if m.shownTab() != tabMain {
 		t.Fatalf("a review: landed on %d", m.shownTab())
 	}
-	showTab(m, tabChecks)
 	at := pickKey(t, m, "pr:acme/api#4127") // mine, its agent at work
 	if m.shownTab() != tabAgent {
 		t.Fatalf("mine: landed on %d", m.shownTab())
 	}
-	showTab(m, tabDescription)
+	showTab(m, tabDiscussion)
 	r := m.selected()
-	r.Reasons = nil // its checks fixed: Checks no more first…
+	r.Reasons = nil // its checks fixed, its comments gone: its Overview tab first…
 	m.details[detailKey(r)].Comments = nil
-	if m.shownTab() != tabDescription { // …its tab held
+	if m.shownTab() != tabDiscussion { // …its tab held
 		t.Fatalf("changed under me: tab %d", m.shownTab())
 	}
 	press(m, "j", "k") // off it and back: its first again

@@ -275,7 +275,7 @@ func tabPill(name string, on bool) string {
 		mark, name, _ = strings.Cut(name, " ")
 		mark += " "
 	}
-	// Its count apart ("Checks │ 1"): a box's bar, the cell's height
+	// Its count apart ("Overview │ 1"): a box's bar, the cell's height
 	// whole, in the background's color, a hole through the pill
 	if tab, count, ok := strings.Cut(name, " "); ok {
 		bar := style.Render("│")
@@ -952,7 +952,7 @@ var keyGroups = []struct {
 	{"Views", [][2]string{{"space", "toggle the agents view"}, {"$", "toggle the projects view"},
 		{"u", "toggle the focus view"},
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
-	{"Comments", [][2]string{{"enter", "comment mode (Discussion, Code); edit (Description, Ticket)"}, {"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
+	{"Comments", [][2]string{{"enter", "comment mode (Discussion, Code); edit (Overview, Ticket)"}, {"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
 		{"c", "reply"}, {"C", "edit mine"}, {"x", "resolve its thread, hide it, delete my draft"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"þ/ß", "full screen, a diff: next, previous hunk"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"},
@@ -1969,7 +1969,7 @@ func (m *model) viewDetail(width int) string {
 		}
 		if fetched {
 			switch i {
-			case tabChecks:
+			case tabMain:
 				count = fmt.Sprintf(" %d", checksCount(d.Checks))
 			case tabDiscussion:
 				count = fmt.Sprintf(" %d", unresolved(d.Threads))
@@ -1997,26 +1997,38 @@ func (m *model) viewDetail(width int) string {
 		content = underCard(wrap(d.err, inner-4, red), inner)
 	case !fetched:
 		content = underCard([]string{m.spin.View() + " " + blue.Render("fetching it from GitHub")}, inner)
-	case tab == tabChecks:
-		content = m.tabLines(r.Key, tab, inner, func() []string { return checksTab(d, inner) })
+	case tab == tabMain:
+		content = m.tabLines(r.Key, tab, inner, func() []string { return overviewTab(d, inner) })
 	case tab == tabDiscussion:
 		content = m.tabStops(r.Key, tab, inner, func() ([]string, []stop) { return discussionStops(d, inner, m.now, m.lookSince, m.talkOpen()) })
-	case tab == tabDescription:
-		content = m.tabLines(r.Key, tab, inner, func() []string { return descriptionTab(d, inner) })
 	}
-	join := tab == tabChecks || tab == tabDescription // (their cards: see paneBody)
+	join := tab == tabMain // (its card: see paneBody)
 	return box.Render(m.paneBody(tabs, m.rowHead(r, inner), join, content, tab == tabAgent, tab == tabDiff || tab == tabPending, inner, h))
 }
 
-// descriptionTab: a pull request's description, as markdown (its images
-// shown, see picLines), else so; in a card (joined to the pane's head,
-// see paneBody), its thematic breaks rules across it, no blank line
-// around them
-func descriptionTab(d *detail, width int) []string {
+// overviewTab: a pull request's Overview tab, a card (joined to the
+// pane's head, see paneBody), as a ticket's (see ticketTab): its reviews
+// and checks (see checksParts; short, passing: see checksPart), its
+// description under them (see descriptionLines), each part under a rule
+func overviewTab(d *detail, width int) []string {
 	inner := max(width-4, 1) // (see cardBox)
+	var card []string
+	for _, p := range append(checksParts(d, inner), descriptionLines(d, inner)) {
+		if len(card) > 0 {
+			card = append(card, cardRule)
+		}
+		card = append(card, p...)
+	}
+	return cardBox(card, width)
+}
+
+// descriptionLines: a pull request's description, as markdown (its
+// images shown, see picLines), else so; inner wide, its thematic breaks
+// rules across its card, no blank line around them
+func descriptionLines(d *detail, inner int) []string {
 	body := cleanBody(d.Description)
 	if strings.TrimSpace(body) == "" {
-		return emptyCard(gNote, "No description", width)
+		return []string{dim.Render(gNote + " No description")}
 	}
 	hr := strings.Repeat("─", inner)
 	var card []string
@@ -2033,7 +2045,10 @@ func descriptionTab(d *detail, width int) []string {
 	if len(card) > 0 && card[len(card)-1] == cardRule {
 		card = card[:len(card)-1]
 	}
-	return cardBox(card, width)
+	if len(card) > 0 && card[0] == cardRule { // (its part's own rule above it)
+		card = card[1:]
+	}
+	return card
 }
 
 // tabKey: what a tab's lines are built from: what came since (see gen),
@@ -2126,9 +2141,10 @@ func drafts(threads []thread) int {
 // of their state); skipped ones counted, at the end
 var checkOrder = map[string]int{"FAILURE": 0, "PENDING": 1, "CANCELLED": 2, "SUCCESS": 3}
 
-// In the merge queue: its merge group's checks first, under a heading, then
-// the pull request's
-func checksTab(d *detail, width int) []string {
+// checksParts: a pull request's reviews, then its merge group's checks
+// (in the merge queue), then its own, each a part of its card (see
+// overviewTab), inner wide (see checksPart)
+func checksParts(d *detail, inner int) [][]string {
 	var queue, own []check
 	skipped := 0
 	for _, c := range d.Checks {
@@ -2141,16 +2157,8 @@ func checksTab(d *detail, width int) []string {
 			own = append(own, c)
 		}
 	}
-	inner := max(width-4, 1) // within its card (see cardBox)
-	// One card: its reviews, then the merge group's checks, then its own,
-	// each part under a rule
-	var card []string
-	part := func(lines ...string) {
-		if len(card) > 0 {
-			card = append(card, cardRule)
-		}
-		card = append(card, lines...)
-	}
+	var parts [][]string
+	part := func(lines ...string) { parts = append(parts, lines) }
 	if len(d.Reviewers) > 0 || d.ApprovalsRequired+d.OwnersMissing > 0 {
 		head := []string{bold.Render("Reviews")}
 		if d.ApprovalsRequired+d.OwnersMissing > 0 {
@@ -2161,19 +2169,41 @@ func checksTab(d *detail, width int) []string {
 	// The skipped told by the pull request's checks' title
 	title := "Checks"
 	if len(queue) > 0 {
-		part(append([]string{bold.Render("In the merge queue"), checksBar(queue, 0, inner)}, checkLines(queue, inner)...)...)
+		part(checksPart(bold.Render("In the merge queue"), queue, 0, inner)...)
 		title = "On the pull request"
 	}
 	head := bold.Render(title)
-	if skipped > 0 {
-		head += " " + dim.Render(fmt.Sprintf("%d skipped", skipped))
-	}
 	if len(d.Checks) == 0 {
 		part(head, dim.Render("No checks"))
 	} else {
-		part(append([]string{head, checksBar(own, skipped, inner)}, checkLines(own, inner)...)...)
+		part(checksPart(head, own, skipped, inner)...)
 	}
-	return cardBox(card, width)
+	return parts
+}
+
+// checksPart: checks under their title (head), their bar, each on a line
+// (see checkLines); none failing nor running, their bar alone, how many
+// passed (and were skipped) by their title; those not counted (see
+// check.Ignored) deciding nothing
+func checksPart(head string, checks []check, skipped, inner int) []string {
+	settled := !slices.ContainsFunc(checks, func(c check) bool { return !c.Ignored && (c.State == "FAILURE" || c.State == "PENDING") })
+	var shown []check // (settled: those cancelled, those not counted failing or running, alone)
+	for _, c := range checks {
+		if !settled || c.State != "SUCCESS" {
+			shown = append(shown, c)
+		}
+	}
+	var counts []string
+	if passed := len(checks) - len(shown); passed > 0 {
+		counts = append(counts, fmt.Sprintf("%d passed", passed))
+	}
+	if skipped > 0 {
+		counts = append(counts, fmt.Sprintf("%d skipped", skipped))
+	}
+	if len(counts) > 0 {
+		head += " " + dim.Render(strings.Join(counts, ", "))
+	}
+	return append([]string{head, checksBar(checks, skipped, inner)}, checkLines(shown, inner)...)
 }
 
 // checksBar: checks (and skipped ones), as GitHub's merge box shows them: a

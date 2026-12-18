@@ -54,7 +54,7 @@ func TestDetailsFollowRow(t *testing.T) {
 	s.replies["github_pr_details"] = prDetails
 	delete(m.details, "pr:acme/api#4133")
 	pick(t, m, "#4133")
-	showTab(m, tabChecks) // its Checks tab, fetched
+	showTab(m, tabMain) // its Checks tab, fetched
 	reload := func(ci string) {
 		var rows []*board.Row
 		for _, r := range m.rows {
@@ -89,7 +89,7 @@ func TestRowBehindDetails(t *testing.T) {
 	r := m.selected()
 	r.CI, r.CIRunning = "SUCCESS", false
 	m.refreshing = true // r's refresh under way: not over as the row's rerun is
-	showTab(m, tabChecks)
+	showTab(m, tabMain)
 	if s.last(s.reran) != "merge-queue --pr acme/api#4133" {
 		t.Fatalf("not caught up: reran %q", s.reran)
 	}
@@ -119,7 +119,7 @@ func TestTabLinesCached(t *testing.T) {
 	m.now = m.now.Truncate(time.Minute) // (a second on: the same minute)
 	built := 0
 	build := func() []string { built++; return []string{"x"} }
-	lines := func() { m.tabLines("pr:a#1", tabChecks, 80, build) }
+	lines := func() { m.tabLines("pr:a#1", tabMain, 80, build) }
 	lines()
 	m.Update(clockMsg(m.now.Add(time.Second)))
 	m.Update(spinner.TickMsg{})
@@ -150,14 +150,14 @@ func TestFetchDetails(t *testing.T) {
 	if m.shownTab() != tabAgent || strings.Contains(strings.Join(s.called, "|"), "github_pr_details") {
 		t.Fatal("fetched for the Agent tab")
 	}
-	press(m, "ctrl+n") // Checks
+	press(m, "ctrl+n") // Overview
 	if s.last(s.called) != "github_pr_details acme/api 4133" {
 		t.Fatalf("called %q", s.called)
 	}
 	v := m.View()
-	for _, want := range []string{"Checks │ 1", "Discussion │ 1", "rspec", "(not counted)", "1 skipped"} {
+	for _, want := range []string{"Overview │ 1", "Discussion │ 1", "rspec", "(not counted)", "1 skipped"} {
 		if !strings.Contains(v, want) {
-			t.Errorf("no %q in the Checks tab", want)
+			t.Errorf("no %q in the Overview tab", want)
 		}
 	}
 	if strings.Index(v, "rspec") > strings.Index(v, "lint") {
@@ -182,7 +182,7 @@ func TestFetchDetails(t *testing.T) {
 	s.replies["github_pr_details"] = "!HTTP 502"
 	delete(m.details, "pr:acme/web#981")
 	pick(t, m, "#981")
-	showTab(m, tabChecks)
+	showTab(m, tabMain)
 	if !strings.Contains(m.View(), "Could not fetch it from GitHub: HTTP 502") {
 		t.Error("failure not told")
 	}
@@ -198,7 +198,7 @@ func TestDemoDetails(t *testing.T) {
 		}
 	}
 	for range m.visible {
-		for _, tab := range []int{tabChecks, tabDiscussion, tabDescription} { // (the diff: none in the demo)
+		for _, tab := range []int{tabMain, tabDiscussion, tabMain} { // (the diff: none in the demo)
 			showTab(m, tab)
 		}
 		press(m, "j")
@@ -216,7 +216,7 @@ func TestChildDetails(t *testing.T) {
 	delete(m.details, "pr:acme/api#4127")
 	pick(t, m, "api-4")
 	drain(m, m.fetchDetails()) // (landed on its Checks: no Agent tab, no session of its own)
-	if m.shownTab() != tabChecks || s.last(s.called) != "github_pr_details acme/api 4127" {
+	if m.shownTab() != tabMain || s.last(s.called) != "github_pr_details acme/api 4127" {
 		t.Fatalf("called %q", s.called)
 	}
 	if v := m.View(); !strings.Contains(v, "rspec") || strings.Contains(v, "fetching it from GitHub") {
@@ -329,9 +329,9 @@ func TestChecksOrder(t *testing.T) {
 		{Name: "optional-red", State: "FAILURE", Ignored: true},
 	}}
 	var got []string
-	for _, l := range checksTab(d, 80)[3:] { // in their card, under its title and bar
-		if f := strings.Fields(l); len(f) > 2 {
-			got = append(got, f[2]) // (its border, the check's glyph, its name)
+	for _, l := range checksParts(d, 76)[0][2:] { // under their title and bar
+		if f := strings.Fields(l); len(f) > 1 {
+			got = append(got, f[1]) // (the check's glyph, its name)
 		}
 	}
 	want := "rspec optional-red lint security-scan green optional-green"
@@ -354,7 +354,7 @@ func TestQueueChecks(t *testing.T) {
 	delete(m.details, "pr:acme/api#4133")
 	pick(t, m, "#4133")
 	m.selected().QueueCommit = "abc123"
-	showTab(m, tabChecks) // the pane, its Checks tab
+	showTab(m, tabMain) // the pane, its Overview tab
 	if s.last(s.called) != "github_pr_details acme/api 4133 abc123" {
 		t.Fatalf("called %q", s.called)
 	}
@@ -363,7 +363,7 @@ func TestQueueChecks(t *testing.T) {
 		t.Fatalf("checks: %+v", d)
 	}
 	v := m.View()
-	order := []string{"Checks │ 1", "In the merge queue", "lockfile", "queue-lint", "On the pull request", "lint", "rspec"}
+	order := []string{"Overview │ 1", "In the merge queue", "lockfile", "queue-lint", "On the pull request 2 passed"}
 	at := 0
 	for _, want := range order {
 		i := strings.Index(v[at:], want)
@@ -437,9 +437,9 @@ func TestReviewers(t *testing.T) {
 		t.Errorf("reviewers:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// Atop the checks, in a card: a team's members under it; full width
-	lines := checksTab(d, 70)
+	lines := overviewTab(d, 70)
 	text := strings.Join(lines, "\n")
-	for _, want := range []string{"Approvals", gLinkLast, "code owner", "older commit", "asked again", "review-bot (bot)", "Checks", "lint"} {
+	for _, want := range []string{"Approvals", gLinkLast, "code owner", "older commit", "asked again", "review-bot (bot)", "Checks 1 passed"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)
 		}
@@ -598,23 +598,27 @@ func TestAssignedBy(t *testing.T) {
 	}
 }
 
-// A pull request's Description tab: its body, as markdown, in a card,
-// its thematic breaks rules across it, else so; not a ticket's nor an
-// issue's (its Ticket, Issue tab instead)
-func TestDescriptionTab(t *testing.T) {
+// A pull request's Overview tab: a card, its reviews and checks, its
+// description (as markdown) under them, whoever's it is. Its
+// description's thematic breaks rules across it, none: so
+func TestOverviewTab(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDescription)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Description") || !strings.Contains(v, "Round in the currency") ||
-		strings.Contains(v, "## Changes") {
-		t.Errorf("its description:\n%s", v)
+	showTab(m, tabMain)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "Overview │ 1") || strings.Contains(v, "Description") || strings.Contains(v, "Checks │") {
+		t.Errorf("its tab, the only one of both:\n%s", v)
 	}
-	none := ansi.Strip(strings.Join(descriptionTab(&detail{}, 40), "\n"))
-	if lines := strings.Split(none, "\n"); len(lines) != 3 || !strings.Contains(lines[1], "No description") {
+	v := ansi.Strip(strings.Join(overviewTab(m.details["pr:acme/api#4127"], 80), "\n"))
+	checks, desc := strings.Index(v, "rspec"), strings.Index(v, "Round in the currency")
+	if checks < 0 || desc < checks || strings.Contains(v, "## Changes") || strings.Count(v, "╭") != 1 {
+		t.Errorf("not one card, its checks (at %d) then its description (at %d):\n%s", checks, desc, v)
+	}
+	none := ansi.Strip(strings.Join(overviewTab(&detail{}, 40), "\n"))
+	if lines := strings.Split(none, "\n"); len(lines) != 6 || !strings.Contains(lines[2], "No checks") || !strings.Contains(lines[4], "No description") {
 		t.Errorf("none:\n%s", none)
 	}
-	ruled := ansi.Strip(strings.Join(descriptionTab(&detail{Description: "above\n\n---\n\nbelow\n\n---"}, 40), "\n"))
+	ruled := ansi.Strip(strings.Join(cardBox(descriptionLines(&detail{Description: "---\n\nabove\n\n---\n\nbelow\n\n---"}, 36), 40), "\n"))
 	if want := []string{"╭", "│ above", "├", "│ below", "╰"}; strings.Count(ruled, "\n") != len(want)-1 {
 		t.Errorf("a break: not a rule across it, no blank line around:\n%s", ruled)
 	} else {
@@ -624,14 +628,35 @@ func TestDescriptionTab(t *testing.T) {
 			}
 		}
 	}
-	pickKey(t, m, "linear:INV-31")
-	if m.shownTab() == tabDescription || strings.Contains(ansi.Strip(m.View()), "Description") {
-		t.Errorf("a ticket: tab %d", m.shownTab())
+}
+
+// Checks none failing nor running: their bar alone, how many passed by
+// their title (those cancelled, those not counted failing, still listed);
+// one failing, all listed
+func TestChecksSettled(t *testing.T) {
+	text := func(checks ...check) string {
+		return ansi.Strip(strings.Join(checksParts(&detail{Checks: checks}, 60)[0], "\n"))
+	}
+	green := text(check{Name: "lint", State: "SUCCESS"}, check{Name: "rspec", State: "SUCCESS"}, check{Name: "docs", State: "SKIPPED"})
+	if lines := strings.Split(green, "\n"); len(lines) != 2 || !strings.Contains(lines[0], "Checks 2 passed, 1 skipped") {
+		t.Errorf("all passing:\n%s", green)
+	}
+	cancelled := text(check{Name: "lint", State: "SUCCESS"}, check{Name: "deploy", State: "CANCELLED"})
+	if !strings.Contains(cancelled, "1 passed") || !strings.Contains(cancelled, "deploy") || strings.Contains(cancelled, "lint") {
+		t.Errorf("one cancelled:\n%s", cancelled)
+	}
+	optional := text(check{Name: "lint", State: "SUCCESS"}, check{Name: "approvals", State: "FAILURE", Ignored: true})
+	if !strings.Contains(optional, "1 passed") || !strings.Contains(optional, "approvals") || strings.Contains(optional, "lint") {
+		t.Errorf("one not counted failing:\n%s", optional)
+	}
+	red := text(check{Name: "lint", State: "SUCCESS"}, check{Name: "rspec", State: "FAILURE"})
+	if strings.Contains(red, "passed") || !strings.Contains(red, "lint") || !strings.Contains(red, "rspec") {
+		t.Errorf("one failing:\n%s", red)
 	}
 }
 
 // Whatever the tab, the pane's title pinned under its tabs (its stage's
-// glyph first, its number dimmed) in a card: joined to the card under it on Checks, Description
+// glyph first, its number dimmed) in a card: joined to the card under it on Pull request
 // (its top border a rule), closed over the others'; wrapped whole, the
 // pane narrow
 func TestPaneHead(t *testing.T) {
@@ -653,7 +678,7 @@ func TestPaneHead(t *testing.T) {
 		t.Fatalf("no tabs:\n%s", strings.Join(lines, "\n"))
 		return nil, 0
 	}
-	for tab, under := range map[int]string{tabChecks: "├", tabDescription: "├", tabDiscussion: "╰", tabDiff: "╰"} {
+	for tab, under := range map[int]string{tabMain: "├", tabDiscussion: "╰", tabDiff: "╰"} {
 		showTab(m, tab)
 		m.scroll = 0
 		lines, at := tabsAt()
@@ -669,7 +694,7 @@ func TestPaneHead(t *testing.T) {
 	}
 	// Scrolled: the head where it was, the card's lines under it
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 16}) // (the card longer than the room)
-	showTab(m, tabChecks)
+	showTab(m, tabMain)
 	before, at := tabsAt()
 	press(m, "j")
 	after, _ := tabsAt()
@@ -736,7 +761,7 @@ func TestLoadingAlike(t *testing.T) {
 	}
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
 	delete(m.details, detailKey(r))
-	m.setTab(tabChecks)
+	m.setTab(tabMain)
 	said("fetching it from GitHub")
 	delete(m.diffs, diffKey(r))
 	m.setTab(tabDiff)
@@ -746,7 +771,7 @@ func TestLoadingAlike(t *testing.T) {
 	said("reading its transcript")
 	pickKey(t, m, "linear:INV-31")
 	m.tickets["INV-31"] = nil
-	m.setTab(tabChecks)
+	m.setTab(tabMain)
 	said("fetching it from Linear")
 }
 
@@ -794,7 +819,7 @@ func TestHeadPrompt(t *testing.T) {
 		strings.Contains(head, "LAST WORDS") {
 		t.Errorf("not its latest prompt, 3 lines cut, under its title:\n%s", head)
 	}
-	showTab(m, tabChecks)
+	showTab(m, tabMain)
 	if strings.Contains(ansi.Strip(m.View()), gPrompt+" Round the totals") {
 		t.Error("the prompt atop another tab")
 	}

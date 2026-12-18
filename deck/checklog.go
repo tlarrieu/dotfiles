@@ -11,7 +11,7 @@ import (
 	"deck/clean"
 )
 
-// The Checks tab: why a failing check failed, under it, from its job's log
+// The Overview tab: why a failing check failed, under it, from its job's log
 // (GitHub Actions' only: other apps' checks have none to read). Read once
 // the checks show, those of the failing ones only, all at once; kept, by
 // the job's page (a job's log never changes: a re-run is another job)

@@ -248,7 +248,7 @@ func (m *model) enterTalk() tea.Cmd {
 	if r == nil || !m.detailShown() {
 		return nil
 	}
-	if tab == tabDescription && prRow(r) || tab == tabChecks && r.Ticket != nil { // (its title, its description: see describe.go)
+	if tab == tabMain && (prRow(r) || r.Ticket != nil) { // (its title, its description: see describe.go)
 		return m.editDescription(r)
 	}
 	if tab != tabDiscussion && tab != tabDiff {

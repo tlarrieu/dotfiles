@@ -67,7 +67,7 @@ func TestWheelScrollsDetails(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	pickKey(t, m, "pr:acme/api#4127")
-	m.setTab(tabChecks)
+	m.setTab(tabMain)
 	wheel := func(x int, b tea.MouseButton) {
 		m.Update(tea.MouseMsg{X: x, Y: 5, Button: b, Action: tea.MouseActionPress})
 	}
@@ -156,7 +156,7 @@ func TestHomeEndScrollDetails(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 16})
 	i := pickKey(t, m, "pr:acme/api#4127")
-	m.setTab(tabChecks)
+	m.setTab(tabMain)
 	press(m, "end")
 	m.View()
 	if m.scroll == 0 || m.cursor != i {
@@ -252,7 +252,7 @@ func TestClick(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	pickKey(t, m, "pr:acme/api#4127")
-	m.setTab(tabChecks)
+	m.setTab(tabMain)
 	m.View()
 	click := func(x, y int) {
 		m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
@@ -429,13 +429,13 @@ func TestShiftWheelTabs(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	pickKey(t, m, "pr:acme/api#4127")
-	m.setTab(tabChecks)
+	m.setTab(tabMain)
 	wheel := func(x int, b tea.MouseButton, shift bool) {
 		m.Update(tea.MouseMsg{X: x, Y: 5, Button: b, Shift: shift, Action: tea.MouseActionPress})
 	}
 	from := m.cursor
 	order := m.tabOrder(m.selected())
-	at := slices.Index(order, tabChecks)
+	at := slices.Index(order, tabMain)
 	wheel(100, tea.MouseButtonWheelDown, true)
 	if m.shownTab() != order[at+1] {
 		t.Errorf("shift+down: tab %d, want %d", m.shownTab(), order[at+1])
@@ -446,11 +446,11 @@ func TestShiftWheelTabs(t *testing.T) {
 	}
 	wheel(100, tea.MouseButtonWheelUp, true)
 	wheel(100, tea.MouseButtonWheelLeft, false)
-	if m.shownTab() != tabChecks {
+	if m.shownTab() != tabMain {
 		t.Errorf("shift+up, left: tab %d", m.shownTab())
 	}
 	wheel(10, tea.MouseButtonWheelDown, true)
-	if m.shownTab() != tabChecks || m.cursor != from {
+	if m.shownTab() != tabMain || m.cursor != from {
 		t.Errorf("over the list: tab %d, cursor %d", m.shownTab(), m.cursor)
 	}
 }
@@ -503,8 +503,8 @@ func TestScrollCardLine(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 10})
 	pickKey(t, m, "linear:INV-31")
-	press(m, "tab")       // full
-	showTab(m, tabChecks) // its Ticket tab (landed on: its Discussion, a comment waiting on me)
+	press(m, "tab")     // full
+	showTab(m, tabMain) // its Ticket tab (landed on: its Discussion, a comment waiting on me)
 	before := strings.Split(ansi.Strip(m.View()), "\n")
 	press(m, "j")
 	after := strings.Split(ansi.Strip(m.View()), "\n")

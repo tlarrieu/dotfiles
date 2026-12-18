@@ -110,7 +110,7 @@ func TestPRReview(t *testing.T) {
 	}
 	delete(m.details, "pr:acme/api#4120") // (the demo's: never fetched)
 	pickKey(t, m, "pr:acme/api#4120")
-	showTab(m, tabChecks) // fetched
+	showTab(m, tabMain) // fetched
 	press(m, "r")
 	if len(*ran) != 1 || (*ran)[0].Dir != clone || !slices.Equal((*ran)[0].Args[1:], []string{"--cmd", "let g:review_only = 1", "+Review acme/api#4120"}) {
 		t.Fatalf("r: ran %d, called %q", len(*ran), s.called)

@@ -238,7 +238,7 @@ func TestFlow(t *testing.T) {
 
 	pickKey(t, m, "pr:acme/api#4127")
 	// #4127, details: its Checks, one failing (landed on its agent's)
-	showTab(m, tabChecks)
+	showTab(m, tabMain)
 	if !strings.Contains(m.View(), "spec/models/invoice_spec.rb:88") {
 		t.Fatal("checks not shown")
 	}
@@ -619,17 +619,17 @@ func TestAgentTab(t *testing.T) {
 		t.Fatalf("pgup: not back to its start, scroll %d:\n%s", m.scroll, v)
 	}
 
-	// A pull request I review without one: no Agent tab, its Description
+	// A pull request I review without one: no Agent tab, its Overview tab
 	// first; back on the row with one, its Agent tab again
 	pick(t, m, "#4120")
 	_, cmd = m.Update(pollMsg{})
 	drain(m, cmd)
-	if v := m.View(); m.shownTab() != tabDescription || strings.Contains(v, "line 39") || strings.Contains(v, " Agent ") {
+	if v := m.View(); m.shownTab() != tabMain || strings.Contains(v, "line 39") || strings.Contains(v, " Agent ") {
 		t.Fatalf("an Agent tab on a row without an agent:\n%s", v)
 	}
-	press(m, "ctrl+p") // no Agent tab: the last, Checks
-	if m.shownTab() != tabChecks {
-		t.Fatalf("ctrl+p: tab %d, want Checks", m.shownTab())
+	press(m, "ctrl+p") // no Agent tab: the last, Code
+	if m.shownTab() != tabDiff {
+		t.Fatalf("ctrl+p: tab %d, want Code", m.shownTab())
 	}
 	pick(t, m, "api")
 	if m.shownTab() != tabAgent || !strings.Contains(m.View(), "line 39") {
@@ -746,7 +746,7 @@ func TestCtrlNavigation(t *testing.T) {
 	press(m, "tab")
 	at := pickKey(t, m, "pr:acme/api#4127") // an agent on it, its Agent tab first
 	press(m, "tab")
-	showTab(m, tabChecks) // Checks: from the top
+	showTab(m, tabMain) // Checks: from the top
 	half := m.listHeight() / 2
 	press(m, "pgdown", "pgdown", "pgup")
 	if m.scroll != half || m.cursor != at {
@@ -2484,7 +2484,7 @@ func TestTabFull(t *testing.T) {
 	// the jumps from row to row: nothing
 	press(m, "$")
 	pickKey(t, m, "linear:INV-31") // (a long description)
-	m.setTab(tabChecks)            // (its Ticket tab: from its top, see fromEnd)
+	m.setTab(tabMain)              // (its Ticket tab: from its top, see fromEnd)
 	press(m, "tab")
 	at := m.cursor
 	press(m, "j", "j")

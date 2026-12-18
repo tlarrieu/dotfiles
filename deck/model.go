@@ -24,15 +24,14 @@ import (
 
 const (
 	tabAgent = iota
-	tabChecks
+	tabMain  // what the row is: a pull request's checks and description, a ticket's, an issue's
 	tabDiscussion
-	tabDescription // a pull request's alone
-	tabDiff        // a pull request's, the work checked out (local, a ticket's, an issue's: see difftab.go)
-	tabPending     // its checkout's work not on origin yet (see pending.go)
+	tabDiff    // a pull request's, the work checked out (local, a ticket's, an issue's: see difftab.go)
+	tabPending // its checkout's work not on origin yet (see pending.go)
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Checks", "Discussion", "Description", "Code", "Pending"}
+var tabNames = [tabCount]string{"Agent", "Overview", "Discussion", "Code", "Pending"}
 
 type model struct {
 	rows     []*board.Row
@@ -1040,7 +1039,7 @@ func (m *model) stepTab(d int) {
 }
 
 // noPR: r a row with no pull request (local work, its branch not pushed),
-// not a Sentry issue's nor a ticket's: no Checks, no Discussion tab
+// not a Sentry issue's nor a ticket's: no Overview tab, no Discussion tab
 func noPR(r *board.Row) bool {
 	return r != nil && r.Issue == nil && r.Ticket == nil && detailKey(r) == ""
 }

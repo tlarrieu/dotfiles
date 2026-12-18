@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -132,12 +133,13 @@ func main() {
 		if *detail != "" {
 			m.tab = -1
 			for i, n := range tabNames {
-				if strings.EqualFold(n, *detail) || i == tabDiscussion && strings.EqualFold(*detail, "threads") || i == tabDiff && strings.EqualFold(*detail, "diff") { // (their old names)
+				if strings.EqualFold(n, *detail) || i == tabDiscussion && strings.EqualFold(*detail, "threads") || i == tabDiff && strings.EqualFold(*detail, "diff") ||
+					i == tabMain && slices.ContainsFunc([]string{"pr", "checks", "description"}, func(s string) bool { return strings.EqualFold(*detail, s) }) { // (their old names)
 					m.tab = i
 				}
 			}
 			if m.tab < 0 {
-				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, checks, discussion, description, code or pending")
+				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, overview, discussion, code or pending")
 				os.Exit(2)
 			}
 			if r := m.selected(); r != nil { // (its row's, as chosen on it: see shownTab)

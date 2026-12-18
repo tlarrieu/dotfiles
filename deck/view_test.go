@@ -20,7 +20,7 @@ func TestDetailNoRule(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	pickKey(t, m, "pr:acme/api#4127")
-	m.setTab(tabChecks)
+	m.setTab(tabMain)
 	listW, _ := m.panes()
 	for _, full := range []bool{false, true} {
 		m.detailFull = full
@@ -45,7 +45,7 @@ func TestDetailNoRule(t *testing.T) {
 		if !strings.HasPrefix(tabs, lead) {
 			t.Fatalf("full %v: the tabs not a cell in: %q", full, tabs)
 		}
-		m.setTab(tabChecks)
+		m.setTab(tabMain)
 		at := strings.Index(tabs, "Discussion")
 		m.Update(tea.MouseMsg{X: left + w(tabs[:at]), Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 		if m.shownTab() != tabDiscussion {
@@ -177,9 +177,9 @@ func TestTabsFitNarrowPane(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
 	pickKey(t, m, "pr:acme/api#4127")
 	press(m, "tab") // (full: a window this narrow, the list alone else)
-	m.setTab(tabDescription)
+	m.setTab(tabDiff)
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	if !strings.Contains(lines[2], "Description") || strings.Contains(lines[3], "Discussion") || strings.Contains(lines[3], "Checks") {
+	if !strings.Contains(lines[2], "Code") || strings.Contains(lines[3], "Discussion") || strings.Contains(lines[3], "Overview") {
 		t.Errorf("the tabs not on a line, the active one kept:\n%s", strings.Join(lines[:5], "\n"))
 	}
 	for _, s := range m.tabSpots {

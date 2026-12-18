@@ -13,11 +13,13 @@ import (
 
 // tabOrder: r's tabs, in order. Its Agent tab first (when it has something
 // to show), its Pending tab (something in it, see pending.go), then:
-//   - my pull request's (Iterate, Shipping): Checks, Discussion, Code,
-//     Description, those needing me first (see checksNeedMe, talkWaits)
-//   - one I review: Description, Discussion, Code, Checks; Discussion
-//     first when a thread of mine waits on me; a bot's: Checks, Code,
-//     Description, Discussion
+//   - my pull request's (Iterate, Shipping): Overview (its checks,
+//     its description: see overviewTab), Discussion, Code; Discussion first
+//     when it waits on me and its checks don't (see checksNeedMe,
+//     talkWaits)
+//   - one I review: Overview, Discussion, Code; Discussion first when
+//     a thread of mine waits on me; a bot's: Overview, Code,
+//     Discussion
 //   - a ticket's: Ticket, Discussion (first when a comment waits on me),
 //     its agent's Code; an issue's: Issue, its agent's Code
 //   - local work's: its Code
@@ -39,40 +41,30 @@ func (m *model) tabOrder(r *board.Row) []int {
 		return nil
 	}
 	switch p := detailRow(r); {
-	case r.Issue != nil: // (its Issue tab: tabChecks, see issuePane)
-		return append(append(out, tabChecks), code()...)
-	case r.Ticket != nil: // (its Ticket tab: tabChecks, see ticketPane)
-		talk := []int{tabChecks, tabDiscussion}
+	case r.Issue != nil: // (its Issue tab: tabMain, see issuePane)
+		return append(append(out, tabMain), code()...)
+	case r.Ticket != nil: // (its Ticket tab: tabMain, see ticketPane)
+		talk := []int{tabMain, tabDiscussion}
 		if d := m.tickets[r.Ticket.ID]; d != nil && ticketTalkWaits(d) {
-			talk = []int{tabDiscussion, tabChecks}
+			talk = []int{tabDiscussion, tabMain}
 		}
 		return append(append(out, talk...), code()...)
 	case noPR(r):
 		return append(out, code()...)
 	case p.Group == board.Review && p.Bot:
-		return append(out, tabChecks, tabDiff, tabDescription, tabDiscussion)
+		return append(out, tabMain, tabDiff, tabDiscussion)
 	case p.Group == board.Review:
 		if d := m.details[detailKey(r)]; d != nil && talkWaits(d, true) {
-			return append(out, tabDiscussion, tabDescription, tabDiff, tabChecks)
+			return append(out, tabDiscussion, tabMain, tabDiff)
 		}
-		return append(out, tabDescription, tabDiscussion, tabDiff, tabChecks)
+		return append(out, tabMain, tabDiscussion, tabDiff)
 	}
-	// Mine: those needing me first (failing checks first), the rest after
-	order := []int{tabChecks, tabDiscussion, tabDiff, tabDescription}
-	var first []int
-	if checksNeedMe(detailRow(r)) {
-		first = append(first, tabChecks)
+	// Mine: its discussion first when it waits on me, its checks not
+	// failing (those first)
+	if d := m.details[detailKey(r)]; d != nil && talkWaits(d, false) && !checksNeedMe(detailRow(r)) {
+		return append(out, tabDiscussion, tabMain, tabDiff)
 	}
-	if d := m.details[detailKey(r)]; d != nil && talkWaits(d, false) {
-		first = append(first, tabDiscussion)
-	}
-	out = append(out, first...)
-	for _, t := range order {
-		if !slices.Contains(first, t) {
-			out = append(out, t)
-		}
-	}
-	return out
+	return append(out, tabMain, tabDiscussion, tabDiff)
 }
 
 // landTab: the tab r opens on, moved to: its first (an agent on it: its

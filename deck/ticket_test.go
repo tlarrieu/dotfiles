@@ -21,7 +21,7 @@ import (
 func TestTicketTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
-	showTab(m, tabChecks) // (landed on: its Discussion, a comment waiting on me)
+	showTab(m, tabMain) // (landed on: its Discussion, a comment waiting on me)
 	view := ansi.Strip(m.View())
 	if !regexp.MustCompile(`triage · ` + gUrgent + ` +· ` + gAssignee + ` me · ` + gLabel + ` bug`).MatchString(ansi.Strip(m.View())) {
 		t.Errorf("not whose it is, with its state:\n%s", ansi.Strip(m.View()))
@@ -293,13 +293,13 @@ func TestTicketTabsCycle(t *testing.T) {
 	pickKey(t, m, "linear:INV-31")
 	m.selected().Session = "9"
 	press(m, "tab")
-	m.setTab(tabChecks)
+	m.setTab(tabMain)
 	var got []int
 	for range 3 {
 		press(m, "ctrl+n")
 		got = append(got, m.shownTab())
 	}
-	if got[0] != tabAgent || got[1] != tabDiscussion || got[2] != tabChecks {
+	if got[0] != tabAgent || got[1] != tabDiscussion || got[2] != tabMain {
 		t.Errorf("ctrl+n: tabs %v", got)
 	}
 	press(m, "ctrl+p")
@@ -309,7 +309,7 @@ func TestTicketTabsCycle(t *testing.T) {
 	m.setTab(tabDiscussion)
 	pickKey(t, m, "sentry:101")
 	press(m, "ctrl+n") // (landed on its Agent tab, its agent done)
-	if m.shownTab() != tabChecks || !strings.Contains(ansi.Strip(m.View()), "Issue") {
+	if m.shownTab() != tabMain || !strings.Contains(ansi.Strip(m.View()), "Issue") {
 		t.Errorf("an issue on Discussion: tab %d", m.shownTab())
 	}
 }
@@ -430,7 +430,7 @@ func TestTicketPRLinked(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 200, Height: 40})
 	pickKey(t, m, "linear:INV-12")
-	showTab(m, tabChecks) // (its Ticket tab)
+	showTab(m, tabMain) // (its Ticket tab)
 	for _, s := range noteLinks(m.View()) {
 		if s.url == "https://github.com/acme/api/pull/4127" {
 			return

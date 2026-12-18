@@ -142,7 +142,7 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 		talk += fmt.Sprintf(" %d", len(d.Comments))
 	}
 	return m.pane(r, []paneTab{
-		{tabChecks, "Ticket", lines(tabChecks, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }), true},
+		{tabMain, "Ticket", lines(tabMain, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }), true},
 		{tabDiscussion, talk, func() []string {
 			if fetching {
 				return ticketTalk(d, width, m.now, m.spin.View(), m.lookSince)
@@ -154,7 +154,7 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 	}, width, height)
 }
 
-// paneTab: a tab of a pane (see pane): the one it stands for (tabChecks,
+// paneTab: a tab of a pane (see pane): the one it stands for (tabMain,
 // tabDiscussion), its pill's name, its content (built only when shown),
 // whether it's a card joined to the pane's head (see paneBody)
 type paneTab struct {

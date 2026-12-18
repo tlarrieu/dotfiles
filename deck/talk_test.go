@@ -312,7 +312,7 @@ func TestTalkActions(t *testing.T) {
 func TestTalkOnlyOnComments(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabChecks)
+	showTab(m, tabMain)
 	m.View()
 	press(m, "enter")
 	if m.talk != nil {

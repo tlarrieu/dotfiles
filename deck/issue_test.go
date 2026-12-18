@@ -15,7 +15,7 @@ import (
 func TestIssueTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "API-3F2")
-	showTab(m, tabChecks)
+	showTab(m, tabMain)
 	view := ansi.Strip(m.View())
 	for _, want := range []string{"Issue", "regressed", "RoundingError", "cannot round a negative total",
 		"app/models/money.rb:31", "in round", "app/models/invoice.rb:58", "Caused by ArgumentError: negative amount",
@@ -64,7 +64,7 @@ func TestFetchIssue(t *testing.T) {
 		`"exceptions":[{"type":"Money::RoundingError","value":"cannot round","frames":[{"file":"app/models/money.rb","line":7,"function":"round",` +
 		`"context":[{"line":6,"code":"\t\tdef round\n"},{"line":7,"code":"\t\t\traise RoundingError\n"}]}]}]}`
 	pick(t, m, "API-3F2")
-	showTab(m, tabChecks)
+	showTab(m, tabMain)
 	if s.last(s.called) != "sentry_issue_event 101" {
 		t.Fatalf("called: %q", s.called)
 	}
@@ -75,7 +75,7 @@ func TestFetchIssue(t *testing.T) {
 	if n := strings.Count(strings.Join(s.called, "\n"), "sentry_issue_event 101"); n != 1 {
 		t.Errorf("fetched %d times", n)
 	}
-	showTab(m, tabChecks) // (back on it: landed on its Agent tab, its agent done)
+	showTab(m, tabMain) // (back on it: landed on its Agent tab, its agent done)
 	press(m, "R")
 	if n := strings.Count(strings.Join(s.called, "\n"), "sentry_issue_event 101"); n != 2 {
 		t.Errorf("r: fetched %d times", n)

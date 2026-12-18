@@ -330,7 +330,7 @@ func TestDiffTabTicketWork(t *testing.T) {
 	if !slices.Contains(s.called, "work_diff "+r.Dir) {
 		t.Fatalf("called %q", s.called)
 	}
-	for _, want := range []int{tabChecks, tabDiscussion, tabDiff, tabAgent} {
+	for _, want := range []int{tabMain, tabDiscussion, tabDiff, tabAgent} {
 		press(m, "ctrl+n")
 		if m.shownTab() != want {
 			t.Fatalf("ctrl+n: tab %d, want %d", m.shownTab(), want)
