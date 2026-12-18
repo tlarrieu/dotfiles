@@ -73,7 +73,7 @@ func TestEnsure(t *testing.T) {
 	}
 	data, _ := os.ReadFile(File())
 	var v map[string]map[string]any
-	if json.Unmarshal(data, &v) != nil || len(v) != 4 || len(v["github"]) != 7 || len(v["linear"]) != 6 {
+	if json.Unmarshal(data, &v) != nil || len(v) != 4 || len(v["github"]) != 8 || len(v["linear"]) != 6 {
 		t.Errorf("created:\n%s", data)
 	}
 	_ = os.WriteFile(File(), []byte(`{"github": {"repos": ["o/r"]}}`), 0o600)

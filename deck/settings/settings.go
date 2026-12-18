@@ -38,6 +38,12 @@ type Settings struct {
 		// deploy.workflow: the workflow deploying the default branch;
 		// deploy.tested: the one testing it (see merge-queue's deploys)
 		Deploy struct{ Workflow, Tested string }
+		// noise: files I don't read in a pull request, by repository
+		// (owner/repo: patterns, as .gitattributes has them): last in
+		// its Code tab, faded (h: hidden). Seeded once, a repository
+		// first seen, from its .gitattributes linguist-generated ones
+		// (see deck's noise.go): this list alone after that
+		Noise map[string][]string
 	} `json:"github"`
 	Sentry struct {
 		// view: the issues view followed
@@ -84,7 +90,8 @@ const unset = `{
     "deploy": {
       "workflow": "",
       "tested": ""
-    }
+    },
+    "noise": {}
   },
   "sentry": {
     "view": "",
@@ -167,14 +174,19 @@ func Load() Settings {
 // it as it was: its keys in their order, laid out as jq lays it out
 // (deck_set_setting)
 func Set(path string, value json.RawMessage) error {
+	return SetKeys(strings.Split(strings.TrimPrefix(path, "."), "."), value)
+}
+
+// SetKeys: Set, the setting's path its keys (one with dots: a
+// repository's, owner/some.repo)
+func SetKeys(keys []string, value json.RawMessage) error {
 	file := File()
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return err
 	}
-	keys := strings.Split(strings.TrimPrefix(path, "."), ".")
 	if !json.Valid(value) || slices.Contains(keys, "") {
-		return errors.New("not a setting and its JSON value: " + path + " " + string(value))
+		return errors.New("not a setting and its JSON value: " + strings.Join(keys, ".") + " " + string(value))
 	}
 	set, err := setIn(data, keys, value)
 	if err != nil {

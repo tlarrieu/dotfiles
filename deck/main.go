@@ -100,6 +100,9 @@ func main() {
 			m.seen[k] = e
 		}
 		m.seedSeen()
+		m.noise = settings.Load().GitHub.Noise
+		m.noiseHiddenFile = noiseHiddenFile()
+		m.noiseHidden = loadNoiseHidden(m.noiseHiddenFile)
 		m.notesDir = notesDir()
 		m.notes = loadNotes(m.notesDir)
 		m.levelsFile = levelsFile()

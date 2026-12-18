@@ -101,7 +101,7 @@ func TestDiffStops(t *testing.T) {
 	}
 	threads := append(slices.Clone(d.Threads), thread{ID: "T9", Comment: "K9", Path: diff.files[0].path, Line: 1, Author: "nora",
 		Body: "Here, why?", At: m.now, Comments: []comment{{ID: "K10", Author: "omar", Body: "Because", At: m.now}}})
-	lines, stops := diffTabStops(diff, threads, 100, m.now, time.Time{})
+	lines, stops := diffTabStops(diff, threads, 100, m.now, time.Time{}, codeView{})
 	keys := map[string]stop{}
 	for _, s := range stops {
 		if s.from < 0 || s.to > len(lines) || s.from >= s.to {

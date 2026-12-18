@@ -30,6 +30,7 @@ import (
 type stubs struct {
 	ran, called, reran, focused, copied []string
 	diffs                               []string // the diffs fetched (github_pr_diff: as a row's shown, whatever its tab), apart from called
+	noise                               []string // the repositories' noise asked for (github_noise, see noise.go), apart from called
 	replies                             map[string]string
 	shown                               map[string]bool // pages a browser window shows
 	exited                              chan struct{}   // the scripts' end, as act tells it: closed
@@ -71,9 +72,15 @@ func demoModel(t *testing.T) (*model, *stubs) {
 		return s.exited, nil
 	}
 	m.sh = func(fn string, args ...string) (string, error) {
-		if fn == "github_pr_diff" {
+		switch fn {
+		case "github_pr_diff":
 			s.diffs = append(s.diffs, fn+" "+strings.Join(args, " "))
-		} else {
+		case "github_noise":
+			s.noise = append(s.noise, fn+" "+strings.Join(args, " "))
+			if _, ok := s.replies[fn]; !ok {
+				return "[]", nil
+			}
+		default:
 			s.called = append(s.called, fn+" "+strings.Join(args, " "))
 		}
 		out := s.replies[fn]

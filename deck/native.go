@@ -29,6 +29,9 @@ var native = map[string]func(a args) (string, error){
 			return marshal(d, err)
 		})
 	},
+	"github_noise": gh(func(c *github.Client, a args) (string, error) {
+		return githubNoise(a.at(0), func() (string, error) { return c.Gitattributes(a.ctx, a.at(0)) })
+	}),
 	"github_pr_diff": gh(func(c *github.Client, a args) (string, error) { return c.PRDiff(a.ctx, a.at(0), a.number(1)) }),
 	"github_pr_head": gh(func(c *github.Client, a args) (string, error) {
 		return marshal(c.PRHead(a.ctx, a.at(0), a.number(1)))

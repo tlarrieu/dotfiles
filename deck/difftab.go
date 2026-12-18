@@ -125,10 +125,12 @@ func (m *model) fetchDiff() tea.Cmd {
 	}
 	m.fetching[key] = true
 	sh, fn, args := m.sh, "work_diff", []string{r.Dir}
+	var seed tea.Cmd
 	if pr := detailRow(r); detailKey(r) != "" {
 		fn, args = "github_pr_diff", []string{pr.Repo, strconv.Itoa(pr.Number)}
+		seed = m.seedNoise(pr.Repo) // (its noise known, first seen: see noise.go)
 	}
-	return func() tea.Msg {
+	return tea.Batch(seed, func() tea.Msg {
 		out, err := sh(fn, args...)
 		if err != nil {
 			why := "Could not fetch it from GitHub: "
@@ -138,7 +140,7 @@ func (m *model) fetchDiff() tea.Cmd {
 			return diffMsg{key: key, err: why + firstLine(cmp.Or(out, err.Error()))}
 		}
 		return diffMsg{key: key, d: parseDiff(out)}
-	}
+	})
 }
 
 func (m *model) gotDiff(msg diffMsg) {
@@ -257,15 +259,54 @@ func hunkStarts(l string) (int, int) {
 // threadWithCodeStops) (seen: as the
 // Discussion tab's, what's new marked)
 func diffTab(d *rowDiff, threads []thread, width int, now, seen time.Time) []string {
-	lines, _ := diffTabStops(d, threads, width, now, seen)
+	lines, _ := diffTabStops(d, threads, width, now, seen, codeView{})
 	return lines
 }
 
-// diffTabStops: diffTab, a stop on each comment of its threads (see stop)
-func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time) ([]string, []stop) {
+// codeView: how the Code tab shows a pull request's files: its noise
+// (nil: none, see noise.go) last, faded, or hidden
+type codeView struct {
+	noise     func(path string) bool
+	hideNoise bool
+}
+
+// codeView: r's (see noise.go)
+func (m *model) codeView(r *board.Row) codeView {
+	_, hidden := m.noiseHidden[detailKey(r)]
+	return codeView{noise: m.prNoise(r), hideNoise: hidden}
+}
+
+// noiseOrder: d's files as view shows them, by index: those I read, then
+// the noise (one with a thread on it: read, in its place), unless hidden
+// (hidden: their count)
+func noiseOrder(d *rowDiff, threads []thread, view codeView) (order []int, noisy map[int]bool, hidden int) {
+	talked := map[string]bool{}
+	for _, t := range threads {
+		talked[t.Path] = true
+	}
+	noisy = map[int]bool{}
+	var noise []int
+	for i, f := range d.files {
+		if view.noise != nil && !talked[f.path] && (view.noise(f.path) || f.from != "" && view.noise(f.from)) {
+			noisy[i] = true
+			noise = append(noise, i)
+			continue
+		}
+		order = append(order, i)
+	}
+	if view.hideNoise {
+		return order, noisy, len(noise)
+	}
+	return append(order, noise...), noisy, 0
+}
+
+// diffTabStops: diffTab, a stop on each comment of its threads (see stop),
+// its files as view has them
+func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time, view codeView) ([]string, []stop) {
 	if len(d.files) == 0 {
 		return emptyCard(gChangesLocal, "No changes", width), nil
 	}
+	order, noisy, hidden := noiseOrder(d, threads, view)
 	var all, stops []stop
 	group := 0
 	inner := max(width-4, 1)
@@ -276,7 +317,8 @@ func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time) 
 		}
 	}
 	var out []string
-	for _, f := range d.files {
+	for _, i := range order {
+		f := d.files[i]
 		counts := green.Render(fmt.Sprintf("+%d", f.add)) + " " + red.Render(fmt.Sprintf("−%d", f.del))
 		if f.note != "" {
 			counts += dim.Render(" · " + f.note)
@@ -340,7 +382,19 @@ func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time) 
 		}
 		all = append(all, boxed(stops, len(out))...)
 		stops = nil
-		out = append(out, cardBox(card, width)...)
+		box := cardBox(card, width)
+		if noisy[i] {
+			for k, l := range box {
+				box[k] = fade(l)
+			}
+		}
+		out = append(out, box...)
+	}
+	if len(order) == 0 {
+		out = emptyCard(gChangesLocal, "Nothing but noise", width)
+	}
+	if hidden > 0 {
+		out = append(out, "", dim.Render(plural(hidden, "file")+" hidden as noise (h shows them)"))
 	}
 	if d.left > 0 || diffCapped(d) {
 		note := "The rest left out: too long to show here"
@@ -533,5 +587,5 @@ func (m *model) diffContent(r *board.Row, width int) []string {
 	if det := m.details[detailKey(r)]; det != nil && !workDiff(r) {
 		threads = unfolded(det.Threads, m.talkOpen())
 	}
-	return m.tabStops(r.Key, tabDiff, width, func() ([]string, []stop) { return diffTabStops(d, threads, width, m.now, m.lookSince) })
+	return m.tabStops(r.Key, tabDiff, width, func() ([]string, []stop) { return diffTabStops(d, threads, width, m.now, m.lookSince, m.codeView(r)) })
 }
