@@ -346,7 +346,6 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 
 // ticketLine: a ticket's fields (see pageJS) as its record; cycles: each
 // team's current cycle, by team id (null: none; missing: unknown)
-// (linear-projects' ticket_jq)
 func ticketLine(r []any, cycles map[string]any) (string, error) {
 	updated, e1 := linearEpoch(at(r, 0))
 	started, e2 := linearEpoch(at(r, 15))
@@ -371,7 +370,6 @@ func ticketLine(r []any, cycles map[string]any) (string, error) {
 // patchRows: a cache's rows, those of patches (<id>\t<epoch>\t<its row,
 // none: gone>, the last of each id) replaced, added when missing; a row's
 // cycle as the cache had it when the new one can't tell (-)
-// (linear-projects' patch_awk)
 func patchRows(cache, patches []string) []string {
 	rows, has := map[string]string{}, map[string]bool{}
 	var order []string
@@ -413,7 +411,7 @@ func patchRows(cache, patches []string) []string {
 	return out
 }
 
-// tsvLine: fields as github_tsv_jq's tsv joins them
+// tsvLine: fields as a record's line (see tsvField), tab separated
 func tsvLine(fields []any) string {
 	strs := make([]string, len(fields))
 	for i, f := range fields {

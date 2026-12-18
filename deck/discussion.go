@@ -17,7 +17,7 @@ import (
 // comment); the threads of no review listed, each a card; the comments on
 // the pull request, each a card. Those holding an open thread first, then
 // the latest first. Those acknowledged (e, see acknowledge): marked. A resolved thread: on a line. What rows don't count
-// isn't there either (see github_heard_jq: those muted, a bot's "No
+// isn't there either (see kept in deck/github: those muted, a bot's "No
 // issues found"), but for the reviews and comments hidden on GitHub:
 // folded, on a line, why they are (see hiddenHead)
 
@@ -30,17 +30,11 @@ type card struct {
 	stops []stop // its comments', on its lines (see stop)
 }
 
+// discussionStops: the Discussion tab, a stop on each comment (see stop):
+// a review's summary, each comment of a thread, a comment, one hidden
 // (seen: my previous look at its row, what came after it marked new, see
-// newSince)
-func discussionTab(d *detail, width int, now, seen time.Time) []string {
-	lines, _ := discussionStops(d, width, now, seen, "")
-	return lines
-}
-
-// discussionStops: discussionTab, a stop on each comment (see stop): a
-// review's summary, each comment of a thread, a comment, one hidden
-// (open: a resolved thread, a hidden comment shown in full, by its id:
-// comment mode's cursor on it, see talkOpen)
+// newSince; open: a resolved thread, a hidden comment shown in full, by
+// its id: comment mode's cursor on it, see talkOpen)
 func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]string, []stop) {
 	inner := max(width-4, 1) // (see cardBox)
 	group := 0
@@ -122,7 +116,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		}
 		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, math.MaxInt)
 		lines[0] = cut(ackedHead(headReactions(lines[0], c.Reactions), c.Acked, inner)+newSince(c.At, seen, c.Mine), inner)
-		lines = slices.Insert(lines, 1, cardRule) // (its head ruled off, as a review thread's, see threadInline)
+		lines = slices.Insert(lines, 1, cardRule) // (its head ruled off, as a review thread's, see threadInlineStops)
 		at := saidStop(c.ID, c.Author, "", c.Body, c.URL, c.Bot, c.Mine, c.At, 0, len(lines))
 		cards = append(cards, card{false, c.At, lines, false, grouped([]stop{at}, &group)})
 	}
@@ -205,7 +199,7 @@ func ackedHead(head string, acked bool, width int) string {
 }
 
 // threadLines: a thread, resolved on a line (where, resolved, how many
-// comments); open: as the Code tab shows it (see threadWithCode): where,
+// comments); open: as the Code tab shows it (see threadWithCodeStops): where,
 // the code it's on (see hunkLines), its state and author, its comments in
 // full (a suggestion's as a diff of the lines commented), a bar along it
 func threadLines(t thread, width int, now, seen time.Time) []string {
@@ -232,7 +226,7 @@ func threadLinesStops(t thread, width int, now, seen time.Time) ([]string, []sto
 	return threadWithCodeStops(t, width, now, seen) // (as the Code tab shows those its cards can't place)
 }
 
-// remark: a comment of a thread, as threadInline draws it, ruled apart
+// remark: a comment of a thread, as threadInlineStops draws it, ruled apart
 // from the others in its card: its head (its author, when: "" for the first, the thread's state
 // told instead), its lines
 type remark struct {
@@ -254,7 +248,7 @@ func threadTalk(t thread, code []diffLine, width int, now, seen time.Time) (talk
 		}
 		at.lines = strings.Join(commented, "\n")
 	}
-	talk = append(talk, remark{lines: markdownIn(cleanBody(t.Body), at, width, plain())}) // (its head, its reactions: see threadInline)
+	talk = append(talk, remark{lines: markdownIn(cleanBody(t.Body), at, width, plain())}) // (its head, its reactions: see threadInlineStops)
 	for _, c := range t.Comments {
 		head := headReactions(dim.Render(gReply+" ")+authorName(c.Author, c.Bot)+dim.Render(since(c.At, now)), c.Reactions) + newSince(c.At, seen, c.Mine)
 		if c.Draft {

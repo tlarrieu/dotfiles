@@ -15,7 +15,7 @@ import (
 // The agents' lifecycle (for agent-state, agent-list and the rest): their state files, their
 // notifications, what they work on
 
-// fields: a state file's, in order (agent_fields)
+// fields: a state file's, in order
 var fields = []string{"state", "pid", "started", "window", "listen_on", "kitty_window", "project", "transcript",
 	"since", "pr", "root", "untold", "harness", "tools"}
 
@@ -23,7 +23,7 @@ var fields = []string{"state", "pid", "started", "window", "listen_on", "kitty_w
 func file(session string) string { return filepath.Join(source.AgentsDir(), session) }
 
 // readFile: a state file's fields (none: missing), its harness defaulting
-// to the default one's (read_agent)
+// to the default one's
 func readFile(path string) (source.Record, bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -47,7 +47,7 @@ func readFile(path string) (source.Record, bool) {
 }
 
 // writeFile: a state file written at once (through a rename): readers
-// never see it half written; what's missing, -: write_agent
+// never see it half written; what's missing, -
 func writeFile(path string, r source.Record) error {
 	values := make([]string, len(fields))
 	for i, f := range fields {
@@ -89,12 +89,12 @@ func setsid(args ...string) { _ = exec.Command("setsid", append([]string{"-f"}, 
 func refreshPanel() { detach("awesome-client", `awesome.emit_signal("agents::update")`) }
 
 // notification: where an agent's notification id is kept (a dot file: no
-// session's): agent_notification
+// session's)
 func notification(session string) string {
 	return filepath.Join(source.AgentsDir(), "."+session+".notification")
 }
 
-// notifyScript: agent_notify's, detached: the notification, its id kept,
+// notifyScript: notify's, detached: the notification, its id kept,
 // clicked: agent-jump to it ($1: deck)
 const notifyScript = `
     notify-send --app-name=agents ${8:+--icon="$8"} --urgency="$3" ${6:+--replace-id="$6"} \
@@ -104,15 +104,14 @@ const notifyScript = `
     }`
 
 // notify: a notification about an agent which, clicked, jumps to it; one
-// per agent, a newer one replacing it, under its harness's icon:
-// agent_notify
+// per agent, a newer one replacing it, under its harness's icon
 func notify(session, h, urgency, title, body string) {
 	id, _ := os.ReadFile(notification(session))
 	setsid("sh", "-c", notifyScript, "sh", source.Bin(), session, urgency, title, body,
 		strings.TrimRight(string(id), "\n"), notification(session), brand(h, "icon"))
 }
 
-// unnotify: an agent's notification closed, once outdated: agent_unnotify
+// unnotify: an agent's notification closed, once outdated
 func unnotify(session string) {
 	id, err := os.ReadFile(notification(session))
 	if err != nil {
@@ -175,7 +174,7 @@ func Displayed(window, socket, id string) bool {
 }
 
 // displayed: whether an agent's terminal is on screen; a background one's
-// (no window of its own): one showing it: agent_displayed
+// (no window of its own): one showing it
 func displayed(h, session, transcript, window, socket, id string) bool {
 	if window != "-" {
 		return Displayed(window, socket, id)
@@ -199,7 +198,7 @@ var prompted = regexp.MustCompile(`^(Fix|Review) https://github\.com/([^/\s]+/[^
 // sessionPR: the pull request a session works on (<owner/repo>#<number>,
 // "": none): the one its first prompt names, else the one agent-pr spawned
 // it on (a mark in its worktree's git dir), else the one of mine its
-// branch is: session_pr
+// branch is
 func sessionPR(h, transcript, root string) string {
 	if prompt, ok := do(h, "first_prompt", transcript); ok {
 		if m := prompted.FindStringSubmatch(prompt); m != nil {
@@ -221,8 +220,7 @@ func sessionPR(h, transcript, root string) string {
 }
 
 // branchPR: the pull request of mine (merge-queue's cache) whose head
-// branch the worktree at root is on, in the repository its origin is:
-// branch_pr
+// branch the worktree at root is on, in the repository its origin is
 func branchPR(root string) string {
 	cache := filepath.Join(source.StateHome(), "github", "merge-queue", "queue.tsv")
 	data, err := os.ReadFile(cache)
@@ -271,8 +269,7 @@ func branchPR(root string) string {
 }
 
 // name: an agent's, for notifications: its project, then its pull request
-// (#<number>; sentry:<id>, linear:<id>: as is) or its session's title:
-// agent_name
+// (#<number>; sentry:<id>, linear:<id>: as is) or its session's title
 func name(project, pr, h, transcript string) string {
 	switch {
 	case strings.Contains(pr, "/") && strings.Contains(pr[strings.Index(pr, "/"):], "#"):

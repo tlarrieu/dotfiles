@@ -1,7 +1,7 @@
 Pull requests waiting on my review, in the repositories listed in
 deck's github.repos setting (see deck/settings): requested from me, or from one of my teams (not
 mine, team: their slugs; not while more than 3 of a review bot's comments
-are unsettled, see bot_jq), or reviewed by me without approving, changed
+are unsettled, see BotUnaddressed in deck/github/rows.go), or reviewed by me without approving, changed
 since (see changedSince in deck/track/review.go). Refreshes the cache, notifies new requests from
 me (and re-requests), reminds once for those waiting more than a day (team
 ones: neither), then prints the queue, oldest first.
@@ -10,12 +10,12 @@ Output: tab separated records under a header naming their fields (see
   deck/source/records.go and the header in deck/track/review.go): requested at (epoch), repo, number,
   author, additions, deletions, url, title, ci (the last commit's checks:
   SUCCESS, FAILURE or PENDING; ci_running, further on: yes while some
-  still run; stack, after it: its place in its stack, see github_stack_jq),
+  still run; stack, after it: its place in its stack, see Stack in deck/github/rows.go),
   threads (unresolved review threads, out of
   the first 100), comments (open comments, see
-  github_comments_jq), team (the teams it's requested from, comma separated,
+  OpenComments in deck/github/rows.go), team (the teams it's requested from, comma separated,
   when not from me; else -), position, ci_running, stack, approved, drafts
-  (comments in my pending review, see github_threads_jq; threads leaves
+  (comments in my pending review, see DraftCount in deck/github/rows.go; threads leaves
   out those it starts), changed (yes: not requested, back as changed since
   my latest review; else -).
 On a GitHub failure, prints the cache (stale) and exits 1.

@@ -1,10 +1,10 @@
 package track
 
 // The JavaScript the Linear trackers have the portal run, word for word as
-// the scripts sent it (linear_js)
+// the scripts sent it
 
 // sessionJS: sessionOf(<ticket id>, <its delegate's name>): the state of
-// the agent's latest session on it (linear_session_js)
+// the agent's latest session on it
 const sessionJS = `
   const sessionOf = async (id, delegate) => {
     if (!delegate) return null;
@@ -17,7 +17,7 @@ const sessionJS = `
     return ((last.author || {}).name === delegate ? "done:" : "running:") + at;
   };`
 
-// mineJS: mineOf(me)(comment): whether a comment is mine (linear_mine_js)
+// mineJS: mineOf(me)(comment): whether a comment is mine
 const mineJS = `
   const mineOf = me => c => {
     const author = (c.author && c.author.id) || c.authorId;
@@ -47,7 +47,7 @@ const issuesJS = `async () => {
   // answer; its latest comment acknowledged (e in deck, see
   // linear_acknowledge): not, till another. Comments asked of those changed
   // since done alone (a comment changes its ticket updatedAt). Mine: see
-  // linear_mine_js. Asked from the start, side by side with the rest (done
+  // mineJS. Asked from the start, side by side with the rest (done
   // ones: none of those listed otherwise, open)
   const month = Date.now() - 30 * 24 * 3600 * 1000;
   const meAsked = codemode.linear_mcp_server_get_user({query: "me"}).then(p).catch(() => null);
@@ -147,7 +147,7 @@ const issuesJS = `async () => {
     const last = all.slice().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).pop();
     if (last && !said(last) && !acked.has(i.id + " " + last.id)) i.talk = last.id;
   }));
-  // The sessions of their agents, those delegated (see linear_session_js)
+  // The sessions of their agents, those delegated (see sessionJS)
   await Promise.all(issues.map(async i => { i.session = await sessionOf(i.id, i.delegate); }));
   for (const team in cycles) cycles[team] = await cycles[team];
   return issues.map(i => ({...i, description: undefined, attachments: undefined, stateHistory: undefined,

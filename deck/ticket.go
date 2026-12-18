@@ -397,7 +397,7 @@ func ticketTalkStops(d *ticketDetail, page string, width int, now time.Time, spi
 	told := func(c ticketComment) []string { // (said since my previous look: marked new)
 		lines := saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, inner, now, math.MaxInt)
 		lines[0] = cut(lines[0]+newSince(c.CreatedAt, seen, c.Mine), inner)
-		if len(lines) > 1 { // (its head ruled off, as a review thread's, see threadInline)
+		if len(lines) > 1 { // (its head ruled off, as a review thread's, see threadInlineStops)
 			lines = slices.Insert(lines, 1, cardRule)
 		}
 		return lines

@@ -240,7 +240,7 @@ func asciiLower(s string) string {
 }
 
 // mine: the search qualifier of my pull requests: mine, or a bot's (an
-// agent's, as github.bots tells) assigned to me (github_mine)
+// agent's, as github.bots tells) assigned to me
 func mine(bots []string) string {
 	if len(bots) == 0 {
 		return "author:@me"
@@ -307,7 +307,7 @@ func notifyMerge(urgency, title, body, url, repo, number string) {
 	Notify("merge-queue", urgency, title, body, url, repo, n)
 }
 
-// pullRequest: what a record tells, once (merge-queue's pull_request)
+// pullRequest: what a record tells, once
 func (m *mergeState) pullRequest(f map[string]string) {
 	get := func(k string) string { return cmp.Or(f[k], "-") }
 	repo, number, title, url, state, head := get("repo"), get("number"), get("title"), get("url"), get("state"), get("head")
@@ -694,7 +694,6 @@ func mergedSearch(ctx context.Context, c *github.Client, mine, repos, heads stri
 // repository's latest GitHub release is what production runs; while a run
 // of the deploy workflow is in progress, it deploys the last commit of the
 // default branch the tested workflow had passed when it started
-// (merge-queue's fetch_deploys)
 func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo string, prs []merged) *deploysOf {
 	d := &deploysOf{asked: prs}
 	if len(prs) == 0 {

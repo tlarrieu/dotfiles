@@ -391,7 +391,7 @@ func (b *builder) list() map[string]bool {
 }
 
 // findAsked: my pull requests, and those of them a review is asked of me
-// on: an agent's, assigned to me (see merge-queue's github_mine), its
+// on: an agent's, assigned to me (see merge-queue), its
 // review requested of me or of a team of mine (see review-queue). Their row
 // under Iterate alone (I pilot them), flagged until I approve
 func (b *builder) findAsked() {
@@ -527,7 +527,7 @@ func (b *builder) agent(a source.Record) {
 	b.add(r, nil)
 }
 
-// branch_ticket: a branch up to its ticket's segment (tl/api-529/map-… →
+// ticket: a branch up to its ticket's segment (tl/api-529/map-… →
 // tl/api-529), else as it is
 var ticket = regexp.MustCompile(`^[A-Za-z]+-[0-9]+$`)
 

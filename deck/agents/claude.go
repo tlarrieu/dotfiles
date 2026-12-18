@@ -35,7 +35,7 @@ func args(pid string, n int) []string {
 }
 
 // claudeAlive: whether pid is a claude session (not its daemon, nor a
-// background session's pty host): claude_alive
+// background session's pty host)
 func claudeAlive(pid string) bool {
 	if pid == "" || strings.Trim(pid, "0123456789") != "" {
 		return false
@@ -57,8 +57,7 @@ func claudeAlive(pid string) bool {
 var titled = regexp.MustCompile(`"type":"(custom-title|agent-name|ai-title)"`)
 
 // claudeTitle: a session's title, from its transcript: the one set, else
-// its agent's name, else the one Claude gave it; cut to 90 characters:
-// claude_title
+// its agent's name, else the one Claude gave it; cut to 90 characters
 func claudeTitle(transcript string) string {
 	f, err := os.Open(transcript)
 	if err != nil {
@@ -116,7 +115,7 @@ func kittyTitle(socket, id string) string {
 // claudeTerminals: the terminals showing background session session, a
 // line each: <X window> <kitty socket> <kitty window>: Claude's agent view
 // showing it, by its terminal's title (the session's, after a status
-// glyph), then those attached to it (claude attach): claude_terminals
+// glyph), then those attached to it (claude attach)
 func claudeTerminals(session, transcript string) []string {
 	var out []string
 	files, _ := filepath.Glob(filepath.Join(source.AgentsDir(), "*"))
@@ -194,7 +193,7 @@ func first(s string, n int) string { return s[:min(n, len(s))] }
 
 // claudeShortID: the id claude's daemon knows background session session
 // by (attach takes it): the one it started with, else its first 8
-// characters: claude_short_id
+// characters
 func claudeShortID(session string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -216,7 +215,7 @@ func claudeShortID(session string) string {
 // claudeSkills: the skills a first prompt can call, a line each: their
 // name, a tab, their description, from their SKILL.md's frontmatter (the
 // name defaulting to their directory's): mine, then dir's (a repository's);
-// a name once: claude_skills
+// a name once
 func claudeSkills(dir string) []string {
 	home, _ := os.UserHomeDir()
 	roots := []string{filepath.Join(home, ".claude", "skills")}
@@ -245,9 +244,8 @@ func claudeSkills(dir string) []string {
 	return out
 }
 
-// frontmatter: a SKILL.md's name and description (as claude_skills' awk
-// reads them: from its "---" first line to the next, the last of each,
-// unquoted)
+// frontmatter: a SKILL.md's name and description (from its "---" first
+// line to the next, the last of each, unquoted)
 func frontmatter(file string) (name, description string) {
 	data, err := os.ReadFile(file)
 	if err != nil {

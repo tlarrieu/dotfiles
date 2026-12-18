@@ -226,7 +226,7 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 	if m.dialogOpen(fmt.Sprintf("#%d's check before queueing", r.Number)) {
 		return nil
 	}
-	// The comments (see comment_excerpts): JSON lines, in cards
+	// The comments (see github.Excerpt): JSON lines, in cards
 	var lines []string
 	var comments []said
 	for _, l := range concerns {

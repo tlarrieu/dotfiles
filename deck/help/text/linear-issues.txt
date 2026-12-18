@@ -21,7 +21,7 @@ Output: tab separated records under a header naming their fields (see
   request deck shows, not mine, listed for it: see deck/track/linear.go),
   delegate (the agent it's delegated to, by name; a linked one's: -),
   session (its agent's: running:<epoch>, done:<epoch>, see
-  linear_session_js), created (epoch), creator (who filed it, by name),
+  sessionJS in deck/track/linearjs.go), created (epoch), creator (who filed it, by name),
   talk (done, mine, others' comments since unanswered: the latest's id;
   see deck/track/linear.go).
   -: no value.

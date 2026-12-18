@@ -265,7 +265,7 @@ func approvedBy(p *github.PR, me string) bool {
 // after the one my latest review was on (merges of its base aside: a merge
 // commit's no change of its author's), or that one gone from it (a
 // force-push). When: the first of those commits' date (else my review's),
-// nil when not changed (review-queue's changed_jq)
+// nil when not changed
 func changedSince(p *github.PR, me string) *string {
 	var mine *github.ReviewOf
 	for i, r := range p.LatestReviews.Nodes {

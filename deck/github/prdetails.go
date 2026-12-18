@@ -505,11 +505,10 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 	return d
 }
 
-// failing: the conclusions failing a check (github_ci_jq's
-// failing_conclusions)
+// failing: the conclusions failing a check
 var failing = []string{"FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 
-// shownChecks: a commit's checks as deck shows them (latest_checks: each
+// shownChecks: a commit's checks as deck shows them (see latestChecks: each
 // workflow's latest run alone; a review workflow's, ignored)
 func shownChecks(env DetailsEnv, r *rollup) []Check {
 	out := []Check{}
@@ -543,11 +542,10 @@ func shownChecks(env DetailsEnv, r *rollup) []Check {
 	return out
 }
 
-// noIssues: a bot's review saying it found nothing (github_heard_jq)
+// noIssues: a bot's review saying it found nothing
 var noIssues = regexp.MustCompile(`(?i)^\W*No issues found`)
 
-// kept: whether a review or a comment is worth telling (github_heard_jq's
-// kept): not by one muted, not a bot's "No issues found"
+// kept: whether a review or a comment is worth telling: not by one muted, not a bot's "No issues found"
 func (env DetailsEnv) kept(s *said) bool {
 	if s == nil {
 		return true

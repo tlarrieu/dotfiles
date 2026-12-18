@@ -245,7 +245,7 @@ func Cached(script string) ([]byte, int) {
 }
 
 // StaleWhy: why script's last refresh failed, as it told in its .stale
-// (see the scripts' github_why), its first line ("": none told)
+// (see github.Why), its first line ("": none told)
 func StaleWhy(script string) string {
 	for _, t := range Trackers {
 		if t.Script == script {

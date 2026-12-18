@@ -8,6 +8,18 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+// discussionTab, threadInline: the Discussion tab's lines, a thread's in
+// its file's card, their stops left out (as most tests look at them)
+func discussionTab(d *detail, width int, now, seen time.Time) []string {
+	lines, _ := discussionStops(d, width, now, seen, "")
+	return lines
+}
+
+func threadInline(t thread, width int, now, seen time.Time) []string {
+	lines, _ := threadInlineStops(t, width, now, seen)
+	return lines
+}
+
 // An open thread whose latest comment I acknowledged: marked so in its
 // head, as an acknowledged comment is; not one: not marked
 func TestThreadAcked(t *testing.T) {

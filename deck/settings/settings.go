@@ -153,7 +153,7 @@ func Shown() string {
 }
 
 // Load: the settings as the file has them now (unreadable, not JSON: none
-// set, as deck_settings' {})
+// set)
 func Load() Settings {
 	var s Settings
 	if data, err := os.ReadFile(File()); err == nil {

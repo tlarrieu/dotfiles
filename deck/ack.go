@@ -57,8 +57,8 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 	})
 }
 
-// ackedFile: where github_acknowledge keeps the comments acknowledged (its
-// github_acked_file), a line each: <owner/repo>#<number>, a tab, its id
+// ackedFile: where github_acknowledge keeps the comments acknowledged (see
+// github.AckedFile), a line each: <owner/repo>#<number>, a tab, its id
 func ackedFile() string {
 	return filepath.Join(source.StateHome(), "github", "acknowledged")
 }

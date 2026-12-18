@@ -28,7 +28,7 @@ Environment, for scripts spawning agents (see agent-pr):
                         default one, claude
   AGENT_PR       the pull request it works on (<owner/repo>#<number>), or
                         the Sentry issue (sentry:<id>, see deck), marked
-                        in its worktree's git dir (see worktree_pr; not in
+                        in its worktree's git dir (see sessionPR in deck/agents; not in
                         place: the user's checkout outlives it)
   AGENT_IN_PLACE  yes: work in AGENT_DIR's checkout itself (see above)
 It tells how the spawn goes in a notification, at once: launched, or why not.

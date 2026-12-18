@@ -110,7 +110,7 @@ func claudeDo(what string, args ...string) (string, bool) {
 	return "", false
 }
 
-// ppid: a process's parent (0: unknown): read_ppid
+// ppid: a process's parent (0: unknown)
 func ppid(pid int) int {
 	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
 	if err != nil {
@@ -130,7 +130,7 @@ func ppid(pid int) int {
 }
 
 // claudeBackground: whether claude process pid runs a background session:
-// under claude's daemon (claude_background)
+// under claude's daemon
 func claudeBackground(pid string) bool {
 	p, _ := strconv.Atoi(pid)
 	for p > 1 {
@@ -157,7 +157,7 @@ func children(pid string) []string {
 
 // claudeTools: the tools claude process pid runs, their pids: its tools'
 // shells (they source claude's shell snapshot), but its own hooks (our
-// callers): claude_tools
+// callers)
 func claudeTools(pid string) []string {
 	ancestors := map[string]bool{}
 	for p := os.Getpid(); p > 1; p = ppid(p) {
@@ -219,7 +219,7 @@ func cut(s string, n int) string {
 }
 
 // claudeLastWords: what it said last (the first line of its last text),
-// cut to 200 characters: claude_last_words
+// cut to 200 characters
 func claudeLastWords(transcript string) string {
 	last := ""
 	for _, m := range lastLines(transcript, 200) {
@@ -243,8 +243,7 @@ func claudeLastWords(transcript string) string {
 	return ""
 }
 
-// claudeFirstPrompt: the prompt it started on (reading up to it):
-// claude_first_prompt
+// claudeFirstPrompt: the prompt it started on (reading up to it)
 func claudeFirstPrompt(transcript string) string {
 	f, err := os.Open(transcript)
 	if err != nil {
@@ -266,7 +265,7 @@ func claudeFirstPrompt(transcript string) string {
 }
 
 // claudeInterrupted: whether its turn ended on an interrupt (rejected
-// question or permission, Esc), which fires no hook: claude_interrupted
+// question or permission, Esc), which fires no hook
 func claudeInterrupted(transcript string) bool {
 	var last map[string]any
 	for _, m := range lastLines(transcript, 50) {
@@ -278,7 +277,7 @@ func claudeInterrupted(transcript string) bool {
 }
 
 // claudeHandedOver: whether it continued in another session (backgrounded),
-// not resumed since: claude_handed_over
+// not resumed since
 func claudeHandedOver(transcript string) bool {
 	last := ""
 	for _, m := range lastLines(transcript, 200) {
@@ -292,8 +291,7 @@ func claudeHandedOver(transcript string) bool {
 // claudeIdleShown: whether its terminal shows it idle (claude titles it
 // with a ✳ once its turn is over), a turn it started over 5 seconds ago
 // (since): an interrupt before any answer leaves no trace in the
-// transcript. Kitty's answer kept 3 seconds, for that turn:
-// claude_idle_shown
+// transcript. Kitty's answer kept 3 seconds, for that turn
 func claudeIdleShown(socket, id, since string) bool {
 	if socket == "-" || id == "-" || id == "" || since == "" || since == "-" || strings.Trim(since, "0123456789") != "" {
 		return false
@@ -332,7 +330,7 @@ func claudeIdleShown(socket, id, since string) bool {
 
 // claudeLaunch: the fish command running an agent in the current
 // directory (its first prompt in $prompt with --prompt, instructions in
-// $context with --context): claude_launch
+// $context with --context)
 func claudeLaunch(args []string) string {
 	command, prompt := "claude", false
 	for _, a := range args {

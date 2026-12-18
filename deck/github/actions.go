@@ -386,7 +386,7 @@ func (c *Client) JobLog(ctx context.Context, repo, job string) (string, error) {
 	return c.Text(ctx, fmt.Sprintf("repos/%s/actions/jobs/%s/logs", repo, job))
 }
 
-// Open comments (github_comments_query, github_comments_jq): a pull
+// Open comments (as the trackers' CommentsQuery, see OpenComments): a pull
 // request's reviews' bodies and conversation comments, the last 50 of each
 
 const openCommentsQuery = `reviews(last: 50) { nodes { id author { __typename login } state body isMinimized viewerDidAuthor createdAt } }
@@ -399,8 +399,7 @@ type openComments struct {
 	Reviews, Conversation struct{ Nodes []said }
 }
 
-// saidNodes: the comments said to me (github_comments_jq's
-// said_comment_nodes): no dismissed or pending review, none empty, heard,
+// saidNodes: the comments said to me (see OpenComments): no dismissed or pending review, none empty, heard,
 // none mine; oldest first. open: those not acknowledged too
 func (env DetailsEnv) saidNodes(p *openComments, open bool) []said {
 	var out []said
@@ -419,7 +418,7 @@ func (env DetailsEnv) saidNodes(p *openComments, open bool) []said {
 
 var notBlank = regexp.MustCompile(`\S`)
 
-// Excerpt: an open comment, as deck draws it (comment_excerpts)
+// Excerpt: an open comment, as deck draws it
 type Excerpt struct {
 	Author string  `json:"author"`
 	Bot    bool    `json:"bot"`
@@ -606,6 +605,5 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 	return fmt.Sprintf("unacknowledged %d", kept), nil
 }
 
-// AckedFile: where the comments acknowledged are kept (github_acked_file),
-// a line each: <owner/repo>#<number>, a tab, its GraphQL id
+// AckedFile: where the comments acknowledged are kept, a line each: <owner/repo>#<number>, a tab, its GraphQL id
 func AckedFile() string { return filepath.Join(source.StateHome(), "github", "acknowledged") }

@@ -1,12 +1,14 @@
 My open pull requests (queued, ready to join the queue, or blocked: on
 what), and those merged lately until deployed, in the repositories listed
 in deck's github.repos setting (see deck/settings). Refreshes the cache, notifies each event once
-(see pull_request, "Entries gone from the queue" and track_deploys), then
+(see pullRequest, "Entries gone from the queue" and fetchDeploys in
+deck/track/merge.go), then
 prints it.
 Deploys: a repository's latest GitHub release is what production runs (its
-deploy workflow publishes one once deployed). While a run of
-$deploy_workflow is in progress, it deploys the last commit of the
-default branch $tested_workflow had passed when it started (as the workflow itself picks
+deploy workflow publishes one once deployed). While a run of the
+workflow deck's github.deploy.workflow setting names is in progress, it
+deploys the last commit of the default branch the one github.deploy.tested
+names had passed when it started (as the workflow itself picks
 it). Repositories without releases aren't tracked; without those
 workflows, they only tell deployed.
 Usage: deck track merge-queue [--cached | --unknown | --pr <repo>#<number>…]

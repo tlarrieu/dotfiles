@@ -147,7 +147,7 @@ func (m *model) toldAs(r *board.Row, prompt, label string, spawn tea.Cmd) tea.Cm
 }
 
 // spawnPrompt: the first prompt of r's agent on its way: deck's, else
-// agent-pr's (its mark holds it, see pr_spawning), kept once read; ""
+// agent-pr's (its mark holds it, see agents.SpawningNow), kept once read; ""
 // not known (yet)
 func (m *model) spawnPrompt(r *board.Row) string {
 	if p := m.spawnPrompts[r.Key]; p != "" || r.Number == 0 || r.Repo == "" {
@@ -167,7 +167,7 @@ func (m *model) spawnPrompt(r *board.Row) string {
 
 // agentFor: agent-pr run on repo#number for r, its agent on its way (see
 // spawning) until agent-pr ends with none under way: nothing to do, one on
-// it already, a failure (it tells which). Its mark tells (see pr_spawning)
+// it already, a failure (it tells which). Its mark tells (see agents.SpawningNow)
 func (m *model) agentFor(r *board.Row, repo, number string, args ...string) tea.Cmd {
 	return m.agentTo(r, r.Task, repo, number, args...)
 }

@@ -251,10 +251,10 @@ func hunkStarts(l string) (int, int) {
 // its path and counts over a rule, its hunks a rule apart, each under what
 // it's in (git's hunk header, when it tells), on no code background (but
 // what's added, removed), a rule between their numbers and their code. The
-// review threads on its lines under the last of them (see threadInline),
+// review threads on its lines under the last of them (see threadInlineStops),
 // those lines marked as its bar; those this diff doesn't show the lines of
 // (outdated, say), last in its card, the code they're on with them (see
-// threadWithCode) (seen: as the
+// threadWithCodeStops) (seen: as the
 // Discussion tab's, what's new marked)
 func diffTab(d *rowDiff, threads []thread, width int, now, seen time.Time) []string {
 	lines, _ := diffTabStops(d, threads, width, now, seen)
@@ -417,17 +417,10 @@ func threadRank(t thread) int {
 	return 3
 }
 
-// threadWithCode: t with the code it's on: where it is, its code (as the
-// Code tab's cards show code, its lines marked as its bar), then it (see
-// threadInline). The Discussion tab's threads, the Code tab's it can't
-// place on its lines
-func threadWithCode(t thread, width int, now, seen time.Time) []string {
-	lines, _ := threadWithCodeStops(t, width, now, seen)
-	return lines
-}
-
-// threadWithCodeStops: threadWithCode, its comments' stops (see
-// threadInlineStops)
+// threadWithCodeStops: t with the code it's on: where it is, its code (as
+// the Code tab's cards show code, its lines marked as its bar), then it
+// (see threadInlineStops), its comments' stops. The Discussion tab's
+// threads, the Code tab's it can't place on its lines
 func threadWithCodeStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	where := threadWhere(t)
 	if t.Outdated {
@@ -455,20 +448,13 @@ func threadWhere(t thread) string {
 	return t.Path
 }
 
-// threadInline: t, in its file's card under its lines, told apart from the
+// threadInlineStops: t, in its file's card under its lines, told apart from the
 // code it's on: a bar along it in its color (see threadBar; a terminal
 // draws ▎ unbroken, line to line), beside it a card (dim edges, as a file's): the thread's state and author atop,
 // ruled off, its comments (see threadTalk), each reply's author ruled off
 // as well, those left on GitHub told last; a resolved one's, its head alone,
-// dimmed
-func threadInline(t thread, width int, now, seen time.Time) []string {
-	lines, _ := threadInlineStops(t, width, now, seen)
-	return lines
-}
-
-// threadInlineStops: threadInline, a stop on each of its comments (its
-// head, its lines; a resolved one's: its line), their shade inside its
-// card (see stop)
+// dimmed. A stop on each of its comments (its head, its lines; a resolved
+// one's: its line), their frame inside its card (see stop)
 func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	bar, state := threadBar(t), threadBar(t).Render(gThread+" open")
 	switch {

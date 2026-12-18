@@ -209,7 +209,7 @@ func (m *model) gotPeekHead(msg peekHeadMsg) {
 		var is struct {
 			ShortID                         string `json:"shortId"`
 			Level, Substatus, Priority      string
-			Culprit, Permalink, Project     string
+			Culprit, Project                string
 			Type, Value, Filename, Function string
 			Count, UserCount                int
 			FirstSeen                       time.Time

@@ -1,9 +1,8 @@
 // Package track: the trackers (merge-queue, review-queue, local-work,
 // sentry-issues, linear-issues, linear-projects) in Go, run as deck track
-// <name> (their scripts, wrappers on it): what the shell's tracker
-// machinery did (github_lock, github_track, github_cached, github_why,
-// github_notify), and each tracker in a file of its own. Their caches,
-// state files, output and exit statuses as the scripts had them: 0, 1
+// <name>: what they share (a lock, their refresh tracked, their caches,
+// why they fail, notifying), and each tracker in a file of its own. Their
+// caches, state files, output and exit statuses as the scripts had them: 0, 1
 // stale (the cache printed), 2 not configured
 package track
 
@@ -106,7 +105,7 @@ func (t *T) Misconfigured(app, title, message string) int {
 
 // Repos: the repositories watched (github.repos), as a search qualifier
 // ((repo:a OR repo:b)); none: misconfigured (app, title: its notification's,
-// see Misconfigured), false (github_repos)
+// see Misconfigured), false
 func (t *T) Repos(app, title string) (string, bool) {
 	var repos []string
 	for _, r := range settings.Load().GitHub.Repos {
@@ -124,7 +123,7 @@ func (t *T) Repos(app, title string) (string, bool) {
 func (t *T) Configured() { _ = os.Remove(t.File(".misconfigured")) }
 
 // Cached: --cached: the cache, ending as the last refresh did: 2 not
-// configured (why on stderr), 1 stale, else 0 (github_cached)
+// configured (why on stderr), 1 stale, else 0
 func (t *T) Cached() int {
 	if b, err := os.ReadFile(t.File(".misconfigured")); err == nil && len(b) > 0 {
 		_, _ = t.Errs.Write(b)
@@ -156,7 +155,7 @@ func flock(path string, wait time.Duration) (*os.File, bool) {
 	}
 }
 
-// Lock: one refresh at a time (github_lock). One running already: queued
+// Lock: one refresh at a time. One running already: queued
 // behind it, to run next (it may have asked before what we're run for).
 // Another queued already: it starts after us, so it's ours too: waited
 // for, its cache printed. Waits bounded (90 seconds each): past them, the
@@ -199,7 +198,7 @@ func (t *T) Unlock() {
 	}
 }
 
-// Track: its refresh tracked, once holding the lock (github_track): its
+// Track: its refresh tracked, once holding the lock: its
 // calls' complaints in .error (emptied now), how it ends in .stale (see
 // finish). provider: whose complaints they are
 func (t *T) Track(provider string) {
@@ -207,7 +206,7 @@ func (t *T) Track(provider string) {
 	_ = os.WriteFile(t.File(".error"), nil, 0o644)
 }
 
-// finish: how the refresh ended, for --cached to replay (github_tracked):
+// finish: how the refresh ended, for --cached to replay:
 // failing (1), why, in .stale; else none
 func (t *T) finish(code int) {
 	if !t.tracked {
@@ -250,12 +249,10 @@ func complaint(err error) string {
 	return err.Error()
 }
 
-// SetStale: the refresh failing, why (over what .error tells:
-// github_stale)
+// SetStale: the refresh failing, why (over what .error tells)
 func (t *T) SetStale(why string) { t.staleWhy = why }
 
 // Unexpected: an answer not as expected: said, its file to see
-// (github_unexpected)
 func (t *T) Unexpected(err error) int {
 	t.Complain(fmt.Errorf("%s: unexpected answer: %w", t.Name, err))
 	t.SetStale("unexpected answer to " + t.Name + " · see " + shown(t.File(".error")))
@@ -273,7 +270,6 @@ func shown(path string) string {
 // Why: why the refresh failed, said: SetStale's, else what its calls
 // complained of told as what it means, what to do (but to wait:
 // "retrying", the poll trying again on its own), else its first line
-// (github_why)
 func (t *T) Why() string {
 	if t.staleWhy != "" {
 		return t.staleWhy
@@ -345,7 +341,7 @@ func (t *T) Initialize() {
 
 // notifyScript: a notification which, clicked, opens its page; one of my
 // pull requests needing a fix, a second action: Fix with an agent (see
-// agent-pr). Waiting for the click detached (github_notify's)
+// agent-pr). Waiting for the click detached
 const notifyScript = `app=$1 urgency=$2 title=$3 body=$4 url=$5 repo=$6 number=$7 deck=$8; shift 8
     case "$(notify-send --app-name="$app" --urgency="$urgency" --action=default=Open "$@" --wait "$title" "$body")" in
       default) exec browser-kiosk "$url" ;;
@@ -354,7 +350,7 @@ const notifyScript = `app=$1 urgency=$2 title=$3 body=$4 url=$5 repo=$6 number=$
 
 // Notify: a notification (app: whose, awesome colors it; urgency: normal,
 // critical), clicked opening url; given repo and number, Fix with an
-// agent too (github_notify)
+// agent too
 func Notify(app, urgency, title, body, url, repo string, number int) {
 	args := []string{"-f", "sh", "-c", notifyScript, "sh", app, urgency, title, body, url, "-", "-", source.Bin()}
 	if repo != "" {

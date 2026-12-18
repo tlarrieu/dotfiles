@@ -19,9 +19,8 @@ import (
 	"deck/work"
 )
 
-// The shell helpers deck runs in-process, ported to Go (see GO-PLAN.md):
-// what they print the same (no other: helper fails). Each given
-// the helper's arguments
+// The shell helpers deck runs in-process, ported to Go: what they print
+// the same (no other: helper fails). Each given the helper's arguments
 var native = map[string]func(a args) (string, error){
 	// GitHub (deck/github)
 	"github_pr_details": func(a args) (string, error) {

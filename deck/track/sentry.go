@@ -330,7 +330,8 @@ func appendLine(file, line string) {
 	}
 }
 
-// What the scripts' jq did, on decoded JSON
+// What jq did in the scripts the trackers were, on decoded JSON (their
+// output kept as it was)
 
 var fraction = regexp.MustCompile(`\.[0-9]+`)
 
@@ -359,8 +360,8 @@ func orDash(v any) any {
 	return v
 }
 
-// tsvField: a field as github_tsv_jq's tsv has it: null "", tabs and line
-// breaks as spaces
+// tsvField: a field as a record has it (see deck/source/records.go): null
+// "", tabs and line breaks as spaces
 var breaks = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
 
 func tsvField(v any) string {

@@ -305,7 +305,7 @@ func linearEpoch(v any) (any, error) {
 	return epoch(v)
 }
 
-// linearDash: null, "" or []: "-" (linear-issues' or_dash)
+// linearDash: null, "" or []: "-"
 func linearDash(v any) any {
 	if l, ok := v.([]any); ok && len(l) == 0 {
 		return "-"

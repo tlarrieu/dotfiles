@@ -87,7 +87,7 @@ type check struct {
 	Name, State string // State: SUCCESS, FAILURE, CANCELLED, PENDING, SKIPPED
 	Took        time.Duration
 	Running     bool // Took: how long it's been running
-	Ignored     bool // left out of the CI's state (see github_ignored_checks)
+	Ignored     bool // left out of the CI's state (see ignoredCheck in deck/github)
 	Queue       bool // its merge group's (in the merge queue), not the pull request's
 	URL         string
 	Log         []logLine // why it failed (see checklog.go)
@@ -293,7 +293,7 @@ type comment struct {
 }
 
 // review: a review submitted, its summary (Body, "": none), for the
-// Discussion tab (see discussionTab), its threads by its id
+// Discussion tab (see discussionStops), its threads by its id
 type review struct {
 	ID, Author, State, Body string
 	Bot                     bool
@@ -441,8 +441,8 @@ func (m *model) rowBehind(key string) tea.Cmd {
 // row reloads as the tracker writes its cache: nothing to do)
 type caughtUpMsg struct{}
 
-// checksCI: a pull request's CI, as its tracker tells it (see github_ci_jq's
-// ci, ci_running): FAILURE, one failing (cancelled too: it blocks merging
+// checksCI: a pull request's CI, as its tracker tells it (see CI and
+// CIRunning in deck/github): FAILURE, one failing (cancelled too: it blocks merging
 // all the same); PENDING, one running; else SUCCESS. Its own checks
 // counted, not those the CI leaves out
 func checksCI(checks []check) (string, bool) {

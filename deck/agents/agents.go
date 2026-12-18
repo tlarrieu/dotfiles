@@ -17,7 +17,7 @@ import (
 )
 
 // Harness: the harness of agents told no other (the one spawning them):
-// $AGENT_HARNESS, else claude (default_harness)
+// $AGENT_HARNESS, else claude
 func Harness() string { return cmp.Or(os.Getenv("AGENT_HARNESS"), "claude") }
 
 // HarnessDo: harness's what (see the contract in the package's doc),
@@ -44,7 +44,7 @@ func alive(pid, harness string) bool { return aliveAs(pid, harness) }
 
 // terminal: agent session's terminal: its kitty socket and window (a
 // background one's: the first terminal showing it, see terminals in the
-// contract): agent_terminal
+// contract)
 func terminal(session string) (socket, id string, err error) {
 	a := source.ReadAgent(session)
 	if a.Get("window") == "-" {
@@ -154,7 +154,7 @@ func Stop(session string) error {
 	return syscall.Kill(pid, syscall.SIGTERM)
 }
 
-// wants: how much an agent in each state wants me (agent_wants)
+// wants: how much an agent in each state wants me
 var wants = map[string]int{"attention": 4, "done": 3, "running": 2, "monitoring": 2, "idle": 1}
 
 // listed: the agents as agent-list tells them
@@ -241,7 +241,7 @@ func PromptTold(text, label string) error {
 }
 
 // SpawningNow: whether pull request pr's spawn is under way (its mark,
-// see pr_spawning, under 15 minutes old): pr_spawning_now
+// see spawningMark, under 15 minutes old)
 func SpawningNow(pr string) bool {
 	info, err := os.Stat(filepath.Join(source.AgentsDir(), ".spawning."+strings.Replace(pr, "/", ":", 1)))
 	return err == nil && time.Since(info.ModTime()) < 15*time.Minute

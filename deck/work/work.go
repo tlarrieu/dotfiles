@@ -16,7 +16,7 @@ import (
 
 // PRRefs: where a pull request's merge ref is kept, fetched (see
 // Prefetch): where codediff's CodeDiff pr keeps it too, neovim's :Review
-// reading it (github_pr_refs)
+// reading it
 const PRRefs = "refs/codediff/pull-requests/origin"
 
 // git: git run in dir (limit: at most; 0, none), never prompting; its

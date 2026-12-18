@@ -22,7 +22,7 @@ import (
 
 // js: code (an async arrow function) run in the portal, with p() at hand
 // to read a Linear tool's answer (its text content, JSON); what it returns,
-// as JSON (a string: as it is): linear_js
+// as JSON (a string: as it is)
 func js(ctx context.Context, code string) (string, error) {
 	code = "async () => { const p = x => Array.isArray(x) ? JSON.parse(x[0].text) : (typeof x === 'string' ? JSON.parse(x) : x); return await (" +
 		code + ")(); }"
@@ -46,7 +46,7 @@ func lit(v any) string {
 
 // mineJS: mineOf(me)(comment): whether a comment is mine, me being
 // get_user's answer for me: by its author's id, else name; who I am not
-// known (null): none (linear_mine_js)
+// known (null): none
 const mineJS = `
   const mineOf = me => c => {
     const author = (c.author && c.author.id) || c.authorId;
@@ -56,10 +56,10 @@ const mineJS = `
   };`
 
 // usersFile: Linear's usernames (displayName) by user id, as Issue found
-// them (linear_users_file)
+// them
 func usersFile() string { return filepath.Join(source.StateHome(), "linear", "users.json") }
 
-// ackedFile: the talk on done tickets acknowledged (linear_acked_file)
+// ackedFile: the talk on done tickets acknowledged
 func ackedFile() string { return filepath.Join(source.StateHome(), "linear", "issues", "acknowledged") }
 
 // locked: f run under path's lock (as flock 9 on it)
@@ -104,12 +104,12 @@ func Issue(ctx context.Context, id string) (string, error) {
       codemode.linear_mcp_server_get_issue({id, includeRelations: true}).then(p),
       codemode.linear_mcp_server_list_comments({issueId: id, limit: 20, orderBy: 'createdAt'}).then(p),
       codemode.linear_mcp_server_get_user({query: 'me'}).then(p).catch(() => null)]);
-    // Mine (see linear_mine_js): deck lands on what waits on me
+    // Mine (see mineJS): deck lands on what waits on me
     `+mineJS+`
     const mine = mineOf(me);
     // Their authors' usernames (a comment tells their id and name alone):
     // to mention them, of the ticket's team or not (see deck's mentionsFor).
-    // Those known (see linear_users_file) not asked again; those asked
+    // Those known (see usersFile) not asked again; those asked
     // told back (found), to keep
     const list = (comments.comments || comments).slice().reverse();
     const ids = [...new Set(list.map(c => c.author && c.author.id).filter(Boolean))].filter(id => !(id in known));

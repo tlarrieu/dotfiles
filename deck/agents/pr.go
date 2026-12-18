@@ -149,7 +149,7 @@ func unwrap(text string) string {
 }
 
 // worktreeAgent: the session of the live agent working in the checkout at
-// dir (the one wanting me the most of them); "" when none: worktree_agent
+// dir (the one wanting me the most of them); "" when none
 func worktreeAgent(dir string) string {
 	wanted, err := filepath.EvalSymlinks(dir)
 	if err != nil {
@@ -297,7 +297,7 @@ func PR(args []string, errs io.Writer) int {
 	}
 
 	// One spawn on it at a time: from telling whether an agent is on it to
-	// marking this one under way (see pr_spawning)
+	// marking this one under way (see spawningMark)
 	if err := os.MkdirAll(source.AgentsDir(), 0o755); err != nil {
 		return fail(err.Error())
 	}

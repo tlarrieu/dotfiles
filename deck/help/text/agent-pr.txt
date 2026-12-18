@@ -4,7 +4,7 @@ worktree at its latest commit, for one of these tasks:
            it in, committed on my local copy of its branch, which its worktree
            checks out when it can), address its unresolved
            review threads, its open comments (see
-           github_comments_jq) and its failing CI checks; it leaves those other
+           OpenComments in deck/github/rows.go) and its failing CI checks; it leaves those other
            changes uncommitted for me to review, asks in the session when it
            disagrees with a comment, and re-runs the jobs that failed for
            infrastructure reasons; on a flaky spec, it re-runs its job once,

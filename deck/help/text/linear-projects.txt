@@ -24,7 +24,7 @@ Output: tab separated records under a header naming their fields (see
            none; --ticket keeps the cache's, Linear's get_issue not
            telling), delegate (the agent it's delegated to, by name),
            session (its agent's: running:<epoch>, done:<epoch>, see
-           linear_session_js), created (epoch), creator (who
+           sessionJS in deck/track/linearjs.go), created (epoch), creator (who
            filed it, by name)
   Spaces first, in order (projects under way first, then boards), then
   tickets, last updated first. -: no value.

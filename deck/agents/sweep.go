@@ -286,7 +286,7 @@ func slotBranches(slot string) []string {
 }
 
 // notifyAgents: a notification about agents in general (no session's),
-// under the default harness's branding: agents_notify
+// under the default harness's branding
 func notifyAgents(body string) {
 	h := Harness()
 	args := []string{"--app-name=agents"}

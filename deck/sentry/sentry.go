@@ -44,7 +44,7 @@ var viewURL = regexp.MustCompile(`^https://([a-z0-9-]+)\.sentry\.io/issues/views
 // issuesDir: sentry-issues' state, where it says it's misconfigured
 func issuesDir() string { return filepath.Join(source.StateHome(), "sentry", "issues") }
 
-// New: the client of the view followed (sentry_view): none followed,
+// New: the client of the view followed: none followed,
 // misconfigured, told once (see <state>/.misconfigured: deck's status
 // line, a notification), for the helper fn
 func New(fn string) (*Client, error) {
@@ -70,7 +70,7 @@ func New(fn string) (*Client, error) {
 // base: Sentry's API for the organization: its region's (us, de), where
 // its data lives (sentry.io's own forwards there, failing at times). Found
 // once (the region knowing it), kept in <state>/sentry/region.<org>;
-// neither answering, sentry.io's, found again next time (sentry_base)
+// neither answering, sentry.io's, found again next time
 func (c *Client) base(ctx context.Context) string {
 	if c.Base != "" {
 		return c.Base
@@ -122,7 +122,7 @@ func (c *Client) do(ctx context.Context, method, url string, body []byte) (*http
 }
 
 // call: a path of Sentry's API (after /api/0/; query: its parameters,
-// encoded), its answer and the Link header (sentry_curl)
+// encoded), its answer and the Link header
 func (c *Client) call(ctx context.Context, method, path string, body []byte) ([]byte, string, error) {
 	return c.callAt(ctx, "", method, path, body)
 }
@@ -162,7 +162,6 @@ func decode(b []byte, out any) error {
 var nextCursor = regexp.MustCompile(`rel="next"; results="true"; cursor="([^"]*)"`)
 
 // all: every page of a list (a hundred a page, 20 pages at most), as one
-// (sentry_api_all)
 func (c *Client) all(ctx context.Context, path string) ([]map[string]any, error) {
 	var out []map[string]any
 	cursor := ""
@@ -474,7 +473,7 @@ func tsv(fields ...string) string {
 }
 
 // Get: a path of Sentry's API (after /api/0/), its parameters encoded, its
-// answer as it comes (sentry_api)
+// answer as it comes
 func (c *Client) Get(ctx context.Context, path string, params url.Values) ([]byte, error) {
 	if len(params) > 0 {
 		path += "?" + params.Encode()

@@ -11,35 +11,34 @@ import (
 )
 
 // What the trackers read of a pull request, for their rows (merge-queue's,
-// review-queue's): the shell's github_*_query selections, and their jq
-// (github_ci_jq, github_threads_jq, github_comments_jq, github_stack_jq),
-// as they were
+// review-queue's): the selections they ask GitHub for, and what they make
+// of them
 
-// CIChecks: a commit's checks, as the CI reads them (github_ci_checks)
+// CIChecks: a commit's checks, as the CI reads them
 const CIChecks = `nodes {
             ... on CheckRun { id name status conclusion checkSuite { workflowRun { createdAt workflow { databaseId name } } } }
             ... on StatusContext { id state }
           }`
 
-// CIRollup: a Commit's checks (github_ci_rollup)
+// CIRollup: a Commit's checks
 const CIRollup = `statusCheckRollup {
           head: contexts(first: 100) { ` + CIChecks + ` }
           tail: contexts(last: 100) { ` + CIChecks + ` }
         }`
 
-// CIQuery: a PullRequest's last commit's checks (github_ci_query)
+// CIQuery: a PullRequest's last commit's checks
 const CIQuery = "commits(last: 1) { nodes { commit { " + CIRollup + " } } }"
 
 // CommentsQuery: a PullRequest's reviews and comments, the last 50 of
-// each, for its open comments (github_comments_query)
+// each, for its open comments
 const CommentsQuery = openCommentsQuery
 
 // ThreadsQuery: a PullRequest's review threads, my pending review's
-// comments (github_threads_query)
+// comments
 const ThreadsQuery = threadsQuery + `
 drafts: reviews(states: PENDING, first: 1) { nodes { comments { totalCount } } }`
 
-// StackQuery: a PullRequest's stack (github_stack_query)
+// StackQuery: a PullRequest's stack
 const StackQuery = "stackEntry { position stack { size } }"
 
 // Rollup: a commit's checks, as asked (see CIRollup)
@@ -149,7 +148,7 @@ type latest struct {
 }
 
 // latestChecks: a commit's checks, each workflow's latest run alone, and
-// its statuses (latest_checks)
+// its statuses
 func latestChecks(env DetailsEnv, r *rollup) (checks []latest, statuses []*checkNode) {
 	if r == nil || r.StatusCheckRollup == nil {
 		return nil, nil
@@ -210,7 +209,7 @@ func ignoredCheck(env DetailsEnv, c *checkNode) bool {
 	return c.Name != nil && slices.Contains(env.IgnoredChecks, *c.Name)
 }
 
-// CICounts: a commit's checks failing, running (ci_counts: those counted,
+// CICounts: a commit's checks failing, running (those counted,
 // neither ignored nor a review workflow's; its statuses)
 func CICounts(env DetailsEnv, r *Rollup) (failed, pending int) {
 	checks, statuses := latestChecks(env, r)
@@ -254,13 +253,13 @@ func CIRunning(env DetailsEnv, r *Rollup) string {
 	return "no"
 }
 
-// BotReviewing: whether a review workflow's check runs (bot_reviewing)
+// BotReviewing: whether a review workflow's check runs
 func BotReviewing(env DetailsEnv, r *Rollup) bool {
 	checks, _ := latestChecks(env, r)
 	return slices.ContainsFunc(checks, func(l latest) bool { return !ignoredCheck(env, l.node) && l.review && l.status != "COMPLETED" })
 }
 
-// BotReviewFailed: whether one failed, none running (bot_review_failed)
+// BotReviewFailed: whether one failed, none running
 func BotReviewFailed(env DetailsEnv, r *Rollup) bool {
 	checks, _ := latestChecks(env, r)
 	checks = slices.DeleteFunc(checks, func(l latest) bool { return ignoredCheck(env, l.node) })
@@ -278,8 +277,8 @@ func (p *PR) Head() *Rollup {
 	return &p.Commits.Nodes[0].Commit
 }
 
-// UnresolvedThreads: its unresolved review threads, my drafts' aside
-// (unresolved_thread_nodes), the indexes of
+// unresolved: its unresolved review threads, my drafts' aside, the
+// indexes of
 func (p *PR) unresolved() []int {
 	var out []int
 	for i, t := range p.ReviewThreads.Nodes {
@@ -292,7 +291,7 @@ func (p *PR) unresolved() []int {
 }
 
 // Threads: how many unresolved threads count: not those whose latest
-// comment I acknowledged (unresolved_threads)
+// comment I acknowledged
 func (p *PR) Threads(env DetailsEnv) int {
 	n := 0
 	for _, i := range p.unresolved() {
@@ -304,7 +303,7 @@ func (p *PR) Threads(env DetailsEnv) int {
 	return n
 }
 
-// BotThreads: the unresolved threads a bot started (bot_unaddressed's)
+// BotThreads: the unresolved threads a bot started
 func (p *PR) BotThreads(env DetailsEnv) int {
 	n := 0
 	for _, i := range p.unresolved() {
@@ -333,18 +332,17 @@ func (p *PR) Stack() string {
 	return fmt.Sprintf("%d/%d", p.StackEntry.Position, p.StackEntry.Stack.Size)
 }
 
-// OpenComments: its open comments, oldest first (open_comment_nodes)
+// OpenComments: its open comments, oldest first
 func (p *PR) OpenComments(env DetailsEnv) []said {
 	return env.saidNodes(&openComments{Reviews: p.Reviews, Conversation: p.Conversation}, true)
 }
 
-// sentryIDs: the Sentry issues a body names (github_sentry_ids_jq)
+// sentryURL: a Sentry issue's page, as a body links it (see SentryIDs)
 var sentryURL = regexp.MustCompile(`sentry\.io/(?:organizations/[^/]+/)?issues/([A-Za-z0-9-]+)`)
 var sentryFixes = regexp.MustCompile(`(?i)\b(?:fix(?:es|ed)?|resolve[sd]?)\s+([A-Z][A-Z0-9_]*-[0-9A-Z]+)`)
 
 // SentryIDs: the Sentry issues a body names, by their page's URL (short
 // id or id), or as Sentry's "Fixes <short id>", unique, sorted
-// (sentry_ids)
 func SentryIDs(body string) []string {
 	var out []string
 	for _, re := range []*regexp.Regexp{sentryURL, sentryFixes} {
@@ -357,13 +355,12 @@ func SentryIDs(body string) []string {
 }
 
 // SearchBatch: the pull requests fetched in one go (a heavy selection runs
-// into GitHub's resource limits past 15 or so: github_search_batch)
+// into GitHub's resource limits past 15 or so)
 const SearchBatch = 10
 
 // SearchPRs: pull requests searched for (query: as in GitHub's search box,
 // its advanced search), selection fetched for each, SearchBatch at a time:
 // the viewer's login, the first 100, in the search's order, each once
-// (github_search_prs)
 func (c *Client) SearchPRs(ctx context.Context, query, selection string) (string, []PR, error) {
 	var first struct {
 		Viewer struct{ Login string }
@@ -430,11 +427,11 @@ func quoted(ids []string) string {
 	return strings.Join(q, ", ")
 }
 
-// OpenCount: how many open comments it has (open_comments)
+// OpenCount: how many open comments it has
 func (p *PR) OpenCount(env DetailsEnv) int { return len(p.OpenComments(env)) }
 
 // BotUnaddressed: a review bot's comments not settled yet: its unresolved
-// threads, its open comments (review-queue's bot_unaddressed)
+// threads, its open comments
 func (p *PR) BotUnaddressed(env DetailsEnv) int {
 	n := p.BotThreads(env)
 	for _, s := range p.OpenComments(env) {
