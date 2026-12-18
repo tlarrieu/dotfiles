@@ -58,11 +58,12 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 			continue
 		}
 		lines := []string{cut(ackedHead(headReactions(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Reactions), r.Acked, inner)+newSince(r.At, seen, r.Mine), inner)}
-		var stops []stop
 		if body != "" { // (its head ruled off, as a comment's)
 			lines = append(append(lines, cardRule), markdown(body, inner, plain())...)
-			stops = grouped([]stop{saidStop(r.ID, r.Author, r.State, r.Body, r.URL, r.Bot, r.Mine, r.At, 0, len(lines))}, &group)
 		}
+		// a stop on it, its head alone if it says nothing (its threads' aside:
+		// still one to hide, react to, acknowledge it by)
+		stops := grouped([]stop{saidStop(r.ID, r.Author, r.State, r.Body, r.URL, r.Bot, r.Mine, r.At, 0, len(lines))}, &group)
 		open := false
 		for _, t := range openFirst(threads) { // each apart, by a rule across the card
 			open = open || !t.Resolved

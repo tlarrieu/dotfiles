@@ -69,6 +69,27 @@ func TestDiscussionStops(t *testing.T) {
 	}
 }
 
+// A review saying nothing but its threads: a stop on its head still, to
+// hide it by, nothing to answer
+func TestDiscussionStopsReviewHead(t *testing.T) {
+	now := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
+	d := &detail{
+		Reviews: []review{{ID: "r1", Author: "ana-ortiz", State: "COMMENTED", At: now.Add(-time.Hour), URL: "https://example.test/r1"}},
+		Threads: []thread{{ID: "t1", Path: "app/sync.rb", Line: 18, Author: "ana-ortiz", Body: "Filter by provider", At: now.Add(-time.Hour), Resolved: true, Outdated: true, Review: "r1", Comment: "c1"}},
+	}
+	lines, stops := discussionStops(d, 100, now, time.Time{}, "")
+	if len(stops) != 2 {
+		t.Fatalf("its head and its thread: %+v", stops)
+	}
+	head := stops[0]
+	if head.hide != "r1" || head.to-head.from != 1 || !strings.Contains(stopText(lines, head), "ana-ortiz") || head.reply.card != nil {
+		t.Errorf("its head: a stop to hide it by, nothing to answer: %+v", head)
+	}
+	if stops[1].group == head.group {
+		t.Errorf("its thread: a group of its own: %+v", stops[1])
+	}
+}
+
 // The Code tab: a stop on each comment of the threads on its lines
 func TestDiffStops(t *testing.T) {
 	m, _ := demoModel(t)
