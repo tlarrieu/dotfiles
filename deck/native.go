@@ -41,6 +41,10 @@ var native = map[string]func(a args) (string, error){
 		return c.Comment(a.ctx, a.at(0), a.number(1), a.at(2), a.at(3))
 	}),
 	"github_edit_comment": gh(func(c *github.Client, a args) (string, error) { return "", c.EditComment(a.ctx, a.at(0), a.at(1)) }),
+	"github_resolve": gh(func(c *github.Client, a args) (string, error) {
+		return "", c.Resolve(a.ctx, a.at(0), a.at(1) != "false")
+	}),
+	"github_hide": gh(func(c *github.Client, a args) (string, error) { return "", c.Hide(a.ctx, a.at(0), a.at(1)) }),
 	"github_submit_review": gh(func(c *github.Client, a args) (string, error) {
 		return c.SubmitReview(a.ctx, a.at(0), a.number(1), a.at(2), a.at(3))
 	}),

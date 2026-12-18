@@ -820,7 +820,8 @@ func (m *model) rowKeys() [][2]string {
 }
 
 // talkKeys: comment mode's, as the bottom line tells them (see talk.go)
-var talkKeys = [][2]string{{"j/k", "comment"}, {"J/K", "thread"}, {"c", "reply"}, {"C", "edit mine"}, {"y", "copy link"}, {"o", "open"}, {"esc", "leave"}}
+var talkKeys = [][2]string{{"j/k", "comment"}, {"J/K", "thread"}, {"c", "reply"}, {"C", "edit mine"}, {"x", "resolve, hide"}, {"y", "copy link"}, {"o", "open"},
+	{"esc", "leave"}}
 
 // chordKeys: the keys ending a chord, by its first (see model.key), as the
 // help tells them
@@ -877,7 +878,7 @@ var keyGroups = []struct {
 		{"u", "toggle the focus view"},
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
 	{"Comments", [][2]string{{"enter", "comment mode (Discussion, Code)"}, {"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
-		{"c", "reply"}, {"C", "edit mine"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
+		{"c", "reply"}, {"C", "edit mine"}, {"x", "resolve its thread, hide it"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
@@ -1893,7 +1894,7 @@ func (m *model) viewDetail(width int) string {
 	case tab == tabChecks:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return checksTab(d, inner) })
 	case tab == tabDiscussion:
-		content = m.tabStops(r.Key, tab, inner, func() ([]string, []stop) { return discussionStops(d, inner, m.now, m.lookSince) })
+		content = m.tabStops(r.Key, tab, inner, func() ([]string, []stop) { return discussionStops(d, inner, m.now, m.lookSince, m.talkOpen()) })
 	case tab == tabDescription:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return descriptionTab(d, inner) })
 	}
@@ -1935,6 +1936,7 @@ type tabKey struct {
 	gen, tab, width int
 	row             string
 	minute          int64
+	open            string // what comment mode's cursor unfolds (see talkOpen)
 }
 
 // tabLines: a detail tab's lines (build), as built last while nothing but
@@ -1948,7 +1950,7 @@ func (m *model) tabLines(row string, tab, width int, build func() []string) []st
 
 // tabBuilt: as tabLines, the tab's stops kept with its lines (see stop)
 func (m *model) tabBuilt(row string, tab, width int, build func() ([]string, []stop)) ([]string, []stop) {
-	k := tabKey{m.gen, tab, width, row, m.now.Unix() / 60}
+	k := tabKey{m.gen, tab, width, row, m.now.Unix() / 60, m.talkOpen()}
 	if m.tabCache.lines == nil || m.tabCache.key != k {
 		m.tabCache.key = k
 		m.tabCache.lines, m.tabCache.stops = build()

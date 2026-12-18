@@ -37,6 +37,7 @@ type picker struct {
 	// that it stays put, centered
 	natural, body int
 	onDone        func(chosen []pickItem) tea.Cmd
+	keyed         bool // a digit picks its item at once (1: the first), as its glyph tells
 }
 
 type pickItem struct {
@@ -251,6 +252,11 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 				it.checked = !it.checked
 			}
 			return nil
+		}
+	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
+		if i := int(msg.String()[0] - '1'); p.keyed && i < len(p.items) {
+			m.picker = nil
+			return p.onDone([]pickItem{p.items[i]})
 		}
 	case "enter":
 		var chosen []pickItem

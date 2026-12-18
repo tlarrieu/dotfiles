@@ -43,7 +43,8 @@ func recorder(t *testing.T, answers map[string]string) (*Client, *[]sent) {
 		for _, name := range []string{"dequeuePullRequest", "enqueuePullRequest", "convertPullRequestToDraft", "markPullRequestReadyForReview",
 			"addPullRequestReviewThreadReply", "addPullRequestReviewThread(", "addComment", "updateIssueComment", "updatePullRequestReviewComment", "updatePullRequestReview",
 			"submitPullRequestReview", "addPullRequestReview", "deletePullRequestReviewComment", "deletePullRequestReview",
-			"PullRequestReviewComment { state }", "node(id", "reviews(states: PENDING", "id isDraft state"} {
+			"PullRequestReviewComment { state }", "node(id", "reviews(states: PENDING", "id isDraft state",
+			"unresolveReviewThread", "resolveReviewThread", "unminimizeComment", "minimizeComment"} {
 			if strings.Contains(q.Query, name) {
 				op = name
 				break
@@ -223,5 +224,35 @@ func TestReviewers(t *testing.T) {
 func TestTSV(t *testing.T) {
 	if got := tsv("user", `a\b`, "Ada\tL", "line\nbreak"); got != `user	a\\b	Ada\tL	line\nbreak` {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestResolve(t *testing.T) {
+	c, calls := recorder(t, map[string]string{"resolveReviewThread": `{}`, "unresolveReviewThread": `{}`})
+	if err := c.Resolve(context.Background(), "T1", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Resolve(context.Background(), "T1", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := ops(*calls); !reflect.DeepEqual(got, []string{"resolveReviewThread", "unresolveReviewThread"}) {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestHide(t *testing.T) {
+	c, calls := recorder(t, map[string]string{"minimizeComment": `{}`, "unminimizeComment": `{}`})
+	if err := c.Hide(context.Background(), "C1", "OUTDATED"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Hide(context.Background(), "C1", ""); err != nil {
+		t.Fatal(err)
+	}
+	want := []sent{{"minimizeComment", map[string]any{"id": "C1", "why": "OUTDATED"}}, {"unminimizeComment", map[string]any{"id": "C1"}}}
+	if !reflect.DeepEqual(*calls, want) {
+		t.Errorf("%v", *calls)
+	}
+	if err := c.Hide(context.Background(), "C1", "BORING"); err == nil || len(*calls) != 2 {
+		t.Errorf("a reason GitHub has not: %v %v", err, *calls)
 	}
 }

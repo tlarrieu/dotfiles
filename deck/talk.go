@@ -2,6 +2,8 @@ package main
 
 import (
 	"cmp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,7 +19,9 @@ import (
 // (a review's summary, a comment on its own: a thread of its own); gg, G
 // the first, the last. The tab scrolled to keep it in sight, and only
 // then. On it: c a reply (in its thread, else quoting it), C edited (mine),
-// y its link copied, o opened. The selected comment framed: its borders
+// x its review thread resolved (unresolved), else it hidden on GitHub, its
+// reason picked (shown again), y its link copied, o opened. A resolved
+// thread, a hidden comment: folded, but under the cursor. The selected comment framed: its borders
 // in the accent, centered as the cursor moves (the eyes kept
 // where they are). What the tab doesn't scroll, j, k don't either: they move
 // the cursor alone
@@ -36,6 +40,11 @@ type stop struct {
 	edit        *answer // C's (nil: not mine)
 	url         string  // its own page
 	why         string  // why there's no reply ("": nothing to say)
+	// x's: the review thread it's in, to resolve (resolved: to unresolve);
+	// else what it is, to hide (hidden: to show again)
+	resolve, hide    string
+	resolved, hidden bool
+	fold             string // what's unfolded while the cursor's on it (see talkOpen): a resolved thread's id, a hidden comment's
 }
 
 // shifted: stops, n lines down
@@ -90,13 +99,19 @@ func threadStop(t thread, i, from, to, left, right int) stop {
 	if a, ok := threadMine(t, i); ok {
 		s.edit = &a
 	}
+	if !t.Draft && t.ID != "" {
+		s.resolve, s.resolved = t.ID, t.Resolved
+	}
+	if t.Resolved {
+		s.fold = t.ID
+	}
 	return s
 }
 
 // saidStop: the stop on a review's summary, a conversation's comment:
 // lines from, to, in a card of its own lines
 func saidStop(id, author, state, body, url string, bot, mine bool, at time.Time, from, to int) stop {
-	s := stop{from: from, to: to, full: true, key: id, url: url}
+	s := stop{from: from, to: to, full: true, key: id, url: url, hide: id}
 	if a, ok := toldAnswer(author, state, body, bot, at); ok {
 		s.reply = a
 	} else {
@@ -111,7 +126,7 @@ func saidStop(id, author, state, body, url string, bot, mine bool, at time.Time,
 // hiddenStop: the stop on what's hidden on GitHub (its line): its link
 // alone, nothing to answer
 func hiddenStop(h review) stop {
-	return stop{from: 0, to: 1, full: true, key: h.ID, url: h.URL, why: "Hidden on GitHub: nothing to answer"}
+	return stop{from: 0, to: 1, full: true, key: h.ID, url: h.URL, why: "Hidden on GitHub: nothing to answer", hide: h.ID, hidden: true, fold: h.ID}
 }
 
 // ticketStop: the stop on a ticket's comment c, in the thread reply
@@ -151,6 +166,27 @@ type talkCursor struct {
 	key    string
 	at     int
 	follow bool
+	open   string // the fold of the stop it's on (see stop.fold)
+}
+
+// talkOpen: what comment mode's cursor unfolds ("": nothing, the mode off)
+func (m *model) talkOpen() string {
+	if !m.talkOn() {
+		return ""
+	}
+	return m.talk.open
+}
+
+// unfolded: threads, the resolved one open (its id) shown in full
+func unfolded(threads []thread, open string) []thread {
+	if open == "" {
+		return threads
+	}
+	out := slices.Clone(threads)
+	for i := range out {
+		out[i].Unfolded = out[i].Resolved && out[i].ID == open
+	}
+	return out
 }
 
 // talkOn: whether comment mode is on, on the row and tab shown (another
@@ -190,7 +226,7 @@ func (m *model) talkTo(i int) {
 	if i < 0 || i >= len(m.paneStops) {
 		return
 	}
-	m.talk.at, m.talk.key, m.talk.follow = i, m.paneStops[i].key, true
+	m.talk.at, m.talk.key, m.talk.follow, m.talk.open = i, m.paneStops[i].key, true, m.paneStops[i].fold
 }
 
 // enterTalk: enter, comment mode on, on the first comment in sight
@@ -285,12 +321,159 @@ func (m *model) talkKey(k string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		return m.browse(s.url, s.url), true
-	case "x", "+":
-		m.say("Not there yet: resolving, hiding, reacting come next")
+	case "x":
+		return m.talkX(r, s), true
+	case "+":
+		m.say("Not there yet: reactions come next")
 	default:
 		return nil, false
 	}
 	return nil, true
+}
+
+// hideReasons: why a comment's hidden, as the picker tells them, GitHub's
+// classifier for each (see github.Hidings), as its details tell it once
+// hidden (minimizedReason)
+var hideReasons = []struct{ label, value, told string }{
+	{"Outdated", "OUTDATED", "outdated"}, {"Resolved", "RESOLVED", "resolved"}, {"Duplicate", "DUPLICATE", "duplicate"},
+	{"Off topic", "OFF_TOPIC", "off-topic"}, {"Spam", "SPAM", "spam"}, {"Abuse", "ABUSE", "abuse"},
+}
+
+// talkX: x on s: its review thread resolved, or unresolved; else it
+// hidden (its reason picked), or shown again. Shown at once, taken back
+// if it fails (see talkChange)
+func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
+	what := talkWhat(r)
+	switch {
+	case r.Ticket != nil:
+		m.say("Linear's MCP can't resolve a ticket's threads")
+		return nil
+	case s.resolve != "":
+		id, now := s.resolve, !s.resolved
+		toggle := func(to bool) func(*detail) {
+			return func(d *detail) {
+				for i := range d.Threads {
+					if d.Threads[i].ID == id {
+						d.Threads[i].Resolved = to
+					}
+				}
+			}
+		}
+		done := "resolved"
+		if !now {
+			done = "unresolved"
+		} else { // (its first comment's stop: all the thread folds to, kept open under the cursor)
+			if t := m.threadOf(r, id); t != nil && t.Comment != "" {
+				m.talk.key = t.Comment
+			}
+			m.talk.open = id
+		}
+		return m.talkChange(r, toggle(now), toggle(!now), what+": thread "+done, "github_resolve", id, strconv.FormatBool(now))
+	case s.hidden:
+		id, why := s.hide, ""
+		if d := m.details[detailKey(r)]; d != nil {
+			for _, h := range d.Hidden {
+				if h.ID == id {
+					why = h.Hidden
+				}
+			}
+		}
+		return m.talkChange(r, func(d *detail) { unhide(d, id) }, func(d *detail) { hide(d, id, why) }, what+": comment shown again", "github_hide", id, "")
+	case s.hide != "":
+		var items []pickItem
+		for i, h := range hideReasons {
+			items = append(items, pickItem{label: h.label, value: h.value, glyph: dim.Render(itoa(i+1) + " "), find: h.told})
+		}
+		id := s.hide
+		m.picker = newPicker(r, bold.Render(what)+": hide this comment, as", items, false, func(chosen []pickItem) tea.Cmd {
+			told := ""
+			for _, h := range hideReasons {
+				if h.value == chosen[0].value {
+					told = h.told
+				}
+			}
+			m.talk.open = id
+			return m.talkChange(r, func(d *detail) { hide(d, id, told) }, func(d *detail) { unhide(d, id) }, what+": comment hidden ("+told+")",
+				"github_hide", id, chosen[0].value)
+		})
+		m.picker.keyed = true
+		return nil
+	}
+	m.say("%s", cmp.Or(s.why, "Nothing to resolve or hide there"))
+	return nil
+}
+
+// threadOf: r's review thread id (nil: not known)
+func (m *model) threadOf(r *board.Row, id string) *thread {
+	if d := m.details[detailKey(r)]; d != nil {
+		for i := range d.Threads {
+			if d.Threads[i].ID == id {
+				return &d.Threads[i]
+			}
+		}
+	}
+	return nil
+}
+
+// hide: what id is on d (a comment, a review's summary), hidden for why
+// (its details' word for it); unhide: back where it was
+func hide(d *detail, id, why string) {
+	for i, c := range d.Comments {
+		if c.ID == id {
+			d.Comments = slices.Delete(slices.Clone(d.Comments), i, i+1)
+			d.Hidden = append(slices.Clone(d.Hidden), review{ID: c.ID, Author: c.Author, Bot: c.Bot, Body: c.Body, At: c.At, Mine: c.Mine, Hidden: why, URL: c.URL})
+			return
+		}
+	}
+	for i, r := range d.Reviews {
+		if r.ID == id {
+			d.Reviews = slices.Delete(slices.Clone(d.Reviews), i, i+1)
+			r.Hidden = why
+			d.Hidden = append(slices.Clone(d.Hidden), r)
+			return
+		}
+	}
+}
+
+func unhide(d *detail, id string) {
+	for i, h := range d.Hidden {
+		if h.ID != id {
+			continue
+		}
+		d.Hidden = slices.Delete(slices.Clone(d.Hidden), i, i+1)
+		if h.State == "" { // (a comment's: no state)
+			d.Comments = append(slices.Clone(d.Comments), comment{ID: h.ID, Author: h.Author, Bot: h.Bot, Body: h.Body, At: h.At, Mine: h.Mine, URL: h.URL})
+		} else {
+			h.Hidden = ""
+			d.Reviews = append(slices.Clone(d.Reviews), h)
+		}
+		return
+	}
+}
+
+// talkChange: a change on r's pull request shown at once (apply, on its
+// details), then made on GitHub (helper, its arguments); failing, taken
+// back (undo), why told; else done told, its details fetched again (see
+// gotCommented)
+func (m *model) talkChange(r *board.Row, apply, undo func(*detail), done string, helper string, args ...string) tea.Cmd {
+	d := m.details[detailKey(r)]
+	if d == nil {
+		return nil
+	}
+	apply(d)
+	if m.talk != nil { // (the tab drawn anew: the cursor centered again)
+		m.talk.follow = true
+	}
+	sh, key, row := m.sh, syncKey(r), r.Key
+	m.hold(key)
+	return tea.Batch(m.startSpinner(), func() tea.Msg {
+		out, err := sh(helper, args...)
+		if err != nil {
+			why := firstLine(cmp.Or(strings.TrimSpace(out), err.Error()))
+			return commentedMsg{key: key, row: row, note: talkWhat(r) + ": not done: " + why, failed: true, undo: func() { undo(d) }}
+		}
+		return commentedMsg{key: key, row: row, note: done, rerun: commentTrackers(r)}
+	})
 }
 
 // talkReply: c on s: a reply in its thread, else a comment quoting it

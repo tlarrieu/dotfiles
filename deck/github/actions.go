@@ -172,6 +172,32 @@ func (c *Client) Comment(ctx context.Context, repo string, number int, body, thr
 
 // EditComment: a comment of mine (its node id: on a conversation, in a
 // review thread, a review's summary) written anew: github_edit_comment
+// Resolve: the review thread id resolved (resolved false: unresolved)
+func (c *Client) Resolve(ctx context.Context, id string, resolved bool) error {
+	op := "resolveReviewThread"
+	if !resolved {
+		op = "unresolveReviewThread"
+	}
+	return c.Query(ctx, `mutation($id: ID!) { `+op+`(input: {threadId: $id}) { thread { isResolved } } }`, map[string]any{"id": id}, &struct{}{})
+}
+
+// Hidings: the reasons a comment is hidden for (minimizeComment's
+// classifier), in the picker's order
+var Hidings = []string{"OUTDATED", "RESOLVED", "DUPLICATE", "OFF_TOPIC", "SPAM", "ABUSE"}
+
+// Hide: the comment id hidden, for reason (one of Hidings; "": shown again)
+func (c *Client) Hide(ctx context.Context, id, reason string) error {
+	if reason == "" {
+		return c.Query(ctx, `mutation($id: ID!) { unminimizeComment(input: {subjectId: $id}) { unminimizedComment { isMinimized } } }`,
+			map[string]any{"id": id}, &struct{}{})
+	}
+	if !slices.Contains(Hidings, reason) {
+		return fmt.Errorf("Not a reason to hide a comment for: %s", reason)
+	}
+	return c.Query(ctx, `mutation($id: ID!, $why: ReportedContentClassifiers!) { minimizeComment(input: {subjectId: $id, classifier: $why}) { minimizedComment { isMinimized } } }`,
+		map[string]any{"id": id, "why": reason}, &struct{}{})
+}
+
 func (c *Client) EditComment(ctx context.Context, id, body string) error {
 	var a struct {
 		Node *struct {

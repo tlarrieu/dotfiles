@@ -308,6 +308,7 @@ type commentedMsg struct {
 	key, row, note string
 	failed         bool
 	rerun          []string // its row's trackers (see commentTrackers)
+	undo           func()   // failed: what was shown at once taken back (see talkChange)
 }
 
 // commentTrackers: the trackers telling r's row (whether it needs me),
@@ -322,6 +323,9 @@ func commentTrackers(r *board.Row) []string {
 func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 	m.release(msg.key)
 	if msg.failed {
+		if msg.undo != nil {
+			msg.undo()
+		}
 		m.warn("%s", msg.note)
 		return nil
 	}

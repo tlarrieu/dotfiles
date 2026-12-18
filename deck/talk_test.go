@@ -26,7 +26,7 @@ func stopText(lines []string, s stop) string {
 func TestDiscussionStops(t *testing.T) {
 	m, _ := demoModel(t)
 	d := m.details["pr:acme/api#4127"]
-	lines, stops := discussionStops(d, 100, m.now, time.Time{})
+	lines, stops := discussionStops(d, 100, m.now, time.Time{}, "")
 	if len(stops) == 0 {
 		t.Fatal("no stops")
 	}
@@ -298,7 +298,7 @@ func TestTalkFramed(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.TrueColor) // (the accent told apart)
 	defer lipgloss.SetColorProfile(termenv.Ascii)
 	m, _ := demoModel(t)
-	lines, stops := discussionStops(m.details["pr:acme/api#4127"], 100, m.now, time.Time{})
+	lines, stops := discussionStops(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}, "")
 	in := func(s string) bool { return strings.Contains(s, accent.Render(ansi.Strip(s))) && ansi.Strip(s) != "" }
 	for _, s := range []stop{stops[0], stops[1]} { // (a summary: its card's; a thread's comment: its own card's)
 		out := slices.Clone(lines)
@@ -335,5 +335,141 @@ func TestTalkCentered(t *testing.T) {
 	tall := stop{from: 50, to: 90}
 	if got := talkScroll(tall, 100, 21, 1, false); got != 48 {
 		t.Errorf("taller than the window: scroll %d", got)
+	}
+}
+
+// talkOnKey: comment mode on r's tab, its cursor on the stop keyed key
+func talkOnKey(t *testing.T, m *model, key string) {
+	t.Helper()
+	if !m.talkOn() {
+		m.View()
+		press(m, "enter")
+	}
+	m.View()
+	for i, s := range m.paneStops {
+		if s.key == key {
+			m.talkTo(i)
+			m.View()
+			return
+		}
+	}
+	t.Fatalf("no stop %s", key)
+}
+
+// shown: whether the pane, as drawn, tells text
+func shown(m *model, text string) bool {
+	return strings.Contains(ansi.Strip(m.View()), text)
+}
+
+// x on a review thread's comment: resolved at once, the cursor kept on it
+// (unfolded under it, its first comment's); x again: unresolved. GitHub
+// refusing: taken back, told
+func TestTalkResolve(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	talkOnKey(t, m, "k2") // (alice's reply)
+	press(m, "x")
+	d := m.details["pr:acme/api#4127"]
+	if !d.Threads[0].Resolved || s.last(s.called) != "github_resolve t1 true" {
+		t.Fatalf("x: resolved %v, %q", d.Threads[0].Resolved, s.last(s.called))
+	}
+	m.View()
+	if st := m.paneStops[m.talkAt()]; st.key != "k1" || !shown(m, "Fair: moving it") {
+		t.Fatalf("resolved under the cursor: on %q, its replies shown %v", st.key, shown(m, "Fair: moving it"))
+	}
+	press(m, "x")
+	if d.Threads[0].Resolved || s.last(s.called) != "github_resolve t1 false" {
+		t.Fatalf("x again: resolved %v, %q", d.Threads[0].Resolved, s.last(s.called))
+	}
+	s.replies["github_resolve"] = "!Resource not accessible by integration"
+	m.View()
+	press(m, "x")
+	if d.Threads[0].Resolved || !m.noteFailed || !strings.Contains(m.note, "Resource not accessible") {
+		t.Fatalf("refused: resolved %v, note %q", d.Threads[0].Resolved, m.note)
+	}
+}
+
+// A resolved thread folded, but under the cursor: its comments shown,
+// each a stop; left, folded again
+func TestTalkUnfolds(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	m.View()
+	if shown(m, "Batch this") {
+		t.Fatal("a resolved thread's comment shown, folded")
+	}
+	talkOnKey(t, m, "k3")
+	if !shown(m, "Batch this") {
+		t.Fatal("under the cursor, still folded")
+	}
+	press(m, "k")
+	m.View()
+	if shown(m, "Batch this") {
+		t.Fatal("left, still unfolded")
+	}
+}
+
+// x on a comment: its reason picked (a digit: at once), hidden at once,
+// folded but under the cursor; x again: shown again
+func TestTalkHide(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	talkOnKey(t, m, "c1")
+	press(m, "x")
+	if m.picker == nil || len(m.picker.items) != 6 {
+		t.Fatalf("x on a comment: no reasons picked")
+	}
+	press(m, "1")
+	d := m.details["pr:acme/api#4127"]
+	if m.picker != nil || s.last(s.called) != "github_hide c1 OUTDATED" || len(d.Hidden) != 1 || len(d.Comments) != 0 || d.Hidden[0].Hidden != "outdated" {
+		t.Fatalf("hidden: %q, hidden %v, comments %v", s.last(s.called), d.Hidden, d.Comments)
+	}
+	m.View()
+	if st := m.paneStops[m.talkAt()]; st.key != "c1" || !st.hidden || !shown(m, "hidden (outdated)") || !shown(m, "Deploying this") {
+		t.Fatalf("under the cursor: %+v", st)
+	}
+	press(m, "k")
+	m.View()
+	if shown(m, "Deploying this") {
+		t.Fatal("hidden, its text shown off the cursor")
+	}
+	talkOnKey(t, m, "c1")
+	press(m, "x")
+	if s.last(s.called) != "github_hide c1 " || len(d.Hidden) != 0 || len(d.Comments) != 1 {
+		t.Fatalf("shown again: %q, hidden %v", s.last(s.called), d.Hidden)
+	}
+	// Refused: hidden again, as it was
+	s.replies["github_hide"] = "!Could not resolve to a node"
+	m.View()
+	press(m, "x", "2")
+	if len(d.Hidden) != 0 || len(d.Comments) != 1 || !m.noteFailed {
+		t.Fatalf("refused: hidden %v, note %q", d.Hidden, m.note)
+	}
+}
+
+// x on a ticket's comment: Linear's MCP can't, said; nothing sent
+func TestTalkXTicket(t *testing.T) {
+	m, s := demoModel(t)
+	for _, r := range m.visible {
+		if r.Ticket == nil {
+			continue
+		}
+		d := &ticketDetail{fetched: fetched{static: true, at: m.now}}
+		d.Comments = []ticketComment{{ID: "aaaa1111-22", Body: "Where does it stand?", CreatedAt: m.now}}
+		m.tickets[r.Ticket.ID] = d
+		pickKey(t, m, r.Key)
+		break
+	}
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "enter")
+	m.View()
+	called := len(s.called)
+	press(m, "x")
+	if len(s.called) != called || !strings.Contains(m.note, "Linear's MCP") {
+		t.Fatalf("x on a ticket: %q, %v", m.note, s.called[called:])
 	}
 }

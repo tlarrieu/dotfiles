@@ -33,22 +33,25 @@ type card struct {
 // (seen: my previous look at its row, what came after it marked new, see
 // newSince)
 func discussionTab(d *detail, width int, now, seen time.Time) []string {
-	lines, _ := discussionStops(d, width, now, seen)
+	lines, _ := discussionStops(d, width, now, seen, "")
 	return lines
 }
 
 // discussionStops: discussionTab, a stop on each comment (see stop): a
 // review's summary, each comment of a thread, a comment, one hidden
-func discussionStops(d *detail, width int, now, seen time.Time) ([]string, []stop) {
+// (open: a resolved thread, a hidden comment shown in full, by its id:
+// comment mode's cursor on it, see talkOpen)
+func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]string, []stop) {
 	inner := max(width-4, 1) // (see cardBox)
 	group := 0
+	threads := unfolded(d.Threads, open)
 	// withThread: t's lines on lines (its stops on them, its group's)
 	withThread := func(lines []string, stops []stop, t thread) ([]string, []stop) {
 		at, s := threadLinesStops(t, inner, now, seen)
 		return append(lines, at...), append(stops, grouped(shifted(s, len(lines)), &group)...)
 	}
 	byReview := map[string][]thread{}
-	for _, t := range d.Threads {
+	for _, t := range threads {
 		byReview[t.Review] = append(byReview[t.Review], t)
 	}
 	var cards []card
@@ -102,8 +105,15 @@ func discussionStops(d *detail, width int, now, seen time.Time) ([]string, []sto
 		}
 	}
 	for _, h := range d.Hidden { // folded: its head, why it's hidden (its threads: on their own, as of a review not listed)
+		lines := []string{hiddenHead(h, now, inner)}
+		if h.ID != "" && h.ID == open { // (its text, the cursor on it)
+			if body := cleanBody(h.Body); body != "" {
+				lines = append(append(lines, cardRule), markdown(body, inner, plain())...)
+			}
+		}
 		at := hiddenStop(h)
-		cards = append(cards, card{false, h.At, []string{hiddenHead(h, now, inner)}, false, grouped([]stop{at}, &group)})
+		at.to = len(lines)
+		cards = append(cards, card{false, h.At, lines, false, grouped([]stop{at}, &group)})
 	}
 	for _, c := range d.Comments {
 		body := cleanBody(c.Body)
@@ -207,7 +217,7 @@ func threadLines(t thread, width int, now, seen time.Time) []string {
 // resolved one's: its line)
 func threadLinesStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	where := threadWhere(t)
-	if t.Resolved {
+	if t.Resolved && !t.Unfolded {
 		state := "resolved"
 		if t.Outdated {
 			state += " · outdated"

@@ -265,6 +265,7 @@ type thread struct {
 	Comment  string // its first comment's id (see editComment)
 	Acked    bool   // open, its latest comment acknowledged (see acknowledge): not counted, till a reply
 	URL      string // its first comment's page
+	Unfolded bool   // resolved, shown in full all the same: comment mode's cursor on it (see unfolded)
 }
 
 // comment: a reply in a thread, a comment on the pull request

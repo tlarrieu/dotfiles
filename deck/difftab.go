@@ -474,6 +474,8 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 	switch {
 	case t.Draft:
 		state = accent.Render(gDraftComment + " draft")
+	case t.Resolved: // (unfolded, see thread.Unfolded)
+		state = dim.Render(gThread + " resolved")
 	}
 	// The card: width-2 wide, beside the bar; each head (the first's, its
 	// state before its author: not told again in it) ruled off on its row
@@ -484,7 +486,7 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 		return lead + dim.Render("│") + " " + pad(cut(l, inner), inner) + " " + dim.Render("│")
 	}
 	top, bottom := lead+dim.Render("╭"+strings.Repeat("─", card-2)+"╮"), lead+dim.Render("╰"+strings.Repeat("─", card-2)+"╯")
-	if t.Resolved { // (its head alone, dimmed)
+	if t.Resolved && !t.Unfolded { // (its head alone, dimmed)
 		said := ""
 		if n := t.Replies + 1; n > 1 {
 			said = fmt.Sprintf(" · %d comments", n)
@@ -542,7 +544,7 @@ func (m *model) diffContent(r *board.Row, width int) []string {
 	}
 	var threads []thread // (its review threads, as its details tell: none fetched yet, none)
 	if det := m.details[detailKey(r)]; det != nil && !workDiff(r) {
-		threads = det.Threads
+		threads = unfolded(det.Threads, m.talkOpen())
 	}
 	return m.tabStops(r.Key, tabDiff, width, func() ([]string, []stop) { return diffTabStops(d, threads, width, m.now, m.lookSince) })
 }
