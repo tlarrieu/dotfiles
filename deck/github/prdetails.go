@@ -69,7 +69,7 @@ const detailsQuery = `query($owner: String!, $name: String!, $number: Int!) {
             pullRequestReview { id } reactionGroups { content viewerHasReacted reactors { totalCount } } } } } }
         allReviews: reviews(first: 100) { nodes { id author { __typename login } viewerDidAuthor state body isMinimized minimizedReason submittedAt url reactionGroups { content viewerHasReacted reactors { totalCount } } } }
         comments(first: 100) { nodes { id author { __typename login } viewerDidAuthor body isMinimized minimizedReason createdAt url reactionGroups { content viewerHasReacted reactors { totalCount } } } }
-        headRefOid body
+        headRefOid reviewDecision body
         reviewRequests(first: 50) { nodes { asCodeOwner
           requestedReviewer { __typename ... on User { login } ... on Bot { login } ... on Team { slug name } } } }
         baseRef { rules(first: 50) { nodes { type parameters {
@@ -178,6 +178,7 @@ type detailsAnswer struct {
 			}
 			AllReviews, Comments struct{ Nodes []said }
 			HeadRefOid           string
+			ReviewDecision       *string
 			Body                 *string
 			ReviewRequests       struct {
 				Nodes []struct {
@@ -478,7 +479,9 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 	}
 	// The approvals its base branch requires (its strictest rule), those
 	// given (those on an older commit too, unless pushes dismiss them); the
-	// code owners still asked, when a rule requires their review
+	// code owners still asked, when a rule requires their review, and
+	// GitHub doesn't tell it approved (an owner of the same files, of
+	// another team, approving: theirs given, the others still asked)
 	dismiss, owners := false, false
 	if pr.BaseRef != nil {
 		for _, r := range pr.BaseRef.Rules.Nodes {
@@ -490,7 +493,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			owners = owners || r.Parameters.RequireCodeOwnerReview
 		}
 	}
-	if owners {
+	if owners && deref(pr.ReviewDecision) != "APPROVED" {
 		for _, n := range pr.ReviewRequests.Nodes {
 			if n.AsCodeOwner {
 				d.OwnersMissing++

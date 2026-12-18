@@ -123,4 +123,11 @@ func TestDetails(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %s", out)
 	}
+	// Approved, GitHub says, its code owner still asked (another owner of
+	// its files approving): none missing
+	approved := "APPROVED"
+	a.Repository.PullRequest.ReviewDecision = &approved
+	if d := details(env, &a, &ch); d.OwnersMissing != 0 || d.ApprovalsRequired != 2 {
+		t.Errorf("approved: %d owners missing, %d required", d.OwnersMissing, d.ApprovalsRequired)
+	}
 }
