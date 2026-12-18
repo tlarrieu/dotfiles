@@ -151,7 +151,13 @@ type model struct {
 	tabCache struct {
 		key   tabKey
 		lines []string
+		stops []stop // its comments', as built (see tabStops)
 	}
+	// Comment mode (enter, see talk.go): its cursor (nil: off); the stops
+	// of the tab drawn last, the lines of it shown (from, to)
+	talk             *talkCursor
+	paneStops        []stop
+	paneFrom, paneTo int
 	// The rows being refreshed alone (see doneMsg.key), their reruns under
 	// way, the loading bar over their CI and review meanwhile: by row key
 	syncing map[string]int
@@ -1347,6 +1353,12 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return cmd
 	}
 
+	if m.chord == "" { // (comment mode's keys, see talk.go)
+		if cmd, ok := m.talkKey(k); ok {
+			return cmd
+		}
+	}
+
 	// g, then a second key: gg the first row, gp the projects pinned
 	// (pins.go). z, then a second key: zz the cursor's line centered, za
 	// closed tickets shown or hidden (as vim's, a fold toggled). y, then a
@@ -1366,7 +1378,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.showDone = !m.showDone
 			m.refilter()
 		case "gg": // (the details full: their top)
-			if m.full() {
+			if m.talkOn() { // (comment mode's: its first comment)
+				m.talkTo(0)
+			} else if m.full() {
 				m.detailEdge(false)
 			} else {
 				m.move(0)
@@ -1505,6 +1519,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.filtering = true
 		m.filter.CursorEnd()
 		return m.filter.Focus()
+	case "enter": // comment mode (see talk.go)
+		return m.enterTalk()
 	case "R":
 		return m.refreshAll()
 	case "L": // Linear signed in again (see signin.go)

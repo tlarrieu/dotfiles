@@ -26,13 +26,27 @@ type card struct {
 	open  bool // an open thread in it
 	at    time.Time
 	lines []string
-	mine  bool // my pending review's: first
+	mine  bool   // my pending review's: first
+	stops []stop // its comments', on its lines (see stop)
 }
 
 // (seen: my previous look at its row, what came after it marked new, see
 // newSince)
 func discussionTab(d *detail, width int, now, seen time.Time) []string {
+	lines, _ := discussionStops(d, width, now, seen)
+	return lines
+}
+
+// discussionStops: discussionTab, a stop on each comment (see stop): a
+// review's summary, each comment of a thread, a comment, one hidden
+func discussionStops(d *detail, width int, now, seen time.Time) ([]string, []stop) {
 	inner := max(width-4, 1) // (see cardBox)
+	group := 0
+	// withThread: t's lines on lines (its stops on them, its group's)
+	withThread := func(lines []string, stops []stop, t thread) ([]string, []stop) {
+		at, s := threadLinesStops(t, inner, now, seen)
+		return append(lines, at...), append(stops, grouped(shifted(s, len(lines)), &group)...)
+	}
 	byReview := map[string][]thread{}
 	for _, t := range d.Threads {
 		byReview[t.Review] = append(byReview[t.Review], t)
@@ -47,16 +61,17 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 			continue
 		}
 		lines := []string{cut(ackedHead(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Acked, inner)+newSince(r.At, seen, r.Mine), inner)}
+		var stops []stop
 		if body != "" { // (its head ruled off, as a comment's)
 			lines = append(append(lines, cardRule), markdown(body, inner, plain())...)
+			stops = grouped([]stop{saidStop(r.ID, r.Author, r.State, r.Body, r.URL, r.Bot, r.Mine, r.At, 0, len(lines))}, &group)
 		}
 		open := false
 		for _, t := range openFirst(threads) { // each apart, by a rule across the card
 			open = open || !t.Resolved
-			lines = append(lines, cardRule)
-			lines = append(lines, threadLines(t, inner, now, seen)...)
+			lines, stops = withThread(append(lines, cardRule), stops, t)
 		}
-		cards = append(cards, card{open, r.At, lines, false})
+		cards = append(cards, card{open, r.At, lines, false, stops})
 	}
 	// My pending review (not listed: only submitted ones are): its threads
 	// in one card, first (mine to submit)
@@ -71,22 +86,24 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 		slices.SortStableFunc(mine, func(a, b thread) int { return a.At.Compare(b.At) })
 		lines := []string{cut(accent.Render(gDraftComment+" ")+" "+authorName(mine[0].Author, false)+" "+
 			accent.Render("pending review")+dim.Render(" · only you see it, until submitted on GitHub"), inner)}
+		var stops []stop
 		for _, t := range mine {
-			lines = append(lines, cardRule)
-			lines = append(lines, threadLines(t, inner, now, seen)...)
+			lines, stops = withThread(append(lines, cardRule), stops, t)
 		}
-		cards = append(cards, card{true, now, lines, true})
+		cards = append(cards, card{true, now, lines, true, stops})
 	}
 	for id, threads := range byReview { // (of a review not listed: on their own)
 		if known[id] {
 			continue
 		}
 		for _, t := range threads {
-			cards = append(cards, card{!t.Resolved, t.At, threadLines(t, inner, now, seen), false})
+			lines, stops := withThread(nil, nil, t)
+			cards = append(cards, card{!t.Resolved, t.At, lines, false, stops})
 		}
 	}
 	for _, h := range d.Hidden { // folded: its head, why it's hidden (its threads: on their own, as of a review not listed)
-		cards = append(cards, card{false, h.At, []string{hiddenHead(h, now, inner)}, false})
+		at := hiddenStop(h)
+		cards = append(cards, card{false, h.At, []string{hiddenHead(h, now, inner)}, false, grouped([]stop{at}, &group)})
 	}
 	for _, c := range d.Comments {
 		body := cleanBody(c.Body)
@@ -96,7 +113,8 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, math.MaxInt)
 		lines[0] = cut(ackedHead(lines[0], c.Acked, inner)+newSince(c.At, seen, c.Mine), inner)
 		lines = slices.Insert(lines, 1, cardRule) // (its head ruled off, as a review thread's, see threadInline)
-		cards = append(cards, card{false, c.At, lines, false})
+		at := saidStop(c.ID, c.Author, "", c.Body, c.URL, c.Bot, c.Mine, c.At, 0, len(lines))
+		cards = append(cards, card{false, c.At, lines, false, grouped([]stop{at}, &group)})
 	}
 	slices.SortStableFunc(cards, func(a, b card) int {
 		if a.mine != b.mine {
@@ -108,13 +126,15 @@ func discussionTab(d *detail, width int, now, seen time.Time) []string {
 		return b.at.Compare(a.at)
 	})
 	var out []string
+	var stops []stop
 	for _, c := range cards {
+		stops = append(stops, boxed(c.stops, len(out))...)
 		out = append(out, cardBox(c.lines, width)...)
 	}
 	if len(out) == 0 {
-		return emptyCard(gComment, "No comments", width)
+		return emptyCard(gComment, "No comments", width), nil
 	}
-	return out
+	return out, stops
 }
 
 // hiddenHead: a review or comment hidden on GitHub, folded: its head
@@ -179,6 +199,13 @@ func ackedHead(head string, acked bool, width int) string {
 // the code it's on (see hunkLines), its state and author, its comments in
 // full (a suggestion's as a diff of the lines commented), a bar along it
 func threadLines(t thread, width int, now, seen time.Time) []string {
+	lines, _ := threadLinesStops(t, width, now, seen)
+	return lines
+}
+
+// threadLinesStops: threadLines, a stop on each of its comments (a
+// resolved one's: its line)
+func threadLinesStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	where := threadWhere(t)
 	if t.Resolved {
 		state := "resolved"
@@ -188,9 +215,11 @@ func threadLines(t thread, width int, now, seen time.Time) []string {
 		if n := t.Replies + 1; n > 1 {
 			state += fmt.Sprintf(" · %d comments", n)
 		}
-		return []string{dim.Render(cutLeft(where, max(width-w(state)-2, 1)) + "  " + state)}
+		at := threadStop(t, 0, 0, 1, 0, 0)
+		at.full = true
+		return []string{dim.Render(cutLeft(where, max(width-w(state)-2, 1)) + "  " + state)}, []stop{at}
 	}
-	return threadWithCode(t, width, now, seen) // (as the Code tab shows those its cards can't place)
+	return threadWithCodeStops(t, width, now, seen) // (as the Code tab shows those its cards can't place)
 }
 
 // remark: a comment of a thread, as threadInline draws it, ruled apart

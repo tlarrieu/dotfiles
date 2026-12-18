@@ -257,9 +257,17 @@ func hunkStarts(l string) (int, int) {
 // threadWithCode) (seen: as the
 // Discussion tab's, what's new marked)
 func diffTab(d *rowDiff, threads []thread, width int, now, seen time.Time) []string {
+	lines, _ := diffTabStops(d, threads, width, now, seen)
+	return lines
+}
+
+// diffTabStops: diffTab, a stop on each comment of its threads (see stop)
+func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time) ([]string, []stop) {
 	if len(d.files) == 0 {
-		return emptyCard(gChangesLocal, "No changes", width)
+		return emptyCard(gChangesLocal, "No changes", width), nil
 	}
+	var all, stops []stop
+	group := 0
 	inner := max(width-4, 1)
 	byPath := map[string][]thread{}
 	for _, t := range threads {
@@ -308,19 +316,29 @@ func diffTab(d *rowDiff, threads []thread, width int, now, seen time.Time) []str
 			for k, row := range diffLines(lines, f.path, inner, plain(), true, marks) {
 				card = append(card, row)
 				for _, t := range after[k] {
-					card = append(card, threadInline(t, inner, now, seen)...)
+					inline, at := threadInlineStops(t, inner, now, seen)
+					stops = append(stops, grouped(shifted(at, len(card)), &group)...)
+					card = append(card, inline...)
 				}
 			}
 		}
 		var elsewhere []string
+		var away []stop
 		for i, t := range byPath[f.path] {
 			if !placed[i] {
-				elsewhere = append(append(elsewhere, cardRule), threadWithCode(t, inner, now, seen)...)
+				elsewhere = append(elsewhere, cardRule)
+				lines, at := threadWithCodeStops(t, inner, now, seen)
+				away = append(away, grouped(shifted(at, len(elsewhere)), &group)...)
+				elsewhere = append(elsewhere, lines...)
 			}
 		}
 		if len(elsewhere) > 0 {
-			card = append(append(card, cardRule, dim.Render("Not on these lines")), elsewhere[1:]...)
+			card = append(card, cardRule, dim.Render("Not on these lines"))
+			stops = append(stops, shifted(away, len(card)-1)...) // (its first rule dropped)
+			card = append(card, elsewhere[1:]...)
 		}
+		all = append(all, boxed(stops, len(out))...)
+		stops = nil
 		out = append(out, cardBox(card, width)...)
 	}
 	if d.left > 0 || diffCapped(d) {
@@ -330,7 +348,7 @@ func diffTab(d *rowDiff, threads []thread, width int, now, seen time.Time) []str
 		}
 		out = append(out, "", dim.Render(note+" (db, or o on GitHub)"))
 	}
-	return out
+	return out, all
 }
 
 // threadAt: where in lines (a hunk's) t ends, its last line ("-1": not
@@ -404,6 +422,13 @@ func threadRank(t thread) int {
 // threadInline). The Discussion tab's threads, the Code tab's it can't
 // place on its lines
 func threadWithCode(t thread, width int, now, seen time.Time) []string {
+	lines, _ := threadWithCodeStops(t, width, now, seen)
+	return lines
+}
+
+// threadWithCodeStops: threadWithCode, its comments' stops (see
+// threadInlineStops)
+func threadWithCodeStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	where := threadWhere(t)
 	if t.Outdated {
 		where += " · outdated"
@@ -415,7 +440,8 @@ func threadWithCode(t thread, width int, now, seen time.Time) []string {
 		marks[i] = threadBar(t)
 	}
 	out = append(out, diffLines(code, t.Path, width, plain(), true, marks)...)
-	return append(out, threadInline(t, width, now, seen)...)
+	inline, stops := threadInlineStops(t, width, now, seen)
+	return append(out, inline...), shifted(stops, len(out))
 }
 
 // threadWhere: where t is: its file, its line (its lines, from Start)
@@ -436,6 +462,14 @@ func threadWhere(t thread) string {
 // as well, those left on GitHub told last; a resolved one's, its head alone,
 // dimmed
 func threadInline(t thread, width int, now, seen time.Time) []string {
+	lines, _ := threadInlineStops(t, width, now, seen)
+	return lines
+}
+
+// threadInlineStops: threadInline, a stop on each of its comments (its
+// head, its lines; a resolved one's: its line), their shade inside its
+// card (see stop)
+func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	bar, state := threadBar(t), threadBar(t).Render(gThread+" open")
 	switch {
 	case t.Draft:
@@ -455,26 +489,30 @@ func threadInline(t thread, width int, now, seen time.Time) []string {
 		if n := t.Replies + 1; n > 1 {
 			said = fmt.Sprintf(" · %d comments", n)
 		}
-		return []string{top, row(dim.Render(gThread + " resolved · " + t.Author + said)), bottom}
+		return []string{top, row(dim.Render(gThread + " resolved · " + t.Author + said)), bottom}, []stop{threadStop(t, 0, 1, 2, 3, 1)}
 	}
 	rule := lead + dim.Render("├"+strings.Repeat("─", card-2)+"┤")
 	out := []string{top}
 	talk, more := threadTalk(t, hunkLines(t), inner, now, seen) // (its code: its suggestions', see markdownIn)
+	var stops []stop
 	for i, s := range talk {
+		from := len(out)
 		if i == 0 {
 			out = append(out, row(ackedHead(state+dim.Render(" · ")+authorName(t.Author, false)+dim.Render(since(t.At, now))+newSince(t.At, seen, t.Mine), t.Acked && !t.Draft, inner)), rule)
 		} else {
 			out = append(out, rule, row(s.head), rule)
+			from++
 		}
 		for _, l := range s.lines {
 			out = append(out, row(l))
 		}
+		stops = append(stops, threadStop(t, i, from, len(out), 3, 1))
 	}
 	if more != "" {
 		out = append(out, rule, row(more))
 	}
 	out = append(out, bottom)
-	return out
+	return out, stops
 }
 
 // diffCapped: whether d's lines were cut at diffMaxLines
@@ -506,5 +544,5 @@ func (m *model) diffContent(r *board.Row, width int) []string {
 	if det := m.details[detailKey(r)]; det != nil && !workDiff(r) {
 		threads = det.Threads
 	}
-	return m.tabLines(r.Key, tabDiff, width, func() []string { return diffTab(d, threads, width, m.now, m.lookSince) })
+	return m.tabStops(r.Key, tabDiff, width, func() ([]string, []stop) { return diffTabStops(d, threads, width, m.now, m.lookSince) })
 }

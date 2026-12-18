@@ -145,21 +145,21 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 				{Name: "review-bot", Bot: true, State: "COMMENTED"},
 			},
 			Threads: []thread{
-				{Path: "app/models/money.rb", Start: 30, Line: 31, Author: "bob", Body: "Shouldn't this live in the **currency**, not `Money`? Yen has [no minor unit](https://en.wikipedia.org/wiki/ISO_4217).\n\n```suggestion\n    currency.round(amount)\n```",
+				{ID: "t1", Comment: "k1", URL: "https://github.com/acme/api/pull/4127#discussion_r1", Path: "app/models/money.rb", Start: 30, Line: 31, Author: "bob", Body: "Shouldn't this live in the **currency**, not `Money`? Yen has [no minor unit](https://en.wikipedia.org/wiki/ISO_4217).\n\n```suggestion\n    currency.round(amount)\n```",
 					Replies: 1, Resolved: false, Review: "r1", At: ago(5 * time.Hour),
 					Hunk: []string{"   # Half up, to the minor unit", "   def round(amount)", "-    amount.round(2)",
 						"+    exponent = currency.exponent", "+    amount.round(exponent)"}, HunkOld: 28, HunkNew: 28,
-					Comments: []comment{{Author: "alice", Body: "Fair: moving it in the next commit.", At: ago(4 * time.Hour), Mine: true}}},
-				{Path: "db/migrate/20261201_backfill.rb", Line: 12, Author: "carol", Body: "Batch this, 2k rows at once locks the table.", Replies: 2, Resolved: true,
+					Comments: []comment{{ID: "k2", URL: "https://github.com/acme/api/pull/4127#discussion_r2", Author: "alice", Body: "Fair: moving it in the next commit.", At: ago(4 * time.Hour), Mine: true}}},
+				{ID: "t2", Comment: "k3", Path: "db/migrate/20261201_backfill.rb", Line: 12, Author: "carol", Body: "Batch this, 2k rows at once locks the table.", Replies: 2, Resolved: true,
 					Review: "r2", At: ago(26 * time.Hour)},
 			},
 			Reviews: []review{
-				{ID: "r1", Author: "bob", State: "CHANGES_REQUESTED", Body: "Rounding belongs to the currency: one change before it goes.", At: ago(5 * time.Hour)},
+				{ID: "r1", URL: "https://github.com/acme/api/pull/4127#pullrequestreview-1", Author: "bob", State: "CHANGES_REQUESTED", Body: "Rounding belongs to the currency: one change before it goes.", At: ago(5 * time.Hour)},
 				{ID: "r2", Author: "carol", State: "COMMENTED", At: ago(26 * time.Hour)},
 				{ID: "r3", Author: "erin", State: "APPROVED", At: ago(2 * time.Hour)},
 			},
 			Comments: []comment{
-				{Author: "dave", Body: "Deploying this needs the rates refreshed first: I'll do it Monday.", At: ago(3 * time.Hour)},
+				{ID: "c1", URL: "https://github.com/acme/api/pull/4127#issuecomment-1", Author: "dave", Body: "Deploying this needs the rates refreshed first: I'll do it Monday.", At: ago(3 * time.Hour)},
 			}},
 		"pr:acme/api#4120": {
 			Checks: checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS")},

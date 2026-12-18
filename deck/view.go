@@ -313,6 +313,10 @@ func (m *model) agentFoot(r *board.Row, width int) []string {
 // bottom border a rule while the card's under it, its top border gone;
 // else closed, the content straight under it
 func (m *model) paneBody(tabs, head []string, join bool, content []string, agent, sticky bool, width, height int) string {
+	var follow *stop // (comment mode's cursor, moved: scrolled to, see talk.go)
+	if !agent {
+		content, follow = m.talkFrame(content)
+	}
 	var top []string
 	if len(tabs) > 0 {
 		top = []string{strings.Join(tabs, "  "), ""}
@@ -371,9 +375,14 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	if len(foot) > 0 && m.fromEnd() {
 		m.pastEnd = hides
 	}
+	if follow != nil { // (under what's above told; a file's head pinned, see stickyHead)
+		m.scroll = talkScroll(*follow, len(content), room, 1+2*b2i(sticky), m.fromEnd())
+	}
 	m.scroll = max(min(m.scroll, max(len(content)-room, 0)), -m.pastEnd)
-	if sticky { // (past what's left of a file under its pinned head, see snapSticky)
-		m.scroll = max(min(snapSticky(content, m.scroll, room, m.scroll >= m.drawnScroll), max(len(content)-room, 0)), 0)
+	if sticky { // (past what's left of a file under its pinned head, see snapSticky; not off the cursor)
+		if follow == nil {
+			m.scroll = max(min(snapSticky(content, m.scroll, room, m.scroll >= m.drawnScroll), max(len(content)-room, 0)), 0)
+		}
 		m.drawnScroll = m.scroll
 	}
 	past := max(-m.scroll, 0) // (blank under it, all shown above it once)
@@ -383,6 +392,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		start = max(end-(room-past), 0)
 	}
 	all, full := len(content), content
+	m.paneFrom, m.paneTo = start, end
 	content = content[start:end]
 	// What's hidden above, below, told on the window's edges (see torn);
 	// joined, above on the head's bottom rule, no line of the card's
@@ -738,6 +748,9 @@ func (m *model) viewBottom() string {
 		if r := m.selected(); r != nil && m.drafted(r) && m.detailShown() && m.shownTab() == tabAgent { // (its draft's card, see promptTail)
 			keys = append([][2]string{{"i", "edit the draft"}}, keys...)
 		}
+		if m.talkOn() { // (comment mode's, see talk.go)
+			keys = talkKeys
+		}
 		if m.chord != "" {
 			keys = chordKeys[m.chord]
 		}
@@ -806,6 +819,9 @@ func (m *model) rowKeys() [][2]string {
 	return nil
 }
 
+// talkKeys: comment mode's, as the bottom line tells them (see talk.go)
+var talkKeys = [][2]string{{"j/k", "comment"}, {"J/K", "thread"}, {"c", "reply"}, {"C", "edit mine"}, {"y", "copy link"}, {"o", "open"}, {"esc", "leave"}}
+
 // chordKeys: the keys ending a chord, by its first (see model.key), as the
 // help tells them
 var chordKeys = map[string][][2]string{
@@ -860,6 +876,8 @@ var keyGroups = []struct {
 	{"Views", [][2]string{{"space", "toggle the agents view"}, {"$", "toggle the projects view"},
 		{"u", "toggle the focus view"},
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
+	{"Comments", [][2]string{{"enter", "comment mode (Discussion, Code)"}, {"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
+		{"c", "reply"}, {"C", "edit mine"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
@@ -1808,6 +1826,7 @@ func emptyCard(glyph, text string, width int) []string {
 
 func (m *model) viewDetail(width int) string {
 	m.tabSpots = m.tabSpots[:0]
+	m.paneStops = nil // (the tab drawn's, see tabStops)
 	h := m.listHeight()
 	inner := width - 1 - detailInset
 	r := m.selected()
@@ -1874,7 +1893,7 @@ func (m *model) viewDetail(width int) string {
 	case tab == tabChecks:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return checksTab(d, inner) })
 	case tab == tabDiscussion:
-		content = m.tabLines(r.Key, tab, inner, func() []string { return discussionTab(d, inner, m.now, m.lookSince) })
+		content = m.tabStops(r.Key, tab, inner, func() ([]string, []stop) { return discussionStops(d, inner, m.now, m.lookSince) })
 	case tab == tabDescription:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return descriptionTab(d, inner) })
 	}
@@ -1923,11 +1942,18 @@ type tabKey struct {
 // its cards, its markdown, built again otherwise); a minute old at most,
 // its "ago"s
 func (m *model) tabLines(row string, tab, width int, build func() []string) []string {
+	lines, _ := m.tabBuilt(row, tab, width, func() ([]string, []stop) { return build(), nil })
+	return lines
+}
+
+// tabBuilt: as tabLines, the tab's stops kept with its lines (see stop)
+func (m *model) tabBuilt(row string, tab, width int, build func() ([]string, []stop)) ([]string, []stop) {
 	k := tabKey{m.gen, tab, width, row, m.now.Unix() / 60}
 	if m.tabCache.lines == nil || m.tabCache.key != k {
-		m.tabCache.key, m.tabCache.lines = k, build()
+		m.tabCache.key = k
+		m.tabCache.lines, m.tabCache.stops = build()
 	}
-	return m.tabCache.lines
+	return m.tabCache.lines, m.tabCache.stops
 }
 
 func wrap(s string, width int, style lipgloss.Style) []string {

@@ -105,7 +105,7 @@ func TestDetails(t *testing.T) {
   "threads": [{"id": "t1", "path": "a.go", "line": 4, "resolved": false, "outdated": true, "start": 2, "side": "RIGHT",
     "author": "ada", "body": "why?", "at": "2026-01-01T00:00:00Z", "url": "u1", "comment_id": "k1", "review": "r1",
     "draft": false, "mine": false, "acked": true, "replies": 1,
-    "comments": [{"id": "k3", "author": "me", "bot": false, "body": "fixed", "at": null, "draft": true, "mine": true}],
+    "comments": [{"id": "k3", "author": "me", "bot": false, "body": "fixed", "at": null, "draft": true, "mine": true, "url": null}],
     "hunk": [" x"], "hunk_old": 1, "hunk_new": 1}],
   "discussion_reviews": [
     {"id": "r1", "author": "ada", "bot": false, "state": "COMMENTED", "body": "", "at": null, "url": null, "mine": false, "acked": false, "hidden": null},

@@ -37,6 +37,12 @@ func (m *model) editComment(r *board.Row) tea.Cmd {
 		return nil
 	}
 	slices.SortStableFunc(mine, func(a, b answer) int { return b.at.Compare(a.at) })
+	return m.openEdit(r, what, mine)
+}
+
+// openEdit: the prompt editing the first of mine (my comments on r, what:
+// its name), its text in the input; ctrl+n, ctrl+p the others
+func (m *model) openEdit(r *board.Row, what string, mine []answer) tea.Cmd {
 	cmd := m.openText(editHeading(what, mine[0]), "a comment, in markdown", nil)
 	a := m.ask
 	a.replies, a.what, a.scroll, a.edits = mine, what, -1, map[int]string{}
@@ -102,38 +108,51 @@ func ticketMine(d *ticketDetail) []answer {
 func prMine(d *detail) []answer {
 	var out []answer
 	for _, t := range d.Threads {
-		if t.Draft {
-			continue
-		}
-		card := func(width int, now time.Time) []string {
-			return threadLines(t, width, now, time.Time{})
-		}
-		if t.Mine && t.Comment != "" {
-			out = append(out, mineToEdit(t.Comment, t.Body, t.At, true, card))
-		}
-		for _, c := range t.Comments {
-			if c.Mine && !c.Draft && c.ID != "" {
-				out = append(out, mineToEdit(c.ID, c.Body, c.At, true, card))
+		for i := range len(t.Comments) + 1 {
+			if a, ok := threadMine(t, i); ok {
+				out = append(out, a)
 			}
 		}
 	}
-	alone := func(id, author, state, body string, at time.Time) {
-		card := func(width int, now time.Time) []string {
-			return saidLines(said{author, state, body, false, at}, width, now, math.MaxInt)
-		}
-		out = append(out, mineToEdit(id, body, at, false, card))
-	}
 	for _, c := range d.Comments {
-		if c.Mine && c.ID != "" {
-			alone(c.ID, c.Author, "", c.Body, c.At)
+		if a, ok := saidMine(c.ID, c.Author, "", c.Body, c.Mine, c.At); ok {
+			out = append(out, a)
 		}
 	}
 	for _, r := range d.Reviews {
-		if r.Mine && r.ID != "" && strings.TrimSpace(r.Body) != "" {
-			alone(r.ID, r.Author, r.State, r.Body, r.At)
+		if a, ok := saidMine(r.ID, r.Author, r.State, r.Body, r.Mine, r.At); ok {
+			out = append(out, a)
 		}
 	}
 	return out
+}
+
+// threadMine: t's comment i (0: its first, then its replies), to edit: ok
+// false, not mine (a draft's: r's review edits them)
+func threadMine(t thread, i int) (answer, bool) {
+	if t.Draft {
+		return answer{}, false
+	}
+	card := func(width int, now time.Time) []string {
+		return threadLines(t, width, now, time.Time{})
+	}
+	if i == 0 {
+		return mineToEdit(t.Comment, t.Body, t.At, true, card), t.Mine && t.Comment != ""
+	}
+	c := t.Comments[i-1]
+	return mineToEdit(c.ID, c.Body, c.At, true, card), c.Mine && !c.Draft && c.ID != ""
+}
+
+// saidMine: a conversation's comment, a review's summary, to edit: ok
+// false, not mine (nothing said, no id)
+func saidMine(id, author, state, body string, mine bool, at time.Time) (answer, bool) {
+	if !mine || id == "" || strings.TrimSpace(body) == "" {
+		return answer{}, false
+	}
+	card := func(width int, now time.Time) []string {
+		return saidLines(said{author, state, body, false, at}, width, now, math.MaxInt)
+	}
+	return mineToEdit(id, body, at, false, card), true
 }
 
 // saveEdit: my comment id on r written anew, text; its details fetched

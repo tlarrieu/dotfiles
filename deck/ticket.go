@@ -143,7 +143,14 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 	}
 	return m.pane(r, []paneTab{
 		{tabChecks, "Ticket", lines(tabChecks, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }), true},
-		{tabDiscussion, talk, lines(tabDiscussion, func() []string { return ticketTalk(d, width, m.now, m.spin.View(), m.lookSince) }), false},
+		{tabDiscussion, talk, func() []string {
+			if fetching {
+				return ticketTalk(d, width, m.now, m.spin.View(), m.lookSince)
+			}
+			return m.tabStops(r.Key, tabDiscussion, width, func() ([]string, []stop) {
+				return ticketTalkStops(d, r.URL, width, m.now, m.spin.View(), m.lookSince)
+			})
+		}, false},
 	}, width, height)
 }
 
@@ -363,11 +370,18 @@ func ticketState(d *ticketDetail, width int, spin string) []string {
 // rule between them; a resolved one, said on its head. A reply its thread's start not fetched
 // (see linear_issue's limit): a card of its own. With none, so
 func ticketTalk(d *ticketDetail, width int, now time.Time, spin string, seen time.Time) []string {
+	lines, _ := ticketTalkStops(d, "", width, now, spin, seen)
+	return lines
+}
+
+// ticketTalkStops: ticketTalk, a stop on each comment (see stop), its
+// link off page (the ticket's: see commentLink)
+func ticketTalkStops(d *ticketDetail, page string, width int, now time.Time, spin string, seen time.Time) ([]string, []stop) {
 	if out := ticketState(d, width, spin); out != nil {
-		return out
+		return out, nil
 	}
 	if len(d.Comments) == 0 {
-		return emptyCard(gComment, "No comments", width)
+		return emptyCard(gComment, "No comments", width), nil
 	}
 	inner := max(width-4, 1)
 	known := map[string]bool{}
@@ -389,20 +403,30 @@ func ticketTalk(d *ticketDetail, width int, now time.Time, spin string, seen tim
 		return lines
 	}
 	var out []string
-	for _, c := range d.Comments {
+	var stops []stop
+	for group, c := range d.Comments {
 		if c.ParentID != "" && known[c.ParentID] {
 			continue // (in its thread's card)
 		}
+		reply := ticketThreadAnswer(d, c)
 		lines := told(c)
 		if c.ResolvedAt != nil {
 			lines[0] = cut(lines[0]+dim.Render(" · "+gChecked+" resolved"), inner)
 		}
+		at := []stop{ticketStop(c, reply, page, 0, len(lines))}
 		for _, r := range replies[c.ID] {
-			lines = append(append(lines, cardRule), told(r)...)
+			lines = append(lines, cardRule)
+			from := len(lines)
+			lines = append(lines, told(r)...)
+			at = append(at, ticketStop(r, reply, page, from, len(lines)))
 		}
+		for i := range at {
+			at[i].group = group
+		}
+		stops = append(stops, boxed(at, len(out))...)
 		out = append(out, cardBox(lines, width)...)
 	}
-	return out
+	return out, stops
 }
 
 // underCard: what a detail tab tells of its content (its fetch under

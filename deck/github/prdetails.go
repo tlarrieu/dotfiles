@@ -229,6 +229,7 @@ type Comment struct {
 	At     *string `json:"at"`
 	Draft  bool    `json:"draft"`
 	Mine   bool    `json:"mine"`
+	URL    *string `json:"url"`
 }
 
 type Thread struct {
@@ -391,7 +392,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 				continue
 			}
 			th.Comments = append(th.Comments, Comment{ID: c.ID, Author: login(c.Author), Bot: isBot(c.Author), Body: c.Body,
-				At: c.CreatedAt, Draft: deref(c.State) == "PENDING", Mine: c.ViewerDidAuthor})
+				At: c.CreatedAt, Draft: deref(c.State) == "PENDING", Mine: c.ViewerDidAuthor, URL: c.URL})
 		}
 		th.Hunk, th.HunkOld, th.HunkNew = hunkOf(deref(hunk), 40)
 		d.Threads = append(d.Threads, th)

@@ -1,0 +1,380 @@
+package main
+
+import (
+	"cmp"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+
+	"deck/board"
+)
+
+// Comment mode: enter on the Discussion tab or the Code tab puts a cursor
+// on its comments (esc: off; another row, another tab: off too). j, k the
+// next comment, the previous one; J, K the next thread, the previous one
+// (a review's summary, a comment on its own: a thread of its own); gg, G
+// the first, the last. The tab scrolled to keep it in sight, and only
+// then. On it: c a reply (in its thread, else quoting it), C edited (mine),
+// y its link copied, o opened. The selected comment framed: its borders
+// in the accent, centered as the cursor moves (the eyes kept
+// where they are). What the tab doesn't scroll, j, k don't either: they move
+// the cursor alone
+
+// stop: a comment the cursor stops on, in a tab's lines: its lines (from,
+// to), its thread's group (J, K), its card's inside (full: the card's
+// lines'; else left, right: the columns outside it, either side, its
+// borders the last of them: see framed), what acts on it
+type stop struct {
+	from, to    int
+	group       int
+	full        bool
+	left, right int
+	key         string  // its comment's id: the cursor on it again, the tab built anew
+	reply       answer  // what c answers (zero: nothing, why tells)
+	edit        *answer // C's (nil: not mine)
+	url         string  // its own page
+	why         string  // why there's no reply ("": nothing to say)
+}
+
+// shifted: stops, n lines down
+func shifted(stops []stop, n int) []stop {
+	for i := range stops {
+		stops[i].from += n
+		stops[i].to += n
+	}
+	return stops
+}
+
+// grouped: stops, a thread's (one group), the next group's after
+func grouped(stops []stop, group *int) []stop {
+	for i := range stops {
+		stops[i].group = *group
+	}
+	*group++
+	return stops
+}
+
+// boxed: a card's stops, as cardBox draws its lines at n: a line down (its
+// top border), their columns past its border and margin
+func boxed(stops []stop, n int) []stop {
+	for i := range stops {
+		if stops[i].full {
+			stops[i].left, stops[i].right = 1, 1
+		} else {
+			stops[i].left += 2
+			stops[i].right += 2
+		}
+	}
+	return shifted(stops, n+1)
+}
+
+// threadStop: the stop on t's comment i (0: its first, then its replies),
+// lines from, to, its card's inside's columns left, right (see stop)
+func threadStop(t thread, i, from, to, left, right int) stop {
+	s := stop{from: from, to: to, left: left, right: right, key: t.Comment, url: t.URL}
+	if i > 0 && i <= len(t.Comments) {
+		c := t.Comments[i-1]
+		s.key, s.url = c.ID, cmp.Or(c.URL, t.URL)
+	}
+	s.key = cmp.Or(s.key, t.ID)
+	switch {
+	case t.Draft:
+		s.why = "In my pending review: r to change it, v to submit it"
+	case t.ID == "":
+		s.why = "Nothing to reply in there"
+	default:
+		s.reply = threadAnswer(t)
+	}
+	if a, ok := threadMine(t, i); ok {
+		s.edit = &a
+	}
+	return s
+}
+
+// saidStop: the stop on a review's summary, a conversation's comment:
+// lines from, to, in a card of its own lines
+func saidStop(id, author, state, body, url string, bot, mine bool, at time.Time, from, to int) stop {
+	s := stop{from: from, to: to, full: true, key: id, url: url}
+	if a, ok := toldAnswer(author, state, body, bot, at); ok {
+		s.reply = a
+	} else {
+		s.why = "Nothing said to answer"
+	}
+	if a, ok := saidMine(id, author, state, body, mine, at); ok {
+		s.edit = &a
+	}
+	return s
+}
+
+// hiddenStop: the stop on what's hidden on GitHub (its line): its link
+// alone, nothing to answer
+func hiddenStop(h review) stop {
+	return stop{from: 0, to: 1, full: true, key: h.ID, url: h.URL, why: "Hidden on GitHub: nothing to answer"}
+}
+
+// ticketStop: the stop on a ticket's comment c, in the thread reply
+// answers, lines from, to; its link off page (see commentLink)
+func ticketStop(c ticketComment, reply answer, page string, from, to int) stop {
+	s := stop{from: from, to: to, full: true, key: c.ID, url: commentLink(page, c.ID), reply: reply}
+	if c.Mine && c.ID != "" {
+		mine := mineToEdit(c.ID, c.Body, c.CreatedAt, reply.card != nil, reply.card)
+		s.edit = &mine
+	}
+	return s
+}
+
+// commentLink: a Linear comment's page: its ticket's (page), the first
+// part of its id the anchor, as Linear links them ("": not known)
+func commentLink(page, id string) string {
+	if page == "" || id == "" {
+		return page
+	}
+	short, _, _ := strings.Cut(id, "-")
+	return page + "#comment-" + short
+}
+
+// tabStops: tabBuilt's lines, its stops those the pane shows (see
+// paneStops)
+func (m *model) tabStops(row string, tab, width int, build func() ([]string, []stop)) []string {
+	lines, stops := m.tabBuilt(row, tab, width, build)
+	m.paneStops = stops
+	return lines
+}
+
+// talkCursor: comment mode's: its row and tab, the stop it's on (by its
+// key, else where it was), whether to scroll to it as it's drawn
+type talkCursor struct {
+	row    string
+	tab    int
+	key    string
+	at     int
+	follow bool
+}
+
+// talkOn: whether comment mode is on, on the row and tab shown (another
+// one shown: off)
+func (m *model) talkOn() bool {
+	if m.talk == nil {
+		return false
+	}
+	r := m.selected()
+	if m.peekOn != nil || !m.detailShown() || r == nil || r.Key != m.talk.row || m.shownTab() != m.talk.tab {
+		m.talk = nil
+		return false
+	}
+	return true
+}
+
+// talkAt: the stop the cursor is on (-1: none): by its key, else where it
+// was (its comment gone)
+func (m *model) talkAt() int {
+	stops := m.paneStops
+	if len(stops) == 0 {
+		return -1
+	}
+	for i, s := range stops {
+		if s.key != "" && s.key == m.talk.key {
+			m.talk.at = i
+			return i
+		}
+	}
+	i := max(min(m.talk.at, len(stops)-1), 0)
+	m.talk.at, m.talk.key = i, stops[i].key
+	return i
+}
+
+// talkTo: the cursor on stop i, scrolled to as it's drawn
+func (m *model) talkTo(i int) {
+	if i < 0 || i >= len(m.paneStops) {
+		return
+	}
+	m.talk.at, m.talk.key, m.talk.follow = i, m.paneStops[i].key, true
+}
+
+// enterTalk: enter, comment mode on, on the first comment in sight
+func (m *model) enterTalk() tea.Cmd {
+	r := m.selected()
+	tab := m.shownTab()
+	if r == nil || !m.detailShown() || tab != tabDiscussion && tab != tabDiff {
+		return nil
+	}
+	if len(m.paneStops) == 0 {
+		m.say("No comment to put the cursor on")
+		return nil
+	}
+	m.talk = &talkCursor{row: r.Key, tab: tab}
+	first := 0
+	for i, s := range m.paneStops {
+		if s.to > m.paneFrom && s.from < m.paneTo {
+			first = i
+			break
+		}
+	}
+	m.talkTo(first)
+	return nil
+}
+
+// talkKey: k in comment mode; ok false: not its (as outside it)
+func (m *model) talkKey(k string) (tea.Cmd, bool) {
+	if !m.talkOn() {
+		return nil, false
+	}
+	at := m.talkAt()
+	if at < 0 {
+		m.talk = nil
+		return nil, false
+	}
+	stops := m.paneStops
+	s := stops[at]
+	r := m.selected()
+	switch k {
+	case "esc":
+		m.talk = nil
+	case "enter":
+		m.talk.follow = true
+	case "j", "down":
+		m.talkTo(min(at+1, len(stops)-1))
+	case "k", "up":
+		m.talkTo(max(at-1, 0))
+	case "J": // the next thread's first
+		i := at
+		for i < len(stops) && stops[i].group == s.group {
+			i++
+		}
+		m.talkTo(min(i, len(stops)-1))
+	case "K": // its thread's first, else the previous one's
+		i := at
+		if i > 0 && stops[i-1].group == s.group {
+			for i > 0 && stops[i-1].group == s.group {
+				i--
+			}
+		} else if i > 0 {
+			i--
+			for i > 0 && stops[i-1].group == stops[at-1].group {
+				i--
+			}
+		}
+		m.talkTo(i)
+	case "G":
+		m.talkTo(len(stops) - 1)
+	case "c":
+		return m.talkReply(r, s), true
+	case "C":
+		if s.edit == nil {
+			m.say("Not mine to edit")
+			return nil, true
+		}
+		return m.openEdit(r, talkWhat(r), []answer{*s.edit}), true
+	case "y":
+		if s.url == "" {
+			m.say("No link to copy there")
+			return nil, true
+		}
+		clip, url := m.clip, s.url
+		return func() tea.Msg {
+			if err := clip(url); err != nil {
+				return noteMsg{"Could not copy it: " + err.Error(), true}
+			}
+			return noteMsg{"Yanked " + url, false}
+		}, true
+	case "o":
+		if s.url == "" {
+			m.say("No page to open there")
+			return nil, true
+		}
+		return m.browse(s.url, s.url), true
+	case "x", "+":
+		m.say("Not there yet: resolving, hiding, reacting come next")
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// talkReply: c on s: a reply in its thread, else a comment quoting it
+func (m *model) talkReply(r *board.Row, s stop) tea.Cmd {
+	if s.reply.thread == "" && s.reply.quote == "" {
+		m.say("%s", cmp.Or(s.why, "Nothing to answer there"))
+		return nil
+	}
+	return m.openReply(r, talkWhat(r), []answer{s.reply})
+}
+
+// talkWhat: what r's discussion is, as a prompt names it (see discussion)
+func talkWhat(r *board.Row) string {
+	if r.Ticket != nil {
+		return r.Ticket.ID
+	}
+	return detailRow(r).Label()
+}
+
+// talkFrame: content, the stop the cursor is on framed (a copy: the tab's
+// cache as built); nil follow: not to scroll to
+func (m *model) talkFrame(content []string) (out []string, follow *stop) {
+	if !m.talkOn() {
+		return content, nil
+	}
+	at := m.talkAt()
+	if at < 0 {
+		return content, nil
+	}
+	s := m.paneStops[at]
+	out = append([]string(nil), content...)
+	framed(out, s)
+	if m.talk.follow {
+		m.talk.follow = false
+		return out, &s
+	}
+	return out, nil
+}
+
+// framed: the borders around s on lines drawn in the accent (not
+// its card's dim one): its sides along its lines, the rules (its card's
+// edges) right above and under it, from its left border to its right, the
+// rules across it too
+func framed(lines []string, s stop) {
+	for i := max(s.from-1, 0); i <= min(s.to, len(lines)-1); i++ {
+		width := w(lines[i])
+		l, r := s.left-1, width-s.right // (its borders' columns)
+		if l < 0 || r <= l {
+			continue
+		}
+		if i < s.from || i == s.to || isRule(ansi.Cut(lines[i], l, r+1)) { // (a rule in it too: its head's, say)
+			lines[i] = accentCols(lines[i], l, r+1)
+			continue
+		}
+		lines[i] = accentCols(accentCols(lines[i], l, l+1), r, r+1)
+	}
+}
+
+// isRule: whether a card's line, from border to border, is a rule across
+// it (├───┤)
+func isRule(cols string) bool {
+	plain := ansi.Strip(cols)
+	return strings.HasPrefix(plain, "├") && strings.HasSuffix(plain, "┤") && strings.Trim(plain, "├─┤") == ""
+}
+
+// accentCols: line, its columns from, to in the accent
+func accentCols(line string, from, to int) string {
+	width := w(line)
+	to = min(to, width)
+	if from >= to {
+		return line
+	}
+	return ansi.Cut(line, 0, from) + "\x1b[0m" + accent.Render(ansi.Strip(ansi.Cut(line, from, to))) + ansi.Cut(line, to, width)
+}
+
+// talkScroll: the scroll centering s (its top in sight, taller than the
+// window), in content n lines long shown room high (fromEnd: the scroll
+// counted up from its end), top lines over it covered (what's above
+// told, a file's head pinned)
+func talkScroll(s stop, n, room, top int, fromEnd bool) int {
+	height := s.to - s.from + 2 // (its frame's rules)
+	start := s.from - 1 - max((room-height)/2, top)
+	if fromEnd {
+		return n - (start + room)
+	}
+	return start
+}

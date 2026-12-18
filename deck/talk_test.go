@@ -1,0 +1,339 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
+)
+
+// stopText: what a stop's lines say, plain, on one line
+func stopText(lines []string, s stop) string {
+	var out []string
+	for _, l := range lines[s.from:s.to] {
+		out = append(out, strings.TrimSpace(ansi.Strip(l)))
+	}
+	return strings.Join(out, " ")
+}
+
+// Each comment of the Discussion tab a stop, on its own lines, in the
+// order shown: a thread's comments one group, a review's summary, a
+// comment each their own
+func TestDiscussionStops(t *testing.T) {
+	m, _ := demoModel(t)
+	d := m.details["pr:acme/api#4127"]
+	lines, stops := discussionStops(d, 100, m.now, time.Time{})
+	if len(stops) == 0 {
+		t.Fatal("no stops")
+	}
+	for i, s := range stops {
+		if s.from < 0 || s.to > len(lines) || s.from >= s.to || i > 0 && s.from < stops[i-1].to {
+			t.Fatalf("stop %d out of place: %+v (after %+v)", i, s, stops[max(i-1, 0)])
+		}
+	}
+	find := func(text string) stop {
+		t.Helper()
+		for _, s := range stops {
+			if strings.Contains(stopText(lines, s), text) {
+				return s
+			}
+		}
+		t.Fatalf("no stop on %q", text)
+		return stop{}
+	}
+	first, reply := find("Shouldn't this live"), find("Fair: moving it")
+	if first.group != reply.group || first.key == reply.key || strings.Contains(stopText(lines, first), "Fair: moving it") {
+		t.Errorf("a thread's comments: one group, a stop each: %+v %+v", first, reply)
+	}
+	if first.reply.thread == "" || reply.reply.thread != first.reply.thread {
+		t.Errorf("a reply in a thread: in that thread: %+v %+v", first.reply, reply.reply)
+	}
+	summary := find("Rounding belongs to the currency")
+	if summary.group == first.group || summary.reply.quote == "" || strings.Contains(stopText(lines, summary), "Shouldn't this live") {
+		t.Errorf("a review's summary: its own stop, quoted: %+v", summary)
+	}
+	if deploy := find("Deploying this"); deploy.group == summary.group || deploy.reply.quote == "" {
+		t.Errorf("a comment: its own group, quoted: %+v", deploy)
+	}
+	if resolved := find("backfill.rb:12"); resolved.to-resolved.from != 1 || !resolved.full {
+		t.Errorf("a resolved thread: its line: %+v", resolved)
+	}
+	// Shaded inside its card: its borders left out
+	if first.full || first.left != 5 || first.right != 3 || !summary.full || summary.left != 1 {
+		t.Errorf("shade columns: thread %d,%d, summary %d,%d", first.left, first.right, summary.left, summary.right)
+	}
+}
+
+// The Code tab: a stop on each comment of the threads on its lines
+func TestDiffStops(t *testing.T) {
+	m, _ := demoModel(t)
+	d := m.details["pr:acme/api#4127"]
+	diff := parseDiff(sampleDiff)
+	files := map[string]bool{}
+	for _, f := range diff.files {
+		files[f.path] = true
+	}
+	threads := append(slices.Clone(d.Threads), thread{ID: "T9", Comment: "K9", Path: diff.files[0].path, Line: 1, Author: "nora",
+		Body: "Here, why?", At: m.now, Comments: []comment{{ID: "K10", Author: "omar", Body: "Because", At: m.now}}})
+	lines, stops := diffTabStops(diff, threads, 100, m.now, time.Time{})
+	keys := map[string]stop{}
+	for _, s := range stops {
+		if s.from < 0 || s.to > len(lines) || s.from >= s.to {
+			t.Fatalf("stop out of place: %+v", s)
+		}
+		keys[s.key] = s
+	}
+	for _, th := range threads {
+		if files[th.Path] && keys[cmpOr(th.Comment, th.ID)].to == 0 {
+			t.Errorf("no stop on %s's thread", th.Path)
+		}
+	}
+	first, reply := keys["K9"], keys["K10"]
+	if first.group != reply.group || !strings.Contains(stopText(lines, first), "Here, why?") || !strings.Contains(stopText(lines, reply), "Because") ||
+		strings.Contains(stopText(lines, first), "Because") {
+		t.Errorf("a thread's comments: %q, %q", stopText(lines, first), stopText(lines, reply))
+	}
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// A ticket's comments: a stop each, a thread's replies its group, its
+// link the ticket's, anchored
+func TestTicketStops(t *testing.T) {
+	d := &ticketDetail{fetched: fetched{static: true, at: time.Now()}}
+	d.Comments = []ticketComment{
+		{ID: "aaaa1111-22", Body: "Where does it stand?", CreatedAt: time.Now().Add(-2 * time.Hour)},
+		{ID: "bbbb3333-44", ParentID: "aaaa1111-22", Body: "Almost there", CreatedAt: time.Now().Add(-time.Hour), Mine: true},
+		{ID: "cccc5555-66", Body: "Another topic", CreatedAt: time.Now()},
+	}
+	d.Comments[0].Author.Name, d.Comments[1].Author.Name, d.Comments[2].Author.Name = "Nora", "Me", "Omar"
+	lines, stops := ticketTalkStops(d, "https://linear.example/issue/T-1/x", 100, time.Now(), "", time.Time{})
+	if len(stops) != 3 {
+		t.Fatalf("%d stops", len(stops))
+	}
+	if stops[0].group != stops[1].group || stops[2].group == stops[0].group {
+		t.Errorf("groups: %d %d %d", stops[0].group, stops[1].group, stops[2].group)
+	}
+	if !strings.Contains(stopText(lines, stops[1]), "Almost there") || strings.Contains(stopText(lines, stops[1]), "Where does it stand") {
+		t.Errorf("reply's lines: %q", stopText(lines, stops[1]))
+	}
+	if stops[1].url != "https://linear.example/issue/T-1/x#comment-bbbb3333" || stops[1].edit == nil || stops[0].edit != nil {
+		t.Errorf("link %q, mine %v, others' %v", stops[1].url, stops[1].edit != nil, stops[0].edit != nil)
+	}
+	if stops[1].reply.thread != "aaaa1111-22" {
+		t.Errorf("a reply's answer: its thread, got %q", stops[1].reply.thread)
+	}
+}
+
+// enter: the cursor on the first comment in sight; j, k, J, K, G move it;
+// esc leaves; another tab leaves too
+func TestTalkMode(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "enter")
+	if !m.talkOn() || m.talkAt() != 0 {
+		t.Fatalf("enter: on %v, at %d", m.talkOn(), m.talkAt())
+	}
+	stops := m.paneStops
+	m.View()
+	press(m, "j")
+	m.View()
+	if m.talkAt() != 1 {
+		t.Fatalf("j: at %d", m.talkAt())
+	}
+	press(m, "J")
+	m.View()
+	at := m.talkAt()
+	if at <= 1 || stops[at].group == stops[1].group || stops[at-1].group == stops[at].group {
+		t.Fatalf("J: at %d (groups %v)", at, stops[at].group)
+	}
+	press(m, "K")
+	m.View()
+	if back := m.talkAt(); stops[back].group != stops[1].group || back > 1 || back > 0 && stops[back-1].group == stops[back].group {
+		t.Fatalf("K: at %d", back)
+	}
+	press(m, "G")
+	m.View()
+	if m.talkAt() != len(stops)-1 {
+		t.Fatalf("G: at %d of %d", m.talkAt(), len(stops))
+	}
+	press(m, "g", "g")
+	m.View()
+	if m.talkAt() != 0 {
+		t.Fatalf("gg: at %d", m.talkAt())
+	}
+	press(m, "esc")
+	if m.talk != nil {
+		t.Fatal("esc: still on")
+	}
+	press(m, "enter")
+	m.View()
+	press(m, "ctrl+n")
+	m.View()
+	if m.talkOn() {
+		t.Fatal("another tab: still on")
+	}
+}
+
+// j, k in the mode: the cursor moves, the row stays (beside the list too)
+func TestTalkKeepsRow(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	m.View()
+	row := m.cursor
+	press(m, "enter", "j", "j", "k")
+	m.View()
+	if m.cursor != row || !m.talkOn() || m.talkAt() != 1 {
+		t.Fatalf("row %d (was %d), on %v, at %d", m.cursor, row, m.talkOn(), m.talkAt())
+	}
+}
+
+// The selected comment kept in sight: the pane scrolled to it, as the
+// cursor moves only
+func TestTalkFollows(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "enter", "G")
+	m.View()
+	s := m.paneStops[m.talkAt()]
+	if s.from < m.paneFrom || s.to > m.paneTo {
+		t.Fatalf("last comment %d-%d not in sight (%d-%d)", s.from, s.to, m.paneFrom, m.paneTo)
+	}
+	scroll := m.scroll
+	m.View()
+	if m.scroll != scroll {
+		t.Errorf("scrolled again unmoved: %d, then %d", scroll, m.scroll)
+	}
+}
+
+// c on a thread's comment: a reply in that thread; on a comment: quoting
+// it. C on another's: not mine. y: its own link. x: nothing stopped
+func TestTalkActions(t *testing.T) {
+	m, s := demoModel(t)
+	var copied string
+	m.clip = func(text string) error { copied = text; return nil }
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "enter")
+	m.View()
+	var thread, said int = -1, -1
+	for i, st := range m.paneStops {
+		if st.reply.thread != "" && thread < 0 {
+			thread = i
+		}
+		if st.reply.quote != "" && said < 0 {
+			said = i
+		}
+	}
+	if thread < 0 || said < 0 {
+		t.Fatal("no thread, no comment to answer")
+	}
+	m.talkTo(thread)
+	m.View()
+	press(m, "c")
+	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a reply to") {
+		t.Fatalf("c on a thread: %v", m.ask)
+	}
+	m.ask = nil
+	m.talkTo(said)
+	m.View()
+	press(m, "c")
+	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a comment quoting") {
+		t.Fatalf("c on a comment: %v", m.ask)
+	}
+	m.ask = nil
+	if m.paneStops[said].edit == nil {
+		press(m, "C")
+		if m.ask != nil || m.note != "Not mine to edit" {
+			t.Errorf("C on another's: %q", m.note)
+		}
+	}
+	press(m, "y")
+	drain(m, nil)
+	if url := m.paneStops[said].url; url != "" {
+		cmd, _ := m.talkKey("y")
+		drain(m, cmd)
+		if copied != url {
+			t.Errorf("y: copied %q, its link %q", copied, url)
+		}
+	}
+	acted := len(s.called)
+	press(m, "x")
+	if len(s.called) != acted || !m.talkOn() {
+		t.Errorf("x: %v", s.called[acted:])
+	}
+}
+
+// Off the mode, enter elsewhere (the Checks tab): nothing
+func TestTalkOnlyOnComments(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabChecks)
+	m.View()
+	press(m, "enter")
+	if m.talk != nil {
+		t.Fatal("enter on the Checks tab: comment mode")
+	}
+}
+
+// The selected comment framed: its borders (its sides, the rules over and
+// under it) in the accent, its text as it was, the rest
+// untouched
+func TestTalkFramed(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.TrueColor) // (the accent told apart)
+	defer lipgloss.SetColorProfile(termenv.Ascii)
+	m, _ := demoModel(t)
+	lines, stops := discussionStops(m.details["pr:acme/api#4127"], 100, m.now, time.Time{})
+	in := func(s string) bool { return strings.Contains(s, accent.Render(ansi.Strip(s))) && ansi.Strip(s) != "" }
+	for _, s := range []stop{stops[0], stops[1]} { // (a summary: its card's; a thread's comment: its own card's)
+		out := slices.Clone(lines)
+		framed(out, s)
+		for i := range out {
+			if ansi.Strip(out[i]) != ansi.Strip(lines[i]) {
+				t.Fatalf("line %d's text changed: %q", i, ansi.Strip(out[i]))
+			}
+			if near := i >= s.from-1 && i <= s.to; near != (out[i] != lines[i]) {
+				t.Errorf("stop %d-%d: line %d framed %v", s.from, s.to, i, out[i] != lines[i])
+			}
+		}
+		for i := s.from - 1; i <= s.to; i++ { // (its rules, over, under, across it: accent across)
+			if cols := ansi.Cut(out[i], s.left-1, w(out[i])-s.right+1); strings.Trim(ansi.Strip(cols), "╭╮╰╯├┤─") == "" && !in(cols) {
+				t.Errorf("a rule of its frame not in the accent: %q", cols)
+			}
+		}
+		if side := ansi.Cut(out[s.from], s.left-1, s.left); ansi.Strip(side) != "│" || !in(side) {
+			t.Errorf("its left border not in the accent: %q", side)
+		}
+	}
+}
+
+// Moved to, a comment centered in the window (its frame's rules too);
+// taller than it, its top in sight under what's above told
+func TestTalkCentered(t *testing.T) {
+	s := stop{from: 50, to: 53}
+	if got := talkScroll(s, 100, 21, 1, false); got != 41 { // (its frame 49-54, the window 41-62)
+		t.Errorf("centered: scroll %d", got)
+	}
+	if got := talkScroll(s, 100, 21, 1, true); got != 100-62 {
+		t.Errorf("centered from the end: scroll %d", got)
+	}
+	tall := stop{from: 50, to: 90}
+	if got := talkScroll(tall, 100, 21, 1, false); got != 48 {
+		t.Errorf("taller than the window: scroll %d", got)
+	}
+}

@@ -264,6 +264,7 @@ type thread struct {
 	Mine     bool   // its first comment mine
 	Comment  string // its first comment's id (see editComment)
 	Acked    bool   // open, its latest comment acknowledged (see acknowledge): not counted, till a reply
+	URL      string // its first comment's page
 }
 
 // comment: a reply in a thread, a comment on the pull request
@@ -277,6 +278,7 @@ type comment struct {
 	Draft  bool   // a reply in my pending review (see thread)
 	Mine   bool   // I wrote it
 	Hidden string // hidden on GitHub: why (its minimizedReason: outdated, resolved, off-topic…), see detail.Hidden
+	URL    string // its page
 }
 
 // review: a review submitted, its summary (Body, "": none), for the
@@ -288,6 +290,7 @@ type review struct {
 	Acked                   bool   // its summary acknowledged (see acknowledge)
 	Mine                    bool   // I wrote it
 	Hidden                  string // hidden on GitHub: why, as a comment's
+	URL                     string // its page
 }
 
 // detailsFresh: how long fetched details hold, while shown
@@ -527,6 +530,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 			Draft, Mine, Acked     bool
 			Hunk                   []string
 			Comments               []comment
+			URL                    string
 		}
 		Description       string
 		DiscussionReviews []review  `json:"discussion_reviews"`
@@ -554,7 +558,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	}
 	for _, c := range raw.Conversation {
 		if c.Hidden != "" {
-			d.Hidden = append(d.Hidden, review{ID: c.ID, Author: c.Author, Bot: c.Bot, Body: c.Body, At: c.At, Mine: c.Mine, Hidden: c.Hidden})
+			d.Hidden = append(d.Hidden, review{ID: c.ID, Author: c.Author, Bot: c.Bot, Body: c.Body, At: c.At, Mine: c.Mine, Hidden: c.Hidden, URL: c.URL})
 		} else {
 			d.Comments = append(d.Comments, c)
 		}
@@ -573,7 +577,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	for _, t := range raw.Threads {
 		d.Threads = append(d.Threads, thread{ID: t.ID, Path: t.Path, Line: t.Line, Start: t.Start, Side: t.Side, Author: t.Author, Body: t.Body, At: t.At,
 			Replies: max(t.Replies, 0), Resolved: t.Resolved, Outdated: t.Outdated, Hunk: t.Hunk, HunkOld: t.HunkOld, HunkNew: t.HunkNew, Comments: t.Comments,
-			Review: t.Review, Draft: t.Draft, Mine: t.Mine, Comment: t.CommentID, Acked: t.Acked})
+			Review: t.Review, Draft: t.Draft, Mine: t.Mine, Comment: t.CommentID, Acked: t.Acked, URL: t.URL})
 	}
 	return d, nil
 }

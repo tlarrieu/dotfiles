@@ -126,26 +126,29 @@ func answerHeading(what string, a answer) string {
 
 // ticketAnswers: a ticket's threads, to reply in, each when last said in
 func ticketAnswers(d *ticketDetail) []answer {
-	last := map[string]time.Time{}
-	replies := map[string][]ticketComment{}
-	for _, c := range d.Comments {
-		if c.ParentID != "" {
-			replies[c.ParentID] = append(replies[c.ParentID], c)
-		}
-		root := cmp.Or(c.ParentID, c.ID)
-		if c.CreatedAt.After(last[root]) {
-			last[root] = c.CreatedAt
-		}
-	}
 	var out []answer
 	for _, c := range d.Comments {
 		if c.ParentID == "" {
-			thread := append([]ticketComment{c}, replies[c.ID]...)
-			out = append(out, answer{label: cmp.Or(c.Author.Name, "someone") + ": " + gist(c.Body), at: last[c.ID], thread: c.ID, card: ticketThreadCard(thread),
-				who: cmp.Or(c.Author.Name, "someone")})
+			out = append(out, ticketThreadAnswer(d, c))
 		}
 	}
 	return out
+}
+
+// ticketThreadAnswer: a reply in the thread root opens on d (its first
+// comment), when last said in
+func ticketThreadAnswer(d *ticketDetail, root ticketComment) answer {
+	thread, last := []ticketComment{root}, root.CreatedAt
+	for _, c := range d.Comments {
+		if c.ParentID == root.ID && root.ID != "" {
+			thread = append(thread, c)
+			if c.CreatedAt.After(last) {
+				last = c.CreatedAt
+			}
+		}
+	}
+	who := cmp.Or(root.Author.Name, "someone")
+	return answer{label: who + ": " + gist(root.Body), at: last, thread: root.ID, card: ticketThreadCard(thread), who: who}
 }
 
 // ticketThreadCard: a ticket's thread, as a picker's card shows it: its
@@ -174,49 +177,63 @@ func prAnswers(d *detail) []answer {
 		if t.Resolved || t.ID == "" || t.Draft {
 			continue
 		}
-		last, said := t.At, t.Comments[:0:0]
-		for _, c := range t.Comments {
-			if c.Draft {
-				continue
-			}
-			said = append(said, c)
-			if c.At.After(last) {
-				last = c.At
-			}
-		}
-		t.Replies -= len(t.Comments) - len(said) // (else told as more on GitHub)
-		t.Comments = said
-		where := t.Path
-		if t.Line > 0 {
-			where += ":" + itoa(t.Line)
-		}
-		card := func(width int, now time.Time) []string {
-			return threadLines(t, width, now, time.Time{})
-		}
-		out = append(out, answer{label: where + ", " + cmp.Or(t.Author, "someone") + ": " + gist(t.Body), at: last, thread: t.ID, card: card,
-			who: cmp.Or(t.Author, "someone")})
-	}
-	told := func(author, state, body string, bot bool, at time.Time) {
-		if strings.TrimSpace(cleanBody(body)) == "" {
-			return
-		}
-		by := author
-		if bot {
-			by = ""
-		}
-		card := func(width int, now time.Time) []string {
-			return saidLines(said{author, state, body, bot, at}, width, now, math.MaxInt)
-		}
-		out = append(out, answer{label: cmp.Or(author, "someone") + ": " + gist(body), at: at, quote: body, by: by, card: card,
-			who: cmp.Or(author, "someone")})
+		out = append(out, threadAnswer(t))
 	}
 	for _, c := range d.Comments {
-		told(c.Author, "", c.Body, c.Bot, c.At)
+		if a, ok := toldAnswer(c.Author, "", c.Body, c.Bot, c.At); ok {
+			out = append(out, a)
+		}
 	}
 	for _, r := range d.Reviews {
-		told(r.Author, r.State, r.Body, r.Bot, r.At)
+		if a, ok := toldAnswer(r.Author, r.State, r.Body, r.Bot, r.At); ok {
+			out = append(out, a)
+		}
 	}
 	return out
+}
+
+// threadAnswer: a reply in t (my draft replies left out of its card, its
+// latest's time)
+func threadAnswer(t thread) answer {
+	last, said := t.At, t.Comments[:0:0]
+	for _, c := range t.Comments {
+		if c.Draft {
+			continue
+		}
+		said = append(said, c)
+		if c.At.After(last) {
+			last = c.At
+		}
+	}
+	t.Replies -= len(t.Comments) - len(said) // (else told as more on GitHub)
+	t.Comments = said
+	where := t.Path
+	if t.Line > 0 {
+		where += ":" + itoa(t.Line)
+	}
+	card := func(width int, now time.Time) []string {
+		return threadLines(t, width, now, time.Time{})
+	}
+	return answer{label: where + ", " + cmp.Or(t.Author, "someone") + ": " + gist(t.Body), at: last, thread: t.ID, card: card,
+		who: cmp.Or(t.Author, "someone")}
+}
+
+// toldAnswer: a comment quoting what was said (a conversation's comment,
+// a review's summary), its author mentioned (a bot's not: called, it might
+// run again); ok false: nothing said
+func toldAnswer(author, state, body string, bot bool, at time.Time) (answer, bool) {
+	if strings.TrimSpace(cleanBody(body)) == "" {
+		return answer{}, false
+	}
+	by := author
+	if bot {
+		by = ""
+	}
+	card := func(width int, now time.Time) []string {
+		return saidLines(said{author, state, body, bot, at}, width, now, math.MaxInt)
+	}
+	return answer{label: cmp.Or(author, "someone") + ": " + gist(body), at: at, quote: body, by: by, card: card,
+		who: cmp.Or(author, "someone")}, true
 }
 
 // gist: a comment's first line of text (its markdown rendered, plain),
