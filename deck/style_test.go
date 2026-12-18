@@ -47,6 +47,8 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gApproved", gApproved, 0xF0514},
 		{"gSpecMode", gSpecMode, 0xF122C},
 		{"gNoiseHidden", gNoiseHidden, 0xF0613},
+		{"gViewed", gViewed, 0xF0D05},
+		{"gHunk", gHunk, 0xF0DA},
 		{"gReviewRequired", gReviewRequired, 0xF06D0},
 		{"gCodeOwner", gCodeOwner, 0xF0A12},
 		{"gReviewChanged", gReviewChanged, 0xF197D},

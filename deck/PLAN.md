@@ -51,10 +51,10 @@ Caps (diffMaxFiles, diffMaxLines): unchanged, counting every file.
 - Old code left, new right, aligned row for row (fillers where a side
   has no lines); a thread's card on its own side, the other filled.
 
-## Viewed
+## Viewed (done 2026-12-18: viewed.go)
 
 - w: the file whose head is pinned marked viewed, collapsed to a one-line
-  card in its place (✓ path +/−), the view moving to the next file. w on
+  card in its place (󰴅 path +/−), the view moving to the next file. w on
   a viewed one: unmarked, expanded.
 - Instant locally; synced to GitHub's Viewed (markFileAsViewed,
   unmarkFileAsViewed; read back from viewerViewedState) in the

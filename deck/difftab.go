@@ -128,7 +128,7 @@ func (m *model) fetchDiff() tea.Cmd {
 	var seed tea.Cmd
 	if pr := detailRow(r); detailKey(r) != "" {
 		fn, args = "github_pr_diff", []string{pr.Repo, strconv.Itoa(pr.Number)}
-		seed = m.seedNoise(pr.Repo) // (its noise known, first seen: see noise.go)
+		seed = tea.Batch(m.seedNoise(pr.Repo), m.fetchViewed(r)) // (its noise known, first seen: see noise.go; its files viewed, viewed.go)
 	}
 	return tea.Batch(seed, func() tea.Msg {
 		out, err := sh(fn, args...)
@@ -269,21 +269,27 @@ type codeView struct {
 	noise, specs func(path string) bool
 	hideNoise    bool
 	showSpecs    bool
+	viewed       func(path string) (viewed, dismissed bool) // nil: none (see viewed.go)
 }
 
 // codeView: r's (see noise.go, specs.go)
 func (m *model) codeView(r *board.Row) codeView {
 	key := detailKey(r)
-	return codeView{noise: m.prNoise(r), specs: m.prSpecs(r), hideNoise: m.noiseHidden.on(key), showSpecs: m.specsShown.on(key)}
+	view := codeView{noise: m.prNoise(r), specs: m.prSpecs(r), hideNoise: m.noiseHidden.on(key), showSpecs: m.specsShown.on(key)}
+	if view.noise != nil || view.specs != nil || prRow(detailRow(r)) && !workDiff(r) { // (a pull request's)
+		view.viewed = m.viewedState(key)
+	}
+	return view
 }
 
 // codeEntry: a file as the Code tab shows it (d.files' index): in full,
 // faded (noise), or a line (a spec's; code with none in the pull request,
 // untested when new: one there before may have its own, unchanged)
 type codeEntry struct {
-	file        int
-	faded, line bool
-	untested    bool
+	file              int
+	faded, line       bool
+	untested          bool
+	viewed, dismissed bool // a line, viewed; changed since (see viewed.go)
 }
 
 // codeLayout: d's files as view shows them (see noise.go, specs.go): its
@@ -349,6 +355,14 @@ func codeLayout(d *rowDiff, threads []thread, view codeView) (out []codeEntry, h
 	default:
 		out = append(out, noise...)
 	}
+	for i, e := range out { // (viewed: a line, whatever it was)
+		if view.viewed == nil {
+			break
+		}
+		f := d.files[e.file]
+		out[i].viewed, out[i].dismissed = view.viewed(f.path)
+		out[i].line = out[i].line || out[i].viewed
+	}
 	return out, hidden
 }
 
@@ -359,12 +373,37 @@ func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 	return lines, stops
 }
 
-// diffTabHunks: diffTabStops, its hunks' first lines too (see hunks.go)
-func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, view codeView) ([]string, []stop, []int) {
-	if len(d.files) == 0 {
-		return emptyCard(gChangesLocal, "No changes", width), nil, nil
+// diffMarks: where a diff's tab has its hunks (their first lines, see
+// hunks.go), its files' cards (see viewed.go)
+type diffMarks struct {
+	hunks []int
+	files []fileSpan
+}
+
+// fileSpan: a file's card, its path, its top border's line, its bottom's
+type fileSpan struct {
+	path        string
+	top, bottom int
+}
+
+// shifted: m, its lines n on (n < 0: up)
+func (m diffMarks) shifted(n int) diffMarks {
+	out := diffMarks{hunks: make([]int, len(m.hunks)), files: make([]fileSpan, len(m.files))}
+	for i, h := range m.hunks {
+		out.hunks[i] = h + n
 	}
-	var hunks []int
+	for i, f := range m.files {
+		out.files[i] = fileSpan{f.path, f.top + n, f.bottom + n}
+	}
+	return out
+}
+
+// diffTabHunks: diffTabStops, where its hunks, its files are too
+func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, view codeView) ([]string, []stop, diffMarks) {
+	if len(d.files) == 0 {
+		return emptyCard(gChangesLocal, "No changes", width), nil, diffMarks{}
+	}
+	var marks diffMarks
 	view.showSpecs = view.showSpecs && view.specs != nil // (none to show: local work's)
 	view.hideNoise = view.hideNoise && view.noise != nil
 	entries, _ := codeLayout(d, threads, view) // (those hidden told on its head, see codeBadge)
@@ -388,22 +427,35 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		if f.note != "" {
 			counts = dim.Render(f.note+" · ") + counts
 		}
+		if e.dismissed {
+			counts = yellow.Render("changed since viewed") + dim.Render(" · ") + counts
+		}
 		// Its path cut from the left (its file name kept), its counts in a
 		// cell of their own at the end (see cardCell)
 		room := max(inner-w(counts)-3, 1)
+		mark := ""
+		if e.viewed { // (its glyph in a cell of its own, as a pane's head's: see paneHead)
+			mark, room = green.Render(gViewed+" ")+cardLine.Render("│")+" ", max(room-4, 1)
+		}
 		name := bold.Render(cutLeft(f.path, room))
 		if f.from != "" {
 			name = cutLeft(dim.Render(f.from+" → ")+name, room)
 		}
+		name = mark + name
 		card := []string{name + cardCell + counts}
 		if e.line { // (its head alone)
-			out = append(out, cardBox(card, width)...)
+			box := cardBox(card, width)
+			if e.viewed {
+				box[0], box[len(box)-1] = joint(box[0], headSplit, "┬"), joint(box[len(box)-1], headSplit, "┴")
+			}
+			marks.files = append(marks.files, fileSpan{f.path, len(out), len(out) + len(box) - 1})
+			out = append(out, box...)
 			continue
 		}
 		placed := map[int]bool{} // (its threads shown on its lines, by index)
 		for _, h := range f.hunks {
 			card = append(card, cardRule)
-			hunks = append(hunks, len(out)+1+len(card)) // (past its box's top border, its rule)
+			marks.hunks = append(marks.hunks, len(out)+1+len(card)) // (past its box's top border, its rule)
 			if h.in != "" {
 				card = append(card, dim.Render(cut("⋯ "+h.in, inner)))
 			}
@@ -443,6 +495,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				box[k] = fade(l)
 			}
 		}
+		marks.files = append(marks.files, fileSpan{f.path, len(out), len(out) + len(box) - 1})
 		out = append(out, box...)
 	}
 	if len(entries) == 0 {
@@ -455,7 +508,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		}
 		out = append(out, "", dim.Render(note+" (db, or o on GitHub)"))
 	}
-	return out, all, hunks
+	return out, all, marks
 }
 
 // threadAt: where in lines (a hunk's) t ends, its last line ("-1": not
@@ -657,7 +710,7 @@ func (m *model) codeBadge(r *board.Row) string {
 // failed: why, unless fetched once already: that shown)
 func (m *model) diffContent(r *board.Row, width int) []string {
 	d := m.diffs[diffKey(r)]
-	m.paneHunks = nil // (its own, once built: see diffBuilt)
+	m.paneHunks, m.paneFiles = nil, nil // (its own, once built: see diffBuilt)
 	switch {
 	case d == nil:
 		from := "GitHub"
@@ -669,7 +722,7 @@ func (m *model) diffContent(r *board.Row, width int) []string {
 		return underCard(wrap(d.err, width-4, red), width)
 	}
 	threads := m.diffThreads(r)
-	return m.diffBuilt(r, tabDiff, width, func() ([]string, []stop, []int) {
+	return m.diffBuilt(r, tabDiff, width, func() ([]string, []stop, diffMarks) {
 		return diffTabHunks(d, threads, width, m.now, m.lookSince, m.codeView(r))
 	})
 }

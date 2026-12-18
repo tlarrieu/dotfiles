@@ -356,7 +356,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	switch {
 	case len(head) > 0 && join && card && !agent: // (its top border the head's bottom)
 		content = content[1:]
-		m.paneHunks = shiftedHunks(m.paneHunks) // (their lines as drawn, see hunks.go)
+		m.paneHunks, m.paneFiles = shiftedLines(m.paneHunks), shiftedFiles(m.paneFiles) // (their lines as drawn, see hunks.go)
 	case len(head) == 0 && card && len(top) > 0:
 		// No head: a card's border gap enough, its own. Told by the
 		// content unscrolled: scrolled, all of it a line up (the border
@@ -410,7 +410,8 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	if follow != nil { // (under what's above told; a file's head pinned, see stickyHead)
 		m.scroll = talkScroll(*follow, len(content), room, 1+2*b2i(sticky), m.fromEnd())
 	}
-	jumped := sticky && m.hunkJump != 0 && m.landHunk(len(content), room) // (see hunks.go)
+	jumped := sticky && m.hunkJump != 0 && m.landHunk(len(content), room)           // (see hunks.go)
+	jumped = sticky && m.fileJump != "" && m.landFile(len(content), room) || jumped // (see viewed.go)
 	m.scroll = max(min(m.scroll, max(len(content)-room, 0)), -m.pastEnd)
 	if sticky { // (past what's left of a file under its pinned head, see snapSticky; not off the cursor)
 		if follow == nil && !jumped {
@@ -955,7 +956,7 @@ var keyGroups = []struct {
 		{"c", "reply"}, {"C", "edit mine"}, {"x", "resolve its thread, hide it, delete my draft"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"þ/ß", "full screen, a diff: next, previous hunk"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"},
-		{"h", "Code tab: hide, show noise"}, {"S", "Code tab: specs beside their code"}}, false},
+		{"h", "Code tab: hide, show noise"}, {"w", "Code tab: the file atop viewed, or no more"}, {"S", "Code tab: specs beside their code"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"}, {"A", "annotate (my note)"},
 		{"r", "review a pull request I'm asked to, comments"}, {"db", "diff against its base"},
@@ -2057,7 +2058,7 @@ func (m *model) tabLines(row string, tab, width int, build func() []string) []st
 func (m *model) tabBuilt(row string, tab, width int, build func() ([]string, []stop)) ([]string, []stop) {
 	k := tabKey{m.gen, tab, width, row, m.now.Unix() / 60, m.talkOpen()}
 	if m.tabCache.lines == nil || m.tabCache.key != k {
-		m.tabCache.key, m.tabCache.hunks = k, nil // (a diff's: see diffBuilt)
+		m.tabCache.key, m.tabCache.marks = k, diffMarks{} // (a diff's: see diffBuilt)
 		m.tabCache.lines, m.tabCache.stops = build()
 	}
 	return m.tabCache.lines, m.tabCache.stops

@@ -31,6 +31,7 @@ type stubs struct {
 	ran, called, reran, focused, copied []string
 	diffs                               []string // the diffs fetched (github_pr_diff: as a row's shown, whatever its tab), apart from called
 	noise                               []string // the repositories' noise asked for (github_noise, see noise.go), apart from called
+	viewed                              []string // pull requests' files viewed, asked for, marked (github_viewed, github_mark_viewed: see viewed.go), apart from called
 	replies                             map[string]string
 	shown                               map[string]bool // pages a browser window shows
 	exited                              chan struct{}   // the scripts' end, as act tells it: closed
@@ -75,6 +76,11 @@ func demoModel(t *testing.T) (*model, *stubs) {
 		switch fn {
 		case "github_pr_diff":
 			s.diffs = append(s.diffs, fn+" "+strings.Join(args, " "))
+		case "github_viewed", "github_mark_viewed":
+			s.viewed = append(s.viewed, fn+" "+strings.Join(args, " "))
+			if _, ok := s.replies[fn]; !ok && fn == "github_viewed" {
+				return `{"id": "PR_1", "files": {}}`, nil
+			}
 		case "github_noise":
 			s.noise = append(s.noise, fn+" "+strings.Join(args, " "))
 			if _, ok := s.replies[fn]; !ok {

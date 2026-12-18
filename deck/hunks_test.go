@@ -66,11 +66,11 @@ func TestHunkJumps(t *testing.T) {
 		t.Errorf("back: not atop")
 	}
 	// The arrow on it, alone; scrolled off, gone
-	if v := ansi.Strip(m.View()); strings.Count(v, "▶") != 1 || !strings.Contains(v, "▶  1 │ + f2 starts") {
+	if v := ansi.Strip(m.View()); strings.Count(v, gHunk) != 1 || !strings.Contains(v, gHunk+"  1 │ + f2 starts") {
 		t.Errorf("no arrow on it:\n%s", v)
 	}
 	press(m, "j")
-	if v := ansi.Strip(m.View()); strings.Contains(v, "▶") {
+	if v := ansi.Strip(m.View()); strings.Contains(v, gHunk) {
 		t.Errorf("an arrow still, scrolled:\n%s", v)
 	}
 	press(m, "k")
@@ -98,7 +98,7 @@ func TestHunkJumps(t *testing.T) {
 		t.Errorf("G, then back: not atop:\n%s", ansi.Strip(m.View()))
 	}
 	press(m, "g", "g")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "▶  1 │ + f1 starts") || m.scroll != 0 {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gHunk+"  1 │ + f1 starts") || m.scroll != 0 {
 		t.Errorf("gg: not on the first, scrolled %d:\n%s", m.scroll, v)
 	}
 	press(m, "þ")
@@ -136,7 +136,7 @@ func TestHunkJumpPinned(t *testing.T) {
 	for i, l := range lines {
 		if strings.Contains(l, "f1 at 100") {
 			if !strings.Contains(lines[i-3], "↑") || !strings.Contains(lines[i-2], "f1.rb") || !strings.Contains(lines[i-1], "├") ||
-				!strings.Contains(l, "▶") {
+				!strings.Contains(l, gHunk) {
 				t.Errorf("not atop under its head pinned:\n%s", strings.Join(lines, "\n"))
 			}
 			return

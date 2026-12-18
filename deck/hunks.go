@@ -67,15 +67,10 @@ func (m *model) landHunk(n, room int) bool {
 	return true
 }
 
-// shiftedHunks: hunks, a line up (the tab's first, its top border,
-// dropped as drawn: see paneBody)
-func shiftedHunks(hunks []int) []int {
-	out := make([]int, len(hunks))
-	for i, h := range hunks {
-		out[i] = h - 1
-	}
-	return out
-}
+// shiftedLines, shiftedFiles: a diff's hunks, files, a line up (the
+// tab's first, its top border, dropped as drawn: see paneBody)
+func shiftedLines(hunks []int) []int       { return diffMarks{hunks: hunks}.shifted(-1).hunks }
+func shiftedFiles(f []fileSpan) []fileSpan { return diffMarks{files: f}.shifted(-1).files }
 
 // hunkTab: the tab shown, its row's, as a hunk jump keeps it
 func (m *model) hunkTab() string {
@@ -103,21 +98,21 @@ func hunkArrow(lines []string, start, at int) []string {
 		return lines
 	}
 	lines = append([]string(nil), lines...)
-	lines[i] = accent.Render("▶") + ansi.Cut(lines[i], 1, w(lines[i]))
+	lines[i] = accent.Render(gHunk) + ansi.Cut(lines[i], 1, w(lines[i]))
 	return lines
 }
 
 // diffBuilt: a diff's tab (see tabBuilt), its hunks kept with its lines
-// (see paneHunks)
-func (m *model) diffBuilt(r *board.Row, tab, width int, build func() ([]string, []stop, []int)) []string {
+// (see paneHunks, paneFiles)
+func (m *model) diffBuilt(r *board.Row, tab, width int, build func() ([]string, []stop, diffMarks)) []string {
 	lines, stops := m.tabBuilt(r.Key, tab, width, func() ([]string, []stop) {
-		lines, stops, hunks := build()
-		m.tabCache.hunks = hunks
+		lines, stops, marks := build()
+		m.tabCache.marks = marks
 		return lines, stops
 	})
 	if tab == tabDiff {
 		m.paneStops = stops
 	}
-	m.paneHunks = m.tabCache.hunks
+	m.paneHunks, m.paneFiles = m.tabCache.marks.hunks, m.tabCache.marks.files
 	return lines
 }

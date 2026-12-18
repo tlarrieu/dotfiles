@@ -157,14 +157,19 @@ type model struct {
 	tabCache struct {
 		key   tabKey
 		lines []string
-		stops []stop // its comments', as built (see tabStops)
-		hunks []int  // a diff's hunks, their first lines (see diffTabHunks)
+		stops []stop    // its comments', as built (see tabStops)
+		marks diffMarks // a diff's hunks, files (see diffTabHunks)
 	}
 	// Hunk jumps (þ, ß, full screen: see hunks.go): the hunks of the diff
 	// drawn last (none: another tab); the jump asked, for the pane's next
 	// drawing (1 on, -1 back; 2, -2: to the last, the first, gg G); the last one, where it scrolled to, the
 	// hunk it went to (another scroll since: from where it's at)
 	paneHunks           []int
+	paneFiles           []fileSpan // its files' cards (see viewed.go)
+	fileJump            string     // the file the window goes to, as the pane's drawn next (see landFile)
+	fileScroll          int        // where it went last, the file, its tab (see fileAtop)
+	fileWas, fileOn     string
+	viewed              map[string]*prViewed // pull requests' files viewed, by key (see viewed.go)
 	hunkJump            int
 	hunkScroll, hunkWas int
 	hunkOn              string // the tab it was on (see hunkTab)
@@ -758,6 +763,7 @@ func (m *model) detailUp() {
 // as they go (see paneBody: it keeps the scroll within them, the Agent
 // tab's, a ticket's Discussion tab's up from its end, see fromEnd)
 func (m *model) detailEdge(end bool) {
+	m.fileOn = "" // (w from the window's top again, see fileAtop)
 	if end == m.fromEnd() {
 		m.scroll = 0
 	} else {
@@ -1112,6 +1118,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotDiff(msg)
 	case noiseMsg:
 		m.gotNoise(msg)
+	case viewedMsg:
+		return m, m.gotViewed(msg)
+	case viewSyncedMsg:
+		return m, m.gotViewSynced(msg)
 	case pendingChangedMsg:
 		return m, m.gotPendingChanged(msg)
 	case detailMsg: // (the next prefetch at once: not on the next second)
@@ -1564,6 +1574,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.toggleNoise(m.selected())
 	case "S": // (see specs.go)
 		m.toggleSpecs(m.selected())
+	case "w": // (see viewed.go)
+		return m.toggleViewed(m.selected())
 	default:
 		if r := m.selected(); r != nil {
 			return m.action(k, r)
