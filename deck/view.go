@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -268,6 +269,12 @@ func tabPill(name string, on bool) string {
 		style = band.Bold(true)
 	}
 	text := style.Render(name)
+	// A mark before it (a glyph: "✎ Discussion 0 (2)"), apart
+	mark := ""
+	if r, _ := utf8.DecodeRuneInString(name); r >= 0xe000 && r <= 0xf8ff || r >= 0xf0000 {
+		mark, name, _ = strings.Cut(name, " ")
+		mark += " "
+	}
 	// Its count apart ("Checks │ 1"): a box's bar, the cell's height
 	// whole, in the background's color, a hole through the pill
 	if tab, count, ok := strings.Cut(name, " "); ok {
@@ -275,7 +282,9 @@ func tabPill(name string, on bool) string {
 		if fadeBg != "" && (on || tinted) {
 			bar = style.Faint(false).Foreground(lipgloss.Color(fadeBg)).Render("│") // (not faint: the hole whole)
 		}
-		text = style.Render(tab+" ") + bar + style.Render(" "+count)
+		text = style.Render(mark+tab+" ") + bar + style.Render(" "+count)
+	} else {
+		text = style.Render(mark + name)
 	}
 	switch {
 	case on:
@@ -1889,8 +1898,8 @@ func (m *model) viewDetail(width int) string {
 				count = fmt.Sprintf(" %d", checksCount(d.Checks))
 			case tabDiscussion:
 				count = fmt.Sprintf(" %d", unresolved(d.Threads))
-				if n := drafts(d.Threads); n > 0 {
-					count += fmt.Sprintf(" %s %d", gDraftComment, n)
+				if n := drafts(d.Threads); n > 0 { // (my drafts: the tab marked, their count after)
+					name, count = gDraftComment+" "+name, count+fmt.Sprintf(" (%d)", n)
 				}
 			}
 		}

@@ -276,6 +276,13 @@ func TestDiscussion(t *testing.T) {
 	if unresolved(d.Threads) != unresolved(m.details["pr:acme/api#4127"].Threads) || drafts(d.Threads) != 3 {
 		t.Errorf("drafts counted unresolved (%d), or not as such (%d)", unresolved(d.Threads), drafts(d.Threads))
 	}
+	// Its tab marked (the pencil first), their count after the unresolved,
+	// in parens
+	m.details["pr:acme/api#4127"] = &d
+	pick(t, m, "#4127")
+	if want := fmt.Sprintf("%s Discussion │ %d (3)", gDraftComment, unresolved(d.Threads)); !strings.Contains(ansi.Strip(m.View()), want) {
+		t.Errorf("no %q in its tabs:\n%s", want, ansi.Strip(m.View()))
+	}
 	// Every comment in full, however long; the code a thread is on under
 	// where it is, a bar along what's said
 	var long []string
