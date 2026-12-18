@@ -255,13 +255,31 @@ func (m *model) tabBar(pills []string, tabs []int, on, width int) []string {
 	return pills
 }
 
-// tabPill: a tab's name, the active one on a pill (as a section's header),
-// the others a cell in on each side, so that none moves
+// tabPill: a tab's name (its count after a bar), the active one on a pill
+// (as a section's header), the others on a dim one (no theme: a cell in on
+// each side), so that none moves
 func tabPill(name string, on bool) string {
+	style, tinted := pill, pill.GetBackground() != (lipgloss.NoColor{})
 	if on {
-		return banded(band.Bold(true).Render(name))
+		style = band.Bold(true)
 	}
-	return " " + dim.Render(name) + " "
+	text := style.Render(name)
+	// Its count apart ("Checks │ 1"): a box's bar, the cell's height
+	// whole, in the background's color, a hole through the pill
+	if tab, count, ok := strings.Cut(name, " "); ok {
+		bar := style.Render("│")
+		if fadeBg != "" && (on || tinted) {
+			bar = style.Faint(false).Foreground(lipgloss.Color(fadeBg)).Render("│") // (not faint: the hole whole)
+		}
+		text = style.Render(tab+" ") + bar + style.Render(" "+count)
+	}
+	switch {
+	case on:
+		return banded(text)
+	case !tinted: // (no theme: no tint)
+		return " " + dim.Render(ansi.Strip(text)) + " "
+	}
+	return pillCap.Render(gCapLeft) + text + pillCap.Render(gCapRight)
 }
 
 // agentContent: the Agent tab's lines: its agent's transcript, else why

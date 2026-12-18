@@ -37,7 +37,7 @@ func TestTicketTab(t *testing.T) {
 	}
 	for _, want := range []string{"Ticket", "triage", "Invoicing", "due ", "in the current cycle",
 		"blocked by INV-30", "Credit notes can't take a total below zero", "Money::RoundingError", "clamp the total",
-		"Discussion 2"} {
+		"Discussion │ 2"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
 		}
@@ -114,7 +114,7 @@ func TestFetchTicket(t *testing.T) {
 		t.Fatalf("called: %q", s.called)
 	}
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"Fresh words", "blocks INV-50", "Discussion 1"} {
+	for _, want := range []string{"Fresh words", "blocks INV-50", "Discussion │ 1"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
 		}

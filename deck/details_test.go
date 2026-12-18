@@ -155,7 +155,7 @@ func TestFetchDetails(t *testing.T) {
 		t.Fatalf("called %q", s.called)
 	}
 	v := m.View()
-	for _, want := range []string{"Checks 1", "Discussion 1", "rspec", "(not counted)", "1 skipped"} {
+	for _, want := range []string{"Checks │ 1", "Discussion │ 1", "rspec", "(not counted)", "1 skipped"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("no %q in the Checks tab", want)
 		}
@@ -356,7 +356,7 @@ func TestQueueChecks(t *testing.T) {
 		t.Fatalf("checks: %+v", d)
 	}
 	v := m.View()
-	order := []string{"Checks 1", "In the merge queue", "lockfile", "queue-lint", "On the pull request", "lint", "rspec"}
+	order := []string{"Checks │ 1", "In the merge queue", "lockfile", "queue-lint", "On the pull request", "lint", "rspec"}
 	at := 0
 	for _, want := range order {
 		i := strings.Index(v[at:], want)

@@ -37,8 +37,12 @@ func TestDetailNoRule(t *testing.T) {
 				t.Fatalf("full %v: line %d wider than the window: %q", full, i+2, line)
 			}
 		}
-		tabs := string([]rune(lines[2])[left:])  // (the top line, a blank one, the tabs)
-		if !strings.HasPrefix(tabs, "  Agent") { // (a cell of padding, the pill's: its cap's room)
+		tabs := string([]rune(lines[2])[left:]) // (the top line, a blank one, the tabs)
+		lead := "  Agent"                       // (a cell of padding, the pill's: its cap's room; a theme's: its dim pill's cap)
+		if pill.GetBackground() != (lipgloss.NoColor{}) {
+			lead = " " + gCapLeft + "Agent"
+		}
+		if !strings.HasPrefix(tabs, lead) {
 			t.Fatalf("full %v: the tabs not a cell in: %q", full, tabs)
 		}
 		m.setTab(tabChecks)

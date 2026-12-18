@@ -34,7 +34,7 @@ func TestPendingTab(t *testing.T) {
 		t.Fatalf("tabs %v", got)
 	}
 	showTab(m, tabPending)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Pending 4") || !strings.Contains(v, "app/models/invoice.rb") {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "Pending │ 4") || !strings.Contains(v, "app/models/invoice.rb") {
 		t.Fatalf("its Pending tab:\n%s", v)
 	}
 	s.replies["work_pending"] = "# base unpushed\n" + sampleDiff
