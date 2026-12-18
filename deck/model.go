@@ -158,7 +158,16 @@ type model struct {
 		key   tabKey
 		lines []string
 		stops []stop // its comments', as built (see tabStops)
+		hunks []int  // a diff's hunks, their first lines (see diffTabHunks)
 	}
+	// Hunk jumps (þ, ß, full screen: see hunks.go): the hunks of the diff
+	// drawn last (none: another tab); the jump asked, for the pane's next
+	// drawing (1 on, -1 back; 2, -2: to the last, the first, gg G); the last one, where it scrolled to, the
+	// hunk it went to (another scroll since: from where it's at)
+	paneHunks           []int
+	hunkJump            int
+	hunkScroll, hunkWas int
+	hunkOn              string // the tab it was on (see hunkTab)
 	// Comment mode (enter, see talk.go): its cursor (nil: off); the stops
 	// of the tab drawn last, the lines of it shown (from, to)
 	talk             *talkCursor
@@ -1399,6 +1408,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				m.talkTo(0)
 			} else if m.full() {
 				m.detailEdge(false)
+				m.jumpHunk(-2) // (its first hunk marked, see hunks.go)
 			} else {
 				m.move(0)
 			}
@@ -1423,6 +1433,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		case "G":
 			m.detailEdge(true)
+			m.jumpHunk(2) // (its last hunk marked, see hunks.go)
 			return nil
 		case "ctrl+d", "ctrl+u":
 			for range half {
@@ -1433,7 +1444,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				}
 			}
 			return nil
-		case "þ", "ß", "Þ", "ẞ":
+		case "þ", "ß": // (see hunks.go)
+			m.jumpHunk(map[string]int{"þ": 1, "ß": -1}[k])
+			return nil
+		case "Þ", "ẞ":
 			return nil
 		}
 	}

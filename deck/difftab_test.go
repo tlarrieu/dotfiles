@@ -100,7 +100,7 @@ func TestDiffTabPR(t *testing.T) {
 	showTab(m, tabDiff)
 	view := ansi.Strip(m.View())
 	for _, want := range []string{"Code │ 4", "app/models/invoice.rb", "│ +2 −1 │", "⋯ class Invoice", "[amount, 0].max",
-		"old_name.rb → new_name.rb", "spec/invoice_spec.rb", "│ +2 −0 · new │", "logo.png", "│ +0 −0 · binary │"} {
+		"old_name.rb → new_name.rb", "spec/invoice_spec.rb", "│ new · +2 −0 │", "logo.png", "│ binary · +0 −0 │"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
 		}
@@ -210,8 +210,8 @@ func TestDiffTabCards(t *testing.T) {
 // The review threads in the cards: each under the last line it's on (the
 // new code's by its numbers; LEFT, the old's), those lines marked, a bar
 // along it; a resolved one a line alone; an outdated one, or one on lines
-// not shown, last in its file's card with its code; another file's, not
-// there
+// not shown, not there (the Discussion tab's alone); another file's
+// neither
 func TestDiffTabThreads(t *testing.T) {
 	now := time.Now()
 	threads := []thread{
@@ -264,8 +264,8 @@ func TestDiffTabThreads(t *testing.T) {
 	if r := find("resolved · carol · 3 comments"); r != find("13 │")+2 || !strings.Contains(rows[r-1], "▎ ╭─") || !strings.Contains(rows[r+1], "▎ ╰─") {
 		t.Errorf("carol's resolved one not a card of a line under 13:\n%s", tab)
 	}
-	if not, old := find("Not on these lines"), find("Old remark"); not < find("13 │") || old < not || !strings.Contains(tab, "invoice.rb:40") {
-		t.Errorf("the outdated one not last, with its code:\n%s", tab)
+	if strings.Contains(tab, "Not on these lines") || strings.Contains(tab, "Old remark") {
+		t.Errorf("the outdated one shown:\n%s", tab)
 	}
 	if strings.Contains(tab, "Not in this diff") {
 		t.Error("another file's thread shown")
@@ -475,7 +475,7 @@ func TestStickySnapsInPane(t *testing.T) {
 		}
 		m.scroll++
 	}
-	want := []string{"app/models/invoice.rb │ +2 −1", "old_name.rb → new_name.rb │ +0 −0", "spec/invoice_spec.rb │ +2 −0 · new"}
+	want := []string{"app/models/invoice.rb │ +2 −1", "old_name.rb → new_name.rb │ +0 −0", "spec/invoice_spec.rb │ new · +2 −0"}
 	if len(seen) < len(want) || strings.Join(seen[:len(want)], "|") != strings.Join(want, "|") {
 		t.Errorf("files at the top, in turn: %q", seen)
 	}

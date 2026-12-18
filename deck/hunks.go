@@ -1,0 +1,123 @@
+package main
+
+import (
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"deck/board"
+)
+
+// Hunk jumps: full screen (beside the list, þ, ß move from row to row
+// needing me), on a diff's tab (Code, Pending), þ the next hunk, ß the
+// previous one, atop the window, under its file's head (gg, G: the
+// first, the last, the window at its top, its end): the first one past
+// the window's top, the last one before it (from the last one jumped to, nothing scrolled
+// since: the window at the end, centering none), an arrow on it (the
+// card's border, its first line) till scrolled off. Their lines as the tab
+// was built (see diffTabHunks), the jump made as the pane is drawn next
+// (see paneBody), the file's head pinned over it still
+
+// jumpHunk: a hunk jump asked (dir: 1 on, -1 back; 2, -2: the last,
+// the first), on a diff's tab
+func (m *model) jumpHunk(dir int) {
+	if t := m.shownTab(); t == tabDiff || t == tabPending {
+		m.hunkJump = dir
+	}
+}
+
+// hunkTop: the rows atop the window over a hunk jumped to: its file's
+// head (its border, its name, its rule; pinned there, see stickyHead)
+const hunkTop = 3
+
+// landHunk: the jump asked made, in content n lines long shown room
+// high: scrolled to its hunk, atop under its file's head (as far as it
+// goes); none that way: left as it was
+func (m *model) landHunk(n, room int) bool {
+	dir := m.hunkJump
+	m.hunkJump = 0
+	if h := m.paneHunks; len(h) > 0 && (dir == 2 || dir == -2) { // (the window at its edge already, see detailEdge)
+		to, scroll := h[0], 0
+		if dir == 2 {
+			to, scroll = h[len(h)-1], max(n-room, 0)
+		}
+		m.scroll = scroll
+		m.hunkScroll, m.hunkWas, m.hunkOn = m.scroll, to, m.hunkTab()
+		return true
+	}
+	from := m.scroll + hunkTop
+	if at := m.hunkAt(); at >= 0 {
+		from = at
+	}
+	to := -1
+	for _, h := range m.paneHunks {
+		if dir > 0 && h > from {
+			to = h
+			break
+		}
+		if dir < 0 && h < from {
+			to = h
+		}
+	}
+	if to < 0 {
+		return false
+	}
+	m.scroll = max(min(to-hunkTop, n-room), 0)
+	m.hunkScroll, m.hunkWas, m.hunkOn = m.scroll, to, m.hunkTab()
+	return true
+}
+
+// shiftedHunks: hunks, a line up (the tab's first, its top border,
+// dropped as drawn: see paneBody)
+func shiftedHunks(hunks []int) []int {
+	out := make([]int, len(hunks))
+	for i, h := range hunks {
+		out[i] = h - 1
+	}
+	return out
+}
+
+// hunkTab: the tab shown, its row's, as a hunk jump keeps it
+func (m *model) hunkTab() string {
+	if r := m.selected(); r != nil {
+		return r.Key + "\x00" + itoa(m.shownTab())
+	}
+	return ""
+}
+
+// hunkAt: the hunk jumped to last, its first line (-1: none, scrolled
+// since, another tab)
+func (m *model) hunkAt() int {
+	if m.hunkOn == "" || m.hunkOn != m.hunkTab() || m.scroll != m.hunkScroll {
+		return -1
+	}
+	return m.hunkWas
+}
+
+// hunkArrow: lines (content[start:], as shown), the line at, a card's, an
+// arrow over its left border (see hunkAt; not shown, under a file's head
+// pinned: as they are). A copy (lines: the tab's as built, maybe)
+func hunkArrow(lines []string, start, at int) []string {
+	i := at - start
+	if at < 0 || i < 0 || i >= len(lines) || start > 0 && i < 3 || !strings.HasPrefix(ansi.Strip(lines[i]), "│") {
+		return lines
+	}
+	lines = append([]string(nil), lines...)
+	lines[i] = accent.Render("▶") + ansi.Cut(lines[i], 1, w(lines[i]))
+	return lines
+}
+
+// diffBuilt: a diff's tab (see tabBuilt), its hunks kept with its lines
+// (see paneHunks)
+func (m *model) diffBuilt(r *board.Row, tab, width int, build func() ([]string, []stop, []int)) []string {
+	lines, stops := m.tabBuilt(r.Key, tab, width, func() ([]string, []stop) {
+		lines, stops, hunks := build()
+		m.tabCache.hunks = hunks
+		return lines, stops
+	})
+	if tab == tabDiff {
+		m.paneStops = stops
+	}
+	m.paneHunks = m.tabCache.hunks
+	return lines
+}

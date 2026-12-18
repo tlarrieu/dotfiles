@@ -101,13 +101,16 @@ func (m *model) fetchPending() tea.Cmd {
 // pendingContent: the Pending tab's lines, r's
 func (m *model) pendingContent(r *board.Row, width int) []string {
 	d := m.pendingOf(r)
+	m.paneHunks = nil // (its own, once built: see diffBuilt)
 	switch {
 	case d == nil:
 		return underCard([]string{m.spin.View() + " " + blue.Render("reading "+filepath.Base(m.pendingDir(r)))}, width)
 	case d.err != "" && len(d.files) == 0:
 		return underCard(wrap(d.err, width-4, red), width)
 	}
-	return m.tabLines(r.Key, tabPending, width, func() []string { return diffTab(d, nil, width, m.now, m.lookSince) })
+	return m.diffBuilt(r, tabPending, width, func() ([]string, []stop, []int) {
+		return diffTabHunks(d, nil, width, m.now, m.lookSince, codeView{})
+	})
 }
 
 // pendingCount: the Pending tab's pill's count, its files (" 3")

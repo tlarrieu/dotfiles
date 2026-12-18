@@ -90,16 +90,23 @@ func TestDiscussionStopsReviewHead(t *testing.T) {
 	}
 }
 
-// The Code tab: a stop on each comment of the threads on its lines
+// The Code tab: a stop on each comment of the threads on its lines (those
+// elsewhere: not shown)
 func TestDiffStops(t *testing.T) {
 	m, _ := demoModel(t)
 	d := m.details["pr:acme/api#4127"]
 	diff := parseDiff(sampleDiff)
-	files := map[string]bool{}
-	for _, f := range diff.files {
-		files[f.path] = true
+	shown := func(th thread) bool { // (on its lines: else the Discussion tab's alone)
+		for _, f := range diff.files {
+			for _, h := range f.hunks {
+				if f.path == th.Path && threadAt(th, h.lines) >= 0 {
+					return true
+				}
+			}
+		}
+		return false
 	}
-	threads := append(slices.Clone(d.Threads), thread{ID: "T9", Comment: "K9", Path: diff.files[0].path, Line: 1, Author: "nora",
+	threads := append(slices.Clone(d.Threads), thread{ID: "T9", Comment: "K9", Path: diff.files[0].path, Line: 12, Side: "RIGHT", Author: "nora",
 		Body: "Here, why?", At: m.now, Comments: []comment{{ID: "K10", Author: "omar", Body: "Because", At: m.now}}})
 	lines, stops := diffTabStops(diff, threads, 100, m.now, time.Time{}, codeView{})
 	keys := map[string]stop{}
@@ -110,7 +117,7 @@ func TestDiffStops(t *testing.T) {
 		keys[s.key] = s
 	}
 	for _, th := range threads {
-		if files[th.Path] && keys[cmpOr(th.Comment, th.ID)].to == 0 {
+		if shown(th) && keys[cmpOr(th.Comment, th.ID)].to == 0 {
 			t.Errorf("no stop on %s's thread", th.Path)
 		}
 	}

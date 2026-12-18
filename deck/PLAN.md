@@ -37,10 +37,10 @@ Caps (diffMaxFiles, diffMaxLines): unchanged, counting every file.
 
 # Code tab: reading
 
-## Hunks
+## Hunks (done 2026-12-18: hunks.go)
 
 - Full screen only (the rows keep þ/ß, next/previous needing me, else):
-  þ/ß the next, previous hunk, centered. Hunks only: no stop on files,
+  þ/ß the next, previous hunk, atop (under its file's head), an arrow on it; gg, G: the first, the last. Hunks only: no stop on files,
   nor threads.
 
 ## Split view

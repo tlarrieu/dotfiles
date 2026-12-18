@@ -121,11 +121,17 @@ func TestNoiseCodeTab(t *testing.T) {
 		t.Errorf("the noise not last:\n%s", view)
 	}
 	d := m.diffs[diffKey(m.selected())]
-	// A thread on one: in its place
+	// A thread on one: in its place; an outdated one (not shown): noise
+	// still
 	lines, _ := diffTabStops(d, []thread{{ID: "T1", Path: "app/models/invoice.rb", Line: 11}}, 80, m.now, m.lookSince, m.codeView(m.selected()))
 	tab := ansi.Strip(strings.Join(lines, "\n"))
 	if strings.Index(tab, "app/models/invoice.rb") > strings.Index(tab, "spec/invoice_spec.rb") {
 		t.Errorf("a thread on it, last still:\n%s", tab)
+	}
+	lines, _ = diffTabStops(d, []thread{{ID: "T1", Path: "app/models/invoice.rb", Line: 11, Outdated: true}}, 80, m.now, m.lookSince, m.codeView(m.selected()))
+	tab = ansi.Strip(strings.Join(lines, "\n"))
+	if strings.Index(tab, "app/models/invoice.rb") < strings.Index(tab, "spec/invoice_spec.rb") {
+		t.Errorf("an outdated thread on it, in its place:\n%s", tab)
 	}
 	// h: hidden, then shown
 	press(m, "h")
