@@ -71,7 +71,7 @@ end)
 client.connect_signal('client::custom', function(client, action)
   if action == spawner.actions.MOVE then
     client:move_to_screen(mouse.screen)
-    if client.floating then
+    if client.floating and not client.fullscreen and not client.maximized then
       helpers.resize_and_center(client)
     end
     if #client:tags() == 0 or client.screen ~= mouse.screen then
