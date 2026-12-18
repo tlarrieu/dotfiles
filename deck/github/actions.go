@@ -196,7 +196,7 @@ func (c *Client) Resolve(ctx context.Context, id string, resolved bool) error {
 
 // Hidings: the reasons a comment is hidden for (minimizeComment's
 // classifier), in the picker's order
-var Hidings = []string{"OUTDATED", "RESOLVED", "DUPLICATE", "OFF_TOPIC", "SPAM", "ABUSE"}
+var Hidings = []string{"OUTDATED", "RESOLVED", "DUPLICATE", "OFF_TOPIC", "SPAM", "ABUSE", "LOW_QUALITY"}
 
 // Hide: the comment id hidden, for reason (one of Hidings; "": shown again)
 func (c *Client) Hide(ctx context.Context, id, reason string) error {

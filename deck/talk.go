@@ -355,6 +355,7 @@ func (m *model) talkKey(k string) (tea.Cmd, bool) {
 var hideReasons = []struct{ label, value, told string }{
 	{"Outdated", "OUTDATED", "outdated"}, {"Resolved", "RESOLVED", "resolved"}, {"Duplicate", "DUPLICATE", "duplicate"},
 	{"Off topic", "OFF_TOPIC", "off-topic"}, {"Spam", "SPAM", "spam"}, {"Abuse", "ABUSE", "abuse"},
+	{"Low quality", "LOW_QUALITY", "low-quality"},
 }
 
 // talkX: x on s: its review thread resolved, or unresolved; else it

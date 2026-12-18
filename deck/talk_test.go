@@ -441,7 +441,7 @@ func TestTalkHide(t *testing.T) {
 	showTab(m, tabDiscussion)
 	talkOnKey(t, m, "c1")
 	press(m, "x")
-	if m.picker == nil || len(m.picker.items) != 6 {
+	if m.picker == nil || len(m.picker.items) != len(hideReasons) {
 		t.Fatalf("x on a comment: no reasons picked")
 	}
 	press(m, "1")
