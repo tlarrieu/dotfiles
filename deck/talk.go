@@ -238,7 +238,13 @@ func (m *model) talkTo(i int) {
 func (m *model) enterTalk() tea.Cmd {
 	r := m.selected()
 	tab := m.shownTab()
-	if r == nil || !m.detailShown() || tab != tabDiscussion && tab != tabDiff {
+	if r == nil || !m.detailShown() {
+		return nil
+	}
+	if tab == tabDescription && prRow(r) || tab == tabChecks && r.Ticket != nil { // (its title, its description: see describe.go)
+		return m.editDescription(r)
+	}
+	if tab != tabDiscussion && tab != tabDiff {
 		return nil
 	}
 	if len(m.paneStops) == 0 {

@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -118,6 +119,12 @@ func drain(m *model, cmd tea.Cmd) {
 			drain(m, c)
 		}
 	default:
+		if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice && v.Type().Elem() == reflect.TypeOf(tea.Cmd(nil)) { // (tea.Sequence's)
+			for i := range v.Len() {
+				drain(m, v.Index(i).Interface().(tea.Cmd))
+			}
+			return
+		}
 		_, next := m.Update(msg)
 		drain(m, next)
 	}

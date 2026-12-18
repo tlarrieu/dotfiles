@@ -1173,6 +1173,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.reviewNow(msg)
 	case reviewedMsg:
 		return m, m.reviewed(msg)
+	case described:
+		return m, m.gotDescribed(msg)
 	case spawnEndedMsg:
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
 			delete(m.spawns, msg.key) // none coming: why, told (see eggFor)

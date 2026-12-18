@@ -531,7 +531,7 @@ func TestTalkReact(t *testing.T) {
 // each of them (see native)
 func TestTalkHelpersNative(t *testing.T) {
 	for _, fn := range []string{"github_comment", "github_edit_comment", "github_resolve", "github_hide", "github_react",
-		"linear_comment", "linear_edit_comment"} {
+		"linear_comment", "linear_edit_comment", "github_edit_pr", "linear_save"} {
 		if native[fn] == nil {
 			t.Errorf("%s: not one of deck's helpers", fn)
 		}

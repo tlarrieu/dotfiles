@@ -877,7 +877,7 @@ var keyGroups = []struct {
 	{"Views", [][2]string{{"space", "toggle the agents view"}, {"$", "toggle the projects view"},
 		{"u", "toggle the focus view"},
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
-	{"Comments", [][2]string{{"enter", "comment mode (Discussion, Code)"}, {"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
+	{"Comments", [][2]string{{"enter", "comment mode (Discussion, Code); edit (Description, Ticket)"}, {"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
 		{"c", "reply"}, {"C", "edit mine"}, {"x", "resolve its thread, hide it"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"}}, false},

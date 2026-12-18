@@ -142,6 +142,21 @@ func (c *Client) Ready(ctx context.Context, repo string, number int, undo bool) 
 	return nil
 }
 
+// EditPR: repo#number's title and description (body: markdown) written
+// anew: github_edit_pr
+func (c *Client) EditPR(ctx context.Context, repo string, number int, title, body string) error {
+	if strings.TrimSpace(title) == "" {
+		return fmt.Errorf("No title: %s#%d left as it was", repo, number)
+	}
+	id, _, _, err := c.pr(ctx, repo, number)
+	if err != nil {
+		return err
+	}
+	return c.Query(ctx, `mutation($id: ID!, $title: String!, $body: String!) {
+      updatePullRequest(input: {pullRequestId: $id, title: $title, body: $body}) { clientMutationId } }`,
+		map[string]any{"id": id, "title": title, "body": body}, &struct{}{})
+}
+
 // Comment: a comment on repo#number (body: markdown), as a reply in its
 // review thread thread (its node id) when given, else on its
 // conversation; printing the reply's id, the comment's page:

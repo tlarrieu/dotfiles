@@ -44,7 +44,7 @@ func recorder(t *testing.T, answers map[string]string) (*Client, *[]sent) {
 			"addPullRequestReviewThreadReply", "addPullRequestReviewThread(", "addComment", "updateIssueComment", "updatePullRequestReviewComment", "updatePullRequestReview",
 			"submitPullRequestReview", "addPullRequestReview", "deletePullRequestReviewComment", "deletePullRequestReview",
 			"PullRequestReviewComment { state }", "node(id", "reviews(states: PENDING", "id isDraft state",
-			"unresolveReviewThread", "resolveReviewThread", "unminimizeComment", "minimizeComment", "addReaction", "removeReaction"} {
+			"unresolveReviewThread", "resolveReviewThread", "unminimizeComment", "minimizeComment", "addReaction", "removeReaction", "updatePullRequest("} {
 			if strings.Contains(q.Query, name) {
 				op = name
 				break
@@ -271,5 +271,20 @@ func TestReact(t *testing.T) {
 	}
 	if err := c.React(context.Background(), "C1", "SHRUG", true); err == nil || len(*calls) != 2 {
 		t.Errorf("not GitHub's: %v", err)
+	}
+}
+
+func TestEditPR(t *testing.T) {
+	c, calls := recorder(t, map[string]string{"id isDraft state": openPR, "updatePullRequest(": `{}`})
+	if err := c.EditPR(context.Background(), "o/r", 7, "Round half to even", "## Why\n\nBanks do"); err != nil {
+		t.Fatal(err)
+	}
+	want := []sent{{"id isDraft state", map[string]any{"owner": "o", "name": "r", "number": float64(7)}},
+		{"updatePullRequest(", map[string]any{"id": "PR1", "title": "Round half to even", "body": "## Why\n\nBanks do"}}}
+	if !reflect.DeepEqual(*calls, want) {
+		t.Errorf("%v", *calls)
+	}
+	if err := c.EditPR(context.Background(), "o/r", 7, "  ", "x"); err == nil || len(*calls) != 2 {
+		t.Errorf("no title: %v", err)
 	}
 }
