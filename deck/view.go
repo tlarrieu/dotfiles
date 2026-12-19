@@ -977,7 +977,7 @@ var keyGroups = []struct {
 	{"Comments", [][2]string{{"c", "Discussion: comment mode (cc: edit my latest)"}, {"C", "Discussion: a new comment"},
 		{"c", "Overview: edit the description"}, {"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
 		{"c", "reply, edit mine"}, {"C", "a new comment"}, {"x", "resolve its thread, hide it, delete my draft"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"},
-		{"c", "full screen, Code: lines (v range, c write/edit, x drop)"}}, false},
+		{"c", "full screen, Code: lines (v range, c write; on a comment: c answer, x resolve)"}}, false},
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"þ/ß", "full screen, a diff: next, previous hunk"},
 		{"ctrl+k", "full screen, Code tab: the spec, its code"},
 		{"ctrl+t", "pick a file of the diff (off it: Code's)"}, {"ctrl+(shift+)tab", "next, previous tab"}, {"ctrl+n/p", "next, previous row (full screen, a diff: file)"},

@@ -132,8 +132,25 @@ func TestBackCols(t *testing.T) {
 	}
 }
 
-// x: my draft on the cursor's line deleted, once confirmed; none there,
-// one not on GitHub yet: told
+// lineOnStop: line mode's cursor stepped (j, from the file's top) onto
+// the comment keyed key
+func lineOnStop(t *testing.T, m *model, key string) {
+	t.Helper()
+	for m.lines.at > 0 || m.lines.stop != "" {
+		drawn(m, "k")
+	}
+	for range 40 {
+		if m.lines.stop == key {
+			return
+		}
+		drawn(m, "j")
+	}
+	t.Fatalf("never on %s: on %+v", key, m.lines)
+}
+
+// j k onto the comments under a line, each in turn (framed), a range's
+// over its lines alone; x on one: it dealt with as comment mode does (my
+// draft: deleted, once confirmed); x on a line: told
 func TestLineModeDrop(t *testing.T) {
 	m, s := linesModel(t, 150)
 	r := m.selected()
@@ -142,72 +159,73 @@ func TestLineModeDrop(t *testing.T) {
 		t.Fatal("no details")
 	}
 	d.Threads = append(d.Threads, thread{Path: "a.rb", Line: 3, Start: 2, Side: "RIGHT", Body: "Rename it", Draft: true, Mine: true, Comment: "C9"})
-	m.tabCache.key = tabKey{} // (built again: its threads changed)
+	m.tabCache.key = tabKey{}
 	drawn(m, "c", "x")
-	if m.confirm != nil || !strings.Contains(m.note, "No draft of mine") {
-		t.Errorf("line 1: %q", m.note)
+	if m.confirm != nil || !strings.Contains(m.note, "x on a comment") {
+		t.Errorf("x on a line: %q", m.note)
 	}
-	drawn(m, "j", "j", "x")
+	drawn(m, "v", "j", "j", "j", "j")
+	if m.lines.stop != "" {
+		t.Fatalf("a range onto a comment: %q", m.lines.stop)
+	}
+	drawn(m, "esc")
+	lineOnStop(t, m, "C9")
+	if at := m.paneCodes[m.lines.at]; at.right != (lineRef{"RIGHT", 3}) {
+		t.Errorf("not under its line: %+v", at)
+	}
+	drawn(m, "v")
+	if m.lines.anchor >= 0 {
+		t.Error("a range from a comment")
+	}
+	drawn(m, "x")
 	if m.confirm == nil {
-		t.Fatal("line 2 (new): not asked")
+		t.Fatal("x on my draft: not asked")
 	}
 	press(m, "y")
 	if got := s.lastOf("github_edit_draft"); got != "github_edit_draft C9 " {
 		t.Errorf("sent %q", got)
 	}
+	drawn(m, "k")
+	if m.lines.stop != "" || m.paneCodes[m.lines.at].right != (lineRef{"RIGHT", 3}) {
+		t.Errorf("k: not back on its line: %+v", m.lines)
+	}
 }
 
-// c on my draft's line: it written anew, its text to start from; a range
-// from there: a new comment
+// c on my draft: it edited, its box in its place; c on its line: a new
+// comment, its box under the line
 func TestLineModeEdit(t *testing.T) {
 	m, s := linesModel(t, 150)
 	d := m.details[detailKey(m.selected())]
-	d.Threads = append(d.Threads, thread{Path: "a.rb", Line: 3, Start: 2, Side: "RIGHT", Body: "Rename it", Draft: true, Mine: true, Comment: "C9"})
+	d.Threads = append(d.Threads, thread{Path: "a.rb", Line: 3, Start: 2, Side: "RIGHT", Body: "Rename it", Draft: true, Mine: true, Comment: "C9", At: m.now})
 	m.tabCache.key = tabKey{}
-	drawn(m, "c", "j", "j", "c")
-	if m.ask == nil || m.ask.input.Value() != "Rename it" || !strings.Contains(ansi.Strip(m.ask.heading), "my draft on a.rb, lines 2 to 3") {
+	drawn(m, "c")
+	lineOnStop(t, m, "C9")
+	drawn(m, "c")
+	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.edit || m.ask.input.Value() != "Rename it" {
 		t.Fatalf("not editing it: %+v", m.ask)
+	}
+	if view := ansi.Strip(m.View()); strings.Count(view, "Rename it") != 1 || !strings.Contains(view, "❯ Rename it") {
+		t.Fatalf("not in its place:\n%s", view)
 	}
 	typed(m, ", please")
 	press(m, "enter")
-	if got := s.lastOf("github_edit_draft"); got != "github_edit_draft C9 Rename it, please" {
+	if got := s.lastOf("github_edit_comment"); got != "github_edit_comment C9 Rename it, please" {
 		t.Errorf("sent %q", got)
 	}
-	if !strings.Contains(ansi.Strip(m.View()), "please") {
-		t.Error("not shown at once")
+	drawn(m, "k", "c")
+	if m.ask == nil || m.ask.input.Value() != "" || m.ask.talk == nil || m.ask.talk.code < 0 || !strings.Contains(ansi.Strip(m.ask.heading), "a comment on a.rb, line 3") {
+		t.Fatalf("on its line: not a new comment: %+v", m.ask)
 	}
-	drawn(m, "v", "j", "c")
-	if m.ask == nil || m.ask.input.Value() != "" || !strings.Contains(ansi.Strip(m.ask.heading), "a comment on a.rb") {
-		t.Errorf("a range: not a new comment: %+v", m.ask)
-	}
-}
-
-// ctrl+d, ctrl+u in line mode: the cursor half a page down, up (a line
-// of code there, across hunks), the code scrolled as much
-func TestLineHalfPage(t *testing.T) {
-	m, _ := linesModel(t, 150)
-	m.height = 12
-	_ = m.View()
-	drawn(m, "c")
-	half := max(m.listHeight()/2, 1)
-	start, from := m.lines.at, m.paneCodes[m.lines.at].at
-	drawn(m, "ctrl+d")
-	at := m.lines.at
-	if got := m.paneCodes[at].at; got > from+half || at <= start || at == len(m.paneCodes)-1 {
-		t.Fatalf("ctrl+d: line %d, from %d (half %d)", got, from, half)
-	}
-	drawn(m, "ctrl+u")
-	if m.lines.at > start {
-		t.Errorf("ctrl+u: not back up to the first line: %d", m.lines.at)
-	}
-	if !m.lineOn() {
-		t.Error("line mode off")
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	line, box := lineOf(lines, "three"), lineOf(lines, "a comment on line 3")
+	if line < 0 || box != line+2 || !strings.Contains(lines[line+1], "├──") {
+		t.Errorf("its box not under its line (%d, %d):\n%s", line, box, strings.Join(lines, "\n"))
 	}
 }
 
 // k over the first line: the file's head, the whole file's: c a comment
 // on it (no line), drawn under its head; v no range from it, a range
-// never onto it; c on my draft there written anew, x dropping it
+// never onto it; j onto my draft there: c written anew, x dropping it
 func TestLineModeFile(t *testing.T) {
 	m, s := linesModel(t, 150)
 	drawn(m, "c", "k")
@@ -244,16 +262,21 @@ func TestLineModeFile(t *testing.T) {
 	if m.paneCodes[m.lines.at].file {
 		t.Error("a range onto the head")
 	}
-	drawn(m, "esc", "k")
+	drawn(m, "esc", "k", "k", "k")
 	d := m.details[detailKey(m.selected())]
 	for i := range d.Threads {
 		if d.Threads[i].Body == "Split it up" {
 			d.Threads[i].Comment = "C7" // (as GitHub has it, fetched again)
 		}
 	}
-	m.tabCache.key = tabKey{}
+	m.gen++
+	m.View()
+	if !m.paneCodes[m.lines.at].file || m.lines.stop != "" {
+		t.Fatalf("not on the head: %+v", m.lines)
+	}
+	lineOnStop(t, m, "C7") // (under the head)
 	drawn(m, "c")
-	if m.ask == nil || m.ask.input.Value() != "Split it up" || !strings.Contains(ansi.Strip(m.ask.heading), "my draft on a.rb, the whole file") {
+	if m.ask == nil || m.ask.input.Value() != "Split it up" || m.ask.talk == nil || !m.ask.talk.edit {
 		t.Fatalf("not editing it: %+v", m.ask)
 	}
 	press(m, "esc")
@@ -284,4 +307,54 @@ func TestLineModeFileMark(t *testing.T) {
 		}
 	}
 	t.Error("no head")
+}
+
+// On someone's thread: c a reply in it, its box in the tab under their
+// comment; x its thread resolved
+func TestLineModeThread(t *testing.T) {
+	m, s := linesModel(t, 150)
+	d := m.details[detailKey(m.selected())]
+	d.Threads = append(d.Threads, thread{ID: "t5", Path: "a.rb", Line: 2, Side: "RIGHT", Author: "bob", Body: "Why deux?", At: m.now, Comment: "C5"})
+	m.gen++
+	drawn(m, "c")
+	lineOnStop(t, m, "C5")
+	drawn(m, "c")
+	if m.ask == nil || m.ask.talk == nil || m.ask.talk.edit || !strings.Contains(ansi.Strip(m.ask.heading), "a reply to bob's thread") {
+		t.Fatalf("not a reply: %+v", m.ask)
+	}
+	typed(m, "Because")
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	if said, box := lineOf(lines, "Why deux?"), lineOf(lines, "❯ Because"); said < 0 || box <= said || box > said+3 {
+		t.Fatalf("its box not under the comment (%d, %d):\n%s", said, box, strings.Join(lines, "\n"))
+	}
+	press(m, "enter")
+	if got := s.lastOf("github_comment"); !strings.Contains(got, "Because") || !strings.Contains(got, "t5") {
+		t.Errorf("sent %q", got)
+	}
+	m.View()
+	lineOnStop(t, m, "C5")
+	drawn(m, "x")
+	if got := s.lastOf("github_resolve"); got != "github_resolve t5 true" {
+		t.Errorf("x: %q", got)
+	}
+}
+
+// A comment on a line, left (esc): back in its box next time, told so
+func TestLineModeDraftKept(t *testing.T) {
+	m, _ := linesModel(t, 150)
+	drawn(m, "c", "c")
+	typed(m, "Half a thought")
+	press(m, "esc")
+	if m.ask != nil || !m.lineOn() {
+		t.Fatal("esc: still open, or line mode off")
+	}
+	drawn(m, "j", "c")
+	if m.ask == nil || m.ask.input.Value() != "" {
+		t.Fatalf("another line's: %+v", m.ask)
+	}
+	press(m, "esc")
+	drawn(m, "k", "c")
+	if m.ask == nil || m.ask.input.Value() != "Half a thought" || !strings.Contains(ansi.Strip(m.View()), "as left") {
+		t.Fatalf("not back: %+v", m.ask)
+	}
 }

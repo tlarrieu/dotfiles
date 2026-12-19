@@ -196,8 +196,7 @@ type model struct {
 	// Comment mode (c on the Discussion tab, see talk.go): its cursor (nil: off); the stops
 	// of the tab drawn last, the lines of it shown (from, to)
 	talk             *talkCursor
-	lines            *lineCursor       // line mode's (see lines.go)
-	unsentLines      map[string]string // its comments not taken, to write again (see writeLines)
+	lines            *lineCursor // line mode's (see lines.go)
 	paneStops        []stop
 	paneFrom, paneTo int
 	// The rows being refreshed alone (see doneMsg.key), their reruns under

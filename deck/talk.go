@@ -316,10 +316,7 @@ func (m *model) talkKey(k string) (tea.Cmd, bool) {
 		if time.Since(m.talk.since) < ccWithin { // (cc: see ccWithin)
 			return m.editLatest(r), true
 		}
-		if s.edit != nil {
-			return m.openEdit(r, talkWhat(r), *s.edit, s.key), true
-		}
-		return m.talkReply(r, s), true
+		return m.answerStop(r, s), true
 	case "C":
 		return m.newComment(r), true
 	case "y":
@@ -384,7 +381,7 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 		done := "resolved"
 		if !now {
 			done = "unresolved"
-		} else { // (its first comment's stop: all the thread folds to, kept open under the cursor)
+		} else if m.talk != nil { // (its first comment's stop: all the thread folds to, kept open under the cursor; line mode's: none)
 			if t := m.threadOf(r, id); t != nil && t.Comment != "" {
 				m.talk.key = t.Comment
 			}
@@ -414,7 +411,9 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 					told = h.told
 				}
 			}
-			m.talk.open = id
+			if m.talk != nil {
+				m.talk.open = id
+			}
 			return m.talkChange(r, func(d *detail) { hide(d, id, told) }, func(d *detail) { unhide(d, id) }, what+": comment hidden ("+told+")",
 				"github_hide", id, chosen[0].value)
 		})
@@ -505,6 +504,15 @@ func (m *model) talkReply(r *board.Row, s stop) tea.Cmd {
 		return nil
 	}
 	return m.openReply(r, talkWhat(r), s.reply, s.key)
+}
+
+// answerStop: c on s (comment mode's, line mode's): mine edited, else
+// answered (see talkReply), its box in the tab
+func (m *model) answerStop(r *board.Row, s stop) tea.Cmd {
+	if s.edit != nil {
+		return m.openEdit(r, talkWhat(r), *s.edit, s.key)
+	}
+	return m.talkReply(r, s)
 }
 
 // editLatest: cc, the cursor on my latest comment, it edited; none: said
