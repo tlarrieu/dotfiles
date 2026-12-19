@@ -50,7 +50,8 @@ type pickItem struct {
 	label   string
 	glyph   string // drawn before its label, styled, its two cells (see faceGlyph; not filtered on)
 	value   string // what it stands for (an id), else its label
-	note    string // dimmed after it
+	dir     string // dimmed, in italics, after it (cut first: a file's directory)
+	note    string // dimmed after it (after dir)
 	find    string // matched as typed too, not shown (a team's slug, the same as its name)
 	group   string // its header (none: no header); a group's items together, as the first of them came
 	checked bool
@@ -79,6 +80,10 @@ func newPicker(about *board.Row, title string, items []pickItem, multi bool, onD
 // pickerMax: the widest a picker gets (its items' text past it cut)
 const pickerMax = 100
 
+// pickerMin: the narrowest a picker gets (its items short: as wide still,
+// the window allowing)
+const pickerMin = 50
+
 // pickerRows: the items a picker shows at once
 const pickerRows = 10
 
@@ -87,13 +92,13 @@ const pickerRows = 10
 // body's height, the most lines its items take (headers, the lines under
 // them told): fixed, it stays as it opened as it filters
 func (p *picker) size() {
-	n := max(w(p.title), w("❯ type to filter"), w("  Nothing matches"))
+	n := max(w(p.title), w(" ❯ type to filter "+p.count(len(p.items))), w("  Nothing matches"))
 	var groups []string
 	rare := 0
 	for _, it := range p.items {
-		line := w(it.glyph) + w(it.label)
-		if p.multi {
-			line += 2 // (its box)
+		line := 2 + w(it.glyph) + w(it.label) // (its box, else its hexagon)
+		if it.dir != "" {
+			line += 1 + w(it.dir)
 		}
 		if it.note != "" {
 			line += 2 + w(it.note)
@@ -119,6 +124,16 @@ func (p *picker) size() {
 		n = max(n, w("  type to find "+plural(rare, "other")))
 	}
 	p.natural, p.body = n, rows
+}
+
+// count: the bar's count, n of its items matching ("n / all", a space
+// before it); none when they all fit at once (no scrolling: see
+// pickerRows)
+func (p *picker) count(n int) string {
+	if len(p.items) <= pickerRows {
+		return ""
+	}
+	return fmt.Sprintf(" %d / %d", n, len(p.items))
 }
 
 // id: what an item stands for, to find it again in a list read since
@@ -277,23 +292,36 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 	return cmd
 }
 
-// viewPicker: its title, the filter, then the items in sight (10, the
-// cursor's among them), under their group's header, each checked or not in
-// a multi picker (its box before it), the cursor's row shaded as the
-// list's (one to pick: nothing before it). As wide as its widest (see
-// size), as high as it opened: centered, it stays put as it filters. Where
-// its items are drawn kept, for the mouse (see pickerMouse)
+// viewPicker: the filter in a bar (prompt's), how many items match of
+// all at its right (too many to show at once: see count); its title right
+// under it, centered, dimmed (its bold parts bold still); then the items in sight (10, the cursor's
+// among them), under their group's header, each checked or not in a multi
+// picker (its box before it; one to pick: a hexagon, filled on the
+// cursor's; several: a hexagon, checked ones gHexagonChecked, shaded as
+// the cursor's), its directory dimmed in italics, its note after it, the
+// cursor's row shaded as the list's. As wide as its widest (see size;
+// pickerMin at least), as high as it opened: centered, it stays put as it
+// filters. Where its items are drawn kept, for the mouse (see
+// pickerMouse)
 func (m *model) viewPicker(width int) string {
 	p := m.picker
-	inner := max(min(p.natural, pickerMax, width-8), 1)
+	inner := max(min(max(p.natural, pickerMin), pickerMax, width-8), 1)
+	shown := p.shown()
+	count := p.count(len(shown))
 	value := p.filter.Value()
-	if over := w(value) - (inner - 2); over > 0 { // (its end in sight, as typed)
+	if over := w(value) - (inner - 6 - w(count)); over > 0 { // (its end in sight, as typed)
 		value = ansi.TruncateLeft(value, over+1, "…")
 	}
 	if value == "" {
 		value = dim.Render("type to filter")
 	}
-	lines := []string{cut(p.title, inner), "", accent.Render("❯ ") + value, ""}
+	bar := " " + accent.Render("❯ ") + value
+	if count != "" {
+		bar += strings.Repeat(" ", max(inner-w(bar)-w(count)-1, 0)) + count
+	}
+	title := cut(p.title, inner)
+	title = strings.Repeat(" ", (inner-w(title))/2) + dimmed(title) // (centered)
+	lines := []string{shade("", inner, prompt), shade(bar, inner, prompt), shade("", inner, prompt), title}
 	top := len(lines)
 	p.hits = p.hits[:0]
 	hit := func(k int) { // (lines[len(lines)-1]: item k's)
@@ -302,7 +330,6 @@ func (m *model) viewPicker(width int) string {
 		}
 		p.hits = append(p.hits, k)
 	}
-	shown := p.shown()
 	if len(shown) == 0 {
 		lines = append(lines, dim.Render("  Nothing matches “"+cut(p.filter.Value(), max(inner-20, 1))+"”"))
 	}
@@ -319,28 +346,32 @@ func (m *model) viewPicker(width int) string {
 			lines = append(lines, dim.Bold(true).Render(it.group))
 		}
 		group = it.group
-		head := "" // (one to pick: its row shaded alone tells the cursor)
-		if p.multi {
-			head = dim.Render(gUnchecked + " ")
-			if it.checked {
-				head = accent.Render(gChecked + " ")
-			}
+		head := dim.Render(gHexagon + " ") // (one to pick: filled, the cursor's; several: checked, gHexagonChecked)
+		switch {
+		case p.multi && it.checked:
+			head = accent.Render(gHexagonChecked + " ")
+		case !p.multi && k == p.sel:
+			head = accent.Render(gHexagonOn + " ")
 		}
 		head += it.glyph
-		// Its label whole if it can, its note cut first, 10 cells of it
-		// kept at least (a time, a state: whole); a line wrapped, the
-		// cursor's glyph would be left on its own, broken
+		// Its label whole if it can, its directory cut first, then its
+		// note, 10 cells of it kept at least (a time, a state: whole); a
+		// line wrapped, the cursor's glyph would be left on its own, broken
 		note := ""
 		if it.note != "" {
 			n := min(w(it.note), max(inner-w(head)-w(it.label)-2, 10))
 			note = "  " + dim.Render(cut(it.note, n))
 		}
+		dir := ""
+		if room := inner - w(head) - w(it.label) - w(note) - 1; it.dir != "" && room > 1 {
+			dir = " " + dim.Italic(true).Render(cut(it.dir, room))
+		}
 		label := cut(it.label, max(inner-w(head)-w(note), 1))
 		if k == p.sel {
 			label = accent.Render(label)
 		}
-		line := head + label + note
-		if k == p.sel { // (shaded, as the list's)
+		line := head + label + dir + note
+		if k == p.sel || p.multi && it.checked { // (shaded, as the list's: checked ones too, a block)
 			line = shade(line, inner, cursorRow)
 		}
 		lines = append(lines, line)

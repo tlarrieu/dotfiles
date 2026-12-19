@@ -309,7 +309,7 @@ func TestFocusPicker(t *testing.T) {
 	m.gen++
 	_ = m.View()
 	press(m, "ctrl+t")
-	if m.picker == nil || len(m.picker.items) != 4 || !strings.Contains(m.picker.items[3].note, "noise, hidden") {
+	if m.picker == nil || len(m.picker.items) != 4 || m.picker.items[3].note != "(noise)" {
 		t.Fatalf("no picker of all of them: %+v", m.picker)
 	}
 	typed(m, "f3")
@@ -322,6 +322,22 @@ func TestFocusPicker(t *testing.T) {
 	press(m, "enter")
 	if shownFile(t, m) != "logo.png" || m.noiseHidden.on(detailKey(r)) {
 		t.Errorf("hidden noise: not shown again (%s)", shownFile(t, m))
+	}
+	// Their paths alone: to read first, then viewed, then noise, each
+	// marked so; on the file shown
+	drawn(m, "ẞ", "w") // (f3 viewed: on to the next not viewed)
+	press(m, "ctrl+t")
+	var got []string
+	for _, it := range m.picker.items {
+		got = append(got, strings.TrimSpace(ansi.Strip(it.glyph)+it.label+" "+it.note))
+	}
+	rb, png := fileIcons[".rb"]+" ", fileIcons[".png"]+" "
+	want := []string{rb + "f1.rb", rb + "f2.rb", rb + "f3.rb (viewed)", png + "logo.png (noise)"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("items %q, want %q", got, want)
+	}
+	if sel := m.picker.items[m.picker.sel].value; sel != shownFile(t, m) {
+		t.Errorf("not on the file shown (%s): %s", shownFile(t, m), sel)
 	}
 }
 
@@ -347,5 +363,27 @@ func TestFocusPending(t *testing.T) {
 	press(m, "ctrl+k")
 	if !strings.Contains(m.note, "pull request's Code tab") {
 		t.Errorf("not told: %q", m.note)
+	}
+}
+
+// ctrl+t's rows: a hexagon (filled: the cursor's, on the file shown), its
+// icon, its name, its directory; viewed ones last, told so
+func TestFocusPickerRows(t *testing.T) {
+	var b strings.Builder
+	for _, p := range []string{"app/models/invoice.rb", "README.md", "lib/rate.rb"} {
+		fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,2 @@\n x\n+y\n", p, p, p, p)
+	}
+	m, _ := focusModel(t, b.String())
+	drawn(m, "w")
+	press(m, "ctrl+t")
+	view := ansi.Strip(m.viewPicker(150))
+	rb, md := fileIcons[".rb"], fileIcons[".md"]
+	for _, row := range []string{gHexagonOn + " " + md + " README.md\n", gHexagon + " " + rb + " rate.rb lib\n", gHexagon + " " + rb + " invoice.rb app/models  (viewed)"} {
+		if !strings.Contains(strings.ReplaceAll(view, " \n", "\n"), strings.TrimSuffix(row, "\n")) {
+			t.Errorf("no %q:\n%s", row, view)
+		}
+	}
+	if strings.Contains(view, "/ 3") {
+		t.Errorf("a count, all of them in sight:\n%s", view)
 	}
 }

@@ -88,8 +88,8 @@ func TestPickerStaysPut(t *testing.T) {
 	// Centered: as many columns left of it as right
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
 	for _, l := range lines {
-		if i := strings.Index(l, "INV-33: assign to"); i >= 0 {
-			if left := w(l[:i]) - 3; left != m.width-left-bw && left != m.width-left-bw-1 {
+		if i := strings.Index(l, "❯"); i >= 0 { // (its bar's: a space in, its padding before it)
+			if left := w(l[:i]) - 3 - 1; left != m.width-left-bw && left != m.width-left-bw-1 {
 				t.Errorf("not centered: %d left of %d, in %d", left, bw, m.width)
 			}
 		}
@@ -164,8 +164,8 @@ func TestPickerRefilled(t *testing.T) {
 		t.Fatal("closed")
 	}
 	frame := ansi.Strip(m.View())
-	if p.filter.Value() != "o" || !strings.Contains(frame, gChecked+" Invoicing") || !strings.Contains(frame, "Zoé Far") ||
-		!strings.Contains(frame, "Ops") || !strings.Contains(frame, gChecked+" Bob") {
+	if p.filter.Value() != "o" || !strings.Contains(frame, gHexagonChecked+" Invoicing") || !strings.Contains(frame, "Zoé Far") ||
+		!strings.Contains(frame, "Ops") || !strings.Contains(frame, gHexagonChecked+" Bob") {
 		t.Errorf("not refilled as it was (typed %q):\n%s", p.filter.Value(), frame)
 	}
 }

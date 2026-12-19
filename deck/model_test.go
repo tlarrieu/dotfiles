@@ -1513,9 +1513,9 @@ func TestRequestReviews(t *testing.T) {
 			shown = append(shown, l)
 		}
 	}
-	want := []string{"#4127: reviewers", "❯ type to filter",
-		"Teams", gUnchecked + " Invoicing", gUnchecked + " Billing - Back-End only",
-		"People", gChecked + " Bob", gChecked + " out", "Bots", gUnchecked + " robo",
+	want := []string{"❯ type to filter", "#4127: reviewers", // (8 of them: no count, all fitting at once; its title under it)
+		"Teams", gHexagon + " Invoicing", gHexagon + " Billing - Back-End only",
+		"People", gHexagonChecked + " Bob", gHexagonChecked + " out", "Bots", gHexagon + " robo",
 		"type to find 3 others"}
 	if strings.Join(shown, "\n") != strings.Join(want, "\n") {
 		t.Errorf("not as listed:\n%s", frame)
@@ -1533,7 +1533,7 @@ func TestRequestReviews(t *testing.T) {
 	for _, k := range "billing-back" { // (by its slug, not shown)
 		press(m, string(k))
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" Billing - Back-End only") {
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gHexagon+" Billing - Back-End only") {
 		t.Fatalf("a team not found by its slug:\n%s", frame)
 	}
 	for range "billing-back" {
@@ -1542,13 +1542,13 @@ func TestRequestReviews(t *testing.T) {
 	for _, k := range "zoe" { // (by login)
 		press(m, string(k))
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" Zoé Far  zoe") {
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gHexagon+" Zoé Far  zoe") {
 		t.Fatalf("not found typing:\n%s", frame)
 	}
 	for _, k := range " far" { // a space: typed, nothing checked
 		press(m, string(k))
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" Zoé Far") || !strings.Contains(frame, "zoe far") {
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gHexagon+" Zoé Far") || !strings.Contains(frame, "zoe far") {
 		t.Fatalf("space not typed:\n%s", frame)
 	}
 	press(m, "tab", "enter")
@@ -1581,7 +1581,7 @@ func TestLabelTicket(t *testing.T) {
 		t.Errorf("not its team's labels: %q", s.called)
 	}
 	frame := ansi.Strip(m.View())
-	if !strings.Contains(frame, gChecked+" Backend") || !strings.Contains(frame, gChecked+" Feature") {
+	if !strings.Contains(frame, gHexagonChecked+" Backend") || !strings.Contains(frame, gHexagonChecked+" Feature") {
 		t.Errorf("its labels not checked:\n%s", frame)
 	}
 	// Those no ticket of its team's has: found typing only
@@ -1593,7 +1593,7 @@ func TestLabelTicket(t *testing.T) {
 	for _, k := range "front" {
 		press(m, string(k))
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gUnchecked+" Frontend") {
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gHexagon+" Frontend") {
 		t.Errorf("not found typing:\n%s", frame)
 	}
 	press(m, "tab", "enter")

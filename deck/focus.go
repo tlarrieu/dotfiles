@@ -314,31 +314,32 @@ func (m *model) alternate(r *board.Row) {
 }
 
 // pickFile: ctrl+t, a file of the diff shown picked, shown (its noise
-// hidden: shown again)
+// hidden: shown again). Each its icon (see fileIcon), its name, its
+// directory; as laid out, those to read first, then the viewed ones,
+// then its noise (hidden or not), told so
 func (m *model) pickFile(r *board.Row) {
 	if r == nil || !m.focused() {
 		m.say("ctrl+t picks a file of a diff, full screen on its tab")
 		return
 	}
-	item := func(s fileSpan, what string) pickItem {
-		note := fmt.Sprintf("+%d −%d", s.add, s.del)
-		for _, w := range []struct {
-			on   bool
-			what string
-		}{{s.spec, "spec"}, {s.faded, "noise"}, {s.viewed, "viewed"}, {what != "", what}} {
-			if w.on {
-				note += " · " + w.what
-			}
+	var read, viewed, noisy []pickItem
+	for _, s := range append(slices.Clone(m.focusSpans), m.focusNoise...) {
+		it := pickItem{label: filepath.Base(s.path), value: s.path, glyph: fileIcon(s.path), find: s.path}
+		if dir := filepath.Dir(s.path); dir != "." {
+			it.dir = dir
 		}
-		return pickItem{label: s.path, value: s.path, note: note}
+		switch {
+		case s.faded || s.top < 0: // (noise, shown or hidden: see diffMarks)
+			it.note = "(noise)"
+			noisy = append(noisy, it)
+		case s.viewed:
+			it.note = "(viewed)"
+			viewed = append(viewed, it)
+		default:
+			read = append(read, it)
+		}
 	}
-	var items []pickItem
-	for _, s := range m.focusSpans {
-		items = append(items, item(s, ""))
-	}
-	for _, s := range m.focusNoise {
-		items = append(items, item(s, "noise, hidden"))
-	}
+	items := append(append(read, viewed...), noisy...)
 	if len(items) == 0 {
 		m.say("No file to pick")
 		return
@@ -355,7 +356,10 @@ func (m *model) pickFile(r *board.Row) {
 		m.focusTo(path)
 		return nil
 	})
-	p.sel = max(m.focusAt, 0)
+	if m.focusAt >= 0 { // (on the file shown)
+		path := m.focusSpans[m.focusAt].path
+		p.sel = max(slices.IndexFunc(items, func(it pickItem) bool { return it.value == path }), 0)
+	}
 	m.picker = p
 }
 

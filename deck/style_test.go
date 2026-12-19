@@ -49,6 +49,9 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gNoiseHidden", gNoiseHidden, 0xF0613},
 		{"gViewed", gViewed, 0xF0D05},
 		{"gNextFile", gNextFile, 0xF090},
+		{"gHexagonChecked", gHexagonChecked, 0xF0058},
+		{"gHexagon", gHexagon, 0xF02D9},
+		{"gHexagonOn", gHexagonOn, 0xF0AC8},
 		{"gHunk", gHunk, 0xF0DA},
 		{"gReviewRequired", gReviewRequired, 0xF06D0},
 		{"gCodeOwner", gCodeOwner, 0xF0A12},
@@ -98,7 +101,6 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gAssignee", gAssignee, 0xF0009},
 		{"gLabel", gLabel, 0xF04F9},
 		{"gChecked", gChecked, 0xF0132},
-		{"gUnchecked", gUnchecked, 0xF0131},
 		{"gTicketTriage", gTicketTriage, 0xF0687},
 		{"gTicketBacklog", gTicketBacklog, 0xF1978},
 		{"gTicketTodo", gTicketTodo, 0xF0766},
@@ -179,5 +181,69 @@ func TestCut(t *testing.T) {
 	cutLeft(strings.Repeat("x", 80000), 70)
 	if took := time.Since(start); took > 100*time.Millisecond {
 		t.Errorf("80 KB cut in %s", took)
+	}
+}
+
+// The files' icons, each its codepoint (see fileIcons)
+func TestFileIconsPinned(t *testing.T) {
+	for _, f := range []struct {
+		key  string
+		want rune
+	}{
+		{".rb", 0xE739},
+		{"Gemfile", 0xE739},
+		{"Rakefile", 0xE739},
+		{".gemspec", 0xE739},
+		{".rake", 0xE739},
+		{".erb", 0xE736},
+		{".html", 0xE736},
+		{".md", 0xF48A},
+		{".json", 0xE60B},
+		{".yml", 0xE6A8},
+		{".yaml", 0xE6A8},
+		{".js", 0xE74E},
+		{".mjs", 0xE74E},
+		{".ts", 0xE628},
+		{".tsx", 0xE7BA},
+		{".jsx", 0xE7BA},
+		{".go", 0xE627},
+		{"go.mod", 0xE627},
+		{"go.sum", 0xE627},
+		{".lua", 0xE620},
+		{".sh", 0xE795},
+		{".bash", 0xE795},
+		{".zsh", 0xE795},
+		{".fish", 0xE795},
+		{".py", 0xE606},
+		{".css", 0xE749},
+		{".scss", 0xE603},
+		{".sql", 0xE706},
+		{".png", 0xE60D},
+		{".jpg", 0xE60D},
+		{".jpeg", 0xE60D},
+		{".gif", 0xE60D},
+		{".svg", 0xE60D},
+		{".ico", 0xE60D},
+		{".lock", 0xF023},
+		{"Gemfile.lock", 0xF023},
+		{".toml", 0xE615},
+		{".txt", 0xF0219},
+		{"Dockerfile", 0xF0868},
+	} {
+		if r := []rune(fileIcons[f.key]); len(r) != 1 || r[0] != f.want {
+			t.Errorf("%s: %q, want %U", f.key, fileIcons[f.key], f.want)
+		}
+	}
+	if r := []rune(gFile); len(r) != 1 || r[0] != 0xF15B {
+		t.Errorf("gFile: %q", gFile)
+	}
+	if len(fileIcons) != 39 {
+		t.Errorf("%d icons, some not pinned", len(fileIcons))
+	}
+	for path, want := range map[string]string{"app/models/invoice.rb": fileIcons[".rb"], "Gemfile.lock": fileIcons[".lock"],
+		"Gemfile": fileIcons[".rb"], "README.MD": fileIcons[".md"], "bin/setup": gFile} {
+		if got := ansi.Strip(fileIcon(path)); got != want+" " {
+			t.Errorf("%s: %q, want %q", path, got, want+" ")
+		}
 	}
 }

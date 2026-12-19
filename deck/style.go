@@ -1,6 +1,7 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
@@ -153,8 +154,7 @@ const (
 
 // A multi picker's items: checked, not (see picker)
 const (
-	gChecked   = "󰄲" // md checkbox marked
-	gUnchecked = "󰄱" // md checkbox blank outline
+	gChecked = "󰄲" // md checkbox marked
 )
 
 // The sections' glyphs, before their names (see viewList)
@@ -295,4 +295,74 @@ var agentFaces = map[string]face{
 	"done":       {gAgentDone, green, "done"},
 	"attention":  {gAgentAttention, yellow, "needs you"},
 	"idle":       {gAgentDone, dim, "idle"},
+}
+
+// fileIcons: a file's glyph by its name, else its extension (see
+// fileIcon), as nvim-web-devicons has them (near enough); none: gFile
+var fileIcons = map[string]string{
+	".rb":          "", // dev ruby
+	"Gemfile":      "", // dev ruby
+	"Rakefile":     "", // dev ruby
+	".gemspec":     "", // dev ruby
+	".rake":        "", // dev ruby
+	".erb":         "", // dev html5
+	".html":        "", // dev html5
+	".md":          "", // oct markdown
+	".json":        "", // seti json
+	".yml":         "", // seti yaml
+	".yaml":        "", // seti yaml
+	".js":          "", // dev javascript
+	".mjs":         "", // dev javascript
+	".ts":          "", // seti typescript
+	".tsx":         "", // dev react
+	".jsx":         "", // dev react
+	".go":          "", // seti go
+	"go.mod":       "", // seti go
+	"go.sum":       "", // seti go
+	".lua":         "", // seti lua
+	".sh":          "", // dev terminal
+	".bash":        "", // dev terminal
+	".zsh":         "", // dev terminal
+	".fish":        "", // dev terminal
+	".py":          "", // seti python
+	".css":         "", // dev css3
+	".scss":        "", // seti sass
+	".sql":         "", // dev database
+	".png":         "", // seti image
+	".jpg":         "", // seti image
+	".jpeg":        "", // seti image
+	".gif":         "", // seti image
+	".svg":         "", // seti image
+	".ico":         "", // seti image
+	".lock":        "", // fa lock
+	"Gemfile.lock": "", // fa lock
+	".toml":        "", // seti config
+	".txt":         "󰈙", // md file document
+	"Dockerfile":   "󰡨", // md docker
+}
+
+// gHexagon, gHexagonOn: before each item of a picker to pick one from,
+// filled on the cursor's; gHexagonChecked: on those checked, a picker
+// to pick several from (see viewPicker)
+const (
+	gHexagon        = "󰋙" // md hexagon outline
+	gHexagonOn      = "󰫈" // md hexagon slice 6
+	gHexagonChecked = "󰁘" // md arrow right bold hexagon outline
+)
+
+// gFile: a file's glyph, its kind not known (fa file)
+const gFile = ""
+
+// fileIcon: path's glyph, dimmed, a space after it (two cells, see
+// pickItem.glyph)
+func fileIcon(path string) string {
+	name := filepath.Base(path)
+	g, ok := fileIcons[name]
+	if !ok {
+		g, ok = fileIcons[strings.ToLower(filepath.Ext(name))]
+	}
+	if !ok {
+		g = gFile
+	}
+	return dim.Render(g + " ")
 }

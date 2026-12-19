@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 // screenRow: the line of deck's screen holding text, -1 none
@@ -96,17 +98,78 @@ func TestPickerClickMulti(t *testing.T) {
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
-	mouse(m, tea.MouseButtonLeft, screenRow(m, gChecked+" Bob"))
-	mouse(m, tea.MouseButtonLeft, screenRow(m, gUnchecked+" robo"))
-	mouse(m, tea.MouseButtonLeft, screenRow(m, gUnchecked+" Invoicing"))
-	mouse(m, tea.MouseButtonLeft, screenRow(m, gChecked+" Invoicing"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagonChecked+" Bob"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagon+" robo"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagon+" Invoicing"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagonChecked+" Invoicing"))
 	frame := ansi.Strip(m.View())
-	if m.picker == nil || !strings.Contains(frame, gUnchecked+" Bob") || !strings.Contains(frame, gChecked+" robo") ||
-		!strings.Contains(frame, gUnchecked+" Invoicing") {
+	if m.picker == nil || !strings.Contains(frame, gHexagon+" Bob") || !strings.Contains(frame, gHexagonChecked+" robo") ||
+		!strings.Contains(frame, gHexagon+" Invoicing") {
 		t.Fatalf("not toggled clicked:\n%s", frame)
 	}
 	press(m, "enter")
 	if got := s.last(s.called); got != "github_request_reviews acme/api 4127 user:robo user:bob" {
 		t.Errorf("not applied: %q", s.called)
+	}
+}
+
+// Its count, how many match of all, at its bar's end: only when they
+// don't all fit at once (see pickerRows)
+func TestPickerCount(t *testing.T) {
+	m, _ := demoModel(t)
+	items := func(n int) []pickItem {
+		var out []pickItem
+		for i := range n {
+			out = append(out, pickItem{label: fmt.Sprintf("item %d", i), value: itoa(i)})
+		}
+		return out
+	}
+	m.picker = newPicker(nil, "x: pick", items(pickerRows), false, nil)
+	if view := ansi.Strip(m.viewPicker(120)); strings.Contains(view, " / ") {
+		t.Errorf("a count, all of them in sight:\n%s", view)
+	}
+	m.picker = newPicker(nil, "x: pick", items(pickerRows+2), false, nil)
+	if view := ansi.Strip(m.viewPicker(120)); !strings.Contains(view, "12 / 12") {
+		t.Errorf("no count:\n%s", view)
+	}
+	typed(m, "item 1")
+	if view := ansi.Strip(m.viewPicker(120)); !strings.Contains(view, "3 / 12") { // (1, 10, 11)
+		t.Errorf("not those matching:\n%s", view)
+	}
+}
+
+// Its title right under the filter's bar, its items right under it; it
+// dimmed whole, its bold parts bold still (colors on: faint set again
+// after each), centered. Short items: pickerMin wide still
+func TestPickerTitle(t *testing.T) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+	m, _ := demoModel(t)
+	m.picker = newPicker(nil, bold.Render("INV-31")+": priority", []pickItem{{label: "High"}}, false, nil)
+	view := m.viewPicker(120)
+	lines := strings.Split(ansi.Strip(view), "\n")
+	at, bar := -1, -1
+	for i, l := range lines {
+		if strings.Contains(l, "INV-31: priority") {
+			at = i
+		}
+		if strings.Contains(l, "type to filter") {
+			bar = i
+		}
+	}
+	if at < 0 || bar < 0 || at != bar+2 || !strings.Contains(lines[at+1], "High") { // (the bar's shaded line under it, then the title)
+		t.Fatalf("not right under the bar, over its items (title %d, bar %d):\n%s", at, bar, ansi.Strip(view))
+	}
+	col := func(l, text string) int { return w(l[:strings.Index(l, text)]) }
+	if left := col(lines[bar], "❯") - 1; col(lines[at], "INV-31") != left+(pickerMin-w("INV-31: priority"))/2 { // (the bar: a space, then ❯)
+		t.Errorf("not centered:\n%s", ansi.Strip(view))
+	}
+	if got := w(lines[bar]); got < pickerMin {
+		t.Errorf("%d wide, under pickerMin:\n%s", got, ansi.Strip(view))
+	}
+	got := dimmed(bold.Render("INV-31") + ": priority")
+	if !strings.Contains(got, "\x1b[1m") || !strings.Contains(got, "\x1b[0m\x1b[2m: priority") || !strings.HasPrefix(got, "\x1b[2m") {
+		t.Errorf("not dimmed, its bold kept: %q", got)
 	}
 }

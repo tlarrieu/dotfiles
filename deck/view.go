@@ -1517,6 +1517,18 @@ func cardBoxIn(lines []string, width int, line lipgloss.Style) []string {
 // cardRule: a line of a card drawn as a rule across it (see cardBox)
 const cardRule = "\x00rule"
 
+// dimmed: s faint throughout, its styled parts too (they reset it as
+// they end: set again after each); no colors, as it is
+func dimmed(s string) string {
+	on := dim.Render(" ")
+	i := strings.Index(on, " ")
+	if i <= 0 {
+		return s
+	}
+	set := on[:i]
+	return set + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+set) + "\x1b[0m"
+}
+
 // shade: line, padded to width, on style's background throughout (its
 // styled parts reset it as they end: set again after each)
 func shade(line string, width int, style lipgloss.Style) string {
