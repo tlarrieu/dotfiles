@@ -24,6 +24,7 @@ var Commands = map[string][]string{
 	"agent-sweep":        {"agent", "sweep"},
 	"agent-worktree":     {"agent", "worktree"},
 	"agent-warm":         {"agent", "warm"},
+	"agent-freshen":      {"agent", "freshen"},
 	"claude-ask":         {"agent", "claude-ask"},
 	"claude-changed":     {"agent", "claude-changed"},
 	"claude-hook":        {"agent", "claude-hook"},

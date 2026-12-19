@@ -197,6 +197,22 @@ func (m *model) poolKey(k string) tea.Cmd {
 			}
 			return poolDoneMsg{note: fmt.Sprintf("%s's pool warmed up: %s made", filepath.Base(r.root), plural(made, "worktree"))}
 		}
+	case "m":
+		p.doing = "Moving " + filepath.Base(r.root) + "'s idle worktrees to master"
+		return func() tea.Msg {
+			var out strings.Builder
+			if err := lifecycle.Freshen(r.root, &out); err != nil {
+				return poolDoneMsg{err: "Not moved: " + err.Error()}
+			}
+			if strings.Contains(out.String(), "under way") {
+				return poolDoneMsg{note: filepath.Base(r.root) + "'s idle worktrees: being moved already"}
+			}
+			moved := strings.Count(out.String(), ": moved")
+			if failed := strings.Count(out.String(), "failed"); failed > 0 {
+				return poolDoneMsg{err: fmt.Sprintf("%s's pool: %s moved, %d not (finished by the next spawn)", filepath.Base(r.root), plural(moved, "worktree"), failed)}
+			}
+			return poolDoneMsg{note: fmt.Sprintf("%s's pool: %s moved to master", filepath.Base(r.root), plural(moved, "worktree"))}
+		}
 	}
 	return nil
 }
@@ -223,7 +239,7 @@ func (m *model) titleIn(dir string) string {
 
 // poolStates: each state's color (busy: accent; free: green; to look at:
 // yellow; wrong: red)
-var poolStates = map[string]lipgloss.Style{"busy": accent, "stopped": dim, "kept": yellow, "idle": green, "changed": yellow, "missing": red, "broken": red}
+var poolStates = map[string]lipgloss.Style{"busy": accent, "stopped": dim, "kept": yellow, "idle": green, "changed": yellow, "missing": red, "broken": red, "warming": blue, "interrupted": yellow}
 
 // viewPool: the view's box, on the panel's background: its title, a
 // header a repository, its rows, what runs or the keys
@@ -268,7 +284,7 @@ func (m *model) viewPool(width int) []string {
 		lines = append(lines, line)
 	}
 	foot := dim.Render("enter") + " shell · " + dim.Render("r") + " recreate · " + dim.Render("x") + " remove · " +
-		dim.Render("w") + " warm up the pool · " + dim.Render("esc") + " close"
+		dim.Render("w") + " warm up the pool · " + dim.Render("m") + " idle ones to master · " + dim.Render("esc") + " close"
 	if p.doing != "" {
 		foot = accent.Render(p.doing + "…")
 	}

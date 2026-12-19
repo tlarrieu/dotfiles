@@ -1,0 +1,15 @@
+Moves the idle worktrees of a repository's pool (slots 1-5, see
+agent-worktree) to origin's default branch as last fetched (no fetch), one
+at a time, so a spawn reusing one checks out little. A slot taken by an
+agent, or whose tracked files were changed by hand, is left as it is. Only
+one runs at a time (another under way: it does nothing); the target moving
+while it runs, it goes again.
+Each move is marked in the worktree's git dir (agent-warming, the commit it
+goes to), locked while git runs: a spawn needing that slot waits for it.
+Cut short (deck closed, a kill), the mark stays, unlocked: the next spawn
+or agent-freshen finishes the move (git's index.lock, left by a kill,
+removed; the commit checked out by force: nothing of anyone's there).
+Run in a process of its own as the sweep frees a pool slot, as local-work
+sees idle worktrees behind the target, and from deck's worktrees view (ç).
+Usage: deck agent freshen <repository>
+Prints a line a slot: "<slot>: moved to <commit>|there|taken|…"

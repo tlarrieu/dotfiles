@@ -230,7 +230,8 @@ func free(slot, worktree, base, primary string, mine map[int]bool) {
 	branch, _ := git(worktree, "branch", "--show-current")
 	pr := prOf(worktree)
 	stopIn(worktree, mine)
-	if n, _ := strconv.Atoi(filepath.Base(slot)); pooled(n) {
+	n, _ := strconv.Atoi(filepath.Base(slot))
+	if pooled(n) {
 		// Kept for the next agent: its branch let go (free to check out
 		// elsewhere, deleted below if empty), its pull request forgotten
 		if branch != "" {
@@ -264,6 +265,9 @@ func free(slot, worktree, base, primary string, mine map[int]bool) {
 	}
 	_ = os.Remove(slot)
 	_ = os.Remove(slot + ".kept")
+	if pooled(n) {
+		freshenBehind(primary) // (idle: moved to the target behind, for the next agent)
+	}
 	// What it held is gone: local work's cache too
 	if line := source.Command("local-work"); line != nil {
 		setsid(line...)

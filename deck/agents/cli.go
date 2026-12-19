@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// Main: deck agent <state|list|displayed|sweep|worktree|warm|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]: the agent
+// Main: deck agent <state|list|displayed|sweep|worktree|warm|freshen|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]: the agent
 // scripts of that name (agent-state, agent-list, agent-displayed), their
 // wrappers on it
 func Main(args []string, out, errs io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errs, "usage: deck agent <state|list|displayed|sweep|worktree|warm|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]")
+		fmt.Fprintln(errs, "usage: deck agent <state|list|displayed|sweep|worktree|warm|freshen|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]")
 		return 2
 	}
 	arg := func(i int) string {
@@ -46,6 +46,16 @@ func Main(args []string, out, errs io.Writer) int {
 			return 1
 		}
 		if err := Warm(args[1], out); err != nil {
+			fmt.Fprintln(errs, err)
+			return 1
+		}
+		return 0
+	case "freshen":
+		if len(args) < 2 {
+			fmt.Fprintln(errs, "usage: agent-freshen <repository>")
+			return 1
+		}
+		if err := Freshen(args[1], out); err != nil {
 			fmt.Fprintln(errs, err)
 			return 1
 		}

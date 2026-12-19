@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -275,3 +276,85 @@ func TestHoldSlot(t *testing.T) {
 		t.Errorf("retake of an idle worktree: %q", code)
 	}
 }
+
+// Idle pool worktrees moved to origin's default branch, plain spawns
+// starting there; a taken one, one changed by hand, left be. A move cut
+// short: told, finished by the next spawn
+func TestFreshen(t *testing.T) {
+	_, root, _ := poolRepo(t)
+	var out strings.Builder
+	if err := Warm(root, &out); err != nil {
+		t.Fatal(err)
+	}
+	second := run(t, root, "rev-parse", "HEAD")
+	_ = os.WriteFile(filepath.Join(root, "a.rb"), []byte("three\n"), 0o644)
+	run(t, root, "commit", "-q", "-am", "third")
+	run(t, root, "update-ref", "refs/remotes/origin/main", "HEAD")
+	run(t, root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	third := run(t, root, "rev-parse", "HEAD")
+	run(t, root, "reset", "-q", "--hard", second)
+
+	_, wt1, _, err := Worktree(root, "", "") // (slot 1, at origin's: a plain spawn; fresh, kept taken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head := run(t, wt1, "rev-parse", "HEAD"); head != third {
+		t.Fatalf("a plain spawn at %s, not origin's %s", head, third)
+	}
+	pool := filepath.Join(filepath.Dir(root), "app-agents")
+	_ = os.WriteFile(filepath.Join(pool, "app-2", "a.rb"), []byte("by hand\n"), 0o644)
+	lock, _ := os.OpenFile(filepath.Join(slotsDir(), "app", ".freshen"), os.O_CREATE|os.O_WRONLY, 0o644)
+	_ = syscallFlock(lock)
+	out.Reset()
+	if err := Freshen(root, &out); err != nil || !strings.Contains(out.String(), "under way") {
+		t.Errorf("one under way already: %q, %v", out.String(), err)
+	}
+	lock.Close()
+	out.Reset()
+	if err := Freshen(root, &out); err != nil {
+		t.Fatal(err)
+	}
+	short := third[:12]
+	if want := "1: taken\n2: changed by hand: left be\n3: moved to " + short + "\n4: moved to " + short + "\n5: moved to " + short + "\n"; out.String() != want {
+		t.Fatalf("freshen:\n%s\nwant:\n%s", out.String(), want)
+	}
+
+	// Slot 3's move back to the second, cut short: half its files, git's
+	// lock left, its mark unlocked
+	wt3 := filepath.Join(pool, "app-3")
+	_ = os.WriteFile(moveMark(wt3), []byte(second+"\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(wt3, "a.rb"), []byte("two\n"), 0o644)
+	gitDir := run(t, wt3, "rev-parse", "--absolute-git-dir")
+	_ = os.WriteFile(filepath.Join(gitDir, "index.lock"), nil, 0o644)
+	states := map[int]string{}
+	for _, v := range Slots(root) {
+		states[v.N] = v.State
+	}
+	if states[3] != "interrupted" {
+		t.Errorf("a move cut short: %q", states[3])
+	}
+	_, wt, _, err := Worktree(root, "", "") // (1 taken, 2 changed: 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wt != wt3 {
+		t.Fatalf("spawned in %s", wt)
+	}
+	if head := run(t, wt3, "rev-parse", "HEAD"); head != third || !unchanged(wt3) {
+		t.Errorf("slot 3 after its spawn: %s, unchanged %v", head, unchanged(wt3))
+	}
+	if _, err := os.Stat(moveMark(wt3)); err == nil {
+		t.Error("its mark left")
+	}
+
+	// A move under way (its mark locked): told
+	wt4 := filepath.Join(pool, "app-4")
+	mark, _ := os.Create(moveMark(wt4))
+	_ = syscallFlock(mark)
+	defer mark.Close()
+	if live, _ := moving(wt4); !live {
+		t.Error("a move under way not told")
+	}
+}
+
+func syscallFlock(f *os.File) error { return syscall.Flock(int(f.Fd()), syscall.LOCK_EX) }

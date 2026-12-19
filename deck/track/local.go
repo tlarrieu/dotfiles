@@ -170,20 +170,30 @@ func localWork(t *T, args []string) int {
 		checkedOut := map[string]string{}
 		var detached []string
 		list, _ := gitOut(ctx, clone, "worktree", "list", "--porcelain")
-		wt := ""
+		wt, head, behind := "", "", false
+		tip, _ := gitOut(ctx, clone, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}")
 		for _, l := range strings.Split(list, "\n") {
 			key, value, _ := strings.Cut(strings.TrimLeft(l, " \t"), " ")
 			value = strings.TrimLeft(value, " \t")
 			switch key {
 			case "worktree":
 				wt = value
+			case "HEAD":
+				head = value
 			case "branch":
 				checkedOut[strings.TrimPrefix(value, "refs/heads/")] = wt
 			case "detached":
 				if !idleAgentWorktree(clone, wt, agentWorktree) {
 					detached = append(detached, wt)
+				} else if tip != "" && head != tip && filepath.Dir(filepath.Dir(wt)) == filepath.Dir(clone) { // (the pool's, beside it)
+					behind = true
 				}
 			}
+		}
+		// Idle agent worktrees behind origin's default branch: moved there
+		// behind (see agent-freshen)
+		if line := source.Command("agent-freshen", clone); behind && line != nil {
+			_ = exec.Command("setsid", append([]string{"-f"}, line...)...).Run()
 		}
 		wanted := slices.Clone(detached)
 		for b, w := range checkedOut {

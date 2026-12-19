@@ -947,7 +947,7 @@ var keyGroups = []struct {
 	keys   [][2]string
 	breaks bool
 }{
-	{"General", [][2]string{{"I", "new agent"}, {"ç", "agent worktrees: shell, recreate, remove, warm up"}, {"R", "refresh"}, {"L", "MCP login"}, {"ctrl+,", "edit the settings"}, {"?", "toggle help"}, {"esc", "clear the filter"}, {"q/à", "quit"}}, false},
+	{"General", [][2]string{{"I", "new agent"}, {"ç", "agent worktrees: shell, recreate, remove, warm up, to master"}, {"R", "refresh"}, {"L", "MCP login"}, {"ctrl+,", "edit the settings"}, {"?", "toggle help"}, {"esc", "clear the filter"}, {"q/à", "quit"}}, false},
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
 		{"þ/ß", "next, previous needing you"}, {"Þ/ẞ", "next, previous section"},
 		{"é", "filter the rows"}}, false},

@@ -1,18 +1,20 @@
-Gives an agent an isolated git worktree, on a detached HEAD at the
-repository's current commit (the agent creates its branch when it first needs
-to commit: the checked out branch can't be shared with the primary worktree,
-whose files would fall out of sync on commits), and reserves it a slot: the
-TEST_ENV_NUMBER its specs run with, so they get their own test databases.
-A slot is taken as long as its slot file names a worktree still there.
-Slots 1-5 are the pool: their worktrees, beside the repository
-(<parent>/<repo>-agents/<repo>-<slot>), are kept between agents (see
-agent-sweep), an idle one reused (the commit checked out), one gone or broken
-made again (see agent-warm to make them ahead), one changed by hand skipped.
+Gives an agent an isolated git worktree, on a detached HEAD at origin's
+default branch as last fetched (else the repository's HEAD; the agent creates
+its branch when it first needs to commit: the checked out branch can't be
+shared with the primary worktree, whose files would fall out of sync on
+commits), and reserves it a slot: the TEST_ENV_NUMBER its specs run with, so
+they get their own test databases. A slot is taken as long as its slot file
+names a worktree still there. Slots 1-5 are the pool: their worktrees, beside
+the repository (<parent>/<repo>-agents/<repo>-<slot>), are kept between agents
+(see agent-sweep), an idle one reused (the commit checked out; one being moved
+to origin's default branch waited for, one whose move got cut short finished:
+see agent-freshen), one gone or broken made again (see agent-warm to make them
+ahead), one changed by hand skipped.
 Past them, slots 6-15 are made in the temporary directory
 (<tmp>/<repo>-agents/<repo>-<slot>) and removed once their agent ends.
 Given a branch (checked out nowhere else, at <commit>), the worktree checks
 it out instead of detaching (see agent-pr).
-Usage: deck agent worktree <repository> [<commit> [<branch>]]  (default: its HEAD)
+Usage: deck agent worktree <repository> [<commit> [<branch>]]  (default: origin's default branch)
 Prints "<slot> <worktree>"
 Slot files hold "<worktree> <base commit> [<branch>]", for agent-sweep
 to tell whether the agent committed anything, then the repository's

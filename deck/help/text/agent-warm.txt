@@ -1,6 +1,6 @@
 Makes a repository's pool of agent worktrees whole: each of its slots (1-5)
-that's free and whose worktree is gone or broken gets one again, at the
-repository's HEAD, and its full setup (its agent-setup hook, with
+that's free and whose worktree is gone or broken gets one again, at
+origin's default branch (as agent-worktree), and its full setup (its agent-setup hook, with
 TEST_ENV_NUMBER its slot: its test databases made). Those there, or taken
 by an agent, are left as they are. Spawns reuse them (see agent-worktree).
 Usage: deck agent warm <repository>

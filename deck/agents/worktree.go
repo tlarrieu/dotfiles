@@ -56,11 +56,12 @@ func taken(slot string) bool {
 }
 
 // Worktree: agent-worktree, an isolated git worktree for an agent, on a
-// detached HEAD at commit (the repository's HEAD: ""), else checking out
-// branch (at commit, checked out nowhere else); a slot reserved for it
-// (the TEST_ENV_NUMBER its specs run with), taken as long as its slot file
-// is there. The pool's first (an idle one reused, the commit checked out;
-// gone or broken: made again; changed by hand: skipped), then
+// detached HEAD at commit (origin's default branch: "", see target), else
+// checking out branch (at commit, checked out nowhere else); a slot
+// reserved for it (the TEST_ENV_NUMBER its specs run with), taken as long
+// as its slot file is there. The pool's first (an idle one reused, the commit checked out,
+// a move to the target waited for or finished, see Freshen; gone or
+// broken: made again; changed by hand: skipped), then
 // overflow's. Its slot, the worktree, whether it was reused. Slot files:
 // "<worktree> <base commit> [<branch>]", then the repository's branches at
 // that time, one a line
@@ -93,9 +94,12 @@ func Worktree(repository, commit, branch string) (int, string, bool, error) {
 	defer lock.Close()
 	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
 
-	base, err := git(root, "rev-parse", "--verify", orElse(commit, "HEAD")+"^{commit}")
+	base, err := target(root)
+	if commit != "" {
+		base, err = git(root, "rev-parse", "--verify", commit+"^{commit}")
+	}
 	if err != nil {
-		return 0, "", false, errors.New("no commit " + orElse(commit, "HEAD") + " in " + root)
+		return 0, "", false, errors.New("no commit " + orElse(commit, "to start from") + " in " + root)
 	}
 	if branch != "" {
 		if at, _ := git(root, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); at != base {
@@ -108,6 +112,9 @@ func Worktree(repository, commit, branch string) (int, string, bool, error) {
 			continue
 		}
 		wt := slotWorktree(root, repo, n)
+		if pooled(n) {
+			settleMove(wt) // (moved to the target behind: waited for, see Freshen)
+		}
 		switch {
 		case pooled(n) && reuse(wt, base, branch):
 			reused = true
@@ -214,7 +221,7 @@ func settle(worktree string) { _, _ = git(worktree, "update-index", "-q", "--ref
 
 // Warm: agent-warm, the pool of the repository at repository made whole:
 // each of its slots (1-5) free, its worktree gone or broken, made again at
-// the repository's HEAD, its full setup run (TEST_ENV_NUMBER its slot:
+// the target (see target), its full setup run (TEST_ENV_NUMBER its slot:
 // its test databases made, see agent-setup). What it did, a line a slot
 //
 // Its usage: deck help agent-warm (help/text/agent-warm.txt)
@@ -237,7 +244,7 @@ func warmSlot(root string, n int) string {
 	if err := os.MkdirAll(slots, 0o755); err != nil {
 		return err.Error()
 	}
-	base, err := git(root, "rev-parse", "--verify", "HEAD^{commit}")
+	base, err := target(root)
 	if err != nil {
 		return err.Error()
 	}
@@ -282,7 +289,9 @@ type SlotView struct {
 	// what it holds, see Sweep), stopped (its agent gone, not swept yet, or
 	// just spawned), idle (a pool's, free), changed (idle, its tracked
 	// files changed by hand: skipped by spawns), missing (a pool's, no
-	// worktree), broken (a directory there, not a worktree of ours)
+	// worktree), broken (a directory there, not a worktree of ours),
+	// warming (idle, being moved to the target, see Freshen), interrupted
+	// (its move cut short: finished by the next spawn, or Freshen)
 	State          string
 	Branch, Commit string // its branch, else "" and the commit it's at (short)
 }
@@ -332,6 +341,16 @@ func slotView(root, repo, file string, n int, mine map[int]bool) *SlotView {
 		return nil
 	case !worktreeOf(root, wt):
 		v.State = "broken"
+	}
+	if v.State == "" {
+		if live, interrupted := moving(wt); live {
+			v.State = "warming"
+		} else if interrupted {
+			v.State = "interrupted"
+		}
+	}
+	switch {
+	case v.State != "":
 	case unchanged(wt):
 		v.State = "idle"
 	default:
@@ -347,7 +366,7 @@ func slotView(root, repo, file string, n int, mine map[int]bool) *SlotView {
 }
 
 // Recreate: slot n of the repository checked out at root made anew, at
-// its HEAD, its full setup run (see Warm); refused while taken (see
+// the target, its full setup run (see Warm); refused while taken (see
 // Remove). Its changes, if any, lost: ask first
 func Recreate(root string, n int) error {
 	if err := Remove(root, n); err != nil {
