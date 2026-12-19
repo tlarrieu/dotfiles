@@ -21,7 +21,7 @@ import (
 //
 // Its usage: deck help agent-worktree (help/text/agent-worktree.txt)
 func Worktree(repository, commit, branch string) (int, string, error) {
-	first, last := 11, 19 // (a range clear of ours: AGENT_SLOTS overrides it, 11-19 say)
+	first, last := 1, 5 // (5 at most, Redis's 16 databases clear: AGENT_SLOTS overrides it, 1-5 say)
 	if s := os.Getenv("AGENT_SLOTS"); s != "" {
 		a, b, _ := strings.Cut(s, "-")
 		first, _ = strconv.Atoi(a)
