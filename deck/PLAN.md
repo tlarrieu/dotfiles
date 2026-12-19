@@ -84,10 +84,12 @@ full screen (its head atop, the hunk last on in sight if it fits).
 - w: the file marked viewed, the next one in the sequence shown. None
   left: a card, all N files viewed (ẞ/ß back to the last, w there
   unmarks it).
-- On the file's head: its place (3/12, viewed ones counted, their count
-  told); on code, its specs (or untested); on a spec, the code it tests.
-- Under its last hunk, dimmed: the next file in the sequence (path, +/−),
-  or that it's the last.
+- On the file's head: on code, its specs (or untested); on a spec, the
+  code it tests.
+- A card pinned at the pane's bottom, over the key hints, as a file's
+  head: its glyph (fa arrow right to bracket) before the next file in
+  the sequence (its path), or that it's the last; in a cell at the right, its place (3/12, viewed ones
+  counted, their count told).
 - ctrl+t: a picker over every file (viewed, noise hidden included), the
   one picked shown.
 - Comment mode (enter): the file shown only; Þ/ẞ to move on.

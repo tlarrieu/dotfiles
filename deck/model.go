@@ -180,6 +180,7 @@ type model struct {
 	focusFiles             focusMarks
 	focusSpans, focusNoise []fileSpan
 	focusHunks             []int
+	paneFoot               []string // the tab drawn's foot, pinned at the pane's bottom (see focusOn)
 	focusAt                int
 	focusTab               string
 	drawnTab               string

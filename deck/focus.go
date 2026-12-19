@@ -156,9 +156,10 @@ func spanAt(spans []fileSpan, hunks []int, scroll int) (file, hunk int) {
 }
 
 // focusOn: lines, r's diff on tab built whole (its stops, its marks), cut
-// to the file shown, the next one told under it (the last: what's left
-// out told after it, if any); its hunks, its files, its stops those the
-// pane has. All of them viewed: a card saying so
+// to the file shown (the last: what's left out told after it, if any);
+// the next one, its place among them told at the pane's bottom (see
+// focusFoot); its hunks, its files, its stops those the pane has. All of
+// them viewed: a card saying so
 func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, marks diffMarks, width int) []string {
 	m.focusTab, m.focusSpans, m.focusNoise, m.focusHunks, m.focusAt = m.hunkTab(), marks.files, marks.hidden, marks.hunks, -1
 	m.drawnSpans, m.drawnHunks = nil, nil
@@ -173,7 +174,8 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 			"", dim.Render(" ẞ the last one · ctrl+t any of them"))
 	}
 	f := marks.files[at]
-	out := append(append([]string(nil), lines[f.top:f.bottom+1]...), "", m.focusNext(at, width))
+	out := append([]string(nil), lines[f.top:f.bottom+1]...)
+	m.paneFoot = m.focusFoot(at, width)
 	if at == len(marks.files)-1 {
 		out = append(out, lines[f.bottom+1:]...)
 	}
@@ -190,16 +192,32 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 	return out
 }
 
-// focusNext: the line under the file shown (the at-th): the next one Þ
-// shows, dimmed, or that it's the last
-func (m *model) focusNext(at, width int) string {
+// focusFoot: the card at the pane's bottom, the at-th file shown, as a
+// file's head (see diffTabHunks): gNextFile before the next file Þ shows
+// (or that it's the last); at its end, its place among them in a cell
+// (viewed ones told, its own marked)
+func (m *model) focusFoot(at, width int) []string {
+	viewed := 0
+	for _, s := range m.focusSpans {
+		viewed += b2i(s.viewed)
+	}
+	place := fmt.Sprintf("%d/%d", at+1, len(m.focusSpans))
+	if viewed > 0 {
+		place += dim.Render(fmt.Sprintf(" · %d viewed", viewed))
+	}
+	if m.focusSpans[at].viewed {
+		place = green.Render(gViewed+" ") + place
+	}
+	mark := dim.Render(gNextFile+" ") + " "
+	line := mark + dim.Render("The last file") + cardCell + place
 	for _, s := range m.focusSpans[at+1:] {
 		if !s.viewed {
-			counts := fmt.Sprintf("  +%d −%d", s.add, s.del)
-			return dim.Render(" Next: " + cutLeft(s.path, max(width-7-w(counts), 1)) + counts)
+			room := max(width-4-w(mark)-(w(place)+3), 1) // (its cell's, a space each side and an edge)
+			line = mark + cutLeft(s.path, room) + cardCell + place
+			break
 		}
 	}
-	return dim.Render(" The last file")
+	return cardBox([]string{line}, width)
 }
 
 // focusSet: the at-th file of those drawn last shown (-1: none), its

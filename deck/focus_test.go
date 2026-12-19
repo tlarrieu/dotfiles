@@ -45,21 +45,22 @@ func shownFile(t *testing.T, m *model) string {
 	return m.paneFiles[0].path
 }
 
-// Full screen: a file at a time, its place told on its head, the next
-// one under it; Þ ẞ from file to file (none further: as it was); kept
+// Full screen: a file at a time, the next one, its place told at the
+// pane's bottom; Þ ẞ from file to file (none further: as it was); kept
 // by pull request, across runs
 func TestFocusFiles(t *testing.T) {
 	m, _ := focusModel(t, longDiff(3, 3))
 	v := ansi.Strip(m.View())
-	if shownFile(t, m) != "f1.rb" || strings.Contains(v, "f2 starts") || !strings.Contains(v, "│ 1/3 │") || !strings.Contains(v, "Next: f2.rb  +1 −0") {
-		t.Errorf("not f1 alone, its place, the next one:\n%s", v)
+	if shownFile(t, m) != "f1.rb" || strings.Contains(v, "f2 starts") || strings.Count(v, "1/3 │") != 1 ||
+		paneFoot(v) != gNextFile+" f2.rb | 1/3" {
+		t.Errorf("not f1 alone, its place, the next one at the bottom:\n%s", v)
 	}
 	press(m, "ẞ")
 	if shownFile(t, m) != "f1.rb" {
 		t.Error("before the first: moved")
 	}
 	drawn(m, "Þ", "Þ")
-	if v := ansi.Strip(m.View()); shownFile(t, m) != "f3.rb" || !strings.Contains(v, "The last file") || !strings.Contains(v, "│ 3/3 │") {
+	if v := ansi.Strip(m.View()); shownFile(t, m) != "f3.rb" || paneFoot(v) != gNextFile+" The last file | 3/3" {
 		t.Errorf("not on f3, the last:\n%s", v)
 	}
 	press(m, "Þ")
@@ -75,6 +76,17 @@ func TestFocusFiles(t *testing.T) {
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "f1.rb") || !strings.Contains(v, "f3.rb") || strings.Contains(v, "│ 1/3 │") {
 		t.Errorf("beside the list, not all of them:\n%s", v)
 	}
+}
+
+// paneFoot: the card at the pane's bottom (over the key hints), its
+// line, its cells' edges as " | ", trimmed
+func paneFoot(view string) string {
+	lines := strings.Split(strings.TrimRight(view, "\n"), "\n")
+	if n := len(lines); n < 4 || !strings.Contains(lines[n-4], "╭") || !strings.Contains(lines[n-2], "╰") {
+		return ""
+	}
+	line := strings.Trim(strings.TrimSpace(lines[len(lines)-3]), "│")
+	return strings.Join(strings.Fields(strings.ReplaceAll(line, "│", "|")), " ")
 }
 
 // twoHunks: f1 with two hunks far apart (each its first line "f1 at N"),

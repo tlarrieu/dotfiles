@@ -428,10 +428,6 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 	for _, e := range hidden {
 		marks.hidden = append(marks.hidden, e.span(d.files[e.file], -1, -1))
 	}
-	viewedN := 0
-	for _, e := range entries {
-		viewedN += b2i(e.viewed)
-	}
 	var all, stops []stop
 	group := 0
 	inner := max(width-4, 1)
@@ -442,7 +438,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		}
 	}
 	var out []string
-	for n, e := range entries {
+	for _, e := range entries {
 		f := d.files[e.file]
 		counts := green.Render(fmt.Sprintf("+%d", f.add)) + " " + red.Render(fmt.Sprintf("−%d", f.del))
 		// What it is first (new, binary, deleted; untested; in focus, its
@@ -464,22 +460,9 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		if e.dismissed {
 			counts = yellow.Render("changed since viewed") + dim.Render(" · ") + counts
 		}
-		// In focus, its place among them (see focus.go) in a cell of its
-		// own at the end, viewed ones told
-		place := ""
-		if view.focus {
-			place = fmt.Sprintf("%d/%d", n+1, len(entries))
-			if viewedN > 0 {
-				place += dim.Render(fmt.Sprintf(" · %d viewed", viewedN))
-			}
-			if e.viewed {
-				place = green.Render(gViewed+" ") + place
-			}
-			counts += cardCell + place
-		}
 		// Its path cut from the left (its file name kept), its counts in a
 		// cell of their own at the end (see cardCell)
-		room := max(inner-w(strings.ReplaceAll(counts, cardCell, ""))-3-3*b2i(place != ""), 1)
+		room := max(inner-w(counts)-3, 1)
 		mark := ""
 		if e.viewed { // (its glyph in a cell of its own, as a pane's head's: see paneHead)
 			mark, room = green.Render(gViewed+" ")+cardLine.Render("│")+" ", max(room-4, 1)

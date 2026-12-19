@@ -377,8 +377,13 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	// took unfocused: what it grows by drawn over what's above it, nothing
 	// moving (what it hides seen scrolling past the end, see
 	// detailDown); its skills over what's right above it
+	// Else a tab's own foot (a file at a time's, see focus.go), pinned
+	// at the pane's bottom
 	var pinned, foot, pop []string
 	reserve := 0
+	if !agent {
+		pinned = m.paneFoot
+	}
 	if agent {
 		r := m.selected()
 		pinned = m.agentFoot(r, width)
@@ -473,7 +478,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	// The Agent tab's box at the bottom, however short its transcript: the
 	// room left blank over what's pinned (right over the box, as ever)
 	gap := 0
-	if agent && len(foot) > 0 {
+	if agent && len(foot) > 0 || !agent && len(pinned) > 0 {
 		gap = max(avail-reserve-len(content)-len(pinned)-past, 0)
 	}
 	body := append(append(append(content, make([]string, gap)...), pinned...), make([]string, past)...)
@@ -2047,7 +2052,7 @@ func emptyCard(glyph, text string, width int) []string {
 
 func (m *model) viewDetail(width int) string {
 	m.tabSpots = m.tabSpots[:0]
-	m.paneStops = nil // (the tab drawn's, see tabStops)
+	m.paneStops, m.paneFoot = nil, nil // (the tab drawn's, see tabStops, focusOn)
 	h := m.listHeight()
 	inner := width - 1 - detailInset
 	r := m.selected()
