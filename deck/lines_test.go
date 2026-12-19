@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 // Two hunks, a line removed in the first, one added in the second
@@ -33,7 +35,7 @@ func linesModel(t *testing.T, width int) (*model, *stubs) {
 func TestLineMode(t *testing.T) {
 	m, s := linesModel(t, 150)
 	drawn(m, "c")
-	if !m.lineOn() || m.lines.at != 0 {
+	if !m.lineOn() || m.lines.at != 1 || !m.paneCodes[0].file {
 		t.Fatalf("not on the first line: %+v", m.lines)
 	}
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
@@ -46,7 +48,7 @@ func TestLineMode(t *testing.T) {
 	}
 	drawn(m, "v", "j", "j")
 	from, to, first, last := m.lineRange()
-	if from != 1 || to != 3 || first != (lineRef{"LEFT", 2}) || last != (lineRef{"RIGHT", 3}) {
+	if from != 2 || to != 4 || first != (lineRef{"LEFT", 2}) || last != (lineRef{"RIGHT", 3}) {
 		t.Fatalf("range %d-%d: %+v %+v", from, to, first, last)
 	}
 	drawn(m, "þ")
@@ -188,17 +190,98 @@ func TestLineHalfPage(t *testing.T) {
 	_ = m.View()
 	drawn(m, "c")
 	half := max(m.listHeight()/2, 1)
-	from := m.paneCodes[m.lines.at].at
+	start, from := m.lines.at, m.paneCodes[m.lines.at].at
 	drawn(m, "ctrl+d")
 	at := m.lines.at
-	if got := m.paneCodes[at].at; got > from+half || at == 0 || at == len(m.paneCodes)-1 {
+	if got := m.paneCodes[at].at; got > from+half || at <= start || at == len(m.paneCodes)-1 {
 		t.Fatalf("ctrl+d: line %d, from %d (half %d)", got, from, half)
 	}
 	drawn(m, "ctrl+u")
-	if m.lines.at != 0 {
-		t.Errorf("ctrl+u: not back on the first line: %d", m.lines.at)
+	if m.lines.at > start {
+		t.Errorf("ctrl+u: not back up to the first line: %d", m.lines.at)
 	}
 	if !m.lineOn() {
 		t.Error("line mode off")
 	}
+}
+
+// k over the first line: the file's head, the whole file's: c a comment
+// on it (no line), drawn under its head; v no range from it, a range
+// never onto it; c on my draft there written anew, x dropping it
+func TestLineModeFile(t *testing.T) {
+	m, s := linesModel(t, 150)
+	drawn(m, "c", "k")
+	if !m.paneCodes[m.lines.at].file {
+		t.Fatalf("not on the head: %+v", m.paneCodes[m.lines.at])
+	}
+	drawn(m, "v")
+	if m.lines.anchor >= 0 || !strings.Contains(m.note, "no range") {
+		t.Errorf("a range from the head: %q", m.note)
+	}
+	drawn(m, "c")
+	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a.rb, the whole file") {
+		t.Fatalf("no prompt, or not on the file: %+v", m.ask)
+	}
+	typed(m, "Split it up")
+	press(m, "enter")
+	if got := s.lastOf("github_draft_comment"); got != "github_draft_comment acme/api 4127 abc123 a.rb    Split it up" {
+		t.Errorf("sent %q", got)
+	}
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	head, said := -1, -1
+	for i, l := range lines {
+		if head < 0 && strings.Contains(l, "a.rb") {
+			head = i
+		}
+		if strings.Contains(l, "Split it up") {
+			said = i
+		}
+	}
+	if head < 0 || said < 0 || said > head+6 {
+		t.Errorf("not under its head (%d, %d):\n%s", head, said, strings.Join(lines, "\n"))
+	}
+	drawn(m, "j", "v", "k")
+	if m.paneCodes[m.lines.at].file {
+		t.Error("a range onto the head")
+	}
+	drawn(m, "esc", "k")
+	d := m.details[detailKey(m.selected())]
+	for i := range d.Threads {
+		if d.Threads[i].Body == "Split it up" {
+			d.Threads[i].Comment = "C7" // (as GitHub has it, fetched again)
+		}
+	}
+	m.tabCache.key = tabKey{}
+	drawn(m, "c")
+	if m.ask == nil || m.ask.input.Value() != "Split it up" || !strings.Contains(ansi.Strip(m.ask.heading), "my draft on a.rb, the whole file") {
+		t.Fatalf("not editing it: %+v", m.ask)
+	}
+	press(m, "esc")
+	drawn(m, "x")
+	if m.confirm == nil {
+		t.Fatal("x: not asked")
+	}
+	press(m, "y")
+	if got := s.lastOf("github_edit_draft"); got != "github_edit_draft C7 " {
+		t.Errorf("sent %q", got)
+	}
+}
+
+// On its file's head: its name in the accent, bold, the row not shaded
+func TestLineModeFileMark(t *testing.T) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+	m, _ := linesModel(t, 150)
+	m.tabCache.key = tabKey{}
+	drawn(m, "c", "k")
+	for _, l := range strings.Split(m.View(), "\n") {
+		if strings.Contains(ansi.Strip(l), "a.rb") {
+			if !strings.Contains(l, sgrOf(accent.Bold(true))+"a.rb") || strings.Contains(l, sgrOf(cursorRow)) {
+				t.Errorf("not marked so: %q", l)
+			}
+			return
+		}
+	}
+	t.Error("no head")
 }

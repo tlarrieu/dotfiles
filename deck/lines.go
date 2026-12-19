@@ -17,7 +17,9 @@ import (
 // :Review does: v off the mode submits them). j k a line down, up (the
 // view following), h l the old code's side, the new's (split, see
 // split.go); þ ß the next hunk's first line, the previous one's; ctrl+n
-// ctrl+p the next file, the previous one (as ever), on its first line. v
+// ctrl+p the next file, the previous one (as ever), on its first line; k
+// over its first line, its head: the whole file's (a comment on it, as
+// GitHub has them, no range from there, see onFile). v
 // a range from there (across hunks, sides: GitHub takes both, see
 // PLAN.md), v again to drop it; c, enter: the comment written (the
 // inline prompt, as a reply's), sent (see draftLines), my draft there
@@ -36,11 +38,12 @@ type lineRef struct {
 // codeRow: a row of a diff's code, as its tab has it: its line there (see
 // diffMarks.codes), its file, its hunk (among the tab's), its lines: the
 // old code's on its left, the new's on its right (unified: one of them,
-// the whole row's; split: either, both)
+// the whole row's; split: either, both). Its file's head (file): the whole
+// file's, no lines (its ref: none), no hunk (-1)
 type codeRow struct {
 	at, hunk    int
 	path        string
-	split       bool
+	split, file bool
 	left, right lineRef
 }
 
@@ -80,7 +83,7 @@ func (m *model) lineOn() bool {
 		return false
 	}
 	if path := m.focusSpans[m.focusAt].path; path != c.path {
-		c.path, c.at, c.anchor, c.follow = path, 0, -1, true
+		c.path, c.at, c.anchor, c.follow = path, firstCode(m.paneCodes), -1, true
 	}
 	if len(m.paneCodes) == 0 {
 		return false
@@ -88,6 +91,17 @@ func (m *model) lineOn() bool {
 	c.at = max(min(c.at, len(m.paneCodes)-1), 0)
 	c.anchor = min(c.anchor, len(m.paneCodes)-1)
 	return true
+}
+
+// firstCode: the first of codes on a line (past its file's head; none:
+// the head)
+func firstCode(codes []codeRow) int {
+	for i, c := range codes {
+		if !c.file {
+			return i
+		}
+	}
+	return 0
 }
 
 // enterLines: c on a pull request's Code tab, full screen: line mode on,
@@ -105,10 +119,13 @@ func (m *model) enterLines(r *board.Row) tea.Cmd {
 		from = h + m.paneDrop
 	}
 	for i, c := range m.paneCodes {
-		if c.at >= from {
+		if c.at >= from && !c.file {
 			at = i
 			break
 		}
+	}
+	if at < 0 {
+		at = firstCode(m.paneCodes)
 	}
 	m.talk = nil
 	unsent := map[string]string{} // (those of the mode before, kept)
@@ -116,7 +133,7 @@ func (m *model) enterLines(r *board.Row) tea.Cmd {
 		unsent = m.unsentLines
 	}
 	m.unsentLines = unsent
-	m.lines = &lineCursor{row: r.Key, tab: m.shownTab(), path: m.focusSpans[m.focusAt].path, at: max(at, 0),
+	m.lines = &lineCursor{row: r.Key, tab: m.shownTab(), path: m.focusSpans[m.focusAt].path, at: at,
 		right: true, anchor: -1, follow: true, unsent: unsent}
 	return nil
 }
@@ -174,6 +191,8 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 	case "v":
 		if c.anchor >= 0 {
 			c.anchor = -1
+		} else if codes[c.at].file {
+			m.say("The whole file: no range from it")
 		} else {
 			c.anchor, c.anchorRight = c.at, c.right
 		}
@@ -197,6 +216,9 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 		return nil, false
 	default:
 		return nil, !strings.HasPrefix(k, "ctrl+") && k != "?" && k != "tab" && k != "shift+tab" // (the pane's others: not in the mode)
+	}
+	if c.anchor >= 0 && codes[c.at].file { // (a range: of lines alone, its file's head left out)
+		c.at = min(c.at+1, len(codes)-1)
 	}
 	return nil, true
 }
@@ -236,6 +258,9 @@ func (m *model) lineRange() (from, to int, first, last lineRef) {
 // linesSaid: lines first to last as a heading tells them (the old code's
 // told so)
 func linesSaid(first, last lineRef) string {
+	if last.side == "" {
+		return "the whole file"
+	}
 	at := func(l lineRef) string {
 		if l.side == "LEFT" {
 			return itoa(l.num) + " (old)"
@@ -286,7 +311,10 @@ func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text,
 		m.lines.unsent[key] = text
 		return nil
 	}
-	side, start := last.side, ""
+	side, start, line := last.side, "", itoa(last.num)
+	if last.side == "" { // (the whole file's, see onFile)
+		line = ""
+	}
 	if first != last {
 		start = itoa(first.num)
 		if first.side != last.side {
@@ -314,7 +342,7 @@ func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text,
 			cursor.unsent[key] = text
 		}
 	}, pr.Label()+": comment drafted ("+linesSaid(first, last)+"): v to submit it",
-		"github_draft_comment", pr.Repo, itoa(pr.Number), d.head, path, side, start, itoa(last.num), text)
+		"github_draft_comment", pr.Repo, itoa(pr.Number), d.head, path, side, start, line, text)
 }
 
 // myDraft: my draft on the cursor's line (the last one, several there;
@@ -367,7 +395,11 @@ func (m *model) dropLines(r *board.Row) tea.Cmd {
 func (m *model) editLines(r *board.Row, t thread) tea.Cmd {
 	id, was := t.Comment, t.Body
 	pr := detailRow(r)
-	heading := bold.Render(pr.Label()) + ": my draft on " + t.Path + ", " + linesSaid(lineRef{t.Side, cmp.Or(t.Start, t.Line)}, lineRef{t.Side, t.Line})
+	first, last := lineRef{t.Side, cmp.Or(t.Start, t.Line)}, lineRef{t.Side, t.Line}
+	if onFile(t) {
+		first, last = lineRef{}, lineRef{}
+	}
+	heading := bold.Render(pr.Label()) + ": my draft on " + t.Path + ", " + linesSaid(first, last)
 	cmd := m.openText(heading, "a comment, in markdown", func(text string) tea.Cmd {
 		if strings.TrimSpace(text) == "" || text == was {
 			return nil
@@ -392,8 +424,12 @@ func (m *model) editLines(r *board.Row, t thread) tea.Cmd {
 	return tea.Batch(cmd, read)
 }
 
-// covers: whether t is on line l (its side's, from its start to its last)
+// covers: whether t is on line l (its side's, from its start to its last;
+// none: the whole file, t on it)
 func covers(t thread, l lineRef) bool {
+	if l.side == "" {
+		return onFile(t)
+	}
 	if t.Outdated || cmp.Or(t.Side, "RIGHT") != l.side {
 		return false
 	}
@@ -418,7 +454,8 @@ func (m *model) myAuthor(r *board.Row) string {
 }
 
 // lineFrame: content (the tab's, as the pane has it), the cursor's rows
-// shaded (a split row's side alone, the range's ends); the cursor's row
+// shaded (a split row's side alone, the range's ends; on its file's head,
+// its name in the accent instead); the cursor's row
 // to scroll to (-1: none)
 func (m *model) lineFrame(content []string) ([]string, int) {
 	if !m.lineOn() {
@@ -434,6 +471,12 @@ func (m *model) lineFrame(content []string) ([]string, int) {
 			continue
 		}
 		line := out[row.at]
+		if row.file { // (its head: its name in the accent, bold, the row as it is)
+			if on := sgrOf(bold); on != "" {
+				out[row.at] = strings.Replace(line, on, sgrOf(accent.Bold(true)), 1)
+			}
+			continue
+		}
 		width := w(line)
 		inner := width - 4
 		l, r := 2, 2+inner

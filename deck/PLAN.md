@@ -77,7 +77,3 @@ shown), each note found again by its code, not its numbers.
   the mode wired there too.
 - Spawning in place on a row with no agent: its Dir a worktree with a
   branch (most), the main checkout itself (AGENT_IN_PLACE there too?).
-
-# Later, maybe
-
-- make it possible to comment a file, in addition to code hunks

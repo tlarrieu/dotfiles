@@ -314,7 +314,7 @@ type codeEntry struct {
 func codeLayout(d *rowDiff, threads []thread, view codeView) (out, hidden []codeEntry) {
 	talked := map[string]bool{} // (those it shows: on its lines, see threadAt)
 	for _, t := range threads {
-		talked[t.Path] = talked[t.Path] || !t.Outdated && t.Line > 0
+		talked[t.Path] = talked[t.Path] || !t.Outdated // (on its lines, else on the file: under its head)
 	}
 	is := func(match func(string) bool, f diffFile) bool {
 		return match != nil && (match(f.path) || f.from != "" && match(f.from))
@@ -497,6 +497,17 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 			out = append(out, box...)
 			continue
 		}
+		// Its head a row of its code's, for line mode (the whole file's,
+		// see lines.go); the threads on the whole file under it
+		diffMarksOf.codes = append(diffMarksOf.codes, codeRow{at: len(out) + 1, hunk: -1, path: f.path, file: true})
+		for _, t := range byPath[f.path] {
+			if onFile(t) {
+				inline, at := threadInlineStops(t, inner, now, seen)
+				card = append(card, cardRule)
+				stops = append(stops, grouped(shifted(at, len(card)), &group)...)
+				card = append(card, inline...)
+			}
+		}
 		placed := map[int]bool{} // (its threads shown on its lines, by index)
 		for _, h := range f.hunks {
 			card = append(card, cardRule)
@@ -589,6 +600,9 @@ func threadAt(t thread, lines []diffLine) int {
 	}
 	return -1
 }
+
+// onFile: whether t is on the whole file, not on lines of it
+func onFile(t thread) bool { return t.Line <= 0 && !t.Outdated }
 
 // onSide: whether l is of t's side's code (see threadAt)
 func onSide(t thread, l diffLine) bool {
