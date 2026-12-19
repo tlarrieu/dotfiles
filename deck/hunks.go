@@ -19,33 +19,13 @@ import (
 // (see paneBody), the file's head pinned over it still
 
 // jumpHunk: a hunk jump asked (dir: 1 on, -1 back; 2, -2: the last,
-// the first), on a diff's tab. A file at a time (see focus.go), none
-// further in it: on to the next file's first, the previous one's last
-// (3: its last, atop)
+// the first), on a diff's tab. A file at a time (see focus.go): within
+// it, none further: nothing (ctrl+n, ctrl+p go file to file)
 func (m *model) jumpHunk(dir int) {
 	if t := m.shownTab(); t != tabDiff && t != tabPending {
 		return
 	}
-	if (dir == 1 || dir == -1) && m.focused() && !m.hunkThere(dir) {
-		m.stepFile(dir, dir < 0)
-		return
-	}
 	m.hunkJump = dir
-}
-
-// hunkThere: whether a hunk jump (dir 1, -1) has one to go to, in the
-// hunks drawn last (see landHunk)
-func (m *model) hunkThere(dir int) bool {
-	from := m.scroll + hunkTop
-	if at := m.hunkAt(); at >= 0 {
-		from = at
-	}
-	for _, h := range m.paneHunks {
-		if dir > 0 && h > from || dir < 0 && h < from {
-			return true
-		}
-	}
-	return false
 }
 
 // hunkTop: the rows atop the window over a hunk jumped to: its file's
@@ -64,12 +44,6 @@ func (m *model) landHunk(n, room int) bool {
 			to, scroll = h[len(h)-1], max(n-room, 0)
 		}
 		m.scroll = scroll
-		m.hunkScroll, m.hunkWas, m.hunkOn = m.scroll, to, m.hunkTab()
-		return true
-	}
-	if h := m.paneHunks; len(h) > 0 && dir == 3 { // (atop, as ß lands)
-		to := h[len(h)-1]
-		m.scroll = max(min(to-hunkTop, n-room), 0)
 		m.hunkScroll, m.hunkWas, m.hunkOn = m.scroll, to, m.hunkTab()
 		return true
 	}

@@ -18,9 +18,8 @@ import (
 // their code, viewed files in full too), cut to its card (its hunks, its
 // comments' stops with it: þ ß, comment mode in it alone), the next one
 // told under it. Its files in the layout's order, viewed ones skipped:
-// Þ ẞ the next, previous one, at its top; þ ß past its last hunk, before
-// its first, on to the next file's first, the previous one's last (a file
-// with none: a stop of its own). ctrl+k: from code to its first spec, from
+// ctrl+n ctrl+p the next, previous one, at its top; þ ß within it only
+// (past its last hunk, before its first: nothing). ctrl+k: from code to its first spec, from
 // a spec to its code; ctrl+t: any of them picked (its noise hidden too,
 // shown again so). w: the file viewed, the next one shown (none left: a
 // card saying so). The file shown kept by pull request (see focusMarks;
@@ -196,7 +195,7 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 	if at < 0 {
 		m.paneStops = nil
 		return append(emptyCard(gViewed, fmt.Sprintf("All %d files viewed", len(marks.files)), width),
-			"", dim.Render(" ẞ the last one · ctrl+t any of them"))
+			"", dim.Render(" ctrl+p the last one · ctrl+t any of them"))
 	}
 	f := marks.files[at]
 	out := append([]string(nil), lines[f.top:f.bottom+1]...)
@@ -218,7 +217,7 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 }
 
 // focusFoot: the card at the pane's bottom, the at-th file shown, as a
-// file's head (see diffTabHunks): gNextFile before the next file Þ shows
+// file's head (see diffTabHunks): gNextFile before the next file ctrl+n shows
 // (or that it's the last); at its end, its place among them in a cell
 // (viewed ones told, its own marked)
 func (m *model) focusFoot(at, width int) []string {
@@ -264,8 +263,8 @@ func (m *model) focusSet(at int) {
 }
 
 // focusTo: the file at path shown ("": the first not viewed), at its
-// top, its first hunk marked; back (end): its last, atop
-func (m *model) focusTo(path string, end ...bool) {
+// top, its first hunk marked
+func (m *model) focusTo(path string) {
 	r := m.selected()
 	if r == nil {
 		return
@@ -273,16 +272,12 @@ func (m *model) focusTo(path string, end ...bool) {
 	m.focusFiles.set(focusKey(r, m.shownTab()), path, m.now)
 	m.focusSet(focusIndex(m.focusSpans, path))
 	m.scroll, m.hunkJump, m.fileOn, m.hunkOn = 0, -2, "", ""
-	if h := m.paneHunks; len(end) > 0 && end[0] && len(h) > 0 { // (as landed, till drawn: see hunkAt)
-		m.hunkJump = 3
-		m.hunkScroll, m.hunkWas, m.hunkOn = m.scroll, h[len(h)-1], m.hunkTab()
-	}
 }
 
-// stepFile: Þ (dir 1), ẞ (-1): the next file not viewed, the previous
-// one (none left to read: back to the last, whatever it is); end: at its
-// last hunk (see focusTo). Whether there was one
-func (m *model) stepFile(dir int, end ...bool) bool {
+// stepFile: ctrl+n (dir 1), ctrl+p (-1), full screen: the next file not viewed, the previous
+// one (none left to read: back to the last, whatever it is). Whether
+// there was one
+func (m *model) stepFile(dir int) bool {
 	if !m.focused() {
 		return false
 	}
@@ -302,7 +297,7 @@ func (m *model) stepFile(dir int, end ...bool) bool {
 	if to < 0 {
 		return false
 	}
-	m.focusTo(spans[to].path, end...)
+	m.focusTo(spans[to].path)
 	return true
 }
 

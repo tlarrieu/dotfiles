@@ -1473,8 +1473,12 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		case "þ", "ß": // (see hunks.go)
 			m.jumpHunk(map[string]int{"þ": 1, "ß": -1}[k])
 			return nil
-		case "Þ", "ẞ": // (see focus.go)
-			m.stepFile(map[string]int{"Þ": 1, "ẞ": -1}[k])
+		case "ctrl+n", "ctrl+p": // a diff a file at a time: file to file (see focus.go); else a row still
+			if m.focused() && len(m.focusSpans) > 0 { // (files to show: the last one, none further, stays)
+				m.stepFile(map[string]int{"ctrl+n": 1, "ctrl+p": -1}[k])
+				return nil
+			}
+		case "Þ", "ẞ": // (the list's sections: not full screen)
 			return nil
 		case "ctrl+k":
 			m.alternate(m.selected())
@@ -1492,7 +1496,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.filter.SetValue("")
 			m.refilter()
 		}
-	case "j", "down", "ctrl+n": // (j, k full screen: a line, see above; ctrl+n, ctrl+p: a row still)
+	case "j", "down", "ctrl+n": // (j, k full screen: a line, see above; ctrl+n, ctrl+p: a row still, but on a file)
 		m.move(m.cursor + 1)
 	case "k", "up", "ctrl+p":
 		m.move(m.cursor - 1)

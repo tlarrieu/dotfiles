@@ -67,22 +67,20 @@ full screen (its head atop, the hunk last on in sight if it fits).
 - The sequence: every file in the layout's order (each code file, its
   specs after it; specs of code the PR doesn't change in their place;
   noise last, faded, out with h). Viewed files skipped.
-- Þ/ẞ: the next, previous file in the sequence, at its top (its first
+- ctrl+n/ctrl+p (Þ/ẞ before): the next, previous file in the sequence, at its top (its first
   hunk marked). None that way: nothing.
-- þ/ß: the next, previous hunk; past the file's last one, the next file's
-  first; before its first, the previous file's last. The last file's last
-  hunk: nothing. A file with no hunks (binary, rename only): a stop of
-  its own.
+- þ/ß: the next, previous hunk, within the file only: past its last one,
+  before its first, nothing (ctrl+n/ctrl+p go file to file).
 - j/k, ctrl+d/u: within the file, stopping at its ends; gg/G: its first,
   last hunk.
 - ctrl+k (my alternate in nvim): from code to its first spec, from a
-  spec back to its code. Several specs: Þ/ẞ walk them (they follow the code in the sequence). No spec:
+  spec back to its code. Several specs: ctrl+n/ctrl+p walk them (they follow the code in the sequence). No spec:
   said so (untested when new); a spec of code not in the PR: said so.
   A viewed file reached by ctrl+k or ctrl+t: in full, marked viewed.
   View 2 (specs beside their code in full) dropped, its head cell, and
   S with it (unbound).
 - w: the file marked viewed, the next one in the sequence shown. None
-  left: a card, all N files viewed (ẞ/ß back to the last, w there
+  left: a card, all N files viewed (ctrl+p back to the last, w there
   unmarks it).
 - On the file's head: on code, its specs (or untested); on a spec, the
   code it tests.
@@ -91,8 +89,9 @@ full screen (its head atop, the hunk last on in sight if it fits).
   the sequence (its path), or that it's the last; in a cell at the right, its place (3/12, viewed ones
   counted, their count told).
 - ctrl+t: a picker over every file (viewed, noise hidden included), the
-  one picked shown.
-- Comment mode (enter): the file shown only; Þ/ẞ to move on.
+  one picked shown. Beside the list too: the window on it, its first
+  hunk marked; off a diff tab: on to Code first.
+- Comment mode (enter): the file shown only; ctrl+n/ctrl+p to move on.
 - The file shown remembered per pull request (as h is); first time: the
   first file not viewed.
 
