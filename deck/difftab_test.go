@@ -140,7 +140,7 @@ func TestDiffTabPR(t *testing.T) {
 
 // Local work no pull request holds, checked out here: its Code tab (its
 // branch against its base, what's uncommitted), in place of "No pull
-// request"; with an agent, ctrl+n between its Agent tab and it
+// request"; with an agent, ctrl+tab between its Agent tab and it
 func TestDiffTabWork(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["work_diff"] = sampleDiff
@@ -163,13 +163,13 @@ func TestDiffTabWork(t *testing.T) {
 	if m.shownTab() != tabAgent {
 		t.Fatalf("tab %d, want its Agent tab", m.shownTab())
 	}
-	press(m, "ctrl+n")
+	press(m, "ctrl+tab")
 	if m.shownTab() != tabDiff {
-		t.Fatalf("ctrl+n: tab %d, want Code", m.shownTab())
+		t.Fatalf("ctrl+tab: tab %d, want Code", m.shownTab())
 	}
-	press(m, "ctrl+n")
+	press(m, "ctrl+tab")
 	if m.shownTab() != tabAgent {
-		t.Fatalf("ctrl+n again: tab %d, want Agent", m.shownTab())
+		t.Fatalf("ctrl+tab again: tab %d, want Agent", m.shownTab())
 	}
 	// Not checked out here: none
 	r.Session, r.Dir = "", ""
@@ -314,7 +314,7 @@ func TestDiffTabNoSigns(t *testing.T) {
 }
 
 // A ticket's, an issue's agent at work in a checkout: its Code tab too,
-// after their own, once fetched (under its Agent tab too); ctrl+n through
+// after their own, once fetched (under its Agent tab too); ctrl+tab through
 // all of them. Nothing changed: none
 func TestDiffTabTicketWork(t *testing.T) {
 	m, s := demoModel(t)
@@ -332,9 +332,9 @@ func TestDiffTabTicketWork(t *testing.T) {
 		t.Fatalf("called %q", s.called)
 	}
 	for _, want := range []int{tabMain, tabDiscussion, tabDiff, tabAgent} {
-		press(m, "ctrl+n")
+		press(m, "ctrl+tab")
 		if m.shownTab() != want {
-			t.Fatalf("ctrl+n: tab %d, want %d", m.shownTab(), want)
+			t.Fatalf("ctrl+tab: tab %d, want %d", m.shownTab(), want)
 		}
 	}
 	showTab(m, tabDiff)

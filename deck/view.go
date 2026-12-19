@@ -1051,7 +1051,7 @@ var keyGroups = []struct {
 		{"c", "reply"}, {"C", "edit mine"}, {"x", "resolve its thread, hide it, delete my draft"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"þ/ß", "full screen, a diff: next, previous hunk"},
 		{"Þ/ẞ", "full screen, a diff: next, previous file"}, {"ctrl+k", "full screen, Code tab: the spec, its code"},
-		{"ctrl+t", "full screen, a diff: pick a file"}, {"ctrl+n/p", "next, previous tab"},
+		{"ctrl+t", "full screen, a diff: pick a file"}, {"ctrl+(shift+)tab", "next, previous tab"}, {"ctrl+n/p", "next, previous row (full screen too)"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"},
 		{"h", "Code tab: hide, show noise"}, {"w", "Code tab: the file atop (shown) viewed, or no more"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},

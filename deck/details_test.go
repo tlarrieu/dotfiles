@@ -150,7 +150,7 @@ func TestFetchDetails(t *testing.T) {
 	if m.shownTab() != tabAgent || strings.Contains(strings.Join(s.called, "|"), "github_pr_details") {
 		t.Fatal("fetched for the Agent tab")
 	}
-	press(m, "ctrl+n") // Overview
+	press(m, "ctrl+tab") // Overview
 	if s.last(s.called) != "github_pr_details acme/api 4133" {
 		t.Fatalf("called %q", s.called)
 	}

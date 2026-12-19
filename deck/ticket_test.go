@@ -17,7 +17,7 @@ import (
 
 // The Ticket tab: its state and priority first, where it belongs, when
 // due, what blocks it; then its title, its description. Its comments: on
-// its Discussion tab (ctrl+n), counted, each a card
+// its Discussion tab (ctrl+tab), counted, each a card
 func TestTicketTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
@@ -48,14 +48,14 @@ func TestTicketTab(t *testing.T) {
 	if strings.Contains(view, "Carol") {
 		t.Errorf("its comment on its Ticket tab:\n%s", view)
 	}
-	press(m, "ctrl+n")
+	press(m, "ctrl+tab")
 	if view := ansi.Strip(m.View()); !strings.Contains(view, "Carol") || !strings.Contains(view, "Two customers hit it") ||
 		strings.Contains(view, "clamp the total") {
 		t.Errorf("Discussion tab:\n%s", view)
 	}
-	press(m, "ctrl+n") // (no agent: back on its Ticket tab)
+	press(m, "ctrl+tab") // (no agent: back on its Ticket tab)
 	if view := ansi.Strip(m.View()); !strings.Contains(view, "clamp the total") {
-		t.Errorf("ctrl+n again, not its Ticket tab:\n%s", view)
+		t.Errorf("ctrl+tab again, not its Ticket tab:\n%s", view)
 	}
 	if !strings.Contains(view, gInbox+" Inbox") {
 		t.Errorf("no Plan section:\n%s", view)
@@ -119,11 +119,11 @@ func TestFetchTicket(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, view)
 		}
 	}
-	press(m, "ctrl+n")
+	press(m, "ctrl+tab")
 	if view := ansi.Strip(m.View()); !strings.Contains(view, "Dave") || !strings.Contains(view, "on it?") {
 		t.Errorf("no comment on its Discussion tab:\n%s", view)
 	}
-	press(m, "ctrl+p")
+	press(m, "ctrl+shift+tab")
 	press(m, "j", "k")
 	if n := strings.Count(strings.Join(s.called, "\n"), "linear_issue INV-31"); n != 1 {
 		t.Errorf("fetched %d times", n)
@@ -285,7 +285,7 @@ func TestTicketAssignee(t *testing.T) {
 	}
 }
 
-// ctrl+n on a ticket with an agent: its Agent tab, then its Discussion (a
+// ctrl+tab on a ticket with an agent: its Agent tab, then its Discussion (a
 // comment waiting on me: first), its Ticket tab, in turn; a Sentry issue:
 // no Discussion tab, its Issue tab shown for it
 func TestTicketTabsCycle(t *testing.T) {
@@ -296,19 +296,19 @@ func TestTicketTabsCycle(t *testing.T) {
 	m.setTab(tabMain)
 	var got []int
 	for range 3 {
-		press(m, "ctrl+n")
+		press(m, "ctrl+tab")
 		got = append(got, m.shownTab())
 	}
 	if got[0] != tabAgent || got[1] != tabDiscussion || got[2] != tabMain {
-		t.Errorf("ctrl+n: tabs %v", got)
+		t.Errorf("ctrl+tab: tabs %v", got)
 	}
-	press(m, "ctrl+p")
+	press(m, "ctrl+shift+tab")
 	if m.shownTab() != tabDiscussion {
-		t.Errorf("ctrl+p: tab %d", m.shownTab())
+		t.Errorf("ctrl+shift+tab: tab %d", m.shownTab())
 	}
 	m.setTab(tabDiscussion)
 	pickKey(t, m, "sentry:101")
-	press(m, "ctrl+n") // (landed on its Agent tab, its agent done)
+	press(m, "ctrl+tab") // (landed on its Agent tab, its agent done)
 	if m.shownTab() != tabMain || !strings.Contains(ansi.Strip(m.View()), "Issue") {
 		t.Errorf("an issue on Discussion: tab %d", m.shownTab())
 	}

@@ -194,6 +194,10 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyCtrlN}
 		case "ctrl+p":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlP}
+		case "ctrl+tab": // (as kitty sends it in deck: alt+tab)
+			msg = tea.KeyMsg{Type: tea.KeyTab, Alt: true}
+		case "ctrl+shift+tab":
+			msg = tea.KeyMsg{Type: tea.KeyShiftTab, Alt: true}
 		case "ctrl+k":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlK}
 		case "ctrl+t":
@@ -631,9 +635,9 @@ func TestAgentTab(t *testing.T) {
 	if v := m.View(); m.shownTab() != tabMain || strings.Contains(v, "line 39") || strings.Contains(v, " Agent ") {
 		t.Fatalf("an Agent tab on a row without an agent:\n%s", v)
 	}
-	press(m, "ctrl+p") // no Agent tab: the last, Code
+	press(m, "ctrl+shift+tab") // no Agent tab: the last, Code
 	if m.shownTab() != tabDiff {
-		t.Fatalf("ctrl+p: tab %d, want Code", m.shownTab())
+		t.Fatalf("ctrl+shift+tab: tab %d, want Code", m.shownTab())
 	}
 	pick(t, m, "api")
 	if m.shownTab() != tabAgent || !strings.Contains(m.View(), "line 39") {
@@ -646,9 +650,9 @@ func TestAgentTab(t *testing.T) {
 		strings.Contains(v, "Discussion") {
 		t.Fatalf("a pull request's tabs on a row without one:\n%s", v)
 	}
-	press(m, "ctrl+n") // (none to step to)
+	press(m, "ctrl+tab") // (none to step to)
 	if m.shownTab() != -1 {
-		t.Errorf("ctrl+n: tab %d, want none", m.shownTab())
+		t.Errorf("ctrl+tab: tab %d, want none", m.shownTab())
 	}
 }
 
@@ -718,18 +722,18 @@ func TestStopAgent(t *testing.T) {
 	}
 }
 
-// ctrl+n/p step the details' tabs (hidden, a narrow window's list alone:
-// nothing, the row kept; h, l: nothing either), pgdn/pgup scroll the
-// details, half their height
+// ctrl+tab, ctrl+shift+tab step the details' tabs (hidden, a narrow
+// window's list alone: nothing, the row kept; h, l: nothing either);
+// ctrl+n, ctrl+p: the next row, the previous one, full screen too;
+// pgdn/pgup scroll them half their height
 func TestCtrlNavigation(t *testing.T) {
 	m, _ := demoModel(t)
 	ctrl := func(k tea.KeyType) { _, cmd := m.Update(tea.KeyMsg{Type: k}); drain(m, cmd) }
 	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30})
 	tab := m.shownTab()
-	ctrl(tea.KeyCtrlN)
-	ctrl(tea.KeyCtrlN)
+	press(m, "ctrl+tab", "ctrl+tab")
 	if m.cursor != 0 || m.full() || m.shownTab() != tab {
-		t.Fatalf("ctrl+n, hidden: cursor %d, full %v, tab %d", m.cursor, m.full(), m.shownTab())
+		t.Fatalf("ctrl+tab, hidden: cursor %d, full %v, tab %d", m.cursor, m.full(), m.shownTab())
 	}
 	m.width = 0
 	pickKey(t, m, "pr:acme/api#4127")
@@ -739,14 +743,30 @@ func TestCtrlNavigation(t *testing.T) {
 	if m.shownTab() != tab {
 		t.Fatalf("h, l: tab %d, was %d", m.shownTab(), tab)
 	}
-	press(m, "ctrl+n")
+	press(m, "ctrl+tab")
 	if m.shownTab() == tab {
-		t.Fatal("ctrl+n: the same tab")
+		t.Fatal("ctrl+tab: the same tab")
 	}
-	press(m, "ctrl+p")
+	press(m, "ctrl+shift+tab")
 	if m.shownTab() != tab {
-		t.Fatalf("ctrl+p: tab %d, want %d", m.shownTab(), tab)
+		t.Fatalf("ctrl+shift+tab: tab %d, want %d", m.shownTab(), tab)
 	}
+	row := m.cursor
+	ctrl(tea.KeyCtrlN)
+	ctrl(tea.KeyCtrlN)
+	ctrl(tea.KeyCtrlP)
+	if m.cursor != row+1 || m.scroll != 0 {
+		t.Fatalf("ctrl+n, ctrl+p: row %d (was %d), scrolled %d", m.cursor, row, m.scroll)
+	}
+	m.cursor = row
+	press(m, "tab")
+	ctrl(tea.KeyCtrlN)
+	ctrl(tea.KeyCtrlN)
+	ctrl(tea.KeyCtrlP)
+	if m.cursor != row+1 || !m.full() {
+		t.Fatalf("full screen, ctrl+n, ctrl+p: row %d (was %d), full %v", m.cursor, row, m.full())
+	}
+	press(m, "tab")
 	press(m, "tab")
 	at := pickKey(t, m, "pr:acme/api#4127") // an agent on it, its Agent tab first
 	press(m, "tab")

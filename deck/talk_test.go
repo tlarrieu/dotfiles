@@ -208,7 +208,7 @@ func TestTalkMode(t *testing.T) {
 	}
 	press(m, "enter")
 	m.View()
-	press(m, "ctrl+n")
+	press(m, "ctrl+tab")
 	m.View()
 	if m.talkOn() {
 		t.Fatal("another tab: still on")

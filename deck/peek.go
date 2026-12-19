@@ -378,7 +378,7 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	switch k {
-	case "j", "down", "k", "up", "G", "ctrl+d", "ctrl+u", "pgdown", "pgup", "home", "end", "ctrl+n", "ctrl+p", "g", "y":
+	case "j", "down", "k", "up", "G", "ctrl+d", "ctrl+u", "pgdown", "pgup", "home", "end", "ctrl+n", "ctrl+p", "alt+tab", "alt+shift+tab", "g", "y":
 	default:
 		m.chord = ""
 		return nil
@@ -454,7 +454,7 @@ func (m *model) viewPeek(frame string) string {
 		right := ansi.TruncateLeft(l, px+width, "")
 		lines[i] = fade(left) + box[i-py] + fade(right)
 	}
-	hint := " " + dim.Render("esc") + " close · " + dim.Render("o") + " open in the browser · " + dim.Render("ctrl+n/p") + " tabs · " +
+	hint := " " + dim.Render("esc") + " close · " + dim.Render("o") + " open in the browser · " + dim.Render("ctrl+(shift+)tab") + " tabs · " +
 		dim.Render("j/k") + " scroll"
 	if len(m.peeks) > 1 {
 		hint += dim.Render(" · ") + accent.Render(strconv.Itoa(len(m.peeks))+" peeks deep")

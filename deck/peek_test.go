@@ -31,7 +31,7 @@ func TestPeekOf(t *testing.T) {
 
 // A pull request listed, peeked at: over deck, as its details full screen
 // show it, deck dimmed around it, the row selected still selected; its
-// keys its own (ctrl+n: its next tab, not the row's), acting ones
+// keys its own (ctrl+tab: its next tab, not the row's), acting ones
 // nothing; esc: back to deck as it was
 func TestPeekListed(t *testing.T) {
 	m, s := demoModel(t)
@@ -50,7 +50,7 @@ func TestPeekListed(t *testing.T) {
 	}
 	before := m.peekShown().tab
 	n := len(s.ran)
-	press(m, "ctrl+n")
+	press(m, "ctrl+tab")
 	press(m, "c", "s", "x", "f", "tab")
 	if m.peekShown() == nil || m.peekShown().tab == before || len(s.ran) != n || m.ask != nil || m.picker != nil || m.detailFull {
 		t.Errorf("keys: tab %d (was %d), ran %q, ask %v, picker %v, full %v", m.peekShown().tab, before, s.ran[n:], m.ask != nil, m.picker != nil, m.detailFull)

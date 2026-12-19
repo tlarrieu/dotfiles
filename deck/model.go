@@ -819,7 +819,7 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 	default:
 		return false
 	}
-	if tabs { // over the details: the next tab, the previous one (as ctrl+n, ctrl+p)
+	if tabs { // over the details: the next tab, the previous one (as ctrl+tab, ctrl+shift+tab)
 		if detailW == 0 || msg.X < listW || inline {
 			return false
 		}
@@ -1490,9 +1490,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.filter.SetValue("")
 			m.refilter()
 		}
-	case "j", "down":
+	case "j", "down", "ctrl+n": // (j, k full screen: a line, see above; ctrl+n, ctrl+p: a row still)
 		m.move(m.cursor + 1)
-	case "k", "up":
+	case "k", "up", "ctrl+p":
 		m.move(m.cursor - 1)
 	case "pgdown", "pgup": // the details shown, half their height (drawn: kept in them, see paneBody)
 		if m.detailShown() {
@@ -1544,13 +1544,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "tab": // the details across the window, the list hidden; back beside it
 		m.detailFull = !m.detailFull
-	case "ctrl+n": // (a narrow window's list alone: nothing)
+	case "alt+tab", "alt+shift+tab": // ctrl+tab, ctrl+shift+tab: kitty sends these in deck (Bubble Tea can't tell them from tab); a narrow window's list alone: nothing
 		if m.detailShown() {
-			m.stepTab(1)
-		}
-	case "ctrl+p":
-		if m.detailShown() {
-			m.stepTab(-1)
+			m.stepTab(map[string]int{"alt+tab": 1, "alt+shift+tab": -1}[k])
 		}
 	case "?":
 		m.help = true
