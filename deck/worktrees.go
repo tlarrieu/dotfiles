@@ -72,7 +72,9 @@ func loadPool() tea.Msg {
 // poolSize: dir's size on disk, behind
 func poolSize(dir string) tea.Cmd {
 	return func() tea.Msg {
-		out, err := exec.Command("du", "-sb", dir).Output()
+		// (the blocks taken: -b, the files' lengths, tells a third less on
+		// 132k small files)
+		out, err := exec.Command("du", "-s", "--block-size=1", dir).Output()
 		if err != nil {
 			return poolSizeMsg{dir, -1}
 		}
@@ -270,7 +272,7 @@ func (m *model) viewPool(width int) []string {
 		}
 		size := ""
 		if n, ok := p.sizes[r.Worktree]; ok && n >= 0 {
-			size = fmt.Sprintf("%.1fG", float64(n)/1e9)
+			size = fmt.Sprintf("%.1fG", float64(n)/(1<<30)) // (GiB, as du -h)
 		}
 		state := poolStates[r.State].Render(fmt.Sprintf("%-8s", r.State))
 		line := head + fmt.Sprintf("%2d  ", r.N) + state + "  " + fmt.Sprintf("%5s", size) + "  " + cut(where, 40)

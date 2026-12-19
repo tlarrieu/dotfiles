@@ -26,7 +26,7 @@ func TestPoolView(t *testing.T) {
 		{repo: "acme/api", root: "/home/ada/dev/api", SlotView: lifecycle.SlotView{N: 2, Worktree: wt("2"), State: "idle", Commit: "c36432f"}},
 		{repo: "acme/api", root: "/home/ada/dev/api", SlotView: lifecycle.SlotView{N: 3, Worktree: wt("3"), State: "missing"}},
 	})
-	m.Update(poolSizeMsg{wt("2"), 1_500_000_000})
+	m.Update(poolSizeMsg{wt("2"), 1_600_000_000})
 	v := ansi.Strip(m.View())
 	for _, want := range []string{"Agent worktrees", "acme/api", " 1  busy", "tl/inv-12", " 2  idle", "1.5G", "c36432f", " 3  missing", "Inbox"} {
 		if !strings.Contains(v, want) {
