@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,9 +69,9 @@ func barRow(r *board.Row) string {
 	case r.Ticket != nil:
 		return r.Ticket.ID
 	}
-	repo, branch := r.Repo, r.Branch
+	repo, branch, dir := r.Repo, r.Branch, r.Dir
 	if p := detailRow(r); p != nil {
-		repo, branch = cmp.Or(repo, p.Repo), cmp.Or(branch, p.Branch)
+		repo, branch, dir = cmp.Or(repo, p.Repo), cmp.Or(branch, p.Branch), cmp.Or(dir, p.Dir)
 	}
 	repo = repo[strings.LastIndex(repo, "/")+1:]
 	if repo == "" && r.Dir != "" {
@@ -80,6 +81,9 @@ func barRow(r *board.Row) string {
 	if repo != "" {
 		parts = append(parts, gRepo+" "+repo)
 	}
+	if slot := worktreeSlot(dir); slot != "" {
+		parts = append(parts, gWorktree+" "+slot)
+	}
 	if branch != "" {
 		if b := []rune(branch); len(b) > 40 {
 			branch = string(b[:40]) + "…"
@@ -87,6 +91,21 @@ func barRow(r *board.Row) string {
 		parts = append(parts, gBranch+" "+branch)
 	}
 	return strings.Join(parts, " "+sepThin+" ")
+}
+
+// worktreeSlot: the slot of the agent worktree dir is (see agent-worktree:
+// <repo>-agents/<repo>-<slot>), "" for any other checkout
+func worktreeSlot(dir string) string {
+	parent := filepath.Base(filepath.Dir(dir))
+	repo, ok := strings.CutSuffix(parent, "-agents")
+	if !ok {
+		return ""
+	}
+	slot, ok := strings.CutPrefix(filepath.Base(dir), repo+"-")
+	if _, err := strconv.Atoi(slot); !ok || err != nil {
+		return ""
+	}
+	return slot
 }
 
 // barStatus: where the data stands, its block's text; failed: what

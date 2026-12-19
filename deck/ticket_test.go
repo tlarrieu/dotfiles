@@ -360,6 +360,14 @@ func TestBarRow(t *testing.T) {
 	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gBranch+" tl/"+strings.Repeat("x", 37)+"… "+sepRight) {
 		t.Errorf("its branch, cut: %q", b)
 	}
+	r.Dir = "/home/ada/dev/api-agents/api-3" // (an agent worktree's: its slot between them)
+	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gWorktree+" 3 "+sepThin+" "+gBranch+" tl/") {
+		t.Errorf("its worktree's slot: %q", b)
+	}
+	r.Dir = "/home/ada/dev/api-review"
+	if b := bottom(); strings.Contains(b, gWorktree) {
+		t.Errorf("a slot for a checkout of no agent's: %q", b)
+	}
 	m.say("Copied")
 	if b := bottom(); !strings.Contains(b, sepRight+" Copied ") {
 		t.Errorf("no note: %q", b)

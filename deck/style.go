@@ -376,6 +376,7 @@ const (
 	gModeCommand = "󰞷" // command: a chord begun
 	gRepo        = "" // a repository (as nvim statusline project)
 	gBranch      = "" // dev git branch
+	gWorktree    = "" // cod worktree: an agent worktree's slot (see barRow)
 	sepRight     = "" // powerline upper left triangle: a left block's end
 	sepLeft      = "" // powerline upper right triangle: a right block's start
 	sepThin      = "" // powerline thin, left: apart in a left block
