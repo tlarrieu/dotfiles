@@ -364,7 +364,9 @@ func (b *builder) findLocalWork() {
 		}
 		repo, _, _ := strings.Cut(pr, "#")
 		w := work{repo, filepath.Dir(wt.Common), cmp.Or(wt.Branch, "-"), root, "-", 0, 0, s, "-"}
-		if _, held := b.headsAt[pr]; wt.Branch != "" && wt.Branch == branchOf[pr] && !held {
+		// (its head branch checked out nowhere, as local-work's cache
+		// lagging tells it: the agent's worktree has it now)
+		if h, held := b.headsAt[pr]; wt.Branch != "" && wt.Branch == branchOf[pr] && (!held || h.worktree == "-") {
 			b.headsAt[pr] = w
 		} else {
 			b.places[pr] = append(b.places[pr], w)

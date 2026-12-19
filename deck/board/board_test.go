@@ -151,6 +151,24 @@ func TestPlaces(t *testing.T) {
 	}
 }
 
+// An agent just spawned on its head branch, local-work's cache from before
+// (the branch checked out nowhere): on the row all the same, no row under
+func TestPlacesCacheLags(t *testing.T) {
+	in := Inputs{
+		Now:  time.Unix(1_800_000_000, 0),
+		Mine: records(mineHeader, tab("other", "o/api", "10", "-", "REVIEW_REQUIRED", "1", "1", "0", "-", "u", "q", "T", "-", "SUCCESS", "REVIEW_REQUIRED", "0", "0", "b10", "-", "-", "h", "yes", "-")),
+		Work: records(workHeader, tab("o/api", "/c/api", "b10", "-", "origin/b10", "0", "0", "-", "-", "1799999000")),
+		Agents: records(agentHeader,
+			tab("1", "done", "-", "s1", "api-3", "o/api#10")),
+		AgentFiles: map[string]source.Record{"s1": {"root": "/c/api-3"}},
+		Worktrees:  map[string]Worktree{"/c/api-3": {Common: "/c/api/.git", Branch: "b10"}},
+	}
+	rows := Build(in)
+	if len(rows) != 1 || rows[0].Session != "s1" || rows[0].Dir != "/c/api-3" {
+		t.Fatalf("rows: %s", keys(rows))
+	}
+}
+
 // One I reviewed without approving, back as changed since (see
 // review-queue): a review's row, marked so; a team's stays a team's
 func TestReviewChanged(t *testing.T) {
