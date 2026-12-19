@@ -138,6 +138,11 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 		c.at, c.follow = min(c.at+1, len(codes)-1), true
 	case "k", "up":
 		c.at, c.follow = max(c.at-1, 0), true
+	case "ctrl+d", "ctrl+u": // as in vim: the code half a page on, the cursor as many lines (to a line of code there)
+		dir := map[string]int{"ctrl+d": 1, "ctrl+u": -1}[k]
+		half := max(m.listHeight()/2, 1)
+		m.scroll = max(m.scroll+dir*half, 0)
+		c.at, c.follow = halfLines(codes, c.at, dir*half), true
 	case "h", "left":
 		c.right = false
 	case "l", "right":
@@ -194,6 +199,22 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 		return nil, !strings.HasPrefix(k, "ctrl+") && k != "?" && k != "tab" && k != "shift+tab" // (the pane's others: not in the mode)
 	}
 	return nil, true
+}
+
+// halfLines: the row among codes lines (on screen) from at's, as far
+// as goes without going past them (a row on at least, the ends kept)
+func halfLines(codes []codeRow, at, lines int) int {
+	from, target := at, codes[at].at+lines
+	if lines > 0 {
+		for to := at + 1; to < len(codes) && (to == from+1 || codes[to].at <= target); to++ {
+			at = to
+		}
+	} else {
+		for to := at - 1; to >= 0 && (to == from-1 || codes[to].at >= target); to-- {
+			at = to
+		}
+	}
+	return at
 }
 
 // lineRange: the cursor's lines: its row's, else the range's from first

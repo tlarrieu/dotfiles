@@ -179,3 +179,26 @@ func TestLineModeEdit(t *testing.T) {
 		t.Errorf("a range: not a new comment: %+v", m.ask)
 	}
 }
+
+// ctrl+d, ctrl+u in line mode: the cursor half a page down, up (a line
+// of code there, across hunks), the code scrolled as much
+func TestLineHalfPage(t *testing.T) {
+	m, _ := linesModel(t, 150)
+	m.height = 12
+	_ = m.View()
+	drawn(m, "c")
+	half := max(m.listHeight()/2, 1)
+	from := m.paneCodes[m.lines.at].at
+	drawn(m, "ctrl+d")
+	at := m.lines.at
+	if got := m.paneCodes[at].at; got > from+half || at == 0 || at == len(m.paneCodes)-1 {
+		t.Fatalf("ctrl+d: line %d, from %d (half %d)", got, from, half)
+	}
+	drawn(m, "ctrl+u")
+	if m.lines.at != 0 {
+		t.Errorf("ctrl+u: not back on the first line: %d", m.lines.at)
+	}
+	if !m.lineOn() {
+		t.Error("line mode off")
+	}
+}
