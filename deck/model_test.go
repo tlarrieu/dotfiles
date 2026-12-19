@@ -1506,14 +1506,14 @@ func TestRequestReviews(t *testing.T) {
 	if got := strings.Join(s.called[len(s.called)-3:], "|"); got != "github_review_requests acme/api 4127|github_people acme mine|github_people acme" {
 		t.Errorf("called %q", got)
 	}
-	frame := ansi.Strip(m.View())
+	frame := ansi.Strip(m.viewPicker(m.width))
 	var shown []string
 	for _, l := range strings.Split(frame, "\n") {
-		if l = strings.TrimSpace(l); l != "" && !strings.Contains(l, "deck") && !strings.Contains(l, "updated") {
+		if l = strings.TrimSpace(l); l != "" {
 			shown = append(shown, l)
 		}
 	}
-	want := []string{"❯ type to filter", "#4127: reviewers", // (8 of them: no count, all fitting at once; its title under it)
+	want := []string{gTelescope, "#4127: reviewers", // (8 of them: no count, all fitting at once; its title under it)
 		"Teams", gHexagon + " Invoicing", gHexagon + " Billing - Back-End only",
 		"People", gHexagonChecked + " Bob", gHexagonChecked + " out", "Bots", gHexagon + " robo",
 		"type to find 3 others"}

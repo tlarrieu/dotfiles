@@ -348,6 +348,7 @@ const (
 	gHexagon        = "󰋙" // md hexagon outline
 	gHexagonOn      = "󰫈" // md hexagon slice 6
 	gHexagonChecked = "󰁘" // md arrow right bold hexagon outline
+	gTelescope      = "" // fae telescope: a picker's filter (see viewPicker)
 )
 
 // gFile: a file's glyph, its kind not known (fa file)

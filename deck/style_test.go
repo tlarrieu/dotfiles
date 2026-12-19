@@ -50,6 +50,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gViewed", gViewed, 0xF0D05},
 		{"gNextFile", gNextFile, 0xF090},
 		{"gHexagonChecked", gHexagonChecked, 0xF0058},
+		{"gTelescope", gTelescope, 0xE209},
 		{"gModeNormal", gModeNormal, 0xF0E7B},
 		{"gModeInsert", gModeInsert, 0xF03EA},
 		{"gModeVisual", gModeVisual, 0xF0A6D},

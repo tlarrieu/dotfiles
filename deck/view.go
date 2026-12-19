@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -110,11 +109,6 @@ func (m *model) View() string {
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewConfirm(m.width))
 	case m.ask != nil && !m.ask.pane: // (inline: in the Agent tab, see paneBody)
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewAsk(m.width, m.listHeight()))
-	case m.picker != nil:
-		box := m.viewPicker(m.width)
-		gap := max(m.listHeight()-lipgloss.Height(box), 0) // (its top as Place puts it, for the mouse)
-		m.picker.top = lipgloss.Height(m.viewTop()) + 1 + gap - int(math.Round(float64(gap)/2))
-		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, box)
 	case detailW == 0:
 		body = m.viewList(listW)
 	case listW == 0:
@@ -128,9 +122,35 @@ func (m *model) View() string {
 	if m.peekShown() != nil { // (a link peeked at, over it: see peek.go)
 		frame = m.viewPeek(frame)
 	}
+	if m.picker != nil { // (over it, near its top: see viewPicker)
+		frame = m.overPicker(frame)
+	}
 	frame, spots := notePics(frame)
 	m.picSpots = append(spots, noteLinks(frame)...)
 	return placeCursor(frame)
+}
+
+// overPicker: the picker drawn over frame, centered, right over the
+// bottom line (as high as it opened: it stays put as it filters); where,
+// kept for the mouse (see pickerMouse)
+func (m *model) overPicker(frame string) string {
+	box := strings.Split(m.viewPicker(m.width), "\n")
+	p := m.picker
+	p.wide = lipgloss.Width(box[0])
+	p.left = max((m.width-p.wide)/2, 0)
+	lines := strings.Split(frame, "\n")
+	p.top = max(len(lines)-1-len(box), lipgloss.Height(m.viewTop())+2) // (on the bottom line, as snacks' on nvim's statusline)
+	for i := range box {
+		at := p.top + i
+		if at >= len(lines)-1 { // (the bottom line's left)
+			break
+		}
+		l := unlinked(lines[at])
+		left := ansi.Truncate(l, p.left, "")
+		left += strings.Repeat(" ", max(p.left-ansi.StringWidth(left), 0))
+		lines[at] = left + "\x1b[0m" + box[i] + "\x1b[0m" + ansi.TruncateLeft(l, p.left+p.wide, "")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // viewTop: the name, what needs me (the most urgent level's count, then

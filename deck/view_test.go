@@ -85,14 +85,24 @@ func TestPickerStaysPut(t *testing.T) {
 	if !strings.Contains(ansi.Strip(m.viewPicker(m.width)), "Nothing matches “nope”") {
 		t.Errorf("nothing matching: not told what:\n%s", ansi.Strip(m.viewPicker(m.width)))
 	}
-	// Centered: as many columns left of it as right
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	for _, l := range lines {
-		if i := strings.Index(l, "❯"); i >= 0 { // (its bar's: a space in, its padding before it)
-			if left := w(l[:i]) - 3 - 1; left != m.width-left-bw && left != m.width-left-bw-1 {
+	// Centered, right over the bottom line, over deck (the list beside
+	// it, the rows under it: still there)
+	frame := ansi.Strip(m.View())
+	lines := strings.Split(frame, "\n")
+	found := false
+	for n, l := range lines {
+		if i := strings.Index(l, gTelescope); i >= 0 { // (its bar's: a space in)
+			found = true
+			if left := w(l[:i]) - 1; left != m.width-left-bw && left != m.width-left-bw-1 {
 				t.Errorf("not centered: %d left of %d, in %d", left, bw, m.width)
 			}
+			if n != len(lines)-1-lipgloss.Height(m.viewPicker(m.width))+1 { // (the bar's middle line)
+				t.Errorf("on line %d, not right over the bottom line", n)
+			}
 		}
+	}
+	if !found || !strings.Contains(frame, "E-invoicing") || !strings.Contains(frame, "Rename the invoices index") {
+		t.Errorf("not over deck:\n%s", frame)
 	}
 }
 

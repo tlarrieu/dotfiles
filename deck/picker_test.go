@@ -29,7 +29,7 @@ func mouse(m *model, button tea.MouseButton, y int) {
 }
 
 // An item clicked in a picker of one: picked, as enter on it; a click
-// beside its items (its title, its filter): nothing; a right click: closed
+// beside its items (its title, its filter, deck beside it): nothing; a right click: closed
 func TestPickerClick(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
@@ -41,7 +41,8 @@ func TestPickerClick(t *testing.T) {
 	}
 	n := len(s.called)
 	mouse(m, tea.MouseButtonLeft, screenRow(m, "assign to"))
-	mouse(m, tea.MouseButtonLeft, screenRow(m, "type to filter"))
+	mouse(m, tea.MouseButtonLeft, screenRow(m, gTelescope))
+	m.Update(tea.MouseMsg{X: 0, Y: screenRow(m, "Bob Durand"), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}) // (its row, beside it: deck's, under it)
 	if m.picker == nil || len(s.called) != n {
 		t.Fatalf("a click off its items: closed, or saved %q", s.called[n:])
 	}
@@ -154,15 +155,15 @@ func TestPickerTitle(t *testing.T) {
 		if strings.Contains(l, "INV-31: priority") {
 			at = i
 		}
-		if strings.Contains(l, "type to filter") {
+		if strings.Contains(l, gTelescope) {
 			bar = i
 		}
 	}
-	if at < 0 || bar < 0 || at != bar+2 || !strings.Contains(lines[at+1], "High") { // (the bar's shaded line under it, then the title)
+	if at < 0 || bar < 0 || at != bar+2 || !strings.Contains(lines[at+1], "High") {
 		t.Fatalf("not right under the bar, over its items (title %d, bar %d):\n%s", at, bar, ansi.Strip(view))
 	}
 	col := func(l, text string) int { return w(l[:strings.Index(l, text)]) }
-	if left := col(lines[bar], "❯") - 1; col(lines[at], "INV-31") != left+(pickerMin-w("INV-31: priority"))/2 { // (the bar: a space, then ❯)
+	if col(lines[at], "INV-31") != 1+(pickerMin-w("INV-31: priority"))/2 { // (past the panel's cell)
 		t.Errorf("not centered:\n%s", ansi.Strip(view))
 	}
 	if got := w(lines[bar]); got < pickerMin {

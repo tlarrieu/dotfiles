@@ -41,9 +41,9 @@ type picker struct {
 	// Where it was drawn last, for the mouse (see pickerMouse): its box's
 	// top line on screen, the item each of its lines shows (in shown(),
 	// -1: none)
-	top  int
-	hits []int
-	from int // its first item in sight (in shown()): moved only to keep the cursor in sight
+	top, left, wide int
+	hits            []int
+	from            int // its first item in sight (in shown()): moved only to keep the cursor in sight
 }
 
 type pickItem struct {
@@ -92,7 +92,7 @@ const pickerRows = 10
 // body's height, the most lines its items take (headers, the lines under
 // them told): fixed, it stays as it opened as it filters
 func (p *picker) size() {
-	n := max(w(p.title), w(" ❯ type to filter "+p.count(len(p.items))), w("  Nothing matches"))
+	n := max(w(p.title), w(" "+gTelescope+"  "+p.count(len(p.items))+" "), w("  Nothing matches"))
 	var groups []string
 	rare := 0
 	for _, it := range p.items {
@@ -292,15 +292,16 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 	return cmd
 }
 
-// viewPicker: the filter in a bar (prompt's), how many items match of
-// all at its right (too many to show at once: see count); its title right
+// viewPicker: the filter in a bar 3 lines high (the bottom line's dark
+// block's, its ink: a telescope, what's typed, nothing told when empty), how many items match of all at its right (too many to show at once: see count); its title right
 // under it, centered, dimmed (its bold parts bold still); then the items in sight (10, the cursor's
 // among them), under their group's header, each checked or not in a multi
 // picker (its box before it; one to pick: a hexagon, filled on the
 // cursor's; several: a hexagon, checked ones gHexagonChecked, shaded as
 // the cursor's), its directory dimmed in italics, its note after it, the
 // cursor's row shaded as the list's. As wide as its widest (see size;
-// pickerMin at least), as high as it opened: centered, it stays put as it
+// pickerMin at least), as high as it opened, on the panel's background
+// (prompt's): drawn over deck (see overPicker), it stays put as it
 // filters. Where its items are drawn kept, for the mouse (see
 // pickerMouse)
 func (m *model) viewPicker(width int) string {
@@ -308,20 +309,23 @@ func (m *model) viewPicker(width int) string {
 	inner := max(min(max(p.natural, pickerMin), pickerMax, width-8), 1)
 	shown := p.shown()
 	count := p.count(len(shown))
+	t := barTones
+	bar := lipgloss.NewStyle().Foreground(lipgloss.Color(t.ink)).Background(lipgloss.Color(t.dark))
 	value := p.filter.Value()
 	if over := w(value) - (inner - 6 - w(count)); over > 0 { // (its end in sight, as typed)
-		value = ansi.TruncateLeft(value, over+1, "…")
+		value = ansi.TruncateLeft(value, over+1, "…") + cursorMark
+	} else {
+		r := []rune(value)
+		at := min(p.filter.Position(), len(r))
+		value = string(r[:at]) + cursorMark + string(r[at:])
 	}
-	if value == "" {
-		value = dim.Render("type to filter")
-	}
-	bar := " " + accent.Render("❯ ") + value
+	head := " " + gTelescope + "  " + value
 	if count != "" {
-		bar += strings.Repeat(" ", max(inner-w(bar)-w(count)-1, 0)) + count
+		head += strings.Repeat(" ", max(inner+1-w(head)-w(count), 0)) + count
 	}
 	title := cut(p.title, inner)
 	title = strings.Repeat(" ", (inner-w(title))/2) + dimmed(title) // (centered)
-	lines := []string{shade("", inner, prompt), shade(bar, inner, prompt), shade("", inner, prompt), title}
+	lines := []string{head, title}
 	top := len(lines)
 	p.hits = p.hits[:0]
 	hit := func(k int) { // (lines[len(lines)-1]: item k's)
@@ -386,7 +390,14 @@ func (m *model) viewPicker(width int) string {
 	for len(lines) < top+p.body { // (its room kept: it stays as it opened)
 		lines = append(lines, "")
 	}
-	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 6).Render(strings.Join(lines, "\n"))
+	lines = append(lines, "")     // (a line under its last)
+	for i, l := range lines[1:] { // (the panel's: a cell of it each side)
+		lines[i+1] = shade(pad(" "+l, inner+2), inner+2, prompt) // (padded: no theme, no shade)
+	}
+	lines[0] = shade(pad(lines[0], inner+2), inner+2, bar)
+	p.hits = append([]int{-1, -1}, p.hits...) // (the bar's lines over its own)
+	blank := shade(strings.Repeat(" ", inner+2), inner+2, bar) // (the bar 3 lines high, its text in the middle)
+	return strings.Join(append([]string{blank, lines[0], blank}, lines[1:]...), "\n")
 }
 
 // pickerMouse: the mouse on a picker: the wheel moving its cursor (as ↓,
@@ -406,8 +417,8 @@ func (m *model) pickerMouse(msg tea.MouseMsg) tea.Cmd {
 	case tea.MouseButtonRight:
 		return m.pickerKey(tea.KeyMsg{Type: tea.KeyEsc})
 	case tea.MouseButtonLeft:
-		line := msg.Y - p.top - 1 // (its padding's line)
-		if line < 0 || line >= len(p.hits) || p.hits[line] < 0 {
+		line := msg.Y - p.top
+		if msg.X < p.left || msg.X >= p.left+p.wide || line < 0 || line >= len(p.hits) || p.hits[line] < 0 {
 			return nil
 		}
 		p.sel = p.hits[line]
