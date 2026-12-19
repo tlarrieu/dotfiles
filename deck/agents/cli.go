@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// Main: deck agent <state|list|displayed|sweep|worktree|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]: the agent
+// Main: deck agent <state|list|displayed|sweep|worktree|warm|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]: the agent
 // scripts of that name (agent-state, agent-list, agent-displayed), their
 // wrappers on it
 func Main(args []string, out, errs io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errs, "usage: deck agent <state|list|displayed|sweep|worktree|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]")
+		fmt.Fprintln(errs, "usage: deck agent <state|list|displayed|sweep|worktree|warm|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]")
 		return 2
 	}
 	arg := func(i int) string {
@@ -40,6 +40,16 @@ func Main(args []string, out, errs io.Writer) int {
 		}
 		Sweep(time.Duration(wait) * time.Second)
 		return 0
+	case "warm":
+		if len(args) < 2 {
+			fmt.Fprintln(errs, "usage: agent-warm <repository>")
+			return 1
+		}
+		if err := Warm(args[1], out); err != nil {
+			fmt.Fprintln(errs, err)
+			return 1
+		}
+		return 0
 	case "worktree":
 		if len(args) < 2 {
 			fmt.Fprintln(errs, "usage: agent-worktree <repository> [<commit> [<branch>]]")
@@ -52,7 +62,7 @@ func Main(args []string, out, errs io.Writer) int {
 		if len(args) > 3 {
 			branch = args[3]
 		}
-		slot, worktree, err := Worktree(args[1], commit, branch)
+		slot, worktree, _, err := Worktree(args[1], commit, branch)
 		if err != nil {
 			fmt.Fprintln(errs, err)
 			return 1

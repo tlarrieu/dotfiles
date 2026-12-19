@@ -180,7 +180,9 @@ func localWork(t *T, args []string) int {
 			case "branch":
 				checkedOut[strings.TrimPrefix(value, "refs/heads/")] = wt
 			case "detached":
-				detached = append(detached, wt)
+				if !idleAgentWorktree(clone, wt, agentWorktree) {
+					detached = append(detached, wt)
+				}
 			}
 		}
 		wanted := slices.Clone(detached)
@@ -295,6 +297,15 @@ func localWork(t *T, args []string) int {
 type changes struct {
 	count int
 	at    int64
+}
+
+// idleAgentWorktree: whether wt is an agent worktree of clone no agent
+// holds (no slot names it: idle, left clean by the sweep, see agent-sweep),
+// in <repo>-agents beside it or in the temporary directory. Nothing of
+// anyone's lies there: not looked into (a status, a second of git on a
+// large repository, a refresh, for each)
+func idleAgentWorktree(clone, wt string, held map[string]bool) bool {
+	return !held[wt] && filepath.Base(filepath.Dir(wt)) == filepath.Base(clone)+"-agents"
 }
 
 // countChanges: the changes of worktrees, counted side by side. No

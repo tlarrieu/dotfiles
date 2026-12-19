@@ -15,6 +15,8 @@ checked out with changes, or kept.
 Local only (as of the last fetch), but not free: a git status takes a
 quarter of a second in a large worktree (finding untracked files), so they
 run side by side, and the result is cached for deck to show at once.
+Idle agent worktrees (a pool's, no agent holding them: see agent-worktree)
+are not looked into: the sweep left them clean.
 Refreshed in the background: by the panel (every minute), agents' hooks
 (a turn's end, see agent-state), deck as it starts, r there. One at a time (a second waits for the
 first). Signals the panel once refreshed.

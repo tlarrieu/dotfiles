@@ -215,12 +215,12 @@ share their test databases and Redis.
 		if at != "" {
 			branch = os.Getenv("AGENT_BRANCH")
 		}
-		slot, wt, err := Worktree(primary, at, branch)
+		slot, wt, reused, err := Worktree(primary, at, branch)
 		if err != nil {
 			return fail("could not create its worktree: " + err.Error())
 		}
 		directory = wt
-		spawnMark("worktree")
+		spawnMark(map[bool]string{false: "worktree", true: "worktree-reused"}[reused])
 		gitDir, _ := git(directory, "rev-parse", "--absolute-git-dir")
 		if pr != "" {
 			_ = os.WriteFile(gitDir+"/agent-pr", []byte(pr+"\n"), 0o644)
@@ -233,12 +233,7 @@ share their test databases and Redis.
 		base += short
 		env = fmt.Sprintf("--env TEST_ENV_NUMBER=%d", slot)
 
-		origin, _ := git(primary, "remote", "get-url", "origin")
-		hooks := filepath.Join(source.ConfigHome(), "deck", "agent-setup")
-		hook := filepath.Join(hooks, strings.TrimSuffix(filepath.Base(orElse(origin, primary)), ".git"))
-		if !executable(hook) {
-			hook = filepath.Join(hooks, filepath.Base(primary))
-		}
+		hook := setupHook(primary)
 		// Beside its agent, in the background (see Setup): its shell
 		// commands wait for it, pending till then
 		if line := source.Command("agent-setup", gitDir, hook, primary); executable(hook) && line != nil {

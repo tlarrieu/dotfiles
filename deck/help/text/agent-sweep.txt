@@ -1,6 +1,8 @@
-Drops the worktrees of stopped agents (see agent-worktree), the
-ones no agent runs in anymore (whatever else does, left behind by them or
-us, a rubocop server, an nvim, is stopped with them). Those holding uncommitted changes are kept
+Frees the slots of stopped agents (see agent-worktree), those whose
+worktree no agent runs in anymore (whatever else does, left behind by them or
+us, a rubocop server, an nvim, is stopped with them): a pool worktree (slots
+1-5) is kept for the next agent, on a detached HEAD, its branch let go; an
+overflow one is removed. Those holding uncommitted changes are kept
 (we get told once), as are the branches the agent committed on, those
 there before it (its worktree's, the ones it switched to: see
 agent-worktree), and the worktrees holding commits on no branch (made on

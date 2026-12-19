@@ -5,8 +5,11 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
+
+	"deck/source"
 )
 
 // A worktree's setup (its repository's agent-setup hook) runs beside its
@@ -22,6 +25,42 @@ import (
 // started (its shell gone before)
 const setupPendingFor = 30 * time.Second
 
+// setupHook: the setup hook of the repository checked out at primary:
+// ~/.config/deck/agent-setup/<repository> (by its origin's name, else its
+// checkout's); executable or not
+func setupHook(primary string) string {
+	origin, _ := git(primary, "remote", "get-url", "origin")
+	hooks := filepath.Join(source.ConfigHome(), "deck", "agent-setup")
+	hook := filepath.Join(hooks, strings.TrimSuffix(filepath.Base(orElse(origin, primary)), ".git"))
+	if !executable(hook) {
+		hook = filepath.Join(hooks, filepath.Base(primary))
+	}
+	return hook
+}
+
+// runSetup: hook run in dir (env added), holding gitDir's setup lock, its
+// output in <git dir>/agent-setup.log (its path, the error)
+func runSetup(gitDir, hook, primary, dir string, env ...string) (string, error) {
+	lock, err := os.OpenFile(filepath.Join(gitDir, "agent-setup.lock"), os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return "", err
+	}
+	defer lock.Close()
+	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
+	_ = os.Remove(filepath.Join(gitDir, "agent-setup.pending"))
+	spawnMark("setup")
+	logFile := filepath.Join(gitDir, "agent-setup.log")
+	log, err := os.Create(logFile)
+	if err != nil {
+		return logFile, err
+	}
+	defer log.Close()
+	cmd := exec.Command(hook, primary)
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), env...)
+	cmd.Stdout, cmd.Stderr = log, log
+	return logFile, cmd.Run()
+}
+
 // Setup: deck agent setup <git dir> <hook> <primary checkout>: the hook run
 // in the worktree (the current directory), holding its lock; its output in
 // <git dir>/agent-setup.log; failing, told in a notification. Its agent's
@@ -32,26 +71,13 @@ func Setup(args []string) int {
 	}
 	gitDir, hook, primary := args[0], args[1], args[2]
 	signal.Ignore(syscall.SIGHUP)
-	lock, err := os.OpenFile(filepath.Join(gitDir, "agent-setup.lock"), os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
+	dir, _ := os.Getwd()
+	logFile, err := runSetup(gitDir, hook, primary, dir)
+	if logFile == "" {
 		return 1
 	}
-	defer lock.Close()
-	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
-	_ = os.Remove(filepath.Join(gitDir, "agent-setup.pending"))
-	spawnMark("setup")
-	logFile := filepath.Join(gitDir, "agent-setup.log")
-	log, err := os.Create(logFile)
-	if err != nil {
-		return 1
-	}
-	defer log.Close()
-	cmd := exec.Command(hook, primary)
-	cmd.Stdout, cmd.Stderr = log, log
-	err = cmd.Run()
 	spawnMark("setup-done")
 	if err != nil {
-		dir, _ := os.Getwd()
 		spawnNotify("failed", "Worktree setup failed in "+filepath.Base(dir)+": its agent carries on without it (see "+home(logFile)+")")
 		return 1
 	}

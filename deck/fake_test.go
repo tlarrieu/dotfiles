@@ -254,7 +254,25 @@ func TestFakeHarness(t *testing.T) {
 	_ = cmd.Wait()
 	script("agent-sweep", "--wait", "5")
 	_, err = os.Stat(worktree)
-	check("dropped once it stopped", os.IsNotExist(err))
+	check("kept once it stopped (a pool slot)", err == nil)
+	slotFree := func() bool {
+		slots, _ := filepath.Glob(filepath.Join(T, "state", "agents", "slots", "*", "[0-9]*"))
+		for _, s := range slots {
+			if b, _ := os.ReadFile(s); strings.HasPrefix(string(b), worktree+" ") {
+				return false
+			}
+		}
+		return true
+	}
+	check("its slot freed", slotFree())
+	head := exec.Command("git", "-C", worktree, "symbolic-ref", "-q", "HEAD")
+	check("on a detached HEAD", head.Run() != nil)
+	run(T, []string{"AGENT_HARNESS=fake", "AGENT_DIR=" + project}, deck, "agent", "spawn", "Do it again")
+	session, _ = os.ReadFile(filepath.Join(T, "session"))
+	check("the next spawn reuses it", strings.Contains(string(session), "cd "+worktree))
+	times, _ := os.ReadFile(filepath.Join(T, "state", "deck", "spawn-times"))
+	check("timed as reused", strings.Contains(string(times), " worktree-reused\n"))
+	check("its slot taken again", !slotFree())
 
 	t.Log("-- jumping to one (agent-jump)")
 	cmd, in = agent(project, "Something")

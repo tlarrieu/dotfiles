@@ -137,8 +137,9 @@ func onPR(clone, pr string) bool {
 
 var slotName = regexp.MustCompile(`^[0-9]+$`)
 
-// Sweep: agent-sweep, the worktrees of stopped agents dropped (whatever
-// else runs there stopped with them). Those holding uncommitted changes,
+// Sweep: agent-sweep, the slots of stopped agents freed (whatever else
+// runs in their worktrees stopped with them): a pool worktree kept for the
+// next agent, overflow's removed (see free). Those holding uncommitted changes,
 // or commits on no branch, kept (told once); so are the branches the agent
 // committed on, those there before it. A pull request's head ref goes with
 // the last worktree on it. wait: how long processes get to exit; a
@@ -220,8 +221,8 @@ func Sweep(wait time.Duration) {
 	}
 }
 
-// free: a stopped agent's worktree removed, its slot freed (under the
-// slots' lock)
+// free: a stopped agent's slot freed (under the slots' lock): a pool
+// worktree kept, idle, on a detached HEAD; overflow's removed
 func free(slot, worktree, base, primary string, mine map[int]bool) {
 	if fresh(slot) || settingUp(worktree) || busyIn(worktree, mine) {
 		return // (taken again while we waited)
@@ -229,10 +230,23 @@ func free(slot, worktree, base, primary string, mine map[int]bool) {
 	branch, _ := git(worktree, "branch", "--show-current")
 	pr := prOf(worktree)
 	stopIn(worktree, mine)
-	remove := exec.Command("git", "-C", primary, "worktree", "remove", worktree)
-	remove.Stderr = os.Stderr
-	if remove.Run() != nil {
-		return
+	if n, _ := strconv.Atoi(filepath.Base(slot)); pooled(n) {
+		// Kept for the next agent: its branch let go (free to check out
+		// elsewhere, deleted below if empty), its pull request forgotten
+		if branch != "" {
+			if _, err := git(worktree, "checkout", "--quiet", "--detach"); err != nil {
+				return
+			}
+		}
+		if gitDir, err := git(worktree, "rev-parse", "--absolute-git-dir"); err == nil {
+			_ = os.Remove(gitDir + "/agent-pr")
+		}
+	} else {
+		remove := exec.Command("git", "-C", primary, "worktree", "remove", worktree)
+		remove.Stderr = os.Stderr
+		if remove.Run() != nil {
+			return
+		}
 	}
 	// Its pull request's head, fetched for it, unless another worktree
 	// still works on it

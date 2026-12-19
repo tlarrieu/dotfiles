@@ -1,0 +1,160 @@
+package agents
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// poolRepo: a world, a repository of two commits (its HEAD the second)
+// in a directory of its own, state and the temporary directory throwaway,
+// notifications stubbed; the repository's top, its first commit
+func poolRepo(t *testing.T) (*world, string, string) {
+	t.Helper()
+	w := newWorld(t, "", "")
+	_ = os.WriteFile(filepath.Join(w.bin, "notify-send"), []byte("#!/bin/sh\n"), 0o755)
+	for k, v := range map[string]string{"XDG_STATE_HOME": t.TempDir(), "XDG_CONFIG_HOME": t.TempDir(), "TMPDIR": t.TempDir(),
+		"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "Ada", "GIT_AUTHOR_EMAIL": "ada@example.com",
+		"GIT_COMMITTER_NAME": "Ada", "GIT_COMMITTER_EMAIL": "ada@example.com", "AGENT_SLOTS": ""} {
+		t.Setenv(k, v)
+	}
+	root := filepath.Join(t.TempDir(), "app")
+	run(t, ".", "init", "-q", "-b", "main", root)
+	_ = os.WriteFile(filepath.Join(root, "a.rb"), []byte("one\n"), 0o644)
+	run(t, root, "add", ".")
+	run(t, root, "commit", "-q", "-m", "first")
+	first := run(t, root, "rev-parse", "HEAD")
+	_ = os.WriteFile(filepath.Join(root, "a.rb"), []byte("two\n"), 0o644)
+	run(t, root, "commit", "-q", "-am", "second")
+	return w, root, first
+}
+
+func run(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// spawned: a worktree taken (agent-worktree), its slot file aged past its
+// fresh minute (the sweep free to take it back)
+func spawned(t *testing.T, root, commit, branch string) (int, string, bool) {
+	t.Helper()
+	slot, wt, reused, err := Worktree(root, commit, branch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * time.Minute)
+	_ = os.Chtimes(filepath.Join(slotsDir(), "app", strconv.Itoa(slot)), old, old)
+	return slot, wt, reused
+}
+
+// A pool slot: made beside the repository the first time, kept once its
+// agent ends (detached, its branch let go and deleted, empty), then reused
+// at the commit asked; overflow past the pool, in the temporary directory,
+// removed once swept
+func TestWorktreePool(t *testing.T) {
+	_, root, first := poolRepo(t)
+	slot, wt, reused := spawned(t, root, "", "")
+	if want := filepath.Join(filepath.Dir(root), "app-agents", "app-1"); slot != 1 || wt != want || reused {
+		t.Fatalf("slot %d at %s (reused %v), want 1 at %s, made", slot, wt, reused, want)
+	}
+	run(t, wt, "switch", "-q", "-c", "agent-work") // (the agent's branch, nothing on it)
+	Sweep(0)
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatalf("a pool worktree removed: %v", err)
+	}
+	if taken(filepath.Join(slotsDir(), "app", "1")) {
+		t.Error("its slot still taken")
+	}
+	if b, _ := git(wt, "branch", "--show-current"); b != "" {
+		t.Errorf("still on %s", b)
+	}
+	if _, err := git(root, "rev-parse", "--verify", "--quiet", "refs/heads/agent-work"); err == nil {
+		t.Error("its empty branch kept")
+	}
+	slot, again, reused := spawned(t, root, first, "")
+	if slot != 1 || again != wt || !reused {
+		t.Fatalf("not reused: slot %d at %s (reused %v)", slot, again, reused)
+	}
+	if head, _ := git(wt, "rev-parse", "HEAD"); head != first {
+		t.Errorf("at %s, not the commit asked %s", head, first)
+	}
+	// Past the pool: overflow, removed once its agent ends
+	t.Setenv("AGENT_SLOTS", "5-6")
+	for range 2 { // (their slots fresh: taken, as by agents just spawned)
+		if _, _, _, err := Worktree(root, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-2 * time.Minute)
+	for _, n := range []string{"5", "6"} {
+		_ = os.Chtimes(filepath.Join(slotsDir(), "app", n), old, old)
+	}
+	over := filepath.Join(os.TempDir(), "app-agents", "app-6")
+	if _, err := os.Stat(over); err != nil {
+		t.Fatalf("no overflow in the temporary directory: %v", err)
+	}
+	Sweep(0)
+	if _, err := os.Stat(over); !os.IsNotExist(err) {
+		t.Error("overflow kept once swept")
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(root), "app-agents", "app-5")); err != nil {
+		t.Error("pool slot 5 removed")
+	}
+}
+
+// A pool worktree removed by hand: made again; one changed by hand while
+// idle: skipped, kept as it is
+func TestWorktreeRepair(t *testing.T) {
+	_, root, _ := poolRepo(t)
+	_, wt, _ := spawned(t, root, "", "")
+	Sweep(0)
+	run(t, root, "worktree", "remove", "--force", wt)
+	slot, again, reused := spawned(t, root, "", "")
+	if slot != 1 || again != wt || reused {
+		t.Fatalf("not made again: slot %d at %s (reused %v)", slot, again, reused)
+	}
+	Sweep(0)
+	_ = os.WriteFile(filepath.Join(wt, "a.rb"), []byte("by hand\n"), 0o644)
+	slot, other, _ := spawned(t, root, "", "")
+	if slot != 2 || other == wt {
+		t.Errorf("a worktree changed by hand taken: slot %d", slot)
+	}
+	if b, _ := os.ReadFile(filepath.Join(wt, "a.rb")); string(b) != "by hand\n" {
+		t.Errorf("its change lost: %q", b)
+	}
+}
+
+// agent-warm: the pool's missing slots made, at HEAD, set up (the hook in
+// each, TEST_ENV_NUMBER its slot); those there left be
+func TestWarm(t *testing.T) {
+	_, root, _ := poolRepo(t)
+	hooks := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "deck", "agent-setup")
+	_ = os.MkdirAll(hooks, 0o755)
+	_ = os.WriteFile(filepath.Join(hooks, "app"), []byte("#!/bin/sh\necho $TEST_ENV_NUMBER >slot.txt\n"), 0o755)
+	var out strings.Builder
+	if err := Warm(root, &out); err != nil {
+		t.Fatal(err)
+	}
+	for n := 1; n <= poolSize; n++ {
+		wt := filepath.Join(filepath.Dir(root), "app-agents", "app-"+strconv.Itoa(n))
+		if b, _ := os.ReadFile(filepath.Join(wt, "slot.txt")); strings.TrimSpace(string(b)) != strconv.Itoa(n) {
+			t.Errorf("slot %d not set up: %q\n%s", n, b, out.String())
+		}
+	}
+	out.Reset()
+	_ = Warm(root, &out)
+	if strings.Count(out.String(), ": there\n") != poolSize {
+		t.Errorf("made again:\n%s", out.String())
+	}
+	if _, _, reused, _ := Worktree(root, "", ""); !reused {
+		t.Error("a spawn after it: not reused")
+	}
+}
