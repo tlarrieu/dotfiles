@@ -56,6 +56,7 @@ func (m *model) openPool() tea.Cmd {
 // tenth of a second each)
 func loadPool() tea.Msg {
 	var rows poolMsg
+	lifecycle.Sweep(0) // (a kept worktree since cleaned up: freed, idle)
 	for _, repo := range settings.Load().GitHub.Repos {
 		clone, err := work.Clone(context.Background(), repo)
 		if err != nil {
@@ -139,7 +140,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 	}
 	r := p.rows[p.sel]
 	name := fmt.Sprintf("%s's slot %d", filepath.Base(r.root), r.N)
-	free := r.State != "busy" && r.State != "stopped" && r.State != "kept"
+	free := r.State != "busy" && r.State != "stopped" // (kept: its agent gone)
 	switch k {
 	case "enter":
 		if s := m.sessionIn(r.Worktree); s != "" {
@@ -257,7 +258,7 @@ func (m *model) viewPool(width int) []string {
 		}
 		state := poolStates[r.State].Render(fmt.Sprintf("%-8s", r.State))
 		line := head + fmt.Sprintf("%2d  ", r.N) + state + "  " + fmt.Sprintf("%5s", size) + "  " + cut(where, 40)
-		if t := m.titleIn(r.Worktree); t != "" {
+		if t := m.titleIn(r.Worktree); t != "" && t != r.Branch { // (a checkout's row: titled by its branch)
 			line += "  " + dim.Render(cut(t, max(inner-w(line)-2, 1)))
 		}
 		line = cut(line, inner)

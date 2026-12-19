@@ -237,4 +237,41 @@ func TestSlots(t *testing.T) {
 	if want := "1 stopped,2 changed,3 idle,4 missing,5 missing"; strings.Join(got, ",") != want {
 		t.Errorf("after: %q, want %q", got, want)
 	}
+	touch(filepath.Join(slotsDir(), "app", "1.kept")) // (its agent gone, kept for what it held)
+	if err := Recreate(root, 1); err != nil {
+		t.Fatalf("a kept slot not recreated: %v", err)
+	}
+	if v := Slots(root)[0]; v.State != "idle" {
+		t.Errorf("the kept slot recreated: %s", v.State)
+	}
+}
+
+// A stopped agent's worktree, its slot held for a spawn in place, unless
+// swept since
+func TestHoldSlot(t *testing.T) {
+	_, root, _ := poolRepo(t)
+	_, wt, _, err := Worktree(root, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot := filepath.Join(slotsDir(), "app", "1")
+	old := time.Now().Add(-time.Hour)
+	_ = os.Chtimes(slot, old, old)
+	if slotted, held := holdSlot(wt); !slotted || !held || !fresh(slot) {
+		t.Errorf("a taken slot: slotted %v, held %v, fresh %v", slotted, held, fresh(slot))
+	}
+	if slotted, held := holdSlot(root); slotted || !held {
+		t.Errorf("the user's checkout: slotted %v, held %v", slotted, held)
+	}
+	_ = os.Chtimes(slot, old, old)
+	Sweep(0)
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatal("the pool's worktree removed")
+	}
+	if slotted, _ := holdSlot(wt); slotted {
+		t.Error("a swept slot held")
+	}
+	if code, ok := retake(wt); !ok || code != "" {
+		t.Errorf("retake of an idle worktree: %q", code)
+	}
 }

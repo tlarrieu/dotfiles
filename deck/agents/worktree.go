@@ -347,8 +347,8 @@ func slotView(root, repo, file string, n int, mine map[int]bool) *SlotView {
 }
 
 // Recreate: slot n of the repository checked out at root made anew, at
-// its HEAD, its full setup run (see Warm); refused while taken. Its
-// changes, if any, lost: ask first
+// its HEAD, its full setup run (see Warm); refused while taken (see
+// Remove). Its changes, if any, lost: ask first
 func Recreate(root string, n int) error {
 	if err := Remove(root, n); err != nil {
 		return err
@@ -363,7 +363,8 @@ func Recreate(root string, n int) error {
 }
 
 // Remove: slot n's worktree of the repository checked out at root removed
-// (a pool's: missing till made again, see Warm); refused while taken
+// (a pool's: missing till made again, see Warm); refused while taken, but
+// for a kept one (its agent gone: what it holds, the user's to drop)
 func Remove(root string, n int) error {
 	repo := filepath.Base(root)
 	slots := filepath.Join(slotsDir(), repo)
@@ -377,10 +378,10 @@ func Remove(root string, n int) error {
 	defer lock.Close()
 	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
 	file := filepath.Join(slots, strconv.Itoa(n))
-	if taken(file) {
+	wt := slotWorktree(root, repo, n)
+	if _, err := os.Stat(file + ".kept"); taken(file) && (err != nil || busyIn(wt, ours())) {
 		return fmt.Errorf("slot %d is taken by an agent", n)
 	}
-	wt := slotWorktree(root, repo, n)
 	stopIn(wt, ours())
 	_, _ = git(root, "worktree", "remove", "--force", wt)
 	if _, err := os.Stat(wt); err == nil {
