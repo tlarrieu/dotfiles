@@ -433,8 +433,8 @@ func TestTicketTalkFromEnd(t *testing.T) {
 	}
 	pickKey(t, m, "pr:acme/api#4127")
 	m.setTab(tabDiscussion)
-	if m.fromEnd() {
-		t.Error("a pull request's, from its end")
+	if !m.fromEnd() {
+		t.Error("a pull request's, not from its end (its latest last too)")
 	}
 }
 

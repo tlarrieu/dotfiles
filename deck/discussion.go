@@ -15,15 +15,15 @@ import (
 // GitHub is needed only for the full context around it. Each review
 // submitted, its summary, then its threads (the code each is on, every
 // comment); the threads of no review listed, each a card; the comments on
-// the pull request, each a card. Those holding an open thread first, then
-// the latest first. Those acknowledged (e, see acknowledge): marked. A resolved thread: on a line. What rows don't count
+// the pull request, each a card; its pushes (see pushCards). Oldest first,
+// the latest last (the tab shown from its end, see fromEnd), my pending
+// review after all (mine to submit). Those acknowledged (e, see acknowledge): marked. A resolved thread: on a line. What rows don't count
 // isn't there either (see kept in deck/github: those muted, a bot's "No
 // issues found"), but for the reviews and comments hidden on GitHub:
 // folded, on a line, why they are (see hiddenHead)
 
 // card: one of the tab's, what sorts it
 type card struct {
-	open  bool // an open thread in it
 	at    time.Time
 	lines []string
 	mine  bool   // my pending review's: first
@@ -64,12 +64,10 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		// a stop on it, its head alone if it says nothing (its threads' aside:
 		// still one to hide, react to, acknowledge it by)
 		stops := grouped([]stop{saidStop(r.ID, r.Author, r.State, r.Body, r.URL, r.Bot, r.Mine, r.At, 0, len(lines))}, &group)
-		open := false
 		for _, t := range openFirst(threads) { // each apart, by a rule across the card
-			open = open || !t.Resolved
 			lines, stops = withThread(append(lines, cardRule), stops, t)
 		}
-		cards = append(cards, card{open, r.At, lines, false, stops})
+		cards = append(cards, card{r.At, lines, false, stops})
 	}
 	// My pending review (not listed: only submitted ones are): its threads
 	// in one card, first (mine to submit)
@@ -88,7 +86,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		for _, t := range mine {
 			lines, stops = withThread(append(lines, cardRule), stops, t)
 		}
-		cards = append(cards, card{true, now, lines, true, stops})
+		cards = append(cards, card{now, lines, true, stops})
 	}
 	for id, threads := range byReview { // (of a review not listed: on their own)
 		if known[id] {
@@ -96,7 +94,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		}
 		for _, t := range threads {
 			lines, stops := withThread(nil, nil, t)
-			cards = append(cards, card{!t.Resolved, t.At, lines, false, stops})
+			cards = append(cards, card{t.At, lines, false, stops})
 		}
 	}
 	for _, h := range d.Hidden { // folded: its head, why it's hidden (its threads: on their own, as of a review not listed)
@@ -108,7 +106,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		}
 		at := hiddenStop(h)
 		at.to = len(lines)
-		cards = append(cards, card{false, h.At, lines, false, grouped([]stop{at}, &group)})
+		cards = append(cards, card{h.At, lines, false, grouped([]stop{at}, &group)})
 	}
 	for _, c := range d.Comments {
 		body := cleanBody(c.Body)
@@ -119,16 +117,14 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		lines[0] = cut(ackedHead(headReactions(lines[0], c.Reactions), c.Acked, inner)+newSince(c.At, seen, c.Mine), inner)
 		lines = slices.Insert(lines, 1, cardRule) // (its head ruled off, as a review thread's, see threadInlineStops)
 		at := saidStop(c.ID, c.Author, "", c.Body, c.URL, c.Bot, c.Mine, c.At, 0, len(lines))
-		cards = append(cards, card{false, c.At, lines, false, grouped([]stop{at}, &group)})
+		cards = append(cards, card{c.At, lines, false, grouped([]stop{at}, &group)})
 	}
+	cards = append(cards, pushCards(d.History, inner, now)...)
 	slices.SortStableFunc(cards, func(a, b card) int {
 		if a.mine != b.mine {
-			return boolInt(b.mine) - boolInt(a.mine)
+			return boolInt(a.mine) - boolInt(b.mine)
 		}
-		if a.open != b.open {
-			return boolInt(b.open) - boolInt(a.open)
-		}
-		return b.at.Compare(a.at)
+		return a.at.Compare(b.at)
 	})
 	var out []string
 	var stops []stop
@@ -140,6 +136,48 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		return emptyCard(gComment, "No comments", width), nil
 	}
 	return out, stops
+}
+
+// pushGap: commits further apart than it, by the same author, told
+// apart: pushed apart (GitHub tells no push's time, only the commits')
+const pushGap = 10 * time.Minute
+
+// pushCards: a pull request's history (oldest first), its pushes as cards
+// inner wide: the commits pushed together (by the same author, within
+// pushGap of the one before), each on a line under who pushed them; a
+// force-push on a line of its own. No stop on them (nothing said to answer)
+func pushCards(history []pushed, inner int, now time.Time) []card {
+	var cards []card
+	var run []pushed
+	flush := func() {
+		if len(run) == 0 {
+			return
+		}
+		last := run[len(run)-1]
+		said := "pushed a commit"
+		if len(run) > 1 {
+			said = fmt.Sprintf("pushed %d commits", len(run))
+		}
+		lines := []string{cut(dim.Render(gCommit+" ")+" "+authorName(last.Author, false)+" "+dim.Render(said)+dim.Render(since(last.At, now)), inner), cardRule}
+		for _, c := range run {
+			lines = append(lines, cut(dim.Render(c.Oid)+"  "+c.Headline, inner))
+		}
+		cards, run = append(cards, card{at: last.At, lines: lines}), nil
+	}
+	for _, h := range history {
+		if h.Kind == "force" {
+			flush()
+			line := dim.Render(gForcePush+" ") + " " + authorName(h.Author, false) + " " + dim.Render("force-pushed ") + h.Before + dim.Render(" → ") + h.Oid + dim.Render(since(h.At, now))
+			cards = append(cards, card{at: h.At, lines: []string{cut(line, inner)}})
+			continue
+		}
+		if len(run) > 0 && (run[0].Author != h.Author || h.At.Sub(run[len(run)-1].At) > pushGap) {
+			flush()
+		}
+		run = append(run, h)
+	}
+	flush()
+	return cards
 }
 
 // hiddenHead: a review or comment hidden on GitHub, folded: its head

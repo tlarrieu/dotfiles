@@ -46,6 +46,8 @@ const (
 	gPaperclip      = "󰏢" // md paperclip: a file attached (see fileNode)
 	gReply          = "󰼠" // md reply outline: a reply in a review thread (see threadTalk)
 	gDraftComment   = "" // cod pencil: in my pending review
+	gCommit         = "" // cod git commit: a push's commits (see pushCard)
+	gForcePush      = "" // cod repo force push
 	gThinking       = "󰧑" // md brain: an agent at work (see agentTab)
 	gPrompt         = "󰝗" // md format quote open: my latest prompt, atop the Agent tab (see headPrompt)
 	gDiscard        = "󰆇" // md comment remove outline: my pending review discarded (see submit.go)

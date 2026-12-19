@@ -390,7 +390,10 @@ func (m *model) openNewBox(a *ask, r *board.Row) {
 	if !m.detailFull {
 		m.detailFull, a.back = true, true
 	}
-	m.scroll = math.MaxInt32 // (its end, as far as it goes: see paneBody)
+	m.scroll = math.MaxInt32 // (its end, as far as it goes: see paneBody; 0 there, counted from it)
+	if m.fromEnd() {
+		m.scroll = 0
+	}
 }
 
 // newBoxOn: the new comment's prompt, its box at the bottom of the tab

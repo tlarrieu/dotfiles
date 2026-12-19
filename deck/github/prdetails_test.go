@@ -79,7 +79,14 @@ const detailsJSON = `{"repository": {"pullRequest": {
     {"state": "COMMENTED", "author": {"__typename": "User", "login": "noisy"}, "commit": {"oid": "head"}, "onBehalfOf": {"nodes": []}}]},
   "requested": {"nodes": [
     {"createdAt": "2026-01-01T00:00:00Z", "requestedReviewer": {"slug": "core"}},
-    {"createdAt": "2026-01-01T00:00:05Z", "requestedReviewer": {"login": "bea"}}]}
+    {"createdAt": "2026-01-01T00:00:05Z", "requestedReviewer": {"login": "bea"}}]},
+  "history": {"nodes": [
+    {"__typename": "PullRequestCommit", "url": "c1", "commit": {"abbreviatedOid": "aaa1111", "messageHeadline": "Start",
+     "committedDate": "2026-01-01T00:00:00Z", "author": {"name": "Ada L", "user": {"login": "ada"}}}},
+    {"__typename": "HeadRefForcePushedEvent", "createdAt": "2026-01-01T01:00:00Z", "actor": {"login": "ada"},
+     "beforeCommit": {"abbreviatedOid": "aaa1111"}, "afterCommit": {"abbreviatedOid": "bbb2222"}},
+    {"__typename": "PullRequestCommit", "url": "c2", "commit": {"abbreviatedOid": "bbb2222", "messageHeadline": "Again",
+     "committedDate": "2026-01-01T00:59:00Z", "author": {"name": "Someone", "user": null}}}]}
 }}}`
 
 func TestDetails(t *testing.T) {
@@ -119,7 +126,11 @@ func TestDetails(t *testing.T) {
     {"team": "core", "name": "Core", "login": null, "bot": false, "code_owner": true, "at": "2026-01-01T00:00:00Z"},
     {"team": null, "name": "bea", "login": "bea", "bot": false, "code_owner": false, "at": "2026-01-01T00:00:05Z"}],
   "reviews": [{"login": "ada", "bot": false, "state": "APPROVED", "stale": true, "teams": [{"slug": "core", "name": "Core"}]}],
-  "approvals_required": 2, "owners_missing": 1, "approvals": 1, "memberships": null}`), &want)
+  "approvals_required": 2, "owners_missing": 1, "approvals": 1, "memberships": null,
+  "history": [
+    {"kind": "commit", "oid": "aaa1111", "headline": "Start", "author": "ada", "at": "2026-01-01T00:00:00Z", "url": "c1"},
+    {"kind": "force", "oid": "bbb2222", "before": "aaa1111", "author": "ada", "at": "2026-01-01T01:00:00Z"},
+    {"kind": "commit", "oid": "bbb2222", "headline": "Again", "author": "Someone", "at": "2026-01-01T00:59:00Z", "url": "c2"}]}`), &want)
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %s", out)
 	}

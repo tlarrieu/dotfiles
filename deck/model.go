@@ -748,16 +748,15 @@ func (m *model) underHeld(r *board.Row) bool {
 }
 
 // fromEnd: whether the tab shown sits at its end, its latest last (scroll
-// counting up from it): the Agent tab, a ticket's Discussion tab (its
-// comments oldest first; a pull request's: the latest first, open threads
-// before)
+// counting up from it): the Agent tab, the Discussion tab (a ticket's
+// comments, a pull request's, oldest first: see discussionStops)
 func (m *model) fromEnd() bool {
 	switch m.shownTab() {
 	case tabAgent:
 		return true
 	case tabDiscussion:
 		r := m.selected()
-		return r != nil && r.Issue == nil && r.Ticket != nil
+		return r != nil && r.Issue == nil
 	}
 	return false
 }

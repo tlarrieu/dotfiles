@@ -472,13 +472,21 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		m.scroll = lineScroll(m.scroll, lineAt, room, hunkTop*b2i(sticky))
 	}
 	if boxFrom >= 0 { // (all of it, its top first: taller than the window, its input's last lines kept in sight)
-		m.scroll = lineScroll(m.scroll, boxTo, room, 0)
-		m.scroll = lineScroll(m.scroll, boxFrom, room, 0)
-		m.scroll = max(m.scroll, boxTo-room+1)
+		flip := func(s int) int { return len(content) - room - s } // (from the end: from the top, and back)
+		top := m.scroll
+		if m.fromEnd() {
+			top = flip(top)
+		}
+		top = lineScroll(top, boxTo, room, 0)
+		top = lineScroll(top, boxFrom, room, 0)
+		top = max(top, boxTo-room+1)
+		if m.scroll = top; m.fromEnd() {
+			m.scroll = flip(top)
+		}
 	}
 	jumped := sticky && m.hunkJump != 0 && m.landHunk(len(content), room)           // (see hunks.go)
 	jumped = sticky && m.fileJump != "" && m.landFile(len(content), room) || jumped // (see viewed.go)
-	if a := m.newBoxOn(); a != nil && !agent {                                      // (at its end as it opened, kept there as the box grows)
+	if a := m.newBoxOn(); a != nil && !agent && !m.fromEnd() {                      // (at its end as it opened, kept there as the box grows; from its end, there as is)
 		end := max(len(content)-room, 0)
 		if a.talk.end < 0 || m.scroll >= a.talk.end {
 			m.scroll = end

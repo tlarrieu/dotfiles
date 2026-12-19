@@ -225,19 +225,47 @@ func TestChildDetails(t *testing.T) {
 
 }
 
+// Its pushes, among what was said by time: the commits pushed together
+// (the same author's, close) in a card, each on its line; apart, cards
+// apart; a force-push on its line; no stop on them
+func TestDiscussionPushes(t *testing.T) {
+	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	d := &detail{Comments: []comment{{ID: "c1", Author: "dave", Body: "Between the pushes", At: now.Add(-2 * time.Hour)}},
+		History: []pushed{
+			{Kind: "commit", Oid: "aaa1111", Headline: "Start it", Author: "ada", At: now.Add(-3 * time.Hour)},
+			{Kind: "commit", Oid: "bbb2222", Headline: "Test it", Author: "ada", At: now.Add(-3*time.Hour + time.Minute)},
+			{Kind: "force", Oid: "ccc3333", Before: "bbb2222", Author: "ada", At: now.Add(-90 * time.Minute)},
+			{Kind: "commit", Oid: "ddd4444", Headline: "Fix it", Author: "ada", At: now.Add(-time.Hour)},
+		}}
+	lines, stops := discussionStops(d, 80, now, time.Time{}, "")
+	v := ansi.Strip(strings.Join(lines, "\n"))
+	at := 0
+	for _, want := range []string{gCommit + "  ada pushed 2 commits · 2h ago", "├", "aaa1111  Start it", "bbb2222  Test it", "╰",
+		"dave commented", "Between the pushes", gForcePush + "  ada force-pushed bbb2222 → ccc3333", "╰",
+		gCommit + "  ada pushed a commit · 1h ago", "ddd4444  Fix it"} {
+		i := strings.Index(v[at:], want)
+		if i < 0 {
+			t.Fatalf("no %q after %q:\n%s", want, v[:at], v)
+		}
+		at += i
+	}
+	if len(stops) != 1 || stops[0].key != "c1" {
+		t.Errorf("stops: %+v", stops)
+	}
+}
+
 // The Discussion tab: the reviews, each with its threads (apart by rules
 // across its card; as the Code tab shows them: the code each is on, its
-// lines marked as its bar, a card beside it: its state and author atop, its comments), the open
-// first, then the latest; a
+// lines marked as its bar, a card beside it: its state and author atop, its comments), oldest
+// first, the latest last; a
 // resolved thread on a line; the comments on the pull request; a bot's
 // footer cut; each head with a body ruled off from it
 func TestDiscussion(t *testing.T) {
 	m, _ := demoModel(t)
 	v := ansi.Strip(strings.Join(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}), "\n"))
-	order := []string{"bob changes requested", "├", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
+	order := []string{"carol reviewed", "backfill.rb:12  resolved · 3 comments", "bob changes requested", "├", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
 		"▎ ╭─", "▎ │ " + gThread + " open · bob · 5h ago", "▎ ├─", "▎ │ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
-		"▎ ├─", "▎ │ " + gReply + " alice", "Fair: moving it", "▎ ╰─", "erin approved", "dave commented", "├", "Deploying this",
-		"carol reviewed", "backfill.rb:12  resolved · 3 comments"}
+		"▎ ├─", "▎ │ " + gReply + " alice", "Fair: moving it", "▎ ╰─", "dave commented", "├", "Deploying this", "erin approved"}
 	at := 0
 	for _, want := range order {
 		i := strings.Index(v[at:], want)
@@ -256,7 +284,7 @@ func TestDiscussion(t *testing.T) {
 		!strings.Contains(v, "Deploying this") {
 		t.Errorf("acknowledged comment not shown, marked:\n%s", v)
 	}
-	// My pending review: its threads in one card, first, each a draft (not
+	// My pending review: its threads in one card, last, each a draft (not
 	// open); a draft reply in another's thread, marked; neither counted
 	// unresolved, both drafts
 	d = *m.details["pr:acme/api#4127"]
@@ -266,7 +294,7 @@ func TestDiscussion(t *testing.T) {
 	d.Threads[0].Comments = append(slices.Clone(d.Threads[0].Comments), comment{Author: "me", Body: "Agreed", At: m.now, Draft: true})
 	v = ansi.Strip(strings.Join(discussionTab(&d, 100, m.now, time.Time{}), "\n"))
 	at = 0
-	for _, want := range []string{"me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo", "bob changes requested", gReply + " me", "draft", "Agreed"} {
+	for _, want := range []string{"bob changes requested", gReply + " me", "draft", "Agreed", "me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo"} {
 		i := strings.Index(v[at:], want)
 		if i < 0 {
 			t.Fatalf("drafts: no %q after %q:\n%s", want, v[:at], v)

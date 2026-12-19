@@ -185,7 +185,7 @@ func TestNewBox(t *testing.T) {
 	}
 	typed(m, "Shipping it")
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	label, input, last := lineOf(lines, "a new comment"), lineOf(lines, "❯ Shipping it"), lineOf(lines, "db/migrate")
+	label, input, last := lineOf(lines, "a new comment"), lineOf(lines, "❯ Shipping it"), lineOf(lines, "erin approved")
 	if last < 0 || label <= last || input != label+1 || input < len(lines)-4 {
 		t.Fatalf("not at the bottom, under the tab's end (%d, %d, %d):\n%s", last, label, input, strings.Join(lines, "\n"))
 	}
@@ -231,20 +231,22 @@ func TestNewBoxScrolls(t *testing.T) {
 	m.View()
 	press(m, "C")
 	m.View()
-	end := m.scroll
+	if m.scroll != 0 { // (counted up from its end, see fromEnd)
+		t.Fatalf("not at its end: %d", m.scroll)
+	}
 	press(m, "pgup")
 	m.View()
-	if m.scroll >= end {
-		t.Fatalf("pgup: %d, its end %d", m.scroll, end)
+	if m.scroll <= 0 {
+		t.Fatalf("pgup: %d", m.scroll)
 	}
 	for range 5 {
 		press(m, "pgdown")
 	}
 	press(m, "alt+enter")
 	typed(m, "more")
-	m.View()
-	if m.scroll <= end {
-		t.Errorf("not kept at its end as it grew: %d, was %d", m.scroll, end)
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	if last, box := lineOf(lines, "erin approved"), lineOf(lines, "a new comment"); m.scroll > 0 || last < 0 || box <= last {
+		t.Errorf("not kept at its end as it grew: %d (%d, %d)", m.scroll, last, box)
 	}
 }
 

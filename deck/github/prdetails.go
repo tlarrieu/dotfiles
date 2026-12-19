@@ -80,6 +80,9 @@ const detailsQuery = `query($owner: String!, $name: String!, $number: Int!) {
         requested: timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) { nodes {
           ... on ReviewRequestedEvent { createdAt
             requestedReviewer { ... on User { login } ... on Bot { login } ... on Team { slug } } } } }
+        history: timelineItems(last: 100, itemTypes: [PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT]) { nodes { __typename
+          ... on PullRequestCommit { url commit { abbreviatedOid messageHeadline committedDate author { name user { login } } } }
+          ... on HeadRefForcePushedEvent { createdAt actor { login } beforeCommit { abbreviatedOid } afterCommit { abbreviatedOid } } } }
       } }
     }`
 
@@ -220,6 +223,23 @@ type detailsAnswer struct {
 					RequestedReviewer *reviewer
 				}
 			}
+			History struct {
+				Nodes []struct {
+					Typename string `json:"__typename"`
+					URL      *string
+					Commit   *struct {
+						AbbreviatedOid, MessageHeadline string
+						CommittedDate                   *string
+						Author                          *struct {
+							Name *string
+							User *struct{ Login string }
+						}
+					}
+					CreatedAt                 *string
+					Actor                     *struct{ Login string }
+					BeforeCommit, AfterCommit *struct{ AbbreviatedOid string }
+				}
+			}
 		}
 	}
 }
@@ -352,6 +372,21 @@ type Details struct {
 	OwnersMissing     int                 `json:"owners_missing"`
 	Approvals         int                 `json:"approvals"`
 	Memberships       map[string][]string `json:"memberships"`
+	History           []Pushed            `json:"history"`
+}
+
+// Pushed: a commit on the pull request (kind "commit": oid, its subject,
+// when committed, by whom; GitHub tells no push's time), a force-push
+// ("force": oid the head after it, before the one before; when, by whom),
+// oldest first, the last 100
+type Pushed struct {
+	Kind     string  `json:"kind"`
+	Oid      string  `json:"oid"`
+	Before   string  `json:"before,omitempty"`
+	Headline string  `json:"headline,omitempty"`
+	Author   *string `json:"author"`
+	At       *string `json:"at"`
+	URL      *string `json:"url,omitempty"`
 }
 
 // PRDetails: repo#number's details (queue: its merge group's commit, ""
@@ -385,7 +420,8 @@ func (c *Client) PRDetails(ctx context.Context, env DetailsEnv, repo string, num
 func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 	pr := &a.Repository.PullRequest
 	d := &Details{Description: pr.Body, Checks: []Check{}, QueueChecks: []Check{}, Threads: []Thread{},
-		DiscussionReviews: []Review{}, Conversation: []Said{}, TeamRequests: []TeamRequest{}, Requests: []Request{}, Reviews: []LatestReview{}}
+		DiscussionReviews: []Review{}, Conversation: []Said{}, TeamRequests: []TeamRequest{}, Requests: []Request{}, Reviews: []LatestReview{},
+		History: []Pushed{}}
 	if nodes := ch.Repository.PullRequest.Commits.Nodes; len(nodes) > 0 {
 		d.Checks = shownChecks(env, &nodes[0].Commit)
 	}
@@ -446,6 +482,33 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 		}
 		d.Conversation = append(d.Conversation, Said{ID: c.ID, Author: login(c.Author), Bot: isBot(c.Author), Body: c.Body,
 			At: c.CreatedAt, URL: c.URL, Acked: env.Acked[deref(c.ID)], Mine: c.ViewerDidAuthor, Hidden: hidden(c), Reactions: reactions(c)})
+	}
+	for _, h := range pr.History.Nodes {
+		switch {
+		case h.Typename == "PullRequestCommit" && h.Commit != nil:
+			c := h.Commit
+			var by *string
+			if a := c.Author; a != nil {
+				by = a.Name
+				if a.User != nil {
+					by = &a.User.Login
+				}
+			}
+			d.History = append(d.History, Pushed{Kind: "commit", Oid: c.AbbreviatedOid, Headline: c.MessageHeadline, Author: by,
+				At: c.CommittedDate, URL: h.URL})
+		case h.Typename == "HeadRefForcePushedEvent":
+			p := Pushed{Kind: "force", At: h.CreatedAt}
+			if h.Actor != nil {
+				p.Author = &h.Actor.Login
+			}
+			if h.AfterCommit != nil {
+				p.Oid = h.AfterCommit.AbbreviatedOid
+			}
+			if h.BeforeCommit != nil {
+				p.Before = h.BeforeCommit.AbbreviatedOid
+			}
+			d.History = append(d.History, p)
+		}
 	}
 	// Its reviewers: those asked, when last; when each team was; the
 	// reviews, on its head commit or an older one

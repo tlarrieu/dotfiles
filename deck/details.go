@@ -32,7 +32,8 @@ type detail struct {
 	// the Discussion tab alone, folded, why told (see hiddenCard); out of
 	// what waits on me, of what's answered, edited, mentioned
 	Hidden      []review
-	Description string // its body, markdown
+	Description string   // its body, markdown
+	History     []pushed // its commits, its force-pushes, oldest first (the Discussion tab's, see pushCards)
 
 	fetched
 }
@@ -292,6 +293,14 @@ type comment struct {
 	Reactions []reaction
 }
 
+// pushed: a commit on a pull request (Kind "commit": Oid, its subject,
+// when committed: GitHub tells no push's time), a force-push ("force": Oid
+// the head after it, Before the one before, when)
+type pushed struct {
+	Kind, Oid, Before, Headline, Author, URL string
+	At                                       time.Time
+}
+
 // review: a review submitted, its summary (Body, "": none), for the
 // Discussion tab (see discussionStops), its threads by its id
 type review struct {
@@ -548,6 +557,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 		Description       string
 		DiscussionReviews []review  `json:"discussion_reviews"`
 		Conversation      []comment // the comments on the pull request
+		History           []pushed
 		Requests          []rawRequest
 		Reviews           []rawReview
 		TeamRequests      []teamAsk           `json:"team_requests"`
@@ -577,6 +587,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 			d.Comments = append(d.Comments, c)
 		}
 	}
+	d.History = raw.History
 	queue := len(raw.QueueChecks)
 	for i, c := range append(raw.QueueChecks, raw.Checks...) {
 		ch := check{Name: c.Name, State: c.State, Ignored: c.Ignored, URL: c.URL, Queue: i < queue}

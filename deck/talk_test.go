@@ -171,31 +171,34 @@ func TestTalkMode(t *testing.T) {
 	showTab(m, tabDiscussion)
 	m.View()
 	talkIn(m)
-	if !m.talkOn() || m.talkAt() != 0 {
-		t.Fatalf("enter: on %v, at %d", m.talkOn(), m.talkAt())
+	if st := m.paneStops[m.talkAt()]; !m.talkOn() || st.to <= m.paneFrom || st.from >= m.paneTo || m.talkAt() == 0 {
+		t.Fatalf("enter: on %v, at %d: not the first in sight (the tab at its end, its first out of it)", m.talkOn(), m.talkAt())
 	}
+	press(m, "g", "g")
+	m.View()
 	stops := m.paneStops
 	m.View()
 	press(m, "j")
 	m.View()
-	if m.talkAt() != 1 {
-		t.Fatalf("j: at %d", m.talkAt())
+	next := talkStep(stops, 0, 1) // (the next open one, see talkable)
+	if m.talkAt() != next || next < 1 {
+		t.Fatalf("j: at %d, not %d", m.talkAt(), next)
 	}
 	press(m, "J")
 	m.View()
 	at := m.talkAt()
-	if at <= 1 || stops[at].group == stops[1].group || stops[at-1].group == stops[at].group {
+	if at <= next || stops[at].group == stops[next].group || stops[at-1].group == stops[at].group {
 		t.Fatalf("J: at %d (groups %v)", at, stops[at].group)
 	}
 	press(m, "K")
 	m.View()
-	if back := m.talkAt(); stops[back].group != stops[1].group || back > 1 || back > 0 && stops[back-1].group == stops[back].group {
+	if back := m.talkAt(); stops[back].group != stops[next].group || back > next || back > 0 && stops[back-1].group == stops[back].group {
 		t.Fatalf("K: at %d", back)
 	}
 	press(m, "G")
 	m.View()
-	if last := talkLast(stops); m.talkAt() != last || last == len(stops)-1 {
-		t.Fatalf("G: at %d, not the last open one (%d of %d: the demo's last folded)", m.talkAt(), last, len(stops))
+	if last := talkLast(stops); m.talkAt() != last {
+		t.Fatalf("G: at %d, not the last open one (%d of %d)", m.talkAt(), last, len(stops))
 	}
 	press(m, "g", "g")
 	m.View()
@@ -255,9 +258,9 @@ func TestTalkKeepsRow(t *testing.T) {
 	m.View()
 	row := m.cursor
 	talkIn(m)
-	press(m, "j", "j", "k")
+	press(m, "g", "g", "j", "j", "k")
 	m.View()
-	if m.cursor != row || !m.talkOn() || m.talkAt() != 1 {
+	if m.cursor != row || !m.talkOn() || m.talkAt() != talkStep(m.paneStops, 0, 1) {
 		t.Fatalf("row %d (was %d), on %v, at %d", m.cursor, row, m.talkOn(), m.talkAt())
 	}
 }
