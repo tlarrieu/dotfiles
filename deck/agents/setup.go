@@ -39,7 +39,8 @@ func setupHook(primary string) string {
 }
 
 // runSetup: hook run in dir (env added), holding gitDir's setup lock, its
-// output in <git dir>/agent-setup.log (its path, the error)
+// output in <git dir>/agent-setup.log (its path, the error); done, told by
+// <git dir>/agent-setup.done (gone while it runs, kept by a failure)
 func runSetup(gitDir, hook, primary, dir string, env ...string) (string, error) {
 	lock, err := os.OpenFile(filepath.Join(gitDir, "agent-setup.lock"), os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -48,6 +49,8 @@ func runSetup(gitDir, hook, primary, dir string, env ...string) (string, error) 
 	defer lock.Close()
 	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
 	_ = os.Remove(filepath.Join(gitDir, "agent-setup.pending"))
+	done := filepath.Join(gitDir, "agent-setup.done")
+	_ = os.Remove(done)
 	spawnMark("setup")
 	logFile := filepath.Join(gitDir, "agent-setup.log")
 	log, err := os.Create(logFile)
@@ -58,7 +61,24 @@ func runSetup(gitDir, hook, primary, dir string, env ...string) (string, error) 
 	cmd := exec.Command(hook, primary)
 	cmd.Dir, cmd.Env = dir, append(os.Environ(), env...)
 	cmd.Stdout, cmd.Stderr = log, log
-	return logFile, cmd.Run()
+	if err := cmd.Run(); err != nil {
+		return logFile, err
+	}
+	_ = os.WriteFile(done, nil, 0o644)
+	return logFile, nil
+}
+
+// setupFor: the hook a worktree's setup runs: a reused one, set up
+// before (agent-setup.done in its git dir, see runSetup), its hook's
+// refresh (<hook>.refresh: what a new commit needs, the rest there
+// already) if there's one; else the full hook (see setupHook)
+func setupFor(primary, gitDir string, reused bool) string {
+	hook := setupHook(primary)
+	refresh := hook + ".refresh"
+	if _, err := os.Stat(filepath.Join(gitDir, "agent-setup.done")); reused && err == nil && executable(refresh) {
+		return refresh
+	}
+	return hook
 }
 
 // Setup: deck agent setup <git dir> <hook> <primary checkout>: the hook run

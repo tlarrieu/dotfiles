@@ -233,7 +233,7 @@ share their test databases and Redis.
 		base += short
 		env = fmt.Sprintf("--env TEST_ENV_NUMBER=%d", slot)
 
-		hook := setupHook(primary)
+		hook := setupFor(primary, gitDir, reused)
 		// Beside its agent, in the background (see Setup): its shell
 		// commands wait for it, pending till then
 		if line := source.Command("agent-setup", gitDir, hook, primary); executable(hook) && line != nil {

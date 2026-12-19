@@ -158,3 +158,40 @@ func TestWarm(t *testing.T) {
 		t.Error("a spawn after it: not reused")
 	}
 }
+
+// A setup that succeeds leaves its mark (one failing, none); a reused
+// worktree set up before refreshes (its hook's .refresh), else the full
+// hook: a new one, a reused one never set up or whose setup failed, a
+// repository with no refresh hook
+func TestSetupFor(t *testing.T) {
+	_, root, _ := poolRepo(t)
+	hooks := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "deck", "agent-setup")
+	_ = os.MkdirAll(hooks, 0o755)
+	hook := filepath.Join(hooks, "app")
+	_ = os.WriteFile(hook, []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	gitDir := t.TempDir()
+	if got := setupFor(root, gitDir, true); got != hook {
+		t.Errorf("no refresh hook: %s", got)
+	}
+	_ = os.WriteFile(hook+".refresh", []byte("#!/bin/sh\nexit 0\n"), 0o755)
+	if got := setupFor(root, gitDir, true); got != hook {
+		t.Errorf("never set up: %s", got)
+	}
+	if _, err := runSetup(gitDir, hook, root, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if got := setupFor(root, gitDir, true); got != hook+".refresh" {
+		t.Errorf("reused, set up: %s", got)
+	}
+	if got := setupFor(root, gitDir, false); got != hook {
+		t.Errorf("new: %s", got)
+	}
+	failing := filepath.Join(t.TempDir(), "failing")
+	_ = os.WriteFile(failing, []byte("#!/bin/sh\nexit 1\n"), 0o755)
+	if _, err := runSetup(gitDir, failing, root, t.TempDir()); err == nil {
+		t.Fatal("a failure not told")
+	}
+	if got := setupFor(root, gitDir, true); got != hook {
+		t.Errorf("its last setup failed: %s", got)
+	}
+}

@@ -3,7 +3,9 @@ agent-spawn, in the background of the agent's shell): takes the worktree's
 setup lock (<git dir>/agent-setup.lock), removes agent-setup.pending, runs
 the repository's setup hook (~/.config/deck/agent-setup/<repository>, see
 agent-spawn) with the primary checkout as its argument, from the worktree,
-its output in <git dir>/agent-setup.log, then lets the lock go. A failure
+its output in <git dir>/agent-setup.log, then lets the lock go. A success
+leaves <git dir>/agent-setup.done (removed as it starts): a reused worktree
+refreshes only once set up so (see agent-spawn). A failure
 is told in a notification; the agent carries on. Its window closing doesn't
 stop it (SIGHUP ignored).
 Usage: deck agent setup <git dir> <hook> <primary checkout>
