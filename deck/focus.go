@@ -121,7 +121,13 @@ func (m *model) focusSwitch(r *board.Row, tab int) {
 		return
 	}
 	at, k := spanAt(m.drawnSpans, m.drawnHunks, m.drawnScroll)
-	if at < 0 || full && m.drawnScroll <= 0 {
+	marked := false
+	if full && m.hunkOn == on && m.hunkScroll == m.drawnScroll { // (a hunk marked: its file, atop or not, a file at the bottom)
+		if a, h := hunkSpan(m.drawnSpans, m.drawnHunks, m.hunkWas); a >= 0 {
+			at, k, marked = a, h, true
+		}
+	}
+	if at < 0 || full && m.drawnScroll <= 0 && !marked {
 		m.scroll = 0
 		return
 	}
@@ -131,6 +137,25 @@ func (m *model) focusSwitch(r *board.Row, tab int) {
 	}
 	m.scroll, m.hunkOn, m.fileOn = 0, "", ""
 	m.fileJump, m.fileHunk = path, k+1
+}
+
+// hunkSpan: the file of spans the hunk marked at line h is in (as drawn:
+// a line up maybe, see shiftedLines), its index among its file's hunks
+// (-1: none)
+func hunkSpan(spans []fileSpan, hunks []int, h int) (file, hunk int) {
+	for i, f := range spans {
+		if h <= f.top || h >= f.bottom {
+			continue
+		}
+		hunk = -1
+		for _, x := range hunks {
+			if x > f.top && x < f.bottom && x <= h+1 {
+				hunk++
+			}
+		}
+		return i, hunk
+	}
+	return -1, -1
 }
 
 // spanAt: the file atop a window scrolled so (-1: none), the hunk of it
@@ -313,17 +338,40 @@ func (m *model) alternate(r *board.Row) {
 	}
 }
 
-// pickFile: ctrl+t, a file of the diff shown picked, shown (its noise
-// hidden: shown again). Each its icon (see fileIcon), its name, its
-// directory; as laid out, those to read first, then the viewed ones,
-// then its noise (hidden or not), told so
+// pickFile: ctrl+t: a picker of the diff's files, those to read first,
+// then those viewed, then noise (hidden: shown again once picked), each
+// told so; full screen, the one picked shown (see focusTo), the one shown
+// to start on; beside the list, the window on it, atop (see landFile),
+// the one atop to start on. Off a diff (Ticket, Discussion…): on to its
+// Code tab, the picker open once it's drawn (see diffBuilt)
 func (m *model) pickFile(r *board.Row) {
-	if r == nil || !m.focused() {
-		m.say("ctrl+t picks a file of a diff, full screen on its tab")
+	if r == nil || !m.detailShown() {
+		m.say("ctrl+t picks a file of a diff, in the side pane")
 		return
 	}
+	focused := m.focused()
+	if t := m.shownTab(); !focused && t != tabDiff && t != tabPending {
+		if !slices.Contains(m.tabOrder(r), tabDiff) {
+			m.say("ctrl+t picks a file of a diff: none here")
+			return
+		}
+		m.setTab(tabDiff)
+	}
+	if !focused && m.drawnTab != m.hunkTab() { // (not drawn yet: once it is)
+		m.filePick = m.hunkTab()
+		return
+	}
+	spans, hidden, at := m.drawnSpans, m.drawnNoise, ""
+	if focused {
+		spans, hidden = m.focusSpans, m.focusNoise
+		if m.focusAt >= 0 {
+			at = m.focusSpans[m.focusAt].path
+		}
+	} else if i := m.fileAtop(); i >= 0 {
+		at = m.paneFiles[i].path
+	}
 	var read, viewed, noisy []pickItem
-	for _, s := range append(slices.Clone(m.focusSpans), m.focusNoise...) {
+	for _, s := range append(slices.Clone(spans), hidden...) {
 		it := pickItem{label: filepath.Base(s.path), value: s.path, glyph: fileIcon(s.path), find: s.path}
 		if dir := filepath.Dir(s.path); dir != "." {
 			it.dir = dir
@@ -344,22 +392,23 @@ func (m *model) pickFile(r *board.Row) {
 		m.say("No file to pick")
 		return
 	}
-	noise, key := len(m.focusNoise), detailKey(r)
+	key := detailKey(r)
 	p := newPicker(r, bold.Render("Files")+": show one", items, false, func(chosen []pickItem) tea.Cmd {
 		if len(chosen) == 0 {
 			return nil
 		}
 		path := chosen[0].value
-		if slices.IndexFunc(m.focusNoise, func(s fileSpan) bool { return s.path == path }) >= 0 && noise > 0 && m.noiseHidden.on(key) {
+		if slices.IndexFunc(hidden, func(s fileSpan) bool { return s.path == path }) >= 0 && m.noiseHidden.on(key) {
 			m.noiseHidden.toggle(key, m.now)
 		}
-		m.focusTo(path)
+		if focused {
+			m.focusTo(path)
+		} else {
+			m.fileJump, m.fileHunk, m.hunkJump = path, 1, 0 // (its first hunk marked: full screen, on it still, see focusSwitch)
+		}
 		return nil
 	})
-	if m.focusAt >= 0 { // (on the file shown)
-		path := m.focusSpans[m.focusAt].path
-		p.sel = max(slices.IndexFunc(items, func(it pickItem) bool { return it.value == path }), 0)
-	}
+	p.sel = max(slices.IndexFunc(items, func(it pickItem) bool { return it.value == at }), 0)
 	m.picker = p
 }
 

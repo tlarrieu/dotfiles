@@ -395,7 +395,7 @@ func (m *model) viewPicker(width int) string {
 		lines[i+1] = shade(pad(" "+l, inner+2), inner+2, prompt) // (padded: no theme, no shade)
 	}
 	lines[0] = shade(pad(lines[0], inner+2), inner+2, bar)
-	p.hits = append([]int{-1, -1}, p.hits...) // (the bar's lines over its own)
+	p.hits = append([]int{-1, -1}, p.hits...)                  // (the bar's lines over its own)
 	blank := shade(strings.Repeat(" ", inner+2), inner+2, bar) // (the bar 3 lines high, its text in the middle)
 	return strings.Join(append([]string{blank, lines[0], blank}, lines[1:]...), "\n")
 }

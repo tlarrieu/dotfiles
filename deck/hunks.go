@@ -117,6 +117,24 @@ func (m *model) hunkAt() int {
 	return m.hunkWas
 }
 
+// hunkShown: the hunk the arrow's on, in the window (lines from, to):
+// the one jumped to last (see hunkAt), else the window's first one in
+// sight, not under a file's head pinned (-1: none in sight)
+func (m *model) hunkShown(from, to int) int {
+	if at := m.hunkAt(); at >= 0 {
+		return at
+	}
+	for _, h := range m.paneHunks {
+		if h >= to {
+			break
+		}
+		if h >= from && (from == 0 || h-from >= hunkTop) {
+			return h
+		}
+	}
+	return -1
+}
+
 // hunkArrow: lines (content[start:], as shown), the line at, a card's, an
 // arrow over its left border (see hunkAt; not shown, under a file's head
 // pinned: as they are). A copy (lines: the tab's as built, maybe)
@@ -145,8 +163,13 @@ func (m *model) diffBuilt(r *board.Row, tab, width int, build func() ([]string, 
 	m.paneHunks, m.paneFiles = marks.hunks, marks.files
 	m.focusSwitch(r, tab)
 	if m.full() {
-		return m.focusOn(r, tab, lines, stops, marks, width)
+		lines = m.focusOn(r, tab, lines, stops, marks, width)
+	} else {
+		m.focusTab, m.drawnSpans, m.drawnHunks, m.drawnNoise = "", marks.files, marks.hunks, marks.hidden
 	}
-	m.focusTab, m.drawnSpans, m.drawnHunks = "", marks.files, marks.hunks
+	if m.filePick != "" && m.filePick == m.hunkTab() { // (ctrl+t off it: its files to pick, now known)
+		m.filePick = ""
+		m.pickFile(r)
+	}
 	return lines
 }

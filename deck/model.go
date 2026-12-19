@@ -187,6 +187,8 @@ type model struct {
 	drawnFull              bool
 	drawnSpans             []fileSpan
 	drawnHunks             []int
+	drawnNoise             []fileSpan // beside the list: the noise hidden of the diff drawn (see pickFile)
+	filePick               string     // ctrl+t off a diff: the Code tab whose files to pick from once drawn (see hunkTab)
 	// Comment mode (enter, see talk.go): its cursor (nil: off); the stops
 	// of the tab drawn last, the lines of it shown (from, to)
 	talk             *talkCursor
@@ -1593,7 +1595,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.toggleViewed(m.selected())
 	case "ctrl+k": // (full screen, see focus.go)
 		m.alternate(m.selected())
-	case "ctrl+t":
+	case "ctrl+t": // (see focus.go)
 		m.pickFile(m.selected())
 	default:
 		if r := m.selected(); r != nil {

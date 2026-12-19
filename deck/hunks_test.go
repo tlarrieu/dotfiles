@@ -143,3 +143,23 @@ func TestHunkJumpPinned(t *testing.T) {
 	}
 	t.Errorf("not shown:\n%s", strings.Join(lines, "\n"))
 }
+
+// The hunk arrow shown always: none jumped to, on the window's first hunk
+// in sight; scrolled, on the first one in sight then
+func TestHunkArrowAlways(t *testing.T) {
+	m, _ := focusModel(t, longDiff(3, 12))
+	press(m, "tab") // (beside the list: every file)
+	if !strings.Contains(m.View(), gHunk) {
+		t.Fatalf("no arrow, none jumped to:\n%s", ansi.Strip(m.View()))
+	}
+	for range 5 {
+		m.detailDown()
+		_ = m.View()
+	}
+	if m.scroll == 0 {
+		t.Fatal("not scrolled")
+	}
+	if !strings.Contains(m.View(), gHunk) {
+		t.Errorf("no arrow, scrolled:\n%s", ansi.Strip(m.View()))
+	}
+}

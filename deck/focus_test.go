@@ -387,3 +387,59 @@ func TestFocusPickerRows(t *testing.T) {
 		t.Errorf("a count, all of them in sight:\n%s", view)
 	}
 }
+
+// ctrl+t beside the list: the window on the file picked, atop, the one
+// atop to start on; off a diff (the Overview tab): on to Code, the picker
+// open once it's drawn
+func TestPickFileBeside(t *testing.T) {
+	m, s := demoModel(t)
+	m.width, m.height = 150, 40
+	s.replies["github_pr_diff"] = longDiff(3, 3)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabMain)
+	_ = m.View()
+	press(m, "ctrl+t")
+	if m.shownTab() != tabDiff {
+		t.Fatalf("not on to Code: tab %d", m.shownTab())
+	}
+	drain(m, m.fetchDetails())
+	_ = m.View()
+	if m.picker == nil || len(m.picker.items) != 3 {
+		t.Fatalf("no picker once drawn: %+v (%q)", m.picker, m.note)
+	}
+	typed(m, "f3")
+	press(m, "enter")
+	_ = m.View()
+	if at := m.fileAtop(); at < 0 || m.paneFiles[at].path != "f3.rb" || m.full() {
+		t.Fatalf("not on f3, beside the list (atop %d, full %v)", at, m.full())
+	}
+	press(m, "ctrl+t")
+	if m.picker == nil || m.picker.items[m.picker.sel].value != "f3.rb" {
+		t.Errorf("not on the file atop: %+v", m.picker)
+	}
+}
+
+// A file picked beside the list, the last (the window at the end, another
+// one atop): its first hunk marked, full screen on it
+func TestPickFileFull(t *testing.T) {
+	m, s := demoModel(t)
+	m.width, m.height = 150, 40
+	s.replies["github_pr_diff"] = longDiff(3, 3) + "diff --git a/z.rb b/z.rb\n--- a/z.rb\n+++ b/z.rb\n@@ -1 +1 @@\n-a\n+b\n"
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiff)
+	_ = m.View()
+	press(m, "ctrl+t")
+	typed(m, "z.rb")
+	press(m, "enter")
+	_ = m.View()
+	if f := m.paneFiles[len(m.paneFiles)-1]; f.path != "z.rb" || m.scroll >= f.top {
+		t.Fatalf("z.rb atop: no test of a file at the bottom")
+	}
+	if m.hunkAt() < 0 {
+		t.Fatal("no hunk marked")
+	}
+	press(m, "tab")
+	if got := shownFile(t, m); got != "z.rb" {
+		t.Errorf("full screen on %s, not z.rb", got)
+	}
+}
