@@ -216,6 +216,15 @@ func State(args []string, errs io.Writer) int {
 	if pr != "-" { // (its spawn's over, if any: it's up)
 		_ = os.Remove(filepath.Join(source.AgentsDir(), ".spawning."+strings.Replace(pr, "/", ":", 1)))
 	}
+	// Its own spawn's mark too, whatever pull request it's on (none: tied to
+	// it no more, swept from under it, the mark would hold the next spawn
+	// off for its 15 minutes). Not a later spawn's, made since it started
+	if mark := os.Getenv("DECK_SPAWNING"); mark != "" && filepath.Dir(mark) == source.AgentsDir() && strings.HasPrefix(filepath.Base(mark), ".spawning.") {
+		at, _ := strconv.ParseInt(started, 10, 64)
+		if info, err := os.Stat(mark); err == nil && info.ModTime().Unix() <= at {
+			_ = os.Remove(mark)
+		}
+	}
 	refreshPanel()
 
 	// Its notification outdated once it moves on (or got seen, as idle)

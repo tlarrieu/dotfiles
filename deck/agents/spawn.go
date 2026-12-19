@@ -274,6 +274,9 @@ test databases and Redis: keep it as is.
 		agent = `set -x DECK_ROW "` + pr + `"; ` + agent
 	}
 	agent = `set -x DECK_SPAWN "` + spawnID() + `"; ` + agent // (its phases timed, see spawnMark)
+	if pr != "" { // (its mark dropped once it's up, whatever it ends up on: see State)
+		agent = `set -x DECK_SPAWNING "` + spawningMark(pr) + `"; ` + agent
+	}
 	agent += "; set -l code $status"
 	agent += "; if test $code -ne 0 -a $code -ne 143"
 	agent += "; notify-send --app-name=agents.spawn.failed "

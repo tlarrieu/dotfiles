@@ -216,6 +216,30 @@ func TestFakeHarness(t *testing.T) {
 	check("dead: pruned", until(is("")))
 	in.Close()
 
+	t.Log("-- its own spawn's mark, the agent up on no pull request")
+	// Swept from under it, say: tied to it no more. Its mark held i off
+	// for 15 minutes; a later spawn's, made since it started, stays
+	mine := filepath.Join(agents, ".spawning.acme:app#43")
+	_ = os.WriteFile(mine, []byte("Fix it\n"), 0o644)
+	env = append(env, "DECK_SPAWNING="+mine)
+	cmd, in = agent(project, "Something")
+	until(is("done - fakeproject"))
+	_, err = os.Stat(mine)
+	check("its spawn's mark dropped as it's up", os.IsNotExist(err))
+	_ = os.WriteFile(mine, []byte("Fix it\n"), 0o644)
+	later := time.Now().Add(time.Hour)
+	_ = os.Chtimes(mine, later, later)
+	say(in, "Again")
+	until(is("done - fakeproject"))
+	_, err = os.Stat(mine)
+	check("a later spawn's kept", err == nil)
+	env = env[:len(env)-1]
+	_ = os.Remove(mine)
+	say(in, "/quit")
+	until(is(""))
+	in.Close()
+	_ = cmd.Wait()
+
 	t.Log("-- spawning one (agent-spawn)")
 	run(T, []string{"AGENT_HARNESS=fake", "AGENT_DIR=" + project}, deck, "agent", "spawn", "Do it")
 	session, _ := os.ReadFile(filepath.Join(T, "session"))
