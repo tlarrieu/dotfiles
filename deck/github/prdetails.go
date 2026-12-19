@@ -64,7 +64,7 @@ const rollupFields = `statusCheckRollup {
 
 const detailsQuery = `query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-        reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine startLine originalStartLine diffSide
+        reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine startLine originalStartLine diffSide subjectType
           comments(first: 50) { totalCount nodes { id author { __typename login } viewerDidAuthor body isMinimized createdAt url diffHunk state
             pullRequestReview { id } reactionGroups { content viewerHasReacted reactors { totalCount } } } } } }
         allReviews: reviews(first: 100) { nodes { id author { __typename login } viewerDidAuthor state body isMinimized minimizedReason submittedAt url reactionGroups { content viewerHasReacted reactors { totalCount } } } }
@@ -168,7 +168,7 @@ type detailsAnswer struct {
 				Nodes []struct {
 					ID                                               *string
 					IsResolved, IsOutdated                           bool
-					Path, DiffSide                                   *string
+					Path, DiffSide, SubjectType                      *string
 					Line, OriginalLine, StartLine, OriginalStartLine *int
 					Comments                                         struct {
 						TotalCount int
@@ -398,13 +398,16 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 		if len(nodes) > 0 {
 			first = &nodes[0]
 		}
-		if !env.heard(first) {
+		if first == nil || !env.heard(first) { // (none: its last one deleted, GitHub not done with it yet)
 			continue
 		}
 		th := Thread{ID: t.ID, Path: t.Path, Line: cmp.Or(t.Line, t.OriginalLine), Resolved: t.IsResolved, Outdated: t.IsOutdated,
 			Start: t.OriginalStartLine, Side: t.DiffSide, Replies: t.Comments.TotalCount - 1, Comments: []Comment{}}
 		if t.Line != nil {
 			th.Start = t.StartLine
+		}
+		if deref(t.SubjectType) == "FILE" { // (on the whole file: no line, GitHub telling its first all the same)
+			th.Line, th.Start, th.Side = nil, nil, nil
 		}
 		var hunk *string
 		if first != nil {

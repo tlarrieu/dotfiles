@@ -131,3 +131,20 @@ func TestDetails(t *testing.T) {
 		t.Errorf("approved: %d owners missing, %d required", d.OwnersMissing, d.ApprovalsRequired)
 	}
 }
+
+// A thread on the whole file: no line, no side (GitHub tells line 1,
+// RIGHT); one with no comment left (its last deleted, GitHub not done with
+// it yet): none
+func TestDetailsFileThread(t *testing.T) {
+	var a detailsAnswer
+	if err := json.Unmarshal([]byte(`{"repository": {"pullRequest": {"reviewThreads": {"nodes": [
+    {"id": "t1", "path": "a.go", "line": 1, "originalLine": 1, "diffSide": "RIGHT", "subjectType": "FILE",
+     "comments": {"totalCount": 1, "nodes": [{"id": "k1", "body": "split it up", "state": "PENDING", "viewerDidAuthor": true}]}},
+    {"id": "t2", "path": "a.go", "line": 1, "subjectType": "FILE", "comments": {"totalCount": 0, "nodes": []}}]}}}}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	d := details(DetailsEnv{}, &a, &checksAnswer{})
+	if len(d.Threads) != 1 || d.Threads[0].Line != nil || d.Threads[0].Start != nil || d.Threads[0].Side != nil {
+		t.Errorf("%+v", d.Threads)
+	}
+}

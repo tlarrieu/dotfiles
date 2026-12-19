@@ -327,9 +327,11 @@ func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 			msg.undo()
 		}
 		m.warn("%s", msg.note)
-		return nil
+	} else {
+		m.say("%s", msg.note)
 	}
-	m.say("%s", msg.note)
+	// Failed too: its details fetched again all the same, GitHub's own told
+	// (not what was shown, taken back)
 	var rerun tea.Cmd
 	if len(msg.rerun) > 0 { // (behind: its row reloads as their caches change, held no longer)
 		run := m.refresh(msg.rerun...)
