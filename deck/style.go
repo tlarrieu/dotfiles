@@ -366,3 +366,17 @@ func fileIcon(path string) string {
 	}
 	return dim.Render(g + " ")
 }
+
+// The bottom line's glyphs (see statusbar.go)
+const (
+	gModeNormal  = "󰹻" // the mode icons, as my nvim statusline has them: normal
+	gModeInsert  = "󰏪" // insert: typing (the filter, a picker, a prompt)
+	gModeVisual  = "󰩭" // visual: comment mode
+	gModeCommand = "󰞷" // command: a chord begun
+	gRepo        = "" // a repository (as nvim statusline project)
+	gBranch      = "" // dev git branch
+	sepRight     = "" // powerline upper left triangle: a left block's end
+	sepLeft      = "" // powerline upper right triangle: a right block's start
+	sepThin      = "" // powerline thin, left: apart in a left block
+	sepThinBack  = "" // powerline thin, right: apart in a right block
+)

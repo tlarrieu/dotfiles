@@ -36,7 +36,7 @@ func TestCursorInFilter(t *testing.T) {
 	}
 	press(m, "é")
 	line, col := cursorLine(t, m)
-	if got := before(line, col); got != " "+gCapLeft+gFilter+" " {
+	if got := before(line, col); !strings.HasSuffix(got, sepRight+gCapLeft+gFilter+" ") { // (in the strip, after the bottom line's blocks)
 		t.Fatalf("empty: cursor after %q", got)
 	}
 	typed(m, "api")

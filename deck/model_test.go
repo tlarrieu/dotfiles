@@ -2248,9 +2248,6 @@ func TestAcknowledgeTalk(t *testing.T) {
 	}
 	r := m.selected()
 	r.Ticket.Type, r.Ticket.Talk = "completed", "c9"
-	if k := m.rowKeys(); len(k) < 3 || k[2][0] != "e" {
-		t.Errorf("its keys: %q", k)
-	}
 	press(m, "e")
 	if s.last(s.called) != "linear_acknowledge INV-31 c9" || s.last(s.reran) != "linear-issues" ||
 		!strings.Contains(m.note, "INV-31: acknowledged") {

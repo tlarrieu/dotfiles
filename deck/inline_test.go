@@ -88,7 +88,7 @@ func TestPromptDraft(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(m.draftsDir, "1")); !strings.Contains(string(data), "half a thought") {
 		t.Errorf("not on disk: %q", data)
 	}
-	if v := ansi.Strip(m.View()); !regexp.MustCompile(`│ ❯ half a thought +│`).MatchString(v) || !strings.Contains(v, "i edit the draft") { // (in its box, see agentBox)
+	if v := ansi.Strip(m.View()); !regexp.MustCompile(`│ ❯ half a thought +│`).MatchString(v) { // (in its box, see agentBox)
 		t.Errorf("no draft in its Agent tab:\n%s", v)
 	}
 	press(m, "i")

@@ -340,29 +340,34 @@ func TestTicketThreads(t *testing.T) {
 	}
 }
 
-// The bottom line: the selected row's keys (its ticket's, its pull
-// request's, its Sentry issue's; gp not), a note over them, none under
-// the help
-func TestRowKeys(t *testing.T) {
+// The bottom line: its mode's block, then the selected row's (its
+// repository, its branch; a ticket's id, a Sentry issue's), a slant after
+// each; a note in the strip after them; at its right, where the data
+// stands, then ? keys
+func TestBarRow(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
 	bottom := func() string { return ansi.Strip(m.viewBottom()) }
-	for key, want := range map[string]string{"linear:INV-31": "c comment, reply · C edit my comment · s status", "pr:acme/api#4127": "c comment, reply · C edit my comment · v verdict · a reviewers",
-		"sentry:101": "s resolve, archive · a assign"} {
+	for key, want := range map[string]string{"linear:INV-31": "INV-31", "pr:acme/api#4127": gRepo + " api", "sentry:101": "API-3F2"} {
 		pickKey(t, m, key)
-		if b := bottom(); !strings.HasPrefix(b, " "+want) || strings.Contains(b, "gp") {
+		if b := bottom(); !strings.HasPrefix(b, " "+gModeNormal+" "+sepRight+" "+want+" "+sepRight) || !strings.HasSuffix(b, sepLeft+" ? keys ") ||
+			!strings.Contains(b, sepLeft+" updated ") {
 			t.Errorf("%s: %q", key, b)
 		}
 	}
-	pickKey(t, m, "sentry:101")
-	press(m, "?")
-	if b := bottom(); strings.Contains(b, "a assign") {
-		t.Errorf("under the help: %q", b)
+	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
+	r.Branch = "tl/" + strings.Repeat("x", 50)
+	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gBranch+" tl/"+strings.Repeat("x", 37)+"… "+sepRight) {
+		t.Errorf("its branch, cut: %q", b)
 	}
-	press(m, "?")
 	m.say("Copied")
-	if b := bottom(); strings.Contains(b, "a assign") {
-		t.Errorf("under a note: %q", b)
+	if b := bottom(); !strings.Contains(b, sepRight+" Copied ") {
+		t.Errorf("no note: %q", b)
+	}
+	// Narrow: the row's block first gone, then where the data stands
+	m.width = 40
+	if b := bottom(); strings.Contains(b, "api") || w(m.viewBottom()) > 40 {
+		t.Errorf("narrow: %q", b)
 	}
 }
 

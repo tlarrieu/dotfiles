@@ -252,27 +252,39 @@ func TestColumnsSettle(t *testing.T) {
 	}
 }
 
-// A chord begun: the keys ending it, bottom left, in the row's keys'
-// stead; ended, the row's again
-func TestChordHints(t *testing.T) {
+// The bottom line's first block, what keys do now, as nvim's modes: a
+// chord begun (command, the chord told), typing (insert), comment mode
+// (visual), else normal
+func TestBarMode(t *testing.T) {
 	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 200, Height: 40})
 	pickKey(t, m, "pr:acme/api#4127")
 	bottom := func() string {
 		lines := strings.Split(ansi.Strip(m.View()), "\n")
 		return lines[len(lines)-1]
 	}
-	before := bottom()
+	if got := bottom(); !strings.HasPrefix(got, " "+gModeNormal+" "+sepRight) {
+		t.Errorf("normal: %q", got)
+	}
 	press(m, "g")
-	if got := bottom(); !strings.Contains(got, "gg top") || !strings.Contains(got, "gp pin projects") {
+	if got := bottom(); !strings.HasPrefix(got, " "+gModeCommand+" g "+sepRight) || m.barModeOf() != modeCommand {
 		t.Errorf("g: %q", got)
 	}
 	press(m, "z")
-	if got := bottom(); got != before {
-		t.Errorf("gz, nothing: %q, was %q", got, before)
+	if got := bottom(); !strings.HasPrefix(got, " "+gModeNormal+" ") {
+		t.Errorf("gz, nothing: %q", got)
 	}
-	press(m, "z")
-	if got := bottom(); !strings.Contains(got, "zz center the row") || !strings.Contains(got, "za show, hide what's done") {
-		t.Errorf("z: %q", got)
+	press(m, "é")
+	if got := bottom(); !strings.HasPrefix(got, " "+gModeInsert+" ") {
+		t.Errorf("filtering: %q", got)
+	}
+	press(m, "esc", "esc")
+	m.filtering = false
+	showTab(m, tabDiscussion)
+	m.View() // (its comments known, as drawn)
+	press(m, "enter")
+	if got := bottom(); !strings.HasPrefix(got, " "+gModeVisual+" ") || !m.talkOn() {
+		t.Errorf("comment mode: %q", got)
 	}
 }
 
@@ -443,7 +455,7 @@ func TestStaleSaid(t *testing.T) {
 		{board.Status{Agents: "agent-list failed (exit 1)"}, "Agents: agent-list failed (exit 1)"},
 	} {
 		m.status = c.st
-		if b := strings.TrimSpace(ansi.Strip(m.viewBottom())); !strings.HasSuffix(b, c.want+" · ? keys") {
+		if b := strings.TrimSpace(ansi.Strip(m.viewBottom())); !strings.HasSuffix(b, sepLeft+" "+c.want+" "+sepLeft+" ? keys") {
 			t.Errorf("%q: %q", c.want, b)
 		}
 	}

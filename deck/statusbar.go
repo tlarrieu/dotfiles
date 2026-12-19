@@ -1,0 +1,185 @@
+package main
+
+import (
+	"cmp"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+
+	"deck/board"
+)
+
+// The bottom line, as my nvim's statusline is (lualine, see
+// config/nvim/lua/plug/statusline.lua): at its left a dark block, what
+// keys do now (its mode, see barModeOf: the chord begun told in it), then
+// a mid one, the selected row's repository and branch (a ticket's id, a
+// Sentry issue's); at its right a mid block, where the data stands
+// (updated…; a failure: red), then a dark one, ? keys. Between them a
+// strip, the filter as it's typed or kept, else what an action just told,
+// else a request's card's keys. Blocks apart by powerline's slants, their
+// colors by mode as nvim's (see barColors). Too narrow: the row's block
+// goes first, then where the data stands
+
+// barBlock: a block of the bottom line, its text, its colors ("": none)
+type barBlock struct{ text, fg, bg string }
+
+// barStyle: fg on bg, either "" none
+func barStyle(fg, bg string) lipgloss.Style {
+	s := lipgloss.NewStyle()
+	if fg != "" {
+		s = s.Foreground(lipgloss.Color(fg))
+	}
+	if bg != "" {
+		s = s.Background(lipgloss.Color(bg))
+	}
+	return s
+}
+
+// barModeOf: what keys do now: a chord's second (command), typing
+// (insert: the filter, a picker's, a prompt's), comment mode's (visual),
+// else as ever (normal)
+func (m *model) barModeOf() barMode {
+	switch {
+	case m.chord != "":
+		return modeCommand
+	case m.filtering || m.picker != nil || m.ask != nil:
+		return modeInsert
+	case m.talkOn():
+		return modeVisual
+	}
+	return modeNormal
+}
+
+// modeGlyphs: each mode's glyph, as nvim's statusline has them
+var modeGlyphs = map[barMode]string{modeNormal: gModeNormal, modeInsert: gModeInsert, modeVisual: gModeVisual, modeCommand: gModeCommand}
+
+// barRow: the selected row's block's text: its repository, its branch
+// (40 characters at most), a slant apart; a ticket's id, a Sentry issue's
+// ("": none)
+func barRow(r *board.Row) string {
+	switch {
+	case r == nil:
+		return ""
+	case r.Issue != nil:
+		return r.Issue.Short
+	case r.Ticket != nil:
+		return r.Ticket.ID
+	}
+	repo, branch := r.Repo, r.Branch
+	if p := detailRow(r); p != nil {
+		repo, branch = cmp.Or(repo, p.Repo), cmp.Or(branch, p.Branch)
+	}
+	repo = repo[strings.LastIndex(repo, "/")+1:]
+	if repo == "" && r.Dir != "" {
+		repo = filepath.Base(r.Dir)
+	}
+	var parts []string
+	if repo != "" {
+		parts = append(parts, gRepo+" "+repo)
+	}
+	if branch != "" {
+		if b := []rune(branch); len(b) > 40 {
+			branch = string(b[:40]) + "…"
+		}
+		parts = append(parts, gBranch+" "+branch)
+	}
+	return strings.Join(parts, " "+sepThin+" ")
+}
+
+// barStatus: where the data stands, its block's text; failed: what
+// failed told (its block red)
+func (m *model) barStatus() (text string, failed bool) {
+	switch {
+	case m.refreshing:
+		return wideBar(ansi.Strip(m.spin.View())), false // (a loading bar: refreshing, as it is)
+	case m.status.Unwatched != "":
+		return "GitHub: " + m.status.Unwatched, true
+	case m.status.Failed != "":
+		return m.status.Failed + " failed", true
+	case m.status.Agents != "":
+		return "Agents: " + m.status.Agents, true
+	case m.status.Stale != "": // (why, as the tracker told it: what to do, if anything)
+		return "GitHub: " + m.status.Stale, true
+	case m.status.SentryStale != "":
+		return "Sentry: " + m.status.SentryStale, true
+	case m.status.LinearStale != "":
+		return "Linear: " + m.status.LinearStale, true
+	case m.status.LinearOut != "": // (its way out: L, see signin.go)
+		return "Linear: " + signedOutWhy(m.status.LinearOut) + " · L MCP login", true
+	}
+	return "updated " + updatedAgo(m.now.Sub(m.loadedAt)) + " ago", false
+}
+
+// barStrip: the strip's text: the filter (as it's typed or kept), else
+// the note an action just told (not while typing, a chord begun), else a
+// request's card's keys (see answerKeys)
+func (m *model) barStrip(room int) string {
+	switch {
+	case m.filtering || m.filter.Value() != "":
+		return m.filterPill()
+	case !m.filtering && m.note != "" && time.Now().Before(m.noteUntil) && m.chord == "":
+		style := cyan
+		if m.noteFailed {
+			style = red
+		}
+		return " " + style.Render(cut(m.note, max(room-2, 1)))
+	case m.answer != nil:
+		return " " + keyHints(m.answerKeys(), max(room-2, 1))
+	}
+	return ""
+}
+
+func (m *model) viewBottom() string {
+	t := barTones
+	mode := m.barModeOf()
+	ink, dark, midInk, mid := t.ink, t.dark, t.ink, t.mid
+	if c, ok := t.modes[mode]; ok {
+		dark, midInk, mid = c[0], t.modeInk, c[1]
+	}
+	glyph := modeGlyphs[mode]
+	if m.chord != "" {
+		glyph += " " + m.chord
+	}
+	left := []barBlock{{glyph, ink, dark}}
+	if row := barRow(m.selected()); row != "" {
+		left = append(left, barBlock{row, midInk, mid})
+	}
+	status, failed := m.barStatus()
+	stat := barBlock{status, midInk, mid}
+	if failed {
+		stat = barBlock{status, t.ink, t.fail}
+	}
+	right := []barBlock{stat, {"? keys", ink, dark}}
+	draw := func(left, right []barBlock) (l, r string) {
+		for i, b := range left {
+			next := t.strip
+			if i+1 < len(left) {
+				next = left[i+1].bg
+			}
+			l += barStyle(b.fg, b.bg).Render(" "+b.text+" ") + barStyle(b.bg, next).Render(sepRight)
+		}
+		prev := t.strip
+		for _, b := range right {
+			r += barStyle(b.bg, prev).Render(sepLeft) + barStyle(b.fg, b.bg).Render(" "+b.text+" ")
+			prev = b.bg
+		}
+		return l, r
+	}
+	// Too narrow (a strip of 12 cells at least): the row's block goes, then
+	// where the data stands
+	l, r := draw(left, right)
+	if w(l)+w(r)+12 > m.width && len(left) > 1 {
+		left = left[:1]
+		l, r = draw(left, right)
+	}
+	if w(l)+w(r)+12 > m.width {
+		right = right[1:]
+		l, r = draw(left, right)
+	}
+	room := max(m.width-w(l)-w(r), 0)
+	strip := shade(pad(cut(m.barStrip(room), room), room), room, barStyle(t.stripInk, t.strip))
+	return lipgloss.NewStyle().MaxWidth(m.width).Render(l + strip + r)
+}

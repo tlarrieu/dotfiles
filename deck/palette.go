@@ -52,6 +52,9 @@ var glowTones map[string]string
 var fadeBg string
 var fadeTones map[int]string
 
+// barTones: the bottom line's colors (see barColors)
+var barTones = defaultBar
+
 // themeDir: where coloriage writes deck's theme, and links the current one
 func themeDir() string {
 	return filepath.Join(source.ConfigHome(), "deck")
@@ -66,10 +69,36 @@ type palette struct {
 	glowTones                                                                       map[string]string
 	fadeBg                                                                          string
 	fadeTones                                                                       map[int]string
+	bar                                                                             barColors
 }
 
+// barColors: the bottom line's (see viewBottom), as my nvim's statusline
+// has them (lualine's theme, see config/nvim/lua/colors): its ends' blocks
+// (dark, a, z; mid, b, y) by mode, ink the background's; its strip, c,
+// the prompt's, its ink the foreground dimmed; a failure's block, red.
+// No theme: the terminal's own colors
+type barColors struct {
+	ink, dark, mid, strip, stripInk, fail string
+	modes                                 map[barMode][2]string // (dark, mid) by mode, but normal's
+	modeInk                               string                // a mode's mid block's ink
+}
+
+// barMode: what keys do now, as nvim's modes tell it (see barModeOf)
+type barMode int
+
+const (
+	modeNormal  barMode = iota
+	modeInsert          // typing: the filter, a picker's, a prompt
+	modeVisual          // comment mode
+	modeCommand         // a chord begun
+)
+
+// defaultBar: the terminal's colors, no theme
+var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1",
+	modes: map[barMode][2]string{modeInsert: {"2", "2"}, modeVisual: {"4", "4"}, modeCommand: {"5", "5"}}, modeInk: "0"}
+
 func loadPalette() palette {
-	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), "", "", nil, "", nil}
+	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), "", "", nil, "", nil, defaultBar}
 	var theme struct {
 		Accent, Band, Prompt, Code, Bg, Fg, Red, Green, Yellow, Blue, Magenta, Cyan string
 	}
@@ -108,6 +137,15 @@ func loadPalette() palette {
 	if c := cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)); c != "" {
 		p.prompt = lipgloss.NewStyle().Background(lipgloss.Color(c))
 		p.codeBack = p.prompt
+	}
+	if dim := blend(theme.Fg, theme.Bg, 0.6); dim != "" { // (nvim's fg.dim, as its palette has it: #7b7671 of #2b2826 on #f4ede4)
+		p.bar = barColors{ink: theme.Bg, dark: theme.Fg, mid: dim, strip: cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)), stripInk: dim,
+			fail: theme.Red, modeInk: theme.Fg, modes: map[barMode][2]string{}}
+		for mode, c := range map[barMode]string{modeInsert: theme.Green, modeVisual: theme.Blue, modeCommand: theme.Magenta} {
+			if soft := blend(c, theme.Bg, 0.2); soft != "" { // (nvim's .dim, near enough)
+				p.bar.modes[mode] = [2]string{c, soft}
+			}
+		}
 	}
 	p.codeInline = p.codeBack
 	if blend(theme.Code, theme.Code, 1) != "" {
@@ -148,6 +186,7 @@ func (p palette) apply() {
 	pill, pillCap = p.pill, p.pillCap
 	glowFrom, glowTo, glowTones = p.glowFrom, p.glowTo, p.glowTones
 	fadeBg, fadeTones = p.fadeBg, p.fadeTones
+	barTones = p.bar
 }
 
 func init() { loadPalette().apply() }
