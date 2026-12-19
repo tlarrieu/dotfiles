@@ -93,6 +93,7 @@ func Setup(args []string) int {
 	signal.Ignore(syscall.SIGHUP)
 	dir, _ := os.Getwd()
 	logFile, err := runSetup(gitDir, hook, primary, dir)
+	settle(dir) // (its index settled for the next reuse's check, see unchanged)
 	if logFile == "" {
 		return 1
 	}

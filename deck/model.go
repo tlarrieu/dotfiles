@@ -108,6 +108,7 @@ type model struct {
 	chord string
 	// A list to pick from, open (a ticket's labels, its project), else nil
 	picker *picker
+	pool   *poolView // the agents' worktrees' view open (ç, see worktrees.go)
 	// The projects' view's changes saved, shown on their rows until
 	// linear-projects lists them (see setRows): by row key
 	edits map[string]func(*board.Row)
@@ -804,7 +805,7 @@ type wheelRestMsg int
 func (m *model) wheel(msg tea.MouseMsg) bool {
 	listW, detailW := m.panes()
 	inline := m.ask != nil && m.ask.pane || m.answer != nil // (its Agent tab's prompt, a request's card: the transcript scrolled, no more)
-	if m.help || m.confirm != nil || m.ask != nil && !inline || m.picker != nil || msg.Action != tea.MouseActionPress ||
+	if m.help || m.confirm != nil || m.ask != nil && !inline || m.picker != nil || m.pool != nil || msg.Action != tea.MouseActionPress ||
 		msg.Y < 2 || msg.Y >= 2+m.listHeight() {
 		return false
 	}
@@ -931,7 +932,7 @@ func (m *model) nextNeedsMe(dir int) {
 // opened (one deck shows: peeked at, see peek.go; nil: none there, or a
 // dialog up)
 func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
-	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || msg.Action != tea.MouseActionPress ||
+	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || m.pool != nil || msg.Action != tea.MouseActionPress ||
 		msg.Button != tea.MouseButtonLeft {
 		return nil
 	}
@@ -952,7 +953,7 @@ func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 // again). Nothing while a dialog or the help is up.
 // Whether it did
 func (m *model) click(msg tea.MouseMsg) bool {
-	if m.help || m.confirm != nil || m.ask != nil || m.answer != nil || m.picker != nil || msg.Action != tea.MouseActionPress {
+	if m.help || m.confirm != nil || m.ask != nil || m.answer != nil || m.picker != nil || m.pool != nil || msg.Action != tea.MouseActionPress {
 		return false
 	}
 	if msg.Button == tea.MouseButtonRight { // full screen left
@@ -1098,6 +1099,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gen++
 	}
 	switch msg := msg.(type) {
+	case poolMsg, poolSizeMsg, poolDoneMsg:
+		return m, m.poolUpdate(msg)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		if pics.on { // (the font's size changed, maybe: the images' sizes with it)
@@ -1377,6 +1380,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.askKey(msg)
 	case m.picker != nil:
 		return m.pickerKey(msg)
+	case m.pool != nil && !m.help:
+		return m.poolKey(k)
 	case m.help:
 		switch k {
 		case "q": // (quits, as from the list)
@@ -1556,6 +1561,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "?":
 		m.help = true
+	case "ç": // the agents' worktrees (see worktrees.go)
+		return m.openPool()
 	case " ", "space", "$", "u": // a view, again: the stages'
 		v := map[string]mode{" ": agentsMode, "space": agentsMode, "$": projectsMode, "u": nextMode}[k]
 		if m.mode == v {

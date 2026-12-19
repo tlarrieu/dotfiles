@@ -122,6 +122,9 @@ func (m *model) View() string {
 	if m.peekShown() != nil { // (a link peeked at, over it: see peek.go)
 		frame = m.viewPeek(frame)
 	}
+	if m.pool != nil && m.confirm == nil && !m.help { // (over it: see worktrees.go)
+		frame = m.overPool(frame)
+	}
 	if m.picker != nil { // (over it, near its top: see viewPicker)
 		frame = m.overPicker(frame)
 	}
@@ -138,17 +141,27 @@ func (m *model) overPicker(frame string) string {
 	p := m.picker
 	p.wide = lipgloss.Width(box[0])
 	p.left = max((m.width-p.wide)/2, 0)
+	p.top = max(strings.Count(frame, "\n")-len(box), lipgloss.Height(m.viewTop())+2) // (on the bottom line, as snacks' on nvim's statusline)
+	return overlay(frame, box, p.left, p.top)
+}
+
+// overlay: box's lines drawn over frame's, from column left of line top
+// on (what's beside them kept; the bottom line left as it is)
+func overlay(frame string, box []string, left, top int) string {
 	lines := strings.Split(frame, "\n")
-	p.top = max(len(lines)-1-len(box), lipgloss.Height(m.viewTop())+2) // (on the bottom line, as snacks' on nvim's statusline)
+	wide := 0
+	for _, b := range box {
+		wide = max(wide, ansi.StringWidth(b))
+	}
 	for i := range box {
-		at := p.top + i
-		if at >= len(lines)-1 { // (the bottom line's left)
+		at := top + i
+		if at >= len(lines)-1 {
 			break
 		}
 		l := unlinked(lines[at])
-		left := ansi.Truncate(l, p.left, "")
-		left += strings.Repeat(" ", max(p.left-ansi.StringWidth(left), 0))
-		lines[at] = left + "\x1b[0m" + box[i] + "\x1b[0m" + ansi.TruncateLeft(l, p.left+p.wide, "")
+		before := ansi.Truncate(l, left, "")
+		before += strings.Repeat(" ", max(left-ansi.StringWidth(before), 0))
+		lines[at] = before + "\x1b[0m" + box[i] + "\x1b[0m" + ansi.TruncateLeft(l, left+wide, "")
 	}
 	return strings.Join(lines, "\n")
 }
@@ -934,7 +947,7 @@ var keyGroups = []struct {
 	keys   [][2]string
 	breaks bool
 }{
-	{"General", [][2]string{{"I", "new agent"}, {"R", "refresh"}, {"L", "MCP login"}, {"ctrl+,", "edit the settings"}, {"?", "toggle help"}, {"esc", "clear the filter"}, {"q/à", "quit"}}, false},
+	{"General", [][2]string{{"I", "new agent"}, {"ç", "agent worktrees: shell, recreate, remove, warm up"}, {"R", "refresh"}, {"L", "MCP login"}, {"ctrl+,", "edit the settings"}, {"?", "toggle help"}, {"esc", "clear the filter"}, {"q/à", "quit"}}, false},
 	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
 		{"þ/ß", "next, previous needing you"}, {"Þ/ẞ", "next, previous section"},
 		{"é", "filter the rows"}}, false},

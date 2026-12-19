@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -202,8 +203,14 @@ func makeWorktree(root, worktree, base, branch string) error {
 	if err := cmd.Run(); err != nil {
 		return errors.New("git worktree add failed")
 	}
+	settle(worktree)
 	return nil
 }
+
+// settle: worktree's index refreshed, written back: files checked out
+// within its second stay racy, each check (see unchanged) reading them
+// whole again (a second, on 132k files, against a tenth) till then
+func settle(worktree string) { _, _ = git(worktree, "update-index", "-q", "--refresh") }
 
 // Warm: agent-warm, the pool of the repository at repository made whole:
 // each of its slots (1-5) free, its worktree gone or broken, made again at
@@ -216,48 +223,171 @@ func Warm(repository string, out io.Writer) error {
 	if err != nil {
 		return errors.New("not a git repository: " + repository)
 	}
+	for n := 1; n <= poolSize; n++ {
+		fmt.Fprintf(out, "%d %s: %s\n", n, slotWorktree(root, filepath.Base(root), n), warmSlot(root, n))
+	}
+	return nil
+}
+
+// warmSlot: slot n of the repository checked out at root made again if
+// free and gone (see Warm), what came of it: there, made, set up…
+func warmSlot(root string, n int) string {
+	repo := filepath.Base(root)
+	slots := filepath.Join(slotsDir(), repo)
+	if err := os.MkdirAll(slots, 0o755); err != nil {
+		return err.Error()
+	}
+	base, err := git(root, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return err.Error()
+	}
+	wt := slotWorktree(root, repo, n)
+	made, err := func() (bool, error) { // (under the slots' lock: no spawn takes it meanwhile)
+		lock, err := os.OpenFile(filepath.Join(slots, ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		if err != nil {
+			return false, err
+		}
+		defer lock.Close()
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
+		if taken(filepath.Join(slots, strconv.Itoa(n))) || worktreeOf(root, wt) {
+			return false, nil
+		}
+		return true, makeWorktree(root, wt, base, "")
+	}()
+	switch {
+	case err != nil:
+		return err.Error()
+	case !made:
+		return "there"
+	}
+	hook := setupHook(root)
+	if !executable(hook) {
+		return "made (no setup hook)"
+	}
+	gitDir, _ := git(wt, "rev-parse", "--absolute-git-dir")
+	log, err := runSetup(gitDir, hook, root, wt, "TEST_ENV_NUMBER="+strconv.Itoa(n))
+	settle(wt) // (what the setup wrote, settled too)
+	if err != nil {
+		return "made, its setup failed (see " + log + ")"
+	}
+	return "made, set up"
+}
+
+// SlotView: a slot of a repository's, as the worktrees' view shows it
+// (see Slots)
+type SlotView struct {
+	N        int
+	Worktree string
+	// State: busy (an agent runs there), kept (a stopped agent's, kept for
+	// what it holds, see Sweep), stopped (its agent gone, not swept yet, or
+	// just spawned), idle (a pool's, free), changed (idle, its tracked
+	// files changed by hand: skipped by spawns), missing (a pool's, no
+	// worktree), broken (a directory there, not a worktree of ours)
+	State          string
+	Branch, Commit string // its branch, else "" and the commit it's at (short)
+}
+
+// Slots: the slots of the repository checked out at root: the pool's
+// (1-5) all, the overflow's taken or left over. A tenth of a second a
+// slot (its tracked files checked, see unchanged): not for every frame
+func Slots(root string) []SlotView {
+	repo := filepath.Base(root)
+	slots := filepath.Join(slotsDir(), repo)
+	mine := ours()
+	views := make([]*SlotView, slotsLast+1)
+	var wg sync.WaitGroup
+	for n := 1; n <= slotsLast; n++ {
+		wg.Add(1)
+		go func() { // (side by side: a tenth of a second each, see unchanged)
+			defer wg.Done()
+			views[n] = slotView(root, repo, filepath.Join(slots, strconv.Itoa(n)), n, mine)
+		}()
+	}
+	wg.Wait()
+	var out []SlotView
+	for _, v := range views {
+		if v != nil {
+			out = append(out, *v)
+		}
+	}
+	return out
+}
+
+// slotView: slot n as it is (nil: an overflow slot with nothing there)
+func slotView(root, repo, file string, n int, mine map[int]bool) *SlotView {
+	wt := slotWorktree(root, repo, n)
+	v := SlotView{N: n, Worktree: wt}
+	_, statErr := os.Stat(wt)
+	switch {
+	case taken(file) && busyIn(wt, mine):
+		v.State = "busy"
+	case taken(file):
+		v.State = "stopped"
+		if _, err := os.Stat(file + ".kept"); err == nil {
+			v.State = "kept"
+		}
+	case statErr != nil && pooled(n):
+		v.State = "missing"
+	case statErr != nil:
+		return nil
+	case !worktreeOf(root, wt):
+		v.State = "broken"
+	case unchanged(wt):
+		v.State = "idle"
+	default:
+		v.State = "changed"
+	}
+	if v.State != "missing" && v.State != "broken" {
+		v.Branch, _ = git(wt, "branch", "--show-current")
+		if id, _ := git(wt, "rev-parse", "HEAD"); v.Branch == "" && len(id) >= 12 {
+			v.Commit = id[:12] // (--short: unique among all the objects, a costly check)
+		}
+	}
+	return &v
+}
+
+// Recreate: slot n of the repository checked out at root made anew, at
+// its HEAD, its full setup run (see Warm); refused while taken. Its
+// changes, if any, lost: ask first
+func Recreate(root string, n int) error {
+	if err := Remove(root, n); err != nil {
+		return err
+	}
+	if !pooled(n) {
+		return nil // (overflow's: made by the spawn needing it)
+	}
+	if got := warmSlot(root, n); got != "made, set up" && got != "made (no setup hook)" && got != "there" { // (there: a spawn made it meanwhile)
+		return errors.New(got)
+	}
+	return nil
+}
+
+// Remove: slot n's worktree of the repository checked out at root removed
+// (a pool's: missing till made again, see Warm); refused while taken
+func Remove(root string, n int) error {
 	repo := filepath.Base(root)
 	slots := filepath.Join(slotsDir(), repo)
 	if err := os.MkdirAll(slots, 0o755); err != nil {
 		return err
 	}
-	base, err := git(root, "rev-parse", "--verify", "HEAD^{commit}")
+	lock, err := os.OpenFile(filepath.Join(slots, ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
 		return err
 	}
-	hook := setupHook(root)
-	for n := 1; n <= poolSize; n++ {
-		wt := slotWorktree(root, repo, n)
-		made, err := func() (bool, error) { // (under the slots' lock: no spawn takes it meanwhile)
-			lock, err := os.OpenFile(filepath.Join(slots, ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
-			if err != nil {
-				return false, err
-			}
-			defer lock.Close()
-			_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
-			if taken(filepath.Join(slots, strconv.Itoa(n))) || worktreeOf(root, wt) {
-				return false, nil
-			}
-			return true, makeWorktree(root, wt, base, "")
-		}()
-		switch {
-		case err != nil:
-			fmt.Fprintf(out, "%d %s: %v\n", n, wt, err)
-			continue
-		case !made:
-			fmt.Fprintf(out, "%d %s: there\n", n, wt)
-			continue
-		}
-		gitDir, _ := git(wt, "rev-parse", "--absolute-git-dir")
-		if !executable(hook) {
-			fmt.Fprintf(out, "%d %s: made (no setup hook)\n", n, wt)
-			continue
-		}
-		if log, err := runSetup(gitDir, hook, root, wt, "TEST_ENV_NUMBER="+strconv.Itoa(n)); err != nil {
-			fmt.Fprintf(out, "%d %s: made, its setup failed (see %s)\n", n, wt, log)
-			continue
-		}
-		fmt.Fprintf(out, "%d %s: made, set up\n", n, wt)
+	defer lock.Close()
+	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
+	file := filepath.Join(slots, strconv.Itoa(n))
+	if taken(file) {
+		return fmt.Errorf("slot %d is taken by an agent", n)
 	}
+	wt := slotWorktree(root, repo, n)
+	stopIn(wt, ours())
+	_, _ = git(root, "worktree", "remove", "--force", wt)
+	if _, err := os.Stat(wt); err == nil {
+		_ = os.RemoveAll(wt) // (not a worktree git knows: ours still, by its place, see slotWorktree)
+	}
+	_, _ = git(root, "worktree", "prune")
+	_ = os.Remove(file)
+	_ = os.Remove(file + ".kept")
 	return nil
 }

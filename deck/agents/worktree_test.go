@@ -195,3 +195,46 @@ func TestSetupFor(t *testing.T) {
 		t.Errorf("its last setup failed: %s", got)
 	}
 }
+
+// The slots as the worktrees' view shows them: taken (stopped, no agent
+// there), idle, changed by hand, missing, broken; overflow's only when
+// there. Remove: refused while taken, else gone (missing); Recreate: made
+// again, idle
+func TestSlots(t *testing.T) {
+	_, root, _ := poolRepo(t)
+	if _, _, _, err := Worktree(root, "", ""); err != nil { // (1: fresh, taken)
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := Warm(root, &out); err != nil {
+		t.Fatal(err)
+	}
+	pool := filepath.Join(filepath.Dir(root), "app-agents")
+	_ = os.WriteFile(filepath.Join(pool, "app-2", "a.rb"), []byte("by hand\n"), 0o644)
+	run(t, root, "worktree", "remove", "--force", filepath.Join(pool, "app-3"))
+	_ = os.MkdirAll(filepath.Join(pool, "app-3"), 0o755) // (a directory, not a worktree)
+	run(t, root, "worktree", "remove", "--force", filepath.Join(pool, "app-4"))
+	var got []string
+	for _, v := range Slots(root) {
+		got = append(got, strconv.Itoa(v.N)+" "+v.State)
+	}
+	if want := "1 stopped,2 changed,3 broken,4 missing,5 idle"; strings.Join(got, ",") != want {
+		t.Fatalf("slots %q, want %q", got, want)
+	}
+	if err := Remove(root, 1); err == nil {
+		t.Error("a taken slot removed")
+	}
+	if err := Remove(root, 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := Recreate(root, 3); err != nil {
+		t.Fatal(err)
+	}
+	got = got[:0]
+	for _, v := range Slots(root) {
+		got = append(got, strconv.Itoa(v.N)+" "+v.State)
+	}
+	if want := "1 stopped,2 changed,3 idle,4 missing,5 missing"; strings.Join(got, ",") != want {
+		t.Errorf("after: %q, want %q", got, want)
+	}
+}
