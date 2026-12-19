@@ -9,8 +9,8 @@ import (
 	"deck/source"
 )
 
-// prMarks: pull requests marked so (their noise hidden, their specs
-// beside their code: see noise.go, specs.go), by key, since when; kept
+// prMarks: pull requests marked so (their noise hidden: see noise.go),
+// by key, since when; kept
 // across runs in file ("": not kept, tests), a line each (its key, when,
 // tab apart, see readMarks), those prMarkKeep old dropped
 type prMarks struct {

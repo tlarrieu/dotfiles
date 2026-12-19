@@ -819,8 +819,8 @@ func (m *model) rowHead(r *board.Row, width int) []string {
 // tab: its diff's once fetched whole, a cell each, its code's, its specs'
 // (see github.specs, after gSpecMode), its noise's (see noise.go, after
 // gNoiseHidden), each left out at nothing, dimmed while its Code tab
-// doesn't show it (specs: a line each but in spec mode, S; noise: hidden,
-// h, or left out in spec mode); a pull request's before (its
+// doesn't show it (specs: a line each but full screen, see focus.go;
+// noise: hidden, h); a pull request's before (its
 // diff cut short, or empty: all of it, as GitHub counts it, a cell). None:
 // not known, not code (a ticket's, an issue's)
 func (m *model) diffSize(r *board.Row) []string {
@@ -856,12 +856,12 @@ func (m *model) diffSize(r *board.Row) []string {
 		if code != [2]int{} || specs == [2]int{} && noisy == [2]int{} {
 			out = append(out, counts(code))
 		}
-		inFull := view.specs == nil || view.showSpecs // (else a line each)
+		inFull := view.specs == nil || view.focus // (else a line each)
 		if specs != [2]int{} {
 			out = append(out, cell(gSpecMode, specs, inFull))
 		}
 		if noisy != [2]int{} {
-			out = append(out, cell(gNoiseHidden, noisy, !view.hideNoise && (view.specs == nil || !view.showSpecs)))
+			out = append(out, cell(gNoiseHidden, noisy, !view.hideNoise))
 		}
 		return out
 	}
@@ -1044,9 +1044,11 @@ var keyGroups = []struct {
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
 	{"Comments", [][2]string{{"enter", "comment mode (Discussion, Code); edit (Overview, Ticket)"}, {"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
 		{"c", "reply"}, {"C", "edit mine"}, {"x", "resolve its thread, hide it, delete my draft"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
-	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"þ/ß", "full screen, a diff: next, previous hunk"}, {"ctrl+n/p", "next, previous tab"},
+	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"þ/ß", "full screen, a diff: next, previous hunk"},
+		{"Þ/ẞ", "full screen, a diff: next, previous file"}, {"ctrl+k", "full screen, Code tab: the spec, its code"},
+		{"ctrl+t", "full screen, a diff: pick a file"}, {"ctrl+n/p", "next, previous tab"},
 		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"},
-		{"h", "Code tab: hide, show noise"}, {"w", "Code tab: the file atop viewed, or no more"}, {"S", "Code tab: specs beside their code"}}, false},
+		{"h", "Code tab: hide, show noise"}, {"w", "Code tab: the file atop (shown) viewed, or no more"}}, false},
 	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
 		{"yy", "copy its link"}, {"A", "annotate (my note)"},
 		{"r", "review a pull request I'm asked to, comments"}, {"db", "diff against its base"},
@@ -2207,6 +2209,7 @@ type tabKey struct {
 	row             string
 	minute          int64
 	open            string // what comment mode's cursor unfolds (see talkOpen)
+	full            bool   // full screen (a diff's: a file at a time, see focus.go)
 }
 
 // tabLines: a detail tab's lines (build), as built last while nothing but
@@ -2220,7 +2223,7 @@ func (m *model) tabLines(row string, tab, width int, build func() []string) []st
 
 // tabBuilt: as tabLines, the tab's stops kept with its lines (see stop)
 func (m *model) tabBuilt(row string, tab, width int, build func() ([]string, []stop)) ([]string, []stop) {
-	k := tabKey{m.gen, tab, width, row, m.now.Unix() / 60, m.talkOpen()}
+	k := tabKey{m.gen, tab, width, row, m.now.Unix() / 60, m.talkOpen(), m.full()}
 	if m.tabCache.lines == nil || m.tabCache.key != k {
 		m.tabCache.key, m.tabCache.marks = k, diffMarks{} // (a diff's: see diffBuilt)
 		m.tabCache.lines, m.tabCache.stops = build()

@@ -194,6 +194,10 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyCtrlN}
 		case "ctrl+p":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlP}
+		case "ctrl+k":
+			msg = tea.KeyMsg{Type: tea.KeyCtrlK}
+		case "ctrl+t":
+			msg = tea.KeyMsg{Type: tea.KeyCtrlT}
 		default:
 			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
 		}

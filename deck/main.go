@@ -104,7 +104,7 @@ func main() {
 		s := settings.Load()
 		m.noise, m.specs = s.GitHub.Noise, s.SpecPatterns()
 		m.noiseHidden = loadPRMarks(prMarksFile("noise-hidden"))
-		m.specsShown = loadPRMarks(prMarksFile("specs-shown"))
+		m.focusFiles = loadFocusMarks(prMarksFile("code-focus"))
 		m.notesDir = notesDir()
 		m.notes = loadNotes(m.notesDir)
 		m.levelsFile = levelsFile()

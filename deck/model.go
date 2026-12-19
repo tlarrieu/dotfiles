@@ -75,7 +75,6 @@ type model struct {
 	specs       []string             // what a spec is (github.specs, see specs.go)
 	seeding     map[string]time.Time // the repositories whose noise is asked for (zero), or failed (when)
 	noiseHidden prMarks              // the pull requests whose noise is hidden (h, see noise.go)
-	specsShown  prMarks              // those whose specs show beside their code (S, see specs.go)
 	notes       map[string]string    // my notes on rows, by noteKey (see notes.go)
 	notesDir    string               // where they're kept ("": not kept)
 	keptDir     string               // where fetched details are kept ("": not kept, see kept.go)
@@ -172,6 +171,21 @@ type model struct {
 	hunkJump            int
 	hunkScroll, hunkWas int
 	hunkOn              string // the tab it was on (see hunkTab)
+	fileHunk            int    // fileJump's: its hunk to show too (1: its first; 0: none)
+	// A file at a time (full screen, a diff's tab: see focus.go): the
+	// file shown, kept by pull request; the files of the diff drawn last,
+	// the one shown (-1: none left to read), its row's and tab's (see
+	// hunkTab), its noise hidden; the diff drawn last (see hunkTab), full
+	// screen or not, its files and hunks (beside the list: all of them)
+	focusFiles             focusMarks
+	focusSpans, focusNoise []fileSpan
+	focusHunks             []int
+	focusAt                int
+	focusTab               string
+	drawnTab               string
+	drawnFull              bool
+	drawnSpans             []fileSpan
+	drawnHunks             []int
 	// Comment mode (enter, see talk.go): its cursor (nil: off); the stops
 	// of the tab drawn last, the lines of it shown (from, to)
 	talk             *talkCursor
@@ -1456,7 +1470,14 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		case "þ", "ß": // (see hunks.go)
 			m.jumpHunk(map[string]int{"þ": 1, "ß": -1}[k])
 			return nil
-		case "Þ", "ẞ":
+		case "Þ", "ẞ": // (see focus.go)
+			m.stepFile(map[string]int{"Þ": 1, "ẞ": -1}[k])
+			return nil
+		case "ctrl+k":
+			m.alternate(m.selected())
+			return nil
+		case "ctrl+t":
+			m.pickFile(m.selected())
 			return nil
 		}
 	}
@@ -1571,10 +1592,12 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.prReview(m.selected())
 	case "h": // (see noise.go)
 		m.toggleNoise(m.selected())
-	case "S": // (see specs.go)
-		m.toggleSpecs(m.selected())
 	case "w": // (see viewed.go)
 		return m.toggleViewed(m.selected())
+	case "ctrl+k": // (full screen, see focus.go)
+		m.alternate(m.selected())
+	case "ctrl+t":
+		m.pickFile(m.selected())
 	default:
 		if r := m.selected(); r != nil {
 			return m.action(k, r)

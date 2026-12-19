@@ -78,22 +78,18 @@ func TestViewed(t *testing.T) {
 	}
 }
 
-// w on a long diff: the next file atop the window, its head its own
+// w on a long diff, beside the list: the next file atop the window, its
+// head its own
 func TestViewedScrolls(t *testing.T) {
 	m, s := demoModel(t)
-	m.width, m.height = 150, 40
+	m.width, m.height = 260, 40
 	s.replies["github_pr_diff"] = longDiff(4, 30)
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabDiff)
-	press(m, "tab")
 	_ = m.View()
 	press(m, "w")
 	_ = m.View()
 	if len(m.paneFiles) < 2 || m.scroll != m.paneFiles[1].top || m.paneFiles[0].bottom-m.paneFiles[0].top != 2 {
 		t.Errorf("not on to f2 (%d), f1 not a line: %+v", m.scroll, m.paneFiles)
-	}
-	press(m, "j", "w") // (scrolled: atop, f2 still, its head pinned)
-	if s.viewed[len(s.viewed)-1] != "github_mark_viewed PR_1 f2.rb on" {
-		t.Errorf("not f2: %q", s.viewed)
 	}
 }

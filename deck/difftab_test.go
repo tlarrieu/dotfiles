@@ -567,8 +567,8 @@ func TestDiffSize(t *testing.T) {
 }
 
 // Its size's cells dimmed whole while its Code tab doesn't show their
-// files: specs a line each (but in spec mode, S), noise hidden (h) or
-// left out (in spec mode); local work's, all shown
+// files: specs a line each (but full screen, a file at a time), noise
+// hidden (h); local work's, all shown
 func TestDiffSizeShown(t *testing.T) {
 	was := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -577,7 +577,7 @@ func TestDiffSizeShown(t *testing.T) {
 	m.specs = []string{"spec/**"}
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
 	m.noise = map[string][]string{r.Repo: {"*.de.yml"}}
-	m.noiseHidden.file, m.specsShown.file = filepath.Join(t.TempDir(), "noise-hidden"), filepath.Join(t.TempDir(), "specs-shown")
+	m.noiseHidden.file = filepath.Join(t.TempDir(), "noise-hidden")
 	if m.diffs == nil {
 		m.diffs = map[string]*rowDiff{}
 	}
@@ -602,8 +602,9 @@ func TestDiffSizeShown(t *testing.T) {
 	m.noiseHidden.toggle(detailKey(r), m.now)
 	check("noise hidden", hidden(gSpecMode, "+4 −1"), hidden(gNoiseHidden, "+30 −0"))
 	m.noiseHidden.toggle(detailKey(r), m.now)
-	m.specsShown.toggle(detailKey(r), m.now)
-	check("spec mode", shown(gSpecMode, "+4 −1"), hidden(gNoiseHidden, "+30 −0"))
+	m.detailFull = true
+	check("full screen", shown(gSpecMode, "+4 −1"), shown(gNoiseHidden, "+30 −0"))
+	m.detailFull = false
 
 	w := &board.Row{Key: "work:api-9", Dir: t.TempDir(), Title: "Try a fix"}
 	m.diffs[diffKey(w)] = &rowDiff{files: []diffFile{{path: "a.rb", add: 2}, {path: "spec/a_spec.rb", add: 4, del: 1}}, fetched: fetched{at: m.now}}

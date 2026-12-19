@@ -19,11 +19,33 @@ import (
 // (see paneBody), the file's head pinned over it still
 
 // jumpHunk: a hunk jump asked (dir: 1 on, -1 back; 2, -2: the last,
-// the first), on a diff's tab
+// the first), on a diff's tab. A file at a time (see focus.go), none
+// further in it: on to the next file's first, the previous one's last
+// (3: its last, atop)
 func (m *model) jumpHunk(dir int) {
-	if t := m.shownTab(); t == tabDiff || t == tabPending {
-		m.hunkJump = dir
+	if t := m.shownTab(); t != tabDiff && t != tabPending {
+		return
 	}
+	if (dir == 1 || dir == -1) && m.focused() && !m.hunkThere(dir) {
+		m.stepFile(dir, dir < 0)
+		return
+	}
+	m.hunkJump = dir
+}
+
+// hunkThere: whether a hunk jump (dir 1, -1) has one to go to, in the
+// hunks drawn last (see landHunk)
+func (m *model) hunkThere(dir int) bool {
+	from := m.scroll + hunkTop
+	if at := m.hunkAt(); at >= 0 {
+		from = at
+	}
+	for _, h := range m.paneHunks {
+		if dir > 0 && h > from || dir < 0 && h < from {
+			return true
+		}
+	}
+	return false
 }
 
 // hunkTop: the rows atop the window over a hunk jumped to: its file's
@@ -42,6 +64,12 @@ func (m *model) landHunk(n, room int) bool {
 			to, scroll = h[len(h)-1], max(n-room, 0)
 		}
 		m.scroll = scroll
+		m.hunkScroll, m.hunkWas, m.hunkOn = m.scroll, to, m.hunkTab()
+		return true
+	}
+	if h := m.paneHunks; len(h) > 0 && dir == 3 { // (atop, as ß lands)
+		to := h[len(h)-1]
+		m.scroll = max(min(to-hunkTop, n-room), 0)
 		m.hunkScroll, m.hunkWas, m.hunkOn = m.scroll, to, m.hunkTab()
 		return true
 	}
@@ -103,7 +131,7 @@ func hunkArrow(lines []string, start, at int) []string {
 }
 
 // diffBuilt: a diff's tab (see tabBuilt), its hunks kept with its lines
-// (see paneHunks, paneFiles)
+// (see paneHunks, paneFiles); full screen, a file of it (see focus.go)
 func (m *model) diffBuilt(r *board.Row, tab, width int, build func() ([]string, []stop, diffMarks)) []string {
 	lines, stops := m.tabBuilt(r.Key, tab, width, func() ([]string, []stop) {
 		lines, stops, marks := build()
@@ -113,6 +141,12 @@ func (m *model) diffBuilt(r *board.Row, tab, width int, build func() ([]string, 
 	if tab == tabDiff {
 		m.paneStops = stops
 	}
-	m.paneHunks, m.paneFiles = m.tabCache.marks.hunks, m.tabCache.marks.files
+	marks := m.tabCache.marks
+	m.paneHunks, m.paneFiles = marks.hunks, marks.files
+	m.focusSwitch(r, tab)
+	if m.full() {
+		return m.focusOn(r, tab, lines, stops, marks, width)
+	}
+	m.focusTab, m.drawnSpans, m.drawnHunks = "", marks.files, marks.hunks
 	return lines
 }

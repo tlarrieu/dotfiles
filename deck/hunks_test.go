@@ -37,9 +37,11 @@ func atTop(view, text string) bool {
 	return false
 }
 
-// Full screen, on the Code tab: þ the next hunk, ß the previous one,
-// atop the window under its file's head; none further: as it was.
-// Beside the list: from row to row needing me still
+// Full screen, on the Code tab, a file at a time: þ the next hunk, ß
+// the previous one, atop the window under its file's head; none further
+// in it, on to the next file's first, the previous one's last; none
+// further at all: as it was. Beside the list: from row to row needing me
+// still
 func TestHunkJumps(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 150, 40
@@ -57,8 +59,8 @@ func TestHunkJumps(t *testing.T) {
 	_ = m.View()
 	for _, f := range []string{"f2", "f3"} { // (f1: atop already)
 		press(m, "þ")
-		if !atTop(m.View(), f+" starts") {
-			t.Errorf("%s: not atop:\n%s", f, ansi.Strip(m.View()))
+		if v := m.View(); !atTop(v, f+" starts") || strings.Contains(ansi.Strip(v), "f1 starts") {
+			t.Errorf("%s: not atop, alone:\n%s", f, ansi.Strip(v))
 		}
 	}
 	press(m, "ß")
@@ -78,19 +80,23 @@ func TestHunkJumps(t *testing.T) {
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "f1 starts") || m.scroll != 0 {
 		t.Errorf("back to the first: scrolled %d", m.scroll)
 	}
+	press(m, "ß")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "f1 starts") {
+		t.Errorf("before the first: moved:\n%s", v)
+	}
 	for range 4 {
 		press(m, "þ")
 		_ = m.View()
 	}
 	was := m.scroll
 	press(m, "þ")
-	if v := ansi.Strip(m.View()); m.scroll != was || !strings.Contains(v, "f5 starts") || strings.Contains(v, "No hunk") {
-		t.Errorf("past the last: moved (%d, was %d), or told:\n%s", m.scroll, was, v)
+	if v := ansi.Strip(m.View()); m.scroll != was || !strings.Contains(v, "f5 starts") {
+		t.Errorf("past the last: moved (%d, was %d):\n%s", m.scroll, was, v)
 	}
-	// G, gg: the last one marked, the window at its end (its first line
-	// scrolled past here: no arrow); the first, at its top
+	// G, gg: in the file shown, its last one marked, the window at its
+	// end; its first, at its top
 	press(m, "G")
-	if v := ansi.Strip(m.View()); m.hunkAt() != m.paneHunks[len(m.paneHunks)-1] || !strings.Contains(v, "line 29") {
+	if v := ansi.Strip(m.View()); m.hunkAt() != m.paneHunks[len(m.paneHunks)-1] || !strings.Contains(v, "line 29") || !strings.Contains(v, "The last file") {
 		t.Errorf("G: not on the last, at the end (%d):\n%s", m.hunkAt(), v)
 	}
 	press(m, "ß")
@@ -98,19 +104,12 @@ func TestHunkJumps(t *testing.T) {
 		t.Errorf("G, then back: not atop:\n%s", ansi.Strip(m.View()))
 	}
 	press(m, "g", "g")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gHunk+"  1 │ + f1 starts") || m.scroll != 0 {
-		t.Errorf("gg: not on the first, scrolled %d:\n%s", m.scroll, v)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gHunk+"  1 │ + f4 starts") || m.scroll != 0 {
+		t.Errorf("gg: not on the first of its file, scrolled %d:\n%s", m.scroll, v)
 	}
 	press(m, "þ")
-	if !atTop(m.View(), "f2 starts") {
+	if !atTop(m.View(), "f5 starts") {
 		t.Errorf("gg, then on: not atop")
-	}
-	// Scrolled since: from where the window's at
-	m.detailEdge(false)
-	_ = m.View()
-	press(m, "þ")
-	if !atTop(m.View(), "f2 starts") {
-		t.Errorf("from the top: not atop")
 	}
 }
 

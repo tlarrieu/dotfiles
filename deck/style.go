@@ -18,7 +18,7 @@ const (
 	gChanges        = "󰏫"
 	gBotReviewing   = ""
 	gApproved       = "󰔔" // md thumb up outline
-	gSpecMode       = "󱈬" // md beaker check outline (S, see specs.go)
+	gSpecMode       = "󱈬" // md beaker check outline (specs, see specs.go)
 	gNoiseHidden    = "󰘓" // md file hidden (h, see noise.go)
 	gViewed         = "󰴅" // md eye check outline: a file viewed (w, see viewed.go)
 	gHunk           = "" // fa caret right: the hunk jumped to (þ ß, see hunks.go)

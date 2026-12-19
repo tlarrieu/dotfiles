@@ -1,0 +1,339 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+
+	"deck/settings"
+)
+
+// focusModel: the demo, its pull request's Code tab full screen on diff
+func focusModel(t *testing.T, diff string) (*model, *stubs) {
+	t.Helper()
+	m, s := demoModel(t)
+	m.width, m.height = 150, 40
+	m.specs = settings.DefaultSpecs
+	m.focusFiles.file = filepath.Join(t.TempDir(), "code-focus")
+	s.replies["github_pr_diff"] = diff
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiff)
+	press(m, "tab")
+	_ = m.View()
+	return m, s
+}
+
+// drawn: each key pressed, the pane drawn after it (as bubbletea does)
+func drawn(m *model, ks ...string) {
+	for _, k := range ks {
+		press(m, k)
+		_ = m.View()
+	}
+}
+
+// shownFile: the file the pane shows (its card's head), as drawn
+func shownFile(t *testing.T, m *model) string {
+	t.Helper()
+	v := ansi.Strip(m.View())
+	if len(m.paneFiles) != 1 {
+		t.Fatalf("not a file alone (%d):\n%s", len(m.paneFiles), v)
+	}
+	return m.paneFiles[0].path
+}
+
+// Full screen: a file at a time, its place told on its head, the next
+// one under it; Þ ẞ from file to file (none further: as it was); kept
+// by pull request, across runs
+func TestFocusFiles(t *testing.T) {
+	m, _ := focusModel(t, longDiff(3, 3))
+	v := ansi.Strip(m.View())
+	if shownFile(t, m) != "f1.rb" || strings.Contains(v, "f2 starts") || !strings.Contains(v, "│ 1/3 │") || !strings.Contains(v, "Next: f2.rb  +1 −0") {
+		t.Errorf("not f1 alone, its place, the next one:\n%s", v)
+	}
+	press(m, "ẞ")
+	if shownFile(t, m) != "f1.rb" {
+		t.Error("before the first: moved")
+	}
+	drawn(m, "Þ", "Þ")
+	if v := ansi.Strip(m.View()); shownFile(t, m) != "f3.rb" || !strings.Contains(v, "The last file") || !strings.Contains(v, "│ 3/3 │") {
+		t.Errorf("not on f3, the last:\n%s", v)
+	}
+	press(m, "Þ")
+	press(m, "ẞ")
+	if shownFile(t, m) != "f2.rb" {
+		t.Errorf("back: %s", shownFile(t, m))
+	}
+	if got := loadFocusMarks(m.focusFiles.file).get("pr:acme/api#4127"); got != "f2.rb" {
+		t.Errorf("not kept: %q", got)
+	}
+	// Beside the list: all of them, as ever
+	press(m, "tab")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "f1.rb") || !strings.Contains(v, "f3.rb") || strings.Contains(v, "│ 1/3 │") {
+		t.Errorf("beside the list, not all of them:\n%s", v)
+	}
+}
+
+// twoHunks: f1 with two hunks far apart (each its first line "f1 at N"),
+// then f2 and f3, a hunk each
+func twoHunks() string {
+	var b strings.Builder
+	b.WriteString("diff --git a/f1.rb b/f1.rb\n--- a/f1.rb\n+++ b/f1.rb\n")
+	for _, at := range []int{1, 100} {
+		fmt.Fprintf(&b, "@@ -%d,30 +%d,30 @@\n+f1 at %d\n", at, at, at)
+		for i := 1; i < 30; i++ {
+			fmt.Fprintf(&b, " line %d\n", at+i)
+		}
+	}
+	b.WriteString("diff --git a/f2.rb b/f2.rb\n--- a/f2.rb\n+++ b/f2.rb\n@@ -1,1 +1,1 @@\n+f2 starts\n")
+	b.WriteString("diff --git a/f3.bin b/f3.bin\nBinary files a/f3.bin and b/f3.bin differ\n")
+	return b.String()
+}
+
+// þ ß: within the file, then across: past its last hunk, the next file's
+// first; before its first, the previous one's last, atop; a file with no
+// hunk, a stop of its own; past the last, as it was
+func TestFocusHunksCross(t *testing.T) {
+	m, _ := focusModel(t, twoHunks())
+	press(m, "þ")
+	if v := ansi.Strip(m.View()); shownFile(t, m) != "f1.rb" || !strings.Contains(v, gHunk+" 100 │ + f1 at 100") {
+		t.Errorf("not its second hunk:\n%s", v)
+	}
+	press(m, "þ")
+	if v := ansi.Strip(m.View()); shownFile(t, m) != "f2.rb" || !strings.Contains(v, gHunk+" 1 │ + f2 starts") {
+		t.Errorf("not on to f2's first:\n%s", v)
+	}
+	press(m, "ß")
+	if v := m.View(); shownFile(t, m) != "f1.rb" || !atTopLine(v, "f1 at 100") {
+		t.Errorf("not back to f1's last, atop:\n%s", ansi.Strip(v))
+	}
+	press(m, "ß")
+	if shownFile(t, m) != "f1.rb" || m.scroll != 0 {
+		t.Errorf("not f1's first: %d", m.scroll)
+	}
+	drawn(m, "þ", "þ", "þ")
+	if shownFile(t, m) != "f3.bin" {
+		t.Errorf("a file with no hunk, not a stop: %s", shownFile(t, m))
+	}
+	press(m, "þ")
+	if shownFile(t, m) != "f3.bin" {
+		t.Error("past the last: moved")
+	}
+	press(m, "ß")
+	if shownFile(t, m) != "f2.rb" {
+		t.Errorf("back from a file with no hunk: %s", shownFile(t, m))
+	}
+}
+
+// atTopLine: whether the line with text is the first under the file's
+// head pinned atop the window (its border, its name, its rule)
+func atTopLine(view, text string) bool {
+	lines := strings.Split(ansi.Strip(view), "\n")
+	for i, l := range lines {
+		if strings.Contains(l, text) && i >= 3 {
+			return strings.Contains(lines[i-3], "╭") && strings.Contains(lines[i-2], ".rb") && strings.Contains(lines[i-1], "├")
+		}
+	}
+	return false
+}
+
+// ctrl+k: from code to its spec, back; its specs, the code a spec tests,
+// told on its head. Several: Þ through them, as they follow it. None:
+// said so
+func TestFocusSpecs(t *testing.T) {
+	d := specsDiff("app/controllers/returns_controller.rb", "spec/requests/returns_controller_spec.rb",
+		"spec/controllers/returns_controller_spec.rb", "+lib/rate.rb", "lib/money.rb", "spec/models/invoice/total_spec.rb")
+	var b strings.Builder
+	for _, f := range d.files {
+		fmt.Fprintf(&b, "diff --git a/%s b/%s\n", f.path, f.path)
+		if f.note == "new" {
+			b.WriteString("new file mode 100644\n")
+		}
+		fmt.Fprintf(&b, "--- a/%s\n+++ b/%s\n@@ -1,1 +1,2 @@\n x\n+y\n", f.path, f.path)
+	}
+	m, _ := focusModel(t, b.String())
+	if v := ansi.Strip(m.View()); shownFile(t, m) != "app/controllers/returns_controller.rb" || !strings.Contains(v, "2 specs · +1 −0") {
+		t.Errorf("its specs not told:\n%s", v)
+	}
+	press(m, "ctrl+k")
+	if v := ansi.Strip(m.View()); shownFile(t, m) != "spec/requests/returns_controller_spec.rb" || !strings.Contains(v, "tests returns_controller.rb") {
+		t.Errorf("not on its spec, told:\n%s", v)
+	}
+	press(m, "Þ")
+	if shownFile(t, m) != "spec/controllers/returns_controller_spec.rb" {
+		t.Errorf("Þ: not its other spec: %s", shownFile(t, m))
+	}
+	press(m, "ctrl+k")
+	if shownFile(t, m) != "app/controllers/returns_controller.rb" {
+		t.Errorf("not back to its code: %s", shownFile(t, m))
+	}
+	drawn(m, "Þ", "Þ", "Þ")
+	if v := ansi.Strip(m.View()); shownFile(t, m) != "lib/rate.rb" || !strings.Contains(v, "untested") {
+		t.Errorf("not lib/rate.rb, untested:\n%s", v)
+	}
+	press(m, "ctrl+k")
+	if shownFile(t, m) != "lib/rate.rb" || !strings.Contains(m.note, "No spec for rate.rb: untested") {
+		t.Errorf("moved, or not told: %q", m.note)
+	}
+	press(m, "Þ")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "no spec · ") {
+		t.Errorf("code there before, its spec not told:\n%s", v)
+	}
+	press(m, "ctrl+k")
+	if !strings.Contains(m.note, "No spec for money.rb in this pull request") {
+		t.Errorf("not told: %q", m.note)
+	}
+	drawn(m, "Þ", "ctrl+k")
+	if shownFile(t, m) != "spec/models/invoice/total_spec.rb" || !strings.Contains(m.note, "tests code this pull request doesn't change") {
+		t.Errorf("a spec alone: %q", m.note)
+	}
+	// Beside the list: nothing
+	drawn(m, "tab", "ctrl+k")
+	if !strings.Contains(m.note, "full screen") {
+		t.Errorf("not told: %q", m.note)
+	}
+}
+
+// w: the file shown viewed, the next one shown, Þ ẞ past it; none left,
+// a card saying so, ẞ back to the last, w there no more
+func TestFocusViewed(t *testing.T) {
+	m, s := focusModel(t, longDiff(3, 3))
+	press(m, "w")
+	if v := ansi.Strip(m.View()); shownFile(t, m) != "f2.rb" || !strings.Contains(v, "2/3 · 1 viewed") || s.viewed[len(s.viewed)-1] != "github_mark_viewed PR_1 f1.rb on" {
+		t.Errorf("not on to f2, told:\n%s\n%q", v, s.viewed)
+	}
+	press(m, "ẞ")
+	if shownFile(t, m) != "f2.rb" {
+		t.Error("ẞ: not past f1, viewed")
+	}
+	drawn(m, "Þ", "w")
+	if shownFile(t, m) != "f2.rb" {
+		t.Errorf("f3 viewed: not back to f2, the one left: %s", shownFile(t, m))
+	}
+	press(m, "w")
+	v := ansi.Strip(m.View())
+	if !strings.Contains(v, "All 3 files viewed") || m.focusAt != -1 {
+		t.Fatalf("no card:\n%s", v)
+	}
+	press(m, "ẞ")
+	if v := ansi.Strip(m.View()); shownFile(t, m) != "f3.rb" || !strings.Contains(v, gViewed+" 3/3") || !strings.Contains(v, "f3 starts") {
+		t.Errorf("not back to the last, in full, marked:\n%s", v)
+	}
+	press(m, "w")
+	if shownFile(t, m) != "f3.rb" || s.viewed[len(s.viewed)-1] != "github_mark_viewed PR_1 f3.rb off" {
+		t.Errorf("no more viewed: %q", s.viewed)
+	}
+}
+
+// Full screen from beside the list, scrolled: the file atop it, its hunk;
+// back: the window on the file shown, its hunk in sight
+func TestFocusSwitch(t *testing.T) {
+	m, s := demoModel(t)
+	m.width, m.height = 260, 40
+	m.focusFiles.file = filepath.Join(t.TempDir(), "code-focus")
+	s.replies["github_pr_diff"] = twoHunks()
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiff)
+	_ = m.View()
+	m.scroll = m.paneHunks[1] - hunkTop // (f1 at 100, atop)
+	_ = m.View()
+	press(m, "tab")
+	if v := m.View(); shownFile(t, m) != "f1.rb" || !atTopLine(v, "f1 at 100") {
+		t.Errorf("full screen: not f1 at 100:\n%s", ansi.Strip(v))
+	}
+	drawn(m, "Þ") // (f2.rb)
+	press(m, "tab")
+	_ = m.View()
+	if f := m.paneFiles[1]; f.path != "f2.rb" || f.top < m.scroll || f.bottom >= m.paneTo { // (near the end: the window at it)
+		t.Errorf("beside the list: f2.rb not in sight (%d to %d): %+v", m.scroll, m.paneTo, m.paneFiles)
+	}
+	// From the top beside the list: the file kept
+	m.scroll = 0
+	_ = m.View()
+	press(m, "tab")
+	kept := m.focusFiles.get("pr:acme/api#4127")
+	if shownFile(t, m) != kept {
+		t.Errorf("not the one kept (%s): %s", kept, shownFile(t, m))
+	}
+}
+
+// Comment mode, full screen: the comments of the file shown alone
+func TestFocusComments(t *testing.T) {
+	diff := "diff --git a/lib/a.rb b/lib/a.rb\n--- a/lib/a.rb\n+++ b/lib/a.rb\n@@ -1,1 +1,1 @@\n+a\n" +
+		"diff --git a/app/models/money.rb b/app/models/money.rb\n--- a/app/models/money.rb\n+++ b/app/models/money.rb\n@@ -28,5 +28,5 @@\n"
+	for i := 28; i <= 32; i++ {
+		diff += fmt.Sprintf("+line %d\n", i)
+	}
+	m, _ := focusModel(t, diff)
+	if len(m.paneStops) != 0 {
+		t.Errorf("lib/a.rb: stops of another file: %d", len(m.paneStops))
+	}
+	press(m, "Þ")
+	v := ansi.Strip(m.View())
+	if shownFile(t, m) != "app/models/money.rb" || len(m.paneStops) == 0 || !strings.Contains(v, "currency") {
+		t.Fatalf("its thread not shown, no stops (%d):\n%s", len(m.paneStops), v)
+	}
+	for _, s := range m.paneStops {
+		if s.from < 0 || s.from > m.paneFiles[0].bottom {
+			t.Errorf("a stop out of its card: %+v", s)
+		}
+	}
+	press(m, "enter")
+	if !m.talkOn() {
+		t.Error("comment mode not on")
+	}
+}
+
+// ctrl+t: any file picked, shown; noise hidden among them, shown again
+func TestFocusPicker(t *testing.T) {
+	m, _ := focusModel(t, longDiff(3, 3)+"diff --git a/logo.png b/logo.png\nBinary files a/logo.png and b/logo.png differ\n")
+	r := m.selected()
+	m.noise = map[string][]string{r.Repo: {"*.png"}}
+	m.noiseHidden.file = filepath.Join(t.TempDir(), "noise-hidden")
+	m.noiseHidden.toggle(detailKey(r), m.now)
+	m.gen++
+	_ = m.View()
+	press(m, "ctrl+t")
+	if m.picker == nil || len(m.picker.items) != 4 || !strings.Contains(m.picker.items[3].note, "noise, hidden") {
+		t.Fatalf("no picker of all of them: %+v", m.picker)
+	}
+	typed(m, "f3")
+	press(m, "enter")
+	if shownFile(t, m) != "f3.rb" {
+		t.Errorf("not f3: %s", shownFile(t, m))
+	}
+	press(m, "ctrl+t")
+	typed(m, "logo")
+	press(m, "enter")
+	if shownFile(t, m) != "logo.png" || m.noiseHidden.on(detailKey(r)) {
+		t.Errorf("hidden noise: not shown again (%s)", shownFile(t, m))
+	}
+}
+
+// Local work, its Pending tab full screen: a file at a time too
+func TestFocusPending(t *testing.T) {
+	m, s := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	s.replies["work_diff"] = longDiff(2, 3)
+	s.replies["work_pending"] = "# base pushed\n" + longDiff(2, 3)
+	pick(t, m, "web")
+	r := m.selected()
+	r.Session, r.Dir = "1", t.TempDir()
+	drain(m, m.fetchDetails())
+	showTab(m, tabPending)
+	press(m, "tab")
+	if shownFile(t, m) != "f1.rb" {
+		t.Fatalf("not f1: %s", shownFile(t, m))
+	}
+	press(m, "Þ")
+	if shownFile(t, m) != "f2.rb" {
+		t.Errorf("not on to f2: %s", shownFile(t, m))
+	}
+	press(m, "ctrl+k")
+	if !strings.Contains(m.note, "pull request's Code tab") {
+		t.Errorf("not told: %q", m.note)
+	}
+}

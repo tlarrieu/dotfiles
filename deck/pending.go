@@ -109,7 +109,7 @@ func (m *model) pendingContent(r *board.Row, width int) []string {
 		return underCard(wrap(d.err, width-4, red), width)
 	}
 	return m.diffBuilt(r, tabPending, width, func() ([]string, []stop, diffMarks) {
-		return diffTabHunks(d, nil, width, m.now, m.lookSince, codeView{})
+		return diffTabHunks(d, nil, width, m.now, m.lookSince, codeView{focus: m.full()})
 	})
 }
 

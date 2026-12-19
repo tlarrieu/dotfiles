@@ -5,18 +5,16 @@ import (
 	"strings"
 
 	"deck/board"
-	"deck/settings"
 )
 
 // Specs: the files of a pull request that test its code (github.specs,
 // patterns as noise's, whatever the repository), each paired to the code
-// it tests by its path alone (see specKey, codeKeys). Its Code tab, at
-// first: the code, each spec a line under the code it tests (none: in its
-// place). S, is it tested right: each file of code, its specs in full
-// after it; one with none, a line (untested, new: code there before may
-// have its specs, unchanged); specs of code it doesn't change, in full in
-// their place; its noise left out. Remembered by pull request (see
-// prMarks). Local work's diffs: all of it, as it is
+// it tests by its path alone (see specKey, codeKeys). Its Code tab beside
+// the list: the code, each spec a line under the code it tests (none: in
+// its place). Full screen, a file at a time (see focus.go): each spec in
+// full after its code, ctrl+k from one to the other; code with none,
+// untested when new (code there before may have its specs, unchanged).
+// Local work's diffs: all of it, as it is
 
 // trimExt: p without its extension (its last dot's, in its name)
 func trimExt(p string) string { return strings.TrimSuffix(p, path.Ext(p)) }
@@ -62,14 +60,4 @@ func (m *model) prSpecs(r *board.Row) func(path string) bool {
 		return nil
 	}
 	return noiseMatcher(m.specs)
-}
-
-// toggleSpecs: S, r's pull request's specs beside their code, in full; a
-// line each again
-func (m *model) toggleSpecs(r *board.Row) {
-	if m.shownTab() != tabDiff || !m.detailShown() || m.prSpecs(r) == nil {
-		m.say("S shows a pull request's specs beside its code, on its Code tab (see github.specs in %s)", settings.Shown())
-		return
-	}
-	m.specsShown.toggle(detailKey(r), m.now)
 }

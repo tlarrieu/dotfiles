@@ -2,13 +2,9 @@ package main
 
 import (
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/charmbracelet/x/ansi"
 
 	"deck/settings"
 )
@@ -57,7 +53,7 @@ func specsDiff(paths ...string) *rowDiff {
 }
 
 // layoutOf: the Code tab's files as laid out, a word each: its path, its
-// way (=: in full, -: a line, ~: faded, !: a line, untested)
+// way (=: in full, -: a line, ~: faded, !: untested)
 func layoutOf(d *rowDiff, threads []thread, view codeView) string {
 	entries, hidden := codeLayout(d, threads, view)
 	var out []string
@@ -73,15 +69,15 @@ func layoutOf(d *rowDiff, threads []thread, view codeView) string {
 		}
 		out = append(out, way+d.files[e.file].path)
 	}
-	if hidden > 0 {
-		out = append(out, fmt.Sprintf("(%d hidden)", hidden))
+	if len(hidden) > 0 {
+		out = append(out, fmt.Sprintf("(%d hidden)", len(hidden)))
 	}
 	return strings.Join(out, " ")
 }
 
 // The specs: a line each after the code they test (none: in their place),
-// threads on them or not; S: in full after it, code with none a line
-// (new: untested), noise left out
+// threads on them or not; a file at a time (focus): in full after it,
+// code with none untested when new, noise kept
 func TestSpecsLayout(t *testing.T) {
 	d := specsDiff("spec/models/invoice_spec.rb", "app/models/invoice.rb", "spec/factories/invoices.rb", "logo.png",
 		"lib/money.rb", "+lib/rate.rb", "app/controllers/returns_controller.rb", "spec/requests/returns_controller_spec.rb",
@@ -97,53 +93,20 @@ func TestSpecsLayout(t *testing.T) {
 	if got := layoutOf(d, threads, view); !strings.HasSuffix(got, "total_spec.rb (1 hidden)") {
 		t.Errorf("noise hidden: %s", got)
 	}
-	view.showSpecs, view.hideNoise = true, false
-	want = "=app/models/invoice.rb =spec/models/invoice_spec.rb =spec/factories/invoices.rb -lib/money.rb !lib/rate.rb " +
-		"=app/controllers/returns_controller.rb =spec/requests/returns_controller_spec.rb =spec/models/invoice/total_spec.rb"
+	view.focus, view.hideNoise = true, false
+	want = "=app/models/invoice.rb =spec/models/invoice_spec.rb =spec/factories/invoices.rb =lib/money.rb !lib/rate.rb " +
+		"=app/controllers/returns_controller.rb =spec/requests/returns_controller_spec.rb =spec/models/invoice/total_spec.rb ~logo.png"
 	if got := layoutOf(d, threads, view); got != want {
-		t.Errorf("beside their code:\n%s\nwant\n%s", got, want)
+		t.Errorf("a file at a time:\n%s\nwant\n%s", got, want)
+	}
+	entries, _ := codeLayout(d, threads, view)
+	if e := entries[1]; !e.spec || e.of != "app/models/invoice.rb" || entries[0].specs != 1 || entries[2].of != "" || !entries[2].spec {
+		t.Errorf("pairs: %+v", entries[:3])
 	}
 	// Noise first: a spec it matches, noise
 	view = codeView{noise: noiseMatcher([]string{"spec/factories/**"}), specs: noiseMatcher(settings.DefaultSpecs)}
 	if got := layoutOf(d, nil, view); !strings.Contains(got, "~spec/factories/invoices.rb") {
 		t.Errorf("a spec of the noise: %s", got)
-	}
-}
-
-// S on a pull request's Code tab: its specs in full beside their code,
-// told on its head (code with none, there before: a line, not untested); again,
-// a line each. Remembered by pull request
-func TestSpecsCodeTab(t *testing.T) {
-	m, s := demoModel(t)
-	m.specs = settings.DefaultSpecs
-	m.specsShown.file = filepath.Join(t.TempDir(), "specs-shown")
-	s.replies["github_pr_diff"] = sampleDiff
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiff)
-	view := ansi.Strip(m.View())
-	if strings.Contains(view, "+describe Invoice do") || !strings.Contains(view, "spec/invoice_spec.rb") {
-		t.Errorf("the spec not a line:\n%s", view)
-	}
-	press(m, "S")
-	view = ansi.Strip(m.View())
-	if !strings.Contains(view, "describe Invoice do") || strings.Contains(view, "untested") || strings.Contains(view, "lines.sum") {
-		t.Errorf("not beside their code:\n%s", view)
-	}
-	// Told by its head's sizes alone (see TestDiffSizeShown)
-	if head := headOf(t, view, "#4127"); strings.Contains(strings.Join(head, "\n"), "spec mode") || strings.Count(head[0], "┬") != 3 { // (its glyph's, its code's and its specs' sizes: see diffSize)
-		t.Errorf("told on its head:\n%s", strings.Join(head, "\n"))
-	}
-	if was := loadPRMarks(m.specsShown.file); !was.on("pr:acme/api#4127") {
-		t.Error("not kept")
-	}
-	press(m, "S")
-	if view = ansi.Strip(m.View()); strings.Contains(view, "describe Invoice do") {
-		t.Errorf("in full still:\n%s", view)
-	}
-	// Local work: all of it, as it is
-	lines, _ := diffTabStops(parseDiff(sampleDiff), nil, 80, time.Time{}, time.Time{}, codeView{showSpecs: true})
-	if !strings.Contains(ansi.Strip(strings.Join(lines, "\n")), "describe Invoice do") {
-		t.Error("no specs, S on: the spec not shown")
 	}
 }
 

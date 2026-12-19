@@ -1,0 +1,368 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"deck/board"
+)
+
+// A file at a time: full screen, a diff's tab (Code, Pending) shows one
+// file of it, built as the whole (see codeView.focus: specs in full after
+// their code, viewed files in full too), cut to its card (its hunks, its
+// comments' stops with it: þ ß, comment mode in it alone), the next one
+// told under it. Its files in the layout's order, viewed ones skipped:
+// Þ ẞ the next, previous one, at its top; þ ß past its last hunk, before
+// its first, on to the next file's first, the previous one's last (a file
+// with none: a stop of its own). ctrl+k: from code to its first spec, from
+// a spec to its code; ctrl+t: any of them picked (its noise hidden too,
+// shown again so). w: the file viewed, the next one shown (none left: a
+// card saying so). The file shown kept by pull request (see focusMarks;
+// first: the first not viewed). Beside the list: all of them, as ever,
+// the window on the file shown as full screen's left (the hunk it was on
+// in sight); full screen from there, scrolled: the file atop it shown
+
+// focusMarks: the file shown by pull request (see focusKey), since when;
+// kept across runs as prMarks are (file "": not kept, tests), a line
+// each (its key, when, its path)
+type focusMarks struct {
+	file string
+	at   map[string]focusMark
+}
+
+type focusMark struct {
+	path string
+	at   time.Time
+}
+
+// loadFocusMarks: the files shown kept in file (none: none)
+func loadFocusMarks(file string) focusMarks {
+	f := focusMarks{file: file, at: map[string]focusMark{}}
+	readMarks(file, func(key, a, path string) {
+		if at, err := strconv.ParseInt(a, 10, 64); err == nil {
+			f.at[key] = focusMark{path, time.Unix(at, 0)}
+		}
+	})
+	return f
+}
+
+func (f focusMarks) get(key string) string { return f.at[key].path }
+
+// set: the file shown for key ("": none, the first not viewed), the file
+// written over at once (a tab or a line break in a path: not kept)
+func (f *focusMarks) set(key, path string, now time.Time) {
+	if f.at == nil {
+		f.at = map[string]focusMark{}
+	}
+	if path == "" {
+		delete(f.at, key)
+	} else {
+		f.at[key] = focusMark{path, now}
+	}
+	if f.file == "" {
+		return
+	}
+	var lines []string
+	for k, at := range f.at {
+		if now.Sub(at.at) < prMarkKeep && !strings.ContainsAny(k+at.path, "\t\n") {
+			lines = append(lines, fmt.Sprintf("%s\t%d\t%s", k, at.at.Unix(), at.path))
+		}
+	}
+	writeMarks(f.file, lines)
+}
+
+// focusKey: what r's file shown on tab is kept by: its pull request's,
+// on its Code tab; else its row's and tab's
+func focusKey(r *board.Row, tab int) string {
+	if tab == tabDiff && !workDiff(r) {
+		return detailKey(r)
+	}
+	return r.Key + "\x00" + itoa(tab)
+}
+
+// focused: whether a file at a time shows, as drawn last (full screen,
+// a diff's tab, its files known)
+func (m *model) focused() bool {
+	t := m.shownTab()
+	return m.full() && (t == tabDiff || t == tabPending) && m.focusTab != "" && m.focusTab == m.hunkTab()
+}
+
+// focusIndex: the file shown among spans: path's, else the first not
+// viewed (-1: all of them viewed)
+func focusIndex(spans []fileSpan, path string) int {
+	for i, s := range spans {
+		if s.path == path {
+			return i
+		}
+	}
+	for i, s := range spans {
+		if !s.viewed {
+			return i
+		}
+	}
+	return -1
+}
+
+// focusSwitch: as r's diff on tab is drawn, full screen since it was
+// last (or no more), the window on the same file: full screen, the one
+// atop beside the list (scrolled: else the one kept), its hunk; beside
+// it, the one shown full screen, its hunk in sight
+func (m *model) focusSwitch(r *board.Row, tab int) {
+	on, full := m.hunkTab(), m.full()
+	was := on == m.drawnTab && full != m.drawnFull
+	m.drawnTab, m.drawnFull = on, full
+	if !was {
+		return
+	}
+	at, k := spanAt(m.drawnSpans, m.drawnHunks, m.drawnScroll)
+	if at < 0 || full && m.drawnScroll <= 0 {
+		m.scroll = 0
+		return
+	}
+	path := m.drawnSpans[at].path
+	if full {
+		m.focusFiles.set(focusKey(r, tab), path, m.now)
+	}
+	m.scroll, m.hunkOn, m.fileOn = 0, "", ""
+	m.fileJump, m.fileHunk = path, k+1
+}
+
+// spanAt: the file atop a window scrolled so (-1: none), the hunk of it
+// it's on (its index among its file's; -1: its top, none)
+func spanAt(spans []fileSpan, hunks []int, scroll int) (file, hunk int) {
+	file, hunk = -1, -1
+	for i, f := range spans {
+		if f.bottom > scroll {
+			file = i
+			break
+		}
+	}
+	if file < 0 {
+		return -1, -1
+	}
+	f := spans[file]
+	for _, h := range hunks {
+		if h > f.top && h < f.bottom && h <= scroll+hunkTop {
+			hunk++
+		}
+	}
+	return file, hunk
+}
+
+// focusOn: lines, r's diff on tab built whole (its stops, its marks), cut
+// to the file shown, the next one told under it (the last: what's left
+// out told after it, if any); its hunks, its files, its stops those the
+// pane has. All of them viewed: a card saying so
+func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, marks diffMarks, width int) []string {
+	m.focusTab, m.focusSpans, m.focusNoise, m.focusHunks, m.focusAt = m.hunkTab(), marks.files, marks.hidden, marks.hunks, -1
+	m.drawnSpans, m.drawnHunks = nil, nil
+	if len(marks.files) == 0 { // (no changes, nothing but noise: as it is)
+		return lines
+	}
+	at := focusIndex(marks.files, m.focusFiles.get(focusKey(r, tab)))
+	m.focusSet(at)
+	if at < 0 {
+		m.paneStops = nil
+		return append(emptyCard(gViewed, fmt.Sprintf("All %d files viewed", len(marks.files)), width),
+			"", dim.Render(" ẞ the last one · ctrl+t any of them"))
+	}
+	f := marks.files[at]
+	out := append(append([]string(nil), lines[f.top:f.bottom+1]...), "", m.focusNext(at, width))
+	if at == len(marks.files)-1 {
+		out = append(out, lines[f.bottom+1:]...)
+	}
+	m.drawnSpans, m.drawnHunks = m.paneFiles, m.paneHunks
+	if tab == tabDiff {
+		var in []stop
+		for _, s := range stops {
+			if s.from >= f.top && s.from <= f.bottom {
+				in = append(in, s)
+			}
+		}
+		m.paneStops = shifted(slices.Clone(in), -f.top)
+	}
+	return out
+}
+
+// focusNext: the line under the file shown (the at-th): the next one Þ
+// shows, dimmed, or that it's the last
+func (m *model) focusNext(at, width int) string {
+	for _, s := range m.focusSpans[at+1:] {
+		if !s.viewed {
+			counts := fmt.Sprintf("  +%d −%d", s.add, s.del)
+			return dim.Render(" Next: " + cutLeft(s.path, max(width-7-w(counts), 1)) + counts)
+		}
+	}
+	return dim.Render(" The last file")
+}
+
+// focusSet: the at-th file of those drawn last shown (-1: none), its
+// hunks, its card the pane's at once (keys before the pane's drawn
+// again: from it, see stepFile, jumpHunk)
+func (m *model) focusSet(at int) {
+	m.focusAt, m.paneHunks, m.paneFiles = at, nil, nil
+	if at < 0 || at >= len(m.focusSpans) {
+		return
+	}
+	f := m.focusSpans[at]
+	for _, h := range m.focusHunks {
+		if h > f.top && h < f.bottom {
+			m.paneHunks = append(m.paneHunks, h-f.top)
+		}
+	}
+	f.top, f.bottom = 0, f.bottom-f.top
+	m.paneFiles = []fileSpan{f}
+}
+
+// focusTo: the file at path shown ("": the first not viewed), at its
+// top, its first hunk marked; back (end): its last, atop
+func (m *model) focusTo(path string, end ...bool) {
+	r := m.selected()
+	if r == nil {
+		return
+	}
+	m.focusFiles.set(focusKey(r, m.shownTab()), path, m.now)
+	m.focusSet(focusIndex(m.focusSpans, path))
+	m.scroll, m.hunkJump, m.fileOn, m.hunkOn = 0, -2, "", ""
+	if h := m.paneHunks; len(end) > 0 && end[0] && len(h) > 0 { // (as landed, till drawn: see hunkAt)
+		m.hunkJump = 3
+		m.hunkScroll, m.hunkWas, m.hunkOn = m.scroll, h[len(h)-1], m.hunkTab()
+	}
+}
+
+// stepFile: Þ (dir 1), ẞ (-1): the next file not viewed, the previous
+// one (none left to read: back to the last, whatever it is); end: at its
+// last hunk (see focusTo). Whether there was one
+func (m *model) stepFile(dir int, end ...bool) bool {
+	if !m.focused() {
+		return false
+	}
+	spans, to := m.focusSpans, -1
+	if m.focusAt < 0 {
+		if dir < 0 && len(spans) > 0 {
+			to = len(spans) - 1
+		}
+	} else {
+		for j := m.focusAt + dir; j >= 0 && j < len(spans); j += dir {
+			if !spans[j].viewed {
+				to = j
+				break
+			}
+		}
+	}
+	if to < 0 {
+		return false
+	}
+	m.focusTo(spans[to].path, end...)
+	return true
+}
+
+// alternate: ctrl+k, from code to its first spec, from a spec to its
+// code (none: said so)
+func (m *model) alternate(r *board.Row) {
+	if r == nil || !m.focused() || m.shownTab() != tabDiff || m.prSpecs(r) == nil {
+		m.say("ctrl+k goes from code to its spec and back, full screen on a pull request's Code tab")
+		return
+	}
+	if m.focusAt < 0 {
+		return
+	}
+	f := m.focusSpans[m.focusAt]
+	name := filepath.Base(f.path)
+	switch {
+	case f.of != "":
+		m.focusTo(f.of)
+	case f.spec:
+		m.say("%s tests code this pull request doesn't change", name)
+	default:
+		for _, s := range m.focusSpans {
+			if s.of == f.path {
+				m.focusTo(s.path)
+				return
+			}
+		}
+		if f.untested {
+			m.say("No spec for %s: untested", name)
+		} else {
+			m.say("No spec for %s in this pull request", name)
+		}
+	}
+}
+
+// pickFile: ctrl+t, a file of the diff shown picked, shown (its noise
+// hidden: shown again)
+func (m *model) pickFile(r *board.Row) {
+	if r == nil || !m.focused() {
+		m.say("ctrl+t picks a file of a diff, full screen on its tab")
+		return
+	}
+	item := func(s fileSpan, what string) pickItem {
+		note := fmt.Sprintf("+%d −%d", s.add, s.del)
+		for _, w := range []struct {
+			on   bool
+			what string
+		}{{s.spec, "spec"}, {s.faded, "noise"}, {s.viewed, "viewed"}, {what != "", what}} {
+			if w.on {
+				note += " · " + w.what
+			}
+		}
+		return pickItem{label: s.path, value: s.path, note: note}
+	}
+	var items []pickItem
+	for _, s := range m.focusSpans {
+		items = append(items, item(s, ""))
+	}
+	for _, s := range m.focusNoise {
+		items = append(items, item(s, "noise, hidden"))
+	}
+	if len(items) == 0 {
+		m.say("No file to pick")
+		return
+	}
+	noise, key := len(m.focusNoise), detailKey(r)
+	p := newPicker(r, bold.Render("Files")+": show one", items, false, func(chosen []pickItem) tea.Cmd {
+		if len(chosen) == 0 {
+			return nil
+		}
+		path := chosen[0].value
+		if slices.IndexFunc(m.focusNoise, func(s fileSpan) bool { return s.path == path }) >= 0 && noise > 0 && m.noiseHidden.on(key) {
+			m.noiseHidden.toggle(key, m.now)
+		}
+		m.focusTo(path)
+		return nil
+	})
+	p.sel = max(m.focusAt, 0)
+	m.picker = p
+}
+
+// focusViewed: w, full screen: the file shown viewed, the next one not
+// viewed shown (after it; else the first; none: a card saying so); a
+// viewed one, no more, shown still
+func (m *model) focusViewed(key string, r *board.Row) tea.Cmd {
+	if m.focusAt < 0 {
+		return nil
+	}
+	path := m.focusSpans[m.focusAt].path
+	v := m.viewedOf(key)
+	viewed, _ := m.viewedState(key)(path)
+	v.want[path] = !viewed
+	m.focusSpans = slices.Clone(m.focusSpans) // (the tab's marks, as built: see diffBuilt)
+	m.focusSpans[m.focusAt].viewed = !viewed
+	if !viewed {
+		next := ""
+		for _, s := range m.focusSpans[m.focusAt+1:] {
+			if !s.viewed {
+				next = s.path
+				break
+			}
+		}
+		m.focusTo(next)
+	}
+	return m.syncViewed(key, path)
+}

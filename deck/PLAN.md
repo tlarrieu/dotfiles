@@ -12,7 +12,7 @@ Pull requests only: local work (dd, db, Pending) shows everything.
 - The Code pill counts them all, noise included.
 - h: noise hidden altogether, shown again on the next press. Remembered
   per pull request. Told in a cell on the pull request's head (󰘓 N noise
-  hidden), as S is (󱈬 spec mode).
+  hidden).
 
 ## Specs (done 2026-12-18: specs.go)
 
@@ -27,11 +27,7 @@ Pull requests only: local work (dd, db, Pending) shows everything.
 - View 1 (the default): the code; each spec a one-line card (path, +/−),
   right after the code it covers when paired, else in its place. Threads
   on specs don't expand them.
-- View 2 (S), "is this change tested right": each code file, its specs
-  after it as full cards, back to back; code with no spec a one-line card,
-  marked untested when new (one there before may have its own); specs of code the PR doesn't change, alone. Noise left
-  out entirely.
-- The view remembered per pull request.
+- View 2 (S): dropped for one file at a time (see below), full screen.
 
 Caps (diffMaxFiles, diffMaxLines): unchanged, counting every file.
 
@@ -40,8 +36,9 @@ Caps (diffMaxFiles, diffMaxLines): unchanged, counting every file.
 ## Hunks (done 2026-12-18: hunks.go)
 
 - Full screen only (the rows keep þ/ß, next/previous needing me, else):
-  þ/ß the next, previous hunk, atop (under its file's head), an arrow on it; gg, G: the first, the last. Hunks only: no stop on files,
-  nor threads.
+  þ/ß the next, previous hunk, atop (under its file's head), an arrow on
+  it; gg, G: the first, the last (of the file shown, see below). No stop
+  on threads.
 
 ## Split view (done 2026-12-18: split.go)
 
@@ -60,6 +57,42 @@ Caps (diffMaxFiles, diffMaxLines): unchanged, counting every file.
   background, a failure kept local and retried.
 - Changed since viewed (GitHub's DISMISSED): expanded again, marked so.
 - No progress count. Pull requests only.
+
+## One file at a time (done 2026-12-19: focus.go)
+
+Full screen on a diff's tab (Code, Pending: local work too); the side
+pane keeps every file stacked, scrolled to the file focused on leaving
+full screen (its head atop, the hunk last on in sight if it fits).
+
+- The sequence: every file in the layout's order (each code file, its
+  specs after it; specs of code the PR doesn't change in their place;
+  noise last, faded, out with h). Viewed files skipped.
+- Þ/ẞ: the next, previous file in the sequence, at its top (its first
+  hunk marked). None that way: nothing.
+- þ/ß: the next, previous hunk; past the file's last one, the next file's
+  first; before its first, the previous file's last. The last file's last
+  hunk: nothing. A file with no hunks (binary, rename only): a stop of
+  its own.
+- j/k, ctrl+d/u: within the file, stopping at its ends; gg/G: its first,
+  last hunk.
+- ctrl+k (my alternate in nvim): from code to its first spec, from a
+  spec back to its code. Several specs: Þ/ẞ walk them (they follow the code in the sequence). No spec:
+  said so (untested when new); a spec of code not in the PR: said so.
+  A viewed file reached by ctrl+k or ctrl+t: in full, marked viewed.
+  View 2 (specs beside their code in full) dropped, its head cell, and
+  S with it (unbound).
+- w: the file marked viewed, the next one in the sequence shown. None
+  left: a card, all N files viewed (ẞ/ß back to the last, w there
+  unmarks it).
+- On the file's head: its place (3/12, viewed ones counted, their count
+  told); on code, its specs (or untested); on a spec, the code it tests.
+- Under its last hunk, dimmed: the next file in the sequence (path, +/−),
+  or that it's the last.
+- ctrl+t: a picker over every file (viewed, noise hidden included), the
+  one picked shown.
+- Comment mode (enter): the file shown only; Þ/ẞ to move on.
+- The file shown remembered per pull request (as h is); first time: the
+  first file not viewed.
 
 ## Later, maybe
 

@@ -170,6 +170,9 @@ func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 		m.say("w marks a pull request's file viewed, on its Code tab")
 		return nil
 	}
+	if m.focused() { // (a file at a time, see focus.go)
+		return m.focusViewed(detailKey(r), r)
+	}
 	at := m.fileAtop()
 	if at < 0 {
 		return nil
@@ -186,16 +189,31 @@ func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 }
 
 // landFile: the window on the file asked (see toggleViewed), atop, as
-// the pane is drawn (not there: as it was)
+// the pane is drawn (not there: as it was); its hunk asked (fileHunk, see
+// focusSwitch) marked, atop under its head unless in sight from its top
 func (m *model) landFile(n, room int) bool {
-	path := m.fileJump
-	m.fileJump = ""
+	path, k := m.fileJump, m.fileHunk-1
+	m.fileJump, m.fileHunk = "", 0
 	for _, f := range m.paneFiles {
-		if f.path == path {
-			m.scroll = max(min(f.top, n-room), 0)
-			m.fileScroll, m.fileWas, m.fileOn = m.scroll, path, m.hunkTab()
-			return true
+		if f.path != path {
+			continue
 		}
+		m.scroll = max(min(f.top, n-room), 0)
+		m.fileScroll, m.fileWas, m.fileOn = m.scroll, path, m.hunkTab()
+		var in []int
+		for _, h := range m.paneHunks {
+			if h > f.top && h < f.bottom {
+				in = append(in, h)
+			}
+		}
+		if k >= 0 && k < len(in) {
+			if in[k]-m.scroll >= room-1 {
+				m.scroll = max(min(in[k]-hunkTop, n-room), 0)
+				m.fileOn = ""
+			}
+			m.hunkScroll, m.hunkWas, m.hunkOn = m.scroll, in[k], m.hunkTab()
+		}
+		return true
 	}
 	return false
 }
