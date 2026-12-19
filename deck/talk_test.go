@@ -82,7 +82,7 @@ func TestDiscussionStopsReviewHead(t *testing.T) {
 		t.Fatalf("its head and its thread: %+v", stops)
 	}
 	head := stops[0]
-	if head.hide != "r1" || head.to-head.from != 1 || !strings.Contains(stopText(lines, head), "ana-ortiz") || head.reply.card != nil {
+	if head.hide != "r1" || head.to-head.from != 1 || !strings.Contains(stopText(lines, head), "ana-ortiz") || head.reply.quote != "" || head.reply.thread != "" {
 		t.Errorf("its head: a stop to hide it by, nothing to answer: %+v", head)
 	}
 	if stops[1].group == head.group {

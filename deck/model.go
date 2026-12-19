@@ -190,8 +190,9 @@ type model struct {
 	drawnFull              bool
 	drawnSpans             []fileSpan
 	drawnHunks             []int
-	drawnNoise             []fileSpan // beside the list: the noise hidden of the diff drawn (see pickFile)
-	filePick               string     // ctrl+t off a diff: the Code tab whose files to pick from once drawn (see hunkTab)
+	drawnNoise             []fileSpan        // beside the list: the noise hidden of the diff drawn (see pickFile)
+	filePick               string            // ctrl+t off a diff: the Code tab whose files to pick from once drawn (see hunkTab)
+	talkDrafts             map[string]string // comment mode's boxes, closed unsent: what's typed in each (see talkbox.go)
 	// Comment mode (c on the Discussion tab, see talk.go): its cursor (nil: off); the stops
 	// of the tab drawn last, the lines of it shown (from, to)
 	talk             *talkCursor
@@ -808,7 +809,7 @@ type wheelRestMsg int
 // while a dialog or the help is up). Whether it did
 func (m *model) wheel(msg tea.MouseMsg) bool {
 	listW, detailW := m.panes()
-	inline := m.ask != nil && m.ask.pane || m.answer != nil // (its Agent tab's prompt, a request's card: the transcript scrolled, no more)
+	inline := m.ask != nil && (m.ask.pane || m.ask.talk != nil) || m.answer != nil // (its Agent tab's prompt, comment mode's box, a request's card: the tab scrolled, no more)
 	if m.help || m.confirm != nil || m.ask != nil && !inline || m.picker != nil || m.pool != nil || msg.Action != tea.MouseActionPress ||
 		msg.Y < 2 || msg.Y >= 2+m.listHeight() {
 		return false

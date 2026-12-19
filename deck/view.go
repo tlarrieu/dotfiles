@@ -107,7 +107,7 @@ func (m *model) View() string {
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, help)
 	case m.confirm != nil:
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewConfirm(m.width))
-	case m.ask != nil && !m.ask.pane: // (inline: in the Agent tab, see paneBody)
+	case m.ask != nil && !m.ask.pane && m.ask.talk == nil: // (inline: in the Agent tab, comment mode's tab, see paneBody)
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewAsk(m.width, m.listHeight()))
 	case detailW == 0:
 		body = m.viewList(listW)
@@ -377,12 +377,14 @@ func (m *model) agentFoot(r *board.Row, width int) []string {
 // bottom border a rule while the card's under it, its top border gone;
 // else closed, the content straight under it
 func (m *model) paneBody(tabs, head []string, join bool, content []string, agent, sticky bool, width, height int) string {
-	var follow *stop  // (comment mode's cursor, moved: scrolled to, see talk.go)
-	var border string // (the card's top border, joined: its cells' edges on the head's bottom, see below)
-	lineAt := -1      // (line mode's cursor, moved: in sight, see lines.go)
+	var follow *stop         // (comment mode's cursor, moved: scrolled to, see talk.go)
+	var border string        // (the card's top border, joined: its cells' edges on the head's bottom, see below)
+	lineAt := -1             // (line mode's cursor, moved: in sight, see lines.go)
+	boxFrom, boxTo := -1, -1 // (comment mode's box: in sight, see talkbox.go)
 	if !agent {
 		content, follow = m.talkFrame(content)
 		content, lineAt = m.lineFrame(content)
+		content, boxFrom, boxTo = m.talkBoxFrame(content)
 	}
 	m.paneDrop = 0
 	var top []string
@@ -397,6 +399,9 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		m.paneDrop = 1
 		if lineAt > 0 {
 			lineAt--
+		}
+		if boxFrom > 0 {
+			boxFrom, boxTo = boxFrom-1, boxTo-1
 		}
 	case len(head) == 0 && card && len(top) > 0:
 		// No head: a card's border gap enough, its own. Told by the
@@ -458,6 +463,11 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	}
 	if lineAt >= 0 && follow == nil {
 		m.scroll = lineScroll(m.scroll, lineAt, room, hunkTop*b2i(sticky))
+	}
+	if boxFrom >= 0 { // (all of it, its top first: taller than the window, its input's last lines kept in sight)
+		m.scroll = lineScroll(m.scroll, boxTo, room, 0)
+		m.scroll = lineScroll(m.scroll, boxFrom, room, 0)
+		m.scroll = max(m.scroll, boxTo-room+1)
 	}
 	jumped := sticky && m.hunkJump != 0 && m.landHunk(len(content), room)           // (see hunks.go)
 	jumped = sticky && m.fileJump != "" && m.landFile(len(content), room) || jumped // (see viewed.go)

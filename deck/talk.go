@@ -148,7 +148,7 @@ func hiddenStop(h review) stop {
 func ticketStop(c ticketComment, reply answer, page string, from, to int) stop {
 	s := stop{from: from, to: to, full: true, key: c.ID, url: commentLink(page, c.ID), reply: reply}
 	if c.Mine && c.ID != "" {
-		mine := mineToEdit(c.ID, c.Body, c.CreatedAt, reply.card != nil, reply.card)
+		mine := mineToEdit(c.ID, c.Body, c.CreatedAt)
 		s.edit = &mine
 	}
 	return s
@@ -317,7 +317,7 @@ func (m *model) talkKey(k string) (tea.Cmd, bool) {
 			return m.editLatest(r), true
 		}
 		if s.edit != nil {
-			return m.openEdit(r, talkWhat(r), []answer{*s.edit}), true
+			return m.openEdit(r, talkWhat(r), *s.edit, s.key), true
 		}
 		return m.talkReply(r, s), true
 	case "C":
@@ -504,7 +504,7 @@ func (m *model) talkReply(r *board.Row, s stop) tea.Cmd {
 		m.say("%s", cmp.Or(s.why, "Nothing to answer there"))
 		return nil
 	}
-	return m.openReply(r, talkWhat(r), []answer{s.reply})
+	return m.openReply(r, talkWhat(r), s.reply, s.key)
 }
 
 // editLatest: cc, the cursor on my latest comment, it edited; none: said
@@ -522,7 +522,8 @@ func (m *model) editLatest(r *board.Row) tea.Cmd {
 		return nil
 	}
 	m.talkTo(latest)
-	return m.openEdit(r, talkWhat(r), []answer{*m.paneStops[latest].edit})
+	s := m.paneStops[latest]
+	return m.openEdit(r, talkWhat(r), *s.edit, s.key)
 }
 
 // talkWhat: what r's discussion is, as a prompt names it (see discussion)

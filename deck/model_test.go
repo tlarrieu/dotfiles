@@ -173,6 +173,8 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyTab}
 		case "enter":
 			msg = tea.KeyMsg{Type: tea.KeyEnter}
+		case "alt+enter": // (a line break in a prompt)
+			msg = tea.KeyMsg{Type: tea.KeyEnter, Alt: true}
 		case "esc":
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
 		case "backspace":

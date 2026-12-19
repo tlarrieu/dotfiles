@@ -63,15 +63,9 @@ type ask struct {
 	// agentBox): kept, what it grows by drawn over (see paneBody)
 	reserved int
 	empty    bool // Enter sending it empty too (else: nothing done)
-	// A reply's: what it may answer (the latest first), the one it does,
-	// shown in full above the input (see openReply); scrolled by (its
-	// first line shown, -1: as it opens, see replyCard), room its lines'
-	// last shown (see viewAsk); what: the row's name
-	replies      []answer
-	reply        int // (-1: none, a new comment)
-	scroll, room int
-	what         string
-	edits        map[int]string // editing my comments (see editComment): what's typed in each, left for another
+	// In comment mode's tab, under a comment or in its place (a reply,
+	// an edit: see talkbox.go), not a dialog; nil: a dialog
+	talk *talkBox
 	// A comment's: who it can mention, asked once needed (folks: as told),
 	// the match picked, the @word it's for (see mentions), the one whose
 	// list esc closed (see mentionAt)
@@ -583,38 +577,13 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	if a.bashKey(msg) { // (! first: a shell command, see inline.go)
 		return nil
 	}
-	if len(a.replies) > 0 { // a reply's: ctrl+n, ctrl+p another answer (newer than the latest: a new comment); ctrl+d, ctrl+u scroll it
-		switch msg.String() {
-		case "ctrl+n", "ctrl+p":
-			to := a.reply + 1
-			if msg.String() == "ctrl+p" {
-				to = a.reply - 1
-			}
-			if a.edits != nil { // (editing: no new comment, newer than the latest)
-				if to >= 0 && to < len(a.replies) {
-					a.editTo(to)
-				}
-				return nil
-			}
-			if to >= -1 && to < len(a.replies) {
-				a.reply, a.scroll = to, -1
-				a.heading = answerHeading(a.what, a.answering())
-			}
-			return nil
-		case "ctrl+d":
-			a.scroll += max(a.room/2, 1)
-			return nil
-		case "ctrl+u":
-			a.scroll = max(a.scroll-max(a.room/2, 1), 0)
-			return nil
-		}
-	}
 	switch msg.String() {
 	case "esc":
 		if a.pane { // (what's typed kept, see closeInline)
 			m.closeInline()
 			return nil
 		}
+		m.keepTalkDraft(a) // (comment mode's box: what's typed kept, see talkbox.go)
 		m.ask = nil
 		return nil
 	case "pgup", "pgdown": // inline: the transcript above scrolled, half the room
@@ -660,6 +629,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		m.ask = nil
+		m.dropTalkDraft(a)
 		if a.back {
 			m.detailFull = false
 		}
@@ -807,7 +777,6 @@ func (m *model) viewAsk(width, height int) string {
 	inner := min(width-8, 96) // (its cards' width: the input's, 4 less, see cardBox)
 	a.input.SetWidth(max(inner-4, 1))
 	a.fit()
-	reply := len(a.replies) > 0
 	found := a.mentions()
 	// No keys told (? tells them). Its input in a card, as the Agent
 	// tab's inline prompt (see promptCard); what's listed in one too:
@@ -827,11 +796,7 @@ func (m *model) viewAsk(width, height int) string {
 	}
 	// Its lists under the input, growing down, the room they take at most
 	// kept there (they come and go as it's typed in, its skills told after
-	// it opened: it stays put, centered). A reply's: what it answers over
-	// the input, as much of it as fits in what's left, the input's card
-	// right under it (as the Agent tab's transcript and its inline prompt)
-	fixed := 2 + 2 + a.input.Height() + 2 // padding, its heading's box, the input's under it (joined)
-	var above []string
+	// it opened: it stays put, centered)
 	room := 0
 	if !a.plain {
 		room = 2 + skillsShown
@@ -839,36 +804,18 @@ func (m *model) viewAsk(width, height int) string {
 	if a.people != nil {
 		room = max(room, 2+mentionsShown)
 	}
-	if reply { // (its card's borders the rules between its heading, it, the input: see below)
-		above = m.replyCard(inner, max(height-fixed-room, 1))
-		if len(above) > 0 && above[len(above)-1] == "" {
-			above = above[:len(above)-1]
-		}
-		for i, l := range above {
-			if i == 0 || i == len(above)-1 {
-				above[i] = joinedEdge(l)
-			}
-		}
-	}
 	// The cursor on the placeholder's first letter: muted as the rest of it
 	a.input.Cursor.Style = plain().Transform(markCursor)
 	if a.input.Value() == "" {
 		a.input.Cursor.Style = dim.Transform(markCursor)
 	}
 	heading := bold.Render(a.heading)
-	if n := len(a.replies); n > 1 && a.reply >= 0 {
-		heading += dim.Render(fmt.Sprintf(" · %d/%d", a.reply+1, n))
-	}
-	// One box: its heading atop, a reply's card (what it answers) under
-	// it, the input last, a rule between each (as a pane's head over its
-	// card); its lists under it
+	// One box: its heading atop, the input under it, a rule between them
+	// (as a pane's head over its card); its lists under it
 	head := cardBox([]string{cut(heading, max(inner-4, 1))}, inner)[:2]
 	rule := cardLine.Render("├" + strings.Repeat("─", max(inner-2, 1)) + "┤")
 	input := cardBox(strings.Split(a.input.View(), "\n"), inner)[1:]
-	if len(above) == 0 {
-		above = []string{rule}
-	}
-	lines := append(append(head, above...), input...)
+	lines := append(append(head, rule), input...)
 	under := len(lines)
 	lines = append(lines, listed...)
 	for len(lines) < under+room {
@@ -881,20 +828,6 @@ func (m *model) viewAsk(width, height int) string {
 	}
 	// No frame around it: the room it takes, padded
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
-}
-
-// joinedEdge: a card's top or bottom border (dashed too, see torn) as a
-// rule joining it to the cards over and under it: ├, ┤ its ends
-func joinedEdge(l string) string {
-	for _, c := range []string{"╭", "╰"} {
-		l = strings.Replace(l, c, "├", 1)
-	}
-	for _, c := range []string{"╮", "╯"} {
-		if i := strings.LastIndex(l, c); i >= 0 {
-			l = l[:i] + "┤" + l[i+len(c):]
-		}
-	}
-	return l
 }
 
 // skillLines: the skills listed (once / is typed, see shown), skillsShown

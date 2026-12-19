@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"math"
 	"strings"
 	"time"
 
@@ -31,9 +30,6 @@ type answer struct {
 	thread string
 	quote  string
 	by     string
-	// What it is, in full: a card's lines width wide (a thread's comments
-	// all, its latest last), shown above a reply's input (see openReply)
-	card func(width int, now time.Time) []string
 	// A comment of mine to edit (see editComment): its id, its text, when
 	// it was written (the prompt's heading's)
 	edit, body, when string
@@ -45,21 +41,16 @@ func (m *model) newComment(r *board.Row) tea.Cmd {
 	return m.openComment(r, talkWhat(r))
 }
 
-// openReply: the prompt for a reply on r, to the latest of answers (the
-// latest first), shown in full above its input; ctrl+n, ctrl+p: to an
-// older one, a newer one, shown instead (see askKey), the latest's newer
-// a new comment
-func (m *model) openReply(r *board.Row, what string, answers []answer) tea.Cmd {
-	cmd := m.openText(answerHeading(what, answers[0]), "a comment, in markdown", nil)
+// openReply: the reply to to (on r, what: its name), its box in comment
+// mode's tab, under the comment keyed key (see talkbox.go): in its
+// thread, else quoting it
+func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.Cmd {
+	cmd := m.openText(answerHeading(what, to), "a comment, in markdown", nil)
 	a := m.ask
-	a.replies, a.what, a.scroll = answers, what, -1
+	m.talkBoxed(a, r, key, answerLabel(to), false, "")
 	people, read := m.mentionsFor(r)
 	a.people, cmd = people, tea.Batch(cmd, read)
 	a.submit = func(text string) tea.Cmd {
-		if a.reply < 0 {
-			return m.postComment(r, what, "", text, false)
-		}
-		to := answers[a.reply]
 		if to.quote != "" {
 			text = quoted(to, text)
 		}
@@ -68,24 +59,21 @@ func (m *model) openReply(r *board.Row, what string, answers []answer) tea.Cmd {
 	return cmd
 }
 
-// answering: what the reply answers (zero: none, a new comment)
-func (a *ask) answering() answer {
-	if a.reply < 0 || a.reply >= len(a.replies) {
-		return answer{}
-	}
-	return a.replies[a.reply]
-}
-
 // answerHeading: a prompt's heading, answering a (zero: a new comment) on
 // what
 func answerHeading(what string, a answer) string {
+	return bold.Render(what) + ": " + answerLabel(a)
+}
+
+// answerLabel: what a comment answering a is (zero: a new comment)
+func answerLabel(a answer) string {
 	switch {
 	case a.thread != "":
-		return bold.Render(what) + ": a reply to " + a.who + "'s thread"
+		return "a reply to " + a.who + "'s thread"
 	case a.quote != "":
-		return bold.Render(what) + ": a comment quoting " + a.who
+		return "a comment quoting " + a.who
 	}
-	return bold.Render(what) + ": a new comment"
+	return "a new comment"
 }
 
 // ticketThreadAnswer: a reply in the thread root opens on d (its first
@@ -101,47 +89,23 @@ func ticketThreadAnswer(d *ticketDetail, root ticketComment) answer {
 		}
 	}
 	who := cmp.Or(root.Author.Name, "someone")
-	return answer{label: who + ": " + gist(root.Body), at: last, thread: root.ID, card: ticketThreadCard(thread), who: who}
+	return answer{label: who + ": " + gist(root.Body), at: last, thread: root.ID, who: who}
 }
 
-// ticketThreadCard: a ticket's thread, as a picker's card shows it: its
-// comments in full, ruled apart
-func ticketThreadCard(thread []ticketComment) func(width int, now time.Time) []string {
-	return func(width int, now time.Time) []string {
-		var lines []string
-		for i, c := range thread {
-			if i > 0 {
-				lines = append(lines, cardRule)
-			}
-			lines = append(lines, saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, width, now, math.MaxInt)...)
-		}
-		return lines
-	}
-}
-
-// threadAnswer: a reply in t (my draft replies left out of its card, its
-// latest's time)
+// threadAnswer: a reply in t, when last said in (my draft replies left
+// out)
 func threadAnswer(t thread) answer {
-	last, said := t.At, t.Comments[:0:0]
+	last := t.At
 	for _, c := range t.Comments {
-		if c.Draft {
-			continue
-		}
-		said = append(said, c)
-		if c.At.After(last) {
+		if !c.Draft && c.At.After(last) {
 			last = c.At
 		}
 	}
-	t.Replies -= len(t.Comments) - len(said) // (else told as more on GitHub)
-	t.Comments = said
 	where := t.Path
 	if t.Line > 0 {
 		where += ":" + itoa(t.Line)
 	}
-	card := func(width int, now time.Time) []string {
-		return threadLines(t, width, now, time.Time{})
-	}
-	return answer{label: where + ", " + cmp.Or(t.Author, "someone") + ": " + gist(t.Body), at: last, thread: t.ID, card: card,
+	return answer{label: where + ", " + cmp.Or(t.Author, "someone") + ": " + gist(t.Body), at: last, thread: t.ID,
 		who: cmp.Or(t.Author, "someone")}
 }
 
@@ -156,10 +120,7 @@ func toldAnswer(author, state, body string, bot bool, at time.Time) (answer, boo
 	if bot {
 		by = ""
 	}
-	card := func(width int, now time.Time) []string {
-		return saidLines(said{author, state, body, bot, at}, width, now, math.MaxInt)
-	}
-	return answer{label: cmp.Or(author, "someone") + ": " + gist(body), at: at, quote: body, by: by, card: card,
+	return answer{label: cmp.Or(author, "someone") + ": " + gist(body), at: at, quote: body, by: by,
 		who: cmp.Or(author, "someone")}, true
 }
 
@@ -277,32 +238,4 @@ func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 		}
 	}
 	return tea.Batch(m.fetchDetails(), rerun)
-}
-
-// replyCard: what the reply answers, in full, a card width wide: as much
-// of it as room holds (its lines left above and below told on its edges,
-// see torn), a blank line after. Scrolled (see askKey): as it opens, a
-// thread at its end (its latest comment), a comment at its start
-func (m *model) replyCard(width, room int) []string {
-	a := m.ask
-	to := a.answering()
-	if to.card == nil { // (a new comment's: none)
-		return nil
-	}
-	card := cardBox(to.card(max(width-4, 1), m.now), width)
-	room = max(room-1, 3)
-	if len(card) <= room {
-		a.scroll, a.room = 0, len(card)
-		return append(card, "")
-	}
-	top := a.scroll
-	if top < 0 {
-		top = 0
-		if to.thread != "" {
-			top = len(card) - room
-		}
-	}
-	top = min(top, len(card)-room)
-	a.scroll, a.room = top, room
-	return append(torn(card[top:top+room], top, len(card)-top-room, width), "")
 }

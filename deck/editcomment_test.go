@@ -32,8 +32,10 @@ func TestEditCommentTicket(t *testing.T) {
 	if m.ask == nil || m.ask.input.Value() != "Latest of mine" || m.paneStops[m.talkAt()].key != "c2" {
 		t.Fatalf("not my latest: %+v", m.ask)
 	}
-	if view := ansi.Strip(m.viewAsk(160, 40)); !strings.Contains(view, "Erin's") {
-		t.Fatalf("its thread not shown:\n%s", view)
+	// Its box in its place, its thread around it
+	view := ansi.Strip(m.View())
+	if strings.Count(view, "Latest of mine") != 1 || !strings.Contains(view, "Erin's") || !strings.Contains(view, "edited") {
+		t.Fatalf("not edited in place, in its thread:\n%s", view)
 	}
 	typed(m, " (edited)")
 	press(m, "enter")

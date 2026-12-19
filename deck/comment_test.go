@@ -25,8 +25,11 @@ func TestCommentTicket(t *testing.T) {
 	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a reply to Carol") {
 		t.Fatalf("no prompt for the reply: %+v", m.ask)
 	}
-	if view := ansi.Strip(m.viewAsk(160, 40)); !strings.Contains(view, "Two customers") {
-		t.Fatalf("what it answers not shown:\n%s", view)
+	// Its box in the tab, right under the comment it answers
+	view := ansi.Strip(m.View())
+	said, box := strings.Index(view, "Two customers"), strings.Index(view, "a reply to Carol")
+	if said < 0 || box < said || !strings.Contains(view[box:], "❯") {
+		t.Fatalf("its box not under what it answers:\n%s", view)
 	}
 	typed(m, "Fixed")
 	press(m, "enter")
@@ -69,8 +72,8 @@ func TestCommentPR(t *testing.T) {
 	m.talkTo(at)
 	m.View()
 	press(m, "c")
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.viewAsk(160, 40)), "Rounding belongs") {
-		t.Fatalf("bob's review not answered: %+v", m.ask)
+	if m.ask == nil || m.ask.talk == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a comment quoting bob") {
+		t.Fatalf("bob's review not answered")
 	}
 	typed(m, "Done")
 	press(m, "enter")
@@ -87,9 +90,8 @@ func TestCommentPR(t *testing.T) {
 	}
 }
 
-// What c answers: an open thread, when last said in, its card without my
-// draft reply (nor it counted as more on GitHub); a bot's comment quoted,
-// its author not mentioned
+// What c answers: an open thread, when last said in (my draft reply not
+// counted); a bot's comment quoted, its author not mentioned
 func TestThreadAnswer(t *testing.T) {
 	at := time.Now().Add(-time.Hour)
 	th := thread{ID: "t2", Path: "b.rb", Author: "eve", Body: "nit", At: at.Add(-time.Hour), Replies: 2,
@@ -97,9 +99,6 @@ func TestThreadAnswer(t *testing.T) {
 	got := threadAnswer(th)
 	if got.thread != "t2" || !got.at.Equal(at.Add(time.Minute)) {
 		t.Errorf("%+v", got)
-	}
-	if card := ansi.Strip(strings.Join(got.card(80, time.Now()), "\n")); strings.Contains(card, "my draft reply") || strings.Contains(card, "more on GitHub") {
-		t.Errorf("my draft reply shown, or counted as more:\n%s", card)
 	}
 	bot, ok := toldAnswer("risk-bot", "", "Risk: low", true, at)
 	if !ok || bot.label != "risk-bot: Risk: low" || bot.by != "" {
@@ -125,37 +124,12 @@ func TestPickerCuts(t *testing.T) {
 	}
 }
 
-// A reply's answer too long for the room: as much as fits, the lines left
-// told; a thread at its end, ctrl+u, ctrl+d scrolling it
-func TestReplyScrolls(t *testing.T) {
+// The dialog: the room the people to mention take kept under the input;
+// listed, there, growing down, the input where it was
+func TestAskListsUnder(t *testing.T) {
 	m, _ := demoModel(t)
-	long := strings.TrimSpace(strings.Repeat("A line of it\n\n", 40))
-	thread := answer{label: "a.rb:1, bob: long", thread: "t1", card: func(width int, now time.Time) []string {
-		return saidLines(said{Author: "bob", Body: long + "\n\nThe end", At: now}, width, now, 1000)
-	}}
-	m.ask = &ask{input: promptInput(""), plain: true, replies: []answer{thread}, scroll: -1}
-	view := ansi.Strip(m.viewAsk(120, 30))
-	if n := strings.Count(view, "\n"); n > 30 || !strings.Contains(view, "The end") || !strings.Contains(view, "├┄") || !strings.Contains(view, "↑ ") {
-		t.Fatalf("not at its end, in %d lines:\n%s", n, view)
-	}
-	press(m, "ctrl+u")
-	if view := ansi.Strip(m.viewAsk(120, 30)); strings.Contains(view, "The end") || !strings.Contains(view, "├┄") || !strings.Contains(view, "↓ ") {
-		t.Fatalf("ctrl+u, not scrolled up:\n%s", view)
-	}
-}
-
-// A reply's answer: as much of it as fits over the input, the room the
-// people to mention take kept under it; listed, there, growing down, the
-// input where it was
-func TestReplyFillsTheRoom(t *testing.T) {
-	m, _ := demoModel(t)
-	long := strings.TrimSpace(strings.Repeat("A line of it\n\n", 40))
-	answerIt := answer{label: "bob: long", card: func(width int, now time.Time) []string {
-		return saidLines(said{Author: "bob", Body: long, At: now}, width, now, 1000)
-	}}
 	people := []person{{handle: "bob", name: "Bob", insert: "@bob"}, {handle: "bea", name: "Béa", insert: "@bea"}}
-	m.ask = &ask{input: promptInput(""), plain: true, replies: []answer{answerIt}, scroll: -1,
-		people: func() []person { return people }}
+	m.ask = &ask{input: promptInput(""), plain: true, people: func() []person { return people }}
 	m.ask.input.Focus()
 	inputRow := func() (int, []string) {
 		lines := strings.Split(ansi.Strip(m.viewAsk(120, 30)), "\n")
@@ -166,10 +140,7 @@ func TestReplyFillsTheRoom(t *testing.T) {
 		}
 		return -1, lines
 	}
-	at, lines := inputRow()
-	if shown := strings.Count(strings.Join(lines, "\n"), "A line of it"); len(lines) > 30 || shown < 5 {
-		t.Fatalf("%d lines of it shown, in %d:\n%s", shown, len(lines), strings.Join(lines, "\n"))
-	}
+	at, _ := inputRow()
 	typed(m, "@b")
 	now, lines := inputRow()
 	listed := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "@bea") })
