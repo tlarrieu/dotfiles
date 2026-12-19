@@ -270,6 +270,20 @@ func free(slot, worktree, base, primary string, mine map[int]bool) {
 	}
 }
 
+// slotOf: whether dir is the worktree a slot names (an agent worktree)
+func slotOf(dir string) bool {
+	if dir == "" || dir == "-" {
+		return false
+	}
+	slots, _ := filepath.Glob(filepath.Join(slotsDir(), "*", "[0-9]*"))
+	for _, slot := range slots {
+		if wt, _ := slotLine(slot); slotName.MatchString(filepath.Base(slot)) && wt == dir {
+			return true
+		}
+	}
+	return false
+}
+
 // slotLine: a slot file's worktree and base commit (its first line)
 func slotLine(slot string) (worktree, base string) {
 	f, err := os.Open(slot)

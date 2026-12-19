@@ -112,6 +112,14 @@ func State(args []string, errs io.Writer) int {
 	}
 	if state == "end" {
 		unnotify(session)
+		// Its worktree's slot freed once it's gone (a sweep, behind, giving
+		// it time to exit), not only once its window closes: its neovim tab
+		// keeps that open, the slot taken till then (the sweep stops it)
+		if a, ok := readFile(path); ok && slotOf(a["root"]) {
+			if line := source.Command("agent-sweep", "--wait", "15"); line != nil {
+				setsid(line...)
+			}
+		}
 		_ = os.RemoveAll(path)
 		_ = os.RemoveAll(subagents)
 		refreshPanel()

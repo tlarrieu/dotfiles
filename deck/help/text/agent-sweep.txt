@@ -8,6 +8,9 @@ there before it (its worktree's, the ones it switched to: see
 agent-worktree), and the worktrees holding commits on no branch (made on
 the detached HEAD). A pull request's head ref (see agent-pr) goes with
 the last worktree on it.
+Run as an agent's session ends (agent-state end, its worktree a slot's: its
+window may stay open, its neovim tab holding it, which the sweep stops) and
+as an agent window closes (awesome).
 Usage: deck agent sweep [--wait <seconds>]
 --wait gives processes time to exit, e.g. right after closing an agent window;
 a worktree skipped as just set up (see fresh: its window closed within a

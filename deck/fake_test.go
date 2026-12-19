@@ -249,12 +249,6 @@ func TestFakeHarness(t *testing.T) {
 	script("agent-sweep")
 	_, err = os.Stat(worktree)
 	check("kept while a fake agent runs in it", err == nil)
-	say(in, "/quit")
-	in.Close()
-	_ = cmd.Wait()
-	script("agent-sweep", "--wait", "5")
-	_, err = os.Stat(worktree)
-	check("kept once it stopped (a pool slot)", err == nil)
 	slotFree := func() bool {
 		slots, _ := filepath.Glob(filepath.Join(T, "state", "agents", "slots", "*", "[0-9]*"))
 		for _, s := range slots {
@@ -264,7 +258,12 @@ func TestFakeHarness(t *testing.T) {
 		}
 		return true
 	}
-	check("its slot freed", slotFree())
+	say(in, "/quit")
+	in.Close()
+	_ = cmd.Wait()
+	check("its slot freed once its session ended (a sweep behind, no window closing)", until(slotFree))
+	_, err = os.Stat(worktree)
+	check("kept once it stopped (a pool slot)", err == nil)
 	head := exec.Command("git", "-C", worktree, "symbolic-ref", "-q", "HEAD")
 	check("on a detached HEAD", head.Run() != nil)
 	run(T, []string{"AGENT_HARNESS=fake", "AGENT_DIR=" + project}, deck, "agent", "spawn", "Do it again")
