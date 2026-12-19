@@ -41,7 +41,7 @@ func TestDescribeText(t *testing.T) {
 	}
 }
 
-// enter on my pull request's Description tab: its title and description in
+// c on my pull request's Description tab: its title and description in
 // neovim; written: both saved, shown at once; unwritten: nothing
 func TestDescribePR(t *testing.T) {
 	m, s := demoModel(t)
@@ -52,7 +52,7 @@ func TestDescribePR(t *testing.T) {
 	was := pr.Title
 	var seen string
 	neovimWrites(m, "", &seen)
-	press(m, "enter")
+	press(m, "c")
 	if !strings.HasPrefix(seen, was+"\n\n") || !strings.Contains(seen, "Round in the currency") {
 		t.Fatalf("neovim given %q", seen)
 	}
@@ -60,7 +60,7 @@ func TestDescribePR(t *testing.T) {
 		t.Fatalf("quit unwritten: %q, %q", s.last(s.called), m.note)
 	}
 	neovimWrites(m, "Round totals half to even\n\nBanks do it this way.\n", &seen)
-	press(m, "enter")
+	press(m, "c")
 	if got := s.last(s.called); got != "github_edit_pr acme/api 4127 Round totals half to even Banks do it this way." {
 		t.Fatalf("saved: %q", got)
 	}
@@ -69,7 +69,7 @@ func TestDescribePR(t *testing.T) {
 	}
 	s.replies["github_edit_pr"] = "!Resource not accessible"
 	neovimWrites(m, "Another title\n\nAnother body\n", &seen)
-	press(m, "enter")
+	press(m, "c")
 	if pr.Title != "Round totals half to even" || !m.noteFailed {
 		t.Fatalf("refused: %q, %q", pr.Title, m.note)
 	}
@@ -91,13 +91,13 @@ func TestDescribeNotMine(t *testing.T) {
 	m.View()
 	var seen string
 	neovimWrites(m, "x\n", &seen)
-	press(m, "enter")
+	press(m, "c")
 	if seen != "" || !strings.Contains(m.note, "Not mine") {
 		t.Fatalf("another's: %q, %q", seen, m.note)
 	}
 }
 
-// enter on a ticket's Ticket tab: its title, its description; only what
+// c on a ticket's Ticket tab: its title, its description; only what
 // changed saved
 func TestDescribeTicket(t *testing.T) {
 	m, s := demoModel(t)
@@ -122,7 +122,7 @@ func TestDescribeTicket(t *testing.T) {
 	title := cmpOr(d.Issue.Title, r.Ticket.Title)
 	var seen string
 	neovimWrites(m, title+"\n\nWhat it's about, written anew.\n", &seen)
-	press(m, "enter")
+	press(m, "c")
 	if !strings.HasPrefix(seen, title+"\n\n") {
 		t.Fatalf("neovim given %q (%q, tab %d)", seen, m.note, m.shownTab())
 	}

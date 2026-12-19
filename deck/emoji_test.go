@@ -35,7 +35,9 @@ func TestEmojiShown(t *testing.T) {
 func TestEmojiTyped(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
-	press(m, "c", "ctrl+p") // (a new comment)
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C") // (a new comment)
 	typed(m, "Nice :thumbs")
 	view := ansi.Strip(m.viewAsk(120, 40))
 	if !strings.Contains(view, ":thumbsup:") || !strings.Contains(view, "👍🏻") {
@@ -76,7 +78,9 @@ func TestEmojiTyped(t *testing.T) {
 func TestAskCentered(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
-	press(m, "c", "ctrl+p") // (a new comment)
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C") // (a new comment)
 	lines := strings.Split(ansi.Strip(m.viewAsk(120, 40)), "\n")
 	top, bottom := -1, -1
 	for i, l := range lines {

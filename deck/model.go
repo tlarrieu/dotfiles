@@ -192,7 +192,7 @@ type model struct {
 	drawnHunks             []int
 	drawnNoise             []fileSpan // beside the list: the noise hidden of the diff drawn (see pickFile)
 	filePick               string     // ctrl+t off a diff: the Code tab whose files to pick from once drawn (see hunkTab)
-	// Comment mode (enter, see talk.go): its cursor (nil: off); the stops
+	// Comment mode (c on the Discussion tab, see talk.go): its cursor (nil: off); the stops
 	// of the tab drawn last, the lines of it shown (from, to)
 	talk             *talkCursor
 	lines            *lineCursor       // line mode's (see lines.go)
@@ -1534,16 +1534,20 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "G":
 		m.move(len(m.visible) - 1)
-	case "c": // a reply, a new comment (see comment.go); on lines of a pull request's code, full screen (lines.go)
-		if r := m.selected(); r != nil && !m.busyOn(r) {
-			if m.shownTab() == tabDiff && m.focused() && detailKey(r) != "" && !workDiff(r) {
+	case "c": // what's written on the tab shown: comment mode (Discussion, see talk.go), lines (Code, full screen: lines.go), its description (Overview: describe.go)
+		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() {
+			switch tab := m.shownTab(); {
+			case tab == tabDiff && m.focused() && detailKey(r) != "" && !workDiff(r):
 				return m.enterLines(r)
+			case tab == tabDiscussion:
+				return m.enterTalk()
+			case tab == tabMain && (prRow(r) || r.Ticket != nil):
+				return m.editDescription(r)
 			}
-			return m.comment(r)
 		}
-	case "C": // a comment of mine edited (see editcomment.go)
-		if r := m.selected(); r != nil && !m.busyOn(r) {
-			return m.editComment(r)
+	case "C": // a new comment (Discussion, see comment.go)
+		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() && m.shownTab() == tabDiscussion {
+			return m.newComment(r)
 		}
 	case "v": // my review submitted, or discarded (see submit.go)
 		if r := m.selected(); r != nil && !m.busyOn(r) {
@@ -1600,8 +1604,6 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.filtering = true
 		m.filter.CursorEnd()
 		return m.filter.Focus()
-	case "enter": // comment mode (see talk.go)
-		return m.enterTalk()
 	case "R":
 		return m.refreshAll()
 	case "L": // Linear signed in again (see signin.go)

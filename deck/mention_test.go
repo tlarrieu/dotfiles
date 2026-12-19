@@ -22,7 +22,9 @@ func TestMentionGitHub(t *testing.T) {
 		"user\tbea\tBéatrice\t-\t-",
 		"user\tzed\tBo Zed\t-\t-",
 	}, time.Now()}, false)
-	press(m, "c", "ctrl+p") // (a new comment: newer than the latest)
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C") // (a new comment)
 	typed(m, "Thanks @b")
 	view := ansi.Strip(m.viewAsk(120, 40))
 	bob, bobby, zed := strings.Index(view, "@bob "), strings.Index(view, "@bobby"), strings.Index(view, "@zed")
@@ -71,7 +73,9 @@ func TestMentionLinear(t *testing.T) {
 		"u1\tCarol\t-\tcarol",
 		"u2\tCamille Roy\t-\tcamille",
 	}, time.Now()}, false)
-	press(m, "c", "ctrl+p") // (a new comment: newer than the latest)
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C") // (a new comment)
 	typed(m, "@c")
 	found := m.ask.mentions()
 	if len(found) != 2 || found[0].handle != "carol" || found[0].tier != 0 {
@@ -84,7 +88,9 @@ func TestMentionLinear(t *testing.T) {
 	press(m, "esc")
 	m.keepList("members", r.Ticket.Team, teamList{[]string{"u1\tCarol\t-"}, time.Now()}, false)
 	s.called = nil
-	press(m, "c", "ctrl+p") // (a new comment: newer than the latest)
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C") // (a new comment)
 	if !strings.Contains(strings.Join(s.called, "\n"), "linear_members") {
 		t.Errorf("not read again: %q", s.called)
 	}
@@ -114,7 +120,9 @@ func TestMentionKinds(t *testing.T) {
 		"user\tdeb\tDeborah\tteammate\t-",
 		"user\tdepbot\tdepbot\t-\tbot",
 	}, time.Now()}, false)
-	press(m, "c", "ctrl+p")
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C")
 	typed(m, "@de")
 	view := ansi.Strip(m.viewAsk(120, 40))
 	for _, want := range []string{gReviewTeam + " @devs", "Devs · my team", gAssignee + " @deb", gAppUser + " @depbot"} {

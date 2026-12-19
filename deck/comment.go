@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -14,15 +13,13 @@ import (
 )
 
 // Comments written here (a prompt, see openText), on a ticket (see
-// linear_comment) or a pull request (see github_comment):
-//   - c: an answer to what was said, the latest first (ctrl+n: an older
-//     one; ctrl+p from the latest: a new comment, a ticket's thread, its
-//     conversation's). A ticket's thread: a reply in it. A pull request's
-//     open thread: a reply in it; its conversation's comments, its
-//     reviews' summaries (GitHub threads neither): a comment quoting it,
-//     its author mentioned (but a bot).
-//     Nothing to answer (its discussion not fetched yet): a new comment
-// Its details fetched again once it's posted
+// linear_comment) or a pull request (see github_comment), from the
+// Discussion tab: C a new one; in comment mode (see talk.go), c an answer
+// to the comment under the cursor. A ticket's thread: a reply in it. A
+// pull request's open thread: a reply in it; its conversation's
+// comments, its reviews' summaries (GitHub threads neither): a comment
+// quoting it, its author mentioned (but a bot). Its details fetched again
+// once it's posted
 
 // answer: what a comment answers: a thread (its id: a ticket's first
 // comment's, a pull request's thread's), else a comment quoted (quote,
@@ -42,43 +39,10 @@ type answer struct {
 	edit, body, when string
 }
 
-// comment: c, a reply to what was said (its discussion fetched first), a
-// new comment a ctrl+p away; nothing to answer: a new comment
-func (m *model) comment(r *board.Row) tea.Cmd {
-	what, answers, fetched, ok := m.discussion(r, ticketAnswers, prAnswers)
-	if !ok {
-		m.say("Nothing to comment on there")
-		return nil
-	}
-	if !fetched {
-		m.say("%s: its discussion not fetched yet, a new comment", what)
-	}
-	if len(answers) == 0 {
-		return m.openComment(r, what)
-	}
-	slices.SortStableFunc(answers, func(a, b answer) int { return b.at.Compare(a.at) })
-	return m.openReply(r, what, answers)
-}
-
-// discussion: what r's discussion is (a ticket's id, a pull request's
-// label), what of it tickets or prs pick (once fetched); ok: one there
-// (a ticket, a pull request)
-func (m *model) discussion(r *board.Row, tickets func(*ticketDetail) []answer, prs func(*detail) []answer) (what string, got []answer, fetched, ok bool) {
-	switch {
-	case r.Ticket != nil:
-		d := m.tickets[r.Ticket.ID]
-		if fetched = d != nil && d.err == "" && (!d.at.IsZero() || d.static); fetched {
-			got = tickets(d)
-		}
-		return r.Ticket.ID, got, fetched, true
-	case prRow(r):
-		d := m.details[detailKey(r)]
-		if fetched = d != nil && (!d.at.IsZero() || d.static); fetched {
-			got = prs(d)
-		}
-		return detailRow(r).Label(), got, fetched, true
-	}
-	return "", nil, false, false
+// newComment: C on the Discussion tab (c there, none to put the cursor
+// on): a new comment on r
+func (m *model) newComment(r *board.Row) tea.Cmd {
+	return m.openComment(r, talkWhat(r))
 }
 
 // openReply: the prompt for a reply on r, to the latest of answers (the
@@ -124,17 +88,6 @@ func answerHeading(what string, a answer) string {
 	return bold.Render(what) + ": a new comment"
 }
 
-// ticketAnswers: a ticket's threads, to reply in, each when last said in
-func ticketAnswers(d *ticketDetail) []answer {
-	var out []answer
-	for _, c := range d.Comments {
-		if c.ParentID == "" {
-			out = append(out, ticketThreadAnswer(d, c))
-		}
-	}
-	return out
-}
-
 // ticketThreadAnswer: a reply in the thread root opens on d (its first
 // comment), when last said in
 func ticketThreadAnswer(d *ticketDetail, root ticketComment) answer {
@@ -164,32 +117,6 @@ func ticketThreadCard(thread []ticketComment) func(width int, now time.Time) []s
 		}
 		return lines
 	}
-}
-
-// prAnswers: a pull request's open threads (a reply in each), its
-// conversation's comments and its reviews' summaries (quoted; a bot's not
-// mentioned: called, it might run again). My drafts left out: the threads
-// my pending review started, my draft replies (in a thread's card, its
-// latest's time)
-func prAnswers(d *detail) []answer {
-	var out []answer
-	for _, t := range d.Threads {
-		if t.Resolved || t.ID == "" || t.Draft {
-			continue
-		}
-		out = append(out, threadAnswer(t))
-	}
-	for _, c := range d.Comments {
-		if a, ok := toldAnswer(c.Author, "", c.Body, c.Bot, c.At); ok {
-			out = append(out, a)
-		}
-	}
-	for _, r := range d.Reviews {
-		if a, ok := toldAnswer(r.Author, r.State, r.Body, r.Bot, r.At); ok {
-			out = append(out, a)
-		}
-	}
-	return out
 }
 
 // threadAnswer: a reply in t (my draft replies left out of its card, its

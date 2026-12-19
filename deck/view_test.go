@@ -292,7 +292,7 @@ func TestBarMode(t *testing.T) {
 	m.filtering = false
 	showTab(m, tabDiscussion)
 	m.View() // (its comments known, as drawn)
-	press(m, "enter")
+	talkIn(m)
 	if got := bottom(); !strings.HasPrefix(got, " "+gModeVisual+" ") || !m.talkOn() {
 		t.Errorf("comment mode: %q", got)
 	}

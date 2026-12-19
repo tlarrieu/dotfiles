@@ -8,10 +8,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// C on a ticket: my latest comment, its text in the input; ctrl+n my
-// older one (none newer than the latest: no new comment), what's typed in
-// each kept; Enter: saved by its id, the ticket fetched again; unchanged:
-// nothing done
+// cc on a ticket's Discussion tab: my latest comment selected, its text
+// in the input; Enter: saved by its id, the ticket fetched again;
+// unchanged: nothing done; none of mine: said so, the cursor kept
 func TestEditCommentTicket(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
@@ -27,26 +26,16 @@ func TestEditCommentTicket(t *testing.T) {
 	}
 	d.Comments = []ticketComment{mk("c0", "", "Old one of mine", 3*time.Hour, true), mk("c1", "", "Erin's", 2*time.Hour, false),
 		mk("c2", "c1", "Latest of mine", time.Hour, true)}
-	press(m, "tab", "C")
-	if m.ask == nil || len(m.ask.replies) != 2 || m.ask.input.Value() != "Latest of mine" {
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "c", "c")
+	if m.ask == nil || m.ask.input.Value() != "Latest of mine" || m.paneStops[m.talkAt()].key != "c2" {
 		t.Fatalf("not my latest: %+v", m.ask)
 	}
-	if view := ansi.Strip(m.viewAsk(160, 40)); !strings.Contains(view, "Erin's") || !strings.Contains(view, "1/2") {
+	if view := ansi.Strip(m.viewAsk(160, 40)); !strings.Contains(view, "Erin's") {
 		t.Fatalf("its thread not shown:\n%s", view)
 	}
-	press(m, "ctrl+p") // (none newer)
-	if m.ask.reply != 0 {
-		t.Fatalf("ctrl+p past the latest: %d", m.ask.reply)
-	}
 	typed(m, " (edited)")
-	press(m, "ctrl+n")
-	if m.ask.input.Value() != "Old one of mine" {
-		t.Fatalf("ctrl+n: %q", m.ask.input.Value())
-	}
-	press(m, "ctrl+p")
-	if m.ask.input.Value() != "Latest of mine (edited)" {
-		t.Fatalf("what's typed not kept: %q", m.ask.input.Value())
-	}
 	press(m, "enter")
 	if !strings.Contains(strings.Join(s.called, "\n"), "linear_edit_comment c2 Latest of mine (edited)") {
 		t.Errorf("called: %q", s.called)
@@ -57,41 +46,42 @@ func TestEditCommentTicket(t *testing.T) {
 	m.tickets["INV-31"] = d // (as fetched again)
 	d.at, d.err = m.now, ""
 	s.called = nil
-	press(m, "C", "enter")
+	m.talk = nil
+	m.View()
+	press(m, "c", "c", "enter")
 	if strings.Contains(strings.Join(s.called, "\n"), "linear_edit_comment") || !strings.Contains(m.note, "unchanged") {
 		t.Errorf("unchanged, called: %q, note %q", s.called, m.note)
 	}
 	d.Comments = d.Comments[1:2]
-	press(m, "C")
-	if m.ask != nil || !strings.Contains(m.note, "no comment of mine") {
+	m.talk = nil
+	m.View()
+	press(m, "c", "c")
+	if m.ask != nil || !strings.Contains(m.note, "No comment of mine") || !m.talkOn() {
 		t.Errorf("none of mine: %+v, %q", m.ask, m.note)
 	}
 }
 
-// C on a pull request: mine in its threads, on its conversation, my
-// reviews' summaries, my drafts too, the latest first, saved by id
+// On a pull request: cc my latest (a draft of mine too); c on one of mine
+// in comment mode: it edited, saved by its id
 func TestEditCommentPR(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
 	d := m.details["pr:acme/api#4127"]
 	d.Threads[0].Comments[0].ID = "PRRC_1"
-	d.Threads = append(d.Threads, thread{Path: "a.rb", Body: "My draft", Mine: true, Draft: true, Comment: "PRRC_2", At: m.now})
+	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Body: "My draft", Mine: true, Draft: true, Comment: "PRRC_2", At: m.now})
 	d.Comments = append(d.Comments, comment{ID: "IC_1", Author: "alice", Body: "Rates refreshed", At: m.now.Add(-time.Minute), Mine: true})
-	d.Reviews = append(d.Reviews, review{ID: "PRR_1", Author: "alice", State: "COMMENTED", Body: "Looks fine", At: m.now.Add(-time.Hour), Mine: true})
-	press(m, "tab", "C")
-	if m.ask == nil {
-		t.Fatal("no prompt")
+	m.gen++
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "c", "c")
+	if m.ask == nil || m.ask.input.Value() != "My draft" {
+		t.Fatalf("cc, not my latest: %+v", m.ask)
 	}
-	var ids []string
-	for _, a := range m.ask.replies {
-		ids = append(ids, a.edit)
-	}
-	if strings.Join(ids, " ") != "PRRC_2 IC_1 PRR_1 PRRC_1" {
-		t.Fatalf("mine, the latest first: %q", ids)
-	}
-	press(m, "ctrl+n", "ctrl+n", "ctrl+n")
-	if m.ask.input.Value() != "Fair: moving it in the next commit." {
-		t.Fatalf("the thread's: %q", m.ask.input.Value())
+	press(m, "esc")
+	talkOnKey(t, m, "PRRC_1")
+	press(m, "c")
+	if m.ask == nil || m.ask.input.Value() != "Fair: moving it in the next commit." {
+		t.Fatalf("c on mine: %+v", m.ask)
 	}
 	typed(m, " Done.")
 	press(m, "enter")

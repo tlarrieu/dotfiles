@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -12,33 +11,14 @@ import (
 	"deck/board"
 )
 
-// C: a comment of mine edited, on a ticket (see linear_edit_comment) or a
+// A comment of mine edited (c on it in comment mode, cc: my latest, see
+// talk.go), on a ticket (see linear_edit_comment) or a
 // pull request (see github_edit_comment: its conversation's, a review
 // thread's, a review's summary, my pending review's drafts too): the
 // latest first, its text in the input; ctrl+n,
 // ctrl+p an older one, a newer one (what's typed in each kept, see
 // askKey). Enter: saved (unchanged, empty: nothing done), its details
 // fetched again
-
-// editComment: C, the prompt editing my latest comment on r (its
-// discussion fetched first)
-func (m *model) editComment(r *board.Row) tea.Cmd {
-	what, mine, fetched, ok := m.discussion(r, ticketMine, prMine)
-	if !ok {
-		m.say("Nothing to edit there")
-		return nil
-	}
-	switch {
-	case !fetched:
-		m.say("%s: its discussion not fetched yet", what)
-		return nil
-	case len(mine) == 0:
-		m.say("%s: no comment of mine to edit", what)
-		return nil
-	}
-	slices.SortStableFunc(mine, func(a, b answer) int { return b.at.Compare(a.at) })
-	return m.openEdit(r, what, mine)
-}
 
 // openEdit: the prompt editing the first of mine (my comments on r, what:
 // its name), its text in the input; ctrl+n, ctrl+p the others
@@ -83,48 +63,6 @@ func mineToEdit(id, body string, at time.Time, thread bool, card func(width int,
 		a.thread = id // (its card shown at its end, see replyCard)
 	}
 	return a
-}
-
-// ticketMine: my comments on a ticket
-func ticketMine(d *ticketDetail) []answer {
-	byThread := map[string][]ticketComment{}
-	for _, c := range d.Comments {
-		root := cmp.Or(c.ParentID, c.ID)
-		byThread[root] = append(byThread[root], c)
-	}
-	var out []answer
-	for _, c := range d.Comments {
-		if !c.Mine || c.ID == "" {
-			continue
-		}
-		thread := byThread[cmp.Or(c.ParentID, c.ID)]
-		out = append(out, mineToEdit(c.ID, c.Body, c.CreatedAt, len(thread) > 1, ticketThreadCard(thread)))
-	}
-	return out
-}
-
-// prMine: my comments on a pull request: in its review threads, on its
-// conversation, my reviews' summaries (my pending review's drafts too)
-func prMine(d *detail) []answer {
-	var out []answer
-	for _, t := range d.Threads {
-		for i := range len(t.Comments) + 1 {
-			if a, ok := threadMine(t, i); ok {
-				out = append(out, a)
-			}
-		}
-	}
-	for _, c := range d.Comments {
-		if a, ok := saidMine(c.ID, c.Author, "", c.Body, c.Mine, c.At); ok {
-			out = append(out, a)
-		}
-	}
-	for _, r := range d.Reviews {
-		if a, ok := saidMine(r.ID, r.Author, r.State, r.Body, r.Mine, r.At); ok {
-			out = append(out, a)
-		}
-	}
-	return out
 }
 
 // threadMine: t's comment i (0: its first, then its replies), to edit: ok

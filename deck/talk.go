@@ -13,13 +13,15 @@ import (
 	"deck/board"
 )
 
-// Comment mode: enter on the Discussion tab or the Code tab puts a cursor
-// on its comments (esc: off; another row, another tab: off too). j, k the
-// next comment, the previous one; J, K the next thread, the previous one
-// (a review's summary, a comment on its own: a thread of its own); gg, G
-// the first, the last. The tab scrolled to keep it in sight, and only
-// then. On it: c a reply (in its thread, else quoting it), C edited (mine),
-// x its review thread resolved (unresolved), else it hidden on GitHub, its
+// Comment mode: c on the Discussion tab puts a cursor on its comments,
+// the first in sight (none: a new comment written instead; esc: off;
+// another row, another tab: off too); c again at once (cc, within
+// ccWithin), on my latest, edited. j, k the next comment, the previous
+// one; J, K the next thread, the previous one (a review's summary, a
+// comment on its own: a thread of its own); gg, G the first, the last.
+// The tab scrolled to keep it in sight, and only then. On it: c a reply
+// (in its thread, else quoting it), mine edited instead; C a new comment
+// (as off the mode, see newComment); x its review thread resolved (unresolved), else it hidden on GitHub, its
 // reason picked (shown again), y its link copied, o opened. A resolved
 // thread, a hidden comment: folded, but under the cursor. + a reaction
 // (see reactions.go). The selected comment framed: its borders
@@ -178,8 +180,13 @@ type talkCursor struct {
 	key    string
 	at     int
 	follow bool
-	open   string // the fold of the stop it's on (see stop.fold)
+	open   string    // the fold of the stop it's on (see stop.fold)
+	since  time.Time // when c put it on (see ccWithin)
 }
+
+// ccWithin: c twice within it, cc: my latest comment edited, not the
+// first in sight answered
+const ccWithin = 300 * time.Millisecond
 
 // talkOpen: what comment mode's cursor unfolds ("": nothing, the mode off)
 func (m *model) talkOpen() string {
@@ -241,24 +248,18 @@ func (m *model) talkTo(i int) {
 	m.talk.at, m.talk.key, m.talk.follow, m.talk.open = i, m.paneStops[i].key, true, m.paneStops[i].fold
 }
 
-// enterTalk: enter, comment mode on, on the first comment in sight
+// enterTalk: c on the Discussion tab, comment mode on, on the first
+// comment in sight; none: a new comment
 func (m *model) enterTalk() tea.Cmd {
 	r := m.selected()
 	tab := m.shownTab()
-	if r == nil || !m.detailShown() {
-		return nil
-	}
-	if tab == tabMain && (prRow(r) || r.Ticket != nil) { // (its title, its description: see describe.go)
-		return m.editDescription(r)
-	}
-	if tab != tabDiscussion && tab != tabDiff {
+	if r == nil || !m.detailShown() || tab != tabDiscussion {
 		return nil
 	}
 	if len(m.paneStops) == 0 {
-		m.say("No comment to put the cursor on")
-		return nil
+		return m.newComment(r)
 	}
-	m.talk = &talkCursor{row: r.Key, tab: tab}
+	m.talk = &talkCursor{row: r.Key, tab: tab, since: time.Now()}
 	first := 0
 	for i, s := range m.paneStops {
 		if s.to > m.paneFrom && s.from < m.paneTo {
@@ -286,8 +287,6 @@ func (m *model) talkKey(k string) (tea.Cmd, bool) {
 	switch k {
 	case "esc":
 		m.talk = nil
-	case "enter":
-		m.talk.follow = true
 	case "j", "down":
 		m.talkTo(min(at+1, len(stops)-1))
 	case "k", "up":
@@ -314,13 +313,15 @@ func (m *model) talkKey(k string) (tea.Cmd, bool) {
 	case "G":
 		m.talkTo(len(stops) - 1)
 	case "c":
+		if time.Since(m.talk.since) < ccWithin { // (cc: see ccWithin)
+			return m.editLatest(r), true
+		}
+		if s.edit != nil {
+			return m.openEdit(r, talkWhat(r), []answer{*s.edit}), true
+		}
 		return m.talkReply(r, s), true
 	case "C":
-		if s.edit == nil {
-			m.say("Not mine to edit")
-			return nil, true
-		}
-		return m.openEdit(r, talkWhat(r), []answer{*s.edit}), true
+		return m.newComment(r), true
 	case "y":
 		if s.url == "" {
 			m.say("No link to copy there")
@@ -504,6 +505,24 @@ func (m *model) talkReply(r *board.Row, s stop) tea.Cmd {
 		return nil
 	}
 	return m.openReply(r, talkWhat(r), []answer{s.reply})
+}
+
+// editLatest: cc, the cursor on my latest comment, it edited; none: said
+// so, the cursor where it is
+func (m *model) editLatest(r *board.Row) tea.Cmd {
+	m.talk.since = time.Time{} // (a third c: on what it's on)
+	latest := -1
+	for i, s := range m.paneStops {
+		if s.edit != nil && (latest < 0 || !s.edit.at.Before(m.paneStops[latest].edit.at)) {
+			latest = i
+		}
+	}
+	if latest < 0 {
+		m.say("No comment of mine here")
+		return nil
+	}
+	m.talkTo(latest)
+	return m.openEdit(r, talkWhat(r), []answer{*m.paneStops[latest].edit})
 }
 
 // talkWhat: what r's discussion is, as a prompt names it (see discussion)

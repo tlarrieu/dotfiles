@@ -12,7 +12,7 @@ import (
 	"deck/board"
 )
 
-// enter on a pull request's Overview tab (mine: GitHub lets its
+// c on a pull request's Overview tab (mine: GitHub lets its
 // author), on a ticket's Ticket tab (anyone's): its title and description
 // in neovim, on a file of their own: the title its first line, a blank
 // line, the description. Written and quit (:wq): what changed saved
@@ -39,7 +39,7 @@ func describedText(text string) (title, body string) {
 	return strings.TrimSpace(title), strings.TrimSpace(body)
 }
 
-// editDescription: enter on a pull request's Overview tab, the Ticket tab
+// editDescription: c on a pull request's Overview tab, the Ticket tab
 func (m *model) editDescription(r *board.Row) tea.Cmd {
 	switch {
 	case r.Ticket != nil:

@@ -10,33 +10,24 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// c on a ticket: its threads to reply in, the latest first (Enter: it),
-// written, posted in it (its first comment's id), the ticket fetched
-// again; c, ctrl+p: a new comment, no thread
+// c on a ticket's Discussion tab: comment mode; c on a comment: a reply
+// in its thread (its first comment's id), the ticket fetched again; C: a
+// new comment, no thread
 func TestCommentTicket(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
 	d := m.tickets["INV-31"]
 	d.static, d.at = false, m.now
-	older := ticketComment{ID: "c0", Body: "First things first", CreatedAt: m.now.Add(-2 * time.Hour)}
-	older.Author.Name = "Erin"
-	d.Comments = append([]ticketComment{older}, d.Comments...)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
-	press(m, "tab", "c")
-	if m.picker != nil || m.ask == nil || len(m.ask.replies) != 2 || !strings.Contains(ansi.Strip(m.ask.heading), "a reply to Carol") {
-		t.Fatalf("no prompt for the reply to the latest: %+v", m.ask)
+	showTab(m, tabDiscussion)
+	talkOnKey(t, m, "c1")
+	press(m, "c")
+	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a reply to Carol") {
+		t.Fatalf("no prompt for the reply: %+v", m.ask)
 	}
-	// The latest in full above the input, its thread's replies too;
-	// ctrl+n: the older one instead, ctrl+p: back
-	view := ansi.Strip(m.viewAsk(160, 40))
-	if !strings.Contains(view, "Two customers") || !strings.Contains(view, "1/2") || strings.Contains(view, "First things first") {
-		t.Fatalf("the latest not shown:\n%s", view)
+	if view := ansi.Strip(m.viewAsk(160, 40)); !strings.Contains(view, "Two customers") {
+		t.Fatalf("what it answers not shown:\n%s", view)
 	}
-	press(m, "ctrl+n")
-	if view := ansi.Strip(m.viewAsk(160, 40)); !strings.Contains(view, "First things first") || !strings.Contains(view, "a reply to Erin") {
-		t.Fatalf("ctrl+n, the older not shown:\n%s", view)
-	}
-	press(m, "ctrl+n", "ctrl+p") // (none older: as it was)
 	typed(m, "Fixed")
 	press(m, "enter")
 	if !strings.Contains(strings.Join(s.called, "\n"), "linear_comment INV-31 Fixed c1") {
@@ -45,41 +36,41 @@ func TestCommentTicket(t *testing.T) {
 	if s.last(s.called) != "linear_issue INV-31" || !strings.Contains(m.note, "INV-31: replied") {
 		t.Errorf("not fetched again (%q), note %q", s.called, m.note)
 	}
-	press(m, "c", "ctrl+p") // (a new comment: newer than the latest)
-	if m.picker != nil || m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") {
-		t.Fatalf("c, ctrl+p: picker %v, ask %+v", m.picker != nil, m.ask)
+	press(m, "C")
+	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") {
+		t.Fatalf("C: %+v", m.ask)
 	}
 	typed(m, "Shipped")
 	press(m, "enter")
 	if !strings.Contains(strings.Join(s.called, "\n"), "linear_comment INV-31 Shipped ") {
-		t.Errorf("c, ctrl+p, called: %q", s.called)
+		t.Errorf("C, called: %q", s.called)
 	}
 }
 
-// c on a pull request: its open threads (a reply in each), its
-// conversation's comments and reviews' summaries (quoted, their author
-// mentioned), the latest first; nothing to answer: a new comment
+// c on a pull request's review summary in comment mode: a comment quoting
+// it, its author mentioned; nothing to put the cursor on: c a new comment
 func TestCommentPR(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
 	d := m.details["pr:acme/api#4127"]
-	d.Threads[0].ID = "t1"
-	press(m, "tab", "c")
-	if m.ask == nil {
-		t.Fatal("no prompt")
+	showTab(m, tabDiscussion)
+	m.View()
+	talkIn(m)
+	m.View()
+	at := -1
+	for i, st := range m.paneStops {
+		if strings.HasPrefix(st.reply.quote, "Rounding belongs") {
+			at = i
+		}
 	}
-	var labels []string
-	for _, a := range m.ask.replies {
-		labels = append(labels, a.label)
+	if at < 0 {
+		t.Fatal("bob's review: nothing to answer")
 	}
-	if len(labels) != 3 || !strings.HasPrefix(labels[0], "dave: Deploying") ||
-		!strings.HasPrefix(labels[1], "app/models/money.rb:31, bob: Shouldn't this live in the currency, not Money?") ||
-		!strings.HasPrefix(labels[2], "bob: Rounding belongs") {
-		t.Fatalf("answers, the latest first: %q", labels)
-	}
-	press(m, "ctrl+n", "ctrl+n") // bob's review, quoted
-	if view := ansi.Strip(m.viewAsk(160, 40)); !strings.Contains(view, "Rounding belongs") || !strings.Contains(view, "3/3") {
-		t.Fatalf("bob's review not shown:\n%s", view)
+	m.talkTo(at)
+	m.View()
+	press(m, "c")
+	if m.ask == nil || !strings.Contains(ansi.Strip(m.viewAsk(160, 40)), "Rounding belongs") {
+		t.Fatalf("bob's review not answered: %+v", m.ask)
 	}
 	typed(m, "Done")
 	press(m, "enter")
@@ -87,38 +78,38 @@ func TestCommentPR(t *testing.T) {
 		t.Errorf("called: %q", s.called)
 	}
 	d.Threads, d.Comments, d.Reviews = nil, nil, nil
+	m.talk = nil
+	m.gen++
+	m.View()
 	press(m, "c")
-	if m.picker != nil || m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") {
-		t.Errorf("nothing to answer: picker %v, ask %+v", m.picker != nil, m.ask)
+	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") || m.talk != nil {
+		t.Errorf("nothing to answer: ask %+v", m.ask)
 	}
 }
 
-// A pull request's answers: its open threads with an id (when last said
-// in), the comments (a bot's: its author not to mention); my drafts not
-// (a thread my pending review started, a draft reply in another's)
-func TestPRAnswers(t *testing.T) {
+// What c answers: an open thread, when last said in, its card without my
+// draft reply (nor it counted as more on GitHub); a bot's comment quoted,
+// its author not mentioned
+func TestThreadAnswer(t *testing.T) {
 	at := time.Now().Add(-time.Hour)
-	d := &detail{
-		Threads: []thread{
-			{ID: "t1", Path: "a.rb", Line: 3, Author: "bob", Body: "why?", At: at},
-			{ID: "t2", Path: "b.rb", Author: "eve", Body: "nit", At: at.Add(-time.Hour), Replies: 2,
-				Comments: []comment{{At: at.Add(time.Minute)}, {Author: "me", Body: "my draft reply", At: at.Add(time.Hour), Draft: true}}},
-			{ID: "t3", Path: "c.rb", Body: "done", At: at, Resolved: true},
-			{Path: "d.rb", Body: "no id", At: at},
-			{ID: "t4", Path: "e.rb", Author: "me", Body: "my draft", At: at, Draft: true},
-		},
-		Comments: []comment{{Author: "risk-bot", Bot: true, Body: "Risk: low", At: at}, {Author: "dave", Body: "ok?", At: at}},
-	}
-	got := prAnswers(d)
-	if len(got) != 4 || got[0].label != "a.rb:3, bob: why?" || got[1].thread != "t2" || !got[1].at.Equal(at.Add(time.Minute)) ||
-		got[2].label != "risk-bot: Risk: low" || got[2].by != "" || got[3].quote != "ok?" || got[3].by != "dave" {
+	th := thread{ID: "t2", Path: "b.rb", Author: "eve", Body: "nit", At: at.Add(-time.Hour), Replies: 2,
+		Comments: []comment{{At: at.Add(time.Minute)}, {Author: "me", Body: "my draft reply", At: at.Add(time.Hour), Draft: true}}}
+	got := threadAnswer(th)
+	if got.thread != "t2" || !got.at.Equal(at.Add(time.Minute)) {
 		t.Errorf("%+v", got)
 	}
-	if card := ansi.Strip(strings.Join(got[1].card(80, time.Now()), "\n")); strings.Contains(card, "my draft reply") || strings.Contains(card, "more on GitHub") {
+	if card := ansi.Strip(strings.Join(got.card(80, time.Now()), "\n")); strings.Contains(card, "my draft reply") || strings.Contains(card, "more on GitHub") {
 		t.Errorf("my draft reply shown, or counted as more:\n%s", card)
 	}
-	if q := quoted(got[2], "Thanks"); q != "> Risk: low\n\nThanks" {
+	bot, ok := toldAnswer("risk-bot", "", "Risk: low", true, at)
+	if !ok || bot.label != "risk-bot: Risk: low" || bot.by != "" {
+		t.Errorf("a bot's: %+v", bot)
+	}
+	if q := quoted(bot, "Thanks"); q != "> Risk: low\n\nThanks" {
 		t.Errorf("a bot quoted: %q", q)
+	}
+	if dave, _ := toldAnswer("dave", "", "ok?", false, at); dave.quote != "ok?" || dave.by != "dave" {
+		t.Errorf("a person's: %+v", dave)
 	}
 }
 
@@ -187,13 +178,15 @@ func TestReplyFillsTheRoom(t *testing.T) {
 	}
 }
 
-// c, the discussion not fetched yet: a new comment at once, so told
+// C, the discussion not fetched yet: a new comment all the same
 func TestCommentNotFetched(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
 	delete(m.tickets, "INV-31")
-	press(m, "c")
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") || !strings.Contains(m.note, "not fetched yet") {
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C")
+	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") {
 		t.Fatalf("not a new comment: %+v %q", m.ask, m.note)
 	}
 }
@@ -205,7 +198,9 @@ func TestCommentReruns(t *testing.T) {
 	pickKey(t, m, "linear:INV-31")
 	d := m.tickets["INV-31"]
 	d.static, d.at = false, m.now
-	press(m, "tab", "c")
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C")
 	typed(m, "On it")
 	press(m, "enter")
 	if !slices.Contains(s.reran, "linear-projects --ticket INV-31 linear-issues") || len(m.syncing) != 0 {
@@ -213,7 +208,9 @@ func TestCommentReruns(t *testing.T) {
 	}
 	pickKey(t, m, "pr:acme/api#4127")
 	s.reran = nil
-	press(m, "c", "ctrl+p")
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C")
 	typed(m, "Done")
 	press(m, "enter")
 	if !slices.Contains(s.reran, "merge-queue") {

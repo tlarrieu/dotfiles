@@ -259,7 +259,7 @@ func TestFocusSwitch(t *testing.T) {
 	}
 }
 
-// Comment mode, full screen: the comments of the file shown alone
+// Full screen, the stops of the file shown alone; no comment mode there
 func TestFocusComments(t *testing.T) {
 	diff := "diff --git a/lib/a.rb b/lib/a.rb\n--- a/lib/a.rb\n+++ b/lib/a.rb\n@@ -1,1 +1,1 @@\n+a\n" +
 		"diff --git a/app/models/money.rb b/app/models/money.rb\n--- a/app/models/money.rb\n+++ b/app/models/money.rb\n@@ -28,5 +28,5 @@\n"
@@ -281,8 +281,8 @@ func TestFocusComments(t *testing.T) {
 		}
 	}
 	press(m, "enter")
-	if !m.talkOn() {
-		t.Error("comment mode not on")
+	if m.talkOn() {
+		t.Error("comment mode on the Code tab (line mode's there, see lines.go)")
 	}
 }
 

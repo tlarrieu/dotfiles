@@ -170,7 +170,7 @@ func TestTalkMode(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "enter")
+	talkIn(m)
 	if !m.talkOn() || m.talkAt() != 0 {
 		t.Fatalf("enter: on %v, at %d", m.talkOn(), m.talkAt())
 	}
@@ -206,7 +206,7 @@ func TestTalkMode(t *testing.T) {
 	if m.talk != nil {
 		t.Fatal("esc: still on")
 	}
-	press(m, "enter")
+	talkIn(m)
 	m.View()
 	press(m, "ctrl+tab")
 	m.View()
@@ -222,7 +222,8 @@ func TestTalkKeepsRow(t *testing.T) {
 	showTab(m, tabDiscussion)
 	m.View()
 	row := m.cursor
-	press(m, "enter", "j", "j", "k")
+	talkIn(m)
+	press(m, "j", "j", "k")
 	m.View()
 	if m.cursor != row || !m.talkOn() || m.talkAt() != 1 {
 		t.Fatalf("row %d (was %d), on %v, at %d", m.cursor, row, m.talkOn(), m.talkAt())
@@ -236,7 +237,8 @@ func TestTalkFollows(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "enter", "G")
+	talkIn(m)
+	press(m, "G")
 	m.View()
 	s := m.paneStops[m.talkAt()]
 	if s.from < m.paneFrom || s.to > m.paneTo {
@@ -250,7 +252,7 @@ func TestTalkFollows(t *testing.T) {
 }
 
 // c on a thread's comment: a reply in that thread; on a comment: quoting
-// it. C on another's: not mine. y: its own link. x: nothing stopped
+// it. C: a new comment. y: its own link. x: nothing stopped
 func TestTalkActions(t *testing.T) {
 	m, s := demoModel(t)
 	var copied string
@@ -258,7 +260,7 @@ func TestTalkActions(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "enter")
+	talkIn(m)
 	m.View()
 	var thread, said int = -1, -1
 	for i, st := range m.paneStops {
@@ -286,12 +288,11 @@ func TestTalkActions(t *testing.T) {
 		t.Fatalf("c on a comment: %v", m.ask)
 	}
 	m.ask = nil
-	if m.paneStops[said].edit == nil {
-		press(m, "C")
-		if m.ask != nil || m.note != "Not mine to edit" {
-			t.Errorf("C on another's: %q", m.note)
-		}
+	press(m, "C") // (on a comment: a new one all the same)
+	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") || !m.talkOn() {
+		t.Fatalf("C in the mode: %v", m.ask)
 	}
+	m.ask = nil
 	press(m, "y")
 	drain(m, nil)
 	if url := m.paneStops[said].url; url != "" {
@@ -308,15 +309,22 @@ func TestTalkActions(t *testing.T) {
 	}
 }
 
-// Off the mode, enter elsewhere (the Checks tab): nothing
+// Comment mode on the Discussion tab alone: c on the Code tab (beside
+// the list, not line mode) nothing, enter anywhere nothing
 func TestTalkOnlyOnComments(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabMain)
+	showTab(m, tabDiff)
+	m.View()
+	press(m, "c", "C")
+	if m.talk != nil || m.ask != nil || m.lines != nil {
+		t.Fatalf("c, C on the Code tab: comment mode %v, a prompt %v", m.talk != nil, m.ask != nil)
+	}
+	showTab(m, tabDiscussion)
 	m.View()
 	press(m, "enter")
-	if m.talk != nil {
-		t.Fatal("enter on the Checks tab: comment mode")
+	if m.talk != nil || m.ask != nil {
+		t.Fatal("enter on the Discussion tab: comment mode, or a prompt")
 	}
 }
 
@@ -367,12 +375,21 @@ func TestTalkCentered(t *testing.T) {
 	}
 }
 
+// talkIn: c, comment mode on (c pressed again later: not cc, see
+// ccWithin)
+func talkIn(m *model) {
+	press(m, "c")
+	if m.talk != nil {
+		m.talk.since = time.Time{}
+	}
+}
+
 // talkOnKey: comment mode on r's tab, its cursor on the stop keyed key
 func talkOnKey(t *testing.T, m *model, key string) {
 	t.Helper()
 	if !m.talkOn() {
 		m.View()
-		press(m, "enter")
+		talkIn(m)
 	}
 	m.View()
 	for i, s := range m.paneStops {
@@ -494,7 +511,7 @@ func TestTalkXTicket(t *testing.T) {
 	}
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "enter")
+	talkIn(m)
 	m.View()
 	called := len(s.called)
 	press(m, "x")
@@ -567,7 +584,7 @@ func TestTalkHelpersNative(t *testing.T) {
 	}
 }
 
-// C on a draft of mine (my pending review's thread, a draft reply): it
+// c on a draft of mine (my pending review's thread, a draft reply): it
 // edited, as any comment of mine
 func TestTalkEditDraft(t *testing.T) {
 	m, s := demoModel(t)
@@ -578,7 +595,7 @@ func TestTalkEditDraft(t *testing.T) {
 	m.gen++
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "enter")
+	talkIn(m)
 	m.View()
 	at := -1
 	for i, st := range m.paneStops {
@@ -591,9 +608,9 @@ func TestTalkEditDraft(t *testing.T) {
 	}
 	m.talkTo(at)
 	m.View()
-	press(m, "C")
+	press(m, "c")
 	if m.ask == nil || m.ask.input.Value() != "My draft" {
-		t.Fatalf("C on my draft: %v, %q", m.ask, m.note)
+		t.Fatalf("c on my draft: %v, %q", m.ask, m.note)
 	}
 	typed(m, ", edited")
 	press(m, "enter")
@@ -613,7 +630,7 @@ func TestTalkDropDraft(t *testing.T) {
 	m.gen++
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "enter")
+	talkIn(m)
 	m.View()
 	on := func() {
 		for i, st := range m.paneStops {
