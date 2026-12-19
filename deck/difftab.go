@@ -686,13 +686,28 @@ func threadWhere(t thread) string {
 	return t.Path
 }
 
+// allDimmed: lines, each faint throughout (what's sending, see sending)
+func allDimmed(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = dimmed(l)
+	}
+	return out
+}
+
+// sending: whether t is my draft written here, not yet taken by GitHub
+// (shown at once, see draftLines: no id of its own yet), or edited here
+// (see saveEdit)
+func sending(t thread) bool { return t.Draft && t.Mine && t.Comment == "" && t.ID == "" || t.Sending }
+
 // threadInlineStops: t, in its file's card under its lines, told apart from the
 // code it's on: a bar along it in its color (see threadBar; a terminal
 // draws ▎ unbroken, line to line), beside it a card (dim edges, as a file's): the thread's state and author atop,
 // ruled off, its comments (see threadTalk), each reply's author ruled off
 // as well, those left on GitHub told last; a resolved one's, its head alone,
 // dimmed. A stop on each of its comments (its head, its lines; a resolved
-// one's: its line), their frame inside its card (see stop)
+// one's: its line), their frame inside its card (see stop). Mine not yet
+// taken by GitHub (see sending): its card dashed
 func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	bar, state := threadBar(t), threadBar(t).Render(gThread+" open")
 	switch {
@@ -706,10 +721,14 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 	card := max(width-2, 6)
 	inner := card - 4
 	lead := bar.Render("▎") + " "
-	row := func(l string) string {
-		return lead + dim.Render("│") + " " + pad(cut(l, inner), inner) + " " + dim.Render("│")
+	across, side := "─", "│"
+	if sending(t) { // (dashed, as its box was: see dashedCard)
+		across, side = "┄", "┆"
 	}
-	top, bottom := lead+dim.Render("╭"+strings.Repeat("─", card-2)+"╮"), lead+dim.Render("╰"+strings.Repeat("─", card-2)+"╯")
+	row := func(l string) string {
+		return lead + dim.Render(side) + " " + pad(cut(l, inner), inner) + " " + dim.Render(side)
+	}
+	top, bottom := lead+dim.Render("╭"+strings.Repeat(across, card-2)+"╮"), lead+dim.Render("╰"+strings.Repeat(across, card-2)+"╯")
 	if t.Resolved && !t.Unfolded { // (its head alone, dimmed)
 		said := ""
 		if n := t.Replies + 1; n > 1 {
@@ -717,19 +736,23 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 		}
 		return []string{top, row(dim.Render(gThread + " resolved · " + t.Author + said)), bottom}, []stop{threadStop(t, 0, 1, 2, 3, 1)}
 	}
-	rule := lead + dim.Render("├"+strings.Repeat("─", card-2)+"┤")
+	rule := lead + dim.Render("├"+strings.Repeat(across, card-2)+"┤")
 	out := []string{top}
 	talk, more := threadTalk(t, hunkLines(t), inner, now, seen) // (its code: its suggestions', see markdownIn)
 	var stops []stop
 	for i, s := range talk {
 		from := len(out)
-		if i == 0 {
+		lines := s.lines
+		if i == 0 && sending(t) { // (its state alone: mine, just now, see dashedCard; all of it dimmed, GitHub's answer awaited)
+			out = append(out, row(dim.Render(gSending+" sending…")), rule)
+			lines = allDimmed(lines)
+		} else if i == 0 {
 			out = append(out, row(ackedHead(headReactions(state+dim.Render(" · ")+authorName(t.Author, false)+dim.Render(since(t.At, now)), t.Reactions)+newSince(t.At, seen, t.Mine), t.Acked && !t.Draft, inner)), rule)
 		} else {
 			out = append(out, rule, row(s.head), rule)
 			from++
 		}
-		for _, l := range s.lines {
+		for _, l := range lines {
 			out = append(out, row(l))
 		}
 		stops = append(stops, threadStop(t, i, from, len(out), 3, 1))

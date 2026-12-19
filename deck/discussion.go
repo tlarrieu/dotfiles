@@ -26,8 +26,9 @@ import (
 type card struct {
 	at    time.Time
 	lines []string
-	mine  bool   // my pending review's: first
+	mine  bool   // my pending review's: last
 	stops []stop // its comments', on its lines (see stop)
+	dash  bool   // mine, GitHub's answer awaited: its card dashed (see dashedBox)
 }
 
 // discussionStops: the Discussion tab, a stop on each comment (see stop):
@@ -67,7 +68,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		for _, t := range openFirst(threads) { // each apart, by a rule across the card
 			lines, stops = withThread(append(lines, cardRule), stops, t)
 		}
-		cards = append(cards, card{r.At, lines, false, stops})
+		cards = append(cards, card{at: r.At, lines: lines, stops: stops})
 	}
 	// My pending review (not listed: only submitted ones are): its threads
 	// in one card, first (mine to submit)
@@ -86,7 +87,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		for _, t := range mine {
 			lines, stops = withThread(append(lines, cardRule), stops, t)
 		}
-		cards = append(cards, card{now, lines, true, stops})
+		cards = append(cards, card{at: now, lines: lines, mine: true, stops: stops})
 	}
 	for id, threads := range byReview { // (of a review not listed: on their own)
 		if known[id] {
@@ -94,7 +95,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		}
 		for _, t := range threads {
 			lines, stops := withThread(nil, nil, t)
-			cards = append(cards, card{t.At, lines, false, stops})
+			cards = append(cards, card{at: t.At, lines: lines, stops: stops})
 		}
 	}
 	for _, h := range d.Hidden { // folded: its head, why it's hidden (its threads: on their own, as of a review not listed)
@@ -106,7 +107,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		}
 		at := hiddenStop(h)
 		at.to = len(lines)
-		cards = append(cards, card{h.At, lines, false, grouped([]stop{at}, &group)})
+		cards = append(cards, card{at: h.At, lines: lines, stops: grouped([]stop{at}, &group)})
 	}
 	for _, c := range d.Comments {
 		body := cleanBody(c.Body)
@@ -115,9 +116,12 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		}
 		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, math.MaxInt)
 		lines[0] = cut(ackedHead(headReactions(lines[0], c.Reactions), c.Acked, inner)+newSince(c.At, seen, c.Mine), inner)
+		if c.Sending { // (GitHub's answer awaited: its state alone, all of it dimmed, its card dashed, as a thread's, see sending)
+			lines = append([]string{dim.Render(gSending + " sending…")}, allDimmed(lines[1:])...)
+		}
 		lines = slices.Insert(lines, 1, cardRule) // (its head ruled off, as a review thread's, see threadInlineStops)
 		at := saidStop(c.ID, c.Author, "", c.Body, c.URL, c.Bot, c.Mine, c.At, 0, len(lines))
-		cards = append(cards, card{c.At, lines, false, grouped([]stop{at}, &group)})
+		cards = append(cards, card{at: c.At, lines: lines, stops: grouped([]stop{at}, &group), dash: c.Sending})
 	}
 	cards = append(cards, pushCards(d.History, inner, now)...)
 	slices.SortStableFunc(cards, func(a, b card) int {
@@ -130,12 +134,32 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 	var stops []stop
 	for _, c := range cards {
 		stops = append(stops, boxed(c.stops, len(out))...)
-		out = append(out, cardBox(c.lines, width)...)
+		box := cardBox(c.lines, width)
+		if c.dash {
+			box = dashedBox(box)
+		}
+		out = append(out, box...)
 	}
 	if len(out) == 0 {
 		return emptyCard(gComment, "No comments", width), nil
 	}
 	return out, stops
+}
+
+// dashedBox: a card's lines (see cardBox), its borders dashed: its edges,
+// its rules (what's between them as it is)
+func dashedBox(box []string) []string {
+	out := make([]string, len(box))
+	dash := strings.NewReplacer("─", "┄", "│", "┆")
+	for i, l := range box {
+		width := w(l)
+		if plain := ansi.Strip(l); strings.HasPrefix(plain, "╭") || strings.HasPrefix(plain, "╰") || isRule(plain) {
+			out[i] = dash.Replace(l)
+			continue
+		}
+		out[i] = dash.Replace(ansi.Cut(l, 0, 1)) + ansi.Cut(l, 1, width-1) + dash.Replace(ansi.Cut(l, width-1, width))
+	}
+	return out
 }
 
 // pushGap: commits further apart than it, by the same author, told
@@ -290,10 +314,14 @@ func threadTalk(t thread, code []diffLine, width int, now, seen time.Time) (talk
 	talk = append(talk, remark{lines: markdownIn(cleanBody(t.Body), at, width, plain())}) // (its head, its reactions: see threadInlineStops)
 	for _, c := range t.Comments {
 		head := headReactions(dim.Render(gReply+" ")+authorName(c.Author, c.Bot)+dim.Render(since(c.At, now)), c.Reactions) + newSince(c.At, seen, c.Mine)
-		if c.Draft {
+		said := markdownIn(cleanBody(c.Body), at, width, plain())
+		switch {
+		case c.Sending: // (edited here, GitHub's answer awaited: its state alone, as a thread's, all of it dimmed, see sending)
+			head, said = dim.Render(gSending+" sending…"), allDimmed(said)
+		case c.Draft:
 			head += dim.Render(" · ") + accent.Render(gDraftComment+" draft")
 		}
-		talk = append(talk, remark{head, markdownIn(cleanBody(c.Body), at, width, plain())})
+		talk = append(talk, remark{head, said})
 	}
 	if n := t.Replies - len(t.Comments); n > 0 {
 		more = dim.Render(fmt.Sprintf("↳ %d more on GitHub", n))

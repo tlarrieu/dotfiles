@@ -25,9 +25,9 @@ import (
 
 // The Discussion tab's own box, for a new comment (C; c, no comment to put
 // the cursor on): pinned at its bottom, as the Agent tab's prompt (see
-// inline.go), the tab full screen while it's open (back beside the list
-// after), scrolled to its end, kept there as it grows; pgup, pgdown
-// scrolling it (as in the boxes in it)
+// inline.go), the pane as it was (beside the list, full screen),
+// scrolled to its end, kept there as it grows; pgup, pgdown scrolling it
+// (as in the boxes in it)
 
 // talkBox: where an inline prompt is: the row's, its tab's, the comment
 // it's under (its stop's key, see stop.key), in its place (edit); else
@@ -129,6 +129,7 @@ type boxSplice struct {
 	lines    []string
 	grow     string
 	open     bool
+	above    int // the lines over it kept in sight with it (an edit's: its comment's head, its rule)
 	// A draft's (its key, see talkDrafts; "": none, an edit's): a stop
 	// on it, its box's lines from its first (box of them), inside the
 	// columns left, right, in group (see stop)
@@ -155,7 +156,13 @@ func (m *model) talkBoxes(content []string) (out []string, from, to int) {
 	open := ""
 	if a := m.ask; a != nil && a.talk != nil && !a.talk.new && r.Key == a.talk.row && tab == a.talk.tab {
 		open = a.talk.draftKey()
-		if sp, ok := m.boxSplice(content, *a.talk, func(inner int) []string { return m.talkBoxLines(a, inner) }); ok {
+		boxed := func() (boxSplice, bool) {
+			if a.talk.code >= 0 { // (a line's: as a thread of mine once drafted, dashed)
+				return m.codeSplice(content, *a.talk, func(inner int) []string { return m.talkInputLines(a, inner) })
+			}
+			return m.boxSplice(content, *a.talk, func(inner int) []string { return m.talkBoxLines(a, inner) })
+		}
+		if sp, ok := boxed(); ok {
 			sp.open = true
 			splices = append(splices, sp)
 		} else {
@@ -164,6 +171,12 @@ func (m *model) talkBoxes(content []string) (out []string, from, to int) {
 	}
 	for k, d := range m.talkDrafts {
 		if k == open || d.box.row != r.Key || d.box.new || d.box.code >= 0 && d.box.tab != tab {
+			continue
+		}
+		if d.box.code >= 0 { // (a line's: as a thread of mine, dashed, see unsentSplice)
+			if sp, ok := m.unsentSplice(content, k, d); ok {
+				splices = append(splices, sp)
+			}
 			continue
 		}
 		if sp, ok := m.boxSplice(content, d.box, func(inner int) []string { return draftBoxLines(d, inner) }); ok {
@@ -189,7 +202,7 @@ func (m *model) talkBoxes(content []string) (out []string, from, to int) {
 	shift, unsent := 0, false
 	for i, sp := range splices {
 		if sp.open {
-			from, to = sp.at+shift, sp.at+shift+len(sp.lines)-1
+			from, to = sp.at+shift-sp.above, sp.at+shift+len(sp.lines)-1
 		}
 		if sp.unsent != "" { // (a stop on it: j, k onto it, c back in it, x discarding it, see unsentStop)
 			at := sp.at + shift + sp.first
@@ -207,6 +220,92 @@ func (m *model) talkBoxes(content []string) (out []string, from, to int) {
 		slices.SortStableFunc(m.paneStops, func(a, b stop) int { return a.from - b.from })
 	}
 	return out, from, to
+}
+
+// unsentSplice: d (keyed k), a line's draft left, under its line as a
+// thread of mine shows once drafted (see codeSplice), its text in it
+func (m *model) unsentSplice(content []string, k string, d talkDraft) (boxSplice, bool) {
+	sp, ok := m.codeSplice(content, d.box, func(inner int) []string { return markdown(cleanBody(d.text), inner, plain()) })
+	sp.unsent = k
+	return sp, ok
+}
+
+// codeSplice: b's card, a line's comment (the open box's, a draft left),
+// under its line as a thread of mine shows once drafted (in its side's
+// column, split; see threadInlineStops), its card's lines dashed: not
+// sent; its state alone atop (mine, now: who, when not told). Its body: body's lines, given its width (cardRule: a rule
+// across)
+func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []string) (boxSplice, bool) {
+	if b.code >= len(m.paneCodes) || m.paneCodes[b.code].path != b.path {
+		return boxSplice{}, false
+	}
+	code := m.paneCodes[b.code]
+	if code.at < 0 || code.at >= len(content)-1 {
+		return boxSplice{}, false
+	}
+	ref := content[code.at]
+	width := w(ref)
+	inner := width - 4 // (its file's card's: "│ " either side, see cardBox)
+	if inner < 12 {
+		return boxSplice{}, false
+	}
+	before, after := ansi.Cut(ref, 0, 2), ansi.Cut(ref, width-2, width)
+	lw := (inner - splitSepW) / 2
+	rw := inner - splitSepW - lw
+	side, left, right := 0, 2, 2 // (its card's column: 0 all of it, -1 the left, 1 the right)
+	cardW := inner
+	if code.split {
+		side, cardW = 1, rw
+		if b.last.side == "LEFT" {
+			side, cardW = -1, lw
+		}
+	}
+	switch side {
+	case -1:
+		right += splitSepW + rw
+	case 1:
+		left += lw + splitSepW
+	}
+	head := accent.Render(gDraftComment + " draft")
+	if b.left {
+		head += dim.Render(" · as left")
+	}
+	var lines []string
+	for _, l := range dashedCard(head, body, cardW) {
+		switch side {
+		case -1:
+			l = pad(cut(l, lw), lw) + splitSep() + pad("", rw)
+		case 1:
+			l = pad("", lw) + splitSep() + pad(cut(l, rw), rw)
+		default:
+			l = pad(cut(l, inner), inner)
+		}
+		lines = append(lines, before+l+after)
+	}
+	// Its stop as a thread's (see threadStop): from its head to its bottom
+	// border, inside its card's edges (its bar, then its border)
+	return boxSplice{at: code.at + 1, lines: lines, first: 1, box: len(lines) - 2, left: left + 3, right: right + 1, group: -1}, true
+}
+
+// dashedCard: a thread's card (see threadInlineStops), width wide, its
+// lines dashed: head atop, ruled off, body's lines (given its width) under
+func dashedCard(head string, body func(inner int) []string, width int) []string {
+	card := max(width-2, 6)
+	inner := card - 4
+	lead := accent.Render("▎") + " "
+	rule := lead + dim.Render("├"+strings.Repeat("┄", card-2)+"┤")
+	row := func(l string) string {
+		return lead + dim.Render("┆") + " " + pad(cut(l, inner), inner) + " " + dim.Render("┆")
+	}
+	out := []string{lead + dim.Render("╭"+strings.Repeat("┄", card-2)+"╮"), row(head), rule}
+	for _, l := range body(inner) {
+		if l == cardRule {
+			out = append(out, rule)
+			continue
+		}
+		out = append(out, row(l))
+	}
+	return append(out, lead+dim.Render("╰"+strings.Repeat("┄", card-2)+"╯"))
 }
 
 // unsentStop: c on a draft left in its box (s: its stop): back in it, as
@@ -231,10 +330,22 @@ func (m *model) unsentStop(r *board.Row, s stop) tea.Cmd {
 	return m.talkReply(r, m.paneStops[i])
 }
 
-// dropUnsent: x on a draft left in its box (s: its stop): discarded
-func (m *model) dropUnsent(s stop) {
-	delete(m.talkDrafts, s.unsent)
-	m.say("Draft discarded")
+// dropUnsent: x on a draft left in its box (s: its stop, on r):
+// discarded once confirmed (y; n, esc: kept), as my drafts sent are (see
+// confirmDrop)
+func (m *model) dropUnsent(r *board.Row, s stop) {
+	d, ok := m.talkDrafts[s.unsent]
+	if !ok {
+		return
+	}
+	key := s.unsent
+	m.confirm = &confirm{about: syncKey(r), title: talkWhat(r) + ": discard my draft",
+		said: []said{{Author: m.myAuthor(r), Body: d.text, At: m.now}}, yes: "Confirm",
+		onYes: func() tea.Cmd {
+			delete(m.talkDrafts, key)
+			m.say("Draft discarded")
+			return nil
+		}}
 }
 
 // boxMoved: what's drawn under sp's box (its lines, as many as it adds)
@@ -318,6 +429,10 @@ func (m *model) boxSplice(content []string, b talkBox, lines func(inner int) []s
 		box = append(box, before+pad(cut(l, inner), inner)+after)
 	}
 	sp := boxSplice{at: s.to, lines: append([]string{rule}, box...), grow: grow, first: 1, box: len(box), left: s.left, right: s.right, group: s.group}
+	if b.edit && s.to-s.from > 2 && isRule(ansi.Cut(content[s.from+1], el, er+1)) { // (its head kept, ruled off, as the comment shows it: its text alone the input, its label not told)
+		sp.at, sp.drop, sp.lines, sp.above = s.from+2, s.to-s.from-2, box[1:], 2
+		return sp, true
+	}
 	if b.code >= 0 {
 		sp.group = -1 // (its own: see talkBoxes)
 	}
@@ -335,32 +450,38 @@ func (m *model) boxSplice(content []string, b talkBox, lines func(inner int) []s
 // talkBoxLines: a's lines, width wide: what it is (its label), its input,
 // the people to mention (the emojis) under it, ruled off (cardRule)
 func (m *model) talkBoxLines(a *ask, width int) []string {
-	room := max(width-2, 1)
-	a.input.SetWidth(room)
-	a.fit()
-	a.input.Cursor.Style = plain().Transform(markCursor)
-	if a.input.Value() == "" { // (the cursor on the placeholder's first letter: muted as it)
-		a.input.Cursor.Style = dim.Transform(markCursor)
-	}
 	label := a.talk.label
 	if a.talk.left {
 		label += " · as left"
 	}
 	lines := []string{" " + accent.Render(gComment+"  ") + dim.Render(label)} // (its glyph two cells wide: a space more)
-	for _, l := range strings.Split(a.input.View(), "\n") {
-		lines = append(lines, " "+l)
+	for _, l := range m.talkInputLines(a, max(width-2, 1)) {
+		if l != cardRule {
+			l = " " + l
+		}
+		lines = append(lines, l)
 	}
+	return lines
+}
+
+// talkInputLines: a's input, width wide, the people to mention (the
+// emojis) under it, ruled off (cardRule)
+func (m *model) talkInputLines(a *ask, width int) []string {
+	a.input.SetWidth(width)
+	a.fit()
+	a.input.Cursor.Style = plain().Transform(markCursor)
+	if a.input.Value() == "" { // (the cursor on the placeholder's first letter: muted as it)
+		a.input.Cursor.Style = dim.Transform(markCursor)
+	}
+	lines := strings.Split(a.input.View(), "\n")
 	var listed []string
 	if found := a.mentions(); len(found) > 0 {
-		listed = a.mentionLines(found, room)[1:]
+		listed = a.mentionLines(found, width)[1:]
 	} else if picks := a.emojiPicks(); len(picks) > 0 {
-		listed = a.emojiLines(picks, room)[1:]
+		listed = a.emojiLines(picks, width)[1:]
 	}
 	if len(listed) > 0 {
-		lines = append(lines, cardRule)
-		for _, l := range listed {
-			lines = append(lines, " "+l)
-		}
+		lines = append(append(lines, cardRule), listed...)
 	}
 	return lines
 }
@@ -383,13 +504,9 @@ func draftBoxLines(d talkDraft, width int) []string {
 }
 
 // openNewBox: a, the prompt just opened for a new comment on r, its box
-// at the Discussion tab's bottom, full screen while it's open (back after:
-// see closeTalkBox), the tab at its end
+// at the Discussion tab's bottom, the tab at its end (the pane as it is)
 func (m *model) openNewBox(a *ask, r *board.Row) {
 	m.boxIn(a, &talkBox{row: r.Key, tab: m.shownTab(), key: "new", code: -1, new: true, label: "a new comment", end: -1})
-	if !m.detailFull {
-		m.detailFull, a.back = true, true
-	}
 	m.scroll = math.MaxInt32 // (its end, as far as it goes: see paneBody; 0 there, counted from it)
 	if m.fromEnd() {
 		m.scroll = 0

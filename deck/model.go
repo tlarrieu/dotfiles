@@ -1443,6 +1443,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		case "gg": // (the details full: their top)
 			if m.talkOn() { // (comment mode's: its first comment, see talkable)
 				m.talkTo(talkFirst(m.paneStops, -1))
+			} else if m.lineOn() { // (line mode's: its first row, the file's head, see lines.go)
+				m.lines.at, m.lines.stop, m.lines.follow = 0, "", true
 			} else if m.full() {
 				m.detailEdge(false)
 				m.jumpHunk(-2) // (its first hunk marked, see hunks.go)

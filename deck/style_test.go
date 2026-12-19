@@ -30,6 +30,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gSuccess", gSuccess, 0xF05E1},
 		{"gCommit", gCommit, 0xEAFC},
 		{"gForcePush", gForcePush, 0xEB3F},
+		{"gSending", gSending, 0xF1165},
 		{"gNote", gNote, 0xF449},
 		{"gAnnotation", gAnnotation, 0xEB26},
 		{"gTip", gTip, 0xF400},

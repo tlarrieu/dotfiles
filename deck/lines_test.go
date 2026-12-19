@@ -217,9 +217,10 @@ func TestLineModeEdit(t *testing.T) {
 		t.Fatalf("on its line: not a new comment: %+v", m.ask)
 	}
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	line, box := lineOf(lines, "three"), lineOf(lines, "a comment on line 3")
-	if line < 0 || box != line+2 || !strings.Contains(lines[line+1], "├──") {
-		t.Errorf("its box not under its line (%d, %d):\n%s", line, box, strings.Join(lines, "\n"))
+	// (as a thread of mine once drafted, dashed: see codeSplice)
+	line, top, head, input := lineOf(lines, "three"), lineOf(lines, "▎ ╭┄"), lineOf(lines, "┆ "+gDraftComment+" draft  "), lineOf(lines, "┆ ❯")
+	if line < 0 || top != line+1 || head != top+1 || input != head+2 || !strings.Contains(lines[input+1], "╰┄") {
+		t.Errorf("its box not under its line, a thread's card (%d, %d, %d, %d):\n%s", line, top, head, input, strings.Join(lines, "\n"))
 	}
 }
 
@@ -356,5 +357,77 @@ func TestLineModeDraftKept(t *testing.T) {
 	drawn(m, "k", "c")
 	if m.ask == nil || m.ask.input.Value() != "Half a thought" || !strings.Contains(ansi.Strip(m.View()), "as left") {
 		t.Fatalf("not back: %+v", m.ask)
+	}
+}
+
+// A comment written, enter: shown at once, its card dashed until GitHub
+// takes it (an id of its own), as its box was; then as any thread
+func TestLineModeSending(t *testing.T) {
+	m, _ := linesModel(t, 150)
+	drawn(m, "c", "c")
+	typed(m, "Not this")
+	press(m, "enter")
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	if body := lineOf(lines, "Not this"); body < 0 || !strings.Contains(lines[body], "┆ Not this") || lineOf(lines, "▎ ╭┄") < 0 {
+		t.Fatalf("not dashed, sent:\n%s", strings.Join(lines, "\n"))
+	}
+	if head := lineOf(lines, gSending+" sending…"); head < 0 || strings.Contains(lines[head], "me ·") || strings.Contains(lines[head], "ago") {
+		t.Errorf("not told sending, or who, when told:\n%s", strings.Join(lines, "\n"))
+	}
+	d := m.details[detailKey(m.selected())]
+	for i := range d.Threads {
+		if d.Threads[i].Body == "Not this" {
+			d.Threads[i].ID, d.Threads[i].Comment = "t9", "C9"
+		}
+	}
+	m.gen++
+	lines = strings.Split(ansi.Strip(m.View()), "\n")
+	if body := lineOf(lines, "Not this"); body < 0 || !strings.Contains(lines[body], "│ Not this") || lineOf(lines, "▎ ╭┄") >= 0 {
+		t.Errorf("taken, still dashed:\n%s", strings.Join(lines, "\n"))
+	}
+}
+
+// My draft edited, enter: its new text at once, told sending (its card
+// dashed) until GitHub takes it; refused: its text as it was
+func TestLineModeEditSending(t *testing.T) {
+	m, s := linesModel(t, 150)
+	d := m.details[detailKey(m.selected())]
+	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Side: "RIGHT", Body: "Rename it", Draft: true, Mine: true, Comment: "C9", At: m.now})
+	m.gen++
+	drawn(m, "c")
+	lineOnStop(t, m, "C9")
+	drawn(m, "c")
+	typed(m, ", please")
+	press(m, "enter")
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	if head, body := lineOf(lines, gSending+" sending…"), lineOf(lines, "┆ Rename it, please"); head < 0 || body != head+2 {
+		t.Fatalf("not told sending, its new text dashed (%d, %d):\n%s", head, body, strings.Join(lines, "\n"))
+	}
+	d = m.details[detailKey(m.selected())] // (GitHub's answer: taken, as fetched again)
+	for i := range d.Threads {
+		d.Threads[i].Sending = false
+	}
+	s.replies["github_edit_comment"] = "!Something went wrong"
+	m.gen++
+	m.View()
+	lineOnStop(t, m, "C9")
+	drawn(m, "c")
+	typed(m, " now")
+	press(m, "enter")
+	if view := ansi.Strip(m.View()); !m.noteFailed || strings.Contains(view, "please now") || strings.Contains(view, "sending…") || !strings.Contains(view, "Rename it, please") {
+		t.Errorf("refused: not back as it was (%q):\n%s", m.note, view)
+	}
+}
+
+// G: the cursor on the last line; gg: on the first row (the file's head)
+func TestLineModeEnds(t *testing.T) {
+	m, _ := linesModel(t, 150)
+	drawn(m, "c", "G")
+	if last := len(m.paneCodes) - 1; m.lines.at != last || m.lines.stop != "" {
+		t.Fatalf("G: on %d, not %d", m.lines.at, last)
+	}
+	drawn(m, "g", "g")
+	if m.lines.at != 0 || !m.paneCodes[0].file || !m.lineOn() {
+		t.Fatalf("gg: on %d, line mode %v", m.lines.at, m.lineOn())
 	}
 }

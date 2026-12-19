@@ -405,7 +405,7 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 	what := talkWhat(r)
 	switch {
 	case s.unsent != "":
-		m.dropUnsent(s)
+		m.dropUnsent(r, s)
 		return nil
 	case r.Ticket != nil:
 		m.say("Linear's MCP can't resolve a ticket's threads")
@@ -635,17 +635,17 @@ func framed(lines []string, s stop) {
 // it (├───┤)
 func isRule(cols string) bool {
 	plain := ansi.Strip(cols)
-	return strings.HasPrefix(plain, "├") && strings.HasSuffix(plain, "┤") && strings.Trim(plain, "├─┤") == ""
+	return strings.HasPrefix(plain, "├") && strings.HasSuffix(plain, "┤") && strings.Trim(plain, "├─┄┤") == "" // (┄: a draft's not sent, see unsentCard)
 }
 
-// accentCols: line, its columns from, to in the accent
+// accentCols: line, its columns from, to in the frame's accent (frameLit)
 func accentCols(line string, from, to int) string {
 	width := w(line)
 	to = min(to, width)
 	if from >= to {
 		return line
 	}
-	return cutCols(line, 0, from) + "\x1b[0m" + accent.Render(ansi.Strip(cutCols(line, from, to))) + cutCols(line, to, width)
+	return cutCols(line, 0, from) + "\x1b[0m" + frameLit.Render(ansi.Strip(cutCols(line, from, to))) + cutCols(line, to, width)
 }
 
 // talkScroll: the scroll centering s (its top in sight, taller than the
@@ -681,9 +681,8 @@ func (m *model) confirmDrop(r *board.Row, id string) tea.Cmd {
 		}
 	}
 	what := talkWhat(r)
-	lines := []string{"It's deleted for good. Only you could see it."}
 	var before []thread
-	m.confirm = &confirm{about: syncKey(r), title: what + ": delete my draft", lines: lines, said: shown, yes: "Delete it",
+	m.confirm = &confirm{about: syncKey(r), title: what + ": delete my draft", said: shown, yes: "Confirm", // (its title says it all)
 		onYes: func() tea.Cmd {
 			return m.talkChange(r, func(d *detail) { before, d.Threads = d.Threads, dropDraft(d.Threads, id) },
 				func(d *detail) { d.Threads = before }, what+": draft deleted", "github_edit_draft", id, "") // (no body: deleted, see EditDraft)
@@ -691,33 +690,55 @@ func (m *model) confirmDrop(r *board.Row, id string) tea.Cmd {
 	return nil
 }
 
-// pickMine: x on a comment of mine, posted (s): deleted for good, or what
-// x does on another's (its thread resolved, unresolved; it hidden, shown
-// again), picked (esc: neither)
+// pickMine: x on a comment of mine, posted (s): deleted for good once
+// confirmed (y), or what x does on another's (its thread resolved, r;
+// unresolved, u; it hidden, h; shown again, s), or neither (n, esc)
 func (m *model) pickMine(r *board.Row, s stop) tea.Cmd {
-	items := []pickItem{{label: "Delete it, for good", value: "delete"}}
+	d := m.details[detailKey(r)]
+	if d == nil {
+		return nil
+	}
+	var or []confirmOr
+	other := func(key, word string) {
+		or = append(or, confirmOr{key: key, word: word, do: func() tea.Cmd {
+			s.del = ""
+			return m.talkX(r, s)
+		}})
+	}
 	switch {
 	case s.resolve != "" && s.resolved:
-		items = append(items, pickItem{label: "Unresolve its thread", value: "else"})
+		other("u", "unresolve its thread")
 	case s.resolve != "":
-		items = append(items, pickItem{label: "Resolve its thread", value: "else"})
+		other("r", "resolve its thread")
 	case s.hidden:
-		items = append(items, pickItem{label: "Show it again", value: "else"})
+		other("s", "show it again")
 	case s.hide != "":
-		items = append(items, pickItem{label: "Hide it", value: "else"})
+		other("h", "hide it")
 	}
-	for i := range items {
-		items[i].glyph = dim.Render(itoa(i+1) + " ")
-	}
-	what, id := talkWhat(r), s.del
-	m.picker = newPicker(r, bold.Render(what)+": my comment", items, false, func(chosen []pickItem) tea.Cmd {
-		if chosen[0].value == "delete" {
-			return m.deleteMine(r, id)
+	id := s.del
+	m.confirm = &confirm{about: syncKey(r), title: talkWhat(r) + ": delete my comment",
+		said: saidOf(d, id), yes: "Confirm", or: or, onYes: func() tea.Cmd { return m.deleteMine(r, id) }}
+	return nil
+}
+
+// saidOf: the comment id on d (a thread's, a reply, the conversation's),
+// as a confirmation shows it (none: nil)
+func saidOf(d *detail, id string) []said {
+	for _, t := range d.Threads {
+		if t.Comment == id {
+			return []said{{Author: t.Author, Body: t.Body, At: t.At}}
 		}
-		s.del = ""
-		return m.talkX(r, s)
-	})
-	m.picker.keyed = true
+		for _, c := range t.Comments {
+			if c.ID == id {
+				return []said{{Author: c.Author, Body: c.Body, At: c.At}}
+			}
+		}
+	}
+	for _, c := range d.Comments {
+		if c.ID == id {
+			return []said{{Author: c.Author, Body: c.Body, At: c.At}}
+		}
+	}
 	return nil
 }
 

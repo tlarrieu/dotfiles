@@ -371,7 +371,7 @@ func TestTalkFramed(t *testing.T) {
 	defer lipgloss.SetColorProfile(termenv.Ascii)
 	m, _ := demoModel(t)
 	lines, stops := discussionStops(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}, "")
-	in := func(s string) bool { return strings.Contains(s, accent.Render(ansi.Strip(s))) && ansi.Strip(s) != "" }
+	in := func(s string) bool { return strings.Contains(s, frameLit.Render(ansi.Strip(s))) && ansi.Strip(s) != "" }
 	for _, s := range []stop{stops[0], stops[1]} { // (a summary: its card's; a thread's comment: its own card's)
 		out := slices.Clone(lines)
 		framed(out, s)
@@ -451,7 +451,7 @@ func TestTalkResolve(t *testing.T) {
 	showTab(m, tabDiscussion)
 	d := m.details["pr:acme/api#4127"]
 	talkOnKey(t, m, "k2") // (alice's reply: mine, posted: its thread resolved, picked)
-	press(m, "x", "2")
+	press(m, "x", "r")
 	if !d.Threads[0].Resolved || s.last(s.called) != "github_resolve t1 true" {
 		t.Fatalf("x: resolved %v, %q", d.Threads[0].Resolved, s.last(s.called))
 	}
@@ -707,10 +707,10 @@ func TestTalkDropDraft(t *testing.T) {
 	}
 }
 
-// x on a comment of mine, posted: delete it or what x does on another's,
-// picked (esc: neither); deleted: gone at once, back if GitHub refuses. A
-// conversation's: delete or hide; a review's summary of mine, no delete
-// (hidden, as another's)
+// x on a comment of mine, posted: asked, its card shown: delete it (y),
+// or what x does on another's (r resolve, h hide; esc: neither); deleted:
+// gone at once, back if GitHub refuses. A review's summary of mine, no
+// delete (hidden, as another's)
 func TestTalkDeleteMine(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
@@ -719,47 +719,47 @@ func TestTalkDeleteMine(t *testing.T) {
 	d.Comments = append(d.Comments, comment{ID: "IC_7", Author: "alice", Body: "Rates refreshed.", At: m.now, Mine: true})
 	d.Reviews = append(d.Reviews, review{ID: "PRR_5", Author: "alice", State: "COMMENTED", Body: "Looks fine to me.", At: m.now, Mine: true})
 	m.gen++
-	labels := func() (out []string) {
-		for _, it := range m.picker.items {
-			out = append(out, it.label)
-		}
-		return out
-	}
 	talkOnKey(t, m, "k2") // (alice's reply: mine)
 	press(m, "x")
-	if m.picker == nil || !slices.Equal(labels(), []string{"Delete it, for good", "Resolve its thread"}) {
-		t.Fatalf("x on mine: no pick: %+v", m.picker)
+	if view := ansi.Strip(m.View()); m.confirm == nil || !strings.Contains(view, "Fair: moving it") || !strings.Contains(view, "(y)es / (r)esolve its thread / (n)o") {
+		t.Fatalf("x on mine: not asked, its card and the other answer shown:\n%s", view)
 	}
 	n := len(s.called)
 	press(m, "esc")
-	if m.picker != nil || len(s.called) != n || d.Threads[0].Resolved || len(d.Threads[0].Comments) != 1 {
+	if m.confirm != nil || len(s.called) != n || d.Threads[0].Resolved || len(d.Threads[0].Comments) != 1 {
 		t.Fatalf("esc: done all the same %q", s.called[n:])
 	}
 	s.replies["github_delete_comment"] = "!Resource not accessible by integration"
 	talkOnKey(t, m, "k2")
-	press(m, "x", "1")
+	press(m, "x", "y")
 	if !m.noteFailed || len(m.details["pr:acme/api#4127"].Threads[0].Comments) != 1 {
 		t.Fatalf("refused: not back, or not told: %q", m.note)
 	}
 	delete(s.replies, "github_delete_comment")
 	talkOnKey(t, m, "k2")
-	press(m, "x", "1")
+	press(m, "x", "y")
 	if s.lastOf("github_delete_comment") != "github_delete_comment k2" || shown(m, "Fair: moving it") || d.Threads[0].Resolved {
-		t.Fatalf("1: not deleted, or still shown: %q", s.lastOf("github_delete_comment"))
+		t.Fatalf("y: not deleted, or still shown: %q", s.lastOf("github_delete_comment"))
 	}
 	talkOnKey(t, m, "IC_7")
 	press(m, "x")
-	if m.picker == nil || !slices.Equal(labels(), []string{"Delete it, for good", "Hide it"}) {
-		t.Fatalf("a conversation's: %+v", m.picker)
+	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "(h)ide it") {
+		t.Fatalf("a conversation's: %+v", m.confirm)
 	}
-	press(m, "1")
+	press(m, "h")
+	if m.confirm != nil || m.picker == nil { // (why it's hidden: picked)
+		t.Fatalf("h: not hiding it")
+	}
+	press(m, "esc")
+	talkOnKey(t, m, "IC_7")
+	press(m, "x", "y")
 	if s.lastOf("github_delete_comment") != "github_delete_comment IC_7" || shown(m, "Rates refreshed.") {
 		t.Fatalf("a conversation's: not deleted: %q", s.lastOf("github_delete_comment"))
 	}
 	talkOnKey(t, m, "PRR_5")
 	press(m, "x")
-	if m.picker == nil || slices.Contains(labels(), "Delete it, for good") {
-		t.Errorf("my review's summary: a deletion offered, or no hiding picked")
+	if m.confirm != nil || m.picker == nil {
+		t.Errorf("my review's summary: a deletion asked, or no hiding picked")
 	}
 }
 

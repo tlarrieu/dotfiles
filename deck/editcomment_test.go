@@ -34,7 +34,7 @@ func TestEditCommentTicket(t *testing.T) {
 	}
 	// Its box in its place, its thread around it
 	view := ansi.Strip(m.View())
-	if strings.Count(view, "Latest of mine") != 1 || !strings.Contains(view, "Erin's") || !strings.Contains(view, "edited") {
+	if strings.Count(view, "Latest of mine") != 1 || !strings.Contains(view, "Erin's") || !strings.Contains(view, "Me commented · 1h ago") { // (its head kept)
 		t.Fatalf("not edited in place, in its thread:\n%s", view)
 	}
 	typed(m, " (edited)")

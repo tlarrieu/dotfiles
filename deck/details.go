@@ -268,6 +268,7 @@ type thread struct {
 	URL       string     // its first comment's page
 	Unfolded  bool       // resolved, shown in full all the same: comment mode's cursor on it (see unfolded)
 	Reactions []reaction // its first comment's
+	Sending   bool       // its first comment, edited here, not yet taken by GitHub (see saveEdit, sending)
 }
 
 // reaction: one of GitHub's on a comment (Content: THUMBS_UP, HEART…, see
@@ -291,6 +292,7 @@ type comment struct {
 	Hidden    string // hidden on GitHub: why (its minimizedReason: outdated, resolved, off-topic…), see detail.Hidden
 	URL       string // its page
 	Reactions []reaction
+	Sending   bool // edited here, not yet taken by GitHub (see saveEdit)
 }
 
 // pushed: a commit on a pull request (Kind "commit": Oid, its subject,

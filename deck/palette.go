@@ -38,6 +38,11 @@ var band, bandCap, prompt, cursorRow, cardLine, match, codeBack lipgloss.Style
 // text dimmed
 var pill, pillCap lipgloss.Style
 
+// frameLit: a selected comment's frame (see framed): the accent softened,
+// 60% of it into the background (bright, it outshone what it frames;
+// faint, it faded), dimmed without a theme
+var frameLit lipgloss.Style
+
 // codeInline: inline code's background, darker than codeBack (the
 // theme's code, as markview draws it in neovim; a theme from before it:
 // codeBack)
@@ -65,6 +70,7 @@ func themeDir() string {
 type palette struct {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack, codeInline lipgloss.Style
 	pill, pillCap                                                                   lipgloss.Style
+	frameLit                                                                        lipgloss.Style
 	glowFrom, glowTo                                                                string
 	glowTones                                                                       map[string]string
 	fadeBg                                                                          string
@@ -99,7 +105,8 @@ var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1",
 	modes: map[barMode][2]string{modeInsert: {"2", "2"}, modeVisual: {"4", "4"}, modeCommand: {"5", "5"}, modeLines: {"4", "4"}}, modeInk: "0"}
 
 func loadPalette() palette {
-	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), "", "", nil, "", nil, defaultBar}
+	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(),
+		magenta.Faint(true), "", "", nil, "", nil, defaultBar}
 	var theme struct {
 		Accent, Band, Prompt, Code, Bg, Fg, Red, Green, Yellow, Blue, Magenta, Cyan string
 	}
@@ -125,6 +132,9 @@ func loadPalette() palette {
 	p.match = lipgloss.NewStyle().Background(soft) // (what the filter matched, in the rows: see highlight)
 	if c := blend(cmp.Or(theme.Band, theme.Accent), theme.Bg, 0.3); c != "" {
 		p.cursorRow = lipgloss.NewStyle().Background(lipgloss.Color(c))
+	}
+	if c := blend(theme.Accent, theme.Bg, 0.6); c != "" { // (a selected comment's frame: the accent, softened, see frameLit)
+		p.frameLit = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
 	}
 	if c := blend(theme.Fg, theme.Bg, 0.1); c != "" {
 		p.cardLine = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
@@ -184,6 +194,7 @@ func blend(a, b string, f float64) string {
 // apply: on the program's goroutine only (Update), as View reads them
 func (p palette) apply() {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack, codeInline = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.codeBack, p.codeInline
+	frameLit = p.frameLit
 	pill, pillCap = p.pill, p.pillCap
 	glowFrom, glowTo, glowTones = p.glowFrom, p.glowTo, p.glowTones
 	fadeBg, fadeTones = p.fadeBg, p.fadeTones

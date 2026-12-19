@@ -194,12 +194,37 @@ func quoted(a answer, text string) string {
 // openComment: the prompt for a new comment on r (what: its name),
 // posted once written (a reply's: see openReply)
 func (m *model) openComment(r *board.Row, what string) tea.Cmd {
+	var a *ask
 	cmd := m.openText(answerHeading(what, answer{}), "a comment, in markdown", func(text string) tea.Cmd {
+		if r.Ticket == nil && m.details[detailKey(r)] != nil {
+			return m.sendComment(r, a.talk, text)
+		}
 		return m.postComment(r, what, "", text, false)
 	})
+	a = m.ask
 	people, read := m.mentionsFor(r)
 	m.ask.people = people
 	return tea.Batch(cmd, read)
+}
+
+// sendComment: text, a new comment on r's pull request (its
+// conversation): shown at once, told sending (see sending) until GitHub
+// takes it, its details fetched again; taken back if GitHub won't, its
+// box's text kept (box nil: none)
+func (m *model) sendComment(r *board.Row, box *talkBox, text string) tea.Cmd {
+	pr := detailRow(r)
+	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Mine: true, Sending: true}
+	var kept talkBox
+	if box != nil {
+		kept = *box
+	}
+	var before []comment
+	return m.talkChange(r, func(d *detail) { before, d.Comments = d.Comments, append(slices.Clone(d.Comments), c) }, func(d *detail) {
+		d.Comments = before
+		if box != nil {
+			m.keepUnsent(kept, text)
+		}
+	}, pr.Label()+": commented", "github_comment", pr.Repo, itoa(pr.Number), text, "")
 }
 
 // postComment: text posted on r, in thread ("": none), its details fetched

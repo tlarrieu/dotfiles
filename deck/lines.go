@@ -209,6 +209,8 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 		} else {
 			m.lines = nil
 		}
+	case "G": // the last line (gg the first row, its file's head: see model's chords); a range's end along
+		c.at, c.stop, c.follow = len(codes)-1, "", true
 	case "j", "down":
 		m.lineStep(1)
 	case "k", "up":
@@ -275,6 +277,8 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 			m.say("x on a comment: j onto it")
 		}
 	case "ctrl+n", "ctrl+p", "ctrl+t", "ctrl+k", "w": // (on to another file: its first line, see lineOn)
+		return nil, false
+	case "g": // (gg's first: the first row, see model's chords)
 		return nil, false
 	default:
 		return nil, !strings.HasPrefix(k, "ctrl+") && k != "?" && k != "tab" && k != "shift+tab" // (the pane's others: not in the mode)

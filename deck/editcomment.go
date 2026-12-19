@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,6 +69,35 @@ func saidMine(id, author, state, body string, mine bool, at time.Time) (answer, 
 // saveEdit: my comment id on r written anew, text; its details fetched
 // again after (see commentedMsg)
 func (m *model) saveEdit(r *board.Row, what, id, text string) tea.Cmd {
+	if r.Ticket == nil && m.details[detailKey(r)] != nil { // (shown at once, told sending until GitHub takes it: see sending)
+		var threads []thread
+		var comments []comment
+		var reviews []review
+		return m.talkChange(r, func(d *detail) {
+			threads, comments, reviews = d.Threads, d.Comments, d.Reviews
+			d.Threads, d.Comments, d.Reviews = slices.Clone(d.Threads), slices.Clone(d.Comments), slices.Clone(d.Reviews)
+			for i := range d.Threads {
+				t := &d.Threads[i]
+				if t.Comment == id {
+					t.Body, t.Sending = text, true
+				}
+				if j := slices.IndexFunc(t.Comments, func(c comment) bool { return c.ID == id }); j >= 0 {
+					t.Comments = slices.Clone(t.Comments)
+					t.Comments[j].Body, t.Comments[j].Sending = text, true
+				}
+			}
+			for i := range d.Comments {
+				if d.Comments[i].ID == id {
+					d.Comments[i].Body, d.Comments[i].Sending = text, true
+				}
+			}
+			for i := range d.Reviews {
+				if d.Reviews[i].ID == id {
+					d.Reviews[i].Body = text
+				}
+			}
+		}, func(d *detail) { d.Threads, d.Comments, d.Reviews = threads, comments, reviews }, what+": comment edited", "github_edit_comment", id, text)
+	}
 	sh := m.sh
 	fn := "github_edit_comment"
 	if r.Ticket != nil {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -33,6 +34,14 @@ type confirm struct {
 	said  []said // drawn in cards under them (see saidLines)
 	yes   string // what y does, asked as a question
 	onYes func() tea.Cmd
+	or    []confirmOr // what else its keys do, told between y and n
+}
+
+// confirmOr: one more answer to a confirmation: its key (word's first
+// letter, told so), what it does
+type confirmOr struct {
+	key, word string
+	do        func() tea.Cmd
 }
 
 type skill struct{ name, description string }
@@ -734,6 +743,13 @@ func (m *model) confirmKey(msg tea.KeyMsg) tea.Cmd {
 		return c.onYes()
 	case "n", "esc", "q":
 		m.confirm = nil
+	default:
+		for _, o := range c.or {
+			if msg.String() == o.key {
+				m.confirm = nil
+				return o.do()
+			}
+		}
 	}
 	return nil
 }
@@ -747,7 +763,11 @@ func (m *model) viewConfirm(width int) string {
 	// As wide as it needs (a comment's card: all its room), at most 70:
 	// centered, no room on its right
 	key := accent.Bold(true).Render
-	question := bold.Render(c.yes+"?") + "  " + dim.Render("(") + key("y") + dim.Render(")es / (") + key("n") + dim.Render(")o")
+	question := bold.Render(c.yes+"?") + "  " + dim.Render("(") + key("y") + dim.Render(")es / ")
+	for _, o := range c.or {
+		question += dim.Render("(") + key(o.key) + dim.Render(")"+strings.TrimPrefix(o.word, o.key)+" / ")
+	}
+	question += dim.Render("(") + key("n") + dim.Render(")o")
 	inner := min(width-8, 70)
 	if len(c.said) == 0 {
 		need := max(w(c.title), w(question))
@@ -761,7 +781,11 @@ func (m *model) viewConfirm(width int) string {
 		lines = append(lines, wrap(l, inner, plain())...)
 	}
 	for _, s := range c.said {
-		lines = append(lines, cardBox(saidLines(s, inner-4, m.now, confirmBodyLines), inner)...)
+		said := saidLines(s, inner-4, m.now, confirmBodyLines)
+		if len(said) > 1 { // (its head ruled off, as the Discussion tab's cards, see discussionStops)
+			said = slices.Insert(said, 1, cardRule)
+		}
+		lines = append(lines, cardBox(said, inner)...)
 	}
 	// The question, then its keys: y, n in the accent
 	lines = append(lines, "", question)
