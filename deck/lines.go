@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
 )
@@ -342,16 +341,20 @@ func linesSaid(first, last lineRef) string {
 // on them back in it
 func (m *model) writeLines(r *board.Row) tea.Cmd {
 	_, to, first, last := m.lineRange()
-	path := m.lines.path
+	return m.linesBox(r, m.lines.path, to, first, last)
+}
+
+// linesBox: the box for a comment on path's lines first to last, under
+// the tab's code row to (writeLines'; its draft's again, see reopenDraft)
+func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef) tea.Cmd {
 	said := linesSaid(first, last)
 	heading := bold.Render(detailRow(r).Label()) + ": a comment on " + path + ", " + said
-	b := &talkBox{row: r.Key, tab: m.shownTab(), key: said, code: to, path: path, label: "a comment on " + said}
-	key := b.draftKey()
+	b := &talkBox{row: r.Key, tab: m.shownTab(), key: said, code: to, path: path, label: "a comment on " + said, first: first, last: last}
 	cmd := m.openText(heading, "a comment, in markdown", func(text string) tea.Cmd {
 		if strings.TrimSpace(text) == "" {
 			return nil
 		}
-		return m.draftLines(r, path, first, last, text, key)
+		return m.draftLines(r, path, first, last, text, *b)
 	})
 	if m.ask == nil {
 		return cmd
@@ -367,12 +370,12 @@ func (m *model) writeLines(r *board.Row) tea.Cmd {
 // rowDiff.head), shown at once as my drafts are; not taken (pushed to
 // since, an older review pending): told why, taken back, kept to write
 // again (its box's draft, see writeLines)
-func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text, key string) tea.Cmd {
+func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text string, box talkBox) tea.Cmd {
 	pr := detailRow(r)
 	d := m.diffs[diffKey(r)]
 	if d == nil || d.head == "" {
 		m.warn("%s: its diff's commit not known: fetch it again (R)", pr.Label())
-		m.keepUnsent(key, text)
+		m.keepUnsent(box, text)
 		return nil
 	}
 	side, start, line := last.side, "", itoa(last.num)
@@ -400,7 +403,7 @@ func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text,
 				break
 			}
 		}
-		m.keepUnsent(key, text)
+		m.keepUnsent(box, text)
 	}, pr.Label()+": comment drafted ("+linesSaid(first, last)+"): v to submit it",
 		"github_draft_comment", pr.Repo, itoa(pr.Number), d.head, path, side, start, line, text)
 }
@@ -484,8 +487,8 @@ func backCols(line string, from, to int, set string) string {
 	if set == "" || from >= to {
 		return line
 	}
-	mid := sgrSeq.ReplaceAllStringFunc(ansi.Cut(line, from, to), func(s string) string { return s + set })
-	return ansi.Cut(line, 0, from) + set + mid + "\x1b[0m" + ansi.Cut(line, to, width)
+	mid := sgrSeq.ReplaceAllStringFunc(cutCols(line, from, to), func(s string) string { return s + set })
+	return cutCols(line, 0, from) + set + mid + "\x1b[0m" + cutCols(line, to, width)
 }
 
 // lineScroll: the window's top (scroll, room high, top rows pinned over

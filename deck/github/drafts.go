@@ -216,3 +216,47 @@ func (c *Client) EditDraft(ctx context.Context, id, body string) error {
       updatePullRequestReviewComment(input: {pullRequestReviewCommentId: $id, body: $body}) { pullRequestReviewComment { id } } }`,
 		map[string]any{"id": id, "body": body}, &struct{}{})
 }
+
+// DraftReply: a reply in repo#number's review thread thread (its node
+// id), in my pending review (started when there's none yet, on the head),
+// not posted until I submit it. The reply's id: github_draft_reply
+func (c *Client) DraftReply(ctx context.Context, repo string, number int, thread, body string) (string, error) {
+	pr, review, err := c.pendingReview(ctx, repo, number)
+	if err != nil {
+		return "", err
+	}
+	created := ""
+	if review == "" {
+		var a struct {
+			AddPullRequestReview struct{ PullRequestReview struct{ ID string } }
+		}
+		if err := c.Query(ctx, `mutation($pr: ID!) {
+        addPullRequestReview(input: {pullRequestId: $pr}) { pullRequestReview { id } } }`,
+			map[string]any{"pr": pr}, &a); err != nil {
+			return "", err
+		}
+		review = a.AddPullRequestReview.PullRequestReview.ID
+		created = review
+	}
+	var a struct {
+		AddPullRequestReviewThreadReply struct{ Comment *struct{ ID string } }
+	}
+	err = c.Query(ctx, `mutation($review: ID!, $thread: ID!, $body: String!) {
+      addPullRequestReviewThreadReply(input: {pullRequestReviewId: $review, pullRequestReviewThreadId: $thread, body: $body}) {
+        comment { id } } }`, map[string]any{"review": review, "thread": thread, "body": body}, &a)
+	id := ""
+	if c := a.AddPullRequestReviewThreadReply.Comment; c != nil {
+		id = c.ID
+	}
+	if err != nil || id == "" {
+		if created != "" { // (the review started for it discarded)
+			_ = c.Query(ctx, `mutation($review: ID!) { deletePullRequestReview(input: {pullRequestReviewId: $review}) { clientMutationId } }`,
+				map[string]any{"review": created}, &struct{}{})
+		}
+		if err != nil {
+			return "", err
+		}
+		return "", errors.New("GitHub took no reply in that thread")
+	}
+	return id, nil
+}

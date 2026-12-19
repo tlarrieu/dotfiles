@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 )
 
 // boxedModel: the demo's pull request, its Discussion tab full screen,
@@ -32,7 +34,7 @@ func lineOf(lines []string, text string) int {
 
 // c on someone's comment: its box in the tab, right under it, in its
 // thread's card (its bar, its edges either side), no dialog; Enter: the
-// reply posted in its thread
+// reply drafted in its thread (my pending review's), shown at once
 func TestTalkBoxReply(t *testing.T) {
 	m, s := boxedModel(t, "k1") // (bob's, opening the thread)
 	press(m, "c")
@@ -52,11 +54,14 @@ func TestTalkBoxReply(t *testing.T) {
 		t.Error("a dialog's heading shown")
 	}
 	press(m, "enter")
-	if got := s.lastOf("github_comment"); !strings.Contains(got, "Agreed") || !strings.Contains(got, "t1") {
+	if got := s.lastOf("github_draft_reply"); got != "github_draft_reply acme/api 4127 t1 Agreed" || s.lastOf("github_comment") != "" {
 		t.Errorf("sent %q", got)
 	}
 	if m.ask != nil {
 		t.Error("still open")
+	}
+	if view := ansi.Strip(m.View()); !strings.Contains(view, "Agreed") || !strings.Contains(view, "draft") {
+		t.Errorf("not shown, a draft:\n%s", view)
 	}
 }
 
@@ -74,12 +79,13 @@ func TestTalkBoxEdit(t *testing.T) {
 	}
 	press(m, "esc")
 	if len(m.talkDrafts) != 0 {
-		t.Errorf("unchanged, kept: %q", m.talkDrafts)
+		t.Errorf("unchanged, kept: %v", m.talkDrafts)
 	}
 }
 
-// Esc with something typed: kept, by comment; back in its box next time
-// (told so), not in another's; sent: kept no more
+// Esc with something typed: kept, by comment, a stop of its own (j onto
+// it); back in its box next time (c on it, told so), not in another's;
+// sent: kept no more
 func TestTalkBoxDraft(t *testing.T) {
 	m, s := boxedModel(t, "k1")
 	press(m, "c")
@@ -91,20 +97,27 @@ func TestTalkBoxDraft(t *testing.T) {
 	m.View()
 	press(m, "j")
 	m.View()
+	if st := m.paneStops[m.talkAt()]; st.unsent == "" {
+		t.Fatalf("j: not onto the draft, on %q", st.key)
+	}
+	press(m, "j")
+	m.View()
 	press(m, "c") // (alice's, mine: an edit, its own text)
 	if m.ask == nil || strings.Contains(m.ask.input.Value(), "Half a thought") {
 		t.Fatalf("another's box: %+v", m.ask)
 	}
 	press(m, "esc")
-	talkOnKey(t, m, "k1")
+	m.View()
+	press(m, "k") // (back on the draft: c back in it)
+	m.View()
 	press(m, "c")
 	if m.ask == nil || m.ask.input.Value() != "Half a thought" || !strings.Contains(ansi.Strip(m.View()), "as left") {
 		t.Fatalf("not back, or not told: %+v", m.ask)
 	}
 	typed(m, ", finished")
 	press(m, "enter")
-	if !strings.Contains(s.lastOf("github_comment"), "Half a thought, finished") || len(m.talkDrafts) != 0 {
-		t.Errorf("sent %q, kept %q", s.lastOf("github_comment"), m.talkDrafts)
+	if !strings.Contains(s.lastOf("github_draft_reply"), "Half a thought, finished") || len(m.talkDrafts) != 0 {
+		t.Errorf("sent %q, kept %v", s.lastOf("github_draft_reply"), m.talkDrafts)
 	}
 }
 
@@ -154,5 +167,202 @@ func TestTalkBoxMentions(t *testing.T) {
 	}
 	if rule := lines[input+1]; !strings.Contains(rule, "├──") {
 		t.Errorf("not ruled off: %q", rule)
+	}
+}
+
+// C: a new comment's box pinned at the Discussion tab's bottom, the tab
+// at its end over it, full screen while it's open; Enter: posted, no
+// thread, beside the list again
+func TestNewBox(t *testing.T) {
+	m, s := demoModel(t)
+	m.width, m.height = 120, 30
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C")
+	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.new || !m.detailFull {
+		t.Fatalf("not its box, full screen: %+v", m.ask)
+	}
+	typed(m, "Shipping it")
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	label, input, last := lineOf(lines, "a new comment"), lineOf(lines, "❯ Shipping it"), lineOf(lines, "db/migrate")
+	if last < 0 || label <= last || input != label+1 || input < len(lines)-4 {
+		t.Fatalf("not at the bottom, under the tab's end (%d, %d, %d):\n%s", last, label, input, strings.Join(lines, "\n"))
+	}
+	press(m, "enter")
+	if got := s.lastOf("github_comment"); got != "github_comment acme/api 4127 Shipping it " {
+		t.Errorf("sent %q", got)
+	}
+	if m.ask != nil || m.detailFull {
+		t.Error("still open, or still full screen")
+	}
+}
+
+// Esc: what's typed kept, back in it next time; beside the list again; c
+// with nothing to put the cursor on: it too
+func TestNewBoxDraft(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C")
+	typed(m, "Later")
+	press(m, "esc")
+	if m.ask != nil || m.detailFull {
+		t.Fatal("esc: still open, or still full screen")
+	}
+	d := m.details["pr:acme/api#4127"]
+	d.Threads, d.Comments, d.Reviews = nil, nil, nil
+	m.gen++
+	m.View()
+	press(m, "c")
+	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.new || m.ask.input.Value() != "Later" {
+		t.Fatalf("c, nothing to answer: not the new comment's box, as left: %+v", m.ask)
+	}
+}
+
+// The tab under it scrolled with pgup, pgdown; at its end again: kept
+// there as the box grows
+func TestNewBoxScrolls(t *testing.T) {
+	m, _ := demoModel(t)
+	m.width, m.height = 120, 24
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	m.View()
+	press(m, "C")
+	m.View()
+	end := m.scroll
+	press(m, "pgup")
+	m.View()
+	if m.scroll >= end {
+		t.Fatalf("pgup: %d, its end %d", m.scroll, end)
+	}
+	for range 5 {
+		press(m, "pgdown")
+	}
+	press(m, "alt+enter")
+	typed(m, "more")
+	m.View()
+	if m.scroll <= end {
+		t.Errorf("not kept at its end as it grew: %d, was %d", m.scroll, end)
+	}
+}
+
+// The open box in its comment's frame, the rule over it too (in the
+// accent); its glyph two cells wide, a space more after it
+func TestTalkBoxFramed(t *testing.T) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+	m, _ := boxedModel(t, "k1")
+	m.gen++
+	press(m, "c")
+	lines := strings.Split(m.View(), "\n")
+	label := -1
+	for i, l := range lines {
+		if strings.Contains(ansi.Strip(l), gComment+"  a reply to bob's thread") {
+			label = i
+		}
+	}
+	if label < 1 {
+		t.Fatalf("no label, its glyph and two spaces:\n%s", ansi.Strip(strings.Join(lines, "\n")))
+	}
+	if rule := lines[label-1]; !strings.Contains(ansi.Strip(rule), "├─") || !strings.Contains(rule, sgrOf(accent)+"├") {
+		t.Errorf("the rule over it not in the frame: %q", rule)
+	}
+}
+
+// Left (esc): drawn where it was, dimmed, told a draft; a new comment's
+// at the tab's bottom; a line's under its line
+func TestTalkBoxDraftShown(t *testing.T) {
+	m, _ := boxedModel(t, "k1")
+	press(m, "c")
+	typed(m, "Agreed")
+	press(m, "esc")
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	said, draft, next := lineOf(lines, "currency.round(amount)"), lineOf(lines, "a reply to bob's thread · draft"), lineOf(lines, "alice ·")
+	if draft <= said || lines[draft+1] == "" || !strings.Contains(lines[draft+1], "❯ Agreed") || next <= draft {
+		t.Fatalf("not under bob's, dimmed (%d, %d, %d):\n%s", said, draft, next, strings.Join(lines, "\n"))
+	}
+	press(m, "esc", "C")
+	typed(m, "Later")
+	press(m, "esc")
+	lines = strings.Split(ansi.Strip(m.View()), "\n")
+	if at := lineOf(lines, "a new comment · draft"); at < len(lines)-5 || !strings.Contains(lines[at+1], "❯ Later") {
+		t.Errorf("a new comment's not at the bottom:\n%s", strings.Join(lines, "\n"))
+	}
+	l, _ := linesModel(t, 150)
+	drawn(l, "c", "c")
+	typed(l, "Hmm")
+	press(l, "esc")
+	lines = strings.Split(ansi.Strip(l.View()), "\n")
+	if line, draft := lineOf(lines, "│   one"), lineOf(lines, "a comment on line 1 · draft"); line < 0 || draft != line+2 {
+		t.Errorf("a line's not under it (%d, %d):\n%s", line, draft, strings.Join(lines, "\n"))
+	}
+}
+
+// The terminal's cursor where one types in a box framed (line mode's on a
+// thread): not on the frame's border, the mark it cuts copied there
+func TestTalkBoxCursor(t *testing.T) {
+	m, _ := linesModel(t, 100)
+	d := m.details[detailKey(m.selected())]
+	d.Threads = append(d.Threads, thread{ID: "t5", Path: "a.rb", Line: 2, Side: "RIGHT", Author: "bob", Body: "Why deux?", At: m.now, Comment: "C5"})
+	m.gen++
+	drawn(m, "c")
+	lineOnStop(t, m, "C5")
+	drawn(m, "c")
+	frame := m.View()
+	at := cursorAt.Load()
+	if at == nil {
+		t.Fatal("no cursor")
+	}
+	l := []rune(ansi.Strip(strings.Split(frame, "\n")[at[0]]))
+	if col := strings.Index(string(l), "❯ "); col < 0 || at[1] != len([]rune(string(l)[:col]))+2 {
+		t.Errorf("cursor at %d, not after the ❯: %q", at[1], string(l))
+	}
+	if strings.Contains(frame, cursorMark) {
+		t.Error("a mark left in the frame")
+	}
+}
+
+// A line's draft left (esc): j, k onto it in line mode, c back in it, x
+// discarding it
+func TestLineModeUnsent(t *testing.T) {
+	m, _ := linesModel(t, 150)
+	drawn(m, "c")
+	drawn(m, "c")
+	typed(m, "Half a thought")
+	press(m, "esc")
+	m.View()
+	if len(m.talkDrafts) != 1 {
+		t.Fatalf("not kept: %v", m.talkDrafts)
+	}
+	on := func() stop {
+		for range 40 {
+			if s, ok := m.lineStop(); ok && s.unsent != "" {
+				return s
+			}
+			drawn(m, "j")
+		}
+		t.Fatalf("never onto the draft: on %+v", m.lines)
+		return stop{}
+	}
+	for m.lines.at > 0 || m.lines.stop != "" {
+		drawn(m, "k")
+	}
+	on()
+	if !strings.Contains(ansi.Strip(m.View()), "Half a thought") {
+		t.Fatal("not shown")
+	}
+	drawn(m, "c")
+	if m.ask == nil || m.ask.input.Value() != "Half a thought" {
+		t.Fatalf("c: not back in it: %+v", m.ask)
+	}
+	press(m, "esc")
+	m.View()
+	on()
+	drawn(m, "x")
+	if len(m.talkDrafts) != 0 || strings.Contains(ansi.Strip(m.View()), "Half a thought") || m.lines == nil {
+		t.Fatalf("x: not discarded: %v", m.talkDrafts)
 	}
 }

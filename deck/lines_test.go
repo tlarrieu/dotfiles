@@ -309,7 +309,7 @@ func TestLineModeFileMark(t *testing.T) {
 	t.Error("no head")
 }
 
-// On someone's thread: c a reply in it, its box in the tab under their
+// On someone's thread: c a reply in it (a draft), its box in the tab under their
 // comment; x its thread resolved
 func TestLineModeThread(t *testing.T) {
 	m, s := linesModel(t, 150)
@@ -328,7 +328,7 @@ func TestLineModeThread(t *testing.T) {
 		t.Fatalf("its box not under the comment (%d, %d):\n%s", said, box, strings.Join(lines, "\n"))
 	}
 	press(m, "enter")
-	if got := s.lastOf("github_comment"); !strings.Contains(got, "Because") || !strings.Contains(got, "t5") {
+	if got := s.lastOf("github_draft_reply"); !strings.Contains(got, "Because") || !strings.Contains(got, "t5") {
 		t.Errorf("sent %q", got)
 	}
 	m.View()

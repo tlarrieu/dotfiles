@@ -72,7 +72,11 @@ var native = map[string]func(a args) (string, error){
 	"github_draft_comment": gh(func(c *github.Client, a args) (string, error) {
 		return c.DraftComment(a.ctx, a.at(0), a.number(1), a.at(2), a.at(3), a.at(4), a.at(5), a.at(6), a.at(7))
 	}),
-	"github_edit_draft": gh(func(c *github.Client, a args) (string, error) { return "", c.EditDraft(a.ctx, a.at(0), a.at(1)) }),
+	"github_draft_reply": gh(func(c *github.Client, a args) (string, error) {
+		return c.DraftReply(a.ctx, a.at(0), a.number(1), a.at(2), a.at(3))
+	}),
+	"github_delete_comment": gh(func(c *github.Client, a args) (string, error) { return "", c.DeleteComment(a.ctx, a.at(0)) }),
+	"github_edit_draft":     gh(func(c *github.Client, a args) (string, error) { return "", c.EditDraft(a.ctx, a.at(0), a.at(1)) }),
 	"github_ready": gh(func(c *github.Client, a args) (string, error) {
 		return "", c.Ready(a.ctx, a.at(0), a.number(1), a.at(2) == "undo")
 	}),

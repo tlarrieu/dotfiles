@@ -382,9 +382,9 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	lineAt := -1             // (line mode's cursor, moved: in sight, see lines.go)
 	boxFrom, boxTo := -1, -1 // (comment mode's box: in sight, see talkbox.go)
 	if !agent {
+		content, boxFrom, boxTo = m.talkBoxes(content) // (first: what's under them moved, the cursors' frames as drawn)
 		content, follow = m.talkFrame(content)
 		content, lineAt = m.lineFrame(content)
-		content, boxFrom, boxTo = m.talkBoxFrame(content)
 	}
 	m.paneDrop = 0
 	var top []string
@@ -449,6 +449,13 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 			pinned = pinned[min(over, len(pinned)):]
 		}
 	}
+	if a := m.newBoxOn(); a != nil && !agent { // (a new comment's, at the Discussion tab's bottom: see talkbox.go)
+		foot = m.newBoxFoot(a, width)
+		reserve = len(foot)
+	} else if d, ok := m.newDraftOn(); ok && !agent { // (left: dimmed there)
+		foot = newDraftFoot(d, width)
+		reserve = len(foot)
+	}
 	avail := max(height-len(top), 0)
 	room := max(avail-len(pinned)-reserve, 0)
 	// What the prompt hides (all of it, but its own rows: as tall as it
@@ -471,6 +478,13 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	}
 	jumped := sticky && m.hunkJump != 0 && m.landHunk(len(content), room)           // (see hunks.go)
 	jumped = sticky && m.fileJump != "" && m.landFile(len(content), room) || jumped // (see viewed.go)
+	if a := m.newBoxOn(); a != nil && !agent {                                      // (at its end as it opened, kept there as the box grows)
+		end := max(len(content)-room, 0)
+		if a.talk.end < 0 || m.scroll >= a.talk.end {
+			m.scroll = end
+		}
+		a.talk.end = end
+	}
 	m.scroll = max(min(m.scroll, max(len(content)-room, 0)), -m.pastEnd)
 	if sticky { // (past what's left of a file under its pinned head, see snapSticky; not off the cursor)
 		if follow == nil && !jumped && lineAt < 0 && !m.lineOn() {
@@ -528,10 +542,10 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 			}
 		}
 	}
-	// The Agent tab's box at the bottom, however short its transcript: the
+	// The Agent tab's box at the bottom (a new comment's), however short its tab: the
 	// room left blank over what's pinned (right over the box, as ever)
 	gap := 0
-	if agent && len(foot) > 0 || !agent && len(pinned) > 0 {
+	if len(foot) > 0 || !agent && len(pinned) > 0 {
 		gap = max(avail-reserve-len(content)-len(pinned)-past, 0)
 	}
 	body := append(append(append(content, make([]string, gap)...), pinned...), make([]string, past)...)
@@ -976,7 +990,7 @@ var keyGroups = []struct {
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
 	{"Comments", [][2]string{{"c", "Discussion: comment mode (cc: edit my latest)"}, {"C", "Discussion: a new comment"},
 		{"c", "Overview: edit the description"}, {"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
-		{"c", "reply, edit mine"}, {"C", "a new comment"}, {"x", "resolve its thread, hide it, delete my draft"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"},
+		{"c", "reply, edit mine"}, {"C", "a new comment"}, {"x", "resolve its thread, hide it, delete my draft; mine: delete or that"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"},
 		{"c", "full screen, Code: lines (v range, c write; on a comment: c answer, x resolve)"}}, false},
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"þ/ß", "full screen, a diff: next, previous hunk"},
 		{"ctrl+k", "full screen, Code tab: the spec, its code"},

@@ -91,3 +91,19 @@ func (o *cursorOutput) Write(p []byte) (int, error) {
 	}
 	return n, err
 }
+
+// cutCols: line's columns from to to, as ansi.Cut, its cursor's mark kept
+// in the piece the cursor is in alone (ansi.Cut keeps every escape
+// sequence, wherever: the mark copied in each piece, the cursor put on
+// the first's spot)
+func cutCols(line string, from, to int) string {
+	out := ansi.Cut(line, from, to)
+	j := strings.Index(line, cursorMark)
+	if j < 0 {
+		return out
+	}
+	if col := ansi.StringWidth(line[:j]); col < from || col >= to && to < ansi.StringWidth(line) { // (at its end: the last piece's)
+		out = strings.ReplaceAll(out, cursorMark, "")
+	}
+	return out
+}

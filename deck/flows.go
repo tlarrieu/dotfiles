@@ -584,10 +584,11 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		m.keepTalkDraft(a) // (comment mode's box: what's typed kept, see talkbox.go)
+		m.closeTalkBox(a)
 		m.ask = nil
 		return nil
-	case "pgup", "pgdown": // inline: the transcript above scrolled, half the room
-		if a.pane {
+	case "pgup", "pgdown": // inline: the transcript above scrolled, half the room (a comment's box: its tab)
+		if a.pane || a.talk != nil {
 			for range max(m.listHeight()/2, 1) {
 				if msg.String() == "pgup" {
 					m.detailUp()

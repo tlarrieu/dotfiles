@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,9 +37,13 @@ type answer struct {
 }
 
 // newComment: C on the Discussion tab (c there, none to put the cursor
-// on): a new comment on r
+// on): a new comment on r, its box at the tab's bottom (see talkbox.go)
 func (m *model) newComment(r *board.Row) tea.Cmd {
-	return m.openComment(r, talkWhat(r))
+	cmd := m.openComment(r, talkWhat(r))
+	if m.ask != nil {
+		m.openNewBox(m.ask, r)
+	}
+	return cmd
 }
 
 // openReply: the reply to to (on r, what: its name), its box in comment
@@ -54,9 +59,44 @@ func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.
 		if to.quote != "" {
 			text = quoted(to, text)
 		}
+		if to.thread != "" && r.Ticket == nil {
+			return m.draftReply(r, a.talk, to.thread, text)
+		}
 		return m.postComment(r, what, to.thread, text, true)
 	}
 	return cmd
+}
+
+// draftReply: text, a reply in r's review thread thread, in my pending
+// review (see github_draft_reply): shown at once, a draft, submitted with
+// the rest (v); taken back if GitHub won't, its box's text kept (box nil:
+// none)
+func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.Cmd {
+	pr := detailRow(r)
+	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Draft: true, Mine: true}
+	var kept talkBox
+	if box != nil {
+		kept = *box
+	}
+	return m.talkChange(r, func(d *detail) {
+		for i := range d.Threads {
+			if d.Threads[i].ID == thread {
+				d.Threads[i].Comments = append(slices.Clone(d.Threads[i].Comments), c)
+				d.Threads[i].Replies++
+			}
+		}
+	}, func(d *detail) {
+		for i := range d.Threads {
+			t := &d.Threads[i]
+			if j := slices.IndexFunc(t.Comments, func(o comment) bool { return o.ID == "" && o.Draft && o.Body == text }); t.ID == thread && j >= 0 {
+				t.Comments = slices.Delete(slices.Clone(t.Comments), j, j+1)
+				t.Replies = max(t.Replies-1, 0)
+			}
+		}
+		if box != nil {
+			m.keepUnsent(kept, text)
+		}
+	}, pr.Label()+": reply drafted: v to submit it", "github_draft_reply", pr.Repo, itoa(pr.Number), thread, text)
 }
 
 // answerHeading: a prompt's heading, answering a (zero: a new comment) on

@@ -19,10 +19,14 @@ import (
 // ccWithin), on my latest, edited. j, k the next comment, the previous
 // one; J, K the next thread, the previous one (a review's summary, a
 // comment on its own: a thread of its own); gg, G the first, the last.
+// Resolved threads, hidden comments passed (see talkable).
 // The tab scrolled to keep it in sight, and only then. On it: c a reply
-// (in its thread, else quoting it), mine edited instead; C a new comment
-// (as off the mode, see newComment); x its review thread resolved (unresolved), else it hidden on GitHub, its
-// reason picked (shown again), y its link copied, o opened. A resolved
+// (in its thread a draft of my pending review, see draftReply; else
+// quoting it, posted), mine edited instead; C a new comment (as off the
+// mode, see newComment); x a draft of mine deleted (confirmed), a posted
+// comment of mine deleted or not (picked, see pickMine), else its review
+// thread resolved (unresolved), else it hidden on GitHub, its reason
+// picked (shown again), y its link copied, o opened. A resolved
 // thread, a hidden comment: folded, but under the cursor. + a reaction
 // (see reactions.go). The selected comment framed: its borders
 // in the accent, centered as the cursor moves (the eyes kept
@@ -49,6 +53,8 @@ type stop struct {
 	resolved, hidden bool
 	react            string // what + reacts to (a comment's id, a review's)
 	drop             string // x's first: a draft of mine, deleted (its id)
+	del              string // x's next: a comment of mine, posted, deleted or not (see pickMine)
+	unsent           string // a draft left in its box (its key, see talkDrafts): c back in it, x discarding it
 	fold             string // what's unfolded while the cursor's on it (see talkOpen): a resolved thread's id, a hidden comment's
 }
 
@@ -116,6 +122,9 @@ func threadStop(t thread, i, from, to, left, right int) stop {
 	case i > 0 && i <= len(t.Comments) && t.Comments[i-1].Draft && t.Comments[i-1].Mine && t.Comments[i-1].ID != "":
 		s.drop = t.Comments[i-1].ID
 	}
+	if a, ok := threadMine(t, i); ok && s.drop == "" && !t.Draft {
+		s.del = a.edit
+	}
 	if t.Resolved {
 		s.fold = t.ID
 	}
@@ -133,6 +142,9 @@ func saidStop(id, author, state, body, url string, bot, mine bool, at time.Time,
 	}
 	if a, ok := saidMine(id, author, state, body, mine, at); ok {
 		s.edit = &a
+		if state == "" { // (a conversation's; a review's summary GitHub won't delete)
+			s.del = id
+		}
 	}
 	return s
 }
@@ -248,21 +260,53 @@ func (m *model) talkTo(i int) {
 	m.talk.at, m.talk.key, m.talk.follow, m.talk.open = i, m.paneStops[i].key, true, m.paneStops[i].fold
 }
 
+// talkable: whether the cursor goes onto s: an open comment, a draft; a
+// resolved thread's, a hidden one, not (folded: see stop.fold)
+func talkable(s stop) bool { return s.fold == "" }
+
+// talkStep: the next stop the cursor goes onto from at (dir 1), the
+// previous (-1); none: at
+func talkStep(stops []stop, at, dir int) int {
+	for i := at + dir; i >= 0 && i < len(stops); i += dir {
+		if talkable(stops[i]) {
+			return i
+		}
+	}
+	return at
+}
+
+// talkFirst: the first stop the cursor goes onto in group (-1: any group;
+// none: -1)
+func talkFirst(stops []stop, group int) int {
+	return slices.IndexFunc(stops, func(s stop) bool { return talkable(s) && (group < 0 || s.group == group) })
+}
+
+// talkLast: the last stop the cursor goes onto (-1: none)
+func talkLast(stops []stop) int {
+	for i := len(stops) - 1; i >= 0; i-- {
+		if talkable(stops[i]) {
+			return i
+		}
+	}
+	return -1
+}
+
 // enterTalk: c on the Discussion tab, comment mode on, on the first
-// comment in sight; none: a new comment
+// comment in sight (resolved, hidden ones passed, see talkable); none: a
+// new comment
 func (m *model) enterTalk() tea.Cmd {
 	r := m.selected()
 	tab := m.shownTab()
 	if r == nil || !m.detailShown() || tab != tabDiscussion {
 		return nil
 	}
-	if len(m.paneStops) == 0 {
+	first := talkFirst(m.paneStops, -1)
+	if first < 0 {
 		return m.newComment(r)
 	}
 	m.talk = &talkCursor{row: r.Key, tab: tab, since: time.Now()}
-	first := 0
 	for i, s := range m.paneStops {
-		if s.to > m.paneFrom && s.from < m.paneTo {
+		if talkable(s) && s.to > m.paneFrom && s.from < m.paneTo {
 			first = i
 			break
 		}
@@ -287,31 +331,27 @@ func (m *model) talkKey(k string) (tea.Cmd, bool) {
 	switch k {
 	case "esc":
 		m.talk = nil
-	case "j", "down":
-		m.talkTo(min(at+1, len(stops)-1))
+	case "j", "down": // (resolved, hidden ones passed: see talkable)
+		m.talkTo(talkStep(stops, at, 1))
 	case "k", "up":
-		m.talkTo(max(at-1, 0))
+		m.talkTo(talkStep(stops, at, -1))
 	case "J": // the next thread's first
-		i := at
-		for i < len(stops) && stops[i].group == s.group {
-			i++
+		for i := at + 1; i < len(stops); i++ {
+			if stops[i].group != s.group && talkable(stops[i]) {
+				m.talkTo(i)
+				break
+			}
 		}
-		m.talkTo(min(i, len(stops)-1))
 	case "K": // its thread's first, else the previous one's
-		i := at
-		if i > 0 && stops[i-1].group == s.group {
-			for i > 0 && stops[i-1].group == s.group {
-				i--
-			}
-		} else if i > 0 {
-			i--
-			for i > 0 && stops[i-1].group == stops[at-1].group {
-				i--
-			}
+		if first := talkFirst(stops, s.group); first >= 0 && first < at {
+			m.talkTo(first)
+		} else if prev := talkStep(stops, at, -1); prev != at {
+			m.talkTo(talkFirst(stops, stops[prev].group))
 		}
-		m.talkTo(i)
 	case "G":
-		m.talkTo(len(stops) - 1)
+		if last := talkLast(stops); last >= 0 {
+			m.talkTo(last)
+		}
 	case "c":
 		if time.Since(m.talk.since) < ccWithin { // (cc: see ccWithin)
 			return m.editLatest(r), true
@@ -356,17 +396,24 @@ var hideReasons = []struct{ label, value, told string }{
 	{"Low quality", "LOW_QUALITY", "low-quality"},
 }
 
-// talkX: x on s: its review thread resolved, or unresolved; else it
-// hidden (its reason picked), or shown again. Shown at once, taken back
+// talkX: x on s: my draft deleted; mine posted, deleted or not (see
+// pickMine); else its review thread
+// resolved, or unresolved; else it hidden (its reason picked), or shown
+// again. Shown at once, taken back
 // if it fails (see talkChange)
 func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 	what := talkWhat(r)
 	switch {
+	case s.unsent != "":
+		m.dropUnsent(s)
+		return nil
 	case r.Ticket != nil:
 		m.say("Linear's MCP can't resolve a ticket's threads")
 		return nil
 	case s.drop != "":
 		return m.confirmDrop(r, s.drop)
+	case s.del != "":
+		return m.pickMine(r, s)
 	case s.resolve != "":
 		id, now := s.resolve, !s.resolved
 		toggle := func(to bool) func(*detail) {
@@ -509,6 +556,9 @@ func (m *model) talkReply(r *board.Row, s stop) tea.Cmd {
 // answerStop: c on s (comment mode's, line mode's): mine edited, else
 // answered (see talkReply), its box in the tab
 func (m *model) answerStop(r *board.Row, s stop) tea.Cmd {
+	if s.unsent != "" {
+		return m.unsentStop(r, s)
+	}
 	if s.edit != nil {
 		return m.openEdit(r, talkWhat(r), *s.edit, s.key)
 	}
@@ -521,7 +571,7 @@ func (m *model) editLatest(r *board.Row) tea.Cmd {
 	m.talk.since = time.Time{} // (a third c: on what it's on)
 	latest := -1
 	for i, s := range m.paneStops {
-		if s.edit != nil && (latest < 0 || !s.edit.at.Before(m.paneStops[latest].edit.at)) {
+		if s.edit != nil && talkable(s) && (latest < 0 || !s.edit.at.Before(m.paneStops[latest].edit.at)) {
 			latest = i
 		}
 	}
@@ -595,7 +645,7 @@ func accentCols(line string, from, to int) string {
 	if from >= to {
 		return line
 	}
-	return ansi.Cut(line, 0, from) + "\x1b[0m" + accent.Render(ansi.Strip(ansi.Cut(line, from, to))) + ansi.Cut(line, to, width)
+	return cutCols(line, 0, from) + "\x1b[0m" + accent.Render(ansi.Strip(cutCols(line, from, to))) + cutCols(line, to, width)
 }
 
 // talkScroll: the scroll centering s (its top in sight, taller than the
@@ -639,6 +689,49 @@ func (m *model) confirmDrop(r *board.Row, id string) tea.Cmd {
 				func(d *detail) { d.Threads = before }, what+": draft deleted", "github_edit_draft", id, "") // (no body: deleted, see EditDraft)
 		}}
 	return nil
+}
+
+// pickMine: x on a comment of mine, posted (s): deleted for good, or what
+// x does on another's (its thread resolved, unresolved; it hidden, shown
+// again), picked (esc: neither)
+func (m *model) pickMine(r *board.Row, s stop) tea.Cmd {
+	items := []pickItem{{label: "Delete it, for good", value: "delete"}}
+	switch {
+	case s.resolve != "" && s.resolved:
+		items = append(items, pickItem{label: "Unresolve its thread", value: "else"})
+	case s.resolve != "":
+		items = append(items, pickItem{label: "Resolve its thread", value: "else"})
+	case s.hidden:
+		items = append(items, pickItem{label: "Show it again", value: "else"})
+	case s.hide != "":
+		items = append(items, pickItem{label: "Hide it", value: "else"})
+	}
+	for i := range items {
+		items[i].glyph = dim.Render(itoa(i+1) + " ")
+	}
+	what, id := talkWhat(r), s.del
+	m.picker = newPicker(r, bold.Render(what)+": my comment", items, false, func(chosen []pickItem) tea.Cmd {
+		if chosen[0].value == "delete" {
+			return m.deleteMine(r, id)
+		}
+		s.del = ""
+		return m.talkX(r, s)
+	})
+	m.picker.keyed = true
+	return nil
+}
+
+// deleteMine: my comment id, posted, deleted for good: at once on its tab
+// (a thread's first: the thread, its replies GitHub's to tell once
+// fetched again), back if GitHub won't
+func (m *model) deleteMine(r *board.Row, id string) tea.Cmd {
+	var threads []thread
+	var comments []comment
+	return m.talkChange(r, func(d *detail) {
+		threads, comments = d.Threads, d.Comments
+		d.Threads = slices.DeleteFunc(dropDraft(d.Threads, id), func(t thread) bool { return t.Comment == id })
+		d.Comments = slices.DeleteFunc(slices.Clone(d.Comments), func(c comment) bool { return c.ID == id })
+	}, func(d *detail) { d.Threads, d.Comments = threads, comments }, talkWhat(r)+": comment deleted", "github_delete_comment", id)
 }
 
 // dropDraft: threads, my draft id gone (a thread's first: the thread), as

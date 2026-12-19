@@ -194,8 +194,8 @@ func TestTalkMode(t *testing.T) {
 	}
 	press(m, "G")
 	m.View()
-	if m.talkAt() != len(stops)-1 {
-		t.Fatalf("G: at %d of %d", m.talkAt(), len(stops))
+	if last := talkLast(stops); m.talkAt() != last || last == len(stops)-1 {
+		t.Fatalf("G: at %d, not the last open one (%d of %d: the demo's last folded)", m.talkAt(), last, len(stops))
 	}
 	press(m, "g", "g")
 	m.View()
@@ -212,6 +212,38 @@ func TestTalkMode(t *testing.T) {
 	m.View()
 	if m.talkOn() {
 		t.Fatal("another tab: still on")
+	}
+}
+
+// j, k, J, K: onto open comments, drafts alone, resolved threads, hidden
+// comments passed
+func TestTalkSkipsFolded(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	m.View()
+	talkIn(m)
+	folded := 0
+	for _, s := range m.paneStops {
+		folded += boolInt(!talkable(s))
+	}
+	if folded == 0 {
+		t.Fatal("the demo has no resolved thread, no hidden comment")
+	}
+	seen := map[int]bool{}
+	for _, keys := range [][]string{{"j"}, {"k"}, {"J"}, {"K"}} {
+		for range len(m.paneStops) + 1 {
+			press(m, keys...)
+			m.View()
+			at := m.talkAt()
+			seen[at] = true
+			if s := m.paneStops[at]; !talkable(s) {
+				t.Fatalf("%v: onto %q, folded", keys, s.key)
+			}
+		}
+	}
+	if len(seen)+folded != len(m.paneStops) {
+		t.Errorf("not onto every open one: %d of %d (%d folded)", len(seen), len(m.paneStops), folded)
 	}
 }
 
@@ -407,16 +439,16 @@ func shown(m *model, text string) bool {
 	return strings.Contains(ansi.Strip(m.View()), text)
 }
 
-// x on a review thread's comment: resolved at once, the cursor kept on it
-// (unfolded under it, its first comment's); x again: unresolved. GitHub
+// x on a review thread's comment: resolved at once (mine: picked), the
+// cursor kept on it (unfolded under it, its first comment's); x again: unresolved. GitHub
 // refusing: taken back, told
 func TestTalkResolve(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabDiscussion)
-	talkOnKey(t, m, "k2") // (alice's reply)
-	press(m, "x")
 	d := m.details["pr:acme/api#4127"]
+	talkOnKey(t, m, "k2") // (alice's reply: mine, posted: its thread resolved, picked)
+	press(m, "x", "2")
 	if !d.Threads[0].Resolved || s.last(s.called) != "github_resolve t1 true" {
 		t.Fatalf("x: resolved %v, %q", d.Threads[0].Resolved, s.last(s.called))
 	}
@@ -577,6 +609,7 @@ func TestTalkReact(t *testing.T) {
 // each of them (see native)
 func TestTalkHelpersNative(t *testing.T) {
 	for _, fn := range []string{"github_comment", "github_edit_comment", "github_resolve", "github_hide", "github_react", "github_edit_draft",
+		"github_draft_reply", "github_delete_comment",
 		"linear_comment", "linear_edit_comment", "github_edit_pr", "linear_save"} {
 		if native[fn] == nil {
 			t.Errorf("%s: not one of deck's helpers", fn)
@@ -668,5 +701,78 @@ func TestTalkDropDraft(t *testing.T) {
 	th := thread{ID: "t8", Comment: "PRRC_1", Author: "bob", Body: "Hm", Replies: 1, Comments: []comment{{ID: "PRRC_2", Author: "me", Mine: true, Draft: true}}}
 	if got := dropDraft([]thread{th}, "PRRC_2"); len(got) != 1 || len(got[0].Comments) != 0 || got[0].Replies != 0 || len(th.Comments) != 1 {
 		t.Errorf("a draft reply dropped: %+v (was %+v)", got, th)
+	}
+}
+
+// x on a comment of mine, posted: delete it or what x does on another's,
+// picked (esc: neither); deleted: gone at once, back if GitHub refuses. A
+// conversation's: delete or hide; a review's summary of mine, no delete
+// (hidden, as another's)
+func TestTalkDeleteMine(t *testing.T) {
+	m, s := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	showTab(m, tabDiscussion)
+	d := m.details["pr:acme/api#4127"]
+	d.Comments = append(d.Comments, comment{ID: "IC_7", Author: "alice", Body: "Rates refreshed.", At: m.now, Mine: true})
+	d.Reviews = append(d.Reviews, review{ID: "PRR_5", Author: "alice", State: "COMMENTED", Body: "Looks fine to me.", At: m.now, Mine: true})
+	m.gen++
+	labels := func() (out []string) {
+		for _, it := range m.picker.items {
+			out = append(out, it.label)
+		}
+		return out
+	}
+	talkOnKey(t, m, "k2") // (alice's reply: mine)
+	press(m, "x")
+	if m.picker == nil || !slices.Equal(labels(), []string{"Delete it, for good", "Resolve its thread"}) {
+		t.Fatalf("x on mine: no pick: %+v", m.picker)
+	}
+	n := len(s.called)
+	press(m, "esc")
+	if m.picker != nil || len(s.called) != n || d.Threads[0].Resolved || len(d.Threads[0].Comments) != 1 {
+		t.Fatalf("esc: done all the same %q", s.called[n:])
+	}
+	s.replies["github_delete_comment"] = "!Resource not accessible by integration"
+	talkOnKey(t, m, "k2")
+	press(m, "x", "1")
+	if !m.noteFailed || len(m.details["pr:acme/api#4127"].Threads[0].Comments) != 1 {
+		t.Fatalf("refused: not back, or not told: %q", m.note)
+	}
+	delete(s.replies, "github_delete_comment")
+	talkOnKey(t, m, "k2")
+	press(m, "x", "1")
+	if s.lastOf("github_delete_comment") != "github_delete_comment k2" || shown(m, "Fair: moving it") || d.Threads[0].Resolved {
+		t.Fatalf("1: not deleted, or still shown: %q", s.lastOf("github_delete_comment"))
+	}
+	talkOnKey(t, m, "IC_7")
+	press(m, "x")
+	if m.picker == nil || !slices.Equal(labels(), []string{"Delete it, for good", "Hide it"}) {
+		t.Fatalf("a conversation's: %+v", m.picker)
+	}
+	press(m, "1")
+	if s.lastOf("github_delete_comment") != "github_delete_comment IC_7" || shown(m, "Rates refreshed.") {
+		t.Fatalf("a conversation's: not deleted: %q", s.lastOf("github_delete_comment"))
+	}
+	talkOnKey(t, m, "PRR_5")
+	press(m, "x")
+	if m.picker == nil || slices.Contains(labels(), "Delete it, for good") {
+		t.Errorf("my review's summary: a deletion offered, or no hiding picked")
+	}
+}
+
+// A draft reply GitHub refuses: taken back, its text kept in its box
+func TestTalkDraftReplyRefused(t *testing.T) {
+	m, s := boxedModel(t, "k1")
+	s.replies["github_draft_reply"] = "!Pull request review thread is outdated"
+	press(m, "c")
+	typed(m, "Agreed")
+	press(m, "enter")
+	if !m.noteFailed || len(m.details["pr:acme/api#4127"].Threads[0].Comments) != 1 {
+		t.Fatalf("not taken back, or not told: %q", m.note)
+	}
+	talkOnKey(t, m, "k1")
+	press(m, "c")
+	if m.ask == nil || m.ask.input.Value() != "Agreed" {
+		t.Fatalf("its text not kept: %+v", m.ask)
 	}
 }

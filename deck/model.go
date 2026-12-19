@@ -190,9 +190,9 @@ type model struct {
 	drawnFull              bool
 	drawnSpans             []fileSpan
 	drawnHunks             []int
-	drawnNoise             []fileSpan        // beside the list: the noise hidden of the diff drawn (see pickFile)
-	filePick               string            // ctrl+t off a diff: the Code tab whose files to pick from once drawn (see hunkTab)
-	talkDrafts             map[string]string // comment mode's boxes, closed unsent: what's typed in each (see talkbox.go)
+	drawnNoise             []fileSpan           // beside the list: the noise hidden of the diff drawn (see pickFile)
+	filePick               string               // ctrl+t off a diff: the Code tab whose files to pick from once drawn (see hunkTab)
+	talkDrafts             map[string]talkDraft // comments' boxes, closed unsent: what's typed in each (see talkbox.go)
 	// Comment mode (c on the Discussion tab, see talk.go): its cursor (nil: off); the stops
 	// of the tab drawn last, the lines of it shown (from, to)
 	talk             *talkCursor
@@ -1442,8 +1442,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.showDone = !m.showDone
 			m.refilter()
 		case "gg": // (the details full: their top)
-			if m.talkOn() { // (comment mode's: its first comment)
-				m.talkTo(0)
+			if m.talkOn() { // (comment mode's: its first comment, see talkable)
+				m.talkTo(talkFirst(m.paneStops, -1))
 			} else if m.full() {
 				m.detailEdge(false)
 				m.jumpHunk(-2) // (its first hunk marked, see hunks.go)

@@ -276,6 +276,36 @@ func (c *Client) EditComment(ctx context.Context, id, body string) error {
 	return c.Query(ctx, `mutation($id: ID!, $body: String!) { `+mutation+` }`, map[string]any{"id": id, "body": body}, &struct{}{})
 }
 
+// DeleteComment: a comment of mine (its node id: on a conversation, in a
+// review thread) deleted for good; a review's summary can't be (GitHub
+// keeps the review): github_delete_comment
+func (c *Client) DeleteComment(ctx context.Context, id string) error {
+	var a struct {
+		Node *struct {
+			Typename string `json:"__typename"`
+		}
+	}
+	if err := c.Query(ctx, `query($id: ID!) { node(id: $id) { __typename } }`, map[string]any{"id": id}, &a); err != nil {
+		return err
+	}
+	kind := ""
+	if a.Node != nil {
+		kind = a.Node.Typename
+	}
+	var mutation string
+	switch kind {
+	case "IssueComment":
+		mutation = `deleteIssueComment(input: {id: $id}) { clientMutationId }`
+	case "PullRequestReviewComment":
+		mutation = `deletePullRequestReviewComment(input: {id: $id}) { clientMutationId }`
+	case "PullRequestReview":
+		return errors.New("A review's summary can't be deleted: c to edit it")
+	default:
+		return fmt.Errorf("Not a comment I can delete (%s)", cmp.Or(kind, "not found"))
+	}
+	return c.Query(ctx, `mutation($id: ID!) { `+mutation+` }`, map[string]any{"id": id}, &struct{}{})
+}
+
 // pendingReview: repo#number's node id, my pending review's ("": none)
 // (github_pending_review's pr and review)
 func (c *Client) pendingReview(ctx context.Context, repo string, number int) (pr, review string, err error) {
