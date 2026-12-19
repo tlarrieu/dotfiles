@@ -296,7 +296,7 @@ func TestFocusPicker(t *testing.T) {
 	m.gen++
 	_ = m.View()
 	press(m, "ctrl+t")
-	if m.picker == nil || len(m.picker.items) != 4 || m.picker.items[3].note != "(noise)" {
+	if m.picker == nil || len(m.picker.items) != 4 || !strings.Contains(m.picker.items[3].glyph, "(noise)") {
 		t.Fatalf("no picker of all of them: %+v", m.picker)
 	}
 	typed(m, "f3")
@@ -319,7 +319,7 @@ func TestFocusPicker(t *testing.T) {
 		got = append(got, strings.TrimSpace(ansi.Strip(it.glyph)+it.label+" "+it.note))
 	}
 	rb, png := fileIcons[".rb"]+" ", fileIcons[".png"]+" "
-	want := []string{rb + "f1.rb", rb + "f2.rb", rb + "f3.rb (viewed)", png + "logo.png (noise)"}
+	want := []string{rb + "f1.rb", rb + "f2.rb", rb + "(viewed) f3.rb", png + "(noise) logo.png"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("items %q, want %q", got, want)
 	}
@@ -354,7 +354,8 @@ func TestFocusPending(t *testing.T) {
 }
 
 // ctrl+t's rows: a hexagon (filled: the cursor's, on the file shown), its
-// icon, its name, its directory; viewed ones last, told so
+// icon, its name, its directory; viewed ones last, told so (before its
+// name)
 func TestFocusPickerRows(t *testing.T) {
 	var b strings.Builder
 	for _, p := range []string{"app/models/invoice.rb", "README.md", "lib/rate.rb"} {
@@ -365,7 +366,7 @@ func TestFocusPickerRows(t *testing.T) {
 	press(m, "ctrl+t")
 	view := ansi.Strip(m.viewPicker(150))
 	rb, md := fileIcons[".rb"], fileIcons[".md"]
-	for _, row := range []string{gHexagonOn + " " + md + " README.md\n", gHexagon + " " + rb + " rate.rb lib\n", gHexagon + " " + rb + " invoice.rb app/models  (viewed)"} {
+	for _, row := range []string{gHexagonOn + " " + md + " README.md\n", gHexagon + " " + rb + " rate.rb lib\n", gHexagon + " " + rb + " (viewed) invoice.rb app/models"} {
 		if !strings.Contains(strings.ReplaceAll(view, " \n", "\n"), strings.TrimSuffix(row, "\n")) {
 			t.Errorf("no %q:\n%s", row, view)
 		}

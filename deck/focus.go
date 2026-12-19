@@ -378,12 +378,14 @@ func (m *model) pickFile(r *board.Row) {
 		if dir := filepath.Dir(s.path); dir != "." {
 			it.dir = dir
 		}
-		switch {
+		switch { // (told before its name, after its icon: found by the word too)
 		case s.faded || s.top < 0: // (noise, shown or hidden: see diffMarks)
-			it.note = "(noise)"
+			it.glyph += dim.Render("(noise) ")
+			it.find += " noise"
 			noisy = append(noisy, it)
 		case s.viewed:
-			it.note = "(viewed)"
+			it.glyph += dim.Render("(viewed) ")
+			it.find += " viewed"
 			viewed = append(viewed, it)
 		default:
 			read = append(read, it)
