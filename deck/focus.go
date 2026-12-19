@@ -186,6 +186,7 @@ func spanAt(spans []fileSpan, hunks []int, scroll int) (file, hunk int) {
 // them viewed: a card saying so
 func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, marks diffMarks, width int) []string {
 	m.focusTab, m.focusSpans, m.focusNoise, m.focusHunks, m.focusAt = m.hunkTab(), marks.files, marks.hidden, marks.hunks, -1
+	m.focusCodes = marks.codes
 	m.drawnSpans, m.drawnHunks = nil, nil
 	if len(marks.files) == 0 { // (no changes, nothing but noise: as it is)
 		return lines
@@ -248,7 +249,7 @@ func (m *model) focusFoot(at, width int) []string {
 // hunks, its card the pane's at once (keys before the pane's drawn
 // again: from it, see stepFile, jumpHunk)
 func (m *model) focusSet(at int) {
-	m.focusAt, m.paneHunks, m.paneFiles = at, nil, nil
+	m.focusAt, m.paneHunks, m.paneFiles, m.paneCodes = at, nil, nil, nil
 	if at < 0 || at >= len(m.focusSpans) {
 		return
 	}
@@ -256,6 +257,12 @@ func (m *model) focusSet(at int) {
 	for _, h := range m.focusHunks {
 		if h > f.top && h < f.bottom {
 			m.paneHunks = append(m.paneHunks, h-f.top)
+		}
+	}
+	for _, c := range m.focusCodes { // (see lines.go)
+		if c.at > f.top && c.at < f.bottom {
+			c.at -= f.top
+			m.paneCodes = append(m.paneCodes, c)
 		}
 	}
 	f.top, f.bottom = 0, f.bottom-f.top

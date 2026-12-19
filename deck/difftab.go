@@ -38,7 +38,8 @@ const (
 type rowDiff struct {
 	files    []diffFile
 	left     int
-	unpushed bool // pending work's (see pending.go): its branch never pushed, all of it
+	unpushed bool   // pending work's (see pending.go): its branch never pushed, all of it
+	head     string // a pull request's: the commit its diff is of (fetched before it, see PRHeadOid; "": not known)
 	fetched
 }
 
@@ -132,6 +133,11 @@ func (m *model) fetchDiff() tea.Cmd {
 		seed = tea.Batch(m.seedNoise(pr.Repo), m.fetchViewed(r)) // (its noise known, first seen: see noise.go; its files viewed, viewed.go)
 	}
 	return tea.Batch(seed, func() tea.Msg {
+		head := ""
+		if fn == "github_pr_diff" { // (its commit, before it: see rowDiff.head)
+			head, _ = sh("github_pr_head_oid", args...)
+			head = strings.TrimSpace(head)
+		}
 		out, err := sh(fn, args...)
 		if err != nil {
 			why := "Could not fetch it from GitHub: "
@@ -140,7 +146,9 @@ func (m *model) fetchDiff() tea.Cmd {
 			}
 			return diffMsg{key: key, err: why + firstLine(cmp.Or(out, err.Error()))}
 		}
-		return diffMsg{key: key, d: parseDiff(out)}
+		d := parseDiff(out)
+		d.head = head
+		return diffMsg{key: key, d: d}
 	})
 }
 
@@ -384,6 +392,7 @@ type diffMarks struct {
 	hunks  []int
 	files  []fileSpan
 	hidden []fileSpan
+	codes  []codeRow // its code's rows (see lines.go)
 }
 
 // fileSpan: a file's card, its path, its top border's line, its bottom's;
@@ -400,7 +409,12 @@ type fileSpan struct {
 
 // shifted: m, its lines n on (n < 0: up)
 func (m diffMarks) shifted(n int) diffMarks {
-	out := diffMarks{hunks: make([]int, len(m.hunks)), files: make([]fileSpan, len(m.files)), hidden: m.hidden}
+	out := diffMarks{hunks: make([]int, len(m.hunks)), files: make([]fileSpan, len(m.files)), hidden: m.hidden,
+		codes: make([]codeRow, len(m.codes))}
+	for i, c := range m.codes {
+		c.at += n
+		out.codes[i] = c
+	}
 	for i, h := range m.hunks {
 		out.hunks[i] = h + n
 	}
@@ -423,6 +437,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		return emptyCard(gChangesLocal, "No changes", width), nil, diffMarks{}
 	}
 	var marks diffMarks
+	diffMarksOf := &marks // (marks itself shadowed in a hunk: its lines' colors)
 	view.hideNoise = view.hideNoise && view.noise != nil
 	entries, hidden := codeLayout(d, threads, view) // (those hidden: told dimmed on its head, see diffSize)
 	for _, e := range hidden {
@@ -508,13 +523,26 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 					}
 				}
 			}
+			hunk := len(diffMarksOf.hunks) - 1
 			if inner >= splitMinWidth { // (side by side, see split.go)
-				rows, at := splitHunk(lines, marks, after, h.old, f.path, inner, now, seen, &group)
+				rows, at, codes := splitHunk(lines, marks, after, h.old, f.path, inner, now, seen, &group)
 				stops = append(stops, shifted(at, len(card))...)
+				for _, c := range codes {
+					c.at += len(out) + 1 + len(card) // (past its box's top border)
+					c.hunk, c.path = hunk, f.path
+					diffMarksOf.codes = append(diffMarksOf.codes, c)
+				}
 				card = append(card, rows...)
 				continue
 			}
 			for k, row := range diffLines(lines, f.path, inner, plain(), true, marks) {
+				c := codeRow{at: len(out) + 1 + len(card), hunk: hunk, path: f.path}
+				if l := lines[k]; l.sign == '-' {
+					c.left = lineRef{"LEFT", l.num}
+				} else {
+					c.right = lineRef{"RIGHT", l.num}
+				}
+				diffMarksOf.codes = append(diffMarksOf.codes, c)
 				card = append(card, row)
 				for _, t := range after[k] {
 					inline, at := threadInlineStops(t, inner, now, seen)

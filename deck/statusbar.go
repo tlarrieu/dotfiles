@@ -41,6 +41,7 @@ func barStyle(fg, bg string) lipgloss.Style {
 
 // barModeOf: what keys do now: a chord's second (command), typing
 // (insert: the filter, a picker's, a prompt's), comment mode's (visual),
+// line mode's (select, see lines.go),
 // else as ever (normal)
 func (m *model) barModeOf() barMode {
 	switch {
@@ -50,12 +51,14 @@ func (m *model) barModeOf() barMode {
 		return modeInsert
 	case m.talkOn():
 		return modeVisual
+	case m.lineOn():
+		return modeLines
 	}
 	return modeNormal
 }
 
 // modeGlyphs: each mode's glyph, as nvim's statusline has them
-var modeGlyphs = map[barMode]string{modeNormal: gModeNormal, modeInsert: gModeInsert, modeVisual: gModeVisual, modeCommand: gModeCommand}
+var modeGlyphs = map[barMode]string{modeNormal: gModeNormal, modeInsert: gModeInsert, modeVisual: gModeVisual, modeCommand: gModeCommand, modeLines: gModeLines}
 
 // barRow: the selected row's block's text: its repository, its branch
 // (40 characters at most), a slant apart; a ticket's id, a Sentry issue's

@@ -91,11 +91,12 @@ const (
 	modeInsert          // typing: the filter, a picker's, a prompt
 	modeVisual          // comment mode
 	modeCommand         // a chord begun
+	modeLines           // line mode (see lines.go)
 )
 
 // defaultBar: the terminal's colors, no theme
 var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1",
-	modes: map[barMode][2]string{modeInsert: {"2", "2"}, modeVisual: {"4", "4"}, modeCommand: {"5", "5"}}, modeInk: "0"}
+	modes: map[barMode][2]string{modeInsert: {"2", "2"}, modeVisual: {"4", "4"}, modeCommand: {"5", "5"}, modeLines: {"4", "4"}}, modeInk: "0"}
 
 func loadPalette() palette {
 	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), "", "", nil, "", nil, defaultBar}
@@ -141,7 +142,7 @@ func loadPalette() palette {
 	if dim := blend(theme.Fg, theme.Bg, 0.6); dim != "" { // (nvim's fg.dim, as its palette has it: #7b7671 of #2b2826 on #f4ede4)
 		p.bar = barColors{ink: theme.Bg, dark: theme.Fg, mid: dim, strip: cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)), stripInk: dim,
 			fail: theme.Red, modeInk: theme.Fg, modes: map[barMode][2]string{}}
-		for mode, c := range map[barMode]string{modeInsert: theme.Green, modeVisual: theme.Blue, modeCommand: theme.Magenta} {
+		for mode, c := range map[barMode]string{modeInsert: theme.Green, modeVisual: theme.Blue, modeCommand: theme.Magenta, modeLines: theme.Blue} {
 			if soft := blend(c, theme.Bg, 0.2); soft != "" { // (nvim's .dim, near enough)
 				p.bar.modes[mode] = [2]string{c, soft}
 			}

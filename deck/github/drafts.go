@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // My pending review, its drafts: for neovim's :Review (see
@@ -109,7 +110,8 @@ func (c *Client) PendingReview(ctx context.Context, repo string, number int) (*P
 // DraftComment: a comment on repo#number's code, in my pending review
 // (started on commit when there's none yet), not posted until I submit
 // it: on path's lines start to line (start "": line alone), on its old
-// code (side LEFT) or its new (RIGHT); line "": on the whole file. Refused
+// code (side LEFT) or its new (RIGHT), a range across both told
+// "<start's side>:<line's side>" (LEFT:RIGHT, say); line "": on the whole file. Refused
 // when commit, the diff it was written on, isn't the pull request's head
 // (pushed since) or my pending review's (one started on an older one). The
 // new comment's id: github_draft_comment
@@ -148,6 +150,10 @@ func (c *Client) DraftComment(ctx context.Context, repo string, number int, comm
 	// thread failing, the review started for it is discarded
 	vars := map[string]any{"review": review, "path": path, "body": body, "subject": "FILE",
 		"line": nil, "side": nil, "start": nil, "start_side": nil}
+	startSide, side, _ := strings.Cut(side, ":")
+	if side == "" {
+		side = startSide
+	}
 	if line != "" {
 		n, err := strconv.Atoi(line)
 		if err != nil {
@@ -159,7 +165,7 @@ func (c *Client) DraftComment(ctx context.Context, repo string, number int, comm
 			if err != nil {
 				return "", errors.New("not a line: " + start)
 			}
-			vars["start"], vars["start_side"] = s, side
+			vars["start"], vars["start_side"] = s, startSide
 		}
 	}
 	var a struct {

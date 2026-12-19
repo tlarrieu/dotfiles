@@ -374,6 +374,7 @@ const (
 	gModeInsert  = "󰏪" // insert: typing (the filter, a picker, a prompt)
 	gModeVisual  = "󰩭" // visual: comment mode
 	gModeCommand = "󰞷" // command: a chord begun
+	gModeLines   = "󰫙" // select: line mode (see lines.go)
 	gRepo        = "" // a repository (as nvim statusline project)
 	gBranch      = "" // dev git branch
 	gWorktree    = "" // cod worktree: an agent worktree's slot (see barRow)

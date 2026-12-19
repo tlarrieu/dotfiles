@@ -26,6 +26,25 @@ func (c *Client) PRDiff(ctx context.Context, repo string, number int) (string, e
 	return text(c.diff.RequestWithContext(ctx, http.MethodGet, fmt.Sprintf("repos/%s/pulls/%d", repo, number), nil))
 }
 
+// PRHeadOid: repo#number's head commit (fetched before its diff, see
+// PRDiff: pushed to between, the commit's the older, a draft on the diff
+// refused, see DraftComment): github_pr_head_oid
+func (c *Client) PRHeadOid(ctx context.Context, repo string, number int) (string, error) {
+	owner, name, _ := strings.Cut(repo, "/")
+	var a struct {
+		Repository struct{ PullRequest *struct{ HeadRefOid string } }
+	}
+	if err := c.Query(ctx, `query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) { headRefOid } } }`,
+		map[string]any{"owner": owner, "name": name, "number": number}, &a); err != nil {
+		return "", err
+	}
+	if a.Repository.PullRequest == nil {
+		return "", fmt.Errorf("no pull request %s#%d", repo, number)
+	}
+	return a.Repository.PullRequest.HeadRefOid, nil
+}
+
 // PRHead: repo#number as deck heads it (a link to it, peeked at): its
 // title, author, state, draft or not, size, page, as gh pr view --json
 // prints them: github_pr_head

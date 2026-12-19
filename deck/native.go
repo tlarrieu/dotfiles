@@ -38,7 +38,8 @@ var native = map[string]func(a args) (string, error){
 	"github_mark_viewed": gh(func(c *github.Client, a args) (string, error) {
 		return "", c.MarkViewed(a.ctx, a.at(0), a.at(1), a.at(2) != "off")
 	}),
-	"github_pr_diff": gh(func(c *github.Client, a args) (string, error) { return c.PRDiff(a.ctx, a.at(0), a.number(1)) }),
+	"github_pr_diff":     gh(func(c *github.Client, a args) (string, error) { return c.PRDiff(a.ctx, a.at(0), a.number(1)) }),
+	"github_pr_head_oid": gh(func(c *github.Client, a args) (string, error) { return c.PRHeadOid(a.ctx, a.at(0), a.number(1)) }),
 	"github_pr_head": gh(func(c *github.Client, a args) (string, error) {
 		return marshal(c.PRHead(a.ctx, a.at(0), a.number(1)))
 	}),

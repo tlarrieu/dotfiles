@@ -76,6 +76,7 @@ func demoModel(t *testing.T) (*model, *stubs) {
 		switch fn {
 		case "github_pr_diff":
 			s.diffs = append(s.diffs, fn+" "+strings.Join(args, " "))
+		case "github_pr_head_oid": // (with each diff: see rowDiff.head)
 		case "github_viewed", "github_mark_viewed":
 			s.viewed = append(s.viewed, fn+" "+strings.Join(args, " "))
 			if _, ok := s.replies[fn]; !ok && fn == "github_viewed" {

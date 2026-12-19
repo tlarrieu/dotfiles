@@ -181,7 +181,9 @@ type model struct {
 	focusFiles             focusMarks
 	focusSpans, focusNoise []fileSpan
 	focusHunks             []int
-	paneFoot               []string // the tab drawn's foot, pinned at the pane's bottom (see focusOn)
+	focusCodes, paneCodes  []codeRow // its code's rows; the file shown's, as the pane has them (see lines.go)
+	paneDrop               int       // the tab's first line dropped as drawn (its top border, see paneBody)
+	paneFoot               []string  // the tab drawn's foot, pinned at the pane's bottom (see focusOn)
 	focusAt                int
 	focusTab               string
 	drawnTab               string
@@ -193,6 +195,8 @@ type model struct {
 	// Comment mode (enter, see talk.go): its cursor (nil: off); the stops
 	// of the tab drawn last, the lines of it shown (from, to)
 	talk             *talkCursor
+	lines            *lineCursor       // line mode's (see lines.go)
+	unsentLines      map[string]string // its comments not taken, to write again (see writeLines)
 	paneStops        []stop
 	paneFrom, paneTo int
 	// The rows being refreshed alone (see doneMsg.key), their reruns under
@@ -1410,7 +1414,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return cmd
 	}
 
-	if m.chord == "" { // (comment mode's keys, see talk.go)
+	if m.chord == "" { // (line mode's keys, see lines.go; comment mode's, talk.go)
+		if cmd, ok := m.lineKey(k); ok {
+			return cmd
+		}
 		if cmd, ok := m.talkKey(k); ok {
 			return cmd
 		}
@@ -1527,8 +1534,11 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "G":
 		m.move(len(m.visible) - 1)
-	case "c": // a reply, a new comment (see comment.go)
+	case "c": // a reply, a new comment (see comment.go); on lines of a pull request's code, full screen (lines.go)
 		if r := m.selected(); r != nil && !m.busyOn(r) {
+			if m.shownTab() == tabDiff && m.focused() && detailKey(r) != "" && !workDiff(r) {
+				return m.enterLines(r)
+			}
 			return m.comment(r)
 		}
 	case "C": // a comment of mine edited (see editcomment.go)

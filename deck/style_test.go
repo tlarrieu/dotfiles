@@ -56,6 +56,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gModeInsert", gModeInsert, 0xF03EA},
 		{"gModeVisual", gModeVisual, 0xF0A6D},
 		{"gModeCommand", gModeCommand, 0xF07B7},
+		{"gModeLines", gModeLines, 0xF0AD9},
 		{"gRepo", gRepo, 0xE6AD},
 		{"gBranch", gBranch, 0xE725},
 		{"sepRight", sepRight, 0xE0BC},

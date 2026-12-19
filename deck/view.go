@@ -379,9 +379,12 @@ func (m *model) agentFoot(r *board.Row, width int) []string {
 func (m *model) paneBody(tabs, head []string, join bool, content []string, agent, sticky bool, width, height int) string {
 	var follow *stop  // (comment mode's cursor, moved: scrolled to, see talk.go)
 	var border string // (the card's top border, joined: its cells' edges on the head's bottom, see below)
+	lineAt := -1      // (line mode's cursor, moved: in sight, see lines.go)
 	if !agent {
 		content, follow = m.talkFrame(content)
+		content, lineAt = m.lineFrame(content)
 	}
+	m.paneDrop = 0
 	var top []string
 	if len(tabs) > 0 {
 		top = []string{strings.Join(tabs, "  "), ""}
@@ -391,6 +394,10 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	case len(head) > 0 && join && card && !agent: // (its top border the head's bottom)
 		border, content = content[0], content[1:]
 		m.paneHunks, m.paneFiles = shiftedLines(m.paneHunks), shiftedFiles(m.paneFiles) // (their lines as drawn, see hunks.go)
+		m.paneDrop = 1
+		if lineAt > 0 {
+			lineAt--
+		}
 	case len(head) == 0 && card && len(top) > 0:
 		// No head: a card's border gap enough, its own. Told by the
 		// content unscrolled: scrolled, all of it a line up (the border
@@ -449,11 +456,14 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	if follow != nil { // (under what's above told; a file's head pinned, see stickyHead)
 		m.scroll = talkScroll(*follow, len(content), room, 1+2*b2i(sticky), m.fromEnd())
 	}
+	if lineAt >= 0 && follow == nil {
+		m.scroll = lineScroll(m.scroll, lineAt, room, hunkTop*b2i(sticky))
+	}
 	jumped := sticky && m.hunkJump != 0 && m.landHunk(len(content), room)           // (see hunks.go)
 	jumped = sticky && m.fileJump != "" && m.landFile(len(content), room) || jumped // (see viewed.go)
 	m.scroll = max(min(m.scroll, max(len(content)-room, 0)), -m.pastEnd)
 	if sticky { // (past what's left of a file under its pinned head, see snapSticky; not off the cursor)
-		if follow == nil && !jumped {
+		if follow == nil && !jumped && lineAt < 0 && !m.lineOn() {
 			m.scroll = max(min(snapSticky(content, m.scroll, room, m.scroll >= m.drawnScroll), max(len(content)-room, 0)), 0)
 		}
 		m.drawnScroll = m.scroll
@@ -955,7 +965,8 @@ var keyGroups = []struct {
 		{"u", "toggle the focus view"},
 		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
 	{"Comments", [][2]string{{"enter", "comment mode (Discussion, Code); edit (Overview, Ticket)"}, {"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
-		{"c", "reply"}, {"C", "edit mine"}, {"x", "resolve its thread, hide it, delete my draft"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
+		{"c", "reply"}, {"C", "edit mine"}, {"x", "resolve its thread, hide it, delete my draft"}, {"+", "react"}, {"y/o", "copy, open its link"}, {"esc", "leave"},
+		{"c", "full screen, Code: lines (v range, c write/edit, x drop)"}}, false},
 	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"þ/ß", "full screen, a diff: next, previous hunk"},
 		{"ctrl+k", "full screen, Code tab: the spec, its code"},
 		{"ctrl+t", "pick a file of the diff (off it: Code's)"}, {"ctrl+(shift+)tab", "next, previous tab"}, {"ctrl+n/p", "next, previous row (full screen, a diff: file)"},

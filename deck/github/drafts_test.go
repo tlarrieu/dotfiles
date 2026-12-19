@@ -1,6 +1,7 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"reflect"
@@ -56,6 +57,7 @@ func TestDraftComment(t *testing.T) {
 	thread := `{"addPullRequestReviewThread": {"thread": {"comments": {"nodes": [{"id": "N1"}]}}}}`
 	for _, c := range []struct {
 		name, commit, at, start, line string
+		side                          string // (RIGHT: "")
 		answers                       map[string]string
 		out, err                      string
 		vars                          map[string]any // addPullRequestReviewThread's
@@ -66,6 +68,12 @@ func TestDraftComment(t *testing.T) {
 				"addPullRequestReview": `{"addPullRequestReview": {"pullRequestReview": {"id": "R2"}}}`, "addPullRequestReviewThread(": thread},
 			out: "N1", vars: map[string]any{"review": "R2", "path": "a.go", "body": "Hm", "subject": "LINE", "line": float64(4),
 				"side": "RIGHT", "start": float64(2), "start_side": "RIGHT"},
+			ops: []string{"reviews(states: PENDING", "addPullRequestReview", "addPullRequestReviewThread("}},
+		{name: "across sides, a review started", at: "head1234567", start: "2", line: "4", side: "LEFT:RIGHT",
+			answers: map[string]string{"reviews(states: PENDING": pendingWith("", ""),
+				"addPullRequestReview": `{"addPullRequestReview": {"pullRequestReview": {"id": "R2"}}}`, "addPullRequestReviewThread(": thread},
+			out: "N1", vars: map[string]any{"review": "R2", "path": "a.go", "body": "Hm", "subject": "LINE", "line": float64(4),
+				"side": "RIGHT", "start": float64(2), "start_side": "LEFT"},
 			ops: []string{"reviews(states: PENDING", "addPullRequestReview", "addPullRequestReviewThread("}},
 		{name: "on a line, in mine", commit: "head1234567", at: "head1234567", line: "4",
 			answers: map[string]string{"reviews(states: PENDING": pendingWith("head1234567", ""), "addPullRequestReviewThread(": thread},
@@ -90,7 +98,7 @@ func TestDraftComment(t *testing.T) {
 			ops: []string{"reviews(states: PENDING", "addPullRequestReview", "addPullRequestReviewThread(", "deletePullRequestReview"}},
 	} {
 		cl, calls := recorder(t, c.answers)
-		out, err := cl.DraftComment(ctx, "o/r", 7, c.at, "a.go", "RIGHT", c.start, c.line, "Hm")
+		out, err := cl.DraftComment(ctx, "o/r", 7, c.at, "a.go", cmp.Or(c.side, "RIGHT"), c.start, c.line, "Hm")
 		if out != c.out || (err == nil) != (c.err == "") || err != nil && err.Error() != c.err {
 			t.Errorf("%s: %q %v", c.name, out, err)
 		}

@@ -109,3 +109,22 @@ func TestSplitColored(t *testing.T) {
 		}
 	}
 }
+
+// A thread on the new code, over a kept line: marked on its right alone
+func TestSplitMarksKept(t *testing.T) {
+	now := time.Now()
+	threads := []thread{{ID: "T1", Comment: "K1", Path: "app/models/invoice.rb", Line: 12, Start: 10, Side: "RIGHT", Author: "bob", Body: "Hm", At: now}}
+	lines, _ := diffTabStops(parseDiff(sampleDiff), threads, splitMinWidth+4, now, time.Time{}, codeView{})
+	half := w(lines[0]) / 2
+	for _, l := range strings.Split(ansi.Strip(strings.Join(lines, "\n")), "\n") {
+		if !strings.Contains(l, "def total") {
+			continue
+		}
+		left, right := []rune(l)[:half], []rune(l)[half:]
+		if strings.Contains(string(left), "▎") || !strings.Contains(string(right), "▎") {
+			t.Errorf("marked: %q", l)
+		}
+		return
+	}
+	t.Fatal("no kept line")
+}

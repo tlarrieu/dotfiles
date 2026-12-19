@@ -70,7 +70,7 @@ func splitRows(lines []diffLine, old int) []splitRow {
 // each line (by its index). Its stops, its threads' comments' (lines
 // from 0; their columns inside inner, see stop)
 func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread, old int, file string, inner int,
-	now, seen time.Time, group *int) ([]string, []stop) {
+	now, seen time.Time, group *int) ([]string, []stop, []codeRow) {
 	lw := (inner - splitSepW) / 2
 	rw := inner - splitSepW - lw
 	rows := splitRows(lines, old)
@@ -100,6 +100,7 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 			}
 			if !right && lines[at].sign == ' ' {
 				ls[k].num = r.old
+				ls[k].mark = false // (a kept line's marks the new code's threads': on its right alone, see onSide)
 			}
 		}
 		width := lw
@@ -117,7 +118,16 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 	left, right := side(false), side(true)
 	var out []string
 	var stops []stop
+	var codes []codeRow
 	for k, r := range rows {
+		c := codeRow{at: len(out), split: true}
+		if r.left >= 0 && lines[r.left].sign == '-' {
+			c.left = lineRef{"LEFT", lines[r.left].num}
+		}
+		if r.right >= 0 {
+			c.right = lineRef{"RIGHT", lines[r.right].num}
+		}
+		codes = append(codes, c)
 		out = append(out, pad(cut(left[k], lw), lw)+splitSep()+right[k])
 		for _, s := range []struct {
 			at    int
@@ -153,5 +163,5 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 			}
 		}
 	}
-	return out, stops
+	return out, stops, codes
 }
