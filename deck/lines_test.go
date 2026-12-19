@@ -420,6 +420,33 @@ func TestLineModeEditSending(t *testing.T) {
 }
 
 // G: the cursor on the last line; gg: on the first row (the file's head)
+// The mode's color, the pills', the cursor's row's: a cursor's (cyan,
+// line mode), a range's (blue, v), the accent's off them
+func TestLineModeColors(t *testing.T) {
+	m, _ := linesModel(t, 150)
+	was := modeStyles
+	t.Cleanup(func() { modeStyles = was; useMode(modeNormal) })
+	tone := func(c string) modeTones {
+		return modeTones{band: lipgloss.NewStyle().Background(lipgloss.Color(c)), bandCap: lipgloss.NewStyle().Foreground(lipgloss.Color(c)),
+			cursorRow: lipgloss.NewStyle().Background(lipgloss.Color(c)), frameLit: lipgloss.NewStyle().Foreground(lipgloss.Color(c))}
+	}
+	modeStyles = map[barMode]modeTones{modeNormal: tone("#111111"), modeLines: tone("#222222"), modeVisual: tone("#333333")}
+	pr := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(pr) })
+	for _, c := range []struct {
+		keys []string
+		mode barMode
+		sgr  string
+	}{{nil, modeNormal, "17;17;17"}, {[]string{"c"}, modeLines, "34;34;34"}, {[]string{"v"}, modeVisual, "51;51;51"}} {
+		drawn(m, c.keys...)
+		view := m.View()
+		if m.barModeOf() != c.mode || !strings.Contains(view, "48;2;"+c.sgr) {
+			t.Errorf("%v: mode %v, its color not drawn (%s)", c.keys, m.barModeOf(), c.sgr)
+		}
+	}
+}
+
 func TestLineModeEnds(t *testing.T) {
 	m, _ := linesModel(t, 150)
 	drawn(m, "c", "G")

@@ -49,9 +49,9 @@ func (m *model) barModeOf() barMode {
 		return modeCommand
 	case m.filtering || m.picker != nil || m.ask != nil:
 		return modeInsert
-	case m.talkOn():
+	case m.lineOn() && m.lines.anchor >= 0: // (a range: visual, as vim's v)
 		return modeVisual
-	case m.lineOn():
+	case m.talkOn(), m.lineOn(): // (a cursor on a comment, on a line)
 		return modeLines
 	}
 	return modeNormal

@@ -375,9 +375,9 @@ func fileIcon(path string) string {
 const (
 	gModeNormal  = "󰹻" // the mode icons, as my nvim statusline has them: normal
 	gModeInsert  = "󰏪" // insert: typing (the filter, a picker, a prompt)
-	gModeVisual  = "󰩭" // visual: comment mode
+	gModeVisual  = "󰩭" // visual: a range of lines (v, see lines.go)
 	gModeCommand = "󰞷" // command: a chord begun
-	gModeLines   = "󰫙" // select: line mode (see lines.go)
+	gModeLines   = "󰫙" // select: a cursor, comment mode (see talk.go), line mode (lines.go)
 	gRepo        = "" // a repository (as nvim statusline project)
 	gBranch      = "" // dev git branch
 	gWorktree    = "" // cod worktree: an agent worktree's slot (see barRow)

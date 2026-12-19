@@ -76,6 +76,32 @@ type palette struct {
 	fadeBg                                                                          string
 	fadeTones                                                                       map[int]string
 	bar                                                                             barColors
+	modes                                                                           map[barMode]modeTones
+}
+
+// modeTones: what a mode's color makes (see useMode): its band (a pill's,
+// a section's, the filter's), its band's ends, its cursor's row, its
+// selection's frame
+type modeTones struct{ band, bandCap, cursorRow, frameLit lipgloss.Style }
+
+// modeColors: each mode's color but normal's (the accent's), as the bottom
+// line tells it: typing green, a chord magenta, a cursor (comment mode,
+// line mode) cyan, a range of lines blue; by the theme's name, by the
+// terminal's color without it
+var modeColors = map[barMode][2]string{modeInsert: {"green", "2"}, modeCommand: {"magenta", "5"}, modeLines: {"cyan", "6"}, modeVisual: {"blue", "4"}}
+
+// modeStyles: modeTones by mode (normal's: the accent's), the palette's
+// (see apply)
+var modeStyles map[barMode]modeTones
+
+// useMode: the styles following the mode (band, bandCap, cursorRow,
+// frameLit) in mode's color, for the frame drawn (see View)
+func useMode(mode barMode) {
+	t, ok := modeStyles[mode]
+	if !ok {
+		t = modeStyles[modeNormal]
+	}
+	band, bandCap, cursorRow, frameLit = t.band, t.bandCap, t.cursorRow, t.frameLit
 }
 
 // barColors: the bottom line's (see viewBottom), as my nvim's statusline
@@ -95,18 +121,23 @@ type barMode int
 const (
 	modeNormal  barMode = iota
 	modeInsert          // typing: the filter, a picker's, a prompt
-	modeVisual          // comment mode
+	modeVisual          // a range of lines (v, see lines.go)
 	modeCommand         // a chord begun
-	modeLines           // line mode (see lines.go)
+	modeLines           // a cursor: comment mode (see talk.go), line mode (lines.go)
 )
 
 // defaultBar: the terminal's colors, no theme
 var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1",
-	modes: map[barMode][2]string{modeInsert: {"2", "2"}, modeVisual: {"4", "4"}, modeCommand: {"5", "5"}, modeLines: {"4", "4"}}, modeInk: "0"}
+	modes: map[barMode][2]string{modeInsert: {"2", "2"}, modeVisual: {"4", "4"}, modeCommand: {"5", "5"}, modeLines: {"6", "6"}}, modeInk: "0"}
 
 func loadPalette() palette {
 	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(),
-		magenta.Faint(true), "", "", nil, "", nil, defaultBar}
+		magenta.Faint(true), "", "", nil, "", nil, defaultBar, nil}
+	p.modes = map[barMode]modeTones{modeNormal: {p.band, p.bandCap, p.cursorRow, p.frameLit}}
+	for mode, c := range modeColors { // (no theme: the terminal's color, reversed, as the accent's)
+		ink := fg(c[1])
+		p.modes[mode] = modeTones{lipgloss.NewStyle().Reverse(true).Inherit(ink), ink, lipgloss.NewStyle(), ink.Faint(true)}
+	}
 	var theme struct {
 		Accent, Band, Prompt, Code, Bg, Fg, Red, Green, Yellow, Blue, Magenta, Cyan string
 	}
@@ -124,6 +155,7 @@ func loadPalette() palette {
 	if blend(theme.Fg, theme.Fg, 1) != "" {
 		p.fadeTones[-1] = theme.Fg
 	}
+	byName := map[string]string{"green": theme.Green, "magenta": theme.Magenta, "cyan": theme.Cyan, "blue": theme.Blue}
 	soft := lipgloss.Color(cmp.Or(theme.Band, theme.Accent))
 	p.accent = lipgloss.NewStyle().Foreground(lipgloss.Color(theme.Accent))
 	// The band's title in the accent
@@ -135,6 +167,20 @@ func loadPalette() palette {
 	}
 	if c := blend(theme.Accent, theme.Bg, 0.6); c != "" { // (a selected comment's frame: the accent, softened, see frameLit)
 		p.frameLit = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
+	}
+	p.modes[modeNormal] = modeTones{p.band, p.bandCap, p.cursorRow, p.frameLit}
+	for mode, name := range modeColors { // (as the accent's: its band 30% of it into the background, as the theme's is, near enough)
+		c := byName[name[0]]
+		soft := blend(c, theme.Bg, 0.3)
+		if soft == "" {
+			continue
+		}
+		t := modeTones{band: lipgloss.NewStyle().Background(lipgloss.Color(soft)).Foreground(lipgloss.Color(c)),
+			bandCap: lipgloss.NewStyle().Foreground(lipgloss.Color(soft)), frameLit: lipgloss.NewStyle().Foreground(lipgloss.Color(blend(c, theme.Bg, 0.6)))}
+		if row := blend(soft, theme.Bg, 0.3); row != "" {
+			t.cursorRow = lipgloss.NewStyle().Background(lipgloss.Color(row))
+		}
+		p.modes[mode] = t
 	}
 	if c := blend(theme.Fg, theme.Bg, 0.1); c != "" {
 		p.cardLine = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
@@ -152,7 +198,7 @@ func loadPalette() palette {
 	if dim := blend(theme.Fg, theme.Bg, 0.6); dim != "" { // (nvim's fg.dim, as its palette has it: #7b7671 of #2b2826 on #f4ede4)
 		p.bar = barColors{ink: theme.Bg, dark: theme.Fg, mid: dim, strip: cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)), stripInk: dim,
 			fail: theme.Red, modeInk: theme.Fg, modes: map[barMode][2]string{}}
-		for mode, c := range map[barMode]string{modeInsert: theme.Green, modeVisual: theme.Blue, modeCommand: theme.Magenta, modeLines: theme.Blue} {
+		for mode, c := range map[barMode]string{modeInsert: theme.Green, modeVisual: theme.Blue, modeCommand: theme.Magenta, modeLines: theme.Cyan} {
 			if soft := blend(c, theme.Bg, 0.2); soft != "" { // (nvim's .dim, near enough)
 				p.bar.modes[mode] = [2]string{c, soft}
 			}
@@ -194,7 +240,7 @@ func blend(a, b string, f float64) string {
 // apply: on the program's goroutine only (Update), as View reads them
 func (p palette) apply() {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack, codeInline = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.codeBack, p.codeInline
-	frameLit = p.frameLit
+	frameLit, modeStyles = p.frameLit, p.modes
 	pill, pillCap = p.pill, p.pillCap
 	glowFrom, glowTo, glowTones = p.glowFrom, p.glowTo, p.glowTones
 	fadeBg, fadeTones = p.fadeBg, p.fadeTones

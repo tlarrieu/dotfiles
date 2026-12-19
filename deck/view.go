@@ -99,6 +99,7 @@ func (m *model) View() string {
 	if m.width == 0 {
 		return ""
 	}
+	useMode(m.barModeOf()) // (the pills, the bands, the cursor's row, the frame: in the mode's color)
 	listW, detailW := m.panes()
 	var body string
 	switch {
