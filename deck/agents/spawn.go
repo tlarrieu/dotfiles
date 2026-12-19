@@ -347,8 +347,19 @@ test databases and Redis: keep it as is.
 }
 
 // retake: a stopped agent's kept worktree's slot taken again (its file
-// touched, under the slots' lock); false: the worktree just removed (why)
+// touched, under the slots' lock); false: the worktree just removed, or
+// freed by a sweep (a pool's stays, detached: see free), why
 func retake(directory string) (string, bool) {
+	if _, held := holdSlot(directory); !held {
+		return "its checkout, a stopped agent's worktree, was just freed: " + directory + " (try again)", false
+	}
+	return "", true
+}
+
+// holdSlot: whether a slot file names directory (slotted), and if so,
+// whether it was still there under the slots' lock, the worktree too,
+// its file then touched (held): a sweep leaves it be a minute (see fresh)
+func holdSlot(directory string) (slotted, held bool) {
 	slots, _ := filepath.Glob(filepath.Join(slotsDir(), "*", "[0-9]*"))
 	sort.Strings(slots)
 	for _, slot := range slots {
@@ -360,18 +371,21 @@ func retake(directory string) (string, bool) {
 		}
 		lock, err := os.OpenFile(filepath.Join(filepath.Dir(slot), ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		if err != nil {
-			return "", true
+			return true, true
 		}
 		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
 		defer lock.Close()
+		if wt, _ := slotLine(slot); wt != directory { // (swept meanwhile)
+			return true, false
+		}
 		if info, err := os.Stat(directory); err != nil || !info.IsDir() {
-			return "its checkout, a stopped agent's worktree, was just removed: " + directory + " (try again)", false
+			return true, false
 		}
 		now := time.Now()
 		_ = os.Chtimes(slot, now, now)
-		return "", true
+		return true, true
 	}
-	return "", true
+	return false, true
 }
 
 func executable(path string) bool {

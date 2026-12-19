@@ -348,6 +348,13 @@ func PR(args []string, errs io.Writer) int {
 	}
 	if at != "" {
 		checkout = at
+	} else if checkout != "" {
+		// A stopped agent's worktree: its slot held a minute, unless a sweep
+		// freed it since (a pool's stays, detached: see free), its branch
+		// checked out nowhere then
+		if _, held := holdSlot(checkout); !held || checkedOut(clone, branch) != checkout {
+			checkout = ""
+		}
 	}
 	if session == "" && checkout != "" {
 		session = worktreeAgent(checkout)
