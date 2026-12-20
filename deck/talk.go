@@ -56,6 +56,7 @@ type stop struct {
 	del              string // x's next: a comment of mine, posted, deleted or not (see pickMine)
 	unsent           string // a draft left in its box (its key, see talkDrafts): c back in it, x discarding it
 	fold             string // what's unfolded while the cursor's on it (see talkOpen): a resolved thread's id, a hidden comment's
+	note             int    // a note on an agent's work (its id, see worknotes.go): c writing it anew, x dropping it
 }
 
 // shifted: stops, n lines down
@@ -93,6 +94,9 @@ func boxed(stops []stop, n int) []stop {
 // threadStop: the stop on t's comment i (0: its first, then its replies),
 // lines from, to, its card's inside's columns left, right (see stop)
 func threadStop(t thread, i, from, to, left, right int) stop {
+	if t.Note > 0 { // (deck's own: nothing of GitHub's)
+		return stop{from: from, to: to, left: left, right: right, key: "note\x00" + itoa(t.Note), note: t.Note}
+	}
 	s := stop{from: from, to: to, left: left, right: right, key: t.Comment, url: t.URL}
 	if i > 0 && i <= len(t.Comments) {
 		c := t.Comments[i-1]

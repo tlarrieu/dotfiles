@@ -168,6 +168,7 @@ func (m *model) gotDiff(msg diffMsg) {
 	}
 	msg.d.at = m.now
 	m.diffs[msg.key] = msg.d
+	m.followNotes(msg.key, msg.d)
 }
 
 // parseDiff: a unified diff's files (git's: diff --git headers), up to the
@@ -501,6 +502,13 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		// see lines.go); the threads on the whole file under it
 		diffMarksOf.codes = append(diffMarksOf.codes, codeRow{at: len(out) + 1, hunk: -1, path: f.path, file: true})
 		for _, t := range byPath[f.path] {
+			if t.Note > 0 && t.Outdated { // (a note whose code's gone: as it was, see worknotes.go)
+				inline, at := threadWithCodeStops(t, inner, now, seen)
+				card = append(card, cardRule)
+				stops = append(stops, grouped(shifted(at, len(card)), &group)...)
+				card = append(card, inline...)
+				continue
+			}
 			if onFile(t) {
 				inline, at := threadInlineStops(t, inner, now, seen)
 				card = append(card, cardRule)
@@ -637,7 +645,7 @@ func markThread(t thread, lines []diffLine, at int) []int {
 // threadBar: the color of t's bar, along it and its lines: the accent, a
 // resolved one's dimmed (what waits on me: its row's count tells)
 func threadBar(t thread) lipgloss.Style {
-	if t.Resolved && !t.Draft {
+	if t.Resolved && !t.Draft || t.NoteSent {
 		return dim
 	}
 	return accent
@@ -647,8 +655,10 @@ func threadBar(t thread) lipgloss.Style {
 // with others: open, then a draft, then resolved
 func threadRank(t thread) int {
 	switch {
-	case t.Draft:
+	case t.Draft, t.Note > 0 && !t.NoteSent:
 		return 2
+	case t.NoteSent:
+		return 1
 	case t.Resolved:
 		return 1
 	}
@@ -715,6 +725,10 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 		state = accent.Render(gDraftComment + " draft")
 	case t.Resolved: // (unfolded, see thread.Unfolded)
 		state = dim.Render(gThread + " resolved")
+	case t.NoteSent: // (a note's on an agent's work, see worknotes.go)
+		state = dim.Render(gAnnotation + " note · sent")
+	case t.Note > 0:
+		state = accent.Render(gAnnotation + " note")
 	}
 	// The card: width-2 wide, beside the bar; each head (the first's, its
 	// state before its author: not told again in it) ruled off on its row
@@ -743,7 +757,12 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 	for i, s := range talk {
 		from := len(out)
 		lines := s.lines
-		if i == 0 && sending(t) { // (its state alone: mine, just now, see dashedCard; all of it dimmed, GitHub's answer awaited)
+		if i == 0 && t.Note > 0 { // (mine, here alone: its state, no author nor when)
+			out = append(out, row(state), rule)
+			if t.NoteSent {
+				lines = allDimmed(lines)
+			}
+		} else if i == 0 && sending(t) { // (its state alone: mine, just now, see dashedCard; all of it dimmed, GitHub's answer awaited)
 			out = append(out, row(dim.Render(gSending+" sending…")), rule)
 			lines = allDimmed(lines)
 		} else if i == 0 {
@@ -778,7 +797,10 @@ func diffCapped(d *rowDiff) bool {
 // diffThreads: r's review threads, as its details tell (none fetched yet,
 // local work: none)
 func (m *model) diffThreads(r *board.Row) []thread {
-	if det := m.details[detailKey(r)]; det != nil && !workDiff(r) {
+	if workDiff(r) { // (its notes, see worknotes.go)
+		return m.noteThreads(r, tabDiff)
+	}
+	if det := m.details[detailKey(r)]; det != nil {
 		return unfolded(det.Threads, m.talkOpen())
 	}
 	return nil

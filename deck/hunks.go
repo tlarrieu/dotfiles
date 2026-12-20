@@ -130,7 +130,7 @@ func (m *model) diffBuilt(r *board.Row, tab, width int, build func() ([]string, 
 		m.tabCache.marks = marks
 		return lines, stops
 	})
-	if tab == tabDiff {
+	if tab == tabDiff || tab == tabPending { // (the Pending tab's: notes, see worknotes.go)
 		m.paneStops = stops
 	}
 	marks := m.tabCache.marks

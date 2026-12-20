@@ -165,6 +165,11 @@ func (m *model) viewBottom() string {
 	if m.chord != "" {
 		glyph += " " + m.chord
 	}
+	if r := m.selected(); r != nil && m.detailShown() && m.notesHere(r, m.shownTab()) { // (notes for its agent waiting, see worknotes.go)
+		if n := m.unsentNotes(r); n > 0 {
+			glyph += " " + plural(n, "note")
+		}
+	}
 	left := []barBlock{{glyph, ink, dark}}
 	if row := barRow(m.selected()); row != "" {
 		left = append(left, barBlock{row, midInk, mid})

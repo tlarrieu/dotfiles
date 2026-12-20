@@ -190,9 +190,11 @@ type model struct {
 	drawnFull              bool
 	drawnSpans             []fileSpan
 	drawnHunks             []int
-	drawnNoise             []fileSpan           // beside the list: the noise hidden of the diff drawn (see pickFile)
-	filePick               string               // ctrl+t off a diff: the Code tab whose files to pick from once drawn (see hunkTab)
-	talkDrafts             map[string]talkDraft // comments' boxes, closed unsent: what's typed in each (see talkbox.go)
+	drawnNoise             []fileSpan             // beside the list: the noise hidden of the diff drawn (see pickFile)
+	filePick               string                 // ctrl+t off a diff: the Code tab whose files to pick from once drawn (see hunkTab)
+	talkDrafts             map[string]talkDraft   // comments' boxes, closed unsent: what's typed in each (see talkbox.go)
+	workNotes              map[string][]*workNote // notes on agents' work, by its diff's key (see worknotes.go)
+	noteIDs                int                    // the last note's id
 	// Comment mode (c on the Discussion tab, see talk.go): its cursor (nil: off); the stops
 	// of the tab drawn last, the lines of it shown (from, to)
 	talk             *talkCursor
@@ -1134,6 +1136,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		gotPic(msg)
 	case transcriptMsg:
 		return m, m.gotTranscript(msg)
+	case notesSentMsg:
+		m.gotNotesSent(msg)
+		return m, nil
 	case promptSentMsg:
 		m.gotPromptSent(msg)
 	case diffMsg:
@@ -1538,7 +1543,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	case "c": // what's written on the tab shown: comment mode (Discussion, see talk.go), lines (Code, full screen: lines.go), its description (Overview: describe.go)
 		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() {
 			switch tab := m.shownTab(); {
-			case tab == tabDiff && m.focused() && detailKey(r) != "" && !workDiff(r):
+			case m.focused() && m.linesHere(r): // (a work's: notes for its agent, see worknotes.go)
 				return m.enterLines(r)
 			case tab == tabDiscussion:
 				return m.enterTalk()

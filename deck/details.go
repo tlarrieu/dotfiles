@@ -269,6 +269,8 @@ type thread struct {
 	Unfolded  bool       // resolved, shown in full all the same: comment mode's cursor on it (see unfolded)
 	Reactions []reaction // its first comment's
 	Sending   bool       // its first comment, edited here, not yet taken by GitHub (see saveEdit, sending)
+	Note      int        // a note of mine on an agent's work, its id: deck's alone, no GitHub's (see worknotes.go)
+	NoteSent  bool       // that note sent to the agent (dimmed)
 }
 
 // reaction: one of GitHub's on a comment (Content: THUMBS_UP, HEART…, see

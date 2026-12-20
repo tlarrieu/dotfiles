@@ -91,13 +91,13 @@ type talkDraft struct {
 }
 
 // keepTalkDraft: esc on a's box: what's typed kept (nothing, an edit's
-// unchanged: none)
+// unchanged, a note's written anew unchanged too: none)
 func (m *model) keepTalkDraft(a *ask) {
 	if a.talk == nil {
 		return
 	}
 	text := a.input.Value()
-	if strings.TrimSpace(text) == "" || a.talk.edit && strings.TrimSpace(text) == strings.TrimSpace(a.talk.was) {
+	if strings.TrimSpace(text) == "" || (a.talk.edit || a.talk.was != "") && strings.TrimSpace(text) == strings.TrimSpace(a.talk.was) {
 		delete(m.talkDrafts, a.talk.draftKey())
 		return
 	}

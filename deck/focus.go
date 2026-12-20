@@ -205,7 +205,7 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 		out = append(out, lines[f.bottom+1:]...)
 	}
 	m.drawnSpans, m.drawnHunks = m.paneFiles, m.paneHunks
-	if tab == tabDiff {
+	if tab == tabDiff || tab == tabPending {
 		var in []stop
 		for _, s := range stops {
 			if s.from >= f.top && s.from <= f.bottom {

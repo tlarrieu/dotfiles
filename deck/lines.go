@@ -165,7 +165,7 @@ func firstCode(codes []codeRow) int {
 // enterLines: c on a pull request's Code tab, full screen: line mode on,
 // on the marked hunk's first line (else the first in sight)
 func (m *model) enterLines(r *board.Row) tea.Cmd {
-	if m.shownTab() != tabDiff || !m.focused() || detailKey(r) == "" || workDiff(r) {
+	if !m.focused() || !m.linesHere(r) {
 		return nil
 	}
 	if m.focusAt < 0 || len(m.paneCodes) == 0 {
@@ -263,7 +263,10 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 		if r == nil || m.busyOn(r) {
 			return nil, true
 		}
-		if onStop {
+		switch {
+		case onStop && on.note > 0:
+			return m.rewriteNote(r, on.note), true
+		case onStop:
 			return m.answerStop(r, on), true
 		}
 		return m.writeLines(r), true
@@ -271,11 +274,19 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 		r := m.selected()
 		switch {
 		case r == nil || m.busyOn(r):
+		case onStop && on.note > 0:
+			m.dropNote(r, on.note)
 		case onStop:
 			return m.talkX(r, on), true
 		default:
 			m.say("x on a comment: j onto it")
 		}
+	case "i": // (my notes on a work, unsent: them sent, the mode left once they are; esc on its message, still on: see worknotes.go)
+		r := m.selected()
+		if r == nil || m.unsentNotes(r) == 0 || m.busyOn(r) {
+			return nil, true
+		}
+		return m.sendNotes(r), true
 	case "ctrl+n", "ctrl+p", "ctrl+t", "ctrl+k", "w": // (on to another file: its first line, see lineOn)
 		return nil, false
 	case "g": // (gg's first: the first row, see model's chords)
@@ -352,6 +363,20 @@ func (m *model) writeLines(r *board.Row) tea.Cmd {
 // the tab's code row to (writeLines'; its draft's again, see reopenDraft)
 func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef) tea.Cmd {
 	said := linesSaid(first, last)
+	if tab := m.shownTab(); m.notesHere(r, tab) { // (a work's: a note, kept here, see worknotes.go)
+		heading := bold.Render(r.Label()) + ": a note on " + path + ", " + said
+		b := &talkBox{row: r.Key, tab: tab, key: said, code: to, path: path, label: "a note on " + said, first: first, last: last}
+		cmd := m.openText(heading, "a note for the agent, in markdown", func(text string) tea.Cmd {
+			if strings.TrimSpace(text) != "" {
+				m.saveNote(r, tab, path, first, last, text)
+			}
+			return nil
+		})
+		if m.ask != nil {
+			m.boxIn(m.ask, b)
+		}
+		return cmd
+	}
 	heading := bold.Render(detailRow(r).Label()) + ": a comment on " + path + ", " + said
 	b := &talkBox{row: r.Key, tab: m.shownTab(), key: said, code: to, path: path, label: "a comment on " + said, first: first, last: last}
 	cmd := m.openText(heading, "a comment, in markdown", func(text string) tea.Cmd {
