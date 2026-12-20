@@ -510,16 +510,23 @@ func taskPrompt(prompt string, told map[string]string) string {
 
 // headPrompt: head (see paneHead: its bottom border to come), the latest
 // prompt under its title, a rule between them: what its agent is at, in
-// sight whatever the scroll. On a line, headPromptLines of it at most, the
+// sight whatever the scroll. Its lines as it has them (blank ones left
+// out), each wrapped; headPromptLines of it at most, the
 // last ended with … when cut; none, head as is
 func headPrompt(head []string, prompt string, width int) []string {
-	prompt = strings.Join(strings.Fields(prompt), " ")
-	if len(head) == 0 || prompt == "" {
+	if len(head) == 0 || strings.TrimSpace(prompt) == "" {
 		return head
 	}
 	inner := max(width-2, 1)
 	text := max(inner-4, 1) // (a cell in from each border, gPrompt and its space)
-	lines := strings.Split(ansi.Wrap(prompt, text, ""), "\n")
+	var lines []string
+	for _, l := range strings.Split(strings.TrimSpace(prompt), "\n") {
+		l = strings.TrimRight(strings.ReplaceAll(l, "\t", "    "), " \r")
+		if l == "" { // (its few lines: none blank)
+			continue
+		}
+		lines = append(lines, strings.Split(ansi.Wrap(l, text, ""), "\n")...)
+	}
 	if len(lines) > headPromptLines {
 		lines = append(lines[:headPromptLines-1], cut(strings.Join(lines[headPromptLines-1:], " "), text))
 	}

@@ -850,6 +850,11 @@ func TestHeadPrompt(t *testing.T) {
 	if strings.Contains(ansi.Strip(m.View()), gPrompt+" Round the totals") {
 		t.Error("the prompt atop another tab")
 	}
+	kept := headPrompt([]string{"│ x │"}, "Why this?\n\nA note:\n  a.rb:4", 40) // (its lines kept, blank ones left out)
+	if v := ansi.Strip(strings.Join(kept, "\n")); len(kept) != 5 || !strings.Contains(kept[2], gPrompt+" Why this?") ||
+		!strings.Contains(v, "│   A note:") || !strings.Contains(v, "│     a.rb:4") {
+		t.Errorf("not its lines:\n%s", v)
+	}
 	if got := headPrompt([]string{"│ x │"}, "  ", 20); len(got) != 1 {
 		t.Errorf("no prompt, a head anyway: %q", got)
 	}
