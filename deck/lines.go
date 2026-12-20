@@ -21,7 +21,7 @@ import (
 // comments under a line too, each in turn (framed, as comment mode's, see
 // talk.go): c on one answered (mine: edited, see answerStop), x its thread
 // resolved, it hidden, my draft deleted (see talkX). v a range from the
-// line (across hunks, sides: GitHub takes both, see PLAN.md; j k over its
+// line (across hunks, sides: GitHub takes both; j k over its
 // lines alone), v again to drop it; c on a line, a range: a new comment
 // on them, its box right under the line (the range's last, see
 // talkbox.go), sent as a draft of my pending review (see draftLines); esc:
