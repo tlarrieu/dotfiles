@@ -289,6 +289,8 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 		return m.sendNotes(r), true
 	case "ctrl+n", "ctrl+p", "ctrl+t", "ctrl+k", "w": // (on to another file: its first line, see lineOn)
 		return nil, false
+	case "T": // (neovim on the cursor's line, see nvim.go)
+		return nil, false
 	case "g": // (gg's first: the first row, see model's chords)
 		return nil, false
 	default:

@@ -26,7 +26,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 	run := func(name string, args ...string) { m.run(nil, name, args...) }
 	switch k {
 	case "t":
-		// The agent on it, else a terminal where it's checked out
+		// The agent on it (neovim where it's checked out: T)
 		switch {
 		case r.Session != "":
 			run("agent-jump", r.Session)
@@ -35,12 +35,14 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		case r.Ticket != nil:
 			m.say("No agent on it (f: one starting it, i: one on your prompt, o: its page on Linear)")
 		case r.Dir != "" && dirExists(r.Dir):
-			run("kitty-at", r.Dir)
+			m.say("No agent on it (T: nvim where it's checked out)")
 		case r.URL != "":
-			m.say("Checked out nowhere here, no agent on it (o: its page on GitHub)")
+			m.say("No agent on it, checked out nowhere here (o: its page on GitHub)")
 		default:
-			m.say("Checked out nowhere here, no agent on it")
+			m.say("No agent on it, checked out nowhere here")
 		}
+	case "T": // (see nvim.go)
+		return m.openNvim(r)
 	case "o":
 		switch {
 		case r.URL != "":

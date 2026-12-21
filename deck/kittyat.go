@@ -72,26 +72,8 @@ func kittyWindowAt(dir string, sockets []string) (best kittyWindow, ok bool) {
 	seen := map[[2]int64]bool{}
 	for _, s := range sockets {
 		socket := "unix:" + s
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		out, err := exec.CommandContext(ctx, "kitty", "@", "--to", socket, "ls").Output()
-		cancel()
-		if err != nil {
-			continue
-		}
-		var osWindows []struct {
-			Window int64 `json:"platform_window_id"`
-			Tabs   []struct {
-				Active  bool `json:"is_active"`
-				Windows []struct {
-					ID      int    `json:"id"`
-					Cwd     string `json:"cwd"`
-					Running []struct {
-						Cmdline []string `json:"cmdline"`
-					} `json:"foreground_processes"`
-				} `json:"windows"`
-			} `json:"tabs"`
-		}
-		if json.Unmarshal(out, &osWindows) != nil {
+		osWindows, ok := kittyLs(socket)
+		if !ok {
 			continue
 		}
 		for _, o := range osWindows {
@@ -132,6 +114,35 @@ func kittyWindowAt(dir string, sockets []string) (best kittyWindow, ok bool) {
 		}
 	}
 	return best, bestRank > 0
+}
+
+// kittyOS: an OS window of a kitty's (kitty @ ls): its X window, its
+// tabs, their windows, what runs in each (its foreground processes)
+type kittyOS struct {
+	Window int64 `json:"platform_window_id"`
+	Tabs   []struct {
+		Active  bool `json:"is_active"`
+		Windows []struct {
+			ID      int    `json:"id"`
+			Cwd     string `json:"cwd"`
+			Running []struct {
+				Pid     int      `json:"pid"`
+				Cmdline []string `json:"cmdline"`
+			} `json:"foreground_processes"`
+		} `json:"windows"`
+	} `json:"tabs"`
+}
+
+// kittyLs: the OS windows of the kitty on socket (unix:…); ok false when
+// it doesn't answer (in 3 seconds)
+func kittyLs(socket string) (out []kittyOS, ok bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	ls, err := exec.CommandContext(ctx, "kitty", "@", "--to", socket, "ls").Output()
+	if err != nil || json.Unmarshal(ls, &out) != nil {
+		return nil, false
+	}
+	return out, true
 }
 
 // jumpToX: whether awesome found X window window and jumped to it, given

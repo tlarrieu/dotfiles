@@ -42,10 +42,10 @@ func Title(session string) string {
 // alive: whether pid is a live session of harness's
 func alive(pid, harness string) bool { return aliveAs(pid, harness) }
 
-// terminal: agent session's terminal: its kitty socket and window (a
+// Terminal: agent session's terminal: its kitty socket and window (a
 // background one's: the first terminal showing it, see terminals in the
 // contract)
-func terminal(session string) (socket, id string, err error) {
+func Terminal(session string) (socket, id string, err error) {
 	a := source.ReadAgent(session)
 	if a.Get("window") == "-" {
 		var shown string
@@ -83,7 +83,7 @@ func kitty(socket, stdin string, args ...string) error {
 // kitty (--bracketed-paste brackets each 2048 bytes --stdin reads: pastes
 // apart); its escapes dropped (one could end the paste): agent_paste
 func Paste(session, text string) error {
-	socket, id, err := terminal(session)
+	socket, id, err := Terminal(session)
 	if err != nil || text == "" {
 		return err
 	}
@@ -93,7 +93,7 @@ func Paste(session, text string) error {
 // Type: text typed in agent session's terminal, as keys, not pasted (a
 // shell command's !: a paste wouldn't turn its mode on): agent_type
 func Type(session, text string) error {
-	socket, id, err := terminal(session)
+	socket, id, err := Terminal(session)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ var imageTypes = map[string]string{"png": "image/png", "jpg": "image/jpeg", "jpe
 // the clipboard, then ctrl+v sent to its terminal (its harness reading the
 // clipboard). The clipboard then holds it: agent_paste_image
 func PasteImage(session, file string) error {
-	socket, id, err := terminal(session)
+	socket, id, err := Terminal(session)
 	if err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func PasteImage(session, file string) error {
 // Send: agent session given prompt, as if typed in its terminal: pasted,
 // then Enter once the paste is in: agent_send
 func Send(session, prompt string) error {
-	socket, id, err := terminal(session)
+	socket, id, err := Terminal(session)
 	if err != nil {
 		return err
 	}

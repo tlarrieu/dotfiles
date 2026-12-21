@@ -37,6 +37,7 @@ var Commands = map[string][]string{
 	"review-queue":       {"track", "review-queue"},
 	"sentry-issues":      {"track", "sentry-issues"},
 	"kitty-at":           {"kitty-at"},
+	"nvim-at":            {"nvim-at"},
 	"mcp-portal":         {"mcp-portal"},
 	"note":               {"note"},
 }

@@ -1000,7 +1000,7 @@ var keyRows = []struct {
 			{"za", "show / hide done"}, {"gp", "pin projects"}}, nil},
 	}},
 	{"On a row", []keyGroup{
-		{"Actions", [][2]string{{"t", "jump to agent / terminal"}, {"o", "open in browser"}, {"yy", "copy link"},
+		{"Actions", [][2]string{{"t", "jump to agent"}, {"T", "open in nvim"}, {"o", "open in browser"}, {"yy", "copy link"},
 			{"A", "my note"},
 			{"f", "agent: fix, review, investigate, start"}, {"i", "prompt agent"}, {"x", "close agent / dismiss failed"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "draft / ready"}, {"e", "acknowledge"},
@@ -1022,7 +1022,7 @@ var keyRows = []struct {
 	{"Modes", []keyGroup{
 		{"Line mode", [][2]string{{"j/k", "next / prev line"}, {"h/l", "old / new side"}, {"þ/ß", "next / prev hunk"},
 			{"v", "range"}, {"c", "comment (agent's work: note)"}, {"c/x", "on a comment: reply / resolve"},
-			{"x", "on a note: drop"}, {"i", "send notes to agent"}, {"esc", "leave"}}, nil},
+			{"x", "on a note: drop"}, {"i", "send notes to agent"}, {"T", "nvim on this line"}, {"esc", "leave"}}, nil},
 		{"Comment mode", [][2]string{{"j/k", "next / prev comment"}, {"J/K", "next / prev thread"},
 			{"c", "reply / edit mine"}, {"C", "new comment"}, {"x", "resolve, hide / delete mine"},
 			{"+", "react"}, {"y/o", "copy / open link"}, {"esc", "leave"}}, nil},
