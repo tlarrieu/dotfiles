@@ -455,7 +455,7 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 			items = append(items, pickItem{label: h.label, value: h.value, find: h.told})
 		}
 		id := s.hide
-		m.picker = newPicker(r, headed("hide comment on ", what), items, false, func(chosen []pickItem) tea.Cmd {
+		m.picker = newPicker(r, headed("hide comment on ", rowRef(r)), items, false, func(chosen []pickItem) tea.Cmd {
 			told := ""
 			for _, h := range hideReasons {
 				if h.value == chosen[0].value {
@@ -685,7 +685,7 @@ func (m *model) confirmDrop(r *board.Row, id string) tea.Cmd {
 	}
 	what := talkWhat(r)
 	var before []thread
-	m.confirm = &confirm{about: syncKey(r), title: headed("delete draft on ", what), said: shown, yes: "Confirm", // (its title says it all)
+	m.confirm = &confirm{about: syncKey(r), title: headed("delete draft on ", rowRef(r)), said: shown, yes: "Confirm", // (its title says it all)
 		onYes: func() tea.Cmd {
 			return m.talkChange(r, func(d *detail) { before, d.Threads = d.Threads, dropDraft(d.Threads, id) },
 				func(d *detail) { d.Threads = before }, what+": draft deleted", "github_edit_draft", id, "") // (no body: deleted, see EditDraft)
@@ -719,7 +719,7 @@ func (m *model) pickMine(r *board.Row, s stop) tea.Cmd {
 		other("h", "hide it")
 	}
 	id := s.del
-	m.confirm = &confirm{about: syncKey(r), title: headed("delete comment on ", talkWhat(r)),
+	m.confirm = &confirm{about: syncKey(r), title: headed("delete comment on ", rowRef(r)),
 		said: saidOf(d, id), yes: "Confirm", or: or, onYes: func() tea.Cmd { return m.deleteMine(r, id) }}
 	return nil
 }

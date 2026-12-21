@@ -153,7 +153,7 @@ func TestTalkBoxFallsBack(t *testing.T) {
 	press(m, "c")
 	m.ask.talk.key = "gone"
 	m.View()
-	if m.ask == nil || m.ask.talk != nil || !strings.Contains(ansi.Strip(m.View()), "reply on #4127") {
+	if m.ask == nil || m.ask.talk != nil || !strings.Contains(ansi.Strip(m.View()), "reply on acme/api#4127") {
 		t.Fatal("not the dialog")
 	}
 }

@@ -151,7 +151,7 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 		}
 	}
 	number := strconv.Itoa(r.Number)
-	m.picker = newPicker(r, headed("reviewers on ", "#"+number), items, true, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("reviewers on ", rowRef(r)), items, true, func(chosen []pickItem) tea.Cmd {
 		var to, names, added, removed []string
 		for _, it := range chosen {
 			to, names = append(to, it.value), append(names, it.label)

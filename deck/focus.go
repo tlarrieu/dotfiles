@@ -397,7 +397,7 @@ func (m *model) pickFile(r *board.Row) {
 		return
 	}
 	key := detailKey(r)
-	p := newPicker(r, headed("file on ", talkWhat(r)), items, false, func(chosen []pickItem) tea.Cmd {
+	p := newPicker(r, headed("file on ", rowRef(r)), items, false, func(chosen []pickItem) tea.Cmd {
 		if len(chosen) == 0 {
 			return nil
 		}

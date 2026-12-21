@@ -160,6 +160,11 @@ func TestGlyphsPinned(t *testing.T) {
 			t.Errorf("%s: %q, want U+%X", g.name, g.got, g.want)
 		}
 	}
+	for i, d := range pickDigits { // (a small picker's numbers: md numeric 1 on)
+		if want := rune(0xF0B3A + i); []rune(d.glyph)[0] != want {
+			t.Errorf("pickDigits[%d]: %U, want %U", i, []rune(d.glyph)[0], want)
+		}
+	}
 }
 
 // The loading bar fills up a tick at a time, then starts over empty

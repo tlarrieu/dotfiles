@@ -50,7 +50,7 @@ func (m *model) newComment(r *board.Row) tea.Cmd {
 // mode's tab, under the comment keyed key (see talkbox.go): in its
 // thread, else quoting it
 func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.Cmd {
-	cmd := m.openText(what, "a comment, in markdown", nil)
+	cmd := m.openText(rowRef(r), "a comment, in markdown", nil)
 	a := m.ask
 	a.lead = answerLead(to)
 	m.talkBoxed(a, r, key, answerLabel(to), false, "")
@@ -199,7 +199,7 @@ func quoted(a answer, text string) string {
 // posted once written (a reply's: see openReply)
 func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 	var a *ask
-	cmd := m.openText(what, "a comment, in markdown", func(text string) tea.Cmd {
+	cmd := m.openText(rowRef(r), "a comment, in markdown", func(text string) tea.Cmd {
 		if r.Ticket == nil && m.details[detailKey(r)] != nil {
 			return m.sendComment(r, a.talk, text)
 		}

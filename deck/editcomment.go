@@ -21,7 +21,7 @@ import (
 // openEdit: mine (on r, what: its name) edited, its box in place of the
 // comment keyed key, its text in it
 func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea.Cmd {
-	cmd := m.openText(what, "a comment, in markdown", nil)
+	cmd := m.openText(rowRef(r), "a comment, in markdown", nil)
 	a := m.ask
 	a.lead = dim.Render("edit on ")
 	a.input.SetValue(mine.body)

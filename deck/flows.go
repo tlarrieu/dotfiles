@@ -244,7 +244,7 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 		}
 		lines = append(lines, clean.String(l))
 	}
-	m.confirm = &confirm{about: syncKey(r), title: headed("merge queue for ", "#"+itoa(r.Number)), lines: lines, said: comments,
+	m.confirm = &confirm{about: syncKey(r), title: headed("merge queue for ", rowRef(r)), lines: lines, said: comments,
 		yes: "Add to the merge queue anyway", onYes: func() tea.Cmd { return m.toggleQueue(r, "out") }}
 	return nil
 }
@@ -308,7 +308,7 @@ func (m *model) stop(r *board.Row) tea.Cmd {
 	case "attention":
 		lines = append([]string{"It's waiting on you."}, lines...)
 	}
-	m.confirm = &confirm{about: syncKey(r), title: headed("close agent on ", name), lines: lines, yes: "Close it", onYes: func() tea.Cmd {
+	m.confirm = &confirm{about: syncKey(r), title: headed("close agent on ", rowRef(r)), lines: lines, yes: "Close it", onYes: func() tea.Cmd {
 		return m.workOn(r, func() tea.Msg {
 			if _, err := m.sh("agent_stop", session); err != nil {
 				return doneMsg{note: "The agent on " + name + " is gone already", failed: true}

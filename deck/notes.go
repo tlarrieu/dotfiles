@@ -52,10 +52,10 @@ func noteKey(r *board.Row) string {
 	return r.Key
 }
 
-// noteSubject: what r's note is on, as its dialog's heading tells it (note on
-// …), as an agent's prompt's (agent on …, see openAgentAsk): its ticket,
+// rowRef: r, as a dialog's title tells what it's on (note on …, reviewers
+// on …: see headed), as an agent's prompt's (agent on …, see openAgentAsk): its ticket,
 // its Sentry issue, its pull request; its checkout; else its title
-func noteSubject(r *board.Row) string {
+func rowRef(r *board.Row) string {
 	switch {
 	case r.Ticket != nil:
 		return r.Ticket.ID
@@ -165,7 +165,7 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 		return nil
 	}
 	key, old := noteKey(r), m.noteOf(r)
-	cmd := m.openText(noteSubject(r), "a note, in markdown (empty: cleared)", func(text string) tea.Cmd {
+	cmd := m.openText(rowRef(r), "a note, in markdown (empty: cleared)", func(text string) tea.Cmd {
 		if text == strings.TrimSpace(old) {
 			return nil
 		}

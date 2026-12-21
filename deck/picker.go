@@ -91,15 +91,25 @@ func (p *picker) fixedChoices() *picker {
 }
 
 // pickDigits: a small picker's items' keys, by item: its digit (1 the
-// first, 0 the tenth), the key bépo's number row gives unshifted
-var pickDigits = []struct{ digit, bepo string }{
-	{"1", `"`}, {"2", "«"}, {"3", "»"}, {"4", "("}, {"5", ")"},
-	{"6", "@"}, {"7", "+"}, {"8", "-"}, {"9", "/"}, {"0", "*"},
+// first; 9 at most, no 0 among the glyphs), the key bépo's number row
+// gives unshifted, the glyph telling it (see TestGlyphsPinned)
+var pickDigits = []pickDigitKey{
+	{"1", `"`, "󰬺"}, // md numeric 1
+	{"2", "«", "󰬻"}, // md numeric 2
+	{"3", "»", "󰬼"}, // md numeric 3
+	{"4", "(", "󰬽"}, // md numeric 4
+	{"5", ")", "󰬾"}, // md numeric 5
+	{"6", "@", "󰬿"}, // md numeric 6
+	{"7", "+", "󰭀"}, // md numeric 7
+	{"8", "-", "󰭁"}, // md numeric 8
+	{"9", "/", "󰭂"}, // md numeric 9
 }
+
+type pickDigitKey struct{ digit, bepo, glyph string }
 
 // pickDigit: the item key k picks in a small picker (-1: none)
 func pickDigit(k string) int {
-	return slices.IndexFunc(pickDigits, func(d struct{ digit, bepo string }) bool { return k == d.digit || k == d.bepo })
+	return slices.IndexFunc(pickDigits, func(d pickDigitKey) bool { return k == d.digit || k == d.bepo })
 }
 
 // pickerMax: the widest a picker gets (its items' text past it cut)
@@ -123,7 +133,7 @@ func (p *picker) size() {
 	for _, it := range p.items {
 		line := 2 + w(it.glyph) + w(it.label) // (its box, else its hexagon)
 		if p.small {
-			line += 2 // (its number)
+			line += 3 // (its number's glyph, two cells wide, a space)
 		}
 		if it.dir != "" {
 			line += 1 + w(it.dir)
@@ -401,7 +411,7 @@ func (m *model) viewPicker(width int) string {
 			head = accent.Render(gHexagonOn + " ")
 		}
 		if p.small { // (its key, before its hexagon)
-			head = dim.Render(pickDigits[k].digit+" ") + head
+			head = dim.Render(pickDigits[k].glyph+" ") + head // (two cells wide: its space styled with it)
 		}
 		if it.off { // (not to pick now: dimmed, its glyph too)
 			head += dim.Render(ansi.Strip(it.glyph))

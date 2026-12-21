@@ -187,7 +187,7 @@ func TestPickerFixedChoices(t *testing.T) {
 		return nil
 	}).fixedChoices()
 	v := ansi.Strip(m.View())
-	if strings.Contains(v, gTelescope) || !strings.Contains(v, "priority on INV-1") || !strings.Contains(v, "3 "+gHexagon+" High") {
+	if strings.Contains(v, gTelescope) || !strings.Contains(v, "priority on INV-1") || !strings.Contains(v, pickDigits[2].glyph+" "+gHexagon+" High") {
 		t.Fatalf("a filter, no title, or not numbered:\n%s", v)
 	}
 	press(m, "h", "i", "j")

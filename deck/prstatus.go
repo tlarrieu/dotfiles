@@ -74,7 +74,7 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 		}
 		add("close", "Close", red.Render(gPullClosed+" "), false, "")
 	}
-	title := headed("status on ", "#"+itoa(r.Number))
+	title := headed("status on ", rowRef(r))
 	if queued {
 		title += dim.Render(" · in the merge queue")
 	}
@@ -138,6 +138,6 @@ func (m *model) closePR(r *board.Row, pr string, reopen bool) tea.Cmd {
 	if reopen {
 		return run()
 	}
-	m.confirm = &confirm{about: syncKey(r), title: headed("close ", "#"+itoa(r.Number)), yes: "Close it", lines: []string{"Closed without merging: s on it opens it again."}, onYes: run}
+	m.confirm = &confirm{about: syncKey(r), title: headed("close ", rowRef(r)), yes: "Close it", lines: []string{"Closed without merging: s on it opens it again."}, onYes: run}
 	return nil
 }
