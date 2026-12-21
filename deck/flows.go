@@ -56,6 +56,7 @@ type ask struct {
 	session, row string
 	back         bool
 	heading      string
+	lead         string         // dimmed before its heading (see openAgentAsk)
 	input        textarea.Model // a line, growing with what's typed (see fit)
 	skills       []skill
 	dir          string                    // where its agent starts (its skills: see skillsIn)
@@ -419,14 +420,14 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 	case task != "" && p.spawning:
 		return m.agentFor(r, repo, number, "--prompt", "")
 	case task != "":
-		return m.openAsk("First prompt for an agent on "+pr, p.dir, func(text string) tea.Cmd {
+		return m.openAgentAsk("Agent on ", pr, p.dir, func(text string) tea.Cmd {
 			m.say("An agent on %s, on your prompt", pr)
 			return m.agentFor(r, repo, number, append([]string{"--prompt", text}, at...)...)
 		})
 	case r.Dir != "" && dirExists(r.Dir):
 		// Local work checked out: right there (my main checkout's goes in
 		// my dev window, see AGENT_IN_PLACE in agent-spawn)
-		return m.openAsk("First prompt for an agent in "+filepath.Base(r.Dir), r.Dir, func(text string) tea.Cmd {
+		return m.openAgentAsk("Agent in ", filepath.Base(r.Dir), r.Dir, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", text)
 			m.say("An agent in %s", filepath.Base(r.Dir))
 			m.spawnFor(r, text)
@@ -434,7 +435,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		})
 	case r.Home != "":
 		home := p.dir
-		return m.openAsk("First prompt for an agent in "+filepath.Base(home), home, func(text string) tea.Cmd {
+		return m.openAgentAsk("Agent in ", filepath.Base(home), home, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + home}, "agent-spawn", text)
 			m.say("An agent in %s", filepath.Base(home))
 			return nil
@@ -458,7 +459,7 @@ func (m *model) promptProject() tea.Cmd {
 		return nil
 	}
 	name := filepath.Base(dir)
-	return m.openAsk("First prompt for an agent in "+name, dir, func(text string) tea.Cmd {
+	return m.openAgentAsk("Agent in ", name, dir, func(text string) tea.Cmd {
 		m.run(nil, "agent-spawn", text)
 		m.say("An agent in %s", name)
 		return nil
@@ -512,6 +513,21 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 		}
 		return askMsg{a, skillsMsg(skills)}
 	})
+}
+
+// openAgentAsk: a new agent's first prompt (see openAsk), its heading
+// lead dimmed before what it's for, gComet before its first line in place
+// of ❯
+func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
+	cmd := m.openAsk(heading, dir, submit)
+	m.ask.lead = lead
+	m.ask.input.SetPromptFunc(2, func(line int) string {
+		if line == 0 {
+			return gComet + " "
+		}
+		return "  "
+	})
+	return cmd
 }
 
 // openText: the prompt for text alone (a comment: no skills, no images,
@@ -834,7 +850,7 @@ func (m *model) viewAsk(width, height int) string {
 	if a.input.Value() == "" {
 		a.input.Cursor.Style = dim.Transform(markCursor)
 	}
-	heading := bold.Render(a.heading)
+	heading := dim.Render(a.lead) + bold.Render(a.heading)
 	// One box: its heading atop, the input under it, a rule between them
 	// (as a pane's head over its card); its lists under it
 	head := cardBox([]string{cut(heading, max(inner-4, 1))}, inner)[:2]

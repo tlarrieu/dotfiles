@@ -501,8 +501,14 @@ func TestPromptNewAgent(t *testing.T) {
 	pick(t, m, "#4133")
 
 	press(m, "i")
-	if m.ask == nil || len(m.ask.skills) != 2 || !strings.Contains(m.View(), "First prompt for an agent on acme/api#4133") {
+	if m.ask == nil || len(m.ask.skills) != 2 || !strings.Contains(m.View(), "Agent on acme/api#4133") {
 		t.Fatal("no prompt, or no skills")
+	}
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gComet+" a prompt, or /skill") || strings.Contains(v, "❯ a prompt") {
+		t.Errorf("not the comet before the prompt:\n%s", v)
+	}
+	if m.ask.lead != "Agent on " || m.ask.heading != "acme/api#4133" { // (its lead dimmed, what it's for bold)
+		t.Errorf("heading: %q %q", m.ask.lead, m.ask.heading)
 	}
 	typed(m, "/ap")
 	press(m, "enter", "enter") // (picked, then sent)
@@ -828,7 +834,7 @@ func TestPromptProject(t *testing.T) {
 	os.WriteFile(filepath.Join(home, ".project"), []byte("~/dev/api\n"), 0o644)
 	pick(t, m, "#4120") // someone else's: no matter
 	press(m, "I")
-	if m.ask == nil || !strings.Contains(m.View(), "First prompt for an agent in api") {
+	if m.ask == nil || !strings.Contains(m.View(), "Agent in api") {
 		t.Fatal("no prompt")
 	}
 	if want := "harness_do claude skills " + project; s.last(s.called) != want {

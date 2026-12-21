@@ -257,7 +257,7 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 	press(m, "i")
 	var line string // (its input's: in its card)
 	for _, l := range strings.Split(placeCursor(m.viewAsk(120, 40)), "\n") {
-		if strings.Contains(ansi.Strip(l), "❯") {
+		if strings.Contains(ansi.Strip(l), gComet) { // (a new agent's: the comet, see openAgentAsk)
 			line = l
 		}
 	}
