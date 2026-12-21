@@ -42,7 +42,6 @@ type talkBox struct {
 	path  string
 	new   bool   // the tab's own, at its bottom: a new comment
 	note  bool   // a line's note for its agent (see worknotes.go): its glyph gAnnotation
-	left  bool   // what was left in it, back (told so)
 	end   int    // the new comment's: the tab's scroll at its end, as drawn last (see newBoxFoot)
 	was   string // an edit's: the comment's text, as it was
 	label string // what it is, as it tells (a reply to bob's thread)
@@ -81,13 +80,12 @@ func (m *model) boxIn(a *ask, b *talkBox) {
 	glyph := boxGlyph(*b)
 	a.input.SetPromptFunc(3, func(line int) string { // (its glyph, as its prompt: no label over it; two cells wide, a space more)
 		if line == 0 {
-			return accent.Render(glyph + "  ")
+			return glyph + "  " // (unstyled, as the comet before a prompt for an agent)
 		}
 		return "   "
 	})
 	if d, ok := m.talkDrafts[b.draftKey()]; ok {
 		a.input.SetValue(d.text)
-		b.left = true
 	}
 }
 
@@ -131,7 +129,6 @@ func (m *model) keepUnsent(b talkBox, text string) {
 	if m.talkDrafts == nil {
 		m.talkDrafts = map[string]talkDraft{}
 	}
-	b.left = false
 	m.talkDrafts[b.draftKey()] = talkDraft{text, b}
 }
 
@@ -247,11 +244,11 @@ func (m *model) talkBoxes(content []string) (out []string, from, to int) {
 // thread of mine shows once drafted (see codeSplice), its text in it
 func (m *model) unsentSplice(content []string, k string, d talkDraft) (boxSplice, bool) {
 	sp, ok := m.codeSplice(content, d.box, func(inner int) []string { // (the pencil before it, as the open box's prompt)
-		lines := markdown(cleanBody(d.text), max(inner-3, 1), plain())
+		lines := allDimmed(markdown(cleanBody(d.text), max(inner-3, 1), plain())) // (dimmed: not sent, as the new comment's left, see newDraftOn)
 		for i, l := range lines {
 			lead := "   "
 			if i == 0 {
-				lead = accent.Render(boxGlyph(d.box) + "  ")
+				lead = dim.Render(boxGlyph(d.box) + "  ")
 			}
 			lines[i] = lead + l
 		}
@@ -548,8 +545,8 @@ func (m *model) newBoxOn() *ask {
 	return a
 }
 
-// newBoxFoot: the new comment's box, width wide: no label (as left, on
-// its top border, reopened from its draft), its input, the people to mention (the emojis) under it
+// newBoxFoot: the new comment's box, width wide: no label (where it is
+// says what it is), its input, the people to mention (the emojis) under it
 func (m *model) newBoxFoot(a *ask, width int) []string {
 	lines := m.talkBoxLines(a, max(width-2, 1))
 	for i, l := range lines {
@@ -557,11 +554,7 @@ func (m *model) newBoxFoot(a *ask, width int) []string {
 			lines[i] = strings.TrimPrefix(l, " ") // (cardBox's own margin)
 		}
 	}
-	box := cardBox(lines, width)
-	if a.talk.left { // (no label but that: where it is says what it is)
-		box[0] = cardLabel("as left", width, cardLine)
-	}
-	return box
+	return cardBox(lines, width)
 }
 
 // newDraftOn: the new comment left on the row (its box closed), shown at
