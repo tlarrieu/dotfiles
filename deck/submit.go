@@ -64,7 +64,7 @@ func (m *model) submitReview(r *board.Row) tea.Cmd {
 			return m.confirmDiscard(r, pr, drafts)
 		}
 		return m.writeSummary(r, pr, it, drafts, count)
-	})
+	}).fixedChoices()
 	return nil
 }
 

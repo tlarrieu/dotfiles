@@ -37,7 +37,10 @@ type picker struct {
 	// that it stays put, centered
 	natural, body int
 	onDone        func(chosen []pickItem) tea.Cmd
-	keyed         bool // a digit picks its item at once (1: the first), as its glyph tells
+	// Small: a few choices, fixed (see fixedChoices), all in sight at
+	// once: no filter, j, k moving its cursor, each numbered (its digit,
+	// bépo's unshifted too, picking it at once: see pickDigits)
+	small bool
 	// Where it was drawn last, for the mouse (see pickerMouse): its box's
 	// top line on screen, the item each of its lines shows (in shown(),
 	// -1: none)
@@ -78,6 +81,27 @@ func newPicker(about *board.Row, title string, items []pickItem, multi bool, onD
 	return p
 }
 
+// fixedChoices: p a few choices, fixed (a state, a verdict, not people,
+// files): small, no filter to type in, all of them showing at once
+// (pickerRows at most, none rare); more: as any. p, for chaining
+func (p *picker) fixedChoices() *picker {
+	p.small = len(p.items) <= len(pickDigits) && !slices.ContainsFunc(p.items, func(it pickItem) bool { return it.rare })
+	p.size() // (its numbers' room)
+	return p
+}
+
+// pickDigits: a small picker's items' keys, by item: its digit (1 the
+// first, 0 the tenth), the key bépo's number row gives unshifted
+var pickDigits = []struct{ digit, bepo string }{
+	{"1", `"`}, {"2", "«"}, {"3", "»"}, {"4", "("}, {"5", ")"},
+	{"6", "@"}, {"7", "+"}, {"8", "-"}, {"9", "/"}, {"0", "*"},
+}
+
+// pickDigit: the item key k picks in a small picker (-1: none)
+func pickDigit(k string) int {
+	return slices.IndexFunc(pickDigits, func(d struct{ digit, bepo string }) bool { return k == d.digit || k == d.bepo })
+}
+
 // pickerMax: the widest a picker gets (its items' text past it cut)
 const pickerMax = 100
 
@@ -98,6 +122,9 @@ func (p *picker) size() {
 	rare := 0
 	for _, it := range p.items {
 		line := 2 + w(it.glyph) + w(it.label) // (its box, else its hexagon)
+		if p.small {
+			line += 2 // (its number)
+		}
 		if it.dir != "" {
 			line += 1 + w(it.dir)
 		}
@@ -255,6 +282,10 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 	case "up", "ctrl+p":
 		p.sel = max(p.sel-1, 0)
 		return nil
+	case "j", "k", "q":
+		if p.small { // (nothing typed in it: as ↓, ↑, esc)
+			return m.pickerKey(tea.KeyMsg{Type: map[string]tea.KeyType{"j": tea.KeyDown, "k": tea.KeyUp, "q": tea.KeyEsc}[msg.String()]})
+		}
 	case "tab": // (space: typed, as any letter)
 		if p.multi {
 			if p.sel < len(shown) {
@@ -263,15 +294,7 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 			}
 			return nil
 		}
-	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
-		if i := int(msg.String()[0] - '1'); p.keyed && i < len(p.items) {
-			if p.items[i].off {
-				m.say("%s", p.items[i].note)
-				return nil
-			}
-			m.picker = nil
-			return p.onDone([]pickItem{p.items[i]})
-		}
+
 	case "enter":
 		var chosen []pickItem
 		if p.multi {
@@ -295,6 +318,16 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 		m.picker = nil
 		return p.onDone(chosen)
 	}
+	if p.small { // (no filter: nothing typed; a digit: its item at once)
+		if i := pickDigit(msg.String()); i >= 0 && i < len(shown) {
+			p.sel = i
+			if p.multi {
+				return m.pickerKey(tea.KeyMsg{Type: tea.KeyTab})
+			}
+			return m.pickerKey(tea.KeyMsg{Type: tea.KeyEnter})
+		}
+		return nil
+	}
 	var cmd tea.Cmd
 	p.filter, cmd = p.filter.Update(msg)
 	p.sel = min(p.sel, max(len(p.shown())-1, 0))
@@ -312,7 +345,8 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 // pickerMin at least), as high as it opened, on the panel's background
 // (prompt's): drawn over deck (see overPicker), it stays put as it
 // filters. Where its items are drawn kept, for the mouse (see
-// pickerMouse)
+// pickerMouse). A few fixed choices (small, see fixedChoices): no bar,
+// its title atop
 func (m *model) viewPicker(width int) string {
 	p := m.picker
 	inner := max(min(max(p.natural, pickerMin), pickerMax, width-8), 1)
@@ -366,6 +400,9 @@ func (m *model) viewPicker(width int) string {
 		case !p.multi && k == p.sel:
 			head = accent.Render(gHexagonOn + " ")
 		}
+		if p.small { // (its key, before its hexagon)
+			head = dim.Render(pickDigits[k].digit+" ") + head
+		}
 		if it.off { // (not to pick now: dimmed, its glyph too)
 			head += dim.Render(ansi.Strip(it.glyph))
 		} else {
@@ -409,6 +446,10 @@ func (m *model) viewPicker(width int) string {
 	lines = append(lines, "")     // (a line under its last)
 	for i, l := range lines[1:] { // (the panel's: a cell of it each side)
 		lines[i+1] = shade(pad(" "+l, inner+2), inner+2, prompt) // (padded: no theme, no shade)
+	}
+	if p.small { // (no filter: no bar, its title atop, a line over it)
+		lines[0] = shade(strings.Repeat(" ", inner+2), inner+2, prompt) // (in the filter's place: its hits as they are)
+		return strings.Join(lines, "\n")
 	}
 	lines[0] = shade(pad(lines[0], inner+2), inner+2, bar)
 	p.hits = append([]int{-1, -1}, p.hits...)                  // (the bar's lines over its own)

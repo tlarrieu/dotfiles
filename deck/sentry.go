@@ -127,6 +127,6 @@ func (m *model) setIssueStatus(r *board.Row) tea.Cmd {
 	m.picker = newPicker(r, headed("status on ", r.Issue.Short), items, false, func(chosen []pickItem) tea.Cmd {
 		st := byLabel[chosen[0].label]
 		return m.saveIssue(r, st.done, st.fields, func(r *board.Row) { r.Faded = true })
-	})
+	}).fixedChoices()
 	return nil
 }

@@ -96,8 +96,7 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 		t.Fatalf("approving, no summary: %q, said %q", s.last(s.called), m.note)
 	}
 	press(m, "v")
-	typed(m, "comm")
-	press(m, "enter")
+	press(m, "j", "j", "enter") // (Comment; no filter, see fixedChoices)
 	if m.ask == nil || !strings.Contains(m.ask.input.Placeholder, "required") {
 		t.Fatalf("commenting: no summary asked as needed: %+v", m.ask)
 	}
@@ -109,8 +108,7 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 	press(m, "esc")
 	s.replies["github_submit_review"] = "!Pushed to since"
 	press(m, "v")
-	typed(m, "request")
-	press(m, "enter")
+	press(m, "j", "enter") // (Request changes)
 	typed(m, "Not yet")
 	press(m, "enter")
 	if s.last(s.called) != "github_submit_review acme/api 4120 REQUEST_CHANGES Not yet" || m.note != "#4120: review not submitted: Pushed to since" {
@@ -123,8 +121,7 @@ func TestDiscardReview(t *testing.T) {
 	m, s := demoModel(t)
 	withDrafts(t, m, "pr:acme/api#4120", 1)
 	press(m, "v")
-	typed(m, "discard")
-	press(m, "enter")
+	press(m, "j", "j", "j", "enter") // (Approve, Request changes, Comment, Discard)
 	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Its 1 draft comment is deleted for good. Only you could see it.") {
 		t.Fatalf("not confirmed first: %+v", m.confirm)
 	}
@@ -134,8 +131,7 @@ func TestDiscardReview(t *testing.T) {
 		t.Fatalf("n: %q", s.called[calls:])
 	}
 	press(m, "v")
-	typed(m, "discard")
-	press(m, "enter", "y")
+	press(m, "j", "j", "j", "enter", "y")
 	if s.last(s.called) != "github_discard_review acme/api 4120" || s.last(s.reran) != "review-queue" ||
 		m.note != "#4120: my pending review discarded" {
 		t.Errorf("not discarded: %q %q %q", s.called, s.reran, m.note)

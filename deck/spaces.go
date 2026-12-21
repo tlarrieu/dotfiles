@@ -93,7 +93,7 @@ func (m *model) openStates(r *board.Row, lines []string) {
 				r.Faded = r.Ticket.Assignee != "" && r.Ticket.Assignee != "me" || r.Ticket.Closed()
 			}
 		})
-	})
+	}).fixedChoices()
 	m.picker.sel = sel
 }
 
@@ -124,7 +124,7 @@ func (m *model) setPriority(r *board.Row) tea.Cmd {
 		return m.saveTicket(r, lower(to.label)+" now", map[string]any{"priority": n}, func(r *board.Row) {
 			r.Ticket.Priority, r.Review = n, board.PriorityFace(n)
 		})
-	})
+	}).fixedChoices()
 	m.picker.sel = sel
 	return nil
 }

@@ -174,3 +174,46 @@ func TestPickerTitle(t *testing.T) {
 		t.Errorf("not dimmed, its bold kept: %q", got)
 	}
 }
+
+// A few fixed choices: no filter (no telescope, what's typed nothing),
+// its title atop; j, k moving its cursor, q closing it; a click still
+// picking (its lines where they're drawn)
+func TestPickerFixedChoices(t *testing.T) {
+	m, _ := demoModel(t)
+	var got string
+	items := []pickItem{{label: "Low"}, {label: "Medium"}, {label: "High"}}
+	m.picker = newPicker(nil, headed("priority on ", "INV-1"), items, false, func(c []pickItem) tea.Cmd {
+		got = c[0].label
+		return nil
+	}).fixedChoices()
+	v := ansi.Strip(m.View())
+	if strings.Contains(v, gTelescope) || !strings.Contains(v, "priority on INV-1") || !strings.Contains(v, "3 "+gHexagon+" High") {
+		t.Fatalf("a filter, no title, or not numbered:\n%s", v)
+	}
+	press(m, "h", "i", "j")
+	if m.picker.filter.Value() != "" || m.picker.sel != 1 {
+		t.Fatalf("typed %q, on %d", m.picker.filter.Value(), m.picker.sel)
+	}
+	press(m, "k", "j", "j", "enter")
+	if got != "High" || m.picker != nil {
+		t.Fatalf("picked %q", got)
+	}
+	for _, k := range []string{"2", "«"} { // (its digit; bépo's, unshifted)
+		got = ""
+		m.picker = newPicker(nil, "", items, false, func(c []pickItem) tea.Cmd { got = c[0].label; return nil }).fixedChoices()
+		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)})
+		if got != "Medium" || m.picker != nil {
+			t.Errorf("%s: picked %q", k, got)
+		}
+	}
+	m.picker = newPicker(nil, "", items, false, func([]pickItem) tea.Cmd { return nil }).fixedChoices()
+	press(m, "q")
+	if m.picker != nil {
+		t.Fatal("q: still open")
+	}
+	m.picker = newPicker(nil, "", items, false, func(c []pickItem) tea.Cmd { got = c[0].label; return nil }).fixedChoices()
+	mouse(m, tea.MouseButtonLeft, screenRow(m, "Medium"))
+	if got != "Medium" {
+		t.Errorf("clicked: %q", got)
+	}
+}

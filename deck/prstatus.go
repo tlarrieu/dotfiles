@@ -92,7 +92,7 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 			return m.closePR(r, pr, to.value == "reopen")
 		}
 		return nil
-	})
+	}).fixedChoices()
 	// The cursor on the next sensible step: the first item past the current
 	// state's to pick now, Close never (none: on the current state)
 	for i := at + 1; i < len(items); i++ {

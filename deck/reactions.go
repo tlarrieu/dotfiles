@@ -127,8 +127,8 @@ func (m *model) talkReact(r *board.Row, s stop) tea.Cmd {
 		mine[rc.Content] = rc.Mine
 	}
 	var items []pickItem
-	for i, f := range reactionFaces {
-		it := pickItem{label: f.emoji + " " + f.name, value: f.content, glyph: dim.Render(itoa(i+1) + " ")}
+	for _, f := range reactionFaces {
+		it := pickItem{label: f.emoji + " " + f.name, value: f.content}
 		if mine[f.content] {
 			it.note = "mine"
 		}
@@ -150,7 +150,6 @@ func (m *model) talkReact(r *board.Row, s stop) tea.Cmd {
 			done = what + ": " + name + " taken back"
 		}
 		return m.talkChange(r, set(add), set(!add), done, "github_react", id, content, strconv.FormatBool(add))
-	})
-	m.picker.keyed = true
+	}).fixedChoices() // (its digits: 1 👍, see pickDigits)
 	return nil
 }

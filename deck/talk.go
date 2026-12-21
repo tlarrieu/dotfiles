@@ -451,8 +451,8 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 		return m.talkChange(r, func(d *detail) { unhide(d, id) }, func(d *detail) { hide(d, id, why) }, what+": comment shown again", "github_hide", id, "")
 	case s.hide != "":
 		var items []pickItem
-		for i, h := range hideReasons {
-			items = append(items, pickItem{label: h.label, value: h.value, glyph: dim.Render(itoa(i+1) + " "), find: h.told})
+		for _, h := range hideReasons {
+			items = append(items, pickItem{label: h.label, value: h.value, find: h.told})
 		}
 		id := s.hide
 		m.picker = newPicker(r, headed("hide comment on ", what), items, false, func(chosen []pickItem) tea.Cmd {
@@ -467,8 +467,7 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 			}
 			return m.talkChange(r, func(d *detail) { hide(d, id, told) }, func(d *detail) { unhide(d, id) }, what+": comment hidden ("+told+")",
 				"github_hide", id, chosen[0].value)
-		})
-		m.picker.keyed = true
+		}).fixedChoices()
 		return nil
 	}
 	m.say("%s", cmp.Or(s.why, "Nothing to resolve or hide there"))
