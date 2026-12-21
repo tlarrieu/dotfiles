@@ -29,7 +29,7 @@ import (
 // A confirmation: y confirms, n (esc, q) cancels; Enter does nothing
 type confirm struct {
 	about string // the row it's about (its syncKey): closed once it's gone (see dropStale)
-	title string
+	title string // styled (see headed)
 	lines []string
 	said  []said // drawn in cards under them (see saidLines)
 	yes   string // what y does, asked as a question
@@ -73,6 +73,9 @@ type ask struct {
 	// agentBox): kept, what it grows by drawn over (see paneBody)
 	reserved int
 	empty    bool // Enter sending it empty too (else: nothing done)
+	// ctrl+c: what it's on dropped with it (my note cleared, see annotate):
+	// what's told ("Note cleared"), its undo (ctrl+z, see undoDiscard)
+	dropped func() (string, func())
 	// In comment mode's tab, under a comment or in its place (a reply,
 	// an edit: see talkbox.go), not a dialog; nil: a dialog
 	talk *talkBox
@@ -241,7 +244,7 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 		}
 		lines = append(lines, clean.String(l))
 	}
-	m.confirm = &confirm{about: syncKey(r), title: fmt.Sprintf("%s#%d", r.Repo, r.Number), lines: lines, said: comments,
+	m.confirm = &confirm{about: syncKey(r), title: headed("merge queue for ", "#"+itoa(r.Number)), lines: lines, said: comments,
 		yes: "Add to the merge queue anyway", onYes: func() tea.Cmd { return m.toggleQueue(r, "out") }}
 	return nil
 }
@@ -305,7 +308,7 @@ func (m *model) stop(r *board.Row) tea.Cmd {
 	case "attention":
 		lines = append([]string{"It's waiting on you."}, lines...)
 	}
-	m.confirm = &confirm{about: syncKey(r), title: "Close the agent on " + name, lines: lines, yes: "Close it", onYes: func() tea.Cmd {
+	m.confirm = &confirm{about: syncKey(r), title: headed("close agent on ", name), lines: lines, yes: "Close it", onYes: func() tea.Cmd {
 		return m.workOn(r, func() tea.Msg {
 			if _, err := m.sh("agent_stop", session); err != nil {
 				return doneMsg{note: "The agent on " + name + " is gone already", failed: true}
@@ -400,11 +403,11 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		if here { // (at work: queued)
 			return m.openInline(r, session, p.dir, p.busy != "")
 		}
-		on := ""
+		on, what := "", r.Label()
 		if task != "" {
-			on = " on " + pr
+			on, what = " on "+pr, pr
 		}
-		cmd := m.openAsk("Prompt for the agent"+on, p.dir, nil)
+		cmd := m.openAgentAsk("agent on ", what, p.dir, nil) // (as a new agent's: its glyph, its heading)
 		m.ask.live = func(pieces []piece) tea.Cmd {
 			return m.workOn(r, func() tea.Msg {
 				if err := m.sendPieces(session, pieces); err != nil {
@@ -420,14 +423,14 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 	case task != "" && p.spawning:
 		return m.agentFor(r, repo, number, "--prompt", "")
 	case task != "":
-		return m.openAgentAsk("Agent on ", pr, p.dir, func(text string) tea.Cmd {
+		return m.openAgentAsk("agent on ", pr, p.dir, func(text string) tea.Cmd {
 			m.say("An agent on %s, on your prompt", pr)
 			return m.agentFor(r, repo, number, append([]string{"--prompt", text}, at...)...)
 		})
 	case r.Dir != "" && dirExists(r.Dir):
 		// Local work checked out: right there (my main checkout's goes in
 		// my dev window, see AGENT_IN_PLACE in agent-spawn)
-		return m.openAgentAsk("Agent in ", filepath.Base(r.Dir), r.Dir, func(text string) tea.Cmd {
+		return m.openAgentAsk("agent in ", filepath.Base(r.Dir), r.Dir, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", text)
 			m.say("An agent in %s", filepath.Base(r.Dir))
 			m.spawnFor(r, text)
@@ -435,7 +438,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		})
 	case r.Home != "":
 		home := p.dir
-		return m.openAgentAsk("Agent in ", filepath.Base(home), home, func(text string) tea.Cmd {
+		return m.openAgentAsk("agent in ", filepath.Base(home), home, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + home}, "agent-spawn", text)
 			m.say("An agent in %s", filepath.Base(home))
 			return nil
@@ -459,7 +462,7 @@ func (m *model) promptProject() tea.Cmd {
 		return nil
 	}
 	name := filepath.Base(dir)
-	return m.openAgentAsk("Agent in ", name, dir, func(text string) tea.Cmd {
+	return m.openAgentAsk("agent in ", name, dir, func(text string) tea.Cmd {
 		m.run(nil, "agent-spawn", text)
 		m.say("An agent in %s", name)
 		return nil
@@ -515,22 +518,33 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 	})
 }
 
-// openAgentAsk: a new agent's first prompt (see openAsk), its heading
-// lead dimmed before what it's for, gAgents before its first line in place
-// of ❯
+// headed: a dialog's title (a picker's, a confirm's; a prompt's, see
+// ask.lead): lead dimmed (what it is), subject bold (what it's on), more
+// after them as styled (" · 2 drafts", dimmed): verdict on #4120
+func headed(lead, subject string, more ...string) string {
+	out := dim.Render(lead)
+	if subject != "" {
+		out += bold.Render(subject)
+	}
+	return out + strings.Join(more, "")
+}
+
+// openAgentAsk: a prompt for an agent, a new one's first (see openAsk),
+// its heading lead dimmed before what it's for, gAgents before its first
+// line in place of ❯
 func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
 	cmd := m.openAsk(heading, dir, submit)
 	m.ask.lead = dim.Render(lead)
-	m.ask.agentPrompt()
+	m.ask.glyphPrompt(gAgents)
 	return cmd
 }
 
-// agentPrompt: gAgents before a's first line in place of ❯: a prompt for
-// an agent (a new one's, notes sent to one)
-func (a *ask) agentPrompt() {
+// glyphPrompt: glyph before a's first line in place of ❯ (gAgents: a
+// prompt for an agent; gComment: a comment, as the Discussion tab's box)
+func (a *ask) glyphPrompt(glyph string) {
 	a.input.SetPromptFunc(3, func(line int) string { // (two cells wide, a space more: as a comment box's, see boxIn)
 		if line == 0 {
-			return gAgents + "  "
+			return glyph + "  "
 		}
 		return "   "
 	})
@@ -798,7 +812,7 @@ func (m *model) viewConfirm(width int) string {
 		}
 		inner = min(inner, need)
 	}
-	lines := []string{bold.Render(c.title), ""}
+	lines := []string{c.title, ""}
 	for _, l := range c.lines {
 		lines = append(lines, wrap(l, inner, plain())...)
 	}

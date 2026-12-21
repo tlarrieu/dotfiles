@@ -312,19 +312,19 @@ func TestTalkActions(t *testing.T) {
 	m.talkTo(thread)
 	m.View()
 	press(m, "c")
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a reply to") {
+	if m.ask == nil || ansi.Strip(m.ask.lead) != "reply on " {
 		t.Fatalf("c on a thread: %v", m.ask)
 	}
 	m.ask = nil
 	m.talkTo(said)
 	m.View()
 	press(m, "c")
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a comment quoting") {
+	if m.ask == nil || m.ask.talk == nil || !strings.Contains(m.ask.talk.label, "a comment quoting") {
 		t.Fatalf("c on a comment: %v", m.ask)
 	}
 	m.ask = nil
 	press(m, "C") // (on a comment: a new one all the same)
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") || !m.talkOn() {
+	if m.ask == nil || ansi.Strip(m.ask.lead) != "comment on " || !m.talkOn() {
 		t.Fatalf("C in the mode: %v", m.ask)
 	}
 	m.ask = nil

@@ -52,6 +52,25 @@ func noteKey(r *board.Row) string {
 	return r.Key
 }
 
+// noteSubject: what r's note is on, as its dialog's heading tells it (note on
+// …), as an agent's prompt's (agent on …, see openAgentAsk): its ticket,
+// its Sentry issue, its pull request; its checkout; else its title
+func noteSubject(r *board.Row) string {
+	switch {
+	case r.Ticket != nil:
+		return r.Ticket.ID
+	case r.Issue != nil:
+		return r.Issue.Short
+	}
+	switch p := detailRow(r); {
+	case p.Number != 0 && p.Repo != "":
+		return p.Repo + "#" + itoa(p.Number)
+	case r.Dir != "":
+		return filepath.Base(r.Dir)
+	}
+	return cut(r.Title, 60)
+}
+
 // loadNotes: the notes kept in dir (none, unreadable: none), by key;
 // those of notes.json beside it (where they were kept first) moved in
 func loadNotes(dir string) map[string]string {
@@ -146,13 +165,22 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 		return nil
 	}
 	key, old := noteKey(r), m.noteOf(r)
-	cmd := m.openText(bold.Render(cut(r.Title, 60))+": my note", "a note, in markdown (empty: cleared)", func(text string) tea.Cmd {
+	cmd := m.openText(noteSubject(r), "a note, in markdown (empty: cleared)", func(text string) tea.Cmd {
 		if text == strings.TrimSpace(old) {
 			return nil
 		}
 		return m.setNote(key, text)
 	})
+	m.ask.lead = dim.Render("note on ") // (note on #4120, its glyph the row's note's: see gAnnotation)
+	m.ask.glyphPrompt(gAnnotation)
 	m.ask.empty = true
+	m.ask.dropped = func() (string, func()) { // (ctrl+c: the note cleared, ctrl+z: back)
+		if old == "" {
+			return "Note discarded", nil
+		}
+		m.setNote(key, "")
+		return "Note cleared", func() { m.setNote(key, old) }
+	}
 	m.ask.input.SetValue(old)
 	return cmd
 }

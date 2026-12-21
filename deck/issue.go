@@ -365,7 +365,7 @@ func (m *model) promptIssue(r *board.Row) tea.Cmd {
 	if home == "" {
 		return nil
 	}
-	return m.openAgentAsk("Agent on ", r.Issue.Short, home, func(text string) tea.Cmd {
+	return m.openAgentAsk("agent on ", r.Issue.Short, home, func(text string) tea.Cmd {
 		return m.spawnOnIssue(r, home, text)
 	})
 }

@@ -48,14 +48,17 @@ func TestSubmitReview(t *testing.T) {
 	if got := strings.Join(pickerLabels(m), ", "); got != "Approve, Request changes, Comment, Discard" || len(s.called) != calls {
 		t.Fatalf("asked to review: %q, called %q", got, s.called[calls:])
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, "#4120: verdict · 2 drafts") {
+	if frame := ansi.Strip(m.View()); !strings.Contains(frame, "verdict on #4120 · 2 drafts") {
 		t.Errorf("drafts not told in the title:\n%s", frame)
 	}
 	press(m, "enter") // Approve
-	if m.ask == nil || ansi.Strip(m.ask.heading) != "#4120: approve · 2 drafts" {
+	if m.ask == nil || ansi.Strip(m.ask.lead+m.ask.heading) != "approve on #4120 · 2 drafts" {
 		t.Fatalf("no summary asked: %+v", m.ask)
 	}
 	typed(m, "LGTM")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gComment+"  LGTM") { // (as the Discussion tab's box)
+		t.Errorf("not the comment glyph before it:\n%s", v)
+	}
 	press(m, "enter")
 	if s.last(s.called) != "github_submit_review acme/api 4120 APPROVE LGTM" || s.last(s.reran) != "review-queue" ||
 		m.note != "#4120: approved" {
@@ -85,7 +88,7 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 	withDrafts(t, m, "pr:acme/api#4120", 0)
 	delete(m.details, "pr:acme/api#4120") // (not fetched: no matter)
 	press(m, "v")
-	if got := strings.Join(pickerLabels(m), ", "); got != "Approve, Request changes, Comment" || ansi.Strip(m.picker.title) != "#4120: verdict" {
+	if got := strings.Join(pickerLabels(m), ", "); got != "Approve, Request changes, Comment" || ansi.Strip(m.picker.title) != "verdict on #4120" {
 		t.Fatalf("no draft: %q, %q", got, ansi.Strip(m.picker.title))
 	}
 	press(m, "enter", "enter") // Approve, no summary

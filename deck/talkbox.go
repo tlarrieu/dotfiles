@@ -365,7 +365,7 @@ func (m *model) dropUnsent(r *board.Row, s stop) {
 		return
 	}
 	key := s.unsent
-	m.confirm = &confirm{about: syncKey(r), title: talkWhat(r) + ": discard my draft",
+	m.confirm = &confirm{about: syncKey(r), title: headed("discard draft on ", talkWhat(r)),
 		said: []said{{Author: m.myAuthor(r), Body: d.text, At: m.now}}, yes: "Confirm",
 		onYes: func() tea.Cmd {
 			delete(m.talkDrafts, key)

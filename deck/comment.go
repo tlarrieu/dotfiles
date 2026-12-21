@@ -50,8 +50,9 @@ func (m *model) newComment(r *board.Row) tea.Cmd {
 // mode's tab, under the comment keyed key (see talkbox.go): in its
 // thread, else quoting it
 func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.Cmd {
-	cmd := m.openText(answerHeading(what, to), "a comment, in markdown", nil)
+	cmd := m.openText(what, "a comment, in markdown", nil)
 	a := m.ask
+	a.lead = answerLead(to)
 	m.talkBoxed(a, r, key, answerLabel(to), false, "")
 	people, read := m.mentionsFor(r)
 	a.people, cmd = people, tea.Batch(cmd, read)
@@ -99,10 +100,13 @@ func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.
 	}, pr.Label()+": reply drafted: v to submit it", "github_draft_reply", pr.Repo, itoa(pr.Number), thread, text)
 }
 
-// answerHeading: a prompt's heading, answering a (zero: a new comment) on
-// what
-func answerHeading(what string, a answer) string {
-	return bold.Render(what) + ": " + answerLabel(a)
+// answerLead: a prompt's heading's lead, answering a (zero: a new
+// comment), dimmed before what it's on (see ask.lead)
+func answerLead(a answer) string {
+	if a.thread != "" || a.quote != "" {
+		return dim.Render("reply on ")
+	}
+	return dim.Render("comment on ")
 }
 
 // answerLabel: what a comment answering a is (zero: a new comment)
@@ -195,13 +199,14 @@ func quoted(a answer, text string) string {
 // posted once written (a reply's: see openReply)
 func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 	var a *ask
-	cmd := m.openText(answerHeading(what, answer{}), "a comment, in markdown", func(text string) tea.Cmd {
+	cmd := m.openText(what, "a comment, in markdown", func(text string) tea.Cmd {
 		if r.Ticket == nil && m.details[detailKey(r)] != nil {
 			return m.sendComment(r, a.talk, text)
 		}
 		return m.postComment(r, what, "", text, false)
 	})
 	a = m.ask
+	a.lead = answerLead(answer{})
 	people, read := m.mentionsFor(r)
 	m.ask.people = people
 	return tea.Batch(cmd, read)

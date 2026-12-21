@@ -58,7 +58,7 @@ func (m *model) submitReview(r *board.Row) tea.Cmd {
 		items = append(items, pickItem{label: "Discard", value: discard, glyph: dim.Render(gDiscard + " ")})
 		count = dim.Render(" · " + plural(drafts, "draft"))
 	}
-	m.picker = newPicker(r, bold.Render(number)+": verdict"+count, items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("verdict on ", number, count), items, false, func(chosen []pickItem) tea.Cmd {
 		it := chosen[0]
 		if it.value == discard {
 			return m.confirmDiscard(r, pr, drafts)
@@ -99,11 +99,12 @@ func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, drafts int, cou
 	if needed {
 		placeholder = "a summary, in markdown (required: no comments in this review)"
 	}
-	heading := bold.Render("#"+itoa(pr.Number)) + ": " + lower(verdict.label) + count
-	cmd := m.openText(heading, placeholder, func(text string) tea.Cmd {
+	cmd := m.openText("#"+itoa(pr.Number)+count, placeholder, func(text string) tea.Cmd {
 		return m.postReview(r, pr, verdict.value, strings.TrimSpace(text))
 	})
+	m.ask.lead = dim.Render(lower(verdict.label) + " on ") // (as an agent's prompt's: comment on #4120)
 	m.ask.empty = !needed
+	m.ask.glyphPrompt(gComment) // (as the Discussion tab's own box, see boxIn)
 	people, read := m.mentionsFor(pr)
 	m.ask.people = people
 	return tea.Batch(cmd, read)
@@ -137,7 +138,7 @@ func (m *model) confirmDiscard(r, pr *board.Row, drafts int) tea.Cmd {
 		gone = " is deleted for good. Only you could see it."
 	}
 	lines := []string{"Its " + plural(drafts, "draft comment") + gone}
-	m.confirm = &confirm{about: syncKey(r), title: number + ": discard my pending review", lines: lines, yes: "Discard it",
+	m.confirm = &confirm{about: syncKey(r), title: headed("discard review on ", number), lines: lines, yes: "Discard it",
 		onYes: func() tea.Cmd {
 			repo, n, tracker := pr.Repo, itoa(pr.Number), reviewTracker(pr)
 			return m.workOn(r, func() tea.Msg {

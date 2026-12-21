@@ -213,7 +213,7 @@ func TestLineModeEdit(t *testing.T) {
 		t.Errorf("sent %q", got)
 	}
 	drawn(m, "k", "c")
-	if m.ask == nil || m.ask.input.Value() != "" || m.ask.talk == nil || m.ask.talk.code < 0 || !strings.Contains(ansi.Strip(m.ask.heading), "a comment on a.rb, line 3") {
+	if m.ask == nil || m.ask.input.Value() != "" || m.ask.talk == nil || m.ask.talk.code < 0 || ansi.Strip(m.ask.lead+m.ask.heading) != "comment on a.rb, line 3" {
 		t.Fatalf("on its line: not a new comment: %+v", m.ask)
 	}
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
@@ -321,7 +321,7 @@ func TestLineModeThread(t *testing.T) {
 	drawn(m, "c")
 	lineOnStop(t, m, "C5")
 	drawn(m, "c")
-	if m.ask == nil || m.ask.talk == nil || m.ask.talk.edit || !strings.Contains(ansi.Strip(m.ask.heading), "a reply to bob's thread") {
+	if m.ask == nil || m.ask.talk == nil || m.ask.talk.edit || !strings.Contains(m.ask.talk.label, "a reply to bob's thread") {
 		t.Fatalf("not a reply: %+v", m.ask)
 	}
 	typed(m, "Because")

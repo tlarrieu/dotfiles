@@ -21,8 +21,9 @@ import (
 // openEdit: mine (on r, what: its name) edited, its box in place of the
 // comment keyed key, its text in it
 func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea.Cmd {
-	cmd := m.openText(editHeading(what, mine), "a comment, in markdown", nil)
+	cmd := m.openText(what, "a comment, in markdown", nil)
 	a := m.ask
+	a.lead = dim.Render("edit on ")
 	a.input.SetValue(mine.body)
 	m.talkBoxed(a, r, key, "my comment of "+mine.when+", edited", true, mine.body)
 	people, read := m.mentionsFor(r)
@@ -35,11 +36,6 @@ func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea
 		return m.saveEdit(r, what, mine.edit, text)
 	}
 	return cmd
-}
-
-// editHeading: the prompt's heading, editing a on what
-func editHeading(what string, a answer) string {
-	return bold.Render(what) + ": my comment of " + a.when + ", edited"
 }
 
 // mineToEdit: a comment of mine, to edit (id: its own)

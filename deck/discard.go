@@ -10,8 +10,8 @@ import (
 // ctrl+c: the box open (a comment's, a reply's, an edit's, a line's
 // comment or note, the Agent tab's prompt, a text dialog) discarded,
 // what's typed gone, the draft it was opened on too (an edit: its comment
-// as it was); ctrl+z, while its note shows, brings it back as it was
-// (esc: closed, kept). In a picker, a confirm, an agent's question, the
+// as it was; my note's: the note cleared); ctrl+z, while its note
+// shows, brings it back as it was (esc: closed, kept). In a picker, a confirm, an agent's question, the
 // filter: as esc; anywhere else, nothing (q quits)
 
 // discardLife: how long a discard can be undone (its note shown as long)
@@ -24,7 +24,8 @@ type discarded struct {
 	until     time.Time
 	talkDraft *talkDraft
 	prompt    *promptDraft
-	full      bool // the details full screen, as it was open
+	undo      func() // what it was on, dropped with it, back (see ask.dropped)
+	full      bool   // the details full screen, as it was open
 }
 
 // cancelKey: ctrl+c: the box open discarded; a picker, a confirm, an
@@ -74,12 +75,16 @@ func (m *model) discardAsk(a *ask) {
 		m.closeTalkBox(a)
 		m.ask = nil
 	}
-	if strings.TrimSpace(a.input.Value()) == "" && d.prompt == nil && d.talkDraft == nil {
+	told := what + " discarded"
+	if a.dropped != nil {
+		told, d.undo = a.dropped()
+	}
+	if strings.TrimSpace(a.input.Value()) == "" && d.prompt == nil && d.talkDraft == nil && d.undo == nil {
 		m.discard = nil
 		return
 	}
 	m.discard = d
-	m.say("%s discarded · ctrl+z to bring it back", what)
+	m.say("%s · ctrl+z to bring it back", told)
 	m.noteUntil = d.until
 }
 
@@ -125,6 +130,9 @@ func (m *model) undoDiscard() (tea.Cmd, bool) {
 	}
 	if d.prompt != nil {
 		m.keepDraft(a.session, *d.prompt)
+	}
+	if d.undo != nil {
+		d.undo()
 	}
 	if d.talkDraft != nil {
 		if m.talkDrafts == nil {

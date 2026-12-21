@@ -501,13 +501,13 @@ func TestPromptNewAgent(t *testing.T) {
 	pick(t, m, "#4133")
 
 	press(m, "i")
-	if m.ask == nil || len(m.ask.skills) != 2 || !strings.Contains(m.View(), "Agent on acme/api#4133") {
+	if m.ask == nil || len(m.ask.skills) != 2 || !strings.Contains(m.View(), "agent on acme/api#4133") {
 		t.Fatal("no prompt, or no skills")
 	}
 	if v := ansi.Strip(m.View()); !strings.Contains(v, gAgents+"  a prompt, or /skill") || strings.Contains(v, "❯ a prompt") {
 		t.Errorf("not the agents' glyph before the prompt:\n%s", v)
 	}
-	if ansi.Strip(m.ask.lead) != "Agent on " || m.ask.heading != "acme/api#4133" { // (its lead dimmed, what it's for bold)
+	if ansi.Strip(m.ask.lead) != "agent on " || m.ask.heading != "acme/api#4133" { // (its lead dimmed, what it's for bold)
 		t.Errorf("heading: %q %q", m.ask.lead, m.ask.heading)
 	}
 	typed(m, "/ap")
@@ -834,7 +834,7 @@ func TestPromptProject(t *testing.T) {
 	os.WriteFile(filepath.Join(home, ".project"), []byte("~/dev/api\n"), 0o644)
 	pick(t, m, "#4120") // someone else's: no matter
 	press(m, "I")
-	if m.ask == nil || !strings.Contains(m.View(), "Agent in api") {
+	if m.ask == nil || !strings.Contains(m.View(), "agent in api") {
 		t.Fatal("no prompt")
 	}
 	if want := "harness_do claude skills " + project; s.last(s.called) != want {
@@ -1451,7 +1451,7 @@ func TestRequestReviews(t *testing.T) {
 			shown = append(shown, l)
 		}
 	}
-	want := []string{gTelescope, "#4127: reviewers", // (8 of them: no count, all fitting at once; its title under it)
+	want := []string{gTelescope, "reviewers on #4127", // (8 of them: no count, all fitting at once; its title under it)
 		"Teams", gHexagon + " Invoicing", gHexagon + " Billing - Back-End only",
 		"People", gHexagonChecked + " Bob", gHexagonChecked + " out", "Bots", gHexagon + " robo",
 		"type to find 3 others"}
@@ -1627,7 +1627,7 @@ func TestMoveTicket(t *testing.T) {
 		t.Fatalf("no picker in the stages' view: %q", m.note)
 	}
 	frame = ansi.Strip(m.View())
-	if !strings.Contains(frame, "INV-12: move from E-invoicing to") || slices.Contains(pickable(m), "E-invoicing") {
+	if !strings.Contains(frame, "project for INV-12 · from E-invoicing") || slices.Contains(pickable(m), "E-invoicing") {
 		t.Errorf("its own project to pick:\n%s", frame)
 	}
 }
@@ -2718,5 +2718,22 @@ func TestDoneFetchesAtOnce(t *testing.T) {
 	drain(m, cmd)
 	if !strings.Contains(strings.Join(s.called[n:], "|"), "github_pr_details acme/api 4127") {
 		t.Errorf("details not fetched while the trackers run: %q", s.called[n:])
+	}
+}
+
+// i on an agent's row, the cursor moved off it before its prompt's place
+// is known: the prompt in a dialog, as a new agent's (its glyph, its
+// heading), sent to that agent
+func TestPromptMovedOff(t *testing.T) {
+	m, _ := demoModel(t)
+	pick(t, m, "api")
+	r := m.selected()
+	pick(t, m, "web")
+	m.Update(promptPlan{row: r, session: r.Session, dir: t.TempDir()})
+	if m.ask == nil || ansi.Strip(m.ask.lead) != "agent on " || m.ask.live == nil {
+		t.Fatalf("no prompt for its agent: %+v", m.ask)
+	}
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gAgents+"  a prompt, or /skill") || strings.Contains(v, "❯") {
+		t.Errorf("not the agents' glyph before it:\n%s", v)
 	}
 }

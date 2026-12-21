@@ -624,7 +624,7 @@ func (m *model) startTicket(r *board.Row) tea.Cmd {
 // promptTicket (i, on a ticket with no agent): an agent on it, on my first
 // prompt
 func (m *model) promptTicket(r *board.Row) tea.Cmd {
-	return m.openAgentAsk("Agent on ", r.Ticket.ID, r.Home, func(text string) tea.Cmd {
+	return m.openAgentAsk("agent on ", r.Ticket.ID, r.Home, func(text string) tea.Cmd {
 		return m.spawnOnTicket(r, text)
 	})
 }

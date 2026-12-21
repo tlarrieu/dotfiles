@@ -169,14 +169,14 @@ func (m *model) poolKey(k string) tea.Cmd {
 		if r.State == "missing" || r.State == "idle" {
 			return do()
 		}
-		m.confirm = &confirm{title: "Recreate " + name, lines: []string{"Its worktree, " + r.State + ", removed and made again: what it holds is lost."},
+		m.confirm = &confirm{title: headed("recreate worktree ", name), lines: []string{"Its worktree, " + r.State + ", removed and made again: what it holds is lost."},
 			yes: "Recreate it", onYes: do}
 	case "x":
 		if !free || r.State == "missing" {
 			m.say("%s%s", name, map[bool]string{true: ": nothing to remove", false: " is an agent's: not removed"}[r.State == "missing"])
 			return nil
 		}
-		m.confirm = &confirm{title: "Remove " + name, lines: []string{"Its worktree removed (" + r.State + "): the next spawn needing it, or w, makes it again."},
+		m.confirm = &confirm{title: headed("remove worktree ", name), lines: []string{"Its worktree removed (" + r.State + "): the next spawn needing it, or w, makes it again."},
 			yes: "Remove it", onYes: func() tea.Cmd {
 				p.doing = "Removing " + name
 				return func() tea.Msg {

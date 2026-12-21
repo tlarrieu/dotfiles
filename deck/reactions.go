@@ -135,7 +135,7 @@ func (m *model) talkReact(r *board.Row, s stop) tea.Cmd {
 		items = append(items, it)
 	}
 	id, what := s.react, talkWhat(r)
-	m.picker = newPicker(r, bold.Render(what)+": react", items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("reaction on ", what), items, false, func(chosen []pickItem) tea.Cmd {
 		content, name := chosen[0].value, chosen[0].label
 		add := !mine[content]
 		set := func(to bool) func(*detail) {

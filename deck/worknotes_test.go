@@ -43,7 +43,7 @@ func noteOn(t *testing.T, m *model, down int, text string) {
 		drawn(m, "j")
 	}
 	drawn(m, "c")
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a note on a.rb") || m.ask.talk == nil {
+	if m.ask == nil || !strings.HasPrefix(ansi.Strip(m.ask.lead+m.ask.heading), "note on a.rb") || m.ask.talk == nil {
 		t.Fatalf("not a note's box: %v", m.ask != nil)
 	}
 	if v := ansi.Strip(m.View()); !strings.Contains(v, gAnnotation+"  a note for the agent") { // (its glyph, as the note kept: no title)

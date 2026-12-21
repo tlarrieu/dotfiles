@@ -228,8 +228,7 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 			}
 		}
 	}
-	heading := bold.Render(r.Label()) + ": a note on " + n.path + ", " + linesSaid(n.first, n.last)
-	cmd := m.openText(heading, "a note, in markdown", func(text string) tea.Cmd {
+	cmd := m.openText(n.path+", "+linesSaid(n.first, n.last), "a note, in markdown", func(text string) tea.Cmd {
 		if n := m.workNote(r, id); n != nil && strings.TrimSpace(text) != "" {
 			n.text, n.sent = text, false
 			m.say("Note written anew: i to send them to the agent")
@@ -237,6 +236,8 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 		return nil
 	})
 	if m.ask != nil {
+		m.ask.lead = dim.Render("note on ") // (as its box's glyph, see linesBox)
+		m.ask.glyphPrompt(gAnnotation)
 		m.ask.input.SetValue(n.text)
 	}
 	return cmd
@@ -452,7 +453,7 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.ask.empty = true
 	}
 	m.ask.lead = lead
-	m.ask.agentPrompt()
+	m.ask.glyphPrompt(gAgents)
 	return cmd
 }
 

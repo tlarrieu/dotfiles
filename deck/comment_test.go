@@ -22,7 +22,7 @@ func TestCommentTicket(t *testing.T) {
 	showTab(m, tabDiscussion)
 	talkOnKey(t, m, "c1")
 	press(m, "c")
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a reply to Carol") {
+	if m.ask == nil || ansi.Strip(m.ask.lead) != "reply on " || m.ask.talk == nil || !strings.Contains(m.ask.talk.label, "a reply to Carol") {
 		t.Fatalf("no prompt for the reply: %+v", m.ask)
 	}
 	// Its box in the tab, right under the comment it answers
@@ -40,7 +40,7 @@ func TestCommentTicket(t *testing.T) {
 		t.Errorf("not fetched again (%q), note %q", s.called, m.note)
 	}
 	press(m, "C")
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") {
+	if m.ask == nil || ansi.Strip(m.ask.lead) != "comment on " {
 		t.Fatalf("C: %+v", m.ask)
 	}
 	typed(m, "Shipped")
@@ -72,7 +72,7 @@ func TestCommentPR(t *testing.T) {
 	m.talkTo(at)
 	m.View()
 	press(m, "c")
-	if m.ask == nil || m.ask.talk == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a comment quoting bob") {
+	if m.ask == nil || m.ask.talk == nil || !strings.Contains(m.ask.talk.label, "a comment quoting bob") {
 		t.Fatalf("bob's review not answered")
 	}
 	typed(m, "Done")
@@ -85,7 +85,7 @@ func TestCommentPR(t *testing.T) {
 	m.gen++
 	m.View()
 	press(m, "c")
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") || m.talk != nil {
+	if m.ask == nil || ansi.Strip(m.ask.lead) != "comment on " || m.talk != nil {
 		t.Errorf("nothing to answer: ask %+v", m.ask)
 	}
 }
@@ -157,7 +157,7 @@ func TestCommentNotFetched(t *testing.T) {
 	showTab(m, tabDiscussion)
 	m.View()
 	press(m, "C")
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a new comment") {
+	if m.ask == nil || ansi.Strip(m.ask.lead) != "comment on " {
 		t.Fatalf("not a new comment: %+v %q", m.ask, m.note)
 	}
 }

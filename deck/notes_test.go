@@ -26,6 +26,9 @@ func TestAnnotate(t *testing.T) {
 	if m.ask == nil {
 		t.Fatal("no prompt")
 	}
+	if v := ansi.Strip(m.View()); ansi.Strip(m.ask.lead) != "note on " || m.ask.heading != "acme/api#4127" || !strings.Contains(v, gAnnotation+"  a note, in markdown") { // (note on its title, its glyph before the input)
+		t.Errorf("not as a note's: %q\n%s", m.ask.lead, v)
+	}
 	m.ask.input.SetValue("**Wait** for the migration\nthen ping Odile")
 	press(m, "enter")
 	if got := m.notes["pr:acme/api#4127"]; got != "**Wait** for the migration\nthen ping Odile" {
@@ -183,5 +186,22 @@ func TestNotesMigrated(t *testing.T) {
 	}
 	if _, err := os.Stat(old); err == nil {
 		t.Error("notes.json left")
+	}
+}
+
+// ctrl+c in my note's dialog: the note cleared (told so), ctrl+z: back,
+// the dialog with it
+func TestAnnotateCleared(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	m.notes = map[string]string{"pr:acme/api#4127": "Wait for the migration"}
+	press(m, "A")
+	press(m, "ctrl+c")
+	if _, ok := m.notes["pr:acme/api#4127"]; ok || m.ask != nil || !strings.Contains(m.note, "Note cleared") {
+		t.Fatalf("not cleared: %v, %q", m.notes, m.note)
+	}
+	press(m, "ctrl+z")
+	if m.notes["pr:acme/api#4127"] != "Wait for the migration" || m.ask == nil || m.ask.input.Value() != "Wait for the migration" {
+		t.Fatalf("not back: %v, %v", m.notes, m.ask != nil)
 	}
 }

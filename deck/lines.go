@@ -366,22 +366,21 @@ func (m *model) writeLines(r *board.Row) tea.Cmd {
 func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef) tea.Cmd {
 	said := linesSaid(first, last)
 	if tab := m.shownTab(); m.notesHere(r, tab) { // (a work's: a note, kept here, see worknotes.go)
-		heading := bold.Render(r.Label()) + ": a note on " + path + ", " + said
 		b := &talkBox{row: r.Key, tab: tab, key: said, code: to, path: path, label: "a note on " + said, first: first, last: last, note: true}
-		cmd := m.openText(heading, "a note for the agent, in markdown", func(text string) tea.Cmd {
+		cmd := m.openText(path+", "+said, "a note for the agent, in markdown", func(text string) tea.Cmd {
 			if strings.TrimSpace(text) != "" {
 				m.saveNote(r, tab, path, first, last, text)
 			}
 			return nil
 		})
 		if m.ask != nil {
+			m.ask.lead = dim.Render("note on ")
 			m.boxIn(m.ask, b)
 		}
 		return cmd
 	}
-	heading := bold.Render(detailRow(r).Label()) + ": a comment on " + path + ", " + said
 	b := &talkBox{row: r.Key, tab: m.shownTab(), key: said, code: to, path: path, label: "a comment on " + said, first: first, last: last}
-	cmd := m.openText(heading, "a comment, in markdown", func(text string) tea.Cmd {
+	cmd := m.openText(path+", "+said, "a comment, in markdown", func(text string) tea.Cmd {
 		if strings.TrimSpace(text) == "" {
 			return nil
 		}
@@ -390,6 +389,7 @@ func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef)
 	if m.ask == nil {
 		return cmd
 	}
+	m.ask.lead = dim.Render("comment on ")
 	m.boxIn(m.ask, b)
 	people, read := m.mentionsFor(r)
 	m.ask.people = people

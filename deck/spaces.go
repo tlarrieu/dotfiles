@@ -80,7 +80,7 @@ func (m *model) openStates(r *board.Row, lines []string) {
 		}
 		items = append(items, it)
 	}
-	m.picker = newPicker(r, bold.Render(r.Ticket.ID)+": status", items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("status on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "now" {
 			return nil // (as it is)
@@ -115,7 +115,7 @@ func (m *model) setPriority(r *board.Row) tea.Cmd {
 		}
 		items = append(items, it)
 	}
-	m.picker = newPicker(r, bold.Render(r.Ticket.ID)+": priority", items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("priority on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "now" {
 			return nil // (as it is)
@@ -185,7 +185,7 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 	for _, o := range others {
 		items = append(items, assigned(pickItem{label: o.name, value: o.id, glyph: person}))
 	}
-	m.picker = newPicker(r, bold.Render(r.Ticket.ID)+": assign to", items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("assignee on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "assigned" {
 			return nil // (as it is)
@@ -431,7 +431,7 @@ func (m *model) openLabels(r *board.Row, labels []string) {
 			items = append(items, pickItem{label: l, value: l, checked: true})
 		}
 	}
-	m.picker = newPicker(r, bold.Render(r.Ticket.ID)+": labels", items, true, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("labels on ", r.Ticket.ID), items, true, func(chosen []pickItem) tea.Cmd {
 		now := map[string]bool{}
 		var keep, add, remove []string
 		for _, it := range chosen {
@@ -502,9 +502,9 @@ func (m *model) moveTicket(r *board.Row) tea.Cmd {
 		m.say("No other project of mine to move it to")
 		return nil
 	}
-	title := bold.Render(r.Ticket.ID) + ": move to"
+	title := headed("project for ", r.Ticket.ID)
 	if r.Ticket.Project != "" {
-		title = bold.Render(r.Ticket.ID) + ": move from " + bold.Render(r.Ticket.Project) + " to"
+		title += dim.Render(" · from " + r.Ticket.Project)
 	}
 	m.picker = newPicker(r, title, items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]

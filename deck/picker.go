@@ -333,7 +333,7 @@ func (m *model) viewPicker(width int) string {
 		head += strings.Repeat(" ", max(inner+1-w(head)-w(count), 0)) + count
 	}
 	title := cut(p.title, inner)
-	title = strings.Repeat(" ", (inner-w(title))/2) + dimmed(title) // (centered)
+	title = strings.Repeat(" ", (inner-w(title))/2) + title // (centered; styled, see headed)
 	lines := []string{head, title}
 	top := len(lines)
 	p.hits = p.hits[:0]
