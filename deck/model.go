@@ -100,10 +100,8 @@ type model struct {
 
 	filter    textinput.Model
 	filtering bool
-	// The view shown (see modes): the stages', the agents' (a): the rows
-	// an agent is on alone, in their sections, what each is on under it
-	// (see refilter, related), or the projects' (p): the rows by their
-	// Linear project (see sectionKey)
+	// The view shown (see modes): the stages', the projects' ($): the rows
+	// by their Linear project (see sectionKey), or the focus view (u)
 	mode mode
 	// A key waiting for its second (g: gg, gp; z: zz, za; y: yy), else ""
 	chord string
@@ -463,9 +461,7 @@ func (m *model) list(hold bool) {
 	}
 	words := strings.Fields(lower(m.filter.Value()))
 	// The rows matching, and the rows they're under (a child alone: under
-	// no header shown, it wouldn't be drawn). In the agents' view, those
-	// an agent's on alone: each agent's on a row of its own (see
-	// board.fold), a child under no header there. The projects' view's
+	// no header shown, it wouldn't be drawn). The projects' view's
 	// rows its own (Linear's projects' tickets), in no other: what's up for
 	// grabs there, mine left out (in the stages' view already).
 	// Closed tickets, and there others' too: hidden but with za (counted,
@@ -475,7 +471,7 @@ func (m *model) list(hold bool) {
 	clear(m.hiddenDone)
 	clear(m.hiddenTaken)
 	for _, r := range m.rows {
-		ok := (m.mode != agentsMode || r.Agent != "") && (m.mode == projectsMode) == (r.Group == board.Projects) &&
+		ok := (m.mode == projectsMode) == (r.Group == board.Projects) &&
 			(m.mode != nextMode || r.NeedsMe) && (m.mode != projectsMode || !ticketOf(r, "me"))
 		for _, w := range words {
 			if !strings.Contains(r.Search, w) {
@@ -511,8 +507,8 @@ func (m *model) list(hold bool) {
 		}
 	}
 	// In the order the sections show (see viewList), each's in its own
-	// (the agents' view: in each, what needs me first; the projects': as
-	// board.Spaces orders them; the next view: ranked, see ranked)
+	// (the projects': as board.Spaces orders them; the next view: ranked,
+	// see ranked)
 	if m.mode == nextMode {
 		m.ranked(m.visible)
 	}
@@ -520,15 +516,8 @@ func (m *model) list(hold bool) {
 		if m.mode == nextMode {
 			return false // (ranked)
 		}
-		a, b := m.visible[i], m.visible[j]
-		if m.mode != agentsMode {
-			ra, rb := listRank(a), listRank(b)
-			return ra[0] < rb[0] || ra[0] == rb[0] && ra[1] < rb[1]
-		}
-		if sa, sb := sectionOf(a), sectionOf(b); sa != sb { // (Sentry's, reviews with Plan's)
-			return sa < sb
-		}
-		return agentRank(a.Agent) < agentRank(b.Agent)
+		ra, rb := listRank(m.visible[i]), listRank(m.visible[j])
+		return ra[0] < rb[0] || ra[0] == rb[0] && ra[1] < rb[1]
 	})
 	if hold && m.shipped(keep, sec) { // (off to the Outbox: let go, the cursor where it was, on the row after)
 		hold, keep, m.cursor = false, "", at
@@ -557,10 +546,10 @@ func (m *model) list(hold bool) {
 	}
 }
 
-// sameIn: the row of view v standing for r ("": none), as space and $ switch to
+// sameIn: the row of view v standing for r ("": none), as $ and u switch to
 // it: a ticket's own row there; from a pull request (a checkout of it: its
 // own), the ticket under it, else one Linear attaches to it (a merged one's,
-// on its own). Between the stages' and agents' views, keys are the same
+// on its own). Between the stages' and focus views, keys are the same
 func (m *model) sameIn(v mode, r *board.Row) string {
 	if r == nil || (v == projectsMode) == (r.Group == board.Projects) {
 		return ""
@@ -1575,8 +1564,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.help = true
 	case "ç": // the agents' worktrees (see worktrees.go)
 		return m.openPool()
-	case " ", "space", "$", "u": // a view, again: the stages'
-		v := map[string]mode{" ": agentsMode, "space": agentsMode, "$": projectsMode, "u": nextMode}[k]
+	case "$", "u": // a view, again: the stages'
+		v := map[string]mode{"$": projectsMode, "u": nextMode}[k]
 		if m.mode == v {
 			v = stagesMode
 		}

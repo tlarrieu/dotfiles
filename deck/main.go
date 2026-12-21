@@ -38,7 +38,6 @@ func main() {
 	color := flag.Bool("color", false, "with --snapshot: keep the colors")
 	filter := flag.String("filter", "", "prefilled filter (also matches :todo, :review, :agent…)")
 	demo := flag.Bool("demo", false, "fake rows, nothing read from this machine nor run")
-	agentsView := flag.Bool("agents", false, "open on the agents' view (a)")
 	projects := flag.Bool("projects", false, "open on the projects' view (p)")
 	next := flag.Bool("next", false, "open on what needs me the most (super+u)")
 	flag.Usage = func() { usage(os.Stderr) }
@@ -113,9 +112,6 @@ func main() {
 	}
 
 	switch {
-	case *agentsView:
-		m.mode = agentsMode
-		m.refilter()
 	case *projects:
 		m.mode = projectsMode
 		m.refilter()

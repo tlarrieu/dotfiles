@@ -226,8 +226,8 @@ func agentCount(states map[string]int) int {
 	return n
 }
 
-// agentBreakdown: how many agents in each state, in the agents' view's
-// order, each in its face's color
+// agentBreakdown: how many agents in each state, in agentStates' order,
+// each in its face's color
 func agentBreakdown(states map[string]int) string {
 	var parts []string
 	other := agentCount(states)
@@ -1001,13 +1001,13 @@ var keyRows = []struct {
 			{"ctrl+,", "settings"}, {"?", "help"}, {"esc", "clear filter"}, {"q/à", "quit"}}, nil},
 		{"Move", [][2]string{{"j/k", "next / prev row"}, {"ctrl+d/u", "half page down / up"}, {"gg/G", "top / bottom"},
 			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"é", "filter"}}, nil},
-		{"Views", [][2]string{{"space", "agents"}, {"$", "projects"}, {"u", "focus"},
+		{"Views", [][2]string{{"$", "projects"}, {"u", "focus"},
 			{"za", "show / hide done"}, {"gp", "pin projects"}}, nil},
 	}},
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "jump to agent"}, {"T", "open in nvim"}, {"o", "open in browser"}, {"yy", "copy link"},
 			{"A", "my note"},
-			{"f", "agent: fix, review, investigate, start"}, {"i", "prompt agent"}, {"x", "close agent / dismiss failed"}}, nil},
+			{"f", "start agent"}, {"i", "prompt agent"}, {"x", "close agent"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"}, {"e", "acknowledge"},
 			{"p", "agent: push, resolve"}, {"O", "merge queue in browser"}}, nil},
 		{"Linear", [][2]string{{"e", "acknowledge"}, {"s", "status"}, {"p", "priority"},
@@ -1200,9 +1200,6 @@ func (m *model) measure() columns {
 		}
 		c.time = max(c.time, w(when(r, m.now)))
 	}
-	if m.mode == agentsMode { // the lines of what agents are on, in line with them (see relatedLine)
-		c.lead = max(c.lead, statusW)
-	}
 	return c
 }
 
@@ -1362,8 +1359,8 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	}
 
 	// A row under a pull request's (a checkout of it, an issue it links):
-	// its mark first, in from it (in the agents' view, on its own: none,
-	// as rows under nothing)
+	// its mark first, in from it (the focus view: none, as rows under
+	// nothing)
 	link := ""
 	if m.parentOf(r) != nil && !m.flat() {
 		link = paint(dim, m.linkMark(r)) + " "
@@ -1557,18 +1554,16 @@ type mode int
 
 const (
 	stagesMode   mode = iota // all rows, by stage
-	agentsMode               // the agents', see model.mode
 	projectsMode             // by Linear project
 	nextMode                 // what needs me, by level (see board.Level), the most urgent first
 )
 
 // flat: whether the view lists rows on their own, not under the rows
-// they're under (the agents', the next view)
-func (m *model) flat() bool { return m.mode == agentsMode || m.mode == nextMode }
+// they're under (the next view)
+func (m *model) flat() bool { return m.mode == nextMode }
 
 var modes = map[mode]struct{ name, glyph string }{
 	stagesMode:   {"", gDeck},
-	agentsMode:   {"agents", gAgents},
 	projectsMode: {"projects", gProjects},
 	nextMode:     {"focus", gNext},
 }
@@ -1659,79 +1654,9 @@ func listRank(r *board.Row) [2]int {
 	return [2]int{int(sectionOf(r)), kind}
 }
 
-// agentStates: in the order the header counts them (see agentBreakdown),
-// and the agents' view lists them in a section (see agentRank): what needs
-// me first
+// agentStates: in the order the header counts them (see agentBreakdown):
+// what needs me first
 var agentStates = []string{"attention", "done", "running", "monitoring", "idle"}
-
-// agentRank: a state's place in agentStates (one unknown: last)
-func agentRank(state string) int {
-	for i, s := range agentStates {
-		if s == state {
-			return i
-		}
-	}
-	return len(agentStates)
-}
-
-// related: in the agents' view, what r's agent works on, but r itself:
-// the row r's a checkout of (a pull request, a ticket, an issue), else r;
-// its pull request (the nearest above it, a sub-issue's parent ticket not
-// followed: its own work; else the first listed of those its issue or
-// ticket names); then the tickets and issues under either, sub-issues
-// left out (the parent's, its own)
-func (m *model) related(r *board.Row) []*board.Row {
-	owner := r
-	if r.Child && r.Parent != nil && r.Number == 0 && r.Issue == nil && r.Ticket == nil {
-		owner = r.Parent
-	}
-	var pr *board.Row
-	for p := owner; p != nil && pr == nil; p = p.Parent {
-		if p.Number != 0 {
-			pr = p
-		}
-		if p.Ticket != nil && p.Parent != nil && p.Parent.Ticket != nil {
-			break
-		}
-	}
-	if pr == nil {
-		var refs []string
-		if owner.Issue != nil {
-			refs = owner.Issue.PRs
-		}
-		if owner.Ticket != nil {
-			for ref := range owner.Ticket.PRs {
-				refs = append(refs, ref)
-			}
-			sort.Strings(refs)
-		}
-		for _, ref := range refs {
-			for _, x := range m.rows {
-				if pr == nil && x.Key == "pr:"+ref {
-					pr = x
-				}
-			}
-		}
-	}
-	var out, tickets, issues []*board.Row
-	for _, x := range []*board.Row{pr, owner} {
-		if x != nil && x != r && (len(out) == 0 || out[0] != x) {
-			out = append(out, x)
-		}
-	}
-	for _, x := range m.rows {
-		under := x.Parent != nil && (x.Parent == owner || x.Parent == pr)
-		if x == r || x == owner || (x.Issue == nil && x.Ticket == nil) || !under || x.Parent.Ticket != nil {
-			continue
-		}
-		if x.Ticket != nil {
-			tickets = append(tickets, x)
-		} else {
-			issues = append(issues, x)
-		}
-	}
-	return append(append(out, tickets...), issues...)
-}
 
 // ciFace: a pull request's CI face; failing, its checks not all done
 // yet: blinking, the running one every other second (see FAILING)
@@ -1800,27 +1725,6 @@ func paintFace(paint func(lipgloss.Style, string) string, name, tint string) str
 		s = t
 	}
 	return paint(s, f.glyph+" ")
-}
-
-// relatedLine: a row related's (see related), as a child row, faded: its
-// faces (a pull request's CI and review, an issue's level and substatus,
-// a ticket's state and priority), its number or id, its title
-func (m *model) relatedLine(r *board.Row, last bool, c columns, width int) string {
-	paint := func(s lipgloss.Style, t string) string { return s.Faint(true).Render(t) }
-	face := func(name, tint string) string { return paintFace(paint, name, tint) }
-	id := r.Label()
-	switch {
-	case r.Issue != nil:
-		id = r.Issue.Short
-	case r.Ticket != nil:
-		id = r.Ticket.ID
-	}
-	ci := r.CI
-	if r.Number != 0 {
-		ci = ciFace(r, m.now)
-	}
-	left := "  " + " " + paint(dim, map[bool]string{true: gLinkLast, false: gLinkTee}[last]) + " " + pad(face(ci, "")+" "+face(r.Review, r.Tint), c.lead) + " "
-	return left + paint(dim, cut(id+"  "+r.Title, max(width-w(left)-1, 8)))
 }
 
 // closedTicket: whether r is a ticket done, canceled or a duplicate (done
@@ -1912,17 +1816,6 @@ func (m *model) viewList(width int) string {
 			drawn[len(lines)] = func() string { return m.lit(m.row(r, c, width, i == m.cursor), i == m.cursor) }
 			lines = append(lines, "")
 			rowOf[len(lines)-1] = i
-			if m.mode == agentsMode { // what its agent's on, under it
-				rels := m.related(r)
-				for k, rel := range rels {
-					drawn[len(lines)] = func() string { return m.lit(m.relatedLine(rel, k == len(rels)-1, c, width), false) }
-					lines = append(lines, "")
-					rowOf[len(lines)-1] = i
-				}
-				if i == m.cursor {
-					cursorLine = len(lines) - 1 // in sight with them
-				}
-			}
 		}
 		if done+taken > 0 {
 			if cursorLine == len(lines)-1 { // (the cursor on its last row: in sight with it)
@@ -1943,8 +1836,6 @@ func (m *model) viewList(width int) string {
 	case len(m.visible) > 0:
 	case m.filter.Value() != "":
 		lines = append(lines, empty(gNoMatch, "Nothing matches “"+m.filter.Value()+"”", "esc clears the filter", width, h)...)
-	case m.mode == agentsMode:
-		lines = append(lines, empty(gNoAgent, "No agent at work", "", width, h)...)
 	case m.mode == nextMode:
 		lines = append(lines, empty(gNothing, "Nothing needs you", "", width, h)...)
 	case m.mode == projectsMode && len(m.status.Spaces) > 0: // (drawn empty)

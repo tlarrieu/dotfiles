@@ -1187,92 +1187,6 @@ func TestFixChild(t *testing.T) {
 	}
 }
 
-// a: the rows an agent is on alone (a child on its own), in their
-// sections, what needs me first in each, what it's on under it; a again
-// all rows back, the cursor on the same row
-func TestAgentsView(t *testing.T) {
-	m, _ := demoModel(t)
-	m.width, m.height = 150, 40
-	press(m, " ")
-	var states []string
-	for _, r := range m.visible {
-		states = append(states, r.Agent)
-	}
-	if got := strings.Join(states, " "); got != "done attention running idle" {
-		t.Fatalf("agents' view: %q", got)
-	}
-	frame := ansi.Strip(m.View())
-	for _, want := range []string{"Inbox", "Bench", "Audit", "api-4 — detached HEAD",
-		"#4127  Round invoice totals half to even", "INV-12  Invoice totals off by a cent",
-		"4 agents: 1 needs you · 1 done · 1 running · 1 idle"} {
-		if !strings.Contains(frame, want) {
-			t.Errorf("no %q in:\n%s", want, frame)
-		}
-	}
-	if strings.Contains(frame, "Outbox") || strings.Contains(frame, "Plan") || strings.Contains(frame, "Loupe") {
-		t.Errorf("sections no agent's in, in the agents' view:\n%s", frame)
-	}
-	press(m, "j", "j")
-	key := m.selected().Key
-	press(m, " ")
-	if m.selected().Key != key || !strings.Contains(ansi.Strip(m.View()), "Outbox") {
-		t.Errorf("back to the stages: on %q, not %q", m.selected().Key, key)
-	}
-}
-
-// In the agents' view, under an agent's row: its pull request, the
-// tickets and issues on it; an issue's agent, the pull request it names
-func TestAgentsRelated(t *testing.T) {
-	m, _ := demoModel(t)
-	labels := func(key string) string {
-		var r *board.Row
-		for _, x := range m.rows {
-			if x.Key == key {
-				r = x
-			}
-		}
-		var out []string
-		for _, x := range m.related(r) {
-			out = append(out, x.Key)
-		}
-		return strings.Join(out, " ")
-	}
-	if got := labels("pr:acme/api#4127"); got != "linear:INV-12" {
-		t.Errorf("the pull request's agent: %q", got)
-	}
-	if got := labels("place:1"); got != "pr:acme/api#4127 linear:INV-12" {
-		t.Errorf("its checkout's: %q", got)
-	}
-	if got := labels("sentry:101"); got != "" {
-		t.Errorf("an issue on no pull request: %q", got)
-	}
-	for _, r := range m.rows {
-		if r.Key == "sentry:101" {
-			r.Issue.PRs = []string{"acme/web#1", "acme/api#4127"} // the first not listed
-		}
-	}
-	if got := labels("sentry:101"); got != "pr:acme/api#4127 linear:INV-12" {
-		t.Errorf("an issue naming its pull request: %q", got)
-	}
-	// A sub-issue's agent: not its parent ticket, nor the parent's other
-	// sub-issues; the parent's agent: not its sub-issues
-	if got := labels("linear:INV-29"); got != "" {
-		t.Errorf("a sub-issue's agent: %q", got)
-	}
-	if got := labels("linear:INV-28"); got != "" {
-		t.Errorf("a ticket's agent, its sub-issues: %q", got)
-	}
-	// A checkout of a sub-issue, its agent's: the sub-issue alone
-	for _, x := range m.rows {
-		if x.Key == "linear:INV-29" {
-			m.rows = append(m.rows, &board.Row{Key: "place:29", Child: true, Parent: x, Project: "api-5", Agent: "idle"})
-		}
-	}
-	if got := labels("place:29"); got != "linear:INV-29" {
-		t.Errorf("a sub-issue's checkout's agent: %q", got)
-	}
-}
-
 // A long prompt, a word longer than the room left on its line (a path):
 // the input as tall as it wraps it, word by word, its end in sight
 func TestLongPromptWraps(t *testing.T) {
@@ -1313,8 +1227,7 @@ func TestWrappedRowsAsTextarea(t *testing.T) {
 }
 
 // Linked rows, as a tree draws them: a tee for each in its unit but the
-// last, a corner for that one; the agents' view's lines too, its rows on
-// their own unmarked
+// last, a corner for that one
 func TestLinkTree(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 130, 60
@@ -1328,16 +1241,6 @@ func TestLinkTree(t *testing.T) {
 	}
 	if strings.Contains(frame, gLinkTee+" "+gTicketReview) {
 		t.Errorf("INV-12, the last under #4127, on a tee:\n%s", frame)
-	}
-	press(m, " ")
-	frame = ansi.Strip(m.View())
-	for _, want := range []string{gLinkTee + " " + gFailure + "  " + gApproved + "  #4127", gLinkLast + " " + gTicketReview + "  󰢾  INV-12"} {
-		if !strings.Contains(frame, want) {
-			t.Errorf("agents' view: no %q in:\n%s", want, frame)
-		}
-	}
-	if strings.Contains(frame, gLinkLast+"       api-4") || strings.Contains(frame, gLinkTee+"       api-4") {
-		t.Errorf("a checkout on its own, marked:\n%s", frame)
 	}
 }
 
@@ -1372,17 +1275,17 @@ func TestFailingBlinks(t *testing.T) {
 	}
 }
 
-// The title: the view it's in, its glyph, its name past the stages' (a:
-// the agents')
+// The title: the view it's in, its glyph, its name past the stages' (u:
+// the focus view)
 func TestTitleShowsView(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 150, 40
 	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gDeck+" deck · ") {
-		t.Errorf("the stages' view, named the agents':\n%s", top)
+		t.Errorf("the stages' view, named another:\n%s", top)
 	}
-	press(m, " ")
-	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gAgents+" deck › agents · ") {
-		t.Errorf("the agents' view, not in the title: %q", top)
+	press(m, "u")
+	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gNext+" deck › focus · ") {
+		t.Errorf("the focus view, not in the title: %q", top)
 	}
 }
 
@@ -2539,14 +2442,14 @@ func TestNextSection(t *testing.T) {
 	}
 }
 
-// space, $: the agents' view, the projects' (from either), the same
-// again: the stages'
+// $, u: the projects' view, the focus view (from either), the same again:
+// the stages'; space: nothing (the agents' view, gone)
 func TestViewKeys(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, c := range []struct {
 		key  string
 		want mode
-	}{{" ", agentsMode}, {" ", stagesMode}, {"$", projectsMode}, {" ", agentsMode}, {"$", projectsMode}, {"$", stagesMode}} {
+	}{{"u", nextMode}, {"u", stagesMode}, {"$", projectsMode}, {"u", nextMode}, {"$", projectsMode}, {"$", stagesMode}, {" ", stagesMode}} {
 		press(m, c.key)
 		if m.mode != c.want {
 			t.Errorf("%s: mode %v, want %v", c.key, m.mode, c.want)
@@ -2585,7 +2488,7 @@ func TestTabFull(t *testing.T) {
 	}
 	for i, c := range []struct{ key, want string }{
 		{"enter", "split"}, {"esc", "split"}, {"tab", "full"}, {"esc", "full"}, {"enter", "full"}, {"tab", "split"},
-		{"tab", "full"}, {" ", "split"}, {"tab", "full"}, {"$", "split"}, // another view: beside the list
+		{"tab", "full"}, {"u", "split"}, {"tab", "full"}, {"$", "split"}, // another view: beside the list
 	} {
 		press(m, c.key)
 		if got := state(); got != c.want {

@@ -131,7 +131,7 @@ func countGlyph(n int) string {
 // The title's glyph, before deck's name: the view's (see modes)
 const (
 	gDeck     = "󰀱" // md anchor: the stages'
-	gAgents   = "󱙺" // md robot outline
+	gAgents   = "󱙺" // md robot outline: an agent's kind (see barKind)
 	gProjects = "" // U+EABE (codicons)
 	gNext     = "󰣉" // md bullseye arrow: the next view's (what needs me)
 )
@@ -139,7 +139,6 @@ const (
 // The views' empty states' glyphs (see empty)
 var (
 	gNothing   = string(rune(0xF109F)) // md coffee maker: the stages', nothing needs you
-	gNoAgent   = string(rune(0xF167B)) // md robot off outline: the view's, off
 	gNoProject = string(rune(0xF0DB5)) // md cactus
 	gNoMatch   = string(rune(0xF0980)) // md magnify close: the filter's, nothing matching
 	gNoRow     = string(rune(0xF0CFE)) // md cursor default click outline: the details', no row
