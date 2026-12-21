@@ -89,6 +89,9 @@ func workDiff(r *board.Row) bool { return strings.HasPrefix(diffKey(r), "work:")
 // branch never pushed, its Pending tab showing it: none either
 func (m *model) codeShown(r *board.Row) bool {
 	d := m.diffs[diffKey(r)]
+	if m.pendingAwaited(r) { // (not known yet whether it's all pending: no Code tab standing in for its Pending one, gone once it's fetched)
+		return false
+	}
 	if p := m.pendingOf(r); p != nil && p.unpushed && m.pendingShown(r) { // (its branch never pushed: all of it in its Pending tab)
 		return false
 	}

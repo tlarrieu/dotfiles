@@ -1072,12 +1072,16 @@ func (m *model) shownTab() int {
 	if r == nil {
 		return m.tab
 	}
-	early := m.tab == tabDiff && workDiff(r) && m.diffs[diffKey(r)] == nil ||
-		m.tab == tabPending && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil
+	early := m.tab == tabDiff && workDiff(r) && (m.diffs[diffKey(r)] == nil || m.pendingAwaited(r)) ||
+		m.tab == tabPending && !workDiff(r) && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil // (local work's: there already, see pendingShown)
 	if m.tabRow == r.Key && early {
 		return m.landTab(r)
 	}
-	if m.tabRow != r.Key || !slices.Contains(m.tabOrder(r), m.tab) {
+	order := m.tabOrder(r)
+	if m.tabRow == r.Key && m.tab == tabDiff && !slices.Contains(order, tabDiff) && slices.Contains(order, tabPending) {
+		m.tab = tabPending // (its work all pending, never pushed: its Code there, see codeShown)
+	}
+	if m.tabRow != r.Key || !slices.Contains(order, m.tab) {
 		m.tab, m.tabRow = m.landTab(r), r.Key
 	}
 	return m.tab

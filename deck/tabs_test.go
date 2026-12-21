@@ -16,6 +16,7 @@ func TestTabOrder(t *testing.T) {
 		C  = tabMain
 		D  = tabDiscussion
 		Co = tabDiff
+		P  = tabPending
 	)
 	pr := func(g board.Group, n int) *board.Row {
 		return &board.Row{Key: "pr:o/r#" + string(rune('0'+n)), Group: g, Repo: "o/r", Number: n}
@@ -112,8 +113,10 @@ func TestTabOrder(t *testing.T) {
 	// something's in it
 	dir := t.TempDir()
 	work := &board.Row{Key: "work:" + dir, Dir: dir, Session: "1", Agent: "running"}
-	check("local work", work, []int{A}, A)
+	check("local work, its pending work to come", work, []int{A, P}, A) // (its Pending tab there already)
 	m.diffs = map[string]*rowDiff{diffKey(work): {files: []diffFile{{}}}}
+	check("local work, changes, its pending work to come", work, []int{A, P}, A) // (no Code standing in for Pending meanwhile)
+	m.diffs[pendingKey(dir)] = &rowDiff{}
 	check("local work, changes", work, []int{A, Co}, A)
 	work.Session, work.Agent = "", ""
 	check("local work, no agent", work, []int{Co}, Co)

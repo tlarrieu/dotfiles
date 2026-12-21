@@ -62,9 +62,19 @@ func (m *model) pendingOf(r *board.Row) *rowDiff {
 	return m.diffs[pendingKey(m.pendingDir(r))]
 }
 
+// pendingAwaited: whether r's work's pending work is still to be fetched
+// (its checkout there, see pendingKey)
+func (m *model) pendingAwaited(r *board.Row) bool {
+	return workDiff(r) && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil
+}
+
 // pendingShown: whether r has its Pending tab: fetched, something in it
-// (or why it failed)
+// (or why it failed); local work's there already while it's fetched (its
+// pill not showing up late, the tabs shifting under it: see codeShown)
 func (m *model) pendingShown(r *board.Row) bool {
+	if m.pendingAwaited(r) {
+		return true
+	}
 	d := m.pendingOf(r)
 	return d != nil && (d.err != "" || len(d.files)+d.left > 0)
 }

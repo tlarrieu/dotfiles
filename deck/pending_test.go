@@ -128,3 +128,34 @@ func TestPendingWatched(t *testing.T) {
 		t.Errorf("another row, its checkout still watched: %q", pendingWatch.dirs)
 	}
 }
+
+// Local work never pushed, its diff in before its pending work: no Code
+// tab meanwhile, standing in for its Pending one; Code chosen then (its
+// key pressed early): its Pending tab once in, not wherever it lands
+func TestPendingNoCodeMeanwhile(t *testing.T) {
+	m, s := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	pick(t, m, "web")
+	r := m.selected()
+	r.Session, r.Dir = "1", t.TempDir()
+	if m.diffs == nil {
+		m.diffs = map[string]*rowDiff{}
+	}
+	m.diffs[diffKey(r)] = &rowDiff{files: []diffFile{{path: "a.rb"}}}
+	if got := m.tabOrder(r); !slices.Equal(got, []int{tabAgent, tabPending}) {
+		t.Fatalf("its pending work to come: tabs %v", got)
+	}
+	m.setTab(tabPending) // (its work not fetched: see showTab)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "reading "+filepath.Base(r.Dir)) {
+		t.Fatalf("its Pending tab, its work to come:\n%s", v)
+	}
+	m.tab, m.tabRow = tabDiff, r.Key
+	if got := m.shownTab(); got != tabAgent || m.tab != tabDiff {
+		t.Fatalf("Code chosen early: on %d, chosen %d", got, m.tab)
+	}
+	s.replies["work_pending"] = "# base unpushed\n" + sampleDiff
+	drain(m, m.fetchDetails())
+	if got := m.shownTab(); got != tabPending {
+		t.Errorf("its pending work in: on %d, tabs %v", got, m.tabOrder(r))
+	}
+}
