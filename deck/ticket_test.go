@@ -355,7 +355,7 @@ func TestBarRow(t *testing.T) {
 		}
 	}
 	// At its right, the row's kind, as nvim's filetype
-	for key, want := range map[string]string{"pr:acme/api#4127": gPullRequest + " github",
+	for key, want := range map[string]string{"pr:acme/api#4127": gGitHub + " github",
 		"sentry:101": gLevel + " sentry", "agent:1": gAgents + " agent", "place:1": gWorktree + " checkout", "local:1": gLocal + " branch"} {
 		pickKey(t, m, key)
 		if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+want+" ") || strings.Contains(b, "? keys") {
@@ -370,6 +370,12 @@ func TestBarRow(t *testing.T) {
 			t.Errorf("%s ticket: %q", c.state, b)
 		}
 	}
+	m.shortNames = map[string]string{"api": "a"} // (its short name, agents.projects')
+	pickKey(t, m, "pr:acme/api#4127")
+	if b := bottom(); !strings.Contains(b, sepRight+" "+gRepo+" a "+sepRight) {
+		t.Errorf("not its short name: %q", b)
+	}
+	m.shortNames = nil
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
 	r.Branch = "tl/" + strings.Repeat("x", 50)
 	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gBranch+" tl/"+strings.Repeat("x", 37)+"… "+sepRight) {

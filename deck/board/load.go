@@ -305,15 +305,7 @@ func (l Labels) glyphs(labels []string) []string {
 
 // Projects' short names: those deck's agents.projects setting gives (in
 // ~/.config/deck/settings.json, see deck/settings)
-func shortNames() map[string]string {
-	names := map[string]string{}
-	for _, p := range settings.Load().Agents.Projects {
-		if p.Name != "" && p.Short != "" {
-			names[p.Name] = p.Short
-		}
-	}
-	return names
-}
+func shortNames() map[string]string { return settings.Load().ShortNames() }
 
 // botUsers: the logins of bots GitHub sees as users (agents' accounts),
 // as deck's github.bots setting lists them

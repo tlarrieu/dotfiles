@@ -393,7 +393,8 @@ const (
 	gModeVisual  = "󰩭" // visual: a range of lines (v, see lines.go)
 	gModeCommand = "󰞷" // command: a chord begun
 	gModeLines   = "󰫙" // select: a cursor, comment mode (see talk.go), line mode (lines.go)
-	gRepo        = "" // a repository (as nvim statusline project)
+	gGitHub      = "󰊤" // md github: a pull request's kind (see barKind)
+	gRepo        = "" // cod repo: a repository
 	gBranch      = "" // dev git branch
 	gLocal       = "󰘬" // md source branch: local work's kind, no pull request
 	gUpdated     = "󰚰" // md update: when the data was last loaded (see barStatus)

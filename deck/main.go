@@ -102,7 +102,7 @@ func main() {
 		}
 		m.seedSeen()
 		s := settings.Load()
-		m.noise, m.specs = s.GitHub.Noise, s.SpecPatterns()
+		m.noise, m.specs, m.shortNames = s.GitHub.Noise, s.SpecPatterns(), s.ShortNames()
 		m.noiseHidden = loadPRMarks(prMarksFile("noise-hidden"))
 		m.focusFiles = loadFocusMarks(prMarksFile("code-focus"))
 		m.notesDir = notesDir()

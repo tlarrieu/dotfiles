@@ -73,6 +73,7 @@ type model struct {
 	seenFile    string               // where they're kept ("": not kept)
 	noise       map[string][]string  // the files I don't read, by repository (github.noise, see noise.go)
 	specs       []string             // what a spec is (github.specs, see specs.go)
+	shortNames  map[string]string    // projects' short names (agents.projects, see barRow)
 	seeding     map[string]time.Time // the repositories whose noise is asked for (zero), or failed (when)
 	noiseHidden prMarks              // the pull requests whose noise is hidden (h, see noise.go)
 	notes       map[string]string    // my notes on rows, by noteKey (see notes.go)
@@ -1195,7 +1196,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotTouched(msg)
 	case settingsMsg:
 		s := settings.Load() // (mine, edited: at once)
-		m.noise, m.specs = s.GitHub.Noise, s.SpecPatterns()
+		m.noise, m.specs, m.shortNames = s.GitHub.Noise, s.SpecPatterns(), s.ShortNames()
 		if time.Since(m.ownSettings) < 2*time.Second { // deck's own (see pinSpaces): applied already
 			return m, nil
 		}

@@ -83,6 +83,18 @@ type Settings struct {
 	}
 }
 
+// ShortNames: agents.projects' short names, by their projects' names
+// (those with none left out)
+func (s Settings) ShortNames() map[string]string {
+	names := map[string]string{}
+	for _, p := range s.Agents.Projects {
+		if p.Name != "" && p.Short != "" {
+			names[p.Name] = p.Short
+		}
+	}
+	return names
+}
+
 // DefaultSpecs: github.specs, unset (as unset has them)
 var DefaultSpecs = []string{"*_spec.rb", "**/spec/**", "*.spec.ts", "*.spec.tsx", "*.test.ts", "*.test.tsx",
 	"*.spec.js", "*.spec.jsx", "*.test.js", "*.test.jsx", "**/__tests__/**"}

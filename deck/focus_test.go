@@ -449,7 +449,7 @@ func TestFocusFiletype(t *testing.T) {
 		t.Errorf("App.tsx (%s): %q", shownFile(t, m), b)
 	}
 	drawn(m, "tab")
-	if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+gPullRequest+" github") {
+	if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+gGitHub+" github") {
 		t.Errorf("beside the list: %q", b)
 	}
 }

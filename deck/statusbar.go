@@ -61,10 +61,11 @@ func (m *model) barModeOf() barMode {
 // modeGlyphs: each mode's glyph, as nvim's statusline has them
 var modeGlyphs = map[barMode]string{modeNormal: gModeNormal, modeInsert: gModeInsert, modeVisual: gModeVisual, modeCommand: gModeCommand, modeLines: gModeLines}
 
-// barRow: the selected row's block's text: its repository, its branch
+// barRow: the selected row's block's text: its repository (its short
+// name, if shorts has one), its branch
 // (40 characters at most), a slant apart; a ticket's id, a Sentry issue's
 // ("": none)
-func barRow(r *board.Row) string {
+func barRow(r *board.Row, shorts map[string]string) string {
 	switch {
 	case r == nil:
 		return ""
@@ -83,7 +84,7 @@ func barRow(r *board.Row) string {
 	}
 	var parts []string
 	if repo != "" {
-		parts = append(parts, gRepo+" "+repo)
+		parts = append(parts, gRepo+" "+cmp.Or(shorts[repo], repo))
 	}
 	if slot := worktreeSlot(dir); slot != "" {
 		parts = append(parts, gWorktree+" "+slot)
@@ -133,7 +134,7 @@ func (m *model) barKind() string {
 	case r.Stage == board.StAgent:
 		return gAgents + " agent"
 	case r.Number > 0:
-		return gPullRequest + " github"
+		return gGitHub + " github"
 	}
 	return gLocal + " branch"
 }
@@ -202,7 +203,7 @@ func (m *model) viewBottom() string {
 		}
 	}
 	left := []barBlock{{glyph, ink, dark}}
-	if row := barRow(m.selected()); row != "" {
+	if row := barRow(m.selected(), m.shortNames); row != "" {
 		left = append(left, barBlock{row, midInk, mid})
 	}
 	status, failed := m.barStatus()
