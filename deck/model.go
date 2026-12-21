@@ -1601,7 +1601,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.filtering = true
 		m.filter.CursorEnd()
 		return m.filter.Focus()
-	case "R":
+	case "r":
 		return m.refreshAll()
 	case "L": // Linear signed in again (see signin.go)
 		return m.signIn()

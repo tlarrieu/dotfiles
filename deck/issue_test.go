@@ -76,7 +76,7 @@ func TestFetchIssue(t *testing.T) {
 		t.Errorf("fetched %d times", n)
 	}
 	showTab(m, tabMain) // (back on it: landed on its Agent tab, its agent done)
-	press(m, "R")
+	press(m, "r")
 	if n := strings.Count(strings.Join(s.called, "\n"), "sentry_issue_event 101"); n != 2 {
 		t.Errorf("r: fetched %d times", n)
 	}

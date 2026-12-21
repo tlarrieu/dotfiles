@@ -109,7 +109,7 @@ func TestCheckLogs(t *testing.T) {
 	if v := m.View(); !strings.Contains(v, "│ Process completed with exit code 1.") || strings.Contains(v, readingLog) {
 		t.Errorf("its log not shown:\n%s", v)
 	}
-	press(m, "R") // fetched again: its log kept, not read again
+	press(m, "r") // fetched again: its log kept, not read again
 	if v := m.View(); logs() != 1 || !strings.Contains(v, "exit code 1") {
 		t.Errorf("log read again (%d), or lost:\n%s", logs(), v)
 	}
