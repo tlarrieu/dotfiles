@@ -62,6 +62,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gModeLines", gModeLines, 0xF0AD9},
 		{"gRepo", gRepo, 0xE6AD},
 		{"gBranch", gBranch, 0xE725},
+		{"gUpdated", gUpdated, 0xF06B0},
 		{"sepRight", sepRight, 0xE0BC},
 		{"sepLeft", sepLeft, 0xE0BE},
 		{"sepThin", sepThin, 0xE0BD},
@@ -169,8 +170,13 @@ func TestSpinFrames(t *testing.T) {
 			t.Errorf("%q: %d cells, want %d", f, w(f), barCells)
 		}
 	}
-	if got := wideBar("▰▰▱▱▱"); got != "▰▰▰▰▱▱▱▱▱▱" {
-		t.Errorf("wide: %q", got)
+	for cells, want := range map[int]string{10: "▰▰▰▰▱▱▱▱▱▱", 9: "▰▰▰▰▱▱▱▱▱"} {
+		if got := wideBar("▰▰▱▱▱", cells); got != want {
+			t.Errorf("wide, %d cells: %q, want %q", cells, got, want)
+		}
+	}
+	if got := wideBar("▰▰▰▰▰", 9); got != strings.Repeat("▰", 9) {
+		t.Errorf("full, 9 cells: %q", got)
 	}
 }
 

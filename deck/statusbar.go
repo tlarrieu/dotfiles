@@ -18,7 +18,7 @@ import (
 // keys do now (its mode, see barModeOf: the chord begun told in it), then
 // a mid one, the selected row's repository and branch (a ticket's id, a
 // Sentry issue's); at its right a mid block, where the data stands
-// (updated…; a failure: red), then a dark one, ? keys. Between them a
+// (gUpdated, how long ago; a failure: red), then a dark one, ? keys. Between them a
 // strip, the filter as it's typed or kept, else what an action just told,
 // else a request's card's keys. Blocks apart by powerline's slants, their
 // colors by mode as nvim's (see barColors). Too narrow: the row's block
@@ -114,9 +114,10 @@ func worktreeSlot(dir string) string {
 // barStatus: where the data stands, its block's text; failed: what
 // failed told (its block red)
 func (m *model) barStatus() (text string, failed bool) {
+	ago := gUpdated + " " + updatedAgo(m.now.Sub(m.loadedAt)) + " ago"
 	switch {
-	case m.refreshing:
-		return wideBar(ansi.Strip(m.spin.View())), false // (a loading bar: refreshing, as it is)
+	case m.refreshing: // (a loading bar: refreshing, as it is; as wide as when it was)
+		return wideBar(ansi.Strip(m.spin.View()), ansi.StringWidth(ago)), false
 	case m.status.Unwatched != "":
 		return "GitHub: " + m.status.Unwatched, true
 	case m.status.Failed != "":
@@ -132,7 +133,7 @@ func (m *model) barStatus() (text string, failed bool) {
 	case m.status.LinearOut != "": // (its way out: L, see signin.go)
 		return "Linear: " + signedOutWhy(m.status.LinearOut) + " · L MCP login", true
 	}
-	return "updated " + updatedAgo(m.now.Sub(m.loadedAt)) + " ago", false
+	return ago, false
 }
 
 // barStrip: the strip's text: the filter (as it's typed or kept), else

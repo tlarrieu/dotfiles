@@ -351,7 +351,7 @@ func TestBarRow(t *testing.T) {
 	for key, want := range map[string]string{"linear:INV-31": "INV-31", "pr:acme/api#4127": gRepo + " api", "sentry:101": "API-3F2"} {
 		pickKey(t, m, key)
 		if b := bottom(); !strings.HasPrefix(b, " "+gModeNormal+" "+sepRight+" "+want+" "+sepRight) || !strings.HasSuffix(b, sepLeft+" ? keys ") ||
-			!strings.Contains(b, sepLeft+" updated ") {
+			!strings.Contains(b, sepLeft+" "+gUpdated+" ") {
 			t.Errorf("%s: %q", key, b)
 		}
 	}
@@ -367,6 +367,20 @@ func TestBarRow(t *testing.T) {
 	r.Dir = "/home/ada/dev/api-review"
 	if b := bottom(); strings.Contains(b, gWorktree) {
 		t.Errorf("a slot for a checkout of no agent's: %q", b)
+	}
+	// Refreshing: its block as wide as it was, how long ago (no blanks)
+	status := func() string {
+		b := bottom()
+		return b[strings.LastIndex(b[:strings.LastIndex(b, sepLeft)], sepLeft):strings.LastIndex(b, sepLeft)]
+	}
+	for _, ago := range []time.Duration{0, 30 * time.Second, 5 * time.Minute, 42 * time.Minute, 3 * time.Hour} {
+		m.loadedAt = m.now.Add(-ago)
+		was := status()
+		m.refreshing = true
+		if now := status(); w(now) != w(was) || strings.Contains(strings.TrimSpace(now[len(sepLeft):]), " ") {
+			t.Errorf("%s ago, refreshing: %q, was %q", ago, now, was)
+		}
+		m.refreshing = false
 	}
 	m.say("Copied")
 	if b := bottom(); !strings.Contains(b, sepRight+" Copied ") {

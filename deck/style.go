@@ -193,11 +193,11 @@ func bar(filled int) string {
 	return strings.Repeat(gTick, filled) + strings.Repeat(gTickEmpty, barCells-filled)
 }
 
-// wideBar: the spinner's frame, twice as long (the bottom line's, with room
-// for it, see viewBottom): two ticks a tick
-func wideBar(frame string) string {
-	filled := strings.Count(frame, gTick)
-	return strings.Repeat(gTick, 2*filled) + strings.Repeat(gTickEmpty, 2*(barCells-filled))
+// wideBar: the spinner's frame, stretched to cells (the bottom line's, as
+// wide as what it stands for, see barStatus): as much of it filled
+func wideBar(frame string, cells int) string {
+	filled := (strings.Count(frame, gTick)*cells + barCells/2) / barCells
+	return strings.Repeat(gTick, filled) + strings.Repeat(gTickEmpty, cells-filled)
 }
 
 var sizeGlyphs = map[string]string{
@@ -380,6 +380,7 @@ const (
 	gModeLines   = "󰫙" // select: a cursor, comment mode (see talk.go), line mode (lines.go)
 	gRepo        = "" // a repository (as nvim statusline project)
 	gBranch      = "" // dev git branch
+	gUpdated     = "󰚰" // md update: when the data was last loaded (see barStatus)
 	gWorktree    = "" // cod worktree: an agent worktree's slot (see barRow)
 	sepRight     = "" // powerline upper left triangle: a left block's end
 	sepLeft      = "" // powerline upper right triangle: a right block's start
