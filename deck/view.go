@@ -998,7 +998,7 @@ var keyRows = []struct {
 }{
 	{"Anywhere", []keyGroup{
 		{"General", [][2]string{{"I", "agent: new"}, {"ç", "worktrees"}, {"r", "refresh"}, {"L", "MCP login"},
-			{"ctrl+,", "settings"}, {"?", "help"}, {"esc", "clear filter"}, {"q/à", "quit"}}, nil},
+			{"ctrl+,", "settings"}, {"?", "help"}, {"esc", "clear filter"}, {"ctrl+c/z", "discard box / bring back"}, {"q/à", "quit"}}, nil},
 		{"Move", [][2]string{{"j/k", "next / prev row"}, {"ctrl+d/u", "half page down / up"}, {"gg/G", "top / bottom"},
 			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"é", "filter"}}, nil},
 		{"Views", [][2]string{{"$", "projects"}, {"u", "focus"},

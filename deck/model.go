@@ -192,6 +192,7 @@ type model struct {
 	drawnNoise             []fileSpan             // beside the list: the noise hidden of the diff drawn (see pickFile)
 	filePick               string                 // ctrl+t off a diff: the Code tab whose files to pick from once drawn (see hunkTab)
 	talkDrafts             map[string]talkDraft   // comments' boxes, closed unsent: what's typed in each (see talkbox.go)
+	discard                *discarded             // the box last discarded (ctrl+c), to bring back (ctrl+z, see discard.go)
 	workNotes              map[string][]*workNote // notes on agents' work, by its diff's key (see worknotes.go)
 	noteIDs                int                    // the last note's id
 	// Comment mode (c on the Discussion tab, see talk.go): its cursor (nil: off); the stops
@@ -1359,8 +1360,15 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	k := msg.String()
 	switch {
-	case k == "ctrl+c":
-		return tea.Quit
+	case k == "ctrl+c": // (a box discarded, see discard.go; q quits)
+		cmd, _ := m.cancelKey()
+		return cmd
+	case k == "ctrl+z":
+		if cmd, ok := m.undoDiscard(); ok {
+			return cmd
+		}
+	}
+	switch {
 	case m.confirm != nil:
 		return m.confirmKey(msg)
 	case m.answer != nil:

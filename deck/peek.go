@@ -363,8 +363,6 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	p := m.peekShown()
 	k := msg.String()
 	switch k {
-	case "ctrl+c":
-		return tea.Quit
 	case "esc", "q", "à":
 		m.peeks = m.peeks[:len(m.peeks)-1]
 		m.chord = ""
