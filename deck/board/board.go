@@ -123,7 +123,8 @@ type Row struct {
 	At            string // agent-pr --in
 	Home          string // where a new agent starts, without a pull request
 	Unpushed      bool   // its branch has commits GitHub hasn't
-	Draft         bool   // a pull request of mine, open, as a draft (see s, draft.go)
+	Draft         bool   // a pull request of mine, open, as a draft (see s, prstatus.go)
+	Closed        bool   // a pull request of mine closed from deck, until its rerun drops it (see prstatus.go)
 	Space         string // the projects' view's: the space it's in (see Space.Key)
 	Merge         *Merge
 	Issue         *Issue  // a Sentry issue's (see issues.go)

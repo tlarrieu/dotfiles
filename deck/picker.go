@@ -56,6 +56,7 @@ type pickItem struct {
 	group   string // its header (none: no header); a group's items together, as the first of them came
 	checked bool
 	rare    bool // shown only once something's typed (or checked)
+	off     bool // not to pick now: dimmed, its note telling why (said when picked, the picker kept)
 }
 
 func newPicker(about *board.Row, title string, items []pickItem, multi bool, onDone func([]pickItem) tea.Cmd) *picker {
@@ -264,6 +265,10 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 		if i := int(msg.String()[0] - '1'); p.keyed && i < len(p.items) {
+			if p.items[i].off {
+				m.say("%s", p.items[i].note)
+				return nil
+			}
 			m.picker = nil
 			return p.onDone([]pickItem{p.items[i]})
 		}
@@ -279,6 +284,10 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 				}
 			}
 		} else if p.sel < len(shown) {
+			if it := p.items[shown[p.sel]]; it.off { // (not now: why said)
+				m.say("%s", it.note)
+				return nil
+			}
 			chosen = []pickItem{p.items[shown[p.sel]]}
 		} else {
 			return nil // nothing to pick
@@ -357,7 +366,11 @@ func (m *model) viewPicker(width int) string {
 		case !p.multi && k == p.sel:
 			head = accent.Render(gHexagonOn + " ")
 		}
-		head += it.glyph
+		if it.off { // (not to pick now: dimmed, its glyph too)
+			head += dim.Render(ansi.Strip(it.glyph))
+		} else {
+			head += it.glyph
+		}
 		// Its label whole if it can, its directory cut first, then its
 		// note, 10 cells of it kept at least (a time, a state: whole); a
 		// line wrapped, the cursor's glyph would be left on its own, broken
@@ -371,7 +384,10 @@ func (m *model) viewPicker(width int) string {
 			dir = " " + dim.Italic(true).Render(cut(it.dir, room))
 		}
 		label := cut(it.label, max(inner-w(head)-w(note), 1))
-		if k == p.sel {
+		switch {
+		case it.off:
+			label = dim.Render(label)
+		case k == p.sel:
 			label = accent.Render(label)
 		}
 		line := head + label + dir + note

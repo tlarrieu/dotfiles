@@ -861,8 +861,8 @@ func (m *model) detailShown() bool {
 }
 
 // edit: a key on r's fields, the same on every row it applies to: s its
-// state (a ticket's status, a Sentry issue's, a pull request a draft or
-// not), a whom it's assigned to (a pull request: its reviewers); a
+// state (a ticket's status, a Sentry issue's, a pull request's lifecycle:
+// draft, merge, close), a whom it's assigned to (a pull request: its reviewers); a
 // ticket's p priority, l labels, P project; e a pull request's comments
 // acknowledged, or not (as gmail archives), a done ticket's talk (see
 // acknowledgeTalk); p a pull request's agent to
@@ -878,8 +878,8 @@ func (m *model) edit(k string, r *board.Row) tea.Cmd {
 		return m.setIssueStatus(r)
 	case r.Issue != nil && k == "a":
 		return m.assignIssue(r)
-	case prRow(r) && k == "s": // (see draft.go)
-		return m.toggleDraft(r)
+	case prRow(r) && k == "s": // (see prstatus.go)
+		return m.prStatus(r)
 	case prRow(r) && k == "a": // (see reviewers.go)
 		return m.requestReviews(r)
 	case prRow(r) && k == "e": // (see ack.go)

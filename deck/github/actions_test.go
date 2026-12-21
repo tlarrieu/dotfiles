@@ -44,7 +44,7 @@ func recorder(t *testing.T, answers map[string]string) (*Client, *[]sent) {
 			"addPullRequestReviewThreadReply", "addPullRequestReviewThread(", "addComment", "updateIssueComment", "updatePullRequestReviewComment", "updatePullRequestReview",
 			"submitPullRequestReview", "addPullRequestReview", "deletePullRequestReviewComment", "deletePullRequestReview",
 			"PullRequestReviewComment { state }", "node(id", "reviews(states: PENDING", "id isDraft state",
-			"unresolveReviewThread", "resolveReviewThread", "unminimizeComment", "minimizeComment", "addReaction", "removeReaction", "updatePullRequest("} {
+			"reopenPullRequest", "closePullRequest", "unresolveReviewThread", "resolveReviewThread", "unminimizeComment", "minimizeComment", "addReaction", "removeReaction", "updatePullRequest("} {
 			if strings.Contains(q.Query, name) {
 				op = name
 				break
@@ -110,6 +110,34 @@ func TestReady(t *testing.T) {
 		}
 		if !reflect.DeepEqual(ops(*calls), c.ops) {
 			t.Errorf("%s undo %v: %v", c.pr, c.undo, ops(*calls))
+		}
+	}
+}
+
+// Close: an open one closed, a closed one opened again (reopen); either
+// already so, as it is; a merged one, told so
+func TestClose(t *testing.T) {
+	ctx := context.Background()
+	closed := `{"repository": {"pullRequest": {"id": "PR1", "isDraft": false, "state": "CLOSED"}}}`
+	for _, c := range []struct {
+		pr     string
+		reopen bool
+		ops    []string
+		err    string
+	}{
+		{openPR, false, []string{"id isDraft state", "closePullRequest"}, ""},
+		{closed, false, []string{"id isDraft state"}, ""},
+		{closed, true, []string{"id isDraft state", "reopenPullRequest"}, ""},
+		{openPR, true, []string{"id isDraft state"}, ""},
+		{`{"repository": {"pullRequest": {"id": "PR1", "isDraft": false, "state": "MERGED"}}}`, false, []string{"id isDraft state"}, "merged already"},
+	} {
+		cl, calls := recorder(t, map[string]string{"id isDraft state": c.pr, "closePullRequest": `{}`, "reopenPullRequest": `{}`})
+		err := cl.Close(ctx, "o/r", 7, c.reopen)
+		if fmt.Sprint(err) != "<nil>" && (c.err == "" || !strings.Contains(err.Error(), c.err)) || err == nil && c.err != "" {
+			t.Errorf("%s reopen %v: %v", c.pr, c.reopen, err)
+		}
+		if !reflect.DeepEqual(ops(*calls), c.ops) {
+			t.Errorf("%s reopen %v: %v", c.pr, c.reopen, ops(*calls))
 		}
 	}
 }

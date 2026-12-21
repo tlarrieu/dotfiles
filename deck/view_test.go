@@ -205,7 +205,7 @@ func TestDialogsGoWithTheirRow(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["queue_concerns"] = "Its CI fails"
 	pickKey(t, m, "pr:acme/api#4127")
-	press(m, "m")
+	pressMerge(m)
 	if m.confirm == nil {
 		t.Fatal("no confirmation")
 	}

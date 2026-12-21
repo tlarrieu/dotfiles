@@ -161,6 +161,25 @@ func (c *Client) Ready(ctx context.Context, repo string, number int, undo bool) 
 	return nil
 }
 
+// Close: repo#number closed, or (reopen) opened again (one already so:
+// left as it is): github_close
+func (c *Client) Close(ctx context.Context, repo string, number int, reopen bool) error {
+	id, _, state, err := c.pr(ctx, repo, number)
+	switch {
+	case err != nil:
+		return err
+	case state == "MERGED":
+		return fmt.Errorf("Pull request %s#%d is merged already", repo, number)
+	case reopen && state == "CLOSED":
+		return c.Query(ctx, `mutation($id: ID!) { reopenPullRequest(input: {pullRequestId: $id}) { clientMutationId } }`,
+			map[string]any{"id": id}, &struct{}{})
+	case !reopen && state == "OPEN":
+		return c.Query(ctx, `mutation($id: ID!) { closePullRequest(input: {pullRequestId: $id}) { clientMutationId } }`,
+			map[string]any{"id": id}, &struct{}{})
+	}
+	return nil
+}
+
 // EditPR: repo#number's title and description (body: markdown) written
 // anew: github_edit_pr
 func (c *Client) EditPR(ctx context.Context, repo string, number int, title, body string) error {

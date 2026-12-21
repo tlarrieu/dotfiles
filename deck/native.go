@@ -74,6 +74,9 @@ var native = map[string]func(a args) (string, error){
 	"github_ready": gh(func(c *github.Client, a args) (string, error) {
 		return "", c.Ready(a.ctx, a.at(0), a.number(1), a.at(2) == "undo")
 	}),
+	"github_close": gh(func(c *github.Client, a args) (string, error) {
+		return "", c.Close(a.ctx, a.at(0), a.number(1), a.at(2) == "reopen")
+	}),
 	"github_review_requests": gh(func(c *github.Client, a args) (string, error) {
 		l, err := c.ReviewRequests(a.ctx, a.at(0), a.number(1))
 		return strings.Join(l, "\n"), err

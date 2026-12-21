@@ -171,9 +171,9 @@ func plural(n int, word string) string {
 	return fmt.Sprintf("%d %ss", n, word)
 }
 
-// m: queue one of my pull requests (asking first when there's a concern),
+// merge: queue one of my pull requests (asking first when there's a concern),
 // or dequeue it. The others: their page at the merge box, as GitHub's API
-// only queues ready ones
+// only queues ready ones (s's picker, see prStatus)
 func (m *model) merge(r *board.Row) tea.Cmd {
 	switch {
 	case r.Merge != nil && r.Merge.Queue != "page" && m.busyOn(r):

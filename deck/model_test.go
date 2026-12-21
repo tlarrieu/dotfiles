@@ -316,13 +316,33 @@ func TestReload(t *testing.T) {
 	}
 }
 
+// pressMerge: s on the row, then its picker's merge step picked (to join
+// the queue, to leave it, its page's merge box); no picker: nothing more
+func pressMerge(m *model) { pressStatus(m, "queue", "dequeue", "page") }
+
+// pressStatus: s on the row, then the first of its picker's items valued
+// one of values picked (enter); no picker, no such item: nothing more
+func pressStatus(m *model, values ...string) {
+	press(m, "s")
+	if m.picker == nil {
+		return
+	}
+	for i, it := range m.picker.items {
+		if slices.Contains(values, it.value) {
+			m.picker.sel = i
+			press(m, "enter")
+			return
+		}
+	}
+}
+
 func TestMergeQueue(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["queue_concerns"] = "Its CI fails\n1 review thread unresolved"
 	s.replies["toggle_queue"] = "In the merge queue, position 3 (queued)"
 	pick(t, m, "#4127")
 
-	press(m, "m")
+	pressMerge(m)
 	if m.confirm == nil || !strings.Contains(m.View(), "Its CI fails") {
 		t.Fatal("concerns not asked about")
 	}
@@ -338,7 +358,8 @@ func TestMergeQueue(t *testing.T) {
 		t.Fatal("n queued it")
 	}
 
-	press(m, "m", "y")
+	pressMerge(m)
+	press(m, "y")
 	if s.last(s.called) != "toggle_queue acme/api 4127 out" || s.last(s.reran) != "merge-queue --pr acme/api#4127" {
 		t.Fatalf("not queued: %q, reran %q", s.called, s.reran)
 	}
@@ -348,21 +369,21 @@ func TestMergeQueue(t *testing.T) {
 
 	// Leaving it: no question
 	pick(t, m, "#4102")
-	press(m, "m")
+	pressMerge(m)
 	if m.confirm != nil || s.last(s.called) != "toggle_queue acme/api 4102 in" {
 		t.Fatalf("dequeue: %q", s.last(s.called))
 	}
 
 	// Not ready: its page, at the merge box
 	pick(t, m, "#4133")
-	press(m, "m")
+	pressMerge(m)
 	if s.last(s.ran) != "browser-kiosk https://github.com/acme/api/pull/4133#issue-comment-box" {
 		t.Fatalf("ran %q", s.last(s.ran))
 	}
 	// A window on it already: that one, as o does
 	s.shown["https://github.com/acme/api/pull/4133"] = true
 	ran := len(s.ran)
-	press(m, "m")
+	pressMerge(m)
 	if len(s.ran) != ran || s.last(s.focused) != "https://github.com/acme/api/pull/4133" {
 		t.Fatalf("ran %q, focused %q", s.ran[ran:], s.focused)
 	}
@@ -372,7 +393,7 @@ func TestMergeQueue(t *testing.T) {
 	s.replies["queue_concerns"] = "!timed out"
 	pick(t, m, "#4127")
 	n := len(s.called)
-	press(m, "m")
+	pressMerge(m)
 	if !m.noteFailed || !strings.Contains(m.note, "timed out") || m.confirm != nil || strings.Contains(strings.Join(s.called[n:], "|"), "toggle_queue") {
 		t.Fatalf("its checks failing: queued, or not told: %q %q", m.note, s.called[n:])
 	}
@@ -381,7 +402,7 @@ func TestMergeQueue(t *testing.T) {
 	s.replies["queue_concerns"] = ""
 	s.replies["toggle_queue"] = "!not mergeable"
 	pick(t, m, "#4127")
-	press(m, "m")
+	pressMerge(m)
 	if !m.noteFailed || !strings.Contains(m.note, "not mergeable") || len(m.syncing) != 0 {
 		t.Fatalf("failure not told, or its row still marked: %q %v", m.note, m.syncing)
 	}
@@ -402,7 +423,7 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	r := m.selected()
 	line := func() string { return rowShown(m, r.Key) } // its row, as shown
 	idle := line()
-	press(m, "m")
+	pressMerge(m)
 	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || m.syncing[r.Key] != 1 {
 		t.Fatalf("reran %q, syncing %v", s.reran, m.syncing)
 	}
@@ -414,7 +435,7 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 		strings.Contains(status, "merge queue…") {
 		t.Fatal("told in the status line")
 	}
-	press(m, "m") // under way: not again
+	pressMerge(m) // under way: not again
 	if n := strings.Count(strings.Join(s.called, "|"), "toggle_queue"); n != 1 || !strings.Contains(m.note, "still under way") {
 		t.Fatalf("toggled %d times, note %q", n, m.note)
 	}
@@ -424,7 +445,8 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	}
 
 	// During a refresh: at once, not after it
-	press(m, "r", "m")
+	press(m, "r")
+	pressMerge(m)
 	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || m.syncing[r.Key] != 1 {
 		t.Fatalf("reran %q, syncing %v", s.reran, m.syncing)
 	}
@@ -1907,7 +1929,7 @@ func TestRowRefreshFailure(t *testing.T) {
 	r := m.selected()
 	d := m.details[detailKey(r)]
 	d.static, d.at = false, time.Now()
-	press(m, "m")
+	pressMerge(m)
 	if !m.noteFailed || !strings.Contains(m.note, "not refreshed (merge-queue failed)") || len(m.syncing) != 0 {
 		t.Fatalf("note %q, syncing %v", m.note, m.syncing)
 	}
@@ -2199,9 +2221,6 @@ func TestReadBehindOnce(t *testing.T) {
 	}
 }
 
-// gs on a pull request of mine: a draft marked ready for review, else back
-// to a draft, once confirmed (n: nothing), it refreshed alone; someone
-// else's, a queued one: told why not
 // e on a pull request: its open comments and threads acknowledged (or, none
 // open, those acknowledged open again: github_acknowledge tells), its
 // tracker asked again; on someone else's, review-queue
@@ -2290,7 +2309,7 @@ func TestPruneAcked(t *testing.T) {
 func TestLateDialog(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "#4127")
-	press(m, "s") // a confirmation open
+	pressStatus(m, "close") // a confirmation open
 	c := m.confirm
 	if c == nil {
 		t.Fatal("no confirmation")
@@ -2349,36 +2368,105 @@ func TestForget(t *testing.T) {
 	}
 }
 
-func TestToggleDraft(t *testing.T) {
+// s on a pull request of mine: its lifecycle's picker, the current state
+// marked now, the cursor on the next sensible step; draft / ready at once (no question), its
+// row refreshed alone; what can't be done now dimmed, why said when picked,
+// the picker kept; closing asked first, then Reopen offered; the current
+// one picked: nothing. Someone else's, a merged one: no picker, why said
+func TestPRStatus(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "#4127")
+	items := func() (out []string) {
+		for _, it := range m.picker.items {
+			l := it.label
+			if it.note != "" {
+				l += " (" + it.note + ")"
+			}
+			out = append(out, l)
+		}
+		return out
+	}
 	press(m, "s")
-	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Turn it back into a draft") {
-		t.Fatal("not asked to turn it into a draft")
+	if m.picker == nil {
+		t.Fatal("no picker")
 	}
-	press(m, "n")
-	if m.confirm != nil || strings.Contains(strings.Join(s.called, "|"), "github_ready") {
-		t.Fatal("n turned it into a draft")
+	if got, want := strings.Join(items(), "|"), "Draft|Ready for review (now)|Merge when ready|Close"; got != want {
+		t.Fatalf("items %q, want %q", got, want)
 	}
-	press(m, "s", "y")
-	if s.last(s.called) != "github_ready acme/api 4127 undo" || s.last(s.reran) != "merge-queue --pr acme/api#4127" {
-		t.Fatalf("called %q, reran %q", s.called, s.reran)
+	if m.picker.items[m.picker.sel].label != "Merge when ready" { // (the next sensible step)
+		t.Errorf("cursor on %q", m.picker.items[m.picker.sel].label)
 	}
-	m.selected().Draft = true
+	m.picker.sel = 1
+	n := len(s.called)
+	press(m, "enter") // (now: as it is)
+	if m.picker != nil || len(s.called) != n {
+		t.Fatalf("now picked: %q", s.called[n:])
+	}
+	pressStatus(m, "draft")
+	if m.confirm != nil || s.last(s.called) != "github_ready acme/api 4127 undo" || s.last(s.reran) != "merge-queue --pr acme/api#4127" {
+		t.Fatalf("confirm %v, called %q, reran %q", m.confirm, s.called, s.reran)
+	}
+	m.Update(syncedMsg{key: "pr:acme/api#4127"})
+
+	// A draft: the merge step dimmed, why said, the picker kept
+	r := m.selected()
+	r.Draft = true
 	press(m, "s")
-	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Mark it ready for review") {
-		t.Fatal("not asked to mark it ready")
+	if got, want := strings.Join(items(), "|"), "Draft (now)|Ready for review|Merge when ready (a draft: ready for review first)|Close"; got != want {
+		t.Fatalf("draft: items %q, want %q", got, want)
 	}
-	press(m, "y")
+	if m.picker.items[m.picker.sel].label != "Ready for review" {
+		t.Errorf("draft: cursor on %q", m.picker.items[m.picker.sel].label)
+	}
+	m.picker.sel = 2
+	n = len(s.called)
+	press(m, "enter")
+	if m.picker == nil || len(s.called) != n || !strings.Contains(m.note, "ready for review first") {
+		t.Fatalf("off picked: picker %v, called %q, note %q", m.picker != nil, s.called[n:], m.note)
+	}
+	press(m, "esc")
+	pressStatus(m, "ready")
 	if s.last(s.called) != "github_ready acme/api 4127" {
 		t.Fatalf("called %q", s.last(s.called))
 	}
-	n := len(s.called)
-	for _, label := range []string{"#4120", "#4102"} { // someone else's, queued
+	m.Update(syncedMsg{key: "pr:acme/api#4127"})
+	r.Draft = false
+
+	// Closing: asked first, then closed, Reopen offered
+	pressStatus(m, "close")
+	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Close it") {
+		t.Fatal("not asked to close it")
+	}
+	press(m, "y")
+	if s.last(s.called) != "github_close acme/api 4127" {
+		t.Fatalf("called %q", s.last(s.called))
+	}
+	m.Update(syncedMsg{key: "pr:acme/api#4127"})
+	press(m, "s")
+	if got, want := strings.Join(items(), "|"), "Closed (now)|Reopen"; got != want || m.picker.items[m.picker.sel].label != "Reopen" {
+		t.Fatalf("closed: items %q, want %q (cursor %d)", got, want, m.picker.sel)
+	}
+	press(m, "esc")
+	pressStatus(m, "reopen")
+	if m.confirm != nil || s.last(s.called) != "github_close acme/api 4127 reopen" {
+		t.Fatalf("reopen: confirm %v, called %q", m.confirm, s.last(s.called))
+	}
+
+	// Queued: draft and ready dimmed, leaving it offered, the cursor on it
+	pick(t, m, "#4102")
+	press(m, "s")
+	want := "Draft (in the merge queue: leave it first)|Ready for review (in the merge queue: leave it first)|Leave the merge queue|Close"
+	if got := strings.Join(items(), "|"); got != want || m.picker.items[m.picker.sel].label != "Leave the merge queue" {
+		t.Fatalf("queued: items %q, want %q (cursor %d)", got, want, m.picker.sel)
+	}
+	press(m, "esc")
+
+	n = len(s.called)
+	for _, label := range []string{"#4120", "#970", "#4090"} { // someone else's, merged ones
 		pick(t, m, label)
 		press(m, "s")
-		if m.confirm != nil || len(s.called) != n {
-			t.Errorf("%s: asked, or called %q", label, s.called[n:])
+		if m.picker != nil || m.confirm != nil || len(s.called) != n || !strings.Contains(m.note, "someone else's") && !strings.Contains(m.note, "merged") {
+			t.Errorf("%s: picker or asked, called %q, note %q", label, s.called[n:], m.note)
 		}
 	}
 }
@@ -2391,7 +2479,7 @@ func TestConfirmComments(t *testing.T) {
 	s.replies["queue_concerns"] = "Its CI fails\n" +
 		`{"author":"vincsb","bot":false,"state":"APPROVED","body":"Looks good, thanks for the upgrade and handling both components on frontend side","at":"2026-12-09T08:26:39Z"}`
 	pick(t, m, "#4127")
-	press(m, "m")
+	pressMerge(m)
 	if m.confirm == nil || len(m.confirm.said) != 1 {
 		t.Fatalf("not asked, or no comment: %+v", m.confirm)
 	}

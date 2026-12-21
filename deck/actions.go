@@ -83,8 +83,6 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 			return m.agentFor(r, pr.Repo, itoa(pr.Number), args...)
 		}
 		run("agent-pr", append(args, r.Task, pr.Repo, itoa(pr.Number))...)
-	case "m":
-		return m.merge(r)
 	case "x":
 		return m.stop(r)
 	case "i": // what its agent asks, answered; else my notes on its work sent (see worknotes.go); else a prompt
