@@ -997,7 +997,7 @@ var keyRows = []struct {
 	groups []keyGroup
 }{
 	{"Anywhere", []keyGroup{
-		{"General", [][2]string{{"I", "new agent"}, {"ç", "worktrees"}, {"r", "refresh"}, {"L", "MCP login"},
+		{"General", [][2]string{{"I", "agent: new"}, {"ç", "worktrees"}, {"r", "refresh"}, {"L", "MCP login"},
 			{"ctrl+,", "settings"}, {"?", "help"}, {"esc", "clear filter"}, {"q/à", "quit"}}, nil},
 		{"Move", [][2]string{{"j/k", "next / prev row"}, {"ctrl+d/u", "half page down / up"}, {"gg/G", "top / bottom"},
 			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"é", "filter"}}, nil},
@@ -1005,9 +1005,9 @@ var keyRows = []struct {
 			{"za", "show / hide done"}, {"gp", "pin projects"}}, nil},
 	}},
 	{"On a row", []keyGroup{
-		{"Actions", [][2]string{{"t", "jump to agent"}, {"T", "open in nvim"}, {"o", "open in browser"}, {"yy", "copy link"},
+		{"Actions", [][2]string{{"t", "agent: jump to"}, {"T", "open in nvim"}, {"o", "open in browser"}, {"yy", "copy link"},
 			{"A", "my note"},
-			{"f", "start agent"}, {"i", "prompt agent"}, {"x", "close agent"}}, nil},
+			{"f", "agent: start"}, {"i", "agent: prompt"}, {"x", "agent: close"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"}, {"e", "acknowledge"},
 			{"p", "agent: push, resolve"}, {"O", "merge queue in browser"}}, nil},
 		{"Linear", [][2]string{{"e", "acknowledge"}, {"s", "status"}, {"p", "priority"},
@@ -1026,8 +1026,8 @@ var keyRows = []struct {
 	}},
 	{"Modes", []keyGroup{
 		{"Line mode", [][2]string{{"j/k", "next / prev line"}, {"h/l", "old / new side"}, {"þ/ß", "next / prev hunk"},
-			{"v", "range"}, {"c", "comment (agent's work: note)"}, {"c/x", "on a comment: reply / resolve"},
-			{"x", "on a note: drop"}, {"i", "send notes to agent"}, {"T", "nvim on this line"}, {"esc", "leave"}}, nil},
+			{"v", "range"}, {"c", "comment (agent: note)"}, {"c/x", "on a comment: reply / resolve"},
+			{"x", "on a note: drop"}, {"i", "agent: send notes"}, {"T", "nvim on this line"}, {"esc", "leave"}}, nil},
 		{"Comment mode", [][2]string{{"j/k", "next / prev comment"}, {"J/K", "next / prev thread"},
 			{"c", "reply / edit mine"}, {"C", "new comment"}, {"x", "resolve, hide / delete mine"},
 			{"+", "react"}, {"y/o", "copy / open link"}, {"esc", "leave"}}, nil},
