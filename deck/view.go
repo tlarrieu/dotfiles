@@ -168,7 +168,8 @@ func overlay(frame string, box []string, left, top int) string {
 }
 
 // viewTop: the name, what needs me (the most urgent level's count, then
-// all), the agents at work (the sections count the rest)
+// all), the agents at work (the sections count the rest); at its right,
+// dimmed, ? keys (room for it)
 func (m *model) viewTop() string {
 	var todo int
 	states := map[string]int{}
@@ -209,6 +210,9 @@ func (m *model) viewTop() string {
 	}
 	if n := agentCount(states); n > 0 {
 		line += sep + plural(n, "agent") + dim.Render(": ") + agentBreakdown(states)
+	}
+	if keys := dim.Render("? keys "); w(line)+1+w(keys) <= m.width { // (at its right, room for it)
+		line = pad(line, m.width-w(keys)) + keys
 	}
 	return pad(lipgloss.NewStyle().MaxWidth(m.width).Render(line), m.width)
 }

@@ -63,6 +63,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gRepo", gRepo, 0xE6AD},
 		{"gBranch", gBranch, 0xE725},
 		{"gUpdated", gUpdated, 0xF06B0},
+		{"gLocal", gLocal, 0xF062C},
 		{"sepRight", sepRight, 0xE0BC},
 		{"sepLeft", sepLeft, 0xE0BE},
 		{"sepThin", sepThin, 0xE0BD},
@@ -206,66 +207,76 @@ func TestCut(t *testing.T) {
 	}
 }
 
-// The files' icons, each its codepoint (see fileIcons)
+// The files' icons, each its codepoint (see fileKinds)
 func TestFileIconsPinned(t *testing.T) {
 	for _, f := range []struct {
 		key  string
 		want rune
 	}{
-		{".rb", 0xE739},
-		{"Gemfile", 0xE739},
-		{"Rakefile", 0xE739},
-		{".gemspec", 0xE739},
-		{".rake", 0xE739},
-		{".erb", 0xE736},
+		{".rb", 0xE791},
+		{"Gemfile", 0xE791},
+		{"Rakefile", 0xE791},
+		{".gemspec", 0xE791},
+		{".rake", 0xE791},
+		{".erb", 0xE60E},
 		{".html", 0xE736},
 		{".md", 0xF48A},
 		{".json", 0xE60B},
-		{".yml", 0xE6A8},
-		{".yaml", 0xE6A8},
-		{".js", 0xE74E},
-		{".mjs", 0xE74E},
+		{".yml", 0xE615},
+		{".yaml", 0xE615},
+		{".js", 0xE60C},
+		{".mjs", 0xE60C},
 		{".ts", 0xE628},
 		{".tsx", 0xE7BA},
-		{".jsx", 0xE7BA},
+		{".jsx", 0xE625},
 		{".go", 0xE627},
 		{"go.mod", 0xE627},
 		{"go.sum", 0xE627},
 		{".lua", 0xE620},
 		{".sh", 0xE795},
-		{".bash", 0xE795},
+		{".bash", 0xE760},
 		{".zsh", 0xE795},
 		{".fish", 0xE795},
 		{".py", 0xE606},
-		{".css", 0xE749},
+		{".css", 0xE6B8},
 		{".scss", 0xE603},
 		{".sql", 0xE706},
 		{".png", 0xE60D},
 		{".jpg", 0xE60D},
 		{".jpeg", 0xE60D},
 		{".gif", 0xE60D},
-		{".svg", 0xE60D},
+		{".svg", 0xF0721},
 		{".ico", 0xE60D},
-		{".lock", 0xF023},
-		{"Gemfile.lock", 0xF023},
-		{".toml", 0xE615},
+		{".lock", 0xE672},
+		{"Gemfile.lock", 0xE672},
+		{".toml", 0xE6B2},
 		{".txt", 0xF0219},
 		{"Dockerfile", 0xF0868},
 	} {
-		if r := []rune(fileIcons[f.key]); len(r) != 1 || r[0] != f.want {
-			t.Errorf("%s: %q, want %U", f.key, fileIcons[f.key], f.want)
+		if r := []rune(fileKinds[f.key].glyph); len(r) != 1 || r[0] != f.want {
+			t.Errorf("%s: %q, want %U", f.key, fileKinds[f.key].glyph, f.want)
 		}
 	}
 	if r := []rune(gFile); len(r) != 1 || r[0] != 0xF15B {
 		t.Errorf("gFile: %q", gFile)
 	}
-	if len(fileIcons) != 39 {
-		t.Errorf("%d icons, some not pinned", len(fileIcons))
+	if len(fileKinds) != 39 {
+		t.Errorf("%d icons, some not pinned", len(fileKinds))
 	}
-	for path, want := range map[string]string{"app/models/invoice.rb": fileIcons[".rb"], "Gemfile.lock": fileIcons[".lock"],
-		"Gemfile": fileIcons[".rb"], "README.MD": fileIcons[".md"], "bin/setup": gFile} {
+	for path, want := range map[string]string{"app/models/invoice.rb": fileKinds[".rb"].glyph, "Gemfile.lock": fileKinds[".lock"].glyph,
+		"Gemfile": fileKinds[".rb"].glyph, "README.MD": fileKinds[".md"].glyph, "bin/setup": gFile} {
 		if got := ansi.Strip(fileIcon(path)); got != want+" " {
 			t.Errorf("%s: %q, want %q", path, got, want+" ")
+		}
+	}
+}
+
+// The files' filetypes, nvim's names; none known, the extension
+func TestFileType(t *testing.T) {
+	for path, want := range map[string]string{"app/models/invoice.rb": "ruby", "Gemfile": "ruby", "web/App.tsx": "typescriptreact",
+		"go.mod": "gomod", "app/views/show.html.erb": "eruby", "logo.png": "png", "Gemfile.lock": "lock", "bin/setup": "text"} {
+		if got := fileKindOf(path).filetype; got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
 		}
 	}
 }

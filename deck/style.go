@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"path/filepath"
 	"strings"
 
@@ -300,48 +301,52 @@ var agentFaces = map[string]face{
 	"idle":       {gAgentDone, dim, "idle"},
 }
 
-// fileIcons: a file's glyph by its name, else its extension (see
-// fileIcon), as nvim-web-devicons has them (near enough); none: gFile
-var fileIcons = map[string]string{
-	".rb":          "", // dev ruby
-	"Gemfile":      "", // dev ruby
-	"Rakefile":     "", // dev ruby
-	".gemspec":     "", // dev ruby
-	".rake":        "", // dev ruby
-	".erb":         "", // dev html5
-	".html":        "", // dev html5
-	".md":          "", // oct markdown
-	".json":        "", // seti json
-	".yml":         "", // seti yaml
-	".yaml":        "", // seti yaml
-	".js":          "", // dev javascript
-	".mjs":         "", // dev javascript
-	".ts":          "", // seti typescript
-	".tsx":         "", // dev react
-	".jsx":         "", // dev react
-	".go":          "", // seti go
-	"go.mod":       "", // seti go
-	"go.sum":       "", // seti go
-	".lua":         "", // seti lua
-	".sh":          "", // dev terminal
-	".bash":        "", // dev terminal
-	".zsh":         "", // dev terminal
-	".fish":        "", // dev terminal
-	".py":          "", // seti python
-	".css":         "", // dev css3
-	".scss":        "", // seti sass
-	".sql":         "", // dev database
-	".png":         "", // seti image
-	".jpg":         "", // seti image
-	".jpeg":        "", // seti image
-	".gif":         "", // seti image
-	".svg":         "", // seti image
-	".ico":         "", // seti image
-	".lock":        "", // fa lock
-	"Gemfile.lock": "", // fa lock
-	".toml":        "", // seti config
-	".txt":         "󰈙", // md file document
-	"Dockerfile":   "󰡨", // md docker
+// fileKind: a file's glyph, as nvim-web-devicons has it,
+// and its filetype, as nvim names it ("": none of nvim's)
+type fileKind struct{ glyph, filetype string }
+
+// fileKinds: a file's kind by its name, else its extension (see
+// fileKindOf); none: gFile, its extension
+var fileKinds = map[string]fileKind{
+	".rb":          {"", "ruby"},            // U+E791, as devicons
+	"Gemfile":      {"", "ruby"},            // U+E791, as devicons
+	"Rakefile":     {"", "ruby"},            // U+E791, as devicons
+	".gemspec":     {"", "ruby"},            // U+E791, as devicons
+	".rake":        {"", "ruby"},            // U+E791, as devicons
+	".erb":         {"", "eruby"},           // U+E60E, as devicons
+	".html":        {"", "html"},            // dev html5
+	".md":          {"", "markdown"},        // oct markdown
+	".json":        {"", "json"},            // seti json
+	".yml":         {"", "yaml"},            // U+E615, as devicons
+	".yaml":        {"", "yaml"},            // U+E615, as devicons
+	".js":          {"", "javascript"},      // U+E60C, as devicons
+	".mjs":         {"", "javascript"},      // U+E60C, as devicons
+	".ts":          {"", "typescript"},      // seti typescript
+	".tsx":         {"", "typescriptreact"}, // dev react
+	".jsx":         {"", "javascriptreact"}, // U+E625, as devicons
+	".go":          {"", "go"},              // seti go
+	"go.mod":       {"", "gomod"},           // seti go
+	"go.sum":       {"", "gosum"},           // seti go
+	".lua":         {"", "lua"},             // seti lua
+	".sh":          {"", "sh"},              // dev terminal
+	".bash":        {"", "bash"},            // U+E760, as devicons
+	".zsh":         {"", "zsh"},             // dev terminal
+	".fish":        {"", "fish"},            // dev terminal
+	".py":          {"", "python"},          // seti python
+	".css":         {"", "css"},             // U+E6B8, as devicons
+	".scss":        {"", "scss"},            // seti sass
+	".sql":         {"", "sql"},             // dev database
+	".png":         {"", ""},                // seti image
+	".jpg":         {"", ""},                // seti image
+	".jpeg":        {"", ""},                // seti image
+	".gif":         {"", ""},                // seti image
+	".svg":         {"󰜡", "svg"},             // U+F0721, as devicons
+	".ico":         {"", ""},                // seti image
+	".lock":        {"", ""},                // U+E672, as devicons
+	"Gemfile.lock": {"", ""},                // U+E672, as devicons
+	".toml":        {"", "toml"},            // U+E6B2, as devicons
+	".txt":         {"󰈙", "text"},            // md file document
+	"Dockerfile":   {"󰡨", "dockerfile"},      // md docker
 }
 
 // gHexagon, gHexagonOn: before each item of a picker to pick one from,
@@ -357,18 +362,28 @@ const (
 // gFile: a file's glyph, its kind not known (fa file)
 const gFile = ""
 
+// fileKindOf: path's kind: by its name, else its extension; none known:
+// gFile, its filetype its extension ("text" without one)
+func fileKindOf(path string) fileKind {
+	name := filepath.Base(path)
+	ext := strings.ToLower(filepath.Ext(name))
+	k, ok := fileKinds[name]
+	if !ok {
+		k, ok = fileKinds[ext]
+	}
+	if !ok {
+		k.glyph = gFile
+	}
+	if k.filetype == "" {
+		k.filetype = cmp.Or(strings.TrimPrefix(ext, "."), "text")
+	}
+	return k
+}
+
 // fileIcon: path's glyph, dimmed, a space after it (two cells, see
 // pickItem.glyph)
 func fileIcon(path string) string {
-	name := filepath.Base(path)
-	g, ok := fileIcons[name]
-	if !ok {
-		g, ok = fileIcons[strings.ToLower(filepath.Ext(name))]
-	}
-	if !ok {
-		g = gFile
-	}
-	return dim.Render(g + " ")
+	return dim.Render(fileKindOf(path).glyph + " ")
 }
 
 // The bottom line's glyphs (see statusbar.go)
@@ -380,6 +395,7 @@ const (
 	gModeLines   = "󰫙" // select: a cursor, comment mode (see talk.go), line mode (lines.go)
 	gRepo        = "" // a repository (as nvim statusline project)
 	gBranch      = "" // dev git branch
+	gLocal       = "󰘬" // md source branch: local work's kind, no pull request
 	gUpdated     = "󰚰" // md update: when the data was last loaded (see barStatus)
 	gWorktree    = "" // cod worktree: an agent worktree's slot (see barRow)
 	sepRight     = "" // powerline upper left triangle: a left block's end

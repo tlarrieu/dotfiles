@@ -318,7 +318,7 @@ func TestFocusPicker(t *testing.T) {
 	for _, it := range m.picker.items {
 		got = append(got, strings.TrimSpace(ansi.Strip(it.glyph)+it.label+" "+it.note))
 	}
-	rb, png := fileIcons[".rb"]+" ", fileIcons[".png"]+" "
+	rb, png := fileKinds[".rb"].glyph+" ", fileKinds[".png"].glyph+" "
 	want := []string{rb + "f1.rb", rb + "f2.rb", rb + "(viewed) f3.rb", png + "(noise) logo.png"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("items %q, want %q", got, want)
@@ -365,7 +365,7 @@ func TestFocusPickerRows(t *testing.T) {
 	drawn(m, "w")
 	press(m, "ctrl+t")
 	view := ansi.Strip(m.viewPicker(150))
-	rb, md := fileIcons[".rb"], fileIcons[".md"]
+	rb, md := fileKinds[".rb"].glyph, fileKinds[".md"].glyph
 	for _, row := range []string{gHexagonOn + " " + md + " README.md\n", gHexagon + " " + rb + " rate.rb lib\n", gHexagon + " " + rb + " (viewed) invoice.rb app/models"} {
 		if !strings.Contains(strings.ReplaceAll(view, " \n", "\n"), strings.TrimSuffix(row, "\n")) {
 			t.Errorf("no %q:\n%s", row, view)
@@ -429,5 +429,27 @@ func TestPickFileFull(t *testing.T) {
 	press(m, "tab")
 	if got := shownFile(t, m); got != "z.rb" {
 		t.Errorf("full screen on %s, not z.rb", got)
+	}
+}
+
+// Full screen, a file at a time: the bottom line's right block its
+// filetype (as nvim's statusline), the row's kind once beside the list
+func TestFocusFiletype(t *testing.T) {
+	var b strings.Builder
+	for _, p := range []string{"app/models/invoice.rb", "web/App.tsx"} {
+		fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,2 @@\n x\n+y\n", p, p, p, p)
+	}
+	m, _ := focusModel(t, b.String())
+	bottom := func() string { return strings.TrimSpace(ansi.Strip(m.viewBottom())) }
+	if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+fileKinds[".rb"].glyph+" ruby") {
+		t.Errorf("invoice.rb: %q", b)
+	}
+	drawn(m, "ctrl+n")
+	if b := bottom(); shownFile(t, m) != "web/App.tsx" || !strings.HasSuffix(b, sepLeft+" "+fileKinds[".tsx"].glyph+" typescriptreact") {
+		t.Errorf("App.tsx (%s): %q", shownFile(t, m), b)
+	}
+	drawn(m, "tab")
+	if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+gPullRequest+" github") {
+		t.Errorf("beside the list: %q", b)
 	}
 }

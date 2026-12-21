@@ -465,7 +465,7 @@ func TestStaleSaid(t *testing.T) {
 		{board.Status{Agents: "agent-list failed (exit 1)"}, "Agents: agent-list failed (exit 1)"},
 	} {
 		m.status = c.st
-		if b := strings.TrimSpace(ansi.Strip(m.viewBottom())); !strings.HasSuffix(b, sepLeft+" "+c.want+" "+sepLeft+" ? keys") {
+		if b := strings.TrimSpace(ansi.Strip(m.viewBottom())); !strings.HasSuffix(b, sepLeft+" "+c.want+" "+sepLeft+" "+gLevel+" sentry") {
 			t.Errorf("%q: %q", c.want, b)
 		}
 	}

@@ -343,16 +343,31 @@ func TestTicketThreads(t *testing.T) {
 // The bottom line: its mode's block, then the selected row's (its
 // repository, its branch; a ticket's id, a Sentry issue's), a slant after
 // each; a note in the strip after them; at its right, where the data
-// stands, then ? keys
+// stands, then what shows (its kind)
 func TestBarRow(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
 	bottom := func() string { return ansi.Strip(m.viewBottom()) }
 	for key, want := range map[string]string{"linear:INV-31": "INV-31", "pr:acme/api#4127": gRepo + " api", "sentry:101": "API-3F2"} {
 		pickKey(t, m, key)
-		if b := bottom(); !strings.HasPrefix(b, " "+gModeNormal+" "+sepRight+" "+want+" "+sepRight) || !strings.HasSuffix(b, sepLeft+" ? keys ") ||
-			!strings.Contains(b, sepLeft+" "+gUpdated+" ") {
+		if b := bottom(); !strings.HasPrefix(b, " "+gModeNormal+" "+sepRight+" "+want+" "+sepRight) || !strings.Contains(b, sepLeft+" "+gUpdated+" ") {
 			t.Errorf("%s: %q", key, b)
+		}
+	}
+	// At its right, the row's kind, as nvim's filetype
+	for key, want := range map[string]string{"pr:acme/api#4127": gPullRequest + " github",
+		"sentry:101": gLevel + " sentry", "agent:1": gAgents + " agent", "place:1": gWorktree + " checkout", "local:1": gLocal + " branch"} {
+		pickKey(t, m, key)
+		if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+want+" ") || strings.Contains(b, "? keys") {
+			t.Errorf("%s, its kind: %q", key, b)
+		}
+	}
+	// A ticket's: its status's glyph
+	tk := m.visible[pickKey(t, m, "linear:INV-31")].Ticket
+	for _, c := range []struct{ typ, state, glyph string }{{"started", "In Review", gTicketReview}, {"started", "In Progress", gTicketStarted}, {"unstarted", "Todo", gTicketTodo}} {
+		tk.Type, tk.State = c.typ, c.state
+		if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+c.glyph+" linear ") {
+			t.Errorf("%s ticket: %q", c.state, b)
 		}
 	}
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
@@ -480,5 +495,19 @@ func TestStatesOrdered(t *testing.T) {
 	}
 	if want := "Todo,In Progress,On Hold,In Review,Support validation,Done"; strings.Join(got, ",") != want {
 		t.Errorf("%s, want %s", strings.Join(got, ","), want)
+	}
+}
+
+// The top line: ? keys at its right end, dimmed; too narrow for it, gone
+func TestTopKeys(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+	top := m.viewTop()
+	if !strings.HasSuffix(ansi.Strip(top), " ? keys ") || !strings.Contains(top, dim.Render("? keys ")) || w(top) != 200 {
+		t.Errorf("top: %q", top)
+	}
+	m.width = w(ansi.Strip(top)[:strings.Index(ansi.Strip(top), "  ")]) + 4
+	if top := ansi.Strip(m.viewTop()); strings.Contains(top, "keys") || w(top) != m.width {
+		t.Errorf("narrow: %q", top)
 	}
 }

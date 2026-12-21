@@ -18,11 +18,12 @@ import (
 // keys do now (its mode, see barModeOf: the chord begun told in it), then
 // a mid one, the selected row's repository and branch (a ticket's id, a
 // Sentry issue's); at its right a mid block, where the data stands
-// (gUpdated, how long ago; a failure: red), then a dark one, ? keys. Between them a
-// strip, the filter as it's typed or kept, else what an action just told,
-// else a request's card's keys. Blocks apart by powerline's slants, their
-// colors by mode as nvim's (see barColors). Too narrow: the row's block
-// goes first, then where the data stands
+// (gUpdated, how long ago; a failure: red), then a dark one, what's
+// shown (see barKind). Between them a strip, the filter as it's typed
+// or kept, else what an action just told, else a request's card's keys.
+// Blocks apart by powerline's slants, their colors by mode as nvim's (see
+// barColors). Too narrow: the row's block goes first, then where the data
+// stands
 
 // barBlock: a block of the bottom line, its text, its colors ("": none)
 type barBlock struct{ text, fg, bg string }
@@ -111,6 +112,32 @@ func worktreeSlot(dir string) string {
 	return slot
 }
 
+// barKind: the dark block's text, as nvim's filetype: full screen on a
+// diff's tab, a file shown, its glyph and filetype; else the selected
+// row's kind, its glyph (a ticket's: its status's) and word ("": no row)
+func (m *model) barKind() string {
+	if m.focused() && m.focusAt >= 0 && m.focusAt < len(m.focusSpans) {
+		k := fileKindOf(m.focusSpans[m.focusAt].path)
+		return k.glyph + " " + k.filetype
+	}
+	r := m.selected()
+	switch {
+	case r == nil:
+		return ""
+	case r.Issue != nil:
+		return gLevel + " sentry"
+	case r.Ticket != nil:
+		return cmp.Or(faces[board.TicketFace(r.Ticket)].glyph, gTicketTodo) + " linear" // (its status's glyph)
+	case r.Child:
+		return gWorktree + " checkout"
+	case r.Stage == board.StAgent:
+		return gAgents + " agent"
+	case r.Number > 0:
+		return gPullRequest + " github"
+	}
+	return gLocal + " branch"
+}
+
 // barStatus: where the data stands, its block's text; failed: what
 // failed told (its block red)
 func (m *model) barStatus() (text string, failed bool) {
@@ -180,7 +207,10 @@ func (m *model) viewBottom() string {
 	if failed {
 		stat = barBlock{status, t.ink, t.fail}
 	}
-	right := []barBlock{stat, {"? keys", ink, dark}}
+	right := []barBlock{stat}
+	if kind := m.barKind(); kind != "" {
+		right = append(right, barBlock{kind, ink, dark})
+	}
 	draw := func(left, right []barBlock) (l, r string) {
 		for i, b := range left {
 			next := t.strip
