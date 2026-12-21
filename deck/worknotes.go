@@ -452,7 +452,7 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.ask.empty = true
 	}
 	m.ask.lead = lead
-	m.ask.cometPrompt()
+	m.ask.agentPrompt()
 	return cmd
 }
 

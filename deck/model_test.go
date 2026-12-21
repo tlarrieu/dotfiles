@@ -504,8 +504,8 @@ func TestPromptNewAgent(t *testing.T) {
 	if m.ask == nil || len(m.ask.skills) != 2 || !strings.Contains(m.View(), "Agent on acme/api#4133") {
 		t.Fatal("no prompt, or no skills")
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gComet+" a prompt, or /skill") || strings.Contains(v, "❯ a prompt") {
-		t.Errorf("not the comet before the prompt:\n%s", v)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gAgents+"  a prompt, or /skill") || strings.Contains(v, "❯ a prompt") {
+		t.Errorf("not the agents' glyph before the prompt:\n%s", v)
 	}
 	if ansi.Strip(m.ask.lead) != "Agent on " || m.ask.heading != "acme/api#4133" { // (its lead dimmed, what it's for bold)
 		t.Errorf("heading: %q %q", m.ask.lead, m.ask.heading)
@@ -883,7 +883,7 @@ func TestMultilinePrompt(t *testing.T) {
 	// Typed, then a line break: the line typed stays in sight
 	typed(m, "typed")
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
-	if v := m.View(); !strings.Contains(v, gComet+" typed") {
+	if v := m.View(); !strings.Contains(v, gAgents+"  typed") {
 		t.Fatalf("the first line scrolled out:\n%s", v)
 	}
 	m.ask.input.SetValue("")

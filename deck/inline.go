@@ -76,7 +76,7 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 	cmd := m.openAsk("", dir, nil)
 	a := m.ask
 	a.pane, a.session, a.row = true, session, r.Key
-	a.setBash(false) // (the comet, its prompt: as a new agent's, see openAgentAsk)
+	a.setBash(false) // (the agents' glyph, its prompt: as a new agent's, see openAgentAsk)
 	if d, ok := m.drafts[session]; ok {
 		a.input.SetValue(d.Text)
 		a.images = append([]string(nil), d.Images...)
@@ -160,19 +160,19 @@ func (a *ask) bashKey(msg tea.KeyMsg) bool {
 	return true
 }
 
-// setBash: the inline prompt a shell command (its glyph !, magenta), or
-// a prompt again (gComet)
+// setBash: the inline prompt a shell command (its glyph gShell, magenta), or
+// a prompt again (gAgents)
 func (a *ask) setBash(on bool) {
 	a.bash = on
-	glyph, style := gComet+" ", plain()
+	glyph, style := gAgents+"  ", plain() // (two cells wide, a space more: as a comment box's, see boxIn)
 	if on {
-		glyph, style = "! ", accent
+		glyph, style = gShell+"  ", accent // (as wide: the text not moving)
 	}
-	a.input.SetPromptFunc(2, func(line int) string {
+	a.input.SetPromptFunc(3, func(line int) string {
 		if line == 0 {
 			return style.Render(glyph)
 		}
-		return "  "
+		return "   "
 	})
 	a.input.Placeholder = "a prompt, or /skill"
 	if on {
@@ -314,21 +314,21 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 	inner := max(width-4, 1)
 	faint := dim.Faint(true)
 	if r.Agent == "" {
-		return cardBox([]string{faint.Render(gComet+" ") + dim.Render("its agent's gone: nothing to send it")}, width)
+		return cardBox([]string{faint.Render(gAgents+"  ") + dim.Render("its agent's gone: nothing to send it")}, width)
 	}
 	d, ok := m.drafts[r.Session]
 	text := strings.TrimRight(d.Text, " \n")
 	if !ok || strings.TrimSpace(text) == "" {
-		return cardBox([]string{faint.Render(gComet + " ")}, width) // (i writes there: no telling)
+		return cardBox([]string{faint.Render(gAgents + "  ")}, width) // (i writes there: no telling)
 	}
-	glyph, edge := gComet+" ", cardLine
+	glyph, edge := gAgents+"  ", cardLine                // (as the open box's prompt, see setBash)
 	if cmd, bash := strings.CutPrefix(text, "!"); bash { // (a shell command's: as its mode shows it, see setBash)
-		glyph, edge, text = "! ", accent.Faint(true), strings.TrimLeft(cmd, " ")
+		glyph, edge, text = gShell+"  ", accent.Faint(true), strings.TrimLeft(cmd, " ")
 	}
 	var lines []string
 	for i, l := range strings.Split(text, "\n") {
-		for j, part := range wrap(l, max(inner-2, 1), faint) {
-			lead := "  "
+		for j, part := range wrap(l, max(inner-3, 1), faint) {
+			lead := "   "
 			if i == 0 && j == 0 {
 				lead = glyph
 			}

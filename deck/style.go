@@ -51,7 +51,6 @@ const (
 	gForcePush      = "" // cod repo force push
 	gSending        = "󱅥" // md send outline: mine, GitHub's answer awaited (see sending)
 	gThinking       = "󰧑" // md brain: an agent at work (see agentTab)
-	gComet          = "" // fae comet: a new agent's first prompt, before it (see openAgentAsk)
 	gPrompt         = "󰝗" // md format quote open: my latest prompt, atop the Agent tab (see headPrompt)
 	gDiscard        = "󰆇" // md comment remove outline: my pending review discarded (see submit.go)
 	gAnnotation     = "" // cod note: my note on a row (see notes.go)
@@ -133,6 +132,7 @@ func countGlyph(n int) string {
 const (
 	gDeck     = "󰀱" // md anchor: the stages'
 	gAgents   = "󱙺" // md robot outline: an agent's kind (see barKind)
+	gShell    = "󱆃" // md bash: the inline prompt a shell command (! typed, see setBash)
 	gProjects = "" // U+EABE (codicons)
 	gNext     = "󰣉" // md bullseye arrow: the next view's (what needs me)
 )

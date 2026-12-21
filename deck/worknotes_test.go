@@ -114,7 +114,7 @@ func TestWorkNotesSent(t *testing.T) {
 	if !m.lineOn() {
 		t.Error("line mode left before they're sent")
 	}
-	if m.ask == nil || ansi.Strip(m.ask.lead) != "2 notes to agent on " || !strings.Contains(ansi.Strip(m.View()), gComet+" optional prompt") {
+	if m.ask == nil || ansi.Strip(m.ask.lead) != "2 notes to agent on " || !strings.Contains(ansi.Strip(m.View()), gAgents+"  optional prompt") {
 		t.Fatalf("no message asked: %v", m.ask != nil)
 	}
 	typed(m, "Look")

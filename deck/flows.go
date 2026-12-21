@@ -516,23 +516,23 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 }
 
 // openAgentAsk: a new agent's first prompt (see openAsk), its heading
-// lead dimmed before what it's for, gComet before its first line in place
+// lead dimmed before what it's for, gAgents before its first line in place
 // of ❯
 func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
 	cmd := m.openAsk(heading, dir, submit)
 	m.ask.lead = dim.Render(lead)
-	m.ask.cometPrompt()
+	m.ask.agentPrompt()
 	return cmd
 }
 
-// cometPrompt: gComet before a's first line in place of ❯: a prompt for
+// agentPrompt: gAgents before a's first line in place of ❯: a prompt for
 // an agent (a new one's, notes sent to one)
-func (a *ask) cometPrompt() {
-	a.input.SetPromptFunc(2, func(line int) string {
+func (a *ask) agentPrompt() {
+	a.input.SetPromptFunc(3, func(line int) string { // (two cells wide, a space more: as a comment box's, see boxIn)
 		if line == 0 {
-			return gComet + " "
+			return gAgents + "  "
 		}
-		return "  "
+		return "   "
 	})
 }
 
