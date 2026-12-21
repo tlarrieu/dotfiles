@@ -343,6 +343,37 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 			out = append(out, mdTable(rows, width, base)...)
 		case mdRule.MatchString(t):
 			out = append(out, dim.Inherit(base).Render(strings.Repeat("─", width)))
+		case strings.HasPrefix(t, ">>>"):
+			// A toggle, as Linear writes it (>>> its title, its body, >>>
+			// alone closing it; toggles in it closed first): its title
+			// after a dimmed ▾, bold, its body under it, indented, open;
+			// muted all of it, of less weight than the rest
+			title, depth, base := strings.TrimSpace(t[3:]), 1, muted.Inherit(base)
+			var body []string
+			for i++; i < len(lines); i++ {
+				switch c := strings.TrimSpace(lines[i]); {
+				case c == ">>>":
+					depth--
+				case strings.HasPrefix(c, ">>>"):
+					depth++
+				}
+				if depth == 0 {
+					break
+				}
+				body = append(body, lines[i])
+			}
+			if title == "" && len(body) == 0 { // (a closing one astray: nothing)
+				break
+			}
+			lead := dim.Inherit(base).Render("▾ ")
+			out = append(out, mdWrap(mdInline(title, base.Bold(true)), width, lead, "  ")...)
+			for _, l := range trimBlank(mdBlocks(body, at, max(width-2, 1), base)) {
+				if l != "" {
+					l = "  " + l
+				}
+				out = append(out, l)
+			}
+			blank() // (what follows apart from it)
 		case strings.HasPrefix(t, ">"):
 			// A quote, all its lines: their content as markdown of its own,
 			// behind a bar

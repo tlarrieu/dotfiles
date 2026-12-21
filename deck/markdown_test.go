@@ -227,3 +227,15 @@ func TestMarkdownBareURL(t *testing.T) {
 		}
 	}
 }
+
+// A toggle, as Linear writes it (>>> its title … >>>): its title after
+// ▾, its body under it indented, no quote's bars, nothing of its closing
+// line; one in it closed first
+func TestMarkdownToggle(t *testing.T) {
+	got := strings.Join(markdown("Before\n\n>>> Notes for later\n\n* one\n* two\n\n>>> Inner\nhidden too\n>>>\n\n>>>\nAfter\n\n>>> Last\nend\n>>>", 60, plain()), "\n")
+	got = ansi.Strip(got)
+	want := "Before\n\n▾ Notes for later\n  • one\n  • two\n\n  ▾ Inner\n    hidden too\n\nAfter\n\n▾ Last\n  end"
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
