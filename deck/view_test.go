@@ -470,3 +470,27 @@ func TestStaleSaid(t *testing.T) {
 		}
 	}
 }
+
+// The help page's descriptions: dimmed, "agent" in them magenta, not
+// dimmed (whole words: agents too, not "agentic")
+func TestHelpDescAgent(t *testing.T) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+	word := magenta.Render("agent")
+	if got, want := helpDesc("prompt agent"), dim.Render("prompt ")+word+dim.Render(""); got != want {
+		t.Errorf("prompt agent: %q, want %q", got, want)
+	}
+	if got := helpDesc("close agent / dismiss failed"); !strings.HasPrefix(got, dim.Render("close ")+word) {
+		t.Errorf("close agent: %q", got)
+	}
+	if got := helpDesc("agents"); got != dim.Render("")+magenta.Render("agents")+dim.Render("") {
+		t.Errorf("agents: %q", got)
+	}
+	if got := helpDesc("agentic refresh"); got != dim.Render("agentic refresh") {
+		t.Errorf("agentic: %q", got)
+	}
+	if ansi.Strip(helpDesc("comment (agent's work: note)")) != "comment (agent's work: note)" {
+		t.Error("text changed")
+	}
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -1007,7 +1008,7 @@ var keyRows = []struct {
 		{"Actions", [][2]string{{"t", "jump to agent"}, {"T", "open in nvim"}, {"o", "open in browser"}, {"yy", "copy link"},
 			{"A", "my note"},
 			{"f", "agent: fix, review, investigate, start"}, {"i", "prompt agent"}, {"x", "close agent / dismiss failed"}}, nil},
-		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status, merge, close"}, {"e", "acknowledge"},
+		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"}, {"e", "acknowledge"},
 			{"p", "agent: push, resolve"}, {"O", "merge queue in browser"}}, nil},
 		{"Linear", [][2]string{{"e", "acknowledge"}, {"s", "status"}, {"p", "priority"},
 			{"a", "assignee"}, {"l", "labels"}, {"P", "project"}}, nil},
@@ -1041,9 +1042,24 @@ type keyGroup struct {
 	tabs []string
 }
 
+// agentWord: "agent", "agents" in a key's description (see helpDesc)
+var agentWord = regexp.MustCompile(`\bagents?\b`)
+
+// helpDesc: what a key does, dimmed, "agent" in it magenta (not dimmed:
+// the agents' keys standing out among the others)
+func helpDesc(s string) string {
+	out, at := "", 0
+	for _, m := range agentWord.FindAllStringIndex(s, -1) {
+		out += dim.Render(s[at:m[0]]) + magenta.Render(s[m[0]:m[1]])
+		at = m[1]
+	}
+	return out + dim.Render(s[at:])
+}
+
 // viewHelp: the keys, a line of groups for each of keyRows (in as many
 // lines as it takes), its name beside them; in a group, the keys plain
-// (the tabs they work in, if so, before them), what they do dimmed
+// (the tabs they work in, if so, before them), what they do dimmed (see
+// helpDesc)
 func (m *model) viewHelp(h int) string {
 	block := func(g keyGroup, airy bool) string {
 		keyW, tabW := 0, 0
@@ -1062,7 +1078,7 @@ func (m *model) viewHelp(h int) string {
 			if g.tabs != nil {
 				tab = pad(bold.Render(g.tabs[i]), tabW)
 			}
-			lines = append(lines, tab+pad(k[0], keyW)+"  "+dim.Render(k[1]))
+			lines = append(lines, tab+pad(k[0], keyW)+"  "+helpDesc(k[1]))
 		}
 		return strings.Join(lines, "\n")
 	}
