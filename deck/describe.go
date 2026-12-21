@@ -103,17 +103,17 @@ func (m *model) describe(title, body string, save func(title, body string) tea.C
 		return nil
 	}
 	c := exec.Command("nvim", f.Name())
-	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr // (the terminal itself, see reviewNow)
-	m.reviewing, m.title = true, reviewTitle
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr // (the terminal itself, not Bubble Tea's piped output: neovim would draw at 80x24)
+	m.nvimUp, m.title = true, nvimTitle
 	file := f.Name()
-	return tea.Sequence(tea.SetWindowTitle(reviewTitle), m.exec(c, func(err error) tea.Msg {
+	return tea.Sequence(tea.SetWindowTitle(nvimTitle), m.exec(c, func(err error) tea.Msg {
 		return described{err: err, file: file, save: save, was: text}
 	}))
 }
 
 // gotDescribed: neovim over: what's written saved, once changed
 func (m *model) gotDescribed(msg described) tea.Cmd {
-	m.reviewing = false
+	m.nvimUp = false
 	data, err := os.ReadFile(msg.file)
 	os.Remove(msg.file)
 	switch {

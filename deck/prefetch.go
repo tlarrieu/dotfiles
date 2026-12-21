@@ -113,7 +113,7 @@ type refsFetchedMsg struct{}
 
 // prefetchRefs: the next merge ref fetched (each second, see clockMsg)
 func (m *model) prefetchRefs() tea.Cmd {
-	if !m.prefetch || m.refsBusy || m.reviewing {
+	if !m.prefetch || m.refsBusy || m.nvimUp {
 		return nil
 	}
 	for _, r := range m.reviewQueue() {

@@ -56,10 +56,10 @@ func watchNext(p *tea.Program) {
 // goNext: the next view (u), the cursor on the next row needing me (see
 // nextMsg), its details beside the list: the filter cleared if it hides it, closed
 // tickets shown if it's one. Nothing needing me: the view, empty. A dialog
-// open (a prompt, a question, the filter typed in, neovim reviewing):
+// open (a prompt, a question, the filter typed in, neovim given the terminal):
 // nothing done, so that nothing typed gets lost
 func (m *model) goNext(top bool) tea.Cmd {
-	if m.confirm != nil || m.ask != nil || m.picker != nil || m.filtering || m.reviewing {
+	if m.confirm != nil || m.ask != nil || m.picker != nil || m.filtering || m.nvimUp {
 		return nil
 	}
 	m.help = false

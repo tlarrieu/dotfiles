@@ -307,7 +307,7 @@ func (c *Client) DeleteComment(ctx context.Context, id string) error {
 }
 
 // pendingReview: repo#number's node id, my pending review's ("": none)
-// (github_pending_review's pr and review)
+// (PendingReview's pr and review)
 func (c *Client) pendingReview(ctx context.Context, repo string, number int) (pr, review string, err error) {
 	var a struct {
 		Viewer     struct{ Login string }

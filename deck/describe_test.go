@@ -142,7 +142,7 @@ func TestEditSettings(t *testing.T) {
 	var file string
 	m.exec = func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
 		file = c.Args[len(c.Args)-1]
-		if !m.reviewing {
+		if !m.nvimUp {
 			t.Error("not told neovim has the terminal")
 		}
 		return func() tea.Msg { return done(nil) }
@@ -152,8 +152,8 @@ func TestEditSettings(t *testing.T) {
 	if file != settings.File() || missing(file) {
 		t.Fatalf("not the settings: %q", file)
 	}
-	if m.reviewing {
-		t.Error("neovim over, still told reviewing")
+	if m.nvimUp {
+		t.Error("neovim over, still told up")
 	}
 }
 

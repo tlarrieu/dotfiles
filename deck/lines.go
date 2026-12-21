@@ -11,8 +11,8 @@ import (
 // Line mode: c on a pull request's Code tab, full screen, a file shown (a
 // file at a time, see focus.go): a cursor on its code's lines, from the
 // marked hunk's first (the one in sight else, see hunkShown), to comment
-// on one, or a range (v), as a draft of my pending review (as nvim's
-// :Review does: v off the mode submits them). j k a line down, up (the
+// on one, or a range (v), as a draft of my pending review (v off the
+// mode submits them). j k a line down, up (the
 // view following), h l the old code's side, the new's (split, see
 // split.go); þ ß the next hunk's first line, the previous one's; ctrl+n
 // ctrl+p the next file, the previous one (as ever), on its first line; k

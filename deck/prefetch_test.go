@@ -32,11 +32,11 @@ func TestPrefetchRefs(t *testing.T) {
 		return calls
 	}
 
-	m.reviewing = true
+	m.nvimUp = true
 	if m.prefetchRefs() != nil {
 		t.Fatal("prefetched while neovim reviews")
 	}
-	m.reviewing = false
+	m.nvimUp = false
 
 	cmd := m.prefetchRefs()
 	if cmd == nil || m.prefetchRefs() != nil {

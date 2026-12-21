@@ -41,8 +41,8 @@ require('markview').setup({
     code_blocks = {
       enable = true,
 
-      -- Block, padded as wide as its widest line, unless its window wraps (the padding would wrap too, rows of it: a
-      -- comment's float, see lua/review/init.lua); markview checks that for indented code blocks alone
+      -- Block, padded as wide as its widest line, unless its window wraps (the padding would wrap too, rows of it);
+      -- markview checks that for indented code blocks alone
       style = function(buffer)
         local win = require('markview.utils').buf_getwin(buffer)
         return win and vim.wo[win].wrap and 'simple' or 'block'

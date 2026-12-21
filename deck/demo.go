@@ -333,7 +333,6 @@ func newDemo(filter string) *model {
 	m.login = func() error { return nil } // (signed in at once: no browser)
 	m.focus = func(string) bool { return false }
 	m.clip = func(string) error { return nil }
-	m.reviewable = func(string, bool) string { return "" }
 	m.exec = func(*exec.Cmd, tea.ExecCallback) tea.Cmd { m.say("No review in the demo"); return nil }
 	return m
 }

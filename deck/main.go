@@ -62,9 +62,6 @@ func main() {
 
 	// The settings' file, missing: created, to fill in
 	_ = settings.Ensure()
-	if len(os.Args) > 1 && os.Args[1] == "call" { // (deck call <helper>…: see call)
-		os.Exit(call(os.Args[2:]))
-	}
 	if len(os.Args) > 1 && os.Args[1] == "mcp-portal" { // (see deck/mcp)
 		os.Exit(mcp.Main(os.Args[2:], os.Stdout, os.Stderr))
 	}
@@ -224,7 +221,6 @@ Flags:
 	flag.PrintDefaults()
 	fmt.Fprintln(out, "\nCommands:")
 	help.Commands(out, "")
-	fmt.Fprintln(out, "  deck call <helper> [<argument>…]  a helper of deck's, for neovim's :Review (deck call: their names)")
 }
 
 // commandHelp: deck help [<command>]: a command's help (none: deck's)

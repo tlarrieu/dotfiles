@@ -3,16 +3,16 @@ package main
 import tea "github.com/charmbracelet/bubbletea"
 
 // deck's window's title tells what it shows: the details (always, beside
-// the list, or full), neovim reviewing (see review.go)
+// the list, or full), neovim given the terminal (see nvimUp)
 const (
 	detailsTitle = "deck · details"
-	reviewTitle  = "deck · review" // (then neovim's own)
+	nvimTitle    = "deck · nvim" // (then neovim's own)
 )
 
 // windowTitle: the title for what deck shows now
 func (m *model) windowTitle() string {
-	if m.reviewing {
-		return reviewTitle
+	if m.nvimUp {
+		return nvimTitle
 	}
 	return detailsTitle
 }

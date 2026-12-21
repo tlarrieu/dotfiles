@@ -1,16 +1,23 @@
 package main
 
 import (
+	"os/exec"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
 
 // The window titled by what deck shows: the details (always: beside the
-// list, full, a diff's tab too), neovim reviewing; back to the details',
-// after
+// list, full, a diff's tab too), neovim given the terminal (ctrl+,, the
+// settings); back to the details', after
 func TestWindowTitle(t *testing.T) {
-	m, _, _, done := reviewing(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m, _ := demoModel(t)
+	var done tea.ExecCallback
+	m.exec = func(_ *exec.Cmd, fn tea.ExecCallback) tea.Cmd {
+		done = fn
+		return nil
+	}
 	check := func(what, want string) {
 		t.Helper()
 		if m.title != want {
@@ -30,9 +37,9 @@ func TestWindowTitle(t *testing.T) {
 	showTab(m, tabDiscussion)
 	_, _ = m.Update(nil)
 	check("its Discussion tab", detailsTitle)
-	m.selected().Dir = t.TempDir()
-	press(m, "d", "d")
-	check("reviewing", reviewTitle)
-	drain(m, func() tea.Msg { return (*done)(nil) })
-	check("reviewed", detailsTitle)
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{','}, Alt: true}) // (alt+,)
+	drain(m, cmd)
+	check("neovim up", nvimTitle)
+	drain(m, func() tea.Msg { return done(nil) })
+	check("neovim over", detailsTitle)
 }

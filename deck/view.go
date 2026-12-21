@@ -1001,7 +1001,7 @@ var keyRows = []struct {
 	}},
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "jump to agent / terminal"}, {"o", "open in browser"}, {"yy", "copy link"},
-			{"A", "my note"}, {"r", "review (asked of me)"}, {"db", "diff vs base"}, {"dd", "diff uncommitted"},
+			{"A", "my note"},
 			{"f", "agent: fix, review, investigate, start"}, {"i", "prompt agent"}, {"x", "close agent / dismiss failed"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "draft / ready"}, {"e", "acknowledge"},
 			{"p", "agent: push, resolve"}, {"m", "queue / dequeue"}, {"O", "merge queue in browser"}}, nil},

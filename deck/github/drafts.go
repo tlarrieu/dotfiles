@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// My pending review, its drafts: for neovim's :Review (see
-// config/nvim/lua/review/), through deck call
+// My pending review, its drafts: for line mode, comment mode (see
+// deck/lines.go, deck/talk.go)
 
 // Draft: a thread I started in my pending review (id and body: its
 // comment's; start nil on a single line; side LEFT on the old code, RIGHT

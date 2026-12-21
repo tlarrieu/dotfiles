@@ -220,14 +220,6 @@ return function(palette)
   vim.api.nvim_set_hl(0, 'CodeDiffPartiallyStaged', { fg = palette.fg.dimmer })
   vim.api.nvim_set_hl(0, 'CodeDiffUnstaged', { fg = palette.fg.dimmer })
 
-  -- A pull request's lines I commented on, in my pending review (see lua/review/): a bar along them, the comment
-  -- after them, as a card (inline code as markview draws it, code blocks on a background of their own)
-  vim.api.nvim_set_hl(0, 'ReviewDraft', { fg = palette.accent.base })
-  vim.api.nvim_set_hl(0, 'ReviewCard', { fg = palette.fg.base, bg = palette.bg.dim })
-  vim.api.nvim_set_hl(0, 'ReviewCardLine', { fg = palette.accent.dim, bg = palette.bg.dim })
-  vim.api.nvim_set_hl(0, 'ReviewCode', { fg = palette.yellow.base, bg = palette.bg.dimmer })
-  vim.api.nvim_set_hl(0, 'ReviewCodeBlock', { fg = palette.fg.base, bg = palette.bg.dimmer })
-
   vim.api.nvim_set_hl(0, '@comment.gitcommit', { fg = palette.fg.dimmer, bg = 'none' })
   vim.api.nvim_set_hl(0, '@markup.heading.gitcommit', { fg = palette.fg.base, bg = 'none' })
   vim.api.nvim_set_hl(0, '@text.reference.gitcommit', { link = '@markup.link.gitcommit' })

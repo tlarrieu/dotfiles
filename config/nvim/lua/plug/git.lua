@@ -434,10 +434,8 @@ local first_reflog_entry = function(git_dir, branch)
   return tonumber(line:match('^[^>]*> (%d+) ')), line:find('\tbranch: Created from', 1, true) ~= nil
 end
 
--- Nothing to review: told, or, neovim started for a review alone (see CodeDiffClose below), quit with a status telling
--- why to whoever started it (deck: see review.go): 2 nothing uncommitted, 3 on the default branch, 4 no base found
-local nothing_to_review = function(status, message)
-  if vim.g.review_only then return vim.cmd.cquit(status) end
+-- Nothing to review: told
+local nothing_to_review = function(message)
   vim.notify(message, vim.log.levels.WARN, { title = 'CodeDiff' })
 end
 
@@ -448,7 +446,7 @@ local review_base = function()
     local default = remote_default and remote_default:gsub('^origin/', '')
     local current, git_dir = lines[2], lines[3]
     if current == default then
-      return vim.schedule(function() nothing_to_review(3, default .. ' is the default branch, nothing to show') end)
+      return vim.schedule(function() nothing_to_review(default .. ' is the default branch, nothing to show') end)
     end
     -- A branch created after this one can't be its base: it was forked from it, and has diverged since
     local since = first_reflog_entry(git_dir, current)
@@ -480,65 +478,17 @@ local review_base = function()
     end
     base = base and base.ref or remote_default
     vim.schedule(function()
-      if not base then return nothing_to_review(4, 'Could not determine base branch') end
+      if not base then return nothing_to_review('Could not determine base branch') end
       vim.notify('Diffing against ' .. base, vim.log.levels.INFO, { title = 'CodeDiff' })
       vim.cmd('CodeDiff ' .. base .. '...')
     end)
   end)
 end
 
-local review_work = function()
-  if vim.g.review_only and vim.system({ 'git', 'status', '--porcelain' }, { text = true }):wait().stdout == '' then
-    return nothing_to_review(2, 'Nothing uncommitted')
-  end
-  vim.cmd('CodeDiff HEAD')
-end
-
--- :Review the uncommitted work, :Review base the branch against its base (see review_base), :Review <number> (or
--- <owner/repo>#<number>, another repository's) a pull request as GitHub has it, comments on its code in my pending
--- review (see lua/review/)
-vim.api.nvim_create_user_command('Review', function(opts)
-  local arg = vim.trim(opts.args)
-  if arg == '' then return review_work() end
-  if arg == 'base' then return review_base() end
-  local repo, number = arg:match('^([%w._-]+/[%w._-]+)#(%d+)$')
-  number = number or arg:match('^#?(%d+)$')
-  if not number then
-    return vim.notify('Usage: Review [base | <number> | <owner/repo>#<number>]', vim.log.levels.ERROR,
-      { title = 'Review' })
-  end
-  require('review').open(repo, tonumber(number))
-end, { nargs = '?', complete = function() return { 'base' } end, desc = 'code(diff) review, a pull request\'s too' })
+local review_work = function() vim.cmd('CodeDiff HEAD') end
 
 vim.keymap.set('n', '<leader>dd', review_work, { silent = true, desc = 'code(diff) review (HEAD~)' })
 vim.keymap.set('n', '<leader>db', review_base, { desc = 'code(diff) review (base branch...)' })
-
--- A neovim started for a review alone (deck's dd, db, r: nvim --cmd 'let g:review_only = 1' +Review…) quits
--- once its diff closes, however it closed (q, :tabclose, :q in a pane: its explorer left, in its tab), unless something
--- else was opened meanwhile: a file, a terminal, in any tab, or something written not saved (a comment's float, say).
--- What the diff leaves behind doesn't count: its explorer, its files' revisions (codediff://), scratch buffers and floats
--- (notifications), the empty buffer neovim started with
-local review_leftover = function(buf)
-  local name, buftype = vim.api.nvim_buf_get_name(buf), vim.bo[buf].buftype
-  return not vim.bo[buf].modified
-      and (name == '' or name:match('^codediff://') ~= nil or buftype == 'nofile' or buftype == 'nowrite')
-end
-
-vim.api.nvim_create_autocmd('User', {
-  pattern = 'CodeDiffClose',
-  callback = function()
-    if not vim.g.review_only then return end
-    vim.schedule(function()
-      for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
-        if require('codediff.api').get_session(tab) then return end -- (another diff, still open)
-      end
-      for _, win in ipairs(vim.api.nvim_list_wins()) do
-        if not review_leftover(vim.api.nvim_win_get_buf(win)) then return end
-      end
-      pcall(vim.cmd.qa) -- (a buffer modified, hidden: kept, neovim too)
-    end)
-  end,
-})
 
 ------------------------------------------------------| Gitsigns |------------------------------------------------------
 

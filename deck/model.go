@@ -89,7 +89,7 @@ type model struct {
 	wheelSeq    int                  // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
 	title       string                     // the window's, as last set (see Update)
-	reviewing   bool                       // neovim given the terminal (see review.go)
+	nvimUp      bool                       // neovim given the terminal (c, ctrl+,: see describe.go, editsettings.go)
 	detailFull  bool                       // the details across the window, the list hidden (tab, see panes)
 	sessionBase map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
 	tab         int                        // the tab chosen (see shownTab)…
@@ -256,9 +256,7 @@ type model struct {
 	where   func(session string) (path, harness string)      // nil: no transcript read
 	focus   func(url string) bool                            // see focusPage
 	clip    func(text string) error                          // the clipboard given it (see copyText)
-	exec    func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd // a program given the terminal (see review.go)
-	// why there's nothing to review in a checkout (see review.go)
-	reviewable func(dir string, base bool) string
+	exec    func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd // a program given the terminal (see describe.go)
 	// The failing checks' logs, excerpted, by job page; those being read
 	// (see checklog.go)
 	jobLogs     map[string][]logLine
@@ -316,7 +314,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		requests: map[string]*agentRequest{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
 		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
-		act: spawn, sh: helper, refresh: refreshTrackers, login: portalLogin, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess, reviewable: gitReviewable,
+		act: spawn, sh: helper, refresh: refreshTrackers, login: portalLogin, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
 	m.setRows(rows, status, false)
@@ -1225,10 +1223,6 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			delete(m.editing, msg.key)
 			delete(m.edits, msg.key)
 		}
-	case reviewPlan:
-		return m, m.reviewNow(msg)
-	case reviewedMsg:
-		return m, m.reviewed(msg)
 	case described:
 		return m, m.gotDescribed(msg)
 	case settingsEdited:
@@ -1430,8 +1424,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	// g, then a second key: gg the first row, gp the projects pinned
 	// (pins.go). z, then a second key: zz the cursor's line centered, za
 	// closed tickets shown or hidden (as vim's, a fold toggled). y, then a
-	// second key: yy the row's page copied (o opens it). d, then a second
-	// key: dd, db a review of the row's work (review.go). Another: nothing
+	// second key: yy the row's page copied (o opens it). Another: nothing
 	if m.chord != "" {
 		chord := m.chord
 		m.chord = ""
@@ -1458,8 +1451,6 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			}
 		case "gp": // wherever, whatever the row
 			return m.pinSpaces()
-		case "dd", "db": // (see review.go)
-			return m.review(m.selected(), k == "b")
 		}
 		return nil
 	}
@@ -1528,7 +1519,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				}
 			}
 		}
-	case "g", "z", "y", "d": // (a second key, see above)
+	case "g", "z", "y": // (a second key, see above)
 		m.chord = k
 	case "home", "end": // the details shown, to their top, their end; else the list, as gg, G
 		if m.detailShown() {
@@ -1616,8 +1607,6 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.signIn()
 	case "alt+,", "ctrl+,": // (ctrl+,: kitty sends alt+, in deck, see editsettings.go)
 		return m.editSettings()
-	case "r": // (see review.go)
-		return m.prReview(m.selected())
 	case "h": // (see noise.go)
 		m.toggleNoise(m.selected())
 	case "w": // (see viewed.go)

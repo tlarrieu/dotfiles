@@ -25,13 +25,13 @@ func (m *model) editSettings() tea.Cmd {
 		return nil
 	}
 	c := exec.Command("nvim", settings.File())
-	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr // (the terminal itself, see reviewNow)
-	m.reviewing, m.title = true, reviewTitle
-	return tea.Sequence(tea.SetWindowTitle(reviewTitle), m.exec(c, func(err error) tea.Msg { return settingsEdited{err} }))
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr // (the terminal itself, not Bubble Tea's piped output: neovim would draw at 80x24)
+	m.nvimUp, m.title = true, nvimTitle
+	return tea.Sequence(tea.SetWindowTitle(nvimTitle), m.exec(c, func(err error) tea.Msg { return settingsEdited{err} }))
 }
 
 func (m *model) gotSettingsEdited(msg settingsEdited) tea.Cmd {
-	m.reviewing = false
+	m.nvimUp = false
 	if msg.err != nil {
 		m.warn("nvim: %v", msg.err)
 	}

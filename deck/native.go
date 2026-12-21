@@ -4,9 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -65,9 +62,6 @@ var native = map[string]func(a args) (string, error){
 	}),
 	"github_discard_review": gh(func(c *github.Client, a args) (string, error) {
 		return "", c.DiscardReview(a.ctx, a.at(0), a.number(1))
-	}),
-	"github_pending_review": gh(func(c *github.Client, a args) (string, error) {
-		return marshal(c.PendingReview(a.ctx, a.at(0), a.number(1)))
 	}),
 	"github_draft_comment": gh(func(c *github.Client, a args) (string, error) {
 		return c.DraftComment(a.ctx, a.at(0), a.number(1), a.at(2), a.at(3), a.at(4), a.at(5), a.at(6), a.at(7))
@@ -234,32 +228,4 @@ func marshal(v any, err error) (string, error) {
 	}
 	out, err := json.Marshal(v)
 	return string(out), err
-}
-
-// call: deck call <helper> [<argument>…]: a helper, for what runs outside
-// deck (neovim's :Review): what it prints on stdout, why it failed on
-// stderr (exit 1); an unknown one, exit 2
-func call(list []string) int {
-	if len(list) == 0 || native[list[0]] == nil {
-		fmt.Fprintln(os.Stderr, "usage: deck call <helper> [<argument>…], a helper of:", strings.Join(helperNames(), " "))
-		return 2
-	}
-	out, err := helper(list[0], list[1:]...)
-	if out != "" {
-		fmt.Println(out)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	return 0
-}
-
-func helperNames() []string {
-	var out []string
-	for k := range native {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
 }
