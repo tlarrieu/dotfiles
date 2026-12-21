@@ -44,7 +44,7 @@ type model struct {
 	// (not in tests, nor the demo), those being so
 	prefetch    bool
 	prefetching map[string]bool
-	// The review queue's merge refs, fetched before r (see prefetchRefs):
+	// The review queue's heads, fetched before T (see prefetchRefs):
 	// when each was last, whether one is under way, the queue the cached
 	// ones were last pruned to (nil: not yet)
 	refsAt     map[string]time.Time

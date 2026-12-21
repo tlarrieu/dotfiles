@@ -166,13 +166,14 @@ func Sweep(wait time.Duration) {
 			if info, err := os.Stat(worktree); worktree == "" || err != nil || !info.IsDir() {
 				_ = os.Remove(slot)
 				_ = os.Remove(slot + ".kept")
+				_ = os.Remove(slot + ".held")
 				continue
 			}
 			if fresh(slot) {
 				again = true
 				continue
 			}
-			if settingUp(worktree) {
+			if settingUp(worktree) || held(slot) { // (neovim in it, T's: see Hold)
 				continue
 			}
 			idle := true
@@ -186,31 +187,7 @@ func Sweep(wait time.Duration) {
 			if !idle {
 				continue
 			}
-			common, _ := git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
-			primary := filepath.Dir(common)
-			kept := ""
-			if status, _ := git(worktree, "status", "--porcelain"); status != "" {
-				kept = "uncommitted changes"
-			} else if branch, _ := git(worktree, "branch", "--show-current"); branch == "" {
-				if n, _ := git(worktree, "rev-list", "--count", "HEAD", "^"+base, "--not", "--branches"); n != "0" {
-					kept = "commits on no branch"
-				}
-			}
-			if kept != "" {
-				if _, err := os.Stat(slot + ".kept"); err != nil {
-					notifyAgents("Kept the worktree of a stopped agent, as it holds " + kept + ": " + worktree)
-					touch(slot + ".kept")
-				}
-				continue
-			}
-			// Spawns must not grab the slot while we free it
-			lock, err := os.OpenFile(filepath.Join(repo, ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
-			if err != nil {
-				continue
-			}
-			_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
-			free(slot, worktree, base, primary, mine)
-			lock.Close()
+			freeKept(slot, worktree, base, mine, false)
 		}
 	}
 	// Closed within a minute of its spawn: swept once no longer fresh,
@@ -221,10 +198,46 @@ func Sweep(wait time.Duration) {
 	}
 }
 
+// freeKept: slot freed (see free), unless its worktree holds uncommitted
+// changes or commits on no branch: kept then, told once. release: neovim
+// over in it (see Hold), its slot freed at once, however fresh
+func freeKept(slot, worktree, base string, mine map[int]bool, release bool) {
+	common, _ := git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	primary := filepath.Dir(common)
+	kept := ""
+	if status, _ := git(worktree, "status", "--porcelain"); status != "" {
+		kept = "uncommitted changes"
+	} else if branch, _ := git(worktree, "branch", "--show-current"); branch == "" {
+		if n, _ := git(worktree, "rev-list", "--count", "HEAD", "^"+base, "--not", "--branches"); n != "0" {
+			kept = "commits on no branch"
+		}
+	}
+	if kept != "" {
+		if _, err := os.Stat(slot + ".kept"); err != nil {
+			whose := "of a stopped agent"
+			if _, err := os.Stat(slot + ".held"); err == nil {
+				whose = "T opened neovim in"
+			}
+			notifyAgents("Kept the worktree " + whose + ", as it holds " + kept + ": " + worktree)
+			touch(slot + ".kept")
+		}
+		return
+	}
+	// Spawns must not grab the slot while we free it
+	lock, err := os.OpenFile(filepath.Join(filepath.Dir(slot), ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return
+	}
+	defer lock.Close()
+	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
+	free(slot, worktree, base, primary, mine, release)
+}
+
 // free: a stopped agent's slot freed (under the slots' lock): a pool
-// worktree kept, idle, on a detached HEAD; overflow's removed
-func free(slot, worktree, base, primary string, mine map[int]bool) {
-	if fresh(slot) || settingUp(worktree) || busyIn(worktree, mine) {
+// worktree kept, idle, on a detached HEAD; overflow's removed. release:
+// however fresh (see freeKept)
+func free(slot, worktree, base, primary string, mine map[int]bool, release bool) {
+	if fresh(slot) && !release || settingUp(worktree) || busyIn(worktree, mine) || held(slot) {
 		return // (taken again while we waited)
 	}
 	branch, _ := git(worktree, "branch", "--show-current")
@@ -265,6 +278,7 @@ func free(slot, worktree, base, primary string, mine map[int]bool) {
 	}
 	_ = os.Remove(slot)
 	_ = os.Remove(slot + ".kept")
+	_ = os.Remove(slot + ".held")
 	if pooled(n) {
 		freshenBehind(primary) // (idle: moved to the target behind, for the next agent)
 	}

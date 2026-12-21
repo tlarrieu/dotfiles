@@ -85,14 +85,13 @@ func (m *model) prefetchRow(r *board.Row, seen map[string]bool) tea.Cmd {
 // prefetched: key's fetch over, one more prefetchDetails may start
 func (m *model) prefetched(key string) { delete(m.prefetching, key) }
 
-// The pull requests I'm asked to review, their merge refs fetched before r
-// opens them (see github_prefetch_pr): neovim's :Review then
-// opens at once, when the ref is at the head GitHub has (else fetches it
-// again, see config/nvim/lua/review/). One fetch at a time, each pull
-// request's every prefetchFresh at most (failed too: no merge ref, its
-// conflicts unsolved, say), none while neovim reviews (its own fetch, on the
-// same refs). So they don't pile up on the disk, those no longer in the
-// queue are deleted (see pruneRefs), git's gc left to drop their objects
+// The pull requests I'm asked to review, their heads fetched before T
+// opens one checked out nowhere (see github_prefetch_pr): its worktree
+// then made at once (else T fetches it, see nvim-at), an agent on it
+// (agent-pr) finding its commit there too. One fetch at a time, each pull
+// request's every prefetchFresh at most (failed too). So they don't pile
+// up on the disk, those no longer in the queue are deleted (see
+// pruneRefs), git's gc left to drop their objects
 
 // reviewQueue: the pull requests I'm asked to review, their keys
 // (<owner/repo>#<number>, see github_prune_pr_refs)
@@ -108,12 +107,12 @@ func (m *model) reviewQueue() []*board.Row {
 
 func refsKey(r *board.Row) string { return r.Repo + "#" + itoa(r.Number) }
 
-// refsFetchedMsg: a merge ref's prefetch over, the next one may start
+// refsFetchedMsg: a head's prefetch over, the next one may start
 type refsFetchedMsg struct{}
 
-// prefetchRefs: the next merge ref fetched (each second, see clockMsg)
+// prefetchRefs: the next head fetched (each second, see clockMsg)
 func (m *model) prefetchRefs() tea.Cmd {
-	if !m.prefetch || m.refsBusy || m.nvimUp {
+	if !m.prefetch || m.refsBusy {
 		return nil
 	}
 	for _, r := range m.reviewQueue() {
@@ -131,14 +130,14 @@ func (m *model) prefetchRefs() tea.Cmd {
 		}
 		sh, repo, number := m.sh, r.Repo, itoa(r.Number)
 		return func() tea.Msg {
-			_, _ = sh("github_prefetch_pr", dir, repo, number) // (failed: tried again later, r fetching it meanwhile)
+			_, _ = sh("github_prefetch_pr", dir, repo, number) // (failed: tried again later, T fetching it meanwhile)
 			return refsFetchedMsg{}
 		}
 	}
 	return nil
 }
 
-// pruneRefs: the merge refs of the pull requests no longer in the queue
+// pruneRefs: the heads of the pull requests no longer in the queue
 // deleted, in every clone, once it changed (as GitHub told: not when it
 // couldn't be reached, the queue as last known)
 func (m *model) pruneRefs() tea.Cmd {

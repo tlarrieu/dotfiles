@@ -8,7 +8,8 @@ overflow one is removed. Those holding uncommitted changes are kept
 there before it (its worktree's, the ones it switched to: see
 agent-worktree), and the worktrees holding commits on no branch (made on
 the detached HEAD). A pull request's head ref (see agent-pr) goes with
-the last worktree on it.
+the last worktree on it. A slot neovim holds (deck's T, see agent-hold) is
+left alone while its holder lives, swept as any other once it's gone.
 Run as an agent's session ends (agent-state end, its worktree a slot's: its
 window may stay open, its neovim tab holding it, which the sweep stops) and
 as an agent window closes (awesome).

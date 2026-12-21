@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -13,35 +14,60 @@ import (
 	"syscall"
 
 	"deck/agents"
+	"deck/source"
+	"deck/work"
 )
 
 // nvimAt: deck nvim-at (see deck help nvim-at): neovim in dir, a kitty
-// window's, never deck's terminal (T, see nvimTarget). An agent on it
+// window's, never deck's terminal (T, see openNvim). An agent on it
 // (--agent): the neovim of its kitty OS window open in dir, else a tab
 // of it made, running one. None: a neovim open in dir (or below it), in
-// any kitty, else a kitty window of its own running one. A file given
-// (--file, at --line): opened there (one running: over its socket, in its
-// current window); --old: its revision at dir's base, read-only (a file
-// the work deleted)
+// any kitty, else a kitty window of its own running one. A pull request
+// checked out nowhere (--pr, no dir): an agent slot's worktree at its
+// head, its neovim holding the slot (see agent-hold); the one already
+// held for it, if any. A file given (--file, at --line): opened there
+// (one running: over its socket, in its current window); not in dir (the
+// work deleted it): --old-file at --old-line, its revision at the base,
+// read-only. Failures told (notify-send: nobody reads its output)
 func nvimAt(args []string, errs io.Writer) int {
 	fs := flag.NewFlagSet("nvim-at", flag.ContinueOnError)
 	fs.SetOutput(errs)
 	session := fs.String("agent", "", "the agent on it: its kitty window's neovim")
+	pr := fs.String("pr", "", "a pull request checked out nowhere (<owner/repo>#<number>), no <dir>")
+	head := fs.String("head", "", "with --pr: its head commit, if known")
 	file := fs.String("file", "", "a file to open, relative to <dir>")
 	line := fs.Int("line", 0, "the file's line")
-	old := fs.Bool("old", false, "the file's revision at the base, read-only")
-	if fs.Parse(args) != nil || fs.NArg() != 1 {
-		fmt.Fprintln(errs, "usage: deck nvim-at [--agent <session>] [--file <path> [--line <n>] [--old]] <dir>")
+	oldFile := fs.String("old-file", "", "the file's old path, opened at the base when the file isn't in <dir>")
+	oldLine := fs.Int("old-line", 0, "the old file's line")
+	usage := "usage: deck nvim-at [--agent <session>] [--file <path> [--line <n>]] [--old-file <path> [--old-line <n>]] <dir>\n" +
+		"       deck nvim-at --pr <owner/repo>#<number> [--head <commit>] [--file …]"
+	if fs.Parse(args) != nil || fs.NArg() != 1 && *pr == "" || fs.NArg() > 1 {
+		fmt.Fprintln(errs, usage)
 		return 2
+	}
+	fail := func(why string) int {
+		fmt.Fprintln(errs, "nvim-at: "+why)
+		_ = exec.Command("notify-send", "--app-name=deck", "deck", "No neovim: "+why).Run()
+		return 1
 	}
 	dir := strings.TrimSuffix(fs.Arg(0), "/")
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		fmt.Fprintln(errs, "nvim-at: no such directory: "+fs.Arg(0))
-		return 2
+	hold := false
+	if *pr != "" && dir == "" {
+		if dir = agents.HeldFor(*pr); dir == "" {
+			wt, err := prWorktree(*pr, *head)
+			if err != nil {
+				return fail(err.Error())
+			}
+			dir, hold = wt, true
+		}
 	}
-	open := nvimOpen{dir: dir, file: *file, line: *line}
-	if *old && *file != "" {
-		open.rev = baseRev(dir)
+	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+		return fail("no such directory: " + dir)
+	}
+	open := nvimOpen{dir: dir}
+	open.pick(*file, *line, *oldFile, *oldLine)
+	if hold {
+		return newKitty(append([]string{"--directory", dir}, open.held(*pr)...), fail)
 	}
 	if *session != "" {
 		if code, done := nvimOfAgent(*session, open); done {
@@ -62,14 +88,45 @@ func nvimAt(args []string, errs io.Writer) int {
 			return 0
 		}
 	}
-	cmd := exec.Command("kitty", append([]string{"--directory", dir}, open.command()...)...)
+	return newKitty(append([]string{"--directory", dir}, open.command()...), fail)
+}
+
+// newKitty: a kitty window of its own, args its arguments, detached
+func newKitty(args []string, fail func(string) int) int {
+	cmd := exec.Command("kitty", args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
-		fmt.Fprintln(errs, "nvim-at:", err)
-		return 1
+		return fail(err.Error())
 	}
 	_ = cmd.Process.Release()
 	return 0
+}
+
+// prWorktree: an agent slot's worktree, detached at pull request pr's
+// head (in its repository's clone: the commit there already, else fetched
+// as PRRefs/<number>, see work.Prefetch)
+func prWorktree(pr, head string) (string, error) {
+	repo, number, ok := strings.Cut(pr, "#")
+	if !ok || repo == "" || number == "" {
+		return "", fmt.Errorf("not a pull request: %s", pr)
+	}
+	ctx := context.Background()
+	clone, err := work.Clone(ctx, repo)
+	if err != nil {
+		return "", err
+	}
+	if head == "" || exec.Command("git", "-C", clone, "cat-file", "-e", head+"^{commit}").Run() != nil {
+		if err := work.Prefetch(ctx, clone, repo, number); err != nil {
+			return "", fmt.Errorf("could not fetch %s: %v", pr, err)
+		}
+		out, err := exec.Command("git", "-C", clone, "rev-parse", work.PRRefs+"/"+number).Output()
+		if err != nil {
+			return "", fmt.Errorf("no head fetched for %s", pr)
+		}
+		head = strings.TrimSpace(string(out))
+	}
+	_, wt, _, err := agents.Worktree(clone, head, "")
+	return wt, err
 }
 
 // nvimOfAgent: open in agent session's kitty OS window: its neovim in
@@ -156,6 +213,32 @@ func holds(o kittyOS, id int) bool {
 type nvimOpen struct {
 	dir, file, rev string
 	line           int
+}
+
+// pick: the file opened: file at line when it's in dir; else (the work
+// deleted it) oldFile at oldLine, its revision at the base (see baseRev)
+func (o *nvimOpen) pick(file string, line int, oldFile string, oldLine int) {
+	if file != "" {
+		if _, err := os.Stat(filepath.Join(o.dir, file)); err == nil {
+			o.file, o.line = file, line
+			return
+		}
+	}
+	if oldFile = cmp.Or(oldFile, file); oldFile != "" {
+		o.file, o.line, o.rev = oldFile, oldLine, baseRev(o.dir)
+	}
+}
+
+// held: command, neovim holding its slot for pull request pr meanwhile
+// (deck agent hold, see agents.Hold)
+func (o nvimOpen) held(pr string) []string {
+	bin := cmp.Or(source.Bin(), "deck")
+	line := []string{"fish", "-c", "'" + strings.NewReplacer(`\`, `\\`, "'", `\'`).Replace(bin) + "' agent hold $argv", "--",
+		o.dir, pr, "--"}
+	for _, c := range o.excmds() {
+		line = append(line, "-c", c)
+	}
+	return line
 }
 
 // excmds: the Ex commands opening it (none: no file)

@@ -14,10 +14,13 @@ import (
 	"time"
 )
 
-// PRRefs: where a pull request's merge ref is kept, fetched (see
-// Prefetch): where codediff's CodeDiff pr keeps it too, neovim's :Review
-// reading it
-const PRRefs = "refs/codediff/pull-requests/origin"
+// PRRefs: where a pull request's head is kept, fetched (see Prefetch):
+// deck's T making a worktree at it, agent-pr's having its commit already
+const PRRefs = "refs/deck/pull"
+
+// oldPRRefs: where merge refs were kept, for neovim's :Review (gone): all
+// of them pruned (see PrunePRRefs)
+const oldPRRefs = "refs/codediff/pull-requests/origin"
 
 // git: git run in dir (limit: at most; 0, none), never prompting; its
 // output, stderr the error's when it fails
@@ -80,9 +83,9 @@ func Clone(ctx context.Context, repo string) (string, error) {
 	return "", errors.New("no clone of " + repo + " in ~/dev or ~/git")
 }
 
-// Prefetch: pull request repo#number's merge ref fetched into dir (where
-// it's checked out; "": its clone): reviewing it then needs nothing
-// fetched. Fails when it has none (conflicts, say): github_prefetch_pr
+// Prefetch: pull request repo#number's head fetched into dir (where it's
+// checked out; "": its clone), as PRRefs/<number>: a worktree at it then
+// made without a fetch: github_prefetch_pr
 func Prefetch(ctx context.Context, dir, repo, number string) error {
 	if info, err := os.Stat(dir); dir == "" || err != nil || !info.IsDir() {
 		if dir, err = Clone(ctx, repo); err != nil {
@@ -90,14 +93,14 @@ func Prefetch(ctx context.Context, dir, repo, number string) error {
 		}
 	}
 	_, err := git(ctx, 120*time.Second, dir, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin",
-		"+refs/pull/"+number+"/merge:"+PRRefs+"/"+number+"/merge")
+		"+refs/pull/"+number+"/head:"+PRRefs+"/"+number)
 	return err
 }
 
 // PrunePRRefs: the pull requests' refs (PRRefs) of every clone deleted,
 // but for those kept (<owner/repo>#<number>, the ones I'm asked to
-// review), their objects left to git's gc. The refs deleted:
-// github_prune_pr_refs
+// review), their objects left to git's gc; the old merge refs
+// (oldPRRefs), all of them. The refs deleted: github_prune_pr_refs
 func PrunePRRefs(ctx context.Context, keep []string) []string {
 	kept := map[string]bool{}
 	for _, k := range keep {
@@ -105,7 +108,7 @@ func PrunePRRefs(ctx context.Context, keep []string) []string {
 	}
 	var deleted []string
 	for _, dir := range clones() {
-		refs, err := git(ctx, 0, dir, "for-each-ref", "--format=%(refname)", PRRefs+"/")
+		refs, err := git(ctx, 0, dir, "for-each-ref", "--format=%(refname)", PRRefs+"/", oldPRRefs+"/")
 		if err != nil || strings.TrimSpace(refs) == "" {
 			continue
 		}
@@ -122,7 +125,7 @@ func PrunePRRefs(ctx context.Context, keep []string) []string {
 		var deletes []string
 		for _, ref := range strings.Split(strings.TrimRight(refs, "\n"), "\n") {
 			number, _, _ := strings.Cut(strings.TrimPrefix(ref, PRRefs+"/"), "/")
-			if kept[strings.ToLower(repo)+"#"+number] {
+			if !strings.HasPrefix(ref, oldPRRefs+"/") && kept[strings.ToLower(repo)+"#"+number] {
 				continue
 			}
 			deletes = append(deletes, "delete "+ref)

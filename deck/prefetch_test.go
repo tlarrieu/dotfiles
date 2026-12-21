@@ -9,9 +9,9 @@ import (
 	"deck/board"
 )
 
-// The review queue's merge refs: fetched one at a time, each once per
-// prefetchFresh, none while neovim reviews; pruned to the queue once it
-// changes, not while GitHub can't be reached
+// The review queue's heads: fetched one at a time, each once per
+// prefetchFresh; pruned to the queue once it changes, not while GitHub
+// can't be reached
 func TestPrefetchRefs(t *testing.T) {
 	m, s := demoModel(t)
 	if m.prefetchRefs() != nil || m.pruneRefs() != nil {
@@ -31,12 +31,6 @@ func TestPrefetchRefs(t *testing.T) {
 		}
 		return calls
 	}
-
-	m.nvimUp = true
-	if m.prefetchRefs() != nil {
-		t.Fatal("prefetched while neovim reviews")
-	}
-	m.nvimUp = false
 
 	cmd := m.prefetchRefs()
 	if cmd == nil || m.prefetchRefs() != nil {

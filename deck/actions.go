@@ -36,6 +36,8 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 			m.say("No agent on it (f: one starting it, i: one on your prompt, o: its page on Linear)")
 		case r.Dir != "" && dirExists(r.Dir):
 			m.say("No agent on it (T: nvim where it's checked out)")
+		case prRow(r):
+			m.say("No agent on it, checked out nowhere here (T: nvim in a worktree of its own, o: its page on GitHub)")
 		case r.URL != "":
 			m.say("No agent on it, checked out nowhere here (o: its page on GitHub)")
 		default:

@@ -8,38 +8,61 @@ import (
 )
 
 // checkedOut: the selected row checked out in a directory of its own, a.rb
-// in it (gone: not)
-func checkedOut(t *testing.T, m *model, gone bool) string {
+// in it
+func checkedOut(t *testing.T, m *model) string {
 	t.Helper()
 	dir := t.TempDir()
-	if !gone {
-		if err := os.WriteFile(filepath.Join(dir, "a.rb"), []byte("one\ndeux\nthree\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.WriteFile(filepath.Join(dir, "a.rb"), []byte("one\ndeux\nthree\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	m.selected().Dir, m.selected().Session = dir, ""
 	return dir
 }
 
 // T in line mode: neovim on the cursor's line, a removed one's nearest
-// new line (down); the file gone (deleted by the work): its old line, in
-// its old revision
+// new line (down), its old line along (for a file the work deleted, see
+// nvimOpen.pick)
 func TestNvimLine(t *testing.T) {
-	for _, gone := range []bool{false, true} {
-		m, s := linesModel(t, 150)
-		dir := checkedOut(t, m, gone)
-		drawn(m, "c", "j") // (two, removed)
-		press(m, "T")
-		want := "nvim-at --file a.rb --line 2 " + dir
-		if gone {
-			want = "nvim-at --file a.rb --line 2 --old " + dir
-		}
-		if got := s.last(s.ran); got != want {
-			t.Errorf("gone %v: ran %q, want %q", gone, got, want)
-		}
-		if !m.lineOn() {
-			t.Error("line mode left")
-		}
+	m, s := linesModel(t, 150)
+	dir := checkedOut(t, m)
+	drawn(m, "c", "j") // (two, removed)
+	press(m, "T")
+	if got, want := s.last(s.ran), "nvim-at --file a.rb --line 2 --old-line 2 "+dir; got != want {
+		t.Errorf("ran %q, want %q", got, want)
+	}
+	if !m.lineOn() {
+		t.Error("line mode left")
+	}
+}
+
+// A pull request checked out nowhere: its own worktree (nvim-at --pr), at
+// the head its diff is of
+func TestNvimPR(t *testing.T) {
+	m, s := linesModel(t, 150)
+	m.selected().Dir, m.selected().Session = "", ""
+	drawn(m, "c", "j")
+	press(m, "T")
+	if got, want := s.last(s.ran), "nvim-at --pr acme/api#4127 --head abc123 --file a.rb --line 2 --old-line 2"; got != want {
+		t.Errorf("ran %q, want %q", got, want)
+	}
+}
+
+// The file picked: in the checkout, as asked; gone from it, its old path
+// at its old line, at the base
+func TestNvimPick(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.rb"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o := nvimOpen{dir: dir}
+	o.pick("a.rb", 3, "", 2)
+	if o.file != "a.rb" || o.line != 3 || o.rev != "" {
+		t.Errorf("there: %+v", o)
+	}
+	o = nvimOpen{dir: dir}
+	o.pick("b.rb", 3, "old/b.rb", 7)
+	if o.file != "old/b.rb" || o.line != 7 || o.rev != "HEAD" { // (no git there: HEAD)
+		t.Errorf("gone: %+v", o)
 	}
 }
 
@@ -47,7 +70,7 @@ func TestNvimLine(t *testing.T) {
 // sight; beside the list, the file atop
 func TestNvimCodeTab(t *testing.T) {
 	m, s := linesModel(t, 150)
-	dir := checkedOut(t, m, false)
+	dir := checkedOut(t, m)
 	press(m, "T")
 	if got := s.last(s.ran); !strings.HasPrefix(got, "nvim-at --file a.rb --line ") || !strings.HasSuffix(got, " "+dir) {
 		t.Errorf("full screen: ran %q", got)
@@ -103,6 +126,11 @@ func TestNvimOpen(t *testing.T) {
 	line := nvimOpen{dir: "/w", file: "a.rb", line: 2}.command()
 	if got := strings.Join(line, " "); got != "fish -c nvim $argv -- -c drop +2 /w/a.rb" {
 		t.Errorf("command: %q", got)
+	}
+	t.Setenv("DECK_BIN", "/opt/it's/deck")
+	line = nvimOpen{dir: "/w", file: "a.rb"}.held("acme/api#4127")
+	if got := strings.Join(line, " "); got != `fish -c '/opt/it\'s/deck' agent hold $argv -- /w acme/api#4127 -- -c drop /w/a.rb` {
+		t.Errorf("held: %q", got)
 	}
 }
 

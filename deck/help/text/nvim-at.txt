@@ -4,9 +4,16 @@ agent on it (--agent): the neovim of the agent's kitty OS window open in
 agent's window brought up first (see agent-jump). Without: a neovim open in
 <dir> (or below it) in any kitty, its OS window's active tab first, else a
 kitty window of its own running one (through fish, for its PATH).
+A pull request checked out nowhere (--pr, no <dir>): an agent slot's worktree
+(see agent-worktree), detached at its head (--head, when its commit is in the
+clone already; else fetched as refs/deck/pull/<number>), its neovim holding
+the slot until it's over (see agent-hold); the worktree already held for it,
+if one is.
 A file given (--file, relative to <dir>, at --line): opened there, a running
 neovim getting it over its socket ($XDG_RUNTIME_DIR/nvim.<pid>.0) in its
-current window (:drop); --old: the file's revision at the commit <dir>'s
-work forked from (fugitive's :Gedit, read-only), for a file the work deleted.
+current window (:drop). Not in <dir> (the work deleted it): --old-file (else
+--file) at --old-line, its revision at the commit <dir>'s work forked from
+(fugitive's :Gedit, read-only). Failures told by notify-send.
 Used by deck (T).
-Usage: deck nvim-at [--agent <session>] [--file <path> [--line <n>] [--old]] <dir>
+Usage: deck nvim-at [--agent <session>] [--file <path> [--line <n>]] [--old-file <path> [--old-line <n>]] <dir>
+       deck nvim-at --pr <owner/repo>#<number> [--head <commit>] [--file …]

@@ -43,15 +43,16 @@ func home(t *testing.T) string {
 			if c.dir == "git/other" && n != "1" {
 				continue
 			}
-			run(t, dir, env, "git", "update-ref", PRRefs+"/"+n+"/merge", "HEAD")
+			run(t, dir, env, "git", "update-ref", PRRefs+"/"+n, "HEAD")
 		}
+		run(t, dir, env, "git", "update-ref", oldPRRefs+"/2/merge", "HEAD")
 	}
 	_ = os.MkdirAll(filepath.Join(h, "dev", "notes"), 0o755)
 	return h
 }
 
 func refs(t *testing.T, dir string) string {
-	return run(t, dir, nil, "git", "for-each-ref", "--format=%(refname)", PRRefs+"/")
+	return run(t, dir, nil, "git", "for-each-ref", "--format=%(refname)", PRRefs+"/", oldPRRefs+"/")
 }
 
 // PrunePRRefs: the refs of pull requests but those given (still open)
@@ -61,10 +62,10 @@ func TestPruneAndClone(t *testing.T) {
 	ctx := context.Background()
 	h := home(t)
 	got := PrunePRRefs(ctx, []string{"own/repo#2", "Me/Other#9"})
-	if want := []string{PRRefs + "/1/merge", PRRefs + "/3/merge", PRRefs + "/1/merge"}; strings.Join(got, " ") != strings.Join(want, " ") {
+	if want := []string{oldPRRefs + "/2/merge", PRRefs + "/1", PRRefs + "/3", oldPRRefs + "/2/merge", PRRefs + "/1"}; strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("dropped %q, want %q", got, want)
 	}
-	if got, want := refs(t, h+"/dev/repo"), PRRefs+"/2/merge\n"; got != want {
+	if got, want := refs(t, h+"/dev/repo"), PRRefs+"/2\n"; got != want {
 		t.Errorf("repo's refs %q, want %q", got, want)
 	}
 	if got, want := refs(t, h+"/git/other"), ""; got != want {

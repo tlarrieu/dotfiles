@@ -1,8 +1,6 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
 	"strconv"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -12,50 +10,72 @@ import (
 )
 
 // T: neovim where the row's checked out, in a kitty window (deck nvim-at,
-// see nvimat.go): the agent on it, its own window's; on the Code tab, the
-// file there (see nvimFile). Nothing checked out: why told
+// see nvimat.go): the agent on it, its own window's; a pull request
+// checked out nowhere, an agent slot's worktree at its head, held while
+// neovim runs. On a diff's tab, the file there (see nvimFile). A ticket,
+// an issue, nothing checked out: why told
 
-// openNvim: T on r
+// openNvim: T on r: where it's checked out; a pull request checked out
+// nowhere, a worktree of its own (see nvim-at --pr)
 func (m *model) openNvim(r *board.Row) tea.Cmd {
 	dir := r.Dir
 	if (dir == "" || !dirExists(dir)) && r.Session != "" { // (an agent's row: its worktree)
 		dir = source.ReadAgent(r.Session).Get("root")
 	}
-	if dir == "" || !dirExists(dir) {
-		switch {
-		case r.Issue != nil, r.Ticket != nil:
-			m.say("Nothing checked out there (f: an agent on it, i: one on your prompt)")
-		case r.URL != "":
-			m.say("Checked out nowhere here (o: its page on GitHub)")
-		default:
-			m.say("Checked out nowhere here")
+	var args []string
+	pr := detailRow(r)
+	switch {
+	case dir != "" && dirExists(dir):
+		if r.Session != "" {
+			args = append(args, "--agent", r.Session)
 		}
+	case r.Issue != nil, r.Ticket != nil:
+		m.say("Nothing checked out there (f: an agent on it, i: one on your prompt)")
+		return nil
+	case pr != nil && prRow(pr):
+		args, dir = append(args, "--pr", pr.Repo+"#"+itoa(pr.Number)), ""
+		if d := m.diffs[diffKey(r)]; d != nil && d.head != "" {
+			args = append(args, "--head", d.head)
+		}
+		m.say("Opening #%d in neovim, its own worktree…", pr.Number)
+	default:
+		m.say("Checked out nowhere here")
 		return nil
 	}
-	var args []string
-	if r.Session != "" {
-		args = append(args, "--agent", r.Session)
-	}
-	if path, line, old := m.nvimFile(r, dir); path != "" {
-		args = append(args, "--file", path)
-		if line > 0 {
-			args = append(args, "--line", strconv.Itoa(line))
+	if s, ok := m.nvimFile(r); ok {
+		if s.path != "" {
+			args = append(args, "--file", s.path)
 		}
-		if old {
-			args = append(args, "--old")
+		if s.line > 0 {
+			args = append(args, "--line", strconv.Itoa(s.line))
+		}
+		if s.from != "" {
+			args = append(args, "--old-file", s.from)
+		}
+		if s.oldLine > 0 {
+			args = append(args, "--old-line", strconv.Itoa(s.oldLine))
 		}
 	}
-	m.run(nil, "nvim-at", append(args, dir)...)
+	if dir != "" {
+		args = append(args, dir)
+	}
+	m.run(nil, "nvim-at", args...)
 	return nil
 }
 
-// nvimFile: the file T opens, relative to dir, at a line (0: its top):
-// line mode's, the cursor's (the new code's line; on a removed one, the
-// nearest added or kept one); on a diff's tab (Code, Pending), the file
-// atop, at its first line in sight. Gone from dir (the work deleted it):
-// its old path, its old code's line, old true (its revision at the base,
-// see nvimAt). "": none (another tab, the list alone)
-func (m *model) nvimFile(r *board.Row, dir string) (path string, line int, old bool) {
+// nvimSpot: where T opens a file: its path at line, the new code's; its
+// old path at oldLine, the old code's (opened when the file's not in
+// the checkout: the work deleted it, see nvim-at). "", 0: no such side
+type nvimSpot struct {
+	path, from    string
+	line, oldLine int
+}
+
+// nvimFile: the file T opens: line mode's, the cursor's line (on a
+// removed one, the nearest added or kept one down, then up); on a diff's
+// tab (Code, Pending), the file atop, at its first line in sight. ok
+// false: none (another tab, the list alone)
+func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
 	var codes []codeRow
 	at := -1
 	t := m.shownTab()
@@ -63,14 +83,14 @@ func (m *model) nvimFile(r *board.Row, dir string) (path string, line int, old b
 	case m.lineOn():
 		codes, at = m.paneCodes, m.lines.at
 	case !m.detailShown() || t != tabDiff && t != tabPending:
-		return "", 0, false
+		return s, false
 	case m.focused(): // (a file at a time, see focus.go)
 		codes = m.paneCodes
 		at = inSight(codes, m.scroll)
 	default:
 		i := m.fileAtop()
 		if i < 0 {
-			return "", 0, false
+			return s, false
 		}
 		for _, c := range m.tabCache.marks.codes {
 			if c.path == m.paneFiles[i].path {
@@ -80,20 +100,19 @@ func (m *model) nvimFile(r *board.Row, dir string) (path string, line int, old b
 		at = inSight(codes, m.scroll)
 	}
 	if at < 0 || at >= len(codes) {
-		return "", 0, false
+		return s, false
 	}
-	path = codes[at].path
-	if _, err := os.Stat(filepath.Join(dir, path)); err == nil {
-		return path, nearest(codes, at, func(c codeRow) lineRef { return c.right }), false
-	}
-	if d := m.diffs[diffKey(r)]; d != nil { // (renamed away: its old path)
+	s.path = codes[at].path
+	s.line = nearest(codes, at, func(c codeRow) lineRef { return c.right })
+	s.oldLine = nearest(codes, at, func(c codeRow) lineRef { return c.left })
+	if d := m.diffs[diffKey(r)]; d != nil { // (renamed: its old path)
 		for _, f := range d.files {
-			if f.path == path && f.from != "" {
-				path = f.from
+			if f.path == s.path && f.from != "" {
+				s.from = f.from
 			}
 		}
 	}
-	return path, nearest(codes, at, func(c codeRow) lineRef { return c.left }), true
+	return s, true
 }
 
 // inSight: the first of codes' lines under a window scrolled so (its
