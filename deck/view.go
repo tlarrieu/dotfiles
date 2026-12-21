@@ -2128,6 +2128,7 @@ type tabKey struct {
 	minute          int64
 	open            string // what comment mode's cursor unfolds (see talkOpen)
 	full            bool   // full screen (a diff's: a file at a time, see focus.go)
+	marks           string // the lines boxes are on, open or left (see lineMarks)
 }
 
 // tabLines: a detail tab's lines (build), as built last while nothing but
@@ -2141,7 +2142,7 @@ func (m *model) tabLines(row string, tab, width int, build func() []string) []st
 
 // tabBuilt: as tabLines, the tab's stops kept with its lines (see stop)
 func (m *model) tabBuilt(row string, tab, width int, build func() ([]string, []stop)) ([]string, []stop) {
-	k := tabKey{m.gen, tab, width, row, m.now.Unix() / 60, m.talkOpen(), m.full()}
+	k := tabKey{m.gen, tab, width, row, m.now.Unix() / 60, m.talkOpen(), m.full(), m.lineMarksKey(row, tab)}
 	if m.tabCache.lines == nil || m.tabCache.key != k {
 		m.tabCache.key, m.tabCache.marks = k, diffMarks{} // (a diff's: see diffBuilt)
 		m.tabCache.lines, m.tabCache.stops = build()

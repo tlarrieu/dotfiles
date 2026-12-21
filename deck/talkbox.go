@@ -41,6 +41,7 @@ type talkBox struct {
 	code  int // (-1: a comment's)
 	path  string
 	new   bool   // the tab's own, at its bottom: a new comment
+	note  bool   // a line's note for its agent (see worknotes.go): its glyph gAnnotation
 	left  bool   // what was left in it, back (told so)
 	end   int    // the new comment's: the tab's scroll at its end, as drawn last (see newBoxFoot)
 	was   string // an edit's: the comment's text, as it was
@@ -77,10 +78,7 @@ func (m *model) talkBoxed(a *ask, r *board.Row, key, label string, edit bool, wa
 // written back (told so)
 func (m *model) boxIn(a *ask, b *talkBox) {
 	a.talk = b
-	glyph := gComment
-	if b.code >= 0 { // (a line's: a draft's pencil, as its card's when left, see codeSplice)
-		glyph = gDraftComment
-	}
+	glyph := boxGlyph(*b)
 	a.input.SetPromptFunc(3, func(line int) string { // (its glyph, as its prompt: no label over it; two cells wide, a space more)
 		if line == 0 {
 			return accent.Render(glyph + "  ")
@@ -91,6 +89,19 @@ func (m *model) boxIn(a *ask, b *talkBox) {
 		a.input.SetValue(d.text)
 		b.left = true
 	}
+}
+
+// boxGlyph: b's glyph, its prompt (see boxIn) and its draft's (see
+// unsentSplice): a line's note's gAnnotation (as the note once kept), a
+// line's comment's a draft's pencil, else the comment's
+func boxGlyph(b talkBox) string {
+	switch {
+	case b.note:
+		return gAnnotation
+	case b.code >= 0:
+		return gDraftComment
+	}
+	return gComment
 }
 
 // talkDraft: what was typed in a box and left (esc), or sent and not
@@ -240,7 +251,7 @@ func (m *model) unsentSplice(content []string, k string, d talkDraft) (boxSplice
 		for i, l := range lines {
 			lead := "   "
 			if i == 0 {
-				lead = accent.Render(gDraftComment + "  ")
+				lead = accent.Render(boxGlyph(d.box) + "  ")
 			}
 			lines[i] = lead + l
 		}
@@ -584,4 +595,44 @@ func (m *model) closeTalkBox(a *ask) {
 	if a.back {
 		m.detailFull = false
 	}
+}
+
+// lineMarks: r's lines on tab its boxes are on, the open one's and the
+// drafts left's, as threads marking them alone (MarkOnly): the bar along
+// them, as a thread's (see markThread), their box under them
+func (m *model) lineMarks(r *board.Row, tab int) []thread {
+	var out []thread
+	mark := func(b talkBox) {
+		if b.row != r.Key || b.tab != tab || b.code < 0 || b.last.num == 0 {
+			return
+		}
+		t := thread{MarkOnly: true, Path: b.path, Line: b.last.num, Side: b.last.side}
+		if b.first != b.last && b.first.side == b.last.side {
+			t.Start = b.first.num
+		}
+		out = append(out, t)
+	}
+	if a := m.ask; a != nil && a.talk != nil {
+		mark(*a.talk)
+	}
+	for _, d := range m.talkDrafts {
+		mark(d.box)
+	}
+	return out
+}
+
+// lineMarksKey: what lineMarks tells, as a key (see tabKey): the tab
+// drawn again once a box opens, closes, is left
+func (m *model) lineMarksKey(row string, tab int) string {
+	var keys []string
+	if a := m.ask; a != nil && a.talk != nil && a.talk.row == row && a.talk.tab == tab && a.talk.code >= 0 {
+		keys = append(keys, "open\x00"+a.talk.draftKey())
+	}
+	for k, d := range m.talkDrafts {
+		if d.box.row == row && d.box.tab == tab && d.box.code >= 0 {
+			keys = append(keys, k)
+		}
+	}
+	slices.Sort(keys)
+	return strings.Join(keys, "\x01")
 }

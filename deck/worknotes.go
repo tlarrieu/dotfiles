@@ -428,15 +428,15 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.warn("Its agent's on its way: i again once it's up")
 		return nil
 	}
-	heading := bold.Render(r.Label()) + ": " + plural(len(notes), "note") + " to its agent"
+	lead := bold.Render(plural(len(notes), "note")) + dim.Render(" to agent on ") // (its row's label bold: as a new agent's, see openAgentAsk)
 	if r.Session == "" {
-		heading = bold.Render(r.Label()) + ": " + plural(len(notes), "note") + " to a new agent, in place"
+		lead = bold.Render(plural(len(notes), "note")) + dim.Render(" to a new agent in ")
 	}
 	ids := make([]int, len(notes))
 	for i, n := range notes {
 		ids[i] = n.id
 	}
-	cmd := m.openText(heading, "a message on top of them (optional)", func(message string) tea.Cmd {
+	cmd := m.openText(r.Label(), "optional prompt", func(message string) tea.Cmd {
 		var still []*workNote // (dropped meanwhile: not sent)
 		for _, id := range ids {
 			if n := m.workNote(r, id); n != nil && !n.sent {
@@ -451,6 +451,8 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 	if m.ask != nil {
 		m.ask.empty = true
 	}
+	m.ask.lead = lead
+	m.ask.cometPrompt()
 	return cmd
 }
 

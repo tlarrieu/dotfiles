@@ -46,6 +46,9 @@ func noteOn(t *testing.T, m *model, down int, text string) {
 	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a note on a.rb") || m.ask.talk == nil {
 		t.Fatalf("not a note's box: %v", m.ask != nil)
 	}
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gAnnotation+"  a note for the agent") { // (its glyph, as the note kept: no title)
+		t.Fatalf("not the note's glyph before its input:\n%s", v)
+	}
 	typed(m, text)
 	drawn(m, "enter")
 }
@@ -64,7 +67,8 @@ func TestWorkNotes(t *testing.T) {
 		t.Fatalf("notes: %+v", notes)
 	}
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	if code, note, said := lineOf(lines, "deux"), lineOf(lines, gAnnotation+" note"), lineOf(lines, "Say two"); code < 0 || note <= code || said <= note {
+	if code, said := lineOf(lines, "deux"), lineOf(lines, gAnnotation+"  Say two"); code < 0 || said <= code || lineOf(lines, gAnnotation+" note") >= 0 { // (no head: its glyph before its text)
+		note := said
 		t.Fatalf("not under its line (%d, %d, %d):\n%s", code, note, said, strings.Join(lines, "\n"))
 	}
 	if got := lines[len(lines)-1]; !strings.Contains(got, "1 note") {
@@ -110,7 +114,7 @@ func TestWorkNotesSent(t *testing.T) {
 	if !m.lineOn() {
 		t.Error("line mode left before they're sent")
 	}
-	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "2 notes to its agent") {
+	if m.ask == nil || ansi.Strip(m.ask.lead) != "2 notes to agent on " || !strings.Contains(ansi.Strip(m.View()), gComet+" optional prompt") {
 		t.Fatalf("no message asked: %v", m.ask != nil)
 	}
 	typed(m, "Look")
@@ -126,8 +130,8 @@ func TestWorkNotesSent(t *testing.T) {
 		t.Errorf("not marked sent: %+v", m.workNotes)
 	}
 	showTab(m, tabDiff)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "note · sent") {
-		t.Errorf("not told sent:\n%s", v)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gAnnotation+"  ") || strings.Contains(v, "note · sent") { // (sent: dimmed, no head)
+		t.Errorf("not drawn as sent:\n%s", v)
 	}
 	drawn(m, "i") // (none unsent: its prompt, as ever)
 	if m.ask == nil || !m.ask.pane {
@@ -223,12 +227,51 @@ func TestWorkNotesPending(t *testing.T) {
 		t.Fatal("no notes on its Pending tab")
 	}
 	noteOn(t, m, 2, "Say two")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gAnnotation+" note") || m.unsentNotes(r) != 1 {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gAnnotation+"  Say two") || m.unsentNotes(r) != 1 {
 		t.Fatalf("not drawn:\n%s", v)
 	}
 	lineOnStop(t, m, "note\x00"+itoa(got(m)[0].id))
 	drawn(m, "x")
 	if m.unsentNotes(r) != 0 {
 		t.Error("its stop not reached on the Pending tab")
+	}
+}
+
+// a note's box open on a line, or left: the line barred, as a note kept
+// is; ctrl+c dropping it (nothing kept, its bar gone), ctrl+z back
+func TestWorkNoteBoxMarked(t *testing.T) {
+	m, _ := notesModel(t, "")
+	drawn(m, "c")
+	for m.lines.at > 1 || m.lines.stop != "" {
+		drawn(m, "k")
+	}
+	drawn(m, "j", "j", "c")
+	typed(m, "Say two")
+	barred := func() bool {
+		l := lineOf(strings.Split(ansi.Strip(m.View()), "\n"), "deux")
+		return l >= 0 && strings.Contains(strings.Split(ansi.Strip(m.View()), "\n")[l], "▎")
+	}
+	if !barred() {
+		t.Fatalf("its line not barred:\n%s", ansi.Strip(m.View()))
+	}
+	drawn(m, "ctrl+c")
+	if m.ask != nil || len(m.talkDrafts) != 0 || len(m.workNotes[notesKey(m.selected())]) != 0 {
+		t.Fatalf("not dropped: %v %+v", m.ask != nil, m.talkDrafts)
+	}
+	if barred() {
+		t.Error("still barred once dropped")
+	}
+	drawn(m, "ctrl+z")
+	if m.ask == nil || m.ask.input.Value() != "Say two" || !barred() {
+		t.Fatalf("not back: %v", m.ask != nil)
+	}
+	drawn(m, "enter")
+	notes := m.workNotes[notesKey(m.selected())]
+	lineOnStop(t, m, "note\x00"+itoa(notes[0].id))
+	drawn(m, "c")
+	m.ask.input.SetValue("Say three")
+	drawn(m, "ctrl+c")
+	if notes := m.workNotes[notesKey(m.selected())]; m.ask != nil || len(notes) != 1 || notes[0].text != "Say two" {
+		t.Fatalf("a note kept, written anew, then dropped: %v %+v", m.ask != nil, notes)
 	}
 }

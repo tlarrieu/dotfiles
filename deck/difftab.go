@@ -502,6 +502,9 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		// see lines.go); the threads on the whole file under it
 		diffMarksOf.codes = append(diffMarksOf.codes, codeRow{at: len(out) + 1, hunk: -1, path: f.path, file: true})
 		for _, t := range byPath[f.path] {
+			if t.MarkOnly {
+				continue
+			}
 			if t.Note > 0 && t.Outdated { // (a note whose code's gone: as it was, see worknotes.go)
 				inline, at := threadWithCodeStops(t, inner, now, seen)
 				card = append(card, cardRule)
@@ -534,7 +537,9 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				}
 				if at := threadAt(t, lines); at >= 0 {
 					placed[i] = true
-					after[at] = append(after[at], t)
+					if !t.MarkOnly { // (its lines marked alone: its box spliced under them, see codeSplice)
+						after[at] = append(after[at], t)
+					}
 					for _, k := range markThread(t, lines, at) {
 						if rank := threadRank(t); rank > marked[k] {
 							marked[k], marks[k] = rank, threadBar(t)
@@ -725,10 +730,6 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 		state = accent.Render(gDraftComment + " draft")
 	case t.Resolved: // (unfolded, see thread.Unfolded)
 		state = dim.Render(gThread + " resolved")
-	case t.NoteSent: // (a note's on an agent's work, see worknotes.go)
-		state = dim.Render(gAnnotation + " note · sent")
-	case t.Note > 0:
-		state = accent.Render(gAnnotation + " note")
 	}
 	// The card: width-2 wide, beside the bar; each head (the first's, its
 	// state before its author: not told again in it) ruled off on its row
@@ -752,15 +753,27 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 	}
 	rule := lead + dim.Render("├"+strings.Repeat(across, card-2)+"┤")
 	out := []string{top}
-	talk, more := threadTalk(t, hunkLines(t), inner, now, seen) // (its code: its suggestions', see markdownIn)
+	room := inner
+	if t.Note > 0 { // (a note's: its glyph before its text, no head)
+		room = max(inner-3, 1)
+	}
+	talk, more := threadTalk(t, hunkLines(t), room, now, seen) // (its code: its suggestions', see markdownIn)
 	var stops []stop
 	for i, s := range talk {
 		from := len(out)
 		lines := s.lines
-		if i == 0 && t.Note > 0 { // (mine, here alone: its state, no author nor when)
-			out = append(out, row(state), rule)
+		if i == 0 && t.Note > 0 { // (mine, here alone: no head, its glyph before its text, sent: all of it dimmed)
+			glyph := accent.Render(gAnnotation + "  ")
 			if t.NoteSent {
-				lines = allDimmed(lines)
+				lines, glyph = allDimmed(lines), dim.Render(gAnnotation+"  ")
+			}
+			lines = slices.Clone(lines)
+			for k, l := range lines {
+				lead := "   "
+				if k == 0 {
+					lead = glyph
+				}
+				lines[k] = lead + l
 			}
 		} else if i == 0 && sending(t) { // (its state alone: mine, just now, see dashedCard; all of it dimmed, GitHub's answer awaited)
 			out = append(out, row(dim.Render(gSending+" sending…")), rule)
@@ -821,7 +834,7 @@ func (m *model) diffContent(r *board.Row, width int) []string {
 	case d.err != "" && len(d.files) == 0: // (failed again, fetched once: what was, meanwhile)
 		return underCard(wrap(d.err, width-4, red), width)
 	}
-	threads := m.diffThreads(r)
+	threads := append(m.diffThreads(r), m.lineMarks(r, tabDiff)...)
 	return m.diffBuilt(r, tabDiff, width, func() ([]string, []stop, diffMarks) {
 		return diffTabHunks(d, threads, width, m.now, m.lookSince, m.codeView(r))
 	})

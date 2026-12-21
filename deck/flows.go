@@ -56,7 +56,7 @@ type ask struct {
 	session, row string
 	back         bool
 	heading      string
-	lead         string         // dimmed before its heading (see openAgentAsk)
+	lead         string         // before its heading, styled (dimmed, see openAgentAsk)
 	input        textarea.Model // a line, growing with what's typed (see fit)
 	skills       []skill
 	dir          string                    // where its agent starts (its skills: see skillsIn)
@@ -520,14 +520,20 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 // of ❯
 func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
 	cmd := m.openAsk(heading, dir, submit)
-	m.ask.lead = lead
-	m.ask.input.SetPromptFunc(2, func(line int) string {
+	m.ask.lead = dim.Render(lead)
+	m.ask.cometPrompt()
+	return cmd
+}
+
+// cometPrompt: gComet before a's first line in place of ❯: a prompt for
+// an agent (a new one's, notes sent to one)
+func (a *ask) cometPrompt() {
+	a.input.SetPromptFunc(2, func(line int) string {
 		if line == 0 {
 			return gComet + " "
 		}
 		return "  "
 	})
-	return cmd
 }
 
 // openText: the prompt for text alone (a comment: no skills, no images,
@@ -850,7 +856,7 @@ func (m *model) viewAsk(width, height int) string {
 	if a.input.Value() == "" {
 		a.input.Cursor.Style = dim.Transform(markCursor)
 	}
-	heading := dim.Render(a.lead) + bold.Render(a.heading)
+	heading := a.lead + bold.Render(a.heading)
 	// One box: its heading atop, the input under it, a rule between them
 	// (as a pane's head over its card); its lists under it
 	head := cardBox([]string{cut(heading, max(inner-4, 1))}, inner)[:2]

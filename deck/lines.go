@@ -367,7 +367,7 @@ func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef)
 	said := linesSaid(first, last)
 	if tab := m.shownTab(); m.notesHere(r, tab) { // (a work's: a note, kept here, see worknotes.go)
 		heading := bold.Render(r.Label()) + ": a note on " + path + ", " + said
-		b := &talkBox{row: r.Key, tab: tab, key: said, code: to, path: path, label: "a note on " + said, first: first, last: last}
+		b := &talkBox{row: r.Key, tab: tab, key: said, code: to, path: path, label: "a note on " + said, first: first, last: last, note: true}
 		cmd := m.openText(heading, "a note for the agent, in markdown", func(text string) tea.Cmd {
 			if strings.TrimSpace(text) != "" {
 				m.saveNote(r, tab, path, first, last, text)

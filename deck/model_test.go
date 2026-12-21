@@ -507,7 +507,7 @@ func TestPromptNewAgent(t *testing.T) {
 	if v := ansi.Strip(m.View()); !strings.Contains(v, gComet+" a prompt, or /skill") || strings.Contains(v, "❯ a prompt") {
 		t.Errorf("not the comet before the prompt:\n%s", v)
 	}
-	if m.ask.lead != "Agent on " || m.ask.heading != "acme/api#4133" { // (its lead dimmed, what it's for bold)
+	if ansi.Strip(m.ask.lead) != "Agent on " || m.ask.heading != "acme/api#4133" { // (its lead dimmed, what it's for bold)
 		t.Errorf("heading: %q %q", m.ask.lead, m.ask.heading)
 	}
 	typed(m, "/ap")
