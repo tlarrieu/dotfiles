@@ -47,10 +47,11 @@ a time; each designed here before it's built.
 
 ### Merging folds into `s`, the pull request's lifecycle
 
-Agreed and built 2026-12-21 (prstatus.go; `m` unbound). `s` already means "its state" on tickets and Sentry
-issues (a status picker each, see `openStates`, `setIssueStatus`); on a
-pull request it only toggles draft / ready behind a confirm. It becomes a
-status picker too, merging in it, and `m` is freed.
+Agreed and built 2026-12-21 (prstatus.go; `m` unbound). `s` already means
+"its state" on tickets and Sentry issues (a status picker each, see
+`openStates`, `setIssueStatus`); on a pull request it only toggles draft /
+ready behind a confirm. It becomes a status picker too, merging in it, and
+`m` is freed.
 
 - **`s` on one of my open pull requests**: a picker, `acme/api#4127:
   status`, its items in lifecycle order, each with its face's glyph, the
@@ -133,7 +134,15 @@ Chosen 2026-12-21:
   room.
 - **The key of the tab already shown**: nothing.
 
+### Nothing more folds
+
+Decided 2026-12-21: merging is the only action folded. Considered and
+set aside: `O` (merge queue in browser) into `s`'s picker; `L` (MCP
+login) into `r` while signed out; `x` into an agent picker on `t`; the
+agent actions (`f`, `i`, `p`, `x`, `t`) in one picker; a ticket's fields
+(`p`, `l`, `P`, `a`) in one picker. The tab keys take from what's free:
+`b`, `d`, `m`, `n` and uppercase `B D E F H M N Q R S U V W X Y Z`.
+
 ## Open questions
 
-- **Which letters**, once the actions are folded (see above).
-- **Which other actions fold**, and into what (next, after merging).
+- **Which letters**, among those free (see above).
