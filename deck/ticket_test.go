@@ -511,3 +511,37 @@ func TestTopKeys(t *testing.T) {
 		t.Errorf("narrow: %q", top)
 	}
 }
+
+// Where the data stands: how long ago, no "ago"; past staleAfter, its
+// block yellow (not while refreshing, nor a failure told: red)
+func TestBarStale(t *testing.T) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+	block := func(bg string) string {
+		text, _ := m.barStatus()
+		return barStyle(barTones.ink, bg).Render(" " + text + " ")
+	}
+	m.loadedAt = m.now.Add(-3 * time.Minute)
+	if text, _ := m.barStatus(); text != gUpdated+" 3m" {
+		t.Errorf("fresh: %q", text)
+	}
+	if b := m.viewBottom(); strings.Contains(b, block(barTones.stale)) {
+		t.Errorf("3m, yellow: %q", b)
+	}
+	m.loadedAt = m.now.Add(-6 * time.Minute)
+	if b := m.viewBottom(); !strings.Contains(b, block(barTones.stale)) {
+		t.Errorf("6m, not yellow: %q", b)
+	}
+	m.refreshing = true
+	if b := m.viewBottom(); strings.Contains(b, block(barTones.stale)) {
+		t.Errorf("refreshing, yellow: %q", b)
+	}
+	m.refreshing = false
+	m.status.Failed = "GitHub"
+	if b := m.viewBottom(); !strings.Contains(b, block(barTones.fail)) {
+		t.Errorf("failed, not red: %q", b)
+	}
+}

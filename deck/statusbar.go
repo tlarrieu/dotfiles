@@ -18,7 +18,7 @@ import (
 // keys do now (its mode, see barModeOf: the chord begun told in it), then
 // a mid one, the selected row's repository and branch (a ticket's id, a
 // Sentry issue's); at its right a mid block, where the data stands
-// (gUpdated, how long ago; a failure: red), then a dark one, what's
+// (gUpdated, how long ago; a failure: red; stale: yellow), then a dark one, what's
 // shown (see barKind). Between them a strip, the filter as it's typed
 // or kept, else what an action just told, else a request's card's keys.
 // Blocks apart by powerline's slants, their colors by mode as nvim's (see
@@ -138,10 +138,13 @@ func (m *model) barKind() string {
 	return gLocal + " branch"
 }
 
+// staleAfter: how old the data gets before its block turns yellow
+const staleAfter = 5 * time.Minute
+
 // barStatus: where the data stands, its block's text; failed: what
 // failed told (its block red)
 func (m *model) barStatus() (text string, failed bool) {
-	ago := gUpdated + " " + updatedAgo(m.now.Sub(m.loadedAt)) + " ago"
+	ago := gUpdated + " " + updatedAgo(m.now.Sub(m.loadedAt))
 	switch {
 	case m.refreshing: // (a loading bar: refreshing, as it is; as wide as when it was)
 		return wideBar(ansi.Strip(m.spin.View()), ansi.StringWidth(ago)), false
@@ -204,8 +207,11 @@ func (m *model) viewBottom() string {
 	}
 	status, failed := m.barStatus()
 	stat := barBlock{status, midInk, mid}
-	if failed {
+	switch {
+	case failed:
 		stat = barBlock{status, t.ink, t.fail}
+	case !m.refreshing && m.now.Sub(m.loadedAt) > staleAfter: // (not loaded for long: told)
+		stat = barBlock{status, t.ink, t.stale}
 	}
 	right := []barBlock{stat}
 	if kind := m.barKind(); kind != "" {

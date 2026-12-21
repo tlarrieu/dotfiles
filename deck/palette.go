@@ -107,12 +107,13 @@ func useMode(mode barMode) {
 // barColors: the bottom line's (see viewBottom), as my nvim's statusline
 // has them (lualine's theme, see config/nvim/lua/colors): its ends' blocks
 // (dark, a, z; mid, b, y) by mode, ink the background's; its strip, c,
-// the prompt's, its ink the foreground dimmed; a failure's block, red.
+// the prompt's, its ink the foreground dimmed; a failure's block, red;
+// stale data's, yellow (see staleAfter).
 // No theme: the terminal's own colors
 type barColors struct {
-	ink, dark, mid, strip, stripInk, fail string
-	modes                                 map[barMode][2]string // (dark, mid) by mode, but normal's
-	modeInk                               string                // a mode's mid block's ink
+	ink, dark, mid, strip, stripInk, fail, stale string
+	modes                                        map[barMode][2]string // (dark, mid) by mode, but normal's
+	modeInk                                      string                // a mode's mid block's ink
 }
 
 // barMode: what keys do now, as nvim's modes tell it (see barModeOf)
@@ -127,7 +128,7 @@ const (
 )
 
 // defaultBar: the terminal's colors, no theme
-var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1",
+var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1", stale: "3",
 	modes: map[barMode][2]string{modeInsert: {"2", "2"}, modeVisual: {"4", "4"}, modeCommand: {"5", "5"}, modeLines: {"6", "6"}}, modeInk: "0"}
 
 func loadPalette() palette {
@@ -197,7 +198,7 @@ func loadPalette() palette {
 	}
 	if dim := blend(theme.Fg, theme.Bg, 0.6); dim != "" { // (nvim's fg.dim, as its palette has it: #7b7671 of #2b2826 on #f4ede4)
 		p.bar = barColors{ink: theme.Bg, dark: theme.Fg, mid: dim, strip: cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)), stripInk: dim,
-			fail: theme.Red, modeInk: theme.Fg, modes: map[barMode][2]string{}}
+			fail: theme.Red, stale: cmp.Or(theme.Yellow, "3"), modeInk: theme.Fg, modes: map[barMode][2]string{}}
 		for mode, c := range map[barMode]string{modeInsert: theme.Green, modeVisual: theme.Blue, modeCommand: theme.Magenta, modeLines: theme.Cyan} {
 			if soft := blend(c, theme.Bg, 0.2); soft != "" { // (nvim's .dim, near enough)
 				p.bar.modes[mode] = [2]string{c, soft}
