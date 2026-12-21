@@ -115,6 +115,10 @@ func TestTalkBoxDraft(t *testing.T) {
 	if m.ask == nil || m.ask.input.Value() != "Half a thought" {
 		t.Fatalf("not back, or not told: %+v", m.ask)
 	}
+	m.View()
+	if at := m.talkAt(); m.paneStops[at].key != m.ask.talk.key { // (on what it answers: not the stop after its own, gone)
+		t.Errorf("back in it: the cursor on %q, not %q", m.paneStops[at].key, m.ask.talk.key)
+	}
 	typed(m, ", finished")
 	press(m, "enter")
 	if !strings.Contains(s.lastOf("github_draft_reply"), "Half a thought, finished") || len(m.talkDrafts) != 0 {

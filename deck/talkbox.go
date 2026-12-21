@@ -80,7 +80,7 @@ func (m *model) boxIn(a *ask, b *talkBox) {
 	glyph := boxGlyph(*b)
 	a.input.SetPromptFunc(3, func(line int) string { // (its glyph, as its prompt: no label over it; two cells wide, a space more)
 		if line == 0 {
-			return glyph + "  " // (unstyled, as the comet before a prompt for an agent)
+			return glyph + "  " // (unstyled, as the agents' glyph before a prompt for an agent)
 		}
 		return "   "
 	})
@@ -352,6 +352,7 @@ func (m *model) unsentStop(r *board.Row, s stop) tea.Cmd {
 		m.say("Its comment's gone")
 		return nil
 	}
+	m.talkTo(i) // (the cursor on what it answers, as c on it: its own stop gone once it's open)
 	return m.talkReply(r, m.paneStops[i])
 }
 
