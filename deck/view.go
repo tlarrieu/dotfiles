@@ -983,88 +983,123 @@ func updatedAgo(d time.Duration) string {
 	return board.Span(d, true, false)
 }
 
-// The keys, by what they're for (the help page, ?): the app's, then
-// the rows'; a group breaking (first in its row, on the page) when so
-var keyGroups = []struct {
+// The keys, by where they work (the help page, ?): a row each, broad to
+// specific (anywhere, on a row, in the side pane, in a mode), its name
+// atop; in a group, a key that opens a mode where it's pressed (a tab),
+// the mode's keys only those within it
+var keyRows = []struct {
 	name   string
-	keys   [][2]string
-	breaks bool
+	groups []keyGroup
 }{
-	{"General", [][2]string{{"I", "new agent"}, {"ç", "worktree admin"}, {"R", "refresh"}, {"L", "MCP login"}, {"ctrl+,", "edit the settings"}, {"?", "toggle help"}, {"esc", "clear the filter"}, {"q/à", "quit"}}, false},
-	{"Move", [][2]string{{"j/k", "next, previous row"}, {"ctrl+d/u", "half a page down, up"}, {"gg/G", "top, bottom"}, {"zz", "center the row"},
-		{"þ/ß", "next, previous needing you"}, {"Þ/ẞ", "next, previous section"},
-		{"é", "filter the rows"}}, false},
-	{"Views", [][2]string{{"space", "toggle the agents view"}, {"$", "toggle the projects view"},
-		{"u", "toggle the focus view"},
-		{"za", "show, hide what's done"}, {"gp", "pin projects"}}, false},
-	{"Comment mode", [][2]string{{"c", "Discussion: on (cc: my latest, edited)"}, {"C", "Discussion: a new comment"},
-		{"j/k", "next, previous comment"}, {"J/K", "next, previous thread"},
-		{"c", "reply, edit mine"}, {"C", "a new comment"}, {"x", "resolve, hide; mine: delete"}, {"+", "react"},
-		{"y/o", "copy, open its link"}, {"esc", "leave"}}, false},
-	{"Line mode", [][2]string{{"c", "Code, full screen: on"}, {"j/k", "next, previous line"}, {"h/l", "old, new side"}, {"þ/ß", "next, previous hunk"},
-		{"v", "a range"}, {"c", "comment; an agent's work: a note"}, {"c/x", "on a comment: answer, resolve"},
-		{"x", "on a note: drop it"}, {"i", "the notes to the agent"}, {"esc", "leave"}}, false},
-	{"Side pane", [][2]string{{"tab", "full screen, back"}, {"j/k gg/G", "full screen: scroll it"}, {"þ/ß", "full screen, a diff: next, previous hunk"},
-		{"ctrl+k", "full screen, Code tab: the spec, its code"},
-		{"ctrl+t", "pick a file of the diff (off it: Code's)"}, {"ctrl+(shift+)tab", "next, previous tab"}, {"ctrl+n/p", "next, previous row (full screen, a diff: file)"},
-		{"pgdn/pgup", "scroll down, up"}, {"home/end", "scroll to the top, the end"},
-		{"h", "Code tab: hide, show noise"}, {"w", "Code tab: the file atop (shown) viewed, or no more"}}, false},
-	{"Actions", [][2]string{{"t", "jump to its agent or terminal"}, {"o", "open in the browser"},
-		{"yy", "copy its link"}, {"A", "annotate (my note)"}, {"c", "Overview: edit the description"},
-		{"r", "review a pull request I'm asked to, comments"}, {"db", "diff against its base"},
-		{"dd", "review uncommitted work"},
-		{"f", "agent: fix, review, investigate, start"}, {"i", "prompt an agent"},
-		{"x", "close its agent, dismiss a failed start"}}, true},
-	{"Linear", [][2]string{{"e", "acknowledge (done, talked about)"}, {"s", "status"}, {"p", "priority"},
-		{"a", "assign"}, {"l", "labels"}, {"P", "project"}}, false},
-	{"Sentry", [][2]string{{"s", "resolve, archive"}, {"a", "assign"}}, false},
-	{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "toggle draft"}, {"e", "acknowledge"},
-		{"p", "agent: push & resolve"}, {"m", "(en/de)queue"}, {"O", "open the merge queue in the browser"}}, false},
+	{"Anywhere", []keyGroup{
+		{"General", [][2]string{{"I", "new agent"}, {"ç", "worktrees"}, {"R", "refresh"}, {"L", "MCP login"},
+			{"ctrl+,", "settings"}, {"?", "help"}, {"esc", "clear filter"}, {"q/à", "quit"}}, nil},
+		{"Move", [][2]string{{"j/k", "next / prev row"}, {"ctrl+d/u", "half page down / up"}, {"gg/G", "top / bottom"},
+			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"é", "filter"}}, nil},
+		{"Views", [][2]string{{"space", "agents"}, {"$", "projects"}, {"u", "focus"},
+			{"za", "show / hide done"}, {"gp", "pin projects"}}, nil},
+	}},
+	{"On a row", []keyGroup{
+		{"Actions", [][2]string{{"t", "jump to agent / terminal"}, {"o", "open in browser"}, {"yy", "copy link"},
+			{"A", "my note"}, {"r", "review (asked of me)"}, {"db", "diff vs base"}, {"dd", "diff uncommitted"},
+			{"f", "agent: fix, review, investigate, start"}, {"i", "prompt agent"}, {"x", "close agent / dismiss failed"}}, nil},
+		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "draft / ready"}, {"e", "acknowledge"},
+			{"p", "agent: push, resolve"}, {"m", "queue / dequeue"}, {"O", "merge queue in browser"}}, nil},
+		{"Linear", [][2]string{{"e", "acknowledge"}, {"s", "status"}, {"p", "priority"},
+			{"a", "assignee"}, {"l", "labels"}, {"P", "project"}}, nil},
+		{"Sentry", [][2]string{{"s", "resolve / archive"}, {"a", "assignee"}}, nil},
+	}},
+	{"Side pane", []keyGroup{
+		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"},
+			{"ctrl+n/p", "next / prev row"}, {"pgdn/pgup", "scroll down / up"}, {"home/end", "top / end"},
+			{"ctrl+t", "pick a diff file"}}, nil},
+		{"Full screen", [][2]string{{"j/k gg/G", "scroll"}, {"þ/ß", "next / prev hunk"}, {"ctrl+n/p", "next / prev file"},
+			{"c", "Code: line mode"}, {"ctrl+k", "Code: spec / code"}}, nil},
+		{"Tabs", [][2]string{{"c", "edit description"}, {"c", "comment mode"}, {"cc", "edit my latest"}, {"C", "new comment"},
+			{"h", "show / hide noise"}, {"w", "mark viewed"}},
+			[]string{"Overview", "Discussion", "", "", "Code", ""}},
+	}},
+	{"Modes", []keyGroup{
+		{"Line mode", [][2]string{{"j/k", "next / prev line"}, {"h/l", "old / new side"}, {"þ/ß", "next / prev hunk"},
+			{"v", "range"}, {"c", "comment (agent's work: note)"}, {"c/x", "on a comment: reply / resolve"},
+			{"x", "on a note: drop"}, {"i", "send notes to agent"}, {"esc", "leave"}}, nil},
+		{"Comment mode", [][2]string{{"j/k", "next / prev comment"}, {"J/K", "next / prev thread"},
+			{"c", "reply / edit mine"}, {"C", "new comment"}, {"x", "resolve, hide / delete mine"},
+			{"+", "react"}, {"y/o", "copy / open link"}, {"esc", "leave"}}, nil},
+	}},
 }
 
-// viewHelp: the keys, the groups in columns as wide as fits, the keys
-// plain, what they do dimmed
+// keyGroup: its keys, what each does; tabs (when set), beside each key
+// the tab it works in (blank: the one above's)
+type keyGroup struct {
+	name string
+	keys [][2]string
+	tabs []string
+}
+
+// viewHelp: the keys, a line of groups for each of keyRows (in as many
+// lines as it takes), its name beside them; in a group, the keys plain
+// (the tabs they work in, if so, before them), what they do dimmed
 func (m *model) viewHelp(h int) string {
-	var blocks []string
-	var breaks []bool
-	for _, g := range keyGroups {
-		breaks = append(breaks, g.breaks)
-		longest := 0
-		for _, k := range g.keys {
-			longest = max(longest, w(k[0]))
+	block := func(g keyGroup, airy bool) string {
+		keyW, tabW := 0, 0
+		for i, k := range g.keys {
+			keyW = max(keyW, w(k[0]))
+			if g.tabs != nil {
+				tabW = max(tabW, w(g.tabs[i])+2)
+			}
 		}
-		lines := []string{accent.Bold(true).Render(g.name), ""}
-		for _, k := range g.keys {
-			lines = append(lines, pad(k[0], longest)+"  "+dim.Render(k[1]))
+		lines := []string{accent.Bold(true).Render(g.name)}
+		if airy {
+			lines = append(lines, "")
 		}
-		blocks = append(blocks, strings.Join(lines, "\n"))
+		for i, k := range g.keys {
+			tab := ""
+			if g.tabs != nil {
+				tab = pad(bold.Render(g.tabs[i]), tabW)
+			}
+			lines = append(lines, tab+pad(k[0], keyW)+"  "+dim.Render(k[1]))
+		}
+		return strings.Join(lines, "\n")
 	}
-	// Side by side when they fit, else in rows of as many as do, within
+	gutter := 0
+	for _, r := range keyRows {
+		gutter = max(gutter, w(r.name))
+	}
+	gutter += 4
+	// Side by side when they fit, else in lines of as many as do, within
 	// margins of an eighth of the width each side (a centered page, not
 	// one across a wide screen); higher than h so: across the width, the
-	// margins dropped (still higher: cut, see View). A group breaking: in a
-	// row of its own
-	page := func(room int) string {
+	// margins dropped; still higher: no line under the groups' names
+	// (higher yet: cut, see View)
+	page := func(room int, airy bool) string {
+		room = max(room-gutter, 1)
 		var rows []string
-		for at := 0; at < len(blocks); {
-			rest := blocks[at:]
-			n := len(rest)
-			for i := 1; i < n; i++ {
-				if breaks[at+i] {
-					n = i
+		for _, r := range keyRows {
+			var blocks, lines []string
+			for _, g := range r.groups {
+				blocks = append(blocks, block(g, airy))
+			}
+			for at := 0; at < len(blocks); {
+				rest := blocks[at:]
+				n := len(rest)
+				for n > 1 && w(lipgloss.JoinHorizontal(lipgloss.Top, gapped(rest[:n])...)) > room {
+					n--
 				}
+				at += n
+				lines = append(lines, lipgloss.JoinHorizontal(lipgloss.Top, gapped(rest[:n])...))
 			}
-			for n > 1 && w(lipgloss.JoinHorizontal(lipgloss.Top, gapped(rest[:n])...)) > room {
-				n--
-			}
-			at += n
-			rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, gapped(rest[:n])...))
+			name := lipgloss.NewStyle().Width(gutter).Render(dim.Bold(true).Render(r.name))
+			rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, name, lipgloss.JoinVertical(lipgloss.Left, gappedRows(lines)...)))
 		}
 		return lipgloss.JoinVertical(lipgloss.Left, gappedRows(rows)...)
 	}
-	out := page(max(m.width-2*max(m.width/8, 2), 1))
-	if lipgloss.Height(out) > h {
-		out = page(max(m.width-2, 1))
+	out := page(max(m.width-2*max(m.width/8, 2), 1), true)
+	for _, airy := range []bool{true, false} {
+		if lipgloss.Height(out) <= h {
+			break
+		}
+		out = page(max(m.width-2, 1), airy)
 	}
 	return out
 }
