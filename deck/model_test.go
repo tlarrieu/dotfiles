@@ -883,7 +883,7 @@ func TestMultilinePrompt(t *testing.T) {
 	// Typed, then a line break: the line typed stays in sight
 	typed(m, "typed")
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
-	if v := m.View(); !strings.Contains(v, "❯ typed") {
+	if v := m.View(); !strings.Contains(v, gComet+" typed") {
 		t.Fatalf("the first line scrolled out:\n%s", v)
 	}
 	m.ask.input.SetValue("")

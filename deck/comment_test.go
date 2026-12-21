@@ -27,8 +27,8 @@ func TestCommentTicket(t *testing.T) {
 	}
 	// Its box in the tab, right under the comment it answers
 	view := ansi.Strip(m.View())
-	said, box := strings.Index(view, "Two customers"), strings.Index(view, "a reply to Carol")
-	if said < 0 || box < said || !strings.Contains(view[box:], "❯") {
+	said, box := strings.Index(view, "Two customers"), strings.Index(view, gComment+"  a comment, in markdown")
+	if said < 0 || box < said {
 		t.Fatalf("its box not under what it answers:\n%s", view)
 	}
 	typed(m, "Fixed")

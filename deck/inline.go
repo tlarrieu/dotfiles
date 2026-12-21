@@ -76,6 +76,7 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 	cmd := m.openAsk("", dir, nil)
 	a := m.ask
 	a.pane, a.session, a.row = true, session, r.Key
+	a.setBash(false) // (the comet, its prompt: as a new agent's, see openAgentAsk)
 	if d, ok := m.drafts[session]; ok {
 		a.input.SetValue(d.Text)
 		a.images = append([]string(nil), d.Images...)
@@ -160,10 +161,10 @@ func (a *ask) bashKey(msg tea.KeyMsg) bool {
 }
 
 // setBash: the inline prompt a shell command (its glyph !, magenta), or
-// a prompt again (❯)
+// a prompt again (gComet)
 func (a *ask) setBash(on bool) {
 	a.bash = on
-	glyph, style := "❯ ", plain()
+	glyph, style := gComet+" ", plain()
 	if on {
 		glyph, style = "! ", accent
 	}
@@ -313,14 +314,14 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 	inner := max(width-4, 1)
 	faint := dim.Faint(true)
 	if r.Agent == "" {
-		return cardBox([]string{faint.Render("❯ ") + dim.Render("its agent's gone: nothing to send it")}, width)
+		return cardBox([]string{faint.Render(gComet+" ") + dim.Render("its agent's gone: nothing to send it")}, width)
 	}
 	d, ok := m.drafts[r.Session]
 	text := strings.TrimRight(d.Text, " \n")
 	if !ok || strings.TrimSpace(text) == "" {
-		return cardBox([]string{faint.Render("❯ ")}, width) // (i writes there: no telling)
+		return cardBox([]string{faint.Render(gComet + " ")}, width) // (i writes there: no telling)
 	}
-	glyph, edge := "❯ ", cardLine
+	glyph, edge := gComet+" ", cardLine
 	if cmd, bash := strings.CutPrefix(text, "!"); bash { // (a shell command's: as its mode shows it, see setBash)
 		glyph, edge, text = "! ", accent.Faint(true), strings.TrimLeft(cmd, " ")
 	}

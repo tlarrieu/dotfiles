@@ -54,10 +54,10 @@ func TestCursorInPrompt(t *testing.T) {
 	typed(m, "ab")
 	m.Update(tea.KeyMsg{Type: tea.KeyLeft})
 	line, col := cursorLine(t, m)
-	if got := before(line, col); !strings.HasSuffix(got, "❯ a") {
+	if got := before(line, col); !strings.HasSuffix(got, gComet+" a") {
 		t.Fatalf("cursor after %q", got)
 	}
-	if !strings.Contains(line, "❯ ab") {
+	if !strings.Contains(line, gComet+" ab") {
 		t.Fatalf("the text moved: %q", line)
 	}
 }

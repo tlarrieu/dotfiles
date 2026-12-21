@@ -42,7 +42,7 @@ func TestPromptInline(t *testing.T) {
 	}
 	v := ansi.Strip(m.View())
 	lines := strings.Split(v, "\n")
-	if strings.Contains(v, "Prompt for the agent") || !strings.Contains(v, "❯ a prompt, or /skill") ||
+	if strings.Contains(v, "Prompt for the agent") || !strings.Contains(v, gComet+" a prompt, or /skill") ||
 		strings.Contains(lines[len(lines)-1], "enter") /* (no keys under it) */ || !strings.Contains(v, "Investigate flaky checkout spec") {
 		t.Fatalf("its prompt, in its Agent tab, the list beside:\n%s", v)
 	}
@@ -88,7 +88,7 @@ func TestPromptDraft(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(m.draftsDir, "1")); !strings.Contains(string(data), "half a thought") {
 		t.Errorf("not on disk: %q", data)
 	}
-	if v := ansi.Strip(m.View()); !regexp.MustCompile(`│ ❯ half a thought +│`).MatchString(v) { // (in its box, see agentBox)
+	if v := ansi.Strip(m.View()); !regexp.MustCompile(`│ ` + gComet + ` half a thought +│`).MatchString(v) { // (in its box, see agentBox)
 		t.Errorf("no draft in its Agent tab:\n%s", v)
 	}
 	press(m, "i")
@@ -155,7 +155,7 @@ func TestPromptInlineSkills(t *testing.T) {
 			at = i
 		}
 	}
-	if at < 0 || !strings.Contains(after[at+1], "/open") || !strings.Contains(after[at+4], "❯ /") {
+	if at < 0 || !strings.Contains(after[at+1], "/open") || !strings.Contains(after[at+4], gComet+" /") {
 		t.Fatalf("skills not right above the prompt:\n%s", strings.Join(after, "\n"))
 	}
 	if after[2] != before[2] || len(after) != len(before) {
@@ -284,7 +284,7 @@ func TestInlineBash(t *testing.T) {
 		t.Fatalf("not a shell command: %+v\n%s", m.ask, ansi.Strip(m.View()))
 	}
 	press(m, "backspace")
-	if m.ask.bash || !strings.Contains(ansi.Strip(m.View()), "❯ a prompt, or /skill") {
+	if m.ask.bash || !strings.Contains(ansi.Strip(m.View()), gComet+" a prompt, or /skill") {
 		t.Fatal("backspace: still a shell command")
 	}
 	typed(m, "!")
@@ -306,7 +306,7 @@ func TestInlineBash(t *testing.T) {
 	if !strings.Contains(called, "agent_type 1 !\nagent_send 1 git status") {
 		t.Fatalf("called %q", s.called)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "! git status") || strings.Contains(v, "❯ ! git status") {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "! git status") || strings.Contains(v, gComet+" ! git status") {
 		t.Errorf("not pending as a shell command:\n%s", v)
 	}
 	m.promptsRead("1", []readPrompt{{text: "! git status"}}) // (as transcript.prompt reads it)
@@ -533,7 +533,9 @@ func TestInlineMovesNothing(t *testing.T) {
 		press(m, "i")
 		same := func(when string) {
 			after := strings.Split(ansi.Strip(m.View()), "\n")
-			box := slices.IndexFunc(after, func(l string) bool { return strings.Contains(l, "❯ a prompt") || strings.Contains(l, "❯ one") })
+			box := slices.IndexFunc(after, func(l string) bool {
+				return strings.Contains(l, gComet+" a prompt") || strings.Contains(l, gComet+" one")
+			})
 			if box < 2 || len(after) != len(before) {
 				t.Fatalf("scrolled %d, %s: no box, or %d lines (%d before):\n%s", up, when, len(after), len(before), strings.Join(after, "\n"))
 			}
@@ -575,7 +577,7 @@ func TestAgentBoxAtBottom(t *testing.T) {
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
 	last := func(lines []string) int { // (its box's: a prompt in its transcript has one too)
 		for i := len(lines) - 1; i >= 0; i-- {
-			if strings.Contains(lines[i], "❯") {
+			if strings.Contains(lines[i], gComet) {
 				return i
 			}
 		}
@@ -602,18 +604,18 @@ func TestAgentBoxAlways(t *testing.T) {
 	pick(t, m, "api")
 	r := m.selected()
 	showTab(m, tabAgent)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "❯ ") || strings.Contains(v, "write to the agent") {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, gComet+" ") || strings.Contains(v, "write to the agent") {
 		t.Fatalf("no box:\n%s", v)
 	}
 	m.drafts[r.Session] = promptDraft{Text: "first line\nsecond line"}
 	before := strings.Split(ansi.Strip(m.View()), "\n")
 	v := strings.Join(before, "\n")
-	if !strings.Contains(v, "❯ first line") || !strings.Contains(v, "  second line") {
+	if !strings.Contains(v, gComet+" first line") || !strings.Contains(v, "  second line") {
 		t.Fatalf("its draft not in full:\n%s", v)
 	}
 	press(m, "i")
 	after := strings.Split(ansi.Strip(m.View()), "\n")
-	box := slices.IndexFunc(after, func(l string) bool { return strings.Contains(l, "❯ first line") })
+	box := slices.IndexFunc(after, func(l string) bool { return strings.Contains(l, gComet+" first line") })
 	if m.ask == nil || box < 2 || len(after) != len(before) {
 		t.Fatalf("i: not in its box:\n%s", strings.Join(after, "\n"))
 	}
@@ -624,7 +626,7 @@ func TestAgentBoxAlways(t *testing.T) {
 	}
 	press(m, "esc")
 	m.requests[r.Session] = &agentRequest{Tool: "ExitPlanMode", Input: []byte(`{"plan":"Do it"}`)}
-	if v := ansi.Strip(m.View()); strings.Contains(v, "❯ first line") || !strings.Contains(v, "Its plan") {
+	if v := ansi.Strip(m.View()); strings.Contains(v, gComet+" first line") || !strings.Contains(v, "Its plan") {
 		t.Errorf("a request: the box in its place still:\n%s", v)
 	}
 	delete(m.requests, r.Session)

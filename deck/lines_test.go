@@ -204,7 +204,7 @@ func TestLineModeEdit(t *testing.T) {
 	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.edit || m.ask.input.Value() != "Rename it" {
 		t.Fatalf("not editing it: %+v", m.ask)
 	}
-	if view := ansi.Strip(m.View()); strings.Count(view, "Rename it") != 1 || !strings.Contains(view, "❯ Rename it") {
+	if view := ansi.Strip(m.View()); strings.Count(view, "Rename it") != 1 || !strings.Contains(view, gComment+"  Rename it") {
 		t.Fatalf("not in its place:\n%s", view)
 	}
 	typed(m, ", please")
@@ -218,8 +218,9 @@ func TestLineModeEdit(t *testing.T) {
 	}
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
 	// (as a thread of mine once drafted, dashed: see codeSplice)
-	line, top, head, input := lineOf(lines, "three"), lineOf(lines, "▎ ╭┄"), lineOf(lines, "┆ "+gDraftComment+" draft  "), lineOf(lines, "┆ ❯")
-	if line < 0 || top != line+1 || head != top+1 || input != head+2 || !strings.Contains(lines[input+1], "╰┄") {
+	// (open: no head, the pencil its input's prompt)
+	line, top, head, input := lineOf(lines, "three"), lineOf(lines, "▎ ╭┄"), lineOf(lines, gDraftComment+" draft"), lineOf(lines, "┆ "+gDraftComment+"  ")
+	if line < 0 || top != line+1 || head >= 0 || input != top+1 || !strings.Contains(lines[input+1], "╰┄") {
 		t.Errorf("its box not under its line, a thread's card (%d, %d, %d, %d):\n%s", line, top, head, input, strings.Join(lines, "\n"))
 	}
 }
@@ -325,7 +326,7 @@ func TestLineModeThread(t *testing.T) {
 	}
 	typed(m, "Because")
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	if said, box := lineOf(lines, "Why deux?"), lineOf(lines, "❯ Because"); said < 0 || box <= said || box > said+3 {
+	if said, box := lineOf(lines, "Why deux?"), lineOf(lines, gComment+"  Because"); said < 0 || box <= said || box > said+3 {
 		t.Fatalf("its box not under the comment (%d, %d):\n%s", said, box, strings.Join(lines, "\n"))
 	}
 	press(m, "enter")
@@ -355,7 +356,7 @@ func TestLineModeDraftKept(t *testing.T) {
 	}
 	press(m, "esc")
 	drawn(m, "k", "c")
-	if m.ask == nil || m.ask.input.Value() != "Half a thought" || !strings.Contains(ansi.Strip(m.View()), "as left") {
+	if m.ask == nil || m.ask.input.Value() != "Half a thought" {
 		t.Fatalf("not back: %+v", m.ask)
 	}
 }

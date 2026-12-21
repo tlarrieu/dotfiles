@@ -77,6 +77,16 @@ func (m *model) talkBoxed(a *ask, r *board.Row, key, label string, edit bool, wa
 // written back (told so)
 func (m *model) boxIn(a *ask, b *talkBox) {
 	a.talk = b
+	glyph := gComment
+	if b.code >= 0 { // (a line's: a draft's pencil, as its card's when left, see codeSplice)
+		glyph = gDraftComment
+	}
+	a.input.SetPromptFunc(3, func(line int) string { // (its glyph, as its prompt: no label over it; two cells wide, a space more)
+		if line == 0 {
+			return accent.Render(glyph + "  ")
+		}
+		return "   "
+	})
 	if d, ok := m.talkDrafts[b.draftKey()]; ok {
 		a.input.SetValue(d.text)
 		b.left = true
@@ -225,7 +235,17 @@ func (m *model) talkBoxes(content []string) (out []string, from, to int) {
 // unsentSplice: d (keyed k), a line's draft left, under its line as a
 // thread of mine shows once drafted (see codeSplice), its text in it
 func (m *model) unsentSplice(content []string, k string, d talkDraft) (boxSplice, bool) {
-	sp, ok := m.codeSplice(content, d.box, func(inner int) []string { return markdown(cleanBody(d.text), inner, plain()) })
+	sp, ok := m.codeSplice(content, d.box, func(inner int) []string { // (the pencil before it, as the open box's prompt)
+		lines := markdown(cleanBody(d.text), max(inner-3, 1), plain())
+		for i, l := range lines {
+			lead := "   "
+			if i == 0 {
+				lead = accent.Render(gDraftComment + "  ")
+			}
+			lines[i] = lead + l
+		}
+		return lines
+	})
 	sp.unsent = k
 	return sp, ok
 }
@@ -233,8 +253,9 @@ func (m *model) unsentSplice(content []string, k string, d talkDraft) (boxSplice
 // codeSplice: b's card, a line's comment (the open box's, a draft left),
 // under its line as a thread of mine shows once drafted (in its side's
 // column, split; see threadInlineStops), its card's lines dashed: not
-// sent; its state alone atop (mine, now: who, when not told). Its body: body's lines, given its width (cardRule: a rule
-// across)
+// sent; no head (its glyph before its text: the open box's prompt, see
+// boxIn; a draft's, see unsentSplice). Its body: body's lines, given its
+// width (cardRule: a rule across)
 func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []string) (boxSplice, bool) {
 	if b.code >= len(m.paneCodes) || m.paneCodes[b.code].path != b.path {
 		return boxSplice{}, false
@@ -266,12 +287,8 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 	case 1:
 		left += lw + splitSepW
 	}
-	head := accent.Render(gDraftComment + " draft")
-	if b.left {
-		head += dim.Render(" · as left")
-	}
 	var lines []string
-	for _, l := range dashedCard(head, body, cardW) {
+	for _, l := range dashedCard(body, cardW) {
 		switch side {
 		case -1:
 			l = pad(cut(l, lw), lw) + splitSep() + pad("", rw)
@@ -288,8 +305,8 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 }
 
 // dashedCard: a thread's card (see threadInlineStops), width wide, its
-// lines dashed: head atop, ruled off, body's lines (given its width) under
-func dashedCard(head string, body func(inner int) []string, width int) []string {
+// lines dashed, body's lines (given its width) in it
+func dashedCard(body func(inner int) []string, width int) []string {
 	card := max(width-2, 6)
 	inner := card - 4
 	lead := accent.Render("▎") + " "
@@ -297,7 +314,7 @@ func dashedCard(head string, body func(inner int) []string, width int) []string 
 	row := func(l string) string {
 		return lead + dim.Render("┆") + " " + pad(cut(l, inner), inner) + " " + dim.Render("┆")
 	}
-	out := []string{lead + dim.Render("╭"+strings.Repeat("┄", card-2)+"╮"), row(head), rule}
+	out := []string{lead + dim.Render("╭"+strings.Repeat("┄", card-2)+"╮")}
 	for _, l := range body(inner) {
 		if l == cardRule {
 			out = append(out, rule)
@@ -430,7 +447,7 @@ func (m *model) boxSplice(content []string, b talkBox, lines func(inner int) []s
 	}
 	sp := boxSplice{at: s.to, lines: append([]string{rule}, box...), grow: grow, first: 1, box: len(box), left: s.left, right: s.right, group: s.group}
 	if b.edit && s.to-s.from > 2 && isRule(ansi.Cut(content[s.from+1], el, er+1)) { // (its head kept, ruled off, as the comment shows it: its text alone the input, its label not told)
-		sp.at, sp.drop, sp.lines, sp.above = s.from+2, s.to-s.from-2, box[1:], 2
+		sp.at, sp.drop, sp.lines, sp.above = s.from+2, s.to-s.from-2, box, 2
 		return sp, true
 	}
 	if b.code >= 0 {
@@ -447,14 +464,11 @@ func (m *model) boxSplice(content []string, b talkBox, lines func(inner int) []s
 	return sp, true
 }
 
-// talkBoxLines: a's lines, width wide: what it is (its label), its input,
-// the people to mention (the emojis) under it, ruled off (cardRule)
+// talkBoxLines: a's lines, width wide: its input (the comment's glyph its
+// prompt), the people to mention (the emojis) under it, ruled off
+// (cardRule)
 func (m *model) talkBoxLines(a *ask, width int) []string {
-	label := a.talk.label
-	if a.talk.left {
-		label += " · as left"
-	}
-	lines := []string{" " + accent.Render(gComment+"  ") + dim.Render(label)} // (its glyph two cells wide: a space more)
+	var lines []string
 	for _, l := range m.talkInputLines(a, max(width-2, 1)) {
 		if l != cardRule {
 			l = " " + l
@@ -486,16 +500,16 @@ func (m *model) talkInputLines(a *ask, width int) []string {
 	return lines
 }
 
-// draftBoxLines: d's box, closed, width wide: dimmed, what it is told a
-// draft, its text as typed (as the input showed it)
+// draftBoxLines: d's box, closed, width wide: dimmed, no title, its text
+// as typed (as the input showed it), its glyph before it
 func draftBoxLines(d talkDraft, width int) []string {
-	room := max(width-4, 1)
-	lines := []string{" " + dim.Render(gComment+"  "+d.box.label+" · draft")}
+	room := max(width-5, 1)
+	var lines []string
 	for i, l := range strings.Split(d.text, "\n") {
 		for k, row := range wrap(l, room, dim) {
-			lead := "  "
-			if i == 0 && k == 0 {
-				lead = "❯ "
+			lead := "   "
+			if i == 0 && k == 0 { // (its glyph, as the open box's prompt: no title)
+				lead = gComment + "  "
 			}
 			lines = append(lines, " "+dim.Render(lead)+row)
 		}
@@ -523,21 +537,19 @@ func (m *model) newBoxOn() *ask {
 	return a
 }
 
-// newBoxFoot: the new comment's box, width wide: its label on its top
-// border, its input, the people to mention (the emojis) under it
+// newBoxFoot: the new comment's box, width wide: no label (as left, on
+// its top border, reopened from its draft), its input, the people to mention (the emojis) under it
 func (m *model) newBoxFoot(a *ask, width int) []string {
-	lines := m.talkBoxLines(a, max(width-2, 1))[1:] // (its label: on its border)
+	lines := m.talkBoxLines(a, max(width-2, 1))
 	for i, l := range lines {
 		if l != cardRule {
 			lines[i] = strings.TrimPrefix(l, " ") // (cardBox's own margin)
 		}
 	}
-	label := a.talk.label
-	if a.talk.left {
-		label += " · as left"
-	}
 	box := cardBox(lines, width)
-	box[0] = cardLabel(label, width, cardLine)
+	if a.talk.left { // (no label but that: where it is says what it is)
+		box[0] = cardLabel("as left", width, cardLine)
+	}
 	return box
 }
 
@@ -555,7 +567,7 @@ func (m *model) newDraftOn() (talkDraft, bool) {
 // newDraftFoot: d, the new comment left, as its box at the tab's bottom,
 // width wide, dimmed (see draftBoxLines)
 func newDraftFoot(d talkDraft, width int) []string {
-	lines := draftBoxLines(d, max(width-2, 1))[1:]
+	lines := draftBoxLines(d, max(width-2, 1))
 	for i, l := range lines {
 		lines[i] = strings.TrimPrefix(l, " ")
 	}
@@ -563,7 +575,6 @@ func newDraftFoot(d talkDraft, width int) []string {
 	for i := range box {
 		box[i] = dimmed(box[i])
 	}
-	box[0] = cardLabel(d.box.label+" · draft", width, cardLine)
 	return box
 }
 
