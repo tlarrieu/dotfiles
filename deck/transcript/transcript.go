@@ -6,6 +6,7 @@ package transcript
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -26,6 +27,7 @@ const (
 	Result                // what that returned (its first lines)
 	Output                // what a command of mine printed (!…, /usage)
 	Compacted             // the context got summarized there
+	Retry                 // its request failed, tried again: why; Name: which try ("7 of 10"), At: when it's due
 )
 
 type Entry struct {
@@ -92,6 +94,15 @@ type line struct {
 	Message          struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+	// A request that failed, to be tried again (see Retry)
+	Subtype string `json:"subtype"`
+	Error   struct {
+		Formatted string `json:"formatted"`
+		Message   string `json:"message"`
+	} `json:"error"`
+	RetryInMs    float64 `json:"retryInMs"`
+	RetryAttempt int     `json:"retryAttempt"`
+	MaxRetries   int     `json:"maxRetries"`
 	// A prompt sent while it was at work, taken in mid-turn (no user
 	// message of its own: see Parse)
 	Attachment struct {
@@ -114,6 +125,15 @@ func Parse(data []byte) []Entry {
 			if p, ok := queued(a.Prompt); ok {
 				out = append(out, Entry{Kind: Prompt, Text: p, At: l.Timestamp})
 			}
+			continue
+		}
+		if l.Type == "system" && l.Subtype == "api_error" && l.RetryAttempt > 0 {
+			why := strings.TrimSpace(l.Error.Formatted)
+			if why == "" {
+				why = strings.TrimSpace(l.Error.Message)
+			}
+			out = append(out, Entry{Kind: Retry, Name: fmt.Sprintf("%d of %d", l.RetryAttempt, l.MaxRetries), Text: why,
+				At: l.Timestamp.Add(time.Duration(l.RetryInMs) * time.Millisecond)})
 			continue
 		}
 		if l.Type != "user" && l.Type != "assistant" {
@@ -330,4 +350,15 @@ func Failing(path string) bool {
 		}
 	}
 	return failed == FailingRuns
+}
+
+// Retrying: entries without their Retry ones; the last of those, nothing
+// come after it (else nil: whatever failed got through)
+func Retrying(entries []Entry) ([]Entry, *Entry) {
+	var last *Entry
+	if n := len(entries); n > 0 && entries[n-1].Kind == Retry {
+		e := entries[n-1]
+		last = &e
+	}
+	return slices.DeleteFunc(entries, func(e Entry) bool { return e.Kind == Retry }), last
 }

@@ -32,8 +32,9 @@ type agentLog struct {
 	end     int64  // where its last line read ends (see transcript.Read)
 	entries []transcript.Entry
 	err     string
-	waiting bool // its transcript not written yet (Claude Code writes it on its first prompt)
-	static  bool // the demo's: never read
+	waiting bool              // its transcript not written yet (Claude Code writes it on its first prompt)
+	static  bool              // the demo's: never read
+	retry   *transcript.Entry // its request failed, tried again: nothing come since (see retrying)
 
 	// Rendered, for this width (rendering it all each frame is too slow):
 	// its cards but the last; the last's lines, its card (drawn anew
@@ -53,9 +54,10 @@ type transcriptMsg struct {
 	appended bool         // entries: those after the ones kept (else all of them)
 	prompts  []readPrompt // the prompts in all of what was read (entries: its last keepEntries)
 	err      string
-	waiting  bool            // its transcript not there yet
-	request  *agentRequest   // what it asks of me, pending (see answer.go)
-	crew     transcript.Crew // its subagents (see subagents.go)
+	retry    *transcript.Entry // (see agentLog)
+	waiting  bool              // its transcript not there yet
+	request  *agentRequest     // what it asks of me, pending (see answer.go)
+	crew     transcript.Crew   // its subagents, its background work (see subagents.go, jobs.go)
 }
 
 // keepEntries: the last ones deck keeps of a transcript
@@ -140,6 +142,10 @@ func (m *model) pollTranscript() tea.Cmd {
 			msg.err = err.Error()
 			return msg
 		}
+		entries, msg.retry = transcript.Retrying(entries)
+		if msg.retry == nil && len(entries) == 0 && appended && log != nil { // (nothing told since: as it was)
+			msg.retry = log.retry
+		}
 		msg.prompts = promptTexts(entries) // (before its last ones alone: a prompt pending in those before too)
 		if len(entries) > keepEntries {
 			entries = entries[len(entries)-keepEntries:]
@@ -181,6 +187,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		log = &agentLog{}
 		m.logs[msg.session] = log
 	}
+	log.retry = msg.retry
 	if msg.err == "" && msg.appended && len(msg.entries) == 0 { // (half a line more: its render holds)
 		log.size, log.mod, log.end = msg.size, msg.mod, msg.end
 		return next
@@ -247,11 +254,36 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	// (see thinkingStyle)
 	last := log.lastCard
 	if turn := withLive(log.last, live); running && len(turn) > 0 {
-		last = m.workingCard(turn, thinking, width)
+		label := thinking
+		if e := m.retrying(session); e != nil { // (under what it said)
+			if turn = slices.Clone(turn); ansi.Strip(turn[len(turn)-1]) != noAnswer {
+				turn = append(turn, "")
+			}
+			turn = append(turn, wrap(e.Text, max(width-4, 1), red)...)
+			label = gThinking + " Retrying, " + e.Name + "…"
+		}
+		last = m.workingCard(turn, label, width)
 	} else if len(live) > 0 {
 		last = cardBox(turn, width)
 	}
 	return append(log.lines[:len(log.lines):len(log.lines)], last...)
+}
+
+// retryLate: a request tried again, no other failure told: how long past
+// when it was due it's said to be (it answers, then: it's thinking)
+const retryLate = 15 * time.Second
+
+// retrying: session's agent's request that failed, being tried again (nil:
+// none), what it says coming in
+func (m *model) retrying(session string) *transcript.Entry {
+	log := m.logs[session]
+	if log == nil || log.retry == nil || m.now.Sub(log.retry.At) > retryLate {
+		return nil
+	}
+	if l := m.live; l != nil && l.session == session && saidText(l.partial) != "" {
+		return nil
+	}
+	return log.retry
 }
 
 // thinking: its agent at work, on its last card's bottom border (see agentTab)

@@ -172,3 +172,20 @@ func TestPrinted(t *testing.T) {
 		t.Errorf("%q, want %q", strings.Join(said, "|"), want)
 	}
 }
+
+// A request failing, tried again: the last failure, while nothing came
+// since
+func TestRetrying(t *testing.T) {
+	failed := func(n, in string) string {
+		return `{"type":"system","subtype":"api_error","error":{"message":"Longer","formatted":"The token is expired"},"retryInMs":` + in + `,"retryAttempt":` + n + `,"maxRetries":10,"timestamp":"2026-01-02T10:00:00Z"}`
+	}
+	prompt := `{"type":"user","message":{"content":"Go"}}`
+	got, retry := Retrying(Parse([]byte(strings.Join([]string{prompt, failed("1", "596.5"), failed("2", "2000")}, "\n"))))
+	if len(got) != 1 || retry == nil || retry.Name != "2 of 10" || retry.Text != "The token is expired" || retry.At.Second() != 2 {
+		t.Errorf("%+v, %+v", got, retry)
+	}
+	got, retry = Retrying(Parse([]byte(failed("1", "5") + "\n" + `{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}`)))
+	if len(got) != 1 || retry != nil {
+		t.Errorf("got through: %+v, %+v", got, retry)
+	}
+}
