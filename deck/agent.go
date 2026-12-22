@@ -316,8 +316,9 @@ func transcriptTurns(entries []transcript.Entry, width int, headed, open bool) [
 		}
 	}
 	// The lines of the last prompt, and of its answers (all it said since,
-	// not its tools), in out ([start, end)): the rest, faint
-	var kept [][2]int
+	// not its tools), in out ([start, end)): the rest, faint, but for the
+	// tools it called since (calls: not what they returned), softened
+	var kept, calls [][2]int
 	for i := 0; i < len(entries); i++ {
 		e := entries[i]
 		if i == 0 || e.Kind == transcript.Prompt {
@@ -337,6 +338,7 @@ func transcriptTurns(entries []transcript.Entry, width int, headed, open bool) [
 					line = cut(line, max(width-2-w(failed), 1)) + failed
 				}
 				out = append(out, green.Render("● ")+cut(line, max(width-2, 1)), "")
+				calls = append(calls, [2]int{start, len(out)})
 				i = end - 1
 				continue
 			}
@@ -396,19 +398,30 @@ func transcriptTurns(entries []transcript.Entry, width int, headed, open bool) [
 		}
 		switch e.Kind {
 		case transcript.Prompt:
-			kept = [][2]int{{start, len(out)}}
+			kept, calls = [][2]int{{start, len(out)}}, nil
 		case transcript.Text, transcript.Output:
 			kept = append(kept, [2]int{start, len(out)})
+		case transcript.Tool:
+			calls = append(calls, [2]int{start, len(out)})
 		}
 	}
-	bright := make([]bool, len(out)) // (the ranges kept, marked: a line's looked up at once)
+	draw := make([]func(string) string, len(out)) // (each line's: the ranges', looked up at once)
+	for _, r := range calls {
+		for j := r[0]; j < r[1]; j++ {
+			draw[j] = softened
+		}
+	}
 	for _, r := range kept {
 		for j := r[0]; j < r[1]; j++ {
-			bright[j] = true
+			draw[j] = func(s string) string { return s }
 		}
 	}
 	for j := range out {
-		if out[j] != "" && out[j] != cardRule && !bright[j] {
+		switch {
+		case out[j] == "" || out[j] == cardRule:
+		case draw[j] != nil:
+			out[j] = draw[j](out[j])
+		default:
 			out[j] = faint(out[j])
 		}
 	}
@@ -446,6 +459,21 @@ const noAnswer = "No answer yet"
 // faint: a styled line, faint throughout (faint again after each reset)
 func faint(s string) string {
 	return "\x1b[2m" + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0;2m") + "\x1b[0m"
+}
+
+// softened: a tool call's line, in soft throughout (what's dimmed in it
+// too; its colors kept, its ● dimmed); faint without a theme
+func softened(s string) string {
+	on, _, _ := strings.Cut(soft.Render("x"), "x")
+	if soft.GetFaint() || on == "" {
+		return faint(s)
+	}
+	dot := green.Render("● ")
+	if rest, ok := strings.CutPrefix(s, dot); ok {
+		return green.Faint(true).Render("● ") + softened(rest)
+	}
+	s = strings.ReplaceAll(s, "\x1b[2m", "")
+	return on + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+on) + "\x1b[0m"
 }
 
 // The tools, by what they do: how a summary counts them (see toolsSummary).

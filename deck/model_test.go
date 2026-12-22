@@ -1064,11 +1064,13 @@ func TestToolsFolded(t *testing.T) {
 }
 
 // The last prompt and all it answered since, as is; the rest (what came
-// before, the tools on the way), faint
+// before, the tools on the way), faint without a theme
 func TestTranscriptPastFaint(t *testing.T) {
 	was := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	defer lipgloss.SetColorProfile(was)
+	defer func(s lipgloss.Style) { soft = s }(soft)
+	soft = dim // (no theme's: see TestLastCallsSoft)
 	e := func(kind transcript.Kind, text string) transcript.Entry {
 		return transcript.Entry{Kind: kind, Text: text}
 	}
@@ -1100,6 +1102,56 @@ func TestTranscriptPastFaint(t *testing.T) {
 		if old && l != "" && strings.Count(l, "\x1b[0m") != 1 {
 			t.Errorf("%q: faint not kept after a reset: %q", plain, l)
 		}
+	}
+}
+
+// The tools the last turn called: between its text and what's faint (what
+// they returned, the turns before), folded or not; without a theme, faint
+func TestLastCallsSoft(t *testing.T) {
+	was, wasSoft := lipgloss.ColorProfile(), soft
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer func() { soft = wasSoft; lipgloss.SetColorProfile(was) }()
+	e := func(kind transcript.Kind, name, text string) transcript.Entry {
+		return transcript.Entry{Kind: kind, Name: name, Text: text}
+	}
+	entries := []transcript.Entry{
+		e(transcript.Prompt, "", "first"), e(transcript.Tool, "Bash", "old"), e(transcript.Result, "", "past"),
+		e(transcript.Prompt, "", "second"), e(transcript.Tool, "Bash", "make"), e(transcript.Result, "", "built"),
+		e(transcript.Text, "", "so far"), e(transcript.Tool, "Read", "a.go"), e(transcript.Tool, "Bash", "ls"),
+	}
+	line := func(open bool, what string) string {
+		t.Helper()
+		for _, turn := range transcriptTurns(entries, 60, false, open) {
+			for _, l := range turn {
+				if strings.Contains(ansi.Strip(l), what) {
+					return l
+				}
+			}
+		}
+		t.Fatalf("no %q", what)
+		return ""
+	}
+	soft = lipgloss.NewStyle().Foreground(lipgloss.Color("#646464"))
+	on := "\x1b[38;2;100;100;100m"
+	for _, open := range []bool{false, true} {
+		if l := line(open, "make"); !strings.Contains(l, on+" make") || strings.Contains(l, "\x1b[2m") {
+			t.Errorf("open %v, a call: %q", open, l)
+		}
+		for _, what := range []string{"old", "built"} {
+			if l := line(open, what); !strings.HasPrefix(l, "\x1b[2m") || strings.Contains(l, on) {
+				t.Errorf("open %v, %s not faint: %q", open, what, l)
+			}
+		}
+		if l := line(open, "so far"); strings.Contains(l, on) || strings.Contains(l, "\x1b[2m") {
+			t.Errorf("open %v, its text: %q", open, l)
+		}
+	}
+	if l := line(false, "Read 1 file"); !strings.Contains(l, on+"Read 1 file") {
+		t.Errorf("folded: %q", l)
+	}
+	soft = dim
+	if l := line(false, "make"); !strings.HasPrefix(l, "\x1b[2m") {
+		t.Errorf("no theme: %q", l)
 	}
 }
 
