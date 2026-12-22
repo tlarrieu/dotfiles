@@ -276,7 +276,7 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 // face and name; no one's, gUnassigned
 func TestTicketAssignee(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "$", "z", "a") // (Alice's: folded, as closed ones, see list)
+	press(m, "b", "z", "a") // (Alice's: folded, as closed ones, see list)
 	for key, want := range map[string]string{"space:INV-33": gAssignee + " +Alice Martin", "space:INV-35": gUnassigned + " "} {
 		pickKey(t, m, key)
 		if view := ansi.Strip(m.View()); !regexp.MustCompile(`· ` + want).MatchString(view) {
@@ -285,8 +285,9 @@ func TestTicketAssignee(t *testing.T) {
 	}
 }
 
-// ctrl+tab on a ticket with an agent: its Agent tab, then its Discussion (a
-// comment waiting on me: first), its Ticket tab, in turn; a Sentry issue:
+// ctrl+tab on a ticket with an agent: from its Ticket tab, its Discussion,
+// its Agent tab, back, in their order whatever waits on me (see tabOrder);
+// a Sentry issue:
 // no Discussion tab, its Issue tab shown for it
 func TestTicketTabsCycle(t *testing.T) {
 	m, _ := demoModel(t)
@@ -299,11 +300,11 @@ func TestTicketTabsCycle(t *testing.T) {
 		press(m, "ctrl+tab")
 		got = append(got, m.shownTab())
 	}
-	if got[0] != tabAgent || got[1] != tabDiscussion || got[2] != tabMain {
+	if got[0] != tabDiscussion || got[1] != tabAgent || got[2] != tabMain {
 		t.Errorf("ctrl+tab: tabs %v", got)
 	}
 	press(m, "ctrl+shift+tab")
-	if m.shownTab() != tabDiscussion {
+	if m.shownTab() != tabAgent {
 		t.Errorf("ctrl+shift+tab: tab %d", m.shownTab())
 	}
 	m.setTab(tabDiscussion)

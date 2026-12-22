@@ -378,8 +378,10 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	switch k {
 	case "j", "down", "k", "up", "G", "ctrl+d", "ctrl+u", "pgdown", "pgup", "home", "end", "ctrl+n", "ctrl+p", "alt+tab", "alt+shift+tab", "g", "y":
 	default:
-		m.chord = ""
-		return nil
+		if tabOfKey(k) < 0 { // (its tabs by their keys too, see tabKeys)
+			m.chord = ""
+			return nil
+		}
 	}
 	var cmd tea.Cmd
 	m.inPeek(p, func() {

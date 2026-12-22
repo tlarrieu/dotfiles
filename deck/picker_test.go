@@ -33,7 +33,7 @@ func mouse(m *model, button tea.MouseButton, y int) {
 func TestPickerClick(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
-	press(m, "$", "z", "a") // (Alice's: folded, as closed ones, see list)
+	press(m, "b", "z", "a") // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33")
 	press(m, "a")
 	if m.picker == nil {
@@ -66,7 +66,7 @@ func TestPickerWheel(t *testing.T) {
 		fmt.Fprintf(&members, "u%d\tPerson %02d\t-\n", i, i)
 	}
 	s.replies["linear_members"] = members.String()
-	press(m, "$", "z", "a")
+	press(m, "b", "z", "a")
 	pickKey(t, m, "space:INV-33")
 	press(m, "a")
 	if m.picker == nil {

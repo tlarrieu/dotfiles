@@ -196,6 +196,9 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 	if !m.lineOn() {
 		return nil, false
 	}
+	if tabOfKey(k) >= 0 { // (a tab by its kind: the mode left, see showTabKind)
+		return nil, false
+	}
 	c, codes := m.lines, m.paneCodes
 	on, onStop := m.lineStop()
 	switch k {

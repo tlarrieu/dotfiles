@@ -98,6 +98,7 @@ const (
 	gDue              = "󰃰" // md calendar clock
 	gProgress         = "󰦕" // md progress check: its sub-issues done, of all
 	gProject          = "󰉖" // md folder outline: a project's
+	gDollar           = "󰇁" // md currency usd: the Agent tab's key ($, see tabKeys)
 )
 
 const (

@@ -38,9 +38,9 @@ func TestDetailNoRule(t *testing.T) {
 			}
 		}
 		tabs := string([]rune(lines[2])[left:]) // (the top line, a blank one, the tabs)
-		lead := "  Agent"                       // (a cell of padding, the pill's: its cap's room; a theme's: its dim pill's cap)
+		lead := "  " + gDollar + " Agent"       // (a cell of padding, the pill's: its cap's room; a theme's: its dim pill's cap; its key's glyph)
 		if pill.GetBackground() != (lipgloss.NoColor{}) {
-			lead = " " + gCapLeft + "Agent"
+			lead = " " + gCapLeft + gDollar + " Agent"
 		}
 		if !strings.HasPrefix(tabs, lead) {
 			t.Fatalf("full %v: the tabs not a cell in: %q", full, tabs)
@@ -60,7 +60,7 @@ func TestPickerStaysPut(t *testing.T) {
 	m, s := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
-	press(m, "$", "z", "a") // (Alice's: folded, as closed ones, see list)
+	press(m, "b", "z", "a") // (Alice's: folded, as closed ones, see list)
 	pickKey(t, m, "space:INV-33")
 	press(m, "a")
 	if m.picker == nil {

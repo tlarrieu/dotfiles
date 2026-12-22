@@ -1499,6 +1499,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 	}
+	if t := tabOfKey(k); t >= 0 { // a tab by its kind, wherever its pill (see tabKeys)
+		m.showTabKind(t)
+		return nil
+	}
 	switch k {
 	case "q", "à": // (à: my vim's; ctrl+c: whatever is open, see above)
 		return tea.Quit
@@ -1576,8 +1580,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.help = true
 	case "ç": // the agents' worktrees (see worktrees.go)
 		return m.openPool()
-	case "$", "u": // a view, again: the stages'
-		v := map[string]mode{"$": projectsMode, "u": nextMode}[k]
+	case "b", "u": // a view, again: the stages'
+		v := map[string]mode{"b": projectsMode, "u": nextMode}[k]
 		if m.mode == v {
 			v = stagesMode
 		}

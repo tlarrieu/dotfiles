@@ -274,16 +274,21 @@ func banded(s string) string { return bandCap.Render(gCapLeft) + s + bandCap.Ren
 type tabSpot struct{ x, end, tab int }
 
 // tabBar: the pills, as paneBody lays them (two cells apart), their spots
-// noted (tabs: the tab each stands for); too many for width, the last
-// ones dropped, the active one's kept (on, see shownTab): on a line, each
-// shown where a click finds it
-func (m *model) tabBar(pills []string, tabs []int, on, width int) []string {
+// noted (tabs: the tab each stands for); built with their keys told (see
+// tabPill), too wide for width without them, then too many: the last ones
+// dropped, the active one's kept (on, see shownTab): on a line, each shown
+// where a click finds it
+func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int) []string {
+	pills := build(true)
 	total := func() int {
 		n := 0
 		for _, p := range pills {
 			n += w(p) + 2
 		}
 		return n - 2
+	}
+	if total() > width {
+		pills = build(false)
 	}
 	for i := len(pills) - 1; i >= 0 && len(pills) > 1 && total() > width; i-- {
 		if tabs[i] != on {
@@ -301,8 +306,9 @@ func (m *model) tabBar(pills []string, tabs []int, on, width int) []string {
 
 // tabPill: a tab's name (its count after a bar), the active one on a pill
 // (as a section's header), the others on a dim one (no theme: a cell in on
-// each side), so that none moves
-func tabPill(name string, on bool) string {
+// each side), so that none moves; keys: its key's glyph before it, dim
+// (see tabKeys)
+func tabPill(tab int, name string, on, keys bool) string {
 	style, tinted := pill, pill.GetBackground() != (lipgloss.NoColor{})
 	if on {
 		style = band.Bold(true)
@@ -324,6 +330,9 @@ func tabPill(name string, on bool) string {
 		text = style.Render(mark+tab+" ") + bar + style.Render(" "+count)
 	} else {
 		text = style.Render(mark + name)
+	}
+	if keys {
+		text = style.Bold(false).Faint(true).Render(tabKeys[tab].glyph+" ") + text // (two cells wide: its space styled with it)
 	}
 	switch {
 	case on:
@@ -1001,7 +1010,7 @@ var keyRows = []struct {
 			{"ctrl+,", "settings"}, {"?", "help"}, {"esc", "clear filter"}, {"ctrl+c/z", "discard box / bring back"}, {"q/à", "quit"}}, nil},
 		{"Move", [][2]string{{"j/k", "next / prev row"}, {"ctrl+d/u", "half page down / up"}, {"gg/G", "top / bottom"},
 			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"é", "filter"}}, nil},
-		{"Views", [][2]string{{"$", "projects"}, {"u", "focus"},
+		{"Views", [][2]string{{"b", "projects"}, {"u", "focus"},
 			{"za", "show / hide done"}, {"gp", "pin projects"}}, nil},
 	}},
 	{"On a row", []keyGroup{
@@ -1015,7 +1024,7 @@ var keyRows = []struct {
 		{"Sentry", [][2]string{{"s", "resolve / archive"}, {"a", "assignee"}}, nil},
 	}},
 	{"Side pane", []keyGroup{
-		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"},
+		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"}, {"1-4/$", "tab by the number on its pill"},
 			{"ctrl+n/p", "next / prev row"}, {"pgdn/pgup", "scroll down / up"}, {"home/end", "top / end"},
 			{"ctrl+t", "pick a diff file"}}, nil},
 		{"Full screen", [][2]string{{"j/k gg/G", "scroll"}, {"þ/ß", "next / prev hunk"}, {"ctrl+n/p", "next / prev file"},
@@ -1984,9 +1993,9 @@ func (m *model) viewDetail(width int) string {
 	d := m.details[detailKey(r)]
 	fetched := d != nil && (d.static || !d.at.IsZero() && d.err == "" || d.Checks != nil)
 
-	// Its tabs, in the order its task wants (see tabOrder)
+	// Its tabs, always in the same order (see tabOrder)
 	tab := m.shownTab()
-	var tabs []string
+	var names []string
 	var ids []int
 	for _, i := range m.tabOrder(r) {
 		name := tabNames[i]
@@ -2010,10 +2019,16 @@ func (m *model) viewDetail(width int) string {
 				}
 			}
 		}
-		tabs = append(tabs, tabPill(name+count, i == tab))
+		names = append(names, name+count)
 		ids = append(ids, i)
 	}
-	tabs = m.tabBar(tabs, ids, tab, inner)
+	tabs := m.tabBar(func(keys bool) []string {
+		var pills []string
+		for j, name := range names {
+			pills = append(pills, tabPill(ids[j], name, ids[j] == tab, keys))
+		}
+		return pills
+	}, ids, tab, inner)
 
 	var content []string
 	switch {

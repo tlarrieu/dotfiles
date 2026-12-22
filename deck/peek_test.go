@@ -55,6 +55,12 @@ func TestPeekListed(t *testing.T) {
 	if m.peekShown() == nil || m.peekShown().tab == before || len(s.ran) != n || m.ask != nil || m.picker != nil || m.detailFull {
 		t.Errorf("keys: tab %d (was %d), ran %q, ask %v, picker %v, full %v", m.peekShown().tab, before, s.ran[n:], m.ask != nil, m.picker != nil, m.detailFull)
 	}
+	for key, want := range map[string]int{"3": tabDiff, "«": tabDiscussion, "1": tabMain} { // (its tabs by their keys, see tabKeys)
+		press(m, key)
+		if m.peekShown() == nil || m.peekShown().tab != want {
+			t.Errorf("%s in the peek: tab %d, want %d", key, m.peekShown().tab, want)
+		}
+	}
 	press(m, "esc")
 	if m.peekShown() != nil || m.selected().Key != sel || m.shownTab() != tab {
 		t.Errorf("esc: peek %v, on %s tab %d", m.peekShown() != nil, m.selected().Key, m.shownTab())

@@ -166,8 +166,8 @@ type paneTab struct {
 
 // pane: a detail pane of a row with no pull request's tabs (an issue's, a
 // ticket's): its tabs, the Agent tab (when it has something to show) and
-// the Code tab of its agent's work (see codeShown) with them, in the order
-// its task wants (see tabOrder)
+// the Code tab of its agent's work (see codeShown) with them, always in the
+// same order (see tabOrder)
 func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	shown := m.shownTab()
 	if m.codeShown(r) {
@@ -184,14 +184,19 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	if !ok {
 		on = tabs[0]
 	}
-	var pills []string
 	var ids []int
 	for _, i := range m.tabOrder(r) {
-		if t, ok := byTab[i]; ok {
-			pills, ids = append(pills, tabPill(t.name, t.tab == on.tab)), append(ids, t.tab)
+		if _, ok := byTab[i]; ok {
+			ids = append(ids, i)
 		}
 	}
-	pills = m.tabBar(pills, ids, on.tab, width)
+	pills := m.tabBar(func(keys bool) []string {
+		var pills []string
+		for _, i := range ids {
+			pills = append(pills, tabPill(i, byTab[i].name, i == on.tab, keys))
+		}
+		return pills
+	}, ids, on.tab, width)
 	head := m.rowHead(r, width)
 	if on.tab == tabAgent {
 		return m.paneBody(pills, head, false, m.agentContent(r, width), true, false, width, height)

@@ -7,8 +7,9 @@ import (
 	"deck/board"
 )
 
-// The tabs, in the order the task at hand wants (see tabOrder): each row
-// kind, each stage, what needs me first
+// The tabs, in the order the task at hand wants (see tabPriority): each
+// row kind, each stage, what needs me first, landed on; shown always in
+// the same order (see tabOrder)
 func TestTabOrder(t *testing.T) {
 	m, _ := demoModel(t)
 	const (
@@ -26,8 +27,11 @@ func TestTabOrder(t *testing.T) {
 	reviewing := &detail{Threads: []thread{{Mine: true, Comments: []comment{{Author: "bob"}}}}}
 	check := func(name string, r *board.Row, want []int, land int) {
 		t.Helper()
-		if got := m.tabOrder(r); !slices.Equal(got, want) {
+		if got := m.tabPriority(r); !slices.Equal(got, want) {
 			t.Errorf("%s: tabs %v, want %v", name, got, want)
+		}
+		if got := m.tabOrder(r); !slices.IsSorted(got) || !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+			t.Errorf("%s: shown %v, not in their order", name, got)
 		}
 		if got := m.landTab(r); got != land {
 			t.Errorf("%s: lands on %d, want %d", name, got, land)
@@ -124,7 +128,7 @@ func TestTabOrder(t *testing.T) {
 }
 
 // A row lands on its first tab, whatever was looked at before; the tab
-// chosen holds on it as it changes (pills reordering under it), not once
+// chosen holds on it as it changes, not once
 // moved off it and back
 func TestTabLanding(t *testing.T) {
 	m, _ := demoModel(t)
@@ -152,7 +156,7 @@ func TestTabLanding(t *testing.T) {
 	press(m, "j", "k")
 	landed := m.shownTab()
 	m.details[detailKey(r)] = &detail{Threads: []thread{{Author: "bob"}}, fetched: fetched{static: true}}
-	if m.shownTab() != landed || m.tabOrder(r)[1] != tabDiscussion {
-		t.Errorf("details come: tab %d, was %d; order %v", m.shownTab(), landed, m.tabOrder(r))
+	if m.shownTab() != landed || m.tabPriority(r)[1] != tabDiscussion {
+		t.Errorf("details come: tab %d, was %d; order %v", m.shownTab(), landed, m.tabPriority(r))
 	}
 }

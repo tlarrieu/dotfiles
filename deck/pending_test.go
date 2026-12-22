@@ -30,7 +30,7 @@ func TestPendingTab(t *testing.T) {
 	if s.lastOf("work_pending") != "work_pending "+r.Dir {
 		t.Fatalf("called %q", s.called)
 	}
-	if got := m.tabOrder(r); !slices.Equal(got, []int{tabAgent, tabPending, tabDiff}) {
+	if got := m.tabOrder(r); !slices.Equal(got, []int{tabAgent, tabDiff, tabPending}) {
 		t.Fatalf("tabs %v", got)
 	}
 	showTab(m, tabPending)
@@ -67,7 +67,7 @@ func TestPendingOfPR(t *testing.T) {
 		t.Fatalf("its checkout: %q", m.pendingDir(pr))
 	}
 	drain(m, m.fetchDetails())
-	if got := m.tabOrder(pr); len(got) < 2 || got[0] != tabAgent || got[1] != tabPending {
+	if got := m.tabOrder(pr); len(got) < 2 || got[0] != tabAgent || got[len(got)-1] != tabPending {
 		t.Errorf("tabs %v", got)
 	}
 }

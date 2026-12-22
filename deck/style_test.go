@@ -155,9 +155,15 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gOutbox", gOutbox, 0xF011D},
 		{"gTick", gTick, 0x25B0},
 		{"gTickEmpty", gTickEmpty, 0x25B1},
+		{"gDollar", gDollar, 0xF01C1},
 	} {
 		if r := []rune(g.got); len(r) != 1 || r[0] != g.want {
 			t.Errorf("%s: %q, want U+%X", g.name, g.got, g.want)
+		}
+	}
+	for tab, want := range map[int]rune{tabMain: 0xF0CA0, tabDiscussion: 0xF0CA2, tabDiff: 0xF0CA4, tabPending: 0xF0CA6, tabAgent: 0xF01C1} { // (the tabs' keys: md numeric 1 circle on, see tabKeys)
+		if r := []rune(tabKeys[tab].glyph); len(r) != 1 || r[0] != want {
+			t.Errorf("tabKeys[%d]: %q, want U+%X", tab, tabKeys[tab].glyph, want)
 		}
 	}
 	for i, d := range pickDigits { // (a small picker's numbers: md numeric 1 on)
