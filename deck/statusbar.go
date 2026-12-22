@@ -213,7 +213,7 @@ func (m *model) viewBottom() string {
 			glyph += " " + plural(n, "note")
 		}
 	}
-	left := []barBlock{{glyph, ink, dark}}
+	left := []barBlock{{" " + glyph + " ", ink, dark}} // (a cell more on each side, as nvim's)
 	if row := barRow(m.selected(), m.shortNames); row != "" {
 		left = append(left, barBlock{row, midInk, mid})
 	}

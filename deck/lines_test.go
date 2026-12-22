@@ -39,7 +39,7 @@ func TestLineMode(t *testing.T) {
 		t.Fatalf("not on the first line: %+v", m.lines)
 	}
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	if got := lines[len(lines)-1]; !strings.HasPrefix(got, " "+gModeLines+" ") || m.barModeOf() != modeLines {
+	if got := lines[len(lines)-1]; !strings.HasPrefix(got, "  "+gModeLines+"  ") || m.barModeOf() != modeLines {
 		t.Errorf("its mode not told: %q", got)
 	}
 	drawn(m, "j")

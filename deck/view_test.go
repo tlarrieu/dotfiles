@@ -273,19 +273,19 @@ func TestBarMode(t *testing.T) {
 		lines := strings.Split(ansi.Strip(m.View()), "\n")
 		return lines[len(lines)-1]
 	}
-	if got := bottom(); !strings.HasPrefix(got, " "+gModeNormal+" "+sepRight) {
+	if got := bottom(); !strings.HasPrefix(got, "  "+gModeNormal+"  "+sepRight) {
 		t.Errorf("normal: %q", got)
 	}
 	press(m, "g")
-	if got := bottom(); !strings.HasPrefix(got, " "+gModeCommand+" g "+sepRight) || m.barModeOf() != modeCommand {
+	if got := bottom(); !strings.HasPrefix(got, "  "+gModeCommand+" g  "+sepRight) || m.barModeOf() != modeCommand {
 		t.Errorf("g: %q", got)
 	}
 	press(m, "z")
-	if got := bottom(); !strings.HasPrefix(got, " "+gModeNormal+" ") {
+	if got := bottom(); !strings.HasPrefix(got, "  "+gModeNormal+"  ") {
 		t.Errorf("gz, nothing: %q", got)
 	}
 	press(m, "é")
-	if got := bottom(); !strings.HasPrefix(got, " "+gModeInsert+" ") {
+	if got := bottom(); !strings.HasPrefix(got, "  "+gModeInsert+"  ") {
 		t.Errorf("filtering: %q", got)
 	}
 	press(m, "esc", "esc")
@@ -293,7 +293,7 @@ func TestBarMode(t *testing.T) {
 	showTab(m, tabDiscussion)
 	m.View() // (its comments known, as drawn)
 	talkIn(m)
-	if got := bottom(); !strings.HasPrefix(got, " "+gModeLines+" ") || !m.talkOn() { // (a cursor's, as line mode's)
+	if got := bottom(); !strings.HasPrefix(got, "  "+gModeLines+"  ") || !m.talkOn() { // (a cursor's, as line mode's)
 		t.Errorf("comment mode: %q", got)
 	}
 }

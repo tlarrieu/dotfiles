@@ -352,7 +352,7 @@ func TestBarRow(t *testing.T) {
 	bottom := func() string { return ansi.Strip(m.viewBottom()) }
 	for key, want := range map[string]string{"linear:INV-31": "INV-31", "pr:acme/api#4127": gRepo + " api", "sentry:101": "API-3F2"} {
 		pickKey(t, m, key)
-		if b := bottom(); !strings.HasPrefix(b, " "+gModeNormal+" "+sepRight+" "+want+" "+sepRight) || !strings.Contains(b, sepLeft+" "+gUpdated+" ") {
+		if b := bottom(); !strings.HasPrefix(b, "  "+gModeNormal+"  "+sepRight+" "+want+" "+sepRight) || !strings.Contains(b, sepLeft+" "+gUpdated+" ") {
 			t.Errorf("%s: %q", key, b)
 		}
 	}
