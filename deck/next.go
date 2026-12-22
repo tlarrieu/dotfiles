@@ -10,6 +10,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"deck/agents"
 	"deck/board"
 	"deck/source"
 )
@@ -49,6 +50,10 @@ func watchNext(p *tea.Program) {
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, syscall.SIGUSR1, syscall.SIGUSR2)
 	for s := range sigs {
+		if session := agents.TakeShown(); session != "" && s == syscall.SIGUSR1 { // (an agent asked for: see show.go)
+			p.Send(showMsg(session))
+			continue
+		}
 		p.Send(nextMsg{top: s == syscall.SIGUSR1})
 	}
 }

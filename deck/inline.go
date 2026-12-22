@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"deck/agents"
 	"deck/board"
 	"deck/source"
 )
@@ -32,7 +33,7 @@ type promptDraft struct {
 }
 
 // pendingPrompt: a prompt sent to an agent, its transcript not showing it
-// yet: to an agent at work, queued (its terminal holds it for after its
+// yet: to an agent at work, queued (its harness holds it for after its
 // turn)
 type pendingPrompt struct {
 	id     int // (its send's, see promptSentMsg)
@@ -65,7 +66,7 @@ type promptSentMsg struct {
 
 // freeEnough: whether an agent busy so (see agent_free) takes a prompt
 // still: at work (running), it queues it; waiting on me (a question in its
-// terminal it'd answer), gone: not (monitoring: free, its turn over)
+// card it'd answer), gone: not (monitoring: free, its turn over)
 func freeEnough(busy string) bool {
 	return busy == "" || busy == "still working"
 }
@@ -104,7 +105,7 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 		id := m.sends
 		// Queued if its agent's at work as it goes, not as the prompt opened
 		// (its turn over meanwhile: taken at once, Thinking… on it, see
-		// sending): as the rows tell, then as its terminal does (see
+		// sending): as the rows tell, then as the daemon does (see
 		// gotPromptSent)
 		if state, ok := m.agentState(session); ok {
 			queued = state == "running"
@@ -117,6 +118,20 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 			_, busy := sh("agent_free", session)
 			working := busy != nil
 			return promptSentMsg{session: session, key: key, id: id, draft: draft, err: m.sendPieces(session, pieces), queued: &working}
+		})
+	}
+	if agents.InDaemon(session) { // (all it can be told, its harness's word for it)
+		sh := m.sh
+		cmd = tea.Batch(cmd, func() tea.Msg {
+			o, err := agentOptions(sh, session)
+			if err != nil {
+				return nil // (its skills still, as listed from the disk)
+			}
+			var all commandsMsg
+			for _, c := range o.Options.Commands {
+				all = append(all, skill{c.Value, c.About})
+			}
+			return askMsg{a, append(all, skill{"mode", "Set its permission mode (shift+tab: the next one)"})}
 		})
 	}
 	return cmd
@@ -139,9 +154,8 @@ func (m *model) closeInline() {
 
 // Shell commands (as Claude Code's !): ! typed first in the inline
 // prompt, its mode on, the ! not in the input (its prompt's glyph, its
-// card magenta); backspace in it empty: off. Sent, its ! typed in the
-// agent's terminal (as a key: its mode on there), then the command
-// pasted; pending, a draft: "! " before it
+// card magenta); backspace in it empty: off. Sent, the
+// daemon runs it where the agent is, and tells it; pending, a draft: "! " before it
 
 // bashKey: msg taken as ! typed first, or backspace in a shell command
 // empty: its mode on, off (whether it was)
@@ -182,7 +196,7 @@ func (a *ask) setBash(on bool) {
 
 // tookQueued: the prompts queued for an agent whose new turn started
 // (was, now: their starts, by session, see board.Status's Turns): on them,
-// its terminal sending those queued as one, sending now, Thinking… on them
+// its harness sending those queued as one, sending now, Thinking… on them
 // (see sending) until its transcript has them, not on the turn before.
 // Its turn's start, not its state: the moment idle between its two turns
 // too short for deck to see (see watch)
@@ -241,7 +255,7 @@ func (m *model) gotPromptSent(msg promptSentMsg) {
 		d = joinDrafts(d, since)
 	}
 	m.keepDraft(msg.session, d)
-	m.warn("Not sent to the agent: its terminal can't be reached (kept as a draft, i to send it again)")
+	m.warn("Not sent to the agent: %s (kept as a draft, i to send it again)", msg.err.Error())
 }
 
 // joinDrafts: a's then b's, a blank line between; b's images numbered
@@ -319,7 +333,7 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 	d, ok := m.drafts[r.Session]
 	text := strings.TrimRight(d.Text, " \n")
 	if !ok || strings.TrimSpace(text) == "" {
-		return cardBox([]string{faint.Render(gAgents + "  ")}, width) // (i writes there: no telling)
+		return m.settledCard(r.Session, cardBox([]string{faint.Render(gAgents + "  ")}, width), width, cardLine) // (i writes there: no telling)
 	}
 	glyph, edge := gAgents+"  ", cardLine                // (as the open box's prompt, see setBash)
 	if cmd, bash := strings.CutPrefix(text, "!"); bash { // (a shell command's: as its mode shows it, see setBash)
@@ -335,7 +349,7 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 			lines = append(lines, faint.Render(lead)+strings.TrimRight(part, " "))
 		}
 	}
-	return cardBoxIn(lines, width, edge)
+	return m.settledCard(r.Session, cardBoxIn(lines, width, edge), width, edge)
 }
 
 // promptCard: the inline prompt's card, width wide: its input, as tall
@@ -348,9 +362,9 @@ func (m *model) promptCard(a *ask, width int) []string {
 		a.input.Cursor.Style = dim.Transform(markCursor)
 	}
 	if a.bash {
-		return cardBoxIn(strings.Split(a.input.View(), "\n"), width, accent)
+		return m.settledCard(a.session, cardBoxIn(strings.Split(a.input.View(), "\n"), width, accent), width, accent)
 	}
-	return cardBox(strings.Split(a.input.View(), "\n"), width)
+	return m.settledCard(a.session, cardBox(strings.Split(a.input.View(), "\n"), width), width, cardLine)
 }
 
 // promptPop: the skills the inline prompt lists, a card width wide (none

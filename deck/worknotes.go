@@ -425,6 +425,9 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.say("No notes to send: c on lines in line mode to write one")
 		return nil
 	}
+	if r.Session != "" && m.inTerminal(r.Session) {
+		return nil
+	}
 	if r.Session == "" && m.eggFor(r) != noEgg {
 		m.warn("Its agent's on its way: i again once it's up")
 		return nil
@@ -536,8 +539,8 @@ func (m *model) gotNotesSent(msg notesSentMsg) {
 	}
 	m.pending[msg.session] = slices.DeleteFunc(m.pending[msg.session], func(p pendingPrompt) bool { return p.id == msg.turn })
 	if msg.busy != "" {
-		m.warn("Notes not sent: the agent is %s (t: jump to it)", msg.busy)
+		m.warn("Notes not sent: the agent is %s (see its Agent tab)", msg.busy)
 		return
 	}
-	m.warn("Notes not sent: its terminal can't be reached")
+	m.warn("Notes not sent: %s", msg.err.Error())
 }

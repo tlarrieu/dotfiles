@@ -23,6 +23,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
+	"deck/agentd"
 	"deck/agents"
 	"deck/board"
 	"deck/help"
@@ -54,7 +55,9 @@ func main() {
 			os.Exit(0)
 		case (args[0] == "agent" || args[0] == "track") && help.Asked(args[2:]):
 			os.Exit(commandHelp(args[:2]))
-		case (args[0] == "mcp-portal" || args[0] == "kitty-at" || args[0] == "nvim-at" || args[0] == "note") && help.Asked(args[1:]):
+		case (args[0] == "mcp-portal" || args[0] == "note" || args[0] == "agentd") && help.Asked(args[1:]):
+			os.Exit(commandHelp(args[:1]))
+		case args[0] == "agentd" && len(args) > 1 && args[1] != "claude" && help.Asked(args[2:]): // (claude --help: its own)
 			os.Exit(commandHelp(args[:1]))
 		}
 	}
@@ -67,14 +70,11 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "note" { // (see notecmd.go)
 		os.Exit(noteMain(os.Args[2:]))
 	}
-	if len(os.Args) > 1 && os.Args[1] == "kitty-at" { // (see kittyat.go)
-		os.Exit(kittyAt(os.Args[2:]))
-	}
-	if len(os.Args) > 1 && os.Args[1] == "nvim-at" { // (see nvimat.go)
-		os.Exit(nvimAt(os.Args[2:], os.Stderr))
-	}
 	if len(os.Args) > 1 && os.Args[1] == "agent" { // (the agents' commands: see deck/agents)
 		os.Exit(agents.Main(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "agentd" { // (the daemon running agents: see deck/agentd)
+		os.Exit(agentd.Main(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "track" { // (the trackers: see deck/track)
 		os.Exit(track.Main(os.Args[2:], os.Stdout, os.Stderr))
@@ -190,6 +190,9 @@ func main() {
 	if !*demo {
 		defer writePid()() // (super+u's: see next.go)
 		go watchNext(p)
+		if session := agents.TakeShown(); session != "" { // (started for it: see show.go)
+			go p.Send(showMsg(session))
+		}
 		// local-work's cache lags: refreshed behind us, for the next look
 		_, _ = spawn(nil, "local-work")
 		go watchBoard(p, loader)

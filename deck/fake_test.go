@@ -1,13 +1,13 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -240,24 +240,30 @@ func TestFakeHarness(t *testing.T) {
 	in.Close()
 	_ = cmd.Wait()
 
-	t.Log("-- spawning one (agent-spawn)")
-	run(T, []string{"AGENT_HARNESS=fake", "AGENT_DIR=" + project}, deck, "agent", "spawn", "Do it")
-	session, _ := os.ReadFile(filepath.Join(T, "session"))
-	check("its window runs the fake agent, prompt and context passed",
-		strings.Contains(string(session), deck+" agent fake --context $context -- $prompt"))
-	check("told: launched, in the fake harness's name", called("agents.spawn.launched --urgency=normal --print-id Fake")())
-	worktree := ""
-	sc := bufio.NewScanner(strings.NewReader(string(session)))
-	for sc.Scan() {
-		if f := strings.Fields(sc.Text()); len(f) > 1 && f[0] == "cd" {
-			worktree = f[1]
-			break
-		}
+	t.Log("-- spawning one (agent-spawn), run by the daemon")
+	daemon := exec.Command(deck, "agentd")
+	daemon.Env = env
+	if err := daemon.Start(); err != nil {
+		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = daemon.Process.Signal(syscall.SIGTERM); _ = daemon.Wait() })
+	until(func() bool { return strings.HasPrefix(run(T, nil, deck, "agentd", "list"), "#id") })
+	agentd := func() []string { // (the last one's: its id, its directory)
+		rows := strings.Split(strings.TrimSpace(run(T, nil, deck, "agentd", "list")), "\n")
+		f := strings.Split(rows[len(rows)-1], "\t")
+		return []string{f[0], f[len(f)-1]}
+	}
+	run(T, []string{"AGENT_HARNESS=fake", "AGENT_DIR=" + project, "AGENT_PR=sentry:42"}, deck, "agent", "spawn", "Do it")
+	check("told: launched, in the fake harness's name", called("agents.spawn.launched --urgency=normal --print-id Fake")())
+	spawned := agentd()
+	worktree := spawned[1]
 	info, err := os.Stat(worktree)
 	check("in an agent worktree of its own", err == nil && info.IsDir() && worktree != project)
+	check("on its row, its prompt told", until(is("done sentry:42 "+filepath.Base(worktree))))
+	run(T, nil, deck, "agentd", "stop", spawned[0])
+	check("stopped: gone", until(is("")))
 	run(T, []string{"AGENT_HARNESS=nope", "AGENT_DIR=" + project}, deck, "agent", "spawn", "Do it")
-	check("a harness with no launch: not started, told why", called("the nope harness can't launch agents")())
+	check("a harness the daemon doesn't know: not started, told why", called("deck can't drive the nope harness")())
 
 	t.Log("-- its worktree (agent-sweep)")
 	// Every slot not fresh, the sweep free to drop them: its worktree's, and
@@ -291,18 +297,20 @@ func TestFakeHarness(t *testing.T) {
 	head := exec.Command("git", "-C", worktree, "symbolic-ref", "-q", "HEAD")
 	check("on a detached HEAD", head.Run() != nil)
 	run(T, []string{"AGENT_HARNESS=fake", "AGENT_DIR=" + project}, deck, "agent", "spawn", "Do it again")
-	session, _ = os.ReadFile(filepath.Join(T, "session"))
-	check("the next spawn reuses it", strings.Contains(string(session), "cd "+worktree))
+	spawned = agentd()
+	check("the next spawn reuses it", spawned[1] == worktree)
 	times, _ := os.ReadFile(filepath.Join(T, "state", "deck", "spawn-times"))
 	check("timed as reused", strings.Contains(string(times), " worktree-reused\n"))
 	check("its slot taken again", !slotFree())
+	run(T, nil, deck, "agentd", "stop", spawned[0])
+	until(is(""))
 
 	t.Log("-- jumping to one (agent-jump)")
 	cmd, in = agent(project, "Something")
 	until(is("done - fakeproject"))
 	reset()
 	script("agent-jump")
-	check("picked (done), its terminal unknown: told so", called("Can't find this agent's terminal")())
+	check("picked (done): deck brought up on it", called(`require("deck").show()`)())
 	say(in, "/quit")
 	in.Close()
 	_ = cmd.Wait()

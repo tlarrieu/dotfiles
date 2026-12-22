@@ -1,6 +1,9 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
+	"os/exec"
 	"strconv"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -9,14 +12,14 @@ import (
 	"deck/source"
 )
 
-// T: neovim where the row's checked out, in a kitty window (deck nvim-at,
-// see nvimat.go): the agent on it, its own window's; a pull request
-// checked out nowhere, an agent slot's worktree at its head, held while
-// neovim runs. On a diff's tab, the file there (see nvimFile). A ticket,
+// t: neovim where the row's checked out: one already open there brought
+// up, else one run here, in deck's own terminal, deck back once it quits
+// (nvim_at, see nvimat.go). A pull request checked out nowhere: an agent
+// slot's worktree at its head, held while neovim runs. On a diff's tab, the file there (see nvimFile). A ticket,
 // an issue, nothing checked out: why told
 
-// openNvim: T on r: where it's checked out; a pull request checked out
-// nowhere, a worktree of its own (see nvim-at --pr)
+// openNvim: t on r: where it's checked out; a pull request checked out
+// nowhere, a worktree of its own (see nvimAt)
 func (m *model) openNvim(r *board.Row) tea.Cmd {
 	dir := r.Dir
 	if (dir == "" || !dirExists(dir)) && r.Session != "" { // (an agent's row: its worktree)
@@ -26,9 +29,6 @@ func (m *model) openNvim(r *board.Row) tea.Cmd {
 	pr := detailRow(r)
 	switch {
 	case dir != "" && dirExists(dir):
-		if r.Session != "" {
-			args = append(args, "--agent", r.Session)
-		}
 	case r.Issue != nil, r.Ticket != nil:
 		m.say("Nothing checked out there (f: an agent on it, i: one on your prompt)")
 		return nil
@@ -59,19 +59,64 @@ func (m *model) openNvim(r *board.Row) tea.Cmd {
 	if dir != "" {
 		args = append(args, dir)
 	}
-	m.run(nil, "nvim-at", args...)
-	return nil
+	return m.neovim("nvim_at", args...)
 }
 
-// nvimSpot: where T opens a file: its path at line, the new code's; its
+// nvimReady: the neovim to run in deck's terminal (none: one brought up)
+type nvimReady struct {
+	running
+	err error
+}
+
+// nvimOver: it quit (err: its status, if not 0)
+type nvimOver struct{ err error }
+
+// neovim: the one helper (nvim_at, kitty_at) tells, run
+func (m *model) neovim(helper string, args ...string) tea.Cmd {
+	sh := m.sh
+	return func() tea.Msg {
+		var msg nvimReady
+		out, err := sh(helper, args...)
+		if err == nil && out != "" {
+			err = json.Unmarshal([]byte(out), &msg.running)
+		}
+		msg.err = err
+		return msg
+	}
+}
+
+func (m *model) gotNvimReady(msg nvimReady) tea.Cmd {
+	switch {
+	case msg.err != nil:
+		m.warn("No neovim: %v", msg.err)
+		return nil
+	case len(msg.Line) == 0 || m.nvimUp || m.dialogOpen("Neovim"):
+		return nil
+	}
+	c := exec.Command(msg.Line[0], msg.Line[1:]...)
+	c.Dir = msg.Dir
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr // (see describe)
+	m.nvimUp, m.title = true, nvimTitle
+	return tea.Sequence(tea.SetWindowTitle(nvimTitle), m.exec(c, func(err error) tea.Msg { return nvimOver{err} }))
+}
+
+func (m *model) gotNvimOver(msg nvimOver) tea.Cmd {
+	m.nvimUp = false
+	if msg.err != nil {
+		m.warn("nvim: %v", msg.err)
+	}
+	return tea.EnableMouseCellMotion
+}
+
+// nvimSpot: where t opens a file: its path at line, the new code's; its
 // old path at oldLine, the old code's (opened when the file's not in
-// the checkout: the work deleted it, see nvim-at). "", 0: no such side
+// the checkout: the work deleted it, see nvimAt). "", 0: no such side
 type nvimSpot struct {
 	path, from    string
 	line, oldLine int
 }
 
-// nvimFile: the file T opens: line mode's, the cursor's line (on a
+// nvimFile: the file t opens: line mode's, the cursor's line (on a
 // removed one, the nearest added or kept one down, then up); on a diff's
 // tab (Code, Pending), the file atop, at its first line in sight. ok
 // false: none (another tab, the list alone)

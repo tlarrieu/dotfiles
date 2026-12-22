@@ -24,6 +24,7 @@ const (
 	Text                  // what it answered
 	Tool                  // a tool it ran: Name, and Text, a summary of its input
 	Result                // what that returned (its first lines)
+	Output                // what a command of mine printed (!…, /usage)
 	Compacted             // the context got summarized there
 )
 
@@ -33,6 +34,7 @@ type Entry struct {
 	Text  string
 	Lines int       // a result's, in all
 	Error bool      // a result's
+	Input string    // a tool's, as it's called
 	At    time.Time // a prompt's: when Claude Code took it (zero: not said)
 }
 
@@ -125,6 +127,9 @@ func Parse(data []byte) []Entry {
 			if p, ok := prompt(s); ok {
 				out = append(out, Entry{Kind: Prompt, Text: p, At: l.Timestamp})
 			}
+			if o := printed(s); o != "" {
+				out = append(out, Entry{Kind: Output, Text: o})
+			}
 			continue
 		}
 		var blocks []block
@@ -140,7 +145,7 @@ func Parse(data []byte) []Entry {
 			case b.Type == "text" && strings.TrimSpace(b.Text) != "":
 				out = append(out, Entry{Kind: Text, Text: strings.TrimSpace(b.Text)})
 			case b.Type == "tool_use":
-				out = append(out, Entry{Kind: Tool, Name: b.Name, Text: summary(b.Input)})
+				out = append(out, Entry{Kind: Tool, Name: b.Name, Text: summary(b.Input), Input: string(b.Input)})
 			case b.Type == "tool_result":
 				text := resultText(b.Content)
 				out = append(out, Entry{Kind: Result, Text: text, Lines: strings.Count(text, "\n") + 1, Error: b.IsError})
@@ -171,6 +176,29 @@ func prompt(s string) (string, bool) {
 	}
 	return s, true
 }
+
+// printed: what a command of mine printed, as a user message tells it:
+// its output, then its errors ("": none, or nothing)
+func printed(s string) string {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, "<bash-") && !strings.HasPrefix(s, "<local-command-std") {
+		return ""
+	}
+	var out []string
+	for _, tag := range []string{"bash-stdout", "bash-stderr", "local-command-stdout", "local-command-stderr"} {
+		// (to its last closing tag: it may print one itself)
+		_, rest, ok := strings.Cut(s, "<"+tag+">")
+		if i := strings.LastIndex(rest, "</"+tag+">"); ok && i >= 0 {
+			if text := strings.Trim(escapes.ReplaceAllString(rest[:i], ""), "\n"); strings.TrimSpace(text) != "" {
+				out = append(out, text)
+			}
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// escapes: a terminal's sequences (colors)
+var escapes = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 
 // pasted: a paste's tags, around it in what I typed
 var pasted = regexp.MustCompile(`</?pasted_content[^>]*>`)

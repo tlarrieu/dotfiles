@@ -5,14 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"strings"
-
-	"deck/source"
 )
 
 // The fake harness: its agent, deck agent fake (fakeagent.go), answers each
 // prompt by echoing it, so that TestFakeHarness checks the agent scripts
 // need nothing Claude's; the smallest adapter to start a real one from:
-// only what the contract requires (launch, alive; its state told by
+// only what the contract requires (alive; its state told by
 // FakeAgent itself), and the transcript readers. No background sessions,
 // interrupts, handovers, busy turns, nor branding but its label: what
 // needs them goes without. Tools, for its permissions (see FakeAgent).
@@ -31,8 +29,6 @@ func fakeDo(what string, args ...string) (string, bool) {
 		return "", fakeAlive(arg(0))
 	case "tools":
 		return strings.Join(fakeTools(arg(0)), "\n"), true
-	case "launch":
-		return fakeLaunch(args), true
 	case "title":
 		return fakeRead(arg(0), "title", false), true
 	case "last_words":
@@ -62,26 +58,6 @@ func fakeTools(pid string) []string {
 		}
 	}
 	return out
-}
-
-// fakeLaunch: the fish command running a fake agent (see launch in the
-// contract): its first prompt in $prompt with --prompt, more instructions
-// in $context with --context
-func fakeLaunch(flags []string) string {
-	command := strings.Join(source.Command("fake-agent"), " ")
-	prompt := false
-	for _, f := range flags {
-		switch f {
-		case "--context":
-			command += " --context $context"
-		case "--prompt":
-			prompt = true
-		}
-	}
-	if prompt {
-		command += " -- $prompt"
-	}
-	return command
 }
 
 // fakeRead: the last (first: the first) of kind's texts in transcript

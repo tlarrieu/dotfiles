@@ -48,7 +48,7 @@ func TestPromptInline(t *testing.T) {
 	}
 	typed(m, "hello there")
 	press(m, "enter")
-	if s.last(s.called) != "agent_send 1 hello there" || m.ask != nil {
+	if s.last(s.called) != "agent_prompt 1 hello there" || m.ask != nil {
 		t.Fatalf("called %q", s.called)
 	}
 	if len(m.syncing) != 0 { // (its row held while sending, free after)
@@ -66,7 +66,7 @@ func TestPromptInline(t *testing.T) {
 	press(m, "i")
 	typed(m, "then this")
 	press(m, "enter")
-	if s.last(s.called) != "agent_send 1 then this" || !strings.Contains(ansi.Strip(m.View()), "queued, for after its turn") {
+	if s.last(s.called) != "agent_prompt 1 then this" || !strings.Contains(ansi.Strip(m.View()), "queued, for after its turn") {
 		t.Errorf("at work: not queued: %q", s.called)
 	}
 }
@@ -98,7 +98,7 @@ func TestPromptDraft(t *testing.T) {
 	// Not sent: back as a draft, said so
 	sh := m.sh
 	m.sh = func(fn string, args ...string) (string, error) {
-		if fn == "agent_send" {
+		if fn == "agent_prompt" {
 			return "", errors.New("no terminal")
 		}
 		return sh(fn, args...)
@@ -166,7 +166,7 @@ func TestPromptInlineSkills(t *testing.T) {
 		t.Fatalf("not picked: %+v", m.ask)
 	}
 	press(m, "enter")
-	if s.last(s.called) != "agent_send 1 /approve" {
+	if s.last(s.called) != "agent_prompt 1 /approve" {
 		t.Errorf("called %q", s.called)
 	}
 }
@@ -303,7 +303,7 @@ func TestInlineBash(t *testing.T) {
 	m.ask.input.SetValue("git status")
 	press(m, "enter")
 	called := strings.Join(s.called, "\n")
-	if !strings.Contains(called, "agent_type 1 !\nagent_send 1 git status") {
+	if !strings.Contains(called, "agent_shell 1 git status") {
 		t.Fatalf("called %q", s.called)
 	}
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "! git status") || strings.Contains(v, gAgents+"  ! git status") {

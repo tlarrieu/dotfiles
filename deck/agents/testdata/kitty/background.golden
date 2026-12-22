@@ -1,3 +1,0 @@
-@ --to unix:/k2 ls --match id:9
-@ --to unix:/k2 send-text --match id:9 --stdin
-[200~hi[201~

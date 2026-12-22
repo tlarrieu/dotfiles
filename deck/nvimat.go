@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -11,68 +12,54 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"deck/agents"
 	"deck/source"
 	"deck/work"
 )
 
-// nvimAt: deck nvim-at (see deck help nvim-at): neovim in dir, a kitty
-// window's, never deck's terminal (T, see openNvim). An agent on it
-// (--agent): the neovim of its kitty OS window open in dir, else a tab
-// of it made, running one. None: a neovim open in dir (or below it), in
-// any kitty, else a kitty window of its own running one. A pull request
-// checked out nowhere (--pr, no dir): an agent slot's worktree at its
-// head, its neovim holding the slot (see agent-hold); the one already
-// held for it, if any. A file given (--file, at --line): opened there
-// (one running: over its socket, in its current window); not in dir (the
-// work deleted it): --old-file at --old-line, its revision at the base,
-// read-only. Failures told (notify-send: nobody reads its output)
-func nvimAt(args []string, errs io.Writer) int {
-	fs := flag.NewFlagSet("nvim-at", flag.ContinueOnError)
-	fs.SetOutput(errs)
-	session := fs.String("agent", "", "the agent on it: its kitty window's neovim")
-	pr := fs.String("pr", "", "a pull request checked out nowhere (<owner/repo>#<number>), no <dir>")
-	head := fs.String("head", "", "with --pr: its head commit, if known")
-	file := fs.String("file", "", "a file to open, relative to <dir>")
-	line := fs.Int("line", 0, "the file's line")
-	oldFile := fs.String("old-file", "", "the file's old path, opened at the base when the file isn't in <dir>")
-	oldLine := fs.Int("old-line", 0, "the old file's line")
-	usage := "usage: deck nvim-at [--agent <session>] [--file <path> [--line <n>]] [--old-file <path> [--old-line <n>]] <dir>\n" +
-		"       deck nvim-at --pr <owner/repo>#<number> [--head <commit>] [--file …]"
-	if fs.Parse(args) != nil || fs.NArg() != 1 && *pr == "" || fs.NArg() > 1 {
-		fmt.Fprintln(errs, usage)
-		return 2
-	}
-	fail := func(why string) int {
-		fmt.Fprintln(errs, "nvim-at: "+why)
-		_ = exec.Command("notify-send", "--app-name=deck", "deck", "No neovim: "+why).Run()
-		return 1
+// running: a neovim to run in deck's terminal: its command line, in Dir
+// (none: one open there already, brought up)
+type running struct {
+	Dir  string
+	Line []string
+}
+
+// nvimAt: nvim_at (deck's t, see openNvim): neovim in a directory. One
+// open in it (or below it), in any kitty: brought up. None: the one to
+// run, in deck's own terminal. A pull request checked out nowhere (--pr,
+// no directory): an agent slot's worktree at its head (--head, when known),
+// its neovim holding the slot (see agent-hold); the one already held for
+// it, if any. A file given (--file, relative to the directory, at --line):
+// opened there (one running: over its socket, in its current window); not
+// in it (the work deleted it): --old-file at --old-line, its revision at
+// the base, read-only
+func nvimAt(args []string) (r running, err error) {
+	fs := flag.NewFlagSet("nvim_at", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	pr, head := fs.String("pr", "", ""), fs.String("head", "", "")
+	file, line := fs.String("file", "", ""), fs.Int("line", 0, "")
+	oldFile, oldLine := fs.String("old-file", "", ""), fs.Int("old-line", 0, "")
+	if err := fs.Parse(args); err != nil {
+		return r, err
 	}
 	dir := strings.TrimSuffix(fs.Arg(0), "/")
 	hold := false
 	if *pr != "" && dir == "" {
 		if dir = agents.HeldFor(*pr); dir == "" {
-			wt, err := prWorktree(*pr, *head)
-			if err != nil {
-				return fail(err.Error())
+			if dir, err = prWorktree(*pr, *head); err != nil {
+				return r, err
 			}
-			dir, hold = wt, true
+			hold = true
 		}
 	}
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		return fail("no such directory: " + dir)
+	if !dirExists(dir) {
+		return r, errors.New("no such directory: " + dir)
 	}
 	open := nvimOpen{dir: dir}
 	open.pick(*file, *line, *oldFile, *oldLine)
 	if hold {
-		return newKitty(append([]string{"--directory", dir}, open.held(*pr)...), fail)
-	}
-	if *session != "" {
-		if code, done := nvimOfAgent(*session, open); done {
-			return code
-		}
+		return running{dir, open.held(*pr)}, nil
 	}
 	for _, s := range kittySockets() {
 		socket := "unix:" + s
@@ -80,26 +67,13 @@ func nvimAt(args []string, errs io.Writer) int {
 		if !ok {
 			continue
 		}
-		if w, ok := nvimIn(osWindows, dir, nil); ok {
+		if w, ok := nvimIn(osWindows, dir); ok && jumpToX(w.window) {
 			open.send(w.pid)
-			if jumpToX(w.window) {
-				_ = exec.Command("kitty", "@", "--to", socket, "focus-window", "--match", fmt.Sprint("id:", w.id)).Run()
-			}
-			return 0
+			_ = exec.Command("kitty", "@", "--to", socket, "focus-window", "--match", fmt.Sprint("id:", w.id)).Run()
+			return r, nil
 		}
 	}
-	return newKitty(append([]string{"--directory", dir}, open.command()...), fail)
-}
-
-// newKitty: a kitty window of its own, args its arguments, detached
-func newKitty(args []string, fail func(string) int) int {
-	cmd := exec.Command("kitty", args...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		return fail(err.Error())
-	}
-	_ = cmd.Process.Release()
-	return 0
+	return running{dir, open.command()}, nil
 }
 
 // prWorktree: an agent slot's worktree, detached at pull request pr's
@@ -129,36 +103,6 @@ func prWorktree(pr, head string) (string, error) {
 	return wt, err
 }
 
-// nvimOfAgent: open in agent session's kitty OS window: its neovim in
-// open.dir, else a tab of it made, running one (done false: its terminal
-// unknown, a neovim elsewhere then)
-func nvimOfAgent(session string, open nvimOpen) (code int, done bool) {
-	socket, id, err := agents.Terminal(session)
-	if err != nil {
-		return 0, false
-	}
-	osWindows, ok := kittyLs(socket)
-	if !ok {
-		return 0, false
-	}
-	agentID, _ := strconv.Atoi(id)
-	if agents.Jump(session) != 0 { // (its X window up, the other agents' sent back)
-		return 1, true
-	}
-	if w, ok := nvimIn(osWindows, open.dir, &agentID); ok {
-		open.send(w.pid)
-		_ = exec.Command("kitty", "@", "--to", socket, "focus-window", "--match", fmt.Sprint("id:", w.id)).Run()
-		return 0, true
-	}
-	launch := append([]string{"@", "--to", socket, "launch", "--type=tab", "--match", "window_id:" + id, "--cwd", open.dir},
-		open.command()...)
-	if out, err := exec.Command("kitty", launch...).CombinedOutput(); err != nil {
-		fmt.Fprintln(os.Stderr, "nvim-at: no tab beside the agent:", strings.TrimSpace(string(out)))
-		return 1, true
-	}
-	return 0, true
-}
-
 // nvimWindow: a kitty window running neovim: its OS window (an X window
 // id), its own id, neovim's pid
 type nvimWindow struct {
@@ -167,21 +111,16 @@ type nvimWindow struct {
 }
 
 // nvimIn: the kitty window running neovim open in dir (or below it), of
-// those OS windows (beside: only the one holding that kitty window, an
-// agent's), its OS window's active tab first; ok false: none
-func nvimIn(osWindows []kittyOS, dir string, beside *int) (best nvimWindow, ok bool) {
+// those OS windows, its OS window's active tab first; ok false: none. One
+// deck runs in its own terminal too: where it runs, not its window
+func nvimIn(osWindows []kittyOS, dir string) (best nvimWindow, ok bool) {
+	in := func(cwd string) bool { return cwd == dir || strings.HasPrefix(cwd, dir+"/") }
 	rank := 0
 	for _, o := range osWindows {
-		if beside != nil && !holds(o, *beside) {
-			continue
-		}
 		for _, t := range o.Tabs {
 			for _, w := range t.Windows {
-				if w.Cwd != dir && !strings.HasPrefix(w.Cwd, dir+"/") {
-					continue
-				}
 				for _, p := range w.Running {
-					if len(p.Cmdline) == 0 || filepath.Base(p.Cmdline[0]) != "nvim" {
+					if len(p.Cmdline) == 0 || filepath.Base(p.Cmdline[0]) != "nvim" || !in(w.Cwd) && !in(p.Cwd) {
 						continue
 					}
 					if r := 1 + b2i(t.Active); r > rank {
@@ -193,18 +132,6 @@ func nvimIn(osWindows []kittyOS, dir string, beside *int) (best nvimWindow, ok b
 		}
 	}
 	return best, rank > 0
-}
-
-// holds: whether OS window o holds kitty window id
-func holds(o kittyOS, id int) bool {
-	for _, t := range o.Tabs {
-		for _, w := range t.Windows {
-			if w.ID == id {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // nvimOpen: what neovim opens: in dir, a file (relative to it; "":

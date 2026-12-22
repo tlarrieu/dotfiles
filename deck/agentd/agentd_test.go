@@ -1,0 +1,408 @@
+package agentd
+
+import (
+	"bytes"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"sort"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"deck/agentd/wire"
+)
+
+// world: a machine of its own, deck built in it (its daemon run as
+// systemd would), what shows on screen stubbed: each call logged in calls
+type world struct {
+	t            *testing.T
+	dir, project string
+	deck, calls  string
+}
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("drives the daemon for some seconds")
+	}
+	// (not t.TempDir: its path may be too long for a socket's; and what's
+	// left in the background may still write there as the test ends)
+	dir, err := os.MkdirTemp("", "agentd-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { time.Sleep(300 * time.Millisecond); _ = os.RemoveAll(dir) })
+	w := &world{t: t, dir: dir, project: filepath.Join(dir, "project"), deck: filepath.Join(dir, "bin", "deck"), calls: filepath.Join(dir, "calls")}
+	for _, d := range []string{"bin", "run", "project"} {
+		_ = os.MkdirAll(filepath.Join(dir, d), 0o755)
+	}
+	if out, err := exec.Command("go", "build", "-o", w.deck, "deck").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	for _, s := range []string{"notify-send", "paplay", "awesome-client", "gdbus", "kitty", "systemctl"} {
+		body := fmt.Sprintf("#!/bin/sh\necho \"%s $*\" >>'%s'\n", s, w.calls)
+		if s == "systemctl" { // (systemd: runs the daemon)
+			body += "[ -n \"$NO_SYSTEMD\" ] && { echo no unit; exit 5; }\nsetsid -f '" + w.deck + "' agentd >>'" + dir + "/log' 2>&1\n"
+		}
+		_ = os.WriteFile(filepath.Join(dir, "bin", s), []byte(body), 0o755)
+	}
+	for k, v := range map[string]string{"HOME": dir, "PATH": filepath.Join(dir, "bin") + ":/usr/bin:/bin", // (not mine: the real claude is on it)
+
+		"XDG_RUNTIME_DIR": filepath.Join(dir, "run"), "XDG_STATE_HOME": filepath.Join(dir, "state"),
+		"XDG_CACHE_HOME": filepath.Join(dir, "cache"), "XDG_CONFIG_HOME": filepath.Join(dir, "config"),
+		"DECK_BIN": w.deck, "AGENT_HARNESS": "fake", "FAKE_AGENT_DELAY": "0.2", "DECK_AGENT": "", "WINDOWID": "42", "NO_SYSTEMD": ""} {
+		t.Setenv(k, v)
+	}
+	return w
+}
+
+// daemon: run until the test ends
+func (w *world) daemon() *exec.Cmd {
+	w.t.Helper()
+	cmd := exec.Command(w.deck, "agentd")
+	var errs bytes.Buffer
+	cmd.Stderr = &errs
+	if err := cmd.Start(); err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(func() {
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+		_ = cmd.Wait()
+		if w.t.Failed() {
+			w.t.Logf("the daemon: %s", errs.String())
+		}
+		if strings.Contains(errs.String(), "panic") || strings.Contains(errs.String(), "DATA RACE") {
+			w.t.Error(errs.String())
+		}
+	})
+	w.until("the daemon answers", func() bool {
+		c, err := Dial()
+		if err == nil {
+			c.Close()
+		}
+		return err == nil
+	})
+	return cmd
+}
+
+func (w *world) until(what string, f func() bool) {
+	w.t.Helper()
+	for range 100 {
+		if f() {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	w.t.Fatalf("never: %s (listed: %q)", what, w.listed())
+}
+
+// cli: deck agentd's output, from the project
+func (w *world) cli(args ...string) (string, error) {
+	cmd := exec.Command(w.deck, append([]string{"agentd"}, args...)...)
+	cmd.Dir = w.project
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+func (w *world) client() *Client {
+	w.t.Helper()
+	c, err := Dial()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(c.Close)
+	return c
+}
+
+func (w *world) ask(c *Client, q Request) Reply {
+	w.t.Helper()
+	r, err := c.Ask(q)
+	if err != nil {
+		w.t.Fatalf("%+v: %v", q, err)
+	}
+	return r
+}
+
+// listed: agent-list's rows: <state> <project>
+func (w *world) listed() string {
+	out, _ := exec.Command(w.deck, "agent", "list").Output()
+	var rows []string
+	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n")[1:] {
+		f := strings.Split(l, "\t")
+		rows = append(rows, f[1]+" "+f[4])
+	}
+	sort.Strings(rows)
+	return strings.Join(rows, ", ")
+}
+
+// upTo: the events till one of kind (in state, if given), as "kind text"
+func upTo(t *testing.T, c *Client, kind, state string) []string {
+	t.Helper()
+	late := time.AfterFunc(10*time.Second, c.Close)
+	defer late.Stop()
+	var said []string
+	for {
+		r, err := c.Next()
+		if err != nil {
+			t.Fatalf("no %s %s, only %q: %v", kind, state, said, err)
+		}
+		if r.Event == nil {
+			continue
+		}
+		said = append(said, strings.TrimSpace(r.Event.Kind+" "+r.Event.Text+r.Event.State))
+		if r.Event.Kind == kind && (state == "" || r.Event.State == state) {
+			return said
+		}
+	}
+}
+
+// An agent's life: spawned idle, watched, prompted, interrupted, stopped;
+// its state file as any agent's, the watchers told alike
+func TestLife(t *testing.T) {
+	w := newWorld(t)
+	w.daemon()
+	id, err := w.cli("spawn")
+	if err != nil {
+		t.Fatal(id, err)
+	}
+	w.until("listed idle", func() bool { return w.listed() == "idle project" })
+	b, _ := os.ReadFile(filepath.Join(w.dir, "run", "agents", id))
+	if f := strings.Fields(string(b)); len(f) < 6 || f[3] != "-" || f[4] != "-" || f[5] != "-" {
+		t.Errorf("a terminal in its state file: %s", b)
+	}
+
+	one, two := w.client(), w.client()
+	if r := w.ask(one, Request{Do: "watch", Agent: id}); r.Agents[0].State != "idle" || len(r.Turn) != 0 {
+		t.Errorf("watched: %+v", r)
+	}
+	w.ask(two, Request{Do: "watch", Agent: id})
+	if out, err := w.cli("prompt", id, "Fix", "it"); err != nil {
+		t.Fatal(out)
+	}
+	want := []string{"state running", "prompt Fix it", "delta Did:", "delta Fix", "delta it", "message Did: Fix it", "over", "state done"}
+	for _, c := range []*Client{one, two} {
+		if got := upTo(t, c, State, "done"); !reflect.DeepEqual(got, want) {
+			t.Errorf("told %q\nwant %q", got, want)
+		}
+	}
+	w.until("listed done", func() bool { return w.listed() == "done project" })
+	w.until("its Done told", func() bool {
+		b, _ := os.ReadFile(w.calls)
+		return strings.Contains(string(b), "Done: project · Fix it Did: Fix it")
+	})
+	// (come after it: its turn whole, no pieces)
+	r := w.ask(w.client(), Request{Do: "watch", Agent: id})
+	if len(r.Turn) != 2 || r.Turn[0].Text != "Fix it" || r.Turn[1].Kind != Message {
+		t.Errorf("its turn: %+v", r.Turn)
+	}
+
+	// Interrupted: the session goes on. Not at work: nothing to
+	ask := w.client()
+	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: strings.Repeat("long ", 5)})
+	upTo(t, one, Delta, "")
+	w.ask(ask, Request{Do: "interrupt", Agent: id})
+	if got := upTo(t, one, State, "idle"); slices.ContainsFunc(got, func(s string) bool { return strings.HasPrefix(s, Message) }) {
+		t.Errorf("interrupted, yet said it all: %q", got)
+	}
+	if _, err := ask.Ask(Request{Do: "interrupt", Agent: id}); err == nil {
+		t.Error("interrupted, idle")
+	}
+
+	// Two prompts in a row: both answered, done after the last
+	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "a"})
+	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "b"})
+	got := strings.Join(append(upTo(t, one, State, "done"), upTo(t, one, State, "done")...), "|")
+	if !strings.Contains(got, "message Did: a") || !strings.Contains(got, "message Did: b") {
+		t.Errorf("two prompts: %q", got)
+	}
+
+	w.ask(ask, Request{Do: "stop", Agent: id})
+	if got := upTo(t, one, Ended, ""); got[len(got)-1] != "ended" {
+		t.Errorf("stopped, told a failure: %q", got)
+	}
+	if got := w.listed(); got != "" {
+		t.Errorf("stopped, still listed: %q", got)
+	}
+	if out, err := w.cli("prompt", id, "x"); err == nil || !strings.Contains(out, "no such agent") {
+		t.Errorf("prompted, gone: %q", out)
+	}
+}
+
+// Done: idle once seen; under my eyes as it ends (a terminal watching it,
+// on screen): at once, no notification
+func TestSeen(t *testing.T) {
+	w := newWorld(t)
+	w.daemon()
+	c, ask := w.client(), w.client()
+	id := w.ask(ask, Request{Do: "spawn", Dir: w.project, Prompt: "x"}).Agents[0].ID
+	w.until("done", func() bool { return w.listed() == "done project" })
+	w.ask(ask, Request{Do: "seen", Agent: id})
+	w.until("idle, seen", func() bool { return w.listed() == "idle project" })
+
+	_ = os.WriteFile(filepath.Join(w.dir, "bin", "awesome-client"), []byte("#!/bin/sh\ncase \"$*\" in *77*) echo true ;; esac\n"), 0o755)
+	_ = os.Remove(w.calls)
+	w.ask(c, Request{Do: "watch", Agent: id, Term: &wire.Term{Window: "77", Socket: "-", ID: "-"}})
+	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "y"})
+	upTo(t, c, State, "done")
+	w.until("idle, under my eyes", func() bool { return w.listed() == "idle project" })
+	if b, _ := os.ReadFile(w.calls); strings.Contains(string(b), "notify-send") {
+		t.Errorf("told, under my eyes: %s", b)
+	}
+}
+
+// Asking: attention, told what; those who come later told too; answered
+// once, at work again; interrupted as it asks: taken back
+func TestAsks(t *testing.T) {
+	w := newWorld(t)
+	w.daemon()
+	c, ask := w.client(), w.client()
+	id := w.ask(ask, Request{Do: "spawn", Dir: w.project}).Agents[0].ID
+	w.ask(c, Request{Do: "watch", Agent: id})
+	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "!make it"})
+	upTo(t, c, State, "attention")
+	w.until("listed asking", func() bool { return w.listed() == "attention project" })
+	w.until("told what", func() bool {
+		b, _ := os.ReadFile(w.calls)
+		return strings.Contains(string(b), "Wants to use Bash")
+	})
+	late := w.client()
+	w.ask(late, Request{Do: "watch", Agent: id})
+	r, err := late.Next()
+	if err != nil || r.Event.Kind != Asked || r.Event.Ask.ID != "ask-1" || !strings.Contains(string(r.Event.Ask.Input), "make it") {
+		t.Fatalf("come later: %+v %v", r, err)
+	}
+	if _, err := ask.Ask(Request{Do: "answer", Agent: id, Asked: "ask-9", Decision: []byte(`{}`)}); err == nil {
+		t.Error("answered what it doesn't ask")
+	}
+	w.ask(ask, Request{Do: "answer", Agent: id, Asked: "ask-1", Decision: []byte(`{"behavior":"allow"}`)})
+	got := strings.Join(upTo(t, c, State, "done"), "|")
+	if !strings.HasPrefix(got, "answered|state running|") || !strings.Contains(got, `message Told: {"behavior":"allow"}`) {
+		t.Errorf("answered: %s", got)
+	}
+	if _, err := ask.Ask(Request{Do: "answer", Agent: id, Asked: "ask-1", Decision: []byte(`{}`)}); err == nil {
+		t.Error("answered twice")
+	}
+	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "!again"})
+	upTo(t, c, State, "attention")
+	w.ask(ask, Request{Do: "interrupt", Agent: id})
+	if got := upTo(t, c, State, "idle"); got[0] != "answered" {
+		t.Errorf("interrupted: %q", got)
+	}
+	w.until("listed idle", func() bool { return w.listed() == "idle project" })
+}
+
+// Its clients gone, it carries on; crashed, it's told why; the daemon
+// stopped, its agents are, and none is left listed
+func TestApart(t *testing.T) {
+	w := newWorld(t)
+	d := w.daemon()
+	c := w.client()
+	id := w.ask(c, Request{Do: "spawn", Dir: w.project, Prompt: "one two three"}).Agents[0].ID
+	w.ask(c, Request{Do: "watch", Agent: id})
+	c.Close()
+	w.until("done, its client gone", func() bool { return w.listed() == "done project" })
+
+	c = w.client()
+	w.ask(c, Request{Do: "watch", Agent: id})
+	w.ask(w.client(), Request{Do: "prompt", Agent: id, Prompt: "/crash"})
+	if got := upTo(t, c, Ended, ""); !strings.Contains(got[len(got)-1], "exit status 3: fake-agent: crashed, as asked") {
+		t.Errorf("crashed: %q", got)
+	}
+	w.until("gone from the list", func() bool { return w.listed() == "" })
+
+	for range 3 {
+		w.ask(w.client(), Request{Do: "spawn", Dir: w.project, Prompt: "x"})
+	}
+	w.until("all three listed", func() bool { return strings.Count(w.listed(), "project") == 3 })
+	_ = d.Process.Signal(syscall.SIGTERM)
+	if err := d.Wait(); err != nil {
+		t.Errorf("the daemon: %v", err)
+	}
+	left, _ := filepath.Glob(filepath.Join(w.dir, "run", "agents", "*"))
+	if len(left) > 0 {
+		t.Errorf("left behind: %q", left)
+	}
+	if _, err := Dial(); err == nil {
+		t.Error("stopped, still answering")
+	}
+}
+
+// What can't be: told why, the daemon unharmed
+func TestRefused(t *testing.T) {
+	w := newWorld(t)
+	w.daemon()
+	if out, err := w.cli(); err == nil || !strings.Contains(out, "one runs already") {
+		t.Errorf("a second daemon: %q %v", out, err)
+	}
+	c := w.client()
+	for want, q := range map[string]Request{
+		"no such request":           {Do: "dance", Agent: ""},
+		"no such agent":             {Do: "watch", Agent: "nobody"},
+		"can't drive the nope":      {Do: "spawn", Dir: w.project, Harness: "nope"},
+		"claude not found":          {Do: "spawn", Dir: w.project, Harness: "claude", Env: []string{"PATH=/nope"}},
+		"no Claude session":         {Do: "spawn", Dir: w.project, Harness: "claude", Resume: "../../x"},
+		"not a full path":           {Do: "spawn", Dir: "project"},
+		"no such directory: /nope/": {Do: "spawn", Dir: "/nope/"},
+	} {
+		if q.Do == "dance" {
+			q.Agent = w.ask(c, Request{Do: "spawn", Dir: w.project}).Agents[0].ID
+		}
+		if _, err := c.Ask(q); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%+v: %v, want %q", q, err, want)
+		}
+	}
+	raw, err := net.Dial("unix", Socket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	_, _ = raw.Write([]byte("garbage\n"))
+	b := make([]byte, 200)
+	if n, err := raw.Read(b); err != nil || !strings.Contains(string(b[:n]), "not a request") {
+		t.Errorf("garbage: %q %v", b[:n], err)
+	}
+	w.ask(c, Request{Do: "list"})
+}
+
+// No daemon: spawn has systemd start it; it can't: told, nothing spawned.
+// One killed leaves its socket: the next takes over
+func TestStarted(t *testing.T) {
+	w := newWorld(t)
+	t.Setenv("NO_SYSTEMD", "1")
+	if out, err := w.cli("spawn", "x"); err == nil || !strings.Contains(out, "couldn't be started: no unit") {
+		t.Errorf("no systemd: %q %v", out, err)
+	}
+	if out, err := w.cli("list"); err == nil {
+		t.Errorf("list started one: %q", out)
+	}
+	first := w.daemon()
+	_ = first.Process.Kill()
+	_ = first.Wait()
+	if _, err := os.Stat(Socket()); err != nil {
+		t.Fatal("no socket left: nothing tested")
+	}
+	t.Setenv("NO_SYSTEMD", "")
+	id, err := w.cli("spawn", "--", "--dashed", "prompt")
+	if err != nil {
+		t.Fatal(id)
+	}
+	t.Cleanup(func() { _ = exec.Command("pkill", "-TERM", "-f", w.deck+" agentd").Run() })
+	r := w.ask(w.client(), Request{Do: "watch", Agent: id})
+	if r.Agents[0].Dir != w.project || len(r.Turn) == 0 || r.Turn[0].Text != "--dashed prompt" {
+		t.Errorf("spawned: %+v", r)
+	}
+}
+
+func TestEnvironment(t *testing.T) {
+	got := environment([]string{"PATH=/bin", "KITTY_WINDOW_ID=1", "WINDOWID=2", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=x",
+		"CLAUDE_CODE_USE_BEDROCK=1", "AWS_PROFILE=p", "AGENT_PR=o/r#1", "DECK_ROW=o/r#1", "TEST_ENV_NUMBER=3"})
+	if want := []string{"PATH=/bin", "CLAUDE_CODE_USE_BEDROCK=1", "AWS_PROFILE=p", "TEST_ENV_NUMBER=3"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}

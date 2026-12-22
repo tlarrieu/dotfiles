@@ -597,7 +597,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		if d.left > 0 {
 			note = fmt.Sprintf("%d more files left out", d.left)
 		}
-		out = append(out, "", dim.Render(note+" (T: nvim there, o: on GitHub)"))
+		out = append(out, "", dim.Render(note+" (t: nvim there, o: on GitHub)"))
 	}
 	return out, all, marks
 }

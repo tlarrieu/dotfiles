@@ -26,6 +26,9 @@ import (
 // until it's over); /quit, or in's end, ends the session. Each answer
 // takes $FAKE_AGENT_DELAY seconds (default 1)
 func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
+	if len(args) > 0 && args[0] == "--stream" {
+		return fakeStream(args[1:], in, out, errs)
+	}
 	context, prompt := "", ""
 	for i := 0; i < len(args); i++ {
 		switch {
@@ -49,17 +52,11 @@ func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 		return 1
 	}
 	session := strings.TrimSpace(string(b))
-	state := os.Getenv("XDG_STATE_HOME")
-	if state == "" {
-		home, _ := os.UserHomeDir()
-		state = filepath.Join(home, ".local", "state")
-	}
-	dir := filepath.Join(state, "agents-fake")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	transcript, err := fakeTranscript(session)
+	if err != nil {
 		fmt.Fprintln(errs, "fake-agent:", err)
 		return 1
 	}
-	transcript := filepath.Join(dir, session+".jsonl")
 	cwd, _ := os.Getwd()
 
 	// tell: deck agent state <state> [options] for this session (a child of
@@ -71,17 +68,8 @@ func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 		cmd.Stdout, cmd.Stderr = out, errs
 		_ = cmd.Run()
 	}
-	// record: kind's text, added to the transcript
 	titled := false
-	record := func(kind, text string) {
-		line, _ := json.Marshal(map[string]string{"kind": kind, "text": text})
-		f, err := os.OpenFile(transcript, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-		if err != nil {
-			return
-		}
-		defer f.Close()
-		_, _ = f.Write(append(line, '\n'))
-	}
+	record := func(kind, text string) { fakeRecord(transcript, kind, text) }
 	// sleep: seconds of env's (fallback when unset), a child sleep: a tool
 	// fakeTools finds
 	sleep := func(env, fallback string) {
@@ -146,4 +134,21 @@ func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 		}
 	}
 	return 0
+}
+
+// fakeTranscript: a session's transcript, its directory made
+func fakeTranscript(session string) (string, error) {
+	dir := filepath.Join(source.StateHome(), "agents-fake")
+	return filepath.Join(dir, session+".jsonl"), os.MkdirAll(dir, 0o755)
+}
+
+// fakeRecord: kind's text, added to transcript
+func fakeRecord(transcript, kind, text string) {
+	line, _ := json.Marshal(map[string]string{"kind": kind, "text": text})
+	f, err := os.OpenFile(transcript, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.Write(append(line, '\n'))
 }

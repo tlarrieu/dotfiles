@@ -6,8 +6,13 @@
 // The scripts of the agents' lifecycle (agent-state, agent-list,
 // agent-spawn, agent-pr, agent-sweep, agent-jump…, Claude's hooks) run
 // here, as deck agent <name>, behind wrappers of those names; so do deck's
-// helpers about them: their terminals (kitty's remote control), their
-// states, the prompts told, the spawns under way.
+// helpers about them: their states, the prompts told, the spawns under
+// way.
+//
+// They run in deck's daemon (deck/agentd), which tells their states, and
+// through which they're told anything. One I started by hand past it, in a
+// terminal: known by its hooks and its transcript alone, told nothing, until
+// deck takes it over (see deck agentd adopt).
 //
 // # Harnesses
 //
@@ -18,10 +23,7 @@
 // see brand).
 //
 // Required:
-//   - launch [--prompt] [--context]: the fish command running an agent in
-//     the current directory (agent-spawn): its first prompt in fish
-//     variable $prompt with --prompt (else interactive), more instructions
-//     in $context with --context; it exits non-zero on failure
+//   - an adapter of deck's daemon, which runs it (deck/agentd: adapter.go)
 //   - alive <pid>: whether a pid is one of its sessions (agent-list, sweep)
 //   - its states: each session's told as it changes, through agent-state,
 //     from its hooks (Claude: deck agent claude-hook; the fake one's agent
@@ -36,15 +38,10 @@
 //     agents tell their pull request by it; else by branch only)
 //   - interrupted <transcript>: whether its turn ended on an interrupt (it
 //     shows as busy until its next state)
-//   - idle_shown <kitty socket> <kitty window> <since>: whether its
-//     terminal shows it idle, its turn (since <since>) over: what an
-//     interrupt leaves no trace of in the transcript tells
 //   - handed_over <transcript>: whether it continued in another session
 //     it shows (it lists as an agent of its own)
-//   - background <pid>: whether it runs without a terminal; terminals
-//     <session> <transcript>: those showing it, one per line, <X window>
-//     <kitty socket> <kitty window>; attach <session>: the command showing
-//     it in a new one (agent-jump can't reach them)
+//   - background <pid>: whether it runs in its harness's own background,
+//     without a terminal (what it inherited of one isn't its; not adopted)
 //   - busy <pid>: whether its turn left something running (no monitoring
 //     state: done at once)
 //   - tools <pid>: the tools it runs, one pid a line (a permission granted
@@ -68,7 +65,8 @@
 //     leaves them out)
 //   - pid: the agent's process (the harness's)
 //   - started: when the session started (epoch)
-//   - window: its terminal's X window id
+//   - window: its terminal's X window id (this one and the next two: of an
+//     agent in a terminal, done there: seen once on screen)
 //   - listen_on: its kitty's remote control socket
 //   - kitty_window: its kitty window id
 //   - project: the git repository (or directory) it runs in
@@ -83,4 +81,6 @@
 //   - tools: attention: the tools it ran as it asked (see tools in the
 //     contract), comma separated: a new one tells it got what it asked for
 //     (a permission: no hook tells, until the tool is over), see List
+//   - daemon: yes: run by deck's daemon, no terminal of its own (see
+//     deck/agentd): told, stopped through it
 package agents

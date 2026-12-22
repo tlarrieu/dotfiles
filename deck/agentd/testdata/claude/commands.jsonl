@@ -1,0 +1,76 @@
+{"type": "control_response", "response": {"subtype": "success", "request_id": "spike-1"}}
+{"type": "system", "subtype": "init", "cwd": "/work/commands", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "The user is", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " asking me to reply", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " with just \"hello\".", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " This is a simple", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ",", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " straightforward request. I should follow", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the instruction", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " exactly", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " and", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " reply with nothing", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " but", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " \"", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "hello\".", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"signature": "x", "type": "signature_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"thinking": "The user is asking me to reply with just \"hello\". This is a simple, straightforward request. I should follow the instruction exactly and reply with nothing but \"hello\".", "type": "thinking"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"text": "hello", "type": "text_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"text": "hello", "type": "text"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": "end_turn", "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "hello", "session_id": "session-1"}
+{"type": "system", "subtype": "init", "cwd": "/work/commands", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "The user is asking me to run", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " spike", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "-skill command. They want", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " me", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " to reply", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " with just \"skill ran\".", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " This", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " is", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " a straight", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "forward command -", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " I", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " should", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " acknowledge", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " that", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " skill", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " ran", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " by", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " responding with the", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " exact", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " message requested", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ".", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"signature": "x", "type": "signature_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"thinking": "The user is asking me to run the spike-skill command. They want me to reply with just \"skill ran\". This is a straightforward command - I should acknowledge that the skill ran by responding with the exact message requested.", "type": "thinking"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"text": "skill ran", "type": "text_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"text": "skill ran", "type": "text"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": "end_turn", "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "skill ran", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "compacting", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": null, "session_id": "session-1"}
+{"type": "system", "subtype": "init", "cwd": "/work/commands", "session_id": "session-1"}
+{"type": "system", "subtype": "compact_boundary", "session_id": "session-1"}
+{"type": "user", "session_id": "session-1", "message": {"role": "user", "content": "This session is being continued from a previous conversation that ran out of context. The summary…"}}
+{"type": "user", "session_id": "session-1", "message": {"role": "user", "content": "<local-command-stdout>Compacted </local-command-stdout>"}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "", "session_id": "session-1"}
+{"type": "conversation_reset", "session_id": "session-1"}
+{"type": "system", "subtype": "background_tasks_changed", "session_id": "session-1"}
+{"type": "system", "subtype": "init", "cwd": "/work/commands", "session_id": "session-2"}
+{"type": "result", "subtype": "success", "is_error": false, "result": "", "session_id": "session-2"}

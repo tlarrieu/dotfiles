@@ -1,5 +1,5 @@
-Claude Code's PermissionRequest hook (see config/claude/settings.json):
-lets deck answer what an agent asks (a tool's permission, its questions,
+Claude Code's PermissionRequest hook (see config/claude/settings.json), for
+an agent in a terminal (the daemon's ask through it, see agentd): lets deck answer what an agent asks (a tool's permission, its questions,
 its plan), as its terminal can meanwhile (its dialog shown all along),
 whichever answers first. The request written to <requests>/<session>
 (JSON: its id, the tool, its input, Claude's rules to stop asking), for

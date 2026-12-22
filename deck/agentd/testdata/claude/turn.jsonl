@@ -1,0 +1,47 @@
+{"type": "control_response", "response": {"subtype": "success", "request_id": "spike-1"}}
+{"type": "system", "subtype": "init", "cwd": "/work/turn", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "The user is asking me to reply", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " with just \"hello\".", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " This is", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " a simple,", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " direct request. I should", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " provide exactly", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " that", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ".", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"signature": "x", "type": "signature_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"thinking": "The user is asking me to reply with just \"hello\". This is a simple, direct request. I should provide exactly that.", "type": "thinking"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"text": "hello", "type": "text_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"text": "hello", "type": "text"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": "end_turn", "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "hello", "session_id": "session-1"}
+{"type": "system", "subtype": "init", "cwd": "/work/turn", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "The user is", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " asking me to reply", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " with just \"again", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "\".", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " This is", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " a simple request - they want", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " me to output", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the word", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " \"again\" and", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " nothing else.", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"signature": "x", "type": "signature_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"thinking": "The user is asking me to reply with just \"again\". This is a simple request - they want me to output the word \"again\" and nothing else.", "type": "thinking"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"text": "again", "type": "text_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"text": "again", "type": "text"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": "end_turn", "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "again", "session_id": "session-1"}

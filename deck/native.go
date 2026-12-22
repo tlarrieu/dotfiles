@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"deck/agentd/wire"
 	"deck/agents"
 	"deck/github"
 	"deck/linear"
@@ -126,10 +127,32 @@ var native = map[string]func(a args) (string, error){
 	"linear_states":       func(a args) (string, error) { return linear.States(a.ctx, a.at(0)) },
 	"linear_acknowledge":  func(a args) (string, error) { return "", linear.Acknowledge(a.at(0), a.at(1)) },
 	// The agents (deck/agents)
-	"agent_paste":       func(a args) (string, error) { return "", agents.Paste(a.at(0), a.at(1)) },
-	"agent_type":        func(a args) (string, error) { return "", agents.Type(a.at(0), a.at(1)) },
-	"agent_paste_image": func(a args) (string, error) { return "", agents.PasteImage(a.at(0), a.at(1)) },
-	"agent_send":        func(a args) (string, error) { return "", agents.Send(a.at(0), a.at(1)) },
+	"agent_prompt": func(a args) (string, error) { // (its text, then images)
+		return "", wire.Do(wire.Request{Do: "prompt", Agent: a.at(0), Prompt: a.at(1), Images: a.list[min(2, len(a.list)):]})
+	},
+	"agent_answer": func(a args) (string, error) {
+		return "", wire.Do(wire.Request{Do: "answer", Agent: a.at(0), Asked: a.at(1), Decision: json.RawMessage(a.at(2))})
+	},
+	"agent_interrupt": func(a args) (string, error) {
+		return "", wire.Do(wire.Request{Do: "interrupt", Agent: a.at(0)})
+	},
+	"agent_shell": func(a args) (string, error) {
+		return "", wire.Do(wire.Request{Do: "shell", Agent: a.at(0), Prompt: a.at(1)})
+	},
+	"agent_set": func(a args) (string, error) { // (its model, its mode, its effort)
+		return "", wire.Do(wire.Request{Do: "set", Agent: a.at(0), What: a.at(1), Value: a.at(2)})
+	},
+	"agent_options": func(a args) (string, error) { // (as told: JSON)
+		r, err := wire.Answer(wire.Request{Do: "options", Agent: a.at(0)})
+		if err != nil {
+			return "", err
+		}
+		b, err := json.Marshal(r)
+		return string(b), err
+	},
+	"agent_adopt": func(a args) (string, error) {
+		return "", wire.Do(wire.Request{Do: "adopt", Agent: a.at(0)})
+	},
 	"agent_stop":        func(a args) (string, error) { return "", agents.Stop(a.at(0)) },
 	"agent_free":        func(a args) (string, error) { return agents.Free(a.at(0)) },
 	"agent_prompt_told": func(a args) (string, error) { return "", agents.PromptTold(a.at(0), a.at(1)) },
@@ -146,6 +169,9 @@ var native = map[string]func(a args) (string, error){
 		}
 		return agents.HarnessDo(a.at(0), a.at(1), a.list[2:]...)
 	},
+	// Neovim (nvimat.go, kittyat.go): the one to run, as JSON
+	"nvim_at":  func(a args) (string, error) { return marshal(nvimAt(a.list)) },
+	"kitty_at": func(a args) (string, error) { return marshal(kittyAt(a.at(0))) },
 	// Settings
 	"deck_set_setting": func(a args) (string, error) { return "", settings.Set(a.at(0), json.RawMessage(a.at(1))) },
 }

@@ -16,8 +16,8 @@ import (
 // notify-send keeping what it's told (see notified)
 func setupWorld(t *testing.T) (*world, string) {
 	t.Helper()
-	w := newWorld(t, "", "")
-	_ = os.WriteFile(filepath.Join(w.bin, "notify-send"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$KITTY_SENT.notified\"\n"), 0o755)
+	w := newWorld(t, "")
+	_ = os.WriteFile(filepath.Join(w.bin, "notify-send"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$XDG_RUNTIME_DIR/sent.notified\"\n"), 0o755)
 	gitDir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(gitDir, "agent-setup.pending"), nil, 0o644)
 	return w, gitDir
@@ -120,7 +120,7 @@ func TestSetupWait(t *testing.T) {
 // settingUp: a worktree's setup pending (a fresh .pending), or under way
 // (its lock held); neither: not
 func TestSettingUp(t *testing.T) {
-	newWorld(t, "", "")
+	newWorld(t, "")
 	dir := t.TempDir()
 	if out, err := exec.Command("git", "init", "-q", dir).CombinedOutput(); err != nil {
 		t.Fatal(string(out))
@@ -144,7 +144,7 @@ func TestSettingUp(t *testing.T) {
 // spawn-times: each spawn's phases, since its start and the one before;
 // agent-pr's not spawning (sent to an agent already) left out
 func TestSpawnTimes(t *testing.T) {
-	newWorld(t, "", "")
+	newWorld(t, "")
 	var out bytes.Buffer
 	SpawnTimes(nil, &out)
 	if out.String() != "No spawn timed yet\n" {

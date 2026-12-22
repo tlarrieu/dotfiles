@@ -1,0 +1,18 @@
+{"type": "control_response", "response": {"subtype": "success"}}
+{"type": "system", "subtype": "init", "cwd": "/work/pending", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "assistant", "session_id": "session-1", "message": {"content": [{"thinking": "The user is asking me to run a bash command to create a file called p.txt. This is a straightforward request. I should use the Bash tool to execute this command.\n\nLet me do this directly.", "type": "thinking"}]}}
+{"type": "assistant", "session_id": "session-1", "message": {"content": [{"id": "tool-1", "input": {"command": "touch p.txt", "description": "Create a file named p.txt"}, "name": "Bash", "type": "tool_use"}]}}
+{"type": "control_request", "request_id": "r1", "request": {"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "touch p.txt", "description": "Create a file named p.txt"}, "permission_suggestions": [{"behavior": "allow", "destination": "localSettings", "rules": [{"ruleContent": "touch p.txt", "toolName": "Bash"}], "type": "addRules"}, {"destination": "session", "directories": ["/work/pending"], "type": "addDirectories"}, {"destination": "session", "mode": "acceptEdits", "type": "setMode"}]}}
+{"type": "control_cancel_request", "request_id": "r1"}
+{"type": "control_response", "response": {"subtype": "success"}}
+{"type": "user", "session_id": "session-1", "message": {"content": [{"content": "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.", "is_error": true, "tool_use_id": "tool-1", "type": "tool_result"}]}}
+{"type": "user", "session_id": "session-1", "message": {"content": [{"text": "[Request interrupted by user for tool use]", "type": "text"}]}}
+{"type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use"], "session_id": "session-1"}
+{"type": "system", "subtype": "init", "cwd": "/work/pending", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "assistant", "session_id": "session-1", "message": {"content": [{"thinking": "The user interrupted the tool use and is asking me to reply with just \"still here\". This is straightforward - they want me to acknowledge that I'm still present and waiting.", "type": "thinking"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "delta": {"text": "still", "type": "text_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "delta": {"text": " here", "type": "text_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"content": [{"text": "still here", "type": "text"}]}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "still here", "session_id": "session-1"}

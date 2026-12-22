@@ -119,7 +119,7 @@ func TestWorkNotesSent(t *testing.T) {
 	}
 	typed(m, "Look")
 	drawn(m, "enter")
-	want := "agent_send 1 Look\n\nNotes on your changes (2):\n\na.rb:2\n```\n+ deux\n```\nSay two\n\na.rb:11\n```\n+ onze\n```\nWhy onze?"
+	want := "agent_prompt 1 Look\n\nNotes on your changes (2):\n\na.rb:2\n```\n+ deux\n```\nSay two\n\na.rb:11\n```\n+ onze\n```\nWhy onze?"
 	if got := s.last(s.called); got != want {
 		t.Fatalf("sent %q, want %q", got, want)
 	}

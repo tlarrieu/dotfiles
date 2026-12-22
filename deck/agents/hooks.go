@@ -40,6 +40,9 @@ func ClaudeAsk(in io.Reader, out io.Writer) int {
 	if json.Unmarshal(data, &payload) != nil || payload.Session == "" {
 		return 0
 	}
+	if os.Getenv("DECK_AGENT") != "" { // (run by deck's daemon: asked through it)
+		return 0
+	}
 	requests := filepath.Join(source.RuntimeHome(), "agent-requests")
 	request := filepath.Join(requests, payload.Session)
 	answer := request + ".answer"
@@ -303,66 +306,4 @@ func jsonString(v json.RawMessage) string {
 		return ""
 	}
 	return compact.String()
-}
-
-var nvim = regexp.MustCompile(`(^|/)nvim$`)
-
-// CloseWindow: agent-close-window, the kitty OS window holding the
-// calling kitty window closed (all its tabs), once an agent stopped, so
-// that its neovim tab does not keep it around. Neovim is asked to quit
-// rather than killed: with unsaved changes, it asks what to do with them
-//
-// Its usage: deck help agent-close-window (help/text/agent-close-window.txt)
-func CloseWindow() int {
-	if os.Getenv("KITTY_LISTEN_ON") == "" || os.Getenv("KITTY_WINDOW_ID") == "" {
-		return 1
-	}
-	self, err := strconv.Atoi(os.Getenv("KITTY_WINDOW_ID"))
-	if err != nil {
-		return 1 // (jq --argjson failing)
-	}
-	listing, err := exec.Command("kitty", "@", "ls").Output()
-	var windows []struct {
-		Tabs []struct {
-			Windows []struct {
-				ID         int `json:"id"`
-				Foreground []struct {
-					Cmdline []string `json:"cmdline"`
-				} `json:"foreground_processes"`
-			} `json:"windows"`
-		} `json:"tabs"`
-	}
-	if err != nil || json.Unmarshal(listing, &windows) != nil {
-		return 0
-	}
-	for _, w := range windows {
-		mine := false
-		for _, t := range w.Tabs {
-			for _, win := range t.Windows {
-				mine = mine || win.ID == self
-			}
-		}
-		if !mine {
-			continue
-		}
-		for _, t := range w.Tabs {
-			for _, win := range t.Windows {
-				if win.ID == self {
-					continue
-				}
-				editor := false
-				for _, p := range win.Foreground {
-					editor = editor || len(p.Cmdline) > 0 && nvim.MatchString(p.Cmdline[0])
-				}
-				match := "id:" + strconv.Itoa(win.ID)
-				if editor {
-					_ = exec.Command("kitty", "@", "send-text", "--match", match, "\x1b:confirm qa\r").Run()
-				} else {
-					_ = exec.Command("kitty", "@", "close-window", "--match", match).Run()
-				}
-			}
-		}
-	}
-	// The calling window closes along with the command it runs
-	return 0
 }

@@ -91,12 +91,3 @@ client.connect_signal('client::custom', function(client, action)
   client:jump_to()
   client:emit_signal('request::activate')
 end)
-
--- [[ Claude ]] ----------------------------------------------------------------
-
--- An agent window going away (closed by hand, or once the agent stopped)
--- leaves its worktree behind: drop it once its processes exited
-client.connect_signal('unmanage', function(c)
-  if c.instance ~= 'agent' then return end
-  awful.spawn({ os.getenv('HOME') .. '/bin/deck', 'agent', 'sweep', '--wait', '10' })
-end)

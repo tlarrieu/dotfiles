@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,11 +39,13 @@ func TestParse(t *testing.T) {
 	want := []Entry{
 		{Kind: Prompt, Text: "Fix the flaky spec"},
 		{Kind: Prompt, Text: "/fix acme/api#1"},
+		{Kind: Output, Text: "out"},
 		{Kind: Prompt, Text: "<esc> drops my input"}, // (mine, opening with <)
 		{Kind: Prompt, Text: "You work on #1"},       // (a paste, out of its tags)
 		{Kind: Prompt, Text: "! git status"},
+		{Kind: Output, Text: "clean"},
 		{Kind: Text, Text: "Looking."},
-		{Kind: Tool, Name: "Bash", Text: "rspec …"},
+		{Kind: Tool, Name: "Bash", Text: "rspec …", Input: `{"command":"rspec\nmore","description":"Run it"}`},
 		{Kind: Result, Text: "1 failure\nline 2", Lines: 2, Error: true},
 		{Kind: Result, Text: "read ok", Lines: 1},
 		{Kind: Prompt, Text: "and this too", At: time.Date(2026, 12, 14, 14, 52, 32, 580_000_000, time.UTC)}, // (taken in mid-turn)
@@ -142,5 +145,30 @@ func TestFailing(t *testing.T) {
 	}
 	if Failing(filepath.Join(dir, "missing")) {
 		t.Error("a missing transcript failing")
+	}
+}
+
+// What my commands printed: a shell one's (!), as its message or one
+// after it, colors out; a harness's own (/usage); nothing printed: nothing
+func TestPrinted(t *testing.T) {
+	line := func(s string) string {
+		b, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"content": s}})
+		return string(b)
+	}
+	got := Parse([]byte(strings.Join([]string{
+		line("<bash-input>ls</bash-input>\n<bash-stdout>a </bash-stdout> b</bash-stdout><bash-stderr>oops</bash-stderr>"),
+		line("<bash-stdout>\x1b[31mred\x1b[0m</bash-stdout><bash-stderr></bash-stderr>"),
+		line("<command-name>/usage</command-name><command-args></command-args>"),
+		line("<local-command-stdout>$1</local-command-stdout>"),
+		line("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>"),
+		line("Say <bash-stdout>x</bash-stdout>"),
+	}, "\n")))
+	var said []string
+	for _, e := range got {
+		said = append(said, map[Kind]string{Prompt: "> ", Output: "= "}[e.Kind]+e.Text)
+	}
+	want := "> ! ls|= a </bash-stdout> b\noops|= red|> /usage|= $1|> Say <bash-stdout>x</bash-stdout>"
+	if strings.Join(said, "|") != want {
+		t.Errorf("%q, want %q", strings.Join(said, "|"), want)
 	}
 }

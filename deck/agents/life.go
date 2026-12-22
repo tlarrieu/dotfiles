@@ -17,7 +17,7 @@ import (
 
 // fields: a state file's, in order
 var fields = []string{"state", "pid", "started", "window", "listen_on", "kitty_window", "project", "transcript",
-	"since", "pr", "root", "untold", "harness", "tools"}
+	"since", "pr", "root", "untold", "harness", "tools", "daemon"}
 
 // file: a session's state file
 func file(session string) string { return filepath.Join(source.AgentsDir(), session) }
@@ -125,9 +125,7 @@ func unnotify(session string) {
 
 // Displayed: whether a terminal is on screen: its X window visible in
 // awesome and, kitty's remote control reachable, its tab active ("-":
-// unknown): agent-displayed
-//
-// Its usage: deck help agent-displayed (help/text/agent-displayed.txt)
+// unknown): what's done there is seen
 func Displayed(window, socket, id string) bool {
 	if window == "" || strings.Trim(window, "0123456789") != "" {
 		return false
@@ -168,25 +166,6 @@ func Displayed(window, socket, id string) bool {
 					return true
 				}
 			}
-		}
-	}
-	return false
-}
-
-// displayed: whether an agent's terminal is on screen; a background one's
-// (no window of its own): one showing it
-func displayed(h, session, transcript, window, socket, id string) bool {
-	if window != "-" {
-		return Displayed(window, socket, id)
-	}
-	shown, _ := do(h, "terminals", session, transcript)
-	for _, l := range strings.Split(shown, "\n") {
-		f := strings.Fields(l)
-		for len(f) < 3 {
-			f = append(f, "")
-		}
-		if l != "" && Displayed(f[0], f[1], f[2]) {
-			return true
 		}
 	}
 	return false

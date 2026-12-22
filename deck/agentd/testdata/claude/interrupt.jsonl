@@ -1,0 +1,54 @@
+{"type": "control_response", "response": {"subtype": "success", "request_id": "spike-1"}}
+{"type": "system", "subtype": "init", "cwd": "/work/interrupt", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "The user is", "type": "thinking_delta"}}}
+{"type": "control_response", "response": {"subtype": "success", "request_id": "spike-2"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": null, "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "user", "session_id": "session-1", "message": {"role": "user", "content": [{"text": "[Request interrupted by user]", "type": "text"}]}}
+{"type": "result", "subtype": "error_during_execution", "is_error": true, "errors": ["[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=null"], "session_id": "session-1"}
+{"type": "system", "subtype": "init", "cwd": "/work/interrupt", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "The user has", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " asked me to write a 1500", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " word story about a lighthouse,", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " but then", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " immediately", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " interrupted with \"[", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "Request interrupted by user]\"", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " and asked", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " me to reply with just \"still here", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "\".\n\nThis is", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " a clear signal", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " that they", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " want me to confirm", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " I'm ready", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " and", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " paying", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " attention,", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " not", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " to continue with the original", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " request. I", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " should follow", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " their", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " explicit", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " instruction", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " and", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " reply", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " with \"still here\".", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"signature": "x", "type": "signature_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"thinking": "The user has asked me to write a 1500 word story about a lighthouse, but then immediately interrupted with \"[Request interrupted by user]\" and asked me to reply with just \"still here\".\n\nThis is a clear signal that they want me to confirm I'm ready and paying attention, not to continue with the original request. I should follow their explicit instruction and reply with \"still here\".", "type": "thinking"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"text": "still", "type": "text_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"text": " here", "type": "text_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"text": "still here", "type": "text"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": "end_turn", "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "still here", "session_id": "session-1"}

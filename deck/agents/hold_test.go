@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// A slot neovim holds (T): the sweep leaves it while its holder lives,
+// A slot neovim holds (t): the sweep leaves it while its holder lives,
 // HeldFor finding it for its pull request; its holder dead, swept as any
 func TestHeldSlot(t *testing.T) {
 	_, root, _ := poolRepo(t)

@@ -89,7 +89,7 @@ func Run(name string, args ...string) ([]byte, int) {
 // The fields of an agent's state file, space separated, in this order (see
 // deck/agents)
 var agentFields = []string{"state", "pid", "started", "window", "listen_on", "kitty_window", "project",
-	"transcript", "since", "pr", "root", "untold", "harness", "tools"}
+	"transcript", "since", "pr", "root", "untold", "harness", "tools", "daemon"}
 
 // AgentsDir holds the agents' state files, one per session
 func AgentsDir() string { return filepath.Join(RuntimeHome(), "agents") }

@@ -1,9 +1,9 @@
-Runs neovim in an agent worktree (deck's T on a pull request checked out
-nowhere: see nvim-at), its slot held for the pull request meanwhile: its
-marker (<slot>.held, "<pid> <owner/repo>#<number>") keeps agent-sweep off it
-while this process lives. Neovim over (its window closed too), the slot is
-freed at once, as agent-sweep would: kept when its worktree holds
-uncommitted changes or commits on no branch (told once, freed by a later
+Runs neovim in an agent worktree (deck's t on a pull request checked out
+nowhere), run in deck's terminal, its slot held for the pull request
+meanwhile: its marker (<slot>.held, "<pid> <owner/repo>#<number>") keeps
+agent-sweep off it while this process lives. Neovim over (its window closed
+too), the slot is freed at once, as agent-sweep would: kept when its worktree
+holds uncommitted changes or commits on no branch (told once, freed by a later
 sweep once it holds neither). Gone without freeing it (killed): its pid dead,
 agent-sweep frees it on its next round.
 Usage: deck agent hold <worktree> <owner/repo>#<number> -- [<nvim argument>…]

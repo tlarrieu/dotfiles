@@ -1,9 +1,0 @@
-Focuses a kitty window open in <dir> (or below it): one running neovim
-first, then a bare shell, then any other (an agent's), the one in its OS
-window's active tab breaking ties; else opens one there, running neovim
-(through fish, for its PATH). Every kitty listens for remote control on a
-socket of its own (listen_on unix:@kitty in kitty.conf: @kitty-<pid>), found
-in /proc/net/unix. Not the single instances' @kitty-ipc-* (handing new
-windows over to a running kitty): remote control gets no answer there, and
-waits for 10 seconds. Used by deck (ç: enter on a worktree).
-Usage: deck kitty-at <dir>

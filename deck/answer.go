@@ -10,6 +10,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"deck/clean"
 	"deck/source"
@@ -284,6 +285,15 @@ func (m *model) take(r *agentRequest, a *answering, c choice, text string) tea.C
 		}
 	}
 	m.leaveAnswer()
+	if l := m.live; l != nil && l.session == a.session { // (the daemon's: through it)
+		data, _ := json.Marshal(decision)
+		m.answered[a.session] = a.id
+		session, id, sh := a.session, a.id, m.sh
+		return func() tea.Msg {
+			_, err := sh("agent_answer", session, id, string(data))
+			return answerSentMsg{session, id, err}
+		}
+	}
 	if err := writeAnswer(a.session, a.id, decision); err != nil {
 		m.warn("Not answered: %v", err)
 		return nil
@@ -291,6 +301,23 @@ func (m *model) take(r *agentRequest, a *answering, c choice, text string) tea.C
 	m.answered[a.session] = a.id
 	m.say("Answered the agent")
 	return nil
+}
+
+// answerSentMsg: an answer sent the daemon (err: it didn't take it)
+type answerSentMsg struct {
+	session, id string
+	err         error
+}
+
+func (m *model) gotAnswerSent(msg answerSentMsg) {
+	if msg.err == nil {
+		m.say("Answered the agent")
+		return
+	}
+	if m.answered[msg.session] == msg.id { // (to answer again, if it asks still)
+		delete(m.answered, msg.session)
+	}
+	m.warn("Not answered: %v", msg.err)
 }
 
 // leaveAnswer: out of the request's card (opened narrow: the list again)
@@ -358,6 +385,7 @@ func (m *model) requestCard(session string, width int) []string {
 	default:
 		lines = append(lines, bold.Render("Wants to use "+r.Tool))
 		lines = append(lines, wrap(toolAsk(r), inner, plain())...)
+		lines = append(lines, changeAsked(r, inner)...)
 	}
 	lines = append(lines, cardRule)
 	cs := m.choices(r, step)
@@ -390,9 +418,61 @@ func (m *model) requestCard(session string, width int) []string {
 	case m.answered[session] == r.ID:
 		lines = append(lines, "", dim.Render("answered, the agent taking it…"))
 	case a == nil:
-		lines = append(lines, "", dim.Render("i to answer it (its terminal can too)"))
+		how := "i to answer it (its terminal can too)"
+		if m.live != nil && m.live.session == session {
+			how = "i to answer it"
+		}
+		lines = append(lines, "", dim.Render(how))
 	}
 	return cardBoxIn(lines, width, accent.Faint(true)) // (waiting on me: its border in the accent)
+}
+
+// changeLines: how many of a change's lines its request shows, each side's
+const changeLines = 20
+
+// changeAsked: what an edit asked for changes, a file written holds: its
+// lines gone, those come (changeLines of each at most), width wide
+func changeAsked(r *agentRequest, width int) []string {
+	type edit struct {
+		Old string `json:"old_string"`
+		New string `json:"new_string"`
+	}
+	var in struct {
+		edit
+		Edits   []edit
+		Content string
+	}
+	_ = json.Unmarshal(r.Input, &in)
+	edits := in.Edits
+	switch r.Tool {
+	case "Edit":
+		edits = []edit{in.edit}
+	case "Write":
+		edits = []edit{{New: in.Content}}
+	case "MultiEdit":
+	default:
+		return nil
+	}
+	var out []string
+	side := func(text, sign string, style lipgloss.Style) {
+		if text == "" {
+			return
+		}
+		lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(text, "\t", "    "), "\n"), "\n")
+		for i, l := range lines {
+			if i == changeLines && len(lines) > changeLines+1 {
+				out = append(out, dim.Render(fmt.Sprintf("  … +%d lines", len(lines)-i)))
+				break
+			}
+			out = append(out, style.Render(cut(sign+" "+l, width)))
+		}
+	}
+	for _, e := range edits {
+		out = append(out, "")
+		side(e.Old, "-", red)
+		side(e.New, "+", green)
+	}
+	return out
 }
 
 // toolAsk: what a tool wants, as its terminal tells it: a command, a file,

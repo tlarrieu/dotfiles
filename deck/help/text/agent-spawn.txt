@@ -1,6 +1,6 @@
-Spawns an agent for the current project (~/.project), in a kitty window
-kept in the background (see the agent rule in awesome), with a neovim
-tab next to the agent to inspect what it produces.
+Spawns an agent for the current project (~/.project), run by deck's daemon
+(see deck help agentd; started if it doesn't run), without a terminal: it
+shows in deck and the panel. Its environment: fish's, as in a terminal.
 In a git repository, the agent works in its own worktree, with its
 own TEST_ENV_NUMBER (see agent-worktree), so neither its changes nor
 its specs get in the way of ours. ~/.config/deck/agent-setup/<repository>
@@ -13,12 +13,8 @@ once, its shell commands waiting for the setup's end (see agent-setup,
 agent-setup-wait). Each spawn's phases are timed (see agent-spawn-times).
 With AGENT_IN_PLACE, it works right in AGENT_DIR's checkout instead (the
 user's own, where a pull request's branch is checked out, see agent-pr and
-deck): no worktree, no TEST_ENV_NUMBER, no setup. The current
-project's (their main one, see ~/.project) gets it as a tab of their main
-terminal, awesome's dev window (super+x), in the background: the agent's
-tab only goes once it stops. No dev window: a new one, as the agents', with
-a neovim tab first (the main terminal's), out of sight until jumped to.
-Usage: deck agent spawn [prompt...]  (no prompt: interactive session)
+deck): no worktree, no TEST_ENV_NUMBER, no setup.
+Usage: deck agent spawn [prompt...]  (no prompt: idle, waiting for one in deck)
 Environment, for scripts spawning agents (see agent-pr):
   AGENT_DIR      where to spawn it, instead of the current project
   AGENT_AT       the commit its worktree starts at, instead of the
@@ -32,7 +28,8 @@ Environment, for scripts spawning agents (see agent-pr):
                         default one, claude
   AGENT_PR       the pull request it works on (<owner/repo>#<number>), or
                         the Sentry issue (sentry:<id>, see deck), marked
-                        in its worktree's git dir (see sessionPR in deck/agents; not in
-                        place: the user's checkout outlives it)
+                        in its worktree's git dir (see sessionPR in deck/agents; in place,
+                        in an agent worktree only: the user's checkout
+                        outlives it), its row as long as nothing else tells
   AGENT_IN_PLACE  yes: work in AGENT_DIR's checkout itself (see above)
 It tells how the spawn goes in a notification, at once: launched, or why not.

@@ -2,17 +2,12 @@ package agents
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
-	"time"
-
-	"deck/source"
 )
 
 // Claude Code's adapter (see the contract in doc.go), as the shell's
@@ -93,123 +88,6 @@ func claudeTitle(transcript string) string {
 		}
 	}
 	return ""
-}
-
-// kittyTitle: a kitty window's title ("": unknown)
-func kittyTitle(socket, id string) string {
-	out, err := exec.Command("kitty", "@", "--to", socket, "ls", "--match", "id:"+id).Output()
-	if err != nil {
-		return ""
-	}
-	var ls []struct {
-		Tabs []struct {
-			Windows []struct{ Title string }
-		}
-	}
-	if json.Unmarshal(out, &ls) != nil || len(ls) == 0 || len(ls[0].Tabs) == 0 || len(ls[0].Tabs[0].Windows) == 0 {
-		return ""
-	}
-	return ls[0].Tabs[0].Windows[0].Title
-}
-
-// claudeTerminals: the terminals showing background session session, a
-// line each: <X window> <kitty socket> <kitty window>: Claude's agent view
-// showing it, by its terminal's title (the session's, after a status
-// glyph), then those attached to it (claude attach)
-func claudeTerminals(session, transcript string) []string {
-	var out []string
-	files, _ := filepath.Glob(filepath.Join(source.AgentsDir(), "*"))
-	sort.Strings(files)
-	title, told := "", false
-	for _, f := range files {
-		if info, err := os.Stat(f); strings.HasPrefix(filepath.Base(f), ".") || err != nil || !info.Mode().IsRegular() {
-			continue // (dot files: no session's)
-		}
-		v := source.ReadAgent(filepath.Base(f))
-		if v.Get("harness") != "claude" {
-			continue
-		}
-		if info, err := os.Stat(v.Get("transcript")); v.Get("state") != "view" && err == nil && info.Mode().IsRegular() {
-			continue // (a session of its own: not a view)
-		}
-		if !claudeAlive(v.Get("pid")) || v.Get("window") == "-" || strings.Trim(v.Get("window"), "0123456789") != "" ||
-			v.Get("listen_on") == "-" || v.Get("kitty_window") == "-" {
-			continue
-		}
-		_, shown, ok := strings.Cut(kittyTitle(v.Get("listen_on"), v.Get("kitty_window")), " ")
-		if !ok {
-			continue
-		}
-		if !told {
-			title, told = claudeTitle(transcript), true
-		}
-		if title == "" {
-			break
-		}
-		if shown == title || len([]rune(title)) >= 90 && strings.HasPrefix(shown, title) {
-			out = append(out, v.Get("window")+" "+v.Get("listen_on")+" "+v.Get("kitty_window"))
-		}
-	}
-	short := ""
-	clients, _ := exec.Command("pgrep", "-x", "claude").Output()
-	for _, client := range strings.Fields(string(clients)) {
-		argv, found := args(client, 0), false
-		for i, a := range argv {
-			if a != "attach" {
-				continue
-			}
-			if short == "" {
-				short = claudeShortID(session)
-			}
-			if i+1 < len(argv) && first(argv[i+1], 8) == short {
-				found = true
-			}
-		}
-		if !found {
-			continue
-		}
-		window, socket, id := "", "-", "-"
-		env, _ := os.ReadFile("/proc/" + client + "/environ")
-		for _, v := range strings.Split(string(env), "\x00") {
-			k, val, _ := strings.Cut(v, "=")
-			switch k {
-			case "WINDOWID":
-				window = val
-			case "KITTY_LISTEN_ON":
-				socket = val
-			case "KITTY_WINDOW_ID":
-				id = val
-			}
-		}
-		if window != "" && strings.Trim(window, "0123456789") == "" {
-			out = append(out, window+" "+socket+" "+id)
-		}
-	}
-	return out
-}
-
-// first: s's first n bytes (bash's ${s:0:n}, its characters: ids are ASCII)
-func first(s string, n int) string { return s[:min(n, len(s))] }
-
-// claudeShortID: the id claude's daemon knows background session session
-// by (attach takes it): the one it started with, else its first 8
-// characters
-func claudeShortID(session string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	out, _ := exec.CommandContext(ctx, "claude", "agents", "--json").Output()
-	var raw []map[string]any
-	if json.Unmarshal(out, &raw) == nil {
-		for _, a := range raw {
-			if a["kind"] == "background" && a["sessionId"] == session {
-				if id, ok := a["id"].(string); ok && id != "" {
-					return id
-				}
-				break
-			}
-		}
-	}
-	return first(session, 8)
 }
 
 // claudeSkills: the skills a first prompt can call, a line each: their

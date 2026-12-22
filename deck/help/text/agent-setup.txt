@@ -6,6 +6,6 @@ agent-spawn) with the primary checkout as its argument, from the worktree,
 its output in <git dir>/agent-setup.log, then lets the lock go. A success
 leaves <git dir>/agent-setup.done (removed as it starts): a reused worktree
 refreshes only once set up so (see agent-spawn). A failure
-is told in a notification; the agent carries on. Its window closing doesn't
-stop it (SIGHUP ignored).
+is told in a notification; the agent carries on. Its terminal closing,
+if it's in one, doesn't stop it (SIGHUP ignored).
 Usage: deck agent setup <git dir> <hook> <primary checkout>

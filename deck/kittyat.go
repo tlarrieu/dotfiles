@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,37 +11,23 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 )
 
-// kittyAt: deck kitty-at <dir> (see deck help kitty-at): focuses a kitty
-// window open in dir (or below it), neovim's first, then a bare shell's,
-// then any other's (an agent's), the one in its OS window's active tab
-// breaking ties; else opens one there, running neovim (through fish, for
-// its PATH)
-func kittyAt(args []string) int {
-	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "usage: deck kitty-at <dir>")
-		return 2
-	}
-	dir := strings.TrimSuffix(args[0], "/")
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
-		fmt.Fprintln(os.Stderr, "kitty-at: no such directory: "+args[0])
-		return 2
+// kittyAt: kitty_at (deck's enter on a worktree): a kitty window open in
+// dir (or below it) brought up, neovim's first, then a bare shell's, then
+// any other's (an agent's), the one in its OS window's active tab breaking
+// ties; none: neovim to run there, in deck's own terminal
+func kittyAt(dir string) (running, error) {
+	dir = strings.TrimSuffix(dir, "/")
+	if !dirExists(dir) {
+		return running{}, errors.New("no such directory: " + dir)
 	}
 	if best, ok := kittyWindowAt(dir, kittySockets()); ok && jumpToX(best.window) {
 		_ = exec.Command("kitty", "@", "--to", best.socket, "focus-window", "--match", fmt.Sprint("id:", best.id)).Run()
-		return 0
+		return running{}, nil
 	}
-	cmd := exec.Command("kitty", "--directory", dir, "fish", "-c", "nvim")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		fmt.Fprintln(os.Stderr, "kitty-at:", err)
-		return 1
-	}
-	_ = cmd.Process.Release()
-	return 0
+	return running{dir, nvimOpen{dir: dir}.command()}, nil
 }
 
 // kittyWindow: a kitty window: its kitty's socket, its OS window (an X
@@ -127,6 +114,7 @@ type kittyOS struct {
 			Cwd     string `json:"cwd"`
 			Running []struct {
 				Pid     int      `json:"pid"`
+				Cwd     string   `json:"cwd"`
 				Cmdline []string `json:"cmdline"`
 			} `json:"foreground_processes"`
 		} `json:"windows"`

@@ -1,4 +1,0 @@
-@ --to unix:/k1 send-text --match id:7 --stdin
-[200~Two
-lines [31mred[0m, $HOME and 'quotes'[201~
-@ --to unix:/k1 send-text --match id:7 \r

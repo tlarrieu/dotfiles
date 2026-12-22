@@ -97,7 +97,7 @@ func TestIssueKeys(t *testing.T) {
 		t.Errorf("o: %q", s.focused)
 	}
 	press(m, "t")
-	if len(s.ran) > 0 || !strings.Contains(m.note, "No agent on it") {
+	if len(s.ran) > 0 || !strings.Contains(m.note, "Nothing checked out") {
 		t.Errorf("t: ran %q, said %q", s.ran, m.note)
 	}
 	press(m, "f")
@@ -141,17 +141,21 @@ func TestIssueKeys(t *testing.T) {
 	}
 }
 
-// An issue with its agent: enter jumps to it, f says so; its pane shows
+// An issue with its agent: T takes it over, f says so; its pane shows
 // its Agent tab, and its Issue tab
 func TestIssueAgent(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "API-3F2")
-	press(m, "t")
-	if s.last(s.ran) != "agent-jump 3" {
-		t.Errorf("t: %q", s.ran)
+	press(m, "T") // (in a terminal: taken over, once confirmed)
+	if m.confirm == nil || m.confirm.yes != "Take it over" {
+		t.Fatalf("T: %+v", m.confirm)
+	}
+	press(m, "y")
+	if s.last(s.called) != "agent_adopt 3" {
+		t.Errorf("T: %q", s.called)
 	}
 	press(m, "f")
-	if len(s.ran) != 1 || !strings.Contains(m.note, "already") {
+	if len(s.ran) != 0 || !strings.Contains(m.note, "already") {
 		t.Errorf("f: ran %q, said %q", s.ran, m.note)
 	}
 	showTab(m, tabAgent)

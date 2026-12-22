@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"deck/agentd/wire"
 	"deck/source"
 )
 
@@ -60,6 +61,12 @@ func busyIn(dir string, mine map[int]bool) bool {
 		}
 	}
 	return false
+}
+
+// toResume: whether an agent of the daemon's works in worktree dir, not
+// running maybe: the daemon, restarted, resumes it
+func toResume(dir string) bool {
+	return slices.ContainsFunc(wire.AllKept(), func(k wire.Kept) bool { return k.Dir == dir || strings.HasPrefix(k.Dir, dir+"/") })
 }
 
 // stopIn: what else runs within worktree dir stopped (killed if still
@@ -173,7 +180,7 @@ func Sweep(wait time.Duration) {
 				again = true
 				continue
 			}
-			if settingUp(worktree) || held(slot) { // (neovim in it, T's: see Hold)
+			if settingUp(worktree) || held(slot) || toResume(worktree) { // (neovim in it, t's: see Hold)
 				continue
 			}
 			idle := true
@@ -216,7 +223,7 @@ func freeKept(slot, worktree, base string, mine map[int]bool, release bool) {
 		if _, err := os.Stat(slot + ".kept"); err != nil {
 			whose := "of a stopped agent"
 			if _, err := os.Stat(slot + ".held"); err == nil {
-				whose = "T opened neovim in"
+				whose = "t opened neovim in"
 			}
 			notifyAgents("Kept the worktree " + whose + ", as it holds " + kept + ": " + worktree)
 			touch(slot + ".kept")
@@ -237,7 +244,7 @@ func freeKept(slot, worktree, base string, mine map[int]bool, release bool) {
 // worktree kept, idle, on a detached HEAD; overflow's removed. release:
 // however fresh (see freeKept)
 func free(slot, worktree, base, primary string, mine map[int]bool, release bool) {
-	if fresh(slot) && !release || settingUp(worktree) || busyIn(worktree, mine) || held(slot) {
+	if fresh(slot) && !release || settingUp(worktree) || busyIn(worktree, mine) || held(slot) || toResume(worktree) {
 		return // (taken again while we waited)
 	}
 	branch, _ := git(worktree, "branch", "--show-current")

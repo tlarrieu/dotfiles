@@ -4,11 +4,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"deck/agentd/wire"
 )
 
 // poolRepo: a world, a repository of two commits (its HEAD the second)
@@ -16,7 +19,7 @@ import (
 // notifications stubbed; the repository's top, its first commit
 func poolRepo(t *testing.T) (*world, string, string) {
 	t.Helper()
-	w := newWorld(t, "", "")
+	w := newWorld(t, "")
 	_ = os.WriteFile(filepath.Join(w.bin, "notify-send"), []byte("#!/bin/sh\n"), 0o755)
 	for k, v := range map[string]string{"XDG_STATE_HOME": t.TempDir(), "XDG_CONFIG_HOME": t.TempDir(), "TMPDIR": t.TempDir(),
 		"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "Ada", "GIT_AUTHOR_EMAIL": "ada@example.com",
@@ -265,6 +268,16 @@ func TestHoldSlot(t *testing.T) {
 		t.Errorf("the user's checkout: slotted %v, held %v", slotted, held)
 	}
 	_ = os.Chtimes(slot, old, old)
+	// An agent of the daemon's there, to be resumed: left be
+	kept := wire.Kept{ID: "a1", Dir: filepath.Join(wt, "sub")}
+	if err := kept.Keep(); err != nil {
+		t.Fatal(err)
+	}
+	Sweep(0)
+	if !slotOf(wt) {
+		t.Error("swept from under an agent to resume")
+	}
+	wire.Forget("a1")
 	Sweep(0)
 	if _, err := os.Stat(wt); err != nil {
 		t.Fatal("the pool's worktree removed")
@@ -301,6 +314,7 @@ func TestPRInFreed(t *testing.T) {
 	run(t, root, "branch", "feature", first)
 	_ = os.WriteFile(filepath.Join(w.bin, "gh"), []byte("#!/bin/sh\nprintf 'feature\\tmain\\t"+first+"\\n'\n"), 0o755)
 	slot := filepath.Join(slotsDir(), "app", "1")
+	asked := w.daemon(t)
 
 	_, wt, _ := spawned(t, root, first, "feature")
 	Sweep(0)
@@ -331,6 +345,26 @@ func TestPRInFreed(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(slotsDir(), "app", "2")); err == nil {
 		t.Error("another worktree taken")
+	}
+
+	// What the daemon's asked: the agent there, on its prompt, for its row,
+	// its environment a terminal's, its slot's
+	all := asked()
+	if len(all) != 2 {
+		t.Fatalf("asked %+v", all)
+	}
+	q := all[0]
+	if q.Do != "spawn" || q.Harness != "claude" || q.Dir != wt || q.Row != "acme/app#42" || !strings.Contains(q.Prompt, "Look at it") {
+		t.Errorf("asked %+v", q)
+	}
+	if !strings.Contains(q.Context, "It sits on the branch feature") || !strings.HasSuffix(q.Context, untrusted) {
+		t.Errorf("its context: %s", q.Context)
+	}
+	if !slices.Contains(q.Env, "FROM_FISH=yes") || !slices.Contains(q.Own, "TEST_ENV_NUMBER=1") || !slices.Contains(q.Own, "DECK_ROW=acme/app#42") {
+		t.Errorf("its environment: %q", q.Own)
+	}
+	if slices.Contains(all[1].Own, "TEST_ENV_NUMBER=1") || all[1].Dir != wt {
+		t.Errorf("in place: %+v", all[1])
 	}
 }
 

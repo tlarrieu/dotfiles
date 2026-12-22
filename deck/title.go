@@ -22,6 +22,9 @@ func (m *model) windowTitle() string {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(msg)
 	m.watchPending() // (the pending work shown, as it is now)
+	if live := m.followLive(); live != nil {
+		cmd = tea.Batch(cmd, live)
+	}
 	if t := m.windowTitle(); t != m.title {
 		m.title = t
 		cmd = tea.Batch(cmd, tea.SetWindowTitle(t))

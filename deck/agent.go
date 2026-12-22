@@ -40,7 +40,8 @@ type agentLog struct {
 	// its cards but the last; the last's lines, its card (drawn glowing
 	// while its agent's at work, see agentTab)
 	lines, last, lastCard []string
-	width                 int // (0: not rendered yet)
+	width                 int  // (0: not rendered yet)
+	open                  bool // as rendered: its tools unfolded (see tools.go)
 }
 
 type transcriptMsg struct {
@@ -150,13 +151,18 @@ func (m *model) pollTranscript() tea.Cmd {
 // pollMsg: unless the tab went, then the clock or a key starts it again)
 func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	delete(m.reading, msg.session)
-	m.gotRequest(msg.session, msg.request)
+	if m.live == nil || m.live.session != msg.session { // (the daemon's: told by it, see gotLive)
+		m.gotRequest(msg.session, msg.request)
+	}
 	m.pollArmed = true
 	every := pollEvery
 	if msg.err != "" { // (unknown, gone, another harness's: not every 300ms)
 		every = pollFailed
 	}
 	next := tea.Tick(every, func(time.Time) tea.Msg { return pollMsg{} })
+	if msg.err == "" {
+		m.liveRead(msg.session, msg.entries)
+	}
 	if msg.size == -1 { // unchanged
 		return next
 	}
@@ -211,26 +217,34 @@ func unspawnedTab(why string, width int) []string {
 // agentTab: the lines the Agent tab shows, oldest first
 func (m *model) agentTab(session string, running, typing bool, width int) []string {
 	log := m.logs[session] // (no session: no Agent tab, see agentTabShown)
+	live := m.liveLines(session, max(width-4, 1))
 	switch {
 	case log == nil:
 		return underCard([]string{m.spin.View() + " " + blue.Render("reading its transcript")}, width)
 	case log.err != "":
 		return underCard(wrap(log.err, width-4, red), width)
+	case len(log.entries) == 0 && len(live) > 0 && !running: // (why its turn failed, say)
+		return cardBox(live, width)
+	case len(log.entries) == 0 && len(live) > 0:
+		card, _ := m.glowCard(slices.Clone(live), thinking, width)
+		return card
 	case log.waiting, len(log.entries) == 0: // (no transcript yet: nothing said, in a card as its turns are)
 		if typing { // (the prompt's card alone)
 			return nil
 		}
 		return emptyCard(gAgentSilent, "Nothing said yet", width)
 	}
-	if log.width != width {
-		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, true)
-		log.width = width
+	if log.width != width || log.open != m.toolsOpen {
+		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, true, m.toolsOpen)
+		log.width, log.open = width, m.toolsOpen
 	}
 	// Its agent at work: its last card's border blue, Thinking… on its
 	// bottom left, both glowing (see thinkingStyle)
 	last := log.lastCard
-	if running && len(log.last) > 0 {
-		last, _ = m.glowCard(slices.Clone(log.last), thinking, width)
+	if turn := withLive(log.last, live); running && len(turn) > 0 {
+		last, _ = m.glowCard(slices.Clone(turn), thinking, width)
+	} else if len(live) > 0 {
+		last = cardBox(turn, width)
 	}
 	return append(log.lines[:len(log.lines):len(log.lines)], last...)
 }
@@ -254,9 +268,10 @@ func (m *model) glowCard(lines []string, label string, width int) ([]string, lip
 }
 
 // renderTurns: the cards of the turns but the last; the last's lines, its
-// card. headed: its latest prompt left out (see transcriptTurns)
-func renderTurns(entries []transcript.Entry, width int, headed bool) (cards, last, lastCard []string) {
-	turns := transcriptTurns(entries, max(width-4, 1), headed)
+// card. headed: its latest prompt left out (see transcriptTurns); open: its
+// tools unfolded (see tools.go)
+func renderTurns(entries []transcript.Entry, width int, headed, open bool) (cards, last, lastCard []string) {
+	turns := transcriptTurns(entries, max(width-4, 1), headed, open)
 	for i, turn := range turns {
 		if i == len(turns)-1 {
 			return cards, slices.Clone(turn), cardBox(turn, width) // (cardBox pads them in place)
@@ -273,7 +288,7 @@ func renderTurns(entries []transcript.Entry, width int, headed bool) (cards, las
 // came before a prompt: a card of its own, none atop it. headed: the
 // latest prompt left out, told atop the tab already (see headPrompt), its
 // turn's card what came of it alone (none yet: told so)
-func transcriptTurns(entries []transcript.Entry, width int, headed bool) [][]string {
+func transcriptTurns(entries []transcript.Entry, width int, headed, open bool) [][]string {
 	latest := -1 // (the latest prompt's entry, headed)
 	if headed {
 		for i := len(entries) - 1; i >= 0 && latest < 0; i-- {
@@ -304,7 +319,7 @@ func transcriptTurns(entries []transcript.Entry, width int, headed bool) [][]str
 		start := len(out)
 		// Tools run one after another, two or more: a line telling them,
 		// as Claude Code folds them
-		if e.Kind == transcript.Tool {
+		if e.Kind == transcript.Tool && !open {
 			end := i
 			for end < len(entries) && (entries[end].Kind == transcript.Tool || entries[end].Kind == transcript.Result) {
 				end++
@@ -329,7 +344,16 @@ func transcriptTurns(entries []transcript.Entry, width int, headed bool) [][]str
 		case transcript.Text:
 			hang(plain().Render("● "), "  ", markdown(e.Text, width-2, plain()))
 			out = append(out, "")
+		case transcript.Output:
+			for _, l := range foldLines(e.Text, outputLines, open) {
+				out = append(out, wrap("  "+l, width, dim)...)
+			}
+			out = append(out, "")
 		case transcript.Tool:
+			if open {
+				out = append(out, openTool(e, width)...)
+				break
+			}
 			head := green.Render("● ") + bold.Render(e.Name)
 			if e.Text != "" {
 				head += dim.Render(" " + cut(e.Text, max(width-w(head)-1, 1)))
@@ -339,6 +363,17 @@ func transcriptTurns(entries []transcript.Entry, width int, headed bool) [][]str
 			style := dim
 			if e.Error {
 				style = red
+			}
+			if open {
+				for j, l := range foldLines(e.Text, resultLines, false) {
+					lead := "    "
+					if j == 0 {
+						lead = "  ⎿ "
+					}
+					out = append(out, dim.Render(lead)+style.Render(cut(l, max(width-4, 1))))
+				}
+				out = append(out, "")
+				break
 			}
 			first, _, _ := strings.Cut(strings.ReplaceAll(e.Text, "\t", "  "), "\n")
 			if first == "" {
@@ -355,7 +390,7 @@ func transcriptTurns(entries []transcript.Entry, width int, headed bool) [][]str
 		switch e.Kind {
 		case transcript.Prompt:
 			kept = [][2]int{{start, len(out)}}
-		case transcript.Text:
+		case transcript.Text, transcript.Output:
 			kept = append(kept, [2]int{start, len(out)})
 		}
 	}
@@ -389,7 +424,7 @@ func transcriptTurns(entries []transcript.Entry, width int, headed bool) [][]str
 			}
 		}
 		if len(turn) == 0 && latest >= 0 && k == len(starts)-1 { // (its prompt atop the tab, nothing under it)
-			turn = []string{dim.Render("No answer yet")}
+			turn = []string{dim.Render(noAnswer)}
 		}
 		if len(turn) > 0 {
 			turns = append(turns, turn)
@@ -397,6 +432,9 @@ func transcriptTurns(entries []transcript.Entry, width int, headed bool) [][]str
 	}
 	return turns
 }
+
+// noAnswer: under a prompt just taken (see transcriptTurns)
+const noAnswer = "No answer yet"
 
 // faint: a styled line, faint throughout (faint again after each reset)
 func faint(s string) string {

@@ -397,8 +397,8 @@ func PR(args []string, errs io.Writer) int {
 		}
 		// Mine: as typed (it has its rules already)
 		if own {
-			if Send(session, ownPrompt) != nil {
-				return fail("can't reach its terminal")
+			if err := Send(session, ownPrompt); err != nil {
+				return fail("its agent wasn't told: " + err.Error())
 			}
 			return 0
 		}
@@ -510,8 +510,8 @@ func PR(args []string, errs io.Writer) int {
 		if !own {
 			_ = PromptTold(rules+"\n\n"+prompt, label)
 		}
-		if Send(session, rules+"\n\n"+prompt) != nil {
-			return fail("can't reach its terminal")
+		if err := Send(session, rules+"\n\n"+prompt); err != nil {
+			return fail("its agent wasn't told: " + err.Error())
 		}
 		return 0
 	}

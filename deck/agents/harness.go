@@ -7,9 +7,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
-
-	"deck/source"
 )
 
 // The harnesses' adapters, filling the contract (see the package's doc):
@@ -92,16 +89,8 @@ func claudeDo(what string, args ...string) (string, bool) {
 		return claudeFirstPrompt(arg(0)), true
 	case "interrupted":
 		return "", claudeInterrupted(arg(0))
-	case "idle_shown":
-		return "", claudeIdleShown(arg(0), arg(1), arg(2))
 	case "handed_over":
 		return "", claudeHandedOver(arg(0))
-	case "terminals":
-		return strings.Join(claudeTerminals(arg(0), arg(1)), "\n"), true
-	case "attach":
-		return "claude attach " + claudeShortID(arg(0)), true
-	case "launch":
-		return claudeLaunch(args), true
 	case "watch":
 		return "in the background (Monitor, or Bash with run_in_background and an until loop), not with sleep in the foreground", true
 	case "skills":
@@ -286,63 +275,4 @@ func claudeHandedOver(transcript string) bool {
 		}
 	}
 	return last == "continued-in"
-}
-
-// claudeIdleShown: whether its terminal shows it idle (claude titles it
-// with a ✳ once its turn is over), a turn it started over 5 seconds ago
-// (since): an interrupt before any answer leaves no trace in the
-// transcript. Kitty's answer kept 3 seconds, for that turn
-func claudeIdleShown(socket, id, since string) bool {
-	if socket == "-" || id == "-" || id == "" || since == "" || since == "-" || strings.Trim(since, "0123456789") != "" {
-		return false
-	}
-	s, _ := strconv.ParseInt(since, 10, 64)
-	now := time.Now().Unix()
-	if now-s <= 5 {
-		return false
-	}
-	dir := filepath.Join(source.RuntimeHome(), "agents-shown")
-	key := strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' {
-			return r
-		}
-		return '_'
-	}, socket) + "." + id
-	if b, err := os.ReadFile(filepath.Join(dir, key)); err == nil {
-		if f := strings.Fields(string(b)); len(f) >= 3 && f[0] == since {
-			if at, _ := strconv.ParseInt(f[1], 10, 64); now-at < 3 {
-				return f[2] == "yes"
-			}
-		}
-	}
-	kept := "no"
-	if strings.HasPrefix(kittyTitle(socket, id), "✳ ") {
-		kept = "yes"
-	}
-	if os.MkdirAll(dir, 0o755) == nil {
-		tmp := filepath.Join(dir, key+"."+strconv.Itoa(os.Getpid()))
-		if os.WriteFile(tmp, []byte(since+" "+strconv.FormatInt(now, 10)+" "+kept+"\n"), 0o644) == nil {
-			_ = os.Rename(tmp, filepath.Join(dir, key))
-		}
-	}
-	return kept == "yes"
-}
-
-// claudeLaunch: the fish command running an agent in the current
-// directory (its first prompt in $prompt with --prompt, instructions in
-// $context with --context)
-func claudeLaunch(args []string) string {
-	command, prompt := "claude", false
-	for _, a := range args {
-		switch a {
-		case "--context":
-			command += " --append-system-prompt $context"
-		case "--prompt":
-			prompt = true
-		}
-	}
-	if prompt {
-		command += " -- $prompt"
-	}
-	return command
 }

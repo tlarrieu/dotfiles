@@ -44,7 +44,7 @@ type model struct {
 	// (not in tests, nor the demo), those being so
 	prefetch    bool
 	prefetching map[string]bool
-	// The review queue's heads, fetched before T (see prefetchRefs):
+	// The review queue's heads, fetched before t (see prefetchRefs):
 	// when each was last, whether one is under way, the queue the cached
 	// ones were last pruned to (nil: not yet)
 	refsAt     map[string]time.Time
@@ -90,7 +90,7 @@ type model struct {
 	wheelSeq    int                  // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
 	title       string                     // the window's, as last set (see Update)
-	nvimUp      bool                       // neovim given the terminal (c, ctrl+,: see describe.go, editsettings.go)
+	nvimUp      bool                       // neovim given the terminal (t, c, ctrl+,: see nvim.go, describe.go, editsettings.go)
 	detailFull  bool                       // the details across the window, the list hidden (tab, see panes)
 	sessionBase map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
 	tab         int                        // the tab chosen (see shownTab)…
@@ -225,6 +225,12 @@ type model struct {
 	logs    map[string]*agentLog // agents' transcripts, by session (see agent.go)
 	reading map[string]bool      // those being read
 	// A check of the shown one's due (see pollMsg)
+	wanted    string // an agent to show, asked from outside (see show.go), when
+	wantedAt  time.Time
+	live      *liveAgent // the daemon's agent watched (see live.go)
+	toolsOpen bool       // the Agent tabs' tools unfolded (see tools.go)
+	liveAsked string     // (the last one to be, when)
+	liveAt    time.Time
 	pollArmed bool
 	// The Thinking… label's glow (see glow.go): its frame due, its time
 	glowArmed bool
@@ -1117,7 +1123,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.flushSeen()
 		m.flushLevels()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
-			m.glowTick(), m.peekFetch())
+			m.glowTick(), m.peekFetch(), m.seeDone())
 	case glowMsg:
 		m.glowArmed, m.glowAt = false, time.Time(msg)
 		return m, m.glowTick()
@@ -1131,6 +1137,13 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.goNext(msg.top)
 	case picMsg:
 		gotPic(msg)
+	case answerSentMsg:
+		m.gotAnswerSent(msg)
+	case showMsg:
+		m.wanted, m.wantedAt = string(msg), time.Now()
+		return m, m.showWanted()
+	case liveMsg:
+		return m, m.gotLive(msg)
 	case transcriptMsg:
 		return m, m.gotTranscript(msg)
 	case notesSentMsg:
@@ -1179,7 +1192,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
 		m.unspawned = m.readUnspawned()
-		return m, tea.Batch(m.fetchDetails(), m.pruneAcked(), m.pruneRefs()) // the one shown, its row changed (see setRows); the others prefetched
+		return m, tea.Batch(m.fetchDetails(), m.pruneAcked(), m.pruneRefs(), m.showWanted()) // the one shown, its row changed (see setRows); the others prefetched
 	case notesMsg: // an agent wrote one (see watchNotes)
 		m.notes = msg
 		return m, nil
@@ -1226,6 +1239,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotDescribed(msg)
 	case settingsEdited:
 		return m, m.gotSettingsEdited(msg)
+	case nvimReady:
+		return m, m.gotNvimReady(msg)
+	case nvimOver:
+		return m, m.gotNvimOver(msg)
 	case spawnEndedMsg:
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
 			delete(m.spawns, msg.key) // none coming: why, told (see eggFor)
@@ -1299,8 +1316,14 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.Update(msg.msg)
+	case settleMsg:
+		return m, m.gotSettle(msg)
+	case commandsMsg:
+		if m.ask != nil {
+			m.ask.skills, m.ask.told = msg, true
+		}
 	case skillsMsg:
-		if m.ask != nil && len(msg) > 0 { // (none told, its harness failing: those known kept)
+		if m.ask != nil && len(msg) > 0 && !m.ask.told { // (none told, its harness failing: those known kept)
 			m.ask.skills = msg
 			if m.skillsIn == nil {
 				m.skillsIn = map[string][]skill{}
@@ -1369,7 +1392,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	k := msg.String()
 	switch {
 	case k == "ctrl+c": // (a box discarded, see discard.go; q quits)
-		cmd, _ := m.cancelKey()
+		cmd, taken := m.cancelKey()
+		if !taken {
+			return m.interruptAgent()
+		}
 		return cmd
 	case k == "ctrl+z":
 		if cmd, ok := m.undoDiscard(); ok {
@@ -1617,7 +1643,11 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.signIn()
 	case "alt+,", "ctrl+,": // (ctrl+,: kitty sends alt+, in deck, see editsettings.go)
 		return m.editSettings()
-	case "h": // (see noise.go)
+	case "h": // (see noise.go; an agent's tools: see tools.go)
+		if m.detailShown() && m.shownTab() == tabAgent {
+			m.toggleTools()
+			return nil
+		}
 		m.toggleNoise(m.selected())
 	case "w": // (see viewed.go)
 		return m.toggleViewed(m.selected())

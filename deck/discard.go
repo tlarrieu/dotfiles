@@ -12,7 +12,8 @@ import (
 // what's typed gone, the draft it was opened on too (an edit: its comment
 // as it was; my note's: the note cleared); ctrl+z, while its note
 // shows, brings it back as it was (esc: closed, kept). In a picker, a confirm, an agent's question, the
-// filter: as esc; anywhere else, nothing (q quits)
+// filter: as esc; an Agent tab, its agent run by deck's daemon: its turn
+// interrupted (see interruptAgent); anywhere else, nothing (q quits)
 
 // discardLife: how long a discard can be undone (its note shown as long)
 const discardLife = 6 * time.Second

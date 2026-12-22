@@ -13,8 +13,8 @@ import (
 	"syscall"
 )
 
-// A slot held by neovim, not an agent: T on a pull request checked out
-// nowhere (see deck nvim-at) takes one, its worktree detached at the pull
+// A slot held by neovim, not an agent: t on a pull request checked out
+// nowhere (see deck's nvimAt) takes one, its worktree detached at the pull
 // request's head, neovim run in it by Hold. Its marker (<slot>.held:
 // "<pid> <owner/repo>#<number>") keeps the sweep off it while that pid
 // lives; neovim over, its slot freed at once (as the sweep would: kept

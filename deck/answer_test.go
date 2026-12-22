@@ -169,6 +169,7 @@ func TestAnswerPlan(t *testing.T) {
 // later finds it), deck's answer told Claude; the agent no longer waiting
 // (answered in its terminal): it steps aside
 func TestClaudeAskHook(t *testing.T) {
+	t.Setenv("DECK_AGENT", "") // (run by an agent of the daemon's: not its)
 	runtime := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", runtime)
 	_ = os.MkdirAll(filepath.Join(runtime, "agents"), 0o755)

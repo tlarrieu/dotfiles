@@ -1,44 +1,76 @@
 package agents
 
 import (
+	"encoding/json"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"deck/agentd/wire"
 	"deck/source"
 )
 
 // world: a machine of its own: home, runtime directory, deck
-// (DECK_BIN: deck agent list telling list), kitty on PATH answering ls with
-// title and keeping what it's sent (see sent)
+// (DECK_BIN: deck agent list telling list)
 type world struct{ home, runtime, bin string }
 
-func newWorld(t *testing.T, list, title string) *world {
+func newWorld(t *testing.T, list string) *world {
 	t.Helper()
 	w := &world{home: t.TempDir(), runtime: t.TempDir(), bin: t.TempDir()}
 	_ = os.WriteFile(filepath.Join(w.bin, "deck"), []byte("#!/bin/sh\n[ \"$*\" = 'agent list' ] || exit 3\ncat <<'EOF'\n"+list+"EOF\n"), 0o755)
-	_ = os.WriteFile(filepath.Join(w.bin, "kitty"), []byte(`#!/bin/bash
-printf '%s\n' "$*" >>"$KITTY_SENT"
-case "$*" in *" ls "*) printf '[{"tabs": [{"windows": [{"title": "%s"}]}]}]' "$KITTY_TITLE" ;; *--stdin*) cat >>"$KITTY_SENT"; echo >>"$KITTY_SENT" ;; esac
-`), 0o755)
 	for k, v := range map[string]string{"HOME": w.home, "XDG_RUNTIME_DIR": w.runtime, "DECK_BIN": filepath.Join(w.bin, "deck"),
-		"PATH": w.bin + ":" + os.Getenv("PATH"), "KITTY_SENT": w.runtime + "/sent", "KITTY_TITLE": title, "AGENT_HARNESS": ""} {
+		"PATH": w.bin + ":" + os.Getenv("PATH"), "AGENT_HARNESS": ""} {
 		t.Setenv(k, v)
 	}
+	// (never my systemd, nor my fish's configuration)
+	_ = os.WriteFile(filepath.Join(w.bin, "systemctl"), []byte("#!/bin/sh\necho no unit\nexit 5\n"), 0o755)
+	_ = os.WriteFile(filepath.Join(w.bin, "fish"), []byte("#!/bin/sh\nFROM_FISH=yes exec env -0\n"), 0o755)
 	_ = os.MkdirAll(source.AgentsDir(), 0o755)
 	return w
 }
 
-// sent: what kitty was told, since last asked
-func (w *world) sent() string {
-	b, _ := os.ReadFile(w.runtime + "/sent")
-	_ = os.Remove(w.runtime + "/sent")
-	return string(b)
+// daemon: a stand-in for deck's daemon, what it's asked kept
+func (w *world) daemon(t *testing.T) func() []wire.Request {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "agents-") // (t.TempDir's path: too long for a socket's)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_RUNTIME_DIR", dir)
+	_ = os.MkdirAll(source.AgentsDir(), 0o755)
+	_ = os.MkdirAll(filepath.Dir(wire.Socket()), 0o755)
+	l, err := net.Listen("unix", wire.Socket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close(); _ = os.RemoveAll(dir) })
+	var mu sync.Mutex
+	var asked []wire.Request
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			var q wire.Request
+			if json.NewDecoder(c).Decode(&q) == nil {
+				mu.Lock()
+				asked = append(asked, q)
+				mu.Unlock()
+				_, _ = c.Write(wire.Line(wire.Reply{Re: q.ID, OK: true, Agents: []wire.Info{{ID: "a1"}}}))
+			}
+			c.Close()
+		}
+	}()
+	return func() []wire.Request { mu.Lock(); defer mu.Unlock(); return slices.Clone(asked) }
 }
 
 // agent: a state file (its fields, as agent-state writes them)
@@ -74,7 +106,7 @@ const list = "#session\tstate\tpr\tproject\n" +
 // PRAgent: the agent on a pull request wanting me the most; Free:
 // whether an agent can take a prompt, else what it's at
 func TestStates(t *testing.T) {
-	newWorld(t, list, "")
+	newWorld(t, list)
 	for pr, want := range map[string]string{"o/r#1": "s2", "o/r#2": "s5", "o/r#3": "s4", "o/r#9": ""} {
 		if got, err := PRAgent(pr); got != want || err != nil {
 			t.Errorf("%s: %q %v, want %q", pr, got, err, want)
@@ -88,45 +120,25 @@ func TestStates(t *testing.T) {
 	}
 }
 
-// Paste, Type, Send: what kitty's told, as agent_paste, agent_type,
-// agent_send told it (testdata/kitty, recorded from them); a background agent's terminal: the view showing it
-func TestKitty(t *testing.T) {
-	w := newWorld(t, list, "✳ Fix the flaky test")
+// Send: through the daemon; one in a terminal: not, why told
+func TestSend(t *testing.T) {
+	w := newWorld(t, list)
+	asked := w.daemon(t)
 	w.agent(t, "s1", "idle", "1", "0", "123", "unix:/k1", "7", "p", "/none", "0", "-", "-", "-", "claude", "-")
-	text := "Two\nlines \x1b[31mred\x1b[0m, $HOME and 'quotes'"
-	for i, c := range []struct {
-		fn   string
-		args []string
-		run  func() error
-	}{
-		{"agent_paste", []string{"s1", text}, func() error { return Paste("s1", text) }},
-		{"agent_paste", []string{"s1", ""}, func() error { return Paste("s1", "") }},
-		{"agent_type", []string{"s1", "!"}, func() error { return Type("s1", "!") }},
-		{"agent_send", []string{"s1", text}, func() error { return Send("s1", text) }},
-		{"agent_send", []string{"nobody", text}, func() error { return Send("nobody", text) }},
-	} {
-		err := c.run()
-		got, want := w.sent(), golden(t, "kitty/"+itoa(i)+"-"+c.fn)
-		if got != want || (err == nil) != (c.args[0] != "nobody") {
-			t.Errorf("%s %q: %v\n%q\nwant\n%q", c.fn, c.args, err, got, want)
-		}
+	w.agent(t, "s2", "idle", "1", "0", "-", "-", "-", "p", "/none", "0", "-", "-", "-", "claude", "-", "yes")
+	if err := Send("s1", "hi"); err == nil || !strings.Contains(err.Error(), "in a terminal") || len(asked()) > 0 {
+		t.Errorf("in a terminal: %v, asked %+v", err, asked())
 	}
-	// In the background: shown by a view (a claude window titled as it is)
-	pid := claudeProcess(t, w)
-	transcript := filepath.Join(w.home, "t.jsonl")
-	_ = os.WriteFile(transcript, []byte(`{"type":"ai-title","aiTitle":"Something"}`+"\n"+`{"type":"custom-title","customTitle":"Fix the flaky test"}`+"\n"), 0o644)
-	w.agent(t, "bg", "running", "1", "0", "-", "-", "-", "p", transcript, "0", "-", "-", "-", "claude", "-")
-	w.agent(t, "view", "view", pid, "0", "456", "unix:/k2", "9", "p", "/none", "0", "-", "-", "-", "claude", "-")
-	_ = os.WriteFile(filepath.Join(source.AgentsDir(), ".prompts"), nil, 0o644) // (a dot file: no session)
-	err := Paste("bg", "hi")
-	got := w.sent()
-	if want := golden(t, "kitty/background"); got != want || err != nil || !strings.Contains(got, "unix:/k2 send-text --match id:9") {
-		t.Errorf("%v\n%q\nwant\n%q", err, got, want)
+	if err := Send("s2", "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if q := asked(); len(q) != 1 || q[0].Do != "prompt" || q[0].Agent != "s2" || q[0].Prompt != "hi" {
+		t.Errorf("asked %+v", q)
 	}
 }
 
 func TestStop(t *testing.T) {
-	w := newWorld(t, list, "")
+	w := newWorld(t, list)
 	pid := claudeProcess(t, w)
 	w.agent(t, "s1", "idle", pid, "0", "123", "unix:/k1", "7", "p", "/none", "0", "-", "-", "-", "claude", "-")
 	w.agent(t, "s2", "idle", "1", "0", "123", "unix:/k1", "7", "p", "/none", "0", "-", "-", "-", "claude", "-")
@@ -146,7 +158,7 @@ func TestStop(t *testing.T) {
 // cut to 90 characters; claudeSkills: mine, then the repository's
 // (mine first, by name)
 func TestClaude(t *testing.T) {
-	w := newWorld(t, list, "")
+	w := newWorld(t, list)
 	titles := []string{strings.Repeat("é", 90), "Agent", "", ""}
 	for i, transcript := range []string{
 		`{"type":"ai-title","aiTitle":"First"}` + "\n" + `{"type":"ai-title","aiTitle":"` + strings.Repeat("é", 100) + `"}`,
@@ -187,7 +199,7 @@ func TestClaude(t *testing.T) {
 // agent_prompt_told had it), the latest 500 kept past 600; SpawningNow:
 // marks under 15 minutes old
 func TestMarks(t *testing.T) {
-	newWorld(t, list, "")
+	newWorld(t, list)
 	told := filepath.Join(source.AgentsDir(), ".prompts")
 	var lines []string
 	for i := range 600 {

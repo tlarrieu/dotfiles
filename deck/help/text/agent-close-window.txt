@@ -1,5 +1,0 @@
-Closes the kitty OS window holding the calling kitty window (all its tabs),
-once an agent stopped, say, so that its neovim tab does not keep it around.
-Neovim is asked to quit rather than killed: with unsaved changes, it asks
-what to do with them, and its tab stays until we answer.
-Usage: deck agent close-window  (from the kitty window, its command ending)

@@ -26,9 +26,7 @@ func State(args []string, errs io.Writer) int {
 		fmt.Fprintln(errs, "agent-state: --harness and --session are required")
 		return 2
 	}
-	state := args[0]
-	var h, session, transcript, cwd, message, agent string
-	turn, agentDone := false, false
+	t := Told{State: args[0]}
 	for i := 1; i < len(args); i++ {
 		value := func() string {
 			if i+1 < len(args) {
@@ -39,30 +37,49 @@ func State(args []string, errs io.Writer) int {
 		}
 		switch args[i] {
 		case "--harness":
-			h = value()
+			t.Harness = value()
 		case "--session":
-			session = value()
+			t.Session = value()
 		case "--transcript":
-			transcript = value()
+			t.Transcript = value()
 		case "--cwd":
-			cwd = value()
+			t.Cwd = value()
 		case "--turn":
-			turn = true
+			t.Turn = true
 		case "--message":
-			message = value()
+			t.Message = value()
 		case "--subagent":
-			agent = value()
+			t.Subagent = value()
 		case "--subagent-done":
-			agentDone = true
+			t.SubagentDone = true
 		default:
 			fmt.Fprintln(errs, "agent-state: unknown option "+args[i])
 			return 2
 		}
 	}
-	if session == "" || h == "" {
+	if t.Session == "" || t.Harness == "" {
 		fmt.Fprintln(errs, "agent-state: --harness and --session are required")
 		return 2
 	}
+	return Tell(t, errs)
+}
+
+// Told: what's told of an agent's state (see State's options)
+type Told struct {
+	State, Harness, Session, Transcript, Cwd, Message string
+	Turn                                              bool   // a new one
+	Subagent                                          string // a subagent's, its id
+	SubagentDone                                      bool
+	Shown                                             bool   // done, under my eyes: seen
+	Row                                               string // the row it was started for, its when nothing it works on tells ("": none told)
+	Started                                           string // when it did, one resumed ("": now, or as told before)
+	Quiet                                             bool   // told before: no notification, no sound
+	PID                                               string // the harness's process, one without a terminal, run by deck's daemon ("": up our parents)
+}
+
+// Tell: an agent's state recorded, told the panel, notified (see State)
+func Tell(t Told, errs io.Writer) int {
+	state, h, session, transcript, cwd, message, agent := t.State, t.Harness, t.Session, t.Transcript, t.Cwd, t.Message, t.Subagent
 	path := file(session)
 	subagents := path + ".subagents"
 	_ = os.MkdirAll(source.AgentsDir(), 0o755)
@@ -77,7 +94,7 @@ func State(args []string, errs io.Writer) int {
 		waiting := strings.TrimRight(string(b), "\n") == "attention"
 		switch state {
 		case "subagent":
-			if !agentDone {
+			if !t.SubagentDone {
 				if os.MkdirAll(subagents, 0o755) == nil {
 					touch(marker)
 				}
@@ -113,8 +130,7 @@ func State(args []string, errs io.Writer) int {
 	if state == "end" {
 		unnotify(session)
 		// Its worktree's slot freed once it's gone (a sweep, behind, giving
-		// it time to exit), not only once its window closes: its neovim tab
-		// keeps that open, the slot taken till then (the sweep stops it)
+		// it time to exit)
 		if a, ok := readFile(path); ok && slotOf(a["root"]) {
 			if line := source.Command("agent-sweep", "--wait", "15"); line != nil {
 				setsid(line...)
@@ -126,29 +142,32 @@ func State(args []string, errs io.Writer) int {
 		return 0
 	}
 
-	// The harness's process running this session, up our parents (agent-list
-	// prunes those whose process is gone)
-	pid := os.Getppid()
-	for pid > 1 && !aliveAs(strconv.Itoa(pid), h) {
-		if pid = ppid(pid); pid == 0 {
-			pid = 1
-		}
-	}
-	if pid <= 1 {
-		fmt.Fprintf(errs, "agent-state: no %s process among my parents (see %s_alive)\n", h, h)
-		return 1
-	}
-	p := strconv.Itoa(pid)
-
-	// A background session has no terminal: what it inherited is the one it
-	// left (or the one that started it), not its
+	p := t.PID
 	window, socket, kwin := "-", "-", "-"
-	if _, bg := do(h, "background", p); !bg {
-		window, socket, kwin = env("WINDOWID"), env("KITTY_LISTEN_ON"), env("KITTY_WINDOW_ID")
+	if p == "" {
+		// The harness's process running this session, up our parents
+		// (agent-list prunes those whose process is gone)
+		pid := os.Getppid()
+		for pid > 1 && !aliveAs(strconv.Itoa(pid), h) {
+			if pid = ppid(pid); pid == 0 {
+				pid = 1
+			}
+		}
+		if pid <= 1 {
+			fmt.Fprintf(errs, "agent-state: no %s process among my parents (see %s_alive)\n", h, h)
+			return 1
+		}
+		p = strconv.Itoa(pid)
+
+		// A background session has no terminal: what it inherited is the one
+		// it left (or the one that started it), not its
+		if _, bg := do(h, "background", p); !bg {
+			window, socket, kwin = env("WINDOWID"), env("KITTY_LISTEN_ON"), env("KITTY_WINDOW_ID")
+		}
 	}
 	shown := false
 	if state == "attention" || state == "done" {
-		shown = displayed(h, session, transcript, window, socket, kwin)
+		shown = t.Shown || t.PID == "" && Displayed(window, socket, kwin)
 	}
 	if state == "done" && shown {
 		state = "idle"
@@ -175,14 +194,15 @@ func State(args []string, errs io.Writer) int {
 
 	previous, _ := readFile(path)
 	now := strconv.FormatInt(time.Now().Unix(), 10)
-	started, since := orNow(previous["started"], now), orNow(previous["since"], now)
+	started, since := orNow(orElse(t.Started, previous["started"]), now), orNow(previous["since"], now)
 	// A prompt starts a new turn, even when an interrupt (no hook) left the
 	// session running. What it left running, once over, wakes it with no
 	// prompt: a turn done as the last one, its "Done" still to tell
 	switch {
-	case turn:
+	case t.Turn:
 		since = now
-	case previous["state"] == state && (previous["untold"] != "yes" || watching):
+	case t.PID != "" && previous["state"] == state && previous["transcript"] != transcript: // (/clear's)
+	case previous["state"] == state && (t.PID == "" || previous["pid"] == p) && (previous["untold"] != "yes" || watching):
 		return 0 // (nothing changed: awesome not pinged)
 	}
 
@@ -204,22 +224,23 @@ func State(args []string, errs io.Writer) int {
 		root = "-" // (fields are space separated)
 	}
 	// The pull request it works on, from what it is, at each hook (it may
-	// open one, or switch branches). Not from the environment: agents'
-	// windows inherit their kitty's
-	pr := sessionPR(h, transcript, root)
-	if pr == "" {
-		pr = "-"
-	}
+	// open one, or switch branches). Not from the environment: a
+	// terminal's may be another's
+	pr := orElse(orElse(sessionPR(h, transcript, root), t.Row), "-")
 	_ = writeFile(path, source.Record{"state": state, "pid": p, "started": started, "window": window, "listen_on": socket,
 		"kitty_window": kwin, "project": project, "transcript": transcript, "since": since, "pr": pr, "root": root,
-		"untold": untold, "harness": h, "tools": tools})
+		"untold": untold, "harness": h, "tools": tools, "daemon": map[bool]string{true: "yes"}[t.PID != ""]})
 	if pr != "-" { // (its spawn's over, if any: it's up)
 		_ = os.Remove(filepath.Join(source.AgentsDir(), ".spawning."+strings.Replace(pr, "/", ":", 1)))
 	}
 	// Its own spawn's mark too, whatever pull request it's on (none: tied to
 	// it no more, swept from under it, the mark would hold the next spawn
 	// off for its 15 minutes). Not a later spawn's, made since it started
-	if mark := os.Getenv("DECK_SPAWNING"); mark != "" && filepath.Dir(mark) == source.AgentsDir() && strings.HasPrefix(filepath.Base(mark), ".spawning.") {
+	mark := os.Getenv("DECK_SPAWNING")
+	if t.Row != "" {
+		mark = spawningMark(t.Row)
+	}
+	if mark != "" && filepath.Dir(mark) == source.AgentsDir() && strings.HasPrefix(filepath.Base(mark), ".spawning.") {
 		at, _ := strconv.ParseInt(started, 10, 64)
 		if info, err := os.Stat(mark); err == nil && info.ModTime().Unix() <= at {
 			_ = os.Remove(mark)
@@ -230,6 +251,9 @@ func State(args []string, errs io.Writer) int {
 	// Its notification outdated once it moves on (or got seen, as idle)
 	if state == "running" || state == "idle" {
 		unnotify(session)
+	}
+	if t.Quiet {
+		return 0
 	}
 	// Off screen, or wanting us: which agent, a click away
 	switch state {

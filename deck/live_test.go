@@ -1,0 +1,217 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+
+	"deck/agentd/wire"
+	"deck/source"
+	"deck/transcript"
+)
+
+// liveModel: the demo on the agent's row, its Agent tab shown, its agent
+// one of the daemon's (its state file says so), watched
+func liveModel(t *testing.T) (*model, *stubs, *liveAgent) {
+	t.Helper()
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	_ = os.MkdirAll(source.AgentsDir(), 0o755)
+	_ = os.WriteFile(filepath.Join(source.AgentsDir(), "1"), []byte("running 1 0 - - - p /none 0 - - - claude - yes\n"), 0o644)
+	m, s := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	pick(t, m, "api")
+	showTab(m, tabAgent)
+	m.live = &liveAgent{session: "1", events: make(chan wire.Event), quit: func() {}}
+	m.logs["1"] = &agentLog{entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "Tell me"}}}
+	return m, s, m.live
+}
+
+func events(m *model, l *liveAgent, e ...wire.Event) string {
+	m.Update(liveMsg{l: l, events: e})
+	return ansi.Strip(m.View())
+}
+
+// What it's writing, as it does; whole, still there until its transcript
+// has it: then once, from there
+func TestLiveText(t *testing.T) {
+	m, _, l := liveModel(t)
+	if v := events(m, l, wire.Event{Kind: wire.State, State: "running"}); !strings.Contains(v, noAnswer) {
+		t.Fatalf("nothing said yet:\n%s", v)
+	}
+	v := events(m, l, wire.Event{Kind: wire.Delta, Text: "The light"}, wire.Event{Kind: wire.Delta, Text: "house \x1b[31mstood"},
+		wire.Event{Kind: wire.Delta, Text: "SUBAGENT", Parent: "t1"})
+	if !strings.Contains(v, "● The lighthouse [31mstood") || strings.Contains(v, noAnswer) || strings.Contains(v, "SUBAGENT") {
+		t.Errorf("writing:\n%s", v)
+	}
+	v = events(m, l, wire.Event{Kind: wire.Message, Text: "The lighthouse stood."}, wire.Event{Kind: wire.Delta, Text: "Then"})
+	if !strings.Contains(v, "● The lighthouse stood.") || !strings.Contains(v, "● Then") {
+		t.Errorf("whole, the next begun:\n%s", v)
+	}
+	m.Update(transcriptMsg{session: "1", size: 9, end: 9, appended: true, entries: []transcript.Entry{{Kind: transcript.Text, Text: "The lighthouse stood."}}})
+	if v = ansi.Strip(m.View()); strings.Count(v, "The lighthouse stood.") != 1 || !strings.Contains(v, "● Then") {
+		t.Errorf("read since:\n%s", v)
+	}
+	// (told after its transcript was read with it: not twice)
+	if v = events(m, l, wire.Event{Kind: wire.Message, Text: "The lighthouse stood."}); strings.Count(v, "The lighthouse stood.") != 1 {
+		t.Errorf("read before told:\n%s", v)
+	}
+	// Interrupted, its words lost: gone too
+	v = events(m, l, wire.Event{Kind: wire.Delta, Text: "Half a"}, wire.Event{Kind: wire.Over, Interrupted: true}, wire.Event{Kind: wire.State, State: "idle"})
+	if strings.Contains(v, "Half a") {
+		t.Errorf("interrupted:\n%s", v)
+	}
+	// Another watched since: not heard
+	if v = events(m, &liveAgent{session: "2"}, wire.Event{Kind: wire.Delta, Text: "stray"}); strings.Contains(v, "stray") {
+		t.Errorf("another's:\n%s", v)
+	}
+}
+
+// Its first answer, no transcript yet: in a card
+func TestLiveFirst(t *testing.T) {
+	m, _, l := liveModel(t)
+	m.logs["1"] = &agentLog{waiting: true}
+	if v := events(m, l, wire.Event{Kind: wire.Delta, Text: "Hello"}); !strings.Contains(v, "● Hello") || strings.Contains(v, "Nothing said yet") {
+		t.Errorf("first words:\n%s", v)
+	}
+}
+
+// Sent whole, through the daemon, its images as files; a shell command:
+// the daemon's to run
+func TestLivePrompt(t *testing.T) {
+	m, s, _ := liveModel(t)
+	if err := m.sendPieces("1", []piece{{text: "Look at "}, {text: "/tmp/a.png", image: true}, {text: " please"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.last(s.called); got != "agent_prompt 1 Look at  please /tmp/a.png" {
+		t.Errorf("sent %q", got)
+	}
+	if err := m.sendPieces("1", []piece{{text: "!", typed: true}, {text: "ls"}}); err != nil || s.last(s.called) != "agent_shell 1 ls" {
+		t.Errorf("a shell command: %v, %q", err, s.last(s.called))
+	}
+	s.replies["agent_prompt"] = "!no such agent"
+	if err := m.sendPieces("1", []piece{{text: "x"}}); !strings.Contains(err.Error(), "no such agent") {
+		t.Errorf("not sent: %v", err)
+	}
+}
+
+// In a terminal: told nothing (i, notes), said how to
+func TestInTerminal(t *testing.T) {
+	m, s, _ := liveModel(t)
+	_ = os.WriteFile(filepath.Join(source.AgentsDir(), "1"), []byte("running 1 0 - - - p /none 0 - - - claude - -\n"), 0o644)
+	press(m, "i")
+	if m.ask != nil || !strings.Contains(m.note, "in a terminal (T: take it over)") {
+		t.Errorf("i: prompt %v, told %q", m.ask, m.note)
+	}
+	r := m.selected()
+	m.workNotes = map[string][]*workNote{notesKey(r): {{id: 1, text: "x"}}}
+	m.note = ""
+	if m.sendNotes(r); m.ask != nil || !strings.Contains(m.note, "in a terminal") {
+		t.Errorf("notes: prompt %v, told %q", m.ask, m.note)
+	}
+	if got := strings.Join(s.called, "|"); strings.Contains(got, "agent_prompt") {
+		t.Errorf("told it: %q", got)
+	}
+}
+
+// ctrl+c: a box open, that; else its turn
+func TestLiveKeys(t *testing.T) {
+	m, s, l := liveModel(t)
+	press(m, "i")
+	press(m, "ctrl+c")
+	if m.ask != nil || strings.Contains(strings.Join(s.called, "|"), "agent_interrupt") {
+		t.Fatalf("a box open: %q", s.called)
+	}
+	press(m, "ctrl+c")
+	if s.last(s.called) != "agent_interrupt 1" || !strings.Contains(m.note, "Interrupted") {
+		t.Errorf("interrupt: %q %q", s.called, m.note)
+	}
+	n := len(s.called)
+	m.selected().Agent, l.over = "done", true
+	press(m, "ctrl+c")
+	if len(s.called) != n {
+		t.Errorf("idle, interrupted: %q", s.called)
+	}
+	m.live = nil // (one in a terminal: ctrl+c does nothing)
+	press(m, "ctrl+c")
+	if len(s.called) != n {
+		t.Errorf("in a terminal: %q", s.called)
+	}
+}
+
+// Why its turn failed, or was cut short: told, until the next one
+func TestLiveFailed(t *testing.T) {
+	m, _, l := liveModel(t)
+	v := events(m, l, wire.Event{Kind: wire.Over, Failed: true, Text: "Its turn was interrupted by a restart"}, wire.Event{Kind: wire.State, State: "done"})
+	if !strings.Contains(v, "interrupted by a restart") {
+		t.Errorf("not told:\n%s", v)
+	}
+	v = events(m, l, wire.Event{Kind: wire.State, State: "running"}, wire.Event{Kind: wire.Prompt, Text: "Go on"})
+	if strings.Contains(v, "interrupted by a restart") {
+		t.Errorf("still told:\n%s", v)
+	}
+}
+
+// What it asks: its card, an edit's change in it; answered through the
+// daemon, the next one after; not taken: to answer again
+func TestLiveAsks(t *testing.T) {
+	m, s, l := liveModel(t)
+	v := events(m, l, wire.Event{Kind: wire.Asked, Ask: &wire.Ask{ID: "a1", Tool: "Edit", Input: []byte(`{"file_path":"/x.go","old_string":"was\nthis","new_string":"now"}`)}},
+		wire.Event{Kind: wire.Asked, Ask: &wire.Ask{ID: "a2", Tool: "Bash", Input: []byte(`{"command":"make"}`),
+			Rules: []byte(`[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"make"}]}]`)}})
+	for _, want := range []string{"Wants to use Edit", "/x.go", "- was", "- this", "+ now", "i to answer it "} {
+		if !strings.Contains(v, want) {
+			t.Errorf("no %q:\n%s", want, v)
+		}
+	}
+	m.Update(transcriptMsg{session: "1", size: -1}) // (no request file: not gone for that)
+	press(m, "i", "1")
+	if got := s.last(s.called); got != `agent_answer 1 a1 {"behavior":"allow"}` {
+		t.Errorf("answered %q", got)
+	}
+	v = events(m, l, wire.Event{Kind: wire.Answered, Ask: &wire.Ask{ID: "a1"}})
+	if strings.Contains(v, "Wants to use Edit") || !strings.Contains(v, "Wants to use Bash") {
+		t.Errorf("the next one:\n%s", v)
+	}
+	s.replies["agent_answer"] = "!it asks that no more"
+	press(m, "i", "2")
+	if got := s.last(s.called); !strings.Contains(got, `agent_answer 1 a2 `) || !strings.Contains(got, `"ruleContent":"make"`) || !strings.Contains(m.note, "Not answered") {
+		t.Errorf("for good: %q %q", got, m.note)
+	}
+	if press(m, "i"); m.answer == nil {
+		t.Error("not taken: can't answer again")
+	}
+	events(m, l, wire.Event{Kind: wire.Answered, Ask: &wire.Ask{ID: "a2"}})
+	if m.answer != nil || m.requests["1"] != nil {
+		t.Error("taken back: its card kept")
+	}
+}
+
+// Shown from outside: its row, its Agent tab, whatever the view and the
+// filter; not listed yet: once it is; nothing typed lost
+func TestShow(t *testing.T) {
+	m, _, _ := liveModel(t)
+	press(m, "u")
+	m.filter.SetValue("nothing like it")
+	m.refilter()
+	m.Update(showMsg("1"))
+	if r := m.selected(); r == nil || r.Session != "1" || m.shownTab() != tabAgent {
+		t.Fatalf("on %+v, tab %d", m.selected(), m.shownTab())
+	}
+	rows := m.rows
+	m.rows = nil
+	m.Update(showMsg("1"))
+	if m.wanted != "1" {
+		t.Error("not listed yet: given up")
+	}
+	m.rows = rows
+	press(m, "i")
+	typed(m, "half a thought")
+	m.showWanted()
+	if m.ask == nil || m.ask.input.Value() != "half a thought" || m.wanted != "" {
+		t.Error("typing: lost")
+	}
+}

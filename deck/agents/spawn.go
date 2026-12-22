@@ -1,18 +1,19 @@
 package agents
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
 	"time"
 
+	"deck/agentd/wire"
 	"deck/source"
 )
 
@@ -62,19 +63,6 @@ func unspawned(pr, why string) {
 // escapeMarkup: text as notifications take it (their markup escaped)
 var escapeMarkup = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
-// tempFile: a new file in dir, holding content
-func tempFile(dir, prefix, content string) (string, error) {
-	f, err := os.CreateTemp(dir, prefix+".")
-	if err != nil {
-		return "", err
-	}
-	_, err = f.WriteString(content)
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	return f.Name(), err
-}
-
 // home: ~ expanded
 func home(path string) string {
 	if h, _ := os.UserHomeDir(); strings.HasPrefix(path, "~") {
@@ -90,8 +78,8 @@ func currentProject() string {
 	return strings.TrimRight(string(b), "\n")
 }
 
-// Spawn: agent-spawn, an agent for the current project (~/.project), in a
-// kitty window of the agents', with a neovim tab next to it; in a git
+// Spawn: agent-spawn, an agent for the current project (~/.project), run
+// by deck's daemon (see deck/agentd: started if it doesn't run); in a git
 // repository, in a worktree of its own (see Worktree), set up by
 // ~/.config/deck/agent-setup/<repository> beside it (see Setup); with AGENT_IN_PLACE, right in
 // AGENT_DIR's checkout. Its prompt (none: an interactive session). How it
@@ -102,17 +90,11 @@ func Spawn(prompt string, errs io.Writer) int {
 	spawnID()
 	spawnMark("spawn")
 	pr := os.Getenv("AGENT_PR")
-	var files []string
 	pending := "" // (its worktree's setup to come, see Setup)
 	launched := false
 	defer func() {
-		if !launched {
-			for _, f := range files {
-				_ = os.Remove(f)
-			}
-			if pending != "" {
-				_ = os.Remove(pending)
-			}
+		if !launched && pending != "" {
+			_ = os.Remove(pending)
 		}
 	}()
 	fail := func(why string) int {
@@ -126,7 +108,6 @@ func Spawn(prompt string, errs io.Writer) int {
 		return 1
 	}
 	h := Harness()
-	label := orElse(brand(h, "label"), h)
 
 	// What it's about, for its notifications: its prompt's first line
 	about, _, _ := strings.Cut(prompt, "\n")
@@ -144,38 +125,15 @@ func Spawn(prompt string, errs io.Writer) int {
 	if info, err := os.Stat(project); project == "" || err != nil || !info.IsDir() {
 		return fail("no project to spawn it in (see ~/.project)")
 	}
-	// The prompt and the agent's context go through files (no session
-	// quoting): its tab reads them, then removes them with the session file
-	spawnDir := filepath.Join(source.RuntimeHome(), "agents-spawn")
-	_ = os.MkdirAll(spawnDir, 0o755)
-	sessionFile, err := tempFile(spawnDir, "session", "")
-	if err != nil {
-		return fail("no session file: " + err.Error())
-	}
-	files = append(files, sessionFile)
-	reads, setup, env, directory := "", "", "", project
-	var launch []string
-	if prompt != "" {
-		f, err := tempFile(spawnDir, "prompt", prompt)
-		if err != nil {
-			return fail("no prompt file: " + err.Error())
-		}
-		reads += "set -l prompt (string collect < " + f + "); "
-		files = append(files, f)
-		launch = append(launch, "--prompt")
-	}
-	withContext := func(text string) int {
+	shell := make(chan []string, 1) // (a quarter of a second: beside the rest)
+	go func() { shell <- shellEnv() }()
+	setup, own, directory := []string(nil), []string{"DECK_SPAWN=" + spawnID()}, project // (own: its phases timed, see spawnMark)
+	context := ""
+	withContext := func(text string) {
 		if c := os.Getenv("AGENT_CONTEXT"); c != "" {
 			text += "\n" + c + "\n"
 		}
-		f, err := tempFile(spawnDir, "context", text+"\n"+untrusted+"\n")
-		if err != nil {
-			return fail("no context file: " + err.Error())
-		}
-		reads += "set -l context (string collect < " + f + "); "
-		files = append(files, f)
-		launch = append(launch, "--context")
-		return 0
+		context = text + "\n" + untrusted
 	}
 
 	main := false
@@ -209,14 +167,12 @@ func Spawn(prompt string, errs io.Writer) int {
 		if main {
 			whose = "their main one"
 		}
-		if code := withContext(fmt.Sprintf(`You work in %s, the user's own checkout (%s), %s: they
+		withContext(fmt.Sprintf(`You work in %s, the user's own checkout (%s), %s: they
 may be at work there too. Leave their uncommitted changes as they are (never
 stash, reset, restore, check out or clean them away), and switch to no other
 branch unless they ask. You have no TEST_ENV_NUMBER of your own: your specs
 share their test databases and Redis.
-`, directory, whose, at)); code != 0 {
-			return code
-		}
+`, directory, whose, at))
 	} else if primary, err := git(project, "rev-parse", "--show-toplevel"); err == nil {
 		at, branch := os.Getenv("AGENT_AT"), ""
 		if at != "" {
@@ -238,7 +194,7 @@ share their test databases and Redis.
 			base += ", "
 		}
 		base += short
-		env = fmt.Sprintf("--env TEST_ENV_NUMBER=%d", slot)
+		own = append(own, fmt.Sprintf("TEST_ENV_NUMBER=%d", slot))
 
 		hook := setupFor(primary, gitDir, reused)
 		// Beside its agent, in the background (see Setup): its shell
@@ -248,7 +204,8 @@ share their test databases and Redis.
 			if err := os.WriteFile(pending, nil, 0o644); err != nil {
 				return fail("could not mark its setup pending: " + err.Error())
 			}
-			setup = `set -x DECK_SETUP "` + gitDir + `"; ` + strings.Join(line, " ") + " &; "
+			setup = line
+			own = append(own, "DECK_SETUP="+gitDir)
 		}
 		head := `It sits on a detached HEAD, at the user's current commit (` + base + `): before
 your first commit, create a branch named after your work (git switch -c
@@ -259,103 +216,56 @@ your first commit, create a branch named after your work (git switch -c
 				head = "It sits on the branch " + branch + ", at " + short + "."
 			}
 		}
-		if code := withContext(fmt.Sprintf(`You work in a git worktree of your own, %s, apart from the user's
+		withContext(fmt.Sprintf(`You work in a git worktree of your own, %s, apart from the user's
 checkout (%s), which you must leave alone: make your changes and run your
 commands here. %s TEST_ENV_NUMBER=%d gives your specs their own
 test databases and Redis: keep it as is.
-`, directory, primary, head, slot)); code != 0 {
-			return code
-		}
+`, directory, primary, head, slot))
 	}
 
-	// The harness's command. Once the agent stops, its whole window goes,
-	// unless the harness failed: then it waits, so that we can read why.
-	// Stopped by agent_stop (SIGTERM: status 143) is no failure
-	command, ok := do(h, "launch", launch...)
-	if !ok {
-		return fail("the " + h + " harness can't launch agents (no " + h + "_launch)")
-	}
-	icon := brand(h, "icon")
-	agent := reads + "rm -f " + strings.Join(files, " ") + "; " + setup + command
 	if RowSafe(pr) { // (the row it's on, for its own commands: deck note, see deck help note)
-		agent = `set -x DECK_ROW "` + pr + `"; ` + agent
+		own = append(own, "DECK_ROW="+pr)
 	}
-	agent = `set -x DECK_SPAWN "` + spawnID() + `"; ` + agent // (its phases timed, see spawnMark)
-	// Its pull request's spawn mark, dropped once it's up, whatever it ends
-	// up on (see State)
-	if pr != "" {
-		agent = `set -x DECK_SPAWNING "` + spawningMark(pr) + `"; ` + agent
+	spawnMark("daemon")
+	env := <-shell
+	if _, err := wire.Spawn(wire.Request{Do: "spawn", Harness: h, Dir: directory, Prompt: prompt, Context: context, Row: pr,
+		Env: env, Own: own}); err != nil {
+		return fail(err.Error())
 	}
-	agent += "; set -l code $status"
-	agent += "; if test $code -ne 0 -a $code -ne 143"
-	agent += "; notify-send --app-name=agents.spawn.failed "
-	if icon != "" {
-		agent += "--icon=" + icon
-	}
-	agent += " --urgency=critical "
-	if id := os.Getenv("AGENT_NOTIFICATION"); id != "" {
-		agent += "--replace-id=" + id
-	}
-	agent += " " + label + ` "Agent stopped: ` + label + ` exited with status $code, in ` + filepath.Base(directory) + ` (its window tells why)"`
-	if pr != "" {
-		agent += `; rm -f "` + spawningMark(pr) + `"` // (its agent may never have been up)
-	}
-	agent += `; echo; echo "` + label + ` exited with status $code: press Enter to close"; read; end`
-	if !main { // (the main terminal stays: only the agent's tab goes)
-		if line := source.Command("agent-close-window"); line != nil {
-			agent += "; " + strings.Join(line, " ")
-		}
-	}
-
-	// The user's main terminal, when open: a tab of its own there, the
-	// focus left where it is. Its OS window by class, in whichever kitty
-	// holds it
-	spawnMark("kitty")
-	if main {
-		for _, socket := range kittySockets() {
-			tab := devTab(socket)
-			if tab == "" {
-				continue
-			}
-			cmd := exec.Command("kitty", "@", "--to", "unix:"+socket, "launch", "--type=tab", "--keep-focus", "--match", "id:"+tab,
-				"--cwd", directory, "fish", "-c", agent)
-			if cmd.Run() != nil {
-				return fail("could not open its tab in the dev window")
-			}
-			launched = true
-			spawnNotify("launched", "Agent launched in a tab of the dev window, showing up in the panel once "+label+" is up: "+about)
+	launched = true
+	if setup != nil {
+		cmd := exec.Command("setsid", append([]string{"-f"}, setup...)...)
+		cmd.Dir, cmd.Env = directory, append(env, own...)
+		if err := cmd.Run(); err != nil {
+			_ = os.Remove(pending)
+			spawnNotify("failed", "Worktree setup not started in "+filepath.Base(directory)+": its agent carries on without it ("+err.Error()+")")
 			return 0
 		}
 	}
-	session := "new_tab\ncd " + directory + "\nlaunch " + env + " fish -c '" + agent + "'\nnew_tab\ncd " + directory + "\nlaunch " + env + " fish -c nvim\n"
-	if main { // (a new main terminal: neovim first, as super+x opens it)
-		session = "new_tab\ncd " + directory + "\nlaunch fish -c nvim\nnew_tab\ncd " + directory + "\nlaunch fish -c '" + agent + "'\n"
-	}
-	if err := os.WriteFile(sessionFile, []byte(session), 0o600); err != nil {
-		return fail("no session file: " + err.Error())
-	}
-	// A kitty of their own (in ours, an agent window would make it draw its
-	// focused window unfocused). Its windows get its environment: not this
-	// spawn's settings, this agent's only
-	args := []string{"-f", "kitty", "--single-instance", "--instance-group", "agents"}
-	if main {
-		args = append(args, "--class", "dev")
-	}
-	args = append(args, "--name", "agent", "--session", sessionFile)
-	cmd := exec.Command("setsid", args...)
-	for _, e := range os.Environ() {
-		switch strings.SplitN(e, "=", 2)[0] {
-		case "AGENT_DIR", "AGENT_AT", "AGENT_BRANCH", "AGENT_CONTEXT", "AGENT_NOTIFICATION", "AGENT_PR", "AGENT_IN_PLACE":
-			continue
-		}
-		cmd.Env = append(cmd.Env, e)
-	}
-	if cmd.Run() != nil {
-		return fail("could not start its kitty")
-	}
-	launched = true
-	spawnNotify("launched", "Agent launched in "+filepath.Base(directory)+", showing up in the panel once "+label+" is up: "+about)
+	spawnNotify("launched", "Agent launched in "+filepath.Base(directory)+": "+about)
 	return 0
+}
+
+// shellEnv: the environment a terminal of mine would give it (fish's
+// configuration read: its PATH, rbenv…), whatever runs this (awesome, a
+// notification's action); fish failing, ours.
+func shellEnv() []string {
+	out, err := exec.Command("fish", "-c", "env -0").Output()
+	env := strings.Split(strings.TrimRight(string(out), "\x00"), "\x00")
+	if err != nil || !slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, "PATH=") }) {
+		return os.Environ()
+	}
+	return env
+}
+
+// Fell: an agent of the daemon's, of harness h, in dir, gone by itself: told
+func Fell(h, dir, why string) {
+	args := []string{"--app-name=agents.spawn.failed", "--urgency=critical"}
+	if icon := brand(h, "icon"); icon != "" {
+		args = append(args, "--icon="+icon)
+	}
+	label := orElse(brand(h, "label"), h)
+	_ = exec.Command("notify-send", append(args, label, escapeMarkup.Replace("Agent stopped, in "+filepath.Base(dir)+": "+why))...).Run()
 }
 
 // retake: a stopped agent's kept worktree's slot taken again (its file
@@ -413,49 +323,8 @@ func executable(path string) bool {
 	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }
 
-var kittySocket = regexp.MustCompile(`@kitty-[0-9]+$`)
-
-// kittySockets: the kitties listening (their abstract sockets, sorted)
-func kittySockets() []string {
-	b, _ := os.ReadFile("/proc/net/unix")
-	seen := map[string]bool{}
-	var out []string
-	for _, l := range strings.Split(string(b), "\n") {
-		if s := kittySocket.FindString(l); s != "" && !seen[s] {
-			seen[s] = true
-			out = append(out, s)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-// devTab: the first tab of awesome's dev window in the kitty on socket
-// ("": none there)
-func devTab(socket string) string {
-	out, err := exec.Command("kitty", "@", "--to", "unix:"+socket, "ls").Output()
-	if err != nil {
-		return ""
-	}
-	var ls []struct {
-		WMClass string `json:"wm_class"`
-		Tabs    []struct{ ID json.Number }
-	}
-	d := json.NewDecoder(strings.NewReader(string(out)))
-	d.UseNumber()
-	if d.Decode(&ls) != nil {
-		return ""
-	}
-	for _, w := range ls {
-		if w.WMClass == "dev" && len(w.Tabs) > 0 {
-			return w.Tabs[0].ID.String()
-		}
-	}
-	return ""
-}
-
 // rowSafe: what a row's key, as AGENT_PR has it, may hold to go in the
-// agent's command line as is: owner/repo#1, linear:INV-31, sentry:42
+// agent's environment as is: owner/repo#1, linear:INV-31, sentry:42
 var rowSafe = regexp.MustCompile(`^[A-Za-z0-9:/#._-]+$`)
 
 // RowSafe: pr not empty, safe in a command line (see rowSafe)

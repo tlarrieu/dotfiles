@@ -618,7 +618,7 @@ func lockClone(dir string) func() {
 // already: said so
 func (m *model) startTicket(r *board.Row) tea.Cmd {
 	if r.Session != "" {
-		m.say("An agent is on it already (t: jump to it, i: prompt it)")
+		m.say("An agent is on it already (i: prompt it)")
 		return nil
 	}
 	prompt := fmt.Sprintf("Start the Linear ticket %s (%s): %s. Read it and its comments, "+

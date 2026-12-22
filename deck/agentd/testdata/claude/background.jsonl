@@ -1,0 +1,121 @@
+{"type": "control_response", "response": {"subtype": "success", "request_id": "spike-1"}}
+{"type": "system", "subtype": "init", "cwd": "/work/background", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "The user is asking me to demonstrate", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " run", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "_", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "in_background feature", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " of", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the Bash tool. They want me", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " to:", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "\n1. Run", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " a", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " background", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " command", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ":", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " `", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "sleep 5; echo woke`", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "\n2. NOT", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " wait for it to complete", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "\n3. End", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " my turn right away saying", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " \"", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "started\"\n4. When they", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " tell me it finished, say \"finished", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "\"\n\nThis", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " is a straightforward demonstration of", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the run_in_background parameter", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ". Let", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " me call", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " Bash with run", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "_in_background set", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " to true.", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"signature": "x", "type": "signature_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"thinking": "The user is asking me to demonstrate the run_in_background feature of the Bash tool. They want me to:\n1. Run a background command: `sleep 5; echo woke`\n2. NOT wait for it to complete\n3. End my turn right away saying \"started\"\n4. When they tell me it finished, say \"finished\"\n\nThis is a straightforward demonstration of the run_in_background parameter. Let me call Bash with run_in_background set to true.", "type": "thinking"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "{\"comma", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "nd\": \"s", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "leep 5;", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": " echo w", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "oke\"", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": ", \"run_", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "in_back", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "ground\"", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": ": true", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": ", \"desc", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "ription", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "\": \"Sle", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "ep for ", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "5 secon", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "ds then", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": " echo\"}", "type": "input_json_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"id": "tool-1", "input": {"command": "sleep 5; echo woke", "description": "Sleep for 5 seconds then echo", "run_in_background": true}, "name": "Bash", "type": "tool_use"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": "tool_use", "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "system", "subtype": "background_tasks_changed", "session_id": "session-1"}
+{"type": "system", "subtype": "task_started", "session_id": "session-1"}
+{"type": "user", "session_id": "session-1", "message": {"role": "user", "content": [{"content": "Command running in background with ID: bk6og0bjy. Output is being written to: /tmp/tasks/bk6og0bjy.output. You will be notified when it completes. To check interim output, use Read on that file path.", "is_error": false, "tool_use_id": "tool-1", "type": "tool_result"}]}}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"text": "Started", "type": "text_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"text": ".", "type": "text_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"text": "Started.", "type": "text"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": "end_turn", "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Started.", "session_id": "session-1"}
+{"type": "system", "subtype": "task_updated", "session_id": "session-1"}
+{"type": "system", "subtype": "task_notification", "status": "completed", "session_id": "session-1"}
+{"type": "system", "subtype": "background_tasks_changed", "session_id": "session-1"}
+{"type": "system", "subtype": "init", "cwd": "/work/background", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "The background", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " task has completed", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ". The", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " user told", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " me to end", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " my", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " turn", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " right", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " away", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " saying", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " \"started", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "\",", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " and then when", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " told", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " it", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " finished", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ", say", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " \"finished", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "\". The", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " task", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " notification", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " indicates the", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " command", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " completed", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " successfully.", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " I", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " should now", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " say", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " \"finished\" as", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " instruct", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "ed.", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"signature": "x", "type": "signature_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"thinking": "The background task has completed. The user told me to end my turn right away saying \"started\", and then when told it finished, say \"finished\". The task notification indicates the command completed successfully. I should now say \"finished\" as instructed.", "type": "thinking"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"text": "Finished.", "type": "text_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"text": "Finished.", "type": "text"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": "end_turn", "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Finished.", "session_id": "session-1"}

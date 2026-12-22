@@ -9,12 +9,12 @@ import (
 	"time"
 )
 
-// Main: deck agent <state|list|displayed|sweep|worktree|hold|warm|freshen|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]: the agent
-// scripts of that name (agent-state, agent-list, agent-displayed), their
+// Main: deck agent <state|list|sweep|worktree|hold|warm|freshen|spawn|jump|pr|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]: the agent
+// scripts of that name (agent-state, agent-list), their
 // wrappers on it
 func Main(args []string, out, errs io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(errs, "usage: deck agent <state|list|displayed|sweep|worktree|hold|warm|freshen|spawn|jump|pr|close-window|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]")
+		fmt.Fprintln(errs, "usage: deck agent <state|list|sweep|worktree|hold|warm|freshen|spawn|jump|pr|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]")
 		return 2
 	}
 	arg := func(i int) string {
@@ -28,11 +28,6 @@ func Main(args []string, out, errs io.Writer) int {
 		return State(args[1:], errs)
 	case "list":
 		return List(out)
-	case "displayed":
-		if Displayed(arg(1), arg(2), arg(3)) {
-			return 0
-		}
-		return 1
 	case "sweep":
 		wait := 0
 		if arg(1) == "--wait" {
@@ -102,8 +97,6 @@ func Main(args []string, out, errs io.Writer) int {
 		return ClaudeAsk(os.Stdin, out)
 	case "claude-changed":
 		return ClaudeChanged(os.Stdin, out)
-	case "close-window":
-		return CloseWindow()
 	case "claude-hook":
 		return ClaudeHook(args[1:], os.Stdin, errs)
 	case "setup":

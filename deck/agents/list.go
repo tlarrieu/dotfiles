@@ -89,22 +89,21 @@ func listed1(f string) (string, bool) {
 	}
 	// No transcript, waiting on me: a view that handed its first prompt
 	// over to a background session; no agent to show
-	if t, err := os.Stat(a["transcript"]); (err != nil || !t.Mode().IsRegular()) && state == "attention" {
+	if t, err := os.Stat(a["transcript"]); (err != nil || !t.Mode().IsRegular()) && state == "attention" && a["daemon"] != "yes" {
 		return "", false
 	}
-	switch state {
-	case "running":
-		if _, ok := do(h, "interrupted", a["transcript"]); ok {
-			state = "idle"
-		} else if _, ok := do(h, "idle_shown", a["listen_on"], a["kitty_window"], a["since"]); ok {
-			state = "idle"
-		}
-	case "attention":
+	switch {
+	case a["daemon"] == "yes": // (its states: known, not guessed)
+	case state == "running":
 		if _, ok := do(h, "interrupted", a["transcript"]); ok {
 			state = "idle"
 		}
-	case "done":
-		if displayed(h, session, a["transcript"], a["window"], a["listen_on"], a["kitty_window"]) {
+	case state == "attention":
+		if _, ok := do(h, "interrupted", a["transcript"]); ok {
+			state = "idle"
+		}
+	case state == "done":
+		if Displayed(a["window"], a["listen_on"], a["kitty_window"]) {
 			// Read again: a hook may have written it while we looked, or
 			// removed it (the session ending)
 			again, ok := readFile(f)
@@ -136,7 +135,7 @@ func listed1(f string) (string, bool) {
 	// Waiting on me, running a tool it didn't as it asked: I granted it (a
 	// permission, which no hook tells), at work again. Unless a subagent
 	// asks: another's tool proves nothing
-	if state == "attention" && !subagentAsks(subs) && granted(h, a["pid"], a["tools"]) {
+	if state == "attention" && a["daemon"] != "yes" && !subagentAsks(subs) && granted(h, a["pid"], a["tools"]) {
 		state = "running"
 		unnotify(session)
 	}
@@ -278,6 +277,14 @@ func ClaudeHook(args []string, in io.Reader, errs io.Writer) int {
 		if p.HookEventName == phase[0] && p.AgentID == "" && !spawnMarked(phase[1]) {
 			spawnMark(phase[1])
 		}
+	}
+	// One deck's daemon runs (see deck/agentd): its state is the daemon's to
+	// tell; its subagents aren't, on it (its session may have changed)
+	if id := os.Getenv("DECK_AGENT"); id != "" {
+		if p.AgentID == "" || state != "subagent" && state != "running" {
+			return 0
+		}
+		p.SessionID = id
 	}
 	// The message: what an attention is for, else a turn's last words
 	// (their first line, cut by character)

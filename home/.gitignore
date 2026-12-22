@@ -56,3 +56,5 @@ tags
 AGENTS.md
 
 # vim:ft=gitignore
+
+**/.claude/settings.local.json

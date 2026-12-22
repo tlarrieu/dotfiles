@@ -27,7 +27,6 @@ esac
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("TMPDIR", t.TempDir())
-	imageSettle = 0
 }
 
 func pasteKey(m *model) {
@@ -35,8 +34,7 @@ func pasteKey(m *model) {
 	drain(m, cmd)
 }
 
-// To an agent at work: the text pasted around each image, given as pasting
-// one does (agent_paste_image), then Enter
+// To an agent: the text, its images with it
 func TestPasteImageLive(t *testing.T) {
 	fakeImageClipboard(t)
 	m, s := demoModel(t)
@@ -56,9 +54,8 @@ func TestPasteImageLive(t *testing.T) {
 		t.Fatalf("saved at %s", path)
 	}
 	press(m, "enter")
-	want := []string{"agent_paste 1 look at ", "agent_paste_image 1 " + path, "agent_send 1  please"}
-	got := s.called[len(s.called)-3:]
-	if strings.Join(got, "|") != strings.Join(want, "|") {
+	want, got := "agent_prompt 1 look at  please "+path, s.lastOf("agent_prompt")
+	if got != want {
 		t.Fatalf("called %q, want %q", got, want)
 	}
 }

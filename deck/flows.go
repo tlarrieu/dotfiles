@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/charmbracelet/bubbles/cursor"
@@ -16,6 +15,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"deck/agents"
 	"deck/board"
 	"deck/clean"
 	"deck/source"
@@ -59,6 +59,7 @@ type ask struct {
 	lead         string         // before its heading, styled (dimmed, see openAgentAsk)
 	input        textarea.Model // a line, growing with what's typed (see fit)
 	skills       []skill
+	told         bool                      // (those its agent told: see commandsMsg)
 	dir          string                    // where its agent starts (its skills: see skillsIn)
 	sel          int                       // the skill picked, -1: none
 	submit       func(text string) tea.Cmd // its images as "(image: <path>)" (see inline)
@@ -115,6 +116,9 @@ type (
 		concerns []string
 	}
 	skillsMsg []skill
+	// commandsMsg: all an agent can be told, as it says itself: its skills
+	// among them, those from the disk no more
+	commandsMsg []skill
 )
 
 // syncKey: what a row's work is about, whichever row shows it: a ticket
@@ -285,7 +289,7 @@ func (m *model) dialogOpen(what string) bool {
 }
 
 // x: closes the agent on the row, once confirmed: its harness stopped (see
-// agent_stop), its window goes with it
+// agent_stop)
 func (m *model) stop(r *board.Row) tea.Cmd {
 	if r.Session == "" && m.eggFor(r) == eggFailed { // why one wasn't started: dismissed
 		if err := m.dismiss(unspawnedKey(r)); err != nil {
@@ -301,7 +305,7 @@ func (m *model) stop(r *board.Row) tea.Cmd {
 		return nil
 	}
 	session, name := r.Session, r.Label()
-	lines := []string{"Its window goes with it, its neovim tab too (asking first, with unsaved changes)."}
+	lines := []string{"Its conversation is kept: deck agentd spawn --resume brings it back."}
 	switch r.Agent {
 	case "running", "monitoring":
 		lines = append([]string{"It's at work: that gets cut short."}, lines...)
@@ -314,6 +318,37 @@ func (m *model) stop(r *board.Row) tea.Cmd {
 				return doneMsg{note: "The agent on " + name + " is gone already", failed: true}
 			}
 			return doneMsg{note: "Closed the agent on " + name}
+		})
+	}}
+	return nil
+}
+
+// adopt: T: the agent on r, one in a terminal, taken over, once confirmed:
+// stopped there, its session resumed by deck's daemon (see deck agentd adopt)
+func (m *model) adopt(r *board.Row) tea.Cmd {
+	switch {
+	case r.Session == "":
+		m.say("No agent there")
+		return nil
+	case agents.InDaemon(r.Session):
+		m.say("Its agent is deck's already")
+		return nil
+	}
+	session, name := r.Session, r.Label()
+	lines := []string{"It stops in its terminal, and goes on here, its conversation with it."}
+	switch r.Agent {
+	case "running", "attention":
+		lines = append([]string{"It's in the middle of a turn: that gets cut short."}, lines...)
+	case "monitoring":
+		lines = append([]string{"What it runs in the background gets stopped."}, lines...)
+	}
+	m.confirm = &confirm{about: syncKey(r), title: headed("take over the agent on ", rowRef(r)), lines: lines, yes: "Take it over", onYes: func() tea.Cmd {
+		m.setTab(tabAgent)
+		return m.workOn(r, func() tea.Msg {
+			if _, err := m.sh("agent_adopt", session); err != nil {
+				return doneMsg{note: "The agent on " + name + " not taken over: " + err.Error(), failed: true}
+			}
+			return doneMsg{note: "The agent on " + name + " is deck's now"}
 		})
 	}}
 	return nil
@@ -394,10 +429,13 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		at = []string{"--in", r.At}
 	}
 	if session := p.session; session != "" {
+		if m.inTerminal(session) {
+			return nil
+		}
 		sel := m.selected()
 		here := sel != nil && sel.Key == r.Key // (still the row shown: inline, in its Agent tab)
 		if !freeEnough(p.busy) || p.busy != "" && !here {
-			m.warn("The agent is %s (t: jump to it)", p.busy)
+			m.warn("The agent is %s (see its Agent tab)", p.busy)
 			return nil
 		}
 		if here { // (at work: queued)
@@ -411,7 +449,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		m.ask.live = func(pieces []piece) tea.Cmd {
 			return m.workOn(r, func() tea.Msg {
 				if err := m.sendPieces(session, pieces); err != nil {
-					return doneMsg{note: "Not sent to the agent: its terminal can't be reached", failed: true}
+					return doneMsg{note: "Not sent to the agent: " + err.Error(), failed: true}
 				}
 				return doneMsg{note: "Sent to the agent" + on}
 			})
@@ -428,8 +466,8 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 			return m.agentFor(r, repo, number, append([]string{"--prompt", text}, at...)...)
 		})
 	case r.Dir != "" && dirExists(r.Dir):
-		// Local work checked out: right there (my main checkout's goes in
-		// my dev window, see AGENT_IN_PLACE in agent-spawn)
+		// Local work checked out: right there (see
+		// AGENT_IN_PLACE in agent-spawn)
 		return m.openAgentAsk("agent in ", filepath.Base(r.Dir), r.Dir, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", text)
 			m.say("An agent in %s", filepath.Base(r.Dir))
@@ -469,35 +507,34 @@ func (m *model) promptProject() tea.Cmd {
 	})
 }
 
-// sendPieces: a prompt to an agent at work, in its terminal: its text
-// pasted, each image as pasting one does (the clipboard, then ctrl+v: see
-// agent_paste_image; a moment given to read it), then Enter
+// sendPieces: a prompt to an agent, at work or not: its text and images at
+// once; a shell command (its ! typed): the daemon's to run
 func (m *model) sendPieces(session string, pieces []piece) error {
-	last := ""
-	if n := len(pieces); n > 0 && !pieces[n-1].image {
-		last, pieces = pieces[n-1].text, pieces[:n-1]
-	}
+	args, text, fn := []string{session, ""}, "", "agent_prompt"
 	for _, p := range pieces {
-		fn := "agent_paste"
 		switch {
-		case p.image:
-			fn = "agent_paste_image"
 		case p.typed:
-			fn = "agent_type"
-		}
-		if _, err := m.sh(fn, session, p.text); err != nil {
-			return err
-		}
-		if p.image {
-			time.Sleep(imageSettle)
+			fn = "agent_shell"
+		case p.image:
+			args = append(args, p.text)
+		default:
+			text += p.text
 		}
 	}
-	_, err := m.sh("agent_send", session, last)
+	args[1] = strings.TrimSpace(text)
+	_, err := m.sh(fn, args...)
 	return err
 }
 
-// imageSettle: the time an image pasted is given, before what follows
-var imageSettle = 300 * time.Millisecond
+// inTerminal: whether session's agent is in a terminal, told nothing from
+// here: said
+func (m *model) inTerminal(session string) bool {
+	if !agents.InTerminal(session) {
+		return false
+	}
+	m.warn("Its agent is in a terminal (T: take it over)")
+	return true
+}
 
 func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
 	m.ask = &ask{heading: heading, input: promptInput("a prompt, or /skill"), sel: -1, submit: submit,
@@ -623,6 +660,11 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	switch msg.String() {
+	case "shift+tab": // its agent's next mode (see settle.go), as in Claude Code
+		if a.pane {
+			return m.nextMode(a.session)
+		}
+		return nil
 	case "esc":
 		if a.pane { // (what's typed kept, see closeInline)
 			m.closeInline()
@@ -673,6 +715,14 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		text := strings.TrimSpace(a.input.Value())
 		if text == "" && !a.empty {
 			return nil
+		}
+		if what, value, ok := setting(text); ok && a.pane && a.told { // (picked here, or said)
+			a.input.SetValue("")
+			m.closeInline()
+			if value != "" {
+				return m.setAgent(a.session, what, value, value)
+			}
+			return m.settle(m.selected(), what)
 		}
 		m.ask = nil
 		m.dropTalkDraft(a)

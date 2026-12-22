@@ -225,28 +225,6 @@ awful.rules.rules = gears.table.join(awful.rules.rules, {
     properties = { size_hints_honor = false },
   },
 
-  -- [[ Background agents (see deck agent spawn) ]] ----------------------------
-
-  -- Kept off every tag, like soft-killed clients, until we jump to them.
-  -- Untagging is deferred: once rules ran, awesome puts tagless clients back
-  -- on the current tag. Meanwhile they're hidden, so that they don't show (nor
-  -- get tiled) there for a moment.
-
-  {
-    rule = { instance = '^agent$' },
-    properties = {
-      focus = false,
-      hidden = true,
-      immortal = true, -- soft kill sends them back to the background
-      callback = function(c)
-        gears.timer.delayed_call(function()
-          c:tags({})
-          c.hidden = false -- tagless, it stays out of sight
-        end)
-      end,
-    },
-  },
-
   -- [[ Audacity ]] --------------------------------------------------------
   {
     rule = { class = 'Audacity', modal = false },

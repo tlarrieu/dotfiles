@@ -1,11 +1,9 @@
-Focuses the terminal of an agent: its awesome client, then its kitty tab
-(a background session: a terminal showing it, else a new one attached to
-it; see background and terminals in deck/agents).
+Brings deck up on an agent, or starts it there: its row, its Agent tab open
+(see config/awesome/deck.lua). One in a terminal too: T there takes it over.
 Usage: deck agent jump [session_id]
 Without a session, picks the agent that wants us the most: the first one
-needing attention (in agent-list's order), else the first done one,
-else the one we last focused (else the newest one). Fails (and says so) when
-there is no such agent. Not one without a transcript: nothing happened there,
-and some never will (the original of a session sent to the background as
-its first prompt, which lives on showing it; a spare its harness keeps
-ready for the next one)
+needing attention (in agent-list's order), else the first done one, else the
+newest one. Fails (and says so) when there is no such agent. Not one without
+a transcript: nothing happened there, and some never will (the original of a
+session sent to the background as its first prompt, which lives on showing
+it; a spare its harness keeps ready for the next one)

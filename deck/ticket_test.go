@@ -150,7 +150,7 @@ func TestTicketKeys(t *testing.T) {
 		t.Errorf("o: %q", s.focused)
 	}
 	press(m, "t")
-	if len(s.ran) > 0 || !strings.Contains(m.note, "No agent on it") {
+	if len(s.ran) > 0 || !strings.Contains(m.note, "Nothing checked out") {
 		t.Errorf("t: ran %q, said %q", s.ran, m.note)
 	}
 	press(m, "f")
@@ -236,10 +236,11 @@ func TestTicketSpawnNotBlocking(t *testing.T) {
 		t.Fatalf("syncing %v", m.syncing)
 	}
 	pickKey(t, m, "agent:1")
-	press(m, "t")
-	if s.last(s.ran) != "agent-jump 1" {
-		t.Errorf("blocked: ran %q", s.ran)
+	press(m, "T")
+	if m.confirm == nil {
+		t.Error("blocked")
 	}
+	press(m, "esc")
 	drain(m, cmd)
 	if !strings.Contains(s.last(s.ran), "AGENT_AT=abc123 agent-spawn Start the Linear ticket INV-31") {
 		t.Errorf("not spawned: %q", s.ran)

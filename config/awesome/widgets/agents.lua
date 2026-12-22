@@ -66,8 +66,8 @@ local elapsed = function(since)
   return ('%dh%02d'):format(math.floor(seconds / 3600), math.floor(seconds % 3600 / 60))
 end
 
--- Poll while an agent is not idle, since neither interrupts nor kitty tab
--- switches signal us
+-- Poll while an agent is not idle, since an agent in a terminal signals neither
+-- its interrupts nor being looked at
 ---@type Timer
 local poll = gears.timer({ timeout = 3 })
 

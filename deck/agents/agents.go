@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"deck/agentd/wire"
 	"deck/source"
 )
 
@@ -42,113 +42,49 @@ func Title(session string) string {
 // alive: whether pid is a live session of harness's
 func alive(pid, harness string) bool { return aliveAs(pid, harness) }
 
-// Terminal: agent session's terminal: its kitty socket and window (a
-// background one's: the first terminal showing it, see terminals in the
-// contract)
-func Terminal(session string) (socket, id string, err error) {
-	a := source.ReadAgent(session)
-	if a.Get("window") == "-" {
-		var shown string
-		if a.Get("harness") == "claude" {
-			if t := claudeTerminals(session, a.Get("transcript")); len(t) > 0 {
-				shown = t[0]
-			}
-		} else {
-			shown, _ = do(a.Get("harness"), "terminals", session, a.Get("transcript"))
-			shown, _, _ = strings.Cut(shown, "\n")
-		}
-		if f := strings.Fields(shown); len(f) >= 3 {
-			socket, id = f[1], f[2]
-		}
-	} else {
-		socket, id = a.Get("listen_on"), a.Get("kitty_window")
-	}
-	if socket == "" || socket == "-" || id == "" || id == "-" {
-		return "", "", errors.New("its terminal unknown")
-	}
-	return socket, id, nil
-}
+// Runs: whether pid is a process of harness h's, running
+func Runs(pid, h string) bool { return alive(pid, h) }
 
-// kitty: kitty's remote control, on socket (stdin: what it reads)
-func kitty(socket, stdin string, args ...string) error {
-	cmd := exec.Command("kitty", append([]string{"@", "--to", socket}, args...)...)
-	if stdin != "" {
-		cmd.Stdin = strings.NewReader(stdin)
-	}
-	return cmd.Run()
-}
+// InDaemon: whether deck's daemon runs agent session (see deck/agentd):
+// all it's told goes through the daemon
+func InDaemon(session string) bool { return source.ReadAgent(session).Get("daemon") == "yes" }
 
-// Paste: text pasted in agent session's terminal, bracketed (its lines
-// don't each submit it), nothing pressed after. Bracketed here, not by
-// kitty (--bracketed-paste brackets each 2048 bytes --stdin reads: pastes
-// apart); its escapes dropped (one could end the paste): agent_paste
-func Paste(session, text string) error {
-	socket, id, err := Terminal(session)
-	if err != nil || text == "" {
-		return err
-	}
-	return kitty(socket, "\x1b[200~"+strings.ReplaceAll(text, "\x1b", "")+"\x1b[201~", "send-text", "--match", "id:"+id, "--stdin")
-}
-
-// Type: text typed in agent session's terminal, as keys, not pasted (a
-// shell command's !: a paste wouldn't turn its mode on): agent_type
-func Type(session, text string) error {
-	socket, id, err := Terminal(session)
-	if err != nil {
-		return err
-	}
-	if err := kitty(socket, text, "send-text", "--match", "id:"+id, "--stdin"); err != nil {
-		return err
-	}
-	time.Sleep(200 * time.Millisecond)
-	return nil
+// InTerminal: whether agent session was started by hand, past the daemon:
+// followed (its hooks, its transcript), told nothing until it's taken over
+// (see deck agentd adopt)
+func InTerminal(session string) bool {
+	a, ok := readFile(file(session))
+	return ok && a["daemon"] != "yes"
 }
 
 // imageTypes: the images an agent takes, by their extension
 var imageTypes = map[string]string{"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "webp": "image/webp", "gif": "image/gif"}
 
-// PasteImage: agent session given image file, as pasting one does: put in
-// the clipboard, then ctrl+v sent to its terminal (its harness reading the
-// clipboard). The clipboard then holds it: agent_paste_image
-func PasteImage(session, file string) error {
-	socket, id, err := Terminal(session)
-	if err != nil {
-		return err
-	}
-	ext := file[strings.LastIndex(file, ".")+1:]
-	mime, ok := imageTypes[ext]
-	if !ok {
-		return errors.New("not an image: " + file)
-	}
-	// (xclip stays, serving the clipboard: none of our output to hold)
-	clip := exec.Command("xclip", "-selection", "clipboard", "-t", mime, "-i", file)
-	if err := clip.Run(); err != nil {
-		return err
-	}
-	time.Sleep(200 * time.Millisecond)
-	return kitty(socket, "", "send-key", "--match", "id:"+id, "ctrl+v")
-}
+// ImageType: an image file's type, those an agent takes ("": not one)
+func ImageType(file string) string { return imageTypes[file[strings.LastIndex(file, ".")+1:]] }
 
-// Send: agent session given prompt, as if typed in its terminal: pasted,
-// then Enter once the paste is in: agent_send
+// Send: agent session told prompt, by deck's daemon
 func Send(session, prompt string) error {
-	socket, id, err := Terminal(session)
-	if err != nil {
-		return err
+	if InTerminal(session) {
+		return errors.New("it's in a terminal (T in deck takes it over)")
 	}
-	if err := Paste(session, prompt); err != nil {
-		return err
-	}
-	time.Sleep(500 * time.Millisecond)
-	return kitty(socket, "", "send-text", "--match", "id:"+id, `\r`)
+	return wire.Do(wire.Request{Do: "prompt", Agent: session, Prompt: prompt})
 }
 
-// Stop: agent session stopped: SIGTERM to its harness (its window then
-// goes as on any exit). Fails when it's gone already: agent_stop
+// Alive: whether agent session runs, wherever it does
+func Alive(session string) bool {
+	a, ok := readFile(file(session))
+	return ok && alive(a["pid"], a["harness"])
+}
+
+// Stop: agent session stopped: SIGTERM to its harness. Fails when it's gone already: agent_stop
 func Stop(session string) error {
 	a := source.ReadAgent(session)
 	if !alive(a.Get("pid"), a.Get("harness")) {
 		return errors.New("gone")
+	}
+	if a.Get("daemon") == "yes" {
+		return wire.Do(wire.Request{Do: "stop", Agent: session})
 	}
 	pid, _ := strconv.Atoi(a.Get("pid"))
 	return syscall.Kill(pid, syscall.SIGTERM)

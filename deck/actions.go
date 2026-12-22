@@ -20,31 +20,17 @@ import (
 	"deck/source"
 )
 
-// What a key does on a row, through the scripts (agent-pr, agent-jump…).
+// What a key does on a row, through the scripts (agent-pr, agent-spawn…).
 // They run detached (deck stays open, they outlive it)
 func (m *model) action(k string, r *board.Row) tea.Cmd {
 	run := func(name string, args ...string) { m.run(nil, name, args...) }
 	switch k {
-	case "t":
-		// The agent on it (neovim where it's checked out: T)
-		switch {
-		case r.Session != "":
-			run("agent-jump", r.Session)
-		case r.Issue != nil:
-			m.say("No agent on it (f: one investigating it, i: one on your prompt, o: its page on Sentry)")
-		case r.Ticket != nil:
-			m.say("No agent on it (f: one starting it, i: one on your prompt, o: its page on Linear)")
-		case r.Dir != "" && dirExists(r.Dir):
-			m.say("No agent on it (T: nvim where it's checked out)")
-		case prRow(r):
-			m.say("No agent on it, checked out nowhere here (T: nvim in a worktree of its own, o: its page on GitHub)")
-		case r.URL != "":
-			m.say("No agent on it, checked out nowhere here (o: its page on GitHub)")
-		default:
-			m.say("No agent on it, checked out nowhere here")
-		}
-	case "T": // (see nvim.go)
+	case "t": // (neovim where it's checked out, see nvim.go)
 		return m.openNvim(r)
+	case "m", "M", "E": // (see settle.go)
+		return m.settle(r, map[string]string{"m": "model", "M": "mode", "E": "effort"}[k])
+	case "T":
+		return m.adopt(r)
 	case "o":
 		switch {
 		case r.URL != "":

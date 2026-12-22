@@ -1,0 +1,54 @@
+The daemon running deck's agents (see deck/agentd): each a process of its
+harness without a terminal, a child of the daemon's, so that they carry on
+as deck closes. Started by systemd (deck-agentd.service); by hand, it runs
+until ^C. Its agents ended with it (stopped, or crashed), the next daemon
+resumes them: as they were, a turn cut short told so on its row, until I log
+out ($XDG_RUNTIME_DIR/deck/agents).
+Usage: deck agentd                              the daemon
+       deck agentd spawn [--dir <dir>] [--harness <name>]
+                         [--resume <session>] [--no-show] [--] [<prompt>]
+       deck agentd claude [<claude's arguments>…]
+       deck agentd adopt <session>
+       deck agentd list
+       deck agentd watch <id>
+       deck agentd prompt <id> <prompt>
+       deck agentd shell <id> <command>
+       deck agentd set <id> model|mode|effort <value>
+       deck agentd interrupt <id>
+       deck agentd stop <id>
+       deck agentd upgrade
+  spawn       an agent, in dir (default: the current one), with this
+              terminal's environment; its id printed. No prompt: idle,
+              waiting for one. --resume: a session of its harness's, of
+              that directory, its id kept (refused while it runs). The
+              daemon is started if it doesn't run. From a terminal, deck
+              is brought up on it (not with --no-show)
+  claude      claude's command line, for deck. A session (a prompt or none, -c,
+              -r <session>, --model, --effort, --agent, --fallback-model,
+              --permission-mode, --append-system-prompt): an agent here, as
+              spawn, deck brought up on it. Anything else (its subcommands,
+              -p, other options, its picker: -r alone), or not in a
+              terminal: the real claude, with my settings. In a directory
+              Claude wasn't told to trust, asks first (headless, it
+              doesn't), once: ~/.local/state/deck/trusted. fish's claude
+              doesn't come here: a regular session, in its terminal
+  adopt       an agent a terminal runs (a claude started past deck: by
+              fish's claude, say) taken over (deck: T): stopped there, its
+              session resumed here, on its options and environment
+  list        the agents it runs: id, harness, state, directory
+  watch       an agent's turn so far, then what happens in it, a JSON line
+              each, until it ends
+  prompt      told it, as a turn of its own, or in the one under way
+  shell       a command run where it is, in its environment (deck: !): told
+              it with what it printed, no turn of its for it
+  set         its model, or its permission mode (default, acceptEdits, plan,
+              auto…), or its effort (low, medium, high, xhigh, max: those its
+              model takes), from now on (deck: m, M, E)
+  interrupt   its turn stopped, the agent kept
+  stop        the agent ended, for good
+  upgrade     the daemon on deck's new build (just build does it), its
+              agents handed over as they are, at work or not
+Claude runs headless in it (claude -p, deck/agentd/claude.go), with the
+settings fish's claude gives it. What it asks (a permission, a
+question, a plan) waits for an answer in deck, on its row's Agent tab.
+Socket: $XDG_RUNTIME_DIR/deck/agentd.sock, JSON lines (deck/agentd/wire).

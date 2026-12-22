@@ -32,7 +32,7 @@ user's own task: <prompt> as its first prompt, none (empty) for an
 interactive session.
 Its head branch checked out here already (my clone, a worktree of mine):
 the agent works right there instead of in a worktree of its own (see
-AGENT_IN_PLACE in agent-spawn: my main checkout's goes in my dev window).
+AGENT_IN_PLACE in agent-spawn).
 An agent on it already (or working where its branch is checked out): no
 other one; with --send, gives it the task's prompt (the rules first, as it
 may have been spawned on another), with --prompt, <prompt> as is: only

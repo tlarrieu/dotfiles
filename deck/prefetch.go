@@ -85,9 +85,9 @@ func (m *model) prefetchRow(r *board.Row, seen map[string]bool) tea.Cmd {
 // prefetched: key's fetch over, one more prefetchDetails may start
 func (m *model) prefetched(key string) { delete(m.prefetching, key) }
 
-// The pull requests I'm asked to review, their heads fetched before T
+// The pull requests I'm asked to review, their heads fetched before t
 // opens one checked out nowhere (see github_prefetch_pr): its worktree
-// then made at once (else T fetches it, see nvim-at), an agent on it
+// then made at once (else t fetches it, see nvimAt), an agent on it
 // (agent-pr) finding its commit there too. One fetch at a time, each pull
 // request's every prefetchFresh at most (failed too). So they don't pile
 // up on the disk, those no longer in the queue are deleted (see
@@ -130,7 +130,7 @@ func (m *model) prefetchRefs() tea.Cmd {
 		}
 		sh, repo, number := m.sh, r.Repo, itoa(r.Number)
 		return func() tea.Msg {
-			_, _ = sh("github_prefetch_pr", dir, repo, number) // (failed: tried again later, T fetching it meanwhile)
+			_, _ = sh("github_prefetch_pr", dir, repo, number) // (failed: tried again later, t fetching it meanwhile)
 			return refsFetchedMsg{}
 		}
 	}

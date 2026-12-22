@@ -1,0 +1,158 @@
+{"type": "control_response", "response": {"subtype": "success", "request_id": "spike-1"}}
+{"type": "system", "subtype": "init", "cwd": "/work/tool-allow", "session_id": "session-1"}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "The user wants me to:\n1", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ". Use", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the Write tool to create a file", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " called \"", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "a.txt\" with", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the content", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " ", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "'one'\n2. Use the", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " Edit tool to change it to '", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "two'\n3. Say \"", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "done\"\n\nLet me do this.", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " First", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ", I need", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " to write the file.", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " The user said \"a", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ".txt\" but didn", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "'t specify a", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " full", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " path. Looking", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " at the environment", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ", the", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " primary", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " working", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " directory is `/tmp", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "/deck", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "-", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "spike", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ".", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "l", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "q", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "tn", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "/", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "stdio", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "/", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "work", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "/tool", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "-", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "allow", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "`.", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " I", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " should", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " create", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " file there.\n\nActually", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ", I", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " need to be careful here. The Edit", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " tool requires", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " me", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " to have", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " read", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " file first before", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " editing", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ".", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " So", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " the", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " sequence", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " should be:\n1. Write a", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ".txt with", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " 'one'\n2. Read", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " a", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ".txt (", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "Edit", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " requires", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " this", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ")\n3. Edit", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " a.txt to change 'one", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": "' to 'two'\n4", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ". Say done\n\nLet me do this", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": " correctly", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"thinking": ".", "type": "thinking_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"signature": "x", "type": "signature_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"thinking": "The user wants me to:\n1. Use the Write tool to create a file called \"a.txt\" with the content 'one'\n2. Use the Edit tool to change it to 'two'\n3. Say \"done\"\n\nLet me do this. First, I need to write the file. The user said \"a.txt\" but didn't specify a full path. Looking at the environment, the primary working directory is `/work/tool-allow`. I should create the file there.\n\nActually, I need to be careful here. The Edit tool requires me to have read the file first before editing. So the sequence should be:\n1. Write a.txt with 'one'\n2. Read a.txt (Edit requires this)\n3. Edit a.txt to change 'one' to 'two'\n4. Say done\n\nLet me do this correctly.", "type": "thinking"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "{\"file_", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "path\": ", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "\"/tmp/d", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "eck-spi", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "ke.lqtn", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "/stdio/", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "work/to", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "ol-allo", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "w/a.txt", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "\"", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": ", \"cont", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "ent\": \"", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "one\"}", "type": "input_json_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"id": "tool-1", "input": {"content": "one", "file_path": "/work/tool-allow/a.txt"}, "name": "Write", "type": "tool_use"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 2}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 2, "delta": {"partial_json": "", "type": "input_json_delta"}}}
+{"type": "control_request", "request_id": "r1", "request": {"subtype": "can_use_tool", "tool_name": "Write", "input": {"content": "one", "file_path": "/work/tool-allow/a.txt"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 2, "delta": {"partial_json": "{\"file_", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 2, "delta": {"partial_json": "path\": ", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 2, "delta": {"partial_json": "\"/tmp/d", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 2, "delta": {"partial_json": "eck-spi", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 2, "delta": {"partial_json": "ke.lqtn", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 2, "delta": {"partial_json": "/stdio/", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 2, "delta": {"partial_json": "work/to", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 2, "delta": {"partial_json": "ol-allo", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 2, "delta": {"partial_json": "w/a.txt", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 2, "delta": {"partial_json": "\"}", "type": "input_json_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"id": "tool-2", "input": {"file_path": "/work/tool-allow/a.txt"}, "name": "Read", "type": "tool_use"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 2}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": "tool_use", "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "user", "session_id": "session-1", "message": {"role": "user", "content": [{"content": "File created successfully at: /work/tool-allow/a.txt (file state is current in your context — no need to Read it back)", "tool_use_id": "tool-1", "type": "tool_result"}]}}
+{"type": "user", "session_id": "session-1", "message": {"role": "user", "content": [{"content": "1\tone", "tool_use_id": "tool-2", "type": "tool_result"}]}}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"text": "Now", "type": "text_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"text": " I'll edit it", "type": "text_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"text": " to change ", "type": "text_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"text": "'one' to 'two':", "type": "text_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"text": "Now I'll edit it to change 'one' to 'two':", "type": "text"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 1}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "{\"file_", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "path\": ", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "\"/tmp/d", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "eck-spi", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "ke.lqtn", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "/stdio/", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "work/to", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "ol-allo", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "w/a.txt", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "\"", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": ", \"old_", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "string\"", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": ": \"one\"", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": ", \"new_", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": "string\"", "type": "input_json_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 1, "delta": {"partial_json": ": \"two\"}", "type": "input_json_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"id": "tool-3", "input": {"file_path": "/work/tool-allow/a.txt", "new_string": "two", "old_string": "one", "replace_all": false}, "name": "Edit", "type": "tool_use"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 1}}
+{"type": "control_request", "request_id": "r1", "request": {"subtype": "can_use_tool", "tool_name": "Edit", "input": {"file_path": "/work/tool-allow/a.txt", "new_string": "two", "old_string": "one", "replace_all": false}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": "tool_use", "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "user", "session_id": "session-1", "message": {"role": "user", "content": [{"content": "The file /work/tool-allow/a.txt has been updated successfully. (file state is current in your context — no need to Read it back)", "tool_use_id": "tool-3", "type": "tool_result"}]}}
+{"type": "system", "subtype": "status", "status": "requesting", "session_id": "session-1"}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_start"}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_start", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"text": "Done", "type": "text_delta"}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_delta", "index": 0, "delta": {"text": ".", "type": "text_delta"}}}
+{"type": "assistant", "session_id": "session-1", "message": {"role": "assistant", "content": [{"text": "Done.", "type": "text"}]}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_delta", "delta": {"container": null, "stop_details": null, "stop_reason": "end_turn", "stop_sequence": null}}}
+{"type": "stream_event", "session_id": "session-1", "event": {"type": "message_stop"}}
+{"type": "result", "subtype": "success", "is_error": false, "result": "Done.", "session_id": "session-1"}

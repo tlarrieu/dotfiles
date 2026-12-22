@@ -275,10 +275,9 @@ func TestFlow(t *testing.T) {
 	}
 
 	pickKey(t, m, "agent:1")
-	press(m, "t")      // the agent's row
 	press(m, "j", "t") // local work: not checked out on this machine
 	press(m, "j", "f") // #4127: fix
-	want := []string{"agent-jump 1", "agent-pr --send fix acme/api 4127"}
+	want := []string{"agent-pr --send fix acme/api 4127"}
 	if strings.Join(s.ran, "|") != strings.Join(want, "|") {
 		t.Fatalf("ran %q, want %q", s.ran, want)
 	}
@@ -875,7 +874,7 @@ func TestPasteClipboard(t *testing.T) {
 // shift+enter (alt+enter, as kitty sends it in deck); Enter sends it all
 func TestMultilinePrompt(t *testing.T) {
 	m, s := demoModel(t)
-	pick(t, m, "api") // the agent's row: its prompt goes to agent_send
+	pick(t, m, "api") // the agent's row: its prompt goes to agent_prompt
 	press(m, "i")
 	if m.ask.input.Height() != 1 {
 		t.Fatalf("height %d, want 1", m.ask.input.Height())
@@ -906,7 +905,7 @@ func TestMultilinePrompt(t *testing.T) {
 		t.Fatal("skills listed for a prompt")
 	}
 	press(m, "enter")
-	if s.last(s.called) != "agent_send 1 first\nsecond\nthird" {
+	if s.last(s.called) != "agent_prompt 1 first\nsecond\nthird" {
 		t.Fatalf("sent %q", s.last(s.called))
 	}
 }
@@ -1082,7 +1081,7 @@ func TestTranscriptPastFaint(t *testing.T) {
 		e(transcript.Text, "and one more"),
 		tool(transcript.Tool, "Grep", "TODO", false), tool(transcript.Result, "", "x.go:1", false),
 		e(transcript.Text, "the `new` one"),
-	}, 40, false)
+	}, 40, false, false)
 	if len(turns) != 2 {
 		t.Fatalf("%d turns, want 2", len(turns))
 	}
@@ -2645,11 +2644,11 @@ func TestTranscriptHeaded(t *testing.T) {
 		e(transcript.Prompt, "second"), e(transcript.Text, "on it"),
 	}
 	strip := func(turns [][]string) string { return ansi.Strip(fmt.Sprint(turns)) }
-	got := strip(transcriptTurns(entries, 30, true))
+	got := strip(transcriptTurns(entries, 30, true, false))
 	if !strings.Contains(got, "first") || strings.Contains(got, "second") || !strings.Contains(got, "on it") {
 		t.Errorf("not the latest prompt left out, the rest kept: %s", got)
 	}
-	turns := transcriptTurns(append(entries, e(transcript.Prompt, "third")), 30, true)
+	turns := transcriptTurns(append(entries, e(transcript.Prompt, "third")), 30, true, false)
 	if last := strip(turns[len(turns)-1:]); strings.Contains(last, "third") || !strings.Contains(last, "No answer yet") {
 		t.Errorf("a prompt unanswered: %s", last)
 	}
@@ -2700,7 +2699,7 @@ func TestPushFor(t *testing.T) {
 // renderTranscript: a card each turn (see transcriptTurns), one under
 // another, as the Discussion tab's threads
 func renderTranscript(entries []transcript.Entry, width int) []string {
-	cards, _, last := renderTurns(entries, width, false)
+	cards, _, last := renderTurns(entries, width, false, false)
 	return append(cards, last...)
 }
 

@@ -431,8 +431,6 @@ func (b *builder) findLooseAgents() {
 			if listed[pr] {
 				continue
 			}
-		} else if !slot.MatchString(a.Get("project")) && !b.onMain(b.in.AgentFiles[s].Get("root")) {
-			continue
 		}
 		b.loose = append(b.loose, a)
 	}

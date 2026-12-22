@@ -2,11 +2,26 @@
   just -l
 
 alias b := build
-[doc("build deck, linked as ~/bin/deck (on PATH: deck, deck <subcommand>)")]
+[doc("build deck, linked as ~/bin/deck (on PATH: deck, deck <subcommand>), its daemon on it")]
 build:
   go build .
   mkdir -p ~/bin
   ln -sfT "$PWD/deck" ~/bin/deck
+  -just agentd
+
+[doc("have systemd run the agents' daemon (see deck help agentd), on this build: its agents handed over, at work or not")]
+agentd:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  running=$(systemctl --user is-active deck-agentd || true)
+  systemctl --user --quiet link "$PWD/deck-agentd.service"
+  systemctl --user --quiet enable --now deck-agentd
+  [ "$running" = active ] || { echo "agentd: started"; exit; }
+  if why=$(./deck agentd upgrade 2>&1); then
+    echo "agentd: on this build, its $(./deck agentd list | tail -n +2 | wc -l) agent(s) with it"
+  else
+    echo "agentd: left on the build it runs: $why"
+  fi
 
 alias t := test
 test:
