@@ -846,6 +846,11 @@ func TestHeadPrompt(t *testing.T) {
 		strings.Contains(head, "LAST WORDS") {
 		t.Errorf("not its latest prompt, 3 lines cut, under its title:\n%s", head)
 	}
+	above, rule := []rune(lines[at]), []rune(lines[at+1])
+	size := strings.Index(lines[at], "│ +180")
+	if col := len([]rune(lines[at][:max(size, 0)])); size < 0 || above[col] != '│' || rule[col] != '┴' {
+		t.Errorf("its size's edge not ending on the rule:\n%s", head)
+	}
 	showTab(m, tabMain)
 	if strings.Contains(ansi.Strip(m.View()), gPrompt+" Round the totals") {
 		t.Error("the prompt atop another tab")

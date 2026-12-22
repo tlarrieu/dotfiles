@@ -607,6 +607,7 @@ func headPrompt(head []string, prompt string, width int) []string {
 	if headGlyph(head) { // (its glyph's rule, down to here)
 		rule = joint(rule, headSplit, "┴")
 	}
+	rule = badgesJoined(rule, head)
 	out := append(head[:len(head):len(head)], rule)
 	for i, l := range lines {
 		lead := "  "

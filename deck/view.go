@@ -545,12 +545,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		top[len(top)-1] = joint(top[len(top)-1], headSplit, "┴")
 	}
 	if len(head) > 0 { // (a badge's cell's edge, down to its bottom too, see paneHeadBadge)
-		last := []rune(ansi.Strip(head[len(head)-1]))
-		for col := headSplit + 1; col < len(last)-1; col++ {
-			if last[col] == '│' {
-				top[len(top)-1] = joint(top[len(top)-1], col, "┴")
-			}
-		}
+		top[len(top)-1] = badgesJoined(top[len(top)-1], head)
 	}
 	if joined && border != "" { // (the card's cells' edges, up to it too: its first line's in sight)
 		edges, first := []rune(ansi.Strip(border)), []rune(ansi.Strip(content[0]))
@@ -885,6 +880,18 @@ func joint(line string, col int, r string) string {
 		return line
 	}
 	return ansi.Cut(line, 0, col) + cardLine.Render(r) + ansi.Cut(line, col+1, w(line))
+}
+
+// badgesJoined: rule, right under head, its last line's badges' edges (see
+// paneHeadBadge) ending on it
+func badgesJoined(rule string, head []string) string {
+	last := []rune(ansi.Strip(head[len(head)-1]))
+	for col := headSplit + 1; col < len(last)-1; col++ {
+		if last[col] == '│' {
+			rule = joint(rule, col, "┴")
+		}
+	}
+	return rule
 }
 
 // rowHead: paneHead of a row's pane (a pull request's child: its
