@@ -31,13 +31,15 @@ type running struct {
 // known), its neovim holding the slot (see agent-hold); the one already
 // held for it, if any. A file given (--file, relative to the directory, at
 // --line): opened there; not in it (the work deleted it): --old-file at
-// --old-line, its revision at the base, read-only
+// --old-line, its revision at the base, read-only. --git: fugitive's status
+// instead (ctrl+s)
 func nvimAt(args []string) (r running, err error) {
 	fs := flag.NewFlagSet("nvim_at", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	pr, head := fs.String("pr", "", ""), fs.String("head", "", "")
 	file, line := fs.String("file", "", ""), fs.Int("line", 0, "")
 	oldFile, oldLine := fs.String("old-file", "", ""), fs.Int("old-line", 0, "")
+	git := fs.Bool("git", false, "")
 	if err := fs.Parse(args); err != nil {
 		return r, err
 	}
@@ -54,7 +56,7 @@ func nvimAt(args []string) (r running, err error) {
 	if !dirExists(dir) {
 		return r, errors.New("no such directory: " + dir)
 	}
-	open := nvimOpen{dir: dir}
+	open := nvimOpen{dir: dir, git: *git}
 	open.pick(*file, *line, *oldFile, *oldLine)
 	if hold {
 		return running{dir, open.held(*pr)}, nil
@@ -91,10 +93,13 @@ func prWorktree(pr, head string) (string, error) {
 
 // nvimOpen: what neovim opens: in dir, a file (relative to it; "":
 // none) at a line (0: its top); rev: the file's revision there (fugitive's
-// rev:path, read-only; "": the file itself)
+// rev:path, read-only; "": the file itself). git: fugitive's status alone, on
+// its first file, as nvim's ctrl+s has it (see config/nvim/lua/plug/git.lua):
+// ctrl+s there closing it, neovim over, back in deck
 type nvimOpen struct {
 	dir, file, rev string
 	line           int
+	git            bool
 }
 
 // pick: the file opened: file at line when it's in dir; else (the work
@@ -126,6 +131,8 @@ func (o nvimOpen) held(pr string) []string {
 // excmds: the Ex commands opening it (none: no file)
 func (o nvimOpen) excmds() []string {
 	switch {
+	case o.git:
+		return []string{"0Git", "silent! normal ]/"}
 	case o.file == "":
 		return nil
 	case o.rev != "":

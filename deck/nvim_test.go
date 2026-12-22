@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"deck/board"
 )
 
 // checkedOut: the selected row checked out in a directory of its own, a.rb
@@ -107,6 +109,38 @@ func TestNvimRow(t *testing.T) {
 	press(m, "T")
 	if len(s.called) != ran || !strings.HasPrefix(m.note, "No agent there") {
 		t.Errorf("T without an agent: ran %q, told %q", s.called[ran:], m.note)
+	}
+}
+
+// ctrl+s: fugitive in the row's checkout, a pull request's its agent's, line
+// mode on or not; nothing checked out: told, no worktree made for it
+func TestNvimGit(t *testing.T) {
+	m, s := linesModel(t, 150)
+	dir := checkedOut(t, m)
+	want := "nvim_at --git " + dir
+	if press(m, "ctrl+s"); s.lastOf("nvim_at") != want {
+		t.Errorf("ran %q, want %q", s.lastOf("nvim_at"), want)
+	}
+	drawn(m, "c", "j")
+	ran := len(s.called)
+	if press(m, "ctrl+s"); len(s.called) == ran || s.lastOf("nvim_at") != want {
+		t.Errorf("in line mode: ran %q", s.called[ran:])
+	}
+	r := m.selected()
+	r.Dir = ""
+	m.rows = append(m.rows, &board.Row{Key: "co", Parent: r, Child: true, Dir: dir})
+	ran = len(s.called)
+	if press(m, "ctrl+s"); len(s.called) == ran || s.lastOf("nvim_at") != want {
+		t.Errorf("its agent's checkout: ran %q", s.called[ran:])
+	}
+	m.rows = m.rows[:len(m.rows)-1]
+	ran = len(s.called)
+	if press(m, "ctrl+s"); len(s.called) != ran || !strings.Contains(m.note, "hecked out nowhere") {
+		t.Errorf("not checked out: ran %q, told %q", s.called[ran:], m.note)
+	}
+	got, err := nvimAt([]string{"--git", dir})
+	if line := strings.Join(got.Line, " "); err != nil || got.Dir != dir || line != "fish -c nvim $argv -- -c 0Git -c silent! normal ]/" {
+		t.Errorf("run: %+v %v", got, err)
 	}
 }
 
