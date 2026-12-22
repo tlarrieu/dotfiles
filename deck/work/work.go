@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -199,12 +201,83 @@ func Pending(ctx context.Context, dir string) (string, error) {
 	return out.String(), nil
 }
 
-// Uncommitted: how many files dir's checkout has uncommitted, as git status
-// lists them (untracked ones too, a directory of them as one):
-// work_uncommitted
-func Uncommitted(ctx context.Context, dir string) (int, error) {
-	out, err := git(ctx, 0, dir, "--no-optional-locks", "status", "--porcelain")
-	return strings.Count(out, "\n"), err
+// Changes: what a checkout has uncommitted: files, as git status lists them
+// (a directory untracked: one), and lines, as gitsigns counts them (my
+// nvim's statusline): of a hunk, those replaced changed, the rest added or
+// removed; an untracked file's, added
+type Changes struct{ Files, Added, Changed, Removed int }
+
+// hunkHead: a hunk's header: how many lines it removes, adds (none told: 1)
+var hunkHead = regexp.MustCompile(`(?m)^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@`)
+
+// untrackedMost: an untracked file's size past which its lines aren't
+// counted; untrackedAll: how many of them are
+const (
+	untrackedMost = 1 << 20
+	untrackedAll  = 200
+)
+
+// Uncommitted: dir's checkout's changes against its last commit, staged or
+// not: work_uncommitted
+func Uncommitted(ctx context.Context, dir string) (c Changes, err error) {
+	status, err := git(ctx, 0, dir, "--no-optional-locks", "status", "--porcelain")
+	files := strings.Count(status, "\n")
+	if err != nil || files == 0 {
+		return c, err
+	}
+	c, err = Lines(ctx, dir, strings.Contains("\n"+status, "\n?? "))
+	c.Files = files
+	return c, err
+}
+
+// Lines: the lines dir's checkout has uncommitted (its files not counted:
+// a status tells them), its untracked files' too
+func Lines(ctx context.Context, dir string, withUntracked bool) (c Changes, err error) {
+	base := "HEAD"
+	if _, err := git(ctx, 0, dir, "rev-parse", "-q", "--verify", "HEAD"); err != nil { // (no commit yet)
+		base, _ = git(ctx, 0, dir, "hash-object", "-t", "tree", "/dev/null")
+		base = strings.TrimSpace(base)
+	}
+	out, err := git(ctx, 0, dir, append(diff, "-U0", base)...)
+	if err != nil {
+		return c, err
+	}
+	for _, h := range hunkHead.FindAllStringSubmatch(out, -1) {
+		count := func(s string) int {
+			if s == "" {
+				return 1
+			}
+			n, _ := strconv.Atoi(s)
+			return n
+		}
+		removed, added := count(h[1]), count(h[2])
+		both := min(removed, added)
+		c.Changed, c.Added, c.Removed = c.Changed+both, c.Added+added-both, c.Removed+removed-both
+	}
+	if !withUntracked {
+		return c, nil
+	}
+	root, err := git(ctx, 0, dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return c, err
+	}
+	root = strings.TrimSpace(root)
+	untracked, err := git(ctx, 0, root, "ls-files", "--others", "--exclude-standard", "-z")
+	for i, f := range strings.Split(strings.TrimRight(untracked, "\x00"), "\x00") {
+		path := filepath.Join(root, f)
+		if info, err := os.Lstat(path); i >= untrackedAll || err != nil || !info.Mode().IsRegular() || info.Size() > untrackedMost {
+			continue
+		}
+		b, _ := os.ReadFile(path)
+		if bytes.IndexByte(b, 0) >= 0 { // (binary)
+			continue
+		}
+		c.Added += bytes.Count(b, []byte("\n"))
+		if len(b) > 0 && b[len(b)-1] != '\n' {
+			c.Added++
+		}
+	}
+	return c, err
 }
 
 // FreshDefault: the commit new work starts from: clone's default branch,

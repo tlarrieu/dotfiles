@@ -105,8 +105,7 @@ var native = map[string]func(a args) (string, error){
 	"work_diff":    func(a args) (string, error) { return work.Diff(a.ctx, a.at(0)) },
 	"work_pending": func(a args) (string, error) { return work.Pending(a.ctx, a.at(0)) },
 	"work_uncommitted": func(a args) (string, error) {
-		n, err := work.Uncommitted(a.ctx, a.at(0))
-		return itoa(n), err
+		return marshal(work.Uncommitted(a.ctx, a.at(0)))
 	},
 	"git_fresh_default": func(a args) (string, error) { return work.FreshDefault(a.ctx, a.at(0)) },
 	// Sentry (deck/sentry)

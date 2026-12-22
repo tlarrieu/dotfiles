@@ -174,7 +174,8 @@ func TestWorkPending(t *testing.T) {
 	}
 }
 
-// What's uncommitted, counted: changed, staged, untracked
+// What's uncommitted: files, and lines as gitsigns counts them: changed,
+// staged, untracked, before a first commit too
 func TestUncommitted(t *testing.T) {
 	dir := t.TempDir()
 	run := func(args ...string) {
@@ -183,21 +184,32 @@ func TestUncommitted(t *testing.T) {
 			t.Fatalf("%v: %s", args, out)
 		}
 	}
-	want := func(n int) {
+	write := func(f, text string) {
+		_ = os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o755)
+		_ = os.WriteFile(filepath.Join(dir, f), []byte(text), 0o600)
+	}
+	want := func(what string, c Changes) {
 		t.Helper()
-		if got, err := Uncommitted(context.Background(), dir); got != n || err != nil {
-			t.Errorf("%d, want %d (%v)", got, n, err)
+		if got, err := Uncommitted(context.Background(), dir); got != c || err != nil {
+			t.Errorf("%s: %+v, want %+v (%v)", what, got, c, err)
 		}
 	}
 	run("init", "-q")
-	for _, f := range []string{"a", "b"} {
-		_ = os.WriteFile(filepath.Join(dir, f), []byte("one\n"), 0o600)
-	}
+	write("a", "1\n2\n3\n4\n5\n6\n")
+	write("b", "one\n")
 	run("add", "a")
-	want(2)
+	want("no commit yet", Changes{Files: 2, Added: 7})
 	run("add", "b")
 	run("commit", "-qm", "init")
-	want(0)
+	want("clean", Changes{})
+	write("a", "1\ntwo\nand\n3\n4\n6\n") // (2 replaced by two lines, 5 gone)
+	want("changed", Changes{Files: 1, Added: 1, Changed: 1, Removed: 1})
+	run("add", "a")
+	want("staged", Changes{Files: 1, Added: 1, Changed: 1, Removed: 1})
+	run("commit", "-qm", "more")
+	write("new/c", "@@ -1 +1 @@\nx")
+	write("new/d", "bin\x00\n")
+	want("untracked", Changes{Files: 1, Added: 2})
 	if _, err := Uncommitted(context.Background(), t.TempDir()); err == nil {
 		t.Error("no repository: no error")
 	}

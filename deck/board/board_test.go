@@ -17,7 +17,7 @@ func records(header string, lines ...string) []source.Record {
 
 const mineHeader = "kind\trepo\tnumber\tposition\tstate\ttime\tadditions\tdeletions\tauto\turl\tqueue_url\ttitle\tenqueued_at\tci\treview\tthreads\tcomments\tbranch\tqueue_ci\tqueue_commit\thead\tteams\tteam_approved"
 const reviewHeader = "at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition"
-const workHeader = "repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime"
+const workHeader = "repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime\tlines"
 const agentHeader = "started\tstate\tsince\tsession\tproject\tpr"
 
 func tab(fields ...string) string { return strings.Join(fields, "\t") }
@@ -62,7 +62,7 @@ func TestBuild(t *testing.T) {
 			tab(ago(time.Hour), "o/api", "22", "dan", "5", "0", "u22", "Team's", "SUCCESS", "0", "0", "o/core", "7"),
 		),
 		Work: records(workHeader,
-			tab("o/api", "/c/api", "tl/abc-1/x", "/c/api-agents/api-3", "yes", "0", "2", "s1", "-", ago(time.Minute)),
+			tab("o/api", "/c/api", "tl/abc-1/x", "/c/api-agents/api-3", "yes", "0", "2", "s1", "-", ago(time.Minute), "12/3/5"),
 			tab("o/api", "/c/api", "wip", "/c/api", "none", "1", "0", "-", "-", ago(time.Minute)),
 		),
 		Agents: records(agentHeader,
@@ -95,7 +95,7 @@ func TestBuild(t *testing.T) {
 
 	draft := find(t, rows, "pr:o/api#10")
 	if draft.Title != "Draft one" || draft.Author != "tl/abc-1" || draft.Agent != "running" || draft.Session != "s1" ||
-		draft.Dir != "/c/api-agents/api-3" || draft.Changed != 2 || !draft.Tended || !draft.Draft {
+		draft.Dir != "/c/api-agents/api-3" || draft.Changed != 2 || draft.Lines != (Lines{12, 3, 5}) || !draft.Tended || !draft.Draft {
 		t.Errorf("head branch not joined: %+v", draft)
 	}
 	if draft.NeedsMe {

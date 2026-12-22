@@ -93,7 +93,9 @@ type model struct {
 	title        string               // the window's, as last set (see Update)
 	running      map[string]wire.Info // what the daemon's agents run on, by session, as last told; asked now (see askRunning)
 	runningAsked bool
-	dirty        dirty                      // the selected row's uncommitted files (see dirty.go)
+	dirty        dirty               // the selected row's uncommitted files (see dirty.go)
+	counts       map[string]dirCount // the agents' checkouts' changes, by directory; one counted now (see countAgents)
+	counting     bool
 	nvimUp       bool                       // neovim given the terminal (t, c, ctrl+,: see nvim.go, describe.go, editsettings.go)
 	detailFull   bool                       // the details across the window, the list hidden (tab, see panes)
 	sessionBase  map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
@@ -375,6 +377,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 			edit(r)
 		}
 	}
+	m.tellCounts() // (after their sigs: the board's own compared)
 	m.forget()
 	m.trackLevels()
 	m.relist()
@@ -1130,7 +1133,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.flushSeen()
 		m.flushLevels()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
-			m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning(), m.countDirty())
+			m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning(), m.countDirty(), m.countAgents())
 	case glowMsg:
 		m.glowArmed, m.glowAt = false, time.Time(msg)
 		return m, m.glowTick()
@@ -1138,6 +1141,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, fetchPics()
 	case dirtyMsg:
 		return m, m.gotDirty(msg)
+	case countedMsg:
+		return m, m.gotCounted(msg)
 	case runningMsg:
 		m.gotRunning(msg)
 	case codeWantedMsg:

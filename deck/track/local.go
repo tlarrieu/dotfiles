@@ -21,7 +21,7 @@ import (
 func init() { Trackers["local-work"] = localWork }
 
 // localHeader: local-work's records' fields (see deck help local-work)
-const localHeader = "#repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime"
+const localHeader = "#repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime\tlines"
 
 // localWork: work lying on this machine, in the clones of the repositories
 // watched and their worktrees (agents' included): branches holding commits
@@ -146,7 +146,11 @@ func localWork(t *T, args []string) int {
 		if kept[where] {
 			k = "yes"
 		}
-		rows = append(rows, row{at, strings.Join([]string{at, repo, clone, branch, where, upstream, ahead, strconv.Itoa(count), agent, k, at}, "\t")})
+		lines := "-"
+		if c := counted[where]; where != "-" && c != nil && c.count > 0 {
+			lines = fmt.Sprintf("%d/%d/%d", c.lines.Added, c.lines.Changed, c.lines.Removed)
+		}
+		rows = append(rows, row{at, strings.Join([]string{at, repo, clone, branch, where, upstream, ahead, strconv.Itoa(count), agent, k, at, lines}, "\t")})
 	}
 	changesOf := func(where string) int {
 		if c := counted[where]; c != nil {
@@ -303,10 +307,12 @@ func localWork(t *T, args []string) int {
 }
 
 // changes: a worktree's uncommitted changes: how many files, the newest
-// modification time among them (0: none, deleted ones having none)
+// modification time among them (0: none, deleted ones having none), their
+// lines
 type changes struct {
 	count int
 	at    int64
+	lines work.Changes
 }
 
 // idleAgentWorktree: whether wt is an agent worktree of clone no agent
@@ -359,6 +365,9 @@ func countChanges(ctx context.Context, worktrees []string, into map[string]*chan
 				if info, err := os.Lstat(filepath.Join(where, p)); err == nil && p != "" {
 					c.at = max(c.at, info.ModTime().Unix())
 				}
+			}
+			if len(paths) > 0 {
+				c.lines, _ = work.Lines(ctx, where, strings.Contains("\x00"+string(out), "\x00?? "))
 			}
 			mu.Lock()
 			into[where] = c

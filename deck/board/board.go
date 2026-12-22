@@ -100,7 +100,8 @@ type Row struct {
 	Threads, Comments int
 	Drafts            int // comments in my pending review (only I see them, until I submit it)
 	Ahead, Changed    int
-	Tended            bool // an agent works where its changes lie
+	Lines             Lines // its changes', as last counted
+	Tended            bool  // an agent works where its changes lie
 	Agent             string
 	Main              bool // my main checkout's own row: the pin
 
@@ -162,17 +163,29 @@ type Inputs struct {
 
 type Worktree struct{ Common, Branch string }
 
+// Lines: uncommitted lines (none known: a cache from before they were, say)
+type Lines struct{ Added, Changed, Removed int }
+
+// linesOf: a local-work record's, added/changed/removed
+func linesOf(s string) (l Lines) {
+	if p := strings.Split(s, "/"); len(p) == 3 {
+		l = Lines{num(p[0]), num(p[1]), num(p[2])}
+	}
+	return l
+}
+
 // work: a local-work record, as findLocalWork passes them around
 type work struct {
 	repo, clone, branch, worktree, upstream string
 	ahead, changes                          int
 	agent                                   string
 	time                                    string
+	lines                                   Lines
 }
 
 func workOf(r source.Record) work {
 	return work{r.Get("repo"), r.Get("clone"), r.Get("branch"), r.Get("worktree"), r.Get("upstream"),
-		num(r.Get("ahead")), num(r.Get("changes")), r.Get("agent"), r.Get("time")}
+		num(r.Get("ahead")), num(r.Get("changes")), r.Get("agent"), r.Get("time"), linesOf(r.Get("lines"))}
 }
 
 func num(s string) int {
@@ -347,7 +360,7 @@ func (b *builder) findLocalWork() {
 	// Not in local-work's cache (a branch just created): my main checkout
 	// all the same, for the pull request it's the head branch of
 	if pr := headOf[in.MainRepo+"#"+in.MainBranch]; in.MainBranch != "" && pr != "" && !placed[in.MainCheckout] {
-		b.headsAt[pr] = work{in.MainRepo, in.MainCheckout, in.MainBranch, in.MainCheckout, "-", 0, 0, cmp.Or(mainAgent, "-"), "-"}
+		b.headsAt[pr] = work{in.MainRepo, in.MainCheckout, in.MainBranch, in.MainCheckout, "-", 0, 0, cmp.Or(mainAgent, "-"), "-", Lines{}}
 		placed[in.MainCheckout] = true
 		placed[mainAgent] = mainAgent != ""
 	}
@@ -364,7 +377,7 @@ func (b *builder) findLocalWork() {
 			continue
 		}
 		repo, _, _ := strings.Cut(pr, "#")
-		w := work{repo, filepath.Dir(wt.Common), cmp.Or(wt.Branch, "-"), root, "-", 0, 0, s, "-"}
+		w := work{repo, filepath.Dir(wt.Common), cmp.Or(wt.Branch, "-"), root, "-", 0, 0, s, "-", Lines{}}
 		// (its head branch checked out nowhere, as local-work's cache
 		// lagging tells it: the agent's worktree has it now)
 		if h, held := b.headsAt[pr]; wt.Branch != "" && wt.Branch == branchOf[pr] && (!held || h.worktree == "-") {
@@ -652,7 +665,7 @@ func (b *builder) mine(rec source.Record) {
 		if h.agent != "-" {
 			hState = b.states[h.agent]
 		}
-		r.Ahead, r.Changed, r.Tended, r.Agent = h.ahead, h.changes, hState != "", hState
+		r.Ahead, r.Changed, r.Lines, r.Tended, r.Agent = h.ahead, h.changes, h.lines, hState != "", hState
 		if hState != "" {
 			r.Session = h.agent
 		}
@@ -739,7 +752,7 @@ func (b *builder) workRow(w work, parent *Row) *Row {
 		state = b.states[w.agent]
 	}
 	r := &Row{Group: Mine, Stage: StLocal, Repo: w.repo, Title: workTitle(w, parent != nil), Project: b.localName(w), Branch: dash(w.branch),
-		Since: epoch(w.time), Ahead: w.ahead, Changed: w.changes, Tended: w.agent != "-", Agent: state, Home: w.clone}
+		Since: epoch(w.time), Ahead: w.ahead, Changed: w.changes, Lines: w.lines, Tended: w.agent != "-", Agent: state, Home: w.clone}
 	if w.agent != "-" {
 		r.Session = w.agent
 	}
@@ -763,7 +776,7 @@ func (b *builder) fold(r *Row, places []work) ([]work, *work) {
 		return places, nil
 	}
 	w := places[0]
-	r.Agent, r.Tended, r.Session, r.Changed = b.states[w.agent], true, w.agent, w.changes
+	r.Agent, r.Tended, r.Session, r.Changed, r.Lines = b.states[w.agent], true, w.agent, w.changes, w.lines
 	if w.worktree != "-" {
 		r.Dir = w.worktree
 	}

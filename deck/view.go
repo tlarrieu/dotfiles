@@ -1253,11 +1253,9 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted bool, g glow) st
 		out = append(out, paint(yellow, fmt.Sprintf("%s %d", gUnpushed, r.Ahead)))
 	}
 	if r.Changed > 0 {
-		s := yellow
-		if r.Tended {
-			s = dim
+		for _, c := range changeMarks(shortCount, r.Changed, r.Lines.Added, r.Lines.Changed, r.Lines.Removed) {
+			out = append(out, paint(c.style.Faint(r.Tended || r.Session != ""), c.text)) // (an agent on them: dimmed)
 		}
-		out = append(out, paint(s, fmt.Sprintf("%s %d", gChangesLocal, r.Changed)))
 	}
 	// A ticket's labels' glyphs, those set (in the projects' view: all its
 	// labels in the Ticket tab, as the stages' view's), then its assignee (in either view): me in the

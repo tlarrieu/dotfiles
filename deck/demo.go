@@ -67,7 +67,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 		{Key: "place:1", Group: board.Iterate, Stage: board.StOpen, Child: true, Project: "api-4",
 			Title: "detached HEAD", Agent: "idle", Since: ago(time.Hour), Faded: true},
 		{Key: "local:1", Group: board.Mine, Stage: board.StLocal, Project: "web", Title: "dark-mode-toggle",
-			Review: "NO_PR", Ahead: 3, Changed: 5, Since: ago(10 * time.Minute), NeedsMe: true, Home: "/c/web",
+			Review: "NO_PR", Ahead: 3, Changed: 5, Lines: board.Lines{Added: 8, Removed: 2}, Since: ago(10 * time.Minute), NeedsMe: true, Home: "/c/web",
 			Unpushed: true},
 		pr(&board.Row{Group: board.Iterate, Stage: board.StAuto, Repo: "acme/web", Number: 981,
 			Title: "Show the deploy banner only to admins", CI: "SUCCESS", Review: "REVIEW_REQUIRED", Add: 12, Del: 3,

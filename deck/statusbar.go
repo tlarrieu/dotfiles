@@ -17,9 +17,10 @@ import (
 // config/nvim/lua/plug/statusline.lua): at its left a dark block, what
 // keys do now (its mode, see barModeOf: the chord begun told in it), then
 // a mid one, the selected row's repository and branch (a ticket's id, a
-// Sentry issue's), its uncommitted files (see dirty.go); at its right a mid block, where the data stands
+// Sentry issue's); at its right a mid block, where the data stands
 // (gUpdated, how long ago; a failure: red; stale: yellow), then a dark one, what's
-// shown (see barKind). Between them a strip, the filter as it's typed
+// shown (see barKind). Between them a strip, the row's uncommitted lines (see
+// dirty.go), then the filter as it's typed
 // or kept, else what an action just told, else a request's card's keys;
 // at its right, room left, what the row's agent runs on (see runsOn).
 // Blocks apart by powerline's slants, their colors by mode as nvim's (see
@@ -192,6 +193,10 @@ func (m *model) barStrip(room int) string {
 	return ""
 }
 
+// stripLeast: the room left the strip's others for the row's uncommitted
+// lines to be told before them
+const stripLeast = 12
+
 func (m *model) viewBottom() string {
 	t := barTones
 	mode := m.barModeOf()
@@ -209,7 +214,7 @@ func (m *model) viewBottom() string {
 		}
 	}
 	left := []barBlock{{glyph, ink, dark}}
-	if row := strings.TrimSpace(barRow(m.selected(), m.shortNames) + " " + m.dirtyMark()); row != "" {
+	if row := barRow(m.selected(), m.shortNames); row != "" {
 		left = append(left, barBlock{row, midInk, mid})
 	}
 	status, failed := m.barStatus()
@@ -251,7 +256,11 @@ func (m *model) viewBottom() string {
 		l, r = draw(left, right)
 	}
 	room := max(m.width-w(l)-w(r), 0)
-	told := cut(m.barStrip(room), room)
+	told := ""
+	if d := m.dirtyMark(); d != "" && w(d)+1+stripLeast <= room {
+		told = " " + d
+	}
+	told += cut(m.barStrip(room-w(told)), room-w(told))
 	if on := m.runsOn(); on != "" && w(told)+w(on)+3 <= room { // (what's told there first)
 		told = pad(told, room-w(on)-1) + on
 	}
