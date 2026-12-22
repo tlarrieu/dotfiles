@@ -96,6 +96,7 @@ type model struct {
 	dirty        dirty               // the selected row's uncommitted files (see dirty.go)
 	counts       map[string]dirCount // the agents' checkouts' changes, by directory; one counted now (see countAgents)
 	counting     bool
+	nvimSince    time.Time                  // (since when)
 	nvimUp       bool                       // neovim given the terminal (t, c, ctrl+,: see nvim.go, describe.go, editsettings.go)
 	detailFull   bool                       // the details across the window, the list hidden (tab, see panes)
 	sessionBase  map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
@@ -1421,6 +1422,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			return m.interruptAgent()
 		}
 		return cmd
+	case k == "ctrl+s": // (whatever's open, left as it is: see nvim.go)
+		return m.gitKey()
 	case k == "ctrl+z":
 		if cmd, ok := m.undoDiscard(); ok {
 			return cmd

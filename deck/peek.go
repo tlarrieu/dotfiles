@@ -370,6 +370,11 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	case "o":
 		return m.browse(p.url, p.url)
 	}
+	if k == "ctrl+s" { // (its own row's checkout; the peek left as it is)
+		var cmd tea.Cmd
+		m.inPeek(p, func() { cmd = m.gitKey() })
+		return cmd
+	}
 	chord := m.chord
 	if chord != "" && chord+k != "gg" && chord+k != "yy" {
 		m.chord = ""

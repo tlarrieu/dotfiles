@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -63,21 +64,36 @@ func (m *model) openNvim(r *board.Row) tea.Cmd {
 	return m.neovim("nvim_at", args...)
 }
 
-// openGit: ctrl+s on r: fugitive's status of its checkout, in neovim (see
-// checkoutOf)
-func (m *model) openGit(r *board.Row) tea.Cmd {
-	dir := m.checkoutOf(r)
+// gitKey: ctrl+s, anywhere: fugitive's status, in neovim, of the checkout
+// of the row I'm on (see checkoutOf), in the worktrees' view of the one
+// selected there. Whatever's open (a dialog, a prompt, a mode) stays so:
+// as it was once neovim's over
+func (m *model) gitKey() tea.Cmd {
+	dir := ""
+	if p := m.pool; p != nil {
+		if p.sel < len(p.rows) && dirExists(p.rows[p.sel].Worktree) {
+			dir = p.rows[p.sel].Worktree
+		}
+	} else {
+		dir = m.checkoutOf(m.selected())
+	}
 	if dir == "" {
 		m.say("Checked out nowhere here: no changes to stage")
 		return nil
 	}
-	return m.neovim("nvim_at", "--git", dir)
+	ready := m.neovim("nvim_at", "--git", dir)
+	return func() tea.Msg {
+		msg := ready().(nvimReady)
+		msg.over = true
+		return msg
+	}
 }
 
 // nvimReady: the neovim to run in deck's terminal (none: one brought up)
 type nvimReady struct {
 	running
-	err error
+	over bool // over whatever's open (see gitKey)
+	err  error
 }
 
 // nvimOver: it quit (err: its status, if not 0)
@@ -102,18 +118,24 @@ func (m *model) gotNvimReady(msg nvimReady) tea.Cmd {
 	case msg.err != nil:
 		m.warn("No neovim: %v", msg.err)
 		return nil
-	case len(msg.Line) == 0 || m.nvimUp || m.dialogOpen("Neovim"):
+	case len(msg.Line) == 0 || m.nvimUp || !msg.over && m.dialogOpen("Neovim"):
 		return nil
 	}
 	c := exec.Command(msg.Line[0], msg.Line[1:]...)
 	c.Dir = msg.Dir
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr // (see describe)
-	m.nvimUp, m.title = true, nvimTitle
+	m.nvimUp, m.nvimSince, m.title = true, time.Now(), nvimTitle
 	return tea.Sequence(tea.SetWindowTitle(nvimTitle), m.exec(c, func(err error) tea.Msg { return nvimOver{err} }))
 }
 
 func (m *model) gotNvimOver(msg nvimOver) tea.Cmd {
 	m.nvimUp = false
+	// (what was told, a box to bring back: for as long as was left)
+	away := time.Since(m.nvimSince)
+	m.noteUntil = m.noteUntil.Add(away)
+	if m.discard != nil {
+		m.discard.until = m.discard.until.Add(away)
+	}
 	if msg.err != nil {
 		m.warn("nvim: %v", msg.err)
 	}

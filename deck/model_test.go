@@ -203,6 +203,8 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyShiftTab, Alt: true}
 		case "ctrl+k":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlK}
+		case "ctrl+s":
+			msg = tea.KeyMsg{Type: tea.KeyCtrlS}
 		case "ctrl+t":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlT}
 		case "ctrl+c":

@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
 )
@@ -204,5 +206,141 @@ func TestNvimHere(t *testing.T) {
 	press(m, "t")
 	if len(ran) != 1 || !strings.Contains(m.note, "No neovim: no such directory") {
 		t.Errorf("failed: ran %q, told %q", ran, m.note)
+	}
+}
+
+// ctrl+s from anywhere, whatever's open: neovim run, and deck just as it was
+// once it's over, its board reloaded meanwhile
+func TestNvimGitAnywhere(t *testing.T) {
+	note := func(m *model) { m.say("told") }
+	for _, c := range []struct {
+		name string
+		talk bool
+		open func(t *testing.T, m *model)
+	}{
+		{"the list", false, func(t *testing.T, m *model) { press(m, "tab") }},
+		{"full screen, scrolled", false, func(t *testing.T, m *model) { press(m, "j", "j") }},
+		{"line mode, a range", false, func(t *testing.T, m *model) { drawn(m, "c", "j", "v", "j") }},
+		{"a line's comment", false, func(t *testing.T, m *model) { drawn(m, "c", "c"); typed(m, "Half a thought") }},
+		{"comment mode", true, func(t *testing.T, m *model) {}},
+		{"a reply", true, func(t *testing.T, m *model) { press(m, "c"); typed(m, "Half a thought") }},
+		{"a new comment", true, func(t *testing.T, m *model) { press(m, "C"); typed(m, "Half a thought") }},
+		{"a picker, filtered", false, func(t *testing.T, m *model) { press(m, "a"); typed(m, "b") }},
+		{"a question", false, func(t *testing.T, m *model) {
+			m.confirm = &confirm{title: "Sure?", lines: []string{"Really"}, yes: "Yes", onYes: func() tea.Cmd { return nil }}
+		}},
+		{"the filter", false, func(t *testing.T, m *model) { press(m, "tab", "é"); typed(m, "inv") }},
+		{"help", false, func(t *testing.T, m *model) { press(m, "?") }},
+		{"a chord", false, func(t *testing.T, m *model) { press(m, "z") }},
+		{"a note told", false, func(t *testing.T, m *model) { note(m) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var m *model
+			var s *stubs
+			if c.talk {
+				m, s = boxedModel(t, "k1")
+			} else {
+				m, s = linesModel(t, 150)
+			}
+			dir := checkedOut(t, m)
+			s.replies["work_uncommitted"] = `{"Files":0}`
+			ran, over := 0, tea.ExecCallback(nil)
+			m.exec = func(_ *exec.Cmd, done tea.ExecCallback) tea.Cmd { ran++; over = done; return nil }
+			c.open(t, m)
+			m.View()
+			before := m.View()
+			s.replies["nvim_at"] = `{"Dir":"` + dir + `","Line":["fish"]}`
+			press(m, "ctrl+s")
+			if s.lastOf("nvim_at") != "nvim_at --git "+m.checkoutOf(m.selected()) || ran != 1 || !m.nvimUp {
+				t.Fatalf("not run: %q, %d, %q", s.lastOf("nvim_at"), ran, m.note)
+			}
+			m.nvimSince = m.nvimSince.Add(-time.Minute) // (a while there)
+			m.noteUntil = m.noteUntil.Add(-time.Minute)
+			m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
+			now := m.now
+			m.Update(boardMsg{rows: m.rows, status: m.status})
+			m.now, m.loadedAt = now, now
+			_, cmd := m.Update(over(nil))
+			drain(m, cmd)
+			m.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+			m.View()
+			if after := m.View(); after != before {
+				t.Errorf("before:\n%s\nafter:\n%s", ansi.Strip(before), ansi.Strip(after))
+			}
+		})
+	}
+}
+
+// In the worktrees' view, the worktree selected there; in a peek, its own row's
+func TestNvimGitElsewhere(t *testing.T) {
+	m, s := demoModel(t)
+	wt := t.TempDir()
+	m.pool = &poolView{loaded: true, sizes: map[string]int64{}, rows: []poolRow{{repo: "acme/api"}, {repo: "acme/api"}}, sel: 1}
+	m.pool.rows[1].Worktree = wt
+	if press(m, "ctrl+s"); s.lastOf("nvim_at") != "nvim_at --git "+wt || m.pool == nil {
+		t.Errorf("worktrees: ran %q", s.lastOf("nvim_at"))
+	}
+	m.pool.sel = 0
+	ran := len(s.called)
+	if press(m, "ctrl+s"); len(s.called) != ran || !strings.Contains(m.note, "nowhere") {
+		t.Errorf("none there: ran %q, told %q", s.called[ran:], m.note)
+	}
+	m.pool = nil
+	pickKey(t, m, "pr:acme/api#4127")
+	dir := checkedOut(t, m)
+	press(m, "j")
+	m.openPeek("https://github.com/acme/api/pull/4127")
+	if press(m, "ctrl+s"); s.lastOf("nvim_at") != "nvim_at --git "+dir || len(m.peeks) != 1 {
+		t.Errorf("a peek: ran %q, want %q, %d peeks", s.lastOf("nvim_at"), dir, len(m.peeks))
+	}
+}
+
+// An agent's prompt half typed, its request's card open: as they were too
+func TestNvimGitOverAgent(t *testing.T) {
+	for name, open := range map[string]func(t *testing.T) *model{
+		"its prompt": func(t *testing.T) *model {
+			m, _ := demoModel(t)
+			pick(t, m, "api")
+			press(m, "i")
+			typed(m, "Half a thought")
+			return m
+		},
+		"its card, a no half typed": func(t *testing.T) *model {
+			m := answerModel(t, bashAsk)
+			press(m, "i", "j", "j", "enter")
+			typed(m, "use wg")
+			return m
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, dir := open(t), t.TempDir()
+			m.selected().Dir = dir
+			sh := m.sh
+			m.sh = func(fn string, args ...string) (string, error) {
+				switch fn {
+				case "work_uncommitted":
+					return `{"Files":0}`, nil
+				case "nvim_at":
+					return `{"Dir":"` + dir + `","Line":["fish"]}`, nil
+				}
+				return sh(fn, args...)
+			}
+			over := tea.ExecCallback(nil)
+			m.exec = func(_ *exec.Cmd, done tea.ExecCallback) tea.Cmd { over = done; return nil }
+			drain(m, m.fetchDetails()) // (its checkout's work told, first)
+			m.View()
+			before := m.View()
+			if press(m, "ctrl+s"); over == nil {
+				t.Fatalf("not run: %q", m.note)
+			}
+			_, cmd := m.Update(over(nil))
+			drain(m, cmd)
+			if after := m.View(); after != before {
+				t.Errorf("before:\n%s\nafter:\n%s", ansi.Strip(before), ansi.Strip(after))
+			}
+			if m.ask == nil && m.answer == nil {
+				t.Error("closed")
+			}
+		})
 	}
 }

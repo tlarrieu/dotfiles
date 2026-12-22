@@ -1007,14 +1007,14 @@ var keyRows = []struct {
 }{
 	{"Anywhere", []keyGroup{
 		{"General", [][2]string{{"I", "agent: new"}, {"ç", "worktrees"}, {"r", "refresh"}, {"L", "MCP login"},
-			{"ctrl+,", "settings"}, {"?", "help"}, {"esc", "clear filter"}, {"ctrl+c/z", "discard box / bring back"}, {"ctrl+c", "Agent tab: interrupt"}, {"q/à", "quit"}}, nil},
+			{"ctrl+s", "git status in nvim"}, {"ctrl+,", "settings"}, {"?", "help"}, {"esc", "clear filter"}, {"ctrl+c/z", "discard box / bring back"}, {"ctrl+c", "Agent tab: interrupt"}, {"q/à", "quit"}}, nil},
 		{"Move", [][2]string{{"j/k", "next / prev row"}, {"ctrl+d/u", "half page down / up"}, {"gg/G", "top / bottom"},
 			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"é", "filter"}}, nil},
 		{"Views", [][2]string{{"b", "projects"}, {"u", "focus"},
 			{"za", "show / hide done"}, {"gp", "pin projects"}}, nil},
 	}},
 	{"On a row", []keyGroup{
-		{"Actions", [][2]string{{"t", "open in nvim"}, {"ctrl+s", "git status in nvim"}, {"T", "agent: take over from its terminal"}, {"o", "open in browser"}, {"yy", "copy link"},
+		{"Actions", [][2]string{{"t", "open in nvim"}, {"T", "agent: take over from its terminal"}, {"o", "open in browser"}, {"yy", "copy link"},
 			{"A", "my note"},
 			{"f", "agent: start"}, {"i", "agent: prompt"}, {"x", "agent: close"}, {"m/M/E", "agent: model / permission mode / effort"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"}, {"e", "acknowledge"},

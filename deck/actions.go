@@ -27,8 +27,6 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 	switch k {
 	case "t": // (neovim where it's checked out, see nvim.go)
 		return m.openNvim(r)
-	case "ctrl+s": // (its git status there)
-		return m.openGit(r)
 	case "m", "M", "E": // (see settle.go)
 		return m.settle(r, map[string]string{"m": "model", "M": "mode", "E": "effort"}[k])
 	case "T":
