@@ -139,7 +139,7 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 	}
 	talk := "Discussion"
 	if !fetching && d.err == "" {
-		talk += fmt.Sprintf(" %d", len(d.Comments))
+		talk += pillCount(len(d.Comments))
 	}
 	return m.pane(r, []paneTab{
 		{tabMain, "Ticket", lines(tabMain, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }), true},

@@ -1999,7 +1999,7 @@ func (m *model) viewDetail(width int) string {
 	var ids []int
 	for _, i := range m.tabOrder(r) {
 		name := tabNames[i]
-		// Its count: the checks failing (else all those that ran), the threads
+		// Its count: the checks failing, the threads
 		// unresolved
 		count := ""
 		switch i {
@@ -2011,11 +2011,11 @@ func (m *model) viewDetail(width int) string {
 		if fetched {
 			switch i {
 			case tabMain:
-				count = fmt.Sprintf(" %d", checksCount(d.Checks))
+				count = pillCount(checksCount(d.Checks))
 			case tabDiscussion:
-				count = fmt.Sprintf(" %d", unresolved(d.Threads))
+				count = pillCount(unresolved(d.Threads))
 				if n := drafts(d.Threads); n > 0 { // (my drafts: the tab marked, their count after)
-					name, count = gDraftComment+" "+name, count+fmt.Sprintf(" (%d)", n)
+					name, count = gDraftComment+" "+name, strings.TrimRight(count, " ")+fmt.Sprintf(" (%d)", n)
 				}
 			}
 		}
@@ -2169,32 +2169,29 @@ func wrap(s string, width int, style lipgloss.Style) []string {
 	return strings.Split(style.Width(max(width, 1)).Render(s), "\n")
 }
 
-// checksCount: the checks failing (its merge group's too), else those
-// cancelled, else all those of the pull request that ran (skipped ones and
-// those left out of the CI aside)
+// pillCount: a tab's pill's count, after its name: a numeric glyph (a
+// small picker's, see pickDigits; 0 its own), past 9 one telling 9+, a
+// space after it (two cells wide: styled with it, see tabPill)
+func pillCount(n int) string {
+	switch {
+	case n <= 0:
+		return " " + gZero + " "
+	case n <= len(pickDigits):
+		return " " + pickDigits[n-1].glyph + " "
+	}
+	return " " + gNinePlus + " "
+}
+
+// checksCount: the checks failing (its merge group's too; those left out
+// of the CI aside), none: 0
 func checksCount(checks []check) int {
-	failing, cancelled, ran := 0, 0, 0
+	failing := 0
 	for _, c := range checks {
-		if c.Ignored || c.State == "SKIPPED" {
-			continue
-		}
-		if !c.Queue {
-			ran++
-		}
-		switch c.State {
-		case "FAILURE":
+		if !c.Ignored && c.State == "FAILURE" {
 			failing++
-		case "CANCELLED":
-			cancelled++
 		}
 	}
-	if failing > 0 {
-		return failing
-	}
-	if cancelled > 0 {
-		return cancelled
-	}
-	return ran
+	return failing
 }
 
 // unresolved: the threads unresolved, but my drafts (see drafts)

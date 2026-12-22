@@ -98,6 +98,8 @@ const (
 	gDue              = "󰃰" // md calendar clock
 	gProgress         = "󰦕" // md progress check: its sub-issues done, of all
 	gProject          = "󰉖" // md folder outline: a project's
+	gZero             = "󰬹" // md numeric 0: a pill's count of none (see pillCount)
+	gNinePlus         = "󰿮" // md numeric 9 plus: a pill's count past 9 (see pillCount)
 	gDollar           = "󰇁" // md currency usd: the Agent tab's key ($, see tabKeys)
 )
 

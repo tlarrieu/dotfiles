@@ -100,7 +100,7 @@ func TestDiffTabPR(t *testing.T) {
 	}
 	showTab(m, tabDiff)
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"Code │ 4", "app/models/invoice.rb", "│ +2 −1 │", "⋯ class Invoice", "[amount, 0].max",
+	for _, want := range []string{"Code │ " + pickDigits[3].glyph, "app/models/invoice.rb", "│ +2 −1 │", "⋯ class Invoice", "[amount, 0].max",
 		"old_name.rb → new_name.rb", "spec/invoice_spec.rb", "│ new · +2 −0 │", "logo.png", "│ binary · +0 −0 │"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
@@ -154,7 +154,7 @@ func TestDiffTabWork(t *testing.T) {
 	if s.lastOf("work_diff") != "work_diff "+r.Dir {
 		t.Fatalf("called %q", s.called)
 	}
-	if v := ansi.Strip(m.View()); strings.Contains(v, "No pull request") || !strings.Contains(v, "Code │ 4") ||
+	if v := ansi.Strip(m.View()); strings.Contains(v, "No pull request") || !strings.Contains(v, "Code │ "+pickDigits[3].glyph) ||
 		!strings.Contains(v, "app/models/invoice.rb") || strings.Contains(v, "Checks") {
 		t.Fatalf("its Code tab:\n%s", v)
 	}
@@ -338,7 +338,7 @@ func TestDiffTabTicketWork(t *testing.T) {
 		}
 	}
 	showTab(m, tabDiff)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Ticket") || !strings.Contains(v, "Code │ 4") ||
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "Ticket") || !strings.Contains(v, "Code │ "+pickDigits[3].glyph) ||
 		!strings.Contains(v, "app/models/invoice.rb") {
 		t.Fatalf("its Code tab:\n%s", v)
 	}

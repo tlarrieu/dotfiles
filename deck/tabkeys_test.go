@@ -116,3 +116,12 @@ func TestTabPillKeys(t *testing.T) {
 		t.Fatalf("too wide: keys kept, or a pill dropped: %q", narrow)
 	}
 }
+
+// A pill's count: a numeric glyph up to 9 (0 too), 9+ past it
+func TestPillCount(t *testing.T) {
+	for n, want := range map[int]string{0: " " + gZero + " ", 1: " " + pickDigits[0].glyph + " ", 9: " " + pickDigits[8].glyph + " ", 10: " " + gNinePlus + " ", 142: " " + gNinePlus + " "} {
+		if got := pillCount(n); got != want {
+			t.Errorf("%d: %q, want %q", n, got, want)
+		}
+	}
+}

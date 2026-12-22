@@ -155,7 +155,7 @@ func TestFetchDetails(t *testing.T) {
 		t.Fatalf("called %q", s.called)
 	}
 	v := m.View()
-	for _, want := range []string{"Overview │ 1", "Discussion │ 1", "rspec", "(not counted)", "1 skipped"} {
+	for _, want := range []string{"Overview │ " + pickDigits[0].glyph, "Discussion │ " + pickDigits[0].glyph, "rspec", "(not counted)", "1 skipped"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("no %q in the Overview tab", want)
 		}
@@ -308,7 +308,7 @@ func TestDiscussion(t *testing.T) {
 	// in parens
 	m.details["pr:acme/api#4127"] = &d
 	pick(t, m, "#4127")
-	if want := fmt.Sprintf("%s Discussion │ %d (3)", gDraftComment, unresolved(d.Threads)); !strings.Contains(ansi.Strip(m.View()), want) {
+	if want := gDraftComment + " Discussion │" + pillCount(unresolved(d.Threads)) + "(3)"; !strings.Contains(ansi.Strip(m.View()), want) {
 		t.Errorf("no %q in its tabs:\n%s", want, ansi.Strip(m.View()))
 	}
 	// Every comment in full, however long; the code a thread is on under
@@ -391,7 +391,7 @@ func TestQueueChecks(t *testing.T) {
 		t.Fatalf("checks: %+v", d)
 	}
 	v := m.View()
-	order := []string{"Overview │ 1", "In the merge queue", "lockfile", "queue-lint", "On the pull request 2 passed"}
+	order := []string{"Overview │ " + pickDigits[0].glyph, "In the merge queue", "lockfile", "queue-lint", "On the pull request 2 passed"}
 	at := 0
 	for _, want := range order {
 		i := strings.Index(v[at:], want)
@@ -401,8 +401,8 @@ func TestQueueChecks(t *testing.T) {
 		at += i + len(want)
 	}
 	d.Checks[0].State = "SUCCESS"
-	if n := checksCount(d.Checks); n != 2 {
-		t.Errorf("all passing: count %d, want the pull request's 2", n)
+	if n := checksCount(d.Checks); n != 0 {
+		t.Errorf("all passing: count %d, want none", n)
 	}
 }
 
@@ -634,7 +634,7 @@ func TestOverviewTab(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabMain)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Overview │ 1") || strings.Contains(v, "Description") || strings.Contains(v, "Checks │") {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "Overview │ "+pickDigits[0].glyph) || strings.Contains(v, "Description") || strings.Contains(v, "Checks │") {
 		t.Errorf("its tab, the only one of both:\n%s", v)
 	}
 	v := ansi.Strip(strings.Join(overviewTab(m.details["pr:acme/api#4127"], 80), "\n"))

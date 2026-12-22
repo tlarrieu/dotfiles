@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -126,7 +125,7 @@ func (m *model) pendingContent(r *board.Row, width int) []string {
 // pendingCount: the Pending tab's pill's count, its files (" 3")
 func (m *model) pendingCount(r *board.Row) string {
 	if d := m.pendingOf(r); d != nil && d.err == "" {
-		return fmt.Sprintf(" %d", len(d.files)+d.left)
+		return pillCount(len(d.files) + d.left)
 	}
 	return ""
 }

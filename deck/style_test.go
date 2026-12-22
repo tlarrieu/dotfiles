@@ -156,6 +156,8 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gTick", gTick, 0x25B0},
 		{"gTickEmpty", gTickEmpty, 0x25B1},
 		{"gDollar", gDollar, 0xF01C1},
+		{"gNinePlus", gNinePlus, 0xF0FEE},
+		{"gZero", gZero, 0xF0B39},
 	} {
 		if r := []rune(g.got); len(r) != 1 || r[0] != g.want {
 			t.Errorf("%s: %q, want U+%X", g.name, g.got, g.want)

@@ -102,7 +102,7 @@ func (m *model) codeShown(r *board.Row) bool {
 // yet: "")
 func (m *model) diffCount(r *board.Row) string {
 	if d := m.diffs[diffKey(r)]; d != nil && d.err == "" && !d.at.IsZero() {
-		return fmt.Sprintf(" %d", len(d.files)+d.left)
+		return pillCount(len(d.files) + d.left)
 	}
 	return ""
 }
