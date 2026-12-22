@@ -104,14 +104,16 @@ func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, drafts int, cou
 	})
 	m.ask.lead = dim.Render(lower(verdict.label) + " on ") // (as an agent's prompt's: comment on #4120)
 	m.ask.empty = !needed
-	m.ask.glyphPrompt(gComment) // (as the Discussion tab's own box, see boxIn)
+	m.ask.input.SetValue(m.unsentReviews[pr.Key]) // (one not taken: see postReview)
+	m.ask.glyphPrompt(gComment)                   // (as the Discussion tab's own box, see boxIn)
 	people, read := m.mentionsFor(pr)
 	m.ask.people = people
 	return tea.Batch(cmd, read)
 }
 
 // postReview: my review of pr submitted (event: its verdict), its row's
-// tracker refreshed after (see doneMsg: its details fetched again)
+// tracker refreshed after (see doneMsg: its details fetched again); not
+// taken: its summary kept, back in the next one's box
 func (m *model) postReview(r, pr *board.Row, event, text string) tea.Cmd {
 	number, repo, done := itoa(pr.Number), pr.Repo, ""
 	for _, v := range verdicts {
@@ -120,10 +122,17 @@ func (m *model) postReview(r, pr *board.Row, event, text string) tea.Cmd {
 		}
 	}
 	tracker := reviewTracker(pr)
+	delete(m.unsentReviews, pr.Key)
+	unsent := func() {
+		if m.unsentReviews == nil {
+			m.unsentReviews = map[string]string{}
+		}
+		m.unsentReviews[pr.Key] = text
+	}
 	return m.workOn(r, func() tea.Msg {
 		out, err := m.sh("github_submit_review", repo, number, event, text)
 		if err != nil {
-			return doneMsg{note: "#" + number + ": review not submitted: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true}
+			return doneMsg{note: "#" + number + ": review not submitted: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true, undo: unsent}
 		}
 		return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}}
 	})

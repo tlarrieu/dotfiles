@@ -212,7 +212,9 @@ func freeKept(slot, worktree, base string, mine map[int]bool, release bool) {
 	common, _ := git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	primary := filepath.Dir(common)
 	kept := ""
-	if status, _ := git(worktree, "status", "--porcelain"); status != "" {
+	if status, err := git(worktree, "status", "--porcelain"); err != nil {
+		return // (not told: not taken for clean; the next sweep's)
+	} else if status != "" {
 		kept = "uncommitted changes"
 	} else if branch, _ := git(worktree, "branch", "--show-current"); branch == "" {
 		if n, _ := git(worktree, "rev-list", "--count", "HEAD", "^"+base, "--not", "--branches"); n != "0" {

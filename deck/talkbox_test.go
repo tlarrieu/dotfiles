@@ -156,6 +156,11 @@ func TestTalkBoxFallsBack(t *testing.T) {
 	if m.ask == nil || m.ask.talk != nil || !strings.Contains(ansi.Strip(m.View()), "reply on acme/api#4127") {
 		t.Fatal("not the dialog")
 	}
+	typed(m, "Long one")
+	press(m, "esc")
+	if len(m.talkDrafts) != 1 {
+		t.Errorf("esc: its text lost: %v", m.talkDrafts)
+	}
 }
 
 // The people to mention listed in the box, under its input, ruled off
@@ -196,7 +201,7 @@ func TestNewBox(t *testing.T) {
 		t.Fatalf("not at the bottom, under the tab's end (%d, %d, %d):\n%s", last, label, input, strings.Join(lines, "\n"))
 	}
 	press(m, "enter")
-	if got := s.lastOf("github_comment"); got != "github_comment acme/api 4127 Shipping it " {
+	if got := s.lastOf("github_comment"); got != "github_comment acme/api 4127 Shipping it" {
 		t.Errorf("sent %q", got)
 	}
 	if m.ask != nil || m.detailFull {

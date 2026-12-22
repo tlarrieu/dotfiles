@@ -7,7 +7,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
 )
@@ -25,7 +24,6 @@ import (
 // comment's, a pull request's thread's), else a comment quoted (quote,
 // by: its author, mentioned)
 type answer struct {
-	label  string // its gist: who, what they said
 	who    string // who said it (a thread: who opened it), the prompt's heading's
 	at     time.Time
 	thread string
@@ -53,7 +51,7 @@ func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.
 	cmd := m.openText(rowRef(r), "a comment, in markdown", nil)
 	a := m.ask
 	a.lead = answerLead(to)
-	m.talkBoxed(a, r, key, answerLabel(to), false, "")
+	m.talkBoxed(a, r, key, false, "")
 	people, read := m.mentionsFor(r)
 	a.people, cmd = people, tea.Batch(cmd, read)
 	a.submit = func(text string) tea.Cmd {
@@ -61,9 +59,9 @@ func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.
 			text = quoted(to, text)
 		}
 		if to.thread != "" && r.Ticket == nil {
-			return m.draftReply(r, a.talk, to.thread, text)
+			return m.draftReply(r, a.box(), to.thread, text)
 		}
-		return m.postComment(r, what, to.thread, text, true)
+		return m.postComment(r, a.box(), what, to.thread, text, true)
 	}
 	return cmd
 }
@@ -75,10 +73,7 @@ func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.
 func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.Cmd {
 	pr := detailRow(r)
 	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Draft: true, Mine: true}
-	var kept talkBox
-	if box != nil {
-		kept = *box
-	}
+	unsent := m.keeping(box, text)
 	return m.talkChange(r, func(d *detail) {
 		for i := range d.Threads {
 			if d.Threads[i].ID == thread {
@@ -94,9 +89,7 @@ func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.
 				t.Replies = max(t.Replies-1, 0)
 			}
 		}
-		if box != nil {
-			m.keepUnsent(kept, text)
-		}
+		unsent()
 	}, pr.Label()+": reply drafted: v to submit it", "github_draft_reply", pr.Repo, itoa(pr.Number), thread, text)
 }
 
@@ -107,17 +100,6 @@ func answerLead(a answer) string {
 		return dim.Render("reply on ")
 	}
 	return dim.Render("comment on ")
-}
-
-// answerLabel: what a comment answering a is (zero: a new comment)
-func answerLabel(a answer) string {
-	switch {
-	case a.thread != "":
-		return "a reply to " + a.who + "'s thread"
-	case a.quote != "":
-		return "a comment quoting " + a.who
-	}
-	return "a new comment"
 }
 
 // ticketThreadAnswer: a reply in the thread root opens on d (its first
@@ -133,7 +115,7 @@ func ticketThreadAnswer(d *ticketDetail, root ticketComment) answer {
 		}
 	}
 	who := cmp.Or(root.Author.Name, "someone")
-	return answer{label: who + ": " + gist(root.Body), at: last, thread: root.ID, who: who}
+	return answer{at: last, thread: root.ID, who: who}
 }
 
 // threadAnswer: a reply in t, when last said in (my draft replies left
@@ -145,18 +127,13 @@ func threadAnswer(t thread) answer {
 			last = c.At
 		}
 	}
-	where := t.Path
-	if t.Line > 0 {
-		where += ":" + itoa(t.Line)
-	}
-	return answer{label: where + ", " + cmp.Or(t.Author, "someone") + ": " + gist(t.Body), at: last, thread: t.ID,
-		who: cmp.Or(t.Author, "someone")}
+	return answer{at: last, thread: t.ID, who: cmp.Or(t.Author, "someone")}
 }
 
 // toldAnswer: a comment quoting what was said (a conversation's comment,
 // a review's summary), its author mentioned (a bot's not: called, it might
 // run again); ok false: nothing said
-func toldAnswer(author, state, body string, bot bool, at time.Time) (answer, bool) {
+func toldAnswer(author, body string, bot bool, at time.Time) (answer, bool) {
 	if strings.TrimSpace(cleanBody(body)) == "" {
 		return answer{}, false
 	}
@@ -164,19 +141,7 @@ func toldAnswer(author, state, body string, bot bool, at time.Time) (answer, boo
 	if bot {
 		by = ""
 	}
-	return answer{label: cmp.Or(author, "someone") + ": " + gist(body), at: at, quote: body, by: by,
-		who: cmp.Or(author, "someone")}, true
-}
-
-// gist: a comment's first line of text (its markdown rendered, plain),
-// cut short
-func gist(body string) string {
-	for _, l := range markdown(cleanBody(body), 200, plain()) {
-		if l = strings.TrimSpace(ansi.Strip(l)); l != "" {
-			return cut(l, 60)
-		}
-	}
-	return "…"
+	return answer{at: at, quote: body, by: by, who: cmp.Or(author, "someone")}, true
 }
 
 // quoted: a comment quoted (its first lines), its author mentioned, then
@@ -201,9 +166,9 @@ func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 	var a *ask
 	cmd := m.openText(rowRef(r), "a comment, in markdown", func(text string) tea.Cmd {
 		if r.Ticket == nil && m.details[detailKey(r)] != nil {
-			return m.sendComment(r, a.talk, text)
+			return m.sendComment(r, a.box(), text)
 		}
-		return m.postComment(r, what, "", text, false)
+		return m.postComment(r, a.box(), what, "", text, false)
 	})
 	a = m.ask
 	a.lead = answerLead(answer{})
@@ -219,22 +184,18 @@ func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 func (m *model) sendComment(r *board.Row, box *talkBox, text string) tea.Cmd {
 	pr := detailRow(r)
 	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Mine: true, Sending: true}
-	var kept talkBox
-	if box != nil {
-		kept = *box
-	}
+	unsent := m.keeping(box, text)
 	var before []comment
 	return m.talkChange(r, func(d *detail) { before, d.Comments = d.Comments, append(slices.Clone(d.Comments), c) }, func(d *detail) {
 		d.Comments = before
-		if box != nil {
-			m.keepUnsent(kept, text)
-		}
-	}, pr.Label()+": commented", "github_comment", pr.Repo, itoa(pr.Number), text, "")
+		unsent()
+	}, pr.Label()+": commented", "github_comment", pr.Repo, itoa(pr.Number), text)
 }
 
-// postComment: text posted on r, in thread ("": none), its details fetched
-// again after (see commentedMsg)
-func (m *model) postComment(r *board.Row, what, thread, text string, reply bool) tea.Cmd {
+// postComment: text posted on r, in thread (a ticket's; "": none), its details fetched
+// again after (see commentedMsg); not taken: its box's text kept (box nil:
+// none)
+func (m *model) postComment(r *board.Row, box *talkBox, what, thread, text string, reply bool) tea.Cmd {
 	sh := m.sh
 	var call func() (string, error)
 	if r.Ticket != nil {
@@ -243,14 +204,14 @@ func (m *model) postComment(r *board.Row, what, thread, text string, reply bool)
 	} else {
 		pr := detailRow(r)
 		repo, number := pr.Repo, itoa(pr.Number)
-		call = func() (string, error) { return sh("github_comment", repo, number, text, thread) }
+		call = func() (string, error) { return sh("github_comment", repo, number, text) }
 	}
-	key := syncKey(r)
+	key, unsent := syncKey(r), m.keeping(box, text)
 	m.hold(key)
 	return tea.Batch(m.startSpinner(), func() tea.Msg {
 		out, err := call()
 		if err != nil {
-			return commentedMsg{key: key, row: r.Key, note: what + ": not posted: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true}
+			return commentedMsg{key: key, row: r.Key, note: what + ": not posted: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true, undo: unsent}
 		}
 		note := what + ": commented"
 		if reply {

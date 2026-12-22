@@ -405,5 +405,4 @@ const (
 	sepRight     = "" // powerline upper left triangle: a left block's end
 	sepLeft      = "" // powerline upper right triangle: a right block's start
 	sepThin      = "" // powerline thin, left: apart in a left block
-	sepThinBack  = "" // powerline thin, right: apart in a right block
 )

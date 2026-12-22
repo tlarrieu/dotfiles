@@ -319,7 +319,7 @@ func TestTalkActions(t *testing.T) {
 	m.talkTo(said)
 	m.View()
 	press(m, "c")
-	if m.ask == nil || m.ask.talk == nil || !strings.Contains(m.ask.talk.label, "a comment quoting") {
+	if m.ask == nil || m.ask.talk == nil {
 		t.Fatalf("c on a comment: %v", m.ask)
 	}
 	m.ask = nil

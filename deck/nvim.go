@@ -14,9 +14,10 @@ import (
 
 // t: neovim where the row's checked out, run here, in deck's own terminal,
 // whatever's open there elsewhere; deck at work behind it (see lend.go),
-// back once it quits (nvim_at, see nvimat.go). A pull request checked out nowhere: an agent
-// slot's worktree at its head, held while neovim runs. On a diff's tab, the file there (see nvimFile). A ticket,
-// an issue, nothing checked out: why told
+// back once it quits (nvim_at, see nvimat.go). A pull request checked out
+// nowhere: an agent slot's worktree at its head, held while neovim runs. On
+// a diff's tab, the file there (see nvimFile). A ticket, an issue, nothing
+// checked out: why told
 
 // openNvim: t on r: where it's checked out; a pull request checked out
 // nowhere, a worktree of its own (see nvimAt)

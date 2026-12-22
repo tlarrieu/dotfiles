@@ -27,3 +27,16 @@ func TestSortRows(t *testing.T) {
 		t.Errorf("sort -rn: got %q", got)
 	}
 }
+
+// A page of tickets that doesn't read: told, not taken for an empty one
+func TestTicketPage(t *testing.T) {
+	rows, next, err := ticketPage(`{"rows": "[[\"INV-1\", 2]]", "next": "c2"}`)
+	if err != nil || len(rows) != 1 || next == nil || *next != "c2" {
+		t.Errorf("got %v, %v, %v", rows, next, err)
+	}
+	for _, bad := range []string{"", "oops", `{"rows": "[[", "next": "-"}`} {
+		if _, _, err := ticketPage(bad); err == nil {
+			t.Errorf("%q: no error", bad)
+		}
+	}
+}

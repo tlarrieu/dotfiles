@@ -325,9 +325,9 @@ func newDemo(filter string) *model {
 	m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(now)
 	m.tickets = demoTickets(now)
 	demoUnspawned(m)
-	ran := make(chan struct{})
+	ran := make(chan error)
 	close(ran)
-	m.act = func([]string, string, ...string) (<-chan struct{}, error) { return ran, nil }
+	m.act = func([]string, string, ...string) (<-chan error, error) { return ran, nil }
 	m.sh = func(string, ...string) (string, error) { return "", nil }
 	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { return refreshedMsg{} } }
 	m.login = func() error { return nil } // (signed in at once: no browser)

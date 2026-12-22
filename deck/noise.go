@@ -14,7 +14,7 @@ import (
 
 // Noise: the files of a pull request I don't read (github.noise, by
 // repository: patterns, as .gitattributes has them), last in its Code
-// tab, faded, but those with a thread on them (see diffTabStops); h:
+// tab, faded, but those with a thread on them (see diffTabHunks); h:
 // hidden altogether, shown again on the next press, remembered by pull
 // request (see noiseHiddenFile). A repository's patterns seeded once,
 // the first time one of its pull requests' diffs is fetched, from its

@@ -481,11 +481,18 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 		ids[i] = n.id
 	}
 	if r.Session == "" {
-		m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", prompt)
+		exited := m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", prompt)
+		if exited == nil {
+			return nil
+		}
 		m.spawnFor(r, prompt)
 		m.notesSent(r.Key, notesKey(r), ids)
 		m.say("An agent in %s, on %s", r.Label(), plural(len(ids), "note"))
-		return nil
+		msg := notesSpawned{row: r.Key, notes: notesKey(r), ids: ids, at: m.spawns[r.Key]}
+		return func() tea.Msg {
+			msg.err = <-exited
+			return msg
+		}
 	}
 	if sel := m.selected(); sel != nil && sel.Key == r.Key { // (its Agent tab: them going in, as the inline prompt's)
 		m.setTab(tabAgent)
@@ -510,6 +517,32 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 		msg.err = m.sendPieces(session, []piece{{text: prompt}})
 		return msg
 	})
+}
+
+// notesSpawned: the agent spawned at at on row's notes ids started, or not
+// (err)
+type notesSpawned struct {
+	row, notes string
+	ids        []int
+	at         time.Time
+	err        error
+}
+
+// gotNotesSpawned: not started (why: notified, see agents.Spawn), its notes
+// unsent again, i sending them anew
+func (m *model) gotNotesSpawned(msg notesSpawned) {
+	if msg.err == nil {
+		return
+	}
+	for _, n := range m.workNotes[msg.notes] {
+		if slices.Contains(msg.ids, n.id) {
+			n.sent = false
+		}
+	}
+	if at, ok := m.spawns[msg.row]; ok && at.Equal(msg.at) {
+		delete(m.spawns, msg.row)
+	}
+	m.warn("Notes not sent: their agent didn't start")
 }
 
 // notesSent: key's notes ids marked sent (row's); line mode left, on it

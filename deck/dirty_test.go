@@ -37,8 +37,8 @@ func TestDirty(t *testing.T) {
 		t.Error("counted again at once")
 	}
 	count("!not a git repository")
-	if strings.ContainsAny(bottom(), "+~"+gChangesLocal) {
-		t.Errorf("no repository: %s", bottom())
+	if !strings.Contains(bottom(), " +12 ~3 -5 ") {
+		t.Errorf("one count failed: not as last counted: %s", bottom())
 	}
 	count(`{"Files":1,"Added":2}`)
 	if v := bottom(); !strings.Contains(v, " +2 ") || strings.Contains(v, "~") {

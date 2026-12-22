@@ -50,9 +50,11 @@ func watchNext(p *tea.Program) {
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, syscall.SIGUSR1, syscall.SIGUSR2)
 	for s := range sigs {
-		if asked := agents.TakeShown(); asked != "" && s == syscall.SIGUSR1 { // (an agent, a project asked for: see show.go, project.go)
-			p.Send(askedMsg(asked))
-			continue
+		if s == syscall.SIGUSR1 { // (an agent, a project asked for: see show.go, project.go)
+			if asked := agents.TakeShown(); asked != "" {
+				p.Send(askedMsg(asked))
+				continue
+			}
 		}
 		p.Send(nextMsg{top: s == syscall.SIGUSR1})
 	}
@@ -64,7 +66,7 @@ func watchNext(p *tea.Program) {
 // open (a prompt, a question, the filter typed in, neovim given the terminal):
 // nothing done, so that nothing typed gets lost
 func (m *model) goNext(top bool) tea.Cmd {
-	if m.confirm != nil || m.ask != nil || m.picker != nil || m.filtering || m.nvimUp {
+	if m.dialogUp() || m.nvimUp {
 		return nil
 	}
 	m.help = false

@@ -311,11 +311,9 @@ type noteMsg struct {
 	failed bool
 }
 
-func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
-
 // spawn starts a command in a session of its own, its output nowhere; env:
-// added to its environment. exited: closed as it ends
-func spawn(env []string, name string, args ...string) (exited <-chan struct{}, err error) {
+// added to its environment. exited: how it ended, then closed
+func spawn(env []string, name string, args ...string) (exited <-chan error, err error) {
 	line := source.Command(name, args...) // (one of deck's own commands, else on $PATH)
 	if line == nil {
 		line = append([]string{name}, args...)
@@ -328,8 +326,8 @@ func spawn(env []string, name string, args ...string) (exited <-chan struct{}, e
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	done := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(done) }()
+	done := make(chan error, 1) // (nobody waiting: let go all the same)
+	go func() { done <- cmd.Wait(); close(done) }()
 	return done, nil
 }
 

@@ -21,7 +21,7 @@ import (
 // it); local work no pull request holds, in its checkout: its branch
 // against its base, what's uncommitted with it (work_diff). Fetched as the
 // tab's shown, fetched again past diffFresh (its row changed: at once, see
-// setRows). Each file a card (see diffTab): its path (renamed: from what),
+// setRows). Each file a card (see diffTabHunks): its path (renamed: from what),
 // what it adds and removes, its hunks as deck shows code (see diffBlock:
 // colored as its language, numbered); past diffMaxFiles files or diffMaxLines lines, the
 // others left out, said so
@@ -262,19 +262,6 @@ func hunkStarts(l string) (int, int) {
 	return old, new
 }
 
-// diffTab: d's files, width wide: a card each (as the Discussion tab's),
-// its path and counts over a rule, its hunks a rule apart, each under what
-// it's in (git's hunk header, when it tells), on no code background (but
-// what's added, removed), a rule between their numbers and their code. The
-// review threads on its lines under the last of them (see threadInlineStops),
-// those lines marked as its bar (seen: as the Discussion tab's, what's new
-// marked); those this diff doesn't show the lines of (outdated, say): the
-// Discussion tab's alone
-func diffTab(d *rowDiff, threads []thread, width int, now, seen time.Time) []string {
-	lines, _ := diffTabStops(d, threads, width, now, seen, codeView{})
-	return lines
-}
-
 // codeView: how the Code tab shows a pull request's files: its noise
 // (nil: none, see noise.go) last, faded, or hidden; its specs (nil: none,
 // see specs.go) a line each by their code, or (full screen, a file at a
@@ -382,13 +369,6 @@ func codeLayout(d *rowDiff, threads []thread, view codeView) (out, hidden []code
 	return out, hidden
 }
 
-// diffTabStops: diffTab, a stop on each comment of its threads (see stop),
-// its files as view has them (see codeLayout)
-func diffTabStops(d *rowDiff, threads []thread, width int, now, seen time.Time, view codeView) ([]string, []stop) {
-	lines, stops, _ := diffTabHunks(d, threads, width, now, seen, view)
-	return lines, stops
-}
-
 // diffMarks: where a diff's tab has its hunks (their first lines, see
 // hunks.go), its files' cards (see viewed.go, focus.go); the noise
 // hidden, its files (no lines: see codeLayout)
@@ -435,7 +415,16 @@ func (e codeEntry) span(f diffFile, top, bottom int) fileSpan {
 		untested: e.untested, of: e.of, add: f.add, del: f.del}
 }
 
-// diffTabHunks: diffTabStops, where its hunks, its files are too
+// diffTabHunks: d's files, width wide: a card each (as the Discussion tab's),
+// its path and counts over a rule, its hunks a rule apart, each under what
+// it's in (git's hunk header, when it tells), on no code background (but
+// what's added, removed), a rule between their numbers and their code. The
+// review threads on its lines under the last of them (see threadInlineStops),
+// those lines marked as its bar (seen: as the Discussion tab's, what's new
+// marked); those this diff doesn't show the lines of (outdated, say): the
+// Discussion tab's alone
+// A stop on each comment of its threads (see stop), its files as view has
+// them (see codeLayout); where its hunks, its files are too
 func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, view codeView) ([]string, []stop, diffMarks) {
 	if len(d.files) == 0 {
 		return emptyCard(gChangesLocal, "No changes", width), nil, diffMarks{}

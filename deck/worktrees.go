@@ -23,7 +23,8 @@ import (
 // branch or commit, its size (du, measured behind: most of a second
 // each). Esc (ç, q) closing it; j k (ctrl+n p) from row to row; enter: a
 // shell there (its agent, if one runs there); r recreate, x remove (asked
-// first), w the pool warmed up (its missing slots made, set up)
+// first), w the pool warmed up (its missing slots made, set up), m
+// its idle ones moved to the default branch's last commit (see Freshen)
 type poolView struct {
 	rows    []poolRow
 	sel     int
@@ -180,7 +181,11 @@ func (m *model) poolKey(k string) tea.Cmd {
 			m.say("%s%s", name, map[bool]string{true: ": nothing to remove", false: " is an agent's: not removed"}[r.State == "missing"])
 			return nil
 		}
-		m.confirm = &confirm{title: headed("remove worktree ", name), lines: []string{"Its worktree removed (" + r.State + "): the next spawn needing it, or w, makes it again."},
+		lines := []string{"Its worktree removed (" + r.State + "): the next spawn needing it, or w, makes it again."}
+		if r.State != "idle" && r.State != "warming" {
+			lines = append(lines, "What it holds is lost.")
+		}
+		m.confirm = &confirm{title: headed("remove worktree ", name), lines: lines,
 			yes: "Remove it", onYes: func() tea.Cmd {
 				m.poolDoing = "Removing " + name
 				return func() tea.Msg {

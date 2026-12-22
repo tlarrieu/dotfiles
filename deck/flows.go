@@ -80,6 +80,8 @@ type ask struct {
 	// In comment mode's tab, under a comment or in its place (a reply,
 	// an edit: see talkbox.go), not a dialog; nil: a dialog
 	talk *talkBox
+	// Where it was, before it had to be a dialog (see ask.box)
+	wasIn *talkBox
 	// A comment's: who it can mention, asked once needed (folks: as told),
 	// the match picked, the @word it's for (see mentions), the one whose
 	// list esc closed (see mentionAt)
@@ -101,6 +103,7 @@ type (
 	doneMsg struct {
 		note   string
 		failed bool
+		undo   func() // failed: what to put back (see postReview)
 		rerun  []string
 		// The row it was about (see syncKey): the rerun refreshes it
 		// alone, at once (whatever refresh is under way: the trackers' locks

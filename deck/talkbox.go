@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strings"
@@ -34,17 +35,16 @@ import (
 // under a line of code (code: its row among paneCodes, of the file at
 // path; key: its lines, as linesSaid tells them)
 type talkBox struct {
-	row   string
-	tab   int
-	key   string
-	edit  bool
-	code  int // (-1: a comment's)
-	path  string
-	new   bool   // the tab's own, at its bottom: a new comment
-	note  bool   // a line's note for its agent (see worknotes.go): its glyph gAnnotation
-	end   int    // the new comment's: the tab's scroll at its end, as drawn last (see newBoxFoot)
-	was   string // an edit's: the comment's text, as it was
-	label string // what it is, as it tells (a reply to bob's thread)
+	row  string
+	tab  int
+	key  string
+	edit bool
+	code int // (-1: a comment's)
+	path string
+	new  bool   // the tab's own, at its bottom: a new comment
+	note bool   // a line's note for its agent (see worknotes.go): its glyph gAnnotation
+	end  int    // the new comment's: the tab's scroll at its end, as drawn last (see newBoxFoot)
+	was  string // an edit's: the comment's text, as it was
 	// A line's: the lines it's on (see linesBox)
 	first, last lineRef
 }
@@ -64,13 +64,13 @@ func (b talkBox) draftKey() string {
 }
 
 // talkBoxed: a, the prompt just opened, put in the shown tab's comment
-// keyed key (none: a dialog still), label telling what it is, as an
-// edit's (was: its text), what's kept of it before written back
-func (m *model) talkBoxed(a *ask, r *board.Row, key, label string, edit bool, was string) {
+// keyed key (none: a dialog still), an edit's (was: its text), what's kept
+// of it before written back
+func (m *model) talkBoxed(a *ask, r *board.Row, key string, edit bool, was string) {
 	if key == "" {
 		return
 	}
-	m.boxIn(a, &talkBox{row: r.Key, tab: m.shownTab(), key: key, edit: edit, was: was, label: label, code: -1})
+	m.boxIn(a, &talkBox{row: r.Key, tab: m.shownTab(), key: key, edit: edit, was: was, code: -1})
 }
 
 // boxIn: a, the prompt just opened, put where b tells, what's kept of it
@@ -112,15 +112,30 @@ type talkDraft struct {
 // keepTalkDraft: esc on a's box: what's typed kept (nothing, an edit's
 // unchanged, a note's written anew unchanged too: none)
 func (m *model) keepTalkDraft(a *ask) {
-	if a.talk == nil {
+	b := a.box()
+	if b == nil {
 		return
 	}
 	text := a.input.Value()
-	if strings.TrimSpace(text) == "" || (a.talk.edit || a.talk.was != "") && strings.TrimSpace(text) == strings.TrimSpace(a.talk.was) {
-		delete(m.talkDrafts, a.talk.draftKey())
+	if strings.TrimSpace(text) == "" || (b.edit || b.was != "") && strings.TrimSpace(text) == strings.TrimSpace(b.was) {
+		delete(m.talkDrafts, b.draftKey())
 		return
 	}
-	m.keepUnsent(*a.talk, text)
+	m.keepUnsent(*b, text)
+}
+
+// box: where a is, or was before it had to be a dialog (see talkBoxes): what
+// its draft's kept by; nil: a dialog from the start
+func (a *ask) box() *talkBox { return cmp.Or(a.talk, a.wasIn) }
+
+// keeping: what keeps text, sent from box, once it's not taken (box nil:
+// nothing to keep it by)
+func (m *model) keeping(box *talkBox, text string) func() {
+	if box == nil {
+		return func() {}
+	}
+	b := *box // (as it was sent)
+	return func() { m.keepUnsent(b, text) }
 }
 
 // keepUnsent: text, from box b (left, sent but not taken): kept as its
@@ -134,8 +149,8 @@ func (m *model) keepUnsent(b talkBox, text string) {
 
 // dropTalkDraft: a sent, its draft no more
 func (m *model) dropTalkDraft(a *ask) {
-	if a.talk != nil {
-		delete(m.talkDrafts, a.talk.draftKey())
+	if b := a.box(); b != nil {
+		delete(m.talkDrafts, b.draftKey())
 	}
 }
 
@@ -184,7 +199,7 @@ func (m *model) talkBoxes(content []string) (out []string, from, to int) {
 			sp.open = true
 			splices = append(splices, sp)
 		} else {
-			a.talk = nil
+			a.talk, a.wasIn = nil, a.talk
 		}
 	}
 	for k, d := range m.talkDrafts {
@@ -529,7 +544,7 @@ func draftBoxLines(d talkDraft, width int) []string {
 // openNewBox: a, the prompt just opened for a new comment on r, its box
 // at the Discussion tab's bottom, the tab at its end (the pane as it is)
 func (m *model) openNewBox(a *ask, r *board.Row) {
-	m.boxIn(a, &talkBox{row: r.Key, tab: m.shownTab(), key: "new", code: -1, new: true, label: "a new comment", end: -1})
+	m.boxIn(a, &talkBox{row: r.Key, tab: m.shownTab(), key: "new", code: -1, new: true, end: -1})
 	m.scroll = math.MaxInt32 // (its end, as far as it goes: see paneBody; 0 there, counted from it)
 	if m.fromEnd() {
 		m.scroll = 0

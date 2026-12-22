@@ -114,7 +114,6 @@ func sentryIssues(t *T, args []string) int {
 	old := oldColumn(t.Cache, "prs")
 
 	type row struct {
-		last   int64
 		line   string
 		fields []string
 	}
@@ -174,7 +173,7 @@ func sentryIssues(t *T, args []string) int {
 		for i, f := range fields {
 			strs[i] = tsvField(f)
 		}
-		rows = append(rows, row{last, strings.Join(strs, "\t"), strs})
+		rows = append(rows, row{strings.Join(strs, "\t"), strs})
 	}
 	rows = sortRows(rows, func(r row) string { return r.line }, "-rn")
 

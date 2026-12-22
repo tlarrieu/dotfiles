@@ -313,7 +313,6 @@ func tabPill(tab int, name string, on, keys bool) string {
 	if on {
 		style = band.Bold(true)
 	}
-	text := style.Render(name)
 	// A mark before it (a glyph: "✎ Discussion 0 (2)"), apart
 	mark := ""
 	if r, _ := utf8.DecodeRuneInString(name); r >= 0xe000 && r <= 0xf8ff || r >= 0xf0000 {
@@ -322,6 +321,7 @@ func tabPill(tab int, name string, on, keys bool) string {
 	}
 	// Its count apart ("Overview │ 1"): a box's bar, the cell's height
 	// whole, in the background's color, a hole through the pill
+	text := ""
 	if tab, count, ok := strings.Cut(name, " "); ok {
 		bar := style.Render("│")
 		if fadeBg != "" && (on || tinted) {
@@ -910,7 +910,7 @@ func (m *model) rowHead(r *board.Row, width int) []string {
 }
 
 // diffSize: how much r's code changes, told on its pane's head (see
-// rowHead) as a file's head tells its own (see diffTabStops), whatever its
+// rowHead) as a file's head tells its own (see diffTabHunks), whatever its
 // tab: its diff's once fetched whole, a cell each, its code's, its specs'
 // (see github.specs, after gSpecMode), its noise's (see noise.go, after
 // gNoiseHidden), each left out at nothing, dimmed while its Code tab

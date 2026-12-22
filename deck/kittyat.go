@@ -113,8 +113,6 @@ type kittyOS struct {
 			ID      int    `json:"id"`
 			Cwd     string `json:"cwd"`
 			Running []struct {
-				Pid     int      `json:"pid"`
-				Cwd     string   `json:"cwd"`
 				Cmdline []string `json:"cmdline"`
 			} `json:"foreground_processes"`
 		} `json:"windows"`

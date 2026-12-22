@@ -25,7 +25,7 @@ func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea
 	a := m.ask
 	a.lead = dim.Render("edit on ")
 	a.input.SetValue(mine.body)
-	m.talkBoxed(a, r, key, "my comment of "+mine.when+", edited", true, mine.body)
+	m.talkBoxed(a, r, key, true, mine.body)
 	people, read := m.mentionsFor(r)
 	a.people, cmd = people, tea.Batch(cmd, read)
 	a.submit = func(text string) tea.Cmd {
@@ -33,14 +33,14 @@ func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea
 			m.say("%s: unchanged", what)
 			return nil
 		}
-		return m.saveEdit(r, what, mine.edit, text)
+		return m.saveEdit(r, a.box(), what, mine.edit, text)
 	}
 	return cmd
 }
 
 // mineToEdit: a comment of mine, to edit (id: its own)
 func mineToEdit(id, body string, at time.Time) answer {
-	return answer{edit: id, body: body, at: at, label: gist(body), when: at.Local().Format("Jan 2 15:04")}
+	return answer{edit: id, body: body, at: at, when: at.Local().Format("Jan 2 15:04")}
 }
 
 // threadMine: t's comment i (0: its first, then its replies), to edit: ok
@@ -55,7 +55,7 @@ func threadMine(t thread, i int) (answer, bool) {
 
 // saidMine: a conversation's comment, a review's summary, to edit: ok
 // false, not mine (nothing said, no id)
-func saidMine(id, author, state, body string, mine bool, at time.Time) (answer, bool) {
+func saidMine(id, body string, mine bool, at time.Time) (answer, bool) {
 	if !mine || id == "" || strings.TrimSpace(body) == "" {
 		return answer{}, false
 	}
@@ -63,8 +63,10 @@ func saidMine(id, author, state, body string, mine bool, at time.Time) (answer, 
 }
 
 // saveEdit: my comment id on r written anew, text; its details fetched
-// again after (see commentedMsg)
-func (m *model) saveEdit(r *board.Row, what, id, text string) tea.Cmd {
+// again after (see commentedMsg); not taken: its box's text kept (box nil:
+// none)
+func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.Cmd {
+	unsent := m.keeping(box, text)
 	if r.Ticket == nil && m.details[detailKey(r)] != nil { // (shown at once, told sending until GitHub takes it: see sending)
 		var threads []thread
 		var comments []comment
@@ -92,7 +94,10 @@ func (m *model) saveEdit(r *board.Row, what, id, text string) tea.Cmd {
 					d.Reviews[i].Body = text
 				}
 			}
-		}, func(d *detail) { d.Threads, d.Comments, d.Reviews = threads, comments, reviews }, what+": comment edited", "github_edit_comment", id, text)
+		}, func(d *detail) {
+			d.Threads, d.Comments, d.Reviews = threads, comments, reviews
+			unsent()
+		}, what+": comment edited", "github_edit_comment", id, text)
 	}
 	sh := m.sh
 	fn := "github_edit_comment"
@@ -104,7 +109,7 @@ func (m *model) saveEdit(r *board.Row, what, id, text string) tea.Cmd {
 	return tea.Batch(m.startSpinner(), func() tea.Msg {
 		out, err := sh(fn, id, text)
 		if err != nil {
-			return commentedMsg{key: key, row: r.Key, note: what + ": not edited: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true}
+			return commentedMsg{key: key, row: r.Key, note: what + ": not edited: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true, undo: unsent}
 		}
 		return commentedMsg{key: key, row: r.Key, note: what + ": comment edited", rerun: commentTrackers(r)}
 	})

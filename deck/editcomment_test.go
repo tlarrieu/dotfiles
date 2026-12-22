@@ -90,4 +90,20 @@ func TestEditCommentPR(t *testing.T) {
 	if !strings.Contains(strings.Join(s.called, "\n"), "github_edit_comment PRRC_1 Fair: moving it in the next commit. Done.") {
 		t.Errorf("called: %q", s.called)
 	}
+	// Not taken: as it was, what's typed back in its box
+	m.details["pr:acme/api#4127"] = d
+	d.at, d.err = m.now, ""
+	s.replies["github_edit_comment"] = "!HTTP 502"
+	talkOnKey(t, m, "PRRC_2")
+	press(m, "c")
+	typed(m, " anew")
+	press(m, "enter")
+	if d.Threads[len(d.Threads)-1].Body != "My draft" || len(m.talkDrafts) != 1 {
+		t.Fatalf("failing: %q, drafts %v", m.note, m.talkDrafts)
+	}
+	for _, k := range m.talkDrafts {
+		if k.text != "My draft anew" {
+			t.Errorf("kept: %q", k.text)
+		}
+	}
 }

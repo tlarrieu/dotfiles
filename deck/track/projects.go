@@ -236,24 +236,17 @@ func spaceTickets(ctx context.Context, t *T, me, by, id, space string) ([][]any,
 					errs[i] = err
 					return
 				}
-				var page struct {
-					Rows string
-					Next *string
-				}
-				var rows [][]any
-				if err := decodeJSON(answer, &page); err == nil {
-					err = decodeJSON(page.Rows, &rows)
-				}
+				rows, next, err := ticketPage(answer)
 				if err != nil {
 					t.complainRaw("jq: error: " + err.Error())
 					errs[i] = err
 					return
 				}
 				found[i] = append(found[i], rows...)
-				if page.Next == nil || *page.Next == "-" {
+				if next == nil || *next == "-" {
 					break
 				}
-				cursor = *page.Next
+				cursor = *next
 			}
 		}()
 	}
@@ -266,6 +259,19 @@ func spaceTickets(ctx context.Context, t *T, me, by, id, space string) ([][]any,
 		all = append(all, f...)
 	}
 	return all, nil
+}
+
+// ticketPage: a page of tickets as pageJS answers it: its rows, the next
+// one's cursor (nil, "-": the last)
+func ticketPage(answer string) (rows [][]any, next *string, err error) {
+	var page struct {
+		Rows string
+		Next *string
+	}
+	if err = decodeJSON(answer, &page); err == nil {
+		err = decodeJSON(page.Rows, &rows)
+	}
+	return rows, page.Next, err
 }
 
 // worst: of failures, an unconfigured one, else the first

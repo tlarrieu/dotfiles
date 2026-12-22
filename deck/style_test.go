@@ -68,7 +68,6 @@ func TestGlyphsPinned(t *testing.T) {
 		{"sepRight", sepRight, 0xE0BC},
 		{"sepLeft", sepLeft, 0xE0BE},
 		{"sepThin", sepThin, 0xE0BD},
-		{"sepThinBack", sepThinBack, 0xE0BF},
 		{"gHexagon", gHexagon, 0xF02D9},
 		{"gHexagonOn", gHexagonOn, 0xF0AC8},
 		{"gHunk", gHunk, 0xF0DA},

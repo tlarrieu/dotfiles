@@ -145,16 +145,11 @@ func TestClose(t *testing.T) {
 func TestComment(t *testing.T) {
 	ctx := context.Background()
 	c, calls := recorder(t, map[string]string{"id isDraft state": openPR,
-		"addPullRequestReviewThreadReply": `{"addPullRequestReviewThreadReply": {"comment": {"id": "C9"}}}`,
-		"addComment":                      `{"addComment": {"commentEdge": {"node": {"url": "https://github.com/o/r/pull/7#issuecomment-1"}}}}`})
-	if out, err := c.Comment(ctx, "o/r", 7, "Thanks!", "T1"); err != nil || out != "C9" {
+		"addComment": `{"addComment": {"commentEdge": {"node": {"url": "https://github.com/o/r/pull/7#issuecomment-1"}}}}`})
+	if out, err := c.Comment(ctx, "o/r", 7, "Merging it"); err != nil || out != "https://github.com/o/r/pull/7#issuecomment-1" {
 		t.Errorf("%q %v", out, err)
 	}
-	if out, err := c.Comment(ctx, "o/r", 7, "Merging it", ""); err != nil || out != "https://github.com/o/r/pull/7#issuecomment-1" {
-		t.Errorf("%q %v", out, err)
-	}
-	want := []sent{{"addPullRequestReviewThreadReply", map[string]any{"thread": "T1", "body": "Thanks!"}},
-		{"id isDraft state", map[string]any{"owner": "o", "name": "r", "number": float64(7)}},
+	want := []sent{{"id isDraft state", map[string]any{"owner": "o", "name": "r", "number": float64(7)}},
 		{"addComment", map[string]any{"id": "PR1", "body": "Merging it"}}}
 	if !reflect.DeepEqual(*calls, want) {
 		t.Errorf("%v", *calls)

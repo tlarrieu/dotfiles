@@ -34,7 +34,7 @@ type stubs struct {
 	viewed                              []string // pull requests' files viewed, asked for, marked (github_viewed, github_mark_viewed: see viewed.go), apart from called
 	replies                             map[string]string
 	shown                               map[string]bool // pages a browser window shows
-	exited                              chan struct{}   // the scripts' end, as act tells it: closed
+	exited                              chan error      // the scripts' end, as act tells it: closed
 }
 
 // lastOf: the last call to fn (its arguments too; "": none), whatever
@@ -58,7 +58,7 @@ func (s *stubs) last(list []string) string {
 func demoModel(t *testing.T) (*model, *stubs) {
 	t.Helper()
 	m := newDemo("")
-	s := &stubs{replies: map[string]string{}, shown: map[string]bool{}, exited: make(chan struct{})}
+	s := &stubs{replies: map[string]string{}, shown: map[string]bool{}, exited: make(chan error)}
 	close(s.exited)
 	m.focus = func(url string) bool {
 		s.focused = append(s.focused, url)
@@ -68,7 +68,7 @@ func demoModel(t *testing.T) (*model, *stubs) {
 		s.copied = append(s.copied, text)
 		return nil
 	}
-	m.act = func(env []string, name string, args ...string) (<-chan struct{}, error) {
+	m.act = func(env []string, name string, args ...string) (<-chan error, error) {
 		s.ran = append(s.ran, strings.TrimSpace(strings.Join(env, " ")+" "+name+" "+strings.Join(args, " ")))
 		return s.exited, nil
 	}
@@ -1117,7 +1117,7 @@ func TestSpawnNoneComing(t *testing.T) {
 	}
 
 	// A later spawn's egg: not dropped by an earlier one's end
-	s.exited = make(chan struct{}) // agent-pr still running
+	s.exited = make(chan error) // agent-pr still running
 	press(m, "f")
 	stale := spawnEndedMsg{key: m.selected().Key, at: m.now.Add(-time.Minute)}
 	m.Update(stale)
@@ -2667,7 +2667,7 @@ func TestPushFor(t *testing.T) {
 		t.Fatalf("clean: ran %q, told %q", s.ran[n:], m.note)
 	}
 	m.selected().Changed = 2
-	s.exited = make(chan struct{}) // agent-pr still running
+	s.exited = make(chan error) // agent-pr still running
 	for _, session := range []string{"3", ""} {
 		m.selected().Session = session
 		if session == "" {

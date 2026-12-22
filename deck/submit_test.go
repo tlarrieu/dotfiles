@@ -114,6 +114,16 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 	if s.last(s.called) != "github_submit_review acme/api 4120 REQUEST_CHANGES Not yet" || m.note != "#4120: review not submitted: Pushed to since" {
 		t.Errorf("failure: %q, said %q", s.last(s.called), m.note)
 	}
+	delete(s.replies, "github_submit_review")
+	press(m, "v")
+	press(m, "j", "enter")
+	if m.ask == nil || m.ask.input.Value() != "Not yet" {
+		t.Fatalf("not taken: its summary lost: %+v", m.ask)
+	}
+	press(m, "enter")
+	if len(m.unsentReviews) != 0 {
+		t.Errorf("taken: its summary kept: %q", m.unsentReviews)
+	}
 }
 
 // Discarding my pending review: confirmed first (n: kept), y: discarded

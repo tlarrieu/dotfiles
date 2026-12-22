@@ -195,20 +195,10 @@ func (c *Client) EditPR(ctx context.Context, repo string, number int, title, bod
 		map[string]any{"id": id, "title": title, "body": body}, &struct{}{})
 }
 
-// Comment: a comment on repo#number (body: markdown), as a reply in its
-// review thread thread (its node id) when given, else on its
-// conversation; printing the reply's id, the comment's page:
+// Comment: a comment on repo#number's conversation (body: markdown),
+// printing its page (a review thread's reply: see github_draft_reply):
 // github_comment
-func (c *Client) Comment(ctx context.Context, repo string, number int, body, thread string) (string, error) {
-	if thread != "" {
-		var a struct {
-			AddPullRequestReviewThreadReply struct{ Comment struct{ ID string } }
-		}
-		err := c.Query(ctx, `mutation($thread: ID!, $body: String!) {
-        addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $thread, body: $body}) { comment { id } } }`,
-			map[string]any{"thread": thread, "body": body}, &a)
-		return a.AddPullRequestReviewThreadReply.Comment.ID, err
-	}
+func (c *Client) Comment(ctx context.Context, repo string, number int, body string) (string, error) {
 	id, _, _, err := c.pr(ctx, repo, number)
 	if err != nil {
 		return "", err

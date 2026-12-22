@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
@@ -46,10 +47,10 @@ func TestSignInOnce(t *testing.T) {
 	m, _ := demoModel(t)
 	block := make(chan struct{})
 	defer close(block)
-	calls := 0
-	m.login = func() error { calls++; <-block; return nil }
+	var calls atomic.Int32 // (each in a goroutine of its own)
+	m.login = func() error { calls.Add(1); <-block; return nil }
 	press(m, "L", "L")
-	if calls != 1 || !m.signingIn {
-		t.Fatalf("%d sign-ins, signing in %v", calls, m.signingIn)
+	if calls.Load() != 1 || !m.signingIn {
+		t.Fatalf("%d sign-ins, signing in %v", calls.Load(), m.signingIn)
 	}
 }

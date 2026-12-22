@@ -126,7 +126,7 @@ func localWork(t *T, args []string) int {
 		}
 	}
 
-	type row struct{ time, line string }
+	type row struct{ line string }
 	var rows []row
 	counted := map[string]*changes{}
 	add := func(repo, clone, branch, where, upstream, ahead string, count int, at string) {
@@ -150,7 +150,7 @@ func localWork(t *T, args []string) int {
 		if c := counted[where]; where != "-" && c != nil && c.count > 0 {
 			lines = fmt.Sprintf("%d/%d/%d", c.lines.Added, c.lines.Changed, c.lines.Removed)
 		}
-		rows = append(rows, row{at, strings.Join([]string{at, repo, clone, branch, where, upstream, ahead, strconv.Itoa(count), agent, k, at, lines}, "\t")})
+		rows = append(rows, row{strings.Join([]string{at, repo, clone, branch, where, upstream, ahead, strconv.Itoa(count), agent, k, at, lines}, "\t")})
 	}
 	changesOf := func(where string) int {
 		if c := counted[where]; c != nil {

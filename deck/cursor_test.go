@@ -85,3 +85,21 @@ func TestCursorOutput(t *testing.T) {
 	}
 	cursorAt.Store(nil)
 }
+
+// Left as Bubble Tea leaves (a string written, no frame): the images freed
+func TestCursorOutputFrees(t *testing.T) {
+	picsOn(t)
+	path := filepath.Join(t.TempDir(), "out")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := &cursorOutput{File: f}
+	sendPic(1, "/tmp/x.png")
+	_, _ = o.WriteString("title")
+	_, _ = o.WriteString("\x1b[?1049l")
+	f.Close()
+	if got, _ := os.ReadFile(path); string(got) != "title\x1b_Ga=d,d=I,i=1,q=2\x1b\\\x1b[?1049l" {
+		t.Errorf("wrote %q", got)
+	}
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -174,6 +175,19 @@ func TestWorkNotesSpawn(t *testing.T) {
 	}
 	if _, ok := m.spawns[r.Key]; !ok || m.unsentNotes(r) != 0 || m.shownTab() != tabAgent {
 		t.Errorf("no spawn told, or unsent: %v", m.spawns)
+	}
+}
+
+// Its agent not started (no slot left, say): the notes unsent again
+func TestWorkNotesNotSpawned(t *testing.T) {
+	m, s := notesModel(t, "")
+	s.exited = make(chan error, 1)
+	s.exited <- errors.New("exit status 1")
+	noteOn(t, m, 1, "Keep it")
+	drawn(m, "esc", "esc", "i", "enter")
+	r := m.selected()
+	if _, ok := m.spawns[r.Key]; ok || m.unsentNotes(r) != 1 || !strings.Contains(m.note, "Notes not sent") {
+		t.Errorf("spawns %v, unsent %d, note %q", m.spawns, m.unsentNotes(r), m.note)
 	}
 }
 

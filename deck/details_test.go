@@ -319,7 +319,7 @@ func TestDiscussion(t *testing.T) {
 	}
 	th := thread{Path: "a.rb", Line: 2, Author: "bob", Body: strings.Join(long, "\n\n"), At: m.now, Hunk: []string{"@@ -1,2 +1,2 @@", "+x"},
 		Comments: []comment{{Author: "alice", Body: strings.Join(long, "\n\n"), At: m.now}}}
-	lines := threadLines(th, 100, m.now, time.Time{})
+	lines, _ := threadLinesStops(th, 100, m.now, time.Time{})
 	v = ansi.Strip(strings.Join(lines, "\n"))
 	if strings.Count(v, "Paragraph 19.") != 2 || strings.Contains(v, "…") {
 		t.Errorf("comments clipped:\n%s", v)

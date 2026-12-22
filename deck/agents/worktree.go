@@ -411,6 +411,7 @@ func Remove(root string, n int) error {
 	if _, err := os.Stat(file + ".kept"); taken(file) && (err != nil || busyIn(wt, ours())) {
 		return fmt.Errorf("slot %d is taken by an agent", n)
 	}
+	settleMove(wt) // (its git under way there: waited for, see Freshen)
 	stopIn(wt, ours())
 	_, _ = git(root, "worktree", "remove", "--force", wt)
 	if _, err := os.Stat(wt); err == nil {

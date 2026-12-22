@@ -261,17 +261,11 @@ func ackedHead(head string, acked bool, width int) string {
 	return cut(head+dim.Render(" · "+gChecked+" acknowledged"), width)
 }
 
-// threadLines: a thread, resolved on a line (where, resolved, how many
+// threadLinesStops: a thread, resolved on a line (where, resolved, how many
 // comments); open: as the Code tab shows it (see threadWithCodeStops): where,
 // the code it's on (see hunkLines), its state and author, its comments in
 // full (a suggestion's as a diff of the lines commented), a bar along it
-func threadLines(t thread, width int, now, seen time.Time) []string {
-	lines, _ := threadLinesStops(t, width, now, seen)
-	return lines
-}
-
-// threadLinesStops: threadLines, a stop on each of its comments (a
-// resolved one's: its line)
+// A stop on each of its comments (a resolved one's: its line)
 func threadLinesStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	where := threadWhere(t)
 	if t.Resolved && !t.Unfolded {

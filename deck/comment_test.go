@@ -22,7 +22,7 @@ func TestCommentTicket(t *testing.T) {
 	showTab(m, tabDiscussion)
 	talkOnKey(t, m, "c1")
 	press(m, "c")
-	if m.ask == nil || ansi.Strip(m.ask.lead) != "reply on " || m.ask.talk == nil || !strings.Contains(m.ask.talk.label, "a reply to Carol") {
+	if m.ask == nil || ansi.Strip(m.ask.lead) != "reply on " || m.ask.talk == nil {
 		t.Fatalf("no prompt for the reply: %+v", m.ask)
 	}
 	// Its box in the tab, right under the comment it answers
@@ -48,6 +48,24 @@ func TestCommentTicket(t *testing.T) {
 	if !strings.Contains(strings.Join(s.called, "\n"), "linear_comment INV-31 Shipped ") {
 		t.Errorf("C, called: %q", s.called)
 	}
+	// Not taken: the reply back in its box
+	m.tickets["INV-31"] = d
+	d.at, d.err = m.now, ""
+	s.replies["linear_comment"] = "!timed out"
+	talkOnKey(t, m, "c1")
+	press(m, "c")
+	typed(m, "Long reply")
+	press(m, "enter")
+	if m.ask != nil || !strings.Contains(m.note, "not posted: timed out") {
+		t.Fatalf("failing: %q", m.note)
+	}
+	m.tickets["INV-31"] = d
+	d.at, d.err = m.now, ""
+	talkOnKey(t, m, "c1")
+	press(m, "c")
+	if m.ask == nil || m.ask.input.Value() != "Long reply" {
+		t.Errorf("not taken: its text lost: %+v", m.ask)
+	}
 }
 
 // c on a pull request's review summary in comment mode: a comment quoting
@@ -72,12 +90,12 @@ func TestCommentPR(t *testing.T) {
 	m.talkTo(at)
 	m.View()
 	press(m, "c")
-	if m.ask == nil || m.ask.talk == nil || !strings.Contains(m.ask.talk.label, "a comment quoting bob") {
+	if m.ask == nil || m.ask.talk == nil {
 		t.Fatalf("bob's review not answered")
 	}
 	typed(m, "Done")
 	press(m, "enter")
-	if !strings.Contains(strings.Join(s.called, "\n"), "github_comment acme/api 4127 > Rounding belongs to the currency: one change before it goes.\n\n@bob Done ") {
+	if !strings.Contains(strings.Join(s.called, "\n"), "github_comment acme/api 4127 > Rounding belongs to the currency: one change before it goes.\n\n@bob Done") {
 		t.Errorf("called: %q", s.called)
 	}
 	d.Threads, d.Comments, d.Reviews = nil, nil, nil
@@ -100,14 +118,14 @@ func TestThreadAnswer(t *testing.T) {
 	if got.thread != "t2" || !got.at.Equal(at.Add(time.Minute)) {
 		t.Errorf("%+v", got)
 	}
-	bot, ok := toldAnswer("risk-bot", "", "Risk: low", true, at)
-	if !ok || bot.label != "risk-bot: Risk: low" || bot.by != "" {
+	bot, ok := toldAnswer("risk-bot", "Risk: low", true, at)
+	if !ok || bot.who != "risk-bot" || bot.by != "" {
 		t.Errorf("a bot's: %+v", bot)
 	}
 	if q := quoted(bot, "Thanks"); q != "> Risk: low\n\nThanks" {
 		t.Errorf("a bot quoted: %q", q)
 	}
-	if dave, _ := toldAnswer("dave", "", "ok?", false, at); dave.quote != "ok?" || dave.by != "dave" {
+	if dave, _ := toldAnswer("dave", "ok?", false, at); dave.quote != "ok?" || dave.by != "dave" {
 		t.Errorf("a person's: %+v", dave)
 	}
 }

@@ -201,6 +201,7 @@ type model struct {
 	drawnHunks             []int
 	drawnNoise             []fileSpan             // beside the list: the noise hidden of the diff drawn (see pickFile)
 	filePick               string                 // ctrl+t off a diff: the Code tab whose files to pick from once drawn (see hunkTab)
+	unsentReviews          map[string]string      // reviews' summaries not taken, by pull request row (see postReview)
 	talkDrafts             map[string]talkDraft   // comments' boxes, closed unsent: what's typed in each (see talkbox.go)
 	discard                *discarded             // the box last discarded (ctrl+c), to bring back (ctrl+z, see discard.go)
 	workNotes              map[string][]*workNote // notes on agents' work, by its diff's key (see worknotes.go)
@@ -268,7 +269,7 @@ type model struct {
 	// What runs outside (see actions.go): a script, detached; a shell
 	// library's function; the trackers; a browser window jumped to. Tests
 	// stub them
-	act     func(env []string, name string, args ...string) (exited <-chan struct{}, err error)
+	act     func(env []string, name string, args ...string) (exited <-chan error, err error)
 	sh      func(fn string, args ...string) (string, error)
 	refresh func(trackers ...string) tea.Cmd
 	login   func() error                                     // Linear's portal signed in to, in the browser (see signin.go)
@@ -625,7 +626,7 @@ func (m *model) warn(format string, args ...any) {
 
 // run starts a script, detached (see spawn); env: added to its
 // environment. exited: closed as it ends (nil: it didn't start)
-func (m *model) run(env []string, name string, args ...string) (exited <-chan struct{}) {
+func (m *model) run(env []string, name string, args ...string) (exited <-chan error) {
 	exited, err := m.act(env, name, args...)
 	if err != nil {
 		m.warn("%s: %v", name, err)
@@ -1261,12 +1262,17 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotNvimReady(msg)
 	case nvimOver:
 		return m, m.gotNvimOver(msg)
+	case notesSpawned:
+		m.gotNotesSpawned(msg)
 	case spawnEndedMsg:
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
 			delete(m.spawns, msg.key) // none coming: why, told (see eggFor)
 		}
 		m.unspawned = m.readUnspawned()
 	case doneMsg:
+		if msg.failed && msg.undo != nil {
+			msg.undo()
+		}
 		if msg.failed {
 			m.warn("%s", msg.note)
 		} else if msg.note != "" {

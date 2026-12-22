@@ -202,8 +202,9 @@ func Pending(ctx context.Context, dir string) (string, error) {
 }
 
 // Changes: what a checkout has uncommitted: files, as git status lists them
-// (a directory untracked: one), and lines, as gitsigns counts them (my
-// nvim's statusline): of a hunk, those replaced changed, the rest added or
+// (a directory untracked: one), and lines, told as gitsigns tells them (my
+// nvim's statusline), but against the last commit, staged ones too (its:
+// against the index): of a hunk, those replaced changed, the rest added or
 // removed; an untracked file's, added
 type Changes struct{ Files, Added, Changed, Removed int }
 

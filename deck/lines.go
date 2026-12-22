@@ -369,7 +369,7 @@ func (m *model) writeLines(r *board.Row) tea.Cmd {
 func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef) tea.Cmd {
 	said := linesSaid(first, last)
 	if tab := m.shownTab(); m.notesHere(r, tab) { // (a work's: a note, kept here, see worknotes.go)
-		b := &talkBox{row: r.Key, tab: tab, key: said, code: to, path: path, label: "a note on " + said, first: first, last: last, note: true}
+		b := &talkBox{row: r.Key, tab: tab, key: said, code: to, path: path, first: first, last: last, note: true}
 		cmd := m.openText(path+", "+said, "a note for the agent, in markdown", func(text string) tea.Cmd {
 			if strings.TrimSpace(text) != "" {
 				m.saveNote(r, tab, path, first, last, text)
@@ -382,7 +382,7 @@ func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef)
 		}
 		return cmd
 	}
-	b := &talkBox{row: r.Key, tab: m.shownTab(), key: said, code: to, path: path, label: "a comment on " + said, first: first, last: last}
+	b := &talkBox{row: r.Key, tab: m.shownTab(), key: said, code: to, path: path, first: first, last: last}
 	cmd := m.openText(path+", "+said, "a comment, in markdown", func(text string) tea.Cmd {
 		if strings.TrimSpace(text) == "" {
 			return nil

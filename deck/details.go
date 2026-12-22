@@ -246,7 +246,7 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 // (its id)
 type thread struct {
 	MarkOnly  bool   // its lines' bar alone, no card: a box open on them, a draft left (see lineMarks)
-	ID        string // GitHub's (a reply's: see github_comment)
+	ID        string // GitHub's (a reply's: see github_draft_reply)
 	Path      string
 	Line      int
 	Start     int

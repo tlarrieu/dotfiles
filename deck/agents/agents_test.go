@@ -231,14 +231,3 @@ func TestMarks(t *testing.T) {
 		t.Errorf("marks: %v", got)
 	}
 }
-
-// golden: testdata/<name>.golden, what the shell's version did (recorded
-// from it before it went)
-func golden(t *testing.T, name string) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", name+".golden"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}

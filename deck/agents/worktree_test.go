@@ -438,6 +438,28 @@ func TestFreshen(t *testing.T) {
 		t.Error("its mark left")
 	}
 
+	// Slot 5 being moved: removed once its git is done there
+	func() {
+		wt5 := filepath.Join(pool, "app-5")
+		mark, _ := os.Create(moveMark(wt5))
+		_, _ = mark.WriteString(third + "\n")
+		_ = syscallFlock(mark)
+		removed := make(chan error, 1)
+		go func() { removed <- Remove(root, 5) }()
+		select {
+		case <-removed:
+			t.Error("removed under its move")
+		case <-time.After(200 * time.Millisecond):
+		}
+		mark.Close()
+		if err := <-removed; err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Stat(wt5); err == nil {
+			t.Error("not removed")
+		}
+	}()
+
 	// A move under way (its mark locked): told
 	wt4 := filepath.Join(pool, "app-4")
 	mark, _ := os.Create(moveMark(wt4))

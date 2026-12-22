@@ -11,10 +11,12 @@ import (
 	_ "image/jpeg"
 	"image/png"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -113,7 +115,7 @@ func picLines(url string, width int) []string {
 	cols, rows := picSize(p.w, p.h, width)
 	if p.placed != [2]int{cols, rows} {
 		p.placed = [2]int{cols, rows}
-		sendGraphics(fmt.Sprintf("\x1b_Ga=p,U=1,i=%d,c=%d,r=%d,C=1,q=2\x1b\\", p.id, cols, rows))
+		placePic(p.id, cols, rows)
 	}
 	return placeholders(p.id, cols, rows)
 }
@@ -282,32 +284,47 @@ func gotPic(msg picMsg) {
 var graphics struct {
 	sync.Mutex
 	pending []string
-	ids     int // the images given to kitty: ids 1 to this
-}
-
-func sendGraphics(cmd string) {
-	graphics.Lock()
-	graphics.pending = append(graphics.pending, cmd)
-	graphics.Unlock()
+	given   map[int][2]string // the images given to kitty, by id: what gave each, what placed it
 }
 
 // sendPic: an image's file given to kitty, as id
 func sendPic(id int, file string) {
-	sendGraphics(fmt.Sprintf("\x1b_Ga=t,t=f,f=100,i=%d,q=2;%s\x1b\\", id, base64.StdEncoding.EncodeToString([]byte(file))))
+	give := fmt.Sprintf("\x1b_Ga=t,t=f,f=100,i=%d,q=2;%s\x1b\\", id, base64.StdEncoding.EncodeToString([]byte(file)))
 	graphics.Lock()
-	graphics.ids = max(graphics.ids, id)
-	graphics.Unlock()
+	defer graphics.Unlock()
+	if graphics.given == nil {
+		graphics.given = map[int][2]string{}
+	}
+	graphics.given[id] = [2]string{give}
+	graphics.pending = append(graphics.pending, give)
+}
+
+// placePic: image id placed (virtually: see placeholders), cols by rows
+func placePic(id, cols, rows int) {
+	place := fmt.Sprintf("\x1b_Ga=p,U=1,i=%d,c=%d,r=%d,C=1,q=2\x1b\\", id, cols, rows)
+	graphics.Lock()
+	defer graphics.Unlock()
+	if g, ok := graphics.given[id]; ok {
+		graphics.given[id] = [2]string{g[0], place}
+	}
+	graphics.pending = append(graphics.pending, place)
 }
 
 // flushGraphics: kitty's commands pending, written to out; on leaving the
-// alternate screen, the images freed instead
+// alternate screen, the images freed instead, pending again for when it's
+// back (neovim over, see lend.go; deck quitting: never)
 func flushGraphics(out io.Writer, leaving bool) {
 	graphics.Lock()
 	defer graphics.Unlock()
 	if leaving {
 		graphics.pending = nil
-		for id := range graphics.ids {
-			_, _ = fmt.Fprintf(out, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", id+1)
+		for _, id := range slices.Sorted(maps.Keys(graphics.given)) {
+			_, _ = fmt.Fprintf(out, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", id)
+			for _, cmd := range graphics.given[id] {
+				if cmd != "" {
+					graphics.pending = append(graphics.pending, cmd)
+				}
+			}
 		}
 		return
 	}

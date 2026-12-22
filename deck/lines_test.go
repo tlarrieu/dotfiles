@@ -321,7 +321,7 @@ func TestLineModeThread(t *testing.T) {
 	drawn(m, "c")
 	lineOnStop(t, m, "C5")
 	drawn(m, "c")
-	if m.ask == nil || m.ask.talk == nil || m.ask.talk.edit || !strings.Contains(m.ask.talk.label, "a reply to bob's thread") {
+	if m.ask == nil || m.ask.talk == nil || m.ask.talk.edit {
 		t.Fatalf("not a reply: %+v", m.ask)
 	}
 	typed(m, "Because")
@@ -389,7 +389,8 @@ func TestLineModeSending(t *testing.T) {
 }
 
 // My draft edited, enter: its new text at once, told sending (its card
-// dashed) until GitHub takes it; refused: its text as it was
+// dashed) until GitHub takes it; refused: the comment as it was, what I
+// typed left in its box (as esc leaves it), c back in it
 func TestLineModeEditSending(t *testing.T) {
 	m, s := linesModel(t, 150)
 	d := m.details[detailKey(m.selected())]
@@ -415,8 +416,16 @@ func TestLineModeEditSending(t *testing.T) {
 	drawn(m, "c")
 	typed(m, " now")
 	press(m, "enter")
-	if view := ansi.Strip(m.View()); !m.noteFailed || strings.Contains(view, "please now") || strings.Contains(view, "sending…") || !strings.Contains(view, "Rename it, please") {
-		t.Errorf("refused: not back as it was (%q):\n%s", m.note, view)
+	if view := ansi.Strip(m.View()); !m.noteFailed || strings.Contains(view, "sending…") || !strings.Contains(view, gComment+"  Rename it, please now") {
+		t.Errorf("refused: not left in its box (%q):\n%s", m.note, view)
+	}
+	if d = m.details[detailKey(m.selected())]; d.Threads[len(d.Threads)-1].Body != "Rename it, please" {
+		t.Errorf("refused: not back as it was: %q", d.Threads[len(d.Threads)-1].Body)
+	}
+	lineOnStop(t, m, "C9")
+	drawn(m, "c")
+	if m.ask == nil || m.ask.input.Value() != "Rename it, please now" {
+		t.Errorf("refused: its text lost: %+v", m.ask)
 	}
 }
 

@@ -68,7 +68,7 @@ func unreverse(s string) string {
 // cursorOutput: the terminal, the cursor shown where the frame has it after
 // each write (Bubble Tea writes a frame at once), hidden again once there's
 // none; left alone on leaving the alternate screen (deck quitting). Kitty's
-// commands pending (see sendGraphics) before the frame; on leaving, the
+// commands pending (see sendPic) before the frame; on leaving, the
 // images freed
 type cursorOutput struct {
 	*os.File
@@ -83,7 +83,7 @@ func (o *cursorOutput) Write(p []byte) (int, error) {
 	if o.lent.Load() {
 		return len(p), nil
 	}
-	leaving := bytes.Contains(p, []byte("\x1b[?1049l"))
+	leaving := bytes.Contains(p, []byte(leaves))
 	flushGraphics(o.File, leaving)
 	n, err := o.File.Write(p)
 	if err != nil || leaving {
@@ -100,6 +100,9 @@ func (o *cursorOutput) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// leaves: what leaves the alternate screen
+const leaves = "\x1b[?1049l"
+
 // WriteString: Bubble Tea's sequences alone (a title, a mode: no frame), as
 // the file's own, but none while the terminal's lent
 func (o *cursorOutput) WriteString(s string) (int, error) {
@@ -107,6 +110,9 @@ func (o *cursorOutput) WriteString(s string) (int, error) {
 	defer o.mu.Unlock()
 	if o.lent.Load() {
 		return len(s), nil
+	}
+	if strings.Contains(s, leaves) { // (Bubble Tea's way out)
+		flushGraphics(o.File, true)
 	}
 	return o.File.WriteString(s)
 }

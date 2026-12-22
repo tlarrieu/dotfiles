@@ -139,12 +139,12 @@ func threadStop(t thread, i, from, to, left, right int) stop {
 // lines from, to, in a card of its own lines
 func saidStop(id, author, state, body, url string, bot, mine bool, at time.Time, from, to int) stop {
 	s := stop{from: from, to: to, full: true, key: id, url: url, hide: id, react: id}
-	if a, ok := toldAnswer(author, state, body, bot, at); ok {
+	if a, ok := toldAnswer(author, body, bot, at); ok {
 		s.reply = a
 	} else {
 		s.why = "Nothing said to answer"
 	}
-	if a, ok := saidMine(id, author, state, body, mine, at); ok {
+	if a, ok := saidMine(id, body, mine, at); ok {
 		s.edit = &a
 		if state == "" { // (a conversation's; a review's summary GitHub won't delete)
 			s.del = id
@@ -528,7 +528,9 @@ func unhide(d *detail, id string) {
 // gotCommented)
 func (m *model) talkChange(r *board.Row, apply, undo func(*detail), done string, helper string, args ...string) tea.Cmd {
 	d := m.details[detailKey(r)]
-	if d == nil {
+	if d == nil { // (forgotten since: what's typed not lost)
+		undo(&detail{})
+		m.warn("%s: not done: its details aren't there yet", talkWhat(r))
 		return nil
 	}
 	apply(d)

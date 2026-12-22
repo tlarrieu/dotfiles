@@ -28,7 +28,7 @@ func picsOn(t *testing.T) {
 		pics = old
 		forgetRenders()
 		graphics.Lock()
-		graphics.pending, graphics.ids = nil, 0
+		graphics.pending, graphics.given = nil, nil
 		graphics.Unlock()
 	})
 }
@@ -91,6 +91,12 @@ func TestPicInMarkdown(t *testing.T) {
 	flushGraphics(&out, true)
 	if out.String() != "\x1b_Ga=d,d=I,i=1,q=2\x1b\\" {
 		t.Errorf("on leaving: %q", out.String())
+	}
+	// Back (neovim over): given, placed again
+	out.Reset()
+	flushGraphics(&out, false)
+	if out.String() != "\x1b_Ga=t,t=f,f=100,i=1,q=2;L3RtcC94LnBuZw==\x1b\\\x1b_Ga=p,U=1,i=1,c=10,r=2,C=1,q=2\x1b\\" {
+		t.Errorf("back: %q", out.String())
 	}
 	// Linear's node in a description, in its tags: shown
 	node := `<linear-image>{"type":"image","attrs":{"src":"https://uploads.example.com/a?signature=y","title":"CleanShot.png","width":100}}</linear-image>`
@@ -156,7 +162,7 @@ func TestClickPic(t *testing.T) {
 	}
 	m, _ := demoModel(t)
 	var opened []string
-	m.act = func(_ []string, name string, args ...string) (<-chan struct{}, error) {
+	m.act = func(_ []string, name string, args ...string) (<-chan error, error) {
 		opened = append(opened, name+" "+strings.Join(args, " "))
 		return nil, nil
 	}
@@ -228,7 +234,7 @@ func TestClickLink(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	var opened []string
-	m.act = func(_ []string, name string, args ...string) (<-chan struct{}, error) {
+	m.act = func(_ []string, name string, args ...string) (<-chan error, error) {
 		opened = append(opened, name+" "+strings.Join(args, " "))
 		return nil, nil
 	}

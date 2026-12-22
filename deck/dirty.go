@@ -14,8 +14,8 @@ import (
 )
 
 // What the selected row's checkout has uncommitted, beside its branch in the
-// bottom line, as my nvim's statusline tells a buffer's: lines added,
-// changed, removed (see viewBottom): asked git as it's selected, then every
+// bottom line, drawn as my nvim's statusline does a buffer's: lines added,
+// changed, removed since the last commit, staged or not (see viewBottom): asked git as it's selected, then every
 // dirtyEvery, whatever its repository (local-work, the rows' own count,
 // knows those watched alone, their default branch aside, and lags). The rows
 // of agents too, whatever's selected (see countAgents)
@@ -86,7 +86,8 @@ func (m *model) agentDirs() map[*board.Row]string {
 }
 
 // countAgents: the agents' checkouts' changes counted, the longest due
-// first, one at a time (the selected row's: countDirty's); none behind neovim
+// first, one at a time (the selected row's, countDirty's, beside it); none
+// behind neovim
 func (m *model) countAgents() tea.Cmd {
 	if m.nvimUp || m.counting {
 		return nil
@@ -181,7 +182,10 @@ func (m *model) gotDirty(msg dirtyMsg) tea.Cmd {
 	if r := m.selected(); r == nil || r.Key != msg.key { // (another row since: its own)
 		return m.countDirty()
 	}
-	m.dirty.Changes, m.dirty.next = msg.changes, time.Now().Add(max(dirtyEvery, dirtyShare*msg.took))
+	if !msg.failed { // (else as last counted)
+		m.dirty.Changes = msg.changes
+	}
+	m.dirty.next = time.Now().Add(max(dirtyEvery, dirtyShare*msg.took))
 	return nil
 }
 
