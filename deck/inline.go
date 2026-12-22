@@ -425,7 +425,7 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 		lines := wrap(lead+p.text, inner, faint)
 		state := "sending"
 		if p.queued {
-			state = "queued, for after its turn"
+			state = gPromptQueued + " queued"
 		}
 		// Its state on its top border (no lines of its own)
 		card := cardBox(lines, width)

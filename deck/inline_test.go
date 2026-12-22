@@ -66,7 +66,7 @@ func TestPromptInline(t *testing.T) {
 	press(m, "i")
 	typed(m, "then this")
 	press(m, "enter")
-	if s.last(s.called) != "agent_prompt 1 then this" || !strings.Contains(ansi.Strip(m.View()), "queued, for after its turn") {
+	if s.last(s.called) != "agent_prompt 1 then this" || !strings.Contains(ansi.Strip(m.View()), gPromptQueued+" queued") {
 		t.Errorf("at work: not queued: %q", s.called)
 	}
 }
@@ -484,7 +484,7 @@ func TestAgentFootPinned(t *testing.T) {
 		m.detailUp()
 	}
 	v := ansi.Strip(m.View())
-	if !strings.Contains(v, gPrompt+" commit this") || !strings.Contains(v, "queued, for after its turn") {
+	if !strings.Contains(v, gPrompt+" commit this") || !strings.Contains(v, gPromptQueued+" queued") {
 		t.Fatalf("not pinned, scrolled up:\n%s", v)
 	}
 	// The transcript scrolled: what's under it told, above the foot
@@ -734,7 +734,7 @@ func TestPromptQueuedAsSent(t *testing.T) {
 		t.Fatalf("its turn over, queued still: %+v", m.pending[r.Session])
 	}
 	setAgent("running") // (on it)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "╭─ sending ─") || strings.Contains(v, "queued, for after its turn") {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "╭─ sending ─") || strings.Contains(v, gPromptQueued+" queued") {
 		t.Errorf("not shown sending:\n%s", v)
 	}
 	content := ansi.Strip(strings.Join(agentLines(m, m.selected(), 80), "\n"))
