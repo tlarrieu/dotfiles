@@ -32,6 +32,9 @@ type Info struct {
 	Model      string `json:"model,omitempty"`  // ("": not told yet)
 	Mode       string `json:"mode,omitempty"`   // its permission mode, as Claude names them
 	Effort     string `json:"effort,omitempty"` // how hard it thinks (NoEffort: its model has no such thing)
+	// its context: how much of it is used, how much it holds (0: not told)
+	Tokens int `json:"tokens,omitempty"`
+	Window int `json:"window,omitempty"`
 }
 
 // NoEffort: the effort of an agent whose model takes none
@@ -104,6 +107,8 @@ type Event struct {
 	Mode  string `json:"mode,omitempty"`
 	// (Info's)
 	Effort string `json:"effort,omitempty"`
+	Tokens int    `json:"tokens,omitempty"`
+	Window int    `json:"window,omitempty"`
 	// (the adapter's to its agent alone: what it can be told)
 	Options *Options `json:"-"`
 }
@@ -123,7 +128,7 @@ const (
 	Prompt = "prompt"
 	State  = "state"
 	Ended  = "ended"
-	Set    = "set" // its model, its mode, its effort changed
+	Set    = "set" // its model, its mode, its effort, its context changed
 )
 
 // Request: what a client asks the daemon, a JSON line. Do:

@@ -76,7 +76,7 @@ func TestClaudeRead(t *testing.T) {
 		"background": {"init session-1", "turn", "tool Bash tool-1", "result tool-1 Command running in background ", "turn",
 			"message Started.", "over", "init session-1", "turn", "message Finished.", "over"},
 		"commands": {"init session-1", "turn", "message hello", "over", "init session-1", "turn", "message skill ran", "over",
-			"init session-1", "over", "init session-2", "over"},
+			"init session-1", "compacted", "over", "init session-2", "over"},
 	} {
 		if got := recorded(t, &claude{}, name); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s:\n%s\nwant\n%s", name, strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -389,5 +389,59 @@ func TestClaudeClearedResumed(t *testing.T) {
 		if a.ID == began && a.Session != cleared || a.ID != began && a.Session != empty {
 			t.Errorf("listed: %+v", a)
 		}
+	}
+}
+
+// Its context: how much it holds, asked once it's up, then as its messages
+// tell (a subagent's aside), asked again once compacted, cleared
+func TestClaudeContext(t *testing.T) {
+	w := newWorld(t)
+	bin := filepath.Join(w.dir, ".local", "bin")
+	_ = os.MkdirAll(bin, 0o755)
+	_ = os.WriteFile(filepath.Join(bin, "claude"), []byte(`#!/bin/bash
+total=1000
+use() { echo '{"type":"assistant","session_id":"s","parent_tool_use_id":'$2',"message":{"usage":{"input_tokens":1,"cache_creation_input_tokens":9,"cache_read_input_tokens":'$1',"output_tokens":7},"content":[]}}'; }
+while read -r l; do
+  id=$(grep -o 'deck-[0-9]*' <<<"$l" | head -1)
+  case $l in
+  *initialize*) echo '{"type":"control_response","response":{"subtype":"success","request_id":"'$id'","response":{"models":[{"value":"big"}]}}}' ;;
+  *get_context_usage*) echo asked >>"$HOME/asked"
+    echo '{"type":"control_response","response":{"subtype":"success","request_id":"'$id'","response":{"model":"other","totalTokens":'$total',"maxTokens":200000}}}' ;;
+  *COMPACT*) total=500; use 90000 null; echo '{"type":"system","subtype":"compact_boundary","session_id":"s"}'; echo '{"type":"result","subtype":"success"}' ;;
+  *'"type":"user"'*) use 49990 null; use 7000 '"tool"'; echo '{"type":"result","subtype":"success"}' ;;
+  esac
+done
+`), 0o755)
+	w.daemon()
+	id, err := w.cli("spawn", "--harness", "claude")
+	if err != nil {
+		t.Fatal(id)
+	}
+	c := w.client()
+	told := func(tokens int) {
+		t.Helper()
+		var a Info
+		w.until("told", func() bool {
+			a = w.ask(c, Request{Do: "list"}).Agents[0]
+			return a.Tokens == tokens
+		})
+		if a.Window != 200000 || a.Model == "other" {
+			t.Errorf("told %+v", a)
+		}
+	}
+	asked := func() int {
+		b, _ := os.ReadFile(filepath.Join(w.dir, "asked"))
+		return strings.Count(string(b), "asked")
+	}
+	told(1000)
+	w.ask(c, Request{Do: "prompt", Agent: id, Prompt: "Go"})
+	told(50000)
+	if n := asked(); n != 1 {
+		t.Errorf("asked %d times", n)
+	}
+	w.ask(c, Request{Do: "prompt", Agent: id, Prompt: "COMPACT"})
+	told(500)
+	if n := asked(); n != 2 {
+		t.Errorf("compacted: asked %d times", n)
 	}
 }

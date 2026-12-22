@@ -38,6 +38,8 @@ type liveAgent struct {
 	model   string // those it runs on ("": not told)
 	mode    string
 	effort  string
+	tokens  int // its context's use, what it holds (0: not told)
+	window  int
 
 	// said and partial rendered, for that text and width
 	text  string
@@ -114,7 +116,8 @@ func (l *liveAgent) watch(done chan struct{}) {
 			return false
 		}
 	}
-	for _, e := range append(append([]wire.Event{{Kind: wire.Set, Model: r.Agents[0].Model, Mode: r.Agents[0].Mode, Effort: r.Agents[0].Effort}}, r.Turn...), wire.Event{Kind: wire.State, State: r.Agents[0].State}) {
+	for _, e := range append(append([]wire.Event{{Kind: wire.Set, Model: r.Agents[0].Model, Mode: r.Agents[0].Mode, Effort: r.Agents[0].Effort,
+		Tokens: r.Agents[0].Tokens, Window: r.Agents[0].Window}}, r.Turn...), wire.Event{Kind: wire.State, State: r.Agents[0].State}) {
 		if !tell(e) {
 			return
 		}
@@ -172,6 +175,7 @@ func (m *model) gotLive(msg liveMsg) tea.Cmd {
 		case wire.Set, wire.Init:
 			l.model, l.mode = cmp.Or(clean.String(e.Model), l.model), cmp.Or(clean.String(e.Mode), l.mode)
 			l.effort = cmp.Or(clean.String(e.Effort), l.effort)
+			l.tokens, l.window = cmp.Or(e.Tokens, l.tokens), cmp.Or(e.Window, l.window)
 			continue
 		case wire.Answered:
 			l.asks = slices.DeleteFunc(l.asks, func(r *agentRequest) bool { return r.ID == e.Ask.ID })

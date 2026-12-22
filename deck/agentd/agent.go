@@ -277,6 +277,7 @@ func (a *agent) event(e Event) {
 		moved := a.info.Transcript != e.Transcript // (not as told: /clear's)
 		if a.info.Session != e.Session {
 			a.kept.Titled = false
+			a.measure()
 		}
 		a.info.Session, a.info.Transcript = e.Session, e.Transcript
 		a.send(e)
@@ -291,7 +292,9 @@ func (a *agent) event(e Event) {
 		if e.Options != nil {
 			a.options = *e.Options
 			a.look()
+			a.measure()
 		}
+		a.measured(e)
 		if !e.Failed {
 			a.settings(e)
 		}
@@ -302,6 +305,10 @@ func (a *agent) event(e Event) {
 			delete(a.waits, e.ToolID)
 			w <- e
 		}
+	case used:
+		a.measured(e)
+	case compacted:
+		a.measure()
 	case Turn: // (one no prompt of ours began: its own)
 		if a.info.State != "running" && a.info.State != "attention" {
 			a.turn, a.said = nil, ""
@@ -476,6 +483,9 @@ func (a *agent) settings(e Event) {
 	if model == a.info.Model && mode == a.info.Mode && effort == a.info.Effort {
 		return
 	}
+	if a.info.Model != "" && model != a.info.Model { // (its context as large, maybe not)
+		a.measure()
+	}
 	a.info.Model, a.info.Mode, a.info.Effort = model, mode, effort
 	a.kept.Model, a.kept.Mode, a.kept.Effort = model, mode, effort
 	a.keep()
@@ -487,6 +497,24 @@ func (a *agent) look() {
 	if b := a.adapter.look(); b != nil {
 		_ = a.write(b)
 	}
+}
+
+// measure: its harness asked for its context's use (a.mu held)
+func (a *agent) measure() {
+	if b := a.adapter.measure(); b != nil {
+		_ = a.write(b)
+	}
+}
+
+// measured: its context's use, as e tells it (0: it doesn't), told those
+// watching, changed (a.mu held)
+func (a *agent) measured(e Event) {
+	tokens, window := cmp.Or(e.Tokens, a.info.Tokens), cmp.Or(e.Window, a.info.Window)
+	if tokens == a.info.Tokens && window == a.info.Window {
+		return
+	}
+	a.info.Tokens, a.info.Window = tokens, window
+	a.send(Event{Kind: wire.Set, Tokens: tokens, Window: window})
 }
 
 // setWait: how long its harness has to answer a set (a model: checked)

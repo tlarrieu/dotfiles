@@ -195,6 +195,9 @@ func thaw(f handedAgent) (*agent, error) {
 	a.run()
 	a.mu.Lock()
 	a.look() // (what the program before us may not have known to)
+	if a.info.Window == 0 {
+		a.measure()
+	}
 	a.mu.Unlock()
 	go a.read()
 	return a, nil

@@ -113,6 +113,13 @@ func (c *claude) look() []byte {
 	return b
 }
 
+// measure: what /context tells. It may count with the API: asked when what
+// its messages tell (see used) won't do, not each turn
+func (c *claude) measure() []byte {
+	_, b := c.control("get_context_usage")
+	return b
+}
+
 func (c *claude) title(about string) (string, []byte) {
 	return c.control("generate_session_title", "description", about, "persist", true)
 }
@@ -229,6 +236,8 @@ type claudeLine struct {
 				SupportedEffortLevels                          []string
 			}
 			Applied *struct{ Model, Effort string } // get_settings's
+			// get_context_usage's
+			TotalTokens, MaxTokens int
 		}
 	}
 	IsError   bool `json:"is_error"`
@@ -241,8 +250,15 @@ type claudeLine struct {
 		Input       json.RawMessage
 		Suggestions []json.RawMessage `json:"permission_suggestions"`
 	}
-	Message struct{ Content json.RawMessage }
-	Event   struct {
+	Message struct {
+		Content json.RawMessage
+		Usage   struct { // assistant: what it was told, all of it
+			Input   int `json:"input_tokens"`
+			Written int `json:"cache_creation_input_tokens"`
+			Read    int `json:"cache_read_input_tokens"`
+		}
+	}
+	Event struct {
 		Type  string
 		Delta struct{ Type, Text string }
 	}
@@ -268,6 +284,8 @@ func (c *claude) read(line []byte) []Event {
 		switch {
 		case l.Subtype == "init": // (each turn's, and /clear's: another session)
 			return []Event{{Kind: Init, Session: l.Session, Transcript: claudeWritten(l.Cwd, l.Session), Model: l.Model, Mode: l.Mode}}
+		case l.Subtype == "compact_boundary":
+			return []Event{{Kind: compacted}}
 		case l.Subtype == "status" && l.Status == "requesting": // (woken by what it left running, say: no prompt of ours)
 			return []Event{{Kind: Turn}}
 		case l.Mode != "": // (changed: a plan approved, say)
@@ -293,6 +311,9 @@ func (c *claude) read(line []byte) []Event {
 		if on := r.Response.Applied; on != nil {
 			e.Model, e.Effort = on.Model, cmp.Or(on.Effort, wire.NoEffort)
 		}
+		if r.Response.MaxTokens > 0 { // (its model: get_settings's to tell)
+			e.Model, e.Tokens, e.Window = "", r.Response.TotalTokens, r.Response.MaxTokens
+		}
 		return []Event{e}
 	case "control_request":
 		if l.Request.Subtype == "can_use_tool" {
@@ -306,11 +327,15 @@ func (c *claude) read(line []byte) []Event {
 			return []Event{{Kind: Delta, Text: l.Event.Delta.Text, Parent: l.Parent}}
 		}
 	case "assistant", "user":
+		var out []Event
+		// (a subagent's: its own context's)
+		if u := l.Message.Usage; l.Parent == "" && u.Input+u.Written+u.Read > 0 {
+			out = append(out, Event{Kind: used, Tokens: u.Input + u.Written + u.Read})
+		}
 		var parts []claudePart
 		if json.Unmarshal(l.Message.Content, &parts) != nil {
-			return nil // (a user's as text: a command's output, a summary, not theirs)
+			return out // (a user's as text: a command's output, a summary, not theirs)
 		}
-		var out []Event
 		for _, p := range parts {
 			switch {
 			case p.Type == "text" && l.Type == "assistant" && strings.TrimSpace(p.Text) != "":

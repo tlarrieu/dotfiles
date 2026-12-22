@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"deck/agentd/wire"
 	"deck/board"
 	"deck/source"
 	"deck/transcript"
@@ -325,6 +326,8 @@ func newDemo(filter string) *model {
 	m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(now)
 	m.tickets = demoTickets(now)
 	demoUnspawned(m)
+	m.running = map[string]wire.Info{"1": {Tokens: 116_000, Window: 200_000}, "2": {Tokens: 158_000, Window: 200_000},
+		"3": {Tokens: 186_000, Window: 200_000}} // (their contexts: see context.go)
 	ran := make(chan error)
 	close(ran)
 	m.act = func([]string, string, ...string) (<-chan error, error) { return ran, nil }

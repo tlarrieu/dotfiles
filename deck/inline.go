@@ -333,7 +333,7 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 	d, ok := m.drafts[r.Session]
 	text := strings.TrimRight(d.Text, " \n")
 	if !ok || strings.TrimSpace(text) == "" {
-		return cardBox([]string{faint.Render(gAgents + "  ")}, width) // (i writes there: no telling)
+		return m.contextEdge(cardBox([]string{faint.Render(gAgents + "  ")}, width), r.Session, width, cardLine) // (i writes there: no telling)
 	}
 	glyph, edge := gAgents+"  ", cardLine                // (as the open box's prompt, see setBash)
 	if cmd, bash := strings.CutPrefix(text, "!"); bash { // (a shell command's: as its mode shows it, see setBash)
@@ -349,7 +349,7 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 			lines = append(lines, faint.Render(lead)+strings.TrimRight(part, " "))
 		}
 	}
-	return cardBoxIn(lines, width, edge)
+	return m.contextEdge(cardBoxIn(lines, width, edge), r.Session, width, edge)
 }
 
 // promptCard: the inline prompt's card, width wide: its input, as tall
@@ -362,9 +362,9 @@ func (m *model) promptCard(a *ask, width int) []string {
 		a.input.Cursor.Style = dim.Transform(markCursor)
 	}
 	if a.bash {
-		return cardBoxIn(strings.Split(a.input.View(), "\n"), width, accent)
+		return m.contextEdge(cardBoxIn(strings.Split(a.input.View(), "\n"), width, accent), a.session, width, accent)
 	}
-	return cardBox(strings.Split(a.input.View(), "\n"), width)
+	return m.contextEdge(cardBox(strings.Split(a.input.View(), "\n"), width), a.session, width, cardLine)
 }
 
 // promptPop: the skills the inline prompt lists, a card width wide (none

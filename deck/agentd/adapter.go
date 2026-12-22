@@ -33,8 +33,11 @@ const (
 
 	// controlled: what an adapter tells its agent alone: its harness's
 	// answer to a set, a title, by its id (ToolID); what it can be told
-	// (Options)
+	// (Options). used: how much of its context is (Tokens); compacted: less
+	// is now, how much isn't told
 	controlled = "controlled"
+	used       = "used"
+	compacted  = "compacted"
 )
 
 var (
@@ -71,6 +74,9 @@ type adapter interface {
 	// look: asked what it runs on, as it is (its answer a controlled event;
 	// nil: it can't be, it tells it all itself)
 	look() []byte
+	// measure: asked how much of its context is used, how much it holds
+	// (its answer a controlled event; nil: it can't be)
+	measure() []byte
 	// settled: args, with that model, mode and effort in place of theirs ("": theirs)
 	settled(args []string, model, mode, effort string) []string
 	// keep: what it knows of its harness's so far, for keeping, the
@@ -114,6 +120,8 @@ func (fake) note(text string) []byte { return jsonLine(agents.FakeIn{Type: "note
 func (fake) settled(args []string, _, _, _ string) []string { return args }
 
 func (fake) look() []byte { return nil }
+
+func (fake) measure() []byte { return nil }
 
 func (fake) keep() json.RawMessage { return nil }
 
