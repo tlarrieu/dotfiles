@@ -1111,8 +1111,8 @@ func TestSpawnNoneComing(t *testing.T) {
 	s.replies["pr_spawning_now"] = "!" // no mark
 	pick(t, m, "#4133")
 	press(m, "f")
-	if s.last(s.called) != "pr_spawning_now acme/api#4133" {
-		t.Fatalf("its spawn's mark not checked: %q", s.called)
+	if n := len(s.called); n < 2 || s.called[n-2] != "pr_spawning_now acme/api#4133" || s.called[n-1] != "pr_agent acme/api#4133" {
+		t.Fatalf("its spawn's mark, its agent not checked: %q", s.called)
 	}
 	if strings.Contains(rowShown(m, m.selected().Key), gAgentSpawning) {
 		t.Fatal("egg kept, none coming")
@@ -1125,6 +1125,28 @@ func TestSpawnNoneComing(t *testing.T) {
 	m.Update(stale)
 	if !strings.Contains(rowShown(m, m.selected().Key), gAgentSpawning) {
 		t.Fatal("egg dropped by an earlier spawn's end")
+	}
+}
+
+// Its agent up as agent-pr ends, its mark gone, its row not read again yet:
+// on its way still, its Agent tab held, then that agent's
+func TestSpawnTabHeld(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["pr_spawning_now"], s.replies["pr_agent"] = "!", "new"
+	pick(t, m, "#4133")
+	press(m, "tab")
+	press(m, "f")
+	r := m.selected()
+	if m.View(); m.shownTab() != tabAgent || m.eggFor(r) != eggSpawning {
+		t.Fatalf("tab %d, egg %d, its row not read yet", m.shownTab(), m.eggFor(r))
+	}
+	up := *r
+	up.Agent, up.Session = "running", "new"
+	rows := slices.Clone(m.rows)
+	rows[slices.Index(rows, r)] = &up
+	m.Update(boardMsg{rows: rows})
+	if m.View(); m.selected().Session != "new" || m.shownTab() != tabAgent || m.eggFor(m.selected()) != noEgg {
+		t.Errorf("its agent listed: %q, tab %d, egg %d", m.selected().Session, m.shownTab(), m.eggFor(m.selected()))
 	}
 }
 

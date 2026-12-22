@@ -158,7 +158,9 @@ func (m *model) spawnPrompt(r *board.Row) string {
 
 // agentFor: agent-pr run on repo#number for r, its agent on its way (see
 // spawning) until agent-pr ends with none under way: nothing to do, one on
-// it already, a failure (it tells which). Its mark tells (see agents.SpawningNow)
+// it already, a failure (it tells which). Its mark tells (see
+// agents.SpawningNow), else its agent, up by then: it drops the mark once
+// its state's written, before its row's read again
 func (m *model) agentFor(r *board.Row, repo, number string, args ...string) tea.Cmd {
 	return m.agentTo(r, r.Task, repo, number, args...)
 }
@@ -178,7 +180,12 @@ func (m *model) agentTo(r *board.Row, task, repo, number string, args ...string)
 	return func() tea.Msg {
 		<-exited
 		_, err := sh("pr_spawning_now", repo+"#"+number)
-		return spawnEndedMsg{key: key, at: at, underWay: err == nil}
+		underWay := err == nil
+		if !underWay {
+			session, err := sh("pr_agent", repo+"#"+number)
+			underWay = err == nil && strings.TrimSpace(session) != ""
+		}
+		return spawnEndedMsg{key: key, at: at, underWay: underWay}
 	}
 }
 
