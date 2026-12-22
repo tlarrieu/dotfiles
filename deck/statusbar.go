@@ -62,9 +62,9 @@ func (m *model) barModeOf() barMode {
 var modeGlyphs = map[barMode]string{modeNormal: gModeNormal, modeInsert: gModeInsert, modeVisual: gModeVisual, modeCommand: gModeCommand, modeLines: gModeLines}
 
 // barRow: the selected row's block's text: its repository (its short
-// name, if shorts has one), its branch
-// (40 characters at most), a slant apart; a ticket's id, a Sentry issue's
-// ("": none)
+// name, if shorts has one), its agent worktree's slot, its branch (named
+// for a ticket: up to it, "tl/taxco-576"; else 12 characters at most), a slant
+// apart; a ticket's id, a Sentry issue's ("": none)
 func barRow(r *board.Row, shorts map[string]string) string {
 	switch {
 	case r == nil:
@@ -89,9 +89,11 @@ func barRow(r *board.Row, shorts map[string]string) string {
 	if slot := worktreeSlot(dir); slot != "" {
 		parts = append(parts, gWorktree+" "+slot)
 	}
-	if branch != "" {
-		if b := []rune(branch); len(b) > 40 {
-			branch = string(b[:40]) + "…"
+	if branch != "" { // (named for a ticket: up to it, see board.BranchTicket)
+		if t := board.BranchTicket(branch); t != branch {
+			branch = t
+		} else if b := []rune(branch); len(b) > 12 {
+			branch = string(b[:12]) + "…"
 		}
 		parts = append(parts, gBranch+" "+branch)
 	}

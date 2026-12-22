@@ -379,7 +379,7 @@ func TestBarRow(t *testing.T) {
 	m.shortNames = nil
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
 	r.Branch = "tl/" + strings.Repeat("x", 50)
-	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gBranch+" tl/"+strings.Repeat("x", 37)+"… "+sepRight) {
+	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gBranch+" tl/"+strings.Repeat("x", 9)+"… "+sepRight) {
 		t.Errorf("its branch, cut: %q", b)
 	}
 	r.Dir = "/home/ada/dev/api-agents/api-3" // (an agent worktree's: its slot between them)

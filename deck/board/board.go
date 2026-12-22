@@ -534,7 +534,9 @@ func (b *builder) agent(a source.Record) {
 // tl/api-529), else as it is
 var ticket = regexp.MustCompile(`^[A-Za-z]+-[0-9]+$`)
 
-func branchTicket(branch string) string {
+// BranchTicket: branch up to the ticket it's named for ("tl/taxco-576/
+// sync-teledec" → "tl/taxco-576"; none: branch whole)
+func BranchTicket(branch string) string {
 	parts := strings.Split(branch, "/")
 	for i, p := range parts {
 		if ticket.MatchString(p) {
@@ -661,7 +663,7 @@ func (b *builder) mine(rec source.Record) {
 		}
 		r.Home = h.clone
 		r.Unpushed = h.ahead > 0 && stage != StDeploying && stage != StDeployed
-		r.Author = branchTicket(h.branch) // where a review's author shows
+		r.Author = BranchTicket(h.branch) // where a review's author shows
 		r.Main = b.onMain(r.Dir)
 		r.Pinned = r.Main
 	}
