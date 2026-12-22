@@ -364,14 +364,7 @@ func (m *model) viewPicker(width int) string {
 	count := p.count(len(shown))
 	t := barTones
 	bar := lipgloss.NewStyle().Foreground(lipgloss.Color(t.ink)).Background(lipgloss.Color(t.dark))
-	value := p.filter.Value()
-	if over := w(value) - (inner - 6 - w(count)); over > 0 { // (its end in sight, as typed)
-		value = ansi.TruncateLeft(value, over+1, "…") + cursorMark
-	} else {
-		r := []rune(value)
-		at := min(p.filter.Position(), len(r))
-		value = string(r[:at]) + cursorMark + string(r[at:])
-	}
+	value := typedIn(p.filter.Value(), p.filter.Position(), inner-6-w(count))
 	head := " " + gTelescope + "  " + value
 	if count != "" {
 		head += strings.Repeat(" ", max(inner+1-w(head)-w(count), 0)) + count
@@ -465,6 +458,25 @@ func (m *model) viewPicker(width int) string {
 	p.hits = append([]int{-1, -1}, p.hits...)                  // (the bar's lines over its own)
 	blank := shade(strings.Repeat(" ", inner+2), inner+2, bar) // (the bar 3 lines high, its text in the middle)
 	return strings.Join(append([]string{blank, lines[0], blank}, lines[1:]...), "\n")
+}
+
+// typedIn: value as typed, the cursor's mark at its rune at, in room cells:
+// too long, its end in sight (cut before it), else from the cursor on
+func typedIn(value string, at, room int) string {
+	r := []rune(value)
+	at = min(at, len(r))
+	if w(value) <= room {
+		return string(r[:at]) + cursorMark + string(r[at:])
+	}
+	from := 0
+	for from < at && w(string(r[from:])) > room-1 { // (…: a cell)
+		from++
+	}
+	lead := ""
+	if from > 0 {
+		lead = "…"
+	}
+	return lead + string(r[from:at]) + cursorMark + cut(string(r[at:]), max(room-w(lead)-w(string(r[from:at])), 1))
 }
 
 // pickerMouse: the mouse on a picker: the wheel moving its cursor (as ↓,

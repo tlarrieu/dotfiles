@@ -27,7 +27,10 @@ func markCursor(s string) string { return cursorMark + s }
 // cursorAt: the last frame's cursor, row and column (nil: none shown)
 var cursorAt atomic.Pointer[[2]int]
 
-// placeCursor: the frame without its mark, the cursor kept where it was
+// placeCursor: the frame without its mark, the cursor kept where it was.
+// Its line told apart by its column (moved to, then back: nothing drawn):
+// Bubble Tea writes no frame the same as the last one, the cursor alone
+// moved (ctrl+a, ←) staying put till something else was drawn
 func placeCursor(frame string) string {
 	lines := strings.Split(frame, "\n")
 	for i, l := range lines {
@@ -38,8 +41,9 @@ func placeCursor(frame string) string {
 		// An input's block is the cell in reverse video: not anymore (its
 		// other attributes kept: faint, on a placeholder)
 		before := unreverse(l[:j])
-		lines[i] = before + l[j+len(cursorMark):]
-		cursorAt.Store(&[2]int{i, ansi.StringWidth(before)})
+		col := ansi.StringWidth(before)
+		lines[i] = fmt.Sprintf("\x1b[%dG\x1b[G", col+1) + before + l[j+len(cursorMark):]
+		cursorAt.Store(&[2]int{i, col})
 		return strings.Join(lines, "\n")
 	}
 	cursorAt.Store(nil)
