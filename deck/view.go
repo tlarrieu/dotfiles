@@ -523,7 +523,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	}
 	all, full := len(content), content
 	m.paneFrom, m.paneTo = start, end
-	content = content[start:end]
+	content = content[start:end:end] // (the tab's as built, kept: never appended over)
 	// What's hidden above, below, told on the window's edges (see torn);
 	// joined, above on the head's bottom rule, no line of the card's
 	// taken for it
@@ -2153,6 +2153,8 @@ type tabKey struct {
 	open            string // what comment mode's cursor unfolds (see talkOpen)
 	full            bool   // full screen (a diff's: a file at a time, see focus.go)
 	marks           string // the lines boxes are on, open or left (see lineMarks)
+	diff            *rowDiff
+	drawn           string // a diff's, with it: all else it's drawn from, gen paints alone (see diffBuilt)
 }
 
 // tabLines: a detail tab's lines (build), as built last while nothing but
@@ -2166,7 +2168,13 @@ func (m *model) tabLines(row string, tab, width int, build func() []string) []st
 
 // tabBuilt: as tabLines, the tab's stops kept with its lines (see stop)
 func (m *model) tabBuilt(row string, tab, width int, build func() ([]string, []stop)) ([]string, []stop) {
-	k := tabKey{m.gen, tab, width, row, m.now.Unix() / 60, m.talkOpen(), m.full(), m.lineMarksKey(row, tab)}
+	return m.builtOn(tabKey{gen: m.gen, tab: tab, width: width, row: row, minute: m.now.Unix() / 60,
+		open: m.talkOpen(), full: m.full(), marks: m.lineMarksKey(row, tab)}, build)
+}
+
+// builtOn: a tab's lines, its stops, built again once k's no more what
+// they were built from
+func (m *model) builtOn(k tabKey, build func() ([]string, []stop)) ([]string, []stop) {
 	if m.tabCache.lines == nil || m.tabCache.key != k {
 		m.tabCache.key, m.tabCache.marks = k, diffMarks{} // (a diff's: see diffBuilt)
 		m.tabCache.lines, m.tabCache.stops = build()

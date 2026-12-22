@@ -627,6 +627,9 @@ func (m *model) lineMarks(r *board.Row, tab int) []thread {
 	for _, d := range m.talkDrafts {
 		mark(d.box)
 	}
+	slices.SortFunc(out, func(a, b thread) int { // (a map's order: the same each time, see diffDrawn)
+		return cmp.Or(cmp.Compare(a.Path, b.Path), a.Line-b.Line, a.Start-b.Start, cmp.Compare(a.Side, b.Side))
+	})
 	return out
 }
 

@@ -827,7 +827,5 @@ func (m *model) diffContent(r *board.Row, width int) []string {
 		return underCard(wrap(d.err, width-4, red), width)
 	}
 	threads := append(m.diffThreads(r), m.lineMarks(r, tabDiff)...)
-	return m.diffBuilt(r, tabDiff, width, func() ([]string, []stop, diffMarks) {
-		return diffTabHunks(d, threads, width, m.now, m.lookSince, m.codeView(r))
-	})
+	return m.diffBuilt(r, tabDiff, width, d, threads, m.codeView(r))
 }

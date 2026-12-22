@@ -117,9 +117,8 @@ func (m *model) pendingContent(r *board.Row, width int) []string {
 	case d.err != "" && len(d.files) == 0:
 		return underCard(wrap(d.err, width-4, red), width)
 	}
-	return m.diffBuilt(r, tabPending, width, func() ([]string, []stop, diffMarks) {
-		return diffTabHunks(d, append(m.noteThreads(r, tabPending), m.lineMarks(r, tabPending)...), width, m.now, m.lookSince, codeView{focus: m.full()})
-	})
+	threads := append(m.noteThreads(r, tabPending), m.lineMarks(r, tabPending)...)
+	return m.diffBuilt(r, tabPending, width, d, threads, codeView{focus: m.full()})
 }
 
 // pendingCount: the Pending tab's pill's count, its files (" 3")

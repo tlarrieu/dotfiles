@@ -1,7 +1,9 @@
 package main
 
 import (
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -122,11 +124,16 @@ func hunkArrow(lines []string, start, at int) []string {
 	return lines
 }
 
-// diffBuilt: a diff's tab (see tabBuilt), its hunks kept with its lines
-// (see paneHunks, paneFiles); full screen, a file of it (see focus.go)
-func (m *model) diffBuilt(r *board.Row, tab, width int, build func() ([]string, []stop, diffMarks)) []string {
-	lines, stops := m.tabBuilt(r.Key, tab, width, func() ([]string, []stop) {
-		lines, stops, marks := build()
+// diffBuilt: d's tab, its threads' on it, as view shows it (see
+// diffTabHunks), its hunks kept with its lines (see paneHunks,
+// paneFiles); full screen, a file of it (see focus.go). Built again only
+// once what it's drawn from changed (not on each key, each message, as
+// tabBuilt: a large one takes 100ms, j held piling up)
+func (m *model) diffBuilt(r *board.Row, tab, width int, d *rowDiff, threads []thread, view codeView) []string {
+	k := tabKey{gen: m.paints, tab: tab, width: width, row: r.Key, minute: m.now.Unix() / 60, full: m.full(),
+		diff: d, drawn: diffDrawn(d, threads, m.lookSince, view)}
+	lines, stops := m.builtOn(k, func() ([]string, []stop) {
+		lines, stops, marks := diffTabHunks(d, threads, width, m.now, m.lookSince, view)
 		m.tabCache.marks = marks
 		return lines, stops
 	})
@@ -146,4 +153,13 @@ func (m *model) diffBuilt(r *board.Row, tab, width int, build func() ([]string, 
 		m.pickFile(r)
 	}
 	return lines
+}
+
+// diffDrawn: what diffTabHunks draws d from, but d, its width, the time
+// and the colors (see model.paints), as a key: its threads, its files as
+// view lays them out
+func diffDrawn(d *rowDiff, threads []thread, seen time.Time, view codeView) string {
+	entries, hidden := codeLayout(d, threads, view)
+	return fmt.Sprintf("%#v %v %v %v %v %v %v %d", threads, entries, hidden, view.hideNoise, view.focus,
+		view.noise != nil, view.specs != nil, seen.UnixNano())
 }

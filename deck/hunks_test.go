@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -162,4 +163,50 @@ func TestHunkArrowAlways(t *testing.T) {
 	if !strings.Contains(m.View(), gHunk) {
 		t.Errorf("no arrow, scrolled:\n%s", ansi.Strip(m.View()))
 	}
+}
+
+// A diff's tab: kept as built while it's moved in, its files picked, other
+// messages come (a large one takes long to draw, j held piled up); built
+// again once what it shows changed: a comment, a file viewed, the colors
+func TestDiffKept(t *testing.T) {
+	m, _ := focusModel(t, longDiff(3, 30))
+	key := detailKey(m.selected())
+	built := func() *string { _ = m.View(); return &m.tabCache.lines[0] }
+	was := built()
+	kept := func(what string) {
+		t.Helper()
+		if now := built(); now != was {
+			t.Errorf("%s: built again", what)
+			was = now
+		}
+	}
+	again := func(what string) {
+		t.Helper()
+		now := built()
+		if now == was {
+			t.Errorf("%s: as it was", what)
+		}
+		was = now
+	}
+	for _, k := range []string{"j", "k", "ctrl+d", "þ", "ß", "ctrl+n", "ctrl+p", "c", "j", "j", "esc", "ctrl+t", "down", "esc"} {
+		press(m, k)
+		kept(k)
+	}
+	m.Update(notesMsg{})
+	kept("a message")
+
+	m.details[key].Threads = append(m.details[key].Threads, thread{ID: "new", Path: "f1.rb", Line: 2, Author: "bob", Body: "Why?"})
+	again("a comment")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "Why?") {
+		t.Errorf("the comment not shown:\n%s", v)
+	}
+	th := m.details[key].Threads
+	th[len(th)-1].Body = "Why so?" // (in place)
+	again("a comment edited")
+	press(m, "w")
+	again("a file viewed")
+	m.Update(codeMsg{})
+	again("the colors")
+	m.Update(tea.WindowSizeMsg{Width: m.width - 10, Height: m.height})
+	again("the width")
 }

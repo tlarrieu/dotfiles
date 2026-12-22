@@ -165,6 +165,7 @@ type model struct {
 	// gen: bumped by each message but the clock's, the spinner's; the tab
 	// shown, its lines as built last (see tabLines)
 	gen      int
+	paints   int // the colors, the images changed so many times (see diffBuilt)
 	tabCache struct {
 		key   tabKey
 		lines []string
@@ -1125,6 +1126,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clockMsg, spinner.TickMsg, glowMsg, crewMsg: // (the shown tab as it was: see tabLines)
 	default:
 		m.gen++
+	}
+	switch msg.(type) {
+	case palette, codeMsg, picMsg, tea.WindowSizeMsg: // (the colors, the images, a cell's size: all that's drawn with them)
+		m.paints++
 	}
 	switch msg := msg.(type) {
 	case poolMsg, poolSizeMsg, poolDoneMsg:
