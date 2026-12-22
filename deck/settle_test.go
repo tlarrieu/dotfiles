@@ -54,36 +54,73 @@ func TestSettle(t *testing.T) {
 	}
 	delete(s.replies, "agent_set")
 
+	bottom := func() string { // (its last line)
+		lines := strings.Split(strings.TrimRight(ansi.Strip(m.View()), "\n"), "\n")
+		return lines[len(lines)-1]
+	}
+	m.note = ""
 	v := events(m, l, wire.Event{Kind: wire.Set, Model: "us.anthropic.claude-opus-5-6-20261001-v1:0", Mode: "plan"})
-	if !strings.Contains(v, "╰─ opus-5-6 · plan ") {
-		t.Errorf("not on its box:\n%s", v)
+	if !strings.Contains(bottom(), " opus-5-6 · plan "+sepLeft) || strings.Count(v, "opus-5-6 · plan") != 1 {
+		t.Errorf("not in the bottom line alone:\n%s", v)
 	}
 	press(m, "i")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "╰─ opus-5-6 · plan ") {
-		t.Errorf("not on its box, open:\n%s", v)
+	if v := bottom(); !strings.Contains(v, " opus-5-6 · plan "+sepLeft) {
+		t.Errorf("its prompt open: %s", v)
 	}
 	press(m, "shift+tab")
 	if got := s.last(s.called); got != "agent_set 1 mode default" {
 		t.Errorf("shift+tab: %q", got)
 	}
-	if v := events(m, l, wire.Event{Kind: wire.Set, Effort: "high"}); !strings.Contains(v, "╰─ opus-5-6 · high · plan ") {
+	if v := events(m, l, wire.Event{Kind: wire.Set, Effort: "high"}); !strings.Contains(v, " opus-5-6 · high · plan "+sepLeft) {
 		t.Errorf("its effort: not told:\n%s", v)
 	}
 	lipgloss.SetColorProfile(termenv.ANSI)
 	for effort, style := range map[string]lipgloss.Style{"low": dim, "medium": green, "high": yellow, "xhigh": red, "max": magenta} {
 		events(m, l, wire.Event{Kind: wire.Set, Effort: effort})
 		want := dim.Render("opus-5-6") + dim.Render(" · ") + style.Faint(true).Render(effort) + dim.Render(" · ") + cyan.Render("plan")
-		if !strings.Contains(m.View(), want) {
+		if m.runsOn() != want {
 			t.Errorf("%s: not in its color", effort)
 		}
 	}
 	events(m, l, wire.Event{Kind: wire.Set, Mode: "auto"})
-	if !strings.Contains(m.View(), cyan.Faint(true).Render("auto")) {
+	if !strings.Contains(m.runsOn(), cyan.Faint(true).Render("auto")) {
 		t.Error("auto: not dim")
 	}
 	lipgloss.SetColorProfile(termenv.Ascii)
-	if v := events(m, l, wire.Event{Kind: wire.Set, Mode: "default", Effort: wire.NoEffort}); !strings.Contains(v, "╰─ opus-5-6 ─") {
+	if v := events(m, l, wire.Event{Kind: wire.Set, Mode: "default", Effort: wire.NoEffort}); !strings.Contains(v, " opus-5-6 "+sepLeft) {
 		t.Errorf("asking first: not told:\n%s", v)
+	}
+	// What's told there first: a note too long to leave it room
+	m.say("%s", strings.Repeat("told ", 60))
+	if v := bottom(); !strings.Contains(v, "told told") || strings.Contains(v, "opus-5-6") || w(v) > 160 {
+		t.Errorf("a long note: %s", v)
+	}
+	m.note = ""
+	// Another tab, another row's agent, not watched: as the daemon lists it
+	pickKey(t, m, "pr:acme/api#4127")
+	m.live = nil
+	m.where = func(string) (string, string) { return "", "" }
+	session := m.selected().Session
+	reply, _ := json.Marshal(wire.Reply{Agents: []wire.Info{{ID: session, Model: "claude-haiku-5-5", Mode: "acceptEdits"}}})
+	s.replies["agent_running"] = string(reply)
+	showTab(m, tabMain)
+	ask := m.askRunning()
+	if ask == nil || m.askRunning() != nil {
+		t.Fatal("not asked, or twice at once")
+	}
+	m.Update(ask())
+	if v := bottom(); !strings.Contains(v, " haiku-5-5 · accept edits "+sepLeft) {
+		t.Errorf("another tab: %s", v)
+	}
+	s.replies["agent_running"] = "!no daemon"
+	m.Update(m.askRunning()())
+	if v := bottom(); !strings.Contains(v, "haiku-5-5") {
+		t.Errorf("the daemon gone a moment: %s", v)
+	}
+	s.replies["agent_running"] = "{}"
+	m.Update(m.askRunning()())
+	if v := bottom(); strings.Contains(v, "haiku-5-5") {
+		t.Errorf("its agent gone: %s", v)
 	}
 }
 

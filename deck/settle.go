@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -18,8 +19,8 @@ import (
 
 // What an agent of the daemon's runs on: its model (m, or /model in its
 // prompt), its permission mode (M, /mode, or shift+tab in its prompt: the
-// next one), its effort (E, /effort). Told on its prompt box's bottom
-// border (see settledCard)
+// next one), its effort (E, /effort). Told in the
+// bottom line, its row selected (see runsOn)
 
 // agentModes: the permission modes to pick from, as Claude names them, as told,
 // what each does; shift+tab goes through the first three
@@ -176,31 +177,66 @@ func (m *model) nextMode(session string) tea.Cmd {
 	return m.setAgent(session, "mode", next.value, next.label)
 }
 
-// settledCard: a prompt box's card, what its agent runs on told on its
-// bottom left, when known: its model, dim, its effort, by its level (see
-// effortStyle), its mode but asking first (see modeStyle)
-func (m *model) settledCard(session string, card []string, width int, edge lipgloss.Style) []string {
-	l := m.live
-	if l == nil || l.session != session || len(card) == 0 {
-		return card
+// runningMsg: the daemon's agents, what each runs on, by session
+type runningMsg map[string]wire.Info
+
+// askRunning: each second, the row selected an agent's, whatever its tab:
+// the daemon asked what its agents run on (not watched for it: watching
+// tells it the agent's on screen, its "done" then not notified)
+func (m *model) askRunning() tea.Cmd {
+	r := m.selected()
+	if m.where == nil || m.runningAsked || r == nil || r.Session == "" { // (nil: the demo)
+		return nil
+	}
+	m.runningAsked = true
+	sh := m.sh
+	return func() tea.Msg {
+		var told wire.Reply
+		if out, err := sh("agent_running"); err != nil || clean.Unmarshal([]byte(out), &told) != nil {
+			return runningMsg(nil)
+		}
+		running := runningMsg{}
+		for _, a := range told.Agents {
+			running[a.ID] = a
+		}
+		return running
+	}
+}
+
+func (m *model) gotRunning(msg runningMsg) {
+	m.runningAsked = false
+	if msg != nil { // (the daemon not answering, restarting say: as last told)
+		m.running = msg
+	}
+}
+
+// runsOn: what the selected row's agent runs on, as the bottom line tells
+// it (see viewBottom), when known ("": not, or no agent of the daemon's):
+// its model, dim, its effort, by its level (see effortStyle), its mode but
+// asking first (see modeStyle)
+func (m *model) runsOn() string {
+	r := m.selected()
+	if r == nil || r.Session == "" {
+		return ""
+	}
+	on := m.running[r.Session]
+	model, effort, mode := on.Model, on.Effort, on.Mode
+	if l := m.live; l != nil && l.session == r.Session { // (watched: told as it changes)
+		model, effort, mode = cmp.Or(l.model, model), cmp.Or(l.effort, effort), cmp.Or(l.mode, mode)
 	}
 	var told []string
-	if l.model != "" {
-		told = append(told, dim.Render(modelName(l.model)))
+	if model != "" {
+		told = append(told, dim.Render(modelName(model)))
 	}
-	if l.effort != "" && l.effort != wire.NoEffort {
-		told = append(told, effortStyle(l.effort).Render(l.effort))
+	if effort != "" && effort != wire.NoEffort {
+		told = append(told, effortStyle(effort).Render(effort))
 	}
-	if i := slices.IndexFunc(agentModes, func(i pickItem) bool { return i.value == l.mode }); i > 0 {
-		told = append(told, modeStyle(l.mode).Render(strings.ToLower(agentModes[i].label)))
-	} else if i < 0 && l.mode != "" {
-		told = append(told, modeStyle(l.mode).Render(l.mode))
+	if i := slices.IndexFunc(agentModes, func(i pickItem) bool { return i.value == mode }); i > 0 {
+		told = append(told, modeStyle(mode).Render(strings.ToLower(agentModes[i].label)))
+	} else if i < 0 && mode != "" {
+		told = append(told, modeStyle(mode).Render(mode))
 	}
-	if label := strings.Join(told, dim.Render(" · ")); label != "" && w(label)+6 <= width {
-		card = slices.Clone(card)
-		card[len(card)-1] = cardFoot(label, width, edge)
-	}
-	return card
+	return strings.Join(told, dim.Render(" · "))
 }
 
 // modelName: a model's id, short: us.anthropic.claude-opus-5-6-20261001-v1:0,

@@ -20,7 +20,8 @@ import (
 // Sentry issue's); at its right a mid block, where the data stands
 // (gUpdated, how long ago; a failure: red; stale: yellow), then a dark one, what's
 // shown (see barKind). Between them a strip, the filter as it's typed
-// or kept, else what an action just told, else a request's card's keys.
+// or kept, else what an action just told, else a request's card's keys;
+// at its right, room left, what the row's agent runs on (see runsOn).
 // Blocks apart by powerline's slants, their colors by mode as nvim's (see
 // barColors). Too narrow: the row's block goes first, then where the data
 // stands
@@ -250,6 +251,10 @@ func (m *model) viewBottom() string {
 		l, r = draw(left, right)
 	}
 	room := max(m.width-w(l)-w(r), 0)
-	strip := shade(pad(cut(m.barStrip(room), room), room), room, barStyle(t.stripInk, t.strip))
+	told := cut(m.barStrip(room), room)
+	if on := m.runsOn(); on != "" && w(told)+w(on)+3 <= room { // (what's told there first)
+		told = pad(told, room-w(on)-1) + on
+	}
+	strip := shade(pad(told, room), room, barStyle(t.stripInk, t.strip))
 	return lipgloss.NewStyle().MaxWidth(m.width).Render(l + strip + r)
 }

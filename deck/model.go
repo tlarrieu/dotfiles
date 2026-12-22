@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"deck/agentd/wire"
 	"deck/board"
 	"deck/clean"
 	"deck/settings"
@@ -89,14 +90,16 @@ type model struct {
 	hiddenTaken map[string]int       // the projects' view's tickets someone else has, hidden, by section (see list)
 	wheelSeq    int                  // the wheel's notches: a fetch once the last one rests (see wheelRest)
 
-	title       string                     // the window's, as last set (see Update)
-	nvimUp      bool                       // neovim given the terminal (t, c, ctrl+,: see nvim.go, describe.go, editsettings.go)
-	detailFull  bool                       // the details across the window, the list hidden (tab, see panes)
-	sessionBase map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
-	tab         int                        // the tab chosen (see shownTab)…
-	tabRow      string                     // …on this row (another: its own, see landTab)
-	scroll      int
-	drawnScroll int // the scroll as last drawn: which way it went since (see snapSticky)
+	title        string               // the window's, as last set (see Update)
+	running      map[string]wire.Info // what the daemon's agents run on, by session, as last told; asked now (see askRunning)
+	runningAsked bool
+	nvimUp       bool                       // neovim given the terminal (t, c, ctrl+,: see nvim.go, describe.go, editsettings.go)
+	detailFull   bool                       // the details across the window, the list hidden (tab, see panes)
+	sessionBase  map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
+	tab          int                        // the tab chosen (see shownTab)…
+	tabRow       string                     // …on this row (another: its own, see landTab)
+	scroll       int
+	drawnScroll  int // the scroll as last drawn: which way it went since (see snapSticky)
 
 	filter    textinput.Model
 	filtering bool
@@ -1123,12 +1126,14 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.flushSeen()
 		m.flushLevels()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
-			m.glowTick(), m.peekFetch(), m.seeDone())
+			m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning())
 	case glowMsg:
 		m.glowArmed, m.glowAt = false, time.Time(msg)
 		return m, m.glowTick()
 	case picsWantedMsg:
 		return m, fetchPics()
+	case runningMsg:
+		m.gotRunning(msg)
 	case codeWantedMsg:
 		return m, fetchCode()
 	case codeMsg:

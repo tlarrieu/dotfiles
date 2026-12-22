@@ -150,6 +150,13 @@ var native = map[string]func(a args) (string, error){
 		b, err := json.Marshal(r)
 		return string(b), err
 	},
+	"agent_running": func(args) (string, error) { // (the daemon's agents, as told: JSON)
+		r, err := wire.Answer(wire.Request{Do: "list"})
+		if err != nil {
+			return "", err
+		}
+		return marshal(r, nil)
+	},
 	"agent_adopt": func(a args) (string, error) {
 		return "", wire.Do(wire.Request{Do: "adopt", Agent: a.at(0)})
 	},

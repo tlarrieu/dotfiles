@@ -262,14 +262,9 @@ const starting = gAgentSpawning + " Starting its agent…"
 func (m *model) glowCard(lines []string, label string, width int) ([]string, lipgloss.Style) {
 	edge := m.thinkingStyle()
 	card := cardBoxIn(lines, width, edge)
-	card[len(card)-1] = cardFoot(edge.Render(label), width, edge)
+	label = edge.Render(label)
+	card[len(card)-1] = edge.Render("╰─ ") + label + edge.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
 	return card, edge
-}
-
-// cardFoot: a card's bottom border (width wide, edge its style), label on
-// its left, styled already
-func cardFoot(label string, width int, edge lipgloss.Style) string {
-	return edge.Render("╰─ ") + label + edge.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
 }
 
 // renderTurns: the cards of the turns but the last; the last's lines, its
