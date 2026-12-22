@@ -255,7 +255,8 @@ type model struct {
 	flash map[string]time.Time // rows changed lately, until then
 	// Rows an agent was asked for from here (f, s), since then (see
 	// spawning)
-	spawns map[string]time.Time
+	spawns      map[string]time.Time
+	spawnsBelow map[string]time.Time // those with an agent on a checkout of theirs, since when (see spawnBelow)
 	// The first prompts of agents on their way, by row key, as deck sent
 	// them (agent-pr's own: its mark's, see spawnPrompt)
 	spawnPrompts map[string]string
@@ -333,7 +334,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	m := &model{
 		filter: f, spin: spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: spinFrames, FPS: time.Second / 8}),
 			spinner.WithStyle(blue)),
-		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{}, spawnPrompts: map[string]string{},
+		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{}, spawnsBelow: map[string]time.Time{}, spawnPrompts: map[string]string{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, crews: map[string]transcript.Crew{}, crewsOf: map[string]*transcript.Crews{}, fetching: map[string]bool{},
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
 		requests: map[string]*agentRequest{}, answered: map[string]string{},

@@ -115,6 +115,7 @@ func (m *model) pushFor(r *board.Row) tea.Cmd {
 // there once its session's up
 func (m *model) spawnFor(r *board.Row, prompt string) {
 	m.spawns[r.Key] = m.now
+	delete(m.spawnsBelow, r.Key)
 	m.spawnPrompts[r.Key] = strings.TrimSpace(prompt)
 	if s := m.selected(); s != nil && s.Key == r.Key {
 		m.setTab(tabAgent)
@@ -200,15 +201,30 @@ type spawnEndedMsg struct {
 // spawnShown: how long a spawn shows at most (a failing one tells so)
 const spawnShown = 5 * time.Minute
 
+// spawnBelow: how long an agent up on a checkout of a row's (a child) is
+// taken as still on its way to it: its worktree read before it was on its
+// branch (detached, see agents.Spawn), local-work soon tells it there
+const spawnBelow = 20 * time.Second
+
 // spawning: whether r's agent is on its way, asked for here: until one's up
-// on it, or on a checkout of it (a child)
+// on it, or on a checkout of it, there to stay (see spawnBelow)
 func (m *model) spawning(r *board.Row) bool {
 	at, ok := m.spawns[r.Key]
 	if !ok {
 		return false
 	}
-	if m.now.Sub(at) > spawnShown || m.agentOn(r.Key) {
+	up, below := m.agentOn(r.Key)
+	if below && !up {
+		since, seen := m.spawnsBelow[r.Key]
+		if !seen {
+			since = m.now
+			m.spawnsBelow[r.Key] = since
+		}
+		up = m.now.Sub(since) > spawnBelow
+	}
+	if m.now.Sub(at) > spawnShown || up {
 		delete(m.spawns, r.Key)
+		delete(m.spawnsBelow, r.Key)
 		delete(m.spawnPrompts, r.Key)
 		return false
 	}
@@ -259,13 +275,16 @@ func (m *model) eggFor(r *board.Row) egg {
 	return noEgg
 }
 
-func (m *model) agentOn(key string) bool {
+// agentOn: whether an agent's up on the row of key; on a checkout of it (a
+// child)
+func (m *model) agentOn(key string) (up, below bool) {
 	for _, r := range m.rows {
-		if (r.Key == key || strings.HasPrefix(r.Key, key+":")) && r.Agent != "" {
-			return true
+		if r.Agent != "" {
+			up = up || r.Key == key
+			below = below || strings.HasPrefix(r.Key, key+":")
 		}
 	}
-	return false
+	return up, below
 }
 
 // browse: the browser window already showing page focused, else one

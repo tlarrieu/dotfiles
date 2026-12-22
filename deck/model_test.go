@@ -1202,6 +1202,45 @@ func TestSpawnTabHeld(t *testing.T) {
 	}
 }
 
+// Its agent up on a checkout of it, read before its worktree was on its
+// branch: on its way still, its Agent tab held, till it's on its own row; there
+// to stay: its egg gone in a while
+func TestSpawnTabHeldBelow(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["pr_spawning_now"], s.replies["pr_agent"] = "!", "new"
+	pick(t, m, "#4133")
+	press(m, "tab")
+	press(m, "f")
+	r := m.selected()
+	child := *r
+	child.Key, child.Child, child.Parent, child.Number = r.Key+":/w/api-2:-", true, r, 0
+	child.Agent, child.Session = "running", "new"
+	at := slices.Index(m.rows, r)
+	m.Update(boardMsg{rows: slices.Insert(slices.Clone(m.rows), at+1, &child)})
+	if m.View(); m.selected().Key != r.Key || m.shownTab() != tabAgent || m.eggFor(m.selected()) != eggSpawning {
+		t.Fatalf("on a checkout: %s, tab %d, egg %d", m.selected().Key, m.shownTab(), m.eggFor(m.selected()))
+	}
+	below := m.rows
+	up := *r
+	up.Agent, up.Session = "running", "new"
+	rows := slices.Delete(slices.Clone(m.rows), at+1, at+2)
+	rows[at] = &up
+	m.Update(boardMsg{rows: rows})
+	if m.View(); m.selected().Session != "new" || m.shownTab() != tabAgent || m.eggFor(m.selected()) != noEgg {
+		t.Errorf("on its row: %q, tab %d", m.selected().Session, m.shownTab())
+	}
+
+	m.Update(boardMsg{rows: below})
+	m.spawnFor(m.selected(), "")
+	if m.eggFor(m.selected()) != eggSpawning {
+		t.Fatal("asked again: no egg")
+	}
+	m.now = m.now.Add(spawnBelow + time.Second)
+	if m.eggFor(m.selected()) != noEgg {
+		t.Error("there to stay: its egg kept")
+	}
+}
+
 // rowShown: the row of key, as shown
 func rowShown(m *model, key string) string {
 	for _, r := range m.visible {
