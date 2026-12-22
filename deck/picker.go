@@ -446,7 +446,9 @@ func (m *model) viewPicker(width int) string {
 	for len(lines) < top+p.body { // (its room kept: it stays as it opened)
 		lines = append(lines, "")
 	}
-	lines = append(lines, "")     // (a line under its last)
+	if p.small { // (a line under its last, as over its title)
+		lines = append(lines, "")
+	}
 	for i, l := range lines[1:] { // (the panel's: a cell of it each side)
 		lines[i+1] = shade(pad(" "+l, inner+2), inner+2, prompt) // (padded: no theme, no shade)
 	}

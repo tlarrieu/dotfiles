@@ -217,3 +217,26 @@ func TestPickerFixedChoices(t *testing.T) {
 		t.Errorf("clicked: %q", got)
 	}
 }
+
+// Its last line its list's, right over the bottom line; a few fixed
+// choices: a blank one under them, as over their title
+func TestPickerNoBlankUnder(t *testing.T) {
+	m, _ := focusModel(t, longDiff(30, 3))
+	last := func() string {
+		_ = m.View()
+		box := strings.Split(ansi.Strip(m.viewPicker(m.width)), "\n")
+		return strings.TrimSpace(box[len(box)-1])
+	}
+	press(m, "ctrl+t")
+	if got := last(); got != "20 more below" {
+		t.Errorf("its last line: %q", got)
+	}
+	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	if at := len(lines) - 2; !strings.Contains(lines[at], "20 more below") {
+		t.Errorf("not right over the bottom line:\n%s", strings.Join(lines[at-3:], "\n"))
+	}
+	m.picker = newPicker(nil, "state", []pickItem{{label: "one"}, {label: "two"}}, false, nil).fixedChoices()
+	if got := last(); got != "" {
+		t.Errorf("fixed choices: %q right at the edge", got)
+	}
+}
