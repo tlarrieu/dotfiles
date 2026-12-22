@@ -326,6 +326,7 @@ func newDemo(filter string) *model {
 	m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(now)
 	m.tickets = demoTickets(now)
 	demoUnspawned(m)
+	m.crews = demoCrews(now)
 	m.running = map[string]wire.Info{"1": {Tokens: 116_000, Window: 200_000}, "2": {Tokens: 158_000, Window: 200_000},
 		"3": {Tokens: 186_000, Window: 200_000}} // (their contexts: see context.go)
 	ran := make(chan error)
@@ -390,6 +391,16 @@ func demoTickets(now time.Time) map[string]*ticketDetail {
 	sub := &ticketDetail{fetched: fetched{static: true}}
 	sub.Issue.Description = "Run the generated XML through the official schematron in CI."
 	return map[string]*ticketDetail{"INV-31": urgent, "INV-12": review, "INV-28": late, "INV-29": sub}
+}
+
+// The demo agents' subagents, by session (see subagents.go)
+func demoCrews(now time.Time) map[string]transcript.Crew {
+	ago := func(s int) time.Time { return now.Add(-time.Duration(s) * time.Second) }
+	return map[string]transcript.Crew{"2": {Prompted: ago(200), Subagents: []transcript.Subagent{
+		{ID: "a", About: "Rounding review", Started: ago(130), Last: ago(2), Tool: "Grep", On: "round(", Tokens: 61_000},
+		{ID: "b", About: "Invoice specs", Started: ago(128), Last: ago(5), Tool: "Read", On: "spec/models/invoice_spec.rb", Tokens: 48_000},
+		{ID: "c", About: "Credit notes", Started: ago(128), Last: ago(36), State: transcript.SubDone, Said: "No other caller rounds a negative total", Tokens: 35_000},
+	}}}
 }
 
 // The demo agents' transcripts, by session

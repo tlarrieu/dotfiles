@@ -21,6 +21,7 @@ import (
 	"deck/clean"
 	"deck/settings"
 	"deck/source"
+	"deck/transcript"
 )
 
 const (
@@ -230,8 +231,10 @@ type model struct {
 	confirm *confirm // the dialog open, if any (see flows.go)
 	ask     *ask
 
-	logs    map[string]*agentLog // agents' transcripts, by session (see agent.go)
-	reading map[string]bool      // those being read
+	logs    map[string]*agentLog         // agents' transcripts, by session (see agent.go)
+	reading map[string]bool              // those being read
+	crews   map[string]transcript.Crew   // their subagents (see subagents.go)
+	crewsOf map[string]*transcript.Crews // what reads them
 	// A check of the shown one's due (see pollMsg)
 	wanted    string // an agent to show, asked from outside (see show.go), when
 	wantedAt  time.Time
@@ -330,7 +333,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		filter: f, spin: spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: spinFrames, FPS: time.Second / 8}),
 			spinner.WithStyle(blue)),
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{}, spawnPrompts: map[string]string{},
-		logs: map[string]*agentLog{}, reading: map[string]bool{}, fetching: map[string]bool{},
+		logs: map[string]*agentLog{}, reading: map[string]bool{}, crews: map[string]transcript.Crew{}, crewsOf: map[string]*transcript.Crews{}, fetching: map[string]bool{},
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
 		requests: map[string]*agentRequest{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
@@ -435,6 +438,8 @@ func (m *model) forget() {
 	forget(m.tickets, tickets)
 	forget(m.issues, issues)
 	forget(m.logs, sessions)
+	forget(m.crews, sessions)
+	forget(m.crewsOf, sessions)
 	for key, until := range m.flash {
 		if m.now.After(until) {
 			delete(m.flash, key)

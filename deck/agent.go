@@ -53,8 +53,9 @@ type transcriptMsg struct {
 	appended bool         // entries: those after the ones kept (else all of them)
 	prompts  []readPrompt // the prompts in all of what was read (entries: its last keepEntries)
 	err      string
-	waiting  bool          // its transcript not there yet
-	request  *agentRequest // what it asks of me, pending (see answer.go)
+	waiting  bool            // its transcript not there yet
+	request  *agentRequest   // what it asks of me, pending (see answer.go)
+	crew     transcript.Crew // its subagents (see subagents.go)
 }
 
 // keepEntries: the last ones deck keeps of a transcript
@@ -94,7 +95,11 @@ func (m *model) pollTranscript() tea.Cmd {
 		size, mod, was, end = log.size, log.mod, log.path, log.end
 	}
 	m.reading[session] = true
-	where := m.where
+	where, crews := m.where, m.crewsOf[session]
+	if crews == nil {
+		crews = &transcript.Crews{}
+		m.crewsOf[session] = crews
+	}
 	return func() tea.Msg {
 		path, harness := where(session)
 		msg := transcriptMsg{session: session, size: size, mod: mod, request: readRequest(session)}
@@ -106,6 +111,7 @@ func (m *model) pollTranscript() tea.Cmd {
 			msg.err = fmt.Sprintf("Can't read %s's transcripts", harness)
 			return msg
 		}
+		msg.crew = crews.Read(path, startOf(source.ReadAgent(session).Get("pid"))) // (whatever its own transcript: theirs grow the while)
 		st, err := os.Stat(path)
 		if errors.Is(err, fs.ErrNotExist) && (log == nil || len(log.entries) == 0) {
 			// Not written yet (its harness writes it once its first prompt is
@@ -154,6 +160,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		m.gotRequest(msg.session, msg.request)
 	}
 	m.pollArmed = true
+	m.crews[msg.session] = msg.crew
 	every := pollEvery
 	if msg.err != "" { // (unknown, gone, another harness's: not every 300ms)
 		every = pollFailed

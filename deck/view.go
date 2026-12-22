@@ -369,14 +369,15 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 }
 
 // agentFoot: what the Agent tab pins under its transcript, whatever its
-// scroll (see paneBody), as tall as it is: what its agent asks of me,
-// then my prompts pending (sending, queued), its draft
+// scroll (see paneBody), as tall as it is: its subagents (see
+// subagents.go), what its agent asks of me, then my prompts pending
+// (sending, queued), its draft
 func (m *model) agentFoot(r *board.Row, width int) []string {
 	if r == nil || r.Session == "" || m.eggFor(r) == eggFailed {
 		return nil
 	}
 	onSent := r.Agent == "running" && m.sending(r.Session) >= 0 // (Thinking… on it: see agentContent)
-	foot := m.requestCard(r.Session, width)
+	foot := append(m.crewCard(r.Session, r.Agent == "running", width), m.requestCard(r.Session, width)...)
 	if m.peekOn != nil { // (a peek's: to look, no prompt to type, see peek.go)
 		return foot
 	}

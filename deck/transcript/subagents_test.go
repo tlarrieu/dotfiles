@@ -1,0 +1,93 @@
+package transcript
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// A session's subagents, read as they go: one told over by a notification
+// (queued), one told to go on since, one failed, one run by a call that
+// returned, one it started itself; one left by a process gone
+func TestCrews(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "s.jsonl")
+	at := func(s int) string { return time.Unix(1_800_000_000+int64(s), 0).UTC().Format(time.RFC3339) }
+	add := func(file string, lines ...string) {
+		t.Helper()
+		_ = os.MkdirAll(filepath.Dir(file), 0o755)
+		f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		_, _ = f.WriteString(strings.Join(lines, "\n") + "\n")
+	}
+	kid := func(id string) string { return filepath.Join(dir, "s", "subagents", "agent-"+id+".jsonl") }
+	start := func(id string, s int) {
+		add(strings.TrimSuffix(kid(id), ".jsonl")+".meta.json", `{"description":"Look at `+id+`","toolUseId":"toolu_`+id+`"}`)
+		add(kid(id), `{"type":"user","isSidechain":true,"timestamp":"`+at(s)+`","message":{"content":"Go"}}`)
+	}
+	tool := func(id string, s int, name, input string) {
+		add(kid(id), `{"type":"assistant","isSidechain":true,"timestamp":"`+at(s)+`","message":{"usage":{"input_tokens":1,"cache_read_input_tokens":`+"4000"+`},"content":[{"type":"tool_use","name":"`+name+`","input":`+input+`}]}}`)
+	}
+	told := func(id, status string) string {
+		return `<task-notification>\n<task-id>` + id + `</task-id>\n<status>` + status + `</status>\n</task-notification>`
+	}
+	queued := func(s int, id, status string) string {
+		return `{"type":"queue-operation","operation":"enqueue","timestamp":"` + at(s) + `","content":"` + told(id, status) + `"}`
+	}
+	var c Crews
+	read := func() map[string]Subagent {
+		t.Helper()
+		out := map[string]Subagent{}
+		for _, s := range c.Read(path, time.Unix(1_800_000_000, 0)).Subagents {
+			out[s.ID] = s
+		}
+		return out
+	}
+
+	add(path, `{"type":"user","timestamp":"`+at(1)+`","message":{"content":"Review it"}}`)
+	if got := c.Read(path, time.Time{}); len(got.Subagents) != 0 {
+		t.Errorf("none: %+v", got)
+	}
+	for i, id := range []string{"aa", "bb", "cc", "dd"} {
+		start(id, 10+i)
+	}
+	tool("aa", 20, "Grep", `{"pattern":"round("}`)
+	got := read()
+	if a := got["aa"]; len(got) != 4 || a.State != SubRunning || a.About != "Look at aa" || a.Tool != "Grep" || a.On != "round(" || a.Tokens != 4001 ||
+		a.Last.Sub(a.Started) != 10*time.Second {
+		t.Errorf("running: %+v", a)
+	}
+
+	tool("aa", 30, "SubagentHandback", `{"message":"All fine\nin detail"}`)
+	add(path, queued(31, "aa", "completed"), queued(32, "bb", "failed"),
+		`{"type":"user","timestamp":"`+at(33)+`","toolUseResult":{"status":"async_launched"},"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_dd","content":"started"}]}}`,
+		`{"type":"user","timestamp":"`+at(33)+`","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_xx","content":"`+told("dd", "completed")+`"}]}}`,
+		`{"type":"user","timestamp":"`+at(34)+`","toolUseResult":{"status":"completed"},"message":{"content":[{"type":"tool_result","tool_use_id":"toolu_cc","content":"ok"}]}}`)
+	got = read()
+	if a := got["aa"]; a.State != SubDone || a.Said != "All fine …" || a.Tool != "Grep" {
+		t.Errorf("over: %+v", a)
+	}
+	if got["bb"].State != SubFailed || got["cc"].State != SubDone || got["dd"].State != SubRunning {
+		t.Errorf("failed, returned, launched (one quoted): %+v", got)
+	}
+
+	tool("aa", 40, "Read", `{"file_path":"x.rb"}`)
+	start("ee", 41)
+	add(kid("dd"), queued(42, "ee", "completed"))
+	if got = read(); got["aa"].State != SubRunning || got["ee"].State != SubDone {
+		t.Errorf("gone on, one of its own: %+v", got)
+	}
+	add(path, queued(43, "aa", "completed"), `{"type":"user","timestamp":"`+at(44)+`","message":{"content":"And now?"}}`)
+	crew := c.Read(path, time.Unix(1_800_000_000+100, 0))
+	if !crew.Prompted.Equal(time.Unix(1_800_000_044, 0)) || crew.Subagents[0].ID != "aa" || crew.Subagents[0].State != SubDone || crew.Subagents[3].State != SubStopped {
+		t.Errorf("another process: %+v", crew)
+	}
+	if other := c.Read(filepath.Join(dir, "other.jsonl"), time.Time{}); len(other.Subagents) != 0 {
+		t.Errorf("another session's: %+v", other)
+	}
+}
