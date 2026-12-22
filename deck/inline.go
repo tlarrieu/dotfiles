@@ -407,8 +407,8 @@ func (m *model) sending(session string) int {
 // promptTail: under session's transcript, the prompts sent it pending
 // (faint, as a turn to come: sending, queued), each a card (its draft:
 // in its box, see agentBox). working: its agent at work on the
-// one sending (see sending): its border glowing, Thinking… on its bottom
-// left, as agentTab's last card's
+// one sending (see sending): Thinking… on its bottom left, as agentTab's
+// last card's
 func (m *model) promptTail(session string, working bool, width int) []string {
 	var out []string
 	inner := max(width-4, 1)
@@ -428,14 +428,11 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 			state = "queued, for after its turn"
 		}
 		// Its state on its top border (no lines of its own)
-		var card []string
-		edge := cardLine
+		card := cardBox(lines, width)
 		if i == on {
-			card, edge = m.glowCard(lines, thinking, width)
-		} else {
-			card = cardBox(lines, width)
+			card = m.workingCard(lines, thinking, width)
 		}
-		card[0] = cardLabel(state, width, edge)
+		card[0] = cardLabel(state, width, cardLine)
 		out = append(out, card...)
 	}
 	return out

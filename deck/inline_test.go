@@ -224,10 +224,9 @@ func TestWorkingGlows(t *testing.T) {
 		m.glowAt = start.Add(c.at)
 		content := strings.Join(agentLines(m, r, 80), "\n")
 		glow := lipgloss.NewStyle().Foreground(lipgloss.Color(c.want))
-		top := glow.Render("╭" + strings.Repeat("─", 78) + "╮")
-		at, sent := strings.LastIndex(content, glow.Render("╰─ ")+glow.Render(thinking)), strings.Index(content, gPrompt+" after that")
-		if !strings.Contains(content, top) {
-			t.Errorf("at %v: its border not %s", c.at, c.want)
+		at, sent := strings.LastIndex(content, cardLine.Render("╰─ ")+glow.Render(thinking)), strings.Index(content, gPrompt+" after that")
+		if strings.Contains(content, glow.Render("╭"+strings.Repeat("─", 78)+"╮")) {
+			t.Errorf("at %v: its border glowing too", c.at)
 		}
 		if at < 0 || sent < at {
 			t.Errorf("at %v: not %s, over the prompt pending (%d, %d)", c.at, c.want, at, sent)
@@ -260,12 +259,12 @@ func TestWorkingGlows(t *testing.T) {
 		t.Error("no frame due, glowing, or two")
 	}
 	glowTo = ""
-	edge := blue.Faint(true).Render("╰─ ")
+	edge := cardLine.Render("╰─ ")
 	if !strings.Contains(strings.Join(agentLines(m, r, 80), "\n"), edge+blue.Faint(true).Render(thinking)) || m.glowing() {
 		t.Error("no theme: not dimmed, still")
 	}
 	r.Agent = "attention"
-	if content := strings.Join(agentLines(m, r, 80), "\n"); strings.Contains(content, thinking) || strings.Contains(content, edge) {
+	if content := strings.Join(agentLines(m, r, 80), "\n"); strings.Contains(content, thinking) {
 		t.Error("thinking at rest")
 	}
 }
@@ -689,10 +688,10 @@ func TestShippedGlows(t *testing.T) {
 	}
 }
 
-// The prompt its agent works on, its card glowing (Thinking…): its lines
+// The prompt its agent works on, Thinking… on its card: its lines
 // as wide as the plain card's, none cut short (cardBox once padded them
-// in place, the glowing card padding them again: a … for each border)
-func TestGlowingPromptCardFits(t *testing.T) {
+// in place, the card at work padding them again: a … for each border)
+func TestWorkingPromptCardFits(t *testing.T) {
 	glowFrom, glowTo = "#000000", "#6496c8"
 	t.Cleanup(func() { glowFrom, glowTo = "", "" })
 	m, _ := demoModel(t)

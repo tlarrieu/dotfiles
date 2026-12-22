@@ -12,7 +12,6 @@ import (
 	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/source"
@@ -37,7 +36,7 @@ type agentLog struct {
 	static  bool // the demo's: never read
 
 	// Rendered, for this width (rendering it all each frame is too slow):
-	// its cards but the last; the last's lines, its card (drawn glowing
+	// its cards but the last; the last's lines, its card (drawn anew
 	// while its agent's at work, see agentTab)
 	lines, last, lastCard []string
 	width                 int  // (0: not rendered yet)
@@ -194,7 +193,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 }
 
 // agentBusy: whether the Agent tab reads its transcript (its spinner
-// turns; its agent on its way: its card glowing instead, see agentContent)
+// turns; its agent on its way: its card tells instead, see agentContent)
 func (m *model) agentBusy() bool {
 	r := m.selected()
 	if !m.detailShown() || m.shownTab() != tabAgent || r == nil {
@@ -226,8 +225,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	case len(log.entries) == 0 && len(live) > 0 && !running: // (why its turn failed, say)
 		return cardBox(live, width)
 	case len(log.entries) == 0 && len(live) > 0:
-		card, _ := m.glowCard(slices.Clone(live), thinking, width)
-		return card
+		return m.workingCard(live, thinking, width)
 	case log.waiting, len(log.entries) == 0: // (no transcript yet: nothing said, in a card as its turns are)
 		if typing { // (the prompt's card alone)
 			return nil
@@ -238,11 +236,11 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, true, m.toolsOpen)
 		log.width, log.open = width, m.toolsOpen
 	}
-	// Its agent at work: its last card's border blue, Thinking… on its
-	// bottom left, both glowing (see thinkingStyle)
+	// Its agent at work: Thinking… on its last card's bottom left, glowing
+	// (see thinkingStyle)
 	last := log.lastCard
 	if turn := withLive(log.last, live); running && len(turn) > 0 {
-		last, _ = m.glowCard(slices.Clone(turn), thinking, width)
+		last = m.workingCard(turn, thinking, width)
 	} else if len(live) > 0 {
 		last = cardBox(turn, width)
 	}
@@ -256,15 +254,17 @@ const thinking = gThinking + " Thinking…"
 // border (see agentContent)
 const starting = gAgentSpawning + " Starting its agent…"
 
-// glowCard: lines in a card width wide, its border glowing (see
-// thinkingStyle), label on its bottom left, in the glow too; and that
-// border's style, for its top border's label (see promptTail)
-func (m *model) glowCard(lines []string, label string, width int) ([]string, lipgloss.Style) {
-	edge := m.thinkingStyle()
-	card := cardBoxIn(lines, width, edge)
-	label = edge.Render(label)
-	card[len(card)-1] = edge.Render("╰─ ") + label + edge.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
-	return card, edge
+// workingCard: lines in a card width wide, label on its bottom left, it
+// alone glowing (see thinkingStyle)
+func (m *model) workingCard(lines []string, label string, width int) []string {
+	card := cardBox(lines, width)
+	card[len(card)-1] = cardFoot(m.thinkingStyle().Render(label), width)
+	return card
+}
+
+// cardFoot: a card's bottom border, width wide, label (styled) on its left
+func cardFoot(label string, width int) string {
+	return cardLine.Render("╰─ ") + label + cardLine.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
 }
 
 // renderTurns: the cards of the turns but the last; the last's lines, its
