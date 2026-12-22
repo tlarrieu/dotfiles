@@ -71,7 +71,7 @@ func home(path string) string {
 	return path
 }
 
-// currentProject: ~/.project's, awesome's dev window's
+// currentProject: ~/.project's, super+x's (see config/awesome/keymaps.lua)
 func currentProject() string {
 	h, _ := os.UserHomeDir()
 	b, _ := os.ReadFile(filepath.Join(h, ".project"))

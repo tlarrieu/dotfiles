@@ -194,8 +194,8 @@ func main() {
 	if !*demo {
 		defer writePid()() // (super+u's: see next.go)
 		go watchNext(p)
-		if session := agents.TakeShown(); session != "" { // (started for it: see show.go)
-			go p.Send(showMsg(session))
+		if asked := agents.TakeShown(); asked != "" { // (started for it: see show.go, project.go)
+			go p.Send(askedMsg(asked))
 		}
 		// local-work's cache lags: refreshed behind us, for the next look
 		_, _ = spawn(nil, "local-work")

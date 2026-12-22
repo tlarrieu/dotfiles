@@ -90,11 +90,10 @@ local keyboard = {
 
     -- [[ Applications ]] ------------------------------------------------------
 
-    spawner.key({ super }, '.', {
-      app = spawner.terminal('nvim', { class = 'config', directory = dotfiles }),
-      props = { class = 'config' },
-      signal = spawner.actions.JUMP,
-    }),
+    -- Projects, in deck: the agent there, started if there's none (t, ctrl+s
+    -- on its row: nvim, git)
+    awful.key({ super }, '.', function() deck.project(dotfiles) end),
+    awful.key({ super }, 'x', function() deck.project(dev()) end),
     spawner.key({ super }, 'w', {
       app = spawner.shell('work'),
       props = { class = 'work' },
@@ -109,16 +108,6 @@ local keyboard = {
     spawner.key({ super, ctrl }, 'g', {
       app = spawner.shell('email'),
       props = { name = 'neomutt' },
-      signal = spawner.actions.JUMP,
-    }),
-    spawner.key({ super }, 'x', {
-      app = function()
-        return spawner.terminal('nvim', {
-          class = 'dev',
-          directory = dev(),
-        })
-      end,
-      props = { class = 'dev' },
       signal = spawner.actions.JUMP,
     }),
     spawner.key({ super, shift }, 'x', {

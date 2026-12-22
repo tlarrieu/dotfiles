@@ -32,7 +32,8 @@ func Show(session string) error {
 
 func shownFile() string { return filepath.Join(source.RuntimeHome(), "deck", "show") }
 
-// TakeShown: the agent deck's asked to show ("": none), taken: once. One
+// TakeShown: the agent deck's asked to show, or the project (its path: left
+// there by awesome, see config/awesome/deck.lua) ("": none), taken: once. One
 // left long ago (awesome gone, say): not
 func TakeShown() string {
 	info, err := os.Stat(shownFile())

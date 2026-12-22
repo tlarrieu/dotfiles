@@ -44,7 +44,7 @@ func (m *model) showWanted() tea.Cmd {
 		return nil
 	}
 	m.wanted = ""
-	if m.confirm != nil || m.ask != nil || m.answer != nil || m.picker != nil || m.filtering {
+	if m.dialogUp() {
 		m.say("%s: its agent is on its row (a dialog's open)", r.Label())
 		return nil
 	}

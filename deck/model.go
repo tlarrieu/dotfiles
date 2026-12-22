@@ -231,9 +231,12 @@ type model struct {
 	// A check of the shown one's due (see pollMsg)
 	wanted    string // an agent to show, asked from outside (see show.go), when
 	wantedAt  time.Time
-	live      *liveAgent // the daemon's agent watched (see live.go)
-	toolsOpen bool       // the Agent tabs' tools unfolded (see tools.go)
-	liveAsked string     // (the last one to be, when)
+	startedIn string // a project's checkout an agent was started in, to show as it comes (see project.go), when
+	startedAt time.Time
+	project   *projectMsg // one asked for behind neovim, for once it's over
+	live      *liveAgent  // the daemon's agent watched (see live.go)
+	toolsOpen bool        // the Agent tabs' tools unfolded (see tools.go)
+	liveAsked string      // (the last one to be, when)
 	liveAt    time.Time
 	pollArmed bool
 	// The Thinking… label's glow (see glow.go): its frame due, its time
@@ -1147,6 +1150,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		gotPic(msg)
 	case answerSentMsg:
 		m.gotAnswerSent(msg)
+	case projectMsg:
+		return m, m.openProject(msg)
 	case showMsg:
 		m.wanted, m.wantedAt = string(msg), time.Now()
 		return m, m.showWanted()
@@ -1200,7 +1205,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
 		m.unspawned = m.readUnspawned()
-		return m, tea.Batch(m.fetchDetails(), m.pruneAcked(), m.pruneRefs(), m.showWanted()) // the one shown, its row changed (see setRows); the others prefetched
+		return m, tea.Batch(m.fetchDetails(), m.pruneAcked(), m.pruneRefs(), m.showWanted(), m.showStarted()) // the one shown, its row changed (see setRows); the others prefetched
 	case notesMsg: // an agent wrote one (see watchNotes)
 		m.notes = msg
 		return m, nil

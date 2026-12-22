@@ -217,8 +217,6 @@ local config = {
   { icon = '', rule = { class = 'man' } },
   { icon = '', rule = { class = 'dungeondraft.exe' } },
   { icon = '', rule = { class = 'Nemo' } },
-  { icon = '', rule = { class = 'config' } },
-  { icon = '', rule = { class = 'dev' } },
   { icon = '', rule = { class = 'firefox' } },
   { icon = '', rule = { class = 'thunderbird_thunderbird' } },
   { icon = '󰭠', rule = { class = 'Lxappearance' } },

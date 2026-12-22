@@ -48,4 +48,18 @@ M.next = function() bring('deck --next', 'SIGUSR2') end
 -- The agent it's told to show (see Show in deck/agents/show.go)
 M.show = function() bring('deck') end
 
+-- The project at `dir`: the agent there, started if there's none (see
+-- deck/project.go); focused already: the next one there. Left for deck to
+-- take, as Show does
+M.project = function(dir)
+  local run = string.format('%s/deck', os.getenv('XDG_RUNTIME_DIR') or '/tmp')
+  os.execute(string.format("mkdir -p -m 700 '%s'", run))
+  local f = io.open(run .. '/show', 'w')
+  if not f then return end
+  local c = client.focus
+  f:write(dir, '\n', c and c.class == 'deck' and c.screen == mouse.screen and 'next\n' or '')
+  f:close()
+  bring('deck')
+end
+
 return M

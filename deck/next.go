@@ -50,8 +50,8 @@ func watchNext(p *tea.Program) {
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, syscall.SIGUSR1, syscall.SIGUSR2)
 	for s := range sigs {
-		if session := agents.TakeShown(); session != "" && s == syscall.SIGUSR1 { // (an agent asked for: see show.go)
-			p.Send(showMsg(session))
+		if asked := agents.TakeShown(); asked != "" && s == syscall.SIGUSR1 { // (an agent, a project asked for: see show.go, project.go)
+			p.Send(askedMsg(asked))
 			continue
 		}
 		p.Send(nextMsg{top: s == syscall.SIGUSR1})

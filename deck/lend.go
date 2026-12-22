@@ -46,11 +46,15 @@ func (m *model) besideNvim(msg tea.Msg) bool {
 }
 
 // nvimGone: deck in sight again: its agent watched at once, the one asked
-// for meanwhile (see showWanted) shown, its files counted (committed there,
+// for meanwhile (see showWanted), or the project, shown, its files counted (committed there,
 // maybe)
 func (m *model) nvimGone() tea.Cmd {
 	m.liveAsked = ""
 	show := m.showWanted()
 	m.dirty.next = time.Time{}
+	if p := m.project; p != nil {
+		m.project = nil
+		show = tea.Batch(show, m.openProject(*p))
+	}
 	return tea.Batch(show, m.countDirty())
 }
