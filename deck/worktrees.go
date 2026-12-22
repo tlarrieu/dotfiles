@@ -285,8 +285,8 @@ func (m *model) viewPool(width int) []string {
 		}
 		lines = append(lines, line)
 	}
-	foot := dim.Render("enter") + " shell · " + dim.Render("r") + " recreate · " + dim.Render("x") + " remove · " +
-		dim.Render("w") + " warm up the pool · " + dim.Render("m") + " idle ones to master · " + dim.Render("esc") + " close"
+	foot := keyHints([][2]string{{"enter", "shell"}, {"r", "recreate"}, {"x", "remove"},
+		{"w", "warm up the pool"}, {"m", "idle ones to master"}, {"esc", "close"}}, inner)
 	if p.doing != "" {
 		foot = accent.Render(p.doing + "…")
 	}
