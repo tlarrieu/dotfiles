@@ -311,22 +311,26 @@ func (m *model) stepFile(dir int) bool {
 // alternate: ctrl+k, from code to its first spec, from a spec to its
 // code (none: said so)
 func (m *model) alternate(r *board.Row) {
-	if r == nil || !m.focused() || m.shownTab() != tabDiff || m.prSpecs(r) == nil {
-		m.say("ctrl+k goes from code to its spec and back, full screen on a pull request's Code tab")
+	if r == nil || !m.focused() || len(m.specs) == 0 {
+		m.say("ctrl+k goes from code to its spec and back, full screen on a Code or Pending tab")
 		return
 	}
 	if m.focusAt < 0 {
 		return
 	}
-	f := m.focusSpans[m.focusAt]
+	spans, whole := m.focusSpans, "this pull request"
+	if m.shownTab() != tabDiff || m.prSpecs(r) == nil { // (local work's, what's pending)
+		spans, whole = m.pairedSpans(spans), "these changes"
+	}
+	f := spans[m.focusAt]
 	name := filepath.Base(f.path)
 	switch {
 	case f.of != "":
 		m.focusTo(f.of)
 	case f.spec:
-		m.say("%s tests code this pull request doesn't change", name)
+		m.say("%s tests code not in %s", name, whole)
 	default:
-		for _, s := range m.focusSpans {
+		for _, s := range spans {
 			if s.of == f.path {
 				m.focusTo(s.path)
 				return
@@ -335,7 +339,7 @@ func (m *model) alternate(r *board.Row) {
 		if f.untested {
 			m.say("No spec for %s: untested", name)
 		} else {
-			m.say("No spec for %s in this pull request", name)
+			m.say("No spec for %s in %s", name, whole)
 		}
 	}
 }

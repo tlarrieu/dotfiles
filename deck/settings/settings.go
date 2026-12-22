@@ -97,7 +97,7 @@ func (s Settings) ShortNames() map[string]string {
 
 // DefaultSpecs: github.specs, unset (as unset has them)
 var DefaultSpecs = []string{"*_spec.rb", "**/spec/**", "*.spec.ts", "*.spec.tsx", "*.test.ts", "*.test.tsx",
-	"*.spec.js", "*.spec.jsx", "*.test.js", "*.test.jsx", "**/__tests__/**"}
+	"*.spec.js", "*.spec.jsx", "*.test.js", "*.test.jsx", "**/__tests__/**", "*_test.go"}
 
 // SpecPatterns: github.specs, else DefaultSpecs
 func (s Settings) SpecPatterns() []string {
@@ -122,7 +122,7 @@ const unset = `{
     },
     "noise": {},
     "specs": ["*_spec.rb", "**/spec/**", "*.spec.ts", "*.spec.tsx", "*.test.ts", "*.test.tsx",
-      "*.spec.js", "*.spec.jsx", "*.test.js", "*.test.jsx", "**/__tests__/**"]
+      "*.spec.js", "*.spec.jsx", "*.test.js", "*.test.jsx", "**/__tests__/**", "*_test.go"]
   },
   "sentry": {
     "view": "",

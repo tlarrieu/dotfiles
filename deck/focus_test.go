@@ -186,7 +186,7 @@ func TestFocusSpecs(t *testing.T) {
 		t.Errorf("not told: %q", m.note)
 	}
 	drawn(m, "ctrl+n", "ctrl+k")
-	if shownFile(t, m) != "spec/models/invoice/total_spec.rb" || !strings.Contains(m.note, "tests code this pull request doesn't change") {
+	if shownFile(t, m) != "spec/models/invoice/total_spec.rb" || !strings.Contains(m.note, "tests code not in this pull request") {
 		t.Errorf("a spec alone: %q", m.note)
 	}
 	// Beside the list: nothing
@@ -347,9 +347,44 @@ func TestFocusPending(t *testing.T) {
 	if shownFile(t, m) != "f2.rb" {
 		t.Errorf("not on to f2: %s", shownFile(t, m))
 	}
-	press(m, "ctrl+k")
-	if !strings.Contains(m.note, "pull request's Code tab") {
-		t.Errorf("not told: %q", m.note)
+}
+
+// ctrl+k on local work, its Code tab, its Pending one: from code to its
+// test and back, its files in their order still; none: said so
+func TestFocusLocalSpecs(t *testing.T) {
+	var b strings.Builder
+	for _, p := range []string{"store/ledger.go", "store/rate.go", "store/ledger_test.go", "main_test.go"} {
+		fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,2 @@\n x\n+y\n", p, p, p, p)
+	}
+	for _, tab := range []int{tabDiff, tabPending} {
+		m, s := demoModel(t)
+		m.specs = settings.DefaultSpecs
+		m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+		s.replies["work_diff"] = b.String()
+		s.replies["work_pending"] = "# base pushed\n" + b.String()
+		pick(t, m, "web")
+		r := m.selected()
+		r.Session, r.Dir = "1", t.TempDir()
+		drain(m, m.fetchDetails())
+		showTab(m, tab)
+		press(m, "tab")
+		for _, step := range [][2]string{{"", "store/ledger.go"}, {"ctrl+k", "store/ledger_test.go"}, {"ctrl+k", "store/ledger.go"},
+			{"ctrl+k", "store/ledger_test.go"}, {"ctrl+p", "store/rate.go"}} {
+			if step[0] != "" {
+				press(m, step[0])
+			}
+			if got := shownFile(t, m); got != step[1] {
+				t.Fatalf("tab %d, %q: on %s, want %s", tab, step[0], got, step[1])
+			}
+		}
+		press(m, "ctrl+k")
+		if !strings.Contains(m.note, "No spec for rate.go in these changes") {
+			t.Errorf("not told: %q", m.note)
+		}
+		drawn(m, "ctrl+n", "ctrl+n", "ctrl+k")
+		if shownFile(t, m) != "main_test.go" || !strings.Contains(m.note, "tests code not in these changes") {
+			t.Errorf("a test alone: %q", m.note)
+		}
 	}
 }
 

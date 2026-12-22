@@ -319,21 +319,14 @@ func codeLayout(d *rowDiff, threads []thread, view codeView) (out, hidden []code
 			spec[i] = true
 		}
 	}
-	// Each spec's code: the first file of code its key's
-	byKey := map[string]int{}
+	paths := make([]string, len(d.files))
 	for i, f := range d.files {
-		if noisy[i] || spec[i] {
-			continue
-		}
-		for _, k := range codeKeys(f.path) {
-			if _, ok := byKey[k]; !ok {
-				byKey[k] = i
-			}
-		}
+		paths[i] = f.path
 	}
+	pairs := specPairs(paths, func(i int) bool { return spec[i] }, func(i int) bool { return noisy[i] })
 	tests, paired := map[int][]int{}, map[int]bool{}
-	for i, f := range d.files {
-		if c, ok := byKey[specKey(f.path)]; spec[i] && ok {
+	for i := range d.files {
+		if c, ok := pairs[i]; ok {
 			tests[c], paired[i] = append(tests[c], i), true
 		}
 	}

@@ -30,9 +30,15 @@ func TestSpecPairs(t *testing.T) {
 		{"app/models/invoice.rb", "spec/models/invoice_line_spec.rb", false},
 		{"app/models/invoice.rb", "spec/services/invoice_spec.rb", false},
 		{"app/javascript/pages/Foo.tsx", "app/javascript/Foo.spec.tsx", false},
+		{"store/ledger.go", "store/ledger_test.go", true},
+		{"main.go", "main_test.go", true},
+		{"store/ledger.go", "store/ledger_edge_test.go", true},
+		{"store/ledger.go", "main/ledger_test.go", false},
+		{"store/ledger.go", "store/ledgers_test.go", false},
 	} {
-		if got := slices.Contains(codeKeys(c.code), specKey(c.spec)); got != c.pair {
-			t.Errorf("%s, %s: %v (%q, %q)", c.code, c.spec, got, codeKeys(c.code), specKey(c.spec))
+		got := slices.ContainsFunc(specKeys(c.spec), func(k string) bool { return slices.Contains(codeKeys(c.code), k) })
+		if got != c.pair {
+			t.Errorf("%s, %s: %v (%q, %q)", c.code, c.spec, got, codeKeys(c.code), specKeys(c.spec))
 		}
 	}
 }
@@ -107,6 +113,15 @@ func TestSpecsLayout(t *testing.T) {
 	view = codeView{noise: noiseMatcher([]string{"spec/factories/**"}), specs: noiseMatcher(settings.DefaultSpecs)}
 	if got := layoutOf(d, nil, view); !strings.Contains(got, "~spec/factories/invoices.rb") {
 		t.Errorf("a spec of the noise: %s", got)
+	}
+}
+
+// Go's: the closest name's (ledger_edge.go before ledger.go)
+func TestGoSpecClosest(t *testing.T) {
+	d := specsDiff("store/ledger.go", "store/ledger_edge.go", "store/ledger_edge_test.go", "store/ledger_test.go")
+	got := layoutOf(d, nil, codeView{specs: noiseMatcher(settings.DefaultSpecs)})
+	if want := "=store/ledger.go -store/ledger_test.go =store/ledger_edge.go -store/ledger_edge_test.go"; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }
 
