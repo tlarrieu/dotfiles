@@ -38,7 +38,7 @@ func TestFakeHarness(t *testing.T) {
 		time.Sleep(time.Second)
 		_ = os.RemoveAll(T)
 	})
-	for _, d := range []string{"bin", "run", "state"} {
+	for _, d := range []string{"bin", "run", "state", "home/.config"} {
 		if err := os.MkdirAll(filepath.Join(T, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -72,14 +72,20 @@ func TestFakeHarness(t *testing.T) {
 	for _, e := range os.Environ() {
 		switch strings.SplitN(e, "=", 2)[0] {
 		case "PATH", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CACHE_HOME", "FAKE_AGENT_DELAY", "WINDOWID", "KITTY_LISTEN_ON",
-			"KITTY_WINDOW_ID", "AGENT_HARNESS", "AGENT_NOTIFICATION", "DECK_BIN":
+			"KITTY_WINDOW_ID", "AGENT_HARNESS", "AGENT_NOTIFICATION", "DECK_BIN", "DECK_AGENT", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME":
 			continue
 		}
 		env = append(env, e)
 	}
 	env = append(env, "PATH="+filepath.Join(T, "bin")+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+filepath.Join(T, "run"),
 		"XDG_STATE_HOME="+filepath.Join(T, "state"), "XDG_CACHE_HOME="+filepath.Join(T, "cache"), "FAKE_AGENT_DELAY=0.2",
-		"DECK_BIN="+deck)
+		"DECK_BIN="+deck,
+		// (its home too: what's left in the background, local-work, a
+		// freshen, would work on my clones, their slots unknown to it)
+		"HOME="+filepath.Join(T, "home"), "XDG_CONFIG_HOME="+filepath.Join(T, "home", ".config"))
+	if err := os.WriteFile(filepath.Join(T, "home", ".gitconfig"), []byte("[user]\n\tname = Test\n\temail = test@example.com\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	agents := filepath.Join(T, "run", "agents")
 
 	run := func(dir string, extra []string, name string, args ...string) string {
@@ -147,7 +153,9 @@ func TestFakeHarness(t *testing.T) {
 
 	// A project to work in: a git repository
 	project := filepath.Join(T, "fakeproject")
-	if out, err := exec.Command("sh", "-c", "git init -q \"$1\" && git -C \"$1\" commit -q --allow-empty -m init", "sh", project).CombinedOutput(); err != nil {
+	create := exec.Command("sh", "-c", "git init -q \"$1\" && git -C \"$1\" commit -q --allow-empty -m init", "sh", project)
+	create.Env = env
+	if out, err := create.CombinedOutput(); err != nil {
 		t.Fatalf("git: %v\n%s", err, out)
 	}
 	// agent: a fake agent, in dir, on prompt; its stdin, to tell it more

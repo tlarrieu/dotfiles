@@ -32,7 +32,22 @@ import (
 	"deck/track"
 )
 
+// gitRepo: what names git's repository in the environment, over the
+// directory it's run in
+var gitRepo = []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_NAMESPACE",
+	"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"}
+
+// leaveRepo: gitRepo dropped: run by a git hook (post-checkout, pre-push:
+// see config/git/hooks), what deck asks of a repository, by its directory,
+// would be answered of the hook's
+func leaveRepo() {
+	for _, v := range gitRepo {
+		_ = os.Unsetenv(v)
+	}
+}
+
 func main() {
+	leaveRepo()
 	snapshot := flag.String("snapshot", "", "print one frame at WIDTHxHEIGHT and exit")
 	detail := flag.String("detail", "", "with --snapshot: the detail pane open on this tab")
 	cursor := flag.Int("cursor", 0, "with --snapshot: the selected row")
