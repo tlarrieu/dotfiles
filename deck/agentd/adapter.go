@@ -15,7 +15,6 @@ type (
 	Info    = wire.Info
 	Request = wire.Request
 	Reply   = wire.Reply
-	Client  = wire.Client
 )
 
 const (
@@ -47,10 +46,9 @@ var (
 // adapter: a harness's side of the daemon: how to launch it, read it and
 // tell it things, a line of its stdin or stdout each
 type adapter interface {
-	// command: the command line running agent id (its session's id too, to
-	// begin with), on what q says: its session resumed or a new one, its
-	// context, its options
-	command(id string, q Request) []string
+	// command: the command line running session (its agent's id, but after a
+	// /clear), on what q says: resumed or a new one, its context, its options
+	command(session string, q Request) []string
 	// resumable: whether session id, of dir, can be (nil), else why not
 	resumable(id, dir string) error
 	// transcript: session id's, started in dir ("": not known)
@@ -95,8 +93,8 @@ func adapterOf(h string) (adapter, error) {
 // fake: the fake harness's (see fakeStream in deck/agents)
 type fake struct{}
 
-func (fake) command(id string, _ Request) []string {
-	return []string{source.Bin(), "agent", "fake", "--stream", "--session", id}
+func (fake) command(session string, _ Request) []string {
+	return []string{source.Bin(), "agent", "fake", "--stream", "--session", session}
 }
 
 func (fake) resumable(string, string) error { return nil }

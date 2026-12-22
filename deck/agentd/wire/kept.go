@@ -20,7 +20,7 @@ type Kept struct {
 	Titled           bool   // its session has a title, or won't
 	State            string // as it was; Busy: with something running behind it
 	Busy             bool
-	Adopted          bool // from a terminal: not a restart's to resume
+	Adopted          bool // from a terminal, being resumed here (its turn cut short by that, not a restart)
 	Started          int64
 	PID              int
 }

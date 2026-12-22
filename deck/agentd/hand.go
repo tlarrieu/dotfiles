@@ -76,6 +76,11 @@ func (d *daemon) handOver(l *net.UnixListener, lock *os.File) error {
 		}
 	}
 	d.mu.Lock()
+	if d.closing { // (its agents told to end)
+		d.mu.Unlock()
+		d.gate.Unlock()
+		return errors.New("the daemon is stopping")
+	}
 	all := make([]*agent, 0, len(d.agents))
 	for _, a := range d.agents {
 		all = append(all, a)
@@ -255,7 +260,8 @@ func (d *daemon) resume() {
 	all.Wait()
 }
 
-// bring: the agent k tells, its session resumed (none yet: a new one)
+// bring: the agent k tells, its session resumed (not written yet, nothing
+// said in it: a new one, by its name)
 func (d *daemon) bring(k wire.Kept) error {
 	q := Request{Dir: k.Dir, Env: k.Env, Own: k.Own, Context: k.Context, Args: k.Args, Row: k.Row, Resume: k.Session}
 	ad, err := adapterOf(k.Harness)
@@ -263,7 +269,7 @@ func (d *daemon) bring(k wire.Kept) error {
 		return err
 	}
 	q.Args = ad.settled(k.Args, k.Model, k.Mode, k.Effort)
-	if ad.resumable(k.Session, k.Dir) != nil && k.Session == k.ID {
+	if ad.resumable(k.Session, k.Dir) != nil {
 		q.Resume = ""
 	}
 	a, err := start(k.ID, k.Harness, q, &k)

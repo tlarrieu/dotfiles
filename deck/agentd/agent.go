@@ -77,7 +77,11 @@ func start(id, h string, q Request, was *wire.Kept) (*agent, error) {
 		env = os.Environ()
 	}
 	env = append(environment(env), q.Own...) // (its hooks told ours by DECK_AGENT: see agents.ClaudeHook)
-	line := ad.command(id, q)
+	session := cmp.Or(q.Resume, id)
+	if was != nil { // (not its id, after a /clear; nothing said since: a new one, by that name)
+		session = cmp.Or(q.Resume, was.Session, id)
+	}
+	line := ad.command(session, q)
 	program, err := find(line[0], env)
 	if err != nil {
 		return nil, err
@@ -103,7 +107,6 @@ func start(id, h string, q Request, was *wire.Kept) (*agent, error) {
 		}
 		return nil, err
 	}
-	session := cmp.Or(q.Resume, id)
 	a := &agent{adapter: ad, proc: cmd.Process, stdin: pipes[0][1], stdout: pipes[1][0], stderr: pipes[2][0], errs: &tail{},
 		info: Info{ID: id, Harness: h, Dir: dir, State: "idle", Session: session, Transcript: ad.transcript(session, dir), Started: time.Now().Unix()},
 		kept: wire.Kept{ID: id, Harness: h, Dir: dir, Env: q.Env, Own: q.Own, Context: q.Context, Args: q.Args, Row: q.Row,
@@ -516,6 +519,9 @@ func (a *agent) set(what, value string) error {
 	err := a.write(b)
 	a.mu.Unlock()
 	if err != nil {
+		a.mu.Lock()
+		delete(a.waits, id)
+		a.mu.Unlock()
 		return err
 	}
 	select {

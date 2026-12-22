@@ -351,3 +351,43 @@ func TestClaudeSettings(t *testing.T) {
 		}
 	}
 }
+
+// Resumed after a restart, once cleared: on its session since (/clear's),
+// not the one it began with; nothing said in it: a new one, by its name
+func TestClaudeClearedResumed(t *testing.T) {
+	const began, cleared, empty = "01234567-89ab-cdef-0123-456789abcdef", "11234567-89ab-cdef-0123-456789abcdef", "21234567-89ab-cdef-0123-456789abcdef"
+	w := newWorld(t)
+	bin := filepath.Join(w.dir, ".local", "bin")
+	_ = os.MkdirAll(bin, 0o755)
+	_ = os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\necho \"$*\" >>\"$HOME/args\"\nexec cat >/dev/null\n"), 0o755)
+	for _, id := range []string{began, cleared} {
+		transcript := claudeTranscript(w.project, id)
+		_ = os.MkdirAll(filepath.Dir(transcript), 0o755)
+		_ = os.WriteFile(transcript, []byte("{}\n"), 0o644)
+	}
+	for _, k := range []wire.Kept{{ID: began, Session: cleared}, {ID: "31234567-89ab-cdef-0123-456789abcdef", Session: empty}} {
+		k.Harness, k.Dir, k.State = "claude", w.project, "idle"
+		if err := k.Keep(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.daemon()
+	args := ""
+	w.until("both resumed", func() bool {
+		b, _ := os.ReadFile(filepath.Join(w.dir, "args"))
+		args = string(b)
+		return strings.Count(args, "\n") == 2
+	})
+	if !strings.Contains(args, "--resume "+cleared+"\n") || !strings.Contains(args, "--session-id "+empty+"\n") {
+		t.Errorf("run as:\n%s", args)
+	}
+	r := w.ask(w.client(), Request{Do: "list"})
+	if len(r.Agents) != 2 {
+		t.Fatalf("listed: %+v", r.Agents)
+	}
+	for _, a := range r.Agents {
+		if a.ID == began && a.Session != cleared || a.ID != began && a.Session != empty {
+			t.Errorf("listed: %+v", a)
+		}
+	}
+}

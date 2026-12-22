@@ -82,11 +82,8 @@ func (w *world) daemon() *exec.Cmd {
 		}
 	})
 	w.until("the daemon answers", func() bool {
-		c, err := Dial()
-		if err == nil {
-			c.Close()
-		}
-		return err == nil
+		// (not Dial alone: one just killed, its socket takes connections a moment still)
+		return wire.Do(Request{Do: "list"}) == nil
 	})
 	return cmd
 }
@@ -110,7 +107,7 @@ func (w *world) cli(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-func (w *world) client() *Client {
+func (w *world) client() *wire.Client {
 	w.t.Helper()
 	c, err := Dial()
 	if err != nil {
@@ -120,7 +117,7 @@ func (w *world) client() *Client {
 	return c
 }
 
-func (w *world) ask(c *Client, q Request) Reply {
+func (w *world) ask(c *wire.Client, q Request) Reply {
 	w.t.Helper()
 	r, err := c.Ask(q)
 	if err != nil {
@@ -142,7 +139,7 @@ func (w *world) listed() string {
 }
 
 // upTo: the events till one of kind (in state, if given), as "kind text"
-func upTo(t *testing.T, c *Client, kind, state string) []string {
+func upTo(t *testing.T, c *wire.Client, kind, state string) []string {
 	t.Helper()
 	late := time.AfterFunc(10*time.Second, c.Close)
 	defer late.Stop()
@@ -186,7 +183,7 @@ func TestLife(t *testing.T) {
 		t.Fatal(out)
 	}
 	want := []string{"state running", "prompt Fix it", "delta Did:", "delta Fix", "delta it", "message Did: Fix it", "over", "state done"}
-	for _, c := range []*Client{one, two} {
+	for _, c := range []*wire.Client{one, two} {
 		if got := upTo(t, c, State, "done"); !reflect.DeepEqual(got, want) {
 			t.Errorf("told %q\nwant %q", got, want)
 		}

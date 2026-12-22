@@ -149,6 +149,7 @@ const (
 //   - shell: Prompt, a shell command of mine, run where Agent is, in its
 //     environment: told it with what it printed, no turn of its for it
 //   - seen: what Agent did, done: idle now
+//   - options: what Agent can be told (Options), itself in Agents
 //   - adopt: Agent, one a terminal of mine runs, stopped there, its session
 //     resumed here: it in Agents
 //   - upgrade: the daemon's program run anew, its agents handed over as they

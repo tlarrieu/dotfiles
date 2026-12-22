@@ -27,7 +27,7 @@ type claude struct {
 	interrupting atomic.Bool  // (an interrupt asked: its turn's end tells it as an error, as any)
 }
 
-func (*claude) command(id string, q Request) []string {
+func (*claude) command(session string, q Request) []string {
 	line := []string{"claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages",
 		// (what it asks, asked here: "stdio", undocumented, is the Agent
@@ -42,9 +42,9 @@ func (*claude) command(id string, q Request) []string {
 		line = append(line, "--append-system-prompt", q.Context)
 	}
 	if q.Resume != "" {
-		return append(line, "--resume", id)
+		return append(line, "--resume", session)
 	}
-	return append(line, "--session-id", id)
+	return append(line, "--session-id", session)
 }
 
 // resumable: whether session id can be, in dir: Claude keeps them by
