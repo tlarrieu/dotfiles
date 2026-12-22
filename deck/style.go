@@ -328,9 +328,9 @@ var fileKinds = map[string]fileKind{
 	".ts":          {"", "typescript"},      // seti typescript
 	".tsx":         {"", "typescriptreact"}, // dev react
 	".jsx":         {"", "javascriptreact"}, // U+E625, as devicons
-	".go":          {"", "go"},              // seti go
-	"go.mod":       {"", "gomod"},           // seti go
-	"go.sum":       {"", "gosum"},           // seti go
+	".go":          {"󰟓", "go"},              // md language go, as my nvim has it
+	"go.mod":       {"󰟓", "gomod"},           // md language go, as my nvim has it
+	"go.sum":       {"󰟓", "gosum"},           // md language go, as my nvim has it
 	".lua":         {"", "lua"},             // seti lua
 	".sh":          {"", "sh"},              // dev terminal
 	".bash":        {"", "bash"},            // U+E760, as devicons
