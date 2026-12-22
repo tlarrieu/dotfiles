@@ -35,6 +35,16 @@ func slotWorktree(root, repo string, n int) string {
 // pooled: whether slot n's worktree is kept between agents
 func pooled(n int) bool { return n <= poolSize }
 
+// idle: whether dir, which no slot names, is a pool worktree waiting for its
+// next agent: detached, nothing changed (else: someone's at work there)
+func idle(dir string) bool {
+	if !strings.HasSuffix(filepath.Dir(dir), "-agents") {
+		return false
+	}
+	branch, err := git(dir, "branch", "--show-current")
+	return err == nil && branch == "" && !dirty(dir)
+}
+
 // worktreeOf: whether dir is a worktree of the repository checked out at
 // root, its top
 func worktreeOf(root, dir string) bool {

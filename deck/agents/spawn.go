@@ -192,6 +192,13 @@ func Spawn(prompt string, errs io.Writer) int {
 		if code, ok := retake(directory); !ok {
 			return fail(code)
 		}
+		// Its pull request's from now on, whatever its branch (an agent
+		// worktree's only: mine outlive their agents)
+		if pr != "" && slotOf(directory) {
+			if gitDir, err := git(directory, "rev-parse", "--absolute-git-dir"); err == nil {
+				_ = os.WriteFile(gitDir+"/agent-pr", []byte(pr+"\n"), 0o644)
+			}
+		}
 		branch, _ := git(directory, "branch", "--show-current")
 		short, _ := git(directory, "rev-parse", "--short", "HEAD")
 		at := "at " + short
@@ -355,10 +362,18 @@ test databases and Redis: keep it as is.
 // touched, under the slots' lock); false: the worktree just removed, or
 // freed by a sweep (a pool's stays, detached: see free), why
 func retake(directory string) (string, bool) {
-	if _, held := holdSlot(directory); !held {
+	if !hold(directory) {
 		return "its checkout, a stopped agent's worktree, was just freed: " + directory + " (try again)", false
 	}
 	return "", true
+}
+
+// hold: whether an agent can go in the checkout at directory: mine, or an
+// agent worktree still its slot's, held a minute (see holdSlot). Not one a
+// sweep freed: the next spawn's, on whatever commit it was moved to
+func hold(directory string) bool {
+	slotted, held := holdSlot(directory)
+	return held && (slotted || !idle(directory))
 }
 
 // holdSlot: whether a slot file names directory (slotted), and if so,

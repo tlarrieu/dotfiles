@@ -267,6 +267,9 @@ func PR(args []string, errs io.Writer) int {
 		fmt.Fprintln(errs, "Usage: agent-pr [--prompt <prompt> | --send] [--in <dir>] <fix|review|push> <owner/repo> <number>")
 		return 2
 	}
+	if _, err := os.Stat(at); at != "" && os.IsNotExist(err) {
+		at = "" // (a stopped agent's, removed since deck read it: as if not given)
+	}
 	if at != "" {
 		top, err := git(at, "rev-parse", "--show-toplevel")
 		if err != nil {
@@ -312,7 +315,11 @@ func PR(args []string, errs io.Writer) int {
 	defer unlock()
 
 	// An agent on it already, or working where its branch is checked out:
-	// it, rather than another one (--in: the one working there only)
+	// it, rather than another one (--in: the one working there only; freed
+	// since deck read it: as if not given)
+	if at != "" && worktreeAgent(at) == "" && !hold(at) {
+		at = ""
+	}
 	if at == "" {
 		session, _ = PRAgent(pr)
 	}

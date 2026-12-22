@@ -272,8 +272,65 @@ func TestHoldSlot(t *testing.T) {
 	if slotted, _ := holdSlot(wt); slotted {
 		t.Error("a swept slot held")
 	}
-	if code, ok := retake(wt); !ok || code != "" {
-		t.Errorf("retake of an idle worktree: %q", code)
+	if _, ok := retake(wt); ok {
+		t.Error("an idle worktree retaken: the next spawn's")
+	}
+	if _, ok := retake(root); !ok {
+		t.Error("the user's checkout refused")
+	}
+	_ = os.WriteFile(filepath.Join(wt, "a.rb"), []byte("by hand\n"), 0o644)
+	if _, ok := retake(wt); !ok {
+		t.Error("an idle worktree changed by hand refused")
+	}
+}
+
+// An agent on a pull request, in the worktree deck last saw its branch in
+// (--in): a sweep freed it since: one of its own, on its branch, not the
+// idle one as it is. Still its slot's: right there. Its pull request's
+// either way, by its mark
+func TestPRInFreed(t *testing.T) {
+	w, root, first := poolRepo(t)
+	t.Setenv("HOME", filepath.Dir(root))
+	_ = os.Mkdir(filepath.Join(filepath.Dir(root), "dev"), 0o755)
+	moved := filepath.Join(filepath.Dir(root), "dev", "app")
+	if err := os.Rename(root, moved); err != nil {
+		t.Fatal(err)
+	}
+	root = moved
+	run(t, root, "remote", "add", "origin", "git@example.com:acme/app.git")
+	run(t, root, "branch", "feature", first)
+	_ = os.WriteFile(filepath.Join(w.bin, "gh"), []byte("#!/bin/sh\nprintf 'feature\\tmain\\t"+first+"\\n'\n"), 0o755)
+	slot := filepath.Join(slotsDir(), "app", "1")
+
+	_, wt, _ := spawned(t, root, first, "feature")
+	Sweep(0)
+	if !idle(wt) {
+		t.Fatal("the worktree not freed")
+	}
+	var errs strings.Builder
+	if code := PR([]string{"--prompt", "Look at it", "--in", wt, "fix", "acme/app", "42"}, &errs); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	if at, _ := slotLine(slot); at != wt {
+		t.Errorf("no slot for it: %q", at)
+	}
+	if b := run(t, wt, "branch", "--show-current"); b != "feature" || prOf(wt) != "acme/app#42" {
+		t.Errorf("on %q, for %q", b, prOf(wt))
+	}
+
+	// Kept, moved off its branch by its agent: there all the same, its own
+	run(t, wt, "checkout", "--quiet", "--detach")
+	gitDir := run(t, wt, "rev-parse", "--absolute-git-dir")
+	_ = os.Remove(filepath.Join(gitDir, "agent-pr"))
+	_ = os.Remove(spawningMark("acme/app#42"))
+	if code := PR([]string{"--prompt", "Look again", "--in", wt, "fix", "acme/app", "42"}, &errs); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	if b := run(t, wt, "branch", "--show-current"); b != "" || prOf(wt) != "acme/app#42" {
+		t.Errorf("kept: on %q, for %q", b, prOf(wt))
+	}
+	if _, err := os.Stat(filepath.Join(slotsDir(), "app", "2")); err == nil {
+		t.Error("another worktree taken")
 	}
 }
 
