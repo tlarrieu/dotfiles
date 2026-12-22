@@ -19,21 +19,19 @@ import (
 )
 
 // running: a neovim to run in deck's terminal: its command line, in Dir
-// (none: one open there already, brought up)
+// (none: a kitty window brought up, see kittyAt)
 type running struct {
 	Dir  string
 	Line []string
 }
 
-// nvimAt: nvim_at (deck's t, see openNvim): neovim in a directory. One
-// open in it (or below it), in any kitty: brought up. None: the one to
-// run, in deck's own terminal. A pull request checked out nowhere (--pr,
-// no directory): an agent slot's worktree at its head (--head, when known),
-// its neovim holding the slot (see agent-hold); the one already held for
-// it, if any. A file given (--file, relative to the directory, at --line):
-// opened there (one running: over its socket, in its current window); not
-// in it (the work deleted it): --old-file at --old-line, its revision at
-// the base, read-only
+// nvimAt: nvim_at (deck's t, see openNvim): the neovim to run in a
+// directory, in deck's own terminal. A pull request checked out nowhere
+// (--pr, no directory): an agent slot's worktree at its head (--head, when
+// known), its neovim holding the slot (see agent-hold); the one already
+// held for it, if any. A file given (--file, relative to the directory, at
+// --line): opened there; not in it (the work deleted it): --old-file at
+// --old-line, its revision at the base, read-only
 func nvimAt(args []string) (r running, err error) {
 	fs := flag.NewFlagSet("nvim_at", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -60,18 +58,6 @@ func nvimAt(args []string) (r running, err error) {
 	open.pick(*file, *line, *oldFile, *oldLine)
 	if hold {
 		return running{dir, open.held(*pr)}, nil
-	}
-	for _, s := range kittySockets() {
-		socket := "unix:" + s
-		osWindows, ok := kittyLs(socket)
-		if !ok {
-			continue
-		}
-		if w, ok := nvimIn(osWindows, dir); ok && jumpToX(w.window) {
-			open.send(w.pid)
-			_ = exec.Command("kitty", "@", "--to", socket, "focus-window", "--match", fmt.Sprint("id:", w.id)).Run()
-			return r, nil
-		}
 	}
 	return running{dir, open.command()}, nil
 }
@@ -101,37 +87,6 @@ func prWorktree(pr, head string) (string, error) {
 	}
 	_, wt, _, err := agents.Worktree(clone, head, "")
 	return wt, err
-}
-
-// nvimWindow: a kitty window running neovim: its OS window (an X window
-// id), its own id, neovim's pid
-type nvimWindow struct {
-	window  int64
-	id, pid int
-}
-
-// nvimIn: the kitty window running neovim open in dir (or below it), of
-// those OS windows, its OS window's active tab first; ok false: none. One
-// deck runs in its own terminal too: where it runs, not its window
-func nvimIn(osWindows []kittyOS, dir string) (best nvimWindow, ok bool) {
-	in := func(cwd string) bool { return cwd == dir || strings.HasPrefix(cwd, dir+"/") }
-	rank := 0
-	for _, o := range osWindows {
-		for _, t := range o.Tabs {
-			for _, w := range t.Windows {
-				for _, p := range w.Running {
-					if len(p.Cmdline) == 0 || filepath.Base(p.Cmdline[0]) != "nvim" || !in(w.Cwd) && !in(p.Cwd) {
-						continue
-					}
-					if r := 1 + b2i(t.Active); r > rank {
-						best, rank = nvimWindow{o.Window, w.ID, p.Pid}, r
-					}
-					break
-				}
-			}
-		}
-	}
-	return best, rank > 0
 }
 
 // nvimOpen: what neovim opens: in dir, a file (relative to it; "":
@@ -195,21 +150,6 @@ func (o nvimOpen) command() []string {
 	return line
 }
 
-// send: it opened in the neovim of pid (or of its embedded server, a
-// child of its), over its socket; nothing opened: none found
-func (o nvimOpen) send(pid int) {
-	cmds := o.excmds()
-	socket := nvimSocket(pid)
-	if len(cmds) == 0 || socket == "" {
-		return
-	}
-	quoted := make([]string, len(cmds))
-	for i, c := range cmds {
-		quoted[i] = "'" + strings.ReplaceAll(c, "'", "''") + "'"
-	}
-	_ = exec.Command("nvim", "--server", socket, "--remote-expr", "execute(["+strings.Join(quoted, ", ")+"])").Run()
-}
-
 // vimEscape: a path as an Ex command's argument (fnameescape's way)
 func vimEscape(path string) string {
 	var b strings.Builder
@@ -220,24 +160,6 @@ func vimEscape(path string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
-}
-
-// nvimSocket: the socket neovim pid listens on, its default one
-// ($XDG_RUNTIME_DIR/nvim.<pid>.0): its own, else one of its children's
-// (the TUI's server, nvim --embed); "": none
-func nvimSocket(pid int) string {
-	run := cmp.Or(os.Getenv("XDG_RUNTIME_DIR"), os.TempDir())
-	pids := []string{strconv.Itoa(pid)}
-	if kids, err := os.ReadFile(fmt.Sprintf("/proc/%d/task/%d/children", pid, pid)); err == nil {
-		pids = append(pids, strings.Fields(string(kids))...)
-	}
-	for _, p := range pids {
-		s := filepath.Join(run, "nvim."+p+".0")
-		if info, err := os.Stat(s); err == nil && info.Mode()&os.ModeSocket != 0 {
-			return s
-		}
-	}
-	return ""
 }
 
 // baseRev: the commit dir's work forked from (as its Code tab diffs it,

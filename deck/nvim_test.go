@@ -137,57 +137,6 @@ func TestNvimOpen(t *testing.T) {
 	}
 }
 
-// The neovim to reuse: open in dir (not a sibling sharing its prefix), its
-// OS window's active tab first
-func TestNvimIn(t *testing.T) {
-	var ls []kittyOS
-	add := func(window int64, active bool, id, pid int, cwd, at, cmd string) {
-		o := kittyOS{Window: window}
-		o.Tabs = append(o.Tabs, struct {
-			Active  bool `json:"is_active"`
-			Windows []struct {
-				ID      int    `json:"id"`
-				Cwd     string `json:"cwd"`
-				Running []struct {
-					Pid     int      `json:"pid"`
-					Cwd     string   `json:"cwd"`
-					Cmdline []string `json:"cmdline"`
-				} `json:"foreground_processes"`
-			} `json:"windows"`
-		}{Active: active})
-		w := &o.Tabs[0]
-		w.Windows = append(w.Windows, struct {
-			ID      int    `json:"id"`
-			Cwd     string `json:"cwd"`
-			Running []struct {
-				Pid     int      `json:"pid"`
-				Cwd     string   `json:"cwd"`
-				Cmdline []string `json:"cmdline"`
-			} `json:"foreground_processes"`
-		}{ID: id, Cwd: cwd})
-		w.Windows[0].Running = append(w.Windows[0].Running, struct {
-			Pid     int      `json:"pid"`
-			Cwd     string   `json:"cwd"`
-			Cmdline []string `json:"cmdline"`
-		}{pid, at, []string{cmd}})
-		ls = append(ls, o)
-	}
-	add(1, false, 10, 100, "/w-2", "/w-2", "/usr/bin/nvim") // (a sibling)
-	add(1, false, 11, 101, "/w/app", "/w/app", "fish")      // (no neovim)
-	add(2, false, 12, 102, "/w/app", "/w/app", "nvim")
-	add(3, true, 13, 103, "/w", "/w", "nvim")
-	add(4, false, 14, 104, "/home", "/v", "nvim") // (deck's own terminal)
-	if w, ok := nvimIn(ls, "/w"); !ok || w.id != 13 || w.pid != 103 || w.window != 3 {
-		t.Errorf("anywhere: %+v %v", w, ok)
-	}
-	if w, ok := nvimIn(ls, "/v"); !ok || w.id != 14 {
-		t.Errorf("in deck's terminal: %+v %v", w, ok)
-	}
-	if w, ok := nvimIn(ls, "/x"); ok {
-		t.Errorf("none there: %+v", w)
-	}
-}
-
 // The neovim told to run: in deck's terminal, where it says, deck back once
 // it quits; one brought up elsewhere: nothing run; none: why told; a
 // dialog opened meanwhile: not over it
@@ -202,7 +151,7 @@ func TestNvimHere(t *testing.T) {
 		}
 		return func() tea.Msg { return done(nil) }
 	}
-	press(m, "t")
+	m.Update(m.neovim("kitty_at", dir)())
 	if len(ran) != 0 {
 		t.Errorf("one brought up: ran %q", ran)
 	}

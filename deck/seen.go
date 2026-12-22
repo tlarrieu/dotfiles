@@ -72,7 +72,7 @@ func (m *model) seedSeen() {
 func (m *model) look() {
 	cur := ""
 	r := m.selected()
-	if r != nil && m.detailShown() && !m.help && rowActivity(r) != "" {
+	if r != nil && m.detailShown() && !m.help && !m.nvimUp && rowActivity(r) != "" {
 		cur = r.Key
 	}
 	if cur == "" {

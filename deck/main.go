@@ -178,7 +178,11 @@ func main() {
 
 	m.prefetch = !*demo
 	startPics() // (in kitty: images shown)
-	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(&cursorOutput{File: os.Stdout}))
+	out := &cursorOutput{File: os.Stdout}
+	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(out))
+	if !*demo { // (it runs none)
+		m.exec = lend(p, out)
+	}
 	pics.wake = func() { p.Send(picsWantedMsg{}) }
 	startCode()
 	codes.wake = func() { p.Send(codeWantedMsg{}) }

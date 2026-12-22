@@ -58,13 +58,14 @@ const (
 )
 
 // followLive: the selected row's agent watched, its Agent tab shown, one
-// of the daemon's; no other
+// of the daemon's; no other. None behind neovim: out of sight, what it does
+// notified
 func (m *model) followLive() tea.Cmd {
 	if m.where == nil { // (the demo)
 		return nil
 	}
 	session := ""
-	if r := m.selected(); r != nil && r.Session != "" && m.detailShown() && m.shownTab() == tabAgent {
+	if r := m.selected(); r != nil && r.Session != "" && !m.nvimUp && m.detailShown() && m.shownTab() == tabAgent {
 		session = r.Session
 	}
 	if m.live != nil {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/charmbracelet/x/ansi"
@@ -71,10 +72,17 @@ func unreverse(s string) string {
 // images freed
 type cursorOutput struct {
 	*os.File
+	mu    sync.Mutex // (Bubble Tea writes from its renderer's goroutine, its loop's, lend's)
 	shown bool
+	lent  atomic.Bool // the terminal another's (see lend): nothing written
 }
 
 func (o *cursorOutput) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.lent.Load() {
+		return len(p), nil
+	}
 	leaving := bytes.Contains(p, []byte("\x1b[?1049l"))
 	flushGraphics(o.File, leaving)
 	n, err := o.File.Write(p)
@@ -90,6 +98,17 @@ func (o *cursorOutput) Write(p []byte) (int, error) {
 		o.shown = false
 	}
 	return n, err
+}
+
+// WriteString: Bubble Tea's sequences alone (a title, a mode: no frame), as
+// the file's own, but none while the terminal's lent
+func (o *cursorOutput) WriteString(s string) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.lent.Load() {
+		return len(s), nil
+	}
+	return o.File.WriteString(s)
 }
 
 // cutCols: line's columns from to to, as ansi.Cut, its cursor's mark kept

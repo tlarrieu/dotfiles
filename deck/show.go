@@ -24,6 +24,10 @@ func (m *model) showWanted() tea.Cmd {
 	if m.wanted == "" {
 		return nil
 	}
+	if m.nvimUp { // (once it's over: see nvimGone)
+		m.wantedAt = time.Now()
+		return nil
+	}
 	if time.Since(m.wantedAt) > showWait {
 		m.wanted = ""
 		m.warn("No row for this agent")
@@ -40,7 +44,7 @@ func (m *model) showWanted() tea.Cmd {
 		return nil
 	}
 	m.wanted = ""
-	if m.confirm != nil || m.ask != nil || m.answer != nil || m.picker != nil || m.filtering || m.nvimUp {
+	if m.confirm != nil || m.ask != nil || m.answer != nil || m.picker != nil || m.filtering {
 		m.say("%s: its agent is on its row (a dialog's open)", r.Label())
 		return nil
 	}

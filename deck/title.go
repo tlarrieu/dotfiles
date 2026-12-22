@@ -20,7 +20,14 @@ func (m *model) windowTitle() string {
 // Update: as update, then the window titled anew when what it shows
 // changed (once at first)
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.besideNvim(msg) {
+		return m, nil
+	}
+	up := m.nvimUp
 	model, cmd := m.update(msg)
+	if up && !m.nvimUp {
+		cmd = tea.Batch(cmd, m.nvimGone())
+	}
 	m.watchPending() // (the pending work shown, as it is now)
 	if live := m.followLive(); live != nil {
 		cmd = tea.Batch(cmd, live)
