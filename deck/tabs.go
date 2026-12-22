@@ -6,15 +6,19 @@ import (
 	"deck/board"
 )
 
-// The detail pane's tabs, always in the same order, their keys' (see
-// tabKeys: $ 1 2 3 4 on bépo's number row): Agent, Overview (Ticket,
-// Issue), Discussion, Code, Pending; ctrl+tab walks them. A row lands on
-// the one its task wants first (see tabPriority, landTab). The tab chosen
-// holds on that row until the cursor leaves it
+// The detail pane's tabs, always in the same order: Agent, Jobs (what it
+// runs, right after it: see jobs.go), Overview (Ticket, Issue), Discussion,
+// Code, Pending; each its key (see tabKeys: $ 1 2 3 4 on bépo's number row)
+// but Jobs; ctrl+tab walks them. A row lands on the one its task wants
+// first (see tabPriority, landTab). The tab chosen holds on that row until
+// the cursor leaves it
 
 // tabOrder: r's tabs, in their order (see above)
 func (m *model) tabOrder(r *board.Row) []int {
 	out := m.tabPriority(r)
+	if m.jobsShown(r) { // (never landed on)
+		out = append(out, tabJobs)
+	}
 	slices.Sort(out) // (the tabs' constants: in that order)
 	return out
 }

@@ -150,7 +150,7 @@ func main() {
 				}
 			}
 			if m.tab < 0 {
-				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, overview, discussion, code or pending")
+				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, overview, discussion, code, pending or jobs")
 				os.Exit(2)
 			}
 			if r := m.selected(); r != nil { // (its row's, as chosen on it: see shownTab)

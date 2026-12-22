@@ -397,9 +397,18 @@ func demoTickets(now time.Time) map[string]*ticketDetail {
 func demoCrews(now time.Time) map[string]transcript.Crew {
 	ago := func(s int) time.Time { return now.Add(-time.Duration(s) * time.Second) }
 	return map[string]transcript.Crew{"2": {Prompted: ago(200), Subagents: []transcript.Subagent{
-		{ID: "a", About: "Rounding review", Started: ago(130), Last: ago(2), Tool: "Grep", On: "round(", Tokens: 61_000},
-		{ID: "b", About: "Invoice specs", Started: ago(128), Last: ago(5), Tool: "Read", On: "spec/models/invoice_spec.rb", Tokens: 48_000},
+		{ID: "a", About: "Rounding review", Started: ago(130), Last: ago(2), Tool: "Grep", On: "round(", Tokens: 61_000, Stepped: 14,
+			Steps: []transcript.Step{{Tool: "Read", Text: "app/models/money.rb"}, {Text: "Two callers round before they sum: looking for others."}, {Tool: "Grep", Text: "round("}}},
+		{ID: "b", About: "Invoice specs", Started: ago(128), Last: ago(5), Tool: "Read", On: "spec/models/invoice_spec.rb", Tokens: 48_000, Stepped: 2,
+			Steps: []transcript.Step{{Tool: "Glob", Text: "spec/models/*invoice*"}, {Tool: "Read", Text: "spec/models/invoice_spec.rb"}}},
 		{ID: "c", About: "Credit notes", Started: ago(128), Last: ago(36), State: transcript.SubDone, Said: "No other caller rounds a negative total", Tokens: 35_000},
+	}, Tasks: []transcript.Task{
+		{ID: "d", About: "Start the Rails server", Command: "bin/rails server -p 3000", Started: ago(2530),
+			Output: []string{"=> Booting Puma", "* Listening on http://127.0.0.1:3000", "Use Ctrl-C to stop"}},
+		{ID: "e", About: "Backfill run 12: status changes, stalls", Command: "/tmp/watch_run.sh 12", Monitor: true, Started: ago(720), Until: ago(-1080), Told: 5,
+			Events: []transcript.Event{{At: ago(600), Text: "start -> running (ticks=481)"}, {At: ago(60), Text: "progress: ticks=675"}}},
+		{ID: "f", About: "Wait for the benchmark's re-run", Command: "gh run watch", Started: ago(1900), Ended: ago(1180), State: transcript.SubDone},
+		{ID: "g", About: "Run the slow specs", Command: "bin/rspec --tag slow", Started: ago(900), Ended: ago(660), State: transcript.SubFailed, How: "exit 1"},
 	}}}
 }
 

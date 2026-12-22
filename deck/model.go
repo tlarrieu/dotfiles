@@ -26,6 +26,7 @@ import (
 
 const (
 	tabAgent = iota
+	tabJobs  // what its agent runs in the background (see jobs.go)
 	tabMain  // what the row is: a pull request's checks and description, a ticket's, an issue's
 	tabDiscussion
 	tabDiff    // a pull request's, the work checked out (local, a ticket's, an issue's: see difftab.go)
@@ -33,7 +34,7 @@ const (
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Overview", "Discussion", "Code", "Pending"}
+var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Discussion", "Code", "Pending"}
 
 type model struct {
 	rows     []*board.Row
@@ -1100,7 +1101,8 @@ func (m *model) shownTab() int {
 		return m.tab
 	}
 	early := m.tab == tabDiff && workDiff(r) && (m.diffs[diffKey(r)] == nil || m.pendingAwaited(r)) ||
-		m.tab == tabPending && !workDiff(r) && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil // (local work's: there already, see pendingShown)
+		m.tab == tabPending && !workDiff(r) && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil || // (local work's: there already, see pendingShown)
+		m.tab == tabJobs && r.Session != "" && !m.crewRead(r.Session)
 	if m.tabRow == r.Key && early {
 		return m.landTab(r)
 	}
@@ -1119,7 +1121,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer m.sessions()    // (after look: a row looked at, its session's done seen)
 	defer m.look()        // (the row looked at, seen: see seen.go)
 	switch msg.(type) {
-	case clockMsg, spinner.TickMsg, glowMsg: // (the shown tab as it was: see tabLines)
+	case clockMsg, spinner.TickMsg, glowMsg, crewMsg: // (the shown tab as it was: see tabLines)
 	default:
 		m.gen++
 	}
@@ -1140,7 +1142,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.flushSeen()
 		m.flushLevels()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
-			m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning(), m.countDirty(), m.countAgents())
+			m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning(), m.countDirty(), m.countAgents(), m.readCrew())
 	case glowMsg:
 		m.glowArmed, m.glowAt = false, time.Time(msg)
 		return m, m.glowTick()
@@ -1171,6 +1173,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotLive(msg)
 	case transcriptMsg:
 		return m, m.gotTranscript(msg)
+	case crewMsg:
+		return m, m.gotCrew(msg)
 	case notesSentMsg:
 		m.gotNotesSent(msg)
 		return m, nil

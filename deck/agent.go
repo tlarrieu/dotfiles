@@ -77,10 +77,14 @@ func whereTranscript(session string) (path, harness string) {
 }
 
 // pollTranscript: reads the selected row's agent's transcript, when the
-// Agent tab shows it and the file changed since (nil otherwise)
+// Agent tab shows it, or the Jobs tab, and the file changed since (nil
+// otherwise)
 func (m *model) pollTranscript() tea.Cmd {
 	r := m.selected()
-	if !m.detailShown() || m.shownTab() != tabAgent || r == nil || r.Session == "" || m.where == nil {
+	if !m.detailShown() || r == nil || r.Session == "" || m.where == nil {
+		return nil
+	}
+	if t := m.shownTab(); t != tabAgent && t != tabJobs {
 		return nil
 	}
 	session := r.Session
@@ -95,11 +99,7 @@ func (m *model) pollTranscript() tea.Cmd {
 		size, mod, was, end = log.size, log.mod, log.path, log.end
 	}
 	m.reading[session] = true
-	where, crews := m.where, m.crewsOf[session]
-	if crews == nil {
-		crews = &transcript.Crews{}
-		m.crewsOf[session] = crews
-	}
+	where, crews := m.where, m.crewsFor(session)
 	return func() tea.Msg {
 		path, harness := where(session)
 		msg := transcriptMsg{session: session, size: size, mod: mod, request: readRequest(session)}
@@ -111,7 +111,7 @@ func (m *model) pollTranscript() tea.Cmd {
 			msg.err = fmt.Sprintf("Can't read %s's transcripts", harness)
 			return msg
 		}
-		msg.crew = crews.Read(path, startOf(source.ReadAgent(session).Get("pid"))) // (whatever its own transcript: theirs grow the while)
+		msg.crew = crews.Read(path, runSince(source.ReadAgent(session).Get("pid"))) // (whatever its own transcript: theirs grow the while)
 		st, err := os.Stat(path)
 		if errors.Is(err, fs.ErrNotExist) && (log == nil || len(log.entries) == 0) {
 			// Not written yet (its harness writes it once its first prompt is

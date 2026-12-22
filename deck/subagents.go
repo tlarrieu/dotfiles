@@ -115,7 +115,12 @@ func (m *model) subagentTime(s transcript.Subagent) string {
 	if s.State == transcript.SubRunning {
 		to = m.now
 	}
-	n := max(int(to.Sub(s.Started)/time.Second), 0)
+	return lasted(to.Sub(s.Started))
+}
+
+// lasted: a duration, short ("42s", "2m09", "1h05")
+func lasted(d time.Duration) string {
+	n := max(int(d/time.Second), 0)
 	switch {
 	case n < 60:
 		return fmt.Sprintf("%ds", n)
@@ -125,8 +130,22 @@ func (m *model) subagentTime(s transcript.Subagent) string {
 	return fmt.Sprintf("%dh%02d", n/3600, n/60%60)
 }
 
+// runSince: since when what an agent started may still run: its process's
+// start; that one gone, now (zero: not known)
+func runSince(pid string) time.Time {
+	if n, err := strconv.Atoi(pid); err == nil && n > 1 {
+		if _, err := os.Stat("/proc/" + pid); os.IsNotExist(err) {
+			return time.Now()
+		}
+	}
+	return startOf(pid)
+}
+
 // startOf: when process pid started (zero: not known)
 func startOf(pid string) time.Time {
+	if _, err := strconv.Atoi(pid); err != nil { // (none: /proc/stat itself read)
+		return time.Time{}
+	}
 	stat, err := os.ReadFile("/proc/" + pid + "/stat")
 	if err != nil {
 		return time.Time{}

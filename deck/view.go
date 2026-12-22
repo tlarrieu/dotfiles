@@ -331,8 +331,8 @@ func tabPill(tab int, name string, on, keys bool) string {
 	} else {
 		text = style.Render(mark + name)
 	}
-	if keys {
-		text = style.Bold(false).Faint(true).Render(tabKeys[tab].glyph+" ") + text // (two cells wide: its space styled with it)
+	if key, ok := tabKeys[tab]; ok && keys { // (the Jobs tab: none)
+		text = style.Bold(false).Faint(true).Render(key.glyph+" ") + text // (two cells wide: its space styled with it)
 	}
 	switch {
 	case on:
@@ -2012,6 +2012,8 @@ func (m *model) viewDetail(width int) string {
 			count = m.diffCount(r)
 		case tabPending:
 			count = m.pendingCount(r)
+		case tabJobs:
+			count = m.jobsCount(r)
 		}
 		if fetched {
 			switch i {
@@ -2045,6 +2047,8 @@ func (m *model) viewDetail(width int) string {
 		content = m.diffContent(r, inner)
 	case tab == tabPending: // (as the Code tab, see pending.go)
 		content = m.pendingContent(r, inner)
+	case tab == tabJobs:
+		content = m.jobsContent(r, inner)
 	case !fetched && d != nil && d.err != "":
 		content = underCard(wrap(d.err, inner-4, red), inner)
 	case !fetched:

@@ -74,6 +74,7 @@ func Read(path string, after int64) (entries []Entry, end int64, appended bool, 
 }
 
 type block struct {
+	ID      string          `json:"id"`
 	Type    string          `json:"type"`
 	Text    string          `json:"text"`
 	Name    string          `json:"name"`
