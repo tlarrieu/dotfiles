@@ -124,6 +124,8 @@ func (c *claude) mcp(what, name string) (string, []byte) {
 	return "", nil
 }
 
+func (c *claude) cost() (string, []byte) { return c.control("get_usage") }
+
 func (c *claude) look() []byte {
 	_, b := c.control("get_settings")
 	return b
@@ -239,6 +241,7 @@ type claudeLine struct {
 	Model         string   // init
 	Mode          string   `json:"permissionMode"` // system's
 	Turns         *int     `json:"num_turns"`      // result
+	Cost          float64  `json:"total_cost_usd"` // result: its session's, so far
 	Response      struct { // control_response: to one of ours
 		Subtype   string
 		RequestID string `json:"request_id"`
@@ -258,7 +261,8 @@ type claudeLine struct {
 				Name, Status, Error, Transport, Scope string
 				Tools                                 []struct{ Name string }
 			}
-			AuthURL string // mcp_authenticate's
+			AuthURL string          // mcp_authenticate's
+			Session json.RawMessage // get_usage's (see claudeSpent)
 		}
 	}
 	IsError   bool `json:"is_error"`
@@ -329,7 +333,7 @@ func (c *claude) read(line []byte) []Event {
 					Efforts: m.SupportedEffortLevels})
 			}
 		}
-		e.URL = r.Response.AuthURL
+		e.URL, e.Spent = r.Response.AuthURL, claudeSpent(r.Response.Session)
 		for _, s := range r.Response.McpServers {
 			server := wire.Server{Name: s.Name, Status: s.Status, Error: s.Error, Transport: s.Transport, Scope: s.Scope}
 			for _, t := range s.Tools {
@@ -384,7 +388,7 @@ func (c *claude) read(line []byte) []Event {
 		asked := c.interrupting.Swap(false)
 		switch {
 		case asked && l.Subtype == "error_during_execution":
-			return []Event{{Kind: Over, Interrupted: true}}
+			return []Event{{Kind: Over, Interrupted: true, Cost: l.Cost}}
 		case l.IsError:
 			why := strings.Join(l.Errors, "\n")
 			if why == "" {
@@ -393,11 +397,39 @@ func (c *claude) read(line []byte) []Event {
 			if why == "" {
 				why = l.Subtype
 			}
-			return []Event{{Kind: Over, Failed: true, Text: why}}
+			return []Event{{Kind: Over, Failed: true, Text: why, Cost: l.Cost}}
 		}
-		return []Event{{Kind: Over}}
+		return []Event{{Kind: Over, Cost: l.Cost}}
 	}
 	return nil
+}
+
+// claudeSpent: what its session cost, as get_usage tells it (nil: raw isn't
+// that)
+func claudeSpent(raw json.RawMessage) *wire.Spent {
+	var s struct {
+		Cost     *float64 `json:"total_cost_usd"`
+		Requests int64    `json:"total_api_duration_ms"`
+		Wall     int64    `json:"total_duration_ms"`
+		Added    int      `json:"total_lines_added"`
+		Removed  int      `json:"total_lines_removed"`
+		Models   map[string]struct {
+			CostUSD                                                                   float64
+			InputTokens, OutputTokens, CacheReadInputTokens, CacheCreationInputTokens int64
+		} `json:"model_usage"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &s) != nil || s.Cost == nil {
+		return nil
+	}
+	out := &wire.Spent{Cost: *s.Cost, Requests: s.Requests, Wall: s.Wall, Added: s.Added, Removed: s.Removed}
+	for name, m := range s.Models {
+		out.Models = append(out.Models, wire.ModelSpent{Model: name, Cost: m.CostUSD, In: m.InputTokens + m.CacheCreationInputTokens,
+			Out: m.OutputTokens, Cached: m.CacheReadInputTokens})
+	}
+	slices.SortFunc(out.Models, func(a, b wire.ModelSpent) int { // (the dearest first)
+		return cmp.Or(cmp.Compare(b.Cost, a.Cost), strings.Compare(a.Model, b.Model))
+	})
+	return out
 }
 
 // rules: of what Claude suggests to stop asking, what to: its rules, for

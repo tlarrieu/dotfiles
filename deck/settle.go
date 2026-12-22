@@ -60,11 +60,12 @@ func modeStyle(mode string) lipgloss.Style {
 
 // setting: a prompt that sets what an agent runs on: /model, /mode or
 // /effort, alone (value "": to pick) or with what it's to be; or about its
-// MCP servers, /mcp (see servers.go)
+// MCP servers, /mcp (see servers.go); or what it cost, /cost (/usage, to
+// Claude: see cost.go)
 func setting(text string) (what, value string, ok bool) {
 	name, value, _ := strings.Cut(text, " ")
 	switch name {
-	case "/model", "/mode", "/effort", "/mcp":
+	case "/model", "/mode", "/effort", "/mcp", "/cost", "/usage":
 		return name[1:], strings.TrimSpace(value), true
 	}
 	return "", "", false
@@ -214,7 +215,7 @@ func (m *model) gotRunning(msg runningMsg) {
 // runsOn: what the selected row's agent runs on, as the bottom line tells
 // it (see viewBottom), when known ("": not, or no agent of the daemon's):
 // its model, dim, its effort, by its level (see effortStyle), its mode but
-// asking first (see modeStyle)
+// asking first (see modeStyle), what its session cost, dim
 func (m *model) runsOn() string {
 	r := m.selected()
 	if r == nil || r.Session == "" {
@@ -236,6 +237,9 @@ func (m *model) runsOn() string {
 		told = append(told, modeStyle(mode).Render(strings.ToLower(agentModes[i].label)))
 	} else if i < 0 && mode != "" {
 		told = append(told, modeStyle(mode).Render(mode))
+	}
+	if cost := money(on.Cost); cost != "" {
+		told = append(told, dim.Render(cost))
 	}
 	return strings.Join(told, dim.Render(" · "))
 }

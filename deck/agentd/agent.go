@@ -278,6 +278,7 @@ func (a *agent) event(e Event) {
 		if a.info.Session != e.Session {
 			a.kept.Titled = false
 			a.measure()
+			a.price()
 		}
 		a.info.Session, a.info.Transcript = e.Session, e.Transcript
 		a.send(e)
@@ -293,8 +294,12 @@ func (a *agent) event(e Event) {
 			a.options = *e.Options
 			a.look()
 			a.measure()
+			a.price() // (a session resumed: what it cost before)
 		}
 		a.measured(e)
+		if e.Spent != nil {
+			a.info.Cost = e.Spent.Cost
+		}
 		if !e.Failed {
 			a.settings(e)
 		}
@@ -344,6 +349,7 @@ func (a *agent) event(e Event) {
 		for len(a.asks) > 0 {
 			a.answered(a.asks[0].ID)
 		}
+		a.info.Cost = cmp.Or(e.Cost, a.info.Cost)
 		if e.Failed {
 			a.said = "Failed: " + e.Text
 			a.turn = append(a.turn, e)
@@ -506,6 +512,13 @@ func (a *agent) measure() {
 	}
 }
 
+// price: its harness asked what its session cost (a.mu held)
+func (a *agent) price() {
+	if _, b := a.adapter.cost(); b != nil {
+		_ = a.write(b)
+	}
+}
+
 // measured: its context's use, as e tells it (0: it doesn't), told those
 // watching, changed (a.mu held)
 func (a *agent) measured(e Event) {
@@ -564,6 +577,17 @@ func (a *agent) mcp(what, name string) (answer func() (Event, error), err error)
 		return nil, fmt.Errorf("can't %q an MCP server", what)
 	}
 	return a.asked(id, b, wire.MCPWait)
+}
+
+// cost: what its session cost, asked: its answer, to wait for
+func (a *agent) cost() (answer func() (Event, error), err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, b := a.adapter.cost()
+	if b == nil {
+		return nil, errors.New("its harness can't tell")
+	}
+	return a.asked(id, b, setWait)
 }
 
 // asked: its harness told b (a.mu held): its answer, by its id, to wait for

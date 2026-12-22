@@ -32,7 +32,7 @@ type confirm struct {
 	title string // styled (see headed)
 	lines []string
 	said  []said // drawn in cards under them (see saidLines)
-	yes   string // what y does, asked as a question
+	yes   string // what y does, asked as a question ("": nothing asked, only told: any key closes it)
 	onYes func() tea.Cmd
 	or    []confirmOr // what else its keys do, told between y and n
 }
@@ -722,8 +722,11 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		if what, value, ok := setting(text); ok && a.pane && agents.InDaemon(a.session) { // (picked here, or said)
 			a.input.SetValue("")
 			m.closeInline()
-			if what == "mcp" {
+			switch what {
+			case "mcp":
 				return m.mcpSaid(m.selected(), value)
+			case "cost", "usage":
+				return m.askCost(m.selected())
 			}
 			if value != "" {
 				return m.setAgent(a.session, what, value, value)
@@ -828,6 +831,10 @@ func wrappedRows(line string, width int) int {
 
 func (m *model) confirmKey(msg tea.KeyMsg) tea.Cmd {
 	c := m.confirm
+	if c.yes == "" {
+		m.confirm = nil
+		return nil
+	}
 	// y, else n (or esc, q); nothing else answers (no Enter going through)
 	switch msg.String() {
 	case "y":
@@ -860,6 +867,9 @@ func (m *model) viewConfirm(width int) string {
 		question += dim.Render("(") + key(o.key) + dim.Render(")"+strings.TrimPrefix(o.word, o.key)+" / ")
 	}
 	question += dim.Render("(") + key("n") + dim.Render(")o")
+	if c.yes == "" {
+		question = ""
+	}
 	inner := min(width-8, 70)
 	if len(c.said) == 0 {
 		need := max(w(c.title), w(question))
@@ -880,7 +890,9 @@ func (m *model) viewConfirm(width int) string {
 		lines = append(lines, cardBox(said, inner)...)
 	}
 	// The question, then its keys: y, n in the accent
-	lines = append(lines, "", question)
+	if question != "" {
+		lines = append(lines, "", question)
+	}
 	// No frame around it (as the prompt): the room it takes, padded
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 6).Render(strings.Join(lines, "\n"))
 }

@@ -148,6 +148,9 @@ var native = map[string]func(a args) (string, error){
 	"agent_mcp": func(a args) (string, error) { // (its MCP servers, or one asked to do something, as told: JSON)
 		return marshal(wire.Answer(wire.Request{Do: "mcp", Agent: a.at(0), What: a.at(1), Value: a.at(2)}))
 	},
+	"agent_cost": func(a args) (string, error) { // (what its session cost, as told: JSON)
+		return marshal(wire.Answer(wire.Request{Do: "cost", Agent: a.at(0)}))
+	},
 	"agent_options": func(a args) (string, error) { // (as told: JSON)
 		r, err := wire.Answer(wire.Request{Do: "options", Agent: a.at(0)})
 		if err != nil {

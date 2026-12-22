@@ -71,6 +71,8 @@ type adapter interface {
 	title(about string) (string, []byte)
 	// mcp: what (see wire.Request) asked about its MCP server name: as set
 	mcp(what, name string) (string, []byte)
+	// cost: asked what its session cost: as set
+	cost() (string, []byte)
 	// note: text told it, no turn for it (nil: it can't)
 	note(text string) []byte
 	// look: asked what it runs on, as it is (its answer a controlled event;
@@ -121,6 +123,8 @@ func (fake) mcp(what, name string) (string, []byte) {
 	return "mcp", jsonLine(agents.FakeIn{Type: "mcp", ID: what, Text: name})
 }
 
+func (fake) cost() (string, []byte) { return "cost", jsonLine(agents.FakeIn{Type: "cost"}) }
+
 func (fake) note(text string) []byte { return jsonLine(agents.FakeIn{Type: "note", Text: text}) }
 
 func (fake) settled(args []string, _, _, _ string) []string { return args }
@@ -165,6 +169,8 @@ func (fake) read(line []byte) []Event {
 			e.Mode = o.Text
 		}
 		return []Event{e}
+	case "cost":
+		return []Event{{Kind: controlled, ToolID: "cost", Spent: &wire.Spent{Cost: 1.5}}}
 	case "mcp": // (one server, plum; login: its page)
 		e := Event{Kind: controlled, ToolID: "mcp"}
 		switch {

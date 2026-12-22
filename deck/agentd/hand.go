@@ -198,6 +198,9 @@ func thaw(f handedAgent) (*agent, error) {
 	if a.info.Window == 0 {
 		a.measure()
 	}
+	if a.info.Cost == 0 {
+		a.price()
+	}
 	a.mu.Unlock()
 	go a.read()
 	return a, nil

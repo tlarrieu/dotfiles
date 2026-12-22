@@ -274,3 +274,17 @@ func TestMCP(t *testing.T) {
 		}
 	}
 }
+
+// What its session cost: asked, then told with the agent
+func TestCost(t *testing.T) {
+	w := newWorld(t)
+	w.daemon()
+	ask := w.client()
+	id := w.ask(ask, Request{Do: "spawn", Dir: w.project}).Agents[0].ID
+	if r := w.ask(ask, Request{Do: "cost", Agent: id}); r.Spent == nil || r.Spent.Cost != 1.5 {
+		t.Errorf("told %+v", r.Spent)
+	}
+	if r := w.ask(ask, Request{Do: "list"}); r.Agents[0].Cost != 1.5 {
+		t.Errorf("listed %+v", r.Agents[0])
+	}
+}

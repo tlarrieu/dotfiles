@@ -41,6 +41,10 @@ sessions recorded here pin it (see TestClaudeRead).
   tools}]}), `mcp_reconnect`, `mcp_toggle` {enabled}, `mcp_clear_auth`,
   each with {serverName}; `mcp_authenticate` answers {authUrl}, to open: it
   listens for the sign-in's end itself, then connects.
+- **Cost**: each `result`'s `total_cost_usd`, the session's so far (kept
+  past a `--resume`); `get_usage` answers {session: {total_cost_usd,
+  total_api_duration_ms, total_duration_ms, total_lines_added,
+  total_lines_removed, model_usage: {<model>: {costUSD, inputTokens…}}}}.
 - **Effort**: `apply_flag_settings` {settings: {effortLevel}}, any value
   taken without a word; what it runs on, `get_settings`' `applied` {model,
   effort: null when its model takes none}.

@@ -35,6 +35,9 @@ type Info struct {
 	// its context: how much of it is used, how much it holds (0: not told)
 	Tokens int `json:"tokens,omitempty"`
 	Window int `json:"window,omitempty"`
+	// what its session cost so far, in dollars, as its harness reckons it
+	// (0: nothing, or not told)
+	Cost float64 `json:"cost,omitempty"`
 }
 
 // NoEffort: the effort of an agent whose model takes none
@@ -113,6 +116,27 @@ type Event struct {
 	Options *Options `json:"-"`
 	Servers []Server `json:"-"`
 	URL     string   `json:"-"`
+	Cost    float64  `json:"-"`
+	Spent   *Spent   `json:"-"`
+}
+
+// Spent: what an agent's session cost, its subagents' part in it: in all
+// (dollars, its harness's reckoning), by model; its requests' time (more
+// than went by, several at once), the time that went by, in milliseconds;
+// the lines it added, removed
+type Spent struct {
+	Cost           float64      `json:"cost"`
+	Requests, Wall int64        `json:",omitempty"`
+	Added, Removed int          `json:",omitempty"`
+	Models         []ModelSpent `json:"models,omitempty"`
+}
+
+// ModelSpent: a model's part: tokens told it (kept in its cache or not),
+// written by it, read again from its cache
+type ModelSpent struct {
+	Model           string  `json:"model"`
+	Cost            float64 `json:"cost"`
+	In, Out, Cached int64   `json:",omitempty"`
 }
 
 // Server: an MCP server of an agent's: its status as Claude names it
@@ -169,6 +193,7 @@ const (
 //   - mcp: Agent's MCP servers, in Servers (What: status), or what to do
 //     with the one named Value: reconnect, enable, disable, logout, login
 //     (URL: the page to sign in on; Agent hears of it by itself, then)
+//   - cost: what Agent's session cost, in Spent
 //   - shell: Prompt, a shell command of mine, run where Agent is, in its
 //     environment: told it with what it printed, no turn of its for it
 //   - seen: what Agent did, done: idle now
@@ -229,6 +254,7 @@ type Reply struct {
 	Options *Options `json:"options,omitempty"`
 	Servers []Server `json:"servers,omitempty"`
 	URL     string   `json:"url,omitempty"`
+	Spent   *Spent   `json:"spent,omitempty"`
 }
 
 // Client: a connection to the daemon, one goroutine's

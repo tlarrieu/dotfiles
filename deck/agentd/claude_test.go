@@ -468,3 +468,24 @@ func TestClaudeMCP(t *testing.T) {
 		t.Errorf("its page: %+v", e)
 	}
 }
+
+// What its session cost: each turn's end tells it; asked, by model
+func TestClaudeCost(t *testing.T) {
+	c := &claude{}
+	if e := c.read([]byte(`{"type":"result","subtype":"success","num_turns":2,"total_cost_usd":0.25}`)); len(e) != 1 || e[0].Kind != Over || e[0].Cost != 0.25 {
+		t.Errorf("a turn's: %+v", e)
+	}
+	if _, b := c.cost(); !strings.Contains(string(b), `{"subtype":"get_usage"}`) {
+		t.Errorf("asked %s", b)
+	}
+	e := c.read([]byte(`{"type":"control_response","response":{"subtype":"success","request_id":"u","response":{"session":{"total_cost_usd":1.5,
+"total_api_duration_ms":9000,"total_duration_ms":4000,"total_lines_added":3,"total_lines_removed":1,"model_usage":{
+"small":{"costUSD":0.5,"inputTokens":1,"outputTokens":2},"big":{"costUSD":1,"inputTokens":10,"outputTokens":20,"cacheReadInputTokens":30,"cacheCreationInputTokens":5}}},"subscription_type":null}}}`))
+	s := e[0].Spent
+	if s == nil || s.Cost != 1.5 || s.Requests != 9000 || s.Wall != 4000 || s.Added != 3 || len(s.Models) != 2 || s.Models[0] != (wire.ModelSpent{Model: "big", Cost: 1, In: 15, Out: 20, Cached: 30}) {
+		t.Errorf("told %+v", s)
+	}
+	if e := c.read([]byte(`{"type":"control_response","response":{"subtype":"success","request_id":"x","response":{"session":"s"}}}`)); e[0].Spent != nil {
+		t.Errorf("another's: %+v", e[0].Spent)
+	}
+}

@@ -1351,6 +1351,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.Update(msg.msg)
+	case costMsg:
+		m.gotCost(msg)
 	case mcpMsg:
 		return m, m.gotServers(msg)
 	case mcpSignedMsg:

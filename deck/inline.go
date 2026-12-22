@@ -131,7 +131,7 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 			for _, c := range o.Options.Commands {
 				all = append(all, skill{c.Value, c.About})
 			}
-			return askMsg{a, append(all, skill{"mode", "Set its permission mode (shift+tab: the next one)"})}
+			return askMsg{a, append(all, skill{"mode", "Set its permission mode (shift+tab: the next one)"}, skill{"cost", "What its session cost, by model"})}
 		})
 	}
 	return cmd

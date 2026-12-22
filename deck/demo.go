@@ -327,7 +327,7 @@ func newDemo(filter string) *model {
 	m.tickets = demoTickets(now)
 	demoUnspawned(m)
 	m.crews = demoCrews(now)
-	m.running = map[string]wire.Info{"1": {Tokens: 116_000, Window: 200_000}, "2": {Tokens: 158_000, Window: 200_000},
+	m.running = map[string]wire.Info{"1": {Tokens: 116_000, Window: 200_000}, "2": {Cost: 11.13, Tokens: 158_000, Window: 200_000},
 		"3": {Tokens: 186_000, Window: 200_000}} // (their contexts: see context.go)
 	ran := make(chan error)
 	close(ran)

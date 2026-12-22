@@ -179,10 +179,14 @@ func (d *daemon) converse(nc net.Conn) {
 			c.send(r)
 			continue
 		}
-		if q.Do == "mcp" {
+		if q.Do == "mcp" || q.Do == "cost" {
 			var answer func() (Event, error)
 			a, err := d.agent(q.Agent)
-			if err == nil {
+			switch {
+			case err != nil:
+			case q.Do == "cost":
+				answer, err = a.cost()
+			default:
 				answer, err = a.mcp(q.What, q.Value)
 			}
 			d.gate.RUnlock() // (told it: its answer awaited without holding a hand-over)
@@ -190,7 +194,7 @@ func (d *daemon) converse(nc net.Conn) {
 			if err == nil {
 				var e Event
 				e, err = answer()
-				r.Servers, r.URL = e.Servers, e.URL
+				r.Servers, r.URL, r.Spent = e.Servers, e.URL, e.Spent
 			}
 			if err != nil {
 				r = Reply{Re: q.ID, Error: err.Error()}
