@@ -305,52 +305,141 @@ var agentFaces = map[string]face{
 	"idle":       {gAgentDone, dim, "idle"},
 }
 
-// fileKind: a file's glyph, as nvim-web-devicons has it,
+// fileKind: a file's glyph, as my nvim shows it (nvim-web-devicons, my
+// overrides in config/nvim/lua/plug/devicons.lua: by its name, its
+// extension, else its filetype; else the plugin's own),
 // and its filetype, as nvim names it ("": none of nvim's)
 type fileKind struct{ glyph, filetype string }
 
-// fileKinds: a file's kind by its name, else its extension (see
+// fileKinds: a file's kind by its name, else its extension, lowered (see
 // fileKindOf); none: gFile, its extension
 var fileKinds = map[string]fileKind{
-	".rb":          {"", "ruby"},            // U+E791, as devicons
-	"Gemfile":      {"", "ruby"},            // U+E791, as devicons
-	"Rakefile":     {"", "ruby"},            // U+E791, as devicons
-	".gemspec":     {"", "ruby"},            // U+E791, as devicons
-	".rake":        {"", "ruby"},            // U+E791, as devicons
-	".erb":         {"", "eruby"},           // U+E60E, as devicons
-	".html":        {"", "html"},            // dev html5
-	".md":          {"", "markdown"},        // oct markdown
-	".json":        {"", "json"},            // seti json
-	".yml":         {"", "yaml"},            // U+E615, as devicons
-	".yaml":        {"", "yaml"},            // U+E615, as devicons
-	".js":          {"", "javascript"},      // U+E60C, as devicons
-	".mjs":         {"", "javascript"},      // U+E60C, as devicons
-	".ts":          {"", "typescript"},      // seti typescript
-	".tsx":         {"", "typescriptreact"}, // dev react
-	".jsx":         {"", "javascriptreact"}, // U+E625, as devicons
-	".go":          {"󰟓", "go"},              // md language go, as my nvim has it
-	"go.mod":       {"󰟓", "gomod"},           // md language go, as my nvim has it
-	"go.sum":       {"󰟓", "gosum"},           // md language go, as my nvim has it
-	".lua":         {"", "lua"},             // seti lua
-	".sh":          {"", "sh"},              // dev terminal
-	".bash":        {"", "bash"},            // U+E760, as devicons
-	".zsh":         {"", "zsh"},             // dev terminal
-	".fish":        {"", "fish"},            // dev terminal
-	".py":          {"", "python"},          // seti python
-	".css":         {"", "css"},             // U+E6B8, as devicons
-	".scss":        {"", "scss"},            // seti sass
-	".sql":         {"", "sql"},             // dev database
-	".png":         {"", ""},                // seti image
-	".jpg":         {"", ""},                // seti image
-	".jpeg":        {"", ""},                // seti image
-	".gif":         {"", ""},                // seti image
-	".svg":         {"󰜡", "svg"},             // U+F0721, as devicons
-	".ico":         {"", ""},                // seti image
-	".lock":        {"", ""},                // U+E672, as devicons
-	"Gemfile.lock": {"", ""},                // U+E672, as devicons
-	".toml":        {"", "toml"},            // U+E6B2, as devicons
-	".txt":         {"󰈙", "text"},            // md file document
-	"Dockerfile":   {"󰡨", "dockerfile"},      // md docker
+	// Ruby
+	".rb":           {"󰴭", "ruby"},  // U+F0D2D
+	"gemfile":       {"󰴭", "ruby"},  // U+F0D2D
+	".gemspec":      {"󰴭", "ruby"},  // U+F0D2D
+	".ru":           {"󰴭", "ruby"},  // U+F0D2D
+	"config.ru":     {"󰴭", "ruby"},  // U+F0D2D
+	".jbuilder":     {"󰴭", "ruby"},  // U+F0D2D
+	".irbrc":        {"󰴭", "ruby"},  // U+F0D2D
+	".irbrc.local":  {"󰴭", "ruby"},  // U+F0D2D
+	".pryrc":        {"󰴭", "ruby"},  // U+F0D2D
+	".pryrc.local":  {"󰴭", "ruby"},  // U+F0D2D
+	".rake":         {"󰣖", "ruby"},  // U+F08D6
+	"rakefile":      {"󰣖", "ruby"},  // U+F08D6
+	".erb":          {"󰅴", "eruby"}, // U+F0174
+	"routes.rb":     {"󰑪", "ruby"},  // U+F046A
+	"seeds.rb":      {"󰹢", "ruby"},  // U+F0E62
+	"database.yml":  {"󱙋", "yaml"},  // U+F164B
+	".ruby-version": {"󰎠", ""},      // U+F03A0
+	".ruby-gemset":  {"󰹢", ""},      // U+F0E62
+	".rubocop.yml":  {"", "yaml"},  // U+E64F
+	// the web
+	".html":               {"󰗀", "html"},            // U+F05C0
+	".templ":              {"󰗀", "templ"},           // U+F05C0
+	".gotmpl":             {"󰗀", ""},                // U+F05C0
+	".mjml":               {"󰅴", ""},                // U+F0174
+	".css":                {"󰐣", "css"},             // U+F0423
+	".scss":               {"󰐣", "scss"},            // U+F0423
+	".js":                 {"", "javascript"},      // U+E60C
+	".mjs":                {"", "javascript"},      // U+E60C
+	".ts":                 {"", "typescript"},      // U+E628
+	".tsx":                {"", "typescriptreact"}, // U+E628
+	".jsx":                {"󰜈", "javascriptreact"}, // U+F0708
+	".test.jsx":           {"󰜈", "javascriptreact"}, // U+F0708
+	".spec.jsx":           {"󰜈", "javascriptreact"}, // U+F0708
+	".test.tsx":           {"󰜈", "typescriptreact"}, // U+F0708
+	".spec.tsx":           {"󰜈", "typescriptreact"}, // U+F0708
+	"tailwind.config.js":  {"󱏿", "javascript"},      // U+F13FF
+	"package.json":        {"", "json"},            // U+EB29
+	"robots.txt":          {"󱚝", "robots"},          // U+F169D
+	"favicon.ico":         {"", ""},                // U+F005
+	"favicon_dev.ico":     {"", ""},                // U+F005
+	"favicon_staging.ico": {"", ""},                // U+F005
+	// Go
+	".go":    {"󰟓", "go"},      // U+F07D3
+	"go.mod": {"󰐱", "gomod"},   // U+F0431
+	"go.sum": {"󰎠", "gosum"},   // U+F03A0
+	".mod":   {"", "modsim3"}, // U+E65E
+	// other languages
+	".lua":         {"󰢱", "lua"},      // U+F08B1
+	".sh":          {"󱆃", "sh"},       // U+F1183
+	".bash":        {"󱆃", "bash"},     // U+F1183
+	".bashrc":      {"󱆃", "sh"},       // U+F1183
+	".zsh":         {"", "zsh"},      // U+E795
+	".fish":        {"󰈺", "fish"},     // U+F023A
+	".py":          {"", "python"},   // U+E606
+	".sql":         {"", "sql"},      // U+E706
+	".ml":          {"", "ocaml"},    // U+E67A
+	".mli":         {"", "ocaml"},    // U+E67A
+	"dune":         {"", "dune"},     // U+E2A6
+	"dune-project": {"", "dune"},     // U+E2A6
+	".c":           {"", "c"},        // U+E61E
+	".cpp":         {"", "cpp"},      // U+E61D
+	".hs":          {"󰲒", "haskell"},  // U+F0C92
+	".rs":          {"", "rust"},     // U+E68B
+	".lisp":        {"", "lisp"},     // U+E6B0
+	".java":        {"", "java"},     // U+F0F4
+	".jar":         {"", ""},         // U+F0F4
+	".pl":          {"", "perl"},     // U+E67E
+	".vim":         {"", "vim"},      // U+E7C5
+	".tex":         {"", "plaintex"}, // U+E69B
+	".typ":         {"", "typst"},    // U+F37F
+	".gabc":        {"󰽲", ""},         // U+F0F72
+	// text, data
+	".md":      {"", "markdown"}, // U+F48A
+	".txt":     {"", "text"},     // U+F15C
+	".log":     {"", ""},         // U+F18D
+	".json":    {"󰅩", "json"},     // U+F0169
+	".yml":     {"󰷐", "yaml"},     // U+F0DD0
+	".yaml":    {"󰷐", "yaml"},     // U+F0DD0
+	".toml":    {"", "toml"},     // U+E6B2
+	".edi":     {"󱡠", ""},         // U+F1860
+	".edifact": {"󱡠", ""},         // U+F1860
+	".ledger":  {"󰭣", "ledger"},   // U+F0B63
+	"license":  {"󰿃", "text"},     // U+F0FC3
+	".exe":     {"", ""},         // U+EAE8
+	// locks
+	".lock":             {"󰈡", ""},     // U+F0221
+	"package-lock.json": {"󰈡", "json"}, // U+F0221
+	// images
+	".png":  {"", ""},    // U+E60D
+	".jpg":  {"", ""},    // U+E60D
+	".jpeg": {"", ""},    // U+E60D
+	".gif":  {"", ""},    // U+E60D
+	".svg":  {"", "svg"}, // U+E60D
+	".ico":  {"", ""},    // U+E60D
+	// building
+	"makefile":           {"󱌣", "make"},       // U+F1323
+	".mk":                {"󱌣", "make"},       // U+F1323
+	"justfile":           {"", "just"},       // U+F0AD
+	"dockerfile":         {"", "dockerfile"}, // U+E650
+	"docker-compose.yml": {"", "yaml"},       // U+E650
+	".dockerignore":      {"", "gitignore"},  // U+E650
+	// git, ignores
+	".gitignore":     {"", "gitignore"},     // U+E668
+	".gitconfig":     {"", "gitconfig"},     // U+E65D
+	".gitmodules":    {"", "gitconfig"},     // U+E65D
+	".gitattributes": {"", "gitattributes"}, // U+E65D
+	".keep":          {"", "text"},          // U+F417
+	".ignore":        {"", "gitignore"},     // U+E668
+	".rgignore":      {"", "gitignore"},     // U+E668
+	".fdignore":      {"", "gitignore"},     // U+E668
+	// settings
+	".conf":       {"", ""},          // U+E615
+	".ini":        {"", "dosini"},    // U+E615
+	".kitty":      {"󰄛", ""},          // U+F011B
+	".desktop":    {"󱕷", "desktop"},   // U+F1577
+	".dircolors":  {"󰌁", "dircolors"}, // U+F0301
+	".dir_colors": {"󰌁", "dircolors"}, // U+F0301
+	"xorg.conf":   {"", "xf86conf"},  // U+F369
+	".xresources": {"", "xdefaults"}, // U+F369
+	".xdefaults":  {"", "xdefaults"}, // U+F369
+	".xprofile":   {"", "sh"},        // U+F369
+	".neomuttrc":  {"", "neomuttrc"}, // U+E615
+	"neomuttrc":   {"", "neomuttrc"}, // U+E615
+	"mailcap":     {"", "mailcap"},   // U+E615
+	"zathurarc":   {"", "zathurarc"}, // U+E615
 }
 
 // gHexagon, gHexagonOn: before each item of a picker to pick one from,
@@ -363,17 +452,20 @@ const (
 	gTelescope      = "" // fae telescope: a picker's filter (see viewPicker)
 )
 
-// gFile: a file's glyph, its kind not known (fa file)
-const gFile = ""
+// gFile: a file's glyph, its kind not known (fa file lines, as my nvim's)
+const gFile = ""
 
-// fileKindOf: path's kind: by its name, else its extension; none known:
+// fileKindOf: path's kind: by its name, else its longest extension known
+// (.test.tsx before .tsx), any case, as nvim's; none known:
 // gFile, its filetype its extension ("text" without one)
 func fileKindOf(path string) fileKind {
-	name := filepath.Base(path)
-	ext := strings.ToLower(filepath.Ext(name))
+	name := lower(filepath.Base(path))
+	ext := filepath.Ext(name)
 	k, ok := fileKinds[name]
-	if !ok {
-		k, ok = fileKinds[ext]
+	for i := 0; i < len(name) && !ok; i++ {
+		if name[i] == '.' {
+			k, ok = fileKinds[name[i:]]
+		}
 	}
 	if !ok {
 		k.glyph = gFile
