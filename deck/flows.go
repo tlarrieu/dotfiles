@@ -634,7 +634,8 @@ type askMsg struct {
 }
 
 // The skills the list shows: all of them while nothing is typed, those
-// matching a single /word as it's typed, none once it's a prompt
+// matching a single /word as it's typed (the one named so first, then those
+// starting so: enter runs the first), none once it's a prompt
 func (a *ask) shown() []skill {
 	v := a.input.Value()
 	if v == "" || a.bash { // (once / is typed; a shell command: none)
@@ -650,6 +651,16 @@ func (a *ask) shown() []skill {
 			out = append(out, s)
 		}
 	}
+	rank := func(s skill) int {
+		switch name := strings.ToLower(s.name); {
+		case name == word:
+			return 0
+		case strings.HasPrefix(name, word):
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(out, func(a, b skill) int { return rank(a) - rank(b) })
 	return out
 }
 
@@ -704,18 +715,21 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 	case "tab", "enter":
-		// The skill picked, typed in, to add arguments (enter too: the
-		// list open, it picks, never sends; enter again sends)
+		// The skill picked: tab types it in, to add arguments; enter
+		// sends it as is
+		picked := ""
 		if a.sel >= 0 && a.sel < len(shown) {
-			a.input.SetValue("/" + shown[a.sel].name + " ")
-			a.input.CursorEnd()
-			a.sel = -1
-			return nil
+			picked = "/" + shown[a.sel].name
 		}
 		if msg.String() == "tab" {
+			if picked != "" {
+				a.input.SetValue(picked + " ")
+				a.input.CursorEnd()
+				a.sel = -1
+			}
 			return nil
 		}
-		text := strings.TrimSpace(a.input.Value())
+		text := cmp.Or(picked, strings.TrimSpace(a.input.Value()))
 		if text == "" && !a.empty {
 			return nil
 		}
@@ -754,7 +768,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	if msg.Type == tea.KeyRunes && strings.HasSuffix(string(msg.Runes), ":") { // (a :name: typed whole: its emoji)
 		a.emojiClosed()
 	}
-	// A /word typed: its first match picked, as tab or enter would take it
+	// A /word typed: its first match picked, for tab or enter to take
 	if shown := a.shown(); strings.HasPrefix(a.input.Value(), "/") && len(shown) > 0 {
 		a.sel = 0
 	} else {

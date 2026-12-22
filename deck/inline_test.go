@@ -161,13 +161,36 @@ func TestPromptInlineSkills(t *testing.T) {
 	if after[2] != before[2] || len(after) != len(before) {
 		t.Errorf("the pane moved:\n%s", strings.Join(after, "\n"))
 	}
-	press(m, "enter") // (picked, not sent)
+	press(m, "tab") // (picked, not sent: arguments to add)
 	if m.ask == nil || m.ask.input.Value() != "/approve " {
 		t.Fatalf("not picked: %+v", m.ask)
 	}
+	typed(m, "now")
 	press(m, "enter")
-	if s.last(s.called) != "agent_prompt 1 /approve" {
+	if s.last(s.called) != "agent_prompt 1 /approve now" {
 		t.Errorf("called %q", s.called)
+	}
+	// Enter: the one picked, sent at once
+	press(m, "i", "/", "down", "enter")
+	if m.ask != nil || s.last(s.called) != "agent_prompt 1 /open" {
+		t.Errorf("not sent: called %q", s.called)
+	}
+}
+
+// The skill named as typed first, then those starting so, then the others:
+// enter runs the first
+func TestSkillsRanked(t *testing.T) {
+	m, _ := demoModel(t)
+	pick(t, m, "api")
+	press(m, "i")
+	m.ask.skills = []skill{{"my-mode", ""}, {"model", ""}, {"mode", ""}, {"open", ""}}
+	typed(m, "/mode")
+	var got []string
+	for _, s := range m.ask.shown() {
+		got = append(got, s.name)
+	}
+	if want := "mode model my-mode"; strings.Join(got, " ") != want || m.ask.sel != 0 {
+		t.Errorf("listed %q, on %d, want %q", got, m.ask.sel, want)
 	}
 }
 
