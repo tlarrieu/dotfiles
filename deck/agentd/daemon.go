@@ -179,6 +179,25 @@ func (d *daemon) converse(nc net.Conn) {
 			c.send(r)
 			continue
 		}
+		if q.Do == "mcp" {
+			var answer func() (Event, error)
+			a, err := d.agent(q.Agent)
+			if err == nil {
+				answer, err = a.mcp(q.What, q.Value)
+			}
+			d.gate.RUnlock() // (told it: its answer awaited without holding a hand-over)
+			r := Reply{Re: q.ID, OK: true}
+			if err == nil {
+				var e Event
+				e, err = answer()
+				r.Servers, r.URL = e.Servers, e.URL
+			}
+			if err != nil {
+				r = Reply{Re: q.ID, Error: err.Error()}
+			}
+			c.send(r)
+			continue
+		}
 		infos, err := d.do(q)
 		d.gate.RUnlock()
 		if err != nil {

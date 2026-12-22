@@ -15,7 +15,7 @@ import (
 // FakeIn, FakeOut: what fakeStream reads and says, a JSON line each (see
 // deck/agentd's fake adapter, which speaks it)
 type FakeIn struct {
-	Type     string          `json:"type"` // prompt (Text), interrupt, answer (ID, Decision), set (ID: what, Text), note (Text)
+	Type     string          `json:"type"` // prompt (Text), interrupt, answer (ID, Decision), set, mcp (ID: what, Text), note (Text)
 	Text     string          `json:"text,omitempty"`
 	ID       string          `json:"id,omitempty"`
 	Decision json.RawMessage `json:"decision,omitempty"`
@@ -63,8 +63,8 @@ func fakeStream(args []string, in io.Reader, out, errs io.Writer) int {
 				continue
 			}
 			switch i.Type {
-			case "set":
-				say(FakeOut{Type: "set", ID: i.ID, Text: i.Text})
+			case "set", "mcp":
+				say(FakeOut{Type: i.Type, ID: i.ID, Text: i.Text})
 			case "note":
 				said <- i.Text
 			default:

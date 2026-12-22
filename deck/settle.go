@@ -59,11 +59,12 @@ func modeStyle(mode string) lipgloss.Style {
 }
 
 // setting: a prompt that sets what an agent runs on: /model, /mode or
-// /effort, alone (value "": to pick) or with what it's to be
+// /effort, alone (value "": to pick) or with what it's to be; or about its
+// MCP servers, /mcp (see servers.go)
 func setting(text string) (what, value string, ok bool) {
 	name, value, _ := strings.Cut(text, " ")
 	switch name {
-	case "/model", "/mode", "/effort":
+	case "/model", "/mode", "/effort", "/mcp":
 		return name[1:], strings.TrimSpace(value), true
 	}
 	return "", "", false

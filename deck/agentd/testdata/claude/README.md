@@ -36,6 +36,11 @@ sessions recorded here pin it (see TestClaudeRead).
   plain prompts. `/clear` changes the session id (`conversation_reset`,
   then a new `init`): the daemon needs an id of its own for an agent.
 - **Killed mid-turn**, then `--resume <id>`: same history, idle.
+- **MCP servers** (2.1.356): `mcp_status` ({mcpServers: [{name, status:
+  connected|needs-auth|failed|disabled|pending, error, transport, scope,
+  tools}]}), `mcp_reconnect`, `mcp_toggle` {enabled}, `mcp_clear_auth`,
+  each with {serverName}; `mcp_authenticate` answers {authUrl}, to open: it
+  listens for the sign-in's end itself, then connects.
 - **Effort**: `apply_flag_settings` {settings: {effortLevel}}, any value
   taken without a word; what it runs on, `get_settings`' `applied` {model,
   effort: null when its model takes none}.

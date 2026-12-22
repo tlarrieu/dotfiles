@@ -69,6 +69,8 @@ type adapter interface {
 	// controlled event; nil: it can't)
 	set(what, value string) (string, []byte)
 	title(about string) (string, []byte)
+	// mcp: what (see wire.Request) asked about its MCP server name: as set
+	mcp(what, name string) (string, []byte)
 	// note: text told it, no turn for it (nil: it can't)
 	note(text string) []byte
 	// look: asked what it runs on, as it is (its answer a controlled event;
@@ -115,6 +117,10 @@ func (fake) set(what, value string) (string, []byte) {
 
 func (fake) title(string) (string, []byte) { return "", nil }
 
+func (fake) mcp(what, name string) (string, []byte) {
+	return "mcp", jsonLine(agents.FakeIn{Type: "mcp", ID: what, Text: name})
+}
+
 func (fake) note(text string) []byte { return jsonLine(agents.FakeIn{Type: "note", Text: text}) }
 
 func (fake) settled(args []string, _, _, _ string) []string { return args }
@@ -157,6 +163,17 @@ func (fake) read(line []byte) []Event {
 			e.Effort = o.Text
 		default:
 			e.Mode = o.Text
+		}
+		return []Event{e}
+	case "mcp": // (one server, plum; login: its page)
+		e := Event{Kind: controlled, ToolID: "mcp"}
+		switch {
+		case o.ID == "status":
+			e.Servers = []wire.Server{{Name: "plum", Status: "needs-auth"}}
+		case o.Text != "plum":
+			e.Failed, e.Text = true, "Server not found: "+o.Text
+		case o.ID == "login":
+			e.URL = "https://plum.example/authorize"
 		}
 		return []Event{e}
 	case "over":

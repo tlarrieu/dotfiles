@@ -255,3 +255,22 @@ func TestSetShell(t *testing.T) {
 		t.Errorf("after a restart: %+v", r)
 	}
 }
+
+// Its MCP servers: told; one asked something: its answer, or why not
+func TestMCP(t *testing.T) {
+	w := newWorld(t)
+	w.daemon()
+	ask := w.client()
+	id := w.ask(ask, Request{Do: "spawn", Dir: w.project}).Agents[0].ID
+	if r := w.ask(ask, Request{Do: "mcp", Agent: id, What: "status"}); len(r.Servers) != 1 || r.Servers[0].Status != "needs-auth" {
+		t.Errorf("told %+v", r)
+	}
+	if r := w.ask(ask, Request{Do: "mcp", Agent: id, What: "login", Value: "plum"}); r.URL == "" {
+		t.Errorf("no page: %+v", r)
+	}
+	for name, want := range map[string]string{"pear": "Server not found: pear", "": "which server?"} {
+		if _, err := ask.Ask(Request{Do: "mcp", Agent: id, What: "reconnect", Value: name}); err == nil || err.Error() != want {
+			t.Errorf("%q: %v", name, err)
+		}
+	}
+}

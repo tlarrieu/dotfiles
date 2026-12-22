@@ -108,6 +108,22 @@ func (c *claude) set(what, value string) (string, []byte) {
 	return c.control("set_model", "model", value)
 }
 
+func (c *claude) mcp(what, name string) (string, []byte) {
+	switch what {
+	case "status":
+		return c.control("mcp_status")
+	case "reconnect":
+		return c.control("mcp_reconnect", "serverName", name)
+	case "enable", "disable":
+		return c.control("mcp_toggle", "serverName", name, "enabled", what == "enable")
+	case "login":
+		return c.control("mcp_authenticate", "serverName", name)
+	case "logout":
+		return c.control("mcp_clear_auth", "serverName", name)
+	}
+	return "", nil
+}
+
 func (c *claude) look() []byte {
 	_, b := c.control("get_settings")
 	return b
@@ -238,6 +254,11 @@ type claudeLine struct {
 			Applied *struct{ Model, Effort string } // get_settings's
 			// get_context_usage's
 			TotalTokens, MaxTokens int
+			McpServers             []struct { // mcp_status's
+				Name, Status, Error, Transport, Scope string
+				Tools                                 []struct{ Name string }
+			}
+			AuthURL string // mcp_authenticate's
 		}
 	}
 	IsError   bool `json:"is_error"`
@@ -307,6 +328,14 @@ func (c *claude) read(line []byte) []Event {
 				e.Options.Models = append(e.Options.Models, wire.Choice{Value: m.Value, Name: m.DisplayName, About: m.Description, Is: m.ResolvedModel,
 					Efforts: m.SupportedEffortLevels})
 			}
+		}
+		e.URL = r.Response.AuthURL
+		for _, s := range r.Response.McpServers {
+			server := wire.Server{Name: s.Name, Status: s.Status, Error: s.Error, Transport: s.Transport, Scope: s.Scope}
+			for _, t := range s.Tools {
+				server.Tools = append(server.Tools, t.Name)
+			}
+			e.Servers = append(e.Servers, server)
 		}
 		if on := r.Response.Applied; on != nil {
 			e.Model, e.Effort = on.Model, cmp.Or(on.Effort, wire.NoEffort)

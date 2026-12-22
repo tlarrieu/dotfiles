@@ -719,9 +719,12 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		if text == "" && !a.empty {
 			return nil
 		}
-		if what, value, ok := setting(text); ok && a.pane && a.told { // (picked here, or said)
+		if what, value, ok := setting(text); ok && a.pane && agents.InDaemon(a.session) { // (picked here, or said)
 			a.input.SetValue("")
 			m.closeInline()
+			if what == "mcp" {
+				return m.mcpSaid(m.selected(), value)
+			}
 			if value != "" {
 				return m.setAgent(a.session, what, value, value)
 			}

@@ -111,6 +111,21 @@ type Event struct {
 	Window int    `json:"window,omitempty"`
 	// (the adapter's to its agent alone: what it can be told)
 	Options *Options `json:"-"`
+	Servers []Server `json:"-"`
+	URL     string   `json:"-"`
+}
+
+// Server: an MCP server of an agent's: its status as Claude names it
+// (connected, needs-auth, failed, disabled, pending), why it failed; how
+// it's reached (stdio, http, sse), where it's set (user, project…), its
+// tools' names
+type Server struct {
+	Name      string   `json:"name"`
+	Status    string   `json:"status"`
+	Error     string   `json:"error,omitempty"`
+	Transport string   `json:"transport,omitempty"`
+	Scope     string   `json:"scope,omitempty"`
+	Tools     []string `json:"tools,omitempty"`
 }
 
 // The events' kinds. Its harness's:
@@ -151,6 +166,9 @@ const (
 //     permission decision ({"behavior": "allow", …})
 //   - set: Agent's What (model, mode, effort) now Value; options: what it can be
 //     told, in Options
+//   - mcp: Agent's MCP servers, in Servers (What: status), or what to do
+//     with the one named Value: reconnect, enable, disable, logout, login
+//     (URL: the page to sign in on; Agent hears of it by itself, then)
 //   - shell: Prompt, a shell command of mine, run where Agent is, in its
 //     environment: told it with what it printed, no turn of its for it
 //   - seen: what Agent did, done: idle now
@@ -209,6 +227,8 @@ type Reply struct {
 	Event  *Event  `json:"event,omitempty"`
 
 	Options *Options `json:"options,omitempty"`
+	Servers []Server `json:"servers,omitempty"`
+	URL     string   `json:"url,omitempty"`
 }
 
 // Client: a connection to the daemon, one goroutine's
@@ -327,13 +347,21 @@ func Spawn(q Request) (Reply, error) {
 	}
 }
 
+// MCPWait: how long an agent has to do what it's asked with an MCP server
+// (connecting to one: up to 30 seconds, Claude's own limit)
+const MCPWait = 40 * time.Second
+
 func do(q Request) (Reply, error) {
 	c, err := Dial()
 	if err != nil {
 		return Reply{}, errors.New("deck's daemon doesn't run (deck help agentd)")
 	}
 	defer c.Close()
-	_ = c.c.SetDeadline(time.Now().Add(15 * time.Second))
+	wait := 15 * time.Second
+	if q.Do == "mcp" {
+		wait += MCPWait
+	}
+	_ = c.c.SetDeadline(time.Now().Add(wait))
 	r, err := c.Ask(q)
 	if errors.Is(err, os.ErrDeadlineExceeded) {
 		return r, errors.New("deck's daemon doesn't answer")

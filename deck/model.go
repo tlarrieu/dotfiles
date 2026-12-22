@@ -1350,6 +1350,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m.Update(msg.msg)
+	case mcpMsg:
+		return m, m.gotServers(msg)
+	case mcpSignedMsg:
+		return m, m.gotSigned(msg)
 	case settleMsg:
 		return m, m.gotSettle(msg)
 	case commandsMsg:

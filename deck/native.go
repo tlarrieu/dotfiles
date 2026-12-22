@@ -145,6 +145,9 @@ var native = map[string]func(a args) (string, error){
 	"agent_set": func(a args) (string, error) { // (its model, its mode, its effort)
 		return "", wire.Do(wire.Request{Do: "set", Agent: a.at(0), What: a.at(1), Value: a.at(2)})
 	},
+	"agent_mcp": func(a args) (string, error) { // (its MCP servers, or one asked to do something, as told: JSON)
+		return marshal(wire.Answer(wire.Request{Do: "mcp", Agent: a.at(0), What: a.at(1), Value: a.at(2)}))
+	},
 	"agent_options": func(a args) (string, error) { // (as told: JSON)
 		r, err := wire.Answer(wire.Request{Do: "options", Agent: a.at(0)})
 		if err != nil {

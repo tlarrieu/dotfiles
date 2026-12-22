@@ -542,30 +542,55 @@ func (a *agent) set(what, value string) error {
 		a.mu.Unlock()
 		return errors.New("its harness can't")
 	}
-	answer := make(chan Event, 1)
-	a.waits[id] = answer
-	err := a.write(b)
+	answer, err := a.asked(id, b, setWait)
 	a.mu.Unlock()
 	if err != nil {
-		a.mu.Lock()
-		delete(a.waits, id)
-		a.mu.Unlock()
 		return err
 	}
-	select {
-	case e := <-answer:
-		if e.Failed {
-			return errors.New(e.Text)
-		}
-		return nil
-	case <-a.ended:
-		return errors.New("it's gone")
-	case <-time.After(setWait):
-		a.mu.Lock()
-		delete(a.waits, id)
-		a.mu.Unlock()
-		return errors.New("its harness doesn't answer")
+	_, err = answer()
+	return err
+}
+
+// mcp: what asked about its MCP server name (see wire.Request): its answer,
+// to wait for
+func (a *agent) mcp(what, name string) (answer func() (Event, error), err error) {
+	if what != "status" && name == "" {
+		return nil, errors.New("which server?")
 	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, b := a.adapter.mcp(what, name)
+	if b == nil {
+		return nil, fmt.Errorf("can't %q an MCP server", what)
+	}
+	return a.asked(id, b, wire.MCPWait)
+}
+
+// asked: its harness told b (a.mu held): its answer, by its id, to wait for
+// (a.mu not held), as long as wait
+func (a *agent) asked(id string, b []byte, wait time.Duration) (answer func() (Event, error), err error) {
+	told := make(chan Event, 1)
+	a.waits[id] = told
+	if err := a.write(b); err != nil {
+		delete(a.waits, id)
+		return nil, err
+	}
+	return func() (Event, error) {
+		select {
+		case e := <-told:
+			if e.Failed {
+				return e, errors.New(e.Text)
+			}
+			return e, nil
+		case <-a.ended:
+			return Event{}, errors.New("it's gone")
+		case <-time.After(wait):
+			a.mu.Lock()
+			delete(a.waits, id)
+			a.mu.Unlock()
+			return Event{}, errors.New("its harness doesn't answer")
+		}
+	}, nil
 }
 
 // answered: what it asked, by its id, asked no more: at work again, asking

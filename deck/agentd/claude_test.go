@@ -445,3 +445,26 @@ done
 		t.Errorf("compacted: asked %d times", n)
 	}
 }
+
+// Its MCP servers, asked and told (as 2.1.356 says it)
+func TestClaudeMCP(t *testing.T) {
+	c := &claude{}
+	for what, want := range map[string]string{"status": `{"subtype":"mcp_status"}`, "reconnect": `{"serverName":"plum","subtype":"mcp_reconnect"}`,
+		"enable": `{"enabled":true,"serverName":"plum","subtype":"mcp_toggle"}`, "disable": `{"enabled":false,"serverName":"plum","subtype":"mcp_toggle"}`,
+		"login": `{"serverName":"plum","subtype":"mcp_authenticate"}`, "logout": `{"serverName":"plum","subtype":"mcp_clear_auth"}`} {
+		if _, b := c.mcp(what, "plum"); !strings.Contains(string(b), want) {
+			t.Errorf("%s: %s", what, b)
+		}
+	}
+	if _, b := c.mcp("eat", "plum"); b != nil {
+		t.Errorf("anything: %s", b)
+	}
+	e := c.read([]byte(`{"type":"control_response","response":{"subtype":"success","request_id":"deck-1","response":{"mcpServers":[{"name":"fake","status":"connected","transport":"stdio","scope":"user","tools":[{"name":"look","annotations":{}},{"name":"write"}]},{"name":"broken","status":"failed","error":"ENOENT"}]}}}`))[0]
+	if len(e.Servers) != 2 || strings.Join(e.Servers[0].Tools, " ") != "look write" || e.Servers[1].Error != "ENOENT" || e.ToolID != "deck-1" {
+		t.Errorf("told %+v", e)
+	}
+	e = c.read([]byte(`{"type":"control_response","response":{"subtype":"success","request_id":"deck-2","response":{"authUrl":"https://x.y/authorize"}}}`))[0]
+	if e.URL != "https://x.y/authorize" {
+		t.Errorf("its page: %+v", e)
+	}
+}
