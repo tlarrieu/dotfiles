@@ -51,3 +51,27 @@ func TestPoolView(t *testing.T) {
 		t.Error("esc: not closed")
 	}
 }
+
+// An action carrying on, the view closed: told in the bar while it runs,
+// waited for again once reopened, its end told closed too
+func TestPoolActionClosed(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	press(m, "ç")
+	m.Update(poolMsg{{repo: "acme/api", root: "/home/ada/dev/api", SlotView: lifecycle.SlotView{N: 2, Worktree: "/home/ada/dev/api-agents/api-2", State: "idle"}}})
+	m.poolDoing = "Recreating api's slot 2" // (as r does, its work behind)
+	press(m, "esc")
+	m.note = ""
+	if v := ansi.Strip(m.View()); m.pool != nil || !strings.Contains(v, "Recreating api's slot 2…") {
+		t.Fatalf("closed: its action not told:\n%s", v)
+	}
+	press(m, "ç", "r")
+	if m.confirm != nil || !strings.Contains(m.note, "wait for it") {
+		t.Errorf("reopened: another one started (%q)", m.note)
+	}
+	press(m, "esc")
+	m.Update(poolDoneMsg{note: "Recreated api's slot 2"})
+	if m.poolDoing != "" || m.note != "Recreated api's slot 2" {
+		t.Errorf("over, closed: doing %q, told %q", m.poolDoing, m.note)
+	}
+}

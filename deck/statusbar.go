@@ -169,7 +169,8 @@ func (m *model) barStatus() (text string, failed bool) {
 
 // barStrip: the strip's text: the filter (as it's typed or kept), else
 // the note an action just told (not while typing, a chord begun), else a
-// request's card's keys (see answerKeys)
+// request's card's keys (see answerKeys), else a worktrees' action
+// running, its view closed
 func (m *model) barStrip(room int) string {
 	switch {
 	case m.filtering || m.filter.Value() != "":
@@ -182,6 +183,8 @@ func (m *model) barStrip(room int) string {
 		return " " + style.Render(cut(m.note, max(room-2, 1)))
 	case m.answer != nil:
 		return " " + keyHints(m.answerKeys(), max(room-2, 1))
+	case m.poolDoing != "" && m.pool == nil: // (a worktrees' action, the view closed: see poolDoing)
+		return " " + accent.Render(cut(m.poolDoing+"…", max(room-2, 1)))
 	}
 	return ""
 }

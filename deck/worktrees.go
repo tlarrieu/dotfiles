@@ -27,7 +27,6 @@ type poolView struct {
 	rows    []poolRow
 	sel     int
 	loaded  bool
-	doing   string           // what runs (a recreate, a warm-up), told under the rows
 	sizes   map[string]int64 // by worktree (see poolSizeMsg)
 	measure bool             // sizes asked once loaded
 }
@@ -43,7 +42,7 @@ type (
 		dir  string
 		size int64
 	}
-	poolDoneMsg struct{ note, err string } // an action over: the slots read again
+	poolDoneMsg struct{ note, err string } // an action over: told, the slots read again (the view open)
 )
 
 // openPool: ç, the view opened, its slots read behind
@@ -84,8 +83,17 @@ func poolSize(dir string) tea.Cmd {
 	}
 }
 
-// poolUpdate: the view's messages
+// poolUpdate: the view's messages; an action over, told the view closed
+// too (see poolDoing)
 func (m *model) poolUpdate(msg tea.Msg) tea.Cmd {
+	if msg, ok := msg.(poolDoneMsg); ok {
+		m.poolDoing = ""
+		if msg.err != "" {
+			m.warn("%s", msg.err)
+		} else {
+			m.say("%s", msg.note)
+		}
+	}
 	p := m.pool
 	if p == nil {
 		return nil
@@ -108,12 +116,6 @@ func (m *model) poolUpdate(msg tea.Msg) tea.Cmd {
 	case poolSizeMsg:
 		p.sizes[msg.dir] = msg.size
 	case poolDoneMsg:
-		p.doing = ""
-		if msg.err != "" {
-			m.warn("%s", msg.err)
-		} else {
-			m.say("%s", msg.note)
-		}
 		p.measure = true
 		return loadPool
 	}
@@ -124,7 +126,7 @@ func (m *model) poolUpdate(msg tea.Msg) tea.Cmd {
 func (m *model) poolKey(k string) tea.Cmd {
 	p := m.pool
 	switch k {
-	case "esc", "ç", "q":
+	case "esc", "ç", "q": // (an action running: carrying on, see poolDoing)
 		m.pool = nil
 		return nil
 	case "j", "down", "ctrl+n":
@@ -134,9 +136,9 @@ func (m *model) poolKey(k string) tea.Cmd {
 		p.sel = max(p.sel-1, 0)
 		return nil
 	}
-	if p.sel >= len(p.rows) || p.doing != "" {
-		if p.doing != "" && k != "enter" {
-			m.say("%s: wait for it", p.doing)
+	if p.sel >= len(p.rows) || m.poolDoing != "" {
+		if m.poolDoing != "" && k != "enter" {
+			m.say("%s: wait for it", m.poolDoing)
 		}
 		return nil
 	}
@@ -158,7 +160,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 			return nil
 		}
 		do := func() tea.Cmd {
-			p.doing = "Recreating " + name
+			m.poolDoing = "Recreating " + name
 			return func() tea.Msg {
 				if err := lifecycle.Recreate(r.root, r.N); err != nil {
 					return poolDoneMsg{err: "Not recreated: " + err.Error()}
@@ -178,7 +180,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 		}
 		m.confirm = &confirm{title: headed("remove worktree ", name), lines: []string{"Its worktree removed (" + r.State + "): the next spawn needing it, or w, makes it again."},
 			yes: "Remove it", onYes: func() tea.Cmd {
-				p.doing = "Removing " + name
+				m.poolDoing = "Removing " + name
 				return func() tea.Msg {
 					if err := lifecycle.Remove(r.root, r.N); err != nil {
 						return poolDoneMsg{err: "Not removed: " + err.Error()}
@@ -187,7 +189,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 				}
 			}}
 	case "w":
-		p.doing = "Warming up " + filepath.Base(r.root) + "'s pool"
+		m.poolDoing = "Warming up " + filepath.Base(r.root) + "'s pool"
 		return func() tea.Msg {
 			var out strings.Builder
 			if err := lifecycle.Warm(r.root, &out); err != nil {
@@ -200,7 +202,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 			return poolDoneMsg{note: fmt.Sprintf("%s's pool warmed up: %s made", filepath.Base(r.root), plural(made, "worktree"))}
 		}
 	case "m":
-		p.doing = "Moving " + filepath.Base(r.root) + "'s idle worktrees to master"
+		m.poolDoing = "Moving " + filepath.Base(r.root) + "'s idle worktrees to master"
 		return func() tea.Msg {
 			var out strings.Builder
 			if err := lifecycle.Freshen(r.root, &out); err != nil {
@@ -287,8 +289,8 @@ func (m *model) viewPool(width int) []string {
 	}
 	foot := keyHints([][2]string{{"enter", "shell"}, {"r", "recreate"}, {"x", "remove"},
 		{"w", "warm up the pool"}, {"m", "idle ones to master"}, {"esc", "close"}}, inner)
-	if p.doing != "" {
-		foot = accent.Render(p.doing + "…")
+	if m.poolDoing != "" {
+		foot = accent.Render(m.poolDoing + "…")
 	}
 	lines = append(lines, "", strings.Repeat(" ", max((inner-w(foot))/2, 0))+foot, "")
 	for i, l := range lines {

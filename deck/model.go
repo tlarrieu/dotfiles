@@ -108,6 +108,10 @@ type model struct {
 	// A list to pick from, open (a ticket's labels, its project), else nil
 	picker *picker
 	pool   *poolView // the agents' worktrees' view open (ç, see worktrees.go)
+	// poolDoing: what a worktrees' action does while it runs (a recreate,
+	// a warm-up), told under the view's rows, in the bar the view closed;
+	// carrying on closed, told once over (see poolUpdate)
+	poolDoing string
 	// The projects' view's changes saved, shown on their rows until
 	// linear-projects lists them (see setRows): by row key
 	edits map[string]func(*board.Row)
