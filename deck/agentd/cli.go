@@ -28,7 +28,7 @@ func Main(args []string, out, errs io.Writer) int {
 		return run(errs)
 	}
 	usage := func() int {
-		fmt.Fprintln(errs, "usage: deck agentd [spawn|claude|adopt|list|watch|prompt|shell|set|interrupt|stop|upgrade] (see deck help agentd)")
+		fmt.Fprintln(errs, "usage: deck agentd [spawn|claude|adopt|list|watch|prompt|shell|set|interrupt|restart|stop|upgrade] (see deck help agentd)")
 		return 2
 	}
 	q := Request{Do: args[0]}
@@ -89,7 +89,7 @@ func Main(args []string, out, errs io.Writer) int {
 	case "ready": // (a build checked, before the daemon runs it)
 		return 0
 	case "list", "upgrade":
-	case "watch", "interrupt", "stop", "adopt":
+	case "watch", "interrupt", "restart", "stop", "adopt":
 		if len(rest) != 1 {
 			return usage()
 		}
@@ -199,6 +199,7 @@ func run(errs io.Writer) int {
 	defer l.Close()
 	d.hand = func() error { return d.handOver(l, lock) }
 	go d.serve(l)
+	go updates()
 	<-signals
 	l.Close()
 	d.close()

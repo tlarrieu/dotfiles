@@ -357,6 +357,40 @@ func (m *model) adopt(r *board.Row) tea.Cmd {
 	return nil
 }
 
+// restart: R: the agent on r, one of the daemon's, restarted, once
+// confirmed: its session resumed, on its harness as it's installed now (see
+// deck agentd restart). At work: not, it'd be lost
+func (m *model) restart(r *board.Row) tea.Cmd {
+	switch {
+	case r.Session == "":
+		m.say("No agent there")
+		return nil
+	case !agents.InDaemon(r.Session):
+		m.say("Its agent is in a terminal: restart it there (T: take it over)")
+		return nil
+	case r.Agent == "running" || r.Agent == "attention":
+		m.say("Its agent is in the middle of a turn: restart it after")
+		return nil
+	case r.Agent == "monitoring":
+		m.say("Its agent runs something in the background: restart it after")
+		return nil
+	}
+	session, name := r.Session, r.Label()
+	lines := []string{"Its conversation goes on, on the same model, mode and effort. What you allowed for the session alone gets asked again."}
+	if on := m.running[session]; on.Installed != "" {
+		lines = append([]string{"From " + on.Version + " to " + on.Installed + "."}, lines...)
+	}
+	m.confirm = &confirm{about: syncKey(r), title: headed("restart the agent on ", rowRef(r)), lines: lines, yes: "Restart it", onYes: func() tea.Cmd {
+		return m.workOn(r, func() tea.Msg {
+			if _, err := m.sh("agent_restart", session); err != nil {
+				return doneMsg{note: "The agent on " + name + " not restarted: " + err.Error(), failed: true}
+			}
+			return doneMsg{note: "Restarted the agent on " + name}
+		})
+	}}
+	return nil
+}
+
 func harness() string {
 	if h := os.Getenv("AGENT_HARNESS"); h != "" {
 		return h

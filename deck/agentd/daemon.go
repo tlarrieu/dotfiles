@@ -234,8 +234,12 @@ func (d *daemon) do(q Request) ([]Info, error) {
 		}
 		return []Info{a.now()}, nil
 	}
-	if q.Do == "adopt" {
-		a, err := d.adopt(q.Agent)
+	if q.Do == "adopt" || q.Do == "restart" {
+		again := d.adopt
+		if q.Do == "restart" {
+			again = d.restart
+		}
+		a, err := again(q.Agent)
 		if err != nil {
 			return nil, err
 		}

@@ -31,6 +31,8 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		return m.settle(r, map[string]string{"m": "model", "M": "mode", "E": "effort"}[k])
 	case "T":
 		return m.adopt(r)
+	case "R":
+		return m.restart(r)
 	case "o":
 		switch {
 		case r.URL != "":

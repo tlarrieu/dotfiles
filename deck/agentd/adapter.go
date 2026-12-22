@@ -49,6 +49,8 @@ var (
 // adapter: a harness's side of the daemon: how to launch it, read it and
 // tell it things, a line of its stdin or stdout each
 type adapter interface {
+	// program: what it's launched with, as command names it
+	program() string
 	// command: the command line running session (its agent's id, but after a
 	// /clear), on what q says: resumed or a new one, its context, its options
 	command(session string, q Request) []string
@@ -103,8 +105,10 @@ func adapterOf(h string) (adapter, error) {
 // fake: the fake harness's (see fakeStream in deck/agents)
 type fake struct{}
 
-func (fake) command(session string, _ Request) []string {
-	return []string{source.Bin(), "agent", "fake", "--stream", "--session", session}
+func (fake) program() string { return source.Bin() }
+
+func (f fake) command(session string, _ Request) []string {
+	return []string{f.program(), "agent", "fake", "--stream", "--session", session}
 }
 
 func (fake) resumable(string, string) error { return nil }

@@ -169,6 +169,9 @@ var native = map[string]func(a args) (string, error){
 	"agent_adopt": func(a args) (string, error) {
 		return "", wire.Do(wire.Request{Do: "adopt", Agent: a.at(0)})
 	},
+	"agent_restart": func(a args) (string, error) {
+		return "", wire.Do(wire.Request{Do: "restart", Agent: a.at(0)})
+	},
 	"agent_stop":        func(a args) (string, error) { return "", agents.Stop(a.at(0)) },
 	"agent_free":        func(a args) (string, error) { return agents.Free(a.at(0)) },
 	"agent_prompt_told": func(a args) (string, error) { return "", agents.PromptTold(a.at(0), a.at(1)) },

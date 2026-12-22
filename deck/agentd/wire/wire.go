@@ -38,6 +38,10 @@ type Info struct {
 	// what its session cost so far, in dollars, as its harness reckons it
 	// (0: nothing, or not told)
 	Cost float64 `json:"cost,omitempty"`
+	// its harness's version it runs, and the one installed since, which
+	// restarting it would have it on ("": not told; the same)
+	Version   string `json:"version,omitempty"`
+	Installed string `json:"installed,omitempty"`
 }
 
 // NoEffort: the effort of an agent whose model takes none
@@ -200,6 +204,9 @@ const (
 //   - options: what Agent can be told (Options), itself in Agents
 //   - adopt: Agent, one a terminal of mine runs, stopped there, its session
 //     resumed here: it in Agents
+//   - restart: Agent's process ended, its session resumed by a new one, on
+//     its harness as installed now; refused at work, or with something
+//     running behind it: it in Agents
 //   - upgrade: the daemon's program run anew, its agents handed over as they
 //     are, at work or not
 type Request struct {

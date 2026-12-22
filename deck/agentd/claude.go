@@ -27,8 +27,10 @@ type claude struct {
 	interrupting atomic.Bool  // (an interrupt asked: its turn's end tells it as an error, as any)
 }
 
-func (*claude) command(session string, q Request) []string {
-	line := []string{"claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+func (*claude) program() string { return "claude" }
+
+func (c *claude) command(session string, q Request) []string {
+	line := []string{c.program(), "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages",
 		// (what it asks, asked here: "stdio", undocumented, is the Agent
 		// SDK's; without it, denied without a word)

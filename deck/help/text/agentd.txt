@@ -15,6 +15,7 @@ Usage: deck agentd                              the daemon
        deck agentd shell <id> <command>
        deck agentd set <id> model|mode|effort <value>
        deck agentd interrupt <id>
+       deck agentd restart <id>
        deck agentd stop <id>
        deck agentd upgrade
   spawn       an agent, in dir (default: the current one), with this
@@ -45,10 +46,17 @@ Usage: deck agentd                              the daemon
               auto…), or its effort (low, medium, high, xhigh, max: those its
               model takes), from now on (deck: m, M, E)
   interrupt   its turn stopped, the agent kept
+  restart     its process ended, its session resumed by a new one (deck: R),
+              on the claude installed since it was started, if one was
+              (told in deck's bottom line: ↑ and its version). Refused in a
+              turn, or with something running in the background
   stop        the agent ended, for good
   upgrade     the daemon on deck's new build (just build does it), its
               agents handed over as they are, at work or not
 Claude runs headless in it (claude -p, deck/agentd/claude.go), with the
 settings fish's claude gives it. What it asks (a permission, a
 question, a plan) waits for an answer in deck, on its row's Agent tab.
+Headless, claude doesn't update itself: the daemon runs claude update every
+3 hours, unless DISABLE_AUTOUPDATER is set (its environment, or env in
+Claude's settings).
 Socket: $XDG_RUNTIME_DIR/deck/agentd.sock, JSON lines (deck/agentd/wire).

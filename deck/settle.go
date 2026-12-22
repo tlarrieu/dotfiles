@@ -215,7 +215,8 @@ func (m *model) gotRunning(msg runningMsg) {
 // runsOn: what the selected row's agent runs on, as the bottom line tells
 // it (see viewBottom), when known ("": not, or no agent of the daemon's):
 // its model, dim, its effort, by its level (see effortStyle), its mode but
-// asking first (see modeStyle), what its session cost, dim
+// asking first (see modeStyle), what its session cost, dim, the version of
+// its harness installed since it was started, if one was (R: on it)
 func (m *model) runsOn() string {
 	r := m.selected()
 	if r == nil || r.Session == "" {
@@ -240,6 +241,9 @@ func (m *model) runsOn() string {
 	}
 	if cost := money(on.Cost); cost != "" {
 		told = append(told, dim.Render(cost))
+	}
+	if on.Installed != "" {
+		told = append(told, yellow.Faint(true).Render("↑ "+on.Installed))
 	}
 	return strings.Join(told, dim.Render(" · "))
 }

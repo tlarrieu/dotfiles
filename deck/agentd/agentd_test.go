@@ -56,7 +56,8 @@ func newWorld(t *testing.T) *world {
 
 		"XDG_RUNTIME_DIR": filepath.Join(dir, "run"), "XDG_STATE_HOME": filepath.Join(dir, "state"),
 		"XDG_CACHE_HOME": filepath.Join(dir, "cache"), "XDG_CONFIG_HOME": filepath.Join(dir, "config"),
-		"DECK_BIN": w.deck, "AGENT_HARNESS": "fake", "FAKE_AGENT_DELAY": "0.2", "DECK_AGENT": "", "WINDOWID": "42", "NO_SYSTEMD": ""} {
+		"DECK_BIN": w.deck, "AGENT_HARNESS": "fake", "FAKE_AGENT_DELAY": "0.2", "DECK_AGENT": "", "WINDOWID": "42", "NO_SYSTEMD": "",
+		"DISABLE_AUTOUPDATER": "1"} {
 		t.Setenv(k, v)
 	}
 	return w

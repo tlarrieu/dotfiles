@@ -748,11 +748,13 @@ func (a *agent) pending() bool {
 	return !a.over && (a.unwritten.Load() > 0 || len(a.shells) > 0)
 }
 
-// now: it, as it is
+// now: it, as it is, its version with it
 func (a *agent) now() Info {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.info
+	info := a.info
+	a.version(&info)
+	return info
 }
 
 // tail: the end of what's written to it: why a process failed
