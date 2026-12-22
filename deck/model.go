@@ -93,6 +93,7 @@ type model struct {
 	title        string               // the window's, as last set (see Update)
 	running      map[string]wire.Info // what the daemon's agents run on, by session, as last told; asked now (see askRunning)
 	runningAsked bool
+	dirty        dirty                      // the selected row's uncommitted files (see dirty.go)
 	nvimUp       bool                       // neovim given the terminal (t, c, ctrl+,: see nvim.go, describe.go, editsettings.go)
 	detailFull   bool                       // the details across the window, the list hidden (tab, see panes)
 	sessionBase  map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
@@ -1126,12 +1127,14 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.flushSeen()
 		m.flushLevels()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
-			m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning())
+			m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning(), m.countDirty())
 	case glowMsg:
 		m.glowArmed, m.glowAt = false, time.Time(msg)
 		return m, m.glowTick()
 	case picsWantedMsg:
 		return m, fetchPics()
+	case dirtyMsg:
+		return m, m.gotDirty(msg)
 	case runningMsg:
 		m.gotRunning(msg)
 	case codeWantedMsg:

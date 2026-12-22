@@ -62,14 +62,11 @@ func (m *model) openNvim(r *board.Row) tea.Cmd {
 	return m.neovim("nvim_at", args...)
 }
 
-// openGit: ctrl+s on r: fugitive's status of its checkout, in neovim (a pull
-// request's: its agent's, see pendingDir)
+// openGit: ctrl+s on r: fugitive's status of its checkout, in neovim (see
+// checkoutOf)
 func (m *model) openGit(r *board.Row) tea.Cmd {
-	dir := m.pendingDir(r)
-	if !dirExists(dir) && r.Session != "" {
-		dir = source.ReadAgent(r.Session).Get("root")
-	}
-	if !dirExists(dir) {
+	dir := m.checkoutOf(r)
+	if dir == "" {
 		m.say("Checked out nowhere here: no changes to stage")
 		return nil
 	}

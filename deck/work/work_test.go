@@ -173,3 +173,32 @@ func TestWorkPending(t *testing.T) {
 		t.Errorf("never pushed:\n%s", out)
 	}
 }
+
+// What's uncommitted, counted: changed, staged, untracked
+func TestUncommitted(t *testing.T) {
+	dir := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=x", "-c", "user.email=x@x"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", args, out)
+		}
+	}
+	want := func(n int) {
+		t.Helper()
+		if got, err := Uncommitted(context.Background(), dir); got != n || err != nil {
+			t.Errorf("%d, want %d (%v)", got, n, err)
+		}
+	}
+	run("init", "-q")
+	for _, f := range []string{"a", "b"} {
+		_ = os.WriteFile(filepath.Join(dir, f), []byte("one\n"), 0o600)
+	}
+	run("add", "a")
+	want(2)
+	run("add", "b")
+	run("commit", "-qm", "init")
+	want(0)
+	if _, err := Uncommitted(context.Background(), t.TempDir()); err == nil {
+		t.Error("no repository: no error")
+	}
+}

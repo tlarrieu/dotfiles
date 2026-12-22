@@ -102,8 +102,12 @@ var native = map[string]func(a args) (string, error){
 	"github_prune_pr_refs": func(a args) (string, error) {
 		return strings.Join(work.PrunePRRefs(a.ctx, a.list), "\n"), nil
 	},
-	"work_diff":         func(a args) (string, error) { return work.Diff(a.ctx, a.at(0)) },
-	"work_pending":      func(a args) (string, error) { return work.Pending(a.ctx, a.at(0)) },
+	"work_diff":    func(a args) (string, error) { return work.Diff(a.ctx, a.at(0)) },
+	"work_pending": func(a args) (string, error) { return work.Pending(a.ctx, a.at(0)) },
+	"work_uncommitted": func(a args) (string, error) {
+		n, err := work.Uncommitted(a.ctx, a.at(0))
+		return itoa(n), err
+	},
 	"git_fresh_default": func(a args) (string, error) { return work.FreshDefault(a.ctx, a.at(0)) },
 	// Sentry (deck/sentry)
 	"sentry_issue": withSentry("sentry_issue", func(c *sentry.Client, a args) (string, error) { return c.Issue(a.ctx, a.at(0)) }),

@@ -17,7 +17,7 @@ import (
 // config/nvim/lua/plug/statusline.lua): at its left a dark block, what
 // keys do now (its mode, see barModeOf: the chord begun told in it), then
 // a mid one, the selected row's repository and branch (a ticket's id, a
-// Sentry issue's); at its right a mid block, where the data stands
+// Sentry issue's), its uncommitted files (see dirty.go); at its right a mid block, where the data stands
 // (gUpdated, how long ago; a failure: red; stale: yellow), then a dark one, what's
 // shown (see barKind). Between them a strip, the filter as it's typed
 // or kept, else what an action just told, else a request's card's keys;
@@ -209,7 +209,7 @@ func (m *model) viewBottom() string {
 		}
 	}
 	left := []barBlock{{glyph, ink, dark}}
-	if row := barRow(m.selected(), m.shortNames); row != "" {
+	if row := strings.TrimSpace(barRow(m.selected(), m.shortNames) + " " + m.dirtyMark()); row != "" {
 		left = append(left, barBlock{row, midInk, mid})
 	}
 	status, failed := m.barStatus()

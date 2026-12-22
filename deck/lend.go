@@ -3,6 +3,7 @@ package main
 import (
 	"os/exec"
 	"sync"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -45,8 +46,11 @@ func (m *model) besideNvim(msg tea.Msg) bool {
 }
 
 // nvimGone: deck in sight again: its agent watched at once, the one asked
-// for meanwhile (see showWanted) shown
+// for meanwhile (see showWanted) shown, its files counted (committed there,
+// maybe)
 func (m *model) nvimGone() tea.Cmd {
 	m.liveAsked = ""
-	return m.showWanted()
+	show := m.showWanted()
+	m.dirty.next = time.Time{}
+	return tea.Batch(show, m.countDirty())
 }

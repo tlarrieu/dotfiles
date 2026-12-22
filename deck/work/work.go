@@ -199,6 +199,14 @@ func Pending(ctx context.Context, dir string) (string, error) {
 	return out.String(), nil
 }
 
+// Uncommitted: how many files dir's checkout has uncommitted, as git status
+// lists them (untracked ones too, a directory of them as one):
+// work_uncommitted
+func Uncommitted(ctx context.Context, dir string) (int, error) {
+	out, err := git(ctx, 0, dir, "--no-optional-locks", "status", "--porcelain")
+	return strings.Count(out, "\n"), err
+}
+
 // FreshDefault: the commit new work starts from: clone's default branch,
 // as on origin now (fetched first, that branch alone; a minute at most):
 // git_fresh_default
