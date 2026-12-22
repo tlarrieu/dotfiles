@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/source"
@@ -256,7 +257,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	if turn := withLive(log.last, live); running && len(turn) > 0 {
 		label := thinking
 		if e := m.retrying(session); e != nil { // (under what it said)
-			if turn = slices.Clone(turn); ansi.Strip(turn[len(turn)-1]) != noAnswer {
+			if turn = slices.Clone(turn); !unanswered(turn[len(turn)-1]) {
 				turn = append(turn, "")
 			}
 			turn = append(turn, wrap(e.Text, max(width-4, 1), red)...)
@@ -380,7 +381,11 @@ func transcriptTurns(entries []transcript.Entry, width int, headed, open bool) [
 			if i == latest {
 				break
 			}
-			hang(bold.Render(gPrompt+" "), "  ", wrap(e.Text, width-2, bold))
+			said := wrap(e.Text, width-2, bold)
+			if transcript.Cancelled(entries, i) {
+				said = cancelledAfter(said, width-2, bold)
+			}
+			hang(bold.Render(gPrompt+" "), "  ", said)
 			out = append(out, cardRule)
 		case transcript.Text:
 			hang(plain().Render("● "), "  ", markdown(e.Text, width-2, plain()))
@@ -477,6 +482,9 @@ func transcriptTurns(entries []transcript.Entry, width int, headed, open bool) [
 		}
 		if len(turn) == 0 && latest >= 0 && k == len(starts)-1 { // (its prompt atop the tab, nothing under it)
 			turn = []string{dim.Render(noAnswer)}
+			if transcript.Cancelled(entries, latest) { // (nor any to come)
+				turn = []string{dim.Render(noAnswerCut)}
+			}
 		}
 		if len(turn) > 0 {
 			turns = append(turns, turn)
@@ -485,8 +493,32 @@ func transcriptTurns(entries []transcript.Entry, width int, headed, open bool) [
 	return turns
 }
 
+// cancelled: after a prompt whose turn I stopped (see
+// transcript.Cancelled), atop the tab and on its card
+const cancelled = " · cancelled"
+
+// cancelledAfter: lines, a prompt's in style, wrapped to width, cancelled
+// told dimmed after its last word (no room there: under it)
+func cancelledAfter(lines []string, width int, style lipgloss.Style) []string {
+	n := len(lines) - 1
+	last := strings.TrimRight(ansi.Strip(lines[n]), " ")
+	if w(last)+w(cancelled) > width {
+		return append(lines[:n+1:n+1], dim.Render(cut(strings.TrimPrefix(cancelled, " · "), width)))
+	}
+	return append(lines[:n:n], style.Render(last)+dim.Render(cancelled))
+}
+
 // noAnswer: under a prompt just taken (see transcriptTurns)
 const noAnswer = "No answer yet"
+
+// noAnswerCut: under one I stopped before it was answered
+const noAnswerCut = "No answer"
+
+// unanswered: whether a turn's line stands for its answer, none yet
+func unanswered(line string) bool {
+	s := ansi.Strip(line)
+	return s == noAnswer || s == noAnswerCut
+}
 
 // faint: a styled line, faint throughout (faint again after each reset)
 func faint(s string) string {
@@ -582,16 +614,17 @@ func promptTexts(entries []transcript.Entry) []readPrompt {
 // shows (see headPrompt), the last cut short past them
 const headPromptLines = 3
 
-// latestPrompt: the last prompt in session's transcript ("": none read)
-func (m *model) latestPrompt(session string) string {
+// latestPrompt: the last prompt in session's transcript ("": none read),
+// whether I stopped it
+func (m *model) latestPrompt(session string) (prompt string, stopped bool) {
 	if log := m.logs[session]; log != nil {
 		for i := len(log.entries) - 1; i >= 0; i-- {
 			if e := log.entries[i]; e.Kind == transcript.Prompt {
-				return e.Text
+				return e.Text, transcript.Cancelled(log.entries, i)
 			}
 		}
 	}
-	return ""
+	return "", false
 }
 
 // taskPrompts: entries' prompts a script sent (agent-pr's tasks), as what
@@ -617,8 +650,9 @@ func taskPrompt(prompt string, told map[string]string) string {
 // prompt under its title, a rule between them: what its agent is at, in
 // sight whatever the scroll. Its lines as it has them (blank ones left
 // out), each wrapped; headPromptLines of it at most, the
-// last ended with … when cut; none, head as is
-func headPrompt(head []string, prompt string, width int) []string {
+// last ended with … when cut; stopped: told so after it (see cancelled);
+// none, head as is
+func headPrompt(head []string, prompt string, stopped bool, width int) []string {
 	if len(head) == 0 || strings.TrimSpace(prompt) == "" {
 		return head
 	}
@@ -632,8 +666,15 @@ func headPrompt(head []string, prompt string, width int) []string {
 		}
 		lines = append(lines, strings.Split(ansi.Wrap(l, text, ""), "\n")...)
 	}
-	if len(lines) > headPromptLines {
-		lines = append(lines[:headPromptLines-1], cut(strings.Join(lines[headPromptLines-1:], " "), text))
+	room := text
+	if stopped { // (on its last line, cut for it)
+		room = max(text-w(cancelled), 1)
+	}
+	if last := min(len(lines), headPromptLines) - 1; len(lines) > headPromptLines || w(lines[last]) > room {
+		lines = append(lines[:last], cut(strings.Join(lines[last:], " "), room))
+	}
+	if stopped {
+		lines[len(lines)-1] = strings.TrimRight(lines[len(lines)-1], " ") + dim.Render(cancelled)
 	}
 	rule := cardLine.Render("├" + strings.Repeat("─", inner) + "┤")
 	if headGlyph(head) { // (its glyph's rule, down to here)

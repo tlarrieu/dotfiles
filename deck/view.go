@@ -425,7 +425,8 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		top = top[:1]
 	}
 	if agent && m.selected() != nil { // (what its agent is at, under its title)
-		head = headPrompt(head, m.latestPrompt(m.selected().Session), width)
+		prompt, stopped := m.latestPrompt(m.selected().Session)
+		head = headPrompt(head, prompt, stopped, width)
 	}
 	if len(head) > 0 { // (right under the tabs, no blank line)
 		top = append(append(top[:min(len(top), 1)], head...), "") // (its bottom, see below)

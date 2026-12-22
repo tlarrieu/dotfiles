@@ -10,7 +10,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 
 	"deck/agentd/wire"
 	"deck/agents"
@@ -310,7 +309,7 @@ func withLive(turn, live []string) []string {
 	if len(live) == 0 {
 		return turn
 	}
-	if len(turn) == 0 || len(turn) == 1 && ansi.Strip(turn[0]) == noAnswer {
+	if len(turn) == 0 || len(turn) == 1 && unanswered(turn[0]) {
 		return slices.Clone(live)
 	}
 	return append(append(slices.Clone(turn), ""), live...)

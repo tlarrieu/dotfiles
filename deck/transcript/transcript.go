@@ -21,13 +21,14 @@ import (
 type Kind int
 
 const (
-	Prompt    Kind = iota // what I asked
-	Text                  // what it answered
-	Tool                  // a tool it ran: Name, and Text, a summary of its input
-	Result                // what that returned (its first lines)
-	Output                // what a command of mine printed (!…, /usage)
-	Compacted             // the context got summarized there
-	Retry                 // its request failed, tried again: why; Name: which try ("7 of 10"), At: when it's due
+	Prompt      Kind = iota // what I asked
+	Text                    // what it answered
+	Tool                    // a tool it ran: Name, and Text, a summary of its input
+	Result                  // what that returned (its first lines)
+	Output                  // what a command of mine printed (!…, /usage)
+	Compacted               // the context got summarized there
+	Retry                   // its request failed, tried again: why; Name: which try ("7 of 10"), At: when it's due
+	Interrupted             // I stopped it there (see Cancelled)
 )
 
 type Entry struct {
@@ -159,6 +160,8 @@ func Parse(data []byte) []Entry {
 		}
 		for _, b := range blocks {
 			switch {
+			case b.Type == "text" && l.Type == "user" && strings.HasPrefix(b.Text, interrupted):
+				out = append(out, Entry{Kind: Interrupted})
 			case b.Type == "text" && l.Type == "user":
 				if p, ok := prompt(b.Text); ok {
 					out = append(out, Entry{Kind: Prompt, Text: p, At: l.Timestamp})
@@ -192,10 +195,31 @@ func prompt(s string) (string, bool) {
 	if cmd, ok := between(s, "<bash-input>", "</bash-input>"); ok && strings.HasPrefix(s, "<bash-input>") {
 		return "! " + cmd, true
 	}
-	if s == "" || strings.HasPrefix(s, "[Request interrupted") || slices.ContainsFunc(harness, func(t string) bool { return strings.HasPrefix(s, t) }) {
+	if s == "" || strings.HasPrefix(s, interrupted) || slices.ContainsFunc(harness, func(t string) bool { return strings.HasPrefix(s, t) }) {
 		return "", false
 	}
 	return s, true
+}
+
+// interrupted: how Claude Code tells a turn I stopped, a user message
+// alone ("… by user]", "… by user for tool use]")
+const interrupted = "[Request interrupted"
+
+// Cancelled: whether the turn of entries' prompt at i ended on an
+// interrupt (gone on since, a task of its done, say: no)
+func Cancelled(entries []Entry, i int) bool {
+	cut := false
+	for _, e := range entries[i+1:] {
+		switch e.Kind {
+		case Prompt:
+			return cut
+		case Interrupted:
+			cut = true
+		case Text, Tool:
+			cut = false
+		}
+	}
+	return cut
 }
 
 // printed: what a command of mine printed, as a user message tells it:

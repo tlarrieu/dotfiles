@@ -855,12 +855,12 @@ func TestHeadPrompt(t *testing.T) {
 	if strings.Contains(ansi.Strip(m.View()), gPrompt+" Round the totals") {
 		t.Error("the prompt atop another tab")
 	}
-	kept := headPrompt([]string{"│ x │"}, "Why this?\n\nA note:\n  a.rb:4", 40) // (its lines kept, blank ones left out)
+	kept := headPrompt([]string{"│ x │"}, "Why this?\n\nA note:\n  a.rb:4", false, 40) // (its lines kept, blank ones left out)
 	if v := ansi.Strip(strings.Join(kept, "\n")); len(kept) != 5 || !strings.Contains(kept[2], gPrompt+" Why this?") ||
 		!strings.Contains(v, "│   A note:") || !strings.Contains(v, "│     a.rb:4") {
 		t.Errorf("not its lines:\n%s", v)
 	}
-	if got := headPrompt([]string{"│ x │"}, "  ", 20); len(got) != 1 {
+	if got := headPrompt([]string{"│ x │"}, "  ", false, 20); len(got) != 1 {
 		t.Errorf("no prompt, a head anyway: %q", got)
 	}
 }
@@ -885,7 +885,7 @@ func TestTaskPrompt(t *testing.T) {
 	if entries[0].Text != "agent-pr: push & resolve #4127" || entries[1].Text != sent {
 		t.Errorf("entries: %+v", entries)
 	}
-	head := headPrompt([]string{"╭" + strings.Repeat("─", 58) + "╮"}, entries[0].Text, 60)
+	head := headPrompt([]string{"╭" + strings.Repeat("─", 58) + "╮"}, entries[0].Text, false, 60)
 	if v := ansi.Strip(strings.Join(head, "\n")); len(head) != 3 || !strings.Contains(v, gPrompt+" agent-pr: push & resolve #4127") {
 		t.Errorf("head:\n%s", v)
 	}
