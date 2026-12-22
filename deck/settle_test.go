@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 
 	"deck/agentd/wire"
 	"deck/transcript"
@@ -53,21 +55,34 @@ func TestSettle(t *testing.T) {
 	delete(s.replies, "agent_set")
 
 	v := events(m, l, wire.Event{Kind: wire.Set, Model: "us.anthropic.claude-opus-5-6-20261001-v1:0", Mode: "plan"})
-	if !strings.Contains(v, " opus-5-6 · plan ") {
+	if !strings.Contains(v, "╰─ opus-5-6 · plan ") {
 		t.Errorf("not on its box:\n%s", v)
 	}
 	press(m, "i")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, " opus-5-6 · plan ") {
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "╰─ opus-5-6 · plan ") {
 		t.Errorf("not on its box, open:\n%s", v)
 	}
 	press(m, "shift+tab")
 	if got := s.last(s.called); got != "agent_set 1 mode default" {
 		t.Errorf("shift+tab: %q", got)
 	}
-	if v := events(m, l, wire.Event{Kind: wire.Set, Effort: "high"}); !strings.Contains(v, " opus-5-6 · high · plan ") {
+	if v := events(m, l, wire.Event{Kind: wire.Set, Effort: "high"}); !strings.Contains(v, "╰─ opus-5-6 · high · plan ") {
 		t.Errorf("its effort: not told:\n%s", v)
 	}
-	if v := events(m, l, wire.Event{Kind: wire.Set, Mode: "default", Effort: wire.NoEffort}); !strings.Contains(v, " opus-5-6 ─") {
+	lipgloss.SetColorProfile(termenv.ANSI)
+	for effort, style := range map[string]lipgloss.Style{"low": dim, "medium": green, "high": yellow, "xhigh": red, "max": magenta} {
+		events(m, l, wire.Event{Kind: wire.Set, Effort: effort})
+		want := dim.Render("opus-5-6") + dim.Render(" · ") + style.Faint(true).Render(effort) + dim.Render(" · ") + cyan.Render("plan")
+		if !strings.Contains(m.View(), want) {
+			t.Errorf("%s: not in its color", effort)
+		}
+	}
+	events(m, l, wire.Event{Kind: wire.Set, Mode: "auto"})
+	if !strings.Contains(m.View(), cyan.Faint(true).Render("auto")) {
+		t.Error("auto: not dim")
+	}
+	lipgloss.SetColorProfile(termenv.Ascii)
+	if v := events(m, l, wire.Event{Kind: wire.Set, Mode: "default", Effort: wire.NoEffort}); !strings.Contains(v, "╰─ opus-5-6 ─") {
 		t.Errorf("asking first: not told:\n%s", v)
 	}
 }

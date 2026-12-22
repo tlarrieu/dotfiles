@@ -18,7 +18,8 @@ import (
 
 // What an agent of the daemon's runs on: its model (m, or /model in its
 // prompt), its permission mode (M, /mode, or shift+tab in its prompt: the
-// next one), its effort (E, /effort). Told on its prompt box's top border
+// next one), its effort (E, /effort). Told on its prompt box's bottom
+// border (see settledCard)
 
 // agentModes: the permission modes to pick from, as Claude names them, as told,
 // what each does; shift+tab goes through the first three
@@ -34,6 +35,27 @@ const modesCycled = 3
 // effortNotes: what each level is for
 var effortNotes = map[string]string{"low": "the fastest: simple tasks", "medium": "a balance", "high": "thinks longer: harder tasks",
 	"xhigh": "longer still", "max": "as long as it takes: the slowest"}
+
+// effortStyle: a level's color, dim all: none for the lowest (or one we
+// don't know), then hotter and hotter
+func effortStyle(level string) lipgloss.Style {
+	switch level {
+	case "medium":
+		return green.Faint(true)
+	case "high":
+		return yellow.Faint(true)
+	case "xhigh":
+		return red.Faint(true)
+	case "max":
+		return magenta.Faint(true)
+	}
+	return dim
+}
+
+// modeStyle: a permission mode's color: cyan, auto's dim
+func modeStyle(mode string) lipgloss.Style {
+	return cyan.Faint(mode == "auto")
+}
 
 // setting: a prompt that sets what an agent runs on: /model, /mode or
 // /effort, alone (value "": to pick) or with what it's to be
@@ -154,8 +176,9 @@ func (m *model) nextMode(session string) tea.Cmd {
 	return m.setAgent(session, "mode", next.value, next.label)
 }
 
-// settledCard: a prompt box's card, what its agent runs on told on its top
-// border, when known: its model, its effort, its mode but asking first
+// settledCard: a prompt box's card, what its agent runs on told on its
+// bottom left, when known: its model, dim, its effort, by its level (see
+// effortStyle), its mode but asking first (see modeStyle)
 func (m *model) settledCard(session string, card []string, width int, edge lipgloss.Style) []string {
 	l := m.live
 	if l == nil || l.session != session || len(card) == 0 {
@@ -163,19 +186,19 @@ func (m *model) settledCard(session string, card []string, width int, edge lipgl
 	}
 	var told []string
 	if l.model != "" {
-		told = append(told, modelName(l.model))
+		told = append(told, dim.Render(modelName(l.model)))
 	}
 	if l.effort != "" && l.effort != wire.NoEffort {
-		told = append(told, l.effort)
+		told = append(told, effortStyle(l.effort).Render(l.effort))
 	}
 	if i := slices.IndexFunc(agentModes, func(i pickItem) bool { return i.value == l.mode }); i > 0 {
-		told = append(told, strings.ToLower(agentModes[i].label))
+		told = append(told, modeStyle(l.mode).Render(strings.ToLower(agentModes[i].label)))
 	} else if i < 0 && l.mode != "" {
-		told = append(told, l.mode)
+		told = append(told, modeStyle(l.mode).Render(l.mode))
 	}
-	if label := strings.Join(told, " · "); label != "" && w(label)+6 <= width {
+	if label := strings.Join(told, dim.Render(" · ")); label != "" && w(label)+6 <= width {
 		card = slices.Clone(card)
-		card[0] = cardLabel(label, width, edge)
+		card[len(card)-1] = cardFoot(label, width, edge)
 	}
 	return card
 }
