@@ -247,7 +247,7 @@ func linearIssues(t *T, args []string) int {
 	if err := t.WriteCache(lines); err != nil {
 		return t.Failed(err)
 	}
-	Emit("linear::changed")
+	t.Emit(Emit, "linear::changed")
 	t.PrintCache()
 	return 0
 }

@@ -249,7 +249,7 @@ func reviewQueue(t *T, args []string) int {
 	if err := t.WriteCache(lines); err != nil {
 		return t.Failed(err)
 	}
-	Emit("reviews::changed")
+	t.Emit(Emit, "reviews::changed")
 	t.PrintCache()
 	return 0
 }

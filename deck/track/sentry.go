@@ -229,7 +229,7 @@ func sentryIssues(t *T, args []string) int {
 	if err := t.WriteCache(lines); err != nil {
 		return t.Failed(err)
 	}
-	Emit("sentry::changed") // (whoever refreshed, the panel follows: it rereads the cache)
+	t.Emit(Emit, "sentry::changed") // (whoever refreshed, the panel follows: it rereads the cache)
 	t.PrintCache()
 	return 0
 }

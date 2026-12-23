@@ -61,6 +61,7 @@ type T struct {
 	provider string // whose complaints .error holds (github, sentry, linear)
 	staleWhy string
 	lock     *os.File // (held while it runs)
+	changed  bool     // what awesome shows of it: its cache, its configuration (see Emit)
 }
 
 // Ctx: the run's context
@@ -120,7 +121,11 @@ func (t *T) Repos(app, title string) (string, bool) {
 }
 
 // Configured: its configuration fine (.misconfigured gone)
-func (t *T) Configured() { _ = os.Remove(t.File(".misconfigured")) }
+func (t *T) Configured() {
+	if os.Remove(t.File(".misconfigured")) == nil {
+		t.changed = true
+	}
+}
 
 // Cached: --cached: the cache, ending as the last refresh did: 2 not
 // configured (why on stderr), 1 stale, else 0
@@ -382,11 +387,31 @@ func (t *T) WriteCache(lines []string) error {
 			b.WriteString(l + "\n")
 		}
 	}
-	return Replace(t.Cache, b.String())
+	return t.write(b.String())
 }
 
-// Replace: path written over with data (aside, then renamed)
+// write: its cache written over with data (see Replace)
+func (t *T) write(data string) error {
+	if was, err := os.ReadFile(t.Cache); err != nil || string(was) != data {
+		t.changed = true
+	}
+	return Replace(t.Cache, data)
+}
+
+// Emit: awesome told, its cache changed, or no longer stale (see finish);
+// the same as before: nothing to reread
+func (t *T) Emit(tell func(signal string), signal string) {
+	if _, err := os.Stat(t.File(".stale")); err == nil || t.changed {
+		tell(signal)
+	}
+}
+
+// Replace: path written over with data (aside, then renamed); left as it
+// is, holding it already (deck reads its directory again as it changes)
 func Replace(path, data string) error {
+	if was, err := os.ReadFile(path); err == nil && string(was) == data {
+		return nil
+	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(data), 0o644); err != nil {
 		return err

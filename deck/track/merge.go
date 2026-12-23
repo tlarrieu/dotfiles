@@ -628,8 +628,8 @@ func mergeQueue(t *T, args []string) int {
 	// Forget what's gone, so that a new entry (or readiness) notifies again
 	KeepSeen(m.seenFile, m.keys)
 	t.Initialize()
-	_ = Replace(t.Cache, joinLines(fresh))
-	Emit("merge-queue::changed")
+	_ = t.write(joinLines(fresh))
+	t.Emit(Emit, "merge-queue::changed")
 	t.PrintCache()
 	return 0
 }
@@ -921,8 +921,8 @@ func mergePartial(t *T, c *github.Client, m *mergeState, env github.DetailsEnv, 
 			out = append(out, fresh[k])
 		}
 	}
-	_ = Replace(t.Cache, joinLines(out))
-	Emit("merge-queue::changed")
+	_ = t.write(joinLines(out))
+	t.Emit(Emit, "merge-queue::changed")
 	t.PrintCache()
 	return 0
 }

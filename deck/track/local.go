@@ -302,7 +302,7 @@ func localWork(t *T, args []string) int {
 	}
 	_ = Replace(verdictsFile, verdicts.String())
 	t.PrintCache()
-	EmitAsync("local-work::changed")
+	t.Emit(EmitAsync, "local-work::changed")
 	return 0
 }
 

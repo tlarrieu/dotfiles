@@ -467,6 +467,9 @@ func watch(dirs map[string]string, every time.Duration, everySources []string, r
 	for {
 		select {
 		case e := <-events:
+			if passing(e.Name) {
+				continue
+			}
 			mark(dirs[filepath.Dir(e.Name)])
 		case <-errs: // overflow: a reload of all catches up
 			for _, s := range dirs {
@@ -486,6 +489,14 @@ func watch(dirs map[string]string, every time.Duration, everySources []string, r
 			reload(everySources)
 		}
 	}
+}
+
+// passing: a tracker's file telling nothing of what it found: its locks,
+// its calls' complaints as it runs (how it ended: .stale), a file written
+// aside before it takes another's place
+func passing(file string) bool {
+	name := filepath.Base(file)
+	return name == ".lock" || name == ".next" || name == ".error" || strings.HasSuffix(name, ".tmp")
 }
 
 // How long watch lets a burst of changes settle: since the last change,
