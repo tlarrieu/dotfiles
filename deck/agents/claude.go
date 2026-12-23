@@ -3,11 +3,13 @@ package agents
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Claude Code's adapter (see the contract in doc.go), as the shell's
@@ -51,43 +53,80 @@ func claudeAlive(pid string) bool {
 // titled: transcript lines naming the session
 var titled = regexp.MustCompile(`"type":"(custom-title|agent-name|ai-title)"`)
 
+// titles: the transcripts' titles as read so far, by path: deck asks for
+// them each time an agent's state changes, a transcript only grows
+var titles struct {
+	sync.Mutex
+	of map[string]*titleRead
+}
+
+// titleRead: a transcript read up to read (a line's start), its last title
+// of each type
+type titleRead struct {
+	read int64
+	last map[string]*string
+}
+
 // claudeTitle: a session's title, from its transcript: the one set, else
-// its agent's name, else the one Claude gave it; cut to 90 characters
+// its agent's name, else the one Claude gave it; cut to 90 characters. What
+// was written since it was last asked, read alone (shorter: rewritten, all of it)
 func claudeTitle(transcript string) string {
 	f, err := os.Open(transcript)
 	if err != nil {
 		return ""
 	}
 	defer f.Close()
-	last := map[string]*string{} // (by type: the last one's)
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 1<<20), 64<<20)
-	for sc.Scan() {
-		if !titled.Match(sc.Bytes()) {
-			continue
+	titles.Lock()
+	defer titles.Unlock()
+	t := titles.of[transcript]
+	if st, err := f.Stat(); err != nil {
+		return ""
+	} else if t == nil || st.Size() < t.read {
+		t = &titleRead{last: map[string]*string{}}
+		if titles.of == nil {
+			titles.of = map[string]*titleRead{}
 		}
-		var raw map[string]any
-		if json.Unmarshal(sc.Bytes(), &raw) != nil {
-			continue
-		}
-		kind, _ := raw["type"].(string)
-		field := map[string]string{"custom-title": "customTitle", "agent-name": "agentName", "ai-title": "aiTitle"}[kind]
-		if field == "" {
-			continue
-		}
-		var v *string // (null: the next kind's)
-		if s, ok := raw[field].(string); ok {
-			v = &s
-		}
-		last[kind] = v
+		titles.of[transcript] = t
 	}
-	for _, t := range []string{"custom-title", "agent-name", "ai-title"} {
-		if v := last[t]; v != nil {
+	if _, err := f.Seek(t.read, io.SeekStart); err != nil {
+		return ""
+	}
+	for in := bufio.NewReaderSize(f, 1<<20); ; {
+		line, err := in.ReadBytes('\n')
+		t.line(line)
+		if err != nil { // (its last line still being written: read again next time)
+			break
+		}
+		t.read += int64(len(line))
+	}
+	for _, kind := range []string{"custom-title", "agent-name", "ai-title"} {
+		if v := t.last[kind]; v != nil {
 			r := []rune(*v)
 			return string(r[:min(90, len(r))])
 		}
 	}
 	return ""
+}
+
+// line: a transcript's line, its title kept if it names one
+func (t *titleRead) line(line []byte) {
+	if !titled.Match(line) {
+		return
+	}
+	var raw map[string]any
+	if json.Unmarshal(line, &raw) != nil {
+		return
+	}
+	kind, _ := raw["type"].(string)
+	field := map[string]string{"custom-title": "customTitle", "agent-name": "agentName", "ai-title": "aiTitle"}[kind]
+	if field == "" {
+		return
+	}
+	var v *string // (null: the next kind's)
+	if s, ok := raw[field].(string); ok {
+		v = &s
+	}
+	t.last[kind] = v
 }
 
 // claudeSkills: the skills a first prompt can call, a line each: their

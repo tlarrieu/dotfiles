@@ -2,7 +2,9 @@ package agents
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -161,18 +163,41 @@ func claudeTools(pid string) []string {
 	return out
 }
 
-// lastLines: a file's last n lines, those JSON objects decoded
+// tailFirst: how much of a file's end lastLines reads first
+const tailFirst = 256 << 10
+
+// lastLines: a file's last n lines, those JSON objects decoded: its end
+// read alone (transcripts grow to many MB), as far back as they start
 func lastLines(file string, n int) []map[string]any {
-	b, err := os.ReadFile(file)
+	f, err := os.Open(file)
 	if err != nil {
 		return nil
 	}
-	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil
+	}
+	var lines [][]byte
+	for size := int64(tailFirst); ; size *= 4 {
+		from := max(st.Size()-size, 0)
+		b, err := io.ReadAll(io.NewSectionReader(f, from, st.Size()-from))
+		if err != nil {
+			return nil
+		}
+		lines = bytes.Split(bytes.TrimSuffix(b, []byte("\n")), []byte("\n"))
+		if from == 0 {
+			break
+		}
+		if len(lines) > n { // (its first one cut, maybe: one more)
+			break
+		}
+	}
 	lines = lines[max(0, len(lines)-n):]
 	var out []map[string]any
 	for _, l := range lines {
 		var m map[string]any
-		if json.Unmarshal([]byte(l), &m) == nil {
+		if json.Unmarshal(l, &m) == nil {
 			out = append(out, m)
 		}
 	}
