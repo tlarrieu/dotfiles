@@ -672,6 +672,36 @@ func taskPrompt(prompt string, told map[string]string) string {
 	return prompt
 }
 
+// landPrompt: the jump asked in the Agent tab made (see promptJump), in
+// content shown room high: the next prompt's card atop the window, the
+// previous one's (the one scrolled into: its own first); past the last
+// one, the end; before the first one, nothing. Its scroll's from its end
+// (see fromEnd)
+func (m *model) landPrompt(content []string, room int) {
+	dir := m.promptJump
+	m.promptJump = 0
+	if dir == 0 {
+		return
+	}
+	end := len(content) - room // (the window's first line, at the end)
+	start := end - min(m.scroll, max(end, 0))
+	to := -1
+	for i := 0; i+1 < len(content); i++ {
+		if dir < 0 && i >= start || dir > 0 && to >= 0 {
+			break
+		}
+		if (dir < 0 || i > start) && strings.HasPrefix(ansi.Strip(content[i]), "╭") && strings.HasPrefix(ansi.Strip(content[i+1]), "│ "+gPrompt+" ") {
+			to = i
+		}
+	}
+	switch {
+	case to >= 0:
+		m.scroll = max(end-to, 0)
+	case dir > 0:
+		m.scroll = min(m.scroll, 0)
+	}
+}
+
 // pinnedPromptLines: how many lines of a prompt pinned atop the window show
 // (see stickyPrompt), the last ended with … past them
 const pinnedPromptLines = 3

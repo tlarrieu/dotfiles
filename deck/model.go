@@ -187,6 +187,7 @@ type model struct {
 	fileWas, fileOn     string
 	viewed              map[string]*prViewed // pull requests' files viewed, by key (see viewed.go)
 	hunkJump            int
+	promptJump          int // a jump asked in the Agent tab: 1 the next prompt, -1 the previous one, made as it is drawn (see landPrompt)
 	hunkScroll, hunkWas int
 	hunkOn              string // the tab it was on (see hunkTab)
 	fileHunk            int    // fileJump's: its hunk to show too (1: its first; 0: none)
@@ -1581,8 +1582,12 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				}
 			}
 			return nil
-		case "þ", "ß": // (see hunks.go)
-			m.jumpHunk(map[string]int{"þ": 1, "ß": -1}[k])
+		case "þ", "ß": // (see hunks.go; the Agent tab: from prompt to prompt, see landPrompt)
+			dir := map[string]int{"þ": 1, "ß": -1}[k]
+			if m.shownTab() == tabAgent {
+				m.promptJump = dir
+			}
+			m.jumpHunk(dir)
 			return nil
 		case "ctrl+n", "ctrl+p": // a diff a file at a time: file to file (see focus.go); else a row still
 			if m.focused() && len(m.focusSpans) > 0 { // (files to show: the last one, none further, stays)

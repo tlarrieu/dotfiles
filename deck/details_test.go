@@ -850,6 +850,65 @@ func TestPromptPinnedInPane(t *testing.T) {
 	}
 }
 
+// þ, ß full screen: from prompt to prompt in the Agent tab, each atop the
+// window; from within an answer, ß its own; past the last, the end; before
+// the first, nothing. Beside the list: the rows still
+func TestPromptJump(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
+	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
+	log := m.logs[r.Session]
+	log.entries, log.width = nil, 0
+	for _, p := range []string{"First", "Second", "Third"} {
+		log.entries = append(log.entries, transcript.Entry{Kind: transcript.Prompt, Text: p},
+			transcript.Entry{Kind: transcript.Text, Text: strings.Repeat("A line\n\n", 40) + "End of " + p})
+	}
+	m.setTab(tabAgent)
+	press(m, "tab")
+	view := func() string { return ansi.Strip(m.View()) }
+	atop := func(p string) bool { // (its card's first line, then it, its rule: in place, or pinned)
+		lines := strings.Split(view(), "\n")
+		for i := range lines {
+			lines[i] = strings.TrimSpace(lines[i])
+		}
+		at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, gPrompt+" "+p) })
+		return at > 0 && strings.HasPrefix(lines[at-1], "╭") && strings.HasPrefix(lines[at+1], "├") && strings.Contains(lines[at+2], "● A line")
+	}
+	if !strings.Contains(view(), "End of Third") {
+		t.Fatalf("not at its end:\n%s", view())
+	}
+	for i, c := range [][2]string{{"ß", "Third"}, {"ß", "Second"}, {"ß", "First"}, {"ß", "First"}, {"þ", "Second"}, {"þ", "Third"}} {
+		press(m, c[0])
+		if !atop(c[1]) {
+			t.Fatalf("%d, %s: not on %s:\n%s", i, c[0], c[1], view())
+		}
+	}
+	press(m, "þ")
+	if view(); m.scroll != 0 {
+		t.Errorf("þ past the last: scroll %d, not the end", m.scroll)
+	}
+	press(m, "þ")
+	if view(); m.scroll != 0 {
+		t.Errorf("þ at the end: scroll %d", m.scroll)
+	}
+	press(m, "ß")
+	view()
+	press(m, "ß")
+	view()
+	press(m, "j", "j", "j", "j", "j")
+	view()
+	if press(m, "ß"); !atop("Second") {
+		t.Errorf("from within its answer:\n%s", view())
+	}
+	press(m, "tab") // (beside the list)
+	view()
+	scroll, at := m.scroll, m.cursor
+	press(m, "ß")
+	if view(); m.cursor == at && m.scroll != scroll {
+		t.Error("beside the list: scrolled")
+	}
+}
+
 // Wherever the window is: a prompt out of sight, its answer in it, pinned
 // (its own card's, 3 lines at most, cut with …, cancelled told still);
 // what's under it where it was, nothing else moved

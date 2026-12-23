@@ -457,6 +457,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	}
 	if agent && m.selected() != nil {
 		m.holdScroll(m.selected().Session, width, len(content)-room)
+		m.landPrompt(content, room)
 	}
 	m.scroll = max(min(m.scroll, max(len(content)-room, 0)), -m.pastEnd)
 	if sticky { // (past what's left of a file under its pinned head, see snapSticky; not off the cursor)
@@ -1006,7 +1007,7 @@ var keyRows = []struct {
 		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"}, {"1-4/$", "tab by number"},
 			{"ctrl+n/p", "next / prev row"}, {"pgdn/pgup", "scroll down / up"}, {"home/end", "top / end"},
 			{"ctrl+t", "pick a diff file"}}, nil},
-		{"Full screen", [][2]string{{"j/k gg/G", "scroll"}, {"þ/ß", "next / prev hunk"}, {"ctrl+n/p", "next / prev file"},
+		{"Full screen", [][2]string{{"j/k gg/G", "scroll"}, {"þ/ß", "next / prev hunk, prompt"}, {"ctrl+n/p", "next / prev file"},
 			{"c", "Code: line mode"}, {"ctrl+k", "Code: spec / code"}}, nil},
 		{"Tabs", [][2]string{{"c", "edit description"}, {"c", "comment mode"}, {"cc", "edit my latest"}, {"C", "new comment"},
 			{"h", "toggle noise, tools"}, {"w", "mark viewed"}},
