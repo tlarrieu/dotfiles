@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -807,5 +808,27 @@ func TestQueuedTakenAsItWorksAgain(t *testing.T) {
 	content := ansi.Strip(strings.Join(agentLines(m, m.selected(), 80), "\n"))
 	if at, last := strings.Index(content, thinking), strings.Index(content, gPrompt+" and that"); strings.Count(content, thinking) != 1 || at < last {
 		t.Errorf("Thinking not on them (%d, %d):\n%s", at, last, content)
+	}
+}
+
+// A skill's description a few lines long: on its line alone, cut or not
+func TestSkillDescriptionLines(t *testing.T) {
+	for _, width := range []int{12, 200} {
+		got := cut("Reference for the API.\nTRIGGER: read\r\n\n  it first", width)
+		if strings.ContainsAny(got, "\r\n") || w(got) > width || strings.HasSuffix(got, "…") != (width == 12) {
+			t.Errorf("%d wide: %q", width, got)
+		}
+	}
+	m, _ := demoModel(t)
+	a := &ask{input: textarea.New(), skills: []skill{{"api", "Reference for the API.\nTRIGGER: read it first"}, {"clear", "Start anew"}}}
+	a.input.SetValue("/")
+	pop := m.promptPop(a, 40)
+	if len(pop) != 4 {
+		t.Fatalf("%d lines, not one a skill in a card:\n%s", len(pop), ansi.Strip(strings.Join(pop, "\n")))
+	}
+	for _, l := range pop {
+		if strings.Contains(l, "\n") || w(l) != 40 {
+			t.Errorf("%q", ansi.Strip(l))
+		}
 	}
 }

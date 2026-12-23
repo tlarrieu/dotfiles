@@ -41,8 +41,14 @@ func cut(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
+	if strings.Contains(s, "\n") { // (a skill's description: a line all the same)
+		s = lineBreaks.ReplaceAllString(s, " ")
+	}
 	return ansi.Truncate(s, width, "…")
 }
+
+// lineBreaks: a text's, with the blanks around them (see cut)
+var lineBreaks = regexp.MustCompile(`\s*\n\s*`)
 
 // cutLeft: as cut, from the left (a path keeps its file name)
 func cutLeft(s string, width int) string {
