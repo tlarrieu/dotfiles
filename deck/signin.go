@@ -33,10 +33,10 @@ func (m *model) signIn() tea.Cmd {
 func (m *model) signedIn(err error) tea.Cmd {
 	m.signingIn = false
 	if err != nil {
-		m.warn("Linear: %s", strings.TrimPrefix(err.Error(), "mcp-portal: "))
+		m.failed("Linear: %s", strings.TrimPrefix(err.Error(), "mcp-portal: "))
 		return nil
 	}
-	m.say("Signed in to Linear")
+	m.told("Signed in to Linear")
 	if m.refreshing { // (its trackers' failure on their way: run again after)
 		m.refreshAgain = true
 		return nil

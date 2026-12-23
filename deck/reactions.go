@@ -134,9 +134,9 @@ func (m *model) talkReact(r *board.Row, s stop) tea.Cmd {
 		}
 		items = append(items, it)
 	}
-	id, what := s.react, talkWhat(r)
+	id := s.react
 	m.picker = newPicker(r, headed("reaction on ", rowRef(r)), items, false, func(chosen []pickItem) tea.Cmd {
-		content, name := chosen[0].value, chosen[0].label
+		content := chosen[0].value
 		add := !mine[content]
 		set := func(to bool) func(*detail) {
 			return func(d *detail) {
@@ -145,11 +145,7 @@ func (m *model) talkReact(r *board.Row, s stop) tea.Cmd {
 				}
 			}
 		}
-		done := what + ": " + name + " added"
-		if !add {
-			done = what + ": " + name + " taken back"
-		}
-		return m.talkChange(r, set(add), set(!add), done, "github_react", id, content, strconv.FormatBool(add))
+		return m.talkChange(r, set(add), set(!add), "github_react", id, content, strconv.FormatBool(add))
 	}).fixedChoices() // (its digits: 1 👍, see pickDigits)
 	return nil
 }

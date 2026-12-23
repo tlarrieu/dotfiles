@@ -42,7 +42,7 @@ func TestEditCommentTicket(t *testing.T) {
 	if !strings.Contains(strings.Join(s.called, "\n"), "linear_edit_comment c2 Latest of mine (edited)") {
 		t.Errorf("called: %q", s.called)
 	}
-	if s.last(s.called) != "linear_issue INV-31" || !strings.Contains(m.note, "INV-31: comment edited") {
+	if s.last(s.called) != "linear_issue INV-31" || m.note != "" || len(s.told) > 0 {
 		t.Errorf("not fetched again (%q), note %q", s.called, m.note)
 	}
 	m.tickets["INV-31"] = d // (as fetched again)
@@ -51,7 +51,7 @@ func TestEditCommentTicket(t *testing.T) {
 	m.talk = nil
 	m.View()
 	press(m, "c", "c", "enter")
-	if strings.Contains(strings.Join(s.called, "\n"), "linear_edit_comment") || !strings.Contains(m.note, "unchanged") {
+	if strings.Contains(strings.Join(s.called, "\n"), "linear_edit_comment") || m.note != "" {
 		t.Errorf("unchanged, called: %q, note %q", s.called, m.note)
 	}
 	d.Comments = d.Comments[1:2]

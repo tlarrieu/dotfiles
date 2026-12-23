@@ -104,13 +104,14 @@ type ask struct {
 
 type (
 	// An operation on a row over (in the background, see workOn): what
-	// to say, the trackers to rerun (each with its arguments, space
-	// separated)
+	// it came to (told; "": seen on the board already), the trackers to
+	// rerun (each with its arguments, space separated)
 	doneMsg struct {
-		note   string
-		failed bool
-		undo   func() // failed: what to put back (see postReview)
-		rerun  []string
+		note    string
+		failed  bool
+		nothing bool   // nothing to do, why: said, not told
+		undo    func() // failed: what to put back (see postReview)
+		rerun   []string
 		// The row it was about (see syncKey): the rerun refreshes it
 		// alone, at once (whatever refresh is under way: the trackers' locks
 		// run it after theirs), marked until it's over (see syncing), no
@@ -302,11 +303,10 @@ func (m *model) dialogOpen(what string) bool {
 func (m *model) stop(r *board.Row) tea.Cmd {
 	if r.Session == "" && m.eggFor(r) == eggFailed { // why one wasn't started: dismissed
 		if err := m.dismiss(unspawnedKey(r)); err != nil {
-			m.warn("%s: not dismissed: %v", r.Label(), err)
+			m.failed("%s: not dismissed: %v", r.Label(), err)
 			return nil
 		}
 		m.unspawned = m.readUnspawned()
-		m.say("%s: dismissed", r.Label())
 		return nil
 	}
 	if r.Session == "" {
@@ -326,7 +326,7 @@ func (m *model) stop(r *board.Row) tea.Cmd {
 			if _, err := m.sh("agent_stop", session); err != nil {
 				return doneMsg{note: "The agent on " + name + " is gone already", failed: true}
 			}
-			return doneMsg{note: "Closed the agent on " + name}
+			return doneMsg{}
 		})
 	}}
 	return nil
@@ -484,9 +484,9 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		if here { // (at work: queued)
 			return m.openInline(r, session, p.dir, p.busy != "")
 		}
-		on, what := "", r.Label()
+		what := r.Label()
 		if task != "" {
-			on, what = " on "+pr, pr
+			what = pr
 		}
 		cmd := m.openAgentAsk("agent on ", what, p.dir, nil) // (as a new agent's: its glyph, its heading)
 		m.ask.live = func(pieces []piece) tea.Cmd {
@@ -494,7 +494,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 				if err := m.sendPieces(session, pieces); err != nil {
 					return doneMsg{note: "Not sent to the agent: " + err.Error(), failed: true}
 				}
-				return doneMsg{note: "Sent to the agent" + on}
+				return doneMsg{}
 			})
 		}
 		return cmd
@@ -505,7 +505,6 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		return m.agentFor(r, repo, number, "--prompt", "")
 	case task != "":
 		return m.openAgentAsk("agent on ", pr, p.dir, func(text string) tea.Cmd {
-			m.say("An agent on %s, on your prompt", pr)
 			return m.agentFor(r, repo, number, append([]string{"--prompt", text}, at...)...)
 		})
 	case r.Dir != "" && dirExists(r.Dir):
@@ -513,7 +512,6 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		// AGENT_IN_PLACE in agent-spawn)
 		return m.openAgentAsk("agent in ", filepath.Base(r.Dir), r.Dir, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", text)
-			m.say("An agent in %s", filepath.Base(r.Dir))
 			m.spawnFor(r, text)
 			return nil
 		})
@@ -521,7 +519,6 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		home := p.dir
 		return m.openAgentAsk("agent in ", filepath.Base(home), home, func(text string) tea.Cmd {
 			m.run([]string{"AGENT_DIR=" + home}, "agent-spawn", text)
-			m.say("An agent in %s", filepath.Base(home))
 			return nil
 		})
 	}
@@ -545,7 +542,6 @@ func (m *model) promptProject() tea.Cmd {
 	name := filepath.Base(dir)
 	return m.openAgentAsk("agent in ", name, dir, func(text string) tea.Cmd {
 		m.run(nil, "agent-spawn", text)
-		m.say("An agent in %s", name)
 		return nil
 	})
 }

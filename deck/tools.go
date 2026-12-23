@@ -19,11 +19,6 @@ const (
 // toggleTools: the Agent tabs' tools unfolded, or folded again
 func (m *model) toggleTools() {
 	m.toolsOpen = !m.toolsOpen
-	if m.toolsOpen {
-		m.say("Its tools unfolded (h: folded)")
-	} else {
-		m.say("Its tools folded")
-	}
 }
 
 // openTool: a call, unfolded: its command whole, what it changes

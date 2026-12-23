@@ -295,11 +295,10 @@ func (m *model) take(r *agentRequest, a *answering, c choice, text string) tea.C
 		}
 	}
 	if err := writeAnswer(a.session, a.id, decision); err != nil {
-		m.warn("Not answered: %v", err)
+		m.failed("Not answered: %v", err)
 		return nil
 	}
 	m.answered[a.session] = a.id
-	m.say("Answered the agent")
 	return nil
 }
 
@@ -311,13 +310,12 @@ type answerSentMsg struct {
 
 func (m *model) gotAnswerSent(msg answerSentMsg) {
 	if msg.err == nil {
-		m.say("Answered the agent")
 		return
 	}
 	if m.answered[msg.session] == msg.id { // (to answer again, if it asks still)
 		delete(m.answered, msg.session)
 	}
-	m.warn("Not answered: %v", msg.err)
+	m.failed("Not answered: %v", msg.err)
 }
 
 // leaveAnswer: out of the request's card (opened narrow: the list again)

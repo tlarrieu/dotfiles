@@ -466,8 +466,8 @@ func TestTalkResolve(t *testing.T) {
 	s.replies["github_resolve"] = "!Resource not accessible by integration"
 	m.View()
 	press(m, "x")
-	if d.Threads[0].Resolved || !m.noteFailed || !strings.Contains(m.note, "Resource not accessible") {
-		t.Fatalf("refused: resolved %v, note %q", d.Threads[0].Resolved, m.note)
+	if d.Threads[0].Resolved || len(s.failed) == 0 || !strings.Contains(s.last(s.failed), "Resource not accessible") {
+		t.Fatalf("refused: resolved %v, note %q", d.Threads[0].Resolved, s.last(s.failed))
 	}
 }
 
@@ -526,8 +526,8 @@ func TestTalkHide(t *testing.T) {
 	s.replies["github_hide"] = "!Could not resolve to a node"
 	m.View()
 	press(m, "x", "2")
-	if len(d.Hidden) != 0 || len(d.Comments) != 1 || !m.noteFailed {
-		t.Fatalf("refused: hidden %v, note %q", d.Hidden, m.note)
+	if len(d.Hidden) != 0 || len(d.Comments) != 1 || len(s.failed) == 0 {
+		t.Fatalf("refused: hidden %v, note %q", d.Hidden, s.last(s.failed))
 	}
 }
 
@@ -603,8 +603,8 @@ func TestTalkReact(t *testing.T) {
 	s.replies["github_react"] = "!Something went wrong"
 	m.View()
 	press(m, "+", "8")
-	if !m.noteFailed || !shown(m, "👍 1  ❤️ 1  👀 1") {
-		t.Fatalf("refused: %q", m.note)
+	if len(s.failed) == 0 || !shown(m, "👍 1  ❤️ 1  👀 1") {
+		t.Fatalf("refused: %q", s.last(s.failed))
 	}
 }
 
@@ -691,8 +691,8 @@ func TestTalkDropDraft(t *testing.T) {
 	s.replies["github_edit_draft"] = "!No longer a draft (my review submitted since): left as it is"
 	on()
 	press(m, "x", "y")
-	if !strings.Contains(m.note, "not done") || !slices.ContainsFunc(m.details["pr:acme/api#4127"].Threads, func(t thread) bool { return t.Comment == "PRRC_9" }) {
-		t.Fatalf("GitHub failing: not back, or not told: %q", m.note)
+	if !strings.Contains(s.last(s.failed), "not done") || !slices.ContainsFunc(m.details["pr:acme/api#4127"].Threads, func(t thread) bool { return t.Comment == "PRRC_9" }) {
+		t.Fatalf("GitHub failing: not back, or not told: %q", s.last(s.failed))
 	}
 	delete(s.replies, "github_edit_draft")
 	on()
@@ -732,8 +732,8 @@ func TestTalkDeleteMine(t *testing.T) {
 	s.replies["github_delete_comment"] = "!Resource not accessible by integration"
 	talkOnKey(t, m, "k2")
 	press(m, "x", "y")
-	if !m.noteFailed || len(m.details["pr:acme/api#4127"].Threads[0].Comments) != 1 {
-		t.Fatalf("refused: not back, or not told: %q", m.note)
+	if len(s.failed) == 0 || len(m.details["pr:acme/api#4127"].Threads[0].Comments) != 1 {
+		t.Fatalf("refused: not back, or not told: %q", s.last(s.failed))
 	}
 	delete(s.replies, "github_delete_comment")
 	talkOnKey(t, m, "k2")
@@ -770,8 +770,8 @@ func TestTalkDraftReplyRefused(t *testing.T) {
 	press(m, "c")
 	typed(m, "Agreed")
 	press(m, "enter")
-	if !m.noteFailed || len(m.details["pr:acme/api#4127"].Threads[0].Comments) != 1 {
-		t.Fatalf("not taken back, or not told: %q", m.note)
+	if len(s.failed) == 0 || len(m.details["pr:acme/api#4127"].Threads[0].Comments) != 1 {
+		t.Fatalf("not taken back, or not told: %q", s.last(s.failed))
 	}
 	talkOnKey(t, m, "k1")
 	press(m, "c")

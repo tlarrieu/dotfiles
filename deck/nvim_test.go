@@ -204,8 +204,8 @@ func TestNvimHere(t *testing.T) {
 	m.confirm = nil
 	s.replies["nvim_at"] = "!no such directory"
 	press(m, "t")
-	if len(ran) != 1 || !strings.Contains(m.note, "No neovim: no such directory") {
-		t.Errorf("failed: ran %q, told %q", ran, m.note)
+	if len(ran) != 1 || !strings.Contains(s.last(s.failed), "No neovim: no such directory") {
+		t.Errorf("failed: ran %q, told %q", ran, s.last(s.failed))
 	}
 }
 

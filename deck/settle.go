@@ -113,7 +113,7 @@ func (m *model) settle(r *board.Row, what string) tea.Cmd {
 
 func (m *model) gotSettle(msg settleMsg) tea.Cmd {
 	if msg.err != nil {
-		m.warn("The agent on %s: can't tell its %ss: %v", msg.row.Label(), msg.what, msg.err)
+		m.failed("The agent on %s: can't tell its %ss: %v", msg.row.Label(), msg.what, msg.err)
 		return nil
 	}
 	if m.dialogOpen("The picker") {

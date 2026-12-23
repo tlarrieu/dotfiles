@@ -55,7 +55,7 @@ func TestPoolView(t *testing.T) {
 // An action carrying on, the view closed: told in the bar while it runs,
 // waited for again once reopened, its end told closed too
 func TestPoolActionClosed(t *testing.T) {
-	m, _ := demoModel(t)
+	m, s := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	press(m, "ç")
 	m.Update(poolMsg{{repo: "acme/api", root: "/home/ada/dev/api", SlotView: lifecycle.SlotView{N: 2, Worktree: "/home/ada/dev/api-agents/api-2", State: "idle"}}})
@@ -71,7 +71,7 @@ func TestPoolActionClosed(t *testing.T) {
 	}
 	press(m, "esc")
 	m.Update(poolDoneMsg{note: "Recreated api's slot 2"})
-	if m.poolDoing != "" || m.note != "Recreated api's slot 2" {
-		t.Errorf("over, closed: doing %q, told %q", m.poolDoing, m.note)
+	if m.poolDoing != "" || s.last(s.told) != "Recreated api's slot 2" {
+		t.Errorf("over, closed: doing %q, told %q", m.poolDoing, s.last(s.told))
 	}
 }

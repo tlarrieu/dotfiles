@@ -65,7 +65,6 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		if r.At != "" {
 			args = append(args, "--in", r.At)
 		}
-		m.say("%s: an agent to %s it", r.Label(), r.Task)
 		pr := detailRow(r) // a checkout of it: it
 		if r.Session == "" {
 			return m.agentFor(r, pr.Repo, itoa(pr.Number), args...)
@@ -104,7 +103,6 @@ func (m *model) pushFor(r *board.Row) tea.Cmd {
 		args = append(args, "--in", r.At)
 	}
 	pr := detailRow(r) // a checkout of it: it
-	m.say("%s: its agent to push, resolve what it addressed", r.Label())
 	if r.Session == "" {
 		return m.agentTo(r, "push", pr.Repo, itoa(pr.Number), args...)
 	}
@@ -331,7 +329,7 @@ func copyText(text string) error {
 	return cmd.Run()
 }
 
-// noteMsg: a note to show (failed: as a warning), from off the loop
+// noteMsg: a note to show (failed: told), from off the loop
 type noteMsg struct {
 	text   string
 	failed bool

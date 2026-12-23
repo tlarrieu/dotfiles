@@ -159,7 +159,7 @@ func serverItem(s wire.Server) pickItem {
 func (m *model) gotServers(msg mcpMsg) tea.Cmd {
 	switch {
 	case msg.err != nil:
-		m.warn("The agent on %s: can't tell its MCP servers: %v", msg.row.Label(), msg.err)
+		m.failed("The agent on %s: can't tell its MCP servers: %v", msg.row.Label(), msg.err)
 		return nil
 	case len(msg.servers) == 0:
 		m.say("It has no MCP server (claude mcp add: one more)")
@@ -275,13 +275,13 @@ func (m *model) signInMCP(session, name string) tea.Cmd {
 func (m *model) gotSigned(msg mcpSignedMsg) tea.Cmd {
 	switch s := msg.server; {
 	case s != nil && s.Status == "connected":
-		m.say("Signed in to %s: %s", msg.name, plural(len(s.Tools), "tool"))
+		m.told("Signed in to %s: %s", msg.name, plural(len(s.Tools), "tool"))
 		return nil
 	case s != nil && s.Status == "failed":
-		m.warn("%s: %s", msg.name, firstLine(cmp.Or(s.Error, "failed")))
+		m.failed("%s: %s", msg.name, firstLine(cmp.Or(s.Error, "failed")))
 		return nil
 	case time.Since(msg.since) > signedFor:
-		m.warn("%s: not signed in to (/mcp: try again)", msg.name)
+		m.failed("%s: not signed in to (/mcp: try again)", msg.name)
 		return nil
 	}
 	sh := m.sh

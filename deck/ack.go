@@ -53,7 +53,7 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 		case len(f) > 0 && f[0] == "unacknowledged":
 			return doneMsg{note: pr + ": " + plural(count(1), "acknowledgement") + " undone", rerun: []string{tracker}}
 		}
-		return doneMsg{note: pr + ": nothing to acknowledge"}
+		return doneMsg{note: pr + ": nothing to acknowledge", nothing: true}
 	})
 }
 

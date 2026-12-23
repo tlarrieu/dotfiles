@@ -61,7 +61,7 @@ func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.
 		if to.thread != "" && r.Ticket == nil {
 			return m.draftReply(r, a.box(), to.thread, text)
 		}
-		return m.postComment(r, a.box(), what, to.thread, text, true)
+		return m.postComment(r, a.box(), what, to.thread, text)
 	}
 	return cmd
 }
@@ -90,7 +90,7 @@ func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.
 			}
 		}
 		unsent()
-	}, pr.Label()+": reply drafted: v to submit it", "github_draft_reply", pr.Repo, itoa(pr.Number), thread, text)
+	}, "github_draft_reply", pr.Repo, itoa(pr.Number), thread, text)
 }
 
 // answerLead: a prompt's heading's lead, answering a (zero: a new
@@ -168,7 +168,7 @@ func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 		if r.Ticket == nil && m.details[detailKey(r)] != nil {
 			return m.sendComment(r, a.box(), text)
 		}
-		return m.postComment(r, a.box(), what, "", text, false)
+		return m.postComment(r, a.box(), what, "", text)
 	})
 	a = m.ask
 	a.lead = answerLead(answer{})
@@ -189,13 +189,13 @@ func (m *model) sendComment(r *board.Row, box *talkBox, text string) tea.Cmd {
 	return m.talkChange(r, func(d *detail) { before, d.Comments = d.Comments, append(slices.Clone(d.Comments), c) }, func(d *detail) {
 		d.Comments = before
 		unsent()
-	}, pr.Label()+": commented", "github_comment", pr.Repo, itoa(pr.Number), text)
+	}, "github_comment", pr.Repo, itoa(pr.Number), text)
 }
 
 // postComment: text posted on r, in thread (a ticket's; "": none), its details fetched
 // again after (see commentedMsg); not taken: its box's text kept (box nil:
 // none)
-func (m *model) postComment(r *board.Row, box *talkBox, what, thread, text string, reply bool) tea.Cmd {
+func (m *model) postComment(r *board.Row, box *talkBox, what, thread, text string) tea.Cmd {
 	sh := m.sh
 	var call func() (string, error)
 	if r.Ticket != nil {
@@ -213,18 +213,14 @@ func (m *model) postComment(r *board.Row, box *talkBox, what, thread, text strin
 		if err != nil {
 			return commentedMsg{key: key, row: r.Key, note: what + ": not posted: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true, undo: unsent}
 		}
-		note := what + ": commented"
-		if reply {
-			note = what + ": replied"
-		}
-		return commentedMsg{key: key, row: r.Key, note: note, rerun: commentTrackers(r)}
+		return commentedMsg{key: key, row: r.Key, rerun: commentTrackers(r)}
 	})
 }
 
-// commentedMsg: a comment posted (or failing): said, its row released, its
+// commentedMsg: a comment posted (or failing: told), its row released, its
 // details (shown) fetched again
 type commentedMsg struct {
-	key, row, note string
+	key, row, note string // (note: why, failed)
 	failed         bool
 	rerun          []string // its row's trackers (see commentTrackers)
 	undo           func()   // failed: what was shown at once taken back (see talkChange)
@@ -245,9 +241,7 @@ func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 		if msg.undo != nil {
 			msg.undo()
 		}
-		m.warn("%s", msg.note)
-	} else {
-		m.say("%s", msg.note)
+		m.failed("%s", msg.note)
 	}
 	// Failed too: its details fetched again all the same, GitHub's own told
 	// (not what was shown, taken back)

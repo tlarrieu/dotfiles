@@ -89,7 +89,7 @@ func (m *model) editDescription(r *board.Row) tea.Cmd {
 func (m *model) describe(title, body string, save func(title, body string) tea.Cmd) tea.Cmd {
 	f, err := os.CreateTemp("", "deck-description-*.md")
 	if err != nil {
-		m.warn("No file to edit it in: %v", err)
+		m.failed("No file to edit it in: %v", err)
 		return nil
 	}
 	text := describeText(title, body)
@@ -99,7 +99,7 @@ func (m *model) describe(title, body string, save func(title, body string) tea.C
 	}
 	if err != nil {
 		os.Remove(f.Name())
-		m.warn("No file to edit it in: %v", err)
+		m.failed("No file to edit it in: %v", err)
 		return nil
 	}
 	c := exec.Command("nvim", f.Name())
@@ -118,22 +118,20 @@ func (m *model) gotDescribed(msg described) tea.Cmd {
 	os.Remove(msg.file)
 	switch {
 	case msg.err != nil:
-		m.warn("nvim: %v", msg.err)
+		m.failed("nvim: %v", msg.err)
 		return tea.EnableMouseCellMotion
 	case err != nil:
-		m.warn("Not saved: %v", err)
+		m.failed("Not saved: %v", err)
 		return tea.EnableMouseCellMotion
 	case string(data) == msg.was:
-		m.say("Unchanged: nothing saved")
 		return tea.EnableMouseCellMotion
 	}
 	title, body := describedText(string(data))
 	if title == "" {
-		m.warn("No title: nothing saved")
+		m.failed("No title: nothing saved")
 		return tea.EnableMouseCellMotion
 	}
 	if was, wasBody := describedText(msg.was); title == was && body == wasBody {
-		m.say("Unchanged: nothing saved")
 		return tea.EnableMouseCellMotion
 	}
 	return tea.Batch(tea.EnableMouseCellMotion, msg.save(title, body))
@@ -151,6 +149,6 @@ func (m *model) describeSave(r *board.Row, what string, apply, undo func(), help
 			why := firstLine(cmp.Or(strings.TrimSpace(out), err.Error()))
 			return commentedMsg{key: key, row: row, note: what + ": not saved: " + why, failed: true, undo: undo}
 		}
-		return commentedMsg{key: key, row: row, note: what + ": description saved", rerun: commentTrackers(r)}
+		return commentedMsg{key: key, row: row, rerun: commentTrackers(r)}
 	})
 }

@@ -61,8 +61,8 @@ func TestSubmitReview(t *testing.T) {
 	}
 	press(m, "enter")
 	if s.last(s.called) != "github_submit_review acme/api 4120 APPROVE LGTM" || s.last(s.reran) != "review-queue" ||
-		m.note != "#4120: approved" {
-		t.Errorf("not submitted: %q %q %q", s.called, s.reran, m.note)
+		s.last(s.told) != "#4120: approved" {
+		t.Errorf("not submitted: %q %q %q", s.called, s.reran, s.last(s.told))
 	}
 }
 
@@ -92,8 +92,8 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 		t.Fatalf("no draft: %q, %q", got, ansi.Strip(m.picker.title))
 	}
 	press(m, "enter", "enter") // Approve, no summary
-	if s.lastOf("github_submit_review") != "github_submit_review acme/api 4120 APPROVE " || m.note != "#4120: approved" {
-		t.Fatalf("approving, no summary: %q, said %q", s.last(s.called), m.note)
+	if s.lastOf("github_submit_review") != "github_submit_review acme/api 4120 APPROVE " || s.last(s.told) != "#4120: approved" {
+		t.Fatalf("approving, no summary: %q, said %q", s.last(s.called), s.last(s.told))
 	}
 	press(m, "v")
 	press(m, "j", "j", "enter") // (Comment; no filter, see fixedChoices)
@@ -111,8 +111,8 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 	press(m, "j", "enter") // (Request changes)
 	typed(m, "Not yet")
 	press(m, "enter")
-	if s.last(s.called) != "github_submit_review acme/api 4120 REQUEST_CHANGES Not yet" || m.note != "#4120: review not submitted: Pushed to since" {
-		t.Errorf("failure: %q, said %q", s.last(s.called), m.note)
+	if s.last(s.called) != "github_submit_review acme/api 4120 REQUEST_CHANGES Not yet" || s.last(s.failed) != "#4120: review not submitted: Pushed to since" {
+		t.Errorf("failure: %q, said %q", s.last(s.called), s.last(s.failed))
 	}
 	delete(s.replies, "github_submit_review")
 	press(m, "v")
@@ -143,7 +143,7 @@ func TestDiscardReview(t *testing.T) {
 	press(m, "v")
 	press(m, "j", "j", "j", "enter", "y")
 	if s.last(s.called) != "github_discard_review acme/api 4120" || s.last(s.reran) != "review-queue" ||
-		m.note != "#4120: my pending review discarded" {
-		t.Errorf("not discarded: %q %q %q", s.called, s.reran, m.note)
+		s.last(s.told) != "#4120: my pending review discarded" {
+		t.Errorf("not discarded: %q %q %q", s.called, s.reran, s.last(s.told))
 	}
 }

@@ -250,7 +250,6 @@ func (m *model) gotPromptSent(msg promptSentMsg) {
 				}
 			}
 		}
-		m.say("Sent to the agent")
 		return
 	}
 	// Not sent: its turn pending gone (its own: another may be on its way
@@ -265,7 +264,7 @@ func (m *model) gotPromptSent(msg promptSentMsg) {
 		d = joinDrafts(d, since)
 	}
 	m.keepDraft(msg.session, d)
-	m.warn("Not sent to the agent: %s (kept as a draft, i to send it again)", msg.err.Error())
+	m.failed("Not sent to the agent: %s (kept as a draft, i to send it again)", msg.err.Error())
 }
 
 // joinDrafts: a's then b's, a blank line between; b's images numbered

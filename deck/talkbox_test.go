@@ -417,8 +417,8 @@ func TestNewBoxSending(t *testing.T) {
 	press(m, "C")
 	typed(m, "Again")
 	press(m, "enter")
-	if !m.noteFailed || shown(m, "sending…") {
-		t.Fatalf("refused: still shown, or not told: %q", m.note)
+	if len(s.failed) == 0 || shown(m, "sending…") {
+		t.Fatalf("refused: still shown, or not told: %q", s.last(s.failed))
 	}
 	press(m, "C")
 	if m.ask == nil || m.ask.input.Value() != "Again" {

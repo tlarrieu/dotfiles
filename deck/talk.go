@@ -406,7 +406,6 @@ var hideReasons = []struct{ label, value, told string }{
 // again. Shown at once, taken back
 // if it fails (see talkChange)
 func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
-	what := talkWhat(r)
 	switch {
 	case s.unsent != "":
 		m.dropUnsent(r, s)
@@ -429,16 +428,13 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 				}
 			}
 		}
-		done := "resolved"
-		if !now {
-			done = "unresolved"
-		} else if m.talk != nil { // (its first comment's stop: all the thread folds to, kept open under the cursor; line mode's: none)
+		if now && m.talk != nil { // (its first comment's stop: all the thread folds to, kept open under the cursor; line mode's: none)
 			if t := m.threadOf(r, id); t != nil && t.Comment != "" {
 				m.talk.key = t.Comment
 			}
 			m.talk.open = id
 		}
-		return m.talkChange(r, toggle(now), toggle(!now), what+": thread "+done, "github_resolve", id, strconv.FormatBool(now))
+		return m.talkChange(r, toggle(now), toggle(!now), "github_resolve", id, strconv.FormatBool(now))
 	case s.hidden:
 		id, why := s.hide, ""
 		if d := m.details[detailKey(r)]; d != nil {
@@ -448,7 +444,7 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 				}
 			}
 		}
-		return m.talkChange(r, func(d *detail) { unhide(d, id) }, func(d *detail) { hide(d, id, why) }, what+": comment shown again", "github_hide", id, "")
+		return m.talkChange(r, func(d *detail) { unhide(d, id) }, func(d *detail) { hide(d, id, why) }, "github_hide", id, "")
 	case s.hide != "":
 		var items []pickItem
 		for _, h := range hideReasons {
@@ -465,7 +461,7 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 			if m.talk != nil {
 				m.talk.open = id
 			}
-			return m.talkChange(r, func(d *detail) { hide(d, id, told) }, func(d *detail) { unhide(d, id) }, what+": comment hidden ("+told+")",
+			return m.talkChange(r, func(d *detail) { hide(d, id, told) }, func(d *detail) { unhide(d, id) },
 				"github_hide", id, chosen[0].value)
 		}).fixedChoices()
 		return nil
@@ -524,9 +520,9 @@ func unhide(d *detail, id string) {
 
 // talkChange: a change on r's pull request shown at once (apply, on its
 // details), then made on GitHub (helper, its arguments); failing, taken
-// back (undo), why told; else done told, its details fetched again (see
+// back (undo), why told; else its details fetched again (see
 // gotCommented)
-func (m *model) talkChange(r *board.Row, apply, undo func(*detail), done string, helper string, args ...string) tea.Cmd {
+func (m *model) talkChange(r *board.Row, apply, undo func(*detail), helper string, args ...string) tea.Cmd {
 	d := m.details[detailKey(r)]
 	if d == nil { // (forgotten since: what's typed not lost)
 		undo(&detail{})
@@ -545,7 +541,7 @@ func (m *model) talkChange(r *board.Row, apply, undo func(*detail), done string,
 			why := firstLine(cmp.Or(strings.TrimSpace(out), err.Error()))
 			return commentedMsg{key: key, row: row, note: talkWhat(r) + ": not done: " + why, failed: true, undo: func() { undo(d) }}
 		}
-		return commentedMsg{key: key, row: row, note: done, rerun: commentTrackers(r)}
+		return commentedMsg{key: key, row: row, rerun: commentTrackers(r)}
 	})
 }
 
@@ -685,12 +681,11 @@ func (m *model) confirmDrop(r *board.Row, id string) tea.Cmd {
 			}
 		}
 	}
-	what := talkWhat(r)
 	var before []thread
 	m.confirm = &confirm{about: syncKey(r), title: headed("delete draft on ", rowRef(r)), said: shown, yes: "Confirm", // (its title says it all)
 		onYes: func() tea.Cmd {
 			return m.talkChange(r, func(d *detail) { before, d.Threads = d.Threads, dropDraft(d.Threads, id) },
-				func(d *detail) { d.Threads = before }, what+": draft deleted", "github_edit_draft", id, "") // (no body: deleted, see EditDraft)
+				func(d *detail) { d.Threads = before }, "github_edit_draft", id, "") // (no body: deleted, see EditDraft)
 		}}
 	return nil
 }
@@ -757,7 +752,7 @@ func (m *model) deleteMine(r *board.Row, id string) tea.Cmd {
 		threads, comments = d.Threads, d.Comments
 		d.Threads = slices.DeleteFunc(dropDraft(d.Threads, id), func(t thread) bool { return t.Comment == id })
 		d.Comments = slices.DeleteFunc(slices.Clone(d.Comments), func(c comment) bool { return c.ID == id })
-	}, func(d *detail) { d.Threads, d.Comments = threads, comments }, talkWhat(r)+": comment deleted", "github_delete_comment", id)
+	}, func(d *detail) { d.Threads, d.Comments = threads, comments }, "github_delete_comment", id)
 }
 
 // dropDraft: threads, my draft id gone (a thread's first: the thread), as

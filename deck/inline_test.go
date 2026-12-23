@@ -75,7 +75,7 @@ func TestPromptInline(t *testing.T) {
 // esc: closed, what's typed kept as a draft (on the row, in the Agent
 // tab), back in it on i; sending fails: kept too. Nothing typed: none
 func TestPromptDraft(t *testing.T) {
-	m, _ := demoModel(t)
+	m, s := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	m.draftsDir = t.TempDir()
 	pick(t, m, "api")
@@ -106,8 +106,8 @@ func TestPromptDraft(t *testing.T) {
 	}
 	typed(m, ", whole")
 	press(m, "enter")
-	if m.drafts["1"].Text != "half a thought, whole" || !m.noteFailed || strings.Contains(ansi.Strip(m.View()), "sending") {
-		t.Fatalf("not kept, failing: %+v, %q", m.drafts, m.note)
+	if m.drafts["1"].Text != "half a thought, whole" || len(s.failed) == 0 || strings.Contains(ansi.Strip(m.View()), "sending") {
+		t.Fatalf("not kept, failing: %+v, %q", m.drafts, s.last(s.failed))
 	}
 	if len(m.syncing) != 0 {
 		t.Errorf("its row still loading, failed: %v", m.syncing)

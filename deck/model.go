@@ -284,6 +284,7 @@ type model struct {
 	focus   func(url string) bool                            // see focusPage
 	clip    func(text string) error                          // the clipboard given it (see copyText)
 	exec    func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd // a program given the terminal (see describe.go)
+	notify  func(failed bool, text string)                   // a notification (see told); nil: the bottom line
 	// The failing checks' logs, excerpted, by job page; those being read
 	// (see checklog.go)
 	jobLogs     map[string][]logLine
@@ -371,9 +372,6 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 			}
 			if d := m.diffs[pendingKey(r.Dir)]; ok && d != nil { // (a pull request's, its checkout's row changing too)
 				d.stale()
-			}
-			if !ok && r.Group == board.Review {
-				m.say("Review requested: %s %s", r.Label(), r.Title)
 			}
 		}
 		seen[r.Key] = s
@@ -633,12 +631,32 @@ func (m *model) warn(format string, args ...any) {
 	m.noteFailed, m.noteUntil = true, time.Now().Add(8*time.Second)
 }
 
+// told: what something I asked for came to (merged, saved, turned on), in a
+// notification, over whichever window I'm on by then; why a key did
+// nothing: said (say), where it was pressed
+func (m *model) told(format string, args ...any) {
+	if m.notify == nil {
+		m.say(format, args...)
+		return
+	}
+	m.notify(false, clean.String(fmt.Sprintf(format, args...)))
+}
+
+// failed: as told, in red: it wasn't done, why
+func (m *model) failed(format string, args ...any) {
+	if m.notify == nil {
+		m.warn(format, args...)
+		return
+	}
+	m.notify(true, clean.String(fmt.Sprintf(format, args...)))
+}
+
 // run starts a script, detached (see spawn); env: added to its
 // environment. exited: closed as it ends (nil: it didn't start)
 func (m *model) run(env []string, name string, args ...string) (exited <-chan error) {
 	exited, err := m.act(env, name, args...)
 	if err != nil {
-		m.warn("%s: %v", name, err)
+		m.failed("%s: %v", name, err)
 		return nil
 	}
 	return exited
@@ -1206,7 +1224,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ask.addImage(msg.path)
 		}
 	case imageErrMsg:
-		m.warn("%s", msg.err)
+		m.failed("%s", msg.err)
 	case pasteTextMsg: // no image: the input pastes the clipboard's text
 		if m.ask != nil {
 			return m, m.ask.update(tea.KeyMsg{Type: tea.KeyCtrlV})
@@ -1254,7 +1272,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case syncedMsg:
 		if len(msg.failed) > 0 { // its last known state kept: said, as the status line does after r
-			m.warn("%s: not refreshed (%s failed)", m.labelOf(msg.key), strings.Join(msg.failed, ", "))
+			m.failed("%s: not refreshed (%s failed)", m.labelOf(msg.key), strings.Join(msg.failed, ", "))
 		}
 		if !msg.edit {
 			m.release(msg.key) // listed now (its row reloads from the caches refreshed)
@@ -1283,9 +1301,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.undo()
 		}
 		if msg.failed {
-			m.warn("%s", msg.note)
-		} else if msg.note != "" {
+			m.failed("%s", msg.note)
+		} else if msg.nothing {
 			m.say("%s", msg.note)
+		} else if msg.note != "" {
+			m.told("%s", msg.note)
 		}
 		if !msg.failed && msg.edit != nil { // on its row at once, until listed (see setRows)
 			if m.edits == nil {
@@ -1338,9 +1358,15 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.concerns(msg.row, msg.concerns)
 	case promptPlan:
 		return m, m.gotPromptPlan(msg)
-	case noteMsg:
+	case toldNote: // (its notification not shown: the bottom line)
 		if msg.failed {
 			m.warn("%s", msg.text)
+		} else {
+			m.say("%s", msg.text)
+		}
+	case noteMsg:
+		if msg.failed {
+			m.failed("%s", msg.text)
 		} else {
 			m.say("%s", msg.text)
 		}

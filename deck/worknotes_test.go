@@ -154,8 +154,8 @@ func TestWorkNotesBusy(t *testing.T) {
 	if m.shownTab() != tabAgent { // (its question there, to answer)
 		t.Errorf("not on its Agent tab: %d", m.shownTab())
 	}
-	if !strings.Contains(m.note, "the agent is waiting on you") || m.unsentNotes(m.selected()) != 1 {
-		t.Errorf("sent: %q", m.note)
+	if !strings.Contains(s.last(s.failed), "the agent is waiting on you") || m.unsentNotes(m.selected()) != 1 {
+		t.Errorf("sent: %q", s.last(s.failed))
 	}
 	if len(m.pending["1"]) != 0 {
 		t.Errorf("a turn pending: %+v", m.pending["1"])
@@ -186,8 +186,8 @@ func TestWorkNotesNotSpawned(t *testing.T) {
 	noteOn(t, m, 1, "Keep it")
 	drawn(m, "esc", "esc", "i", "enter")
 	r := m.selected()
-	if _, ok := m.spawns[r.Key]; ok || m.unsentNotes(r) != 1 || !strings.Contains(m.note, "Notes not sent") {
-		t.Errorf("spawns %v, unsent %d, note %q", m.spawns, m.unsentNotes(r), m.note)
+	if _, ok := m.spawns[r.Key]; ok || m.unsentNotes(r) != 1 || !strings.Contains(s.last(s.failed), "Notes not sent") {
+		t.Errorf("spawns %v, unsent %d, note %q", m.spawns, m.unsentNotes(r), s.last(s.failed))
 	}
 }
 

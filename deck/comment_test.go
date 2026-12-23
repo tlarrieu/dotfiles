@@ -36,7 +36,7 @@ func TestCommentTicket(t *testing.T) {
 	if !strings.Contains(strings.Join(s.called, "\n"), "linear_comment INV-31 Fixed c1") {
 		t.Errorf("called: %q", s.called)
 	}
-	if s.last(s.called) != "linear_issue INV-31" || !strings.Contains(m.note, "INV-31: replied") {
+	if s.last(s.called) != "linear_issue INV-31" || m.note != "" || len(s.told) > 0 {
 		t.Errorf("not fetched again (%q), note %q", s.called, m.note)
 	}
 	press(m, "C")
@@ -56,8 +56,8 @@ func TestCommentTicket(t *testing.T) {
 	press(m, "c")
 	typed(m, "Long reply")
 	press(m, "enter")
-	if m.ask != nil || !strings.Contains(m.note, "not posted: timed out") {
-		t.Fatalf("failing: %q", m.note)
+	if m.ask != nil || !strings.Contains(s.last(s.failed), "not posted: timed out") {
+		t.Fatalf("failing: %q", s.last(s.failed))
 	}
 	m.tickets["INV-31"] = d
 	d.at, d.err = m.now, ""

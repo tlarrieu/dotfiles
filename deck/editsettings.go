@@ -21,7 +21,7 @@ type settingsEdited struct{ err error }
 
 func (m *model) editSettings() tea.Cmd {
 	if err := settings.Ensure(); err != nil {
-		m.warn("No settings to edit: %v", err)
+		m.failed("No settings to edit: %v", err)
 		return nil
 	}
 	c := exec.Command("nvim", settings.File())
@@ -33,7 +33,7 @@ func (m *model) editSettings() tea.Cmd {
 func (m *model) gotSettingsEdited(msg settingsEdited) tea.Cmd {
 	m.nvimUp = false
 	if msg.err != nil {
-		m.warn("nvim: %v", msg.err)
+		m.failed("nvim: %v", msg.err)
 	}
 	return tea.EnableMouseCellMotion
 }

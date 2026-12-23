@@ -91,9 +91,9 @@ func (m *model) poolUpdate(msg tea.Msg) tea.Cmd {
 	if msg, ok := msg.(poolDoneMsg); ok {
 		m.poolDoing = ""
 		if msg.err != "" {
-			m.warn("%s", msg.err)
+			m.failed("%s", msg.err)
 		} else {
-			m.say("%s", msg.note)
+			m.told("%s", msg.note)
 		}
 	}
 	p := m.pool

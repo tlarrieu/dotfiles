@@ -65,7 +65,7 @@ func (m *model) askCost(r *board.Row) tea.Cmd {
 func (m *model) gotCost(msg costMsg) {
 	switch {
 	case msg.err != nil:
-		m.warn("The agent on %s: can't tell what it cost: %v", msg.row.Label(), msg.err)
+		m.failed("The agent on %s: can't tell what it cost: %v", msg.row.Label(), msg.err)
 		return
 	case money(msg.spent.Cost) == "":
 		m.say("It cost nothing yet")

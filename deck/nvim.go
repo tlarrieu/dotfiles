@@ -116,7 +116,7 @@ func (m *model) neovim(helper string, args ...string) tea.Cmd {
 func (m *model) gotNvimReady(msg nvimReady) tea.Cmd {
 	switch {
 	case msg.err != nil:
-		m.warn("No neovim: %v", msg.err)
+		m.failed("No neovim: %v", msg.err)
 		return nil
 	case len(msg.Line) == 0 || m.nvimUp || !msg.over && m.dialogOpen("Neovim"):
 		return nil
@@ -137,7 +137,7 @@ func (m *model) gotNvimOver(msg nvimOver) tea.Cmd {
 		m.discard.until = m.discard.until.Add(away)
 	}
 	if msg.err != nil {
-		m.warn("nvim: %v", msg.err)
+		m.failed("nvim: %v", msg.err)
 	}
 	return tea.EnableMouseCellMotion
 }

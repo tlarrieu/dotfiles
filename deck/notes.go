@@ -193,16 +193,14 @@ func (m *model) setNote(key, text string) tea.Cmd {
 	}
 	if text == "" {
 		delete(m.notes, key)
-		m.say("Note cleared")
 	} else {
 		m.notes[key] = text
-		m.say("Note saved")
 	}
 	if m.notesDir == "" {
 		return nil
 	}
 	if err := writeNote(m.notesDir, key, text); err != nil {
-		m.say("Note: not saved: %s", err.Error())
+		m.failed("Note: not saved: %s", err.Error())
 	}
 	return nil
 }

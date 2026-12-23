@@ -56,7 +56,7 @@ func TestDescribePR(t *testing.T) {
 	if !strings.HasPrefix(seen, was+"\n\n") || !strings.Contains(seen, "Round in the currency") {
 		t.Fatalf("neovim given %q", seen)
 	}
-	if strings.HasPrefix(s.last(s.called), "github_edit_pr") || m.note != "Unchanged: nothing saved" {
+	if strings.HasPrefix(s.last(s.called), "github_edit_pr") || m.note != "" || len(s.failed) > 0 {
 		t.Fatalf("quit unwritten: %q, %q", s.last(s.called), m.note)
 	}
 	neovimWrites(m, "Round totals half to even\n\nBanks do it this way.\n", &seen)
@@ -70,8 +70,8 @@ func TestDescribePR(t *testing.T) {
 	s.replies["github_edit_pr"] = "!Resource not accessible"
 	neovimWrites(m, "Another title\n\nAnother body\n", &seen)
 	press(m, "c")
-	if pr.Title != "Round totals half to even" || !m.noteFailed {
-		t.Fatalf("refused: %q, %q", pr.Title, m.note)
+	if pr.Title != "Round totals half to even" || len(s.failed) == 0 {
+		t.Fatalf("refused: %q, %q", pr.Title, s.last(s.failed))
 	}
 }
 

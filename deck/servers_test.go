@@ -55,8 +55,8 @@ func TestServers(t *testing.T) {
 
 	say("/mcp")
 	press(m, "4", "1")
-	if s.last(s.called) != "agent_mcp 1 enable old" || !strings.Contains(m.note, "Turned on old") {
-		t.Errorf("called %q, said %q", s.last(s.called), m.note)
+	if s.last(s.called) != "agent_mcp 1 enable old" || !strings.Contains(s.last(s.told), "Turned on old") {
+		t.Errorf("called %q, said %q", s.last(s.called), s.last(s.told))
 	}
 	say("/mcp disable docs")
 	if s.last(s.called) != "agent_mcp 1 disable docs" {
@@ -64,8 +64,8 @@ func TestServers(t *testing.T) {
 	}
 	n := len(s.called)
 	say("/mcp enable all")
-	if s.last(s.called) != "agent_mcp 1 enable old" || !strings.Contains(m.note, "Turned on 1 server") || len(s.called) < n+2 {
-		t.Errorf("all: %q, said %q", s.called[n:], m.note)
+	if s.last(s.called) != "agent_mcp 1 enable old" || !strings.Contains(s.last(s.told), "Turned on 1 server") || len(s.called) < n+2 {
+		t.Errorf("all: %q, said %q", s.called[n:], s.last(s.told))
 	}
 	say("/mcp eat docs")
 	if !strings.Contains(m.note, "/mcp alone, or") {
@@ -73,8 +73,8 @@ func TestServers(t *testing.T) {
 	}
 	s.replies["agent_mcp"] = "!Server not found: x"
 	say("/mcp reconnect x")
-	if !m.noteFailed || !strings.Contains(m.note, "Server not found: x") {
-		t.Errorf("refused: %q", m.note)
+	if len(s.failed) == 0 || !strings.Contains(s.last(s.failed), "Server not found: x") {
+		t.Errorf("refused: %q", s.last(s.failed))
 	}
 }
 
@@ -94,11 +94,11 @@ func TestServerSignIn(t *testing.T) {
 		t.Error("not signed in to yet: given up")
 	}
 	msg.server = &wire.Server{Name: "tracker", Status: "connected", Tools: []string{"a"}}
-	if m.gotSigned(msg) != nil || !strings.Contains(m.note, "Signed in to tracker: 1 tool") {
-		t.Errorf("said %q", m.note)
+	if m.gotSigned(msg) != nil || !strings.Contains(s.last(s.told), "Signed in to tracker: 1 tool") {
+		t.Errorf("said %q", s.last(s.told))
 	}
 	msg.server, msg.since = nil, time.Now().Add(-time.Hour)
-	if m.gotSigned(msg) != nil || !m.noteFailed {
+	if m.gotSigned(msg) != nil || len(s.failed) == 0 {
 		t.Error("for ever")
 	}
 	s.replies["agent_mcp"] = `{"url":"file:///etc/passwd"}`

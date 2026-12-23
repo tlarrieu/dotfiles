@@ -162,8 +162,8 @@ func TestTicketKeys(t *testing.T) {
 	s.replies["git"] = "!not a repository"
 	s.replies["git_fresh_default"] = "!could not fetch"
 	press(m, "f")
-	if len(s.ran) > 0 || !strings.Contains(m.note, "could not fetch origin") || m.eggFor(m.selected()) == eggSpawning {
-		t.Errorf("f, offline: ran %q, said %q, egg %v", s.ran, m.note, m.eggFor(m.selected()))
+	if len(s.ran) > 0 || !strings.Contains(s.last(s.failed), "could not fetch origin") || m.eggFor(m.selected()) == eggSpawning {
+		t.Errorf("f, offline: ran %q, said %q, egg %v", s.ran, s.last(s.failed), m.eggFor(m.selected()))
 	}
 	s.replies["git_fresh_default"] = "abc123"
 	press(m, "f")

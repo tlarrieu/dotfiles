@@ -104,7 +104,6 @@ func (m *model) openProject(msg projectMsg) tea.Cmd {
 		}
 		m.startedIn, m.startedAt = dir, time.Now()
 	}
-	m.say("Starting an agent in %s…", name)
 	return nil
 }
 

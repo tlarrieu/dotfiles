@@ -34,13 +34,13 @@ func TestRestart(t *testing.T) {
 		t.Fatalf("R: %+v, said %q", m.confirm, m.note)
 	}
 	press(m, "y")
-	if got := s.last(s.called); got != "agent_restart 1" || !strings.HasPrefix(m.note, "Restarted the agent on ") {
-		t.Errorf("called %q, said %q", got, m.note)
+	if got := s.last(s.called); got != "agent_restart 1" || !strings.HasPrefix(s.last(s.told), "Restarted the agent on ") {
+		t.Errorf("called %q, said %q", got, s.last(s.told))
 	}
 	s.replies["agent_restart"] = "!it runs something in the background"
 	press(m, "R", "y")
-	if !m.noteFailed || !strings.Contains(m.note, "not restarted: it runs something") {
-		t.Errorf("refused: said %q", m.note)
+	if len(s.failed) == 0 || !strings.Contains(s.last(s.failed), "not restarted: it runs something") {
+		t.Errorf("refused: said %q", s.last(s.failed))
 	}
 	for state, want := range map[string]string{"running": "middle of a turn", "attention": "middle of a turn", "monitoring": "in the background"} {
 		m.selected().Agent = state

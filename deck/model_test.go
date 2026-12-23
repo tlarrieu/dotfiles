@@ -29,6 +29,7 @@ import (
 // trackers rerun
 type stubs struct {
 	ran, called, reran, focused, copied []string
+	told, failed                        []string // the notifications (see told)
 	diffs                               []string // the diffs fetched (github_pr_diff: as a row's shown, whatever its tab), apart from called
 	noise                               []string // the repositories' noise asked for (github_noise, see noise.go), apart from called
 	viewed                              []string // pull requests' files viewed, asked for, marked (github_viewed, github_mark_viewed: see viewed.go), apart from called
@@ -63,6 +64,13 @@ func demoModel(t *testing.T) (*model, *stubs) {
 	m.focus = func(url string) bool {
 		s.focused = append(s.focused, url)
 		return s.shown[url]
+	}
+	m.notify = func(failed bool, text string) {
+		if failed {
+			s.failed = append(s.failed, text)
+		} else {
+			s.told = append(s.told, text)
+		}
 	}
 	m.clip = func(text string) error {
 		s.copied = append(s.copied, text)
@@ -368,7 +376,7 @@ func TestMergeQueue(t *testing.T) {
 	if s.last(s.called) != "toggle_queue acme/api 4127 out" || s.last(s.reran) != "merge-queue --pr acme/api#4127" {
 		t.Fatalf("not queued: %q, reran %q", s.called, s.reran)
 	}
-	if !strings.Contains(m.View(), "Merge when ready: acme/api#4127. In the merge queue, position 3") {
+	if !strings.Contains(s.last(s.told), "Merge when ready: acme/api#4127. In the merge queue, position 3") || strings.Contains(m.View(), "Merge when ready:") {
 		t.Fatal("result not told")
 	}
 
@@ -399,8 +407,8 @@ func TestMergeQueue(t *testing.T) {
 	pick(t, m, "#4127")
 	n := len(s.called)
 	pressMerge(m)
-	if !m.noteFailed || !strings.Contains(m.note, "timed out") || m.confirm != nil || strings.Contains(strings.Join(s.called[n:], "|"), "toggle_queue") {
-		t.Fatalf("its checks failing: queued, or not told: %q %q", m.note, s.called[n:])
+	if len(s.failed) == 0 || !strings.Contains(s.last(s.failed), "timed out") || m.confirm != nil || strings.Contains(strings.Join(s.called[n:], "|"), "toggle_queue") {
+		t.Fatalf("its checks failing: queued, or not told: %q %q", s.last(s.failed), s.called[n:])
 	}
 
 	// GitHub refuses: said, in red
@@ -408,8 +416,8 @@ func TestMergeQueue(t *testing.T) {
 	s.replies["toggle_queue"] = "!not mergeable"
 	pick(t, m, "#4127")
 	pressMerge(m)
-	if !m.noteFailed || !strings.Contains(m.note, "not mergeable") || len(m.syncing) != 0 {
-		t.Fatalf("failure not told, or its row still marked: %q %v", m.note, m.syncing)
+	if len(s.failed) == 0 || !strings.Contains(s.last(s.failed), "not mergeable") || len(m.syncing) != 0 {
+		t.Fatalf("failure not told, or its row still marked: %q %v", s.last(s.failed), m.syncing)
 	}
 }
 
@@ -741,13 +749,13 @@ func TestStopAgent(t *testing.T) {
 		t.Fatalf("closed it unasked: %q", s.called)
 	}
 	press(m, "x", "y")
-	if s.last(s.called) != "agent_stop 2" || m.note != "Closed the agent on #4127" {
-		t.Fatalf("called %q, told %q", s.called, m.note)
+	if s.last(s.called) != "agent_stop 2" || m.note != "" || len(s.told) > 0 { // (its row tells)
+		t.Fatalf("called %q, told %q %q", s.called, m.note, s.told)
 	}
 
 	s.replies["agent_stop"] = "!gone"
 	press(m, "x", "y")
-	if !m.noteFailed {
+	if len(s.failed) == 0 {
 		t.Fatal("a gone agent not told")
 	}
 
@@ -1621,8 +1629,8 @@ func TestRequestReviews(t *testing.T) {
 	if got := s.last(s.called); got != "github_request_reviews acme/api 4127 team:platform,user:zoe user:bob" {
 		t.Fatalf("not requested: %q", s.called)
 	}
-	if !strings.Contains(m.note, "#4127: review requested from") {
-		t.Errorf("note %q", m.note)
+	if !strings.Contains(s.last(s.told), "#4127: review requested from") {
+		t.Errorf("note %q", s.last(s.told))
 	}
 	// Nothing changed: nothing saved (its people not read again)
 	n := len(s.called)
@@ -1971,8 +1979,8 @@ func TestRowRefreshFailure(t *testing.T) {
 	d := m.details[detailKey(r)]
 	d.static, d.at = false, time.Now()
 	pressMerge(m)
-	if !m.noteFailed || !strings.Contains(m.note, "not refreshed (merge-queue failed)") || len(m.syncing) != 0 {
-		t.Fatalf("note %q, syncing %v", m.note, m.syncing)
+	if len(s.failed) == 0 || !strings.Contains(s.last(s.failed), "not refreshed (merge-queue failed)") || len(m.syncing) != 0 {
+		t.Fatalf("note %q, syncing %v", s.last(s.failed), m.syncing)
 	}
 	if time.Since(d.at) < time.Hour {
 		t.Error("its details not gone stale")
@@ -2271,24 +2279,24 @@ func TestAcknowledge(t *testing.T) {
 	s.replies["github_acknowledge"] = "acknowledged 2"
 	press(m, "e")
 	if s.last(s.called) != "github_acknowledge acme/api 4127" || s.last(s.reran) != "merge-queue --pr acme/api#4127" ||
-		!strings.Contains(m.note, "2 comments acknowledged") {
-		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, m.note)
+		!strings.Contains(s.last(s.told), "2 comments acknowledged") {
+		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, s.last(s.told))
 	}
 	s.replies["github_acknowledge"] = "acknowledged 1 1"
 	press(m, "e")
-	if !strings.Contains(m.note, "1 comment, 1 thread acknowledged") {
-		t.Errorf("a comment and a thread: said %q", m.note)
+	if !strings.Contains(s.last(s.told), "1 comment, 1 thread acknowledged") {
+		t.Errorf("a comment and a thread: said %q", s.last(s.told))
 	}
 	s.replies["github_acknowledge"] = "acknowledged 0 2"
 	press(m, "e")
-	if !strings.Contains(m.note, ": 2 threads acknowledged") {
-		t.Errorf("threads alone: said %q", m.note)
+	if !strings.Contains(s.last(s.told), ": 2 threads acknowledged") {
+		t.Errorf("threads alone: said %q", s.last(s.told))
 	}
 	s.replies["github_acknowledge"] = "unacknowledged 1"
 	pick(t, m, "#4120") // someone else's
 	press(m, "e")
-	if s.last(s.reran) != "review-queue" || !strings.Contains(m.note, "1 acknowledgement undone") {
-		t.Fatalf("reran %q, said %q", s.reran, m.note)
+	if s.last(s.reran) != "review-queue" || !strings.Contains(s.last(s.told), "1 acknowledgement undone") {
+		t.Fatalf("reran %q, said %q", s.reran, s.last(s.told))
 	}
 	n := len(s.reran)
 	s.replies["github_acknowledge"] = ""
@@ -2313,8 +2321,8 @@ func TestAcknowledgeTalk(t *testing.T) {
 	r.Ticket.Type, r.Ticket.Talk = "completed", "c9"
 	press(m, "e")
 	if s.last(s.called) != "linear_acknowledge INV-31 c9" || s.last(s.reran) != "linear-issues" ||
-		!strings.Contains(m.note, "INV-31: acknowledged") {
-		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, m.note)
+		!strings.Contains(s.last(s.told), "INV-31: acknowledged") {
+		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, s.last(s.told))
 	}
 	for _, r := range m.rows {
 		if r.Key == "linear:INV-31" && (r.Ticket.Talk != "" || !closedTicket(r)) {

@@ -59,6 +59,17 @@ func notifyOver(id string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
+// Outcome: what something asked of the board came to, in a notification
+// looking as a spawn's (failed: red, expiring all the same), in place of
+// the one id (see notifyOver). Its own id
+func Outcome(id string, failed bool, text string) (string, error) {
+	state := "launched"
+	if failed {
+		state = "failed"
+	}
+	return notifyOver(id, "--app-name=agents.spawn."+state, "--urgency=normal", "--", "deck", escapeMarkup.Replace(text))
+}
+
 // spawningMark: a pull request's spawn under way (see agent-pr)
 func spawningMark(pr string) string {
 	return filepath.Join(source.AgentsDir(), ".spawning."+strings.Replace(pr, "/", ":", 1))

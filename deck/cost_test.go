@@ -49,8 +49,8 @@ func TestCost(t *testing.T) {
 	}
 	s.replies["agent_cost"] = "!gone"
 	m.gotCost(m.askCost(m.selected())().(costMsg))
-	if m.confirm != nil || !strings.Contains(m.note, "gone") {
-		t.Errorf("not told: %q", m.note)
+	if m.confirm != nil || !strings.Contains(s.last(s.failed), "gone") {
+		t.Errorf("not told: %q", s.last(s.failed))
 	}
 }
 

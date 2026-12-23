@@ -104,8 +104,8 @@ func TestLineModeRefused(t *testing.T) {
 	drawn(m, "c", "c")
 	typed(m, "Hm")
 	press(m, "enter")
-	if v := ansi.Strip(m.View()); strings.Contains(v, "│ Hm") || !strings.Contains(m.note, "Pushed to since") {
-		t.Errorf("kept, or not told: %q", m.note)
+	if v := ansi.Strip(m.View()); strings.Contains(v, "│ Hm") || !strings.Contains(s.last(s.failed), "Pushed to since") {
+		t.Errorf("kept, or not told: %q", s.last(s.failed))
 	}
 	drawn(m, "c")
 	if m.ask == nil || m.ask.input.Value() != "Hm" {
@@ -416,8 +416,8 @@ func TestLineModeEditSending(t *testing.T) {
 	drawn(m, "c")
 	typed(m, " now")
 	press(m, "enter")
-	if view := ansi.Strip(m.View()); !m.noteFailed || strings.Contains(view, "sending…") || !strings.Contains(view, gComment+"  Rename it, please now") {
-		t.Errorf("refused: not left in its box (%q):\n%s", m.note, view)
+	if view := ansi.Strip(m.View()); len(s.failed) == 0 || strings.Contains(view, "sending…") || !strings.Contains(view, gComment+"  Rename it, please now") {
+		t.Errorf("refused: not left in its box (%q):\n%s", s.last(s.failed), view)
 	}
 	if d = m.details[detailKey(m.selected())]; d.Threads[len(d.Threads)-1].Body != "Rename it, please" {
 		t.Errorf("refused: not back as it was: %q", d.Threads[len(d.Threads)-1].Body)

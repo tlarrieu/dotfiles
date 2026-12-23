@@ -130,7 +130,7 @@ func TestLiveKeys(t *testing.T) {
 		t.Fatalf("a box open: %q", s.called)
 	}
 	press(m, "ctrl+c")
-	if s.last(s.called) != "agent_interrupt 1" || !strings.Contains(m.note, "Interrupted") {
+	if s.last(s.called) != "agent_interrupt 1" || len(s.told) > 0 {
 		t.Errorf("interrupt: %q %q", s.called, m.note)
 	}
 	n := len(s.called)
@@ -182,8 +182,8 @@ func TestLiveAsks(t *testing.T) {
 	}
 	s.replies["agent_answer"] = "!it asks that no more"
 	press(m, "i", "2")
-	if got := s.last(s.called); !strings.Contains(got, `agent_answer 1 a2 `) || !strings.Contains(got, `"ruleContent":"make"`) || !strings.Contains(m.note, "Not answered") {
-		t.Errorf("for good: %q %q", got, m.note)
+	if got := s.last(s.called); !strings.Contains(got, `agent_answer 1 a2 `) || !strings.Contains(got, `"ruleContent":"make"`) || !strings.Contains(s.last(s.failed), "Not answered") {
+		t.Errorf("for good: %q %q", got, s.last(s.failed))
 	}
 	if press(m, "i"); m.answer == nil {
 		t.Error("not taken: can't answer again")

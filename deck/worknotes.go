@@ -177,7 +177,6 @@ func (m *model) saveNote(r *board.Row, tab int, path string, first, last lineRef
 	for _, n := range m.workNotes[key] {
 		if n.path == path && n.first == first && n.last == last && !n.outdated {
 			n.text, n.sent = text, false
-			m.say("Note written anew (%s): i to send them to the agent", linesSaid(first, last))
 			return
 		}
 	}
@@ -187,7 +186,6 @@ func (m *model) saveNote(r *board.Row, tab int, path string, first, last lineRef
 	m.noteIDs++
 	m.workNotes[key] = append(m.workNotes[key], &workNote{id: m.noteIDs, path: path, first: first, last: last,
 		code: noteCode(m.noteDiff(r, tab), path, first, last), text: text})
-	m.say("Note kept (%s): i to send them to the agent", linesSaid(first, last))
 }
 
 // workNote: r's note id (nil: gone)
@@ -204,7 +202,6 @@ func (m *model) workNote(r *board.Row, id int) *workNote {
 func (m *model) dropNote(r *board.Row, id int) {
 	key := notesKey(r)
 	m.workNotes[key] = slices.DeleteFunc(m.workNotes[key], func(n *workNote) bool { return n.id == id })
-	m.say("Note dropped")
 }
 
 // rewriteNote: c on a note: written anew, in a box under its lines (in
@@ -231,7 +228,6 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 	cmd := m.openText(n.path+", "+linesSaid(n.first, n.last), "a note, in markdown", func(text string) tea.Cmd {
 		if n := m.workNote(r, id); n != nil && strings.TrimSpace(text) != "" {
 			n.text, n.sent = text, false
-			m.say("Note written anew: i to send them to the agent")
 		}
 		return nil
 	})
@@ -487,7 +483,6 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 		}
 		m.spawnFor(r, prompt)
 		m.notesSent(r.Key, notesKey(r), ids)
-		m.say("An agent in %s, on %s", r.Label(), plural(len(ids), "note"))
 		msg := notesSpawned{row: r.Key, notes: notesKey(r), ids: ids, at: m.spawns[r.Key]}
 		return func() tea.Msg {
 			msg.err = <-exited
@@ -542,7 +537,7 @@ func (m *model) gotNotesSpawned(msg notesSpawned) {
 	if at, ok := m.spawns[msg.row]; ok && at.Equal(msg.at) {
 		delete(m.spawns, msg.row)
 	}
-	m.warn("Notes not sent: their agent didn't start")
+	m.failed("Notes not sent: their agent didn't start")
 }
 
 // notesSent: key's notes ids marked sent (row's); line mode left, on it
@@ -567,13 +562,12 @@ func (m *model) gotNotesSent(msg notesSentMsg) {
 			}
 		}
 		m.notesSent(msg.row, msg.notes, msg.ids)
-		m.say("%s sent to the agent", plural(len(msg.ids), "note"))
 		return
 	}
 	m.pending[msg.session] = slices.DeleteFunc(m.pending[msg.session], func(p pendingPrompt) bool { return p.id == msg.turn })
 	if msg.busy != "" {
-		m.warn("Notes not sent: the agent is %s (see its Agent tab)", msg.busy)
+		m.failed("Notes not sent: the agent is %s (see its Agent tab)", msg.busy)
 		return
 	}
-	m.warn("Notes not sent: %s", msg.err.Error())
+	m.failed("Notes not sent: %s", msg.err.Error())
 }

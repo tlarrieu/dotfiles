@@ -438,8 +438,7 @@ func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text 
 			}
 		}
 		m.keepUnsent(box, text)
-	}, pr.Label()+": comment drafted ("+linesSaid(first, last)+"): v to submit it",
-		"github_draft_comment", pr.Repo, itoa(pr.Number), d.head, path, side, start, line, text)
+	}, "github_draft_comment", pr.Repo, itoa(pr.Number), d.head, path, side, start, line, text)
 }
 
 // myAuthor: how my comments on r's pull request are signed (a thread of

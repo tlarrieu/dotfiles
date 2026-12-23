@@ -384,7 +384,6 @@ func (m *model) dropUnsent(r *board.Row, s stop) {
 		said: []said{{Author: m.myAuthor(r), Body: d.text, At: m.now}}, yes: "Confirm",
 		onYes: func() tea.Cmd {
 			delete(m.talkDrafts, key)
-			m.say("Draft discarded")
 			return nil
 		}}
 }

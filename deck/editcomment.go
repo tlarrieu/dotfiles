@@ -30,7 +30,6 @@ func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea
 	a.people, cmd = people, tea.Batch(cmd, read)
 	a.submit = func(text string) tea.Cmd {
 		if strings.TrimSpace(text) == strings.TrimSpace(mine.body) {
-			m.say("%s: unchanged", what)
 			return nil
 		}
 		return m.saveEdit(r, a.box(), what, mine.edit, text)
@@ -97,7 +96,7 @@ func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.
 		}, func(d *detail) {
 			d.Threads, d.Comments, d.Reviews = threads, comments, reviews
 			unsent()
-		}, what+": comment edited", "github_edit_comment", id, text)
+		}, "github_edit_comment", id, text)
 	}
 	sh := m.sh
 	fn := "github_edit_comment"
@@ -111,6 +110,6 @@ func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.
 		if err != nil {
 			return commentedMsg{key: key, row: r.Key, note: what + ": not edited: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true, undo: unsent}
 		}
-		return commentedMsg{key: key, row: r.Key, note: what + ": comment edited", rerun: commentTrackers(r)}
+		return commentedMsg{key: key, row: r.Key, rerun: commentTrackers(r)}
 	})
 }

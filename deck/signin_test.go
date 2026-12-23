@@ -27,8 +27,8 @@ func TestSignIn(t *testing.T) {
 	calls := 0
 	m.login = func() error { calls++; return nil }
 	press(m, "L")
-	if calls != 1 || m.signingIn || m.note != "Signed in to Linear" {
-		t.Fatalf("signed in: %d calls, signing in %v, note %q", calls, m.signingIn, m.note)
+	if calls != 1 || m.signingIn || s.last(s.told) != "Signed in to Linear" {
+		t.Fatalf("signed in: %d calls, signing in %v, note %q", calls, m.signingIn, s.last(s.told))
 	}
 	if !strings.Contains(s.last(s.reran), "linear-issues") {
 		t.Fatalf("not refreshed: %q", s.reran)
@@ -36,8 +36,8 @@ func TestSignIn(t *testing.T) {
 	reran := len(s.reran)
 	m.login = func() error { return errors.New("mcp-portal: not signed in: no answer") }
 	press(m, "L")
-	if !m.noteFailed || m.note != "Linear: not signed in: no answer" || len(s.reran) != reran {
-		t.Fatalf("failed: note %q (failed %v), reran %q", m.note, m.noteFailed, s.reran)
+	if len(s.failed) == 0 || s.last(s.failed) != "Linear: not signed in: no answer" || len(s.reran) != reran {
+		t.Fatalf("failed: note %q (failed %v), reran %q", s.last(s.failed), len(s.failed) > 0, s.reran)
 	}
 }
 

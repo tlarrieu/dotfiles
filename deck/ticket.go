@@ -568,7 +568,6 @@ func mainCloneOf(dir string) string {
 func (m *model) spawnFresh(r *board.Row, home, what, prompt string, env ...string) tea.Cmd {
 	m.spawnFor(r, prompt)
 	env = append([]string{"AGENT_DIR=" + home}, env...)
-	m.say("%s: fetching origin, then an agent on it", what)
 	sh, key, asked := m.sh, r.Key, m.now
 	return func() tea.Msg {
 		unlock := lockClone(home)
@@ -581,7 +580,7 @@ func (m *model) spawnFresh(r *board.Row, home, what, prompt string, env ...strin
 			}
 			return spawnMsg{key: key, at: asked, note: what + ": could not fetch origin: " + why}
 		}
-		return spawnMsg{key: key, at: asked, env: append(env, "AGENT_AT="+at), prompt: prompt, note: "An agent on " + what}
+		return spawnMsg{key: key, at: asked, env: append(env, "AGENT_AT="+at), prompt: prompt}
 	}
 }
 
@@ -599,11 +598,10 @@ func (m *model) gotSpawn(msg spawnMsg) {
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) {
 			delete(m.spawns, msg.key) // none coming
 		}
-		m.warn("%s", msg.note)
+		m.failed("%s", msg.note)
 		return
 	}
 	m.run(msg.env, "agent-spawn", msg.prompt)
-	m.say("%s", msg.note)
 }
 
 // clones: a lock each, by clone dir (see lockClone)

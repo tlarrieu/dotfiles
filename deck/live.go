@@ -347,6 +347,6 @@ func (m *model) interruptAgent() tea.Cmd {
 		if _, err := sh("agent_interrupt", session); err != nil {
 			return doneMsg{note: "The agent on " + name + " not interrupted: " + err.Error(), failed: true}
 		}
-		return doneMsg{note: "Interrupted the agent on " + name}
+		return doneMsg{}
 	}
 }

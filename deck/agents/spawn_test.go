@@ -25,6 +25,26 @@ func fakeNotifications(t *testing.T) string {
 	return log
 }
 
+// A board's outcome: as a spawn's, the last closed first (its color kept,
+// were it replaced), its markup escaped, a failure expiring too
+func TestOutcome(t *testing.T) {
+	log := fakeNotifications(t)
+	for _, c := range []struct {
+		id     string
+		failed bool
+		want   string
+	}{
+		{"", false, "--print-id|--app-name=agents.spawn.launched|--urgency=normal|--|deck|a &lt;b&gt;|"},
+		{"7", true, "closed 7\n--print-id|--app-name=agents.spawn.failed|--urgency=normal|--|deck|a &lt;b&gt;|"},
+	} {
+		_ = os.Remove(log)
+		id, err := Outcome(c.id, c.failed, "a <b>")
+		if got, _ := os.ReadFile(log); id != "7" || err != nil || string(got) != c.want {
+			t.Errorf("id %q, %v, sent %q, want %q", id, err, got, c.want)
+		}
+	}
+}
+
 // A spawn's: the one before closed (its color kept, were it replaced), a
 // failure staying up
 func TestSpawnNotify(t *testing.T) {

@@ -197,6 +197,7 @@ func main() {
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(out))
 	if !*demo { // (it runs none)
 		m.exec = lend(p, out)
+		m.notify = notifier(agents.Outcome, func(n toldNote) { p.Send(n) })
 	}
 	pics.wake = func() { p.Send(picsWantedMsg{}) }
 	startCode()
