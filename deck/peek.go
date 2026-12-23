@@ -411,7 +411,10 @@ func (m *model) peekMouse(msg tea.MouseMsg) tea.Cmd {
 	if msg.Button == tea.MouseButtonRight {
 		return m.peekKey(tea.KeyMsg{Type: tea.KeyEsc})
 	}
-	x, y, _, _ := m.peekBox()
+	x, y, width, height := m.peekBox()
+	if msg.X <= x || msg.X >= x+width-1 || msg.Y <= y || msg.Y >= y+height-1 { // (its frame, deck under it)
+		return nil
+	}
 	p := m.peekShown()
 	// As the details full screen take it: their pane's left edge at 0,
 	// their tabs' line at 0

@@ -120,6 +120,34 @@ func TestPeekClick(t *testing.T) {
 	}
 }
 
+// Around a peek, on its frame: a click, the wheel, nothing (the list under
+// it kept, no crash off the screen's top); on its tabs' line: that tab
+func TestPeekMouseAround(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	pickKey(t, m, "pr:acme/api#4127")
+	drain(m, m.openPeek("https://github.com/acme/api/pull/4120"))
+	m.View()
+	x, y, width, height := m.peekBox()
+	at, tab := m.cursor, m.peekShown().tab
+	mouse := func(x, y int, b tea.MouseButton) {
+		m.Update(tea.MouseMsg{X: x, Y: y, Button: b, Action: tea.MouseActionPress})
+	}
+	for _, p := range [][2]int{{0, 0}, {0, 10}, {x, 10}, {x + width - 1, 10}, {x + width, 10}, {80, y}, {80, y + height - 1}, {159, 39}} {
+		for _, b := range []tea.MouseButton{tea.MouseButtonLeft, tea.MouseButtonWheelDown} {
+			mouse(p[0], p[1], b)
+			if m.cursor != at || m.peekShown() == nil || m.peekShown().tab != tab || m.peekShown().scroll != 0 {
+				t.Fatalf("%v, button %d: row %d (was %d), peek %+v", p, b, m.cursor, at, m.peekShown())
+			}
+		}
+	}
+	line := ansi.Strip(strings.Split(m.View(), "\n")[y+1])
+	mouse(w(line[:strings.Index(line, "Discussion")]), y+1, tea.MouseButtonLeft)
+	if m.peekShown().tab != tabDiscussion || m.cursor != at {
+		t.Errorf("its Discussion tab clicked: tab %d", m.peekShown().tab)
+	}
+}
+
 // Under a peek: deck's colors all faded alike into the theme's
 // background (its true colors, the terminal's as the theme has them, the
 // foreground's for text with none, again after a reset), faint text
