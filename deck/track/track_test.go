@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -47,5 +48,43 @@ func TestSameAgain(t *testing.T) {
 	}
 	if told, _ := run("a"); !told {
 		t.Error("one gone: not told")
+	}
+}
+
+// One running, one queued: what a third is asked for, done by the queued one
+func TestAskedWhileQueued(t *testing.T) {
+	dir := t.TempDir()
+	first, queued, third := newTracker(t, dir), newTracker(t, dir), newTracker(t, dir)
+	if _, ok := first.Lock(); !ok {
+		t.Fatal("not locked")
+	}
+	queued.Ask([]string{"a/b#1"})
+	asked := make(chan []string)
+	go func() {
+		_, _ = queued.Lock()
+		asked <- queued.Asked()
+		queued.Unlock()
+	}()
+	for { // (queued: its lock taken)
+		f, got := flock(filepath.Join(dir, ".next"), 0)
+		if !got {
+			break
+		}
+		f.Close()
+		time.Sleep(5 * time.Millisecond)
+	}
+	third.Ask([]string{"a/b#2", "a/b#1"})
+	ran := make(chan bool)
+	go func() { _, ok := third.Lock(); ran <- ok }()
+	time.Sleep(100 * time.Millisecond)
+	first.Unlock()
+	if got := <-asked; !reflect.DeepEqual(got, []string{"a/b#1", "a/b#2"}) {
+		t.Errorf("the queued one does %q", got)
+	}
+	if <-ran {
+		t.Error("the third ran too")
+	}
+	if left := first.Asked(); left != nil {
+		t.Errorf("asked for still: %q", left)
 	}
 }

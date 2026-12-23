@@ -496,7 +496,7 @@ func watch(dirs map[string]string, every time.Duration, everySources []string, r
 // aside before it takes another's place
 func passing(file string) bool {
 	name := filepath.Base(file)
-	return name == ".lock" || name == ".next" || name == ".error" || strings.HasSuffix(name, ".tmp")
+	return name == ".lock" || name == ".next" || name == ".error" || name == ".asked" || strings.HasSuffix(name, ".tmp")
 }
 
 // How long watch lets a burst of changes settle: since the last change,

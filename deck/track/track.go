@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -193,6 +194,33 @@ func (t *T) Lock() (code int, ok bool) {
 	f.Close()
 	t.PrintCache()
 	return 0, false
+}
+
+// Ask: what a run is asked for alone (pull requests), left for whichever
+// takes the lock next, before it's asked for: a run queued already does
+// them too, as this one won't run then (see Lock)
+func (t *T) Ask(what []string) {
+	if f, err := os.OpenFile(t.File(".asked"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		_, _ = f.WriteString(joinLines(what))
+		f.Close()
+	}
+}
+
+// Asked: what was asked for so far (see Ask), each once, no more asked
+// for: the lock held
+func (t *T) Asked() []string {
+	taken := t.File(".asked.tmp")
+	if os.Rename(t.File(".asked"), taken) != nil {
+		return nil
+	}
+	defer os.Remove(taken)
+	var out []string
+	for _, a := range Lines(taken) {
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // Unlock: the lock given up (merge-queue's, running itself again)

@@ -403,11 +403,19 @@ func mergeQueue(t *T, args []string) int {
 				return 2
 			}
 			partial = "given"
+			for _, a := range args[1:] {
+				if !prArg.MatchString(a) {
+					fmt.Fprintln(t.Errs, "merge-queue: not <repo>#<number>: "+a)
+					return 2
+				}
+			}
+			t.Ask(args[1:])
 		}
 	}
 	if code, ok := t.Lock(); !ok {
 		return code
 	}
+	asked := t.Asked() // (a full run: they're in it)
 	t.Track("github")
 	ctx := t.Ctx()
 	c, err := github.Default()
@@ -428,15 +436,17 @@ func mergeQueue(t *T, args []string) int {
 					targets = append(targets, [2]string{f[1], f[2]})
 				}
 			}
-		} else {
+		}
+		if partial == "given" { // (its own, were they not left)
 			for _, a := range args[1:] {
-				g := prArg.FindStringSubmatch(a)
-				if g == nil {
-					fmt.Fprintln(t.Errs, "merge-queue: not <repo>#<number>: "+a)
-					return 2
+				if !slices.Contains(asked, a) {
+					asked = append(asked, a)
 				}
-				targets = append(targets, [2]string{g[1], g[2]})
 			}
+		}
+		for _, a := range asked {
+			g := prArg.FindStringSubmatch(a)
+			targets = append(targets, [2]string{g[1], g[2]})
 		}
 		return mergePartial(t, c, m, env, s.GitHub.ReviewTeams, targets)
 	}
