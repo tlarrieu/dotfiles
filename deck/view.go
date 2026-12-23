@@ -444,6 +444,9 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		}
 		a.talk.end = end
 	}
+	if agent && m.selected() != nil {
+		m.holdScroll(m.selected().Session, width, len(content)-room)
+	}
 	m.scroll = max(min(m.scroll, max(len(content)-room, 0)), -m.pastEnd)
 	if sticky { // (past what's left of a file under its pinned head, see snapSticky; not off the cursor)
 		if follow == nil && !jumped && lineAt < 0 && !m.lineOn() {
@@ -511,6 +514,27 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		lines = append(lines, clip.Render(l))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// tail: an Agent tab as last drawn: how many lines didn't fit its window,
+// for that width, its tools unfolded or not
+type tail struct {
+	over, width int
+	open        bool
+}
+
+// holdScroll: session's Agent tab scrolled up, what I read kept where it is
+// as lines come (or go) under it: its scroll, counted from its end, as many
+// more. At its end: there still. over: how many lines don't fit its window
+func (m *model) holdScroll(session string, width, over int) {
+	now := tail{over, width, m.toolsOpen}
+	if was, ok := m.tails[session]; ok && m.scroll > 0 && was.width == now.width && was.open == now.open {
+		m.scroll = max(m.scroll+now.over-was.over, 0)
+	}
+	if m.tails == nil {
+		m.tails = map[string]tail{}
+	}
+	m.tails[session] = now
 }
 
 // stickyCard: the card full[start] is in, scrolled past its top (its

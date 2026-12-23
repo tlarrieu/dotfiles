@@ -213,7 +213,9 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		entries := msg.entries
 		if msg.appended { // (those kept, then what came since: the last keepEntries)
 			entries = append(slices.Clip(log.entries), entries...)
-			entries = entries[max(len(entries)-keepEntries, 0):]
+			if r := m.selected(); m.scroll <= 0 || r == nil || r.Session != msg.session { // (scrolled up in it: none gone from over what I read, see holdScroll)
+				entries = entries[max(len(entries)-keepEntries, 0):]
+			}
 		}
 		log.size, log.mod, log.path, log.end, log.entries = msg.size, msg.mod, msg.path, msg.end, entries
 	}

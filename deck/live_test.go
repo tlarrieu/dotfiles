@@ -219,3 +219,75 @@ func TestShow(t *testing.T) {
 		t.Error("typing: lost")
 	}
 }
+
+// Scrolled up in the Agent tab, its agent writing: what's in sight where it
+// was, line for line, as its text comes, is whole, tools run, past the
+// entries kept, a prompt queued under it; scrolled since, from there; at
+// its end: following
+func TestScrollHeldAsItGrows(t *testing.T) {
+	m, _, l := liveModel(t)
+	m.logs["1"] = &agentLog{size: 1, entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "Tell me"}}}
+	for i := range keepEntries - 1 {
+		m.logs["1"].entries = append(m.logs["1"].entries, transcript.Entry{Kind: transcript.Text, Text: "line " + itoa(i)})
+	}
+	m.View()
+	seen := func() string { // (the window's lines but the edges telling what's hidden)
+		v := ansi.Strip(m.View())
+		var out []string
+		for _, s := range strings.Split(v, "\n") {
+			if i := strings.Index(s, "● line "); i >= 0 {
+				out = append(out, strings.TrimRight(s[i:], " │"))
+			}
+		}
+		return strings.Join(out, "|")
+	}
+	read := func(e ...transcript.Entry) {
+		m.Update(transcriptMsg{session: "1", size: 9, end: 9, appended: true, entries: e})
+	}
+	for range 60 {
+		m.detailUp()
+	}
+	was := seen()
+	first, _, _ := strings.Cut(was, "|")
+	if was == "" {
+		t.Fatal("nothing in sight")
+	}
+	same := func(when string) {
+		t.Helper()
+		if got := seen(); got != was {
+			t.Fatalf("%s: moved\n%s\nwas\n%s", when, got, was)
+		}
+	}
+	events(m, l, wire.Event{Kind: wire.State, State: "running"})
+	for i := range 5 {
+		events(m, l, wire.Event{Kind: wire.Delta, Text: "More " + itoa(i) + "\n\n"})
+		same("writing")
+	}
+	events(m, l, wire.Event{Kind: wire.Message, Text: "More, whole"})
+	same("whole")
+	read(transcript.Entry{Kind: transcript.Text, Text: "More, whole"}, transcript.Entry{Kind: transcript.Tool, Name: "Bash", Text: "ls"})
+	same("read, past the entries kept")
+	read(transcript.Entry{Kind: transcript.Tool, Name: "Bash", Text: "pwd"}, transcript.Entry{Kind: transcript.Tool, Name: "Bash", Text: "id"})
+	same("its tools folded")
+	m.pending["1"] = []pendingPrompt{{id: 1, text: "then this", queued: true}}
+	if got := seen(); !strings.HasPrefix(got, first) {
+		t.Errorf("a prompt queued: from %q, was %q", got, first)
+	}
+	m.pending["1"] = nil
+	same("no longer")
+
+	m.detailUp()
+	m.detailUp()
+	if got := seen(); got == was || !strings.Contains(got, first) {
+		t.Errorf("scrolled since: %q", got)
+	}
+	m.detailEdge(true)
+	m.View()
+	read(transcript.Entry{Kind: transcript.Text, Text: "The end"})
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "● The end") || m.scroll != 0 {
+		t.Errorf("at its end, not following (scroll %d)", m.scroll)
+	}
+	if n := len(m.logs["1"].entries); n != keepEntries {
+		t.Errorf("%d entries kept", n)
+	}
+}
