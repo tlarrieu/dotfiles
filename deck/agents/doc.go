@@ -50,8 +50,8 @@
 //     CI job), in words, for prompts (agent-pr's; else: in the
 //     background, not by sleeping in the foreground)
 //   - skills [dir]: the skills a first prompt can call, one a line:
-//     <name>, a tab, <description> (deck's first prompt dialog lists
-//     them); [dir]: the repository it would start in
+//     <name>, a tab, <description>, then a tab, <what it takes> if it
+//     tells (deck's first prompt dialog lists them); [dir]: the repository it would start in
 //
 // # State files
 //

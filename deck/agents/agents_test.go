@@ -178,12 +178,12 @@ func TestClaude(t *testing.T) {
 	}
 	mine, repo := filepath.Join(w.home, ".claude", "skills"), filepath.Join(w.home, "repo")
 	skill(mine, "review", "---\nname: review\ndescription: \"Review the diff\"\n---\nbody\nname: not this\n")
-	skill(mine, "deploy", "---\ndescription:   'Ship it'\n---\n")
+	skill(mine, "deploy", "---\ndescription:   'Ship it'\nargument-hint: \"[env]\"\n---\n")
 	skill(mine, "plain", "No frontmatter\nname: x\n")
 	skill(mine, ".hidden", "---\nname: hidden\n---\n")
 	skill(repo+"/.claude/skills", "review", "---\nname: review\ndescription: the repo's\n---\n")
 	skill(repo+"/.claude/skills", "lint", "---\nname: \"lint\"\ndescription: Lint, \"strictly\"\n---\n")
-	mineOnly := "deploy\tShip it\nplain\t\nreview\tReview the diff"
+	mineOnly := "deploy\tShip it\t[env]\nplain\t\nreview\tReview the diff"
 	for dir, want := range map[string]string{"": mineOnly, repo: mineOnly + "\nlint\tLint, \"strictly\""} {
 		got, err := HarnessDo("claude", "skills", dir)
 		if got != want || err != nil {

@@ -129,9 +129,9 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 			}
 			var all commandsMsg
 			for _, c := range o.Options.Commands {
-				all = append(all, skill{c.Value, c.About})
+				all = append(all, skill{c.Value, c.About, c.Hint})
 			}
-			return askMsg{a, append(all, skill{"mode", "Set its permission mode (shift+tab: the next one)"}, skill{"cost", "What its session cost, by model"})}
+			return askMsg{a, append(all, skill{"mode", "Set its permission mode (shift+tab: the next one)", ""}, skill{"cost", "What its session cost, by model", ""})}
 		})
 	}
 	return cmd
@@ -362,9 +362,9 @@ func (m *model) promptCard(a *ask, width int) []string {
 		a.input.Cursor.Style = dim.Transform(markCursor)
 	}
 	if a.bash {
-		return m.contextEdge(cardBoxIn(strings.Split(a.input.View(), "\n"), width, accent), a.session, width, accent)
+		return m.contextEdge(cardBoxIn(a.inputLines(), width, accent), a.session, width, accent)
 	}
-	return m.contextEdge(cardBox(strings.Split(a.input.View(), "\n"), width), a.session, width, cardLine)
+	return m.contextEdge(cardBox(a.inputLines(), width), a.session, width, cardLine)
 }
 
 // promptPop: the skills the inline prompt lists, a card width wide (none

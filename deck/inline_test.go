@@ -184,7 +184,7 @@ func TestSkillsRanked(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "api")
 	press(m, "i")
-	m.ask.skills = []skill{{"my-mode", ""}, {"model", ""}, {"mode", ""}, {"open", ""}}
+	m.ask.skills = []skill{{name: "my-mode"}, {name: "model"}, {name: "mode"}, {name: "open"}}
 	typed(m, "/mode")
 	var got []string
 	for _, s := range m.ask.shown() {
@@ -820,7 +820,7 @@ func TestSkillDescriptionLines(t *testing.T) {
 		}
 	}
 	m, _ := demoModel(t)
-	a := &ask{input: textarea.New(), skills: []skill{{"api", "Reference for the API.\nTRIGGER: read it first"}, {"clear", "Start anew"}}}
+	a := &ask{input: textarea.New(), skills: []skill{{name: "api", description: "Reference for the API.\nTRIGGER: read it first"}, {name: "clear", description: "Start anew"}}}
 	a.input.SetValue("/")
 	pop := m.promptPop(a, 40)
 	if len(pop) != 4 {
@@ -830,5 +830,75 @@ func TestSkillDescriptionLines(t *testing.T) {
 		if strings.Contains(l, "\n") || w(l) != 40 {
 			t.Errorf("%q", ansi.Strip(l))
 		}
+	}
+}
+
+// A skill's name whole, typed or picked (tab): what it takes dimmed after
+// it, the cursor before it, till something is; never sent. Inline, in a
+// dialog; none told, a part of its name, a shell command: none
+func TestSkillHint(t *testing.T) {
+	m, s := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	s.replies["harness_do"] = "approve\tApprove a pull request\t[pr-number] [--repo owner/name]\nopen\tMark a draft ready"
+	for _, key := range []string{"api", "web"} { // (inline; in a dialog, see below)
+		pick(t, m, key)
+		press(m, "i")
+		if key == "web" { // (as a dialog)
+			m.ask.pane = false
+		}
+		line := func() string {
+			for _, l := range strings.Split(ansi.Strip(m.View()), "\n") {
+				if at := strings.Index(l, gAgents+"  /"); at >= 0 && strings.Contains(l[:at], "│") {
+					return strings.TrimRight(strings.Trim(l[at+len(gAgents)+2:], " │"), " ")
+				}
+			}
+			return ""
+		}
+		const whole = "/approve [pr-number] [--repo owner/name]"
+		typed(m, "/appro")
+		if got := line(); got != "/appro" {
+			t.Errorf("%s, a part: %q", key, got)
+		}
+		typed(m, "ve")
+		if got := line(); got != whole {
+			t.Errorf("%s, typed: %q", key, got)
+		}
+		cursor := *cursorAt.Load()
+		typed(m, " ")
+		if got := line(); got != whole {
+			t.Errorf("%s, a space: %q", key, got)
+		}
+		if at := *cursorAt.Load(); at[0] != cursor[0] || at[1] != cursor[1]+1 {
+			t.Errorf("%s: cursor at %v, was %v", key, at, cursor)
+		}
+		typed(m, "4")
+		if got := line(); got != "/approve 4" {
+			t.Errorf("%s, an argument: %q", key, got)
+		}
+		m.ask.input.SetValue("")
+		typed(m, "/app")
+		press(m, "tab")
+		if got := line(); got != whole || m.ask.input.Value() != "/approve " {
+			t.Errorf("%s, picked: %q", key, got)
+		}
+		m.ask.input.SetValue("/open ")
+		if got := line(); got != "/open" {
+			t.Errorf("%s, none told: %q", key, got)
+		}
+		m.ask = nil
+	}
+	a := &ask{input: promptInput(""), skills: []skill{{name: "approve", hint: "[pr-number]"}}}
+	a.input.SetValue("/approve ")
+	for _, width := range []int{8, 10, 11, 14, 40} { // (narrow: cut, no wider)
+		a.input.SetWidth(width)
+		for _, l := range a.inputLines() {
+			if w(l) != w(strings.Split(a.input.View(), "\n")[0]) {
+				t.Errorf("%d: %q", width, ansi.Strip(l))
+			}
+		}
+	}
+	a.bash = true
+	if a.hint() != "" {
+		t.Error("a shell command's")
 	}
 }

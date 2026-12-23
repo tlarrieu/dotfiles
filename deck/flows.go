@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"deck/agents"
 	"deck/board"
@@ -44,7 +45,10 @@ type confirmOr struct {
 	do        func() tea.Cmd
 }
 
-type skill struct{ name, description string }
+type skill struct {
+	name, description string
+	hint              string // what it takes ("[pr-number]"; "": not told)
+}
 
 // A prompt for an agent: what's typed, or one of the skills it can call
 // (/name), picked from the list under the input
@@ -585,7 +589,8 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 		var skills []skill
 		for _, l := range strings.Split(out, "\n") {
 			if name, desc, ok := strings.Cut(l, "\t"); ok && name != "" {
-				skills = append(skills, skill{name, desc})
+				desc, hint, _ := strings.Cut(desc, "\t")
+				skills = append(skills, skill{name, desc, hint})
 			}
 		}
 		return askMsg{a, skillsMsg(skills)}
@@ -822,6 +827,37 @@ func (a *ask) update(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
+// hint: what the skill typed whole (or picked: tab) takes, nothing after
+// it yet ("": none, or not told)
+func (a *ask) hint() string {
+	name, ok := strings.CutPrefix(strings.TrimSuffix(a.input.Value(), " "), "/")
+	if !ok || a.bash {
+		return ""
+	}
+	for _, s := range a.skills {
+		if s.name == name {
+			return s.hint
+		}
+	}
+	return ""
+}
+
+// inputLines: the input as drawn, its skill's hint after it, dimmed as a
+// placeholder is (from the cursor's cell on; a space first, none typed)
+func (a *ask) inputLines() []string {
+	lines := strings.Split(a.input.View(), "\n")
+	hint := a.hint()
+	if hint == "" {
+		return lines
+	}
+	wide, typed := w(lines[0]), strings.TrimSuffix(a.input.Value(), " ")+" "
+	at := wide - a.input.Width() + w(typed)
+	if at < wide {
+		lines[0] = pad(ansi.Truncate(lines[0], at, "")+dim.Render(cut(hint, wide-at)), wide)
+	}
+	return lines
+}
+
 // promptLines: the prompt's height at most (it scrolls past)
 const promptLines = 10
 
@@ -991,7 +1027,7 @@ func (m *model) viewAsk(width, height int) string {
 	// (as a pane's head over its card); its lists under it
 	head := cardBox([]string{cut(heading, max(inner-4, 1))}, inner)[:2]
 	rule := cardLine.Render("├" + strings.Repeat("─", max(inner-2, 1)) + "┤")
-	input := cardBox(strings.Split(a.input.View(), "\n"), inner)[1:]
+	input := cardBox(a.inputLines(), inner)[1:]
 	lines := append(append(head, rule), input...)
 	under := len(lines)
 	lines = append(lines, listed...)

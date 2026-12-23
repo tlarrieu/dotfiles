@@ -91,8 +91,8 @@ func claudeTitle(transcript string) string {
 }
 
 // claudeSkills: the skills a first prompt can call, a line each: their
-// name, a tab, their description, from their SKILL.md's frontmatter (the
-// name defaulting to their directory's): mine, then dir's (a repository's);
+// name, a tab, their description, then (told) a tab, what they take, from
+// their SKILL.md's frontmatter (the name defaulting to their directory's): mine, then dir's (a repository's);
 // a name once
 func claudeSkills(dir string) []string {
 	home, _ := os.UserHomeDir()
@@ -109,29 +109,33 @@ func claudeSkills(dir string) []string {
 			if info, err := os.Stat(file); strings.HasPrefix(filepath.Base(filepath.Dir(file)), ".") || err != nil || !info.Mode().IsRegular() {
 				continue // (as the shell's glob: hidden directories left out)
 			}
-			name, description := frontmatter(file)
+			name, description, hint := frontmatter(file)
 			if name == "" {
 				name = filepath.Base(filepath.Dir(file))
 			}
 			if !seen[name] {
 				seen[name] = true
-				out = append(out, name+"\t"+description)
+				line := name + "\t" + description
+				if hint != "" {
+					line += "\t" + hint
+				}
+				out = append(out, line)
 			}
 		}
 	}
 	return out
 }
 
-// frontmatter: a SKILL.md's name and description (from its "---" first
+// frontmatter: a SKILL.md's name, description and argument-hint (from its "---" first
 // line to the next, the last of each, unquoted)
-func frontmatter(file string) (name, description string) {
+func frontmatter(file string) (name, description, hint string) {
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return "", ""
+		return "", "", ""
 	}
 	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	if len(lines) == 0 || lines[0] != "---" {
-		return "", ""
+		return "", "", ""
 	}
 	for _, line := range lines[1:] {
 		if line == "---" {
@@ -143,8 +147,11 @@ func frontmatter(file string) (name, description string) {
 		if v, ok := strings.CutPrefix(line, "description:"); ok {
 			description = strings.TrimLeft(v, " \t")
 		}
+		if v, ok := strings.CutPrefix(line, "argument-hint:"); ok {
+			hint = strings.TrimLeft(v, " \t")
+		}
 	}
-	return unquote(name), unquote(description)
+	return unquote(name), unquote(description), unquote(hint)
 }
 
 // unquote: a value without the quotes around it ("…" or '…')

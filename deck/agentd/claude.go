@@ -251,7 +251,7 @@ type claudeLine struct {
 		Response  struct {
 			Mode, Model string
 			CurrentMode string `json:"current_permission_mode"`
-			Commands    []struct{ Name, Description string }
+			Commands    []struct{ Name, Description, ArgumentHint string }
 			Models      []struct {
 				Value, DisplayName, Description, ResolvedModel string
 				SupportedEffortLevels                          []string
@@ -327,7 +327,7 @@ func (c *claude) read(line []byte) []Event {
 			for _, c := range r.Response.Commands {
 				// (not its own: hidden, gone, its terminal's alone)
 				if !strings.HasPrefix(c.Name, "_") && !strings.HasPrefix(c.Description, "(removed)") && !slices.Contains(claudeTerminal, c.Name) {
-					e.Options.Commands = append(e.Options.Commands, wire.Choice{Value: c.Name, About: c.Description})
+					e.Options.Commands = append(e.Options.Commands, wire.Choice{Value: c.Name, About: c.Description, Hint: c.ArgumentHint})
 				}
 			}
 			for _, m := range r.Response.Models {

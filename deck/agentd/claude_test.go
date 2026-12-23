@@ -312,9 +312,9 @@ func TestClaudeSettings(t *testing.T) {
 		return e[0]
 	}
 	e := read(`{"type":"control_response","response":{"subtype":"success","request_id":"deck-1","response":{"current_permission_mode":"default",
-		"commands":[{"name":"compact","description":"Free up"},{"name":"__x"},{"name":"agents","description":"(removed) y"},{"name":"color"}],
+		"commands":[{"name":"compact","description":"Free up","argumentHint":"[what to keep]"},{"name":"__x"},{"name":"agents","description":"(removed) y"},{"name":"color"}],
 		"models":[{"value":"default","displayName":"Default","resolvedModel":"m1"}]}}}`)
-	if e.Kind != controlled || e.Mode != "default" || len(e.Options.Commands) != 1 || e.Options.Models[0].Is != "m1" {
+	if e.Kind != controlled || e.Mode != "default" || len(e.Options.Commands) != 1 || e.Options.Commands[0].Hint != "[what to keep]" || e.Options.Models[0].Is != "m1" {
 		t.Errorf("greeted: %+v %+v", e, e.Options)
 	}
 	if e := read(`{"type":"control_response","response":{"subtype":"error","request_id":"deck-2","error":"no such model"}}`); !e.Failed || e.Text != "no such model" || e.ToolID != "deck-2" {

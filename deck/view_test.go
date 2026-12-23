@@ -116,7 +116,7 @@ func TestPromptStaysPut(t *testing.T) {
 	press(m, "i")
 	var skills skillsMsg
 	for _, n := range []string{"one", "two", "three", "four", "five", "six", "seven", "eight"} {
-		skills = append(skills, skill{n, "the " + n})
+		skills = append(skills, skill{n, "the " + n, ""})
 	}
 	opened := lipgloss.Height(m.viewAsk(m.width, m.listHeight())) // (its skills not told yet)
 	m.Update(askMsg{m.ask, skills})

@@ -78,7 +78,8 @@ type Choice struct {
 	Value string `json:"value"`
 	Name  string `json:"name,omitempty"`
 	About string `json:"about,omitempty"`
-	Is    string `json:"is,omitempty"` // a model's id, as an agent on it tells it
+	Hint  string `json:"hint,omitempty"` // a command's: what it takes ("[pr-number]")
+	Is    string `json:"is,omitempty"`   // a model's id, as an agent on it tells it
 	// a model's: the efforts it takes (none: it has no such thing)
 	Efforts []string `json:"efforts,omitempty"`
 }
