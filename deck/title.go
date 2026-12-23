@@ -21,9 +21,12 @@ func (m *model) windowTitle() string {
 // changed (once at first)
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.besideNvim(msg) {
+		m.drawn, m.reuse = false, false
 		return m, nil
 	}
 	up := m.nvimUp
+	m.reuse = m.drawn && m.quiet(msg)
+	m.drawn = m.reuse
 	model, cmd := m.update(msg)
 	if up && !m.nvimUp {
 		cmd = tea.Batch(cmd, m.nvimGone())
@@ -31,6 +34,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.watchPending() // (the pending work shown, as it is now)
 	if live := m.followLive(); live != nil {
 		cmd = tea.Batch(cmd, live)
+		m.drawn, m.reuse = false, false
 	}
 	if t := m.windowTitle(); t != m.title {
 		m.title = t

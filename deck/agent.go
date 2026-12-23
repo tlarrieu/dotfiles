@@ -330,7 +330,8 @@ const starting = gAgentSpawning + " Starting its agent"
 // alone glowing (see thinkingStyle)
 func (m *model) workingCard(lines []string, label string, width int) []string {
 	card := cardBox(lines, width)
-	card[len(card)-1] = cardFoot(m.thinkingStyle().Render(label), width)
+	m.pulse = pulse{label, m.thinkingStyle().Render(label)}
+	card[len(card)-1] = cardFoot(m.pulse.drawn, width)
 	return card
 }
 

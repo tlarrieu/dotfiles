@@ -66,6 +66,10 @@ type model struct {
 	}
 	rowLines    []int                // the line each visible row was drawn on, in the list (see viewList)
 	shownRows   []int                // the row on each of the list's lines on screen (-1: none), as last drawn
+	frame       string               // as last drawn (see reused)
+	drawn       bool                 // nothing but quiet messages since
+	reuse       bool                 // a quiet one just now
+	pulse       pulse                // its Thinking label
 	tails       map[string]tail      // the Agent tabs as last drawn, by session (see holdScroll)
 	tabSpots    []tabSpot            // the detail pane's tabs, as last drawn
 	peeks       []*peek              // the links peeked at, over deck, the last on top (see peek.go)

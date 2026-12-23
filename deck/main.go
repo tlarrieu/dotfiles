@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"slices"
 	"strings"
 
@@ -191,6 +192,9 @@ func main() {
 		return
 	}
 
+	if os.Getenv("GOGC") == "" { // (each frame drawn, thrown away: collected half as often, a few MB more)
+		debug.SetGCPercent(200)
+	}
 	m.prefetch = !*demo
 	startPics() // (in kitty: images shown)
 	out := &cursorOutput{File: os.Stdout}

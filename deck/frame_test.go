@@ -1,0 +1,113 @@
+package main
+
+import (
+	"testing"
+	"time"
+
+	"deck/agentd/wire"
+	"deck/board"
+	"deck/transcript"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
+)
+
+// glowing: a live agent at work, its Thinking label glowing in color
+func glowingModel(t *testing.T) *model {
+	t.Helper()
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	from, to := glowFrom, glowTo
+	glowFrom, glowTo = "#101010", "#4060ff"
+	t.Cleanup(func() { glowFrom, glowTo = from, to; lipgloss.SetColorProfile(termenv.Ascii) })
+	m, _, l := liveModel(t)
+	for range 40 {
+		m.logs["1"].entries = append(m.logs["1"].entries, transcript.Entry{Kind: transcript.Text, Text: "So it goes"})
+	}
+	events(m, l, wire.Event{Kind: wire.State, State: "running"})
+	m.selected().Agent = "running"
+	if !m.glowing() {
+		t.Fatal("not glowing")
+	}
+	return m
+}
+
+// What comes on its own, nothing else changed: the last frame, its label in
+// its color now, just as drawn whole
+func TestFrameReused(t *testing.T) {
+	unread := transcriptMsg{session: "1", size: -1}
+	for name, set := range map[string]func(m *model){
+		"at its end":  func(*model) {},
+		"scrolled up": func(m *model) { m.detailUp(); m.detailUp() },
+		"help":        func(m *model) { press(m, "?") },
+		"a picker":    func(m *model) { press(m, "p") },
+		"a note":      func(m *model) { m.say("something") },
+		"a ticket's":  func(m *model) { m.visible[0].Blink = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := glowingModel(t)
+			set(m)
+			m.Update(noteMsg{"x", false})
+			m.View()
+			reused := 0
+			at := time.Now()
+			for i := range 20 {
+				at = at.Add(83 * time.Millisecond)
+				for _, msg := range []any{glowMsg(at), pollMsg{}, unread} {
+					before := m.View()
+					m.Update(msg)
+					was := m.reuse
+					got := m.View()
+					if whole := m.View(); got != whole {
+						t.Fatalf("%d, %T: not as drawn whole\n%q\nwant\n%q", i, msg, got, whole)
+					}
+					if was {
+						reused++
+					}
+					if _, glow := msg.(glowMsg); glow && name == "at its end" && i == 3 && got == before {
+						t.Error("its label not glowing")
+					}
+				}
+			}
+			if name == "at its end" && reused != 60 {
+				t.Errorf("%d reused", reused)
+			}
+			if name == "a ticket's" && reused != 40 {
+				t.Errorf("its row not drawn: %d reused", reused)
+			}
+		})
+	}
+}
+
+// Anything else, before the frame or since: drawn
+func TestFrameDrawn(t *testing.T) {
+	quiet := func(m *model, msg any) bool { m.Update(msg); return m.reuse }
+	unread := transcriptMsg{session: "1", size: -1}
+	m := glowingModel(t)
+	m.View()
+	if !quiet(m, unread) {
+		t.Fatal("nothing read: drawn")
+	}
+	m.View()
+	m.Update(noteMsg{"told", false})
+	if quiet(m, pollMsg{}) {
+		t.Error("a note since, never drawn")
+	}
+	m.View()
+	crew := unread
+	crew.crew = transcript.Crew{Subagents: []transcript.Subagent{{ID: "a", About: "look around"}}}
+	if quiet(m, crew) {
+		t.Error("its subagent's not drawn")
+	}
+	m.View()
+	if !quiet(m, crew) {
+		t.Error("the same subagent: drawn")
+	}
+	m.View()
+	if m.live = nil; quiet(m, transcriptMsg{session: "1", size: -1, crew: crew.crew, request: &agentRequest{ID: "q"}}) {
+		t.Error("what it asks not drawn")
+	}
+	m.View()
+	if quiet(m, transcriptMsg{session: "1", size: 12}) || quiet(m, clockMsg(time.Now())) || quiet(m, boardMsg{rows: []*board.Row{}}) {
+		t.Error("something new: not drawn")
+	}
+}

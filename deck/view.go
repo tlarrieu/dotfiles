@@ -102,6 +102,16 @@ func (m *model) panes() (listW, detailW int) {
 const detailInset = 1
 
 func (m *model) View() string {
+	if frame, ok := m.reused(); ok {
+		return frame
+	}
+	m.pulse = pulse{}
+	m.frame, m.drawn = m.draw(), true
+	return m.frame
+}
+
+// draw: the frame, drawn whole
+func (m *model) draw() string {
 	if m.width == 0 {
 		return ""
 	}
