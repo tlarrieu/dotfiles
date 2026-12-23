@@ -71,14 +71,14 @@ func TestFakeHarness(t *testing.T) {
 	var env []string
 	for _, e := range os.Environ() {
 		switch strings.SplitN(e, "=", 2)[0] {
-		case "PATH", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CACHE_HOME", "FAKE_AGENT_DELAY", "WINDOWID", "KITTY_LISTEN_ON",
+		case "PATH", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "XDG_CACHE_HOME", "FAKE_AGENT_DELAY", "FAKE_TOOL_SECONDS", "WINDOWID", "KITTY_LISTEN_ON",
 			"KITTY_WINDOW_ID", "AGENT_HARNESS", "AGENT_NOTIFICATION", "DECK_BIN", "DECK_AGENT", "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME":
 			continue
 		}
 		env = append(env, e)
 	}
 	env = append(env, "PATH="+filepath.Join(T, "bin")+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+filepath.Join(T, "run"),
-		"XDG_STATE_HOME="+filepath.Join(T, "state"), "XDG_CACHE_HOME="+filepath.Join(T, "cache"), "FAKE_AGENT_DELAY=0.2",
+		"XDG_STATE_HOME="+filepath.Join(T, "state"), "XDG_CACHE_HOME="+filepath.Join(T, "cache"), "FAKE_AGENT_DELAY=0.2", "FAKE_TOOL_SECONDS=1",
 		"DECK_BIN="+deck,
 		// (its home too: what's left in the background, local-work, a
 		// freshen, would work on my clones, their slots unknown to it)
@@ -129,6 +129,13 @@ func TestFakeHarness(t *testing.T) {
 		return f[1] + " " + f[5] + " " + f[4]
 	}
 	is := func(want string) func() bool { return func() bool { return record() == want } }
+	// reach: waited for, to go on (never: no use going on)
+	reach := func(want string) {
+		t.Helper()
+		if !until(is(want)) {
+			t.Fatalf("never %q: %q", want, record())
+		}
+	}
 	stateFile := func() string {
 		files, _ := filepath.Glob(filepath.Join(agents, "*"))
 		for _, f := range files {
@@ -231,20 +238,20 @@ func TestFakeHarness(t *testing.T) {
 	_ = os.WriteFile(mine, []byte("Fix it\n"), 0o644)
 	env = append(env, "DECK_SPAWNING="+mine)
 	cmd, in = agent(project, "Something")
-	until(is("done - fakeproject"))
+	reach("done - fakeproject")
 	_, err = os.Stat(mine)
 	check("its spawn's mark dropped as it's up", os.IsNotExist(err))
 	_ = os.WriteFile(mine, []byte("Fix it\n"), 0o644)
 	later := time.Now().Add(time.Hour)
 	_ = os.Chtimes(mine, later, later)
 	say(in, "Again")
-	until(is("done - fakeproject"))
+	reach("done - fakeproject")
 	_, err = os.Stat(mine)
 	check("a later spawn's kept", err == nil)
 	env = env[:len(env)-1]
 	_ = os.Remove(mine)
 	say(in, "/quit")
-	until(is(""))
+	reach("")
 	in.Close()
 	_ = cmd.Wait()
 
@@ -255,7 +262,9 @@ func TestFakeHarness(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = daemon.Process.Signal(syscall.SIGTERM); _ = daemon.Wait() })
-	until(func() bool { return strings.HasPrefix(run(T, nil, deck, "agentd", "list"), "#id") })
+	if !until(func() bool { return strings.HasPrefix(run(T, nil, deck, "agentd", "list"), "#id") }) {
+		t.Fatal("the daemon never answers")
+	}
 	agentd := func() []string { // (the last one's: its id, its directory)
 		rows := strings.Split(strings.TrimSpace(run(T, nil, deck, "agentd", "list")), "\n")
 		f := strings.Split(rows[len(rows)-1], "\t")
@@ -283,7 +292,7 @@ func TestFakeHarness(t *testing.T) {
 		_ = os.Chtimes(s, old, old)
 	}
 	cmd, in = agent(worktree, "Something")
-	until(is("done - " + filepath.Base(worktree)))
+	reach("done sentry:42 " + filepath.Base(worktree)) // (its row still, the worktree's)
 	script("agent-sweep")
 	_, err = os.Stat(worktree)
 	check("kept while a fake agent runs in it", err == nil)
@@ -311,11 +320,11 @@ func TestFakeHarness(t *testing.T) {
 	check("timed as reused", strings.Contains(string(times), " worktree-reused\n"))
 	check("its slot taken again", !slotFree())
 	run(T, nil, deck, "agentd", "stop", spawned[0])
-	until(is(""))
+	reach("")
 
 	t.Log("-- jumping to one (agent-jump)")
 	cmd, in = agent(project, "Something")
-	until(is("done - fakeproject"))
+	reach("done - fakeproject")
 	reset()
 	script("agent-jump")
 	check("picked (done): deck brought up on it", called(`require("deck").show()`)())

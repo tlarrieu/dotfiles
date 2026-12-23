@@ -110,6 +110,9 @@ func TestTrusted(t *testing.T) {
 // The real claude in our place, what isn't a session's: its arguments, my
 // settings; no terminal: it too
 func TestRealClaude(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	_ = os.WriteFile(filepath.Join(w.dir, "bin", "claude"), []byte("#!/bin/sh\necho \"real $*\"\nexit 3\n"), 0o755)
 	_ = os.MkdirAll(filepath.Join(w.dir, "config", "claude"), 0o755)
@@ -126,6 +129,9 @@ func TestRealClaude(t *testing.T) {
 // one, its spawn's mark dropped; its own environment; one gone by itself:
 // told
 func TestSpawnOwn(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	_ = os.WriteFile(filepath.Join(w.dir, "bin", "claude"), []byte("#!/bin/sh\nenv >\"$HOME/env\"\necho \"$*\" >\"$HOME/args\"\nread -r l\nread -r l\necho no luck >&2\nexit 7\n"), 0o755)
 	w.daemon()

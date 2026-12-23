@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -26,11 +27,60 @@ type world struct {
 	deck, calls  string
 }
 
-func newWorld(t *testing.T) *world {
+// builtEnv: where a test run apart finds deck, built once for them all
+const builtEnv = "AGENTD_TEST_DECK"
+
+var builtIn string // (its directory, to remove)
+
+var built = sync.OnceValues(func() (string, error) {
+	dir, err := os.MkdirTemp("", "agentd-built-")
+	if err != nil {
+		return "", err
+	}
+	builtIn = dir
+	out, err := exec.Command("go", "build", "-o", filepath.Join(dir, "deck"), "deck").CombinedOutput()
+	if err != nil {
+		err = fmt.Errorf("go build: %w\n%s", err, out)
+	}
+	return dir, err
+})
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if builtIn != "" {
+		_ = os.RemoveAll(builtIn)
+	}
+	os.Exit(code)
+}
+
+// apart: t run in a process of its own, beside the others (its world is
+// its process's environment: none shared, see newWorld); whether it was,
+// nothing left to do here. In that process: false, t to run
+func apart(t *testing.T) bool {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("drives the daemon for some seconds")
 	}
+	if os.Getenv(builtEnv) != "" {
+		return false
+	}
+	t.Parallel()
+	dir, err := built()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v", "-test.count=1", "-test.timeout=1m")
+	cmd.Env = append(os.Environ(), builtEnv+"="+filepath.Join(dir, "deck"))
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" ") { // (not run at all: no failure)
+		t.Errorf("%v\n%s", err, out)
+	}
+	return true
+}
+
+// newWorld: t's, run apart (see apart)
+func newWorld(t *testing.T) *world {
+	t.Helper()
 	// (not t.TempDir: its path may be too long for a socket's; and what's
 	// left in the background may still write there as the test ends)
 	dir, err := os.MkdirTemp("", "agentd-")
@@ -42,8 +92,8 @@ func newWorld(t *testing.T) *world {
 	for _, d := range []string{"bin", "run", "project"} {
 		_ = os.MkdirAll(filepath.Join(dir, d), 0o755)
 	}
-	if out, err := exec.Command("go", "build", "-o", w.deck, "deck").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
+	if err := os.Link(os.Getenv(builtEnv), w.deck); err != nil {
+		t.Fatal(err)
 	}
 	for _, s := range []string{"notify-send", "paplay", "awesome-client", "gdbus", "kitty", "systemctl"} {
 		body := fmt.Sprintf("#!/bin/sh\necho \"%s $*\" >>'%s'\n", s, w.calls)
@@ -163,6 +213,9 @@ func upTo(t *testing.T, c *wire.Client, kind, state string) []string {
 // An agent's life: spawned idle, watched, prompted, interrupted, stopped;
 // its state file as any agent's, the watchers told alike
 func TestLife(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	w.daemon()
 	id, err := w.cli("spawn")
@@ -235,6 +288,9 @@ func TestLife(t *testing.T) {
 // Done: idle once seen; under my eyes as it ends (a terminal watching it,
 // on screen): at once, no notification
 func TestSeen(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	w.daemon()
 	c, ask := w.client(), w.client()
@@ -257,6 +313,9 @@ func TestSeen(t *testing.T) {
 // Asking: attention, told what; those who come later told too; answered
 // once, at work again; interrupted as it asks: taken back
 func TestAsks(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	w.daemon()
 	c, ask := w.client(), w.client()
@@ -298,6 +357,9 @@ func TestAsks(t *testing.T) {
 // Its clients gone, it carries on; crashed, it's told why; the daemon
 // stopped, its agents are, and none is left listed
 func TestApart(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	d := w.daemon()
 	c := w.client()
@@ -333,6 +395,9 @@ func TestApart(t *testing.T) {
 
 // What can't be: told why, the daemon unharmed
 func TestRefused(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	w.daemon()
 	if out, err := w.cli(); err == nil || !strings.Contains(out, "one runs already") {
@@ -371,6 +436,9 @@ func TestRefused(t *testing.T) {
 // No daemon: spawn has systemd start it; it can't: told, nothing spawned.
 // One killed leaves its socket: the next takes over
 func TestStarted(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	t.Setenv("NO_SYSTEMD", "1")
 	if out, err := w.cli("spawn", "x"); err == nil || !strings.Contains(out, "couldn't be started: no unit") {

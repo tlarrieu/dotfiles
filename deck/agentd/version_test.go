@@ -11,6 +11,9 @@ import (
 // Its harness updated under it: told; restarted: on the new one, as it was;
 // at work: refused
 func TestRestart(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	// (deck, the fake harness's program, installed as claude is: a binary by version, a link)
 	bin := filepath.Join(w.dir, "versions")

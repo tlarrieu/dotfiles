@@ -29,6 +29,9 @@ func pidOf(w *world, id string) int {
 // Its program built anew: run in its place, its agents carrying on, at
 // work, asking or idle, none restarted; a build that doesn't run: refused
 func TestHandOver(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	d := w.daemon()
 	ask := w.client()
@@ -108,6 +111,9 @@ func TestHandOver(t *testing.T) {
 // The daemon killed: the next has its agents back, one at work told so, one
 // idle as it was; stopped: likewise. One I stopped: not
 func TestResume(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	first := w.daemon()
 	c := w.client()
@@ -166,6 +172,9 @@ func TestResume(t *testing.T) {
 // One a terminal runs, taken over: stopped there, its session here, where
 // and as it was; one gone, one of ours: refused
 func TestAdopt(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	w.daemon()
 	hand := exec.Command(w.deck, "agent", "fake", "--", "Look at it")
@@ -212,6 +221,9 @@ func TestAdoptedArgs(t *testing.T) {
 // Its model, its mode, its effort set, those watching told, kept past a restart;
 // refused: why. A shell command of mine: told it, no turn; interrupted
 func TestSetShell(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	first := w.daemon()
 	ask, c := w.client(), w.client()
@@ -258,6 +270,9 @@ func TestSetShell(t *testing.T) {
 
 // Its MCP servers: told; one asked something: its answer, or why not
 func TestMCP(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	w.daemon()
 	ask := w.client()
@@ -277,6 +292,9 @@ func TestMCP(t *testing.T) {
 
 // What its session cost: asked, then told with the agent
 func TestCost(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	w.daemon()
 	ask := w.client()

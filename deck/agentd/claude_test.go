@@ -185,6 +185,9 @@ func TestClaudeCommand(t *testing.T) {
 // turn's, its stdin and arguments kept): found in ~/.local/bin, greeted,
 // prompted; its hooks not heard, but its subagents'; resumed, once only
 func TestClaudeRun(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	b, _ := os.ReadFile("testdata/claude/turn.jsonl")
 	lines := strings.SplitAfter(string(b), "\n")
@@ -355,6 +358,9 @@ func TestClaudeSettings(t *testing.T) {
 // Resumed after a restart, once cleared: on its session since (/clear's),
 // not the one it began with; nothing said in it: a new one, by its name
 func TestClaudeClearedResumed(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	const began, cleared, empty = "01234567-89ab-cdef-0123-456789abcdef", "11234567-89ab-cdef-0123-456789abcdef", "21234567-89ab-cdef-0123-456789abcdef"
 	w := newWorld(t)
 	bin := filepath.Join(w.dir, ".local", "bin")
@@ -395,6 +401,9 @@ func TestClaudeClearedResumed(t *testing.T) {
 // Its context: how much it holds, asked once it's up, then as its messages
 // tell (a subagent's aside), asked again once compacted, cleared
 func TestClaudeContext(t *testing.T) {
+	if apart(t) {
+		return
+	}
 	w := newWorld(t)
 	bin := filepath.Join(w.dir, ".local", "bin")
 	_ = os.MkdirAll(bin, 0o755)
