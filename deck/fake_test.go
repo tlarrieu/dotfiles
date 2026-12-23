@@ -262,7 +262,7 @@ func TestFakeHarness(t *testing.T) {
 		return []string{f[0], f[len(f)-1]}
 	}
 	run(T, []string{"AGENT_HARNESS=fake", "AGENT_DIR=" + project, "AGENT_PR=sentry:42"}, deck, "agent", "spawn", "Do it")
-	check("told: launched, in the fake harness's name", called("agents.spawn.launched --urgency=normal --print-id Fake")())
+	check("told: launched, in the fake harness's name", called("agents.spawn.launched --urgency=normal Fake")())
 	spawned := agentd()
 	worktree := spawned[1]
 	info, err := os.Stat(worktree)
