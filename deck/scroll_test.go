@@ -479,13 +479,17 @@ func TestHelpFits(t *testing.T) {
 		}
 		press(m, "?")
 	}
+	m.Update(tea.WindowSizeMsg{Width: 155, Height: 41}) // (my window's: whole)
+	if n := lipgloss.Height(m.viewHelp(m.listHeight())); n > m.listHeight() {
+		t.Errorf("155x41: %d lines, scrolled", n)
+	}
 }
 
 // The help higher than the window: every key within reach, a line at a
 // time; its ends kept to, told what's hidden; at its top when opened again
 func TestHelpScrolls(t *testing.T) {
 	m, _ := demoModel(t)
-	for _, size := range [][2]int{{155, 41}, {120, 20}, {80, 24}} {
+	for _, size := range [][2]int{{155, 30}, {120, 20}, {80, 24}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		h := m.listHeight()
 		whole := strings.Split(ansi.Strip(m.viewHelp(h)), "\n")

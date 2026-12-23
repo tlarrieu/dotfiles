@@ -984,40 +984,40 @@ var keyRows = []struct {
 	groups []keyGroup
 }{
 	{"Anywhere", []keyGroup{
-		{"General", [][2]string{{"I", "agent: new"}, {"ç", "worktrees"}, {"r", "refresh"}, {"L", "MCP login"},
-			{"ctrl+s", "git status in nvim"}, {"ctrl+,", "settings"}, {"?", "help"}, {"esc", "clear filter"}, {"ctrl+c/z", "discard box / bring back"}, {"ctrl+c", "Agent tab: interrupt"}, {"q/à", "quit"}}, nil},
+		{"General", [][2]string{{"I", "agent: new"}, {"r", "refresh"}, {"L", "MCP login"},
+			{"ctrl+s", "git status in nvim"}, {"ctrl+,", "settings"}, {"?", "help"}, {"esc", "clear filter"}, {"ctrl+c/z", "discard / restore box"}, {"ctrl+c", "Agent tab: interrupt"}, {"q/à", "quit"}}, nil},
 		{"Move", [][2]string{{"j/k", "next / prev row"}, {"ctrl+d/u", "half page down / up"}, {"gg/G", "top / bottom"},
 			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"é", "filter"}}, nil},
-		{"Views", [][2]string{{"b", "projects"}, {"u", "focus"},
+		{"Views", [][2]string{{"b", "projects"}, {"u", "focus"}, {"ç", "worktrees"},
 			{"za", "show / hide done"}, {"gp", "pin projects"}}, nil},
 	}},
 	{"On a row", []keyGroup{
-		{"Actions", [][2]string{{"t", "open in nvim"}, {"T", "agent: take over from its terminal"}, {"o", "open in browser"}, {"yy", "copy link"},
-			{"A", "my note"},
-			{"f", "agent: start"}, {"i", "agent: prompt (ctrl+p/n: past ones)"}, {"x", "agent: close"}, {"m/M/E", "agent: model / permission mode / effort"},
-			{"R", "agent: restart (on the claude installed since)"}}, nil},
+		{"Actions", [][2]string{{"t", "open in nvim"}, {"o", "open in browser"}, {"yy", "copy link"},
+			{"A", "my note"}}, nil},
+		{agentGroup, [][2]string{{"f", "start"}, {"i", "prompt"}, {"x", "close"}, {"T", "take over"},
+			{"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"}, {"e", "acknowledge"},
-			{"p", "agent: push, resolve"}, {"O", "merge queue in browser"}}, nil},
+			{"p", "agent: push, resolve"}, {"O", "open merge queue"}}, nil},
 		{"Linear", [][2]string{{"e", "acknowledge"}, {"s", "status"}, {"p", "priority"},
 			{"a", "assignee"}, {"l", "labels"}, {"P", "project"}}, nil},
 		{"Sentry", [][2]string{{"s", "resolve / archive"}, {"a", "assignee"}}, nil},
 	}},
 	{"Side pane", []keyGroup{
-		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"}, {"1-4/$", "tab by the number on its pill"},
+		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"}, {"1-4/$", "tab by number"},
 			{"ctrl+n/p", "next / prev row"}, {"pgdn/pgup", "scroll down / up"}, {"home/end", "top / end"},
 			{"ctrl+t", "pick a diff file"}}, nil},
 		{"Full screen", [][2]string{{"j/k gg/G", "scroll"}, {"þ/ß", "next / prev hunk"}, {"ctrl+n/p", "next / prev file"},
 			{"c", "Code: line mode"}, {"ctrl+k", "Code: spec / code"}}, nil},
 		{"Tabs", [][2]string{{"c", "edit description"}, {"c", "comment mode"}, {"cc", "edit my latest"}, {"C", "new comment"},
-			{"h", "show / hide noise, tools"}, {"w", "mark viewed"}},
+			{"h", "toggle noise, tools"}, {"w", "mark viewed"}},
 			[]string{"Overview", "Discussion", "", "", "Code", ""}},
 	}},
 	{"Modes", []keyGroup{
 		{"Line mode", [][2]string{{"j/k", "next / prev line"}, {"h/l", "old / new side"}, {"þ/ß", "next / prev hunk"},
-			{"v", "range"}, {"c", "comment (agent: note)"}, {"c/x", "on a comment: reply / resolve"},
-			{"x", "on a note: drop"}, {"i", "agent: send notes"}, {"t", "nvim on this line"}, {"esc", "leave"}}, nil},
+			{"v", "range"}, {"c", "comment / reply (agent: note)"}, {"x", "resolve comment / drop note"},
+			{"i", "agent: send notes"}, {"t", "nvim on this line"}, {"esc", "leave"}}, nil},
 		{"Comment mode", [][2]string{{"j/k", "next / prev comment"}, {"J/K", "next / prev thread"},
-			{"c", "reply / edit mine"}, {"C", "new comment"}, {"x", "resolve, hide / delete mine"},
+			{"c", "reply / edit mine"}, {"C", "new comment"}, {"x", "resolve / delete mine"},
 			{"+", "react"}, {"y/o", "copy / open link"}, {"esc", "leave"}}, nil},
 	}},
 }
@@ -1029,6 +1029,10 @@ type keyGroup struct {
 	keys [][2]string
 	tabs []string
 }
+
+// agentGroup: the agents' keys' group, its name magenta (as "agent" in the
+// others' keys, see helpDesc)
+const agentGroup = "Agent"
 
 // agentWord: "agent", "agents" in a key's description (see helpDesc)
 var agentWord = regexp.MustCompile(`\bagents?\b`)
@@ -1057,7 +1061,11 @@ func (m *model) viewHelp(h int) string {
 				tabW = max(tabW, w(g.tabs[i])+2)
 			}
 		}
-		lines := []string{accent.Bold(true).Render(g.name)}
+		name := accent
+		if g.name == agentGroup {
+			name = magenta
+		}
+		lines := []string{name.Bold(true).Render(g.name)}
 		if airy {
 			lines = append(lines, "")
 		}
