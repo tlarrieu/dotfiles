@@ -1,6 +1,7 @@
 package main
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -44,6 +45,9 @@ func (a *ask) recalled() bool {
 	return h.at > 0 && a.marked(a.input.Value()) == h.sent[h.at]
 }
 
+// imageGone: an image's mark (see imageRef), the space before it with it
+var imageGone = regexp.MustCompile(` ?\[Image #\d+\]`)
+
 // pastPrompts: my prompts to session's agent, the latest first, one the
 // same as the one before it once; their images' marks out (theirs gone)
 func (m *model) pastPrompts(session string) []string {
@@ -57,7 +61,7 @@ func (m *model) pastPrompts(session string) []string {
 	slices.Reverse(all)
 	out := all[:0]
 	for _, text := range all {
-		if text = strings.TrimSpace(imageRef.ReplaceAllString(text, "")); text != "" && text != "!" {
+		if text = strings.TrimSpace(imageGone.ReplaceAllString(text, "")); text != "" && text != "!" {
 			out = append(out, text)
 		}
 	}

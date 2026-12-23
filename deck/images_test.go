@@ -54,7 +54,7 @@ func TestPasteImageLive(t *testing.T) {
 		t.Fatalf("saved at %s", path)
 	}
 	press(m, "enter")
-	want, got := "agent_prompt 1 look at  please "+path, s.lastOf("agent_prompt")
+	want, got := "agent_prompt 1 look at [Image #1] please "+path, s.lastOf("agent_prompt")
 	if got != want {
 		t.Fatalf("called %q, want %q", got, want)
 	}

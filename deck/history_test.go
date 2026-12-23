@@ -20,7 +20,7 @@ func TestPromptHistory(t *testing.T) {
 	pick(t, m, "api")
 	session := m.selected().Session
 	entries := []transcript.Entry{}
-	for _, p := range []string{"first\nits second line", "/approve 12", "/approve 12", "! git status", "see [Image #1]", "[Image #1]"} {
+	for _, p := range []string{"first\nits second line", "/approve 12", "/approve 12", "! git status", "see [Image #1], then [Image #2] fix it", "[Image #1]"} {
 		entries = append(entries, transcript.Entry{Kind: transcript.Prompt, Text: p})
 	}
 	m.logs[session].typed = typedPrompts(promptTexts(entries), nil)
@@ -37,7 +37,7 @@ func TestPromptHistory(t *testing.T) {
 	typed(m, "half")
 	press(m, "ctrl+n")
 	is("half")
-	for _, want := range []string{"queued one", "see", "! git status", "/approve 12", "first\nits second line", "first\nits second line"} {
+	for _, want := range []string{"queued one", "see, then fix it", "! git status", "/approve 12", "first\nits second line", "first\nits second line"} {
 		press(m, "ctrl+p")
 		is(want)
 	}

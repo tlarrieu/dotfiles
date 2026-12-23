@@ -550,8 +550,8 @@ func (m *model) promptProject() tea.Cmd {
 	})
 }
 
-// sendPieces: a prompt to an agent, at work or not: its text and images at
-// once; a shell command (its ! typed): the daemon's to run
+// sendPieces: a prompt to an agent, at work or not: its text (each image's
+// mark in it) and images at once; a shell command (its ! typed): the daemon's to run
 func (m *model) sendPieces(session string, pieces []piece) error {
 	args, text, fn := []string{session, ""}, "", "agent_prompt"
 	for _, p := range pieces {
@@ -560,6 +560,7 @@ func (m *model) sendPieces(session string, pieces []piece) error {
 			fn = "agent_shell"
 		case p.image:
 			args = append(args, p.text)
+			text += fmt.Sprintf("[Image #%d]", len(args)-2) // (where it was, told as Claude Code does: its own number, in the order they're sent)
 		default:
 			text += p.text
 		}
