@@ -430,21 +430,16 @@ func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]strin
 		}
 	}
 	draw := make([]func(string) string, len(out)) // (each line's: the ranges', looked up at once)
-	for _, r := range said {                      // (the last turn's too: kept, below)
-		for j := r[0]; j < r[1]; j++ {
-			draw[j] = func(s string) string { return toned(s, past) }
+	drawn := func(ranges [][2]int, as func(string) string) {
+		for _, r := range ranges {
+			for j := r[0]; j < r[1]; j++ {
+				draw[j] = as
+			}
 		}
 	}
-	for _, r := range calls {
-		for j := r[0]; j < r[1]; j++ {
-			draw[j] = softened
-		}
-	}
-	for _, r := range kept {
-		for j := r[0]; j < r[1]; j++ {
-			draw[j] = func(s string) string { return s }
-		}
-	}
+	drawn(said, func(s string) string { return toned(s, past) }) // (the last turn's too: kept, below)
+	drawn(calls, softened)
+	drawn(kept, func(s string) string { return s })
 	for j := range out {
 		switch {
 		case out[j] == "" || out[j] == cardRule:
@@ -481,7 +476,10 @@ func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]strin
 
 // cancelled: after a prompt whose turn I stopped (see
 // transcript.Cancelled), on its card
-const cancelled = " · cancelled"
+const cancelled = " · " + cancelledAlone
+
+// cancelledAlone: on a line of its own, no room after the prompt
+const cancelledAlone = "cancelled"
 
 // cancelledAfter: lines, a prompt's in style, wrapped to width, cancelled
 // told dimmed after its last word (no room there: under it)
@@ -489,7 +487,7 @@ func cancelledAfter(lines []string, width int, style lipgloss.Style) []string {
 	n := len(lines) - 1
 	last := strings.TrimRight(ansi.Strip(lines[n]), " ")
 	if w(last)+w(cancelled) > width {
-		return append(lines[:n+1:n+1], dim.Render(cut(strings.TrimPrefix(cancelled, " · "), width)))
+		return append(lines[:n+1:n+1], dim.Render(cut(cancelledAlone, width)))
 	}
 	return append(lines[:n:n], style.Render(last)+dim.Render(cancelled))
 }
@@ -508,14 +506,14 @@ func faint(s string) string {
 // softened: a tool call's line, in soft throughout (what's dimmed in it
 // too; its colors kept, its ● dimmed); faint without a theme
 func softened(s string) string {
-	dot := green.Render("● ")
-	if rest, ok := strings.CutPrefix(s, dot); ok && colorOn(soft) != "" {
-		return green.Faint(true).Render("● ") + softened(rest)
+	if colorOn(soft) == "" {
+		return faint(s)
 	}
-	if colorOn(soft) != "" {
-		s = strings.ReplaceAll(s, "\x1b[2m", "")
+	dot := ""
+	if rest, ok := strings.CutPrefix(s, green.Render("● ")); ok {
+		dot, s = green.Faint(true).Render("● "), rest
 	}
-	return toned(s, soft)
+	return dot + toned(strings.ReplaceAll(s, "\x1b[2m", ""), soft)
 }
 
 // colorOn: what sets style's color ("": none, no theme)
@@ -654,7 +652,7 @@ func stickyPrompt(full []string, start int, lines []string, width int) []string 
 	if len(prompt) > pinnedPromptLines {
 		text := func(l string) string { return strings.TrimRight(strings.Trim(ansi.Strip(l), "│"), " ") }
 		tail, last := "", text(prompt[len(prompt)-1])
-		if strings.HasSuffix(last, cancelled) || strings.TrimSpace(last) == strings.TrimPrefix(cancelled, " · ") { // (told still: see cancelledAfter)
+		if strings.HasSuffix(last, cancelled) || strings.TrimSpace(last) == cancelledAlone { // (told still: see cancelledAfter)
 			tail = dim.Render(cancelled)
 		}
 		cutLine := prompt[pinnedPromptLines-1]
@@ -672,11 +670,4 @@ func stickyPrompt(full []string, start int, lines []string, width int) []string 
 	}
 	out := append([]string{dashed("╭", "╮", hidden("↑", start), width)}, prompt...)
 	return append(append(out, full[rule]), lines[head:]...)
-}
-
-// headGlyph: whether head's last line goes on in its glyph's cell (its
-// rule: see paneHead), down to its bottom border
-func headGlyph(head []string) bool {
-	cells := []rune(ansi.Strip(head[len(head)-1]))
-	return headSplit < len(cells) && cells[headSplit] == '│'
 }

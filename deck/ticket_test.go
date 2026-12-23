@@ -506,17 +506,31 @@ func TestStatesOrdered(t *testing.T) {
 	}
 }
 
-// The top line: ? keys at its right end, dimmed; too narrow for it, gone
-func TestTopKeys(t *testing.T) {
+// The tabs' line: ? keys at its right end, over the cards' edge, dimmed; no
+// room for it, or in a peek: none
+func TestTabsKeysHint(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
-	top := m.viewTop()
-	if !strings.HasSuffix(ansi.Strip(top), " ? keys ") || !strings.Contains(top, dim.Render("? keys ")) || w(top) != 200 {
-		t.Errorf("top: %q", top)
+	for _, full := range []bool{false, true} {
+		m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+		m.detailFull = full
+		for _, key := range []string{"pr:acme/api#4127", "linear:INV-31"} {
+			pickKey(t, m, key)
+			lines := strings.Split(m.View(), "\n")
+			top := ansi.Strip(lines[0])
+			if !strings.HasSuffix(top, "  ? keys ") || !strings.Contains(lines[0], dim.Render("? keys")) || w(top) != 200 || strings.Contains(top, " deck") {
+				t.Errorf("full %v, %s: %q", full, key, top)
+			}
+		}
 	}
-	m.width = w(ansi.Strip(top)[:strings.Index(ansi.Strip(top), "  ")]) + 4
-	if top := ansi.Strip(m.viewTop()); strings.Contains(top, "keys") || w(top) != m.width {
-		t.Errorf("narrow: %q", top)
+	if got := m.keysHint("tabs", 11); got != "tabs" {
+		t.Errorf("no room: %q", got)
+	}
+	if got := ansi.Strip(m.keysHint("tabs", 12)); got != "tabs  ? keys" {
+		t.Errorf("just room: %q", got)
+	}
+	m.peekOn = m.selected()
+	if got := m.keysHint("tabs", 80); got != "tabs" {
+		t.Errorf("a peek's: %q", got)
 	}
 }
 

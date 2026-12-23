@@ -1430,20 +1430,6 @@ func TestFailingBlinks(t *testing.T) {
 	}
 }
 
-// The title: the view it's in, its glyph, its name past the stages' (u:
-// the focus view)
-func TestTitleShowsView(t *testing.T) {
-	m, _ := demoModel(t)
-	m.width, m.height = 150, 40
-	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gDeck+" deck · ") {
-		t.Errorf("the stages' view, named another:\n%s", top)
-	}
-	press(m, "u")
-	if top := strings.SplitN(ansi.Strip(m.View()), "\n", 2)[0]; !strings.HasPrefix(top, " "+gNext+" deck › focus · ") {
-		t.Errorf("the focus view, not in the title: %q", top)
-	}
-}
-
 // p: my Linear projects and my teams' boards, each a section (one with
 // nothing open too), their open tickets only (no branch, no agent), a
 // sub-issue under its parent, each its labels' glyphs (those set, their
@@ -1454,9 +1440,6 @@ func TestProjectsView(t *testing.T) {
 	m.width, m.height = splitMin-1, 60 // (the list alone)
 	press(m, "b")
 	frame := ansi.Strip(m.View())
-	if top := strings.SplitN(frame, "\n", 2)[0]; !strings.HasPrefix(top, " "+gProjects+" deck › projects · ") {
-		t.Errorf("title: %q", top)
-	}
 	einv, credit, team := strings.Index(frame, gProject+" E-invoicing"), strings.Index(frame, gProject+" Credit notes"),
 		strings.Index(frame, gTeam+" Invoicing")
 	if einv < 0 || credit < einv || team < credit || !strings.Contains(frame[credit:team], "Nothing open") {
@@ -2680,9 +2663,6 @@ func TestTabFull(t *testing.T) {
 	press(m, "tab", "j") // the list again: its rows
 	if m.cursor != at+1 {
 		t.Errorf("j, split: cursor %d, was %d", m.cursor, at)
-	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "deck") {
-		t.Errorf("no title:\n%s", v)
 	}
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	for i, c := range []struct{ key, want string }{{"enter", "list"}, {"tab", "full"}, {"esc", "full"}, {"tab", "list"}} {

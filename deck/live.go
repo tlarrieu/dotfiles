@@ -309,13 +309,14 @@ func withLive(turn, live []string) []string {
 	if len(live) == 0 {
 		return turn
 	}
-	switch {
-	case len(turn) == 0:
+	if len(turn) == 0 {
 		return slices.Clone(live)
-	case promptAlone(turn):
-		return append(append(slices.Clone(turn), cardRule), live...)
 	}
-	return append(append(slices.Clone(turn), ""), live...)
+	apart := ""
+	if promptAlone(turn) {
+		apart = cardRule
+	}
+	return append(append(slices.Clone(turn), apart), live...)
 }
 
 // seeDone: the agent shown, done, seen (idle) as it's on screen: the

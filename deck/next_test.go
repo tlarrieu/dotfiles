@@ -40,7 +40,7 @@ func TestNextView(t *testing.T) {
 		t.Errorf("on row %d, not the top one", m.cursor)
 	}
 	view := m.View()
-	for _, want := range []string{"deck › focus", "Blocked", "To review", "Pull requests", "When you can"} {
+	for _, want := range []string{"Blocked", "To review", "Pull requests", "When you can"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in\n%s", want, view)
 		}

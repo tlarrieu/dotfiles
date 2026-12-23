@@ -217,7 +217,7 @@ func TestStickyHeader(t *testing.T) {
 // top, over the blank line under it
 func TestStickyHeaderDrawn(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 7})
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 4 + 1}) // (4 lines)
 	press(m, "G")
 	m.View()
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
@@ -230,7 +230,7 @@ func TestStickyHeaderDrawn(t *testing.T) {
 // list snapped up to that header, no headless row on top
 func TestSnapToHeader(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 8}) // (5 lines)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 5 + 1}) // (5 lines)
 	m.viewList(120)
 	first := slices.IndexFunc(m.visible, func(r *board.Row) bool { return sectionOf(r) == board.Mine })
 	if first < 0 {
@@ -265,11 +265,11 @@ func TestClick(t *testing.T) {
 		}
 	}
 	m.View()
-	click(10, 2+m.rowLines[want]-m.offset)
+	click(10, m.rowLines[want]-m.offset)
 	if m.cursor != want || m.full() {
 		t.Errorf("a row: cursor %d, want %d, full %v", m.cursor, want, m.full())
 	}
-	click(10, 2) // (Inbox's header, or one pinned)
+	click(10, 0) // (Inbox's header, or one pinned)
 	if m.cursor != want {
 		t.Errorf("a header: cursor %d", m.cursor)
 	}
@@ -278,7 +278,7 @@ func TestClick(t *testing.T) {
 	listW, _ := m.panes()
 	for _, s := range m.tabSpots {
 		if s.tab == tabDiscussion {
-			click(listW+2+s.x, 2)
+			click(listW+2+s.x, 0)
 		}
 	}
 	if m.shownTab() != tabDiscussion {
@@ -288,7 +288,7 @@ func TestClick(t *testing.T) {
 		t.Errorf("not shown:\n%s", view)
 	}
 	press(m, "i")
-	click(10, 2+m.rowLines[0]-m.offset)
+	click(10, m.rowLines[0]-m.offset)
 	if m.ask == nil || m.cursor == 0 && m.visible[0].Key != "pr:acme/api#4127" {
 		t.Errorf("under a prompt: cursor %d", m.cursor)
 	}
@@ -328,8 +328,7 @@ func TestWheelFetchesAtRest(t *testing.T) {
 	}
 }
 
-// þ, ß: the next row needing me, the previous one, around the ends; a
-// click on "n need you": the next; on the rest of the top line: nothing
+// þ, ß: the next row needing me, the previous one, around the ends
 func TestNextNeedsMe(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
@@ -350,19 +349,6 @@ func TestNextNeedsMe(t *testing.T) {
 	press(m, "ß", "ß")
 	if m.cursor != need[len(need)-1] {
 		t.Errorf("ß twice: %d, want %d (around)", m.cursor, need[len(need)-1])
-	}
-	m.View()
-	click := func(x, y int) {
-		m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	}
-	click(m.todoSpot[0], 0)
-	if m.cursor != need[0] {
-		t.Errorf("a click on it: %d, want %d", m.cursor, need[0])
-	}
-	click(m.todoSpot[1]+5, 0)
-	click(0, 1)
-	if m.cursor != need[0] {
-		t.Errorf("a click past it: %d", m.cursor)
 	}
 }
 
@@ -398,7 +384,7 @@ func TestHideDone(t *testing.T) {
 	lines := strings.Split(ansi.Strip(m.viewList(140)), "\n")
 	for y, l := range lines {
 		if strings.Contains(l, "za: show") {
-			m.Update(tea.MouseMsg{X: 4, Y: 2 + y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+			m.Update(tea.MouseMsg{X: 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 			break
 		}
 	}
@@ -411,7 +397,7 @@ func TestHideDone(t *testing.T) {
 // (at the bottom, scrolled down to it)
 func TestDoneLineInSight(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 140, Height: 8}) // (5 lines)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 5 + 1}) // (5 lines)
 	press(m, "b")
 	m.cursor = 0
 	m.offset = 0
@@ -477,15 +463,15 @@ func TestEmptyStates(t *testing.T) {
 	}
 }
 
-// The help, higher than the room under the title: the margins dropped to
-// fit, else cut; the frame no higher than the window, its title kept
+// The help, higher than its room: the margins dropped to fit, else cut;
+// the frame no higher than the window
 func TestHelpFits(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, size := range [][2]int{{180, 28}, {120, 20}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		press(m, "?")
 		v := m.View()
-		if lipgloss.Height(v) > size[1] || !strings.Contains(ansi.Strip(strings.Split(v, "\n")[0]), "deck") {
+		if lipgloss.Height(v) > size[1] {
 			t.Errorf("%dx%d: %d lines high:\n%s", size[0], size[1], lipgloss.Height(v), ansi.Strip(v))
 		}
 		if size[1] == 28 && !strings.Contains(ansi.Strip(v), "Move") {

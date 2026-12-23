@@ -132,13 +132,10 @@ func countGlyph(n int) string {
 	return string(rune(0xF0C9E + 2*max(n, 0)))
 }
 
-// The title's glyph, before deck's name: the view's (see modes)
+// Agents' and their prompts' glyphs
 const (
-	gDeck     = "󰀱" // md anchor: the stages'
-	gAgents   = "󱙺" // md robot outline: an agent's kind (see barKind)
-	gShell    = "󱆃" // md bash: the inline prompt a shell command (! typed, see setBash)
-	gProjects = "" // U+EABE (codicons)
-	gNext     = "󰣉" // md bullseye arrow: the next view's (what needs me)
+	gAgents = "󱙺" // md robot outline: an agent's kind (see barKind)
+	gShell  = "󱆃" // md bash: the inline prompt a shell command (! typed, see setBash)
 )
 
 // The views' empty states' glyphs (see empty)
@@ -298,11 +295,11 @@ var levelFaces = map[board.Level]levelFace{
 }
 
 var agentFaces = map[string]face{
-	"running":    {gAgentRunning, blue, "running"},
-	"monitoring": {gAgentRunning, cyan, "monitoring"},
-	"done":       {gAgentDone, green, "done"},
-	"attention":  {gAgentAttention, yellow, "needs you"},
-	"idle":       {gAgentDone, dim, "idle"},
+	"running":    {glyph: gAgentRunning, style: blue},
+	"monitoring": {glyph: gAgentRunning, style: cyan},
+	"done":       {glyph: gAgentDone, style: green},
+	"attention":  {glyph: gAgentAttention, style: yellow},
+	"idle":       {glyph: gAgentDone, style: dim},
 }
 
 // fileKind: a file's glyph, as my nvim shows it (nvim-web-devicons, my

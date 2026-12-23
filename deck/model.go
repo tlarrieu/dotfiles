@@ -70,7 +70,6 @@ type model struct {
 	peeks       []*peek              // the links peeked at, over deck, the last on top (see peek.go)
 	peekOn      *board.Row           // the peek's row, as the one selected, while it's drawn or keyed (see inPeek)
 	picSpots    []picSpot            // the images' lines on screen, the links', as last drawn (see notePics, noteLinks)
-	todoSpot    [2]int               // "n need you" on the top line, its columns, as last drawn
 	showDone    bool                 // closed tickets shown (za), else hidden
 	seen        map[string]seenMark  // when I last looked at each row (see seen.go)
 	seenFile    string               // where they're kept ("": not kept)
@@ -109,7 +108,7 @@ type model struct {
 
 	filter    textinput.Model
 	filtering bool
-	// The view shown (see modes): the stages', the projects' ($): the rows
+	// The view shown (see mode): the stages', the projects' ($): the rows
 	// by their Linear project (see sectionKey), or the focus view (u)
 	mode mode
 	// A key waiting for its second (g: gg, gp; z: zz, za; y: yy), else ""
@@ -830,7 +829,7 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 	listW, detailW := m.panes()
 	inline := m.ask != nil && (m.ask.pane || m.ask.talk != nil) || m.answer != nil // (its Agent tab's prompt, comment mode's box, a request's card: the tab scrolled, no more)
 	if m.help || m.confirm != nil || m.ask != nil && !inline || m.picker != nil || m.pool != nil || msg.Action != tea.MouseActionPress ||
-		msg.Y < 2 || msg.Y >= 2+m.listHeight() {
+		msg.Y < 0 || msg.Y >= m.listHeight() {
 		return false
 	}
 	dir, tabs := 0, msg.Shift // (shift held: its tabs, see below)
@@ -987,18 +986,11 @@ func (m *model) click(msg tea.MouseMsg) bool {
 		m.detailFull = false
 		return true
 	}
-	if msg.Button != tea.MouseButtonLeft || msg.Y == 1 {
-		return false
-	}
-	if msg.Y == 0 && msg.X >= m.todoSpot[0] && msg.X < m.todoSpot[1] && !m.full() { // "n need you": the next of those (full screen: no jump, as its key)
-		m.nextNeedsMe(1)
-		return true
-	}
-	if msg.Y < 2 {
+	if msg.Button != tea.MouseButtonLeft {
 		return false
 	}
 	listW, detailW := m.panes()
-	line := msg.Y - 2
+	line := msg.Y
 	if detailW == 0 || msg.X < listW {
 		if line < len(m.shownRows) && m.shownRows[line] == doneLine {
 			m.showDone = true

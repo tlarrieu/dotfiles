@@ -71,9 +71,8 @@ func when(r *board.Row, now time.Time) string {
 	return ""
 }
 
-// The list's room: all but the top line, a blank one under it, and the
-// bottom line
-func (m *model) listHeight() int { return max(m.height-3, 1) }
+// The list's room: all but the bottom line
+func (m *model) listHeight() int { return max(m.height-1, 1) }
 
 // splitMin: the narrowest window the list and the details share
 const splitMin = 120
@@ -118,9 +117,8 @@ func (m *model) View() string {
 	default:
 		body = lipgloss.JoinHorizontal(lipgloss.Top, m.viewList(listW), m.viewDetail(detailW))
 	}
-	// What's there on top, where the data stands (and the filter) at the
-	// bottom
-	frame := lipgloss.JoinVertical(lipgloss.Left, m.viewTop(), "", body, m.viewBottom())
+	// Where the data stands (and the filter) at the bottom
+	frame := lipgloss.JoinVertical(lipgloss.Left, body, m.viewBottom())
 	if m.peekShown() != nil { // (a link peeked at, over it: see peek.go)
 		frame = m.viewPeek(frame)
 	}
@@ -143,7 +141,7 @@ func (m *model) overPicker(frame string) string {
 	p := m.picker
 	p.wide = lipgloss.Width(box[0])
 	p.left = max((m.width-p.wide)/2, 0)
-	p.top = max(strings.Count(frame, "\n")-len(box), lipgloss.Height(m.viewTop())+2) // (on the bottom line, as snacks' on nvim's statusline)
+	p.top = max(strings.Count(frame, "\n")-len(box), 1) // (on the bottom line, as snacks' on nvim's statusline)
 	return overlay(frame, box, p.left, p.top)
 }
 
@@ -166,81 +164,6 @@ func overlay(frame string, box []string, left, top int) string {
 		lines[at] = before + "\x1b[0m" + box[i] + "\x1b[0m" + ansi.TruncateLeft(l, left+wide, "")
 	}
 	return strings.Join(lines, "\n")
-}
-
-// viewTop: the name, what needs me (the most urgent level's count, then
-// all), the agents at work (the sections count the rest); at its right,
-// dimmed, ? keys (room for it)
-func (m *model) viewTop() string {
-	var todo int
-	states := map[string]int{}
-	levels := map[board.Level]int{}
-	for _, r := range m.rows {
-		if r.Agent != "" {
-			states[r.Agent]++
-		}
-		if r.NeedsMe && r.Group != board.Projects {
-			todo++
-			levels[r.Level]++
-		}
-	}
-	sep := dim.Render(" · ")
-	// Its glyph, the view's, then deck's name, past it the view's (the
-	// stages' none)
-	v := modes[m.mode]
-	line := accent.Bold(true).Render(" " + v.glyph + " deck")
-	if v.name != "" {
-		line += dim.Render(" › ") + accent.Render(v.name)
-	}
-	line += sep
-	m.todoSpot = [2]int{}
-	if todo > 0 {
-		what := ""
-		for _, l := range board.Levels { // the most urgent one, first
-			if n := levels[l]; n > 0 {
-				f := levelFaces[l]
-				what = f.style.Render(fmt.Sprintf("%d %s", n, f.word)) + sep
-				break
-			}
-		}
-		what += yellow.Render(fmt.Sprintf("%d need you", todo))
-		m.todoSpot = [2]int{w(line), w(line) + w(what)} // (a click: the next, see click)
-		line += what
-	} else {
-		line += dim.Render("nothing needs you")
-	}
-	if n := agentCount(states); n > 0 {
-		line += sep + plural(n, "agent") + dim.Render(": ") + agentBreakdown(states)
-	}
-	if keys := dim.Render("? keys "); w(line)+1+w(keys) <= m.width { // (at its right, room for it)
-		line = pad(line, m.width-w(keys)) + keys
-	}
-	return pad(lipgloss.NewStyle().MaxWidth(m.width).Render(line), m.width)
-}
-
-func agentCount(states map[string]int) int {
-	n := 0
-	for _, c := range states {
-		n += c
-	}
-	return n
-}
-
-// agentBreakdown: how many agents in each state, in agentStates' order,
-// each in its face's color
-func agentBreakdown(states map[string]int) string {
-	var parts []string
-	other := agentCount(states)
-	for _, s := range agentStates {
-		if n := states[s]; n > 0 {
-			parts = append(parts, agentFaces[s].style.Render(fmt.Sprintf("%d %s", n, agentFaces[s].word)))
-			other -= n
-		}
-	}
-	if other > 0 {
-		parts = append(parts, dim.Render(fmt.Sprintf("%d other", other)))
-	}
-	return strings.Join(parts, dim.Render(" · "))
 }
 
 // filterWidth: the filter's pill at least, inside its caps
@@ -302,6 +225,16 @@ func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int
 		x += w(p) + 2
 	}
 	return pills
+}
+
+// keysHint: line, the tabs', ? keys dimmed at its right end (room for it;
+// a peek's, its keys on the bottom line: none)
+func (m *model) keysHint(line string, width int) string {
+	keys := dim.Render("? keys")
+	if m.peekOn != nil || w(line)+2+w(keys) > width {
+		return line
+	}
+	return pad(line, width-w(keys)) + keys
 }
 
 // tabPill: a tab's name (its count after a bar), the active one on a pill
@@ -404,7 +337,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	m.paneDrop = 0
 	var top []string
 	if len(tabs) > 0 {
-		top = []string{strings.Join(tabs, "  "), ""}
+		top = []string{m.keysHint(strings.Join(tabs, "  "), width), ""}
 	}
 	card := len(content) > 0 && strings.HasPrefix(ansi.Strip(content[0]), "╭")
 	switch {
@@ -541,11 +474,8 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	if agent { // (the topmost turn's prompt, scrolled past: pinned there, see stickyPrompt)
 		content = stickyPrompt(full, start, content, width)
 	}
-	if len(head) > 0 && headGlyph(head) { // (its glyph's rule, down to its bottom)
-		top[len(top)-1] = joint(top[len(top)-1], headSplit, "┴")
-	}
-	if len(head) > 0 { // (a badge's cell's edge, down to its bottom too, see paneHeadBadge)
-		top[len(top)-1] = badgesJoined(top[len(top)-1], head)
+	if len(head) > 0 { // (its glyph's rule, its badges' cells' edges, down to its bottom: see paneHeadBadge)
+		top[len(top)-1] = edgesJoined(top[len(top)-1], head)
 	}
 	if joined && border != "" { // (the card's cells' edges, up to it too: its first line's in sight)
 		edges, first := []rune(ansi.Strip(border)), []rune(ansi.Strip(content[0]))
@@ -882,11 +812,11 @@ func joint(line string, col int, r string) string {
 	return ansi.Cut(line, 0, col) + cardLine.Render(r) + ansi.Cut(line, col+1, w(line))
 }
 
-// badgesJoined: rule, right under head, its last line's badges' edges (see
-// paneHeadBadge) ending on it
-func badgesJoined(rule string, head []string) string {
+// edgesJoined: rule, right under head, the edges on head's last line (its
+// glyph's cell's, its badges', see paneHeadBadge) ending on it
+func edgesJoined(rule string, head []string) string {
 	last := []rune(ansi.Strip(head[len(head)-1]))
-	for col := headSplit + 1; col < len(last)-1; col++ {
+	for col := headSplit; col < len(last)-1; col++ {
 		if last[col] == '│' {
 			rule = joint(rule, col, "┴")
 		}
@@ -1564,7 +1494,7 @@ func shade(line string, width int, style lipgloss.Style) string {
 	return set + strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+set) + "\x1b[0m"
 }
 
-// mode: a view of the rows, as the title names it (see viewTop)
+// mode: a view of the rows
 type mode int
 
 const (
@@ -1576,12 +1506,6 @@ const (
 // flat: whether the view lists rows on their own, not under the rows
 // they're under (the next view)
 func (m *model) flat() bool { return m.mode == nextMode }
-
-var modes = map[mode]struct{ name, glyph string }{
-	stagesMode:   {"", gDeck},
-	projectsMode: {"projects", gProjects},
-	nextMode:     {"focus", gNext},
-}
 
 // section: one of the list's, as its header shows it
 type section struct{ key, glyph, name string }
@@ -1668,10 +1592,6 @@ func listRank(r *board.Row) [2]int {
 	}
 	return [2]int{int(sectionOf(r)), kind}
 }
-
-// agentStates: in the order the header counts them (see agentBreakdown):
-// what needs me first
-var agentStates = []string{"attention", "done", "running", "monitoring", "idle"}
 
 // ciFace: a pull request's CI face; failing, its checks not all done
 // yet: blinking, the running one every other second (see FAILING)

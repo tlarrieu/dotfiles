@@ -102,7 +102,7 @@ func (m *model) peekShown() *peek {
 }
 
 // peekBox: where the peek on top sits: its frame's top left, its size
-// (a margin all round deck, its top line and bottom line its own)
+// (a margin all round deck, its bottom line its own)
 func (m *model) peekBox() (x, y, width, height int) {
 	mx, my := min(4, max(m.width/20, 1)), 2
 	return mx, my, max(m.width-2*mx, 10), max(m.height-2*my, 6)
@@ -116,7 +116,7 @@ func (m *model) inPeek(p *peek, fn func()) {
 	tab, tabRow, scroll, full, w, h, chord := m.tab, m.tabRow, m.scroll, m.detailFull, m.width, m.height, m.chord
 	m.peekOn = m.peekRow(p)
 	m.tab, m.tabRow, m.scroll, m.detailFull = p.tab, p.tabRow, p.scroll, true
-	m.width, m.height = width-2, height-2+3 // (inside its border: its details as tall, see listHeight)
+	m.width, m.height = width-2, height-1 // (inside its border: its details as tall, see listHeight)
 	if m.tab < 0 {
 		m.tabRow = "" // (where it lands, see shownTab)
 	}
@@ -414,9 +414,9 @@ func (m *model) peekMouse(msg tea.MouseMsg) tea.Cmd {
 	x, y, _, _ := m.peekBox()
 	p := m.peekShown()
 	// As the details full screen take it: their pane's left edge at 0,
-	// their tabs' line at 2
+	// their tabs' line at 0
 	at := msg
-	at.X, at.Y = msg.X-x-1, msg.Y-y-1+2
+	at.X, at.Y = msg.X-x-1, msg.Y-y-1
 	var cmd tea.Cmd
 	m.inPeek(p, func() {
 		if m.wheel(at) || m.click(at) {

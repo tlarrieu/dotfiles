@@ -14,7 +14,7 @@ import (
 )
 
 // No rule parting the details from the list (their cards do), full
-// screen nor beside it: their text a cell in, as the top line's, and a
+// screen nor beside it: their text a cell in, and a
 // click on a tab that tab, either way
 func TestDetailNoRule(t *testing.T) {
 	m, _ := demoModel(t)
@@ -29,16 +29,16 @@ func TestDetailNoRule(t *testing.T) {
 			left = listW
 		}
 		lines := strings.Split(ansi.Strip(m.View()), "\n")
-		for i, line := range lines[2 : len(lines)-1] {
+		for i, line := range lines[:len(lines)-1] {
 			if cell := []rune(line + strings.Repeat(" ", m.width)); strings.ContainsRune("│┃", cell[left]) {
-				t.Fatalf("full %v: a rule on line %d: %q", full, i+2, line)
+				t.Fatalf("full %v: a rule on line %d: %q", full, i, line)
 			}
 			if w(line) > m.width {
-				t.Fatalf("full %v: line %d wider than the window: %q", full, i+2, line)
+				t.Fatalf("full %v: line %d wider than the window: %q", full, i, line)
 			}
 		}
-		tabs := string([]rune(lines[2])[left:]) // (the top line, a blank one, the tabs)
-		lead := "  " + gDollar + " Agent"       // (a cell of padding, the pill's: its cap's room; a theme's: its dim pill's cap; its key's glyph)
+		tabs := string([]rune(lines[0])[left:])
+		lead := "  " + gDollar + " Agent" // (a cell of padding, the pill's: its cap's room; a theme's: its dim pill's cap; its key's glyph)
 		if pill.GetBackground() != (lipgloss.NoColor{}) {
 			lead = " " + gCapLeft + gDollar + " Agent"
 		}
@@ -47,7 +47,7 @@ func TestDetailNoRule(t *testing.T) {
 		}
 		m.setTab(tabMain)
 		at := strings.Index(tabs, "Discussion")
-		m.Update(tea.MouseMsg{X: left + w(tabs[:at]), Y: 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		m.Update(tea.MouseMsg{X: left + w(tabs[:at]), Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 		if m.shownTab() != tabDiscussion {
 			t.Fatalf("full %v: a click on Discussion, tab %d", full, m.shownTab())
 		}
@@ -189,7 +189,7 @@ func TestTabsFitNarrowPane(t *testing.T) {
 	press(m, "tab") // (full: a window this narrow, the list alone else)
 	m.setTab(tabDiff)
 	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	if !strings.Contains(lines[2], "Code") || strings.Contains(lines[3], "Discussion") || strings.Contains(lines[3], "Overview") {
+	if !strings.Contains(lines[0], "Code") || strings.Contains(lines[1], "Discussion") || strings.Contains(lines[1], "Overview") {
 		t.Errorf("the tabs not on a line, the active one kept:\n%s", strings.Join(lines[:5], "\n"))
 	}
 	for _, s := range m.tabSpots {
@@ -309,7 +309,7 @@ func TestClickAgainFull(t *testing.T) {
 	rowY := func(at int) int {
 		for i, r := range m.shownRows {
 			if r == at {
-				return i + 2
+				return i
 			}
 		}
 		t.Fatal("its row not on screen")
