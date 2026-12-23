@@ -335,9 +335,10 @@ func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]strin
 		}
 	}
 	// The lines of the last prompt, and of its answers (all it said since,
-	// not its tools), in out ([start, end)): the rest, faint, but for the
-	// tools it called since (calls: not what they returned), softened
-	var kept, calls [][2]int
+	// not its tools), in out ([start, end)); the tools it called since
+	// (calls: not what they returned), softened; the earlier prompts, what
+	// was answered to them (said), a step back, to read still; the rest, faint
+	var kept, calls, said [][2]int
 	for i := 0; i < len(entries); i++ {
 		e := entries[i]
 		if i == 0 || e.Kind == transcript.Prompt {
@@ -416,6 +417,9 @@ func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]strin
 		case transcript.Compacted:
 			out = append(out, dim.Render("— the context got compacted here —"), "")
 		}
+		if e.Kind == transcript.Prompt || e.Kind == transcript.Text {
+			said = append(said, [2]int{start, len(out)})
+		}
 		switch e.Kind {
 		case transcript.Prompt:
 			kept, calls = [][2]int{{start, len(out)}}, nil
@@ -426,6 +430,11 @@ func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]strin
 		}
 	}
 	draw := make([]func(string) string, len(out)) // (each line's: the ranges', looked up at once)
+	for _, r := range said {                      // (the last turn's too: kept, below)
+		for j := r[0]; j < r[1]; j++ {
+			draw[j] = func(s string) string { return toned(s, past) }
+		}
+	}
 	for _, r := range calls {
 		for j := r[0]; j < r[1]; j++ {
 			draw[j] = softened
@@ -499,15 +508,32 @@ func faint(s string) string {
 // softened: a tool call's line, in soft throughout (what's dimmed in it
 // too; its colors kept, its ● dimmed); faint without a theme
 func softened(s string) string {
-	on, _, _ := strings.Cut(soft.Render("x"), "x")
-	if soft.GetFaint() || on == "" {
-		return faint(s)
-	}
 	dot := green.Render("● ")
-	if rest, ok := strings.CutPrefix(s, dot); ok {
+	if rest, ok := strings.CutPrefix(s, dot); ok && colorOn(soft) != "" {
 		return green.Faint(true).Render("● ") + softened(rest)
 	}
-	s = strings.ReplaceAll(s, "\x1b[2m", "")
+	if colorOn(soft) != "" {
+		s = strings.ReplaceAll(s, "\x1b[2m", "")
+	}
+	return toned(s, soft)
+}
+
+// colorOn: what sets style's color ("": none, no theme)
+func colorOn(style lipgloss.Style) string {
+	if style.GetFaint() {
+		return ""
+	}
+	on, _, _ := strings.Cut(style.Render("x"), "x")
+	return on
+}
+
+// toned: a styled line, in style's color where it has none of its own
+// (what's dimmed in it still is); faint without a theme
+func toned(s string, style lipgloss.Style) string {
+	on := colorOn(style)
+	if on == "" {
+		return faint(s)
+	}
 	return on + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+on) + "\x1b[0m"
 }
 

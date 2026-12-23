@@ -1069,8 +1069,8 @@ func TestTranscriptPastFaint(t *testing.T) {
 	was := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	defer lipgloss.SetColorProfile(was)
-	defer func(s lipgloss.Style) { soft = s }(soft)
-	soft = dim // (no theme's: see TestLastCallsSoft)
+	defer func(s, p lipgloss.Style) { soft, past = s, p }(soft, past)
+	soft, past = dim, dim // (no theme's: see TestLastCallsSoft, TestPastSaid)
 	e := func(kind transcript.Kind, text string) transcript.Entry {
 		return transcript.Entry{Kind: kind, Text: text}
 	}
@@ -1102,6 +1102,37 @@ func TestTranscriptPastFaint(t *testing.T) {
 		if old && l != "" && strings.Count(l, "\x1b[0m") != 1 {
 			t.Errorf("%q: faint not kept after a reset: %q", plain, l)
 		}
+	}
+}
+
+// Earlier turns: their prompts, what was answered, a step back, not faint
+// (their tools, what these returned: faint), their dimmed parts dimmed still
+func TestPastSaid(t *testing.T) {
+	was, wasPast := lipgloss.ColorProfile(), past
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer func() { past = wasPast; lipgloss.SetColorProfile(was) }()
+	past = lipgloss.NewStyle().Foreground(lipgloss.Color("#646464"))
+	on := "\x1b[38;2;100;100;100m"
+	e := func(kind transcript.Kind, name, text string) transcript.Entry {
+		return transcript.Entry{Kind: kind, Name: name, Text: text}
+	}
+	turns := transcriptTurns([]transcript.Entry{
+		e(transcript.Prompt, "", "old ask"), e(transcript.Text, "", "old answer"),
+		e(transcript.Tool, "Bash", "make"), e(transcript.Result, "", "built"),
+		e(transcript.Prompt, "", "new ask"), e(transcript.Text, "", "new answer"),
+	}, 60, false)
+	for _, l := range append(turns[0], turns[1]...) {
+		p := ansi.Strip(l)
+		if p == "" || l == cardRule {
+			continue
+		}
+		said, past := strings.Contains(p, "ask") || strings.Contains(p, "answer"), !strings.Contains(p, "new")
+		if strings.HasPrefix(l, on) != (said && past) || strings.HasPrefix(l, "\x1b[2m") != !said {
+			t.Errorf("%q", l)
+		}
+	}
+	if got := toned("a"+dim.Render("b")+"c", past); got != on+"a\x1b[2mb\x1b[0m"+on+"c\x1b[0m" {
+		t.Errorf("%q", got)
 	}
 }
 

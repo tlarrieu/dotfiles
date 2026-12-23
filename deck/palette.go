@@ -53,6 +53,11 @@ var muted lipgloss.Style
 // the background; dimmed without a theme
 var soft lipgloss.Style
 
+// past: what an agent's earlier turns said (see transcriptTurns), dimmer
+// than soft, still easy to read: 60% of the foreground into the
+// background; dimmed without a theme
+var past lipgloss.Style
+
 // codeInline: inline code's background, darker than codeBack (the
 // theme's code, as markview draws it in neovim; a theme from before it:
 // codeBack)
@@ -80,7 +85,7 @@ func themeDir() string {
 type palette struct {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack, codeInline lipgloss.Style
 	pill, pillCap                                                                   lipgloss.Style
-	frameLit, muted, soft                                                           lipgloss.Style
+	frameLit, muted, soft, past                                                     lipgloss.Style
 	glowFrom, glowTo                                                                string
 	glowTones                                                                       map[string]string
 	fadeBg                                                                          string
@@ -143,7 +148,7 @@ var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1", stale: "3",
 
 func loadPalette() palette {
 	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(),
-		magenta.Faint(true), lipgloss.NewStyle(), dim, "", "", nil, "", nil, defaultBar, nil}
+		magenta.Faint(true), lipgloss.NewStyle(), dim, dim, "", "", nil, "", nil, defaultBar, nil}
 	p.modes = map[barMode]modeTones{modeNormal: {p.band, p.bandCap, p.cursorRow, p.frameLit}}
 	for mode, c := range modeColors { // (no theme: the terminal's color, reversed, as the accent's)
 		ink := fg(c[1])
@@ -198,6 +203,9 @@ func loadPalette() palette {
 	}
 	if c := blend(theme.Fg, theme.Bg, 0.7); c != "" {
 		p.soft = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
+	}
+	if c := blend(theme.Fg, theme.Bg, 0.6); c != "" {
+		p.past = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
 	}
 	if c := blend(theme.Fg, theme.Bg, 0.1); c != "" {
 		p.cardLine = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
@@ -257,7 +265,7 @@ func blend(a, b string, f float64) string {
 // apply: on the program's goroutine only (Update), as View reads them
 func (p palette) apply() {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack, codeInline = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.codeBack, p.codeInline
-	frameLit, muted, soft, modeStyles = p.frameLit, p.muted, p.soft, p.modes
+	frameLit, muted, soft, past, modeStyles = p.frameLit, p.muted, p.soft, p.past, p.modes
 	pill, pillCap = p.pill, p.pillCap
 	glowFrom, glowTo, glowTones = p.glowFrom, p.glowTo, p.glowTones
 	fadeBg, fadeTones = p.fadeBg, p.fadeTones
