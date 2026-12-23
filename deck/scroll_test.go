@@ -463,7 +463,7 @@ func TestEmptyStates(t *testing.T) {
 	}
 }
 
-// The help, higher than its room: the margins dropped to fit, else cut;
+// The help, higher than its room: the margins dropped to fit, else scrolled;
 // the frame no higher than the window
 func TestHelpFits(t *testing.T) {
 	m, _ := demoModel(t)
@@ -476,6 +476,56 @@ func TestHelpFits(t *testing.T) {
 		}
 		if size[1] == 28 && !strings.Contains(ansi.Strip(v), "Move") {
 			t.Errorf("%dx%d: Move's header cut:\n%s", size[0], size[1], ansi.Strip(v))
+		}
+		press(m, "?")
+	}
+}
+
+// The help higher than the window: every key within reach, a line at a
+// time; its ends kept to, told what's hidden; at its top when opened again
+func TestHelpScrolls(t *testing.T) {
+	m, _ := demoModel(t)
+	for _, size := range [][2]int{{155, 41}, {120, 20}, {80, 24}} {
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		h := m.listHeight()
+		whole := strings.Split(ansi.Strip(m.viewHelp(h)), "\n")
+		if len(whole) <= h {
+			t.Fatalf("%v: it fits, nothing tested", size)
+		}
+		press(m, "?")
+		view := func() string { return ansi.Strip(m.View()) }
+		top, seen := view(), ""
+		if strings.Contains(top, "↑ ") || !strings.Contains(top, plural(len(whole)-h+1, "line")) {
+			t.Errorf("%v: at its top:\n%s", size, top)
+		}
+		for range whole {
+			if v := m.View(); lipgloss.Height(v) != size[1] {
+				t.Fatalf("%v: %d lines high", size, lipgloss.Height(v))
+			}
+			seen += view()
+			press(m, "j")
+		}
+		for _, l := range whole {
+			if l = strings.TrimSpace(ansi.Truncate(l, size[0], "")); !strings.Contains(seen, l) {
+				t.Errorf("%v: never shown: %q", size, l)
+			}
+		}
+		end := view()
+		if press(m, "k"); view() == end {
+			t.Errorf("%v: scrolled past its end", size)
+		}
+		for _, k := range [][2]string{{"home", top}, {"G", end}, {"g", top}, {"end", end}} {
+			if press(m, k[0]); view() != k[1] {
+				t.Errorf("%v: %s:\n%s", size, k[0], view())
+			}
+		}
+		press(m, "?")
+		if press(m, "?"); view() != top {
+			t.Errorf("%v: opened again, not at its top", size)
+		}
+		m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
+		if m.helpTop == 0 {
+			t.Errorf("%v: the wheel does nothing", size)
 		}
 		press(m, "?")
 	}

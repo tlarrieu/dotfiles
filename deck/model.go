@@ -234,6 +234,7 @@ type model struct {
 	noteUntil  time.Time
 
 	help    bool     // the keys' page (?)
+	helpTop int      // its first line shown, higher than the window (see helpWindow)
 	confirm *confirm // the dialog open, if any (see flows.go)
 	ask     *ask
 
@@ -846,9 +847,13 @@ type wheelRestMsg int
 
 // wheel: the mouse's wheel, on the pane under it: over the details, them
 // scrolled (wheelLines a notch), shift held (or sideways) their tabs
-// stepped through; over the list, the cursor a row on, as j, k (nothing
-// while a dialog or the help is up). Whether it did
+// stepped through; over the list, the cursor a row on, as j, k; on the help
+// page, it scrolled (nothing while a dialog is up). Whether it did
 func (m *model) wheel(msg tea.MouseMsg) bool {
+	if by := map[tea.MouseButton]int{tea.MouseButtonWheelDown: wheelLines, tea.MouseButtonWheelUp: -wheelLines}[msg.Button]; m.help && m.confirm == nil && by != 0 {
+		m.scrollHelp(by)
+		return true
+	}
 	listW, detailW := m.panes()
 	inline := m.ask != nil && (m.ask.pane || m.ask.talk != nil) || m.answer != nil // (its Agent tab's prompt, comment mode's box, a request's card: the tab scrolled, no more)
 	if m.help || m.confirm != nil || m.ask != nil && !inline || m.picker != nil || m.pool != nil || msg.Action != tea.MouseActionPress ||
@@ -1488,13 +1493,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	case m.pool != nil && !m.help:
 		return m.poolKey(k)
 	case m.help:
-		switch k {
-		case "q": // (quits, as from the list)
-			return tea.Quit
-		case "?", "esc":
-			m.help = false
-		}
-		return nil
+		return m.helpKey(k)
 	}
 	if m.filtering {
 		switch k {
@@ -1678,7 +1677,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.stepTab(map[string]int{"alt+tab": 1, "alt+shift+tab": -1}[k])
 		}
 	case "?":
-		m.help = true
+		m.help, m.helpTop = true, 0
 	case "ç": // the agents' worktrees (see worktrees.go)
 		return m.openPool()
 	case "b", "u": // a view, again: the stages'

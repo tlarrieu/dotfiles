@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
@@ -120,7 +121,7 @@ func (m *model) draw() string {
 	var body string
 	switch {
 	case m.help:
-		help := lipgloss.NewStyle().MaxWidth(m.width).MaxHeight(m.listHeight()).Render(m.viewHelp(m.listHeight()))
+		help := lipgloss.NewStyle().MaxWidth(m.width).MaxHeight(m.listHeight()).Render(m.helpWindow(m.listHeight()))
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, help)
 	case m.confirm != nil:
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewConfirm(m.width))
@@ -1078,7 +1079,7 @@ func (m *model) viewHelp(h int) string {
 	// margins of an eighth of the width each side (a centered page, not
 	// one across a wide screen); higher than h so: across the width, the
 	// margins dropped; still higher: no line under the groups' names
-	// (higher yet: cut, see View)
+	// (higher yet: scrolled, see helpWindow)
 	page := func(room int, airy bool) string {
 		room = max(room-gutter, 1)
 		var rows []string
@@ -1109,6 +1110,49 @@ func (m *model) viewHelp(h int) string {
 		out = page(max(m.width-2, 1), airy)
 	}
 	return out
+}
+
+// helpWindow: the help page in h lines: whole when it fits, else what's
+// scrolled to, its edges telling how many lines are hidden (see torn)
+func (m *model) helpWindow(h int) string {
+	lines := strings.Split(m.viewHelp(h), "\n")
+	m.helpTop = min(m.helpTop, max(len(lines)-h, 0)) // (the window grown since)
+	if len(lines) <= h {
+		return strings.Join(lines, "\n")
+	}
+	end := m.helpTop + h
+	return strings.Join(torn(lines[m.helpTop:end], m.helpTop, len(lines)-end, min(lipgloss.Width(strings.Join(lines, "\n")), m.width)), "\n")
+}
+
+// scrollHelp: the help page n lines further (back: negative), kept in it
+func (m *model) scrollHelp(n int) {
+	h := m.listHeight()
+	m.helpTop = max(min(m.helpTop+n, lipgloss.Height(m.viewHelp(h))-h), 0)
+}
+
+// helpKey: a key on the help page: back, or it scrolled, as the details
+// full screen
+func (m *model) helpKey(k string) tea.Cmd {
+	half := max(m.listHeight()/2, 1)
+	switch k {
+	case "q": // (quits, as from the list)
+		return tea.Quit
+	case "?", "esc":
+		m.help = false
+	case "j", "down":
+		m.scrollHelp(1)
+	case "k", "up":
+		m.scrollHelp(-1)
+	case "ctrl+d", "pgdown":
+		m.scrollHelp(half)
+	case "ctrl+u", "pgup":
+		m.scrollHelp(-half)
+	case "g", "home": // (gg: there at its first)
+		m.helpTop = 0
+	case "G", "end":
+		m.scrollHelp(lipgloss.Height(m.viewHelp(m.listHeight())))
+	}
+	return nil
 }
 
 func gapped(blocks []string) []string {
