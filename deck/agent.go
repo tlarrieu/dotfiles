@@ -248,7 +248,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		return emptyCard(gAgentSilent, "Nothing said yet", width)
 	}
 	if log.width != width || log.open != m.toolsOpen {
-		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, true, m.toolsOpen)
+		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, m.toolsOpen)
 		log.width, log.open = width, m.toolsOpen
 	}
 	// Its agent at work: Thinking… on its last card's bottom left, glowing
@@ -257,10 +257,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	if turn := withLive(log.last, live); running && len(turn) > 0 {
 		label := thinking
 		if e := m.retrying(session); e != nil { // (under what it said)
-			if turn = slices.Clone(turn); !unanswered(turn[len(turn)-1]) {
-				turn = append(turn, "")
-			}
-			turn = append(turn, wrap(e.Text, max(width-4, 1), red)...)
+			turn = withLive(turn, wrap(e.Text, max(width-4, 1), red))
 			label = gThinking + " Retrying, " + e.Name + "…"
 		}
 		last = m.workingCard(turn, label, width)
@@ -308,10 +305,9 @@ func cardFoot(label string, width int) string {
 }
 
 // renderTurns: the cards of the turns but the last; the last's lines, its
-// card. headed: its latest prompt left out (see transcriptTurns); open: its
-// tools unfolded (see tools.go)
-func renderTurns(entries []transcript.Entry, width int, headed, open bool) (cards, last, lastCard []string) {
-	turns := transcriptTurns(entries, max(width-4, 1), headed, open)
+// card. open: its tools unfolded (see tools.go)
+func renderTurns(entries []transcript.Entry, width int, open bool) (cards, last, lastCard []string) {
+	turns := transcriptTurns(entries, max(width-4, 1), open)
 	for i, turn := range turns {
 		if i == len(turns)-1 {
 			return cards, slices.Clone(turn), cardBox(turn, width) // (cardBox pads them in place)
@@ -325,18 +321,8 @@ func renderTurns(entries []transcript.Entry, width int, headed, open bool) (card
 // prompt after a gPrompt, strong, a rule under it; then, as Claude Code shows
 // them, roughly, its answers and tools after a ●, what tools returned
 // under a ⎿ (tools run one after another, folded: see toolsSummary). What
-// came before a prompt: a card of its own, none atop it. headed: the
-// latest prompt left out, told atop the tab already (see headPrompt), its
-// turn's card what came of it alone (none yet: told so)
-func transcriptTurns(entries []transcript.Entry, width int, headed, open bool) [][]string {
-	latest := -1 // (the latest prompt's entry, headed)
-	if headed {
-		for i := len(entries) - 1; i >= 0 && latest < 0; i-- {
-			if entries[i].Kind == transcript.Prompt {
-				latest = i
-			}
-		}
-	}
+// came before a prompt: a card of its own, none atop it
+func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]string {
 	var out []string
 	var starts []int // (each turn's first line in out)
 	hang := func(first, rest string, lines []string) {
@@ -378,9 +364,6 @@ func transcriptTurns(entries []transcript.Entry, width int, headed, open bool) [
 		}
 		switch e.Kind {
 		case transcript.Prompt:
-			if i == latest {
-				break
-			}
 			said := wrap(e.Text, width-2, bold)
 			if transcript.Cancelled(entries, i) {
 				said = cancelledAfter(said, width-2, bold)
@@ -480,12 +463,6 @@ func transcriptTurns(entries []transcript.Entry, width int, headed, open bool) [
 				break
 			}
 		}
-		if len(turn) == 0 && latest >= 0 && k == len(starts)-1 { // (its prompt atop the tab, nothing under it)
-			turn = []string{dim.Render(noAnswer)}
-			if transcript.Cancelled(entries, latest) { // (nor any to come)
-				turn = []string{dim.Render(noAnswerCut)}
-			}
-		}
 		if len(turn) > 0 {
 			turns = append(turns, turn)
 		}
@@ -494,7 +471,7 @@ func transcriptTurns(entries []transcript.Entry, width int, headed, open bool) [
 }
 
 // cancelled: after a prompt whose turn I stopped (see
-// transcript.Cancelled), atop the tab and on its card
+// transcript.Cancelled), on its card
 const cancelled = " · cancelled"
 
 // cancelledAfter: lines, a prompt's in style, wrapped to width, cancelled
@@ -508,16 +485,10 @@ func cancelledAfter(lines []string, width int, style lipgloss.Style) []string {
 	return append(lines[:n:n], style.Render(last)+dim.Render(cancelled))
 }
 
-// noAnswer: under a prompt just taken (see transcriptTurns)
-const noAnswer = "No answer yet"
-
-// noAnswerCut: under one I stopped before it was answered
-const noAnswerCut = "No answer"
-
-// unanswered: whether a turn's line stands for its answer, none yet
-func unanswered(line string) bool {
-	s := ansi.Strip(line)
-	return s == noAnswer || s == noAnswerCut
+// promptAlone: whether a turn's lines are its prompt's alone, nothing come
+// of it (no rule under it, see transcriptTurns)
+func promptAlone(turn []string) bool {
+	return len(turn) > 0 && strings.HasPrefix(ansi.Strip(turn[0]), gPrompt+" ") && !slices.Contains(turn, cardRule)
 }
 
 // faint: a styled line, faint throughout (faint again after each reset)
@@ -610,23 +581,6 @@ func promptTexts(entries []transcript.Entry) []readPrompt {
 	return out
 }
 
-// headPromptLines: how many lines of its agent's latest prompt the pane's head
-// shows (see headPrompt), the last cut short past them
-const headPromptLines = 3
-
-// latestPrompt: the last prompt in session's transcript ("": none read),
-// whether I stopped it
-func (m *model) latestPrompt(session string) (prompt string, stopped bool) {
-	if log := m.logs[session]; log != nil {
-		for i := len(log.entries) - 1; i >= 0; i-- {
-			if e := log.entries[i]; e.Kind == transcript.Prompt {
-				return e.Text, transcript.Cancelled(log.entries, i)
-			}
-		}
-	}
-	return "", false
-}
-
 // taskPrompts: entries' prompts a script sent (agent-pr's tasks), as what
 // they stand for (told: see source.TaskPrompts), not their text
 func taskPrompts(entries []transcript.Entry, told map[string]string) {
@@ -646,50 +600,52 @@ func taskPrompt(prompt string, told map[string]string) string {
 	return prompt
 }
 
-// headPrompt: head (see paneHead: its bottom border to come), the latest
-// prompt under its title, a rule between them: what its agent is at, in
-// sight whatever the scroll. Its lines as it has them (blank ones left
-// out), each wrapped; headPromptLines of it at most, the
-// last ended with … when cut; stopped: told so after it (see cancelled);
-// none, head as is
-func headPrompt(head []string, prompt string, stopped bool, width int) []string {
-	if len(head) == 0 || strings.TrimSpace(prompt) == "" {
-		return head
+// pinnedPromptLines: how many lines of a prompt pinned atop the window show
+// (see stickyPrompt), the last ended with … past them
+const pinnedPromptLines = 3
+
+// stickyPrompt: lines, full[start:] in a window (torn already, see torn),
+// the topmost card's prompt pinned over its first ones once it's scrolled
+// out of sight (its card too tall for the window): the card's border (what's
+// hidden above told on it), pinnedPromptLines of the prompt at most (blank
+// ones left out), its rule. As is while its prompt's in sight, on a card
+// without one, with nothing of its answer left to show under it
+func stickyPrompt(full []string, start int, lines []string, width int) []string {
+	top, bottom, ok := stickyCard(full, start)
+	if !ok || !strings.HasPrefix(ansi.Strip(full[top+1]), "│ "+gPrompt+" ") {
+		return lines
 	}
-	inner := max(width-2, 1)
-	text := max(inner-4, 1) // (a cell in from each border, gPrompt and its space)
-	var lines []string
-	for _, l := range strings.Split(strings.TrimSpace(prompt), "\n") {
-		l = strings.TrimRight(strings.ReplaceAll(l, "\t", "    "), " \r")
-		if l == "" { // (its few lines: none blank)
-			continue
+	rule := top + 1
+	var prompt []string
+	for ; rule < bottom && !strings.HasPrefix(ansi.Strip(full[rule]), "├"); rule++ {
+		if strings.Trim(ansi.Strip(full[rule]), "│ ") != "" {
+			prompt = append(prompt, full[rule])
 		}
-		lines = append(lines, strings.Split(ansi.Wrap(l, text, ""), "\n")...)
 	}
-	room := text
-	if stopped { // (on its last line, cut for it)
-		room = max(text-w(cancelled), 1)
+	if rule == bottom { // (nothing come of it: no rule)
+		return lines
 	}
-	if last := min(len(lines), headPromptLines) - 1; len(lines) > headPromptLines || w(lines[last]) > room {
-		lines = append(lines[:last], cut(strings.Join(lines[last:], " "), room))
-	}
-	if stopped {
-		lines[len(lines)-1] = strings.TrimRight(lines[len(lines)-1], " ") + dim.Render(cancelled)
-	}
-	rule := cardLine.Render("├" + strings.Repeat("─", inner) + "┤")
-	if headGlyph(head) { // (its glyph's rule, down to here)
-		rule = joint(rule, headSplit, "┴")
-	}
-	rule = badgesJoined(rule, head)
-	out := append(head[:len(head):len(head)], rule)
-	for i, l := range lines {
-		lead := "  "
-		if i == 0 {
-			lead = dim.Render(gPrompt + " ")
+	if len(prompt) > pinnedPromptLines {
+		text := func(l string) string { return strings.TrimRight(strings.Trim(ansi.Strip(l), "│"), " ") }
+		tail, last := "", text(prompt[len(prompt)-1])
+		if strings.HasSuffix(last, cancelled) || strings.TrimSpace(last) == strings.TrimPrefix(cancelled, " · ") { // (told still: see cancelledAfter)
+			tail = dim.Render(cancelled)
 		}
-		out = append(out, cardLine.Render("│")+pad(" "+lead+strings.TrimRight(l, " "), inner)+cardLine.Render("│"))
+		cutLine := prompt[pinnedPromptLines-1]
+		inner := max(width-2, 1)
+		keep := min(w(text(cutLine)), max(inner-2-w(tail), 0))
+		prompt = append(prompt[:pinnedPromptLines-1:pinnedPromptLines-1],
+			cardLine.Render("│")+pad(ansi.Truncate(ansi.Cut(cutLine, 1, 1+inner), keep+1, "…")+tail, inner)+cardLine.Render("│"))
 	}
-	return out
+	head := len(prompt) + 2
+	if start+head <= rule { // (a long one's last lines in sight still)
+		return lines
+	}
+	if start+head >= bottom || len(lines)-b2i(start+len(lines) < len(full)) <= head { // (nothing under it)
+		return lines
+	}
+	out := append([]string{dashed("╭", "╮", hidden("↑", start), width)}, prompt...)
+	return append(append(out, full[rule]), lines[head:]...)
 }
 
 // headGlyph: whether head's last line goes on in its glyph's cell (its

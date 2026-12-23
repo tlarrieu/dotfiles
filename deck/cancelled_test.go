@@ -10,8 +10,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// A prompt whose turn I stopped: told cancelled atop the tab, then on its
-// card once another one's in; its turn gone on since: not
+// A prompt whose turn I stopped: told cancelled on its card, still
+// once another one's in; its turn gone on since: not
 func TestPromptCancelled(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
@@ -37,8 +37,8 @@ func TestPromptCancelled(t *testing.T) {
 	if v := poll(user("Review it")); strings.Contains(v, "cancelled") {
 		t.Fatalf("at work:\n%s", v)
 	}
-	if v := poll(user("[Request interrupted by user]")); !strings.Contains(v, "Review it · cancelled") || !strings.Contains(v, "No answer") ||
-		strings.Contains(v, noAnswer) || strings.Contains(v, "[Request") {
+	if v := poll(user("[Request interrupted by user]")); !strings.Contains(v, "Review it · cancelled") ||
+		strings.Contains(v, "[Request") {
 		t.Errorf("stopped:\n%s", v)
 	}
 	if v := poll(user("Fix it")); strings.Count(v, "cancelled") != 1 || !strings.Contains(v, gPrompt+" Review it · cancelled") {
@@ -50,29 +50,17 @@ func TestPromptCancelled(t *testing.T) {
 	}
 }
 
-// Live text in place of a stopped turn's "No answer" too
-func TestCancelledThenLive(t *testing.T) {
-	for _, none := range []string{noAnswer, noAnswerCut} {
-		if got := withLive([]string{dim.Render(none)}, []string{"● Back"}); strings.Join(got, "|") != "● Back" {
-			t.Errorf("%q: %q", none, got)
-		}
+// Live text under a prompt alone: past a rule, as its answer
+func TestPromptThenLive(t *testing.T) {
+	turn := []string{gPrompt + " Fix it"}
+	if got := withLive(turn, []string{"● Back"}); strings.Join(got, "|") != turn[0]+"|"+cardRule+"|● Back" {
+		t.Errorf("%q", got)
 	}
 }
 
-// Told whatever the prompt's length: cut for it atop the tab, under it on
-// its card with no room left
+// Told whatever the prompt's length: under it on its card with no room left
 func TestCancelledFits(t *testing.T) {
-	head := []string{"│ x │"}
 	for _, prompt := range []string{"Short", strings.Repeat("word ", 7), strings.Repeat("word ", 60)} {
-		out := headPrompt(head, prompt, true, 40)
-		for _, l := range out[1:] {
-			if w(l) != 40 {
-				t.Errorf("%q: %d wide", ansi.Strip(l), w(l))
-			}
-		}
-		if last := ansi.Strip(out[len(out)-1]); !strings.Contains(last, cancelled) || len(out) > 2+headPromptLines {
-			t.Errorf("not told: %q", out)
-		}
 		card := cancelledAfter(wrap(strings.TrimSpace(prompt), 36, bold), 36, bold)
 		if last := card[len(card)-1]; !strings.HasSuffix(ansi.Strip(last), "cancelled") || w(last) > 36 {
 			t.Errorf("on its card: %q", card)

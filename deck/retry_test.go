@@ -35,7 +35,7 @@ func TestRetryShown(t *testing.T) {
 		t.Fatalf("at work:\n%s", v)
 	}
 	v := poll(`{"type":"system","subtype":"api_error","error":{"formatted":"The token is expired"},"retryInMs":9000,"retryAttempt":7,"maxRetries":10,"timestamp":"` + at + `"}` + "\n")
-	if !strings.Contains(v, noAnswer) || !strings.Contains(v, "The token is expired") || !strings.Contains(v, "Retrying, 7 of 10…") || strings.Contains(v, thinking) {
+	if !strings.Contains(v, gPrompt+" Review it") || !strings.Contains(v, "The token is expired") || !strings.Contains(v, "Retrying, 7 of 10…") || strings.Contains(v, thinking) {
 		t.Errorf("failing:\n%s", v)
 	}
 	if v = poll(`{"type":"api-request"}` + "\n"); !strings.Contains(v, "Retrying, 7 of 10…") {

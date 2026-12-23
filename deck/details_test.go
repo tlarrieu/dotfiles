@@ -818,56 +818,105 @@ func TestPaneHeadCreator(t *testing.T) {
 	}
 }
 
-// The Agent tab's head: its agent's latest prompt under the title, a rule
-// between (the glyph's ending on it), headPromptLines of it at most, cut
-// with …; another tab's, none
-func TestHeadPrompt(t *testing.T) {
+// The latest prompt on its turn's card, the pane's head its title alone; the
+// card too tall for the window: the prompt pinned atop it, once
+func TestPromptPinnedInPane(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
 	log := m.logs[r.Session]
-	log.entries = append(log.entries, transcript.Entry{Kind: transcript.Prompt,
-		Text: strings.Repeat("Round the totals half to even, then check the invoices again. ", 6) + "LAST WORDS"})
-	log.width = 0
-	m.setTab(tabAgent)
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
-	at := -1
-	for i, l := range lines {
-		if strings.Contains(l, "#4127 Round invoice totals") {
-			at = i
+	view := func(answer string) (string, []string, int) {
+		t.Helper()
+		log.entries = []transcript.Entry{{Kind: transcript.Prompt, Text: "Round the totals"}, {Kind: transcript.Text, Text: answer}}
+		log.width = 0
+		m.setTab(tabAgent)
+		v := ansi.Strip(m.View())
+		lines := strings.Split(v, "\n")
+		at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "#4127 Round invoice totals") })
+		if at < 0 || strings.Count(v, gPrompt+" Round the totals") != 1 {
+			t.Fatalf("no head, or not its prompt once:\n%s", v)
+		}
+		return v, lines, at
+	}
+	v, lines, at := view("Done")
+	if !strings.Contains(lines[at+1], "╰───┴─") || !strings.Contains(lines[at+2], "╭──") || !strings.Contains(lines[at+3], gPrompt+" Round") ||
+		!strings.Contains(lines[at+4], "├──") || !strings.Contains(lines[at+5], "● Done") {
+		t.Errorf("not on its card:\n%s", v)
+	}
+	v, lines, at = view(strings.Repeat("A line\n\n", 60) + "The end")
+	if !strings.Contains(lines[at+2], "↑ ") || !strings.Contains(lines[at+3], gPrompt+" Round") || !strings.Contains(lines[at+4], "├──") ||
+		!strings.Contains(v, "The end") {
+		t.Errorf("not pinned:\n%s", v)
+	}
+}
+
+// Wherever the window is: a prompt out of sight, its answer in it, pinned
+// (its own card's, 3 lines at most, cut with …, cancelled told still);
+// what's under it where it was, nothing else moved
+func TestStickyPrompt(t *testing.T) {
+	const width, room = 40, 12
+	e := func(kind transcript.Kind, text string) transcript.Entry {
+		return transcript.Entry{Kind: kind, Text: text}
+	}
+	answer := strings.Repeat("some\n\n", 12) + "end"
+	for _, long := range []bool{false, true} {
+		second := "second"
+		if long {
+			second += strings.Repeat(" word", 40)
+		}
+		full := renderTranscript([]transcript.Entry{e(transcript.Prompt, "first"), e(transcript.Text, answer),
+			e(transcript.Prompt, second), e(transcript.Text, answer)}, width)
+		pins := map[string]int{}
+		for start := 0; start+room <= len(full); start++ {
+			window := torn(full[start:start+room:start+room], start, len(full)-start-room, width)
+			got := stickyPrompt(full, start, window, width)
+			if len(got) != room {
+				t.Fatalf("at %d: %d lines", start, len(got))
+			}
+			for _, l := range got {
+				if w(l) != width {
+					t.Errorf("at %d: %q, %d wide", start, ansi.Strip(l), w(l))
+				}
+			}
+			head := ansi.Strip(got[1])
+			if strings.Join(got, "\n") == strings.Join(window, "\n") {
+				continue
+			}
+			n := slices.IndexFunc(got, func(l string) bool { return strings.HasPrefix(ansi.Strip(l), "├") })
+			if n < 2 || n > 1+pinnedPromptLines || !strings.Contains(ansi.Strip(got[0]), "↑ "+itoa(start)) ||
+				strings.Join(got[n+1:], "\n") != strings.Join(window[n+1:], "\n") {
+				t.Errorf("at %d:\n%s", start, ansi.Strip(strings.Join(got, "\n")))
+			}
+			for _, p := range []string{"first", "second"} {
+				if strings.Contains(head, gPrompt+" "+p) {
+					pins[p]++
+				}
+			}
+			if strings.Contains(head, "second") && strings.Contains(ansi.Strip(got[n-1]), "…") != long {
+				t.Errorf("at %d, long %v: %q", start, long, ansi.Strip(got[n-1]))
+			}
+		}
+		if pins["first"] == 0 || pins["second"] == 0 {
+			t.Errorf("long %v, pinned: %v", long, pins)
+		}
+		end := len(full) - room
+		if got := ansi.Strip(stickyPrompt(full, end, full[end:], width)[1]); !strings.Contains(got, gPrompt+" second") {
+			t.Errorf("at its end, not pinned: %q", got)
 		}
 	}
-	if at < 0 {
-		t.Fatalf("no head:\n%s", strings.Join(lines, "\n"))
+	card := cardBox(append(append(cancelledAfter(wrap(gPrompt+strings.Repeat(" word", 40), width-4, bold), width-4, bold), cardRule),
+		strings.Split(strings.Repeat("x\n", 20), "\n")...), width)
+	if got := stickyPrompt(card, 12, card[12:24], width); !strings.Contains(ansi.Strip(got[3]), "…"+cancelled) || w(got[3]) != width {
+		t.Errorf("cancelled not told: %q", ansi.Strip(got[3]))
 	}
-	head := strings.Join(lines[at:at+6], "\n")
-	if !strings.Contains(lines[at+1], "├───┴─") || !strings.Contains(lines[at+2], "│ "+gPrompt+" Round the totals") ||
-		!strings.Contains(lines[at+4], "…") || !strings.Contains(lines[at+5], "╰────") || strings.Contains(lines[at+5], "┴") ||
-		strings.Contains(head, "LAST WORDS") {
-		t.Errorf("not its latest prompt, 3 lines cut, under its title:\n%s", head)
-	}
-	above, rule := []rune(lines[at]), []rune(lines[at+1])
-	size := strings.Index(lines[at], "│ +180")
-	if col := len([]rune(lines[at][:max(size, 0)])); size < 0 || above[col] != '│' || rule[col] != '┴' {
-		t.Errorf("its size's edge not ending on the rule:\n%s", head)
-	}
-	showTab(m, tabMain)
-	if strings.Contains(ansi.Strip(m.View()), gPrompt+" Round the totals") {
-		t.Error("the prompt atop another tab")
-	}
-	kept := headPrompt([]string{"│ x │"}, "Why this?\n\nA note:\n  a.rb:4", false, 40) // (its lines kept, blank ones left out)
-	if v := ansi.Strip(strings.Join(kept, "\n")); len(kept) != 5 || !strings.Contains(kept[2], gPrompt+" Why this?") ||
-		!strings.Contains(v, "│   A note:") || !strings.Contains(v, "│     a.rb:4") {
-		t.Errorf("not its lines:\n%s", v)
-	}
-	if got := headPrompt([]string{"│ x │"}, "  ", false, 20); len(got) != 1 {
-		t.Errorf("no prompt, a head anyway: %q", got)
+	if got := stickyPrompt(card, 1, card[1:13], width); strings.Join(got, "") != strings.Join(card[1:13], "") {
+		t.Error("a long prompt in sight still, pinned")
 	}
 }
 
 // The prompts a script sent (agent-pr's), as recorded (see
 // source.TaskPrompts): what they stand for, whatever their wording or
-// wrapping, in the Agent tab's head and its turns; others: as typed
+// wrapping, in the Agent tab's turns; others: as typed
 func TestTaskPrompt(t *testing.T) {
 	sent := "You work on pull request #4127.\n\nPush your changes to it, then resolve\nwhat they address."
 	told := map[string]string{source.PromptKey(sent): "agent-pr: push & resolve #4127"}
@@ -884,10 +933,6 @@ func TestTaskPrompt(t *testing.T) {
 	taskPrompts(entries, told)
 	if entries[0].Text != "agent-pr: push & resolve #4127" || entries[1].Text != sent {
 		t.Errorf("entries: %+v", entries)
-	}
-	head := headPrompt([]string{"╭" + strings.Repeat("─", 58) + "╮"}, entries[0].Text, false, 60)
-	if v := ansi.Strip(strings.Join(head, "\n")); len(head) != 3 || !strings.Contains(v, gPrompt+" agent-pr: push & resolve #4127") {
-		t.Errorf("head:\n%s", v)
 	}
 }
 

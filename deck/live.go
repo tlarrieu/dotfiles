@@ -304,13 +304,16 @@ func (m *model) liveLines(session string, width int) []string {
 	return l.lines
 }
 
-// withLive: a turn's lines, live's under them
+// withLive: a turn's lines, live's under them (its prompt alone: past a rule)
 func withLive(turn, live []string) []string {
 	if len(live) == 0 {
 		return turn
 	}
-	if len(turn) == 0 || len(turn) == 1 && unanswered(turn[0]) {
+	switch {
+	case len(turn) == 0:
 		return slices.Clone(live)
+	case promptAlone(turn):
+		return append(append(slices.Clone(turn), cardRule), live...)
 	}
 	return append(append(slices.Clone(turn), ""), live...)
 }

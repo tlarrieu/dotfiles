@@ -1085,7 +1085,7 @@ func TestTranscriptPastFaint(t *testing.T) {
 		e(transcript.Text, "and one more"),
 		tool(transcript.Tool, "Grep", "TODO", false), tool(transcript.Result, "", "x.go:1", false),
 		e(transcript.Text, "the `new` one"),
-	}, 40, false, false)
+	}, 40, false)
 	if len(turns) != 2 {
 		t.Fatalf("%d turns, want 2", len(turns))
 	}
@@ -1121,7 +1121,7 @@ func TestLastCallsSoft(t *testing.T) {
 	}
 	line := func(open bool, what string) string {
 		t.Helper()
-		for _, turn := range transcriptTurns(entries, 60, false, open) {
+		for _, turn := range transcriptTurns(entries, 60, open) {
 			for _, l := range turn {
 				if strings.Contains(ansi.Strip(l), what) {
 					return l
@@ -2747,28 +2747,6 @@ func TestTranscriptCards(t *testing.T) {
 	}
 }
 
-// Headed (its latest prompt atop the Agent tab), the transcript leaves it
-// out: its turn's card what came of it alone, told when nothing did; the
-// older prompts kept
-func TestTranscriptHeaded(t *testing.T) {
-	e := func(kind transcript.Kind, text string) transcript.Entry {
-		return transcript.Entry{Kind: kind, Text: text}
-	}
-	entries := []transcript.Entry{
-		e(transcript.Prompt, "first"), e(transcript.Text, "an answer"),
-		e(transcript.Prompt, "second"), e(transcript.Text, "on it"),
-	}
-	strip := func(turns [][]string) string { return ansi.Strip(fmt.Sprint(turns)) }
-	got := strip(transcriptTurns(entries, 30, true, false))
-	if !strings.Contains(got, "first") || strings.Contains(got, "second") || !strings.Contains(got, "on it") {
-		t.Errorf("not the latest prompt left out, the rest kept: %s", got)
-	}
-	turns := transcriptTurns(append(entries, e(transcript.Prompt, "third")), 30, true, false)
-	if last := strip(turns[len(turns)-1:]); strings.Contains(last, "third") || !strings.Contains(last, "No answer yet") {
-		t.Errorf("a prompt unanswered: %s", last)
-	}
-}
-
 // p on a pull request of mine: its agent to push, resolve what it
 // addressed (none on it: one on its way, as f's); on a checkout of it:
 // there; on someone else's, or nothing to commit nor push: nothing run
@@ -2814,7 +2792,7 @@ func TestPushFor(t *testing.T) {
 // renderTranscript: a card each turn (see transcriptTurns), one under
 // another, as the Discussion tab's threads
 func renderTranscript(entries []transcript.Entry, width int) []string {
-	cards, _, last := renderTurns(entries, width, false, false)
+	cards, _, last := renderTurns(entries, width, false)
 	return append(cards, last...)
 }
 

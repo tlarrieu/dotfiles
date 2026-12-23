@@ -481,7 +481,7 @@ func TestTranscriptWrittenAfterWaiting(t *testing.T) {
 		t.Fatalf("waiting: %q", got)
 	}
 	m.gotTranscript(transcriptMsg{session: "s", size: 1, entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "hi there"}}})
-	if got := ansi.Strip(strings.Join(m.agentTab("s", false, false, 60), "\n")); !strings.Contains(got, "No answer yet") || strings.Contains(got, "Nothing said yet") { // (its prompt atop the tab, see headPrompt)
+	if got := ansi.Strip(strings.Join(m.agentTab("s", false, false, 60), "\n")); !strings.Contains(got, gPrompt+" hi there") || strings.Contains(got, "Nothing said yet") {
 		t.Errorf("written: %q", got)
 	}
 }
