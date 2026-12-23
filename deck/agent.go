@@ -35,6 +35,7 @@ type agentLog struct {
 	err     string
 	waiting bool              // its transcript not written yet (Claude Code writes it on its first prompt)
 	static  bool              // the demo's: never read
+	typed   []string          // my prompts to it, a script's aside, the oldest first (see recall)
 	asked   time.Time         // when its latest prompt was taken (zero: not said), were it in entries no more
 	retry   *transcript.Entry // its request failed, tried again: nothing come since (see retrying)
 
@@ -55,6 +56,7 @@ type transcriptMsg struct {
 	entries  []transcript.Entry
 	appended bool         // entries: those after the ones kept (else all of them)
 	prompts  []readPrompt // the prompts in all of what was read (entries: its last keepEntries)
+	typed    []string     // those of them I typed (see agentLog)
 	err      string
 	retry    *transcript.Entry // (see agentLog)
 	waiting  bool              // its transcript not there yet
@@ -152,8 +154,10 @@ func (m *model) pollTranscript() tea.Cmd {
 		if len(entries) > keepEntries {
 			entries = entries[len(entries)-keepEntries:]
 		}
-		if slices.ContainsFunc(entries, func(e transcript.Entry) bool { return e.Kind == transcript.Prompt }) {
-			taskPrompts(entries, source.TaskPrompts()) // (a script's: what they stand for)
+		if len(msg.prompts) > 0 {
+			told := source.TaskPrompts()
+			msg.typed = typedPrompts(msg.prompts, told)
+			taskPrompts(entries, told) // (a script's: what they stand for)
 		}
 		msg.size, msg.mod, msg.path, msg.end, msg.entries, msg.appended = st.Size(), st.ModTime(), path, end, entries, appended
 		return msg
@@ -202,6 +206,10 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		} else if !msg.appended { // (another transcript, rewritten: none in it)
 			log.asked = time.Time{}
 		}
+		if msg.appended {
+			msg.typed = append(slices.Clip(log.typed), msg.typed...)
+		}
+		log.typed = msg.typed
 		entries := msg.entries
 		if msg.appended { // (those kept, then what came since: the last keepEntries)
 			entries = append(slices.Clip(log.entries), entries...)
@@ -625,6 +633,18 @@ func promptTexts(entries []transcript.Entry) []readPrompt {
 	for _, e := range entries {
 		if e.Kind == transcript.Prompt {
 			out = append(out, readPrompt{e.Text, e.At})
+		}
+	}
+	return out
+}
+
+// typedPrompts: the texts of prompts, those a script sent left out (told:
+// see source.TaskPrompts)
+func typedPrompts(prompts []readPrompt, told map[string]string) []string {
+	var out []string
+	for _, p := range prompts {
+		if told[source.PromptKey(p.text)] == "" {
+			out = append(out, p.text)
 		}
 	}
 	return out

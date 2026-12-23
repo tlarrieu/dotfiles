@@ -324,6 +324,9 @@ func newDemo(filter string) *model {
 	spaces, tickets := demoSpaces(now)
 	m := newModel(append(rows, tickets...), board.Status{Spaces: spaces}, filter)
 	m.details, m.logs, m.where, m.issues = details, demoLogs(now), nil, demoIssues(now)
+	for _, l := range m.logs {
+		l.typed = typedPrompts(promptTexts(l.entries), nil)
+	}
 	m.tickets = demoTickets(now)
 	demoUnspawned(m)
 	m.crews = demoCrews(now)

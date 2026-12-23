@@ -959,7 +959,7 @@ var keyRows = []struct {
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "open in nvim"}, {"T", "agent: take over from its terminal"}, {"o", "open in browser"}, {"yy", "copy link"},
 			{"A", "my note"},
-			{"f", "agent: start"}, {"i", "agent: prompt"}, {"x", "agent: close"}, {"m/M/E", "agent: model / permission mode / effort"},
+			{"f", "agent: start"}, {"i", "agent: prompt (ctrl+p/n: past ones)"}, {"x", "agent: close"}, {"m/M/E", "agent: model / permission mode / effort"},
 			{"R", "agent: restart (on the claude installed since)"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"}, {"e", "acknowledge"},
 			{"p", "agent: push, resolve"}, {"O", "merge queue in browser"}}, nil},

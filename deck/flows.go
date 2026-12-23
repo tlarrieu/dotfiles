@@ -77,7 +77,9 @@ type ask struct {
 	// Inline: the rows its box took, unfocused, as it opened (see
 	// agentBox): kept, what it grows by drawn over (see paneBody)
 	reserved int
-	empty    bool // Enter sending it empty too (else: nothing done)
+	// My prompts to its agent, gone back to (ctrl+p, see history.go)
+	past  history
+	empty bool // Enter sending it empty too (else: nothing done)
 	// ctrl+c: what it's on dropped with it (my note cleared, see annotate):
 	// what's told ("Note cleared"), its undo (ctrl+z, see undoDiscard)
 	dropped func() (string, func())
@@ -677,7 +679,7 @@ type askMsg struct {
 // starting so: enter runs the first), none once it's a prompt
 func (a *ask) shown() []skill {
 	v := a.input.Value()
-	if v == "" || a.bash { // (once / is typed; a shell command: none)
+	if v == "" || a.bash || a.recalled() { // (once / is typed; a shell command, a prompt gone back to: none)
 		return nil
 	}
 	if v != "" && (!strings.HasPrefix(v, "/") || strings.ContainsAny(v, " \t\n")) {
@@ -748,9 +750,17 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 			a.sel = min(a.sel+1, len(shown)-1)
 			return nil
 		}
+		if a.pane && msg.String() == "ctrl+n" {
+			m.recall(a, -1)
+			return nil
+		}
 	case "up", "ctrl+p":
 		if len(shown) > 0 {
 			a.sel = max(a.sel-1, -1)
+			return nil
+		}
+		if a.pane && msg.String() == "ctrl+p" {
+			m.recall(a, 1)
 			return nil
 		}
 	case "tab", "enter":
@@ -807,13 +817,17 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	if msg.Type == tea.KeyRunes && strings.HasSuffix(string(msg.Runes), ":") { // (a :name: typed whole: its emoji)
 		a.emojiClosed()
 	}
-	// A /word typed: its first match picked, for tab or enter to take
-	if shown := a.shown(); strings.HasPrefix(a.input.Value(), "/") && len(shown) > 0 {
-		a.sel = 0
-	} else {
-		a.sel = -1
-	}
+	a.pickFirst()
 	return cmd
+}
+
+// pickFirst: a /word typed: its first match picked, for tab or enter to
+// take; none else
+func (a *ask) pickFirst() {
+	a.sel = -1
+	if strings.HasPrefix(a.input.Value(), "/") && len(a.shown()) > 0 {
+		a.sel = 0
+	}
 }
 
 // update: msg to the input, at its tallest (it scrolls to keep its cursor

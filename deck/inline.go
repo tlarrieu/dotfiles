@@ -79,12 +79,8 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 	a.pane, a.session, a.row = true, session, r.Key
 	a.setBash(false) // (the agents' glyph, its prompt: as a new agent's, see openAgentAsk)
 	if d, ok := m.drafts[session]; ok {
-		a.input.SetValue(d.Text)
 		a.images = append([]string(nil), d.Images...)
-		if cmd, ok := strings.CutPrefix(d.Text, "!"); ok { // (a shell command's: its mode back)
-			a.setBash(true)
-			a.input.SetValue(strings.TrimLeft(cmd, " "))
-		}
+		a.setText(d.Text)
 	}
 	if !m.detailShown() {
 		m.detailFull, a.back = true, true
@@ -142,6 +138,9 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 func (m *model) closeInline() {
 	a := m.ask
 	m.ask = nil
+	if a.recalled() { // (as it was: in the history still; what I was typing kept)
+		a.setText(a.past.texts[0])
+	}
 	if a.back {
 		m.detailFull = false
 	}
@@ -220,6 +219,17 @@ func (m *model) agentState(session string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// setText: text in the input (as marked tells it: a shell command's, its
+// mode with it)
+func (a *ask) setText(text string) {
+	cmd, bash := strings.CutPrefix(text, "!")
+	if bash {
+		text = strings.TrimLeft(cmd, " ")
+	}
+	a.setBash(bash)
+	a.input.SetValue(text)
 }
 
 // marked: text, "! " before it in a shell command
