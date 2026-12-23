@@ -21,10 +21,12 @@ import (
 // of agents too, whatever's selected (see countAgents)
 
 // dirtyEvery: how often it's counted; dirtyShare: at least that
-// many times as long as counting takes (a large repository's: a second)
+// many times as long as counting takes (a large repository's, its files
+// untracked looked for everywhere, on several cores at once: a second of
+// them, each half a minute)
 const (
 	dirtyEvery = 2 * time.Second
-	dirtyShare = 10
+	dirtyShare = 45
 	// agentsEvery: as dirtyEvery, of the other rows' agents' checkouts
 	agentsEvery = 10 * time.Second
 )
