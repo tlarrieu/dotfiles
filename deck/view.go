@@ -293,7 +293,7 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 		}
 		return m.workingCard(wrap(text, max(width-4, 1), dim.Faint(true)), starting, width)
 	}
-	// At work on a prompt sent, not in its transcript yet: Thinking… on
+	// At work on a prompt sent, not in its transcript yet: Thinking on
 	// that prompt's card, not on its last turn's (see promptTail)
 	typing := m.inlineOn(r) != nil
 	running := r.Agent == "running"
@@ -309,7 +309,7 @@ func (m *model) agentFoot(r *board.Row, width int) []string {
 	if r == nil || r.Session == "" || m.eggFor(r) == eggFailed {
 		return nil
 	}
-	onSent := r.Agent == "running" && m.sending(r.Session) >= 0 // (Thinking… on it: see agentContent)
+	onSent := r.Agent == "running" && m.sending(r.Session) >= 0 // (Thinking on it: see agentContent)
 	foot := append(m.crewCard(r.Session, r.Agent == "running", width), m.requestCard(r.Session, width)...)
 	if m.peekOn != nil { // (a peek's: to look, no prompt to type, see peek.go)
 		return foot

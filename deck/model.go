@@ -247,7 +247,7 @@ type model struct {
 	liveAsked string      // (the last one to be, when)
 	liveAt    time.Time
 	pollArmed bool
-	// The Thinking… label's glow (see glow.go): its frame due, its time
+	// The Thinking label's glow (see glow.go): its frame due, its time
 	glowArmed bool
 	glowAt    time.Time
 

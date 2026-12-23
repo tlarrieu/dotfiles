@@ -323,7 +323,7 @@ func newDemo(filter string) *model {
 	rows, details := demoRows(now)
 	spaces, tickets := demoSpaces(now)
 	m := newModel(append(rows, tickets...), board.Status{Spaces: spaces}, filter)
-	m.details, m.logs, m.where, m.issues = details, demoLogs(), nil, demoIssues(now)
+	m.details, m.logs, m.where, m.issues = details, demoLogs(now), nil, demoIssues(now)
 	m.tickets = demoTickets(now)
 	demoUnspawned(m)
 	m.crews = demoCrews(now)
@@ -413,7 +413,7 @@ func demoCrews(now time.Time) map[string]transcript.Crew {
 }
 
 // The demo agents' transcripts, by session
-func demoLogs() map[string]*agentLog {
+func demoLogs(now time.Time) map[string]*agentLog {
 	t := func(kind transcript.Kind, name, text string, lines int) transcript.Entry {
 		return transcript.Entry{Kind: kind, Name: name, Text: text, Lines: lines}
 	}
@@ -435,7 +435,7 @@ func demoLogs() map[string]*agentLog {
 			t(transcript.Text, "", "Credit notes make totals negative since **#4090** (deployed 4h ago): `Money#round` never expected one. "+
 				"It's ours (`app/models/money.rb`). Fix: round the absolute value, keep the sign. Shall I?", 0),
 		}},
-		"2": {static: true, entries: []transcript.Entry{
+		"2": {static: true, asked: now.Add(-200 * time.Second), entries: []transcript.Entry{
 			t(transcript.Prompt, "", "/fix acme/api#4127", 0),
 			t(transcript.Tool, "Bash", "gh pr checks 4127", 0),
 			t(transcript.Result, "", "rspec (2/4)\tfail\t3m12s", 7),

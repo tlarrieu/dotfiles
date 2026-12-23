@@ -35,6 +35,7 @@ type agentLog struct {
 	err     string
 	waiting bool              // its transcript not written yet (Claude Code writes it on its first prompt)
 	static  bool              // the demo's: never read
+	asked   time.Time         // when its latest prompt was taken (zero: not said), were it in entries no more
 	retry   *transcript.Entry // its request failed, tried again: nothing come since (see retrying)
 
 	// Rendered, for this width (rendering it all each frame is too slow):
@@ -196,6 +197,11 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	log.err, log.waiting = msg.err, false // (there now)
 	if msg.err == "" {
 		m.promptsRead(msg.session, msg.prompts) // (its prompts pending: in it now)
+		if n := len(msg.prompts); n > 0 {
+			log.asked = msg.prompts[n-1].at
+		} else if !msg.appended { // (another transcript, rewritten: none in it)
+			log.asked = time.Time{}
+		}
 		entries := msg.entries
 		if msg.appended { // (those kept, then what came since: the last keepEntries)
 			entries = append(slices.Clip(log.entries), entries...)
@@ -240,7 +246,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	case len(log.entries) == 0 && len(live) > 0 && !running: // (why its turn failed, say)
 		return cardBox(live, width)
 	case len(log.entries) == 0 && len(live) > 0:
-		return m.workingCard(live, thinking, width)
+		return m.workingCard(live, m.thinkingLabel(log.asked), width)
 	case log.waiting, len(log.entries) == 0: // (no transcript yet: nothing said, in a card as its turns are)
 		if typing { // (the prompt's card alone)
 			return nil
@@ -251,14 +257,14 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, m.toolsOpen)
 		log.width, log.open = width, m.toolsOpen
 	}
-	// Its agent at work: Thinking… on its last card's bottom left, glowing
+	// Its agent at work: Thinking on its last card's bottom left, glowing
 	// (see thinkingStyle)
 	last := log.lastCard
 	if turn := withLive(log.last, live); running && len(turn) > 0 {
-		label := thinking
+		label := m.thinkingLabel(log.asked)
 		if e := m.retrying(session); e != nil { // (under what it said)
 			turn = withLive(turn, wrap(e.Text, max(width-4, 1), red))
-			label = gThinking + " Retrying, " + e.Name + "…"
+			label = gThinking + " Retrying, " + e.Name
 		}
 		last = m.workingCard(turn, label, width)
 	} else if len(live) > 0 {
@@ -285,11 +291,30 @@ func (m *model) retrying(session string) *transcript.Entry {
 }
 
 // thinking: its agent at work, on its last card's bottom border (see agentTab)
-const thinking = gThinking + " Thinking…"
+const thinking = gThinking + " Thinking"
+
+// thinkingShort: for how long it's thinking before it's told how long
+const thinkingShort = 10 * time.Second
+
+// thinkingLabel: thinking, then for how long, its prompt taken at since
+// (zero: not known), past thinkingShort: "Thinking · 1m 5s"
+func (m *model) thinkingLabel(since time.Time) string {
+	d := m.now.Sub(since)
+	if since.IsZero() || d < thinkingShort {
+		return thinking
+	}
+	return thinking + " · " + spelled(d)
+}
+
+// spelled: a duration to the second, as Claude Code tells its turns'
+// ("42s", "1m 5s", "1h 2m 5s")
+func spelled(d time.Duration) string {
+	return strings.NewReplacer("h", "h ", "m", "m ").Replace(d.Truncate(time.Second).String())
+}
 
 // starting: its agent on its way, on its first prompt's card's bottom
 // border (see agentContent)
-const starting = gAgentSpawning + " Starting its agent…"
+const starting = gAgentSpawning + " Starting its agent"
 
 // workingCard: lines in a card width wide, label on its bottom left, it
 // alone glowing (see thinkingStyle)

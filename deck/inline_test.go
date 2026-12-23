@@ -220,7 +220,7 @@ func TestPromptInlineNarrow(t *testing.T) {
 	}
 }
 
-// Its agent at work: its last turn's card's border blue, Thinking… on its
+// Its agent at work: its last turn's card's border blue, Thinking on its
 // bottom left, a prompt pending under it; at rest: not. Their blue eased
 // in and out together: dimmed (the blue into the background), lit midway,
 // smoothly; without a theme's blue: dimmed, still
@@ -338,7 +338,7 @@ func TestInlineBash(t *testing.T) {
 }
 
 // Its agent at work on a prompt sent, not in its transcript yet:
-// Thinking… on that prompt's card (its bottom), not on its last turn's;
+// Thinking on that prompt's card (its bottom), not on its last turn's;
 // queued ones under it as they were
 func TestThinkingOnSent(t *testing.T) {
 	m, _ := demoModel(t)
@@ -658,7 +658,7 @@ func TestAgentBoxAlways(t *testing.T) {
 	}
 }
 
-// A ticket to mark done (Blink): its whole row glowing as Thinking…
+// A ticket to mark done (Blink): its whole row glowing as Thinking
 // (eased between the background and each part's own color, the theme's):
 // its merged glyph in magenta, its title in the foreground, its author
 // (faint) at half of it, none faded, frames due; without the theme's
@@ -711,7 +711,7 @@ func TestShippedGlows(t *testing.T) {
 	}
 }
 
-// The prompt its agent works on, Thinking… on its card: its lines
+// The prompt its agent works on, Thinking on its card: its lines
 // as wide as the plain card's, none cut short (cardBox once padded them
 // in place, the card at work padding them again: a … for each border)
 func TestWorkingPromptCardFits(t *testing.T) {
@@ -722,7 +722,7 @@ func TestWorkingPromptCardFits(t *testing.T) {
 	for _, width := range []int{40, 60, 81} {
 		for _, working := range []bool{false, true} {
 			for _, l := range m.promptTail("s", working, width) {
-				if s := ansi.Strip(l); w(l) != width || strings.Contains(s, "…") && !strings.Contains(s, "Thinking…") {
+				if s := ansi.Strip(l); w(l) != width || strings.Contains(s, "…") {
 					t.Errorf("width %d, working %v: %d wide %q", width, working, w(l), s)
 				}
 			}
@@ -731,7 +731,7 @@ func TestWorkingPromptCardFits(t *testing.T) {
 }
 
 // Queued or not, as its agent is when the prompt goes, not when it
-// opened: its turn over meanwhile, taken at once, Thinking… on it (not on
+// opened: its turn over meanwhile, taken at once, Thinking on it (not on
 // the turn before it); at work by then, though its row said otherwise,
 // queued (its terminal telling)
 func TestPromptQueuedAsSent(t *testing.T) {
@@ -762,7 +762,7 @@ func TestPromptQueuedAsSent(t *testing.T) {
 	}
 	content := ansi.Strip(strings.Join(agentLines(m, m.selected(), 80), "\n"))
 	if at, sent := strings.Index(content, thinking), strings.Index(content, gPrompt+" now this"); strings.Count(content, thinking) != 1 || at < sent {
-		t.Errorf("Thinking… not on it (%d, %d):\n%s", at, sent, content)
+		t.Errorf("Thinking not on it (%d, %d):\n%s", at, sent, content)
 	}
 
 	m.pending[r.Session] = nil
@@ -778,7 +778,7 @@ func TestPromptQueuedAsSent(t *testing.T) {
 
 // Prompts queued for an agent at work: queued still while its turn goes
 // on, sending once a new one starts (on them, its terminal sending them as
-// one), though deck never saw it idle in between; Thinking… on the last of
+// one), though deck never saw it idle in between; Thinking on the last of
 // them, not on the turn before
 func TestQueuedTakenAsItWorksAgain(t *testing.T) {
 	m, _ := demoModel(t)
@@ -806,6 +806,6 @@ func TestQueuedTakenAsItWorksAgain(t *testing.T) {
 	}
 	content := ansi.Strip(strings.Join(agentLines(m, m.selected(), 80), "\n"))
 	if at, last := strings.Index(content, thinking), strings.Index(content, gPrompt+" and that"); strings.Count(content, thinking) != 1 || at < last {
-		t.Errorf("Thinking… not on them (%d, %d):\n%s", at, last, content)
+		t.Errorf("Thinking not on them (%d, %d):\n%s", at, last, content)
 	}
 }

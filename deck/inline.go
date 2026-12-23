@@ -104,7 +104,7 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 		m.sends++
 		id := m.sends
 		// Queued if its agent's at work as it goes, not as the prompt opened
-		// (its turn over meanwhile: taken at once, Thinking… on it, see
+		// (its turn over meanwhile: taken at once, Thinking on it, see
 		// sending): as the rows tell, then as the daemon does (see
 		// gotPromptSent)
 		if state, ok := m.agentState(session); ok {
@@ -196,7 +196,7 @@ func (a *ask) setBash(on bool) {
 
 // tookQueued: the prompts queued for an agent whose new turn started
 // (was, now: their starts, by session, see board.Status's Turns): on them,
-// its harness sending those queued as one, sending now, Thinking… on them
+// its harness sending those queued as one, sending now, Thinking on them
 // (see sending) until its transcript has them, not on the turn before.
 // Its turn's start, not its state: the moment idle between its two turns
 // too short for deck to see (see watch)
@@ -407,7 +407,7 @@ func (m *model) sending(session string) int {
 // promptTail: under session's transcript, the prompts sent it pending
 // (faint, as a turn to come: sending, queued), each a card (its draft:
 // in its box, see agentBox). working: its agent at work on the
-// one sending (see sending): Thinking… on its bottom left, as agentTab's
+// one sending (see sending): Thinking on its bottom left, as agentTab's
 // last card's
 func (m *model) promptTail(session string, working bool, width int) []string {
 	var out []string
@@ -430,7 +430,7 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 		// Its state on its top border (no lines of its own)
 		card := cardBox(lines, width)
 		if i == on {
-			card = m.workingCard(lines, thinking, width)
+			card = m.workingCard(lines, m.thinkingLabel(p.at), width)
 		}
 		card[0] = cardLabel(state, width, cardLine)
 		out = append(out, card...)

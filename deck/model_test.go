@@ -979,7 +979,7 @@ func TestSpawnAgentTab(t *testing.T) {
 
 // Its agent starting: its first prompt, as a turn to come: mine (s:
 // --prompt), else agent-pr's, its mark's (none yet: what it's for); on
-// its card, its agent starting told on it, as Thinking…
+// its card, its agent starting told on it, as Thinking
 func TestSpawnPrompt(t *testing.T) {
 	m, _ := demoModel(t)
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())

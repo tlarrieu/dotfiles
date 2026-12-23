@@ -12,7 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// The Thinking… label (see agentTab): its blue eased in and out, from
+// The Thinking label (see agentTab): its blue eased in and out, from
 // dimmed to lit and back, as long as its agent's at work: between the
 // theme's blue blended into its background (see glowFrom) and the blue
 // itself. Without a theme (or one from before its blue): dimmed, still.
@@ -77,7 +77,7 @@ func shippedGlows() bool { return glowFrom != "" && glowTones[""] != "" }
 type glow float64
 
 // shippedGlow: a row's glow, now: a row to mark done's eased as the
-// Thinking… label; none for any other row, or without the theme's colors
+// Thinking label; none for any other row, or without the theme's colors
 // (blinking instead)
 func (m *model) shippedGlow(r *board.Row) glow {
 	if !r.Blink || !shippedGlows() {

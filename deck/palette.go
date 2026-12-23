@@ -27,7 +27,7 @@ import (
 // ticket's facts, see ticketTab): a tenth of the foreground into the
 // background, dimmed without a theme. Code fenced (see markdown)
 // on the prompts' background, inline on the theme's code one (darker,
-// else the same), none without a theme. The Thinking… label's
+// else the same), none without a theme. The Thinking label's
 // glow (see glow.go): from the background (glowFrom) to the theme's blue
 // (glowTo), "" without; a ticket's to mark done (see glowed): to each
 // part's color, the theme's (glowTones: by terminal color, "" for the
