@@ -284,7 +284,7 @@ func TestBarMode(t *testing.T) {
 	if got := bottom(); !strings.HasPrefix(got, "  "+gModeNormal+"  ") {
 		t.Errorf("gz, nothing: %q", got)
 	}
-	press(m, "é")
+	press(m, "ctrl+f")
 	if got := bottom(); !strings.HasPrefix(got, "  "+gModeInsert+"  ") {
 		t.Errorf("filtering: %q", got)
 	}

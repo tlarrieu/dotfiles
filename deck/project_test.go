@@ -76,7 +76,7 @@ func TestProjectAgents(t *testing.T) {
 	}
 
 	// Typing: nothing lost; behind neovim: once it's over
-	press(m, "é")
+	press(m, "ctrl+f")
 	m.Update(projectMsg{dir: dir, next: true})
 	if !m.filtering || m.selected().Session != "old" {
 		t.Error("shown over a dialog")

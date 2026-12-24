@@ -229,8 +229,8 @@ func TestNvimGitAnywhere(t *testing.T) {
 		{"a question", false, func(t *testing.T, m *model) {
 			m.confirm = &confirm{title: "Sure?", lines: []string{"Really"}, yes: "Yes", onYes: func() tea.Cmd { return nil }}
 		}},
-		{"the filter", false, func(t *testing.T, m *model) { press(m, "tab", "é"); typed(m, "inv") }},
-		{"help", false, func(t *testing.T, m *model) { press(m, "?") }},
+		{"the filter", false, func(t *testing.T, m *model) { press(m, "tab", "ctrl+f"); typed(m, "inv") }},
+		{"help", false, func(t *testing.T, m *model) { press(m, "g", "?") }},
 		{"a chord", false, func(t *testing.T, m *model) { press(m, "z") }},
 		{"a note told", false, func(t *testing.T, m *model) { note(m) }},
 	} {

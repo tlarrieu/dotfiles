@@ -99,12 +99,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		}
 	}
 	for _, h := range d.Hidden { // folded: its head, why it's hidden (its threads: on their own, as of a review not listed)
-		lines := []string{hiddenHead(h, now, inner)}
-		if h.ID != "" && h.ID == open { // (its text, the cursor on it)
-			if body := cleanBody(h.Body); body != "" {
-				lines = append(append(lines, cardRule), markdown(body, inner, plain())...)
-			}
-		}
+		lines := hiddenLines(h, h.ID != "" && h.ID == open, now, inner)
 		at := hiddenStop(h)
 		at.to = len(lines)
 		cards = append(cards, card{at: h.At, lines: lines, stops: grouped([]stop{at}, &group)})
@@ -209,6 +204,16 @@ func pushCards(history []pushed, inner int, now time.Time) []card {
 func hiddenHead(h review, now time.Time, width int) string {
 	head := ansi.Strip(saidHead(h.Author, h.Bot, h.State, h.At, now, width))
 	return cut(dim.Render(head+" · hidden ("+h.Hidden+")"), width)
+}
+
+// hiddenLines: h's lines: its head; open (the cursor on it, the search in
+// it): its text too
+func hiddenLines(h review, open bool, now time.Time, width int) []string {
+	lines := []string{hiddenHead(h, now, width)}
+	if body := cleanBody(h.Body); open && body != "" {
+		lines = append(append(lines, cardRule), markdown(body, width, plain())...)
+	}
+	return lines
 }
 
 // openFirst: threads, the open ones first, as they came otherwise

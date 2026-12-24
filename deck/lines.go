@@ -45,6 +45,7 @@ type codeRow struct {
 	path        string
 	split, file bool
 	left, right lineRef
+	texts       []rowText // as searched (see searchdiff.go), till they're its marks'
 }
 
 // ref: c's line on its right (the new code's), else its left; the other
@@ -176,6 +177,11 @@ func (m *model) enterLines(r *board.Row) tea.Cmd {
 	if h := m.hunkShown(m.paneFrom, m.paneTo); h >= 0 {
 		from = h + m.paneDrop
 	}
+	if s := &m.search; s.query != "" && s.at >= 0 && s.at < len(s.hits) { // (on the match I'm on, in sight)
+		if at := s.hits[s.at].spans[0].line; at >= m.paneFrom && at < m.paneTo {
+			from = at + m.paneDrop
+		}
+	}
 	for i, c := range m.paneCodes {
 		if c.at >= from && !c.file {
 			at = i
@@ -202,6 +208,8 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 	c, codes := m.lines, m.paneCodes
 	on, onStop := m.lineStop()
 	switch k {
+	case "é", "?", "n", "N": // (searched: the cursor on the match, see cursorTo)
+		return nil, false
 	case "ctrl+d", "ctrl+u", "h", "left", "l", "right", "þ", "ß": // (from the line it's under)
 		c.stop = ""
 	}
@@ -297,7 +305,7 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 	case "g": // (gg's first: the first row, see model's chords)
 		return nil, false
 	default:
-		return nil, !strings.HasPrefix(k, "ctrl+") && k != "?" && k != "tab" && k != "shift+tab" // (the pane's others: not in the mode)
+		return nil, !strings.HasPrefix(k, "ctrl+") && k != "tab" && k != "shift+tab" // (the pane's others: not in the mode)
 	}
 	if c.anchor >= 0 && codes[c.at].file { // (a range: of lines alone, its file's head left out)
 		c.at = min(c.at+1, len(codes)-1)

@@ -178,3 +178,153 @@ func TestPeekFade(t *testing.T) {
 		t.Errorf("image kept: %q", got)
 	}
 }
+
+// A search in a peek: its own, over its frame; esc: it cleared, then the
+// peek closed; deck's kept under it, found again as é, enter in it
+func TestPeekSearch(t *testing.T) {
+	m, s := demoModel(t)
+	s.replies["github_pr_diff"] = demoDiff
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 44})
+	pickKey(t, m, "linear:INV-31")
+	press(m, "é")
+	typed(m, "clamp")
+	press(m, "enter")
+	m.View()
+	at, n, scroll := m.search.at, len(m.search.hits), m.scroll
+	if at < 0 || n == 0 {
+		t.Fatalf("nothing found under it: %d of %d", at, n)
+	}
+	drain(m, m.openPeek("https://github.com/acme/api/pull/4127"))
+	press(m, "3") // (its Code tab)
+	m.View()
+	p := m.peekShown()
+	if len(p.search.hits) != 0 || p.search.query != "" {
+		t.Errorf("deck's search in it: %q", p.search.query)
+	}
+	press(m, "é")
+	if m.View(); m.barModeOf() != modeInsert {
+		t.Error("not told as typing")
+	}
+	typed(m, "qround") // (q, a letter)
+	if m.peekShown() == nil {
+		t.Fatal("closed by a letter")
+	}
+	press(m, "esc")
+	if m.peekShown() == nil {
+		t.Fatal("closed by esc, typing")
+	}
+	press(m, "é")
+	typed(m, "round")
+	v := ansi.Strip(m.View())
+	_, py, _, height := m.peekBox()
+	if box := lineOf(strings.Split(v, "\n"), gSearch+"  round"); box <= py || box >= py+height-1 {
+		t.Errorf("its box not in its frame (%d):\n%s", box, v)
+	}
+	press(m, "enter")
+	m.View()
+	total := len(p.search.hits)
+	if total < 8 || p.search.at != 0 {
+		t.Fatalf("on %d of %d", p.search.at, total)
+	}
+	files := map[string]bool{}
+	for i := range total {
+		v := m.View()
+		if p.search.at != i || len(p.search.hits) != total {
+			t.Fatalf("n: %d of %d, not %d of %d", p.search.at, len(p.search.hits), i, total)
+		}
+		if strings.Contains(v, foldMark) {
+			t.Fatal("a mark shown")
+		}
+		files[p.search.hits[i].file] = true
+		if last := ansi.Strip(v[strings.LastIndex(v, "\n")+1:]); !strings.Contains(last, "round "+itoa(i+1)+"/"+itoa(total)) || w(last) > m.width {
+			t.Errorf("not told: %q", last)
+		}
+		press(m, "n")
+	}
+	if len(files) < 4 {
+		t.Errorf("files gone through: %v", files)
+	}
+	if m.search.query != "clamp" || m.search.at != at || len(m.search.hits) != n || m.scroll != scroll {
+		t.Errorf("deck's changed under it: %q, %d of %d, at %d", m.search.query, m.search.at, len(m.search.hits), m.scroll)
+	}
+	press(m, "esc")
+	if m.View(); m.peekShown() == nil || p.search.query != "" {
+		t.Fatal("esc: not its search alone cleared")
+	}
+	press(m, "esc")
+	if m.View(); m.peekShown() != nil || m.search.query != "clamp" {
+		t.Errorf("esc: not back to deck, its search kept: %q", m.search.query)
+	}
+	// é, enter in it: the last one, deck's
+	drain(m, m.openPeek("https://github.com/acme/api/pull/4127"))
+	press(m, "é", "enter")
+	if m.View(); m.peekShown().search.query != "clamp" {
+		t.Errorf("the last one: %q", m.peekShown().search.query)
+	}
+}
+
+// Opened as deck's search is typed: that one kept, typed no more
+func TestPeekOverTyping(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 44})
+	pickKey(t, m, "linear:INV-31")
+	press(m, "é")
+	typed(m, "clamp")
+	drain(m, m.openPeek("https://github.com/acme/api/pull/4127"))
+	m.View()
+	if m.search.typing || m.search.query != "clamp" || cursorAt.Load() != nil {
+		t.Errorf("typed still under it: %v, %q", m.search.typing, m.search.query)
+	}
+}
+
+// Its Agent tab read, all of it as it's searched: for the peek's search, not
+// deck's
+func TestPeekSearchAgent(t *testing.T) {
+	m := searchModel(t, 5)
+	key := m.selected().Key
+	session := m.selected().Session
+	m.detailFull = false
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 44})
+	pickKey(t, m, "linear:INV-31")
+	drain(m, m.openPeek("https://github.com/"+strings.Replace(strings.TrimPrefix(key, "pr:"), "#", "/pull/", 1)))
+	p := m.peekShown()
+	p.tab, p.tabRow = tabAgent, key
+	if got := m.searchersOf(session); len(got) != 0 {
+		t.Errorf("searched by %d, none typed", len(got))
+	}
+	press(m, "é")
+	typed(m, "needle")
+	press(m, "enter")
+	m.View()
+	if len(p.search.hits) != 1 || p.search.at != 0 {
+		t.Errorf("on %d of %d", p.search.at, len(p.search.hits))
+	}
+	if got := m.searchersOf(session); len(got) != 1 || got[0] != &p.search {
+		t.Errorf("searched by %v", got)
+	}
+}
+
+// The demo's: something for é to go through
+func TestDemoSearch(t *testing.T) {
+	m := newDemo("")
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 44})
+	pickKey(t, m, "pr:acme/api#4127")
+	drain(m, m.fetchDetails())
+	showTab(m, tabDiff)
+	drain(m, m.fetchDetails())
+	m.View()
+	press(m, "h")
+	m.View()
+	press(m, "é")
+	typed(m, "round")
+	press(m, "enter")
+	if m.View(); len(m.search.hits) < 8 || m.search.noisy != 1 {
+		t.Errorf("%d found, %d in noise", len(m.search.hits), m.search.noisy)
+	}
+	press(m, "é")
+	typed(m, "2k rows")
+	press(m, "enter")
+	if m.View(); len(m.search.hits) != 1 || m.search.open != "t2" {
+		t.Errorf("its resolved thread: %d found, %q unfolded", len(m.search.hits), m.search.open)
+	}
+}

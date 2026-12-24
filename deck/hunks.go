@@ -160,6 +160,6 @@ func (m *model) diffBuilt(r *board.Row, tab, width int, d *rowDiff, threads []th
 // view lays them out
 func diffDrawn(d *rowDiff, threads []thread, seen time.Time, view codeView) string {
 	entries, hidden := codeLayout(d, threads, view)
-	return fmt.Sprintf("%#v %v %v %v %v %v %v %d", threads, entries, hidden, view.hideNoise, view.focus,
-		view.noise != nil, view.specs != nil, seen.UnixNano())
+	return fmt.Sprintf("%#v %v %v %v %v %v %v %d %v %v", threads, entries, hidden, view.hideNoise, view.focus,
+		view.noise != nil, view.specs != nil, seen.UnixNano(), view.marked, view.slid)
 }

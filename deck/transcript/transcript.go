@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"regexp"
 	"slices"
@@ -50,6 +51,16 @@ const Tail = 2 << 20
 // where its last whole line ends now (one still being written: read whole
 // next time). A running agent's grows by a line or two a poll: read alone
 func Read(path string, after int64) (entries []Entry, end int64, appended bool, err error) {
+	return read(path, after, Tail)
+}
+
+// ReadAll: all of the transcript at path; where its last whole line ends
+func ReadAll(path string) (entries []Entry, end int64, err error) {
+	entries, end, _, err = read(path, 0, math.MaxInt64)
+	return entries, end, err
+}
+
+func read(path string, after, tail int64) (entries []Entry, end int64, appended bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, 0, false, err
@@ -61,7 +72,7 @@ func Read(path string, after int64) (entries []Entry, end int64, appended bool, 
 	}
 	from, appended := after, after > 0 && after <= st.Size()
 	if !appended {
-		from = max(st.Size()-Tail, 0)
+		from = max(st.Size()-tail, 0)
 	}
 	data, err := io.ReadAll(io.NewSectionReader(f, from, st.Size()-from))
 	if err != nil {

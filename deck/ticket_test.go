@@ -360,7 +360,7 @@ func TestBarRow(t *testing.T) {
 	for key, want := range map[string]string{"pr:acme/api#4127": gGitHub + " github",
 		"sentry:101": gLevel + " sentry", "agent:1": gAgents + " agent", "place:1": gWorktree + " checkout", "local:1": gLocal + " branch"} {
 		pickKey(t, m, key)
-		if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+want+" ") || strings.Contains(b, "? keys") {
+		if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+want+" ") || strings.Contains(b, "g? keys") {
 			t.Errorf("%s, its kind: %q", key, b)
 		}
 	}
@@ -506,7 +506,7 @@ func TestStatesOrdered(t *testing.T) {
 	}
 }
 
-// The tabs' line: ? keys at its right end, over the cards' edge, dimmed; no
+// The tabs' line: g? keys at its right end, over the cards' edge, dimmed; no
 // room for it, or in a peek: none
 func TestTabsKeysHint(t *testing.T) {
 	m, _ := demoModel(t)
@@ -517,7 +517,7 @@ func TestTabsKeysHint(t *testing.T) {
 			pickKey(t, m, key)
 			lines := strings.Split(m.View(), "\n")
 			top := ansi.Strip(lines[0])
-			if !strings.HasSuffix(top, "  ? keys ") || !strings.Contains(lines[0], dim.Render("? keys")) || w(top) != 200 || strings.Contains(top, " deck") {
+			if !strings.HasSuffix(top, "  g? keys ") || !strings.Contains(lines[0], dim.Render("g? keys")) || w(top) != 200 || strings.Contains(top, " deck") {
 				t.Errorf("full %v, %s: %q", full, key, top)
 			}
 		}
@@ -525,7 +525,7 @@ func TestTabsKeysHint(t *testing.T) {
 	if got := m.keysHint("tabs", 11); got != "tabs" {
 		t.Errorf("no room: %q", got)
 	}
-	if got := ansi.Strip(m.keysHint("tabs", 12)); got != "tabs  ? keys" {
+	if got := ansi.Strip(m.keysHint("tabs", 13)); got != "tabs  g? keys" {
 		t.Errorf("just room: %q", got)
 	}
 	m.peekOn = m.selected()

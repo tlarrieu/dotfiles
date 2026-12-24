@@ -43,8 +43,17 @@ type agentLog struct {
 	// its cards but the last; the last's lines, its card (drawn anew
 	// while its agent's at work, see agentTab)
 	lines, last, lastCard []string
-	width                 int  // (0: not rendered yet)
-	open                  bool // as rendered: its tools unfolded (see tools.go)
+	width                 int       // (0: not rendered yet)
+	view                  turnsView // as rendered
+
+	// For the search (see searchfold.go): whether all of its transcript's
+	// read, how many entries were let go of since; its runs' texts, by their
+	// first entry's place; its runs, of how many entries
+	whole  bool
+	first  int
+	texts  map[int]runText
+	runsOf map[int]int
+	runsIn int
 }
 
 type transcriptMsg struct {
@@ -55,6 +64,7 @@ type transcriptMsg struct {
 	end      int64
 	entries  []transcript.Entry
 	appended bool         // entries: those after the ones kept (else all of them)
+	whole    bool         // all of the transcript's read, none let go of (appended: as it was)
 	prompts  []readPrompt // the prompts in all of what was read (entries: its last keepEntries)
 	typed    []string     // those of them I typed (see agentLog)
 	err      string
@@ -106,6 +116,8 @@ func (m *model) pollTranscript() tea.Cmd {
 	}
 	m.reading[session] = true
 	where, crews := m.where, m.crewsFor(session)
+	all := m.searchesAgent(session) // (searched: all of it)
+	more := all && (log == nil || !log.whole)
 	return func() tea.Msg {
 		path, harness := where(session)
 		msg := transcriptMsg{session: session, size: size, mod: mod, request: readRequest(session)}
@@ -133,7 +145,7 @@ func (m *model) pollTranscript() tea.Cmd {
 			msg.err = err.Error()
 			return msg
 		}
-		if log != nil && path == was && st.Size() == size && st.ModTime().Equal(mod) {
+		if log != nil && path == was && st.Size() == size && st.ModTime().Equal(mod) && !more {
 			msg.entries = nil // unchanged
 			msg.size = -1
 			return msg
@@ -141,7 +153,15 @@ func (m *model) pollTranscript() tea.Cmd {
 		if path != was { // another transcript: read whole
 			end = 0
 		}
-		entries, end, appended, err := transcript.Read(path, end)
+		var entries []transcript.Entry
+		appended := false
+		if more {
+			entries, end, err = transcript.ReadAll(path)
+			msg.whole = true
+		} else {
+			entries, end, appended, err = transcript.Read(path, end)
+			msg.whole = st.Size() <= transcript.Tail
+		}
 		if err != nil {
 			msg.err = err.Error()
 			return msg
@@ -151,8 +171,8 @@ func (m *model) pollTranscript() tea.Cmd {
 			msg.retry = log.retry
 		}
 		msg.prompts = promptTexts(entries) // (before its last ones alone: a prompt pending in those before too)
-		if len(entries) > keepEntries {
-			entries = entries[len(entries)-keepEntries:]
+		if len(entries) > keepEntries && !all {
+			entries, msg.whole = entries[len(entries)-keepEntries:], false
 		}
 		if len(msg.prompts) > 0 {
 			told := source.TaskPrompts()
@@ -213,10 +233,22 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		entries := msg.entries
 		if msg.appended { // (those kept, then what came since: the last keepEntries)
 			entries = append(slices.Clip(log.entries), entries...)
-			if r := m.selected(); m.scroll <= 0 || r == nil || r.Session != msg.session { // (scrolled up in it: none gone from over what I read, see holdScroll)
-				entries = entries[max(len(entries)-keepEntries, 0):]
+			if r := m.selected(); len(m.searchersOf(msg.session)) == 0 && (m.scroll <= 0 || r == nil || r.Session != msg.session) { // (scrolled up in it: none gone from over what I read, see holdScroll; searched: all of it)
+				if gone := max(len(entries)-keepEntries, 0); gone > 0 {
+					entries, log.whole, log.texts = entries[gone:], false, nil
+					log.first += gone
+				}
 			}
+		} else {
+			if msg.whole && !log.whole && len(log.entries) > 0 { // (what came before those there, over them: see holdScroll, landSearch)
+				delete(m.tails, msg.session)
+				for _, s := range m.searchersOf(msg.session) {
+					s.loaded = true
+				}
+			}
+			log.whole, log.first, log.texts = msg.whole, 0, nil
 		}
+		log.runsOf = nil
 		log.size, log.mod, log.path, log.end, log.entries = msg.size, msg.mod, msg.path, msg.end, entries
 	}
 	log.width = 0 // (rendered anew)
@@ -263,9 +295,13 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		}
 		return emptyCard(gAgentSilent, "Nothing said yet", width)
 	}
-	if log.width != width || log.open != m.toolsOpen {
-		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, m.toolsOpen)
-		log.width, log.open = width, m.toolsOpen
+	view := turnsView{open: m.toolsOpen, first: log.first}
+	if r := m.selected(); r != nil && r.Session == session && m.shownTab() == tabAgent { // (searched: see searchfold.go)
+		view.whole, view.marked = m.searchOpen(), m.searchesAgent(session) && m.search.searching() != ""
+	}
+	if log.width != width || log.view != view {
+		log.lines, log.last, log.lastCard = renderTurnsIn(log.entries, width, view)
+		log.width, log.view = width, view
 	}
 	// Its agent at work: Thinking on its last card's bottom left, glowing
 	// (see thinkingStyle)
@@ -343,7 +379,12 @@ func cardFoot(label string, width int) string {
 // renderTurns: the cards of the turns but the last; the last's lines, its
 // card. open: its tools unfolded (see tools.go)
 func renderTurns(entries []transcript.Entry, width int, open bool) (cards, last, lastCard []string) {
-	turns := transcriptTurns(entries, max(width-4, 1), open)
+	return renderTurnsIn(entries, width, turnsView{open: open})
+}
+
+// renderTurnsIn: as renderTurns, as view tells
+func renderTurnsIn(entries []transcript.Entry, width int, view turnsView) (cards, last, lastCard []string) {
+	turns := turnsIn(entries, max(width-4, 1), view)
 	for i, turn := range turns {
 		if i == len(turns)-1 {
 			return cards, slices.Clone(turn), cardBox(turn, width) // (cardBox pads them in place)
@@ -359,6 +400,12 @@ func renderTurns(entries []transcript.Entry, width int, open bool) (cards, last,
 // under a ⎿ (tools run one after another, folded: see toolsSummary). What
 // came before a prompt: a card of its own, none atop it
 func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]string {
+	return turnsIn(entries, width, turnsView{open: open})
+}
+
+// turnsIn: as transcriptTurns, as view tells
+func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
+	open := view.open
 	var out []string
 	var starts []int // (each turn's first line in out)
 	hang := func(first, rest string, lines []string) {
@@ -375,12 +422,32 @@ func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]strin
 	// (calls: not what they returned), softened; the earlier prompts, what
 	// was answered to them (said), a step back, to read still; the rest, faint
 	var kept, calls, said [][2]int
+	var runs map[int]int // (searched: each run's lines, marked as its: see searchfold.go)
+	var runAt [][2]int   // (its first entry, its first line)
+	if view.marked || view.whole != "" {
+		runs = foldRuns(entries)
+	}
+	runEnds := map[int]int{} // (its lines' end, by its first entry)
 	for i := 0; i < len(entries); i++ {
 		e := entries[i]
 		if i == 0 || e.Kind == transcript.Prompt {
 			starts = append(starts, len(out))
 		}
 		start := len(out)
+		if n := len(runAt); n > 0 && i >= runs[runAt[n-1][0]] {
+			if _, ended := runEnds[runAt[n-1][0]]; !ended {
+				runEnds[runAt[n-1][0]] = start
+			}
+		}
+		if end, ok := runs[i]; ok {
+			runAt = append(runAt, [2]int{i, start})
+			if runID(view.first+i) == view.whole { // (unfolded by the search, whole)
+				out = append(out, runWhole(entries[i:end], width)...)
+				calls = append(calls, [2]int{start, len(out)})
+				i = end - 1
+				continue
+			}
+		}
 		// Tools run one after another, two or more: a line telling them,
 		// as Claude Code folds them
 		if e.Kind == transcript.Tool && !open {
@@ -485,6 +552,19 @@ func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]strin
 			out[j] = draw[j](out[j])
 		default:
 			out[j] = faint(out[j])
+		}
+	}
+	if view.marked {
+		for _, r := range runAt {
+			end, ok := runEnds[r[0]]
+			if !ok {
+				end = len(out)
+			}
+			for j := r[1]; j < end; j++ {
+				if out[j] != "" {
+					out[j] = markFold(runID(view.first+r[0]), out[j])
+				}
+			}
 		}
 	}
 	// Each turn's lines, no blank line at their ends nor under its rule; a

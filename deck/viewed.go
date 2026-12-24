@@ -181,6 +181,7 @@ func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 	v := m.viewedOf(key)
 	viewed, _ := m.viewedState(key)(path)
 	v.want[path] = !viewed
+	m.search.openFile = "" // (the search's opened: as it's marked)
 	m.fileJump = path
 	if !viewed && at+1 < len(m.paneFiles) {
 		m.fileJump = m.paneFiles[at+1].path

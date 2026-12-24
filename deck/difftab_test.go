@@ -53,8 +53,8 @@ func TestParseDiff(t *testing.T) {
 	if inv.path != "app/models/invoice.rb" || inv.add != 2 || inv.del != 1 || len(inv.hunks) != 1 || inv.hunks[0].in != "class Invoice" {
 		t.Errorf("invoice.rb: %+v", inv)
 	}
-	want := []diffLine{{' ', 10, "  def total", false}, {'-', 11, "    lines.sum(&:amount)", false},
-		{'+', 11, "    amount = lines.sum(&:amount)", false}, {'+', 12, "    [amount, 0].max", false}, {' ', 13, "  end", false}}
+	want := []diffLine{{' ', 10, "  def total", false, 0}, {'-', 11, "    lines.sum(&:amount)", false, 0},
+		{'+', 11, "    amount = lines.sum(&:amount)", false, 0}, {'+', 12, "    [amount, 0].max", false, 0}, {' ', 13, "  end", false, 0}}
 	if fmt.Sprint(inv.hunks[0].lines) != fmt.Sprint(want) {
 		t.Errorf("lines:\n%v\nwant\n%v", inv.hunks[0].lines, want)
 	}

@@ -116,6 +116,7 @@ func (m *model) draw() string {
 	if m.width == 0 {
 		return ""
 	}
+	m.search.inPane = false
 	useMode(m.barModeOf()) // (the pills, the bands, the cursor's row, the frame: in the mode's color)
 	listW, detailW := m.panes()
 	var body string
@@ -130,12 +131,17 @@ func (m *model) draw() string {
 	case detailW == 0:
 		body = m.viewList(listW)
 	case listW == 0:
-		body = m.viewDetail(detailW)
+		body = m.detailPane(detailW)
 	default:
-		body = lipgloss.JoinHorizontal(lipgloss.Top, m.viewList(listW), m.viewDetail(detailW))
+		body = lipgloss.JoinHorizontal(lipgloss.Top, m.viewList(listW), m.detailPane(detailW))
 	}
-	// Where the data stands (and the filter) at the bottom
+	// Where the data stands at the bottom; the filter's, the search's box over
+	// it all, typed in
 	frame := lipgloss.JoinVertical(lipgloss.Left, body, m.viewBottom())
+	if box := m.typedBox(); box != nil && !m.help && m.confirm == nil {
+		top, _ := m.typedRows()
+		frame = overlay(frame, box, max((m.width-w(box[0]))/2, 0), top)
+	}
 	if m.peekShown() != nil { // (a link peeked at, over it: see peek.go)
 		frame = m.viewPeek(frame)
 	}
@@ -183,26 +189,10 @@ func overlay(frame string, box []string, left, top int) string {
 	return strings.Join(lines, "\n")
 }
 
-// filterWidth: the filter's pill at least, inside its caps
-const filterWidth = 32
-
-// filterPill: the filter as it's typed, on a pill like a section's header
-// (see viewList), its glyph first, growing with what's typed. Drawn here,
-// the terminal's cursor in it (see cursor.go), not the input's block. Kept
-// (enter), off the pill: its glyph and text alone, where they were
-func (m *model) filterPill() string {
-	text := []rune(m.filter.Value())
-	if !m.filtering {
-		return " " + accent.Render(gFilter+" "+string(text)) // the cap's cell
-	}
-	pos := min(m.filter.Position(), len(text))
-	typed := band.Render(string(text[:pos]) + cursorMark + string(text[pos:]))
-	if len(text) == 0 {
-		typed = cursorMark + band.Faint(true).Render(m.filter.Placeholder)
-	}
-	inner := band.Render(gFilter+" ") + typed
-	inner += band.Render(strings.Repeat(" ", max(filterWidth-w(inner), 1)))
-	return banded(inner)
+// keptPill: what an input of the bottom line's holds, kept (enter), its glyph
+// first (typed: in a box over deck, see typedBox)
+func keptPill(glyph, what string) string {
+	return " " + accent.Render(glyph+" "+what)
 }
 
 // banded: s between the band's rounded ends (a pill: a section's header,
@@ -244,10 +234,10 @@ func (m *model) tabBar(build func(keys bool) []string, tabs []int, on, width int
 	return pills
 }
 
-// keysHint: line, the tabs', ? keys dimmed at its right end (room for it;
+// keysHint: line, the tabs', g? keys dimmed at its right end (room for it;
 // a peek's, its keys on the bottom line: none)
 func (m *model) keysHint(line string, width int) string {
-	keys := dim.Render("? keys")
+	keys := dim.Render("g? keys")
 	if m.peekOn != nil || w(line)+2+w(keys) > width {
 		return line
 	}
@@ -459,6 +449,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		m.holdScroll(m.selected().Session, width, len(content)-room)
 		m.landPrompt(content, room)
 	}
+	jumped = m.landSearch(content, width, room, len(top), searchLead(agent, sticky)) || jumped // (see search.go)
 	m.scroll = max(min(m.scroll, max(len(content)-room, 0)), -m.pastEnd)
 	if sticky { // (past what's left of a file under its pinned head, see snapSticky; not off the cursor)
 		if follow == nil && !jumped && lineAt < 0 && !m.lineOn() {
@@ -474,7 +465,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	}
 	all, full := len(content), content
 	m.paneFrom, m.paneTo = start, end
-	content = content[start:end:end] // (the tab's as built, kept: never appended over)
+	content = unmarked(m.litHits(content[start:end:end], start)) // (the tab's as built, kept: never appended over)
 	// What's hidden above, below, told on the window's edges (see torn);
 	// joined, above on the head's bottom rule, no line of the card's
 	// taken for it
@@ -489,7 +480,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		content = torn(content, start, all-end, width)
 	}
 	if sticky { // (the topmost file's head, pinned over the window's first lines, see stickyHead)
-		content = stickyHead(full, start, content, width)
+		content = unmarked(stickyHead(full, start, content, width))
 		content = hunkArrow(content, start, m.hunkShown(start, start+len(content))) // (see hunks.go)
 	}
 	if agent { // (the topmost turn's prompt, scrolled past: pinned there, see stickyPrompt)
@@ -976,7 +967,7 @@ func updatedAgo(d time.Duration) string {
 	return board.Span(d, true, false)
 }
 
-// The keys, by where they work (the help page, ?): a row each, broad to
+// The keys, by where they work (the help page, g?): a row each, broad to
 // specific (anywhere, on a row, in the side pane, in a mode), its name
 // atop; in a group, a key that opens a mode where it's pressed (a tab),
 // the mode's keys only those within it
@@ -986,9 +977,10 @@ var keyRows = []struct {
 }{
 	{"Anywhere", []keyGroup{
 		{"General", [][2]string{{"I", "agent: new"}, {"r", "refresh"}, {"L", "MCP login"},
-			{"ctrl+s", "git status in nvim"}, {"ctrl+,", "settings"}, {"?", "help"}, {"esc", "clear filter"}, {"ctrl+c/z", "discard / restore box"}, {"ctrl+c", "Agent tab: interrupt"}, {"q/à", "quit"}}, nil},
+			{"ctrl+s", "git status in nvim"}, {"ctrl+,", "settings"}, {"g?", "help"}, {"esc", "clear search, filter"}, {"ctrl+c/z", "discard / restore box"}, {"ctrl+c", "Agent tab: interrupt"}, {"q/à", "quit"}}, nil},
 		{"Move", [][2]string{{"j/k", "next / prev row"}, {"ctrl+d/u", "half page down / up"}, {"gg/G", "top / bottom"},
-			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"é", "filter"}}, nil},
+			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"ctrl+f", "filter"},
+			{"é/?", "search pane down / up"}, {"n/N", "next / prev match"}}, nil},
 		{"Views", [][2]string{{"b", "projects"}, {"u", "focus"}, {"ç", "worktrees"},
 			{"za", "show / hide done"}, {"gp", "pin projects"}}, nil},
 	}},
@@ -1015,11 +1007,11 @@ var keyRows = []struct {
 	}},
 	{"Modes", []keyGroup{
 		{"Line mode", [][2]string{{"j/k", "next / prev line"}, {"h/l", "old / new side"}, {"þ/ß", "next / prev hunk"},
-			{"v", "range"}, {"c", "comment / reply (agent: note)"}, {"x", "resolve comment / drop note"},
+			{"v", "range (é: to a match)"}, {"c", "comment / reply (agent: note)"}, {"x", "resolve comment / drop note"},
 			{"i", "agent: send notes"}, {"t", "nvim on this line"}, {"esc", "leave"}}, nil},
 		{"Comment mode", [][2]string{{"j/k", "next / prev comment"}, {"J/K", "next / prev thread"},
 			{"c", "reply / edit mine"}, {"C", "new comment"}, {"x", "resolve / delete mine"},
-			{"+", "react"}, {"y/o", "copy / open link"}, {"esc", "leave"}}, nil},
+			{"+", "react"}, {"é", "search, to a comment"}, {"y/o", "copy / open link"}, {"esc", "leave"}}, nil},
 	}},
 }
 
@@ -1989,6 +1981,21 @@ func empty(glyph, text, hint string, width, h int) []string {
 func emptyCard(glyph, text string, width int) []string {
 	s := dim.Render(glyph + "  " + text)
 	return cardBox([]string{strings.Repeat(" ", max((width-4-w(s))/2, 0)) + s}, width)
+}
+
+// detailPane: the details, drawn again once the search unfolded what its
+// match is in, folded what it left (see landSearch)
+func (m *model) detailPane(width int) string {
+	out := m.viewDetail(width)
+	for range 5 { // (a file, then a thread or a line in it, then the cursor on it: a few times at most)
+		if !m.search.again {
+			break
+		}
+		m.search.again = false
+		out = m.viewDetail(width)
+	}
+	m.search.again = false
+	return out
 }
 
 func (m *model) viewDetail(width int) string {

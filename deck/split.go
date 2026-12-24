@@ -78,7 +78,8 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 	// view colors it (one block, the same: colored once, for either)
 	texts := lineTexts(lines)
 	colored := codeColored(file, strings.Join(texts, "\n"))
-	side := func(right bool) []string { // (a side's lines, a row each, blank: none there)
+	texted := make([][]rowText, len(rows)) // (as searched: see searchdiff.go)
+	side := func(right bool) []string {    // (a side's lines, a row each, blank: none there)
 		ls := make([]diffLine, len(rows))
 		ms := make([]lipgloss.Style, len(rows))
 		ts := make([]string, len(rows))
@@ -107,6 +108,24 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 		if right {
 			width = rw
 		}
+		lead, from := codeCols(ls, true).lead(), 2
+		if right {
+			from += lw + splitSepW
+		}
+		for k, r := range rows {
+			at := r.left
+			if right {
+				at = r.right
+			}
+			if at < 0 {
+				continue
+			}
+			t := rowText{text: ts[k], col: from + lead, room: max(width-lead, 1), line: at, slides: true, right: right, again: !right && r.left == r.right}
+			if ls[k].show > 0 {
+				t.skip = slideTo(ls[k].show-1, t.room)
+			}
+			texted[k] = append(texted[k], t)
+		}
 		out := diffLinesIn(ls, ts, cs, width, plain(), true, ms)
 		for k, r := range rows { // (blank: nothing drawn, its number's rule neither)
 			if r.left < 0 && !right || r.right < 0 && right {
@@ -120,7 +139,7 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 	var stops []stop
 	var codes []codeRow
 	for k, r := range rows {
-		c := codeRow{at: len(out), split: true}
+		c := codeRow{at: len(out), split: true, texts: texted[k]}
 		if r.left >= 0 && lines[r.left].sign == '-' {
 			c.left = lineRef{"LEFT", lines[r.left].num}
 		}

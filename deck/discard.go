@@ -12,7 +12,7 @@ import (
 // what's typed gone, the draft it was opened on too (an edit: its comment
 // as it was; my note's: the note cleared); ctrl+z, while its note
 // shows, brings it back as it was (esc: closed, kept). In a picker, a confirm, an agent's question, the
-// filter: as esc; an Agent tab, its agent run by deck's daemon: its turn
+// filter, the search: as esc; an Agent tab, its agent run by deck's daemon: its turn
 // interrupted (see interruptAgent); anywhere else, nothing (q quits)
 
 // discardLife: how long a discard can be undone (its note shown as long)
@@ -30,7 +30,7 @@ type discarded struct {
 }
 
 // cancelKey: ctrl+c: the box open discarded; a picker, a confirm, an
-// agent's question, the filter typed: as esc; else nothing (whether it
+// agent's question, the filter, the search typed: as esc; else nothing (whether it
 // was taken: false, nothing open to cancel)
 func (m *model) cancelKey() (tea.Cmd, bool) {
 	esc := tea.KeyMsg{Type: tea.KeyEsc}
@@ -44,7 +44,7 @@ func (m *model) cancelKey() (tea.Cmd, bool) {
 		return nil, true
 	case m.picker != nil:
 		return m.pickerKey(esc), true
-	case m.filtering:
+	case m.filtering || m.search.typing:
 		return m.key(esc), true
 	}
 	return nil, false

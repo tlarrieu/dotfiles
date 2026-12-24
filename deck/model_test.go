@@ -209,6 +209,8 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyTab, Alt: true}
 		case "ctrl+shift+tab":
 			msg = tea.KeyMsg{Type: tea.KeyShiftTab, Alt: true}
+		case "ctrl+f":
+			msg = tea.KeyMsg{Type: tea.KeyCtrlF}
 		case "ctrl+k":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlK}
 		case "ctrl+s":
@@ -267,7 +269,7 @@ func TestFlow(t *testing.T) {
 	if !strings.Contains(m.View(), "spec/models/invoice_spec.rb:88") {
 		t.Fatal("checks not shown")
 	}
-	press(m, "é")
+	press(m, "ctrl+f")
 	typed(m, "review")
 	press(m, "enter")
 	if got := len(m.visible); got != 3 {
@@ -700,10 +702,10 @@ func TestAgentTab(t *testing.T) {
 	}
 }
 
-// ? shows the keys, in place of the list; ?, esc go back; q quits
+// g? shows the keys, in place of the list; ?, esc go back; q quits
 func TestHelp(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "?")
+	press(m, "g", "?")
 	if cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")}); cmd == nil {
 		t.Error("q on the help page: not quitting")
 	} else if _, ok := cmd().(tea.QuitMsg); !ok {
@@ -711,7 +713,7 @@ func TestHelp(t *testing.T) {
 	}
 	press(m, "esc")
 	for _, back := range []string{"?", "esc"} {
-		press(m, "?")
+		press(m, "g", "?")
 		if !m.help || !strings.Contains(m.View(), "Actions") {
 			t.Fatal("no help page")
 		}
@@ -726,13 +728,13 @@ func TestHelp(t *testing.T) {
 	}
 	for _, width := range []int{30, 80, 170} {
 		m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
-		press(m, "?")
+		press(m, "g", "?")
 		for i, line := range strings.Split(m.View(), "\n") {
 			if w(line) > width {
 				t.Fatalf("width %d: help line %d is %d wide", width, i, w(line))
 			}
 		}
-		press(m, "?")
+		press(m, "g", "?")
 	}
 }
 

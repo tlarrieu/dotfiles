@@ -120,7 +120,7 @@ func (m *model) pendingContent(r *board.Row, width int) []string {
 		return underCard(wrap(d.err, width-4, red), width)
 	}
 	threads := append(m.noteThreads(r, tabPending), m.lineMarks(r, tabPending)...)
-	return m.diffBuilt(r, tabPending, width, d, threads, codeView{focus: m.full()})
+	return m.diffBuilt(r, tabPending, width, d, threads, m.searchView(codeView{focus: m.full()}))
 }
 
 // pendingCount: the Pending tab's pill's count, its files (" 3")

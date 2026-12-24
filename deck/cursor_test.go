@@ -38,15 +38,15 @@ func TestCursorInFilter(t *testing.T) {
 	if cursorAt.Load() != nil {
 		t.Fatal("a cursor with nothing to type in")
 	}
-	press(m, "é")
+	press(m, "ctrl+f")
 	line, col := cursorLine(t, m)
-	if got := before(line, col); !strings.HasSuffix(got, sepRight+gCapLeft+gFilter+" ") { // (in the strip, after the bottom line's blocks)
+	if got := before(line, col); !strings.HasSuffix(got, " "+gFilter+"  ") { // (in its box, see typedBox)
 		t.Fatalf("empty: cursor after %q", got)
 	}
 	typed(m, "api")
 	m.Update(tea.KeyMsg{Type: tea.KeyLeft})
 	line, col = cursorLine(t, m)
-	if got := before(line, col); !strings.HasSuffix(got, gFilter+" ap") {
+	if got := before(line, col); !strings.HasSuffix(got, gFilter+"  ap") {
 		t.Fatalf("cursor after %q", got)
 	}
 }

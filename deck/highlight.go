@@ -1,13 +1,12 @@
 package main
 
 import (
-	"cmp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
-// What the filter (é) kept rows for, shown in them: each of its words,
+// What the filter (ctrl+f) kept rows for, shown in them: each of its words,
 // wherever a row's line shows it (any case), on the band's color (see
 // palette's match), as it's typed
 
@@ -55,17 +54,28 @@ func highlight(line string, words []string, under string) string {
 	if len(words) == 0 {
 		return line
 	}
-	on := sgrOf(match)
-	if on == "" {
-		on = "\x1b[7m" // (no theme: reversed)
+	text, _ := shownRunes(line)
+	marks := make([]lighting, len(text))
+	for i, ok := range matched(text, words) {
+		if ok {
+			marks[i] = litMatch
+		}
 	}
-	off := cmp.Or(under, "\x1b[49m")
-	if on == "\x1b[7m" {
-		off = "\x1b[27m"
-	}
-	// The line's runes shown, and where each sits in it: escapes apart
-	var text []rune
-	var at []int
+	return light(line, marks, under)
+}
+
+// lighting: how a rune shown is lit: the filter's match, the search's, the
+// search's I'm on (as my vim's Search, CurSearch: see palette's found)
+type lighting uint8
+
+const (
+	litMatch lighting = iota + 1
+	litFound
+	litHere
+)
+
+// shownRunes: line's runes shown, escapes apart, and where each sits in it
+func shownRunes(line string) (text []rune, at []int) {
 	for i := 0; i < len(line); {
 		if n := escapeLen(line[i:]); n > 0 {
 			i += n
@@ -75,33 +85,72 @@ func highlight(line string, words []string, under string) string {
 		text, at = append(text, r), append(at, i)
 		i += size
 	}
-	marks := matched(text, words)
+	return text, at
+}
+
+// lightings: what sets each lighting: the filter's its background alone;
+// the search's its text's color too, none of it dimmed (nor bold). No
+// theme: reversed, the one I'm on underlined
+func lightings() [litHere + 1]string {
+	on := [...]string{litMatch: sgrOf(match), litFound: sgrOf(found), litHere: sgrOf(foundHere)}
+	for l, bare := range [...]string{litMatch: "\x1b[7m", litFound: "\x1b[7m", litHere: "\x1b[7;4m"} {
+		if l > 0 && on[l] == "" {
+			on[l] = bare
+		} else if lighting(l) > litMatch {
+			on[l] = "\x1b[22m" + on[l]
+		}
+	}
+	return on
+}
+
+// light: line (styled), its runes shown lit as marks tell; after them, its
+// styles back as they were, over under (its row's background)
+func light(line string, marks []lighting, under string) string {
+	on := lightings()
 	var b strings.Builder
-	k, lit, styled := 0, false, false // (styled: a style set since the match's, over it)
+	styles := ""                            // (those its text is in, since the last reset)
+	k, lit, styled := 0, lighting(0), false // (styled: a style set since the match's, over it)
+	douse := func() {
+		if lit != 0 {
+			b.WriteString("\x1b[0m" + under + styles)
+		}
+	}
 	for i := 0; i < len(line); {
 		if n := escapeLen(line[i:]); n > 0 {
-			b.WriteString(line[i : i+n])
-			styled = styled || strings.HasSuffix(line[i:i+n], "m")
+			seq := line[i : i+n]
+			b.WriteString(seq)
+			if strings.HasPrefix(seq, "\x1b[") && strings.HasSuffix(seq, "m") {
+				styled = true
+				switch first, rest, _ := strings.Cut(seq[2:len(seq)-1], ";"); first {
+				case "", "0": // (a reset: what it sets after alone)
+					if styles = ""; rest != "" {
+						styles = "\x1b[" + rest + "m"
+					}
+				default:
+					styles += seq
+				}
+			}
 			i += n
 			continue
 		}
-		if k < len(marks) && at[k] == i {
-			switch {
-			case marks[k] && (!lit || styled):
-				b.WriteString(on)
-			case !marks[k] && lit:
-				b.WriteString(off)
+		if k < len(marks) {
+			if now := marks[k]; now != lit || now != 0 && styled {
+				if now != lit {
+					douse()
+				}
+				if now != 0 {
+					b.WriteString(on[now])
+				}
+				lit = now
 			}
-			lit, styled = marks[k], false
+			styled = false
 			k++
 		}
 		_, size := utf8.DecodeRuneInString(line[i:])
 		b.WriteString(line[i : i+size])
 		i += size
 	}
-	if lit {
-		b.WriteString(off)
-	}
+	douse()
 	return b.String()
 }
 

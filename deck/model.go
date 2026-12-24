@@ -113,10 +113,11 @@ type model struct {
 
 	filter    textinput.Model
 	filtering bool
+	search    search // in the details (see search.go)
 	// The view shown (see mode): the stages', the projects' ($): the rows
 	// by their Linear project (see sectionKey), or the focus view (u)
 	mode mode
-	// A key waiting for its second (g: gg, gp; z: zz, za; y: yy), else ""
+	// A key waiting for its second (g: gg, gp, g?; z: zz, za; y: yy), else ""
 	chord string
 	// A list to pick from, open (a ticket's labels, its project), else nil
 	picker *picker
@@ -235,7 +236,7 @@ type model struct {
 	noteUntil  time.Time
 	failUntil  time.Time // a refresh's failure told until then (see barStatus)
 
-	help    bool     // the keys' page (?)
+	help    bool     // the keys' page (g?)
 	helpTop int      // its first line shown, higher than the window (see helpWindow)
 	confirm *confirm // the dialog open, if any (see flows.go)
 	ask     *ask
@@ -336,12 +337,11 @@ func (m *model) Init() tea.Cmd { return tea.Batch(clock(), m.warmLists(false)) }
 func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	f := textinput.New()
 	f.Prompt = ""
-	f.Placeholder = "filter"
-	f.Cursor.SetMode(cursor.CursorHide) // the terminal's instead, see filterPill
+	f.Cursor.SetMode(cursor.CursorHide) // the terminal's instead, see typedBox
 	f.SetValue(filter)
 	now := time.Now()
 	m := &model{
-		filter: f, spin: spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: spinFrames, FPS: time.Second / 8}),
+		filter: f, search: newSearch(), spin: spinner.New(spinner.WithSpinner(spinner.Spinner{Frames: spinFrames, FPS: time.Second / 8}),
 			spinner.WithStyle(blue)),
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{}, spawnsBelow: map[string]time.Time{}, spawnPrompts: map[string]string{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, crews: map[string]transcript.Crew{}, crewsOf: map[string]*transcript.Crews{}, fetching: map[string]bool{},
@@ -1247,7 +1247,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refsBusy = false
 	case pollMsg:
 		m.pollArmed = false
-		return m, m.pollTranscript()
+		return m, m.pollShown()
 	case boardMsg:
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
@@ -1455,12 +1455,16 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	default:
 		// The focused input's own (the clipboard ctrl+v read): back to it
 		var cmd tea.Cmd
-		switch {
+		switch p := m.peekShown(); {
+		case p != nil && p.search.typing:
+			m.inPeek(p, func() { cmd = m.searchInput(msg) })
 		case m.ask != nil:
 			cmd = m.ask.update(msg)
 		case m.filtering:
 			m.filter, cmd = m.filter.Update(msg)
 			m.refilter()
+		case m.search.typing:
+			cmd = m.searchInput(msg)
 		}
 		return m, cmd
 	}
@@ -1519,6 +1523,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return cmd
 	}
 
+	if m.search.typing {
+		return m.searchKey(msg)
+	}
+
 	if m.chord == "" { // (line mode's keys, see lines.go; comment mode's, talk.go)
 		if cmd, ok := m.lineKey(k); ok {
 			return cmd
@@ -1528,7 +1536,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	}
 
-	// g, then a second key: gg the first row, gp the projects pinned
+	// g, then a second key: gg the first row, g? the keys, gp the projects pinned
 	// (pins.go). z, then a second key: zz the cursor's line centered, za
 	// closed tickets shown or hidden (as vim's, a fold toggled). y, then a
 	// second key: yy the row's page copied (o opens it). Another: nothing
@@ -1556,6 +1564,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			} else {
 				m.move(0)
 			}
+		case "g?":
+			m.help, m.helpTop = true, 0
 		case "gp": // wherever, whatever the row
 			return m.pinSpaces()
 		}
@@ -1615,8 +1625,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	switch k {
 	case "q", "à": // (à: my vim's; ctrl+c: whatever is open, see above)
 		return tea.Quit
-	case "esc": // the filter cleared (full screen: kept, tab leaves it); never quits (q does)
-		if m.filter.Value() != "" {
+	case "esc": // the search's matches lit no more, else the filter cleared (full screen: kept, tab leaves it); never quits (q does)
+		if m.search.query != "" {
+			m.search.query = ""
+		} else if m.filter.Value() != "" {
 			m.filter.SetValue("")
 			m.refilter()
 		}
@@ -1685,8 +1697,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if m.detailShown() {
 			m.stepTab(map[string]int{"alt+tab": 1, "alt+shift+tab": -1}[k])
 		}
-	case "?":
-		m.help, m.helpTop = true, 0
+	case "é", "?": // the details searched, on, back (see search.go; é: my vim's /)
+		return m.openSearch(k == "?")
+	case "n", "N":
+		m.searchNext(map[string]int{"n": 1, "N": -1}[k])
 	case "ç": // the agents' worktrees (see worktrees.go)
 		return m.openPool()
 	case "b", "u": // a view, again: the stages'
@@ -1712,7 +1726,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if r := m.selected(); r != nil {
 			return m.annotate(r)
 		}
-	case "é": // (an azerty's key, unshifted)
+	case "ctrl+f":
 		m.filtering = true
 		m.filter.CursorEnd()
 		return m.filter.Focus()

@@ -335,7 +335,7 @@ func newDemo(filter string) *model {
 	ran := make(chan error)
 	close(ran)
 	m.act = func([]string, string, ...string) (<-chan error, error) { return ran, nil }
-	m.sh = func(string, ...string) (string, error) { return "", nil }
+	m.sh = demoSh
 	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { return refreshedMsg{} } }
 	m.login = func() error { return nil } // (signed in at once: no browser)
 	m.focus = func(string) bool { return false }
@@ -424,7 +424,11 @@ func demoLogs(now time.Time) map[string]*agentLog {
 		"1": {static: true, entries: []transcript.Entry{
 			t(transcript.Prompt, "", "The checkout spec fails one run in five on CI: find out why", 0),
 			t(transcript.Tool, "Bash", "bin/rspec spec/features/checkout_spec.rb --seed 4412", 0),
-			t(transcript.Result, "", "1 example, 1 failure\n\nFailures:\n  1) Checkout pays by card", 5),
+			t(transcript.Result, "", "1 example, 1 failure\n\nFailures:\n  1) Checkout pays by card\n\n"+
+				"     Failure/Error: within_frame(\"payment\") { fill_in \"Card\", with: card }\n\n"+
+				"     Capybara::ElementNotFound:\n       Unable to find iframe \"payment\"\n"+
+				"     # ./spec/support/checkout.rb:18:in 'pay_by_card'\n     # ./spec/features/checkout_spec.rb:31\n\n"+
+				"Finished in 14.2 seconds\nRandomized with seed 4412", 14),
 			t(transcript.Tool, "Read", "spec/features/checkout_spec.rb", 0),
 			t(transcript.Result, "", "     1\tRSpec.feature \"Checkout\" do", 120),
 			t(transcript.Text, "", "It waits on the payment iframe with a **fixed sleep**: under load the iframe loads later.\n\n"+
@@ -449,3 +453,91 @@ func demoLogs(now time.Time) map[string]*agentLog {
 		}},
 	}
 }
+
+// demoSh: what the demo's rows fetch: #4127's diff (its Code tab's: several
+// files, one viewed, one noise, a line past any window, a resolved thread:
+// for é to go through), nothing else
+func demoSh(fn string, args ...string) (string, error) {
+	mine := strings.Join(args, " ") == "acme/api 4127"
+	switch {
+	case fn == "github_noise":
+		return `["*.lock"]`, nil
+	case fn == "github_viewed" && mine:
+		return `{"id": "PR_1", "files": {"spec/models/money_spec.rb": "VIEWED"}}`, nil
+	case fn == "github_viewed":
+		return `{"id": "PR_1", "files": {}}`, nil
+	case fn == "github_pr_diff" && mine:
+		return demoDiff, nil
+	}
+	return "", nil
+}
+
+const demoDiff = `diff --git a/app/models/money.rb b/app/models/money.rb
+--- a/app/models/money.rb
++++ b/app/models/money.rb
+@@ -28,4 +28,5 @@ class Money
+   # Half up, to the minor unit
+   def round(amount)
+-    amount.round(2)
++    exponent = currency.exponent
++    amount.round(exponent)
+   end
+@@ -52,4 +53,5 @@ class Money
+   def split(parts)
+     share = cents / parts
++    # What's left over goes to the first ones, a cent each: nothing is lost, whatever the number of parts, and their sum is the total again once we round it
+     rest = cents % parts
+   end
+diff --git a/app/models/currency.rb b/app/models/currency.rb
+--- a/app/models/currency.rb
++++ b/app/models/currency.rb
+@@ -8,3 +8,7 @@ class Currency
+   attr_reader :code
+ 
++  # How many decimals it has: none for the yen, what we round to
++  def exponent
++    EXPONENTS.fetch(code, 2)
++  end
+   def symbol
+diff --git a/db/migrate/20261201_backfill.rb b/db/migrate/20261201_backfill.rb
+new file mode 100644
+--- /dev/null
++++ b/db/migrate/20261201_backfill.rb
+@@ -0,0 +1,17 @@
++class Backfill < ActiveRecord::Migration[8.1]
++  disable_ddl_transaction!
++
++  def up
++    Invoice.issued.in_batches(of: 2_000) do |batch|
++      batch.each do |invoice|
++        total = Money.round(invoice.lines.sum(&:amount))
++        next if total == invoice.total
++
++        invoice.update_columns(total: total)
++      end
++      sleep 0.1
++    end
++  end
++
++  def down = nil
++end
+diff --git a/spec/models/money_spec.rb b/spec/models/money_spec.rb
+--- a/spec/models/money_spec.rb
++++ b/spec/models/money_spec.rb
+@@ -14,3 +14,7 @@ describe Money do
+   it "rounds half up" do
+     expect(described_class.round(10.245)).to eq(10.25)
+   end
++
++  it "rounds the yen to the unit" do
++    expect(described_class.round(1234.5, :jpy)).to eq(1235)
++  end
+diff --git a/Gemfile.lock b/Gemfile.lock
+--- a/Gemfile.lock
++++ b/Gemfile.lock
+@@ -40,3 +40,4 @@ GEM
+     rack (3.2.4)
++    rounding (1.0.1)
+     rake (13.3.1)
+     rspec (3.13.2)
+`

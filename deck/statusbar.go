@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"math"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -20,8 +21,8 @@ import (
 // Sentry issue's); at its right a mid block, where the data stands
 // (gUpdated, how long ago; stale: yellow; a failure: red, first in the strip), then a dark one, what's
 // shown (see barKind). Between them a strip, the row's uncommitted lines (see
-// dirty.go), then the filter as it's typed
-// or kept, else what an action just told, else a request's card's keys;
+// dirty.go), then the filter, the search, kept
+// (typed: in a box over deck, see typedBox), then what an action just told, else a request's card's keys;
 // at its right, room left, what the row's agent runs on (see runsOn).
 // Blocks apart by powerline's slants, their colors by mode as nvim's (see
 // barColors). Too narrow: the row's block goes first, then where the data
@@ -43,14 +44,14 @@ func barStyle(fg, bg string) lipgloss.Style {
 }
 
 // barModeOf: what keys do now: a chord's second (command), typing
-// (insert: the filter, a picker's, a prompt's), comment mode's (visual),
+// (insert: the filter, the search, a picker's, a prompt's), comment mode's (visual),
 // line mode's (select, see lines.go),
 // else as ever (normal)
 func (m *model) barModeOf() barMode {
 	switch {
 	case m.chord != "":
 		return modeCommand
-	case m.filtering || m.picker != nil || m.ask != nil:
+	case m.filtering || m.typingSearch() || m.picker != nil || m.ask != nil:
 		return modeInsert
 	case m.lineOn() && m.lines.anchor >= 0: // (a range: visual, as vim's v)
 		return modeVisual
@@ -186,15 +187,72 @@ func (m *model) barStatus() (text string, failed bool) {
 	return ago, false
 }
 
-// barStrip: the strip's text: the filter (as it's typed or kept), else
+// barStrip: the strip's text: the filter, the search, kept (typed: in a
+// box, see typedBox), what else is told after them,
+// a slant before each (after: something's told in the strip already):
 // the note an action just told (not while typing, a chord begun), else a
 // request's card's keys (see answerKeys), else a worktrees' action
 // running, its view closed
-func (m *model) barStrip(room int) string {
+func (m *model) barStrip(room int, after bool) string {
+	kept, slant := "", " "+dim.Render(sepThin)
+	if m.filter.Value() != "" && !m.filtering {
+		kept = keptPill(gFilter, m.filter.Value())
+	}
+	if pill := m.searchPill(); pill != "" && !m.search.typing {
+		if kept != "" {
+			kept += slant
+		}
+		kept += pill
+	}
+	if kept != "" && after {
+		kept = slant + kept
+	}
+	if kept != "" { // (what's told after them, room left)
+		return kept + m.barTold(room-w(kept))
+	}
+	return m.barTold(room)
+}
+
+// typedBox: the filter's box, the search's, as it's typed: drawn over deck,
+// as a file picker's filter (see viewPicker): a dark block three lines high,
+// its glyph, what's typed, the search's matches counted at its right; nil:
+// neither
+func (m *model) typedBox() []string {
+	glyph, in, count := gFilter, m.filter, ""
 	switch {
-	case m.filtering || m.filter.Value() != "":
-		return m.filterPill()
-	case !m.filtering && m.note != "" && time.Now().Before(m.noteUntil) && m.chord == "":
+	case m.search.typing:
+		glyph, in, count = m.search.glyph(), m.search.input, m.search.count(red, m.searchPartial())
+	case !m.filtering:
+		return nil
+	}
+	inner := max(min(typedWide, m.width-8), 1)
+	bar := lipgloss.NewStyle().Foreground(lipgloss.Color(barTones.ink)).Background(lipgloss.Color(barTones.dark))
+	lead := " " + glyph + "  "
+	line := lead + typedIn(in.Value(), in.Position(), max(inner-w(lead)-w(count)-2, 1))
+	line += strings.Repeat(" ", max(inner+1-w(line)-w(count), 0)) + count
+	blank := shade(strings.Repeat(" ", inner+2), inner+2, bar)
+	return []string{blank, shade(pad(line, inner+2), inner+2, bar), blank}
+}
+
+// typedUp: how far up the window the boxes typed in are, what's under them:
+// of its height
+const typedUp = 0.15
+
+// typedWide: how wide they are, but a cell each side (a bit more than the
+// narrowest picker)
+const typedWide = 58
+
+// typedRows: the frame's rows they take (from, past the last)
+func (m *model) typedRows() (from, to int) {
+	to = m.height - int(math.Round(typedUp*float64(m.height)))
+	from = max(to-3, 0)
+	return from, from + 3
+}
+
+// barTold: what's told in the strip, but for the filter, the search
+func (m *model) barTold(room int) string {
+	switch {
+	case m.note != "" && time.Now().Before(m.noteUntil) && m.chord == "":
 		style := cyan
 		if m.noteFailed {
 			style = red
@@ -278,7 +336,7 @@ func (m *model) viewBottom() string {
 	if failed { // (first in the strip, what's left told after it; the row's agent's at its end, by its block)
 		told += " " + barStyle(t.fail, "").Render(cut(status, max(room-w(told)-2, 1)))
 	}
-	told += cut(m.barStrip(room-w(told)), room-w(told))
+	told += cut(m.barStrip(room-w(told), told != ""), room-w(told))
 	if on := m.runsOn(); on != "" && w(told)+w(on)+3 <= room { // (what's told there first)
 		told = pad(told, room-w(on)-1) + on
 	}

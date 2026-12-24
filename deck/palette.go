@@ -34,6 +34,11 @@ import (
 // foreground), none without
 var band, bandCap, prompt, cursorRow, cardLine, match, codeBack lipgloss.Style
 
+// found, foundHere: the search's matches, the one I'm on (see search.go), as
+// my nvim's Search and CurSearch: the text on a tenth of the accent into the
+// background, the accent on a fifth of it (coloriage's sel.dim, accent.dim)
+var found, foundHere lipgloss.Style
+
 // pill, pillCap: a tab not shown's pill (see tabPill): a faint tint, its
 // text dimmed
 var pill, pillCap lipgloss.Style
@@ -92,6 +97,7 @@ type palette struct {
 	fadeTones                                                                       map[int]string
 	bar                                                                             barColors
 	modes                                                                           map[barMode]modeTones
+	found, foundHere                                                                lipgloss.Style
 }
 
 // modeTones: what a mode's color makes (see useMode): its band (a pill's,
@@ -148,7 +154,7 @@ var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1", stale: "3",
 
 func loadPalette() palette {
 	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(),
-		magenta.Faint(true), lipgloss.NewStyle(), dim, dim, "", "", nil, "", nil, defaultBar, nil}
+		magenta.Faint(true), lipgloss.NewStyle(), dim, dim, "", "", nil, "", nil, defaultBar, nil, lipgloss.NewStyle(), lipgloss.NewStyle()}
 	p.modes = map[barMode]modeTones{modeNormal: {p.band, p.bandCap, p.cursorRow, p.frameLit}}
 	for mode, c := range modeColors { // (no theme: the terminal's color, reversed, as the accent's)
 		ink := fg(c[1])
@@ -178,6 +184,13 @@ func loadPalette() palette {
 	p.band = lipgloss.NewStyle().Background(soft).Foreground(lipgloss.Color(theme.Accent))
 	p.bandCap = lipgloss.NewStyle().Foreground(soft)
 	p.match = lipgloss.NewStyle().Background(soft) // (what the filter matched, in the rows: see highlight)
+	if c := blend(theme.Accent, theme.Bg, 0.1); c != "" {
+		p.found = lipgloss.NewStyle().Background(lipgloss.Color(c))
+		if theme.Fg != "" {
+			p.found = p.found.Foreground(lipgloss.Color(theme.Fg))
+		}
+		p.foundHere = lipgloss.NewStyle().Background(lipgloss.Color(blend(theme.Accent, theme.Bg, 0.2))).Foreground(lipgloss.Color(theme.Accent))
+	}
 	if c := blend(cmp.Or(theme.Band, theme.Accent), theme.Bg, 0.3); c != "" {
 		p.cursorRow = lipgloss.NewStyle().Background(lipgloss.Color(c))
 	}
@@ -267,6 +280,7 @@ func (p palette) apply() {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack, codeInline = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.codeBack, p.codeInline
 	frameLit, muted, soft, past, modeStyles = p.frameLit, p.muted, p.soft, p.past, p.modes
 	pill, pillCap = p.pill, p.pillCap
+	found, foundHere = p.found, p.foundHere
 	glowFrom, glowTo, glowTones = p.glowFrom, p.glowTo, p.glowTones
 	fadeBg, fadeTones = p.fadeBg, p.fadeTones
 	barTones = p.bar

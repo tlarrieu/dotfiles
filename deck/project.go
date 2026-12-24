@@ -128,5 +128,5 @@ func (m *model) showStarted() tea.Cmd {
 // dialogUp: whether something's typed, or picked, that showing another row
 // would lose
 func (m *model) dialogUp() bool {
-	return m.confirm != nil || m.ask != nil || m.answer != nil || m.picker != nil || m.filtering
+	return m.confirm != nil || m.ask != nil || m.answer != nil || m.picker != nil || m.filtering || m.search.typing
 }

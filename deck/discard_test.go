@@ -142,7 +142,7 @@ func TestCtrlCElsewhere(t *testing.T) {
 	if m.picker != nil {
 		t.Fatal("picker: still open")
 	}
-	press(m, "é")
+	press(m, "ctrl+f")
 	typed(m, "round")
 	press(m, "ctrl+c")
 	if m.filtering || m.filter.Value() != "" {

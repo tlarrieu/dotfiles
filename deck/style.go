@@ -117,6 +117,9 @@ const (
 	gFilter    = "󰈳"
 )
 
+// md magnify: the search (see search.go)
+const gSearch = string(rune(0xF0349))
+
 // md creation (sparkles): a row's activity new since I last looked, last
 // of its icons (see seen.go)
 const gUnseen = string(rune(0xF0674))

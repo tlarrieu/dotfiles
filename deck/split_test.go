@@ -15,8 +15,8 @@ import (
 // the left), those removed by those added, first with first, the side
 // with fewer blank under its own
 func TestSplitRows(t *testing.T) {
-	lines := []diffLine{{' ', 10, "a", false}, {'-', 11, "b", false}, {'-', 12, "c", false}, {'+', 11, "B", false},
-		{' ', 12, "d", false}, {'+', 13, "e", false}, {'-', 14, "f", false}}
+	lines := []diffLine{{' ', 10, "a", false, 0}, {'-', 11, "b", false, 0}, {'-', 12, "c", false, 0}, {'+', 11, "B", false, 0},
+		{' ', 12, "d", false, 0}, {'+', 13, "e", false, 0}, {'-', 14, "f", false, 0}}
 	got := fmt.Sprint(splitRows(lines, 10))
 	if want := "[{0 0 10} {1 3 0} {2 -1 0} {4 4 13} {-1 5 0} {6 -1 0}]"; got != want {
 		t.Errorf("%s, want %s", got, want)

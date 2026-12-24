@@ -273,6 +273,11 @@ type codeView struct {
 	hideNoise    bool
 	focus        bool
 	viewed       func(path string) (viewed, dismissed bool) // nil: none (see viewed.go)
+	// The search's (see searchdiff.go): its rows told apart; a file on a line
+	// opened; a line of code shown from further on
+	marked bool
+	open   string
+	slid   slid
 }
 
 // codeView: r's (see noise.go, specs.go)
@@ -282,7 +287,7 @@ func (m *model) codeView(r *board.Row) codeView {
 	if view.noise != nil || view.specs != nil || prRow(detailRow(r)) && !workDiff(r) { // (a pull request's)
 		view.viewed = m.viewedState(key)
 	}
-	return view
+	return m.searchView(view)
 }
 
 // codeEntry: a file as the Code tab shows it (d.files' index): in full,
@@ -361,6 +366,11 @@ func codeLayout(d *rowDiff, threads []thread, view codeView) (out, hidden []code
 		out[i].viewed, out[i].dismissed = view.viewed(f.path)
 		out[i].line = out[i].line || out[i].viewed && !view.focus
 	}
+	for i, e := range out { // (opened by the search)
+		if view.open != "" && d.files[e.file].path == view.open {
+			out[i].line = false
+		}
+	}
 	return out, hidden
 }
 
@@ -371,7 +381,8 @@ type diffMarks struct {
 	hunks  []int
 	files  []fileSpan
 	hidden []fileSpan
-	codes  []codeRow // its code's rows (see lines.go)
+	codes  []codeRow   // its code's rows (see lines.go)
+	texts  [][]rowText // its rows', as searched (see searchdiff.go)
 }
 
 // fileSpan: a file's card, its path, its top border's line, its bottom's;
@@ -381,6 +392,7 @@ type fileSpan struct {
 	top, bottom  int
 	viewed, spec bool
 	faded        bool
+	line         bool // (on a line, see codeEntry)
 	untested     bool
 	of           string
 	add, del     int
@@ -388,7 +400,7 @@ type fileSpan struct {
 
 // shifted: m, its lines n on (n < 0: up)
 func (m diffMarks) shifted(n int) diffMarks {
-	out := diffMarks{hunks: make([]int, len(m.hunks)), files: make([]fileSpan, len(m.files)), hidden: m.hidden,
+	out := diffMarks{hunks: make([]int, len(m.hunks)), files: make([]fileSpan, len(m.files)), hidden: m.hidden, texts: m.texts,
 		codes: make([]codeRow, len(m.codes))}
 	for i, c := range m.codes {
 		c.at += n
@@ -406,7 +418,7 @@ func (m diffMarks) shifted(n int) diffMarks {
 
 // span: e's file's card, from top to bottom
 func (e codeEntry) span(f diffFile, top, bottom int) fileSpan {
-	return fileSpan{path: f.path, top: top, bottom: bottom, viewed: e.viewed, spec: e.spec, faded: e.faded,
+	return fileSpan{path: f.path, top: top, bottom: bottom, viewed: e.viewed, spec: e.spec, faded: e.faded, line: e.line,
 		untested: e.untested, of: e.of, add: f.add, del: f.del}
 }
 
@@ -470,12 +482,16 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		if e.viewed { // (its glyph in a cell of its own, as a pane's head's: see paneHead)
 			mark, room = green.Render(gViewed+" ")+cardLine.Render("│")+" ", max(room-4, 1)
 		}
+		headed := rowText{text: f.headText(), col: 2 + 4*b2i(e.viewed), room: room, skip: tailSkip(f.headText(), room)}
 		name := bold.Render(cutLeft(f.path, room))
 		if f.from != "" {
 			name = cutLeft(dim.Render(f.from+" → ")+name, room)
 		}
 		name = mark + name
 		card := []string{name + cardCell + counts}
+		if view.marked {
+			card[0] = marks.markTexts(card[0], headed)
+		}
 		if e.line { // (its head alone)
 			box := cardBox(card, width)
 			if e.viewed {
@@ -507,14 +523,21 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 			}
 		}
 		placed := map[int]bool{} // (its threads shown on its lines, by index)
-		for _, h := range f.hunks {
+		for nth, h := range f.hunks {
 			card = append(card, cardRule)
 			marks.hunks = append(marks.hunks, len(out)+1+len(card)) // (past its box's top border, its rule)
 			if h.in != "" {
-				card = append(card, dim.Render(cut("⋯ "+h.in, inner)))
+				in := dim.Render(cut("⋯ "+h.in, inner))
+				if view.marked {
+					in = marks.markTexts(in, rowText{text: h.in, col: 4, room: max(inner-2, 1)})
+				}
+				card = append(card, in)
 			}
 			// Each thread after the last line it's on, its lines marked
 			lines := slices.Clone(h.lines)
+			if at := view.slid; at.path == f.path && at.hunk == nth && at.line < len(lines) {
+				lines[at.line].show = at.at + 1
+			}
 			marks := make([]lipgloss.Style, len(lines))
 			marked := make([]int, len(lines)) // (each line's thread's rank, see threadRank: the most pressing's color)
 			after := map[int][]thread{}
@@ -539,6 +562,13 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				rows, at, codes := splitHunk(lines, marks, after, h.old, f.path, inner, now, seen, &group)
 				stops = append(stops, shifted(at, len(card))...)
 				for _, c := range codes {
+					if view.marked {
+						for i := range c.texts {
+							c.texts[i].hunk = nth
+						}
+						rows[c.at] = diffMarksOf.markTexts(rows[c.at], c.texts...)
+					}
+					c.texts = nil
 					c.at += len(out) + 1 + len(card) // (past its box's top border)
 					c.hunk, c.path = hunk, f.path
 					diffMarksOf.codes = append(diffMarksOf.codes, c)
@@ -546,7 +576,15 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				card = append(card, rows...)
 				continue
 			}
+			texts, lead := lineTexts(lines), codeCols(lines, true).lead()
 			for k, row := range diffLines(lines, f.path, inner, plain(), true, marks) {
+				if view.marked {
+					t := rowText{text: texts[k], col: 2 + lead, room: max(inner-lead, 1), hunk: nth, line: k, slides: true}
+					if show := lines[k].show; show > 0 {
+						t.skip = slideTo(show-1, t.room)
+					}
+					row = diffMarksOf.markTexts(row, t)
+				}
 				c := codeRow{at: len(out) + 1 + len(card), hunk: hunk, path: f.path}
 				if l := lines[k]; l.sign == '-' {
 					c.left = lineRef{"LEFT", l.num}
@@ -567,7 +605,11 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		box := cardBox(card, width)
 		if e.faded {
 			for k, l := range box {
-				box[k] = fade(l)
+				if box[k] = fade(l); view.marked { // (its mark kept)
+					if id := foldOf(l); id != "" && foldOf(box[k]) == "" {
+						box[k] = markFold(id, box[k])
+					}
+				}
 			}
 		}
 		marks.files = append(marks.files, e.span(f, len(out), len(out)+len(box)-1))

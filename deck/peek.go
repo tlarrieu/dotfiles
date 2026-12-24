@@ -30,6 +30,7 @@ type peek struct {
 	tabRow        string
 	head          fetched // its own row's head (a listed one's: none)
 	heading       bool    // under way
+	search        search  // its own (deck's, while it's drawn or keyed: see inPeek)
 }
 
 var (
@@ -110,11 +111,12 @@ func (m *model) peekBox() (x, y, width, height int) {
 
 // inPeek: fn run as if p's row were the one selected, its details full
 // screen in the peek's frame (its tab, its scroll, the frame's size), all
-// back as they were after: the selection, the list, untouched
+// back as they were after: the selection, the list, the search, untouched
 func (m *model) inPeek(p *peek, fn func()) {
 	_, _, width, height := m.peekBox()
 	tab, tabRow, scroll, full, w, h, chord := m.tab, m.tabRow, m.scroll, m.detailFull, m.width, m.height, m.chord
 	m.peekOn = m.peekRow(p)
+	m.search, p.search = p.search, m.search
 	m.tab, m.tabRow, m.scroll, m.detailFull = p.tab, p.tabRow, p.scroll, true
 	m.width, m.height = width-2, height-1 // (inside its border: its details as tall, see listHeight)
 	if m.tab < 0 {
@@ -123,6 +125,7 @@ func (m *model) inPeek(p *peek, fn func()) {
 	fn()
 	p.tab, p.tabRow, p.scroll = m.tab, m.tabRow, m.scroll
 	m.peekOn = nil
+	m.search, p.search = p.search, m.search
 	m.tab, m.tabRow, m.scroll, m.detailFull, m.width, m.height, m.chord = tab, tabRow, scroll, full, w, h, chord
 }
 
@@ -133,8 +136,71 @@ func (m *model) openPeek(url string) tea.Cmd {
 	if p == nil {
 		return nil
 	}
+	// What's typed under it: kept, as entered; é then enter in it: the last
+	// one there again
+	p.search = newSearch()
+	enter := tea.KeyMsg{Type: tea.KeyEnter}
+	if under := m.peekShown(); under != nil {
+		if under.search.typing {
+			m.inPeek(under, func() { m.searchKey(enter) })
+		}
+		p.search.last = cmp.Or(under.search.query, under.search.last)
+	} else {
+		if m.search.typing {
+			m.searchKey(enter)
+		}
+		if m.filtering {
+			m.filtering = false
+			m.filter.Blur()
+		}
+		p.search.last = cmp.Or(m.search.query, m.search.last)
+	}
 	m.peeks = append(m.peeks, p)
 	return m.peekFetch()
+}
+
+// closePeek: the one under it, else deck
+func (m *model) closePeek() tea.Cmd {
+	m.peeks = m.peeks[:len(m.peeks)-1]
+	m.chord = ""
+	return m.peekFetch()
+}
+
+// typingSearch: whether a search is typed: the peek's on top, else deck's
+func (m *model) typingSearch() bool {
+	if p := m.peekShown(); p != nil && m.peekOn == nil {
+		return p.search.typing
+	}
+	return m.search.typing
+}
+
+// searchersOf: the searches session's Agent tab is read for: deck's, a
+// peek's (see searchesAgent)
+func (m *model) searchersOf(session string) []*search {
+	var out []*search
+	if m.searchesAgent(session) {
+		out = append(out, &m.search)
+	}
+	for _, p := range m.peeks {
+		on := false
+		m.inPeek(p, func() { on = m.searchesAgent(session) })
+		if on {
+			out = append(out, &p.search)
+		}
+	}
+	return out
+}
+
+// pollShown: the Agent tab shown read again: the peek's on top, else the
+// selected row's
+func (m *model) pollShown() tea.Cmd {
+	if p := m.peekShown(); p != nil {
+		var cmd tea.Cmd
+		if m.inPeek(p, func() { cmd = m.pollTranscript() }); cmd != nil {
+			return cmd
+		}
+	}
+	return m.pollTranscript()
 }
 
 // peekFetch: what the peek on top shows, fetched as the details are (see
@@ -356,17 +422,28 @@ func fade(l string) string {
 }
 
 // peekKey: a key in a peek: esc (q, a right click) closes it, back to the
-// one under it, else deck; o opens its page; its tabs, its scroll, yy its
+// one under it, else deck (esc: its search cleared first); o opens its page;
+// its tabs, its scroll, its search (é ? n N, its own: see search.go), yy its
 // link copied, as in the details full screen; any other: nothing (a peek
 // is to look)
 func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	p := m.peekShown()
 	k := msg.String()
+	if p.search.typing {
+		if k == "ctrl+c" { // (as esc, see cancelKey)
+			msg = tea.KeyMsg{Type: tea.KeyEsc}
+		}
+		var cmd tea.Cmd
+		m.inPeek(p, func() { cmd = m.searchKey(msg) })
+		return tea.Batch(cmd, m.peekFetch())
+	}
 	switch k {
 	case "esc", "q", "à":
-		m.peeks = m.peeks[:len(m.peeks)-1]
-		m.chord = ""
-		return m.peekFetch()
+		if k == "esc" && p.search.query != "" {
+			p.search.query, m.chord = "", ""
+			return nil
+		}
+		return m.closePeek()
 	case "o":
 		return m.browse(p.url, p.url)
 	}
@@ -381,7 +458,7 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 	switch k {
-	case "j", "down", "k", "up", "G", "ctrl+d", "ctrl+u", "pgdown", "pgup", "home", "end", "ctrl+n", "ctrl+p", "alt+tab", "alt+shift+tab", "g", "y":
+	case "j", "down", "k", "up", "G", "ctrl+d", "ctrl+u", "pgdown", "pgup", "home", "end", "ctrl+n", "ctrl+p", "alt+tab", "alt+shift+tab", "g", "y", "é", "?", "n", "N":
 	default:
 		if tabOfKey(k) < 0 { // (its tabs by their keys too, see tabKeys)
 			m.chord = ""
@@ -409,7 +486,7 @@ func (m *model) peekMouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if msg.Button == tea.MouseButtonRight {
-		return m.peekKey(tea.KeyMsg{Type: tea.KeyEsc})
+		return m.closePeek()
 	}
 	x, y, width, height := m.peekBox()
 	if msg.X <= x || msg.X >= x+width-1 || msg.Y <= y || msg.Y >= y+height-1 { // (its frame, deck under it)
@@ -435,11 +512,18 @@ func (m *model) peekMouse(msg tea.MouseMsg) tea.Cmd {
 func (m *model) viewPeek(frame string) string {
 	p := m.peekShown()
 	px, py, width, height := m.peekBox()
-	var body string
+	var body, found string
 	m.inPeek(p, func() {
+		m.search.inPane = false
 		m.peekTicket(p)
 		_, detailW := m.panes()
-		body = m.viewDetail(detailW)
+		body = m.detailPane(detailW)
+		if box := m.typedBox(); box != nil { // (over it, as over deck)
+			top, _ := m.typedRows()
+			body = overlay(body, box, max((m.width-w(box[0]))/2, 0), top)
+		} else {
+			found = m.searchPill()
+		}
 	})
 	inner := width - 2
 	box := []string{cardLine.Render("╭" + strings.Repeat("─", inner) + "╮")}
@@ -462,13 +546,23 @@ func (m *model) viewPeek(frame string) string {
 		right := ansi.TruncateLeft(l, px+width, "")
 		lines[i] = fade(left) + box[i-py] + fade(right)
 	}
-	hint := " " + dim.Render("esc") + " close · " + dim.Render("o") + " open in the browser · " + dim.Render("ctrl+(shift+)tab") + " tabs · " +
-		dim.Render("j/k") + " scroll"
+	esc := " close · "
+	if found != "" || p.search.typing {
+		esc = " clear the search · "
+	}
+	hint := " " + dim.Render("esc") + esc + dim.Render("o") + " open in the browser · " + dim.Render("ctrl+(shift+)tab") + " tabs · " +
+		dim.Render("j/k") + " scroll · " + dim.Render("é/?") + " search"
+	if found != "" {
+		hint = found + " " + dim.Render(sepThin) + hint
+	}
+	if said := m.barTold(m.width / 2); said != "" { // (what a key in it just told, first)
+		hint = said + " " + dim.Render(sepThin) + hint
+	}
 	if len(m.peeks) > 1 {
 		hint += dim.Render(" · ") + accent.Render(strconv.Itoa(len(m.peeks))+" peeks deep")
 	}
 	if len(lines) > 0 {
-		lines[len(lines)-1] = hint
+		lines[len(lines)-1] = cut(hint, m.width)
 	}
 	return strings.Join(lines, "\n")
 }

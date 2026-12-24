@@ -428,29 +428,37 @@ func (m *model) requestCard(session string, width int) []string {
 // changeLines: how many of a change's lines its request shows, each side's
 const changeLines = 20
 
-// changeAsked: what an edit asked for changes, a file written holds: its
-// lines gone, those come (changeLines of each at most), width wide
-func changeAsked(r *agentRequest, width int) []string {
-	type edit struct {
-		Old string `json:"old_string"`
-		New string `json:"new_string"`
-	}
+// askedEdit: an edit's text, what it's replaced by
+type askedEdit struct {
+	Old string `json:"old_string"`
+	New string `json:"new_string"`
+}
+
+// editsAsked: the edits r asks for (a file written: all of it new; another
+// tool: none)
+func editsAsked(r *agentRequest) []askedEdit {
 	var in struct {
-		edit
-		Edits   []edit
+		askedEdit
+		Edits   []askedEdit
 		Content string
 	}
 	_ = json.Unmarshal(r.Input, &in)
 	edits := in.Edits
 	switch r.Tool {
 	case "Edit":
-		edits = []edit{in.edit}
+		edits = []askedEdit{in.askedEdit}
 	case "Write":
-		edits = []edit{{New: in.Content}}
+		edits = []askedEdit{{New: in.Content}}
 	case "MultiEdit":
 	default:
 		return nil
 	}
+	return edits
+}
+
+// changeAsked: what an edit asked for changes, a file written holds: its
+// lines gone, those come (changeLines of each at most), width wide
+func changeAsked(r *agentRequest, width int) []string {
 	var out []string
 	side := func(text, sign string, style lipgloss.Style) {
 		if text == "" {
@@ -465,7 +473,7 @@ func changeAsked(r *agentRequest, width int) []string {
 			out = append(out, style.Render(cut(sign+" "+l, width)))
 		}
 	}
-	for _, e := range edits {
+	for _, e := range editsAsked(r) {
 		out = append(out, "")
 		side(e.Old, "-", red)
 		side(e.New, "+", green)

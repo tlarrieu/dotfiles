@@ -48,7 +48,7 @@ func TestFilterLit(t *testing.T) {
 	if on == "" {
 		on = "\x1b[7m"
 	}
-	press(m, "é")
+	press(m, "ctrl+f")
 	typed(m, "round")
 	if v := m.viewList(160); !strings.Contains(v, on) {
 		t.Fatalf("nothing lit:\n%s", ansi.Strip(v))

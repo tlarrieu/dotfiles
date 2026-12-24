@@ -446,7 +446,7 @@ func TestShiftWheelTabs(t *testing.T) {
 func TestEmptyStates(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 16})
-	press(m, "é")
+	press(m, "ctrl+f")
 	typed(m, "auniset")
 	press(m, "enter")
 	view := ansi.Strip(m.View())
@@ -469,7 +469,7 @@ func TestHelpFits(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, size := range [][2]int{{180, 28}, {120, 20}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		press(m, "?")
+		press(m, "g", "?")
 		v := m.View()
 		if lipgloss.Height(v) > size[1] {
 			t.Errorf("%dx%d: %d lines high:\n%s", size[0], size[1], lipgloss.Height(v), ansi.Strip(v))
@@ -477,7 +477,7 @@ func TestHelpFits(t *testing.T) {
 		if size[1] == 28 && !strings.Contains(ansi.Strip(v), "Move") {
 			t.Errorf("%dx%d: Move's header cut:\n%s", size[0], size[1], ansi.Strip(v))
 		}
-		press(m, "?")
+		press(m, "g", "?")
 	}
 	m.Update(tea.WindowSizeMsg{Width: 155, Height: 41}) // (my window's: whole)
 	if n := lipgloss.Height(m.viewHelp(m.listHeight())); n > m.listHeight() {
@@ -496,7 +496,7 @@ func TestHelpScrolls(t *testing.T) {
 		if len(whole) <= h {
 			t.Fatalf("%v: it fits, nothing tested", size)
 		}
-		press(m, "?")
+		press(m, "g", "?")
 		view := func() string { return ansi.Strip(m.View()) }
 		top, seen := view(), ""
 		if strings.Contains(top, "↑ ") || !strings.Contains(top, plural(len(whole)-h+1, "line")) {
@@ -523,15 +523,15 @@ func TestHelpScrolls(t *testing.T) {
 				t.Errorf("%v: %s:\n%s", size, k[0], view())
 			}
 		}
-		press(m, "?")
-		if press(m, "?"); view() != top {
+		press(m, "g", "?")
+		if press(m, "g", "?"); view() != top {
 			t.Errorf("%v: opened again, not at its top", size)
 		}
 		m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
 		if m.helpTop == 0 {
 			t.Errorf("%v: the wheel does nothing", size)
 		}
-		press(m, "?")
+		press(m, "g", "?")
 	}
 }
 

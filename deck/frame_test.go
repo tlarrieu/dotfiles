@@ -38,7 +38,7 @@ func TestFrameReused(t *testing.T) {
 	for name, set := range map[string]func(m *model){
 		"at its end":  func(*model) {},
 		"scrolled up": func(m *model) { m.detailUp(); m.detailUp() },
-		"help":        func(m *model) { press(m, "?") },
+		"help":        func(m *model) { press(m, "g", "?") },
 		"a picker":    func(m *model) { press(m, "p") },
 		"a note":      func(m *model) { m.say("something") },
 		"a ticket's":  func(m *model) { m.visible[0].Blink = true },

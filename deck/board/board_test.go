@@ -275,6 +275,9 @@ func TestIssues(t *testing.T) {
 	if one.Issue.File != "app/models/money.rb" || !one.Issue.Unhandled || one.Issue.Day != 5 || one.Issue.Assignee != "me" {
 		t.Errorf("mine's issue: %+v", one.Issue)
 	}
+	if strings.Contains(one.Search, "money.rb") || strings.Contains(two.Search, "payoutsjob") || !strings.Contains(one.Search, "cannot round") { // (what its row shows, its tags)
+		t.Errorf("filtered by where they were raised: %q, %q", one.Search, two.Search)
+	}
 	if two.NeedsMe || !two.Faded || two.Title != "RateLimitError" || two.Issue.Message != "" || two.Issue.File != "" {
 		t.Errorf("my team's: %+v %+v", two, two.Issue)
 	}

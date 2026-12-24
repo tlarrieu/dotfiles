@@ -204,8 +204,12 @@ type talkCursor struct {
 // first in sight answered
 const ccWithin = 300 * time.Millisecond
 
-// talkOpen: what comment mode's cursor unfolds ("": nothing, the mode off)
+// talkOpen: what the search unfolds, else comment mode's cursor ("": nothing,
+// the mode off)
 func (m *model) talkOpen() string {
+	if open := m.searchOpen(); open != "" && (m.shownTab() == tabDiscussion || m.shownTab() == tabDiff) {
+		return open
+	}
 	if !m.talkOn() {
 		return ""
 	}
@@ -261,6 +265,7 @@ func (m *model) talkTo(i int) {
 	if i < 0 || i >= len(m.paneStops) {
 		return
 	}
+	m.search.open = "" // (what it unfolded: folded again)
 	m.talk.at, m.talk.key, m.talk.follow, m.talk.open = i, m.paneStops[i].key, true, m.paneStops[i].fold
 }
 

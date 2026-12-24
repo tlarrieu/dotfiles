@@ -115,8 +115,9 @@ func (b *builder) issue(rec source.Record, parent *Row) {
 			r.SetLevel(level(b.best[key], b.stuckPR[key]))
 		}
 	}
-	Tag(r, ":sentry", ":"+is.Level, ifs(is.Substatus != "", ":"+is.Substatus), ifs(r.Session != "", ":agent"),
-		is.Culprit, is.File, label)
+	// (where it was raised, its culprit, its file: not on its row, not
+	// matched, or the filter would keep it with nothing to tell why)
+	Tag(r, ":sentry", ":"+is.Level, ifs(is.Substatus != "", ":"+is.Substatus), ifs(r.Session != "", ":agent"), label)
 	b.add(r, parent)
 	if len(places) > 0 {
 		b.places[key] = places

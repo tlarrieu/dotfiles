@@ -287,7 +287,7 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 	if code.at < 0 || code.at >= len(content)-1 {
 		return boxSplice{}, false
 	}
-	ref := content[code.at]
+	ref := unmarked(content[code.at : code.at+1])[0]
 	width := w(ref)
 	inner := width - 4 // (its file's card's: "│ " either side, see cardBox)
 	if inner < 12 {

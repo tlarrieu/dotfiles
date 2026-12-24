@@ -27,6 +27,7 @@ func hintTools() string { return soft.Faint(true).Render(toolsHint) }
 // toggleTools: the Agent tabs' tools unfolded, or folded again
 func (m *model) toggleTools() {
 	m.toolsOpen = !m.toolsOpen
+	m.search.open = "" // (the run it unfolded: as the others)
 }
 
 // openTool: a call, unfolded: its command whole, what it changes

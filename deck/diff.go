@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // A diff's lines, as deck shows them (the code a thread is on, a
@@ -23,6 +24,7 @@ type diffLine struct {
 	num  int
 	text string
 	mark bool
+	show int // shown from further on, for its rune show-1 (the search's, see slid; 0: from its start)
 }
 
 func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []string {
@@ -60,6 +62,36 @@ func lineTexts(lines []diffLine) []string {
 	return texts
 }
 
+// lineCols: what's before a diff's lines' text: their numbers' width (0:
+// none), whether some are marked, their signs told, a margin before them
+type lineCols struct {
+	num                    int
+	marked, signed, margin bool
+}
+
+func codeCols(lines []diffLine, bare bool) lineCols {
+	c := lineCols{}
+	// Bare, on the added and removed lines' backgrounds: no sign, they tell
+	c.signed = !bare || sgrOf(codes.added) == "" || sgrOf(codes.removed) == ""
+	for _, l := range lines {
+		if l.num > 0 {
+			c.num = max(c.num, len(itoa(l.num)))
+		}
+		c.marked = c.marked || l.mark
+		c.margin = c.margin || !bare && sgrOf(codeBack) != "" || l.sign == '+' && sgrOf(codes.added) != "" || l.sign == '-' && sgrOf(codes.removed) != ""
+	}
+	return c
+}
+
+// lead: the column their text starts at, bare
+func (c lineCols) lead() int {
+	at := 2*b2i(c.marked) + b2i(c.margin) + 2*b2i(c.signed)
+	if c.num > 0 {
+		at += c.num + 3
+	}
+	return at
+}
+
 // diffLinesIn: diffLines, its texts given (see lineTexts), colored
 // (nil: not yet, as is meanwhile): a split hunk's sides, colored as the
 // hunk whole (see splitHunk)
@@ -67,19 +99,12 @@ func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipg
 	if len(lines) == 0 {
 		return nil
 	}
-	numW, marked := 0, false
-	for _, l := range lines {
-		if l.num > 0 {
-			numW = max(numW, len(itoa(l.num)))
-		}
-		marked = marked || l.mark
-	}
+	cols := codeCols(lines, bare)
+	numW, marked, signed := cols.num, cols.marked, cols.signed
 	room := width // (the background's: past the marks)
 	if marked {
 		room = max(width-2, 1)
 	}
-	// Bare, on the added and removed lines' backgrounds: no sign, they tell
-	signed := !bare || sgrOf(codes.added) == "" || sgrOf(codes.removed) == ""
 	backs := make([]lipgloss.Style, len(lines))
 	margin := ""
 	for i, l := range lines {
@@ -141,7 +166,14 @@ func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipg
 		}
 		head = margin + head
 		text, left := "", max(room-w(head), 1)
-		if colored != nil {
+		if skip := slideTo(l.show-1, left); l.show > 0 && skip > 0 { // (from further on: see slid)
+			gone := w(string([]rune(texts[i])[:min(skip, len([]rune(texts[i])))]))
+			if colored != nil {
+				text = cut(ansi.TruncateLeft(colored[i], gone, "…"), left)
+			} else {
+				text = style.Render(cut(ansi.TruncateLeft(texts[i], gone, "…"), left))
+			}
+		} else if colored != nil {
 			text = cut(colored[i], left)
 		} else {
 			text = style.Render(cut(texts[i], left))
