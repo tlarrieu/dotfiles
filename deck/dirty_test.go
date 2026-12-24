@@ -45,7 +45,7 @@ func TestDirty(t *testing.T) {
 		t.Errorf("none changed: %s", v)
 	}
 	m.say("a note")
-	if v := bottom(); !strings.Contains(v, " +2 a note") {
+	if v := bottom(); !strings.Contains(v, " +2 "+sepThin+" a note") {
 		t.Errorf("a note told: %s", v)
 	}
 	m.note = ""

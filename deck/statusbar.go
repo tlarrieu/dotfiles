@@ -207,8 +207,17 @@ func (m *model) barStrip(room int, after bool) string {
 	if kept != "" && after {
 		kept = slant + kept
 	}
-	if kept != "" { // (what's told after them, room left)
-		return kept + m.barTold(room-w(kept))
+	if kept != "" { // (what's told after them, room left, a slant between)
+		if told := m.barTold(room - w(kept) - w(slant)); told != "" {
+			return kept + slant + told
+		}
+		return kept
+	}
+	if after {
+		if told := m.barTold(room - w(slant)); told != "" {
+			return slant + told
+		}
+		return ""
 	}
 	return m.barTold(room)
 }
@@ -334,6 +343,9 @@ func (m *model) viewBottom() string {
 		told = " " + d
 	}
 	if failed { // (first in the strip, what's left told after it; the row's agent's at its end, by its block)
+		if told != "" {
+			told += " " + dim.Render(sepThin)
+		}
 		told += " " + barStyle(t.fail, "").Render(cut(status, max(room-w(told)-2, 1)))
 	}
 	told += cut(m.barStrip(room-w(told), told != ""), room-w(told))
