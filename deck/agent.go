@@ -390,7 +390,7 @@ func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]strin
 			}
 			if line, failed := toolsSummary(entries[i:end]); line != "" {
 				if failed > 0 {
-					failed := red.Render(fmt.Sprintf(", %d failed", failed))
+					failed := red.Render(fmt.Sprintf(", %d failed", failed)) + hintTools()
 					line = cut(line, max(width-2-w(failed), 1)) + failed
 				}
 				out = append(out, green.Render("● ")+cut(line, max(width-2, 1)), "")
@@ -431,13 +431,15 @@ func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]strin
 				style = red
 			}
 			if open {
-				for j, l := range foldLines(e.Text, resultLines, false) {
-					lead := "    "
-					if j == 0 {
-						lead = "  ⎿ "
+				var lines []string
+				for _, l := range foldLines(e.Text, resultLines, e.Error) { // (a failure: whole, to look into)
+					if e.Error {
+						lines = append(lines, wrap(l, max(width-4, 1), style)...)
+					} else {
+						lines = append(lines, style.Render(cut(l, max(width-4, 1))))
 					}
-					out = append(out, dim.Render(lead)+style.Render(cut(l, max(width-4, 1))))
 				}
+				hang(dim.Render("  ⎿ "), "    ", lines)
 				out = append(out, "")
 				break
 			}
@@ -447,7 +449,11 @@ func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]strin
 			}
 			out = append(out, dim.Render("  ⎿ ")+style.Render(cut(first, max(width-4, 1))))
 			if e.Lines > 1 {
-				out = append(out, dim.Render(fmt.Sprintf("    … +%d lines", e.Lines-1)))
+				more := dim.Render(fmt.Sprintf("    … +%d lines", e.Lines-1))
+				if e.Error {
+					more += hintTools()
+				}
+				out = append(out, more)
 			}
 			out = append(out, "")
 		case transcript.Compacted:

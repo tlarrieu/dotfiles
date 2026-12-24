@@ -9,12 +9,20 @@ import (
 )
 
 // An Agent tab's tools, folded to a line (see toolsSummary), or, h pressed,
-// unfolded: each call whole, what an edit changes, what it returned
+// unfolded: each call whole, what an edit changes, what it returned (its
+// first lines; a failure whole)
 
 const (
 	resultLines = 12 // what a tool returned, unfolded: its first lines
 	outputLines = 20 // what a command of mine printed: its first ones, folded
 )
+
+// toolsHint: after a failure, folded: the key unfolding it
+const toolsHint = " · h to show"
+
+// hintTools: toolsHint, dimmer than the line it ends (faint in soft: a
+// plain faint, softened takes off)
+func hintTools() string { return soft.Faint(true).Render(toolsHint) }
 
 // toggleTools: the Agent tabs' tools unfolded, or folded again
 func (m *model) toggleTools() {

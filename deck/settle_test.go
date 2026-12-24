@@ -207,3 +207,41 @@ func TestToolsOpen(t *testing.T) {
 		t.Error("not folded again")
 	}
 }
+
+// The key unfolding a failure, on the last turn's folded tools: dimmer than
+// the rest of their line
+func TestToolsHintDimmer(t *testing.T) {
+	was, wasSoft := lipgloss.ColorProfile(), soft
+	lipgloss.SetColorProfile(termenv.TrueColor)
+	defer func() { lipgloss.SetColorProfile(was); soft = wasSoft }()
+	soft = lipgloss.NewStyle().Foreground(lipgloss.Color("#777777"))
+	tool := transcript.Entry{Kind: transcript.Tool, Name: "Bash", Text: "make"}
+	lines := transcriptTurns([]transcript.Entry{{Kind: transcript.Prompt, Text: "Go"}, tool, tool, {Kind: transcript.Result, Text: "boom", Error: true}}, 60, false)[0]
+	line := lines[len(lines)-1]
+	if hint := strings.TrimSuffix(hintTools(), "\x1b[0m"); !strings.HasPrefix(hint, "\x1b[2;") || !strings.Contains(line, hint) {
+		t.Errorf("not dimmer: %q", line)
+	}
+}
+
+// A failure's output, its tools unfolded: whole, wrapped; a success's: its
+// first lines, cut
+func TestFailureWhole(t *testing.T) {
+	long := strings.Repeat("word ", 30) + "tail"
+	text := strings.Repeat("line\n", 30) + long + "\nend"
+	turn := func(failed, open bool) string {
+		return ansi.Strip(strings.Join(transcriptTurns([]transcript.Entry{{Kind: transcript.Tool, Name: "Bash", Text: "make", Input: `{"command":"make"}`},
+			{Kind: transcript.Result, Text: text, Lines: 32, Error: failed}}, 60, open)[0], "\n"))
+	}
+	if got := turn(true, true); !strings.Contains(got, "tail") || !strings.Contains(got, "end") || strings.Contains(got, "…") {
+		t.Errorf("a failure cut:\n%s", got)
+	}
+	if got := turn(false, true); strings.Contains(got, "tail") || !strings.Contains(got, "… +20 lines") {
+		t.Errorf("a success not cut:\n%s", got)
+	}
+	if got := turn(true, false); !strings.Contains(got, "… +31 lines · h to show") {
+		t.Errorf("a failure alone, folded, no key told:\n%s", got)
+	}
+	if got := turn(false, false); strings.Contains(got, toolsHint) {
+		t.Errorf("a success tells the key:\n%s", got)
+	}
+}

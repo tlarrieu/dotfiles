@@ -1060,7 +1060,7 @@ func TestToolsFolded(t *testing.T) {
 		e(transcript.Tool, "Grep", "TODO", false), e(transcript.Result, "", "x.go:1", false),
 	}, 80)
 	got := strings.Join(lines, "\n")
-	if want := "● Ran 2 commands, read 1 file, used 1 tool, 1 failed"; !strings.Contains(got, want) {
+	if want := "● Ran 2 commands, read 1 file, used 1 tool, 1 failed · h to show"; !strings.Contains(got, want) {
 		t.Errorf("no %q in:\n%s", want, got)
 	}
 	if strings.Contains(got, "make") || strings.Contains(got, "boom") {
