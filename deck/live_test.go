@@ -1,10 +1,14 @@
 package main
 
 import (
+	"encoding/json"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -289,5 +293,51 @@ func TestScrollHeldAsItGrows(t *testing.T) {
 	}
 	if n := len(m.logs["1"].entries); n != keepEntries {
 		t.Errorf("%d entries kept", n)
+	}
+}
+
+// Its process ended, restarted say: watched no more, what it ran on not
+// told over what the next one does
+func TestLiveEnded(t *testing.T) {
+	m, _, _ := liveModel(t)
+	_ = os.MkdirAll(filepath.Dir(wire.Socket()), 0o755)
+	daemon, err := net.Listen("unix", wire.Socket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer daemon.Close()
+	go func() { // (left open, as the daemon does)
+		c, err := daemon.Accept()
+		if err != nil {
+			return
+		}
+		var q wire.Request
+		_ = json.NewDecoder(c).Decode(&q)
+		out := json.NewEncoder(c)
+		_ = out.Encode(wire.Reply{Re: q.ID, OK: true, Agents: []wire.Info{{ID: "1", Model: "claude-opus-5"}}})
+		_ = out.Encode(wire.Reply{Agent: "1", Event: &wire.Event{Kind: wire.Ended}})
+	}()
+	done := make(chan struct{})
+	l := &liveAgent{session: "1", events: make(chan wire.Event, 16), quit: sync.OnceFunc(func() { close(done) })}
+	defer l.quit()
+	m.live = l
+	m.running = map[string]wire.Info{"1": {Model: "claude-opus-5-6"}}
+	go l.watch(done)
+	var told []wire.Event
+	for late := time.After(5 * time.Second); ; {
+		select {
+		case e, ok := <-l.events:
+			if ok {
+				told = append(told, e)
+				continue
+			}
+		case <-late:
+			t.Fatalf("still watched, told %+v", told)
+		}
+		break
+	}
+	m.gotLive(liveMsg{l: l, events: told, closed: true})
+	if got := ansi.Strip(m.runsOn()); m.live != nil || !strings.HasPrefix(got, "claude-opus-5-6") {
+		t.Errorf("bottom line: %q", got)
 	}
 }

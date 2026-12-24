@@ -126,6 +126,9 @@ func (l *liveAgent) watch(done chan struct{}) {
 		if err != nil || r.Event != nil && !tell(*r.Event) {
 			return
 		}
+		if r.Event != nil && r.Event.Kind == wire.Ended { // (restarted, maybe: its next process watched anew, see followLive)
+			return
+		}
 	}
 }
 
