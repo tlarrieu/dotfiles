@@ -185,11 +185,10 @@ local keyboard = {
       props = { class = 'wiki' },
       signal = spawner.actions.MOVE,
     }),
-    spawner.key({ super, shift }, 'a', {
-      app = spawner.terminal('ft edit', { class = 'accounting', directory = accounting }),
-      props = { class = 'accounting' },
-      signal = spawner.actions.JUMP,
-    }),
+    awful.key({ super, shift }, 'a', function()
+      awful.spawn(spawner.shell('ft open'))
+      deck.project(accounting, { class = 'Finances' })
+    end),
     spawner.key({ super, shift }, '.', {
       app = spawner.terminal('newsboat', { class = 'newsboat' }),
       props = { class = 'newsboat' },
