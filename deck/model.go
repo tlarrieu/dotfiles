@@ -1135,7 +1135,7 @@ func (m *model) shownTab() int {
 	}
 	order := m.tabOrder(r)
 	if m.tabRow == r.Key && m.tab == tabDiff && !slices.Contains(order, tabDiff) && slices.Contains(order, tabPending) {
-		m.tab = tabPending // (its work all pending, never pushed: its Code there, see codeShown)
+		m.tab = tabPending // (its work all pending: its Code there, see codeShown)
 	}
 	if m.tabRow != r.Key || !slices.Contains(order, m.tab) {
 		m.tab, m.tabRow = m.landTab(r), r.Key

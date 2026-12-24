@@ -150,19 +150,30 @@ var diff = []string{"--no-optional-locks", "diff", "--no-color", "--no-ext-diff"
 // (untracked files aside); no default branch known: what's uncommitted
 // alone: work_diff
 func Diff(ctx context.Context, dir string) (string, error) {
-	base, err := git(ctx, 0, dir, "merge-base", "HEAD", "origin/HEAD")
-	base = strings.TrimSpace(base)
-	if err != nil || base == "" {
+	base := forked(ctx, dir)
+	if base == "" {
 		base = "HEAD"
 	}
 	return git(ctx, 0, dir, append(diff, base)...)
+}
+
+// forked: the commit dir's branch forked off origin's default branch at
+// ("": that one not known)
+func forked(ctx context.Context, dir string) string {
+	base, err := git(ctx, 0, dir, "merge-base", "HEAD", "origin/HEAD")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(base)
 }
 
 // Pending: the work in dir not on origin yet: its commits no remote branch
 // has (from the first of them on), what's uncommitted, files untracked (as
 // added), as one unified diff, after a line telling whether its branch was
 // pushed ever ("# base pushed": an upstream, or origin's branch of its
-// name; else "# base unpushed"): work_pending
+// name; else "# base unpushed"), or, pushed, that it's all its work, none
+// of its own on origin (Diff's no more: the default branch, always):
+// "# base whole": work_pending
 func Pending(ctx context.Context, dir string) (string, error) {
 	kind := "unpushed"
 	branch, _ := git(ctx, 0, dir, "symbolic-ref", "-q", "--short", "HEAD")
@@ -182,6 +193,12 @@ func Pending(ctx context.Context, dir string) (string, error) {
 			parent, _ = git(ctx, 0, dir, "hash-object", "-t", "tree", "/dev/null")
 		}
 		base = strings.TrimSpace(parent)
+	}
+	if kind == "pushed" {
+		at, _ := git(ctx, 0, dir, "rev-parse", "-q", "--verify", base)
+		if fork := forked(ctx, dir); fork == "" || fork == strings.TrimSpace(at) {
+			kind = "whole"
+		}
 	}
 	var out strings.Builder
 	out.WriteString("# base " + kind + "\n")

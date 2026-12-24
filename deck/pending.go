@@ -14,8 +14,9 @@ import (
 // review before it goes: its commits no remote branch has, what's
 // uncommitted, files untracked (as added), as one diff (work_pending),
 // its files as the Code tab's. Right after the Agent tab,
-// shown only with something in it. A branch never pushed: all its work
-// (the Code tab's, then: that one not shown, see codeShown). A pull
+// shown only with something in it. A branch never pushed, or
+// nothing of its own on origin (the default branch): all its work (the
+// Code tab's, then: that one not shown, see codeShown). A pull
 // request's row: its agent's checkout's (see pendingDir). Fetched as the
 // pane shows the row, whatever its tab (its pill: there or not), again
 // past diffFresh (its checkout's row changed: at once, see setRows)
@@ -103,6 +104,7 @@ func (m *model) fetchPending() tea.Cmd {
 		head, rest, _ := strings.Cut(out, "\n")
 		d := parseDiff(rest)
 		d.unpushed = head == "# base unpushed"
+		d.whole = d.unpushed || head == "# base whole"
 		return diffMsg{key: key, d: d}
 	}
 }

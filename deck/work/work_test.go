@@ -144,6 +144,7 @@ func TestWorkPending(t *testing.T) {
 	git("add", "a.txt")
 	git("commit", "-qm", "base")
 	git("push", "-q", "origin", "main")
+	git("remote", "set-head", "origin", "main")
 	git("checkout", "-qb", "feat")
 	write("a.txt", "a\nb\n")
 	git("commit", "-qam", "pushed")
@@ -171,6 +172,20 @@ func TestWorkPending(t *testing.T) {
 	git("checkout", "-qb", "fresh")
 	if out := pending(); !strings.HasPrefix(out, "# base unpushed\n") || !strings.Contains(out, "+c\n") {
 		t.Errorf("never pushed:\n%s", out)
+	}
+	// The default branch: all its work, uncommitted, then committed
+	git("stash", "-q")
+	git("checkout", "-q", "main")
+	write("a.txt", "a\nz\n")
+	if out := pending(); !strings.HasPrefix(out, "# base whole\n") || !strings.Contains(out, "+z\n") {
+		t.Errorf("the default branch, uncommitted:\n%s", out)
+	}
+	git("commit", "-qam", "ahead")
+	write("a.txt", "a\nz\ny\n")
+	out = pending()
+	if code, err := Diff(context.Background(), filepath.Join(dir, "w")); err != nil || !strings.Contains(out, "+z\n+y\n") ||
+		!strings.HasPrefix(out, "# base whole\n"+strings.TrimRight(code, "\n")) {
+		t.Errorf("the default branch, ahead: %v\n%s\nits Code:\n%s", err, out, code)
 	}
 }
 

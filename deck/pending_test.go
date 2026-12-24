@@ -17,7 +17,7 @@ import (
 // Local work, some of it pushed: its Pending tab right after its Agent
 // tab, its files counted, shown as the Code tab's; its Code tab still
 // (all its work). Never pushed: its Pending tab alone (its Code tab the
-// same: none). Nothing pending: none
+// same: none), nor on the default branch. Nothing pending: none
 func TestPendingTab(t *testing.T) {
 	m, s := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
@@ -42,6 +42,18 @@ func TestPendingTab(t *testing.T) {
 	drain(m, m.fetchDetails())
 	if got := m.tabOrder(r); !slices.Equal(got, []int{tabAgent, tabPending}) {
 		t.Errorf("never pushed: tabs %v", got)
+	}
+	s.replies["work_pending"] = "# base whole\n" + sampleDiff
+	m.diffs[pendingKey(r.Dir)].stale()
+	drain(m, m.fetchDetails())
+	if got := m.tabOrder(r); !slices.Equal(got, []int{tabAgent, tabPending}) || !m.notesHere(r, tabPending) {
+		t.Errorf("the default branch: tabs %v, notes there: %v", got, m.notesHere(r, tabPending))
+	}
+	s.replies["work_pending"] = "# base whole" // (its diff not fetched again yet)
+	m.diffs[pendingKey(r.Dir)].stale()
+	drain(m, m.fetchDetails())
+	if got := m.tabOrder(r); !slices.Equal(got, []int{tabAgent}) {
+		t.Errorf("the default branch, nothing left: tabs %v", got)
 	}
 	s.replies["work_pending"] = "# base pushed"
 	m.diffs[pendingKey(r.Dir)].stale()

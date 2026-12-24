@@ -46,7 +46,7 @@ func notesKey(r *board.Row) string {
 }
 
 // notesHere: whether tab shows r's work, notes written on it: its Code
-// tab; its Pending tab, its branch never pushed
+// tab; its Pending tab, all of it there (see rowDiff.whole)
 func (m *model) notesHere(r *board.Row, tab int) bool {
 	if notesKey(r) == "" {
 		return false
@@ -56,7 +56,7 @@ func (m *model) notesHere(r *board.Row, tab int) bool {
 		return true
 	case tabPending:
 		p := m.pendingOf(r)
-		return p != nil && p.unpushed
+		return p != nil && p.whole
 	}
 	return false
 }
@@ -240,14 +240,14 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 }
 
 // followNotes: the work's diff fetched again (key's: its Code tab's; its
-// Pending tab's, its branch never pushed), each note found again by its
+// Pending tab's, all of it there), each note found again by its
 // code: the same lines, in order, the same sides, in its file's new diff
 // (found more than once: the nearest its lines were), its lines there;
 // not found (its file gone from the diff too): sent, dropped (dealt
 // with); not sent, kept, outdated (its code as it was)
 func (m *model) followNotes(key string, d *rowDiff) {
 	if dir, ok := strings.CutPrefix(key, "pending:"); ok {
-		if !d.unpushed {
+		if !d.whole {
 			return
 		}
 		key = "work:" + dir

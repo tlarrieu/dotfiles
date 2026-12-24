@@ -229,8 +229,8 @@ func (m *model) noTab(r *board.Row, t int) string {
 	case m.pendingAwaited(r) || d == nil:
 		return "No Code tab yet: its changes are being fetched"
 	case m.pendingShown(r):
-		if p := m.pendingOf(r); p != nil && p.unpushed {
-			return "No Code tab: its branch isn't pushed, all of it in Pending"
+		if p := m.pendingOf(r); p != nil && p.whole {
+			return "No Code tab: all of it in Pending"
 		}
 	}
 	return "No Code tab: nothing changed there"
