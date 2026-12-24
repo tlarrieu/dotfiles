@@ -238,10 +238,9 @@ func TestFailureWhole(t *testing.T) {
 	if got := turn(false, true); strings.Contains(got, "tail") || !strings.Contains(got, "… +20 lines") {
 		t.Errorf("a success not cut:\n%s", got)
 	}
-	if got := turn(true, false); !strings.Contains(got, "… +31 lines · h to show") {
-		t.Errorf("a failure alone, folded, no key told:\n%s", got)
-	}
-	if got := turn(false, false); strings.Contains(got, toolsHint) {
-		t.Errorf("a success tells the key:\n%s", got)
+	for _, failed := range []bool{true, false} {
+		if got := turn(failed, false); !strings.Contains(got, "… +31 lines · h to show") {
+			t.Errorf("a tool alone, folded (failed: %v), no key told:\n%s", failed, got)
+		}
 	}
 }

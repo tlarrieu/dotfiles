@@ -17,7 +17,7 @@ const (
 	outputLines = 20 // what a command of mine printed: its first ones, folded
 )
 
-// toolsHint: after a failure, folded: the key unfolding it
+// toolsHint: after a failure, or lines left out, folded: the key unfolding them
 const toolsHint = " · h to show"
 
 // hintTools: toolsHint, dimmer than the line it ends (faint in soft: a

@@ -449,11 +449,7 @@ func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]strin
 			}
 			out = append(out, dim.Render("  ⎿ ")+style.Render(cut(first, max(width-4, 1))))
 			if e.Lines > 1 {
-				more := dim.Render(fmt.Sprintf("    … +%d lines", e.Lines-1))
-				if e.Error {
-					more += hintTools()
-				}
-				out = append(out, more)
+				out = append(out, dim.Render(fmt.Sprintf("    … +%d lines", e.Lines-1))+hintTools())
 			}
 			out = append(out, "")
 		case transcript.Compacted:
