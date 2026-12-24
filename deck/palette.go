@@ -122,7 +122,7 @@ func useMode(mode barMode) {
 // barColors: the bottom line's (see viewBottom), as my nvim's statusline
 // has them (lualine's theme, see config/nvim/lua/colors): its ends' blocks
 // (dark, a, z; mid, b, y) by mode, ink the background's; its strip, c,
-// the prompt's, its ink the foreground dimmed; a failure's block, red;
+// the prompt's, its ink the foreground dimmed; a failure's ink, red (on the strip);
 // stale data's, yellow (see staleAfter).
 // No theme: the terminal's own colors
 type barColors struct {
@@ -222,7 +222,7 @@ func loadPalette() palette {
 	}
 	if dim := blend(theme.Fg, theme.Bg, 0.6); dim != "" { // (nvim's fg.dim, as its palette has it: #7b7671 of #2b2826 on #f4ede4)
 		p.bar = barColors{ink: theme.Bg, dark: theme.Fg, mid: dim, strip: cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)), stripInk: dim,
-			fail: theme.Red, stale: cmp.Or(theme.Yellow, "3"), modeInk: theme.Fg, modes: map[barMode][2]string{}}
+			fail: cmp.Or(theme.Red, "1"), stale: cmp.Or(theme.Yellow, "3"), modeInk: theme.Fg, modes: map[barMode][2]string{}}
 		for mode, c := range map[barMode]string{modeInsert: theme.Green, modeVisual: theme.Blue, modeCommand: theme.Magenta, modeLines: theme.Cyan} {
 			if soft := blend(c, theme.Bg, 0.2); soft != "" { // (nvim's .dim, near enough)
 				p.bar.modes[mode] = [2]string{c, soft}

@@ -450,7 +450,8 @@ func TestClosedTicketTalked(t *testing.T) {
 	}
 }
 
-// A provider's refresh failed: its name, why as its tracker told it
+// A provider's refresh failed: its name, why as its tracker told it, first
+// in the strip (the row's agent's at its end, by its block)
 func TestStaleSaid(t *testing.T) {
 	m, _ := demoModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
@@ -464,8 +465,8 @@ func TestStaleSaid(t *testing.T) {
 		{board.Status{LinearStale: "portal busy (too many calls at once) · retrying"}, "Linear: portal busy (too many calls at once) · retrying"},
 		{board.Status{Agents: "agent-list failed (exit 1)"}, "Agents: agent-list failed (exit 1)"},
 	} {
-		m.status = c.st
-		if b := strings.TrimSpace(ansi.Strip(m.viewBottom())); !strings.HasSuffix(b, sepLeft+" "+c.want+" "+sepLeft+" "+gLevel+" sentry") {
+		m.status, m.failUntil = c.st, m.now.Add(failShown)
+		if b := strings.TrimSpace(ansi.Strip(m.viewBottom())); !strings.Contains(b, sepRight+" "+c.want+" ") || !strings.HasSuffix(b, " "+sepLeft+" "+gLevel+" sentry") {
 			t.Errorf("%q: %q", c.want, b)
 		}
 	}
@@ -492,5 +493,33 @@ func TestHelpDescAgent(t *testing.T) {
 	}
 	if ansi.Strip(helpDesc("comment (agent's work: note)")) != "comment (agent's work: note)" {
 		t.Error("text changed")
+	}
+}
+
+// A refresh's failure: told as it comes, for failShown, then how long ago
+// the data was loaded again; told again as it changes, not as it stays
+func TestFailureFades(t *testing.T) {
+	m, _ := demoModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+	m.refreshing = false
+	load := func(st board.Status) {
+		m.setRows(m.rows, st, true)
+	}
+	shown := func() bool { _, failed := m.barStatus(); return failed }
+	load(board.Status{LinearStale: "timed out"})
+	if !shown() {
+		t.Fatalf("not told: %q", ansi.Strip(m.viewBottom()))
+	}
+	m.now = m.now.Add(failShown + time.Second)
+	if shown() || !strings.Contains(ansi.Strip(m.viewBottom()), gUpdated) {
+		t.Fatalf("still told: %q", ansi.Strip(m.viewBottom()))
+	}
+	load(board.Status{LinearStale: "timed out"})
+	if shown() {
+		t.Errorf("the same, told again")
+	}
+	load(board.Status{LinearStale: "portal busy"})
+	if !shown() {
+		t.Errorf("changed, not told")
 	}
 }

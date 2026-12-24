@@ -14,6 +14,7 @@ import (
 func TestSignedOutSaysL(t *testing.T) {
 	m, _ := demoModel(t)
 	m.status.LinearOut = "signed out (no refresh token): run deck mcp-portal login"
+	m.failUntil = m.now.Add(failShown)
 	got := ansi.Strip(m.viewBottom())
 	if !strings.Contains(got, "Linear: signed out (no refresh token) · L MCP login") || strings.Contains(got, "mcp-portal") {
 		t.Fatalf("status line: %q", got)

@@ -233,6 +233,7 @@ type model struct {
 	note       string
 	noteFailed bool
 	noteUntil  time.Time
+	failUntil  time.Time // a refresh's failure told until then (see barStatus)
 
 	help    bool     // the keys' page (?)
 	helpTop int      // its first line shown, higher than the window (see helpWindow)
@@ -383,6 +384,9 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 		seen[r.Key] = s
 	}
 	m.tookQueued(m.status.Turns, status.Turns)
+	if f := failure(status); f != "" && f != failure(m.status) { // (told a while, as it comes: see barStatus)
+		m.failUntil = m.now.Add(failShown)
+	}
 	m.sigs, m.rows, m.status, m.loadedAt = seen, rows, status, m.now
 	for _, r := range rows { // saved, not listed yet
 		if edit := m.edits[syncKey(r)]; edit != nil {

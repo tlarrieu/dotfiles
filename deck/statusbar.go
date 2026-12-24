@@ -18,7 +18,7 @@ import (
 // keys do now (its mode, see barModeOf: the chord begun told in it), then
 // a mid one, the selected row's repository and branch (a ticket's id, a
 // Sentry issue's); at its right a mid block, where the data stands
-// (gUpdated, how long ago; a failure: red; stale: yellow), then a dark one, what's
+// (gUpdated, how long ago; stale: yellow; a failure: red, first in the strip), then a dark one, what's
 // shown (see barKind). Between them a strip, the row's uncommitted lines (see
 // dirty.go), then the filter as it's typed
 // or kept, else what an action just told, else a request's card's keys;
@@ -146,27 +146,42 @@ func (m *model) barKind() string {
 // staleAfter: how old the data gets before its block turns yellow
 const staleAfter = 5 * time.Minute
 
+// failShown: how long a failure stays told, as it comes (or changes)
+const failShown = 8 * time.Second
+
+// failure: what the trackers' last refresh failed at, as told ("": none)
+func failure(st board.Status) string {
+	switch {
+	case st.Unwatched != "":
+		return "GitHub: " + st.Unwatched
+	case st.Failed != "":
+		return st.Failed + " failed"
+	case st.Agents != "":
+		return "Agents: " + st.Agents
+	case st.Stale != "": // (why, as the tracker told it: what to do, if anything)
+		return "GitHub: " + st.Stale
+	case st.SentryStale != "":
+		return "Sentry: " + st.SentryStale
+	case st.LinearStale != "":
+		return "Linear: " + st.LinearStale
+	case st.LinearOut != "": // (its way out: L, see signin.go)
+		return "Linear: " + signedOutWhy(st.LinearOut) + " · L MCP login"
+	}
+	return ""
+}
+
 // barStatus: where the data stands, its block's text; failed: what
-// failed told (its block red)
+// failed told (red, in the strip), for failShown after it came (see
+// setRows), not for good
 func (m *model) barStatus() (text string, failed bool) {
 	ago := gUpdated + " " + updatedAgo(m.now.Sub(m.loadedAt))
 	switch {
 	case m.refreshing: // (a loading bar: refreshing, as it is; as wide as when it was)
 		return wideBar(ansi.Strip(m.spin.View()), ansi.StringWidth(ago)), false
-	case m.status.Unwatched != "":
-		return "GitHub: " + m.status.Unwatched, true
-	case m.status.Failed != "":
-		return m.status.Failed + " failed", true
-	case m.status.Agents != "":
-		return "Agents: " + m.status.Agents, true
-	case m.status.Stale != "": // (why, as the tracker told it: what to do, if anything)
-		return "GitHub: " + m.status.Stale, true
-	case m.status.SentryStale != "":
-		return "Sentry: " + m.status.SentryStale, true
-	case m.status.LinearStale != "":
-		return "Linear: " + m.status.LinearStale, true
-	case m.status.LinearOut != "": // (its way out: L, see signin.go)
-		return "Linear: " + signedOutWhy(m.status.LinearOut) + " · L MCP login", true
+	case m.now.Before(m.failUntil):
+		if f := failure(m.status); f != "" {
+			return f, true
+		}
 	}
 	return ago, false
 }
@@ -218,14 +233,14 @@ func (m *model) viewBottom() string {
 		left = append(left, barBlock{row, midInk, mid})
 	}
 	status, failed := m.barStatus()
-	stat := barBlock{status, midInk, mid}
+	var right []barBlock
 	switch {
-	case failed:
-		stat = barBlock{status, t.ink, t.fail}
+	case failed: // (red, in the strip: told, not a block, see failure below)
 	case !m.refreshing && m.now.Sub(m.loadedAt) > staleAfter: // (not loaded for long: told)
-		stat = barBlock{status, t.ink, t.stale}
+		right = append(right, barBlock{status, t.ink, t.stale})
+	default:
+		right = append(right, barBlock{status, midInk, mid})
 	}
-	right := []barBlock{stat}
 	if kind := m.barKind(); kind != "" {
 		right = append(right, barBlock{kind, ink, dark})
 	}
@@ -251,7 +266,7 @@ func (m *model) viewBottom() string {
 		left = left[:1]
 		l, r = draw(left, right)
 	}
-	if w(l)+w(r)+12 > m.width {
+	if w(l)+w(r)+12 > m.width && len(right) > 0 {
 		right = right[1:]
 		l, r = draw(left, right)
 	}
@@ -259,6 +274,9 @@ func (m *model) viewBottom() string {
 	told := ""
 	if d := m.dirtyMark(); d != "" && w(d)+1+stripLeast <= room {
 		told = " " + d
+	}
+	if failed { // (first in the strip, what's left told after it; the row's agent's at its end, by its block)
+		told += " " + barStyle(t.fail, "").Render(cut(status, max(room-w(told)-2, 1)))
 	}
 	told += cut(m.barStrip(room-w(told)), room-w(told))
 	if on := m.runsOn(); on != "" && w(told)+w(on)+3 <= room { // (what's told there first)

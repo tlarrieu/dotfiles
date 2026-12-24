@@ -535,7 +535,7 @@ func TestTabsKeysHint(t *testing.T) {
 }
 
 // Where the data stands: how long ago, no "ago"; past staleAfter, its
-// block yellow (not while refreshing, nor a failure told: red)
+// block yellow (not while refreshing); a failure told: red, on the strip
 func TestBarStale(t *testing.T) {
 	was := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -562,8 +562,9 @@ func TestBarStale(t *testing.T) {
 		t.Errorf("refreshing, yellow: %q", b)
 	}
 	m.refreshing = false
-	m.status.Failed = "GitHub"
-	if b := m.viewBottom(); !strings.Contains(b, block(barTones.fail)) {
+	m.status.Failed, m.failUntil = "GitHub", m.now.Add(failShown)
+	text, _ := m.barStatus()
+	if b := m.viewBottom(); !strings.Contains(b, barStyle(barTones.fail, "").Render(text)) {
 		t.Errorf("failed, not red: %q", b)
 	}
 }
