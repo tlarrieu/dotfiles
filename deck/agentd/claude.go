@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"deck/agentd/wire"
 	"deck/agents"
@@ -244,7 +245,13 @@ type claudeLine struct {
 	Mode          string   `json:"permissionMode"` // system's
 	Turns         *int     `json:"num_turns"`      // result
 	Cost          float64  `json:"total_cost_usd"` // result: its session's, so far
-	Response      struct { // control_response: to one of ours
+	Limits        struct { // rate_limit_event's
+		Windows map[string]struct {
+			Utilization float64
+			ResetsAt    int64
+		} `json:"unifiedWindows"`
+	} `json:"rate_limit_info"`
+	Response struct { // control_response: to one of ours
 		Subtype   string
 		RequestID string `json:"request_id"`
 		Error     string
@@ -357,6 +364,13 @@ func (c *claude) read(line []byte) []Event {
 		}
 	case "control_cancel_request":
 		return []Event{{Kind: Answered, Ask: &wire.Ask{ID: l.RequestID}}}
+	case "rate_limit_event":
+		session, week, ok := l.Limits.Windows["five_hour"], l.Limits.Windows["seven_day"], len(l.Limits.Windows) > 0
+		if !ok {
+			return nil
+		}
+		return []Event{{Kind: limited, Limits: &wire.Limits{Session: wire.Limit{Used: session.Utilization, Resets: session.ResetsAt},
+			Week: wire.Limit{Used: week.Utilization, Resets: week.ResetsAt}, At: time.Now().Unix()}}}
 	case "stream_event":
 		if l.Event.Type == "content_block_delta" && l.Event.Delta.Type == "text_delta" {
 			return []Event{{Kind: Delta, Text: l.Event.Delta.Text, Parent: l.Parent}}

@@ -59,25 +59,26 @@ func TestSettle(t *testing.T) {
 		return lines[len(lines)-1]
 	}
 	m.note = ""
+	m.running = map[string]wire.Info{"1": {Names: map[string]string{"us.anthropic.claude-opus-5-6-20261001-v1:0": "Opus 5.6"}}}
 	v := events(m, l, wire.Event{Kind: wire.Set, Model: "us.anthropic.claude-opus-5-6-20261001-v1:0", Mode: "plan"})
-	if !strings.Contains(bottom(), " opus-5-6 · plan "+sepLeft) || strings.Count(v, "opus-5-6 · plan") != 1 {
+	if !strings.Contains(bottom(), " Opus 5.6 · plan "+sepLeft) || strings.Count(v, "Opus 5.6 · plan") != 1 {
 		t.Errorf("not in the bottom line alone:\n%s", v)
 	}
 	press(m, "i")
-	if v := bottom(); !strings.Contains(v, " opus-5-6 · plan "+sepLeft) {
+	if v := bottom(); !strings.Contains(v, " Opus 5.6 · plan "+sepLeft) {
 		t.Errorf("its prompt open: %s", v)
 	}
 	press(m, "shift+tab")
 	if got := s.last(s.called); got != "agent_set 1 mode default" {
 		t.Errorf("shift+tab: %q", got)
 	}
-	if v := events(m, l, wire.Event{Kind: wire.Set, Effort: "high"}); !strings.Contains(v, " opus-5-6 · high · plan "+sepLeft) {
+	if v := events(m, l, wire.Event{Kind: wire.Set, Effort: "high"}); !strings.Contains(v, " Opus 5.6 · high · plan "+sepLeft) {
 		t.Errorf("its effort: not told:\n%s", v)
 	}
 	lipgloss.SetColorProfile(termenv.ANSI)
 	for effort, style := range map[string]lipgloss.Style{"low": dim, "medium": green, "high": yellow, "xhigh": red, "max": magenta} {
 		events(m, l, wire.Event{Kind: wire.Set, Effort: effort})
-		want := dim.Render("opus-5-6") + dim.Render(" · ") + style.Faint(true).Render(effort) + dim.Render(" · ") + cyan.Render("plan")
+		want := dim.Render("Opus 5.6") + dim.Render(" · ") + style.Faint(true).Render(effort) + dim.Render(" · ") + cyan.Render("plan")
 		if m.runsOn() != want {
 			t.Errorf("%s: not in its color", effort)
 		}
@@ -87,12 +88,12 @@ func TestSettle(t *testing.T) {
 		t.Error("auto: not dim")
 	}
 	lipgloss.SetColorProfile(termenv.Ascii)
-	if v := events(m, l, wire.Event{Kind: wire.Set, Mode: "default", Effort: wire.NoEffort}); !strings.Contains(v, " opus-5-6 "+sepLeft) {
+	if v := events(m, l, wire.Event{Kind: wire.Set, Mode: "default", Effort: wire.NoEffort}); !strings.Contains(v, " Opus 5.6 "+sepLeft) {
 		t.Errorf("asking first: not told:\n%s", v)
 	}
 	// What's told there first: a note too long to leave it room
 	m.say("%s", strings.Repeat("told ", 60))
-	if v := bottom(); !strings.Contains(v, "told told") || strings.Contains(v, "opus-5-6") || w(v) > 160 {
+	if v := bottom(); !strings.Contains(v, "told told") || strings.Contains(v, "Opus 5.6") || w(v) > 160 {
 		t.Errorf("a long note: %s", v)
 	}
 	m.note = ""
@@ -101,7 +102,7 @@ func TestSettle(t *testing.T) {
 	m.live = nil
 	m.where = func(string) (string, string) { return "", "" }
 	session := m.selected().Session
-	reply, _ := json.Marshal(wire.Reply{Agents: []wire.Info{{ID: session, Model: "claude-haiku-5-5", Mode: "acceptEdits"}}})
+	reply, _ := json.Marshal(wire.Reply{Agents: []wire.Info{{ID: session, Model: "claude-haiku-5-5", Mode: "acceptEdits", Names: map[string]string{"claude-haiku-5-5": "Haiku 5.5"}}}})
 	s.replies["agent_running"] = string(reply)
 	showTab(m, tabMain)
 	ask := m.askRunning()
@@ -109,17 +110,17 @@ func TestSettle(t *testing.T) {
 		t.Fatal("not asked, or twice at once")
 	}
 	m.Update(ask())
-	if v := bottom(); !strings.Contains(v, " haiku-5-5 · accept edits "+sepLeft) {
+	if v := bottom(); !strings.Contains(v, " Haiku 5.5 · accept edits "+sepLeft) {
 		t.Errorf("another tab: %s", v)
 	}
 	s.replies["agent_running"] = "!no daemon"
 	m.Update(m.askRunning()())
-	if v := bottom(); !strings.Contains(v, "haiku-5-5") {
+	if v := bottom(); !strings.Contains(v, "Haiku 5.5") {
 		t.Errorf("the daemon gone a moment: %s", v)
 	}
 	s.replies["agent_running"] = "{}"
 	m.Update(m.askRunning()())
-	if v := bottom(); strings.Contains(v, "haiku-5-5") {
+	if v := bottom(); strings.Contains(v, "Haiku 5.5") {
 		t.Errorf("its agent gone: %s", v)
 	}
 }
@@ -157,12 +158,23 @@ func TestEffortSaid(t *testing.T) {
 	}
 }
 
-func TestModelName(t *testing.T) {
-	for id, want := range map[string]string{"us.anthropic.claude-haiku-4-5-20251001-v1:0": "haiku-4-5", "claude-opus-5-6": "opus-5-6",
-		"claude-sonnet-5-6[1m]": "sonnet-5-6", "other": "other"} {
-		if got := modelName(id); got != want {
+// A model's name as its harness tells it, whoever makes it; else its id
+func TestModelNamed(t *testing.T) {
+	m, _, l := liveModel(t)
+	o := wire.Options{Models: []wire.Choice{{Value: "default", Name: "Default (recommended)", Is: "acme/big-v2"}, {Value: "big", Name: "Acme Big", Is: "acme/big-v2"},
+		{Value: "small-1", Name: "Acme Small"}, {Value: "default", Name: "Default", Is: "claude-opus-5-6"}}}
+	m.running = map[string]wire.Info{"1": {Model: "small-1", Names: o.Names()}}
+	for id, want := range map[string]string{"acme/big-v2": "Acme Big", "big": "Acme Big", "small-1": "Acme Small", "claude-opus-5-6": "claude-opus-5-6"} {
+		if got := m.modelName(id); got != want {
 			t.Errorf("%s: %q", id, got)
 		}
+	}
+	events(m, l, wire.Event{Kind: wire.Set, Model: "acme/big-v2"}) // (changed: named at once)
+	if got := ansi.Strip(m.runsOn()); !strings.HasPrefix(got, "Acme Big") {
+		t.Errorf("bottom line: %q", got)
+	}
+	if got := ansi.Strip(costLines(&wire.Spent{Models: []wire.ModelSpent{{Model: "small-1", Cost: 1}}}, m.modelName)[0]); !strings.HasPrefix(got, "Acme Small") {
+		t.Errorf("/cost: %q", got)
 	}
 }
 

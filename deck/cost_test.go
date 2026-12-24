@@ -20,7 +20,7 @@ func TestCost(t *testing.T) {
 	if got := ansi.Strip(m.runsOn()); !strings.HasSuffix(got, " · $11.13") {
 		t.Errorf("bottom line: %q", got)
 	}
-	m.running["1"] = wire.Info{Model: "claude-opus-5-6"}
+	m.running["1"] = wire.Info{Model: "claude-opus-5-6", Names: map[string]string{"eu.anthropic.claude-opus-5-5": "Opus 5.5", "eu.anthropic.claude-haiku-5-5": "Haiku 5.5"}}
 	if got := ansi.Strip(m.runsOn()); strings.Contains(got, "$") {
 		t.Errorf("nothing told: %q", got)
 	}
@@ -33,7 +33,7 @@ func TestCost(t *testing.T) {
 		m.ask.sel = -1
 		press(m, "enter")
 		v := ansi.Strip(m.View())
-		for _, want := range []string{"$11.13", "opus-5-5   $11.12   41k in   62k out   9.1M cached", "haiku-5-5  <$0.01    12 in     0 out      0 cached",
+		for _, want := range []string{"$11.13", "Opus 5.5   $11.12   41k in   62k out   9.1M cached", "Haiku 5.5  <$0.01    12 in     0 out      0 cached",
 			"30m16 of requests in 6m51   +170 −44"} {
 			if !strings.Contains(v, want) {
 				t.Errorf("%s: no %q:\n%s", text, want, v)

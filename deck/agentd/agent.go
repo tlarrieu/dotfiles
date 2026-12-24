@@ -310,6 +310,8 @@ func (a *agent) event(e Event) {
 			delete(a.waits, e.ToolID)
 			w <- e
 		}
+	case limited:
+		a.info.Limits = e.Limits
 	case used:
 		a.measured(e)
 	case compacted:
@@ -754,6 +756,7 @@ func (a *agent) now() Info {
 	defer a.mu.Unlock()
 	info := a.info
 	a.version(&info)
+	info.Names = a.options.Names()
 	return info
 }
 

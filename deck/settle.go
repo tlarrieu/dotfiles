@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -125,7 +124,7 @@ func (m *model) gotSettle(msg settleMsg) tea.Cmd {
 	case "effort":
 		takes := msg.told.Options.EffortsOf(info.Model)
 		if len(takes) == 0 || info.Effort == wire.NoEffort {
-			m.say("Its model, %s, takes no effort (m: another model)", modelName(info.Model))
+			m.say("Its model, %s, takes no effort (m: another model)", m.modelName(info.Model))
 			return nil
 		}
 		for _, e := range takes {
@@ -229,7 +228,7 @@ func (m *model) runsOn() string {
 	}
 	var told []string
 	if model != "" {
-		told = append(told, dim.Render(modelName(model)))
+		told = append(told, dim.Render(m.modelName(model)))
 	}
 	if effort != "" && effort != wire.NoEffort {
 		told = append(told, effortStyle(effort).Render(effort))
@@ -242,22 +241,25 @@ func (m *model) runsOn() string {
 	if cost := money(on.Cost); cost != "" {
 		told = append(told, dim.Render(cost))
 	}
+	if g := m.limitGauges(); g != "" {
+		told = append(told, g)
+	}
 	if on.Installed != "" {
 		told = append(told, yellow.Faint(true).Render("↑ "+on.Installed))
 	}
 	return strings.Join(told, dim.Render(" · "))
 }
 
-// modelName: a model's id, short: us.anthropic.claude-opus-5-6-20261001-v1:0,
-// opus-5-6
-func modelName(id string) string {
-	if _, rest, ok := strings.Cut(id, "claude-"); ok {
-		id = rest
+// modelName: a model's name, as an agent's harness tells it; none does (not
+// told yet, or not one it lists): its id, as it is
+func (m *model) modelName(id string) string {
+	for _, a := range m.running {
+		if name := a.Names[id]; name != "" {
+			return name
+		}
 	}
-	return modelDate.ReplaceAllString(id, "")
+	return id
 }
-
-var modelDate = regexp.MustCompile(`(-\d{8})?(-v\d+(:\d+)?)?(\[\w+\])?$`)
 
 // toolInput: a tool's input, cleaned (others' text, maybe)
 func toolInput(name string, input json.RawMessage) *agentRequest {

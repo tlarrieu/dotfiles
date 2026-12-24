@@ -15,7 +15,8 @@ import (
 // What an agent of the daemon's cost, its session's whole, its subagents
 // with it, as Claude reckons it (not the bill): in the bottom line, its row
 // selected (see runsOn), as its last turn ended; asked, /cost in its
-// prompt: by model, in a dialog
+// prompt: by model, in a dialog, the account's usage limits under it (see
+// limits.go)
 
 // money: dollars, as told ("": none to tell)
 func money(d float64) string {
@@ -67,20 +68,26 @@ func (m *model) gotCost(msg costMsg) {
 	case msg.err != nil:
 		m.failed("The agent on %s: can't tell what it cost: %v", msg.row.Label(), msg.err)
 		return
-	case money(msg.spent.Cost) == "":
+	case money(msg.spent.Cost) == "" && m.limits() == nil:
 		m.say("It cost nothing yet")
 		return
 	case m.dialogOpen("Its cost"):
 		return
 	}
+	lines := m.limitLines()
+	if cost := money(msg.spent.Cost); cost != "" {
+		lines = append(costLines(msg.spent, m.modelName), lines...)
+	} else {
+		lines = append([]string{dim.Render("It cost nothing yet")}, lines...)
+	}
 	m.confirm = &confirm{about: syncKey(msg.row), title: headed("cost of the agent on ", rowRef(msg.row), bold.Render("  "+money(msg.spent.Cost))),
-		lines: costLines(msg.spent)}
+		lines: lines}
 }
 
 // costLines: a model a line, the dearest first: what it cost, its tokens in
 // columns; then the time its requests took (more than went by: several at
 // once), the lines it changed
-func costLines(s *wire.Spent) []string {
+func costLines(s *wire.Spent, name func(id string) string) []string {
 	rows := [][]string{}
 	wide := make([]int, 5)
 	for _, o := range s.Models {
@@ -88,7 +95,7 @@ func costLines(s *wire.Spent) []string {
 		if cost == "" {
 			cost = "<$0.01"
 		}
-		row := []string{modelName(o.Model), cost, tokenCount(o.In) + " in", tokenCount(o.Out) + " out", tokenCount(o.Cached) + " cached"}
+		row := []string{name(o.Model), cost, tokenCount(o.In) + " in", tokenCount(o.Out) + " out", tokenCount(o.Cached) + " cached"}
 		for i, c := range row {
 			wide[i] = max(wide[i], w(c))
 		}

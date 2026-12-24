@@ -29,19 +29,39 @@ type Info struct {
 	Session    string `json:"session"`
 	Transcript string `json:"transcript,omitempty"`
 	Started    int64  `json:"started"`
-	Model      string `json:"model,omitempty"`  // ("": not told yet)
-	Mode       string `json:"mode,omitempty"`   // its permission mode, as Claude names them
-	Effort     string `json:"effort,omitempty"` // how hard it thinks (NoEffort: its model has no such thing)
+	Model      string `json:"model,omitempty"` // ("": not told yet)
+	// the models its harness knows, by id: their names (see Options.Names)
+	Names  map[string]string `json:"names,omitempty"`
+	Mode   string            `json:"mode,omitempty"`   // its permission mode, as Claude names them
+	Effort string            `json:"effort,omitempty"` // how hard it thinks (NoEffort: its model has no such thing)
 	// its context: how much of it is used, how much it holds (0: not told)
 	Tokens int `json:"tokens,omitempty"`
 	Window int `json:"window,omitempty"`
 	// what its session cost so far, in dollars, as its harness reckons it
 	// (0: nothing, or not told)
 	Cost float64 `json:"cost,omitempty"`
+	// the account's usage limits, as its harness last told them (nil: not
+	// told): the same for all agents, the latest the truest
+	Limits *Limits `json:"limits,omitempty"`
 	// its harness's version it runs, and the one installed since, which
 	// restarting it would have it on ("": not told; the same)
 	Version   string `json:"version,omitempty"`
 	Installed string `json:"installed,omitempty"`
+}
+
+// Limits: how much of the account's usage limits is used: its session's
+// (five hours), its week's; when they were told (unix seconds)
+type Limits struct {
+	Session Limit `json:"session"`
+	Week    Limit `json:"week"`
+	At      int64 `json:"at"`
+}
+
+// Limit: one of them: how much of it is used (0 to 1), when it starts
+// afresh (unix seconds; 0: not told)
+type Limit struct {
+	Used   float64 `json:"used"`
+	Resets int64   `json:"resets,omitempty"`
 }
 
 // NoEffort: the effort of an agent whose model takes none
@@ -64,6 +84,23 @@ func (o Options) EffortsOf(model string) []string {
 		return nil
 	}
 	return Efforts
+}
+
+// Names: its models' names, as their harness tells them, by id (and by what
+// picks them). Not the default's: "Default", whichever it is
+func (o Options) Names() map[string]string {
+	names := map[string]string{}
+	for _, m := range o.Models {
+		if m.Name == "" || m.Value == "default" {
+			continue
+		}
+		for _, id := range []string{m.Is, m.Value} {
+			if id != "" && names[id] == "" {
+				names[id] = m.Name
+			}
+		}
+	}
+	return names
 }
 
 // Options: what an agent can be told: the models it can run on, the
@@ -123,6 +160,7 @@ type Event struct {
 	URL     string   `json:"-"`
 	Cost    float64  `json:"-"`
 	Spent   *Spent   `json:"-"`
+	Limits  *Limits  `json:"-"`
 }
 
 // Spent: what an agent's session cost, its subagents' part in it: in all

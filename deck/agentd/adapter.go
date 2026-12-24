@@ -34,8 +34,10 @@ const (
 	// controlled: what an adapter tells its agent alone: its harness's
 	// answer to a set, a title, by its id (ToolID); what it can be told
 	// (Options). used: how much of its context is (Tokens); compacted: less
-	// is now, how much isn't told
+	// is now, how much isn't told; limited: how much of the account's
+	// usage limits is used (Limits)
 	controlled = "controlled"
+	limited    = "limited"
 	used       = "used"
 	compacted  = "compacted"
 )

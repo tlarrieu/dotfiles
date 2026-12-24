@@ -498,3 +498,18 @@ func TestClaudeCost(t *testing.T) {
 		t.Errorf("another's: %+v", e[0].Spent)
 	}
 }
+
+// The account's usage limits, as Claude tells them: its session's, its
+// week's; none told, nothing
+func TestClaudeLimits(t *testing.T) {
+	c := &claude{}
+	e := c.read([]byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1798121400,"rateLimitType":"five_hour",
+"unifiedWindows":{"five_hour":{"utilization":0.04,"resetsAt":1798121400,"status":"allowed"},"seven_day":{"utilization":0.5,"resetsAt":1798426800,"status":"allowed"}}},"session_id":"s"}`))
+	if len(e) != 1 || e[0].Kind != limited || e[0].Limits == nil || e[0].Limits.At == 0 ||
+		e[0].Limits.Session != (wire.Limit{Used: 0.04, Resets: 1798121400}) || e[0].Limits.Week != (wire.Limit{Used: 0.5, Resets: 1798426800}) {
+		t.Errorf("told %+v", e)
+	}
+	if e := c.read([]byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}`)); len(e) != 0 {
+		t.Errorf("none told: %+v", e)
+	}
+}

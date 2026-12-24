@@ -491,6 +491,8 @@ const (
 	gBranch      = "" // dev git branch
 	gLocal       = "󰘬" // md source branch: local work's kind, no pull request
 	gUpdated     = "󰚰" // md update: when the data was last loaded (see barStatus)
+	gGaugeOn     = "▰" // a gauge's cells, used and not: the usage limits' (see limits.go)
+	gGaugeOff    = "▱" //
 	gWorktree    = "" // cod worktree: an agent worktree's slot (see barRow)
 	sepRight     = "" // powerline upper left triangle: a left block's end
 	sepLeft      = "" // powerline upper right triangle: a right block's start
