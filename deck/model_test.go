@@ -37,8 +37,7 @@ type stubs struct {
 	exited                              chan error      // the scripts' end, closed as act tells it
 }
 
-// lastOf: the last call to fn, its arguments too ("": none), whatever came
-// after it
+// lastOf: the last call to fn, its arguments too ("": none)
 func (s *stubs) lastOf(fn string) string {
 	for _, c := range slices.Backward(s.called) {
 		if strings.HasPrefix(c, fn+" ") {
@@ -145,8 +144,7 @@ func alicesTicket(t *testing.T, m *model) {
 	pickKey(t, m, "space:INV-33")
 }
 
-// localWork: the local work on web selected, its agent's directory a
-// temporary one; base: where the local work starts
+// localWork: the local work on web selected; base: where it starts
 func localWork(t *testing.T, m *model, s *stubs, diff, base string) *board.Row {
 	t.Helper()
 	s.replies["work_diff"] = diff
@@ -382,12 +380,10 @@ func TestReload(t *testing.T) {
 	}
 }
 
-// pressMerge: s on the row, then its picker's merge step picked; no picker:
-// nothing more
+// pressMerge: s, then the merge step picked
 func pressMerge(m *model) { pressStatus(m, "queue", "dequeue", "page") }
 
-// pressStatus: s on the row, then the first picker item valued one of values
-// picked; no picker, or no such item: nothing more
+// pressStatus: s, then the first picker item valued one of values picked
 func pressStatus(m *model, values ...string) {
 	press(m, "s")
 	if m.picker == nil {
@@ -856,7 +852,7 @@ func TestCtrlNavigation(t *testing.T) {
 	}
 }
 
-// S: a new agent in the current project, whatever the row
+// I: a new agent in the current project, whatever the row
 func TestPromptProject(t *testing.T) {
 	m, s := demoModel(t)
 	home := t.TempDir()

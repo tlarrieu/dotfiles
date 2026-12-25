@@ -14,8 +14,7 @@ import (
 	"deck/agents"
 )
 
-// answerModel: the demo, its agent "api" (session 1) asking req, the
-// requests' dir a temporary one
+// answerModel: the demo, its agent "api" (session 1) asking req
 func answerModel(t *testing.T, req string) *model {
 	t.Helper()
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())

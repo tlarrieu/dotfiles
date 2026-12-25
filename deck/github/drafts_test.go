@@ -9,8 +9,7 @@ import (
 	"testing"
 )
 
-// pendingWith: a pull request on head, my pending review on commit ("":
-// none), and its threads.
+// My pending review is on commit; none if empty.
 func pendingWith(commit, threads string) string {
 	review := ""
 	if commit != "" {

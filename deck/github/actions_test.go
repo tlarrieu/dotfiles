@@ -12,15 +12,14 @@ import (
 	"testing"
 )
 
-// sent: a request the fake GitHub took: GraphQL (its query's first word
-// after the opening brace or parenthesis, its variables), else REST
+// sent: a request the fake GitHub took, by op (GraphQL: a name its query
+// contains; REST: method and path), with its variables.
 type sent struct {
 	Op   string
 	Vars map[string]any
 }
 
-// recorder: a fake GitHub answering each call by its field (GraphQL), its
-// method and path (REST), the calls kept
+// recorder: a fake GitHub answering by op, keeping the calls.
 func recorder(t *testing.T, answers map[string]string) (*Client, *[]sent) {
 	t.Helper()
 	var calls []sent

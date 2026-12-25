@@ -10,8 +10,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// fakeImageClipboard: an xclip first in PATH, its clipboard holding a PNG;
-// images saved in a temporary directory
 func fakeImageClipboard(t *testing.T) {
 	t.Helper()
 	bin := t.TempDir()

@@ -8,8 +8,7 @@ import (
 	"deck/source"
 )
 
-// Every command has its help, every help its command; asked by name or by
-// subcommand alike
+// Each help has a command too; help is found by subcommand as well.
 func TestEveryCommandHelped(t *testing.T) {
 	for name, sub := range source.Commands {
 		text, ok := Text(name)

@@ -122,7 +122,6 @@ func keepSessions(t *testing.T, url, id string) {
 	}
 }
 
-// openPortal: a fake portal answering says, signed in to, session its kept one
 func openPortal(t *testing.T, says *portalSays, session string) string {
 	t.Helper()
 	url := fakePortal(t, says)

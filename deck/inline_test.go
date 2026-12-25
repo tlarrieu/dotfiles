@@ -474,7 +474,6 @@ func TestTranscriptWrittenAfterWaiting(t *testing.T) {
 	}
 }
 
-// agentLines: the Agent tab's lines whole, its transcript then its foot
 func agentLines(m *model, r *board.Row, width int) []string {
 	return append(m.agentContent(r, width), m.agentFoot(r, width)...)
 }

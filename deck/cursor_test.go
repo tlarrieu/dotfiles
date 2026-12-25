@@ -14,8 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// cursorLine: the frame's line the cursor is on, and its column (the mark
-// gone from the frame)
+// cursorLine: the frame's line the cursor is on, and its column
 func cursorLine(t *testing.T, m *model) (string, int) {
 	t.Helper()
 	frame := m.View()

@@ -35,7 +35,7 @@ func TestDetailNoRule(t *testing.T) {
 			}
 		}
 		tabs := string([]rune(lines[0])[left:])
-		lead := "  " + gDollar + " Agent" // a cell of padding, the pill's: its cap's room; a theme's: its dim pill's cap; its key's glyph
+		lead := "  " + gDollar + " Agent" // a cell of padding; with a theme, the pill's cap instead
 		if pill.GetBackground() != (lipgloss.NoColor{}) {
 			lead = " " + gCapLeft + gDollar + " Agent"
 		}

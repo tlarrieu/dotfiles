@@ -12,8 +12,7 @@ import (
 	"time"
 )
 
-// setupWorld: a world, a worktree's git dir with its setup pending, a
-// notify-send keeping what it's told
+// setupWorld: a git dir with its setup pending; notify-send logs to notified.
 func setupWorld(t *testing.T) (*world, string) {
 	t.Helper()
 	w := newWorld(t, "")

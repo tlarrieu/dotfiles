@@ -10,8 +10,7 @@ import (
 	"testing"
 )
 
-// sent: what the portal is asked (its tool, its arguments, as JSON),
-// answering answer
+// sent: each call as "tool <args as JSON>", answered with answer.
 func sent(t *testing.T, answer string) *[]string {
 	t.Helper()
 	var calls []string

@@ -405,7 +405,7 @@ func talkIn(m *model) {
 	}
 }
 
-// talkOnKey: comment mode on r's tab, its cursor on the stop keyed key
+// talkOnKey: comment mode on, its cursor on the stop keyed key
 func talkOnKey(t *testing.T, m *model, key string) {
 	t.Helper()
 	if !m.talkOn() {

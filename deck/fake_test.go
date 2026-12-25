@@ -15,9 +15,9 @@ import (
 	"deck/source"
 )
 
-// Runs the fake harness through the agents' commands, black-box: deck built
-// for the test, in a throwaway directory, with kitty, notifications and
-// sounds stubbed, so nothing shows and no live agent is touched.
+// Black-box: deck built for the test, in a throwaway directory, kitty,
+// notifications and sounds stubbed, so nothing shows and no live agent is
+// touched.
 func TestFakeHarness(t *testing.T) {
 	if testing.Short() {
 		t.Skip("drives the agents' commands for some seconds")
@@ -43,8 +43,8 @@ func TestFakeHarness(t *testing.T) {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	calls := filepath.Join(T, "calls")
-	// Stubs log their calls. setsid runs kitty at once, the rest in the
-	// background. Notifications get an id, to close.
+	// setsid runs kitty at once, the rest in the background. Notifications
+	// get an id, to close.
 	stub := func(name, body string) {
 		if err := os.WriteFile(filepath.Join(T, "bin", name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 			t.Fatal(err)
@@ -119,7 +119,7 @@ func TestFakeHarness(t *testing.T) {
 		return f[1] + " " + f[5] + " " + f[4]
 	}
 	is := func(want string) func() bool { return func() bool { return record() == want } }
-	// reach: waits for want; never reached, the test stops
+	// reach: never reached, the test stops
 	reach := func(want string) {
 		t.Helper()
 		if !until(is(want)) {

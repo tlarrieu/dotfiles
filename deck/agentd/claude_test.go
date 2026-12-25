@@ -65,7 +65,6 @@ func recorded(t *testing.T, c *claude, name string) []string {
 
 func cutTo(s string, n int) string { return s[:min(n, len(s))] }
 
-// Claude's recorded sessions, as events
 func TestClaudeRead(t *testing.T) {
 	for name, want := range map[string][]string{
 		"turn": {"init session-1", "turn", "message hello", "over", "init session-1", "turn", "message again", "over"},

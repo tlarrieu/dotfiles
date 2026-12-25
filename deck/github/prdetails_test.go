@@ -142,8 +142,8 @@ func TestDetails(t *testing.T) {
 	}
 }
 
-// No line, no side, though GitHub tells line 1, RIGHT; one whose last
-// comment is deleted, GitHub not done with it yet: none
+// A FILE thread has no line or side, though GitHub sends line 1 RIGHT. A
+// thread whose comments are all deleted is dropped.
 func TestDetailsFileThread(t *testing.T) {
 	var a detailsAnswer
 	if err := json.Unmarshal([]byte(`{"repository": {"pullRequest": {"reviewThreads": {"nodes": [
