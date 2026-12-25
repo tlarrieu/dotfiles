@@ -1,12 +1,5 @@
-// Package board turns the trackers' records and the agents into rows: the
-// agents and local work joined to the pull requests they're on (findAgents,
-// findLocalWork, findLooseAgents), a row for each (agent, mine, local,
-// review, addPlaces), and what needs me (needsMe). In sections: first, Plan:
-// my Linear tickets no work is on yet, then Errors: the Sentry issues
-// followed; then Mine, Iterate, Review, Shipping. By group, see order; deck
-// shows them in sections of its own (Errors and Review in the inbox with
-// Plan, a review under way on the bench: see its sectionOf). The projects'
-// view's rows apart, in Projects
+// Package board turns the trackers' records and the agents into rows. The
+// projects' view's rows are kept apart, in Projects.
 package board
 
 import (
@@ -35,8 +28,8 @@ const (
 	Projects // the projects' view's: my Linear projects' tickets, my teams' boards'
 )
 
-// Stage is where a row stands, in order. A pull request's
-// checkouts (children) take its stage
+// Stage is where a row stands, in order. A pull request's checkouts
+// (children) take its stage
 type Stage int
 
 const (
@@ -57,9 +50,8 @@ const (
 // queue failing them
 func (s Stage) Shipping() bool { return s >= StQueued }
 
-// Merge: what the merge queue can do with one of my pull requests. Queue is
-// out (ready to join it), page (not ready: its page's merge box) or in
-// (queued: can leave it)
+// Merge: Queue is out (ready to join it), page (not ready: its page's merge
+// box) or in (queued)
 type Merge struct {
 	Queue                    string
 	CI, Review, State, Teams string
@@ -70,29 +62,29 @@ type Row struct {
 	Key    string // stable across reloads
 	Group  Group
 	Stage  Stage
-	Child  bool // a pull request's other checkout, under its row
-	Parent *Row // a child's: that pull request's row
+	Child  bool
+	Parent *Row
 	Pinned bool // my main checkout's (it, or a child of its)
 
 	Repo          string
 	Number        int
 	Title, Author string
-	Bot           bool   // a pull request a bot opened (its author: see isBot)
-	Creator       string // who opened a pull request (me too), its login: atop its pane ("": not known)
-	Project       string // where a pull request's CI and review show (agents, local work)
+	Bot           bool
+	Creator       string // Creator: who opened a pull request (me too): its login. "": not known
+	Project       string
 
-	CI, Review string // faces
+	CI, Review string
 	CIRunning  bool   // checks still running (a failing one's: not all done)
-	Stack      string // its place in its stack: <position>/<size> ("": in none)
+	Stack      string // its place in its stack: <position>/<size>. "": in none
 	Italic     bool
 	Tint       string // the review face warmed by the wait: yellow, red
 	Add, Del   int
-	Sized      bool // shows its size (pull requests)
+	Sized      bool
 	PlainSize  bool // uncolored (on its way: nothing to weigh)
 
 	Since   time.Time     // the time column: since then…
 	ETA     time.Duration // …or time left to merge (queued)
-	Seconds bool          // seconds under a minute (an agent's turn)
+	Seconds bool
 
 	Auto              bool
 	QueuePos          int
@@ -104,17 +96,16 @@ type Row struct {
 	Agent             string
 	Main              bool // my main checkout's own row: the pin
 
-	NeedsMe bool     // its level lit
-	Reasons []string // my pull request's, why it needs me
-	Level   Level    // how much it needs me
-	Faded   bool     // needs nothing from me (team reviews included)
+	NeedsMe bool
+	Reasons []string
+	Level   Level
+	Faded   bool // needs nothing from me (team reviews included)
 	// A ticket of the projects' view's: another area's, by its labels; its
 	// labels' glyphs, those set
 	Elsewhere bool
 	Glyphs    []string
 	Blink     bool // a ticket to mark done: its pull requests merged, its sub-issues done
 
-	// Actions
 	URL, QueueURL string
 	QueueCommit   string // in the merge queue: its merge group's commit, whose checks matter now
 	Task          string // agent-pr's: fix, review
@@ -122,14 +113,14 @@ type Row struct {
 	Dir           string // Enter's terminal
 	At            string // agent-pr --in
 	Home          string // where a new agent starts, without a pull request
-	Unpushed      bool   // its branch has commits GitHub hasn't
-	Draft         bool   // a pull request of mine, open, as a draft
-	Closed        bool   // a pull request of mine closed from deck, until its rerun drops it
-	Space         string // the projects' view's: the space it's in
+	Unpushed      bool
+	Draft         bool
+	Closed        bool // a pull request of mine closed from deck, until its rerun drops it
+	Space         string
 	Merge         *Merge
-	Issue         *Issue  // a Sentry issue's
-	Ticket        *Ticket // a Linear ticket's
-	Branch        string  // the branch it's on, its pull request's head ("": none known)
+	Issue         *Issue
+	Ticket        *Ticket
+	Branch        string // the branch it's on, its pull request's head. "": none known
 
 	Search string // what the filter matches: shown text and tags
 }
@@ -142,22 +133,21 @@ func (r *Row) Label() string {
 	return r.Project
 }
 
-// Inputs: everything Build reads
 type Inputs struct {
 	Now                  time.Time
 	Mine, Reviews, Work  []source.Record
-	Issues               []source.Record          // sentry-issues'
-	Tickets              []source.Record          // linear-issues'
-	Projects             []source.Record          // linear-projects'
-	Agents               []source.Record          // agent-list's
-	AgentFiles           map[string]source.Record // state files, by session
-	MainCheckout         string                   // ~/.project's worktree
-	MainBranch, MainRepo string                   // as it is now
-	ShortNames           map[string]string        // deck's agents.projects setting
-	Bots                 map[string]bool          // deck's github.bots setting: logins, lowercased
-	Titles               map[string]string        // agents' session titles
-	Worktrees            map[string]Worktree      // agents' roots
-	Failing              map[string]bool          // the running agents failing over and over, by session
+	Issues               []source.Record
+	Tickets              []source.Record
+	Projects             []source.Record
+	Agents               []source.Record
+	AgentFiles           map[string]source.Record
+	MainCheckout         string            // ~/.project's worktree
+	MainBranch, MainRepo string            // as it is now
+	ShortNames           map[string]string // deck's agents.projects setting
+	Bots                 map[string]bool   // deck's github.bots setting: logins, lowercased
+	Titles               map[string]string // agents' session titles
+	Worktrees            map[string]Worktree
+	Failing              map[string]bool // the running agents failing over and over, by session
 }
 
 type Worktree struct{ Common, Branch string }
@@ -165,7 +155,6 @@ type Worktree struct{ Common, Branch string }
 // Lines: uncommitted lines (none known: a cache from before they were, say)
 type Lines struct{ Added, Changed, Removed int }
 
-// linesOf: a local-work record's, added/changed/removed
 func linesOf(s string) (l Lines) {
 	if p := strings.Split(s, "/"); len(p) == 3 {
 		l = Lines{num(p[0]), num(p[1]), num(p[2])}
@@ -173,7 +162,6 @@ func linesOf(s string) (l Lines) {
 	return l
 }
 
-// work: a local-work record, as findLocalWork passes them around
 type work struct {
 	repo, clone, branch, worktree, upstream string
 	ahead, changes                          int
@@ -200,9 +188,8 @@ func epoch(s string) time.Time {
 	return time.Unix(n, 0)
 }
 
-// agentOn: the state of the agents on pull request pr, or of the one its row
-// r shows (on its head branch, started on something else: a ticket, an
-// issue), whichever wants me more
+// agentOn: the agents' on pull request pr, or the one its row r shows (on
+// its head branch, started on a ticket, an issue), whichever wants me more
 func (b *builder) agentOn(pr string, r *Row) string {
 	if wants[r.Agent] > wants[b.best[pr]] {
 		return r.Agent
@@ -210,9 +197,8 @@ func (b *builder) agentOn(pr string, r *Row) string {
 	return b.best[pr]
 }
 
-// stuckOn: whether the agent agentOn tells (pr's, or the one r shows) is
-// stuck: at work StuckAfter or more since its turn started, or failing over
-// and over
+// stuckOn: at work StuckAfter or more since its turn started, or failing
+// over and over
 func (b *builder) stuckOn(pr string, r *Row) bool {
 	return b.stuckPR[pr] || r.Session != "" && b.stuck[r.Session]
 }
@@ -222,11 +208,11 @@ var wants = map[string]int{"attention": 4, "done": 3, "running": 2, "monitoring"
 
 type builder struct {
 	in        Inputs
-	states    map[string]string // agent state, by session
+	states    map[string]string
 	agentPRs  map[string]string // the pull request each works on
 	best      map[string]string // the state shown, by pull request
-	stuck     map[string]bool   // the agents stuck, by session
-	stuckPR   map[string]bool   // the pull requests one is stuck on
+	stuck     map[string]bool
+	stuckPR   map[string]bool // the pull requests one is stuck on
 	headsAt   map[string]work
 	places    map[string][]work
 	localWork []work
@@ -234,10 +220,10 @@ type builder struct {
 	linked    map[string][]source.Record // Sentry issues, under the pull request linking them
 	unlinked  []source.Record            // the others: in the inbox (Errors)
 	rows      []*Row
-	unitOf    []int           // each row's unit: a row of its own, and its children
-	unit      map[*Row]int    // the same, by row
+	unitOf    []int // each row's unit: a row of its own, and its children
+	unit      map[*Row]int
 	listed    map[string]bool // what has rows of its own: pull requests (owner/repo#number), issues, tickets (their keys)
-	mineKeys  map[string]bool // my pull requests (an agent's assigned to me too): never under Review
+	mineKeys  map[string]bool
 	asked     map[string]bool // those of mine a review is asked of me on (or a team of mine), not approved by me yet
 }
 
@@ -325,11 +311,9 @@ func (b *builder) findLocalWork() {
 	}
 	for _, r := range in.Work {
 		w := workOf(r)
-		// Gone since local-work's cache was made
 		if _, ok := b.states[w.agent]; !ok {
 			w.agent = "-"
 		}
-		// My main checkout, as it is now (local-work's cache lags)
 		switch {
 		case in.MainBranch != "" && w.worktree == in.MainCheckout && w.branch != in.MainBranch:
 			w.worktree, w.agent = "-", "-"
@@ -356,15 +340,12 @@ func (b *builder) findLocalWork() {
 		placed[w.agent] = w.agent != "-"
 		placed[w.worktree] = w.worktree != "-"
 	}
-	// Not in local-work's cache (a branch just created): my main checkout
-	// all the same, for the pull request it's the head branch of
 	if pr := headOf[in.MainRepo+"#"+in.MainBranch]; in.MainBranch != "" && pr != "" && !placed[in.MainCheckout] {
 		b.headsAt[pr] = work{in.MainRepo, in.MainCheckout, in.MainBranch, in.MainCheckout, "-", 0, 0, cmp.Or(mainAgent, "-"), "-", Lines{}}
 		placed[in.MainCheckout] = true
 		placed[mainAgent] = mainAgent != ""
 	}
-	// The agents on one, in a worktree none of local-work's records holds:
-	// its head branch's, else one of its other checkouts
+	// In a worktree none of local-work's records holds
 	for _, s := range sortedKeys(b.agentPRs) {
 		pr := b.agentPRs[s]
 		if !listed[pr] || placed[s] {
@@ -377,8 +358,8 @@ func (b *builder) findLocalWork() {
 		}
 		repo, _, _ := strings.Cut(pr, "#")
 		w := work{repo, filepath.Dir(wt.Common), cmp.Or(wt.Branch, "-"), root, "-", 0, 0, s, "-", Lines{}}
-		// (its head branch checked out nowhere, as local-work's cache
-		// lagging tells it: the agent's worktree has it now)
+		// Its head branch checked out nowhere, as local-work's cache lagging
+		// tells it: the agent's worktree has it now.
 		if h, held := b.headsAt[pr]; wt.Branch != "" && wt.Branch == branchOf[pr] && (!held || h.worktree == "-") {
 			b.headsAt[pr] = w
 		} else {
@@ -390,7 +371,6 @@ func (b *builder) findLocalWork() {
 
 var slot = regexp.MustCompile(`-[0-9]+$`)
 
-// list: what has rows of its own
 func (b *builder) list() map[string]bool {
 	listed := map[string]bool{}
 	for _, r := range append(append([]source.Record{}, b.in.Mine...), b.in.Reviews...) {
@@ -405,10 +385,8 @@ func (b *builder) list() map[string]bool {
 	return listed
 }
 
-// findAsked: my pull requests, and those of them a review is asked of me on:
-// an agent's, assigned to me, its review requested of me or of a team of
-// mine. Their row under Iterate alone (I pilot them), flagged until I
-// approve
+// findAsked: their row under Iterate alone (I pilot them), flagged until I
+// approve.
 func (b *builder) findAsked() {
 	b.mineKeys, b.asked = map[string]bool{}, map[string]bool{}
 	for _, r := range b.in.Mine {
@@ -471,8 +449,7 @@ func (b *builder) localName(w work) string {
 	return b.shortName(filepath.Base(w.clone))
 }
 
-// add: r, in the unit of the row under (after what it holds already, see
-// order), else (nil) in a unit of its own
+// add: under nil: a unit of its own
 func (b *builder) add(r *Row, under *Row) {
 	if !r.NeedsMe {
 		r.Faded = true
@@ -486,8 +463,7 @@ func (b *builder) add(r *Row, under *Row) {
 	b.unitOf = append(b.unitOf, unit)
 }
 
-// Tag sets what the filter matches on r: its shown text, the tags given
-// ("": none), and those its group and needing me make (:todo, :mine, …)
+// Tag: what the filter matches on r, besides its shown text
 func Tag(r *Row, tags ...string) {
 	var t []string
 	for _, tag := range tags {
@@ -517,7 +493,6 @@ func (b *builder) agent(a source.Record) {
 	}
 	title := b.in.Titles[s]
 	main := b.onMain(home)
-	// In my main checkout: the branch it's on first
 	if main {
 		branch := cmp.Or(b.in.Worktrees[home].Branch, "detached HEAD")
 		if title != "" {
@@ -540,12 +515,10 @@ func (b *builder) agent(a source.Record) {
 	b.add(r, nil)
 }
 
-// ticket: a branch up to its ticket's segment (tl/api-529/map-… →
-// tl/api-529), else as it is
 var ticket = regexp.MustCompile(`^[A-Za-z]+-[0-9]+$`)
 
-// BranchTicket: branch up to the ticket it's named for ("tl/taxco-576/
-// sync-teledec" → "tl/taxco-576"; none: branch whole)
+// BranchTicket: the branch up to the ticket it's named for
+// ("tl/taxco-576/sync-teledec" → "tl/taxco-576"); none: the branch whole
 func BranchTicket(branch string) string {
 	parts := strings.Split(branch, "/")
 	for i, p := range parts {
@@ -614,9 +587,9 @@ func (b *builder) mine(rec source.Record) {
 	r := &Row{Key: "pr:" + pr, Group: group, Stage: stage, Repo: repo, Number: num(number), Title: rec.Get("title"),
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")), Sized: true, PlainSize: stage != StOpen,
 		Auto: rec.Get("auto") == "auto", URL: rec.Get("url"), Task: "fix", Branch: dash(rec.Get("branch")),
-		Author: dash(rec.Get("author")), // an agent's, one of my tickets delegated to it: see merge-queue
+		Author: dash(rec.Get("author")), // an agent's, one of my tickets delegated to it
 		Bot:    b.isBot(dash(rec.Get("author"))), Creator: dash(rec.Get("creator")),
-		Draft: (stage == StOpen || stage == StAuto) && state == "DRAFT"} // its first blocker, see merge-queue
+		Draft: (stage == StOpen || stage == StAuto) && state == "DRAFT"} // state: its first blocker
 	switch kind {
 	case "queued":
 		if s := rec.Get("time"); s != "-" {
@@ -673,7 +646,7 @@ func (b *builder) mine(rec source.Record) {
 		}
 		r.Home = h.clone
 		r.Unpushed = h.ahead > 0 && stage != StDeploying && stage != StDeployed
-		r.Author = BranchTicket(h.branch) // where a review's author shows
+		r.Author = BranchTicket(h.branch)
 		r.Main = b.onMain(r.Dir)
 		r.Pinned = r.Main
 	}
@@ -684,7 +657,7 @@ func (b *builder) mine(rec source.Record) {
 		if r.CIRunning { // a draft's, a reviewer's: once its checks are done
 			reasons = slices.DeleteFunc(reasons, func(s string) bool { return s == "draft" || s == "reviewer" || s == "team" })
 		}
-		if b.asked[pr] { // my review asked: in Iterate still, see findAsked
+		if b.asked[pr] { // my review asked: in Iterate still
 			reasons = append(reasons, "asked")
 		}
 		if kind == "ready" {
@@ -744,7 +717,6 @@ func workTitle(w work, child bool) string {
 	return title
 }
 
-// A local work row, or a pull request's checkout (child)
 func (b *builder) workRow(w work, parent *Row) *Row {
 	state := ""
 	if w.agent != "-" {
@@ -767,9 +739,8 @@ func (b *builder) workRow(w work, parent *Row) *Row {
 	return r
 }
 
-// fold: the first of places, when an agent's, on r (its agent, its
-// worktree: no line of its own); the others returned, and the one folded
-// (nil: none)
+// fold: the first of places, when an agent's, goes on r, no line of its own;
+// nil: none folded
 func (b *builder) fold(r *Row, places []work) ([]work, *work) {
 	if len(places) == 0 || places[0].agent == "-" {
 		return places, nil
@@ -856,7 +827,7 @@ func (b *builder) review(rec source.Record) {
 		Author: rec.Get("author"), Creator: rec.Get("author"), Bot: b.isBot(rec.Get("author")), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Stack: dash(rec.Get("stack")), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")),
 		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), Drafts: num(rec.Get("drafts")), URL: rec.Get("url"), Task: "review",
-		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position, as mine show
+		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position
 	green := ci != "FAILURE" && ci != "PENDING"
 	changed := !team && rec.Get("changed") == "yes" // reviewed by me, not approved, changed since
 	if changed {
@@ -869,8 +840,6 @@ func (b *builder) review(rec source.Record) {
 	} else if waited >= 4*time.Hour {
 		r.Tint = "yellow"
 	}
-	// Its first checkout, an agent's: the agent on the row (as an issue's,
-	// a ticket's), its other checkouts under it
 	places, w := b.fold(r, b.places[pr])
 	if w != nil {
 		r.At, r.Home = r.Dir, w.clone
@@ -885,10 +854,8 @@ func (b *builder) review(rec source.Record) {
 	b.addIssues(r, pr)
 }
 
-// order: by section (Plan, Errors, Mine, Iterate, Review, Shipping). Within
-// a section, by unit (a row and its children): not shipping before shipping
-// (by stage), Plan's by project, my main checkout's first, then those
-// needing me, then the rest, each by stage
+// order: by section, then by unit: not shipping before shipping, my main
+// checkout's first, those needing me, then by stage. Plan's by project
 func (b *builder) order() []*Row {
 	type unit struct {
 		rows []*Row
@@ -905,8 +872,8 @@ func (b *builder) order() []*Row {
 		}
 		u.rows = append(u.rows, r)
 	}
-	// Plan's: by project, those with a ticket needing me first, then the
-	// latest updated; those of none last
+	// Those with a ticket needing me first, then the latest updated; those
+	// of no project last
 	projects := map[string]int{}
 	{
 		type project struct {
@@ -991,8 +958,8 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// Span: a duration on a single unit, to keep the time column narrow: 42s
-// (with seconds), 42m, 5h, 12d. Rounded down, or up (time left: never 60m)
+// Span: a duration on one unit, to keep the time column narrow: 42s (with
+// seconds), 42m, 5h, 12d. Rounded down, or up (time left: never 60m)
 func Span(d time.Duration, seconds, up bool) string {
 	n := int64(d / time.Second)
 	if n < 0 {

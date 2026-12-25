@@ -1,8 +1,6 @@
-// Package mcp: a client of the MCP portal (an HTTP MCP server behind
-// OAuth, deck's linear.mcp setting), in-process: deck mcp-portal's
-// calls (its login aside: mcp-portal login), sharing its state: its tokens
-// (refreshed, either way), its MCP sessions, a call at a time each, their
-// slots locked as it locks them. Its errors said as it says them
+// Package mcp: a client of the MCP portal (an HTTP MCP server behind OAuth,
+// deck's linear.mcp setting), in-process. It shares mcp-portal's state: its
+// tokens and its MCP sessions, a call at a time in each slot.
 package mcp
 
 import (
@@ -28,8 +26,8 @@ import (
 	"deck/source"
 )
 
-// Slots: the MCP sessions calls reuse, a call at a time in each (the
-// portal runs 10 at most at once in a session): those of mcp-portal
+// Slots: the MCP sessions calls reuse, a call at a time in each (the portal
+// runs 10 at most at once in a session).
 const Slots = 16
 
 const (
@@ -38,7 +36,6 @@ const (
 	protocol  = "2025-06-18"
 )
 
-// state: where mcp-portal keeps its tokens, its sessions
 func state() string { return filepath.Join(source.StateHome(), "mcp-portal") }
 
 // ErrUnconfigured: not configured, or not signed in (mcp-portal: exit 2)
@@ -63,7 +60,6 @@ var expired = errors.New("session expired")
 var client = &http.Client{Timeout: timeout, Transport: &http.Transport{Proxy: http.ProxyFromEnvironment,
 	ForceAttemptHTTP2: true, MaxIdleConnsPerHost: Slots, IdleConnTimeout: 5 * time.Minute, TLSHandshakeTimeout: 10 * time.Second}}
 
-// portal: its URL, as settings have it
 func portal() (string, error) {
 	u := settings.Load().Linear.MCP
 	if !strings.HasPrefix(u, "https://") {
@@ -75,7 +71,6 @@ func portal() (string, error) {
 	return u, nil
 }
 
-// request: a request's status, headers, body (data: JSON, or a form)
 func request(ctx context.Context, u string, data any, headers map[string]string, form bool) (int, http.Header, string, error) {
 	var body io.Reader
 	method := http.MethodGet
@@ -115,7 +110,7 @@ func request(ctx context.Context, u string, data any, headers map[string]string,
 	return resp.StatusCode, resp.Header, string(b), err
 }
 
-// load: a file of mcp-portal's state, as JSON ({} unreadable)
+// load: a state file as JSON ({} unreadable).
 func load(path string) map[string]any {
 	out := map[string]any{}
 	if b, err := os.ReadFile(path); err == nil {
@@ -127,7 +122,6 @@ func load(path string) map[string]any {
 	return out
 }
 
-// save: path written over
 func save(v any, path string) error {
 	if err := os.MkdirAll(state(), 0o755); err != nil {
 		return err
@@ -141,7 +135,6 @@ func save(v any, path string) error {
 
 func str(v any) string { s, _ := v.(string); return s }
 
-// access: a valid access token: refreshed when it expired
 func access(ctx context.Context, mcp string) (string, error) {
 	file := filepath.Join(state(), "auth.json")
 	auth := load(file)
@@ -172,7 +165,6 @@ func access(ctx context.Context, mcp string) (string, error) {
 	return str(auth["access_token"]), nil
 }
 
-// session: an MCP session over streamable HTTP, in a slot (locked)
 type session struct {
 	url, token, id string
 	n              int64
@@ -180,8 +172,8 @@ type session struct {
 	lock           *os.File
 }
 
-// take: a slot of Slots, locked till done: a free one, else (all busy)
-// one at random, waited for
+// take: a slot of Slots, locked till done: a free one, else (all busy) one
+// at random, waited for.
 func (s *session) take() error {
 	if err := os.MkdirAll(state(), 0o755); err != nil {
 		return err
@@ -214,7 +206,7 @@ func (s *session) take() error {
 
 func (s *session) release() {
 	if s.lock != nil {
-		s.lock.Close() // its lock with it
+		s.lock.Close()
 	}
 }
 
@@ -222,7 +214,7 @@ func (s *session) file() string {
 	return filepath.Join(state(), fmt.Sprintf("session.%d.json", s.slot))
 }
 
-// send: a JSON-RPC message (notify: one answering nothing), its result
+// send: notify: one answering nothing
 func (s *session) send(ctx context.Context, method string, params any, notify bool) (json.RawMessage, error) {
 	message := map[string]any{"jsonrpc": "2.0", "method": method}
 	if params != nil {
@@ -288,7 +280,6 @@ func cut(s string, n int) string {
 	return s
 }
 
-// renew: a new session, kept
 func (s *session) renew(ctx context.Context) error {
 	s.id = ""
 	if _, err := s.send(ctx, "initialize", map[string]any{"protocolVersion": protocol, "capabilities": map[string]any{},
@@ -304,8 +295,7 @@ func (s *session) renew(ctx context.Context) error {
 	return nil
 }
 
-// Call: a tool called, in a session kept (once more in a new one, it
-// expired): its result's text, else the result as JSON (mcp-portal call)
+// Call: once more in a new session, the kept one expired
 func Call(ctx context.Context, tool string, arguments any) (string, error) {
 	u, err := portal()
 	if err != nil {

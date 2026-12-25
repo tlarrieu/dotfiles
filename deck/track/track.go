@@ -1,9 +1,8 @@
 // Package track: the trackers (merge-queue, review-queue, local-work,
-// sentry-issues, linear-issues, linear-projects) in Go, run as deck track
-// <name>: what they share (a lock, their refresh tracked, their caches,
-// why they fail, notifying), and each tracker in a file of its own. Their
-// caches, state files, output and exit statuses as the scripts had them: 0, 1
-// stale (the cache printed), 2 not configured
+// sentry-issues, linear-issues, linear-projects), run as deck track <name>.
+// What they share (a lock, their refresh tracked, their caches, why they
+// fail, notifying) is here; each tracker has a file of its own. Exit
+// statuses: 0, 1 stale (the cache printed), 2 not configured.
 package track
 
 import (
@@ -25,16 +24,13 @@ import (
 	"deck/source"
 )
 
-// Trackers: each by its name, run with its arguments, printing on out,
-// complaining on errs; its exit status
 var Trackers = map[string]func(t *T, args []string) int{}
 
-// Main: deck track <name> [<argument>…]
 func Main(args []string, out, errs io.Writer) int {
-	if len(args) > 0 && args[0] == "github-refresh" { // deck help github-refresh
+	if len(args) > 0 && args[0] == "github-refresh" {
 		return Refresh(args[1:], errs)
 	}
-	if len(args) > 0 && args[0] == "github-refresh-detached" { // its background part
+	if len(args) > 0 && args[0] == "github-refresh-detached" {
 		return refreshDetached(args[1:])
 	}
 	if len(args) == 0 || Trackers[args[0]] == nil {
@@ -51,25 +47,22 @@ func Main(args []string, out, errs io.Writer) int {
 	return code
 }
 
-// T: a tracker's run
 type T struct {
-	Name      string // its script's (merge-queue, say)
-	Dir       string // its state directory
-	Cache     string // its records, printed
+	Name      string
+	Dir       string
+	Cache     string
 	Out, Errs io.Writer
 
 	ctx      context.Context
-	tracked  bool   // its refresh tracked
+	tracked  bool
 	provider string // whose complaints .error holds (github, sentry, linear)
 	staleWhy string
 	lock     *os.File // held while it runs
 	changed  bool     // what awesome shows of it: its cache, its configuration
 }
 
-// Ctx: the run's context
 func (t *T) Ctx() context.Context { return t.ctx }
 
-// Setup: its state directory and cache, made (the files given touched)
 func (t *T) Setup(dir, cache string, touch ...string) {
 	t.Dir, t.Cache = dir, cache
 	_ = os.MkdirAll(dir, 0o755)
@@ -80,16 +73,13 @@ func (t *T) Setup(dir, cache string, touch ...string) {
 	}
 }
 
-// File: a file of its state directory
 func (t *T) File(name string) string { return filepath.Join(t.Dir, name) }
 
-// PrintCache: its cache, as it is
 func (t *T) PrintCache() {
 	b, _ := os.ReadFile(t.Cache)
 	_, _ = t.Out.Write(b)
 }
 
-// Stale: the cache printed, the run failing (exit 1)
 func (t *T) Stale() int {
 	t.PrintCache()
 	return 1
@@ -107,8 +97,8 @@ func (t *T) Misconfigured(app, title, message string) int {
 }
 
 // Repos: the repositories watched (github.repos), as a search qualifier
-// ((repo:a OR repo:b)); none: misconfigured (app, title: its notification's,
-// see Misconfigured), false
+// ((repo:a OR repo:b)); none: misconfigured (app, title: its
+// notification's), false
 func (t *T) Repos(app, title string) (string, bool) {
 	var repos []string
 	for _, r := range settings.Load().GitHub.Repos {
@@ -122,7 +112,6 @@ func (t *T) Repos(app, title string) (string, bool) {
 	return "(" + strings.Join(repos, " OR ") + ")", true
 }
 
-// Configured: its configuration fine (.misconfigured gone)
 func (t *T) Configured() {
 	if os.Remove(t.File(".misconfigured")) == nil {
 		t.changed = true
@@ -143,7 +132,7 @@ func (t *T) Cached() int {
 	return 0
 }
 
-// flock: path locked (wait: at most; 0: not waiting), its file held
+// flock: wait: at most; 0: not waiting
 func flock(path string, wait time.Duration) (*os.File, bool) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
@@ -173,7 +162,6 @@ func (t *T) Lock() (code int, ok bool) {
 		return 0, true
 	}
 	if next, got := flock(t.File(".next"), 0); got {
-		// Next: once running, the next one to come queues behind us
 		f, got := flock(t.File(".lock"), 90*time.Second)
 		next.Close()
 		if !got {
@@ -197,9 +185,8 @@ func (t *T) Lock() (code int, ok bool) {
 	return 0, false
 }
 
-// Ask: what a run is asked for alone (pull requests), left for whichever
-// takes the lock next, before it's asked for: a run queued already does them
-// too, as this one won't run then
+// Ask: left for whichever takes the lock next: a run queued already does
+// them too, as this one won't run then
 func (t *T) Ask(what []string) {
 	if f, err := os.OpenFile(t.File(".asked"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		_, _ = f.WriteString(joinLines(what))
@@ -207,8 +194,7 @@ func (t *T) Ask(what []string) {
 	}
 }
 
-// Asked: what was asked for so far, each once, no more asked for: the lock
-// held
+// Asked: the lock held
 func (t *T) Asked() []string {
 	taken := t.File(".asked.tmp")
 	if os.Rename(t.File(".asked"), taken) != nil {
@@ -224,7 +210,6 @@ func (t *T) Asked() []string {
 	return out
 }
 
-// Unlock: the lock given up (merge-queue's, running itself again)
 func (t *T) Unlock() {
 	if t.lock != nil {
 		t.lock.Close()
@@ -232,16 +217,13 @@ func (t *T) Unlock() {
 	}
 }
 
-// Track: its refresh tracked, once holding the lock: its
-// calls' complaints in .error (emptied now), how it ends in .stale (see
-// finish). provider: whose complaints they are
+// Track: the lock held. provider: whose complaints .error holds
 func (t *T) Track(provider string) {
 	t.tracked, t.provider, t.staleWhy = true, provider, ""
 	_ = os.WriteFile(t.File(".error"), nil, 0o644)
 }
 
-// finish: how the refresh ended, for --cached to replay:
-// failing (1), why, in .stale; else none
+// finish: for --cached to replay
 func (t *T) finish(code int) {
 	if !t.tracked {
 		return
@@ -253,7 +235,6 @@ func (t *T) finish(code int) {
 	}
 }
 
-// Complain: a call's complaint kept, in .error
 func (t *T) Complain(err error) {
 	if err == nil || !t.tracked {
 		return
@@ -266,15 +247,12 @@ func (t *T) Complain(err error) {
 	fmt.Fprintln(f, complaint(err))
 }
 
-// Failed: a call it fails without: its complaint kept, the cache printed,
-// stale
 func (t *T) Failed(err error) int {
 	t.Complain(err)
 	return t.Stale()
 }
 
-// complaint: an error as the scripts' calls said it (gh's, curl's):
-// timeouts as such
+// complaint: timeouts as such
 func complaint(err error) string {
 	var t interface{ Timeout() bool }
 	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &t) && t.Timeout() {
@@ -283,7 +261,6 @@ func complaint(err error) string {
 	return err.Error()
 }
 
-// SetStale: the refresh failing, why (over what .error tells)
 func (t *T) SetStale(why string) { t.staleWhy = why }
 
 // Unexpected: an answer not as expected: said, its file to see
@@ -293,7 +270,6 @@ func (t *T) Unexpected(err error) int {
 	return t.Stale()
 }
 
-// shown: a path, ~ for my home
 func shown(path string) string {
 	if home, _ := os.UserHomeDir(); home != "" && strings.HasPrefix(path, home) {
 		return "~" + path[len(home):]
@@ -301,8 +277,7 @@ func shown(path string) string {
 	return path
 }
 
-// Why: why the refresh failed, said: SetStale's, else what its calls
-// complained of told as what it means, what to do (but to wait:
+// Why: what its calls complained of, as what to do about it (but to wait:
 // "retrying", the poll trying again on its own), else its first line
 func (t *T) Why() string {
 	if t.staleWhy != "" {
@@ -360,8 +335,7 @@ func (t *T) Why() string {
 	return first + " · see " + shown(t.File(".error"))
 }
 
-// Initialized: whether it ran before (its first run tells nothing of the
-// backlog); Initialize: it did
+// Initialized: its first run tells nothing of the backlog
 func (t *T) Initialized() bool {
 	_, err := os.Stat(t.File(".initialized"))
 	return err == nil
@@ -373,18 +347,14 @@ func (t *T) Initialize() {
 	}
 }
 
-// notifyScript: a notification which, clicked, opens its page; one of my
-// pull requests needing a fix, a second action: Fix with an agent (see
-// agent-pr). Waiting for the click detached
+// notifyScript: waits for the click, so detached
 const notifyScript = `app=$1 urgency=$2 title=$3 body=$4 url=$5 repo=$6 number=$7 deck=$8; shift 8
     case "$(notify-send --app-name="$app" --urgency="$urgency" --action=default=Open "$@" --wait "$title" "$body")" in
       default) exec browser-kiosk "$url" ;;
       fix) exec "$deck" agent pr fix "$repo" "$number" ;;
     esac`
 
-// Notify: a notification (app: whose, awesome colors it; urgency: normal,
-// critical), clicked opening url; given repo and number, Fix with an
-// agent too
+// Notify: given repo and number, Fix with an agent too
 func Notify(app, urgency, title, body, url, repo string, number int) {
 	args := []string{"-f", "sh", "-c", notifyScript, "sh", app, urgency, title, body, url, "-", "-", source.Bin()}
 	if repo != "" {
@@ -394,12 +364,10 @@ func Notify(app, urgency, title, body, url, repo string, number int) {
 	_ = exec.Command("setsid", args...).Run() // setsid -f: forks, returns at once
 }
 
-// Emit: awesome told (its panel follows, rereading the cache)
 func Emit(signal string) {
 	_ = exec.Command("awesome-client", `awesome.emit_signal("`+signal+`")`).Run()
 }
 
-// EmitAsync: the same, not waiting for awesome
 func EmitAsync(signal string) {
 	cmd := exec.Command("awesome-client", `awesome.emit_signal("`+signal+`")`)
 	if cmd.Start() == nil {
@@ -407,8 +375,7 @@ func EmitAsync(signal string) {
 	}
 }
 
-// WriteCache: its cache written over, its lines
-// ended, blank ones dropped
+// WriteCache: blank lines dropped
 func (t *T) WriteCache(lines []string) error {
 	var b strings.Builder
 	for _, l := range lines {
@@ -419,7 +386,6 @@ func (t *T) WriteCache(lines []string) error {
 	return t.write(b.String())
 }
 
-// write: its cache written over with data
 func (t *T) write(data string) error {
 	if was, err := os.ReadFile(t.Cache); err != nil || string(was) != data {
 		t.changed = true
@@ -427,16 +393,13 @@ func (t *T) write(data string) error {
 	return Replace(t.Cache, data)
 }
 
-// Emit: awesome told, its cache changed, or no longer stale; the same as
-// before: nothing to reread
+// Emit: unless its cache is as before, and not stale
 func (t *T) Emit(tell func(signal string), signal string) {
 	if _, err := os.Stat(t.File(".stale")); err == nil || t.changed {
 		tell(signal)
 	}
 }
 
-// Publish: a refresh's end: the cache written over, signal told to awesome,
-// the cache printed; its exit status
 func (t *T) Publish(lines []string, signal string) int {
 	if err := t.WriteCache(lines); err != nil {
 		return t.Failed(err)
@@ -446,8 +409,8 @@ func (t *T) Publish(lines []string, signal string) int {
 	return 0
 }
 
-// Replace: path written over with data; left as it
-// is, holding it already (deck reads its directory again as it changes)
+// Replace: left alone when it holds data already: deck rereads its directory
+// as it changes
 func Replace(path, data string) error {
 	if was, err := os.ReadFile(path); err == nil && string(was) == data {
 		return nil
@@ -455,7 +418,6 @@ func Replace(path, data string) error {
 	return files.Write(path, []byte(data), 0o644)
 }
 
-// Lines: a file's lines (none: missing)
 func Lines(path string) []string {
 	b, err := os.ReadFile(path)
 	if err != nil || len(b) == 0 {

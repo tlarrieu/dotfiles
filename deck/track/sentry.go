@@ -22,15 +22,10 @@ import (
 
 func init() { Trackers["sentry-issues"] = sentryIssues }
 
-// sentryHeader: sentry-issues' records' fields
 const sentryHeader = "#last\tid\tshort\tlevel\tsubstatus\tpriority\tevents\tday\tusers\tfirst\tassignee\turl\tproject\ttitle\tmessage\tculprit\tfile\tfunc\tunhandled\tprs"
 
-// sentryIssues: the Sentry issues of the view followed, by its query,
-// projects, environments and period, as its page lists them; those new to
-// the cache notified, those regressed or escalating too (once each, again
-// should they do it again); last seen first
-//
-// Its usage: deck help sentry-issues (help/text/sentry-issues.txt)
+// sentryIssues: those new, regressed or escalating notified (once each,
+// again should they do it again)
 func sentryIssues(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "sentry", "issues")
 	t.Setup(dir, filepath.Join(dir, "issues.tsv"), filepath.Join(dir, "seen"))
@@ -50,7 +45,6 @@ func sentryIssues(t *T, args []string) int {
 	t.Track("sentry")
 	ctx := t.Ctx()
 
-	// The view: its query and filters, as its page applies them
 	b, err := c.Get(ctx, "organizations/"+c.Org+"/group-search-views/", url.Values{"per_page": {"100"}})
 	if err != nil {
 		return t.Failed(err)
@@ -90,7 +84,7 @@ func sentryIssues(t *T, args []string) int {
 		params.Set("statsPeriod", text(or(field(filters, "period"), "14d")))
 	}
 
-	// Me, to tell my issues from my teams' (once: it doesn't change)
+	// To tell my issues from my teams'. Once: it doesn't change
 	if info, err := os.Stat(t.File(".me")); err != nil || info.Size() == 0 {
 		me := c.Me(ctx)
 		if me != "" {
@@ -218,8 +212,7 @@ func sentryIssues(t *T, args []string) int {
 		}
 	}
 
-	// Forget what left the view, or regresses no more: should it again, it
-	// notifies again
+	// Should it leave and come again, it notifies again
 	KeepSeen(seenFile, keys)
 
 	lines := []string{sentryHeader}
@@ -229,18 +222,14 @@ func sentryIssues(t *T, args []string) int {
 	return t.Publish(lines, "sentry::changed")
 }
 
-// sentryLink: a pull request (owner/repo#number), the Sentry issues it
-// names
 type sentryLink struct {
 	pr  string
 	ids []string
 }
 
 // sentryLinks: the pull requests naming an issue in their description, by
-// its page's URL (its short id or id) or as Sentry's "Fixes <short id>":
-// mine lately (deck shows those deploying, deployed), those awaiting my
-// review. In the repositories GitHub's trackers watch. None watched, or
-// GitHub unreachable: nil (the last run's links kept)
+// its page's URL (its short id or id) or as Sentry's "Fixes <short id>".
+// None watched, or GitHub unreachable: nil (the last run's links kept)
 func sentryLinks(ctx context.Context) []sentryLink {
 	var repos []string
 	for _, r := range settings.Load().GitHub.Repos {
@@ -283,8 +272,6 @@ func sentryLinks(ctx context.Context) []sentryLink {
 	return links
 }
 
-// oldColumn: a cache's column, by its records' second field (their id):
-// the last run's
 func oldColumn(cache, name string) map[string]string {
 	out := map[string]string{}
 	f := -1
@@ -305,7 +292,7 @@ func oldColumn(cache, name string) map[string]string {
 	return out
 }
 
-// KeepSeen: a seen file, but what's in keys (grep -xFf)
+// KeepSeen: only what's in keys kept
 func KeepSeen(file string, keys []string) {
 	var kept strings.Builder
 	for _, k := range Lines(file) {
@@ -316,7 +303,6 @@ func KeepSeen(file string, keys []string) {
 	_ = Replace(file, kept.String())
 }
 
-// appendLine: a line added to a file
 func appendLine(file, line string) {
 	if f, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		fmt.Fprintln(f, line)
@@ -324,19 +310,15 @@ func appendLine(file, line string) {
 	}
 }
 
-// What jq did in the scripts the trackers were, on decoded JSON (their
-// output kept as it was)
-
 var fraction = regexp.MustCompile(`\.[0-9]+`)
 
-// epoch: sub("\\.[0-9]+"; "") | fromdateiso8601
 func epoch(v any) (int64, error) {
 	s, ok := v.(string)
 	if !ok {
 		return 0, fmt.Errorf("jq: error: %v cannot be parsed as a date", v)
 	}
 	trimmed := s
-	if loc := fraction.FindStringIndex(s); loc != nil { // sub: the first alone
+	if loc := fraction.FindStringIndex(s); loc != nil {
 		trimmed = s[:loc[0]] + s[loc[1]:]
 	}
 	t, err := time.Parse("2006-01-02T15:04:05Z", trimmed)
@@ -346,7 +328,6 @@ func epoch(v any) (int64, error) {
 	return t.Unix(), nil
 }
 
-// orDash: null or "": "-"
 func orDash(v any) any {
 	if v == nil || v == "" {
 		return "-"
@@ -354,8 +335,7 @@ func orDash(v any) any {
 	return v
 }
 
-// tsvField: a field as a record has it: null "", tabs and line breaks as
-// spaces
+// tsvField: null "", tabs and line breaks as spaces
 var breaks = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
 
 func tsvField(v any) string {
@@ -365,7 +345,6 @@ func tsvField(v any) string {
 	return breaks.Replace(text(v))
 }
 
-// text: tostring
 func text(v any) string {
 	switch v := v.(type) {
 	case nil:

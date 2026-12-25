@@ -1,8 +1,6 @@
-// Package linear: Linear through the MCP portal, for deck and the Linear
-// trackers: the helpers deck calls (their names in each comment, as
-// native.go calls them). Each call a JavaScript function the portal runs
-// (portal_codemode_execute), calling Linear's MCP tools
-// (codemode.linear_mcp_server_<tool>): the same JavaScript as there
+// Package linear: Linear through the MCP portal. Each call is a JavaScript
+// function the portal runs (portal_codemode_execute), calling Linear's MCP
+// tools (codemode.linear_mcp_server_<tool>).
 package linear
 
 import (
@@ -21,22 +19,20 @@ import (
 	"deck/source"
 )
 
-// js: code (an async arrow function) run in the portal, with p() at hand
-// to read a Linear tool's answer (its text content, JSON); what it returns,
-// as JSON (a string: as it is)
+// js: code (an async arrow function) run in the portal, with p() at hand to
+// read a Linear tool's answer; what it returns, as JSON (a string: as it
+// is).
 func js(ctx context.Context, code string) (string, error) {
 	code = "async () => { const p = x => Array.isArray(x) ? JSON.parse(x[0].text) : (typeof x === 'string' ? JSON.parse(x) : x); return await (" +
 		code + ")(); }"
 	return call(ctx, "portal_codemode_execute", map[string]string{"code": code})
 }
 
-// JS: js, for the trackers
 func JS(ctx context.Context, code string) (string, error) { return js(ctx, code) }
 
 // call: a tool of the portal called (tests: their own)
 var call = mcp.Call
 
-// lit: v as a JavaScript literal (JSON, as jq -cn --arg made it)
 func lit(v any) string {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
@@ -45,9 +41,8 @@ func lit(v any) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// mineJS: mineOf(me)(comment): whether a comment is mine, me being
-// get_user's answer for me: by its author's id, else name; who I am not
-// known (null): none
+// mineJS: whether a comment is mine, by its author's id, else name; me is
+// get_user's answer for me; null: none.
 const mineJS = `
   const mineOf = me => c => {
     const author = (c.author && c.author.id) || c.authorId;
@@ -56,14 +51,11 @@ const mineJS = `
     return !!c.author && !!c.author.name && c.author.name === me.name;
   };`
 
-// usersFile: Linear's usernames (displayName) by user id, as Issue found
-// them
+// usersFile: Linear's usernames (displayName) by user id.
 func usersFile() string { return filepath.Join(source.StateHome(), "linear", "users.json") }
 
-// ackedFile: the talk on done tickets acknowledged
 func ackedFile() string { return filepath.Join(source.StateHome(), "linear", "issues", "acknowledged") }
 
-// locked: f run under path's lock (as flock 9 on it)
 func locked(path string, f func() error) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -79,9 +71,7 @@ func locked(path string, f func() error) error {
 	return f()
 }
 
-// Issue: a ticket, as deck's Ticket tab reads it: its description in
-// full, its relations, its pull requests, its comments (the latest 20,
-// oldest first, their authors' usernames), JSON: linear_issue
+// Issue: its comments: the latest 20, oldest first
 func Issue(ctx context.Context, id string) (string, error) {
 	known := "{}"
 	if b, err := os.ReadFile(usersFile()); err == nil {
@@ -119,7 +109,6 @@ func Issue(ctx context.Context, id string) (string, error) {
 	if json.Unmarshal([]byte(out), &all) != nil || all == nil {
 		return out, nil
 	}
-	// The usernames found kept (under its lock: tickets fetched at once)
 	var found map[string]any
 	if json.Unmarshal(all["found"], &found) == nil && len(found) > 0 {
 		_ = locked(usersFile()+".lock", func() error {
@@ -140,11 +129,10 @@ func Issue(ctx context.Context, id string) (string, error) {
 	return lit(all), nil
 }
 
-// Save: a ticket changed: fields (a JSON object) as save_issue takes them;
-// its identifier once saved: linear_save
+// Save: fields: a JSON object
 func Save(ctx context.Context, id, fields string) (string, error) {
 	var f map[string]json.RawMessage
-	var compact bytes.Buffer // as given: its fields in their order
+	var compact bytes.Buffer
 	if err := json.Unmarshal([]byte(fields), &f); err != nil || f == nil || json.Compact(&compact, []byte(fields)) != nil {
 		return "", errors.New("not a JSON object: " + fields)
 	}
@@ -154,9 +142,7 @@ func Save(ctx context.Context, id, fields string) (string, error) {
   }`)
 }
 
-// Comment: a comment on a ticket (body: markdown), as a reply in the
-// thread of parent (its first comment's id) when given; its id once saved:
-// linear_comment
+// Comment: parent: its thread's first comment's id
 func Comment(ctx context.Context, id, body, parent string) (string, error) {
 	return js(ctx, `async () => {
     const args = {issueId: `+lit(id)+`, body: `+lit(body)+`};
@@ -167,8 +153,6 @@ func Comment(ctx context.Context, id, body, parent string) (string, error) {
   }`)
 }
 
-// EditComment: a comment of mine on a ticket written anew; its id once
-// saved: linear_edit_comment
 func EditComment(ctx context.Context, id, body string) (string, error) {
 	return js(ctx, `async () => {
     const saved = p(await codemode.linear_mcp_server_save_comment({id: `+lit(id)+`, body: `+lit(body)+`}));
@@ -176,8 +160,7 @@ func EditComment(ctx context.Context, id, body string) (string, error) {
   }`)
 }
 
-// Labels: the labels a team's tickets can take (its own, the workspace's),
-// their names, one a line, groups left out: linear_labels
+// Labels: the team's own and the workspace's, a line each, groups left out
 func Labels(ctx context.Context, team string) (string, error) {
 	return js(ctx, `async () => {
     const team = `+lit(team)+`, out = [];
@@ -230,9 +213,7 @@ func Members(ctx context.Context, team string) (string, error) {
   }`)
 }
 
-// States: a team's statuses, one a line: their id, name, type, tab
-// separated, in Linear's order: by type, then (started ones) in progress,
-// on hold, in review, then validation, verification, QA: linear_states
+// States: a line each: id, name, type, tab separated
 func States(ctx context.Context, team string) (string, error) {
 	return js(ctx, `async () => {
     const team = `+lit(team)+`;
@@ -245,8 +226,7 @@ func States(ctx context.Context, team string) (string, error) {
   }`)
 }
 
-// Acknowledge: a done ticket's talk acknowledged, up to its comment given
-// (the latest 200 kept): linear_acknowledge
+// Acknowledge: up to comment; the latest 200 kept
 func Acknowledge(id, comment string) error {
 	if id == "" || comment == "" {
 		return errors.New("usage: linear_acknowledge <id> <comment id>")
@@ -262,7 +242,7 @@ func Acknowledge(id, comment string) error {
 			lines = lines[len(lines)-199:]
 		}
 		if n := len(lines); n > 0 && !strings.HasSuffix(lines[n-1], "\n") {
-			lines[n-1] += "\n" // a last line unended: ended, the new one on its own
+			lines[n-1] += "\n" // a last line unended
 		}
 		return files.Write(file, []byte(strings.Join(lines, "")+id+"\t"+comment+"\n"), 0o644)
 	})

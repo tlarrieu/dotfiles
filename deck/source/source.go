@@ -1,7 +1,6 @@
-// Package source reads what the shell side writes: the trackers' records
+// Package source reads what the trackers and the agents write: their records
 // (merge-queue, review-queue, local-work, sentry-issues, linear-issues,
-// linear-projects), agent-list's, and the agents' state files. Formats:
-// records.go (the records), deck/agents (the state files)
+// linear-projects, agent-list), and the agents' state files.
 package source
 
 import (
@@ -18,8 +17,8 @@ import (
 	"deck/settings"
 )
 
-// Record is one line of a tracker's output, by field name. Missing fields
-// read as "-", as the trackers write them
+// Record: one line of a tracker's output, by field name. Missing fields read
+// as "-".
 type Record map[string]string
 
 func (r Record) Get(field string) string {
@@ -29,13 +28,12 @@ func (r Record) Get(field string) string {
 	return "-"
 }
 
-// Has tells whether field holds something (neither missing nor "-")
 func (r Record) Has(field string) bool { return r.Get(field) != "-" }
 
 // Parse reads records: tab separated lines under a "#<field>\t<field>…"
 // header. Lines before it, and lines without a tab (failure messages), are
 // skipped. A line with more fields than the header gives the last field the
-// rest, as bash's read does
+// rest.
 func Parse(out []byte) []Record {
 	var fields []string
 	var records []Record
@@ -61,9 +59,8 @@ func Parse(out []byte) []Record {
 	return records
 }
 
-// Run runs one of deck's commands, returning its output and exit status (0
-// on success, -1 when it couldn't run). Exiting 2 (not configured, signed
-// out): its complaint instead, what it said on stderr
+// Run: -1 exit when it couldn't run. Exiting 2 (not configured, signed out):
+// its complaint instead, what it said on stderr.
 func Run(name string, args ...string) ([]byte, int) {
 	line := Command(name, args...)
 	if line == nil {
@@ -90,12 +87,10 @@ func Run(name string, args ...string) ([]byte, int) {
 var AgentFields = []string{"state", "pid", "started", "window", "listen_on", "kitty_window", "project",
 	"transcript", "since", "pr", "root", "untold", "harness", "tools", "daemon"}
 
-// AgentsDir holds the agents' state files, one per session
 func AgentsDir() string { return filepath.Join(RuntimeHome(), "agents") }
 
-// TouchedDir: where agents' changes are told, a file a session (see
-// deck agent claude-changed): what changed (github, linear, push), tab, the
-// tickets named
+// TouchedDir: where agents' changes are told, a file a session: what changed
+// (github, linear, push), tab, the tickets named.
 func TouchedDir() string { return filepath.Join(RuntimeHome(), "deck", "touched") }
 
 // Unspawned: why agents weren't started, by what they were for: a pull
@@ -115,9 +110,8 @@ func Unspawned() map[string]string {
 	return out
 }
 
-// TaskPrompts: what the prompts scripts sent agents stand for (agent-pr's
-// tasks: "agent-pr: fix #12"), by their text's key, as agents.PromptTold
-// records them
+// TaskPrompts: what the prompts sent agents stand for (agent-pr's tasks:
+// "agent-pr: fix #12"), by their text's key.
 func TaskPrompts() map[string]string {
 	out := map[string]string{}
 	data, _ := os.ReadFile(filepath.Join(AgentsDir(), ".prompts"))
@@ -137,7 +131,6 @@ func PromptKey(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// DismissUnspawned: pull request pr's why, gone
 func DismissUnspawned(pr string) error {
 	err := os.Remove(filepath.Join(AgentsDir(), ".unspawned."+strings.Replace(pr, "/", ":", 1)))
 	if os.IsNotExist(err) {
@@ -146,7 +139,7 @@ func DismissUnspawned(pr string) error {
 	return err
 }
 
-// ReadAgent reads session's state file (an empty record when there's none)
+// ReadAgent: an empty record when there's none.
 func ReadAgent(session string) Record {
 	r, ok := ReadState(filepath.Join(AgentsDir(), session))
 	if ok && !r.Has("harness") {
@@ -175,11 +168,8 @@ func ReadState(path string) (r Record, ok bool) {
 	return r, true
 }
 
-// SettingsFile holds deck's settings, the scripts' too
 func SettingsFile() string { return settings.File() }
 
-// Trackers: the trackers whose caches deck reads, their state directory
-// (under $XDG_STATE_HOME) and cache file, as the scripts keep them
 var Trackers = []struct{ Script, Dir, File string }{
 	{"merge-queue", "github/merge-queue", "queue.tsv"},
 	{"review-queue", "github/reviews", "queue.tsv"},
@@ -190,8 +180,7 @@ var Trackers = []struct{ Script, Dir, File string }{
 }
 
 // StateHome, ConfigHome, RuntimeHome: $XDG_STATE_HOME, $XDG_CONFIG_HOME,
-// $XDG_RUNTIME_DIR, else their defaults (as the scripts fall back:
-// ~/.local/state, ~/.config, /tmp)
+// $XDG_RUNTIME_DIR, else ~/.local/state, ~/.config, /tmp.
 func StateHome() string  { return xdg("XDG_STATE_HOME", ".local/state") }
 func ConfigHome() string { return xdg("XDG_CONFIG_HOME", ".config") }
 func RuntimeHome() string {
@@ -201,7 +190,6 @@ func RuntimeHome() string {
 	return "/tmp"
 }
 
-// xdg: the variable's directory, else under home
 func xdg(variable, under string) string {
 	if dir := os.Getenv(variable); dir != "" {
 		return dir
@@ -248,8 +236,7 @@ func Cached(script string) ([]byte, int) {
 	return Run(script, "--cached")
 }
 
-// StaleWhy: why script's last refresh failed, as it told in its .stale, its
-// first line ("": none told)
+// StaleWhy: "": none told
 func StaleWhy(script string) string {
 	for _, t := range Trackers {
 		if t.Script == script {

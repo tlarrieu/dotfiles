@@ -18,18 +18,12 @@ import (
 	"deck/source"
 )
 
-// What deck asks of GitHub besides a pull request's details: the helpers
-// deck calls (their names, in each comment, as native.go calls them)
-
-// PRDiff: repo#number's diff, as GitHub has it (unified, no color):
-// github_pr_diff, deck's Diff tab
 func (c *Client) PRDiff(ctx context.Context, repo string, number int) (string, error) {
 	return text(c.diff.RequestWithContext(ctx, http.MethodGet, fmt.Sprintf("repos/%s/pulls/%d", repo, number), nil))
 }
 
-// PRHeadOid: repo#number's head commit (fetched before its diff, see
-// PRDiff: pushed to between, the commit's the older, a draft on the diff
-// refused, see DraftComment): github_pr_head_oid
+// PRHeadOid: fetched before the diff: pushed to between, the commit's the
+// older, and a draft on the diff is refused
 func (c *Client) PRHeadOid(ctx context.Context, repo string, number int) (string, error) {
 	owner, name, _ := strings.Cut(repo, "/")
 	var a struct {
@@ -46,9 +40,7 @@ func (c *Client) PRHeadOid(ctx context.Context, repo string, number int) (string
 	return a.Repository.PullRequest.HeadRefOid, nil
 }
 
-// PRHead: repo#number as deck heads it (a link to it, peeked at): its
-// title, author, state, draft or not, size, page, as gh pr view --json
-// prints them: github_pr_head
+// PRHead: for a link to it, peeked at
 func (c *Client) PRHead(ctx context.Context, repo string, number int) (map[string]any, error) {
 	var a struct {
 		Repository struct {
@@ -93,7 +85,6 @@ func prVars(repo string, number int) map[string]any {
 	return map[string]any{"owner": owner, "name": name, "number": number}
 }
 
-// pr: repo#number's node id, whether a draft, its state
 func (c *Client) pr(ctx context.Context, repo string, number int) (id string, draft bool, state string, err error) {
 	var a struct {
 		Repository struct {
@@ -115,9 +106,7 @@ func (c *Client) pr(ctx context.Context, repo string, number int) (id string, dr
 	return pr.ID, pr.IsDraft, pr.State, nil
 }
 
-// ToggleQueue: repo#number added to the merge queue (GitHub's "Merge when
-// ready", in false), saying where it stands, or removed from it (in):
-// toggle_queue
+// ToggleQueue: GitHub's "Merge when ready"; in: queued already, to remove
 func (c *Client) ToggleQueue(ctx context.Context, repo string, number int, in bool) (string, error) {
 	id, _, _, err := c.pr(ctx, repo, number)
 	if err != nil {
@@ -143,8 +132,6 @@ func (c *Client) ToggleQueue(ctx context.Context, repo string, number int, in bo
 	return fmt.Sprintf("In the merge queue, position %d (%s)", e.Position, strings.ReplaceAll(strings.ToLower(e.State), "_", " ")), nil
 }
 
-// Ready: repo#number marked ready for review, or (undo) back to a draft,
-// as gh pr ready does (one already so: left as it is): github_ready
 func (c *Client) Ready(ctx context.Context, repo string, number int, undo bool) error {
 	id, draft, state, err := c.pr(ctx, repo, number)
 	switch {
@@ -162,8 +149,6 @@ func (c *Client) Ready(ctx context.Context, repo string, number int, undo bool) 
 	return nil
 }
 
-// Close: repo#number closed, or (reopen) opened again (one already so:
-// left as it is): github_close
 func (c *Client) Close(ctx context.Context, repo string, number int, reopen bool) error {
 	id, _, state, err := c.pr(ctx, repo, number)
 	switch {
@@ -181,8 +166,6 @@ func (c *Client) Close(ctx context.Context, repo string, number int, reopen bool
 	return nil
 }
 
-// EditPR: repo#number's title and description (body: markdown) written
-// anew: github_edit_pr
 func (c *Client) EditPR(ctx context.Context, repo string, number int, title, body string) error {
 	if strings.TrimSpace(title) == "" {
 		return fmt.Errorf("No title: %s#%d left as it was", repo, number)
@@ -196,9 +179,6 @@ func (c *Client) EditPR(ctx context.Context, repo string, number int, title, bod
 		map[string]any{"id": id, "title": title, "body": body}, &struct{}{})
 }
 
-// Comment: a comment on repo#number's conversation (body: markdown),
-// printing its page (a review thread's reply: see github_draft_reply):
-// github_comment
 func (c *Client) Comment(ctx context.Context, repo string, number int, body string) (string, error) {
 	id, _, _, err := c.pr(ctx, repo, number)
 	if err != nil {
@@ -214,7 +194,6 @@ func (c *Client) Comment(ctx context.Context, repo string, number int, body stri
 	return a.AddComment.CommentEdge.Node.URL, err
 }
 
-// Resolve: the review thread id resolved (resolved false: unresolved)
 func (c *Client) Resolve(ctx context.Context, id string, resolved bool) error {
 	op := "resolveReviewThread"
 	if !resolved {
@@ -223,11 +202,10 @@ func (c *Client) Resolve(ctx context.Context, id string, resolved bool) error {
 	return c.Query(ctx, `mutation($id: ID!) { `+op+`(input: {threadId: $id}) { thread { isResolved } } }`, map[string]any{"id": id}, &struct{}{})
 }
 
-// Hidings: the reasons a comment is hidden for (minimizeComment's
-// classifier), in the picker's order
+// Hidings: the reasons a comment is hidden for, in the picker's order.
 var Hidings = []string{"OUTDATED", "RESOLVED", "DUPLICATE", "OFF_TOPIC", "SPAM", "ABUSE", "LOW_QUALITY"}
 
-// Hide: the comment id hidden, for reason (one of Hidings; "": shown again)
+// Hide: reason: one of Hidings; "": shown again
 func (c *Client) Hide(ctx context.Context, id, reason string) error {
 	if reason == "" {
 		return c.Query(ctx, `mutation($id: ID!) { unminimizeComment(input: {subjectId: $id}) { unminimizedComment { isMinimized } } }`,
@@ -240,7 +218,6 @@ func (c *Client) Hide(ctx context.Context, id, reason string) error {
 		map[string]any{"id": id, "why": reason}, &struct{}{})
 }
 
-// Reactions: GitHub's (ReactionContent), in its picker's order
 var Reactions = []string{"THUMBS_UP", "THUMBS_DOWN", "LAUGH", "HOORAY", "CONFUSED", "HEART", "ROCKET", "EYES"}
 
 // React: my reaction content (one of Reactions) on id (a comment, a
@@ -257,7 +234,6 @@ func (c *Client) React(ctx context.Context, id, content string, add bool) error 
 		map[string]any{"id": id, "content": content}, &struct{}{})
 }
 
-// nodeKind: what node id is, its type's name ("": not found)
 func (c *Client) nodeKind(ctx context.Context, id string) (string, error) {
 	var a struct {
 		Node *struct {
@@ -273,8 +249,7 @@ func (c *Client) nodeKind(ctx context.Context, id string) (string, error) {
 	return a.Node.Typename, nil
 }
 
-// EditComment: a comment of mine (its node id: on a conversation, in a
-// review thread, a review's summary) written anew
+// EditComment: on a conversation, in a review thread, or a review's summary
 func (c *Client) EditComment(ctx context.Context, id, body string) error {
 	kind, err := c.nodeKind(ctx, id)
 	if err != nil {
@@ -294,9 +269,7 @@ func (c *Client) EditComment(ctx context.Context, id, body string) error {
 	return c.Query(ctx, `mutation($id: ID!, $body: String!) { `+mutation+` }`, map[string]any{"id": id, "body": body}, &struct{}{})
 }
 
-// DeleteComment: a comment of mine (its node id: on a conversation, in a
-// review thread) deleted for good; a review's summary can't be (GitHub
-// keeps the review): github_delete_comment
+// DeleteComment: a review's summary can't be: GitHub keeps the review
 func (c *Client) DeleteComment(ctx context.Context, id string) error {
 	kind, err := c.nodeKind(ctx, id)
 	if err != nil {
@@ -316,8 +289,6 @@ func (c *Client) DeleteComment(ctx context.Context, id string) error {
 	return c.Query(ctx, `mutation($id: ID!) { `+mutation+` }`, map[string]any{"id": id}, &struct{}{})
 }
 
-// pendingReview: repo#number's node id, my pending review's ("": none)
-// (PendingReview's pr and review)
 func (c *Client) pendingReview(ctx context.Context, repo string, number int) (pr, review string, err error) {
 	var a struct {
 		Viewer     struct{ Login string }
@@ -352,10 +323,8 @@ func (c *Client) pendingReview(ctx context.Context, repo string, number int) (pr
 	return p.ID, "", nil
 }
 
-// SubmitReview: my review of repo#number submitted: event (APPROVE,
-// REQUEST_CHANGES or COMMENT), body its summary ("": none). My pending
-// review's drafts go with it; none pending, a review of its own, on the
-// head. Prints its page: github_submit_review
+// SubmitReview: event: APPROVE, REQUEST_CHANGES or COMMENT. My pending
+// review's drafts go with it; none pending: a review of its own, on the head
 func (c *Client) SubmitReview(ctx context.Context, repo string, number int, event, body string) (string, error) {
 	pr, review, err := c.pendingReview(ctx, repo, number)
 	if err != nil {
@@ -380,8 +349,6 @@ func (c *Client) SubmitReview(ctx context.Context, repo string, number int, even
 	return url, err
 }
 
-// DiscardReview: my pending review of repo#number discarded, its drafts
-// all with it: github_discard_review
 func (c *Client) DiscardReview(ctx context.Context, repo string, number int) error {
 	_, review, err := c.pendingReview(ctx, repo, number)
 	if err != nil {
@@ -393,8 +360,7 @@ func (c *Client) DiscardReview(ctx context.Context, repo string, number int) err
 	return c.deleteReview(ctx, review)
 }
 
-// ReviewRequests: repo#number's review requests (those not reviewed yet),
-// user:<login>, team:<slug>: github_review_requests
+// ReviewRequests: those not reviewed yet, user:<login>, team:<slug>
 func (c *Client) ReviewRequests(ctx context.Context, repo string, number int) ([]string, error) {
 	var a struct {
 		Users []struct{ Login string }
@@ -413,8 +379,7 @@ func (c *Client) ReviewRequests(ctx context.Context, repo string, number int) ([
 	return out, nil
 }
 
-// RequestReviews: repo#number's review requests changed: those added,
-// those removed (user:<login>, team:<slug>): github_request_reviews
+// RequestReviews: user:<login>, team:<slug>
 func (c *Client) RequestReviews(ctx context.Context, repo string, number int, added, removed []string) error {
 	for _, change := range []struct {
 		method string
@@ -438,14 +403,13 @@ func (c *Client) RequestReviews(ctx context.Context, repo string, number int, ad
 	return nil
 }
 
-// JobLog: a GitHub Actions job's log (its steps' output, each line after
-// a timestamp): github_job_log
+// JobLog: each line after a timestamp
 func (c *Client) JobLog(ctx context.Context, repo, job string) (string, error) {
 	return c.Text(ctx, fmt.Sprintf("repos/%s/actions/jobs/%s/logs", repo, job))
 }
 
-// Open comments (as the trackers' CommentsQuery, see OpenComments): a pull
-// request's reviews' bodies and conversation comments, the last 50 of each
+// Open comments: a pull request's reviews' bodies and conversation comments,
+// the last 50 of each.
 
 const openCommentsQuery = `reviews(last: 50) { nodes { id author { __typename login } state body isMinimized viewerDidAuthor createdAt } }
 conversation: comments(last: 50) { nodes { id author { __typename login } body isMinimized viewerDidAuthor createdAt } }`
@@ -476,7 +440,6 @@ func (env DetailsEnv) saidNodes(p *openComments, open bool) []said {
 
 var notBlank = regexp.MustCompile(`\S`)
 
-// Excerpt: an open comment, as deck draws it
 type Excerpt struct {
 	Author string  `json:"author"`
 	Bot    bool    `json:"bot"`
@@ -485,8 +448,6 @@ type Excerpt struct {
 	At     *string `json:"at"`
 }
 
-// excerpts: repo#number's open comments, oldest first (none when GitHub
-// can't tell)
 func (c *Client) excerpts(ctx context.Context, env DetailsEnv, repo string, number int) []Excerpt {
 	var a struct {
 		Repository struct{ PullRequest *openComments }
@@ -507,10 +468,9 @@ func (c *Client) excerpts(ctx context.Context, env DetailsEnv, repo string, numb
 	return out
 }
 
-// QueueConcerns: what to check before queueing one of my pull requests, a
-// line each (none: go ahead), its open comments each an Excerpt as JSON:
-// queue_concerns <CI> <review> <state> <unresolved threads> <open
-// comments> <owner/repo> <number> <teams>
+// QueueConcerns: args: <CI> <review> <state> <unresolved threads> <open
+// comments> <owner/repo> <number> <teams>. A line each (none: go ahead),
+// then its open comments, each as JSON, an Excerpt
 func (c *Client) QueueConcerns(ctx context.Context, env DetailsEnv, args []string) []string {
 	arg := func(i int) string {
 		if i < len(args) {
@@ -556,11 +516,10 @@ func (c *Client) QueueConcerns(ctx context.Context, env DetailsEnv, args []strin
 	return out
 }
 
-// Acknowledge: repo#number's open comments and unresolved threads (by
-// their latest comment) acknowledged, kept in the acknowledged file: still
-// shown, no longer counted. None open, some acknowledged: those
-// forgotten. Says acknowledged <comments> <threads>, unacknowledged <n>,
-// or nothing: github_acknowledge
+// Acknowledge: its open comments and unresolved threads (by their latest
+// comment) still shown, no longer counted. None open, some acknowledged:
+// those forgotten. Says acknowledged <comments> <threads>, unacknowledged
+// <n>, or nothing
 func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, number int) (string, error) {
 	var a struct {
 		Repository struct {
@@ -601,7 +560,8 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return "", err
 	}
-	// Under its lock: deck rewrites it too (forgetting those no longer listed)
+	// Under its lock: deck rewrites it too, forgetting those no longer
+	// listed.
 	lock, err := os.OpenFile(file+".lock", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return "", err

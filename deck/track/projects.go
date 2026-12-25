@@ -19,12 +19,9 @@ import (
 
 func init() { Trackers["linear-projects"] = linearProjects }
 
-// projectsHeader: linear-projects' records' fields (see
-// deck help linear-projects)
 const projectsHeader = "#kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee\tstarted\tcycle\tdelegate\tsession\tcreated\tcreator"
 
-// closedWithin: the closed tickets listed, those updated within this (an
-// ISO-8601 duration back, as Linear takes it)
+// closedWithin: an ISO-8601 duration back, as Linear takes it
 const (
 	closedWithin  = "-P7D"
 	closedSeconds = 7 * 24 * 3600
@@ -33,12 +30,8 @@ const (
 // states: the state types, open ones first
 var states = []string{"triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"}
 
-// linearProjects: the Linear projects I'm a member of, under way, and the
-// boards of my teams, each with its open tickets, whoever's, and those
-// closed within the week: deck's projects' view. --ticket <id>…: those
-// alone, their rows patched in the cache
-//
-// Its usage: deck help linear-projects (help/text/linear-projects.txt)
+// linearProjects: --ticket <id>…: those alone, their rows patched in the
+// cache
 func linearProjects(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "linear", "projects")
 	t.Setup(dir, filepath.Join(dir, "projects.tsv"), filepath.Join(dir, "patches"))
@@ -97,7 +90,6 @@ func linearProjects(t *T, args []string) int {
 		}
 		wg.Wait()
 		err = worst(errs)
-		// (in the order the script's glob read them: 0, 1, 10, 11…, 2)
 		order := make([]int, len(all))
 		for i := range order {
 			order[i] = i
@@ -108,7 +100,6 @@ func linearProjects(t *T, args []string) int {
 		for _, i := range order {
 			rows = append(rows, found[i]...)
 		}
-		// (unique_by(.[1]): sorted by it, the first of each kept)
 		slices.SortStableFunc(rows, func(a, b []any) int { return strings.Compare(text(at(a, 1)), text(at(b, 1))) })
 		for _, r := range rows {
 			if k := text(at(r, 1)); !seen[k] {
@@ -136,8 +127,7 @@ func linearProjects(t *T, args []string) int {
 	}
 	t.Configured()
 
-	// The tickets' teams' current cycles: my teams' known already, the
-	// others' asked for
+	// My teams' are known already, the others' asked for
 	cycles := map[string]any{}
 	for k, v := range spaces.Cycles {
 		cycles[k] = v
@@ -176,7 +166,7 @@ func linearProjects(t *T, args []string) int {
 		lines = append(lines, tsvLine([]any{"team", "-", tm["id"], linearDash(tm["name"]), "-", "-", "-", "-", "-", "-",
 			linearDash(tm["key"]), "-", "team:" + text(tm["id"]), "-", "-", "-", "-", "-"}))
 	}
-	// (sort_by(.[0]) | reverse: last updated first, ties reversed too)
+	// Last updated first, ties reversed too.
 	slices.SortStableFunc(tickets, func(a, b []any) int { return jqCompare(at(a, 0), at(b, 0)) })
 	slices.Reverse(tickets)
 	for _, r := range tickets {
@@ -215,9 +205,8 @@ func linearProjects(t *T, args []string) int {
 	return 0
 }
 
-// spaceTickets: a space's open tickets, then those closed lately, its state
-// types side by side: as JSON arrays; failing, as the worst of them did
-// (unconfigured, else failed)
+// spaceTickets: its state types side by side; failing, as the worst of them
+// did
 func spaceTickets(ctx context.Context, t *T, me, by, id, space string) ([][]any, error) {
 	found := make([][][]any, len(states))
 	errs := make([]error, len(states))
@@ -274,7 +263,7 @@ func ticketPage(answer string) (rows [][]any, next *string, err error) {
 	return rows, page.Next, err
 }
 
-// worst: of failures, an unconfigured one, else the first
+// worst: an unconfigured one, else the first
 func worst(errs []error) error {
 	var first error
 	for _, err := range errs {
@@ -288,10 +277,8 @@ func worst(errs []error) error {
 	return first
 }
 
-// ticketPatch: --ticket: those tickets, each as a full refresh would list
-// it, in its space (one of mine; else gone, its row dropped): their rows
-// replaced in the cache (added when missing), a full refresh under way
-// keeping them
+// ticketPatch: a ticket in none of my spaces: its row dropped. A full
+// refresh under way keeps the patches
 func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 	if len(ids) == 0 {
 		fmt.Fprintln(t.Errs, "Usage: linear-projects --ticket <id>…")
@@ -315,7 +302,6 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 		return t.Stale()
 	}
 	defer lock.Close()
-	// In a space of mine (the cache's): its row, else none
 	var spaces []string
 	for _, l := range Lines(t.Cache) {
 		if f := strings.Split(l, "\t"); (f[0] == "project" || f[0] == "team") && len(f) > 12 && f[12] != "" {
@@ -350,8 +336,8 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 	return 0
 }
 
-// ticketLine: a ticket's fields as its record; cycles: each team's current
-// cycle, by team id (null: none; missing: unknown)
+// ticketLine: cycles: each team's current one, by team id (null: none;
+// missing: unknown)
 func ticketLine(r []any, cycles map[string]any) (string, error) {
 	updated, e1 := linearEpoch(at(r, 0))
 	started, e2 := linearEpoch(at(r, 15))
@@ -417,7 +403,6 @@ func patchRows(cache, patches []string) []string {
 	return out
 }
 
-// tsvLine: fields as a record's line, tab separated
 func tsvLine(fields []any) string {
 	strs := make([]string, len(fields))
 	for i, f := range fields {
@@ -426,7 +411,6 @@ func tsvLine(fields []any) string {
 	return strings.Join(strs, "\t")
 }
 
-// tsvJoined: a value as jq's join has it (null: "")
 func tsvJoined(v any) string {
 	if v == nil {
 		return ""
@@ -434,7 +418,6 @@ func tsvJoined(v any) string {
 	return text(v)
 }
 
-// joinLines: lines, each ended
 func joinLines(lines []string) string {
 	if len(lines) == 0 {
 		return ""
@@ -442,8 +425,7 @@ func joinLines(lines []string) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// jqCompare: jq's order, for what tickets' first fields hold: null first,
-// then strings (others by their text)
+// jqCompare: null first, then strings (others by their text).
 func jqCompare(a, b any) int {
 	switch {
 	case a == nil && b == nil:
@@ -456,7 +438,6 @@ func jqCompare(a, b any) int {
 	return strings.Compare(text(a), text(b))
 }
 
-// portalSaid: a portal call's failure, as mcp-portal said it
 func portalSaid(err error) string {
 	if said := err.Error(); strings.HasPrefix(said, "mcp-portal: ") {
 		return said
@@ -464,5 +445,4 @@ func portalSaid(err error) string {
 	return "mcp-portal: " + err.Error()
 }
 
-// complainRaw: a line added to .error, as it is
 func (t *T) complainRaw(line string) { appendLine(t.File(".error"), line) }

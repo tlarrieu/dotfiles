@@ -1,7 +1,7 @@
-// Package sentry: Sentry's API in-process, for deck and sentry-issues:
-// the helpers deck calls (their names in each comment, as native.go calls
-// them). The view followed, the token: deck's settings
-// (sentry.view, sentry.token)
+// Package sentry: Sentry's API in-process, for deck and sentry-issues. Its
+// helpers are named in each comment, as native.go calls them. The view
+// followed and the token come from deck's settings (sentry.view,
+// sentry.token).
 package sentry
 
 import (
@@ -26,12 +26,10 @@ import (
 	"deck/source"
 )
 
-// Client: Sentry's API for the view followed: its organization, the token
 type Client struct {
 	Org, Token string
 	HTTP       *http.Client
-	// Base: its region's API (https://us.sentry.io, say); "": found (see
-	// base)
+	// Base: its region's API (https://us.sentry.io, say); "": not found yet.
 	Base string
 }
 
@@ -41,11 +39,9 @@ var transport = &http.Transport{Proxy: http.ProxyFromEnvironment, ForceAttemptHT
 // viewURL: the view's page (https://<org>.sentry.io/issues/views/<id>/)
 var viewURL = regexp.MustCompile(`^https://([a-z0-9-]+)\.sentry\.io/issues/views/([0-9]+)`)
 
-// issuesDir: sentry-issues' state, where it says it's misconfigured
 func issuesDir() string { return filepath.Join(source.StateHome(), "sentry", "issues") }
 
-// New: the client of the view followed: none followed, misconfigured, told
-// once, for the helper fn
+// New: a misconfiguration is told once, for the helper fn
 func New(fn string) (*Client, error) {
 	s := settings.Load()
 	dir := issuesDir()
@@ -66,10 +62,10 @@ func New(fn string) (*Client, error) {
 	return &Client{Org: m[1], Token: s.Sentry.Token, HTTP: &http.Client{Transport: transport}}, nil
 }
 
-// base: Sentry's API for the organization: its region's (us, de), where
-// its data lives (sentry.io's own forwards there, failing at times). Found
-// once (the region knowing it), kept in <state>/sentry/region.<org>;
-// neither answering, sentry.io's, found again next time
+// base: the organization's region API (us, de), where its data lives:
+// sentry.io forwards there, failing at times. Found once, kept in
+// <state>/sentry/region.<org>; if neither answers, sentry.io's, found again
+// next time.
 func (c *Client) base(ctx context.Context) string {
 	if c.Base != "" {
 		return c.Base
@@ -95,7 +91,6 @@ func (c *Client) base(ctx context.Context) string {
 	return "https://sentry.io"
 }
 
-// do: a request, signed; an HTTP error failing it
 func (c *Client) do(ctx context.Context, method, url string, body []byte) (*http.Response, error) {
 	var r io.Reader
 	if body != nil {
@@ -120,13 +115,11 @@ func (c *Client) do(ctx context.Context, method, url string, body []byte) (*http
 	return resp, nil
 }
 
-// call: a path of Sentry's API (after /api/0/; query: its parameters,
-// encoded), its answer and the Link header
 func (c *Client) call(ctx context.Context, method, path string, body []byte) ([]byte, string, error) {
 	return c.callAt(ctx, "", method, path, body)
 }
 
-// callAt: the same, of base's API ("": the region's, see base)
+// callAt: the same, of base's API ("": the region's).
 func (c *Client) callAt(ctx context.Context, base, method, path string, body []byte) ([]byte, string, error) {
 	if c.Token == "" {
 		return nil, "", errors.New("missing token in " + settings.Shown())
@@ -142,7 +135,7 @@ func (c *Client) callAt(ctx context.Context, base, method, path string, body []b
 	return b, resp.Header.Get("Link"), err
 }
 
-// get: a path's answer, decoded (numbers as they are)
+// get: numbers as they are
 func (c *Client) get(ctx context.Context, path string, out any) error {
 	b, _, err := c.call(ctx, http.MethodGet, path, nil)
 	if err != nil {
@@ -160,7 +153,7 @@ func decode(b []byte, out any) error {
 // nextCursor: the next page's cursor, in a Link header (none: "")
 var nextCursor = regexp.MustCompile(`rel="next"; results="true"; cursor="([^"]*)"`)
 
-// all: every page of a list (a hundred a page, 20 pages at most), as one
+// all: a hundred a page, 20 pages at most
 func (c *Client) all(ctx context.Context, path string) ([]map[string]any, error) {
 	var out []map[string]any
 	cursor := ""
@@ -187,8 +180,7 @@ func (c *Client) all(ctx context.Context, path string) ([]map[string]any, error)
 	return out, nil
 }
 
-// Issue: an issue as deck's Issue tab heads it, one not listed (a link to
-// it, peeked at): sentry_issue, its JSON
+// Issue: one not listed: a link to it, peeked at
 func (c *Client) Issue(ctx context.Context, id string) (string, error) {
 	var is map[string]any
 	if err := c.get(ctx, "organizations/"+c.Org+"/issues/"+id+"/", &is); err != nil {
@@ -197,7 +189,7 @@ func (c *Client) Issue(ctx context.Context, id string) (string, error) {
 	me, _ := os.ReadFile(filepath.Join(issuesDir(), ".me"))
 	meta, _ := is["metadata"].(map[string]any)
 	project, _ := is["project"].(map[string]any)
-	count := any(json.Number("0")) // .count | tonumber? // 0
+	count := any(json.Number("0"))
 	switch n := is["count"].(type) {
 	case json.Number:
 		count = n
@@ -225,10 +217,8 @@ func (c *Client) Issue(ctx context.Context, id string) (string, error) {
 		{"filename", field(meta, "filename")}, {"function", field(meta, "function")}, {"assignee", assignee}}), nil
 }
 
-// IssueEvent: an issue's latest event, as deck's Issue tab reads it: its
-// release and environment, its exceptions (the one raised first, then its
-// causes), each with its frames in my code, innermost first, with their
-// code around their line (context): sentry_issue_event, its JSON
+// IssueEvent: its exceptions, the one raised first, then its causes; their
+// frames in my code, innermost first
 func (c *Client) IssueEvent(ctx context.Context, id string) (string, error) {
 	var ev map[string]any
 	if err := c.get(ctx, "organizations/"+c.Org+"/issues/"+id+"/events/latest/", &ev); err != nil {
@@ -273,12 +263,11 @@ func (c *Client) IssueEvent(ctx context.Context, id string) (string, error) {
 		{"exceptions", exceptions}}), nil
 }
 
-// Assignees: whom an issue can be assigned to, a line each: their id
-// (user:<id>, team:<id>), their name (a user's, out of their email when
-// it's all Sentry has: Jane Doe; a team's: #<slug>), yes when it's me (else
-// -), tab separated. Me first, my teams' members, then my teams. Their
-// members take a token with member:read; without: the organization's users,
-// all of them (sentry_assignees)
+// Assignees: whom an issue can be assigned to, a line each: id (user:<id>,
+// team:<id>), name (a user's, out of their email when it's all Sentry has; a
+// team's: #<slug>), yes when it's me (else -), tab separated. Me first, my
+// teams' members, then my teams. Without member:read in the token, the
+// organization's users, all of them: sentry_assignees
 func (c *Client) Assignees(ctx context.Context) ([]string, error) {
 	var me map[string]any // sentry.io's alone: a region's has no users/me
 	b, _, err := c.callAt(ctx, "https://sentry.io", http.MethodGet, "users/me/", nil)
@@ -336,14 +325,12 @@ func (c *Client) Assignees(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// Update: an issue's fields changed, as Sentry's API takes them (JSON:
-// assignedTo, status…, see sentry_update)
+// Update: fields: JSON, as Sentry's API takes them (assignedTo, status…)
 func (c *Client) Update(ctx context.Context, id, fields string) error {
 	_, _, err := c.call(ctx, http.MethodPut, "organizations/"+c.Org+"/issues/"+id+"/", []byte(fields))
 	return err
 }
 
-// named: a name, else out of an email: jane.doe@… → Jane Doe
 func named(s string) string {
 	if !strings.Contains(s, "@") {
 		return s
@@ -355,7 +342,7 @@ func named(s string) string {
 			continue
 		}
 		r := []rune(w)
-		if 'a' <= r[0] && r[0] <= 'z' { // as jq's ascii_upcase: ASCII alone
+		if 'a' <= r[0] && r[0] <= 'z' { // ASCII alone.
 			r[0] -= 'a' - 'A'
 		}
 		words = append(words, string(r))
@@ -363,9 +350,6 @@ func named(s string) string {
 	return strings.Join(words, " ")
 }
 
-// What jq does, on decoded JSON
-
-// ordered: an object, its keys in order (as jq builds them)
 type ordered []struct {
 	k string
 	v any
@@ -433,10 +417,8 @@ func at(l []any, i int) any {
 	return nil
 }
 
-// truthy: neither null nor false
 func truthy(v any) bool { return v != nil && v != false }
 
-// or: a // b
 func or(a, b any) any {
 	if truthy(a) {
 		return a
@@ -444,7 +426,6 @@ func or(a, b any) any {
 	return b
 }
 
-// str: a value as jq's string interpolation has it
 func str(v any) string {
 	switch v := v.(type) {
 	case nil:
@@ -455,14 +436,12 @@ func str(v any) string {
 	return jsonLine(v)
 }
 
-// uniqueByID: unique_by(.id): one each, sorted by it
 func uniqueByID(l []map[string]any) []map[string]any {
 	l = slices.Clone(l)
 	slices.SortStableFunc(l, func(a, b map[string]any) int { return cmp.Compare(str(a["id"]), str(b["id"])) })
 	return slices.CompactFunc(l, func(a, b map[string]any) bool { return str(a["id"]) == str(b["id"]) })
 }
 
-// tsv: fields as jq's @tsv joins them
 func tsv(fields ...string) string {
 	esc := strings.NewReplacer(`\`, `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
 	for i, f := range fields {
@@ -471,8 +450,7 @@ func tsv(fields ...string) string {
 	return strings.Join(fields, "\t")
 }
 
-// Get: a path of Sentry's API (after /api/0/), its parameters encoded, its
-// answer as it comes
+// Get: path: after /api/0/
 func (c *Client) Get(ctx context.Context, path string, params url.Values) ([]byte, error) {
 	if len(params) > 0 {
 		path += "?" + params.Encode()
@@ -481,7 +459,7 @@ func (c *Client) Get(ctx context.Context, path string, params url.Values) ([]byt
 	return b, err
 }
 
-// Me: my user's id (sentry.io's users/me: a region's has none); unknown, ""
+// Me: my user's id, from sentry.io: a region's API has no users/me
 func (c *Client) Me(ctx context.Context) string {
 	var me map[string]any
 	b, _, err := c.callAt(ctx, "https://sentry.io", http.MethodGet, "users/me/", nil)
@@ -497,7 +475,6 @@ func (c *Client) Me(ctx context.Context) string {
 	return ""
 }
 
-// View: the view followed's id (sentry.view's)
 func View() string {
 	if m := viewURL.FindStringSubmatch(settings.Load().Sentry.View); m != nil {
 		return m[2]

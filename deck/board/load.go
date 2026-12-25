@@ -17,42 +17,37 @@ import (
 	"deck/transcript"
 )
 
-// Status: how the last load went
 type Status struct {
 	Unwatched string // no repositories to watch: the trackers' complaint
 	// A provider's last refresh failed (its last known state shown): why, as
-	// its tracker told it; "": it didn't
-	Stale       string // GitHub's
+	// its tracker told it. "": it didn't.
+	Stale       string
 	SentryStale string
 	LinearStale string
-	Agents      string // agent-list failed: how
+	Agents      string
 	LinearOut   string // Linear not followed (signed out of the portal): why
 	Failed      string // a source that couldn't run at all
 	// The projects' view's sections, linear-projects'; their tickets in the
 	// rows (in Projects)
 	Spaces []Space
-	// When each agent's current turn started (its last prompt taken, see
-	// agent-state's since), by session: one queued for it taken once a new
-	// one starts
+	// By session: when its last prompt was taken; one queued, once its turn
+	// starts
 	Turns map[string]time.Time
 }
 
-// Sources: what Load reads, each on its own: the trackers' caches (see
-// source.Trackers, by script), the agents (agent-list, their files, titles
-// and worktrees), my main checkout (and the projects' short names)
 var Sources = []string{"merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues",
 	"linear-projects", "agents", "main"}
 
-// Loader: the inputs as last read, each source's, and how reading it went:
-// a reload reads again only the sources said to have changed
+// Loader: a reload reads again only the sources said to have changed; the
+// others' inputs stay as last read.
 type Loader struct {
 	mu    sync.Mutex
 	in    Inputs
 	reads map[string]read
 }
 
-// read: how reading a source went: its exit (0, 1 stale, 2 misconfigured,
-// else failed, see source.Run), its complaint (2's), why it's stale (1's)
+// read: its exit (0, 1 stale, 2 misconfigured, else failed), its complaint
+// (2's), why it's stale (1's).
 type read struct {
 	code      int
 	complaint string
@@ -65,8 +60,6 @@ func staleWhy(script string) string {
 	return cmp.Or(source.StaleWhy(script), "last refresh failed")
 }
 
-// Load reads the sources given again (none: all of them), side by side,
-// the others as last read, then builds the rows
 func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -102,7 +95,7 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 	return append(Build(l.in), rows...), st
 }
 
-// readSource reads source name into in (its own fields, under mu)
+// readSource: fills its own fields of in, under mu.
 func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 	set := func(f func()) {
 		mu.Lock()
@@ -179,13 +172,8 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 	return r
 }
 
-// status: how the sources' last reads went. GitHub's trackers (and
-// agent-list): unreachable, its last known state; no repositories to watch,
-// their complaint. Sentry's: no view followed, no section (sentry-issues
-// complains on its own); unreachable, said apart from GitHub. Linear's: as
-// Sentry's, but signed out: said (a sign-in away); the projects' view's, as
-// Linear's tickets (said there). A source that couldn't run at all: the
-// first one's name
+// status: GitHub's trackers and agent-list share a line; Sentry's and
+// Linear's are said apart: signing in to Linear is up to me
 func (l *Loader) status() Status {
 	var st Status
 	for _, name := range Sources {
@@ -235,8 +223,6 @@ func git(dir string, args ...string) string {
 
 var githubRepo = regexp.MustCompile(`github\.com[:/](.+?)(?:\.git)?/?$`)
 
-// My main checkout (~/.project: where super+x's dev window works), the
-// branch it's on now and its repository
 func mainCheckout() (dir, branch, repo string) {
 	home, _ := os.UserHomeDir()
 	data, err := os.ReadFile(filepath.Join(home, ".project"))
@@ -257,29 +243,22 @@ func mainCheckout() (dir, branch, repo string) {
 	return dir, branch, repo
 }
 
-// PinnedSpaces: the Linear spaces pinned (their names: projects', teams'),
-// as deck's linear.pinned setting lists them: what I focus on, first in the
-// projects' view
 func PinnedSpaces() []string { return settings.Load().Linear.Pinned }
 
-// Labels: what the projects' view makes of a ticket's labels, as deck's
-// linear settings tell: mine (my areas: linear.mine, Backend say), the
-// others' (linear.others, Frontend), their glyphs (linear.glyphs: a
-// label's, the glyph itself, its row showing it in its labels' place).
-// Labels matched in any case
+// Labels: mine: my areas' (Backend, say); the others' (Frontend); glyphs: a
+// label's, shown in its place. Labels match in any case
 type Labels struct {
 	Mine, Others []string
 	Glyphs       map[string]string
 }
 
-// LinearLabels: deck's linear settings' Labels (none: nothing made of them)
 func LinearLabels() Labels {
 	l := settings.Load().Linear
 	return Labels{Mine: l.Mine, Others: l.Others, Glyphs: l.Glyphs}
 }
 
-// elsewhere: whether labels make a ticket someone else's area's: one of the
-// others' and none of mine (both: it touches mine too; none: no telling)
+// elsewhere: one of the others' labels and none of mine (both: it touches
+// mine too; none: no telling)
 func (l Labels) elsewhere(labels []string) bool {
 	has := func(set []string) bool {
 		return slices.ContainsFunc(labels, func(a string) bool {
@@ -289,8 +268,7 @@ func (l Labels) elsewhere(labels []string) bool {
 	return has(l.Others) && !has(l.Mine)
 }
 
-// glyphs: labels' glyphs, in their order, each once (Bug and Defect
-// sharing one, say); those without one left out
+// glyphs: each once: Bug and Defect may share one
 func (l Labels) glyphs(labels []string) []string {
 	var out []string
 	for _, a := range labels {
@@ -303,12 +281,9 @@ func (l Labels) glyphs(labels []string) []string {
 	return out
 }
 
-// Projects' short names: those deck's agents.projects setting gives (in
-// ~/.config/deck/settings.json, see deck/settings)
 func shortNames() map[string]string { return settings.Load().ShortNames() }
 
-// botUsers: the logins of bots GitHub sees as users (agents' accounts),
-// as deck's github.bots setting lists them
+// botUsers: the bots GitHub sees as users (agents' accounts)
 func botUsers() map[string]bool {
 	bots := map[string]bool{}
 	for _, b := range settings.Load().GitHub.Bots {
@@ -317,7 +292,6 @@ func botUsers() map[string]bool {
 	return bots
 }
 
-// The agents' session titles
 func titles(sessions []string) map[string]string {
 	out := map[string]string{}
 	for _, s := range sessions {
@@ -326,8 +300,6 @@ func titles(sessions []string) map[string]string {
 	return out
 }
 
-// The agents' worktrees: their repository's common directory, the branch
-// checked out
 func worktrees(roots []string) map[string]Worktree {
 	out := map[string]Worktree{}
 	var mu sync.Mutex
@@ -353,8 +325,7 @@ func worktrees(roots []string) map[string]Worktree {
 	return out
 }
 
-// failingAgents: the running agents failing over and over (see
-// transcript.Failing), by session: Claude's, whose transcripts deck reads
+// failingAgents: Claude's alone, whose transcripts deck reads
 func failingAgents(agents []source.Record, files map[string]source.Record) map[string]bool {
 	out := map[string]bool{}
 	for _, a := range agents {

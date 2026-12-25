@@ -20,7 +20,6 @@ import (
 
 func init() { Trackers["merge-queue"] = mergeQueue }
 
-// mergeFields: merge-queue's records' fields
 var mergeFields = []string{"kind", "repo", "number", "position", "state", "time", "additions", "deletions", "auto", "url",
 	"queue_url", "title", "enqueued_at", "ci", "ci_running", "review", "threads", "comments", "branch", "queue_ci",
 	"queue_commit", "head", "teams", "team_approved", "stack", "author", "drafts", "creator", "sentry"}
@@ -31,7 +30,6 @@ const (
 	recentWindow = 2 * 3600 // seconds a deployed one stays listed, once in production
 )
 
-// mergeSelection: what merge-queue reads of each pull request
 var mergeSelection = `state number title url baseRefName headRefName headRefOid isDraft updatedAt reviewDecision mergeable additions deletions body
 author { login }
 repository { nameWithOwner }
@@ -65,9 +63,8 @@ func (r mergeRow) line() string {
 var blockers = []string{"DRAFT", "CONFLICT", "CHECKS_FAILING", "CHANGES_REQUESTED", "CHECKS_PENDING", "BOT_REVIEWING",
 	"BOT_REVIEW_FAILED", "NO_REVIEWER", "REVIEW_REQUIRED", "UNKNOWN"}
 
-// mergeRows: the records of my open pull requests, in lifecycle order:
-// drafts, others that can't join the queue yet (by blocker), ready, then
-// queued (by position)
+// mergeRows: in lifecycle order: drafts, others that can't join the queue
+// yet (by blocker), ready, then queued (by position)
 func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR) []mergeRow {
 	lower := func(l []string) []string {
 		out := make([]string, len(l))
@@ -228,7 +225,6 @@ func timelineRequested(p *github.PR) []*github.ReviewerNode {
 	return out
 }
 
-// asciiLower: ascii_downcase
 func asciiLower(s string) string {
 	b := []byte(s)
 	for i, c := range b {
@@ -252,7 +248,6 @@ func mine(bots []string) string {
 	return "(author:@me OR (assignee:@me (" + strings.Join(by, " OR ") + ")))"
 }
 
-// merged: one of my pull requests merged lately
 type merged struct {
 	repo, number, commit, at, additions, deletions, url, title string
 	mergedAt                                                   int64
@@ -271,7 +266,6 @@ type deploysOf struct {
 	}
 }
 
-// mergeState: a run's bookkeeping (what it tells, once)
 type mergeState struct {
 	t          *T
 	seenFile   string
@@ -282,8 +276,7 @@ type mergeState struct {
 
 func (m *mergeState) has(k string) bool { return slices.Contains(m.seen, k) }
 
-// once: true the first time a key is seen (remembering it); first run:
-// remembered silently
+// once: true the first time a key is seen; first run: remembered silently
 func (m *mergeState) once(k string) bool {
 	if m.has(k) {
 		return false
@@ -293,7 +286,7 @@ func (m *mergeState) once(k string) bool {
 	return m.t.Initialized()
 }
 
-// keepSeen: the keys of the seen ones holding all of parts (grep -F)
+// keepSeen: the seen keys match takes, kept
 func (m *mergeState) keepSeen(match func(string) bool) {
 	for _, s := range m.seen {
 		if match(s) {
@@ -373,13 +366,9 @@ func (m *mergeState) pullRequest(f map[string]string) {
 
 var prArg = regexp.MustCompile(`^([^/#]+/[^/#]+)#([0-9]+)$`)
 
-// mergeQueue: my open pull requests (queued, ready to join the queue, or
-// blocked: on what), and those merged lately until deployed, each event
-// told once. --unknown: those whose mergeability
-// GitHub was working out asked again; --pr <repo>#<number>…: those alone;
-// both patching their rows in the cache
-//
-// Its usage: deck help merge-queue (help/text/merge-queue.txt)
+// mergeQueue: --unknown: those whose mergeability GitHub was working out,
+// asked again; --pr <repo>#<number>…: those alone; both patch their rows in
+// the cache
 func mergeQueue(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "github", "merge-queue")
 	t.Setup(dir, filepath.Join(dir, "queue.tsv"), filepath.Join(dir, "queued"), filepath.Join(dir, "seen"), filepath.Join(dir, "deployed"))
@@ -451,8 +440,7 @@ func mergeQueue(t *T, args []string) int {
 		return mergePartial(t, c, m, env, s.GitHub.ReviewTeams, targets)
 	}
 
-	// Side by side with the main query: my pull requests merged lately,
-	// then (each repository side by side) where their deploys stand
+	// Side by side with the main query
 	var (
 		wg        sync.WaitGroup
 		mergedOK  bool
@@ -502,7 +490,6 @@ func mergeQueue(t *T, args []string) int {
 		m.pullRequest(r.fields)
 	}
 
-	// Entries gone from the queue: merged, or kicked out (GitHub tells why)
 	for _, l := range Lines(t.File("queued")) {
 		f := strings.Fields(l)
 		if len(f) == 0 {
@@ -535,7 +522,6 @@ func mergeQueue(t *T, args []string) int {
 	}
 	_ = Replace(t.File("queued"), joinLines(m.current))
 
-	// Deploys: my pull requests merged lately, until production runs them
 	wg.Wait()
 	now := time.Now().Unix()
 	var deploying, deployed []string
@@ -610,7 +596,6 @@ func mergeQueue(t *T, args []string) int {
 			}
 		}
 		fresh = append(append(fresh, deploying...), deployed...)
-		// No longer listed: forgotten
 		var kept []string
 		for _, l := range Lines(deployedAt) {
 			f := strings.Split(l, "\t")
@@ -635,7 +620,7 @@ func mergeQueue(t *T, args []string) int {
 		}
 	}
 
-	// Forget what's gone, so that a new entry (or readiness) notifies again
+	// A new entry (or readiness) notifies again
 	KeepSeen(m.seenFile, m.keys)
 	t.Initialize()
 	_ = t.write(joinLines(fresh))
@@ -644,12 +629,10 @@ func mergeQueue(t *T, args []string) int {
 	return 0
 }
 
-// hasFile: whether the seen file holds k (as it is: read anew)
 func (m *mergeState) hasFile(k string) bool { return slices.Contains(Lines(m.seenFile), k) }
 
-// mergedSearch: my pull requests merged lately (deployWindow days), by
-// when, oldest first; their head branches written to heads (for
-// local-work: our clones may not have fetched the merge yet). ok: GitHub
+// mergedSearch: oldest first; their head branches written to heads, for
+// local-work: our clones may not have fetched the merge yet. ok: GitHub
 // answered
 func mergedSearch(ctx context.Context, c *github.Client, mine, repos, heads string) ([]merged, bool) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -737,7 +720,7 @@ func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo 
 				if c.REST(ctx30, "GET", "repos/"+repo+"/actions/workflows/"+tested+"/runs?branch="+url.QueryEscape(info.DefaultBranch)+
 					"&status=success&per_page=30&created=%3C%3D"+run.CreatedAt, nil, &passed) == nil {
 					latest, found := "", false
-					for _, r := range passed.WorkflowRuns { // max_by: the last of the latest
+					for _, r := range passed.WorkflowRuns {
 						if r.UpdatedAt <= run.CreatedAt && (!found || r.CreatedAt >= latest) {
 							latest, deploySHA, found = r.CreatedAt, r.HeadSHA, true
 						}
@@ -797,7 +780,7 @@ func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo 
 	for k := range r.LatestRelease.Tag {
 		keys = append(keys, k)
 	}
-	slices.Sort(keys) // jq's keys: sorted
+	slices.Sort(keys)
 	for _, k := range keys {
 		i, err := strconv.Atoi(strings.TrimPrefix(k, "p"))
 		if err != nil {
@@ -818,9 +801,8 @@ func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo 
 	return d
 }
 
-// leftQueue: why one left the queue: merged, else GitHub's reason
-// (manual, …) or its state, lowercased; its url, its title. ok: GitHub
-// answered
+// leftQueue: why: merged, else GitHub's reason (manual, …) or its state,
+// lowercased; its url, its title. ok: GitHub answered
 func leftQueue(ctx context.Context, c *github.Client, repo, number string) (reason, url, title string, ok bool) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
@@ -868,9 +850,8 @@ func leftQueue(ctx context.Context, c *github.Client, repo, number string) (reas
 	return breaks.Replace(reason), breaks.Replace(p.URL), breaks.Replace(*p.Title), true
 }
 
-// mergePartial: --unknown, --pr: those asked for by number, their rows
-// replaced in the cache (in place), added when missing; told as a full run
-// would, nothing forgotten. One merged or closed meanwhile: a full run
+// mergePartial: --unknown, --pr: told as a full run would, nothing
+// forgotten. One merged or closed meanwhile: a full run
 func mergePartial(t *T, c *github.Client, m *mergeState, env github.DetailsEnv, teams []string, targets [][2]string) int {
 	if len(targets) == 0 {
 		t.PrintCache()

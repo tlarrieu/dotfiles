@@ -16,10 +16,8 @@ import (
 
 func init() { Trackers["review-queue"] = reviewQueue }
 
-// reviewHeader: review-queue's records' fields
 const reviewHeader = "#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts\tchanged"
 
-// reviewSelection: what review-queue reads of each pull request
 var reviewSelection = `state number title url additions deletions createdAt
 repository { nameWithOwner }
 author { login }
@@ -40,17 +38,12 @@ timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, READY_FOR_REVIEW_EVENT], last:
   }
 }`
 
-// remindAfter: how long a review waits before a reminder
 const remindAfter = 24 * time.Hour
 
-// reviewQueue: the pull requests waiting on my review, in the repositories
-// watched: requested from me, or from one of my teams (not while more than
-// 3 of a review bot's comments are unsettled), or reviewed by me without
-// approving, changed since. New requests from me notified (and
-// re-requests), those waiting more than a day reminded of once (team ones:
-// neither); oldest first
-//
-// Its usage: deck help review-queue (help/text/review-queue.txt)
+// reviewQueue: requested from me, or from one of my teams (not while more
+// than 3 of a review bot's comments are unsettled), or reviewed by me
+// without approving, changed since. New requests from me notified, those
+// waiting more than a day once more (team ones: neither)
 func reviewQueue(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "github", "reviews")
 	t.Setup(dir, filepath.Join(dir, "queue.tsv"), filepath.Join(dir, "seen"))
@@ -73,10 +66,8 @@ func reviewQueue(t *T, args []string) int {
 		return t.Failed(err)
 	}
 
-	// Those requested; those I reviewed, no longer requested from me (a
-	// review clears it), back once changed; my teams' slugs (the search
-	// matches theirs, but a pull request lists all those requested): asked
-	// at the same time
+	// A review clears its request: those I reviewed come back once changed.
+	// My teams' slugs, as a pull request lists all teams requested
 	var (
 		wg                   sync.WaitGroup
 		me                   string
@@ -235,7 +226,7 @@ func reviewQueue(t *T, args []string) int {
 		}
 	}
 
-	// Forget what left the queue, so that a re-request notifies again
+	// A re-request notifies again
 	var kept []string
 	for _, k := range keys {
 		kept = append(kept, k, k+":stale")
@@ -249,18 +240,15 @@ func reviewQueue(t *T, args []string) int {
 	return t.Publish(lines, "reviews::changed")
 }
 
-// approvedBy: whether my latest opinionated review approves it
 func approvedBy(p *github.PR, me string) bool {
 	return slices.ContainsFunc(p.LatestOpinionatedReviews.Nodes, func(r github.Opinion) bool {
 		return r.Author != nil && r.Author.Login == me && r.State == "APPROVED"
 	})
 }
 
-// changedSince: one I reviewed, not approving it, changed since: commits
-// after the one my latest review was on (merges of its base aside: a merge
-// commit's no change of its author's), or that one gone from it (a
-// force-push). When: the first of those commits' date (else my review's),
-// nil when not changed
+// changedSince: commits after the one my latest review was on (merges of its
+// base aside), or that one gone from it (a force-push). When: the first of
+// those commits' date (else my review's), nil when not changed
 func changedSince(p *github.PR, me string) *string {
 	var mine *github.ReviewOf
 	for i, r := range p.LatestReviews.Nodes {

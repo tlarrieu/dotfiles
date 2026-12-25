@@ -9,9 +9,8 @@ import (
 	"deck/source"
 )
 
-// Ticket: a Linear ticket assigned to me, as linear-issues lists it (its
-// fields there; or one a pull request listed names, whoever's: linked,
-// under it only): what its row and its Ticket tab tell
+// Ticket: a Linear ticket of mine, or one a pull request names, whoever's:
+// that one linked, under it only.
 type Ticket struct {
 	ID, Title   string // ID: API-123
 	State, Type string // its state's name (In Review), its type: triage, backlog, unstarted, started (closed, in the projects' view: completed, canceled, duplicate)
@@ -20,10 +19,10 @@ type Ticket struct {
 	Due         time.Time // zero: none
 	Team        string
 	Project     string
-	Parent      string // its parent ticket's ID
+	Parent      string
 	Labels      []string
 	Started     time.Time
-	Created     time.Time         // zero: not known (a cache from before it was listed)
+	Created     time.Time         // zero: not known (an older cache)
 	Creator     string            // who filed it, by name ("": not known)
 	Cycle       string            // yes: in its team's current one, no; "": its team has none
 	PRs         map[string]string // the pull requests attached (owner/repo#number): their state, OPEN, MERGED, CLOSED
@@ -38,22 +37,18 @@ type Ticket struct {
 	Talk        string            // done lately, others' comments since, unanswered: listed again, to answer; the latest's id ("": none)
 }
 
-// Waits: whether t waits on others, nothing for me to do on it (in
-// validation): never needing me for its state, nor to mark done
+// Waits: on others (in validation): never needing me for its state
 func (t *Ticket) Waits() bool { return TicketFace(t) == "TICKET_VALIDATION" }
 
-// Closed: whether t is done, canceled or a duplicate (the projects' view
-// lists those closed lately, see linear-projects)
 func (t *Ticket) Closed() bool {
 	return t.Type == "completed" || t.Type == "canceled" || t.Type == "duplicate"
 }
 
-// Ready: whether t is likely done, to mark so: shipped and landed (none
-// still deploying, see Landing), its sub-issues (if any) done
+// Ready: likely done, to mark so
 func (t *Ticket) Ready() bool { return t.Shipped() && !t.Landing && t.Done >= t.Subs }
 
-// landing: whether one of t's merged pull requests is still on its way:
-// its row in the Outbox, not deployed yet (deployed, or not there at all: landed)
+// landing: one of its merged pull requests is in the Outbox, not deployed
+// yet
 func (b *builder) landing(t *Ticket) bool {
 	for _, r := range b.rows {
 		if r.Stage == StDeploying && t.PRs[prKey(r.Repo, strconv.Itoa(r.Number))] == "MERGED" {
@@ -63,8 +58,6 @@ func (b *builder) landing(t *Ticket) bool {
 	return false
 }
 
-// Shipped: whether all the pull requests attached to t are done with, one
-// merged at least: the ticket itself likely done
 func (t *Ticket) Shipped() bool {
 	merged := false
 	for _, state := range t.PRs {
@@ -79,25 +72,20 @@ func (t *Ticket) Shipped() bool {
 	return merged
 }
 
-// TicketKey: what an agent on ticket id works on, as a pull request's
-// agent its owner/repo#number (AGENT_PR, see agent-spawn)
+// TicketKey: AGENT_PR's, for an agent on a ticket
 func TicketKey(id string) string { return "linear:" + id }
 
 // ticketMention: a ticket's id, as branches and titles name them
 // (tl/api-529/…, [API-466] …, OPS-1395: …)
 var ticketMention = regexp.MustCompile(`(?i)\b([a-z][a-z0-9]*-[0-9]+)\b`)
 
-// Which rows a ticket goes under first: my pull requests open, then my
-// work not on GitHub yet, reviews, those on their way
+// Which rows a ticket goes under first
 var linkRank = map[Group]int{Iterate: 0, Mine: 1, Review: 2, Shipping: 3}
 
-// tickets: each ticket under the row (not a child: a pull request, local
-// work, an agent) whose branch or title names it, or whose pull request
-// it's attached to (as Linear tells), a merged one's while it deploys
-// alone (as faded as it, nothing to do yet; deployed: done with, the
-// ticket on its own, at the top, to mark done), else under its parent
-// ticket (a sub-issue of it, listed: flat under its topmost one, in tree
-// order), else in Plan
+// tickets: each goes under the row whose branch or title names it, or that
+// it's attached to; else under its parent ticket (flat, under its topmost
+// one); else in Plan. A merged one's: as faded as it while it deploys, then
+// on its own at the top, to mark done
 func (b *builder) tickets() {
 	if len(b.in.Tickets) == 0 {
 		return
@@ -133,7 +121,6 @@ func (b *builder) tickets() {
 			}
 		}
 	}
-	// The sub-issues not named by any work, under their parent's row
 	kids := map[string][]source.Record{}
 	mine := map[string]int{}
 	var roots []source.Record
@@ -178,11 +165,8 @@ func (b *builder) tickets() {
 	}
 }
 
-// settled: whether a ticket of mine, on its own (no work naming it), has
-// nothing for me: waiting on others (in validation, see Waits), its pull
-// requests shipped and landed, no one else's word last (Talk), no agent on
-// it (mine, nor Linear's), no worktree: not in the list, in the projects'
-// view alone (its tickets: linear-projects')
+// settled: nothing for me: waiting on others, or shipped and landed, no one
+// else's word last, no agent nor worktree on it
 func (b *builder) settled(rec source.Record) bool {
 	if a := dash(rec.Get("assignee")); a != "me" && a != "" {
 		return false
@@ -193,22 +177,12 @@ func (b *builder) settled(rec source.Record) bool {
 		len(b.places[key]) == 0
 }
 
-// ticket: a ticket's row, in Plan (under the row at index parent, its unit's
-// last: as faded as it, but for its agent needing me; a sub-issue under its
-// parent ticket's, sub: as it is), its id where a pull request's author
-// shows; where it is, returned. mine: its sub-issues of mine listed. Its
-// faces: its state, its priority. Needing me: urgent, due within two days
-// (or overdue), in triage, in the current cycle and not started, started
-// (not in review) with no work on it: no branch nor pull request naming it,
-// no agent; or shipped and landed: to mark done; done, but talked about
-// since (Talk): to answer. In validation: never but for that (its talk then:
-// someone else's word last); shipped and landed, nothing for me: not listed
-// at all. No one's: never, but for its agent. An agent on it in its own
-// worktree: on the row, the ticket on the Bench. Delegated to an agent
-// (Linear's): on the Bench, as work under way (its pull request, once
-// attached and shown: under it, see tickets), never needing me while its
-// session runs (as my own agents; done: see deck's sessions, its seen marks
-// telling)
+// ticket: needing me: urgent, due within two days (or overdue), in triage,
+// in the current cycle and not started, started with no work on it, shipped
+// and landed (to mark done), or done but talked about since (to answer). In
+// validation, no one's: never, but for that, or its agent. With an agent in
+// a worktree of its own, or delegated to one of Linear's: on the Bench.
+// parent: the row it goes under; mine: its sub-issues of mine listed
 func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
 	t := ticketOf(rec)
 	t.Mine, t.Unassigned = mine, rec.Get("assignee") == "none"
@@ -246,14 +220,14 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
 	stuck := b.stuckPR[key] || r.Session != "" && b.stuck[r.Session]
-	open := !t.Closed() && !t.Waits() // closed, waiting on others: nothing to do on it, nothing to mark done
+	open := !t.Closed() && !t.Waits() // nothing to do on it, nothing to mark done
 	r.SetLevel(level(agent, stuck, ifs(open && (!busy && (t.Priority == 1 || soon || waiting || idle || t.Type == "triage") || t.Shipped() && !t.Landing) || t.Talk != "", "ticket")))
 	r.Blink = open && t.Ready() && !t.Unassigned && t.Assignee == "me"
-	if t.Unassigned { // no one's: in italics, needing me only for an agent on it
+	if t.Unassigned {
 		r.SetLevel(level(agent, stuck))
 		r.Italic = true
 	}
-	if t.Assignee != "me" && !t.Unassigned { // someone else's (linked): faded, as their row in the projects' view
+	if t.Assignee != "me" && !t.Unassigned { // someone else's (linked)
 		r.SetLevel(level(agent, stuck))
 		r.Faded = true
 	}
@@ -273,15 +247,14 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 		under = b.rows[parent]
 	}
 	b.add(r, under)
-	if len(places) > 0 { // its other agents' worktrees: under it, in its unit
+	if len(places) > 0 {
 		b.places[key] = places
 		b.addPlaces(r, key)
 	}
 	return at
 }
 
-// PlanProject: the project of the ticket heading r's unit in Plan, as Plan
-// is ordered by ("": none, a ticket of no project, or not a ticket's)
+// PlanProject: "": no project, or not a ticket's
 func PlanProject(r *Row) string {
 	for r.Child && r.Parent != nil {
 		r = r.Parent
@@ -292,8 +265,6 @@ func PlanProject(r *Row) string {
 	return r.Ticket.Project
 }
 
-// ticketOf: a ticket, its fields as linear-issues and linear-projects
-// list them
 func ticketOf(rec source.Record) *Ticket {
 	t := &Ticket{ID: rec.Get("id"), Title: dash(rec.Get("title")), State: dash(rec.Get("state")), Type: rec.Get("type"),
 		Priority: num(rec.Get("priority")), Estimate: dash(rec.Get("estimate")), Team: dash(rec.Get("team")),
@@ -314,14 +285,13 @@ func ticketOf(rec source.Record) *Ticket {
 	return t
 }
 
-// subsOf: a record's sub-issues (done/total): those done, all of them
 func subsOf(rec source.Record) (done, all int) {
 	d, n, _ := strings.Cut(rec.Get("subs"), "/")
 	return num(d), num(n)
 }
 
 // prsOf: a record's pull requests (owner/repo#number:STATE, comma
-// separated), by reference, their state; nil: none
+// separated); nil: none.
 func prsOf(rec source.Record) map[string]string {
 	prs := dash(rec.Get("prs"))
 	if prs == "" {
@@ -335,17 +305,14 @@ func prsOf(rec source.Record) map[string]string {
 	return out
 }
 
-// ticketRow: ticket t's row, under key, in group g: its id where a pull
-// request's author shows, its faces its state and priority
 func ticketRow(key string, g Group, t *Ticket, rec source.Record) *Row {
 	return &Row{Key: key, Group: g, Stage: StTicket, Project: t.ID, Title: t.Title, Author: t.ID,
 		CI: TicketFace(t), Review: PriorityFace(t.Priority), Since: epoch(rec.Get("updated")), URL: rec.Get("url"),
 		Ticket: t}
 }
 
-// TicketFace: the face of a ticket's state: its type, those in review, on
-// hold and in validation apart (started ones, to Linear, which tells no
-// state's color or place to its MCP: their names told instead)
+// TicketFace: started ones are told apart by their names: Linear's MCP tells
+// no state's color or place
 func TicketFace(t *Ticket) string {
 	if t.Type == "started" {
 		switch state := strings.ToLower(t.State); {
@@ -360,10 +327,8 @@ func TicketFace(t *Ticket) string {
 	return "TICKET_" + strings.ToUpper(t.Type)
 }
 
-// StateRank: where a status goes among its team's, in Linear's order: by
-// type, then (started ones, Linear telling no position) in progress, on
-// hold, in review, then validation, verification, QA: by their names (as
-// linear_states sorts them; a list kept from before, sorted again)
+// StateRank: by type; started ones by their names, Linear telling no
+// position
 func StateRank(name, typ string) [2]int {
 	types := map[string]int{"triage": 0, "backlog": 1, "unstarted": 2, "started": 3, "completed": 4, "canceled": 5, "duplicate": 6}
 	t, ok := types[typ]
@@ -382,10 +347,8 @@ func StateRank(name, typ string) [2]int {
 	return [2]int{t, started}
 }
 
-// qaWord: QA, a word of a status's name
 var qaWord = regexp.MustCompile(`(?i)\bQA\b`)
 
-// PriorityFace: the face of a ticket's priority
 func PriorityFace(p int) string {
 	if f, ok := map[int]string{1: "URGENT", 2: "HIGH", 3: "MEDIUM", 4: "LOW"}[p]; ok {
 		return f

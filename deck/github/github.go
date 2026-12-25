@@ -1,7 +1,6 @@
 // Package github: GitHub's API in-process, as gh is signed in (its token:
-// gh's config, else gh auth token, once), its connections kept open from
-// call to call (gh api: a process and a TLS handshake each, as the shell
-// side had it)
+// gh's config, else gh auth token, once). Connections are kept open from
+// call to call: no process and TLS handshake each.
 package github
 
 import (
@@ -21,13 +20,11 @@ import (
 	"github.com/cli/go-gh/v2/pkg/auth"
 )
 
-// Timeout: how long a call takes at most (as the scripts' timeout 60 gh)
 const Timeout = 60 * time.Second
 
-// Client: GitHub's GraphQL and REST APIs, one connection pool for both
 type Client struct {
 	gql        *api.GraphQLClient
-	rest, diff *api.RESTClient // diff: answering diffs, see PRDiff
+	rest, diff *api.RESTClient
 }
 
 // New: a client, given its options (tests: a Transport of their own, an
@@ -64,11 +61,10 @@ func New(opts api.ClientOptions) (*Client, error) {
 	return &Client{gql, rest, diff}, nil
 }
 
-// ErrSignedOut: gh holds no token
 var ErrSignedOut = errors.New("gh: not signed in")
 
-// transport: the connections every client shares (kept open, idle, a
-// while: a call after another reuses one)
+// transport: shared by every client: a call after another reuses a
+// connection
 var transport = &http.Transport{
 	Proxy:               http.ProxyFromEnvironment,
 	ForceAttemptHTTP2:   true,
@@ -84,15 +80,13 @@ var (
 	defaultErr    error
 )
 
-// Default: the client as gh is signed in, made once
 func Default() (*Client, error) {
 	defaultOnce.Do(func() { defaultClient, defaultErr = New(api.ClientOptions{}) })
 	return defaultClient, defaultErr
 }
 
-// Query: a GraphQL query (or mutation), its variables, its answer's data
-// decoded into out. GitHub's errors (a node not found, say) fail it, out
-// filled as far as the data went
+// Query: GitHub's errors (a node not found, say) fail it, out filled as far
+// as the data went
 func (c *Client) Query(ctx context.Context, query string, vars map[string]any, out any) error {
 	return c.gql.DoWithContext(ctx, query, vars, out)
 }
@@ -114,8 +108,7 @@ func (c *Client) REST(ctx context.Context, method, path string, body, out any) e
 	return c.rest.DoWithContext(ctx, method, path, sent, out)
 }
 
-// Text: a REST call's answer as it comes (a job's log, say: GitHub's
-// redirect followed), not JSON
+// Text: GitHub's redirect followed
 func (c *Client) Text(ctx context.Context, path string) (string, error) {
 	return text(c.rest.RequestWithContext(ctx, http.MethodGet, path, nil))
 }
@@ -129,9 +122,7 @@ func text(resp *http.Response, err error) (string, error) {
 	return string(b), err
 }
 
-// Why: what a failed call means, said as the trackers do: what
-// happened, what to do (but to wait:
-// retrying, the next call trying again), else its first line
+// Why: what happened, what to do about it, else its first line
 func Why(err error) string {
 	if err == nil {
 		return ""
@@ -164,15 +155,12 @@ func Why(err error) string {
 	return line
 }
 
-// isTimeout: whether err is a network timeout (an http.Client's own
-// Timeout, a dial's)
 func isTimeout(err error) bool {
 	var t interface{ Timeout() bool }
 	return errors.As(err, &t) && t.Timeout()
 }
 
-// RateLimitReset: when the exhausted rate limit (REST's or GraphQL's) is
-// back, its latest; none exhausted (or unknown): zero
+// RateLimitReset: the latest of those exhausted; none (or unknown): zero
 func (c *Client) RateLimitReset(ctx context.Context) time.Time {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()

@@ -1,10 +1,8 @@
-// Package settings: deck's settings, what ties it and the scripts to a
-// workplace, kept out of the dotfiles in ~/.config/deck/settings.json
-// (created missing, every setting unset, to fill in: see Ensure). Beside it,
-// agent-setup/<repository>: scripts preparing an agent's worktree (see
-// agents.Spawn). Read again at each Load: the file changes while deck runs.
-// Also read by the git hooks (config/git/hooks) and awesome
-// (widgets/agents.lua), with jq
+// Package settings: deck's settings, the workplace's, kept in
+// ~/.config/deck/settings.json (outside the dotfiles). Read again at each
+// Load: the file changes while deck runs. agent-setup/<repository> beside
+// it: scripts preparing an agent's worktree. The git hooks and awesome
+// (widgets/agents.lua) read it too, with jq.
 package settings
 
 import (
@@ -46,9 +44,8 @@ type Settings struct {
 		// after that
 		Noise map[string][]string
 		// specs: what's a spec, whatever the repository (patterns, as
-		// noise's; unset: DefaultSpecs): in a pull request's Code tab,
-		// a line each by the code it tests, S beside it in full (see
-		// deck's specs.go)
+		// noise's; unset: DefaultSpecs): in a pull request's Code tab, a
+		// line each by the code it tests, S beside it in full
 		Specs []string
 	} `json:"github"`
 	Sentry struct {
@@ -84,8 +81,6 @@ type Settings struct {
 	}
 }
 
-// ShortNames: agents.projects' short names, by their projects' names
-// (those with none left out)
 func (s Settings) ShortNames() map[string]string {
 	names := map[string]string{}
 	for _, p := range s.Agents.Projects {
@@ -96,11 +91,9 @@ func (s Settings) ShortNames() map[string]string {
 	return names
 }
 
-// DefaultSpecs: github.specs, unset (as unset has them)
 var DefaultSpecs = []string{"*_spec.rb", "**/spec/**", "*.spec.ts", "*.spec.tsx", "*.test.ts", "*.test.tsx",
 	"*.spec.js", "*.spec.jsx", "*.test.js", "*.test.jsx", "**/__tests__/**", "*_test.go"}
 
-// SpecPatterns: github.specs, else DefaultSpecs
 func (s Settings) SpecPatterns() []string {
 	if s.GitHub.Specs == nil {
 		return DefaultSpecs
@@ -108,7 +101,6 @@ func (s Settings) SpecPatterns() []string {
 	return s.GitHub.Specs
 }
 
-// unset: the file, every setting there unset (empty), as Ensure creates it
 const unset = `{
   "github": {
     "repos": [],
@@ -143,9 +135,9 @@ const unset = `{
 }
 `
 
-// Ensure: the file created when missing, every setting unset, to fill
-// in; mine alone (a token goes there). One there already (another
-// creating it meanwhile, say): left as it is
+// Ensure: the file created when missing, every setting unset; mine alone (a
+// token goes there). One there already (another creating it meanwhile, say):
+// left as it is.
 func Ensure() error {
 	file := File()
 	if _, err := os.Stat(file); err == nil {
@@ -172,7 +164,6 @@ func Ensure() error {
 	return nil
 }
 
-// File: where they're kept ($XDG_CONFIG_HOME/deck/settings.json)
 func File() string {
 	dir := os.Getenv("XDG_CONFIG_HOME")
 	if dir == "" {
@@ -182,7 +173,6 @@ func File() string {
 	return filepath.Join(dir, "deck", "settings.json")
 }
 
-// Shown: File as told ("missing <setting> in ~/.config/deck/settings.json")
 func Shown() string {
 	file := File()
 	if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(file, home+"/") {
@@ -191,8 +181,6 @@ func Shown() string {
 	return file
 }
 
-// Load: the settings as the file has them now (unreadable, not JSON: none
-// set)
 func Load() Settings {
 	var s Settings
 	if data, err := os.ReadFile(File()); err == nil {
@@ -201,16 +189,13 @@ func Load() Settings {
 	return s
 }
 
-// Set: a setting (path: its keys, as jq's .linear.pinned) given its value
-// (JSON), the file written over in one go (mine alone still), the rest of
-// it as it was: its keys in their order, laid out as jq lays it out
-// (deck_set_setting)
+// Set: path: its keys, as jq's .linear.pinned. The rest of the file as it
+// was, in its order
 func Set(path string, value json.RawMessage) error {
 	return SetKeys(strings.Split(strings.TrimPrefix(path, "."), "."), value)
 }
 
-// SetKeys: Set, the setting's path its keys (one with dots: a
-// repository's, owner/some.repo)
+// SetKeys: for a key with dots (a repository's, owner/some.repo)
 func SetKeys(keys []string, value json.RawMessage) error {
 	file := File()
 	data, err := os.ReadFile(file)

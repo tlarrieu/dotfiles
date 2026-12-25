@@ -1,7 +1,6 @@
 package track
 
-// The JavaScript the Linear trackers have the portal run, word for word as
-// the scripts sent it
+// The JavaScript the Linear trackers have the portal run, word for word.
 
 // sessionJS: sessionOf(<ticket id>, <its delegate's name>): the state of
 // the agent's latest session on it
@@ -17,7 +16,6 @@ const sessionJS = `
     return ((last.author || {}).name === delegate ? "done:" : "running:") + at;
   };`
 
-// mineJS: mineOf(me)(comment): whether a comment is mine
 const mineJS = `
   const mineOf = me => c => {
     const author = (c.author && c.author.id) || c.authorId;

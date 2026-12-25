@@ -1,5 +1,5 @@
-// Package work: deck's helpers about clones and the work in them (their
-// names in each comment, as native.go calls them), running git
+// Package work: deck's helpers about clones and the work in them, running
+// git
 package work
 
 import (
@@ -43,8 +43,7 @@ func git(ctx context.Context, limit time.Duration, dir string, args ...string) (
 	return out.String(), err
 }
 
-// clones: the clones there may be: ~/dev/*/, ~/git/*/ (as the shell's
-// glob: sorted, directories alone)
+// clones: ~/dev/*/, ~/git/*
 func clones() []string {
 	home, _ := os.UserHomeDir()
 	var out []string
@@ -60,7 +59,7 @@ func clones() []string {
 	return out
 }
 
-// origin: a clone's origin, its .git and trailing / left out
+// origin: its .git and trailing / left out
 func origin(ctx context.Context, dir string) (string, bool) {
 	out, err := git(ctx, 0, dir, "remote", "get-url", "origin")
 	if err != nil {
@@ -70,8 +69,7 @@ func origin(ctx context.Context, dir string) (string, bool) {
 	return strings.TrimSuffix(o, "/"), true
 }
 
-// Clone: the clone of owner/repo, the one whose origin it is (any remote
-// URL form): github_clone
+// Clone: the one whose origin is owner/repo, in any remote URL form
 func Clone(ctx context.Context, repo string) (string, error) {
 	repo = strings.ToLower(repo)
 	for _, dir := range clones() {
@@ -85,9 +83,8 @@ func Clone(ctx context.Context, repo string) (string, error) {
 	return "", errors.New("no clone of " + repo + " in ~/dev or ~/git")
 }
 
-// Prefetch: pull request repo#number's head fetched into dir (where it's
-// checked out; "": its clone), as PRRefs/<number>: a worktree at it then
-// made without a fetch: github_prefetch_pr
+// Prefetch: into dir, else its clone, so that a worktree at it is then made
+// without a fetch
 func Prefetch(ctx context.Context, dir, repo, number string) error {
 	if info, err := os.Stat(dir); dir == "" || err != nil || !info.IsDir() {
 		if dir, err = Clone(ctx, repo); err != nil {
@@ -99,10 +96,8 @@ func Prefetch(ctx context.Context, dir, repo, number string) error {
 	return err
 }
 
-// PrunePRRefs: the pull requests' refs (PRRefs) of every clone deleted,
-// but for those kept (<owner/repo>#<number>, the ones I'm asked to
-// review), their objects left to git's gc; the old merge refs
-// (oldPRRefs), all of them. The refs deleted: github_prune_pr_refs
+// PrunePRRefs: but for those kept (<owner/repo>#<number>, the ones I'm asked
+// to review), their objects left to git's gc. The refs deleted
 func PrunePRRefs(ctx context.Context, keep []string) []string {
 	kept := map[string]bool{}
 	for _, k := range keep {
@@ -142,13 +137,11 @@ func PrunePRRefs(ctx context.Context, keep []string) []string {
 	return deleted
 }
 
-// diff: git diff's arguments, deck's way (no color, no external tool)
 var diff = []string{"--no-optional-locks", "diff", "--no-color", "--no-ext-diff"}
 
-// Diff: the work in dir: its branch against its base (where it forked off
-// origin's default branch) and what's uncommitted, as one unified diff
-// (untracked files aside); no default branch known: what's uncommitted
-// alone: work_diff
+// Diff: from where its branch forked off origin's default one, with what's
+// uncommitted, untracked files aside. No default branch known: what's
+// uncommitted alone
 func Diff(ctx context.Context, dir string) (string, error) {
 	base := forked(ctx, dir)
 	if base == "" {
@@ -157,8 +150,7 @@ func Diff(ctx context.Context, dir string) (string, error) {
 	return git(ctx, 0, dir, append(diff, base)...)
 }
 
-// forked: the commit dir's branch forked off origin's default branch at
-// ("": that one not known)
+// forked: "": the default branch not known
 func forked(ctx context.Context, dir string) string {
 	base, err := git(ctx, 0, dir, "merge-base", "HEAD", "origin/HEAD")
 	if err != nil {
@@ -235,8 +227,7 @@ const (
 	untrackedAll  = 200
 )
 
-// Uncommitted: dir's checkout's changes against its last commit, staged or
-// not: work_uncommitted
+// Uncommitted: staged or not
 func Uncommitted(ctx context.Context, dir string) (c Changes, err error) {
 	status, err := git(ctx, 0, dir, "--no-optional-locks", "status", "--porcelain")
 	files := strings.Count(status, "\n")
@@ -248,8 +239,7 @@ func Uncommitted(ctx context.Context, dir string) (c Changes, err error) {
 	return c, err
 }
 
-// Lines: the lines dir's checkout has uncommitted (its files not counted:
-// a status tells them), its untracked files' too
+// Lines: Files not counted: a status tells them
 func Lines(ctx context.Context, dir string, withUntracked bool) (c Changes, err error) {
 	base := "HEAD"
 	if _, err := git(ctx, 0, dir, "rev-parse", "-q", "--verify", "HEAD"); err != nil { // no commit yet
@@ -298,9 +288,8 @@ func Lines(ctx context.Context, dir string, withUntracked bool) (c Changes, err 
 	return c, err
 }
 
-// FreshDefault: the commit new work starts from: clone's default branch,
-// as on origin now (fetched first, that branch alone; a minute at most):
-// git_fresh_default
+// FreshDefault: clone's default branch as on origin now, fetched first (a
+// minute at most)
 func FreshDefault(ctx context.Context, clone string) (string, error) {
 	head, err := git(ctx, 0, clone, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
 	if err != nil {

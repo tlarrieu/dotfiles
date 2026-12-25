@@ -14,12 +14,11 @@ import (
 	"deck/clean"
 )
 
-// The subagents a session of Claude Code's started: a transcript each, in
-// <session>/subagents beside its own (agent-<id>.jsonl, what it was
-// started on in agent-<id>.meta.json). Their own end tells nothing (a tool
-// call's result, most often): the one that started it's told, in its
-// transcript, a <task-notification> (in the background, as they mostly
-// run), or the result of the call that ran it
+// Their own end tells nothing (a tool call's result, most often): the one
+// that started it tells it, in its transcript, a <task-notification> (in the
+// background, as they mostly run), or the result of the call that ran it. A
+// subagent: <session>/subagents holds a transcript each (agent-<id>.jsonl),
+// what it was started on in agent-<id>.meta.json.
 
 type SubState int
 
@@ -30,40 +29,34 @@ const (
 	SubStopped // cut short: told to stop, or the process it ran in gone, no end told
 )
 
-// Subagent: one of them, as its transcript has it
 type Subagent struct {
 	ID      string
 	About   string // what it's for, in a few words
 	Started time.Time
-	Last    time.Time // when it last wrote
+	Last    time.Time
 	State   SubState
 	Tool    string // the last tool it called, its input in a line
 	On      string
 	Said    string // the first line of its report, else of what it last wrote
-	Tokens  int    // its context's
-	Steps   []Step // what it did last
-	Stepped int    // how many in all
+	Tokens  int
+	Steps   []Step
+	Stepped int // how many in all
 }
 
-// Step: a tool it called (Tool, its input in a line), or what it said (its
-// first line)
 type Step struct{ Tool, Text string }
 
-// keepSteps: the last ones kept of a subagent's
 const keepSteps = 8
 
-// Crew: a session's subagents, its background commands and monitors (see
-// tasks.go), the first started first; when its latest prompt was taken
+// Crew: the first started first
 type Crew struct {
 	Subagents []Subagent
 	Tasks     []Task
 	Prompted  time.Time
 }
 
-// Crews reads a session's Crew, again and again: each time, what was
-// written since alone. One read at a time
+// Crews: reads what was written since alone. One read at a time
 type Crews struct {
-	path     string // the session's transcript
+	path     string
 	read     int64
 	prompted time.Time
 	kids     map[string]*kid
@@ -75,17 +68,16 @@ type Crews struct {
 type kid struct {
 	Subagent
 	read int64
-	call string // the tool call that ran it
+	call string
 }
 
 type end struct {
 	first, at time.Time // told first, last (again as its session takes it in; once more after it went on)
 	state     SubState
-	how       string // a task's: see Task
+	how       string
 }
 
-// Read: the crew of the session whose transcript is at path, run by a
-// process started at since (zero: not known)
+// Read: since: when its process started (zero: not known)
 func (c *Crews) Read(path string, since time.Time) Crew {
 	dir := filepath.Join(strings.TrimSuffix(path, ".jsonl"), "subagents")
 	files, _ := filepath.Glob(filepath.Join(dir, "agent-*.jsonl"))
@@ -150,8 +142,7 @@ func (c *Crews) Read(path string, since time.Time) Crew {
 	return crew
 }
 
-// newLines: the whole lines of the file at path past *read, moved on (the
-// file shorter: rewritten, read anew)
+// newLines: the file shorter: rewritten, read anew
 func newLines(path string, read *int64) [][]byte {
 	st, err := os.Stat(path)
 	if err != nil || st.Size() == *read {
@@ -174,7 +165,6 @@ func newLines(path string, read *int64) [][]byte {
 	return bytes.Split(data[:whole], []byte("\n"))
 }
 
-// line: what a line of its transcript adds
 func (k *kid) line(raw []byte) {
 	var l struct {
 		Type      string
@@ -212,7 +202,7 @@ func (k *kid) line(raw []byte) {
 		case b.Type == "text" && strings.TrimSpace(b.Text) != "":
 			k.Said = firstLine(clean.String(b.Text))
 			k.step(Step{Text: k.Said})
-		case b.Type == "tool_use" && b.Name == "SubagentHandback": // its report
+		case b.Type == "tool_use" && b.Name == "SubagentHandback":
 			var in struct{ Message string }
 			if json.Unmarshal(b.Input, &in) == nil && strings.TrimSpace(in.Message) != "" {
 				k.Said = firstLine(clean.String(in.Message))
@@ -311,7 +301,6 @@ func (c *Crews) kidCalls() []string {
 	return out
 }
 
-// end: noted, the latest told
 func (c *Crews) end(id string, at time.Time, state SubState, how string) {
 	e, ok := c.ends[id]
 	if !at.After(e.at) {

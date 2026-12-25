@@ -17,16 +17,10 @@ import (
 	"time"
 )
 
-// The mcp-portal command (deck mcp-portal):
-// signing in, the tools served, a tool called
-
 const usage = "usage: deck mcp-portal login | tools | call <tool> [<arguments JSON>]"
 
-// Main: mcp-portal's arguments run, what it prints on out, its complaints
-// on errs; its exit status: 2 not configured or signed out (says why), 1
-// a failure
-//
-// Its usage: deck help mcp-portal (help/text/mcp-portal.txt)
+// Main: its exit status: 2 not configured or signed out (says why), 1 a
+// failure.
 func Main(args []string, out, errs io.Writer) int {
 	ctx := context.Background()
 	var err error
@@ -68,8 +62,7 @@ func Main(args []string, out, errs io.Writer) int {
 	return 0
 }
 
-// Tools: the tools served (their name, description, input schema), as
-// JSON, in a session of their own
+// Tools: in a session of their own
 func Tools(ctx context.Context) ([]byte, error) {
 	u, err := portal()
 	if err != nil {
@@ -129,14 +122,12 @@ func cmpRaw(r json.RawMessage) json.RawMessage {
 	return r
 }
 
-// Where the browser comes back to, as registered (fixed: the registration
-// holds it)
+// Where the browser comes back to: fixed, as the registration holds it.
 const (
 	port     = 33418
 	redirect = "http://127.0.0.1:33418/callback"
 )
 
-// metadata: the authorization server's endpoints, as the portal tells them
 type metadata struct {
 	Registration  string `json:"registration_endpoint"`
 	Authorization string `json:"authorization_endpoint"`
@@ -180,17 +171,14 @@ func trimSlash(s string) string {
 	return s
 }
 
-// token: n random bytes, base64url (Python's secrets.token_urlsafe)
 func token(n int) string {
 	b := make([]byte, n)
 	_, _ = rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// Login: signed in, in the browser (the client registered with the portal
-// first, once: OAuth dynamic registration, a public client with PKCE), the
-// tokens kept; errs told the page and the outcome. deck's L too (see
-// signin.go)
+// Login: the client registered with the portal first, once (OAuth dynamic
+// registration, a public client with PKCE)
 func Login(ctx context.Context, errs io.Writer) error {
 	u, err := portal()
 	if err != nil {
@@ -225,7 +213,6 @@ func Login(ctx context.Context, errs io.Writer) error {
 	page := meta.Authorization + "?" + url.Values{"response_type": {"code"}, "client_id": {str(auth["client_id"])},
 		"redirect_uri": {redirect}, "code_challenge": {challenge}, "code_challenge_method": {"S256"}, "state": {st},
 		"resource": {u}}.Encode()
-	// The browser's answer, on the callback (5 minutes at most)
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return failed("can't listen for the browser: %v", err)
@@ -277,7 +264,6 @@ func Login(ctx context.Context, errs io.Writer) error {
 	return nil
 }
 
-// keepTokens: auth, with the token endpoint's answer, kept in file
 func keepTokens(auth map[string]any, answer, file string) error {
 	var t struct {
 		AccessToken  string          `json:"access_token"`
@@ -295,8 +281,8 @@ func keepTokens(auth map[string]any, answer, file string) error {
 	return save(auth, file)
 }
 
-// expiresIn: a token's lifetime, in seconds, as told (a number, or one in
-// a string; none: an hour)
+// expiresIn: a token's lifetime, in seconds, as told (a number, or one in a
+// string; none: an hour).
 func expiresIn(raw json.RawMessage) float64 {
 	var n float64
 	if json.Unmarshal(raw, &n) != nil || n == 0 {

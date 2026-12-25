@@ -5,10 +5,9 @@ import (
 	"testing"
 )
 
-// Commands: deck's commands by their names, those of the scripts they
-// were (scripts/agent-spawn, say, before they went): the subcommand
-// running each (deck agent spawn). Their docs, and one another's, still
-// call them by those names
+// Commands: deck's commands by their script names (scripts/agent-spawn,
+// say): the subcommand running each (deck agent spawn). Their docs still
+// call them by those names.
 var Commands = map[string][]string{
 	"agent-jump":        {"agent", "jump"},
 	"agent-list":        {"agent", "list"},
@@ -40,9 +39,8 @@ var Commands = map[string][]string{
 	"note":              {"note"},
 }
 
-// Bin: the deck binary deck's commands run: $DECK_BIN, else this one. ""
-// in a test binary without DECK_BIN (running itself, it would run the
-// tests again)
+// Bin: the deck binary commands run: $DECK_BIN, else this one. "" in a test
+// binary without DECK_BIN (it would run the tests again).
 func Bin() string {
 	if bin := os.Getenv("DECK_BIN"); bin != "" {
 		return bin
@@ -57,8 +55,7 @@ func Bin() string {
 	return self
 }
 
-// Command: command name's command line, args after it: Bin, then its
-// subcommand (nil: no such command, or no Bin)
+// Command: nil: no such command, or no Bin.
 func Command(name string, args ...string) []string {
 	sub, ok := Commands[name]
 	bin := Bin()

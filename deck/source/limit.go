@@ -12,8 +12,6 @@ import (
 // (hung: else its row, its refresh, held for ever)
 var runLimit = 10 * time.Minute
 
-// limited: cmd made to run within limit, its context (its Err: why it
-// stopped) and its cancel
 func limited(name string, args []string, limit time.Duration) (*exec.Cmd, context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	cmd := exec.CommandContext(ctx, name, args...)

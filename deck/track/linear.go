@@ -22,18 +22,12 @@ import (
 
 func init() { Trackers["linear-issues"] = linearIssues }
 
-// linearHeader: linear-issues' records' fields
 const linearHeader = "#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk"
 
-// ticketMention: a ticket named (API-123), as deck's ticketMention
 var ticketMention = regexp.MustCompile(`(?i)\b[a-z][a-z0-9]*-[0-9]+\b`)
 
-// linearIssues: the Linear tickets assigned to me, still open, the open
-// sub-issues of theirs no one is assigned to, the open ones the pull
-// requests deck shows name; those newly assigned to me notified; last
-// updated first
-//
-// Its usage: deck help linear-issues (help/text/linear-issues.txt)
+// linearIssues: my open tickets, the open sub-issues of theirs no one's, and
+// those the pull requests deck shows name; newly assigned ones notified
 func linearIssues(t *T, args []string) int {
 	state := source.StateHome()
 	dir := filepath.Join(state, "linear", "issues")
@@ -48,9 +42,8 @@ func linearIssues(t *T, args []string) int {
 	t.Track("linear")
 	ctx := t.Ctx()
 
-	// The tickets the pull requests deck shows name (mine: their branches,
-	// their titles; those I review: their titles), whoever's: listed too,
-	// linked
+	// Named by the pull requests deck shows (mine: their branches, their
+	// titles; those I review: their titles), whoever's: listed, linked.
 	var mentions []string
 	for _, cache := range []string{"merge-queue/queue.tsv", "reviews/queue.tsv"} {
 		lines := Lines(filepath.Join(state, "github", cache))
@@ -85,7 +78,6 @@ func linearIssues(t *T, args []string) int {
 			linked = append(linked, m)
 		}
 	}
-	// The talk acknowledged, as "<id> <comment id>"s
 	acked := []string{}
 	for _, l := range Lines(filepath.Join(dir, "acknowledged")) {
 		if l != "" {
@@ -96,7 +88,7 @@ func linearIssues(t *T, args []string) int {
 	answer, err := linear.JS(ctx, code)
 	if err != nil {
 		said := err.Error()
-		if !strings.HasPrefix(said, "mcp-portal: ") { // as mcp-portal said it
+		if !strings.HasPrefix(said, "mcp-portal: ") {
 			said = "mcp-portal: " + said
 		}
 		_ = os.WriteFile(t.File(".error"), []byte(said+"\n"), 0o644)
@@ -118,8 +110,7 @@ func linearIssues(t *T, args []string) int {
 		return t.Unexpected(err)
 	}
 
-	// The attached pull requests' states, from GitHub at once (an alias
-	// each). Unreachable: the last run's
+	// From GitHub at once (an alias each). Unreachable: the last run's
 	var pulls []string
 	for _, i := range issues {
 		for _, p := range list(i["prs"]) {
@@ -236,7 +227,7 @@ func linearIssues(t *T, args []string) int {
 	if firstRun {
 		t.Initialize()
 	}
-	// Forget those no longer mine (or done): assigned again, they notify
+	// Forgotten once no longer mine (or done): assigned again, they notify
 	// again
 	KeepSeen(seenFile, keys)
 
@@ -247,9 +238,8 @@ func linearIssues(t *T, args []string) int {
 	return t.Publish(lines, "linear::changed")
 }
 
-// prStates: pull requests' states (owner/repo#number: OPEN, MERGED,
-// CLOSED; nil: not found), asked of GitHub at once; GitHub unreachable,
-// or none asked: nil
+// prStates: owner/repo#number: OPEN, MERGED, CLOSED; nil: not found. GitHub
+// unreachable: nil
 func prStates(ctx context.Context, pulls []string) map[string]*string {
 	if len(pulls) == 0 {
 		return nil
@@ -260,8 +250,8 @@ func prStates(ctx context.Context, pulls []string) map[string]*string {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	// (their owner, name and number as variables: from URLs anyone may
-	// paste, never in the query itself)
+	// Their owner, name and number go in as variables: from URLs anyone may
+	// paste, never in the query itself.
 	var decls, query []string
 	vars := map[string]any{}
 	for i, p := range pulls {
@@ -292,7 +282,6 @@ func prStates(ctx context.Context, pulls []string) map[string]*string {
 	return states
 }
 
-// linearEpoch: if . then sub("\\.[0-9]+"; "") | fromdateiso8601 else null
 func linearEpoch(v any) (any, error) {
 	if !truthy(v) {
 		return nil, nil
@@ -300,7 +289,6 @@ func linearEpoch(v any) (any, error) {
 	return epoch(v)
 }
 
-// linearDash: null, "" or []: "-"
 func linearDash(v any) any {
 	if l, ok := v.([]any); ok && len(l) == 0 {
 		return "-"
@@ -308,20 +296,17 @@ func linearDash(v any) any {
 	return orDash(v)
 }
 
-// jsonText: v as JSON, as jq -c prints it
 func jsonText(v any) string {
 	b, _ := json.Marshal(v)
 	return strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&").Replace(string(b))
 }
 
-// decodeJSON: JSON decoded, numbers as they are
 func decodeJSON(s string, out any) error {
 	d := json.NewDecoder(strings.NewReader(s))
 	d.UseNumber()
 	return d.Decode(out)
 }
 
-// notifySend: a notification, nothing to click
 func notifySend(app, urgency, title, body string) {
 	_ = exec.Command("notify-send", "--app-name="+app, "--urgency="+urgency, title, body).Run()
 }

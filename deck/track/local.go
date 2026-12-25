@@ -20,16 +20,12 @@ import (
 
 func init() { Trackers["local-work"] = localWork }
 
-// localHeader: local-work's records' fields
 const localHeader = "#repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime\tlines"
 
-// localWork: work lying on this machine, in the clones of the repositories
-// watched and their worktrees (agents' included): branches holding commits
-// not pushed, worktrees holding uncommitted changes, detached ones holding
-// commits on no branch, the kept worktrees of stopped agents; branches
-// pushed as they are, but for those merged. Most recent first
-//
-// Its usage: deck help local-work (help/text/local-work.txt)
+// localWork: work lying on this machine, in the watched repositories' clones
+// and worktrees: branches with commits not pushed, worktrees with
+// uncommitted changes, detached ones with commits on no branch, stopped
+// agents' kept worktrees, branches pushed as they are (but merged ones)
 func localWork(t *T, args []string) int {
 	state := source.StateHome()
 	t.Dir = filepath.Join(state, "github", "local-work")
@@ -87,8 +83,8 @@ func localWork(t *T, args []string) int {
 		}
 	}
 
-	// Squash verdicts: <tip> merged, or <tip> <default's tip> no (see
-	// squashed), this run's only kept
+	// Squash verdicts: <tip> merged, or <tip> <default's tip> no; this run's
+	// only kept
 	known, used := map[string]string{}, map[string]string{}
 	for _, l := range Lines(verdictsFile) {
 		if tip, verdict, _ := strings.Cut(strings.TrimLeft(l, " \t"), " "); tip != "" {
@@ -170,7 +166,6 @@ func localWork(t *T, args []string) int {
 			def = "master"
 		}
 
-		// Where each branch is checked out; the detached worktrees
 		checkedOut := map[string]string{}
 		var detached []string
 		list, _ := gitOut(ctx, clone, "worktree", "list", "--porcelain")
@@ -189,7 +184,7 @@ func localWork(t *T, args []string) int {
 			case "detached":
 				if !idleAgentWorktree(clone, wt, agentWorktree) {
 					detached = append(detached, wt)
-				} else if tip != "" && head != tip && filepath.Dir(filepath.Dir(wt)) == filepath.Dir(clone) { // the pool's, beside it
+				} else if tip != "" && head != tip && filepath.Dir(filepath.Dir(wt)) == filepath.Dir(clone) {
 					behind = true
 				}
 			}
@@ -266,8 +261,8 @@ func localWork(t *T, args []string) int {
 			add(repo, clone, branch, where, state, ahead, count, at)
 		}
 
-		// (not counting an agent's base commit: not the agent's, and on a
-		// remote branch, likely, just not one we track)
+		// Not counting an agent's base commit: not the agent's, and on a
+		// remote branch, likely, just not one we track.
 		for _, where := range detached {
 			not := []string{"--not", "--branches", "--remotes"}
 			if b := baseOf[where]; b != "" {
@@ -287,8 +282,7 @@ func localWork(t *T, args []string) int {
 	for _, r := range rows {
 		lines = append(lines, r.line)
 	}
-	// (sort -t '\t' -k1,1nr, as the script did: ties by the whole line, as
-	// sort's locale has it)
+	// sort -t '\t' -k1,1nr: ties by the whole line, as sort's locale has it.
 	sorted := sortLines(lines, "-t", "\t", "-k1,1nr")
 	out := []string{localHeader}
 	for _, l := range sorted {
@@ -306,20 +300,18 @@ func localWork(t *T, args []string) int {
 	return 0
 }
 
-// changes: a worktree's uncommitted changes: how many files, the newest
-// modification time among them (0: none, deleted ones having none), their
-// lines
+// changes: how many files, the newest modification time among them (0: none,
+// deleted ones having none), their lines
 type changes struct {
 	count int
 	at    int64
 	lines work.Changes
 }
 
-// idleAgentWorktree: whether wt is an agent worktree of clone no agent
-// holds (no slot names it: idle, left clean by the sweep, see agent-sweep),
-// in <repo>-agents beside it or in the temporary directory. Nothing of
-// anyone's lies there: not looked into (a status, a second of git on a
-// large repository, a refresh, for each)
+// idleAgentWorktree: whether wt is an agent worktree of clone no agent holds
+// (no slot names it), in <repo>-agents beside it or in the temporary
+// directory. Nothing of anyone's lies there, so not looked into (a status
+// costs a second of git on a large repository, for each).
 func idleAgentWorktree(clone, wt string, held map[string]bool) bool {
 	return !held[wt] && filepath.Base(filepath.Dir(wt)) == filepath.Base(clone)+"-agents"
 }
@@ -377,13 +369,11 @@ func countChanges(ctx context.Context, worktrees []string, into map[string]*chan
 	wg.Wait()
 }
 
-// gitOut: git -C dir's output, trimmed of its last line break
 func gitOut(ctx context.Context, dir string, args ...string) (string, error) {
 	out, err := gitRaw(ctx, dir, nil, args...)
 	return strings.TrimSuffix(out, "\n"), err
 }
 
-// gitRaw: git -C dir's output, given input
 func gitRaw(ctx context.Context, dir string, in []byte, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
@@ -409,7 +399,7 @@ func patchIDs(ctx context.Context, patch string) []string {
 }
 
 // sortLines: lines as sort sorts them, given its options (its locale's
-// collation, as the scripts had it)
+// collation).
 func sortLines(lines []string, opts ...string) []string {
 	if len(lines) == 0 {
 		return nil
@@ -424,8 +414,7 @@ func sortLines(lines []string, opts ...string) []string {
 	return strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
 }
 
-// sortRows: rows sorted as sort sorts their lines (each line once: the
-// rows' own)
+// sortRows: rows sorted as sort sorts their lines
 func sortRows[R any](rows []R, line func(R) string, opts ...string) []R {
 	by := map[string][]R{}
 	var lines []string
@@ -441,7 +430,6 @@ func sortRows[R any](rows []R, line func(R) string, opts ...string) []R {
 	return out
 }
 
-// agentList: what agent-list prints (it failing: what it printed still)
 func agentList() ([]byte, error) {
 	line := source.Command("agent-list")
 	if line == nil {

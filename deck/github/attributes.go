@@ -9,8 +9,6 @@ import (
 	"github.com/cli/go-gh/v2/pkg/api"
 )
 
-// Gitattributes: repo's .gitattributes, on its default branch, as is
-// (none there: "")
 func (c *Client) Gitattributes(ctx context.Context, repo string) (string, error) {
 	var file struct{ Content, Encoding string }
 	err := c.REST(ctx, http.MethodGet, "repos/"+repo+"/contents/.gitattributes", nil, &file)

@@ -9,8 +9,6 @@ import (
 	"deck/source"
 )
 
-// Issue: a Sentry issue, as sentry-issues lists it (its fields there):
-// what the row and its Issue tab tell
 type Issue struct {
 	ID, Short        string // Short: as Sentry names it (PROJECT-1A2B)
 	Level, Substatus string // error, warning…; new, ongoing, regressed, escalating
@@ -22,23 +20,21 @@ type Issue struct {
 	Project          string
 	Events, Day      int // in the view's period; the last 24 hours
 	Users            int
-	First            time.Time // first seen
+	First            time.Time
 	Unhandled        bool
 	PRs              []string // the pull requests linking it (owner/repo#number)
 }
 
-// IssueKey: what an agent on Sentry issue id works on, as a pull
-// request's agent its owner/repo#number (AGENT_PR, see agent-spawn)
+// IssueKey: AGENT_PR's, for an agent on a Sentry issue
 func IssueKey(id string) string { return "sentry:" + id }
 
 // The substatuses calling for a look: new to the view, back after a
 // resolve, or growing
 var hot = map[string]bool{"new": true, "regressed": true, "escalating": true}
 
-// linkIssues: each Sentry issue under the first pull request linking it
-// among those listed; else under a pull request of mine naming it (its id or
-// short id, see merge-queue's sentry): one just opened, before GitHub's
-// search tells sentry-issues; else in the inbox (Errors)
+// linkIssues: under the first of the pull requests listed linking it; else
+// under one of mine naming it (its id or short id, so one just opened,
+// before GitHub's search tells sentry-issues); else in the inbox (Errors).
 func (b *builder) linkIssues() {
 	listed := b.listed
 	b.linked = map[string][]source.Record{}
@@ -70,21 +66,14 @@ func (b *builder) linkIssues() {
 	}
 }
 
-// addIssues: the issues the pull request (its row, its key) links, under it
 func (b *builder) addIssues(parent *Row, pr string) {
 	for _, rec := range b.linked[pr] {
 		b.issue(rec, parent)
 	}
 }
 
-// issue: a Sentry issue's row, in the inbox (Errors) (under parent: the pull request
-// linking it, in its section), its short id where a pull
-// request's author shows (after its title, as room allows). Its faces: its level, its
-// substatus. Needing me: hot, mine or no one's (my teams' ones are theirs
-// too: faded, as team reviews), or its agent needing me. An agent on it
-// starts in its project's clone (my main checkout's, when that's its
-// repository), in a worktree of its own: on the row, as a review's (others,
-// under it)
+// issue: needing me: hot, mine or no one's, or its agent needing me. My
+// teams' ones are faded, as team reviews
 func (b *builder) issue(rec source.Record, parent *Row) {
 	is := &Issue{ID: rec.Get("id"), Short: rec.Get("short"), Level: rec.Get("level"), Substatus: dash(rec.Get("substatus")),
 		Priority: dash(rec.Get("priority")), Type: dash(rec.Get("title")), Message: dash(rec.Get("message")),
@@ -105,8 +94,6 @@ func (b *builder) issue(rec source.Record, parent *Row) {
 	places := b.places[key]
 	places, _ = b.fold(r, places)
 	r.SetLevel(level(b.best[key], b.stuckPR[key], ifs(hot[is.Substatus] && (is.Assignee == "me" || is.Assignee == ""), "hot")))
-	// Under a pull request needing nothing of me (on its way, a team's):
-	// as faded as it, but for its agent needing me
 	label := ""
 	if parent != nil {
 		r.Child, r.Parent, r.Group, r.Stage, label = true, parent, parent.Group, parent.Stage, parent.Label()
@@ -114,8 +101,8 @@ func (b *builder) issue(rec source.Record, parent *Row) {
 			r.SetLevel(level(b.best[key], b.stuckPR[key]))
 		}
 	}
-	// (where it was raised, its culprit, its file: not on its row, not
-	// matched, or the filter would keep it with nothing to tell why)
+	// Where it was raised, its culprit, its file: not on its row, not
+	// matched, or the filter would keep it with nothing to tell why.
 	Tag(r, ":sentry", ":"+is.Level, ifs(is.Substatus != "", ":"+is.Substatus), ifs(r.Session != "", ":agent"), label)
 	b.add(r, parent)
 	if len(places) > 0 {
@@ -124,8 +111,8 @@ func (b *builder) issue(rec source.Record, parent *Row) {
 	}
 }
 
-// IssueTitle: its exception's class (its last name), its message (but the
-// class Rails repeats after it, in parentheses)
+// IssueTitle: the class Rails repeats after its message, in parentheses,
+// left out
 func IssueTitle(is *Issue) string {
 	name, msg := LastName(is.Type), is.Said()
 	switch {
@@ -137,7 +124,6 @@ func IssueTitle(is *Issue) string {
 	return name + ": " + msg
 }
 
-// Said: its message, but the class Rails repeats after it, in parentheses
 func (is *Issue) Said() string {
 	return strings.TrimSpace(strings.TrimSuffix(is.Message, "("+is.Type+")"))
 }

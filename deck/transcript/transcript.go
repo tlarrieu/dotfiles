@@ -1,6 +1,6 @@
-// Package transcript reads what an agent's session said and did, from its
-// transcript (Claude Code's: JSON lines, see Read): its prompts, its
-// answers, the tools it ran and what they returned
+// Package transcript reads an agent's session from its transcript (Claude
+// Code's JSON lines): its prompts, answers, the tools it ran and what they
+// returned.
 package transcript
 
 import (
@@ -22,22 +22,22 @@ import (
 type Kind int
 
 const (
-	Prompt      Kind = iota // what I asked
-	Text                    // what it answered
-	Tool                    // a tool it ran: Name, and Text, a summary of its input
-	Result                  // what that returned (its first lines)
-	Output                  // what a command of mine printed (!…, /usage)
-	Compacted               // the context got summarized there
-	Retry                   // its request failed, tried again: why; Name: which try ("7 of 10"), At: when it's due
-	Interrupted             // I stopped it there
+	Prompt Kind = iota
+	Text
+	Tool        // a tool it ran: Name, and Text, a summary of its input
+	Result      // what that returned (its first lines)
+	Output      // what a command of mine printed (!…, /usage)
+	Compacted   // the context got summarized there
+	Retry       // its request failed, tried again: why; Name: which try ("7 of 10"), At: when it's due
+	Interrupted // I stopped it there
 )
 
 type Entry struct {
 	Kind  Kind
-	Name  string // the tool's
+	Name  string
 	Text  string
-	Lines int       // a result's, in all
-	Error bool      // a result's
+	Lines int
+	Error bool
 	Input string    // a tool's, as it's called
 	At    time.Time // a prompt's: when Claude Code took it (zero: not said)
 }
@@ -115,8 +115,8 @@ type line struct {
 	RetryInMs    float64 `json:"retryInMs"`
 	RetryAttempt int     `json:"retryAttempt"`
 	MaxRetries   int     `json:"maxRetries"`
-	// A prompt sent while it was at work, taken in mid-turn (no user
-	// message of its own: see Parse)
+	// A prompt sent while it was at work, taken in mid-turn (no user message
+	// of its own)
 	Attachment struct {
 		Type        string          `json:"type"`
 		Prompt      json.RawMessage `json:"prompt"`
@@ -242,7 +242,7 @@ func printed(s string) string {
 	}
 	var out []string
 	for _, tag := range []string{"bash-stdout", "bash-stderr", "local-command-stdout", "local-command-stderr"} {
-		// (to its last closing tag: it may print one itself)
+		// To its last closing tag: it may print one itself.
 		_, rest, ok := strings.Cut(s, "<"+tag+">")
 		if i := strings.LastIndex(rest, "</"+tag+">"); ok && i >= 0 {
 			if text := strings.Trim(escapes.ReplaceAllString(rest[:i], ""), "\n"); strings.TrimSpace(text) != "" {
@@ -253,10 +253,8 @@ func printed(s string) string {
 	return strings.Join(out, "\n")
 }
 
-// escapes: a terminal's sequences (colors)
 var escapes = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
 
-// pasted: a paste's tags, around it in what I typed
 var pasted = regexp.MustCompile(`</?pasted_content[^>]*>`)
 
 // harness: how what Claude Code adds to user messages opens
@@ -321,7 +319,6 @@ func firstLine(s string) string {
 	return s
 }
 
-// resultText: a tool result's content, a string or text blocks
 func resultText(raw json.RawMessage) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {

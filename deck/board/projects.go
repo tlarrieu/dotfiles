@@ -8,36 +8,25 @@ import (
 	"deck/source"
 )
 
-// Space: one of the projects' view's sections, as linear-projects lists
-// them: a Linear project I'm a member of, under way, or a team of mine's
-// board (its tickets in no project)
+// Space: a Linear project I'm a member of, under way, or a team of mine's
+// board (its tickets in no project).
 type Space struct {
 	Key  string // project:<id>, team:<id>
 	ID   string
-	Team bool   // a team's board, else a project
-	Name string // the project's, the team's
+	Team bool
+	Name string
 	// A project's status (In Progress); a team's: its key
 	State  string
-	Pinned bool // what I focus on: first
+	Pinned bool
 }
 
-// typeRank: a ticket's state type, in the order the projects' view shows
-// them: under way first, then to do, in triage, in the backlog, then those
-// closed lately (done, then canceled or duplicate)
 var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlog": 3,
 	"completed": 4, "canceled": 5, "duplicate": 5}
 
-// Spaces: linear-projects' records as the projects' view shows them: its
-// spaces (pinned ones first, as pinned lists their names, any case; then
-// those with the most open tickets of mine), and their tickets' rows (in
-// Projects): by space, then under way first, then by priority (none last),
-// the latest updated first; a sub-issue under its parent when both are in
-// the same space. Someone's faded (mine too), closed ones too, no one's in
-// italics; none needing me. Another area's: faded too, under the others
-// still open (a sub-issue under its parent still), their labels' glyphs in
-// theirs. Their sub-issues and pull requests as linear-issues' records
-// (known) tell them, for those it lists (linear-projects doesn't ask). Their
-// agents to start in my main checkout, home ("": none), as Plan's tickets
+// Spaces: a sub-issue sits under its parent when both are in the same space.
+// Someone's, closed ones, another area's: faded; no one's in italics; none
+// needing me. Sub-issues and pull requests come from linear-issues' records
+// (known), as linear-projects doesn't ask
 func Spaces(recs, known []source.Record, pinned []string, labels Labels, home string) ([]Space, []*Row) {
 	byID := map[string]source.Record{}
 	for _, rec := range known {
@@ -69,7 +58,7 @@ func Spaces(recs, known []source.Record, pinned []string, labels Labels, home st
 			r.Space, r.Home = rec.Get("space"), home
 			r.Elsewhere = labels.elsewhere(t.Labels)
 			r.Glyphs = labels.glyphs(t.Labels)
-			r.Faded = t.Assignee != "" || t.Closed() || r.Elsewhere // someone's (mine: listed only over what's up for grabs under it, see deck's list), closed, another area's
+			r.Faded = t.Assignee != "" || t.Closed() || r.Elsewhere // someone's (mine: listed only over what's up for grabs under it), closed, another area's
 			r.Italic = t.Unassigned
 			Tag(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
 				t.Assignee, t.Team, t.Project, strings.Join(t.Labels, " "))
@@ -105,7 +94,6 @@ func Spaces(recs, known []source.Record, pinned []string, labels Labels, home st
 		}
 		return a.Since.After(b.Since)
 	})
-	// Sub-issues under their parent (in its space), depth first
 	rowOf := map[string]*Row{}
 	for _, r := range tickets {
 		rowOf[r.Ticket.ID] = r
@@ -134,9 +122,8 @@ func Spaces(recs, known []source.Record, pinned []string, labels Labels, home st
 	return spaces, out
 }
 
-// OrderSpaces: spaces pinned first (as pinned names them, any case, in its
-// order; marked so), then those holding the most open tickets of mine
-// among tickets (as many: as they were)
+// OrderSpaces: pinned ones first, in pinned's order, any case; then those
+// holding the most open tickets of mine
 func OrderSpaces(spaces []Space, tickets []*Row, pinned []string) []Space {
 	spaces = slices.Clone(spaces)
 	pin := map[string]int{}
@@ -169,8 +156,7 @@ func OrderSpaces(spaces []Space, tickets []*Row, pinned []string) []Space {
 	return spaces
 }
 
-// under: whether p is under r already (by their parents' ids): a cycle,
-// were r put under p
+// under: a cycle, were r put under p
 func under(p, r *Row, byID map[string]*Row) bool {
 	for seen := 0; p != nil && seen < 32; seen++ {
 		if p == r {

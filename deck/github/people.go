@@ -23,13 +23,13 @@ type myTeam struct {
 	}
 }
 
-// People: who can review in org, for deck's ga on a pull request: its
-// teams, then its people, a line each: their kind (team, user), id (a
+// People: who can review in org, for deck's ga on a pull request: its teams,
+// then its people, a line each, tab separated: kind (team, user), id (a
 // team's slug, a login), name (else the id), whose (mine: a team of mine,
 // me; teammate: a member of a team of mine, but company-wide ones, over 50
-// members; -: none of those), bot (bots: deck's github.bots; else -), tab
-// separated. mine: my teams and teammates alone (and me), at once; else all
-// of them, 100 at a time: github_people
+// members; -: none of those), bot (bots: deck's github.bots; else -). mine:
+// my teams and teammates alone (and me), at once; else all of them, 100 at a
+// time: github_people
 func (c *Client) People(ctx context.Context, org string, mine bool, bots []string) ([]string, error) {
 	var me member
 	if err := c.REST(ctx, http.MethodGet, "user", nil, &me); err != nil {
@@ -85,7 +85,7 @@ func (c *Client) People(ctx context.Context, org string, mine bool, bots []strin
 	}
 	named := func(name *string, id string) string { return cmp.Or(deref(name), id) }
 	var out, rest []string
-	for _, t := range teams { // mine first
+	for _, t := range teams {
 		line := tsv("team", t.Slug, named(t.Name, t.Slug), "mine", "-")
 		if slices.Contains(myTeams, t.Slug) {
 			out = append(out, line)
@@ -94,7 +94,7 @@ func (c *Client) People(ctx context.Context, org string, mine bool, bots []strin
 		}
 	}
 	out = append(out, rest...)
-	slices.SortStableFunc(all, func(a, b member) int { return strings.Compare(a.Login, b.Login) }) // unique_by(.id)
+	slices.SortStableFunc(all, func(a, b member) int { return strings.Compare(a.Login, b.Login) })
 	all = slices.CompactFunc(all, func(a, b member) bool { return a.Login == b.Login })
 	var ranked [3][]string // me, teammates, others
 	for _, m := range all {
@@ -116,7 +116,6 @@ func (c *Client) People(ctx context.Context, org string, mine bool, bots []strin
 	return out, nil
 }
 
-// pages: an organization's connection (field), page after page
 func pages[T any](ctx context.Context, c *Client, limit time.Duration, query, org, field string) ([]T, error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
@@ -144,8 +143,6 @@ func pages[T any](ctx context.Context, c *Client, limit time.Duration, query, or
 	}
 }
 
-// tsv: fields as jq's @tsv joins them (tabs, line breaks, backslashes
-// escaped)
 func tsv(fields ...string) string {
 	esc := strings.NewReplacer(`\`, `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
 	for i, f := range fields {

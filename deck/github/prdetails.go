@@ -21,21 +21,12 @@ import (
 	"deck/source"
 )
 
-// A pull request's details, for deck's tabs (github_pr_details), its
-// JSON the shell's (field for field, checked live before it went): its checks (each workflow's latest run), those
-// of its merge group's commit (queue given), its threads, reviews and
-// comments, its reviewers, the approvals its base branch requires and
-// those given, the memberships of the teams asked
-
-// DetailsEnv: what the details are told by: deck's settings, the comments
-// acknowledged, where the teams' memberships are kept
 type DetailsEnv struct {
 	IgnoredChecks, ReviewWorkflows, Bots, Muted []string
-	Acked                                       map[string]bool // the ids acknowledged
+	Acked                                       map[string]bool
 	MembershipsDir                              string
 }
 
-// Env: the DetailsEnv as deck's settings and state have it now
 func Env() DetailsEnv {
 	s := settings.Load()
 	env := DetailsEnv{IgnoredChecks: s.GitHub.IgnoredChecks, ReviewWorkflows: s.GitHub.ReviewWorkflows, Bots: s.GitHub.Bots,
@@ -50,8 +41,7 @@ func Env() DetailsEnv {
 	return env
 }
 
-// The GraphQL asked: the checks aside (the slowest to answer), at the same
-// time as the rest
+// The checks are asked aside, as the slowest to answer.
 const checkNodes = `nodes {
             ... on CheckRun { id name status conclusion startedAt completedAt detailsUrl
                               checkSuite { workflowRun { createdAt workflow { databaseId name } } } }
@@ -98,7 +88,7 @@ func checksQuery(queue bool) string {
     }`
 }
 
-// What GitHub answers (null kept apart from empty, as jq tells them)
+// What GitHub answers: null kept apart from empty.
 
 type checkNode struct {
 	ID, Name, Status, Conclusion, StartedAt, CompletedAt, DetailsURL *string
@@ -141,15 +131,14 @@ type said struct {
 	}
 }
 
-// Reaction: one of GitHub's (its content: THUMBS_UP, HEART…) on a
-// comment: how many gave it, whether I did
+// Reaction: one of GitHub's (content: THUMBS_UP, HEART…) on a comment: how
+// many gave it, whether I did.
 type Reaction struct {
 	Content string `json:"content"`
 	Count   int    `json:"count"`
 	Mine    bool   `json:"mine"`
 }
 
-// reactions: what was said's, those given only
 func reactions(s *said) []Reaction {
 	var out []Reaction
 	for _, g := range s.ReactionGroups {
@@ -256,8 +245,6 @@ type checksAnswer struct {
 	}
 }
 
-// What deck reads, as github_pr_details prints it
-
 type Check struct {
 	Name      *string `json:"name"`
 	URL       *string `json:"url"`
@@ -280,28 +267,27 @@ type Comment struct {
 }
 
 type Thread struct {
-	ID        *string   `json:"id"`
-	Path      *string   `json:"path"`
-	Line      *int      `json:"line"`
-	Resolved  bool      `json:"resolved"`
-	Outdated  bool      `json:"outdated"`
-	Start     *int      `json:"start"`
-	Side      *string   `json:"side"`
-	Author    *string   `json:"author"`
-	Body      *string   `json:"body"`
-	At        *string   `json:"at"`
-	URL       *string   `json:"url"`
-	CommentID *string   `json:"comment_id"`
-	Review    *string   `json:"review"`
-	Draft     bool      `json:"draft"`
-	Mine      bool      `json:"mine"`
-	Acked     bool      `json:"acked"`
-	Replies   int       `json:"replies"`
-	Comments  []Comment `json:"comments"`
-	Hunk      []string  `json:"hunk"`
-	HunkOld   int       `json:"hunk_old"`
-	HunkNew   int       `json:"hunk_new"`
-	// its first comment's
+	ID        *string    `json:"id"`
+	Path      *string    `json:"path"`
+	Line      *int       `json:"line"`
+	Resolved  bool       `json:"resolved"`
+	Outdated  bool       `json:"outdated"`
+	Start     *int       `json:"start"`
+	Side      *string    `json:"side"`
+	Author    *string    `json:"author"`
+	Body      *string    `json:"body"`
+	At        *string    `json:"at"`
+	URL       *string    `json:"url"`
+	CommentID *string    `json:"comment_id"`
+	Review    *string    `json:"review"`
+	Draft     bool       `json:"draft"`
+	Mine      bool       `json:"mine"`
+	Acked     bool       `json:"acked"`
+	Replies   int        `json:"replies"`
+	Comments  []Comment  `json:"comments"`
+	Hunk      []string   `json:"hunk"`
+	HunkOld   int        `json:"hunk_old"`
+	HunkNew   int        `json:"hunk_new"`
 	Reactions []Reaction `json:"reactions,omitempty"`
 }
 
@@ -390,8 +376,7 @@ type Pushed struct {
 	URL      *string `json:"url,omitempty"`
 }
 
-// PRDetails: repo#number's details (queue: its merge group's commit, ""
-// none), as github_pr_details prints them
+// PRDetails: queue: its merge group's commit, "": none
 func (c *Client) PRDetails(ctx context.Context, env DetailsEnv, repo string, number int, queue string) (*Details, error) {
 	owner, name, _ := strings.Cut(repo, "/")
 	vars := map[string]any{"owner": owner, "name": name, "number": number}
@@ -417,7 +402,6 @@ func (c *Client) PRDetails(ctx context.Context, env DetailsEnv, repo string, num
 	return d, nil
 }
 
-// details: the answers made into what deck reads
 func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 	pr := &a.Repository.PullRequest
 	d := &Details{Description: pr.Body, Checks: []Check{}, QueueChecks: []Check{}, Threads: []Thread{},
@@ -511,8 +495,8 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			d.History = append(d.History, p)
 		}
 	}
-	// Its reviewers: those asked, when last; when each team was; the
-	// reviews, on its head commit or an older one
+	// Its reviewers: those asked, when last; the reviews, on its head commit
+	// or an older one
 	asked := map[string]*string{}
 	for _, e := range pr.Requested.Nodes {
 		r := e.RequestedReviewer
@@ -575,10 +559,8 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 	return d
 }
 
-// failing: the conclusions failing a check
 var failing = []string{"FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 
-// shownChecks: a commit's checks as deck shows them
 func shownChecks(env DetailsEnv, r *rollup) []Check {
 	out := []Check{}
 	checks, statuses := latestChecks(env, r)
@@ -611,7 +593,6 @@ func shownChecks(env DetailsEnv, r *rollup) []Check {
 	return out
 }
 
-// noIssues: a bot's review saying it found nothing
 var noIssues = regexp.MustCompile(`(?i)^\W*No issues found`)
 
 // kept: whether a review or a comment is worth telling: not by one muted, not a bot's "No issues found"
@@ -636,7 +617,6 @@ func hidden(s *said) *string {
 	return &why
 }
 
-// hunkHead: a diff hunk's header, the first lines' numbers
 var hunkHead = regexp.MustCompile(`^@@ -([0-9]+)(,[0-9]+)? \+([0-9]+)`)
 
 // hunkOf: the code a thread is on: the last n lines of its diff hunk (its
@@ -674,10 +654,9 @@ func hunkOf(diff string, n int) (lines []string, old, new int) {
 	return append([]string{}, b[k:]...), old, new
 }
 
-// memberships: whether each person asked is a member of the teams asked
-// up to 15 seconds before them (a team's auto-assignment), by login: their
-// teams' slugs. Asked of GitHub at once, kept a day (by what's asked);
-// unknown: none
+// memberships: each person asked's teams' slugs, by login: a member of the
+// teams asked, up to 15 seconds before them (a team's auto-assignment). Kept
+// a day, by what's asked; unknown: none.
 func (c *Client) memberships(ctx context.Context, env DetailsEnv, org string, d *Details) map[string][]string {
 	out := map[string][]string{}
 	type pair struct{ login, slug string }
@@ -726,7 +705,7 @@ func (c *Client) memberships(ctx context.Context, env DetailsEnv, org string, d 
 	if c.Query(ctx30, query, map[string]any{"org": org}, &a) != nil {
 		return map[string][]string{} // unknown: none nested
 	}
-	for i := range pairs { // in the order asked, as jq's reduce
+	for i := range pairs {
 		t := a.Organization[fmt.Sprintf("p%d", i)]
 		if t == nil {
 			continue
@@ -748,8 +727,6 @@ func (c *Client) memberships(ctx context.Context, env DetailsEnv, org string, d 
 	return out
 }
 
-// Little helpers
-
 func deref[T any](p *T) T {
 	var zero T
 	if p == nil {
@@ -767,7 +744,7 @@ func login(a *author) *string {
 
 func isBot(a *author) bool { return a != nil && a.Typename == "Bot" }
 
-// cmpNil: two strings maybe null, as jq orders them (null first)
+// cmpNil: null first, as jq orders them.
 func cmpNil(a, b *string) int {
 	switch {
 	case a == nil && b == nil:
@@ -788,7 +765,7 @@ func parseAt(s *string) (time.Time, bool) {
 	return t, err == nil
 }
 
-// jsonString: v as JSON, on a line (jq's @json, tojson: no HTML escapes)
+// jsonString: v as JSON, on a line, no HTML escapes.
 func jsonString(v any) string {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)

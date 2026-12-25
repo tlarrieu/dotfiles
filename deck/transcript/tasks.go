@@ -22,7 +22,6 @@ import (
 // call, its result telling the task's id; their events, their ends told as a
 // subagent's is; a command's output in a file of its own
 
-// Task: one of them
 type Task struct {
 	ID      string
 	About   string // what it's for, in a few words (none given: its command)
@@ -32,14 +31,13 @@ type Task struct {
 	Ended   time.Time // zero: it runs, or not known
 	Until   time.Time // a monitor's: when it expires (zero: never)
 	State   SubState
-	How     string   // how it ended, but done: "exit 1", "stopped", "expired"
-	Events  []Event  // a monitor's, the last ones
-	Told    int      // how many in all
+	How     string  // how it ended, but done: "exit 1", "stopped", "expired"
+	Events  []Event // a monitor's, the last ones
+	Told    int
 	Output  []string // a command's last lines, while it runs
-	file    string   // where they're read
+	file    string
 }
 
-// Event: one a monitor told
 type Event struct {
 	At   time.Time
 	Text string
@@ -47,13 +45,12 @@ type Event struct {
 
 const (
 	keepEvents = 8
-	keepOutput = 8         // lines
+	keepOutput = 8
 	tailBytes  = 16 * 1024 // read for them, at most
 	// lateExpiry: a monitor's end not told, how long past its time it's over
 	lateExpiry = time.Minute
 )
 
-// call: a tool's call, its result to come
 type call struct {
 	about, command string
 	monitor        bool
@@ -61,16 +58,14 @@ type call struct {
 }
 
 var (
-	// (what a call that sent its command to the background says, several
-	// calls' results in one line: no toolUseResult, then)
+	// What a call that sent its command to the background says. Several
+	// calls' results in one line: no toolUseResult, then.
 	taskSent    = regexp.MustCompile(`(?m)^Command (?:running in background with ID: |did not complete within .* \(ID: )(\w+)`)
 	taskOutput  = regexp.MustCompile(`Output is being written to: (/\S+\.output)`)
 	monitorSent = regexp.MustCompile(`^Monitor started \(task (\w+)(?:, expires in (\w+))?`)
 	taskEvent   = regexp.MustCompile(`(?s)<event>(.*?)</event>`)
 )
 
-// task: what raw tells of the tasks: a call that may start one (or stop
-// it), its result, a monitor's event
 func (c *Crews) task(raw []byte) {
 	switch {
 	case bytes.Contains(raw, []byte(`"tool_use"`)) && slices.ContainsFunc([]string{"Bash", "Monitor", "TaskStop"}, func(n string) bool { return bytes.Contains(raw, []byte(`"name":"`+n+`"`)) }):
@@ -203,8 +198,7 @@ func (c *Crews) event(raw []byte) {
 	t.Events = t.Events[max(len(t.Events)-keepEvents, 0):]
 }
 
-// told: the tasks, as Crews.Read tells them, run by a process started at
-// since
+// told: since: when their process started
 func (c *Crews) told(since time.Time) []Task {
 	var out []Task
 	for _, t := range c.tasks {
@@ -231,8 +225,7 @@ func (c *Crews) told(since time.Time) []Task {
 	return out
 }
 
-// tail: the last lines of a command's output, at path: their text alone,
-// the blank ones left out (none: nothing printed, or its file gone)
+// tail: their text alone, blank ones left out
 func tail(path string) []string {
 	st, err := os.Stat(path)
 	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {
@@ -267,5 +260,4 @@ func tail(path string) []string {
 	return out
 }
 
-// flat: s, its tabs as spaces (their width: known)
 func flat(s string) string { return strings.ReplaceAll(s, "\t", "    ") }

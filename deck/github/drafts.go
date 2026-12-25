@@ -8,12 +8,9 @@ import (
 	"strings"
 )
 
-// My pending review, its drafts: for line mode, comment mode (see
-// deck/lines.go, deck/talk.go)
-
 // Draft: a thread I started in my pending review (id and body: its
-// comment's; start nil on a single line; side LEFT on the old code, RIGHT
-// on the new; file: on the whole file, line nil then)
+// comment's; start nil on a single line; side LEFT on the old code, RIGHT on
+// the new; file: on the whole file, line nil then)
 type Draft struct {
 	ID    string  `json:"id"`
 	Body  string  `json:"body"`
@@ -36,8 +33,8 @@ type Pending struct {
 	Drafts []Draft `json:"drafts"`
 }
 
-// PendingReview: my pending review on repo#number (only I see it, until
-// I submit it): github_pending_review
+// PendingReview: my pending review on repo#number (only I see it, until I
+// submit it): github_pending_review
 func (c *Client) PendingReview(ctx context.Context, repo string, number int) (*Pending, error) {
 	var a struct {
 		Viewer     struct{ Login string }
@@ -107,8 +104,8 @@ func (c *Client) PendingReview(ctx context.Context, repo string, number int) (*P
 	return p, nil
 }
 
-// startReview: my pending review started on pull request pr (its node id),
-// on commit ("": its head): its id
+// startReview: my pending review started on pr, on commit ("": its head):
+// its id
 func (c *Client) startReview(ctx context.Context, pr, commit string) (string, error) {
 	decl, on, vars := "", "", map[string]any{"pr": pr}
 	if commit != "" {
@@ -136,13 +133,13 @@ func (c *Client) deleteReview(ctx context.Context, id string) error {
 }
 
 // DraftComment: a comment on repo#number's code, in my pending review
-// (started on commit when there's none yet), not posted until I submit
-// it: on path's lines start to line (start "": line alone), on its old
-// code (side LEFT) or its new (RIGHT), a range across both told
-// "<start's side>:<line's side>" (LEFT:RIGHT, say); line "": on the whole file. Refused
-// when commit, the diff it was written on, isn't the pull request's head
-// (pushed since) or my pending review's (one started on an older one). The
-// new comment's id: github_draft_comment
+// (started on commit when there's none yet), not posted until I submit it:
+// on path's lines start to line (start "": line alone), on its old code
+// (side LEFT) or its new (RIGHT), a range across both told "<start's
+// side>:<line's side>" (LEFT:RIGHT, say); line "": on the whole file.
+// Refused when commit, the diff it was written on, isn't the pull request's
+// head (pushed since) or my pending review's (one started on an older one).
+// The new comment's id: github_draft_comment
 func (c *Client) DraftComment(ctx context.Context, repo string, number int, commit, path, side, start, line, body string) (string, error) {
 	p, err := c.PendingReview(ctx, repo, number)
 	if err != nil {
@@ -168,8 +165,7 @@ func (c *Client) DraftComment(ctx context.Context, repo string, number int, comm
 		}
 		created = review
 	}
-	// GitHub answers no thread, no error, for lines out of the diff. A
-	// thread failing, the review started for it is discarded
+	// GitHub answers no thread, no error, for lines out of the diff
 	vars := map[string]any{"review": review, "path": path, "body": body, "subject": "FILE",
 		"line": nil, "side": nil, "start": nil, "start_side": nil}
 	startSide, side, _ := strings.Cut(side, ":")
@@ -216,8 +212,8 @@ func (c *Client) DraftComment(ctx context.Context, repo string, number int, comm
 	return thread, nil
 }
 
-// EditDraft: a comment of my pending review written anew (body "":
-// deleted). Refused once it's no longer a draft: github_edit_draft
+// EditDraft: a comment of my pending review written anew (body "": deleted).
+// Refused once it's no longer a draft: github_edit_draft
 func (c *Client) EditDraft(ctx context.Context, id, body string) error {
 	var a struct{ Node *struct{ State string } }
 	if err := c.Query(ctx, `query($id: ID!) { node(id: $id) { ... on PullRequestReviewComment { state } } }`,
@@ -236,9 +232,9 @@ func (c *Client) EditDraft(ctx context.Context, id, body string) error {
 		map[string]any{"id": id, "body": body}, &struct{}{})
 }
 
-// DraftReply: a reply in repo#number's review thread thread (its node
-// id), in my pending review (started when there's none yet, on the head),
-// not posted until I submit it. The reply's id: github_draft_reply
+// DraftReply: a reply in repo#number's review thread (its node id), in my
+// pending review (started when there's none yet, on the head), not posted
+// until I submit it: github_draft_reply
 func (c *Client) DraftReply(ctx context.Context, repo string, number int, thread, body string) (string, error) {
 	pr, review, err := c.pendingReview(ctx, repo, number)
 	if err != nil {

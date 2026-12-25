@@ -12,18 +12,11 @@ import (
 	"deck/source"
 )
 
-// refreshable: the trackers github-refresh reruns
 var refreshable = map[string]bool{"merge-queue": true, "review-queue": true, "local-work": true}
 
-// Refresh: github-refresh [--after <pid>] <tracker>…: GitHub's trackers
-// rerun in the background once something changed what they track (a push,
-// see config/git/hooks/pre-push; a page of GitHub's left, see
-// config/awesome/github_refresh.lua). Returns at once: the trackers run
-// detached, side by side, after <pid> exits when given (the push, which
-// hasn't happened yet when its hook runs). Each tells the panel itself;
-// their lock lets one refresh run at a time
-//
-// Its usage: deck help github-refresh (help/text/github-refresh.txt)
+// Refresh: github-refresh [--after <pid>] <tracker>…. Returns at once, the
+// trackers detached; --after: once <pid> exits (the push, which hasn't
+// happened yet when its hook runs)
 func Refresh(args []string, errs io.Writer) int {
 	after := ""
 	if len(args) > 0 && args[0] == "--after" {
@@ -56,8 +49,7 @@ func Refresh(args []string, errs io.Writer) int {
 	return 0
 }
 
-// refreshDetached: Refresh's background part: the trackers run, side by
-// side, once after (a pid, "": none) is over (bounded, should it hang)
+// refreshDetached: after: a pid ("": none), waited for, but not forever
 func refreshDetached(args []string) int {
 	if len(args) == 0 {
 		return 2

@@ -5,18 +5,15 @@ import (
 	"fmt"
 )
 
-// Viewed: a pull request's files as I marked them on GitHub (its Viewed
-// boxes): its node id (to mark them by), each file's state by its path
-// (VIEWED, UNVIEWED; DISMISSED: viewed, changed since)
+// Viewed: its node id (to mark them by), each file's state by its path
+// (VIEWED, UNVIEWED; DISMISSED: viewed, changed since).
 type Viewed struct {
 	ID    string            `json:"id"`
 	Files map[string]string `json:"files"`
 }
 
-// viewedPages: how many pages of files are read, 100 each, at most
 const viewedPages = 30
 
-// PRViewed: repo#number's files, as I marked them: github_viewed
 func (c *Client) PRViewed(ctx context.Context, repo string, number int) (Viewed, error) {
 	out := Viewed{Files: map[string]string{}}
 	vars := prVars(repo, number)
@@ -57,8 +54,7 @@ func (c *Client) PRViewed(ctx context.Context, repo string, number int) (Viewed,
 	return out, nil
 }
 
-// MarkViewed: a pull request's file (pr: its node id) marked viewed on
-// GitHub, or no more (on: false): github_mark_viewed
+// MarkViewed: pr: its node id
 func (c *Client) MarkViewed(ctx context.Context, pr, path string, on bool) error {
 	mutation := "markFileAsViewed"
 	if !on {

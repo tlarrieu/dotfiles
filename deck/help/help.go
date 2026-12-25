@@ -1,8 +1,5 @@
-// Package help: deck's help, its commands' (deck help <command>, deck
-// <command> --help): what each does, its usage, its options and output,
-// text/<name>.txt each (written from the scripts they were, their headers
-// as they had them), by the names they had (agent-pr: deck agent pr, see
-// source.Commands)
+// Package help: deck's help, text/<name>.txt each; the name is the
+// command's, with dashes (agent-pr: deck agent pr).
 package help
 
 import (
@@ -19,8 +16,8 @@ import (
 //go:embed text/*.txt
 var texts embed.FS
 
-// Text: command name's help (its name, agent-pr, or its subcommand, agent
-// pr); ok false when there's none
+// Text: the help of a command, by its name (agent-pr) or subcommand (agent
+// pr); ok false: none.
 func Text(name ...string) (string, bool) {
 	n := Name(name...)
 	if n == "" {
@@ -62,11 +59,9 @@ func summary(name string) string {
 	return line
 }
 
-// aside: a parenthesized aside (one level of parentheses within)
 var aside = regexp.MustCompile(` ?\((?:[^()]|\([^()]*\))*\)`)
 
-// Commands: deck's commands, those under group ("": all), each with its
-// subcommand and the first line of its help
+// Commands: those under group ("": all).
 func Commands(out io.Writer, group string) {
 	var lines []string
 	for name, sub := range source.Commands {
@@ -79,8 +74,6 @@ func Commands(out io.Writer, group string) {
 	fmt.Fprintln(out, strings.Join(lines, "\n"))
 }
 
-// Asked: whether a command's args ask for its help: --help or -h, first
-// (not help: a prompt, say, may be that word)
 func Asked(args []string) bool {
 	return len(args) > 0 && (args[0] == "--help" || args[0] == "-h")
 }
