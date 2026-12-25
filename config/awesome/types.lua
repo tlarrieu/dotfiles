@@ -46,9 +46,13 @@
 ---@class Client An awesome client (window); only the fields read off typed values
 ---@field valid boolean
 ---@field screen Screen
+---@field class string? Its WM_CLASS class
 ---@field instance string? Its WM_CLASS instance (browser-kiosk apps: their URL, e.g. github.com__pulls)
 ---@field immortal boolean? Ours: hidden instead of killed (see spawner.soft_kill)
 ---@field raise fun(self: Client)
+---@field tags fun(self: Client, tags?: table[]): table[] Its tags, set first when given
+---@field move_to_screen fun(self: Client, screen: Screen)
+---@field jump_to fun(self: Client) Its tag shown, it focused
 ---@field emit_signal fun(self: Client, name: string, ...)
 
 --- Called on every pointer event while grabbing; return false to release

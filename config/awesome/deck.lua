@@ -28,14 +28,14 @@ local pid = function()
   return name == 'deck' and value or nil
 end
 
--- host: the window `beside` (a rule, as spawner.find takes it) is on, its
--- tag with it; nil: none of it, deck brought here instead
+-- host: the tags of the window `beside` (a rule, as spawner.find takes it);
+-- nil: none of it, deck brought here instead
 local host = function(beside)
   local c = beside and spawner.find(beside)
   if not c then return end
   local tags = c:tags()
   if #tags == 0 then return end
-  return c, tags
+  return tags
 end
 
 -- deck brought here (on a tag of its own: tiled, it would share this one),
@@ -44,22 +44,23 @@ end
 -- tag and screen rather than here (the finances dashboard's, say)
 local bring = function(command, again, beside)
   local deck = spawner.find({ class = 'deck' })
-  local with, tags = host(beside)
+  local tags = host(beside)
+  local screen = tags and tags[1].screen or mouse.screen
   if not deck then
     local start = spawner.terminal(command, M.kitty)
     if not tags then return spawner.spawn(start) end
     awful.spawn(start, {}, function(c) -- (after its rules: off the tag they gave it)
-      c:move_to_screen(with.screen)
+      c:move_to_screen(screen)
       c:tags(tags)
       c:jump_to()
     end)
     return
   end
-  local focused = deck == client.focus and deck.screen == (with and with.screen or mouse.screen)
+  local focused = deck == client.focus and deck.screen == screen
   if tags then
-    deck:move_to_screen(with.screen)
+    deck:move_to_screen(screen)
     deck:tags(tags)
-    awful.screen.focus(with.screen)
+    awful.screen.focus(screen)
     deck:jump_to()
   else
     deck:emit_signal('client::custom', spawner.actions.JUMP)
