@@ -273,7 +273,7 @@ func TestFocusComments(t *testing.T) {
 	}
 	press(m, "enter")
 	if m.talkOn() {
-		t.Error("comment mode on the Code tab (line mode's there, see lines.go)")
+		t.Error("comment mode on the Code tab (line mode's there)")
 	}
 }
 

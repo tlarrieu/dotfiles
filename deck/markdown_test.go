@@ -18,11 +18,7 @@ func TestMarkdown(t *testing.T) {
 	if plainText != want {
 		t.Errorf("got:\n%s\nwant:\n%s", plainText, want)
 	}
-	for _, l := range got {
-		if w(l) > 40 {
-			t.Errorf("wider than 40: %q", l)
-		}
-	}
+	fitsWidth(t, got, 40)
 }
 
 // A diff fence is coloured by each line's first character; headers, hunks
@@ -50,12 +46,10 @@ func TestMarkdownDiffFence(t *testing.T) {
 // cut; every line keeps its styles.
 func TestMarkdownWraps(t *testing.T) {
 	got := markdown("- **alpha beta gamma** delta\n"+strings.Repeat("x", 25), 12, plain())
+	fitsWidth(t, got, 12)
 	var stripped []string
 	for _, l := range got {
 		stripped = append(stripped, ansi.Strip(l))
-		if w(l) > 12 {
-			t.Errorf("wider than 12: %q", l)
-		}
 		if strings.Count(l, "\x1b[") > 0 && !strings.HasSuffix(l, "m") {
 			t.Errorf("a style runs past its line: %q", l)
 		}
@@ -81,11 +75,7 @@ func TestMarkdownTable(t *testing.T) {
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
-	for _, l := range markdown(body, 14, plain()) {
-		if w(l) > 14 {
-			t.Errorf("wider than 14: %q", ansi.Strip(l))
-		}
-	}
+	fitsWidth(t, markdown(body, 14, plain()), 14)
 }
 
 // Relative links get no hyperlink; an image shows its alt text, else
@@ -104,11 +94,7 @@ func TestMarkdownLinks(t *testing.T) {
 	if text := ansi.Strip(got); text != "See the long\ndocs page and\nhere.\n\nimage\n\nchart" {
 		t.Errorf("shown:\n%s", text)
 	}
-	for _, l := range strings.Split(got, "\n") {
-		if w(l) > 16 {
-			t.Errorf("wider than 16: %q", l)
-		}
-	}
+	fitsWidth(t, strings.Split(got, "\n"), 16)
 }
 
 // A user mention shows as @name, an issue's as its label, both linked.

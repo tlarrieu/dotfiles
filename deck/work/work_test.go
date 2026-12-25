@@ -12,7 +12,6 @@ import (
 var authorEnv = []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_AUTHOR_NAME=A", "GIT_AUTHOR_EMAIL=a@example.com",
 	"GIT_COMMITTER_NAME=A", "GIT_COMMITTER_EMAIL=a@example.com"}
 
-// run: git's output; a failure fails the test.
 func run(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)

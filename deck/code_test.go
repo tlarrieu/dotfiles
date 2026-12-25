@@ -36,11 +36,7 @@ func TestCodeColored(t *testing.T) {
 	}
 	gotCode(codeMsg{keys: want, lines: [][]string{{"DEF", "END"}, {"PUTS"}, {"Y"}}})
 	v := plainText(markdownIn(body, codeAt{file: "app/a.rb"}, 40, plain()))
-	for _, l := range []string{"│ DEF", "│ END", "│ PUTS", "+ Y"} {
-		if !strings.Contains(v, l) {
-			t.Errorf("no %q:\n%s", l, v)
-		}
-	}
+	wantIn(t, v, "│ DEF", "│ END", "│ PUTS", "+ Y")
 	// Asked again in another palette, not before
 	markdownIn("```go\nx := 1\n```", codeAt{}, 40, plain())
 	if fetchCode(); len(codes.wanted) != 0 {

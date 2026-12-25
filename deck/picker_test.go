@@ -12,12 +12,7 @@ import (
 
 // screenRow: the line of deck's screen holding text, -1 none
 func screenRow(m *model, text string) int {
-	for y, l := range strings.Split(screen(m), "\n") {
-		if strings.Contains(l, text) {
-			return y
-		}
-	}
-	return -1
+	return lineOf(strings.Split(screen(m), "\n"), text)
 }
 
 func mouse(m *model, button tea.MouseButton, y int) {

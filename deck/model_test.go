@@ -155,6 +155,15 @@ func inOrder(t *testing.T, text string, wants ...string) {
 	}
 }
 
+func fitsWidth(t *testing.T, lines []string, width int) {
+	t.Helper()
+	for i, l := range lines {
+		if w(l) > width {
+			t.Errorf("line %d is %d wide, over %d: %q", i, w(l), width, ansi.Strip(l))
+		}
+	}
+}
+
 func entry(kind transcript.Kind, name, text string) transcript.Entry {
 	return transcript.Entry{Kind: kind, Name: name, Text: text}
 }
@@ -643,11 +652,7 @@ func TestFrameFits(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, width := range []int{30, 60, 90, 170} {
 		resize(m, width, 20)
-		for i, line := range strings.Split(m.View(), "\n") {
-			if w(line) > width {
-				t.Fatalf("width %d: line %d is %d wide", width, i, w(line))
-			}
-		}
+		fitsWidth(t, strings.Split(m.View(), "\n"), width)
 	}
 }
 
@@ -791,11 +796,7 @@ func TestHelp(t *testing.T) {
 	for _, width := range []int{30, 80, 170} {
 		resize(m, width, 30)
 		press(m, "g", "?")
-		for i, line := range strings.Split(m.View(), "\n") {
-			if w(line) > width {
-				t.Fatalf("width %d: help line %d is %d wide", width, i, w(line))
-			}
-		}
+		fitsWidth(t, strings.Split(m.View(), "\n"), width)
 		press(m, "g", "?")
 	}
 }
@@ -1522,14 +1523,7 @@ func TestAssignTicket(t *testing.T) {
 	if got := picked(m); got != "Tom Me" {
 		t.Errorf("the cursor on %q", got)
 	}
-	at := 0
-	for _, want := range order {
-		k := strings.Index(frame[at:], want)
-		if k < 0 {
-			t.Fatalf("no %q after the previous in order:\n%s", want, frame)
-		}
-		at += k
-	}
+	inOrder(t, frame, order...)
 	press(m, "enter")
 	if s.lastOf("linear_save") != `linear_save INV-33 {"assignee":"me"}` || s.last(s.reran) != "linear-projects --ticket INV-33 linear-issues" {
 		t.Fatalf("not assigned: %q %q", s.called, s.reran)
@@ -2161,18 +2155,11 @@ func TestAssignIssue(t *testing.T) {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
 	frame := screen(m)
-	at := 0
 	if got := picked(m); got != "Tom Me" {
 		t.Errorf("the cursor on %q", got)
 	}
-	for _, want := range []string{gAssignee + " Tom Me", gUnassigned + " No one", "Alice Martin", "Bob Durand",
-		gReviewTeam + " #payments  assigned"} {
-		k := strings.Index(frame[at:], want)
-		if k < 0 {
-			t.Fatalf("no %q after the previous in order:\n%s", want, frame)
-		}
-		at += k
-	}
+	inOrder(t, frame, gAssignee+" Tom Me", gUnassigned+" No one", "Alice Martin", "Bob Durand",
+		gReviewTeam+" #payments  assigned")
 	press(m, "enter")
 	if s.last(s.called) != `sentry_update 103 {"assignedTo":"user:9"}` || s.last(s.reran) != "sentry-issues" || m.selected().Issue.Assignee != "me" {
 		t.Fatalf("not mine: %q %q %+v", s.called, s.reran, m.selected().Issue)
@@ -2195,18 +2182,11 @@ func TestIssueStatus(t *testing.T) {
 	pick(t, m, "API-2Z1")
 	press(m, "s")
 	frame := screen(m)
-	at := 0
 	if got := picked(m); got != "Resolve" {
 		t.Errorf("the cursor on %q", got)
 	}
-	for _, want := range []string{gTicketDone + " Resolve", "Resolve in the next release", "Archive until it escalates",
-		"Archive until it happens 10 more times", "Archive until it happens 1000 more times", "Archive forever"} {
-		k := strings.Index(frame[at:], want)
-		if k < 0 {
-			t.Fatalf("no %q after the previous in order:\n%s", want, frame)
-		}
-		at += k
-	}
+	inOrder(t, frame, gTicketDone+" Resolve", "Resolve in the next release", "Archive until it escalates",
+		"Archive until it happens 10 more times", "Archive until it happens 1000 more times", "Archive forever")
 	press(m, "down", "down", "enter")
 	r := m.selected()
 	if s.last(s.called) != `sentry_update 103 {"status":"ignored","substatus":"archived_until_escalating"}` ||
@@ -2354,11 +2334,7 @@ func TestLongSectionName(t *testing.T) {
 	if len(lines) != m.height {
 		t.Errorf("%d lines, the terminal %d high", len(lines), m.height)
 	}
-	for _, l := range lines {
-		if w(l) > m.width {
-			t.Errorf("line %d wide: %q", w(l), ansi.Strip(l))
-		}
-	}
+	fitsWidth(t, lines, m.width)
 }
 
 // Its details and job logs go; the others stay.
@@ -2676,14 +2652,7 @@ func TestDelegateTicket(t *testing.T) {
 	alicesTicket(t, m)
 	press(m, "a")
 	frame := screen(m)
-	at := 0
-	for _, want := range []string{"No one", gAppUser + " JeanClaude  agent", gAssignee + " Bob Durand"} {
-		k := strings.Index(frame[at:], want)
-		if k < 0 {
-			t.Fatalf("no %q after the previous in order:\n%s", want, frame)
-		}
-		at += k
-	}
+	inOrder(t, frame, "No one", gAppUser+" JeanClaude  agent", gAssignee+" Bob Durand")
 	press(m, "down", "down", "enter")
 	if s.lastOf("linear_save") != `linear_save INV-33 {"delegate":"u9"}` {
 		t.Fatalf("not delegated: %q", s.called)
