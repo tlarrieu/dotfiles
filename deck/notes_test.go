@@ -11,9 +11,8 @@ import (
 	"github.com/muesli/termenv"
 )
 
-// A on a pull request: my note typed, saved on Enter, kept on the disk;
-// its glyph before its title in the list, the note under its title atop
-// its pane, a part of its own (a rule above it), as markdown; A again: the note to edit; saved empty: cleared
+// Kept on disk, its glyph in the list, itself atop its pane; saved empty,
+// it's cleared
 func TestAnnotate(t *testing.T) {
 	m, _ := demoModel(t)
 	m.notesDir = filepath.Join(t.TempDir(), "notes")
@@ -26,7 +25,7 @@ func TestAnnotate(t *testing.T) {
 	if m.ask == nil {
 		t.Fatal("no prompt")
 	}
-	if v := screen(m); ansi.Strip(m.ask.lead) != "note on " || m.ask.heading != "acme/api#4127" || !strings.Contains(v, gAnnotation+"  a note, in markdown") { // note on its title, its glyph before the input
+	if v := screen(m); ansi.Strip(m.ask.lead) != "note on " || m.ask.heading != "acme/api#4127" || !strings.Contains(v, gAnnotation+"  a note, in markdown") {
 		t.Errorf("not as a note's: %q\n%s", m.ask.lead, v)
 	}
 	m.ask.input.SetValue("**Wait** for the migration\nthen ping Odile")
@@ -62,8 +61,8 @@ func TestAnnotate(t *testing.T) {
 	}
 }
 
-// noteKey: a ticket's note on both its rows (the stages', the projects'),
-// a pull request's on its checkouts' too
+// noteKey: a ticket's note shows on both its rows (the stages' and the
+// projects'), a pull request's on its checkouts' too.
 func TestNoteKey(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, r := range m.rows {
@@ -76,9 +75,8 @@ func TestNoteKey(t *testing.T) {
 	}
 }
 
-// The note's glyph atop the pane, dimmed with the cell after it: kitty
-// draws a Nerd Font glyph over both, its right half in the second's style
-// (undimmed there: half of it bright)
+// Kitty draws a Nerd Font glyph over two cells, its right half in the
+// second's style: both dimmed
 func TestNoteGlyphDimmedWhole(t *testing.T) {
 	was := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -91,7 +89,7 @@ func TestNoteGlyphDimmedWhole(t *testing.T) {
 	}
 }
 
-// noteTarget: a row as people and agents name it, as deck keys its note
+// noteTarget: a row as people and agents name it.
 func TestNoteTarget(t *testing.T) {
 	for in, want := range map[string]string{
 		"inv-31":                                  "linear:INV-31",
@@ -113,9 +111,7 @@ func TestNoteTarget(t *testing.T) {
 	}
 }
 
-// deck note: the agent's own row's note (DECK_ROW), another's (--on);
-// add: a paragraph more, set: replaced, from arguments or stdin; clear:
-// gone; read back as deck reads them
+// From arguments or stdin, read back as deck reads them
 func TestNoteCommand(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "notes")
 	run := func(row string, stdin string, args ...string) (string, string, int) {

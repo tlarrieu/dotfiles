@@ -14,9 +14,8 @@ import (
 	"deck/agentd/wire"
 )
 
-// poolRepo: a world, a repository of two commits (its HEAD the second)
-// in a directory of its own, state and the temporary directory throwaway,
-// notifications stubbed; the repository's top, its first commit
+// poolRepo: a world and a repository of two commits in a directory of its
+// own; HEAD is the second.
 func poolRepo(t *testing.T) (*world, string, string) {
 	t.Helper()
 	w := newWorld(t, "")
@@ -59,17 +58,15 @@ func spawned(t *testing.T, root, commit, branch string) (int, string, bool) {
 	return slot, wt, reused
 }
 
-// A pool slot: made beside the repository the first time, kept once its
-// agent ends (detached, its branch let go and deleted, empty), then reused
-// at the commit asked; overflow past the pool, in the temporary directory,
-// removed once swept
+// Kept once its agent ends, detached, its empty branch deleted; past the
+// pool, in the temporary directory, removed once swept
 func TestWorktreePool(t *testing.T) {
 	_, root, first := poolRepo(t)
 	slot, wt, reused := spawned(t, root, "", "")
 	if want := filepath.Join(filepath.Dir(root), "app-agents", "app-1"); slot != 1 || wt != want || reused {
 		t.Fatalf("slot %d at %s (reused %v), want 1 at %s, made", slot, wt, reused, want)
 	}
-	run(t, wt, "switch", "-q", "-c", "agent-work") // the agent's branch, nothing on it
+	run(t, wt, "switch", "-q", "-c", "agent-work")
 	Sweep(0)
 	if _, err := os.Stat(wt); err != nil {
 		t.Fatalf("a pool worktree removed: %v", err)
@@ -163,10 +160,8 @@ func TestWarm(t *testing.T) {
 	}
 }
 
-// A setup that succeeds leaves its mark (one failing, none); a reused
-// worktree set up before refreshes (its hook's .refresh), else the full
-// hook: a new one, a reused one never set up or whose setup failed, a
-// repository with no refresh hook
+// Set up before: its hook's .refresh; never, or failing, or no such hook:
+// the full one
 func TestSetupFor(t *testing.T) {
 	_, root, _ := poolRepo(t)
 	hooks := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "deck", "agent-setup")
@@ -200,13 +195,9 @@ func TestSetupFor(t *testing.T) {
 	}
 }
 
-// The slots as the worktrees' view shows them: taken (stopped, no agent
-// there), idle, changed by hand, missing, broken; overflow's only when
-// there. Remove: refused while taken, else gone (missing); Recreate: made
-// again, idle
 func TestSlots(t *testing.T) {
 	_, root, _ := poolRepo(t)
-	if _, _, _, err := Worktree(root, "", ""); err != nil { // 1: fresh, taken
+	if _, _, _, err := Worktree(root, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	var out strings.Builder
@@ -297,10 +288,8 @@ func TestHoldSlot(t *testing.T) {
 	}
 }
 
-// An agent on a pull request, in the worktree deck last saw its branch in
-// (--in): a sweep freed it since: one of its own, on its branch, not the
-// idle one as it is. Still its slot's: right there. Its pull request's
-// either way, by its mark
+// In a worktree a sweep freed since (--in): one of its own, not the idle one
+// as it is
 func TestPRInFreed(t *testing.T) {
 	w, root, first := poolRepo(t)
 	t.Setenv("HOME", filepath.Dir(root))
@@ -368,9 +357,8 @@ func TestPRInFreed(t *testing.T) {
 	}
 }
 
-// Idle pool worktrees moved to origin's default branch, plain spawns
-// starting there; a taken one, one changed by hand, left be. A move cut
-// short: told, finished by the next spawn
+// One taken, or changed by hand: left be. A move cut short: finished by the
+// next spawn
 func TestFreshen(t *testing.T) {
 	_, root, _ := poolRepo(t)
 	var out strings.Builder
@@ -385,7 +373,7 @@ func TestFreshen(t *testing.T) {
 	third := run(t, root, "rev-parse", "HEAD")
 	run(t, root, "reset", "-q", "--hard", second)
 
-	_, wt1, _, err := Worktree(root, "", "") // slot 1, at origin's: a plain spawn; fresh, kept taken
+	_, wt1, _, err := Worktree(root, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +412,7 @@ func TestFreshen(t *testing.T) {
 	if states[3] != "interrupted" {
 		t.Errorf("a move cut short: %q", states[3])
 	}
-	_, wt, _, err := Worktree(root, "", "") // 1 taken, 2 changed: 3
+	_, wt, _, err := Worktree(root, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

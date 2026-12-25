@@ -8,14 +8,13 @@ import (
 	"time"
 )
 
-// A change in a watched directory reloads once, as it settles, its source
-// only
+// A change reloads once, as it settles; only its source.
 func TestWatch(t *testing.T) {
 	a, b := t.TempDir(), t.TempDir()
 	reloads := make(chan string, 10)
 	go watch(map[string]string{a: "a", b: "b"}, time.Hour, nil, func(s []string) { reloads <- strings.Join(s, " ") })
 	time.Sleep(100 * time.Millisecond)
-	for i := 0; i < 3; i++ { // a burst
+	for i := 0; i < 3; i++ {
 		putFile(t, filepath.Join(a, "queue.tsv"), "x")
 	}
 	select {
@@ -33,8 +32,8 @@ func TestWatch(t *testing.T) {
 	}
 }
 
-// A directory missing as watching starts (the agents' one, before any agent
-// after login): watched all the same, once made
+// A missing directory is watched all the same, once made; the agents' one
+// may not exist before any agent after login.
 func TestWatchMissingDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "agents")
 	reloads := make(chan string, 10)
@@ -52,8 +51,7 @@ func TestWatchMissingDir(t *testing.T) {
 	}
 }
 
-// Changes on and on (an agent at work): a reload all the same, settleMost
-// after the first at most
+// Constant changes still reload, settleMost after the first at most.
 func TestWatchSettlesAtMost(t *testing.T) {
 	dir := t.TempDir()
 	reloads := make(chan struct{}, 10)

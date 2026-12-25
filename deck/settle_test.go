@@ -21,8 +21,7 @@ func optionsTold(t *testing.T, s *stubs) {
 	s.replies["agent_options"] = string(b)
 }
 
-// m, M, E: its models, its modes, its efforts, the cursor on the one it's on; picked: set; refused:
-// told. What it runs on: on its prompt box; shift+tab: its next mode
+// m, M, E open its model, mode and effort pickers; shift+tab steps the mode.
 func TestSettle(t *testing.T) {
 	m, s, l := liveModel(t)
 	optionsTold(t, s)
@@ -53,7 +52,7 @@ func TestSettle(t *testing.T) {
 	}
 	delete(s.replies, "agent_set")
 
-	bottom := func() string { // its last line
+	bottom := func() string {
 		lines := strings.Split(strings.TrimRight(screen(m), "\n"), "\n")
 		return lines[len(lines)-1]
 	}
@@ -90,13 +89,12 @@ func TestSettle(t *testing.T) {
 	if v := events(m, l, wire.Event{Kind: wire.Set, Mode: "default", Effort: wire.NoEffort}); !strings.Contains(v, " Opus 5.6 "+sepLeft) {
 		t.Errorf("asking first: not told:\n%s", v)
 	}
-	// What's told there first: a note too long to leave it room
+	// What's told there first: a note too long to leave it room.
 	m.say("%s", strings.Repeat("told ", 60))
 	if v := bottom(); !strings.Contains(v, "told told") || strings.Contains(v, "Opus 5.6") || w(v) > 160 {
 		t.Errorf("a long note: %s", v)
 	}
 	m.note = ""
-	// Another tab, another row's agent, not watched: as the daemon lists it
 	pickKey(t, m, "pr:acme/api#4127")
 	m.live = nil
 	m.where = func(string) (string, string) { return "", "" }
@@ -124,8 +122,7 @@ func TestSettle(t *testing.T) {
 	}
 }
 
-// Its commands, as it tells them, listed once / is typed; /model: picked
-// here, not sent
+// Its commands are listed as it tells them; /model is picked here, not sent.
 func TestCommands(t *testing.T) {
 	m, s, _ := liveModel(t)
 	optionsTold(t, s)
@@ -144,7 +141,7 @@ func TestCommands(t *testing.T) {
 	}
 }
 
-// /effort high: set at once, not sent
+// /effort sets at once; it's not sent.
 func TestEffortSaid(t *testing.T) {
 	m, s, _ := liveModel(t)
 	optionsTold(t, s)
@@ -157,7 +154,7 @@ func TestEffortSaid(t *testing.T) {
 	}
 }
 
-// A model's name as its harness tells it, whoever makes it; else its id
+// A model's name is as its harness tells it; else its id.
 func TestModelNamed(t *testing.T) {
 	m, _, l := liveModel(t)
 	o := wire.Options{Models: []wire.Choice{{Value: "default", Name: "Default (recommended)", Is: "acme/big-v2"}, {Value: "big", Name: "Acme Big", Is: "acme/big-v2"},
@@ -168,7 +165,7 @@ func TestModelNamed(t *testing.T) {
 			t.Errorf("%s: %q", id, got)
 		}
 	}
-	events(m, l, wire.Event{Kind: wire.Set, Model: "acme/big-v2"}) // changed: named at once
+	events(m, l, wire.Event{Kind: wire.Set, Model: "acme/big-v2"})
 	if got := ansi.Strip(m.runsOn()); !strings.HasPrefix(got, "Acme Big") {
 		t.Errorf("bottom line: %q", got)
 	}
@@ -177,8 +174,8 @@ func TestModelNamed(t *testing.T) {
 	}
 }
 
-// h on the Agent tab: its tools unfolded: commands whole, edits' changes,
-// what they returned; again: folded
+// h unfolds the Agent tab's tools: commands whole, edits, what they
+// returned; again folds them.
 func TestToolsOpen(t *testing.T) {
 	m, _, _ := liveModel(t)
 	resize(m, 160, 60)
@@ -207,8 +204,7 @@ func TestToolsOpen(t *testing.T) {
 	}
 }
 
-// The key unfolding a failure, on the last turn's folded tools: dimmer than
-// the rest of their line
+// The hint unfolding a failure is dimmer than the rest of the line.
 func TestToolsHintDimmer(t *testing.T) {
 	was, wasSoft := lipgloss.ColorProfile(), soft
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -222,8 +218,8 @@ func TestToolsHintDimmer(t *testing.T) {
 	}
 }
 
-// A failure's output, its tools unfolded: whole, wrapped; a success's: its
-// first lines, cut
+// A failure's output shows whole, wrapped; a success's is cut to its first
+// lines.
 func TestFailureWhole(t *testing.T) {
 	long := strings.Repeat("word ", 30) + "tail"
 	text := strings.Repeat("line\n", 30) + long + "\nend"

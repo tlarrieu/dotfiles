@@ -9,8 +9,7 @@ import (
 	"github.com/muesli/termenv"
 )
 
-// boxedModel: the demo's pull request, its Discussion tab full screen,
-// comment mode on the comment keyed key
+// The demo's pull request, its Discussion tab full screen, in comment mode.
 func boxedModel(t *testing.T, key string) (*model, *stubs) {
 	t.Helper()
 	m, s := demoModel(t)
@@ -22,7 +21,7 @@ func boxedModel(t *testing.T, key string) (*model, *stubs) {
 	return m, s
 }
 
-// lineOf: the first line of the pane, as drawn, telling text (-1: none)
+// lineOf: the pane's first line showing text; -1: none
 func lineOf(lines []string, text string) int {
 	for i, l := range lines {
 		if strings.Contains(l, text) {
@@ -32,11 +31,10 @@ func lineOf(lines []string, text string) int {
 	return -1
 }
 
-// c on someone's comment: its box in the tab, right under it, in its
-// thread's card (its bar, its edges either side), no dialog; Enter: the
-// reply drafted in its thread (my pending review's), shown at once
+// c on someone's comment opens its box right under it, in the thread's card,
+// not a dialog. Enter drafts the reply in its thread, in my pending review.
 func TestTalkBoxReply(t *testing.T) {
-	m, s := boxedModel(t, "k1") // bob's, opening the thread
+	m, s := boxedModel(t, "k1")
 	press(m, "c")
 	if m.ask == nil || m.ask.talk == nil || m.ask.talk.edit {
 		t.Fatalf("not a reply's box: %+v", m.ask)
@@ -65,16 +63,15 @@ func TestTalkBoxReply(t *testing.T) {
 	}
 }
 
-// c on mine: its box in its place, its text in it, the comment not shown
-// besides; unchanged, esc: nothing kept
+// c on mine opens its box in its place; unchanged, esc keeps nothing.
 func TestTalkBoxEdit(t *testing.T) {
-	m, _ := boxedModel(t, "k2") // alice's: mine, in the demo
+	m, _ := boxedModel(t, "k2")
 	press(m, "c")
 	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.edit {
 		t.Fatalf("not an edit's box: %+v", m.ask)
 	}
 	view := screen(m)
-	if strings.Count(view, "Fair: moving it") != 1 || !strings.Contains(view, gComment+"  Fair: moving it") || !strings.Contains(view, "alice · 4h ago") || strings.Contains(view, "my comment of") { // its head kept, its label not told
+	if strings.Count(view, "Fair: moving it") != 1 || !strings.Contains(view, gComment+"  Fair: moving it") || !strings.Contains(view, "alice · 4h ago") || strings.Contains(view, "my comment of") {
 		t.Fatalf("not in its place:\n%s", view)
 	}
 	press(m, "esc")
@@ -83,9 +80,8 @@ func TestTalkBoxEdit(t *testing.T) {
 	}
 }
 
-// Esc with something typed: kept, by comment, a stop of its own (j onto
-// it); back in its box next time (c on it, told so), not in another's;
-// sent: kept no more
+// Esc keeps what's typed as a stop of its own (j onto it); c on that comment
+// brings it back, not another's. Sent: kept no more.
 func TestTalkBoxDraft(t *testing.T) {
 	m, s := boxedModel(t, "k1")
 	press(m, "c")
@@ -102,20 +98,20 @@ func TestTalkBoxDraft(t *testing.T) {
 	}
 	press(m, "j")
 	m.View()
-	press(m, "c") // alice's, mine: an edit, its own text
+	press(m, "c")
 	if m.ask == nil || strings.Contains(m.ask.input.Value(), "Half a thought") {
 		t.Fatalf("another's box: %+v", m.ask)
 	}
 	press(m, "esc")
 	m.View()
-	press(m, "k") // back on the draft: c back in it
+	press(m, "k")
 	m.View()
 	press(m, "c")
 	if m.ask == nil || m.ask.input.Value() != "Half a thought" {
 		t.Fatalf("not back, or not told: %+v", m.ask)
 	}
 	m.View()
-	if at := m.talkAt(); m.paneStops[at].key != m.ask.talk.key { // on what it answers: not the stop after its own, gone
+	if at := m.talkAt(); m.paneStops[at].key != m.ask.talk.key {
 		t.Errorf("back in it: the cursor on %q, not %q", m.paneStops[at].key, m.ask.talk.key)
 	}
 	typed(m, ", finished")
@@ -125,7 +121,6 @@ func TestTalkBoxDraft(t *testing.T) {
 	}
 }
 
-// The box in sight: the tab scrolled to it, all of it, as it grows
 func TestTalkBoxInSight(t *testing.T) {
 	m, _ := boxedModel(t, "k1")
 	m.height = 20
@@ -146,7 +141,7 @@ func TestTalkBoxInSight(t *testing.T) {
 	}
 }
 
-// Its comment gone (fetched again without it): the dialog instead
+// Its comment gone on a refetch: the dialog instead.
 func TestTalkBoxFallsBack(t *testing.T) {
 	m, _ := boxedModel(t, "k1")
 	press(m, "c")
@@ -162,7 +157,7 @@ func TestTalkBoxFallsBack(t *testing.T) {
 	}
 }
 
-// The people to mention listed in the box, under its input, ruled off
+// The mention list sits under its input, ruled off.
 func TestTalkBoxMentions(t *testing.T) {
 	m, _ := boxedModel(t, "k1")
 	press(m, "c")
@@ -179,9 +174,8 @@ func TestTalkBoxMentions(t *testing.T) {
 	}
 }
 
-// C: a new comment's box pinned at the Discussion tab's bottom, the tab
-// at its end over it, the pane beside the list as it was; Enter: posted,
-// no thread
+// C pins a new comment's box at the Discussion tab's bottom; Enter posts it,
+// with no thread.
 func TestNewBox(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 120, 30
@@ -195,7 +189,7 @@ func TestNewBox(t *testing.T) {
 	typed(m, "Shipping it")
 	lines := strings.Split(screen(m), "\n")
 	input, last := lineOf(lines, gComment+"  Shipping it"), lineOf(lines, "erin approved")
-	label := input - 1 // its top border, no label
+	label := input - 1
 	if last < 0 || label <= last || input < len(lines)-4 || !strings.Contains(lines[label], "╭─") || strings.Contains(lines[label], "a new comment") {
 		t.Fatalf("not at the bottom, under the tab's end (%d, %d, %d):\n%s", last, label, input, strings.Join(lines, "\n"))
 	}
@@ -208,8 +202,7 @@ func TestNewBox(t *testing.T) {
 	}
 }
 
-// Esc: what's typed kept, back in it next time; beside the list again; c
-// with nothing to put the cursor on: it too
+// Esc keeps what's typed, back in it next time.
 func TestNewBoxDraft(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
@@ -229,8 +222,8 @@ func TestNewBoxDraft(t *testing.T) {
 	}
 }
 
-// The tab under it scrolled with pgup, pgdown; at its end again: kept
-// there as the box grows
+// The tab under it scrolls with pgup, pgdown; kept at its end as the box
+// grows.
 func TestNewBoxScrolls(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 120, 24
@@ -239,7 +232,7 @@ func TestNewBoxScrolls(t *testing.T) {
 	m.View()
 	press(m, "C")
 	m.View()
-	if m.scroll != 0 { // counted up from its end, see fromEnd
+	if m.scroll != 0 {
 		t.Fatalf("not at its end: %d", m.scroll)
 	}
 	press(m, "pgup")
@@ -258,8 +251,8 @@ func TestNewBoxScrolls(t *testing.T) {
 	}
 }
 
-// The open box in its comment's frame, the rule over it too (in the
-// accent); its glyph two cells wide, a space more after it
+// The open box sits in its comment's frame; the glyph is two cells wide, a
+// space follows it.
 func TestTalkBoxFramed(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	m, _ := boxedModel(t, "k1")
@@ -268,7 +261,7 @@ func TestTalkBoxFramed(t *testing.T) {
 	lines := strings.Split(m.View(), "\n")
 	label := -1
 	for i, l := range lines {
-		if strings.Contains(ansi.Strip(l), gComment+"  a comment, in markdown") { // its glyph its prompt, no label
+		if strings.Contains(ansi.Strip(l), gComment+"  a comment, in markdown") {
 			label = i
 		}
 	}
@@ -280,9 +273,7 @@ func TestTalkBoxFramed(t *testing.T) {
 	}
 }
 
-// Left (esc): drawn where it was, dimmed, no title (its glyph before its
-// text); a new comment's
-// at the tab's bottom; a line's under its line
+// A draft left by esc is drawn where it was, dimmed, with no title.
 func TestTalkBoxDraftShown(t *testing.T) {
 	m, _ := boxedModel(t, "k1")
 	press(m, "c")
@@ -290,7 +281,7 @@ func TestTalkBoxDraftShown(t *testing.T) {
 	press(m, "esc")
 	lines := strings.Split(screen(m), "\n")
 	said, draft, next := lineOf(lines, "currency.round(amount)"), lineOf(lines, gComment+"  Agreed"), lineOf(lines, "alice ·")
-	if draft <= said || next <= draft || lineOf(lines, "· draft") >= 0 { // no title
+	if draft <= said || next <= draft || lineOf(lines, "· draft") >= 0 {
 		t.Fatalf("not under bob's, dimmed (%d, %d, %d):\n%s", said, draft, next, strings.Join(lines, "\n"))
 	}
 	press(m, "esc", "C")
@@ -305,15 +296,13 @@ func TestTalkBoxDraftShown(t *testing.T) {
 	typed(l, "Hmm")
 	press(l, "esc")
 	lines = strings.Split(ansi.Strip(l.View()), "\n")
-	// A line's: as a thread of mine once drafted, under it, its card dashed
 	line, top, head, body := lineOf(lines, "│   one"), lineOf(lines, "▎ ╭┄"), lineOf(lines, gDraftComment+" draft"), lineOf(lines, "┆ "+gDraftComment+"  Hmm")
-	if line < 0 || top != line+1 || head >= 0 || body != top+1 || !strings.Contains(lines[body+1], "╰┄") { // no head: its pencil before its text
+	if line < 0 || top != line+1 || head >= 0 || body != top+1 || !strings.Contains(lines[body+1], "╰┄") {
 		t.Errorf("a line's not under it, as a thread dashed (%d, %d, %d, %d):\n%s", line, top, head, body, strings.Join(lines, "\n"))
 	}
 }
 
-// The terminal's cursor where one types in a box framed (line mode's on a
-// thread): not on the frame's border, the mark it cuts copied there
+// The terminal cursor goes where one types, not on the frame's border.
 func TestTalkBoxCursor(t *testing.T) {
 	m, _ := linesModel(t, 100)
 	d := m.details[detailKey(m.selected())]
@@ -336,8 +325,7 @@ func TestTalkBoxCursor(t *testing.T) {
 	}
 }
 
-// A line's draft left (esc): j, k onto it in line mode, c back in it, x
-// discarding it once confirmed (n: kept)
+// x discards a line's draft once confirmed; n keeps it.
 func TestLineModeUnsent(t *testing.T) {
 	m, _ := linesModel(t, 150)
 	drawn(m, "c")
@@ -388,9 +376,8 @@ func TestLineModeUnsent(t *testing.T) {
 	}
 }
 
-// C, a comment written, enter: shown at once in the tab, told sending
-// (dimmed, its card dashed) until GitHub takes it; refused: gone, its text
-// back in the box
+// A comment being sent shows at once, dimmed, its card dashed, until GitHub
+// takes it; refused, it's gone and its text is back in the box.
 func TestNewBoxSending(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 120, 40

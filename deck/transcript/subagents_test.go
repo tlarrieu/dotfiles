@@ -8,9 +8,8 @@ import (
 	"time"
 )
 
-// A session's subagents, read as they go: one told over by a notification
-// (queued), one told to go on since, one failed, one run by a call that
-// returned, one it started itself; one left by a process gone
+// Told over by a notification (queued), told to go on since, failed, run by
+// a call that returned, started itself, left by a process gone
 func TestCrews(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "s.jsonl")

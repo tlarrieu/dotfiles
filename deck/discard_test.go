@@ -8,9 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// ctrl+c in a reply's box: closed, what's typed gone (no draft), said
-// with its undo; ctrl+z: back as it was, on its row and tab; esc then:
-// kept, as ever
+// Dropped, no draft, unlike esc; ctrl+z brings it back, on its row and tab
 func TestDiscardReply(t *testing.T) {
 	m, s := boxedModel(t, "k1")
 	press(m, "c")
@@ -22,7 +20,7 @@ func TestDiscardReply(t *testing.T) {
 	if shown(m, "Half a thought") {
 		t.Error("still shown")
 	}
-	showTab(m, tabMain) // moved off its tab: back on it
+	showTab(m, tabMain)
 	press(m, "ctrl+z")
 	if m.ask == nil || m.ask.talk == nil || m.ask.input.Value() != "Half a thought" || m.shownTab() != tabDiscussion {
 		t.Fatalf("not back: %+v, tab %d", m.ask, m.shownTab())
@@ -34,8 +32,8 @@ func TestDiscardReply(t *testing.T) {
 	}
 }
 
-// A draft left (esc), reopened, then ctrl+c: the draft gone too; ctrl+z:
-// it kept again
+// A draft left (esc), reopened, then ctrl+c: the draft gone too; ctrl+z: it
+// kept again
 func TestDiscardDraft(t *testing.T) {
 	m, _ := boxedModel(t, "k1")
 	press(m, "c")
@@ -69,8 +67,8 @@ func TestDiscardEdit(t *testing.T) {
 	}
 }
 
-// Nothing typed: closed alone, nothing to bring back; past its time, or
-// its row gone: ctrl+z brings nothing back (said why, the row gone)
+// Nothing typed: closed alone, nothing to bring back; past its time, or its row
+// gone: ctrl+z brings nothing back (said why, the row gone)
 func TestDiscardLimits(t *testing.T) {
 	m, _ := boxedModel(t, "k1")
 	press(m, "c", "ctrl+c")
@@ -95,8 +93,8 @@ func TestDiscardLimits(t *testing.T) {
 	}
 }
 
-// The Agent tab's prompt: discarded, its draft too; back with ctrl+z, its
-// draft kept again
+// The Agent tab's prompt: discarded, its draft too; back with ctrl+z, its draft
+// kept again
 func TestDiscardPrompt(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 40)
@@ -114,8 +112,8 @@ func TestDiscardPrompt(t *testing.T) {
 	}
 }
 
-// ctrl+c elsewhere: nothing, deck still running (q quits); a confirm, a
-// picker, the filter: as esc
+// ctrl+c elsewhere: nothing, deck still running (q quits); a confirm, a picker,
+// the filter: as esc
 func TestCtrlCElsewhere(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "#4127")
@@ -147,7 +145,7 @@ func TestCtrlCElsewhere(t *testing.T) {
 	if m.filtering || m.filter.Value() != "" {
 		t.Fatalf("filter: %v %q", m.filtering, m.filter.Value())
 	}
-	press(m, "ctrl+z") // nothing discarded: nothing
+	press(m, "ctrl+z")
 	if m.ask != nil {
 		t.Fatal("ctrl+z: a box opened")
 	}

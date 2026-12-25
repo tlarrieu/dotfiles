@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// TestKittyWindowAt: of the windows in a directory (or below it), neovim's
-// first, then a bare shell's, then any other's, the active tab breaking
-// ties; those elsewhere left out, a window seen twice counted once
+// Neovim's first, then a bare shell's, then any other's; the active tab
+// breaks ties
 func TestKittyWindowAt(t *testing.T) {
 	bin := t.TempDir()
 	// kitty @ --to unix:@kitty-<n> ls: the windows of kitty n (stubbed)

@@ -54,9 +54,8 @@ func asJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
 const bashAsk = `{"id":"p1","tool":"Bash","input":{"command":"curl -sI https://example.com","description":"Fetch its headers"},` +
 	`"rules":[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"curl -sI https://example.com"}],"behavior":"allow","destination":"localSettings"}]}`
 
-// A permission: its card in the Agent tab, what it wants and Claude's
-// choices, live once i takes me in it; yes, yes for good (Claude's rule),
-// no with what to do instead
+// Yes, yes for good (Claude's rule), no with what to do instead; live once i
+// takes me in it
 func TestAnswerPermission(t *testing.T) {
 	m := answerModel(t, bashAsk)
 	v := screen(m)
@@ -72,7 +71,7 @@ func TestAnswerPermission(t *testing.T) {
 	if !strings.HasPrefix(card[0], strings.TrimSuffix(want, "\x1b[0m")) {
 		t.Errorf("its border not in the accent: %q, want %q…", card[0], want)
 	}
-	press(m, "2") // not in it yet: nothing
+	press(m, "2")
 	if _, err := os.Stat(filepath.Join(requestsDir(), "1.answer")); err == nil {
 		t.Fatal("answered, not in its card")
 	}
@@ -87,11 +86,10 @@ func TestAnswerPermission(t *testing.T) {
 	if m.answer != nil || !shown(m, "answered, the agent taking it") {
 		t.Error("still in it, answered")
 	}
-	m.gotRequest("1", nil) // claude-ask took it
+	m.gotRequest("1", nil)
 	if shown(m, "Wants to use Bash") {
 		t.Error("its card kept, gone")
 	}
-	// No, and what to do instead
 	m = answerModel(t, bashAsk)
 	press(m, "i", "j", "j", "enter")
 	typed(m, "use wget")
@@ -99,7 +97,8 @@ func TestAnswerPermission(t *testing.T) {
 	if d := answered(t); d["behavior"] != "deny" || d["message"] != "use wget" {
 		t.Errorf("no: %v", d)
 	}
-	// esc: out of it, pending still; gone meanwhile (its terminal answered): out
+	// esc: out of it, still pending; gone meanwhile if its terminal
+	// answered.
 	m = answerModel(t, bashAsk)
 	press(m, "i", "esc")
 	if m.answer != nil || m.requests["1"] == nil {
@@ -112,8 +111,8 @@ func TestAnswerPermission(t *testing.T) {
 	}
 }
 
-// Questions: one at a time, a choice each (several, ticked, for a multi
-// one), Other typed; sent once all are answered
+// Questions: one at a time, a choice each (several, ticked, for a multi one),
+// Other typed; sent once all are answered
 func TestAnswerQuestions(t *testing.T) {
 	m := answerModel(t, `{"id":"p1","tool":"AskUserQuestion","input":{"questions":[`+
 		`{"question":"Which one?","header":"Pick","options":[{"label":"A","description":"first"},{"label":"B"}]},`+
@@ -141,8 +140,8 @@ func TestAnswerQuestions(t *testing.T) {
 	}
 }
 
-// A plan: shown, approved (edits auto-accepted, or each approved), else
-// sent back with what to change
+// A plan: shown, approved (edits auto-accepted, or each approved), else sent
+// back with what to change
 func TestAnswerPlan(t *testing.T) {
 	plan := `{"id":"p1","tool":"ExitPlanMode","input":{"plan":"## Plan\n\n- fix the clamp"}}`
 	m := answerModel(t, plan)
@@ -163,9 +162,8 @@ func TestAnswerPlan(t *testing.T) {
 	}
 }
 
-// claude-ask: the request written (deck running or not: one started
-// later finds it), deck's answer told Claude; the agent no longer waiting
-// (answered in its terminal): it steps aside
+// Deck running or not: one started later finds the request. Answered in its
+// terminal: it steps aside
 func TestClaudeAskHook(t *testing.T) {
 	t.Setenv("DECK_AGENT", "") // run by an agent of the daemon's: not its
 	runtime := t.TempDir()
@@ -173,8 +171,7 @@ func TestClaudeAskHook(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(runtime, "agents"), 0o755)
 	state := filepath.Join(runtime, "agents", "s1")
 	payload := `{"session_id":"s1","prompt_id":"p","tool_name":"Bash","tool_input":{"command":"date"}}`
-	// hook: deck agent claude-ask, in-process: waited on, what it told
-	// Claude
+	// hook: deck agent claude-ask, in-process: waited on, what it told Claude
 	type hook struct {
 		done chan struct{}
 		out  *strings.Builder
@@ -210,7 +207,7 @@ func TestClaudeAskHook(t *testing.T) {
 	if _, err := os.Stat(request); err == nil {
 		t.Error("its request left behind")
 	}
-	cmd, out = run() // answered in its terminal: running again
+	cmd, out = run()
 	waitFor("request", func() bool { _, err := os.Stat(request); return err == nil })
 	_ = os.WriteFile(state, []byte("running 1 2\n"), 0o644)
 	<-cmd.done
@@ -229,8 +226,8 @@ func TestClaudeAskHook(t *testing.T) {
 	}
 }
 
-// A multi question: a box ticked then unticked, none ticked: the one
-// under the cursor taken
+// A multi question: a box ticked then unticked, none ticked: the one under the
+// cursor taken
 func TestAnswerUntick(t *testing.T) {
 	m := answerModel(t, `{"id":"p1","tool":"AskUserQuestion","input":{"questions":[`+
 		`{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"},{"label":"Y"}]}]}}`)
@@ -241,8 +238,8 @@ func TestAnswerUntick(t *testing.T) {
 	}
 }
 
-// Questions asked without any: nothing to choose (its terminal answers
-// it), esc out of it
+// Questions asked without any: nothing to choose (its terminal answers it), esc
+// out of it
 func TestAnswerNoQuestions(t *testing.T) {
 	m := answerModel(t, `{"id":"p1","tool":"AskUserQuestion","input":{"questions":[]}}`)
 	press(m, "i", "j", "enter", "1", " ")

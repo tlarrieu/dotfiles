@@ -13,9 +13,6 @@ import (
 	"deck/board"
 )
 
-// No rule parting the details from the list (their cards do), full
-// screen nor beside it: their text a cell in, and a
-// click on a tab that tab, either way
 func TestDetailNoRule(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 40)
@@ -105,9 +102,7 @@ func TestPickerStaysPut(t *testing.T) {
 	}
 }
 
-// The prompt as high as it opened, its skills told yet or not, listed or
-// not (once / is typed), 6 at most (the one picked among them); opened
-// again where they were told, known at once; no keys told
+// As high as it opened, its skills told yet or not, listed or not
 func TestPromptStaysPut(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 40)
@@ -164,7 +159,7 @@ func TestPickerRefilled(t *testing.T) {
 	if m.picker == nil {
 		t.Fatal("no picker")
 	}
-	press(m, "tab") // Invoicing checked
+	press(m, "tab")
 	typed(m, "o")
 	all := append(mine, "user\tzoe\tZoé Far\t-\t-", "team\tops\tOps\t-")
 	m.Update(listMsg{kind: reviewersList, team: "acme", lines: all})
@@ -261,9 +256,6 @@ func TestColumnsSettle(t *testing.T) {
 	}
 }
 
-// The bottom line's first block, what keys do now, as nvim's modes: a
-// chord begun (command, the chord told), typing (insert), comment mode
-// (visual), else normal
 func TestBarMode(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 200, 40)
@@ -290,16 +282,14 @@ func TestBarMode(t *testing.T) {
 	press(m, "esc", "esc")
 	m.filtering = false
 	showTab(m, tabDiscussion)
-	m.View() // its comments known, as drawn
+	m.View()
 	talkIn(m)
 	if got := bottom(); !strings.HasPrefix(got, "  "+gModeLines+"  ") || !m.talkOn() { // a cursor's, as line mode's
 		t.Errorf("comment mode: %q", got)
 	}
 }
 
-// A click on the row selected already: full screen, as tab; on another:
-// selected, the details beside the list still; a right click: out of full
-// screen, as tab again (beside the list: nothing)
+// On the row selected already: full screen, as tab. A right click: out of it
 func TestClickAgainFull(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 30)
@@ -376,7 +366,7 @@ func TestFocusReviewsFaded(t *testing.T) {
 	if !seen[true] || !seen[false] {
 		t.Fatalf("no review and no work of mine to tell apart: %v", seen)
 	}
-	press(m, "u") // back to the stages
+	press(m, "u")
 	for _, r := range m.visible {
 		if r.Group == board.Review && !r.Faded && faded(r) {
 			t.Errorf("by stage, %s: faded", r.Key)
@@ -384,9 +374,7 @@ func TestFocusReviewsFaded(t *testing.T) {
 	}
 }
 
-// Cancelled checks: as such (their glyph, muted), after those failing and
-// running, no log read for them; not counted (the failing ones alone),
-// failing the CI all the same
+// Not counted, but failing the CI all the same
 func TestChecksCancelled(t *testing.T) {
 	checks := []check{{Name: "Ruby tests (1)", State: "CANCELLED"}, {Name: "Lint", State: "SUCCESS"},
 		{Name: "Ruby tests (2)", State: "FAILURE"}, {Name: "Ruby tests (3)", State: "CANCELLED"}}
@@ -406,9 +394,8 @@ func TestChecksCancelled(t *testing.T) {
 	}
 }
 
-// A row's section: Sentry's issues and reviews in the inbox; a review under
-// way (an agent on it, drafts in my pending review) on the bench, its
-// children with it; in each, by kind
+// A review under way (an agent on it, drafts in my pending review) goes on
+// the bench, its children with it
 func TestSectionOf(t *testing.T) {
 	review := &board.Row{Group: board.Review}
 	working := &board.Row{Group: board.Review, Agent: "running"}

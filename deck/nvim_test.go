@@ -13,8 +13,7 @@ import (
 	"deck/board"
 )
 
-// checkedOut: the selected row checked out in a directory of its own, a.rb
-// in it
+// checkedOut: the selected row, in a directory of its own, a.rb in it
 func checkedOut(t *testing.T, m *model) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -23,13 +22,12 @@ func checkedOut(t *testing.T, m *model) string {
 	return dir
 }
 
-// t in line mode: neovim on the cursor's line, a removed one's nearest
-// new line (down), its old line along (for a file the work deleted, see
-// nvimOpen.pick)
+// t in line mode opens neovim on the cursor's line; a removed line goes to
+// the nearest new line below, its old line along.
 func TestNvimLine(t *testing.T) {
 	m, s := linesModel(t, 150)
 	dir := checkedOut(t, m)
-	drawn(m, "c", "j") // two, removed
+	drawn(m, "c", "j")
 	press(m, "t")
 	if got, want := s.lastOf("nvim_at"), "nvim_at --file a.rb --line 2 --old-line 2 "+dir; got != want {
 		t.Errorf("ran %q, want %q", got, want)
@@ -39,8 +37,8 @@ func TestNvimLine(t *testing.T) {
 	}
 }
 
-// A pull request checked out nowhere: its own worktree (nvim_at --pr), at
-// the head its diff is of
+// A pull request checked out nowhere gets its own worktree (nvim_at --pr),
+// at the head its diff is of.
 func TestNvimPR(t *testing.T) {
 	m, s := linesModel(t, 150)
 	m.selected().Dir, m.selected().Session = "", ""
@@ -170,9 +168,7 @@ func TestNvimOpen(t *testing.T) {
 	}
 }
 
-// The neovim told to run: in deck's terminal, where it says, deck back once
-// it quits; one brought up elsewhere: nothing run; none: why told; a
-// dialog opened meanwhile: not over it
+// Deck back once it quits; a dialog opened meanwhile isn't run over
 func TestNvimHere(t *testing.T) {
 	m, s := linesModel(t, 150)
 	dir := checkedOut(t, m)
@@ -256,7 +252,7 @@ func TestNvimGitAnywhere(t *testing.T) {
 			if s.lastOf("nvim_at") != "nvim_at --git "+m.checkoutOf(m.selected()) || ran != 1 || !m.nvimUp {
 				t.Fatalf("not run: %q, %d, %q", s.lastOf("nvim_at"), ran, m.note)
 			}
-			m.nvimSince = m.nvimSince.Add(-time.Minute) // a while there
+			m.nvimSince = m.nvimSince.Add(-time.Minute)
 			m.noteUntil = m.noteUntil.Add(-time.Minute)
 			m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
 			now := m.now
@@ -332,7 +328,7 @@ func TestNvimGitOverAgent(t *testing.T) {
 				over = func(err error) tea.Msg { return done(false, err) }
 				return nil
 			}
-			drain(m, m.fetchDetails()) // its checkout's work told, first
+			drain(m, m.fetchDetails())
 			m.View()
 			before := m.View()
 			if press(m, "ctrl+s"); over == nil {

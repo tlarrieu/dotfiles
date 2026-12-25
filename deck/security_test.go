@@ -13,9 +13,8 @@ import (
 	"deck/source"
 )
 
-// A link anyone wrote (a comment's), clicked: never Lua awesome runs
-// (focusPage), else its URL could close focusLua's strings and run code;
-// the pages deck opens still focused
+// A link clicked is never run as Lua: a URL could close focusLua's strings
+// and run code.
 func TestFocusLuaRefusesInjection(t *testing.T) {
 	for _, url := range []string{
 		"https://github.com/acme/api/pull/4127",
@@ -44,9 +43,8 @@ func TestFocusLuaRefusesInjection(t *testing.T) {
 	}
 }
 
-// Escapes in what others wrote (a pull request's title, a comment, a
-// diff's lines), as they come in: dropped, none left to drive the terminal
-// (an OSC 52 writing the clipboard, here)
+// Escapes in others' text are dropped as they come in, so none can drive the
+// terminal (OSC 52 writes the clipboard).
 func TestOthersEscapesDropped(t *testing.T) {
 	const osc52 = "\x1b]52;c;cHduZWQ=\x07"
 	recs := source.Parse([]byte("#repo\ttitle\nacme/api\tFix it" + osc52 + "\n"))
@@ -75,9 +73,8 @@ func TestOthersEscapesDropped(t *testing.T) {
 	}
 }
 
-// An image whose header claims more pixels than any screenshot (a few KB
-// of PNG can say 20000×20000): not decoded, so never allocated; one of a
-// sane size still is
+// A PNG header claiming huge pixels is refused before decoding, which would
+// allocate them.
 func TestDecodePicBounded(t *testing.T) {
 	encode := func(w, h int) []byte {
 		var buf bytes.Buffer
@@ -89,8 +86,8 @@ func TestDecodePicBounded(t *testing.T) {
 	if img, _, err := decodePic(encode(40, 30)); err != nil || img.Bounds().Dx() != 40 {
 		t.Fatalf("a small one: %v", err)
 	}
-	// A real header claiming 20000×20000, its data cut short: refused on
-	// the header alone (decoding would allocate 400M pixels first)
+	// refused on the header alone: decoding would allocate 400M pixels
+	// first.
 	big := encode(1, 1)
 	binary.BigEndian.PutUint32(big[16:], 20000) // IHDR's width, then height
 	binary.BigEndian.PutUint32(big[20:], 20000)

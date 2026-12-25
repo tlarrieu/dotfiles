@@ -10,8 +10,8 @@ import (
 	"deck/board"
 )
 
-// u: the next view, what needs me alone, by level then the newest first,
-// under each level's header, on the top one; u again: back, on the same row
+// u shows what needs me, by level then newest first; u again goes back, on
+// the same row.
 func TestNextView(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 60)
@@ -50,9 +50,8 @@ func TestNextView(t *testing.T) {
 	}
 }
 
-// A row's level mark: since it took its level (first seen: since its own
-// time), anew once it changes, dropped once it needs nothing; kept across
-// runs
+// A level mark dates from when the row took its level (first seen: its own
+// time); kept across runs.
 func TestLevelMarks(t *testing.T) {
 	m, _ := demoModel(t)
 	r := m.rows[0]
@@ -86,9 +85,8 @@ func TestLevelMarks(t *testing.T) {
 	}
 }
 
-// super+u: deck on what needs me the most, in the next view, its details
-// shown, then, again, on what comes after, around; from any view; the
-// filter cleared if it hides it; a dialog open: nothing done
+// super+u goes to what needs me most, in the next view, the filter cleared
+// if it hides it; nothing while a dialog is open.
 func TestGoNext(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 60)
@@ -113,9 +111,8 @@ func TestGoNext(t *testing.T) {
 	m.Update(nextMsg{})
 	on(0)
 
-	// from the other views
 	for _, key := range []string{"b"} {
-		press(m, "u", key) // out of the next view, into another
+		press(m, "u", key)
 		if m.mode == nextMode || m.mode == stagesMode {
 			t.Fatalf("%q: mode %v", key, m.mode)
 		}
@@ -123,7 +120,6 @@ func TestGoNext(t *testing.T) {
 		on(0)
 	}
 
-	// hidden by the filter
 	press(m, "u")
 	m.filter.SetValue("nothing matches this")
 	m.refilter()
@@ -133,7 +129,6 @@ func TestGoNext(t *testing.T) {
 	}
 	on(0)
 
-	// a dialog open: only told
 	press(m, "u")
 	m.filtering = true
 	key := m.selected().Key

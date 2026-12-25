@@ -11,9 +11,9 @@ import (
 	"deck/settings"
 )
 
-// searchDiff: a.rb with a needle on a kept line, on a changed one's both
-// sides, two far past any window's edge, one after its hunk's; b.rb (viewed),
-// its spec, one with none, noise with two
+// searchDiff: a.rb with a needle on a kept line, on a changed one's both sides,
+// two far past any window's edge, one after its hunk's; b.rb (viewed), its
+// spec, one with none, noise with two
 func searchDiff() string {
 	far := strings.Repeat("far ", 90)
 	var b strings.Builder
@@ -55,7 +55,7 @@ func searchDiffModel(t *testing.T, width int, full bool) *model {
 		press(m, "tab")
 		m.View()
 	}
-	press(m, "h") // its noise hidden
+	press(m, "h")
 	m.View()
 	return m
 }
@@ -73,8 +73,8 @@ func (s *search) lit(m *model) string {
 	return string(s.lines[at.line].text[at.from:at.to])
 }
 
-// A diff's every match gone to, in sight, once each, there and back: beside
-// the list and full screen, split or not; the noise hidden's told
+// A diff's every match gone to, in sight, once each, there and back: beside the
+// list and full screen, split or not; the noise hidden's told
 func TestSearchDiff(t *testing.T) {
 	for _, width := range []int{110, 150, 240} {
 		for _, full := range []bool{false, true} {
@@ -139,8 +139,8 @@ func TestSearchDiffCodeAlone(t *testing.T) {
 	}
 }
 
-// As it's typed: the file shown its match's, back where it was as it's
-// changed, esc'd
+// As it's typed: the file shown its match's, back where it was as it's changed,
+// esc'd
 func TestSearchDiffTyped(t *testing.T) {
 	for _, full := range []bool{false, true} {
 		m := searchDiffModel(t, 150, full)
@@ -186,7 +186,6 @@ func TestSearchDiffSwitch(t *testing.T) {
 		}
 		press(m, "n")
 	}
-	// Another file by hand: on none, on from it
 	drawn(m, "g", "g", "ctrl+n", "ctrl+n")
 	if m.View(); s.at >= 0 && s.hits[s.at].shut {
 		t.Error("on a match in a file not shown")
@@ -314,8 +313,8 @@ func TestSearchThenLines(t *testing.T) {
 	}
 }
 
-// The Pending tab: its notes with its code, one whose code's gone too; as
-// many whichever file's shown
+// The Pending tab: its notes with its code, one whose code's gone too; as many
+// whichever file's shown
 func TestSearchPending(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 150, 40
@@ -335,7 +334,7 @@ func TestSearchPending(t *testing.T) {
 	press(m, "enter")
 	m.View()
 	total := len(m.search.hits)
-	if want := inDiff - 2 + 2 + 3; total != want { // no thread; its noise as any file, none told; three in notes
+	if want := inDiff - 2 + 2 + 3; total != want { // no thread; its noise as any file; three in notes.
 		t.Errorf("%d, not %d", total, want)
 	}
 	for i := range total {

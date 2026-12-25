@@ -46,14 +46,14 @@ func TestParseDetails(t *testing.T) {
 	}
 }
 
-// A reload changing a pull request's row (its CI failing since, say): its
-// details fetched again, the pane agreeing with its row; unchanged: not
+// A reload changing a pull request's row fetches its details again;
+// unchanged, not.
 func TestDetailsFollowRow(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_details"] = prDetails
 	delete(m.details, "pr:acme/api#4133")
 	pick(t, m, "#4133")
-	showTab(m, tabMain) // its Checks tab, fetched
+	showTab(m, tabMain)
 	reload := func(ci string) {
 		var rows []*board.Row
 		for _, r := range m.rows {
@@ -77,12 +77,11 @@ func TestDetailsFollowRow(t *testing.T) {
 	}
 }
 
-// Its details fresher than its row (a check failing since its tracker
-// ran): its tracker rerun, the row catching up; once a minute at most;
-// agreeing, not
+// Details fresher than their row rerun its tracker, once a minute at most,
+// so the row catches up.
 func TestRowBehindDetails(t *testing.T) {
 	m, s := demoModel(t)
-	s.replies["github_pr_details"] = prDetails // rspec failing, build running
+	s.replies["github_pr_details"] = prDetails
 	delete(m.details, "pr:acme/api#4133")
 	pick(t, m, "#4133")
 	r := m.selected()
@@ -97,25 +96,24 @@ func TestRowBehindDetails(t *testing.T) {
 	}
 	m.refreshing = false
 	n := len(s.reran)
-	press(m, "r") // fetched again at once (r: every tracker rerun besides): not rerun again
+	press(m, "r")
 	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") {
 		t.Errorf("rerun again within a minute: %q", s.reran[n:])
 	}
 	m.caughtUp = nil
-	r.CI, r.CIRunning = "FAILURE", true // agreeing
+	r.CI, r.CIRunning = "FAILURE", true
 	n = len(s.reran)
 	press(m, "r")
-	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") { // r's own: every tracker, at once
+	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") {
 		t.Errorf("rerun, agreeing: %q", s.reran[n:])
 	}
 }
 
-// A tab's lines: built once while only the clock and the spinner come
-// (each second, each frame), again once anything else does (its details
-// fetched, a key, its row edited) or a minute passes
+// Tab lines are built once while only the clock and spinner tick; a minute,
+// or any other change, rebuilds them.
 func TestTabLinesCached(t *testing.T) {
 	m, _ := demoModel(t)
-	m.now = m.now.Truncate(time.Minute) // a second on: the same minute
+	m.now = m.now.Truncate(time.Minute)
 	built := 0
 	build := func() []string { built++; return []string{"x"} }
 	lines := func() { m.tabLines("pr:a#1", tabMain, 80, build) }
@@ -128,7 +126,7 @@ func TestTabLinesCached(t *testing.T) {
 	}
 	m.Update(noteMsg{text: "something else"})
 	lines()
-	m.tabLines("pr:a#1", tabDiscussion, 80, build) // another tab
+	m.tabLines("pr:a#1", tabDiscussion, 80, build)
 	m.Update(clockMsg(m.now.Add(time.Minute)))
 	lines()
 	if built != 4 {
@@ -136,20 +134,18 @@ func TestTabLinesCached(t *testing.T) {
 	}
 }
 
-// The tabs fetch a pull request's details as the pane opens on them, show
-// them, and fetch again on r
 func TestFetchDetails(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_details"] = prDetails
-	delete(m.details, "pr:acme/api#4133") // no demo details: fetched
+	delete(m.details, "pr:acme/api#4133")
 	pick(t, m, "#4133")
-	m.selected().Session, m.selected().Agent = "1", "done" // its Agent tab shown, landed on
+	m.selected().Session, m.selected().Agent = "1", "done"
 	m.selected().SetLevel(board.Done)
-	drain(m, m.fetchDetails()) // landed on its Agent tab: nothing fetched
+	drain(m, m.fetchDetails())
 	if m.shownTab() != tabAgent || s.times("github_pr_details") > 0 {
 		t.Fatal("fetched for the Agent tab")
 	}
-	press(m, "ctrl+tab") // Overview
+	press(m, "ctrl+tab")
 	if s.last(s.called) != "github_pr_details acme/api 4133" {
 		t.Fatalf("called %q", s.called)
 	}
@@ -163,7 +159,7 @@ func TestFetchDetails(t *testing.T) {
 		t.Error("failing check not first")
 	}
 	calls := len(s.called)
-	showTab(m, tabDiscussion) // Discussion: no fetch again
+	showTab(m, tabDiscussion)
 	if v := m.View(); !strings.Contains(v, "…") && !strings.Contains(v, "b.rb:12") || !strings.Contains(v, "2 more on GitHub") {
 		t.Errorf("thread not shown:\n%s", v)
 	}
@@ -171,13 +167,11 @@ func TestFetchDetails(t *testing.T) {
 		t.Fatalf("fetched again: %q", s.called[calls:])
 	}
 
-	// r: fetched again
 	press(m, "r")
 	if s.last(s.called) != "github_pr_details acme/api 4133" || len(s.called) == calls {
 		t.Fatalf("r: not fetched again: %q", s.called)
 	}
 
-	// Failing: said, in the tab
 	s.replies["github_pr_details"] = "!HTTP 502"
 	delete(m.details, "pr:acme/web#981")
 	pick(t, m, "#981")
@@ -187,8 +181,8 @@ func TestFetchDetails(t *testing.T) {
 	}
 }
 
-// --demo: every pull request's tabs filled, none fetched (its repos are
-// made up)
+// The demo fills every pull request's tabs, fetching none; its repos are
+// made up.
 func TestDemoDetails(t *testing.T) {
 	m, s := demoModel(t)
 	for _, r := range m.visible {
@@ -207,14 +201,13 @@ func TestDemoDetails(t *testing.T) {
 	}
 }
 
-// A pull request's other checkout: its pull request's details, fetched
-// for it as for its row
+// A pull request's other checkout fetches the same details as its row.
 func TestChildDetails(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_details"] = prDetails
 	delete(m.details, "pr:acme/api#4127")
 	pick(t, m, "api-4")
-	drain(m, m.fetchDetails()) // landed on its Checks: no Agent tab, no session of its own
+	drain(m, m.fetchDetails())
 	if m.shownTab() != tabMain || s.last(s.called) != "github_pr_details acme/api 4127" {
 		t.Fatalf("called %q", s.called)
 	}
@@ -224,9 +217,8 @@ func TestChildDetails(t *testing.T) {
 
 }
 
-// Its pushes, among what was said by time: the commits pushed together
-// (the same author's, close) in a card, each on its line; apart, cards
-// apart; a force-push on its line; no stop on them
+// Pushes by the same author, close in time, share a card, each on its line;
+// apart, cards apart. A force-push has no stop.
 func TestDiscussionPushes(t *testing.T) {
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
 	d := &detail{Comments: []comment{{ID: "c1", Author: "dave", Body: "Between the pushes", At: now.Add(-2 * time.Hour)}},
@@ -253,12 +245,8 @@ func TestDiscussionPushes(t *testing.T) {
 	}
 }
 
-// The Discussion tab: the reviews, each with its threads (apart by rules
-// across its card; as the Code tab shows them: the code each is on, its
-// lines marked as its bar, a card beside it: its state and author atop, its comments), oldest
-// first, the latest last; a
-// resolved thread on a line; the comments on the pull request; a bot's
-// footer cut; each head with a body ruled off from it
+// Reviews, their threads (each with the code it's on) and the comments
+// follow, oldest first; a resolved thread sits on a line.
 func TestDiscussion(t *testing.T) {
 	m, _ := demoModel(t)
 	v := ansi.Strip(strings.Join(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}), "\n"))
@@ -283,9 +271,8 @@ func TestDiscussion(t *testing.T) {
 		!strings.Contains(v, "Deploying this") {
 		t.Errorf("acknowledged comment not shown, marked:\n%s", v)
 	}
-	// My pending review: its threads in one card, last, each a draft (not
-	// open); a draft reply in another's thread, marked; neither counted
-	// unresolved, both drafts
+	// My pending review's threads come last, each a draft; a draft reply in
+	// another's thread is marked; neither counts as unresolved.
 	d = *m.details["pr:acme/api#4127"]
 	d.Threads = append(slices.Clone(d.Threads),
 		thread{Path: "fx.rb", Line: 3, Author: "me", Body: "Why not cache it?", At: m.now, Review: "mine", Draft: true},
@@ -310,8 +297,6 @@ func TestDiscussion(t *testing.T) {
 	if want := gDraftComment + " Discussion │" + pillCount(unresolved(d.Threads)) + "(3)"; !shown(m, want) {
 		t.Errorf("no %q in its tabs:\n%s", want, screen(m))
 	}
-	// Every comment in full, however long; the code a thread is on under
-	// where it is, a bar along what's said
 	var long []string
 	for i := range 20 {
 		long = append(long, fmt.Sprintf("Paragraph %d.", i))
@@ -344,8 +329,7 @@ func TestDiscussion(t *testing.T) {
 	}
 }
 
-// The Checks tab: by state, failing then running then passing, whether
-// counted or not; those not counted after the others of their state
+// Those not counted come after the others of their state.
 func TestChecksOrder(t *testing.T) {
 	d := &detail{Checks: []check{
 		{Name: "green", State: "SUCCESS"},
@@ -356,7 +340,7 @@ func TestChecksOrder(t *testing.T) {
 		{Name: "optional-red", State: "FAILURE", Ignored: true},
 	}}
 	var got []string
-	for _, l := range checksParts(d, 76)[0][2:] { // under their title and bar
+	for _, l := range checksParts(d, 76)[0][2:] {
 		if f := strings.Fields(l); len(f) > 1 {
 			got = append(got, f[1]) // the check's glyph, its name
 		}
@@ -367,9 +351,8 @@ func TestChecksOrder(t *testing.T) {
 	}
 }
 
-// In the merge queue: its merge group's checks fetched (by its commit),
-// shown first under a heading, their failures counted; passing, the count
-// the pull request's own
+// In the merge queue, the merge group's checks come first, under a heading;
+// their failures count, the passing count is the pull request's own.
 func TestQueueChecks(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_details"] = `{"queue_checks": [
@@ -381,7 +364,7 @@ func TestQueueChecks(t *testing.T) {
 	delete(m.details, "pr:acme/api#4133")
 	pick(t, m, "#4133")
 	m.selected().QueueCommit = "abc123"
-	showTab(m, tabMain) // the pane, its Overview tab
+	showTab(m, tabMain)
 	if s.last(s.called) != "github_pr_details acme/api 4133 abc123" {
 		t.Fatalf("called %q", s.called)
 	}
@@ -405,8 +388,7 @@ func TestQueueChecks(t *testing.T) {
 	}
 }
 
-// A pull request's reviewers, as github_pr_details tells them (a real
-// one's, renamed)
+// A pull request's reviewers, from a real one, renamed.
 const prReviewers = `{"checks": [{"name": "lint", "state": "SUCCESS", "ignored": false}],
  "approvals_required": 2, "approvals": 1,
  "requests": [
@@ -425,9 +407,8 @@ const prReviewers = `{"checks": [{"name": "lint", "state": "SUCCESS", "ignored":
   {"slug": "back-end", "at": "2026-12-08T15:23:05Z"}],
  "memberships": {"steven": ["accounting"], "yin": ["accounting", "back-end"]}}`
 
-// Teams first (code owners first), each with its members: those reviewing on
-// its behalf, those it auto-assigned; then people, bots last. Asked again
-// since a review: told so, not twice. Not submitted yet: none
+// Teams first (code owners first), with those reviewing on their behalf;
+// then people, bots last
 func TestReviewers(t *testing.T) {
 	d, err := parseDetails([]byte(prReviewers), time.Now())
 	if err != nil {
@@ -485,9 +466,8 @@ func TestReviewers(t *testing.T) {
 	}
 }
 
-// The approvals' bar: one segment a required approval (a code owner's
-// missing too), as wide as the pane (one bar when too narrow for gaps); all
-// given, told so; else how many still required, the owners' counted
+// The approvals' bar has a segment per required approval, a code owner's
+// missing too; all given, it says so, else how many are still required.
 func TestApprovalBar(t *testing.T) {
 	for _, c := range []struct{ given, required, owners, width int }{{1, 2, 0, 70}, {0, 3, 0, 40}, {3, 3, 0, 41},
 		{1, 5, 0, 6}, {2, 1, 0, 10}, {3, 2, 1, 60}, {0, 0, 2, 30}} {
@@ -505,9 +485,8 @@ func TestApprovalBar(t *testing.T) {
 	}
 }
 
-// Details prefetched behind the list: a few at a time, the view's rows
-// first, the static (the demo's) never; one in, the next; fetched, not
-// again until prefetchFresh
+// Details prefetch behind the list a few at a time, the view's rows first,
+// never the static demo's.
 func TestPrefetch(t *testing.T) {
 	m, _ := demoModel(t)
 	if m.prefetchDetails() != nil {
@@ -563,9 +542,8 @@ func TestPrefetch(t *testing.T) {
 	}
 }
 
-// The checks' bar: a stretch a state (passing, skipped, running,
-// failing: GitHub's order), as long as its share, a gap between them, a cell at least
-// each; as wide as asked
+// The checks' bar has a stretch per state (GitHub's order), as long as its
+// share, with a gap between them and a cell at least each.
 func TestChecksBar(t *testing.T) {
 	checks := []check{{State: "SUCCESS"}, {State: "SUCCESS"}, {State: "SUCCESS"}, {State: "FAILURE"}}
 	for _, c := range []struct {
@@ -591,11 +569,8 @@ func TestChecksBar(t *testing.T) {
 	}
 }
 
-// Auto-assigned, as GitHub's sidebar shows them (a real pull request's,
-// renamed): to the team asked just before them, that they are a member of,
-// not to one asked after; to one reviewed for already (no more asked); to
-// one assigning someone already, none else theirs; asked long after, none's.
-// Those asked first, then those who reviewed
+// As GitHub's sidebar shows them: to the team asked just before them, if
+// they're a member. Asked long after: to none
 func TestAssignedBy(t *testing.T) {
 	asks := []teamAsk{{"tax-return", "2026-12-08T14:42:43Z"}, {"meta", "2026-12-08T14:42:43Z"},
 		{"tax-connect", "2026-12-08T14:42:44Z"}, {"back-end", "2026-12-08T14:42:49Z"}}
@@ -623,9 +598,7 @@ func TestAssignedBy(t *testing.T) {
 	}
 }
 
-// A pull request's Overview tab: a card, its reviews and checks, its
-// description (as markdown) under them, whoever's it is. Its
-// description's thematic breaks rules across it, none: so
+// Its description's thematic breaks rule across the card.
 func TestOverviewTab(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 30)
@@ -655,9 +628,8 @@ func TestOverviewTab(t *testing.T) {
 	}
 }
 
-// Checks none failing nor running: their bar alone, how many passed by
-// their title (those cancelled, those not counted failing, still listed);
-// one failing, all listed
+// Checks none failing nor running: their bar alone, with how many passed by
+// their title (cancelled ones still listed); one failing, all listed.
 func TestChecksSettled(t *testing.T) {
 	text := func(checks ...check) string {
 		return ansi.Strip(strings.Join(checksParts(&detail{Checks: checks}, 60)[0], "\n"))
@@ -680,23 +652,19 @@ func TestChecksSettled(t *testing.T) {
 	}
 }
 
-// Whatever the tab, the pane's title pinned under its tabs (its stage's
-// glyph first, its number dimmed) in a card: joined to the card under it on Pull request
-// (its top border a rule), closed over the others'; wrapped whole, the
-// pane narrow
 func TestPaneHead(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 30)
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
-	head := "│ " + gAudit + " │ #4127 " + r.Title // mine, to iterate on: its stage's glyph, in a cell of its own
-	press(m, "tab")                               // full: no list beside, its row
+	head := "│ " + gAudit + " │ #4127 " + r.Title
+	press(m, "tab")
 	tabsAt := func() ([]string, int) {
 		lines := strings.Split(screen(m), "\n")
 		for i := range lines {
-			lines[i] = strings.TrimSpace(lines[i]) // the pane's padding
+			lines[i] = strings.TrimSpace(lines[i])
 		}
 		for i, l := range lines {
-			if strings.HasPrefix(l, "╭") { // the tabs right above, cut narrow
+			if strings.HasPrefix(l, "╭") {
 				return lines, i - 1
 			}
 		}
@@ -733,7 +701,7 @@ func TestPaneHead(t *testing.T) {
 		if !strings.HasPrefix(l, "│") {
 			break
 		}
-		cells := strings.Split(strings.Trim(l, "│"), "│") // its glyph's, its title's, its size's: see diffSize
+		cells := strings.Split(strings.Trim(l, "│"), "│") // cells: its glyph's, its title's, its size's
 		for _, c := range cells[:min(len(cells), 2)] {
 			words = append(words, strings.Fields(c)...)
 		}
@@ -756,8 +724,8 @@ func TestPaneHead(t *testing.T) {
 	}
 }
 
-// Fetching, whatever the tab and whoever from (GitHub, the diff, the
-// transcript, Linear): said alike, a blank line above, centered
+// Whatever is fetched, and from wherever, is said alike: a blank line above,
+// centered.
 func TestLoadingAlike(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 30)
@@ -815,8 +783,8 @@ func TestPaneHeadCreator(t *testing.T) {
 	}
 }
 
-// The latest prompt on its turn's card, the pane's head its title alone; the
-// card too tall for the window: the prompt pinned atop it, once
+// The latest prompt pins atop a card too tall for the window, once; the
+// pane's head is its title alone.
 func TestPromptPinnedInPane(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 140, 40)
@@ -847,9 +815,8 @@ func TestPromptPinnedInPane(t *testing.T) {
 	}
 }
 
-// þ, ß full screen: from prompt to prompt in the Agent tab, each atop the
-// window; from within an answer, ß its own; past the last, the end; before
-// the first, nothing. Beside the list: the rows still
+// Past the last prompt, the end; before the first, nothing. From within an
+// answer, ß goes to its own
 func TestPromptJump(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 140, 30)
@@ -863,7 +830,7 @@ func TestPromptJump(t *testing.T) {
 	m.setTab(tabAgent)
 	press(m, "tab")
 	view := func() string { return screen(m) }
-	atop := func(p string) bool { // its card's first line, then it, its rule: in place, or pinned
+	atop := func(p string) bool {
 		lines := strings.Split(view(), "\n")
 		for i := range lines {
 			lines[i] = strings.TrimSpace(lines[i])
@@ -897,7 +864,7 @@ func TestPromptJump(t *testing.T) {
 	if press(m, "ß"); !atop("Second") {
 		t.Errorf("from within its answer:\n%s", view())
 	}
-	press(m, "tab") // beside the list
+	press(m, "tab")
 	view()
 	scroll, at := m.scroll, m.cursor
 	press(m, "ß")
@@ -906,9 +873,8 @@ func TestPromptJump(t *testing.T) {
 	}
 }
 
-// Wherever the window is: a prompt out of sight, its answer in it, pinned
-// (its own card's, 3 lines at most, cut with …, cancelled told still);
-// what's under it where it was, nothing else moved
+// A prompt scrolled out of sight is pinned atop, its answer cut to 3 lines
+// at most with …; what's under it stays where it was.
 func TestStickyPrompt(t *testing.T) {
 	const width, room = 40, 12
 	e := func(kind transcript.Kind, text string) transcript.Entry {
@@ -970,9 +936,8 @@ func TestStickyPrompt(t *testing.T) {
 	}
 }
 
-// The prompts a script sent (agent-pr's), as recorded (see
-// source.TaskPrompts): what they stand for, whatever their wording or
-// wrapping, in the Agent tab's turns; others: as typed
+// Prompts a script sent (agent-pr's) show as recorded, whatever their
+// wording; others as typed.
 func TestTaskPrompt(t *testing.T) {
 	sent := "You work on pull request #4127.\n\nPush your changes to it, then resolve\nwhat they address."
 	told := map[string]string{source.PromptKey(sent): "agent-pr: push & resolve #4127"}
@@ -992,9 +957,8 @@ func TestTaskPrompt(t *testing.T) {
 	}
 }
 
-// The reviews and comments hidden on GitHub: apart (out of what waits on
-// me, answers, edits), folded in the Discussion tab, why told, their body
-// not shown; their threads on their own
+// Hidden reviews and comments are left out of what waits on me, answers and
+// edits; folded in the Discussion tab, why told, body not shown.
 func TestDiscussionHidden(t *testing.T) {
 	raw := `{"discussion_reviews":[
 	  {"id":"R1","author":"bot","state":"COMMENTED","body":"Old findings","at":"2026-12-16T10:00:00Z","hidden":"outdated"},
@@ -1019,9 +983,8 @@ func TestDiscussionHidden(t *testing.T) {
 	}
 }
 
-// Its Overview tab wide enough for two columns: its reviews and its checks
-// side by side, the edge between them joined to the pane's head and to the
-// description's rule; narrower, or no reviews, one under the other
+// Wide enough, the Overview tab puts reviews and checks side by side;
+// narrower, or with no reviews, one under the other.
 func TestOverviewColumns(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 300, 40)

@@ -22,9 +22,8 @@ func longDiff(files, lines int) string {
 	return b.String()
 }
 
-// atTop: whether the line with text in view is atop the pane's window,
-// under its file's head: the pane's head's bottom, then its file's (its
-// border, its name, its rule), then it
+// atTop: whether the line with text is atop the pane's window, under its
+// file's head.
 func atTop(view, text string) bool {
 	lines := strings.Split(ansi.Strip(view), "\n")
 	file := strings.TrimSuffix(text, " starts") + ".rb"
@@ -37,10 +36,8 @@ func atTop(view, text string) bool {
 	return false
 }
 
-// Full screen, on the Code tab, a file at a time: ctrl+n, ctrl+p the
-// next file, the previous one, its first hunk atop the window under its
-// head, marked; þ ß none further in it: as it was. Beside the list: from
-// row to row needing me still
+// A file at a time; þ and ß stop at its ends. Beside the list: from row to
+// row
 func TestHunkJumps(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 150, 40
@@ -66,7 +63,7 @@ func TestHunkJumps(t *testing.T) {
 	if !atTop(m.View(), "f2 starts") {
 		t.Errorf("back: not atop")
 	}
-	// The arrow on it, alone; scrolled off, gone
+	// The arrow on it alone; scrolled off, gone.
 	if v := screen(m); strings.Count(v, gHunk) != 1 || !strings.Contains(v, gHunk+"  1 │ + f2 starts") {
 		t.Errorf("no arrow on it:\n%s", v)
 	}
@@ -92,8 +89,8 @@ func TestHunkJumps(t *testing.T) {
 	if v := screen(m); m.scroll != was || !strings.Contains(v, "f5 starts") {
 		t.Errorf("past the last: moved (%d, was %d):\n%s", m.scroll, was, v)
 	}
-	// G, gg: in the file shown, its last one marked, the window at its
-	// end; its first, at its top
+	// G and gg: the file shown's last hunk marked, the window at its end;
+	// its first, at its top.
 	press(m, "G")
 	if v := screen(m); m.hunkAt() != m.paneHunks[len(m.paneHunks)-1] || !strings.Contains(v, "line 29") || !strings.Contains(v, "The last file") {
 		t.Errorf("G: not on the last, at the end (%d):\n%s", m.hunkAt(), v)
@@ -144,11 +141,11 @@ func TestHunkJumpPinned(t *testing.T) {
 	t.Errorf("not shown:\n%s", strings.Join(lines, "\n"))
 }
 
-// The hunk arrow shown always: none jumped to, on the window's first hunk
-// in sight; scrolled, on the first one in sight then
+// The hunk arrow shown always: none jumped to, on the window's first hunk in
+// sight; scrolled, on the first one in sight then
 func TestHunkArrowAlways(t *testing.T) {
 	m, _ := focusModel(t, longDiff(3, 12))
-	press(m, "tab") // beside the list: every file
+	press(m, "tab")
 	if !strings.Contains(m.View(), gHunk) {
 		t.Fatalf("no arrow, none jumped to:\n%s", screen(m))
 	}
@@ -164,9 +161,8 @@ func TestHunkArrowAlways(t *testing.T) {
 	}
 }
 
-// A diff's tab: kept as built while it's moved in, its files picked, other
-// messages come (a large one takes long to draw, j held piled up); built
-// again once what it shows changed: a comment, a file viewed, the colors
+// A large one takes long to draw, so j held piles up. Built again once what
+// it shows changes
 func TestDiffKept(t *testing.T) {
 	m, _ := focusModel(t, longDiff(3, 30))
 	key := detailKey(m.selected())

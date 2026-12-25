@@ -24,22 +24,21 @@ import (
 	"deck/transcript"
 )
 
-// The outside world, stubbed: scripts run, shell functions called (each
-// answering from replies: output, or an error when it starts with "!"),
-// trackers rerun
+// The outside world, stubbed: each shell function answers from replies; "!"
+// starts an error.
 type stubs struct {
 	ran, called, reran, focused, copied []string
-	told, failed                        []string // the notifications
-	diffs                               []string // the diffs fetched (github_pr_diff: as a row's shown, whatever its tab), apart from called
-	noise                               []string // the repositories' noise asked for (github_noise, see noise.go), apart from called
-	viewed                              []string // pull requests' files viewed, asked for, marked (github_viewed, github_mark_viewed: see viewed.go), apart from called
+	told, failed                        []string
+	diffs                               []string // github_pr_diff, apart from called: as a row's shown, whatever its tab
+	noise                               []string // github_noise, apart from called
+	viewed                              []string // github_viewed, github_mark_viewed, apart from called
 	replies                             map[string]string
 	shown                               map[string]bool // pages a browser window shows
-	exited                              chan error      // the scripts' end, as act tells it: closed
+	exited                              chan error      // the scripts' end, closed as act tells it
 }
 
-// lastOf: the last call to fn (its arguments too; "": none), whatever
-// came after it (the details shown, fetched)
+// lastOf: the last call to fn, its arguments too ("": none), whatever came
+// after it
 func (s *stubs) lastOf(fn string) string {
 	for _, c := range slices.Backward(s.called) {
 		if strings.HasPrefix(c, fn+" ") {
@@ -49,7 +48,6 @@ func (s *stubs) lastOf(fn string) string {
 	return ""
 }
 
-// times: how many of the calls hold text
 func (s *stubs) times(text string) int { return strings.Count(strings.Join(s.called, "\n"), text) }
 
 func (s *stubs) last(list []string) string {
@@ -87,7 +85,7 @@ func demoModel(t *testing.T) (*model, *stubs) {
 		switch fn {
 		case "github_pr_diff":
 			s.diffs = append(s.diffs, fn+" "+strings.Join(args, " "))
-		case "github_pr_head_oid": // with each diff: see rowDiff.head
+		case "github_pr_head_oid":
 		case "github_viewed", "github_mark_viewed":
 			s.viewed = append(s.viewed, fn+" "+strings.Join(args, " "))
 			if _, ok := s.replies[fn]; !ok && fn == "github_viewed" {
@@ -123,7 +121,6 @@ func putFile(t *testing.T, path, text string) {
 	}
 }
 
-// demoOn: demoModel, its row key selected, its tab shown
 func demoOn(t *testing.T, key string, tab int) (*model, *stubs) {
 	t.Helper()
 	m, s := demoModel(t)
@@ -142,7 +139,6 @@ func colorsOn(t *testing.T, p termenv.Profile) {
 	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
 }
 
-// alicesTicket: selected, in the projects' view: folded with the closed ones
 func alicesTicket(t *testing.T, m *model) {
 	t.Helper()
 	press(m, "b", "z", "a")
@@ -150,7 +146,7 @@ func alicesTicket(t *testing.T, m *model) {
 }
 
 // localWork: the local work on web selected, its agent's directory a
-// temporary one, diff its changes, base (pushed, unpushed) where they start
+// temporary one; base: where the local work starts
 func localWork(t *testing.T, m *model, s *stubs, diff, base string) *board.Row {
 	t.Helper()
 	s.replies["work_diff"] = diff
@@ -162,28 +158,24 @@ func localWork(t *testing.T, m *model, s *stubs, diff, base string) *board.Row {
 	return r
 }
 
-// polled: the frame, the shown agent's transcript read again
 func polled(m *model) string {
 	m.pollArmed = false
 	m.Update(m.pollTranscript()())
 	return screen(m)
 }
 
-// readsLog: the agents' transcripts, all at path
 func readsLog(m *model, path string) {
 	m.logs = map[string]*agentLog{}
 	m.where = func(string) (string, string) { return path, "claude" }
 }
 
-// drain runs cmd and what follows from it, as Bubble Tea would, skipping
-// the animations (and what takes longer than a moment: the cursor's blink)
-// showTab: the pane open on tab, what it shows fetched (as a key's, see
-// Update)
 func showTab(m *model, tab int) {
 	m.setTab(tab)
 	drain(m, tea.Batch(m.pollTranscript(), m.fetchDetails()))
 }
 
+// drain runs cmd and what follows from it, as Bubble Tea would, skipping the
+// animations (and what takes longer than a moment: the cursor's blink)
 func drain(m *model, cmd tea.Cmd) {
 	if cmd == nil {
 		return
@@ -203,7 +195,7 @@ func drain(m *model, cmd tea.Cmd) {
 			drain(m, c)
 		}
 	default:
-		if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice && v.Type().Elem() == reflect.TypeOf(tea.Cmd(nil)) { // tea.Sequence's
+		if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice && v.Type().Elem() == reflect.TypeOf(tea.Cmd(nil)) { // tea.Sequence's, a slice of commands
 			for i := range v.Len() {
 				drain(m, v.Index(i).Interface().(tea.Cmd))
 			}
@@ -214,7 +206,7 @@ func drain(m *model, cmd tea.Cmd) {
 	}
 }
 
-// picked: the label of the picker's item under the cursor ("": none)
+// picked: the label under the cursor ("": none)
 func picked(m *model) string {
 	if p := m.picker; p != nil {
 		if shown := p.shown(); p.sel < len(shown) {
@@ -224,7 +216,6 @@ func picked(m *model) string {
 	return ""
 }
 
-// pickable: the labels of the picker's items
 func pickable(m *model) []string {
 	var out []string
 	if m.picker != nil {
@@ -297,7 +288,6 @@ func typed(m *model, text string) {
 	}
 }
 
-// pick selects the row with this label
 func pick(t *testing.T, m *model, label string) {
 	t.Helper()
 	for i, r := range m.visible {
@@ -309,7 +299,6 @@ func pick(t *testing.T, m *model, label string) {
 	t.Fatalf("no row %s", label)
 }
 
-// pickKey selects the row with this key, returning where it is
 func pickKey(t *testing.T, m *model, key string) int {
 	t.Helper()
 	for i, r := range m.visible {
@@ -326,7 +315,7 @@ func TestFlow(t *testing.T) {
 	m, s := demoModel(t)
 
 	pickKey(t, m, "pr:acme/api#4127")
-	// #4127, details: its Checks, one failing (landed on its agent's)
+	// #4127: its Checks, one failing
 	showTab(m, tabMain)
 	if !strings.Contains(m.View(), "spec/models/invoice_spec.rb:88") {
 		t.Fatal("checks not shown")
@@ -338,7 +327,7 @@ func TestFlow(t *testing.T) {
 		t.Fatalf("filter 'review' kept %d rows", got)
 	}
 	press(m, "esc", "esc")
-	staged := 0 // the projects' view's rows apart
+	staged := 0
 	for _, r := range m.rows {
 		if r.Group != board.Projects {
 			staged++
@@ -350,7 +339,7 @@ func TestFlow(t *testing.T) {
 
 	pickKey(t, m, "agent:1")
 	press(m, "j", "t") // local work: not checked out on this machine
-	press(m, "j", "f") // #4127: fix
+	press(m, "j", "f")
 	want := []string{"agent-pr --send fix acme/api 4127"}
 	if strings.Join(s.ran, "|") != strings.Join(want, "|") {
 		t.Fatalf("ran %q, want %q", s.ran, want)
@@ -359,13 +348,13 @@ func TestFlow(t *testing.T) {
 	for _, size := range [][2]int{{80, 20}, {119, 30}, {200, 50}, {30, 5}} {
 		resize(m, size[0], size[1])
 		_ = m.View()
-		press(m, "tab") // full
+		press(m, "tab")
 		_ = m.View()
 		press(m, "tab")
 	}
 }
 
-// A reload keeps the cursor on its row, and flags the rows that changed
+// The cursor stays on its row; rows that changed are flagged.
 func TestReload(t *testing.T) {
 	m, _ := demoModel(t)
 	key := "local:1"
@@ -375,7 +364,7 @@ func TestReload(t *testing.T) {
 	var ci, same *board.Row
 	for _, r := range rows {
 		switch r.Key {
-		case "agent:1": // a row above it goes
+		case "agent:1":
 			continue
 		case "pr:acme/api#4133": // its CI passes
 			r.CI, ci = "SUCCESS", r
@@ -393,12 +382,12 @@ func TestReload(t *testing.T) {
 	}
 }
 
-// pressMerge: s on the row, then its picker's merge step picked (to join
-// the queue, to leave it, its page's merge box); no picker: nothing more
+// pressMerge: s on the row, then its picker's merge step picked; no picker:
+// nothing more
 func pressMerge(m *model) { pressStatus(m, "queue", "dequeue", "page") }
 
-// pressStatus: s on the row, then the first of its picker's items valued
-// one of values picked (enter); no picker, no such item: nothing more
+// pressStatus: s on the row, then the first picker item valued one of values
+// picked; no picker, or no such item: nothing more
 func pressStatus(m *model, values ...string) {
 	press(m, "s")
 	if m.picker == nil {
@@ -426,7 +415,7 @@ func TestMergeQueue(t *testing.T) {
 	if want := "queue_concerns FAILURE APPROVED CHECKS_FAILING 1 2 acme/api 4127 yes"; s.called[0] != want {
 		t.Fatalf("called %q, want %q", s.called[0], want)
 	}
-	press(m, "enter") // answers nothing
+	press(m, "enter")
 	if m.confirm == nil {
 		t.Fatal("Enter answered")
 	}
@@ -444,20 +433,17 @@ func TestMergeQueue(t *testing.T) {
 		t.Fatal("result not told")
 	}
 
-	// Leaving it: no question
 	pick(t, m, "#4102")
 	pressMerge(m)
 	if m.confirm != nil || s.last(s.called) != "toggle_queue acme/api 4102 in" {
 		t.Fatalf("dequeue: %q", s.last(s.called))
 	}
 
-	// Not ready: its page, at the merge box
 	pick(t, m, "#4133")
 	pressMerge(m)
 	if s.last(s.ran) != "browser-kiosk https://github.com/acme/api/pull/4133#issue-comment-box" {
 		t.Fatalf("ran %q", s.last(s.ran))
 	}
-	// A window on it already: that one, as o does
 	s.shown["https://github.com/acme/api/pull/4133"] = true
 	ran := len(s.ran)
 	pressMerge(m)
@@ -466,7 +452,6 @@ func TestMergeQueue(t *testing.T) {
 	}
 	delete(s.shown, "https://github.com/acme/api/pull/4133")
 
-	// Its checks failing: not queued blind, said, in red
 	s.replies["queue_concerns"] = "!timed out"
 	pick(t, m, "#4127")
 	n := len(s.called)
@@ -475,7 +460,6 @@ func TestMergeQueue(t *testing.T) {
 		t.Fatalf("its checks failing: queued, or not told: %q %q", s.last(s.failed), s.called[n:])
 	}
 
-	// GitHub refuses: said, in red
 	s.replies["queue_concerns"] = ""
 	s.replies["toggle_queue"] = "!not mergeable"
 	pick(t, m, "#4127")
@@ -485,9 +469,8 @@ func TestMergeQueue(t *testing.T) {
 	}
 }
 
-// Queued (or dequeued): only it refreshed, at once even while a refresh is
-// under way, the loading bar over its CI and review until it is, no
-// refresh told
+// Queued or dequeued: only its row refreshes, at once even while a refresh
+// is under way; its CI and review show loading until it does.
 func TestMergeQueueSyncsItsRow(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["queue_concerns"] = ""
@@ -498,7 +481,7 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	}
 	pick(t, m, "#4102")
 	r := m.selected()
-	line := func() string { return rowShown(m, r.Key) } // its row, as shown
+	line := func() string { return rowShown(m, r.Key) }
 	idle := line()
 	pressMerge(m)
 	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || m.syncing[r.Key] != 1 {
@@ -512,7 +495,7 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 		strings.Contains(status, "merge queue…") {
 		t.Fatal("told in the status line")
 	}
-	pressMerge(m) // under way: not again
+	pressMerge(m)
 	if n := s.times("toggle_queue"); n != 1 || !strings.Contains(m.note, "still under way") {
 		t.Fatalf("toggled %d times, note %q", n, m.note)
 	}
@@ -528,7 +511,7 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 		t.Fatalf("reran %q, syncing %v", s.reran, m.syncing)
 	}
 	close(done)
-	m.Update(refreshedMsg{}) // the refresh's end: not its
+	m.Update(refreshedMsg{})
 	if m.syncing[r.Key] == 0 {
 		t.Fatal("unmarked before its refresh ended")
 	}
@@ -538,13 +521,12 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	}
 }
 
-// A ticket saved: done once saved (its row unmarked, its edit on it), the
-// trackers catching up unseen; saved twice before either is listed: both
-// edits on its row, until the last of their reruns ends
+// A saved ticket is done at once, its row unmarked; saved twice before
+// either is listed, both edits show until the last rerun ends.
 func TestTicketEditsHeldUntilListed(t *testing.T) {
 	m, _ := demoModel(t)
 	r := m.rows[0]
-	m.hold(r.Key) // as workOn does
+	m.hold(r.Key)
 	m.hold(r.Key)
 	m.Update(doneMsg{rerun: []string{"linear-issues"}, key: r.Key, edit: func(r *board.Row) { r.Title = "one" }})
 	m.Update(doneMsg{rerun: []string{"linear-issues"}, key: r.Key, edit: func(r *board.Row) { r.Author = "two" }})
@@ -580,11 +562,11 @@ func TestPromptNewAgent(t *testing.T) {
 	if v := screen(m); !strings.Contains(v, gAgents+"  a prompt, or /skill") || strings.Contains(v, "❯ a prompt") {
 		t.Errorf("not the agents' glyph before the prompt:\n%s", v)
 	}
-	if ansi.Strip(m.ask.lead) != "agent on " || m.ask.heading != "acme/api#4133" { // its lead dimmed, what it's for bold
+	if ansi.Strip(m.ask.lead) != "agent on " || m.ask.heading != "acme/api#4133" {
 		t.Errorf("heading: %q %q", m.ask.lead, m.ask.heading)
 	}
 	typed(m, "/ap")
-	press(m, "enter") // picked and sent
+	press(m, "enter")
 	if want := "agent-pr --prompt /approve fix acme/api 4133"; s.last(s.ran) != want {
 		t.Fatalf("ran %q, want %q", s.last(s.ran), want)
 	}
@@ -600,7 +582,6 @@ func TestPromptNewAgent(t *testing.T) {
 	}
 }
 
-// Esc backs out of things, never out of the app
 func TestEscStays(t *testing.T) {
 	m, _ := demoModel(t)
 	for i := 0; i < 3; i++ {
@@ -612,8 +593,6 @@ func TestEscStays(t *testing.T) {
 	}
 }
 
-// j walks the rows in the order they show, section by section (each's
-// kinds in their order, see listRank)
 func TestWalkInShownOrder(t *testing.T) {
 	m, _ := demoModel(t)
 	var ranks [][2]int
@@ -628,7 +607,6 @@ func TestWalkInShownOrder(t *testing.T) {
 	}
 }
 
-// Every line of a frame fits the window, however narrow
 func TestFrameFits(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, width := range []int{30, 60, 90, 170} {
@@ -641,9 +619,8 @@ func TestFrameFits(t *testing.T) {
 	}
 }
 
-// The Agent tab of an agent just started, its transcript not written yet:
-// nothing said yet (not an error), checked as often; shown once written. One
-// read, gone since: an error
+// Not written yet: no error, read again each check; once read and then gone:
+// an error.
 func TestAgentTabTranscriptNotYetWritten(t *testing.T) {
 	m, _ := demoModel(t)
 	path := filepath.Join(t.TempDir(), "s.jsonl")
@@ -678,8 +655,7 @@ func TestAgentTabTranscriptNotYetWritten(t *testing.T) {
 	}
 }
 
-// The Agent tab: the transcript of the agent on the row, at its end, read
-// again as it grows
+// Its transcript shown at its end, read again as it grows.
 func TestAgentTab(t *testing.T) {
 	m, _ := demoModel(t)
 	path := filepath.Join(t.TempDir(), "s.jsonl")
@@ -697,11 +673,10 @@ func TestAgentTab(t *testing.T) {
 	readsLog(m, path)
 	resize(m, 170, 20)
 	pick(t, m, "api")
-	press(m, "tab") // the Agent tab, read at once
+	press(m, "tab")
 	if v := m.View(); !strings.Contains(v, "line 39") || strings.Contains(v, "line 0 ") {
 		t.Fatal("not at its end")
 	}
-	// The next check, due: the file unchanged, not read again
 	_, cmd := m.Update(pollMsg{})
 	if cmd == nil {
 		t.Fatal("no check due")
@@ -731,15 +706,13 @@ func TestAgentTab(t *testing.T) {
 		t.Fatalf("pgup: not back to its start, scroll %d:\n%s", m.scroll, v)
 	}
 
-	// A pull request I review without one: no Agent tab, its Overview tab
-	// first; back on the row with one, its Agent tab again
 	pick(t, m, "#4120")
 	_, cmd = m.Update(pollMsg{})
 	drain(m, cmd)
 	if v := m.View(); m.shownTab() != tabMain || strings.Contains(v, "line 39") || strings.Contains(v, " Agent ") {
 		t.Fatalf("an Agent tab on a row without an agent:\n%s", v)
 	}
-	press(m, "ctrl+shift+tab") // no Agent tab: the last, Code
+	press(m, "ctrl+shift+tab")
 	if m.shownTab() != tabDiff {
 		t.Fatalf("ctrl+shift+tab: tab %d, want Code", m.shownTab())
 	}
@@ -747,20 +720,19 @@ func TestAgentTab(t *testing.T) {
 	if m.shownTab() != tabAgent || !strings.Contains(m.View(), "line 39") {
 		t.Fatal("Agent tab not back on a row with an agent")
 	}
-	// No pull request, no agent: no tab at all (no Checks, no Discussion)
 	pick(t, m, "web")
 	m.selected().Session = ""
 	if v := screen(m); !strings.Contains(v, "No pull request") || strings.Contains(v, "Checks") ||
 		strings.Contains(v, "Discussion") {
 		t.Fatalf("a pull request's tabs on a row without one:\n%s", v)
 	}
-	press(m, "ctrl+tab") // none to step to
+	press(m, "ctrl+tab")
 	if m.shownTab() != -1 {
 		t.Errorf("ctrl+tab: tab %d, want none", m.shownTab())
 	}
 }
 
-// g? shows the keys, in place of the list; ?, esc go back; q quits
+// g? shows the keys in place of the list; ?, esc go back.
 func TestHelp(t *testing.T) {
 	m, s := demoModel(t)
 	press(m, "g", "?")
@@ -775,7 +747,7 @@ func TestHelp(t *testing.T) {
 		if !m.help || !strings.Contains(m.View(), "Actions") {
 			t.Fatal("no help page")
 		}
-		press(m, "f") // keys do nothing there
+		press(m, "f")
 		press(m, back)
 		if m.help {
 			t.Fatalf("%s: still on the help page", back)
@@ -799,17 +771,17 @@ func TestHelp(t *testing.T) {
 // x closes the row's agent, once confirmed
 func TestStopAgent(t *testing.T) {
 	m, s := demoModel(t)
-	pick(t, m, "#4127") // its agent at work
+	pick(t, m, "#4127")
 	press(m, "x")
 	if m.confirm == nil || !strings.Contains(m.View(), "It's at work") {
 		t.Fatal("not asked")
 	}
-	press(m, "enter", "esc") // Enter answers nothing, esc cancels
+	press(m, "enter", "esc")
 	if m.confirm != nil || len(s.called) > 0 {
 		t.Fatalf("closed it unasked: %q", s.called)
 	}
 	press(m, "x", "y")
-	if s.last(s.called) != "agent_stop 2" || m.note != "" || len(s.told) > 0 { // its row tells
+	if s.last(s.called) != "agent_stop 2" || m.note != "" || len(s.told) > 0 {
 		t.Fatalf("called %q, told %q %q", s.called, m.note, s.told)
 	}
 
@@ -819,17 +791,15 @@ func TestStopAgent(t *testing.T) {
 		t.Fatal("a gone agent not told")
 	}
 
-	pick(t, m, "web") // no agent
+	pick(t, m, "web")
 	press(m, "x")
 	if m.confirm != nil || m.note != "No agent there" {
 		t.Fatal("asked to close no agent")
 	}
 }
 
-// ctrl+tab, ctrl+shift+tab step the details' tabs (hidden, a narrow
-// window's list alone: nothing, the row kept; h, l: nothing either);
-// ctrl+n, ctrl+p: the next row, the previous one, full screen too;
-// pgdn/pgup scroll them half their height
+// ctrl+tab, ctrl+shift+tab step the details' tabs; ctrl+n, ctrl+p the rows;
+// pgdn, pgup scroll the details half their height.
 func TestCtrlNavigation(t *testing.T) {
 	m, _ := demoModel(t)
 	ctrl := func(k tea.KeyType) { _, cmd := m.Update(tea.KeyMsg{Type: k}); drain(m, cmd) }
@@ -841,7 +811,6 @@ func TestCtrlNavigation(t *testing.T) {
 	}
 	m.width = 0
 	pickKey(t, m, "pr:acme/api#4127")
-	// (its details beside the list)
 	tab = m.shownTab()
 	press(m, "h", "l", "left", "right")
 	if m.shownTab() != tab {
@@ -872,15 +841,15 @@ func TestCtrlNavigation(t *testing.T) {
 	}
 	press(m, "tab")
 	press(m, "tab")
-	at := pickKey(t, m, "pr:acme/api#4127") // an agent on it, its Agent tab first
+	at := pickKey(t, m, "pr:acme/api#4127")
 	press(m, "tab")
-	showTab(m, tabMain) // Checks: from the top
+	showTab(m, tabMain)
 	half := m.listHeight() / 2
 	press(m, "pgdown", "pgdown", "pgup")
 	if m.scroll != half || m.cursor != at {
 		t.Fatalf("pgdown, pgdown, pgup: scroll %d (want %d), cursor %d", m.scroll, half, m.cursor)
 	}
-	showTab(m, tabAgent) // Agent: from its end
+	showTab(m, tabAgent)
 	press(m, "pgup")
 	if m.scroll != half {
 		t.Fatalf("agent tab scroll %d", m.scroll)
@@ -901,7 +870,7 @@ func TestPromptProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(home, ".project"), []byte("~/dev/api\n"), 0o644)
-	pick(t, m, "#4120") // someone else's: no matter
+	pick(t, m, "#4120")
 	press(m, "I")
 	if m.ask == nil || !strings.Contains(m.View(), "agent in api") {
 		t.Fatal("no prompt")
@@ -916,9 +885,8 @@ func TestPromptProject(t *testing.T) {
 	}
 }
 
-// ctrl+v pastes the clipboard in the prompt (its read comes back as a
-// message of the input's own, handed back to it). The clipboard: a fake
-// xclip (and xsel, wl-paste), first in PATH, the real one left alone
+// The clipboard is a fake xclip (xsel, wl-paste too), first in PATH, so the
+// real one is left alone.
 func TestPasteClipboard(t *testing.T) {
 	bin := t.TempDir()
 	for _, tool := range []string{"xclip", "xsel", "wl-paste"} {
@@ -940,16 +908,15 @@ func TestPasteClipboard(t *testing.T) {
 	}
 }
 
-// The prompt: a line, growing with line breaks pasted, or typed with
-// shift+enter (alt+enter, as kitty sends it in deck); Enter sends it all
+// shift+enter (alt+enter, as kitty sends it in deck) types a line break;
+// Enter sends all.
 func TestMultilinePrompt(t *testing.T) {
 	m, s := demoModel(t)
-	pick(t, m, "api") // the agent's row: its prompt goes to agent_prompt
+	pick(t, m, "api")
 	press(m, "i")
 	if m.ask.input.Height() != 1 {
 		t.Fatalf("height %d, want 1", m.ask.input.Height())
 	}
-	// Typed, then a line break: the line typed stays in sight
 	typed(m, "typed")
 	m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
 	if v := m.View(); !strings.Contains(v, gAgents+"  typed") {
@@ -966,8 +933,8 @@ func TestMultilinePrompt(t *testing.T) {
 	if m.ask.input.Height() != 3 {
 		t.Fatalf("height %d, want 3", m.ask.input.Height())
 	}
-	// Every line in sight, the first too (a line break typed at one line
-	// tall once scrolled it out)
+	// The first line too: once, a line break at one line tall scrolled it
+	// out.
 	if v := m.View(); !strings.Contains(v, "first") || !strings.Contains(v, "third") {
 		t.Fatalf("a line out of sight:\n%s", v)
 	}
@@ -980,8 +947,8 @@ func TestMultilinePrompt(t *testing.T) {
 	}
 }
 
-// f (or s) on a row with no agent: an egg in its place, until one's up on
-// it, spawnShown at most
+// f (or s) on a row with no agent: an egg in it, until one's up, spawnShown
+// at most.
 func TestSpawnPlaceholder(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "#4133")
@@ -993,7 +960,6 @@ func TestSpawnPlaceholder(t *testing.T) {
 	if !strings.Contains(rowShown(m, r.Key), gAgentSpawning) {
 		t.Fatal("no egg")
 	}
-	// Up: its face instead
 	rows, _ := demoRows(time.Now())
 	for _, row := range rows {
 		if row.Key == r.Key {
@@ -1004,7 +970,6 @@ func TestSpawnPlaceholder(t *testing.T) {
 	if strings.Contains(rowShown(m, r.Key), gAgentSpawning) {
 		t.Fatal("egg kept with its agent up")
 	}
-	// Never up: gone in time
 	rows, _ = demoRows(time.Now())
 	m.Update(boardMsg{rows: rows})
 	pick(t, m, "#4133")
@@ -1015,9 +980,8 @@ func TestSpawnPlaceholder(t *testing.T) {
 	}
 }
 
-// f on a row: its Agent tab at once, switched to, its agent starting
-// told (on its card, see TestSpawnPrompt); up, its transcript there, the
-// tab kept; moved away and back, on it still
+// f on a row: its Agent tab at once, switched to; the tab stays once moved
+// away and back.
 func TestSpawnAgentTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "#4133")
@@ -1045,9 +1009,8 @@ func TestSpawnAgentTab(t *testing.T) {
 	}
 }
 
-// Its agent starting: its first prompt, as a turn to come: mine (s:
-// --prompt), else agent-pr's, its mark's (none yet: what it's for); on
-// its card, its agent starting told on it, as Thinking
+// Its first prompt, as a turn to come: mine (s: --prompt), else agent-pr's;
+// shown as Thinking on its card.
 func TestSpawnPrompt(t *testing.T) {
 	m, _ := demoModel(t)
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
@@ -1076,7 +1039,7 @@ func TestSpawnPrompt(t *testing.T) {
 	}
 }
 
-// A row's title in its agent's color, as its face; an idle agent's plain
+// An idle agent's title stays plain.
 func TestTitleInAgentColor(t *testing.T) {
 	colorsOn(t, termenv.ANSI)
 	m, _ := demoModel(t)
@@ -1093,7 +1056,7 @@ func TestTitleInAgentColor(t *testing.T) {
 				t.Errorf("%s: title not in its agent's %s color: %q", r.Label(), r.Agent, line)
 			}
 			seen++
-		case !strings.Contains(line, " "+start) && !strings.Contains(line, "\x1b[0m"+start): // after its size, unstyled
+		case !strings.Contains(line, " "+start) && !strings.Contains(line, "\x1b[0m"+start):
 			t.Errorf("%s: title styled: %q", r.Label(), line)
 		}
 	}
@@ -1102,8 +1065,7 @@ func TestTitleInAgentColor(t *testing.T) {
 	}
 }
 
-// Tools run one after another, folded in a line telling them; one alone,
-// as is
+// One tool alone is not folded.
 func TestToolsFolded(t *testing.T) {
 	e := func(kind transcript.Kind, name, text string, failed bool) transcript.Entry {
 		return transcript.Entry{Kind: kind, Name: name, Text: text, Error: failed}
@@ -1128,12 +1090,12 @@ func TestToolsFolded(t *testing.T) {
 	}
 }
 
-// The last prompt and all it answered since, as is; the rest (what came
-// before, the tools on the way), faint without a theme
+// The last prompt and its answer stay as they are; the rest is faint without
+// a theme.
 func TestTranscriptPastFaint(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	defer func(s, p lipgloss.Style) { soft, past = s, p }(soft, past)
-	soft, past = dim, dim // no theme's: see TestLastCallsSoft, TestPastSaid
+	soft, past = dim, dim
 	e := func(kind transcript.Kind, text string) transcript.Entry {
 		return transcript.Entry{Kind: kind, Text: text}
 	}
@@ -1168,8 +1130,8 @@ func TestTranscriptPastFaint(t *testing.T) {
 	}
 }
 
-// Earlier turns: their prompts, what was answered, a step back, not faint
-// (their tools, what these returned: faint), their dimmed parts dimmed still
+// Earlier turns' prompts and answers are not faint; their tools and what
+// they returned are.
 func TestPastSaid(t *testing.T) {
 	was, wasPast := lipgloss.ColorProfile(), past
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -1199,8 +1161,8 @@ func TestPastSaid(t *testing.T) {
 	}
 }
 
-// The tools the last turn called: between its text and what's faint (what
-// they returned, the turns before), folded or not; without a theme, faint
+// The last turn's tools sit between its text and what's faint; without a
+// theme, faint.
 func TestLastCallsSoft(t *testing.T) {
 	was, wasSoft := lipgloss.ColorProfile(), soft
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -1249,12 +1211,11 @@ func TestLastCallsSoft(t *testing.T) {
 	}
 }
 
-// agent-pr ended with no spawn under way (nothing to fix, one on it
-// already, a failure): no egg; a spawn under way, the egg kept, as an
-// earlier f's end leaves a later one's
+// agent-pr ended with no spawn under way (nothing to fix, one already, a
+// failure): no egg. A later spawn's egg stays.
 func TestSpawnNoneComing(t *testing.T) {
 	m, s := demoModel(t)
-	s.replies["pr_spawning_now"] = "!" // no mark
+	s.replies["pr_spawning_now"] = "!"
 	pick(t, m, "#4133")
 	press(m, "f")
 	if n := len(s.called); n < 2 || s.called[n-2] != "pr_spawning_now acme/api#4133" || s.called[n-1] != "pr_agent acme/api#4133" {
@@ -1264,7 +1225,6 @@ func TestSpawnNoneComing(t *testing.T) {
 		t.Fatal("egg kept, none coming")
 	}
 
-	// A later spawn's egg: not dropped by an earlier one's end
 	s.exited = make(chan error) // agent-pr still running
 	press(m, "f")
 	stale := spawnEndedMsg{key: m.selected().Key, at: m.now.Add(-time.Minute)}
@@ -1274,8 +1234,8 @@ func TestSpawnNoneComing(t *testing.T) {
 	}
 }
 
-// Its agent up as agent-pr ends, its mark gone, its row not read again yet:
-// on its way still, its Agent tab held, then that agent's
+// Its agent up as agent-pr ends, its row not read again yet: still on its
+// way, its Agent tab held.
 func TestSpawnTabHeld(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["pr_spawning_now"], s.replies["pr_agent"] = "!", "new"
@@ -1296,9 +1256,8 @@ func TestSpawnTabHeld(t *testing.T) {
 	}
 }
 
-// Its agent up on a checkout of it, read before its worktree was on its
-// branch: on its way still, its Agent tab held, till it's on its own row; there
-// to stay: its egg gone in a while
+// Its agent up on a checkout, read before the worktree was on its branch:
+// the Agent tab held until it's on its own row.
 func TestSpawnTabHeldBelow(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["pr_spawning_now"], s.replies["pr_agent"] = "!", "new"
@@ -1335,7 +1294,6 @@ func TestSpawnTabHeldBelow(t *testing.T) {
 	}
 }
 
-// rowShown: the row of key, as shown
 func rowShown(m *model, key string) string {
 	for _, r := range m.visible {
 		if r.Key == key {
@@ -1345,18 +1303,18 @@ func rowShown(m *model, key string) string {
 	return ""
 }
 
-// An agent not started, told why: a red egg, the why in its Agent tab, until
-// x dismisses it
+// An agent not started shows a red egg; the why is in its Agent tab until x
+// dismisses it.
 func TestUnspawnedWhy(t *testing.T) {
 	m, s := demoModel(t)
-	s.replies["pr_spawning_now"] = "!" // no mark: none coming
+	s.replies["pr_spawning_now"] = "!"
 	whys := map[string]string{}
 	var dismissed []string
 	m.readUnspawned = func() map[string]string { return whys }
 	m.dismiss = func(pr string) error { dismissed = append(dismissed, pr); delete(whys, pr); return nil }
 	pick(t, m, "#4133")
 	key := m.selected().Key
-	whys["acme/api#4133"] = "Nothing to fix: no conflict" // agent-pr's, as it ends
+	whys["acme/api#4133"] = "Nothing to fix: no conflict"
 	press(m, "f")
 	if m.eggFor(m.selected()) != eggFailed || !strings.Contains(rowShown(m, key), gAgentSpawning) {
 		t.Fatal("no red egg")
@@ -1367,7 +1325,7 @@ func TestUnspawnedWhy(t *testing.T) {
 	}
 	lipgloss.SetColorProfile(termenv.Ascii)
 	press(m, "tab")
-	showTab(m, tabAgent) // landed on before it failed: kept, see shownTab
+	showTab(m, tabAgent) // landed on before it failed, the tab kept
 	if v := m.View(); !strings.Contains(v, "No agent started") || !strings.Contains(v, "Nothing to fix: no conflict") {
 		t.Fatalf("why not told:\n%s", v)
 	}
@@ -1383,7 +1341,6 @@ func TestUnspawnedWhy(t *testing.T) {
 		t.Fatal("dismissed twice")
 	}
 
-	// An agent on it after all: its face, not the why
 	whys["acme/api#4133"] = "Not started: could not fetch"
 	m.unspawned = whys
 	m.selected().Agent, m.selected().Session = "running", "9"
@@ -1392,8 +1349,7 @@ func TestUnspawnedWhy(t *testing.T) {
 	}
 }
 
-// f on a pull request's other checkout: an agent on that pull request,
-// there
+// f on a pull request's other checkout: its agent there.
 func TestFixChild(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "api-4")
@@ -1405,8 +1361,7 @@ func TestFixChild(t *testing.T) {
 	}
 }
 
-// A long prompt, a word longer than the room left on its line (a path):
-// the input as tall as it wraps it, word by word, its end in sight
+// A word longer than the room left (a path) wraps as well, its end in sight.
 func TestLongPromptWraps(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 110, 40
@@ -1419,8 +1374,6 @@ func TestLongPromptWraps(t *testing.T) {
 	}
 }
 
-// wrappedRows: as many rows as the textarea wraps a line over, whatever
-// the line (the textarea tells its cursor's line's)
 func TestWrappedRowsAsTextarea(t *testing.T) {
 	words := []string{"a", "to", "test", "EDI-REQUEST", "/home/tlarrieu/dev/acme-books/app/tasks/maintenance/duplicate.rb", "é", "日本", " ", "  "}
 	rng := rand.New(rand.NewSource(1))
@@ -1444,8 +1397,7 @@ func TestWrappedRowsAsTextarea(t *testing.T) {
 	}
 }
 
-// Linked rows, as a tree draws them: a tee for each in its unit but the
-// last, a corner for that one
+// a tee for each linked row but the last, a corner for that one
 func TestLinkTree(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 130, 60
@@ -1462,8 +1414,7 @@ func TestLinkTree(t *testing.T) {
 	}
 }
 
-// A pull request failing, its checks still running: its cross blinking
-// with the running face, a second each; all done, the cross alone
+// Its cross blinks, a second each, while checks run; done, it stays.
 func TestFailingBlinks(t *testing.T) {
 	m, _ := demoModel(t)
 	find := func(key string) *board.Row {
@@ -1493,14 +1444,13 @@ func TestFailingBlinks(t *testing.T) {
 	}
 }
 
-// p: my Linear projects and my teams' boards, each a section (one with
-// nothing open too), their open tickets only (no branch, no agent), a
-// sub-issue under its parent, each its labels' glyphs (those set, their
-// names not) and assignee; mine left out (but over what's up for grabs
-// under it), others' folded, as closed ones; again: the stages'
+// p shows my Linear projects and my teams' boards, a section each: open
+// tickets only, sub-issues under their parent, each with its labels' glyphs
+// and assignee. Mine are left out, but over what's up for grabs; others' are
+// folded, as closed ones.
 func TestProjectsView(t *testing.T) {
 	m, _ := demoModel(t)
-	m.width, m.height = splitMin-1, 60 // the list alone
+	m.width, m.height = splitMin-1, 60
 	press(m, "b")
 	frame := screen(m)
 	einv, credit, team := strings.Index(frame, gProject+" E-invoicing"), strings.Index(frame, gProject+" Credit notes"),
@@ -1513,8 +1463,6 @@ func TestProjectsView(t *testing.T) {
 			t.Errorf("not a space's ticket: %s", r.Key)
 		}
 	}
-	// What's up for grabs: mine only over a sub-issue no one has (INV-28,
-	// over INV-29), others' folded (as closed ones), shown with za
 	for _, want := range []string{gLinkLast + " ", "Validate Factur-X", gAssignee + " me", "2 done · 1 taken · za: show", "1 taken · za: show"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("no %q in:\n%s", want, frame)
@@ -1546,10 +1494,9 @@ func TestProjectsView(t *testing.T) {
 	}
 }
 
-// ga: whom a ticket's assigned to, picked among its team's members: me
-// first (the cursor there; mine: on No one), No one, the others by name,
-// its assignee marked (picked: nothing saved); on its row at once (until
-// listed), the trackers asked again
+// ga picks the assignee among the team's members: me first, then No one,
+// then the others by name. Saved at once on its row; the trackers asked
+// again.
 func TestAssignTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
@@ -1578,8 +1525,6 @@ func TestAssignTicket(t *testing.T) {
 	if r := m.selected(); r.Ticket.Assignee != "me" || r.Faded {
 		t.Errorf("not mine on its row: %+v", r.Ticket)
 	}
-	// Reloaded from the cache not refreshed yet: still mine; the cursor on
-	// No one (its members not read again)
 	m.setRows(m.rows, m.status, false)
 	n := len(s.called)
 	press(m, "a")
@@ -1590,19 +1535,15 @@ func TestAssignTicket(t *testing.T) {
 	if s.lastOf("linear_save") != `linear_save INV-33 {"assignee":null}` || m.selected().Ticket.Assignee != "" || !m.selected().Italic {
 		t.Errorf("not unassigned: %q %+v", s.called, m.selected().Ticket)
 	}
-	// Someone else: by their id, faded
 	press(m, "a", "down", "down", "down", "enter")
 	if r := m.selected(); s.lastOf("linear_save") != `linear_save INV-33 {"assignee":"u2"}` || r.Ticket.Assignee != "Bob Durand" || !r.Faded || r.Italic {
 		t.Errorf("not Bob's: %q %+v", s.called, r.Ticket)
 	}
-	// Its assignee picked again: nothing saved
 	n = len(s.called)
 	press(m, "a", "down", "down", "down", "enter")
 	if len(s.called) != n || m.picker != nil {
 		t.Errorf("saved as it was: %q", s.called)
 	}
-	// In the stages' view too: a ticket of mine to no one, under its work
-	// still
 	press(m, "b")
 	pickKey(t, m, "linear:INV-12")
 	parent := m.selected().Parent
@@ -1615,17 +1556,14 @@ func TestAssignTicket(t *testing.T) {
 	}
 }
 
-// ga on a pull request: its organization's teams and people, my teams and
-// teammates listed, the others found typing (space typed too), me never;
-// those asked checked; those checked asked (tab), those unchecked no more.
-// Under a header each, teams, people, bots; a team's slug that is its name
-// again not shown, found typing. None kept yet: on mine alone at once, all
-// of them read behind
+// ga on a pull request lists the organization's teams and people, mine
+// first, the others found by typing, a team by its slug. Only mine show at
+// once; the rest are read behind.
 func TestRequestReviews(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_people"] = "team\tinvoicing\tInvoicing\tmine\nteam\tplatform\tPlatform\t-\nteam\tbilling-back-end-only\tBilling - Back-End only\tmine\n" +
 		"user\tme1\tMe Myself\tme\t-\nuser\tbob\tBob\tteammate\t-\nuser\trobo\trobo\tteammate\tbot\nuser\tzoe\tZoé Far\t-\t-\nuser\tyann\tyann\t-\t-\n"
-	s.replies["github_review_requests"] = "user:bob\nuser:out\n" // out: of the organization no more
+	s.replies["github_review_requests"] = "user:bob\nuser:out\n" // out: no longer of the organization
 	pickKey(t, m, "pr:acme/api#4127")
 	press(m, "a")
 	if m.picker == nil {
@@ -1641,15 +1579,13 @@ func TestRequestReviews(t *testing.T) {
 			shown = append(shown, l)
 		}
 	}
-	want := []string{gTelescope, "reviewers on acme/api#4127", // 8 of them: no count, all fitting at once; its title under it
+	want := []string{gTelescope, "reviewers on acme/api#4127",
 		"Teams", gHexagon + " Invoicing", gHexagon + " Billing - Back-End only",
 		"People", gHexagonChecked + " Bob", gHexagonChecked + " out", "Bots", gHexagon + " robo",
 		"type to find 3 others"}
 	if strings.Join(shown, "\n") != strings.Join(want, "\n") {
 		t.Errorf("not as listed:\n%s", frame)
 	}
-	// Bob off (checked first in his group: under the teams); a team and a
-	// person found typing on
 	press(m, "down", "down", "tab")
 	for _, k := range "plat" {
 		press(m, string(k))
@@ -1658,7 +1594,7 @@ func TestRequestReviews(t *testing.T) {
 	for range "plat" {
 		press(m, "backspace")
 	}
-	for _, k := range "billing-back" { // by its slug, not shown
+	for _, k := range "billing-back" {
 		press(m, string(k))
 	}
 	if frame := screen(m); !strings.Contains(frame, gHexagon+" Billing - Back-End only") {
@@ -1667,7 +1603,7 @@ func TestRequestReviews(t *testing.T) {
 	for range "billing-back" {
 		press(m, "backspace")
 	}
-	for _, k := range "zoe" { // by login
+	for _, k := range "zoe" {
 		press(m, string(k))
 	}
 	if frame := screen(m); !strings.Contains(frame, gHexagon+" Zoé Far  zoe") {
@@ -1686,7 +1622,6 @@ func TestRequestReviews(t *testing.T) {
 	if !strings.Contains(s.last(s.told), "#4127: review requested from") {
 		t.Errorf("note %q", s.last(s.told))
 	}
-	// Nothing changed: nothing saved (its people not read again)
 	n := len(s.called)
 	press(m, "a", "enter")
 	if s.last(s.called) != "github_review_requests acme/api 4127" || len(s.called) != n+1 {
@@ -1694,8 +1629,8 @@ func TestRequestReviews(t *testing.T) {
 	}
 }
 
-// gl: its team's labels to pick from, its own checked; those checked added,
-// those unchecked removed
+// gl picks the team's labels, its own checked; those checked are added,
+// those unchecked removed.
 func TestLabelTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\nFrontend\n"
@@ -1711,11 +1646,9 @@ func TestLabelTicket(t *testing.T) {
 	if !strings.Contains(frame, gHexagonChecked+" Backend") || !strings.Contains(frame, gHexagonChecked+" Feature") {
 		t.Errorf("its labels not checked:\n%s", frame)
 	}
-	// Those no ticket of its team's has: found typing only
 	if strings.Contains(frame, "Bug") || !strings.Contains(frame, "type to find 2 others") {
 		t.Errorf("unused labels listed:\n%s", frame)
 	}
-	// Feature off (checked first: it's second), Frontend on (filtered to)
 	press(m, "down", "tab")
 	for _, k := range "front" {
 		press(m, string(k))
@@ -1730,22 +1663,20 @@ func TestLabelTicket(t *testing.T) {
 	if got := strings.Join(m.selected().Ticket.Labels, ","); got != "Backend,Frontend" {
 		t.Errorf("on its row: %q", got)
 	}
-	// Nothing changed: enter does nothing, not offered (its labels not read
-	// again); a label checked then unchecked, the same
 	n := len(s.called)
 	press(m, "l", "enter")
 	if len(s.called) != n || m.picker == nil {
 		t.Errorf("enter with nothing changed: saved, read again %q, or closed", s.called)
 	}
-	typed(m, "backend") // the one shown: unchecked, it'd move from under the cursor
+	typed(m, "backend") // the one shown, unchecked: it'd move from under the cursor
 	press(m, "tab", "tab", "enter")
 	if len(s.called) != n || m.picker == nil {
 		t.Errorf("enter, toggled back: saved %q, or closed", s.called)
 	}
 }
 
-// A team's labels, kept on disk: the picker at once, a run later; older
-// than listsFresh, read again behind it, kept anew
+// A team's labels kept on disk show at once; older than listsFresh, they're
+// read again behind.
 func TestLabelsKept(t *testing.T) {
 	dir := t.TempDir()
 	m, s := demoModel(t)
@@ -1780,8 +1711,7 @@ func TestLabelsKept(t *testing.T) {
 	}
 }
 
-// gm: another project of mine to pick, or none (its team's board); the row
-// moves there at once
+// gm picks another project of mine, or none; the row moves there at once.
 func TestMoveTicket(t *testing.T) {
 	m, s := demoModel(t)
 	alicesTicket(t, m)
@@ -1804,7 +1734,6 @@ func TestMoveTicket(t *testing.T) {
 	if s.lastOf("linear_save") != `linear_save INV-33 {"project":null}` || m.selected().Space != "team:t1" {
 		t.Errorf("not on its team's board: %q %q", s.called, m.selected().Space)
 	}
-	// In the stages' view: its project named in the title, not to pick
 	press(m, "b")
 	pickKey(t, m, "linear:INV-12")
 	press(m, "P")
@@ -1817,9 +1746,8 @@ func TestMoveTicket(t *testing.T) {
 	}
 }
 
-// gs: its status, picked among its team's in Linear's order, each with
-// its face, the cursor on its own (picked: nothing saved); saved, on its
-// row at once, the trackers asked again
+// gs picks the status among the team's, in Linear's order; saved on its row
+// at once.
 func TestTicketStatus(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_states"] = "s1\tBacklog\tbacklog\ns2\tTodo\tunstarted\ns3\tIn Progress\tstarted\n" +
@@ -1836,11 +1764,11 @@ func TestTicketStatus(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, frame)
 		}
 	}
-	press(m, "enter") // its own: nothing saved
+	press(m, "enter")
 	if m.picker != nil || strings.HasPrefix(s.last(s.called), "linear_save") {
 		t.Fatalf("its own status saved: %q", s.called)
 	}
-	press(m, "s", "down", "down", "enter") // On Hold
+	press(m, "s", "down", "down", "enter")
 	if s.lastOf("linear_save") != `linear_save INV-33 {"state":"s4"}` {
 		t.Fatalf("not saved: %q", s.called)
 	}
@@ -1852,8 +1780,8 @@ func TestTicketStatus(t *testing.T) {
 	}
 }
 
-// gp: its priority, picked in Linear's order (none first), each with its
-// face, the cursor on its own; saved, on its row at once
+// gp picks the priority in Linear's order, none first; saved on its row at
+// once.
 func TestTicketPriority(t *testing.T) {
 	m, s := demoModel(t)
 	alicesTicket(t, m)
@@ -1874,7 +1802,7 @@ func TestTicketPriority(t *testing.T) {
 		}
 		at += i + len(want)
 	}
-	press(m, "up", "enter") // Urgent
+	press(m, "up", "enter")
 	if s.lastOf("linear_save") != `linear_save INV-33 {"priority":1}` {
 		t.Fatalf("not saved: %q", s.called)
 	}
@@ -1883,8 +1811,8 @@ func TestTicketPriority(t *testing.T) {
 	}
 }
 
-// g waits for its second key: gg the first row; another, nothing (not
-// what it'd do alone)
+// g waits for its second key: gg goes to the first row, another key does
+// nothing.
 func TestGChords(t *testing.T) {
 	m, _ := demoModel(t)
 	press(m, "G", "g")
@@ -1901,8 +1829,8 @@ func TestGChords(t *testing.T) {
 	}
 }
 
-// The projects' view entered: nothing asked (linear-projects is polled
-// behind), no refresh told
+// Entering the projects' view asks nothing; linear-projects is polled
+// behind.
 func TestProjectsNotRefreshed(t *testing.T) {
 	m, s := demoModel(t)
 	press(m, "b")
@@ -1911,8 +1839,8 @@ func TestProjectsNotRefreshed(t *testing.T) {
 	}
 }
 
-// At start: each team's lists (labels, members) read behind, unless kept
-// and holding; on r, all of them
+// At start each team's lists are read behind, unless kept and holding; r
+// reads them all again.
 func TestWarmLists(t *testing.T) {
 	dir := t.TempDir()
 	m, s := demoModel(t)
@@ -1932,7 +1860,7 @@ func TestWarmLists(t *testing.T) {
 	if len(s.called) != 0 {
 		t.Errorf("read again, kept: %q", s.called)
 	}
-	// r: read again all the same, kept or not (a team's members changed)
+	// r reads them again even if kept: a team's members change.
 	s.replies["linear_members"] = "u1\tTom Me\tyes\nu2\tBob\t-\n"
 	drain(m, m.refreshAll())
 	members, _ = os.ReadFile(filepath.Join(dir, "members", "Invoicing"))
@@ -1941,9 +1869,8 @@ func TestWarmLists(t *testing.T) {
 	}
 }
 
-// The details always beside the list (a narrow window: the list alone);
-// full screen by tab alone (l, right, enter, a tab's number: not), left by
-// tab again (esc: not, its filter cleared)
+// The details always beside the list (a narrow window: the list alone); full
+// screen by tab alone, left by tab again.
 func TestOnlyTabShowsDetails(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 30)
@@ -1979,8 +1906,7 @@ func TestOnlyTabShowsDetails(t *testing.T) {
 	}
 }
 
-// A ticket worked on in one view: marked, and its edit shown, on its row
-// in the other view too; busy from both
+// Its mark and edit show in both views, busy from either.
 func TestTicketSyncedInBothViews(t *testing.T) {
 	m, _ := demoModel(t)
 	var rows []*board.Row
@@ -2011,8 +1937,7 @@ func TestTicketSyncedInBothViews(t *testing.T) {
 	}
 }
 
-// A row refreshed alone, its tracker failing: said, its row released; its
-// details fetched again
+// A failing row refresh releases its row; its details are fetched again.
 func TestRowRefreshFailure(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["queue_concerns"] = ""
@@ -2020,7 +1945,7 @@ func TestRowRefreshFailure(t *testing.T) {
 		s.reran = append(s.reran, strings.Join(trackers, " "))
 		return func() tea.Msg { return refreshedMsg{failed: []string{"merge-queue"}} }
 	}
-	resize(m, splitMin-1, 30) // the list alone: its details not fetched again at once
+	resize(m, splitMin-1, 30)
 	pick(t, m, "#4102")
 	r := m.selected()
 	d := m.details[detailKey(r)]
@@ -2034,15 +1959,14 @@ func TestRowRefreshFailure(t *testing.T) {
 	}
 }
 
-// An agent closed: on its row alone, nothing in the status line, other rows
-// free meanwhile
+// Other rows stay free meanwhile.
 func TestStopOnItsRow(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "agent:1")
 	r := m.selected()
 	m.sh = func(fn string, args ...string) (string, error) {
 		s.called = append(s.called, fn+" "+strings.Join(args, " "))
-		select {} // under way, all along
+		select {}
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
@@ -2056,8 +1980,8 @@ func TestStopOnItsRow(t *testing.T) {
 	}
 }
 
-// A ticket's labels, assignee, since when: not in the stages' view (the
-// Ticket tab tells; its assignee me)
+// Labels, assignee and since when are not in the stages' view; the Ticket
+// tab shows them.
 func TestTicketLabelsInStages(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
@@ -2072,16 +1996,14 @@ func TestTicketLabelsInStages(t *testing.T) {
 	t.Fatal("its row not shown")
 }
 
-// The settings edited: every tracker rerun, as r does, once at a time
-// (edited again meanwhile: once more, after)
+// Settings edited: every tracker reruns, once at a time.
 func TestSettingsRefresh(t *testing.T) {
 	m, s := demoModel(t)
 	_, cmd := m.Update(settingsMsg{})
 	if !m.refreshing {
 		t.Fatal("not refreshing")
 	}
-	// Edited again meanwhile: not twice at once, but once more after (the
-	// trackers under way may have read them before)
+	// the trackers under way may have read them before
 	m.Update(settingsMsg{})
 	if len(s.reran) != 1 {
 		t.Fatalf("refreshed twice at once: %q", s.reran)
@@ -2092,10 +2014,9 @@ func TestSettingsRefresh(t *testing.T) {
 	}
 }
 
-// p keeps the row in focus where there's one standing for it: a ticket's
-// own row in the other view; from a pull request (a checkout of it too), the
-// ticket under it, else one Linear attaches to it; none, the cursor as it
-// was
+// p keeps the row in focus where one stands for it: a ticket's own row in
+// the other view; from a pull request, its ticket, else the one Linear
+// attaches to it; none, the cursor stays.
 func TestSwitchKeepsRow(t *testing.T) {
 	m, _ := demoModel(t)
 	pr := &board.Row{Key: "pr:o/api#1", Group: board.Iterate, Repo: "o/api", Number: 1, Title: "PR 1"}
@@ -2127,7 +2048,7 @@ func TestSwitchKeepsRow(t *testing.T) {
 			t.Errorf("b back from %s: on %s, want %s", c.there, got, c.back)
 		}
 	}
-	pickKey(t, m, "pr:o/api#3") // no ticket: the cursor as it was
+	pickKey(t, m, "pr:o/api#3")
 	at := m.cursor
 	press(m, "b")
 	if m.mode != projectsMode || m.cursor != min(at, len(m.visible)-1) {
@@ -2135,9 +2056,8 @@ func TestSwitchKeepsRow(t *testing.T) {
 	}
 }
 
-// zz: the cursor's line in the middle of the list, as far as its ends allow
-// (a header a line or two down: snapped up to it, see viewList's snap);
-// z then another key: nothing
+// zz centres the cursor's row as far as the list's ends allow; a header a
+// line or two down snaps up to it.
 func TestCenterRow(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 120, 12
@@ -2145,7 +2065,7 @@ func TestCenterRow(t *testing.T) {
 	press(m, "G")
 	m.View()
 	bottom := m.offset
-	press(m, "g", "g") // from the top: the row kept in sight at the bottom, zz scrolling down to it
+	press(m, "g", "g")
 	m.View()
 	mid := len(m.visible) / 2
 	m.move(mid)
@@ -2173,7 +2093,7 @@ func TestCenterRow(t *testing.T) {
 	}
 }
 
-// yy copies the row's page (o's), told; y then another key: nothing
+// yy copies the row's page, told; y then another key: nothing
 func TestYank(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "API-3D9")
@@ -2187,13 +2107,12 @@ func TestYank(t *testing.T) {
 	}
 }
 
-// A section's count leaves out its closed tickets (shown faded)
 func TestCountOpenTickets(t *testing.T) {
 	m, _ := demoModel(t)
 	press(m, "b")
 	for _, line := range strings.Split(screen(m), "\n") {
 		if strings.Contains(line, "E-invoicing") {
-			if !strings.Contains(line, countGlyph(2)) { // INV-28 (over INV-29), INV-35: not INV-26, INV-27, nor INV-33 (Alice's: folded)
+			if !strings.Contains(line, countGlyph(2)) {
 				t.Errorf("E-invoicing counted: %q", line)
 			}
 			return
@@ -2202,8 +2121,6 @@ func TestCountOpenTickets(t *testing.T) {
 	t.Fatal("no E-invoicing section")
 }
 
-// The cursor's row on a background throughout, set again after each
-// styled part
 func TestShade(t *testing.T) {
 	r := lipgloss.NewRenderer(io.Discard)
 	r.SetColorProfile(termenv.TrueColor)
@@ -2217,7 +2134,6 @@ func TestShade(t *testing.T) {
 	}
 }
 
-// A card: its lines in a rounded border, width wide
 func TestCardBox(t *testing.T) {
 	got := cardBox([]string{"ab", "c"}, 8)
 	want := []string{"╭──────╮", "│ ab   │", "│ c    │", "╰──────╯"}
@@ -2226,13 +2142,12 @@ func TestCardBox(t *testing.T) {
 	}
 }
 
-// ga on a Sentry issue: the organization's users and teams, me first, No
-// one, the users by name, then the teams; picked: assigned in Sentry (a
-// team by its id), on its row at once, sentry-issues rerun
+// ga on a Sentry issue lists users, then teams (picked by id). Picked:
+// assigned in Sentry, on its row at once, sentry-issues rerun.
 func TestAssignIssue(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["sentry_assignees"] = "user:9\tTom Me\tyes\nuser:2\tBob Durand\t-\nuser:3\tAlice Martin\t-\nteam:7\t#payments\t-\n"
-	pick(t, m, "API-2Z1") // #payments'
+	pick(t, m, "API-2Z1")
 	press(m, "a")
 	if m.picker == nil || s.last(s.called) != "sentry_assignees "+sentryList {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
@@ -2254,21 +2169,19 @@ func TestAssignIssue(t *testing.T) {
 	if s.last(s.called) != `sentry_update 103 {"assignedTo":"user:9"}` || s.last(s.reran) != "sentry-issues" || m.selected().Issue.Assignee != "me" {
 		t.Fatalf("not mine: %q %q %+v", s.called, s.reran, m.selected().Issue)
 	}
-	// Mine: the cursor on No one; picked, no one's
 	press(m, "a", "enter")
 	if s.last(s.called) != `sentry_update 103 {"assignedTo":""}` || m.selected().Issue.Assignee != "" {
 		t.Fatalf("not no one's: %q %+v", s.called, m.selected().Issue)
 	}
-	// A team: by its id, its slug on the row (the Issue tab: its glyph)
+	// A team is assigned by its id; its slug shows on the row.
 	press(m, "a", "p", "a", "y", "enter")
 	if s.last(s.called) != `sentry_update 103 {"assignedTo":"team:7"}` || m.selected().Issue.Assignee != "#payments" {
 		t.Errorf("not the team's: %q %+v", s.called, m.selected().Issue)
 	}
 }
 
-// gs on a Sentry issue: resolved (in the next release too), archived (until
-// it escalates, it happens n times more, for good), as Sentry takes them; its row faded, sentry-issues
-// rerun (the view lists unresolved ones alone)
+// gs: resolved, or archived until it happens some more times; sentry-issues
+// reruns.
 func TestIssueStatus(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "API-2Z1")
@@ -2292,15 +2205,14 @@ func TestIssueStatus(t *testing.T) {
 		s.last(s.reran) != "sentry-issues" || !r.Faded {
 		t.Errorf("not archived: %q %q faded %v", s.called, s.reran, r.Faded)
 	}
-	// Until it happens 100 times more
 	press(m, "s", "down", "down", "down", "down", "enter")
 	if want := `sentry_update 103 {"status":"ignored","statusDetails":{"ignoreCount":100},"substatus":"archived_until_condition_met"}`; s.last(s.called) != want {
 		t.Errorf("not until 100 more: %q", s.called)
 	}
 }
 
-// A list read behind once at a time (some take 20 seconds: ga meanwhile
-// waits on that read, starting none of its own), again once it's in
+// A list read behind runs once at a time (some take 20 seconds); ga waits on
+// it rather than starting its own.
 func TestReadBehindOnce(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_people"] = "team\tinvoicing\tInvoicing\tmine\n"
@@ -2317,9 +2229,8 @@ func TestReadBehindOnce(t *testing.T) {
 	}
 }
 
-// e on a pull request: its open comments and threads acknowledged (or, none
-// open, those acknowledged open again: github_acknowledge tells), its
-// tracker asked again; on someone else's, review-queue
+// e acknowledges a pull request's open comments and threads, or reopens
+// those acknowledged when none are open.
 func TestAcknowledge(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "#4127")
@@ -2340,7 +2251,7 @@ func TestAcknowledge(t *testing.T) {
 		t.Errorf("threads alone: said %q", s.last(s.told))
 	}
 	s.replies["github_acknowledge"] = "unacknowledged 1"
-	pick(t, m, "#4120") // someone else's
+	pick(t, m, "#4120")
 	press(m, "e")
 	if s.last(s.reran) != "review-queue" || !strings.Contains(s.last(s.told), "1 acknowledgement undone") {
 		t.Fatalf("reran %q, said %q", s.reran, s.last(s.told))
@@ -2353,9 +2264,8 @@ func TestAcknowledge(t *testing.T) {
 	}
 }
 
-// e on a ticket done but talked about since: its latest comment
-// acknowledged, linear-issues rerun, the row closed again at once; on any
-// other ticket: nothing to acknowledge, nothing called
+// e on a done ticket talked about since acknowledges its latest comment; on
+// any other, nothing is called.
 func TestAcknowledgeTalk(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "INV-31")
@@ -2378,8 +2288,7 @@ func TestAcknowledgeTalk(t *testing.T) {
 	}
 }
 
-// The comments acknowledged of pull requests no longer listed: forgotten
-// as the board reloads; not while GitHub's unreachable
+// Not pruned while GitHub's unreachable.
 func TestPruneAcked(t *testing.T) {
 	m, _ := demoModel(t)
 	m.ackedFile = filepath.Join(t.TempDir(), "acknowledged")
@@ -2392,18 +2301,18 @@ func TestPruneAcked(t *testing.T) {
 		t.Fatalf("pruned, GitHub unreachable: %q", data)
 	}
 	_, cmd = m.Update(boardMsg{rows: m.rows, status: board.Status{}})
-	drain(m, cmd) // behind the loop
+	drain(m, cmd)
 	if data, _ := os.ReadFile(m.ackedFile); string(data) != kept {
 		t.Errorf("not pruned: %q", data)
 	}
 }
 
-// A result answered late (a list read, a prompt's plan, reviewers): not
-// replacing a dialog opened meanwhile, told ready instead
+// A late result does not replace a dialog opened meanwhile; it's told ready
+// instead.
 func TestLateDialog(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "#4127")
-	pressStatus(m, "close") // a confirmation open
+	pressStatus(m, "close")
 	c := m.confirm
 	if c == nil {
 		t.Fatal("no confirmation")
@@ -2425,8 +2334,7 @@ func TestLateDialog(t *testing.T) {
 	}
 }
 
-// A section's name too long for the list: cut, its header on its line
-// (wrapped, it pushed the view past the terminal's height)
+// Cut, not wrapped: wrapped, it pushed the view past the terminal's height.
 func TestLongSectionName(t *testing.T) {
 	m, _ := demoModel(t)
 	press(m, "b")
@@ -2445,8 +2353,7 @@ func TestLongSectionName(t *testing.T) {
 	}
 }
 
-// A row no longer listed: what was kept of it forgotten (its details, its
-// job logs); the others kept
+// Its details and job logs go; the others stay.
 func TestForget(t *testing.T) {
 	m, _ := demoModel(t)
 	m.details["pr:acme/api#4127"].Checks = append(m.details["pr:acme/api#4127"].Checks, check{URL: "https://kept/job/1"})
@@ -2462,11 +2369,9 @@ func TestForget(t *testing.T) {
 	}
 }
 
-// s on a pull request of mine: its lifecycle's picker, the current state
-// marked now, the cursor on the next sensible step; draft / ready at once (no question), its
-// row refreshed alone; what can't be done now dimmed, why said when picked,
-// the picker kept; closing asked first, then Reopen offered; the current
-// one picked: nothing. Someone else's, a merged one: no picker, why said
+// s on my pull request opens its lifecycle picker, the cursor on the next
+// sensible step; what can't be done now is dimmed, why said when picked.
+// Draft and ready apply at once; closing asks first.
 func TestPRStatus(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "#4127")
@@ -2487,12 +2392,12 @@ func TestPRStatus(t *testing.T) {
 	if got, want := strings.Join(items(), "|"), "Draft|Ready for review (now)|Merge when ready|Close"; got != want {
 		t.Fatalf("items %q, want %q", got, want)
 	}
-	if m.picker.items[m.picker.sel].label != "Merge when ready" { // the next sensible step
+	if m.picker.items[m.picker.sel].label != "Merge when ready" {
 		t.Errorf("cursor on %q", m.picker.items[m.picker.sel].label)
 	}
 	m.picker.sel = 1
 	n := len(s.called)
-	press(m, "enter") // now: as it is
+	press(m, "enter")
 	if m.picker != nil || len(s.called) != n {
 		t.Fatalf("now picked: %q", s.called[n:])
 	}
@@ -2502,7 +2407,6 @@ func TestPRStatus(t *testing.T) {
 	}
 	m.Update(syncedMsg{key: "pr:acme/api#4127"})
 
-	// A draft: the merge step dimmed, why said, the picker kept
 	r := m.selected()
 	r.Draft = true
 	press(m, "s")
@@ -2526,7 +2430,6 @@ func TestPRStatus(t *testing.T) {
 	m.Update(syncedMsg{key: "pr:acme/api#4127"})
 	r.Draft = false
 
-	// Closing: asked first, then closed, Reopen offered
 	pressStatus(m, "close")
 	if m.confirm == nil || !shown(m, "Close it") {
 		t.Fatal("not asked to close it")
@@ -2546,7 +2449,6 @@ func TestPRStatus(t *testing.T) {
 		t.Fatalf("reopen: confirm %v, called %q", m.confirm, s.last(s.called))
 	}
 
-	// Queued: draft and ready dimmed, leaving it offered, the cursor on it
 	pick(t, m, "#4102")
 	press(m, "s")
 	want := "Draft (in the merge queue: leave it first)|Ready for review (in the merge queue: leave it first)|Leave the merge queue|Close"
@@ -2556,7 +2458,7 @@ func TestPRStatus(t *testing.T) {
 	press(m, "esc")
 
 	n = len(s.called)
-	for _, label := range []string{"#4120", "#970", "#4090"} { // someone else's, merged ones
+	for _, label := range []string{"#4120", "#970", "#4090"} {
 		pick(t, m, label)
 		press(m, "s")
 		if m.picker != nil || m.confirm != nil || len(s.called) != n || !strings.Contains(m.note, "someone else's") && !strings.Contains(m.note, "merged") {
@@ -2565,9 +2467,8 @@ func TestPRStatus(t *testing.T) {
 	}
 }
 
-// The merge queue's dialog: the comments not hidden, each in a card as the
-// Discussion tab draws them, whole (but long ones), with no line counting
-// them
+// The merge queue's dialog shows the comments not hidden, each as a card, as
+// the Discussion tab draws them.
 func TestConfirmComments(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["queue_concerns"] = "Its CI fails\n" +
@@ -2588,8 +2489,8 @@ func TestConfirmComments(t *testing.T) {
 	}
 }
 
-// Þ, ẞ: the next section's first row, its own section's top, else the
-// previous section's; at the list's ends: where it is
+// Þ, ẞ: the next section's first row, else the previous one's; at the ends,
+// where it is.
 func TestNextSection(t *testing.T) {
 	m, _ := demoModel(t)
 	sec := func(i int) string { return m.sectionKey(m.visible[i]) }
@@ -2633,8 +2534,7 @@ func TestNextSection(t *testing.T) {
 	}
 }
 
-// $, u: the projects' view, the focus view (from either), the same again:
-// the stages'; space: nothing (the agents' view, gone)
+// $, u switch views; space does nothing (the agents' view is gone).
 func TestViewKeys(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, c := range []struct {
@@ -2648,7 +2548,7 @@ func TestViewKeys(t *testing.T) {
 	}
 }
 
-// à quits, as in my vim
+// à quits.
 func TestQuitKeys(t *testing.T) {
 	m, _ := demoModel(t)
 	cmd := m.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("à")})
@@ -2660,10 +2560,9 @@ func TestQuitKeys(t *testing.T) {
 	}
 }
 
-// tab: the details across the window, the list hidden; tab again: back
-// beside it (esc: not, enter: nothing, another view: back beside it). Full,
-// j, k, gg, G, ctrl+d/u move in the details, þ ß Þ ẞ nothing. Too narrow
-// for a split: the list alone, tab the details alone
+// tab shows the details across the window, the list hidden; tab again, or
+// another view, brings the list back. Too narrow for a split: the list
+// alone.
 func TestTabFull(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 30)
@@ -2679,18 +2578,16 @@ func TestTabFull(t *testing.T) {
 	}
 	for i, c := range []struct{ key, want string }{
 		{"enter", "split"}, {"esc", "split"}, {"tab", "full"}, {"esc", "full"}, {"enter", "full"}, {"tab", "split"},
-		{"tab", "full"}, {"u", "split"}, {"tab", "full"}, {"b", "split"}, // another view: beside the list
+		{"tab", "full"}, {"u", "split"}, {"tab", "full"}, {"b", "split"},
 	} {
 		press(m, c.key)
 		if got := state(); got != c.want {
 			t.Fatalf("%d, %s: %s, want %s", i, c.key, got, c.want)
 		}
 	}
-	// Full, the moves in the details (as in a vim buffer), the row kept;
-	// the jumps from row to row: nothing
 	press(m, "b")
-	pickKey(t, m, "linear:INV-31") // a long description
-	m.setTab(tabMain)              // its Ticket tab: from its top, see fromEnd
+	pickKey(t, m, "linear:INV-31")
+	m.setTab(tabMain)
 	press(m, "tab")
 	at := m.cursor
 	press(m, "j", "j")
@@ -2713,7 +2610,7 @@ func TestTabFull(t *testing.T) {
 	if m.scroll != 0 || m.cursor != at || state() != "full" {
 		t.Errorf("ctrl+u, then the jumps: scroll %d, cursor %d (was %d), %s", m.scroll, m.cursor, at, state())
 	}
-	press(m, "tab", "j") // the list again: its rows
+	press(m, "tab", "j")
 	if m.cursor != at+1 {
 		t.Errorf("j, split: cursor %d, was %d", m.cursor, at)
 	}
@@ -2726,8 +2623,8 @@ func TestTabFull(t *testing.T) {
 	}
 }
 
-// þ, ß: from row to row needing me or with an idle agent, around; the
-// others passed; none: said so
+// þ, ß step to the next row needing me or with an idle agent, around; none:
+// said so.
 func TestNextWaiting(t *testing.T) {
 	m, _ := demoModel(t)
 	var want []string
@@ -2767,8 +2664,8 @@ func TestNextWaiting(t *testing.T) {
 	}
 }
 
-// An agent (linear.agents, see linear_members): after No one, its own
-// glyph, so noted; picked, the ticket delegated to it, whose it is kept
+// An agent (linear.agents) is offered after No one; picked, the ticket is
+// delegated to it.
 func TestDelegateTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu9\tJeanClaude\tagent\n"
@@ -2791,7 +2688,6 @@ func TestDelegateTicket(t *testing.T) {
 	if r.Ticket.Assignee != "Alice Martin" || r.Ticket.Delegate != "JeanClaude" {
 		t.Fatalf("not delegated on its row, or its assignee changed: %+v", r.Ticket)
 	}
-	// Shown: its glyph on its row, its name with it in the Ticket tab
 	if row := ansi.Strip(m.row(r, m.measure(), 160, false)); !strings.Contains(row, gAppUser) {
 		t.Errorf("no delegate on its row: %q", row)
 	}
@@ -2799,15 +2695,13 @@ func TestDelegateTicket(t *testing.T) {
 	if v := screen(m); !strings.Contains(v, gAppUser+" JeanClaude") {
 		t.Errorf("no delegate in the Ticket tab:\n%s", v)
 	}
-	// Its session, as deck's own agents': running for so long, done so
-	// long ago
 	r.Ticket.Session, r.Ticket.SessionAt = "running", m.now.Add(-4*time.Minute)
-	m.gen++ // its tab drawn again, as a reload would
+	m.gen++
 	if v := screen(m); !strings.Contains(v, gAppUser+" JeanClaude running 4m") {
 		t.Errorf("not running:\n%s", v)
 	}
 	r.Ticket.Session, r.Ticket.SessionAt = "done", m.now.Add(-2*time.Hour)
-	m.gen++ // its tab drawn again, as a reload would
+	m.gen++
 	if v := screen(m); !strings.Contains(v, gAppUser+" JeanClaude done 2h ago") {
 		t.Errorf("not done:\n%s", v)
 	}
@@ -2816,10 +2710,8 @@ func TestDelegateTicket(t *testing.T) {
 	}
 }
 
-// A card each turn: its prompt strong after gPrompt, a rule under it, then
-// what came of it, no blank line at their ends nor under the rule; what
-// came before a prompt, a card of its own; a prompt not answered yet,
-// alone
+// A card each turn: the prompt, a rule under it, then its answer; no blank
+// line at their ends. What came before a prompt is a card of its own.
 func TestTranscriptCards(t *testing.T) {
 	e := func(kind transcript.Kind, text string) transcript.Entry {
 		return transcript.Entry{Kind: kind, Text: text}
@@ -2851,9 +2743,8 @@ func TestTranscriptCards(t *testing.T) {
 	}
 }
 
-// p on a pull request of mine: its agent to push, resolve what it
-// addressed (none on it: one on its way, as f's); on a checkout of it:
-// there; on someone else's, or nothing to commit nor push: nothing run
+// p on my pull request: its agent pushes and resolves what it addressed; on
+// someone else's, or with nothing to commit or push, nothing runs.
 func TestPushFor(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
@@ -2893,15 +2784,13 @@ func TestPushFor(t *testing.T) {
 	}
 }
 
-// renderTranscript: a card each turn, one under another, as the Discussion
-// tab's threads
 func renderTranscript(entries []transcript.Entry, width int) []string {
 	cards, _, last := renderTurns(entries, width, turnsView{})
 	return append(cards, last...)
 }
 
-// An action over (its trackers rerun, see doneMsg): the row's details
-// fetched again at once, not once the trackers are over
+// When an action is over, the row's details are fetched at once, not after
+// the trackers.
 func TestDoneFetchesAtOnce(t *testing.T) {
 	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	r := m.selected()
@@ -2915,9 +2804,8 @@ func TestDoneFetchesAtOnce(t *testing.T) {
 	}
 }
 
-// i on an agent's row, the cursor moved off it before its prompt's place
-// is known: the prompt in a dialog, as a new agent's (its glyph, its
-// heading), sent to that agent
+// i on an agent's row, the cursor moved off before its place is known: the
+// prompt goes to that agent from a dialog.
 func TestPromptMovedOff(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "api")
@@ -2932,7 +2820,6 @@ func TestPromptMovedOff(t *testing.T) {
 	}
 }
 
-// transcriptTurns: turnsIn, its tools unfolded or not
 func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]string {
 	return turnsIn(entries, width, turnsView{open: open})
 }

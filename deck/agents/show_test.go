@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// Left for deck, taken once; awesome failing (a Lua error too): told; one
-// left long ago: not shown
+// Taken once; awesome failing (a Lua error too) is told; one left long ago
+// is not shown.
 func TestShown(t *testing.T) {
 	w := newWorld(t, list)
 	awesome := func(body string) {

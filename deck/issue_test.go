@@ -8,10 +8,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The Issue tab: its exception first (its full name), then a card (its
-// level, substatus, priority's glyph, whose face; how often, where), its
-// message, then where it was raised first (its file, plain, its code
-// around its line), the frames leading there, its causes
+// The Issue tab shows the exception, a card of facts, the message, where it
+// was first raised, the frames and the causes, in that order.
 func TestIssueTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "API-3F2")
@@ -27,8 +25,6 @@ func TestIssueTab(t *testing.T) {
 	if strings.Contains(view, "Checks") {
 		t.Error("a pull request's tabs on an issue")
 	}
-	// One card, each part under a rule: the exception, its facts, its
-	// message, its frames, its cause
 	pane := ansi.Strip(strings.Join(issueTab(m.selected(), m.issues[m.selected().Issue.ID], 70, m.now, ""), "\n"))
 	last := 0
 	for _, part := range []string{"Money::RoundingError", "regressed", "cannot round", "app/models/money.rb:31", "Caused by"} {
@@ -46,7 +42,6 @@ func TestIssueTab(t *testing.T) {
 		strings.Index(pane, "28 def round") > strings.Index(pane, "app/models/invoice.rb:58") {
 		t.Errorf("not the code where it was raised, numbered, its line marked, before its callers:\n%s", pane)
 	}
-	// Its event, failing: the issue's own file, then why
 	pick(t, m, "API-2Z1")
 	view = screen(m)
 	for _, want := range []string{"app/jobs/payouts_job.rb", "in perform", "timed out", gReviewTeam + " payments"} {
@@ -56,7 +51,8 @@ func TestIssueTab(t *testing.T) {
 	}
 }
 
-// An issue's event, fetched as the pane opens on it, once (r: again)
+// An issue's event is fetched as the pane opens on it, once; r fetches
+// again.
 func TestFetchIssue(t *testing.T) {
 	m, s := demoModel(t)
 	delete(m.issues, "101")
@@ -75,7 +71,7 @@ func TestFetchIssue(t *testing.T) {
 	if n := s.times("sentry_issue_event 101"); n != 1 {
 		t.Errorf("fetched %d times", n)
 	}
-	showTab(m, tabMain) // back on it: landed on its Agent tab, its agent done
+	showTab(m, tabMain)
 	press(m, "r")
 	if n := s.times("sentry_issue_event 101"); n != 2 {
 		t.Errorf("r: fetched %d times", n)
@@ -85,13 +81,13 @@ func TestFetchIssue(t *testing.T) {
 	}
 }
 
-// On an issue with no agent: o opens its page, t tells; f starts an
-// agent investigating it, s one on my prompt: in its project's clone, at
-// origin's default branch fetched, told about it, on its row (AGENT_PR)
+// On an issue with no agent: o opens its page, t tells; f starts an agent
+// investigating it, s one on my prompt, in its project's clone at origin's
+// default branch (fetched first).
 func TestIssueKeys(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "API-3D9")
-	s.shown["https://acme.sentry.io/issues/102/"] = true // a window on it: focused
+	s.shown["https://acme.sentry.io/issues/102/"] = true
 	press(m, "o")
 	if s.last(s.focused) != "https://acme.sentry.io/issues/102/" {
 		t.Errorf("o: %q", s.focused)
@@ -107,7 +103,7 @@ func TestIssueKeys(t *testing.T) {
 	dir := t.TempDir()
 	m.selected().Home = dir
 	s.replies["git"] = "!not a repository"
-	s.replies["git_fresh_default"] = "abc123" // from origin's default branch, fetched
+	s.replies["git_fresh_default"] = "abc123"
 	press(m, "f")
 	env := "AGENT_DIR=" + dir + " AGENT_PR=sentry:102 AGENT_CONTEXT=You work on the Sentry issue API-3D9 " +
 		"(https://acme.sentry.io/issues/102/), of the api project: Faraday::TimeoutError: Net::ReadTimeout"
@@ -141,8 +137,7 @@ func TestIssueKeys(t *testing.T) {
 	}
 }
 
-// An issue with its agent: T takes it over, f says so; its pane shows
-// its Agent tab, and its Issue tab
+// T takes an issue's agent over; f says so.
 func TestIssueAgent(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "API-3F2")
@@ -173,8 +168,7 @@ func TestIssueAgent(t *testing.T) {
 	}
 }
 
-// Its Agent tab shown: its event not fetched (only once its Issue tab
-// shows), as a pull request's details
+// Its Agent tab doesn't fetch its event; only the Issue tab does.
 func TestIssueAgentTabNoFetch(t *testing.T) {
 	m, s := demoModel(t)
 	delete(m.issues, "101")

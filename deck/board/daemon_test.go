@@ -6,8 +6,7 @@ import (
 	"deck/source"
 )
 
-// An agent somewhere of mine, no work of its known: listed, in a terminal
-// or not
+// An agent of mine with no work known is listed, in a terminal or not.
 func TestAgentListed(t *testing.T) {
 	agent := func(s string) source.Record {
 		return source.Record{"session": s, "state": "idle", "project": "notes", "pr": "-", "since": "-", "started": "1"}

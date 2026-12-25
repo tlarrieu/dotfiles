@@ -40,8 +40,8 @@ func fake(t *testing.T, handler http.HandlerFunc) *Client {
 	return c
 }
 
-// A query: its variables sent, the token, its data decoded; GitHub's
-// errors: failing it, the data decoded still
+// A query sends its variables and the token, and decodes its data; GitHub's
+// errors fail it, the data decoded still.
 func TestQuery(t *testing.T) {
 	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
 		var got struct {
@@ -68,7 +68,6 @@ func TestQuery(t *testing.T) {
 	}
 }
 
-// A REST call: its body as JSON, its answer decoded
 func TestREST(t *testing.T) {
 	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -83,7 +82,6 @@ func TestREST(t *testing.T) {
 	}
 }
 
-// Why: as the trackers say it (github_why)
 func TestWhy(t *testing.T) {
 	status := func(code int, headers map[string]string, message string) error {
 		c := fake(t, func(w http.ResponseWriter, r *http.Request) {
@@ -123,7 +121,6 @@ func TestWhy(t *testing.T) {
 	}
 }
 
-// A call past its time: timed out
 func TestTimeout(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {

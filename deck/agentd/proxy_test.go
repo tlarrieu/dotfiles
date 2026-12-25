@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// What of claude's, as typed, is a session for the daemon, what the real
-// one's
+// Claude's typed input becomes a session for the daemon; what isn't a
+// session goes to the real one.
 func TestProxied(t *testing.T) {
 	const id = "01234567-89ab-cdef-0123-456789abcdef"
 	for args, want := range map[string]string{
@@ -64,8 +64,8 @@ func TestLastSession(t *testing.T) {
 	}
 }
 
-// Trusted: where Claude was told so, and under; a worktree of a repository
-// that is; not one that only claims to be; where I said yes, there alone
+// Trusted only where Claude was told so, and below; a worktree of a real
+// repository, not one that only claims to be.
 func TestTrusted(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -107,8 +107,7 @@ func TestTrusted(t *testing.T) {
 	check(filepath.Join(other, "sub"), false)
 }
 
-// The real claude in our place, what isn't a session's: its arguments, my
-// settings; no terminal: it too
+// The real claude runs for what isn't a session: its arguments, my settings.
 func TestRealClaude(t *testing.T) {
 	if apart(t) {
 		return
@@ -125,9 +124,8 @@ func TestRealClaude(t *testing.T) {
 	}
 }
 
-// What a spawn says of its agent: its row, as nothing it works on tells
-// one, its spawn's mark dropped; its own environment; one gone by itself:
-// told
+// A spawn's agent is told from its own environment; its spawn mark is
+// dropped; one gone by itself is told.
 func TestSpawnOwn(t *testing.T) {
 	if apart(t) {
 		return

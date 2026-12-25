@@ -18,8 +18,8 @@ import (
 	"deck/source"
 )
 
-// world: a machine of its own: home, runtime directory, deck
-// (DECK_BIN: deck agent list telling list)
+// world: a machine of its own: home, runtime directory, deck (DECK_BIN: deck
+// agent list telling list)
 type world struct{ home, runtime, bin string }
 
 func newWorld(t *testing.T, list string) *world {
@@ -103,8 +103,8 @@ const list = "#session\tstate\tpr\tproject\n" +
 	"s4\tmonitoring\to/r#3\tp\n" +
 	"s5\tdone\to/r#2\tp\n"
 
-// PRAgent: the agent on a pull request wanting me the most; Free:
-// whether an agent can take a prompt, else what it's at
+// PRAgent: the agent on a pull request wanting me the most; Free: whether an
+// agent can take a prompt, else what it's at
 func TestStates(t *testing.T) {
 	newWorld(t, list)
 	for pr, want := range map[string]string{"o/r#1": "s2", "o/r#2": "s5", "o/r#3": "s4", "o/r#9": ""} {
@@ -154,9 +154,6 @@ func TestStop(t *testing.T) {
 	}
 }
 
-// claudeTitle: the latest title (custom, else agent name, else AI),
-// cut to 90 characters; claudeSkills: mine, then the repository's
-// (mine first, by name)
 func TestClaude(t *testing.T) {
 	w := newWorld(t, list)
 	titles := []string{strings.Repeat("é", 90), "Agent", "", ""}
@@ -195,9 +192,8 @@ func TestClaude(t *testing.T) {
 	}
 }
 
-// PromptTold: by the sha256 of its text, its whitespace collapsed (as
-// agent_prompt_told had it), the latest 500 kept past 600; SpawningNow:
-// marks under 15 minutes old
+// PromptTold: by the sha256 of its text, its whitespace collapsed, the
+// latest 500 kept past 600; SpawningNow: marks under 15 minutes old
 func TestMarks(t *testing.T) {
 	newWorld(t, list)
 	told := filepath.Join(source.AgentsDir(), ".prompts")

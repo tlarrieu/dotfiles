@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// Whys of agents not started: read by pull request, dismissed
 func TestUnspawned(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	if err := os.MkdirAll(AgentsDir(), 0o755); err != nil {

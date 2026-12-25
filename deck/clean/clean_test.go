@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Control characters gone, the text around them kept: newlines, tabs,
-// accents, glyphs too
+// Control characters go, but not newlines or tabs; the text around them is
+// kept, accents and glyphs too.
 func TestString(t *testing.T) {
 	for in, want := range map[string]string{
 		"plain\tline\nnext é 日本 󰋙":        "plain\tline\nnext é 日本 󰋙",
@@ -22,8 +22,8 @@ func TestString(t *testing.T) {
 	}
 }
 
-// JSON's strings cleaned once decoded (their escapes made ESC then), nested
-// raw ones too, numbers kept whole
+// JSON strings are cleaned once decoded, escapes included, nested raw ones
+// too; numbers stay whole.
 func TestUnmarshal(t *testing.T) {
 	var v struct {
 		Title string

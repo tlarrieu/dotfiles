@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// fakeNotifications: notify-send and gdbus, told in a log (its path), not
-// shown; every id 7
+// fakeNotifications: notify-send and gdbus, logged to a file (its path)
+// rather than shown; every id is 7.
 func fakeNotifications(t *testing.T) string {
 	t.Helper()
 	bin := t.TempDir()
@@ -25,8 +25,8 @@ func fakeNotifications(t *testing.T) string {
 	return log
 }
 
-// A board's outcome: as a spawn's, the last closed first (its color kept,
-// were it replaced), its markup escaped, a failure expiring too
+// A board's outcome notifies as a spawn's does: the last one closed first,
+// its color kept when replaced, its markup escaped, a failure expiring too.
 func TestOutcome(t *testing.T) {
 	log := fakeNotifications(t)
 	for _, c := range []struct {
@@ -45,8 +45,8 @@ func TestOutcome(t *testing.T) {
 	}
 }
 
-// A spawn's: the one before closed (its color kept, were it replaced), a
-// failure staying up
+// A spawn's notification closes the one before, keeping its color if
+// replaced; a failure stays up.
 func TestSpawnNotify(t *testing.T) {
 	log := fakeNotifications(t)
 	t.Setenv("AGENT_NOTIFICATION", "")

@@ -9,8 +9,8 @@ import (
 	"deck/transcript"
 )
 
-// Its agent's request failing, tried again: why, and which try, on its last
-// card; got through (or answering since), Thinking again
+// An agent's request failing and tried again shows why, and which try, on
+// its last card; once it gets through, or answers, Thinking shows again.
 func TestRetryShown(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
 	path := filepath.Join(t.TempDir(), "s.jsonl")
@@ -43,9 +43,7 @@ func TestRetryShown(t *testing.T) {
 	}
 }
 
-// How long it's been at its latest prompt, past thinkingShort: told after
-// Thinking, by the second; its prompt long gone from the entries kept,
-// still; another prompt: from there
+// It keeps counting though the prompt is gone from the entries kept
 func TestThinkingFor(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
 	session, start := m.selected().Session, m.now

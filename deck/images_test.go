@@ -38,7 +38,7 @@ func pasteKey(m *model) {
 func TestPasteImageLive(t *testing.T) {
 	fakeImageClipboard(t)
 	m, s := demoModel(t)
-	pick(t, m, "api") // its agent
+	pick(t, m, "api")
 	press(m, "i")
 	typed(m, "look at ")
 	pasteKey(m)

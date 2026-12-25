@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// A file's last lines, however long they or the file are: as read whole
 func TestLastLines(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "t.jsonl")
 	for name, c := range map[string]struct{ lines, wide int }{
@@ -21,7 +20,7 @@ func TestLastLines(t *testing.T) {
 		for _, end := range []string{"", "{\"half"} {
 			_ = os.WriteFile(file, []byte(b.String()+end), 0o600)
 			want := min(c.lines, 50)
-			if end != "" && c.lines >= 50 { // one of the 50 the half line
+			if end != "" && c.lines >= 50 {
 				want = 49
 			}
 			got := lastLines(file, 50)
@@ -42,7 +41,7 @@ func TestLastLines(t *testing.T) {
 	}
 }
 
-// A title set, then another, its line half written, the file rewritten
+// The title's line half written, the file rewritten.
 func TestTitleAsItGrows(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "t.jsonl")
 	add := func(s string) {

@@ -9,8 +9,8 @@ import (
 	"deck/board"
 )
 
-// What came of something asked for: a notification, nothing in the bottom
-// line; why a key did nothing, there still, no notification
+// What's asked for gives a notification and nothing in the bottom line; why
+// a key did nothing stays there, with no notification.
 func TestTold(t *testing.T) {
 	m, s := demoModel(t)
 	m.Update(doneMsg{note: "#1: approved"})
@@ -28,13 +28,13 @@ func TestTold(t *testing.T) {
 	if m.note != "Yanked it" || len(s.told) != 1 {
 		t.Errorf("said %q, told %q", m.note, s.told)
 	}
-	m.Update(toldNote{true, "not shown"}) // told once: not again
+	m.Update(toldNote{true, "not shown"})
 	if m.note != "not shown" || !m.noteFailed || len(s.failed) != 2 {
 		t.Errorf("said %q, failed %q", m.note, s.failed)
 	}
 }
 
-// No notifications (the demo): the bottom line
+// With no notifications (the demo), what's told goes to the bottom line.
 func TestToldNowhere(t *testing.T) {
 	m := newModel(nil, board.Status{}, "")
 	if m.told("Saved"); m.note != "Saved" || m.noteFailed {
@@ -45,8 +45,8 @@ func TestToldNowhere(t *testing.T) {
 	}
 }
 
-// Each notification in place of the last, in order; one not shown handed back, the
-// next one over the last shown
+// Each notification replaces the last, in order. One not shown is handed
+// back, and the next replaces the last one shown.
 func TestNotifier(t *testing.T) {
 	sent, missed := make(chan string, 4), make(chan toldNote, 4)
 	notify := notifier(func(id string, failed bool, text string) (string, error) {

@@ -41,9 +41,8 @@ diff --git a/logo.png b/logo.png
 Binary files a/logo.png and b/logo.png differ
 `
 
-// A unified diff's files: renamed (from what), new, binary; its hunks'
-// lines numbered (the old code's on removed lines, the new's on others),
-// what they're in
+// a unified diff's files: renamed, new, binary; hunk lines numbered by the
+// old code on removed lines, the new's on others.
 func TestParseDiff(t *testing.T) {
 	d := parseDiff(sampleDiff)
 	if len(d.files) != 4 || d.left != 0 {
@@ -68,7 +67,8 @@ func TestParseDiff(t *testing.T) {
 		t.Errorf("binary: %+v", logo)
 	}
 
-	// Past the caps: the files left out counted, a file cut still counted whole
+	// Past the caps: the files left out counted, a file cut still counted
+	// whole
 	var big strings.Builder
 	for i := range diffMaxFiles + 3 {
 		fmt.Fprintf(&big, "diff --git a/f%d b/f%d\n@@ -1,1 +1,1 @@\n-a\n+b\n", i, i)
@@ -87,14 +87,11 @@ func TestParseDiff(t *testing.T) {
 	}
 }
 
-// A pull request's Code tab: GitHub's diff, fetched as its row's shown
-// (whatever its tab: the Code tab then at once), its files counted on the
-// tab; each under its path and counts
 func TestDiffTabPR(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_diff"] = sampleDiff
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion) // its Agent tab: nothing else fetched, as its details
+	showTab(m, tabDiscussion)
 	if s.last(s.diffs) != "github_pr_diff acme/api 4127" || m.shownTab() == tabDiff {
 		t.Fatalf("not fetched before its tab's shown: %q", s.diffs)
 	}
@@ -106,8 +103,8 @@ func TestDiffTabPR(t *testing.T) {
 			t.Errorf("no %q in:\n%s", want, view)
 		}
 	}
-	// A card a file, a rule over each hunk (two here: the renamed file's
-	// and the binary one's have none), the first one's under what it's in
+	// A card a file; a rule over each hunk, none for the renamed and binary
+	// files.
 	tab := ansi.Strip(strings.Join(diffTab(parseDiff(sampleDiff), nil, 80, time.Time{}, time.Time{}), "\n"))
 	if strings.Count(tab, "╭") != 4 || strings.Count(tab, "╰") != 4 || strings.Count(tab, "├") != 2 ||
 		strings.Index(tab, "├") > strings.Index(tab, "⋯ class Invoice") {
@@ -124,7 +121,7 @@ func TestDiffTabPR(t *testing.T) {
 	if len(s.diffs) == n {
 		t.Error("not fetched again, stale")
 	}
-	// Failing: why, unless fetched once (that kept)
+	// Failing: the error shows, unless an earlier fetch is kept.
 	s.replies["github_pr_diff"] = "!HTTP 502"
 	m.diffs[diffKey(m.selected())].stale()
 	drain(m, m.fetchDetails())
@@ -138,9 +135,7 @@ func TestDiffTabPR(t *testing.T) {
 	}
 }
 
-// Local work no pull request holds, checked out here: its Code tab (its
-// branch against its base, what's uncommitted), in place of "No pull
-// request"; with an agent, ctrl+tab between its Agent tab and it
+// No pull request: its branch against its base, and what's uncommitted
 func TestDiffTabWork(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["work_diff"] = sampleDiff
@@ -158,7 +153,7 @@ func TestDiffTabWork(t *testing.T) {
 		!strings.Contains(v, "app/models/invoice.rb") || strings.Contains(v, "Checks") {
 		t.Fatalf("its Code tab:\n%s", v)
 	}
-	r.Session = "1" // an agent on it
+	r.Session = "1"
 	showTab(m, tabAgent)
 	if m.shownTab() != tabAgent {
 		t.Fatalf("tab %d, want its Agent tab", m.shownTab())
@@ -171,16 +166,14 @@ func TestDiffTabWork(t *testing.T) {
 	if m.shownTab() != tabAgent {
 		t.Fatalf("ctrl+tab again: tab %d, want Agent", m.shownTab())
 	}
-	// Not checked out here: none
 	r.Session, r.Dir = "", ""
 	if workDiff(r) || !shown(m, "No pull request") {
 		t.Error("a diff with nothing checked out")
 	}
 }
 
-// In its cards: a rule between the lines' numbers and their code, no code
-// background but on what's added, removed (threads' code keeps its own); a
-// long path cut from the left, its file name and counts in sight
+// Code background only on added and removed lines. A long path is cut from
+// the left
 func TestDiffTabCards(t *testing.T) {
 	d := parseDiff(sampleDiff)
 	tab := ansi.Strip(strings.Join(diffTab(d, nil, 80, time.Time{}, time.Time{}), "\n"))
@@ -201,18 +194,14 @@ func TestDiffTabCards(t *testing.T) {
 	if title := card[1]; !strings.Contains(title, "…") || !strings.HasSuffix(title, "/invoice.rb │ +2 −1 │") {
 		t.Errorf("not cut from the left, its counts not in a cell at its end: %q", title)
 	}
-	// The cell's edge joining the card's top border, the rule under it
 	at := len([]rune(card[1][:strings.LastIndex(card[1], "│ +2")])) // by cell: its lines' box drawing is multibyte
 	if top, rule := []rune(card[0]), []rune(card[2]); at >= len(top) || at >= len(rule) || top[at] != '┬' || rule[at] != '┴' {
 		t.Errorf("its cell's edge not joined:\n%s", strings.Join(card[:3], "\n"))
 	}
 }
 
-// The review threads in the cards: each under the last line it's on (the
-// new code's by its numbers; LEFT, the old's), those lines marked, a bar
-// along it; a resolved one a line alone; an outdated one, or one on lines
-// not shown, not there (the Discussion tab's alone); another file's
-// neither
+// Under the last line it's on (LEFT: the old code's numbers). Outdated, or
+// on lines not shown: on the Discussion tab alone
 func TestDiffTabThreads(t *testing.T) {
 	now := time.Now()
 	threads := []thread{
@@ -249,8 +238,8 @@ func TestDiffTabThreads(t *testing.T) {
 		strings.Contains(tab, "▌") {
 		t.Errorf("not its lines alone marked (11, 12 new), as its bar:\n%s", tab)
 	}
-	// A line two threads are on: the most pressing one's color (open, a
-	// draft, resolved), as their bars'
+	// A line two threads are on takes the most pressing one's color: open, a
+	// draft, resolved.
 	open1, draft, done := thread{}, thread{Draft: true}, thread{Resolved: true}
 	if !(threadRank(open1) > threadRank(draft) && threadRank(draft) > threadRank(done)) ||
 		threadBar(open1).GetForeground() != accent.GetForeground() || threadBar(done).GetForeground() != dim.GetForeground() || threadBar(draft).GetForeground() != accent.GetForeground() {
@@ -259,7 +248,7 @@ func TestDiffTabThreads(t *testing.T) {
 	if !strings.Contains(rows[open], gThread+" open · bob · 0m ago") {
 		t.Errorf("its state not before its author: %q", rows[open])
 	}
-	if left := find("Why not keep sum?"); left != removed+4 { // under the removed line 11: the card's edge, its state and author, a rule, then it
+	if left := find("Why not keep sum?"); left != removed+4 {
 		t.Errorf("dave's (LEFT) not under the removed line 11:\n%s", tab)
 	}
 	if r := find("resolved · carol · 3 comments"); r != find("13 │")+2 || !strings.Contains(rows[r-1], "▎ ╭─") || !strings.Contains(rows[r+1], "▎ ╰─") {
@@ -273,9 +262,8 @@ func TestDiffTabThreads(t *testing.T) {
 	}
 }
 
-// On the added and removed lines' backgrounds (neovim's: see codes), no
-// sign before them in the cards, their backgrounds tell; without, signs
-// (threads' code elsewhere keeps them)
+// Where the background shows added and removed lines (neovim's), no sign
+// before them; without it, signs.
 func TestDiffTabNoSigns(t *testing.T) {
 	profile, added, removed := lipgloss.ColorProfile(), codes.added, codes.removed
 	defer func() {
@@ -290,8 +278,8 @@ func TestDiffTabNoSigns(t *testing.T) {
 	if !strings.Contains(bare, "12 │   [amount, 0].max") || !strings.Contains(bare, "11 │   lines.sum") || strings.Contains(bare, "│ +") || strings.Contains(bare, "│ -") {
 		t.Errorf("signs on their backgrounds:\n%s", bare)
 	}
-	// Its background across, its number too; the rule on it as its line
-	// (an added one's green, a removed one's red), elsewhere the cards'
+	// The background across the line, its number too; the rule on it takes
+	// the line's color.
 	rule := green.Render("│")
 	for k, row := range diffLines(lines, "x.rb", 80, plain(), true, nil) {
 		back := strings.Index(row, sgrOf(codes.added))
@@ -313,9 +301,7 @@ func TestDiffTabNoSigns(t *testing.T) {
 	}
 }
 
-// A ticket's, an issue's agent at work in a checkout: its Code tab too,
-// after their own, once fetched (under its Agent tab too); ctrl+tab through
-// all of them. Nothing changed: none
+// After their own, once fetched
 func TestDiffTabTicketWork(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["work_diff"] = sampleDiff
@@ -342,22 +328,21 @@ func TestDiffTabTicketWork(t *testing.T) {
 		!strings.Contains(v, "app/models/invoice.rb") {
 		t.Fatalf("its Code tab:\n%s", v)
 	}
-	// Nothing changed: none, its first shown instead (its agent's)
+	// Nothing changed: no Code tab; the Agent tab shown instead.
 	s.replies["work_diff"] = ""
 	m.diffs[diffKey(r)].stale()
 	drain(m, m.fetchDetails())
 	if m.codeShown(r) || m.shownTab() != tabAgent || shown(m, "Code") {
 		t.Errorf("a Code tab with nothing in it: tab %d", m.shownTab())
 	}
-	// Not checked out here: none
 	r.Dir = ""
 	if workDiff(r) || m.codeShown(r) {
 		t.Error("a diff with nothing checked out")
 	}
 }
 
-// Its work's Code tab chosen before its diff's fetched (deck --detail
-// code): where it lands meanwhile, then its Code tab once there
+// a Code tab chosen (deck --detail code) before its diff is fetched lands on
+// the Code tab once there.
 func TestDiffTabChosenEarly(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["work_diff"] = sampleDiff
@@ -375,13 +360,7 @@ func TestDiffTabChosenEarly(t *testing.T) {
 	}
 }
 
-// The Code tab scrolled, a line at a time, either way, windows of a few
-// heights: where it settles, the topmost file's head (its name, its counts)
-// pinned over the window's first lines exactly while some of its content
-// shows under it, what's hidden above on its border; none while its own top
-// shows. What's left of a file too short for its head and a line: snapped
-// past, on to the next one's top scrolling down, back to its head over its
-// content scrolling up
+// A file too short for its head and a line is snapped past
 func TestStickyFileHead(t *testing.T) {
 	const width = 60
 	full := diffTab(parseDiff(sampleDiff), nil, width, time.Time{}, time.Time{})
@@ -389,7 +368,7 @@ func TestStickyFileHead(t *testing.T) {
 	for i, l := range full {
 		plain[i] = ansi.Strip(l)
 	}
-	head := func(top int) string { // a card's head, as its line has it, inside its border
+	head := func(top int) string {
 		return strings.TrimSpace(strings.Trim(plain[top+1], "│"))
 	}
 	pinnedOnce, snappedOnce := false, false
@@ -398,7 +377,7 @@ func TestStickyFileHead(t *testing.T) {
 			for _, down := range []bool{true, false} {
 				at := snapSticky(full, start, n, down)
 				if at+n > len(full) {
-					continue // past the end: kept within it, see paneBody
+					continue
 				}
 				if again := snapSticky(full, at, n, down); again != at {
 					t.Errorf("n %d start %d down %v: snapped to %d, then %d", n, start, down, at, again)
@@ -415,7 +394,7 @@ func TestStickyFileHead(t *testing.T) {
 				end := at + n
 				lines := stickyHead(full, at, torn(full[at:end], at, len(full)-end, width), width)
 				top, bottom, inside := stickyCard(full, at)
-				content := false // lines of it in sight, as drawn, past its head
+				content := false
 				for i, l := range lines {
 					if a := at + i; inside && a > top+1 && a < bottom && l == full[a] {
 						content = true
@@ -439,9 +418,8 @@ func TestStickyFileHead(t *testing.T) {
 	}
 }
 
-// The Code tab scrolled down a line at a time: every window starts on a
-// file's top, its own or pinned (never on what's left of one), each
-// file's at most once in a row, in order
+// Every window starts on a file's top, its own or pinned, never on what's
+// left of one
 func TestStickySnapsInPane(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_diff"] = sampleDiff
@@ -450,14 +428,14 @@ func TestStickySnapsInPane(t *testing.T) {
 	m.height = 14
 	var seen []string
 	for range 40 {
-		lines := strings.Split(ansi.Strip(m.viewDetail(80)), "\n") // its title a line, its size's cell beside: see diffSize
+		lines := strings.Split(ansi.Strip(m.viewDetail(80)), "\n")
 		first := strings.TrimSpace(lines[4])
 		if !strings.HasPrefix(first, "╭") {
 			t.Fatalf("scroll %d: not a file's top first:\n%s", m.scroll, strings.Join(lines, "\n"))
 		}
-		name := strings.Join(strings.Fields(strings.Trim(strings.TrimSpace(lines[5]), "│")), " ") // its cell's padding aside
-		// Its counts' cell joined to its borders, pinned or not (┬ unless
-		// the top's label is where it'd go)
+		name := strings.Join(strings.Fields(strings.Trim(strings.TrimSpace(lines[5]), "│")), " ")
+		// Its counts' cell joined to its borders: ┬, unless the top's label
+		// is where it'd go.
 		head, top, rule := []rune(lines[5]), []rune(lines[4]), []rune(lines[6])
 		var bars []int
 		for i, r := range head {
@@ -465,7 +443,7 @@ func TestStickySnapsInPane(t *testing.T) {
 				bars = append(bars, i)
 			}
 		}
-		if under := strings.TrimSpace(lines[6]); len(bars) == 3 && (strings.HasPrefix(under, "├") || strings.HasPrefix(under, "╰")) { // a card's head: a rule, its border, under it
+		if under := strings.TrimSpace(lines[6]); len(bars) == 3 && (strings.HasPrefix(under, "├") || strings.HasPrefix(under, "╰")) {
 			at := bars[1]
 			if rule[at] != '┴' || top[at] != '┬' && top[at] != ' ' && !strings.ContainsRune("0123456789lines↑", top[at]) {
 				t.Errorf("scroll %d: its cell's edge not joined:\n%s", m.scroll, strings.Join(lines[4:7], "\n"))
@@ -482,9 +460,7 @@ func TestStickySnapsInPane(t *testing.T) {
 	}
 }
 
-// The Code tab scrolled into a file: its head pinned atop the window, one
-// with the card it heads: what's hidden above on its top border, its name,
-// a rule into its content (no box of its own, no count under it)
+// One with the card it heads: what's hidden above told on its top border
 func TestStickyFileHeadInPane(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_diff"] = sampleDiff
@@ -505,10 +481,8 @@ func TestStickyFileHeadInPane(t *testing.T) {
 	}
 }
 
-// The pane's head: a pull request's size in cells at its title's end,
-// their edges joined: GitHub's, its diff not fetched (or cut short, or
-// empty); its diff's once fetched, a cell each, its code's, its specs',
-// its noise's; local work's, its diff's, once fetched; a ticket's: none
+// GitHub's until its diff is fetched (or cut short, or empty), then a cell
+// each for code, specs and noise
 func TestDiffSize(t *testing.T) {
 	m, _ := demoModel(t)
 	m.specs = []string{"spec/**"}
@@ -543,7 +517,6 @@ func TestDiffSize(t *testing.T) {
 			t.Errorf("%v: %q, want %q", c.files, got, c.want)
 		}
 	}
-	// Its cells side by side, each its edge joined to the borders
 	size(code, spec)
 	head = headOf(t, screen(m), "#4127")
 	if !strings.HasSuffix(strings.TrimRight(head[1], " "), "│ +8 −2 │ "+gSpecMode+" +4 −1 │") || strings.Count(head[0], "┬") != 3 || strings.Count(head[2], "┴") != 3 {
@@ -566,9 +539,8 @@ func TestDiffSize(t *testing.T) {
 	}
 }
 
-// Its size's cells dimmed whole while its Code tab doesn't show their
-// files: specs a line each (but full screen, a file at a time), noise
-// hidden (h); local work's, all shown
+// Dimmed while the Code tab doesn't show their files. Local work's: all
+// shown
 func TestDiffSizeShown(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	m, _ := demoModel(t)
@@ -611,9 +583,8 @@ func TestDiffSizeShown(t *testing.T) {
 	}
 }
 
-// Its sizes beside its title, when it fits a line so; else a line of their
-// own under it, past a rule (the glyph's rule crossing it), its title the
-// whole width; my note under them
+// Beside the title when it fits a line, else under it. My note goes under
+// them
 func TestDiffSizeBelow(t *testing.T) {
 	sizes := []string{"+170 −44", gSpecMode + " +419 −0", gNoiseHidden + " +0 −2"}
 	head := func(title, note string) []string {

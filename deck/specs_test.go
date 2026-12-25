@@ -9,9 +9,8 @@ import (
 	"deck/settings"
 )
 
-// A spec and the code it tests, by their paths: mirrored under spec/ (the
-// root's, a pack's), a controller's request spec, beside it (__tests__
-// too); not those of another pack, nor another name
+// Mirrored under spec/ (the root's, a pack's), a controller's request spec,
+// __tests__. Not those of another pack, nor another name
 func TestSpecPairs(t *testing.T) {
 	for _, c := range []struct {
 		code, spec string
@@ -43,8 +42,8 @@ func TestSpecPairs(t *testing.T) {
 	}
 }
 
-// specsDiff: a pull request's files, each a line added (paths: theirs)
-// (+path: a new file)
+// specsDiff: a pull request's files, each a line added; "+path" for a new
+// file.
 func specsDiff(paths ...string) *rowDiff {
 	var b strings.Builder
 	for _, p := range paths {
@@ -58,8 +57,8 @@ func specsDiff(paths ...string) *rowDiff {
 	return parseDiff(b.String())
 }
 
-// layoutOf: the Code tab's files as laid out, a word each: its path, its
-// way (=: in full, -: a line, ~: faded, !: untested)
+// layoutOf: the Code tab's files as laid out, a word each: its path, its way
+// (=: in full, -: a line, ~: faded, !: untested)
 func layoutOf(d *rowDiff, threads []thread, view codeView) string {
 	entries, hidden := codeLayout(d, threads, view)
 	var out []string
@@ -81,9 +80,8 @@ func layoutOf(d *rowDiff, threads []thread, view codeView) string {
 	return strings.Join(out, " ")
 }
 
-// The specs: a line each after the code they test (none: in their place),
-// threads on them or not; a file at a time (focus): in full after it,
-// code with none untested when new, noise kept
+// A line each after the code they test; full screen, in full after it. Code
+// with no spec is untested when new
 func TestSpecsLayout(t *testing.T) {
 	d := specsDiff("spec/models/invoice_spec.rb", "app/models/invoice.rb", "spec/factories/invoices.rb", "logo.png",
 		"lib/money.rb", "+lib/rate.rb", "app/controllers/returns_controller.rb", "spec/requests/returns_controller_spec.rb",
@@ -125,15 +123,14 @@ func TestGoSpecClosest(t *testing.T) {
 	}
 }
 
-// headOf: the pane's head in view (a title a line long), the line with
-// its id in it (with) and those over, under it, from its border on (the
-// list beside it left out)
+// headOf: the pane's head in view, the line with its id in it and those
+// over, under it; from its border on, the list beside it left out.
 func headOf(t *testing.T, view, with string) []string {
 	t.Helper()
 	lines := strings.Split(view, "\n")
 	for i, l := range lines {
 		if at := strings.Index(l, with); at >= 0 && i > 0 && i+1 < len(lines) {
-			col := strings.LastIndex(l[:at], "│ ") // its glyph's cell's rule
+			col := strings.LastIndex(l[:at], "│ ")
 			col = strings.LastIndex(l[:max(col, 0)], "│")
 			if col < 0 {
 				break

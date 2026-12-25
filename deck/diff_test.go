@@ -9,9 +9,8 @@ import (
 	"github.com/muesli/termenv"
 )
 
-// A thread's code: numbered as its side's file, those commented marked
-// (its last ones on its side, the other side's among them too), 5 lines
-// before them; its header, "\ No newline" left out
+// Numbered as its side's file, 5 lines before those commented; its header,
+// "\ No newline" left out
 func TestHunkLines(t *testing.T) {
 	hunk := []string{"@@ -1,9 +1,9 @@", " a", " b", " c", " d", " e", " f", "-g", "+G", `\ No newline at end of file`, "-h", "+H"}
 	got := func(th thread) string {
@@ -25,7 +24,7 @@ func TestHunkLines(t *testing.T) {
 		}
 		return strings.Join(s, " ")
 	}
-	// (numbers: the first kept line's, as github_pr_details tells them)
+	// numbers: the first kept line's
 	th := thread{Line: 8, Hunk: hunk[1:], HunkOld: 1, HunkNew: 1}
 	if g := got(th); g != " 5 e  6 f  0-g  7+G  0-h ▌8+H" {
 		t.Errorf("one line: %s", g)

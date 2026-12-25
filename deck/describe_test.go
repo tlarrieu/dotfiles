@@ -12,8 +12,8 @@ import (
 	"deck/settings"
 )
 
-// neovimWrites: m's neovim stubbed: the file it's given, as it was (seen),
-// written over with text ("": left as it was, quit unwritten)
+// neovimWrites: neovim stubbed; the file it's given is seen, then written
+// over with text ("": left as it was, quit unwritten).
 func neovimWrites(m *model, text string, seen *string) {
 	m.exec = func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
 		file := c.Args[len(c.Args)-1]
@@ -26,8 +26,8 @@ func neovimWrites(m *model, text string, seen *string) {
 	}
 }
 
-// What neovim's file holds: the title, a blank line, the description; back:
-// its first line the title, the rest the description
+// neovim's file: the title, a blank line, the description; read back the
+// same way.
 func TestDescribeText(t *testing.T) {
 	text := describeText(" Round half to even ", "## Why\n\nBanks do\n")
 	if text != "Round half to even\n\n## Why\n\nBanks do\n" {
@@ -41,8 +41,7 @@ func TestDescribeText(t *testing.T) {
 	}
 }
 
-// c on my pull request's Description tab: its title and description in
-// neovim; written: both saved, shown at once; unwritten: nothing
+// Written, both saved and shown at once; unwritten, nothing.
 func TestDescribePR(t *testing.T) {
 	m, s := demoOn(t, "pr:acme/api#4127", tabMain)
 	m.View()
@@ -73,7 +72,6 @@ func TestDescribePR(t *testing.T) {
 	}
 }
 
-// Another's pull request: not mine to edit, neovim not opened
 func TestDescribeNotMine(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, r := range m.visible {
@@ -95,12 +93,11 @@ func TestDescribeNotMine(t *testing.T) {
 	}
 }
 
-// c on a ticket's Ticket tab: its title, its description; only what
-// changed saved
+// Only what changed is saved.
 func TestDescribeTicket(t *testing.T) {
 	m, s := demoModel(t)
 	id := ""
-	for _, r := range m.visible { // one fetched: the demo's others still coming, failing
+	for _, r := range m.visible {
 		if r.Ticket == nil {
 			continue
 		}
@@ -132,8 +129,8 @@ func TestDescribeTicket(t *testing.T) {
 	}
 }
 
-// ctrl+, (alt+, as kitty sends it in deck): the settings in neovim, created
-// when missing; deck back once it quits
+// ctrl+, (alt+, as kitty sends it in deck) opens the settings in neovim,
+// created when missing.
 func TestEditSettings(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m, _ := demoModel(t)
@@ -145,7 +142,7 @@ func TestEditSettings(t *testing.T) {
 		}
 		return func() tea.Msg { return done(nil) }
 	}
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{','}, Alt: true}) // alt+,
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{','}, Alt: true})
 	drain(m, cmd)
 	if file != settings.File() || missing(file) {
 		t.Fatalf("not the settings: %q", file)
@@ -155,7 +152,6 @@ func TestEditSettings(t *testing.T) {
 	}
 }
 
-// missing: whether file is not there
 func missing(file string) bool {
 	_, err := os.Stat(file)
 	return err != nil

@@ -12,8 +12,8 @@ import (
 	"deck/settings"
 )
 
-// .gitattributes' patterns: a name at any depth with no slash, from the
-// root with one, * and ? within a name, ** at any depth, classes
+// patterns: a name at any depth with no slash, from the root with one, * and
+// ? within a name, ** at any depth, classes
 func TestGlobRegexp(t *testing.T) {
 	for _, c := range []struct {
 		pattern, path string
@@ -61,9 +61,8 @@ func TestLinguistGenerated(t *testing.T) {
 	}
 }
 
-// github_noise: a repository's patterns, as the setting has them; none
-// there: seeded once from its .gitattributes (none there: an empty list,
-// seeded still), written under its name (dots and all)
+// None in the setting: seeded once from its .gitattributes, an empty list if
+// none
 func TestGithubNoise(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
@@ -96,10 +95,8 @@ func TestGithubNoise(t *testing.T) {
 	}
 }
 
-// A pull request's Code tab: its noise last, faded; a file of it a thread
-// is on, in its place; h hides it (told under the rest), shown again on
-// the next press, remembered by pull request. Its repository's patterns
-// asked for once
+// But for a file of it a thread is on: in its place. h hides it, remembered
+// by pull request
 func TestNoiseCodeTab(t *testing.T) {
 	m, s := demoModel(t)
 	m.noiseHidden.file = filepath.Join(t.TempDir(), "noise-hidden")
@@ -121,8 +118,8 @@ func TestNoiseCodeTab(t *testing.T) {
 		t.Errorf("the noise not last:\n%s", view)
 	}
 	d := m.diffs[diffKey(m.selected())]
-	// A thread on one: in its place; an outdated one (not shown): noise
-	// still
+	// A thread on one keeps it in its place; an outdated one (not shown)
+	// leaves it noise still.
 	lines, _ := diffTabStops(d, []thread{{ID: "T1", Path: "app/models/invoice.rb", Line: 11}}, 80, m.now, m.lookSince, m.codeView(m.selected()))
 	tab := ansi.Strip(strings.Join(lines, "\n"))
 	if strings.Index(tab, "app/models/invoice.rb") > strings.Index(tab, "spec/invoice_spec.rb") {
@@ -133,7 +130,6 @@ func TestNoiseCodeTab(t *testing.T) {
 	if strings.Index(tab, "app/models/invoice.rb") < strings.Index(tab, "spec/invoice_spec.rb") {
 		t.Errorf("an outdated thread on it, in its place:\n%s", tab)
 	}
-	// h: hidden, then shown
 	press(m, "h")
 	view = screen(m)
 	if strings.Contains(view, "logo.png") || strings.Contains(view, "app/models/invoice.rb") || strings.Contains(view, "noise hidden") {

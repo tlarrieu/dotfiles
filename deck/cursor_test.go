@@ -29,7 +29,6 @@ func cursorLine(t *testing.T, m *model) (string, int) {
 	return ansi.Strip(strings.Split(frame, "\n")[at[0]]), at[1]
 }
 
-// before: what the line shows left of col
 func before(line string, col int) string { return ansi.Truncate(line, col, "") }
 
 func TestCursorInFilter(t *testing.T) {
@@ -40,7 +39,7 @@ func TestCursorInFilter(t *testing.T) {
 	}
 	press(m, "ctrl+f")
 	line, col := cursorLine(t, m)
-	if got := before(line, col); !strings.HasSuffix(got, " "+gFilter+"  ") { // in its box, see typedBox
+	if got := before(line, col); !strings.HasSuffix(got, " "+gFilter+"  ") {
 		t.Fatalf("empty: cursor after %q", got)
 	}
 	typed(m, "api")
@@ -53,7 +52,7 @@ func TestCursorInFilter(t *testing.T) {
 
 func TestCursorInPrompt(t *testing.T) {
 	m, _ := demoModel(t)
-	pick(t, m, "api") // its agent
+	pick(t, m, "api")
 	press(m, "i")
 	typed(m, "ab")
 	m.Update(tea.KeyMsg{Type: tea.KeyLeft})
@@ -66,8 +65,8 @@ func TestCursorInPrompt(t *testing.T) {
 	}
 }
 
-// After each frame, the cursor where it is; hidden once there's none, then
-// left alone; never on quitting
+// After each frame the cursor is where it is, hidden if none; never on
+// quitting.
 func TestCursorOutput(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "out")
 	f, err := os.Create(path)
@@ -90,7 +89,8 @@ func TestCursorOutput(t *testing.T) {
 	cursorAt.Store(nil)
 }
 
-// Left as Bubble Tea leaves (a string written, no frame): the images freed
+// Left as Bubble Tea leaves it: a string written, no frame; the images
+// freed.
 func TestCursorOutputFrees(t *testing.T) {
 	picsOn(t)
 	path := filepath.Join(t.TempDir(), "out")
@@ -108,7 +108,6 @@ func TestCursorOutputFrees(t *testing.T) {
 	}
 }
 
-// cursorModel: an input alone, as deck's are drawn
 type cursorModel struct{ in textinput.Model }
 
 func (m cursorModel) Init() tea.Cmd { return nil }
@@ -121,8 +120,8 @@ func (m cursorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// The cursor moved, nothing else changed: moved on the terminal at once
-// (Bubble Tea writes no frame the same as its last)
+// Moved on the terminal at once; Bubble Tea writes no frame the same as its
+// last.
 func TestCursorMovedAlone(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "out")
 	f, err := os.Create(path)
@@ -159,7 +158,7 @@ func TestCursorMovedAlone(t *testing.T) {
 	at("←", 5)
 }
 
-// Typed past its room: its end in sight, the cursor's spot always
+// Typed past its room, its end and the cursor's spot stay in sight.
 func TestTypedIn(t *testing.T) {
 	for _, c := range []struct {
 		at   int

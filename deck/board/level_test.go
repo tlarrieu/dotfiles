@@ -41,7 +41,6 @@ func TestLevel(t *testing.T) {
 	}
 }
 
-// Each row's level, as the board builds them
 func TestRowLevels(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	ago := func(d time.Duration) string { return itoa64(now.Add(-d).Unix()) }

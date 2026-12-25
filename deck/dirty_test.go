@@ -11,9 +11,7 @@ import (
 	"deck/board"
 )
 
-// The selected row's uncommitted lines, beside its branch in the bottom
-// line: counted once due, gone once committed; another row's at once; none
-// behind neovim, anew once it's over
+// Counted once due; not while neovim runs, anew once it's over
 func TestDirty(t *testing.T) {
 	m, s := linesModel(t, 150)
 	dir := checkedOut(t, m)
@@ -74,8 +72,8 @@ func TestDirty(t *testing.T) {
 	}
 }
 
-// A row's changes, as the bottom line's; an agent on them: dimmed; no lines
-// told: its files
+// A row's changes show as the bottom line's; an agent on them dims them.
+// With no lines counted, its files are counted instead.
 func TestRowChanges(t *testing.T) {
 	colorsOn(t, termenv.ANSI)
 	r := &board.Row{Changed: 2, Lines: board.Lines{Added: 12, Removed: 5}}
@@ -97,9 +95,8 @@ func TestRowChanges(t *testing.T) {
 	}
 }
 
-// Agents' rows: their checkouts' changes counted here, one at a time, kept
-// as the board reloads, the selected row's as the bottom line's; one failing:
-// as last counted
+// Agents' rows count their checkouts' changes, one at a time, kept across
+// board reloads; a failing count keeps the last one.
 func TestAgentsCounted(t *testing.T) {
 	m, s, dir, agent := projectModel(t)
 	m.rows = nil

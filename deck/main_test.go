@@ -17,7 +17,7 @@ func TestLeaveRepo(t *testing.T) {
 			t.Fatalf("%v: %s", err, out)
 		}
 	}
-	for _, v := range gitRepo { // put back as they were, once over
+	for _, v := range gitRepo {
 		t.Setenv(v, "")
 		_ = os.Unsetenv(v)
 	}

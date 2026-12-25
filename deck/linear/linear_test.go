@@ -38,8 +38,8 @@ func home(t *testing.T) string {
 	return h
 }
 
-// Each asks the portal what linear.sh's asked, word for word (testdata,
-// recorded from it before it went)
+// Each asks the portal word for word what the old script asked (testdata
+// recorded from it).
 func TestPortalCalls(t *testing.T) {
 	home(t)
 	ctx := context.Background()
@@ -93,7 +93,7 @@ func TestIssue(t *testing.T) {
 	}
 }
 
-// Acknowledge: as linear_acknowledge (the latest 200 kept)
+// Acknowledge: the latest 200 kept.
 func TestAcknowledge(t *testing.T) {
 	h := home(t)
 	file := h + "/state/linear/issues/acknowledged"
@@ -117,8 +117,7 @@ func TestAcknowledge(t *testing.T) {
 	}
 }
 
-// golden: testdata/<name>.golden, what the shell's version gave (recorded
-// from it before it went)
+// golden: testdata/<name>.golden, what the old shell version gave.
 func golden(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", name+".golden"))

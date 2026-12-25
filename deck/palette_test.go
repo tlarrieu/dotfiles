@@ -48,20 +48,19 @@ func TestPaletteSwitch(t *testing.T) {
 	if got := light.prompt.GetBackground(); got != lipgloss.Color("#e5ddc9") {
 		t.Errorf("light prompt %v", got)
 	}
-	// A theme from before its prompt's color: blended from its own
+	// A theme from before its prompt's color: blended from its own.
 	if got := dark.prompt.GetBackground(); got != lipgloss.Color("#201d18") {
 		t.Errorf("dark prompt %v, not blended", got)
 	}
 
-	// No theme: the fallback, no panic
 	_ = os.Remove(filepath.Join(dir, "theme.json"))
 	if p := loadPalette(); !p.band.GetReverse() || !p.prompt.GetBold() {
 		t.Error("no fallback without a theme")
 	}
 }
 
-// The search's matches as my nvim's Search and CurSearch (read off it, its
-// theme these colors: a unit off at most, coloriage cutting where deck rounds)
+// Search matches take my nvim's Search and CurSearch colors, a unit off at
+// most: coloriage cuts where deck rounds.
 func TestFoundAsNvim(t *testing.T) {
 	config := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)

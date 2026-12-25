@@ -8,8 +8,7 @@ import (
 	"deck/board"
 )
 
-// heldRows: n rows, all blocked (the focus view lists them all), their
-// titles row0, row1...
+// heldRows: n blocked rows, titled row0, row1...
 func heldRows(n int, level func(i int) board.Level) []*board.Row {
 	var rows []*board.Row
 	for i := range n {
@@ -30,9 +29,7 @@ func keys(m *model) []string {
 	return out
 }
 
-// The focus view: the row selected, prompted (needing me no longer), then
-// done, stays where it was, under its level, faded, the cursor on it; moved
-// off: under Done (needing me, done), the cursor on the row moved to
+// A row prompted, then done, stays where it was, faded, until I move off it
 func TestHeldPrompted(t *testing.T) {
 	m := newModel(heldRows(4, blocked), board.Status{}, "")
 	m.mode = nextMode
@@ -61,8 +58,8 @@ func TestHeldPrompted(t *testing.T) {
 	}
 }
 
-// The stages' view: a row moving to another stage (but the Outbox) stays
-// in its own till I move off it
+// A row moving to another stage (but the Outbox) stays in its own till I
+// move off it.
 func TestHeldStage(t *testing.T) {
 	rows := func(g board.Group) []*board.Row {
 		rs := heldRows(3, blocked)
@@ -82,9 +79,7 @@ func TestHeldStage(t *testing.T) {
 	}
 }
 
-// The stages' view: the row selected moving to the Outbox (merged, say):
-// there at once, its checkout with it, the cursor on its line, on the row
-// after (I go on down the list); the next one shipped too: the same
+// There at once, the cursor on the row after, so I go on down the list
 func TestShippedNotHeld(t *testing.T) {
 	rows := func(shipped ...int) []*board.Row {
 		rs := heldRows(4, blocked)
@@ -135,8 +130,8 @@ func TestHeldLine(t *testing.T) {
 	}
 }
 
-// The stages' view: a row moving to another stage held in its own, the
-// rows under it with it (its checkout, there with it), faded too
+// In the stages' view, a row moving to another stage stays held in its own,
+// the rows under it with it (its checkout too), faded.
 func TestHeldWithChildren(t *testing.T) {
 	rows := func(g board.Group) []*board.Row {
 		rs := heldRows(3, blocked)

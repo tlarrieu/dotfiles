@@ -7,8 +7,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// :name: shown as GitHub shows it (no tone added), outside code, words and
-// times; unknown names as typed
+// :name: is shown as GitHub shows it, with no skin tone added, outside code,
+// words and times. Unknown names stay as typed.
 func TestEmojiShown(t *testing.T) {
 	for in, want := range map[string]string{
 		"LGTM :+1: :tada:":        "LGTM 👍 🎉",
@@ -29,13 +29,12 @@ func TestEmojiShown(t *testing.T) {
 	}
 }
 
-// In a comment's prompt: :word listed (the names it starts first), tab
-// (enter) writes the one picked, light-toned; a :name: typed whole, its emoji;
-// esc closes the list, the prompt open still
+// :word lists the names it starts; a whole :name: becomes its emoji,
+// light-toned
 func TestEmojiTyped(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
-	press(m, "C") // a new comment
+	press(m, "C")
 	typed(m, "Nice :thumbs")
 	view := ansi.Strip(m.viewAsk(120, 40))
 	if !strings.Contains(view, ":thumbsup:") || !strings.Contains(view, "👍🏻") {
@@ -71,12 +70,12 @@ func TestEmojiTyped(t *testing.T) {
 	}
 }
 
-// A prompt's box centered, not the box and the room its lists keep under
-// it: as many blank lines over it as under it, nothing listed
+// A prompt's box is centered, the room its lists keep under it counted in:
+// as many blank lines over it as under, when nothing is listed.
 func TestAskCentered(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
-	press(m, "C") // a new comment
+	press(m, "C")
 	lines := strings.Split(ansi.Strip(m.viewAsk(120, 40)), "\n")
 	top, bottom := -1, -1
 	for i, l := range lines {

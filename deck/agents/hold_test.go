@@ -9,8 +9,8 @@ import (
 	"time"
 )
 
-// A slot neovim holds (t): the sweep leaves it while its holder lives,
-// HeldFor finding it for its pull request; its holder dead, swept as any
+// A slot neovim holds is left by the sweep while its holder lives; a dead
+// holder's is swept like any.
 func TestHeldSlot(t *testing.T) {
 	_, root, _ := poolRepo(t)
 	_, wt, _, err := Worktree(root, "", "")
@@ -34,7 +34,7 @@ func TestHeldSlot(t *testing.T) {
 	if got := HeldFor("acme/api#13"); got != "" {
 		t.Errorf("held for another: %q", got)
 	}
-	_ = os.WriteFile(slot+".held", []byte("999999999 acme/api#12\n"), 0o644) // its holder gone
+	_ = os.WriteFile(slot+".held", []byte("999999999 acme/api#12\n"), 0o644)
 	if HeldFor("acme/api#12") != "" {
 		t.Error("held by a dead process")
 	}
@@ -47,8 +47,8 @@ func TestHeldSlot(t *testing.T) {
 	}
 }
 
-// Hold: neovim run in the worktree, the slot held meanwhile, freed at once
-// after (however fresh); left with changes: kept, told, no longer held
+// Neovim runs in the worktree with the slot held, freed at once after,
+// however fresh; left with changes, the slot is kept and told.
 func TestHold(t *testing.T) {
 	w, root, _ := poolRepo(t)
 	seen := filepath.Join(w.runtime, "seen")

@@ -8,8 +8,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The links a peek opens: a pull request's, a Linear ticket's, a Sentry
-// issue's; any other: none
+// Peeks open pull requests, Linear tickets and Sentry issues; any other
+// link, none.
 func TestPeekOf(t *testing.T) {
 	for url, want := range map[string]string{
 		"https://github.com/acme/api/pull/4127/files":                  "pr acme/api#4127",
@@ -29,10 +29,9 @@ func TestPeekOf(t *testing.T) {
 	}
 }
 
-// A pull request listed, peeked at: over deck, as its details full screen
-// show it, deck dimmed around it, the row selected still selected; its
-// keys its own (ctrl+tab: its next tab, not the row's), acting ones
-// nothing; esc: back to deck as it was
+// A listed pull request peeked at shows its details full screen over dimmed
+// deck; its keys are its own (ctrl+tab steps its tabs), acting ones do
+// nothing. esc goes back.
 func TestPeekListed(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
@@ -55,7 +54,7 @@ func TestPeekListed(t *testing.T) {
 	if m.peekShown() == nil || m.peekShown().tab == before || len(s.ran) != n || m.ask != nil || m.picker != nil || m.detailFull {
 		t.Errorf("keys: tab %d (was %d), ran %q, ask %v, picker %v, full %v", m.peekShown().tab, before, s.ran[n:], m.ask != nil, m.picker != nil, m.detailFull)
 	}
-	for key, want := range map[string]int{"3": tabDiff, "«": tabDiscussion, "1": tabMain} { // its tabs by their keys, see tabKeys
+	for key, want := range map[string]int{"3": tabDiff, "«": tabDiscussion, "1": tabMain} {
 		press(m, key)
 		if m.peekShown() == nil || m.peekShown().tab != want {
 			t.Errorf("%s in the peek: tab %d, want %d", key, m.peekShown().tab, want)
@@ -67,9 +66,8 @@ func TestPeekListed(t *testing.T) {
 	}
 }
 
-// Not listed: its own row, headed by a fetch of its own (a pull request's
-// title, its author), its details fetched as a row's; a ticket's, by its
-// details; a Sentry issue's; peeks stacked, esc going back one at a time
+// A pull request not listed is fetched for its own header; peeks stack, esc
+// going back one at a time.
 func TestPeekOwn(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
@@ -101,7 +99,7 @@ func TestPeekOwn(t *testing.T) {
 	}
 }
 
-// A click on a link deck shows: peeked at; another: its page opened
+// A click on a link deck shows peeks it; any other link opens its page.
 func TestPeekClick(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
@@ -120,8 +118,8 @@ func TestPeekClick(t *testing.T) {
 	}
 }
 
-// Around a peek, on its frame: a click, the wheel, nothing (the list under
-// it kept, no crash off the screen's top); on its tabs' line: that tab
+// On its frame a click or the wheel does nothing (no crash off the screen's
+// top); on its tabs' line it picks that tab.
 func TestPeekMouseAround(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 40)
@@ -148,11 +146,8 @@ func TestPeekMouseAround(t *testing.T) {
 	}
 }
 
-// Under a peek: deck's colors all faded alike into the theme's
-// background (its true colors, the terminal's as the theme has them, the
-// foreground's for text with none, again after a reset), faint text
-// faint still; no theme: its colors dropped, dimmed. Its links and images
-// gone, nothing to click
+// Under a peek, deck's colors fade into the theme's background; without a
+// theme they're dimmed, and its links and images are gone.
 func TestPeekFade(t *testing.T) {
 	bg, tones := fadeBg, fadeTones
 	defer func() { fadeBg, fadeTones = bg, tones }()
@@ -179,8 +174,8 @@ func TestPeekFade(t *testing.T) {
 	}
 }
 
-// A search in a peek: its own, over its frame; esc: it cleared, then the
-// peek closed; deck's kept under it, found again as é, enter in it
+// A search in a peek is its own; esc clears it, then closes the peek; deck's
+// search is kept under it.
 func TestPeekSearch(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_diff"] = demoDiff
@@ -195,7 +190,7 @@ func TestPeekSearch(t *testing.T) {
 		t.Fatalf("nothing found under it: %d of %d", at, n)
 	}
 	drain(m, m.openPeek("https://github.com/acme/api/pull/4127"))
-	press(m, "3") // its Code tab
+	press(m, "3")
 	m.View()
 	p := m.peekShown()
 	if len(p.search.hits) != 0 || p.search.query != "" {
@@ -255,7 +250,6 @@ func TestPeekSearch(t *testing.T) {
 	if m.View(); m.peekShown() != nil || m.search.query != "clamp" {
 		t.Errorf("esc: not back to deck, its search kept: %q", m.search.query)
 	}
-	// é, enter in it: the last one, deck's
 	drain(m, m.openPeek("https://github.com/acme/api/pull/4127"))
 	press(m, "é", "enter")
 	if m.View(); m.peekShown().search.query != "clamp" {
@@ -263,7 +257,7 @@ func TestPeekSearch(t *testing.T) {
 	}
 }
 
-// Opened as deck's search is typed: that one kept, typed no more
+// Opened while deck's search is typed: that search kept, typed no more.
 func TestPeekOverTyping(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 44)
@@ -277,8 +271,7 @@ func TestPeekOverTyping(t *testing.T) {
 	}
 }
 
-// Its Agent tab read, all of it as it's searched: for the peek's search, not
-// deck's
+// The peek's search reads its Agent tab all through, not deck's.
 func TestPeekSearchAgent(t *testing.T) {
 	m := searchModel(t, 5)
 	key := m.selected().Key
@@ -304,7 +297,6 @@ func TestPeekSearchAgent(t *testing.T) {
 	}
 }
 
-// The demo's: something for é to go through
 func TestDemoSearch(t *testing.T) {
 	m := newDemo("")
 	resize(m, 160, 44)

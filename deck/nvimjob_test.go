@@ -39,8 +39,7 @@ func ready(m *model, dir string, open ...string) {
 	drain(m, cmd)
 }
 
-// Suspended: kept, told; t there: the same one, on the file asked; elsewhere,
-// another; over: a new one next
+// t gets the same one back, on the file asked; once it's over, a new one
 func TestNvimSuspended(t *testing.T) {
 	m, _, ran, over := jobsModel(t)
 	ready(m, "/w/one", "drop a.rb")
@@ -83,8 +82,8 @@ func TestNvimSuspended(t *testing.T) {
 	}
 }
 
-// One a row: ctrl+s in the neovim suspended there, fugitive's status over
-// what it has; t in the one ctrl+s started; a pull request's own worktree's too
+// One a row: ctrl+s in the one suspended there shows fugitive's status over
+// what it has
 func TestNvimSuspendedGit(t *testing.T) {
 	m, s, ran, _ := jobsModel(t)
 	var opened []string
@@ -129,7 +128,7 @@ func TestNvimSuspendedGit(t *testing.T) {
 	}
 }
 
-// q, neovims suspended: told first
+// q, with neovims suspended, is told first.
 func TestNvimSuspendedQuit(t *testing.T) {
 	m, _, _, _ := jobsModel(t)
 	ready(m, "/w/one")
@@ -187,7 +186,8 @@ func TestNvimSuspendedRows(t *testing.T) {
 	m.selected().Dir, m.selected().Session = "", ""
 	_, cmd := m.Update(nvimReady{running: running{Dir: t.TempDir(), Line: []string{"fish"}, PR: "acme/api#4127"}})
 	drain(m, cmd)
-	// (the checkout under it too: not on this machine, t there the pull request's)
+	// the checkout under it too: not on this machine, t there the pull
+	// request's
 	if got := marked(); !slices.Equal(got, []string{"pr:acme/api#4127", "place:1"}) {
 		t.Errorf("the pull request's own: on %q", got)
 	}
@@ -199,9 +199,8 @@ func TestVimExecute(t *testing.T) {
 	}
 }
 
-// The real thing, in a terminal of its own: neovim up, suspended, deck
-// taking keys again; back in it on another file; over, deck's again. Run as
-// that terminal's process (DECK_JOB_DIR), this test plays deck
+// In a terminal of its own. Run as that terminal's process (DECK_JOB_DIR),
+// this test plays deck
 func TestNvimJobTerminal(t *testing.T) {
 	if dir := os.Getenv("DECK_JOB_DIR"); dir != "" {
 		playDeck(dir)
@@ -214,11 +213,11 @@ func TestNvimJobTerminal(t *testing.T) {
 		t.Skip("no neovim")
 	}
 	dir := t.TempDir()
-	// (nothing alike: neovim draws what differs alone)
+	// nothing alike: neovim draws what differs alone
 	for f, text := range map[string]string{"a": "First", "b": "SECOND"} {
 		putFile(t, filepath.Join(dir, f), text+"\n")
 	}
-	// (not blocking: closed for good while it's read, further down)
+	// not blocking: closed for good while it's read.
 	raw, err := unix.Open("/dev/ptmx", unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
 		t.Skip("no terminal: ", err)
@@ -239,7 +238,7 @@ func TestNvimJobTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// (under a shell, as kitty runs it: told alone when the window closes)
+	// under a shell, as kitty runs it.
 	c := exec.Command("sh", "-c", `"$0" -test.run '^TestNvimJobTerminal$'; exit`, os.Args[0])
 	c.Env = append(os.Environ(), "DECK_JOB_DIR="+dir, "XDG_RUNTIME_DIR="+dir, "TERM=xterm-256color")
 	c.Stdin, c.Stdout, c.Stderr = slave, slave, slave
@@ -262,8 +261,8 @@ func TestNvimJobTerminal(t *testing.T) {
 			read <- b[:n]
 		}
 	}()
-	// until: what's drawn has it; the terminal's attributes told when asked
-	// (neovim suspends once they are)
+	// until: what's drawn has it. The terminal's attributes are answered
+	// when asked; neovim suspends once they are.
 	var seen []byte
 	until := func(what, want string) {
 		t.Helper()
@@ -298,7 +297,6 @@ func TestNvimJobTerminal(t *testing.T) {
 	_, _ = master.WriteString(":qa!\r")
 	until("over", "up:0 kept:0")
 
-	// Its window closed, neovim up: deck gone too
 	_, _ = master.WriteString("a")
 	until("neovim", "First")
 	b, _ := os.ReadFile(filepath.Join(dir, "deck"))
@@ -315,7 +313,7 @@ func TestNvimJobTerminal(t *testing.T) {
 	}
 }
 
-// jobDeck: deck's part in it: a, b: neovim on that file, as t would
+// jobDeck: deck's part in it: a and b, neovim on that file, as t would.
 type jobDeck struct {
 	*model
 	dir string

@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// pendingWith: a pull request on head, my pending review (on commit, ""
-// none) and its threads
+// pendingWith: a pull request on head, my pending review on commit ("":
+// none), and its threads.
 func pendingWith(commit, threads string) string {
 	review := ""
 	if commit != "" {
@@ -33,8 +33,6 @@ const threads = `
   {"path": "e.go", "line": 1, "subjectType": "LINE",
    "comments": {"nodes": [{"id": "D5", "body": "bea's", "state": "PENDING", "pullRequestReview": {"id": "R0"}}]}}`
 
-// PendingReview: as github_pending_review prints it (its jq, given these
-// answers)
 func TestPendingReview(t *testing.T) {
 	c, _ := recorder(t, map[string]string{"reviews(states: PENDING": pendingWith("head1234567", threads)})
 	p, err := c.PendingReview(context.Background(), "o/r", 7)

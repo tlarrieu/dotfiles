@@ -18,9 +18,8 @@ type sent struct {
 	Vars map[string]any
 }
 
-// recorder: a fake GitHub answering each call by what it is (a GraphQL
-// query's or mutation's field, a REST call's method and path), the calls
-// kept
+// recorder: a fake GitHub answering each call by its field (GraphQL), its
+// method and path (REST), the calls kept
 func recorder(t *testing.T, answers map[string]string) (*Client, *[]sent) {
 	t.Helper()
 	var calls []sent
@@ -86,7 +85,7 @@ func TestToggleQueue(t *testing.T) {
 	}
 }
 
-// Ready: as gh pr ready: one already so left as it is, a closed one refused
+// Ready: one already ready is left as it is; a closed one is refused.
 func TestReady(t *testing.T) {
 	ctx := context.Background()
 	for _, c := range []struct {
@@ -114,8 +113,8 @@ func TestReady(t *testing.T) {
 	}
 }
 
-// Close: an open one closed, a closed one opened again (reopen); either
-// already so, as it is; a merged one, told so
+// An open one is closed, a closed one reopened; one already so is left as it
+// is, a merged one told so.
 func TestClose(t *testing.T) {
 	ctx := context.Background()
 	closed := `{"repository": {"pullRequest": {"id": "PR1", "isDraft": false, "state": "CLOSED"}}}`

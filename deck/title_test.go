@@ -7,9 +7,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// The window titled by what deck shows: the details (always: beside the
-// list, full, a diff's tab too), neovim given the terminal (ctrl+,, the
-// settings); back to the details', after
 func TestWindowTitle(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m, _ := demoModel(t)

@@ -11,8 +11,8 @@ import (
 	"deck/agentd/wire"
 )
 
-// recorded: what the adapter reads in testdata/claude's name: its events, a
-// line each, as short as tells them apart (pieces of a message joined)
+// recorded: the events the adapter reads from testdata/claude/<name>, a line
+// each, as short as tells them apart; pieces of a message joined.
 func recorded(t *testing.T, c *claude, name string) []string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "claude", name+".jsonl"))
@@ -27,7 +27,7 @@ func recorded(t *testing.T, c *claude, name string) []string {
 				pieces += e.Text
 				continue
 			}
-			if e.Kind == controlled { // our own requests' answers: TestClaudeSettings
+			if e.Kind == controlled { // our own requests' answers
 				continue
 			}
 			s := e.Kind
@@ -82,7 +82,6 @@ func TestClaudeRead(t *testing.T) {
 			t.Errorf("%s:\n%s\nwant\n%s", name, strings.Join(got, "\n"), strings.Join(want, "\n"))
 		}
 	}
-	// Interrupted as it asked: taken back
 	c := &claude{}
 	c.interrupt()
 	if got, want := recorded(t, c, "pending"), []string{"init session-1", "turn", "tool Bash tool-1", "asked r1 Bash", "answered r1 ",
@@ -139,8 +138,8 @@ func TestClaudePrompt(t *testing.T) {
 	}
 }
 
-// What it suggests to stop asking: its rules alone, else its mode; an
-// answer: its input sent back when not changed
+// What it suggests to stop asking: its rules alone, else its mode; an answer:
+// its input sent back when not changed
 func TestClaudeAnswer(t *testing.T) {
 	rule, dir, mode := `{"type":"addRules","rules":[]}`, `{"type":"addDirectories","directories":["/"]}`, `{"type":"setMode","mode":"acceptEdits"}`
 	for _, c := range [][]string{{rule + "," + dir + "," + mode, "[" + rule + "]"}, {dir + "," + mode, "[" + mode + "]"}, {dir, "null"}, {"", "null"}} {
@@ -181,9 +180,8 @@ func TestClaudeCommand(t *testing.T) {
 	}
 }
 
-// The daemon on a claude (a stub: each prompt answered by the recorded
-// turn's, its stdin and arguments kept): found in ~/.local/bin, greeted,
-// prompted; its hooks not heard, but its subagents'; resumed, once only
+// On a claude stub, each prompt answered by the recorded turn. Its hooks not
+// heard, its subagents' are
 func TestClaudeRun(t *testing.T) {
 	if apart(t) {
 		return
@@ -233,7 +231,7 @@ done
 		t.Errorf("its turn: %+v", r)
 	}
 
-	// (its transcript: its session's, where it was started, wherever it is now)
+	// its transcript: its session's, where it was started.
 	b, _ = os.ReadFile(filepath.Join(w.dir, "run", "agents", id))
 	if f := strings.Fields(string(b)); len(f) != 15 || f[7] != claudeTranscript(w.project, "session-1") || f[14] != "yes" {
 		t.Errorf("its state file: %s", b)
@@ -241,7 +239,7 @@ done
 
 	w.ask(w.client(), Request{Do: "prompt", Agent: id, Prompt: "HOOKS"})
 	w.until("its hooks run", func() bool { return exists(filepath.Join(w.dir, "hooked")) })
-	// (its turn over, a subagent at work: running)
+	// its turn over, a subagent at work: running
 	w.until("listed running", func() bool { return w.listed() == "running project" })
 	files, _ := filepath.Glob(filepath.Join(w.dir, "run", "agents", "*"))
 	if len(files) != 2 { // its state file, its subagents'
@@ -300,8 +298,7 @@ func TestClaudeWritten(t *testing.T) {
 	}
 }
 
-// Its answers to ours, its settings as they change, a note's result: no
-// turn's
+// Its answers to ours, its settings as they change, a note's result: no turn's
 func TestClaudeSettings(t *testing.T) {
 	c := &claude{}
 	read := func(l string) Event {
@@ -353,8 +350,8 @@ func TestClaudeSettings(t *testing.T) {
 	}
 }
 
-// Resumed after a restart, once cleared: on its session since (/clear's),
-// not the one it began with; nothing said in it: a new one, by its name
+// On the session since /clear, not the one it began with; nothing said in
+// it, a new one, by its name
 func TestClaudeClearedResumed(t *testing.T) {
 	if apart(t) {
 		return
@@ -394,8 +391,8 @@ func TestClaudeClearedResumed(t *testing.T) {
 	}
 }
 
-// Its context: how much it holds, asked once it's up, then as its messages
-// tell (a subagent's aside), asked again once compacted, cleared
+// Its context, asked once it's up, then as its messages tell (a subagent's
+// aside), again once compacted or cleared.
 func TestClaudeContext(t *testing.T) {
 	if apart(t) {
 		return
@@ -493,8 +490,8 @@ func TestClaudeCost(t *testing.T) {
 	}
 }
 
-// The account's usage limits, as Claude tells them: its session's, its
-// week's; none told, nothing
+// The account's usage limits, as Claude tells them: its session's, its week's;
+// none told, nothing
 func TestClaudeLimits(t *testing.T) {
 	c := &claude{}
 	e := c.read([]byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1798121400,"rateLimitType":"five_hour",

@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// Live (DECK_LIVE=1): as gh is signed in, the viewer gh tells; calls after
-// the first on the connection kept (timed, as gh api's)
+// Live (DECK_LIVE=1): the viewer gh tells; calls after the first reuse the
+// connection.
 func TestLive(t *testing.T) {
 	if os.Getenv("DECK_LIVE") == "" {
 		t.Skip("DECK_LIVE unset")
@@ -40,9 +40,8 @@ func TestLive(t *testing.T) {
 	t.Logf("gh api: %v", time.Since(start).Round(time.Millisecond))
 }
 
-// Live (DECK_LIVE=1, DECK_PRS: <owner/repo>#<number>[@<merge group
-// commit>], space separated): PRDetails, fetched (checked against
-// github_pr_details's, field for field, before the shell went)
+// Live (DECK_LIVE=1, DECK_PRS: <owner/repo>#<number>[@<merge group commit>],
+// space separated).
 func TestPRDetailsLive(t *testing.T) {
 	if os.Getenv("DECK_LIVE") == "" || os.Getenv("DECK_PRS") == "" {
 		t.Skip("DECK_LIVE or DECK_PRS unset")

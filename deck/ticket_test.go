@@ -15,19 +15,16 @@ import (
 	"deck/board"
 )
 
-// The Ticket tab: its state and priority first, where it belongs, when
-// due, what blocks it; then its title, its description. Its comments: on
-// its Discussion tab (ctrl+tab), counted, each a card
 func TestTicketTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
-	showTab(m, tabMain) // landed on: its Discussion, a comment waiting on me
+	showTab(m, tabMain)
 	view := screen(m)
 	if !regexp.MustCompile(`triage · ` + gUrgent + ` +· ` + gAssignee + ` me · ` + gLabel + ` bug`).MatchString(screen(m)) {
 		t.Errorf("not whose it is, with its state:\n%s", screen(m))
 	}
-	// How old it is, first of its dates; not known (a cache
-	// from before it was listed), nothing
+	// Its age from its first date; not known (a cache from before it was
+	// listed): nothing.
 	if strings.Contains(view, "created ") {
 		t.Errorf("an age not known, shown:\n%s", view)
 	}
@@ -60,13 +57,10 @@ func TestTicketTab(t *testing.T) {
 	if !strings.Contains(view, gInbox+" Inbox") {
 		t.Errorf("no Plan section:\n%s", view)
 	}
-	// Its description, last in its card, under a rule
 	if pane := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-31"], 70, m.now, ""), "\n")); strings.Count(pane, "╭") != 1 ||
 		strings.LastIndex(pane, "├") > strings.Index(pane, "Issuing a credit note") {
 		t.Errorf("not its description in its card:\n%s", pane)
 	}
-	// Its thread: a card, its reply under a rule, each head ruled off (as
-	// a review thread's)
 	talk := ansi.Strip(strings.Join(ticketTalk(m.tickets["INV-31"], 70, m.now, "", time.Time{}), "\n"))
 	if rules := regexp.MustCompile(`├─+┤`).FindAllStringIndex(talk, -1); strings.Count(talk, "╭") != 1 || len(rules) != 3 ||
 		strings.Index(talk, "╭") > strings.Index(talk, "Carol") || !(strings.Index(talk, "Carol") < rules[0][0] &&
@@ -74,17 +68,16 @@ func TestTicketTab(t *testing.T) {
 		rules[1][0] < strings.Index(talk, "Dave") && strings.Index(talk, "Dave") < rules[2][0] && rules[2][0] < strings.Index(talk, "Looking into it")) {
 		t.Errorf("not its thread, a card:\n%s", talk)
 	}
-	// Its pull request attached, in its card under a rule (its
-	// glyph over two cells, a space after); one failing to fetch: why
+	// Its glyph spans two cells, so a space after it.
 	pickKey(t, m, "linear:INV-12")
 	if view := screen(m); !strings.Contains(view, gPullRequest+"  #4127 ") || !strings.Contains(view, "in review") {
 		t.Errorf("INV-12:\n%s", view)
 	}
 	pane := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-12"], 70, m.now, ""), "\n"))
-	if strings.Contains(pane, m.selected().Ticket.Title) { // pinned atop the pane, see paneHead
+	if strings.Contains(pane, m.selected().Ticket.Title) {
 		t.Errorf("its title in the card, whole atop the pane:\n%s", pane)
 	}
-	last := 0 // one card, each part under a rule: its facts, its pull requests, its description
+	last := 0
 	for _, part := range []string{"in review", "#4127", "Totals round half up"} {
 		at := strings.Index(pane, part)
 		if at < last || last > 0 && strings.Count(pane[last:at], "├") != 1 {
@@ -101,8 +94,8 @@ func TestTicketTab(t *testing.T) {
 	}
 }
 
-// A ticket's details, fetched as the pane opens on it, once (r: again,
-// still shown meanwhile)
+// a ticket's details fetched as the pane opens on it, once; r fetches again,
+// the shown ones staying meanwhile.
 func TestFetchTicket(t *testing.T) {
 	m, s := demoModel(t)
 	delete(m.tickets, "INV-31")
@@ -137,9 +130,7 @@ func TestFetchTicket(t *testing.T) {
 	}
 }
 
-// On a ticket with no agent: o opens it, t tells; f starts an agent on
-// it, s one on my prompt: in my main clone, at origin's default branch
-// fetched, told about it, on its row (AGENT_PR)
+// With no agent on it: in my main clone, at origin's default branch fetched
 func TestTicketKeys(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
@@ -176,7 +167,6 @@ func TestTicketKeys(t *testing.T) {
 	if !strings.Contains(s.last(s.called), "git_fresh_default "+dir) {
 		t.Errorf("not fetched: %q", s.called)
 	}
-	// Its prompt told as what it stands for (its card, its transcript's turn)
 	if told := s.lastOf("agent_prompt_told"); !strings.HasPrefix(told, "agent_prompt_told Start the Linear ticket INV-31") ||
 		!strings.HasSuffix(told, " deck: start INV-31") || m.spawnPrompt(m.selected()) != "deck: start INV-31" {
 		t.Errorf("not told: %q, its card %q", told, m.spawnPrompt(m.selected()))
@@ -192,8 +182,8 @@ func TestTicketKeys(t *testing.T) {
 	}
 }
 
-// A ticket whose pull requests all merged: marked on its row, needing me
-// (to mark it done)
+// A ticket whose pull requests all merged: marked on its row, needing me (to
+// mark it done)
 func TestShippedTicket(t *testing.T) {
 	m, _ := demoModel(t)
 	r := m.rows[0]
@@ -223,8 +213,8 @@ func TestShippedTicketUnderPR(t *testing.T) {
 	}
 }
 
-// Fetching origin for a ticket's agent: other keys keep working meanwhile
-// (not deck's one job at a time)
+// Fetching origin for a ticket's agent: other keys keep working meanwhile (not
+// deck's one job at a time)
 func TestTicketSpawnNotBlocking(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
@@ -247,16 +237,16 @@ func TestTicketSpawnNotBlocking(t *testing.T) {
 	}
 }
 
-// The placeholder's first letter, under the cursor: muted as the rest,
-// not in reverse video; a letter typed under it: plain
+// The placeholder's first letter, under the cursor: muted as the rest, not in
+// reverse video; a letter typed under it: plain
 func TestPlaceholderCursorMuted(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
 	press(m, "i")
-	var line string // its input's: in its card
+	var line string
 	for _, l := range strings.Split(placeCursor(m.viewAsk(120, 40)), "\n") {
-		if strings.Contains(ansi.Strip(l), gAgents) { // a new agent's: the agents' glyph, see openAgentAsk
+		if strings.Contains(ansi.Strip(l), gAgents) {
 			line = l
 		}
 	}
@@ -271,11 +261,11 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 	}
 }
 
-// Whose a ticket is, in the Ticket tab: someone else's, their (dimmed)
-// face and name; no one's, gUnassigned
+// Whose a ticket is, in the Ticket tab: someone else's, their (dimmed) face and
+// name; no one's, gUnassigned
 func TestTicketAssignee(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "b", "z", "a") // Alice's: folded, as closed ones, see list
+	press(m, "b", "z", "a") // Alice's: folded, as closed ones.
 	for key, want := range map[string]string{"space:INV-33": gAssignee + " +Alice Martin", "space:INV-35": gUnassigned + " "} {
 		pickKey(t, m, key)
 		if view := screen(m); !regexp.MustCompile(`· ` + want).MatchString(view) {
@@ -284,9 +274,7 @@ func TestTicketAssignee(t *testing.T) {
 	}
 }
 
-// ctrl+tab on a ticket with an agent: from its Ticket tab, its Discussion,
-// its Agent tab, back, in their order whatever waits on me; a Sentry issue:
-// no Discussion tab, its Issue tab shown for it
+// In their order, whatever waits on me. A Sentry issue has no Discussion tab
 func TestTicketTabsCycle(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
@@ -307,14 +295,14 @@ func TestTicketTabsCycle(t *testing.T) {
 	}
 	m.setTab(tabDiscussion)
 	pickKey(t, m, "sentry:101")
-	press(m, "ctrl+tab") // landed on its Agent tab, its agent done
+	press(m, "ctrl+tab")
 	if m.shownTab() != tabMain || !shown(m, "Issue") {
 		t.Errorf("an issue on Discussion: tab %d", m.shownTab())
 	}
 }
 
-// Threads apart, each a card; a resolved one said so; a reply its
-// thread's start not fetched: a card of its own
+// Threads apart, each a card; a resolved one said so; a reply whose thread's
+// start isn't fetched is a card of its own.
 func TestTicketThreads(t *testing.T) {
 	m, _ := demoModel(t)
 	d := &ticketDetail{fetched: fetched{static: true}}
@@ -339,10 +327,6 @@ func TestTicketThreads(t *testing.T) {
 	}
 }
 
-// The bottom line: its mode's block, then the selected row's (its
-// repository, its branch; a ticket's id, a Sentry issue's), a slant after
-// each; a note in the strip after them; at its right, where the data
-// stands, then what shows (its kind)
 func TestBarRow(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 200, 30)
@@ -353,7 +337,7 @@ func TestBarRow(t *testing.T) {
 			t.Errorf("%s: %q", key, b)
 		}
 	}
-	// At its right, the row's kind, as nvim's filetype
+	// At its right, the row's kind, as nvim's filetype.
 	for key, want := range map[string]string{"pr:acme/api#4127": gGitHub + " github",
 		"sentry:101": gLevel + " sentry", "agent:1": gAgents + " agent", "place:1": gWorktree + " checkout", "local:1": gLocal + " branch"} {
 		pickKey(t, m, key)
@@ -361,7 +345,6 @@ func TestBarRow(t *testing.T) {
 			t.Errorf("%s, its kind: %q", key, b)
 		}
 	}
-	// A ticket's: its status's glyph
 	tk := m.visible[pickKey(t, m, "linear:INV-31")].Ticket
 	for _, c := range []struct{ typ, state, glyph string }{{"started", "In Review", gTicketReview}, {"started", "In Progress", gTicketStarted}, {"unstarted", "Todo", gTicketTodo}} {
 		tk.Type, tk.State = c.typ, c.state
@@ -369,7 +352,7 @@ func TestBarRow(t *testing.T) {
 			t.Errorf("%s ticket: %q", c.state, b)
 		}
 	}
-	m.shortNames = map[string]string{"api": "a"} // its short name, agents.projects'
+	m.shortNames = map[string]string{"api": "a"}
 	pickKey(t, m, "pr:acme/api#4127")
 	if b := bottom(); !strings.Contains(b, sepRight+" "+gRepo+" a "+sepRight) {
 		t.Errorf("not its short name: %q", b)
@@ -380,7 +363,7 @@ func TestBarRow(t *testing.T) {
 	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gBranch+" tl/"+strings.Repeat("x", 9)+"… "+sepRight) {
 		t.Errorf("its branch, cut: %q", b)
 	}
-	r.Dir = "/home/ada/dev/api-agents/api-3" // an agent worktree's: its slot between them
+	r.Dir = "/home/ada/dev/api-agents/api-3"
 	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gWorktree+" 3 "+sepThin+" "+gBranch+" tl/") {
 		t.Errorf("its worktree's slot: %q", b)
 	}
@@ -388,7 +371,7 @@ func TestBarRow(t *testing.T) {
 	if b := bottom(); strings.Contains(b, gWorktree) {
 		t.Errorf("a slot for a checkout of no agent's: %q", b)
 	}
-	// Refreshing: its block as wide as it was, how long ago (no blanks)
+	// Refreshing: how long ago, no blanks.
 	status := func() string {
 		b := bottom()
 		return b[strings.LastIndex(b[:strings.LastIndex(b, sepLeft)], sepLeft):strings.LastIndex(b, sepLeft)]
@@ -406,7 +389,7 @@ func TestBarRow(t *testing.T) {
 	if b := bottom(); !strings.Contains(b, sepRight+" Copied ") {
 		t.Errorf("no note: %q", b)
 	}
-	// Narrow: the row's block first gone, then where the data stands
+	// Narrow: the row's block goes first, then where the data stands.
 	m.width = 40
 	if b := bottom(); strings.Contains(b, "api") || w(m.viewBottom()) > 40 {
 		t.Errorf("narrow: %q", b)
@@ -430,9 +413,7 @@ func TestAgeStyle(t *testing.T) {
 	}
 }
 
-// A ticket's Discussion tab, as the Agent tab: at its end, its latest
-// comment in view; k up from it, j back down, gg its top, G its end. A
-// pull request's: from its top (the latest first there)
+// Unlike a pull request's, at its top: the latest first there
 func TestTicketTalkFromEnd(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 20)
@@ -477,7 +458,7 @@ func TestTicketPRLinked(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 200, 40)
 	pickKey(t, m, "linear:INV-12")
-	showTab(m, tabMain) // its Ticket tab
+	showTab(m, tabMain)
 	for _, s := range noteLinks(m.View()) {
 		if s.url == "https://github.com/acme/api/pull/4127" {
 			return
@@ -486,9 +467,7 @@ func TestTicketPRLinked(t *testing.T) {
 	t.Errorf("no link to it:\n%s", screen(m))
 }
 
-// A team's statuses in Linear's order whatever the list's (one kept from
-// before, sorted otherwise): by type, then in progress, on hold, in
-// review, validation
+// Whatever the list's: one kept from before, sorted otherwise
 func TestStatesOrdered(t *testing.T) {
 	m, _ := demoModel(t)
 	r := m.visible[pickKey(t, m, "linear:INV-31")]
@@ -503,8 +482,8 @@ func TestStatesOrdered(t *testing.T) {
 	}
 }
 
-// The tabs' line: g? keys at its right end, over the cards' edge, dimmed; no
-// room for it, or in a peek: none
+// The tabs' line: g? keys at its right end, dimmed; none without room, or in
+// a peek.
 func TestTabsKeysHint(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, full := range []bool{false, true} {
@@ -531,8 +510,7 @@ func TestTabsKeysHint(t *testing.T) {
 	}
 }
 
-// Where the data stands: how long ago, no "ago"; past staleAfter, its
-// block yellow (not while refreshing); a failure told: red, on the strip
+// Past staleAfter, yellow (not while refreshing); a failure, red
 func TestBarStale(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	m, _ := demoModel(t)

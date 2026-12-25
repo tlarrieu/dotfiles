@@ -8,14 +8,15 @@ import (
 	"time"
 )
 
-// Its harness updated under it: told; restarted: on the new one, as it was;
-// at work: refused
+// Its harness updated under it is told; a restart is on the new one, as it
+// was; at work, refused.
 func TestRestart(t *testing.T) {
 	if apart(t) {
 		return
 	}
 	w := newWorld(t)
-	// (deck, the fake harness's program, installed as claude is: a binary by version, a link)
+	// deck, the fake harness, installed as claude is: a binary by version,
+	// plus a link.
 	bin := filepath.Join(w.dir, "versions")
 	_ = os.MkdirAll(bin, 0o755)
 	b, err := os.ReadFile(w.deck)
@@ -70,7 +71,7 @@ func TestRestart(t *testing.T) {
 	}
 }
 
-// claude updated when it's time, once; not told to where I said not to
+// claude is updated once when due; not where I said not to.
 func TestUpdate(t *testing.T) {
 	dir := t.TempDir()
 	for k, v := range map[string]string{"HOME": dir, "PATH": filepath.Join(dir, "bin") + ":/usr/bin:/bin", "XDG_STATE_HOME": filepath.Join(dir, "state"),

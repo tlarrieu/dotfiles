@@ -8,8 +8,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// notesModel: the demo's local work (no pull request), checked out here,
-// its Code tab full screen on linesDiff, its agent up or not (session)
+// notesModel: the demo's local work, checked out here, Code tab full screen
+// on linesDiff; its agent up, or not, as session says.
 func notesModel(t *testing.T, session string) (*model, *stubs) {
 	t.Helper()
 	m, s := demoModel(t)
@@ -36,7 +36,7 @@ func noteOn(t *testing.T, m *model, down int, text string) {
 	if !m.lineOn() {
 		drawn(m, "c")
 	}
-	for m.lines.at > 1 || m.lines.stop != "" { // its first line
+	for m.lines.at > 1 || m.lines.stop != "" {
 		drawn(m, "k")
 	}
 	for range down {
@@ -53,9 +53,7 @@ func noteOn(t *testing.T, m *model, down int, text string) {
 	drawn(m, "enter")
 }
 
-// c on a work's Code tab: line mode; c on a line a note, kept here (no
-// GitHub), drawn under it, counted in the bottom line; c on it written
-// anew (esc, unchanged: nothing left), x dropping it
+// Kept here, no GitHub: c on one writes it anew, x drops it
 func TestWorkNotes(t *testing.T) {
 	m, s := notesModel(t, "")
 	noteOn(t, m, 2, "Say two")
@@ -97,9 +95,8 @@ func TestWorkNotes(t *testing.T) {
 	}
 }
 
-// i (in line mode: on still, esc on the message back in it, left once
-// they're sent), notes unsent: a message asked, then it and the notes to the agent, in
-// one prompt (their files, lines, code); marked sent, dimmed, kept
+// In one prompt, with a message; marked sent, kept. Until sent, esc brings
+// the message back into the input
 func TestWorkNotesSent(t *testing.T) {
 	m, s := notesModel(t, "1")
 	noteOn(t, m, 2, "Say two")
@@ -139,8 +136,8 @@ func TestWorkNotesSent(t *testing.T) {
 	}
 }
 
-// Its agent waiting on me: not sent, the notes left unsent, its Agent
-// tab shown all the same
+// Its agent waiting on me: not sent, the notes left unsent, its Agent tab
+// shown all the same
 func TestWorkNotesBusy(t *testing.T) {
 	m, s := notesModel(t, "1")
 	noteOn(t, m, 2, "Say two")
@@ -150,7 +147,7 @@ func TestWorkNotesBusy(t *testing.T) {
 	}
 	s.replies["agent_free"] = "!waiting on you"
 	drawn(m, "c", "i", "enter")
-	if m.shownTab() != tabAgent { // its question there, to answer
+	if m.shownTab() != tabAgent {
 		t.Errorf("not on its Agent tab: %d", m.shownTab())
 	}
 	if !strings.Contains(s.last(s.failed), "the agent is waiting on you") || m.unsentNotes(m.selected()) != 1 {
@@ -161,12 +158,12 @@ func TestWorkNotesBusy(t *testing.T) {
 	}
 }
 
-// No agent on the row: one spawned in place, in its checkout, the notes
-// its first prompt
+// No agent on the row: one spawned in place, in its checkout, the notes its
+// first prompt
 func TestWorkNotesSpawn(t *testing.T) {
 	m, s := notesModel(t, "")
 	noteOn(t, m, 1, "Keep it")
-	drawn(m, "esc", "esc", "i", "enter") // off the mode first: i from the row
+	drawn(m, "esc", "esc", "i", "enter")
 	r := m.selected()
 	want := "AGENT_DIR=" + r.Dir + " AGENT_IN_PLACE=yes agent-spawn A note on your changes:\n\na.rb:2 (old)\n```\n- two\n```\nKeep it"
 	if got := s.last(s.ran); got != want {
@@ -190,8 +187,8 @@ func TestWorkNotesNotSpawned(t *testing.T) {
 	}
 }
 
-// The work's diff again: each note found by its code, moved; not found,
-// sent: dropped, not sent: outdated, at its file's top
+// Found by its code and moved; not found: dropped if sent, else outdated, at
+// its file's top
 func TestFollowNotes(t *testing.T) {
 	m, _ := notesModel(t, "1")
 	noteOn(t, m, 2, "Say two")
@@ -222,8 +219,8 @@ func TestFollowNotes(t *testing.T) {
 
 func got(m *model) []*workNote { return m.workNotes[notesKey(m.selected())] }
 
-// Its branch never pushed: its Pending tab shows all of it, notes there
-// as on the Code tab
+// Its branch never pushed, so its Pending tab shows all of it, notes there
+// as on the Code tab.
 func TestWorkNotesPending(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 150, 40)
@@ -245,8 +242,8 @@ func TestWorkNotesPending(t *testing.T) {
 	}
 }
 
-// a note's box open on a line, or left: the line barred, as a note kept
-// is; ctrl+c dropping it (nothing kept, its bar gone), ctrl+z back
+// a note's box open on a line, or left, bars the line as a kept note does;
+// ctrl+c drops it, its bar gone; ctrl+z goes back.
 func TestWorkNoteBoxMarked(t *testing.T) {
 	m, _ := notesModel(t, "")
 	drawn(m, "c")

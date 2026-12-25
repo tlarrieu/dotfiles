@@ -11,8 +11,8 @@ import (
 	"deck/transcript"
 )
 
-// foldRun: tools run one after another, a needle deep in what one returned,
-// one in an edit
+// foldRun: tools run one after another, a needle deep in what one returned, one
+// in an edit
 func foldRun() []transcript.Entry {
 	var out []string
 	for i := range 60 {
@@ -52,8 +52,8 @@ func (s *search) here(m *model) string {
 	return strings.TrimSpace(string(l.text[l.from:l.to]))
 }
 
-// Folded tools: their matches counted; gone to, that run alone unfolded,
-// whole; folded again past it
+// Folded tools: their matches counted; gone to, that run alone unfolded, whole;
+// folded again past it
 func TestSearchFolds(t *testing.T) {
 	m := foldedModel(t)
 	s := &m.search
@@ -87,7 +87,7 @@ func TestSearchFolds(t *testing.T) {
 			t.Fatal("a fold's mark shown")
 		}
 	}
-	press(m, "N", "N") // back into the command's output, then before it
+	press(m, "N", "N")
 	if got := s.here(m); got != "● second needle" {
 		t.Errorf("NN: on %q", got)
 	}
@@ -203,7 +203,6 @@ func TestSearchWholeTranscript(t *testing.T) {
 		t.Errorf("told %q", b)
 	}
 	press(m, "enter")
-	// More said, still searched: none let go of; searched no more: the last ones
 	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
 	fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"text","text":"more"}]}}`)
 	poll()

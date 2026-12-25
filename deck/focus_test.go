@@ -26,7 +26,7 @@ func focusModel(t *testing.T, diff string) (*model, *stubs) {
 	return m, s
 }
 
-// drawn: each key pressed, the pane drawn after it (as bubbletea does)
+// drawn: each key pressed, the pane drawn after it
 func drawn(m *model, ks ...string) {
 	for _, k := range ks {
 		press(m, k)
@@ -34,7 +34,7 @@ func drawn(m *model, ks ...string) {
 	}
 }
 
-// shownFile: the file the pane shows (its card's head), as drawn
+// shownFile: the file the pane shows (its card's head)
 func shownFile(t *testing.T, m *model) string {
 	t.Helper()
 	v := screen(m)
@@ -44,9 +44,7 @@ func shownFile(t *testing.T, m *model) string {
 	return m.paneFiles[0].path
 }
 
-// Full screen: a file at a time, the next one, its place told at the
-// pane's bottom; ctrl+n ctrl+p from file to file (none further: as it was); kept
-// by pull request, across runs
+// A file at a time, kept per pull request, across runs
 func TestFocusFiles(t *testing.T) {
 	m, _ := focusModel(t, longDiff(3, 3))
 	v := screen(m)
@@ -70,15 +68,14 @@ func TestFocusFiles(t *testing.T) {
 	if got := loadFocusMarks(m.focusFiles.file).get("pr:acme/api#4127"); got != "f2.rb" {
 		t.Errorf("not kept: %q", got)
 	}
-	// Beside the list: all of them, as ever
 	press(m, "tab")
 	if v := screen(m); !strings.Contains(v, "f1.rb") || !strings.Contains(v, "f3.rb") || strings.Contains(v, "│ 1/3 │") {
 		t.Errorf("beside the list, not all of them:\n%s", v)
 	}
 }
 
-// paneFoot: the card at the pane's bottom (over the key hints), its
-// line, its cells' edges as " | ", trimmed
+// paneFoot: the card at the pane's bottom, over the key hints; its cells'
+// edges as " | ", trimmed.
 func paneFoot(view string) string {
 	lines := strings.Split(strings.TrimRight(view, "\n"), "\n")
 	if n := len(lines); n < 4 || !strings.Contains(lines[n-4], "╭") || !strings.Contains(lines[n-2], "╰") {
@@ -104,8 +101,8 @@ func twoHunks() string {
 	return b.String()
 }
 
-// þ ß: within the file only: past its last hunk, before its first,
-// nothing (ctrl+n, ctrl+p go file to file)
+// þ and ß stay within the file: past its last hunk or before its first,
+// nothing; ctrl+n and ctrl+p go file to file.
 func TestFocusHunksStay(t *testing.T) {
 	m, _ := focusModel(t, twoHunks())
 	press(m, "þ")
@@ -126,8 +123,8 @@ func TestFocusHunksStay(t *testing.T) {
 	}
 }
 
-// atTopLine: whether the line with text is the first under the file's
-// head pinned atop the window (its border, its name, its rule)
+// atTopLine: whether the line with text is the first under the file's head,
+// pinned atop the window.
 func atTopLine(view, text string) bool {
 	lines := strings.Split(ansi.Strip(view), "\n")
 	for i, l := range lines {
@@ -138,9 +135,7 @@ func atTopLine(view, text string) bool {
 	return false
 }
 
-// ctrl+k: from code to its spec, back; its specs, the code a spec tests,
-// told on its head. Several: ctrl+n through them, as they follow it. None:
-// said so
+// With several specs, ctrl+n goes through them
 func TestFocusSpecs(t *testing.T) {
 	d := specsDiff("app/controllers/returns_controller.rb", "spec/requests/returns_controller_spec.rb",
 		"spec/controllers/returns_controller_spec.rb", "+lib/rate.rb", "lib/money.rb", "spec/models/invoice/total_spec.rb")
@@ -188,15 +183,13 @@ func TestFocusSpecs(t *testing.T) {
 	if shownFile(t, m) != "spec/models/invoice/total_spec.rb" || !strings.Contains(m.note, "tests code not in this pull request") {
 		t.Errorf("a spec alone: %q", m.note)
 	}
-	// Beside the list: nothing
 	drawn(m, "tab", "ctrl+k")
 	if !strings.Contains(m.note, "full screen") {
 		t.Errorf("not told: %q", m.note)
 	}
 }
 
-// w: the file shown viewed, the next one shown, ctrl+n ctrl+p past it; none left,
-// a card saying so, ctrl+p back to the last, w there no more
+// Viewed files are stepped past; none left: a card says so
 func TestFocusViewed(t *testing.T) {
 	m, s := focusModel(t, longDiff(3, 3))
 	press(m, "w")
@@ -227,7 +220,7 @@ func TestFocusViewed(t *testing.T) {
 }
 
 // Full screen from beside the list, scrolled: the file atop it, its hunk;
-// back: the window on the file shown, its hunk in sight
+// back again, the window on the file shown, its hunk in sight.
 func TestFocusSwitch(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 260, 40
@@ -242,13 +235,12 @@ func TestFocusSwitch(t *testing.T) {
 	if v := m.View(); shownFile(t, m) != "f1.rb" || !atTopLine(v, "f1 at 100") {
 		t.Errorf("full screen: not f1 at 100:\n%s", ansi.Strip(v))
 	}
-	drawn(m, "ctrl+n") // f2.rb
+	drawn(m, "ctrl+n")
 	press(m, "tab")
 	_ = m.View()
-	if f := m.paneFiles[1]; f.path != "f2.rb" || f.top < m.scroll || f.bottom >= m.paneTo { // near the end: the window at it
+	if f := m.paneFiles[1]; f.path != "f2.rb" || f.top < m.scroll || f.bottom >= m.paneTo {
 		t.Errorf("beside the list: f2.rb not in sight (%d to %d): %+v", m.scroll, m.paneTo, m.paneFiles)
 	}
-	// From the top beside the list: the file kept
 	m.scroll = 0
 	_ = m.View()
 	press(m, "tab")
@@ -258,7 +250,7 @@ func TestFocusSwitch(t *testing.T) {
 	}
 }
 
-// Full screen, the stops of the file shown alone; no comment mode there
+// Full screen, the stops are the file shown alone; no comment mode there.
 func TestFocusComments(t *testing.T) {
 	diff := "diff --git a/lib/a.rb b/lib/a.rb\n--- a/lib/a.rb\n+++ b/lib/a.rb\n@@ -1,1 +1,1 @@\n+a\n" +
 		"diff --git a/app/models/money.rb b/app/models/money.rb\n--- a/app/models/money.rb\n+++ b/app/models/money.rb\n@@ -28,5 +28,5 @@\n"
@@ -285,7 +277,7 @@ func TestFocusComments(t *testing.T) {
 	}
 }
 
-// ctrl+t: any file picked, shown; noise hidden among them, shown again
+// Ctrl+t: any file picked, shown; noise hidden among them, shown again.
 func TestFocusPicker(t *testing.T) {
 	m, _ := focusModel(t, longDiff(3, 3)+"diff --git a/logo.png b/logo.png\nBinary files a/logo.png and b/logo.png differ\n")
 	r := m.selected()
@@ -309,9 +301,9 @@ func TestFocusPicker(t *testing.T) {
 	if shownFile(t, m) != "logo.png" || m.noiseHidden.on(detailKey(r)) {
 		t.Errorf("hidden noise: not shown again (%s)", shownFile(t, m))
 	}
-	// Their paths alone: to read first, then viewed, then noise, each
-	// marked so; on the file shown
-	drawn(m, "ctrl+p", "w") // f3 viewed: on to the next not viewed
+	// Their paths alone: to read first, then viewed, then noise, each marked
+	// so.
+	drawn(m, "ctrl+p", "w")
 	press(m, "ctrl+t")
 	var got []string
 	for _, it := range m.picker.items {
@@ -327,7 +319,7 @@ func TestFocusPicker(t *testing.T) {
 	}
 }
 
-// Local work, its Pending tab full screen: a file at a time too
+// Local work, its Pending tab full screen: a file at a time too.
 func TestFocusPending(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 50)
@@ -343,8 +335,6 @@ func TestFocusPending(t *testing.T) {
 	}
 }
 
-// ctrl+k on local work, its Code tab, its Pending one: from code to its
-// test and back, its files in their order still; none: said so
 func TestFocusLocalSpecs(t *testing.T) {
 	var b strings.Builder
 	for _, p := range []string{"store/ledger.go", "store/rate.go", "store/ledger_test.go", "main_test.go"} {
@@ -377,9 +367,7 @@ func TestFocusLocalSpecs(t *testing.T) {
 	}
 }
 
-// ctrl+t's rows: a hexagon (filled: the cursor's, on the file shown), its
-// icon, its name, its directory; viewed ones last, told so (before its
-// name)
+// The cursor on the file shown; viewed ones last, told so before the name
 func TestFocusPickerRows(t *testing.T) {
 	var b strings.Builder
 	for _, p := range []string{"app/models/invoice.rb", "README.md", "lib/rate.rb"} {
@@ -400,9 +388,7 @@ func TestFocusPickerRows(t *testing.T) {
 	}
 }
 
-// ctrl+t beside the list: the window on the file picked, atop, the one
-// atop to start on; off a diff (the Overview tab): on to Code, the picker
-// open once it's drawn
+// Off a diff (the Overview tab), on to Code, the picker opened once drawn
 func TestPickFileBeside(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 150, 40
@@ -431,8 +417,8 @@ func TestPickFileBeside(t *testing.T) {
 	}
 }
 
-// A file picked beside the list, the last (the window at the end, another
-// one atop): its first hunk marked, full screen on it
+// a file picked beside the list, the last one: its first hunk marked, full
+// screen on it.
 func TestPickFileFull(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 150, 40
@@ -456,8 +442,8 @@ func TestPickFileFull(t *testing.T) {
 	}
 }
 
-// Full screen, a file at a time: the bottom line's right block its
-// filetype (as nvim's statusline), the row's kind once beside the list
+// Full screen, the bottom line's right block shows the filetype (as nvim's
+// statusline); beside the list, the row's kind.
 func TestFocusFiletype(t *testing.T) {
 	var b strings.Builder
 	for _, p := range []string{"app/models/invoice.rb", "web/App.tsx"} {

@@ -7,8 +7,6 @@ import (
 	"deck/board"
 )
 
-// The tabs, in the order the task at hand wants: each row kind, each stage,
-// what needs me first, landed on; shown always in the same order
 func TestTabOrder(t *testing.T) {
 	m, _ := demoModel(t)
 	const (
@@ -21,8 +19,8 @@ func TestTabOrder(t *testing.T) {
 	pr := func(g board.Group, n int) *board.Row {
 		return &board.Row{Key: "pr:o/r#" + string(rune('0'+n)), Group: g, Repo: "o/r", Number: n}
 	}
-	waiting := &detail{Threads: []thread{{Author: "bob"}}}                                     // bob's, unanswered
-	answered := &detail{Threads: []thread{{Author: "bob", Comments: []comment{{Mine: true}}}}} // answered: mine last
+	waiting := &detail{Threads: []thread{{Author: "bob"}}}
+	answered := &detail{Threads: []thread{{Author: "bob", Comments: []comment{{Mine: true}}}}}
 	reviewing := &detail{Threads: []thread{{Mine: true, Comments: []comment{{Author: "bob"}}}}}
 	check := func(name string, r *board.Row, want []int, land int) {
 		t.Helper()
@@ -37,8 +35,7 @@ func TestTabOrder(t *testing.T) {
 		}
 	}
 
-	// Mine: Overview, Discussion, Code; Discussion first when it waits on me,
-	// its checks not failing
+	// Discussion first when it waits on me, its checks not failing.
 	mine := pr(board.Iterate, 1)
 	check("mine", mine, []int{C, D, Co}, C)
 	m.details[detailKey(mine)] = waiting
@@ -46,7 +43,7 @@ func TestTabOrder(t *testing.T) {
 	mine.Reasons = []string{"conflict"}
 	check("mine, a conflict, a thread waiting", mine, []int{C, D, Co}, C)
 	m.details[detailKey(mine)] = answered
-	mine.Reasons = []string{"feedback"} // not the checks'
+	mine.Reasons = []string{"feedback"}
 	check("mine, answered", mine, []int{C, D, Co}, C)
 	m.details[detailKey(mine)] = &detail{Comments: []comment{{Mine: true}, {Author: "dave"}}}
 	check("mine, a comment past my last", mine, []int{D, C, Co}, D)
@@ -55,7 +52,6 @@ func TestTabOrder(t *testing.T) {
 	m.details[detailKey(mine)] = &detail{Threads: []thread{{Author: "bob", Resolved: true}}}
 	check("mine, a thread resolved", mine, []int{C, D, Co}, C)
 
-	// Its agent: first, landed on
 	mine.Session, mine.Agent = "1", "running"
 	check("mine, its agent at work", mine, []int{A, C, D, Co}, A)
 	mine.Agent = "done"
@@ -64,14 +60,11 @@ func TestTabOrder(t *testing.T) {
 	mine.Session, mine.Agent = "", ""
 	mine.SetLevel(board.None)
 
-	// Shipping: as mine
 	ship := pr(board.Shipping, 2)
 	ship.Reasons = []string{"queue"}
 	m.details[detailKey(ship)] = waiting
 	check("shipping, its queue failing", ship, []int{C, D, Co}, C)
 
-	// One I review: Overview first; a thread of mine answered: Discussion
-	// first; one not mine: not
 	rev := pr(board.Review, 3)
 	check("a review", rev, []int{C, D, Co}, C)
 	m.details[detailKey(rev)] = waiting
@@ -81,16 +74,13 @@ func TestTabOrder(t *testing.T) {
 	m.details[detailKey(rev)] = &detail{Comments: []comment{{Author: "dave"}}}
 	check("a review, a comment", rev, []int{C, D, Co}, C)
 
-	// A bot's: Overview, Code first
 	bot := pr(board.Review, 4)
 	bot.Bot = true
 	check("a bot's", bot, []int{C, Co, D}, C)
 
-	// A checkout of mine: as its pull request
 	child := &board.Row{Key: "work:x", Child: true, Parent: mine}
 	check("a checkout of mine", child, []int{C, D, Co}, C)
 
-	// A ticket: Ticket, Discussion (first: a comment waiting on me)
 	tk := &board.Row{Key: "linear:T-1", Ticket: &board.Ticket{ID: "T-1"}}
 	check("a ticket", tk, []int{C, D}, C)
 	asked := ticketComment{ID: "c1"}
@@ -108,17 +98,14 @@ func TestTabOrder(t *testing.T) {
 	tk.SetLevel(board.Blocked)
 	check("a ticket, its agent asking", tk, []int{A, C, D}, A)
 
-	// A Sentry issue: its Issue tab
 	is := &board.Row{Key: "sentry:1", Issue: &board.Issue{ID: "1"}}
 	check("an issue", is, []int{C}, C)
 
-	// Local work: its Agent tab with an agent on it, its Code once
-	// something's in it
 	dir := t.TempDir()
 	work := &board.Row{Key: "work:" + dir, Dir: dir, Session: "1", Agent: "running"}
-	check("local work, its pending work to come", work, []int{A, P}, A) // its Pending tab there already
+	check("local work, its pending work to come", work, []int{A, P}, A)
 	m.diffs = map[string]*rowDiff{diffKey(work): {files: []diffFile{{}}}}
-	check("local work, changes, its pending work to come", work, []int{A, P}, A) // no Code standing in for Pending meanwhile
+	check("local work, changes, its pending work to come", work, []int{A, P}, A)
 	m.diffs[pendingKey(dir)] = &rowDiff{}
 	check("local work, changes", work, []int{A, Co}, A)
 	work.Session, work.Agent = "", ""
@@ -126,31 +113,30 @@ func TestTabOrder(t *testing.T) {
 	check("nothing", &board.Row{Key: "x"}, nil, -1)
 }
 
-// A row lands on its first tab, whatever was looked at before; the tab
-// chosen holds on it as it changes, not once
-// moved off it and back
+// A row lands on its first tab; a tab chosen holds as the row changes, until
+// moved off and back.
 func TestTabLanding(t *testing.T) {
 	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4120") // one I review
+	pickKey(t, m, "pr:acme/api#4120")
 	if m.shownTab() != tabMain {
 		t.Fatalf("a review: landed on %d", m.shownTab())
 	}
-	at := pickKey(t, m, "pr:acme/api#4127") // mine, its agent at work
+	at := pickKey(t, m, "pr:acme/api#4127")
 	if m.shownTab() != tabAgent {
 		t.Fatalf("mine: landed on %d", m.shownTab())
 	}
 	showTab(m, tabDiscussion)
 	r := m.selected()
-	r.Reasons = nil // its checks fixed, its comments gone: its Overview tab first…
+	r.Reasons = nil
 	m.details[detailKey(r)].Comments = nil
-	if m.shownTab() != tabDiscussion { // …its tab held
+	if m.shownTab() != tabDiscussion {
 		t.Fatalf("changed under me: tab %d", m.shownTab())
 	}
-	press(m, "j", "k") // off it and back: its first again
+	press(m, "j", "k")
 	if m.cursor != at || m.shownTab() != tabAgent {
 		t.Errorf("back on it: tab %d, want its Agent tab, first", m.shownTab())
 	}
-	// Its details coming once landed: no jump
+	// Its details coming once landed: no jump.
 	delete(m.details, detailKey(r))
 	press(m, "j", "k")
 	landed := m.shownTab()

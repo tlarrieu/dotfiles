@@ -9,9 +9,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// c on a ticket's Discussion tab: comment mode; c on a comment: a reply
-// in its thread (its first comment's id), the ticket fetched again; C: a
-// new comment, no thread
+// c on a comment replies in its thread (its first comment's id); C starts a
+// new one
 func TestCommentTicket(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
@@ -24,7 +23,6 @@ func TestCommentTicket(t *testing.T) {
 	if m.ask == nil || ansi.Strip(m.ask.lead) != "reply on " || m.ask.talk == nil {
 		t.Fatalf("no prompt for the reply: %+v", m.ask)
 	}
-	// Its box in the tab, right under the comment it answers
 	view := screen(m)
 	said, box := strings.Index(view, "Two customers"), strings.Index(view, gComment+"  a comment, in markdown")
 	if said < 0 || box < said {
@@ -47,7 +45,6 @@ func TestCommentTicket(t *testing.T) {
 	if s.times("linear_comment INV-31 Shipped ") == 0 {
 		t.Errorf("C, called: %q", s.called)
 	}
-	// Not taken: the reply back in its box
 	m.tickets["INV-31"] = d
 	d.at, d.err = m.now, ""
 	s.replies["linear_comment"] = "!timed out"
@@ -67,8 +64,7 @@ func TestCommentTicket(t *testing.T) {
 	}
 }
 
-// c on a pull request's review summary in comment mode: a comment quoting
-// it, its author mentioned; nothing to put the cursor on: c a new comment
+// c on a review's summary quotes it, mentioning its author
 func TestCommentPR(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
@@ -107,8 +103,8 @@ func TestCommentPR(t *testing.T) {
 	}
 }
 
-// What c answers: an open thread, when last said in (my draft reply not
-// counted); a bot's comment quoted, its author not mentioned
+// c answers an open thread, when last said in (my draft reply not counted);
+// a bot's comment is quoted, its author not mentioned.
 func TestThreadAnswer(t *testing.T) {
 	at := time.Now().Add(-time.Hour)
 	th := thread{ID: "t2", Path: "b.rb", Author: "eve", Body: "nit", At: at.Add(-time.Hour), Replies: 2,
@@ -141,8 +137,8 @@ func TestPickerCuts(t *testing.T) {
 	}
 }
 
-// The dialog: the room the people to mention take kept under the input;
-// listed, there, growing down, the input where it was
+// The dialog keeps room under the input for the people to mention; the list
+// grows down, the input staying where it was.
 func TestAskListsUnder(t *testing.T) {
 	m, _ := demoModel(t)
 	people := []person{{handle: "bob", name: "Bob", insert: "@bob"}, {handle: "bea", name: "Béa", insert: "@bea"}}
@@ -179,8 +175,8 @@ func TestCommentNotFetched(t *testing.T) {
 	}
 }
 
-// A comment posted, edited: its row's trackers rerun behind (it held no
-// longer), its details fetched again
+// A posted or edited comment reruns its row's trackers behind it (it held no
+// longer), and fetches its details again.
 func TestCommentReruns(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "linear:INV-31")

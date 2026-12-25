@@ -13,10 +13,7 @@ import (
 	"deck/board"
 )
 
-// Local work, some of it pushed: its Pending tab right after its Agent
-// tab, its files counted, shown as the Code tab's; its Code tab still
-// (all its work). Never pushed: its Pending tab alone (its Code tab the
-// same: none), nor on the default branch. Nothing pending: none
+// Its Code tab still shows all its work. Never pushed: its Pending tab alone
 func TestPendingTab(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 50)
@@ -57,8 +54,8 @@ func TestPendingTab(t *testing.T) {
 	}
 }
 
-// A pull request's row, its agent in a checkout under it: that one's
-// pending work, on the pull request's row
+// A pull request's row, its agent in a checkout under it: that one's pending
+// work, on the pull request's row
 func TestPendingOfPR(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 50)
@@ -78,10 +75,7 @@ func TestPendingOfPR(t *testing.T) {
 	}
 }
 
-// The Pending tab shown: its checkout watched, its root and its files'
-// directories; a file written there, its pending work fetched again at
-// once (not past diffFresh), the tab showing it. Another row: watched no
-// more
+// A file written there: fetched again at once, not past diffFresh
 func TestPendingWatched(t *testing.T) {
 	m, s := demoModel(t)
 	sent := make(chan tea.Msg, 10)
@@ -127,15 +121,14 @@ func TestPendingWatched(t *testing.T) {
 		t.Errorf("not its change:\n%s", v)
 	}
 	pick(t, m, "#4127")
-	resize(m, 160, 50) // a message: watched as shown, see Update
+	resize(m, 160, 50) // a message: watched as shown
 	if pendingWatch.key == pendingKey(r.Dir) {
 		t.Errorf("another row, its checkout still watched: %q", pendingWatch.dirs)
 	}
 }
 
-// Local work never pushed, its diff in before its pending work: no Code
-// tab meanwhile, standing in for its Pending one; Code chosen then (its
-// key pressed early): its Pending tab once in, not wherever it lands
+// Never pushed, its diff in before its pending work. Code chosen then lands
+// on the Pending tab once in
 func TestPendingNoCodeMeanwhile(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 50)
@@ -149,7 +142,7 @@ func TestPendingNoCodeMeanwhile(t *testing.T) {
 	if got := m.tabOrder(r); !slices.Equal(got, []int{tabAgent, tabPending}) {
 		t.Fatalf("its pending work to come: tabs %v", got)
 	}
-	m.setTab(tabPending) // its work not fetched: see showTab
+	m.setTab(tabPending) // its work not fetched
 	if v := screen(m); !strings.Contains(v, "reading "+filepath.Base(r.Dir)) {
 		t.Fatalf("its Pending tab, its work to come:\n%s", v)
 	}

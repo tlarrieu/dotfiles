@@ -103,7 +103,6 @@ func TestDetails(t *testing.T) {
 	out, _ := json.Marshal(details(env, &a, &ch))
 	var got, want any
 	_ = json.Unmarshal(out, &got)
-	// (as github_pr_details printed it, these answers given)
 	_ = json.Unmarshal([]byte(`{
   "checks": [
     {"name": "lint", "url": null, "started": null, "completed": null, "ignored": false, "state": "SUCCESS"},
@@ -143,9 +142,8 @@ func TestDetails(t *testing.T) {
 	}
 }
 
-// A thread on the whole file: no line, no side (GitHub tells line 1,
-// RIGHT); one with no comment left (its last deleted, GitHub not done with
-// it yet): none
+// No line, no side, though GitHub tells line 1, RIGHT; one whose last
+// comment is deleted, GitHub not done with it yet: none
 func TestDetailsFileThread(t *testing.T) {
 	var a detailsAnswer
 	if err := json.Unmarshal([]byte(`{"repository": {"pullRequest": {"reviewThreads": {"nodes": [

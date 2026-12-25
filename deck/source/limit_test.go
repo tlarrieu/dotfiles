@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// A command hung (a child of its too): stopped past its limit, not waited
-// on for ever
+// A hung command, its children too, is stopped past its limit, not waited on
+// for ever.
 func TestLimits(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "deck")
 	_ = os.WriteFile(bin, []byte("#!/bin/sh\necho partial\nsleep 30\n"), 0o755)

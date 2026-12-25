@@ -38,9 +38,9 @@ func picsOn(t *testing.T) {
 func TestPicSize(t *testing.T) {
 	picsOn(t)
 	for _, c := range []struct{ w, h, width, cols, rows int }{
-		{200, 100, 80, 20, 5},    // its own size
-		{2000, 1000, 80, 80, 20}, // cut to the width
-		{100, 2000, 80, 3, 24},   // picRows high at most, narrowed
+		{200, 100, 80, 20, 5},
+		{2000, 1000, 80, 80, 20},
+		{100, 2000, 80, 3, 24},
 	} {
 		if cols, rows := picSize(c.w, c.h, c.width); cols != c.cols || rows != c.rows {
 			t.Errorf("%dx%d in %d: %dx%d, want %dx%d", c.w, c.h, c.width, cols, rows, c.cols, c.rows)
@@ -60,9 +60,8 @@ func TestPlaceholders(t *testing.T) {
 	}
 }
 
-// Markdown's image alone on its line: a link, asked for; fetched, its
-// placeholders, marked as its (its placement sent first); out of
-// kitty: a link, nothing asked
+// A link until it's fetched, then its placeholders. Out of kitty: a link,
+// nothing asked
 func TestPicInMarkdown(t *testing.T) {
 	const md = "Before\n\n![shot.png](https://uploads.example.com/a?signature=x)\n\nAfter"
 	if lines := markdown(md, 40, plain()); strings.Contains(strings.Join(lines, ""), "\U0010EEEE") {

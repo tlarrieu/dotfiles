@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// A command's output and status (deck run with its subcommand); exiting
-// 2: its complaint (stderr) instead; no such command: -1
+// Exit 2 gives the complaint (stderr) instead of the output; no such
+// command: -1.
 func TestRun(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "deck")
 	t.Setenv("DECK_BIN", bin)
@@ -39,8 +39,8 @@ esac
 	}
 }
 
-// Why a tracker's last refresh failed: its .stale's first line; none
-// told (an empty one, none at all, not a tracker): ""
+// Why a tracker's last refresh failed: the .stale file's first line; "" when
+// there's none or it's empty.
 func TestStaleWhy(t *testing.T) {
 	state := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", state)

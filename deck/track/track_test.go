@@ -17,8 +17,8 @@ func newTracker(t *testing.T, dir string) *T {
 	return tr
 }
 
-// The same found again: its cache left as it is, awesome not told; but no
-// longer stale, or configured since: told
+// Found again, the same: its cache is left as it is and awesome not told,
+// unless it's gone stale or been configured since.
 func TestSameAgain(t *testing.T) {
 	dir := t.TempDir()
 	run := func(lines ...string) (told bool, at time.Time) {
@@ -51,7 +51,8 @@ func TestSameAgain(t *testing.T) {
 	}
 }
 
-// One running, one queued: what a third is asked for, done by the queued one
+// With one running and one queued, a third asked for is done by the queued
+// one.
 func TestAskedWhileQueued(t *testing.T) {
 	dir := t.TempDir()
 	first, queued, third := newTracker(t, dir), newTracker(t, dir), newTracker(t, dir)

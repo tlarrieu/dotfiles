@@ -26,8 +26,8 @@ func pidOf(w *world, id string) int {
 	return n
 }
 
-// Its program built anew: run in its place, its agents carrying on, at
-// work, asking or idle, none restarted; a build that doesn't run: refused
+// A rebuilt program runs in its place, its agents carrying on; a build that
+// doesn't run is refused.
 func TestHandOver(t *testing.T) {
 	if apart(t) {
 		return
@@ -49,7 +49,6 @@ func TestHandOver(t *testing.T) {
 	w.ask(c, Request{Do: "watch", Agent: busy})
 	upTo(t, c, Delta, "")
 
-	// A build that doesn't run
 	good, _ := os.ReadFile(w.deck)
 	swap := func(b []byte) {
 		_ = os.WriteFile(w.deck+".new", b, 0o755)
@@ -63,7 +62,7 @@ func TestHandOver(t *testing.T) {
 	}
 	swap(good)
 
-	for range 2 { // and again: its next program's own
+	for range 2 {
 		if out, err := w.cli("upgrade"); err != nil {
 			t.Fatalf("upgrade: %s", out)
 		}
@@ -95,7 +94,6 @@ func TestHandOver(t *testing.T) {
 	if now := []int{pidOf(w, busy), pidOf(w, asks), pidOf(w, idle)}; !reflect.DeepEqual(now, pids) {
 		t.Errorf("restarted: %v, was %v", now, pids)
 	}
-	// (its end, heard by a program that didn't start it)
 	w.ask(ask, Request{Do: "watch", Agent: idle})
 	w.ask(w.client(), Request{Do: "prompt", Agent: idle, Prompt: "/crash"})
 	if got := upTo(t, ask, Ended, ""); !strings.Contains(got[len(got)-1], "exit status 3: fake-agent: crashed") {
@@ -108,8 +106,8 @@ func TestHandOver(t *testing.T) {
 	}
 }
 
-// The daemon killed: the next has its agents back, one at work told so, one
-// idle as it was; stopped: likewise. One I stopped: not
+// A killed daemon's successor gets its agents back, as they were; one
+// stopped by me stays stopped.
 func TestResume(t *testing.T) {
 	if apart(t) {
 		return
@@ -155,7 +153,6 @@ func TestResume(t *testing.T) {
 	w.ask(w.client(), Request{Do: "prompt", Agent: idle.ID, Prompt: "Go"})
 	w.until("prompted, done", func() bool { return w.listed() == "done project, done project" })
 
-	// Stopped (systemctl restart): done, not told again
 	_ = os.Remove(w.calls)
 	_ = second.Process.Signal(syscall.SIGTERM)
 	_ = second.Wait()
@@ -169,8 +166,8 @@ func TestResume(t *testing.T) {
 	}
 }
 
-// One a terminal runs, taken over: stopped there, its session here, where
-// and as it was; one gone, one of ours: refused
+// An agent a terminal runs is taken over as it was; one gone, or one of
+// ours, is refused.
 func TestAdopt(t *testing.T) {
 	if apart(t) {
 		return
@@ -218,8 +215,8 @@ func TestAdoptedArgs(t *testing.T) {
 	}
 }
 
-// Its model, its mode, its effort set, those watching told, kept past a restart;
-// refused: why. A shell command of mine: told it, no turn; interrupted
+// Its model, mode and effort, set, are kept past a restart. A shell command
+// is told, no turn.
 func TestSetShell(t *testing.T) {
 	if apart(t) {
 		return
@@ -268,7 +265,7 @@ func TestSetShell(t *testing.T) {
 	}
 }
 
-// Its MCP servers: told; one asked something: its answer, or why not
+// Its MCP servers are told; a server's question gets an answer, or why not.
 func TestMCP(t *testing.T) {
 	if apart(t) {
 		return
@@ -290,7 +287,6 @@ func TestMCP(t *testing.T) {
 	}
 }
 
-// What its session cost: asked, then told with the agent
 func TestCost(t *testing.T) {
 	if apart(t) {
 		return

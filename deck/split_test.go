@@ -11,9 +11,8 @@ import (
 	"github.com/muesli/termenv"
 )
 
-// A hunk's rows, side by side: a line kept on both (its old number on
-// the left), those removed by those added, first with first, the side
-// with fewer blank under its own
+// Hunk rows side by side: removed lines pair with added ones, first with
+// first; the side with fewer gets blanks.
 func TestSplitRows(t *testing.T) {
 	lines := []diffLine{{' ', 10, "a", false, 0}, {'-', 11, "b", false, 0}, {'-', 12, "c", false, 0}, {'+', 11, "B", false, 0},
 		{' ', 12, "d", false, 0}, {'+', 13, "e", false, 0}, {'-', 14, "f", false, 0}}
@@ -23,7 +22,6 @@ func TestSplitRows(t *testing.T) {
 	}
 }
 
-// inStop: the lines of s, each cut to its columns, plain
 func inStop(lines []string, s stop) string {
 	var out []string
 	for _, l := range lines[s.from:s.to] {
@@ -32,9 +30,7 @@ func inStop(lines []string, s stop) string {
 	return strings.Join(out, " ")
 }
 
-// Wide enough, the Code tab's hunks split: the old code left, the new
-// right, row for row; a thread under its line, on its side, its stops
-// there (their columns its card's alone); narrower, unified
+// Wide enough, a hunk splits: old code left, new right; narrower, unified.
 func TestSplitHunk(t *testing.T) {
 	now := time.Now()
 	threads := []thread{
@@ -75,7 +71,6 @@ func TestSplitHunk(t *testing.T) {
 	if got := inStop(lines, byKey["K1"]); !strings.Contains(got, "Clamp it?") || strings.Contains(got, "def") {
 		t.Errorf("bob's stop: %q", got)
 	}
-	// Narrower: unified
 	unified := ansi.Strip(strings.Join(diffTab(parseDiff(sampleDiff), threads, splitMinWidth+3, now, time.Time{}), "\n"))
 	for _, l := range strings.Split(unified, "\n") {
 		if strings.Count(l, "def total") > 1 {
@@ -84,15 +79,14 @@ func TestSplitHunk(t *testing.T) {
 	}
 }
 
-// A split hunk colored as the unified one: one block, the hunk whole
-// (colored for either, not asked again), each side's lines from it
+// A split hunk is colored once, for both sides.
 func TestSplitColored(t *testing.T) {
 	was := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.TrueColor)
 	startCode()
 	t.Cleanup(func() { codes.on = false; lipgloss.SetColorProfile(was) })
 	d := parseDiff(sampleDiff)
-	_ = diffTab(d, nil, 100, time.Time{}, time.Time{}) // unified
+	_ = diffTab(d, nil, 100, time.Time{}, time.Time{})
 	key := codeKey{"app/models/invoice.rb", strings.Join(lineTexts(d.files[0].hunks[0].lines), "\n")}
 	if !codes.wanted[key] {
 		t.Fatalf("not asked as a block: %v", codes.wanted)
@@ -110,7 +104,7 @@ func TestSplitColored(t *testing.T) {
 	}
 }
 
-// A thread on the new code, over a kept line: marked on its right alone
+// A thread on new code over a kept line is marked on the right alone.
 func TestSplitMarksKept(t *testing.T) {
 	now := time.Now()
 	threads := []thread{{ID: "T1", Comment: "K1", Path: "app/models/invoice.rb", Line: 12, Start: 10, Side: "RIGHT", Author: "bob", Body: "Hm", At: now}}

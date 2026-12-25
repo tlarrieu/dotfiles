@@ -20,14 +20,12 @@ import (
 	"deck/transcript"
 )
 
-// i on a row with an agent: its prompt inline, in its Agent tab (no
-// dialog, no heading), its keys in the bottom bar; sent, a turn pending,
-// gone once its transcript has it. Waiting on me, gone: not opened; at
-// work: opened, sent queued
+// Pending until its transcript has it. Waiting on me: not opened; at work:
+// sent queued
 func TestPromptInline(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
-	pick(t, m, "api") // the agent's row
+	pick(t, m, "api")
 	for _, busy := range []string{"waiting on you", "gone"} {
 		s.replies["agent_free"] = "!" + busy
 		press(m, "i")
@@ -36,7 +34,7 @@ func TestPromptInline(t *testing.T) {
 		}
 	}
 	s.replies["agent_free"] = ""
-	showTab(m, tabDiff) // another tab: the Agent tab shown for it
+	showTab(m, tabDiff)
 	press(m, "i")
 	if m.ask == nil || !m.ask.pane || m.shownTab() != tabAgent {
 		t.Fatalf("not inline: %+v, tab %d", m.ask, m.shownTab())
@@ -58,7 +56,7 @@ func TestPromptInline(t *testing.T) {
 	if v := screen(m); !strings.Contains(v, gPrompt+" hello there") || !strings.Contains(v, "╭─ sending ─") {
 		t.Errorf("no turn pending:\n%s", v)
 	}
-	m.promptsRead("1", []readPrompt{{text: "hello there"}}) // its transcript: the prompt read
+	m.promptsRead("1", []readPrompt{{text: "hello there"}})
 	if v := screen(m); strings.Contains(v, "sending") {
 		t.Errorf("pending still, read:\n%s", v)
 	}
@@ -72,8 +70,8 @@ func TestPromptInline(t *testing.T) {
 	}
 }
 
-// esc: closed, what's typed kept as a draft (on the row, in the Agent
-// tab), back in it on i; sending fails: kept too. Nothing typed: none
+// esc keeps what's typed as a draft, back in it on i; so does a send that
+// fails.
 func TestPromptDraft(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
@@ -89,7 +87,7 @@ func TestPromptDraft(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(m.draftsDir, "1")); !strings.Contains(string(data), "half a thought") {
 		t.Errorf("not on disk: %q", data)
 	}
-	if v := screen(m); !regexp.MustCompile(`│ ` + gAgents + `  half a thought +│`).MatchString(v) { // in its box, see agentBox
+	if v := screen(m); !regexp.MustCompile(`│ ` + gAgents + `  half a thought +│`).MatchString(v) { // in its box
 		t.Errorf("no draft in its Agent tab:\n%s", v)
 	}
 	press(m, "i")
@@ -113,14 +111,14 @@ func TestPromptDraft(t *testing.T) {
 		t.Errorf("its row still loading, failed: %v", m.syncing)
 	}
 	m.sh = sh
-	press(m, "i", "enter") // sent: gone
+	press(m, "i", "enter")
 	if _, ok := m.drafts["1"]; ok || strings.Contains(rowShown(m, r.Key), gDraftComment) {
 		t.Error("draft kept, sent")
 	}
 	if _, err := os.Stat(filepath.Join(m.draftsDir, "1")); err == nil {
 		t.Error("draft still on disk, sent")
 	}
-	press(m, "i", "esc") // nothing typed: none
+	press(m, "i", "esc")
 	if _, ok := m.drafts["1"]; ok {
 		t.Error("an empty draft")
 	}
@@ -136,8 +134,8 @@ func TestPromptDraft(t *testing.T) {
 	}
 }
 
-// Its skills: none until / is typed, then over the transcript, right above
-// the prompt (the transcript where it was, nothing kept for them)
+// Its skills show, once / is typed, over the transcript right above the
+// prompt; nothing is kept for them.
 func TestPromptInlineSkills(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
@@ -195,9 +193,8 @@ func TestSkillsRanked(t *testing.T) {
 	}
 }
 
-// A window too narrow for the split: i, the details full for the prompt;
-// closed, back to the list. Keys, clicks: the prompt's, the rows kept;
-// pgup, the transcript scrolled
+// Too narrow for the split: the details full screen meanwhile, back to the
+// list once closed
 func TestPromptInlineNarrow(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, splitMin-1, 30)
@@ -221,10 +218,8 @@ func TestPromptInlineNarrow(t *testing.T) {
 	}
 }
 
-// Its agent at work: its last turn's card's border blue, Thinking on its
-// bottom left, a prompt pending under it; at rest: not. Their blue eased
-// in and out together: dimmed (the blue into the background), lit midway,
-// smoothly; without a theme's blue: dimmed, still
+// The blue eases in and out, dimmed into the background, lit midway; without
+// a theme's, dimmed still
 func TestWorkingGlows(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
@@ -292,10 +287,8 @@ func TestWorkingGlows(t *testing.T) {
 	}
 }
 
-// ! first in the inline prompt: a shell command (its glyph !, no
-// skills), backspace in it empty: a prompt again. Sent: its ! typed as a
-// key, the command pasted; pending as "! …", read back as the transcript
-// tells it; closed, kept as a draft, its mode back once reopened
+// A ! first makes a shell command, backspace on it empty a prompt again.
+// Sent, its ! is typed as a key, the command pasted
 func TestInlineBash(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
@@ -337,9 +330,8 @@ func TestInlineBash(t *testing.T) {
 	}
 }
 
-// Its agent at work on a prompt sent, not in its transcript yet:
-// Thinking on that prompt's card (its bottom), not on its last turn's;
-// queued ones under it as they were
+// Thinking shows on a sent prompt's card while its agent works, before the
+// transcript has it, not on its last turn's; queued ones stay under it.
 func TestThinkingOnSent(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 40)
@@ -362,11 +354,8 @@ func TestThinkingOnSent(t *testing.T) {
 	}
 }
 
-// Prompts pending, gone as their transcript has them, by their text: one
-// taken mid-turn ahead of those before it, several queued as one; one
-// typed in its terminal: none of them (an image's mark: numbered anew
-// there); one the same from before they were sent (read again, whole):
-// not them, those queued still kept
+// Matched by its text: one taken mid-turn goes ahead of those before it,
+// several queued count as one; one typed in its terminal is none of them
 func TestPromptsRead(t *testing.T) {
 	m := newModel(nil, board.Status{}, "")
 	sent := time.Unix(1_800_000_000, 0)
@@ -416,9 +405,8 @@ func TestPromptsRead(t *testing.T) {
 	}
 }
 
-// A send failing: its own pending turn gone (another sent meanwhile kept),
-// it back as a draft, before a draft kept since (that one's images
-// numbered after its), into the prompt open
+// A failed send drops its own pending turn (another sent meanwhile is kept)
+// and comes back as a draft, before any draft kept since.
 func TestPromptSendFails(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 40)
@@ -441,7 +429,7 @@ func TestPromptSendFails(t *testing.T) {
 	}
 }
 
-// The prompt inline open, its row gone: closed, what's typed a draft
+// The prompt inline closes when its row goes; what's typed becomes a draft.
 func TestPromptRowGone(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 40)
@@ -491,9 +479,8 @@ func agentLines(m *model, r *board.Row, width int) []string {
 	return append(m.agentContent(r, width), m.agentFoot(r, width)...)
 }
 
-// Its foot pinned at the bottom of the pane, whatever the transcript's
-// scroll: a prompt pending in sight, the transcript scrolled up as far as
-// it goes
+// The foot stays pinned at the pane's bottom, whatever the transcript's
+// scroll, with a prompt pending in sight.
 func TestAgentFootPinned(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 18)
@@ -516,9 +503,7 @@ func TestAgentFootPinned(t *testing.T) {
 	}
 }
 
-// i scrolled up in the Agent tab: the inline prompt opens there, its
-// transcript where it was (what I read in sight); from another tab: the
-// Agent tab, at its end
+// From another tab: at its end
 func TestInlineKeepsScroll(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 18)
@@ -538,9 +523,7 @@ func TestInlineKeepsScroll(t *testing.T) {
 	}
 }
 
-// i: nothing moves, scrolled up or at its end, the box drawn over the
-// bottom (hiding what's there), nor as it grows; pgdown past the end, as
-// far as it hides, shows what it hides
+// The box is drawn over the bottom: pgdown past the end shows what it hides
 func TestInlineMovesNothing(t *testing.T) {
 	for _, up := range []int{0, 3} {
 		m, _ := demoModel(t)
@@ -615,10 +598,8 @@ func TestAgentBoxAtBottom(t *testing.T) {
 	}
 }
 
-// The Agent tab's input box, always: empty, its prompt alone; its draft in
-// full (its lines all), muted; a request pending, the request in its
-// place; its agent gone, why nothing goes. i on it, a draft of two
-// lines: nothing moves
+// Empty, its prompt alone; else its draft, muted; a request pending in its
+// place; its agent gone, why nothing goes
 func TestAgentBoxAlways(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 22)
@@ -657,12 +638,8 @@ func TestAgentBoxAlways(t *testing.T) {
 	}
 }
 
-// A ticket to mark done (Blink): its whole row glowing as Thinking
-// (eased between the background and each part's own color, the theme's):
-// its merged glyph in magenta, its title in the foreground, its author
-// (faint) at half of it, none faded, frames due; without the theme's
-// colors, its row blinking (faded every other second), its glyph
-// magenta, no frame due
+// Without the theme's colors it blinks, faded every other second, no frame
+// due
 func TestShippedGlows(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 40)
@@ -709,9 +686,8 @@ func TestShippedGlows(t *testing.T) {
 	}
 }
 
-// The prompt its agent works on, Thinking on its card: its lines
-// as wide as the plain card's, none cut short (cardBox once padded them
-// in place, the card at work padding them again: a … for each border)
+// Its lines are as wide as the plain card's, none cut short: cardBox once
+// padded them in place, and the card at work padded them again.
 func TestWorkingPromptCardFits(t *testing.T) {
 	glowFrom, glowTo = "#000000", "#6496c8"
 	t.Cleanup(func() { glowFrom, glowTo = "", "" })
@@ -728,10 +704,7 @@ func TestWorkingPromptCardFits(t *testing.T) {
 	}
 }
 
-// Queued or not, as its agent is when the prompt goes, not when it
-// opened: its turn over meanwhile, taken at once, Thinking on it (not on
-// the turn before it); at work by then, though its row said otherwise,
-// queued (its terminal telling)
+// By the agent's state when the prompt goes, not when it opened
 func TestPromptQueuedAsSent(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
@@ -774,10 +747,7 @@ func TestPromptQueuedAsSent(t *testing.T) {
 	}
 }
 
-// Prompts queued for an agent at work: queued still while its turn goes
-// on, sending once a new one starts (on them, its terminal sending them as
-// one), though deck never saw it idle in between; Thinking on the last of
-// them, not on the turn before
+// Sent once a new turn starts, though deck never saw it idle between
 func TestQueuedTakenAsItWorksAgain(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "api")
@@ -830,14 +800,12 @@ func TestSkillDescriptionLines(t *testing.T) {
 	}
 }
 
-// A skill's name whole, typed or picked (tab): what it takes dimmed after
-// it, the cursor before it, till something is; never sent. Inline, in a
-// dialog; none told, a part of its name, a shell command: none
+// What it takes, dimmed after it until something is typed; never sent
 func TestSkillHint(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
 	s.replies["harness_do"] = "approve\tApprove a pull request\t[pr-number] [--repo owner/name]\nopen\tMark a draft ready"
-	for _, key := range []string{"api", "web"} { // inline; in a dialog, see below
+	for _, key := range []string{"api", "web"} {
 		pick(t, m, key)
 		press(m, "i")
 		if key == "web" { // as a dialog

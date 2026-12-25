@@ -10,9 +10,7 @@ import (
 	"deck/work"
 )
 
-// An agent worktree no slot names, beside the clone or in the temporary
-// directory: idle, not looked into; one an agent holds, or anyone else's
-// worktree: looked into
+// No slot names it: idle, not looked into
 func TestIdleAgentWorktree(t *testing.T) {
 	clone := "/home/ada/dev/app"
 	held := map[string]bool{"/home/ada/dev/app-agents/app-2": true}

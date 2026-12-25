@@ -5,11 +5,9 @@ import (
 	"testing"
 )
 
-// A pull request's files viewed on GitHub: a line each (gViewed); one changed
-// since, in full, said so. w: the file atop viewed, at once, GitHub told;
-// the window on to the next (the diff too short to scroll: w on that one
-// next still); w on a viewed one: no more. GitHub failing: mine kept,
-// told again once its files are fetched again
+// w marks the top file viewed at once, telling GitHub; a file changed since
+// is shown in full, said so. A GitHub failure keeps mine, told again once
+// its files are fetched again.
 func TestViewed(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 150, 60
@@ -35,12 +33,11 @@ func TestViewed(t *testing.T) {
 	if v := m.viewed["pr:acme/api#4127"]; len(v.want) != 0 || v.github["app/models/invoice.rb"] != "VIEWED" {
 		t.Errorf("not GitHub's, told: %+v", v)
 	}
-	press(m, "w") // on to the next, though the window can't scroll
+	press(m, "w")
 	_ = m.View()
 	if last() != "github_mark_viewed PR_9 new_name.rb on" {
 		t.Errorf("not the next one: %q", s.viewed)
 	}
-	// gg (the window at its top): from there; on a viewed one, no more
 	m.detailEdge(false)
 	_ = m.View()
 	press(m, "w")
@@ -50,7 +47,6 @@ func TestViewed(t *testing.T) {
 	if view = screen(m); !strings.Contains(view, "[amount, 0].max") {
 		t.Errorf("not in full again:\n%s", view)
 	}
-	// GitHub failing: mine kept, told again later
 	s.replies["github_mark_viewed"] = "!HTTP 502"
 	m.detailEdge(false)
 	_ = m.View()
@@ -68,7 +64,6 @@ func TestViewed(t *testing.T) {
 	if v := m.viewed["pr:acme/api#4127"]; len(v.want) != 0 {
 		t.Errorf("not GitHub's at last: %+v", v)
 	}
-	// Elsewhere: told
 	showTab(m, tabDiscussion)
 	press(m, "w")
 	if !shown(m, "w marks a pull request's file viewed") {
@@ -76,8 +71,6 @@ func TestViewed(t *testing.T) {
 	}
 }
 
-// w on a long diff, beside the list: the next file atop the window, its
-// head its own
 func TestViewedScrolls(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 260, 40

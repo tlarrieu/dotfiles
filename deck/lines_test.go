@@ -29,9 +29,8 @@ func linesModel(t *testing.T, width int) (*model, *stubs) {
 	return m, s
 }
 
-// c: line mode on the marked hunk's first line; j k across hunks, a
-// removed line the old code's; v a range, across sides, sent as
-// github_draft_comment on the diff's commit, shown at once
+// j k across hunks, a removed line the old code's; v a range, across sides;
+// sent on the diff's commit
 func TestLineMode(t *testing.T) {
 	m, s := linesModel(t, 150)
 	drawn(m, "c")
@@ -55,7 +54,7 @@ func TestLineMode(t *testing.T) {
 	if c := m.paneCodes[m.lines.at]; c.hunk != 1 || c.right != (lineRef{"RIGHT", 10}) {
 		t.Errorf("þ: %+v", c)
 	}
-	drawn(m, "esc", "ß", "j", "v", "j", "j", "c") // esc: the range dropped, still on
+	drawn(m, "esc", "ß", "j", "v", "j", "j", "c")
 	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a.rb, lines 2 (old) to 3") {
 		t.Fatalf("no prompt, or not on its lines: %+v", m.ask)
 	}
@@ -116,7 +115,7 @@ func TestLineModeRefused(t *testing.T) {
 // Off a pull request's Code tab, full screen: c as ever
 func TestLineModeOff(t *testing.T) {
 	m, _ := linesModel(t, 150)
-	press(m, "tab") // beside the list
+	press(m, "tab")
 	_ = m.View()
 	drawn(m, "c")
 	if m.lines != nil {
@@ -148,9 +147,7 @@ func lineOnStop(t *testing.T, m *model, key string) {
 	t.Fatalf("never on %s: on %+v", key, m.lines)
 }
 
-// j k onto the comments under a line, each in turn (framed), a range's
-// over its lines alone; x on one: it dealt with as comment mode does (my
-// draft: deleted, once confirmed); x on a line: told
+// Each comment under a line in turn; x deals with one as comment mode does
 func TestLineModeDrop(t *testing.T) {
 	m, s := linesModel(t, 150)
 	r := m.selected()
@@ -217,17 +214,15 @@ func TestLineModeEdit(t *testing.T) {
 		t.Fatalf("on its line: not a new comment: %+v", m.ask)
 	}
 	lines := strings.Split(screen(m), "\n")
-	// (as a thread of mine once drafted, dashed: see codeSplice)
-	// (open: no head, the pencil its input's prompt)
+	// As a thread of mine once drafted, dashed; open, no head, the pencil in
+	// its input's prompt.
 	line, top, head, input := lineOf(lines, "three"), lineOf(lines, "▎ ╭┄"), lineOf(lines, gDraftComment+" draft"), lineOf(lines, "┆ "+gDraftComment+"  ")
 	if line < 0 || top != line+1 || head >= 0 || input != top+1 || !strings.Contains(lines[input+1], "╰┄") {
 		t.Errorf("its box not under its line, a thread's card (%d, %d, %d, %d):\n%s", line, top, head, input, strings.Join(lines, "\n"))
 	}
 }
 
-// k over the first line: the file's head, the whole file's: c a comment
-// on it (no line), drawn under its head; v no range from it, a range
-// never onto it; j onto my draft there: c written anew, x dropping it
+// The file's head: a comment on the whole file, no range from it nor onto it
 func TestLineModeFile(t *testing.T) {
 	m, s := linesModel(t, 150)
 	drawn(m, "c", "k")
@@ -268,7 +263,7 @@ func TestLineModeFile(t *testing.T) {
 	d := m.details[detailKey(m.selected())]
 	for i := range d.Threads {
 		if d.Threads[i].Body == "Split it up" {
-			d.Threads[i].Comment = "C7" // as GitHub has it, fetched again
+			d.Threads[i].Comment = "C7"
 		}
 	}
 	m.gen++
@@ -276,7 +271,7 @@ func TestLineModeFile(t *testing.T) {
 	if !m.paneCodes[m.lines.at].file || m.lines.stop != "" {
 		t.Fatalf("not on the head: %+v", m.lines)
 	}
-	lineOnStop(t, m, "C7") // under the head
+	lineOnStop(t, m, "C7")
 	drawn(m, "c")
 	if m.ask == nil || m.ask.input.Value() != "Split it up" || m.ask.talk == nil || !m.ask.talk.edit {
 		t.Fatalf("not editing it: %+v", m.ask)
@@ -386,9 +381,8 @@ func TestLineModeSending(t *testing.T) {
 	}
 }
 
-// My draft edited, enter: its new text at once, told sending (its card
-// dashed) until GitHub takes it; refused: the comment as it was, what I
-// typed left in its box (as esc leaves it), c back in it
+// Its new text at once, dashed until GitHub takes it; refused: the comment
+// as it was, what I typed left in its box
 func TestLineModeEditSending(t *testing.T) {
 	m, s := linesModel(t, 150)
 	d := m.details[detailKey(m.selected())]
@@ -403,7 +397,7 @@ func TestLineModeEditSending(t *testing.T) {
 	if head, body := lineOf(lines, gSending+" sending…"), lineOf(lines, "┆ Rename it, please"); head < 0 || body != head+2 {
 		t.Fatalf("not told sending, its new text dashed (%d, %d):\n%s", head, body, strings.Join(lines, "\n"))
 	}
-	d = m.details[detailKey(m.selected())] // GitHub's answer: taken, as fetched again
+	d = m.details[detailKey(m.selected())]
 	for i := range d.Threads {
 		d.Threads[i].Sending = false
 	}
@@ -427,9 +421,7 @@ func TestLineModeEditSending(t *testing.T) {
 	}
 }
 
-// G: the cursor on the last line; gg: on the first row (the file's head)
-// The mode's color, the pills', the cursor's row's: a cursor's (cyan,
-// line mode), a range's (blue, v), the accent's off them
+// A cursor's cyan, a range's blue
 func TestLineModeColors(t *testing.T) {
 	m, _ := linesModel(t, 150)
 	was := modeStyles

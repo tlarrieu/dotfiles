@@ -11,7 +11,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// lendModel: a program counting what it's told
 type lendModel struct {
 	exec func(*exec.Cmd, tea.ExecCallback) tea.Cmd
 	told chan string
@@ -35,8 +34,8 @@ func (m lendModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// What runs in deck's terminal: deck's loop going on meanwhile, nothing of
-// its written there; its own again after, drawn anew
+// What runs in deck's terminal, deck's loop going on meanwhile; deck is
+// drawn anew after.
 func TestLend(t *testing.T) {
 	dir := t.TempDir()
 	in, keys, err := os.Pipe()
@@ -89,7 +88,7 @@ func TestLend(t *testing.T) {
 	told("one")
 	p.Send("two")
 	told("two")
-	time.Sleep(100 * time.Millisecond) // some frames' worth
+	time.Sleep(100 * time.Millisecond)
 	if after := drawn(); after != before {
 		t.Errorf("written over it: %q", after[len(before):])
 	}
@@ -98,9 +97,8 @@ func TestLend(t *testing.T) {
 	until("drawn anew", func() bool { return strings.Contains(drawn()[len(before):], "frame") })
 }
 
-// Neovim up: the row it covers not seen, its agent not watched (its done
-// notified), what's typed not deck's; an agent asked for meanwhile, shown
-// once it's over
+// While neovim is up, deck neither sees the row it covers nor watches its
+// agent; once it's over, an agent asked for meanwhile shows.
 func TestBehindNvim(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")

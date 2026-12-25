@@ -9,8 +9,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Linear signed out: the status line says how to sign in from deck (L),
-// not the command its trackers name
+// The status line says to sign in from deck (L), not with the command the
+// trackers name.
 func TestSignedOutSaysL(t *testing.T) {
 	m, _ := demoModel(t)
 	m.status.LinearOut = "signed out (no refresh token): run deck mcp-portal login"
@@ -21,8 +21,8 @@ func TestSignedOutSaysL(t *testing.T) {
 	}
 }
 
-// L: signed in, then everything refreshed (Linear's trackers following
-// again); a failure said, nothing refreshed
+// L signs in, then refreshes everything; a failure is said, nothing
+// refreshed.
 func TestSignIn(t *testing.T) {
 	m, s := demoModel(t)
 	calls := 0
@@ -42,13 +42,13 @@ func TestSignIn(t *testing.T) {
 	}
 }
 
-// L again while the browser's answer is awaited: not a second sign-in
-// (its callback's port taken)
+// L again while the browser's answer is awaited: not a second sign-in, its
+// callback port being taken.
 func TestSignInOnce(t *testing.T) {
 	m, _ := demoModel(t)
 	block := make(chan struct{})
 	defer close(block)
-	var calls atomic.Int32 // each in a goroutine of its own
+	var calls atomic.Int32
 	m.login = func() error { calls.Add(1); <-block; return nil }
 	press(m, "L", "L")
 	if calls.Load() != 1 || !m.signingIn {

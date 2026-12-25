@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// A clone of an origin holding a pull request's head (refs/pull/7/head),
-// for fetchPull, hasCommit; its commit's id
+// pullRepo: a clone of an origin holding a pull request's head
+// (refs/pull/7/head); its commit's id
 func pullRepo(t *testing.T) (clone, id string) {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())

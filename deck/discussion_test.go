@@ -8,8 +8,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// discussionTab, threadInline: the Discussion tab's lines, a thread's in
-// its file's card, their stops left out (as most tests look at them)
+// discussionTab, threadInline: the Discussion tab's lines, a thread in its
+// file's card, stops left out.
 func discussionTab(d *detail, width int, now, seen time.Time) []string {
 	lines, _ := discussionStops(d, width, now, seen, "")
 	return lines
@@ -20,8 +20,8 @@ func threadInline(t thread, width int, now, seen time.Time) []string {
 	return lines
 }
 
-// An open thread whose latest comment I acknowledged: marked so in its
-// head, as an acknowledged comment is; not one: not marked
+// An open thread whose latest comment I acknowledged is marked in its head,
+// as a comment is.
 func TestThreadAcked(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	th := thread{Path: "a.rb", Line: 3, Author: "ada", Body: "A question for someone else", At: now.Add(-time.Hour), Acked: true}

@@ -8,9 +8,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// @ in a pull request's comment: its organization's people matching, the
-// conversation's first, my teammates next (me never); ctrl+n moving, tab
-// writing the one picked, esc closing the list alone; an email's @ none
+// The conversation's people first, my teammates next, me never; an email's @
+// lists none
 func TestMentionGitHub(t *testing.T) {
 	m, _ := demoModel(t)
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
@@ -24,7 +23,7 @@ func TestMentionGitHub(t *testing.T) {
 	}, time.Now()}, false)
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "C") // a new comment
+	press(m, "C")
 	typed(m, "Thanks @b")
 	view := ansi.Strip(m.viewAsk(120, 40))
 	bob, bobby, zed := strings.Index(view, "@bob "), strings.Index(view, "@bobby"), strings.Index(view, "@zed")
@@ -45,7 +44,7 @@ func TestMentionGitHub(t *testing.T) {
 	if len(m.ask.mentions()) != 0 {
 		t.Error("closed, open again typing on")
 	}
-	press(m, "backspace", "backspace", "backspace") // the @word gone
+	press(m, "backspace", "backspace", "backspace")
 	typed(m, "@b")
 	if len(m.ask.mentions()) == 0 {
 		t.Error("closed once, an @ anew there: not listed again")
@@ -62,9 +61,8 @@ func TestMentionGitHub(t *testing.T) {
 	}
 }
 
-// @ in a ticket's comment: its team's members, those who commented first;
-// picked, @ their username (Linear's mention); no username kept, @
-// their name, the members read again
+// Those who commented first; written as their username (Linear's mention),
+// else their name
 func TestMentionLinear(t *testing.T) {
 	m, s := demoModel(t)
 	r := m.visible[pickKey(t, m, "linear:INV-31")]
@@ -75,7 +73,7 @@ func TestMentionLinear(t *testing.T) {
 	}, time.Now()}, false)
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "C") // a new comment
+	press(m, "C")
 	typed(m, "@c")
 	found := m.ask.mentions()
 	if len(found) != 2 || found[0].handle != "carol" || found[0].tier != 0 {
@@ -90,7 +88,7 @@ func TestMentionLinear(t *testing.T) {
 	s.called = nil
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "C") // a new comment
+	press(m, "C")
 	if s.times("linear_members") == 0 {
 		t.Errorf("not read again: %q", s.called)
 	}
@@ -137,9 +135,7 @@ func TestMentionKinds(t *testing.T) {
 	}
 }
 
-// A ticket's commenters out of its team's members (someone of support's
-// on one of mine): listed too, in the thread, by their username (else
-// their name); its members once, me never
+// By their username, else their name; its members once, me never
 func TestTicketOutsidersMentioned(t *testing.T) {
 	members := []string{"u1\tBob Durand\t-\tbob", "u2\tDave Leroy\tyes\tdave"}
 	comment := func(name, username string, mine bool) ticketComment {

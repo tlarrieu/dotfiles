@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// run: a command in dir, its output (failing the test when it fails)
+// run: a command's output; a failure fails the test.
 func run(t *testing.T, dir string, env []string, name string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command(name, args...)
@@ -21,9 +21,8 @@ func run(t *testing.T, dir string, env []string, name string, args ...string) st
 	return string(out)
 }
 
-// home: a home of its own, a clone in ~/dev (origin: Own/Repo on GitHub,
-// a commit, refs of pull requests 1, 2 and 3 kept), one in ~/git (another
-// origin, ref 1), a directory not a clone
+// home: a clone in ~/dev (origin Own/Repo, refs of pull requests 1, 2, 3),
+// one in ~/git, and a directory that isn't a clone.
 func home(t *testing.T) string {
 	t.Helper()
 	h := t.TempDir()
@@ -55,9 +54,8 @@ func refs(t *testing.T, dir string) string {
 	return run(t, dir, nil, "git", "for-each-ref", "--format=%(refname)", PRRefs+"/", oldPRRefs+"/")
 }
 
-// PrunePRRefs: the refs of pull requests but those given (still open)
-// dropped, and listed; Clone: the clone whose origin a repository is, whatever
-// its case
+// Refs of pull requests not given (still open) are pruned; a clone is found
+// by its origin, whatever its case.
 func TestPruneAndClone(t *testing.T) {
 	ctx := context.Background()
 	h := home(t)
@@ -80,8 +78,8 @@ func TestPruneAndClone(t *testing.T) {
 	}
 }
 
-// Diff, Pending: as the shell's were (testdata), the work changed (a commit unpushed,
-// a file changed, one untracked)
+// Diff and Pending as in testdata, for work with an unpushed commit, a
+// changed file and an untracked one.
 func TestWork(t *testing.T) {
 	ctx := context.Background()
 	h := home(t)
@@ -103,8 +101,7 @@ func TestWork(t *testing.T) {
 	}
 }
 
-// golden: testdata/<name>.golden, what the shell's version gave (recorded
-// from it before it went)
+// golden: testdata/<name>.golden, recorded from the shell's version.
 func golden(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", name+".golden"))
@@ -114,9 +111,8 @@ func golden(t *testing.T, name string) string {
 	return string(b)
 }
 
-// Pending: the work not on origin yet: its commits no remote has,
-// what's uncommitted, files untracked; its branch pushed or not; all of it
-// pushed: nothing
+// Pending: commits no remote has, uncommitted changes, untracked files;
+// nothing once all is pushed.
 func TestWorkPending(t *testing.T) {
 	dir := t.TempDir()
 	git := func(args ...string) {
@@ -155,7 +151,7 @@ func TestWorkPending(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Pending: %v %s", err, out)
 		}
-		return strings.TrimRight(out, "\n") // as deck's helper has it
+		return strings.TrimRight(out, "\n")
 	}
 	if out := pending(); out != "# base pushed" {
 		t.Errorf("all pushed: %q", out)
@@ -173,7 +169,6 @@ func TestWorkPending(t *testing.T) {
 	if out := pending(); !strings.HasPrefix(out, "# base unpushed\n") || !strings.Contains(out, "+c\n") {
 		t.Errorf("never pushed:\n%s", out)
 	}
-	// The default branch: all its work, uncommitted, then committed
 	git("stash", "-q")
 	git("checkout", "-q", "main")
 	write("a.txt", "a\nz\n")
@@ -189,8 +184,8 @@ func TestWorkPending(t *testing.T) {
 	}
 }
 
-// What's uncommitted: files, and lines as gitsigns counts them: changed,
-// staged, untracked, before a first commit too
+// Lines counted as gitsigns counts them: changed, staged, untracked, before
+// a first commit too.
 func TestUncommitted(t *testing.T) {
 	dir := t.TempDir()
 	run := func(args ...string) {
@@ -217,7 +212,7 @@ func TestUncommitted(t *testing.T) {
 	run("add", "b")
 	run("commit", "-qm", "init")
 	want("clean", Changes{})
-	write("a", "1\ntwo\nand\n3\n4\n6\n") // 2 replaced by two lines, 5 gone
+	write("a", "1\ntwo\nand\n3\n4\n6\n")
 	want("changed", Changes{Files: 1, Added: 1, Changed: 1, Removed: 1})
 	run("add", "a")
 	want("staged", Changes{Files: 1, Added: 1, Changed: 1, Removed: 1})

@@ -10,9 +10,8 @@ import (
 	"time"
 )
 
-// A session's background commands and monitors: sent there, moved there,
-// one of several results in a line; their output, events; ended, failed,
-// stopped, expired, gone with their process
+// A session's background commands and monitors: their output and events, and
+// how each ends: ended, failed, stopped, expired, or gone with its process.
 func TestTasks(t *testing.T) {
 	dir := t.TempDir()
 	path, out := filepath.Join(dir, "s.jsonl"), filepath.Join(dir, "b1.output")
@@ -84,7 +83,6 @@ func TestTasks(t *testing.T) {
 		t.Errorf("expired: %+v", m)
 	}
 
-	// Two results in one line, one moved there; one stopped by a call
 	add(call(50, "toolu_4", "Bash", `{"command":"slow"}`), call(50, "toolu_5", "Bash", `{"command":"false","run_in_background":true}`),
 		`{"type":"user","timestamp":"`+at(51)+`","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_4","content":"x\nCommand did not complete within its 120s timeout and was moved to the background (ID: b4). Output is being written to: /tmp/none/b4.output. You"},{"type":"tool_result","tool_use_id":"toolu_5","content":"Command running in background with ID: b5. Output"}]}}`)
 	got := read()

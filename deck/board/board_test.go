@@ -10,7 +10,7 @@ import (
 	"deck/source"
 )
 
-// Records from header-and-lines text, as the trackers print them
+// records: header-and-lines text, as the trackers print them
 func records(header string, lines ...string) []source.Record {
 	return source.Parse([]byte("#" + header + "\n" + strings.Join(lines, "\n")))
 }
@@ -47,9 +47,7 @@ func TestBuild(t *testing.T) {
 	in := Inputs{
 		Now: now,
 		Mine: records(mineHeader,
-			// Draft, its head branch checked out with an agent at work
 			tab("other", "o/api", "10", "-", "DRAFT", ago(time.Hour), "10", "0", "-", "u10", "q", "Draft one", "-", "SUCCESS", "DRAFT", "0", "0", "tl/abc-1/x", "-", "-", "h", "yes", "-"),
-			// Waiting on reviewers: nothing for me
 			tab("other", "o/api", "11", "-", "REVIEW_REQUIRED", ago(time.Hour), "300", "0", "-", "u11", "q", "Waiting", "-", "SUCCESS", "REVIEW_REQUIRED", "0", "0", "b11", "-", "-", "h", "yes", "-"),
 			// Ready, no auto-merge: to queue
 			tab("ready", "o/api", "12", "-", "-", "-", "5", "0", "-", "u12", "q", "Ready", "-", "SUCCESS", "APPROVED", "0", "0", "b12", "-", "-", "h", "yes", "yes"),
@@ -78,10 +76,6 @@ func TestBuild(t *testing.T) {
 	}
 	rows := Build(in)
 
-	// Build: the loose agent, local work; Iterate: needing me first (the
-	// ready one), then the rest; Review: needing me first,
-	// then by size, then the team's; then the merge queue and deploys, by
-	// stage
 	want := "agent:s2 local:/c/api:wip:/c/api pr:o/api#12 pr:o/api#10 pr:o/api#11 " +
 		"pr:o/api#20 pr:o/api#21 pr:o/api#22 pr:o/api#13 pr:o/api#14"
 	if got := keys(rows); got != want {
@@ -131,8 +125,8 @@ func TestBuild(t *testing.T) {
 	}
 }
 
-// An agent on a pull request, in a worktree off its head branch: a row
-// under it, not a row of its own
+// An agent on a pull request, in a worktree off its head branch: a row under
+// it, not one of its own.
 func TestPlaces(t *testing.T) {
 	in := Inputs{
 		Now:  time.Unix(1_800_000_000, 0),
@@ -151,8 +145,8 @@ func TestPlaces(t *testing.T) {
 	}
 }
 
-// An agent just spawned on its head branch, local-work's cache from before
-// (the branch checked out nowhere): on the row all the same, no row under
+// An agent on a head branch local-work's cache has checked out nowhere: on
+// the row all the same
 func TestPlacesCacheLags(t *testing.T) {
 	in := Inputs{
 		Now:  time.Unix(1_800_000_000, 0),
@@ -169,8 +163,8 @@ func TestPlacesCacheLags(t *testing.T) {
 	}
 }
 
-// One I reviewed without approving, back as changed since (see
-// review-queue): a review's row, marked so; a team's stays a team's
+// a review I left without approving, back as changed since: on its row,
+// marked so; a team's stays a team's.
 func TestReviewChanged(t *testing.T) {
 	in := Inputs{
 		Now: time.Unix(1_800_000_000, 0),
@@ -191,8 +185,8 @@ func TestReviewChanged(t *testing.T) {
 	}
 }
 
-// A review's agent, in its own detached worktree: on the review's row. Next
-// to a checkout of mine: each under it
+// a review's agent, in its own detached worktree: on the review's row;
+// beside a checkout of mine, each under it.
 func TestReviewAgent(t *testing.T) {
 	in := Inputs{
 		Now:     time.Unix(1_800_000_000, 0),
@@ -211,13 +205,10 @@ func TestReviewAgent(t *testing.T) {
 		tab("1", "idle", "-", "s2", "api-4", "o/api#20"))
 	in.AgentFiles["s2"] = source.Record{"root": "/c/api-4"}
 	in.Worktrees["/c/api-4"] = Worktree{Common: "/c/api/.git", Branch: "bob/big"}
-	// Two: the first on the row (as an issue's, a ticket's), the other a
-	// checkout under it
 	if rows := Build(in); len(rows) != 2 || rows[0].Session != "s1" || !rows[1].Child || rows[1].Dir != "/c/api-4" ||
 		!strings.Contains(rows[0].Search, ":local") {
 		t.Fatalf("rows: %s", keys(rows))
 	}
-	// One: no :local left on the row, none showing
 	in.Agents = records(agentHeader, tab("1", "running", "-", "s1", "api-3", "o/api#20"))
 	if rows := Build(in); strings.Contains(rows[0].Search, ":local") {
 		t.Errorf("tagged :local, none showing: %q", rows[0].Search)
@@ -247,9 +238,7 @@ func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
 
 const issueHeader = "last\tid\tshort\tlevel\tsubstatus\tpriority\tevents\tday\tusers\tfirst\tassignee\turl\tproject\ttitle\tmessage\tculprit\tfile\tfunc\tunhandled"
 
-// Sentry's issues: in the inbox (Errors), after Plan's; needing me when hot and mine (or no
-// one's), my teams' faded; their agents in my main checkout, when it's
-// their project's repository
+// In the inbox, needing me when hot and mine (or no one's), my teams' faded
 func TestIssues(t *testing.T) {
 	in := Inputs{
 		Now:          time.Unix(1_800_000_000, 0),
@@ -275,7 +264,7 @@ func TestIssues(t *testing.T) {
 	if one.Issue.File != "app/models/money.rb" || !one.Issue.Unhandled || one.Issue.Day != 5 || one.Issue.Assignee != "me" {
 		t.Errorf("mine's issue: %+v", one.Issue)
 	}
-	if strings.Contains(one.Search, "money.rb") || strings.Contains(two.Search, "payoutsjob") || !strings.Contains(one.Search, "cannot round") { // what its row shows, its tags
+	if strings.Contains(one.Search, "money.rb") || strings.Contains(two.Search, "payoutsjob") || !strings.Contains(one.Search, "cannot round") {
 		t.Errorf("filtered by where they were raised: %q, %q", one.Search, two.Search)
 	}
 	if two.NeedsMe || !two.Faded || two.Title != "RateLimitError" || two.Issue.Message != "" || two.Issue.File != "" {
@@ -287,7 +276,7 @@ func TestIssues(t *testing.T) {
 }
 
 // An agent on an issue (AGENT_PR=sentry:<id>), in its own worktree: on the
-// issue's row, not one of its own
+// issue's row, not one of its own.
 func TestIssueAgent(t *testing.T) {
 	in := Inputs{
 		Now: time.Unix(1_800_000_000, 0),
@@ -304,8 +293,8 @@ func TestIssueAgent(t *testing.T) {
 	}
 }
 
-// A Sentry issue a listed pull request links (sentry-issues' prs): under
-// it, in its section; linked from one not listed: in the inbox (Errors)
+// a Sentry issue a listed pull request links: under it; one linked only from
+// unlisted pull requests: in the inbox (Errors).
 func TestLinkedIssues(t *testing.T) {
 	in := Inputs{
 		Now:  time.Unix(1_800_000_000, 0),
@@ -321,8 +310,7 @@ func TestLinkedIssues(t *testing.T) {
 		t.Fatalf("rows: %s", keys(rows))
 	}
 	rows = []*Row{rows[1], rows[2], rows[0]}
-	// The pull request needing nothing of me: its issue faded too (hot,
-	// mine though)
+	// Faded though hot and mine, as its pull request.
 	if !rows[0].Faded || rows[1].NeedsMe || !rows[1].Faded {
 		t.Errorf("not faded as its pull request: %+v", rows[1])
 	}
@@ -335,9 +323,8 @@ func TestLinkedIssues(t *testing.T) {
 	}
 }
 
-// A pull request of mine naming Sentry issues (merge-queue's sentry: one
-// just opened, sentry-issues' search not telling yet): those under it, by
-// short id or id, whatever runs on them; an issue named by none, in the inbox
+// Even just opened, before the search tells; by short id or id. One named by
+// none: in the inbox
 func TestIssueNamedByMyPR(t *testing.T) {
 	in := Inputs{
 		Now: time.Unix(1_800_000_000, 0),
@@ -369,9 +356,8 @@ func TestIssueNamedByMyPR(t *testing.T) {
 
 const ticketHeader = "updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee"
 
-// Linear tickets: in Plan, but those my branches name (any case), under
-// their row; needing me when urgent, due soon, or waiting in the cycle; an
-// agent on one (AGENT_PR=linear:<id>) on its row
+// In Plan, those my branches name (any case) under their row. An agent on
+// one (AGENT_PR=linear:<id>): on its row
 func TestTickets(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	tomorrow := now.Add(20 * time.Hour).Format("2006-01-02")
@@ -411,11 +397,11 @@ func TestTickets(t *testing.T) {
 		linked.CI != "TICKET_REVIEW" || linked.Review != "URGENT" {
 		t.Errorf("linked: %+v", linked)
 	}
-	if linked.NeedsMe || !linked.Faded { // under a pull request needing nothing of me
+	if linked.NeedsMe || !linked.Faded {
 		t.Errorf("not faded as its pull request: %+v", linked)
 	}
-	// Urgent, its work under way (a pull request of mine needing me): needing
-	// me through it alone, not on its own too
+	// Urgent, its work under way: needing me through the pull request alone,
+	// not on its own too.
 	if w := byKey["linear:INV-46"]; w == nil || !w.Child || w.Parent != byKey["pr:o/api#13"] || w.NeedsMe {
 		t.Errorf("worked on: %+v", w)
 	}
@@ -426,30 +412,30 @@ func TestTickets(t *testing.T) {
 		t.Errorf("due tomorrow: %+v %+v", due, due.Ticket)
 	}
 	agent := byKey["linear:INV-28"]
-	if agent.Session != "s1" || agent.Agent != "running" || agent.Dir != "/c/api-3" || agent.NeedsMe || // it works
+	if agent.Session != "s1" || agent.Agent != "running" || agent.Dir != "/c/api-3" || agent.NeedsMe ||
 		strings.Contains(agent.Search, ":todo") || !strings.Contains(agent.Search, ":unstarted") {
 		t.Errorf("its agent: %+v", agent)
 	}
 	if later := byKey["linear:INV-40"]; later.NeedsMe || !later.Faded || later.Review != "NO_PRIORITY" {
 		t.Errorf("backlog: %+v", later)
 	}
-	// Its pull requests merged: to mark done (not while one is open)
+	// Its pull requests merged: to mark done, not while one is open.
 	if s := byKey["linear:INV-44"]; !s.NeedsMe || !s.Ticket.Shipped() || s.Ticket.PRs["o/api#2"] != "CLOSED" {
 		t.Errorf("shipped: %+v %+v", s, s.Ticket)
 	}
 	if h := byKey["linear:INV-45"]; h.NeedsMe || h.Ticket.Shipped() {
 		t.Errorf("halfway: %+v", h)
 	}
-	// Started, no work on it: needing me (not once in review, waiting on
-	// others; nor under the work naming it, INV-12); in triage too
+	// Started with no work on it: needing me, in triage too; not once in
+	// review, nor under the work naming it (INV-12).
 	if !byKey["linear:INV-41"].NeedsMe || byKey["linear:INV-42"].NeedsMe || !byKey["linear:INV-43"].NeedsMe {
 		t.Errorf("started %v, in review %v, triage %v", byKey["linear:INV-41"].NeedsMe, byKey["linear:INV-42"].NeedsMe,
 			byKey["linear:INV-43"].NeedsMe)
 	}
 }
 
-// Plan's tickets by project: those with a ticket needing me first, then
-// the latest updated; those of none last, even urgent
+// Plan's tickets by project: those with a ticket needing me first, then the
+// latest updated; those of none last, even urgent
 func TestPlanProjects(t *testing.T) {
 	ticket := func(updated, id, priority, project string) string {
 		return tab(updated, id, "T", "Todo", "unstarted", priority, "-", "-", "u", "Team", project, "-", "-", "-", "no")
@@ -469,9 +455,8 @@ func TestPlanProjects(t *testing.T) {
 	}
 }
 
-// Sub-issues: under their parent ticket, flat under the topmost, in tree
-// order, as highlighted as they are; one a branch names under it instead.
-// Their parent: its sub-issues counted (mine, done of all)
+// Flat under the topmost, in tree order; one a branch names: under it
+// instead
 func TestSubIssues(t *testing.T) {
 	ticket := func(updated, id, typ, parent, subs string) string {
 		return tab(updated, id, "T "+id, "S", typ, "3", "-", "-", "u", "Team", "Proj", parent, "-", "-", "-", "-", subs)
@@ -500,14 +485,13 @@ func TestSubIssues(t *testing.T) {
 	if p1.Child || p1.Ticket.Mine != 2 || p1.Ticket.Done != 2 || p1.Ticket.Subs != 5 || p1.NeedsMe {
 		t.Errorf("parent: %+v %+v", p1, p1.Ticket)
 	}
-	if !p2.Child || p2.Parent != p1 || !p2.NeedsMe || p2.Faded || p2.Group != Plan { // in triage, under a faded parent
+	if !p2.Child || p2.Parent != p1 || !p2.NeedsMe || p2.Faded || p2.Group != Plan {
 		t.Errorf("sub-issue: %+v", p2)
 	}
 	if !p3.Child || p3.Parent != p2 || PlanProject(p3) != "Proj" {
 		t.Errorf("its sub-issue: %+v", p3)
 	}
-	// No one's: under its parent, in italics, never needing me (in
-	// triage though), not counted as mine
+	// No one's: in italics, never needing me, not counted as mine.
 	if p5 := byKey["linear:P-5"]; p5.Parent != p1 || !p5.Italic || p5.NeedsMe || !p5.Ticket.Unassigned || p5.Ticket.Assignee != "" ||
 		!strings.Contains(p5.Search, ":unassigned") || byKey["linear:P-1"].Ticket.Assignee != "me" {
 		t.Errorf("no one's: %+v", p5)
@@ -517,9 +501,7 @@ func TestSubIssues(t *testing.T) {
 	}
 }
 
-// A ticket's other agents' worktrees: under it, in its unit, tagged as
-// themselves (not :todo for its needing me); the ticket under way, in
-// Build (after Plan's, there)
+// Under it, in its unit, tagged as themselves: not :todo for its needing me
 func TestTicketWorktrees(t *testing.T) {
 	in := Inputs{
 		Now: time.Unix(1_800_000_000, 0),
@@ -547,8 +529,8 @@ func TestTicketWorktrees(t *testing.T) {
 	}
 }
 
-// A pull request's head branch checked out in two clones: one its head's,
-// the other a checkout under it (not lost)
+// a pull request's head branch checked out in two clones: one on the row,
+// the other a checkout under it, not lost.
 func TestHeadInTwoClones(t *testing.T) {
 	rows := Build(Inputs{Now: time.Unix(1_800_000_000, 0),
 		Mine: records(mineHeader, tab("other", "o/api", "10", "-", "REVIEW_REQUIRED", "1", "1", "0", "-", "u", "q", "T", "-",
@@ -565,9 +547,8 @@ func TestHeadInTwoClones(t *testing.T) {
 	}
 }
 
-// An agent started on a ticket, at work on the head branch of the pull
-// request it opened since: on the pull request's row, which needs nothing
-// of me while it works (faded), its CI failing as it may be
+// On the row of the pull request it opened, faded while it works, its CI
+// failing or not
 func TestTicketAgentOnItsPR(t *testing.T) {
 	in := Inputs{
 		Now: time.Unix(1_800_000_000, 0),
@@ -593,8 +574,8 @@ func TestTicketAgentOnItsPR(t *testing.T) {
 	}
 }
 
-// A stacked pull request's place in its stack, as the trackers print it
-// (stack: <position>/<size>, - in none): on its row, tagged :stacked
+// A stacked pull request's place in its stack, as the trackers print it (stack:
+// <position>/<size>, - in none): on its row, tagged :stacked
 func TestStacked(t *testing.T) {
 	in := Inputs{
 		Now: time.Unix(1_800_000_000, 0),
@@ -617,10 +598,8 @@ func TestStacked(t *testing.T) {
 
 const spaceHeader = "kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee\tstarted\tcycle\tdelegate\tsession"
 
-// linear-projects' records: its spaces in order; their tickets by space,
-// under way first (closed ones last: done, then canceled), then by priority (none last), then the latest; a
-// sub-issue under its parent in the same space (not across); someone
-// else's faded, closed ones too, no one's in italics, none needing me
+// Under way first, closed last, then by priority (none last), then the
+// latest; a sub-issue under its parent in the same space only
 func TestSpaces(t *testing.T) {
 	spaces, rows := Spaces(records(spaceHeader,
 		tab("project", "-", "p1", "E-invoicing", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "-"),
@@ -633,7 +612,6 @@ func TestSpaces(t *testing.T) {
 		tab("ticket", "500", "A-6", "Sub of A-3, elsewhere", "Todo", "unstarted", "3", "-", "-", "u", "Invoicing", "-", "team:t1", "A-3", "-", "-"),
 		tab("ticket", "900", "A-7", "Canceled, urgent", "Canceled", "canceled", "1", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me"),
 		tab("ticket", "10", "A-8", "Done", "Done", "completed", "4", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me")),
-		// linear-issues': A-3's sub-issues and pull requests
 		records(ticketHeader, tab("200", "A-3", "High", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "E-invoicing", "-", "Bug,Backend",
 			"-", "no", "o/api#7:OPEN", "1/2", "me")), nil, Labels{}, "/c/api")
 	if len(spaces) != 2 || spaces[0].Key != "project:p1" || spaces[0].Team || !spaces[1].Team || spaces[1].Name != "Invoicing" {
@@ -658,26 +636,20 @@ func TestSpaces(t *testing.T) {
 		byKey["space:A-4"].Ticket.Session != "running" || byKey["space:A-4"].Ticket.SessionAt.Unix() != 30 || a3.Ticket.Session != "" {
 		t.Errorf("assignees: %+v %+v %+v", a2.Ticket, a3.Ticket, a5.Ticket)
 	}
-	// Started, in the current cycle, as linear-projects tells; sub-issues
-	// and pull requests as linear-issues does, for those it lists
 	if a3, a4 := byKey["space:A-3"].Ticket, byKey["space:A-4"].Ticket; a4.Started.Unix() != 40 || a4.Cycle != "yes" || a3.Cycle != "no" ||
 		a3.Done != 1 || a3.Subs != 2 || a3.PRs["o/api#7"] != "OPEN" || a4.Subs != 0 || a4.PRs != nil {
 		t.Errorf("facts: %+v %+v", a3, a4)
 	}
-	if !byKey["space:A-7"].Faded || !byKey["space:A-8"].Faded { // mine, but closed
+	if !byKey["space:A-7"].Faded || !byKey["space:A-8"].Faded {
 		t.Errorf("closed, not faded: %+v %+v", byKey["space:A-7"], byKey["space:A-8"])
 	}
 }
 
-// Another area's tickets (one of the others' labels, none of mine; any
-// case): faded, under the space's open ones (started or not), above its
-// closed ones; one of mine too, or none of either: as ever. A sub-issue
-// another area's: under its parent still; a parent another area's: down,
-// its sub-issues with it. Their labels' glyphs: those set, in their order,
-// each once
+// Faded, under the space's open ones, above its closed ones. A parent in
+// another area takes its sub-issues down with it
 func TestSpacesAreas(t *testing.T) {
 	ticket := func(updated, id, typ, parent, labels string) string {
-		return tab("ticket", updated, id, id, "S", typ, "2", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", parent, labels, "-") // no one's: faded only another area's
+		return tab("ticket", updated, id, id, "S", typ, "2", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", parent, labels, "-")
 	}
 	_, rows := Spaces(records(spaceHeader,
 		tab("project", "-", "p1", "E-invoicing", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "-"),
@@ -733,9 +705,7 @@ func TestAutoApprovedShips(t *testing.T) {
 	}
 }
 
-// Linked: a ticket a pull request names, someone else's or no one's:
-// under it, faded (in italics: no one's), never needing me, not mine; one
-// no row names: not shown
+// Under it, faded, never needing me. One no row names: not shown
 func TestLinkedTickets(t *testing.T) {
 	header := ticketHeader + "\tlinked"
 	ticket := func(id, assignee string) string {
@@ -755,11 +725,8 @@ func TestLinkedTickets(t *testing.T) {
 	}
 }
 
-// A ticket under the pull request Linear attaches it to, its title and
-// branch naming it or not; never under a merged one: on its own, at the top,
-// blinking once it's to mark done (its pull requests merged, its sub-issues
-// done), not before; nor while one merged still deploys (needing nothing
-// then): deployed, or in the Outbox no more, it is
+// Never under a merged one, which leaves it on its own at the top; it blinks
+// once to mark done, not while one still deploys
 func TestTicketsAttached(t *testing.T) {
 	ticket := func(id, prs, subs string) string {
 		return tab("1799999900", id, "T "+id, "In Review", "started", "2", "-", "-", "u", "Team", "-", "-", "-", "-", "-", prs, subs, "me")
@@ -795,10 +762,8 @@ func TestTicketsAttached(t *testing.T) {
 	}
 }
 
-// In validation (waiting on others), its pull requests shipped: not in the
-// list (the projects' view alone), but for someone else's word last
-// (talk): needing me; one still open: listed, not needing me; done but
-// talked about since (talk): needing me, in Plan, not to mark done
+// Shipped: out of the list unless someone else's word came last. Done,
+// talked about since: needing me, not to mark done
 func TestTicketsWaitingTalked(t *testing.T) {
 	header := ticketHeader + "\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk"
 	ticket := func(id, state, typ, priority, prs, talk string) string {
@@ -831,8 +796,8 @@ func TestTicketsWaitingTalked(t *testing.T) {
 	}
 }
 
-// The spaces holding the most open tickets of mine first (closed ones and
-// others' not counted), as many: as listed; pinned ones before all
+// Spaces with the most open tickets of mine first (closed and others' not
+// counted), ties as listed; pinned ones before all.
 func TestSpacesByMine(t *testing.T) {
 	spaces, rows := Spaces(records(spaceHeader,
 		tab("project", "-", "p1", "Few of mine", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "-"),
@@ -853,7 +818,7 @@ func TestSpacesByMine(t *testing.T) {
 	if got := strings.Join(names, ", "); got != "Most of mine, Few of mine, None" {
 		t.Errorf("spaces: %s", got)
 	}
-	// Pinned (any case): first, in their order, whatever's mine there
+	// Pinned (any case) first, in their order.
 	spaces, _ = Spaces(records(spaceHeader,
 		tab("project", "-", "p1", "Few of mine", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "-"),
 		tab("project", "-", "p2", "Most of mine", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "-"),
@@ -873,10 +838,8 @@ func TestSpacesByMine(t *testing.T) {
 	}
 }
 
-// Delegated to an agent (Linear's): on the Bench, never needing me while its
-// session runs (as my own agents; urgent though); its pull request (the
-// agent's, merge-queue listing it as mine, its author told) attached and
-// shown: under it, as mine are
+// On the Bench, never needing me while its session runs, urgent aside; the
+// agent's pull request under it, as mine do
 func TestDelegatedTickets(t *testing.T) {
 	header := ticketHeader + "\tlinked\tdelegate\tsession"
 	ticket := func(id, prs, delegate, session string) string {
@@ -902,8 +865,8 @@ func TestDelegatedTickets(t *testing.T) {
 	}
 }
 
-// A pull request a bot opened: marked so, its login among github.bots
-// (any case) or an app's (<name>[bot]); a person's not
+// A pull request a bot opened: marked so, its login among github.bots (any
+// case) or an app's (<name>[bot]); a person's not
 func TestBotAuthor(t *testing.T) {
 	in := Inputs{
 		Now:  time.Unix(1_800_000_000, 0),
@@ -922,9 +885,7 @@ func TestBotAuthor(t *testing.T) {
 	}
 }
 
-// An agent's pull request assigned to me (merge-queue's: mine), my review
-// asked on it (review-queue's, a team of mine's): under Iterate alone, as I
-// pilot it; needing me until I approve it, then not
+// Under Iterate alone, as I pilot it; needing me until I approve it
 func TestAgentPRAskedOfMe(t *testing.T) {
 	mine := records(mineHeader+"\tauthor",
 		tab("other", "o/api", "50", "-", "BLOCKED", "1799999000", "5", "0", "-", "u50", "-", "[X-5] The agent's", "-", "SUCCESS", "REVIEW_REQUIRED", "0", "0", "b50", "-", "-", "h", "yes", "-", "jeanclaude"))
@@ -948,8 +909,8 @@ func TestAgentPRAskedOfMe(t *testing.T) {
 	}
 }
 
-// My pending review's comments, as the trackers print them (drafts): on
-// the row, mine or another's; none while it deploys
+// My pending review's comments, as the trackers print them (drafts): on the
+// row, mine or another's; none while it deploys
 func TestDrafts(t *testing.T) {
 	in := Inputs{
 		Now: time.Unix(1_800_000_000, 0),
@@ -970,9 +931,7 @@ func TestDrafts(t *testing.T) {
 	}
 }
 
-// A started ticket in review, on hold, in validation: faces of their own
-// (as Linear draws them), by their state's name; another started one, the
-// started face
+// Told by its state's name: any other started one gets the started face
 func TestTicketFaceByState(t *testing.T) {
 	for state, want := range map[string]string{"In Review": "TICKET_REVIEW", "On Hold": "TICKET_HOLD",
 		"Support validation": "TICKET_VALIDATION", "In Progress": "TICKET_STARTED"} {

@@ -28,7 +28,6 @@ func (w *world) notified() string {
 	return string(b)
 }
 
-// locked: whether the setup lock of gitDir is held
 func locked(gitDir string) bool {
 	f, err := os.Open(filepath.Join(gitDir, "agent-setup.lock"))
 	if err != nil {
@@ -42,8 +41,8 @@ func locked(gitDir string) bool {
 	return false
 }
 
-// Setup: the hook run holding the lock, .pending gone once it holds it, its
-// output in the log; its phases timed; nothing told
+// The hook runs holding the lock; .pending is gone once it holds it, its
+// output in the log, its phases timed, and nothing told.
 func TestSetup(t *testing.T) {
 	w, gitDir := setupWorld(t)
 	t.Setenv("DECK_SPAWN", "s1")
@@ -155,7 +154,7 @@ func TestSpawnTimes(t *testing.T) {
 	out.Reset()
 	SpawnTimes(nil, &out)
 	got := out.String()
-	var lines []string // its columns' padding aside
+	var lines []string
 	for _, l := range strings.Split(got, "\n") {
 		lines = append(lines, strings.Join(strings.Fields(l), " "))
 	}

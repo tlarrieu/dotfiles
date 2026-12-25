@@ -20,15 +20,13 @@ func screenRow(m *model, text string) int {
 	return -1
 }
 
-// mouse: a press of button on deck's screen, at its line y
 func mouse(m *model, button tea.MouseButton, y int) {
-	m.View() // drawn as it is, as the terminal shows it
+	m.View()
 	_, cmd := m.Update(tea.MouseMsg{X: m.width / 2, Y: y, Button: button, Action: tea.MouseActionPress})
 	drain(m, cmd)
 }
 
-// An item clicked in a picker of one: picked, as enter on it; a click
-// beside its items (its title, its filter, deck beside it): nothing; a right click: closed
+// Beside the items: nothing; a right click closes it
 func TestPickerClick(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
@@ -40,7 +38,7 @@ func TestPickerClick(t *testing.T) {
 	n := len(s.called)
 	mouse(m, tea.MouseButtonLeft, screenRow(m, "assign to"))
 	mouse(m, tea.MouseButtonLeft, screenRow(m, gTelescope))
-	m.Update(tea.MouseMsg{X: 0, Y: screenRow(m, "Bob Durand"), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}) // its row, beside it: deck's, under it
+	m.Update(tea.MouseMsg{X: 0, Y: screenRow(m, "Bob Durand"), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	if m.picker == nil || len(s.called) != n {
 		t.Fatalf("a click off its items: closed, or saved %q", s.called[n:])
 	}
@@ -55,8 +53,8 @@ func TestPickerClick(t *testing.T) {
 	}
 }
 
-// The wheel on a picker: its cursor moved, its items in sight following it
-// (back up: they stay put, the cursor in sight)
+// The wheel moves a picker's cursor, the items in sight following it;
+// wheeling back up, they stay put while the cursor is in sight.
 func TestPickerWheel(t *testing.T) {
 	m, s := demoModel(t)
 	var members strings.Builder
@@ -72,7 +70,7 @@ func TestPickerWheel(t *testing.T) {
 	for range 14 {
 		mouse(m, tea.MouseButtonWheelDown, screenRow(m, "assign to"))
 	}
-	if got := picked(m); got != "Person 13" { // No one first
+	if got := picked(m); got != "Person 13" {
 		t.Fatalf("the wheel: on %q", got)
 	}
 	if screenRow(m, "Person 13") < 0 || screenRow(m, "Person 01") >= 0 {
@@ -84,8 +82,8 @@ func TestPickerWheel(t *testing.T) {
 	}
 }
 
-// A multi picker clicked: each item clicked checked, unchecked (as tab), the
-// picker left open; enter applying them
+// A click checks or unchecks an item of a multi picker, as tab does, leaving
+// it open; enter applies them.
 func TestPickerClickMulti(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_people"] = "team\tinvoicing\tInvoicing\tmine\n" +
@@ -111,8 +109,8 @@ func TestPickerClickMulti(t *testing.T) {
 	}
 }
 
-// Its count, how many match of all, at its bar's end: only when they don't
-// all fit at once
+// The count of matches out of all shows at the bar's end, only when they
+// don't all fit at once.
 func TestPickerCount(t *testing.T) {
 	m, _ := demoModel(t)
 	items := func(n int) []pickItem {
@@ -131,14 +129,12 @@ func TestPickerCount(t *testing.T) {
 		t.Errorf("no count:\n%s", view)
 	}
 	typed(m, "item 1")
-	if view := ansi.Strip(m.viewPicker(120)); !strings.Contains(view, "3 / 12") { // 1, 10, 11
+	if view := ansi.Strip(m.viewPicker(120)); !strings.Contains(view, "3 / 12") {
 		t.Errorf("not those matching:\n%s", view)
 	}
 }
 
-// Its title right under the filter's bar, its items right under it; it
-// dimmed whole, its bold parts bold still (colors on: faint set again
-// after each), centered. Short items: pickerMin wide still
+// Its bold parts bold still once dimmed: faint set again after each
 func TestPickerTitle(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	m, _ := demoModel(t)
@@ -158,7 +154,7 @@ func TestPickerTitle(t *testing.T) {
 		t.Fatalf("not right under the bar, over its items (title %d, bar %d):\n%s", at, bar, ansi.Strip(view))
 	}
 	col := func(l, text string) int { return w(l[:strings.Index(l, text)]) }
-	if col(lines[at], "INV-31") != 1+(pickerMin-w("INV-31: priority"))/2 { // past the panel's cell
+	if col(lines[at], "INV-31") != 1+(pickerMin-w("INV-31: priority"))/2 {
 		t.Errorf("not centered:\n%s", ansi.Strip(view))
 	}
 	if got := w(lines[bar]); got < pickerMin {
@@ -170,9 +166,7 @@ func TestPickerTitle(t *testing.T) {
 	}
 }
 
-// A few fixed choices: no filter (no telescope, what's typed nothing),
-// its title atop; j, k moving its cursor, q closing it; a click still
-// picking (its lines where they're drawn)
+// No filter; q closes, a click still picks
 func TestPickerFixedChoices(t *testing.T) {
 	m, _ := demoModel(t)
 	var got string
@@ -213,8 +207,8 @@ func TestPickerFixedChoices(t *testing.T) {
 	}
 }
 
-// Its last line its list's, right over the bottom line; a few fixed
-// choices: a blank one under them, as over their title
+// A picker's last line is its list's, right over the bottom line; with a few
+// fixed choices, a blank line sits under them, as over their title.
 func TestPickerNoBlankUnder(t *testing.T) {
 	m, _ := focusModel(t, longDiff(30, 3))
 	last := func() string {

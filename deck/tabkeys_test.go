@@ -7,14 +7,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// 1, 2, 3, 4 and $ (bépo's ", «, », ( too) show a tab by its kind,
-// wherever its pill sits; the one shown: nothing; the tab chosen holds as
-// its row loses another tab
+// bépo's ", «, », ( too. The chosen tab holds when its row loses another
 func TestTabKeys(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
 	r := m.selected()
-	r.Session, r.Agent = "1", "done" // its Agent tab: landed on
+	r.Session, r.Agent = "1", "done"
 	for _, c := range []struct {
 		key string
 		tab int
@@ -25,18 +23,18 @@ func TestTabKeys(t *testing.T) {
 			t.Fatalf("%s: tab %d, want %d", c.key, m.shownTab(), c.tab)
 		}
 	}
-	press(m, "3") // the one shown
+	press(m, "3")
 	if m.shownTab() != tabDiff || m.full() {
 		t.Fatalf("3 on Code: tab %d, full %v", m.shownTab(), m.full())
 	}
 	press(m, "2")
-	r.Session, r.Agent = "", "" // its Agent tab gone
+	r.Session, r.Agent = "", ""
 	if m.shownTab() != tabDiscussion {
 		t.Fatalf("its Agent tab gone: tab %d", m.shownTab())
 	}
 }
 
-// A row without the tab asked: nothing moves, why said
+// Asked for a tab the row lacks: nothing moves, and why is said.
 func TestTabKeyMissing(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "local:1")
@@ -50,8 +48,8 @@ func TestTabKeyMissing(t *testing.T) {
 	}
 }
 
-// The list alone (a narrow window): the key opens the details full
-// screen on its tab
+// In a narrow window, showing the list alone, the key opens the details full
+// screen on its tab.
 func TestTabKeyNarrow(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = splitMin-1, 30
@@ -62,20 +60,19 @@ func TestTabKeyNarrow(t *testing.T) {
 	}
 	m.detailFull = false
 	pickKey(t, m, "local:1")
-	press(m, "2") // none: still the list
+	press(m, "2")
 	if m.full() {
 		t.Fatal("opened full screen on a tab it hasn't")
 	}
 }
 
-// Line mode, comment mode: the key leaves them, shows its tab
 func TestTabKeyLeavesModes(t *testing.T) {
 	m, _ := linesModel(t, 150)
 	drawn(m, "c")
 	if !m.lineOn() {
 		t.Fatal("not in line mode")
 	}
-	press(m, "3") // Code: shown already, the mode kept
+	press(m, "3")
 	if !m.lineOn() {
 		t.Fatal("3 on Code left line mode")
 	}
@@ -96,7 +93,7 @@ func TestTabKeyLeavesModes(t *testing.T) {
 	}
 }
 
-// The pills tell their keys; too wide with them, they don't
+// The pills show their keys, unless too narrow for them.
 func TestTabPillKeys(t *testing.T) {
 	m, _ := demoModel(t)
 	ids := []int{tabMain, tabDiscussion, tabDiff}

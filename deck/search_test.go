@@ -18,8 +18,7 @@ func searched(width int, lines ...string) []searchLine {
 	return out
 }
 
-// What's found in lines, any case but with a capital, wrapped or not, the
-// cards' borders never
+// Smart case, matches across wrapped lines; a card's borders never match.
 func TestFindAll(t *testing.T) {
 	card := cardBox(wrap("The quick brown fox jumps over the lazy dog, the end", 20, plain()), 24)
 	short := cardBox([]string{"one quick", "brown bread"}, 40)
@@ -50,8 +49,7 @@ func TestFindAll(t *testing.T) {
 	}
 }
 
-// Lit over its styles, those back after it: the ones since the last reset,
-// over its row's background
+// A match is lit over its styles, which come back after it.
 func TestLight(t *testing.T) {
 	line := "\x1b[31mx\x1b[0m\x1b[48;2;1;2;3mab\x1b[1mcd\x1b[0mef"
 	got := light(line, []lighting{0, 0, litHere, litHere, 0, litFound, 0}, "<under>")
@@ -63,8 +61,7 @@ func TestLight(t *testing.T) {
 	}
 }
 
-// searchModel: a row's Agent tab, full screen, an answer of 200 lines, a
-// needle on some
+// searchModel: a row's Agent tab, full screen, 200 lines, a needle on some.
 func searchModel(t *testing.T, needles ...int) *model {
 	t.Helper()
 	m, _ := demoModel(t)
@@ -90,7 +87,7 @@ func searchModel(t *testing.T, needles ...int) *model {
 	return m
 }
 
-// on: the needle's line I'm on, in sight ("": none)
+// on: the line the needle is on, in sight; "": none.
 func (s *search) on(m *model) string {
 	m.View()
 	if s.at < 0 || s.hits[s.at].spans[0].line < m.paneFrom || s.hits[s.at].spans[0].line >= m.paneTo {
@@ -105,14 +102,12 @@ func bottomLine(m *model) string {
 	return lines[len(lines)-1]
 }
 
-// typedOver: the box typed in's line
 func typedOver(m *model) string {
 	from, _ := m.typedRows()
 	return strings.Split(screen(m), "\n")[from+1]
 }
 
-// The boxes typed in: as a file picker's filter, 15% up the window, over
-// deck: nothing else moved; kept, in the bottom line
+// A typed box sits 15% up the window, over deck, and moves nothing else.
 func TestTypedBox(t *testing.T) {
 	for _, k := range []string{"ctrl+f", "é", "?"} {
 		m, _ := demoModel(t)
@@ -125,13 +120,13 @@ func TestTypedBox(t *testing.T) {
 			t.Fatalf("%s: %d lines, not %d", k, len(after), len(before))
 		}
 		from, to := m.typedRows()
-		if from != 31 || to != 34 { // 6 rows under it, of 40
+		if from != 31 || to != 34 {
 			t.Errorf("%s: rows %d to %d", k, from, to)
 		}
 		left := (m.width - typedWide - 2) / 2
 		for i := range before[:len(before)-1] {
 			was, now := before[i], after[i]
-			if i >= from && i < to { // beside it
+			if i >= from && i < to {
 				was, now = ansi.Cut(was, 0, left)+ansi.Cut(was, left+typedWide+2, m.width), ansi.Cut(now, 0, left)+ansi.Cut(now, left+typedWide+2, m.width)
 			}
 			if was != now {
@@ -149,7 +144,7 @@ func TestTypedBox(t *testing.T) {
 	}
 }
 
-// As it's typed, the match gone to never under the box, wherever it is
+// A match is never under the box, wherever it is.
 func TestSearchBesideBox(t *testing.T) {
 	for _, height := range []int{20, 30, 45, 60} {
 		for _, back := range []string{"é", "?"} {
@@ -165,7 +160,7 @@ func TestSearchBesideBox(t *testing.T) {
 				if m.search.on(m) == "" {
 					t.Fatalf("%d high, %s: %d out of sight", height, back, n)
 				}
-				m.View() // drawn again: there still
+				m.View()
 				from, to := m.typedRows()
 				for i, l := range strings.Split(m.View(), "\n") {
 					if i >= from && i < to && strings.Contains(ansi.Strip(l), fmt.Sprintf("line %d needle", n)) {
@@ -180,8 +175,8 @@ func TestSearchBesideBox(t *testing.T) {
 	}
 }
 
-// Kept, in the bottom line: a slant between the row's uncommitted lines, the
-// filter, the search; none before the first
+// Kept, a slant shows in the bottom line between the filter and the search;
+// none before the first.
 func TestKeptSlants(t *testing.T) {
 	m := searchModel(t, 10)
 	m.filter.SetValue("4127")
@@ -200,7 +195,8 @@ func TestKeptSlants(t *testing.T) {
 	}
 }
 
-// é on, ? back; n its way, N the other; round past the ends, told so
+// é starts a search, ? searches back; n and N step through it; past the ends
+// it wraps, told so.
 func TestSearchSteps(t *testing.T) {
 	m := searchModel(t, 10, 90, 150)
 	s := &m.search
@@ -233,14 +229,14 @@ func TestSearchSteps(t *testing.T) {
 	if got := s.on(m); got != "90" {
 		t.Errorf("n after é: on %q", got)
 	}
-	press(m, "G", "N") // scrolled off it: from the window
+	press(m, "G", "N")
 	if got := s.on(m); got != "150" {
 		t.Errorf("N from the end: on %q", got)
 	}
 }
 
-// esc as it's typed: the window back where it was, the search before kept;
-// nothing found: there too
+// esc while typing puts the window back where it was; the search before
+// stays.
 func TestSearchEsc(t *testing.T) {
 	m := searchModel(t, 10)
 	for range 30 {
@@ -268,13 +264,12 @@ func TestSearchEsc(t *testing.T) {
 	}
 	press(m, "?")
 	typed(m, "needle")
-	press(m, "ctrl+c") // as esc
+	press(m, "ctrl+c")
 	if m.View(); m.search.typing || m.paneFrom != from {
 		t.Errorf("ctrl+c: typing %v, at %d", m.search.typing, m.paneFrom)
 	}
 }
 
-// esc: lit no more, the filter then; n the last one again, é enter too
 func TestSearchAgain(t *testing.T) {
 	m := searchModel(t, 10, 150)
 	press(m, "n")
@@ -307,7 +302,7 @@ func TestSearchAgain(t *testing.T) {
 	}
 }
 
-// Its agent writing, the window resized: still on the same one
+// Its agent writing, the window resized: still on the same one.
 func TestSearchHolds(t *testing.T) {
 	m := searchModel(t, 10, 90, 150)
 	press(m, "?")
@@ -333,7 +328,7 @@ func TestSearchHolds(t *testing.T) {
 	}
 }
 
-// As it's typed, keys are its text; the list's rows never lit by it
+// While typed, keys are its text; the list's rows are never lit.
 func TestSearchTyped(t *testing.T) {
 	m := searchModel(t, 10)
 	m.detailFull = false
@@ -344,7 +339,7 @@ func TestSearchTyped(t *testing.T) {
 		t.Errorf("row %d, typed %q", m.cursor, m.search.input.Value())
 	}
 	press(m, "esc")
-	m.width = 60 // the list alone
+	m.width = 60
 	if m.detailShown() {
 		t.Fatal("details shown")
 	}

@@ -15,9 +15,8 @@ import (
 	"time"
 )
 
-// portalSays: how the fake portal answers a call
 type portalSays struct {
-	sessions   []string // the sessions it knows
+	sessions   []string
 	stream     bool     // its answers as event streams
 	result     string   // tools/call's
 	status     int      // tools/call's status, when not 200
@@ -115,7 +114,6 @@ func signedIn(t *testing.T, url, token string, expires time.Time) {
 	}
 }
 
-// keepSessions: every slot holding session id
 func keepSessions(t *testing.T, url, id string) {
 	for slot := range Slots {
 		if err := save(map[string]string{"portal": url, "id": id}, filepath.Join(state(), fmt.Sprintf("session.%d.json", slot))); err != nil {
@@ -184,7 +182,6 @@ func TestRefresh(t *testing.T) {
 	}
 }
 
-// Its failures, said as mcp-portal says them
 func TestFailures(t *testing.T) {
 	says := &portalSays{sessions: []string{"s1"}, result: `{"isError": true, "content": [{"type": "text", "text": "no such ticket"}]}`}
 	url := openPortal(t, says, "s1")
@@ -240,7 +237,7 @@ func TestSlots(t *testing.T) {
 		t.Error("a slot taken, all of them busy")
 	case <-time.After(100 * time.Millisecond):
 	}
-	for _, s := range held { // it waits on one of them, at random
+	for _, s := range held {
 		s.release()
 	}
 	select {
@@ -288,7 +285,6 @@ type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// Main: its exit statuses, what it says
 func TestMain(t *testing.T) {
 	says := &portalSays{sessions: []string{"s1"}, result: `{"content": [{"type": "text", "text": "{\"ok\": true}"}]}`}
 	openPortal(t, says, "s1")
@@ -314,9 +310,8 @@ func TestMain(t *testing.T) {
 	}
 }
 
-// login: the client registered, the browser sent (xdg-open: answering
-// the callback as a browser would, the portal having said yes), the
-// tokens kept
+// xdg-open answers the callback as a browser would, the portal having said
+// yes
 func TestLogin(t *testing.T) {
 	says := &portalSays{}
 	url := fakePortal(t, says)

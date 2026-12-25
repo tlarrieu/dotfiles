@@ -19,18 +19,18 @@ import (
 	"deck/agentd/wire"
 )
 
-// world: a machine of its own, deck built in it (its daemon run as
-// systemd would), what shows on screen stubbed: each call logged in calls
+// world: a machine of its own: deck built in it, its daemon run as systemd
+// would, screen calls stubbed and logged in calls.
 type world struct {
 	t            *testing.T
 	dir, project string
 	deck, calls  string
 }
 
-// builtEnv: where a test run apart finds deck, built once for them all
+// Where a test run apart finds deck, built once for all.
 const builtEnv = "AGENTD_TEST_DECK"
 
-var builtIn string // its directory, to remove
+var builtIn string
 
 var built = sync.OnceValues(func() (string, error) {
 	dir, err := os.MkdirTemp("", "agentd-built-")
@@ -53,9 +53,8 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// apart: t run in a process of its own, beside the others (its world is
-// its process's environment: none shared, see newWorld); whether it was,
-// nothing left to do here. In that process: false, t to run
+// apart: runs t in a process of its own; its world is that process's
+// environment, none shared. Reports whether it ran apart.
 func apart(t *testing.T) bool {
 	t.Helper()
 	if testing.Short() {
@@ -72,17 +71,16 @@ func apart(t *testing.T) bool {
 	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v", "-test.count=1", "-test.timeout=1m")
 	cmd.Env = append(os.Environ(), builtEnv+"="+filepath.Join(dir, "deck"))
 	out, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" ") { // not run at all: no failure
+	if err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" ") {
 		t.Errorf("%v\n%s", err, out)
 	}
 	return true
 }
 
-// newWorld: t's, run apart
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	// (not t.TempDir: its path may be too long for a socket's; and what's
-	// left in the background may still write there as the test ends)
+	// not t.TempDir: the path may be too long for a socket, and the
+	// background may still write there.
 	dir, err := os.MkdirTemp("", "agentd-")
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +111,6 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-// daemon: run until the test ends
 func (w *world) daemon() *exec.Cmd {
 	w.t.Helper()
 	cmd := exec.Command(w.deck, "agentd")
@@ -133,7 +130,8 @@ func (w *world) daemon() *exec.Cmd {
 		}
 	})
 	w.until("the daemon answers", func() bool {
-		// (not Dial alone: one just killed, its socket takes connections a moment still)
+		// not Dial alone: a killed daemon's socket takes connections a
+		// moment still
 		return wire.Do(Request{Do: "list"}) == nil
 	})
 	return cmd
@@ -150,7 +148,6 @@ func (w *world) until(what string, f func() bool) {
 	w.t.Fatalf("never: %s (listed: %q)", what, w.listed())
 }
 
-// cli: deck agentd's output, from the project
 func (w *world) cli(args ...string) (string, error) {
 	cmd := exec.Command(w.deck, append([]string{"agentd"}, args...)...)
 	cmd.Dir = w.project
@@ -177,7 +174,7 @@ func (w *world) ask(c *wire.Client, q Request) Reply {
 	return r
 }
 
-// listed: agent-list's rows: <state> <project>
+// listed: agent-list's rows, <state> <project>
 func (w *world) listed() string {
 	out, _ := exec.Command(w.deck, "agent", "list").Output()
 	var rows []string
@@ -210,8 +207,6 @@ func upTo(t *testing.T, c *wire.Client, kind, state string) []string {
 	}
 }
 
-// An agent's life: spawned idle, watched, prompted, interrupted, stopped;
-// its state file as any agent's, the watchers told alike
 func TestLife(t *testing.T) {
 	if apart(t) {
 		return
@@ -247,13 +242,13 @@ func TestLife(t *testing.T) {
 		b, _ := os.ReadFile(w.calls)
 		return strings.Contains(string(b), "Done: project · Fix it Did: Fix it")
 	})
-	// (come after it: its turn whole, no pieces)
+	// a watch after the turn: its whole turn, no pieces
 	r := w.ask(w.client(), Request{Do: "watch", Agent: id})
 	if len(r.Turn) != 2 || r.Turn[0].Text != "Fix it" || r.Turn[1].Kind != Message {
 		t.Errorf("its turn: %+v", r.Turn)
 	}
 
-	// Interrupted: the session goes on. Not at work: nothing to
+	// Interrupted: the session goes on. Not at work, nothing to interrupt.
 	ask := w.client()
 	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: strings.Repeat("long ", 5)})
 	upTo(t, one, Delta, "")
@@ -265,7 +260,6 @@ func TestLife(t *testing.T) {
 		t.Error("interrupted, idle")
 	}
 
-	// Two prompts in a row: both answered, done after the last
 	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "a"})
 	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "b"})
 	got := strings.Join(append(upTo(t, one, State, "done"), upTo(t, one, State, "done")...), "|")
@@ -285,8 +279,8 @@ func TestLife(t *testing.T) {
 	}
 }
 
-// Done: idle once seen; under my eyes as it ends (a terminal watching it,
-// on screen): at once, no notification
+// Done is idle once seen: with a terminal watching it on screen, at once, no
+// notification.
 func TestSeen(t *testing.T) {
 	if apart(t) {
 		return
@@ -310,8 +304,8 @@ func TestSeen(t *testing.T) {
 	}
 }
 
-// Asking: attention, told what; those who come later told too; answered
-// once, at work again; interrupted as it asks: taken back
+// Asking shows attention, told to late watchers too; interrupted while
+// asking, the ask is taken back.
 func TestAsks(t *testing.T) {
 	if apart(t) {
 		return
@@ -354,8 +348,7 @@ func TestAsks(t *testing.T) {
 	w.until("listed idle", func() bool { return w.listed() == "idle project" })
 }
 
-// Its clients gone, it carries on; crashed, it's told why; the daemon
-// stopped, its agents are, and none is left listed
+// Clients gone, the daemon carries on; stopped, its agents stop too.
 func TestApart(t *testing.T) {
 	if apart(t) {
 		return
@@ -393,7 +386,7 @@ func TestApart(t *testing.T) {
 	}
 }
 
-// What can't be: told why, the daemon unharmed
+// A refused request is told why; the daemon is unharmed.
 func TestRefused(t *testing.T) {
 	if apart(t) {
 		return
@@ -433,8 +426,7 @@ func TestRefused(t *testing.T) {
 	w.ask(c, Request{Do: "list"})
 }
 
-// No daemon: spawn has systemd start it; it can't: told, nothing spawned.
-// One killed leaves its socket: the next takes over
+// A socket left by a killed daemon is taken over by the next.
 func TestStarted(t *testing.T) {
 	if apart(t) {
 		return

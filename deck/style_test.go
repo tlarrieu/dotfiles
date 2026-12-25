@@ -17,9 +17,8 @@ func TestCountGlyph(t *testing.T) {
 	}
 }
 
-// Each glyph, pinned to its code point: they're written as themselves in
-// style.go (easier to see), and an edit can drop or swap one silently.
-// Here as numbers, out of an edit's reach
+// Each glyph pinned to its code point: style.go writes them as themselves,
+// and an edit could drop or swap one silently, so they're numbers here.
 func TestGlyphsPinned(t *testing.T) {
 	for _, g := range []struct {
 		name string
@@ -161,7 +160,7 @@ func TestGlyphsPinned(t *testing.T) {
 			t.Errorf("%s: %q, want U+%X", g.name, g.got, g.want)
 		}
 	}
-	for tab, want := range map[int]rune{tabMain: 0xF0CA0, tabDiscussion: 0xF0CA2, tabDiff: 0xF0CA4, tabPending: 0xF0CA6, tabAgent: 0xF01C1} { // the tabs' keys: md numeric 1 circle on, see tabKeys
+	for tab, want := range map[int]rune{tabMain: 0xF0CA0, tabDiscussion: 0xF0CA2, tabDiff: 0xF0CA4, tabPending: 0xF0CA6, tabAgent: 0xF01C1} { // the tabs' keys: md numeric 1 circle on
 		if r := []rune(tabKeys[tab].glyph); len(r) != 1 || r[0] != want {
 			t.Errorf("tabKeys[%d]: %q, want U+%X", tab, tabKeys[tab].glyph, want)
 		}
@@ -194,8 +193,8 @@ func TestSpinFrames(t *testing.T) {
 	}
 }
 
-// cut, cutLeft: within the width, an ellipsis for what's left out, each
-// style closed (what follows not in it); a long line at once
+// cut and cutLeft stay within the width, an ellipsis for what's left out,
+// each style closed so what follows isn't in it; a long line at once.
 func TestCut(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	s := cyan.Render("someone-with-a-long-name") + dim.Render(" · 2h ago")
@@ -218,7 +217,6 @@ func TestCut(t *testing.T) {
 	}
 }
 
-// The files' icons, each its codepoint
 func TestFileIconsPinned(t *testing.T) {
 	for _, f := range []struct {
 		key  string
@@ -360,7 +358,8 @@ func TestFileIconsPinned(t *testing.T) {
 	}
 }
 
-// The files' filetypes, nvim's names; none known, the extension
+// The files' filetypes, as nvim names them; an unknown one falls back to the
+// extension.
 func TestFileType(t *testing.T) {
 	for path, want := range map[string]string{"app/models/invoice.rb": "ruby", "Gemfile": "ruby", "web/App.tsx": "typescriptreact",
 		"go.mod": "gomod", "app/views/show.html.erb": "eruby", "logo.png": "png", "Gemfile.lock": "lock", "bin/setup": "text", "LICENSE": "text", "web/App.test.tsx": "typescriptreact"} {

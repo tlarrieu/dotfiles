@@ -25,9 +25,8 @@ func TestMarkdown(t *testing.T) {
 	}
 }
 
-// A diff fence (an agent's review quoting the diff): as a diff, signed by its
-// lines' first character, the others (headers, hunks, an elision) unchanged
-// lines; its file, its +++ header's
+// A diff fence is coloured by each line's first character; headers, hunks
+// and elisions stay as they are.
 func TestMarkdownDiffFence(t *testing.T) {
 	got := markdown("```diff\n+++ b/app/a.rb\n@@ -1,3 +1,3 @@\n   def x\n-    old\n+    new\n …\n\n```", 40, plain())
 	want := "  +++ b/app/a.rb\n  @@ -1,3 +1,3 @@\n    def x\n-     old\n+     new\n  …"
@@ -47,8 +46,8 @@ func TestMarkdownDiffFence(t *testing.T) {
 	}
 }
 
-// Wrapped: words kept whole, a list item's hanging indent, a word longer
-// than a line cut; every line its own styles
+// Words kept whole, a list item's hanging indent, a word longer than a line
+// cut; every line keeps its styles.
 func TestMarkdownWraps(t *testing.T) {
 	got := markdown("- **alpha beta gamma** delta\n"+strings.Repeat("x", 25), 12, plain())
 	var stripped []string
@@ -67,8 +66,7 @@ func TestMarkdownWraps(t *testing.T) {
 	}
 }
 
-// Lines break at spaces only: what follows a span glued to it stays on its
-// line; the space between two spans in neither's style
+// Lines break at spaces only: text glued to a span stays on its line.
 func TestMarkdownBreaksAtSpaces(t *testing.T) {
 	got := markdown("aaaa **bbbb**, cc", 10, plain())
 	if s := ansi.Strip(strings.Join(got, "|")); s != "aaaa bbbb,|cc" {
@@ -76,7 +74,6 @@ func TestMarkdownBreaksAtSpaces(t *testing.T) {
 	}
 }
 
-// A table: its columns aligned, a rule under its header, cut to fit
 func TestMarkdownTable(t *testing.T) {
 	body := "| Option | Cost |\n|---|:-:|\n| Wait on `ready` | a helper |\n| a \\| b | x |"
 	got := ansi.Strip(strings.Join(markdown(body, 40, plain()), "\n"))
@@ -91,9 +88,8 @@ func TestMarkdownTable(t *testing.T) {
 	}
 }
 
-// A link's text a hyperlink to it (on each line it wraps over), relative
-// ones none; an image (Linear's editor node, JSON, too) its alt text, else
-// image, linked
+// Relative links get no hyperlink; an image shows its alt text, else
+// "image".
 func TestMarkdownLinks(t *testing.T) {
 	node := `{"type":"image","attrs":{"src":"https://uploads.linear.app/a/b?signature=x","alt":null}}`
 	got := strings.Join(markdown("See [the long docs page](https://x.y/docs) and [here](/rel).\n\n"+node+"\n\n![chart](https://x.y/c.png)", 16, plain()), "\n")
@@ -119,8 +115,7 @@ func TestMarkdownLinks(t *testing.T) {
 	}
 }
 
-// Mentions as Linear's MCP gives them, tags of their own: a user's as
-// @name, an issue's as its label, linked
+// A user mention shows as @name, an issue's as its label, both linked.
 func TestMarkdownLinearMentions(t *testing.T) {
 	body := `<user id="u-1" label="ada.lovell" />, a question for you (on <issue id="i-1" label="ABC-12" href="https://linear.app/acme/issue/ABC-12/a-title" />, <project id="p-1" label="Q&amp;A" />).`
 	got := strings.Join(markdown(body, 80, plain()), "\n")
@@ -132,9 +127,8 @@ func TestMarkdownLinearMentions(t *testing.T) {
 	}
 }
 
-// A table's cell broken by <br>s (GitHub's): its lines, in its column,
-// the row's other cells on its first; rows over lines apart by a rule;
-// its links still links
+// A cell's <br>s (GitHub's) make lines in its column; rows over lines are
+// set apart by a rule.
 func TestTableBreaks(t *testing.T) {
 	md := "| File | Reviewer |\n| --- | --- |\n| [a.rb](https://x.y/a)<br/>a_spec.rb | `@team-a` |\n| b.rb | `@team-b` |"
 	got := markdown(md, 60, plain())
@@ -148,9 +142,8 @@ func TestTableBreaks(t *testing.T) {
 	}
 }
 
-// A shields.io badge: its label dimmed, its message in its color, a link
-// (another next to it: a dot between them);
-// both its links' forms; another image: its alt text, a link
+// A shields.io badge: its label dimmed, its message in its color, linked;
+// two badges are split by a dot.
 func TestBadges(t *testing.T) {
 	md := "![badge](https://img.shields.io/static/v1?color=green&label=bundle+size&message=120+MB+%28same+as+prod%29) " +
 		"![b](https://img.shields.io/badge/new_JS--chunks-0.00_MiB-yellow.svg) ![x](https://x.y/a.png)"
@@ -170,8 +163,8 @@ func TestBadges(t *testing.T) {
 	}
 }
 
-// A callout (GitHub's alert): its kind's glyph and name over its text, its
-// bar in its color, its text plain (a quote's: faint); not one: a quote
+// A callout (GitHub's alert) has its kind's glyph and name over its text; a
+// quote's text is faint.
 func TestCallout(t *testing.T) {
 	got := markdown("> [!IMPORTANT]\n> Some reviewers may not be **assigned**.\n> Check them.", 60, plain())
 	if text := ansi.Strip(strings.Join(got, "\n")); text != "▎ "+gImportant+"  Important\n▎ Some reviewers may not be assigned.\n▎ Check them." {
@@ -185,8 +178,8 @@ func TestCallout(t *testing.T) {
 	}
 }
 
-// A file Linear embeds (a PDF): a link to it, its name, its size, deck
-// showing no JSON; one with no href: as is
+// A file Linear embeds shows as a link with its name and size, no JSON; one
+// with no href stays as is.
 func TestMarkdownLinearFile(t *testing.T) {
 	file := `<linear-embed node-type="file">{"uploadState":"finished","href":"https://uploads.example.com/f?signature=x","name":"Receipt - 2025 [final].pdf","size":6256,"mimetype":"application/pdf","contentAttribution":{"userId":"u1"}}</linear-embed>`
 	v := ansi.Strip(strings.Join(markdown("Attached:\n\n"+file+"\n\nAfter it.", 80, plain()), "\n"))
@@ -206,8 +199,8 @@ func TestMarkdownLinearFile(t *testing.T) {
 	}
 }
 
-// A bare URL, as GitHub autolinks it: a link (its trailing punctuation,
-// an unmatched closing parenthesis left out), in a word: not
+// A bare URL is linked, its trailing punctuation and an unmatched ")" left
+// out; inside a word, not.
 func TestMarkdownBareURL(t *testing.T) {
 	for in, want := range map[string]string{
 		"Fixes INV-31: https://linear.app/acme/issue/INV-31.": "https://linear.app/acme/issue/INV-31",
@@ -228,9 +221,8 @@ func TestMarkdownBareURL(t *testing.T) {
 	}
 }
 
-// A toggle, as Linear writes it (>>> its title … >>>): its title after
-// ▾, its body under it indented, no quote's bars, nothing of its closing
-// line; one in it closed first
+// A Linear toggle (>>> title … >>>) shows its title after ▾, its body
+// indented, without quote bars.
 func TestMarkdownToggle(t *testing.T) {
 	got := strings.Join(markdown("Before\n\n>>> Notes for later\n\n* one\n* two\n\n>>> Inner\nhidden too\n>>>\n\n>>>\nAfter\n\n>>> Last\nend\n>>>", 60, plain()), "\n")
 	got = ansi.Strip(got)

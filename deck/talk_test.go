@@ -21,9 +21,8 @@ func stopText(lines []string, s stop) string {
 	return strings.Join(out, " ")
 }
 
-// Each comment of the Discussion tab a stop, on its own lines, in the
-// order shown: a thread's comments one group, a review's summary, a
-// comment each their own
+// Each comment of the Discussion tab is a stop, in the order shown: a
+// thread's comments one group, a review's summary, a comment each its own.
 func TestDiscussionStops(t *testing.T) {
 	m, _ := demoModel(t)
 	d := m.details["pr:acme/api#4127"]
@@ -69,8 +68,8 @@ func TestDiscussionStops(t *testing.T) {
 	}
 }
 
-// A review saying nothing but its threads: a stop on its head still, to
-// hide it by, nothing to answer
+// A review saying nothing but its threads still has a stop on its head, to
+// hide it by; nothing to answer.
 func TestDiscussionStopsReviewHead(t *testing.T) {
 	now := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
 	d := &detail{
@@ -178,7 +177,7 @@ func TestTalkMode(t *testing.T) {
 	m.View()
 	press(m, "j")
 	m.View()
-	next := talkStep(stops, 0, 1) // the next open one, see talkable
+	next := talkStep(stops, 0, 1)
 	if m.talkAt() != next || next < 1 {
 		t.Fatalf("j: at %d, not %d", m.talkAt(), next)
 	}
@@ -353,9 +352,7 @@ func TestTalkOnlyOnComments(t *testing.T) {
 	}
 }
 
-// The selected comment framed: its borders (its sides, the rules over and
-// under it) in the accent, its text as it was, the rest
-// untouched
+// Its borders in the accent, its text and the rest untouched
 func TestTalkFramed(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.TrueColor) // the accent told apart
 	defer lipgloss.SetColorProfile(termenv.Ascii)
@@ -400,8 +397,7 @@ func TestTalkCentered(t *testing.T) {
 	}
 }
 
-// talkIn: c, comment mode on (c pressed again later: not cc, see
-// ccWithin)
+// talkIn: c, comment mode on (c pressed again later: not cc).
 func talkIn(m *model) {
 	press(m, "c")
 	if m.talk != nil {
@@ -432,13 +428,12 @@ func shown(m *model, text string) bool {
 	return strings.Contains(screen(m), text)
 }
 
-// x on a review thread's comment: resolved at once (mine: picked), the
-// cursor kept on it (unfolded under it, its first comment's); x again: unresolved. GitHub
-// refusing: taken back, told
+// At once, the cursor kept on it; x again: unresolved. GitHub refusing:
+// taken back, told
 func TestTalkResolve(t *testing.T) {
 	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	d := m.details["pr:acme/api#4127"]
-	talkOnKey(t, m, "k2") // alice's reply: mine, posted: its thread resolved, picked
+	talkOnKey(t, m, "k2")
 	press(m, "x", "r")
 	if !d.Threads[0].Resolved || s.last(s.called) != "github_resolve t1 true" {
 		t.Fatalf("x: resolved %v, %q", d.Threads[0].Resolved, s.last(s.called))
@@ -672,17 +667,15 @@ func TestTalkDropDraft(t *testing.T) {
 	}
 }
 
-// x on a comment of mine, posted: asked, its card shown: delete it (y),
-// or what x does on another's (r resolve, h hide; esc: neither); deleted:
-// gone at once, back if GitHub refuses. A review's summary of mine, no
-// delete (hidden, as another's)
+// Asked first: delete it (y), or what x does on another's (r, h). A review's
+// summary: no delete
 func TestTalkDeleteMine(t *testing.T) {
 	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	d := m.details["pr:acme/api#4127"]
 	d.Comments = append(d.Comments, comment{ID: "IC_7", Author: "alice", Body: "Rates refreshed.", At: m.now, Mine: true})
 	d.Reviews = append(d.Reviews, review{ID: "PRR_5", Author: "alice", State: "COMMENTED", Body: "Looks fine to me.", At: m.now, Mine: true})
 	m.gen++
-	talkOnKey(t, m, "k2") // alice's reply: mine
+	talkOnKey(t, m, "k2")
 	press(m, "x")
 	if view := screen(m); m.confirm == nil || !strings.Contains(view, "Fair: moving it") || !strings.Contains(view, "(y)es / (r)esolve its thread / (n)o") {
 		t.Fatalf("x on mine: not asked, its card and the other answer shown:\n%s", view)

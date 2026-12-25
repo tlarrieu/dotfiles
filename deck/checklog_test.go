@@ -26,9 +26,8 @@ func texts(lines []logLine) string {
 	return strings.Join(out, "\n")
 }
 
-// RSpec's: its failed spec files first, strong, each one's causes under it
-// (its error and message, or what it expected and got), once (a retry's,
-// again), then the count
+// RSpec's failed spec files come first, strong, each with its causes under
+// it, once (a retry's again), then the count.
 func TestLogExcerptRSpec(t *testing.T) {
 	run := []string{
 		"Failures:", "",
@@ -70,8 +69,7 @@ func TestLogExcerptRSpec(t *testing.T) {
 	}
 }
 
-// No RSpec: GitHub's errors, after what their step printed (its script,
-// in its header, aside)
+// Without RSpec, GitHub's errors come after what their step printed.
 func TestLogExcerptErrors(t *testing.T) {
 	log := stamped("##[group]Run bin/lint", "bin/lint --all", "env:", "  CI: true", "##[endgroup]",
 		"Inspecting 120 files", "app/a.rb:3:1: C: Style/Foo", "1 offense detected",
@@ -82,8 +80,8 @@ func TestLogExcerptErrors(t *testing.T) {
 	}
 }
 
-// A failing check's log: read once its checks show, its excerpt under it;
-// read once (fetched again, the details keep it); a passing check's, never
+// A failing check's log is read once, the details keeping it when fetched
+// again; a passing one's never is.
 func TestCheckLogs(t *testing.T) {
 	m, s := demoModel(t)
 	page := "https://github.com/acme/api/actions/runs/7/job/42"
@@ -93,7 +91,7 @@ func TestCheckLogs(t *testing.T) {
 	s.replies["github_job_log"] = stamped("Inspecting", "##[error]Process completed with exit code 1.")
 	delete(m.details, "pr:acme/api#4133")
 	pick(t, m, "#4133")
-	press(m, "tab") // Checks
+	press(m, "tab")
 	logs := func() int {
 		n := 0
 		for _, c := range s.called {
@@ -109,7 +107,7 @@ func TestCheckLogs(t *testing.T) {
 	if v := m.View(); !strings.Contains(v, "│ Process completed with exit code 1.") || strings.Contains(v, readingLog) {
 		t.Errorf("its log not shown:\n%s", v)
 	}
-	press(m, "r") // fetched again: its log kept, not read again
+	press(m, "r")
 	if v := m.View(); logs() != 1 || !strings.Contains(v, "exit code 1") {
 		t.Errorf("log read again (%d), or lost:\n%s", logs(), v)
 	}

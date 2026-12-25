@@ -9,9 +9,8 @@ import (
 	"deck/board"
 )
 
-// The review queue's heads: fetched one at a time, each once per
-// prefetchFresh; pruned to the queue once it changes, not while GitHub
-// can't be reached
+// One at a time; pruned once the queue changes, but not while GitHub can't
+// be reached
 func TestPrefetchRefs(t *testing.T) {
 	m, s := demoModel(t)
 	if m.prefetchRefs() != nil || m.pruneRefs() != nil {
@@ -77,7 +76,6 @@ func TestPrefetchRefs(t *testing.T) {
 		t.Fatal("pruned again, the queue unchanged")
 	}
 
-	// One leaves the queue (reviewed): pruned, its fetch forgotten
 	gone := queue[0]
 	var rows []*board.Row
 	for _, r := range m.rows {

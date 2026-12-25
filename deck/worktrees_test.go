@@ -7,10 +7,7 @@ import (
 	lifecycle "deck/agents"
 )
 
-// ç: the worktrees' view over deck (the list beside it, under it), its
-// slots by repository, each its state, its branch or commit, its size once
-// measured; j k from row to row; an agent's slot neither recreated nor
-// removed, a free one removed once asked; esc closing it
+// An agent's slot is neither recreated nor removed; a free one, once asked
 func TestPoolView(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 40)
@@ -56,7 +53,7 @@ func TestPoolActionClosed(t *testing.T) {
 	resize(m, 160, 40)
 	press(m, "ç")
 	m.Update(poolMsg{{repo: "acme/api", root: "/home/ada/dev/api", SlotView: lifecycle.SlotView{N: 2, Worktree: "/home/ada/dev/api-agents/api-2", State: "idle"}}})
-	m.poolDoing = "Recreating api's slot 2" // as r does, its work behind
+	m.poolDoing = "Recreating api's slot 2"
 	press(m, "esc")
 	m.note = ""
 	if v := screen(m); m.pool != nil || !strings.Contains(v, "Recreating api's slot 2…") {

@@ -6,10 +6,7 @@ import (
 	"testing"
 )
 
-// TestPatchRows: as linear-projects' patch_awk patched testdata's cache
-// (patched.tsv: awk's output): the last patch of each id, a gone one's row
-// dropped, the missing ones added, the cycle kept where the patch can't
-// tell it
+// patched.tsv is awk's output. The cycle kept where the patch can't tell it
 func TestPatchRows(t *testing.T) {
 	want, err := os.ReadFile("testdata/patched.tsv")
 	if err != nil {

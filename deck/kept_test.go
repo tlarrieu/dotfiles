@@ -9,9 +9,7 @@ import (
 	"deck/board"
 )
 
-// Details fetched: kept, read back as deck starts (as fetched when
-// written: shown, fetched again once stale); a day old: deleted. Not kept
-// without a directory (the tests', the demo's)
+// Shown as deck starts, fetched again once stale; a day old, deleted
 func TestKept(t *testing.T) {
 	m, s := demoModel(t)
 	dir := t.TempDir()

@@ -13,8 +13,8 @@ import (
 	"deck/transcript"
 )
 
-// The Jobs tab: a card for each running, a line for each over, as
-// wide as the pane; no key on its pill, ctrl+tab to it, never landed on
+// The Jobs tab: a card per running job, a line per finished one. Reached by
+// ctrl+tab, never landed on.
 func TestJobsTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
@@ -22,7 +22,7 @@ func TestJobsTab(t *testing.T) {
 	if m.shownTab() != tabAgent || slices.Contains(m.tabPriority(r), tabJobs) {
 		t.Fatalf("landed on %d of %v", m.shownTab(), m.tabPriority(r))
 	}
-	press(m, "ctrl+tab") // right after its agent's
+	press(m, "ctrl+tab")
 	if m.shownTab() != tabJobs {
 		t.Fatalf("ctrl+tab: tab %d", m.shownTab())
 	}
@@ -42,7 +42,7 @@ func TestJobsTab(t *testing.T) {
 		}
 	}
 
-	// Its output sent elsewhere: what it runs; a long event: its first lines
+	// Its output sent elsewhere; a long event shows its first lines.
 	m.crews[r.Session] = transcript.Crew{Tasks: []transcript.Task{{ID: "a", About: "Serve", Command: "serve > log", Started: m.now},
 		{ID: "b", About: "Watch", Monitor: true, Started: m.now, Told: 1, Events: []transcript.Event{{At: m.now, Text: strings.Repeat("x\n", 20)}}}}}
 	got := ansi.Strip(strings.Join(m.jobsContent(r, 60), "\n"))
@@ -56,7 +56,7 @@ func TestJobsTab(t *testing.T) {
 	}
 }
 
-// Another tab shown, they're read all the same, each second
+// Jobs are read every second, even from another tab.
 func TestJobsRead(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabMain)
 	r := m.selected()
@@ -85,7 +85,7 @@ func TestJobsRead(t *testing.T) {
 }
 
 func TestRunSince(t *testing.T) {
-	if got := runSince("4194999"); time.Since(got) > time.Minute { // past pid_max
+	if got := runSince("4194999"); time.Since(got) > time.Minute {
 		t.Errorf("a process gone: %v", got)
 	}
 	if !runSince("-").IsZero() || !runSince("").IsZero() {

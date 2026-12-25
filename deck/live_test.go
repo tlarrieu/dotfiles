@@ -223,10 +223,8 @@ func TestShow(t *testing.T) {
 	}
 }
 
-// Scrolled up in the Agent tab, its agent writing: what's in sight where it
-// was, line for line, as its text comes, is whole, tools run, past the
-// entries kept, a prompt queued under it; scrolled since, from there; at
-// its end: following
+// Scrolled up in the Agent tab while its agent writes, what's in sight stays
+// put, line for line, as the text grows; at its end the view follows again.
 func TestScrollHeldAsItGrows(t *testing.T) {
 	m, _, l := liveModel(t)
 	m.logs["1"] = &agentLog{size: 1, entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "Tell me"}}}

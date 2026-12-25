@@ -10,8 +10,8 @@ import (
 	"deck/agentd/wire"
 )
 
-// The account's usage limits: the latest any agent told, gauges in the
-// bottom line, bars in /cost's dialog, when they start afresh under them
+// Gauges in the bottom line, bars in /cost's dialog, from the latest any
+// agent told.
 func TestLimits(t *testing.T) {
 	m, _ := demoModel(t)
 	m.now = time.Date(2026, 12, 24, 11, 0, 0, 0, time.Local)

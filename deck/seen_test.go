@@ -11,13 +11,11 @@ import (
 	"deck/board"
 )
 
-// A row first seen: seen (unmarked); its activity since (a comment, a
-// ticket's update): its sparkles, last of its icons, until I look at it (selected, the details
-// shown); what was said since my previous look, marked new there (but
-// mine)
+// Activity since I last looked, but mine: marked until the row's looked at,
+// its details shown
 func TestSeen(t *testing.T) {
 	m, _ := demoModel(t)
-	resize(m, splitMin-1, 30) // the list alone: not looked at
+	resize(m, splitMin-1, 30)
 	at := pickKey(t, m, "linear:INV-31")
 	r := m.visible[at]
 	m.cursor = 0
@@ -25,7 +23,7 @@ func TestSeen(t *testing.T) {
 	if strings.Contains(row(), gUnseen) {
 		t.Fatalf("first seen, marked: %q", row())
 	}
-	r.Since = m.now.Add(time.Minute) // updated: a comment, say
+	r.Since = m.now.Add(time.Minute)
 	d := m.tickets["INV-31"]
 	c := d.Comments[0]
 	c.ID, c.ParentID, c.CreatedAt, c.Body = "c9", "", m.now.Add(time.Minute), "Any news?"
@@ -35,7 +33,7 @@ func TestSeen(t *testing.T) {
 	}
 	m.now = m.now.Add(2 * time.Minute)
 	m.cursor = at
-	press(m, "tab") // looked at
+	press(m, "tab")
 	if strings.Contains(row(), gUnseen) {
 		t.Errorf("looked at, marked: %q", row())
 	}
@@ -43,18 +41,18 @@ func TestSeen(t *testing.T) {
 	if strings.Count(talk, "· new") != 1 || !strings.Contains(talk[strings.Index(talk, "· new"):], "Any news?") {
 		t.Errorf("not the new one marked:\n%s", talk)
 	}
-	d.Comments[len(d.Comments)-1].Mine = true // mine (from deck or not): never new
+	d.Comments[len(d.Comments)-1].Mine = true // Mine, from deck or not: never new.
 	if talk := ansi.Strip(strings.Join(ticketTalk(d, 70, m.now, "", m.lookSince), "\n")); strings.Contains(talk, "· new") {
 		t.Errorf("mine marked new:\n%s", talk)
 	}
-	press(m, "j") // gone on: seen as it is
+	press(m, "j")
 	if strings.Contains(row(), gUnseen) {
 		t.Errorf("left, marked: %q", row())
 	}
 }
 
-// The marks kept across runs, those seenKeep old dropped; written on the
-// clock's tick, not as they change
+// Marks are kept across runs, those older than seenKeep dropped; written on
+// the clock's tick, not as they change.
 func TestSeenKept(t *testing.T) {
 	m, _ := demoModel(t)
 	m.seenFile = filepath.Join(t.TempDir(), "deck", "seen")
@@ -70,12 +68,10 @@ func TestSeenKept(t *testing.T) {
 	}
 }
 
-// A ticket's agent (Linear's) done since I last looked at it: needing me,
-// as my own agents once done, until I look at it again; never looked at:
-// as the board had it
+// Until I look at it again. Never looked at: as the board had it
 func TestSessionDone(t *testing.T) {
 	m, _ := demoModel(t)
-	resize(m, splitMin-1, 30) // the list alone: not looked at
+	resize(m, splitMin-1, 30)
 	at := pickKey(t, m, "linear:INV-31")
 	r := m.visible[at]
 	r.SetLevel(board.None)
@@ -91,7 +87,7 @@ func TestSessionDone(t *testing.T) {
 	if !r.NeedsMe {
 		t.Fatal("done since I looked: not needing me")
 	}
-	press(m, "tab") // looked at
+	press(m, "tab")
 	if r.NeedsMe {
 		t.Errorf("looked at: needing me still")
 	}

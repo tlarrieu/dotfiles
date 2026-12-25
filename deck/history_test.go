@@ -9,9 +9,7 @@ import (
 	"deck/transcript"
 )
 
-// ctrl+p, ctrl+n in the inline prompt: back through my prompts to its
-// agent (its transcript's, those pending), a script's aside, then to what
-// I was typing; each as I left it
+// Then back to what I was typing; each comes back as I left it
 func TestPromptHistory(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "api")
@@ -44,7 +42,7 @@ func TestPromptHistory(t *testing.T) {
 	if is("! git status"); !m.ask.bash {
 		t.Error("not a shell command")
 	}
-	typed(m, " -s") // changed: kept so
+	typed(m, " -s")
 	press(m, "ctrl+n", "ctrl+n", "ctrl+n")
 	if is("half"); m.ask.bash {
 		t.Error("a shell command still")
@@ -52,8 +50,6 @@ func TestPromptHistory(t *testing.T) {
 	press(m, "ctrl+p", "ctrl+p", "ctrl+p")
 	is("! git status -s")
 
-	// Closed on one changed: that one the draft; as it was sent: what I
-	// was typing
 	press(m, "esc")
 	if got := m.drafts[session].Text; got != "! git status -s" {
 		t.Errorf("changed, closed: draft %q", got)
@@ -64,7 +60,6 @@ func TestPromptHistory(t *testing.T) {
 		t.Errorf("as sent, closed: draft %q", got)
 	}
 
-	// Sent again
 	open()
 	press(m, "ctrl+p", "enter")
 	if got := s.last(s.called); got != "agent_prompt "+session+" queued one" {
@@ -72,8 +67,7 @@ func TestPromptHistory(t *testing.T) {
 	}
 }
 
-// A skill alone gone back to: its list closed, ctrl+p on to the one before
-// (typed: the list's); no prompt yet: what's typed as it is
+// Its list closed, so that ctrl+p moves on to the one before
 func TestHistorySkills(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "api")
@@ -105,7 +99,7 @@ func TestHistorySkills(t *testing.T) {
 	}
 }
 
-// What a script sent: not mine to go back to
+// A script's prompts are not mine to go back to.
 func TestTypedPrompts(t *testing.T) {
 	told := map[string]string{source.PromptKey("Push it, then resolve"): "agent-pr: push"}
 	if got := typedPrompts([]readPrompt{{text: "mine"}, {text: "Push it,\nthen resolve"}, {text: "mine too"}}, told); strings.Join(got, "|") != "mine|mine too" {
@@ -113,8 +107,8 @@ func TestTypedPrompts(t *testing.T) {
 	}
 }
 
-// Read from its transcript, more as it grows; one with a tab, untouched:
-// as it was sent still
+// History is read from the agent's transcript, more as it grows; one with a
+// tab is kept untouched, as sent.
 func TestHistoryRead(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "api")

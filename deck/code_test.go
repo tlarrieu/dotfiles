@@ -11,9 +11,8 @@ import (
 	"github.com/muesli/termenv"
 )
 
-// Fenced code: as is at first, asked for (its fence's language, else the
-// file the thread is on's), colored once neovim answers; a suggestion's
-// too, behind its marks
+// As is until neovim answers; in its fence's language, else the thread's
+// file's
 func TestCodeColored(t *testing.T) {
 	was, back := lipgloss.ColorProfile(), codeBack
 	lipgloss.SetColorProfile(termenv.TrueColor)
@@ -44,7 +43,7 @@ func TestCodeColored(t *testing.T) {
 	}
 	// Asked again in another palette, not before
 	markdownIn("```go\nx := 1\n```", codeAt{}, 40, plain())
-	if fetchCode(); len(codes.wanted) != 0 { // asked, not run
+	if fetchCode(); len(codes.wanted) != 0 {
 		t.Error("wanted still")
 	}
 	markdownIn("```go\nx := 1\n```", codeAt{}, 40, plain())
@@ -64,7 +63,6 @@ func TestCodeColored(t *testing.T) {
 	}
 }
 
-// neovim's colors, its own: each line colored, its text kept
 func TestColorCode(t *testing.T) {
 	if _, err := exec.LookPath("nvim"); err != nil {
 		t.Skip("no neovim")
@@ -92,9 +90,7 @@ func TestColorCode(t *testing.T) {
 	}
 }
 
-// Code on a background of its own (the theme's): inline, its text alone (a darker one);
-// fenced, across the block (no bar before it: a margin in it), as is or
-// colored; a suggestion's marks kept
+// A margin in it rather than a bar; a suggestion's marks kept
 func TestCodeBack(t *testing.T) {
 	old, oldInline, was := codeBack, codeInline, lipgloss.ColorProfile()
 	codeBack = lipgloss.NewStyle().Background(lipgloss.Color("#123456"))
@@ -107,7 +103,7 @@ func TestCodeBack(t *testing.T) {
 	if sug := ansi.Strip(lines[len(lines)-1]); sug != " + z"+strings.Repeat(" ", 16) {
 		t.Errorf("suggestion: %q", sug)
 	}
-	lines = lines[:len(lines)-3] // a blank line, its heading, its line
+	lines = lines[:len(lines)-3]
 	if strings.Count(lines[0], inline) != 1 || strings.Contains(lines[0], on) {
 		t.Errorf("inline: %q", lines[0])
 	}

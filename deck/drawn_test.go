@@ -2,7 +2,6 @@ package main
 
 import "time"
 
-// diffTab, diffTabStops: diffTabHunks' lines, its stops, alone
 func diffTab(d *rowDiff, threads []thread, width int, now, seen time.Time) []string {
 	lines, _ := diffTabStops(d, threads, width, now, seen, codeView{})
 	return lines

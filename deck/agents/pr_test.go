@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// TestPRTexts: agent-pr's rules and prompts, as the shell script gave them
-// to agent-spawn (testdata/pr: AGENT_CONTEXT, then its prompt), each case's
-// setup in prJob
+// agent-pr's rules and prompts, against testdata/pr: AGENT_CONTEXT, then its
+// prompt.
 func TestPRTexts(t *testing.T) {
 	const clone = "/home/someone/home/dev/app"
 	base := prJob{repo: "acme/app", number: "42", clone: clone, branch: "feature", base: "main",

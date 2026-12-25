@@ -13,9 +13,8 @@ import (
 	"deck/transcript"
 )
 
-// The subagents' card: while one runs or their agent's at work, those over
-// since my prompt alone, five at most; its lines as wide as its card,
-// above the input box
+// The subagents' card lists those since my prompt, five at most, above the
+// input box.
 func TestCrewCard(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
 	s := m.selected().Session
@@ -67,7 +66,7 @@ func TestCrewCard(t *testing.T) {
 	}
 }
 
-// Read with its agent's transcript, whether that one grew or not
+// Read with its agent's transcript, grown or not.
 func TestCrewRead(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
 	s := m.selected().Session

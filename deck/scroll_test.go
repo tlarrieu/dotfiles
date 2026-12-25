@@ -15,8 +15,8 @@ import (
 	"deck/source"
 )
 
-// Back at the top (G, then g): the first section's header in sight, the
-// cursor's row under it
+// Back at the top (g, after G): the first section's header in sight, the
+// cursor's row under it.
 func TestScrollBackToHeaders(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 120, 16)
@@ -60,9 +60,8 @@ func TestAskAnswersStayTheirs(t *testing.T) {
 	}
 }
 
-// The wheel over the details: them scrolled, three lines a notch; over
-// the list beside them: the cursor moved, the details as they were; with
-// a dialog up: nothing
+// Three lines a notch; over the list, the cursor moves; with a dialog up,
+// nothing
 func TestWheelScrollsDetails(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 120, 30)
@@ -92,8 +91,8 @@ func TestWheelScrollsDetails(t *testing.T) {
 	}
 }
 
-// The details hidden (a narrow window: the list alone): the wheel moves
-// the cursor a row, as j, k
+// With the details hidden (a narrow window), the wheel moves the cursor a
+// row, as j and k do.
 func TestWheelMovesCursor(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, splitMin-1, 30)
@@ -112,8 +111,8 @@ func TestWheelMovesCursor(t *testing.T) {
 	}
 }
 
-// The inbox: Sentry's issues, Plan's tickets, then reviews, in that order
-// (no subsection over any: no header but the inbox's, the loupe's gone)
+// The inbox shows Sentry's issues, Plan's tickets, then reviews, in that
+// order, with no subsection header over any.
 func TestSentryInInbox(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 120, 200)
@@ -149,9 +148,7 @@ func TestSentryInInbox(t *testing.T) {
 	}
 }
 
-// home, end: the details to their top, their end (the Agent tab's: up from
-// its end, flipped), the cursor where it was; the details hidden, the
-// list's first row, its last
+// With the details hidden, the list's first and last rows
 func TestHomeEndScrollDetails(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 120, 16)
@@ -181,7 +178,7 @@ func TestHomeEndScrollDetails(t *testing.T) {
 	if m.scroll != 0 {
 		t.Errorf("end on the Agent tab: %d", m.scroll)
 	}
-	resize(m, splitMin-1, 30) // the list alone
+	resize(m, splitMin-1, 30)
 	press(m, "end")
 	if m.cursor != len(m.visible)-1 {
 		t.Errorf("end, the details hidden: cursor %d", m.cursor)
@@ -192,20 +189,20 @@ func TestHomeEndScrollDetails(t *testing.T) {
 	}
 }
 
-// A section scrolled past its header: the header pinned over the list's
-// top, while a line of its section shows under it
+// A section scrolled past its header: the header pinned over the list's top,
+// while a line of its section shows under it
 func TestStickyHeader(t *testing.T) {
 	headers := []int{0, 10, 20}
 	for _, c := range []struct{ offset, h, want int }{
-		{0, 8, -1},  // its header on top already
-		{1, 8, 0},   // scrolled past it
-		{7, 8, 0},   // its last row under it
-		{8, 8, -1},  // over its last row: pushed out
-		{9, 8, -1},  // the next one's gap on top
-		{10, 8, -1}, // the next one on top
+		{0, 8, -1},
+		{1, 8, 0},
+		{7, 8, 0},
+		{8, 8, -1},
+		{9, 8, -1},
+		{10, 8, -1},
 		{11, 8, 10},
-		{25, 8, 20}, // the last one's
-		{5, 2, -1},  // no room to spare
+		{25, 8, 20},
+		{5, 2, -1}, // no room to spare
 	} {
 		if got := stickyHeader(headers, c.offset, c.h); got != c.want {
 			t.Errorf("offset %d, height %d: %d, want %d", c.offset, c.h, got, c.want)
@@ -217,7 +214,7 @@ func TestStickyHeader(t *testing.T) {
 // top, over the blank line under it
 func TestStickyHeaderDrawn(t *testing.T) {
 	m, _ := demoModel(t)
-	resize(m, 120, 4+1) // 4 lines
+	resize(m, 120, 4+1)
 	press(m, "G")
 	m.View()
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
@@ -226,17 +223,16 @@ func TestStickyHeaderDrawn(t *testing.T) {
 	}
 }
 
-// Scrolled to a section's last row, the next header two lines down: the
-// list snapped up to that header, no headless row on top
+// Scrolled to a section's last row, the next header two lines down: the list
+// snapped up to that header, no headless row on top
 func TestSnapToHeader(t *testing.T) {
 	m, _ := demoModel(t)
-	resize(m, 120, 5+1) // 5 lines
+	resize(m, 120, 5+1)
 	m.viewList(120)
 	first := slices.IndexFunc(m.visible, func(r *board.Row) bool { return sectionOf(r) == board.Mine })
 	if first < 0 {
 		t.Fatal("no row on the Bench")
 	}
-	// Bench's first row, its header two lines up, Inbox's last row two more
 	m.cursor = first
 	header := m.rowLines[first] - 2
 	m.offset = header - 2
@@ -246,8 +242,7 @@ func TestSnapToHeader(t *testing.T) {
 	}
 }
 
-// A click on a row: the cursor on it; on a section's header, a pinned
-// one, a blank line: nothing; on a tab of the details': that tab
+// On a section's header (pinned or not) or a blank line: nothing
 func TestClick(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 30)
@@ -258,7 +253,7 @@ func TestClick(t *testing.T) {
 		m.Update(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 		m.View()
 	}
-	want := -1 // the last row on screen
+	want := -1
 	for i, l := range m.rowLines {
 		if l-m.offset > 0 && l-m.offset < m.listHeight() && i != m.cursor {
 			want = i
@@ -269,7 +264,7 @@ func TestClick(t *testing.T) {
 	if m.cursor != want || m.full() {
 		t.Errorf("a row: cursor %d, want %d, full %v", m.cursor, want, m.full())
 	}
-	click(10, 0) // Inbox's header, or one pinned
+	click(10, 0)
 	if m.cursor != want {
 		t.Errorf("a header: cursor %d", m.cursor)
 	}
@@ -304,8 +299,8 @@ func TestUpdatedAgo(t *testing.T) {
 	}
 }
 
-// The wheel over the list: the row it rests on fetched, wheelRest on, not
-// each row it goes by
+// The wheel over the list fetches the row it rests on, wheelRest on, not
+// each row it goes by.
 func TestWheelFetchesAtRest(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 30)
@@ -397,12 +392,12 @@ func TestHideDone(t *testing.T) {
 // (at the bottom, scrolled down to it)
 func TestDoneLineInSight(t *testing.T) {
 	m, _ := demoModel(t)
-	resize(m, 140, 5+1) // 5 lines
+	resize(m, 140, 5+1)
 	press(m, "b")
 	m.cursor = 0
 	m.offset = 0
 	m.viewList(140)
-	press(m, "j", "j") // E-invoicing's last row (INV-35), its done line under it
+	press(m, "j", "j")
 	lines := strings.Split(ansi.Strip(m.viewList(140)), "\n")
 	if !strings.Contains(lines[len(lines)-1], "za: show") || !strings.Contains(lines[len(lines)-2], "INV-35") {
 		t.Errorf("offset %d:\n%s", m.offset, strings.Join(lines, "\n"))
@@ -441,8 +436,8 @@ func TestShiftWheelTabs(t *testing.T) {
 	}
 }
 
-// Nothing matching the filter: its glyph, the filter quoted, how out of it;
-// nothing selected beside it, its glyph on the same line
+// Nothing matching the filter: its glyph, the filter quoted; nothing
+// selected beside it, its glyph on the same line.
 func TestEmptyStates(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 140, 16)
@@ -479,14 +474,12 @@ func TestHelpFits(t *testing.T) {
 		}
 		press(m, "g", "?")
 	}
-	resize(m, 155, 41) // my window's: whole
+	resize(m, 155, 41)
 	if n := lipgloss.Height(m.viewHelp(m.listHeight())); n > m.listHeight() {
 		t.Errorf("155x41: %d lines, scrolled", n)
 	}
 }
 
-// The help higher than the window: every key within reach, a line at a
-// time; its ends kept to, told what's hidden; at its top when opened again
 func TestHelpScrolls(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, size := range [][2]int{{155, 30}, {120, 20}, {80, 24}} {
@@ -535,16 +528,13 @@ func TestHelpScrolls(t *testing.T) {
 	}
 }
 
-// Scrolled a line, a card's details (its top border the pinned title's
-// bottom, a rule): all of them a line up under it, the title where it
-// was, the room filled as before (not a blank line in its place, one
-// more at the bottom)
+// Under the pinned title, which stays; the room filled, not left blank
 func TestScrollCardLine(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 10)
 	pickKey(t, m, "linear:INV-31")
-	press(m, "tab")     // full
-	showTab(m, tabMain) // its Ticket tab (landed on: its Discussion, a comment waiting on me)
+	press(m, "tab")
+	showTab(m, tabMain)
 	before := strings.Split(screen(m), "\n")
 	press(m, "j")
 	after := strings.Split(screen(m), "\n")
@@ -555,7 +545,7 @@ func TestScrollCardLine(t *testing.T) {
 			break
 		}
 	}
-	head := tabs + 3 // its card's bottom: a rule, the ticket's card joined
+	head := tabs + 3
 	if tabs < 0 || !strings.Contains(before[tabs+2], "INV-31 ") || !strings.HasPrefix(strings.TrimSpace(before[head]), "├") ||
 		!strings.HasPrefix(strings.TrimSpace(before[head+1]), "│") {
 		t.Fatalf("no title, then a card joined, under the tabs:\n%s", strings.Join(before, "\n"))
@@ -568,7 +558,7 @@ func TestScrollCardLine(t *testing.T) {
 	if !strings.Contains(after[head], "├┄") || !strings.Contains(after[head], "↑ 1 line ") {
 		t.Errorf("the line above not told on the head's rule: %q", after[head])
 	}
-	for i := head + 1; i < len(after)-3; i++ { // the pane's last line: what's below told, see torn
+	for i := head + 1; i < len(after)-3; i++ {
 		if after[i] != before[i+1] {
 			t.Errorf("line %d: %q, want %q (a line up)", i, after[i], before[i+1])
 		}
@@ -581,10 +571,8 @@ func TestScrollCardLine(t *testing.T) {
 	}
 }
 
-// A window's hidden lines told on its edges: a card's border, dashed,
-// how many in it (the edge's line one of them), a card's top or bottom
-// as it's cut; out of a card, a line centered; nothing hidden, or too
-// short, as is
+// Dashed, with how many (the edge's line one of them); out of a card, a
+// centered line
 func TestTorn(t *testing.T) {
 	card := cardBox([]string{"a", "b", "c", "d", "e"}, 20)
 	got := func(lines []string, above, below int) []string {
@@ -594,7 +582,7 @@ func TestTorn(t *testing.T) {
 		}
 		return out
 	}
-	window := card[2:5] // b, c, d
+	window := card[2:5]
 	if g := got(window, 2, 2); g[0] != "╭┄┄┄ ↑ 3 lines ┄┄┄┄╮" || g[1] != ansi.Strip(window[1]) || g[2] != "╰┄┄┄ ↓ 3 lines ┄┄┄┄╯" {
 		t.Errorf("a card cut: %q", g)
 	}
@@ -612,11 +600,8 @@ func TestTorn(t *testing.T) {
 	}
 }
 
-// A list longer than the screen, by section (the projects' view's,
-// tickets in Linear projects): moved through, either way, each row drawn
-// where it'll stay, a redraw (a tick) leaving it there, the list never
-// scrolling against the move (its end clamping the snap onto a header,
-// the next redraw undid it: each k back up from the bottom a jolt)
+// Never scrolling against the move: an end clamping the snap onto a header,
+// the next redraw undid it, a jolt on each k up from the bottom
 func TestScrollHoldsOnRedraw(t *testing.T) {
 	now := time.Now()
 	var recs []source.Record
@@ -628,7 +613,7 @@ func TestScrollHoldsOnRedraw(t *testing.T) {
 		for i := range 9 {
 			n++
 			parent := "-"
-			if i%4 == 3 { // some sub-issues
+			if i%4 == 3 {
 				parent = "INV-" + itoa(n-1)
 			}
 			recs = append(recs, source.Record{"kind": "ticket", "id": "INV-" + itoa(n), "title": "Ticket " + itoa(n), "state": "Todo",

@@ -12,24 +12,18 @@ import (
 	"time"
 
 	lifecycle "deck/agents"
-	"deck/source" // agents: the test's agents directory
+	"deck/source"
 )
 
-// TestFakeHarness: the agents' commands' checks (fake-test's, before it
-// went): the fake harness (deck/agents/fake.go) driven through them
-// (agent-state, agent-list, agent-spawn, agent-sweep, agent-jump,
-// agent-pr), each step's outcome checked: they need nothing Claude's.
-// Black-box: run as commands of this deck, built for the test (DECK_BIN,
-// first on PATH too). In a throwaway directory
-// (state, runtime files, a git repository and its agent worktree), kitty,
-// notifications, sounds and awesome stubbed: nothing shows on screen,
-// nothing of the live agents is touched
+// Runs the fake harness through the agents' commands, black-box: deck built
+// for the test, in a throwaway directory, with kitty, notifications and
+// sounds stubbed, so nothing shows and no live agent is touched.
 func TestFakeHarness(t *testing.T) {
 	if testing.Short() {
 		t.Skip("drives the agents' commands for some seconds")
 	}
-	// (not t.TempDir: what the scripts leave in the background, a refresh,
-	// may still write there as the test ends)
+	// not t.TempDir: a background refresh may still write there as the test
+	// ends
 	T, err := os.MkdirTemp("", "deck-fake-")
 	if err != nil {
 		t.Fatal(err)
@@ -49,10 +43,8 @@ func TestFakeHarness(t *testing.T) {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	calls := filepath.Join(T, "calls")
-	// Stubs: each logs its call; kitty saves the session it's given; setsid
-	// runs kitty at once (its session read next), the rest in the
-	// background (local-work's refresh, notifications waiting for a click).
-	// An agent's notifications (waiting for a click) get an id, to close
+	// Stubs log their calls. setsid runs kitty at once, the rest in the
+	// background. Notifications get an id, to close.
 	stub := func(name, body string) {
 		if err := os.WriteFile(filepath.Join(T, "bin", name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 			t.Fatal(err)
@@ -80,8 +72,8 @@ func TestFakeHarness(t *testing.T) {
 	env = append(env, "PATH="+filepath.Join(T, "bin")+":"+os.Getenv("PATH"), "XDG_RUNTIME_DIR="+filepath.Join(T, "run"),
 		"XDG_STATE_HOME="+filepath.Join(T, "state"), "XDG_CACHE_HOME="+filepath.Join(T, "cache"), "FAKE_AGENT_DELAY=0.2", "FAKE_TOOL_SECONDS=1",
 		"DECK_BIN="+deck,
-		// (its home too: what's left in the background, local-work, a
-		// freshen, would work on my clones, their slots unknown to it)
+		// its home too: background work would touch my clones, their slots
+		// unknown to it
 		"HOME="+filepath.Join(T, "home"), "XDG_CONFIG_HOME="+filepath.Join(T, "home", ".config"))
 	putFile(t, filepath.Join(T, "home", ".gitconfig"), "[user]\n\tname = Test\n\temail = test@example.com\n")
 	agents := filepath.Join(T, "run", "agents")
@@ -92,7 +84,7 @@ func TestFakeHarness(t *testing.T) {
 		out, _ := cmd.Output()
 		return string(out)
 	}
-	// script: one of deck's commands, by its name (agent-list: deck agent list)
+	// script: one of deck's commands, by name (agent-list: deck agent list)
 	script := func(name string, args ...string) string {
 		return run(T, nil, deck, append(append([]string{}, source.Commands[name]...), args...)...)
 	}
@@ -127,7 +119,7 @@ func TestFakeHarness(t *testing.T) {
 		return f[1] + " " + f[5] + " " + f[4]
 	}
 	is := func(want string) func() bool { return func() bool { return record() == want } }
-	// reach: waited for, to go on (never: no use going on)
+	// reach: waits for want; never reached, the test stops
 	reach := func(want string) {
 		t.Helper()
 		if !until(is(want)) {
@@ -156,14 +148,13 @@ func TestFakeHarness(t *testing.T) {
 	}
 	reset := func() { _ = os.WriteFile(calls, nil, 0o644) }
 
-	// A project to work in: a git repository
 	project := filepath.Join(T, "fakeproject")
 	create := exec.Command("sh", "-c", "git init -q \"$1\" && git -C \"$1\" commit -q --allow-empty -m init", "sh", project)
 	create.Env = env
 	if out, err := create.CombinedOutput(); err != nil {
 		t.Fatalf("git: %v\n%s", err, out)
 	}
-	// agent: a fake agent, in dir, on prompt; its stdin, to tell it more
+	// agent: a fake agent in dir, on prompt; stdin tells it more
 	agent := func(dir, prompt string) (*exec.Cmd, io.WriteCloser) {
 		cmd := exec.Command(deck, "agent", "fake", "--", prompt)
 		cmd.Dir, cmd.Env = dir, env
@@ -180,7 +171,7 @@ func TestFakeHarness(t *testing.T) {
 	say := func(in io.Writer, line string) { _, _ = io.WriteString(in, line+"\n") }
 
 	t.Log("-- a fake agent's turns (agent-state, agent-list)")
-	// Its spawn under way (as agent-pr marks it), before it's up
+	// Its spawn under way, as agent-pr marks it, before it's up.
 	_ = os.MkdirAll(agents, 0o755)
 	spawning := filepath.Join(agents, ".spawning.acme:app#42")
 	_ = os.WriteFile(spawning, nil, 0o644)
@@ -188,7 +179,7 @@ func TestFakeHarness(t *testing.T) {
 	check("another spawn on its pull request, before it's up: none, told so", called("is starting already")())
 	icon := filepath.Join(T, "cache", "deck", "claude.png")
 	check("under the default harness's icon, written out", called("--icon="+icon)() && func() bool { _, err := os.Stat(icon); return err == nil }())
-	reset() // told under the default harness's icon
+	reset()
 	cmd, in := agent(project, "Fix https://github.com/acme/app/pull/42 for me")
 	check("its first turn ends: done, on the pull request its prompt names", until(is("done acme/app#42 fakeproject")))
 	check("its state file tells its harness", field(13) == "fake")
@@ -210,7 +201,7 @@ func TestFakeHarness(t *testing.T) {
 	check("answered: done again", until(is("done acme/app#42 fakeproject")))
 	say(in, "!Run it")
 	check("asking permission: attention", until(is("attention acme/app#42 fakeproject")))
-	reset() // closes before, from earlier turns
+	reset()
 	say(in, "y")
 	check("granted, its tool running (no hook telling): running", until(is("running acme/app#42 fakeproject")))
 	check("its notification closed", until(called("CloseNotification 7")))
@@ -230,8 +221,8 @@ func TestFakeHarness(t *testing.T) {
 	in.Close()
 
 	t.Log("-- its own spawn's mark, the agent up on no pull request")
-	// Swept from under it, say: tied to it no more. Its mark held i off
-	// for 15 minutes; a later spawn's, made since it started, stays
+	// Swept from under it, its mark is tied to it no more; a later spawn's,
+	// made since it started, stays.
 	mine := filepath.Join(agents, ".spawning.acme:app#43")
 	_ = os.WriteFile(mine, []byte("Fix it\n"), 0o644)
 	env = append(env, "DECK_SPAWNING="+mine)
@@ -263,7 +254,7 @@ func TestFakeHarness(t *testing.T) {
 	if !until(func() bool { return strings.HasPrefix(run(T, nil, deck, "agentd", "list"), "#id") }) {
 		t.Fatal("the daemon never answers")
 	}
-	agentd := func() []string { // the last one's: its id, its directory
+	agentd := func() []string {
 		rows := strings.Split(strings.TrimSpace(run(T, nil, deck, "agentd", "list")), "\n")
 		f := strings.Split(rows[len(rows)-1], "\t")
 		return []string{f[0], f[len(f)-1]}
@@ -281,16 +272,15 @@ func TestFakeHarness(t *testing.T) {
 	check("a harness the daemon doesn't know: not started, told why", called("deck can't drive the nope harness")())
 
 	t.Log("-- its worktree (agent-sweep)")
-	// Every slot not fresh, the sweep free to drop them: its worktree's, and
-	// the one the nope harness's spawn set up before failing (fresh, it'd
-	// have the sweep wait its minute out, then sweep again)
+	// Slots not fresh, so the sweep may drop them: a fresh one would make it
+	// wait its minute out.
 	slots, _ := filepath.Glob(filepath.Join(T, "state", "agents", "slots", "*", "[0-9]*"))
 	old := time.Now().Add(-2 * time.Minute)
 	for _, s := range slots {
 		_ = os.Chtimes(s, old, old)
 	}
 	cmd, in = agent(worktree, "Something")
-	reach("done sentry:42 " + filepath.Base(worktree)) // its row still, the worktree's
+	reach("done sentry:42 " + filepath.Base(worktree))
 	script("agent-sweep")
 	_, err = os.Stat(worktree)
 	check("kept while a fake agent runs in it", err == nil)

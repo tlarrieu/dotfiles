@@ -44,10 +44,8 @@ func TestCtrlArrowsAcrossWords(t *testing.T) {
 	}
 }
 
-// A paste taller than the box (its rows: promptLines at most), at its end
-// or in the middle of what's typed: the cursor in sight where it lands, in
-// a comment's dialog as in the Agent tab's prompt (the textarea scrolled to
-// it over what it drew before the paste, a line: it couldn't)
+// A paste taller than the box. The textarea scrolled over what it drew
+// before the paste: it couldn't
 func TestPasteShowsTheCursor(t *testing.T) {
 	var b strings.Builder
 	for i := range 3 * promptLines {
@@ -79,7 +77,7 @@ func TestPasteShowsTheCursor(t *testing.T) {
 	}
 	m.View()
 	m.Update(paste)
-	if m.View(); cursorAt.Load() == nil { // the frame's cursor, its mark taken out: see placeCursor
+	if m.View(); cursorAt.Load() == nil { // the frame's cursor, its mark taken out
 		t.Error("Agent tab: the cursor out of sight")
 	}
 }

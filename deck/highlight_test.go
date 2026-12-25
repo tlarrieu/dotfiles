@@ -7,8 +7,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The words shown, any case, each time, through the line's styles; its
-// text as it was
+// Every match is highlighted, in any case, through the line's styles; the
+// text stays as it was.
 func TestHighlight(t *testing.T) {
 	line := bold.Render("Round") + " totals, " + dim.Render("round again")
 	got := highlight(line, []string{"round"}, "")
@@ -27,8 +27,8 @@ func TestHighlight(t *testing.T) {
 	}
 }
 
-// A title too long, its match past the cut: from a little before it, the
-// match in sight; in sight already, or none: as is
+// A title too long, its match past the cut, slides to a little before the
+// match; a match already in sight, or none, leaves it as is.
 func TestSlide(t *testing.T) {
 	title := "A long title about many things, then at last the needle"
 	got := slide(title, []string{"needle"}, 20)
@@ -40,8 +40,6 @@ func TestSlide(t *testing.T) {
 	}
 }
 
-// Live: the rows kept, their matches lit as it's typed; gone with the
-// filter
 func TestFilterLit(t *testing.T) {
 	m, _ := demoModel(t)
 	on := sgrOf(match)

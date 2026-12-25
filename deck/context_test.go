@@ -11,8 +11,8 @@ import (
 	"deck/agentd/wire"
 )
 
-// The input box's top border: lit from its middle as far as the context's
-// used, the box's width kept, open or not; as told live, once watched; none told, none
+// The input box's top border is lit from its middle as far as the context is
+// used, its width kept.
 func TestContextEdge(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "api")
@@ -62,8 +62,8 @@ func TestContextEdge(t *testing.T) {
 	}
 }
 
-// How far it's lit, each side, in what color: the text's, then yellow, then
-// red; the rest the border's
+// Lit in the text's color, then yellow, then red as context fills; the rest
+// is the border's.
 func TestContextColor(t *testing.T) {
 	m, _ := demoModel(t)
 	colorsOn(t, termenv.ANSI)
