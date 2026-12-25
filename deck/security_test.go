@@ -92,7 +92,7 @@ func TestDecodePicBounded(t *testing.T) {
 	// A real header claiming 20000×20000, its data cut short: refused on
 	// the header alone (decoding would allocate 400M pixels first)
 	big := encode(1, 1)
-	binary.BigEndian.PutUint32(big[16:], 20000) // (IHDR's width, then height)
+	binary.BigEndian.PutUint32(big[16:], 20000) // IHDR's width, then height
 	binary.BigEndian.PutUint32(big[20:], 20000)
 	crc := crc32.NewIEEE()
 	crc.Write(big[12:29])

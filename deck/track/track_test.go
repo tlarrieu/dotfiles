@@ -65,7 +65,7 @@ func TestAskedWhileQueued(t *testing.T) {
 		asked <- queued.Asked()
 		queued.Unlock()
 	}()
-	for { // (queued: its lock taken)
+	for { // queued: its lock taken
 		f, got := flock(filepath.Join(dir, ".next"), 0)
 		if !got {
 			break

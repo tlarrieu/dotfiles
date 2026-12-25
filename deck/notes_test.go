@@ -26,7 +26,7 @@ func TestAnnotate(t *testing.T) {
 	if m.ask == nil {
 		t.Fatal("no prompt")
 	}
-	if v := screen(m); ansi.Strip(m.ask.lead) != "note on " || m.ask.heading != "acme/api#4127" || !strings.Contains(v, gAnnotation+"  a note, in markdown") { // (note on its title, its glyph before the input)
+	if v := screen(m); ansi.Strip(m.ask.lead) != "note on " || m.ask.heading != "acme/api#4127" || !strings.Contains(v, gAnnotation+"  a note, in markdown") { // note on its title, its glyph before the input
 		t.Errorf("not as a note's: %q\n%s", m.ask.lead, v)
 	}
 	m.ask.input.SetValue("**Wait** for the migration\nthen ping Odile")

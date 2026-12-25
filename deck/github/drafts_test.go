@@ -57,7 +57,7 @@ func TestDraftComment(t *testing.T) {
 	thread := `{"addPullRequestReviewThread": {"thread": {"comments": {"nodes": [{"id": "N1"}]}}}}`
 	for _, c := range []struct {
 		name, commit, at, start, line string
-		side                          string // (RIGHT: "")
+		side                          string // RIGHT: ""
 		answers                       map[string]string
 		out, err                      string
 		vars                          map[string]any // addPullRequestReviewThread's

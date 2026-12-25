@@ -38,13 +38,13 @@ func TestPromptHistory(t *testing.T) {
 		press(m, "ctrl+p")
 		is(want)
 	}
-	press(m, "ctrl+n") // (past the slash command: no skills in the way)
+	press(m, "ctrl+n") // past the slash command: no skills in the way
 	is("/approve 12")
 	press(m, "ctrl+n")
 	if is("! git status"); !m.ask.bash {
 		t.Error("not a shell command")
 	}
-	typed(m, " -s") // (changed: kept so)
+	typed(m, " -s") // changed: kept so
 	press(m, "ctrl+n", "ctrl+n", "ctrl+n")
 	if is("half"); m.ask.bash {
 		t.Error("a shell command still")

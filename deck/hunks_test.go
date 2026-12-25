@@ -56,7 +56,7 @@ func TestHunkJumps(t *testing.T) {
 	showTab(m, tabDiff)
 	press(m, "tab")
 	_ = m.View()
-	for _, f := range []string{"f2", "f3"} { // (f1: atop already)
+	for _, f := range []string{"f2", "f3"} { // f1: atop already
 		press(m, "ctrl+n")
 		if v := m.View(); !atTop(v, f+" starts") || strings.Contains(ansi.Strip(v), "f1 starts") {
 			t.Errorf("%s: not atop, alone:\n%s", f, ansi.Strip(v))
@@ -148,7 +148,7 @@ func TestHunkJumpPinned(t *testing.T) {
 // in sight; scrolled, on the first one in sight then
 func TestHunkArrowAlways(t *testing.T) {
 	m, _ := focusModel(t, longDiff(3, 12))
-	press(m, "tab") // (beside the list: every file)
+	press(m, "tab") // beside the list: every file
 	if !strings.Contains(m.View(), gHunk) {
 		t.Fatalf("no arrow, none jumped to:\n%s", screen(m))
 	}
@@ -200,7 +200,7 @@ func TestDiffKept(t *testing.T) {
 		t.Errorf("the comment not shown:\n%s", v)
 	}
 	th := m.details[key].Threads
-	th[len(th)-1].Body = "Why so?" // (in place)
+	th[len(th)-1].Body = "Why so?" // in place
 	again("a comment edited")
 	press(m, "w")
 	again("a file viewed")

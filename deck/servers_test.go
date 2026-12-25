@@ -29,7 +29,7 @@ func TestServers(t *testing.T) {
 		}
 	}
 	told := s.replies["agent_options"]
-	s.replies["agent_options"] = "!not yet" // (its commands not told: caught all the same)
+	s.replies["agent_options"] = "!not yet" // its commands not told: caught all the same
 	say("/mcp")
 	s.replies["agent_options"] = told
 	if m.picker == nil {

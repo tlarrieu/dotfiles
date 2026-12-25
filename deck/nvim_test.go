@@ -29,7 +29,7 @@ func checkedOut(t *testing.T, m *model) string {
 func TestNvimLine(t *testing.T) {
 	m, s := linesModel(t, 150)
 	dir := checkedOut(t, m)
-	drawn(m, "c", "j") // (two, removed)
+	drawn(m, "c", "j") // two, removed
 	press(m, "t")
 	if got, want := s.lastOf("nvim_at"), "nvim_at --file a.rb --line 2 --old-line 2 "+dir; got != want {
 		t.Errorf("ran %q, want %q", got, want)
@@ -65,7 +65,7 @@ func TestNvimPick(t *testing.T) {
 	}
 	o = nvimOpen{dir: dir}
 	o.pick("b.rb", 3, "old/b.rb", 7)
-	if o.file != "old/b.rb" || o.line != 7 || o.rev != "HEAD" { // (no git there: HEAD)
+	if o.file != "old/b.rb" || o.line != 7 || o.rev != "HEAD" { // no git there: HEAD
 		t.Errorf("gone: %+v", o)
 	}
 }
@@ -177,7 +177,7 @@ func TestNvimHere(t *testing.T) {
 	m, s := linesModel(t, 150)
 	dir := checkedOut(t, m)
 	var ran []string
-	t.Setenv("XDG_RUNTIME_DIR", "") // (no socket)
+	t.Setenv("XDG_RUNTIME_DIR", "") // no socket
 	m.job = func(j *nvimJob, done func(bool, error) tea.Msg) tea.Cmd {
 		ran = append(ran, j.cmd.Dir+": "+strings.Join(j.cmd.Args, " "))
 		if !m.nvimUp {
@@ -256,7 +256,7 @@ func TestNvimGitAnywhere(t *testing.T) {
 			if s.lastOf("nvim_at") != "nvim_at --git "+m.checkoutOf(m.selected()) || ran != 1 || !m.nvimUp {
 				t.Fatalf("not run: %q, %d, %q", s.lastOf("nvim_at"), ran, m.note)
 			}
-			m.nvimSince = m.nvimSince.Add(-time.Minute) // (a while there)
+			m.nvimSince = m.nvimSince.Add(-time.Minute) // a while there
 			m.noteUntil = m.noteUntil.Add(-time.Minute)
 			m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
 			now := m.now
@@ -332,7 +332,7 @@ func TestNvimGitOverAgent(t *testing.T) {
 				over = func(err error) tea.Msg { return done(false, err) }
 				return nil
 			}
-			drain(m, m.fetchDetails()) // (its checkout's work told, first)
+			drain(m, m.fetchDetails()) // its checkout's work told, first
 			m.View()
 			before := m.View()
 			if press(m, "ctrl+s"); over == nil {

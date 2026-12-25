@@ -161,12 +161,12 @@ func TestGlyphsPinned(t *testing.T) {
 			t.Errorf("%s: %q, want U+%X", g.name, g.got, g.want)
 		}
 	}
-	for tab, want := range map[int]rune{tabMain: 0xF0CA0, tabDiscussion: 0xF0CA2, tabDiff: 0xF0CA4, tabPending: 0xF0CA6, tabAgent: 0xF01C1} { // (the tabs' keys: md numeric 1 circle on, see tabKeys)
+	for tab, want := range map[int]rune{tabMain: 0xF0CA0, tabDiscussion: 0xF0CA2, tabDiff: 0xF0CA4, tabPending: 0xF0CA6, tabAgent: 0xF01C1} { // the tabs' keys: md numeric 1 circle on, see tabKeys
 		if r := []rune(tabKeys[tab].glyph); len(r) != 1 || r[0] != want {
 			t.Errorf("tabKeys[%d]: %q, want U+%X", tab, tabKeys[tab].glyph, want)
 		}
 	}
-	for i, d := range pickDigits { // (a small picker's numbers: md numeric 1 on)
+	for i, d := range pickDigits { // a small picker's numbers: md numeric 1 on
 		if want := rune(0xF0B3A + i); []rune(d.glyph)[0] != want {
 			t.Errorf("pickDigits[%d]: %U, want %U", i, []rune(d.glyph)[0], want)
 		}
@@ -218,7 +218,7 @@ func TestCut(t *testing.T) {
 	}
 }
 
-// The files' icons, each its codepoint (see fileKinds)
+// The files' icons, each its codepoint
 func TestFileIconsPinned(t *testing.T) {
 	for _, f := range []struct {
 		key  string

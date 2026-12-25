@@ -40,7 +40,7 @@ func TestCursorInFilter(t *testing.T) {
 	}
 	press(m, "ctrl+f")
 	line, col := cursorLine(t, m)
-	if got := before(line, col); !strings.HasSuffix(got, " "+gFilter+"  ") { // (in its box, see typedBox)
+	if got := before(line, col); !strings.HasSuffix(got, " "+gFilter+"  ") { // in its box, see typedBox
 		t.Fatalf("empty: cursor after %q", got)
 	}
 	typed(m, "api")

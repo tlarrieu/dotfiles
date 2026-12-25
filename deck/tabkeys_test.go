@@ -14,7 +14,7 @@ func TestTabKeys(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
 	r := m.selected()
-	r.Session, r.Agent = "1", "done" // (its Agent tab: landed on)
+	r.Session, r.Agent = "1", "done" // its Agent tab: landed on
 	for _, c := range []struct {
 		key string
 		tab int
@@ -25,7 +25,7 @@ func TestTabKeys(t *testing.T) {
 			t.Fatalf("%s: tab %d, want %d", c.key, m.shownTab(), c.tab)
 		}
 	}
-	press(m, "3") // (the one shown)
+	press(m, "3") // the one shown
 	if m.shownTab() != tabDiff || m.full() {
 		t.Fatalf("3 on Code: tab %d, full %v", m.shownTab(), m.full())
 	}
@@ -62,7 +62,7 @@ func TestTabKeyNarrow(t *testing.T) {
 	}
 	m.detailFull = false
 	pickKey(t, m, "local:1")
-	press(m, "2") // (none: still the list)
+	press(m, "2") // none: still the list
 	if m.full() {
 		t.Fatal("opened full screen on a tab it hasn't")
 	}
@@ -75,7 +75,7 @@ func TestTabKeyLeavesModes(t *testing.T) {
 	if !m.lineOn() {
 		t.Fatal("not in line mode")
 	}
-	press(m, "3") // (Code: shown already, the mode kept)
+	press(m, "3") // Code: shown already, the mode kept
 	if !m.lineOn() {
 		t.Fatal("3 on Code left line mode")
 	}

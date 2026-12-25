@@ -30,7 +30,7 @@ type world struct {
 // builtEnv: where a test run apart finds deck, built once for them all
 const builtEnv = "AGENTD_TEST_DECK"
 
-var builtIn string // (its directory, to remove)
+var builtIn string // its directory, to remove
 
 var built = sync.OnceValues(func() (string, error) {
 	dir, err := os.MkdirTemp("", "agentd-built-")
@@ -72,13 +72,13 @@ func apart(t *testing.T) bool {
 	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v", "-test.count=1", "-test.timeout=1m")
 	cmd.Env = append(os.Environ(), builtEnv+"="+filepath.Join(dir, "deck"))
 	out, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" ") { // (not run at all: no failure)
+	if err != nil || !strings.Contains(string(out), "--- PASS: "+t.Name()+" ") { // not run at all: no failure
 		t.Errorf("%v\n%s", err, out)
 	}
 	return true
 }
 
-// newWorld: t's, run apart (see apart)
+// newWorld: t's, run apart
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	// (not t.TempDir: its path may be too long for a socket's; and what's
@@ -97,12 +97,12 @@ func newWorld(t *testing.T) *world {
 	}
 	for _, s := range []string{"notify-send", "paplay", "awesome-client", "gdbus", "kitty", "systemctl"} {
 		body := fmt.Sprintf("#!/bin/sh\necho \"%s $*\" >>'%s'\n", s, w.calls)
-		if s == "systemctl" { // (systemd: runs the daemon)
+		if s == "systemctl" { // systemd: runs the daemon
 			body += "[ -n \"$NO_SYSTEMD\" ] && { echo no unit; exit 5; }\nsetsid -f '" + w.deck + "' agentd >>'" + dir + "/log' 2>&1\n"
 		}
 		_ = os.WriteFile(filepath.Join(dir, "bin", s), []byte(body), 0o755)
 	}
-	for k, v := range map[string]string{"HOME": dir, "PATH": filepath.Join(dir, "bin") + ":/usr/bin:/bin", // (not mine: the real claude is on it)
+	for k, v := range map[string]string{"HOME": dir, "PATH": filepath.Join(dir, "bin") + ":/usr/bin:/bin", // not mine: the real claude is on it
 
 		"XDG_RUNTIME_DIR": filepath.Join(dir, "run"), "XDG_STATE_HOME": filepath.Join(dir, "state"),
 		"XDG_CACHE_HOME": filepath.Join(dir, "cache"), "XDG_CONFIG_HOME": filepath.Join(dir, "config"),

@@ -27,7 +27,7 @@ func recorded(t *testing.T, c *claude, name string) []string {
 				pieces += e.Text
 				continue
 			}
-			if e.Kind == controlled { // (our own requests' answers: TestClaudeSettings)
+			if e.Kind == controlled { // our own requests' answers: TestClaudeSettings
 				continue
 			}
 			s := e.Kind
@@ -192,7 +192,7 @@ func TestClaudeRun(t *testing.T) {
 	b, _ := os.ReadFile("testdata/claude/turn.jsonl")
 	lines := strings.SplitAfter(string(b), "\n")
 	turn := ""
-	for _, l := range lines[1:] { // (the greeting's answer first; then two turns)
+	for _, l := range lines[1:] { // the greeting's answer first; then two turns
 		turn += l
 		if strings.Contains(l, `"type": "result"`) {
 			break
@@ -244,7 +244,7 @@ done
 	// (its turn over, a subagent at work: running)
 	w.until("listed running", func() bool { return w.listed() == "running project" })
 	files, _ := filepath.Glob(filepath.Join(w.dir, "run", "agents", "*"))
-	if len(files) != 2 { // (its state file, its subagents')
+	if len(files) != 2 { // its state file, its subagents'
 		t.Errorf("state files: %q", files)
 	}
 	w.ask(c, Request{Do: "stop", Agent: id})
@@ -290,7 +290,7 @@ func TestClaudeWritten(t *testing.T) {
 	if got := said(); got != "" {
 		t.Errorf("not written yet: %q", got)
 	}
-	for _, dir := range []string{"/work/project", "/work/project/sub"} { // (its own directory's first)
+	for _, dir := range []string{"/work/project", "/work/project/sub"} { // its own directory's first
 		want := claudeTranscript(dir, "s")
 		_ = os.MkdirAll(filepath.Dir(want), 0o755)
 		_ = os.WriteFile(want, nil, 0o644)
@@ -335,7 +335,7 @@ func TestClaudeSettings(t *testing.T) {
 	if e := c.read([]byte(none)); len(e) != 0 {
 		t.Errorf("a note's result: %+v", e)
 	}
-	if e := read(none); e.Kind != Over { // (/clear's)
+	if e := read(none); e.Kind != Over { // /clear's
 		t.Errorf("a command's: %+v", e)
 	}
 	got := strings.Join(c.settled([]string{"--model", "a", "--permission-mode", "plan", "--effort", "low"}, "b", "default", wire.NoEffort), " ")

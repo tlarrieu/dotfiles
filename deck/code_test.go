@@ -17,7 +17,7 @@ import (
 func TestCodeColored(t *testing.T) {
 	was, back := lipgloss.ColorProfile(), codeBack
 	lipgloss.SetColorProfile(termenv.TrueColor)
-	codeBack = lipgloss.NewStyle() // (no theme: the bar before fenced code)
+	codeBack = lipgloss.NewStyle() // no theme: the bar before fenced code
 	startCode()
 	t.Cleanup(func() { codes.on = false; codeBack = back; lipgloss.SetColorProfile(was); clear(mdCache) })
 	clear(mdCache)
@@ -44,7 +44,7 @@ func TestCodeColored(t *testing.T) {
 	}
 	// Asked again in another palette, not before
 	markdownIn("```go\nx := 1\n```", codeAt{}, 40, plain())
-	if fetchCode(); len(codes.wanted) != 0 { // (asked, not run)
+	if fetchCode(); len(codes.wanted) != 0 { // asked, not run
 		t.Error("wanted still")
 	}
 	markdownIn("```go\nx := 1\n```", codeAt{}, 40, plain())
@@ -107,7 +107,7 @@ func TestCodeBack(t *testing.T) {
 	if sug := ansi.Strip(lines[len(lines)-1]); sug != " + z"+strings.Repeat(" ", 16) {
 		t.Errorf("suggestion: %q", sug)
 	}
-	lines = lines[:len(lines)-3] // (a blank line, its heading, its line)
+	lines = lines[:len(lines)-3] // a blank line, its heading, its line
 	if strings.Count(lines[0], inline) != 1 || strings.Contains(lines[0], on) {
 		t.Errorf("inline: %q", lines[0])
 	}
@@ -118,7 +118,7 @@ func TestCodeBack(t *testing.T) {
 }
 
 // Neovim failing on a block (its batch's colors lost): the diffs'
-// backgrounds kept still, told apart (see fetchCode)
+// backgrounds kept still, told apart
 func TestGotCodeBacksOnFailure(t *testing.T) {
 	on, added, removed, lines := codes.on, codes.added, codes.removed, codes.lines
 	defer func() { codes.on, codes.added, codes.removed, codes.lines = on, added, removed, lines }()

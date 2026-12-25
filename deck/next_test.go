@@ -115,7 +115,7 @@ func TestGoNext(t *testing.T) {
 
 	// from the other views
 	for _, key := range []string{"b"} {
-		press(m, "u", key) // (out of the next view, into another)
+		press(m, "u", key) // out of the next view, into another
 		if m.mode == nextMode || m.mode == stagesMode {
 			t.Fatalf("%q: mode %v", key, m.mode)
 		}

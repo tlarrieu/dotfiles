@@ -40,15 +40,15 @@ func TestParse(t *testing.T) {
 		{Kind: Prompt, Text: "Fix the flaky spec"},
 		{Kind: Prompt, Text: "/fix acme/api#1"},
 		{Kind: Output, Text: "out"},
-		{Kind: Prompt, Text: "<esc> drops my input"}, // (mine, opening with <)
-		{Kind: Prompt, Text: "You work on #1"},       // (a paste, out of its tags)
+		{Kind: Prompt, Text: "<esc> drops my input"}, // mine, opening with <
+		{Kind: Prompt, Text: "You work on #1"},       // a paste, out of its tags
 		{Kind: Prompt, Text: "! git status"},
 		{Kind: Output, Text: "clean"},
 		{Kind: Text, Text: "Looking."},
 		{Kind: Tool, Name: "Bash", Text: "rspec …", Input: `{"command":"rspec\nmore","description":"Run it"}`},
 		{Kind: Result, Text: "1 failure\nline 2", Lines: 2, Error: true},
 		{Kind: Result, Text: "read ok", Lines: 1},
-		{Kind: Prompt, Text: "and this too", At: time.Date(2026, 12, 14, 14, 52, 32, 580_000_000, time.UTC)}, // (taken in mid-turn)
+		{Kind: Prompt, Text: "and this too", At: time.Date(2026, 12, 14, 14, 52, 32, 580_000_000, time.UTC)}, // taken in mid-turn
 		{Kind: Prompt, Text: "with an image"},
 		{Kind: Compacted},
 	}

@@ -92,7 +92,7 @@ func TestLivePrompt(t *testing.T) {
 	if got := s.last(s.called); got != "agent_prompt 1 Look at [Image #1] please /tmp/a.png" {
 		t.Errorf("sent %q", got)
 	}
-	a := &ask{images: []string{"/tmp/a.png", "/tmp/b.png", "/tmp/c.png"}} // (the first taken out since: numbered as sent)
+	a := &ask{images: []string{"/tmp/a.png", "/tmp/b.png", "/tmp/c.png"}} // the first taken out since: numbered as sent
 	if err := m.sendPieces("1", a.pieces("[Image #2] then [Image #3].")); err != nil || s.last(s.called) != "agent_prompt 1 [Image #1] then [Image #2]. /tmp/b.png /tmp/c.png" {
 		t.Errorf("sent %q, %v", s.last(s.called), err)
 	}
@@ -142,7 +142,7 @@ func TestLiveKeys(t *testing.T) {
 	if len(s.called) != n {
 		t.Errorf("idle, interrupted: %q", s.called)
 	}
-	m.live = nil // (one in a terminal: ctrl+c does nothing)
+	m.live = nil // one in a terminal: ctrl+c does nothing
 	press(m, "ctrl+c")
 	if len(s.called) != n {
 		t.Errorf("in a terminal: %q", s.called)
@@ -174,7 +174,7 @@ func TestLiveAsks(t *testing.T) {
 			t.Errorf("no %q:\n%s", want, v)
 		}
 	}
-	m.Update(transcriptMsg{session: "1", size: -1}) // (no request file: not gone for that)
+	m.Update(transcriptMsg{session: "1", size: -1}) // no request file: not gone for that
 	press(m, "i", "1")
 	if got := s.last(s.called); got != `agent_answer 1 a1 {"behavior":"allow"}` {
 		t.Errorf("answered %q", got)
@@ -234,7 +234,7 @@ func TestScrollHeldAsItGrows(t *testing.T) {
 		m.logs["1"].entries = append(m.logs["1"].entries, transcript.Entry{Kind: transcript.Text, Text: "line " + itoa(i)})
 	}
 	m.View()
-	seen := func() string { // (the window's lines but the edges telling what's hidden)
+	seen := func() string { // the window's lines but the edges telling what's hidden
 		v := screen(m)
 		var out []string
 		for _, s := range strings.Split(v, "\n") {
@@ -305,7 +305,7 @@ func TestLiveEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer daemon.Close()
-	go func() { // (left open, as the daemon does)
+	go func() { // left open, as the daemon does
 		c, err := daemon.Accept()
 		if err != nil {
 			return

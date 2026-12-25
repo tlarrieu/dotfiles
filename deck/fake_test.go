@@ -12,7 +12,7 @@ import (
 	"time"
 
 	lifecycle "deck/agents"
-	"deck/source" // (agents: the test's agents directory)
+	"deck/source" // agents: the test's agents directory
 )
 
 // TestFakeHarness: the agents' commands' checks (fake-test's, before it
@@ -188,7 +188,7 @@ func TestFakeHarness(t *testing.T) {
 	check("another spawn on its pull request, before it's up: none, told so", called("is starting already")())
 	icon := filepath.Join(T, "cache", "deck", "claude.png")
 	check("under the default harness's icon, written out", called("--icon="+icon)() && func() bool { _, err := os.Stat(icon); return err == nil }())
-	reset() // (told under the default harness's icon)
+	reset() // told under the default harness's icon
 	cmd, in := agent(project, "Fix https://github.com/acme/app/pull/42 for me")
 	check("its first turn ends: done, on the pull request its prompt names", until(is("done acme/app#42 fakeproject")))
 	check("its state file tells its harness", field(13) == "fake")
@@ -201,7 +201,7 @@ func TestFakeHarness(t *testing.T) {
 	script("agent-pr", "review", "acme/app", "42")
 	check("another spawn on its pull request, once up: none, told so (no jump)", called("An agent is on acme/app#42 already")())
 	check("and no jump to it", !called("Can't find this agent's terminal")())
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Dir(agents)) // (agents.Title reads its state file there)
+	t.Setenv("XDG_RUNTIME_DIR", filepath.Dir(agents)) // agents.Title reads its state file there
 	check("its title", lifecycle.Title(filepath.Base(stateFile())) == "Fix https://github.com/acme/app/pull/42 for me")
 	say(in, "?Which branch")
 	check("asking something: attention", until(is("attention acme/app#42 fakeproject")))
@@ -210,7 +210,7 @@ func TestFakeHarness(t *testing.T) {
 	check("answered: done again", until(is("done acme/app#42 fakeproject")))
 	say(in, "!Run it")
 	check("asking permission: attention", until(is("attention acme/app#42 fakeproject")))
-	reset() // (closes before, from earlier turns)
+	reset() // closes before, from earlier turns
 	say(in, "y")
 	check("granted, its tool running (no hook telling): running", until(is("running acme/app#42 fakeproject")))
 	check("its notification closed", until(called("CloseNotification 7")))
@@ -263,7 +263,7 @@ func TestFakeHarness(t *testing.T) {
 	if !until(func() bool { return strings.HasPrefix(run(T, nil, deck, "agentd", "list"), "#id") }) {
 		t.Fatal("the daemon never answers")
 	}
-	agentd := func() []string { // (the last one's: its id, its directory)
+	agentd := func() []string { // the last one's: its id, its directory
 		rows := strings.Split(strings.TrimSpace(run(T, nil, deck, "agentd", "list")), "\n")
 		f := strings.Split(rows[len(rows)-1], "\t")
 		return []string{f[0], f[len(f)-1]}
@@ -290,7 +290,7 @@ func TestFakeHarness(t *testing.T) {
 		_ = os.Chtimes(s, old, old)
 	}
 	cmd, in = agent(worktree, "Something")
-	reach("done sentry:42 " + filepath.Base(worktree)) // (its row still, the worktree's)
+	reach("done sentry:42 " + filepath.Base(worktree)) // its row still, the worktree's
 	script("agent-sweep")
 	_, err = os.Stat(worktree)
 	check("kept while a fake agent runs in it", err == nil)

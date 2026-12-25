@@ -17,7 +17,7 @@ func TestHunkOf(t *testing.T) {
 		{"@@ -10,4 +12,5 @@ func x()\n a\n-b\n+c\n+d\n e", 2, []string{"+d", " e"}, 12, 14},
 		{"@@ -3 +3 @@\n a\n\\ No newline", 1, []string{`\ No newline`}, 4, 4},
 		{" plain\n+line", 40, []string{" plain", "+line"}, 0, 0},
-		{"@@ -1,1 +1,1 @@\n", 40, []string{""}, 1, 1}, // (a trailing line break: an empty line, as split)
+		{"@@ -1,1 +1,1 @@\n", 40, []string{""}, 1, 1}, // a trailing line break: an empty line, as split
 	} {
 		lines, old, new := hunkOf(c.diff, c.n)
 		if !reflect.DeepEqual(lines, c.lines) || old != c.old || new != c.new {
@@ -26,7 +26,7 @@ func TestHunkOf(t *testing.T) {
 	}
 }
 
-// answers: GitHub's, made up (see TestPRDetailsLive for real ones)
+// answers: GitHub's, made up
 const checksJSON = `{"repository": {"pullRequest": {"commits": {"nodes": [{"commit": {"statusCheckRollup": {
   "head": {"nodes": [
     {"id": "c2", "name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS",

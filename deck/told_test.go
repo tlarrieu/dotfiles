@@ -28,7 +28,7 @@ func TestTold(t *testing.T) {
 	if m.note != "Yanked it" || len(s.told) != 1 {
 		t.Errorf("said %q, told %q", m.note, s.told)
 	}
-	m.Update(toldNote{true, "not shown"}) // (told once: not again)
+	m.Update(toldNote{true, "not shown"}) // told once: not again
 	if m.note != "not shown" || !m.noteFailed || len(s.failed) != 2 {
 		t.Errorf("said %q, failed %q", m.note, s.failed)
 	}

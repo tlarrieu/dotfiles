@@ -55,7 +55,7 @@ func TestLineMode(t *testing.T) {
 	if c := m.paneCodes[m.lines.at]; c.hunk != 1 || c.right != (lineRef{"RIGHT", 10}) {
 		t.Errorf("þ: %+v", c)
 	}
-	drawn(m, "esc", "ß", "j", "v", "j", "j", "c") // (esc: the range dropped, still on)
+	drawn(m, "esc", "ß", "j", "v", "j", "j", "c") // esc: the range dropped, still on
 	if m.ask == nil || !strings.Contains(ansi.Strip(m.ask.heading), "a.rb, lines 2 (old) to 3") {
 		t.Fatalf("no prompt, or not on its lines: %+v", m.ask)
 	}
@@ -116,7 +116,7 @@ func TestLineModeRefused(t *testing.T) {
 // Off a pull request's Code tab, full screen: c as ever
 func TestLineModeOff(t *testing.T) {
 	m, _ := linesModel(t, 150)
-	press(m, "tab") // (beside the list)
+	press(m, "tab") // beside the list
 	_ = m.View()
 	drawn(m, "c")
 	if m.lines != nil {
@@ -268,7 +268,7 @@ func TestLineModeFile(t *testing.T) {
 	d := m.details[detailKey(m.selected())]
 	for i := range d.Threads {
 		if d.Threads[i].Body == "Split it up" {
-			d.Threads[i].Comment = "C7" // (as GitHub has it, fetched again)
+			d.Threads[i].Comment = "C7" // as GitHub has it, fetched again
 		}
 	}
 	m.gen++
@@ -276,7 +276,7 @@ func TestLineModeFile(t *testing.T) {
 	if !m.paneCodes[m.lines.at].file || m.lines.stop != "" {
 		t.Fatalf("not on the head: %+v", m.lines)
 	}
-	lineOnStop(t, m, "C7") // (under the head)
+	lineOnStop(t, m, "C7") // under the head
 	drawn(m, "c")
 	if m.ask == nil || m.ask.input.Value() != "Split it up" || m.ask.talk == nil || !m.ask.talk.edit {
 		t.Fatalf("not editing it: %+v", m.ask)
@@ -403,7 +403,7 @@ func TestLineModeEditSending(t *testing.T) {
 	if head, body := lineOf(lines, gSending+" sending…"), lineOf(lines, "┆ Rename it, please"); head < 0 || body != head+2 {
 		t.Fatalf("not told sending, its new text dashed (%d, %d):\n%s", head, body, strings.Join(lines, "\n"))
 	}
-	d = m.details[detailKey(m.selected())] // (GitHub's answer: taken, as fetched again)
+	d = m.details[detailKey(m.selected())] // GitHub's answer: taken, as fetched again
 	for i := range d.Threads {
 		d.Threads[i].Sending = false
 	}

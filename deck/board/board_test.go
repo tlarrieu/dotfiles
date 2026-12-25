@@ -275,7 +275,7 @@ func TestIssues(t *testing.T) {
 	if one.Issue.File != "app/models/money.rb" || !one.Issue.Unhandled || one.Issue.Day != 5 || one.Issue.Assignee != "me" {
 		t.Errorf("mine's issue: %+v", one.Issue)
 	}
-	if strings.Contains(one.Search, "money.rb") || strings.Contains(two.Search, "payoutsjob") || !strings.Contains(one.Search, "cannot round") { // (what its row shows, its tags)
+	if strings.Contains(one.Search, "money.rb") || strings.Contains(two.Search, "payoutsjob") || !strings.Contains(one.Search, "cannot round") { // what its row shows, its tags
 		t.Errorf("filtered by where they were raised: %q, %q", one.Search, two.Search)
 	}
 	if two.NeedsMe || !two.Faded || two.Title != "RateLimitError" || two.Issue.Message != "" || two.Issue.File != "" {
@@ -677,7 +677,7 @@ func TestSpaces(t *testing.T) {
 // each once
 func TestSpacesAreas(t *testing.T) {
 	ticket := func(updated, id, typ, parent, labels string) string {
-		return tab("ticket", updated, id, id, "S", typ, "2", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", parent, labels, "-") // (no one's: faded only another area's)
+		return tab("ticket", updated, id, id, "S", typ, "2", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", parent, labels, "-") // no one's: faded only another area's
 	}
 	_, rows := Spaces(records(spaceHeader,
 		tab("project", "-", "p1", "E-invoicing", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "-"),

@@ -155,7 +155,7 @@ func TestWorkPending(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Pending: %v %s", err, out)
 		}
-		return strings.TrimRight(out, "\n") // (as deck's helper has it)
+		return strings.TrimRight(out, "\n") // as deck's helper has it
 	}
 	if out := pending(); out != "# base pushed" {
 		t.Errorf("all pushed: %q", out)
@@ -217,7 +217,7 @@ func TestUncommitted(t *testing.T) {
 	run("add", "b")
 	run("commit", "-qm", "init")
 	want("clean", Changes{})
-	write("a", "1\ntwo\nand\n3\n4\n6\n") // (2 replaced by two lines, 5 gone)
+	write("a", "1\ntwo\nand\n3\n4\n6\n") // 2 replaced by two lines, 5 gone
 	want("changed", Changes{Files: 1, Added: 1, Changed: 1, Removed: 1})
 	run("add", "a")
 	want("staged", Changes{Files: 1, Added: 1, Changed: 1, Removed: 1})

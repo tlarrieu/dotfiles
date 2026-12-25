@@ -56,7 +56,7 @@ func TestPoolActionClosed(t *testing.T) {
 	resize(m, 160, 40)
 	press(m, "ç")
 	m.Update(poolMsg{{repo: "acme/api", root: "/home/ada/dev/api", SlotView: lifecycle.SlotView{N: 2, Worktree: "/home/ada/dev/api-agents/api-2", State: "idle"}}})
-	m.poolDoing = "Recreating api's slot 2" // (as r does, its work behind)
+	m.poolDoing = "Recreating api's slot 2" // as r does, its work behind
 	press(m, "esc")
 	m.note = ""
 	if v := screen(m); m.pool != nil || !strings.Contains(v, "Recreating api's slot 2…") {

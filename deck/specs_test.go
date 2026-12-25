@@ -133,7 +133,7 @@ func headOf(t *testing.T, view, with string) []string {
 	lines := strings.Split(view, "\n")
 	for i, l := range lines {
 		if at := strings.Index(l, with); at >= 0 && i > 0 && i+1 < len(lines) {
-			col := strings.LastIndex(l[:at], "│ ") // (its glyph's cell's rule)
+			col := strings.LastIndex(l[:at], "│ ") // its glyph's cell's rule
 			col = strings.LastIndex(l[:max(col, 0)], "│")
 			if col < 0 {
 				break

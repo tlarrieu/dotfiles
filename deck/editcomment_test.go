@@ -32,7 +32,7 @@ func TestEditCommentTicket(t *testing.T) {
 	}
 	// Its box in its place, its thread around it
 	view := screen(m)
-	if strings.Count(view, "Latest of mine") != 1 || !strings.Contains(view, "Erin's") || !strings.Contains(view, "Me commented · 1h ago") { // (its head kept)
+	if strings.Count(view, "Latest of mine") != 1 || !strings.Contains(view, "Erin's") || !strings.Contains(view, "Me commented · 1h ago") { // its head kept
 		t.Fatalf("not edited in place, in its thread:\n%s", view)
 	}
 	typed(m, " (edited)")
@@ -43,7 +43,7 @@ func TestEditCommentTicket(t *testing.T) {
 	if s.last(s.called) != "linear_issue INV-31" || m.note != "" || len(s.told) > 0 {
 		t.Errorf("not fetched again (%q), note %q", s.called, m.note)
 	}
-	m.tickets["INV-31"] = d // (as fetched again)
+	m.tickets["INV-31"] = d // as fetched again
 	d.at, d.err = m.now, ""
 	s.called = nil
 	m.talk = nil

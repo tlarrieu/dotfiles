@@ -23,7 +23,7 @@ func TestSplitRows(t *testing.T) {
 	}
 }
 
-// inStop: the lines of s, each cut to its columns (see stop), plain
+// inStop: the lines of s, each cut to its columns, plain
 func inStop(lines []string, s stop) string {
 	var out []string
 	for _, l := range lines[s.from:s.to] {
@@ -92,7 +92,7 @@ func TestSplitColored(t *testing.T) {
 	startCode()
 	t.Cleanup(func() { codes.on = false; lipgloss.SetColorProfile(was) })
 	d := parseDiff(sampleDiff)
-	_ = diffTab(d, nil, 100, time.Time{}, time.Time{}) // (unified)
+	_ = diffTab(d, nil, 100, time.Time{}, time.Time{}) // unified
 	key := codeKey{"app/models/invoice.rb", strings.Join(lineTexts(d.files[0].hunks[0].lines), "\n")}
 	if !codes.wanted[key] {
 		t.Fatalf("not asked as a block: %v", codes.wanted)

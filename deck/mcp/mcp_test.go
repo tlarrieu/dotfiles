@@ -240,7 +240,7 @@ func TestSlots(t *testing.T) {
 		t.Error("a slot taken, all of them busy")
 	case <-time.After(100 * time.Millisecond):
 	}
-	for _, s := range held { // (it waits on one of them, at random)
+	for _, s := range held { // it waits on one of them, at random
 		s.release()
 	}
 	select {

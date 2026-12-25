@@ -63,7 +63,7 @@ func TestHandOver(t *testing.T) {
 	}
 	swap(good)
 
-	for range 2 { // (and again: its next program's own)
+	for range 2 { // and again: its next program's own
 		if out, err := w.cli("upgrade"); err != nil {
 			t.Fatalf("upgrade: %s", out)
 		}
@@ -72,7 +72,7 @@ func TestHandOver(t *testing.T) {
 		t.Fatal("another process")
 	}
 	exe, _ := os.Readlink("/proc/" + strconv.Itoa(d.Process.Pid) + "/exe")
-	if exe != w.deck { // ("… (deleted)": the old one)
+	if exe != w.deck { // "… (deleted)": the old one
 		t.Errorf("runs %s", exe)
 	}
 	if _, err := c.Next(); err != nil && err != io.EOF && !strings.Contains(err.Error(), "reset") {

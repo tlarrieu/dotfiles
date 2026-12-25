@@ -64,7 +64,7 @@ func TestPasteShowsTheCursor(t *testing.T) {
 				m.Update(tea.KeyMsg{Type: tea.KeyLeft})
 			}
 		}
-		m.viewAsk(120, 40) // (drawn before it, a line)
+		m.viewAsk(120, 40) // drawn before it, a line
 		m.Update(paste)
 		if v := m.viewAsk(120, 40); !strings.Contains(v, cursorMark) {
 			t.Errorf("dialog, in the middle %v: the cursor out of sight", middle)
@@ -79,7 +79,7 @@ func TestPasteShowsTheCursor(t *testing.T) {
 	}
 	m.View()
 	m.Update(paste)
-	if m.View(); cursorAt.Load() == nil { // (the frame's cursor, its mark taken out: see placeCursor)
+	if m.View(); cursorAt.Load() == nil { // the frame's cursor, its mark taken out: see placeCursor
 		t.Error("Agent tab: the cursor out of sight")
 	}
 }

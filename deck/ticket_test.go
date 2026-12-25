@@ -21,7 +21,7 @@ import (
 func TestTicketTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
-	showTab(m, tabMain) // (landed on: its Discussion, a comment waiting on me)
+	showTab(m, tabMain) // landed on: its Discussion, a comment waiting on me
 	view := screen(m)
 	if !regexp.MustCompile(`triage · ` + gUrgent + ` +· ` + gAssignee + ` me · ` + gLabel + ` bug`).MatchString(screen(m)) {
 		t.Errorf("not whose it is, with its state:\n%s", screen(m))
@@ -53,7 +53,7 @@ func TestTicketTab(t *testing.T) {
 		strings.Contains(view, "clamp the total") {
 		t.Errorf("Discussion tab:\n%s", view)
 	}
-	press(m, "ctrl+tab") // (no agent: back on its Ticket tab)
+	press(m, "ctrl+tab") // no agent: back on its Ticket tab
 	if view := screen(m); !strings.Contains(view, "clamp the total") {
 		t.Errorf("ctrl+tab again, not its Ticket tab:\n%s", view)
 	}
@@ -81,7 +81,7 @@ func TestTicketTab(t *testing.T) {
 		t.Errorf("INV-12:\n%s", view)
 	}
 	pane := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-12"], 70, m.now, ""), "\n"))
-	if strings.Contains(pane, m.selected().Ticket.Title) { // (pinned atop the pane, see paneHead)
+	if strings.Contains(pane, m.selected().Ticket.Title) { // pinned atop the pane, see paneHead
 		t.Errorf("its title in the card, whole atop the pane:\n%s", pane)
 	}
 	last := 0 // one card, each part under a rule: its facts, its pull requests, its description
@@ -254,9 +254,9 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
 	press(m, "i")
-	var line string // (its input's: in its card)
+	var line string // its input's: in its card
 	for _, l := range strings.Split(placeCursor(m.viewAsk(120, 40)), "\n") {
-		if strings.Contains(ansi.Strip(l), gAgents) { // (a new agent's: the agents' glyph, see openAgentAsk)
+		if strings.Contains(ansi.Strip(l), gAgents) { // a new agent's: the agents' glyph, see openAgentAsk
 			line = l
 		}
 	}
@@ -275,7 +275,7 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 // face and name; no one's, gUnassigned
 func TestTicketAssignee(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "b", "z", "a") // (Alice's: folded, as closed ones, see list)
+	press(m, "b", "z", "a") // Alice's: folded, as closed ones, see list
 	for key, want := range map[string]string{"space:INV-33": gAssignee + " +Alice Martin", "space:INV-35": gUnassigned + " "} {
 		pickKey(t, m, key)
 		if view := screen(m); !regexp.MustCompile(`· ` + want).MatchString(view) {
@@ -285,8 +285,7 @@ func TestTicketAssignee(t *testing.T) {
 }
 
 // ctrl+tab on a ticket with an agent: from its Ticket tab, its Discussion,
-// its Agent tab, back, in their order whatever waits on me (see tabOrder);
-// a Sentry issue:
+// its Agent tab, back, in their order whatever waits on me; a Sentry issue:
 // no Discussion tab, its Issue tab shown for it
 func TestTicketTabsCycle(t *testing.T) {
 	m, _ := demoModel(t)
@@ -308,7 +307,7 @@ func TestTicketTabsCycle(t *testing.T) {
 	}
 	m.setTab(tabDiscussion)
 	pickKey(t, m, "sentry:101")
-	press(m, "ctrl+tab") // (landed on its Agent tab, its agent done)
+	press(m, "ctrl+tab") // landed on its Agent tab, its agent done
 	if m.shownTab() != tabMain || !shown(m, "Issue") {
 		t.Errorf("an issue on Discussion: tab %d", m.shownTab())
 	}
@@ -370,7 +369,7 @@ func TestBarRow(t *testing.T) {
 			t.Errorf("%s ticket: %q", c.state, b)
 		}
 	}
-	m.shortNames = map[string]string{"api": "a"} // (its short name, agents.projects')
+	m.shortNames = map[string]string{"api": "a"} // its short name, agents.projects'
 	pickKey(t, m, "pr:acme/api#4127")
 	if b := bottom(); !strings.Contains(b, sepRight+" "+gRepo+" a "+sepRight) {
 		t.Errorf("not its short name: %q", b)
@@ -381,7 +380,7 @@ func TestBarRow(t *testing.T) {
 	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gBranch+" tl/"+strings.Repeat("x", 9)+"… "+sepRight) {
 		t.Errorf("its branch, cut: %q", b)
 	}
-	r.Dir = "/home/ada/dev/api-agents/api-3" // (an agent worktree's: its slot between them)
+	r.Dir = "/home/ada/dev/api-agents/api-3" // an agent worktree's: its slot between them
 	if b := bottom(); !strings.Contains(b, gRepo+" api "+sepThin+" "+gWorktree+" 3 "+sepThin+" "+gBranch+" tl/") {
 		t.Errorf("its worktree's slot: %q", b)
 	}
@@ -478,7 +477,7 @@ func TestTicketPRLinked(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 200, 40)
 	pickKey(t, m, "linear:INV-12")
-	showTab(m, tabMain) // (its Ticket tab)
+	showTab(m, tabMain) // its Ticket tab
 	for _, s := range noteLinks(m.View()) {
 		if s.url == "https://github.com/acme/api/pull/4127" {
 			return

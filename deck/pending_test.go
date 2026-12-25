@@ -43,7 +43,7 @@ func TestPendingTab(t *testing.T) {
 	if got := m.tabOrder(r); !slices.Equal(got, []int{tabAgent, tabPending}) || !m.notesHere(r, tabPending) {
 		t.Errorf("the default branch: tabs %v, notes there: %v", got, m.notesHere(r, tabPending))
 	}
-	s.replies["work_pending"] = "# base whole" // (its diff not fetched again yet)
+	s.replies["work_pending"] = "# base whole" // its diff not fetched again yet
 	m.diffs[pendingKey(r.Dir)].stale()
 	drain(m, m.fetchDetails())
 	if got := m.tabOrder(r); !slices.Equal(got, []int{tabAgent}) {
@@ -108,7 +108,7 @@ func TestPendingWatched(t *testing.T) {
 	if _, dirs := m.pendingDirs(); !slices.Equal(dirs, []string{r.Dir, models, filepath.Join(r.Dir, "spec")}) || !slices.Equal(pendingWatch.dirs, dirs) {
 		t.Fatalf("watched %q, want its root, app/models, spec", pendingWatch.dirs)
 	}
-	time.Sleep(50 * time.Millisecond) // (its watcher up)
+	time.Sleep(50 * time.Millisecond) // its watcher up
 	putFile(t, filepath.Join(models, "invoice.rb"), "x")
 	var msg tea.Msg
 	select {
@@ -127,7 +127,7 @@ func TestPendingWatched(t *testing.T) {
 		t.Errorf("not its change:\n%s", v)
 	}
 	pick(t, m, "#4127")
-	resize(m, 160, 50) // (a message: watched as shown, see Update)
+	resize(m, 160, 50) // a message: watched as shown, see Update
 	if pendingWatch.key == pendingKey(r.Dir) {
 		t.Errorf("another row, its checkout still watched: %q", pendingWatch.dirs)
 	}
@@ -149,7 +149,7 @@ func TestPendingNoCodeMeanwhile(t *testing.T) {
 	if got := m.tabOrder(r); !slices.Equal(got, []int{tabAgent, tabPending}) {
 		t.Fatalf("its pending work to come: tabs %v", got)
 	}
-	m.setTab(tabPending) // (its work not fetched: see showTab)
+	m.setTab(tabPending) // its work not fetched: see showTab
 	if v := screen(m); !strings.Contains(v, "reading "+filepath.Base(r.Dir)) {
 		t.Fatalf("its Pending tab, its work to come:\n%s", v)
 	}

@@ -69,7 +69,7 @@ func TestWorktreePool(t *testing.T) {
 	if want := filepath.Join(filepath.Dir(root), "app-agents", "app-1"); slot != 1 || wt != want || reused {
 		t.Fatalf("slot %d at %s (reused %v), want 1 at %s, made", slot, wt, reused, want)
 	}
-	run(t, wt, "switch", "-q", "-c", "agent-work") // (the agent's branch, nothing on it)
+	run(t, wt, "switch", "-q", "-c", "agent-work") // the agent's branch, nothing on it
 	Sweep(0)
 	if _, err := os.Stat(wt); err != nil {
 		t.Fatalf("a pool worktree removed: %v", err)
@@ -92,7 +92,7 @@ func TestWorktreePool(t *testing.T) {
 	}
 	// Past the pool: overflow, removed once its agent ends
 	t.Setenv("AGENT_SLOTS", "5-6")
-	for range 2 { // (their slots fresh: taken, as by agents just spawned)
+	for range 2 { // their slots fresh: taken, as by agents just spawned
 		if _, _, _, err := Worktree(root, "", ""); err != nil {
 			t.Fatal(err)
 		}
@@ -206,7 +206,7 @@ func TestSetupFor(t *testing.T) {
 // again, idle
 func TestSlots(t *testing.T) {
 	_, root, _ := poolRepo(t)
-	if _, _, _, err := Worktree(root, "", ""); err != nil { // (1: fresh, taken)
+	if _, _, _, err := Worktree(root, "", ""); err != nil { // 1: fresh, taken
 		t.Fatal(err)
 	}
 	var out strings.Builder
@@ -216,7 +216,7 @@ func TestSlots(t *testing.T) {
 	pool := filepath.Join(filepath.Dir(root), "app-agents")
 	_ = os.WriteFile(filepath.Join(pool, "app-2", "a.rb"), []byte("by hand\n"), 0o644)
 	run(t, root, "worktree", "remove", "--force", filepath.Join(pool, "app-3"))
-	_ = os.MkdirAll(filepath.Join(pool, "app-3"), 0o755) // (a directory, not a worktree)
+	_ = os.MkdirAll(filepath.Join(pool, "app-3"), 0o755) // a directory, not a worktree
 	run(t, root, "worktree", "remove", "--force", filepath.Join(pool, "app-4"))
 	var got []string
 	for _, v := range Slots(root) {
@@ -241,7 +241,7 @@ func TestSlots(t *testing.T) {
 	if want := "1 stopped,2 changed,3 idle,4 missing,5 missing"; strings.Join(got, ",") != want {
 		t.Errorf("after: %q, want %q", got, want)
 	}
-	touch(filepath.Join(slotsDir(), "app", "1.kept")) // (its agent gone, kept for what it held)
+	touch(filepath.Join(slotsDir(), "app", "1.kept")) // its agent gone, kept for what it held
 	if err := Recreate(root, 1); err != nil {
 		t.Fatalf("a kept slot not recreated: %v", err)
 	}
@@ -385,7 +385,7 @@ func TestFreshen(t *testing.T) {
 	third := run(t, root, "rev-parse", "HEAD")
 	run(t, root, "reset", "-q", "--hard", second)
 
-	_, wt1, _, err := Worktree(root, "", "") // (slot 1, at origin's: a plain spawn; fresh, kept taken)
+	_, wt1, _, err := Worktree(root, "", "") // slot 1, at origin's: a plain spawn; fresh, kept taken
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +424,7 @@ func TestFreshen(t *testing.T) {
 	if states[3] != "interrupted" {
 		t.Errorf("a move cut short: %q", states[3])
 	}
-	_, wt, _, err := Worktree(root, "", "") // (1 taken, 2 changed: 3)
+	_, wt, _, err := Worktree(root, "", "") // 1 taken, 2 changed: 3
 	if err != nil {
 		t.Fatal(err)
 	}

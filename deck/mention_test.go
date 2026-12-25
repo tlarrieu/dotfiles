@@ -24,7 +24,7 @@ func TestMentionGitHub(t *testing.T) {
 	}, time.Now()}, false)
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "C") // (a new comment)
+	press(m, "C") // a new comment
 	typed(m, "Thanks @b")
 	view := ansi.Strip(m.viewAsk(120, 40))
 	bob, bobby, zed := strings.Index(view, "@bob "), strings.Index(view, "@bobby"), strings.Index(view, "@zed")
@@ -45,7 +45,7 @@ func TestMentionGitHub(t *testing.T) {
 	if len(m.ask.mentions()) != 0 {
 		t.Error("closed, open again typing on")
 	}
-	press(m, "backspace", "backspace", "backspace") // (the @word gone)
+	press(m, "backspace", "backspace", "backspace") // the @word gone
 	typed(m, "@b")
 	if len(m.ask.mentions()) == 0 {
 		t.Error("closed once, an @ anew there: not listed again")
@@ -75,13 +75,13 @@ func TestMentionLinear(t *testing.T) {
 	}, time.Now()}, false)
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "C") // (a new comment)
+	press(m, "C") // a new comment
 	typed(m, "@c")
 	found := m.ask.mentions()
 	if len(found) != 2 || found[0].handle != "carol" || found[0].tier != 0 {
 		t.Fatalf("found: %+v", found)
 	}
-	press(m, "enter") // (picks, as tab: never sends while listed)
+	press(m, "enter") // picks, as tab: never sends while listed
 	if m.ask == nil || m.ask.input.Value() != "@carol " {
 		t.Fatalf("sent, or written: %+v", m.ask)
 	}
@@ -90,7 +90,7 @@ func TestMentionLinear(t *testing.T) {
 	s.called = nil
 	showTab(m, tabDiscussion)
 	m.View()
-	press(m, "C") // (a new comment)
+	press(m, "C") // a new comment
 	if s.times("linear_members") == 0 {
 		t.Errorf("not read again: %q", s.called)
 	}

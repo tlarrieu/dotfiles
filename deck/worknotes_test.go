@@ -36,7 +36,7 @@ func noteOn(t *testing.T, m *model, down int, text string) {
 	if !m.lineOn() {
 		drawn(m, "c")
 	}
-	for m.lines.at > 1 || m.lines.stop != "" { // (its first line)
+	for m.lines.at > 1 || m.lines.stop != "" { // its first line
 		drawn(m, "k")
 	}
 	for range down {
@@ -46,7 +46,7 @@ func noteOn(t *testing.T, m *model, down int, text string) {
 	if m.ask == nil || !strings.HasPrefix(ansi.Strip(m.ask.lead+m.ask.heading), "note on a.rb") || m.ask.talk == nil {
 		t.Fatalf("not a note's box: %v", m.ask != nil)
 	}
-	if v := screen(m); !strings.Contains(v, gAnnotation+"  a note for the agent") { // (its glyph, as the note kept: no title)
+	if v := screen(m); !strings.Contains(v, gAnnotation+"  a note for the agent") { // its glyph, as the note kept: no title
 		t.Fatalf("not the note's glyph before its input:\n%s", v)
 	}
 	typed(m, text)
@@ -67,7 +67,7 @@ func TestWorkNotes(t *testing.T) {
 		t.Fatalf("notes: %+v", notes)
 	}
 	lines := strings.Split(screen(m), "\n")
-	if code, said := lineOf(lines, "deux"), lineOf(lines, gAnnotation+"  Say two"); code < 0 || said <= code || lineOf(lines, gAnnotation+" note") >= 0 { // (no head: its glyph before its text)
+	if code, said := lineOf(lines, "deux"), lineOf(lines, gAnnotation+"  Say two"); code < 0 || said <= code || lineOf(lines, gAnnotation+" note") >= 0 { // no head: its glyph before its text
 		note := said
 		t.Fatalf("not under its line (%d, %d, %d):\n%s", code, note, said, strings.Join(lines, "\n"))
 	}
@@ -103,7 +103,7 @@ func TestWorkNotes(t *testing.T) {
 func TestWorkNotesSent(t *testing.T) {
 	m, s := notesModel(t, "1")
 	noteOn(t, m, 2, "Say two")
-	noteOn(t, m, 6, "Why onze?") // (past the first note too)
+	noteOn(t, m, 6, "Why onze?") // past the first note too
 	drawn(m, "i")
 	at := m.lines.at
 	drawn(m, "esc")
@@ -130,10 +130,10 @@ func TestWorkNotesSent(t *testing.T) {
 		t.Errorf("not marked sent: %+v", m.workNotes)
 	}
 	showTab(m, tabDiff)
-	if v := screen(m); !strings.Contains(v, gAnnotation+"  ") || strings.Contains(v, "note · sent") { // (sent: dimmed, no head)
+	if v := screen(m); !strings.Contains(v, gAnnotation+"  ") || strings.Contains(v, "note · sent") { // sent: dimmed, no head
 		t.Errorf("not drawn as sent:\n%s", v)
 	}
-	drawn(m, "i") // (none unsent: its prompt, as ever)
+	drawn(m, "i") // none unsent: its prompt, as ever
 	if m.ask == nil || !m.ask.pane {
 		t.Errorf("not its prompt: %v", m.ask != nil)
 	}
@@ -144,13 +144,13 @@ func TestWorkNotesSent(t *testing.T) {
 func TestWorkNotesBusy(t *testing.T) {
 	m, s := notesModel(t, "1")
 	noteOn(t, m, 2, "Say two")
-	drawn(m, "esc", "i", "esc") // (from the row: esc, back off the mode)
+	drawn(m, "esc", "i", "esc") // from the row: esc, back off the mode
 	if m.ask != nil || m.lines != nil {
 		t.Fatalf("esc: not back as it was: %v %+v", m.ask != nil, m.lines)
 	}
 	s.replies["agent_free"] = "!waiting on you"
 	drawn(m, "c", "i", "enter")
-	if m.shownTab() != tabAgent { // (its question there, to answer)
+	if m.shownTab() != tabAgent { // its question there, to answer
 		t.Errorf("not on its Agent tab: %d", m.shownTab())
 	}
 	if !strings.Contains(s.last(s.failed), "the agent is waiting on you") || m.unsentNotes(m.selected()) != 1 {
@@ -166,7 +166,7 @@ func TestWorkNotesBusy(t *testing.T) {
 func TestWorkNotesSpawn(t *testing.T) {
 	m, s := notesModel(t, "")
 	noteOn(t, m, 1, "Keep it")
-	drawn(m, "esc", "esc", "i", "enter") // (off the mode first: i from the row)
+	drawn(m, "esc", "esc", "i", "enter") // off the mode first: i from the row
 	r := m.selected()
 	want := "AGENT_DIR=" + r.Dir + " AGENT_IN_PLACE=yes agent-spawn A note on your changes:\n\na.rb:2 (old)\n```\n- two\n```\nKeep it"
 	if got := s.last(s.ran); got != want {
@@ -195,7 +195,7 @@ func TestWorkNotesNotSpawned(t *testing.T) {
 func TestFollowNotes(t *testing.T) {
 	m, _ := notesModel(t, "1")
 	noteOn(t, m, 2, "Say two")
-	noteOn(t, m, 6, "Why onze?") // (past the first note too)
+	noteOn(t, m, 6, "Why onze?") // past the first note too
 	r := m.selected()
 	notes := m.workNotes[notesKey(r)]
 	notes[1].sent = true

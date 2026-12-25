@@ -36,7 +36,7 @@ func TestPromptInline(t *testing.T) {
 		}
 	}
 	s.replies["agent_free"] = ""
-	showTab(m, tabDiff) // (another tab: the Agent tab shown for it)
+	showTab(m, tabDiff) // another tab: the Agent tab shown for it
 	press(m, "i")
 	if m.ask == nil || !m.ask.pane || m.shownTab() != tabAgent {
 		t.Fatalf("not inline: %+v, tab %d", m.ask, m.shownTab())
@@ -52,13 +52,13 @@ func TestPromptInline(t *testing.T) {
 	if s.last(s.called) != "agent_prompt 1 hello there" || m.ask != nil {
 		t.Fatalf("called %q", s.called)
 	}
-	if len(m.syncing) != 0 { // (its row held while sending, free after)
+	if len(m.syncing) != 0 { // its row held while sending, free after
 		t.Errorf("its row still loading: %v", m.syncing)
 	}
 	if v := screen(m); !strings.Contains(v, gPrompt+" hello there") || !strings.Contains(v, "╭─ sending ─") {
 		t.Errorf("no turn pending:\n%s", v)
 	}
-	m.promptsRead("1", []readPrompt{{text: "hello there"}}) // (its transcript: the prompt read)
+	m.promptsRead("1", []readPrompt{{text: "hello there"}}) // its transcript: the prompt read
 	if v := screen(m); strings.Contains(v, "sending") {
 		t.Errorf("pending still, read:\n%s", v)
 	}
@@ -89,7 +89,7 @@ func TestPromptDraft(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(m.draftsDir, "1")); !strings.Contains(string(data), "half a thought") {
 		t.Errorf("not on disk: %q", data)
 	}
-	if v := screen(m); !regexp.MustCompile(`│ ` + gAgents + `  half a thought +│`).MatchString(v) { // (in its box, see agentBox)
+	if v := screen(m); !regexp.MustCompile(`│ ` + gAgents + `  half a thought +│`).MatchString(v) { // in its box, see agentBox
 		t.Errorf("no draft in its Agent tab:\n%s", v)
 	}
 	press(m, "i")
@@ -162,7 +162,7 @@ func TestPromptInlineSkills(t *testing.T) {
 	if after[2] != before[2] || len(after) != len(before) {
 		t.Errorf("the pane moved:\n%s", strings.Join(after, "\n"))
 	}
-	press(m, "tab") // (picked, not sent: arguments to add)
+	press(m, "tab") // picked, not sent: arguments to add
 	if m.ask == nil || m.ask.input.Value() != "/approve " {
 		t.Fatalf("not picked: %+v", m.ask)
 	}
@@ -278,7 +278,7 @@ func TestWorkingGlows(t *testing.T) {
 		t.Errorf("rising by %.2f at most, falling by %.2f", rise, fall)
 	}
 	m.glowAt = time.Time{}
-	if !m.glowing() || m.glowTick() == nil || m.glowTick() != nil { // (a frame due, one at a time)
+	if !m.glowing() || m.glowTick() == nil || m.glowTick() != nil { // a frame due, one at a time
 		t.Error("no frame due, glowing, or two")
 	}
 	glowTo = ""
@@ -331,7 +331,7 @@ func TestInlineBash(t *testing.T) {
 	if v := screen(m); !strings.Contains(v, "! git status") || strings.Contains(v, gAgents+"  ! git status") {
 		t.Errorf("not pending as a shell command:\n%s", v)
 	}
-	m.promptsRead("1", []readPrompt{{text: "! git status"}}) // (as transcript.prompt reads it)
+	m.promptsRead("1", []readPrompt{{text: "! git status"}}) // as transcript.prompt reads it
 	if v := screen(m); strings.Contains(v, "sending") {
 		t.Errorf("pending still, read:\n%s", v)
 	}
@@ -355,7 +355,7 @@ func TestThinkingOnSent(t *testing.T) {
 	if !strings.Contains(content, "╰─ "+thinking) || !strings.Contains(content, "╭─ sending ") {
 		t.Errorf("its borders:\n%s", content)
 	}
-	m.pending[r.Session] = m.pending[r.Session][1:] // (queued alone: its turn's still)
+	m.pending[r.Session] = m.pending[r.Session][1:] // queued alone: its turn's still
 	content = ansi.Strip(strings.Join(agentLines(m, r, 80), "\n"))
 	if at, queued := strings.Index(content, thinking), strings.Index(content, gPrompt+" then push"); at < 0 || at > queued {
 		t.Errorf("queued alone: not on its last turn (%d, %d)", at, queued)
@@ -487,7 +487,6 @@ func TestTranscriptWrittenAfterWaiting(t *testing.T) {
 }
 
 // agentLines: the Agent tab's lines whole, its transcript then its foot
-// (see agentFoot)
 func agentLines(m *model, r *board.Row, width int) []string {
 	return append(m.agentContent(r, width), m.agentFoot(r, width)...)
 }
@@ -502,7 +501,7 @@ func TestAgentFootPinned(t *testing.T) {
 	r := m.selected()
 	m.pending[r.Session] = []pendingPrompt{{id: 1, text: "commit this", queued: true}}
 	showTab(m, tabAgent)
-	press(m, "tab") // (its pane full)
+	press(m, "tab") // its pane full
 	for range 200 {
 		m.detailUp()
 	}
@@ -561,7 +560,7 @@ func TestInlineMovesNothing(t *testing.T) {
 			if box < 2 || len(after) != len(before) {
 				t.Fatalf("scrolled %d, %s: no box, or %d lines (%d before):\n%s", up, when, len(after), len(before), strings.Join(after, "\n"))
 			}
-			for i := 0; i < box-1; i++ { // (its top border, then it)
+			for i := 0; i < box-1; i++ { // its top border, then it
 				if after[i] != before[i] {
 					t.Fatalf("scrolled %d, %s: line %d moved:\n%q\nwas\n%q", up, when, i, after[i], before[i])
 				}
@@ -569,7 +568,7 @@ func TestInlineMovesNothing(t *testing.T) {
 		}
 		same("opened")
 		typed(m, "one")
-		m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true}) // (a line break)
+		m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true}) // a line break
 		typed(m, "two")
 		if m.ask.input.Value() != "one\ntwo" {
 			t.Fatalf("not two lines: %q", m.ask.input.Value())
@@ -597,7 +596,7 @@ func TestAgentBoxAtBottom(t *testing.T) {
 	pick(t, m, "api")
 	showTab(m, tabAgent)
 	lines := strings.Split(screen(m), "\n")
-	last := func(lines []string) int { // (its box's: a prompt in its transcript has one too)
+	last := func(lines []string) int { // its box's: a prompt in its transcript has one too
 		for i := len(lines) - 1; i >= 0; i-- {
 			if strings.Contains(lines[i], gAgents) {
 				return i
@@ -673,7 +672,7 @@ func TestShippedGlows(t *testing.T) {
 	}
 	r := m.visible[i]
 	r.Blink, r.Ticket.PRs, r.Agent = true, map[string]string{"o/api#1": "MERGED"}, ""
-	m.cols = colsKept{} // (its glyph's room: measured again)
+	m.cols = colsKept{} // its glyph's room: measured again
 	colorsOn(t, termenv.TrueColor)
 	from, to, tones := glowFrom, glowTo, glowTones
 	defer func() { glowFrom, glowTo, glowTones = from, to, tones }()
@@ -683,7 +682,7 @@ func TestShippedGlows(t *testing.T) {
 	for _, at := range []time.Duration{0, glowPeriod * 7 / 10} {
 		m.glowAt = start.Add(at)
 		lit := glowAt(m.glowAt)
-		for _, sec := range []int64{0, 1} { // (lit, either second)
+		for _, sec := range []int64{0, 1} { // lit, either second
 			m.now = time.Unix(sec, 0)
 			v := m.View()
 			for _, c := range []struct{ part, color string }{
@@ -747,15 +746,15 @@ func TestPromptQueuedAsSent(t *testing.T) {
 	}
 	setAgent("running")
 	s.replies["agent_free"] = "!still working"
-	press(m, "i") // (at work as it opens)
+	press(m, "i") // at work as it opens
 	typed(m, "now this")
-	setAgent("idle") // (its turn over, meanwhile)
+	setAgent("idle") // its turn over, meanwhile
 	s.replies["agent_free"] = ""
 	press(m, "enter")
 	if len(m.pending[r.Session]) != 1 || m.pending[r.Session][0].queued || m.sending(r.Session) != 0 {
 		t.Fatalf("its turn over, queued still: %+v", m.pending[r.Session])
 	}
-	setAgent("running") // (on it)
+	setAgent("running") // on it
 	if v := screen(m); !strings.Contains(v, "╭─ sending ─") || strings.Contains(v, gPromptQueued+" queued") {
 		t.Errorf("not shown sending:\n%s", v)
 	}
@@ -765,7 +764,7 @@ func TestPromptQueuedAsSent(t *testing.T) {
 	}
 
 	m.pending[r.Session] = nil
-	setAgent("idle") // (its row behind: at work, by its terminal)
+	setAgent("idle") // its row behind: at work, by its terminal
 	s.replies["agent_free"] = "!still working"
 	press(m, "i")
 	typed(m, "and that")
@@ -795,11 +794,11 @@ func TestQueuedTakenAsItWorksAgain(t *testing.T) {
 	}
 	update(turn)
 	m.pending[session] = []pendingPrompt{{id: 1, text: "then this", queued: true}, {id: 2, text: "and that", queued: true}}
-	update(turn) // (its turn going on)
+	update(turn) // its turn going on
 	if m.sending(session) >= 0 {
 		t.Fatalf("taken mid-turn: %+v", m.pending[session])
 	}
-	update(turn.Add(40 * time.Second)) // (its turn over, a new one started: running all along, as deck saw it)
+	update(turn.Add(40 * time.Second)) // its turn over, a new one started: running all along, as deck saw it
 	if m.sending(session) != 1 {
 		t.Fatalf("not taken: %+v", m.pending[session])
 	}
@@ -838,10 +837,10 @@ func TestSkillHint(t *testing.T) {
 	m, s := demoModel(t)
 	resize(m, 160, 40)
 	s.replies["harness_do"] = "approve\tApprove a pull request\t[pr-number] [--repo owner/name]\nopen\tMark a draft ready"
-	for _, key := range []string{"api", "web"} { // (inline; in a dialog, see below)
+	for _, key := range []string{"api", "web"} { // inline; in a dialog, see below
 		pick(t, m, key)
 		press(m, "i")
-		if key == "web" { // (as a dialog)
+		if key == "web" { // as a dialog
 			m.ask.pane = false
 		}
 		line := func() string {
@@ -887,7 +886,7 @@ func TestSkillHint(t *testing.T) {
 	}
 	a := &ask{input: promptInput(""), skills: []skill{{name: "approve", hint: "[pr-number]"}}}
 	a.input.SetValue("/approve ")
-	for _, width := range []int{8, 10, 11, 14, 40} { // (narrow: cut, no wider)
+	for _, width := range []int{8, 10, 11, 14, 40} { // narrow: cut, no wider
 		a.input.SetWidth(width)
 		for _, l := range a.inputLines() {
 			if w(l) != w(strings.Split(a.input.View(), "\n")[0]) {

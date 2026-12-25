@@ -96,7 +96,7 @@ func TestDiffStops(t *testing.T) {
 	m, _ := demoModel(t)
 	d := m.details["pr:acme/api#4127"]
 	diff := parseDiff(sampleDiff)
-	shown := func(th thread) bool { // (on its lines: else the Discussion tab's alone)
+	shown := func(th thread) bool { // on its lines: else the Discussion tab's alone
 		for _, f := range diff.files {
 			for _, h := range f.hunks {
 				if f.path == th.Path && threadAt(th, h.lines) >= 0 {
@@ -178,7 +178,7 @@ func TestTalkMode(t *testing.T) {
 	m.View()
 	press(m, "j")
 	m.View()
-	next := talkStep(stops, 0, 1) // (the next open one, see talkable)
+	next := talkStep(stops, 0, 1) // the next open one, see talkable
 	if m.talkAt() != next || next < 1 {
 		t.Fatalf("j: at %d, not %d", m.talkAt(), next)
 	}
@@ -315,7 +315,7 @@ func TestTalkActions(t *testing.T) {
 		t.Fatalf("c on a comment: %v", m.ask)
 	}
 	m.ask = nil
-	press(m, "C") // (on a comment: a new one all the same)
+	press(m, "C") // on a comment: a new one all the same
 	if m.ask == nil || ansi.Strip(m.ask.lead) != "comment on " || !m.talkOn() {
 		t.Fatalf("C in the mode: %v", m.ask)
 	}
@@ -357,12 +357,12 @@ func TestTalkOnlyOnComments(t *testing.T) {
 // under it) in the accent, its text as it was, the rest
 // untouched
 func TestTalkFramed(t *testing.T) {
-	lipgloss.SetColorProfile(termenv.TrueColor) // (the accent told apart)
+	lipgloss.SetColorProfile(termenv.TrueColor) // the accent told apart
 	defer lipgloss.SetColorProfile(termenv.Ascii)
 	m, _ := demoModel(t)
 	lines, stops := discussionStops(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}, "")
 	in := func(s string) bool { return strings.Contains(s, frameLit.Render(ansi.Strip(s))) && ansi.Strip(s) != "" }
-	for _, s := range []stop{stops[0], stops[1]} { // (a summary: its card's; a thread's comment: its own card's)
+	for _, s := range []stop{stops[0], stops[1]} { // a summary: its card's; a thread's comment: its own card's
 		out := slices.Clone(lines)
 		framed(out, s)
 		for i := range out {
@@ -373,7 +373,7 @@ func TestTalkFramed(t *testing.T) {
 				t.Errorf("stop %d-%d: line %d framed %v", s.from, s.to, i, out[i] != lines[i])
 			}
 		}
-		for i := s.from - 1; i <= s.to; i++ { // (its rules, over, under, across it: accent across)
+		for i := s.from - 1; i <= s.to; i++ { // its rules, over, under, across it: accent across
 			if cols := ansi.Cut(out[i], s.left-1, w(out[i])-s.right+1); strings.Trim(ansi.Strip(cols), "╭╮╰╯├┤─") == "" && !in(cols) {
 				t.Errorf("a rule of its frame not in the accent: %q", cols)
 			}
@@ -388,7 +388,7 @@ func TestTalkFramed(t *testing.T) {
 // taller than it, its top in sight under what's above told
 func TestTalkCentered(t *testing.T) {
 	s := stop{from: 50, to: 53}
-	if got := talkScroll(s, 100, 21, 1, false); got != 41 { // (its frame 49-54, the window 41-62)
+	if got := talkScroll(s, 100, 21, 1, false); got != 41 { // its frame 49-54, the window 41-62
 		t.Errorf("centered: scroll %d", got)
 	}
 	if got := talkScroll(s, 100, 21, 1, true); got != 100-62 {
@@ -438,7 +438,7 @@ func shown(m *model, text string) bool {
 func TestTalkResolve(t *testing.T) {
 	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	d := m.details["pr:acme/api#4127"]
-	talkOnKey(t, m, "k2") // (alice's reply: mine, posted: its thread resolved, picked)
+	talkOnKey(t, m, "k2") // alice's reply: mine, posted: its thread resolved, picked
 	press(m, "x", "r")
 	if !d.Threads[0].Resolved || s.last(s.called) != "github_resolve t1 true" {
 		t.Fatalf("x: resolved %v, %q", d.Threads[0].Resolved, s.last(s.called))
@@ -590,8 +590,8 @@ func TestTalkReact(t *testing.T) {
 	}
 }
 
-// What comment mode calls (stubbed in its tests): deck's own helpers,
-// each of them (see native)
+// What comment mode calls (stubbed in its tests): deck's own helpers, each
+// of them
 func TestTalkHelpersNative(t *testing.T) {
 	for _, fn := range []string{"github_comment", "github_edit_comment", "github_resolve", "github_hide", "github_react", "github_edit_draft",
 		"github_draft_reply", "github_delete_comment",
@@ -682,7 +682,7 @@ func TestTalkDeleteMine(t *testing.T) {
 	d.Comments = append(d.Comments, comment{ID: "IC_7", Author: "alice", Body: "Rates refreshed.", At: m.now, Mine: true})
 	d.Reviews = append(d.Reviews, review{ID: "PRR_5", Author: "alice", State: "COMMENTED", Body: "Looks fine to me.", At: m.now, Mine: true})
 	m.gen++
-	talkOnKey(t, m, "k2") // (alice's reply: mine)
+	talkOnKey(t, m, "k2") // alice's reply: mine
 	press(m, "x")
 	if view := screen(m); m.confirm == nil || !strings.Contains(view, "Fair: moving it") || !strings.Contains(view, "(y)es / (r)esolve its thread / (n)o") {
 		t.Fatalf("x on mine: not asked, its card and the other answer shown:\n%s", view)
@@ -710,7 +710,7 @@ func TestTalkDeleteMine(t *testing.T) {
 		t.Fatalf("a conversation's: %+v", m.confirm)
 	}
 	press(m, "h")
-	if m.confirm != nil || m.picker == nil { // (why it's hidden: picked)
+	if m.confirm != nil || m.picker == nil { // why it's hidden: picked
 		t.Fatalf("h: not hiding it")
 	}
 	press(m, "esc")

@@ -236,16 +236,16 @@ func TestFocusSwitch(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabDiff)
 	_ = m.View()
-	m.scroll = m.paneHunks[1] - hunkTop // (f1 at 100, atop)
+	m.scroll = m.paneHunks[1] - hunkTop // f1 at 100, atop
 	_ = m.View()
 	press(m, "tab")
 	if v := m.View(); shownFile(t, m) != "f1.rb" || !atTopLine(v, "f1 at 100") {
 		t.Errorf("full screen: not f1 at 100:\n%s", ansi.Strip(v))
 	}
-	drawn(m, "ctrl+n") // (f2.rb)
+	drawn(m, "ctrl+n") // f2.rb
 	press(m, "tab")
 	_ = m.View()
-	if f := m.paneFiles[1]; f.path != "f2.rb" || f.top < m.scroll || f.bottom >= m.paneTo { // (near the end: the window at it)
+	if f := m.paneFiles[1]; f.path != "f2.rb" || f.top < m.scroll || f.bottom >= m.paneTo { // near the end: the window at it
 		t.Errorf("beside the list: f2.rb not in sight (%d to %d): %+v", m.scroll, m.paneTo, m.paneFiles)
 	}
 	// From the top beside the list: the file kept
@@ -311,7 +311,7 @@ func TestFocusPicker(t *testing.T) {
 	}
 	// Their paths alone: to read first, then viewed, then noise, each
 	// marked so; on the file shown
-	drawn(m, "ctrl+p", "w") // (f3 viewed: on to the next not viewed)
+	drawn(m, "ctrl+p", "w") // f3 viewed: on to the next not viewed
 	press(m, "ctrl+t")
 	var got []string
 	for _, it := range m.picker.items {

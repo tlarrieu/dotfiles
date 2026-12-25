@@ -55,7 +55,7 @@ func TestPeekListed(t *testing.T) {
 	if m.peekShown() == nil || m.peekShown().tab == before || len(s.ran) != n || m.ask != nil || m.picker != nil || m.detailFull {
 		t.Errorf("keys: tab %d (was %d), ran %q, ask %v, picker %v, full %v", m.peekShown().tab, before, s.ran[n:], m.ask != nil, m.picker != nil, m.detailFull)
 	}
-	for key, want := range map[string]int{"3": tabDiff, "«": tabDiscussion, "1": tabMain} { // (its tabs by their keys, see tabKeys)
+	for key, want := range map[string]int{"3": tabDiff, "«": tabDiscussion, "1": tabMain} { // its tabs by their keys, see tabKeys
 		press(m, key)
 		if m.peekShown() == nil || m.peekShown().tab != want {
 			t.Errorf("%s in the peek: tab %d, want %d", key, m.peekShown().tab, want)
@@ -195,7 +195,7 @@ func TestPeekSearch(t *testing.T) {
 		t.Fatalf("nothing found under it: %d of %d", at, n)
 	}
 	drain(m, m.openPeek("https://github.com/acme/api/pull/4127"))
-	press(m, "3") // (its Code tab)
+	press(m, "3") // its Code tab
 	m.View()
 	p := m.peekShown()
 	if len(p.search.hits) != 0 || p.search.query != "" {
@@ -205,7 +205,7 @@ func TestPeekSearch(t *testing.T) {
 	if m.View(); m.barModeOf() != modeInsert {
 		t.Error("not told as typing")
 	}
-	typed(m, "qround") // (q, a letter)
+	typed(m, "qround") // q, a letter
 	if m.peekShown() == nil {
 		t.Fatal("closed by a letter")
 	}

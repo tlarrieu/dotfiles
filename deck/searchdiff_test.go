@@ -55,7 +55,7 @@ func searchDiffModel(t *testing.T, width int, full bool) *model {
 		press(m, "tab")
 		m.View()
 	}
-	press(m, "h") // (its noise hidden)
+	press(m, "h") // its noise hidden
 	m.View()
 	return m
 }
@@ -78,7 +78,7 @@ func (s *search) lit(m *model) string {
 func TestSearchDiff(t *testing.T) {
 	for _, width := range []int{110, 150, 240} {
 		for _, full := range []bool{false, true} {
-			if width == 110 && !full { // (no room beside the list)
+			if width == 110 && !full { // no room beside the list
 				continue
 			}
 			t.Run(fmt.Sprintf("%d %v", width, full), func(t *testing.T) {
@@ -131,7 +131,7 @@ func TestSearchDiffCodeAlone(t *testing.T) {
 		}
 		press(m, "esc")
 	}
-	press(m, "h") // (the noise shown: searched as the rest)
+	press(m, "h") // the noise shown: searched as the rest
 	press(m, "é")
 	typed(m, "needle")
 	if m.View(); len(m.search.hits) != inDiff+2 || m.search.noisy != 0 {
@@ -292,7 +292,7 @@ func TestSearchDiffViewed(t *testing.T) {
 	if !open() {
 		t.Fatal("not opened")
 	}
-	press(m, "w") // (the file atop: viewed no more or not, each its own)
+	press(m, "w") // the file atop: viewed no more or not, each its own
 	if m.View(); m.search.openFile != "" || open() {
 		t.Errorf("w: %q still the search's", m.search.openFile)
 	}
@@ -335,7 +335,7 @@ func TestSearchPending(t *testing.T) {
 	press(m, "enter")
 	m.View()
 	total := len(m.search.hits)
-	if want := inDiff - 2 + 2 + 3; total != want { // (no thread; its noise as any file, none told; three in notes)
+	if want := inDiff - 2 + 2 + 3; total != want { // no thread; its noise as any file, none told; three in notes
 		t.Errorf("%d, not %d", total, want)
 	}
 	for i := range total {

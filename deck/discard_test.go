@@ -22,7 +22,7 @@ func TestDiscardReply(t *testing.T) {
 	if shown(m, "Half a thought") {
 		t.Error("still shown")
 	}
-	showTab(m, tabMain) // (moved off its tab: back on it)
+	showTab(m, tabMain) // moved off its tab: back on it
 	press(m, "ctrl+z")
 	if m.ask == nil || m.ask.talk == nil || m.ask.input.Value() != "Half a thought" || m.shownTab() != tabDiscussion {
 		t.Fatalf("not back: %+v, tab %d", m.ask, m.shownTab())
@@ -147,7 +147,7 @@ func TestCtrlCElsewhere(t *testing.T) {
 	if m.filtering || m.filter.Value() != "" {
 		t.Fatalf("filter: %v %q", m.filtering, m.filter.Value())
 	}
-	press(m, "ctrl+z") // (nothing discarded: nothing)
+	press(m, "ctrl+z") // nothing discarded: nothing
 	if m.ask != nil {
 		t.Fatal("ctrl+z: a box opened")
 	}

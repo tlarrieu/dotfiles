@@ -82,7 +82,7 @@ func TestDetailsFollowRow(t *testing.T) {
 // agreeing, not
 func TestRowBehindDetails(t *testing.T) {
 	m, s := demoModel(t)
-	s.replies["github_pr_details"] = prDetails // (rspec failing, build running)
+	s.replies["github_pr_details"] = prDetails // rspec failing, build running
 	delete(m.details, "pr:acme/api#4133")
 	pick(t, m, "#4133")
 	r := m.selected()
@@ -105,7 +105,7 @@ func TestRowBehindDetails(t *testing.T) {
 	r.CI, r.CIRunning = "FAILURE", true // agreeing
 	n = len(s.reran)
 	press(m, "r")
-	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") { // (r's own: every tracker, at once)
+	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") { // r's own: every tracker, at once
 		t.Errorf("rerun, agreeing: %q", s.reran[n:])
 	}
 }
@@ -115,7 +115,7 @@ func TestRowBehindDetails(t *testing.T) {
 // fetched, a key, its row edited) or a minute passes
 func TestTabLinesCached(t *testing.T) {
 	m, _ := demoModel(t)
-	m.now = m.now.Truncate(time.Minute) // (a second on: the same minute)
+	m.now = m.now.Truncate(time.Minute) // a second on: the same minute
 	built := 0
 	build := func() []string { built++; return []string{"x"} }
 	lines := func() { m.tabLines("pr:a#1", tabMain, 80, build) }
@@ -145,7 +145,7 @@ func TestFetchDetails(t *testing.T) {
 	pick(t, m, "#4133")
 	m.selected().Session, m.selected().Agent = "1", "done" // its Agent tab shown, landed on
 	m.selected().SetLevel(board.Done)
-	drain(m, m.fetchDetails()) // (landed on its Agent tab: nothing fetched)
+	drain(m, m.fetchDetails()) // landed on its Agent tab: nothing fetched
 	if m.shownTab() != tabAgent || s.times("github_pr_details") > 0 {
 		t.Fatal("fetched for the Agent tab")
 	}
@@ -197,7 +197,7 @@ func TestDemoDetails(t *testing.T) {
 		}
 	}
 	for range m.visible {
-		for _, tab := range []int{tabMain, tabDiscussion, tabMain} { // (the diff: none in the demo)
+		for _, tab := range []int{tabMain, tabDiscussion, tabMain} { // the diff: none in the demo
 			showTab(m, tab)
 		}
 		press(m, "j")
@@ -214,7 +214,7 @@ func TestChildDetails(t *testing.T) {
 	s.replies["github_pr_details"] = prDetails
 	delete(m.details, "pr:acme/api#4127")
 	pick(t, m, "api-4")
-	drain(m, m.fetchDetails()) // (landed on its Checks: no Agent tab, no session of its own)
+	drain(m, m.fetchDetails()) // landed on its Checks: no Agent tab, no session of its own
 	if m.shownTab() != tabMain || s.last(s.called) != "github_pr_details acme/api 4127" {
 		t.Fatalf("called %q", s.called)
 	}
@@ -358,7 +358,7 @@ func TestChecksOrder(t *testing.T) {
 	var got []string
 	for _, l := range checksParts(d, 76)[0][2:] { // under their title and bar
 		if f := strings.Fields(l); len(f) > 1 {
-			got = append(got, f[1]) // (the check's glyph, its name)
+			got = append(got, f[1]) // the check's glyph, its name
 		}
 	}
 	want := "rspec optional-red lint security-scan green optional-green"
@@ -425,11 +425,9 @@ const prReviewers = `{"checks": [{"name": "lint", "state": "SUCCESS", "ignored":
   {"slug": "back-end", "at": "2026-12-08T15:23:05Z"}],
  "memberships": {"steven": ["accounting"], "yin": ["accounting", "back-end"]}}`
 
-// Teams first (code owners first), each with its members: those reviewing
-// on its behalf, those it auto-assigned (see assignedBy: yin to the team
-// with none yet, though a member of both);
-// then people, bots last. Asked again since a review: told so, not twice.
-// Not submitted yet: none
+// Teams first (code owners first), each with its members: those reviewing on
+// its behalf, those it auto-assigned; then people, bots last. Asked again
+// since a review: told so, not twice. Not submitted yet: none
 func TestReviewers(t *testing.T) {
 	d, err := parseDetails([]byte(prReviewers), time.Now())
 	if err != nil {
@@ -476,7 +474,7 @@ func TestReviewers(t *testing.T) {
 			t.Errorf("%d wide: %q", n, l)
 		}
 	}
-	for _, l := range lines { // (a code owner: its shield, not its state's glyph)
+	for _, l := range lines { // a code owner: its shield, not its state's glyph
 		if strings.Contains(l, "code owner") && !strings.Contains(l, gCodeOwner) {
 			t.Errorf("a code owner without its shield: %q", l)
 		}
@@ -593,11 +591,11 @@ func TestChecksBar(t *testing.T) {
 	}
 }
 
-// Auto-assigned (see assignedBy), as GitHub's sidebar shows them (a real
-// pull request's, renamed): to the team asked just before them, that they
-// are a member of, not to one asked after; to one reviewed for already
-// (no more asked); to one assigning someone already, none else theirs;
-// asked long after, none's. Those asked first, then those who reviewed
+// Auto-assigned, as GitHub's sidebar shows them (a real pull request's,
+// renamed): to the team asked just before them, that they are a member of,
+// not to one asked after; to one reviewed for already (no more asked); to
+// one assigning someone already, none else theirs; asked long after, none's.
+// Those asked first, then those who reviewed
 func TestAssignedBy(t *testing.T) {
 	asks := []teamAsk{{"tax-return", "2026-12-08T14:42:43Z"}, {"meta", "2026-12-08T14:42:43Z"},
 		{"tax-connect", "2026-12-08T14:42:44Z"}, {"back-end", "2026-12-08T14:42:49Z"}}
@@ -690,15 +688,15 @@ func TestPaneHead(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 30)
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
-	head := "│ " + gAudit + " │ #4127 " + r.Title // (mine, to iterate on: its stage's glyph, in a cell of its own)
+	head := "│ " + gAudit + " │ #4127 " + r.Title // mine, to iterate on: its stage's glyph, in a cell of its own
 	press(m, "tab")                               // full: no list beside, its row
 	tabsAt := func() ([]string, int) {
 		lines := strings.Split(screen(m), "\n")
 		for i := range lines {
-			lines[i] = strings.TrimSpace(lines[i]) // (the pane's padding)
+			lines[i] = strings.TrimSpace(lines[i]) // the pane's padding
 		}
 		for i, l := range lines {
-			if strings.HasPrefix(l, "╭") { // (the tabs right above, cut narrow)
+			if strings.HasPrefix(l, "╭") { // the tabs right above, cut narrow
 				return lines, i - 1
 			}
 		}
@@ -720,7 +718,7 @@ func TestPaneHead(t *testing.T) {
 		}
 	}
 	// Scrolled: the head where it was, the card's lines under it
-	resize(m, 160, 16) // (the card longer than the room)
+	resize(m, 160, 16) // the card longer than the room
 	showTab(m, tabMain)
 	before, at := tabsAt()
 	press(m, "j")
@@ -735,7 +733,7 @@ func TestPaneHead(t *testing.T) {
 		if !strings.HasPrefix(l, "│") {
 			break
 		}
-		cells := strings.Split(strings.Trim(l, "│"), "│") // (its glyph's, its title's, its size's: see diffSize)
+		cells := strings.Split(strings.Trim(l, "│"), "│") // its glyph's, its title's, its size's: see diffSize
 		for _, c := range cells[:min(len(cells), 2)] {
 			words = append(words, strings.Fields(c)...)
 		}
@@ -743,7 +741,7 @@ func TestPaneHead(t *testing.T) {
 	if got := strings.Join(words, " "); got != gAudit+" #4127 "+r.Title+" (alice)" {
 		t.Errorf("narrow: its title %q, not whole:\n%s", got, strings.Join(lines, "\n"))
 	}
-	for _, l := range lines[at+3:] { // (its lines after the first: in from the glyph)
+	for _, l := range lines[at+3:] { // its lines after the first: in from the glyph
 		if !strings.HasPrefix(l, "│") {
 			break
 		}
@@ -865,7 +863,7 @@ func TestPromptJump(t *testing.T) {
 	m.setTab(tabAgent)
 	press(m, "tab")
 	view := func() string { return screen(m) }
-	atop := func(p string) bool { // (its card's first line, then it, its rule: in place, or pinned)
+	atop := func(p string) bool { // its card's first line, then it, its rule: in place, or pinned
 		lines := strings.Split(view(), "\n")
 		for i := range lines {
 			lines[i] = strings.TrimSpace(lines[i])
@@ -899,7 +897,7 @@ func TestPromptJump(t *testing.T) {
 	if press(m, "ß"); !atop("Second") {
 		t.Errorf("from within its answer:\n%s", view())
 	}
-	press(m, "tab") // (beside the list)
+	press(m, "tab") // beside the list
 	view()
 	scroll, at := m.scroll, m.cursor
 	press(m, "ß")
@@ -1021,10 +1019,9 @@ func TestDiscussionHidden(t *testing.T) {
 	}
 }
 
-// Its Overview tab wide enough for two columns (see columnMin): its
-// reviews and its checks side by side, the edge between them joined to
-// the pane's head and to the description's rule; narrower, or no
-// reviews, one under the other
+// Its Overview tab wide enough for two columns: its reviews and its checks
+// side by side, the edge between them joined to the pane's head and to the
+// description's rule; narrower, or no reviews, one under the other
 func TestOverviewColumns(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 300, 40)

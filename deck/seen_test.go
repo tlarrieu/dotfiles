@@ -17,7 +17,7 @@ import (
 // mine)
 func TestSeen(t *testing.T) {
 	m, _ := demoModel(t)
-	resize(m, splitMin-1, 30) // (the list alone: not looked at)
+	resize(m, splitMin-1, 30) // the list alone: not looked at
 	at := pickKey(t, m, "linear:INV-31")
 	r := m.visible[at]
 	m.cursor = 0
@@ -25,7 +25,7 @@ func TestSeen(t *testing.T) {
 	if strings.Contains(row(), gUnseen) {
 		t.Fatalf("first seen, marked: %q", row())
 	}
-	r.Since = m.now.Add(time.Minute) // (updated: a comment, say)
+	r.Since = m.now.Add(time.Minute) // updated: a comment, say
 	d := m.tickets["INV-31"]
 	c := d.Comments[0]
 	c.ID, c.ParentID, c.CreatedAt, c.Body = "c9", "", m.now.Add(time.Minute), "Any news?"
@@ -75,7 +75,7 @@ func TestSeenKept(t *testing.T) {
 // as the board had it
 func TestSessionDone(t *testing.T) {
 	m, _ := demoModel(t)
-	resize(m, splitMin-1, 30) // (the list alone: not looked at)
+	resize(m, splitMin-1, 30) // the list alone: not looked at
 	at := pickKey(t, m, "linear:INV-31")
 	r := m.visible[at]
 	r.SetLevel(board.None)

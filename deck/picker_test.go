@@ -22,7 +22,7 @@ func screenRow(m *model, text string) int {
 
 // mouse: a press of button on deck's screen, at its line y
 func mouse(m *model, button tea.MouseButton, y int) {
-	m.View() // (drawn as it is, as the terminal shows it)
+	m.View() // drawn as it is, as the terminal shows it
 	_, cmd := m.Update(tea.MouseMsg{X: m.width / 2, Y: y, Button: button, Action: tea.MouseActionPress})
 	drain(m, cmd)
 }
@@ -40,7 +40,7 @@ func TestPickerClick(t *testing.T) {
 	n := len(s.called)
 	mouse(m, tea.MouseButtonLeft, screenRow(m, "assign to"))
 	mouse(m, tea.MouseButtonLeft, screenRow(m, gTelescope))
-	m.Update(tea.MouseMsg{X: 0, Y: screenRow(m, "Bob Durand"), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}) // (its row, beside it: deck's, under it)
+	m.Update(tea.MouseMsg{X: 0, Y: screenRow(m, "Bob Durand"), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}) // its row, beside it: deck's, under it
 	if m.picker == nil || len(s.called) != n {
 		t.Fatalf("a click off its items: closed, or saved %q", s.called[n:])
 	}
@@ -72,7 +72,7 @@ func TestPickerWheel(t *testing.T) {
 	for range 14 {
 		mouse(m, tea.MouseButtonWheelDown, screenRow(m, "assign to"))
 	}
-	if got := picked(m); got != "Person 13" { // (No one first)
+	if got := picked(m); got != "Person 13" { // No one first
 		t.Fatalf("the wheel: on %q", got)
 	}
 	if screenRow(m, "Person 13") < 0 || screenRow(m, "Person 01") >= 0 {
@@ -111,8 +111,8 @@ func TestPickerClickMulti(t *testing.T) {
 	}
 }
 
-// Its count, how many match of all, at its bar's end: only when they
-// don't all fit at once (see pickerRows)
+// Its count, how many match of all, at its bar's end: only when they don't
+// all fit at once
 func TestPickerCount(t *testing.T) {
 	m, _ := demoModel(t)
 	items := func(n int) []pickItem {
@@ -131,7 +131,7 @@ func TestPickerCount(t *testing.T) {
 		t.Errorf("no count:\n%s", view)
 	}
 	typed(m, "item 1")
-	if view := ansi.Strip(m.viewPicker(120)); !strings.Contains(view, "3 / 12") { // (1, 10, 11)
+	if view := ansi.Strip(m.viewPicker(120)); !strings.Contains(view, "3 / 12") { // 1, 10, 11
 		t.Errorf("not those matching:\n%s", view)
 	}
 }
@@ -158,7 +158,7 @@ func TestPickerTitle(t *testing.T) {
 		t.Fatalf("not right under the bar, over its items (title %d, bar %d):\n%s", at, bar, ansi.Strip(view))
 	}
 	col := func(l, text string) int { return w(l[:strings.Index(l, text)]) }
-	if col(lines[at], "INV-31") != 1+(pickerMin-w("INV-31: priority"))/2 { // (past the panel's cell)
+	if col(lines[at], "INV-31") != 1+(pickerMin-w("INV-31: priority"))/2 { // past the panel's cell
 		t.Errorf("not centered:\n%s", ansi.Strip(view))
 	}
 	if got := w(lines[bar]); got < pickerMin {
@@ -193,7 +193,7 @@ func TestPickerFixedChoices(t *testing.T) {
 	if got != "High" || m.picker != nil {
 		t.Fatalf("picked %q", got)
 	}
-	for _, k := range []string{"2", "«"} { // (its digit; bépo's, unshifted)
+	for _, k := range []string{"2", "«"} { // its digit; bépo's, unshifted
 		got = ""
 		m.picker = newPicker(nil, "", items, false, func(c []pickItem) tea.Cmd { got = c[0].label; return nil }).fixedChoices()
 		m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)})

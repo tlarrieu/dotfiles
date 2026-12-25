@@ -147,7 +147,7 @@ func TestNew(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	cfg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", cfg)
-	t.Setenv("PATH", t.TempDir()) // (no notify-send)
+	t.Setenv("PATH", t.TempDir()) // no notify-send
 	_ = os.MkdirAll(cfg+"/deck", 0o755)
 	_ = os.WriteFile(cfg+"/deck/settings.json", []byte(`{"sentry": {"view": "https://acme.sentry.io/issues/"}}`), 0o600)
 	if _, err := New("sentry_issue"); err == nil || !strings.Contains(err.Error(), "sentry_issue: invalid view in ") {

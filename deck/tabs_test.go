@@ -7,9 +7,8 @@ import (
 	"deck/board"
 )
 
-// The tabs, in the order the task at hand wants (see tabPriority): each
-// row kind, each stage, what needs me first, landed on; shown always in
-// the same order (see tabOrder)
+// The tabs, in the order the task at hand wants: each row kind, each stage,
+// what needs me first, landed on; shown always in the same order
 func TestTabOrder(t *testing.T) {
 	m, _ := demoModel(t)
 	const (
@@ -47,7 +46,7 @@ func TestTabOrder(t *testing.T) {
 	mine.Reasons = []string{"conflict"}
 	check("mine, a conflict, a thread waiting", mine, []int{C, D, Co}, C)
 	m.details[detailKey(mine)] = answered
-	mine.Reasons = []string{"feedback"} // (not the checks')
+	mine.Reasons = []string{"feedback"} // not the checks'
 	check("mine, answered", mine, []int{C, D, Co}, C)
 	m.details[detailKey(mine)] = &detail{Comments: []comment{{Mine: true}, {Author: "dave"}}}
 	check("mine, a comment past my last", mine, []int{D, C, Co}, D)
@@ -117,9 +116,9 @@ func TestTabOrder(t *testing.T) {
 	// something's in it
 	dir := t.TempDir()
 	work := &board.Row{Key: "work:" + dir, Dir: dir, Session: "1", Agent: "running"}
-	check("local work, its pending work to come", work, []int{A, P}, A) // (its Pending tab there already)
+	check("local work, its pending work to come", work, []int{A, P}, A) // its Pending tab there already
 	m.diffs = map[string]*rowDiff{diffKey(work): {files: []diffFile{{}}}}
-	check("local work, changes, its pending work to come", work, []int{A, P}, A) // (no Code standing in for Pending meanwhile)
+	check("local work, changes, its pending work to come", work, []int{A, P}, A) // no Code standing in for Pending meanwhile
 	m.diffs[pendingKey(dir)] = &rowDiff{}
 	check("local work, changes", work, []int{A, Co}, A)
 	work.Session, work.Agent = "", ""

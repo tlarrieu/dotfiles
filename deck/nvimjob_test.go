@@ -65,7 +65,7 @@ func TestNvimSuspended(t *testing.T) {
 	if (*ran)[2] != first || opened != "drop +3 b.rb" || len(m.nvims) != 2 {
 		t.Errorf("back: the same %v, on %q, %d kept", (*ran)[2] == first, opened, len(m.nvims))
 	}
-	press(m, "ctrl+z") // (a box discarded brought back alone)
+	press(m, "ctrl+z") // a box discarded brought back alone
 	if len(*ran) != 3 {
 		t.Error("ctrl+z in deck: neovim run")
 	}

@@ -35,7 +35,7 @@ func TestEmojiShown(t *testing.T) {
 func TestEmojiTyped(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
-	press(m, "C") // (a new comment)
+	press(m, "C") // a new comment
 	typed(m, "Nice :thumbs")
 	view := ansi.Strip(m.viewAsk(120, 40))
 	if !strings.Contains(view, ":thumbsup:") || !strings.Contains(view, "👍🏻") {
@@ -56,7 +56,7 @@ func TestEmojiTyped(t *testing.T) {
 		t.Fatalf("typed whole: %q", v)
 	}
 	typed(m, " :roc")
-	press(m, "enter") // (picks, as tab: never sends while listed)
+	press(m, "enter") // picks, as tab: never sends while listed
 	if m.ask == nil || !strings.HasPrefix(m.ask.input.Value(), "Nice 👍🏻 🎉 👍🏻 at 10:30: ") || strings.HasSuffix(m.ask.input.Value(), ":roc") {
 		t.Fatalf("sent, or not written: %+v", m.ask)
 	}
@@ -76,7 +76,7 @@ func TestEmojiTyped(t *testing.T) {
 func TestAskCentered(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
-	press(m, "C") // (a new comment)
+	press(m, "C") // a new comment
 	lines := strings.Split(ansi.Strip(m.viewAsk(120, 40)), "\n")
 	top, bottom := -1, -1
 	for i, l := range lines {

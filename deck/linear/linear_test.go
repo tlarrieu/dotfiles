@@ -104,7 +104,7 @@ func TestAcknowledge(t *testing.T) {
 	}
 	was := strings.Join(lines, "\n") + "\n"
 	_ = os.WriteFile(file, []byte(was), 0o644)
-	want := strings.Join(append(lines[6:], "ABC-7\tc1"), "\n") + "\n" // (its line added, the oldest 6 gone)
+	want := strings.Join(append(lines[6:], "ABC-7\tc1"), "\n") + "\n" // its line added, the oldest 6 gone
 	if err := Acknowledge("ABC-7", "c1"); err != nil {
 		t.Fatal(err)
 	}

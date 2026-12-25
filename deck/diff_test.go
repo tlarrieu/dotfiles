@@ -38,7 +38,7 @@ func TestHunkLines(t *testing.T) {
 	if g := got(th); g != " 4 d  5 e  6 f  7-g  0+G ▌8-h" {
 		t.Errorf("the old file's: %s", g)
 	}
-	th = thread{Line: 2, Hunk: []string{"+x", "+y"}} // (numbers not known: none)
+	th = thread{Line: 2, Hunk: []string{"+x", "+y"}} // numbers not known: none
 	if g := got(th); g != " 0+x ▌0+y" {
 		t.Errorf("no numbers: %s", g)
 	}

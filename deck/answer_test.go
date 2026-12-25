@@ -72,7 +72,7 @@ func TestAnswerPermission(t *testing.T) {
 	if !strings.HasPrefix(card[0], strings.TrimSuffix(want, "\x1b[0m")) {
 		t.Errorf("its border not in the accent: %q, want %q…", card[0], want)
 	}
-	press(m, "2") // (not in it yet: nothing)
+	press(m, "2") // not in it yet: nothing
 	if _, err := os.Stat(filepath.Join(requestsDir(), "1.answer")); err == nil {
 		t.Fatal("answered, not in its card")
 	}
@@ -87,7 +87,7 @@ func TestAnswerPermission(t *testing.T) {
 	if m.answer != nil || !shown(m, "answered, the agent taking it") {
 		t.Error("still in it, answered")
 	}
-	m.gotRequest("1", nil) // (claude-ask took it)
+	m.gotRequest("1", nil) // claude-ask took it
 	if shown(m, "Wants to use Bash") {
 		t.Error("its card kept, gone")
 	}
@@ -167,7 +167,7 @@ func TestAnswerPlan(t *testing.T) {
 // later finds it), deck's answer told Claude; the agent no longer waiting
 // (answered in its terminal): it steps aside
 func TestClaudeAskHook(t *testing.T) {
-	t.Setenv("DECK_AGENT", "") // (run by an agent of the daemon's: not its)
+	t.Setenv("DECK_AGENT", "") // run by an agent of the daemon's: not its
 	runtime := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", runtime)
 	_ = os.MkdirAll(filepath.Join(runtime, "agents"), 0o755)
@@ -195,7 +195,7 @@ func TestClaudeAskHook(t *testing.T) {
 		t.Fatalf("no %s", what)
 	}
 	_ = os.WriteFile(state, []byte("attention 1 2\n"), 0o644)
-	cmd, out := run() // (no deck running: for one started later)
+	cmd, out := run() // no deck running: for one started later
 	request := filepath.Join(runtime, "agent-requests", "s1")
 	var r agentRequest
 	waitFor("request", func() bool { data, _ := os.ReadFile(request); return json.Unmarshal(data, &r) == nil && r.ID != "" })

@@ -29,7 +29,7 @@ import (
 // trackers rerun
 type stubs struct {
 	ran, called, reran, focused, copied []string
-	told, failed                        []string // the notifications (see told)
+	told, failed                        []string // the notifications
 	diffs                               []string // the diffs fetched (github_pr_diff: as a row's shown, whatever its tab), apart from called
 	noise                               []string // the repositories' noise asked for (github_noise, see noise.go), apart from called
 	viewed                              []string // pull requests' files viewed, asked for, marked (github_viewed, github_mark_viewed: see viewed.go), apart from called
@@ -87,7 +87,7 @@ func demoModel(t *testing.T) (*model, *stubs) {
 		switch fn {
 		case "github_pr_diff":
 			s.diffs = append(s.diffs, fn+" "+strings.Join(args, " "))
-		case "github_pr_head_oid": // (with each diff: see rowDiff.head)
+		case "github_pr_head_oid": // with each diff: see rowDiff.head
 		case "github_viewed", "github_mark_viewed":
 			s.viewed = append(s.viewed, fn+" "+strings.Join(args, " "))
 			if _, ok := s.replies[fn]; !ok && fn == "github_viewed" {
@@ -203,7 +203,7 @@ func drain(m *model, cmd tea.Cmd) {
 			drain(m, c)
 		}
 	default:
-		if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice && v.Type().Elem() == reflect.TypeOf(tea.Cmd(nil)) { // (tea.Sequence's)
+		if v := reflect.ValueOf(msg); v.Kind() == reflect.Slice && v.Type().Elem() == reflect.TypeOf(tea.Cmd(nil)) { // tea.Sequence's
 			for i := range v.Len() {
 				drain(m, v.Index(i).Interface().(tea.Cmd))
 			}
@@ -243,7 +243,7 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyTab}
 		case "enter":
 			msg = tea.KeyMsg{Type: tea.KeyEnter}
-		case "alt+enter": // (a line break in a prompt)
+		case "alt+enter": // a line break in a prompt
 			msg = tea.KeyMsg{Type: tea.KeyEnter, Alt: true}
 		case "esc":
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
@@ -267,7 +267,7 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyCtrlN}
 		case "ctrl+p":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlP}
-		case "ctrl+tab": // (as kitty sends it in deck: alt+tab)
+		case "ctrl+tab": // as kitty sends it in deck: alt+tab
 			msg = tea.KeyMsg{Type: tea.KeyTab, Alt: true}
 		case "ctrl+shift+tab":
 			msg = tea.KeyMsg{Type: tea.KeyShiftTab, Alt: true}
@@ -338,7 +338,7 @@ func TestFlow(t *testing.T) {
 		t.Fatalf("filter 'review' kept %d rows", got)
 	}
 	press(m, "esc", "esc")
-	staged := 0 // (the projects' view's rows apart)
+	staged := 0 // the projects' view's rows apart
 	for _, r := range m.rows {
 		if r.Group != board.Projects {
 			staged++
@@ -359,7 +359,7 @@ func TestFlow(t *testing.T) {
 	for _, size := range [][2]int{{80, 20}, {119, 30}, {200, 50}, {30, 5}} {
 		resize(m, size[0], size[1])
 		_ = m.View()
-		press(m, "tab") // (full)
+		press(m, "tab") // full
 		_ = m.View()
 		press(m, "tab")
 	}
@@ -580,11 +580,11 @@ func TestPromptNewAgent(t *testing.T) {
 	if v := screen(m); !strings.Contains(v, gAgents+"  a prompt, or /skill") || strings.Contains(v, "❯ a prompt") {
 		t.Errorf("not the agents' glyph before the prompt:\n%s", v)
 	}
-	if ansi.Strip(m.ask.lead) != "agent on " || m.ask.heading != "acme/api#4133" { // (its lead dimmed, what it's for bold)
+	if ansi.Strip(m.ask.lead) != "agent on " || m.ask.heading != "acme/api#4133" { // its lead dimmed, what it's for bold
 		t.Errorf("heading: %q %q", m.ask.lead, m.ask.heading)
 	}
 	typed(m, "/ap")
-	press(m, "enter") // (picked and sent)
+	press(m, "enter") // picked and sent
 	if want := "agent-pr --prompt /approve fix acme/api 4133"; s.last(s.ran) != want {
 		t.Fatalf("ran %q, want %q", s.last(s.ran), want)
 	}
@@ -754,7 +754,7 @@ func TestAgentTab(t *testing.T) {
 		strings.Contains(v, "Discussion") {
 		t.Fatalf("a pull request's tabs on a row without one:\n%s", v)
 	}
-	press(m, "ctrl+tab") // (none to step to)
+	press(m, "ctrl+tab") // none to step to
 	if m.shownTab() != -1 {
 		t.Errorf("ctrl+tab: tab %d, want none", m.shownTab())
 	}
@@ -809,7 +809,7 @@ func TestStopAgent(t *testing.T) {
 		t.Fatalf("closed it unasked: %q", s.called)
 	}
 	press(m, "x", "y")
-	if s.last(s.called) != "agent_stop 2" || m.note != "" || len(s.told) > 0 { // (its row tells)
+	if s.last(s.called) != "agent_stop 2" || m.note != "" || len(s.told) > 0 { // its row tells
 		t.Fatalf("called %q, told %q %q", s.called, m.note, s.told)
 	}
 
@@ -1133,7 +1133,7 @@ func TestToolsFolded(t *testing.T) {
 func TestTranscriptPastFaint(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	defer func(s, p lipgloss.Style) { soft, past = s, p }(soft, past)
-	soft, past = dim, dim // (no theme's: see TestLastCallsSoft, TestPastSaid)
+	soft, past = dim, dim // no theme's: see TestLastCallsSoft, TestPastSaid
 	e := func(kind transcript.Kind, text string) transcript.Entry {
 		return transcript.Entry{Kind: kind, Text: text}
 	}
@@ -1345,8 +1345,8 @@ func rowShown(m *model, key string) string {
 	return ""
 }
 
-// An agent not started, told why (see pr_unspawned): a red egg, the why in
-// its Agent tab, until x dismisses it
+// An agent not started, told why: a red egg, the why in its Agent tab, until
+// x dismisses it
 func TestUnspawnedWhy(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["pr_spawning_now"] = "!" // no mark: none coming
@@ -1367,7 +1367,7 @@ func TestUnspawnedWhy(t *testing.T) {
 	}
 	lipgloss.SetColorProfile(termenv.Ascii)
 	press(m, "tab")
-	showTab(m, tabAgent) // (landed on before it failed: kept, see shownTab)
+	showTab(m, tabAgent) // landed on before it failed: kept, see shownTab
 	if v := m.View(); !strings.Contains(v, "No agent started") || !strings.Contains(v, "Nothing to fix: no conflict") {
 		t.Fatalf("why not told:\n%s", v)
 	}
@@ -1449,7 +1449,7 @@ func TestWrappedRowsAsTextarea(t *testing.T) {
 func TestLinkTree(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 130, 60
-	m.now = m.now.Truncate(2 * time.Second) // an even second: #4127's cross, not its blink (see ciFace)
+	m.now = m.now.Truncate(2 * time.Second) // an even second: #4127's cross, not its blink
 	frame := screen(m)
 	for _, want := range []string{gLinkTee + "       api-4 — detached HEAD", "Invoice totals off by a cent (INV-12)",
 		gLinkLast + " "} {
@@ -1500,7 +1500,7 @@ func TestFailingBlinks(t *testing.T) {
 // under it), others' folded, as closed ones; again: the stages'
 func TestProjectsView(t *testing.T) {
 	m, _ := demoModel(t)
-	m.width, m.height = splitMin-1, 60 // (the list alone)
+	m.width, m.height = splitMin-1, 60 // the list alone
 	press(m, "b")
 	frame := screen(m)
 	einv, credit, team := strings.Index(frame, gProject+" E-invoicing"), strings.Index(frame, gProject+" Credit notes"),
@@ -1625,7 +1625,7 @@ func TestRequestReviews(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_people"] = "team\tinvoicing\tInvoicing\tmine\nteam\tplatform\tPlatform\t-\nteam\tbilling-back-end-only\tBilling - Back-End only\tmine\n" +
 		"user\tme1\tMe Myself\tme\t-\nuser\tbob\tBob\tteammate\t-\nuser\trobo\trobo\tteammate\tbot\nuser\tzoe\tZoé Far\t-\t-\nuser\tyann\tyann\t-\t-\n"
-	s.replies["github_review_requests"] = "user:bob\nuser:out\n" // (out: of the organization no more)
+	s.replies["github_review_requests"] = "user:bob\nuser:out\n" // out: of the organization no more
 	pickKey(t, m, "pr:acme/api#4127")
 	press(m, "a")
 	if m.picker == nil {
@@ -1641,7 +1641,7 @@ func TestRequestReviews(t *testing.T) {
 			shown = append(shown, l)
 		}
 	}
-	want := []string{gTelescope, "reviewers on acme/api#4127", // (8 of them: no count, all fitting at once; its title under it)
+	want := []string{gTelescope, "reviewers on acme/api#4127", // 8 of them: no count, all fitting at once; its title under it
 		"Teams", gHexagon + " Invoicing", gHexagon + " Billing - Back-End only",
 		"People", gHexagonChecked + " Bob", gHexagonChecked + " out", "Bots", gHexagon + " robo",
 		"type to find 3 others"}
@@ -1658,7 +1658,7 @@ func TestRequestReviews(t *testing.T) {
 	for range "plat" {
 		press(m, "backspace")
 	}
-	for _, k := range "billing-back" { // (by its slug, not shown)
+	for _, k := range "billing-back" { // by its slug, not shown
 		press(m, string(k))
 	}
 	if frame := screen(m); !strings.Contains(frame, gHexagon+" Billing - Back-End only") {
@@ -1667,7 +1667,7 @@ func TestRequestReviews(t *testing.T) {
 	for range "billing-back" {
 		press(m, "backspace")
 	}
-	for _, k := range "zoe" { // (by login)
+	for _, k := range "zoe" { // by login
 		press(m, string(k))
 	}
 	if frame := screen(m); !strings.Contains(frame, gHexagon+" Zoé Far  zoe") {
@@ -1737,7 +1737,7 @@ func TestLabelTicket(t *testing.T) {
 	if len(s.called) != n || m.picker == nil {
 		t.Errorf("enter with nothing changed: saved, read again %q, or closed", s.called)
 	}
-	typed(m, "backend") // (the one shown: unchecked, it'd move from under the cursor)
+	typed(m, "backend") // the one shown: unchecked, it'd move from under the cursor
 	press(m, "tab", "tab", "enter")
 	if len(s.called) != n || m.picker == nil {
 		t.Errorf("enter, toggled back: saved %q, or closed", s.called)
@@ -2020,7 +2020,7 @@ func TestRowRefreshFailure(t *testing.T) {
 		s.reran = append(s.reran, strings.Join(trackers, " "))
 		return func() tea.Msg { return refreshedMsg{failed: []string{"merge-queue"}} }
 	}
-	resize(m, splitMin-1, 30) // (the list alone: its details not fetched again at once)
+	resize(m, splitMin-1, 30) // the list alone: its details not fetched again at once
 	pick(t, m, "#4102")
 	r := m.selected()
 	d := m.details[detailKey(r)]
@@ -2145,7 +2145,7 @@ func TestCenterRow(t *testing.T) {
 	press(m, "G")
 	m.View()
 	bottom := m.offset
-	press(m, "g", "g") // (from the top: the row kept in sight at the bottom, zz scrolling down to it)
+	press(m, "g", "g") // from the top: the row kept in sight at the bottom, zz scrolling down to it
 	m.View()
 	mid := len(m.visible) / 2
 	m.move(mid)
@@ -2392,7 +2392,7 @@ func TestPruneAcked(t *testing.T) {
 		t.Fatalf("pruned, GitHub unreachable: %q", data)
 	}
 	_, cmd = m.Update(boardMsg{rows: m.rows, status: board.Status{}})
-	drain(m, cmd) // (behind the loop)
+	drain(m, cmd) // behind the loop
 	if data, _ := os.ReadFile(m.ackedFile); string(data) != kept {
 		t.Errorf("not pruned: %q", data)
 	}
@@ -2487,12 +2487,12 @@ func TestPRStatus(t *testing.T) {
 	if got, want := strings.Join(items(), "|"), "Draft|Ready for review (now)|Merge when ready|Close"; got != want {
 		t.Fatalf("items %q, want %q", got, want)
 	}
-	if m.picker.items[m.picker.sel].label != "Merge when ready" { // (the next sensible step)
+	if m.picker.items[m.picker.sel].label != "Merge when ready" { // the next sensible step
 		t.Errorf("cursor on %q", m.picker.items[m.picker.sel].label)
 	}
 	m.picker.sel = 1
 	n := len(s.called)
-	press(m, "enter") // (now: as it is)
+	press(m, "enter") // now: as it is
 	if m.picker != nil || len(s.called) != n {
 		t.Fatalf("now picked: %q", s.called[n:])
 	}
@@ -2565,9 +2565,9 @@ func TestPRStatus(t *testing.T) {
 	}
 }
 
-// The merge queue's dialog: the comments not hidden (see comment_excerpts),
-// each in a card as the Discussion tab draws them, whole (but long ones),
-// with no line counting them
+// The merge queue's dialog: the comments not hidden, each in a card as the
+// Discussion tab draws them, whole (but long ones), with no line counting
+// them
 func TestConfirmComments(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["queue_concerns"] = "Its CI fails\n" +
@@ -2689,8 +2689,8 @@ func TestTabFull(t *testing.T) {
 	// Full, the moves in the details (as in a vim buffer), the row kept;
 	// the jumps from row to row: nothing
 	press(m, "b")
-	pickKey(t, m, "linear:INV-31") // (a long description)
-	m.setTab(tabMain)              // (its Ticket tab: from its top, see fromEnd)
+	pickKey(t, m, "linear:INV-31") // a long description
+	m.setTab(tabMain)              // its Ticket tab: from its top, see fromEnd
 	press(m, "tab")
 	at := m.cursor
 	press(m, "j", "j")
@@ -2802,12 +2802,12 @@ func TestDelegateTicket(t *testing.T) {
 	// Its session, as deck's own agents': running for so long, done so
 	// long ago
 	r.Ticket.Session, r.Ticket.SessionAt = "running", m.now.Add(-4*time.Minute)
-	m.gen++ // (its tab drawn again, as a reload would)
+	m.gen++ // its tab drawn again, as a reload would
 	if v := screen(m); !strings.Contains(v, gAppUser+" JeanClaude running 4m") {
 		t.Errorf("not running:\n%s", v)
 	}
 	r.Ticket.Session, r.Ticket.SessionAt = "done", m.now.Add(-2*time.Hour)
-	m.gen++ // (its tab drawn again, as a reload would)
+	m.gen++ // its tab drawn again, as a reload would
 	if v := screen(m); !strings.Contains(v, gAppUser+" JeanClaude done 2h ago") {
 		t.Errorf("not done:\n%s", v)
 	}
@@ -2893,8 +2893,8 @@ func TestPushFor(t *testing.T) {
 	}
 }
 
-// renderTranscript: a card each turn (see turnsIn), one under
-// another, as the Discussion tab's threads
+// renderTranscript: a card each turn, one under another, as the Discussion
+// tab's threads
 func renderTranscript(entries []transcript.Entry, width int) []string {
 	cards, _, last := renderTurns(entries, width, turnsView{})
 	return append(cards, last...)
@@ -2906,7 +2906,7 @@ func TestDoneFetchesAtOnce(t *testing.T) {
 	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	r := m.selected()
 	m.details[detailKey(r)].static = false
-	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { select {} } } // (never over)
+	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { select {} } } // never over
 	n := len(s.called)
 	_, cmd := m.Update(doneMsg{key: syncKey(r), rerun: []string{"merge-queue --pr acme/api#4127"}})
 	drain(m, cmd)

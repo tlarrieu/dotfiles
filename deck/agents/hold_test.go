@@ -34,7 +34,7 @@ func TestHeldSlot(t *testing.T) {
 	if got := HeldFor("acme/api#13"); got != "" {
 		t.Errorf("held for another: %q", got)
 	}
-	_ = os.WriteFile(slot+".held", []byte("999999999 acme/api#12\n"), 0o644) // (its holder gone)
+	_ = os.WriteFile(slot+".held", []byte("999999999 acme/api#12\n"), 0o644) // its holder gone
 	if HeldFor("acme/api#12") != "" {
 		t.Error("held by a dead process")
 	}

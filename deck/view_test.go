@@ -38,7 +38,7 @@ func TestDetailNoRule(t *testing.T) {
 			}
 		}
 		tabs := string([]rune(lines[0])[left:])
-		lead := "  " + gDollar + " Agent" // (a cell of padding, the pill's: its cap's room; a theme's: its dim pill's cap; its key's glyph)
+		lead := "  " + gDollar + " Agent" // a cell of padding, the pill's: its cap's room; a theme's: its dim pill's cap; its key's glyph
 		if pill.GetBackground() != (lipgloss.NoColor{}) {
 			lead = " " + gCapLeft + gDollar + " Agent"
 		}
@@ -90,12 +90,12 @@ func TestPickerStaysPut(t *testing.T) {
 	lines := strings.Split(frame, "\n")
 	found := false
 	for n, l := range lines {
-		if i := strings.Index(l, gTelescope); i >= 0 { // (its bar's: a space in)
+		if i := strings.Index(l, gTelescope); i >= 0 { // its bar's: a space in
 			found = true
 			if left := w(l[:i]) - 1; left != m.width-left-bw && left != m.width-left-bw-1 {
 				t.Errorf("not centered: %d left of %d, in %d", left, bw, m.width)
 			}
-			if n != len(lines)-1-lipgloss.Height(m.viewPicker(m.width))+1 { // (the bar's middle line)
+			if n != len(lines)-1-lipgloss.Height(m.viewPicker(m.width))+1 { // the bar's middle line
 				t.Errorf("on line %d, not right over the bottom line", n)
 			}
 		}
@@ -117,7 +117,7 @@ func TestPromptStaysPut(t *testing.T) {
 	for _, n := range []string{"one", "two", "three", "four", "five", "six", "seven", "eight"} {
 		skills = append(skills, skill{n, "the " + n, ""})
 	}
-	opened := lipgloss.Height(m.viewAsk(m.width, m.listHeight())) // (its skills not told yet)
+	opened := lipgloss.Height(m.viewAsk(m.width, m.listHeight())) // its skills not told yet
 	m.Update(askMsg{m.ask, skills})
 	if got := lipgloss.Height(m.viewAsk(m.width, m.listHeight())); got != opened {
 		t.Errorf("its skills told: %d lines, opened %d", got, opened)
@@ -135,7 +135,7 @@ func TestPromptStaysPut(t *testing.T) {
 	if !strings.Contains(view, "/six") || strings.Contains(view, "/seven") {
 		t.Errorf("not 6 skills listed:\n%s", view)
 	}
-	press(m, "down", "down", "down", "down", "down", "down", "down", "down") // (from none picked)
+	press(m, "down", "down", "down", "down", "down", "down", "down", "down") // from none picked
 	if view := ansi.Strip(m.viewAsk(m.width, m.listHeight())); !strings.Contains(view, "/eight") || strings.Contains(view, "/one") {
 		t.Errorf("the one picked not in sight:\n%s", view)
 	}
@@ -185,7 +185,7 @@ func TestTabsFitNarrowPane(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 40, 20)
 	pickKey(t, m, "pr:acme/api#4127")
-	press(m, "tab") // (full: a window this narrow, the list alone else)
+	press(m, "tab") // full: a window this narrow, the list alone else
 	m.setTab(tabDiff)
 	lines := strings.Split(screen(m), "\n")
 	if !strings.Contains(lines[0], "Code") || strings.Contains(lines[1], "Discussion") || strings.Contains(lines[1], "Overview") {
@@ -225,7 +225,7 @@ func TestDialogsGoWithTheirRow(t *testing.T) {
 		t.Errorf("the confirmation kept, or acted on: %v %q %q", m.confirm != nil, m.note, s.called[n:])
 	}
 	m.Update(boardMsg{rows: all})
-	m.openText("A comment on #4127", "", nil) // (a prompt, whatever its row)
+	m.openText("A comment on #4127", "", nil) // a prompt, whatever its row
 	typed(m, "half typed")
 	m.Update(boardMsg{rows: without("pr:acme/api#4127")})
 	if m.ask == nil || m.ask.input.Value() != "half typed" {
@@ -290,9 +290,9 @@ func TestBarMode(t *testing.T) {
 	press(m, "esc", "esc")
 	m.filtering = false
 	showTab(m, tabDiscussion)
-	m.View() // (its comments known, as drawn)
+	m.View() // its comments known, as drawn
 	talkIn(m)
-	if got := bottom(); !strings.HasPrefix(got, "  "+gModeLines+"  ") || !m.talkOn() { // (a cursor's, as line mode's)
+	if got := bottom(); !strings.HasPrefix(got, "  "+gModeLines+"  ") || !m.talkOn() { // a cursor's, as line mode's
 		t.Errorf("comment mode: %q", got)
 	}
 }
@@ -376,7 +376,7 @@ func TestFocusReviewsFaded(t *testing.T) {
 	if !seen[true] || !seen[false] {
 		t.Fatalf("no review and no work of mine to tell apart: %v", seen)
 	}
-	press(m, "u") // (back to the stages)
+	press(m, "u") // back to the stages
 	for _, r := range m.visible {
 		if r.Group == board.Review && !r.Faded && faded(r) {
 			t.Errorf("by stage, %s: faded", r.Key)
@@ -406,9 +406,9 @@ func TestChecksCancelled(t *testing.T) {
 	}
 }
 
-// A row's section: Sentry's issues and reviews in the inbox; a review
-// under way (an agent on it, drafts in my pending review) on the bench,
-// its children with it; in each, by kind (see listRank)
+// A row's section: Sentry's issues and reviews in the inbox; a review under
+// way (an agent on it, drafts in my pending review) on the bench, its
+// children with it; in each, by kind
 func TestSectionOf(t *testing.T) {
 	review := &board.Row{Group: board.Review}
 	working := &board.Row{Group: board.Review, Agent: "running"}

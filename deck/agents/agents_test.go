@@ -40,7 +40,7 @@ func newWorld(t *testing.T, list string) *world {
 // daemon: a stand-in for deck's daemon, what it's asked kept
 func (w *world) daemon(t *testing.T) func() []wire.Request {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "agents-") // (t.TempDir's path: too long for a socket's)
+	dir, err := os.MkdirTemp("", "agents-") // t.TempDir's path: too long for a socket's
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestMarks(t *testing.T) {
 	for i := range 600 {
 		lines = append(lines, "h"+itoa(i+1)+"\tl")
 	}
-	for _, c := range [][2]string{ // (the last one's read back below)
+	for _, c := range [][2]string{ // the last one's read back below
 		{"Fix it", "8c6c8d92dfc9629db098a304705ff137117450bb551fa3021149b83a0bf4e2fa"},
 		{"  Fix\n\tthe   CI \n", "1ccb018185da55438316ff5042fd816ab0d3f66fb91f3a4fa88fc02f3e3afc9a"},
 	} {

@@ -87,7 +87,7 @@ func TestSearchFolds(t *testing.T) {
 			t.Fatal("a fold's mark shown")
 		}
 	}
-	press(m, "N", "N") // (back into the command's output, then before it)
+	press(m, "N", "N") // back into the command's output, then before it
 	if got := s.here(m); got != "● second needle" {
 		t.Errorf("NN: on %q", got)
 	}
@@ -131,7 +131,7 @@ func TestSearchFoldsTyped(t *testing.T) {
 	if m.View() != before {
 		t.Error("esc: not as it was")
 	}
-	m.toolsOpen = true // (h: what a tool returned still cut short)
+	m.toolsOpen = true // h: what a tool returned still cut short
 	press(m, "?")
 	typed(m, "row 40")
 	press(m, "enter")

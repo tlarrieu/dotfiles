@@ -35,7 +35,7 @@ func TestViewed(t *testing.T) {
 	if v := m.viewed["pr:acme/api#4127"]; len(v.want) != 0 || v.github["app/models/invoice.rb"] != "VIEWED" {
 		t.Errorf("not GitHub's, told: %+v", v)
 	}
-	press(m, "w") // (on to the next, though the window can't scroll)
+	press(m, "w") // on to the next, though the window can't scroll
 	_ = m.View()
 	if last() != "github_mark_viewed PR_9 new_name.rb on" {
 		t.Errorf("not the next one: %q", s.viewed)

@@ -75,7 +75,7 @@ func TestFetchIssue(t *testing.T) {
 	if n := s.times("sentry_issue_event 101"); n != 1 {
 		t.Errorf("fetched %d times", n)
 	}
-	showTab(m, tabMain) // (back on it: landed on its Agent tab, its agent done)
+	showTab(m, tabMain) // back on it: landed on its Agent tab, its agent done
 	press(m, "r")
 	if n := s.times("sentry_issue_event 101"); n != 2 {
 		t.Errorf("r: fetched %d times", n)
@@ -146,7 +146,7 @@ func TestIssueKeys(t *testing.T) {
 func TestIssueAgent(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "API-3F2")
-	press(m, "T") // (in a terminal: taken over, once confirmed)
+	press(m, "T") // in a terminal: taken over, once confirmed
 	if m.confirm == nil || m.confirm.yes != "Take it over" {
 		t.Fatalf("T: %+v", m.confirm)
 	}

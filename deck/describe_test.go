@@ -100,7 +100,7 @@ func TestDescribeNotMine(t *testing.T) {
 func TestDescribeTicket(t *testing.T) {
 	m, s := demoModel(t)
 	id := ""
-	for _, r := range m.visible { // (one fetched: the demo's others still coming, failing)
+	for _, r := range m.visible { // one fetched: the demo's others still coming, failing
 		if r.Ticket == nil {
 			continue
 		}
@@ -145,7 +145,7 @@ func TestEditSettings(t *testing.T) {
 		}
 		return func() tea.Msg { return done(nil) }
 	}
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{','}, Alt: true}) // (alt+,)
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{','}, Alt: true}) // alt+,
 	drain(m, cmd)
 	if file != settings.File() || missing(file) {
 		t.Fatalf("not the settings: %q", file)

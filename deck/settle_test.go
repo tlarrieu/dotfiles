@@ -53,7 +53,7 @@ func TestSettle(t *testing.T) {
 	}
 	delete(s.replies, "agent_set")
 
-	bottom := func() string { // (its last line)
+	bottom := func() string { // its last line
 		lines := strings.Split(strings.TrimRight(screen(m), "\n"), "\n")
 		return lines[len(lines)-1]
 	}
@@ -168,7 +168,7 @@ func TestModelNamed(t *testing.T) {
 			t.Errorf("%s: %q", id, got)
 		}
 	}
-	events(m, l, wire.Event{Kind: wire.Set, Model: "acme/big-v2"}) // (changed: named at once)
+	events(m, l, wire.Event{Kind: wire.Set, Model: "acme/big-v2"}) // changed: named at once
 	if got := ansi.Strip(m.runsOn()); !strings.HasPrefix(got, "Acme Big") {
 		t.Errorf("bottom line: %q", got)
 	}

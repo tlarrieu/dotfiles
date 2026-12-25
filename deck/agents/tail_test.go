@@ -21,7 +21,7 @@ func TestLastLines(t *testing.T) {
 		for _, end := range []string{"", "{\"half"} {
 			_ = os.WriteFile(file, []byte(b.String()+end), 0o600)
 			want := min(c.lines, 50)
-			if end != "" && c.lines >= 50 { // (one of the 50 the half line)
+			if end != "" && c.lines >= 50 { // one of the 50 the half line
 				want = 49
 			}
 			got := lastLines(file, 50)

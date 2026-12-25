@@ -125,13 +125,13 @@ func TestTypedBox(t *testing.T) {
 			t.Fatalf("%s: %d lines, not %d", k, len(after), len(before))
 		}
 		from, to := m.typedRows()
-		if from != 31 || to != 34 { // (6 rows under it, of 40)
+		if from != 31 || to != 34 { // 6 rows under it, of 40
 			t.Errorf("%s: rows %d to %d", k, from, to)
 		}
 		left := (m.width - typedWide - 2) / 2
 		for i := range before[:len(before)-1] {
 			was, now := before[i], after[i]
-			if i >= from && i < to { // (beside it)
+			if i >= from && i < to { // beside it
 				was, now = ansi.Cut(was, 0, left)+ansi.Cut(was, left+typedWide+2, m.width), ansi.Cut(now, 0, left)+ansi.Cut(now, left+typedWide+2, m.width)
 			}
 			if was != now {
@@ -165,7 +165,7 @@ func TestSearchBesideBox(t *testing.T) {
 				if m.search.on(m) == "" {
 					t.Fatalf("%d high, %s: %d out of sight", height, back, n)
 				}
-				m.View() // (drawn again: there still)
+				m.View() // drawn again: there still
 				from, to := m.typedRows()
 				for i, l := range strings.Split(m.View(), "\n") {
 					if i >= from && i < to && strings.Contains(ansi.Strip(l), fmt.Sprintf("line %d needle", n)) {
@@ -233,7 +233,7 @@ func TestSearchSteps(t *testing.T) {
 	if got := s.on(m); got != "90" {
 		t.Errorf("n after é: on %q", got)
 	}
-	press(m, "G", "N") // (scrolled off it: from the window)
+	press(m, "G", "N") // scrolled off it: from the window
 	if got := s.on(m); got != "150" {
 		t.Errorf("N from the end: on %q", got)
 	}
@@ -268,7 +268,7 @@ func TestSearchEsc(t *testing.T) {
 	}
 	press(m, "?")
 	typed(m, "needle")
-	press(m, "ctrl+c") // (as esc)
+	press(m, "ctrl+c") // as esc
 	if m.View(); m.search.typing || m.paneFrom != from {
 		t.Errorf("ctrl+c: typing %v, at %d", m.search.typing, m.paneFrom)
 	}
@@ -344,7 +344,7 @@ func TestSearchTyped(t *testing.T) {
 		t.Errorf("row %d, typed %q", m.cursor, m.search.input.Value())
 	}
 	press(m, "esc")
-	m.width = 60 // (the list alone)
+	m.width = 60 // the list alone
 	if m.detailShown() {
 		t.Fatal("details shown")
 	}

@@ -89,7 +89,7 @@ func TestLend(t *testing.T) {
 	told("one")
 	p.Send("two")
 	told("two")
-	time.Sleep(100 * time.Millisecond) // (some frames' worth)
+	time.Sleep(100 * time.Millisecond) // some frames' worth
 	if after := drawn(); after != before {
 		t.Errorf("written over it: %q", after[len(before):])
 	}

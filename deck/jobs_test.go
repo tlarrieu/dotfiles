@@ -22,7 +22,7 @@ func TestJobsTab(t *testing.T) {
 	if m.shownTab() != tabAgent || slices.Contains(m.tabPriority(r), tabJobs) {
 		t.Fatalf("landed on %d of %v", m.shownTab(), m.tabPriority(r))
 	}
-	press(m, "ctrl+tab") // (right after its agent's)
+	press(m, "ctrl+tab") // right after its agent's
 	if m.shownTab() != tabJobs {
 		t.Fatalf("ctrl+tab: tab %d", m.shownTab())
 	}
@@ -85,7 +85,7 @@ func TestJobsRead(t *testing.T) {
 }
 
 func TestRunSince(t *testing.T) {
-	if got := runSince("4194999"); time.Since(got) > time.Minute { // (past pid_max)
+	if got := runSince("4194999"); time.Since(got) > time.Minute { // past pid_max
 		t.Errorf("a process gone: %v", got)
 	}
 	if !runSince("-").IsZero() || !runSince("").IsZero() {

@@ -181,7 +181,7 @@ func TestHomeEndScrollDetails(t *testing.T) {
 	if m.scroll != 0 {
 		t.Errorf("end on the Agent tab: %d", m.scroll)
 	}
-	resize(m, splitMin-1, 30) // (the list alone)
+	resize(m, splitMin-1, 30) // the list alone
 	press(m, "end")
 	if m.cursor != len(m.visible)-1 {
 		t.Errorf("end, the details hidden: cursor %d", m.cursor)
@@ -217,7 +217,7 @@ func TestStickyHeader(t *testing.T) {
 // top, over the blank line under it
 func TestStickyHeaderDrawn(t *testing.T) {
 	m, _ := demoModel(t)
-	resize(m, 120, 4+1) // (4 lines)
+	resize(m, 120, 4+1) // 4 lines
 	press(m, "G")
 	m.View()
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
@@ -230,7 +230,7 @@ func TestStickyHeaderDrawn(t *testing.T) {
 // list snapped up to that header, no headless row on top
 func TestSnapToHeader(t *testing.T) {
 	m, _ := demoModel(t)
-	resize(m, 120, 5+1) // (5 lines)
+	resize(m, 120, 5+1) // 5 lines
 	m.viewList(120)
 	first := slices.IndexFunc(m.visible, func(r *board.Row) bool { return sectionOf(r) == board.Mine })
 	if first < 0 {
@@ -269,7 +269,7 @@ func TestClick(t *testing.T) {
 	if m.cursor != want || m.full() {
 		t.Errorf("a row: cursor %d, want %d, full %v", m.cursor, want, m.full())
 	}
-	click(10, 0) // (Inbox's header, or one pinned)
+	click(10, 0) // Inbox's header, or one pinned
 	if m.cursor != want {
 		t.Errorf("a header: cursor %d", m.cursor)
 	}
@@ -314,11 +314,11 @@ func TestWheelFetchesAtRest(t *testing.T) {
 	m.cursor = at - 1
 	n := len(s.called)
 	_, rest := m.Update(tea.MouseMsg{X: 10, Y: 5, Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
-	drain(m, rest) // (drain waits 100ms: not wheelRest)
+	drain(m, rest) // drain waits 100ms: not wheelRest
 	if m.cursor != at || len(s.called) != n {
 		t.Fatalf("cursor %d (want %d), called %q", m.cursor, at, s.called[n:])
 	}
-	drain(m, func() tea.Msg { return wheelRestMsg(m.wheelSeq - 1) }) // (an earlier notch's)
+	drain(m, func() tea.Msg { return wheelRestMsg(m.wheelSeq - 1) }) // an earlier notch's
 	if len(s.called) != n {
 		t.Errorf("an earlier notch: called %q", s.called[n:])
 	}
@@ -397,7 +397,7 @@ func TestHideDone(t *testing.T) {
 // (at the bottom, scrolled down to it)
 func TestDoneLineInSight(t *testing.T) {
 	m, _ := demoModel(t)
-	resize(m, 140, 5+1) // (5 lines)
+	resize(m, 140, 5+1) // 5 lines
 	press(m, "b")
 	m.cursor = 0
 	m.offset = 0
@@ -479,7 +479,7 @@ func TestHelpFits(t *testing.T) {
 		}
 		press(m, "g", "?")
 	}
-	resize(m, 155, 41) // (my window's: whole)
+	resize(m, 155, 41) // my window's: whole
 	if n := lipgloss.Height(m.viewHelp(m.listHeight())); n > m.listHeight() {
 		t.Errorf("155x41: %d lines, scrolled", n)
 	}
@@ -555,7 +555,7 @@ func TestScrollCardLine(t *testing.T) {
 			break
 		}
 	}
-	head := tabs + 3 // (its card's bottom: a rule, the ticket's card joined)
+	head := tabs + 3 // its card's bottom: a rule, the ticket's card joined
 	if tabs < 0 || !strings.Contains(before[tabs+2], "INV-31 ") || !strings.HasPrefix(strings.TrimSpace(before[head]), "├") ||
 		!strings.HasPrefix(strings.TrimSpace(before[head+1]), "│") {
 		t.Fatalf("no title, then a card joined, under the tabs:\n%s", strings.Join(before, "\n"))
@@ -568,7 +568,7 @@ func TestScrollCardLine(t *testing.T) {
 	if !strings.Contains(after[head], "├┄") || !strings.Contains(after[head], "↑ 1 line ") {
 		t.Errorf("the line above not told on the head's rule: %q", after[head])
 	}
-	for i := head + 1; i < len(after)-3; i++ { // (the pane's last line: what's below told, see torn)
+	for i := head + 1; i < len(after)-3; i++ { // the pane's last line: what's below told, see torn
 		if after[i] != before[i+1] {
 			t.Errorf("line %d: %q, want %q (a line up)", i, after[i], before[i+1])
 		}
@@ -594,7 +594,7 @@ func TestTorn(t *testing.T) {
 		}
 		return out
 	}
-	window := card[2:5] // (b, c, d)
+	window := card[2:5] // b, c, d
 	if g := got(window, 2, 2); g[0] != "╭┄┄┄ ↑ 3 lines ┄┄┄┄╮" || g[1] != ansi.Strip(window[1]) || g[2] != "╰┄┄┄ ↓ 3 lines ┄┄┄┄╯" {
 		t.Errorf("a card cut: %q", g)
 	}
@@ -628,7 +628,7 @@ func TestScrollHoldsOnRedraw(t *testing.T) {
 		for i := range 9 {
 			n++
 			parent := "-"
-			if i%4 == 3 { // (some sub-issues)
+			if i%4 == 3 { // some sub-issues
 				parent = "INV-" + itoa(n-1)
 			}
 			recs = append(recs, source.Record{"kind": "ticket", "id": "INV-" + itoa(n), "title": "Ticket " + itoa(n), "state": "Todo",

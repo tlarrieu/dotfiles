@@ -13,7 +13,7 @@ import (
 )
 
 // setupWorld: a world, a worktree's git dir with its setup pending, a
-// notify-send keeping what it's told (see notified)
+// notify-send keeping what it's told
 func setupWorld(t *testing.T) (*world, string) {
 	t.Helper()
 	w := newWorld(t, "")
@@ -101,7 +101,7 @@ func TestSetupWait(t *testing.T) {
 	_ = os.WriteFile(hook, []byte("#!/bin/sh\nsleep 0.6\n"), 0o755)
 	done := make(chan time.Time, 1)
 	go func() {
-		time.Sleep(300 * time.Millisecond) // (pending a while: its shell slow to run it)
+		time.Sleep(300 * time.Millisecond) // pending a while: its shell slow to run it
 		Setup([]string{gitDir, hook, "/primary"})
 		done <- time.Now()
 	}()
@@ -155,7 +155,7 @@ func TestSpawnTimes(t *testing.T) {
 	out.Reset()
 	SpawnTimes(nil, &out)
 	got := out.String()
-	var lines []string // (its columns' padding aside)
+	var lines []string // its columns' padding aside
 	for _, l := range strings.Split(got, "\n") {
 		lines = append(lines, strings.Join(strings.Fields(l), " "))
 	}
