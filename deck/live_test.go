@@ -334,3 +334,32 @@ func TestLiveEnded(t *testing.T) {
 		t.Errorf("bottom line: %q", got)
 	}
 }
+
+// Watched anew mid-turn (the daemon restarted), the turn told again from its
+// start: what was said before a prompt taken in since isn't new
+func TestLiveToldAgain(t *testing.T) {
+	entry := func(k transcript.Kind, text string) transcript.Entry { return transcript.Entry{Kind: k, Text: text} }
+	message := func(text string) wire.Event { return wire.Event{Kind: wire.Message, Text: text} }
+	running := wire.Event{Kind: wire.State, State: "running"}
+	for name, c := range map[string]struct {
+		read []transcript.Entry
+		told []wire.Event
+	}{
+		"nothing said since": {[]transcript.Entry{entry(transcript.Text, "Reading the list."), entry(transcript.Prompt, "By the way")},
+			[]wire.Event{message("Reading the list."), running}},
+		"let go of, its next kept": {[]transcript.Entry{entry(transcript.Prompt, "By the way"), entry(transcript.Text, "Got it.")},
+			[]wire.Event{message("Reading the list."), message("Got it."), running}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _, l := liveModel(t)
+			m.selected().Agent = "running"
+			m.logs["1"] = &agentLog{entries: c.read}
+			if events(m, l, c.told...); len(l.said) > 0 {
+				t.Errorf("taken as new: %q", l.said)
+			}
+			if events(m, l, message("Reading the list.")); len(l.said) != 1 { // said again
+				t.Errorf("new, not shown: %q", l.said)
+			}
+		})
+	}
+}

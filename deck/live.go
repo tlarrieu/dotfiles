@@ -28,6 +28,7 @@ type liveAgent struct {
 	partial string
 	failed  string // why its last turn failed or was cut short; "" if not.
 	over    bool
+	caught  bool            // its turn so far told: what comes is new
 	asks    []*agentRequest // what it asks of me, oldest first
 	seenAt  time.Time
 	model   string // its model; "" not told.
@@ -183,15 +184,20 @@ func (m *model) gotLive(msg liveMsg) tea.Cmd {
 			l.partial += e.Text
 		case wire.Message:
 			l.partial = ""
-			if text := saidText(e.Text); text != "" && !slices.Contains(m.justRead(l.session), text) {
+			switch text := saidText(e.Text); {
+			case text == "":
+			case slices.Contains(m.textsRead(l.session, !l.caught), text): // read already, so those before it too
+				l.said = nil
+			default:
 				l.said = append(l.said, text)
 			}
 		case wire.Over:
 			l.partial, l.failed = "", ""
-			if text := saidText(e.Text); e.Failed && !slices.Contains(m.justRead(l.session), text) {
+			if text := saidText(e.Text); e.Failed && !slices.Contains(m.textsRead(l.session, false), text) {
 				l.failed = text
 			}
 		case wire.State:
+			l.caught = true
 			if l.over = e.State != "running" && e.State != "attention"; !l.over {
 				l.failed = ""
 			}
@@ -225,14 +231,15 @@ func (l *liveAgent) asked() *agentRequest {
 
 func saidText(s string) string { return strings.TrimSpace(clean.String(s)) }
 
-// justRead: what it said since my last prompt.
-func (m *model) justRead(session string) []string {
+// textsRead: what it said since my last prompt (all: before it too: a prompt
+// of mine may come mid-turn), as its transcript has it.
+func (m *model) textsRead(session string, all bool) []string {
 	log := m.logs[session]
 	if log == nil {
 		return nil
 	}
 	var out []string
-	for i := len(log.entries) - 1; i >= 0 && log.entries[i].Kind != transcript.Prompt; i-- {
+	for i := len(log.entries) - 1; i >= 0 && (all || log.entries[i].Kind != transcript.Prompt); i-- {
 		if log.entries[i].Kind == transcript.Text {
 			out = append(out, log.entries[i].Text)
 		}
@@ -240,7 +247,8 @@ func (m *model) justRead(session string) []string {
 	return out
 }
 
-// liveRead: drops what the transcript now holds; an empty read with its turn
+// liveRead: drops what the transcript now holds, and what was said before
+// (it's written in order); an empty read with its turn
 // over drops all.
 func (m *model) liveRead(session string, entries []transcript.Entry) {
 	l := m.live
@@ -252,7 +260,7 @@ func (m *model) liveRead(session string, entries []transcript.Entry) {
 	}
 	for _, e := range entries {
 		if i := slices.Index(l.said, e.Text); e.Kind == transcript.Text && i >= 0 {
-			l.said = slices.Delete(l.said, i, i+1)
+			l.said = slices.Delete(l.said, 0, i+1)
 		}
 	}
 }
