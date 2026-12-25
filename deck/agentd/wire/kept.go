@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"deck/files"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -38,11 +39,7 @@ func (k Kept) Keep() error {
 	if err != nil {
 		return err
 	}
-	file := keptFile(k.ID)
-	if err := os.WriteFile(file+".tmp", b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(file+".tmp", file)
+	return files.Write(keptFile(k.ID), b, 0o600)
 }
 
 // Forget: agent id over: resumed no more

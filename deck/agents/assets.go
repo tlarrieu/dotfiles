@@ -2,6 +2,7 @@ package agents
 
 import (
 	"bytes"
+	"deck/files"
 	"embed"
 	"os"
 	"path/filepath"
@@ -31,10 +32,7 @@ func asset(name string) string {
 	if os.MkdirAll(filepath.Dir(path), 0o755) != nil {
 		return ""
 	}
-	// (written whole, then moved in: a notification never sees half of it)
-	tmp := path + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) != nil || os.Rename(tmp, path) != nil {
-		_ = os.Remove(tmp)
+	if files.Write(path, b, 0o644) != nil {
 		return ""
 	}
 	return path

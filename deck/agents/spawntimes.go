@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"deck/files"
 	"deck/source"
 )
 
@@ -54,7 +55,7 @@ func spawnMark(phase string) {
 		if b, err := os.ReadFile(file); err == nil {
 			lines := strings.SplitAfter(strings.TrimSuffix(string(b), "\n"), "\n")
 			if len(lines) > spawnTimesKept {
-				_ = replaceFile(file, []byte(strings.Join(lines[len(lines)-spawnTimesKept:], "")+"\n"))
+				_ = files.Write(file, []byte(strings.Join(lines[len(lines)-spawnTimesKept:], "")+"\n"), 0o644)
 			}
 		}
 	}
@@ -68,15 +69,6 @@ func spawnMarked(phase string) bool {
 	}
 	b, err := os.ReadFile(spawnTimesFile())
 	return err == nil && strings.Contains(string(b), " "+id+" "+phase+"\n")
-}
-
-// replaceFile: file written anew whole, never seen half written
-func replaceFile(file string, data []byte) error {
-	tmp := file + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, file)
 }
 
 // SpawnTimes: deck agent spawn-times [n]: the last n spawns (5), each its

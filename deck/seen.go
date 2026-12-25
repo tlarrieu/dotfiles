@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"deck/board"
+	"deck/files"
 	"deck/source"
 )
 
@@ -135,16 +136,13 @@ func readMarks(file string, each func(key, a, b string)) {
 }
 
 // writeMarks: a marks file written over with lines, sorted (its
-// directory made; written aside, then renamed into place)
+// directory made)
 func writeMarks(file string, lines []string) {
 	sort.Strings(lines)
 	if os.MkdirAll(filepath.Dir(file), 0o700) != nil {
 		return
 	}
-	tmp := file + ".tmp"
-	if os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600) == nil {
-		_ = os.Rename(tmp, file)
-	}
+	_ = files.Write(file, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 }
 
 // saveSeen: the marks to keep, on the clock's next tick (see flushSeen): a

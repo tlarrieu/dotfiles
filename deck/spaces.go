@@ -15,6 +15,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/files"
 	"deck/source"
 )
 
@@ -267,10 +268,7 @@ func (m *model) keepList(kind, team string, c teamList, write bool) {
 	m.lists[kind+"/"+team] = c
 	dir := filepath.Join(m.listsDir, kind)
 	if write && m.listsDir != "" && os.MkdirAll(dir, 0o755) == nil {
-		file := filepath.Join(dir, url.PathEscape(team))
-		if os.WriteFile(file+".tmp", []byte(strings.Join(c.lines, "\n")+"\n"), 0o644) == nil {
-			_ = os.Rename(file+".tmp", file)
-		}
+		_ = files.Write(filepath.Join(dir, url.PathEscape(team)), []byte(strings.Join(c.lines, "\n")+"\n"), 0o644)
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 
+	"deck/files"
 	"deck/mcp"
 	"deck/settings"
 	"deck/source"
@@ -78,15 +79,6 @@ func locked(path string, f func() error) error {
 	return f()
 }
 
-// replace: path written over with data, aside first
-func replace(path string, data []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
 // Issue: a ticket, as deck's Ticket tab reads it: its description in
 // full, its relations, its pull requests, its comments (the latest 20,
 // oldest first, their authors' usernames), JSON: linear_issue
@@ -141,7 +133,7 @@ func Issue(ctx context.Context, id string) (string, error) {
 			for k, v := range found {
 				users[k] = v
 			}
-			return replace(usersFile(), []byte(lit(users)+"\n"))
+			return files.Write(usersFile(), []byte(lit(users)+"\n"), 0o644)
 		})
 	}
 	delete(all, "found")
@@ -272,6 +264,6 @@ func Acknowledge(id, comment string) error {
 		if n := len(lines); n > 0 && !strings.HasSuffix(lines[n-1], "\n") {
 			lines[n-1] += "\n" // (a last line unended: ended, the new one on its own)
 		}
-		return replace(file, []byte(strings.Join(lines, "")+id+"\t"+comment+"\n"))
+		return files.Write(file, []byte(strings.Join(lines, "")+id+"\t"+comment+"\n"), 0o644)
 	})
 }

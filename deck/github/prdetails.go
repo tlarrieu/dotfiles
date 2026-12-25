@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"deck/files"
 	"deck/settings"
 	"deck/source"
 )
@@ -736,10 +737,7 @@ func (c *Client) memberships(ctx context.Context, env DetailsEnv, org string, d 
 		}
 	}
 	if data, err := json.Marshal(out); err == nil && os.MkdirAll(env.MembershipsDir, 0o755) == nil {
-		tmp := fmt.Sprintf("%s.%d", kept, os.Getpid())
-		if os.WriteFile(tmp, append(data, '\n'), 0o644) == nil {
-			_ = os.Rename(tmp, kept)
-		}
+		_ = files.Write(kept, append(data, '\n'), 0o644)
 		if entries, err := os.ReadDir(env.MembershipsDir); err == nil {
 			for _, e := range entries {
 				if info, err := e.Info(); err == nil && strings.HasSuffix(e.Name(), ".json") && time.Since(info.ModTime()) > 24*time.Hour {

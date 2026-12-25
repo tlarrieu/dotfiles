@@ -12,6 +12,7 @@ import (
 
 	"deck/agents"
 	"deck/board"
+	"deck/files"
 	"deck/source"
 )
 
@@ -32,9 +33,7 @@ func pidFile() string { return filepath.Join(filepath.Dir(source.AgentsDir()), "
 // (unless another deck's since)
 func writePid() func() {
 	file, pid := pidFile(), strconv.Itoa(os.Getpid())
-	tmp := file + "." + pid
-	if os.WriteFile(tmp, []byte(pid+"\n"), 0o600) != nil || os.Rename(tmp, file) != nil {
-		_ = os.Remove(tmp)
+	if files.Write(file, []byte(pid+"\n"), 0o600) != nil {
 		return func() {}
 	}
 	return func() {

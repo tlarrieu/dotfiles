@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"deck/files"
 	"deck/source"
 )
 
@@ -645,19 +646,7 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 	if kept == 0 {
 		return "", nil
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".*")
-	if err != nil {
-		return "", err
-	}
-	_, err = tmp.WriteString(rest.String())
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), file)
-	}
-	if err != nil {
-		os.Remove(tmp.Name())
+	if err := files.Write(file, []byte(rest.String()), 0o600); err != nil {
 		return "", err
 	}
 	return fmt.Sprintf("unacknowledged %d", kept), nil

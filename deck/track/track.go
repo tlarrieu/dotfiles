@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"deck/files"
 	"deck/github"
 	"deck/settings"
 	"deck/source"
@@ -406,7 +407,7 @@ func EmitAsync(signal string) {
 	}
 }
 
-// WriteCache: its cache written over (aside, then renamed), its lines
+// WriteCache: its cache written over, its lines
 // ended, blank ones dropped
 func (t *T) WriteCache(lines []string) error {
 	var b strings.Builder
@@ -434,17 +435,13 @@ func (t *T) Emit(tell func(signal string), signal string) {
 	}
 }
 
-// Replace: path written over with data (aside, then renamed); left as it
+// Replace: path written over with data; left as it
 // is, holding it already (deck reads its directory again as it changes)
 func Replace(path, data string) error {
 	if was, err := os.ReadFile(path); err == nil && string(was) == data {
 		return nil
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(data), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return files.Write(path, []byte(data), 0o644)
 }
 
 // Lines: a file's lines (none: missing)

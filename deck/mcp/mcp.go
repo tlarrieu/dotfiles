@@ -23,6 +23,7 @@ import (
 	"syscall"
 	"time"
 
+	"deck/files"
 	"deck/settings"
 	"deck/source"
 )
@@ -126,7 +127,7 @@ func load(path string) map[string]any {
 	return out
 }
 
-// save: path written over (mode 600), aside first, then renamed into place
+// save: path written over
 func save(v any, path string) error {
 	if err := os.MkdirAll(state(), 0o755); err != nil {
 		return err
@@ -135,11 +136,7 @@ func save(v any, path string) error {
 	if err != nil {
 		return err
 	}
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return files.Write(path, b, 0o600)
 }
 
 func str(v any) string { s, _ := v.(string); return s }

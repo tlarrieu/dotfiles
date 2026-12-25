@@ -9,6 +9,7 @@ package settings
 
 import (
 	"bytes"
+	"deck/files"
 	"encoding/json"
 	"errors"
 	"os"
@@ -228,21 +229,7 @@ func SetKeys(keys []string, value json.RawMessage) error {
 		return err
 	}
 	out.WriteByte('\n')
-	tmp, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".*")
-	if err != nil {
-		return err
-	}
-	_, err = tmp.Write(out.Bytes())
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(tmp.Name(), file)
-	}
-	if err != nil {
-		os.Remove(tmp.Name())
-	}
-	return err
+	return files.Write(file, out.Bytes(), 0o600)
 }
 
 // setIn: obj (JSON: an object, else null) with keys' value set, compact,

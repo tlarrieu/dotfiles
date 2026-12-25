@@ -11,6 +11,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/files"
 	"deck/source"
 )
 
@@ -119,14 +120,7 @@ func pruneAcked(file string, listed map[string]bool) {
 	if len(keep) > 0 {
 		out = strings.Join(keep, "\n") + "\n"
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(file), filepath.Base(file)+".*")
-	if err != nil {
-		return
-	}
-	_, err = tmp.WriteString(out)
-	if tmp.Close() != nil || err != nil || os.Rename(tmp.Name(), file) != nil {
-		_ = os.Remove(tmp.Name())
-	}
+	_ = files.Write(file, []byte(out), 0o600)
 }
 
 // acknowledgeTalk: e on a ticket done but talked about since, or in

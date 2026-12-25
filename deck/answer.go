@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"deck/clean"
+	"deck/files"
 	"deck/source"
 )
 
@@ -336,12 +337,7 @@ func writeAnswer(session, id string, decision map[string]any) error {
 	if err != nil {
 		return err
 	}
-	file := filepath.Join(requestsDir(), session+".answer")
-	tmp := file + ".deck"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, file)
+	return files.Write(filepath.Join(requestsDir(), session+".answer"), data, 0o600)
 }
 
 // requestCard: session's request, a card under its transcript: what it

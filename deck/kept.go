@@ -8,6 +8,7 @@ import (
 
 	"deck/board"
 	"deck/clean"
+	"deck/files"
 	"deck/source"
 )
 
@@ -28,17 +29,12 @@ func keptName(key string) string {
 	return strings.NewReplacer(":", "_", "/", "_", "#", "_").Replace(key) + ".json"
 }
 
-// keep: out, key's answer, kept in dir ("": not kept), written aside then
-// renamed into place
+// keep: out, key's answer, kept in dir ("": not kept)
 func keep(dir, key, out string) {
 	if dir == "" || os.MkdirAll(dir, 0o700) != nil {
 		return
 	}
-	file := filepath.Join(dir, keptName(key))
-	tmp := file + ".tmp"
-	if os.WriteFile(tmp, []byte(out), 0o600) == nil {
-		_ = os.Rename(tmp, file)
-	}
+	_ = files.Write(filepath.Join(dir, keptName(key)), []byte(out), 0o600)
 }
 
 // loadKept: the details kept in dir (those keptFor old and more: deleted),

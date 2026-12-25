@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"deck/agentd/wire"
+	"deck/files"
 	"deck/source"
 )
 
@@ -168,10 +169,7 @@ func PromptTold(text, label string) error {
 	data, _ := os.ReadFile(told)
 	if lines := bytes.SplitAfter(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")); len(lines) > 600 {
 		kept := append(bytes.Join(lines[len(lines)-500:], nil), '\n')
-		if err := os.WriteFile(told+".new", kept, 0o644); err != nil {
-			return err
-		}
-		return os.Rename(told+".new", told)
+		return files.Write(told, kept, 0o644)
 	}
 	return nil
 }

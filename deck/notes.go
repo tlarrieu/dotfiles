@@ -14,6 +14,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
+	"deck/files"
 	"deck/source"
 )
 
@@ -113,8 +114,7 @@ func migrateNotes(dir string) {
 	_ = os.Remove(old)
 }
 
-// writeNote: key's note text in dir ("": its file gone), written aside
-// then renamed into place (deck, agents: writing at once, none half read)
+// writeNote: key's note text in dir ("": its file gone)
 func writeNote(dir, key, text string) error {
 	file := noteFile(dir, key)
 	if text = strings.TrimSpace(text); text == "" {
@@ -126,19 +126,7 @@ func writeNote(dir, key, text string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".note-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name()) // (renamed: nothing left to remove)
-	if _, err := tmp.WriteString(text + "\n"); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), file)
+	return files.Write(file, []byte(text+"\n"), 0o600)
 }
 
 // notesMsg: the notes, read again (an agent wrote one, see watchNotes)

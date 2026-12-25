@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"deck/files"
 	_ "embed"
 	"encoding/json"
 	"os"
@@ -148,11 +149,7 @@ func backOf(c string) lipgloss.Style {
 func colorCode(keys []codeKey) (colored, error) {
 	script := filepath.Join(os.TempDir(), "deck-code.lua")
 	if old, err := os.ReadFile(script); err != nil || !bytes.Equal(old, codeLua) {
-		tmp := script + "." + itoa(os.Getpid())
-		if err := os.WriteFile(tmp, codeLua, 0o600); err != nil {
-			return colored{}, err
-		}
-		if err := os.Rename(tmp, script); err != nil {
+		if err := files.Write(script, codeLua, 0o600); err != nil {
 			return colored{}, err
 		}
 	}

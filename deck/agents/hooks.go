@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"deck/files"
 	"deck/source"
 )
 
@@ -63,9 +64,7 @@ func ClaudeAsk(in io.Reader, out io.Writer) int {
 	if err != nil {
 		return 0
 	}
-	temp := request + "." + strconv.Itoa(os.Getpid())
-	if os.WriteFile(temp, append(body, '\n'), 0o644) != nil || os.Rename(temp, request) != nil {
-		_ = os.Remove(temp)
+	if files.Write(request, append(body, '\n'), 0o644) != nil {
 		return 0 // (no request written: nothing to wait for)
 	}
 	// Gone with it: its request, unless another's since (the next one
@@ -85,7 +84,6 @@ func ClaudeAsk(in io.Reader, out io.Writer) int {
 		if got, _ := idOf(request); got == id {
 			_ = os.Remove(request)
 		}
-		_ = os.Remove(temp)
 	}
 	defer cleanup()
 	signals := make(chan os.Signal, 1)
@@ -269,13 +267,9 @@ func ClaudeChanged(in io.Reader, out io.Writer) int {
 		return 0
 	}
 
-	// deck: told, the session's file written anew (renamed into place:
-	// read whole), kind and tickets tab separated
+	// deck: told, the session's file written anew, kind and tickets tab separated
 	if dir := source.TouchedDir(); os.MkdirAll(dir, 0o755) == nil {
-		temp := filepath.Join(dir, "."+payload.Session+"."+strconv.Itoa(os.Getpid()))
-		if os.WriteFile(temp, []byte(kind+"\t"+strings.Join(tickets, " ")+"\n"), 0o644) == nil {
-			_ = os.Rename(temp, filepath.Join(dir, payload.Session))
-		}
+		_ = files.Write(filepath.Join(dir, payload.Session), []byte(kind+"\t"+strings.Join(tickets, " ")+"\n"), 0o644)
 	}
 
 	switch kind {

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"deck/files"
 	"deck/source"
 )
 
@@ -46,8 +47,7 @@ func readFile(path string) (source.Record, bool) {
 	return r, true
 }
 
-// writeFile: a state file written at once (through a rename): readers
-// never see it half written; what's missing, -
+// writeFile: a state file, what's missing as -
 func writeFile(path string, r source.Record) error {
 	values := make([]string, len(fields))
 	for i, f := range fields {
@@ -56,22 +56,7 @@ func writeFile(path string, r source.Record) error {
 			values[i] = "-"
 		}
 	}
-	tmp, err := os.CreateTemp(source.AgentsDir(), ".write.")
-	if err != nil {
-		return err
-	}
-	_, err = tmp.WriteString(strings.Join(values, " ") + "\n")
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		_ = os.Chmod(tmp.Name(), 0o600) // (as mktemp made them)
-		err = os.Rename(tmp.Name(), path)
-	}
-	if err != nil {
-		_ = os.Remove(tmp.Name())
-	}
-	return err
+	return files.Write(path, []byte(strings.Join(values, " ")+"\n"), 0o600)
 }
 
 // detach: a command run, not waited for (its output dropped)
