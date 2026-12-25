@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
@@ -43,7 +42,7 @@ func TestTalkBoxReply(t *testing.T) {
 		t.Fatalf("not a reply's box: %+v", m.ask)
 	}
 	typed(m, "Agreed")
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	said, label, typedAt, next := lineOf(lines, "Suggested change"), lineOf(lines, gComment+"  Agreed")-1, lineOf(lines, gComment+"  Agreed"), lineOf(lines, "alice ·")
 	if said < 0 || label <= said || typedAt != label+1 || next <= typedAt {
 		t.Fatalf("not under bob's, before alice's (%d, %d, %d, %d):\n%s", said, label, typedAt, next, strings.Join(lines, "\n"))
@@ -61,7 +60,7 @@ func TestTalkBoxReply(t *testing.T) {
 	if m.ask != nil {
 		t.Error("still open")
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "Agreed") || !strings.Contains(view, "draft") {
+	if view := screen(m); !strings.Contains(view, "Agreed") || !strings.Contains(view, "draft") {
 		t.Errorf("not shown, a draft:\n%s", view)
 	}
 }
@@ -74,7 +73,7 @@ func TestTalkBoxEdit(t *testing.T) {
 	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.edit {
 		t.Fatalf("not an edit's box: %+v", m.ask)
 	}
-	view := ansi.Strip(m.View())
+	view := screen(m)
 	if strings.Count(view, "Fair: moving it") != 1 || !strings.Contains(view, gComment+"  Fair: moving it") || !strings.Contains(view, "alice · 4h ago") || strings.Contains(view, "my comment of") { // (its head kept, its label not told)
 		t.Fatalf("not in its place:\n%s", view)
 	}
@@ -141,7 +140,7 @@ func TestTalkBoxInSight(t *testing.T) {
 	if strings.Count(m.ask.input.Value(), "\n") != 6 {
 		t.Fatalf("not 7 lines: %q", m.ask.input.Value())
 	}
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	if lineOf(lines, "alice · 4h ago") < 0 || strings.Count(strings.Join(lines, "\n"), "more") < 6 {
 		t.Fatalf("not all of it in sight:\n%s", strings.Join(lines, "\n"))
 	}
@@ -153,7 +152,7 @@ func TestTalkBoxFallsBack(t *testing.T) {
 	press(m, "c")
 	m.ask.talk.key = "gone"
 	m.View()
-	if m.ask == nil || m.ask.talk != nil || !strings.Contains(ansi.Strip(m.View()), "reply on acme/api#4127") {
+	if m.ask == nil || m.ask.talk != nil || !shown(m, "reply on acme/api#4127") {
 		t.Fatal("not the dialog")
 	}
 	typed(m, "Long one")
@@ -170,7 +169,7 @@ func TestTalkBoxMentions(t *testing.T) {
 	people := []person{{handle: "bob", name: "Bob", insert: "@bob"}, {handle: "bea", name: "Béa", insert: "@bea"}}
 	m.ask.people = func() []person { return people }
 	typed(m, "@b")
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	input, listed, next := lineOf(lines, gComment+"  @b"), lineOf(lines, "@bea"), lineOf(lines, "alice ·")
 	if input < 0 || listed <= input+1 || next <= listed {
 		t.Fatalf("not listed under its input (%d, %d, %d):\n%s", input, listed, next, strings.Join(lines, "\n"))
@@ -194,7 +193,7 @@ func TestNewBox(t *testing.T) {
 		t.Fatalf("not its box, or full screen (beside the list, as it was): %+v", m.ask)
 	}
 	typed(m, "Shipping it")
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	input, last := lineOf(lines, gComment+"  Shipping it"), lineOf(lines, "erin approved")
 	label := input - 1 // (its top border, no label)
 	if last < 0 || label <= last || input < len(lines)-4 || !strings.Contains(lines[label], "╭─") || strings.Contains(lines[label], "a new comment") {
@@ -212,9 +211,7 @@ func TestNewBox(t *testing.T) {
 // Esc: what's typed kept, back in it next time; beside the list again; c
 // with nothing to put the cursor on: it too
 func TestNewBoxDraft(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
 	press(m, "C")
 	typed(m, "Later")
@@ -255,7 +252,7 @@ func TestNewBoxScrolls(t *testing.T) {
 	}
 	press(m, "alt+enter")
 	typed(m, "more")
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	if last, box := lineOf(lines, "erin approved"), lineOf(lines, "more"); m.scroll > 0 || last < 0 || box <= last {
 		t.Errorf("not kept at its end as it grew: %d (%d, %d)", m.scroll, last, box)
 	}
@@ -264,9 +261,7 @@ func TestNewBoxScrolls(t *testing.T) {
 // The open box in its comment's frame, the rule over it too (in the
 // accent); its glyph two cells wide, a space more after it
 func TestTalkBoxFramed(t *testing.T) {
-	was := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+	colorsOn(t, termenv.TrueColor)
 	m, _ := boxedModel(t, "k1")
 	m.gen++
 	press(m, "c")
@@ -293,7 +288,7 @@ func TestTalkBoxDraftShown(t *testing.T) {
 	press(m, "c")
 	typed(m, "Agreed")
 	press(m, "esc")
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	said, draft, next := lineOf(lines, "currency.round(amount)"), lineOf(lines, gComment+"  Agreed"), lineOf(lines, "alice ·")
 	if draft <= said || next <= draft || lineOf(lines, "· draft") >= 0 { // (no title)
 		t.Fatalf("not under bob's, dimmed (%d, %d, %d):\n%s", said, draft, next, strings.Join(lines, "\n"))
@@ -301,7 +296,7 @@ func TestTalkBoxDraftShown(t *testing.T) {
 	press(m, "esc", "C")
 	typed(m, "Later")
 	press(m, "esc")
-	lines = strings.Split(ansi.Strip(m.View()), "\n")
+	lines = strings.Split(screen(m), "\n")
 	if at := lineOf(lines, gComment+"  Later"); at < len(lines)-5 || strings.Contains(lines[at-1], "draft") {
 		t.Errorf("a new comment's not at the bottom:\n%s", strings.Join(lines, "\n"))
 	}
@@ -367,7 +362,7 @@ func TestLineModeUnsent(t *testing.T) {
 		drawn(m, "k")
 	}
 	on()
-	if !strings.Contains(ansi.Strip(m.View()), "Half a thought") {
+	if !shown(m, "Half a thought") {
 		t.Fatal("not shown")
 	}
 	drawn(m, "c")
@@ -378,7 +373,7 @@ func TestLineModeUnsent(t *testing.T) {
 	m.View()
 	on()
 	drawn(m, "x")
-	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Half a thought") {
+	if m.confirm == nil || !shown(m, "Half a thought") {
 		t.Fatalf("x: not asked first, showing it: %q", m.note)
 	}
 	n := len(m.talkDrafts)
@@ -388,7 +383,7 @@ func TestLineModeUnsent(t *testing.T) {
 	}
 	on()
 	drawn(m, "x", "y")
-	if len(m.talkDrafts) != 0 || strings.Contains(ansi.Strip(m.View()), "Half a thought") || m.lines == nil {
+	if len(m.talkDrafts) != 0 || shown(m, "Half a thought") || m.lines == nil {
 		t.Fatalf("x: not discarded: %v", m.talkDrafts)
 	}
 }
@@ -405,7 +400,7 @@ func TestNewBoxSending(t *testing.T) {
 	press(m, "C")
 	typed(m, "Shipping it")
 	press(m, "enter")
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	head, body := lineOf(lines, gSending+" sending…"), lineOf(lines, "Shipping it")
 	if head < 1 || body != head+2 || !strings.HasPrefix(strings.TrimSpace(lines[head-1]), "╭┄") || !strings.HasPrefix(strings.TrimSpace(lines[body]), "┆") {
 		t.Fatalf("not told sending, dashed (%d, %d):\n%s", head, body, strings.Join(lines, "\n"))

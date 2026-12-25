@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 // cc on a ticket's Discussion tab: my latest comment selected, its text
@@ -33,13 +31,13 @@ func TestEditCommentTicket(t *testing.T) {
 		t.Fatalf("not my latest: %+v", m.ask)
 	}
 	// Its box in its place, its thread around it
-	view := ansi.Strip(m.View())
+	view := screen(m)
 	if strings.Count(view, "Latest of mine") != 1 || !strings.Contains(view, "Erin's") || !strings.Contains(view, "Me commented · 1h ago") { // (its head kept)
 		t.Fatalf("not edited in place, in its thread:\n%s", view)
 	}
 	typed(m, " (edited)")
 	press(m, "enter")
-	if !strings.Contains(strings.Join(s.called, "\n"), "linear_edit_comment c2 Latest of mine (edited)") {
+	if s.times("linear_edit_comment c2 Latest of mine (edited)") == 0 {
 		t.Errorf("called: %q", s.called)
 	}
 	if s.last(s.called) != "linear_issue INV-31" || m.note != "" || len(s.told) > 0 {
@@ -51,7 +49,7 @@ func TestEditCommentTicket(t *testing.T) {
 	m.talk = nil
 	m.View()
 	press(m, "c", "c", "enter")
-	if strings.Contains(strings.Join(s.called, "\n"), "linear_edit_comment") || m.note != "" {
+	if s.times("linear_edit_comment") > 0 || m.note != "" {
 		t.Errorf("unchanged, called: %q, note %q", s.called, m.note)
 	}
 	d.Comments = d.Comments[1:2]
@@ -87,7 +85,7 @@ func TestEditCommentPR(t *testing.T) {
 	}
 	typed(m, " Done.")
 	press(m, "enter")
-	if !strings.Contains(strings.Join(s.called, "\n"), "github_edit_comment PRRC_1 Fair: moving it in the next commit. Done.") {
+	if s.times("github_edit_comment PRRC_1 Fair: moving it in the next commit. Done.") == 0 {
 		t.Errorf("called: %q", s.called)
 	}
 	// Not taken: as it was, what's typed back in its box

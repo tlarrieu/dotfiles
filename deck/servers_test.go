@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"deck/agentd/wire"
 )
 
@@ -45,7 +43,7 @@ func TestServers(t *testing.T) {
 		t.Errorf("servers %q", got)
 	}
 	press(m, "3")
-	if v := ansi.Strip(m.View()); m.picker == nil || !strings.Contains(v, "MCP server docs") || !strings.Contains(v, "Its tools") || !strings.Contains(v, "Sign out") {
+	if v := screen(m); m.picker == nil || !strings.Contains(v, "MCP server docs") || !strings.Contains(v, "Its tools") || !strings.Contains(v, "Sign out") {
 		t.Fatalf("one picked:\n%s", v)
 	}
 	press(m, "1")

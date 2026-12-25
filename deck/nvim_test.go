@@ -18,9 +18,7 @@ import (
 func checkedOut(t *testing.T, m *model) string {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "a.rb"), []byte("one\ndeux\nthree\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, filepath.Join(dir, "a.rb"), "one\ndeux\nthree\n")
 	m.selected().Dir, m.selected().Session = dir, ""
 	return dir
 }
@@ -266,7 +264,7 @@ func TestNvimGitAnywhere(t *testing.T) {
 			m.now, m.loadedAt = now, now
 			_, cmd := m.Update(over(nil))
 			drain(m, cmd)
-			m.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height})
+			resize(m, m.width, m.height)
 			m.View()
 			if after := m.View(); after != before {
 				t.Errorf("before:\n%s\nafter:\n%s", ansi.Strip(before), ansi.Strip(after))

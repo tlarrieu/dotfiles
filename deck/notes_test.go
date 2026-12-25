@@ -26,7 +26,7 @@ func TestAnnotate(t *testing.T) {
 	if m.ask == nil {
 		t.Fatal("no prompt")
 	}
-	if v := ansi.Strip(m.View()); ansi.Strip(m.ask.lead) != "note on " || m.ask.heading != "acme/api#4127" || !strings.Contains(v, gAnnotation+"  a note, in markdown") { // (note on its title, its glyph before the input)
+	if v := screen(m); ansi.Strip(m.ask.lead) != "note on " || m.ask.heading != "acme/api#4127" || !strings.Contains(v, gAnnotation+"  a note, in markdown") { // (note on its title, its glyph before the input)
 		t.Errorf("not as a note's: %q\n%s", m.ask.lead, v)
 	}
 	m.ask.input.SetValue("**Wait** for the migration\nthen ping Odile")
@@ -177,9 +177,7 @@ func TestNotesMigrated(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := filepath.Join(state, "notes.json")
-	if err := os.WriteFile(old, []byte(`{"linear:INV-31": "Older", "pr:acme/api#4127": "Wait"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, old, `{"linear:INV-31": "Older", "pr:acme/api#4127": "Wait"}`)
 	got := loadNotes(dir)
 	if got["linear:INV-31"] != "Newer" || got["pr:acme/api#4127"] != "Wait" || len(got) != 2 {
 		t.Errorf("migrated: %v", got)

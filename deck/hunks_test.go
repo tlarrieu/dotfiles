@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -68,20 +67,20 @@ func TestHunkJumps(t *testing.T) {
 		t.Errorf("back: not atop")
 	}
 	// The arrow on it, alone; scrolled off, gone
-	if v := ansi.Strip(m.View()); strings.Count(v, gHunk) != 1 || !strings.Contains(v, gHunk+"  1 │ + f2 starts") {
+	if v := screen(m); strings.Count(v, gHunk) != 1 || !strings.Contains(v, gHunk+"  1 │ + f2 starts") {
 		t.Errorf("no arrow on it:\n%s", v)
 	}
 	press(m, "j")
-	if v := ansi.Strip(m.View()); strings.Contains(v, gHunk) {
+	if v := screen(m); strings.Contains(v, gHunk) {
 		t.Errorf("an arrow still, scrolled:\n%s", v)
 	}
 	press(m, "k")
 	press(m, "ctrl+p")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "f1 starts") || m.scroll != 0 {
+	if v := screen(m); !strings.Contains(v, "f1 starts") || m.scroll != 0 {
 		t.Errorf("back to the first: scrolled %d", m.scroll)
 	}
 	press(m, "ß")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "f1 starts") {
+	if v := screen(m); !strings.Contains(v, "f1 starts") {
 		t.Errorf("before the first: moved:\n%s", v)
 	}
 	for range 4 {
@@ -90,13 +89,13 @@ func TestHunkJumps(t *testing.T) {
 	}
 	was := m.scroll
 	press(m, "þ")
-	if v := ansi.Strip(m.View()); m.scroll != was || !strings.Contains(v, "f5 starts") {
+	if v := screen(m); m.scroll != was || !strings.Contains(v, "f5 starts") {
 		t.Errorf("past the last: moved (%d, was %d):\n%s", m.scroll, was, v)
 	}
 	// G, gg: in the file shown, its last one marked, the window at its
 	// end; its first, at its top
 	press(m, "G")
-	if v := ansi.Strip(m.View()); m.hunkAt() != m.paneHunks[len(m.paneHunks)-1] || !strings.Contains(v, "line 29") || !strings.Contains(v, "The last file") {
+	if v := screen(m); m.hunkAt() != m.paneHunks[len(m.paneHunks)-1] || !strings.Contains(v, "line 29") || !strings.Contains(v, "The last file") {
 		t.Errorf("G: not on the last, at the end (%d):\n%s", m.hunkAt(), v)
 	}
 	was = m.scroll
@@ -105,11 +104,11 @@ func TestHunkJumps(t *testing.T) {
 		t.Errorf("G, then back, none before its one: moved (%d, was %d)", m.scroll, was)
 	}
 	press(m, "g", "g")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gHunk+"  1 │ + f5 starts") || m.scroll != 0 {
+	if v := screen(m); !strings.Contains(v, gHunk+"  1 │ + f5 starts") || m.scroll != 0 {
 		t.Errorf("gg: not on the first of its file, scrolled %d:\n%s", m.scroll, v)
 	}
 	press(m, "ß")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "f5 starts") || m.scroll != 0 {
+	if v := screen(m); !strings.Contains(v, "f5 starts") || m.scroll != 0 {
 		t.Errorf("gg, then back: not as it was:\n%s", v)
 	}
 }
@@ -132,7 +131,7 @@ func TestHunkJumpPinned(t *testing.T) {
 	press(m, "tab")
 	_ = m.View()
 	press(m, "þ")
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	for i, l := range lines {
 		if strings.Contains(l, "f1 at 100") {
 			if !strings.Contains(lines[i-3], "↑") || !strings.Contains(lines[i-2], "f1.rb") || !strings.Contains(lines[i-1], "├") ||
@@ -151,7 +150,7 @@ func TestHunkArrowAlways(t *testing.T) {
 	m, _ := focusModel(t, longDiff(3, 12))
 	press(m, "tab") // (beside the list: every file)
 	if !strings.Contains(m.View(), gHunk) {
-		t.Fatalf("no arrow, none jumped to:\n%s", ansi.Strip(m.View()))
+		t.Fatalf("no arrow, none jumped to:\n%s", screen(m))
 	}
 	for range 5 {
 		m.detailDown()
@@ -161,7 +160,7 @@ func TestHunkArrowAlways(t *testing.T) {
 		t.Fatal("not scrolled")
 	}
 	if !strings.Contains(m.View(), gHunk) {
-		t.Errorf("no arrow, scrolled:\n%s", ansi.Strip(m.View()))
+		t.Errorf("no arrow, scrolled:\n%s", screen(m))
 	}
 }
 
@@ -197,7 +196,7 @@ func TestDiffKept(t *testing.T) {
 
 	m.details[key].Threads = append(m.details[key].Threads, thread{ID: "new", Path: "f1.rb", Line: 2, Author: "bob", Body: "Why?"})
 	again("a comment")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Why?") {
+	if v := screen(m); !strings.Contains(v, "Why?") {
 		t.Errorf("the comment not shown:\n%s", v)
 	}
 	th := m.details[key].Threads
@@ -207,6 +206,6 @@ func TestDiffKept(t *testing.T) {
 	again("a file viewed")
 	m.Update(codeMsg{})
 	again("the colors")
-	m.Update(tea.WindowSizeMsg{Width: m.width - 10, Height: m.height})
+	resize(m, m.width-10, m.height)
 	again("the width")
 }

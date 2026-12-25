@@ -18,7 +18,7 @@ import (
 // click on a tab that tab, either way
 func TestDetailNoRule(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pickKey(t, m, "pr:acme/api#4127")
 	m.setTab(tabMain)
 	listW, _ := m.panes()
@@ -28,7 +28,7 @@ func TestDetailNoRule(t *testing.T) {
 		if !full {
 			left = listW
 		}
-		lines := strings.Split(ansi.Strip(m.View()), "\n")
+		lines := strings.Split(screen(m), "\n")
 		for i, line := range lines[:len(lines)-1] {
 			if cell := []rune(line + strings.Repeat(" ", m.width)); strings.ContainsRune("│┃", cell[left]) {
 				t.Fatalf("full %v: a rule on line %d: %q", full, i, line)
@@ -58,10 +58,9 @@ func TestDetailNoRule(t *testing.T) {
 // in place, centered (its frame's margins even)
 func TestPickerStaysPut(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
-	press(m, "b", "z", "a") // (Alice's: folded, as closed ones, see list)
-	pickKey(t, m, "space:INV-33")
+	alicesTicket(t, m)
 	press(m, "a")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
@@ -87,7 +86,7 @@ func TestPickerStaysPut(t *testing.T) {
 	}
 	// Centered, right over the bottom line, over deck (the list beside
 	// it, the rows under it: still there)
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	lines := strings.Split(frame, "\n")
 	found := false
 	for n, l := range lines {
@@ -111,7 +110,7 @@ func TestPickerStaysPut(t *testing.T) {
 // again where they were told, known at once; no keys told
 func TestPromptStaysPut(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pickKey(t, m, "linear:INV-31")
 	press(m, "i")
 	var skills skillsMsg
@@ -173,7 +172,7 @@ func TestPickerRefilled(t *testing.T) {
 	if p == nil {
 		t.Fatal("closed")
 	}
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	if p.filter.Value() != "o" || !strings.Contains(frame, gHexagonChecked+" Invoicing") || !strings.Contains(frame, "Zoé Far") ||
 		!strings.Contains(frame, "Ops") || !strings.Contains(frame, gHexagonChecked+" Bob") {
 		t.Errorf("not refilled as it was (typed %q):\n%s", p.filter.Value(), frame)
@@ -184,11 +183,11 @@ func TestPickerRefilled(t *testing.T) {
 // one kept), each clickable where it shows
 func TestTabsFitNarrowPane(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 40, Height: 20})
+	resize(m, 40, 20)
 	pickKey(t, m, "pr:acme/api#4127")
 	press(m, "tab") // (full: a window this narrow, the list alone else)
 	m.setTab(tabDiff)
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	if !strings.Contains(lines[0], "Code") || strings.Contains(lines[1], "Discussion") || strings.Contains(lines[1], "Overview") {
 		t.Errorf("the tabs not on a line, the active one kept:\n%s", strings.Join(lines[:5], "\n"))
 	}
@@ -267,10 +266,10 @@ func TestColumnsSettle(t *testing.T) {
 // (visual), else normal
 func TestBarMode(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 200, Height: 40})
+	resize(m, 200, 40)
 	pickKey(t, m, "pr:acme/api#4127")
 	bottom := func() string {
-		lines := strings.Split(ansi.Strip(m.View()), "\n")
+		lines := strings.Split(screen(m), "\n")
 		return lines[len(lines)-1]
 	}
 	if got := bottom(); !strings.HasPrefix(got, "  "+gModeNormal+"  "+sepRight) {
@@ -303,7 +302,7 @@ func TestBarMode(t *testing.T) {
 // screen, as tab again (beside the list: nothing)
 func TestClickAgainFull(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	at := pickKey(t, m, "pr:acme/api#4127")
 	m.View()
 	rowY := func(at int) int {
@@ -361,11 +360,9 @@ func TestDraftsOnRow(t *testing.T) {
 // The focus view, by level: someone else's work (to review) faded, mine
 // lit, told apart; by stage, a review lit as mine (its section tells)
 func TestFocusReviewsFaded(t *testing.T) {
-	was := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer lipgloss.SetColorProfile(was)
+	colorsOn(t, termenv.TrueColor)
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	faded := func(r *board.Row) bool { return strings.Contains(rowShown(m, r.Key), "\x1b[2;") }
 	press(m, "u")
 	seen := map[bool]bool{}
@@ -454,7 +451,7 @@ func TestClosedTicketTalked(t *testing.T) {
 // in the strip (the row's agent's at its end, by its block)
 func TestStaleSaid(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+	resize(m, 200, 30)
 	m.refreshing = false
 	for _, c := range []struct {
 		st   board.Status
@@ -475,9 +472,7 @@ func TestStaleSaid(t *testing.T) {
 // The help page's descriptions: dimmed, "agent" in them magenta, not
 // dimmed (whole words: agents too, not "agentic")
 func TestHelpDescAgent(t *testing.T) {
-	was := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+	colorsOn(t, termenv.TrueColor)
 	word := magenta.Render("agent")
 	if got, want := helpDesc("prompt agent"), dim.Render("prompt ")+word+dim.Render(""); got != want {
 		t.Errorf("prompt agent: %q, want %q", got, want)
@@ -500,7 +495,7 @@ func TestHelpDescAgent(t *testing.T) {
 // the data was loaded again; told again as it changes, not as it stays
 func TestFailureFades(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 200, Height: 30})
+	resize(m, 200, 30)
 	m.refreshing = false
 	load := func(st board.Status) {
 		m.setRows(m.rows, st, true)

@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -18,7 +17,7 @@ func TestCommentTicket(t *testing.T) {
 	pickKey(t, m, "linear:INV-31")
 	d := m.tickets["INV-31"]
 	d.static, d.at = false, m.now
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	showTab(m, tabDiscussion)
 	talkOnKey(t, m, "c1")
 	press(m, "c")
@@ -26,14 +25,14 @@ func TestCommentTicket(t *testing.T) {
 		t.Fatalf("no prompt for the reply: %+v", m.ask)
 	}
 	// Its box in the tab, right under the comment it answers
-	view := ansi.Strip(m.View())
+	view := screen(m)
 	said, box := strings.Index(view, "Two customers"), strings.Index(view, gComment+"  a comment, in markdown")
 	if said < 0 || box < said {
 		t.Fatalf("its box not under what it answers:\n%s", view)
 	}
 	typed(m, "Fixed")
 	press(m, "enter")
-	if !strings.Contains(strings.Join(s.called, "\n"), "linear_comment INV-31 Fixed c1") {
+	if s.times("linear_comment INV-31 Fixed c1") == 0 {
 		t.Errorf("called: %q", s.called)
 	}
 	if s.last(s.called) != "linear_issue INV-31" || m.note != "" || len(s.told) > 0 {
@@ -45,7 +44,7 @@ func TestCommentTicket(t *testing.T) {
 	}
 	typed(m, "Shipped")
 	press(m, "enter")
-	if !strings.Contains(strings.Join(s.called, "\n"), "linear_comment INV-31 Shipped ") {
+	if s.times("linear_comment INV-31 Shipped ") == 0 {
 		t.Errorf("C, called: %q", s.called)
 	}
 	// Not taken: the reply back in its box
@@ -95,7 +94,7 @@ func TestCommentPR(t *testing.T) {
 	}
 	typed(m, "Done")
 	press(m, "enter")
-	if !strings.Contains(strings.Join(s.called, "\n"), "github_comment acme/api 4127 > Rounding belongs to the currency: one change before it goes.\n\n@bob Done") {
+	if s.times("github_comment acme/api 4127 > Rounding belongs to the currency: one change before it goes.\n\n@bob Done") == 0 {
 		t.Errorf("called: %q", s.called)
 	}
 	d.Threads, d.Comments, d.Reviews = nil, nil, nil

@@ -26,7 +26,7 @@ func TestJobsTab(t *testing.T) {
 	if m.shownTab() != tabJobs {
 		t.Fatalf("ctrl+tab: tab %d", m.shownTab())
 	}
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	for _, want := range []string{"Jobs │ " + strings.TrimSpace(pillCount(4)), "╭─ ● Start the Rails server ─", " command · 42m10 ─╮", "Listening on http://127.0.0.1:3000",
 		"monitor · 18m left ─╮", "start -> running (ticks=481)", "╰─ … 3 more ─", gAgentRunning + " Rounding review", "subagent · 2m10 · 61k", "Grep round(", "╰─ … 11 more ─",
 		"╭─ Over · 2 done, 1 failed ─", "│ " + gFailure + " Run the slow specs", "exit 1"} {
@@ -58,9 +58,7 @@ func TestJobsTab(t *testing.T) {
 
 // Another tab shown, they're read all the same, each second
 func TestJobsRead(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabMain)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabMain)
 	r := m.selected()
 	delete(m.crews, r.Session)
 	path := filepath.Join(t.TempDir(), "s.jsonl")

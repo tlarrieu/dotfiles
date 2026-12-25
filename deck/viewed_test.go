@@ -3,8 +3,6 @@ package main
 import (
 	"strings"
 	"testing"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 // A pull request's files viewed on GitHub: a line each (gViewed); one changed
@@ -19,7 +17,7 @@ func TestViewed(t *testing.T) {
 	s.replies["github_viewed"] = `{"id": "PR_9", "files": {"spec/invoice_spec.rb": "VIEWED", "logo.png": "DISMISSED"}}`
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabDiff)
-	view := ansi.Strip(m.View())
+	view := screen(m)
 	if !strings.Contains(view, gViewed+" │ spec/invoice_spec.rb") || strings.Contains(view, "describe Invoice") ||
 		!strings.Contains(view, "changed since viewed · binary · +0 −0") {
 		t.Errorf("not as GitHub has them:\n%s", view)
@@ -30,7 +28,7 @@ func TestViewed(t *testing.T) {
 	if last() != "github_mark_viewed PR_9 app/models/invoice.rb on" {
 		t.Errorf("GitHub not told: %q", s.viewed)
 	}
-	if view = ansi.Strip(m.View()); !strings.Contains(view, gViewed+" │ app/models/invoice.rb") || strings.Contains(view, "[amount, 0].max") ||
+	if view = screen(m); !strings.Contains(view, gViewed+" │ app/models/invoice.rb") || strings.Contains(view, "[amount, 0].max") ||
 		!strings.Contains(view, "╭───┬") || !strings.Contains(view, "╰───┴") {
 		t.Errorf("not a line, viewed, its glyph in a cell of its own:\n%s", view)
 	}
@@ -49,7 +47,7 @@ func TestViewed(t *testing.T) {
 	if last() != "github_mark_viewed PR_9 app/models/invoice.rb off" {
 		t.Errorf("not unmarked: %q", s.viewed)
 	}
-	if view = ansi.Strip(m.View()); !strings.Contains(view, "[amount, 0].max") {
+	if view = screen(m); !strings.Contains(view, "[amount, 0].max") {
 		t.Errorf("not in full again:\n%s", view)
 	}
 	// GitHub failing: mine kept, told again later
@@ -57,7 +55,7 @@ func TestViewed(t *testing.T) {
 	m.detailEdge(false)
 	_ = m.View()
 	press(m, "w")
-	if view = ansi.Strip(m.View()); !strings.Contains(view, gViewed+" │ app/models/invoice.rb") {
+	if view = screen(m); !strings.Contains(view, gViewed+" │ app/models/invoice.rb") {
 		t.Errorf("not mine still, GitHub failing:\n%s", view)
 	}
 	n := len(s.viewed)
@@ -73,7 +71,7 @@ func TestViewed(t *testing.T) {
 	// Elsewhere: told
 	showTab(m, tabDiscussion)
 	press(m, "w")
-	if !strings.Contains(ansi.Strip(m.View()), "w marks a pull request's file viewed") {
+	if !shown(m, "w marks a pull request's file viewed") {
 		t.Error("not told")
 	}
 }

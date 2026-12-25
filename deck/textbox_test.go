@@ -71,7 +71,7 @@ func TestPasteShowsTheCursor(t *testing.T) {
 		}
 	}
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pick(t, m, "api")
 	press(m, "i")
 	if m.inlineOn(m.selected()) == nil {

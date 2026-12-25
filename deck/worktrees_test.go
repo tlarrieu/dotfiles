@@ -4,9 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
-
 	lifecycle "deck/agents"
 )
 
@@ -16,7 +13,7 @@ import (
 // removed, a free one removed once asked; esc closing it
 func TestPoolView(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	if press(m, "ç"); m.pool == nil {
 		t.Fatal("not opened")
 	}
@@ -27,7 +24,7 @@ func TestPoolView(t *testing.T) {
 		{repo: "acme/api", root: "/home/ada/dev/api", SlotView: lifecycle.SlotView{N: 3, Worktree: wt("3"), State: "missing"}},
 	})
 	m.Update(poolSizeMsg{wt("2"), 1_600_000_000})
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	for _, want := range []string{"Agent worktrees", "acme/api", " 1  busy", "tl/inv-12", " 2  idle", "1.5G", "c36432f", " 3  missing", "Inbox"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("no %q:\n%s", want, v)
@@ -56,13 +53,13 @@ func TestPoolView(t *testing.T) {
 // waited for again once reopened, its end told closed too
 func TestPoolActionClosed(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	press(m, "ç")
 	m.Update(poolMsg{{repo: "acme/api", root: "/home/ada/dev/api", SlotView: lifecycle.SlotView{N: 2, Worktree: "/home/ada/dev/api-agents/api-2", State: "idle"}}})
 	m.poolDoing = "Recreating api's slot 2" // (as r does, its work behind)
 	press(m, "esc")
 	m.note = ""
-	if v := ansi.Strip(m.View()); m.pool != nil || !strings.Contains(v, "Recreating api's slot 2…") {
+	if v := screen(m); m.pool != nil || !strings.Contains(v, "Recreating api's slot 2…") {
 		t.Fatalf("closed: its action not told:\n%s", v)
 	}
 	press(m, "ç", "r")

@@ -27,9 +27,7 @@ func TestKittyWindowAt(t *testing.T) {
 	script := "#!/bin/sh\ncase $3 in\n"
 	for s, out := range ls {
 		f := filepath.Join(bin, s+".json")
-		if err := os.WriteFile(f, []byte(out), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		putFile(t, f, out)
 		script += "unix:" + s + ") cat '" + f + "' ;;\n"
 	}
 	script += "*) exit 1 ;;\nesac\n"

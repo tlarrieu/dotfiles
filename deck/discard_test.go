@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // ctrl+c in a reply's box: closed, what's typed gone (no draft), said
@@ -20,7 +19,7 @@ func TestDiscardReply(t *testing.T) {
 	if m.ask != nil || len(m.talkDrafts) != 0 || !strings.Contains(m.note, "Comment discarded · ctrl+z") {
 		t.Fatalf("ask %v, drafts %v, note %q", m.ask != nil, m.talkDrafts, m.note)
 	}
-	if strings.Contains(ansi.Strip(m.View()), "Half a thought") {
+	if shown(m, "Half a thought") {
 		t.Error("still shown")
 	}
 	showTab(m, tabMain) // (moved off its tab: back on it)
@@ -65,7 +64,7 @@ func TestDiscardEdit(t *testing.T) {
 	if m.ask != nil || len(m.talkDrafts) != 0 || len(s.called) != n {
 		t.Fatalf("ask %v, drafts %v, called %q", m.ask != nil, m.talkDrafts, s.called[n:])
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Fair: moving it") || strings.Contains(v, "and more") {
+	if v := screen(m); !strings.Contains(v, "Fair: moving it") || strings.Contains(v, "and more") {
 		t.Errorf("not as it was:\n%s", v)
 	}
 }
@@ -100,7 +99,7 @@ func TestDiscardLimits(t *testing.T) {
 // draft kept again
 func TestDiscardPrompt(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pick(t, m, "api")
 	press(m, "i")
 	typed(m, "Look again")

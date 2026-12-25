@@ -9,7 +9,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
 )
@@ -20,13 +19,8 @@ import (
 // same: none), nor on the default branch. Nothing pending: none
 func TestPendingTab(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
-	s.replies["work_diff"] = sampleDiff
-	s.replies["work_pending"] = "# base pushed\n" + sampleDiff
-	pick(t, m, "web")
-	r := m.selected()
-	r.Session, r.Dir = "1", t.TempDir()
-	drain(m, m.fetchDetails())
+	resize(m, 160, 50)
+	r := localWork(t, m, s, sampleDiff, "pushed")
 	if s.lastOf("work_pending") != "work_pending "+r.Dir {
 		t.Fatalf("called %q", s.called)
 	}
@@ -34,7 +28,7 @@ func TestPendingTab(t *testing.T) {
 		t.Fatalf("tabs %v", got)
 	}
 	showTab(m, tabPending)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Pending │ "+pickDigits[3].glyph) || !strings.Contains(v, "app/models/invoice.rb") {
+	if v := screen(m); !strings.Contains(v, "Pending │ "+pickDigits[3].glyph) || !strings.Contains(v, "app/models/invoice.rb") {
 		t.Fatalf("its Pending tab:\n%s", v)
 	}
 	s.replies["work_pending"] = "# base unpushed\n" + sampleDiff
@@ -67,7 +61,7 @@ func TestPendingTab(t *testing.T) {
 // pending work, on the pull request's row
 func TestPendingOfPR(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	resize(m, 160, 50)
 	s.replies["work_pending"] = "# base pushed\n" + sampleDiff
 	pick(t, m, "#4127")
 	pr := m.selected()
@@ -100,7 +94,7 @@ func TestPendingWatched(t *testing.T) {
 		pendingWatch.key, pendingWatch.dirs, pendingWatch.stop, pendingWatch.send = "", nil, nil, nil
 		pendingWatch.Unlock()
 	})
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	resize(m, 160, 50)
 	s.replies["work_pending"] = "# base pushed\n" + sampleDiff
 	pick(t, m, "web")
 	r := m.selected()
@@ -115,9 +109,7 @@ func TestPendingWatched(t *testing.T) {
 		t.Fatalf("watched %q, want its root, app/models, spec", pendingWatch.dirs)
 	}
 	time.Sleep(50 * time.Millisecond) // (its watcher up)
-	if err := os.WriteFile(filepath.Join(models, "invoice.rb"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, filepath.Join(models, "invoice.rb"), "x")
 	var msg tea.Msg
 	select {
 	case msg = <-sent:
@@ -131,11 +123,11 @@ func TestPendingWatched(t *testing.T) {
 	if s.lastOf("work_pending") == "" || len(s.called) == before {
 		t.Fatalf("not fetched again: %q", s.called[before:])
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "receipt.rb") {
+	if v := screen(m); !strings.Contains(v, "receipt.rb") {
 		t.Errorf("not its change:\n%s", v)
 	}
 	pick(t, m, "#4127")
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50}) // (a message: watched as shown, see Update)
+	resize(m, 160, 50) // (a message: watched as shown, see Update)
 	if pendingWatch.key == pendingKey(r.Dir) {
 		t.Errorf("another row, its checkout still watched: %q", pendingWatch.dirs)
 	}
@@ -146,7 +138,7 @@ func TestPendingWatched(t *testing.T) {
 // key pressed early): its Pending tab once in, not wherever it lands
 func TestPendingNoCodeMeanwhile(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	resize(m, 160, 50)
 	pick(t, m, "web")
 	r := m.selected()
 	r.Session, r.Dir = "1", t.TempDir()
@@ -158,7 +150,7 @@ func TestPendingNoCodeMeanwhile(t *testing.T) {
 		t.Fatalf("its pending work to come: tabs %v", got)
 	}
 	m.setTab(tabPending) // (its work not fetched: see showTab)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "reading "+filepath.Base(r.Dir)) {
+	if v := screen(m); !strings.Contains(v, "reading "+filepath.Base(r.Dir)) {
 		t.Fatalf("its Pending tab, its work to come:\n%s", v)
 	}
 	m.tab, m.tabRow = tabDiff, r.Key

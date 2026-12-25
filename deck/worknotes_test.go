@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -14,7 +13,7 @@ import (
 func notesModel(t *testing.T, session string) (*model, *stubs) {
 	t.Helper()
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 150, Height: 40})
+	resize(m, 150, 40)
 	s.replies["work_diff"] = linesDiff
 	s.replies["work_pending"] = "# base pushed\n" + linesDiff
 	s.replies["agent_free"] = ""
@@ -47,7 +46,7 @@ func noteOn(t *testing.T, m *model, down int, text string) {
 	if m.ask == nil || !strings.HasPrefix(ansi.Strip(m.ask.lead+m.ask.heading), "note on a.rb") || m.ask.talk == nil {
 		t.Fatalf("not a note's box: %v", m.ask != nil)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gAnnotation+"  a note for the agent") { // (its glyph, as the note kept: no title)
+	if v := screen(m); !strings.Contains(v, gAnnotation+"  a note for the agent") { // (its glyph, as the note kept: no title)
 		t.Fatalf("not the note's glyph before its input:\n%s", v)
 	}
 	typed(m, text)
@@ -67,7 +66,7 @@ func TestWorkNotes(t *testing.T) {
 	if len(notes) != 1 || notes[0].first != (lineRef{"RIGHT", 2}) || len(notes[0].code) != 1 || notes[0].code[0].text != "deux" {
 		t.Fatalf("notes: %+v", notes)
 	}
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	if code, said := lineOf(lines, "deux"), lineOf(lines, gAnnotation+"  Say two"); code < 0 || said <= code || lineOf(lines, gAnnotation+" note") >= 0 { // (no head: its glyph before its text)
 		note := said
 		t.Fatalf("not under its line (%d, %d, %d):\n%s", code, note, said, strings.Join(lines, "\n"))
@@ -115,7 +114,7 @@ func TestWorkNotesSent(t *testing.T) {
 	if !m.lineOn() {
 		t.Error("line mode left before they're sent")
 	}
-	if m.ask == nil || ansi.Strip(m.ask.lead) != "2 notes to agent on " || !strings.Contains(ansi.Strip(m.View()), gAgents+"  optional prompt") {
+	if m.ask == nil || ansi.Strip(m.ask.lead) != "2 notes to agent on " || !strings.Contains(screen(m), gAgents+"  optional prompt") {
 		t.Fatalf("no message asked: %v", m.ask != nil)
 	}
 	typed(m, "Look")
@@ -131,7 +130,7 @@ func TestWorkNotesSent(t *testing.T) {
 		t.Errorf("not marked sent: %+v", m.workNotes)
 	}
 	showTab(m, tabDiff)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gAnnotation+"  ") || strings.Contains(v, "note · sent") { // (sent: dimmed, no head)
+	if v := screen(m); !strings.Contains(v, gAnnotation+"  ") || strings.Contains(v, "note · sent") { // (sent: dimmed, no head)
 		t.Errorf("not drawn as sent:\n%s", v)
 	}
 	drawn(m, "i") // (none unsent: its prompt, as ever)
@@ -212,7 +211,7 @@ func TestFollowNotes(t *testing.T) {
 		t.Fatalf("not outdated: %+v", got)
 	}
 	m.gen++
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	if head, note, code := lineOf(lines, "a.rb"), lineOf(lines, "outdated"), lineOf(lines, "dos"); note < head || code < note {
 		t.Errorf("not at its file's top (%d, %d, %d):\n%s", head, note, code, strings.Join(lines, "\n"))
 	}
@@ -227,13 +226,8 @@ func got(m *model) []*workNote { return m.workNotes[notesKey(m.selected())] }
 // as on the Code tab
 func TestWorkNotesPending(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 150, Height: 40})
-	s.replies["work_diff"] = linesDiff
-	s.replies["work_pending"] = "# base unpushed\n" + linesDiff
-	pick(t, m, "web")
-	r := m.selected()
-	r.Session, r.Dir = "1", t.TempDir()
-	drain(m, m.fetchDetails())
+	resize(m, 150, 40)
+	r := localWork(t, m, s, linesDiff, "unpushed")
 	showTab(m, tabPending)
 	press(m, "tab")
 	_ = m.View()
@@ -241,7 +235,7 @@ func TestWorkNotesPending(t *testing.T) {
 		t.Fatal("no notes on its Pending tab")
 	}
 	noteOn(t, m, 2, "Say two")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gAnnotation+"  Say two") || m.unsentNotes(r) != 1 {
+	if v := screen(m); !strings.Contains(v, gAnnotation+"  Say two") || m.unsentNotes(r) != 1 {
 		t.Fatalf("not drawn:\n%s", v)
 	}
 	lineOnStop(t, m, "note\x00"+itoa(got(m)[0].id))
@@ -262,11 +256,11 @@ func TestWorkNoteBoxMarked(t *testing.T) {
 	drawn(m, "j", "j", "c")
 	typed(m, "Say two")
 	barred := func() bool {
-		l := lineOf(strings.Split(ansi.Strip(m.View()), "\n"), "deux")
-		return l >= 0 && strings.Contains(strings.Split(ansi.Strip(m.View()), "\n")[l], "▎")
+		l := lineOf(strings.Split(screen(m), "\n"), "deux")
+		return l >= 0 && strings.Contains(strings.Split(screen(m), "\n")[l], "▎")
 	}
 	if !barred() {
-		t.Fatalf("its line not barred:\n%s", ansi.Strip(m.View()))
+		t.Fatalf("its line not barred:\n%s", screen(m))
 	}
 	drawn(m, "ctrl+c")
 	if m.ask != nil || len(m.talkDrafts) != 0 || len(m.workNotes[notesKey(m.selected())]) != 0 {

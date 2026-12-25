@@ -99,7 +99,7 @@ func TestDiffTabPR(t *testing.T) {
 		t.Fatalf("not fetched before its tab's shown: %q", s.diffs)
 	}
 	showTab(m, tabDiff)
-	view := ansi.Strip(m.View())
+	view := screen(m)
 	for _, want := range []string{"Code │ " + pickDigits[3].glyph, "app/models/invoice.rb", "│ +2 −1 │", "⋯ class Invoice", "[amount, 0].max",
 		"old_name.rb → new_name.rb", "spec/invoice_spec.rb", "│ new · +2 −0 │", "logo.png", "│ binary · +0 −0 │"} {
 		if !strings.Contains(view, want) {
@@ -128,12 +128,12 @@ func TestDiffTabPR(t *testing.T) {
 	s.replies["github_pr_diff"] = "!HTTP 502"
 	m.diffs[diffKey(m.selected())].stale()
 	drain(m, m.fetchDetails())
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "invoice.rb") {
+	if v := screen(m); !strings.Contains(v, "invoice.rb") {
 		t.Errorf("what was fetched lost:\n%s", v)
 	}
 	delete(m.diffs, diffKey(m.selected()))
 	drain(m, m.fetchDetails())
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Could not fetch it from GitHub: HTTP 502") {
+	if v := screen(m); !strings.Contains(v, "Could not fetch it from GitHub: HTTP 502") {
 		t.Errorf("not why:\n%s", v)
 	}
 }
@@ -154,7 +154,7 @@ func TestDiffTabWork(t *testing.T) {
 	if s.lastOf("work_diff") != "work_diff "+r.Dir {
 		t.Fatalf("called %q", s.called)
 	}
-	if v := ansi.Strip(m.View()); strings.Contains(v, "No pull request") || !strings.Contains(v, "Code │ "+pickDigits[3].glyph) ||
+	if v := screen(m); strings.Contains(v, "No pull request") || !strings.Contains(v, "Code │ "+pickDigits[3].glyph) ||
 		!strings.Contains(v, "app/models/invoice.rb") || strings.Contains(v, "Checks") {
 		t.Fatalf("its Code tab:\n%s", v)
 	}
@@ -173,7 +173,7 @@ func TestDiffTabWork(t *testing.T) {
 	}
 	// Not checked out here: none
 	r.Session, r.Dir = "", ""
-	if workDiff(r) || !strings.Contains(ansi.Strip(m.View()), "No pull request") {
+	if workDiff(r) || !shown(m, "No pull request") {
 		t.Error("a diff with nothing checked out")
 	}
 }
@@ -338,7 +338,7 @@ func TestDiffTabTicketWork(t *testing.T) {
 		}
 	}
 	showTab(m, tabDiff)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Ticket") || !strings.Contains(v, "Code │ "+pickDigits[3].glyph) ||
+	if v := screen(m); !strings.Contains(v, "Ticket") || !strings.Contains(v, "Code │ "+pickDigits[3].glyph) ||
 		!strings.Contains(v, "app/models/invoice.rb") {
 		t.Fatalf("its Code tab:\n%s", v)
 	}
@@ -346,7 +346,7 @@ func TestDiffTabTicketWork(t *testing.T) {
 	s.replies["work_diff"] = ""
 	m.diffs[diffKey(r)].stale()
 	drain(m, m.fetchDetails())
-	if m.codeShown(r) || m.shownTab() != tabAgent || strings.Contains(ansi.Strip(m.View()), "Code") {
+	if m.codeShown(r) || m.shownTab() != tabAgent || shown(m, "Code") {
 		t.Errorf("a Code tab with nothing in it: tab %d", m.shownTab())
 	}
 	// Not checked out here: none
@@ -517,7 +517,7 @@ func TestDiffSize(t *testing.T) {
 	r.Add, r.Del = 12, 3
 	delete(m.diffs, diffKey(r))
 	showTab(m, tabMain)
-	head := headOf(t, ansi.Strip(m.View()), "#4127")
+	head := headOf(t, screen(m), "#4127")
 	if !strings.HasSuffix(strings.TrimRight(head[1], " "), "│ +12 −3 │") || strings.Count(head[0], "┬") != 2 || strings.Count(head[2], "┴") != 2 {
 		t.Errorf("a pull request's, not in its cell:\n%s", strings.Join(head, "\n"))
 	}
@@ -545,7 +545,7 @@ func TestDiffSize(t *testing.T) {
 	}
 	// Its cells side by side, each its edge joined to the borders
 	size(code, spec)
-	head = headOf(t, ansi.Strip(m.View()), "#4127")
+	head = headOf(t, screen(m), "#4127")
 	if !strings.HasSuffix(strings.TrimRight(head[1], " "), "│ +8 −2 │ "+gSpecMode+" +4 −1 │") || strings.Count(head[0], "┬") != 3 || strings.Count(head[2], "┴") != 3 {
 		t.Errorf("not a cell each:\n%s", strings.Join(head, "\n"))
 	}
@@ -570,9 +570,7 @@ func TestDiffSize(t *testing.T) {
 // files: specs a line each (but full screen, a file at a time), noise
 // hidden (h); local work's, all shown
 func TestDiffSizeShown(t *testing.T) {
-	was := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+	colorsOn(t, termenv.TrueColor)
 	m, _ := demoModel(t)
 	m.specs = []string{"spec/**"}
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]

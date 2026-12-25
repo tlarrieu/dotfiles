@@ -91,7 +91,7 @@ func TestMentionLinear(t *testing.T) {
 	showTab(m, tabDiscussion)
 	m.View()
 	press(m, "C") // (a new comment)
-	if !strings.Contains(strings.Join(s.called, "\n"), "linear_members") {
+	if s.times("linear_members") == 0 {
 		t.Errorf("not read again: %q", s.called)
 	}
 	if p := linearPeople([]string{"u1\tCarol\t-"}, nil); len(p) != 1 || p[0].insert != "@Carol" {

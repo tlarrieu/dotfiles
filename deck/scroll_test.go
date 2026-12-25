@@ -19,7 +19,7 @@ import (
 // cursor's row under it
 func TestScrollBackToHeaders(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 16})
+	resize(m, 120, 16)
 	press(m, "G")
 	m.View() // scrolled down (the offset moves as the list draws)
 	press(m, "g", "g")
@@ -65,7 +65,7 @@ func TestAskAnswersStayTheirs(t *testing.T) {
 // a dialog up: nothing
 func TestWheelScrollsDetails(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	resize(m, 120, 30)
 	pickKey(t, m, "pr:acme/api#4127")
 	m.setTab(tabMain)
 	wheel := func(x int, b tea.MouseButton) {
@@ -96,7 +96,7 @@ func TestWheelScrollsDetails(t *testing.T) {
 // the cursor a row, as j, k
 func TestWheelMovesCursor(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30})
+	resize(m, splitMin-1, 30)
 	from := m.cursor
 	wheel := func(b tea.MouseButton) {
 		m.Update(tea.MouseMsg{X: 10, Y: 5, Button: b, Action: tea.MouseActionPress})
@@ -116,7 +116,7 @@ func TestWheelMovesCursor(t *testing.T) {
 // (no subsection over any: no header but the inbox's, the loupe's gone)
 func TestSentryInInbox(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 200})
+	resize(m, 120, 200)
 	frame := ansi.Strip(m.viewList(120))
 	inbox, build := strings.Index(frame, gInbox+" Inbox"), strings.Index(frame, "Bench")
 	bench := slices.IndexFunc(strings.Split(frame, "\n"), func(l string) bool { return strings.Contains(l, gBench+" Bench") })
@@ -154,7 +154,7 @@ func TestSentryInInbox(t *testing.T) {
 // list's first row, its last
 func TestHomeEndScrollDetails(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 16})
+	resize(m, 120, 16)
 	i := pickKey(t, m, "pr:acme/api#4127")
 	m.setTab(tabMain)
 	press(m, "end")
@@ -181,7 +181,7 @@ func TestHomeEndScrollDetails(t *testing.T) {
 	if m.scroll != 0 {
 		t.Errorf("end on the Agent tab: %d", m.scroll)
 	}
-	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30}) // (the list alone)
+	resize(m, splitMin-1, 30) // (the list alone)
 	press(m, "end")
 	if m.cursor != len(m.visible)-1 {
 		t.Errorf("end, the details hidden: cursor %d", m.cursor)
@@ -217,7 +217,7 @@ func TestStickyHeader(t *testing.T) {
 // top, over the blank line under it
 func TestStickyHeaderDrawn(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 4 + 1}) // (4 lines)
+	resize(m, 120, 4+1) // (4 lines)
 	press(m, "G")
 	m.View()
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
@@ -230,7 +230,7 @@ func TestStickyHeaderDrawn(t *testing.T) {
 // list snapped up to that header, no headless row on top
 func TestSnapToHeader(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 5 + 1}) // (5 lines)
+	resize(m, 120, 5+1) // (5 lines)
 	m.viewList(120)
 	first := slices.IndexFunc(m.visible, func(r *board.Row) bool { return sectionOf(r) == board.Mine })
 	if first < 0 {
@@ -250,7 +250,7 @@ func TestSnapToHeader(t *testing.T) {
 // one, a blank line: nothing; on a tab of the details': that tab
 func TestClick(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	pickKey(t, m, "pr:acme/api#4127")
 	m.setTab(tabMain)
 	m.View()
@@ -284,7 +284,7 @@ func TestClick(t *testing.T) {
 	if m.shownTab() != tabDiscussion {
 		t.Errorf("the Discussion tab: tab %d (spots %v)", m.shownTab(), m.tabSpots)
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "Discussion") {
+	if view := screen(m); !strings.Contains(view, "Discussion") {
 		t.Errorf("not shown:\n%s", view)
 	}
 	press(m, "i")
@@ -308,7 +308,7 @@ func TestUpdatedAgo(t *testing.T) {
 // each row it goes by
 func TestWheelFetchesAtRest(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	delete(m.tickets, "INV-31")
 	at := pickKey(t, m, "linear:INV-31")
 	m.cursor = at - 1
@@ -331,7 +331,7 @@ func TestWheelFetchesAtRest(t *testing.T) {
 // þ, ß: the next row needing me, the previous one, around the ends
 func TestNextNeedsMe(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	var need []int
 	for i, r := range m.visible {
 		if r.NeedsMe {
@@ -356,7 +356,7 @@ func TestNextNeedsMe(t *testing.T) {
 // za: shown); za again: hidden
 func TestHideDone(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	resize(m, 140, 40)
 	press(m, "b")
 	closed := 0
 	for _, r := range m.rows {
@@ -397,7 +397,7 @@ func TestHideDone(t *testing.T) {
 // (at the bottom, scrolled down to it)
 func TestDoneLineInSight(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 140, Height: 5 + 1}) // (5 lines)
+	resize(m, 140, 5+1) // (5 lines)
 	press(m, "b")
 	m.cursor = 0
 	m.offset = 0
@@ -413,7 +413,7 @@ func TestDoneLineInSight(t *testing.T) {
 // one; over the list: nothing
 func TestShiftWheelTabs(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	pickKey(t, m, "pr:acme/api#4127")
 	m.setTab(tabMain)
 	wheel := func(x int, b tea.MouseButton, shift bool) {
@@ -445,11 +445,11 @@ func TestShiftWheelTabs(t *testing.T) {
 // nothing selected beside it, its glyph on the same line
 func TestEmptyStates(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 140, Height: 16})
+	resize(m, 140, 16)
 	press(m, "ctrl+f")
 	typed(m, "auniset")
 	press(m, "enter")
-	view := ansi.Strip(m.View())
+	view := screen(m)
 	for _, want := range []string{"Nothing matches “auniset”", "esc clears the filter", "Nothing selected"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q:\n%s", want, view)
@@ -468,7 +468,7 @@ func TestEmptyStates(t *testing.T) {
 func TestHelpFits(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, size := range [][2]int{{180, 28}, {120, 20}} {
-		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		resize(m, size[0], size[1])
 		press(m, "g", "?")
 		v := m.View()
 		if lipgloss.Height(v) > size[1] {
@@ -479,7 +479,7 @@ func TestHelpFits(t *testing.T) {
 		}
 		press(m, "g", "?")
 	}
-	m.Update(tea.WindowSizeMsg{Width: 155, Height: 41}) // (my window's: whole)
+	resize(m, 155, 41) // (my window's: whole)
 	if n := lipgloss.Height(m.viewHelp(m.listHeight())); n > m.listHeight() {
 		t.Errorf("155x41: %d lines, scrolled", n)
 	}
@@ -490,14 +490,14 @@ func TestHelpFits(t *testing.T) {
 func TestHelpScrolls(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, size := range [][2]int{{155, 30}, {120, 20}, {80, 24}} {
-		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		resize(m, size[0], size[1])
 		h := m.listHeight()
 		whole := strings.Split(ansi.Strip(m.viewHelp(h)), "\n")
 		if len(whole) <= h {
 			t.Fatalf("%v: it fits, nothing tested", size)
 		}
 		press(m, "g", "?")
-		view := func() string { return ansi.Strip(m.View()) }
+		view := func() string { return screen(m) }
 		top, seen := view(), ""
 		if strings.Contains(top, "↑ ") || !strings.Contains(top, plural(len(whole)-h+1, "line")) {
 			t.Errorf("%v: at its top:\n%s", size, top)
@@ -541,13 +541,13 @@ func TestHelpScrolls(t *testing.T) {
 // more at the bottom)
 func TestScrollCardLine(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 10})
+	resize(m, 160, 10)
 	pickKey(t, m, "linear:INV-31")
 	press(m, "tab")     // full
 	showTab(m, tabMain) // its Ticket tab (landed on: its Discussion, a comment waiting on me)
-	before := strings.Split(ansi.Strip(m.View()), "\n")
+	before := strings.Split(screen(m), "\n")
 	press(m, "j")
-	after := strings.Split(ansi.Strip(m.View()), "\n")
+	after := strings.Split(screen(m), "\n")
 	tabs := -1
 	for i, l := range before {
 		if strings.Contains(l, "Ticket") && strings.Contains(l, "Discussion") {
@@ -640,7 +640,7 @@ func TestScrollHoldsOnRedraw(t *testing.T) {
 	for h := 10; h <= 30; h++ {
 		m := newModel(tickets, board.Status{Spaces: spaces}, "")
 		m.refresh = func(...string) tea.Cmd { return nil }
-		m.Update(tea.WindowSizeMsg{Width: 100, Height: h})
+		resize(m, 100, h)
 		press(m, "b")
 		m.View()
 		for _, way := range []struct{ start, key string }{{"G", "k"}, {"gg", "j"}} {

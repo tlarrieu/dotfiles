@@ -32,7 +32,7 @@ func TestCost(t *testing.T) {
 		m.ask.input.SetValue(text)
 		m.ask.sel = -1
 		press(m, "enter")
-		v := ansi.Strip(m.View())
+		v := screen(m)
 		for _, want := range []string{"$11.13", "Opus 5.5   $11.12   41k in   62k out   9.1M cached", "Haiku 5.5  <$0.01    12 in     0 out      0 cached",
 			"30m16 of requests in 6m51   +170 −44"} {
 			if !strings.Contains(v, want) {

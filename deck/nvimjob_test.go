@@ -216,9 +216,7 @@ func TestNvimJobTerminal(t *testing.T) {
 	dir := t.TempDir()
 	// (nothing alike: neovim draws what differs alone)
 	for f, text := range map[string]string{"a": "First", "b": "SECOND"} {
-		if err := os.WriteFile(filepath.Join(dir, f), []byte(text+"\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		putFile(t, filepath.Join(dir, f), text+"\n")
 	}
 	// (not blocking: closed for good while it's read, further down)
 	raw, err := unix.Open("/dev/ptmx", unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)

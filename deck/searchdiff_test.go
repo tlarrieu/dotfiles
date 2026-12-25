@@ -88,7 +88,7 @@ func TestSearchDiff(t *testing.T) {
 				typed(m, "needle")
 				press(m, "enter")
 				if m.View(); len(s.hits) != inDiff || s.at != 0 || s.noisy != 2 {
-					t.Fatalf("%d of %d, %d in noise:\n%s", s.at+1, len(s.hits), s.noisy, ansi.Strip(m.View()))
+					t.Fatalf("%d of %d, %d in noise:\n%s", s.at+1, len(s.hits), s.noisy, screen(m))
 				}
 				if !strings.Contains(bottomLine(m), "1/11 · 2 in noise") {
 					t.Errorf("not told: %q", bottomLine(m))
@@ -100,7 +100,7 @@ func TestSearchDiff(t *testing.T) {
 					}
 					press(m, key)
 					if got := s.lit(m); !strings.EqualFold(got, "needle") || s.at != at || len(s.hits) != inDiff {
-						t.Fatalf("%s, %d: on %q, %d of %d, not %d:\n%s", key, i, got, s.at+1, len(s.hits), at+1, ansi.Strip(m.View()))
+						t.Fatalf("%s, %d: on %q, %d of %d, not %d:\n%s", key, i, got, s.at+1, len(s.hits), at+1, screen(m))
 					}
 					want := "a.rb"
 					if at == inA {
@@ -149,7 +149,7 @@ func TestSearchDiffTyped(t *testing.T) {
 		press(m, "é")
 		typed(m, "needle in b")
 		if got := s.lit(m); got != "needle in b" {
-			t.Fatalf("full %v: on %q:\n%s", full, got, ansi.Strip(m.View()))
+			t.Fatalf("full %v: on %q:\n%s", full, got, screen(m))
 		}
 		typed(m, "x")
 		if m.View(); full && shownFile(t, m) != "a.rb" || s.openFile != "" {
@@ -282,7 +282,7 @@ func TestSearchTalkMode(t *testing.T) {
 // again
 func TestSearchDiffViewed(t *testing.T) {
 	m := searchDiffModel(t, 150, false)
-	open := func() bool { return strings.Contains(ansi.Strip(m.View()), "a needle in b") }
+	open := func() bool { return shown(m, "a needle in b") }
 	if open() {
 		t.Fatal("b.rb in full, viewed")
 	}
@@ -320,12 +320,7 @@ func TestSearchPending(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 150, 40
 	m.focusFiles.file = filepath.Join(t.TempDir(), "code-focus")
-	s.replies["work_diff"] = searchDiff()
-	s.replies["work_pending"] = "# base unpushed\n" + searchDiff()
-	pick(t, m, "web")
-	r := m.selected()
-	r.Session, r.Dir = "1", t.TempDir()
-	drain(m, m.fetchDetails())
+	r := localWork(t, m, s, searchDiff(), "unpushed")
 	showTab(m, tabPending)
 	m.workNotes = map[string][]*workNote{notesKey(r): {
 		{id: 1, path: "b.rb", first: lineRef{"RIGHT", 2}, last: lineRef{"RIGHT", 2}, text: "Rename this needle"},

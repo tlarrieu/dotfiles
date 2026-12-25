@@ -31,17 +31,17 @@ func TestContextEdge(t *testing.T) {
 	if got := top(m.promptCard(m.ask, 40)); got != want {
 		t.Errorf("a shell command: %q, want %q", got, want)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, " 50% ─") {
+	if v := screen(m); !strings.Contains(v, " 50% ─") {
 		t.Errorf("not shown:\n%s", v)
 	}
 	press(m, "esc")
 	pickKey(t, m, "pr:acme/api#4127")
 	m.running[m.selected().Session] = m.running[session]
-	if showTab(m, tabAgent); !strings.Contains(ansi.Strip(m.View()), " 50% ─") {
+	if showTab(m, tabAgent); !shown(m, " 50% ─") {
 		t.Error("not on a pull request's")
 	}
 	showTab(m, tabMain)
-	if v := ansi.Strip(m.View()); strings.Contains(v, " 50% ─") {
+	if v := screen(m); strings.Contains(v, " 50% ─") {
 		t.Errorf("on another tab:\n%s", v)
 	}
 
@@ -66,8 +66,7 @@ func TestContextEdge(t *testing.T) {
 // red; the rest the border's
 func TestContextColor(t *testing.T) {
 	m, _ := demoModel(t)
-	lipgloss.SetColorProfile(termenv.ANSI)
-	defer lipgloss.SetColorProfile(termenv.Ascii)
+	colorsOn(t, termenv.ANSI)
 	line := func(s lipgloss.Style, n int) string { return s.Render(strings.Repeat("─", n)) }
 	for _, c := range []struct {
 		tokens, left, right int

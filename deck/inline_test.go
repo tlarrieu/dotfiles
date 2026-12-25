@@ -26,7 +26,7 @@ import (
 // work: opened, sent queued
 func TestPromptInline(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pick(t, m, "api") // the agent's row
 	for _, busy := range []string{"waiting on you", "gone"} {
 		s.replies["agent_free"] = "!" + busy
@@ -41,7 +41,7 @@ func TestPromptInline(t *testing.T) {
 	if m.ask == nil || !m.ask.pane || m.shownTab() != tabAgent {
 		t.Fatalf("not inline: %+v, tab %d", m.ask, m.shownTab())
 	}
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	lines := strings.Split(v, "\n")
 	if strings.Contains(v, "Prompt for the agent") || !strings.Contains(v, gAgents+"  a prompt, or /skill") ||
 		strings.Contains(lines[len(lines)-1], "enter") /* (no keys under it) */ || !strings.Contains(v, "Investigate flaky checkout spec") {
@@ -55,11 +55,11 @@ func TestPromptInline(t *testing.T) {
 	if len(m.syncing) != 0 { // (its row held while sending, free after)
 		t.Errorf("its row still loading: %v", m.syncing)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gPrompt+" hello there") || !strings.Contains(v, "╭─ sending ─") {
+	if v := screen(m); !strings.Contains(v, gPrompt+" hello there") || !strings.Contains(v, "╭─ sending ─") {
 		t.Errorf("no turn pending:\n%s", v)
 	}
 	m.promptsRead("1", []readPrompt{{text: "hello there"}}) // (its transcript: the prompt read)
-	if v := ansi.Strip(m.View()); strings.Contains(v, "sending") {
+	if v := screen(m); strings.Contains(v, "sending") {
 		t.Errorf("pending still, read:\n%s", v)
 	}
 	// At work: sent all the same, queued
@@ -67,7 +67,7 @@ func TestPromptInline(t *testing.T) {
 	press(m, "i")
 	typed(m, "then this")
 	press(m, "enter")
-	if s.last(s.called) != "agent_prompt 1 then this" || !strings.Contains(ansi.Strip(m.View()), gPromptQueued+" queued") {
+	if s.last(s.called) != "agent_prompt 1 then this" || !strings.Contains(screen(m), gPromptQueued+" queued") {
 		t.Errorf("at work: not queued: %q", s.called)
 	}
 }
@@ -76,7 +76,7 @@ func TestPromptInline(t *testing.T) {
 // tab), back in it on i; sending fails: kept too. Nothing typed: none
 func TestPromptDraft(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	m.draftsDir = t.TempDir()
 	pick(t, m, "api")
 	r := m.selected()
@@ -89,11 +89,11 @@ func TestPromptDraft(t *testing.T) {
 	if data, _ := os.ReadFile(filepath.Join(m.draftsDir, "1")); !strings.Contains(string(data), "half a thought") {
 		t.Errorf("not on disk: %q", data)
 	}
-	if v := ansi.Strip(m.View()); !regexp.MustCompile(`│ ` + gAgents + `  half a thought +│`).MatchString(v) { // (in its box, see agentBox)
+	if v := screen(m); !regexp.MustCompile(`│ ` + gAgents + `  half a thought +│`).MatchString(v) { // (in its box, see agentBox)
 		t.Errorf("no draft in its Agent tab:\n%s", v)
 	}
 	press(m, "i")
-	if m.ask == nil || m.ask.input.Value() != "half a thought" || strings.Contains(ansi.Strip(m.View()), "edit the draft") {
+	if m.ask == nil || m.ask.input.Value() != "half a thought" || shown(m, "edit the draft") {
 		t.Fatal("its draft not back in it")
 	}
 	// Not sent: back as a draft, said so
@@ -106,7 +106,7 @@ func TestPromptDraft(t *testing.T) {
 	}
 	typed(m, ", whole")
 	press(m, "enter")
-	if m.drafts["1"].Text != "half a thought, whole" || len(s.failed) == 0 || strings.Contains(ansi.Strip(m.View()), "sending") {
+	if m.drafts["1"].Text != "half a thought, whole" || len(s.failed) == 0 || shown(m, "sending") {
 		t.Fatalf("not kept, failing: %+v, %q", m.drafts, s.last(s.failed))
 	}
 	if len(m.syncing) != 0 {
@@ -140,16 +140,16 @@ func TestPromptDraft(t *testing.T) {
 // the prompt (the transcript where it was, nothing kept for them)
 func TestPromptInlineSkills(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	s.replies["harness_do"] = "approve\tApprove a pull request\nopen\tMark a draft ready"
 	pick(t, m, "api")
 	press(m, "i")
-	before := strings.Split(ansi.Strip(m.View()), "\n")
+	before := strings.Split(screen(m), "\n")
 	if strings.Contains(strings.Join(before, "\n"), "/approve") {
 		t.Fatal("skills listed, nothing typed")
 	}
 	press(m, "/")
-	after := strings.Split(ansi.Strip(m.View()), "\n")
+	after := strings.Split(screen(m), "\n")
 	at := -1
 	for i, l := range after {
 		if strings.Contains(l, "/approve") {
@@ -200,7 +200,7 @@ func TestSkillsRanked(t *testing.T) {
 // pgup, the transcript scrolled
 func TestPromptInlineNarrow(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30})
+	resize(m, splitMin-1, 30)
 	pick(t, m, "api")
 	at := m.cursor
 	press(m, "i")
@@ -227,7 +227,7 @@ func TestPromptInlineNarrow(t *testing.T) {
 // smoothly; without a theme's blue: dimmed, still
 func TestWorkingGlows(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pick(t, m, "api")
 	s.replies["agent_free"] = "!still working"
 	r := m.selected()
@@ -235,8 +235,7 @@ func TestWorkingGlows(t *testing.T) {
 	press(m, "i")
 	typed(m, "after that")
 	press(m, "enter")
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer lipgloss.SetColorProfile(termenv.Ascii)
+	colorsOn(t, termenv.TrueColor)
 	from, to := glowFrom, glowTo
 	defer func() { glowFrom, glowTo = from, to }()
 	glowFrom, glowTo = "#000000", "#6496c8"
@@ -299,15 +298,15 @@ func TestWorkingGlows(t *testing.T) {
 // tells it; closed, kept as a draft, its mode back once reopened
 func TestInlineBash(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pick(t, m, "api")
 	press(m, "i")
 	typed(m, "!")
-	if !m.ask.bash || m.ask.input.Value() != "" || !strings.Contains(ansi.Strip(m.View()), gShell+"  a shell command") {
-		t.Fatalf("not a shell command: %+v\n%s", m.ask, ansi.Strip(m.View()))
+	if !m.ask.bash || m.ask.input.Value() != "" || !strings.Contains(screen(m), gShell+"  a shell command") {
+		t.Fatalf("not a shell command: %+v\n%s", m.ask, screen(m))
 	}
 	press(m, "backspace")
-	if m.ask.bash || !strings.Contains(ansi.Strip(m.View()), gAgents+"  a prompt, or /skill") {
+	if m.ask.bash || !strings.Contains(screen(m), gAgents+"  a prompt, or /skill") {
 		t.Fatal("backspace: still a shell command")
 	}
 	typed(m, "!")
@@ -329,11 +328,11 @@ func TestInlineBash(t *testing.T) {
 	if !strings.Contains(called, "agent_shell 1 git status") {
 		t.Fatalf("called %q", s.called)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "! git status") || strings.Contains(v, gAgents+"  ! git status") {
+	if v := screen(m); !strings.Contains(v, "! git status") || strings.Contains(v, gAgents+"  ! git status") {
 		t.Errorf("not pending as a shell command:\n%s", v)
 	}
 	m.promptsRead("1", []readPrompt{{text: "! git status"}}) // (as transcript.prompt reads it)
-	if v := ansi.Strip(m.View()); strings.Contains(v, "sending") {
+	if v := screen(m); strings.Contains(v, "sending") {
 		t.Errorf("pending still, read:\n%s", v)
 	}
 }
@@ -343,7 +342,7 @@ func TestInlineBash(t *testing.T) {
 // queued ones under it as they were
 func TestThinkingOnSent(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pick(t, m, "api")
 	r := m.selected()
 	r.Agent = "running"
@@ -422,7 +421,7 @@ func TestPromptsRead(t *testing.T) {
 // numbered after its), into the prompt open
 func TestPromptSendFails(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pick(t, m, "api")
 	m.pending["1"] = []pendingPrompt{{id: 1, text: "first"}, {id: 2, text: "second"}}
 	m.drafts["1"] = promptDraft{"since [Image #1]", []string{"/b.png"}}
@@ -445,7 +444,7 @@ func TestPromptSendFails(t *testing.T) {
 // The prompt inline open, its row gone: closed, what's typed a draft
 func TestPromptRowGone(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pick(t, m, "api")
 	key := m.selected().Key
 	press(m, "i")
@@ -498,7 +497,7 @@ func agentLines(m *model, r *board.Row, width int) []string {
 // it goes
 func TestAgentFootPinned(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 18})
+	resize(m, 160, 18)
 	pick(t, m, "api")
 	r := m.selected()
 	m.pending[r.Session] = []pendingPrompt{{id: 1, text: "commit this", queued: true}}
@@ -507,7 +506,7 @@ func TestAgentFootPinned(t *testing.T) {
 	for range 200 {
 		m.detailUp()
 	}
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	if !strings.Contains(v, gPrompt+" commit this") || !strings.Contains(v, gPromptQueued+" queued") {
 		t.Fatalf("not pinned, scrolled up:\n%s", v)
 	}
@@ -523,7 +522,7 @@ func TestAgentFootPinned(t *testing.T) {
 // Agent tab, at its end
 func TestInlineKeepsScroll(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 18})
+	resize(m, 160, 18)
 	pick(t, m, "api")
 	showTab(m, tabAgent)
 	m.detailUp()
@@ -546,16 +545,16 @@ func TestInlineKeepsScroll(t *testing.T) {
 func TestInlineMovesNothing(t *testing.T) {
 	for _, up := range []int{0, 3} {
 		m, _ := demoModel(t)
-		m.Update(tea.WindowSizeMsg{Width: 160, Height: 22})
+		resize(m, 160, 22)
 		pick(t, m, "api")
 		showTab(m, tabAgent)
 		for range up {
 			m.detailUp()
 		}
-		before := strings.Split(ansi.Strip(m.View()), "\n")
+		before := strings.Split(screen(m), "\n")
 		press(m, "i")
 		same := func(when string) {
-			after := strings.Split(ansi.Strip(m.View()), "\n")
+			after := strings.Split(screen(m), "\n")
 			box := slices.IndexFunc(after, func(l string) bool {
 				return strings.Contains(l, gAgents+"  a prompt") || strings.Contains(l, gAgents+"  one")
 			})
@@ -594,10 +593,10 @@ func TestInlineMovesNothing(t *testing.T) {
 // line here, still being read: none); focused, nothing moves
 func TestAgentBoxAtBottom(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	pick(t, m, "api")
 	showTab(m, tabAgent)
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	last := func(lines []string) int { // (its box's: a prompt in its transcript has one too)
 		for i := len(lines) - 1; i >= 0; i-- {
 			if strings.Contains(lines[i], gAgents) {
@@ -611,7 +610,7 @@ func TestAgentBoxAtBottom(t *testing.T) {
 		t.Fatalf("box on line %d of %d, not at the bottom:\n%s", box, len(lines), strings.Join(lines, "\n"))
 	}
 	press(m, "i")
-	after := strings.Split(ansi.Strip(m.View()), "\n")
+	after := strings.Split(screen(m), "\n")
 	if at := last(after); at != box {
 		t.Fatalf("focused, the box moved from line %d to %d:\n%s", box, at, strings.Join(after, "\n"))
 	}
@@ -623,21 +622,21 @@ func TestAgentBoxAtBottom(t *testing.T) {
 // lines: nothing moves
 func TestAgentBoxAlways(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 22})
+	resize(m, 160, 22)
 	pick(t, m, "api")
 	r := m.selected()
 	showTab(m, tabAgent)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gAgents+"  ") || strings.Contains(v, "write to the agent") {
+	if v := screen(m); !strings.Contains(v, gAgents+"  ") || strings.Contains(v, "write to the agent") {
 		t.Fatalf("no box:\n%s", v)
 	}
 	m.drafts[r.Session] = promptDraft{Text: "first line\nsecond line"}
-	before := strings.Split(ansi.Strip(m.View()), "\n")
+	before := strings.Split(screen(m), "\n")
 	v := strings.Join(before, "\n")
 	if !strings.Contains(v, gAgents+"  first line") || !strings.Contains(v, "  second line") {
 		t.Fatalf("its draft not in full:\n%s", v)
 	}
 	press(m, "i")
-	after := strings.Split(ansi.Strip(m.View()), "\n")
+	after := strings.Split(screen(m), "\n")
 	box := slices.IndexFunc(after, func(l string) bool { return strings.Contains(l, gAgents+"  first line") })
 	if m.ask == nil || box < 2 || len(after) != len(before) {
 		t.Fatalf("i: not in its box:\n%s", strings.Join(after, "\n"))
@@ -649,12 +648,12 @@ func TestAgentBoxAlways(t *testing.T) {
 	}
 	press(m, "esc")
 	m.requests[r.Session] = &agentRequest{Tool: "ExitPlanMode", Input: []byte(`{"plan":"Do it"}`)}
-	if v := ansi.Strip(m.View()); strings.Contains(v, gAgents+"  first line") || !strings.Contains(v, "Its plan") {
+	if v := screen(m); strings.Contains(v, gAgents+"  first line") || !strings.Contains(v, "Its plan") {
 		t.Errorf("a request: the box in its place still:\n%s", v)
 	}
 	delete(m.requests, r.Session)
 	r.Agent = ""
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "its agent's gone") {
+	if v := screen(m); !strings.Contains(v, "its agent's gone") {
 		t.Errorf("its agent gone, not said:\n%s", v)
 	}
 }
@@ -667,7 +666,7 @@ func TestAgentBoxAlways(t *testing.T) {
 // magenta, no frame due
 func TestShippedGlows(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	i := slices.IndexFunc(m.visible, func(r *board.Row) bool { return r.Ticket != nil && r.Session == "" && !r.Faded })
 	if i < 0 {
 		t.Fatal("no ticket shown")
@@ -675,8 +674,7 @@ func TestShippedGlows(t *testing.T) {
 	r := m.visible[i]
 	r.Blink, r.Ticket.PRs, r.Agent = true, map[string]string{"o/api#1": "MERGED"}, ""
 	m.cols = colsKept{} // (its glyph's room: measured again)
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer lipgloss.SetColorProfile(termenv.Ascii)
+	colorsOn(t, termenv.TrueColor)
 	from, to, tones := glowFrom, glowTo, glowTones
 	defer func() { glowFrom, glowTo, glowTones = from, to, tones }()
 	const fg, mag = "#ffffff", "#c864b4"
@@ -737,7 +735,7 @@ func TestWorkingPromptCardFits(t *testing.T) {
 // queued (its terminal telling)
 func TestPromptQueuedAsSent(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pick(t, m, "api")
 	r := m.selected()
 	setAgent := func(state string) {
@@ -758,7 +756,7 @@ func TestPromptQueuedAsSent(t *testing.T) {
 		t.Fatalf("its turn over, queued still: %+v", m.pending[r.Session])
 	}
 	setAgent("running") // (on it)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "╭─ sending ─") || strings.Contains(v, gPromptQueued+" queued") {
+	if v := screen(m); !strings.Contains(v, "╭─ sending ─") || strings.Contains(v, gPromptQueued+" queued") {
 		t.Errorf("not shown sending:\n%s", v)
 	}
 	content := ansi.Strip(strings.Join(agentLines(m, m.selected(), 80), "\n"))
@@ -838,7 +836,7 @@ func TestSkillDescriptionLines(t *testing.T) {
 // dialog; none told, a part of its name, a shell command: none
 func TestSkillHint(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	s.replies["harness_do"] = "approve\tApprove a pull request\t[pr-number] [--repo owner/name]\nopen\tMark a draft ready"
 	for _, key := range []string{"api", "web"} { // (inline; in a dialog, see below)
 		pick(t, m, key)
@@ -847,7 +845,7 @@ func TestSkillHint(t *testing.T) {
 			m.ask.pane = false
 		}
 		line := func() string {
-			for _, l := range strings.Split(ansi.Strip(m.View()), "\n") {
+			for _, l := range strings.Split(screen(m), "\n") {
 				if at := strings.Index(l, gAgents+"  /"); at >= 0 && strings.Contains(l[:at], "│") {
 					return strings.TrimRight(strings.Trim(l[at+len(gAgents)+2:], " │"), " ")
 				}

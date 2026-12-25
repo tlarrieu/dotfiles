@@ -101,14 +101,14 @@ func (s *search) on(m *model) string {
 }
 
 func bottomLine(m *model) string {
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	return lines[len(lines)-1]
 }
 
 // typedOver: the box typed in's line
 func typedOver(m *model) string {
 	from, _ := m.typedRows()
-	return strings.Split(ansi.Strip(m.View()), "\n")[from+1]
+	return strings.Split(screen(m), "\n")[from+1]
 }
 
 // The boxes typed in: as a file picker's filter, 15% up the window, over
@@ -118,9 +118,9 @@ func TestTypedBox(t *testing.T) {
 		m, _ := demoModel(t)
 		m.width, m.height = 200, 40
 		m.View()
-		before := strings.Split(ansi.Strip(m.View()), "\n")
+		before := strings.Split(screen(m), "\n")
 		press(m, k)
-		after := strings.Split(ansi.Strip(m.View()), "\n")
+		after := strings.Split(screen(m), "\n")
 		if len(after) != len(before) {
 			t.Fatalf("%s: %d lines, not %d", k, len(after), len(before))
 		}
@@ -172,7 +172,7 @@ func TestSearchBesideBox(t *testing.T) {
 						t.Errorf("%d high, %s: %d under the box", height, back, n)
 					}
 				}
-				if !strings.Contains(ansi.Strip(m.View()), fmt.Sprintf("line %d needle", n)) {
+				if !strings.Contains(screen(m), fmt.Sprintf("line %d needle", n)) {
 					t.Errorf("%d high, %s: %d not shown", height, back, n)
 				}
 			}

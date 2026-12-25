@@ -5,9 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/ansi"
-
 	"deck/board"
 )
 
@@ -40,7 +37,7 @@ func TestHeldPrompted(t *testing.T) {
 	m := newModel(heldRows(4, blocked), board.Status{}, "")
 	m.mode = nextMode
 	m.refilter()
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	resize(m, 100, 30)
 	m.move(1)
 	before := strings.Join(keys(m), " ")
 	for _, l := range []board.Level{board.None, board.Done} {
@@ -73,7 +70,7 @@ func TestHeldStage(t *testing.T) {
 		return rs
 	}
 	m := newModel(rows(board.Mine), board.Status{}, "")
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	resize(m, 100, 30)
 	m.move(1)
 	m.setRows(rows(board.Iterate), board.Status{}, false)
 	if m.selected().Key != "k1" || m.sectionKey(m.selected()) != groupNames[board.Mine] {
@@ -98,13 +95,13 @@ func TestShippedNotHeld(t *testing.T) {
 		return append(rs[:2], append([]*board.Row{kid}, rs[2:]...)...)
 	}
 	m := newModel(rows(), board.Status{}, "")
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	resize(m, 100, 30)
 	m.move(1)
 	m.setRows(rows(1), board.Status{}, false)
 	if got := strings.Join(keys(m), " "); got != "k0 k2 k3 k1 kid" || m.selected().Key != "k2" || m.held != nil {
 		t.Fatalf("listed %s, on %s, held %+v", got, m.selected().Key, m.held)
 	}
-	if v := ansi.Strip(m.View()); strings.Index(v, "Outbox") > strings.Index(v, "row1") {
+	if v := screen(m); strings.Index(v, "Outbox") > strings.Index(v, "row1") {
 		t.Errorf("not in the Outbox:\n%s", v)
 	}
 	m.setRows(rows(1, 2), board.Status{}, false)
@@ -118,7 +115,7 @@ func TestHeldLine(t *testing.T) {
 	m := newModel(heldRows(40, blocked), board.Status{}, "")
 	m.mode = nextMode
 	m.refilter()
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	resize(m, 100, 20)
 	m.move(30)
 	line := func() int {
 		for i, l := range strings.Split(m.View(), "\n") {
@@ -148,7 +145,7 @@ func TestHeldWithChildren(t *testing.T) {
 		return append(rs[:2], append([]*board.Row{kid}, rs[2:]...)...)
 	}
 	m := newModel(rows(board.Mine), board.Status{}, "")
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	resize(m, 100, 30)
 	m.move(1)
 	m.setRows(rows(board.Iterate), board.Status{}, false)
 	if got := strings.Join(keys(m), " "); got != "k0 k1 kid k2" {
@@ -158,7 +155,7 @@ func TestHeldWithChildren(t *testing.T) {
 	if m.sectionKey(kid) != groupNames[board.Mine] || !m.underHeld(kid) {
 		t.Errorf("its checkout in %q", m.sectionKey(kid))
 	}
-	if v := ansi.Strip(m.View()); strings.Index(v, "its checkout") < strings.Index(v, "row1") || strings.Contains(v, "Audit") {
+	if v := screen(m); strings.Index(v, "its checkout") < strings.Index(v, "row1") || strings.Contains(v, "Audit") {
 		t.Errorf("not under it, in its stage:\n%s", v)
 	}
 	m.move(3)

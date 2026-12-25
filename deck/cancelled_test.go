@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,26 +12,19 @@ import (
 // A prompt whose turn I stopped: told cancelled on its card, still
 // once another one's in; its turn gone on since: not
 func TestPromptCancelled(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabAgent)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	at := m.now.UTC().Format(time.RFC3339)
 	text := ""
-	m.logs = map[string]*agentLog{}
-	m.where = func(string) (string, string) { return path, "claude" }
+	readsLog(m, path)
 	user := func(s string) string {
 		return `{"type":"user","timestamp":"` + at + `","message":{"content":[{"type":"text","text":"` + s + `"}]}}` + "\n"
 	}
 	poll := func(more string) string {
 		t.Helper()
 		text += more
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		m.pollArmed = false
-		m.Update(m.pollTranscript()())
-		return ansi.Strip(m.View())
+		putFile(t, path, text)
+		return polled(m)
 	}
 	if v := poll(user("Review it")); strings.Contains(v, "cancelled") {
 		t.Fatalf("at work:\n%s", v)

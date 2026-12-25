@@ -115,7 +115,7 @@ func TestNoiseCodeTab(t *testing.T) {
 	if len(s.noise) != 1 {
 		t.Errorf("asked again, known: %q", s.noise)
 	}
-	view := ansi.Strip(m.View())
+	view := screen(m)
 	inv, spec, logo := strings.Index(view, "app/models/invoice.rb"), strings.Index(view, "spec/invoice_spec.rb"), strings.Index(view, "logo.png")
 	if inv < 0 || spec < 0 || logo < 0 || spec > inv || spec > logo {
 		t.Errorf("the noise not last:\n%s", view)
@@ -135,7 +135,7 @@ func TestNoiseCodeTab(t *testing.T) {
 	}
 	// h: hidden, then shown
 	press(m, "h")
-	view = ansi.Strip(m.View())
+	view = screen(m)
 	if strings.Contains(view, "logo.png") || strings.Contains(view, "app/models/invoice.rb") || strings.Contains(view, "noise hidden") {
 		t.Errorf("not hidden (told dimmed on its head alone, see TestDiffSizeShown):\n%s", view)
 	}
@@ -146,7 +146,7 @@ func TestNoiseCodeTab(t *testing.T) {
 		t.Error("not read back")
 	}
 	press(m, "h")
-	if view = ansi.Strip(m.View()); !strings.Contains(view, "logo.png") {
+	if view = screen(m); !strings.Contains(view, "logo.png") {
 		t.Errorf("not shown again:\n%s", view)
 	}
 	if data, _ := os.ReadFile(m.noiseHidden.file); strings.TrimSpace(string(data)) != "" {
@@ -155,7 +155,7 @@ func TestNoiseCodeTab(t *testing.T) {
 	// Elsewhere than its Code tab: told
 	showTab(m, tabDiscussion)
 	press(m, "h")
-	if !strings.Contains(ansi.Strip(m.View()), "h hides a pull request's noise") {
+	if !shown(m, "h hides a pull request's noise") {
 		t.Error("not told")
 	}
 }

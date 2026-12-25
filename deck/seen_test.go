@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
@@ -18,7 +17,7 @@ import (
 // mine)
 func TestSeen(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30}) // (the list alone: not looked at)
+	resize(m, splitMin-1, 30) // (the list alone: not looked at)
 	at := pickKey(t, m, "linear:INV-31")
 	r := m.visible[at]
 	m.cursor = 0
@@ -76,7 +75,7 @@ func TestSeenKept(t *testing.T) {
 // as the board had it
 func TestSessionDone(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30}) // (the list alone: not looked at)
+	resize(m, splitMin-1, 30) // (the list alone: not looked at)
 	at := pickKey(t, m, "linear:INV-31")
 	r := m.visible[at]
 	r.SetLevel(board.None)
@@ -106,7 +105,7 @@ func TestSessionDone(t *testing.T) {
 // after it still
 func TestBotRow(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	var r *board.Row
 	for _, v := range m.visible {
 		if v.Number != 0 && v.Ticket == nil && !v.Child {

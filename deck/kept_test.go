@@ -28,9 +28,7 @@ func TestKept(t *testing.T) {
 		}
 	}
 	old := filepath.Join(dir, "pr_acme_api_1.json")
-	if err := os.WriteFile(old, []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, old, "{}")
 	day := time.Now().Add(-keptFor)
 	_ = os.Chtimes(old, day, day)
 

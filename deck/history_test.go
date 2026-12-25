@@ -1,12 +1,9 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/charmbracelet/x/ansi"
 
 	"deck/source"
 	"deck/transcript"
@@ -85,7 +82,7 @@ func TestHistorySkills(t *testing.T) {
 	press(m, "i")
 	m.ask.skills = []skill{{name: "approve", description: "Approve it"}, {name: "approve-all"}}
 	press(m, "ctrl+p")
-	if v := ansi.Strip(m.View()); m.ask.input.Value() != "/approve" || strings.Contains(v, "/approve-all") {
+	if v := screen(m); m.ask.input.Value() != "/approve" || strings.Contains(v, "/approve-all") {
 		t.Fatalf("%q, or its skills listed:\n%s", m.ask.input.Value(), v)
 	}
 	press(m, "ctrl+p")
@@ -123,14 +120,11 @@ func TestHistoryRead(t *testing.T) {
 	pick(t, m, "api")
 	showTab(m, tabAgent)
 	path := filepath.Join(t.TempDir(), "s.jsonl")
-	m.logs = map[string]*agentLog{}
-	m.where = func(string) (string, string) { return path, "claude" }
+	readsLog(m, path)
 	text := ""
 	for _, p := range []string{`one`, `a\tb`} {
 		text += `{"type":"user","message":{"content":"` + p + `"}}` + "\n"
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		putFile(t, path, text)
 		m.pollArmed = false
 		m.Update(m.pollTranscript()())
 	}

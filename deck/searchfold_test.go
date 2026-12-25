@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"deck/transcript"
 )
 
@@ -176,9 +174,7 @@ func TestSearchWholeTranscript(t *testing.T) {
 	for i := range keepEntries + 50 {
 		fmt.Fprintf(&b, `{"type":"assistant","message":{"content":[{"type":"text","text":"answer %d"}]}}`+"\n", i)
 	}
-	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, path, b.String())
 	m.where = func(string) (string, string) { return path, "claude" }
 	delete(m.logs, r.Session)
 	m.tab, m.tabRow, m.detailFull = tabAgent, r.Key, true
@@ -240,7 +236,7 @@ func TestSearchResolved(t *testing.T) {
 	m.detailFull = true
 	showTab(m, tabDiscussion)
 	m.View()
-	folded := ansi.Strip(m.View())
+	folded := screen(m)
 	press(m, "é")
 	typed(m, "needle")
 	press(m, "enter")
@@ -264,7 +260,7 @@ func TestSearchResolved(t *testing.T) {
 	press(m, "esc")
 	s.open = ""
 	m.detailEdge(true)
-	if v := ansi.Strip(m.View()); v != folded {
+	if v := screen(m); v != folded {
 		t.Errorf("folded again: not as it was\n%s\nwas\n%s", v, folded)
 	}
 }

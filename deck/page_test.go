@@ -10,7 +10,7 @@ import (
 // cursor where it was on screen (as in vim); shown: the details scroll
 func TestHalfPage(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 120, Height: 16})
+	resize(m, 120, 16)
 	ctrl := func(k tea.KeyType) { m.Update(tea.KeyMsg{Type: k}); m.View() }
 	m.View()
 	half := m.listHeight() / 2

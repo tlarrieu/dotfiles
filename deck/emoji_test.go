@@ -33,9 +33,7 @@ func TestEmojiShown(t *testing.T) {
 // (enter) writes the one picked, light-toned; a :name: typed whole, its emoji;
 // esc closes the list, the prompt open still
 func TestEmojiTyped(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
 	press(m, "C") // (a new comment)
 	typed(m, "Nice :thumbs")
@@ -76,9 +74,7 @@ func TestEmojiTyped(t *testing.T) {
 // A prompt's box centered, not the box and the room its lists keep under
 // it: as many blank lines over it as under it, nothing listed
 func TestAskCentered(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
 	press(m, "C") // (a new comment)
 	lines := strings.Split(ansi.Strip(m.viewAsk(120, 40)), "\n")

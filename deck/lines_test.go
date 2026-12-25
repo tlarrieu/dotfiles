@@ -38,7 +38,7 @@ func TestLineMode(t *testing.T) {
 	if !m.lineOn() || m.lines.at != 1 || !m.paneCodes[0].file {
 		t.Fatalf("not on the first line: %+v", m.lines)
 	}
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	if got := lines[len(lines)-1]; !strings.HasPrefix(got, "  "+gModeLines+"  ") || m.barModeOf() != modeLines {
 		t.Errorf("its mode not told: %q", got)
 	}
@@ -64,7 +64,7 @@ func TestLineMode(t *testing.T) {
 	if got := s.lastOf("github_draft_comment"); got != "github_draft_comment acme/api 4127 abc123 a.rb LEFT:RIGHT 2 3 Why?" {
 		t.Errorf("sent %q", got)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Why?") {
+	if v := screen(m); !strings.Contains(v, "Why?") {
 		t.Errorf("not shown:\n%s", v)
 	}
 	if m.lines.anchor >= 0 {
@@ -104,7 +104,7 @@ func TestLineModeRefused(t *testing.T) {
 	drawn(m, "c", "c")
 	typed(m, "Hm")
 	press(m, "enter")
-	if v := ansi.Strip(m.View()); strings.Contains(v, "│ Hm") || !strings.Contains(s.last(s.failed), "Pushed to since") {
+	if v := screen(m); strings.Contains(v, "│ Hm") || !strings.Contains(s.last(s.failed), "Pushed to since") {
 		t.Errorf("kept, or not told: %q", s.last(s.failed))
 	}
 	drawn(m, "c")
@@ -204,7 +204,7 @@ func TestLineModeEdit(t *testing.T) {
 	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.edit || m.ask.input.Value() != "Rename it" {
 		t.Fatalf("not editing it: %+v", m.ask)
 	}
-	if view := ansi.Strip(m.View()); strings.Count(view, "Rename it") != 1 || !strings.Contains(view, gComment+"  Rename it") {
+	if view := screen(m); strings.Count(view, "Rename it") != 1 || !strings.Contains(view, gComment+"  Rename it") {
 		t.Fatalf("not in its place:\n%s", view)
 	}
 	typed(m, ", please")
@@ -216,7 +216,7 @@ func TestLineModeEdit(t *testing.T) {
 	if m.ask == nil || m.ask.input.Value() != "" || m.ask.talk == nil || m.ask.talk.code < 0 || ansi.Strip(m.ask.lead+m.ask.heading) != "comment on a.rb, line 3" {
 		t.Fatalf("on its line: not a new comment: %+v", m.ask)
 	}
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	// (as a thread of mine once drafted, dashed: see codeSplice)
 	// (open: no head, the pencil its input's prompt)
 	line, top, head, input := lineOf(lines, "three"), lineOf(lines, "▎ ╭┄"), lineOf(lines, gDraftComment+" draft"), lineOf(lines, "┆ "+gDraftComment+"  ")
@@ -247,7 +247,7 @@ func TestLineModeFile(t *testing.T) {
 	if got := s.lastOf("github_draft_comment"); got != "github_draft_comment acme/api 4127 abc123 a.rb    Split it up" {
 		t.Errorf("sent %q", got)
 	}
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	head, said := -1, -1
 	for i, l := range lines {
 		if head < 0 && strings.Contains(l, "a.rb") {
@@ -294,9 +294,7 @@ func TestLineModeFile(t *testing.T) {
 
 // On its file's head: its name in the accent, bold, the row not shaded
 func TestLineModeFileMark(t *testing.T) {
-	was := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+	colorsOn(t, termenv.TrueColor)
 	m, _ := linesModel(t, 150)
 	m.tabCache.key = tabKey{}
 	drawn(m, "c", "k")
@@ -325,7 +323,7 @@ func TestLineModeThread(t *testing.T) {
 		t.Fatalf("not a reply: %+v", m.ask)
 	}
 	typed(m, "Because")
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	if said, box := lineOf(lines, "Why deux?"), lineOf(lines, gComment+"  Because"); said < 0 || box <= said || box > said+3 {
 		t.Fatalf("its box not under the comment (%d, %d):\n%s", said, box, strings.Join(lines, "\n"))
 	}
@@ -368,7 +366,7 @@ func TestLineModeSending(t *testing.T) {
 	drawn(m, "c", "c")
 	typed(m, "Not this")
 	press(m, "enter")
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	if body := lineOf(lines, "Not this"); body < 0 || !strings.Contains(lines[body], "┆ Not this") || lineOf(lines, "▎ ╭┄") < 0 {
 		t.Fatalf("not dashed, sent:\n%s", strings.Join(lines, "\n"))
 	}
@@ -382,7 +380,7 @@ func TestLineModeSending(t *testing.T) {
 		}
 	}
 	m.gen++
-	lines = strings.Split(ansi.Strip(m.View()), "\n")
+	lines = strings.Split(screen(m), "\n")
 	if body := lineOf(lines, "Not this"); body < 0 || !strings.Contains(lines[body], "│ Not this") || lineOf(lines, "▎ ╭┄") >= 0 {
 		t.Errorf("taken, still dashed:\n%s", strings.Join(lines, "\n"))
 	}
@@ -401,7 +399,7 @@ func TestLineModeEditSending(t *testing.T) {
 	drawn(m, "c")
 	typed(m, ", please")
 	press(m, "enter")
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	if head, body := lineOf(lines, gSending+" sending…"), lineOf(lines, "┆ Rename it, please"); head < 0 || body != head+2 {
 		t.Fatalf("not told sending, its new text dashed (%d, %d):\n%s", head, body, strings.Join(lines, "\n"))
 	}
@@ -416,7 +414,7 @@ func TestLineModeEditSending(t *testing.T) {
 	drawn(m, "c")
 	typed(m, " now")
 	press(m, "enter")
-	if view := ansi.Strip(m.View()); len(s.failed) == 0 || strings.Contains(view, "sending…") || !strings.Contains(view, gComment+"  Rename it, please now") {
+	if view := screen(m); len(s.failed) == 0 || strings.Contains(view, "sending…") || !strings.Contains(view, gComment+"  Rename it, please now") {
 		t.Errorf("refused: not left in its box (%q):\n%s", s.last(s.failed), view)
 	}
 	if d = m.details[detailKey(m.selected())]; d.Threads[len(d.Threads)-1].Body != "Rename it, please" {
@@ -441,9 +439,7 @@ func TestLineModeColors(t *testing.T) {
 			cursorRow: lipgloss.NewStyle().Background(lipgloss.Color(c)), frameLit: lipgloss.NewStyle().Foreground(lipgloss.Color(c))}
 	}
 	modeStyles = map[barMode]modeTones{modeNormal: tone("#111111"), modeLines: tone("#222222"), modeVisual: tone("#333333")}
-	pr := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(pr) })
+	colorsOn(t, termenv.TrueColor)
 	for _, c := range []struct {
 		keys []string
 		mode barMode

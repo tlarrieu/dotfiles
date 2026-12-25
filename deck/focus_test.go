@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/settings"
@@ -38,7 +37,7 @@ func drawn(m *model, ks ...string) {
 // shownFile: the file the pane shows (its card's head), as drawn
 func shownFile(t *testing.T, m *model) string {
 	t.Helper()
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	if len(m.paneFiles) != 1 {
 		t.Fatalf("not a file alone (%d):\n%s", len(m.paneFiles), v)
 	}
@@ -50,7 +49,7 @@ func shownFile(t *testing.T, m *model) string {
 // by pull request, across runs
 func TestFocusFiles(t *testing.T) {
 	m, _ := focusModel(t, longDiff(3, 3))
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	if shownFile(t, m) != "f1.rb" || strings.Contains(v, "f2 starts") || strings.Count(v, "1/3 │") != 1 ||
 		paneFoot(v) != gNextFile+" f2.rb | 1/3" {
 		t.Errorf("not f1 alone, its place, the next one at the bottom:\n%s", v)
@@ -60,7 +59,7 @@ func TestFocusFiles(t *testing.T) {
 		t.Error("before the first: moved")
 	}
 	drawn(m, "ctrl+n", "ctrl+n")
-	if v := ansi.Strip(m.View()); shownFile(t, m) != "f3.rb" || paneFoot(v) != gNextFile+" The last file | 3/3" {
+	if v := screen(m); shownFile(t, m) != "f3.rb" || paneFoot(v) != gNextFile+" The last file | 3/3" {
 		t.Errorf("not on f3, the last:\n%s", v)
 	}
 	press(m, "ctrl+n")
@@ -73,7 +72,7 @@ func TestFocusFiles(t *testing.T) {
 	}
 	// Beside the list: all of them, as ever
 	press(m, "tab")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "f1.rb") || !strings.Contains(v, "f3.rb") || strings.Contains(v, "│ 1/3 │") {
+	if v := screen(m); !strings.Contains(v, "f1.rb") || !strings.Contains(v, "f3.rb") || strings.Contains(v, "│ 1/3 │") {
 		t.Errorf("beside the list, not all of them:\n%s", v)
 	}
 }
@@ -110,11 +109,11 @@ func twoHunks() string {
 func TestFocusHunksStay(t *testing.T) {
 	m, _ := focusModel(t, twoHunks())
 	press(m, "þ")
-	if v := ansi.Strip(m.View()); shownFile(t, m) != "f1.rb" || !strings.Contains(v, gHunk+" 100 │ + f1 at 100") {
+	if v := screen(m); shownFile(t, m) != "f1.rb" || !strings.Contains(v, gHunk+" 100 │ + f1 at 100") {
 		t.Errorf("not its second hunk:\n%s", v)
 	}
 	press(m, "þ")
-	if v := ansi.Strip(m.View()); shownFile(t, m) != "f1.rb" || !strings.Contains(v, gHunk+" 100 │ + f1 at 100") {
+	if v := screen(m); shownFile(t, m) != "f1.rb" || !strings.Contains(v, gHunk+" 100 │ + f1 at 100") {
 		t.Errorf("past its last: moved:\n%s", v)
 	}
 	press(m, "ß")
@@ -154,11 +153,11 @@ func TestFocusSpecs(t *testing.T) {
 		fmt.Fprintf(&b, "--- a/%s\n+++ b/%s\n@@ -1,1 +1,2 @@\n x\n+y\n", f.path, f.path)
 	}
 	m, _ := focusModel(t, b.String())
-	if v := ansi.Strip(m.View()); shownFile(t, m) != "app/controllers/returns_controller.rb" || !strings.Contains(v, "2 specs · +1 −0") {
+	if v := screen(m); shownFile(t, m) != "app/controllers/returns_controller.rb" || !strings.Contains(v, "2 specs · +1 −0") {
 		t.Errorf("its specs not told:\n%s", v)
 	}
 	press(m, "ctrl+k")
-	if v := ansi.Strip(m.View()); shownFile(t, m) != "spec/requests/returns_controller_spec.rb" || !strings.Contains(v, "tests returns_controller.rb") {
+	if v := screen(m); shownFile(t, m) != "spec/requests/returns_controller_spec.rb" || !strings.Contains(v, "tests returns_controller.rb") {
 		t.Errorf("not on its spec, told:\n%s", v)
 	}
 	press(m, "ctrl+n")
@@ -170,7 +169,7 @@ func TestFocusSpecs(t *testing.T) {
 		t.Errorf("not back to its code: %s", shownFile(t, m))
 	}
 	drawn(m, "ctrl+n", "ctrl+n", "ctrl+n")
-	if v := ansi.Strip(m.View()); shownFile(t, m) != "lib/rate.rb" || !strings.Contains(v, "untested") {
+	if v := screen(m); shownFile(t, m) != "lib/rate.rb" || !strings.Contains(v, "untested") {
 		t.Errorf("not lib/rate.rb, untested:\n%s", v)
 	}
 	press(m, "ctrl+k")
@@ -178,7 +177,7 @@ func TestFocusSpecs(t *testing.T) {
 		t.Errorf("moved, or not told: %q", m.note)
 	}
 	press(m, "ctrl+n")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "no spec · ") {
+	if v := screen(m); !strings.Contains(v, "no spec · ") {
 		t.Errorf("code there before, its spec not told:\n%s", v)
 	}
 	press(m, "ctrl+k")
@@ -201,7 +200,7 @@ func TestFocusSpecs(t *testing.T) {
 func TestFocusViewed(t *testing.T) {
 	m, s := focusModel(t, longDiff(3, 3))
 	press(m, "w")
-	if v := ansi.Strip(m.View()); shownFile(t, m) != "f2.rb" || !strings.Contains(v, "2/3 · 1 viewed") || s.viewed[len(s.viewed)-1] != "github_mark_viewed PR_1 f1.rb on" {
+	if v := screen(m); shownFile(t, m) != "f2.rb" || !strings.Contains(v, "2/3 · 1 viewed") || s.viewed[len(s.viewed)-1] != "github_mark_viewed PR_1 f1.rb on" {
 		t.Errorf("not on to f2, told:\n%s\n%q", v, s.viewed)
 	}
 	press(m, "ctrl+p")
@@ -213,12 +212,12 @@ func TestFocusViewed(t *testing.T) {
 		t.Errorf("f3 viewed: not back to f2, the one left: %s", shownFile(t, m))
 	}
 	press(m, "w")
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	if !strings.Contains(v, "All 3 files viewed") || m.focusAt != -1 {
 		t.Fatalf("no card:\n%s", v)
 	}
 	press(m, "ctrl+p")
-	if v := ansi.Strip(m.View()); shownFile(t, m) != "f3.rb" || !strings.Contains(v, gViewed+" 3/3") || !strings.Contains(v, "f3 starts") {
+	if v := screen(m); shownFile(t, m) != "f3.rb" || !strings.Contains(v, gViewed+" 3/3") || !strings.Contains(v, "f3 starts") {
 		t.Errorf("not back to the last, in full, marked:\n%s", v)
 	}
 	press(m, "w")
@@ -271,7 +270,7 @@ func TestFocusComments(t *testing.T) {
 		t.Errorf("lib/a.rb: stops of another file: %d", len(m.paneStops))
 	}
 	press(m, "ctrl+n")
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	if shownFile(t, m) != "app/models/money.rb" || len(m.paneStops) == 0 || !strings.Contains(v, "currency") {
 		t.Fatalf("its thread not shown, no stops (%d):\n%s", len(m.paneStops), v)
 	}
@@ -331,13 +330,8 @@ func TestFocusPicker(t *testing.T) {
 // Local work, its Pending tab full screen: a file at a time too
 func TestFocusPending(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
-	s.replies["work_diff"] = longDiff(2, 3)
-	s.replies["work_pending"] = "# base pushed\n" + longDiff(2, 3)
-	pick(t, m, "web")
-	r := m.selected()
-	r.Session, r.Dir = "1", t.TempDir()
-	drain(m, m.fetchDetails())
+	resize(m, 160, 50)
+	localWork(t, m, s, longDiff(2, 3), "pushed")
 	showTab(m, tabPending)
 	press(m, "tab")
 	if shownFile(t, m) != "f1.rb" {
@@ -359,13 +353,8 @@ func TestFocusLocalSpecs(t *testing.T) {
 	for _, tab := range []int{tabDiff, tabPending} {
 		m, s := demoModel(t)
 		m.specs = settings.DefaultSpecs
-		m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
-		s.replies["work_diff"] = b.String()
-		s.replies["work_pending"] = "# base pushed\n" + b.String()
-		pick(t, m, "web")
-		r := m.selected()
-		r.Session, r.Dir = "1", t.TempDir()
-		drain(m, m.fetchDetails())
+		resize(m, 160, 50)
+		localWork(t, m, s, b.String(), "pushed")
 		showTab(m, tab)
 		press(m, "tab")
 		for _, step := range [][2]string{{"", "store/ledger.go"}, {"ctrl+k", "store/ledger_test.go"}, {"ctrl+k", "store/ledger.go"},

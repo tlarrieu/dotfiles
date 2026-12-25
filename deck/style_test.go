@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
@@ -198,9 +197,7 @@ func TestSpinFrames(t *testing.T) {
 // cut, cutLeft: within the width, an ellipsis for what's left out, each
 // style closed (what follows not in it); a long line at once
 func TestCut(t *testing.T) {
-	was := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer lipgloss.SetColorProfile(was)
+	colorsOn(t, termenv.TrueColor)
 	s := cyan.Render("someone-with-a-long-name") + dim.Render(" · 2h ago")
 	for name, got := range map[string]string{"cut": cut(s, 20), "cutLeft": cutLeft(s, 20)} {
 		if w(got) != 20 || !strings.Contains(got, "…") || !strings.HasSuffix(got, "\x1b[0m") {

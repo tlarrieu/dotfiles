@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/board"
@@ -67,13 +66,13 @@ func TestDetailsFollowRow(t *testing.T) {
 		_, cmd := m.Update(boardMsg{rows: rows, status: m.status})
 		drain(m, cmd)
 	}
-	n := strings.Count(strings.Join(s.called, "|"), "github_pr_details acme/api 4133")
+	n := s.times("github_pr_details acme/api 4133")
 	reload("")
-	if got := strings.Count(strings.Join(s.called, "|"), "github_pr_details acme/api 4133"); got != n {
+	if got := s.times("github_pr_details acme/api 4133"); got != n {
 		t.Fatalf("fetched again, its row unchanged: %q", s.called)
 	}
 	reload("FAILURE")
-	if got := strings.Count(strings.Join(s.called, "|"), "github_pr_details acme/api 4133"); got != n+1 {
+	if got := s.times("github_pr_details acme/api 4133"); got != n+1 {
 		t.Errorf("not fetched again, its row changed: %q", s.called)
 	}
 }
@@ -147,7 +146,7 @@ func TestFetchDetails(t *testing.T) {
 	m.selected().Session, m.selected().Agent = "1", "done" // its Agent tab shown, landed on
 	m.selected().SetLevel(board.Done)
 	drain(m, m.fetchDetails()) // (landed on its Agent tab: nothing fetched)
-	if m.shownTab() != tabAgent || strings.Contains(strings.Join(s.called, "|"), "github_pr_details") {
+	if m.shownTab() != tabAgent || s.times("github_pr_details") > 0 {
 		t.Fatal("fetched for the Agent tab")
 	}
 	press(m, "ctrl+tab") // Overview
@@ -308,8 +307,8 @@ func TestDiscussion(t *testing.T) {
 	// in parens
 	m.details["pr:acme/api#4127"] = &d
 	pick(t, m, "#4127")
-	if want := gDraftComment + " Discussion │" + pillCount(unresolved(d.Threads)) + "(3)"; !strings.Contains(ansi.Strip(m.View()), want) {
-		t.Errorf("no %q in its tabs:\n%s", want, ansi.Strip(m.View()))
+	if want := gDraftComment + " Discussion │" + pillCount(unresolved(d.Threads)) + "(3)"; !shown(m, want) {
+		t.Errorf("no %q in its tabs:\n%s", want, screen(m))
 	}
 	// Every comment in full, however long; the code a thread is on under
 	// where it is, a bar along what's said
@@ -631,10 +630,10 @@ func TestAssignedBy(t *testing.T) {
 // description's thematic breaks rules across it, none: so
 func TestOverviewTab(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabMain)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Overview │ "+pickDigits[0].glyph) || strings.Contains(v, "Description") || strings.Contains(v, "Checks │") {
+	if v := screen(m); !strings.Contains(v, "Overview │ "+pickDigits[0].glyph) || strings.Contains(v, "Description") || strings.Contains(v, "Checks │") {
 		t.Errorf("its tab, the only one of both:\n%s", v)
 	}
 	v := ansi.Strip(strings.Join(overviewTab(m.details["pr:acme/api#4127"], 80), "\n"))
@@ -689,12 +688,12 @@ func TestChecksSettled(t *testing.T) {
 // pane narrow
 func TestPaneHead(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
 	head := "│ " + gAudit + " │ #4127 " + r.Title // (mine, to iterate on: its stage's glyph, in a cell of its own)
 	press(m, "tab")                               // full: no list beside, its row
 	tabsAt := func() ([]string, int) {
-		lines := strings.Split(ansi.Strip(m.View()), "\n")
+		lines := strings.Split(screen(m), "\n")
 		for i := range lines {
 			lines[i] = strings.TrimSpace(lines[i]) // (the pane's padding)
 		}
@@ -721,7 +720,7 @@ func TestPaneHead(t *testing.T) {
 		}
 	}
 	// Scrolled: the head where it was, the card's lines under it
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 16}) // (the card longer than the room)
+	resize(m, 160, 16) // (the card longer than the room)
 	showTab(m, tabMain)
 	before, at := tabsAt()
 	press(m, "j")
@@ -729,7 +728,7 @@ func TestPaneHead(t *testing.T) {
 	if !strings.Contains(after[at+3], "├┄") || !strings.Contains(after[at+3], "↑ 1 line ") || after[at+4] != before[at+5] {
 		t.Errorf("scrolled:\n%s", strings.Join(after, "\n"))
 	}
-	m.Update(tea.WindowSizeMsg{Width: 30, Height: 30})
+	resize(m, 30, 30)
 	lines, at := tabsAt()
 	var words []string
 	for _, l := range lines[at+2:] {
@@ -763,11 +762,11 @@ func TestPaneHead(t *testing.T) {
 // transcript, Linear): said alike, a blank line above, centered
 func TestLoadingAlike(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	said := func(what string) {
 		t.Helper()
 		listW, _ := m.panes()
-		lines := strings.Split(ansi.Strip(m.View()), "\n")
+		lines := strings.Split(screen(m), "\n")
 		for i, l := range lines {
 			if !strings.Contains(l, what) {
 				continue
@@ -822,7 +821,7 @@ func TestPaneHeadCreator(t *testing.T) {
 // card too tall for the window: the prompt pinned atop it, once
 func TestPromptPinnedInPane(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+	resize(m, 140, 40)
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
 	log := m.logs[r.Session]
 	view := func(answer string) (string, []string, int) {
@@ -830,7 +829,7 @@ func TestPromptPinnedInPane(t *testing.T) {
 		log.entries = []transcript.Entry{{Kind: transcript.Prompt, Text: "Round the totals"}, {Kind: transcript.Text, Text: answer}}
 		log.width = 0
 		m.setTab(tabAgent)
-		v := ansi.Strip(m.View())
+		v := screen(m)
 		lines := strings.Split(v, "\n")
 		at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "#4127 Round invoice totals") })
 		if at < 0 || strings.Count(v, gPrompt+" Round the totals") != 1 {
@@ -855,7 +854,7 @@ func TestPromptPinnedInPane(t *testing.T) {
 // the first, nothing. Beside the list: the rows still
 func TestPromptJump(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
+	resize(m, 140, 30)
 	r := m.visible[pickKey(t, m, "pr:acme/api#4127")]
 	log := m.logs[r.Session]
 	log.entries, log.width = nil, 0
@@ -865,7 +864,7 @@ func TestPromptJump(t *testing.T) {
 	}
 	m.setTab(tabAgent)
 	press(m, "tab")
-	view := func() string { return ansi.Strip(m.View()) }
+	view := func() string { return screen(m) }
 	atop := func(p string) bool { // (its card's first line, then it, its rule: in place, or pinned)
 		lines := strings.Split(view(), "\n")
 		for i := range lines {
@@ -1028,7 +1027,7 @@ func TestDiscussionHidden(t *testing.T) {
 // reviews, one under the other
 func TestOverviewColumns(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 300, Height: 40})
+	resize(m, 300, 40)
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabMain)
 	d := m.details["pr:acme/api#4127"]
@@ -1055,7 +1054,7 @@ func TestOverviewColumns(t *testing.T) {
 	}
 	// In its pane: the edge joined to the head's bottom (┼ under its size's
 	// cell, ┬ else)
-	view := ansi.Strip(m.View())
+	view := screen(m)
 	for _, l := range strings.Split(view, "\n") {
 		if at := strings.Index(l, "├───┴"); at >= 0 {
 			l = l[at:]

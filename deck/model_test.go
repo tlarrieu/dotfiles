@@ -49,6 +49,9 @@ func (s *stubs) lastOf(fn string) string {
 	return ""
 }
 
+// times: how many of the calls hold text
+func (s *stubs) times(text string) int { return strings.Count(strings.Join(s.called, "\n"), text) }
+
 func (s *stubs) last(list []string) string {
 	if len(list) == 0 {
 		return ""
@@ -109,8 +112,67 @@ func demoModel(t *testing.T) (*model, *stubs) {
 		return func() tea.Msg { return refreshedMsg{} }
 	}
 	m.login = func() error { return errors.New("no browser in tests") }
-	m.Update(tea.WindowSizeMsg{Width: 170, Height: 36})
+	resize(m, 170, 36)
 	return m, s
+}
+
+func putFile(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// demoOn: demoModel, its row key selected, its tab shown
+func demoOn(t *testing.T, key string, tab int) (*model, *stubs) {
+	t.Helper()
+	m, s := demoModel(t)
+	pickKey(t, m, key)
+	showTab(m, tab)
+	return m, s
+}
+
+func resize(m *model, width, height int) { m.Update(tea.WindowSizeMsg{Width: width, Height: height}) }
+
+func screen(m *model) string { return ansi.Strip(m.View()) }
+
+func colorsOn(t *testing.T, p termenv.Profile) {
+	was := lipgloss.ColorProfile()
+	lipgloss.SetColorProfile(p)
+	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+}
+
+// alicesTicket: selected, in the projects' view: folded with the closed ones
+func alicesTicket(t *testing.T, m *model) {
+	t.Helper()
+	press(m, "b", "z", "a")
+	pickKey(t, m, "space:INV-33")
+}
+
+// localWork: the local work on web selected, its agent's directory a
+// temporary one, diff its changes, base (pushed, unpushed) where they start
+func localWork(t *testing.T, m *model, s *stubs, diff, base string) *board.Row {
+	t.Helper()
+	s.replies["work_diff"] = diff
+	s.replies["work_pending"] = "# base " + base + "\n" + diff
+	pick(t, m, "web")
+	r := m.selected()
+	r.Session, r.Dir = "1", t.TempDir()
+	drain(m, m.fetchDetails())
+	return r
+}
+
+// polled: the frame, the shown agent's transcript read again
+func polled(m *model) string {
+	m.pollArmed = false
+	m.Update(m.pollTranscript()())
+	return screen(m)
+}
+
+// readsLog: the agents' transcripts, all at path
+func readsLog(m *model, path string) {
+	m.logs = map[string]*agentLog{}
+	m.where = func(string) (string, string) { return path, "claude" }
 }
 
 // drain runs cmd and what follows from it, as Bubble Tea would, skipping
@@ -295,7 +357,7 @@ func TestFlow(t *testing.T) {
 	}
 
 	for _, size := range [][2]int{{80, 20}, {119, 30}, {200, 50}, {30, 5}} {
-		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		resize(m, size[0], size[1])
 		_ = m.View()
 		press(m, "tab") // (full)
 		_ = m.View()
@@ -369,7 +431,7 @@ func TestMergeQueue(t *testing.T) {
 		t.Fatal("Enter answered")
 	}
 	press(m, "n")
-	if m.confirm != nil || strings.Contains(strings.Join(s.called, "|"), "toggle_queue") {
+	if m.confirm != nil || s.times("toggle_queue") > 0 {
 		t.Fatal("n queued it")
 	}
 
@@ -445,13 +507,13 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	if row := line(); row == idle || !strings.Contains(row, m.spin.View()) {
 		t.Fatalf("no loading bar on its row: %q", row)
 	}
-	frame := strings.Split(ansi.Strip(m.View()), "\n")
+	frame := strings.Split(screen(m), "\n")
 	if status := frame[len(frame)-1]; m.refreshing || strings.Contains(status, gTickEmpty) || strings.Contains(status, gTick) ||
 		strings.Contains(status, "merge queue…") {
 		t.Fatal("told in the status line")
 	}
 	pressMerge(m) // under way: not again
-	if n := strings.Count(strings.Join(s.called, "|"), "toggle_queue"); n != 1 || !strings.Contains(m.note, "still under way") {
+	if n := s.times("toggle_queue"); n != 1 || !strings.Contains(m.note, "still under way") {
 		t.Fatalf("toggled %d times, note %q", n, m.note)
 	}
 	m.Update(syncedMsg{key: r.Key})
@@ -515,7 +577,7 @@ func TestPromptNewAgent(t *testing.T) {
 	if m.ask == nil || len(m.ask.skills) != 2 || !strings.Contains(m.View(), "agent on acme/api#4133") {
 		t.Fatal("no prompt, or no skills")
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gAgents+"  a prompt, or /skill") || strings.Contains(v, "❯ a prompt") {
+	if v := screen(m); !strings.Contains(v, gAgents+"  a prompt, or /skill") || strings.Contains(v, "❯ a prompt") {
 		t.Errorf("not the agents' glyph before the prompt:\n%s", v)
 	}
 	if ansi.Strip(m.ask.lead) != "agent on " || m.ask.heading != "acme/api#4133" { // (its lead dimmed, what it's for bold)
@@ -570,7 +632,7 @@ func TestWalkInShownOrder(t *testing.T) {
 func TestFrameFits(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, width := range []int{30, 60, 90, 170} {
-		m.Update(tea.WindowSizeMsg{Width: width, Height: 20})
+		resize(m, width, 20)
 		for i, line := range strings.Split(m.View(), "\n") {
 			if w(line) > width {
 				t.Fatalf("width %d: line %d is %d wide", width, i, w(line))
@@ -585,9 +647,8 @@ func TestFrameFits(t *testing.T) {
 func TestAgentTabTranscriptNotYetWritten(t *testing.T) {
 	m, _ := demoModel(t)
 	path := filepath.Join(t.TempDir(), "s.jsonl")
-	m.logs = map[string]*agentLog{}
-	m.where = func(string) (string, string) { return path, "claude" }
-	m.Update(tea.WindowSizeMsg{Width: 170, Height: 20})
+	readsLog(m, path)
+	resize(m, 170, 20)
 	pick(t, m, "api")
 	press(m, "tab")
 	if v := m.View(); strings.Contains(v, "no such file") || !strings.Contains(v, "Nothing said yet") {
@@ -602,9 +663,7 @@ func TestAgentTabTranscriptNotYetWritten(t *testing.T) {
 		t.Fatal("no next check")
 	}
 
-	if err := os.WriteFile(path, []byte(`{"type":"assistant","message":{"content":[{"type":"text","text":"hello there"}]}}`+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, path, `{"type":"assistant","message":{"content":[{"type":"text","text":"hello there"}]}}`+"\n")
 	_, cmd = m.Update(pollMsg{})
 	m.Update(cmd())
 	if !strings.Contains(m.View(), "hello there") {
@@ -635,9 +694,8 @@ func TestAgentTab(t *testing.T) {
 	for i := 0; i < 40; i++ {
 		say(fmt.Sprintf("line %d", i))
 	}
-	m.logs = map[string]*agentLog{}
-	m.where = func(string) (string, string) { return path, "claude" }
-	m.Update(tea.WindowSizeMsg{Width: 170, Height: 20})
+	readsLog(m, path)
+	resize(m, 170, 20)
 	pick(t, m, "api")
 	press(m, "tab") // the Agent tab, read at once
 	if v := m.View(); !strings.Contains(v, "line 39") || strings.Contains(v, "line 0 ") {
@@ -692,7 +750,7 @@ func TestAgentTab(t *testing.T) {
 	// No pull request, no agent: no tab at all (no Checks, no Discussion)
 	pick(t, m, "web")
 	m.selected().Session = ""
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "No pull request") || strings.Contains(v, "Checks") ||
+	if v := screen(m); !strings.Contains(v, "No pull request") || strings.Contains(v, "Checks") ||
 		strings.Contains(v, "Discussion") {
 		t.Fatalf("a pull request's tabs on a row without one:\n%s", v)
 	}
@@ -727,7 +785,7 @@ func TestHelp(t *testing.T) {
 		t.Fatalf("ran %q from the help page", s.ran)
 	}
 	for _, width := range []int{30, 80, 170} {
-		m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
+		resize(m, width, 30)
 		press(m, "g", "?")
 		for i, line := range strings.Split(m.View(), "\n") {
 			if w(line) > width {
@@ -775,7 +833,7 @@ func TestStopAgent(t *testing.T) {
 func TestCtrlNavigation(t *testing.T) {
 	m, _ := demoModel(t)
 	ctrl := func(k tea.KeyType) { _, cmd := m.Update(tea.KeyMsg{Type: k}); drain(m, cmd) }
-	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30})
+	resize(m, splitMin-1, 30)
 	tab := m.shownTab()
 	press(m, "ctrl+tab", "ctrl+tab")
 	if m.cursor != 0 || m.full() || m.shownTab() != tab {
@@ -968,8 +1026,8 @@ func TestSpawnAgentTab(t *testing.T) {
 		t.Fatal("an Agent tab before")
 	}
 	press(m, "f")
-	if m.shownTab() != tabAgent || !strings.Contains(ansi.Strip(m.View()), starting) {
-		t.Fatalf("not on its Agent tab, starting: tab %d\n%s", m.shownTab(), ansi.Strip(m.View()))
+	if m.shownTab() != tabAgent || !shown(m, starting) {
+		t.Fatalf("not on its Agent tab, starting: tab %d\n%s", m.shownTab(), screen(m))
 	}
 	press(m, "j", "k")
 	if m.selected().Key != r.Key || m.shownTab() != tabAgent {
@@ -982,8 +1040,8 @@ func TestSpawnAgentTab(t *testing.T) {
 		}
 	}
 	m.Update(boardMsg{rows: rows})
-	if m.shownTab() != tabAgent || strings.Contains(ansi.Strip(m.View()), starting) {
-		t.Errorf("up: tab %d\n%s", m.shownTab(), ansi.Strip(m.View()))
+	if m.shownTab() != tabAgent || shown(m, starting) {
+		t.Errorf("up: tab %d\n%s", m.shownTab(), screen(m))
 	}
 }
 
@@ -998,7 +1056,7 @@ func TestSpawnPrompt(t *testing.T) {
 	pick(t, m, "#4133")
 	r := m.selected()
 	press(m, "f")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "╰─ "+starting+" ─") || !strings.Contains(v, "Its prompt to fix it on its way") ||
+	if v := screen(m); !strings.Contains(v, "╰─ "+starting+" ─") || !strings.Contains(v, "Its prompt to fix it on its way") ||
 		!m.glowing() || m.agentBusy() {
 		t.Fatalf("a prompt not known yet, glowing:\n%s", v)
 	}
@@ -1007,23 +1065,20 @@ func TestSpawnPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	mark := filepath.Join(dir, ".spawning."+strings.Replace(r.Repo, "/", ":", 1)+"#"+itoa(r.Number))
-	if err := os.WriteFile(mark, []byte("Fix the failing checks\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "╰─ "+starting+" ─") || !strings.Contains(v, gPrompt+" Fix the failing checks") ||
+	putFile(t, mark, "Fix the failing checks\n")
+	if v := screen(m); !strings.Contains(v, "╰─ "+starting+" ─") || !strings.Contains(v, gPrompt+" Fix the failing checks") ||
 		strings.Contains(v, "on its way") || !m.glowing() {
 		t.Fatalf("agent-pr's prompt not shown, glowing:\n%s", v)
 	}
 	m.spawnFor(r, "my own task")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gPrompt+" my own task") {
+	if v := screen(m); !strings.Contains(v, gPrompt+" my own task") {
 		t.Errorf("mine not shown:\n%s", v)
 	}
 }
 
 // A row's title in its agent's color, as its face; an idle agent's plain
 func TestTitleInAgentColor(t *testing.T) {
-	lipgloss.SetColorProfile(termenv.ANSI)
-	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	colorsOn(t, termenv.ANSI)
 	m, _ := demoModel(t)
 	c := m.measure()
 	seen := 0
@@ -1076,9 +1131,7 @@ func TestToolsFolded(t *testing.T) {
 // The last prompt and all it answered since, as is; the rest (what came
 // before, the tools on the way), faint without a theme
 func TestTranscriptPastFaint(t *testing.T) {
-	was := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer lipgloss.SetColorProfile(was)
+	colorsOn(t, termenv.TrueColor)
 	defer func(s, p lipgloss.Style) { soft, past = s, p }(soft, past)
 	soft, past = dim, dim // (no theme's: see TestLastCallsSoft, TestPastSaid)
 	e := func(kind transcript.Kind, text string) transcript.Entry {
@@ -1361,7 +1414,7 @@ func TestLongPromptWraps(t *testing.T) {
 	press(m, "i")
 	text := "help me build a tool (similar to /home/tlarrieu/dev/acme-books/app/tasks/maintenance/duplicate_and_send_to_regulator.rb) to test EDI-REQUEST end to end"
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text), Paste: true})
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "end to end") {
+	if v := screen(m); !strings.Contains(v, "end to end") {
 		t.Fatalf("its end out of sight (height %d):\n%s", m.ask.input.Height(), v)
 	}
 }
@@ -1397,7 +1450,7 @@ func TestLinkTree(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 130, 60
 	m.now = m.now.Truncate(2 * time.Second) // an even second: #4127's cross, not its blink (see ciFace)
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	for _, want := range []string{gLinkTee + "       api-4 — detached HEAD", "Invoice totals off by a cent (INV-12)",
 		gLinkLast + " "} {
 		if !strings.Contains(frame, want) {
@@ -1449,7 +1502,7 @@ func TestProjectsView(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = splitMin-1, 60 // (the list alone)
 	press(m, "b")
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	einv, credit, team := strings.Index(frame, gProject+" E-invoicing"), strings.Index(frame, gProject+" Credit notes"),
 		strings.Index(frame, gTeam+" Invoicing")
 	if einv < 0 || credit < einv || team < credit || !strings.Contains(frame[credit:team], "Nothing open") {
@@ -1473,7 +1526,7 @@ func TestProjectsView(t *testing.T) {
 		}
 	}
 	press(m, "z", "a")
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, demoLabels.Glyphs["Bug"]+" "+gAssignee+" Bob") || !strings.Contains(frame, gAssignee+" Alice") {
+	if frame := screen(m); !strings.Contains(frame, demoLabels.Glyphs["Bug"]+" "+gAssignee+" Bob") || !strings.Contains(frame, gAssignee+" Alice") {
 		t.Errorf("za: others' not shown:\n%s", frame)
 	}
 	press(m, "z", "a")
@@ -1484,7 +1537,7 @@ func TestProjectsView(t *testing.T) {
 		t.Errorf("branches, pull requests in the projects' view:\n%s", frame)
 	}
 	press(m, "b")
-	if m.mode != stagesMode || !strings.Contains(ansi.Strip(m.View()), "Inbox") || m.selected().Group == board.Projects {
+	if m.mode != stagesMode || !shown(m, "Inbox") || m.selected().Group == board.Projects {
 		t.Errorf("p again: not the stages'")
 	}
 	press(m, " ", "b")
@@ -1500,13 +1553,12 @@ func TestProjectsView(t *testing.T) {
 func TestAssignTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
-	press(m, "b", "z", "a")       // (Alice's: folded, as closed ones, see list)
-	pickKey(t, m, "space:INV-33") // Alice's
+	alicesTicket(t, m)
 	press(m, "a")
 	if m.picker == nil || s.lastOf("linear_members") != "linear_members Invoicing" {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	order := []string{gAssignee + " Tom Me", gUnassigned + " No one", gAssignee + " Alice Martin  assigned", gAssignee + " Bob Durand"}
 	if got := picked(m); got != "Tom Me" {
 		t.Errorf("the cursor on %q", got)
@@ -1532,7 +1584,7 @@ func TestAssignTicket(t *testing.T) {
 	n := len(s.called)
 	press(m, "a")
 	if len(s.called) != n || picked(m) != "No one" {
-		t.Fatalf("mine: not on No one, or read again: %q\n%s", s.called, ansi.Strip(m.View()))
+		t.Fatalf("mine: not on No one, or read again: %q\n%s", s.called, screen(m))
 	}
 	press(m, "enter")
 	if s.lastOf("linear_save") != `linear_save INV-33 {"assignee":null}` || m.selected().Ticket.Assignee != "" || !m.selected().Italic {
@@ -1609,7 +1661,7 @@ func TestRequestReviews(t *testing.T) {
 	for _, k := range "billing-back" { // (by its slug, not shown)
 		press(m, string(k))
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gHexagon+" Billing - Back-End only") {
+	if frame := screen(m); !strings.Contains(frame, gHexagon+" Billing - Back-End only") {
 		t.Fatalf("a team not found by its slug:\n%s", frame)
 	}
 	for range "billing-back" {
@@ -1618,13 +1670,13 @@ func TestRequestReviews(t *testing.T) {
 	for _, k := range "zoe" { // (by login)
 		press(m, string(k))
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gHexagon+" Zoé Far  zoe") {
+	if frame := screen(m); !strings.Contains(frame, gHexagon+" Zoé Far  zoe") {
 		t.Fatalf("not found typing:\n%s", frame)
 	}
 	for _, k := range " far" { // a space: typed, nothing checked
 		press(m, string(k))
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gHexagon+" Zoé Far") || !strings.Contains(frame, "zoe far") {
+	if frame := screen(m); !strings.Contains(frame, gHexagon+" Zoé Far") || !strings.Contains(frame, "zoe far") {
 		t.Fatalf("space not typed:\n%s", frame)
 	}
 	press(m, "tab", "enter")
@@ -1647,8 +1699,7 @@ func TestRequestReviews(t *testing.T) {
 func TestLabelTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\nFrontend\n"
-	press(m, "b", "z", "a") // (Alice's: folded, as closed ones, see list)
-	pickKey(t, m, "space:INV-33")
+	alicesTicket(t, m)
 	press(m, "l")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
@@ -1656,7 +1707,7 @@ func TestLabelTicket(t *testing.T) {
 	if s.lastOf("linear_labels") != "linear_labels Invoicing" {
 		t.Errorf("not its team's labels: %q", s.called)
 	}
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	if !strings.Contains(frame, gHexagonChecked+" Backend") || !strings.Contains(frame, gHexagonChecked+" Feature") {
 		t.Errorf("its labels not checked:\n%s", frame)
 	}
@@ -1669,7 +1720,7 @@ func TestLabelTicket(t *testing.T) {
 	for _, k := range "front" {
 		press(m, string(k))
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, gHexagon+" Frontend") {
+	if frame := screen(m); !strings.Contains(frame, gHexagon+" Frontend") {
 		t.Errorf("not found typing:\n%s", frame)
 	}
 	press(m, "tab", "enter")
@@ -1700,16 +1751,14 @@ func TestLabelsKept(t *testing.T) {
 	m, s := demoModel(t)
 	m.listsDir = dir
 	s.replies["linear_labels"] = "Backend\nFeature\n"
-	press(m, "b", "z", "a") // (Alice's: folded, as closed ones, see list)
-	pickKey(t, m, "space:INV-33")
+	alicesTicket(t, m)
 	press(m, "l", "esc")
 	if data, _ := os.ReadFile(filepath.Join(dir, "labels", "Invoicing")); string(data) != "Backend\nFeature\n" {
 		t.Fatalf("not kept: %q", data)
 	}
 	m, s = demoModel(t)
 	m.listsDir = dir
-	press(m, "b", "z", "a") // (Alice's: folded, as closed ones, see list)
-	pickKey(t, m, "space:INV-33")
+	alicesTicket(t, m)
 	press(m, "l")
 	if m.picker == nil || s.lastOf("linear_labels") != "" {
 		t.Fatalf("not from the disk: %q %v", s.called, m.picker)
@@ -1720,8 +1769,7 @@ func TestLabelsKept(t *testing.T) {
 	m, s = demoModel(t)
 	m.listsDir = dir
 	s.replies["linear_labels"] = "Backend\nBug\nFeature\n"
-	press(m, "b", "z", "a") // (Alice's: folded, as closed ones, see list)
-	pickKey(t, m, "space:INV-33")
+	alicesTicket(t, m)
 	press(m, "l")
 	if m.picker == nil || len(m.syncing) != 0 {
 		t.Fatalf("no picker at once, the labels kept old: %q", m.note)
@@ -1736,13 +1784,12 @@ func TestLabelsKept(t *testing.T) {
 // moves there at once
 func TestMoveTicket(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "b", "z", "a") // (Alice's: folded, as closed ones, see list)
-	pickKey(t, m, "space:INV-33")
+	alicesTicket(t, m)
 	press(m, "P")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	if !strings.Contains(frame, "Credit notes") || !strings.Contains(frame, "No project") || slices.Contains(pickable(m), "E-invoicing") {
 		t.Errorf("not the other projects:\n%s", frame)
 	}
@@ -1764,7 +1811,7 @@ func TestMoveTicket(t *testing.T) {
 	if m.picker == nil {
 		t.Fatalf("no picker in the stages' view: %q", m.note)
 	}
-	frame = ansi.Strip(m.View())
+	frame = screen(m)
 	if !strings.Contains(frame, "project for INV-12 · from E-invoicing") || slices.Contains(pickable(m), "E-invoicing") {
 		t.Errorf("its own project to pick:\n%s", frame)
 	}
@@ -1777,13 +1824,12 @@ func TestTicketStatus(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_states"] = "s1\tBacklog\tbacklog\ns2\tTodo\tunstarted\ns3\tIn Progress\tstarted\n" +
 		"s4\tOn Hold\tstarted\ns5\tIn Review\tstarted\ns6\tDone\tcompleted\ns7\tCanceled\tcanceled\n"
-	press(m, "b", "z", "a")       // (Alice's: folded, as closed ones, see list)
-	pickKey(t, m, "space:INV-33") // Todo
+	alicesTicket(t, m)
 	press(m, "s")
 	if m.picker == nil || s.lastOf("linear_states") != "linear_states Invoicing" {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	for _, want := range []string{gTicketBacklog + " Backlog", gTicketTodo + " Todo  now",
 		gTicketHold + " On Hold", gTicketReview + " In Review", gTicketDone + " Done"} {
 		if !strings.Contains(frame, want) {
@@ -1810,13 +1856,12 @@ func TestTicketStatus(t *testing.T) {
 // face, the cursor on its own; saved, on its row at once
 func TestTicketPriority(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "b", "z", "a")       // (Alice's: folded, as closed ones, see list)
-	pickKey(t, m, "space:INV-33") // High
+	alicesTicket(t, m)
 	press(m, "p")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
 	}
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	order := []string{"No priority", "Urgent", gHigh + " High  now", "Medium", "Low"}
 	if got := picked(m); got != "High" {
 		t.Errorf("the cursor on %q", got)
@@ -1901,7 +1946,7 @@ func TestWarmLists(t *testing.T) {
 // tab again (esc: not, its filter cleared)
 func TestOnlyTabShowsDetails(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	pickKey(t, m, "pr:acme/api#4127")
 	if l, d := m.panes(); l == 0 || d == 0 {
 		t.Fatalf("not side by side: %d, %d", l, d)
@@ -1924,7 +1969,7 @@ func TestOnlyTabShowsDetails(t *testing.T) {
 	if m.full() {
 		t.Fatal("tab again: still full")
 	}
-	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30})
+	resize(m, splitMin-1, 30)
 	if l, d := m.panes(); l != splitMin-1 || d != 0 || m.detailShown() {
 		t.Errorf("narrow: panes %d, %d", l, d)
 	}
@@ -1975,7 +2020,7 @@ func TestRowRefreshFailure(t *testing.T) {
 		s.reran = append(s.reran, strings.Join(trackers, " "))
 		return func() tea.Msg { return refreshedMsg{failed: []string{"merge-queue"}} }
 	}
-	m.Update(tea.WindowSizeMsg{Width: splitMin - 1, Height: 30}) // (the list alone: its details not fetched again at once)
+	resize(m, splitMin-1, 30) // (the list alone: its details not fetched again at once)
 	pick(t, m, "#4102")
 	r := m.selected()
 	d := m.details[detailKey(r)]
@@ -2001,8 +2046,8 @@ func TestStopOnItsRow(t *testing.T) {
 	}
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
 	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y")})
-	if m.syncing[syncKey(r)] != 1 || strings.Contains(ansi.Strip(m.View()), "Closing") {
-		t.Fatalf("syncing %v\n%s", m.syncing, ansi.Strip(m.View()))
+	if m.syncing[syncKey(r)] != 1 || shown(m, "Closing") {
+		t.Fatalf("syncing %v\n%s", m.syncing, screen(m))
 	}
 	pickKey(t, m, "pr:acme/api#4127")
 	press(m, "o")
@@ -2016,7 +2061,7 @@ func TestStopOnItsRow(t *testing.T) {
 func TestTicketLabelsInStages(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
-	for _, l := range strings.Split(ansi.Strip(m.View()), "\n") {
+	for _, l := range strings.Split(screen(m), "\n") {
 		if strings.Contains(l, "(INV-31)") || strings.Contains(l, m.selected().Title[:12]) {
 			if strings.Contains(l, gLabel) || strings.Contains(l, gAssignee) || strings.HasSuffix(strings.TrimSpace(l), "25m") {
 				t.Fatalf("labels, me or since when told: %q", l)
@@ -2146,7 +2191,7 @@ func TestYank(t *testing.T) {
 func TestCountOpenTickets(t *testing.T) {
 	m, _ := demoModel(t)
 	press(m, "b")
-	for _, line := range strings.Split(ansi.Strip(m.View()), "\n") {
+	for _, line := range strings.Split(screen(m), "\n") {
 		if strings.Contains(line, "E-invoicing") {
 			if !strings.Contains(line, countGlyph(2)) { // INV-28 (over INV-29), INV-35: not INV-26, INV-27, nor INV-33 (Alice's: folded)
 				t.Errorf("E-invoicing counted: %q", line)
@@ -2192,7 +2237,7 @@ func TestAssignIssue(t *testing.T) {
 	if m.picker == nil || s.last(s.called) != "sentry_assignees "+sentryList {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	at := 0
 	if got := picked(m); got != "Tom Me" {
 		t.Errorf("the cursor on %q", got)
@@ -2228,7 +2273,7 @@ func TestIssueStatus(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "API-2Z1")
 	press(m, "s")
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	at := 0
 	if got := picked(m); got != "Resolve" {
 		t.Errorf("the cursor on %q", got)
@@ -2339,9 +2384,7 @@ func TestPruneAcked(t *testing.T) {
 	m, _ := demoModel(t)
 	m.ackedFile = filepath.Join(t.TempDir(), "acknowledged")
 	kept := "acme/api#4127\tIC_1\nacme/api#4120\tIC_2\n"
-	if err := os.WriteFile(m.ackedFile, []byte(kept+"acme/api#9999\tIC_3\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, m.ackedFile, kept+"acme/api#9999\tIC_3\n")
 	m.status.Stale = "timed out · retrying"
 	_, cmd := m.Update(boardMsg{rows: m.rows, status: m.status})
 	drain(m, cmd)
@@ -2485,7 +2528,7 @@ func TestPRStatus(t *testing.T) {
 
 	// Closing: asked first, then closed, Reopen offered
 	pressStatus(m, "close")
-	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Close it") {
+	if m.confirm == nil || !shown(m, "Close it") {
 		t.Fatal("not asked to close it")
 	}
 	press(m, "y")
@@ -2623,7 +2666,7 @@ func TestQuitKeys(t *testing.T) {
 // for a split: the list alone, tab the details alone
 func TestTabFull(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 30})
+	resize(m, 160, 30)
 	state := func() string {
 		listW, detailW := m.panes()
 		switch {
@@ -2674,7 +2717,7 @@ func TestTabFull(t *testing.T) {
 	if m.cursor != at+1 {
 		t.Errorf("j, split: cursor %d, was %d", m.cursor, at)
 	}
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	resize(m, 100, 30)
 	for i, c := range []struct{ key, want string }{{"enter", "list"}, {"tab", "full"}, {"esc", "full"}, {"tab", "list"}} {
 		press(m, c.key)
 		if got := state(); got != c.want {
@@ -2729,10 +2772,9 @@ func TestNextWaiting(t *testing.T) {
 func TestDelegateTicket(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu9\tJeanClaude\tagent\n"
-	press(m, "b", "z", "a")       // (Alice's: folded, as closed ones, see list)
-	pickKey(t, m, "space:INV-33") // Alice's
+	alicesTicket(t, m)
 	press(m, "a")
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	at := 0
 	for _, want := range []string{"No one", gAppUser + " JeanClaude  agent", gAssignee + " Bob Durand"} {
 		k := strings.Index(frame[at:], want)
@@ -2754,19 +2796,19 @@ func TestDelegateTicket(t *testing.T) {
 		t.Errorf("no delegate on its row: %q", row)
 	}
 	press(m, "tab")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gAppUser+" JeanClaude") {
+	if v := screen(m); !strings.Contains(v, gAppUser+" JeanClaude") {
 		t.Errorf("no delegate in the Ticket tab:\n%s", v)
 	}
 	// Its session, as deck's own agents': running for so long, done so
 	// long ago
 	r.Ticket.Session, r.Ticket.SessionAt = "running", m.now.Add(-4*time.Minute)
 	m.gen++ // (its tab drawn again, as a reload would)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gAppUser+" JeanClaude running 4m") {
+	if v := screen(m); !strings.Contains(v, gAppUser+" JeanClaude running 4m") {
 		t.Errorf("not running:\n%s", v)
 	}
 	r.Ticket.Session, r.Ticket.SessionAt = "done", m.now.Add(-2*time.Hour)
 	m.gen++ // (its tab drawn again, as a reload would)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gAppUser+" JeanClaude done 2h ago") {
+	if v := screen(m); !strings.Contains(v, gAppUser+" JeanClaude done 2h ago") {
 		t.Errorf("not done:\n%s", v)
 	}
 	if sessionStyle("running").Render("x") != agentFaces["running"].style.Render("x") {
@@ -2861,9 +2903,7 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 // An action over (its trackers rerun, see doneMsg): the row's details
 // fetched again at once, not once the trackers are over
 func TestDoneFetchesAtOnce(t *testing.T) {
-	m, s := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	r := m.selected()
 	m.details[detailKey(r)].static = false
 	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { select {} } } // (never over)
@@ -2887,7 +2927,7 @@ func TestPromptMovedOff(t *testing.T) {
 	if m.ask == nil || ansi.Strip(m.ask.lead) != "agent on " || m.ask.live == nil {
 		t.Fatalf("no prompt for its agent: %+v", m.ask)
 	}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gAgents+"  a prompt, or /skill") || strings.Contains(v, "❯") {
+	if v := screen(m); !strings.Contains(v, gAgents+"  a prompt, or /skill") || strings.Contains(v, "❯") {
 		t.Errorf("not the agents' glyph before it:\n%s", v)
 	}
 }

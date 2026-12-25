@@ -35,11 +35,11 @@ func TestPeekOf(t *testing.T) {
 // nothing; esc: back to deck as it was
 func TestPeekListed(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pickKey(t, m, "linear:INV-31")
 	sel, tab := m.selected().Key, m.shownTab()
 	drain(m, m.openPeek("https://github.com/acme/api/pull/4127"))
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	lines := strings.Split(v, "\n")
 	if !strings.Contains(v, "Round invoice totals half to even") || !strings.Contains(lines[2], "╭─") ||
 		!strings.Contains(lines[len(lines)-1], "esc close") || strings.Contains(v, "❯") {
@@ -72,27 +72,27 @@ func TestPeekListed(t *testing.T) {
 // details; a Sentry issue's; peeks stacked, esc going back one at a time
 func TestPeekOwn(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	s.replies["github_pr_head"] = `{"title":"Teach the parser fractions","author":{"login":"dana"},"additions":3,"deletions":1,"state":"OPEN"}`
 	s.replies["sentry_issue"] = `{"id":"909","shortId":"API-9Z","level":"error","type":"ZeroDivisionError","value":"divided by 0","count":4,"userCount":2}`
 	s.replies["linear_issue"] = `{"issue":{"title":"Round the VAT per line","status":"Todo","statusType":"unstarted","priority":{"value":2},"team":"Invoicing","assignee":"Erin"},"comments":[]}`
 	drain(m, m.openPeek("https://github.com/acme/web/pull/77"))
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Teach the parser fractions") || !strings.Contains(v, "dana") {
+	if v := screen(m); !strings.Contains(v, "Teach the parser fractions") || !strings.Contains(v, "dana") {
 		t.Fatalf("own pull request:\n%s", v)
 	}
-	if !strings.Contains(strings.Join(s.called, "|"), "github_pr_details acme/web 77") {
+	if s.times("github_pr_details acme/web 77") == 0 {
 		t.Errorf("its details not fetched: %q", s.called)
 	}
 	drain(m, m.openPeek("https://linear.app/acme/issue/INV-90/round-vat"))
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Round the VAT per line") || !strings.Contains(v, "2 peeks deep") {
+	if v := screen(m); !strings.Contains(v, "Round the VAT per line") || !strings.Contains(v, "2 peeks deep") {
 		t.Fatalf("own ticket, over it:\n%s", v)
 	}
 	drain(m, m.openPeek("https://acme.sentry.io/issues/909/"))
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "API-9Z") || !strings.Contains(v, "ZeroDivisionError") {
+	if v := screen(m); !strings.Contains(v, "API-9Z") || !strings.Contains(v, "ZeroDivisionError") {
 		t.Fatalf("own issue:\n%s", v)
 	}
 	press(m, "esc")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Round the VAT per line") {
+	if v := screen(m); !strings.Contains(v, "Round the VAT per line") {
 		t.Errorf("esc: not back to the ticket:\n%s", v)
 	}
 	press(m, "esc", "esc")
@@ -104,7 +104,7 @@ func TestPeekOwn(t *testing.T) {
 // A click on a link deck shows: peeked at; another: its page opened
 func TestPeekClick(t *testing.T) {
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	m.picSpots = []picSpot{{3, 10, 20, "https://github.com/acme/api/pull/4133"}, {4, 10, 20, "https://docs.example.com/x"}}
 	m.Update(tea.MouseMsg{X: 12, Y: 3, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	if p := m.peekShown(); p == nil || p.id != "acme/api#4133" {
@@ -124,7 +124,7 @@ func TestPeekClick(t *testing.T) {
 // it kept, no crash off the screen's top); on its tabs' line: that tab
 func TestPeekMouseAround(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pickKey(t, m, "pr:acme/api#4127")
 	drain(m, m.openPeek("https://github.com/acme/api/pull/4120"))
 	m.View()
@@ -184,7 +184,7 @@ func TestPeekFade(t *testing.T) {
 func TestPeekSearch(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_diff"] = demoDiff
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 44})
+	resize(m, 160, 44)
 	pickKey(t, m, "linear:INV-31")
 	press(m, "é")
 	typed(m, "clamp")
@@ -215,7 +215,7 @@ func TestPeekSearch(t *testing.T) {
 	}
 	press(m, "é")
 	typed(m, "round")
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	_, py, _, height := m.peekBox()
 	if box := lineOf(strings.Split(v, "\n"), gSearch+"  round"); box <= py || box >= py+height-1 {
 		t.Errorf("its box not in its frame (%d):\n%s", box, v)
@@ -266,7 +266,7 @@ func TestPeekSearch(t *testing.T) {
 // Opened as deck's search is typed: that one kept, typed no more
 func TestPeekOverTyping(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 44})
+	resize(m, 160, 44)
 	pickKey(t, m, "linear:INV-31")
 	press(m, "é")
 	typed(m, "clamp")
@@ -284,7 +284,7 @@ func TestPeekSearchAgent(t *testing.T) {
 	key := m.selected().Key
 	session := m.selected().Session
 	m.detailFull = false
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 44})
+	resize(m, 160, 44)
 	pickKey(t, m, "linear:INV-31")
 	drain(m, m.openPeek("https://github.com/"+strings.Replace(strings.TrimPrefix(key, "pr:"), "#", "/pull/", 1)))
 	p := m.peekShown()
@@ -307,7 +307,7 @@ func TestPeekSearchAgent(t *testing.T) {
 // The demo's: something for é to go through
 func TestDemoSearch(t *testing.T) {
 	m := newDemo("")
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 44})
+	resize(m, 160, 44)
 	pickKey(t, m, "pr:acme/api#4127")
 	drain(m, m.fetchDetails())
 	showTab(m, tabDiff)

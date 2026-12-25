@@ -1,13 +1,10 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/charmbracelet/x/ansi"
 
 	"deck/transcript"
 )
@@ -15,23 +12,16 @@ import (
 // Its agent's request failing, tried again: why, and which try, on its last
 // card; got through (or answering since), Thinking again
 func TestRetryShown(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabAgent)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	at := m.now.UTC().Format(time.RFC3339)
 	text := `{"type":"user","timestamp":"` + at + `","message":{"content":"Review it"}}` + "\n"
-	m.logs = map[string]*agentLog{}
-	m.where = func(string) (string, string) { return path, "claude" }
+	readsLog(m, path)
 	poll := func(more string) string {
 		t.Helper()
 		text += more
-		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		m.pollArmed = false
-		m.Update(m.pollTranscript()())
-		return ansi.Strip(m.View())
+		putFile(t, path, text)
+		return polled(m)
 	}
 	if v := poll(""); !strings.Contains(v, thinking) {
 		t.Fatalf("at work:\n%s", v)
@@ -44,7 +34,7 @@ func TestRetryShown(t *testing.T) {
 		t.Errorf("nothing told since:\n%s", v)
 	}
 	m.now = m.now.Add(time.Minute)
-	if v = ansi.Strip(m.View()); strings.Contains(v, "Retrying") {
+	if v = screen(m); strings.Contains(v, "Retrying") {
 		t.Errorf("no failure since:\n%s", v)
 	}
 	m.now = m.now.Add(-time.Minute)
@@ -57,9 +47,7 @@ func TestRetryShown(t *testing.T) {
 // Thinking, by the second; its prompt long gone from the entries kept,
 // still; another prompt: from there
 func TestThinkingFor(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabAgent)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
 	session, start := m.selected().Session, m.now
 	m.logs = map[string]*agentLog{}
 	read := func(appended bool, entries ...transcript.Entry) {
@@ -68,7 +56,7 @@ func TestThinkingFor(t *testing.T) {
 	told := func(after time.Duration, want string) {
 		t.Helper()
 		m.now = start.Add(after)
-		if v := ansi.Strip(m.View()); !strings.Contains(v, "╰─ "+want+" ─") {
+		if v := screen(m); !strings.Contains(v, "╰─ "+want+" ─") {
 			t.Errorf("%s on, no %q:\n%s", after, want, v)
 		}
 	}

@@ -166,9 +166,7 @@ func TestTicketStops(t *testing.T) {
 // enter: the cursor on the first comment in sight; j, k, J, K, G move it;
 // esc leaves; another tab leaves too
 func TestTalkMode(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
 	talkIn(m)
 	if st := m.paneStops[m.talkAt()]; !m.talkOn() || st.to <= m.paneFrom || st.from >= m.paneTo || m.talkAt() == 0 {
@@ -221,9 +219,7 @@ func TestTalkMode(t *testing.T) {
 // j, k, J, K: onto open comments, drafts alone, resolved threads, hidden
 // comments passed
 func TestTalkSkipsFolded(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
 	talkIn(m)
 	folded := 0
@@ -252,9 +248,7 @@ func TestTalkSkipsFolded(t *testing.T) {
 
 // j, k in the mode: the cursor moves, the row stays (beside the list too)
 func TestTalkKeepsRow(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
 	row := m.cursor
 	talkIn(m)
@@ -268,9 +262,7 @@ func TestTalkKeepsRow(t *testing.T) {
 // The selected comment kept in sight: the pane scrolled to it, as the
 // cursor moves only
 func TestTalkFollows(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
 	talkIn(m)
 	press(m, "G")
@@ -347,9 +339,7 @@ func TestTalkActions(t *testing.T) {
 // Comment mode on the Discussion tab alone: c on the Code tab (beside
 // the list, not line mode) nothing, enter anywhere nothing
 func TestTalkOnlyOnComments(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiff)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabDiff)
 	m.View()
 	press(m, "c", "C")
 	if m.talk != nil || m.ask != nil || m.lines != nil {
@@ -439,16 +429,14 @@ func talkOnKey(t *testing.T, m *model, key string) {
 
 // shown: whether the pane, as drawn, tells text
 func shown(m *model, text string) bool {
-	return strings.Contains(ansi.Strip(m.View()), text)
+	return strings.Contains(screen(m), text)
 }
 
 // x on a review thread's comment: resolved at once (mine: picked), the
 // cursor kept on it (unfolded under it, its first comment's); x again: unresolved. GitHub
 // refusing: taken back, told
 func TestTalkResolve(t *testing.T) {
-	m, s := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	d := m.details["pr:acme/api#4127"]
 	talkOnKey(t, m, "k2") // (alice's reply: mine, posted: its thread resolved, picked)
 	press(m, "x", "r")
@@ -474,9 +462,7 @@ func TestTalkResolve(t *testing.T) {
 // A resolved thread folded, but under the cursor: its comments shown,
 // each a stop; left, folded again
 func TestTalkUnfolds(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
 	if shown(m, "Batch this") {
 		t.Fatal("a resolved thread's comment shown, folded")
@@ -495,9 +481,7 @@ func TestTalkUnfolds(t *testing.T) {
 // x on a comment: its reason picked (a digit: at once), hidden at once,
 // folded but under the cursor; x again: shown again
 func TestTalkHide(t *testing.T) {
-	m, s := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	talkOnKey(t, m, "c1")
 	press(m, "x")
 	if m.picker == nil || len(m.picker.items) != len(hideReasons) {
@@ -580,11 +564,9 @@ func TestReactionLine(t *testing.T) {
 // + on a comment: GitHub's 8, mine told; a digit: mine added at once (a
 // line under the comment); + again on mine: taken back. Linear: said
 func TestTalkReact(t *testing.T) {
-	m, s := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	talkOnKey(t, m, "c1")
-	if !regexp.MustCompile(`dave commented · .*ago · 👍 2  👀 1`).MatchString(ansi.Strip(m.View())) {
+	if !regexp.MustCompile(`dave commented · .*ago · 👍 2  👀 1`).MatchString(screen(m)) {
 		t.Fatal("its reactions not on its head, after when it was said")
 	}
 	press(m, "+")
@@ -623,16 +605,7 @@ func TestTalkHelpersNative(t *testing.T) {
 // c on a draft of mine (my pending review's thread, a draft reply): it
 // edited, as any comment of mine
 func TestTalkEditDraft(t *testing.T) {
-	m, s := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	d := m.details["pr:acme/api#4127"]
-	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Author: "me", Body: "My draft", Mine: true, Draft: true,
-		Comment: "PRRC_9", Review: "mine", At: m.now})
-	m.gen++
-	showTab(m, tabDiscussion)
-	m.View()
-	talkIn(m)
-	m.View()
+	m, s := draftModel(t, "My draft")
 	at := -1
 	for i, st := range m.paneStops {
 		if st.edit != nil && st.edit.edit == "PRRC_9" {
@@ -650,7 +623,7 @@ func TestTalkEditDraft(t *testing.T) {
 	}
 	typed(m, ", edited")
 	press(m, "enter")
-	if !strings.Contains(strings.Join(s.called, "\n"), "github_edit_comment PRRC_9 My draft, edited") {
+	if s.times("github_edit_comment PRRC_9 My draft, edited") == 0 {
 		t.Errorf("called: %q", s.called)
 	}
 }
@@ -658,16 +631,8 @@ func TestTalkEditDraft(t *testing.T) {
 // x on a draft of mine: deleted once confirmed (n: kept), at once on its
 // tab; its thread's first: the thread with it; GitHub failing: back
 func TestTalkDropDraft(t *testing.T) {
-	m, s := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
+	m, s := draftModel(t, "Drop me")
 	d := m.details["pr:acme/api#4127"]
-	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Author: "me", Body: "Drop me", Mine: true, Draft: true,
-		Comment: "PRRC_9", Review: "mine", At: m.now})
-	m.gen++
-	showTab(m, tabDiscussion)
-	m.View()
-	talkIn(m)
-	m.View()
 	on := func() {
 		for i, st := range m.paneStops {
 			if st.drop == "PRRC_9" {
@@ -680,7 +645,7 @@ func TestTalkDropDraft(t *testing.T) {
 	}
 	on()
 	press(m, "x")
-	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Drop me") {
+	if m.confirm == nil || !shown(m, "Drop me") {
 		t.Fatalf("x on my draft: no confirmation showing it: %q", m.note)
 	}
 	n := len(s.called)
@@ -697,7 +662,7 @@ func TestTalkDropDraft(t *testing.T) {
 	delete(s.replies, "github_edit_draft")
 	on()
 	press(m, "x", "y")
-	if s.lastOf("github_edit_draft") != "github_edit_draft PRRC_9 " || strings.Contains(ansi.Strip(m.View()), "Drop me") {
+	if s.lastOf("github_edit_draft") != "github_edit_draft PRRC_9 " || shown(m, "Drop me") {
 		t.Errorf("y: not deleted %q", s.called[n:])
 	}
 	// A draft reply in another's thread: it alone, the thread left
@@ -712,16 +677,14 @@ func TestTalkDropDraft(t *testing.T) {
 // gone at once, back if GitHub refuses. A review's summary of mine, no
 // delete (hidden, as another's)
 func TestTalkDeleteMine(t *testing.T) {
-	m, s := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	d := m.details["pr:acme/api#4127"]
 	d.Comments = append(d.Comments, comment{ID: "IC_7", Author: "alice", Body: "Rates refreshed.", At: m.now, Mine: true})
 	d.Reviews = append(d.Reviews, review{ID: "PRR_5", Author: "alice", State: "COMMENTED", Body: "Looks fine to me.", At: m.now, Mine: true})
 	m.gen++
 	talkOnKey(t, m, "k2") // (alice's reply: mine)
 	press(m, "x")
-	if view := ansi.Strip(m.View()); m.confirm == nil || !strings.Contains(view, "Fair: moving it") || !strings.Contains(view, "(y)es / (r)esolve its thread / (n)o") {
+	if view := screen(m); m.confirm == nil || !strings.Contains(view, "Fair: moving it") || !strings.Contains(view, "(y)es / (r)esolve its thread / (n)o") {
 		t.Fatalf("x on mine: not asked, its card and the other answer shown:\n%s", view)
 	}
 	n := len(s.called)
@@ -743,7 +706,7 @@ func TestTalkDeleteMine(t *testing.T) {
 	}
 	talkOnKey(t, m, "IC_7")
 	press(m, "x")
-	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "(h)ide it") {
+	if m.confirm == nil || !shown(m, "(h)ide it") {
 		t.Fatalf("a conversation's: %+v", m.confirm)
 	}
 	press(m, "h")
@@ -778,4 +741,21 @@ func TestTalkDraftReplyRefused(t *testing.T) {
 	if m.ask == nil || m.ask.input.Value() != "Agreed" {
 		t.Fatalf("its text not kept: %+v", m.ask)
 	}
+}
+
+// draftModel: a pull request's Discussion tab, gone into, a draft thread of
+// mine in it (PRRC_9, body its text)
+func draftModel(t *testing.T, body string) (*model, *stubs) {
+	t.Helper()
+	m, s := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	d := m.details["pr:acme/api#4127"]
+	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Author: "me", Body: body, Mine: true, Draft: true,
+		Comment: "PRRC_9", Review: "mine", At: m.now})
+	m.gen++
+	showTab(m, tabDiscussion)
+	m.View()
+	talkIn(m)
+	m.View()
+	return m, s
 }

@@ -6,14 +6,13 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
 
 // screenRow: the line of deck's screen holding text, -1 none
 func screenRow(m *model, text string) int {
-	for y, l := range strings.Split(ansi.Strip(m.View()), "\n") {
+	for y, l := range strings.Split(screen(m), "\n") {
 		if strings.Contains(l, text) {
 			return y
 		}
@@ -33,8 +32,7 @@ func mouse(m *model, button tea.MouseButton, y int) {
 func TestPickerClick(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["linear_members"] = "u2\tBob Durand\t-\nu1\tTom Me\tyes\nu3\tAlice Martin\t-\n"
-	press(m, "b", "z", "a") // (Alice's: folded, as closed ones, see list)
-	pickKey(t, m, "space:INV-33")
+	alicesTicket(t, m)
 	press(m, "a")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
@@ -66,8 +64,7 @@ func TestPickerWheel(t *testing.T) {
 		fmt.Fprintf(&members, "u%d\tPerson %02d\t-\n", i, i)
 	}
 	s.replies["linear_members"] = members.String()
-	press(m, "b", "z", "a")
-	pickKey(t, m, "space:INV-33")
+	alicesTicket(t, m)
 	press(m, "a")
 	if m.picker == nil {
 		t.Fatalf("no picker: %q", m.note)
@@ -79,11 +76,11 @@ func TestPickerWheel(t *testing.T) {
 		t.Fatalf("the wheel: on %q", got)
 	}
 	if screenRow(m, "Person 13") < 0 || screenRow(m, "Person 01") >= 0 {
-		t.Fatalf("not scrolled with it:\n%s", ansi.Strip(m.View()))
+		t.Fatalf("not scrolled with it:\n%s", screen(m))
 	}
 	mouse(m, tea.MouseButtonWheelUp, screenRow(m, "assign to"))
 	if got := picked(m); got != "Person 12" || screenRow(m, "Person 04") < 0 || screenRow(m, "Person 13") < 0 {
-		t.Errorf("wheel up: on %q, or scrolled back:\n%s", got, ansi.Strip(m.View()))
+		t.Errorf("wheel up: on %q, or scrolled back:\n%s", got, screen(m))
 	}
 }
 
@@ -103,7 +100,7 @@ func TestPickerClickMulti(t *testing.T) {
 	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagon+" robo"))
 	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagon+" Invoicing"))
 	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagonChecked+" Invoicing"))
-	frame := ansi.Strip(m.View())
+	frame := screen(m)
 	if m.picker == nil || !strings.Contains(frame, gHexagon+" Bob") || !strings.Contains(frame, gHexagonChecked+" robo") ||
 		!strings.Contains(frame, gHexagon+" Invoicing") {
 		t.Fatalf("not toggled clicked:\n%s", frame)
@@ -143,9 +140,7 @@ func TestPickerCount(t *testing.T) {
 // dimmed whole, its bold parts bold still (colors on: faint set again
 // after each), centered. Short items: pickerMin wide still
 func TestPickerTitle(t *testing.T) {
-	was := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(was) })
+	colorsOn(t, termenv.TrueColor)
 	m, _ := demoModel(t)
 	m.picker = newPicker(nil, bold.Render("INV-31")+": priority", []pickItem{{label: "High"}}, false, nil)
 	view := m.viewPicker(120)
@@ -186,7 +181,7 @@ func TestPickerFixedChoices(t *testing.T) {
 		got = c[0].label
 		return nil
 	}).fixedChoices()
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	if strings.Contains(v, gTelescope) || !strings.Contains(v, "priority on INV-1") || !strings.Contains(v, pickDigits[2].glyph+" "+gHexagon+" High") {
 		t.Fatalf("a filter, no title, or not numbered:\n%s", v)
 	}
@@ -231,7 +226,7 @@ func TestPickerNoBlankUnder(t *testing.T) {
 	if got := last(); got != "20 more below" {
 		t.Errorf("its last line: %q", got)
 	}
-	lines := strings.Split(ansi.Strip(m.View()), "\n")
+	lines := strings.Split(screen(m), "\n")
 	if at := len(lines) - 2; !strings.Contains(lines[at], "20 more below") {
 		t.Errorf("not right over the bottom line:\n%s", strings.Join(lines[at-3:], "\n"))
 	}

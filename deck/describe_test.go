@@ -44,9 +44,7 @@ func TestDescribeText(t *testing.T) {
 // c on my pull request's Description tab: its title and description in
 // neovim; written: both saved, shown at once; unwritten: nothing
 func TestDescribePR(t *testing.T) {
-	m, s := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabMain)
+	m, s := demoOn(t, "pr:acme/api#4127", tabMain)
 	m.View()
 	pr := detailRow(m.selected())
 	was := pr.Title

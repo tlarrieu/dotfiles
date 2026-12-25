@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
@@ -55,7 +54,7 @@ func TestSettle(t *testing.T) {
 	delete(s.replies, "agent_set")
 
 	bottom := func() string { // (its last line)
-		lines := strings.Split(strings.TrimRight(ansi.Strip(m.View()), "\n"), "\n")
+		lines := strings.Split(strings.TrimRight(screen(m), "\n"), "\n")
 		return lines[len(lines)-1]
 	}
 	m.note = ""
@@ -131,7 +130,7 @@ func TestCommands(t *testing.T) {
 	m, s, _ := liveModel(t)
 	optionsTold(t, s)
 	press(m, "i", "/")
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	for _, want := range []string{"/compact", "Free up context", "/mode "} {
 		if !strings.Contains(v, want) {
 			t.Errorf("no %q:\n%s", want, v)
@@ -182,13 +181,13 @@ func TestModelNamed(t *testing.T) {
 // what they returned; again: folded
 func TestToolsOpen(t *testing.T) {
 	m, _, _ := liveModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 60})
+	resize(m, 160, 60)
 	m.logs["1"] = &agentLog{entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "Tell me"},
 		{Kind: transcript.Tool, Name: "Bash", Text: "make …", Input: `{"command":"make \\\n  all \u001b[31m"}`},
 		{Kind: transcript.Result, Text: strings.Repeat("built\n", 20) + "end", Lines: 21},
 		{Kind: transcript.Tool, Name: "Edit", Text: "/x.go", Input: `{"file_path":"/x.go","old_string":"was","new_string":"now"}`},
 		{Kind: transcript.Result, Text: "Updated", Lines: 1}}}
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Ran 1 command, edited 1 file") || strings.Contains(v, "- was") {
+	if v := screen(m); !strings.Contains(v, "Ran 1 command, edited 1 file") || strings.Contains(v, "- was") {
 		t.Fatalf("folded:\n%s", v)
 	}
 	press(m, "h")
@@ -203,7 +202,7 @@ func TestToolsOpen(t *testing.T) {
 		}
 	}
 	press(m, "h")
-	if v := ansi.Strip(m.View()); strings.Contains(v, "- was") {
+	if v := screen(m); strings.Contains(v, "- was") {
 		t.Error("not folded again")
 	}
 }

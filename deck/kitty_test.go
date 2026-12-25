@@ -161,11 +161,7 @@ func TestClickPic(t *testing.T) {
 		t.Fatalf("%q, %+v", out, spots)
 	}
 	m, _ := demoModel(t)
-	var opened []string
-	m.act = func(_ []string, name string, args ...string) (<-chan error, error) {
-		opened = append(opened, name+" "+strings.Join(args, " "))
-		return nil, nil
-	}
+	opened := opens(m)
 	m.focus = func(string) bool { return false }
 	m.picSpots = spots
 	click := func(x, y int) tea.Cmd {
@@ -179,8 +175,8 @@ func TestClickPic(t *testing.T) {
 		t.Fatal("on it: not opened")
 	}
 	cmd()
-	if len(opened) != 1 || opened[0] != "browser-kiosk https://x.y/a.png" {
-		t.Errorf("opened %q", opened)
+	if len(*opened) != 1 || (*opened)[0] != "browser-kiosk https://x.y/a.png" {
+		t.Errorf("opened %q", *opened)
 	}
 }
 
@@ -232,12 +228,8 @@ func TestNoteLinks(t *testing.T) {
 // A link in the details, drawn: a plain click on it opens it
 func TestClickLink(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
-	var opened []string
-	m.act = func(_ []string, name string, args ...string) (<-chan error, error) {
-		opened = append(opened, name+" "+strings.Join(args, " "))
-		return nil, nil
-	}
+	resize(m, 160, 40)
+	opened := opens(m)
 	m.focus = func(string) bool { return false }
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabDiscussion)
@@ -250,8 +242,8 @@ func TestClickLink(t *testing.T) {
 				t.Fatal("not opened")
 			}
 			cmd()
-			if len(opened) != 1 || opened[0] != "browser-kiosk "+url {
-				t.Errorf("opened %q", opened)
+			if len(*opened) != 1 || (*opened)[0] != "browser-kiosk "+url {
+				t.Errorf("opened %q", *opened)
 			}
 			return
 		}
@@ -280,4 +272,14 @@ func TestPicsWake(t *testing.T) {
 	if len(pics.wanted) != 2 || fetchPics() == nil {
 		t.Errorf("not wanted: %v", pics.wanted)
 	}
+}
+
+// opens: what m opens, recorded in place of running it
+func opens(m *model) *[]string {
+	opened := new([]string)
+	m.act = func(_ []string, name string, args ...string) (<-chan error, error) {
+		*opened = append(*opened, name+" "+strings.Join(args, " "))
+		return nil, nil
+	}
+	return opened
 }

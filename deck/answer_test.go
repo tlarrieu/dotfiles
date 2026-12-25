@@ -8,9 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
 	"deck/agents"
@@ -23,7 +21,7 @@ func answerModel(t *testing.T, req string) *model {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	_ = os.MkdirAll(requestsDir(), 0o755)
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 50})
+	resize(m, 160, 50)
 	pick(t, m, "api")
 	var r agentRequest
 	if err := json.Unmarshal([]byte(req), &r); err != nil {
@@ -61,7 +59,7 @@ const bashAsk = `{"id":"p1","tool":"Bash","input":{"command":"curl -sI https://e
 // no with what to do instead
 func TestAnswerPermission(t *testing.T) {
 	m := answerModel(t, bashAsk)
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	for _, want := range []string{"Wants to use Bash", "curl -sI https://example.com", "Fetch its headers", "1. Yes",
 		"2. Yes, and don't ask again for Bash(curl -sI https://example.com)", "3. No, and tell it what to do instead", "i to answer it"} {
 		if !strings.Contains(v, want) {
@@ -79,18 +77,18 @@ func TestAnswerPermission(t *testing.T) {
 		t.Fatal("answered, not in its card")
 	}
 	press(m, "i")
-	if m.answer == nil || !strings.Contains(ansi.Strip(m.View()), "enter take it") {
+	if m.answer == nil || !shown(m, "enter take it") {
 		t.Fatal("i: not in its card")
 	}
 	press(m, "2")
 	if d := answered(t); d["behavior"] != "allow" || !strings.Contains(asJSON(d["updatedPermissions"]), "curl -sI") {
 		t.Errorf("yes for good: %v", d)
 	}
-	if m.answer != nil || !strings.Contains(ansi.Strip(m.View()), "answered, the agent taking it") {
+	if m.answer != nil || !shown(m, "answered, the agent taking it") {
 		t.Error("still in it, answered")
 	}
 	m.gotRequest("1", nil) // (claude-ask took it)
-	if strings.Contains(ansi.Strip(m.View()), "Wants to use Bash") {
+	if shown(m, "Wants to use Bash") {
 		t.Error("its card kept, gone")
 	}
 	// No, and what to do instead
@@ -121,12 +119,12 @@ func TestAnswerQuestions(t *testing.T) {
 		`{"question":"Which one?","header":"Pick","options":[{"label":"A","description":"first"},{"label":"B"}]},`+
 		`{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"},{"label":"Y"},{"label":"Z"}]},`+
 		`{"question":"Anything else?","header":"Free","options":[{"label":"No"}]}]}}`)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Pick · 1/3") || !strings.Contains(v, "Which one?") ||
+	if v := screen(m); !strings.Contains(v, "Pick · 1/3") || !strings.Contains(v, "Which one?") ||
 		!strings.Contains(v, "1. A  first") || !strings.Contains(v, "3. Other") {
 		t.Fatalf("its first question:\n%s", v)
 	}
 	press(m, "i", "2")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Many · 2/3") || !strings.Contains(v, "[ ] X") {
+	if v := screen(m); !strings.Contains(v, "Many · 2/3") || !strings.Contains(v, "[ ] X") {
 		t.Fatalf("its second:\n%s", v)
 	}
 	press(m, " ", "j", "j", " ", "enter")
@@ -148,7 +146,7 @@ func TestAnswerQuestions(t *testing.T) {
 func TestAnswerPlan(t *testing.T) {
 	plan := `{"id":"p1","tool":"ExitPlanMode","input":{"plan":"## Plan\n\n- fix the clamp"}}`
 	m := answerModel(t, plan)
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "Ready to code? Its plan:") || !strings.Contains(v, "fix the clamp") ||
+	if v := screen(m); !strings.Contains(v, "Ready to code? Its plan:") || !strings.Contains(v, "fix the clamp") ||
 		!strings.Contains(v, "1. Yes, and auto-accept edits") {
 		t.Fatalf("its plan:\n%s", v)
 	}

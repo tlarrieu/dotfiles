@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	"deck/agentd/wire"
@@ -26,7 +25,7 @@ func liveModel(t *testing.T) (*model, *stubs, *liveAgent) {
 	_ = os.MkdirAll(source.AgentsDir(), 0o755)
 	_ = os.WriteFile(filepath.Join(source.AgentsDir(), "1"), []byte("running 1 0 - - - p /none 0 - - - claude - yes\n"), 0o644)
 	m, s := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	resize(m, 160, 40)
 	pick(t, m, "api")
 	showTab(m, tabAgent)
 	m.live = &liveAgent{session: "1", events: make(chan wire.Event), quit: func() {}}
@@ -36,7 +35,7 @@ func liveModel(t *testing.T) (*model, *stubs, *liveAgent) {
 
 func events(m *model, l *liveAgent, e ...wire.Event) string {
 	m.Update(liveMsg{l: l, events: e})
-	return ansi.Strip(m.View())
+	return screen(m)
 }
 
 // What it's writing, as it does; whole, still there until its transcript
@@ -56,7 +55,7 @@ func TestLiveText(t *testing.T) {
 		t.Errorf("whole, the next begun:\n%s", v)
 	}
 	m.Update(transcriptMsg{session: "1", size: 9, end: 9, appended: true, entries: []transcript.Entry{{Kind: transcript.Text, Text: "The lighthouse stood."}}})
-	if v = ansi.Strip(m.View()); strings.Count(v, "The lighthouse stood.") != 1 || !strings.Contains(v, "● Then") {
+	if v = screen(m); strings.Count(v, "The lighthouse stood.") != 1 || !strings.Contains(v, "● Then") {
 		t.Errorf("read since:\n%s", v)
 	}
 	// (told after its transcript was read with it: not twice)
@@ -130,7 +129,7 @@ func TestLiveKeys(t *testing.T) {
 	m, s, l := liveModel(t)
 	press(m, "i")
 	press(m, "ctrl+c")
-	if m.ask != nil || strings.Contains(strings.Join(s.called, "|"), "agent_interrupt") {
+	if m.ask != nil || s.times("agent_interrupt") > 0 {
 		t.Fatalf("a box open: %q", s.called)
 	}
 	press(m, "ctrl+c")
@@ -236,7 +235,7 @@ func TestScrollHeldAsItGrows(t *testing.T) {
 	}
 	m.View()
 	seen := func() string { // (the window's lines but the edges telling what's hidden)
-		v := ansi.Strip(m.View())
+		v := screen(m)
 		var out []string
 		for _, s := range strings.Split(v, "\n") {
 			if i := strings.Index(s, "● line "); i >= 0 {
@@ -288,7 +287,7 @@ func TestScrollHeldAsItGrows(t *testing.T) {
 	m.detailEdge(true)
 	m.View()
 	read(transcript.Entry{Kind: transcript.Text, Text: "The end"})
-	if v := ansi.Strip(m.View()); !strings.Contains(v, "● The end") || m.scroll != 0 {
+	if v := screen(m); !strings.Contains(v, "● The end") || m.scroll != 0 {
 		t.Errorf("at its end, not following (scroll %d)", m.scroll)
 	}
 	if n := len(m.logs["1"].entries); n != keepEntries {

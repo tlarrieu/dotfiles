@@ -199,9 +199,7 @@ func TestClaudeRun(t *testing.T) {
 		}
 	}
 	_ = os.WriteFile(filepath.Join(w.dir, "turn"), []byte(turn), 0o644)
-	bin := filepath.Join(w.dir, ".local", "bin")
-	_ = os.MkdirAll(bin, 0o755)
-	_ = os.WriteFile(filepath.Join(bin, "claude"), []byte(`#!/bin/bash
+	w.fakeClaude(`#!/bin/bash
 echo "$*" >>"$HOME/args"
 while read -r l; do
   echo "$l" >>"$HOME/told"
@@ -214,7 +212,7 @@ while read -r l; do
     hook subagent '{"session_id":"other","agent_id":"sub","hook_event_name":"SubagentStart"}'; touch "$HOME/hooked" ;;
   esac
 done
-`), 0o755)
+`)
 	w.daemon()
 	id, err := w.cli("spawn", "--harness", "claude", "Say hello")
 	if err != nil {
@@ -363,9 +361,7 @@ func TestClaudeClearedResumed(t *testing.T) {
 	}
 	const began, cleared, empty = "01234567-89ab-cdef-0123-456789abcdef", "11234567-89ab-cdef-0123-456789abcdef", "21234567-89ab-cdef-0123-456789abcdef"
 	w := newWorld(t)
-	bin := filepath.Join(w.dir, ".local", "bin")
-	_ = os.MkdirAll(bin, 0o755)
-	_ = os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\necho \"$*\" >>\"$HOME/args\"\nexec cat >/dev/null\n"), 0o755)
+	w.fakeClaude("#!/bin/sh\necho \"$*\" >>\"$HOME/args\"\nexec cat >/dev/null\n")
 	for _, id := range []string{began, cleared} {
 		transcript := claudeTranscript(w.project, id)
 		_ = os.MkdirAll(filepath.Dir(transcript), 0o755)
@@ -405,9 +401,7 @@ func TestClaudeContext(t *testing.T) {
 		return
 	}
 	w := newWorld(t)
-	bin := filepath.Join(w.dir, ".local", "bin")
-	_ = os.MkdirAll(bin, 0o755)
-	_ = os.WriteFile(filepath.Join(bin, "claude"), []byte(`#!/bin/bash
+	w.fakeClaude(`#!/bin/bash
 total=1000
 use() { echo '{"type":"assistant","session_id":"s","parent_tool_use_id":'$2',"message":{"usage":{"input_tokens":1,"cache_creation_input_tokens":9,"cache_read_input_tokens":'$1',"output_tokens":7},"content":[]}}'; }
 while read -r l; do
@@ -420,7 +414,7 @@ while read -r l; do
   *'"type":"user"'*) use 49990 null; use 7000 '"tool"'; echo '{"type":"result","subtype":"success"}' ;;
   esac
 done
-`), 0o755)
+`)
 	w.daemon()
 	id, err := w.cli("spawn", "--harness", "claude")
 	if err != nil {
@@ -512,4 +506,11 @@ func TestClaudeLimits(t *testing.T) {
 	if e := c.read([]byte(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}`)); len(e) != 0 {
 		t.Errorf("none told: %+v", e)
 	}
+}
+
+// fakeClaude: script, the claude found in w
+func (w *world) fakeClaude(script string) {
+	bin := filepath.Join(w.dir, ".local", "bin")
+	_ = os.MkdirAll(bin, 0o755)
+	_ = os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755)
 }

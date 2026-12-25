@@ -17,9 +17,7 @@ import (
 // since my prompt alone, five at most; its lines as wide as its card,
 // above the input box
 func TestCrewCard(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabAgent)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
 	s := m.selected().Session
 	at := func(ago int) time.Time { return m.now.Add(-time.Duration(ago) * time.Second) }
 	sub := func(id string, started, last int, state transcript.SubState) transcript.Subagent {
@@ -46,7 +44,7 @@ func TestCrewCard(t *testing.T) {
 	}
 	card(true, 24)
 	card(true, 34)
-	v := ansi.Strip(m.View())
+	v := screen(m)
 	if on, box := strings.Index(v, "Subagents · "), strings.LastIndex(v, "╭"); on < 0 || on > box {
 		t.Errorf("not above the box:\n%s", v)
 	}
@@ -71,17 +69,13 @@ func TestCrewCard(t *testing.T) {
 
 // Read with its agent's transcript, whether that one grew or not
 func TestCrewRead(t *testing.T) {
-	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabAgent)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
 	s := m.selected().Session
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	write := func(file, text string) {
 		t.Helper()
 		_ = os.MkdirAll(filepath.Dir(file), 0o755)
-		if err := os.WriteFile(file, []byte(text+"\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		putFile(t, file, text+"\n")
 	}
 	at := func(d time.Duration) string { return m.now.Add(d).UTC().Format(time.RFC3339Nano) }
 	write(path, `{"type":"user","timestamp":"`+at(-time.Minute)+`","message":{"content":"Review it"}}`)
@@ -95,7 +89,7 @@ func TestCrewRead(t *testing.T) {
 			t.Fatal("not read")
 		}
 		m.Update(cmd())
-		return ansi.Strip(m.View())
+		return screen(m)
 	}
 	if v := poll(); strings.Contains(v, "Subagents") {
 		t.Errorf("none yet:\n%s", v)

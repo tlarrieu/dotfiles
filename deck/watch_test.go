@@ -16,9 +16,7 @@ func TestWatch(t *testing.T) {
 	go watch(map[string]string{a: "a", b: "b"}, time.Hour, nil, func(s []string) { reloads <- strings.Join(s, " ") })
 	time.Sleep(100 * time.Millisecond)
 	for i := 0; i < 3; i++ { // a burst
-		if err := os.WriteFile(filepath.Join(a, "queue.tsv"), []byte("x"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		putFile(t, filepath.Join(a, "queue.tsv"), "x")
 	}
 	select {
 	case got := <-reloads:
@@ -43,9 +41,7 @@ func TestWatchMissingDir(t *testing.T) {
 	go watch(map[string]string{dir: "agents"}, time.Hour, nil, func(s []string) { reloads <- strings.Join(s, " ") })
 	time.Sleep(100 * time.Millisecond)
 	_ = os.MkdirAll(dir, 0o755)
-	if err := os.WriteFile(filepath.Join(dir, "session"), []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, filepath.Join(dir, "session"), "x")
 	select {
 	case got := <-reloads:
 		if got != "agents" {

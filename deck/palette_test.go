@@ -18,9 +18,7 @@ func TestPaletteSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	write := func(name, text string) {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		putFile(t, filepath.Join(dir, name), text)
 	}
 	link := func(variant string) {
 		theme := filepath.Join(dir, "theme.json")
@@ -71,9 +69,7 @@ func TestFoundAsNvim(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "theme.json"), []byte(`{"accent": "#d9541c", "band": "#ebbfa7", "bg": "#f4ede4", "fg": "#2b2826"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, filepath.Join(dir, "theme.json"), `{"accent": "#d9541c", "band": "#ebbfa7", "bg": "#f4ede4", "fg": "#2b2826"}`)
 	p := loadPalette()
 	for _, c := range []struct {
 		name      string

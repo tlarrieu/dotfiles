@@ -48,7 +48,7 @@ func TestSubmitReview(t *testing.T) {
 	if got := strings.Join(pickerLabels(m), ", "); got != "Approve, Request changes, Comment, Discard" || len(s.called) != calls {
 		t.Fatalf("asked to review: %q, called %q", got, s.called[calls:])
 	}
-	if frame := ansi.Strip(m.View()); !strings.Contains(frame, "verdict on acme/api#4120 · 2 drafts") {
+	if frame := screen(m); !strings.Contains(frame, "verdict on acme/api#4120 · 2 drafts") {
 		t.Errorf("drafts not told in the title:\n%s", frame)
 	}
 	press(m, "enter") // Approve
@@ -56,7 +56,7 @@ func TestSubmitReview(t *testing.T) {
 		t.Fatalf("no summary asked: %+v", m.ask)
 	}
 	typed(m, "LGTM")
-	if v := ansi.Strip(m.View()); !strings.Contains(v, gComment+"  LGTM") { // (as the Discussion tab's box)
+	if v := screen(m); !strings.Contains(v, gComment+"  LGTM") { // (as the Discussion tab's box)
 		t.Errorf("not the comment glyph before it:\n%s", v)
 	}
 	press(m, "enter")
@@ -132,7 +132,7 @@ func TestDiscardReview(t *testing.T) {
 	withDrafts(t, m, "pr:acme/api#4120", 1)
 	press(m, "v")
 	press(m, "j", "j", "j", "enter") // (Approve, Request changes, Comment, Discard)
-	if m.confirm == nil || !strings.Contains(ansi.Strip(m.View()), "Its 1 draft comment is deleted for good. Only you could see it.") {
+	if m.confirm == nil || !shown(m, "Its 1 draft comment is deleted for good. Only you could see it.") {
 		t.Fatalf("not confirmed first: %+v", m.confirm)
 	}
 	calls := len(s.called)

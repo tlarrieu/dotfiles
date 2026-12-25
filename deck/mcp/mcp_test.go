@@ -124,13 +124,20 @@ func keepSessions(t *testing.T, url, id string) {
 	}
 }
 
+// openPortal: a fake portal answering says, signed in to, session its kept one
+func openPortal(t *testing.T, says *portalSays, session string) string {
+	t.Helper()
+	url := fakePortal(t, says)
+	signedIn(t, url, "a1", time.Now().Add(time.Hour))
+	keepSessions(t, url, session)
+	return url
+}
+
 // A call in the session kept; one expired: another opened, kept, the call
 // made again
 func TestCall(t *testing.T) {
 	says := &portalSays{sessions: []string{"s1"}, result: `{"content": [{"type": "text", "text": "one"}, {"type": "image"}, {"type": "text", "text": "two"}]}`}
-	url := fakePortal(t, says)
-	signedIn(t, url, "a1", time.Now().Add(time.Hour))
-	keepSessions(t, url, "s1")
+	url := openPortal(t, says, "s1")
 	ctx := context.Background()
 	if out, err := Call(ctx, "tool", map[string]string{"code": "x"}); err != nil || out != "one\ntwo" {
 		t.Errorf("%q %v", out, err)
@@ -180,9 +187,7 @@ func TestRefresh(t *testing.T) {
 // Its failures, said as mcp-portal says them
 func TestFailures(t *testing.T) {
 	says := &portalSays{sessions: []string{"s1"}, result: `{"isError": true, "content": [{"type": "text", "text": "no such ticket"}]}`}
-	url := fakePortal(t, says)
-	signedIn(t, url, "a1", time.Now().Add(time.Hour))
-	keepSessions(t, url, "s1")
+	url := openPortal(t, says, "s1")
 	ctx := context.Background()
 	if _, err := Call(ctx, "tool", nil); err == nil || err.Error() != "mcp-portal: no such ticket" || errors.Is(err, ErrUnconfigured) {
 		t.Errorf("%v", err)
@@ -286,9 +291,7 @@ func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f
 // Main: its exit statuses, what it says
 func TestMain(t *testing.T) {
 	says := &portalSays{sessions: []string{"s1"}, result: `{"content": [{"type": "text", "text": "{\"ok\": true}"}]}`}
-	url := fakePortal(t, says)
-	signedIn(t, url, "a1", time.Now().Add(time.Hour))
-	keepSessions(t, url, "s1")
+	openPortal(t, says, "s1")
 	for _, c := range []struct {
 		args       []string
 		code       int

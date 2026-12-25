@@ -83,9 +83,7 @@ func TestFakeHarness(t *testing.T) {
 		// (its home too: what's left in the background, local-work, a
 		// freshen, would work on my clones, their slots unknown to it)
 		"HOME="+filepath.Join(T, "home"), "XDG_CONFIG_HOME="+filepath.Join(T, "home", ".config"))
-	if err := os.WriteFile(filepath.Join(T, "home", ".gitconfig"), []byte("[user]\n\tname = Test\n\temail = test@example.com\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, filepath.Join(T, "home", ".gitconfig"), "[user]\n\tname = Test\n\temail = test@example.com\n")
 	agents := filepath.Join(T, "run", "agents")
 
 	run := func(dir string, extra []string, name string, args ...string) string {

@@ -16,7 +16,7 @@ func TestIssueTab(t *testing.T) {
 	m, _ := demoModel(t)
 	pick(t, m, "API-3F2")
 	showTab(m, tabMain)
-	view := ansi.Strip(m.View())
+	view := screen(m)
 	for _, want := range []string{"Issue", "regressed", "RoundingError", "cannot round a negative total",
 		"app/models/money.rb:31", "in round", "app/models/invoice.rb:58", "Caused by ArgumentError: negative amount",
 		"42 events today, 310 in all, 7 users", "production, release 9f3c2a1, unhandled"} {
@@ -48,7 +48,7 @@ func TestIssueTab(t *testing.T) {
 	}
 	// Its event, failing: the issue's own file, then why
 	pick(t, m, "API-2Z1")
-	view = ansi.Strip(m.View())
+	view = screen(m)
 	for _, want := range []string{"app/jobs/payouts_job.rb", "in perform", "timed out", gReviewTeam + " payments"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("no %q in:\n%s", want, view)
@@ -68,16 +68,16 @@ func TestFetchIssue(t *testing.T) {
 	if s.last(s.called) != "sentry_issue_event 101" {
 		t.Fatalf("called: %q", s.called)
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "app/models/money.rb:7") || !strings.Contains(view, "▌ 7   raise RoundingError") || !strings.Contains(view, "release 155dd90") {
+	if view := screen(m); !strings.Contains(view, "app/models/money.rb:7") || !strings.Contains(view, "▌ 7   raise RoundingError") || !strings.Contains(view, "release 155dd90") {
 		t.Errorf("event not shown:\n%s", view)
 	}
 	press(m, "j", "k")
-	if n := strings.Count(strings.Join(s.called, "\n"), "sentry_issue_event 101"); n != 1 {
+	if n := s.times("sentry_issue_event 101"); n != 1 {
 		t.Errorf("fetched %d times", n)
 	}
 	showTab(m, tabMain) // (back on it: landed on its Agent tab, its agent done)
 	press(m, "r")
-	if n := strings.Count(strings.Join(s.called, "\n"), "sentry_issue_event 101"); n != 2 {
+	if n := s.times("sentry_issue_event 101"); n != 2 {
 		t.Errorf("r: fetched %d times", n)
 	}
 	if !strings.Contains(s.last(s.reran), "sentry-issues") {
@@ -124,7 +124,7 @@ func TestIssueKeys(t *testing.T) {
 	if r := m.selected(); !r.Child || r.Parent.Label() != "#4120" {
 		t.Errorf("not under #4120: %+v", r)
 	}
-	if view := ansi.Strip(m.View()); !strings.Contains(view, gLinkLast) {
+	if view := screen(m); !strings.Contains(view, gLinkLast) {
 		t.Errorf("no mark:\n%s", view)
 	}
 	if m.eggFor(m.selected()) != eggSpawning {
@@ -159,12 +159,12 @@ func TestIssueAgent(t *testing.T) {
 		t.Errorf("f: ran %q, said %q", s.ran, m.note)
 	}
 	showTab(m, tabAgent)
-	view := ansi.Strip(m.View())
+	view := screen(m)
 	if !strings.Contains(view, "Agent") || !strings.Contains(view, "Investigate the Sentry issue API-3F2") {
 		t.Errorf("no Agent tab:\n%s", view)
 	}
 	press(m, "ctrl+tab")
-	if view := ansi.Strip(m.View()); !strings.Contains(view, "app/models/money.rb:31") {
+	if view := screen(m); !strings.Contains(view, "app/models/money.rb:31") {
 		t.Errorf("l: no Issue tab:\n%s", view)
 	}
 	press(m, "ctrl+tab")
@@ -181,11 +181,11 @@ func TestIssueAgentTabNoFetch(t *testing.T) {
 	s.replies["sentry_issue_event"] = `{"tags":{},"exceptions":[]}`
 	pick(t, m, "API-3F2")
 	showTab(m, tabAgent)
-	if strings.Contains(strings.Join(s.called, "\n"), "sentry_issue_event") {
+	if s.times("sentry_issue_event") > 0 {
 		t.Errorf("fetched under its Agent tab: %q", s.called)
 	}
 	press(m, "ctrl+tab")
-	if !strings.Contains(strings.Join(s.called, "\n"), "sentry_issue_event 101") {
+	if s.times("sentry_issue_event 101") == 0 {
 		t.Errorf("not fetched once its Issue tab shows: %q", s.called)
 	}
 }

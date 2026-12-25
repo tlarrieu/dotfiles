@@ -1,14 +1,11 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
 )
@@ -17,7 +14,7 @@ import (
 // under each level's header, on the top one; u again: back, on the same row
 func TestNextView(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 60})
+	resize(m, 160, 60)
 	press(m, "u")
 	if m.mode != nextMode || len(m.visible) == 0 {
 		t.Fatalf("mode %v, %d rows", m.mode, len(m.visible))
@@ -83,9 +80,7 @@ func TestLevelMarks(t *testing.T) {
 	if _, ok := m.levelMarks[r.Key]; ok {
 		t.Error("needing nothing: still marked")
 	}
-	if err := os.WriteFile(m.levelsFile, []byte("k\t99\t1\nj\tx\t1\ni\t2\t5\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	putFile(t, m.levelsFile, "k\t99\t1\nj\tx\t1\ni\t2\t5\n")
 	if got := loadLevels(m.levelsFile); len(got) != 1 || got["i"].level != board.Stuck {
 		t.Errorf("read: %+v", got)
 	}
@@ -96,7 +91,7 @@ func TestLevelMarks(t *testing.T) {
 // filter cleared if it hides it; a dialog open: nothing done
 func TestGoNext(t *testing.T) {
 	m, _ := demoModel(t)
-	m.Update(tea.WindowSizeMsg{Width: 160, Height: 60})
+	resize(m, 160, 60)
 	ranking := m.ranking()
 	if len(ranking) < 3 {
 		t.Fatalf("%d rows ranked", len(ranking))
