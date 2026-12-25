@@ -95,3 +95,28 @@ func TestCrews(t *testing.T) {
 		t.Errorf("another session's: %+v", other)
 	}
 }
+
+// A subagent's own, their ends told in its transcript: known whichever file
+// comes first, read for the first time after they're over (deck restarted)
+func TestCrewsNested(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "s.jsonl")
+	kids := filepath.Join(dir, "s", "subagents")
+	_ = os.MkdirAll(kids, 0o755)
+	at := func(s int) string { return time.Unix(1_800_000_000+int64(s), 0).UTC().Format(time.RFC3339) }
+	for _, id := range []string{"aa", "mm", "zz"} {
+		appendLines(t, filepath.Join(kids, "agent-"+id+".meta.json"), `{"description":"Look at `+id+`","toolUseId":"toolu_`+id+`"}`)
+		appendLines(t, filepath.Join(kids, "agent-"+id+".jsonl"), `{"type":"user","isSidechain":true,"timestamp":"`+at(1)+`","message":{"content":"Go"}}`)
+	}
+	for _, id := range []string{"aa", "zz"} { // mm's
+		appendLines(t, filepath.Join(kids, "agent-mm.jsonl"),
+			`{"type":"user","isSidechain":true,"timestamp":"`+at(5)+`","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_`+id+`","content":"Done"}]}}`)
+	}
+	appendLines(t, path, `{"type":"queue-operation","operation":"enqueue","timestamp":"`+at(9)+`","content":"<task-notification>\\n<task-id>mm</task-id>\\n<status>completed</status>\\n</task-notification>"}`)
+	var c Crews
+	for _, s := range c.Read(path, time.Time{}).Subagents {
+		if s.State != SubDone {
+			t.Errorf("%s: state %d, want done", s.ID, s.State)
+		}
+	}
+}

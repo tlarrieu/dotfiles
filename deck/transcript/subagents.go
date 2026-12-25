@@ -85,7 +85,7 @@ func (c *Crews) Read(path string, since time.Time) Crew {
 		*c = Crews{path: path, kids: map[string]*kid{}, ends: map[string]end{}, calls: map[string]call{}, tasks: map[string]*Task{}}
 	}
 	for _, f := range files {
-		id := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "agent-"), ".jsonl")
+		id := kidID(f)
 		k := c.kids[id]
 		if k == nil {
 			k = &kid{Subagent: Subagent{ID: id}}
@@ -97,6 +97,10 @@ func (c *Crews) Read(path string, since time.Time) Crew {
 				k.call, k.About = meta.ToolUseID, firstLine(clean.String(meta.Description))
 			}
 		}
+	}
+	// All known first: one's end may be told in another's transcript
+	for _, f := range files {
+		k := c.kids[kidID(f)]
 		for _, l := range newLines(f, &k.read) {
 			k.line(l)
 			c.task(l) // one it started itself
@@ -137,6 +141,10 @@ func (c *Crews) Read(path string, since time.Time) Crew {
 		return cmp.Or(a.Started.Compare(b.Started), strings.Compare(a.ID, b.ID))
 	})
 	return crew
+}
+
+func kidID(file string) string {
+	return strings.TrimSuffix(strings.TrimPrefix(filepath.Base(file), "agent-"), ".jsonl")
 }
 
 // newLines: the file shorter: rewritten, read anew
