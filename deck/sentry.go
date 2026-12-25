@@ -85,13 +85,7 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 // on its row at once, until sentry-issues lists it again
 func (m *model) saveIssue(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
 	data, _ := json.Marshal(fields)
-	issue, short := r.Issue.ID, r.Issue.Short
-	return m.workOn(r, func() tea.Msg {
-		if _, err := m.sh("sentry_update", issue, string(data)); err != nil {
-			return doneMsg{note: short + ": not saved: " + err.Error(), failed: true}
-		}
-		return doneMsg{note: short + ": " + done, rerun: []string{"sentry-issues"}, edit: edit}
-	})
+	return m.change(r, r.Issue.Short, done, "not saved", []string{"sentry-issues"}, edit, "sentry_update", r.Issue.ID, string(data))
 }
 
 // s on a Sentry issue: resolved, in the next release, archived until it

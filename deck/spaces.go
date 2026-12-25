@@ -32,12 +32,7 @@ import (
 func (m *model) saveTicket(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
 	data, _ := json.Marshal(fields)
 	id := r.Ticket.ID
-	return m.workOn(r, func() tea.Msg {
-		if _, err := m.sh("linear_save", id, string(data)); err != nil {
-			return doneMsg{note: id + ": not saved: " + err.Error(), failed: true}
-		}
-		return doneMsg{note: id + ": " + done, rerun: []string{"linear-projects --ticket " + id, "linear-issues"}, edit: edit}
-	})
+	return m.change(r, id, done, "not saved", []string{"linear-projects --ticket " + id, "linear-issues"}, edit, "linear_save", id, string(data))
 }
 
 // a: whom the ticket's assigned to, picked among its team's members (see

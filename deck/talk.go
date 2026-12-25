@@ -538,16 +538,8 @@ func (m *model) talkChange(r *board.Row, apply, undo func(*detail), helper strin
 	if m.talk != nil { // (the tab drawn anew: the cursor centered again)
 		m.talk.follow = true
 	}
-	sh, key, row := m.sh, syncKey(r), r.Key
-	m.hold(key)
-	return tea.Batch(m.startSpinner(), func() tea.Msg {
-		out, err := sh(helper, args...)
-		if err != nil {
-			why := firstLine(cmp.Or(strings.TrimSpace(out), err.Error()))
-			return commentedMsg{key: key, row: row, note: talkWhat(r) + ": not done: " + why, failed: true, undo: func() { undo(d) }}
-		}
-		return commentedMsg{key: key, row: row, rerun: commentTrackers(r)}
-	})
+	sh := m.sh
+	return m.post(r, func() (string, error) { return sh(helper, args...) }, talkWhat(r)+": not done: ", func() { undo(d) })
 }
 
 // talkReply: c on s: a reply in its thread, else a comment quoting it

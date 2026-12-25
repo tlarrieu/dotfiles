@@ -435,6 +435,17 @@ func (t *T) Emit(tell func(signal string), signal string) {
 	}
 }
 
+// Publish: a refresh's end: the cache written over, signal told to awesome,
+// the cache printed; its exit status
+func (t *T) Publish(lines []string, signal string) int {
+	if err := t.WriteCache(lines); err != nil {
+		return t.Failed(err)
+	}
+	t.Emit(Emit, signal)
+	t.PrintCache()
+	return 0
+}
+
 // Replace: path written over with data; left as it
 // is, holding it already (deck reads its directory again as it changes)
 func Replace(path, data string) error {

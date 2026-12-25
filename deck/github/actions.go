@@ -257,20 +257,28 @@ func (c *Client) React(ctx context.Context, id, content string, add bool) error 
 		map[string]any{"id": id, "content": content}, &struct{}{})
 }
 
-// EditComment: a comment of mine (its node id: on a conversation, in a
-// review thread, a review's summary) written anew
-func (c *Client) EditComment(ctx context.Context, id, body string) error {
+// nodeKind: what node id is, its type's name ("": not found)
+func (c *Client) nodeKind(ctx context.Context, id string) (string, error) {
 	var a struct {
 		Node *struct {
 			Typename string `json:"__typename"`
 		}
 	}
 	if err := c.Query(ctx, `query($id: ID!) { node(id: $id) { __typename } }`, map[string]any{"id": id}, &a); err != nil {
-		return err
+		return "", err
 	}
-	kind := ""
-	if a.Node != nil {
-		kind = a.Node.Typename
+	if a.Node == nil {
+		return "", nil
+	}
+	return a.Node.Typename, nil
+}
+
+// EditComment: a comment of mine (its node id: on a conversation, in a
+// review thread, a review's summary) written anew
+func (c *Client) EditComment(ctx context.Context, id, body string) error {
+	kind, err := c.nodeKind(ctx, id)
+	if err != nil {
+		return err
 	}
 	var mutation string
 	switch kind {
@@ -290,17 +298,9 @@ func (c *Client) EditComment(ctx context.Context, id, body string) error {
 // review thread) deleted for good; a review's summary can't be (GitHub
 // keeps the review): github_delete_comment
 func (c *Client) DeleteComment(ctx context.Context, id string) error {
-	var a struct {
-		Node *struct {
-			Typename string `json:"__typename"`
-		}
-	}
-	if err := c.Query(ctx, `query($id: ID!) { node(id: $id) { __typename } }`, map[string]any{"id": id}, &a); err != nil {
+	kind, err := c.nodeKind(ctx, id)
+	if err != nil {
 		return err
-	}
-	kind := ""
-	if a.Node != nil {
-		kind = a.Node.Typename
 	}
 	var mutation string
 	switch kind {
@@ -390,8 +390,7 @@ func (c *Client) DiscardReview(ctx context.Context, repo string, number int) err
 	if review == "" {
 		return errors.New("no pending review of mine there")
 	}
-	return c.Query(ctx, `mutation($review: ID!) { deletePullRequestReview(input: {pullRequestReviewId: $review}) { clientMutationId } }`,
-		map[string]any{"review": review}, &struct{}{})
+	return c.deleteReview(ctx, review)
 }
 
 // ReviewRequests: repo#number's review requests (those not reviewed yet),

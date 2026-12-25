@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -158,11 +157,7 @@ func runLines(entries []transcript.Entry) []runLine {
 	for _, e := range entries {
 		switch e.Kind {
 		case transcript.Tool:
-			r := toolInput(e.Name, json.RawMessage(e.Input))
-			what := toolAsk(r)
-			if what == "" {
-				what = e.Text
-			}
+			r, what := toolCall(e)
 			for i, l := range split(what) {
 				if i == 0 {
 					out = append(out, runLine{green.Render("● "), "    ", e.Name + " " + l, dim, len(e.Name)})

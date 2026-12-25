@@ -16,41 +16,23 @@ import (
 // The agents' lifecycle (for agent-state, agent-list and the rest): their state files, their
 // notifications, what they work on
 
-// fields: a state file's, in order
-var fields = []string{"state", "pid", "started", "window", "listen_on", "kitty_window", "project", "transcript",
-	"since", "pr", "root", "untold", "harness", "tools", "daemon"}
-
 // file: a session's state file
 func file(session string) string { return filepath.Join(source.AgentsDir(), session) }
 
 // readFile: a state file's fields (none: missing), its harness defaulting
 // to the default one's
 func readFile(path string) (source.Record, bool) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return source.Record{}, false
-	}
-	r := source.Record{}
-	line, _, _ := strings.Cut(string(data), "\n")
-	values := strings.Fields(line)
-	for i, f := range fields {
-		if i < len(values) {
-			r[f] = values[i]
-		}
-	}
-	if i := len(fields) - 1; len(values) > len(fields) {
-		r[fields[i]] = strings.Join(values[i:], " ")
-	}
-	if r["harness"] == "" {
+	r, ok := source.ReadState(path)
+	if ok && r["harness"] == "" {
 		r["harness"] = Harness()
 	}
-	return r, true
+	return r, ok
 }
 
 // writeFile: a state file, what's missing as -
 func writeFile(path string, r source.Record) error {
-	values := make([]string, len(fields))
-	for i, f := range fields {
+	values := make([]string, len(source.AgentFields))
+	for i, f := range source.AgentFields {
 		values[i] = r[f]
 		if values[i] == "" {
 			values[i] = "-"

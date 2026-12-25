@@ -373,6 +373,12 @@ func fade(l string) string {
 	out := sgrSeq.ReplaceAllStringFunc(l, func(seq string) string {
 		params := strings.Split(sgrSeq.FindStringSubmatch(seq)[1], ";")
 		var next []string
+		take := func(layer string, c int, was ...string) {
+			if t, ok := tone(layer, c); ok && c < 16 {
+				was = []string{t}
+			}
+			next = append(next, was...)
+		}
 		for i := 0; i < len(params); i++ {
 			n, err := strconv.Atoi(cmp.Or(params[i], "0"))
 			switch {
@@ -384,24 +390,12 @@ func fade(l string) string {
 					next = append(next, text)
 				}
 			case n >= 30 && n <= 37 || n >= 90 && n <= 97:
-				if t, ok := tone("38", n%10+8*boolInt(n >= 90)); ok {
-					next = append(next, t)
-				} else {
-					next = append(next, params[i])
-				}
+				take("38", n%10+8*boolInt(n >= 90), params[i])
 			case n >= 40 && n <= 47 || n >= 100 && n <= 107:
-				if t, ok := tone("48", n%10+8*boolInt(n >= 100)); ok {
-					next = append(next, t)
-				} else {
-					next = append(next, params[i])
-				}
+				take("48", n%10+8*boolInt(n >= 100), params[i])
 			case (n == 38 || n == 48) && i+2 < len(params) && params[i+1] == "5":
 				c, _ := strconv.Atoi(params[i+2])
-				if t, ok := tone(params[i], c); ok && c < 16 {
-					next = append(next, t)
-				} else {
-					next = append(next, params[i:i+3]...)
-				}
+				take(params[i], c, params[i:i+3]...)
 				i += 2
 			case (n == 38 || n == 48) && i+4 < len(params) && params[i+1] == "2":
 				r, _ := strconv.Atoi(params[i+2])

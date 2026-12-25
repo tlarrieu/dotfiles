@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -103,13 +102,5 @@ func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.
 	if r.Ticket != nil {
 		fn = "linear_edit_comment"
 	}
-	key := syncKey(r)
-	m.hold(key)
-	return tea.Batch(m.startSpinner(), func() tea.Msg {
-		out, err := sh(fn, id, text)
-		if err != nil {
-			return commentedMsg{key: key, row: r.Key, note: what + ": not edited: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true, undo: unsent}
-		}
-		return commentedMsg{key: key, row: r.Key, rerun: commentTrackers(r)}
-	})
+	return m.post(r, func() (string, error) { return sh(fn, id, text) }, what+": not edited: ", unsent)
 }

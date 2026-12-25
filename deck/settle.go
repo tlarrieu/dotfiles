@@ -70,13 +70,33 @@ func setting(text string) (what, value string, ok bool) {
 	return "", "", false
 }
 
-// agentOptions: what session's agent can be told, as the daemon says
-func agentOptions(sh func(string, ...string) (string, error), session string) (wire.Reply, error) {
+// askAgentd: helper run, what the daemon told
+func askAgentd(sh func(string, ...string) (string, error), helper string, args ...string) (wire.Reply, error) {
 	var r wire.Reply
-	out, err := sh("agent_options", session)
+	out, err := sh(helper, args...)
 	if err == nil {
 		err = clean.Unmarshal([]byte(out), &r)
 	}
+	return r, err
+}
+
+// ours: whether r has an agent of the daemon's, else said: in a terminal,
+// what to do there
+func (m *model) ours(r *board.Row, there string) bool {
+	switch {
+	case r == nil || r.Session == "":
+		m.say("No agent there")
+		return false
+	case !agents.InDaemon(r.Session):
+		m.say("Its agent is in a terminal: %s there (T: take it over)", there)
+		return false
+	}
+	return true
+}
+
+// agentOptions: what session's agent can be told, as the daemon says
+func agentOptions(sh func(string, ...string) (string, error), session string) (wire.Reply, error) {
+	r, err := askAgentd(sh, "agent_options", session)
 	if err == nil && (r.Options == nil || len(r.Agents) == 0) {
 		err = fmt.Errorf("it told nothing")
 	}
@@ -95,12 +115,7 @@ type settleMsg struct {
 // settle: a picker of the models r's agent can run on, of its permission
 // modes, or of the efforts its model takes
 func (m *model) settle(r *board.Row, what string) tea.Cmd {
-	switch {
-	case r == nil || r.Session == "":
-		m.say("No agent there")
-		return nil
-	case !agents.InDaemon(r.Session):
-		m.say("Its agent is in a terminal: set there (T: take it over)")
+	if !m.ours(r, "set") {
 		return nil
 	}
 	session, sh := r.Session, m.sh

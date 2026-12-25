@@ -180,17 +180,18 @@ func frontmatter(file string) (name, description, hint string) {
 		if line == "---" {
 			break
 		}
-		if v, ok := strings.CutPrefix(line, "name:"); ok {
-			name = strings.TrimLeft(v, " \t")
-		}
-		if v, ok := strings.CutPrefix(line, "description:"); ok {
-			description = strings.TrimLeft(v, " \t")
-		}
-		if v, ok := strings.CutPrefix(line, "argument-hint:"); ok {
-			hint = strings.TrimLeft(v, " \t")
+		key, value, _ := strings.Cut(line, ":")
+		value = unquote(strings.TrimLeft(value, " \t"))
+		switch key {
+		case "name":
+			name = value
+		case "description":
+			description = value
+		case "argument-hint":
+			hint = value
 		}
 	}
-	return unquote(name), unquote(description), unquote(hint)
+	return name, description, hint
 }
 
 // unquote: a value without the quotes around it ("…" or '…')

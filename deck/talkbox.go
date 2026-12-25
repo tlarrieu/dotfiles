@@ -77,13 +77,7 @@ func (m *model) talkBoxed(a *ask, r *board.Row, key string, edit bool, was strin
 // written back (told so)
 func (m *model) boxIn(a *ask, b *talkBox) {
 	a.talk = b
-	glyph := boxGlyph(*b)
-	a.input.SetPromptFunc(3, func(line int) string { // (its glyph, as its prompt: no label over it; two cells wide, a space more)
-		if line == 0 {
-			return glyph + "  " // (unstyled, as the agents' glyph before a prompt for an agent)
-		}
-		return "   "
-	})
+	a.glyphPrompt(boxGlyph(*b))
 	if d, ok := m.talkDrafts[b.draftKey()]; ok {
 		a.input.SetValue(d.text)
 	}
@@ -506,10 +500,7 @@ func (m *model) talkBoxLines(a *ask, width int) []string {
 func (m *model) talkInputLines(a *ask, width int) []string {
 	a.input.SetWidth(width)
 	a.fit()
-	a.input.Cursor.Style = plain().Transform(markCursor)
-	if a.input.Value() == "" { // (the cursor on the placeholder's first letter: muted as it)
-		a.input.Cursor.Style = dim.Transform(markCursor)
-	}
+	a.styleCursor()
 	lines := strings.Split(a.input.View(), "\n")
 	var listed []string
 	if found := a.mentions(); len(found) > 0 {

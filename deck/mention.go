@@ -244,20 +244,25 @@ func (a *ask) mentionAt() (q, at string, ok bool) {
 	return a.wordAt('@', mentionRune, 0)
 }
 
+// cursorLine: the line the cursor's on, its column there, in runes
+func (a *ask) cursorLine() (line []rune, col int) {
+	lines := strings.Split(a.input.Value(), "\n")
+	row := a.input.Line()
+	if row >= len(lines) {
+		return nil, 0
+	}
+	li := a.input.LineInfo()
+	line = []rune(lines[row])
+	return line, min(li.StartColumn+li.ColumnOffset, len(line))
+}
+
 // wordAt: the word the cursor ends, after sigil (@, :), its runes part's,
 // least of them typed at least: what's typed after sigil, where sigil is
 // (its line, its column, in runes, as "line:column"); ok: one there, sigil
 // starting a word (after a space, an opening bracket or quote; not an
 // email's @, a time's :)
 func (a *ask) wordAt(sigil rune, part func(rune) bool, least int) (q, at string, ok bool) {
-	lines := strings.Split(a.input.Value(), "\n")
-	row := a.input.Line()
-	if row >= len(lines) {
-		return "", "", false
-	}
-	li := a.input.LineInfo()
-	line := []rune(lines[row])
-	col := min(li.StartColumn+li.ColumnOffset, len(line))
+	line, col := a.cursorLine()
 	i := col
 	for i > 0 && part(line[i-1]) {
 		i--
@@ -265,7 +270,7 @@ func (a *ask) wordAt(sigil rune, part func(rune) bool, least int) (q, at string,
 	if col-i < least || i == 0 || line[i-1] != sigil || i >= 2 && !unicode.IsSpace(line[i-2]) && !strings.ContainsRune("([{\"'", line[i-2]) {
 		return "", "", false
 	}
-	return string(line[i:col]), itoa(row) + ":" + itoa(i-1), true
+	return string(line[i:col]), itoa(a.input.Line()) + ":" + itoa(i-1), true
 }
 
 // mentions: those matching the @word the cursor ends, listed (none: no

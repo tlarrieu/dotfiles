@@ -226,12 +226,7 @@ func sentryIssues(t *T, args []string) int {
 	for _, r := range rows {
 		lines = append(lines, r.line)
 	}
-	if err := t.WriteCache(lines); err != nil {
-		return t.Failed(err)
-	}
-	t.Emit(Emit, "sentry::changed") // (whoever refreshed, the panel follows: it rereads the cache)
-	t.PrintCache()
-	return 0
+	return t.Publish(lines, "sentry::changed")
 }
 
 // sentryLink: a pull request (owner/repo#number), the Sentry issues it

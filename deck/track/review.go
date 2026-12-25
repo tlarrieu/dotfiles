@@ -246,12 +246,7 @@ func reviewQueue(t *T, args []string) int {
 	for _, r := range rows {
 		lines = append(lines, r.line)
 	}
-	if err := t.WriteCache(lines); err != nil {
-		return t.Failed(err)
-	}
-	t.Emit(Emit, "reviews::changed")
-	t.PrintCache()
-	return 0
+	return t.Publish(lines, "reviews::changed")
 }
 
 // approvedBy: whether my latest opinionated review approves it

@@ -495,6 +495,16 @@ func (m *model) staleDetails() {
 	}
 }
 
+// staleWork: r's pull request's details, its ticket's, stale
+func (m *model) staleWork(r *board.Row) {
+	if d := m.details[detailKey(r)]; d != nil {
+		d.stale()
+	}
+	if r.Ticket != nil && m.tickets[r.Ticket.ID] != nil {
+		m.tickets[r.Ticket.ID].stale()
+	}
+}
+
 // staleRow: the details of what a row's work was about (see syncKey) go
 // stale, every row showing it: fetched again, shown now
 func (m *model) staleRow(key string) tea.Cmd {
@@ -502,14 +512,9 @@ func (m *model) staleRow(key string) tea.Cmd {
 		if syncKey(r) != key {
 			continue
 		}
-		if d := m.details[detailKey(r)]; d != nil {
-			d.stale()
-		}
+		m.staleWork(r)
 		if r.Issue != nil && m.issues[r.Issue.ID] != nil {
 			m.issues[r.Issue.ID].stale()
-		}
-		if r.Ticket != nil && m.tickets[r.Ticket.ID] != nil {
-			m.tickets[r.Ticket.ID].stale()
 		}
 	}
 	return m.fetchDetails()

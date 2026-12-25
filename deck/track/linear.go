@@ -244,12 +244,7 @@ func linearIssues(t *T, args []string) int {
 	for _, r := range rows {
 		lines = append(lines, r.line)
 	}
-	if err := t.WriteCache(lines); err != nil {
-		return t.Failed(err)
-	}
-	t.Emit(Emit, "linear::changed")
-	t.PrintCache()
-	return 0
+	return t.Publish(lines, "linear::changed")
 }
 
 // prStates: pull requests' states (owner/repo#number: OPEN, MERGED,

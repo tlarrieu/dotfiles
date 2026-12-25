@@ -289,23 +289,15 @@ func codeLines(f frame, width int) []string {
 		return nil
 	}
 	codes := make([]string, len(f.Context))
-	indent, numW := -1, 0
+	numW := 0
 	for i, c := range f.Context {
-		codes[i] = strings.TrimRight(strings.ReplaceAll(c.Code, "\t", "  "), " \r\n")
-		if strings.TrimSpace(codes[i]) != "" {
-			n := len(codes[i]) - len(strings.TrimLeft(codes[i], " "))
-			if indent < 0 || n < indent {
-				indent = n
-			}
-		}
+		codes[i] = c.Code
 		numW = max(numW, len(itoa(c.Line)))
 	}
+	dedent(codes)
 	out := []string{""}
 	for i, c := range f.Context {
 		code := codes[i]
-		if len(code) >= max(indent, 0) {
-			code = code[max(indent, 0):]
-		}
 		num := fmt.Sprintf("%*d ", numW, c.Line)
 		room := max(width-w(num)-2, 1)
 		if c.Line == f.Line {

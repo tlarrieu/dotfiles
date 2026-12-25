@@ -206,14 +206,7 @@ func (a *ask) emojiClosed() {
 	if a.people == nil {
 		return
 	}
-	lines := strings.Split(a.input.Value(), "\n")
-	row := a.input.Line()
-	if row >= len(lines) {
-		return
-	}
-	li := a.input.LineInfo()
-	line := []rune(lines[row])
-	col := min(li.StartColumn+li.ColumnOffset, len(line))
+	line, col := a.cursorLine()
 	if col < 3 || line[col-1] != ':' {
 		return
 	}

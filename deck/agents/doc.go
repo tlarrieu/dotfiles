@@ -58,7 +58,7 @@
 // Live sessions, one state file each in $XDG_RUNTIME_DIR/agents, named
 // after the session id (written by agent-state, through a rename; dot
 // files are temporary, or no session's: marks, notifications' ids). A
-// state file holds one line: these fields (see fields), space separated,
+// state file holds one line: these fields (source.AgentFields), space separated,
 // missing values written as -:
 //   - state: running, done, idle or attention (agent-list tells monitoring
 //     too); view: continued in another session, which it shows (agent-list

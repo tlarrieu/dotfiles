@@ -87,10 +87,7 @@ func (m *model) goNext(top bool) tea.Cmd {
 		}
 	}
 	r := ranking[at]
-	if !m.shows(r) && m.filter.Value() != "" {
-		m.filter.SetValue("")
-		m.refilter()
-	}
+	m.unfilterFor(r)
 	if !m.shows(r) && closedTicket(r) && !m.showDone {
 		m.showDone = true
 		m.refilter()
@@ -102,6 +99,14 @@ func (m *model) goNext(top bool) tea.Cmd {
 	}
 	m.center()
 	return tea.Batch(m.pollTranscript(), m.fetchDetails())
+}
+
+// unfilterFor: the filter emptied, when it hides r
+func (m *model) unfilterFor(r *board.Row) {
+	if !m.shows(r) && m.filter.Value() != "" {
+		m.filter.SetValue("")
+		m.refilter()
+	}
 }
 
 // shows: whether the list shows r now

@@ -24,10 +24,17 @@ func (m *model) editSettings() tea.Cmd {
 		m.failed("No settings to edit: %v", err)
 		return nil
 	}
-	c := exec.Command("nvim", settings.File())
-	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr // (the terminal itself, not Bubble Tea's piped output: neovim would draw at 80x24)
+	return m.editFile(settings.File(), func(err error) tea.Msg { return settingsEdited{err} })
+}
+
+// editFile: neovim on file, over deck; done, its status, once it quits
+func (m *model) editFile(file string, done func(error) tea.Msg) tea.Cmd {
+	c := exec.Command("nvim", file)
+	// The terminal itself, not Bubble Tea's piped output: neovim would draw
+	// at 80x24
+	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	m.nvimUp, m.title = true, nvimTitle
-	return tea.Sequence(tea.SetWindowTitle(nvimTitle), m.exec(c, func(err error) tea.Msg { return settingsEdited{err} }))
+	return tea.Sequence(tea.SetWindowTitle(nvimTitle), m.exec(c, done))
 }
 
 func (m *model) gotSettingsEdited(msg settingsEdited) tea.Cmd {

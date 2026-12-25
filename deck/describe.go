@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -102,13 +101,10 @@ func (m *model) describe(title, body string, save func(title, body string) tea.C
 		m.failed("No file to edit it in: %v", err)
 		return nil
 	}
-	c := exec.Command("nvim", f.Name())
-	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr // (the terminal itself, not Bubble Tea's piped output: neovim would draw at 80x24)
-	m.nvimUp, m.title = true, nvimTitle
 	file := f.Name()
-	return tea.Sequence(tea.SetWindowTitle(nvimTitle), m.exec(c, func(err error) tea.Msg {
+	return m.editFile(file, func(err error) tea.Msg {
 		return described{err: err, file: file, save: save, was: text}
-	}))
+	})
 }
 
 // gotDescribed: neovim over: what's written saved, once changed
@@ -141,14 +137,6 @@ func (m *model) gotDescribed(msg described) tea.Cmd {
 // (apply), saved through helper; failing, taken back (undo), why told
 func (m *model) describeSave(r *board.Row, what string, apply, undo func(), helper string, args ...string) tea.Cmd {
 	apply()
-	sh, key, row := m.sh, syncKey(r), r.Key
-	m.hold(key)
-	return tea.Batch(m.startSpinner(), func() tea.Msg {
-		out, err := sh(helper, args...)
-		if err != nil {
-			why := firstLine(cmp.Or(strings.TrimSpace(out), err.Error()))
-			return commentedMsg{key: key, row: row, note: what + ": not saved: " + why, failed: true, undo: undo}
-		}
-		return commentedMsg{key: key, row: row, rerun: commentTrackers(r)}
-	})
+	sh := m.sh
+	return m.post(r, func() (string, error) { return sh(helper, args...) }, what+": not saved: ", undo)
 }

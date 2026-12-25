@@ -105,6 +105,17 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 	return nil
 }
 
+// change: helper run on r's behalf, done told once it is, else failed with
+// why; then its trackers rerun, edit on its row until they list it again
+func (m *model) change(r *board.Row, what, done, failed string, rerun []string, edit func(*board.Row), helper string, args ...string) tea.Cmd {
+	return m.workOn(r, func() tea.Msg {
+		if _, err := m.sh(helper, args...); err != nil {
+			return doneMsg{note: what + ": " + failed + ": " + err.Error(), failed: true}
+		}
+		return doneMsg{note: what + ": " + done, rerun: rerun, edit: edit}
+	})
+}
+
 // setDraft: r turned into a draft, else marked ready for review (see
 // github_ready); its row refreshed (it alone, as toggleQueue's)
 func (m *model) setDraft(r *board.Row, pr string, draft bool) tea.Cmd {
@@ -112,12 +123,8 @@ func (m *model) setDraft(r *board.Row, pr string, draft bool) tea.Cmd {
 	if draft {
 		args, done = append(args, "undo"), "a draft again"
 	}
-	return m.workOn(r, func() tea.Msg {
-		if _, err := m.sh("github_ready", args...); err != nil {
-			return doneMsg{note: pr + ": not " + done + ": " + err.Error(), failed: true}
-		}
-		return doneMsg{note: pr + ": " + done, rerun: []string{"merge-queue --pr " + pr}, edit: func(r *board.Row) { r.Draft = draft }}
-	})
+	return m.change(r, pr, done, "not "+done, []string{"merge-queue --pr " + pr},
+		func(r *board.Row) { r.Draft = draft }, "github_ready", args...)
 }
 
 // closePR: r closed, once confirmed, else opened again (see
@@ -128,12 +135,8 @@ func (m *model) closePR(r *board.Row, pr string, reopen bool) tea.Cmd {
 		if reopen {
 			args, done = append(args, "reopen"), "opened again"
 		}
-		return m.workOn(r, func() tea.Msg {
-			if _, err := m.sh("github_close", args...); err != nil {
-				return doneMsg{note: pr + ": not " + done + ": " + err.Error(), failed: true}
-			}
-			return doneMsg{note: pr + ": " + done, rerun: []string{"merge-queue --pr " + pr}, edit: func(r *board.Row) { r.Closed = !reopen }}
-		})
+		return m.change(r, pr, done, "not "+done, []string{"merge-queue --pr " + pr},
+			func(r *board.Row) { r.Closed = !reopen }, "github_close", args...)
 	}
 	if reopen {
 		return run()

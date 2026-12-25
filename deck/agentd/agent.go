@@ -317,10 +317,7 @@ func (a *agent) event(e Event) {
 	case compacted:
 		a.measure()
 	case Turn: // (one no prompt of ours began: its own)
-		if a.info.State != "running" && a.info.State != "attention" {
-			a.turn, a.said = nil, ""
-			a.become("running", true)
-		}
+		a.begin()
 	case Asked:
 		a.asks = append(a.asks, *e.Ask)
 		a.send(e)
@@ -452,6 +449,14 @@ func (a *agent) write(b []byte) error {
 	}
 }
 
+// begin: a turn begun, unless one's under way (a.mu held)
+func (a *agent) begin() {
+	if a.info.State != "running" && a.info.State != "attention" {
+		a.turn, a.said = nil, ""
+		a.become("running", true)
+	}
+}
+
 // prompt: text told it: a turn of its own, or more for the one under way
 func (a *agent) prompt(text string, images []string) error {
 	if text == "" && len(images) == 0 {
@@ -466,10 +471,7 @@ func (a *agent) prompt(text string, images []string) error {
 	if err := a.write(b); err != nil {
 		return err
 	}
-	if a.info.State != "running" && a.info.State != "attention" {
-		a.turn, a.said = nil, ""
-		a.become("running", true)
-	}
+	a.begin()
 	e := Event{Kind: Prompt, Text: text}
 	a.turn = append(a.turn, e)
 	a.send(e)

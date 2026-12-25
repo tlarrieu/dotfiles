@@ -86,9 +86,8 @@ func Run(name string, args ...string) ([]byte, int) {
 	return nil, -1
 }
 
-// The fields of an agent's state file, space separated, in this order (see
-// deck/agents)
-var agentFields = []string{"state", "pid", "started", "window", "listen_on", "kitty_window", "project",
+// AgentFields: an agent's state file's, space separated, in this order
+var AgentFields = []string{"state", "pid", "started", "window", "listen_on", "kitty_window", "project",
 	"transcript", "since", "pr", "root", "untold", "harness", "tools", "daemon"}
 
 // AgentsDir holds the agents' state files, one per session
@@ -150,25 +149,31 @@ func DismissUnspawned(pr string) error {
 
 // ReadAgent reads session's state file (an empty record when there's none)
 func ReadAgent(session string) Record {
-	r := Record{}
-	data, err := os.ReadFile(filepath.Join(AgentsDir(), session))
-	if err != nil {
-		return r
-	}
-	line, _, _ := strings.Cut(string(data), "\n")
-	values := strings.Fields(line)
-	for i, f := range agentFields {
-		if i < len(values) {
-			r[f] = values[i]
-		}
-	}
-	if i := len(agentFields) - 1; len(values) > len(agentFields) {
-		r[agentFields[i]] = strings.Join(values[i:], " ")
-	}
-	if !r.Has("harness") {
+	r, ok := ReadState(filepath.Join(AgentsDir(), session))
+	if ok && !r.Has("harness") {
 		r["harness"] = "claude"
 	}
 	return r
+}
+
+// ReadState: a state file's fields (ok: there's one), the last one taking
+// what's left of the line
+func ReadState(path string) (r Record, ok bool) {
+	r = Record{}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return r, false
+	}
+	line, _, _ := strings.Cut(string(data), "\n")
+	values := strings.Fields(line)
+	last := len(AgentFields) - 1
+	if len(values) > last {
+		values = append(values[:last:last], strings.Join(values[last:], " "))
+	}
+	for i, v := range values {
+		r[AgentFields[i]] = v
+	}
+	return r, true
 }
 
 // SettingsFile holds deck's settings, the scripts' too (see deck/settings)

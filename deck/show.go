@@ -53,10 +53,7 @@ func (m *model) showWanted() tea.Cmd {
 		m.mode = stagesMode
 		m.refilter()
 	}
-	if !m.shows(r) && m.filter.Value() != "" {
-		m.filter.SetValue("")
-		m.refilter()
-	}
+	m.unfilterFor(r)
 	for i, v := range m.visible {
 		if v.Session == r.Session {
 			m.move(i)

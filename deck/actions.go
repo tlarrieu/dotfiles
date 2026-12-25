@@ -577,12 +577,7 @@ func (m *model) gotTouched(msg touchedMsg) tea.Cmd {
 		if !mine && !named {
 			continue
 		}
-		if d := m.details[detailKey(r)]; d != nil {
-			d.stale()
-		}
-		if r.Ticket != nil && m.tickets[r.Ticket.ID] != nil {
-			m.tickets[r.Ticket.ID].stale()
-		}
+		m.staleWork(r)
 	}
 	return m.fetchDetails()
 }

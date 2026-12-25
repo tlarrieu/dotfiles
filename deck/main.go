@@ -80,20 +80,20 @@ func main() {
 
 	// The settings' file, missing: created, to fill in
 	_ = settings.Ensure()
-	if len(os.Args) > 1 && os.Args[1] == "mcp-portal" { // (see deck/mcp)
-		os.Exit(mcp.Main(os.Args[2:], os.Stdout, os.Stderr))
-	}
-	if len(os.Args) > 1 && os.Args[1] == "note" { // (see notecmd.go)
-		os.Exit(noteMain(os.Args[2:]))
-	}
-	if len(os.Args) > 1 && os.Args[1] == "agent" { // (the agents' commands: see deck/agents)
-		os.Exit(agents.Main(os.Args[2:], os.Stdout, os.Stderr))
-	}
-	if len(os.Args) > 1 && os.Args[1] == "agentd" { // (the daemon running agents: see deck/agentd)
-		os.Exit(agentd.Main(os.Args[2:], os.Stdout, os.Stderr))
-	}
-	if len(os.Args) > 1 && os.Args[1] == "track" { // (the trackers: see deck/track)
-		os.Exit(track.Main(os.Args[2:], os.Stdout, os.Stderr))
+	if len(os.Args) > 1 {
+		args := os.Args[2:]
+		switch os.Args[1] {
+		case "mcp-portal":
+			os.Exit(mcp.Main(args, os.Stdout, os.Stderr))
+		case "note":
+			os.Exit(noteMain(args))
+		case "agent":
+			os.Exit(agents.Main(args, os.Stdout, os.Stderr))
+		case "agentd":
+			os.Exit(agentd.Main(args, os.Stdout, os.Stderr))
+		case "track":
+			os.Exit(track.Main(args, os.Stdout, os.Stderr))
+		}
 	}
 	flag.Parse()
 

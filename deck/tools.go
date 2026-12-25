@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -30,13 +31,15 @@ func (m *model) toggleTools() {
 	m.search.open = "" // (the run it unfolded: as the others)
 }
 
+// toolCall: a call's input, what it asks for, told
+func toolCall(e transcript.Entry) (r *agentRequest, what string) {
+	r = toolInput(e.Name, json.RawMessage(e.Input))
+	return r, cmp.Or(toolAsk(r), e.Text)
+}
+
 // openTool: a call, unfolded: its command whole, what it changes
 func openTool(e transcript.Entry, width int) []string {
-	r := toolInput(e.Name, json.RawMessage(e.Input))
-	what := toolAsk(r)
-	if what == "" {
-		what = e.Text
-	}
+	r, what := toolCall(e)
 	lines := strings.Split(strings.ReplaceAll(what, "\t", "    "), "\n")
 	out := []string{green.Render("● ") + bold.Render(e.Name) + dim.Render(" "+cut(lines[0], max(width-3-w(e.Name), 1)))}
 	for _, l := range lines[1:] {

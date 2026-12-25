@@ -9,7 +9,6 @@ import (
 
 	"deck/agentd/wire"
 	"deck/board"
-	"deck/clean"
 )
 
 // What an agent of the daemon's cost, its session's whole, its subagents
@@ -51,11 +50,7 @@ func (m *model) askCost(r *board.Row) tea.Cmd {
 	}
 	session, sh := r.Session, m.sh
 	return func() tea.Msg {
-		var told wire.Reply
-		out, err := sh("agent_cost", session)
-		if err == nil {
-			err = clean.Unmarshal([]byte(out), &told)
-		}
+		told, err := askAgentd(sh, "agent_cost", session)
 		if err == nil && told.Spent == nil {
 			err = errors.New("it told nothing")
 		}

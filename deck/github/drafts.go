@@ -107,6 +107,34 @@ func (c *Client) PendingReview(ctx context.Context, repo string, number int) (*P
 	return p, nil
 }
 
+// startReview: my pending review started on pull request pr (its node id),
+// on commit ("": its head): its id
+func (c *Client) startReview(ctx context.Context, pr, commit string) (string, error) {
+	decl, on, vars := "", "", map[string]any{"pr": pr}
+	if commit != "" {
+		decl, on, vars["commit"] = ", $commit: GitObjectID!", ", commitOID: $commit", commit
+	}
+	var a struct {
+		AddPullRequestReview struct{ PullRequestReview struct{ ID string } }
+	}
+	err := c.Query(ctx, `mutation($pr: ID!`+decl+`) {
+        addPullRequestReview(input: {pullRequestId: $pr`+on+`}) { pullRequestReview { id } } }`, vars, &a)
+	return a.AddPullRequestReview.PullRequestReview.ID, err
+}
+
+// discardReview: a review started for a comment GitHub then refused ("":
+// none was)
+func (c *Client) discardReview(ctx context.Context, id string) {
+	if id != "" {
+		_ = c.deleteReview(ctx, id)
+	}
+}
+
+func (c *Client) deleteReview(ctx context.Context, id string) error {
+	return c.Query(ctx, `mutation($review: ID!) { deletePullRequestReview(input: {pullRequestReviewId: $review}) { clientMutationId } }`,
+		map[string]any{"review": id}, &struct{}{})
+}
+
 // DraftComment: a comment on repo#number's code, in my pending review
 // (started on commit when there's none yet), not posted until I submit
 // it: on path's lines start to line (start "": line alone), on its old
@@ -135,15 +163,9 @@ func (c *Client) DraftComment(ctx context.Context, repo string, number int, comm
 			return "", fmt.Errorf("My pending review is on an older commit (%s): submit it, or discard it, first", short(on))
 		}
 	} else {
-		var a struct {
-			AddPullRequestReview struct{ PullRequestReview struct{ ID string } }
-		}
-		if err := c.Query(ctx, `mutation($pr: ID!, $commit: GitObjectID!) {
-        addPullRequestReview(input: {pullRequestId: $pr, commitOID: $commit}) { pullRequestReview { id } } }`,
-			map[string]any{"pr": p.PR, "commit": commit}, &a); err != nil {
+		if review, err = c.startReview(ctx, p.PR, commit); err != nil {
 			return "", err
 		}
-		review = a.AddPullRequestReview.PullRequestReview.ID
 		created = review
 	}
 	// GitHub answers no thread, no error, for lines out of the diff. A
@@ -185,10 +207,7 @@ func (c *Client) DraftComment(ctx context.Context, repo string, number int, comm
 		thread = t.Comments.Nodes[0].ID
 	}
 	if err != nil || thread == "" {
-		if created != "" {
-			_ = c.Query(ctx, `mutation($review: ID!) { deletePullRequestReview(input: {pullRequestReviewId: $review}) { clientMutationId } }`,
-				map[string]any{"review": created}, &struct{}{})
-		}
+		c.discardReview(ctx, created)
 		if err != nil {
 			return "", err
 		}
@@ -227,15 +246,9 @@ func (c *Client) DraftReply(ctx context.Context, repo string, number int, thread
 	}
 	created := ""
 	if review == "" {
-		var a struct {
-			AddPullRequestReview struct{ PullRequestReview struct{ ID string } }
-		}
-		if err := c.Query(ctx, `mutation($pr: ID!) {
-        addPullRequestReview(input: {pullRequestId: $pr}) { pullRequestReview { id } } }`,
-			map[string]any{"pr": pr}, &a); err != nil {
+		if review, err = c.startReview(ctx, pr, ""); err != nil {
 			return "", err
 		}
-		review = a.AddPullRequestReview.PullRequestReview.ID
 		created = review
 	}
 	var a struct {
@@ -249,10 +262,7 @@ func (c *Client) DraftReply(ctx context.Context, repo string, number int, thread
 		id = c.ID
 	}
 	if err != nil || id == "" {
-		if created != "" { // (the review started for it discarded)
-			_ = c.Query(ctx, `mutation($review: ID!) { deletePullRequestReview(input: {pullRequestReviewId: $review}) { clientMutationId } }`,
-				map[string]any{"review": created}, &struct{}{})
-		}
+		c.discardReview(ctx, created)
 		if err != nil {
 			return "", err
 		}

@@ -11,9 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"deck/agentd/wire"
-	"deck/agents"
 	"deck/board"
-	"deck/clean"
 )
 
 // /mcp, in the prompt of an agent of the daemon's: its MCP servers, how each
@@ -57,22 +55,12 @@ type (
 
 // askMCP: session's agent asked what about its server name (see wire.Request)
 func askMCP(sh func(string, ...string) (string, error), session, what, name string) (wire.Reply, error) {
-	var r wire.Reply
-	out, err := sh("agent_mcp", session, what, name)
-	if err == nil {
-		err = clean.Unmarshal([]byte(out), &r)
-	}
-	return r, err
+	return askAgentd(sh, "agent_mcp", session, what, name)
 }
 
 // mcpSaid: /mcp, then what (nothing: to pick)
 func (m *model) mcpSaid(r *board.Row, what string) tea.Cmd {
-	switch {
-	case r == nil || r.Session == "":
-		m.say("No agent there")
-		return nil
-	case !agents.InDaemon(r.Session):
-		m.say("Its agent is in a terminal: /mcp there (T: take it over)")
+	if !m.ours(r, "/mcp") {
 		return nil
 	}
 	session, sh := r.Session, m.sh

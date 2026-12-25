@@ -367,13 +367,10 @@ func (m *model) adopt(r *board.Row) tea.Cmd {
 // confirmed: its session resumed, on its harness as it's installed now (see
 // deck agentd restart). At work: not, it'd be lost
 func (m *model) restart(r *board.Row) tea.Cmd {
+	if !m.ours(r, "restart it") {
+		return nil
+	}
 	switch {
-	case r.Session == "":
-		m.say("No agent there")
-		return nil
-	case !agents.InDaemon(r.Session):
-		m.say("Its agent is in a terminal: restart it there (T: take it over)")
-		return nil
 	case r.Agent == "running" || r.Agent == "attention":
 		m.say("Its agent is in the middle of a turn: restart it after")
 		return nil
@@ -615,6 +612,15 @@ func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.
 	m.ask.lead = dim.Render(lead)
 	m.ask.glyphPrompt(gAgents)
 	return cmd
+}
+
+// styleCursor: a's cursor, muted on its placeholder's first letter, as the
+// rest of it
+func (a *ask) styleCursor() {
+	a.input.Cursor.Style = plain().Transform(markCursor)
+	if a.input.Value() == "" {
+		a.input.Cursor.Style = dim.Transform(markCursor)
+	}
 }
 
 // glyphPrompt: glyph before a's first line in place of ❯ (gAgents: a
@@ -1028,11 +1034,7 @@ func (m *model) viewAsk(width, height int) string {
 	if a.people != nil {
 		room = max(room, 2+mentionsShown)
 	}
-	// The cursor on the placeholder's first letter: muted as the rest of it
-	a.input.Cursor.Style = plain().Transform(markCursor)
-	if a.input.Value() == "" {
-		a.input.Cursor.Style = dim.Transform(markCursor)
-	}
+	a.styleCursor()
 	heading := a.lead + bold.Render(a.heading)
 	// One box: its heading atop, the input under it, a rule between them
 	// (as a pane's head over its card); its lists under it

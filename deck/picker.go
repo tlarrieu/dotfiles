@@ -331,10 +331,7 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 	if p.small { // (no filter: nothing typed; a digit: its item at once)
 		if i := pickDigit(msg.String()); i >= 0 && i < len(shown) {
 			p.sel = i
-			if p.multi {
-				return m.pickerKey(tea.KeyMsg{Type: tea.KeyTab})
-			}
-			return m.pickerKey(tea.KeyMsg{Type: tea.KeyEnter})
+			return m.pickHere()
 		}
 		return nil
 	}
@@ -342,6 +339,14 @@ func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 	p.filter, cmd = p.filter.Update(msg)
 	p.sel = min(p.sel, max(len(p.shown())-1, 0))
 	return cmd
+}
+
+// pickHere: the item the cursor's on, picked (a multi's: checked, or not)
+func (m *model) pickHere() tea.Cmd {
+	if m.picker.multi {
+		return m.pickerKey(tea.KeyMsg{Type: tea.KeyTab})
+	}
+	return m.pickerKey(tea.KeyMsg{Type: tea.KeyEnter})
 }
 
 // viewPicker: the filter in a bar 3 lines high (the bottom line's dark
@@ -503,10 +508,7 @@ func (m *model) pickerMouse(msg tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 		p.sel = p.hits[line]
-		if p.multi {
-			return m.pickerKey(tea.KeyMsg{Type: tea.KeyTab})
-		}
-		return m.pickerKey(tea.KeyMsg{Type: tea.KeyEnter})
+		return m.pickHere()
 	}
 	return nil
 }

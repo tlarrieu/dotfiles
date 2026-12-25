@@ -366,10 +366,7 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 func (m *model) promptCard(a *ask, width int) []string {
 	a.input.SetWidth(max(width-4, 1))
 	a.fit()
-	a.input.Cursor.Style = plain().Transform(markCursor)
-	if a.input.Value() == "" { // (the cursor on the placeholder's first letter: muted as it)
-		a.input.Cursor.Style = dim.Transform(markCursor)
-	}
+	a.styleCursor()
 	if a.bash {
 		return m.contextEdge(cardBoxIn(a.inputLines(), width, accent), a.session, width, accent)
 	}

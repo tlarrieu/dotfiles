@@ -206,14 +206,21 @@ func (m *model) postComment(r *board.Row, box *talkBox, what, thread, text strin
 		repo, number := pr.Repo, itoa(pr.Number)
 		call = func() (string, error) { return sh("github_comment", repo, number, text) }
 	}
-	key, unsent := syncKey(r), m.keeping(box, text)
+	return m.post(r, call, what+": not posted: ", m.keeping(box, text))
+}
+
+// post: call, writing on r, its row held meanwhile; failing: failed and
+// why told, undo run
+func (m *model) post(r *board.Row, call func() (string, error), failed string, undo func()) tea.Cmd {
+	key, row := syncKey(r), r.Key
 	m.hold(key)
 	return tea.Batch(m.startSpinner(), func() tea.Msg {
 		out, err := call()
 		if err != nil {
-			return commentedMsg{key: key, row: r.Key, note: what + ": not posted: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true, undo: unsent}
+			why := firstLine(cmp.Or(strings.TrimSpace(out), err.Error()))
+			return commentedMsg{key: key, row: row, note: failed + why, failed: true, undo: undo}
 		}
-		return commentedMsg{key: key, row: r.Key, rerun: commentTrackers(r)}
+		return commentedMsg{key: key, row: row, rerun: commentTrackers(r)}
 	})
 }
 

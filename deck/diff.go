@@ -46,18 +46,27 @@ func diffLines(lines []diffLine, file string, width int, base lipgloss.Style, ba
 // trailing space, their common indent left out
 func lineTexts(lines []diffLine) []string {
 	texts := make([]string, len(lines))
-	indent := -1
 	for i, l := range lines {
-		texts[i] = strings.TrimRight(strings.ReplaceAll(l.text, "\t", "  "), " \r")
-		if strings.TrimSpace(texts[i]) != "" {
-			n := len(texts[i]) - len(strings.TrimLeft(texts[i], " "))
-			if indent < 0 || n < indent {
+		texts[i] = l.text
+	}
+	return dedent(texts)
+}
+
+// dedent: code's lines (changed in place), tabs two spaces, their common
+// indent left out
+func dedent(texts []string) []string {
+	indent := -1
+	for i, t := range texts {
+		t = strings.TrimRight(strings.ReplaceAll(t, "\t", "  "), " \r\n")
+		texts[i] = t
+		if t != "" {
+			if n := len(t) - len(strings.TrimLeft(t, " ")); indent < 0 || n < indent {
 				indent = n
 			}
 		}
 	}
-	for i := range texts {
-		texts[i] = texts[i][min(max(indent, 0), len(texts[i])):]
+	for i, t := range texts {
+		texts[i] = t[min(max(indent, 0), len(t)):]
 	}
 	return texts
 }
