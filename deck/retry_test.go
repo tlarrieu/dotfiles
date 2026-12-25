@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"deck/agentd/wire"
 	"deck/transcript"
 )
 
@@ -70,4 +71,69 @@ func TestThinkingFor(t *testing.T) {
 	told(2*time.Hour+12*time.Second, thinking+" · 12s")
 	read(true, transcript.Entry{Kind: transcript.Prompt, Text: "No time said"})
 	told(3*time.Hour, thinking)
+}
+
+// The tokens its turn took so far, read as they come; too narrow: left out
+func TestThinkingTokens(t *testing.T) {
+	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	readsLog(m, path)
+	text := `{"type":"user","timestamp":"` + m.now.Add(-time.Minute).UTC().Format(time.RFC3339) + `","message":{"content":"Review it"}}` + "\n"
+	for i, want := range []string{thinking + " · 1m 0s · 12.4k tokens ─", thinking + " · 1m 0s · 24.8k tokens ─"} {
+		text += `{"type":"assistant","message":{"id":"` + itoa(i) + `","usage":{"output_tokens":12400},"content":[{"type":"thinking"}]}}` + "\n"
+		putFile(t, path, text)
+		if v := polled(m); !strings.Contains(v, want) {
+			t.Errorf("no %q:\n%s", want, v)
+		}
+	}
+	label := m.thinkingLabel(m.now.Add(-time.Minute), 12_000)
+	for width, want := range map[int]string{60: label, 30: thinking + " · 1m 0s", 18: thinking} {
+		if foot := m.workingCard([]string{"x"}, label, width)[2]; w(foot) != width || !strings.Contains(plainText([]string{foot}), "╰─ "+want+" ") {
+			t.Errorf("%d wide: %q", width, foot)
+		}
+	}
+}
+
+// ctrl+c's hint while it would cancel the turn: a daemon's agent, no box
+// open
+func TestCancelHint(t *testing.T) {
+	m, _, l := liveModel(t)
+	m.selected().Agent = "running"
+	hinted := func() bool { return strings.Contains(screen(m), thinking+cancelHint) }
+	events(m, l, wire.Event{Kind: wire.State, State: "running"})
+	if !hinted() {
+		t.Errorf("at work, no hint:\n%s", screen(m))
+	}
+	press(m, "i")
+	if hinted() {
+		t.Error("a prompt open: ctrl+c discards it")
+	}
+	press(m, "ctrl+c")
+	m.live = nil
+	if hinted() {
+		t.Error("in a terminal: ctrl+c does nothing")
+	}
+}
+
+// It glows with the label, in grey, at half its strength; a frame reused too
+func TestCancelHintGlow(t *testing.T) {
+	m := glowingModel(t)
+	tones := glowTones
+	glowTones = map[string]string{"": "#f0f0f0"}
+	t.Cleanup(func() { glowTones = tones })
+	m.View()
+	at := time.Now().Truncate(glowPeriod)
+	seen := map[string]bool{}
+	for i := range 5 {
+		now := at.Add(time.Duration(i) * 200 * time.Millisecond)
+		m.Update(glowMsg(now))
+		grey := blend(blend("#f0f0f0", glowFrom, glowFaint), glowFrom, glowAt(now))
+		if v := m.View(); !strings.Contains(v, m.thinkingStyle().Render(m.pulse.label)+fg(grey).Render(cancelHint)) {
+			t.Fatalf("frame %d: not in %s", i, grey)
+		}
+		seen[grey] = true
+	}
+	if len(seen) < 4 {
+		t.Errorf("hardly glowing: %v", seen)
+	}
 }

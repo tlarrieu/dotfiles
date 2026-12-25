@@ -26,6 +26,11 @@ type discarded struct {
 	full      bool // the details full screen, as it was open
 }
 
+// boxOpen: ctrl+c closes it first
+func (m *model) boxOpen() bool {
+	return m.confirm != nil || m.answer != nil || m.ask != nil || m.picker != nil || m.filtering || m.search.typing
+}
+
 // cancelKey: false when nothing was open to cancel.
 func (m *model) cancelKey() (tea.Cmd, bool) {
 	esc := tea.KeyMsg{Type: tea.KeyEsc}

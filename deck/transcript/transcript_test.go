@@ -189,3 +189,34 @@ func TestRetrying(t *testing.T) {
 		t.Errorf("got through: %+v, %+v", got, retry)
 	}
 }
+
+// An answer's tokens are on each of its lines: counted once, over several
+// reads too; a prompt starts anew
+func TestSpending(t *testing.T) {
+	said := func(id, tokens, block string) string {
+		return `{"type":"assistant","message":{"id":"` + id + `","usage":{"output_tokens":` + tokens + `},"content":[` + block + `]}}`
+	}
+	prompt, thinking, text := `{"type":"user","message":{"content":"Go"}}`, `{"type":"thinking","thinking":"Hm"}`, `{"type":"text","text":"Done"}`
+	var spent Spent
+	for _, c := range []struct {
+		lines []string
+		want  int
+	}{
+		{[]string{said("a", "900", text), prompt, said("b", "100", thinking), said("b", "100", text)}, 100},
+		{[]string{said("b", "120", text), said("c", "30", thinking)}, 150},
+		{nil, 150},
+		{[]string{prompt}, 0},
+		{[]string{said("d", "7", text)}, 7},
+	} {
+		var entries []Entry
+		entries, spent = Spending(Parse([]byte(strings.Join(c.lines, "\n"))), spent)
+		if spent.Tokens != c.want {
+			t.Errorf("%q: %d tokens, want %d", c.lines, spent.Tokens, c.want)
+		}
+		for _, e := range entries {
+			if e.Kind == Usage {
+				t.Errorf("%q: left in: %+v", c.lines, e)
+			}
+		}
+	}
+}

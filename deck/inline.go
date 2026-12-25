@@ -380,7 +380,7 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 		}
 		card := cardBox(lines, width)
 		if i == on {
-			card = m.workingCard(lines, m.thinkingLabel(p.at), width)
+			card = m.workingCard(lines, m.thinkingLabel(p.at, 0), width)
 		}
 		card[0] = cardLabel(state, width)
 		out = append(out, card...)

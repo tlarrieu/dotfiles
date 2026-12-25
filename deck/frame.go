@@ -12,7 +12,7 @@ import (
 // nothing, so the last frame is shown again: drawing one is most of deck's
 // work.
 
-type pulse struct{ label, drawn string }
+type pulse struct{ label, hint, drawn string }
 
 // quiet: msg changes nothing shown, but the Thinking label's color.
 func (m *model) quiet(msg any) bool {
@@ -43,7 +43,7 @@ func (m *model) reused() (string, bool) {
 	if m.pulse.label == "" {
 		return m.frame, true
 	}
-	now := m.thinkingStyle().Render(m.pulse.label)
+	now := m.pulsed(m.pulse.label, m.pulse.hint)
 	if now == m.pulse.drawn {
 		return m.frame, true
 	}

@@ -32,6 +32,7 @@ type agentLog struct {
 	static  bool              // the demo's: never read
 	typed   []string          // my prompts to it, a script's aside, the oldest first
 	asked   time.Time         // when its latest prompt was taken (zero: not said), kept past its entries
+	spent   transcript.Spent  // since that prompt
 	retry   *transcript.Entry // its request failed, being tried again; nothing come since
 
 	// Rendered for this width: rendering it all each frame is too slow.
@@ -61,6 +62,7 @@ type transcriptMsg struct {
 	typed    []string
 	err      string
 	retry    *transcript.Entry
+	spent    transcript.Spent
 	waiting  bool
 	request  *agentRequest   // what it asks of me, pending
 	crew     transcript.Crew // its subagents, its background work
@@ -95,8 +97,9 @@ func (m *model) pollTranscript() tea.Cmd {
 	var size, end int64
 	var mod time.Time
 	var was string
+	var spent transcript.Spent
 	if log != nil { // read here: the log's the loop's, not the read's
-		size, mod, was, end = log.size, log.mod, log.path, log.end
+		size, mod, was, end, spent = log.size, log.mod, log.path, log.end, log.spent
 	}
 	m.reading[session] = true
 	where, crews := m.where, m.crewsFor(session)
@@ -150,6 +153,10 @@ func (m *model) pollTranscript() tea.Cmd {
 			msg.err = err.Error()
 			return msg
 		}
+		if !appended {
+			spent = transcript.Spent{}
+		}
+		entries, msg.spent = transcript.Spending(entries, spent)
 		entries, msg.retry = transcript.Retrying(entries)
 		if msg.retry == nil && len(entries) == 0 && appended && log != nil { // nothing told since: as it was
 			msg.retry = log.retry
@@ -198,6 +205,9 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		m.logs[msg.session] = log
 	}
 	log.retry = msg.retry
+	if msg.err == "" {
+		log.spent = msg.spent
+	}
 	if msg.err == "" && msg.appended && len(msg.entries) == 0 { // half a line more: its render holds
 		log.size, log.mod, log.end = msg.size, msg.mod, msg.end
 		return next
@@ -268,7 +278,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	case len(log.entries) == 0 && len(live) > 0 && !running: // why its turn failed, say
 		return cardBox(live, width)
 	case len(log.entries) == 0 && len(live) > 0:
-		return m.workingCard(live, m.thinkingLabel(log.asked), width)
+		return m.workingCard(live, m.thinkingLabel(log.asked, log.spent.Tokens), width)
 	case log.waiting, len(log.entries) == 0:
 		if typing { // the prompt's card alone
 			return nil
@@ -285,7 +295,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	}
 	last := log.lastCard
 	if turn := withLive(log.last, live); running && len(turn) > 0 {
-		label := m.thinkingLabel(log.asked)
+		label := m.thinkingLabel(log.asked, log.spent.Tokens)
 		if e := m.retrying(session); e != nil { // under what it said
 			turn = withLive(turn, wrap(e.Text, max(width-4, 1), red))
 			label = gThinking + " Retrying, " + e.Name
@@ -316,16 +326,25 @@ func (m *model) retrying(session string) *transcript.Entry {
 
 const thinking = gThinking + " Thinking"
 
-// thinkingShort: before this, thinking shows no duration.
+// thinkingShort: before this, thinking shows no duration, no tokens.
 const thinkingShort = 10 * time.Second
 
-// thinkingLabel: since is when its prompt was taken (zero: not known).
-func (m *model) thinkingLabel(since time.Time) string {
+// thinkingLabel: since is when its prompt was taken (zero: not known, nor
+// the tokens since then).
+func (m *model) thinkingLabel(since time.Time, tokens int) string {
 	d := m.now.Sub(since)
 	if since.IsZero() || d < thinkingShort {
 		return thinking
 	}
-	return thinking + " · " + spelled(d)
+	label := thinking + " · " + spelled(d)
+	if tokens > 0 {
+		count := tokenCount(int64(tokens))
+		if tokens >= 1000 && tokens < 999_500 { // a decimal: seen to grow
+			count = fmt.Sprintf("%.1fk", float64(tokens)/1000)
+		}
+		label += " · " + count + " tokens"
+	}
+	return label
 }
 
 // spelled: as Claude Code tells its turns: "42s", "1m 5s", "1h 2m 5s".
@@ -335,10 +354,21 @@ func spelled(d time.Duration) string {
 
 const starting = gAgentSpawning + " Starting its agent"
 
-// workingCard: its label on the bottom left, the only part glowing.
+const cancelHint = " · ctrl+c to cancel"
+
+// workingCard: its label on the bottom left, all that glows; too
+// narrow for it all: its tokens, then its time left out.
 func (m *model) workingCard(lines []string, label string, width int) []string {
 	card := cardBox(lines, width)
-	m.pulse = pulse{label, m.thinkingStyle().Render(label)}
+	room := width - 5
+	for i := strings.LastIndex(label, " · "); i > 0 && w(label) > room; i = strings.LastIndex(label, " · ") {
+		label = label[:i]
+	}
+	hint := ""
+	if m.canInterrupt() && !m.boxOpen() && w(label+cancelHint) <= room {
+		hint = cancelHint
+	}
+	m.pulse = pulse{label, hint, m.pulsed(label, hint)}
 	card[len(card)-1] = cardFoot(m.pulse.drawn, width)
 	return card
 }

@@ -58,6 +58,19 @@ func (m *model) thinkingStyle() lipgloss.Style {
 	return fg(blend(glowTo, glowFrom, glowAt(m.glowNow())))
 }
 
+// pulsed: the label in its glow, the hint after it dim, grey, in step.
+func (m *model) pulsed(label, hint string) string {
+	drawn := m.thinkingStyle().Render(label)
+	if hint == "" {
+		return drawn
+	}
+	g := glow(0) // no glow for the label: none
+	if glowTo != "" && glowFrom != "" {
+		g = glow(glowAt(m.glowNow()))
+	}
+	return drawn + glowed(dim, g).Render(hint)
+}
+
 // shippedGlows: false: the row blinks instead.
 func shippedGlows() bool { return glowFrom != "" && glowTones[""] != "" }
 

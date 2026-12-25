@@ -334,11 +334,16 @@ func (m *model) seeDone() tea.Cmd {
 	}
 }
 
+func (m *model) canInterrupt() bool {
+	r := m.selected()
+	return m.live != nil && r != nil && r.Session == m.live.session && (r.Agent == "running" || !m.live.over)
+}
+
 // interruptAgent: ctrl+c stops its turn, a daemon's agent at work
 // (another's: in its terminal).
 func (m *model) interruptAgent() tea.Cmd {
 	r := m.selected()
-	if m.help || m.live == nil || r == nil || r.Session != m.live.session || r.Agent != "running" && m.live.over {
+	if m.help || !m.canInterrupt() {
 		return nil
 	}
 	session, name, sh := r.Session, r.Label(), m.sh

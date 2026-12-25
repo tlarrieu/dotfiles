@@ -30,16 +30,18 @@ const (
 	Compacted   // the context got summarized there
 	Retry       // its request failed, tried again: why; Name: which try ("7 of 10"), At: when it's due
 	Interrupted // I stopped it there
+	Usage       // an answer's Tokens, by its id (Name): on each of its lines
 )
 
 type Entry struct {
-	Kind  Kind
-	Name  string
-	Text  string
-	Lines int
-	Error bool
-	Input string    // a tool's, as it's called
-	At    time.Time // a prompt's: when Claude Code took it (zero: not said)
+	Kind   Kind
+	Name   string
+	Text   string
+	Lines  int
+	Error  bool
+	Input  string    // a tool's, as it's called
+	At     time.Time // a prompt's: when Claude Code took it (zero: not said)
+	Tokens int
 }
 
 // how much of a transcript's end Read reads (they grow to many MB)
@@ -104,7 +106,11 @@ type line struct {
 	IsCompactSummary bool      `json:"isCompactSummary"`
 	Timestamp        time.Time `json:"timestamp"`
 	Message          struct {
+		ID      string          `json:"id"`
 		Content json.RawMessage `json:"content"`
+		Usage   struct {
+			Output int `json:"output_tokens"`
+		} `json:"usage"`
 	} `json:"message"`
 	Subtype string `json:"subtype"`
 	Error   struct {
@@ -166,6 +172,9 @@ func Parse(data []byte) []Entry {
 		var blocks []block
 		if json.Unmarshal(l.Message.Content, &blocks) != nil {
 			continue
+		}
+		if n := l.Message.Usage.Output; n > 0 {
+			out = append(out, Entry{Kind: Usage, Name: l.Message.ID, Tokens: n})
 		}
 		for _, b := range blocks {
 			switch {
@@ -372,4 +381,30 @@ func Retrying(entries []Entry) ([]Entry, *Entry) {
 		last = &e
 	}
 	return slices.DeleteFunc(entries, func(e Entry) bool { return e.Kind == Retry }), last
+}
+
+// Spent: the tokens a turn's answers took so far, its subagents' aside
+type Spent struct {
+	Tokens int
+	id     string // the last answer counted, and for how many
+	last   int
+}
+
+// Spending: entries without their Usage ones, counted on from so far; each
+// prompt starts anew
+func Spending(entries []Entry, sofar Spent) ([]Entry, Spent) {
+	for _, e := range entries {
+		switch e.Kind {
+		case Prompt:
+			sofar.Tokens = 0
+		case Usage:
+			if e.Name == sofar.id {
+				sofar.Tokens += e.Tokens - sofar.last
+			} else {
+				sofar.Tokens += e.Tokens
+			}
+			sofar.id, sofar.last = e.Name, e.Tokens
+		}
+	}
+	return slices.DeleteFunc(entries, func(e Entry) bool { return e.Kind == Usage }), sofar
 }
