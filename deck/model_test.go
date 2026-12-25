@@ -2851,10 +2851,10 @@ func TestPushFor(t *testing.T) {
 	}
 }
 
-// renderTranscript: a card each turn (see transcriptTurns), one under
+// renderTranscript: a card each turn (see turnsIn), one under
 // another, as the Discussion tab's threads
 func renderTranscript(entries []transcript.Entry, width int) []string {
-	cards, _, last := renderTurns(entries, width, false)
+	cards, _, last := renderTurns(entries, width, turnsView{})
 	return append(cards, last...)
 }
 
@@ -2890,4 +2890,9 @@ func TestPromptMovedOff(t *testing.T) {
 	if v := ansi.Strip(m.View()); !strings.Contains(v, gAgents+"  a prompt, or /skill") || strings.Contains(v, "❯") {
 		t.Errorf("not the agents' glyph before it:\n%s", v)
 	}
+}
+
+// transcriptTurns: turnsIn, its tools unfolded or not
+func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]string {
+	return turnsIn(entries, width, turnsView{open: open})
 }

@@ -74,7 +74,7 @@ func (m *model) searchPartial() bool {
 
 // The Agent tab's
 
-// turnsView: how transcriptTurns draws: its tools unfolded (see tools.go);
+// turnsView: how turnsIn draws: its tools unfolded (see tools.go);
 // one run of them whole (its id, see runID; "": none); the lines of each
 // told apart, for the search (marked: see foldMark); first: how many
 // entries came before those given

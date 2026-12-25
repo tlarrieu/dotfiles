@@ -269,7 +269,7 @@ func (m *model) liveRead(session string, entries []transcript.Entry) {
 }
 
 // liveLines: what session says its transcript doesn't yet, as
-// transcriptTurns has its answers, width wide (none: nil). A prompt on its
+// turnsIn has its answers, width wide (none: nil). A prompt on its
 // way to it: not yet, what it'd answer drawn under it
 func (m *model) liveLines(session string, width int) []string {
 	l := m.live

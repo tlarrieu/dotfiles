@@ -300,7 +300,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		view.whole, view.marked = m.searchOpen(), m.searchesAgent(session) && m.search.searching() != ""
 	}
 	if log.width != width || log.view != view {
-		log.lines, log.last, log.lastCard = renderTurnsIn(log.entries, width, view)
+		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, view)
 		log.width, log.view = width, view
 	}
 	// Its agent at work: Thinking on its last card's bottom left, glowing
@@ -377,13 +377,8 @@ func cardFoot(label string, width int) string {
 }
 
 // renderTurns: the cards of the turns but the last; the last's lines, its
-// card. open: its tools unfolded (see tools.go)
-func renderTurns(entries []transcript.Entry, width int, open bool) (cards, last, lastCard []string) {
-	return renderTurnsIn(entries, width, turnsView{open: open})
-}
-
-// renderTurnsIn: as renderTurns, as view tells
-func renderTurnsIn(entries []transcript.Entry, width int, view turnsView) (cards, last, lastCard []string) {
+// card
+func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, last, lastCard []string) {
 	turns := turnsIn(entries, max(width-4, 1), view)
 	for i, turn := range turns {
 		if i == len(turns)-1 {
@@ -394,16 +389,11 @@ func renderTurnsIn(entries []transcript.Entry, width int, view turnsView) (cards
 	return cards, nil, nil
 }
 
-// transcriptTurns: the lines of each turn's card (see cardBox): my
+// turnsIn: the lines of each turn's card (see cardBox): my
 // prompt after a gPrompt, strong, a rule under it; then, as Claude Code shows
 // them, roughly, its answers and tools after a ●, what tools returned
 // under a ⎿ (tools run one after another, folded: see toolsSummary). What
 // came before a prompt: a card of its own, none atop it
-func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]string {
-	return turnsIn(entries, width, turnsView{open: open})
-}
-
-// turnsIn: as transcriptTurns, as view tells
 func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 	open := view.open
 	var out []string
@@ -611,7 +601,7 @@ func cancelledAfter(lines []string, width int, style lipgloss.Style) []string {
 }
 
 // promptAlone: whether a turn's lines are its prompt's alone, nothing come
-// of it (no rule under it, see transcriptTurns)
+// of it (no rule under it, see turnsIn)
 func promptAlone(turn []string) bool {
 	return len(turn) > 0 && strings.HasPrefix(ansi.Strip(turn[0]), gPrompt+" ") && !slices.Contains(turn, cardRule)
 }

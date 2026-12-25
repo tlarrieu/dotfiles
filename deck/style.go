@@ -52,7 +52,7 @@ const (
 	gSending        = "󱅥" // md send outline: mine, GitHub's answer awaited (see sending)
 	gPromptQueued   = "" // cod layers: my prompt waiting for its agent's turn to end (see promptTail)
 	gThinking       = "󰧑" // md brain: an agent at work (see agentTab)
-	gPrompt         = "󰝗" // md format quote open: a prompt of mine, atop its turn's card (see transcriptTurns)
+	gPrompt         = "󰝗" // md format quote open: a prompt of mine, atop its turn's card (see turnsIn)
 	gDiscard        = "󰆇" // md comment remove outline: my pending review discarded (see submit.go)
 	gAnnotation     = "" // cod note: my note on a row (see notes.go)
 	gMain           = ""

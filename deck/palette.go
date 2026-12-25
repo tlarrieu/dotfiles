@@ -58,7 +58,7 @@ var muted lipgloss.Style
 // the background; dimmed without a theme
 var soft lipgloss.Style
 
-// past: what an agent's earlier turns said (see transcriptTurns), dimmer
+// past: what an agent's earlier turns said (see turnsIn), dimmer
 // than soft, still easy to read: 60% of the foreground into the
 // background; dimmed without a theme
 var past lipgloss.Style
