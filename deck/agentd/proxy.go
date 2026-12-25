@@ -20,13 +20,11 @@ import (
 var claudeCommands = []string{"accept-program", "agents", "attach", "auth", "auto-mode", "doctor", "gateway", "import", "install", "logs",
 	"mcp", "plugin", "plugins", "purge", "respawn", "rm", "setup-token", "stop", "kill", "ultrareview", "update", "upgrade", "help"}
 
-// claudePassed: its options a session of the daemon's takes as they are,
-// each with a value
+// claudePassed: options a session takes as they are, each with a value
 var claudePassed = []string{"--model", "--effort", "--agent", "--fallback-model", "--permission-mode", "--append-system-prompt"}
 
-// proxied: claude's arguments, as typed, as a spawn asked the daemon;
-// false: not one it can do as they say (a subcommand, -p, an option it
-// doesn't know): the real one's. last: the latest session here, for -c
+// proxied: false: not one it can do (a subcommand, -p, an option it doesn't
+// know): the real one's. last: the latest session, for -c
 func proxied(args []string, last func() string) (Request, bool, error) {
 	q := Request{Do: "spawn", Harness: "claude"}
 	var words []string
@@ -75,7 +73,6 @@ func proxied(args []string, last func() string) (Request, bool, error) {
 	return q, true, nil
 }
 
-// lastSession: the latest Claude session of dir ("": none)
 func lastSession(dir string) string {
 	files, _ := filepath.Glob(filepath.Join(filepath.Dir((&claude{}).transcript("x", dir)), "*.jsonl"))
 	last, at := "", int64(0)
@@ -88,7 +85,6 @@ func lastSession(dir string) string {
 	return last
 }
 
-// realClaude: claude itself on args, in our place, with my settings
 func realClaude(args []string) error {
 	program, err := find("claude", os.Environ())
 	if err != nil {
@@ -101,9 +97,9 @@ func realClaude(args []string) error {
 	return syscall.Exec(program, append(line, args...), os.Environ())
 }
 
-// trusted: whether I trust what dir holds (its settings, its hooks run as
-// Claude starts there): told Claude, there or above it (a worktree: its
-// repository too), or us. Claude asks it itself, but headless
+// trusted: its settings and hooks run as Claude starts there. Told Claude
+// there or above it (a worktree: its repository too), or us. Claude asks
+// itself, but headless
 func trusted(dir string) bool {
 	var c struct {
 		Projects map[string]struct{ HasTrustDialogAccepted bool }
@@ -129,8 +125,8 @@ func trusted(dir string) bool {
 	return slices.Contains(strings.Split(string(b), "\n"), dir)
 }
 
-// repositoryOf: the main checkout of the repository dir is a worktree of, as
-// it says itself, not dir alone (whose .git may claim any); "": none
+// repositoryOf: as it says itself, not dir's .git alone, which may claim
+// any; "": none
 func repositoryOf(dir string) string {
 	git := func(dir string, args ...string) string {
 		out, _ := exec.Command("git", append([]string{"-C", dir, "--no-optional-locks"}, args...)...).Output()
@@ -147,11 +143,9 @@ func repositoryOf(dir string) string {
 	return main
 }
 
-// trustFile: the directories I told us I trust, one a line: those alone,
-// not what they hold
+// trustFile: one a line: those alone, not what they hold
 func trustFile() string { return filepath.Join(source.StateHome(), "deck", "trusted") }
 
-// askTrust: whether I trust dir, asked once
 func askTrust(dir string, in io.Reader, out io.Writer) bool {
 	fmt.Fprintf(out, "First agent in %s: it may read, edit and run what's there,\nits own Claude settings and hooks included. Trust it? [y/N] ", dir)
 	l, _ := bufio.NewReader(in).ReadString('\n')

@@ -1,12 +1,6 @@
-// Package agentd: deck agentd, the daemon running deck's agents: each a
-// process of its harness without a terminal, a child of the daemon's, so
-// that deck comes and goes and they carry on. deck, and the terminal (deck
-// agentd spawn), reach it on a socket (Socket), JSON lines both ways. Each
-// harness is spoken to by its adapter (adapter.go).
-//
-// Its agents' states are told as any other's (agents.Tell: the same state
-// files, no window in them): the panel, agent-list, the notifications see
-// them as they do the others. Run by systemd (deck-agentd.service).
+// Package agentd: the daemon running deck's agents: each a harness process
+// without a terminal, a child of the daemon's, so they carry on when deck
+// comes and goes. Run by systemd (deck-agentd.service).
 package agentd
 
 import (
@@ -31,20 +25,21 @@ type daemon struct {
 	mu       sync.Mutex
 	agents   map[string]*agent
 	closing  bool
-	resuming map[string]bool // sessions being resumed
-	starts   sync.WaitGroup  // agents being started: waited for, closing
-	gate     sync.RWMutex    // held by each request; by the hand-over, for good
+	resuming map[string]bool
+	starts   sync.WaitGroup // agents being started: waited for, closing
+	gate     sync.RWMutex   // held by each request; by the hand-over, for good
 	hand     func() error
 }
 
-// listen: the daemon's socket, ours alone (another daemon at work: an
-// error), the lock saying so
+// listen: the daemon's socket, ours alone; the lock says whether another
+// runs
 func listen() (*net.UnixListener, *os.File, error) {
 	path := Socket()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, nil, err
 	}
-	// A lock, not the socket, tells whether one runs: a killed one's stays
+	// A lock, not the socket, tells whether one runs: a killed one's socket
+	// stays
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, nil, err
@@ -64,7 +59,6 @@ func listen() (*net.UnixListener, *os.File, error) {
 	return l, lock, nil
 }
 
-// serve: l's connections, until it's closed
 func (d *daemon) serve(l net.Listener) {
 	for {
 		c, err := l.Accept()
@@ -75,7 +69,7 @@ func (d *daemon) serve(l net.Listener) {
 	}
 }
 
-// close: every agent stopped, waited for: the next daemon resumes them
+// close: every agent stopped, waited for; the next daemon resumes them
 func (d *daemon) close() {
 	d.mu.Lock()
 	d.closing = true
@@ -91,9 +85,8 @@ func (d *daemon) close() {
 	all.Wait()
 }
 
-// conn: a client's connection, what it's sent queued: a slow one holds no
-// agent; one too far behind is dropped (it connects again, a snapshot
-// catching it up)
+// conn: a slow client holds no agent; one too far behind is dropped, and
+// connects again for a snapshot
 type conn struct {
 	c    net.Conn
 	out  chan Reply
@@ -212,7 +205,6 @@ func (d *daemon) converse(nc net.Conn) {
 	}
 }
 
-// do: a request's, but watch
 func (d *daemon) do(q Request) ([]Info, error) {
 	switch q.Do {
 	case "list":
@@ -321,7 +313,6 @@ func (d *daemon) spawn(q Request) (*agent, error) {
 	return a, nil
 }
 
-// add: a, one of ours till it ends
 func (d *daemon) add(a *agent) {
 	id := a.now().ID
 	d.mu.Lock()

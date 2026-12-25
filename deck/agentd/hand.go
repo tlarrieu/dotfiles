@@ -21,14 +21,13 @@ import (
 	"deck/source"
 )
 
-// The daemon's agents outlive it, two ways. Its program built anew (deck
-// agentd upgrade, just build's): it runs the new one in its place (exec:
-// same process, so its children stay its), their pipes and its socket left
-// open, what it knows of them in a file (handed): they notice nothing, at
-// work or not. Crashed, or stopped: they end with it, the next daemon
-// resuming their sessions
+// The daemon's agents outlive it. Replaced by a new build (deck agentd
+// upgrade), the new program runs in its place, exec'd, with the pipes and
+// socket left open and what it knows of them in a file: they notice nothing,
+// at work or not. Crashed or stopped, they end with it, and the next daemon
+// resumes their sessions.
 
-// handed: what one program leaves the next, file descriptors by number
+// handed: what one program leaves the next; descriptors by number
 type handed struct {
 	Socket, Lock int
 	Agents       []handedAgent
@@ -48,12 +47,10 @@ type handedAgent struct {
 	Pipes   [3]int // stdin, stdout, stderr
 }
 
-// handVar: the variable telling the file
 const handVar = "DECK_AGENTD_HANDED"
 
-// handOver: our program replaced by the one now at our path, our agents
-// its (no return); an error: nothing changed, but past the last checks:
-// we end then, to be started again
+// handOver: replaced by the program now at our path; an error after the last
+// checks: we end, to be started again
 func (d *daemon) handOver(l *net.UnixListener, lock *os.File) error {
 	self, err := program()
 	if err != nil {
@@ -132,8 +129,8 @@ func (d *daemon) handOver(l *net.UnixListener, lock *os.File) error {
 	return nil
 }
 
-// program: ours, by the path we were run as (the new build's, once
-// replaced: /proc tells the old one's)
+// program: ours, by the path we were run as; /proc tells the old one's once
+// replaced
 func program() (string, error) {
 	p, err := exec.LookPath(os.Args[0])
 	if err != nil {
@@ -142,8 +139,8 @@ func program() (string, error) {
 	return filepath.Abs(p)
 }
 
-// inherited: f's descriptor, left open for our next program (its Fd would
-// have it block)
+// inherited: f's descriptor, left open for our next program; its Fd would
+// block
 func inherited(f *os.File) int {
 	n := -1
 	if c, err := f.SyscallConn(); err == nil {
@@ -155,13 +152,12 @@ func inherited(f *os.File) int {
 	return n
 }
 
-// received: a descriptor of the program before us, ours alone from now on
 func received(fd int, name string) *os.File {
 	syscall.CloseOnExec(fd)
 	return os.NewFile(uintptr(fd), name)
 }
 
-// freeze: it, for the next program, read no more; false: it just ended
+// freeze: false: it just ended
 func (a *agent) freeze() (handedAgent, bool) {
 	a.handing.Store(true)
 	_ = a.stdout.SetReadDeadline(time.Now())
@@ -177,7 +173,6 @@ func (a *agent) freeze() (handedAgent, bool) {
 		Adapter: a.adapter.keep(), Options: a.options, Notes: a.notes, Pipes: [3]int{inherited(a.stdin), inherited(a.stdout), inherited(a.stderr)}}, true
 }
 
-// thaw: f, the program before us's, ours
 func thaw(f handedAgent) (*agent, error) {
 	ad, err := adapterOf(f.Info.Harness)
 	if err != nil {
@@ -206,8 +201,7 @@ func thaw(f handedAgent) (*agent, error) {
 	return a, nil
 }
 
-// takeOver: what the program before us left, if it did: its socket, its
-// lock, its agents ours; false: started afresh
+// takeOver: false: nothing left by the program before us; started afresh
 func (d *daemon) takeOver() (l *net.UnixListener, lock *os.File, ok bool, err error) {
 	file := os.Getenv(handVar)
 	if file == "" {
@@ -242,15 +236,14 @@ func (d *daemon) takeOver() (l *net.UnixListener, lock *os.File, ok bool, err er
 	return l, received(h.Lock, "lock"), true, nil
 }
 
-// resume: the agents the last daemon had, ended with it: their sessions
-// resumed, one it was at work in told so
+// resume: the agents the last daemon had; one at work is told so
 func (d *daemon) resume() {
 	var all sync.WaitGroup
 	for _, k := range wire.AllKept() {
 		all.Add(1)
 		go func() {
 			defer all.Done()
-			// (what's left of it, the daemon killed: its session is one's)
+			// what's left of it, a killed daemon's: its session is one's
 			end(k.PID, k.Harness)
 			if agents.Alive(k.ID) { // resumed in a terminal meanwhile
 				wire.Forget(k.ID)
@@ -266,8 +259,7 @@ func (d *daemon) resume() {
 	all.Wait()
 }
 
-// bring: the agent k tells, its session resumed (not written yet, nothing
-// said in it: a new one, by its name)
+// bring: not written yet, nothing said in it: a new one, by its name
 func (d *daemon) bring(k wire.Kept) error {
 	q := Request{Dir: k.Dir, Env: k.Env, Own: k.Own, Context: k.Context, Args: k.Args, Row: k.Row, Resume: k.Session}
 	ad, err := adapterOf(k.Harness)
@@ -286,8 +278,6 @@ func (d *daemon) bring(k wire.Kept) error {
 	return nil
 }
 
-// end: harness h's process pid ended, if it runs: waited for, killed not
-// ending in time
 func end(pid int, h string) {
 	runs := func() bool { return pid > 1 && agents.Runs(strconv.Itoa(pid), h) }
 	if !runs() {
@@ -303,8 +293,8 @@ func end(pid int, h string) {
 	time.Sleep(100 * time.Millisecond)
 }
 
-// adopt: the agent of session, one a terminal runs, stopped there, resumed
-// here: where it was, on its options and environment
+// adopt: a terminal's session, stopped there, resumed here: where it was,
+// its options and environment
 func (d *daemon) adopt(session string) (*agent, error) {
 	d.mu.Lock()
 	busy := d.agents[session] != nil || d.resuming[session] || d.closing
@@ -381,7 +371,6 @@ func (d *daemon) adopt(session string) (*agent, error) {
 	return d.agent(session)
 }
 
-// adoptedArgs: of a claude's command line, the options one of ours takes
 func adoptedArgs(line []string) []string {
 	var out []string
 	for i := 1; i < len(line) && line[i] != "--"; i++ {

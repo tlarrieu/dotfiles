@@ -14,13 +14,10 @@ import (
 	"deck/source"
 )
 
-// State: agent-state, an agent's state as its harness tells it (from its
-// hooks), for the panel and deck: <idle|running|done|attention|end|subagent>
-// --harness <name> --session <id> [--transcript <path>] [--cwd <dir>]
-// [--turn] [--message <text>] [--subagent <id> [--subagent-done]] (see
-// deck help agent-state, whose usage tells what each means)
-//
-// Its usage: deck help agent-state (help/text/agent-state.txt)
+// State: an agent's state as its harness tells it, from its hooks, for the
+// panel and deck: <idle|running|done|attention|end|subagent> --harness
+// <name> --session <id> [--transcript <path>] [--cwd <dir>] [--turn]
+// [--message <text>] [--subagent <id> [--subagent-done]]
 func State(args []string, errs io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(errs, "agent-state: --harness and --session are required")
@@ -64,20 +61,18 @@ func State(args []string, errs io.Writer) int {
 	return Tell(t, errs)
 }
 
-// Told: what's told of an agent's state
 type Told struct {
 	State, Harness, Session, Transcript, Cwd, Message string
-	Turn                                              bool   // a new one
-	Subagent                                          string // a subagent's, its id
+	Turn                                              bool
+	Subagent                                          string
 	SubagentDone                                      bool
 	Shown                                             bool   // done, under my eyes: seen
-	Row                                               string // the row it was started for, its when nothing it works on tells ("": none told)
+	Row                                               string // the row it was started for; when nothing it works on tells it; "": none told
 	Started                                           string // when it did, one resumed ("": now, or as told before)
 	Quiet                                             bool   // told before: no notification, no sound
 	PID                                               string // the harness's process, one without a terminal, run by deck's daemon ("": up our parents)
 }
 
-// Tell: an agent's state recorded, told the panel, notified
 func Tell(t Told, errs io.Writer) int {
 	state, h, session, transcript, cwd, message, agent := t.State, t.Harness, t.Session, t.Transcript, t.Cwd, t.Message, t.Subagent
 	path := file(session)
@@ -85,9 +80,9 @@ func Tell(t Told, errs io.Writer) int {
 	_ = os.MkdirAll(source.AgentsDir(), 0o755)
 
 	// Subagents keep their session marked as running, and surface their
-	// requests for attention on it. A marker holding "attention": a
-	// subagent waiting for us, its next tool use (or its end) putting the
-	// session back to running
+	// requests for attention on it. A marker holding "attention": a subagent
+	// waits for us; its next tool use or its end puts the session back to
+	// running.
 	if agent != "" {
 		marker := filepath.Join(subagents, agent)
 		b, _ := os.ReadFile(marker)
@@ -129,8 +124,8 @@ func Tell(t Told, errs io.Writer) int {
 	}
 	if state == "end" {
 		unnotify(session)
-		// Its worktree's slot freed once it's gone (a sweep, behind, giving
-		// it time to exit)
+		// Its worktree's slot freed once it's gone: a sweep, behind, giving
+		// it time to exit
 		if a, ok := readFile(path); ok && slotOf(a["root"]) {
 			if line := source.Command("agent-sweep", "--wait", "15"); line != nil {
 				setsid(line...)
@@ -145,8 +140,6 @@ func Tell(t Told, errs io.Writer) int {
 	p := t.PID
 	window, socket, kwin := "-", "-", "-"
 	if p == "" {
-		// The harness's process running this session, up our parents
-		// (agent-list prunes those whose process is gone)
 		pid := os.Getppid()
 		for pid > 1 && !aliveAs(strconv.Itoa(pid), h) {
 			if pid = ppid(pid); pid == 0 {
@@ -160,7 +153,7 @@ func Tell(t Told, errs io.Writer) int {
 		p = strconv.Itoa(pid)
 
 		// A background session has no terminal: what it inherited is the one
-		// it left (or the one that started it), not its
+		// it left, or the one that started it, not its
 		if _, bg := do(h, "background", p); !bg {
 			window, socket, kwin = env("WINDOWID"), env("KITTY_LISTEN_ON"), env("KITTY_WINDOW_ID")
 		}
@@ -182,8 +175,8 @@ func Tell(t Told, errs io.Writer) int {
 	if watching {
 		untold = "yes"
 	}
-	// Asking: the tools it runs the while, for agent-list to tell it
-	// granted what it asked
+	// Asking: the tools it runs meanwhile, for agent-list to tell a granted
+	// one
 	tools := "-"
 	if state == "attention" {
 		out, _ := do(h, "tools", p)
@@ -223,9 +216,9 @@ func Tell(t Told, errs io.Writer) int {
 	if strings.ContainsFunc(root, unicode.IsSpace) {
 		root = "-" // fields are space separated
 	}
-	// The pull request it works on, from what it is, at each hook (it may
-	// open one, or switch branches). Not from the environment: a
-	// terminal's may be another's
+	// The pull request it works on, from what it is at each hook (it may
+	// open one, or switch branches). Not from the environment: a terminal's
+	// may be another's.
 	pr := orElse(orElse(sessionPR(h, transcript, root), t.Row), "-")
 	_ = writeFile(path, source.Record{"state": state, "pid": p, "started": started, "window": window, "listen_on": socket,
 		"kitty_window": kwin, "project": project, "transcript": transcript, "since": since, "pr": pr, "root": root,
@@ -233,9 +226,9 @@ func Tell(t Told, errs io.Writer) int {
 	if pr != "-" { // its spawn's over, if any: it's up
 		_ = os.Remove(filepath.Join(source.AgentsDir(), ".spawning."+strings.Replace(pr, "/", ":", 1)))
 	}
-	// Its own spawn's mark too, whatever pull request it's on (none: tied to
-	// it no more, swept from under it, the mark would hold the next spawn
-	// off for its 15 minutes). Not a later spawn's, made since it started
+	// Its own spawn's mark too, whatever pull request it's on: a mark left
+	// behind would hold the next spawn off for its 15 minutes. Not a later
+	// spawn's, made since it started.
 	mark := os.Getenv("DECK_SPAWNING")
 	if t.Row != "" {
 		mark = spawningMark(t.Row)
@@ -248,14 +241,13 @@ func Tell(t Told, errs io.Writer) int {
 	}
 	refreshPanel()
 
-	// Its notification outdated once it moves on (or got seen, as idle)
+	// Its notification outdated once it moves on, or got seen (idle)
 	if state == "running" || state == "idle" {
 		unnotify(session)
 	}
 	if t.Quiet {
 		return 0
 	}
-	// Off screen, or wanting us: which agent, a click away
 	switch state {
 	case "attention":
 		notify(session, h, "normal", name(project, pr, h, transcript), orElse(message, "Needs your attention"))
@@ -280,7 +272,6 @@ func Tell(t Told, errs io.Writer) int {
 	return 0
 }
 
-// env: a variable's value, - when unset or empty
 func env(name string) string { return orElse(os.Getenv(name), "-") }
 
 func orElse(s, otherwise string) string {
@@ -297,7 +288,6 @@ func orNow(s, now string) string {
 	return s
 }
 
-// touch: a file made, or its times now
 func touch(path string) {
 	if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
 		f.Close()

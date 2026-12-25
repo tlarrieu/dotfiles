@@ -11,15 +11,11 @@ import (
 	"strings"
 )
 
-// The harnesses' adapters, filling the contract: Claude's (here and
-// claude.go), the fake one's (fake.go)
-
-// harnesses: the harnesses there are
 func harnesses() []string { return []string{"claude", "fake"} }
 
-// do: harness h's part what, its output (its trailing line breaks
-// trimmed); ok: it has it, and it succeeded (an optional one missing:
-// what needs it goes without)
+// do: harness h's part what, its output with trailing line breaks trimmed;
+// ok: it has it and it succeeded. An optional one missing, what needs it
+// goes without
 func do(h, what string, args ...string) (string, bool) {
 	var out string
 	var ok bool
@@ -32,8 +28,7 @@ func do(h, what string, args ...string) (string, bool) {
 	return strings.TrimRight(out, "\n"), ok
 }
 
-// brand: harness h's label, icon (a notification's) or sound (its "Done"
-// notifications'): "" when it has none
+// brand: harness h's label, icon or sound; "": when it has none
 func brand(h, what string) string {
 	switch h {
 	case "claude":
@@ -51,8 +46,7 @@ func brand(h, what string) string {
 	return ""
 }
 
-// aliveAs: whether pid is a live session of harness h (of any, h ""):
-// alive
+// aliveAs: h "": any harness
 func aliveAs(pid, h string) bool {
 	if h != "" {
 		_, ok := do(h, "alive", pid)
@@ -66,7 +60,6 @@ func aliveAs(pid, h string) bool {
 	return false
 }
 
-// claudeDo: Claude's part what (claude_<what>)
 func claudeDo(what string, args ...string) (string, bool) {
 	arg := func(i int) string {
 		if i < len(args) {
@@ -101,7 +94,6 @@ func claudeDo(what string, args ...string) (string, bool) {
 	return "", false
 }
 
-// ppid: a process's parent (0: unknown)
 func ppid(pid int) int {
 	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
 	if err != nil {
@@ -112,7 +104,7 @@ func ppid(pid int) int {
 	if i < 0 {
 		return 0
 	}
-	f := strings.Fields(s[i+2:]) // <state> <ppid> …
+	f := strings.Fields(s[i+2:])
 	if len(f) < 2 {
 		return 0
 	}
@@ -120,8 +112,7 @@ func ppid(pid int) int {
 	return n
 }
 
-// claudeBackground: whether claude process pid runs a background session:
-// under claude's daemon
+// claudeBackground: a background session, under claude's daemon
 func claudeBackground(pid string) bool {
 	p, _ := strconv.Atoi(pid)
 	for p > 1 {
@@ -135,7 +126,6 @@ func claudeBackground(pid string) bool {
 	return false
 }
 
-// children: a process's children
 func children(pid string) []string {
 	tasks, _ := filepath.Glob("/proc/" + pid + "/task/*/children")
 	var out []string
@@ -146,9 +136,8 @@ func children(pid string) []string {
 	return out
 }
 
-// claudeTools: the tools claude process pid runs, their pids: its tools'
-// shells (they source claude's shell snapshot), but its own hooks (our
-// callers)
+// claudeTools: the tools pid runs, by their pids: its tools' shells, which
+// source claude's shell snapshot, not its own hooks (our callers)
 func claudeTools(pid string) []string {
 	ancestors := map[string]bool{}
 	for p := os.Getpid(); p > 1; p = ppid(p) {
@@ -163,11 +152,10 @@ func claudeTools(pid string) []string {
 	return out
 }
 
-// tailFirst: how much of a file's end lastLines reads first
 const tailFirst = 256 << 10
 
-// lastLines: a file's last n lines, those JSON objects decoded: its end
-// read alone (transcripts grow to many MB), as far back as they start
+// lastLines: a file's last n lines as JSON objects, reading only its end
+// (transcripts grow to many MB)
 func lastLines(file string, n int) []map[string]any {
 	f, err := os.Open(file)
 	if err != nil {
@@ -189,7 +177,7 @@ func lastLines(file string, n int) []map[string]any {
 		if from == 0 {
 			break
 		}
-		if len(lines) > n { // its first one cut, maybe: one more
+		if len(lines) > n {
 			break
 		}
 	}
@@ -204,7 +192,6 @@ func lastLines(file string, n int) []map[string]any {
 	return out
 }
 
-// contentText: a message's content as text: its first part's, an array's
 func contentText(v any) string {
 	switch c := v.(type) {
 	case string:
@@ -226,14 +213,12 @@ func message(m map[string]any) map[string]any {
 	return msg
 }
 
-// cut: s's first n characters
 func cut(s string, n int) string {
 	r := []rune(s)
 	return string(r[:min(n, len(r))])
 }
 
-// claudeLastWords: what it said last (the first line of its last text),
-// cut to 200 characters
+// claudeLastWords: the first line of its last text, cut to 200 characters
 func claudeLastWords(transcript string) string {
 	last := ""
 	for _, m := range lastLines(transcript, 200) {
@@ -257,7 +242,7 @@ func claudeLastWords(transcript string) string {
 	return ""
 }
 
-// claudeFirstPrompt: the prompt it started on (reading up to it)
+// claudeFirstPrompt: read only up to it
 func claudeFirstPrompt(transcript string) string {
 	f, err := os.Open(transcript)
 	if err != nil {

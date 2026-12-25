@@ -17,18 +17,14 @@ import (
 	"deck/source"
 )
 
-// slotsDir: the agents' worktree slots, a directory a repository (see
-// agent-worktree)
 func slotsDir() string { return filepath.Join(source.StateHome(), "agents", "slots") }
 
-// git: git -C dir's output, trimmed of its last line break
 func git(dir string, args ...string) (string, error) {
 	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
 	return strings.TrimSuffix(string(out), "\n"), err
 }
 
-// ours: this process and its parents (what runs a sweep, a shell within a
-// worktree, say: not its to stop)
+// ours: this process and its parents: not to stop
 func ours() map[int]bool {
 	m := map[int]bool{}
 	for p := os.Getpid(); p > 1; p = ppid(p) {
@@ -53,7 +49,6 @@ func processes(dir string, mine map[int]bool) []int {
 	return out
 }
 
-// busyIn: whether an agent runs within worktree dir, whatever its harness
 func busyIn(dir string, mine map[int]bool) bool {
 	for _, p := range processes(dir, mine) {
 		if aliveAs(strconv.Itoa(p), "") {
@@ -63,14 +58,12 @@ func busyIn(dir string, mine map[int]bool) bool {
 	return false
 }
 
-// toResume: whether an agent of the daemon's works in worktree dir, not
-// running maybe: the daemon, restarted, resumes it
+// toResume: whether a daemon's agent works in worktree dir, not running
+// maybe: the daemon, restarted, resumes it
 func toResume(dir string) bool {
 	return slices.ContainsFunc(wire.AllKept(), func(k wire.Kept) bool { return k.Dir == dir || strings.HasPrefix(k.Dir, dir+"/") })
 }
 
-// stopIn: what else runs within worktree dir stopped (killed if still
-// there after 2 seconds)
 func stopIn(dir string, mine map[int]bool) {
 	pids := processes(dir, mine)
 	if len(pids) == 0 {
@@ -97,7 +90,6 @@ func fresh(slot string) bool {
 	return err == nil && time.Since(info.ModTime()) < time.Minute
 }
 
-// settingUp: whether worktree dir is being set up for its agent, or about to
 func settingUp(dir string) bool {
 	gitDir, _ := git(dir, "rev-parse", "--absolute-git-dir")
 	if info, err := os.Stat(gitDir + "/agent-setup.pending"); err == nil && time.Since(info.ModTime()) < setupPendingFor {
@@ -119,8 +111,7 @@ func settingUp(dir string) bool {
 	return false
 }
 
-// prOf: the pull request agent-pr spawned the agent of worktree dir on
-// ("": none)
+// prOf: the pull request agent-pr spawned dir's agent on; "": none
 func prOf(dir string) string {
 	gitDir, err := git(dir, "rev-parse", "--absolute-git-dir")
 	if err != nil {
@@ -130,7 +121,6 @@ func prOf(dir string) string {
 	return strings.TrimRight(string(b), "\n")
 }
 
-// onPR: whether a worktree of clone works on pull request pr
 func onPR(clone, pr string) bool {
 	list, _ := git(clone, "worktree", "list", "--porcelain")
 	for _, l := range strings.Split(list, "\n") {
@@ -143,15 +133,13 @@ func onPR(clone, pr string) bool {
 
 var slotName = regexp.MustCompile(`^[0-9]+$`)
 
-// Sweep: agent-sweep, the slots of stopped agents freed (whatever else runs
-// in their worktrees stopped with them): a pool worktree kept for the next
-// agent, overflow's removed. Those holding uncommitted changes, or commits
-// on no branch, kept (told once); so are the branches the agent committed
-// on, those there before it. A pull request's head ref goes with the last
-// worktree on it. wait: how long processes get to exit; a worktree skipped
-// as just set up, swept again once its minute is over
-//
-// Its usage: deck help agent-sweep (help/text/agent-sweep.txt)
+// Sweep: frees the slots of stopped agents, whatever else runs in their
+// worktrees stopped with them. A pool worktree is kept for the next agent,
+// overflow's removed. Those holding uncommitted changes, or commits on no
+// branch, are kept (told once), and so are the branches the agent committed
+// on that were there before it. A pull request's head ref goes with the last
+// worktree on it. wait: how long processes get to exit. A worktree just set
+// up is swept once its minute is over.
 func Sweep(wait time.Duration) {
 	deadline := time.Now().Add(wait)
 	mine := ours()
@@ -179,7 +167,7 @@ func Sweep(wait time.Duration) {
 				again = true
 				continue
 			}
-			if settingUp(worktree) || held(slot) || toResume(worktree) { // neovim in it, t's: see Hold
+			if settingUp(worktree) || held(slot) || toResume(worktree) { // neovim in it, t's
 				continue
 			}
 			idle := true
@@ -206,7 +194,7 @@ func Sweep(wait time.Duration) {
 
 // freeKept: slot freed, unless its worktree holds uncommitted changes or
 // commits on no branch: kept then, told once. release: neovim over in it,
-// its slot freed at once, however fresh
+// freed however fresh
 func freeKept(slot, worktree, base string, mine map[int]bool, release bool) {
 	common, _ := git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	primary := filepath.Dir(common)
@@ -241,9 +229,8 @@ func freeKept(slot, worktree, base string, mine map[int]bool, release bool) {
 	free(slot, worktree, base, primary, mine, release)
 }
 
-// free: a stopped agent's slot freed (under the slots' lock): a pool
-// worktree kept, idle, on a detached HEAD; overflow's removed. release:
-// however fresh
+// free: a stopped agent's slot freed, under the slots' lock: a pool worktree
+// kept, idle, on a detached HEAD; overflow's removed. release: however fresh
 func free(slot, worktree, base, primary string, mine map[int]bool, release bool) {
 	if fresh(slot) && !release || settingUp(worktree) || busyIn(worktree, mine) || held(slot) || toResume(worktree) {
 		return // taken again while we waited
@@ -296,7 +283,6 @@ func free(slot, worktree, base, primary string, mine map[int]bool, release bool)
 	}
 }
 
-// slotOf: whether dir is the worktree a slot names (an agent worktree)
 func slotOf(dir string) bool {
 	if dir == "" || dir == "-" {
 		return false
@@ -310,7 +296,7 @@ func slotOf(dir string) bool {
 	return false
 }
 
-// slotLine: a slot file's worktree and base commit (its first line)
+// slotLine: a slot file's worktree and base commit, its first line
 func slotLine(slot string) (worktree, base string) {
 	f, err := os.Open(slot)
 	if err != nil {
@@ -328,8 +314,8 @@ func slotLine(slot string) (worktree, base string) {
 	return "", ""
 }
 
-// slotBranches: the repository's branches as its slot was taken (nil: an
-// older slot, telling none)
+// slotBranches: the repository's branches as its slot was taken; nil: an
+// older slot, telling none
 func slotBranches(slot string) []string {
 	b, err := os.ReadFile(slot)
 	if err != nil {
@@ -342,8 +328,7 @@ func slotBranches(slot string) []string {
 	return lines[1:]
 }
 
-// notifyAgents: a notification about agents in general (no session's),
-// under the default harness's branding
+// notifyAgents: a notification about agents in general, not a session's
 func notifyAgents(body string) {
 	h := Harness()
 	args := []string{"--app-name=agents"}

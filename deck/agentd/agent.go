@@ -22,43 +22,42 @@ import (
 	"deck/agents"
 )
 
-// agent: one the daemon runs, its harness's process a child of ours, on
-// pipes of ours: those outlive our program, replaced
+// agent: its harness's process, a child of ours, on pipes of ours: the pipes
+// outlive our program, replaced
 type agent struct {
 	adapter               adapter
 	proc                  *os.Process
 	stdin, stdout, stderr *os.File
 	errs                  *tail
-	in                    chan []byte  // what it's told, written by a goroutine: one not reading holds nobody
-	unwritten             atomic.Int64 // how many of those aren't yet
+	in                    chan []byte // written by a goroutine: one not reading holds nobody up
+	unwritten             atomic.Int64
 	tells                 chan agents.Told
-	told                  chan struct{} // closed: all told
+	told                  chan struct{}
 	ended                 chan struct{} // closed: its process gone, its state file too
-	handing               atomic.Bool   // being handed over: read no more
-	quiet                 chan struct{} // closed: read no more, left what was read of a line
+	handing               atomic.Bool
+	quiet                 chan struct{}
 	left                  []byte
 
 	mu       sync.Mutex
 	info     Info
-	kept     wire.Kept  // what resuming it takes
-	turn     []Event    // the turn's under way, or the last one's: a snapshot's
-	said     string     // its last message: its "Done"'s
+	kept     wire.Kept
+	turn     []Event
+	said     string
 	asks     []wire.Ask // what it waits on me for, the oldest first
 	options  wire.Options
-	waits    map[string]chan Event // its harness's answers awaited, by id
-	shells   map[*exec.Cmd]bool    // my shell commands running
-	notes    []string              // what they told, for after its turn
+	waits    map[string]chan Event
+	shells   map[*exec.Cmd]bool
+	notes    []string // what they told, for after its turn
 	stopping bool
-	leaving  bool                 // the daemon stopping: it'll be resumed
-	over     bool                 // its process gone
-	subs     map[*conn]*wire.Term // those watching, their terminals
+	leaving  bool
+	over     bool
+	subs     map[*conn]*wire.Term
 }
 
-// stopWait: how long an agent told to stop has, before it's killed
 var stopWait = 5 * time.Second
 
-// start: agent id, of harness h, as q asks: its process started; was: what
-// was kept of it, one resumed after the daemon stopped (nil: a new one)
+// start: agent id, of harness h, as q asks; was: what was kept of it, when
+// resumed after the daemon stopped (nil: a new one)
 func start(id, h string, q Request, was *wire.Kept) (*agent, error) {
 	dir, env := q.Dir, q.Env
 	ad, err := adapterOf(h)
@@ -76,7 +75,7 @@ func start(id, h string, q Request, was *wire.Kept) (*agent, error) {
 	if len(env) == 0 {
 		env = os.Environ()
 	}
-	env = append(environment(env), q.Own...) // its hooks told ours by DECK_AGENT: see agents.ClaudeHook
+	env = append(environment(env), q.Own...) // its hooks told ours by DECK_AGENT
 	session := cmp.Or(q.Resume, id)
 	if was != nil { // not its id, after a /clear; nothing said since: a new one, by that name
 		session = cmp.Or(q.Resume, was.Session, id)
@@ -86,7 +85,7 @@ func start(id, h string, q Request, was *wire.Kept) (*agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	var pipes [3][2]*os.File // read, written
+	var pipes [3][2]*os.File
 	for i := range pipes {
 		if pipes[i][0], pipes[i][1], err = os.Pipe(); err != nil {
 			return nil, err
@@ -95,7 +94,7 @@ func start(id, h string, q Request, was *wire.Kept) (*agent, error) {
 	cmd := exec.Command(program, line[1:]...)
 	cmd.Dir, cmd.Env = dir, append(env, "DECK_AGENT="+id)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = pipes[0][0], pipes[1][1], pipes[2][1]
-	// (a group of its own: a ^C on a daemon run by hand isn't its)
+	// a group of its own: a ^C on a daemon run by hand isn't its
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	err = cmd.Start()
 	for _, f := range []*os.File{pipes[0][0], pipes[1][1], pipes[2][1]} {
@@ -132,8 +131,8 @@ func start(id, h string, q Request, was *wire.Kept) (*agent, error) {
 	return a, nil
 }
 
-// back: its first state told: idle; resumed, was kept of it: as it was, a
-// turn under way then, or what it ran behind it, told lost (a.mu held)
+// back: its first state told: idle; resumed, what was kept of it: as it was,
+// a turn under way then, or what it ran behind it, told lost (a.mu held)
 func (a *agent) back(was *wire.Kept) {
 	if was == nil {
 		a.tell("idle", false)
@@ -165,8 +164,6 @@ func (a *agent) back(was *wire.Kept) {
 	a.tell("done", false)
 }
 
-// run: what goes on beside it: its stdin written, its states told, its
-// stderr's end kept
 func (a *agent) run() {
 	a.in, a.tells = make(chan []byte, 256), make(chan agents.Told, 256)
 	a.told, a.ended, a.quiet = make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -197,7 +194,6 @@ func (a *agent) run() {
 	}()
 }
 
-// read: its events, till its process is gone, or it's handed over
 func (a *agent) read() {
 	waited, errsRead := make(chan *os.ProcessState, 1), make(chan struct{})
 	go func() { _, _ = io.Copy(a.errs, a.stderr); close(errsRead) }()
@@ -266,13 +262,12 @@ func ended(p *os.ProcessState) bool {
 	return ok && (s.Signaled() && s.Signal() == syscall.SIGTERM || s.ExitStatus() == 143)
 }
 
-// event: one of its harness's, recorded, told those watching
 func (a *agent) event(e Event) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch e.Kind {
 	case Init:
-		// (not written yet: it will be where it was started)
+		// not written yet: it will be where it was started
 		e.Transcript = cmp.Or(e.Transcript, a.adapter.transcript(e.Session, a.info.Dir))
 		moved := a.info.Transcript != e.Transcript // not as told: /clear's
 		if a.info.Session != e.Session {
@@ -368,18 +363,17 @@ func (a *agent) event(e Event) {
 	}
 }
 
-// become: its state changed: told those watching, and its state file
-// (a.mu held)
+// become: a.mu held
 func (a *agent) become(state string, turn bool) {
 	a.info.State = state
 	a.send(Event{Kind: State, State: state})
 	a.tell(state, turn)
 }
 
-// tell: its state told as agent-state tells one (a.mu held)
+// tell: a.mu held
 func (a *agent) tell(state string, turn bool) { a.tells <- a.telling(state, turn, false) }
 
-// telling: what tell tells; what resuming it takes kept (a.mu held)
+// telling: a.mu held
 func (a *agent) telling(state string, turn, quiet bool) agents.Told {
 	if state != "end" {
 		a.keep()
@@ -405,7 +399,7 @@ func (a *agent) telling(state string, turn, quiet bool) agents.Told {
 	return t
 }
 
-// keep: what resuming it takes, as of now, kept (a.mu held)
+// keep: a.mu held
 func (a *agent) keep() {
 	a.kept.State, a.kept.Session, a.kept.Started, a.kept.PID = a.info.State, a.info.Session, a.info.Started, a.proc.Pid
 	if err := a.kept.Keep(); err != nil {
@@ -413,8 +407,7 @@ func (a *agent) keep() {
 	}
 }
 
-// leave: stopped with the daemon, to be resumed by the next: what it runs
-// behind it noted, lost
+// leave: what it ran behind it is noted as lost; the next daemon resumes it
 func (a *agent) leave() {
 	a.mu.Lock()
 	if !a.stopping && !a.over {
@@ -427,14 +420,14 @@ func (a *agent) leave() {
 	a.stop()
 }
 
-// send: e told those watching (a.mu held)
+// send: a.mu held
 func (a *agent) send(e Event) {
 	for c := range a.subs {
 		c.send(Reply{Agent: a.info.ID, Event: &e})
 	}
 }
 
-// write: b told its harness (a.mu held)
+// write: a.mu held
 func (a *agent) write(b []byte) error {
 	if a.over || a.stopping {
 		return errors.New("it's gone")
@@ -449,7 +442,7 @@ func (a *agent) write(b []byte) error {
 	}
 }
 
-// begin: a turn begun, unless one's under way (a.mu held)
+// begin: unless a turn's under way (a.mu held)
 func (a *agent) begin() {
 	if a.info.State != "running" && a.info.State != "attention" {
 		a.turn, a.said = nil, ""
@@ -457,7 +450,7 @@ func (a *agent) begin() {
 	}
 }
 
-// prompt: text told it: a turn of its own, or more for the one under way
+// prompt: a turn of its own, or more for the one under way
 func (a *agent) prompt(text string, images []string) error {
 	if text == "" && len(images) == 0 {
 		return errors.New("nothing to tell it")
@@ -486,8 +479,7 @@ func (a *agent) prompt(text string, images []string) error {
 	return nil
 }
 
-// settings: its model, its mode, its effort, as e tells them ("": it
-// doesn't), told those watching, changed (a.mu held)
+// settings: "": e doesn't tell it (a.mu held)
 func (a *agent) settings(e Event) {
 	model, mode, effort := cmp.Or(e.Model, a.info.Model), cmp.Or(e.Mode, a.info.Mode), cmp.Or(e.Effort, a.info.Effort)
 	if model == a.info.Model && mode == a.info.Mode && effort == a.info.Effort {
@@ -502,29 +494,28 @@ func (a *agent) settings(e Event) {
 	a.send(Event{Kind: wire.Set, Model: model, Mode: mode, Effort: effort})
 }
 
-// look: its harness asked what it runs on (a.mu held)
+// look: a.mu held
 func (a *agent) look() {
 	if b := a.adapter.look(); b != nil {
 		_ = a.write(b)
 	}
 }
 
-// measure: its harness asked for its context's use (a.mu held)
+// measure: a.mu held
 func (a *agent) measure() {
 	if b := a.adapter.measure(); b != nil {
 		_ = a.write(b)
 	}
 }
 
-// price: its harness asked what its session cost (a.mu held)
+// price: a.mu held
 func (a *agent) price() {
 	if _, b := a.adapter.cost(); b != nil {
 		_ = a.write(b)
 	}
 }
 
-// measured: its context's use, as e tells it (0: it doesn't), told those
-// watching, changed (a.mu held)
+// measured: 0: e doesn't tell it (a.mu held)
 func (a *agent) measured(e Event) {
 	tokens, window := cmp.Or(e.Tokens, a.info.Tokens), cmp.Or(e.Window, a.info.Window)
 	if tokens == a.info.Tokens && window == a.info.Window {
@@ -537,8 +528,6 @@ func (a *agent) measured(e Event) {
 // setWait: how long its harness has to answer a set (a model: checked)
 const setWait = 12 * time.Second
 
-// set: its model, its mode, its effort (what) now value, its harness's
-// word for it
 func (a *agent) set(what, value string) error {
 	if !slices.Contains([]string{"model", "mode", "effort"}, what) || value == "" {
 		return fmt.Errorf("can't set %q to %q", what, value)
@@ -568,7 +557,6 @@ func (a *agent) set(what, value string) error {
 	return err
 }
 
-// mcp: what asked about its MCP server name: its answer, to wait for
 func (a *agent) mcp(what, name string) (answer func() (Event, error), err error) {
 	if what != "status" && name == "" {
 		return nil, errors.New("which server?")
@@ -582,7 +570,6 @@ func (a *agent) mcp(what, name string) (answer func() (Event, error), err error)
 	return a.asked(id, b, wire.MCPWait)
 }
 
-// cost: what its session cost, asked: its answer, to wait for
 func (a *agent) cost() (answer func() (Event, error), err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -593,8 +580,7 @@ func (a *agent) cost() (answer func() (Event, error), err error) {
 	return a.asked(id, b, setWait)
 }
 
-// asked: its harness told b (a.mu held): its answer, by its id, to wait for
-// (a.mu not held), as long as wait
+// asked: a.mu held, but not while waiting for the answer
 func (a *agent) asked(id string, b []byte, wait time.Duration) (answer func() (Event, error), err error) {
 	told := make(chan Event, 1)
 	a.waits[id] = told
@@ -620,8 +606,7 @@ func (a *agent) asked(id string, b []byte, wait time.Duration) (answer func() (E
 	}, nil
 }
 
-// answered: what it asked, by its id, asked no more: at work again, asking
-// nothing else (a.mu held)
+// answered: a.mu held
 func (a *agent) answered(id string) {
 	i := slices.IndexFunc(a.asks, func(q wire.Ask) bool { return q.ID == id })
 	if i < 0 {
@@ -634,7 +619,6 @@ func (a *agent) answered(id string) {
 	}
 }
 
-// answer: decision on what it asked, by its id
 func (a *agent) answer(id string, decision json.RawMessage) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -653,7 +637,6 @@ func (a *agent) answer(id string, decision json.RawMessage) error {
 	return nil
 }
 
-// asking: what it asks, in words, for its notification
 func asking(q wire.Ask) string {
 	var in struct {
 		Questions []struct{ Question string }
@@ -667,7 +650,6 @@ func asking(q wire.Ask) string {
 	return "Wants to use " + q.Tool
 }
 
-// seen: what it did, done: idle
 func (a *agent) seen() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -676,7 +658,6 @@ func (a *agent) seen() {
 	}
 }
 
-// onScreen: whether a terminal watching it is
 func (a *agent) onScreen() bool {
 	a.mu.Lock()
 	var terms []wire.Term
@@ -689,7 +670,6 @@ func (a *agent) onScreen() bool {
 	return slices.ContainsFunc(terms, func(t wire.Term) bool { return agents.Displayed(t.Window, t.Socket, t.ID) })
 }
 
-// interrupt: its turn stopped, the session kept
 func (a *agent) interrupt() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -703,7 +683,6 @@ func (a *agent) interrupt() error {
 	return a.write(a.adapter.interrupt())
 }
 
-// stop: its process ended (killed, not ending in time), waited for
 func (a *agent) stop() {
 	a.mu.Lock()
 	if !a.stopping && !a.over {
@@ -721,7 +700,6 @@ func (a *agent) stop() {
 	<-a.ended
 }
 
-// watch: c told its events from now on, given what came before of the turn
 func (a *agent) watch(c *conn, re int64, term *wire.Term) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -743,15 +721,14 @@ func (a *agent) unwatch(c *conn) {
 	delete(a.subs, c)
 }
 
-// pending: whether it isn't to hand over yet: told things not written yet,
-// a shell command of mine running
+// pending: not to hand over yet: told things not written, a shell command of
+// mine running
 func (a *agent) pending() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return !a.over && (a.unwritten.Load() > 0 || len(a.shells) > 0)
 }
 
-// now: it, as it is, its version with it
 func (a *agent) now() Info {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -761,7 +738,6 @@ func (a *agent) now() Info {
 	return info
 }
 
-// tail: the end of what's written to it: why a process failed
 type tail struct {
 	mu sync.Mutex
 	b  []byte

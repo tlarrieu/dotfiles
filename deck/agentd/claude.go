@@ -19,13 +19,13 @@ import (
 	"deck/source"
 )
 
-// claude: Claude Code's adapter: claude -p, stream-json both ways (what the
-// Agent SDK speaks; undocumented for others: pinned by testdata/claude,
-// recorded from 2.1.355, see its README.md)
+// claude: Claude Code's adapter: claude -p, stream-json both ways, what the
+// Agent SDK speaks; undocumented, pinned by testdata/claude, recorded from
+// 2.1.355
 type claude struct {
-	asked        atomic.Int64 // its control requests' ids
+	asked        atomic.Int64
 	noted        atomic.Int64 // notes told: each has a result of its own, no turn's
-	interrupting atomic.Bool  // an interrupt asked: its turn's end tells it as an error, as any
+	interrupting atomic.Bool  // an interrupt asked: its turn's end is told as an error
 }
 
 func (*claude) program() string { return "claude" }
@@ -33,10 +33,10 @@ func (*claude) program() string { return "claude" }
 func (c *claude) command(session string, q Request) []string {
 	line := []string{c.program(), "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages",
-		// (what it asks, asked here: "stdio", undocumented, is the Agent
-		// SDK's; without it, denied without a word)
+		// "stdio": undocumented, the Agent SDK's. Without it, denied without
+		// a word
 		"--permission-prompts", "host", "--permission-prompt-tool", "stdio"}
-	// My settings, as fish's claude has them (its hooks)
+	// the settings fish's claude has, its hooks
 	if s := filepath.Join(source.ConfigHome(), "claude", "settings.json"); exists(s) {
 		line = append(line, "--settings", s)
 	}
@@ -50,8 +50,7 @@ func (c *claude) command(session string, q Request) []string {
 	return append(line, "--session-id", session)
 }
 
-// resumable: whether session id can be, in dir: Claude keeps them by
-// directory
+// resumable: Claude keeps sessions by directory
 func (c *claude) resumable(id, dir string) error {
 	if !sessionID.MatchString(id) || !exists(c.transcript(id, dir)) {
 		return fmt.Errorf("no Claude session %q in %s", id, dir)
@@ -68,14 +67,13 @@ func (*claude) transcript(id, dir string) string {
 
 var sessionID = regexp.MustCompile(`^[0-9a-f-]{36}$`)
 
-// claudeTranscript: session id's, started in dir
 func claudeTranscript(dir, id string) string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, ".claude", "projects", notName.ReplaceAllString(dir, "-"), id+".jsonl")
 }
 
-// claudeWritten: session id's, where it's written (none yet: ""). Not
-// always dir's, where it says it is: a cd moves it, not its transcript
+// claudeWritten: "": none yet. Not always dir's: a cd moves it, not its
+// transcript
 func claudeWritten(dir, id string) string {
 	path := claudeTranscript(dir, id)
 	if exists(path) {
@@ -87,12 +85,10 @@ func claudeWritten(dir, id string) string {
 	return ""
 }
 
-// notName: what Claude writes as - in a directory's name
 var notName = regexp.MustCompile(`[^a-zA-Z0-9]`)
 
 func exists(path string) bool { _, err := os.Stat(path); return err == nil }
 
-// control: a control request, with fields (name, value…); its id
 func (c *claude) control(subtype string, fields ...any) (string, []byte) {
 	id, request := fmt.Sprintf("deck-%d", c.asked.Add(1)), map[string]any{"subtype": subtype}
 	for i := 0; i+1 < len(fields); i += 2 {
@@ -134,8 +130,8 @@ func (c *claude) look() []byte {
 	return b
 }
 
-// measure: what /context tells. It may count with the API: asked when what
-// its messages tell won't do, not each turn
+// measure: what /context tells. It may count with the API, so asked only
+// when its messages won't do, not each turn
 func (c *claude) measure() []byte {
 	_, b := c.control("get_context_usage")
 	return b
@@ -177,7 +173,6 @@ func (*claude) settled(args []string, model, mode, effort string) []string {
 	return out
 }
 
-// claudeKept: what keep keeps
 type claudeKept struct {
 	Asked, Noted int64
 	Interrupting bool
@@ -234,7 +229,6 @@ func (c *claude) interrupt() []byte {
 // claudeTerminal: its commands about its terminal, none here
 var claudeTerminal = []string{"color", "focus", "heapdump", "reload-plugins"}
 
-// claudeLine: what we read of a line of its
 type claudeLine struct {
 	Type, Subtype string
 	Status        string
@@ -298,7 +292,6 @@ type claudeLine struct {
 	}
 }
 
-// claudePart: a part of a message's content
 type claudePart struct {
 	Type, Text string
 	ID, Name   string          // tool_use
@@ -332,7 +325,7 @@ func (c *claude) read(line []byte) []Event {
 		if len(r.Response.Commands) > 0 || len(r.Response.Models) > 0 {
 			e.Options = &wire.Options{}
 			for _, c := range r.Response.Commands {
-				// (not its own: hidden, gone, its terminal's alone)
+				// not its own: hidden, gone, its terminal's alone
 				if !strings.HasPrefix(c.Name, "_") && !strings.HasPrefix(c.Description, "(removed)") && !slices.Contains(claudeTerminal, c.Name) {
 					e.Options.Commands = append(e.Options.Commands, wire.Choice{Value: c.Name, About: c.Description, Hint: c.ArgumentHint})
 				}
@@ -377,7 +370,7 @@ func (c *claude) read(line []byte) []Event {
 		}
 	case "assistant", "user":
 		var out []Event
-		// (a subagent's: its own context's)
+		// a subagent's: its own context's
 		if u := l.Message.Usage; l.Parent == "" && u.Input+u.Written+u.Read > 0 {
 			out = append(out, Event{Kind: used, Tokens: u.Input + u.Written + u.Read})
 		}
@@ -420,8 +413,7 @@ func (c *claude) read(line []byte) []Event {
 	return nil
 }
 
-// claudeSpent: what its session cost, as get_usage tells it (nil: raw isn't
-// that)
+// claudeSpent: nil: raw isn't get_usage's
 func claudeSpent(raw json.RawMessage) *wire.Spent {
 	var s struct {
 		Cost     *float64 `json:"total_cost_usd"`
@@ -448,9 +440,8 @@ func claudeSpent(raw json.RawMessage) *wire.Spent {
 	return out
 }
 
-// rules: of what Claude suggests to stop asking, what to: its rules, for
-// good; none, its mode for the session. Not both, nor the directories it'd
-// open: more than what the choice says
+// rules: of what Claude suggests, its rules for good, or none: its mode for
+// the session. Not the directories it'd open
 func rules(suggested []json.RawMessage) json.RawMessage {
 	of := func(kind string) []json.RawMessage {
 		var out []json.RawMessage
@@ -477,7 +468,7 @@ func (*claude) answer(ask wire.Ask, decision json.RawMessage) ([]byte, error) {
 	}
 	switch d["behavior"] {
 	case "allow":
-		if d["updatedInput"] == nil { // wanted, as it was
+		if d["updatedInput"] == nil { // nil: wanted, as it was
 			d["updatedInput"] = ask.Input
 		}
 	case "deny":
@@ -488,8 +479,7 @@ func (*claude) answer(ask wire.Ask, decision json.RawMessage) ([]byte, error) {
 		"subtype": "success", "request_id": ask.ID, "response": d}}), nil
 }
 
-// resultText: a tool's result as text: its text parts', an array's (its
-// images: told there are)
+// resultText: its images are told there are
 func resultText(content json.RawMessage) string {
 	var s string
 	if json.Unmarshal(content, &s) == nil {
@@ -510,8 +500,8 @@ func resultText(content json.RawMessage) string {
 	return strings.Join(out, "\n")
 }
 
-// find: a harness's program as env's PATH has it, else in ~/.local/bin
-// (systemd's PATH, the daemon's, lacks it)
+// find: a harness's program as env's PATH has it, else in ~/.local/bin: the
+// daemon's PATH, from systemd, lacks it
 func find(name string, env []string) (string, error) {
 	if strings.Contains(name, "/") {
 		return name, nil

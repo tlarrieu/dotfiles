@@ -19,18 +19,15 @@ import (
 	"deck/source"
 )
 
-// Harnesses update as their agents run: claude's versions are a binary each,
-// ~/.local/bin/claude a link to the last one. An agent stays on the one it
-// was started with until it's restarted (deck: R), its session resumed.
-// Claude updates itself in a terminal alone, never headless (claude -p): the
-// daemon has it do so
+// Claude's versions are a binary each, ~/.local/bin/claude a link to the
+// last. An agent stays on the one it started with until restarted (deck: R).
+// Claude updates itself only in a terminal, never headless: the daemon has
+// it do so.
 
-// versioned: a binary's name that is its version
 var versioned = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+$`)
 
 // versions: the version process pid runs, and the one program, its
-// harness's, is now; ok false: one isn't told by its binary's name
-// (installed some other way, say)
+// harness's, is now; ok false: its binary's name doesn't tell the version
 func versions(pid int, program string) (runs, installed string, ok bool) {
 	exe, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/exe")
 	if err != nil {
@@ -44,8 +41,8 @@ func versions(pid int, program string) (runs, installed string, ok bool) {
 	return runs, installed, versioned.MatchString(runs) && versioned.MatchString(installed)
 }
 
-// version: the one it runs, and the one restarting it would have it on,
-// another ("": the same), into info (a.mu held)
+// version: the one it runs, and the one a restart would have it on; "": the
+// same (a.mu held)
 func (a *agent) version(info *Info) {
 	env := a.kept.Env
 	if len(env) == 0 {
@@ -63,9 +60,8 @@ func (a *agent) version(info *Info) {
 	}
 }
 
-// retire: its process told to end, for its session to be resumed by
-// another: what that takes. Refused where something would be lost: at
-// work, being told something, running something behind it
+// retire: refused where something would be lost: at work, told something, or
+// running something behind it
 func (a *agent) retire() (k wire.Kept, err error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -86,8 +82,6 @@ func (a *agent) retire() (k wire.Kept, err error) {
 	return a.kept, nil
 }
 
-// restart: agent id's process ended, its session resumed by a new one, on
-// its harness as it's installed now: as it was, on its model, mode, effort
 func (d *daemon) restart(id string) (*agent, error) {
 	a, err := d.agent(id)
 	if err != nil {
@@ -119,11 +113,10 @@ func (d *daemon) restart(id string) (*agent, error) {
 
 const (
 	updateEvery = 3 * time.Hour
-	updateCheck = 10 * time.Minute // how often whether it's time is looked at: it's kept across daemons
+	updateCheck = 10 * time.Minute // updateCheck: how often it's looked at whether it's time: kept across daemons
 	updateWait  = 10 * time.Minute
 )
 
-// updates: claude updated every updateEvery, as long as the daemon runs
 func updates() {
 	for {
 		if err := update(); err != nil {
@@ -133,7 +126,6 @@ func updates() {
 	}
 }
 
-// update: claude told to update, if it's time, it's installed, and I let it
 func update() error {
 	stamp := filepath.Join(source.StateHome(), "deck", "claude-updated")
 	if info, err := os.Stat(stamp); err == nil && time.Since(info.ModTime()) < updateEvery {
@@ -143,7 +135,7 @@ func update() error {
 	if err != nil || updatesOff() {
 		return nil
 	}
-	// (before it's run: one failing isn't tried again at once)
+	// before it's run: one that fails isn't tried again at once
 	if err := os.MkdirAll(filepath.Dir(stamp), 0o755); err != nil {
 		return err
 	}

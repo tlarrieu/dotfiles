@@ -14,15 +14,13 @@ import (
 )
 
 // A slot held by neovim, not an agent: t on a pull request checked out
-// nowhere takes one, its worktree detached at the pull request's head,
-// neovim run in it by Hold. Its marker (<slot>.held: "<pid>
-// <owner/repo>#<number>") keeps the sweep off it while that pid lives;
-// neovim over, its slot freed at once (as the sweep would: kept when it
-// holds uncommitted changes or commits on no branch, told). Hold itself gone
-// without freeing it (killed, its machine down): the pid dead, the sweep
-// frees it on its next round
+// nowhere takes one, its worktree detached at the pull request's head. Its
+// marker (<slot>.held: "<pid> <owner/repo>#<number>") keeps the sweep off it
+// while that pid lives; neovim over, the slot is freed at once, as the sweep
+// would (kept when it holds uncommitted changes or commits on no branch).
+// Hold killed without freeing it (or its machine down): the pid is dead, and
+// the sweep frees the slot on its next round
 
-// held: whether slot's marker names a live process
 func held(slot string) bool {
 	b, err := os.ReadFile(slot + ".held")
 	if err != nil {
@@ -32,7 +30,7 @@ func held(slot string) bool {
 	return err == nil && pid > 0 && syscall.Kill(pid, 0) == nil
 }
 
-// SlotIn: the slot file naming worktree ("": none)
+// SlotIn: the slot file naming worktree; "": none
 func SlotIn(worktree string) string {
 	slots, _ := filepath.Glob(filepath.Join(slotsDir(), "*", "[0-9]*"))
 	for _, slot := range slots {
@@ -43,8 +41,8 @@ func SlotIn(worktree string) string {
 	return ""
 }
 
-// HeldFor: the worktree of the slot held for pull request pr (owner/repo
-// #number), by a neovim still running ("": none)
+// HeldFor: the worktree of the slot held for pr (owner/repo#number), by a
+// neovim still running; "": none
 func HeldFor(pr string) string {
 	markers, _ := filepath.Glob(filepath.Join(slotsDir(), "*", "[0-9]*.held"))
 	for _, m := range markers {
@@ -59,11 +57,8 @@ func HeldFor(pr string) string {
 	return ""
 }
 
-// Hold: agent-hold, neovim (its arguments: args) run in worktree, the slot
-// naming it held for pull request pr meanwhile, freed once it's over.
-// Neovim's status
-//
-// Its usage: deck help agent-hold (help/text/agent-hold.txt)
+// Hold: runs neovim in worktree with args, its slot held for pr meanwhile,
+// freed once it's over; returns neovim's exit status
 func Hold(worktree, pr string, args []string, errs io.Writer) int {
 	slot := SlotIn(worktree)
 	if slot == "" {
@@ -75,13 +70,13 @@ func Hold(worktree, pr string, args []string, errs io.Writer) int {
 		return 1
 	}
 	// Its window closed: neovim told (SIGHUP), this process kept on to free
-	// the slot (a handler, not ignored: neovim would inherit that)
+	// the slot. A handler, not ignored: neovim would inherit that
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
 	cmd := exec.Command("nvim", args...)
 	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = worktree, os.Stdin, os.Stdout, os.Stderr
 	err := cmd.Run()
-	_ = os.WriteFile(slot+".held", []byte("0 "+pr+"\n"), 0o644) // held no more, its marker telling whose it was: see freeKept
+	_ = os.WriteFile(slot+".held", []byte("0 "+pr+"\n"), 0o644) // held no more, its marker telling whose it was
 	_, base := slotLine(slot)
 	freeKept(slot, worktree, base, ours(), true)
 	var exit *exec.ExitError

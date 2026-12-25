@@ -14,9 +14,8 @@ import (
 	"deck/source"
 )
 
-// target: the commit idle pool worktrees are kept at, plain spawns start
-// from: origin's default branch as last fetched (no fetch here), else the
-// repository's HEAD
+// target: the commit idle pool worktrees are kept at: origin's default
+// branch as last fetched, no fetch here; else the repository's HEAD
 func target(root string) (string, error) {
 	if id, err := git(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}"); err == nil && id != "" {
 		return id, nil
@@ -24,8 +23,8 @@ func target(root string) (string, error) {
 	return git(root, "rev-parse", "--verify", "HEAD^{commit}")
 }
 
-// moveMark: where worktree's move to the target is marked (its git dir's
-// agent-warming: the commit it goes to), "": not a worktree
+// moveMark: the mark of worktree's move to the target, in its git dir; "":
+// not a worktree
 func moveMark(worktree string) string {
 	gitDir, err := git(worktree, "rev-parse", "--absolute-git-dir")
 	if err != nil {
@@ -34,9 +33,8 @@ func moveMark(worktree string) string {
 	return filepath.Join(gitDir, "agent-warming")
 }
 
-// moving: whether worktree is being moved (its mark there, locked: a
-// freshen, or its git, alive), or was, and got interrupted (its mark
-// there, not locked: see settleMove)
+// moving: whether worktree is being moved (its mark locked: a freshen, or
+// its git, alive), or was and got interrupted (its mark there, not locked)
 func moving(worktree string) (live, interrupted bool) {
 	mark := moveMark(worktree)
 	f, err := os.Open(mark)
@@ -50,11 +48,11 @@ func moving(worktree string) (live, interrupted bool) {
 	return false, true
 }
 
-// settleMove: worktree's move, if one's under way, waited for (under the
-// slots' lock: a freshen claims none meanwhile, see freshenSlot); one
-// interrupted (its process gone) finished: its index lock, left by a kill,
-// removed, the commit checked out by force (nothing of anyone's there: an
-// idle worktree, its tracked files as committed before the move)
+// settleMove: a move under way is waited for, under the slots' lock (a
+// freshen claims none meanwhile); an interrupted one (its process gone) is
+// finished: its index.lock, left by a kill, removed, the commit checked out
+// by force. Nothing of anyone's is there: an idle worktree, its tracked
+// files as committed before the move
 func settleMove(worktree string) {
 	mark := moveMark(worktree)
 	f, err := os.Open(mark)
@@ -76,15 +74,12 @@ func settleMove(worktree string) {
 	_ = os.Remove(mark)
 }
 
-// Freshen: agent-freshen, the pool's idle worktrees of the repository at
-// repository moved to the target, one a time, so a spawn reusing one checks
-// out little. A slot taken, or its tracked files changed by hand, left be.
-// Interrupted (deck closed, a kill): its mark tells, the slot finished by
-// the next spawn or Freshen. One at a time: another under way, it does
-// nothing; the target moved while it ran, it goes again. What it did, a line
-// a slot
-//
-// Its usage: deck help agent-freshen (help/text/agent-freshen.txt)
+// Freshen: moves the pool's idle worktrees of repository to the target, one
+// at a time, so a spawn reusing one checks out little. A slot taken, or its
+// tracked files changed by hand, is left be. Interrupted (deck closed, a
+// kill): its mark tells, and the next spawn or Freshen finishes the slot.
+// Another one under way: it does nothing; the target moved while it ran: it
+// goes again. It prints one line a slot.
 func Freshen(repository string, out io.Writer) error {
 	root, err := git(repository, "rev-parse", "--show-toplevel")
 	if err != nil {
@@ -118,13 +113,12 @@ func Freshen(repository string, out io.Writer) error {
 	}
 }
 
-// freshenSlot: slot n's idle worktree moved to commit to, what came of it
 func freshenSlot(root string, n int, to string) string {
 	repo := filepath.Base(root)
 	slots := filepath.Join(slotsDir(), repo)
 	wt := slotWorktree(root, repo, n)
-	// Claimed under the slots' lock (no spawn takes it meanwhile, see
-	// Worktree), its mark locked as long as its git runs
+	// Claimed under the slots' lock, which no spawn takes meanwhile; its
+	// mark locked as long as its git runs
 	mark, why := func() (*os.File, string) {
 		lock, err := os.OpenFile(filepath.Join(slots, ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		if err != nil {
@@ -138,7 +132,7 @@ func freshenSlot(root string, n int, to string) string {
 		case !worktreeOf(root, wt):
 			return nil, "no worktree"
 		}
-		settleMove(wt) // one interrupted: finished first
+		settleMove(wt)
 		if head, _ := git(wt, "rev-parse", "HEAD"); head == to {
 			return nil, "there"
 		}
@@ -166,7 +160,7 @@ func freshenSlot(root string, n int, to string) string {
 	}
 	defer mark.Close()
 	cmd := exec.Command("git", "-C", wt, "checkout", "--quiet", "--detach", to)
-	cmd.ExtraFiles = []*os.File{mark} // the lock held by git too: freshen killed, git still at it, no one settles behind it
+	cmd.ExtraFiles = []*os.File{mark}
 	if err := cmd.Run(); err != nil {
 		return "its checkout failed (finished by the next spawn)"
 	}
@@ -175,8 +169,8 @@ func freshenSlot(root string, n int, to string) string {
 	return "moved to " + to[:min(12, len(to))]
 }
 
-// freshenBehind: agent-freshen on the repository at root, in a process of
-// its own (deck or the sweep closing, it goes on)
+// freshenBehind: in a process of its own, so it goes on when deck or the
+// sweep closes
 func freshenBehind(root string) {
 	if line := source.Command("agent-freshen", root); line != nil {
 		setsid(line...)

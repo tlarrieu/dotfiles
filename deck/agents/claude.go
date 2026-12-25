@@ -12,12 +12,8 @@ import (
 	"sync"
 )
 
-// Claude Code's adapter, as the shell's claude_<what> had it
-
-// version: claude's process name, as its binary names it (2.1.3, say)
 var version = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+$`)
 
-// args: a process's first arguments (n at most)
 func args(pid string, n int) []string {
 	b, err := os.ReadFile("/proc/" + pid + "/cmdline")
 	if err != nil {
@@ -30,8 +26,8 @@ func args(pid string, n int) []string {
 	return l
 }
 
-// claudeAlive: whether pid is a claude session (not its daemon, nor a
-// background session's pty host)
+// claudeAlive: a claude session, not its daemon nor a background session's
+// pty host
 func claudeAlive(pid string) bool {
 	if pid == "" || strings.Trim(pid, "0123456789") != "" {
 		return false
@@ -49,26 +45,25 @@ func claudeAlive(pid string) bool {
 	return true
 }
 
-// titled: transcript lines naming the session
 var titled = regexp.MustCompile(`"type":"(custom-title|agent-name|ai-title)"`)
 
-// titles: the transcripts' titles as read so far, by path: deck asks for
-// them each time an agent's state changes, a transcript only grows
+// titles: the transcripts' titles, as read so far, by path. A transcript
+// only grows, so the reads go on from there
 var titles struct {
 	sync.Mutex
 	of map[string]*titleRead
 }
 
-// titleRead: a transcript read up to read (a line's start), its last title
-// of each type
+// titleRead: a transcript read up to a line's start, with its last title of
+// each type
 type titleRead struct {
 	read int64
 	last map[string]*string
 }
 
-// claudeTitle: a session's title, from its transcript: the one set, else
-// its agent's name, else the one Claude gave it; cut to 90 characters. What
-// was written since it was last asked, read alone (shorter: rewritten, all of it)
+// claudeTitle: the one set, else its agent's name, else the one Claude gave
+// it; cut to 90 characters. Read from where it was last read; a shorter
+// transcript, rewritten, is read all
 func claudeTitle(transcript string) string {
 	f, err := os.Open(transcript)
 	if err != nil {
@@ -107,7 +102,6 @@ func claudeTitle(transcript string) string {
 	return ""
 }
 
-// line: a transcript's line, its title kept if it names one
 func (t *titleRead) line(line []byte) {
 	if !titled.Match(line) {
 		return
@@ -128,10 +122,9 @@ func (t *titleRead) line(line []byte) {
 	t.last[kind] = v
 }
 
-// claudeSkills: the skills a first prompt can call, a line each: their
-// name, a tab, their description, then (told) a tab, what they take, from
-// their SKILL.md's frontmatter (the name defaulting to their directory's): mine, then dir's (a repository's);
-// a name once
+// claudeSkills: the skills a first prompt can call, from their SKILL.md
+// frontmatter (the name defaulting to their directory's): mine, then dir's
+// (a repository's); a name once
 func claudeSkills(dir string) []string {
 	home, _ := os.UserHomeDir()
 	roots := []string{filepath.Join(home, ".claude", "skills")}
@@ -145,7 +138,7 @@ func claudeSkills(dir string) []string {
 		sort.Strings(files)
 		for _, file := range files {
 			if info, err := os.Stat(file); strings.HasPrefix(filepath.Base(filepath.Dir(file)), ".") || err != nil || !info.Mode().IsRegular() {
-				continue // as the shell's glob: hidden directories left out
+				continue // hidden directories left out, as a shell glob does
 			}
 			name, description, hint := frontmatter(file)
 			if name == "" {
@@ -164,8 +157,8 @@ func claudeSkills(dir string) []string {
 	return out
 }
 
-// frontmatter: a SKILL.md's name, description and argument-hint (from its "---" first
-// line to the next, the last of each, unquoted)
+// frontmatter: the last name, description and argument-hint between its
+// "---" lines, unquoted
 func frontmatter(file string) (name, description, hint string) {
 	data, err := os.ReadFile(file)
 	if err != nil {
@@ -193,7 +186,6 @@ func frontmatter(file string) (name, description, hint string) {
 	return name, description, hint
 }
 
-// unquote: a value without the quotes around it ("…" or '…')
 func unquote(s string) string {
 	if len(s) >= 2 && (s[0] == '"' && s[len(s)-1] == '"' || s[0] == '\'' && s[len(s)-1] == '\'') {
 		return s[1 : len(s)-1]

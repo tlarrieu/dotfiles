@@ -14,8 +14,8 @@ import (
 //go:embed assets
 var assets embed.FS
 
-// asset: the path of assets/name, written out to $XDG_CACHE_HOME/deck
-// when missing there or different; "" when it can't be
+// asset: the path of assets/name, written to $XDG_CACHE_HOME/deck when
+// missing or different there; "": when it can't be
 func asset(name string) string {
 	b, err := assets.ReadFile("assets/" + name)
 	if err != nil {

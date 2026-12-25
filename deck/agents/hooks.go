@@ -20,15 +20,13 @@ import (
 	"deck/source"
 )
 
-// ClaudeAsk: Claude Code's PermissionRequest hook (deck agent claude-ask):
-// lets deck answer what an agent asks, as its terminal can meanwhile,
-// whichever answers first. The request written to <requests>/<session>
-// (its id, the tool, its input, Claude's rules to stop asking), its answer
-// awaited in <requests>/<session>.answer (the id, Claude's decision), then
-// told Claude. Steps aside (no decision) once the agent no longer waits
-// (answered in its terminal), or after 10 minutes
-//
-// Its usage: deck help claude-ask (help/text/claude-ask.txt)
+// ClaudeAsk: Claude Code's PermissionRequest hook (deck agent claude-ask).
+// Deck answers what an agent asks, as its terminal can meanwhile, whichever
+// answers first. The request goes to <requests>/<session> (its id, the tool,
+// its input, Claude's rules to stop asking); its answer is awaited in
+// <requests>/<session>.answer (the id, Claude's decision), then told Claude.
+// Steps aside, no decision, once the agent no longer waits (answered in its
+// terminal), or after 10 minutes
 func ClaudeAsk(in io.Reader, out io.Writer) int {
 	var payload struct {
 		Session     string          `json:"session_id"`
@@ -67,8 +65,8 @@ func ClaudeAsk(in io.Reader, out io.Writer) int {
 	if files.Write(request, append(body, '\n'), 0o644) != nil {
 		return 0 // no request written: nothing to wait for
 	}
-	// Gone with it: its request, unless another's since (the next one
-	// asked, right as this one steps aside)
+	// Gone with it: its request, unless another's since (asked right as this
+	// one steps aside)
 	idOf := func(file string) (string, json.RawMessage) {
 		var r struct {
 			ID       any             `json:"id"`
@@ -90,8 +88,8 @@ func ClaudeAsk(in io.Reader, out io.Writer) int {
 	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	go func() { <-signals; cleanup(); os.Exit(1) }()
 
-	// Its state: attention once the hook beside this one told it (see
-	// claude-hook); after, anything else: answered in its terminal
+	// Its state: attention once the hook beside this one told it; after,
+	// anything else: answered in its terminal
 	waited := false
 	for range 2000 { // 0.3s each: 10 minutes
 		if info, err := os.Stat(answer); err == nil && info.Size() > 0 {
@@ -122,7 +120,6 @@ func ClaudeAsk(in io.Reader, out io.Writer) int {
 	return 0
 }
 
-// orNull: a JSON value missing as null
 func orNull(v json.RawMessage) json.RawMessage {
 	if len(bytes.TrimSpace(v)) == 0 {
 		return json.RawMessage("null")
@@ -144,9 +141,9 @@ var (
 	linearWrites = []string{"mcp__*linear*__save_*", "mcp__*linear*__create_*", "mcp__*linear*__update_*", "mcp__*linear*__delete_*"}
 )
 
-// changeKind: what a tool call changed: push (git push), github, linear; ""
-// for nothing. what: its command or code (a Linear tool's: its input, for
-// the tickets it names)
+// changeKind: what a tool call changed: push, github or linear; "" for
+// nothing. what: its command or code, or a Linear tool's input, for the
+// tickets it names
 func changeKind(tool, what string, input json.RawMessage) (kind, named string) {
 	named = what
 	switch {
@@ -157,8 +154,8 @@ func changeKind(tool, what string, input json.RawMessage) (kind, named string) {
 		case ghChange.MatchString(what):
 			kind = "github"
 		case ghAPI.MatchString(what):
-			// GraphQL: a mutation; REST: its method told, but GET (gh's -f,
-			// -F alone make it a POST: a GraphQL query's too, told above)
+			// GraphQL: a mutation. REST: its method, but GET, and gh's -f or
+			// -F alone make a POST: a GraphQL query's too
 			switch {
 			case ghGraphQL.MatchString(what):
 				if mutation.MatchString(what) {
@@ -191,9 +188,9 @@ func changeKind(tool, what string, input json.RawMessage) (kind, named string) {
 	return kind, named
 }
 
-// namedTickets: the tickets text names (their identifiers, the first 10,
-// sorted), those of teams the caches know (state: the trackers' cache
-// files' contents)
+// namedTickets: the tickets text names, of the teams caches knows:
+// identifiers, the first 10, sorted. caches: the trackers' cache files'
+// contents
 func namedTickets(text, caches string) []string {
 	teams := map[string]bool{}
 	for _, id := range ticketID.FindAllString(caches, -1) {
@@ -222,13 +219,11 @@ func namedTickets(text, caches string) []string {
 	return found
 }
 
-// ClaudeChanged: Claude Code's PostToolUse hook (deck agent claude-changed):
-// a tool call that changed something on GitHub or Linear, its trackers
-// rerun in the background, at once, and deck told which agent it was
-// (source.TouchedDir: a file a session). CLAUDE_CHANGED_DRY set: what it'd
-// do printed, not done
-//
-// Its usage: deck help claude-changed (help/text/claude-changed.txt)
+// ClaudeChanged: Claude Code's PostToolUse hook (deck agent claude-changed).
+// A tool call that changed something on GitHub or Linear reruns their
+// trackers in the background, at once, and tells deck which agent it was, a
+// file per session. CLAUDE_CHANGED_DRY set: what it'd do is printed, not
+// done
 func ClaudeChanged(in io.Reader, out io.Writer) int {
 	var payload struct {
 		Session string          `json:"session_id"`
@@ -255,8 +250,8 @@ func ClaudeChanged(in io.Reader, out io.Writer) int {
 		return 0
 	}
 
-	// The tickets named, for linear-projects and deck: those of teams the
-	// caches know (one unknown fails linear-projects' --ticket whole)
+	// The tickets named, of teams the caches know: one unknown would fail
+	// linear-projects' --ticket whole
 	linear := filepath.Join(source.StateHome(), "linear")
 	issues, _ := os.ReadFile(filepath.Join(linear, "issues", "issues.tsv"))
 	projects, _ := os.ReadFile(filepath.Join(linear, "projects", "projects.tsv"))
@@ -267,7 +262,8 @@ func ClaudeChanged(in io.Reader, out io.Writer) int {
 		return 0
 	}
 
-	// deck: told, the session's file written anew, kind and tickets tab separated
+	// told deck: the session's file written anew, kind and tickets tab
+	// separated
 	if dir := source.TouchedDir(); os.MkdirAll(dir, 0o755) == nil {
 		_ = files.Write(filepath.Join(dir, payload.Session), []byte(kind+"\t"+strings.Join(tickets, " ")+"\n"), 0o644)
 	}
@@ -289,7 +285,7 @@ func ClaudeChanged(in io.Reader, out io.Writer) int {
 	return 0
 }
 
-// jsonString: a JSON value as jq's tostring tells it (a string: as is)
+// jsonString: a JSON value as jq's tostring prints it; a string as is
 func jsonString(v json.RawMessage) string {
 	var s string
 	if json.Unmarshal(v, &s) == nil {

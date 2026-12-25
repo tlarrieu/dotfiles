@@ -16,14 +16,11 @@ import (
 	"deck/source"
 )
 
-// FakeAgent: deck agent fake [--context <instructions>] [-- <prompt>]: the
-// fake harness's agent: answers each prompt by echoing it, telling deck
-// agent state each step as a harness's hooks would. Prompts: the first on
-// the command line, then one a line of in: "?…" asks something back
-// (attention, until the next line), "!…" asks permission to run its tool (a
-// sleep of $FAKE_TOOL_SECONDS, default 2: attention until the next line
-// grants it, then running, nothing told, until it's over); /quit, or in's
-// end, ends the session. Each answer takes $FAKE_AGENT_DELAY seconds
+// FakeAgent: deck agent fake [--context <instructions>] [-- <prompt>].
+// Prompts: the first on the command line, then one a line of in: "?…" asks
+// something back, "!…" asks permission to run its tool (a sleep of
+// $FAKE_TOOL_SECONDS, default 2, after the next line grants it); /quit, or
+// in's end, ends the session. Each answer takes $FAKE_AGENT_DELAY seconds
 // (default 1)
 func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 	if len(args) > 0 && args[0] == "--stream" {
@@ -59,8 +56,8 @@ func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 	}
 	cwd, _ := os.Getwd()
 
-	// tell: deck agent state <state> [options] for this session (a child of
-	// ours: agent state finds this process up its parents)
+	// tell: deck agent state for this session; a child of ours, so agent
+	// state finds this process up its parents
 	tell := func(st string, extra ...string) {
 		line := append([]string{"agent", "state", st, "--harness", "fake", "--session", session,
 			"--transcript", transcript, "--cwd", cwd}, extra...)
@@ -70,8 +67,7 @@ func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 	}
 	titled := false
 	record := func(kind, text string) { fakeRecord(transcript, kind, text) }
-	// sleep: seconds of env's (fallback when unset), a child sleep: a tool
-	// fakeTools finds
+	// sleep: a child sleep, the one fakeTools finds
 	sleep := func(env, fallback string) {
 		_ = exec.Command("sleep", cmp.Or(os.Getenv(env), fallback)).Run()
 	}
@@ -94,7 +90,6 @@ func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 
 	lines := bufio.NewScanner(in)
 	lines.Buffer(nil, 16<<20)
-	// turn: prompt p answered
 	turn := func(p string) {
 		first, _, _ := strings.Cut(p, "\n")
 		record("prompt", p)
@@ -136,13 +131,12 @@ func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 	return 0
 }
 
-// fakeTranscript: a session's transcript, its directory made
+// fakeTranscript: makes the session's directory too
 func fakeTranscript(session string) (string, error) {
 	dir := filepath.Join(source.StateHome(), "agents-fake")
 	return filepath.Join(dir, session+".jsonl"), os.MkdirAll(dir, 0o755)
 }
 
-// fakeRecord: kind's text, added to transcript
 func fakeRecord(transcript, kind, text string) {
 	line, _ := json.Marshal(map[string]string{"kind": kind, "text": text})
 	f, err := os.OpenFile(transcript, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)

@@ -12,8 +12,7 @@ import (
 	"time"
 )
 
-// FakeIn, FakeOut: what fakeStream reads and says, a JSON line each (see
-// deck/agentd's fake adapter, which speaks it)
+// FakeIn, FakeOut: what fakeStream reads and says, a JSON line each
 type FakeIn struct {
 	Type     string          `json:"type"` // prompt (Text), interrupt, answer (ID, Decision), set, mcp (ID: what, Text), cost, note (Text)
 	Text     string          `json:"text,omitempty"`
@@ -31,12 +30,11 @@ type FakeOut struct {
 	Input       json.RawMessage `json:"input,omitempty"`
 }
 
-// fakeStream: deck agent fake --stream --session <id>: the fake agent
-// without a terminal, run by deck's daemon: JSON lines in and out, its
-// state told by them only. Each prompt echoed a word at a time, over
-// $FAKE_AGENT_DELAY seconds (default 1), one after the other; "!…" asks
-// to run it first, its answer (the decision as given) said; "/crash"
-// exits at once, as a harness failing; in's end ends the session
+// fakeStream: deck agent fake --stream --session <id>, without a terminal,
+// run by the daemon: JSON lines in and out. Each prompt is echoed a word at
+// a time, over $FAKE_AGENT_DELAY seconds (default 1). "!…" asks to run it
+// first; "/crash" exits at once, as a harness failing; in's end ends the
+// session
 func fakeStream(args []string, in io.Reader, out, errs io.Writer) int {
 	if len(args) != 2 || args[0] != "--session" || args[1] == "" {
 		fmt.Fprintln(errs, "usage: deck agent fake --stream --session <id>")

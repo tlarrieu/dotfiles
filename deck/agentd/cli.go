@@ -17,7 +17,6 @@ import (
 	"deck/agents"
 )
 
-// Main: deck agentd [<command>]: the daemon, or a client of it
 func Main(args []string, out, errs io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(errs, "deck agentd: "+strings.TrimSpace(err.Error()))
@@ -154,7 +153,6 @@ func Main(args []string, out, errs io.Writer) int {
 	return 0
 }
 
-// terminal: whether f is one
 func terminal(f *os.File) bool { return term.IsTerminal(f.Fd()) }
 
 // environment: env, an agent's, but what tells the terminal, or the agent,
@@ -174,8 +172,8 @@ func environment(env []string) []string {
 	return out
 }
 
-// run: the daemon, until it's told to stop, its agents then stopped too,
-// for the next to resume; one before us, or its program, had some: ours
+// run: the daemon, until told to stop; its agents stopped too, for the next
+// to resume. The ones a program before us had are ours
 func run(errs io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(errs, "deck agentd: "+err.Error())

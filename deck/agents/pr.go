@@ -20,10 +20,9 @@ import (
 	"deck/work"
 )
 
-// prJob: what an agent-pr task's texts depend on
 type prJob struct {
 	task, repo, number string
-	clone              string // where the user pushes from (theirs)
+	clone              string // where the user pushes from
 	own                bool   // --prompt: the user's own task
 	onIt               bool   // given to the agent on it already
 	inPlace            bool   // in a checkout of mine, its head branch's
@@ -32,12 +31,12 @@ type prJob struct {
 	local              string // the branch its worktree is on, its head's
 	unusable           string // why its worktree is on none
 	bots, ignored      []string
-	watch              string // how its harness waits on a CI job
+	watch              string
 }
 
-// texts: the rules an agent-pr agent works by (its system prompt, or
-// ahead of its task's prompt when given to the agent on it) and its
-// task's prompt (--prompt: the user's own, as typed)
+// texts: the rules an agent-pr agent works by (its system prompt, or ahead
+// of the task's prompt when it's given to the agent on it), and the task's
+// prompt (--prompt: the user's own, as typed)
 func (j prJob) texts(ownPrompt string) (rules, prompt string) {
 	fresh := !j.onIt && !j.inPlace
 	pullRef := "refs/remotes/pull/" + j.number
@@ -103,13 +102,11 @@ func (j prJob) texts(ownPrompt string) (rules, prompt string) {
 	return unwrap(prText(rules, vars)), prompt
 }
 
-// prText: text's $names (${names}) expanded from vars (none: empty), as
-// the script's heredocs had them
+// prText: text's ${names} expanded from vars; one missing from vars is empty
 func prText(text string, vars map[string]string) string {
 	return os.Expand(text, func(name string) string { return vars[name] })
 }
 
-// shellQuoted: s single-quoted, as bash's ${s@Q} puts it
 func shellQuoted(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 var (
@@ -117,9 +114,8 @@ var (
 	item  = regexp.MustCompile(`^[[:space:]]*([0-9]+|[a-z])\. |^[[:space:]]*- `)
 )
 
-// unwrap: a text wrapped to be read in the code, a paragraph a line (its
-// agent's terminal wraps them to its width): a paragraph ends at a blank
-// line; an item (1., a., -) starts a line of its own (as indented), the
+// unwrap: a paragraph becomes a line, as the terminal wraps it to its width;
+// a blank line ends one. An item (1., a., -) starts a line of its own, the
 // lines under it joining it
 func unwrap(text string) string {
 	var out []string
@@ -148,8 +144,8 @@ func unwrap(text string) string {
 	return strings.TrimRight(strings.Join(out, "\n"), "\n")
 }
 
-// worktreeAgent: the session of the live agent working in the checkout at
-// dir (the one wanting me the most of them); "" when none
+// worktreeAgent: the one wanting me most of those in the checkout at dir;
+// "": none
 func worktreeAgent(dir string) string {
 	wanted, err := filepath.EvalSymlinks(dir)
 	if err != nil {
@@ -171,8 +167,7 @@ func worktreeAgent(dir string) string {
 	return best
 }
 
-// nothingToPush: whether a checkout has nothing to commit nor push (none:
-// nothing either)
+// nothingToPush: nothing to commit nor push; none: nothing either
 func nothingToPush(dir string) bool {
 	if dir == "" {
 		return true
@@ -182,7 +177,6 @@ func nothingToPush(dir string) bool {
 	return status == "" && ahead == ""
 }
 
-// checkedOut: where clone's worktrees have branch checked out ("": nowhere)
 func checkedOut(clone, branch string) string {
 	list, _ := git(clone, "worktree", "list", "--porcelain")
 	at := ""
@@ -197,8 +191,7 @@ func checkedOut(clone, branch string) string {
 	return ""
 }
 
-// nothingToFix: whether one of mine has nothing to fix, by merge-queue's
-// cache (not in it: no telling)
+// nothingToFix: by merge-queue's cache; not in it: no telling
 func nothingToFix(repo, number string) bool {
 	out, _ := source.Run("merge-queue", "--cached")
 	zero := func(v string) bool { // - for none: 0
@@ -216,9 +209,6 @@ func nothingToFix(repo, number string) bool {
 	return false
 }
 
-// PR: agent-pr, an agent on a pull request
-//
-// Its usage: deck help agent-pr (help/text/agent-pr.txt)
 func PR(args []string, errs io.Writer) int {
 	own, ownPrompt, send, at := false, "", false, ""
 	for len(args) > 0 {
@@ -258,7 +248,7 @@ func PR(args []string, errs io.Writer) int {
 		task = ""
 	}
 	if task == "push" && own {
-		task = "" // its prompt its own
+		task = ""
 	}
 	if task == "push" {
 		send = true // to the agent on it only
@@ -301,8 +291,6 @@ func PR(args []string, errs io.Writer) int {
 		return 1
 	}
 
-	// One spawn on it at a time: from telling whether an agent is on it to
-	// marking this one under way
 	if err := os.MkdirAll(source.AgentsDir(), 0o755); err != nil {
 		return fail(err.Error())
 	}
@@ -315,8 +303,7 @@ func PR(args []string, errs io.Writer) int {
 	defer unlock()
 
 	// An agent on it already, or working where its branch is checked out:
-	// it, rather than another one (--in: the one working there only; freed
-	// since deck read it: as if not given)
+	// that one, rather than another (--in: the one working there only)
 	if at != "" && worktreeAgent(at) == "" && !hold(at) {
 		at = ""
 	}
@@ -357,8 +344,8 @@ func PR(args []string, errs io.Writer) int {
 		checkout = at
 	} else if checkout != "" {
 		// A stopped agent's worktree: its slot held a minute, unless a sweep
-		// freed it since (a pool's stays, detached: see free), its branch
-		// checked out nowhere then
+		// freed it since. A pool's stays, detached; its branch checked out
+		// nowhere then
 		if _, held := holdSlot(checkout); !held || checkedOut(clone, branch) != checkout {
 			checkout = ""
 		}
@@ -395,7 +382,7 @@ func PR(args []string, errs io.Writer) int {
 				"The agent is "+orElse(busy, "gone")+": "+told+" not sent to it (click to jump to it)")
 			return 0
 		}
-		// Mine: as typed (it has its rules already)
+		// As typed: it has its rules already
 		if own {
 			if err := Send(session, ownPrompt); err != nil {
 				return fail("its agent wasn't told: " + err.Error())
@@ -404,7 +391,6 @@ func PR(args []string, errs io.Writer) int {
 		}
 	}
 
-	// Nothing to fix on one of mine, by merge-queue's cache
 	if task == "fix" && !own && nothingToFix(repo, number) {
 		_ = exec.Command("notify-send", "--app-name=github", "GitHub",
 			"Nothing to fix on "+pr+": no conflict, no unresolved review thread, no open comment, no failing CI (refresh with r in deck if that just changed)").Run()
@@ -424,7 +410,7 @@ func PR(args []string, errs io.Writer) int {
 	}
 
 	if session == "" {
-		// Going ahead: under way, until its agent is up
+		// Under way, until its agent is up
 		spawning = spawningMark(pr)
 		_ = os.WriteFile(spawning, nil, 0o644)
 		_ = os.Remove(filepath.Join(source.AgentsDir(), ".unspawned."+strings.Replace(pr, "/", ":", 1)))
@@ -439,9 +425,9 @@ func PR(args []string, errs io.Writer) int {
 	head := ""
 	if session == "" && inPlace == "" {
 		// The pull request's latest commit, whichever fork its branch lives
-		// in, kept as a remote-tracking ref (a commit it lacks reads as
-		// mine, not pushed yet): here already (prefetched for a review, my
-		// own branch), as is; else fetched
+		// in, kept as a remote-tracking ref. A commit it lacks reads as
+		// mine, not pushed yet: here already (prefetched for a review, my
+		// own branch), as is; else fetched.
 		if !hasCommit(clone, headOid) || exec.Command("git", "-C", clone, "update-ref", pullRef, headOid).Run() != nil {
 			if why := fetchPull(clone, pr, number, pullRef); why != "" {
 				return fail("could not fetch " + pr + " (" + why + ")")
@@ -461,8 +447,8 @@ func PR(args []string, errs io.Writer) int {
 
 	if task == "fix" || task == "push" {
 		// Its worktree checks out my local copy of its head branch,
-		// fast-forwarded to its latest commit (created when missing): not
-		// when it holds commits the pull request doesn't
+		// fast-forwarded to its latest commit (created when missing), not
+		// when it holds commits the pull request doesn't.
 		onBranch := func(dir string) {
 			if current, _ := git(dir, "branch", "--show-current"); branch != "" && current == branch {
 				job.local = branch
@@ -498,7 +484,6 @@ func PR(args []string, errs io.Writer) int {
 	}
 	rules, prompt := job.texts(ownPrompt)
 
-	// What deck tells of the task's prompt: the task, the pull request
 	label := "agent-pr: " + task + " #" + number
 	if task == "push" {
 		label = "agent-pr: push & resolve #" + number
@@ -516,7 +501,7 @@ func PR(args []string, errs io.Writer) int {
 		return 0
 	}
 
-	// Its first prompt in its mark, for deck to show while it starts
+	// For deck to show while it starts
 	if !own {
 		_ = PromptTold(prompt, label)
 	}
@@ -536,24 +521,19 @@ func PR(args []string, errs io.Writer) int {
 	return Spawn(prompt, errs)
 }
 
-// oid: a full commit id
 var oid = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
 
-// hasCommit: whether clone has commit id (a full one) already
 func hasCommit(clone, id string) bool {
 	return oid.MatchString(id) && exec.Command("git", "-C", clone, "cat-file", "-e", id+"^{commit}").Run() == nil
 }
 
-// fetchTraces: where a pull request's fetch keeps its traces (git's,
-// ssh's) when it fails, a week at most: what it waited on, told
+// fetchTraces: where a failed fetch keeps its traces (git's, ssh's), a week
+// at most
 func fetchTraces() string { return filepath.Join(source.StateHome(), "deck", "fetch-traces") }
 
-// fetchPull: pull request pr's latest commit (number's head) fetched from
-// origin into ref, a minute at most (its SSH connection: 15 seconds, my own
-// ssh command's options kept); "" fetched, else why not: git's error, or its
-// timeout, the traces kept said where: git's timings, its packets (timed),
-// ssh's debug log (where it got to: connected, authenticated through the
-// agent, answered)
+// fetchPull: pr's latest commit fetched from origin into ref, a minute at
+// most. "": fetched; else why not, with the traces kept: git's timings, its
+// packets, ssh's debug log (how far it got)
 func fetchPull(clone, pr, number, ref string) string {
 	dir := fetchTraces()
 	_ = os.MkdirAll(dir, 0o700)
@@ -572,7 +552,8 @@ func fetchPull(clone, pr, number, ref string) string {
 	cmd.Env = append(os.Environ(), "GIT_TRACE2_PERF="+traces[0], "GIT_TRACE_PACKET="+traces[1])
 	if os.Getenv("GIT_SSH") == "" { // an ssh program of mine, not a command: as is
 		// My ssh command (the clone's, the environment's), else ssh, its
-		// connection given 15 seconds, its debug log kept (where it got to)
+		// connection given 15 seconds, its debug log kept to show how far it
+		// got
 		ssh := cmp.Or(os.Getenv("GIT_SSH_COMMAND"), "ssh")
 		if own, _ := git(clone, "config", "core.sshCommand"); own != "" && os.Getenv("GIT_SSH_COMMAND") == "" {
 			ssh = own

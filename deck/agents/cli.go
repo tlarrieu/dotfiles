@@ -9,9 +9,8 @@ import (
 	"time"
 )
 
-// Main: deck agent <state|list|sweep|worktree|hold|warm|freshen|spawn|jump|pr|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]: the agent
-// scripts of that name (agent-state, agent-list), their
-// wrappers on it
+// Main: deck agent <command> [<argument>…]: the agent scripts, behind
+// wrappers of their names
 func Main(args []string, out, errs io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(errs, "usage: deck agent <state|list|sweep|worktree|hold|warm|freshen|spawn|jump|pr|notify|claude-hook|claude-ask|claude-changed|setup|setup-wait|spawn-times|fake> [<argument>…]")

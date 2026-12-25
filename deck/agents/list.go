@@ -17,15 +17,9 @@ import (
 	"deck/source"
 )
 
-// List: agent-list, the live agents, as records of fields started, state,
-// since, session, project and pr; ordered by project (deck's
-// agents.projects, in order, then their agent worktrees, by slot, then the
-// others by name), then by start time. Prunes the sessions gone, those
-// continued in another; tells interrupted ones idle, those granted what
-// they asked or with subagents at work running, those whose turn left
-// something running monitoring
-//
-// Its usage: deck help agent-list (help/text/agent-list.txt)
+// List: the live agents, as records of started, state, since, session,
+// project and pr, ordered by project (deck's agents.projects first), then by
+// start time. Prunes the sessions gone, and those continued in another.
 func List(out io.Writer) int {
 	var rows []string
 	files, _ := filepath.Glob(filepath.Join(source.AgentsDir(), "*"))
@@ -41,7 +35,7 @@ func List(out io.Writer) int {
 		}
 		if info.IsDir() {
 			if s, err := os.Stat(strings.TrimSuffix(f, ".subagents")); err != nil || !s.Mode().IsRegular() {
-				_ = os.RemoveAll(f) // its session gone
+				_ = os.RemoveAll(f)
 			}
 			continue
 		}
@@ -59,7 +53,7 @@ func List(out io.Writer) int {
 	return 0
 }
 
-// listed1: an agent's row, from its state file (false: none)
+// listed1: an agent's row from its state file; false: none
 func listed1(f string) (string, bool) {
 	session := filepath.Base(f)
 	a, ok := readFile(f)
@@ -67,7 +61,7 @@ func listed1(f string) (string, bool) {
 		return "", false
 	}
 	h := a["harness"]
-	// (never half written: no pid means none)
+	// never half written: no pid means none
 	if !aliveAs(a["pid"], h) {
 		_ = os.RemoveAll(f)
 		_ = os.RemoveAll(f + ".subagents")
@@ -75,8 +69,8 @@ func listed1(f string) (string, bool) {
 		return "", false
 	}
 	state := a["state"]
-	// Continued in another session, it shows that one: a view on it, kept
-	// as such, no agent of its own
+	// Continued in another session, which it shows: a view, not an agent of
+	// its own
 	if state == "view" {
 		return "", false
 	}
@@ -87,13 +81,13 @@ func listed1(f string) (string, bool) {
 		unnotify(session)
 		return "", false
 	}
-	// No transcript, waiting on me: a view that handed its first prompt
-	// over to a background session; no agent to show
+	// No transcript, waiting on me: a view whose first prompt went to a
+	// background session; no agent to show
 	if t, err := os.Stat(a["transcript"]); (err != nil || !t.Mode().IsRegular()) && state == "attention" && a["daemon"] != "yes" {
 		return "", false
 	}
 	switch {
-	case a["daemon"] == "yes": // its states: known, not guessed
+	case a["daemon"] == "yes":
 	case state == "running":
 		if _, ok := do(h, "interrupted", a["transcript"]); ok {
 			state = "idle"
@@ -104,8 +98,8 @@ func listed1(f string) (string, bool) {
 		}
 	case state == "done":
 		if Displayed(a["window"], a["listen_on"], a["kitty_window"]) {
-			// Read again: a hook may have written it while we looked, or
-			// removed it (the session ending)
+			// Read again: a hook may have written or removed it while we
+			// looked
 			again, ok := readFile(f)
 			if !ok || again["pid"] == "" {
 				return "", false
@@ -132,9 +126,9 @@ func listed1(f string) (string, bool) {
 			state = "running"
 		}
 	}
-	// Waiting on me, running a tool it didn't as it asked: I granted it (a
-	// permission, which no hook tells), at work again. Unless a subagent
-	// asks: another's tool proves nothing
+	// Waiting on me, running a tool it didn't run as it asked: I granted it
+	// (a permission, which no hook tells), so at work again. Unless a
+	// subagent asks: another's tool proves nothing
 	if state == "attention" && a["daemon"] != "yes" && !subagentAsks(subs) && granted(h, a["pid"], a["tools"]) {
 		state = "running"
 		unnotify(session)
@@ -145,7 +139,8 @@ func listed1(f string) (string, bool) {
 		}
 	}
 	// None as of its last hook: its branch may have got a pull request
-	// since, its prompt may name one (the first hooks run before it lands)
+	// since, or its prompt may name one (the first hooks run before it
+	// lands)
 	pr := a["pr"]
 	if pr == "" || pr == "-" {
 		pr = sessionPR(h, a["transcript"], a["root"])
@@ -153,7 +148,6 @@ func listed1(f string) (string, bool) {
 	return strings.Join([]string{a["started"], state, orElse(a["since"], "-"), session, a["project"], orElse(pr, "-")}, "\t"), true
 }
 
-// subagentAsks: whether one of a session's subagents waits on me
 func subagentAsks(dir string) bool {
 	markers, _ := filepath.Glob(filepath.Join(dir, "*"))
 	for _, m := range markers {
@@ -168,8 +162,8 @@ func subagentAsks(dir string) bool {
 	return false
 }
 
-// granted: whether agent pid runs a tool it didn't run as it asked (tools:
-// those it did, comma separated); never, its harness telling no tools
+// granted: whether pid runs a tool it didn't run as it asked (tools: those
+// it did, comma separated); never when its harness tells no tools
 func granted(h, pid, tools string) bool {
 	out, _ := do(h, "tools", pid)
 	for _, t := range strings.Split(out, "\n") {
@@ -182,9 +176,8 @@ func granted(h, pid, tools string) bool {
 
 var slotted = regexp.MustCompile(`-[0-9]+$`)
 
-// order: rows by project (deck's agents.projects, in order, then their
-// agent worktrees, <project>-<slot>, by slot, then the others by name),
-// then by start time, as sort(1) has it
+// order: by project (deck's agents.projects first, then their agent
+// worktrees by slot, then the others by name), then by start time
 func order(rows []string) []string {
 	if len(rows) == 0 {
 		return nil
@@ -227,12 +220,9 @@ func order(rows []string) []string {
 	return out
 }
 
-// ClaudeHook: deck agent claude-hook, Claude Code's hooks told agent-state:
-// what one says (its payload on stdin), as <idle|running|done|attention|
-// end|subagent>. Idle reminders' and auth notices' notifications aside;
-// what an attention is for; a turn's last words; new turns; subagents
-//
-// Its usage: deck help claude-hook (help/text/claude-hook.txt)
+// ClaudeHook: deck agent claude-hook, Claude Code's hook telling agent-state
+// its payload's state, as <idle|running|done|attention|end|subagent>. Idle
+// reminders' and auth notices' notifications set aside.
 func ClaudeHook(args []string, in io.Reader, errs io.Writer) int {
 	if len(args) == 0 {
 		return 0
@@ -278,8 +268,8 @@ func ClaudeHook(args []string, in io.Reader, errs io.Writer) int {
 			spawnMark(phase[1])
 		}
 	}
-	// One deck's daemon runs: its state is the daemon's to tell; its
-	// subagents aren't, on it (its session may have changed)
+	// Run by deck's daemon: its state is the daemon's to tell; its subagents
+	// aren't, on it (its session may have changed)
 	if id := os.Getenv("DECK_AGENT"); id != "" {
 		if p.AgentID == "" || state != "subagent" && state != "running" {
 			return 0

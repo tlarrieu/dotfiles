@@ -16,14 +16,11 @@ import (
 	"deck/agentd/wire"
 )
 
-// A shell command of mine (deck's !, as Claude Code's): run where an agent
-// is, in its environment; told it, with what it printed, as a note: no
-// turn for it. At work: once its turn's over
+// A shell command of mine (deck's !): run in an agent's environment, told it
+// as a note, no turn for it. At work: once its turn's over
 
-// shellMost: how much of what a command prints an agent's told
 const shellMost = 30000
 
-// shell: line run for it; once it's over: told
 func (a *agent) shell(line string) error {
 	if strings.TrimSpace(line) == "" {
 		return errors.New("no command")
@@ -39,7 +36,7 @@ func (a *agent) shell(line string) error {
 	}
 	env = append(environment(env), a.kept.Own...)
 	shell := "bash"
-	for _, e := range env { // as Claude's: mine, one of those it knows
+	for _, e := range env {
 		if s, ok := strings.CutPrefix(e, "SHELL="); ok && slices.Contains([]string{"bash", "zsh"}, filepath.Base(s)) {
 			shell = s
 		}
@@ -77,7 +74,6 @@ func (a *agent) shell(line string) error {
 	return nil
 }
 
-// most: s, its middle left out past shellMost
 func most(s string) string {
 	s = strings.TrimSpace(strings.ToValidUTF8(s, ""))
 	r := []rune(s)
@@ -87,14 +83,13 @@ func most(s string) string {
 	return string(r[:shellMost/2]) + fmt.Sprintf("\n… (%d characters left out)\n", len(r)-shellMost) + string(r[len(r)-shellMost/2:])
 }
 
-// killShells: my commands running ended (a.mu held)
+// killShells: a.mu held
 func (a *agent) killShells() {
 	for c := range a.shells {
 		_ = syscall.Kill(-c.Process.Pid, syscall.SIGTERM)
 	}
 }
 
-// can: what it can be told
 func (a *agent) can() *wire.Options {
 	a.mu.Lock()
 	defer a.mu.Unlock()

@@ -13,14 +13,9 @@ import (
 	"deck/source"
 )
 
-// The agents' lifecycle (for agent-state, agent-list and the rest): their state files, their
-// notifications, what they work on
-
-// file: a session's state file
 func file(session string) string { return filepath.Join(source.AgentsDir(), session) }
 
-// readFile: a state file's fields (none: missing), its harness defaulting
-// to the default one's
+// readFile: false: missing. Its harness defaults to the default one's
 func readFile(path string) (source.Record, bool) {
 	r, ok := source.ReadState(path)
 	if ok && r["harness"] == "" {
@@ -29,7 +24,7 @@ func readFile(path string) (source.Record, bool) {
 	return r, ok
 }
 
-// writeFile: a state file, what's missing as -
+// writeFile: missing fields written as -
 func writeFile(path string, r source.Record) error {
 	values := make([]string, len(source.AgentFields))
 	for i, f := range source.AgentFields {
@@ -41,7 +36,7 @@ func writeFile(path string, r source.Record) error {
 	return files.Write(path, []byte(strings.Join(values, " ")+"\n"), 0o600)
 }
 
-// detach: a command run, not waited for (its output dropped)
+// detach: not waited for, its output dropped
 func detach(name string, args ...string) {
 	cmd := exec.Command(name, args...)
 	if cmd.Start() == nil {
@@ -49,20 +44,19 @@ func detach(name string, args ...string) {
 	}
 }
 
-// setsid: a command run in a session of its own, outliving us (setsid -f)
+// setsid: a command outliving us, in a session of its own
 func setsid(args ...string) { _ = exec.Command("setsid", append([]string{"-f"}, args...)...).Run() }
 
-// refreshPanel: awesome's agents panel told to reread them
 func refreshPanel() { detach("awesome-client", `awesome.emit_signal("agents::update")`) }
 
-// notification: where an agent's notification id is kept (a dot file: no
+// notification: the file keeping an agent's notification id (a dot file: no
 // session's)
 func notification(session string) string {
 	return filepath.Join(source.AgentsDir(), "."+session+".notification")
 }
 
-// notifyScript: notify's, detached: the notification, its id kept,
-// clicked: agent-jump to it ($1: deck)
+// notifyScript: detached; its notification's id kept; a click runs
+// agent-jump ($1: deck)
 const notifyScript = `
     notify-send --app-name=agents ${8:+--icon="$8"} --urgency="$3" ${6:+--replace-id="$6"} \
       --action=default=Jump --print-id --wait "$4" "$5" | {
@@ -70,15 +64,13 @@ const notifyScript = `
       read -r action && [ "$action" = default ] && exec "$1" agent jump "$2"
     }`
 
-// notify: a notification about an agent which, clicked, jumps to it; one
-// per agent, a newer one replacing it, under its harness's icon
+// notify: one per agent, a newer one replacing it
 func notify(session, h, urgency, title, body string) {
 	id, _ := os.ReadFile(notification(session))
 	setsid("sh", "-c", notifyScript, "sh", source.Bin(), session, urgency, title, body,
 		strings.TrimRight(string(id), "\n"), notification(session), brand(h, "icon"))
 }
 
-// unnotify: an agent's notification closed, once outdated
 func unnotify(session string) {
 	id, err := os.ReadFile(notification(session))
 	if err != nil {
@@ -90,9 +82,9 @@ func unnotify(session string) {
 		strings.TrimRight(string(id), "\n"))
 }
 
-// Displayed: whether a terminal is on screen: its X window visible in
-// awesome and, kitty's remote control reachable, its tab active ("-":
-// unknown): what's done there is seen
+// Displayed: its X window visible in awesome, and its kitty tab active when
+// kitty's remote control is reachable; "-": unknown. What's done there is
+// seen
 func Displayed(window, socket, id string) bool {
 	if window == "" || strings.Trim(window, "0123456789") != "" {
 		return false
@@ -138,13 +130,11 @@ func Displayed(window, socket, id string) bool {
 	return false
 }
 
-// prompted: agent-pr's agents' first prompts, naming their pull request
 var prompted = regexp.MustCompile(`^(Fix|Review) https://github\.com/([^/\s]+/[^/\s]+)/pull/([0-9]+)`)
 
-// sessionPR: the pull request a session works on (<owner/repo>#<number>,
-// "": none): the one its first prompt names, else the one agent-pr spawned
-// it on (a mark in its worktree's git dir), else the one of mine its
-// branch is
+// sessionPR: <owner/repo>#<number>; "": none. The one its first prompt
+// names, else the one agent-pr spawned it on (a mark in its worktree's git
+// dir), else the one of mine its branch is
 func sessionPR(h, transcript, root string) string {
 	if prompt, ok := do(h, "first_prompt", transcript); ok {
 		if m := prompted.FindStringSubmatch(prompt); m != nil {
@@ -165,8 +155,8 @@ func sessionPR(h, transcript, root string) string {
 	return branchPR(root)
 }
 
-// branchPR: the pull request of mine (merge-queue's cache) whose head
-// branch the worktree at root is on, in the repository its origin is
+// branchPR: the pull request of mine (merge-queue's cache) whose head branch
+// root's worktree is on, in the repository its origin is
 func branchPR(root string) string {
 	cache := filepath.Join(source.StateHome(), "github", "merge-queue", "queue.tsv")
 	data, err := os.ReadFile(cache)
@@ -214,8 +204,8 @@ func branchPR(root string) string {
 	return ""
 }
 
-// name: an agent's, for notifications: its project, then its pull request
-// (#<number>; sentry:<id>, linear:<id>: as is) or its session's title
+// name: for notifications: its project, then its pull request (#<number>;
+// sentry:<id>, linear:<id> as is), or its session's title
 func name(project, pr, h, transcript string) string {
 	switch {
 	case strings.Contains(pr, "/") && strings.Contains(pr[strings.Index(pr, "/"):], "#"):

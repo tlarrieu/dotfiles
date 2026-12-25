@@ -15,18 +15,15 @@ import (
 	"deck/source"
 )
 
-// A spawn's phases, timed: each a line of spawnTimesFile, "<unix ms> <its
-// id> <phase>", the id in DECK_SPAWN (set by agent-pr or agent-spawn, the
-// first of them; its agent's shell exporting it, its harness's hooks read
-// it too, see ClaudeHook). Told by deck agent spawn-times
+// A spawn's phases, timed: a line each, "<unix ms> <its id> <phase>", the id
+// in DECK_SPAWN (set by agent-pr or agent-spawn, the first of them; the
+// agent's shell exports it, and its harness's hooks read it too).
 
-// spawnTimesFile: where spawns' phases are kept
 func spawnTimesFile() string { return filepath.Join(source.StateHome(), "deck", "spawn-times") }
 
-// spawnTimesKept: the lines kept, the oldest dropped past them
 const spawnTimesKept = 2000
 
-// spawnID: this spawn's id (DECK_SPAWN), one made and set if none yet
+// spawnID: DECK_SPAWN, made and set if none yet
 func spawnID() string {
 	if id := os.Getenv("DECK_SPAWN"); id != "" {
 		return id
@@ -36,7 +33,7 @@ func spawnID() string {
 	return id
 }
 
-// spawnMark: phase reached now, for this spawn (none: nothing kept)
+// spawnMark: for this spawn (none: nothing kept)
 func spawnMark(phase string) {
 	id := os.Getenv("DECK_SPAWN")
 	if id == "" {
@@ -61,7 +58,6 @@ func spawnMark(phase string) {
 	}
 }
 
-// spawnMarked: whether this spawn reached phase already
 func spawnMarked(phase string) bool {
 	id := os.Getenv("DECK_SPAWN")
 	if id == "" {
@@ -71,8 +67,8 @@ func spawnMarked(phase string) bool {
 	return err == nil && strings.Contains(string(b), " "+id+" "+phase+"\n")
 }
 
-// SpawnTimes: deck agent spawn-times [n]: the last n spawns (5), each its
-// phases, how long after its first, how long after the one before
+// SpawnTimes: the last n spawns (5), each its phases: how long after its
+// first, and after the one before
 func SpawnTimes(args []string, out io.Writer) int {
 	n := 5
 	if len(args) > 0 {

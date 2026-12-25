@@ -9,7 +9,6 @@ import (
 	"deck/source"
 )
 
-// The wire's, as said here
 type (
 	Event   = wire.Event
 	Info    = wire.Info
@@ -31,11 +30,9 @@ const (
 	Asked    = wire.Asked
 	Answered = wire.Answered
 
-	// controlled: what an adapter tells its agent alone: its harness's
-	// answer to a set, a title, by its id (ToolID); what it can be told
-	// (Options). used: how much of its context is (Tokens); compacted: less
-	// is now, how much isn't told; limited: how much of the account's
-	// usage limits is used (Limits)
+	// controlled: an answer to a set or a title, by its id (ToolID), or what
+	// it can be told (Options). used: Tokens. compacted: how much isn't
+	// told. limited: Limits
 	controlled = "controlled"
 	limited    = "limited"
 	used       = "used"
@@ -48,52 +45,42 @@ var (
 	jsonLine = wire.Line
 )
 
-// adapter: a harness's side of the daemon: how to launch it, read it and
-// tell it things, a line of its stdin or stdout each
+// adapter: a harness's side of the daemon: a line of its stdin or stdout
+// each
 type adapter interface {
-	// program: what it's launched with, as command names it
 	program() string
-	// command: the command line running session (its agent's id, but after a
-	// /clear), on what q says: resumed or a new one, its context, its options
+	// command: session is the agent's id, but after a /clear, a new one
 	command(session string, q Request) []string
-	// resumable: whether session id, of dir, can be (nil), else why not
+	// resumable: nil: it can be, else the reason
 	resumable(id, dir string) error
-	// transcript: session id's, started in dir ("": not known)
+	// transcript: "": dir not known
 	transcript(id, dir string) string
-	// hello: what it's told first (nil: nothing)
+	// hello: nil: nothing told first
 	hello() []byte
-	// read: the events a line of its says (none: nothing deck shows)
+	// read: none: nothing deck shows
 	read(line []byte) []Event
 	prompt(text string, images []string) ([]byte, error)
 	interrupt() []byte
-	// answer: decision on what it asked
 	answer(ask wire.Ask, decision json.RawMessage) ([]byte, error)
-	// set: its model, its mode, its effort (what) now value; title: a title made for
-	// its session, about what I asked: each with the id its answer has (a
-	// controlled event; nil: it can't)
+	// set, title: nil: it can't. Each answer is a controlled event, by its
+	// id
 	set(what, value string) (string, []byte)
 	title(about string) (string, []byte)
-	// mcp: what asked about its MCP server name: as set
 	mcp(what, name string) (string, []byte)
-	// cost: asked what its session cost: as set
 	cost() (string, []byte)
-	// note: text told it, no turn for it (nil: it can't)
+	// note: no turn for it. nil: it can't
 	note(text string) []byte
-	// look: asked what it runs on, as it is (its answer a controlled event;
-	// nil: it can't be, it tells it all itself)
+	// look: nil: it tells it all itself
 	look() []byte
-	// measure: asked how much of its context is used, how much it holds
-	// (its answer a controlled event; nil: it can't be)
+	// measure: nil: it can't
 	measure() []byte
-	// settled: args, with that model, mode and effort in place of theirs ("": theirs)
+	// settled: "": theirs
 	settled(args []string, model, mode, effort string) []string
-	// keep: what it knows of its harness's so far, for keeping, the
-	// daemon's next program's, to take up from
+	// keep: what the daemon's next program takes up from
 	keep() json.RawMessage
 	keeping(json.RawMessage)
 }
 
-// adapterOf: harness h's
 func adapterOf(h string) (adapter, error) {
 	switch h {
 	case "fake":
@@ -104,7 +91,6 @@ func adapterOf(h string) (adapter, error) {
 	return nil, fmt.Errorf("deck can't drive the %s harness", h)
 }
 
-// fake: the fake harness's
 type fake struct{}
 
 func (fake) program() string { return source.Bin() }

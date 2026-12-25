@@ -8,11 +8,8 @@ import (
 	"deck/source"
 )
 
-// Jump: agent-jump, deck brought up on an agent. No session: the agent
-// wanting me the most (the first one needing attention, else the first done
-// one, else the newest one). Fails, saying so, without such an agent
-//
-// Its usage: deck help agent-jump (help/text/agent-jump.txt)
+// Jump: deck brought up on an agent. No session: the agent wanting me most.
+// Fails, saying so, without such an agent.
 func Jump(target string) int {
 	fail := func(why string) int {
 		notifyAgents(why)
@@ -33,8 +30,7 @@ func Jump(target string) int {
 	return 0
 }
 
-// pick: the agent wanting me the most, "": none. Not one without a
-// transcript: nothing happened there
+// pick: "": none. Not one without a transcript: nothing happened there
 func pick() string {
 	var out bytes.Buffer
 	List(&out)

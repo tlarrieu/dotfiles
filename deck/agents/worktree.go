@@ -13,17 +13,15 @@ import (
 	"syscall"
 )
 
-// poolSize: the slots whose worktrees are kept for good (1 on), made ahead,
-// reused from agent to agent; past them, overflow: in the temporary
-// directory, removed as their agent ends
+// poolSize: the slots whose worktrees are kept for good (1 on), made ahead;
+// past them, overflow: in the temporary directory, removed as its agent ends
 const poolSize = 5
 
 // slotsLast: the last slot (Redis's 16 databases: TEST_ENV_NUMBER 15 at most)
 const slotsLast = 15
 
-// slotWorktree: slot n's worktree, of the repository repo checked out at
-// root: the pool's beside it (<parent>/<repo>-agents), overflow's in the
-// temporary directory (<tmp>/<repo>-agents)
+// slotWorktree: slot n's worktree of repository repo at root: the pool's
+// beside it (<parent>/<repo>-agents), overflow's in the temporary directory
 func slotWorktree(root, repo string, n int) string {
 	dir := filepath.Dir(root)
 	if n > poolSize {
@@ -32,11 +30,10 @@ func slotWorktree(root, repo string, n int) string {
 	return filepath.Join(dir, repo+"-agents", repo+"-"+strconv.Itoa(n))
 }
 
-// pooled: whether slot n's worktree is kept between agents
 func pooled(n int) bool { return n <= poolSize }
 
 // idle: whether dir, which no slot names, is a pool worktree waiting for its
-// next agent: detached, nothing changed (else: someone's at work there)
+// next agent: detached, nothing changed. Else someone's at work there
 func idle(dir string) bool {
 	if !strings.HasSuffix(filepath.Dir(dir), "-agents") {
 		return false
@@ -45,8 +42,6 @@ func idle(dir string) bool {
 	return err == nil && branch == "" && !dirty(dir)
 }
 
-// worktreeOf: whether dir is a worktree of the repository checked out at
-// root, its top
 func worktreeOf(root, dir string) bool {
 	mine, err := git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
@@ -58,25 +53,21 @@ func worktreeOf(root, dir string) bool {
 }
 
 // taken: whether slot file names a worktree still there (its agent's, or
-// kept: see Sweep)
+// kept)
 func taken(slot string) bool {
 	wt, _ := slotLine(slot)
 	info, err := os.Stat(wt)
 	return wt != "" && err == nil && info.IsDir()
 }
 
-// Worktree: agent-worktree, an isolated git worktree for an agent, on a
-// detached HEAD at commit (origin's default branch: "", see target), else
-// checking out branch (at commit, checked out nowhere else); a slot
-// reserved for it (the TEST_ENV_NUMBER its specs run with), taken as long
-// as its slot file is there. The pool's first (an idle one reused, the commit checked out,
-// a move to the target waited for or finished, see Freshen; gone or
-// broken: made again; changed by hand: skipped), then
-// overflow's. Its slot, the worktree, whether it was reused. Slot files:
+// Worktree: an isolated git worktree for an agent, on a detached HEAD at
+// commit ("": origin's default branch), or on branch (at commit, checked out
+// nowhere else). A slot is reserved for it, taken as long as its slot file
+// is there. The pool's slots come first: an idle one reused, the commit
+// checked out, a move to the target waited for or finished; gone or broken,
+// made again; changed by hand, skipped. Then overflow's. Slot files:
 // "<worktree> <base commit> [<branch>]", then the repository's branches at
 // that time, one a line
-//
-// Its usage: deck help agent-worktree (help/text/agent-worktree.txt)
 func Worktree(repository, commit, branch string) (int, string, bool, error) {
 	first, last := 1, slotsLast // AGENT_SLOTS overrides it, 1-5 say
 	if s := os.Getenv("AGENT_SLOTS"); s != "" {
@@ -123,7 +114,7 @@ func Worktree(repository, commit, branch string) (int, string, bool, error) {
 		}
 		wt := slotWorktree(root, repo, n)
 		if pooled(n) {
-			settleMove(wt) // moved to the target behind: waited for, see Freshen
+			settleMove(wt)
 		}
 		switch {
 		case pooled(n) && reuse(wt, base, branch):
@@ -155,17 +146,16 @@ func Worktree(repository, commit, branch string) (int, string, bool, error) {
 	return slot, worktree, reused, nil
 }
 
-// reuse: an idle pool worktree made ready: base checked out detached, else
-// branch. Nothing to clean: the sweep frees only those with no changes,
-// untracked files included; its tracked files checked still. Whether it
-// could (not a worktree of ours, changed, its checkout refused: no)
+// reuse: makes an idle pool worktree ready: base checked out detached, else
+// branch. False when it can't: not one of ours, changed, or its checkout
+// refused
 func reuse(worktree, base, branch string) bool {
 	common, err := git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil || !worktreeOf(filepath.Dir(common), worktree) {
 		return false
 	}
 	if !unchanged(worktree) {
-		return false // changed by hand while idle: see Worktree
+		return false // changed by hand while idle
 	}
 	checkout := []string{"checkout", "--quiet", "--detach", base}
 	if branch != "" {
@@ -177,10 +167,10 @@ func reuse(worktree, base, branch string) bool {
 	return err == nil
 }
 
-// unchanged: whether worktree's tracked files are as committed (a check
-// of a tenth of a second on 132k files; status, untracked ones too: three
-// times that). Its index refreshed before saying no: a stale one tells
-// files changed by their times alone
+// unchanged: whether worktree's tracked files are as committed. A tenth of a
+// second on 132k files; with untracked ones, three times that. Its index is
+// refreshed before saying no: a stale one tells changed files by their times
+// alone
 func unchanged(worktree string) bool {
 	if _, err := git(worktree, "diff-index", "--quiet", "HEAD"); err == nil {
 		return true
@@ -190,14 +180,11 @@ func unchanged(worktree string) bool {
 	return err == nil
 }
 
-// dirty: whether worktree holds changes (uncommitted, untracked)
 func dirty(worktree string) bool {
 	status, _ := git(worktree, "status", "--porcelain")
 	return status != ""
 }
 
-// makeWorktree: worktree made anew, at base detached, else on branch;
-// whatever was there before (a broken one, overflow's left over) removed
 func makeWorktree(root, worktree, base, branch string) error {
 	if _, err := os.Stat(worktree); err == nil {
 		_, _ = git(root, "worktree", "remove", "--force", worktree)
@@ -222,17 +209,13 @@ func makeWorktree(root, worktree, base, branch string) error {
 	return nil
 }
 
-// settle: worktree's index refreshed, written back: files checked out within
-// its second stay racy, each check reading them whole again (a second, on
-// 132k files, against a tenth) till then
+// settle: worktree's index refreshed and written back. Files checked out
+// within the second stay racy, so each check reads them whole till then
 func settle(worktree string) { _, _ = git(worktree, "update-index", "-q", "--refresh") }
 
-// Warm: agent-warm, the pool of the repository at repository made whole:
-// each of its slots (1-5) free, its worktree gone or broken, made again at
-// the target, its full setup run (TEST_ENV_NUMBER its slot: its test
-// databases made, see agent-setup). What it did, a line a slot
-//
-// Its usage: deck help agent-warm (help/text/agent-warm.txt)
+// Warm: makes the pool of repository whole: each free slot (1-5) made again
+// at the target if gone or broken, its full setup run. Prints one line a
+// slot
 func Warm(repository string, out io.Writer) error {
 	root, err := git(repository, "rev-parse", "--show-toplevel")
 	if err != nil {
@@ -244,8 +227,7 @@ func Warm(repository string, out io.Writer) error {
 	return nil
 }
 
-// warmSlot: slot n of the repository checked out at root made again if free
-// and gone, what came of it: there, made, set up…
+// warmSlot: slot n made again if free and gone; returns what came of it
 func warmSlot(root string, n int) string {
 	repo := filepath.Base(root)
 	slots := filepath.Join(slotsDir(), repo)
@@ -288,24 +270,23 @@ func warmSlot(root string, n int) string {
 	return "made, set up"
 }
 
-// SlotView: a slot of a repository's, as the worktrees' view shows it
 type SlotView struct {
 	N        int
 	Worktree string
-	// State: busy (an agent runs there), kept (a stopped agent's, kept for
-	// what it holds, see Sweep), stopped (its agent gone, not swept yet, or
-	// just spawned), idle (a pool's, free), changed (idle, its tracked
-	// files changed by hand: skipped by spawns), missing (a pool's, no
-	// worktree), broken (a directory there, not a worktree of ours),
-	// warming (idle, being moved to the target, see Freshen), interrupted
-	// (its move cut short: finished by the next spawn, or Freshen)
+	// State: busy (an agent runs there), kept (a stopped agent's, for what
+	// it holds), stopped (its agent gone, not swept yet, or just spawned),
+	// idle (a pool's, free), changed (idle, its tracked files changed by
+	// hand: skipped by spawns), missing (a pool's, no worktree), broken (a
+	// directory there, not a worktree of ours), warming (idle, being moved
+	// to the target), interrupted (its move cut short: finished by the next
+	// spawn, or Freshen)
 	State          string
 	Branch, Commit string // its branch, else "" and the commit it's at (short)
 }
 
-// Slots: the slots of the repository checked out at root: the pool's
-// (1-5) all, the overflow's taken or left over. A tenth of a second a
-// slot (its tracked files checked, see unchanged): not for every frame
+// Slots: the slots of the repository at root: the pool's (1-5) all, the
+// overflow's taken or left over. A tenth of a second a slot: not for every
+// frame
 func Slots(root string) []SlotView {
 	repo := filepath.Base(root)
 	slots := filepath.Join(slotsDir(), repo)
@@ -314,7 +295,7 @@ func Slots(root string) []SlotView {
 	var wg sync.WaitGroup
 	for n := 1; n <= slotsLast; n++ {
 		wg.Add(1)
-		go func() { // side by side: a tenth of a second each, see unchanged
+		go func() { // side by side: a tenth of a second each
 			defer wg.Done()
 			views[n] = slotView(root, repo, filepath.Join(slots, strconv.Itoa(n)), n, mine)
 		}()
@@ -372,9 +353,8 @@ func slotView(root, repo, file string, n int, mine map[int]bool) *SlotView {
 	return &v
 }
 
-// Recreate: slot n of the repository checked out at root made anew, at the
-// target, its full setup run; refused while taken (see Remove). Its changes,
-// if any, lost: ask first
+// Recreate: slot n made anew at the target, its full setup run; refused
+// while taken. Its changes, if any, are lost: ask first
 func Recreate(root string, n int) error {
 	if err := Remove(root, n); err != nil {
 		return err
@@ -388,9 +368,9 @@ func Recreate(root string, n int) error {
 	return nil
 }
 
-// Remove: slot n's worktree of the repository checked out at root removed
-// (a pool's: missing till made again, see Warm); refused while taken, but
-// for a kept one (its agent gone: what it holds, the user's to drop)
+// Remove: slot n's worktree of the repository at root removed (a pool's:
+// missing till made again); refused while taken, but for a kept one (its
+// agent gone: what it holds, the user's to drop)
 func Remove(root string, n int) error {
 	repo := filepath.Base(root)
 	slots := filepath.Join(slotsDir(), repo)
@@ -408,11 +388,11 @@ func Remove(root string, n int) error {
 	if _, err := os.Stat(file + ".kept"); taken(file) && (err != nil || busyIn(wt, ours())) {
 		return fmt.Errorf("slot %d is taken by an agent", n)
 	}
-	settleMove(wt) // its git under way there: waited for, see Freshen
+	settleMove(wt) // its git under way there: waited for
 	stopIn(wt, ours())
 	_, _ = git(root, "worktree", "remove", "--force", wt)
 	if _, err := os.Stat(wt); err == nil {
-		_ = os.RemoveAll(wt) // not a worktree git knows: ours still, by its place, see slotWorktree
+		_ = os.RemoveAll(wt) // not a worktree git knows: ours still, by its place
 	}
 	_, _ = git(root, "worktree", "prune")
 	_ = os.Remove(file)

@@ -12,21 +12,20 @@ import (
 	"deck/source"
 )
 
-// A worktree's setup (its repository's agent-setup hook) runs beside its
-// agent, not before it: the agent starts at once, the setup meanwhile.
-// agent-spawn writes <git dir>/agent-setup.pending, then the agent's shell
-// runs Setup in the background (DECK_SETUP: that git dir, exported); it
-// takes <git dir>/agent-setup.lock, removes .pending, runs the hook and lets
-// go. The agent's shell commands wait for it, and agent-sweep leaves a
-// worktree being set up be
+// A worktree's setup runs beside its agent, not before it: the agent starts
+// at once. agent-spawn writes <git dir>/agent-setup.pending; the agent's
+// shell runs Setup in the background (DECK_SETUP: that git dir). Setup takes
+// <git dir>/agent-setup.lock, removes .pending, runs the hook and lets go.
+// The agent's shell commands wait for it, and agent-sweep leaves a worktree
+// being set up be.
 
-// setupPendingFor: how long a .pending file is waited for, its setup never
-// started (its shell gone before)
+// setupPendingFor: how long a .pending file is waited for, when its setup
+// never started (its shell gone before)
 const setupPendingFor = 30 * time.Second
 
-// setupHook: the setup hook of the repository checked out at primary:
-// ~/.config/deck/agent-setup/<repository> (by its origin's name, else its
-// checkout's); executable or not
+// setupHook: the hook of the repository checked out at primary, by its
+// origin's name, else its checkout's:
+// ~/.config/deck/agent-setup/<repository>; executable or not
 func setupHook(primary string) string {
 	origin, _ := git(primary, "remote", "get-url", "origin")
 	hooks := filepath.Join(source.ConfigHome(), "deck", "agent-setup")
@@ -37,9 +36,9 @@ func setupHook(primary string) string {
 	return hook
 }
 
-// runSetup: hook run in dir (env added), holding gitDir's setup lock, its
-// output in <git dir>/agent-setup.log (its path, the error); done, told by
-// <git dir>/agent-setup.done (gone while it runs, kept by a failure)
+// runSetup: the hook run in dir, holding gitDir's setup lock; its output in
+// <git dir>/agent-setup.log (its path, the error). Done is told by <git
+// dir>/agent-setup.done: gone while it runs, kept by a failure.
 func runSetup(gitDir, hook, primary, dir string, env ...string) (string, error) {
 	lock, err := os.OpenFile(filepath.Join(gitDir, "agent-setup.lock"), os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -67,10 +66,9 @@ func runSetup(gitDir, hook, primary, dir string, env ...string) (string, error) 
 	return logFile, nil
 }
 
-// setupFor: the hook a worktree's setup runs: a reused one, set up before
-// (agent-setup.done in its git dir, see runSetup), its hook's refresh
-// (<hook>.refresh: what a new commit needs, the rest there already) if
-// there's one; else the full hook
+// setupFor: the hook a worktree's setup runs: for a reused one, set up
+// before (agent-setup.done in its git dir), its <hook>.refresh if there is
+// one (what a new commit needs; the rest there already); else the full hook.
 func setupFor(primary, gitDir string, reused bool) string {
 	hook := setupHook(primary)
 	refresh := hook + ".refresh"
@@ -80,10 +78,9 @@ func setupFor(primary, gitDir string, reused bool) string {
 	return hook
 }
 
-// Setup: deck agent setup <git dir> <hook> <primary checkout>: the hook run
-// in the worktree (the current directory), holding its lock; its output in
-// <git dir>/agent-setup.log; failing, told in a notification. Its agent's
-// window closing doesn't stop it
+// Setup: the hook run in the worktree (the current directory), holding its
+// lock; its output in <git dir>/agent-setup.log; failing, told in a
+// notification. Its agent's window closing doesn't stop it.
 func Setup(args []string) int {
 	if len(args) < 3 {
 		return 2
@@ -92,7 +89,7 @@ func Setup(args []string) int {
 	signal.Ignore(syscall.SIGHUP)
 	dir, _ := os.Getwd()
 	logFile, err := runSetup(gitDir, hook, primary, dir)
-	settle(dir) // its index settled for the next reuse's check, see unchanged
+	settle(dir) // its index settled for the next reuse's check
 	if logFile == "" {
 		return 1
 	}
@@ -104,9 +101,9 @@ func Setup(args []string) int {
 	return 0
 }
 
-// SetupWait: deck agent setup-wait: while the worktree of $DECK_SETUP (its
-// git dir) is being set up, waiting for it: a shell command of its agent's
-// runs once it's done (a PreToolUse hook's)
+// SetupWait: while the worktree of $DECK_SETUP is being set up, waits for
+// it: a shell command of its agent's runs once it's done (a PreToolUse
+// hook's)
 func SetupWait() int {
 	gitDir := os.Getenv("DECK_SETUP")
 	if gitDir == "" {
