@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"deck/jq"
 	"deck/settings"
 	"deck/source"
 )
@@ -195,7 +196,7 @@ func (c *Client) Issue(ctx context.Context, id string) (string, error) {
 		count = n
 	case string:
 		if f, err := json.Number(strings.TrimSpace(n)).Float64(); err == nil {
-			count = jqNumber(f)
+			count = jq.Number(f)
 		}
 	}
 	var assignee any
@@ -213,8 +214,8 @@ func (c *Client) Issue(ctx context.Context, id string) (string, error) {
 		{"id", is["id"]}, {"shortId", is["shortId"]}, {"title", is["title"]}, {"level", is["level"]},
 		{"substatus", is["substatus"]}, {"priority", is["priority"]}, {"culprit", is["culprit"]}, {"permalink", is["permalink"]},
 		{"count", count}, {"userCount", is["userCount"]}, {"firstSeen", is["firstSeen"]}, {"isUnhandled", is["isUnhandled"]},
-		{"project", field(project, "slug")}, {"type", or(field(meta, "type"), is["title"])}, {"value", field(meta, "value")},
-		{"filename", field(meta, "filename")}, {"function", field(meta, "function")}, {"assignee", assignee}}), nil
+		{"project", project["slug"]}, {"type", jq.Or(meta["type"], is["title"])}, {"value", meta["value"]},
+		{"filename", meta["filename"]}, {"function", meta["function"]}, {"assignee", assignee}}), nil
 }
 
 // IssueEvent: its exceptions, the one raised first, then its causes; their
@@ -225,37 +226,37 @@ func (c *Client) IssueEvent(ctx context.Context, id string) (string, error) {
 		return "", err
 	}
 	tags := map[string]any{}
-	for _, t := range list(ev["tags"]) {
+	for _, t := range jq.List(ev["tags"]) {
 		if t, ok := t.(map[string]any); ok {
 			tags[str(t["key"])] = t["value"]
 		}
 	}
 	exceptions := []any{}
-	for _, e := range list(ev["entries"]) {
+	for _, e := range jq.List(ev["entries"]) {
 		e, _ := e.(map[string]any)
 		if e == nil || e["type"] != "exception" {
 			continue
 		}
 		data, _ := e["data"].(map[string]any)
-		for _, v := range list(field(data, "values")) {
+		for _, v := range jq.List(data["values"]) {
 			v, _ := v.(map[string]any)
 			frames := []any{}
-			st, _ := field(v, "stacktrace").(map[string]any)
-			for _, f := range list(field(st, "frames")) {
+			st, _ := v["stacktrace"].(map[string]any)
+			for _, f := range jq.List(st["frames"]) {
 				f, _ := f.(map[string]any)
-				if !truthy(field(f, "inApp")) {
+				if !jq.Truthy(f["inApp"]) {
 					continue
 				}
 				lines := []any{}
-				for _, l := range list(field(f, "context")) {
+				for _, l := range jq.List(f["context"]) {
 					l, _ := l.([]any)
-					lines = append(lines, ordered{{"line", at(l, 0)}, {"code", at(l, 1)}})
+					lines = append(lines, ordered{{"line", jq.At(l, 0)}, {"code", jq.At(l, 1)}})
 				}
-				frames = append(frames, ordered{{"file", or(or(field(f, "filename"), field(f, "module")), field(f, "absPath"))},
-					{"line", field(f, "lineNo")}, {"function", field(f, "function")}, {"context", lines}})
+				frames = append(frames, ordered{{"file", jq.Or(jq.Or(f["filename"], f["module"]), f["absPath"])},
+					{"line", f["lineNo"]}, {"function", f["function"]}, {"context", lines}})
 			}
 			slices.Reverse(frames)
-			exceptions = append(exceptions, ordered{{"type", field(v, "type")}, {"value", field(v, "value")}, {"frames", frames}})
+			exceptions = append(exceptions, ordered{{"type", v["type"]}, {"value", v["value"]}, {"frames", frames}})
 		}
 	}
 	slices.Reverse(exceptions)
@@ -283,7 +284,7 @@ func (c *Client) Assignees(ctx context.Context) ([]string, error) {
 	}
 	var teams []map[string]any
 	for _, t := range all {
-		if truthy(t["isMember"]) {
+		if jq.Truthy(t["isMember"]) {
 			teams = append(teams, t)
 		}
 	}
@@ -317,10 +318,10 @@ func (c *Client) Assignees(ctx context.Context) ([]string, error) {
 		if str(u["id"]) == str(me["id"]) {
 			mine = "yes"
 		}
-		out = append(out, tsv("user:"+str(u["id"]), named(str(or(or(u["name"], u["email"]), u["username"]))), mine))
+		out = append(out, jq.TSV("user:"+str(u["id"]), named(str(jq.Or(jq.Or(u["name"], u["email"]), u["username"]))), mine))
 	}
 	for _, t := range teams {
-		out = append(out, tsv("team:"+str(t["id"]), "#"+str(t["slug"]), "-"))
+		out = append(out, jq.TSV("team:"+str(t["id"]), "#"+str(t["slug"]), "-"))
 	}
 	return out, nil
 }
@@ -390,42 +391,6 @@ func jsonLine(v any) string {
 	return string(b)
 }
 
-// jqNumber: a number as jq prints it (an integer without a fraction)
-func jqNumber(f float64) json.Number {
-	if f == float64(int64(f)) {
-		return json.Number(fmt.Sprint(int64(f)))
-	}
-	return json.Number(fmt.Sprint(f))
-}
-
-func field(m map[string]any, k string) any {
-	if m == nil {
-		return nil
-	}
-	return m[k]
-}
-
-func list(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
-
-func at(l []any, i int) any {
-	if i < len(l) {
-		return l[i]
-	}
-	return nil
-}
-
-func truthy(v any) bool { return v != nil && v != false }
-
-func or(a, b any) any {
-	if truthy(a) {
-		return a
-	}
-	return b
-}
-
 func str(v any) string {
 	switch v := v.(type) {
 	case nil:
@@ -440,14 +405,6 @@ func uniqueByID(l []map[string]any) []map[string]any {
 	l = slices.Clone(l)
 	slices.SortStableFunc(l, func(a, b map[string]any) int { return cmp.Compare(str(a["id"]), str(b["id"])) })
 	return slices.CompactFunc(l, func(a, b map[string]any) bool { return str(a["id"]) == str(b["id"]) })
-}
-
-func tsv(fields ...string) string {
-	esc := strings.NewReplacer(`\`, `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
-	for i, f := range fields {
-		fields[i] = esc.Replace(f)
-	}
-	return strings.Join(fields, "\t")
 }
 
 // Get: path: after /api/0/
@@ -469,7 +426,7 @@ func (c *Client) Me(ctx context.Context) string {
 	if id, ok := me["id"].(string); ok {
 		return id
 	}
-	if id := me["id"]; truthy(id) {
+	if id := me["id"]; jq.Truthy(id) {
 		return str(id)
 	}
 	return ""

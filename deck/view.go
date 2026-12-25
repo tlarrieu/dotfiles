@@ -129,9 +129,8 @@ func (m *model) draw() string {
 		body = lipgloss.JoinHorizontal(lipgloss.Top, m.viewList(listW), m.detailPane(detailW))
 	}
 	frame := lipgloss.JoinVertical(lipgloss.Left, body, m.viewBottom())
-	if box := m.typedBox(); box != nil && !m.help && m.confirm == nil {
-		top, _ := m.typedRows()
-		frame = overlay(frame, box, max((m.width-w(box[0]))/2, 0), top)
+	if !m.help && m.confirm == nil {
+		frame, _ = m.overTyped(frame)
 	}
 	if m.peekShown() != nil {
 		frame = m.viewPeek(frame)

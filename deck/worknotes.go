@@ -296,9 +296,7 @@ func (m *model) noteThreads(r *board.Row, tab int) []thread {
 		}
 		t := thread{Path: n.path, Line: n.last.num, Side: n.last.side, Body: n.text, Mine: true, Author: "me",
 			Note: n.id, NoteSent: n.sent, Outdated: n.outdated}
-		if n.first != n.last && n.first.side == n.last.side {
-			t.Start = n.first.num
-		}
+		t.Start = rangeStart(n.first, n.last)
 		if n.outdated && len(n.code) > 0 {
 			for _, l := range n.code {
 				t.Hunk = append(t.Hunk, string(l.sign)+l.text)
@@ -496,9 +494,7 @@ func (m *model) gotNotesSpawned(msg notesSpawned) {
 			n.sent = false
 		}
 	}
-	if at, ok := m.spawns[msg.row]; ok && at.Equal(msg.at) {
-		delete(m.spawns, msg.row)
-	}
+	m.notSpawned(msg.row, msg.at)
 	m.failed("Notes not sent: their agent didn't start")
 }
 
@@ -518,15 +514,11 @@ func (m *model) notesSent(row, key string, ids []int) {
 func (m *model) gotNotesSent(msg notesSentMsg) {
 	m.release(msg.key)
 	if msg.err == nil {
-		for i := range m.pending[msg.session] {
-			if p := &m.pending[msg.session][i]; p.id == msg.turn {
-				p.queued = msg.queued
-			}
-		}
+		m.setQueued(msg.session, msg.turn, msg.queued)
 		m.notesSent(msg.row, msg.notes, msg.ids)
 		return
 	}
-	m.pending[msg.session] = slices.DeleteFunc(m.pending[msg.session], func(p pendingPrompt) bool { return p.id == msg.turn })
+	m.dropPending(msg.session, msg.turn)
 	if msg.busy != "" {
 		m.failed("Notes not sent: the agent is %s (see its Agent tab)", msg.busy)
 		return

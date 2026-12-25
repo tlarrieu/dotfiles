@@ -280,13 +280,18 @@ func cut(s string, n int) string {
 	return s
 }
 
-func (s *session) renew(ctx context.Context) error {
-	s.id = ""
+func (s *session) open(ctx context.Context) error {
 	if _, err := s.send(ctx, "initialize", map[string]any{"protocolVersion": protocol, "capabilities": map[string]any{},
 		"clientInfo": map[string]any{"name": "mcp-portal", "version": "1"}}, false); err != nil {
 		return err
 	}
-	if _, err := s.send(ctx, "notifications/initialized", nil, true); err != nil {
+	_, err := s.send(ctx, "notifications/initialized", nil, true)
+	return err
+}
+
+func (s *session) renew(ctx context.Context) error {
+	s.id = ""
+	if err := s.open(ctx); err != nil {
 		return err
 	}
 	if s.id != "" {

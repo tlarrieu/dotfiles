@@ -3,15 +3,12 @@ package agents
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
-	"syscall"
 	"time"
 
 	"deck/agentd/wire"
@@ -97,7 +94,7 @@ func currentProject() string {
 // ~/.config/deck/agent-setup/<repository>; with AGENT_IN_PLACE, in
 // AGENT_DIR's checkout. Its prompt (none: an interactive session). How it
 // goes is told in a notification.
-func Spawn(prompt string, errs io.Writer) int {
+func Spawn(prompt string) int {
 	spawnID()
 	spawnMark("spawn")
 	pr := os.Getenv("AGENT_PR")
@@ -298,32 +295,24 @@ func hold(directory string) bool {
 // whether it's still there under the slots' lock, the worktree too, its file
 // touched (held); a sweep leaves it be a minute
 func holdSlot(directory string) (slotted, held bool) {
-	slots, _ := filepath.Glob(filepath.Join(slotsDir(), "*", "[0-9]*"))
-	sort.Strings(slots)
-	for _, slot := range slots {
-		if !slotName.MatchString(filepath.Base(slot)) {
-			continue
-		}
-		if wt, _ := slotLine(slot); wt != directory {
-			continue
-		}
-		lock, err := os.OpenFile(filepath.Join(filepath.Dir(slot), ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
-		if err != nil {
-			return true, true
-		}
-		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
-		defer lock.Close()
-		if wt, _ := slotLine(slot); wt != directory { // swept meanwhile
-			return true, false
-		}
-		if info, err := os.Stat(directory); err != nil || !info.IsDir() {
-			return true, false
-		}
-		now := time.Now()
-		_ = os.Chtimes(slot, now, now)
+	slot := SlotIn(directory)
+	if slot == "" {
+		return false, true
+	}
+	lock, err := lockSlots(filepath.Dir(slot))
+	if err != nil {
 		return true, true
 	}
-	return false, true
+	defer lock.Close()
+	if wt, _ := slotLine(slot); wt != directory { // swept meanwhile
+		return true, false
+	}
+	if info, err := os.Stat(directory); err != nil || !info.IsDir() {
+		return true, false
+	}
+	now := time.Now()
+	_ = os.Chtimes(slot, now, now)
+	return true, true
 }
 
 func executable(path string) bool {

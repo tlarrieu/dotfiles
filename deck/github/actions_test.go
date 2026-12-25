@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"deck/jq"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -244,7 +245,7 @@ func TestReviewers(t *testing.T) {
 }
 
 func TestTSV(t *testing.T) {
-	if got := tsv("user", `a\b`, "Ada\tL", "line\nbreak"); got != `user	a\\b	Ada\tL	line\nbreak` {
+	if got := jq.TSV("user", `a\b`, "Ada\tL", "line\nbreak"); got != `user	a\\b	Ada\tL	line\nbreak` {
 		t.Errorf("%q", got)
 	}
 }

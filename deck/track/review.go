@@ -123,7 +123,7 @@ func reviewQueue(t *T, args []string) int {
 		}
 		var team *string
 		if !p.Returned && !slices.ContainsFunc(p.ReviewRequests.Nodes, func(n struct{ RequestedReviewer *github.ReviewerNode }) bool {
-			return n.RequestedReviewer != nil && deref(n.RequestedReviewer.Login) == me
+			return n.RequestedReviewer != nil && github.Deref(n.RequestedReviewer.Login) == me
 		}) {
 			var slugs []string
 			for _, n := range p.ReviewRequests.Nodes {
@@ -141,7 +141,7 @@ func reviewQueue(t *T, args []string) int {
 		var ready *string
 		for _, n := range p.TimelineItems.Nodes {
 			r := n.RequestedReviewer
-			if team != nil && r != nil && slices.Contains(teams, deref(r.Slug)) || team == nil && r != nil && deref(r.Login) == me {
+			if team != nil && r != nil && slices.Contains(teams, github.Deref(r.Slug)) || team == nil && r != nil && github.Deref(r.Login) == me {
 				req = n.CreatedAt
 			}
 			if n.Typename == "ReadyForReviewEvent" {
@@ -252,7 +252,7 @@ func approvedBy(p *github.PR, me string) bool {
 func changedSince(p *github.PR, me string) *string {
 	var mine *github.ReviewOf
 	for i, r := range p.LatestReviews.Nodes {
-		if r.Author != nil && deref(r.Author.Login) == me {
+		if r.Author != nil && github.Deref(r.Author.Login) == me {
 			mine = &p.LatestReviews.Nodes[i]
 		}
 	}
@@ -281,12 +281,4 @@ func changedSince(p *github.PR, me string) *string {
 	}
 	when := max(first, mine.SubmittedAt)
 	return &when
-}
-
-func deref[T any](p *T) T {
-	var zero T
-	if p == nil {
-		return zero
-	}
-	return *p
 }

@@ -78,17 +78,7 @@ func (m *model) fetchIssue(r *board.Row) tea.Cmd {
 
 func (m *model) gotIssue(msg issueMsg) {
 	delete(m.fetching, board.IssueKey(msg.id))
-	if msg.err != "" {
-		ev := m.issues[msg.id]
-		if ev == nil {
-			ev = &issueEvent{}
-			m.issues[msg.id] = ev
-		}
-		ev.failed(msg.err, m.now)
-		return
-	}
-	msg.ev.at = m.now
-	m.issues[msg.id] = msg.ev
+	landed(m.issues, msg.id, msg.ev, msg.err, m.now)
 }
 
 func (m *model) issuePane(r *board.Row, width, height int) string {

@@ -68,6 +68,25 @@ func (m *model) stale(f *fetched, fresh time.Duration) bool {
 
 func (f *fetched) failed(why string, now time.Time) { f.err, f.at = why, now }
 
+func (f *fetched) came(now time.Time) { f.at = now }
+
+// landed: got kept under key; failed: why, on what was there
+func landed[T any, P interface {
+	*T
+	failed(string, time.Time)
+	came(time.Time)
+}](kept map[string]P, key string, got P, why string, now time.Time) {
+	if why == "" {
+		got.came(now)
+		kept[key] = got
+		return
+	}
+	if kept[key] == nil {
+		kept[key] = new(T)
+	}
+	kept[key].failed(why, now)
+}
+
 // stale: f is fetched again when shown next.
 func (f *fetched) stale() {
 	if !f.static && !f.at.IsZero() {
@@ -375,17 +394,7 @@ func (m *model) fetchPR(r *board.Row) tea.Cmd {
 func (m *model) gotDetails(msg detailMsg) {
 	delete(m.fetching, msg.key)
 	m.prefetched(msg.key)
-	if msg.err != "" {
-		d := m.details[msg.key]
-		if d == nil {
-			d = &detail{}
-			m.details[msg.key] = d
-		}
-		d.failed(msg.err, m.now)
-		return
-	}
-	msg.d.at = m.now
-	m.details[msg.key] = msg.d
+	landed(m.details, msg.key, msg.d, msg.err, m.now)
 }
 
 // rowBehind: a row's pull request behind its just-fetched details reruns its

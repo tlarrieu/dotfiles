@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"deck/github"
+	"deck/jq"
 	"deck/linear"
 	"deck/mcp"
 	"deck/source"
@@ -113,7 +114,7 @@ func linearIssues(t *T, args []string) int {
 	// From GitHub at once (an alias each). Unreachable: the last run's
 	var pulls []string
 	for _, i := range issues {
-		for _, p := range list(i["prs"]) {
+		for _, p := range jq.List(i["prs"]) {
 			if s, ok := p.(string); ok {
 				pulls = append(pulls, s)
 			}
@@ -137,7 +138,7 @@ func linearIssues(t *T, args []string) int {
 			return t.Unexpected(err)
 		}
 		var labels []string
-		for _, l := range list(or(i["labels"], []any{})) {
+		for _, l := range jq.List(jq.Or(i["labels"], []any{})) {
 			if m, ok := l.(map[string]any); ok {
 				l = m["name"]
 			}
@@ -150,7 +151,7 @@ func linearIssues(t *T, args []string) int {
 		cycle := "-"
 		if c := i["cycle"]; c != nil {
 			cycle = "no"
-			if truthy(c) {
+			if jq.Truthy(c) {
 				cycle = "yes"
 			}
 		}
@@ -162,7 +163,7 @@ func linearIssues(t *T, args []string) int {
 			}
 		} else {
 			var told []string
-			for _, p := range list(i["prs"]) {
+			for _, p := range jq.List(i["prs"]) {
 				s := "UNKNOWN"
 				if v, ok := states[text(p)]; ok && v != nil {
 					s = *v
@@ -173,19 +174,19 @@ func linearIssues(t *T, args []string) int {
 		}
 		assignee := "none"
 		switch {
-		case truthy(i["mine"]):
+		case jq.Truthy(i["mine"]):
 			assignee = "me"
-		case truthy(i["linked"]):
+		case jq.Truthy(i["linked"]):
 			if a := linearDash(i["assignee"]); a != "-" {
 				assignee = text(a)
 			}
 		}
 		isLinked := "-"
-		if truthy(i["linked"]) {
+		if jq.Truthy(i["linked"]) {
 			isLinked = "yes"
 		}
 		priority := any(json.Number("0"))
-		if p, ok := i["priority"].(map[string]any); ok && truthy(p["value"]) {
+		if p, ok := i["priority"].(map[string]any); ok && jq.Truthy(p["value"]) {
 			priority = p["value"]
 		}
 		fields := []any{updated, i["id"], linearDash(i["title"]), linearDash(i["status"]), i["statusType"],
@@ -283,7 +284,7 @@ func prStates(ctx context.Context, pulls []string) map[string]*string {
 }
 
 func linearEpoch(v any) (any, error) {
-	if !truthy(v) {
+	if !jq.Truthy(v) {
 		return nil, nil
 	}
 	return epoch(v)

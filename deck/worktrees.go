@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	lifecycle "deck/agents"
+	"deck/board"
 	"deck/settings"
 	"deck/work"
 )
@@ -138,8 +139,8 @@ func (m *model) poolKey(k string) tea.Cmd {
 	free := r.State != "busy" && r.State != "stopped"
 	switch k {
 	case "enter":
-		if s := m.sessionIn(r.Worktree); s != "" {
-			m.wanted, m.wantedAt = s, time.Now()
+		if s := m.agentIn(r.Worktree); s != nil {
+			m.wanted, m.wantedAt = s.Session, time.Now()
 			return m.showWanted()
 		} else if r.State != "missing" && dirExists(r.Worktree) {
 			return m.neovim("kitty_at", r.Worktree)
@@ -217,23 +218,14 @@ func (m *model) poolKey(k string) tea.Cmd {
 	return nil
 }
 
-// sessionIn: the session of the agent working in dir. "": none.
-func (m *model) sessionIn(dir string) string {
+// agentIn: the row of the agent working in dir
+func (m *model) agentIn(dir string) *board.Row {
 	for _, r := range m.rows {
 		if r.Dir == dir && r.Session != "" {
-			return r.Session
+			return r
 		}
 	}
-	return ""
-}
-
-func (m *model) titleIn(dir string) string {
-	for _, r := range m.rows {
-		if r.Dir == dir && r.Session != "" {
-			return r.Title
-		}
-	}
-	return ""
+	return nil
 }
 
 var poolStates = map[string]lipgloss.Style{"busy": accent, "stopped": dim, "kept": yellow, "idle": green, "changed": yellow, "missing": red, "broken": red, "warming": blue, "interrupted": yellow}
@@ -269,8 +261,8 @@ func (m *model) viewPool(width int) []string {
 		}
 		state := poolStates[r.State].Render(fmt.Sprintf("%-8s", r.State))
 		line := head + fmt.Sprintf("%2d  ", r.N) + state + "  " + fmt.Sprintf("%5s", size) + "  " + cut(where, 40)
-		if t := m.titleIn(r.Worktree); t != "" && t != r.Branch {
-			line += "  " + dim.Render(cut(t, max(inner-w(line)-2, 1)))
+		if a := m.agentIn(r.Worktree); a != nil && a.Title != "" && a.Title != r.Branch {
+			line += "  " + dim.Render(cut(a.Title, max(inner-w(line)-2, 1)))
 		}
 		line = cut(line, inner)
 		if i == p.sel {

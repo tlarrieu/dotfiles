@@ -518,7 +518,7 @@ func PR(args []string, errs io.Writer) int {
 		os.Setenv("AGENT_AT", head)
 		os.Setenv("AGENT_BRANCH", job.local)
 	}
-	return Spawn(prompt, errs)
+	return Spawn(prompt)
 }
 
 var oid = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)

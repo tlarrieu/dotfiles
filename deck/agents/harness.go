@@ -15,15 +15,15 @@ func harnesses() []string { return []string{"claude", "fake"} }
 
 // do: harness h's part what, its output with trailing line breaks trimmed;
 // ok: it has it and it succeeded. An optional one missing, what needs it
-// goes without
-func do(h, what string, args ...string) (string, bool) {
+// goes without. of: a pid or a transcript, as what takes it
+func do(h, what string, of ...string) (string, bool) {
 	var out string
 	var ok bool
 	switch h {
 	case "claude":
-		out, ok = claudeDo(what, args...)
+		out, ok = claudeDo(what, strings.Join(of, ""))
 	case "fake":
-		out, ok = fakeDo(what, args...)
+		out, ok = fakeDo(what, strings.Join(of, ""))
 	}
 	return strings.TrimRight(out, "\n"), ok
 }
@@ -60,36 +60,30 @@ func aliveAs(pid, h string) bool {
 	return false
 }
 
-func claudeDo(what string, args ...string) (string, bool) {
-	arg := func(i int) string {
-		if i < len(args) {
-			return args[i]
-		}
-		return ""
-	}
+func claudeDo(what, of string) (string, bool) {
 	switch what {
 	case "alive":
-		return "", claudeAlive(arg(0))
+		return "", claudeAlive(of)
 	case "background":
-		return "", claudeBackground(arg(0))
+		return "", claudeBackground(of)
 	case "busy":
-		return "", len(claudeTools(arg(0))) > 0
+		return "", len(claudeTools(of)) > 0
 	case "tools":
-		return strings.Join(claudeTools(arg(0)), "\n"), true
+		return strings.Join(claudeTools(of), "\n"), true
 	case "title":
-		return claudeTitle(arg(0)), true
+		return claudeTitle(of), true
 	case "last_words":
-		return claudeLastWords(arg(0)), true
+		return claudeLastWords(of), true
 	case "first_prompt":
-		return claudeFirstPrompt(arg(0)), true
+		return claudeFirstPrompt(of), true
 	case "interrupted":
-		return "", claudeInterrupted(arg(0))
+		return "", claudeInterrupted(of)
 	case "handed_over":
-		return "", claudeHandedOver(arg(0))
+		return "", claudeHandedOver(of)
 	case "watch":
 		return "in the background (Monitor, or Bash with run_in_background and an until loop), not with sleep in the foreground", true
 	case "skills":
-		return strings.Join(claudeSkills(arg(0)), "\n"), true
+		return strings.Join(claudeSkills(of), "\n"), true
 	}
 	return "", false
 }

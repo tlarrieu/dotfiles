@@ -21,12 +21,9 @@ import (
 // what its shell one did. A helper not here fails.
 var native = map[string]func(a args) (string, error){
 	// GitHub (deck/github)
-	"github_pr_details": func(a args) (string, error) {
-		return withGitHub(a, func(c *github.Client) (string, error) {
-			d, err := c.PRDetails(a.ctx, github.Env(), a.at(0), a.number(1), a.at(2))
-			return marshal(d, err)
-		})
-	},
+	"github_pr_details": gh(func(c *github.Client, a args) (string, error) {
+		return marshal(c.PRDetails(a.ctx, github.Env(), a.at(0), a.number(1), a.at(2)))
+	}),
 	"github_noise": gh(func(c *github.Client, a args) (string, error) {
 		return githubNoise(a.at(0), func() (string, error) { return c.Gitattributes(a.ctx, a.at(0)) })
 	}),
@@ -152,19 +149,10 @@ var native = map[string]func(a args) (string, error){
 		return marshal(wire.Answer(wire.Request{Do: "cost", Agent: a.at(0)}))
 	},
 	"agent_options": func(a args) (string, error) { // as told: JSON
-		r, err := wire.Answer(wire.Request{Do: "options", Agent: a.at(0)})
-		if err != nil {
-			return "", err
-		}
-		b, err := json.Marshal(r)
-		return string(b), err
+		return marshal(wire.Answer(wire.Request{Do: "options", Agent: a.at(0)}))
 	},
 	"agent_running": func(args) (string, error) { // the daemon's agents, as told: JSON
-		r, err := wire.Answer(wire.Request{Do: "list"})
-		if err != nil {
-			return "", err
-		}
-		return marshal(r, nil)
+		return marshal(wire.Answer(wire.Request{Do: "list"}))
 	},
 	"agent_adopt": func(a args) (string, error) {
 		return "", wire.Do(wire.Request{Do: "adopt", Agent: a.at(0)})
@@ -198,16 +186,12 @@ var native = map[string]func(a args) (string, error){
 // gh: a GitHub helper, given the client (gh's sign-in)
 func gh(f func(c *github.Client, a args) (string, error)) func(a args) (string, error) {
 	return func(a args) (string, error) {
-		return withGitHub(a, func(c *github.Client) (string, error) { return f(c, a) })
+		c, err := github.Default()
+		if err != nil {
+			return "", err
+		}
+		return f(c, a)
 	}
-}
-
-func withGitHub(a args, f func(c *github.Client) (string, error)) (string, error) {
-	c, err := github.Default()
-	if err != nil {
-		return "", err
-	}
-	return f(c)
 }
 
 // withSentry: a Sentry helper (fn), given the client of the view followed

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"deck/github"
+	"deck/jq"
 	"deck/sentry"
 	"deck/settings"
 	"deck/source"
@@ -66,22 +67,22 @@ func sentryIssues(t *T, args []string) int {
 		return t.Stale()
 	}
 	params := url.Values{
-		"query": {text(or(view["query"], ""))},
-		"sort":  {text(or(view["querySort"], "date"))},
+		"query": {text(jq.Or(view["query"], ""))},
+		"sort":  {text(jq.Or(view["querySort"], "date"))},
 		"limit": {"100"},
 	}
-	for _, p := range list(view["projects"]) {
+	for _, p := range jq.List(view["projects"]) {
 		params.Add("project", text(p))
 	}
-	for _, e := range list(view["environments"]) {
+	for _, e := range jq.List(view["environments"]) {
 		params.Add("environment", text(e))
 	}
 	filters, _ := view["timeFilters"].(map[string]any)
-	if start := text(or(field(filters, "start"), "")); start != "" {
+	if start := text(jq.Or(filters["start"], "")); start != "" {
 		params.Set("start", start)
-		params.Set("end", text(field(filters, "end")))
+		params.Set("end", text(filters["end"]))
 	} else {
-		params.Set("statsPeriod", text(or(field(filters, "period"), "14d")))
+		params.Set("statsPeriod", text(jq.Or(filters["period"], "14d")))
 	}
 
 	// To tell my issues from my teams'. Once: it doesn't change
@@ -122,8 +123,8 @@ func sentryIssues(t *T, args []string) int {
 		project, _ := is["project"].(map[string]any)
 		day := 0.0
 		if stats, _ := is["stats"].(map[string]any); stats != nil {
-			for _, p := range list(stats["24h"]) {
-				if n, ok := at(list(p), 1).(json.Number); ok {
+			for _, p := range jq.List(stats["24h"]) {
+				if n, ok := jq.At(jq.List(p), 1).(json.Number); ok {
 					f, _ := n.Float64()
 					day += f
 				}
@@ -141,7 +142,7 @@ func sentryIssues(t *T, args []string) int {
 			}
 		}
 		unhandled := "no"
-		if truthy(is["isUnhandled"]) {
+		if jq.Truthy(is["isUnhandled"]) {
 			unhandled = "yes"
 		}
 		prs := "-"
@@ -160,9 +161,9 @@ func sentryIssues(t *T, args []string) int {
 			prs = text(orDash(strings.Join(slices.Compact(linked), ",")))
 		}
 		fields := []any{last, is["id"], is["shortId"], is["level"], orDash(is["substatus"]), orDash(is["priority"]),
-			is["count"], jqNum(day), is["userCount"], first, assignee, is["permalink"], field(project, "slug"),
-			orDash(or(field(meta, "type"), is["title"])), orDash(field(meta, "value")), orDash(is["culprit"]),
-			orDash(field(meta, "filename")), orDash(field(meta, "function")), unhandled, prs}
+			is["count"], jq.Number(day), is["userCount"], first, assignee, is["permalink"], project["slug"],
+			orDash(jq.Or(meta["type"], is["title"])), orDash(meta["value"]), orDash(is["culprit"]),
+			orDash(meta["filename"]), orDash(meta["function"]), unhandled, prs}
 		strs := make([]string, len(fields))
 		for i, f := range fields {
 			strs[i] = tsvField(f)
@@ -358,39 +359,4 @@ func text(v any) string {
 	}
 	b, _ := json.Marshal(v)
 	return string(b)
-}
-
-func jqNum(f float64) json.Number {
-	if f == float64(int64(f)) {
-		return json.Number(strconv.FormatInt(int64(f), 10))
-	}
-	return json.Number(strconv.FormatFloat(f, 'g', -1, 64))
-}
-
-func field(m map[string]any, k string) any {
-	if m == nil {
-		return nil
-	}
-	return m[k]
-}
-
-func list(v any) []any {
-	l, _ := v.([]any)
-	return l
-}
-
-func at(l []any, i int) any {
-	if i < len(l) {
-		return l[i]
-	}
-	return nil
-}
-
-func truthy(v any) bool { return v != nil && v != false }
-
-func or(a, b any) any {
-	if truthy(a) {
-		return a
-	}
-	return b
 }

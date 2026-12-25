@@ -158,7 +158,7 @@ func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 		return nil
 	}
 	if m.focused() { // a file at a time, see focus.go
-		return m.focusViewed(detailKey(r), r)
+		return m.focusViewed(detailKey(r))
 	}
 	at := m.fileAtop()
 	if at < 0 {

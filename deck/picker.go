@@ -332,7 +332,7 @@ func (m *model) viewPicker(width int) string {
 	shown := p.shown()
 	count := p.count(len(shown))
 	t := barTones
-	bar := lipgloss.NewStyle().Foreground(lipgloss.Color(t.ink)).Background(lipgloss.Color(t.dark))
+	bar := fg(t.ink).Background(lipgloss.Color(t.dark))
 	value := typedIn(p.filter.Value(), p.filter.Position(), inner-6-w(count))
 	head := " " + gTelescope + "  " + value
 	if count != "" {

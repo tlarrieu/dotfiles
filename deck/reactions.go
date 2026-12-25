@@ -102,15 +102,15 @@ func reacted(rs []reaction, content string, add bool) []reaction {
 	return out
 }
 
-func (m *model) talkReact(r *board.Row, s stop) tea.Cmd {
+func (m *model) talkReact(r *board.Row, s stop) {
 	if r.Ticket != nil {
 		m.say("Linear's MCP can't react to a ticket's comments")
-		return nil
+		return
 	}
 	d := m.details[detailKey(r)]
 	if s.react == "" || d == nil || reactionsOf(d, s.react) == nil {
 		m.say("Nothing to react to there")
-		return nil
+		return
 	}
 	mine := map[string]bool{}
 	for _, rc := range *reactionsOf(d, s.react) {
@@ -137,5 +137,4 @@ func (m *model) talkReact(r *board.Row, s stop) tea.Cmd {
 		}
 		return m.talkChange(r, set(add), set(!add), "github_react", id, content, strconv.FormatBool(add))
 	}).fixedChoices() // its digits: 1 👍
-	return nil
 }

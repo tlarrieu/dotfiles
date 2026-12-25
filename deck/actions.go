@@ -293,7 +293,11 @@ func (m *model) yank(r *board.Row) tea.Cmd {
 		m.say("No page to copy there")
 		return nil
 	}
-	clip, url := m.clip, r.URL
+	return m.copyLink(r.URL)
+}
+
+func (m *model) copyLink(url string) tea.Cmd {
+	clip := m.clip
 	return func() tea.Msg {
 		if err := clip(url); err != nil {
 			return noteMsg{"Could not copy it: " + err.Error(), true}
@@ -530,16 +534,16 @@ func watchTouched(p *tea.Program) {
 			if err != nil { // renamed away: its new name's event follows
 				continue
 			}
-			kind, ids, _ := strings.Cut(strings.TrimSpace(string(data)), "\t")
-			p.Send(touchedMsg{session: name, kind: kind, tickets: strings.Fields(ids)})
+			_, ids, _ := strings.Cut(strings.TrimSpace(string(data)), "\t")
+			p.Send(touchedMsg{session: name, tickets: strings.Fields(ids)})
 		case <-w.Errors:
 		}
 	}
 }
 
 type touchedMsg struct {
-	session, kind string
-	tickets       []string
+	session string
+	tickets []string
 }
 
 // gotTouched: the rows an agent's change is about (its agent's, their

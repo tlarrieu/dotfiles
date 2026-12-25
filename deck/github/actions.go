@@ -73,7 +73,7 @@ func (c *Client) PRHead(ctx context.Context, repo string, number int) (map[strin
 	if a := pr.Author; a != nil { // as gh has it: a bot's, app/<login>, no id
 		author := map[string]any{"login": "app/" + a.Login, "is_bot": true}
 		if a.Typename != "Bot" {
-			author = map[string]any{"id": a.ID, "login": a.Login, "name": deref(a.Name), "is_bot": false}
+			author = map[string]any{"id": a.ID, "login": a.Login, "name": Deref(a.Name), "is_bot": false}
 		}
 		head["author"] = author
 	}
@@ -417,6 +417,34 @@ conversation: comments(last: 50) { nodes { id author { __typename login } body i
 const threadsQuery = `reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { state author { login } } }
   latest: comments(last: 1) { nodes { id } } } }`
 
+type openThreads struct {
+	ReviewThreads struct {
+		Nodes []openThread
+	}
+}
+
+type openThread struct {
+	IsResolved bool
+	Comments   struct {
+		Nodes []struct {
+			State  *string
+			Author *struct{ Login *string }
+		}
+	}
+	Latest struct{ Nodes []struct{ ID *string } }
+}
+
+// unresolved: my pending review's left out
+func (o *openThreads) unresolved() []openThread {
+	var out []openThread
+	for _, t := range o.ReviewThreads.Nodes {
+		if !t.IsResolved && (len(t.Comments.Nodes) == 0 || Deref(t.Comments.Nodes[0].State) != "PENDING") {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 type openComments struct {
 	Reviews, Conversation struct{ Nodes []said }
 }
@@ -426,13 +454,13 @@ type openComments struct {
 func (env DetailsEnv) saidNodes(p *openComments, open bool) []said {
 	var out []said
 	for _, s := range p.Reviews.Nodes {
-		if st := deref(s.State); st != "DISMISSED" && st != "PENDING" {
+		if st := Deref(s.State); st != "DISMISSED" && st != "PENDING" {
 			out = append(out, s)
 		}
 	}
 	out = append(out, p.Conversation.Nodes...)
 	out = slices.DeleteFunc(out, func(s said) bool {
-		return !notBlank.MatchString(deref(s.Body)) || !env.heard(&s) || s.ViewerDidAuthor || open && env.Acked[deref(s.ID)]
+		return !notBlank.MatchString(Deref(s.Body)) || !env.heard(&s) || s.ViewerDidAuthor || open && env.Acked[Deref(s.ID)]
 	})
 	slices.SortStableFunc(out, func(a, b said) int { return cmpNil(a.CreatedAt, b.CreatedAt) })
 	return out
@@ -525,13 +553,7 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 		Repository struct {
 			PullRequest *struct {
 				openComments
-				ReviewThreads struct {
-					Nodes []struct {
-						IsResolved bool
-						Comments   struct{ Nodes []struct{ State *string } }
-						Latest     struct{ Nodes []struct{ ID *string } }
-					}
-				}
+				openThreads
 			}
 		}
 	}
@@ -546,12 +568,9 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 	}
 	var ids, threads []string
 	for _, s := range env.saidNodes(&p.openComments, true) {
-		ids = append(ids, deref(s.ID))
+		ids = append(ids, Deref(s.ID))
 	}
-	for _, t := range p.ReviewThreads.Nodes {
-		if t.IsResolved || len(t.Comments.Nodes) > 0 && deref(t.Comments.Nodes[0].State) == "PENDING" {
-			continue
-		}
+	for _, t := range p.unresolved() {
 		if len(t.Latest.Nodes) > 0 && t.Latest.Nodes[0].ID != nil && !env.Acked[*t.Latest.Nodes[0].ID] {
 			threads = append(threads, *t.Latest.Nodes[0].ID)
 		}

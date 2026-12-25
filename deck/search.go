@@ -107,7 +107,7 @@ func chrome(r rune) bool { return r == ' ' || borderRune(r) }
 func borderRune(r rune) bool { return r >= 0x2500 && r <= 0x259f }
 
 func newSearchLine(raw string, width int) searchLine {
-	text, _ := shownRunes(raw)
+	text := shownRunes(raw)
 	l := searchLine{raw: raw, fold: foldOf(raw), text: text, low: make([]rune, len(text)), to: len(text), limit: width}
 	for i, r := range text {
 		l.low[i] = unicode.ToLower(r)

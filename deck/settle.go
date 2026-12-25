@@ -116,13 +116,13 @@ func (m *model) settle(r *board.Row, what string) tea.Cmd {
 	}
 }
 
-func (m *model) gotSettle(msg settleMsg) tea.Cmd {
+func (m *model) gotSettle(msg settleMsg) {
 	if msg.err != nil {
 		m.failed("The agent on %s: can't tell its %ss: %v", msg.row.Label(), msg.what, msg.err)
-		return nil
+		return
 	}
 	if m.dialogOpen("The picker") {
-		return nil
+		return
 	}
 	info := msg.told.Agents[0]
 	var items []pickItem
@@ -131,7 +131,7 @@ func (m *model) gotSettle(msg settleMsg) tea.Cmd {
 		takes := msg.told.Options.EffortsOf(info.Model)
 		if len(takes) == 0 || info.Effort == wire.NoEffort {
 			m.say("Its model, %s, takes no effort (m: another model)", m.modelName(info.Model))
-			return nil
+			return
 		}
 		for _, e := range takes {
 			items = append(items, pickItem{value: e, label: e, note: effortNotes[e], checked: e == info.Effort})
@@ -147,7 +147,7 @@ func (m *model) gotSettle(msg settleMsg) tea.Cmd {
 		}
 		if len(items) == 0 {
 			m.say("Its models aren't told yet: try again in a moment")
-			return nil
+			return
 		}
 	}
 	lead := map[string]string{"model": "model of ", "mode": "permission mode of ", "effort": "effort of "}[msg.what] + "the agent on "
@@ -158,7 +158,6 @@ func (m *model) gotSettle(msg settleMsg) tea.Cmd {
 		return m.setAgent(msg.session, msg.what, chosen[0].value, chosen[0].label)
 	}).fixedChoices()
 	m.picker.sel = max(slices.IndexFunc(items, func(i pickItem) bool { return i.checked }), 0) // on what it's on
-	return nil
 }
 
 // setAgent: session's what set to value, told as name

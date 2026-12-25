@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 )
 
 // poolSize: the slots whose worktrees are kept for good (1 on), made ahead;
@@ -88,12 +87,11 @@ func Worktree(repository, commit, branch string) (int, string, bool, error) {
 	Sweep(0)
 
 	// Spawns serialized: two can't grab the same slot
-	lock, err := os.OpenFile(filepath.Join(slots, ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	lock, err := lockSlots(slots)
 	if err != nil {
 		return 0, "", false, err
 	}
 	defer lock.Close()
-	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
 
 	base, err := target(root)
 	if commit != "" {
@@ -240,12 +238,11 @@ func warmSlot(root string, n int) string {
 	}
 	wt := slotWorktree(root, repo, n)
 	made, err := func() (bool, error) { // under the slots' lock: no spawn takes it meanwhile
-		lock, err := os.OpenFile(filepath.Join(slots, ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		lock, err := lockSlots(slots)
 		if err != nil {
 			return false, err
 		}
 		defer lock.Close()
-		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
 		if taken(filepath.Join(slots, strconv.Itoa(n))) || worktreeOf(root, wt) {
 			return false, nil
 		}
@@ -377,12 +374,11 @@ func Remove(root string, n int) error {
 	if err := os.MkdirAll(slots, 0o755); err != nil {
 		return err
 	}
-	lock, err := os.OpenFile(filepath.Join(slots, ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	lock, err := lockSlots(slots)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
 	file := filepath.Join(slots, strconv.Itoa(n))
 	wt := slotWorktree(root, repo, n)
 	if _, err := os.Stat(file + ".kept"); taken(file) && (err != nil || busyIn(wt, ours())) {

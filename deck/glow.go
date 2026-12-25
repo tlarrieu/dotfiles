@@ -59,7 +59,7 @@ func (m *model) thinkingStyle() lipgloss.Style {
 	if glowTo == "" || glowFrom == "" {
 		return blue.Faint(true)
 	}
-	return lipgloss.NewStyle().Foreground(lipgloss.Color(blend(glowTo, glowFrom, glowAt(m.glowNow()))))
+	return fg(blend(glowTo, glowFrom, glowAt(m.glowNow())))
 }
 
 // shippedGlows: false: the row blinks instead.

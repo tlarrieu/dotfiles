@@ -100,17 +100,7 @@ func (m *model) fetchTicketNow(id string) tea.Cmd {
 func (m *model) gotTicket(msg ticketMsg) {
 	delete(m.fetching, board.TicketKey(msg.id))
 	m.prefetched(board.TicketKey(msg.id))
-	if msg.err != "" {
-		d := m.tickets[msg.id]
-		if d == nil {
-			d = &ticketDetail{}
-			m.tickets[msg.id] = d
-		}
-		d.failed(msg.err, m.now)
-		return
-	}
-	msg.d.at = m.now
-	m.tickets[msg.id] = msg.d
+	landed(m.tickets, msg.id, msg.d, msg.err, m.now)
 }
 
 // ticketPane: its Discussion tab counted once fetched
@@ -539,11 +529,16 @@ type spawnMsg struct {
 	prompt, note string
 }
 
+// notSpawned: the spawn begun at at, unless another one was since
+func (m *model) notSpawned(key string, at time.Time) {
+	if began, ok := m.spawns[key]; ok && began.Equal(at) {
+		delete(m.spawns, key)
+	}
+}
+
 func (m *model) gotSpawn(msg spawnMsg) {
 	if msg.prompt == "" {
-		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) {
-			delete(m.spawns, msg.key)
-		}
+		m.notSpawned(msg.key, msg.at)
 		m.failed("%s", msg.note)
 		return
 	}

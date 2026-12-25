@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"io"
 	"os"
@@ -134,10 +135,7 @@ func (c *Crews) Read(path string, since time.Time) Crew {
 		crew.Subagents = append(crew.Subagents, s)
 	}
 	slices.SortFunc(crew.Subagents, func(a, b Subagent) int {
-		if d := a.Started.Compare(b.Started); d != 0 {
-			return d
-		}
-		return strings.Compare(a.ID, b.ID)
+		return cmp.Or(a.Started.Compare(b.Started), strings.Compare(a.ID, b.ID))
 	})
 	return crew
 }

@@ -382,7 +382,7 @@ func (m *model) pickFile(r *board.Row) {
 
 // focusViewed: w marks the file shown viewed and shows the next unviewed
 // one.
-func (m *model) focusViewed(key string, r *board.Row) tea.Cmd {
+func (m *model) focusViewed(key string) tea.Cmd {
 	if m.focusAt < 0 {
 		return nil
 	}

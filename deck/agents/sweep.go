@@ -19,6 +19,15 @@ import (
 
 func slotsDir() string { return filepath.Join(source.StateHome(), "agents", "slots") }
 
+// lockSlots: a repository's slots (in dir) locked, until it's closed
+func lockSlots(dir string) (*os.File, error) {
+	lock, err := os.OpenFile(filepath.Join(dir, ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err == nil {
+		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
+	}
+	return lock, err
+}
+
 func git(dir string, args ...string) (string, error) {
 	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
 	return strings.TrimSuffix(string(out), "\n"), err
@@ -220,12 +229,11 @@ func freeKept(slot, worktree, base string, mine map[int]bool, release bool) {
 		return
 	}
 	// Spawns must not grab the slot while we free it
-	lock, err := os.OpenFile(filepath.Join(filepath.Dir(slot), ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	lock, err := lockSlots(filepath.Dir(slot))
 	if err != nil {
 		return
 	}
 	defer lock.Close()
-	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
 	free(slot, worktree, base, primary, mine, release)
 }
 
@@ -284,16 +292,7 @@ func free(slot, worktree, base, primary string, mine map[int]bool, release bool)
 }
 
 func slotOf(dir string) bool {
-	if dir == "" || dir == "-" {
-		return false
-	}
-	slots, _ := filepath.Glob(filepath.Join(slotsDir(), "*", "[0-9]*"))
-	for _, slot := range slots {
-		if wt, _ := slotLine(slot); slotName.MatchString(filepath.Base(slot)) && wt == dir {
-			return true
-		}
-	}
-	return false
+	return dir != "" && dir != "-" && SlotIn(dir) != ""
 }
 
 // slotLine: a slot file's worktree and base commit, its first line

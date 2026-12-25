@@ -38,7 +38,7 @@ func TestChangedSince(t *testing.T) {
 			`, "latestOpinionatedReviews": {"nodes": [{"author": {"login": "pat"}, "state": "APPROVED"}]}}`, ""},
 		{"the last one", `{` + history + `, ` + review("d4", "2026-12-03T12:00:00Z") + `}`, ""},
 	} {
-		got := deref(changedSince(pr(c.js), "pat"))
+		got := github.Deref(changedSince(pr(c.js), "pat"))
 		if got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}

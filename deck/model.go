@@ -1235,8 +1235,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case notesSpawned:
 		m.gotNotesSpawned(msg)
 	case spawnEndedMsg:
-		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
-			delete(m.spawns, msg.key) // none coming: why, told
+		if !msg.underWay { // none coming: why, told
+			m.notSpawned(msg.key, msg.at)
 		}
 		m.unspawned = m.readUnspawned()
 	case doneMsg:
@@ -1292,7 +1292,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// they tell may change them (a merge group's commit, say)
 		return m, tea.Batch(m.startSpinner(), synced(false), m.staleRow(key))
 	case listMsg:
-		return m, m.gotList(msg)
+		m.gotList(msg)
 	case reviewersMsg:
 		return m, m.gotReviewers(msg)
 	case concernsMsg:
@@ -1320,11 +1320,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case costMsg:
 		m.gotCost(msg)
 	case mcpMsg:
-		return m, m.gotServers(msg)
+		m.gotServers(msg)
 	case mcpSignedMsg:
 		return m, m.gotSigned(msg)
 	case settleMsg:
-		return m, m.gotSettle(msg)
+		m.gotSettle(msg)
 	case commandsMsg:
 		if m.ask != nil {
 			m.ask.skills, m.ask.told = msg, true

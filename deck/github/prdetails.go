@@ -427,7 +427,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 		if t.Line != nil {
 			th.Start = t.StartLine
 		}
-		if deref(t.SubjectType) == "FILE" { // on the whole file: no line, GitHub telling its first all the same
+		if Deref(t.SubjectType) == "FILE" { // on the whole file: no line, GitHub telling its first all the same
 			th.Line, th.Start, th.Side = nil, nil, nil
 		}
 		var hunk *string
@@ -436,8 +436,8 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			if first.PullRequestReview != nil {
 				th.Review = first.PullRequestReview.ID
 			}
-			th.Draft, th.Mine, hunk = deref(first.State) == "PENDING", first.ViewerDidAuthor, first.DiffHunk
-			th.Acked = env.Acked[deref(nodes[len(nodes)-1].ID)]
+			th.Draft, th.Mine, hunk = Deref(first.State) == "PENDING", first.ViewerDidAuthor, first.DiffHunk
+			th.Acked = env.Acked[Deref(nodes[len(nodes)-1].ID)]
 			th.Reactions = reactions(first)
 		}
 		for i := 1; i < len(nodes); i++ {
@@ -447,18 +447,18 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 				continue
 			}
 			th.Comments = append(th.Comments, Comment{ID: c.ID, Author: login(c.Author), Bot: isBot(c.Author), Body: c.Body,
-				At: c.CreatedAt, Draft: deref(c.State) == "PENDING", Mine: c.ViewerDidAuthor, URL: c.URL, Reactions: reactions(c)})
+				At: c.CreatedAt, Draft: Deref(c.State) == "PENDING", Mine: c.ViewerDidAuthor, URL: c.URL, Reactions: reactions(c)})
 		}
-		th.Hunk, th.HunkOld, th.HunkNew = hunkOf(deref(hunk), 40)
+		th.Hunk, th.HunkOld, th.HunkNew = hunkOf(Deref(hunk), 40)
 		d.Threads = append(d.Threads, th)
 	}
 	for i := range pr.AllReviews.Nodes {
 		r := &pr.AllReviews.Nodes[i]
-		if deref(r.State) == "PENDING" || !env.kept(r) {
+		if Deref(r.State) == "PENDING" || !env.kept(r) {
 			continue
 		}
 		d.DiscussionReviews = append(d.DiscussionReviews, Review{ID: r.ID, Author: login(r.Author), Bot: isBot(r.Author), State: r.State,
-			Body: r.Body, At: r.SubmittedAt, URL: r.URL, Mine: r.ViewerDidAuthor, Acked: env.Acked[deref(r.ID)], Hidden: hidden(r), Reactions: reactions(r)})
+			Body: r.Body, At: r.SubmittedAt, URL: r.URL, Mine: r.ViewerDidAuthor, Acked: env.Acked[Deref(r.ID)], Hidden: hidden(r), Reactions: reactions(r)})
 	}
 	for i := range pr.Comments.Nodes {
 		c := &pr.Comments.Nodes[i]
@@ -466,7 +466,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			continue
 		}
 		d.Conversation = append(d.Conversation, Said{ID: c.ID, Author: login(c.Author), Bot: isBot(c.Author), Body: c.Body,
-			At: c.CreatedAt, URL: c.URL, Acked: env.Acked[deref(c.ID)], Mine: c.ViewerDidAuthor, Hidden: hidden(c), Reactions: reactions(c)})
+			At: c.CreatedAt, URL: c.URL, Acked: env.Acked[Deref(c.ID)], Mine: c.ViewerDidAuthor, Hidden: hidden(c), Reactions: reactions(c)})
 	}
 	for _, h := range pr.History.Nodes {
 		switch {
@@ -505,7 +505,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 		}
 		key := ""
 		if r != nil {
-			key = deref(cmp.Or(r.Slug, r.Login))
+			key = Deref(cmp.Or(r.Slug, r.Login))
 		}
 		asked[key] = e.CreatedAt
 	}
@@ -515,10 +515,10 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			continue
 		}
 		d.Requests = append(d.Requests, Request{Team: r.Slug, Name: cmp.Or(r.Name, r.Login), Login: r.Login,
-			Bot: *r.Typename == "Bot", CodeOwner: n.AsCodeOwner, At: asked[deref(cmp.Or(r.Slug, r.Login))]})
+			Bot: *r.Typename == "Bot", CodeOwner: n.AsCodeOwner, At: asked[Deref(cmp.Or(r.Slug, r.Login))]})
 	}
 	for _, r := range pr.LatestReviews.Nodes {
-		if r.Author == nil || slices.Contains(env.Muted, deref(r.Author.Login)) {
+		if r.Author == nil || slices.Contains(env.Muted, Deref(r.Author.Login)) {
 			continue
 		}
 		lr := LatestReview{Login: r.Author.Login, Bot: r.Author.Typename == "Bot", State: r.State,
@@ -539,12 +539,12 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			if r.Type != "PULL_REQUEST" || r.Parameters == nil {
 				continue
 			}
-			d.ApprovalsRequired = max(d.ApprovalsRequired, deref(r.Parameters.RequiredApprovingReviewCount))
+			d.ApprovalsRequired = max(d.ApprovalsRequired, Deref(r.Parameters.RequiredApprovingReviewCount))
 			dismiss = dismiss || r.Parameters.DismissStaleReviewsOnPush
 			owners = owners || r.Parameters.RequireCodeOwnerReview
 		}
 	}
-	if owners && deref(pr.ReviewDecision) != "APPROVED" {
+	if owners && Deref(pr.ReviewDecision) != "APPROVED" {
 		for _, n := range pr.ReviewRequests.Nodes {
 			if n.AsCodeOwner {
 				d.OwnersMissing++
@@ -567,7 +567,7 @@ func shownChecks(env DetailsEnv, r *rollup) []Check {
 	for _, l := range checks {
 		c := l.node
 		state := "SKIPPED"
-		switch conclusion := deref(c.Conclusion); {
+		switch conclusion := Deref(c.Conclusion); {
 		case l.status != "COMPLETED":
 			state = "PENDING"
 		case conclusion == "CANCELLED":
@@ -600,8 +600,8 @@ func (env DetailsEnv) kept(s *said) bool {
 	if s == nil {
 		return true
 	}
-	who := deref(login(s.Author))
-	return !slices.Contains(env.Muted, who) && !(slices.Contains(env.Bots, who) && noIssues.MatchString(deref(s.Body)))
+	who := Deref(login(s.Author))
+	return !slices.Contains(env.Muted, who) && !(slices.Contains(env.Bots, who) && noIssues.MatchString(Deref(s.Body)))
 }
 
 // heard: kept, not hidden on GitHub
@@ -613,7 +613,7 @@ func hidden(s *said) *string {
 	if !s.IsMinimized {
 		return nil
 	}
-	why := strings.ReplaceAll(strings.ToLower(cmp.Or(deref(s.MinimizedReason), "hidden")), "_", "-")
+	why := strings.ReplaceAll(strings.ToLower(cmp.Or(Deref(s.MinimizedReason), "hidden")), "_", "-")
 	return &why
 }
 
@@ -727,7 +727,7 @@ func (c *Client) memberships(ctx context.Context, env DetailsEnv, org string, d 
 	return out
 }
 
-func deref[T any](p *T) T {
+func Deref[T any](p *T) T {
 	var zero T
 	if p == nil {
 		return zero

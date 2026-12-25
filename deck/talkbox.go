@@ -228,14 +228,19 @@ func (m *model) unsentSplice(content []string, k string, d talkDraft) (boxSplice
 	return sp, ok
 }
 
+// codeOf: b's line of the pane; ok false: gone from it
+func (m *model) codeOf(b talkBox) (codeRow, bool) {
+	if b.code >= len(m.paneCodes) || m.paneCodes[b.code].path != b.path {
+		return codeRow{}, false
+	}
+	return m.paneCodes[b.code], true
+}
+
 // codeSplice: a line's comment card, dashed when not sent. No head: the body
 // brings its glyph.
 func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []string) (boxSplice, bool) {
-	if b.code >= len(m.paneCodes) || m.paneCodes[b.code].path != b.path {
-		return boxSplice{}, false
-	}
-	code := m.paneCodes[b.code]
-	if code.at < 0 || code.at >= len(content)-1 {
+	code, ok := m.codeOf(b)
+	if !ok || code.at < 0 || code.at >= len(content)-1 {
 		return boxSplice{}, false
 	}
 	ref := unmarked(content[code.at : code.at+1])[0]
@@ -303,7 +308,7 @@ func (m *model) unsentStop(r *board.Row, s stop) tea.Cmd {
 		return nil
 	}
 	if b := d.box; b.code >= 0 {
-		if m.lines == nil || b.code >= len(m.paneCodes) || m.paneCodes[b.code].path != b.path {
+		if _, ok := m.codeOf(b); m.lines == nil || !ok {
 			m.say("Its lines aren't in sight: c on them in line mode")
 			return nil
 		}
@@ -371,11 +376,11 @@ func (m *model) boxSplice(content []string, b talkBox, lines func(inner int) []s
 	var s stop
 	grow := ""
 	if b.code >= 0 {
-		if b.code >= len(m.paneCodes) || m.paneCodes[b.code].path != b.path {
+		code, ok := m.codeOf(b)
+		if !ok {
 			return boxSplice{}, false
 		}
-		at := m.paneCodes[b.code].at
-		s = stop{from: at, to: at + 1, left: 1, right: 1}
+		s = stop{from: code.at, to: code.at + 1, left: 1, right: 1}
 	} else {
 		i := slices.IndexFunc(m.paneStops, func(s stop) bool { return s.key == b.key })
 		if i < 0 {
@@ -530,9 +535,7 @@ func (m *model) lineMarks(r *board.Row, tab int) []thread {
 			return
 		}
 		t := thread{MarkOnly: true, Path: b.path, Line: b.last.num, Side: b.last.side}
-		if b.first != b.last && b.first.side == b.last.side {
-			t.Start = b.first.num
-		}
+		t.Start = rangeStart(b.first, b.last)
 		out = append(out, t)
 	}
 	if a := m.ask; a != nil && a.talk != nil {

@@ -364,12 +364,12 @@ type listMsg struct {
 	failed     bool // read behind, and failed: nothing kept
 }
 
-func (m *model) gotList(msg listMsg) tea.Cmd {
+func (m *model) gotList(msg listMsg) {
 	if msg.row == nil {
 		delete(m.listsReading, msg.kind+"/"+msg.team)
 	}
 	if msg.failed {
-		return nil
+		return
 	}
 	m.keepList(msg.kind, msg.team, teamList{msg.lines, time.Now()}, true)
 	if msg.row == nil { // read behind: the picker open on it, if any, on it now
@@ -381,7 +381,6 @@ func (m *model) gotList(msg listMsg) tea.Cmd {
 			msg.open(msg.row, msg.lines)
 		}
 	}
-	return nil
 }
 
 // openLabels: the picker, its ticket's labels checked (also those its team's

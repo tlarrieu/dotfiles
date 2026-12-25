@@ -15,24 +15,18 @@ import (
 // turns, nor branding but its label. Its transcripts: JSON lines, {"kind":
 // "prompt", "said" or "title", "text"}
 
-func fakeDo(what string, args ...string) (string, bool) {
-	arg := func(i int) string {
-		if i < len(args) {
-			return args[i]
-		}
-		return ""
-	}
+func fakeDo(what, of string) (string, bool) {
 	switch what {
 	case "alive":
-		return "", fakeAlive(arg(0))
+		return "", fakeAlive(of)
 	case "tools":
-		return strings.Join(fakeTools(arg(0)), "\n"), true
+		return strings.Join(fakeTools(of), "\n"), true
 	case "title":
-		return fakeRead(arg(0), "title", false), true
+		return fakeRead(of, "title", false), true
 	case "last_words":
-		return fakeRead(arg(0), "said", false), true
+		return fakeRead(of, "said", false), true
 	case "first_prompt":
-		return fakeRead(arg(0), "prompt", true), true
+		return fakeRead(of, "prompt", true), true
 	}
 	return "", false
 }

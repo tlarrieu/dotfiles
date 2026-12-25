@@ -199,6 +199,8 @@ var sizeGlyphs = map[string]string{
 // The terminal's own palette (kitty's theme), as the rest of the desktop
 func fg(c string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(c)) }
 
+func bg(c string) lipgloss.Style { return lipgloss.NewStyle().Background(lipgloss.Color(c)) }
+
 var (
 	red, green, yellow, blue, magenta, cyan = fg("1"), fg("2"), fg("3"), fg("4"), fg("5"), fg("6")
 

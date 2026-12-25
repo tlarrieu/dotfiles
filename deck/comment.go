@@ -19,12 +19,11 @@ import (
 // answer: a thread (its id: a ticket's first comment's, a pull request's
 // thread's), else a comment quoted (quote, by: its author, mentioned)
 type answer struct {
-	who              string // who said it (a thread: who opened it)
-	at               time.Time
-	thread           string
-	quote            string
-	by               string
-	edit, body, when string
+	at         time.Time
+	thread     string
+	quote      string
+	by         string
+	edit, body string
 }
 
 // newComment: C on the Discussion tab (c there, with no comment under the
@@ -104,8 +103,7 @@ func ticketThreadAnswer(d *ticketDetail, root ticketComment) answer {
 			}
 		}
 	}
-	who := cmp.Or(root.Author.Name, "someone")
-	return answer{at: last, thread: root.ID, who: who}
+	return answer{at: last, thread: root.ID}
 }
 
 // threadAnswer: a reply in t, when last said in (my draft replies left
@@ -117,7 +115,7 @@ func threadAnswer(t thread) answer {
 			last = c.At
 		}
 	}
-	return answer{at: last, thread: t.ID, who: cmp.Or(t.Author, "someone")}
+	return answer{at: last, thread: t.ID}
 }
 
 // toldAnswer: a comment quoting what was said (a conversation's comment,
@@ -131,7 +129,7 @@ func toldAnswer(author, body string, bot bool, at time.Time) (answer, bool) {
 	if bot {
 		by = ""
 	}
-	return answer{at: at, quote: body, by: by, who: cmp.Or(author, "someone")}, true
+	return answer{at: at, quote: body, by: by}, true
 }
 
 // quoted: a comment quoted (its first lines), its author mentioned, then

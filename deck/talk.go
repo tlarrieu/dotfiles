@@ -333,13 +333,7 @@ func (m *model) talkKey(k string) (tea.Cmd, bool) {
 			m.say("No link to copy there")
 			return nil, true
 		}
-		clip, url := m.clip, s.url
-		return func() tea.Msg {
-			if err := clip(url); err != nil {
-				return noteMsg{"Could not copy it: " + err.Error(), true}
-			}
-			return noteMsg{"Yanked " + url, false}
-		}, true
+		return m.copyLink(s.url), true
 	case "o":
 		if s.url == "" {
 			m.say("No page to open there")
@@ -349,7 +343,8 @@ func (m *model) talkKey(k string) (tea.Cmd, bool) {
 	case "x":
 		return m.talkX(r, s), true
 	case "+":
-		return m.talkReact(r, s), true
+		m.talkReact(r, s)
+		return nil, true
 	default:
 		return nil, false
 	}

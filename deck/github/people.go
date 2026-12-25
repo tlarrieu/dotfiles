@@ -3,6 +3,7 @@ package github
 import (
 	"cmp"
 	"context"
+	"deck/jq"
 	"net/http"
 	"slices"
 	"strings"
@@ -83,14 +84,14 @@ func (c *Client) People(ctx context.Context, org string, mine bool, bots []strin
 			}
 		}
 	}
-	named := func(name *string, id string) string { return cmp.Or(deref(name), id) }
+	named := func(name *string, id string) string { return cmp.Or(Deref(name), id) }
 	var out, rest []string
 	for _, t := range teams {
-		line := tsv("team", t.Slug, named(t.Name, t.Slug), "mine", "-")
+		line := jq.TSV("team", t.Slug, named(t.Name, t.Slug), "mine", "-")
 		if slices.Contains(myTeams, t.Slug) {
 			out = append(out, line)
 		} else {
-			rest = append(rest, tsv("team", t.Slug, named(t.Name, t.Slug), "-", "-"))
+			rest = append(rest, jq.TSV("team", t.Slug, named(t.Name, t.Slug), "-", "-"))
 		}
 	}
 	out = append(out, rest...)
@@ -108,7 +109,7 @@ func (c *Client) People(ctx context.Context, org string, mine bool, bots []strin
 		if slices.Contains(bots, m.Login) {
 			bot = "bot"
 		}
-		ranked[rank] = append(ranked[rank], tsv("user", m.Login, named(m.Name, m.Login), whose, bot))
+		ranked[rank] = append(ranked[rank], jq.TSV("user", m.Login, named(m.Name, m.Login), whose, bot))
 	}
 	for _, r := range ranked {
 		out = append(out, r...)
@@ -141,12 +142,4 @@ func pages[T any](ctx context.Context, c *Client, limit time.Duration, query, or
 		}
 		vars["endCursor"] = page.PageInfo.EndCursor
 	}
-}
-
-func tsv(fields ...string) string {
-	esc := strings.NewReplacer(`\`, `\\`, "\t", `\t`, "\n", `\n`, "\r", `\r`)
-	for i, f := range fields {
-		fields[i] = esc.Replace(f)
-	}
-	return strings.Join(fields, "\t")
 }

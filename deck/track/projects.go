@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"deck/jq"
 	"deck/linear"
 	"deck/mcp"
 	"deck/source"
@@ -100,9 +101,9 @@ func linearProjects(t *T, args []string) int {
 		for _, i := range order {
 			rows = append(rows, found[i]...)
 		}
-		slices.SortStableFunc(rows, func(a, b []any) int { return strings.Compare(text(at(a, 1)), text(at(b, 1))) })
+		slices.SortStableFunc(rows, func(a, b []any) int { return strings.Compare(text(jq.At(a, 1)), text(jq.At(b, 1))) })
 		for _, r := range rows {
-			if k := text(at(r, 1)); !seen[k] {
+			if k := text(jq.At(r, 1)); !seen[k] {
 				seen[k] = true
 				tickets = append(tickets, r)
 			}
@@ -134,7 +135,7 @@ func linearProjects(t *T, args []string) int {
 	}
 	var others []string
 	for _, r := range tickets {
-		if team, ok := at(r, 17).(string); ok {
+		if team, ok := jq.At(r, 17).(string); ok {
 			if _, known := spaces.Cycles[team]; !known {
 				others = append(others, team)
 			}
@@ -155,7 +156,7 @@ func linearProjects(t *T, args []string) int {
 	lines := []string{projectsHeader}
 	for _, p := range spaces.Projects {
 		var teams []string
-		for _, tm := range list(p["teams"]) {
+		for _, tm := range jq.List(p["teams"]) {
 			teams = append(teams, tsvJoined(tm))
 		}
 		lines = append(lines, tsvLine([]any{"project", "-", p["id"], linearDash(p["name"]), linearDash(p["status"]),
@@ -167,7 +168,7 @@ func linearProjects(t *T, args []string) int {
 			linearDash(tm["key"]), "-", "team:" + text(tm["id"]), "-", "-", "-", "-", "-"}))
 	}
 	// Last updated first, ties reversed too.
-	slices.SortStableFunc(tickets, func(a, b []any) int { return jqCompare(at(a, 0), at(b, 0)) })
+	slices.SortStableFunc(tickets, func(a, b []any) int { return jqCompare(jq.At(a, 0), jq.At(b, 0)) })
 	slices.Reverse(tickets)
 	for _, r := range tickets {
 		line, err := ticketLine(r, cycles)
@@ -319,12 +320,12 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 	var fresh []string
 	for _, i := range items {
 		row := ""
-		if truthy(i.Open) && slices.Contains(spaces, text(i.Space)) {
+		if jq.Truthy(i.Open) && slices.Contains(spaces, text(i.Space)) {
 			if row, err = ticketLine(i.Row, map[string]any{}); err != nil {
 				return t.Stale()
 			}
 		}
-		fresh = append(fresh, tsvJoined(at(i.Row, 1))+"\t"+asked+"\t"+row)
+		fresh = append(fresh, tsvJoined(jq.At(i.Row, 1))+"\t"+asked+"\t"+row)
 	}
 	f, err := os.OpenFile(patches, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err == nil {
@@ -339,24 +340,24 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 // ticketLine: cycles: each team's current one, by team id (null: none;
 // missing: unknown)
 func ticketLine(r []any, cycles map[string]any) (string, error) {
-	updated, e1 := linearEpoch(at(r, 0))
-	started, e2 := linearEpoch(at(r, 15))
-	created, e3 := linearEpoch(at(r, 20))
+	updated, e1 := linearEpoch(jq.At(r, 0))
+	started, e2 := linearEpoch(jq.At(r, 15))
+	created, e3 := linearEpoch(jq.At(r, 20))
 	if err := errors.Join(e1, e2, e3); err != nil {
 		return "", err
 	}
 	cycle := "-"
-	if team := at(r, 17); team != nil {
+	if team := jq.At(r, 17); team != nil {
 		if c := cycles[text(team)]; c != nil {
 			cycle = "no"
-			if jsonText(at(r, 16)) == jsonText(c) {
+			if jsonText(jq.At(r, 16)) == jsonText(c) {
 				cycle = "yes"
 			}
 		}
 	}
-	d := func(i int) any { return linearDash(at(r, i)) }
-	return tsvLine([]any{"ticket", updated, at(r, 1), d(2), d(3), at(r, 4), at(r, 5), d(6), d(7), at(r, 8), d(9), d(10),
-		at(r, 11), d(12), d(13), d(14), linearDash(started), cycle, d(18), d(19), linearDash(created), d(21)}), nil
+	d := func(i int) any { return linearDash(jq.At(r, i)) }
+	return tsvLine([]any{"ticket", updated, jq.At(r, 1), d(2), d(3), jq.At(r, 4), jq.At(r, 5), d(6), d(7), jq.At(r, 8), d(9), d(10),
+		jq.At(r, 11), d(12), d(13), d(14), linearDash(started), cycle, d(18), d(19), linearDash(created), d(21)}), nil
 }
 
 // patchRows: a cache's rows, those of patches (<id>\t<epoch>\t<its row,

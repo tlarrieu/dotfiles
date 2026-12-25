@@ -40,22 +40,16 @@ func Main(args []string, out, errs io.Writer) int {
 			return 2
 		}
 		return Hold(args[1], args[2], args[4:], errs)
-	case "warm":
+	case "warm", "freshen":
 		if len(args) < 2 {
-			fmt.Fprintln(errs, "usage: agent-warm <repository>")
+			fmt.Fprintln(errs, "usage: agent-"+args[0]+" <repository>")
 			return 1
 		}
-		if err := Warm(args[1], out); err != nil {
-			fmt.Fprintln(errs, err)
-			return 1
+		do := Warm
+		if args[0] == "freshen" {
+			do = Freshen
 		}
-		return 0
-	case "freshen":
-		if len(args) < 2 {
-			fmt.Fprintln(errs, "usage: agent-freshen <repository>")
-			return 1
-		}
-		if err := Freshen(args[1], out); err != nil {
+		if err := do(args[1], out); err != nil {
 			fmt.Fprintln(errs, err)
 			return 1
 		}
@@ -80,7 +74,7 @@ func Main(args []string, out, errs io.Writer) int {
 		fmt.Fprintln(out, slot, worktree)
 		return 0
 	case "spawn":
-		return Spawn(strings.Join(args[1:], " "), errs)
+		return Spawn(strings.Join(args[1:], " "))
 	case "jump":
 		target := ""
 		if len(args) > 1 {

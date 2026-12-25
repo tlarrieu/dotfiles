@@ -63,18 +63,7 @@ type PR struct {
 		Position int
 		Stack    struct{ Size int }
 	}
-	ReviewThreads struct {
-		Nodes []struct {
-			IsResolved bool
-			Comments   struct {
-				Nodes []struct {
-					State  *string
-					Author *struct{ Login *string }
-				}
-			}
-			Latest struct{ Nodes []struct{ ID *string } }
-		}
-	}
+	openThreads
 	Drafts struct {
 		Nodes []struct{ Comments struct{ TotalCount int } }
 	}
@@ -118,7 +107,7 @@ type ReviewOf struct {
 	}
 }
 
-func (p *PR) Login() string { return deref(login(p.Author)) }
+func (p *PR) Login() string { return Deref(login(p.Author)) }
 
 // latest: a check counted: its node, its status (COMPLETED once it has a
 // conclusion), whether a review workflow's
@@ -198,7 +187,7 @@ func CICounts(env DetailsEnv, r *Rollup) (failed, pending int) {
 		}
 		if l.status != "COMPLETED" {
 			pending++
-		} else if slices.Contains(failing, deref(l.node.Conclusion)) {
+		} else if slices.Contains(failing, Deref(l.node.Conclusion)) {
 			failed++
 		}
 	}
@@ -240,7 +229,7 @@ func BotReviewFailed(env DetailsEnv, r *Rollup) bool {
 	checks = slices.DeleteFunc(checks, func(l latest) bool { return ignoredCheck(env, l.node) })
 	return !slices.ContainsFunc(checks, func(l latest) bool { return l.review && l.status != "COMPLETED" }) &&
 		slices.ContainsFunc(checks, func(l latest) bool {
-			return l.review && l.status == "COMPLETED" && slices.Contains(failing, deref(l.node.Conclusion))
+			return l.review && l.status == "COMPLETED" && slices.Contains(failing, Deref(l.node.Conclusion))
 		})
 }
 
@@ -251,23 +240,12 @@ func (p *PR) Head() *Rollup {
 	return &p.Commits.Nodes[0].Commit
 }
 
-func (p *PR) unresolved() []int {
-	var out []int
-	for i, t := range p.ReviewThreads.Nodes {
-		if t.IsResolved || len(t.Comments.Nodes) > 0 && deref(t.Comments.Nodes[0].State) == "PENDING" {
-			continue
-		}
-		out = append(out, i)
-	}
-	return out
-}
-
 // Threads: not counting those whose latest comment I acknowledged
 func (p *PR) Threads(env DetailsEnv) int {
 	n := 0
-	for _, i := range p.unresolved() {
-		latest := p.ReviewThreads.Nodes[i].Latest.Nodes
-		if len(latest) == 0 || !env.Acked[deref(latest[0].ID)] {
+	for _, t := range p.unresolved() {
+		latest := t.Latest.Nodes
+		if len(latest) == 0 || !env.Acked[Deref(latest[0].ID)] {
 			n++
 		}
 	}
@@ -276,9 +254,9 @@ func (p *PR) Threads(env DetailsEnv) int {
 
 func (p *PR) BotThreads(env DetailsEnv) int {
 	n := 0
-	for _, i := range p.unresolved() {
-		c := p.ReviewThreads.Nodes[i].Comments.Nodes
-		if len(c) > 0 && c[0].Author != nil && slices.Contains(env.Bots, deref(c[0].Author.Login)) {
+	for _, t := range p.unresolved() {
+		c := t.Comments.Nodes
+		if len(c) > 0 && c[0].Author != nil && slices.Contains(env.Bots, Deref(c[0].Author.Login)) {
 			n++
 		}
 	}
@@ -397,7 +375,7 @@ func (p *PR) OpenCount(env DetailsEnv) int { return len(p.OpenComments(env)) }
 func (p *PR) BotUnaddressed(env DetailsEnv) int {
 	n := p.BotThreads(env)
 	for _, s := range p.OpenComments(env) {
-		if slices.Contains(env.Bots, deref(login(s.Author))) {
+		if slices.Contains(env.Bots, Deref(login(s.Author))) {
 			n++
 		}
 	}

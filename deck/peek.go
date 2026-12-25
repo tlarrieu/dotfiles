@@ -494,10 +494,8 @@ func (m *model) viewPeek(frame string) string {
 		m.peekTicket(p)
 		_, detailW := m.panes()
 		body = m.detailPane(detailW)
-		if box := m.typedBox(); box != nil {
-			top, _ := m.typedRows()
-			body = overlay(body, box, max((m.width-w(box[0]))/2, 0), top)
-		} else {
+		var typing bool
+		if body, typing = m.overTyped(body); !typing {
 			found = m.searchPill()
 		}
 	})

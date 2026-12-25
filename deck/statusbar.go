@@ -216,7 +216,7 @@ func (m *model) typedBox() []string {
 		return nil
 	}
 	inner := max(min(typedWide, m.width-8), 1)
-	bar := lipgloss.NewStyle().Foreground(lipgloss.Color(barTones.ink)).Background(lipgloss.Color(barTones.dark))
+	bar := fg(barTones.ink).Background(lipgloss.Color(barTones.dark))
 	lead := " " + glyph + "  "
 	line := lead + typedIn(in.Value(), in.Position(), max(inner-w(lead)-w(count)-2, 1))
 	line += strings.Repeat(" ", max(inner+1-w(line)-w(count), 0)) + count
@@ -235,6 +235,16 @@ func (m *model) typedRows() (from, to int) {
 	to = m.height - int(math.Round(typedUp*float64(m.height)))
 	from = max(to-3, 0)
 	return from, from + 3
+}
+
+// overTyped: the box typed in, if any, over frame
+func (m *model) overTyped(frame string) (over string, typing bool) {
+	box := m.typedBox()
+	if box == nil {
+		return frame, false
+	}
+	top, _ := m.typedRows()
+	return overlay(frame, box, max((m.width-w(box[0]))/2, 0), top), true
 }
 
 func (m *model) barTold(room int) string {

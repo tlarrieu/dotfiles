@@ -114,7 +114,7 @@ func TestThreadAnswer(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 	bot, ok := toldAnswer("risk-bot", "Risk: low", true, at)
-	if !ok || bot.who != "risk-bot" || bot.by != "" {
+	if !ok || bot.by != "" {
 		t.Errorf("a bot's: %+v", bot)
 	}
 	if q := quoted(bot, "Thanks"); q != "> Risk: low\n\nThanks" {
@@ -228,7 +228,7 @@ func TestTouched(t *testing.T) {
 	if mine == nil || named == nil || other == nil {
 		t.Fatal("demo tickets missing")
 	}
-	m.Update(touchedMsg{session: "s9", kind: "linear", tickets: []string{"INV-12"}})
+	m.Update(touchedMsg{session: "s9", tickets: []string{"INV-12"}})
 	if !mine.at.Before(m.now.Add(-time.Hour)) || !named.at.Before(m.now.Add(-time.Hour)) {
 		t.Errorf("not stale: its own %v, named %v", mine.at, named.at)
 	}

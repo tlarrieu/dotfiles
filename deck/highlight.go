@@ -49,7 +49,7 @@ func highlight(line string, words []string, under string) string {
 	if len(words) == 0 {
 		return line
 	}
-	text, _ := shownRunes(line)
+	text := shownRunes(line)
 	marks := make([]lighting, len(text))
 	for i, ok := range matched(text, words) {
 		if ok {
@@ -69,17 +69,17 @@ const (
 	litHere
 )
 
-func shownRunes(line string) (text []rune, at []int) {
+func shownRunes(line string) (text []rune) {
 	for i := 0; i < len(line); {
 		if n := escapeLen(line[i:]); n > 0 {
 			i += n
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(line[i:])
-		text, at = append(text, r), append(at, i)
+		text = append(text, r)
 		i += size
 	}
-	return text, at
+	return text
 }
 
 // lightings: the filter's, its background alone; the search's, its text's

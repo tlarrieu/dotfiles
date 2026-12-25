@@ -73,11 +73,7 @@ func Tools(ctx context.Context) ([]byte, error) {
 		return nil, err
 	}
 	s := &session{url: u, token: token}
-	if _, err := s.send(ctx, "initialize", map[string]any{"protocolVersion": protocol, "capabilities": map[string]any{},
-		"clientInfo": map[string]any{"name": "mcp-portal", "version": "1"}}, false); err != nil {
-		return nil, err
-	}
-	if _, err := s.send(ctx, "notifications/initialized", nil, true); err != nil {
+	if err := s.open(ctx); err != nil {
 		return nil, err
 	}
 	type tool struct {

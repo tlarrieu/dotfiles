@@ -144,18 +144,10 @@ func (m *model) gotDiff(msg diffMsg) {
 	if m.diffs == nil {
 		m.diffs = map[string]*rowDiff{}
 	}
-	if msg.err != "" {
-		d := m.diffs[msg.key]
-		if d == nil {
-			d = &rowDiff{}
-			m.diffs[msg.key] = d
-		}
-		d.failed(msg.err, m.now)
-		return
+	landed(m.diffs, msg.key, msg.d, msg.err, m.now)
+	if msg.err == "" {
+		m.followNotes(msg.key, msg.d)
 	}
-	msg.d.at = m.now
-	m.diffs[msg.key] = msg.d
-	m.followNotes(msg.key, msg.d)
 }
 
 // parseDiff: a unified diff's files, from its diff --git headers, up to the
@@ -364,7 +356,6 @@ type fileSpan struct {
 	line         bool // line: a file shown as a line
 	untested     bool
 	of           string
-	add, del     int
 }
 
 // shifted: m, its lines moved by n (n < 0: up)
@@ -385,9 +376,9 @@ func (m diffMarks) shifted(n int) diffMarks {
 	return out
 }
 
-func (e codeEntry) span(f diffFile, top, bottom int) fileSpan {
-	return fileSpan{path: f.path, top: top, bottom: bottom, viewed: e.viewed, spec: e.spec, faded: e.faded, line: e.line,
-		untested: e.untested, of: e.of, add: f.add, del: f.del}
+func (e codeEntry) span(path string, top, bottom int) fileSpan {
+	return fileSpan{path: path, top: top, bottom: bottom, viewed: e.viewed, spec: e.spec, faded: e.faded, line: e.line,
+		untested: e.untested, of: e.of}
 }
 
 // diffTabHunks: d's files as cards, width wide, their hunks a rule apart.
@@ -402,7 +393,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 	view.hideNoise = view.hideNoise && view.noise != nil
 	entries, hidden := codeLayout(d, threads, view)
 	for _, e := range hidden {
-		marks.hidden = append(marks.hidden, e.span(d.files[e.file], -1, -1))
+		marks.hidden = append(marks.hidden, e.span(d.files[e.file].path, -1, -1))
 	}
 	var all, stops []stop
 	group := 0
@@ -455,7 +446,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 			if e.viewed {
 				box[0], box[len(box)-1] = joint(box[0], headSplit, "┬"), joint(box[len(box)-1], headSplit, "┴")
 			}
-			marks.files = append(marks.files, e.span(f, len(out), len(out)+len(box)-1))
+			marks.files = append(marks.files, e.span(f.path, len(out), len(out)+len(box)-1))
 			out = append(out, box...)
 			continue
 		}
@@ -569,7 +560,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				}
 			}
 		}
-		marks.files = append(marks.files, e.span(f, len(out), len(out)+len(box)-1))
+		marks.files = append(marks.files, e.span(f.path, len(out), len(out)+len(box)-1))
 		out = append(out, box...)
 	}
 	if len(entries) == 0 {

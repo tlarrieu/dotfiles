@@ -220,15 +220,11 @@ func (m *model) gotPromptSent(msg promptSentMsg) {
 	m.release(msg.key)
 	if msg.err == nil {
 		if msg.queued != nil {
-			for i := range m.pending[msg.session] {
-				if p := &m.pending[msg.session][i]; p.id == msg.id {
-					p.queued = *msg.queued
-				}
-			}
+			m.setQueued(msg.session, msg.id, *msg.queued)
 		}
 		return
 	}
-	m.pending[msg.session] = slices.DeleteFunc(m.pending[msg.session], func(p pendingPrompt) bool { return p.id == msg.id })
+	m.dropPending(msg.session, msg.id)
 	d := msg.draft
 	if a := m.inlineOn(m.selected()); a != nil && a.session == msg.session {
 		d = joinDrafts(d, promptDraft{a.input.Value(), a.images})
@@ -449,4 +445,16 @@ func loadDrafts(dir string) map[string]promptDraft {
 		}
 	}
 	return out
+}
+
+func (m *model) setQueued(session string, id int, queued bool) {
+	for i := range m.pending[session] {
+		if p := &m.pending[session][i]; p.id == id {
+			p.queued = queued
+		}
+	}
+}
+
+func (m *model) dropPending(session string, id int) {
+	m.pending[session] = slices.DeleteFunc(m.pending[session], func(p pendingPrompt) bool { return p.id == id })
 }

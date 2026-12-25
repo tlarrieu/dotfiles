@@ -396,9 +396,7 @@ func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text 
 	}
 	t := thread{Path: path, Line: last.num, Side: last.side, Body: text, At: m.now, Draft: true, Mine: true,
 		Author: m.myAuthor(r)}
-	if first != last && first.side == last.side {
-		t.Start = first.num
-	}
+	t.Start = rangeStart(first, last)
 	if m.lines != nil {
 		m.lines.anchor = -1
 	}
@@ -411,6 +409,15 @@ func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text 
 		}
 		m.keepUnsent(box, text)
 	}, "github_draft_comment", pr.Repo, itoa(pr.Number), d.head, path, side, start, line, text)
+}
+
+// rangeStart: a thread's Start: its first line's number; 0: a line alone, or
+// two sides'
+func rangeStart(first, last lineRef) int {
+	if first == last || first.side != last.side {
+		return 0
+	}
+	return first.num
 }
 
 func (m *model) myAuthor(r *board.Row) string {

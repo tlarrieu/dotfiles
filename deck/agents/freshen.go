@@ -120,12 +120,11 @@ func freshenSlot(root string, n int, to string) string {
 	// Claimed under the slots' lock, which no spawn takes meanwhile; its
 	// mark locked as long as its git runs
 	mark, why := func() (*os.File, string) {
-		lock, err := os.OpenFile(filepath.Join(slots, ".lock"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		lock, err := lockSlots(slots)
 		if err != nil {
 			return nil, err.Error()
 		}
 		defer lock.Close()
-		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
 		switch {
 		case taken(filepath.Join(slots, strconv.Itoa(n))):
 			return nil, "taken"

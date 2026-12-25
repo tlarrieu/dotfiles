@@ -472,9 +472,8 @@ func (a *agent) prompt(text string, images []string) error {
 		a.kept.Titled = true
 		a.keep()
 		r := []rune(text)
-		if _, b := a.adapter.title(string(r[:min(len(r), 2000)])); b != nil {
-			_ = a.write(b)
-		}
+		_, b := a.adapter.title(string(r[:min(len(r), 2000)]))
+		a.ask(b)
 	}
 	return nil
 }
@@ -494,25 +493,27 @@ func (a *agent) settings(e Event) {
 	a.send(Event{Kind: wire.Set, Model: model, Mode: mode, Effort: effort})
 }
 
-// look: a.mu held
-func (a *agent) look() {
-	if b := a.adapter.look(); b != nil {
+// ask: b written, unless its harness has no such request (nil); a.mu held
+func (a *agent) ask(b []byte) {
+	if b != nil {
 		_ = a.write(b)
 	}
+}
+
+// look: a.mu held
+func (a *agent) look() {
+	a.ask(a.adapter.look())
 }
 
 // measure: a.mu held
 func (a *agent) measure() {
-	if b := a.adapter.measure(); b != nil {
-		_ = a.write(b)
-	}
+	a.ask(a.adapter.measure())
 }
 
 // price: a.mu held
 func (a *agent) price() {
-	if _, b := a.adapter.cost(); b != nil {
-		_ = a.write(b)
-	}
+	_, b := a.adapter.cost()
+	a.ask(b)
 }
 
 // measured: 0: e doesn't tell it (a.mu held)

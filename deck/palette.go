@@ -137,22 +137,22 @@ func loadPalette() palette {
 	}
 	byName := map[string]string{"green": theme.Green, "magenta": theme.Magenta, "cyan": theme.Cyan, "blue": theme.Blue}
 	soft := lipgloss.Color(cmp.Or(theme.Band, theme.Accent))
-	p.accent = lipgloss.NewStyle().Foreground(lipgloss.Color(theme.Accent))
+	p.accent = fg(theme.Accent)
 	p.band = lipgloss.NewStyle().Background(soft).Foreground(lipgloss.Color(theme.Accent))
 	p.bandCap = lipgloss.NewStyle().Foreground(soft)
 	p.match = lipgloss.NewStyle().Background(soft)
 	if c := blend(theme.Accent, theme.Bg, 0.1); c != "" {
-		p.found = lipgloss.NewStyle().Background(lipgloss.Color(c))
+		p.found = bg(c)
 		if theme.Fg != "" {
 			p.found = p.found.Foreground(lipgloss.Color(theme.Fg))
 		}
-		p.foundHere = lipgloss.NewStyle().Background(lipgloss.Color(blend(theme.Accent, theme.Bg, 0.2))).Foreground(lipgloss.Color(theme.Accent))
+		p.foundHere = bg(blend(theme.Accent, theme.Bg, 0.2)).Foreground(lipgloss.Color(theme.Accent))
 	}
 	if c := blend(cmp.Or(theme.Band, theme.Accent), theme.Bg, 0.3); c != "" {
-		p.cursorRow = lipgloss.NewStyle().Background(lipgloss.Color(c))
+		p.cursorRow = bg(c)
 	}
 	if c := blend(theme.Accent, theme.Bg, 0.6); c != "" {
-		p.frameLit = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
+		p.frameLit = fg(c)
 	}
 	p.modes[modeNormal] = modeTones{p.band, p.bandCap, p.cursorRow, p.frameLit}
 	for mode, name := range modeColors {
@@ -161,33 +161,33 @@ func loadPalette() palette {
 		if soft == "" {
 			continue
 		}
-		t := modeTones{band: lipgloss.NewStyle().Background(lipgloss.Color(soft)).Foreground(lipgloss.Color(c)),
-			bandCap: lipgloss.NewStyle().Foreground(lipgloss.Color(soft)), frameLit: lipgloss.NewStyle().Foreground(lipgloss.Color(blend(c, theme.Bg, 0.6)))}
+		t := modeTones{band: bg(soft).Foreground(lipgloss.Color(c)),
+			bandCap: fg(soft), frameLit: fg(blend(c, theme.Bg, 0.6))}
 		if row := blend(soft, theme.Bg, 0.3); row != "" {
-			t.cursorRow = lipgloss.NewStyle().Background(lipgloss.Color(row))
+			t.cursorRow = bg(row)
 		}
 		p.modes[mode] = t
 	}
 	if c := blend(theme.Fg, theme.Bg, 0.5); c != "" {
-		p.muted = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
+		p.muted = fg(c)
 	}
 	if c := blend(theme.Fg, theme.Bg, 0.7); c != "" {
-		p.soft = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
+		p.soft = fg(c)
 	}
 	if c := blend(theme.Fg, theme.Bg, 0.6); c != "" {
-		p.past = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
+		p.past = fg(c)
 	}
 	if c := blend(theme.Fg, theme.Bg, 0.1); c != "" {
-		p.cardLine = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
+		p.cardLine = fg(c)
 	}
 	if c := blend(theme.Fg, theme.Bg, 0.07); c != "" {
-		p.pill = lipgloss.NewStyle().Background(lipgloss.Color(c)).Inherit(dim)
-		p.pillCap = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
+		p.pill = bg(c).Inherit(dim)
+		p.pillCap = fg(c)
 	}
 	// The prompt's: older themes lack it, so a twentieth of the foreground
 	// into the background
 	if c := cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)); c != "" {
-		p.prompt = lipgloss.NewStyle().Background(lipgloss.Color(c))
+		p.prompt = bg(c)
 		p.codeBack = p.prompt
 	}
 	if dim := blend(theme.Fg, theme.Bg, 0.6); dim != "" {
@@ -201,7 +201,7 @@ func loadPalette() palette {
 	}
 	p.codeInline = p.codeBack
 	if blend(theme.Code, theme.Code, 1) != "" {
-		p.codeInline = lipgloss.NewStyle().Background(lipgloss.Color(theme.Code))
+		p.codeInline = bg(theme.Code)
 	}
 	if blend(theme.Bg, theme.Bg, 1) != "" {
 		p.glowFrom = theme.Bg

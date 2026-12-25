@@ -33,7 +33,7 @@ func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea
 }
 
 func mineToEdit(id, body string, at time.Time) answer {
-	return answer{edit: id, body: body, at: at, when: at.Local().Format("Jan 2 15:04")}
+	return answer{edit: id, body: body, at: at}
 }
 
 // threadMine: t's comment i (0: its first, then its replies); a draft of

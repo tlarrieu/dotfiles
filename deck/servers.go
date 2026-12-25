@@ -134,16 +134,16 @@ func serverItem(s wire.Server) pickItem {
 	return it
 }
 
-func (m *model) gotServers(msg mcpMsg) tea.Cmd {
+func (m *model) gotServers(msg mcpMsg) {
 	switch {
 	case msg.err != nil:
 		m.failed("The agent on %s: can't tell its MCP servers: %v", msg.row.Label(), msg.err)
-		return nil
+		return
 	case len(msg.servers) == 0:
 		m.say("It has no MCP server (claude mcp add: one more)")
-		return nil
+		return
 	case m.dialogOpen("The picker"):
-		return nil
+		return
 	}
 	servers := slices.Clone(msg.servers)
 	slices.SortStableFunc(servers, func(a, b wire.Server) int {
@@ -161,7 +161,6 @@ func (m *model) gotServers(msg mcpMsg) tea.Cmd {
 		}
 		return nil
 	}).fixedChoices()
-	return nil
 }
 
 func (m *model) pickMCP(r *board.Row, session string, s wire.Server) {

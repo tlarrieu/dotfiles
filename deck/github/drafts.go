@@ -1,6 +1,7 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -119,12 +120,16 @@ func (c *Client) startReview(ctx context.Context, pr, commit string) (string, er
 	return a.AddPullRequestReview.PullRequestReview.ID, err
 }
 
-// discardReview: a review started for a comment GitHub then refused ("":
-// none was)
-func (c *Client) discardReview(ctx context.Context, id string) {
-	if id != "" {
-		_ = c.deleteReview(ctx, id)
+// drafted: the new draft's id; none: refused, the review created for it ("":
+// none was) discarded
+func (c *Client) drafted(ctx context.Context, id, created string, err error, refused string) (string, error) {
+	if err == nil && id != "" {
+		return id, nil
 	}
+	if created != "" {
+		_ = c.deleteReview(ctx, created)
+	}
+	return "", cmp.Or(err, errors.New(refused))
 }
 
 func (c *Client) deleteReview(ctx context.Context, id string) error {
@@ -202,14 +207,7 @@ func (c *Client) DraftComment(ctx context.Context, repo string, number int, comm
 	if t := a.AddPullRequestReviewThread.Thread; t != nil && len(t.Comments.Nodes) > 0 {
 		thread = t.Comments.Nodes[0].ID
 	}
-	if err != nil || thread == "" {
-		c.discardReview(ctx, created)
-		if err != nil {
-			return "", err
-		}
-		return "", errors.New("GitHub took no comment there: lines in the diff alone, or near its changes")
-	}
-	return thread, nil
+	return c.drafted(ctx, thread, created, err, "GitHub took no comment there: lines in the diff alone, or near its changes")
 }
 
 // EditDraft: a comment of my pending review written anew (body "": deleted).
@@ -257,12 +255,5 @@ func (c *Client) DraftReply(ctx context.Context, repo string, number int, thread
 	if c := a.AddPullRequestReviewThreadReply.Comment; c != nil {
 		id = c.ID
 	}
-	if err != nil || id == "" {
-		c.discardReview(ctx, created)
-		if err != nil {
-			return "", err
-		}
-		return "", errors.New("GitHub took no reply in that thread")
-	}
-	return id, nil
+	return c.drafted(ctx, id, created, err, "GitHub took no reply in that thread")
 }

@@ -83,23 +83,26 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 		ci := github.CI(env, p.Head())
 		bot, botFailed := github.BotReviewing(env, p.Head()), github.BotReviewFailed(env, p.Head())
 		human := false
+		person := func(typename string, login *string) bool {
+			return typename == "Team" || typename == "User" && !slices.Contains(env.Bots, github.Deref(login))
+		}
 		for _, n := range p.ReviewRequests.Nodes {
-			if r := n.RequestedReviewer; r != nil && (r.Typename == "Team" || r.Typename == "User" && !slices.Contains(env.Bots, deref(r.Login))) {
+			if r := n.RequestedReviewer; r != nil && person(r.Typename, r.Login) {
 				human = true
 			}
 		}
 		for _, n := range p.LatestReviews.Nodes {
-			if a := n.Author; a != nil && (a.Typename == "Team" || a.Typename == "User" && !slices.Contains(env.Bots, deref(a.Login))) {
+			if a := n.Author; a != nil && person(a.Typename, a.Login) {
 				human = true
 			}
 		}
 		asked := false
-		for _, r := range append(requested(p), timelineRequested(p)...) {
+		for _, r := range requested(p) {
 			if r != nil && r.CombinedSlug != nil && slices.Contains(myTeams, asciiLower(*r.CombinedSlug)) {
 				asked = true
 			}
 		}
-		decision := deref(p.ReviewDecision)
+		decision := github.Deref(p.ReviewDecision)
 		review := "REVIEW_REQUIRED"
 		switch {
 		case p.Mergeable == "CONFLICTING":
@@ -153,7 +156,7 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 			"comments": strconv.Itoa(p.OpenCount(env)), "review": review, "auto": auto, "branch": p.HeadRefName,
 			"head": p.HeadRefOid, "teams": teamsField, "team_approved": approved,
 			"queue_url": "https://github.com/" + p.Repository.NameWithOwner + "/queue/" + p.BaseRefName,
-			"author":    author, "creator": p.Login(), "sentry": strings.Join(github.SentryIDs(deref(p.Body)), ","),
+			"author":    author, "creator": p.Login(), "sentry": strings.Join(github.SentryIDs(github.Deref(p.Body)), ","),
 			"title": strings.NewReplacer("\t", " ", "\n", " ").Replace(p.Title),
 		}
 		if e := p.MergeQueueEntry; e != nil {
@@ -209,16 +212,12 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 	return rows
 }
 
+// requested: those asked still, then those ever asked
 func requested(p *github.PR) []*github.ReviewerNode {
 	var out []*github.ReviewerNode
 	for _, n := range p.ReviewRequests.Nodes {
 		out = append(out, n.RequestedReviewer)
 	}
-	return out
-}
-
-func timelineRequested(p *github.PR) []*github.ReviewerNode {
-	var out []*github.ReviewerNode
 	for _, n := range p.TimelineItems.Nodes {
 		out = append(out, n.RequestedReviewer)
 	}
@@ -260,10 +259,12 @@ type deploysOf struct {
 	ok      bool
 	asked   []merged // in the order asked: the entries' indexes
 	runID   string
-	entries []struct {
-		index            int
-		status, released string
-	}
+	entries []deployed
+}
+
+type deployed struct {
+	index            int
+	status, released string
 }
 
 type mergeState struct {
@@ -793,10 +794,7 @@ func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo 
 		case deploy != nil && in(deploy) && in(main) && deploy.BehindBy <= main.BehindBy:
 			status = "deploying"
 		}
-		d.entries = append(d.entries, struct {
-			index            int
-			status, released string
-		}{i, status, strconv.FormatInt(published.Unix(), 10)})
+		d.entries = append(d.entries, deployed{i, status, strconv.FormatInt(published.Unix(), 10)})
 	}
 	return d
 }

@@ -133,7 +133,7 @@ func backOf(c string) lipgloss.Style {
 	if c == "" {
 		return lipgloss.NewStyle()
 	}
-	return lipgloss.NewStyle().Background(lipgloss.Color(c))
+	return bg(c)
 }
 
 func colorCode(keys []codeKey) (colored, error) {
