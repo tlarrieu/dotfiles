@@ -2683,6 +2683,47 @@ func TestTabFull(t *testing.T) {
 	}
 }
 
+// þ, ß: from row to row needing me or with an idle agent, around; the
+// others passed; none: said so
+func TestNextWaiting(t *testing.T) {
+	m, _ := demoModel(t)
+	var want []string
+	idle := 0
+	for i, r := range m.visible {
+		if r.NeedsMe || r.Agent == "idle" {
+			want = append(want, r.Key)
+		}
+		if r.Agent == "idle" && !r.NeedsMe {
+			idle++
+		}
+		if i == len(m.visible)-1 {
+			m.move(i)
+		}
+	}
+	if idle == 0 || len(want) == len(m.visible) {
+		t.Fatalf("%d idle, %d of %d rows", idle, len(want), len(m.visible))
+	}
+	var got []string
+	for range want {
+		press(m, "þ")
+		got = append(got, m.selected().Key)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("þ: %q, want %q", got, want)
+	}
+	press(m, "þ", "ß")
+	if key := m.selected().Key; key != want[len(want)-1] {
+		t.Errorf("around and back: on %s", key)
+	}
+	for _, r := range m.visible {
+		r.NeedsMe, r.Agent = false, "running"
+	}
+	at := m.cursor
+	if press(m, "þ"); m.cursor != at || !strings.Contains(m.note, "Nothing needs you here") {
+		t.Errorf("none: on %d (was %d), told %q", m.cursor, at, m.note)
+	}
+}
+
 // An agent (linear.agents, see linear_members): after No one, its own
 // glyph, so noted; picked, the ticket delegated to it, whose it is kept
 func TestDelegateTicket(t *testing.T) {

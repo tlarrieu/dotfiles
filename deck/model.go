@@ -974,17 +974,18 @@ func (m *model) nextSection(dir int) {
 	m.move(at)
 }
 
-// nextNeedsMe: the cursor on the next row needing me (dir: 1, else -1
-// the previous one), past the end back at the start; none shown: said so
-func (m *model) nextNeedsMe(dir int) {
+// nextWaiting: the cursor on the next row needing me, or whose agent is idle
+// (dir: 1, else -1 the previous one), past the end back at the start; none
+// shown: said so
+func (m *model) nextWaiting(dir int) {
 	n := len(m.visible)
 	for i := 1; i <= n; i++ {
-		if at := ((m.cursor+dir*i)%n + n) % n; m.visible[at].NeedsMe {
+		if at := ((m.cursor+dir*i)%n + n) % n; m.visible[at].NeedsMe || m.visible[at].Agent == "idle" {
 			m.move(at)
 			return
 		}
 	}
-	m.say("Nothing needs you here")
+	m.say("Nothing needs you here, no agent idle")
 }
 
 // clickPic: a left click on an image, a link (see notePics, noteLinks): it
@@ -1686,8 +1687,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.edit(k, r)
 		}
-	case "þ", "ß": // the next row needing me, the previous one (as ]], [[ in my vim)
-		m.nextNeedsMe(map[string]int{"þ": 1, "ß": -1}[k])
+	case "þ", "ß": // the next row needing me or with an idle agent, the previous one (as ]], [[ in my vim)
+		m.nextWaiting(map[string]int{"þ": 1, "ß": -1}[k])
 	case "Þ", "ẞ": // the next section, the previous one
 		m.nextSection(map[string]int{"Þ": 1, "ẞ": -1}[k])
 	case "ctrl+d", "ctrl+u": // as in vim: the list half a page on, the cursor where it was on screen

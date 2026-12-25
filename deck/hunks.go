@@ -11,7 +11,7 @@ import (
 )
 
 // Hunk jumps: full screen (beside the list, þ, ß move from row to row
-// needing me), on a diff's tab (Code, Pending), þ the next hunk, ß the
+// needing me, or whose agent is idle), on a diff's tab (Code, Pending), þ the next hunk, ß the
 // previous one, atop the window, under its file's head (gg, G: the
 // first, the last, the window at its top, its end): the first one past
 // the window's top, the last one before it (from the last one jumped to, nothing scrolled
