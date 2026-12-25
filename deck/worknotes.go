@@ -55,13 +55,7 @@ func (m *model) linesHere(r *board.Row) bool {
 }
 
 func (m *model) unsentNotes(r *board.Row) int {
-	n := 0
-	for _, note := range m.workNotes[notesKey(r)] {
-		if !note.sent {
-			n++
-		}
-	}
-	return n
+	return count(m.workNotes[notesKey(r)], func(n *workNote) bool { return !n.sent })
 }
 
 // noteDiff: nil if none fetched.
@@ -166,7 +160,6 @@ func (m *model) saveNote(r *board.Row, tab int, path string, first, last lineRef
 		code: noteCode(m.noteDiff(r, tab), path, first, last), text: text})
 }
 
-// workNote: r's note id; nil: gone.
 func (m *model) workNote(r *board.Row, id int) *workNote {
 	for _, n := range m.workNotes[notesKey(r)] {
 		if n.id == id {

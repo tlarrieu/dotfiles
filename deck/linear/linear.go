@@ -11,9 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"deck/files"
+	"deck/jq"
 	"deck/mcp"
 	"deck/settings"
 	"deck/source"
@@ -31,14 +31,6 @@ func JS(ctx context.Context, code string) (string, error) {
 // call: a tool of the portal called (tests: their own)
 var call = mcp.Call
 
-func lit(v any) string {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(v)
-	return strings.TrimSuffix(b.String(), "\n")
-}
-
 // mineJS: whether a comment is mine, by its author's id, else name; me is
 // get_user's answer for me; null: none.
 const mineJS = `
@@ -54,32 +46,17 @@ func usersFile() string { return filepath.Join(source.StateHome(), "linear", "us
 
 func ackedFile() string { return filepath.Join(source.StateHome(), "linear", "issues", "acknowledged") }
 
-func locked(path string, f func() error) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	lock, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		return err
-	}
-	return f()
-}
-
 // Issue: its comments: the latest 20, oldest first
 func Issue(ctx context.Context, id string) (string, error) {
 	known := "{}"
 	if b, err := os.ReadFile(usersFile()); err == nil {
 		var m map[string]any
 		if json.Unmarshal(b, &m) == nil && m != nil {
-			known = lit(m)
+			known = jq.Lit(m)
 		}
 	}
 	out, err := JS(ctx, `async () => {
-    const id = `+lit(id)+`, known = `+known+`;
+    const id = `+jq.Lit(id)+`, known = `+known+`;
     const [issue, comments, me] = await Promise.all([
       codemode.linear_mcp_server_get_issue({id, includeRelations: true}).then(p),
       codemode.linear_mcp_server_list_comments({issueId: id, limit: 20, orderBy: 'createdAt'}).then(p),
@@ -109,7 +86,7 @@ func Issue(ctx context.Context, id string) (string, error) {
 	}
 	var found map[string]any
 	if json.Unmarshal(all["found"], &found) == nil && len(found) > 0 {
-		_ = locked(usersFile()+".lock", func() error {
+		_ = files.Locked(usersFile()+".lock", func() error {
 			users := map[string]any{}
 			if b, err := os.ReadFile(usersFile()); err == nil {
 				_ = json.Unmarshal(b, &users)
@@ -120,11 +97,11 @@ func Issue(ctx context.Context, id string) (string, error) {
 			for k, v := range found {
 				users[k] = v
 			}
-			return files.Write(usersFile(), []byte(lit(users)+"\n"), 0o644)
+			return files.Write(usersFile(), []byte(jq.Lit(users)+"\n"), 0o644)
 		})
 	}
 	delete(all, "found")
-	return lit(all), nil
+	return jq.Lit(all), nil
 }
 
 // Save: fields: a JSON object
@@ -135,7 +112,7 @@ func Save(ctx context.Context, id, fields string) (string, error) {
 		return "", errors.New("not a JSON object: " + fields)
 	}
 	return JS(ctx, `async () => {
-    const saved = p(await codemode.linear_mcp_server_save_issue({...`+compact.String()+`, id: `+lit(id)+`}));
+    const saved = p(await codemode.linear_mcp_server_save_issue({...`+compact.String()+`, id: `+jq.Lit(id)+`}));
     return saved.identifier || saved.id || true;
   }`)
 }
@@ -143,8 +120,8 @@ func Save(ctx context.Context, id, fields string) (string, error) {
 // Comment: parent: its thread's first comment's id
 func Comment(ctx context.Context, id, body, parent string) (string, error) {
 	return JS(ctx, `async () => {
-    const args = {issueId: `+lit(id)+`, body: `+lit(body)+`};
-    const parent = `+lit(parent)+`;
+    const args = {issueId: `+jq.Lit(id)+`, body: `+jq.Lit(body)+`};
+    const parent = `+jq.Lit(parent)+`;
     if (parent) args.parentId = parent;
     const saved = p(await codemode.linear_mcp_server_save_comment(args));
     return saved.id || true;
@@ -153,7 +130,7 @@ func Comment(ctx context.Context, id, body, parent string) (string, error) {
 
 func EditComment(ctx context.Context, id, body string) (string, error) {
 	return JS(ctx, `async () => {
-    const saved = p(await codemode.linear_mcp_server_save_comment({id: `+lit(id)+`, body: `+lit(body)+`}));
+    const saved = p(await codemode.linear_mcp_server_save_comment({id: `+jq.Lit(id)+`, body: `+jq.Lit(body)+`}));
     return saved.id || true;
   }`)
 }
@@ -161,7 +138,7 @@ func EditComment(ctx context.Context, id, body string) (string, error) {
 // Labels: the team's own and the workspace's, a line each, groups left out
 func Labels(ctx context.Context, team string) (string, error) {
 	return JS(ctx, `async () => {
-    const team = `+lit(team)+`, out = [];
+    const team = `+jq.Lit(team)+`, out = [];
     for (let cursor, n = 0; n < 10; n++) {
       const r = p(await codemode.linear_mcp_server_list_issue_labels({team, limit: 100, ...(cursor ? {cursor} : {})}));
       out.push(...(r.labels || []).filter(l => !l.isGroup && !l.archivedAt).map(l => l.name));
@@ -182,7 +159,7 @@ func Members(ctx context.Context, team string) (string, error) {
 		agents = []string{}
 	}
 	return JS(ctx, `async () => {
-    const team = `+lit(team)+`, agentNames = `+lit(agents)+`;
+    const team = `+jq.Lit(team)+`, agentNames = `+jq.Lit(agents)+`;
     // Every page of them (Linear tells 50 at a time), me asked meanwhile
     const users = async () => {
       const out = [];
@@ -214,7 +191,7 @@ func Members(ctx context.Context, team string) (string, error) {
 // States: a line each: id, name, type, tab separated
 func States(ctx context.Context, team string) (string, error) {
 	return JS(ctx, `async () => {
-    const team = `+lit(team)+`;
+    const team = `+jq.Lit(team)+`;
     const types = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled', 'duplicate'];
     const started = n => /validat|verif|\bQA\b/i.test(n) ? 3 : /review/i.test(n) ? 2 : /hold/i.test(n) ? 1 : 0;
     const r = p(await codemode.linear_mcp_server_list_issue_statuses({team}));
@@ -230,7 +207,7 @@ func Acknowledge(id, comment string) error {
 		return errors.New("usage: linear_acknowledge <id> <comment id>")
 	}
 	file := ackedFile()
-	return locked(file+".lock", func() error {
+	return files.Locked(file+".lock", func() error {
 		data, _ := os.ReadFile(file)
 		lines := strings.SplitAfter(string(data), "\n")
 		if n := len(lines); n > 0 && lines[n-1] == "" {

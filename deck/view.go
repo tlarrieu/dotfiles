@@ -316,7 +316,8 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	switch {
 	case len(head) > 0 && join && card && !agent:
 		border, content = content[0], content[1:]
-		m.paneHunks, m.paneFiles = shiftedLines(m.paneHunks), shiftedFiles(m.paneFiles)
+		up := diffMarks{hunks: m.paneHunks, files: m.paneFiles}.shifted(-1)
+		m.paneHunks, m.paneFiles = up.hunks, up.files
 		m.paneDrop = 1
 		if lineAt > 0 {
 			lineAt--
@@ -2036,13 +2037,7 @@ func checksCount(checks []check) int {
 }
 
 func unresolved(threads []thread) int {
-	n := 0
-	for _, t := range threads {
-		if !t.Resolved && !t.Draft {
-			n++
-		}
-	}
-	return n
+	return count(threads, func(t thread) bool { return !t.Resolved && !t.Draft })
 }
 
 // drafts: the comments in my pending review, the threads it starts and the

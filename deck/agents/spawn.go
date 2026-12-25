@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
@@ -117,14 +118,14 @@ func Spawn(prompt string) int {
 	if r := []rune(about); len(r) > 80 {
 		about = string(r[:79]) + "…"
 	}
-	about = orElse(escapeMarkup.Replace(about), "interactive session")
+	about = cmp.Or(escapeMarkup.Replace(about), "interactive session")
 
 	// Spawning takes a while: say so now, unless agent-pr did
 	if os.Getenv("AGENT_NOTIFICATION") == "" {
 		spawnNotify("started", "Starting an agent: "+about)
 	}
 
-	project := home(orElse(os.Getenv("AGENT_DIR"), currentProject()))
+	project := home(cmp.Or(os.Getenv("AGENT_DIR"), currentProject()))
 	if info, err := os.Stat(project); project == "" || err != nil || !info.IsDir() {
 		return fail("no project to spawn it in (see ~/.project)")
 	}
@@ -262,7 +263,7 @@ func shellEnv() []string {
 // Fell: an agent gone by itself: told
 func Fell(h, dir, why string) {
 	args := append([]string{"--app-name=agents.spawn.failed", "--urgency=critical"}, iconOf(h)...)
-	label := orElse(brand(h, "label"), h)
+	label := cmp.Or(brand(h, "label"), h)
 	_ = exec.Command("notify-send", append(args, label, escapeMarkup.Replace("Agent stopped, in "+filepath.Base(dir)+": "+why))...).Run()
 }
 

@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -103,7 +104,7 @@ func Worktree(repository, commit, branch string) (int, string, bool, error) {
 		base, err = git(root, "rev-parse", "--verify", commit+"^{commit}")
 	}
 	if err != nil {
-		return 0, "", false, errors.New("no commit " + orElse(commit, "to start from") + " in " + root)
+		return 0, "", false, errors.New("no commit " + cmp.Or(commit, "to start from") + " in " + root)
 	}
 	if branch != "" {
 		if at, _ := git(root, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); at != base {

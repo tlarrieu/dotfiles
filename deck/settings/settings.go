@@ -8,6 +8,7 @@ package settings
 import (
 	"bytes"
 	"deck/files"
+	"deck/jq"
 	"encoding/json"
 	"errors"
 	"os"
@@ -255,11 +256,7 @@ func setIn(obj json.RawMessage, keys []string, value json.RawMessage) (json.RawM
 		if j > 0 {
 			b.WriteByte(',')
 		}
-		enc := json.NewEncoder(&b) // no HTML escapes, as jq
-		enc.SetEscapeHTML(false)
-		_ = enc.Encode(f.k)
-		b.Truncate(b.Len() - 1) // its line break
-		b.WriteByte(':')
+		b.WriteString(jq.Lit(f.k) + ":")
 		c, err := compact(f.v)
 		if err != nil {
 			return nil, err

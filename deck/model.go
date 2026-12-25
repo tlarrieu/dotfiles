@@ -317,6 +317,16 @@ func dirExists(d string) bool  { st, err := os.Stat(d); return err == nil && st.
 func clock() tea.Cmd           { return tea.Tick(time.Second, func(t time.Time) tea.Msg { return clockMsg(t) }) }
 func (m *model) Init() tea.Cmd { return tea.Batch(clock(), m.warmLists(false)) }
 
+func count[T any](l []T, is func(T) bool) int {
+	n := 0
+	for _, x := range l {
+		if is(x) {
+			n++
+		}
+	}
+	return n
+}
+
 func newModel(rows []*board.Row, status board.Status, filter string) *model {
 	f := textinput.New()
 	f.Prompt = ""
@@ -480,13 +490,8 @@ func (m *model) list(hold bool) {
 	clear(m.hiddenTaken)
 	for _, r := range m.rows {
 		ok := (m.mode == projectsMode) == (r.Group == board.Projects) &&
-			(m.mode != nextMode || r.NeedsMe) && (m.mode != projectsMode || !ticketOf(r, "me"))
-		for _, w := range words {
-			if !strings.Contains(r.Search, w) {
-				ok = false
-				break
-			}
-		}
+			(m.mode != nextMode || r.NeedsMe) && (m.mode != projectsMode || !ticketOf(r, "me")) &&
+			hasWords(r.Search, words)
 		if ok && !m.showDone && (closedTicket(r) || m.mode == projectsMode && takenTicket(r)) {
 			folded = append(folded, r)
 			ok = false
@@ -518,14 +523,12 @@ func (m *model) list(hold bool) {
 	// them; the next view ranked
 	if m.mode == nextMode {
 		m.ranked(m.visible)
+	} else {
+		sort.SliceStable(m.visible, func(i, j int) bool {
+			ra, rb := listRank(m.visible[i]), listRank(m.visible[j])
+			return ra[0] < rb[0] || ra[0] == rb[0] && ra[1] < rb[1]
+		})
 	}
-	sort.SliceStable(m.visible, func(i, j int) bool {
-		if m.mode == nextMode {
-			return false
-		}
-		ra, rb := listRank(m.visible[i]), listRank(m.visible[j])
-		return ra[0] < rb[0] || ra[0] == rb[0] && ra[1] < rb[1]
-	})
 	if hold && m.shipped(keep, sec) {
 		hold, keep, m.cursor = false, "", at
 		m.held = nil

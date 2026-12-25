@@ -13,9 +13,9 @@ import (
 // before it goes: its unpushed commits, uncommitted changes and untracked
 // files, as one diff. Shown only with something in it, right after the Agent
 // tab. A branch never pushed, or with nothing of its own on origin (the
-// default branch): all its work, on the Code tab instead (codeShown). A pull
+// default branch): all its work, on the Code tab instead. A pull
 // request's row: its agent's checkout's. Fetched as the pane shows the row,
-// past diffFresh (at once when its checkout's row changes: see setRows)
+// past diffFresh (at once when its checkout's row changes)
 
 // pendingDir: the checkout r's pending work is in ("": none); a pull
 // request's, its agent's, else the only one

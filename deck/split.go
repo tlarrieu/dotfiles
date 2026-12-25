@@ -24,6 +24,13 @@ type splitRow struct {
 	old         int
 }
 
+func (r splitRow) at(right bool) int {
+	if right {
+		return r.right
+	}
+	return r.left
+}
+
 // splitRows: a hunk's lines paired as the split view shows them. old: its
 // first line's number in the old file.
 func splitRows(lines []diffLine, old int) []splitRow {
@@ -78,10 +85,7 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 			cs = make([]string, len(rows))
 		}
 		for k, r := range rows {
-			at := r.left
-			if right {
-				at = r.right
-			}
+			at := r.at(right)
 			if at < 0 {
 				continue
 			}
@@ -103,10 +107,7 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 			from += lw + splitSepW
 		}
 		for k, r := range rows {
-			at := r.left
-			if right {
-				at = r.right
-			}
+			at := r.at(right)
 			if at < 0 {
 				continue
 			}
@@ -118,7 +119,7 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 		}
 		out := diffLinesIn(ls, ts, cs, width, plain(), true, ms)
 		for k, r := range rows {
-			if r.left < 0 && !right || r.right < 0 && right {
+			if r.at(right) < 0 {
 				out[k] = ""
 			}
 		}

@@ -316,11 +316,8 @@ func (m *model) warmLists(all bool) tea.Cmd {
 			lists = append(lists, list{kind, team})
 		}
 	}
-	for _, r := range m.rows {
-		if r.Issue != nil { // Sentry's too, issues listed
-			lists = append(lists, list{"assignees", sentryList})
-			break
-		}
+	if slices.ContainsFunc(m.rows, func(r *board.Row) bool { return r.Issue != nil }) {
+		lists = append(lists, list{"assignees", sentryList})
 	}
 	orgs := map[string]bool{} // GitHub's teams and people, by the organizations of the pull requests listed
 	for _, r := range m.rows {

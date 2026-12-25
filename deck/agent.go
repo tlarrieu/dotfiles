@@ -601,7 +601,9 @@ func toned(s string, style lipgloss.Style) string {
 	return on + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+on) + "\x1b[0m"
 }
 
-var toolVerbs = map[string]struct{ verb, one, many string }{
+type toolVerb struct{ verb, one, many string }
+
+var toolVerbs = map[string]toolVerb{
 	"Bash":         {"ran", "command", "commands"},
 	"Read":         {"read", "file", "files"},
 	"Edit":         {"edited", "file", "files"},
@@ -619,8 +621,8 @@ var toolVerbs = map[string]struct{ verb, one, many string }{
 // toolsSummary: the line as Claude Code folds them, "Ran 3 commands, read 2
 // files", and how many failed; "" for fewer than two tools.
 func toolsSummary(run []transcript.Entry) (line string, failed int) {
-	var order []string
-	counts := map[string]int{}
+	var order []toolVerb
+	counts := map[toolVerb]int{}
 	tools := 0
 	for _, e := range run {
 		switch e.Kind {
@@ -628,13 +630,12 @@ func toolsSummary(run []transcript.Entry) (line string, failed int) {
 			tools++
 			v, ok := toolVerbs[e.Name]
 			if !ok {
-				v.verb, v.one, v.many = "used", "tool", "tools"
+				v = toolVerb{"used", "tool", "tools"}
 			}
-			k := v.verb + "|" + v.one + "|" + v.many
-			if counts[k] == 0 {
-				order = append(order, k)
+			if counts[v] == 0 {
+				order = append(order, v)
 			}
-			counts[k]++
+			counts[v]++
 		case transcript.Result:
 			if e.Error {
 				failed++
@@ -645,13 +646,12 @@ func toolsSummary(run []transcript.Entry) (line string, failed int) {
 		return "", 0
 	}
 	var parts []string
-	for _, k := range order {
-		v := strings.Split(k, "|")
-		noun := v[2]
-		if counts[k] == 1 {
-			noun = v[1]
+	for _, v := range order {
+		noun := v.many
+		if counts[v] == 1 {
+			noun = v.one
 		}
-		parts = append(parts, fmt.Sprintf("%s %d %s", v[0], counts[k], noun))
+		parts = append(parts, fmt.Sprintf("%s %d %s", v.verb, counts[v], noun))
 	}
 	line = strings.Join(parts, ", ")
 	return strings.ToUpper(line[:1]) + line[1:], failed

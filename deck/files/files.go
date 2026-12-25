@@ -3,6 +3,7 @@ package files
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 // Write writes data aside, then renames it into place: path is never seen
@@ -27,4 +28,20 @@ func Write(path string, data []byte, perm os.FileMode) error {
 		_ = os.Remove(tmp.Name())
 	}
 	return err
+}
+
+// Locked runs f holding path's lock, waited for: its folder made if need be
+func Locked(path string, f func() error) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	lock, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	return f()
 }

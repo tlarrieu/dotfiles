@@ -105,7 +105,7 @@ func (m *model) talkReact(r *board.Row, s stop) {
 		return
 	}
 	d := m.details[detailKey(r)]
-	if s.react == "" || d == nil || reactionsOf(d, s.react) == nil {
+	if d == nil || reactionsOf(d, s.react) == nil {
 		m.say("Nothing to react to there")
 		return
 	}

@@ -2,6 +2,7 @@ package agents
 
 import (
 	"bytes"
+	"cmp"
 	"os"
 	"strconv"
 
@@ -49,5 +50,5 @@ func pick() string {
 			newest, newestStarted = session, s
 		}
 	}
-	return orElse(orElse(first["attention"], first["done"]), newest)
+	return cmp.Or(first["attention"], first["done"], newest)
 }

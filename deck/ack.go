@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -83,37 +82,31 @@ func (m *model) pruneAcked() tea.Cmd {
 
 // pruneAcked: under its lock, as an e's lines appended meanwhile would be lost
 func pruneAcked(file string, listed map[string]bool) {
-	lock, err := os.OpenFile(file+".lock", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return
-	}
-	defer lock.Close()
-	if syscall.Flock(int(lock.Fd()), syscall.LOCK_EX) != nil {
-		return
-	}
-	data, err := os.ReadFile(file)
-	if err != nil {
-		return
-	}
-	var keep []string
-	n := 0 // its lines (an empty one: none, not rewritten each reload)
-	for _, l := range strings.Split(string(data), "\n") {
-		if l == "" {
-			continue
+	_ = files.Locked(file+".lock", func() error {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil
 		}
-		n++
-		if pr, _, ok := strings.Cut(l, "\t"); ok && listed[pr] {
-			keep = append(keep, l)
+		var keep []string
+		n := 0 // its lines (an empty one: none, not rewritten each reload)
+		for _, l := range strings.Split(string(data), "\n") {
+			if l == "" {
+				continue
+			}
+			n++
+			if pr, _, ok := strings.Cut(l, "\t"); ok && listed[pr] {
+				keep = append(keep, l)
+			}
 		}
-	}
-	if len(keep) == n {
-		return
-	}
-	out := ""
-	if len(keep) > 0 {
-		out = strings.Join(keep, "\n") + "\n"
-	}
-	_ = files.Write(file, []byte(out), 0o600)
+		if len(keep) == n {
+			return nil
+		}
+		out := ""
+		if len(keep) > 0 {
+			out = strings.Join(keep, "\n") + "\n"
+		}
+		return files.Write(file, []byte(out), 0o600)
+	})
 }
 
 // acknowledgeTalk: e on a ticket talked about since it was done (or in

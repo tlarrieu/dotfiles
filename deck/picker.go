@@ -208,24 +208,21 @@ func (p *picker) changed() bool {
 	return false
 }
 
+func hasWords(text string, words []string) bool {
+	return !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) })
+}
+
 func (p *picker) shown() []int {
 	words := strings.Fields(lower(p.filter.Value()))
 	var groups []string
 	checked, rest := map[string][]int{}, map[string][]int{}
 	for i, it := range p.items {
-		ok := true
-		for _, w := range words {
-			if !strings.Contains(p.search[i], w) {
-				ok = false
-				break
-			}
-		}
 		g := it.group
 		if !slices.Contains(groups, g) {
 			groups = append(groups, g)
 		}
 		switch {
-		case !ok:
+		case !hasWords(p.search[i], words):
 		case p.multi && it.checked:
 			checked[g] = append(checked[g], i)
 		case it.rare && len(words) == 0:
@@ -241,13 +238,7 @@ func (p *picker) shown() []int {
 }
 
 func (p *picker) rare() int {
-	n := 0
-	for _, it := range p.items {
-		if it.rare && !(p.multi && it.checked) {
-			n++
-		}
-	}
-	return n
+	return count(p.items, func(it pickItem) bool { return it.rare && !(p.multi && it.checked) })
 }
 
 func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {

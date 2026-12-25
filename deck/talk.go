@@ -254,8 +254,8 @@ func talkFirst(stops []stop, group int) int {
 }
 
 func talkLast(stops []stop) int {
-	for i := len(stops) - 1; i >= 0; i-- {
-		if talkable(stops[i]) {
+	for i, s := range slices.Backward(stops) {
+		if talkable(s) {
 			return i
 		}
 	}
@@ -543,7 +543,7 @@ func (m *model) talkFrame(content []string) (out []string, follow *stop) {
 		return content, nil
 	}
 	s := m.paneStops[at]
-	out = append([]string(nil), content...)
+	out = slices.Clone(content)
 	framed(out, s)
 	if m.talk.follow {
 		m.talk.follow = false

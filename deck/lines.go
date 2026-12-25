@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -259,17 +260,13 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 		default:
 			m.say("x on a comment: j onto it")
 		}
-	case "i": // i: sends my notes on a work, leaving the mode once they are.
+	case "i": // the mode left once they're sent
 		r := m.selected()
 		if r == nil || m.unsentNotes(r) == 0 || m.busyOn(r) {
 			return nil, true
 		}
 		return m.sendNotes(r), true
-	case "ctrl+n", "ctrl+p", "ctrl+t", "ctrl+k", "w":
-		return nil, false
-	case "t": // t: neovim on the cursor's line.
-		return nil, false
-	case "g":
+	case "w", "t", "g":
 		return nil, false
 	default:
 		return nil, !strings.HasPrefix(k, "ctrl+") && k != "tab" && k != "shift+tab" // other keys: the pane's.
@@ -431,7 +428,7 @@ func (m *model) lineFrame(content []string) ([]string, int) {
 		return content, -1
 	}
 	c := m.lines
-	out := append([]string(nil), content...)
+	out := slices.Clone(content)
 	if s, ok := m.lineStop(); ok {
 		framed(out, s)
 		follow := -1

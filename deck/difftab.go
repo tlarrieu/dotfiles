@@ -677,7 +677,6 @@ func allDimmed(lines []string) []string {
 // edited here. Shown at once.
 func sending(t thread) bool { return t.Draft && t.Mine && t.Comment == "" && t.ID == "" || t.Sending }
 
-// Mine not yet taken by GitHub: its card dashed.
 func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	bar, state := threadBar(t), threadBar(t).Render(gThread+" open")
 	switch {

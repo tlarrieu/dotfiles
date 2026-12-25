@@ -1,7 +1,6 @@
 package github
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"crypto/md5"
@@ -17,6 +16,7 @@ import (
 	"time"
 
 	"deck/files"
+	"deck/jq"
 	"deck/settings"
 	"deck/source"
 )
@@ -670,7 +670,7 @@ func (c *Client) memberships(ctx context.Context, env DetailsEnv, org string, d 
 	}
 	var teams []string
 	for i, p := range pairs {
-		teams = append(teams, fmt.Sprintf("p%d: team(slug: %s) { slug members(query: %s, first: 10) { nodes { login } } }", i, jsonString(p.slug), jsonString(p.login)))
+		teams = append(teams, fmt.Sprintf("p%d: team(slug: %s) { slug members(query: %s, first: 10) { nodes { login } } }", i, jq.Lit(p.slug), jq.Lit(p.login)))
 	}
 	query := "query($org: String!) { organization(login: $org) { " + strings.Join(teams, " ") + " } }"
 	sum := md5.Sum([]byte(org + " " + query))
@@ -752,13 +752,4 @@ func parseAt(s *string) (time.Time, bool) {
 	}
 	t, err := time.Parse(time.RFC3339, *s)
 	return t, err == nil
-}
-
-// jsonString: v as JSON, on a line, no HTML escapes.
-func jsonString(v any) string {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(v)
-	return strings.TrimSpace(b.String())
 }

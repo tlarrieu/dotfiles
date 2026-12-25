@@ -66,7 +66,7 @@ func Run(name string, args ...string) ([]byte, int) {
 	if line == nil {
 		return nil, -1
 	}
-	cmd, _, cancel := limited(line[0], line[1:], runLimit)
+	cmd, cancel := limited(line[0], line[1:])
 	defer cancel()
 	var out, complaint bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &complaint

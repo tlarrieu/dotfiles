@@ -289,8 +289,6 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 				fact(parts...)
 			}
 		}
-	}
-	if d != nil && d.err == "" {
 		var prs []string
 		for _, a := range d.Issue.Attachments {
 			if ref, n := pullRef(a.URL); n != "" { // a line each

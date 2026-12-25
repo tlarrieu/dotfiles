@@ -112,7 +112,7 @@ func (m *model) choices(r *agentRequest, a *answering) []choice {
 }
 
 // ruleText: Claude's rules to stop asking, as its terminal words them
-// (Bash(curl …)). A mode: its name; "": none.
+// (Bash(curl …)), or a mode for the session; "": none.
 func ruleText(raw json.RawMessage) string {
 	var rules []struct {
 		Type  string
@@ -430,7 +430,7 @@ func changeAsked(r *agentRequest, width int) []string {
 		if text == "" {
 			return
 		}
-		lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(text, "\t", "    "), "\n"), "\n")
+		lines := untabbed(strings.TrimSuffix(text, "\n"))
 		for i, l := range lines {
 			if i == changeLines && len(lines) > changeLines+1 {
 				out = append(out, dim.Render(fmt.Sprintf("  … +%d lines", len(lines)-i)))

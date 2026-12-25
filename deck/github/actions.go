@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"deck/files"
+	"deck/jq"
 	"deck/source"
 )
 
@@ -534,7 +534,7 @@ func (c *Client) QueueConcerns(ctx context.Context, env DetailsEnv, args []strin
 		number, _ := strconv.Atoi(arg(6))
 		ex := c.excerpts(ctx, env, arg(5), number)
 		for _, e := range ex {
-			out = append(out, jsonString(e))
+			out = append(out, jq.Lit(e))
 		}
 		if len(ex) == 0 {
 			out = append(out, fmt.Sprintf("%d comment%s not hidden", n, plural(n)))
@@ -567,29 +567,30 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 	}
 	var ids, threads []string
 	for _, s := range env.saidNodes(&p.openComments, true) {
-		ids = append(ids, Deref(s.ID))
+		if id := Deref(s.ID); id != "" {
+			ids = append(ids, id)
+		}
 	}
 	for _, t := range p.unresolved() {
-		if len(t.Latest.Nodes) > 0 && t.Latest.Nodes[0].ID != nil && !env.Acked[*t.Latest.Nodes[0].ID] {
-			threads = append(threads, *t.Latest.Nodes[0].ID)
+		if len(t.Latest.Nodes) > 0 {
+			if id := Deref(t.Latest.Nodes[0].ID); id != "" && !env.Acked[id] {
+				threads = append(threads, id)
+			}
 		}
 	}
 	file := AckedFile()
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return "", err
-	}
 	// Under its lock: deck rewrites it too, forgetting those no longer
 	// listed.
-	lock, err := os.OpenFile(file+".lock", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return "", err
-	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-		return "", err
-	}
-	pr := fmt.Sprintf("%s#%d\t", repo, number)
-	if all := slices.DeleteFunc(append(slices.Clone(ids), threads...), func(id string) bool { return id == "" }); len(all) > 0 {
+	var said string
+	err := files.Locked(file+".lock", func() (err error) {
+		said, err = toggleAcked(file, fmt.Sprintf("%s#%d\t", repo, number), ids, threads)
+		return err
+	})
+	return said, err
+}
+
+func toggleAcked(file, pr string, ids, threads []string) (string, error) {
+	if all := slices.Concat(ids, threads); len(all) > 0 {
 		f, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 		if err != nil {
 			return "", err
@@ -605,10 +606,7 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 		if err != nil {
 			return "", err
 		}
-		count := func(l []string) int {
-			return len(slices.DeleteFunc(slices.Clone(l), func(s string) bool { return s == "" }))
-		}
-		return fmt.Sprintf("acknowledged %d %d", count(ids), count(threads)), nil
+		return fmt.Sprintf("acknowledged %d %d", len(ids), len(threads)), nil
 	}
 	data, _ := os.ReadFile(file)
 	var kept int

@@ -216,7 +216,7 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 	if m.dialogOpen(fmt.Sprintf("#%d's check before queueing", r.Number)) {
 		return nil
 	}
-	// lines: the comments, as JSON lines.
+	// Comments come as JSON lines, among plain ones
 	var lines []string
 	var comments []said
 	for _, l := range concerns {
@@ -451,10 +451,10 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 
 	switch {
 	case task != "" && p.spawning:
-		return m.agentFor(r, repo, number, "--prompt", "")
+		return m.agentTo(r, task, repo, number, "--prompt", "")
 	case task != "":
 		return m.openAgentAsk("agent on ", pr, p.dir, func(text string) tea.Cmd {
-			return m.agentFor(r, repo, number, append([]string{"--prompt", text}, at...)...)
+			return m.agentTo(r, task, repo, number, append([]string{"--prompt", text}, at...)...)
 		})
 	case r.Dir != "" && dirExists(r.Dir):
 		// Local work checked out: started right there, in place.

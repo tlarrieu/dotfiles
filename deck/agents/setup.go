@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -28,7 +29,7 @@ const setupPendingFor = 30 * time.Second
 func setupHook(primary string) string {
 	origin, _ := git(primary, "remote", "get-url", "origin")
 	hooks := filepath.Join(source.ConfigHome(), "deck", "agent-setup")
-	hook := filepath.Join(hooks, strings.TrimSuffix(filepath.Base(orElse(origin, primary)), ".git"))
+	hook := filepath.Join(hooks, strings.TrimSuffix(filepath.Base(cmp.Or(origin, primary)), ".git"))
 	if !executable(hook) {
 		hook = filepath.Join(hooks, filepath.Base(primary))
 	}

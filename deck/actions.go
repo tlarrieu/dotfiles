@@ -2,12 +2,12 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -139,12 +139,6 @@ func (m *model) spawnPrompt(r *board.Row) string {
 		m.spawnPrompts[r.Key] = p
 	}
 	return p
-}
-
-// agentFor: its mark is dropped once its state's written, before its row is
-// read again.
-func (m *model) agentFor(r *board.Row, repo, number string, args ...string) tea.Cmd {
-	return m.agentTo(r, r.Task, repo, number, args...)
 }
 
 func (m *model) agentTo(r *board.Row, task, repo, number string, args ...string) tea.Cmd {
@@ -440,13 +434,8 @@ func watch(dirs map[string]string, every time.Duration, everySources []string, r
 				mark(s)
 			}
 		case <-settle.C:
-			var sources []string
-			for s := range changed {
-				if s != "" {
-					sources = append(sources, s)
-				}
-			}
-			sort.Strings(sources)
+			delete(changed, "")
+			sources := slices.Sorted(maps.Keys(changed))
 			clear(changed)
 			reload(sources)
 		case <-tick.C:

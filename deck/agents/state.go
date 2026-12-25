@@ -1,10 +1,10 @@
 package agents
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -187,7 +187,7 @@ func Tell(t Told, errs io.Writer) int {
 
 	previous, _ := readFile(path)
 	now := strconv.FormatInt(time.Now().Unix(), 10)
-	started, since := orNow(orElse(t.Started, previous["started"]), now), orNow(previous["since"], now)
+	started, since := cmp.Or(t.Started, previous["started"], now), cmp.Or(previous["since"], now)
 	// A prompt starts a new turn, even when an interrupt (no hook) left the
 	// session running. What it left running, once over, wakes it with no
 	// prompt: a turn done as the last one, its "Done" still to tell
@@ -203,8 +203,8 @@ func Tell(t Told, errs io.Writer) int {
 		cwd, _ = os.Getwd()
 	}
 	root := cwd
-	if out, err := exec.Command("git", "-C", cwd, "rev-parse", "--show-toplevel").Output(); err == nil {
-		root = strings.TrimRight(string(out), "\n")
+	if out, err := git(cwd, "rev-parse", "--show-toplevel"); err == nil {
+		root = out
 	}
 	project := strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {
@@ -218,7 +218,7 @@ func Tell(t Told, errs io.Writer) int {
 	// The pull request it works on, from what it is at each hook (it may
 	// open one, or switch branches). Not from the environment: a terminal's
 	// may be another's.
-	pr := orElse(orElse(sessionPR(h, transcript, root), t.Row), "-")
+	pr := cmp.Or(sessionPR(h, transcript, root), t.Row, "-")
 	_ = writeFile(path, source.Record{"state": state, "pid": p, "started": started, "window": window, "listen_on": socket,
 		"kitty_window": kwin, "project": project, "transcript": transcript, "since": since, "pr": pr, "root": root,
 		"untold": untold, "harness": h, "tools": tools, "daemon": map[bool]string{true: "yes"}[t.PID != ""]})
@@ -249,7 +249,7 @@ func Tell(t Told, errs io.Writer) int {
 	}
 	switch state {
 	case "attention":
-		notify(session, h, "normal", name(project, pr, h, transcript), orElse(message, "Needs your attention"))
+		notify(session, h, "normal", name(project, pr, h, transcript), cmp.Or(message, "Needs your attention"))
 	case "done":
 		if watching {
 			return 0
@@ -257,7 +257,7 @@ func Tell(t Told, errs io.Writer) int {
 		if message == "" {
 			message, _ = do(h, "last_words", transcript)
 		}
-		notify(session, h, "low", "Done: "+name(project, pr, h, transcript), orElse(message, "Its turn is over"))
+		notify(session, h, "low", "Done: "+name(project, pr, h, transcript), cmp.Or(message, "Its turn is over"))
 	}
 	if sound := brand(h, "sound"); (state == "attention" || state == "done") && !shown && sound != "" {
 		setsid("paplay", sound)
@@ -270,21 +270,7 @@ func Tell(t Told, errs io.Writer) int {
 	return 0
 }
 
-func env(name string) string { return orElse(os.Getenv(name), "-") }
-
-func orElse(s, otherwise string) string {
-	if s == "" {
-		return otherwise
-	}
-	return s
-}
-
-func orNow(s, now string) string {
-	if s == "" {
-		return now
-	}
-	return s
-}
+func env(name string) string { return cmp.Or(os.Getenv(name), "-") }
 
 func touch(path string) {
 	if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o644); err == nil {

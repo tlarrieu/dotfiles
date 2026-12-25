@@ -2,6 +2,7 @@
 package jq
 
 import (
+	"bytes"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -43,4 +44,13 @@ func TSV(fields ...string) string {
 		fields[i] = esc.Replace(f)
 	}
 	return strings.Join(fields, "\t")
+}
+
+// Lit: v as JSON, on a line, no HTML escapes
+func Lit(v any) string {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	return strings.TrimSuffix(b.String(), "\n")
 }

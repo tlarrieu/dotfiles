@@ -58,8 +58,8 @@ func (j prJob) texts(ownPrompt string) (rules, prompt string) {
 	vars["about"] += "\n\n" + unstamped
 
 	if j.task == "fix" || j.task == "push" {
-		vars["branch"] = orElse(j.branch, "<its head branch, see gh pr view>")
-		vars["base"] = orElse(j.base, "<its base branch, see gh pr view>")
+		vars["branch"] = cmp.Or(j.branch, "<its head branch, see gh pr view>")
+		vars["base"] = cmp.Or(j.base, "<its base branch, see gh pr view>")
 		vars["unusable"] = j.unusable
 		vars["push"] = "git push origin <the branch you committed on>:$branch"
 		switch {
@@ -379,7 +379,7 @@ func PR(args []string, errs io.Writer) int {
 				told = "your prompt on " + pr
 			}
 			notify(session, agentHarness, "normal", brand(agentHarness, "label"),
-				"The agent is "+orElse(busy, "gone")+": "+told+" not sent to it (click to jump to it)")
+				"The agent is "+cmp.Or(busy, "gone")+": "+told+" not sent to it (click to jump to it)")
 			return 0
 		}
 		// As typed: it has its rules already

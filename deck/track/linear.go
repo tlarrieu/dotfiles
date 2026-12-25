@@ -135,7 +135,7 @@ func linearIssues(t *T, args []string) int {
 			return t.Unexpected(err)
 		}
 		var labels []string
-		for _, l := range jq.List(jq.Or(i["labels"], []any{})) {
+		for _, l := range jq.List(i["labels"]) {
 			if m, ok := l.(map[string]any); ok {
 				l = m["name"]
 			}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,11 +62,6 @@ func (m *model) landHunk(n, room int) bool {
 	return true
 }
 
-// shiftedLines, shiftedFiles: hunks and files a line up; the top border is
-// dropped as drawn.
-func shiftedLines(hunks []int) []int       { return diffMarks{hunks: hunks}.shifted(-1).hunks }
-func shiftedFiles(f []fileSpan) []fileSpan { return diffMarks{files: f}.shifted(-1).files }
-
 func (m *model) hunkTab() string {
 	if r := m.selected(); r != nil {
 		return r.Key + "\x00" + itoa(m.shownTab())
@@ -106,7 +102,7 @@ func hunkArrow(lines []string, start, at int) []string {
 	if at < 0 || i < 0 || i >= len(lines) || start > 0 && i < 3 || !strings.HasPrefix(ansi.Strip(lines[i]), "│") {
 		return lines
 	}
-	lines = append([]string(nil), lines...)
+	lines = slices.Clone(lines)
 	lines[i] = accent.Render(gHunk) + ansi.Cut(lines[i], 1, w(lines[i]))
 	return lines
 }

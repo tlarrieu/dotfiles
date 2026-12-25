@@ -28,10 +28,7 @@ func readFile(path string) (source.Record, bool) {
 func writeFile(path string, r source.Record) error {
 	values := make([]string, len(source.AgentFields))
 	for i, f := range source.AgentFields {
-		values[i] = r[f]
-		if values[i] == "" {
-			values[i] = "-"
-		}
+		values[i] = r.Get(f)
 	}
 	return files.Write(path, []byte(strings.Join(values, " ")+"\n"), 0o600)
 }
@@ -144,8 +141,8 @@ func sessionPR(h, transcript, root string) string {
 	if root == "" || root == "-" {
 		return ""
 	}
-	if dir, err := exec.Command("git", "-C", root, "rev-parse", "--absolute-git-dir").Output(); err == nil {
-		if b, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(dir)), "agent-pr")); err == nil {
+	if dir, err := git(root, "rev-parse", "--absolute-git-dir"); err == nil {
+		if b, err := os.ReadFile(filepath.Join(dir, "agent-pr")); err == nil {
 			line, _, _ := strings.Cut(string(b), "\n")
 			if line != "" {
 				return line
@@ -163,42 +160,25 @@ func branchPR(root string) string {
 	if err != nil {
 		return ""
 	}
-	b, err := exec.Command("git", "-C", root, "branch", "--show-current").Output()
-	branch := strings.TrimSpace(string(b))
+	branch, err := git(root, "branch", "--show-current")
 	if err != nil || branch == "" {
 		return ""
 	}
-	o, err := exec.Command("git", "-C", root, "remote", "get-url", "origin").Output()
+	origin, err := git(root, "remote", "get-url", "origin")
 	if err != nil {
 		return ""
 	}
-	origin := strings.TrimSuffix(strings.TrimSuffix(strings.TrimRight(string(o), "\n"), ".git"), "/")
-	origin = strings.ToLower(origin)
-	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-	if len(lines) == 0 {
-		return ""
-	}
-	column := map[string]int{}
-	for i, f := range strings.Split(strings.TrimPrefix(lines[0], "#"), "\t") {
-		column[f] = i
-	}
-	get := func(f []string, name string) string {
-		if i, ok := column[name]; ok && i < len(f) {
-			return f[i]
-		}
-		return ""
-	}
-	for _, l := range lines[1:] {
-		f := strings.Split(l, "\t")
-		if get(f, "branch") != branch {
+	origin = strings.ToLower(strings.TrimSuffix(strings.TrimSuffix(origin, ".git"), "/"))
+	for _, r := range source.Parse(data) {
+		if r["branch"] != branch {
 			continue
 		}
-		if k := get(f, "kind"); k != "other" && k != "ready" && k != "queued" {
+		if k := r["kind"]; k != "other" && k != "ready" && k != "queued" {
 			continue
 		}
-		repo := strings.ToLower(get(f, "repo"))
+		repo := strings.ToLower(r["repo"])
 		if n := len(origin) - len(repo); n >= 1 && origin[n:] == repo && (origin[n-1] == ':' || origin[n-1] == '/') {
-			return get(f, "repo") + "#" + get(f, "number")
+			return r["repo"] + "#" + r["number"]
 		}
 	}
 	return ""

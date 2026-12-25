@@ -12,11 +12,11 @@ import (
 // (hung: else its row, its refresh, held for ever)
 var runLimit = 10 * time.Minute
 
-func limited(name string, args []string, limit time.Duration) (*exec.Cmd, context.Context, context.CancelFunc) {
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+func limited(name string, args []string) (*exec.Cmd, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), runLimit)
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // its group, killed whole
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second // its output's pipes, held by a child: given up on
-	return cmd, ctx, cancel
+	return cmd, cancel
 }

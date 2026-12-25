@@ -213,7 +213,6 @@ func (m *model) poolKey(k string) tea.Cmd {
 	return nil
 }
 
-// agentIn: the row of the agent working in dir
 func (m *model) agentIn(dir string) *board.Row {
 	for _, r := range m.rows {
 		if r.Dir == dir && r.Session != "" {

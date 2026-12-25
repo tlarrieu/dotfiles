@@ -33,7 +33,7 @@ type detail struct {
 }
 
 // fetched: when the details came (zero: not yet, or failed only), the last
-// failure. never: static, the demo's.
+// failure. static: the demo's, never stale.
 type fetched struct {
 	at     time.Time
 	err    string

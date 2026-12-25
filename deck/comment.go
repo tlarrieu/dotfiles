@@ -89,13 +89,10 @@ func answerLead(a answer) string {
 
 // ticketThreadAnswer: a reply in the thread root, when last said in
 func ticketThreadAnswer(d *ticketDetail, root ticketComment) answer {
-	thread, last := []ticketComment{root}, root.CreatedAt
+	last := root.CreatedAt
 	for _, c := range d.Comments {
-		if c.ParentID == root.ID && root.ID != "" {
-			thread = append(thread, c)
-			if c.CreatedAt.After(last) {
-				last = c.CreatedAt
-			}
+		if c.ParentID == root.ID && root.ID != "" && c.CreatedAt.After(last) {
+			last = c.CreatedAt
 		}
 	}
 	return answer{at: last, thread: root.ID}
@@ -236,15 +233,8 @@ func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 		rerun = func() tea.Msg { run(); return nil }
 	}
 	for _, r := range m.rows {
-		if r.Key != msg.row {
-			continue
-		}
-		if r.Ticket != nil {
-			if d := m.tickets[r.Ticket.ID]; d != nil {
-				d.stale()
-			}
-		} else if d := m.details[detailKey(r)]; d != nil {
-			d.stale()
+		if r.Key == msg.row {
+			m.staleWork(r)
 		}
 	}
 	return tea.Batch(m.fetchDetails(), rerun)

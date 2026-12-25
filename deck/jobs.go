@@ -164,7 +164,7 @@ func (m *model) jobsContent(r *board.Row, width int) []string {
 		lines = append(lines, j.line(how, long, max(width-4, 1)))
 	}
 	card := cardBox(lines, width)
-	card[0] = cardLabel(cut("Over · "+strings.Join(stateCounts(count), ", "), max(width-5, 1)), width, cardLine)
+	card[0] = cardLabel(cut("Over · "+strings.Join(stateCounts(count), ", "), max(width-5, 1)), width)
 	return append(out, card...)
 }
 

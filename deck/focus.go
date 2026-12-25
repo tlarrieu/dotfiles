@@ -169,7 +169,7 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 			"", dim.Render(" ctrl+p the last one · ctrl+t any of them"))
 	}
 	f := marks.files[at]
-	out := append([]string(nil), lines[f.top:f.bottom+1]...)
+	out := slices.Clone(lines[f.top : f.bottom+1])
 	m.paneFoot = m.focusFoot(at, width)
 	if at == len(marks.files)-1 {
 		out = append(out, lines[f.bottom+1:]...)

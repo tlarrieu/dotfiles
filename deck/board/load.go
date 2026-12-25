@@ -135,7 +135,7 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 		return r
 	case "main":
 		main, branch, repo := mainCheckout()
-		names, bots := shortNames(), botUsers()
+		names, bots := settings.Load().ShortNames(), botUsers()
 		set(func() {
 			in.MainCheckout, in.MainBranch, in.MainRepo, in.ShortNames, in.Bots = main, branch, repo, names, bots
 		})
@@ -276,8 +276,6 @@ func (l Labels) glyphs(labels []string) []string {
 	}
 	return out
 }
-
-func shortNames() map[string]string { return settings.Load().ShortNames() }
 
 // botUsers: the bots GitHub sees as users (agents' accounts)
 func botUsers() map[string]bool {

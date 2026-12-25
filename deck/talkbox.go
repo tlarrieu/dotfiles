@@ -275,7 +275,6 @@ func (m *model) codeSplice(content []string, b talkBox, body func(inner int) []s
 		}
 		lines = append(lines, before+l+after)
 	}
-	// Its stop: head to bottom border, inside the card's edges.
 	return boxSplice{at: code.at + 1, lines: lines, first: 1, box: len(lines) - 2, left: left + 3, right: right + 1, group: -1}, true
 }
 
@@ -369,7 +368,6 @@ func (m *model) boxMoved(sp boxSplice) {
 
 // boxSplice: ok false when its comment is gone or the pane too narrow.
 func (m *model) boxSplice(content []string, b talkBox, lines func(inner int) []string) (boxSplice, bool) {
-	// s: its comment's stop, else its line's.
 	var s stop
 	grow := ""
 	if b.code >= 0 {

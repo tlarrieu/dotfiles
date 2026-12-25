@@ -34,9 +34,13 @@ func toolCall(e transcript.Entry) (r *agentRequest, what string) {
 	return r, cmp.Or(toolAsk(r), e.Text)
 }
 
+func untabbed(text string) []string {
+	return strings.Split(strings.ReplaceAll(text, "\t", "    "), "\n")
+}
+
 func openTool(e transcript.Entry, width int) []string {
 	r, what := toolCall(e)
-	lines := strings.Split(strings.ReplaceAll(what, "\t", "    "), "\n")
+	lines := untabbed(what)
 	out := []string{green.Render("● ") + bold.Render(e.Name) + dim.Render(" "+cut(lines[0], max(width-3-w(e.Name), 1)))}
 	for _, l := range lines[1:] {
 		for _, part := range wrap(l, max(width-4, 1), dim) {
@@ -56,7 +60,7 @@ func foldLines(text string, most int, all bool) []string {
 	if strings.TrimSpace(text) == "" {
 		return []string{"(nothing)"}
 	}
-	lines := strings.Split(strings.ReplaceAll(text, "\t", "    "), "\n")
+	lines := untabbed(text)
 	if all || len(lines) <= most+1 {
 		return lines
 	}

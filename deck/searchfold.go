@@ -132,12 +132,11 @@ type runLine struct {
 
 func runLines(entries []transcript.Entry) []runLine {
 	var out []runLine
-	split := func(s string) []string { return strings.Split(strings.ReplaceAll(s, "\t", "    "), "\n") }
 	for _, e := range entries {
 		switch e.Kind {
 		case transcript.Tool:
 			r, what := toolCall(e)
-			for i, l := range split(what) {
+			for i, l := range untabbed(what) {
 				if i == 0 {
 					out = append(out, runLine{green.Render("● "), "    ", e.Name + " " + l, dim, len(e.Name)})
 				} else {
@@ -210,7 +209,7 @@ func changesAsked(r *agentRequest) []string {
 			if side.text == "" {
 				continue
 			}
-			for _, l := range strings.Split(strings.TrimSuffix(strings.ReplaceAll(side.text, "\t", "    "), "\n"), "\n") {
+			for _, l := range untabbed(strings.TrimSuffix(side.text, "\n")) {
 				out = append(out, side.sign+l)
 			}
 		}

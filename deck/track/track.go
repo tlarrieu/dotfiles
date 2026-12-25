@@ -91,7 +91,7 @@ func (t *T) Misconfigured(app, title, message string) int {
 	fmt.Fprintln(t.Errs, t.Name+": "+message)
 	if info, err := os.Stat(t.File(".misconfigured")); err != nil || info.Size() == 0 {
 		_ = os.WriteFile(t.File(".misconfigured"), []byte(t.Name+": "+message+"\n"), 0o644)
-		_ = exec.Command("notify-send", "--app-name="+app, "--urgency=critical", title, message).Run()
+		notifySend(app, "critical", title, message)
 	}
 	return 2
 }

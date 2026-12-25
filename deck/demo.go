@@ -243,8 +243,7 @@ func demoLevel(r *board.Row) board.Level {
 	return board.MyPR
 }
 
-// demoDetail: a pull request's checks and threads as made up; i: which one
-// it gets. demoSpaces: the projects' view, as linear-projects would list it
+// demoSpaces: the projects' view, as linear-projects would list it
 func demoSpaces(now time.Time) ([]board.Space, []*board.Row) {
 	at := func(d time.Duration) string { return itoa(int(now.Add(-d).Unix())) }
 	space := func(kind, id, name, state, team string) source.Record {
@@ -276,6 +275,7 @@ func demoSpaces(now time.Time) ([]board.Space, []*board.Row) {
 var demoLabels = board.Labels{Mine: []string{"Backend"}, Others: []string{"Frontend"},
 	Glyphs: map[string]string{"Bug": "\U000F00E4"}}
 
+// demoDetail: a pull request's checks and threads; i: which ones it gets
 func demoDetail(r *board.Row, i int) *detail {
 	var d detail
 	switch r.CI {

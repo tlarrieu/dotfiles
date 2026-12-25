@@ -138,7 +138,6 @@ var tabKeys = map[int]pickDigitKey{
 	tabAgent:      {"$", "$", gDollar},
 }
 
-// tabOfKey: the tab for key k. -1: none.
 func tabOfKey(k string) int {
 	for t, d := range tabKeys {
 		if k == d.digit || k == d.bepo {

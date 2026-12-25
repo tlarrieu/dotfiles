@@ -10,7 +10,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"deck/agents"
 	"deck/board"
@@ -66,7 +65,7 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 	a.pane, a.session, a.row = true, session, r.Key
 	a.setBash(false)
 	if d, ok := m.drafts[session]; ok {
-		a.images = append([]string(nil), d.Images...)
+		a.images = slices.Clone(d.Images)
 		a.setText(d.Text)
 	}
 	if !m.detailShown() {
@@ -383,15 +382,15 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 		if i == on {
 			card = m.workingCard(lines, m.thinkingLabel(p.at), width)
 		}
-		card[0] = cardLabel(state, width, cardLine)
+		card[0] = cardLabel(state, width)
 		out = append(out, card...)
 	}
 	return out
 }
 
-func cardLabel(label string, width int, edge lipgloss.Style) string {
+func cardLabel(label string, width int) string {
 	label = " " + label + " "
-	return edge.Render("╭─") + dim.Render(label) + edge.Render(strings.Repeat("─", max(width-3-w(label), 0))+"╮")
+	return cardLine.Render("╭─") + dim.Render(label) + cardLine.Render(strings.Repeat("─", max(width-3-w(label), 0))+"╮")
 }
 
 func (m *model) drafted(r *board.Row) bool {

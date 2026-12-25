@@ -96,6 +96,8 @@ func Prefetch(ctx context.Context, dir, repo, number string) error {
 	return err
 }
 
+var githubRepo = regexp.MustCompile(`github\.com[:/](.*/.*)$`)
+
 // PrunePRRefs: but for those kept (<owner/repo>#<number>, the ones I'm asked
 // to review), their objects left to git's gc. The refs deleted
 func PrunePRRefs(ctx context.Context, keep []string) []string {
@@ -113,16 +115,14 @@ func PrunePRRefs(ctx context.Context, keep []string) []string {
 		if !ok {
 			continue
 		}
-		i := strings.Index(o, "github.com")
-		if i < 0 || len(o) <= i+len("github.com") || !strings.ContainsRune(":/", rune(o[i+len("github.com")])) ||
-			!strings.Contains(o[i+len("github.com")+1:], "/") {
+		m := githubRepo.FindStringSubmatch(o)
+		if m == nil {
 			continue
 		}
-		repo := o[i+len("github.com")+1:]
 		var deletes []string
 		for _, ref := range strings.Split(strings.TrimRight(refs, "\n"), "\n") {
 			number, _, _ := strings.Cut(strings.TrimPrefix(ref, PRRefs+"/"), "/")
-			if !strings.HasPrefix(ref, oldPRRefs+"/") && kept[strings.ToLower(repo)+"#"+number] {
+			if !strings.HasPrefix(ref, oldPRRefs+"/") && kept[strings.ToLower(m[1])+"#"+number] {
 				continue
 			}
 			deletes = append(deletes, "delete "+ref)

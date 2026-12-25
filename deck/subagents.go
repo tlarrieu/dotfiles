@@ -71,7 +71,7 @@ func (m *model) crewCard(session string, working bool, width int) []string {
 	if more := len(shown) - len(rows); more > 0 { // on its bottom border: no line of its own
 		card[len(card)-1] = cardFoot(dim.Render("… "+itoa(more)+" more"), width)
 	}
-	card[0] = cardLabel(cut("Subagents · "+strings.Join(counts, ", "), max(width-5, 1)), width, cardLine)
+	card[0] = cardLabel(cut("Subagents · "+strings.Join(counts, ", "), max(width-5, 1)), width)
 	return card
 }
 

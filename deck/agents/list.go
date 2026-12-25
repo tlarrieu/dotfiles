@@ -2,6 +2,7 @@ package agents
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -140,7 +141,7 @@ func listed1(f string) (string, bool) {
 	if pr == "" || pr == "-" {
 		pr = sessionPR(h, a["transcript"], a["root"])
 	}
-	return strings.Join([]string{a["started"], state, orElse(a["since"], "-"), session, a["project"], orElse(pr, "-")}, "\t"), true
+	return strings.Join([]string{a["started"], state, cmp.Or(a["since"], "-"), session, a["project"], cmp.Or(pr, "-")}, "\t"), true
 }
 
 func subagentAsks(dir string) bool {

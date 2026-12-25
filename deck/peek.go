@@ -158,7 +158,6 @@ func (m *model) closePeek() tea.Cmd {
 	return m.peekFetch()
 }
 
-// typingSearch: the peek's on top, else deck's
 func (m *model) typingSearch() bool {
 	if p := m.peekShown(); p != nil && m.peekOn == nil {
 		return p.search.typing

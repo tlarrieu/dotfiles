@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
@@ -21,7 +19,7 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 	case m.busyOn(r):
 		return nil
 	}
-	pr := fmt.Sprintf("%s#%d", r.Repo, r.Number)
+	pr := prName(r)
 	queued := r.Stage == board.StQueued
 	var items []pickItem
 	add := func(value, label, glyph string, now bool, off string) {
