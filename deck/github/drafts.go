@@ -22,9 +22,8 @@ type Draft struct {
 	File  bool    `json:"file"`
 }
 
-// Pending: repo#number's node id and head commit; my pending review's node
-// id and the commit it's on (nil: none started), how many comments it
-// holds (threads it starts, replies to others'), its drafts
+// Pending: Review, Commit nil: none started. Count: the comments in it
+// (threads it starts, replies to others').
 type Pending struct {
 	PR     string  `json:"pr"`
 	Head   string  `json:"head"`

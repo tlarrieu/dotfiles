@@ -13,7 +13,6 @@ import (
 	"deck/board"
 )
 
-// Comment mode: c on the Discussion tab puts a cursor on its comments.
 // Resolved threads and hidden comments are passed over, unless the cursor is
 // on one.
 
@@ -498,7 +497,6 @@ func (m *model) talkReply(r *board.Row, s stop) tea.Cmd {
 	return m.openReply(r, talkWhat(r), s.reply, s.key)
 }
 
-// answerStop: mine edited, else answered; its box in the tab
 func (m *model) answerStop(r *board.Row, s stop) tea.Cmd {
 	if s.unsent != "" {
 		return m.unsentStop(r, s)
@@ -623,8 +621,7 @@ func (m *model) confirmDrop(r *board.Row, id string) tea.Cmd {
 	return nil
 }
 
-// pickMine: x on a comment of mine, posted: deleted for good, once confirmed
-// (y). On another's: r resolves, u unresolves, h hides, s shows again.
+// pickMine: a posted comment of mine is deleted for good, so it asks first.
 func (m *model) pickMine(r *board.Row, s stop) tea.Cmd {
 	d := m.details[detailKey(r)]
 	if d == nil {

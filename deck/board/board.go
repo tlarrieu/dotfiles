@@ -1,5 +1,4 @@
-// Package board turns the trackers' records and the agents into rows. The
-// projects' view's rows are kept apart, in Projects.
+// Package board turns the trackers' records and the agents into rows.
 package board
 
 import (
@@ -70,7 +69,7 @@ type Row struct {
 	Number        int
 	Title, Author string
 	Bot           bool
-	Creator       string // Creator: who opened a pull request (me too): its login. "": not known
+	Creator       string // who opened a pull request (me too): its login. "": not known
 	Project       string
 
 	CI, Review string
@@ -100,8 +99,7 @@ type Row struct {
 	Reasons []string
 	Level   Level
 	Faded   bool // needs nothing from me (team reviews included)
-	// A ticket of the projects' view's: another area's, by its labels; its
-	// labels' glyphs, those set
+	// A ticket of the projects' view's: another area's, by its labels
 	Elsewhere bool
 	Glyphs    []string
 	Blink     bool // a ticket to mark done: its pull requests merged, its sub-issues done
@@ -188,8 +186,8 @@ func epoch(s string) time.Time {
 	return time.Unix(n, 0)
 }
 
-// agentOn: the agents' on pull request pr, or the one its row r shows (on
-// its head branch, started on a ticket, an issue), whichever wants me more
+// agentOn: the agent on pull request pr, or the one its row r shows, whichever
+// wants me more
 func (b *builder) agentOn(pr string, r *Row) string {
 	if wants[r.Agent] > wants[b.best[pr]] {
 		return r.Agent
@@ -629,8 +627,6 @@ func (b *builder) mine(rec source.Record) {
 	if queueURL != "-" {
 		r.QueueURL = queueURL
 	}
-	// Its head branch, as local work: where it's checked out, its agent,
-	// what's to push
 	h, held := b.headsAt[pr]
 	if held {
 		hState := ""
@@ -854,8 +850,7 @@ func (b *builder) review(rec source.Record) {
 	b.addIssues(r, pr)
 }
 
-// order: by section, then by unit: not shipping before shipping, my main
-// checkout's first, those needing me, then by stage. Plan's by project
+// order: by section, then stage, my main checkout's first, those needing me.
 func (b *builder) order() []*Row {
 	type unit struct {
 		rows []*Row
@@ -872,8 +867,7 @@ func (b *builder) order() []*Row {
 		}
 		u.rows = append(u.rows, r)
 	}
-	// Those with a ticket needing me first, then the latest updated; those
-	// of no project last
+	// Plan's projects: one with a ticket needing me first; none last.
 	projects := map[string]int{}
 	{
 		type project struct {

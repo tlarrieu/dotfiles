@@ -20,8 +20,7 @@ import (
 	"deck/source"
 )
 
-// action: what a key does on a row, through scripts that run detached: deck
-// stays open, they outlive it.
+// action: what a key does on a row. Its scripts run detached: they outlive deck.
 func (m *model) action(k string, r *board.Row) tea.Cmd {
 	run := func(name string, args ...string) { m.run(nil, name, args...) }
 	switch k {
@@ -49,8 +48,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 			m.say("No merge queue there")
 		}
 	case "f":
-		// An agent to fix or review it, or the one on it gets the task (a
-		// Sentry issue: to investigate it)
+		// the agent on it gets the task
 		if r.Issue != nil {
 			return m.investigate(r)
 		}
@@ -72,7 +70,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		run("agent-pr", append(args, r.Task, pr.Repo, itoa(pr.Number))...)
 	case "x":
 		return m.stop(r)
-	case "i": // what its agent asks, answered; else my notes on its work sent; else a prompt
+	case "i":
 		if q := m.requests[r.Session]; r.Session != "" && q != nil && m.answered[r.Session] != q.ID {
 			m.openAnswer(r.Session, q)
 			return nil
@@ -85,15 +83,14 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 	return nil
 }
 
-// pushFor: the agent on r commits and pushes its changes, then resolves the
-// review threads they address. None on it: one spawned for it. Someone
-// else's, or nothing to commit or push: warned, nothing run.
+// pushFor: the agent on r commits and pushes, then resolves the threads its
+// changes address. None on r: one is spawned for it.
 func (m *model) pushFor(r *board.Row) tea.Cmd {
 	if r.Task != "fix" {
 		m.warn("%s: not my PR", r.Label())
 		return nil
 	}
-	if r.Changed == 0 && !r.Unpushed { // its checkout's, as local-work tells; none here: nothing either
+	if r.Changed == 0 && !r.Unpushed { // local work of its checkout, as local-work tells
 		m.warn("%s: nothing to push", r.Label())
 		return nil
 	}
@@ -109,8 +106,7 @@ func (m *model) pushFor(r *board.Row) tea.Cmd {
 	return nil
 }
 
-// spawnFor: r's agent on its way: its Agent tab shown at once; its
-// transcript there once its session's up.
+// spawnFor: the Agent tab is shown at once, before the session is up.
 func (m *model) spawnFor(r *board.Row, prompt string) {
 	m.spawns[r.Key] = m.now
 	delete(m.spawnsBelow, r.Key)
@@ -120,9 +116,7 @@ func (m *model) spawnFor(r *board.Row, prompt string) {
 	}
 }
 
-// toldAs: a spawn of r's agent on prompt, its prompt told as label, not its
-// text. Its card and transcript's turn show the label. nil spawn: none,
-// nothing told.
+// toldAs: the prompt is told as label, not its text. nil spawn: nothing told.
 func (m *model) toldAs(r *board.Row, prompt, label string, spawn tea.Cmd) tea.Cmd {
 	if spawn == nil {
 		return nil
@@ -153,8 +147,8 @@ func (m *model) spawnPrompt(r *board.Row) string {
 	return p
 }
 
-// agentFor: agent-pr run on repo#number for r. Its mark is dropped once its
-// state's written, before its row is read again.
+// agentFor: its mark is dropped once its state's written, before its row is
+// read again.
 func (m *model) agentFor(r *board.Row, repo, number string, args ...string) tea.Cmd {
 	return m.agentTo(r, r.Task, repo, number, args...)
 }
@@ -225,9 +219,8 @@ func (m *model) unspawnedWhy(r *board.Row) string {
 	return ""
 }
 
-// unspawnedKey: the key a not-started agent is told by: its pull request, or
-// its Sentry issue. Its first colon becomes a slash, as in owner/repo. "":
-// neither, or a checkout of one.
+// unspawnedKey: the key a not-started agent is told by. Its first colon becomes
+// a slash, as in owner/repo. "": neither, or a checkout of one.
 func unspawnedKey(r *board.Row) string {
 	switch {
 	case r.Issue != nil:
@@ -269,8 +262,7 @@ func (m *model) agentOn(key string) (up, below bool) {
 	return up, below
 }
 
-// browse: focus the browser window already showing page, else open url. Off
-// the loop: focusing asks awesome, which may take a moment.
+// browse: off the loop, as focusing asks awesome, which may take a moment.
 func (m *model) browse(page, url string) tea.Cmd {
 	focus, act := m.focus, m.act
 	return func() tea.Msg {
@@ -306,7 +298,7 @@ func (m *model) copyLink(url string) tea.Cmd {
 	}
 }
 
-// copyText: copies text to the clipboard; xclip stays behind, serving it.
+// copyText: xclip stays behind, serving the selection.
 func copyText(text string) error {
 	cmd := exec.Command("xclip", "-selection", "clipboard", "-i")
 	cmd.Stdin = strings.NewReader(text)
@@ -319,8 +311,8 @@ type noteMsg struct {
 	failed bool
 }
 
-// spawn starts a command in a session of its own, its output nowhere. env is
-// added to its environment. exited: how it ended, then closed.
+// spawn: in a session of its own, output nowhere. exited: how it ended, then
+// closed.
 func spawn(env []string, name string, args ...string) (exited <-chan error, err error) {
 	line := source.Command(name, args...) // one of deck's own commands, else on $PATH
 	if line == nil {
@@ -339,9 +331,7 @@ func spawn(env []string, name string, args ...string) (exited <-chan error, err 
 	return done, nil
 }
 
-// refreshTrackers reruns trackers, each with its arguments: from GitHub,
-// Sentry, Linear (local work: from the disk). They rewrite their caches; the
-// watcher reloads.
+// refreshTrackers: they rewrite their caches, which the watcher reloads.
 func refreshTrackers(trackers ...string) tea.Cmd {
 	return func() tea.Msg {
 		var wg sync.WaitGroup
@@ -370,9 +360,8 @@ var pullPath = regexp.MustCompile(`^/([^/]+/[^/]+)/pull/([0-9]+)`)
 // backslash, space nor control character (none can end a [==[ ]==] one).
 var luaSafe = regexp.MustCompile(`^[A-Za-z0-9._~%:@+/-]*$`)
 
-// focusPage jumps to a browser window already showing url: a pull request's,
-// on any tab, by its title; else the one opened on it, by its instance
-// (chromium's --app windows).
+// focusPage: a pull request's window is found by title, on any tab; else by
+// instance (chromium's --app windows).
 func focusPage(url string) bool {
 	lua, ok := focusLua(url)
 	if !ok {
@@ -382,8 +371,7 @@ func focusPage(url string) bool {
 	return err == nil && strings.Contains(string(out), "true")
 }
 
-// focusLua: the Lua focusPage has awesome run for url. false: url not safe
-// to put in it.
+// focusLua: false: url not safe to put in the Lua.
 func focusLua(url string) (string, bool) {
 	rest := strings.SplitN(strings.SplitN(strings.TrimPrefix(strings.TrimPrefix(url, "https://"), "http://"), "?", 2)[0], "#", 2)[0]
 	host, path, _ := strings.Cut(rest, "/")
@@ -416,10 +404,9 @@ func focusLua(url string) (string, bool) {
     return false`, instance, pull, number), true
 }
 
-// watch calls reload with the sources whose dirs changed. A burst reloads
-// once, as it settles: agents at work write on and on, so at most settleMost
-// after the first. Every so often, those of every too (agents whose process
-// died, the main checkout's branch).
+// watch: a burst reloads once it settles, at most settleMost after its first
+// change, since agents at work write on and on. Every so often, every source
+// too (agents whose process died, the main checkout's branch).
 func watch(dirs map[string]string, every time.Duration, everySources []string, reload func(sources []string)) {
 	w, err := fsnotify.NewWatcher()
 	var events <-chan fsnotify.Event
@@ -474,22 +461,19 @@ func watch(dirs map[string]string, every time.Duration, everySources []string, r
 	}
 }
 
-// passing: a file that tells nothing: a tracker's locks, its complaints,
-// .stale (how it ended), one written aside before taking another's place.
+// passing: a tracker's file that tells nothing.
 func passing(file string) bool {
 	name := filepath.Base(file)
 	return name == ".lock" || name == ".next" || name == ".error" || name == ".asked" || strings.HasSuffix(name, ".tmp")
 }
 
-// Settling of a burst: settleQuiet since its last change, settleMost since
-// its first at most.
 const (
 	settleQuiet = 50 * time.Millisecond
 	settleMost  = 250 * time.Millisecond
 )
 
-// watchSettings tells p once the settings file changed: written over, or
-// renamed into place as editors do, so its directory is watched.
+// watchSettings: written over, or renamed into place as editors do, hence the
+// directory is watched.
 func watchSettings(p *tea.Program) {
 	file := source.SettingsFile()
 	dir := filepath.Dir(file)
@@ -513,9 +497,8 @@ func watchSettings(p *tea.Program) {
 	}
 }
 
-// watchTouched tells p what agents changed on GitHub or Linear, as their
-// hook writes it. A renamed-into-place file is read; dotted temporaries are
-// left out.
+// watchTouched: what agents changed on GitHub or Linear, as their hook writes
+// it. Renamed-into-place files are read too.
 func watchTouched(p *tea.Program) {
 	dir := source.TouchedDir()
 	_ = os.MkdirAll(dir, 0o755)
@@ -546,8 +529,7 @@ type touchedMsg struct {
 	tickets []string
 }
 
-// gotTouched: the rows an agent's change is about (its agent's, their
-// checkouts', the tickets it named) fetched again at once.
+// gotTouched: the rows an agent's change is about, refreshed at once.
 func (m *model) gotTouched(msg touchedMsg) tea.Cmd {
 	for _, r := range m.rows {
 		mine := r.Session == msg.session || r.Parent != nil && r.Parent.Session == msg.session

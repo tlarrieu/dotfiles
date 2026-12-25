@@ -27,19 +27,16 @@ type Status struct {
 	Agents      string
 	LinearOut   string // Linear not followed (signed out of the portal): why
 	Failed      string // a source that couldn't run at all
-	// The projects' view's sections, linear-projects'; their tickets in the
-	// rows (in Projects)
+	// the projects view's sections; their tickets are in the rows
 	Spaces []Space
-	// By session: when its last prompt was taken; one queued, once its turn
-	// starts
+	// when its last prompt was taken, by session
 	Turns map[string]time.Time
 }
 
 var Sources = []string{"merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues",
 	"linear-projects", "agents", "main"}
 
-// Loader: a reload reads again only the sources said to have changed; the
-// others' inputs stay as last read.
+// Loader: the others' inputs stay as last read.
 type Loader struct {
 	mu    sync.Mutex
 	in    Inputs
@@ -103,7 +100,7 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 		f()
 	}
 	switch name {
-	case "agents": // agent-list, then at once its agents' files, titles and worktrees
+	case "agents":
 		out, code := source.Run("agent-list")
 		r := read{code: code}
 		if code == 2 {
@@ -172,8 +169,8 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 	return r
 }
 
-// status: GitHub's trackers and agent-list share a line; Sentry's and
-// Linear's are said apart: signing in to Linear is up to me
+// status: Sentry's and Linear's are said apart: signing in to Linear is up
+// to me.
 func (l *Loader) status() Status {
 	var st Status
 	for _, name := range Sources {
@@ -245,8 +242,7 @@ func mainCheckout() (dir, branch, repo string) {
 
 func PinnedSpaces() []string { return settings.Load().Linear.Pinned }
 
-// Labels: mine: my areas' (Backend, say); the others' (Frontend); glyphs: a
-// label's, shown in its place. Labels match in any case
+// Labels match in any case.
 type Labels struct {
 	Mine, Others []string
 	Glyphs       map[string]string

@@ -8,10 +8,6 @@ import (
 	"deck/board"
 )
 
-// Keys: j k move the lines and the comments under them, h l the side, þ ß
-// the next hunk, ctrl+n ctrl+p the next file, v a range, c a comment, esc
-// leaves.
-
 // lineRef: a line as GitHub has it: side LEFT (old code) or RIGHT (new, kept
 // or added).
 type lineRef struct {
@@ -19,8 +15,7 @@ type lineRef struct {
 	num  int
 }
 
-// codeRow: a row of a diff's code. A file's head has no lines, no ref, hunk
-// -1.
+// codeRow: a file's head has no lines, no ref, hunk -1.
 type codeRow struct {
 	at, hunk    int
 	path        string
@@ -29,7 +24,6 @@ type codeRow struct {
 	texts       []rowText
 }
 
-// ref: its right line, else its left; the other when that one's blank.
 func (c codeRow) ref(right bool) lineRef {
 	if right && c.right.side != "" || c.left.side == "" {
 		return c.right

@@ -14,9 +14,8 @@ import (
 
 // Noise: a pull request's files I don't read, by repository's patterns
 // (github.noise, as .gitattributes has them). Last in the Code tab, faded,
-// unless a thread is on them. h hides them altogether. A repository's
-// patterns are seeded once, from its linguist-generated .gitattributes
-// entries; the setting alone after that. Local work: all of it, as it is.
+// unless a thread is on them. A repository's patterns are seeded once, from
+// its linguist-generated .gitattributes entries; the setting alone after that.
 
 // noiseMsg: repo's patterns, as the setting has them. err: they could not be
 // told; asked again past errRetry.

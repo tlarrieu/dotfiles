@@ -11,8 +11,7 @@ import (
 	"deck/board"
 )
 
-// gp: the Linear spaces to pin, the pinned ones ticked; picked: saved as
-// linear.pinned, those kept in their order, the others after them
+// saved as linear.pinned: the kept pins in their order, new ones after
 func (m *model) pinSpaces() tea.Cmd {
 	if len(m.status.Spaces) == 0 {
 		m.say("No project listed (linear-projects): none to pin")
@@ -68,7 +67,6 @@ func (m *model) listed(name string) bool {
 	return false
 }
 
-// applyPins: the spaces, and their rows, ordered again at once
 func (m *model) applyPins(pinned []string) {
 	var tickets []*board.Row
 	for _, r := range m.rows {

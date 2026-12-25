@@ -191,7 +191,7 @@ func sentryIssues(t *T, args []string) int {
 		keys = append(keys, id)
 		if !has(id) {
 			mark(id)
-			if !firstRun { // first run: no flood for the backlog, the summary below covers it
+			if !firstRun { // first run: no flood for the backlog
 				notify("normal", "Sentry: "+short, what+"\n"+culprit, url)
 			}
 		}
@@ -293,7 +293,6 @@ func oldColumn(cache, name string) map[string]string {
 	return out
 }
 
-// KeepSeen: only what's in keys kept
 func KeepSeen(file string, keys []string) {
 	var kept strings.Builder
 	for _, k := range Lines(file) {

@@ -166,8 +166,6 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 			if _, err := m.sh("github_request_reviews", repo, number, strings.Join(added, ","), strings.Join(removed, ",")); err != nil {
 				return doneMsg{note: "#" + number + ": reviews not requested: " + err.Error(), failed: true}
 			}
-			// Its row's tracker, then the Overview tab's reviewers,
-			// refreshed.
 			return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}}
 		})
 	})

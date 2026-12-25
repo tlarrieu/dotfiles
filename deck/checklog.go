@@ -247,7 +247,6 @@ func failureCause(lines []string, i int) []string {
 	return out
 }
 
-// failureFollows: its Failure/Error within three lines from i.
 func failureFollows(lines []string, i int) bool {
 	for j := i; j < len(lines) && j < i+3; j++ {
 		if strings.HasPrefix(strings.TrimSpace(lines[j]), "Failure/Error") {

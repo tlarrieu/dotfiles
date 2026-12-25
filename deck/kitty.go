@@ -109,8 +109,7 @@ func picLines(url string, width int) []string {
 	return placeholders(p.id, cols, rows)
 }
 
-// picSize: an image's size in cells: its proportions kept, within width and
-// picRows
+// picSize: an image's size in cells, proportions kept.
 func picSize(w, h, width int) (cols, rows int) {
 	cols = max(min(width, ceilDiv(w, pics.cellW)), 1)
 	rows = max(ceilDiv(h*cols*pics.cellW, w*pics.cellH), 1)
@@ -284,7 +283,6 @@ func sendPic(id int, file string) {
 	graphics.pending = append(graphics.pending, give)
 }
 
-// placePic: image id placed virtually, cols by rows
 func placePic(id, cols, rows int) {
 	place := fmt.Sprintf("\x1b_Ga=p,U=1,i=%d,c=%d,r=%d,C=1,q=2\x1b\\", id, cols, rows)
 	graphics.Lock()

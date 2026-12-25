@@ -17,15 +17,13 @@ import (
 	"deck/clean"
 )
 
-// What a session runs in the background besides its subagents: its commands
-// (started there, or moved there once too long), its monitors (a command,
-// each line it prints an event told to the session). Started by a tool's
-// call, its result telling the task's id; their events, their ends told as a
-// subagent's is; a command's output in a file of its own
+// What a session runs in the background besides its subagents: commands, and
+// monitors (each line a monitor prints is an event told to the session). Their
+// ends are told as a subagent's are; a command's output is in a file of its own
 
 type Task struct {
 	ID      string
-	About   string // what it's for, in a few words (none given: its command)
+	About   string // none given: its command
 	Command string
 	Monitor bool
 	Started time.Time
@@ -59,8 +57,7 @@ type call struct {
 }
 
 var (
-	// What a call that sent its command to the background says. Several
-	// calls' results in one line: no toolUseResult, then.
+	// Their results' texts. Several calls' results in one line: no toolUseResult.
 	taskSent    = regexp.MustCompile(`(?m)^Command (?:running in background with ID: |did not complete within .* \(ID: )(\w+)`)
 	taskOutput  = regexp.MustCompile(`Output is being written to: (/\S+\.output)`)
 	monitorSent = regexp.MustCompile(`^Monitor started \(task (\w+)(?:, expires in (\w+))?`)
@@ -199,7 +196,7 @@ func (c *Crews) event(raw []byte) {
 	t.Events = t.Events[max(len(t.Events)-keepEvents, 0):]
 }
 
-// told: since: when their process started
+// since: when their process started
 func (c *Crews) told(since time.Time) []Task {
 	var out []Task
 	for _, t := range c.tasks {
@@ -223,7 +220,6 @@ func (c *Crews) told(since time.Time) []Task {
 	return out
 }
 
-// tail: their text alone, blank ones left out
 func tail(path string) []string {
 	st, err := os.Stat(path)
 	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 {

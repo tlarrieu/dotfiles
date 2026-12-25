@@ -10,11 +10,9 @@ import (
 )
 
 // Viewed: a pull request's files I'm done reading, as GitHub's Viewed boxes
-// have them. w on the Code tab marks the file atop viewed, a line in its
-// place, and moves on; on a viewed one: no more, in full. Mine at once,
-// GitHub told behind: a failure is kept, and told again once its files are
-// fetched again. One changed since I viewed it (DISMISSED) is shown in full
-// again. Local work: none.
+// have them. Mine show at once and GitHub is told behind: a failure is kept,
+// and told again once its files are fetched again. DISMISSED (changed since
+// viewed) is shown in full again.
 
 // prViewed: a pull request's files, viewed or not: GitHub's, and mine not
 // yet on GitHub. id: the node id to mark them by.
@@ -157,7 +155,7 @@ func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 		m.say("w marks a pull request's file viewed, on its Code tab")
 		return nil
 	}
-	if m.focused() { // a file at a time, see focus.go
+	if m.focused() { // a file at a time
 		return m.focusViewed(detailKey(r))
 	}
 	at := m.fileAtop()

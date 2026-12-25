@@ -19,7 +19,7 @@ import (
 // Settings: the file's, by their JSON names (github.repos, say)
 type Settings struct {
 	GitHub struct {
-		// repos: the repositories watched (owner/repo)
+		// repositories watched, owner/repo
 		Repos []string
 		// review_teams: my teams, one at least to ask for a review
 		// (owner/slug)
@@ -31,29 +31,25 @@ type Settings struct {
 		ReviewWorkflows []string `json:"review_workflows"`
 		// bots: reviewers that are bots, though GitHub sees users
 		Bots []string
-		// muted: those whose words deck ignores (logins, Linear's bot
-		// say): not counted on rows, not shown in the details
+		// muted: those whose words deck ignores (logins, Linear's bot say)
 		Muted []string
 		// deploy.workflow: the workflow deploying the default branch;
 		// deploy.tested: the one testing it
 		Deploy struct{ Workflow, Tested string }
-		// noise: files I don't read in a pull request, by repository
-		// (owner/repo: patterns, as .gitattributes has them): last in its
-		// Code tab, faded (h: hidden). Seeded once, a repository first seen,
-		// from its .gitattributes linguist-generated ones: this list alone
-		// after that
+		// noise: files I don't read, by repository (owner/repo: patterns, as
+		// .gitattributes has them): last in the Code tab, faded (h: hidden).
+		// Seeded once, from the linguist-generated ones of a repository first
+		// seen; this list alone after
 		Noise map[string][]string
 		// specs: what's a spec, whatever the repository (patterns, as
-		// noise's; unset: DefaultSpecs): in a pull request's Code tab, a
-		// line each by the code it tests, S beside it in full
+		// noise's; unset: DefaultSpecs)
 		Specs []string
 	} `json:"github"`
 	Sentry struct {
 		// view: the issues view followed
 		// (https://<org>.sentry.io/issues/views/<id>/)
 		View string
-		// token: the token reaching Sentry's API (the file: mine alone,
-		// 600)
+		// token: Sentry's API token (the file: mine alone, 600)
 		Token string
 	}
 	Linear struct {
@@ -135,9 +131,8 @@ const unset = `{
 }
 `
 
-// Ensure: the file created when missing, every setting unset; mine alone (a
-// token goes there). One there already (another creating it meanwhile, say):
-// left as it is.
+// Ensure: the file created when missing, mine alone (a token goes there).
+// One created meanwhile by another is left as it is.
 func Ensure() error {
 	file := File()
 	if _, err := os.Stat(file); err == nil {
@@ -189,8 +184,7 @@ func Load() Settings {
 	return s
 }
 
-// Set: path: its keys, as jq's .linear.pinned. The rest of the file as it
-// was, in its order
+// Set: path: its keys, as jq's, .linear.pinned.
 func Set(path string, value json.RawMessage) error {
 	return SetKeys(strings.Split(strings.TrimPrefix(path, "."), "."), value)
 }

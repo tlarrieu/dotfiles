@@ -67,7 +67,7 @@ type Told struct {
 	Subagent                                          string
 	SubagentDone                                      bool
 	Shown                                             bool   // done, under my eyes: seen
-	Row                                               string // the row it was started for; when nothing it works on tells it; "": none told
+	Row                                               string // the row it was started for, when nothing it works on tells it; "": none
 	Started                                           string // when it did, one resumed ("": now, or as told before)
 	Quiet                                             bool   // told before: no notification, no sound
 	PID                                               string // the harness's process, one without a terminal, run by deck's daemon ("": up our parents)
@@ -199,7 +199,6 @@ func Tell(t Told, errs io.Writer) int {
 		return 0 // nothing changed: awesome not pinged
 	}
 
-	// Project: the git repository holding the session's cwd, else the cwd
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
@@ -263,7 +262,6 @@ func Tell(t Told, errs io.Writer) int {
 	if sound := brand(h, "sound"); (state == "attention" || state == "done") && !shown && sound != "" {
 		setsid("paplay", sound)
 	}
-	// A turn's end: what it left in its worktree, for local work
 	if state == "done" || state == "idle" {
 		if line := source.Command("local-work"); line != nil {
 			setsid(line...)

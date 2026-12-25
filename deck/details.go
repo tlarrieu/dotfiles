@@ -14,8 +14,6 @@ import (
 	"deck/clean"
 )
 
-// The details behind the Checks and Discussion tabs, fetched from GitHub.
-
 type detail struct {
 	Checks    []check
 	Reviewers []reviewer
@@ -44,8 +42,6 @@ type fetched struct {
 
 const errRetry = 15 * time.Second
 
-// toFetch: whether key's details are due: its pane open on them, none under
-// way, missing or older than fresh (a failure: errRetry).
 func (m *model) toFetch(key string, f *fetched, fresh time.Duration) bool {
 	if !m.detailShown() || m.shownTab() == tabAgent || m.fetching[key] {
 		return false
@@ -53,7 +49,6 @@ func (m *model) toFetch(key string, f *fetched, fresh time.Duration) bool {
 	return m.stale(f, fresh)
 }
 
-// stale: whether f is due again. Static ones (the demo's) never are.
 func (m *model) stale(f *fetched, fresh time.Duration) bool {
 	switch {
 	case f == nil:
@@ -87,7 +82,6 @@ func landed[T any, P interface {
 	kept[key].failed(why, now)
 }
 
-// stale: f is fetched again when shown next.
 func (f *fetched) stale() {
 	if !f.static && !f.at.IsZero() {
 		f.at = f.at.Add(-24 * time.Hour)
@@ -104,8 +98,7 @@ type check struct {
 	Log         []logLine
 }
 
-// reviewer: a team or person asked for a review, or who reviewed. State:
-// REQUESTED, APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED.
+// State: REQUESTED, APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED.
 type reviewer struct {
 	Name      string
 	Team, Bot bool
@@ -135,8 +128,7 @@ func boolInt(b bool) int {
 type teamAsk struct{ Slug, At string }
 
 // assignedBy: the team that auto-assigned q, as GitHub tells it, which isn't
-// quite: a team asked up to 15s before q, with q as member. Else the first
-// unknown, else the first. "": none.
+// quite: a team asked up to 15s before q, with q as member. "": none.
 func assignedBy(q rawRequest, asks []teamAsk, members map[string][]string, assigned map[string]bool) string {
 	at, err := time.Parse(time.RFC3339, q.At)
 	if err != nil {
@@ -163,8 +155,7 @@ type rawReview struct {
 	Teams        []struct{ Slug, Name string }
 }
 
-// reviewers: as GitHub's sidebar shows them: teams first, each with its
-// members, then people alone, bots last.
+// reviewers: in the order of GitHub's sidebar.
 func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, members map[string][]string) []reviewer {
 	var teams []*reviewer
 	bySlug := map[string]*reviewer{}
@@ -244,8 +235,8 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 }
 
 // thread: a review thread. Side: LEFT, on the old file. Hunk: the diff's
-// last lines, first line numbers old and new (0: not known). Replies: how
-// many; Comments: those told.
+// last lines, first line numbers old and new (0: not known). Comments: those
+// told.
 type thread struct {
 	MarkOnly  bool   // its lines' bar alone, no card: a box open, a draft left
 	ID        string // GitHub's. A reply's comes from github_draft_reply.
@@ -326,8 +317,6 @@ type detailMsg struct {
 	err string
 }
 
-// detailRow: the row whose pull request details r shows: its own, or a
-// child's parent's.
 func detailRow(r *board.Row) *board.Row {
 	if r != nil && r.Child && r.Parent != nil {
 		return r.Parent
@@ -335,7 +324,7 @@ func detailRow(r *board.Row) *board.Row {
 	return r
 }
 
-// detailKey: the pull request a row's details are of. "": none.
+// detailKey: "": none.
 func detailKey(r *board.Row) string {
 	r = detailRow(r)
 	if r == nil || r.Number == 0 || r.Repo == "" {
@@ -433,12 +422,10 @@ func (m *model) rowBehind(key string) tea.Cmd {
 	return nil
 }
 
-// caughtUpMsg: a tracker rerun for a row behind its details is over. Nothing
-// to do: the cache is written.
+// caughtUpMsg: nothing to do, the cache is written.
 type caughtUpMsg struct{}
 
-// checksCI: the CI as its tracker tells it: FAILURE if one failed (cancelled
-// too), PENDING if one runs, else SUCCESS. Ignored checks aren't counted.
+// checksCI: the CI as its tracker tells it.
 func checksCI(checks []check) (string, bool) {
 	failed, pending := 0, 0
 	for _, c := range checks {
@@ -495,7 +482,6 @@ func (m *model) staleRow(key string) tea.Cmd {
 	return m.fetchDetails()
 }
 
-// labelOf: the label of a row showing key's work, else the key.
 func (m *model) labelOf(key string) string {
 	for _, r := range m.rows {
 		if syncKey(r) == key {

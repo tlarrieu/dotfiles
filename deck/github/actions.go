@@ -249,7 +249,6 @@ func (c *Client) nodeKind(ctx context.Context, id string) (string, error) {
 	return a.Node.Typename, nil
 }
 
-// EditComment: on a conversation, in a review thread, or a review's summary
 func (c *Client) EditComment(ctx context.Context, id, body string) error {
 	kind, err := c.nodeKind(ctx, id)
 	if err != nil {
@@ -449,8 +448,8 @@ type openComments struct {
 	Reviews, Conversation struct{ Nodes []said }
 }
 
-// saidNodes: the comments said to me: no dismissed or pending review, none
-// empty, heard, none mine; oldest first. open: those not acknowledged too
+// saidNodes: the comments said to me, oldest first. open: those not
+// acknowledged too.
 func (env DetailsEnv) saidNodes(p *openComments, open bool) []said {
 	var out []said
 	for _, s := range p.Reviews.Nodes {

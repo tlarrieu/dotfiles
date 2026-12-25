@@ -16,10 +16,6 @@ import (
 	"deck/clean"
 )
 
-// The Code tab: the code a row changes. A pull request's diff is GitHub's;
-// local work's is from its checkout. Past diffMaxFiles files or diffMaxLines
-// lines, the rest is left out, said so.
-
 const diffFresh = time.Minute
 
 const (
@@ -55,8 +51,7 @@ type diffMsg struct {
 	err string
 }
 
-// diffKey: what r's diff is kept by, "": none to show. A pull request's,
-// else its work's, in its checkout.
+// diffKey: what r's diff is kept by, "": none to show.
 func diffKey(r *board.Row) string {
 	switch {
 	case r == nil:
@@ -78,7 +73,7 @@ func (m *model) codeShown(r *board.Row) bool {
 	if m.pendingAwaited(r) { // not known yet if all pending: no Code tab standing in for the Pending one
 		return false
 	}
-	if p := m.pendingOf(r); p != nil && p.whole && (!p.unpushed || m.pendingShown(r)) { // all in Pending; nothing changed, but a branch never pushed, on another's commits
+	if p := m.pendingOf(r); p != nil && p.whole && (!p.unpushed || m.pendingShown(r)) { // all in Pending: no Code tab, but an unpushed branch keeps it unless Pending is shown
 		return false
 	}
 	return workDiff(r) && d != nil && (d.err != "" || len(d.files)+d.left > 0)
@@ -92,9 +87,8 @@ func (m *model) diffCount(r *board.Row) string {
 	return ""
 }
 
-// fetchDiff: the shown row's diff, whatever its tab, when missing or past
-// diffFresh (failed: errRetry). A pull request's Code tab shows at once;
-// local work's, only with something in it.
+// fetchDiff: the shown row's diff, whatever its tab. Local work's is fetched
+// only with its details shown.
 func (m *model) fetchDiff() tea.Cmd {
 	r := m.selected()
 	key := diffKey(r)
@@ -261,8 +255,7 @@ func (m *model) codeView(r *board.Row) codeView {
 	return m.searchView(view)
 }
 
-// codeEntry: a file as the Code tab shows it: in full, faded (noise), or a
-// line. spec: the code it tests ("": none in the pull request).
+// codeEntry: of: the code a spec tests ("": none in the pull request).
 type codeEntry struct {
 	file              int
 	faded, line       bool
@@ -353,7 +346,7 @@ type fileSpan struct {
 	top, bottom  int
 	viewed, spec bool
 	faded        bool
-	line         bool // line: a file shown as a line
+	line         bool
 	untested     bool
 	of           string
 }
@@ -629,7 +622,6 @@ func threadBar(t thread) lipgloss.Style {
 	return accent
 }
 
-// threadRank: open first, then a draft, then resolved
 func threadRank(t thread) int {
 	switch {
 	case t.Draft, t.Note > 0 && !t.NoteSent:
@@ -642,8 +634,6 @@ func threadRank(t thread) int {
 	return 3
 }
 
-// threadWithCodeStops: t with the code it's on, then it, its comments'
-// stops. Threads it can't place on lines are the Discussion tab's alone.
 func threadWithCodeStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	where := threadWhere(t)
 	if t.Outdated {
@@ -682,9 +672,7 @@ func allDimmed(lines []string) []string {
 // edited here. Shown at once.
 func sending(t thread) bool { return t.Draft && t.Mine && t.Comment == "" && t.ID == "" || t.Sending }
 
-// threadInlineStops: t in its file's card under its lines: a bar along them
-// in its color, beside a card. Mine not yet taken by GitHub: its card
-// dashed.
+// Mine not yet taken by GitHub: its card dashed.
 func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	bar, state := threadBar(t), threadBar(t).Render(gThread+" open")
 	switch {

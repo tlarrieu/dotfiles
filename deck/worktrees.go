@@ -19,10 +19,7 @@ import (
 )
 
 // poolView: the worktrees' view (ç), an overlay of the slots and pools.
-// Sizes are measured behind, du taking most of a second each. Keys: esc, ç,
-// q close; j k or ctrl+n p move; enter: a shell there; r recreate; x remove
-// (asked first); w warms the pool; m moves idle ones to the default branch's
-// last commit.
+// Sizes are measured behind, du taking most of a second each.
 type poolView struct {
 	rows    []poolRow
 	sel     int

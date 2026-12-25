@@ -28,8 +28,7 @@ const mdCacheMax = 512
 
 func forgetRenders() { clear(mdCache) }
 
-// markdown: a comment's markdown (GitHub's), as lines width wide, in the
-// terminal's palette. Line breaks hold, as GitHub keeps them in comments.
+// markdown: a comment's markdown (GitHub's), in the terminal's palette. Line breaks hold, as GitHub keeps them in comments.
 // HTML: comments dropped, tags stripped. Styles derive from base (dim, for a
 // resolved thread)
 func markdown(s string, width int, base lipgloss.Style) []string {
@@ -75,8 +74,7 @@ type alert struct {
 	style       lipgloss.Style
 }
 
-// mdAlert: a quote's first line, a callout's kind ([!NOTE], [!TIP],
-// [!IMPORTANT], [!WARNING], [!CAUTION]: GitHub's alerts); not one: ok false
+// mdAlert: a quote's first line as GitHub's alert kind; not one: ok false.
 func mdAlert(line string) (alert, bool) {
 	a, ok := map[string]alert{
 		"[!NOTE]":      {gNote, "Note", blue},
@@ -644,7 +642,6 @@ func mdInline(s string, st lipgloss.Style) []span {
 						emit(span{label + " ", dim.Inherit(st), linkURL(url)})
 					}
 					emit(span{msg, style.Inherit(st).Bold(true), linkURL(url)})
-					// Another badge next (a space apart): a dot between them
 					next := strings.TrimLeft(rest[1+n:], " ")
 					if _, target, m := mdLink(strings.TrimPrefix(next, "!")); strings.HasPrefix(next, "![") && m > 0 && isBadge(target) {
 						emit(span{" · ", dim.Inherit(st), ""})

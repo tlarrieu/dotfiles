@@ -11,10 +11,8 @@ import (
 	"deck/board"
 )
 
-// Comments written here, from the Discussion tab: C a new one; in comment
-// mode, c an answer to the comment under the cursor. An answer is a reply in
-// its thread (a ticket's, a pull request's open one), else a comment quoting
-// it, its author mentioned (but a bot). Details fetched again once posted
+// An answer is a reply in its thread (a ticket's, a pull request's open one),
+// else a comment quoting it, its author mentioned (but a bot).
 
 // answer: a thread (its id: a ticket's first comment's, a pull request's
 // thread's), else a comment quoted (quote, by: its author, mentioned)
@@ -26,8 +24,7 @@ type answer struct {
 	edit, body string
 }
 
-// newComment: C on the Discussion tab (c there, with no comment under the
-// cursor): a new comment on r, its box at the tab's bottom
+// newComment: a new comment on r, its box at the tab's bottom.
 func (m *model) newComment(r *board.Row) tea.Cmd {
 	cmd := m.openComment(r, talkWhat(r))
 	if m.ask != nil {
@@ -57,9 +54,8 @@ func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.
 	return cmd
 }
 
-// draftReply: a reply in a review thread, in my pending review: shown at
-// once, submitted with the rest (v). Taken back if GitHub won't, its box's
-// text kept (box nil: none)
+// draftReply: shown at once, submitted with the rest (v). Taken back if GitHub
+// won't, its box's text kept (box nil: none).
 func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.Cmd {
 	pr := detailRow(r)
 	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Draft: true, Mine: true}
@@ -164,9 +160,8 @@ func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 	return tea.Batch(cmd, read)
 }
 
-// sendComment: a new comment on r's pull request's conversation: shown at
-// once, told sending until GitHub takes it. Taken back if GitHub won't, its
-// box's text kept (box nil: none)
+// sendComment: shown at once, told sending until GitHub takes it. Taken back
+// if GitHub won't, its box's text kept (box nil: none).
 func (m *model) sendComment(r *board.Row, box *talkBox, text string) tea.Cmd {
 	pr := detailRow(r)
 	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Mine: true, Sending: true}

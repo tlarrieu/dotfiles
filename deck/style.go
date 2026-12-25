@@ -156,7 +156,6 @@ const (
 	gChecked = "󰄲" // md checkbox marked
 )
 
-// The sections' glyphs, before their names
 var (
 	gInbox  = "󰄠" // md tray arrow down: Plan's tickets, then Sentry's issues
 	gBench  = "󰲽" // md progress wrench: the work under way
@@ -172,7 +171,6 @@ const (
 
 const barCells = 5
 
-// The spinner's frames: the loading bar filling a tick at a time, then empty
 var spinFrames = func() []string {
 	frames := make([]string, 0, barCells+1)
 	for filled := 1; filled <= barCells+1; filled++ {
@@ -240,7 +238,6 @@ var faces = map[string]face{
 	"DEPLOYING":          {gDeploying, blue, "deploying"},
 	"DEPLOYED":           {gDeployed, green, "deployed"},
 
-	// A Sentry issue's level, then its substatus
 	"FATAL":      {gLevel, red.Bold(true), "fatal"},
 	"ERROR":      {gLevel, red, "error"},
 	"WARNING":    {gLevel, yellow, "warning"},
@@ -251,7 +248,6 @@ var faces = map[string]face{
 	"ESCALATING": {gEscalating, red.Bold(true), "escalating"},
 	"ONGOING":    {gOngoing, dim, "ongoing"},
 
-	// A Linear ticket's state, then its priority
 	"TICKET_TRIAGE":     {gTicketTriage, magenta, "in triage"},
 	"TICKET_BACKLOG":    {gTicketBacklog, dim, "in the backlog"},
 	"TICKET_UNSTARTED":  {gTicketTodo, plain(), "to do"},
@@ -296,8 +292,7 @@ var agentFaces = map[string]face{
 // it ("": none of nvim's)
 type fileKind struct{ glyph, filetype string }
 
-// fileKinds: a file's kind by its name, else its extension, lowered (see
-// fileKindOf); none: gFile, its extension
+// keys: a file name or an extension, lowered
 var fileKinds = map[string]fileKind{
 	".rb":                 {"󰴭", "ruby"},            // U+F0D2D
 	"gemfile":             {"󰴭", "ruby"},            // U+F0D2D
@@ -417,9 +412,7 @@ var fileKinds = map[string]fileKind{
 	"zathurarc":           {"", "zathurarc"},       // U+E615
 }
 
-// gHexagon, gHexagonOn: before each item of a picker to pick one from,
-// filled on the cursor's; gHexagonChecked: on those checked, a picker to
-// pick several from
+// gHexagonOn: the cursor's item; gHexagonChecked: checked, in a multi picker
 const (
 	gHexagon        = "󰋙" // md hexagon outline
 	gHexagonOn      = "󰫈" // md hexagon slice 6
@@ -430,9 +423,8 @@ const (
 // gFile: a file's glyph, its kind not known (fa file lines, as my nvim's)
 const gFile = ""
 
-// fileKindOf: path's kind: by its name, else its longest extension known
-// (.test.tsx before .tsx), any case, as nvim's; none known:
-// gFile, its filetype its extension ("text" without one)
+// by name, else its longest extension known (.test.tsx before .tsx), any
+// case, as nvim's
 func fileKindOf(path string) fileKind {
 	name := lower(filepath.Base(path))
 	ext := filepath.Ext(name)

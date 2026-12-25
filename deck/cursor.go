@@ -11,10 +11,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The terminal's own cursor shows where one types. Bubble Tea v1 keeps it
-// hidden, with no say on where it goes: inputs mark their spot (cursorMark),
-// placeCursor takes the mark out of the frame, cursorOutput puts the cursor
-// there after each frame.
+// Bubble Tea v1 keeps the terminal's cursor hidden, with no say on where it
+// goes: inputs mark their spot, and cursorOutput shows it there after each
+// frame.
 
 // cursorMark: zero cells wide: an APC escape nothing reads
 const cursorMark = "\x1b_deck-cursor\x1b\\"
@@ -24,9 +23,8 @@ func markCursor(s string) string { return cursorMark + s }
 // cursorAt: the last frame's cursor, row and column; nil: none shown
 var cursorAt atomic.Pointer[[2]int]
 
-// placeCursor: the frame without its mark. Bubble Tea writes no frame the
-// same as the last one: a cursor alone moving (ctrl+a, ←) stays put till
-// something else is drawn.
+// Bubble Tea writes no frame the same as the last one: a cursor alone moving
+// (ctrl+a, ←) stays put till something else is drawn.
 func placeCursor(frame string) string {
 	lines := strings.Split(frame, "\n")
 	for i, l := range lines {
@@ -46,7 +44,6 @@ func placeCursor(frame string) string {
 	return frame
 }
 
-// unreverse: s without the reverse video its last SGR turns on
 func unreverse(s string) string {
 	start := strings.LastIndex(s, "\x1b[")
 	if start < 0 || !strings.HasSuffix(s, "m") || strings.Trim(s[start+2:len(s)-1], "0123456789;") != "" {
@@ -64,10 +61,8 @@ func unreverse(s string) string {
 	return s[:start] + "\x1b[" + strings.Join(kept, ";") + "m"
 }
 
-// cursorOutput: the terminal, the cursor shown where the frame has it after
-// each write (Bubble Tea writes a frame at once), hidden again once there's
-// none. Kitty's commands pending before the frame; on leaving, the images
-// freed
+// Kitty's pending commands go out before each write; on leaving, the images
+// are freed.
 type cursorOutput struct {
 	*os.File
 	mu    sync.Mutex // Bubble Tea writes from its renderer's goroutine, its loop's, lend's
@@ -114,9 +109,8 @@ func (o *cursorOutput) WriteString(s string) (int, error) {
 	return o.File.WriteString(s)
 }
 
-// cutCols: line's columns from to to, as ansi.Cut. Its cursor's mark is kept
-// in the piece the cursor is in alone; ansi.Cut keeps the escapes wherever
-// they are
+// the cursor's mark stays only in the piece holding the cursor; ansi.Cut
+// keeps escapes wherever they are
 func cutCols(line string, from, to int) string {
 	out := ansi.Cut(line, from, to)
 	j := strings.Index(line, cursorMark)

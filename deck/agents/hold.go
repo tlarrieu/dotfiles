@@ -14,12 +14,10 @@ import (
 )
 
 // A slot held by neovim, not an agent: t on a pull request checked out
-// nowhere takes one, its worktree detached at the pull request's head. Its
-// marker (<slot>.held: "<pid> <owner/repo>#<number>") keeps the sweep off it
-// while that pid lives; neovim over, the slot is freed at once, as the sweep
-// would (kept when it holds uncommitted changes or commits on no branch).
-// Hold killed without freeing it (or its machine down): the pid is dead, and
-// the sweep frees the slot on its next round
+// nowhere takes one, its worktree detached at the head. The marker
+// (<slot>.held: "<pid> <owner/repo>#<number>") keeps the sweep off while that
+// pid lives. Hold killed without freeing it: the dead pid lets the sweep free
+// the slot on its next round.
 
 func held(slot string) bool {
 	b, err := os.ReadFile(slot + ".held")

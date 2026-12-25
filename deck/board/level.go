@@ -37,9 +37,7 @@ var reasonLevels = map[string]Level{
 	"asked": Quiet, "requested": Quiet, "ticket": Quiet,
 }
 
-// level: none while its agent works (unless stuck), the agent's when it
-// waits on me or is done; else the most urgent of its reasons'. An idle
-// agent needs nothing of its own: what it left behind tells
+// An idle agent needs nothing of its own: what it left behind tells.
 func level(agent string, stuck bool, reasons ...string) Level {
 	switch agent {
 	case "attention":

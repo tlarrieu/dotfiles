@@ -164,8 +164,6 @@ func (m *model) refillOn(kind, team string, reopen func(lines []string)) {
 	}
 }
 
-// refill: keeps what's checked, typed, and the cursor's item in the re-read
-// list.
 func (m *model) refill(list string, lines []string) {
 	old := m.picker
 	if old == nil || old.list != list || old.reopen == nil {
@@ -210,8 +208,6 @@ func (p *picker) changed() bool {
 	return false
 }
 
-// shown: checked ones first in each group, in a multi picker; rare ones only
-// when filtered.
 func (p *picker) shown() []int {
 	words := strings.Fields(lower(p.filter.Value()))
 	var groups []string
@@ -323,9 +319,8 @@ func (m *model) pickHere() tea.Cmd {
 	return m.pickerKey(tea.KeyMsg{Type: tea.KeyEnter})
 }
 
-// viewPicker: the bar, its title, the items in sight under their group's
-// headers. Drawn over deck on the panel's background, as wide as its widest
-// and as high as it opened.
+// drawn over deck on the panel's background, as wide as its widest and as
+// high as it opened
 func (m *model) viewPicker(width int) string {
 	p := m.picker
 	inner := max(min(max(p.natural, pickerMin), pickerMax, width-8), 1)
@@ -365,7 +360,7 @@ func (m *model) viewPicker(width int) string {
 			lines = append(lines, dim.Bold(true).Render(it.group))
 		}
 		group = it.group
-		head := dim.Render(gHexagon + " ") // one to pick: filled on the cursor's; several: checked, gHexagonChecked
+		head := dim.Render(gHexagon + " ")
 		switch {
 		case p.multi && it.checked:
 			head = accent.Render(gHexagonChecked + " ")

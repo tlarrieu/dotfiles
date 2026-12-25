@@ -1,6 +1,5 @@
-// Package sentry: Sentry's API in-process, for deck and sentry-issues. Its
-// helpers are named in each comment, as native.go calls them. The view
-// followed and the token come from deck's settings (sentry.view,
+// Package sentry: Sentry's API in-process, for deck and sentry-issues. The
+// view followed and the token come from deck's settings (sentry.view,
 // sentry.token).
 package sentry
 

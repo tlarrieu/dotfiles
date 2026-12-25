@@ -12,9 +12,7 @@ import (
 	"deck/clean"
 )
 
-// Sentry issue pane: the row's facts, then its latest event, fetched as the
-// pane opens on it. Frames in my code, innermost first; the first one is
-// where it was raised.
+// Frames in my code, innermost first; the first one is where it was raised.
 
 // issueEvent: an issue's latest event, as sentry_issue_event tells it
 type issueEvent struct {
@@ -120,9 +118,6 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		said = append(said, lines...)
 	}
 
-	// whose: mine (my face, in the accent), a team's (#slug), a group's
-	// (glyph dimmed, its slug), someone else's (face dimmed, name), else
-	// gUnassigned
 	sep := dim.Render(" · ")
 	var head []string
 	for _, name := range []string{strings.ToUpper(is.Level), strings.ToUpper(cmp.Or(is.Substatus, "ongoing"))} {
@@ -248,8 +243,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	return append(cardBox(card, width), after...)
 }
 
-// codeLines: the code around a frame, numbered; the frame's own line strong;
-// common indent left out; none known: none
+// codeLines: the code around a frame; none known: none.
 func codeLines(f frame, width int) []string {
 	if len(f.Context) == 0 {
 		return nil
@@ -299,8 +293,7 @@ func (m *model) spawnOnIssue(r *board.Row, home, prompt string) tea.Cmd {
 		"AGENT_CONTEXT="+issueContext(r, m.issues[r.Issue.ID]))
 }
 
-// investigate (f): an agent finding out what the issue is and how to fix it;
-// if one is on it already, jumped to
+// investigate (f): an agent finding out what the issue is and how to fix it.
 func (m *model) investigate(r *board.Row) tea.Cmd {
 	if r.Session != "" {
 		m.say("An agent is on it already (i: prompt it)")

@@ -79,8 +79,7 @@ func (m *model) listHeight() int { return max(m.height-1, 1) }
 
 const splitMin = 120
 
-// panes: the list's and the details' widths (0: not shown): side by side
-// from splitMin columns, else the list alone.
+// the list's and the details' widths (0: not shown)
 func (m *model) panes() (listW, detailW int) {
 	switch {
 	case m.detailFull:
@@ -92,8 +91,7 @@ func (m *model) panes() (listW, detailW int) {
 	return m.width, 0
 }
 
-// detailInset: the details' text, past a cell of padding. No rule parts them
-// from the list: their cards do.
+// No rule parts the details from the list: their cards do.
 const detailInset = 1
 
 func (m *model) View() string {
@@ -232,7 +230,6 @@ func tabPill(tab int, name string, on, keys bool) string {
 	if on {
 		style = band.Bold(true)
 	}
-	// A glyph mark before it, apart.
 	mark := ""
 	if r, _ := utf8.DecodeRuneInString(name); r >= 0xe000 && r <= 0xf8ff || r >= 0xf0000 {
 		mark, name, _ = strings.Cut(name, " ")
@@ -285,8 +282,7 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 	return m.agentTab(r.Session, running && !onSent, typing, width)
 }
 
-// agentFoot: pinned under the transcript, whatever its scroll: subagents,
-// what the agent asks, my prompts pending, its draft.
+// agentFoot: pinned under the transcript, whatever its scroll
 func (m *model) agentFoot(r *board.Row, width int) []string {
 	if r == nil || r.Session == "" || m.eggFor(r) == eggFailed {
 		return nil
@@ -876,8 +872,7 @@ func keyHints(keys [][2]string, room int) string {
 	return out
 }
 
-// updatedAgo: how long since the data was read; under a minute in steps, not
-// each second.
+// under a minute in steps, not each second
 func updatedAgo(d time.Duration) string {
 	for _, step := range []struct {
 		under time.Duration
@@ -948,8 +943,7 @@ const agentGroup = "Agent"
 
 var agentWord = regexp.MustCompile(`\bagents?\b`)
 
-// helpDesc: what a key does, dimmed; "agent" magenta, to stand the agents'
-// keys out.
+// "agent" magenta, to stand the agents' keys out
 func helpDesc(s string) string {
 	out, at := "", 0
 	for _, m := range agentWord.FindAllStringIndex(s, -1) {
@@ -990,9 +984,8 @@ func (m *model) viewHelp(h int) string {
 		gutter = max(gutter, w(r.name))
 	}
 	gutter += 4
-	// page: side by side when they fit, else in lines; margins an eighth of
-	// the width each side, so a wide screen stays centered. Too tall for h:
-	// the margins drop; still too tall: no line under the group names.
+	// the margins drop when too tall for h; still too tall: no line under
+	// the group names
 	page := func(room int, airy bool) string {
 		room = max(room-gutter, 1)
 		var rows []string
@@ -1323,8 +1316,6 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if r.Italic {
 		ts = ts.Italic(true)
 	}
-	// The size, then the main checkout's pin before the title, a bot's
-	// glyph; the author after it, dimmed, while the title shows.
 	pin := size
 	if m.noteOf(r) != "" {
 		pin = paint(dim, gAnnotation+" ") + pin
@@ -1642,7 +1633,7 @@ func (m *model) viewList(width int) string {
 	// Only the lines in sight are drawn: a row's lines are most of the
 	// frame's work.
 	drawn := map[int]func() string{}
-	// Empty sections hidden. With none at all: why is said.
+	// With none at all: why is said.
 	for _, sec := range m.sections() {
 		// n: its rows, counted; a closed ticket shown faded isn't open.
 		n, open := 0, 0
@@ -1754,7 +1745,6 @@ func (m *model) viewList(width int) string {
 		snap()
 	}
 	m.pin.key, m.pin.line = key, cursorLine-m.offset
-	// A long section scrolled past its header: the header pinned on top
 	sticky := stickyHeader(headers, m.offset, h)
 	stuck := ""
 	if sticky >= 0 {
@@ -1850,8 +1840,6 @@ func (m *model) viewDetail(width int) string {
 	h := m.listHeight()
 	inner := width - 1 - detailInset
 	r := m.selected()
-	// Its tabs on the first section header's row; no rule parting it
-	// from the list (its cards do)
 	box := lipgloss.NewStyle().Padding(0, 1).Width(width).Height(h)
 	if r == nil {
 		return box.Render(strings.Join(empty(gNoRow, "Nothing selected", "", inner, h), "\n"))
@@ -1926,8 +1914,7 @@ func (m *model) viewDetail(width int) string {
 	return box.Render(m.paneBody(tabs, m.rowHead(r, inner), join, content, tab == tabAgent, tab == tabDiff || tab == tabPending, inner, h))
 }
 
-// overviewTab: a card joined to the pane's head: its reviews and checks, its
-// description under them, each part under a rule.
+// overviewTab: a card joined to the pane's head
 func overviewTab(d *detail, width int) []string {
 	inner := max(width-4, 1)
 	parts := checksParts(d, inner)
@@ -2024,8 +2011,7 @@ func (m *model) tabBuilt(row string, tab, width int, build func() ([]string, []s
 		open: m.talkOpen(), full: m.full(), marks: m.lineMarksKey(row, tab)}, build)
 }
 
-// builtOn: a tab's lines and stops, built again once k no longer matches
-// them.
+// built again once k no longer matches them
 func (m *model) builtOn(k tabKey, build func() ([]string, []stop)) ([]string, []stop) {
 	if m.tabCache.lines == nil || m.tabCache.key != k {
 		m.tabCache.key, m.tabCache.marks = k, diffMarks{} // a diff's: its marks start over.
@@ -2051,7 +2037,7 @@ func pillCount(n int) string {
 }
 
 // checksCount: the checks failing, the merge group's too, those left out of
-// the CI aside; none: 0.
+// the CI aside.
 func checksCount(checks []check) int {
 	failing := 0
 	for _, c := range checks {
@@ -2132,9 +2118,7 @@ func checksParts(d *detail, inner int) [][]string {
 	return parts
 }
 
-// checksPart: checks under their title, with their bar, each on a line;
-// unless none fail or run, the bar alone, passed (and skipped) counted by
-// the title. Ignored checks decide nothing.
+// Ignored checks decide nothing.
 func checksPart(head string, checks []check, skipped, inner int) []string {
 	settled := !slices.ContainsFunc(checks, func(c check) bool { return !c.Ignored && (c.State == "FAILURE" || c.State == "PENDING") })
 	var shown []check
@@ -2186,8 +2170,7 @@ type barSeg struct {
 	style lipgloss.Style
 }
 
-// stretchBar: segs over a bar width wide, each its share, a cell at least;
-// the cells left go to the largest remainders. A gap between them, unless
+// stretchBar: each segment a cell at least; a gap between them, unless
 // too narrow.
 func stretchBar(segs []barSeg, width int) string {
 	total := 0
@@ -2269,8 +2252,7 @@ var reviewFaces = map[string]face{
 	"DISMISSED":         {gComment, dim, "dismissed"},
 }
 
-// reviewLines: the reviewers, a team's members linked under it; their state,
-// and what qualifies them: a code owner, an older commit, asked again.
+// reviewLines: a team's members linked under it
 func reviewLines(rs []reviewer, width int) []string {
 	var out []string
 	var line func(r reviewer, lead string)

@@ -42,7 +42,6 @@ type kittyWindow struct {
 // gets no answer there, and waits for 10 seconds.
 var kittySocket = regexp.MustCompile(`(?m)@kitty-[0-9]+$`)
 
-// kittySockets: the kittys' sockets
 func kittySockets() []string {
 	unix, _ := os.ReadFile("/proc/net/unix")
 	sockets := kittySocket.FindAllString(string(unix), -1)

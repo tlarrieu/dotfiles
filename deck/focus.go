@@ -62,7 +62,6 @@ func (f *focusMarks) set(key, path string, now time.Time) {
 	writeMarks(f.file, lines)
 }
 
-// focusKey: a pull request's Code tab keys on the pull request.
 func focusKey(r *board.Row, tab int) string {
 	if tab == tabDiff && !workDiff(r) {
 		return detailKey(r)

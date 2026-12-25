@@ -54,8 +54,8 @@ func startCode() {
 	codes.lines, codes.wanted, codes.asked = map[codeKey][]string{}, map[codeKey]bool{}, map[codeKey]bool{}
 }
 
-// forgetCode: the colors of the old palette forgotten (neovim's light or
-// dark one follows it), each block asked again
+// forgetCode: the old palette's colors forgotten (neovim's light or dark
+// one follows it).
 func forgetCode() {
 	if codes.on {
 		clear(codes.lines)

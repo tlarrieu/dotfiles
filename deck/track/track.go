@@ -217,7 +217,7 @@ func (t *T) Unlock() {
 	}
 }
 
-// Track: the lock held. provider: whose complaints .error holds
+// Track: the lock held.
 func (t *T) Track(provider string) {
 	t.tracked, t.provider, t.staleWhy = true, provider, ""
 	_ = os.WriteFile(t.File(".error"), nil, 0o644)
@@ -393,7 +393,7 @@ func (t *T) write(data string) error {
 	return Replace(t.Cache, data)
 }
 
-// Emit: unless its cache is as before, and not stale
+// Emit: unless its cache is unchanged, and not stale
 func (t *T) Emit(tell func(signal string), signal string) {
 	if _, err := os.Stat(t.File(".stale")); err == nil || t.changed {
 		tell(signal)

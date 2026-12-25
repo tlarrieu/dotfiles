@@ -146,9 +146,7 @@ func dashedBox(box []string) []string {
 // push's time, only the commits'.
 const pushGap = 10 * time.Minute
 
-// pushCards: the pull request's history as cards: commits pushed together
-// (same author, within pushGap) in one, a force-push on a line of its own.
-// No stops: nothing to answer.
+// pushCards: no stops: nothing to answer.
 func pushCards(history []pushed, inner int, now time.Time) []card {
 	var cards []card
 	var run []pushed

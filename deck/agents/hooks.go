@@ -21,12 +21,10 @@ import (
 )
 
 // ClaudeAsk: Claude Code's PermissionRequest hook (deck agent claude-ask).
-// Deck answers what an agent asks, as its terminal can meanwhile, whichever
-// answers first. The request goes to <requests>/<session> (its id, the tool,
-// its input, Claude's rules to stop asking); its answer is awaited in
-// <requests>/<session>.answer (the id, Claude's decision), then told Claude.
-// Steps aside, no decision, once the agent no longer waits (answered in its
-// terminal), or after 10 minutes
+// Deck answers what an agent asks, whichever answers first, its terminal
+// included. The request is <requests>/<session>; the answer is awaited in
+// <requests>/<session>.answer. Steps aside, no decision, once the agent no
+// longer waits (answered in its terminal), or after 10 minutes.
 func ClaudeAsk(in io.Reader, out io.Writer) int {
 	var payload struct {
 		Session     string          `json:"session_id"`
@@ -188,9 +186,8 @@ func changeKind(tool, what string, input json.RawMessage) (kind, named string) {
 	return kind, named
 }
 
-// namedTickets: the tickets text names, of the teams caches knows:
-// identifiers, the first 10, sorted. caches: the trackers' cache files'
-// contents
+// namedTickets: the tickets text names, of the teams caches knows, sorted,
+// the first 10. caches: the trackers' cache files' contents.
 func namedTickets(text, caches string) []string {
 	teams := map[string]bool{}
 	for _, id := range ticketID.FindAllString(caches, -1) {
@@ -220,10 +217,8 @@ func namedTickets(text, caches string) []string {
 }
 
 // ClaudeChanged: Claude Code's PostToolUse hook (deck agent claude-changed).
-// A tool call that changed something on GitHub or Linear reruns their
-// trackers in the background, at once, and tells deck which agent it was, a
-// file per session. CLAUDE_CHANGED_DRY set: what it'd do is printed, not
-// done
+// A call that changed something on GitHub or Linear reruns their trackers,
+// and leaves a file per session for deck. CLAUDE_CHANGED_DRY set: only printed.
 func ClaudeChanged(in io.Reader, out io.Writer) int {
 	var payload struct {
 		Session string          `json:"session_id"`
@@ -262,8 +257,7 @@ func ClaudeChanged(in io.Reader, out io.Writer) int {
 		return 0
 	}
 
-	// told deck: the session's file written anew, kind and tickets tab
-	// separated
+	// the session's file for deck: kind and tickets, tab separated
 	if dir := source.TouchedDir(); os.MkdirAll(dir, 0o755) == nil {
 		_ = files.Write(filepath.Join(dir, payload.Session), []byte(kind+"\t"+strings.Join(tickets, " ")+"\n"), 0o644)
 	}

@@ -14,10 +14,7 @@ import (
 
 // Esc keeps what's typed, by row and comment; back in it next time.
 
-// Pinned at the tab's bottom. pgup and pgdown scroll it.
-
-// talkBox: where an inline prompt is. Under a line of code, code is its row
-// among paneCodes.
+// talkBox: under a line of code, code is its row among paneCodes.
 type talkBox struct {
 	row  string
 	tab  int
@@ -193,7 +190,7 @@ func (m *model) talkBoxes(content []string) (out []string, from, to int) {
 		if sp.open {
 			from, to = sp.at+shift-sp.above, sp.at+shift+len(sp.lines)-1
 		}
-		if sp.unsent != "" { // a stop on it: j, k onto it; c back in it, x discards it.
+		if sp.unsent != "" {
 			at := sp.at + shift + sp.first
 			group := sp.group
 			if group < 0 {

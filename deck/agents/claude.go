@@ -47,23 +47,21 @@ func claudeAlive(pid string) bool {
 
 var titled = regexp.MustCompile(`"type":"(custom-title|agent-name|ai-title)"`)
 
-// titles: the transcripts' titles, as read so far, by path. A transcript
-// only grows, so the reads go on from there
+// the transcripts' titles by path, as read so far: a transcript only grows,
+// so reads go on from there
 var titles struct {
 	sync.Mutex
 	of map[string]*titleRead
 }
 
-// titleRead: a transcript read up to a line's start, with its last title of
-// each type
+// titleRead: read up to a line's start, with the last title of each kind
 type titleRead struct {
 	read int64
 	last map[string]*string
 }
 
 // claudeTitle: the one set, else its agent's name, else the one Claude gave
-// it; cut to 90 characters. Read from where it was last read; a shorter
-// transcript, rewritten, is read all
+// it. A shorter transcript, rewritten, is read all.
 func claudeTitle(transcript string) string {
 	f, err := os.Open(transcript)
 	if err != nil {

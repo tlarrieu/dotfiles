@@ -32,8 +32,7 @@ func askedMsg(asked string) tea.Msg {
 	return projectMsg{strings.TrimSpace(dir), strings.TrimSpace(next) == "next"}
 }
 
-// checkoutRoot: the checkout dir is in, as its agent tells it; dir when
-// none.
+// checkoutRoot: the checkout dir is in; dir when none.
 func checkoutRoot(dir string) string {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real

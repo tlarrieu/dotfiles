@@ -8,18 +8,14 @@ import (
 	"deck/board"
 )
 
-// Specs: a pull request's files that test its code, each paired to the code
-// it tests by its path alone. Full screen, a file at a time: each spec in
-// full after its code, ctrl+k from one to the other. Code with none is
-// untested when new (code there before may have its specs, unchanged). Local
-// work's diffs: all of it, as it is
+// Code with no spec is untested when new: code there before may have its
+// specs, unchanged.
 
 func trimExt(p string) string { return strings.TrimSuffix(p, path.Ext(p)) }
 
-// codeKeys: what a spec of the code at p is keyed by: its path past app/
-// (its pack's, packs/x/app/, its root's), its pack's before it, its
-// extension dropped; a controller's, its request spec's too (controllers/x:
-// requests/x). Out of any app/: its path (lib/x)
+// codeKeys: the path past app/, its pack before it, extension dropped. A
+// controller's request spec is keyed too (controllers/x: requests/x). Out of
+// any app/: its path (lib/x).
 func codeKeys(p string) []string {
 	p = trimExt(p)
 	prefix, rest := "", p
@@ -33,10 +29,8 @@ func codeKeys(p string) []string {
 	return keys
 }
 
-// specKey: what the spec at p tests, keyed as codeKeys keys it: under a
-// spec/ (its pack's, its root's), its path past it as code's past app/;
-// else beside it (Foo.spec.tsx, __tests__/Foo.test.ts: Foo's). Its
-// suffix (_spec, .spec, .test) and extension dropped
+// specKey: keyed as codeKeys keys code. Under spec/: the path past it; else
+// beside it (Foo.spec.tsx, __tests__/Foo.test.ts: Foo's).
 func specKey(p string) string {
 	p = trimExt(p)
 	for _, s := range []string{"_spec", ".spec", ".test"} {
@@ -49,9 +43,8 @@ func specKey(p string) string {
 	return codeKeys(p)[0]
 }
 
-// specKeys: what the spec at p may test, the likeliest first: specKey's;
-// Go's (x_test.go, beside x.go), a file its name starts as too, the
-// longest first (x_edge_test.go: x_edge.go, else x.go)
+// specKeys: what the spec at p may test, likeliest first. Go's: x_edge_test.go
+// tests x_edge.go, else x.go.
 func specKeys(p string) []string {
 	stem, ok := strings.CutSuffix(p, "_test.go")
 	if !ok {
@@ -66,9 +59,8 @@ func specKeys(p string) []string {
 	return keys
 }
 
-// specPairs: each spec among paths (its index), the code it tests (its
-// index: the first its keys find), none: left out; those left (noise):
-// neither
+// specPairs: spec's index to the code's index, the first its keys find. Those
+// left (noise) pair with neither.
 func specPairs(paths []string, spec, left func(i int) bool) map[int]int {
 	byKey := map[string]int{}
 	for i, p := range paths {
@@ -96,8 +88,8 @@ func specPairs(paths []string, spec, left func(i int) bool) map[int]int {
 	return pairs
 }
 
-// pairedSpans: spans, local work's as they are, each told a spec or not, the
-// code it tests
+// pairedSpans: local work's spans, each told a spec or not, and the code it
+// tests.
 func (m *model) pairedSpans(spans []fileSpan) []fileSpan {
 	match := noiseMatcher(m.specs)
 	if match == nil {

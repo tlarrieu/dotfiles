@@ -15,10 +15,9 @@ import (
 	"deck/clean"
 )
 
-// Their own end tells nothing (a tool call's result, most often): the one
-// that started it tells it, in its transcript, a <task-notification> (in the
-// background, as they mostly run), or the result of the call that ran it. A
-// subagent: <session>/subagents holds a transcript each (agent-<id>.jsonl),
+// A subagent's end is told by what started it, in its transcript: a
+// <task-notification> (mostly, as they run in the background), or the result
+// of the call that ran it. Its transcript is <session>/subagents/agent-<id>.jsonl,
 // what it was started on in agent-<id>.meta.json.
 
 type SubState int
@@ -32,7 +31,7 @@ const (
 
 type Subagent struct {
 	ID      string
-	About   string // what it's for, in a few words
+	About   string
 	Started time.Time
 	Last    time.Time
 	State   SubState
@@ -55,7 +54,7 @@ type Crew struct {
 	Prompted  time.Time
 }
 
-// Crews: reads what was written since alone. One read at a time
+// Crews reads only what was written since the last read. One read at a time.
 type Crews struct {
 	path     string
 	read     int64
@@ -73,12 +72,12 @@ type kid struct {
 }
 
 type end struct {
-	first, at time.Time // told first, last (again as its session takes it in; once more after it went on)
+	first, at time.Time // told first, last: again as its session takes it in, once more after it went on
 	state     SubState
 	how       string
 }
 
-// Read: since: when its process started (zero: not known)
+// since: when its process started (zero: not known)
 func (c *Crews) Read(path string, since time.Time) Crew {
 	dir := filepath.Join(strings.TrimSuffix(path, ".jsonl"), "subagents")
 	files, _ := filepath.Glob(filepath.Join(dir, "agent-*.jsonl"))
@@ -224,7 +223,7 @@ var (
 	taskExit   = regexp.MustCompile(`exit code (\d+)`) // in its <summary>
 )
 
-// ended: the end of a subagent, or of a task, raw tells, if it does
+// ended: the end raw tells, of a subagent or a task, if it does
 func (c *Crews) ended(raw []byte) {
 	notified, result := bytes.Contains(raw, []byte("<task-notification>")), bytes.Contains(raw, []byte(`"tool_result"`))
 	if result && !slices.ContainsFunc(c.kidCalls(), func(call string) bool { return bytes.Contains(raw, []byte(call)) }) {

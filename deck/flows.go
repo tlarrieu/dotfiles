@@ -106,7 +106,6 @@ type (
 	commandsMsg []skill
 )
 
-// syncKey: a row's work's key: a ticket, else the row.
 func syncKey(r *board.Row) string {
 	if r.Ticket != nil {
 		return "ticket:" + r.Ticket.ID
@@ -114,8 +113,8 @@ func syncKey(r *board.Row) string {
 	return r.Key
 }
 
-// workOn: runs op in the background, about r's row: a loading bar on every
-// row showing it, then its rerun. Nothing in the status line.
+// workOn: op runs in the background, its loading bar on every row of the key.
+// Nothing in the status line.
 func (m *model) workOn(r *board.Row, op func() tea.Msg) tea.Cmd {
 	key := syncKey(r)
 	m.hold(key)
@@ -264,7 +263,6 @@ func (m *model) dialogOpen(what string) bool {
 	return true
 }
 
-// stop: x closes the agent on the row once confirmed.
 func (m *model) stop(r *board.Row) tea.Cmd {
 	if r.Session == "" && m.eggFor(r) == eggFailed { // a failed start, dismissed: no agent to stop
 		if err := m.dismiss(unspawnedKey(r)); err != nil {
@@ -297,8 +295,7 @@ func (m *model) stop(r *board.Row) tea.Cmd {
 	return nil
 }
 
-// adopt: T takes over the agent on r, one in a terminal, once confirmed.
-// It's stopped there and its session resumed by the daemon.
+// adopt: stopped in its terminal, then resumed by the daemon.
 func (m *model) adopt(r *board.Row) tea.Cmd {
 	switch {
 	case r.Session == "":
@@ -328,8 +325,7 @@ func (m *model) adopt(r *board.Row) tea.Cmd {
 	return nil
 }
 
-// restart: R restarts the daemon's agent on r once confirmed, on its harness
-// as installed now. Not at work: it'd be lost.
+// restart: on its harness as installed now. Not at work: it'd be lost.
 func (m *model) restart(r *board.Row) tea.Cmd {
 	if !m.ours(r, "restart it") {
 		return nil
@@ -365,8 +361,7 @@ func harness() string {
 	return "claude"
 }
 
-// prompt: i sends a prompt to the row's agent, else starts a new one, the
-// lookup run off the loop.
+// prompt: the lookup runs off the loop.
 func (m *model) prompt(r *board.Row) tea.Cmd {
 	if r.Session == "" && r.Issue != nil {
 		return m.promptIssue(r)
@@ -407,7 +402,6 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 	}
 }
 
-// promptPlan: where a prompt for row goes: its agent, else a new one in dir.
 type promptPlan struct {
 	row           *board.Row
 	session, busy string
@@ -500,8 +494,7 @@ func (m *model) promptProject() tea.Cmd {
 	})
 }
 
-// sendPieces: a prompt to an agent, at work or not, text and images at once.
-// A shell command (its ! typed) is the daemon's to run.
+// sendPieces: a shell command (its ! typed) is the daemon's to run.
 func (m *model) sendPieces(session string, pieces []piece) error {
 	args, text, fn := []string{session, ""}, "", "agent_prompt"
 	for _, p := range pieces {
@@ -571,7 +564,6 @@ func (a *ask) styleCursor() {
 	}
 }
 
-// glyphPrompt: the glyph before the first line, in place of ❯.
 func (a *ask) glyphPrompt(glyph string) {
 	a.input.SetPromptFunc(3, func(line int) string { // the glyph spans two cells, plus a space
 		if line == 0 {
@@ -581,17 +573,14 @@ func (a *ask) glyphPrompt(glyph string) {
 	})
 }
 
-// openText: a prompt for text alone: no skills, no images; ctrl+v pastes
-// text.
+// openText: text alone: no skills, no images.
 func (m *model) openText(heading, placeholder string, submit func(string) tea.Cmd) tea.Cmd {
 	m.ask = &ask{heading: heading, input: promptInput(placeholder), sel: -1, submit: submit, plain: true}
 	return m.ask.input.Focus()
 }
 
 func promptInput(placeholder string) textarea.Model {
-	// ❯ before the first line, as in Claude Code. alt+enter breaks a line
-	// (kitty sends it for shift+enter in deck). Enter sends. ctrl+left/right
-	// across words. No line highlight, no numbers.
+	// alt+enter breaks a line: kitty sends it for shift+enter in deck.
 	in := textarea.New()
 	in.SetPromptFunc(2, func(line int) string {
 		if line == 0 {
@@ -607,7 +596,6 @@ func promptInput(placeholder string) textarea.Model {
 	in.FocusedStyle.CursorLine = lipgloss.NewStyle()
 	in.FocusedStyle.Prompt = plain()
 	in.FocusedStyle.Placeholder, in.BlurredStyle.Placeholder = dim, dim
-	// The terminal's cursor, not a block.
 	in.Cursor.SetMode(cursor.CursorStatic)
 	in.Cursor.Style = plain().Transform(markCursor)
 	in.SetWidth(80)
@@ -622,8 +610,7 @@ type askMsg struct {
 	msg tea.Msg
 }
 
-// shown: the skills listed: all while nothing is typed, those matching a
-// /word, the named one first. None for a prompt.
+// shown: the skills matching a /word, the named one first. None for a prompt.
 func (a *ask) shown() []skill {
 	v := a.input.Value()
 	if v == "" || a.bash || a.recalled() {
@@ -691,7 +678,6 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		if !a.plain {
 			return func() tea.Msg { return askMsg{a, pasteImage()} }
 		}
-	// down: the skills while listed, else the prompt's lines.
 	case "down", "ctrl+n":
 		if len(shown) > 0 {
 			a.sel = min(a.sel+1, len(shown)-1)
@@ -799,8 +785,7 @@ func (a *ask) hint() string {
 	return ""
 }
 
-// inputLines: the input as drawn, the skill's hint after it, dimmed. A space
-// first when none is typed.
+// inputLines: the skill's hint after the input, dimmed.
 func (a *ask) inputLines() []string {
 	lines := strings.Split(a.input.View(), "\n")
 	hint := a.hint()
@@ -833,8 +818,8 @@ func (a *ask) fit() {
 	}
 }
 
-// wrappedRows: the rows line takes at width, as the textarea wraps it. A
-// line filling its last row exactly takes one more, for the cursor.
+// wrappedRows: as the textarea wraps it. A line filling its last row takes one
+// more, for the cursor.
 func wrappedRows(line string, width int) int {
 	rows, row, word, spaces := 1, 0, 0, 0
 	for _, r := range line {
@@ -869,7 +854,6 @@ func (m *model) confirmKey(msg tea.KeyMsg) tea.Cmd {
 		m.confirm = nil
 		return nil
 	}
-	// y; n, esc or q cancel. Nothing else answers, Enter included.
 	switch msg.String() {
 	case "y":
 		m.confirm = nil
@@ -934,8 +918,6 @@ func (m *model) viewAsk(width, height int) string {
 	a.input.SetWidth(max(inner-4, 1))
 	a.fit()
 	found := a.mentions()
-	// The list: people, else emojis, else skills, the one picked. Keys: ?
-	// tells them.
 	var listed []string
 	switch picks := a.emojiPicks(); {
 	case len(found) > 0:
@@ -967,14 +949,12 @@ func (m *model) viewAsk(width, height int) string {
 	for len(lines) < under+room {
 		lines = append(lines, "")
 	}
-	// Room kept over the box, so it stays centered.
 	if pad := min(room, height-2-len(lines)); pad > 0 {
 		lines = append(make([]string, pad), lines...)
 	}
 	return lipgloss.NewStyle().Padding(1, 3).Width(inner + 8).Render(strings.Join(lines, "\n"))
 }
 
-// skillLines: the skills listed; nothing if none.
 func (a *ask) skillLines(width int) []string {
 	shown := a.shown()
 	if len(shown) == 0 {

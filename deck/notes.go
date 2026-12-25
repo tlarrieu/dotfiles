@@ -62,7 +62,7 @@ func rowRef(r *board.Row) string {
 	return cut(r.Title, 60)
 }
 
-// loadNotes: by key; notes.json beside dir, from before, is migrated in.
+// loadNotes: by key; notes.json beside dir, the old format, is migrated in.
 func loadNotes(dir string) map[string]string {
 	migrateNotes(dir)
 	out := map[string]string{}

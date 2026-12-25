@@ -108,7 +108,7 @@ func (m *model) change(r *board.Row, what, done, failed string, rerun []string, 
 	})
 }
 
-// setDraft: r's row alone refreshed, as toggleQueue's.
+// setDraft: r's row alone refreshed.
 func (m *model) setDraft(r *board.Row, pr string, draft bool) tea.Cmd {
 	args, done := []string{r.Repo, itoa(r.Number)}, "ready for review"
 	if draft {

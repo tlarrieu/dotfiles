@@ -61,12 +61,9 @@ func taken(slot string) bool {
 
 // Worktree: an isolated git worktree for an agent, on a detached HEAD at
 // commit ("": origin's default branch), or on branch (at commit, checked out
-// nowhere else). A slot is reserved for it, taken as long as its slot file
-// is there. The pool's slots come first: an idle one reused, the commit
-// checked out, a move to the target waited for or finished; gone or broken,
-// made again; changed by hand, skipped. Then overflow's. Slot files:
-// "<worktree> <base commit> [<branch>]", then the repository's branches at
-// that time, one a line
+// nowhere else). The pool's slots come first, overflow's after. A slot is
+// taken while its slot file is there. The file: "<worktree> <base commit>
+// [<branch>]", then the repository's branches at that time, one a line.
 func Worktree(repository, commit, branch string) (int, string, bool, error) {
 	first, last := 1, slotsLast // AGENT_SLOTS overrides it, 1-5 say
 	if s := os.Getenv("AGENT_SLOTS"); s != "" {

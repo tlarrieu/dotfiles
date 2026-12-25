@@ -8,11 +8,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// A diff's lines, as deck shows them: added and removed on neovim's
-// backgrounds for them, the others on code's, across the width. Each line
-// its number, sign and text, colored as its language. Commented lines are
-// marked (▌).
-
 type diffLine struct {
 	sign byte
 	num  int
@@ -25,11 +20,9 @@ func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []
 	return diffLines(lines, file, width, base, false, nil)
 }
 
-// diffLines: as diffBlock. bare (the Code tab's, in its cards): lines on no
-// background but the added and removed ones, across. A rule between their
-// numbers and their code. No sign before them when the backgrounds tell
-// what's added and removed. Those marked get a bar (▎); marks is each line's
-// color.
+// diffLines: as diffBlock. bare (the Code tab's, in its cards): no background
+// but the added and removed ones, across. No sign when those backgrounds tell.
+// Marked lines get a bar (▎); marks: each line's color.
 func diffLines(lines []diffLine, file string, width int, base lipgloss.Style, bare bool, marks []lipgloss.Style) []string {
 	texts := lineTexts(lines)
 	return diffLinesIn(lines, texts, codeColored(file, strings.Join(texts, "\n")), width, base, bare, marks)
@@ -166,7 +159,7 @@ func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipg
 		}
 		head = margin + head
 		text, left := "", max(room-w(head), 1)
-		if skip := slideTo(l.show-1, left); l.show > 0 && skip > 0 { // from further on: see slid
+		if skip := slideTo(l.show-1, left); l.show > 0 && skip > 0 { // shown from further on
 			gone := w(string([]rune(texts[i])[:min(skip, len([]rune(texts[i])))]))
 			if colored != nil {
 				text = cut(ansi.TruncateLeft(colored[i], gone, "…"), left)

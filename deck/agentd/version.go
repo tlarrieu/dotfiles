@@ -113,7 +113,7 @@ func (d *daemon) restart(id string) (*agent, error) {
 
 const (
 	updateEvery = 3 * time.Hour
-	updateCheck = 10 * time.Minute // updateCheck: how often it's looked at whether it's time: kept across daemons
+	updateCheck = 10 * time.Minute // how often it's checked whether it's time: the stamp is kept across daemons
 	updateWait  = 10 * time.Minute
 )
 

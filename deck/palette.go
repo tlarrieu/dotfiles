@@ -244,7 +244,6 @@ func (p palette) apply() {
 
 func init() { loadPalette().apply() }
 
-// watchPalette sends p the palette again as the color scheme switches
 func watchPalette(p *tea.Program) {
 	watch(map[string]string{themeDir(): "theme"}, time.Hour, nil, func([]string) { p.Send(loadPalette()) })
 }

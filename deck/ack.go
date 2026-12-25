@@ -15,11 +15,9 @@ import (
 	"deck/source"
 )
 
-// e on a pull request: its open comments and unresolved threads
-// acknowledged, here only (a reply in a thread counts it again).
-// Acknowledged, they're no longer counted, still shown, marked. None open,
-// some acknowledged: those open again. Its row's tracker asked again, then
-// its details
+// e on a pull request: its open comments and unresolved threads acknowledged,
+// here only (a reply in a thread counts it again). Acknowledged ones stop
+// counting, still shown.
 func (m *model) acknowledge(r *board.Row) tea.Cmd {
 	pr := fmt.Sprintf("%s#%d", r.Repo, r.Number)
 	tracker := "merge-queue --pr " + pr
@@ -83,8 +81,7 @@ func (m *model) pruneAcked() tea.Cmd {
 	}
 }
 
-// pruneAcked: drops file's lines of pull requests not listed, under its lock
-// (an e's lines, appended meanwhile, would be lost otherwise)
+// pruneAcked: under its lock, as an e's lines appended meanwhile would be lost
 func pruneAcked(file string, listed map[string]bool) {
 	lock, err := os.OpenFile(file+".lock", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
@@ -119,11 +116,10 @@ func pruneAcked(file string, listed map[string]bool) {
 	_ = files.Write(file, []byte(out), 0o600)
 }
 
-// acknowledgeTalk: e on a ticket done but talked about since, or in
-// validation someone else's word last: its latest comment acknowledged, its
-// row gone (closed again, behind za; in validation, shipped: in the
-// projects' view alone), till another comes; any other ticket: nothing to
-// acknowledge
+// acknowledgeTalk: e on a ticket talked about since it was done (or in
+// validation, someone else's word last): its latest comment acknowledged, its
+// row leaves the board's views (in validation, the projects' view alone) till
+// another comes. Other tickets: nothing to acknowledge.
 func (m *model) acknowledgeTalk(r *board.Row) tea.Cmd {
 	id, latest := r.Ticket.ID, r.Ticket.Talk
 	if latest == "" {

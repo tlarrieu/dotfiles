@@ -12,10 +12,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// The Thinking label's blue eases in and out while its agent works, between
-// the theme's blue blended into the background and the blue itself. No
-// theme, or one from before its blue: dimmed, still. A ticket to mark done
-// (Blink) glows its row, or blinks without the theme's colors.
+// Without the theme's blue (an old theme): dimmed, still; a row to mark done
+// blinks instead.
 
 const (
 	glowPeriod = 2 * time.Second
@@ -26,8 +24,6 @@ const (
 
 type glowMsg time.Time
 
-// glowing: a row to mark done shown and glowing; or the Agent tab's agent at
-// work: a card drawn, a prompt sent, or one on its way.
 func (m *model) glowing() bool {
 	if shippedGlows() && slices.ContainsFunc(m.visible, func(r *board.Row) bool { return r.Blink }) {
 		return true
@@ -68,7 +64,6 @@ func shippedGlows() bool { return glowFrom != "" && glowTones[""] != "" }
 // glow: how lit a row is; 0: not glowing.
 type glow float64
 
-// shippedGlow: 0 unless a row to mark done, with the theme's colors.
 func (m *model) shippedGlow(r *board.Row) glow {
 	if !r.Blink || !shippedGlows() {
 		return 0
@@ -79,8 +74,7 @@ func (m *model) shippedGlow(r *board.Row) glow {
 // glowFaint: how much of its color something faint keeps, glowing
 const glowFaint = 0.5
 
-// glowed: s blended toward the background by g, its faintness gone; faint
-// keeps glowFaint of its color first. s itself when not glowing.
+// a faint s keeps glowFaint of its color first
 func glowed(s lipgloss.Style, g glow) lipgloss.Style {
 	if g == 0 {
 		return s
@@ -108,8 +102,6 @@ func (m *model) glowNow() time.Time {
 	return m.glowAt
 }
 
-// glowAt: the blue at t: from glowLow up to all of it over glowRise of
-// glowPeriod, then down again, quicker.
 func glowAt(t time.Time) float64 {
 	phase := float64(t.UnixMilli()%glowPeriod.Milliseconds()) / float64(glowPeriod.Milliseconds())
 	lit := (1 - math.Cos(math.Pi*phase/glowRise)) / 2

@@ -10,8 +10,7 @@ import (
 )
 
 // ctrl+,: deck's settings in neovim. kitty sends alt+, for it in deck, as
-// Bubble Tea can't tell ctrl+, from a comma. The file is created first when
-// missing. Applied as they're written.
+// Bubble Tea can't tell ctrl+, from a comma. Applied as they're written.
 
 // settingsEdited: neovim quit. err: its status, if not 0.
 type settingsEdited struct{ err error }

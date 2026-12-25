@@ -17,7 +17,6 @@ import (
 	"deck/source"
 )
 
-// The inline prompt for an agent (i), at the bottom of its Agent tab.
 // Closed, what's typed is kept as a draft.
 
 // promptDraft: an agent's prompt, closed before sent.
@@ -118,8 +117,6 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 	return cmd
 }
 
-// closeInline: keeps what's typed as its agent's draft. Nothing typed: no
-// draft.
 func (m *model) closeInline() {
 	a := m.ask
 	m.ask = nil
@@ -136,11 +133,8 @@ func (m *model) closeInline() {
 	m.keepDraft(a.session, promptDraft{a.marked(a.input.Value()), a.images})
 }
 
-// Shell commands, as in Claude Code: ! typed first turns the mode on.
-// Backspace on empty turns it off. Sent, the daemon runs it; pending or
-// drafted, it keeps "! " before it.
-
-// bashKey: ! typed first turns the mode on; backspace on empty turns it off.
+// Sent, the daemon runs a shell command; pending or drafted, it keeps "! "
+// before it.
 func (a *ask) bashKey(msg tea.KeyMsg) bool {
 	if !a.pane || a.input.Value() != "" {
 		return false

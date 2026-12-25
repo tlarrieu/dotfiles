@@ -7,9 +7,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// The split view: a hunk's old code left, new right, row for row, on a wide
-// window; narrower, unified as ever. Removed lines pair with the added lines
-// in their stead.
+// Removed lines pair with the added lines in their stead.
 
 const splitMinWidth = 160
 

@@ -10,10 +10,8 @@ import (
 	"deck/board"
 )
 
-// A comment of mine, edited in its place (c on it in comment mode, cc: my
-// latest), on a ticket or pull request: its conversation's, a review
-// thread's, a review's summary, a pending review's drafts too. Enter: saved
-// (unchanged or empty: nothing done), its details fetched again
+// Edits a comment of mine in its place, drafts of a pending review too. Enter
+// saves, unless unchanged or empty.
 
 func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea.Cmd {
 	cmd := m.openText(rowRef(r), "a comment, in markdown", nil)

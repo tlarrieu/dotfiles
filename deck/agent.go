@@ -215,7 +215,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		}
 		log.typed = msg.typed
 		entries := msg.entries
-		if msg.appended { // those kept, then what came since: the last keepEntries
+		if msg.appended {
 			entries = append(slices.Clip(log.entries), entries...)
 			if r := m.selected(); len(m.searchersOf(msg.session)) == 0 && (m.scroll <= 0 || r == nil || r.Session != msg.session) { // scrolled up in it: none gone from over what I read; searched: all of it
 				if gone := max(len(entries)-keepEntries, 0); gone > 0 {
@@ -269,7 +269,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		return cardBox(live, width)
 	case len(log.entries) == 0 && len(live) > 0:
 		return m.workingCard(live, m.thinkingLabel(log.asked), width)
-	case log.waiting, len(log.entries) == 0: // nothing said yet, in a card like its turns
+	case log.waiting, len(log.entries) == 0:
 		if typing { // the prompt's card alone
 			return nil
 		}
@@ -283,7 +283,6 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, view)
 		log.width, log.view = width, view
 	}
-	// Its agent at work: thinking on its last card's bottom left, glowing.
 	last := log.lastCard
 	if turn := withLive(log.last, live); running && len(turn) > 0 {
 		label := m.thinkingLabel(log.asked)
@@ -374,9 +373,8 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			out = append(out, lead+l)
 		}
 	}
-	// kept, calls, said: [start, end) ranges in out: the last prompt's
-	// answers, the tools since, the earlier prompts' answers (said). The
-	// rest is faint.
+	// [start, end) ranges in out: the last prompt's answers (kept), the tools
+	// since (calls), earlier prompts' answers (said). The rest is faint.
 	var kept, calls, said [][2]int
 	var runs map[int]int
 	var runAt [][2]int

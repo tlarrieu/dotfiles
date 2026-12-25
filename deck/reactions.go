@@ -11,9 +11,6 @@ import (
 	"deck/board"
 )
 
-// Reactions: each comment's, on its head, after when it was said. In comment
-// mode, + on the selected comment picks GitHub's reactions (1-8); mine are
-// checked, and picking one adds it, or takes it back if it's mine already.
 // Shown at once, taken back if GitHub refuses. Linear's MCP can't react to a
 // ticket's comments.
 

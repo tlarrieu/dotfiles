@@ -14,15 +14,9 @@ import (
 	"deck/board"
 )
 
-// The bottom line: at its left the mode and the selected row's repository
-// and branch; at its right where the data stands and what's shown. Between
-// them the strip: the row's uncommitted lines, the filter, the search, what
-// an action just told. Too narrow: the row's block goes first.
-
-// barBlock: a block of the bottom line. fg, bg: "": none.
+// fg, bg: "": none.
 type barBlock struct{ text, fg, bg string }
 
-// barStyle: fg on bg; either one "": none.
 func barStyle(fg, bg string) lipgloss.Style {
 	s := lipgloss.NewStyle()
 	if fg != "" {
@@ -34,9 +28,6 @@ func barStyle(fg, bg string) lipgloss.Style {
 	return s
 }
 
-// barModeOf: what keys do now. A chord's second: command. Typing: insert,
-// for the filter, the search, a picker's, a prompt's. Comment mode: visual.
-// Line mode: select. Else normal.
 func (m *model) barModeOf() barMode {
 	switch {
 	case m.chord != "":
@@ -53,10 +44,6 @@ func (m *model) barModeOf() barMode {
 
 var modeGlyphs = map[barMode]string{modeNormal: gModeNormal, modeInsert: gModeInsert, modeVisual: gModeVisual, modeCommand: gModeCommand, modeLines: gModeLines}
 
-// barRow: the selected row's block: its repository (its short name, if
-// shorts has one), its agent worktree's slot, its branch (a ticket's: up to
-// it, "tl/taxco-576"; else 12 characters at most), a slant apart; a ticket's
-// id, a Sentry issue's; "": none.
 func barRow(r *board.Row, shorts map[string]string) string {
 	switch {
 	case r == nil:
@@ -106,9 +93,6 @@ func worktreeSlot(dir string) string {
 	return slot
 }
 
-// barKind: the dark block's text: on a diff's tab in full screen, a file
-// shown, its glyph and filetype; else the selected row's kind, its glyph and
-// word ("": no row).
 func (m *model) barKind() string {
 	if m.focused() && m.focusAt >= 0 && m.focusAt < len(m.focusSpans) {
 		k := fileKindOf(m.focusSpans[m.focusAt].path)
@@ -157,12 +141,12 @@ func failure(st board.Status) string {
 	return ""
 }
 
-// barStatus: where the data stands, its block's text. failed: the failure,
-// red in the strip, for failShown after it came; not for good.
+// failed: the failure, red in the strip, for failShown after it came; not
+// for good.
 func (m *model) barStatus() (text string, failed bool) {
 	ago := gUpdated + " " + updatedAgo(m.now.Sub(m.loadedAt))
 	switch {
-	case m.refreshing: // a loading bar: refreshing, as it is; as wide as when it was
+	case m.refreshing: // a spinner as wide as the age it replaces
 		return wideBar(ansi.Strip(m.spin.View()), ansi.StringWidth(ago)), false
 	case m.now.Before(m.failUntil):
 		if f := failure(m.status); f != "" {
@@ -172,10 +156,7 @@ func (m *model) barStatus() (text string, failed bool) {
 	return ago, false
 }
 
-// barStrip: the strip's text: the filter, the search, kept (typed: in a
-// box), what else is told after them, a slant before each. Else: the note an
-// action just told (not while typing, a chord begun), else a request's
-// card's keys, else a worktrees' action running, its view closed.
+// the filter and search, kept here unless being typed
 func (m *model) barStrip(room int, after bool) string {
 	kept, slant := "", " "+dim.Render(sepThin)
 	if m.filter.Value() != "" && !m.filtering {
@@ -190,7 +171,7 @@ func (m *model) barStrip(room int, after bool) string {
 	if kept != "" && after {
 		kept = slant + kept
 	}
-	if kept != "" { // what's told after them, room left, a slant between
+	if kept != "" {
 		if told := m.barTold(room - w(kept) - w(slant)); told != "" {
 			return kept + slant + told
 		}
@@ -205,8 +186,7 @@ func (m *model) barStrip(room int, after bool) string {
 	return m.barTold(room)
 }
 
-// typedBox: the filter's or the search's box, as it's typed: drawn over
-// deck, three lines high, its glyph and what's typed. nil: neither.
+// the filter's or search's box while typed; nil: neither.
 func (m *model) typedBox() []string {
 	glyph, in, count := gFilter, m.filter, ""
 	switch {
@@ -237,7 +217,6 @@ func (m *model) typedRows() (from, to int) {
 	return from, from + 3
 }
 
-// overTyped: the box typed in, if any, over frame
 func (m *model) overTyped(frame string) (over string, typing bool) {
 	box := m.typedBox()
 	if box == nil {
@@ -336,14 +315,14 @@ func (m *model) viewBottom() string {
 		}
 		told += " " + j
 	}
-	if failed { // first in the strip, then what's left told after it
+	if failed {
 		if told != "" {
 			told += " " + dim.Render(sepThin)
 		}
 		told += " " + barStyle(t.fail, "").Render(cut(status, max(room-w(told)-2, 1)))
 	}
 	told += cut(m.barStrip(room-w(told), told != ""), room-w(told))
-	if on := m.runsOn(); on != "" && w(told)+w(on)+3 <= room { // what's told there first
+	if on := m.runsOn(); on != "" && w(told)+w(on)+3 <= room {
 		told = pad(told, room-w(on)-1) + on
 	}
 	strip := shade(pad(told, room), room, barStyle(t.stripInk, t.strip))

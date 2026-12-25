@@ -14,10 +14,9 @@ import (
 
 // A worktree's setup runs beside its agent, not before it: the agent starts
 // at once. agent-spawn writes <git dir>/agent-setup.pending; the agent's
-// shell runs Setup in the background (DECK_SETUP: that git dir). Setup takes
-// <git dir>/agent-setup.lock, removes .pending, runs the hook and lets go.
-// The agent's shell commands wait for it, and agent-sweep leaves a worktree
-// being set up be.
+// shell runs Setup in the background (DECK_SETUP: that git dir), holding
+// <git dir>/agent-setup.lock. The agent's shell commands wait for it, and
+// agent-sweep leaves a worktree being set up be.
 
 // setupPendingFor: how long a .pending file is waited for, when its setup
 // never started (its shell gone before)
@@ -78,9 +77,9 @@ func setupFor(primary, gitDir string, reused bool) string {
 	return hook
 }
 
-// Setup: the hook run in the worktree (the current directory), holding its
-// lock; its output in <git dir>/agent-setup.log; failing, told in a
-// notification. Its agent's window closing doesn't stop it.
+// Setup: the hook run in the worktree, holding its lock; its output in
+// <git dir>/agent-setup.log; failing, told in a notification. Its agent's
+// window closing doesn't stop it.
 func Setup(args []string) int {
 	if len(args) < 3 {
 		return 2

@@ -19,7 +19,6 @@ import (
 
 const keptFor = 24 * time.Hour
 
-// keptDir: where the details are kept: deck's state, details/
 func keptDir() string { return filepath.Join(source.StateHome(), "deck", "details") }
 
 // keptName: key's file name (pr:owner/repo#1: pr_owner_repo_1.json)

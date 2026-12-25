@@ -50,7 +50,7 @@ type liveMsg struct {
 
 const (
 	liveEvery = 50 * time.Millisecond
-	liveRetry = 2 * time.Second // liveRetry: an agent not watched is asked for again, as its daemon may have restarted.
+	liveRetry = 2 * time.Second // an agent not watched is asked for again: its daemon may have restarted.
 )
 
 // followLive: only the daemon's agent; none behind neovim, out of sight,

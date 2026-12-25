@@ -271,7 +271,7 @@ func (p *PR) DraftCount() int {
 	return n
 }
 
-// Stack: its place in its stack, <position>/<size>, - in none (stack)
+// Stack: <position>/<size>, - in none
 func (p *PR) Stack() string {
 	if p.StackEntry == nil {
 		return "-"

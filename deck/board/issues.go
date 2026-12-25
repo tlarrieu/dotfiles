@@ -28,13 +28,12 @@ type Issue struct {
 // IssueKey: AGENT_PR's, for an agent on a Sentry issue
 func IssueKey(id string) string { return "sentry:" + id }
 
-// The substatuses calling for a look: new to the view, back after a
-// resolve, or growing
+// new to the view, back after a resolve, or growing
 var hot = map[string]bool{"new": true, "regressed": true, "escalating": true}
 
-// linkIssues: under the first of the pull requests listed linking it; else
-// under one of mine naming it (its id or short id, so one just opened,
-// before GitHub's search tells sentry-issues); else in the inbox (Errors).
+// linkIssues: the first listed pull request linking it; else one of mine
+// naming it (its id or short id, so one just opened, before GitHub's search
+// tells sentry-issues); else the inbox.
 func (b *builder) linkIssues() {
 	listed := b.listed
 	b.linked = map[string][]source.Record{}
@@ -72,8 +71,7 @@ func (b *builder) addIssues(parent *Row, pr string) {
 	}
 }
 
-// issue: needing me: hot, mine or no one's, or its agent needing me. My
-// teams' ones are faded, as team reviews
+// issue: My teams' ones are faded, as team reviews.
 func (b *builder) issue(rec source.Record, parent *Row) {
 	is := &Issue{ID: rec.Get("id"), Short: rec.Get("short"), Level: rec.Get("level"), Substatus: dash(rec.Get("substatus")),
 		Priority: dash(rec.Get("priority")), Type: dash(rec.Get("title")), Message: dash(rec.Get("message")),

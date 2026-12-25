@@ -13,9 +13,9 @@ import (
 
 func harnesses() []string { return []string{"claude", "fake"} }
 
-// do: harness h's part what, its output with trailing line breaks trimmed;
-// ok: it has it and it succeeded. An optional one missing, what needs it
-// goes without. of: a pid or a transcript, as what takes it
+// do: harness h's what, output without trailing line breaks; ok: it has it
+// and it worked. A missing optional one: what needs it goes without. of: a pid
+// or a transcript, as what takes it.
 func do(h, what string, of ...string) (string, bool) {
 	var out string
 	var ok bool
@@ -130,8 +130,8 @@ func children(pid string) []string {
 	return out
 }
 
-// claudeTools: the tools pid runs, by their pids: its tools' shells, which
-// source claude's shell snapshot, not its own hooks (our callers)
+// claudeTools: pid's tools, by their shells' pids: those that source claude's
+// shell snapshot, not its own hooks (our callers).
 func claudeTools(pid string) []string {
 	ancestors := map[string]bool{}
 	for p := os.Getpid(); p > 1; p = ppid(p) {
@@ -212,7 +212,7 @@ func cut(s string, n int) string {
 	return string(r[:min(n, len(r))])
 }
 
-// claudeLastWords: the first line of its last text, cut to 200 characters
+// claudeLastWords: the first line of its last text
 func claudeLastWords(transcript string) string {
 	last := ""
 	for _, m := range lastLines(transcript, 200) {

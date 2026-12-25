@@ -8,8 +8,8 @@ import (
 	"deck/source"
 )
 
-// Space: a Linear project I'm a member of, under way, or a team of mine's
-// board (its tickets in no project).
+// Space: a Linear project of mine, or a team's board (its tickets in no
+// project).
 type Space struct {
 	Key  string // project:<id>, team:<id>
 	ID   string
@@ -23,10 +23,8 @@ type Space struct {
 var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlog": 3,
 	"completed": 4, "canceled": 5, "duplicate": 5}
 
-// Spaces: a sub-issue sits under its parent when both are in the same space.
-// Someone's, closed ones, another area's: faded; no one's in italics; none
-// needing me. Sub-issues and pull requests come from linear-issues' records
-// (known), as linear-projects doesn't ask
+// Sub-issues and pull requests come from linear-issues' records (known):
+// linear-projects doesn't ask.
 func Spaces(recs, known []source.Record, pinned []string, labels Labels, home string) ([]Space, []*Row) {
 	byID := map[string]source.Record{}
 	for _, rec := range known {
@@ -58,7 +56,7 @@ func Spaces(recs, known []source.Record, pinned []string, labels Labels, home st
 			r.Space, r.Home = rec.Get("space"), home
 			r.Elsewhere = labels.elsewhere(t.Labels)
 			r.Glyphs = labels.glyphs(t.Labels)
-			r.Faded = t.Assignee != "" || t.Closed() || r.Elsewhere // someone's (mine: listed only over what's up for grabs under it), closed, another area's
+			r.Faded = t.Assignee != "" || t.Closed() || r.Elsewhere // mine: listed only over what's up for grabs under it
 			r.Italic = t.Unassigned
 			Tag(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
 				t.Assignee, t.Team, t.Project, strings.Join(t.Labels, " "))
@@ -80,7 +78,7 @@ func Spaces(recs, known []source.Record, pinned []string, labels Labels, home st
 		if x, y := at[a.Space], at[b.Space]; x != y {
 			return x < y
 		}
-		if x, y := a.Ticket.Closed(), b.Ticket.Closed(); x != y { // closed last, whoever's
+		if x, y := a.Ticket.Closed(), b.Ticket.Closed(); x != y {
 			return y
 		}
 		if a.Elsewhere != b.Elsewhere {
@@ -122,8 +120,7 @@ func Spaces(recs, known []source.Record, pinned []string, labels Labels, home st
 	return spaces, out
 }
 
-// OrderSpaces: pinned ones first, in pinned's order, any case; then those
-// holding the most open tickets of mine
+// OrderSpaces: pinned names match in any case.
 func OrderSpaces(spaces []Space, tickets []*Row, pinned []string) []Space {
 	spaces = slices.Clone(spaces)
 	pin := map[string]int{}

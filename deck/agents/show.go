@@ -31,9 +31,8 @@ func Show(session string) error {
 
 func shownFile() string { return filepath.Join(source.RuntimeHome(), "deck", "show") }
 
-// TakeShown: the agent deck's asked to show, or the project (its path: left
-// there by awesome) ("": none), taken once. One left over a minute ago
-// (awesome gone, say) is not taken.
+// TakeShown: the agent Show left, or the project's path, awesome's ("":
+// none). One a minute old is dropped (awesome gone, say).
 func TakeShown() string {
 	info, err := os.Stat(shownFile())
 	if err != nil {

@@ -2,8 +2,7 @@ package main
 
 import tea "github.com/charmbracelet/bubbletea"
 
-// deck's window's title tells what it shows: the details (always, beside the
-// list, or full), neovim given the terminal
+// the details, or neovim given the terminal
 const (
 	detailsTitle = "deck · details"
 	nvimTitle    = "deck · nvim" // then neovim's own
@@ -16,8 +15,7 @@ func (m *model) windowTitle() string {
 	return detailsTitle
 }
 
-// Update: then the window titled anew when what it shows changed (once at
-// first)
+// retitles the window when what it shows changed, first time too
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.besideNvim(msg) {
 		m.drawn, m.reuse = false, false

@@ -294,11 +294,11 @@ type claudeLine struct {
 
 type claudePart struct {
 	Type, Text string
-	ID, Name   string          // tool_use
-	Input      json.RawMessage //
-	ToolUseID  string          `json:"tool_use_id"` // tool_result
-	IsError    bool            `json:"is_error"`    //
-	Content    json.RawMessage //
+	ID, Name   string // tool_use
+	Input      json.RawMessage
+	ToolUseID  string `json:"tool_use_id"` // tool_result
+	IsError    bool   `json:"is_error"`
+	Content    json.RawMessage
 }
 
 func (c *claude) read(line []byte) []Event {

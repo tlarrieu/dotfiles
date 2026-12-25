@@ -56,7 +56,7 @@ type ticketComment struct {
 	Body       string
 	CreatedAt  time.Time  `json:"createdAt"`
 	ResolvedAt *time.Time `json:"resolvedAt"` // its thread's first comment's
-	Mine       bool       // I wrote it
+	Mine       bool
 }
 
 const ticketFresh = 2 * time.Minute
@@ -293,7 +293,7 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	if d != nil && d.err == "" {
 		var prs []string
 		for _, a := range d.Issue.Attachments {
-			if ref, n := pullRef(a.URL); n != "" { // a line each: its state's glyph, its title cut to fit, a link to it (a click opens it)
+			if ref, n := pullRef(a.URL); n != "" { // a line each
 				line := prGlyph(t.PRs[ref]) + " #" + n
 				title := dim.Render(cut(a.Title, max(inner-w(line)-1, 1)))
 				prs = append(prs, prGlyph(t.PRs[ref])+" "+hyperlink("#"+n+" "+title, a.URL))
@@ -327,8 +327,7 @@ func ticketState(d *ticketDetail, width int, spin string) []string {
 	return nil
 }
 
-// ticketTalk: a ticket's Discussion tab, its threads as cards. A reply whose
-// thread's start is not fetched: a card of its own
+// ticketTalk: a reply whose thread's start is not fetched: a card of its own
 func ticketTalk(d *ticketDetail, width int, now time.Time, spin string, seen time.Time) []string {
 	lines, _ := ticketTalkStops(d, "", width, now, spin, seen)
 	return lines

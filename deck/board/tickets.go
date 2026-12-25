@@ -13,7 +13,7 @@ import (
 // that one linked, under it only.
 type Ticket struct {
 	ID, Title   string // ID: API-123
-	State, Type string // its state's name (In Review), its type: triage, backlog, unstarted, started (closed, in the projects' view: completed, canceled, duplicate)
+	State, Type string // its state's name (In Review), its type: triage, backlog, unstarted, started, completed, canceled, duplicate
 	Priority    int    // 0 none, 1 urgent, 2 high, 3 medium, 4 low
 	Estimate    string
 	Due         time.Time // zero: none
@@ -26,7 +26,7 @@ type Ticket struct {
 	Creator     string            // who filed it, by name ("": not known)
 	Cycle       string            // yes: in its team's current one, no; "": its team has none
 	PRs         map[string]string // the pull requests attached (owner/repo#number): their state, OPEN, MERGED, CLOSED
-	Landing     bool              // one merged still on its way: in the Outbox, not deployed yet
+	Landing     bool              // merged, not deployed yet: in the Outbox
 	Done, Subs  int               // its sub-issues done (canceled, duplicate ones too), all of them (whoever's)
 	Mine        int               // its sub-issues assigned to me, open (under it, or under the work naming them)
 	Unassigned  bool              // no one's: an open sub-issue of one listed, listed too
@@ -47,8 +47,6 @@ func (t *Ticket) Closed() bool {
 // Ready: likely done, to mark so
 func (t *Ticket) Ready() bool { return t.Shipped() && !t.Landing && t.Done >= t.Subs }
 
-// landing: one of its merged pull requests is in the Outbox, not deployed
-// yet
 func (b *builder) landing(t *Ticket) bool {
 	for _, r := range b.rows {
 		if r.Stage == StDeploying && t.PRs[prKey(r.Repo, strconv.Itoa(r.Number))] == "MERGED" {
@@ -94,7 +92,7 @@ func (b *builder) tickets() {
 	for _, rec := range b.in.Tickets {
 		known[strings.ToUpper(rec.Get("id"))] = true
 	}
-	attached := map[string][]string{} // a pull request (owner/repo#number): the tickets attached to it
+	attached := map[string][]string{} // by pull request (owner/repo#number)
 	for _, rec := range b.in.Tickets {
 		for _, pr := range strings.Split(dash(rec.Get("prs")), ",") {
 			if ref, _, _ := strings.Cut(pr, ":"); ref != "" {
@@ -165,8 +163,6 @@ func (b *builder) tickets() {
 	}
 }
 
-// settled: nothing for me: waiting on others, or shipped and landed, no one
-// else's word last, no agent nor worktree on it
 func (b *builder) settled(rec source.Record) bool {
 	if a := dash(rec.Get("assignee")); a != "me" && a != "" {
 		return false
@@ -177,12 +173,9 @@ func (b *builder) settled(rec source.Record) bool {
 		len(b.places[key]) == 0
 }
 
-// ticket: needing me: urgent, due within two days (or overdue), in triage,
-// in the current cycle and not started, started with no work on it, shipped
-// and landed (to mark done), or done but talked about since (to answer). In
-// validation, no one's: never, but for that, or its agent. With an agent in
-// a worktree of its own, or delegated to one of Linear's: on the Bench.
-// parent: the row it goes under; mine: its sub-issues of mine listed
+// ticket: parent: the row it goes under; mine: its sub-issues of mine listed.
+// In validation, never needing me but for its agent. With an agent in a
+// worktree of its own, or delegated to one of Linear's: on the Bench.
 func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
 	t := ticketOf(rec)
 	t.Mine, t.Unassigned = mine, rec.Get("assignee") == "none"
@@ -207,8 +200,8 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	}
 	places := b.places[key]
 	worked := parent >= 0 && !sub // under the work naming it
-	// Its work under way (a pull request, a worktree on it): needing me
-	// through it alone (its agent, its pull request), but once shipped
+	// Work under way (a pull request, a worktree): needing me through it alone
+	// (its agent, its pull request), but once shipped
 	busy := worked || len(places) > 0
 	// An agent's worktree on it, no branch naming it yet (detached): under
 	// way, on the Bench, as a delegated one

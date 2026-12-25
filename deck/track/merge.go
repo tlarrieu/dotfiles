@@ -252,9 +252,8 @@ type merged struct {
 	mergedAt                                                   int64
 }
 
-// deploysOf: where a repository's deploying ones stand: ok (GitHub could
-// tell), the deploy run in progress (none: ""), each one's state (deployed,
-// deploying, merged) and its latest release's publication, by its index
+// deploysOf: a repository's deploys. ok: GitHub could tell. runID: the deploy
+// run in progress (none: "").
 type deploysOf struct {
 	ok      bool
 	asked   []merged // in the order asked: the entries' indexes
@@ -763,7 +762,7 @@ func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo 
       latestRelease { publishedAt tag { `+aliases.String()+` } }
       main: defaultBranchRef { `+aliases.String()+" "+deployAlias+` }
     } }`, map[string]any{"owner": owner, "name": name}, &a) != nil {
-		return d // GitHub unreachable: as before, next time maybe
+		return d // GitHub unreachable: retried next time
 	}
 	d.ok = true
 	r := a.Repository

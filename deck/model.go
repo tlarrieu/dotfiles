@@ -459,7 +459,6 @@ func (m *model) selected() *board.Row {
 	return m.visible[m.cursor]
 }
 
-// refilter: the row held, released
 func (m *model) refilter() {
 	m.held = nil
 	m.list(false)
@@ -554,10 +553,8 @@ func (m *model) list(hold bool) {
 	}
 }
 
-// sameIn: the row of view v standing for r ("": none), as $ and u switch to
-// it: a ticket's own row there; from a pull request (its checkout: its own
-// row), the ticket under it, else one Linear attaches to it. Between the
-// stages' and focus views, keys are the same
+// sameIn: the row of view v standing for r ("": none). Between the stages'
+// and focus views, keys are the same
 func (m *model) sameIn(v mode, r *board.Row) string {
 	if r == nil || (v == projectsMode) == (r.Group == board.Projects) {
 		return ""
@@ -637,8 +634,7 @@ func (m *model) run(env []string, name string, args ...string) (exited <-chan er
 	return exited
 }
 
-// refreshAll reruns every tracker (r; the settings edited), the details
-// fetched again too; once at a time
+// refreshAll reruns every tracker and the details, once at a time
 func (m *model) refreshAll() tea.Cmd {
 	if m.refreshing {
 		return nil
@@ -691,8 +687,7 @@ type heldRow struct {
 	stray    bool
 }
 
-// keepHeld: the row selected (key, at visible's at, in section sec) kept
-// listed as the data changed: where it belongs still, as listed; else
+// keepHeld: the row kept listed as the data changed: where it belongs, else
 // where it was, in its section, faded
 func (m *model) keepHeld(key string, at int, sec string) {
 	m.held = nil
@@ -706,8 +701,6 @@ func (m *model) keepHeld(key string, at int, sec string) {
 		m.held = &heldRow{key: key, sec: sec}
 		return
 	}
-	// It, and the rows under it (its checkouts, its tickets), out of where
-	// they'd be
 	var under []*board.Row
 	m.visible = slices.DeleteFunc(m.visible, func(v *board.Row) bool {
 		if m.below(v, key) {
@@ -716,7 +709,6 @@ func (m *model) keepHeld(key string, at int, sec string) {
 		}
 		return v.Key == key
 	})
-	// Among its section's rows, as near its place as they allow
 	order := map[string]int{}
 	for k, s := range m.sections() {
 		order[s.key] = k
@@ -752,8 +744,8 @@ func (m *model) underHeld(r *board.Row) bool {
 	return m.held != nil && (r.Key == m.held.key || m.below(r, m.held.key))
 }
 
-// fromEnd: whether the tab shown sits at its end, its latest last (scroll
-// counting up from it): the Agent tab, the Discussion tab (oldest first)
+// the tabs whose latest is last: scroll counts up from their end, the
+// Discussion tab's oldest first
 func (m *model) fromEnd() bool {
 	switch m.shownTab() {
 	case tabAgent:
@@ -798,7 +790,7 @@ const wheelRest = 150 * time.Millisecond
 
 type wheelRestMsg int
 
-// wheel: whether it did anything. Shift (or sideways) steps the tabs
+// Shift (or sideways) steps the tabs
 func (m *model) wheel(msg tea.MouseMsg) bool {
 	if by := map[tea.MouseButton]int{tea.MouseButtonWheelDown: wheelLines, tea.MouseButtonWheelUp: -wheelLines}[msg.Button]; m.help && m.confirm == nil && by != 0 {
 		m.scrollHelp(by)
@@ -939,7 +931,6 @@ func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 	return nil
 }
 
-// click: whether it did anything
 func (m *model) click(msg tea.MouseMsg) bool {
 	if m.help || m.confirm != nil || m.ask != nil || m.answer != nil || m.picker != nil || m.pool != nil || msg.Action != tea.MouseActionPress {
 		return false
@@ -984,8 +975,7 @@ func (m *model) click(msg tea.MouseMsg) bool {
 	return false
 }
 
-// center: the list scrolled to show the cursor's line in its middle, as far
-// as its ends allow. Not drawn yet: nothing
+// not drawn yet: nothing
 func (m *model) center() {
 	if len(m.rowLines) != len(m.visible) || len(m.visible) == 0 {
 		return
@@ -1073,7 +1063,7 @@ func (m *model) shownTab() int {
 func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer m.trackLevels()
 	defer m.sessions() // after look: a row looked at, its session's done seen
-	defer m.look()     // the row looked at, seen
+	defer m.look()
 	switch msg.(type) {
 	case clockMsg, spinner.TickMsg, glowMsg, crewMsg:
 	default:
@@ -1266,9 +1256,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.relist()
 		}
-		// About a row: it refreshed alone, still held, else released. Its
-		// edit shown already (a ticket saved): done, released, the trackers
-		// catching up unseen, the edit held until they have
+		// a saved edit is held until its trackers have caught up
 		if msg.failed || len(msg.rerun) == 0 {
 			m.release(msg.key)
 			return m, nil
@@ -1378,7 +1366,6 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.peekKey(msg)
 		}
 		cmd := m.key(msg)
-		// What the Agent tab now shows, read at once
 		return m, tea.Batch(cmd, m.pollTranscript(), m.fetchDetails(), m.spinIfBusy())
 	default:
 		// The focused input's own (the clipboard ctrl+v read): back to it
@@ -1464,7 +1451,6 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	}
 
-	// g, z, y, then a second key
 	if m.chord != "" {
 		chord := m.chord
 		m.chord = ""
@@ -1548,7 +1534,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	switch k {
 	case "q", "à": // à: my vim's; ctrl+c: whatever is open
 		return m.quit()
-	case "esc": // the search's matches lit no more, else the filter cleared (full screen: kept, tab leaves it); never quits (q does)
+	case "esc": // the search's lit matches first; never quits (q does)
 		if m.search.query != "" {
 			m.search.query = ""
 		} else if m.filter.Value() != "" {
@@ -1581,7 +1567,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "G":
 		m.move(len(m.visible) - 1)
-	case "c": // what's written on the tab shown: comment mode (Discussion), lines (Code, full screen), its description (Overview)
+	case "c":
 		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() {
 			switch tab := m.shownTab(); {
 			case m.focused() && m.linesHere(r): // a work's: notes for its agent
@@ -1616,7 +1602,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "tab": // the details across the window, the list hidden; back beside it
 		m.detailFull = !m.detailFull
-	case "alt+tab", "alt+shift+tab": // ctrl+tab, ctrl+shift+tab: kitty sends these in deck (Bubble Tea can't tell them from tab); a narrow window's list alone: nothing
+	case "alt+tab", "alt+shift+tab": // kitty's ctrl+tab, which Bubble Tea can't tell from tab; a narrow window: nothing
 		if m.detailShown() {
 			m.stepTab(map[string]int{"alt+tab": 1, "alt+shift+tab": -1}[k])
 		}

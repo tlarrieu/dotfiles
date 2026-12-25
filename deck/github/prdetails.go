@@ -495,8 +495,6 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			d.History = append(d.History, p)
 		}
 	}
-	// Its reviewers: those asked, when last; the reviews, on its head commit
-	// or an older one
 	asked := map[string]*string{}
 	for _, e := range pr.Requested.Nodes {
 		r := e.RequestedReviewer

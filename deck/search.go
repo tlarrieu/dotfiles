@@ -15,9 +15,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The search: é on the details' tab, ? backwards. Searched as drawn, its
-// cards' borders left out; a capital in the query: case-sensitive. The
-// filter's the list's: ctrl+f.
+// Searched as drawn, its cards' borders left out; a capital in the query:
+// case-sensitive.
 
 type search struct {
 	input  textinput.Model

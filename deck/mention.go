@@ -138,8 +138,7 @@ func outsiders(lines []string, comments []ticketComment) []person {
 	return out
 }
 
-// githubPeople: an org's people and teams, me left out, those who said
-// something first. A team is mentioned as @org/slug.
+// githubPeople: a team is mentioned as @org/slug.
 func githubPeople(lines []string, said map[string]bool, org string) []person {
 	var out []person
 	for _, l := range lines {
@@ -168,8 +167,7 @@ func githubPeople(lines []string, said map[string]bool, org string) []person {
 	return out
 }
 
-// matching: people q matches, any case. Handle or name-word start first,
-// then anywhere; by tier, then by handle.
+// matching: people q matches, any case.
 func matching(people []person, q string) []person {
 	q = lower(q)
 	type hit struct {

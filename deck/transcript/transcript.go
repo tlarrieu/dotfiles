@@ -42,14 +42,14 @@ type Entry struct {
 	At    time.Time // a prompt's: when Claude Code took it (zero: not said)
 }
 
-// Tail: how much of a transcript's end Read reads (they grow to many MB)
+// how much of a transcript's end Read reads (they grow to many MB)
 const Tail = 2 << 20
 
-// Read: the entries of the transcript at path appended past after (where
-// a Read before told its last whole line ended: appended true), else (0,
-// or the file now shorter: rewritten) those in its last Tail bytes; and
-// where its last whole line ends now (one still being written: read whole
-// next time). A running agent's grows by a line or two a poll: read alone
+// Read: the entries of the transcript at path past after, where the last Read
+// ended (appended true). After 0, or past a shorter file (rewritten), the
+// entries in its last Tail bytes. The end returned is the last whole line's:
+// one still being written is read whole next time. A running agent's grows a
+// line or two a poll, so this reads only what's new.
 func Read(path string, after int64) (entries []Entry, end int64, appended bool, err error) {
 	return read(path, after, Tail)
 }
@@ -106,7 +106,6 @@ type line struct {
 	Message          struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
-	// A request that failed, to be tried again
 	Subtype string `json:"subtype"`
 	Error   struct {
 		Formatted string `json:"formatted"`
@@ -115,8 +114,7 @@ type line struct {
 	RetryInMs    float64 `json:"retryInMs"`
 	RetryAttempt int     `json:"retryAttempt"`
 	MaxRetries   int     `json:"maxRetries"`
-	// A prompt sent while it was at work, taken in mid-turn (no user message
-	// of its own)
+	// a prompt taken in mid-turn, with no user message of its own
 	Attachment struct {
 		Type        string          `json:"type"`
 		Prompt      json.RawMessage `json:"prompt"`
@@ -124,8 +122,8 @@ type line struct {
 	} `json:"attachment"`
 }
 
-// Parse: the entries in a transcript's lines (those it can't read, or
-// about nothing to show, skipped: thinking, hooks' output, subagents')
+// Parse: the entries in a transcript's lines; thinking, hooks' output and
+// subagents' lines skipped.
 func Parse(data []byte) []Entry {
 	var out []Entry
 	for _, raw := range bytes.Split(data, []byte("\n")) {
@@ -193,10 +191,8 @@ func Parse(data []byte) []Entry {
 	return out
 }
 
-// prompt: what I typed, out of a user message; slash commands by their
-// name, shell ones (!) by theirs; a paste out of its tags; what the
-// harness adds (reminders, notifications, commands' output) skipped. One
-// of mine opening with < (<esc>, some markup): a prompt still
+// prompt: what I typed, out of a user message. One opening with < (<esc>,
+// some markup) is still mine: only the harness's own tags are skipped.
 func prompt(s string) (string, bool) {
 	s = strings.TrimSpace(pasted.ReplaceAllString(s, ""))
 	if name, ok := between(s, "<command-name>", "</command-name>"); ok {
@@ -216,8 +212,8 @@ func prompt(s string) (string, bool) {
 // alone ("… by user]", "… by user for tool use]")
 const interrupted = "[Request interrupted"
 
-// Cancelled: whether the turn of entries' prompt at i ended on an
-// interrupt (gone on since, a task of its done, say: no)
+// Cancelled: whether the turn of the prompt at i ended on an interrupt
+// (any text or tool after it: no)
 func Cancelled(entries []Entry, i int) bool {
 	cut := false
 	for _, e := range entries[i+1:] {
@@ -233,8 +229,8 @@ func Cancelled(entries []Entry, i int) bool {
 	return cut
 }
 
-// printed: what a command of mine printed, as a user message tells it:
-// its output, then its errors ("": none, or nothing)
+// printed: what a command of mine printed: its output, then its errors
+// ("": none).
 func printed(s string) string {
 	s = strings.TrimSpace(s)
 	if !strings.HasPrefix(s, "<bash-") && !strings.HasPrefix(s, "<local-command-std") {
@@ -290,8 +286,8 @@ func between(s, open, close string) (string, bool) {
 	return strings.TrimSpace(in), ok
 }
 
-// summary: a tool's input, in a line: the field telling the most (the
-// command, the file, the pattern…), else the first text one
+// summary: a tool's input in a line: its most telling field, else the first
+// text one
 func summary(input json.RawMessage) string {
 	var fields map[string]any
 	if json.Unmarshal(input, &fields) != nil {
@@ -345,9 +341,8 @@ const FailingRuns = 3
 // results: a running agent's, each board load)
 const failingTail = 256 << 10
 
-// Failing: whether the agent's last FailingRuns tool results, in its
-// current turn (since my last prompt), all failed, by its transcript at
-// path's end (unreadable: no)
+// Failing: whether the last FailingRuns tool results of the current turn
+// (since my last prompt) all failed. Unreadable: no.
 func Failing(path string) bool {
 	f, err := os.Open(path)
 	if err != nil {
@@ -384,8 +379,8 @@ func Failing(path string) bool {
 	return failed == FailingRuns
 }
 
-// Retrying: entries without their Retry ones; the last of those, nothing
-// come after it (else nil: whatever failed got through)
+// Retrying: entries without their Retry ones; the last of those, if nothing
+// came after it. Else nil: whatever failed got through.
 func Retrying(entries []Entry) ([]Entry, *Entry) {
 	var last *Entry
 	if n := len(entries); n > 0 && entries[n-1].Kind == Retry {

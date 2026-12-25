@@ -28,7 +28,7 @@ type peek struct {
 	tabRow        string
 	head          fetched // its own row's head (a listed one's: none)
 	heading       bool    // under way
-	search        search  // its own (deck's, while it's drawn or keyed: see inPeek)
+	search        search  // its own (deck's, while it's drawn or keyed)
 }
 
 var (
@@ -400,10 +400,8 @@ func fade(l string) string {
 	return out + "\x1b[0m"
 }
 
-// peekKey: a key in a peek: esc (q, a right click) closes it, to the one
-// under it, else deck; esc first clears its search. o opens its page; its
-// tabs, scroll and search work as in deck; yy copies its link. Other keys:
-// nothing (a peek is to look)
+// peekKey: what only looks works as in deck; what'd act on the row does
+// nothing.
 func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	p := m.peekShown()
 	k := msg.String()

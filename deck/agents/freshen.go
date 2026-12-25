@@ -75,11 +75,10 @@ func settleMove(worktree string) {
 }
 
 // Freshen: moves the pool's idle worktrees of repository to the target, one
-// at a time, so a spawn reusing one checks out little. A slot taken, or its
-// tracked files changed by hand, is left be. Interrupted (deck closed, a
-// kill): its mark tells, and the next spawn or Freshen finishes the slot.
-// Another one under way: it does nothing; the target moved while it ran: it
-// goes again. It prints one line a slot.
+// at a time, so a spawn reusing one checks out little. An interrupted move
+// (deck closed, a kill) is left to the next spawn or Freshen, its mark tells.
+// Another one under way: nothing done. The target moved while it ran: goes
+// again.
 func Freshen(repository string, out io.Writer) error {
 	root, err := git(repository, "rev-parse", "--show-toplevel")
 	if err != nil {

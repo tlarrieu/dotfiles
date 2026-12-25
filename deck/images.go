@@ -21,7 +21,7 @@ var imageTypes = []struct{ mime, ext string }{
 	{"image/png", "png"}, {"image/jpeg", "jpg"}, {"image/webp", "webp"}, {"image/gif", "gif"},
 }
 
-// imagesDir: where pasted images go. Kept a day at most.
+// imagesDir: where pasted images go.
 func imagesDir() string { return filepath.Join(os.TempDir(), "deck-images") }
 
 const imagesKept = 24 * time.Hour

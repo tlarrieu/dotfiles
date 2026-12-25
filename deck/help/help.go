@@ -42,9 +42,7 @@ func Name(words ...string) string {
 	return ""
 }
 
-// summary: what name's help says first: its first paragraph's opening,
-// up to its first stop (a period, a colon), its asides (parentheses) left
-// out, cut to 72 characters
+// summary: the start of name's help, asides left out.
 func summary(name string) string {
 	text, _ := Text(name)
 	para, _, _ := strings.Cut(text, "\n\n")

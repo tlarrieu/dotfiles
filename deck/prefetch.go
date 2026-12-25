@@ -11,7 +11,7 @@ import (
 )
 
 // Fetched behind the list, before the pane shows them: the view's rows
-// first, a few at a time. Shown ones are fetched again as they always were.
+// first, a few at a time.
 
 const prefetchAtOnce = 3
 
@@ -82,8 +82,7 @@ func (m *model) prefetched(key string) { delete(m.prefetching, key) }
 // failed ones too. Those no longer in the queue are deleted, so refs don't
 // pile up on disk; git's gc drops their objects.
 
-// reviewQueue: the pull requests I'm asked to review, by key
-// (owner/repo#number).
+// reviewQueue: the pull requests I'm asked to review.
 func (m *model) reviewQueue() []*board.Row {
 	var rows []*board.Row
 	for _, r := range m.rows {

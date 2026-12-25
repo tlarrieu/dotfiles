@@ -12,9 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// GitHub's emoji shortcodes, from emoji.tsv. In a comment's prompt, : and
-// two letters list the matches; tab or enter writes the pick, and a :name:
-// typed whole becomes its emoji. Light skin tone where it takes one (:+1:
+// GitHub's emoji shortcodes. Light skin tone where it takes one (:+1:
 // being toneless).
 
 // emoji: one of GitHub's (light: its light skin tone variant, "" none)

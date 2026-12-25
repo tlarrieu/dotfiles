@@ -6,8 +6,7 @@ import (
 	"deck/board"
 )
 
-// The detail pane's tabs, in this order. The tab picked holds on its row
-// until the cursor leaves it.
+// The tab picked holds on its row until the cursor leaves it.
 
 func (m *model) tabOrder(r *board.Row) []int {
 	out := m.tabPriority(r)
@@ -18,8 +17,7 @@ func (m *model) tabOrder(r *board.Row) []int {
 	return out
 }
 
-// tabPriority: r's tabs, in the order its task wants them: the first is
-// landed on. Agent first when it has something, then Pending.
+// r's tabs, in the order its task wants them
 func (m *model) tabPriority(r *board.Row) []int {
 	if r == nil {
 		return nil
@@ -63,7 +61,7 @@ func (m *model) tabPriority(r *board.Row) []int {
 	return append(out, tabMain, tabDiscussion, tabDiff)
 }
 
-// landTab: the tab r opens on, the first its task wants. -1: no tab at all.
+// -1: no tab at all.
 func (m *model) landTab(r *board.Row) int {
 	if order := m.tabPriority(r); len(order) > 0 {
 		return order[0]
@@ -150,8 +148,7 @@ func tabOfKey(k string) int {
 	return -1
 }
 
-// showTabKind: shows tab t on the selected row, held as a ctrl+tab pick. In
-// a narrow window the details go full screen. Refused on a row without it.
+// held as a ctrl+tab pick; in a narrow window the details go full screen.
 func (m *model) showTabKind(t int) {
 	r := m.selected()
 	if r == nil {

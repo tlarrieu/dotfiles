@@ -17,9 +17,8 @@ import (
 	"deck/source"
 )
 
-// List: the live agents, as records of started, state, since, session,
-// project and pr, ordered by project (deck's agents.projects first), then by
-// start time. Prunes the sessions gone, and those continued in another.
+// List: the live agents, ordered by project (deck's agents.projects first),
+// then by start time. Prunes the sessions gone, and those continued in another.
 func List(out io.Writer) int {
 	var rows []string
 	files, _ := filepath.Glob(filepath.Join(source.AgentsDir(), "*"))

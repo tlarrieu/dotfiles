@@ -36,10 +36,8 @@ type question struct {
 	MultiSelect      bool `json:"multiSelect"`
 }
 
-// answering: the card I'm in: the request's id, the question on (its step),
-// the choice under the cursor, those ticked (a multi choice), the answers so
-// far. Typing: what's typed for the choice taken (a reason, feedback, an
-// answer of my own).
+// answering: the card I'm in: step, its question; sel, the choice under the
+// cursor; ticked, a multi choice's; typing: text, for the choice taken.
 type answering struct {
 	session, id string
 	step, sel   int
@@ -143,8 +141,6 @@ func ruleText(raw json.RawMessage) string {
 	return strings.Join(out, ", ")
 }
 
-// openAnswer: i on a row whose agent asks something: its card's choices
-// live.
 func (m *model) openAnswer(session string, r *agentRequest) {
 	m.answer = &answering{session: session, id: r.ID, ticked: map[int]bool{}, answers: map[string]string{}}
 	if !m.detailShown() {
@@ -154,10 +150,7 @@ func (m *model) openAnswer(session string, r *agentRequest) {
 	m.note = ""
 }
 
-// answerKey: a key in the request's card: ↑/↓ (j, k) through its choices, a
-// digit takes that one at once, enter takes it (space: ticks a multi
-// choice). One to type for: typed, then enter. esc: out of the typing, else
-// of the card (the request still pending).
+// answerKey: esc leaves the card, the request stays pending.
 func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 	a := m.answer
 	r := m.requests[a.session]
@@ -200,7 +193,7 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 				a.ticked[a.sel] = true
 			}
 		}
-	case "pgup", "pgdown": // a long plan: scrolled
+	case "pgup", "pgdown":
 		for range max(m.listHeight()/2, 1) {
 			if k == "pgup" {
 				m.detailUp()
@@ -230,8 +223,8 @@ func (m *model) choose(r *agentRequest, a *answering, cs []choice) tea.Cmd {
 	return m.take(r, a, c, "")
 }
 
-// take: c taken (text: what was typed for it). The answer is written for
-// claude-ask; a question's, once all of them are answered.
+// take: text is what was typed for c. A question's answer is written once all
+// of them are answered.
 func (m *model) take(r *agentRequest, a *answering, c choice, text string) tea.Cmd {
 	var decision map[string]any
 	switch r.Tool {
@@ -330,9 +323,7 @@ func writeAnswer(session, id string, decision map[string]any) error {
 	return files.Write(filepath.Join(requestsDir(), session+".answer"), data, 0o600)
 }
 
-// requestCard: session's request, a card under its transcript: what it asks,
-// then its choices (the cursor's shaded once I'm in it), else how to answer
-// it ("": none pending).
+// requestCard: nil when none is pending.
 func (m *model) requestCard(session string, width int) []string {
 	r := m.requests[session]
 	if r == nil {
@@ -419,8 +410,6 @@ type askedEdit struct {
 	New string `json:"new_string"`
 }
 
-// editsAsked: the edits r asks for. A file written: all of it new. Another
-// tool: none.
 func editsAsked(r *agentRequest) []askedEdit {
 	var in struct {
 		askedEdit
@@ -464,8 +453,7 @@ func changeAsked(r *agentRequest, width int) []string {
 	return out
 }
 
-// toolAsk: what a tool wants, as its terminal tells it: a command, a file, a
-// page; else its input, compact
+// toolAsk: as its terminal tells it; else its input, compact.
 func toolAsk(r *agentRequest) string {
 	var in map[string]any
 	_ = json.Unmarshal(r.Input, &in)
