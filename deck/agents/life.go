@@ -44,6 +44,13 @@ func detach(name string, args ...string) {
 // setsid: a command outliving us, in a session of its own
 func setsid(args ...string) { _ = exec.Command("setsid", append([]string{"-f"}, args...)...).Run() }
 
+// behind: one of deck's scripts, outliving us: deck or the sweep may close
+func behind(name string, args ...string) {
+	if line := source.Command(name, args...); line != nil {
+		setsid(line...)
+	}
+}
+
 func refreshPanel() { detach("awesome-client", `awesome.emit_signal("agents::update")`) }
 
 // notification: the file keeping an agent's notification id (a dot file: no
@@ -141,13 +148,8 @@ func sessionPR(h, transcript, root string) string {
 	if root == "" || root == "-" {
 		return ""
 	}
-	if dir, err := git(root, "rev-parse", "--absolute-git-dir"); err == nil {
-		if b, err := os.ReadFile(filepath.Join(dir, "agent-pr")); err == nil {
-			line, _, _ := strings.Cut(string(b), "\n")
-			if line != "" {
-				return line
-			}
-		}
+	if pr := prOf(root); pr != "" {
+		return pr
 	}
 	return branchPR(root)
 }

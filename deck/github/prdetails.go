@@ -378,9 +378,8 @@ type Pushed struct {
 
 // PRDetails: queue: its merge group's commit, "": none
 func (c *Client) PRDetails(ctx context.Context, env DetailsEnv, repo string, number int, queue string) (*Details, error) {
-	owner, name, _ := strings.Cut(repo, "/")
-	vars := map[string]any{"owner": owner, "name": name, "number": number}
-	checkVars := map[string]any{"owner": owner, "name": name, "number": number}
+	owner, _, _ := strings.Cut(repo, "/")
+	vars, checkVars := prVars(repo, number), prVars(repo, number)
 	if queue != "" {
 		checkVars["commit"] = queue
 	}
@@ -616,11 +615,7 @@ func hunkOf(diff string, n int) (lines []string, old, new int) {
 	if diff != "" {
 		l = strings.Split(diff, "\n")
 	}
-	first := ""
-	if len(l) > 0 {
-		first = l[0]
-	}
-	h := hunkHead.FindStringSubmatch(first)
+	h := hunkHead.FindStringSubmatch(diff)
 	b := l
 	if h != nil {
 		b = l[1:]

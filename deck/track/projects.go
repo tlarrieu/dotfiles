@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -130,9 +131,7 @@ func linearProjects(t *T, args []string) int {
 
 	// My teams' are known already, the others' asked for
 	cycles := map[string]any{}
-	for k, v := range spaces.Cycles {
-		cycles[k] = v
-	}
+	maps.Copy(cycles, spaces.Cycles)
 	var others []string
 	for _, r := range tickets {
 		if team, ok := jq.At(r, 17).(string); ok {
@@ -146,9 +145,7 @@ func linearProjects(t *T, args []string) int {
 		if b, err := linear.JS(ctx, strings.Replace(cyclesJS, "TEAMS", jsonText(others), 1)); err == nil {
 			var more map[string]any
 			if decodeJSON(b, &more) == nil {
-				for k, v := range more {
-					cycles[k] = v
-				}
+				maps.Copy(cycles, more)
 			}
 		}
 	}
@@ -157,7 +154,7 @@ func linearProjects(t *T, args []string) int {
 	for _, p := range spaces.Projects {
 		var teams []string
 		for _, tm := range jq.List(p["teams"]) {
-			teams = append(teams, tsvJoined(tm))
+			teams = append(teams, tsvField(tm))
 		}
 		lines = append(lines, tsvLine([]any{"project", "-", p["id"], linearDash(p["name"]), linearDash(p["status"]),
 			"-", "-", "-", "-", linearDash(p["url"]), linearDash(strings.Join(teams, ",")), "-", "project:" + text(p["id"]),
@@ -193,13 +190,7 @@ func linearProjects(t *T, args []string) int {
 		}
 	}
 	_ = Replace(patches, joinLines(kept))
-	var nonEmpty []string
-	for _, l := range lines {
-		if l != "" {
-			nonEmpty = append(nonEmpty, l)
-		}
-	}
-	if err := Replace(t.Cache, joinLines(patchRows(nonEmpty, kept))); err != nil {
+	if err := Replace(t.Cache, joinLines(patchRows(lines, kept))); err != nil {
 		return t.Failed(err)
 	}
 	t.PrintCache()
@@ -325,13 +316,9 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 				return t.Stale()
 			}
 		}
-		fresh = append(fresh, tsvJoined(jq.At(i.Row, 1))+"\t"+asked+"\t"+row)
+		fresh = append(fresh, tsvField(jq.At(i.Row, 1))+"\t"+asked+"\t"+row)
 	}
-	f, err := os.OpenFile(patches, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err == nil {
-		_, _ = f.WriteString(joinLines(fresh))
-		f.Close()
-	}
+	appendLines(patches, fresh...)
 	_ = Replace(t.Cache, joinLines(patchRows(Lines(t.Cache), fresh)))
 	t.PrintCache()
 	return 0
@@ -412,13 +399,6 @@ func tsvLine(fields []any) string {
 	return strings.Join(strs, "\t")
 }
 
-func tsvJoined(v any) string {
-	if v == nil {
-		return ""
-	}
-	return text(v)
-}
-
 func joinLines(lines []string) string {
 	if len(lines) == 0 {
 		return ""
@@ -446,4 +426,4 @@ func portalSaid(err error) string {
 	return "mcp-portal: " + err.Error()
 }
 
-func (t *T) complainRaw(line string) { appendLine(t.File(".error"), line) }
+func (t *T) complainRaw(line string) { appendLines(t.File(".error"), line) }

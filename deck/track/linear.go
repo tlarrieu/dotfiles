@@ -73,12 +73,7 @@ func linearIssues(t *T, args []string) int {
 			}
 		}
 	}
-	linked := []string{}
-	for _, m := range sortLines(mentions, "-u") {
-		if m != "" {
-			linked = append(linked, m)
-		}
-	}
+	linked := append([]string{}, sortLines(mentions, "-u")...) // none: [], not null
 	acked := []string{}
 	for _, l := range Lines(filepath.Join(dir, "acknowledged")) {
 		if l != "" {
@@ -122,11 +117,7 @@ func linearIssues(t *T, args []string) int {
 	states := prStates(ctx, pulls)
 	old := oldColumn(t.Cache, "prs")
 
-	type row struct {
-		line   string
-		fields []string
-	}
-	var rows []row
+	var rows []string
 	for _, i := range issues {
 		updated, e1 := linearEpoch(i["updatedAt"])
 		started, e2 := linearEpoch(i["startedAt"])
@@ -191,19 +182,15 @@ func linearIssues(t *T, args []string) int {
 			linearDash(i["project"]), linearDash(i["parentId"]), linearDash(strings.Join(labels, ",")),
 			linearDash(started), cycle, prs, linearDash(i["subs"]), assignee, isLinked, linearDash(i["delegate"]),
 			linearDash(i["session"]), linearDash(created), linearDash(i["createdBy"]), linearDash(i["talk"])}
-		strs := make([]string, len(fields))
-		for k, f := range fields {
-			strs[k] = tsvField(f)
-		}
-		rows = append(rows, row{strings.Join(strs, "\t"), strs})
+		rows = append(rows, tsvLine(fields))
 	}
-	rows = sortRows(rows, func(r row) string { return r.line }, "-rn")
+	rows = sortLines(rows, "-rn")
 
 	firstRun := !t.Initialized()
 	seen := Lines(seenFile)
 	var keys []string
 	for _, r := range rows {
-		f := r.fields
+		f := strings.Split(r, "\t")
 		id, title, st, url, team, assignee, talk := f[1], f[2], f[3], f[8], f[9], f[17], f[23]
 		if assignee != "me" { // no one's: not notified
 			continue
@@ -224,11 +211,7 @@ func linearIssues(t *T, args []string) int {
 	// again
 	KeepSeen(seenFile, keys)
 
-	lines := []string{linearHeader}
-	for _, r := range rows {
-		lines = append(lines, r.line)
-	}
-	return t.Publish(lines, "linear::changed")
+	return t.Publish(append([]string{linearHeader}, rows...), "linear::changed")
 }
 
 // prStates: owner/repo#number: OPEN, MERGED, CLOSED; nil: not found. GitHub

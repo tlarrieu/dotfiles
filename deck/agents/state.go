@@ -127,9 +127,7 @@ func Tell(t Told, errs io.Writer) int {
 		// Its worktree's slot freed once it's gone: a sweep, behind, giving
 		// it time to exit
 		if a, ok := readFile(path); ok && slotOf(a["root"]) {
-			if line := source.Command("agent-sweep", "--wait", "15"); line != nil {
-				setsid(line...)
-			}
+			behind("agent-sweep", "--wait", "15")
 		}
 		_ = os.RemoveAll(path)
 		_ = os.RemoveAll(subagents)
@@ -141,10 +139,8 @@ func Tell(t Told, errs io.Writer) int {
 	window, socket, kwin := "-", "-", "-"
 	if p == "" {
 		pid := os.Getppid()
-		for pid > 1 && !aliveAs(strconv.Itoa(pid), h) {
-			if pid = ppid(pid); pid == 0 {
-				pid = 1
-			}
+		for pid > 1 && !Runs(strconv.Itoa(pid), h) {
+			pid = ppid(pid)
 		}
 		if pid <= 1 {
 			fmt.Fprintf(errs, "agent-state: no %s process among my parents (see %s_alive)\n", h, h)
@@ -223,7 +219,7 @@ func Tell(t Told, errs io.Writer) int {
 		"kitty_window": kwin, "project": project, "transcript": transcript, "since": since, "pr": pr, "root": root,
 		"untold": untold, "harness": h, "tools": tools, "daemon": map[bool]string{true: "yes"}[t.PID != ""]})
 	if pr != "-" { // its spawn's over, if any: it's up
-		_ = os.Remove(filepath.Join(source.AgentsDir(), ".spawning."+strings.Replace(pr, "/", ":", 1)))
+		_ = os.Remove(spawningMark(pr))
 	}
 	// Its own spawn's mark too, whatever pull request it's on: a mark left
 	// behind would hold the next spawn off for its 15 minutes. Not a later
@@ -263,9 +259,7 @@ func Tell(t Told, errs io.Writer) int {
 		setsid("paplay", sound)
 	}
 	if state == "done" || state == "idle" {
-		if line := source.Command("local-work"); line != nil {
-			setsid(line...)
-		}
+		behind("local-work")
 	}
 	return 0
 }

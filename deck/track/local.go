@@ -409,22 +409,6 @@ func sortLines(lines []string, opts ...string) []string {
 	return strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
 }
 
-// sortRows: rows sorted as sort sorts their lines
-func sortRows[R any](rows []R, line func(R) string, opts ...string) []R {
-	by := map[string][]R{}
-	var lines []string
-	for _, r := range rows {
-		by[line(r)] = append(by[line(r)], r)
-		lines = append(lines, line(r))
-	}
-	var out []R
-	for _, l := range sortLines(lines, opts...) {
-		out = append(out, by[l][0])
-		by[l] = by[l][1:]
-	}
-	return out
-}
-
 func agentList() ([]byte, error) {
 	line := source.Command("agent-list")
 	if line == nil {

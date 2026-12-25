@@ -212,7 +212,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	places, _ = b.fold(r, places)
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
-	stuck := b.stuckPR[key] || r.Session != "" && b.stuck[r.Session]
+	stuck := b.stuckOn(key, r)
 	open := !t.Closed() && !t.Waits() // nothing to do on it, nothing to mark done
 	r.SetLevel(level(agent, stuck, ifs(open && (!busy && (t.Priority == 1 || soon || waiting || idle || t.Type == "triage") || t.Shipped() && !t.Landing) || t.Talk != "", "ticket")))
 	r.Blink = open && t.Ready() && !t.Unassigned && t.Assignee == "me"

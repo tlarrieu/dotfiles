@@ -182,7 +182,7 @@ func Pending(ctx context.Context, dir string) (string, error) {
 	if first, _, _ := strings.Cut(list, "\n"); first != "" {
 		parent, err := git(ctx, 0, dir, "rev-parse", "-q", "--verify", first+"^")
 		if err != nil {
-			parent, _ = git(ctx, 0, dir, "hash-object", "-t", "tree", "/dev/null")
+			parent = emptyTree(ctx, dir)
 		}
 		base = strings.TrimSpace(parent)
 	}
@@ -208,6 +208,12 @@ func Pending(ctx context.Context, dir string) (string, error) {
 		out.WriteString(d)
 	}
 	return out.String(), nil
+}
+
+// emptyTree: what a checkout without a commit is compared to
+func emptyTree(ctx context.Context, dir string) string {
+	id, _ := git(ctx, 0, dir, "hash-object", "-t", "tree", "/dev/null")
+	return strings.TrimSpace(id)
 }
 
 // Changes: what a checkout has uncommitted: files, as git status lists them
@@ -243,8 +249,7 @@ func Uncommitted(ctx context.Context, dir string) (c Changes, err error) {
 func Lines(ctx context.Context, dir string, withUntracked bool) (c Changes, err error) {
 	base := "HEAD"
 	if _, err := git(ctx, 0, dir, "rev-parse", "-q", "--verify", "HEAD"); err != nil { // no commit yet
-		base, _ = git(ctx, 0, dir, "hash-object", "-t", "tree", "/dev/null")
-		base = strings.TrimSpace(base)
+		base = emptyTree(ctx, dir)
 	}
 	out, err := git(ctx, 0, dir, append(diff, "-U0", base)...)
 	if err != nil {

@@ -22,8 +22,6 @@ const CIRollup = `statusCheckRollup {
 
 const CIQuery = "commits(last: 1) { nodes { commit { " + CIRollup + " } } }"
 
-const CommentsQuery = openCommentsQuery
-
 const ThreadsQuery = threadsQuery + `
 drafts: reviews(states: PENDING, first: 1) { nodes { comments { totalCount } } }`
 
@@ -280,7 +278,7 @@ func (p *PR) Stack() string {
 }
 
 func (p *PR) OpenComments(env DetailsEnv) []said {
-	return env.saidNodes(&openComments{Reviews: p.Reviews, Conversation: p.Conversation}, true)
+	return env.saidNodes(&openComments{Reviews: p.Reviews, Conversation: p.Conversation})
 }
 
 var sentryURL = regexp.MustCompile(`sentry\.io/(?:organizations/[^/]+/)?issues/([A-Za-z0-9-]+)`)

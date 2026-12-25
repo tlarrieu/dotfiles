@@ -37,10 +37,6 @@ func Title(session string) string {
 	return first
 }
 
-func alive(pid, harness string) bool { return aliveAs(pid, harness) }
-
-func Runs(pid, h string) bool { return alive(pid, h) }
-
 // InDaemon: all it's told goes through the daemon
 func InDaemon(session string) bool { return source.ReadAgent(session).Get("daemon") == "yes" }
 
@@ -65,13 +61,13 @@ func Send(session, prompt string) error {
 
 func Alive(session string) bool {
 	a, ok := readFile(file(session))
-	return ok && alive(a["pid"], a["harness"])
+	return ok && Runs(a["pid"], a["harness"])
 }
 
 // Stop: SIGTERM to its harness; fails when it's gone already
 func Stop(session string) error {
 	a := source.ReadAgent(session)
-	if !alive(a.Get("pid"), a.Get("harness")) {
+	if !Runs(a.Get("pid"), a.Get("harness")) {
 		return errors.New("gone")
 	}
 	if a.Get("daemon") == "yes" {
@@ -162,6 +158,6 @@ func PromptTold(text, label string) error {
 
 // SpawningNow: pr's spawn under way: its mark is under 15 minutes old
 func SpawningNow(pr string) bool {
-	info, err := os.Stat(filepath.Join(source.AgentsDir(), ".spawning."+strings.Replace(pr, "/", ":", 1)))
+	info, err := os.Stat(spawningMark(pr))
 	return err == nil && time.Since(info.ModTime()) < 15*time.Minute
 }

@@ -54,7 +54,7 @@ func refreshDetached(args []string) int {
 	if len(args) == 0 {
 		return 2
 	}
-	if pid, err := strconv.Atoi(args[0]); err == nil && args[0] != "" {
+	if pid, err := strconv.Atoi(args[0]); err == nil {
 		for range 600 {
 			if syscall.Kill(pid, 0) != nil {
 				break

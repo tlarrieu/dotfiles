@@ -15,7 +15,7 @@ type member struct {
 	Name  *string
 }
 
-type myTeam struct {
+type team struct {
 	Slug    string
 	Name    *string
 	Members struct {
@@ -38,7 +38,7 @@ func (c *Client) People(ctx context.Context, org string, mine bool, bots []strin
 	}
 	var a struct {
 		Organization *struct {
-			Teams struct{ Nodes []myTeam }
+			Teams struct{ Nodes []team }
 		}
 	}
 	if err := c.Query(ctx, `query($org: String!, $me: String!) { organization(login: $org) {
@@ -46,20 +46,16 @@ func (c *Client) People(ctx context.Context, org string, mine bool, bots []strin
 		map[string]any{"org": org, "me": me.Login}, &a); err != nil {
 		return nil, err
 	}
-	var my []myTeam
+	var my []team
 	if a.Organization != nil {
 		my = a.Organization.Teams.Nodes
-	}
-	type team struct {
-		Slug string
-		Name *string
 	}
 	var teams []team
 	var all []member
 	if mine {
 		all = []member{me}
+		teams = my
 		for _, t := range my {
-			teams = append(teams, team{t.Slug, t.Name})
 			if t.Members.TotalCount <= 50 {
 				all = append(all, t.Members.Nodes...)
 			}

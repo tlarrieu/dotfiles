@@ -181,7 +181,7 @@ func num(s string) int {
 
 func epoch(s string) time.Time {
 	n, err := strconv.ParseInt(s, 10, 64)
-	if err != nil || s == "-" {
+	if err != nil {
 		return time.Time{}
 	}
 	return time.Unix(n, 0)
@@ -795,11 +795,9 @@ func PrSize(add, del int) string {
 var sizeRank = map[string]int{"XS": 1, "S": 2, "M": 3, "L": 4, "XL": 5}
 
 func bySize(records []source.Record) []source.Record {
-	out := append([]source.Record{}, records...)
-	sort.SliceStable(out, func(i, j int) bool {
-		return sizeRank[PrSize(num(out[i].Get("additions")), num(out[i].Get("deletions")))] <
-			sizeRank[PrSize(num(out[j].Get("additions")), num(out[j].Get("deletions")))]
-	})
+	out := slices.Clone(records)
+	rank := func(r source.Record) int { return sizeRank[PrSize(num(r.Get("additions")), num(r.Get("deletions")))] }
+	slices.SortStableFunc(out, func(a, b source.Record) int { return rank(a) - rank(b) })
 	return out
 }
 
@@ -848,16 +846,13 @@ func (b *builder) review(rec source.Record) {
 
 // order: by section, then stage, my main checkout's first, those needing me.
 func (b *builder) order() []*Row {
-	type unit struct {
-		rows []*Row
-		pos  int
-	}
+	type unit struct{ rows []*Row }
 	var units []*unit
 	byStart := map[int]*unit{}
 	for i, r := range b.rows {
 		u := byStart[b.unitOf[i]]
 		if u == nil {
-			u = &unit{pos: len(units)}
+			u = &unit{}
 			byStart[b.unitOf[i]] = u
 			units = append(units, u)
 		}
@@ -867,8 +862,8 @@ func (b *builder) order() []*Row {
 	projects := map[string]int{}
 	{
 		type project struct {
-			name       string
-			needs, pos int
+			name  string
+			needs int
 		}
 		var list []*project
 		seen := map[string]*project{}
@@ -879,7 +874,7 @@ func (b *builder) order() []*Row {
 			name := PlanProject(u.rows[0])
 			p := seen[name]
 			if p == nil {
-				p = &project{name: name, needs: 1, pos: u.pos}
+				p = &project{name: name, needs: 1}
 				seen[name] = p
 				list = append(list, p)
 			}
@@ -894,10 +889,7 @@ func (b *builder) order() []*Row {
 			if (a.name == "") != (b.name == "") {
 				return b.name == ""
 			}
-			if a.needs != b.needs {
-				return a.needs < b.needs
-			}
-			return a.pos < b.pos
+			return a.needs < b.needs
 		})
 		for i, p := range list {
 			projects[p.name] = i

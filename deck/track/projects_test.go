@@ -20,7 +20,7 @@ func TestPatchRows(t *testing.T) {
 
 func TestSortRows(t *testing.T) {
 	rows := []string{"2\tb", "10\ta", "2\ta", "-\tz"}
-	if got := sortRows(rows, func(s string) string { return s }, "-rn"); !slices.Equal(got, []string{"10\ta", "2\tb", "2\ta", "-\tz"}) {
+	if got := sortLines(rows, "-rn"); !slices.Equal(got, []string{"10\ta", "2\tb", "2\ta", "-\tz"}) {
 		t.Errorf("sort -rn: got %q", got)
 	}
 }

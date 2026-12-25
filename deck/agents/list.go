@@ -62,7 +62,7 @@ func listed1(f string) (string, bool) {
 	}
 	h := a["harness"]
 	// never half written: no pid means none
-	if !aliveAs(a["pid"], h) {
+	if !Runs(a["pid"], h) {
 		_ = os.RemoveAll(f)
 		_ = os.RemoveAll(f + ".subagents")
 		_ = os.Remove(notification(session))

@@ -62,7 +62,7 @@ func processes(dir string, mine map[int]bool) []int {
 
 func busyIn(dir string, mine map[int]bool) bool {
 	for _, p := range processes(dir, mine) {
-		if aliveAs(strconv.Itoa(p), "") {
+		if Runs(strconv.Itoa(p), "") {
 			return true
 		}
 	}
@@ -285,12 +285,10 @@ func free(slot, worktree, base, primary string, mine map[int]bool, release bool)
 	_ = os.Remove(slot + ".kept")
 	_ = os.Remove(slot + ".held")
 	if pooled(n) {
-		freshenBehind(primary) // idle: moved to the target behind, for the next agent
+		behind("agent-freshen", primary) // idle: moved to the target behind, for the next agent
 	}
 	// What it held is gone: local work's cache too
-	if line := source.Command("local-work"); line != nil {
-		setsid(line...)
-	}
+	behind("local-work")
 }
 
 func slotOf(dir string) bool {
@@ -306,10 +304,7 @@ func slotLine(slot string) (worktree, base string) {
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	if sc.Scan() {
-		w := strings.Fields(sc.Text())
-		for len(w) < 2 {
-			w = append(w, "")
-		}
+		w := append(strings.Fields(sc.Text()), "", "")
 		return w[0], w[1]
 	}
 	return "", ""

@@ -104,12 +104,7 @@ func reviewQueue(t *T, args []string) int {
 	}
 
 	env := github.Env()
-	type row struct {
-		at     int64
-		line   string
-		fields []string
-	}
-	var rows []row
+	var rows []string
 	for i := range prs {
 		p := &prs[i]
 		if p.State != "OPEN" { // the search lags behind, listing one merged, or closed, moments ago
@@ -181,9 +176,9 @@ func reviewQueue(t *T, args []string) int {
 		for i, f := range fields {
 			fields[i] = breaks.Replace(f)
 		}
-		rows = append(rows, row{when.Unix(), strings.Join(fields, "\t"), fields})
+		rows = append(rows, strings.Join(fields, "\t"))
 	}
-	rows = sortRows(rows, func(r row) string { return r.line }, "-n")
+	rows = sortLines(rows, "-n")
 
 	notify := func(urgency, title, body, url string) { Notify("reviews", urgency, title, body, url, "", 0) }
 	firstRun := !t.Initialized()
@@ -192,14 +187,15 @@ func reviewQueue(t *T, args []string) int {
 	var keys []string
 	mark := func(k string) bool { return markSeen(seenFile, &seen, k) }
 	for _, r := range rows {
-		f := r.fields
+		f := strings.Split(r, "\t")
 		repo, number, author, additions, deletions, url, title, team, changed := f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[11], f[17]
 		if team != "-" { // team ones: listed, no more
 			continue
 		}
 		key := repo + "#" + number + "@" + f[0]
 		keys = append(keys, key)
-		waited := now - r.at
+		at, _ := strconv.ParseInt(f[0], 10, 64)
+		waited := now - at
 		if mark(key) && !firstRun && waited < int64(remindAfter.Seconds()) { // first run: no flood for the backlog
 			what := "Review requested by"
 			if changed == "yes" {
@@ -226,11 +222,7 @@ func reviewQueue(t *T, args []string) int {
 	}
 	KeepSeen(seenFile, kept)
 
-	lines := []string{reviewHeader}
-	for _, r := range rows {
-		lines = append(lines, r.line)
-	}
-	return t.Publish(lines, "reviews::changed")
+	return t.Publish(append([]string{reviewHeader}, rows...), "reviews::changed")
 }
 
 func approvedBy(p *github.PR, me string) bool {

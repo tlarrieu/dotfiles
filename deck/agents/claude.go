@@ -162,7 +162,7 @@ func frontmatter(file string) (name, description, hint string) {
 		return "", "", ""
 	}
 	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
-	if len(lines) == 0 || lines[0] != "---" {
+	if lines[0] != "---" {
 		return "", "", ""
 	}
 	for _, line := range lines[1:] {

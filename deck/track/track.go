@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,10 +35,7 @@ func Main(args []string, out, errs io.Writer) int {
 		return refreshDetached(args[1:])
 	}
 	if len(args) == 0 || Trackers[args[0]] == nil {
-		var names []string
-		for n := range Trackers {
-			names = append(names, n)
-		}
+		names := slices.Sorted(maps.Keys(Trackers))
 		fmt.Fprintln(errs, "usage: deck track <tracker> [<argument>…], a tracker of:", strings.Join(names, " "))
 		return 2
 	}
@@ -188,10 +186,7 @@ func (t *T) Lock() (code int, ok bool) {
 // Ask: left for whichever takes the lock next: a run queued already does
 // them too, as this one won't run then
 func (t *T) Ask(what []string) {
-	if f, err := os.OpenFile(t.File(".asked"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-		_, _ = f.WriteString(joinLines(what))
-		f.Close()
-	}
+	appendLines(t.File(".asked"), what...)
 }
 
 // Asked: the lock held
@@ -239,12 +234,7 @@ func (t *T) Complain(err error) {
 	if err == nil || !t.tracked {
 		return
 	}
-	f, ferr := os.OpenFile(t.File(".error"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if ferr != nil {
-		return
-	}
-	defer f.Close()
-	fmt.Fprintln(f, complaint(err))
+	appendLines(t.File(".error"), complaint(err))
 }
 
 func (t *T) Failed(err error) int {
@@ -293,12 +283,7 @@ func (t *T) Why() string {
 	}
 	text := strings.Join(lines, "\n")
 	has := func(any ...string) bool {
-		for _, s := range any {
-			if strings.Contains(text, s) {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(any, func(s string) bool { return strings.Contains(text, s) })
 	}
 	switch {
 	case has("timed out"):

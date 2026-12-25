@@ -413,7 +413,7 @@ func PR(args []string, errs io.Writer) int {
 		// Under way, until its agent is up
 		spawning = spawningMark(pr)
 		_ = os.WriteFile(spawning, nil, 0o644)
-		_ = os.Remove(filepath.Join(source.AgentsDir(), ".unspawned."+strings.Replace(pr, "/", ":", 1)))
+		_ = source.DismissUnspawned(pr)
 		unlock()
 		spawnNotify("started", "Starting an agent "+what+" "+pr+"…")
 	}

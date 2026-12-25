@@ -151,8 +151,8 @@ func Spawn(prompt string) int {
 		// A stopped agent's kept worktree: its slot taken again, under
 		// agent-sweep's lock; a sweep under way leaves it be; swept already:
 		// gone
-		if code, ok := retake(directory); !ok {
-			return fail(code)
+		if !hold(directory) {
+			return fail("its checkout, a stopped agent's worktree, was just freed: " + directory + " (try again)")
 		}
 		// Its pull request's from now on, whatever its branch (an agent
 		// worktree's only: mine outlive their agents)
@@ -226,7 +226,7 @@ test databases and Redis: keep it as is.
 `, directory, primary, head, slot))
 	}
 
-	if RowSafe(pr) { // the row it's on, for its own commands: deck note
+	if rowSafe.MatchString(pr) { // the row it's on, for its own commands: deck note
 		own = append(own, "DECK_ROW="+pr)
 	}
 	spawnMark("daemon")
@@ -265,16 +265,6 @@ func Fell(h, dir, why string) {
 	args := append([]string{"--app-name=agents.spawn.failed", "--urgency=critical"}, iconOf(h)...)
 	label := cmp.Or(brand(h, "label"), h)
 	_ = exec.Command("notify-send", append(args, label, escapeMarkup.Replace("Agent stopped, in "+filepath.Base(dir)+": "+why))...).Run()
-}
-
-// retake: a stopped agent's kept worktree's slot taken again: its file
-// touched, under the slots' lock. false, and why: the worktree just removed,
-// or freed by a sweep
-func retake(directory string) (string, bool) {
-	if !hold(directory) {
-		return "its checkout, a stopped agent's worktree, was just freed: " + directory + " (try again)", false
-	}
-	return "", true
 }
 
 // hold: whether an agent can go in the checkout at directory: mine, or an
@@ -317,6 +307,3 @@ func executable(path string) bool {
 // rowSafe: the characters a row's key may hold to go in the agent's
 // environment as is (owner/repo#1, linear:INV-31, sentry:42)
 var rowSafe = regexp.MustCompile(`^[A-Za-z0-9:/#._-]+$`)
-
-// RowSafe: pr not empty, and safe in a command line
-func RowSafe(pr string) bool { return rowSafe.MatchString(pr) }

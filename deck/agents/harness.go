@@ -54,8 +54,8 @@ func iconOf(h string) []string {
 	return nil
 }
 
-// aliveAs: h "": any harness
-func aliveAs(pid, h string) bool {
+// Runs: h "": any harness
+func Runs(pid, h string) bool {
 	if h != "" {
 		_, ok := do(h, "alive", pid)
 		return ok

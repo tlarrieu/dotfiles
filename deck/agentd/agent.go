@@ -469,8 +469,7 @@ func (a *agent) prompt(text string, images []string) error {
 		a.kept.Titled = true
 		a.keep()
 		r := []rune(text)
-		_, b := a.adapter.title(string(r[:min(len(r), 2000)]))
-		a.ask(b)
+		a.ask(a.adapter.title(string(r[:min(len(r), 2000)])))
 	}
 	return nil
 }

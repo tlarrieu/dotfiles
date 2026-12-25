@@ -62,10 +62,10 @@ type adapter interface {
 	prompt(text string, images []string) ([]byte, error)
 	interrupt() []byte
 	answer(ask wire.Ask, decision json.RawMessage) ([]byte, error)
-	// set, title: nil: it can't. Each answer is a controlled event, by its
-	// id
+	// title: nil: it can't
+	title(about string) []byte
+	// set: nil: it can't. Each answer is a controlled event, by its id
 	set(what, value string) (string, []byte)
-	title(about string) (string, []byte)
 	mcp(what, name string) (string, []byte)
 	cost() (string, []byte)
 	// note: no turn for it. nil: it can't
@@ -109,7 +109,7 @@ func (fake) set(what, value string) (string, []byte) {
 	return "set", jsonLine(agents.FakeIn{Type: "set", ID: what, Text: value})
 }
 
-func (fake) title(string) (string, []byte) { return "", nil }
+func (fake) title(string) []byte { return nil }
 
 func (fake) mcp(what, name string) (string, []byte) {
 	return "mcp", jsonLine(agents.FakeIn{Type: "mcp", ID: what, Text: name})

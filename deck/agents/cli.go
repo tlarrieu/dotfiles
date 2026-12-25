@@ -20,7 +20,7 @@ func Main(args []string, out, errs io.Writer) int {
 		if i < len(args) {
 			return args[i]
 		}
-		return "-"
+		return ""
 	}
 	switch args[0] {
 	case "state":
@@ -59,14 +59,7 @@ func Main(args []string, out, errs io.Writer) int {
 			fmt.Fprintln(errs, "usage: agent-worktree <repository> [<commit> [<branch>]]")
 			return 1
 		}
-		commit, branch := "", ""
-		if len(args) > 2 {
-			commit = args[2]
-		}
-		if len(args) > 3 {
-			branch = args[3]
-		}
-		slot, worktree, _, err := Worktree(args[1], commit, branch)
+		slot, worktree, _, err := Worktree(args[1], arg(2), arg(3))
 		if err != nil {
 			fmt.Fprintln(errs, err)
 			return 1
@@ -76,11 +69,7 @@ func Main(args []string, out, errs io.Writer) int {
 	case "spawn":
 		return Spawn(strings.Join(args[1:], " "))
 	case "jump":
-		target := ""
-		if len(args) > 1 {
-			target = args[1]
-		}
-		return Jump(target)
+		return Jump(arg(1))
 	case "pr":
 		return PR(args[1:], errs)
 	case "notify": // a notification about agents in general, under the default harness's branding

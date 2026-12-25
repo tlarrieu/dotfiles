@@ -9,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-
-	"deck/source"
 )
 
 // target: the commit idle pool worktrees are kept at: origin's default
@@ -164,12 +162,4 @@ func freshenSlot(root string, n int, to string) string {
 	settle(wt)
 	_ = os.Remove(mark.Name())
 	return "moved to " + to[:min(12, len(to))]
-}
-
-// freshenBehind: in a process of its own, so it goes on when deck or the
-// sweep closes
-func freshenBehind(root string) {
-	if line := source.Command("agent-freshen", root); line != nil {
-		setsid(line...)
-	}
 }

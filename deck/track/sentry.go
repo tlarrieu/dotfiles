@@ -108,11 +108,7 @@ func sentryIssues(t *T, args []string) int {
 	links := sentryLinks(ctx)
 	old := oldColumn(t.Cache, "prs")
 
-	type row struct {
-		line   string
-		fields []string
-	}
-	var rows []row
+	var rows []string
 	for _, is := range issues {
 		last, err1 := epoch(is["lastSeen"])
 		first, err2 := epoch(is["firstSeen"])
@@ -158,51 +154,36 @@ func sentryIssues(t *T, args []string) int {
 				}
 			}
 			slices.Sort(linked)
-			prs = text(orDash(strings.Join(slices.Compact(linked), ",")))
+			prs = cmp.Or(strings.Join(slices.Compact(linked), ","), "-")
 		}
 		fields := []any{last, is["id"], is["shortId"], is["level"], orDash(is["substatus"]), orDash(is["priority"]),
 			is["count"], jq.Number(day), is["userCount"], first, assignee, is["permalink"], project["slug"],
 			orDash(jq.Or(meta["type"], is["title"])), orDash(meta["value"]), orDash(is["culprit"]),
 			orDash(meta["filename"]), orDash(meta["function"]), unhandled, prs}
-		strs := make([]string, len(fields))
-		for i, f := range fields {
-			strs[i] = tsvField(f)
-		}
-		rows = append(rows, row{strings.Join(strs, "\t"), strs})
+		rows = append(rows, tsvLine(fields))
 	}
-	rows = sortRows(rows, func(r row) string { return r.line }, "-rn")
+	rows = sortLines(rows, "-rn")
 
 	notify := func(urgency, title, body, url string) { Notify("sentry", urgency, title, body, url, "", 0) }
 	firstRun := !t.Initialized()
 	seen := Lines(seenFile)
-	has := func(k string) bool { return slices.Contains(seen, k) }
-	mark := func(k string) {
-		seen = append(seen, k)
-		appendLine(seenFile, k)
-	}
 	var keys []string
 	for _, r := range rows {
-		f := r.fields
+		f := strings.Split(r, "\t")
 		id, short, substatus, day, url, title, message, culprit := f[1], f[2], f[4], f[7], f[11], f[13], f[14], f[15]
 		what := title
 		if message != "-" {
 			what = title + ": " + message
 		}
 		keys = append(keys, id)
-		if !has(id) {
-			mark(id)
-			if !firstRun { // first run: no flood for the backlog
-				notify("normal", "Sentry: "+short, what+"\n"+culprit, url)
-			}
+		if markSeen(seenFile, &seen, id) && !firstRun { // first run: no flood for the backlog
+			notify("normal", "Sentry: "+short, what+"\n"+culprit, url)
 		}
 		if substatus == "regressed" || substatus == "escalating" {
 			k := id + ":" + substatus
 			keys = append(keys, k)
-			if !has(k) {
-				mark(k)
-				if !firstRun {
-					notify("critical", "Sentry: "+short+" "+substatus, what+"\n"+day+" events today", url)
-				}
+			if markSeen(seenFile, &seen, k) && !firstRun {
+				notify("critical", "Sentry: "+short+" "+substatus, what+"\n"+day+" events today", url)
 			}
 		}
 	}
@@ -216,11 +197,7 @@ func sentryIssues(t *T, args []string) int {
 	// Should it leave and come again, it notifies again
 	KeepSeen(seenFile, keys)
 
-	lines := []string{sentryHeader}
-	for _, r := range rows {
-		lines = append(lines, r.line)
-	}
-	return t.Publish(lines, "sentry::changed")
+	return t.Publish(append([]string{sentryHeader}, rows...), "sentry::changed")
 }
 
 type sentryLink struct {
@@ -309,13 +286,13 @@ func markSeen(file string, seen *[]string, k string) bool {
 		return false
 	}
 	*seen = append(*seen, k)
-	appendLine(file, k)
+	appendLines(file, k)
 	return true
 }
 
-func appendLine(file, line string) {
+func appendLines(file string, lines ...string) {
 	if f, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-		fmt.Fprintln(f, line)
+		_, _ = f.WriteString(joinLines(lines))
 		f.Close()
 	}
 }
@@ -345,9 +322,9 @@ func orDash(v any) any {
 	return v
 }
 
-// tsvField: null "", tabs and line breaks as spaces
 var breaks = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
 
+// tsvField: null "", tabs and line breaks as spaces
 func tsvField(v any) string {
 	if v == nil {
 		return ""

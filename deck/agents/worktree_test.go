@@ -284,14 +284,14 @@ func TestHoldSlot(t *testing.T) {
 	if slotted, _ := holdSlot(wt); slotted {
 		t.Error("a swept slot held")
 	}
-	if _, ok := retake(wt); ok {
+	if hold(wt) {
 		t.Error("an idle worktree retaken: the next spawn's")
 	}
-	if _, ok := retake(root); !ok {
+	if !hold(root) {
 		t.Error("the user's checkout refused")
 	}
 	_ = os.WriteFile(filepath.Join(wt, "a.rb"), []byte("by hand\n"), 0o644)
-	if _, ok := retake(wt); !ok {
+	if !hold(wt) {
 		t.Error("an idle worktree changed by hand refused")
 	}
 }

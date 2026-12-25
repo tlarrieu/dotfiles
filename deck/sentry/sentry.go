@@ -141,10 +141,11 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 	if err != nil {
 		return err
 	}
-	return decode(b, out)
+	return Decode(b, out)
 }
 
-func decode(b []byte, out any) error {
+// Decode: JSON decoded, numbers as they are
+func Decode(b []byte, out any) error {
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()
 	return d.Decode(out)
@@ -167,7 +168,7 @@ func (c *Client) all(ctx context.Context, path string) ([]map[string]any, error)
 			return nil, err
 		}
 		var page []map[string]any
-		if err := decode(b, &page); err != nil {
+		if err := Decode(b, &page); err != nil {
 			return nil, err
 		}
 		out = append(out, page...)
@@ -209,7 +210,7 @@ func (c *Client) Issue(ctx context.Context, id string) (string, error) {
 			assignee = to["name"]
 		}
 	}
-	return jsonLine(ordered{
+	return jq.Lit(ordered{
 		{"id", is["id"]}, {"shortId", is["shortId"]}, {"title", is["title"]}, {"level", is["level"]},
 		{"substatus", is["substatus"]}, {"priority", is["priority"]}, {"culprit", is["culprit"]}, {"permalink", is["permalink"]},
 		{"count", count}, {"userCount", is["userCount"]}, {"firstSeen", is["firstSeen"]}, {"isUnhandled", is["isUnhandled"]},
@@ -259,7 +260,7 @@ func (c *Client) IssueEvent(ctx context.Context, id string) (string, error) {
 		}
 	}
 	slices.Reverse(exceptions)
-	return jsonLine(ordered{{"tags", ordered{{"release", tags["release"]}, {"environment", tags["environment"]}}},
+	return jq.Lit(ordered{{"tags", ordered{{"release", tags["release"]}, {"environment", tags["environment"]}}},
 		{"exceptions", exceptions}}), nil
 }
 
@@ -381,11 +382,6 @@ func marshal(v any) ([]byte, error) {
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
 }
 
-func jsonLine(v any) string {
-	b, _ := marshal(v)
-	return string(b)
-}
-
 func str(v any) string {
 	switch v := v.(type) {
 	case nil:
@@ -393,7 +389,7 @@ func str(v any) string {
 	case string:
 		return v
 	}
-	return jsonLine(v)
+	return jq.Lit(v)
 }
 
 func uniqueByID(l []map[string]any) []map[string]any {
@@ -415,7 +411,7 @@ func (c *Client) Get(ctx context.Context, path string, params url.Values) ([]byt
 func (c *Client) me(ctx context.Context) (me map[string]any, err error) {
 	b, _, err := c.callAt(ctx, "https://sentry.io", http.MethodGet, "users/me/", nil)
 	if err == nil {
-		err = decode(b, &me)
+		err = Decode(b, &me)
 	}
 	return me, err
 }
@@ -438,6 +434,3 @@ func View() string {
 	}
 	return ""
 }
-
-// Decode: JSON decoded, numbers as they are
-func Decode(b []byte, out any) error { return decode(b, out) }

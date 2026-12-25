@@ -25,13 +25,12 @@ func (c *Client) PRDiff(ctx context.Context, repo string, number int) (string, e
 // PRHeadOid: fetched before the diff: pushed to between, the commit's the
 // older, and a draft on the diff is refused
 func (c *Client) PRHeadOid(ctx context.Context, repo string, number int) (string, error) {
-	owner, name, _ := strings.Cut(repo, "/")
 	var a struct {
 		Repository struct{ PullRequest *struct{ HeadRefOid string } }
 	}
 	if err := c.Query(ctx, `query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) { pullRequest(number: $number) { headRefOid } } }`,
-		map[string]any{"owner": owner, "name": name, "number": number}, &a); err != nil {
+		prVars(repo, number), &a); err != nil {
 		return "", err
 	}
 	if a.Repository.PullRequest == nil {
@@ -410,7 +409,7 @@ func (c *Client) JobLog(ctx context.Context, repo, job string) (string, error) {
 // Open comments: a pull request's reviews' bodies and conversation comments,
 // the last 50 of each.
 
-const openCommentsQuery = `reviews(last: 50) { nodes { id author { __typename login } state body isMinimized viewerDidAuthor createdAt } }
+const CommentsQuery = `reviews(last: 50) { nodes { id author { __typename login } state body isMinimized viewerDidAuthor createdAt } }
 conversation: comments(last: 50) { nodes { id author { __typename login } body isMinimized viewerDidAuthor createdAt } }`
 
 const threadsQuery = `reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { state author { login } } }
@@ -448,9 +447,8 @@ type openComments struct {
 	Reviews, Conversation struct{ Nodes []said }
 }
 
-// saidNodes: the comments said to me, oldest first. open: those not
-// acknowledged too.
-func (env DetailsEnv) saidNodes(p *openComments, open bool) []said {
+// saidNodes: the comments said to me, not acknowledged, oldest first
+func (env DetailsEnv) saidNodes(p *openComments) []said {
 	var out []said
 	for _, s := range p.Reviews.Nodes {
 		if st := Deref(s.State); st != "DISMISSED" && st != "PENDING" {
@@ -459,7 +457,7 @@ func (env DetailsEnv) saidNodes(p *openComments, open bool) []said {
 	}
 	out = append(out, p.Conversation.Nodes...)
 	out = slices.DeleteFunc(out, func(s said) bool {
-		return !notBlank.MatchString(Deref(s.Body)) || !env.heard(&s) || s.ViewerDidAuthor || open && env.Acked[Deref(s.ID)]
+		return !notBlank.MatchString(Deref(s.Body)) || !env.heard(&s) || s.ViewerDidAuthor || env.Acked[Deref(s.ID)]
 	})
 	slices.SortStableFunc(out, func(a, b said) int { return cmpNil(a.CreatedAt, b.CreatedAt) })
 	return out
@@ -480,12 +478,12 @@ func (c *Client) excerpts(ctx context.Context, env DetailsEnv, repo string, numb
 		Repository struct{ PullRequest *openComments }
 	}
 	if c.Query(ctx, `query($owner: String!, $name: String!, $number: Int!) {
-      repository(owner: $owner, name: $name) { pullRequest(number: $number) { `+openCommentsQuery+` } } }`,
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) { `+CommentsQuery+` } } }`,
 		prVars(repo, number), &a) != nil || a.Repository.PullRequest == nil {
 		return nil
 	}
 	var out []Excerpt
-	for _, s := range env.saidNodes(a.Repository.PullRequest, true) {
+	for _, s := range env.saidNodes(a.Repository.PullRequest) {
 		who := "ghost"
 		if l := login(s.Author); l != nil {
 			who = *l
@@ -557,7 +555,7 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 		}
 	}
 	if err := c.Query(ctx, `query($owner: String!, $name: String!, $number: Int!) {
-      repository(owner: $owner, name: $name) { pullRequest(number: $number) { `+openCommentsQuery+` `+threadsQuery+` } } }`,
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) { `+CommentsQuery+` `+threadsQuery+` } } }`,
 		prVars(repo, number), &a); err != nil {
 		return "", err
 	}
@@ -566,7 +564,7 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 		return "", fmt.Errorf("no pull request %s#%d", repo, number)
 	}
 	var ids, threads []string
-	for _, s := range env.saidNodes(&p.openComments, true) {
+	for _, s := range env.saidNodes(&p.openComments) {
 		if id := Deref(s.ID); id != "" {
 			ids = append(ids, id)
 		}

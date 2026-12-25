@@ -158,7 +158,7 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 			"head": p.HeadRefOid, "teams": teamsField, "team_approved": approved,
 			"queue_url": "https://github.com/" + p.Repository.NameWithOwner + "/queue/" + p.BaseRefName,
 			"author":    author, "creator": p.Login(), "sentry": strings.Join(github.SentryIDs(github.Deref(p.Body)), ","),
-			"title": strings.NewReplacer("\t", " ", "\n", " ").Replace(p.Title),
+			"title": breaks.Replace(p.Title),
 		}
 		if e := p.MergeQueueEntry; e != nil {
 			f["kind"], f["position"], f["state"], f["enqueued_at"] = "queued", strconv.Itoa(e.Position), e.State, e.EnqueuedAt
@@ -579,7 +579,7 @@ func mergeQueue(t *T, args []string) int {
 					m.keys = append(m.keys, pr+":deployed")
 					if m.once(pr + ":deployed") {
 						notifyMerge("normal", "Deployed to production", mr.title+"\n"+pr, mr.url, "", "")
-						appendLine(deployedAt, pr+"\t"+e.released)
+						appendLines(deployedAt, pr+"\t"+e.released)
 						deployedRow(mr, e.released)
 					}
 				case "deploying":

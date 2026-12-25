@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -149,7 +150,7 @@ func metadataOf(ctx context.Context, mcp string) (*metadata, error) {
 			server = r.AuthorizationServers[0]
 		}
 	}
-	status, _, body, err = request(ctx, trimSlash(server)+"/.well-known/oauth-authorization-server", nil, nil, false)
+	status, _, body, err = request(ctx, strings.TrimRight(server, "/")+"/.well-known/oauth-authorization-server", nil, nil, false)
 	if err != nil {
 		return nil, err
 	}
@@ -158,13 +159,6 @@ func metadataOf(ctx context.Context, mcp string) (*metadata, error) {
 		return nil, failed("no OAuth metadata at %s (%d)", server, status)
 	}
 	return &m, nil
-}
-
-func trimSlash(s string) string {
-	for len(s) > 0 && s[len(s)-1] == '/' {
-		s = s[:len(s)-1]
-	}
-	return s
 }
 
 func token(n int) string {

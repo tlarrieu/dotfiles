@@ -94,6 +94,12 @@ func (c *claude) control(subtype string, fields ...any) (string, []byte) {
 	return id, jsonLine(map[string]any{"type": "control_request", "request_id": id, "request": request})
 }
 
+// told: its answer not waited for
+func (c *claude) told(subtype string, fields ...any) []byte {
+	_, b := c.control(subtype, fields...)
+	return b
+}
+
 func (c *claude) set(what, value string) (string, []byte) {
 	if what == "mode" {
 		return c.control("set_permission_mode", "mode", value)
@@ -122,17 +128,11 @@ func (c *claude) mcp(what, name string) (string, []byte) {
 
 func (c *claude) cost() (string, []byte) { return c.control("get_usage") }
 
-func (c *claude) look() []byte {
-	_, b := c.control("get_settings")
-	return b
-}
+func (c *claude) look() []byte { return c.told("get_settings") }
 
 // measure: what /context tells. It may count with the API, so asked only
 // when its messages won't do, not each turn
-func (c *claude) measure() []byte {
-	_, b := c.control("get_context_usage")
-	return b
-}
+func (c *claude) measure() []byte { return c.told("get_context_usage") }
 
 func claudeSettings() []string {
 	if s := filepath.Join(source.ConfigHome(), "claude", "settings.json"); exists(s) {
@@ -141,8 +141,8 @@ func claudeSettings() []string {
 	return nil
 }
 
-func (c *claude) title(about string) (string, []byte) {
-	return c.control("generate_session_title", "description", about, "persist", true)
+func (c *claude) title(about string) []byte {
+	return c.told("generate_session_title", "description", about, "persist", true)
 }
 
 func (c *claude) note(text string) []byte {
@@ -195,10 +195,7 @@ func (c *claude) keeping(b json.RawMessage) {
 	c.interrupting.Store(k.Interrupting)
 }
 
-func (c *claude) hello() []byte {
-	_, b := c.control("initialize")
-	return b
-}
+func (c *claude) hello() []byte { return c.told("initialize") }
 
 func (*claude) prompt(text string, images []string) ([]byte, error) {
 	var content any = text
@@ -226,8 +223,7 @@ func (*claude) prompt(text string, images []string) ([]byte, error) {
 
 func (c *claude) interrupt() []byte {
 	c.interrupting.Store(true)
-	_, b := c.control("interrupt")
-	return b
+	return c.told("interrupt")
 }
 
 // claudeTerminal: its commands about its terminal, none here

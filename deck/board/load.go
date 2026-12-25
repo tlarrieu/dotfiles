@@ -51,12 +51,6 @@ type read struct {
 	why       string
 }
 
-// staleWhy: why a tracker's last refresh failed, as it told (none told,
-// a .stale of before: that it did)
-func staleWhy(script string) string {
-	return cmp.Or(source.StaleWhy(script), "last refresh failed")
-}
-
 func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -145,7 +139,7 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 	r := read{code: code}
 	switch code {
 	case 1:
-		r.why = staleWhy(name)
+		r.why = cmp.Or(source.StaleWhy(name), "last refresh failed")
 	case 2:
 		r.complaint, out = string(out), nil
 	}
@@ -177,9 +171,9 @@ func (l *Loader) status() Status {
 		r := l.reads[name]
 		switch name {
 		case "merge-queue", "review-queue", "local-work", "agents":
-			script := map[string]string{"agents": "agent-list"}[name]
-			if script == "" {
-				script = name
+			script := name
+			if name == "agents" {
+				script = "agent-list"
 			}
 			switch r.code {
 			case 0:

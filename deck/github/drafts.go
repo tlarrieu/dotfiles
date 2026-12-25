@@ -34,7 +34,7 @@ type Pending struct {
 }
 
 // PendingReview: my pending review on repo#number (only I see it, until I
-// submit it): github_pending_review
+// submit it)
 func (c *Client) PendingReview(ctx context.Context, repo string, number int) (*Pending, error) {
 	var a struct {
 		Viewer     struct{ Login string }

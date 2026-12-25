@@ -12,7 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -214,9 +214,8 @@ func (d *daemon) do(q Request) ([]Info, error) {
 		for _, a := range d.agents {
 			infos = append(infos, a.now())
 		}
-		sort.Slice(infos, func(i, j int) bool {
-			a, b := infos[i], infos[j]
-			return a.Started < b.Started || a.Started == b.Started && a.ID < b.ID
+		slices.SortFunc(infos, func(a, b Info) int {
+			return cmp.Or(cmp.Compare(a.Started, b.Started), strings.Compare(a.ID, b.ID))
 		})
 		return infos, nil
 	case "spawn":
