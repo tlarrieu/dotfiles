@@ -200,7 +200,8 @@ func main() {
 	out := &cursorOutput{File: os.Stdout}
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(out))
 	if !*demo { // (it runs none)
-		m.exec = lend(p, out)
+		give := lender(p, out)
+		m.exec, m.job = lend(give), jobRunner(give)
 		m.notify = notifier(agents.Outcome, func(n toldNote) { p.Send(n) })
 	}
 	pics.wake = func() { p.Send(picsWantedMsg{}) }
@@ -225,6 +226,9 @@ func main() {
 		go watchNotes(p, m.notesDir)
 	}
 	_, err := p.Run()
+	for _, j := range m.nvims { // (told on q: see quit)
+		j.hangUp()
+	}
 	m.flushSeen() // (those of the last second: kept too)
 	m.flushLevels()
 	if err != nil {

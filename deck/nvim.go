@@ -2,8 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"os"
-	"os/exec"
 	"strconv"
 	"time"
 
@@ -15,17 +13,27 @@ import (
 
 // t: neovim where the row's checked out, run here, in deck's own terminal,
 // whatever's open there elsewhere; deck at work behind it (see lend.go),
-// back once it quits (nvim_at, see nvimat.go). A pull request checked out
+// back once it quits (nvim_at, see nvimat.go) or is suspended (ctrl+z, see
+// nvimjob.go: t goes back to that one). A pull request checked out
 // nowhere: an agent slot's worktree at its head, held while neovim runs. On
 // a diff's tab, the file there (see nvimFile). A ticket, an issue, nothing
 // checked out: why told
 
+// nvimDir: where t runs neovim on r: its checkout, an agent's row: its
+// worktree ("", or gone: nowhere here)
+func nvimDir(r *board.Row) string {
+	if (r.Dir == "" || !dirExists(r.Dir)) && r.Session != "" {
+		return source.ReadAgent(r.Session).Get("root")
+	}
+	return r.Dir
+}
+
 // openNvim: t on r: where it's checked out; a pull request checked out
 // nowhere, a worktree of its own (see nvimAt)
 func (m *model) openNvim(r *board.Row) tea.Cmd {
-	dir := r.Dir
-	if (dir == "" || !dirExists(dir)) && r.Session != "" { // (an agent's row: its worktree)
-		dir = source.ReadAgent(r.Session).Get("root")
+	dir := nvimDir(r)
+	if j := m.suspendedOn(r); j != nil {
+		dir = j.dir
 	}
 	var args []string
 	pr := detailRow(r)
@@ -76,6 +84,9 @@ func (m *model) gitKey() tea.Cmd {
 		}
 	} else {
 		dir = m.checkoutOf(m.selected())
+		if j := m.suspendedOn(m.selected()); j != nil {
+			dir = j.dir
+		}
 	}
 	if dir == "" {
 		m.say("Checked out nowhere here: no changes to stage")
@@ -121,11 +132,12 @@ func (m *model) gotNvimReady(msg nvimReady) tea.Cmd {
 	case len(msg.Line) == 0 || m.nvimUp || !msg.over && m.dialogOpen("Neovim"):
 		return nil
 	}
-	c := exec.Command(msg.Line[0], msg.Line[1:]...)
-	c.Dir = msg.Dir
-	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr // (see describe)
-	m.nvimUp, m.nvimSince, m.title = true, time.Now(), nvimTitle
-	return tea.Sequence(tea.SetWindowTitle(nvimTitle), m.exec(c, func(err error) tea.Msg { return nvimOver{err} }))
+	j := m.suspendedIn(msg.Dir)
+	if j == nil {
+		return m.runJob(newJob(msg.running))
+	}
+	j.open = msg.Open
+	return m.runJob(j)
 }
 
 func (m *model) gotNvimOver(msg nvimOver) tea.Cmd {

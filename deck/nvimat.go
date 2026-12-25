@@ -23,6 +23,8 @@ import (
 type running struct {
 	Dir  string
 	Line []string
+	Open []string // what it opens, for one suspended there already (see nvimjob.go)
+	PR   string   // the pull request (owner/repo#number) its worktree was taken for ("": none)
 }
 
 // nvimAt: nvim_at (deck's t, see openNvim): the neovim to run in a
@@ -59,9 +61,13 @@ func nvimAt(args []string) (r running, err error) {
 	open := nvimOpen{dir: dir, git: *git}
 	open.pick(*file, *line, *oldFile, *oldLine)
 	if hold {
-		return running{dir, open.held(*pr)}, nil
+		return running{Dir: dir, Line: open.held(*pr), Open: open.excmds(), PR: *pr}, nil
 	}
-	return running{dir, open.command()}, nil
+	r = running{Dir: dir, Line: open.command(), Open: open.excmds()}
+	if *git { // (over what it has, or where it's open already: as nvim's own ctrl+s)
+		r.Open = []string{"below Git", "silent! normal ]/"}
+	}
+	return r, nil
 }
 
 // prWorktree: an agent slot's worktree, detached at pull request pr's

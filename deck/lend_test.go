@@ -64,7 +64,7 @@ func TestLend(t *testing.T) {
 	out := &cursorOutput{File: f}
 	m := &lendModel{told: make(chan string, 8)}
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithInput(in), tea.WithOutput(out), tea.WithoutSignalHandler())
-	m.exec = lend(p, out)
+	m.exec = lend(lender(p, out))
 	ended := make(chan struct{})
 	go func() { defer close(ended); _, _ = p.Run() }()
 	defer func() { p.Quit(); <-ended }()

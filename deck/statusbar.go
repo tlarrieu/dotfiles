@@ -342,6 +342,12 @@ func (m *model) viewBottom() string {
 	if d := m.dirtyMark(); d != "" && w(d)+1+stripLeast <= room {
 		told = " " + d
 	}
+	if j := m.jobsMark(); j != "" && w(told)+w(j)+1+stripLeast <= room {
+		if told != "" {
+			told += " " + dim.Render(sepThin)
+		}
+		told += " " + j
+	}
 	if failed { // (first in the strip, what's left told after it; the row's agent's at its end, by its block)
 		if told != "" {
 			told += " " + dim.Render(sepThin)

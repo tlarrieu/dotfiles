@@ -985,7 +985,7 @@ var keyRows = []struct {
 			{"za", "show / hide done"}, {"gp", "pin projects"}}, nil},
 	}},
 	{"On a row", []keyGroup{
-		{"Actions", [][2]string{{"t", "open in nvim"}, {"o", "open in browser"}, {"yy", "copy link"},
+		{"Actions", [][2]string{{"t", "nvim (ctrl+z: suspend)"}, {"o", "open in browser"}, {"yy", "copy link"},
 			{"A", "my note"}}, nil},
 		{agentGroup, [][2]string{{"f", "start"}, {"i", "prompt"}, {"x", "close"}, {"T", "take over"},
 			{"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
@@ -1137,7 +1137,7 @@ func (m *model) helpKey(k string) tea.Cmd {
 	half := max(m.listHeight()/2, 1)
 	switch k {
 	case "q": // (quits, as from the list)
-		return tea.Quit
+		return m.quit()
 	case "?", "esc":
 		m.help = false
 	case "j", "down":
@@ -1223,7 +1223,7 @@ type colsKept struct {
 func (m *model) measure() columns {
 	var c columns
 	for _, r := range m.visible {
-		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r), m.unseen(r), m.drafted(r), 0)))
+		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, 0)))
 		switch {
 		case r.Number != 0 || r.Issue != nil || r.Ticket != nil:
 			c.lead = max(c.lead, statusW)
@@ -1241,7 +1241,7 @@ const statusW = 5
 
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
 // over two cells, each in its own style
-func indicators(r *board.Row, fade bool, e egg, unseen, drafted bool, g glow) string {
+func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, g glow) string {
 	paint := func(s lipgloss.Style, t string) string {
 		s = glowed(s, g)
 		if fade {
@@ -1279,6 +1279,9 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted bool, g glow) st
 		for _, c := range changeMarks(shortCount, r.Changed, r.Lines.Added, r.Lines.Changed, r.Lines.Removed) {
 			out = append(out, paint(c.style.Faint(r.Tended || r.Session != ""), c.text)) // (an agent on them: dimmed)
 		}
+	}
+	if nvim { // a neovim suspended there (see nvimjob.go)
+		out = append(out, paint(green, gNvim))
 	}
 	// A ticket's labels' glyphs, those set (in the projects' view: all its
 	// labels in the Ticket tab, as the stages' view's), then its assignee (in either view): me in the
@@ -1423,7 +1426,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if m.mode == nextMode { // how long it has waited, at its level
 		since = board.Span(m.now.Sub(m.levelAt(r)), false, false)
 	}
-	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), g), c.ind) + " " + padLeft(paint(dim, since), c.time)
+	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, g), c.ind) + " " + padLeft(paint(dim, since), c.time)
 	titleW := max(width-w(left)-w(right)-1, 8)
 	// In its agent's color, as its face (an idle one's, dimmed: no color);
 	// red, as its egg, for one not started

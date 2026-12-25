@@ -103,6 +103,8 @@ type model struct {
 	counts       map[string]dirCount // the agents' checkouts' changes, by directory; one counted now (see countAgents)
 	counting     bool
 	nvimSince    time.Time                  // (since when)
+	nvims        []*nvimJob                 // the neovims suspended, the last one last (see nvimjob.go)
+	quitBy       time.Time                  // q, told of those, quits until then (see quit)
 	nvimUp       bool                       // neovim given the terminal (t, c, ctrl+,: see nvim.go, describe.go, editsettings.go)
 	detailFull   bool                       // the details across the window, the list hidden (tab, see panes)
 	sessionBase  map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
@@ -287,12 +289,13 @@ type model struct {
 	act     func(env []string, name string, args ...string) (exited <-chan error, err error)
 	sh      func(fn string, args ...string) (string, error)
 	refresh func(trackers ...string) tea.Cmd
-	login   func() error                                     // Linear's portal signed in to, in the browser (see signin.go)
-	where   func(session string) (path, harness string)      // nil: no transcript read
-	focus   func(url string) bool                            // see focusPage
-	clip    func(text string) error                          // the clipboard given it (see copyText)
-	exec    func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd // a program given the terminal (see describe.go)
-	notify  func(failed bool, text string)                   // a notification (see told); nil: the bottom line
+	login   func() error                                                         // Linear's portal signed in to, in the browser (see signin.go)
+	where   func(session string) (path, harness string)                          // nil: no transcript read
+	focus   func(url string) bool                                                // see focusPage
+	clip    func(text string) error                                              // the clipboard given it (see copyText)
+	exec    func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd                     // a program given the terminal (see describe.go)
+	job     func(j *nvimJob, done func(stopped bool, err error) tea.Msg) tea.Cmd // a neovim, that ctrl+z suspends (see nvimjob.go)
+	notify  func(failed bool, text string)                                       // a notification (see told); nil: the bottom line
 	// The failing checks' logs, excerpted, by job page; those being read
 	// (see checklog.go)
 	jobLogs     map[string][]logLine
@@ -1303,6 +1306,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotNvimReady(msg)
 	case nvimOver:
 		return m, m.gotNvimOver(msg)
+	case nvimStopped:
+		return m, m.gotNvimStopped(msg)
 	case notesSpawned:
 		m.gotNotesSpawned(msg)
 	case spawnEndedMsg:
@@ -1624,7 +1629,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	}
 	switch k {
 	case "q", "à": // (à: my vim's; ctrl+c: whatever is open, see above)
-		return tea.Quit
+		return m.quit()
 	case "esc": // the search's matches lit no more, else the filter cleared (full screen: kept, tab leaves it); never quits (q does)
 		if m.search.query != "" {
 			m.search.query = ""

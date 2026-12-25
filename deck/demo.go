@@ -341,6 +341,11 @@ func newDemo(filter string) *model {
 	m.focus = func(string) bool { return false }
 	m.clip = func(string) error { return nil }
 	m.exec = func(*exec.Cmd, tea.ExecCallback) tea.Cmd { m.say("No review in the demo"); return nil }
+	m.job = func(*nvimJob, func(bool, error) tea.Msg) tea.Cmd {
+		m.nvimUp = false
+		m.say("No neovim in the demo")
+		return nil
+	}
 	return m
 }
 

@@ -115,6 +115,7 @@ const (
 	gWarning   = "" // > [!WARNING]
 	gCaution   = "" // > [!CAUTION]
 	gFilter    = "󰈳"
+	gNvim      = "" // linux neovim: a neovim suspended (see nvimjob.go)
 )
 
 // md magnify: the search (see search.go)

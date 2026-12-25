@@ -27,7 +27,7 @@ func kittyAt(dir string) (running, error) {
 		_ = exec.Command("kitty", "@", "--to", best.socket, "focus-window", "--match", fmt.Sprint("id:", best.id)).Run()
 		return running{}, nil
 	}
-	return running{dir, nvimOpen{dir: dir}.command()}, nil
+	return running{Dir: dir, Line: nvimOpen{dir: dir}.command()}, nil
 }
 
 // kittyWindow: a kitty window: its kitty's socket, its OS window (an X

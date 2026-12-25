@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"os/exec"
 	"sync"
 	"time"
@@ -12,26 +13,32 @@ import (
 // board reloading, its agents followed, what it had under way carrying on.
 // Not tea.ExecProcess: Bubble Tea's loop waits there for what it runs
 
-// lend: what m.exec is: c run in p's terminal, on out, from a command's
-// goroutine; done's message once it's over, the terminal deck's again. One
-// at a time
-func lend(p *tea.Program, out *cursorOutput) func(*exec.Cmd, tea.ExecCallback) tea.Cmd {
+// lender: p's terminal, on out, given to what run runs, from a command's
+// goroutine; deck's again once it returns. One at a time
+func lender(p *tea.Program, out *cursorOutput) func(run func() error) error {
 	var one sync.Mutex
-	return func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
-		return func() tea.Msg {
-			one.Lock()
-			defer one.Unlock()
-			err := p.ReleaseTerminal() // (its frames kept from it: its renderer stopped)
-			if err == nil {
-				out.lent.Store(true) // (the rest it writes: a title, say)
-				err = c.Run()
-				out.lent.Store(false)
-			}
-			if back := p.RestoreTerminal(); err == nil {
-				err = back
-			}
-			return done(err)
+	return func(run func() error) error {
+		one.Lock()
+		defer one.Unlock()
+		err := p.ReleaseTerminal() // (its frames kept from it: its renderer stopped)
+		if err == nil {
+			out.lent.Store(true) // (the rest it writes: a title, say)
+			err = run()
+			out.lent.Store(false)
 		}
+		if back := p.RestoreTerminal(); back != nil {
+			go p.Quit() // (no terminal anymore, its window closed: neovim alone was told, see nvimJob)
+			err = cmp.Or(err, back)
+		}
+		return err
+	}
+}
+
+// lend: what m.exec is: c run in deck's terminal (see lender), done's
+// message once it's over
+func lend(give func(func() error) error) func(*exec.Cmd, tea.ExecCallback) tea.Cmd {
+	return func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
+		return func() tea.Msg { return done(give(c.Run)) }
 	}
 }
 

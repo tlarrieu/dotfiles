@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -180,12 +179,13 @@ func TestNvimHere(t *testing.T) {
 	m, s := linesModel(t, 150)
 	dir := checkedOut(t, m)
 	var ran []string
-	m.exec = func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
-		ran = append(ran, c.Dir+": "+strings.Join(c.Args, " "))
+	t.Setenv("XDG_RUNTIME_DIR", "") // (no socket)
+	m.job = func(j *nvimJob, done func(bool, error) tea.Msg) tea.Cmd {
+		ran = append(ran, j.cmd.Dir+": "+strings.Join(j.cmd.Args, " "))
 		if !m.nvimUp {
 			t.Error("not told neovim has the terminal")
 		}
-		return func() tea.Msg { return done(nil) }
+		return func() tea.Msg { return done(false, nil) }
 	}
 	m.Update(m.neovim("kitty_at", dir)())
 	if len(ran) != 0 {
@@ -244,8 +244,12 @@ func TestNvimGitAnywhere(t *testing.T) {
 			}
 			dir := checkedOut(t, m)
 			s.replies["work_uncommitted"] = `{"Files":0}`
-			ran, over := 0, tea.ExecCallback(nil)
-			m.exec = func(_ *exec.Cmd, done tea.ExecCallback) tea.Cmd { ran++; over = done; return nil }
+			ran, over := 0, (func(error) tea.Msg)(nil)
+			m.job = func(_ *nvimJob, done func(bool, error) tea.Msg) tea.Cmd {
+				ran++
+				over = func(err error) tea.Msg { return done(false, err) }
+				return nil
+			}
 			c.open(t, m)
 			m.View()
 			before := m.View()
@@ -325,8 +329,11 @@ func TestNvimGitOverAgent(t *testing.T) {
 				}
 				return sh(fn, args...)
 			}
-			over := tea.ExecCallback(nil)
-			m.exec = func(_ *exec.Cmd, done tea.ExecCallback) tea.Cmd { over = done; return nil }
+			over := (func(error) tea.Msg)(nil)
+			m.job = func(_ *nvimJob, done func(bool, error) tea.Msg) tea.Cmd {
+				over = func(err error) tea.Msg { return done(false, err) }
+				return nil
+			}
 			drain(m, m.fetchDetails()) // (its checkout's work told, first)
 			m.View()
 			before := m.View()
