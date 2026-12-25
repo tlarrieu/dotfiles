@@ -344,26 +344,10 @@ const failingTail = 256 << 10
 // Failing: whether the last FailingRuns tool results of the current turn
 // (since my last prompt) all failed. Unreadable: no.
 func Failing(path string) bool {
-	f, err := os.Open(path)
+	entries, _, _, err := read(path, 0, failingTail)
 	if err != nil {
 		return false
 	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	from := max(st.Size()-failingTail, 0)
-	data, err := io.ReadAll(io.NewSectionReader(f, from, st.Size()-from))
-	if err != nil {
-		return false
-	}
-	if from > 0 { // mid-line: from the next one
-		if i := bytes.IndexByte(data, '\n'); i >= 0 {
-			data = data[i+1:]
-		}
-	}
-	entries := Parse(data[:bytes.LastIndexByte(data, '\n')+1])
 	failed := 0
 	for i := len(entries) - 1; i >= 0 && failed < FailingRuns; i-- {
 		switch e := entries[i]; e.Kind {

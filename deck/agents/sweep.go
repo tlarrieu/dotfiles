@@ -42,13 +42,15 @@ func ours() map[int]bool {
 	return m
 }
 
+func within(path, dir string) bool { return path == dir || strings.HasPrefix(path, dir+"/") }
+
 // processes: those running within worktree dir (their cwd), but ours
 func processes(dir string, mine map[int]bool) []int {
 	cwds, _ := filepath.Glob("/proc/[0-9]*/cwd")
 	var out []int
 	for _, c := range cwds {
 		target, err := os.Readlink(c)
-		if err != nil || target != dir && !strings.HasPrefix(target, dir+"/") {
+		if err != nil || !within(target, dir) {
 			continue
 		}
 		if pid, err := strconv.Atoi(filepath.Base(filepath.Dir(c))); err == nil && !mine[pid] {
@@ -70,7 +72,7 @@ func busyIn(dir string, mine map[int]bool) bool {
 // toResume: whether a daemon's agent works in worktree dir, not running
 // maybe: the daemon, restarted, resumes it
 func toResume(dir string) bool {
-	return slices.ContainsFunc(wire.AllKept(), func(k wire.Kept) bool { return k.Dir == dir || strings.HasPrefix(k.Dir, dir+"/") })
+	return slices.ContainsFunc(wire.AllKept(), func(k wire.Kept) bool { return within(k.Dir, dir) })
 }
 
 func stopIn(dir string, mine map[int]bool) {
@@ -330,9 +332,6 @@ func slotBranches(slot string) []string {
 // notifyAgents: a notification about agents in general, not a session's
 func notifyAgents(body string) {
 	h := Harness()
-	args := []string{"--app-name=agents"}
-	if icon := brand(h, "icon"); icon != "" {
-		args = append(args, "--icon="+icon)
-	}
+	args := append([]string{"--app-name=agents"}, iconOf(h)...)
 	_ = exec.Command("notify-send", append(args, brand(h, "label"), body)...).Run()
 }

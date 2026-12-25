@@ -47,7 +47,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			URL: "https://linear.app/acme/issue/" + lower(t.ID), Home: "/c/api", Ticket: t, NeedsMe: needsMe, Faded: !needsMe}
 	}
 	pr := func(r *board.Row) *board.Row {
-		r.Key, r.Sized = "pr:"+r.Repo+"#"+itoa(r.Number), true
+		r.Key, r.Sized = "pr:"+prName(r), true
 		r.Creator = "alice"
 		if r.Group == board.Review {
 			r.Creator = r.Author

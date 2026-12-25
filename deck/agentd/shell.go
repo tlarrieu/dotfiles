@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -30,11 +29,7 @@ func (a *agent) shell(line string) error {
 	if a.over || a.stopping {
 		return errors.New("it's gone")
 	}
-	env := a.kept.Env
-	if len(env) == 0 {
-		env = os.Environ()
-	}
-	env = append(environment(env), a.kept.Own...)
+	env := append(environment(orOurs(a.kept.Env)), a.kept.Own...)
 	shell := "bash"
 	for _, e := range env {
 		if s, ok := strings.CutPrefix(e, "SHELL="); ok && slices.Contains([]string{"bash", "zsh"}, filepath.Base(s)) {

@@ -4,6 +4,7 @@ package board
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -287,7 +288,7 @@ func prKey(repo, number string) string { return repo + "#" + number }
 
 func (b *builder) mainAgent() string {
 	agent := ""
-	for _, s := range sortedKeys(b.states) {
+	for _, s := range slices.Sorted(maps.Keys(b.states)) {
 		if b.in.MainCheckout != "" && b.in.AgentFiles[s].Get("root") == b.in.MainCheckout {
 			agent = s
 		}
@@ -344,7 +345,7 @@ func (b *builder) findLocalWork() {
 		placed[mainAgent] = mainAgent != ""
 	}
 	// In a worktree none of local-work's records holds
-	for _, s := range sortedKeys(b.agentPRs) {
+	for _, s := range slices.Sorted(maps.Keys(b.agentPRs)) {
 		pr := b.agentPRs[s]
 		if !listed[pr] || placed[s] {
 			continue
@@ -400,25 +401,20 @@ func (b *builder) findAsked() {
 func (b *builder) findLooseAgents() {
 	listed, onWork := b.listed, map[string]bool{}
 	for _, w := range b.localWork {
-		onWork[w.agent] = w.agent != "-"
+		onWork[w.agent] = true
 	}
 	for _, w := range b.headsAt {
-		onWork[w.agent] = onWork[w.agent] || w.agent != "-"
+		onWork[w.agent] = true
 	}
 	for _, ws := range b.places {
 		for _, w := range ws {
-			onWork[w.agent] = onWork[w.agent] || w.agent != "-"
+			onWork[w.agent] = true
 		}
 	}
 	for _, a := range b.in.Agents {
 		s, pr := a.Get("session"), a.Get("pr")
-		if onWork[s] {
+		if s != "-" && onWork[s] || pr != "-" && listed[pr] {
 			continue
-		}
-		if pr != "-" {
-			if listed[pr] {
-				continue
-			}
 		}
 		b.loose = append(b.loose, a)
 	}
@@ -929,27 +925,13 @@ func (b *builder) order() []*Row {
 	}
 	sort.SliceStable(units, func(i, j int) bool {
 		a, b := rank(units[i]), rank(units[j])
-		for k := range a {
-			if a[k] != b[k] {
-				return a[k] < b[k]
-			}
-		}
-		return false
+		return slices.Compare(a[:], b[:]) < 0
 	})
 	var out []*Row
 	for _, u := range units {
 		out = append(out, u.rows...)
 	}
 	return out
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // Span: a duration on one unit, to keep the time column narrow: 42s (with

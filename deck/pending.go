@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"path/filepath"
 	"strings"
 
@@ -92,7 +91,7 @@ func (m *model) fetchPending() tea.Cmd {
 	return func() tea.Msg {
 		out, err := sh("work_pending", dir)
 		if err != nil {
-			return diffMsg{key: key, err: "git diff failed: " + firstLine(cmp.Or(out, err.Error()))}
+			return diffMsg{key: key, err: "git diff failed: " + whyOf(out, err)}
 		}
 		head, rest, _ := strings.Cut(out, "\n")
 		d := parseDiff(rest)

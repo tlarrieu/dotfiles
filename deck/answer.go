@@ -194,13 +194,7 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 			}
 		}
 	case "pgup", "pgdown":
-		for range max(m.listHeight()/2, 1) {
-			if k == "pgup" {
-				m.detailUp()
-			} else {
-				m.detailDown()
-			}
-		}
+		m.detailScroll(k == "pgup", max(m.listHeight()/2, 1))
 	case "enter":
 		return m.choose(r, a, cs)
 	default:

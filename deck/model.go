@@ -574,7 +574,7 @@ func (m *model) sameIn(v mode, r *board.Row) string {
 	if r.Number == 0 {
 		return ""
 	}
-	pr := r.Repo + "#" + itoa(r.Number)
+	pr := prName(r)
 	attached := ""
 	for _, t := range m.rows {
 		switch {
@@ -773,6 +773,16 @@ func (m *model) detailUp() {
 	}
 }
 
+func (m *model) detailScroll(up bool, lines int) {
+	for range lines {
+		if up {
+			m.detailUp()
+		} else {
+			m.detailDown()
+		}
+	}
+}
+
 func (m *model) detailEdge(end bool) {
 	m.fileOn = ""
 	if end == m.fromEnd() {
@@ -829,13 +839,7 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 		m.move(m.cursor + dir)
 		return true
 	}
-	for range wheelLines {
-		if dir > 0 {
-			m.detailDown()
-		} else {
-			m.detailUp()
-		}
-	}
+	m.detailScroll(dir <= 0, wheelLines)
 	return true
 }
 
@@ -1115,8 +1119,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case projectMsg:
 		return m, m.openProject(msg)
 	case showMsg:
-		m.wanted, m.wantedAt = string(msg), time.Now()
-		return m, m.showWanted()
+		return m, m.wantAgent(string(msg))
 	case liveMsg:
 		return m, m.gotLive(msg)
 	case transcriptMsg:
@@ -1421,15 +1424,13 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	}
 	if m.filtering {
 		switch k {
-		case "enter", "down", "up":
+		case "enter", "down", "up", "esc":
 			m.filtering = false
 			m.filter.Blur()
-			return nil
-		case "esc":
-			m.filtering = false
-			m.filter.Blur()
-			m.filter.SetValue("")
-			m.refilter()
+			if k == "esc" {
+				m.filter.SetValue("")
+				m.refilter()
+			}
 			return nil
 		}
 		var cmd tea.Cmd
@@ -1497,13 +1498,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.jumpHunk(2)
 			return nil
 		case "ctrl+d", "ctrl+u":
-			for range half {
-				if k == "ctrl+u" {
-					m.detailUp()
-				} else {
-					m.detailDown()
-				}
-			}
+			m.detailScroll(k == "ctrl+u", half)
 			return nil
 		case "þ", "ß":
 			dir := map[string]int{"þ": 1, "ß": -1}[k]
@@ -1518,12 +1513,6 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				return nil
 			}
 		case "Þ", "ẞ": // the list's sections: not full screen
-			return nil
-		case "ctrl+k":
-			m.alternate(m.selected())
-			return nil
-		case "ctrl+t":
-			m.pickFile(m.selected())
 			return nil
 		}
 	}
@@ -1547,13 +1536,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.move(m.cursor - 1)
 	case "pgdown", "pgup": // the details shown, half their height (drawn: kept in them)
 		if m.detailShown() {
-			for range half {
-				if k == "pgup" {
-					m.detailUp()
-				} else {
-					m.detailDown()
-				}
-			}
+			m.detailScroll(k == "pgup", half)
 		}
 	case "g", "z", "y":
 		m.chord = k

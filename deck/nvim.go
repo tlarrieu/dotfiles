@@ -38,7 +38,7 @@ func (m *model) openNvim(r *board.Row) tea.Cmd {
 		m.say("Nothing checked out there (f: an agent on it, i: one on your prompt)")
 		return nil
 	case pr != nil && prRow(pr):
-		args, dir = append(args, "--pr", pr.Repo+"#"+itoa(pr.Number)), ""
+		args, dir = append(args, "--pr", prName(pr)), ""
 		if d := m.diffs[diffKey(r)]; d != nil && d.head != "" {
 			args = append(args, "--head", d.head)
 		}

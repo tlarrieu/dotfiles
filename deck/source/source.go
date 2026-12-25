@@ -238,14 +238,13 @@ func Cached(script string) ([]byte, int) {
 
 // StaleWhy: "": none told
 func StaleWhy(script string) string {
-	for _, t := range Trackers {
-		if t.Script == script {
-			data, _ := os.ReadFile(filepath.Join(StateHome(), t.Dir, ".stale"))
-			why, _, _ := strings.Cut(strings.TrimSpace(string(data)), "\n")
-			return why
-		}
+	dir := StateDir(script)
+	if dir == "" {
+		return ""
 	}
-	return ""
+	data, _ := os.ReadFile(filepath.Join(dir, ".stale"))
+	why, _, _ := strings.Cut(strings.TrimSpace(string(data)), "\n")
+	return why
 }
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }

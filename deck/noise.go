@@ -168,8 +168,8 @@ func globRegexp(p string) string {
 
 // prNoise: r's pull request's noise (nil: none, local work)
 func (m *model) prNoise(r *board.Row) func(path string) bool {
-	pr := detailRow(r)
-	if workDiff(r) || pr == nil || !prRow(pr) {
+	pr := diffPR(r)
+	if pr == nil {
 		return nil
 	}
 	return noiseMatcher(m.noise[pr.Repo])

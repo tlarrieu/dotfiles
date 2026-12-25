@@ -37,8 +37,8 @@ type viewSyncedMsg struct {
 
 // fetchViewed: GitHub's marks for r's files; nil: not a pull request.
 func (m *model) fetchViewed(r *board.Row) tea.Cmd {
-	pr := detailRow(r)
-	if workDiff(r) || pr == nil || !prRow(pr) {
+	pr := diffPR(r)
+	if pr == nil {
 		return nil
 	}
 	sh, key := m.sh, detailKey(r)
@@ -149,9 +149,15 @@ func (m *model) fileAtop() int {
 	return -1
 }
 
+// flipViewed: whether it's viewed now
+func (m *model) flipViewed(key, path string) bool {
+	viewed, _ := m.viewedState(key)(path)
+	m.viewedOf(key).want[path] = !viewed
+	return !viewed
+}
+
 func (m *model) toggleViewed(r *board.Row) tea.Cmd {
-	pr := detailRow(r)
-	if m.shownTab() != tabDiff || !m.detailShown() || workDiff(r) || pr == nil || !prRow(pr) {
+	if m.shownTab() != tabDiff || !m.detailShown() || diffPR(r) == nil {
 		m.say("w marks a pull request's file viewed, on its Code tab")
 		return nil
 	}
@@ -163,12 +169,10 @@ func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 		return nil
 	}
 	key, path := detailKey(r), m.paneFiles[at].path
-	v := m.viewedOf(key)
-	viewed, _ := m.viewedState(key)(path)
-	v.want[path] = !viewed
+	viewed := m.flipViewed(key, path)
 	m.search.openFile = "" // the search's opened: as it's marked
 	m.fileJump = path
-	if !viewed && at+1 < len(m.paneFiles) {
+	if viewed && at+1 < len(m.paneFiles) {
 		m.fileJump = m.paneFiles[at+1].path
 	}
 	return m.syncViewed(key, path)

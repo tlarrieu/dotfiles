@@ -356,30 +356,29 @@ func Do(q Request) error {
 }
 
 func Answer(q Request) (Reply, error) {
-	var r Reply
-	var err error
-	for range 20 { // restarting: a moment
-		if r, err = do(q); err == nil || err.Error() != Restarting {
+	return throughRestart(func() (Reply, error) { return do(q) })
+}
+
+func Spawn(q Request) (Reply, error) {
+	return throughRestart(func() (Reply, error) {
+		c, err := DialStarted()
+		if err != nil {
+			return Reply{}, err
+		}
+		defer c.Close()
+		return c.Ask(q)
+	})
+}
+
+// throughRestart: the daemon restarting takes a moment: asked again
+func throughRestart(ask func() (Reply, error)) (r Reply, err error) {
+	for range 20 {
+		if r, err = ask(); err == nil || err.Error() != Restarting {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	return r, err
-}
-
-func Spawn(q Request) (Reply, error) {
-	for i := 0; ; i++ {
-		c, err := DialStarted()
-		if err != nil {
-			return Reply{}, err
-		}
-		r, err := c.Ask(q)
-		c.Close()
-		if err == nil || err.Error() != Restarting || i == 20 {
-			return r, err
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
 }
 
 // MCPWait: connecting to an MCP server takes up to 30 seconds, Claude's own

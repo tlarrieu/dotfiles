@@ -305,7 +305,7 @@ func (d *daemon) adopt(session string) (*agent, error) {
 	if busy {
 		return nil, errors.New("deck runs it already")
 	}
-	defer func() { d.mu.Lock(); delete(d.resuming, session); d.mu.Unlock() }()
+	defer d.resumed(session)
 
 	s := source.ReadAgent(session)
 	h := s.Get("harness")

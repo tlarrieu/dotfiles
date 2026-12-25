@@ -37,10 +37,7 @@ func (c *claude) command(session string, q Request) []string {
 		// a word
 		"--permission-prompts", "host", "--permission-prompt-tool", "stdio"}
 	// the settings fish's claude has, its hooks
-	if s := filepath.Join(source.ConfigHome(), "claude", "settings.json"); exists(s) {
-		line = append(line, "--settings", s)
-	}
-	line = append(line, q.Args...)
+	line = append(append(line, claudeSettings()...), q.Args...)
 	if q.Context != "" { // kept by its session: resumed, there still
 		line = append(line, "--append-system-prompt", q.Context)
 	}
@@ -135,6 +132,13 @@ func (c *claude) look() []byte {
 func (c *claude) measure() []byte {
 	_, b := c.control("get_context_usage")
 	return b
+}
+
+func claudeSettings() []string {
+	if s := filepath.Join(source.ConfigHome(), "claude", "settings.json"); exists(s) {
+		return []string{"--settings", s}
+	}
+	return nil
 }
 
 func (c *claude) title(about string) (string, []byte) {

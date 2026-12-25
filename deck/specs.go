@@ -109,8 +109,8 @@ func (m *model) pairedSpans(spans []fileSpan) []fileSpan {
 // prSpecs: whether a path of r's pull request is a spec (nil: none,
 // local work)
 func (m *model) prSpecs(r *board.Row) func(path string) bool {
-	pr := detailRow(r)
-	if workDiff(r) || pr == nil || !prRow(pr) {
+	pr := diffPR(r)
+	if pr == nil {
 		return nil
 	}
 	return noiseMatcher(m.specs)

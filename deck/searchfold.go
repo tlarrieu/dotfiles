@@ -305,7 +305,6 @@ func (m *model) talkFolds(row string, d *detail, q string) []fold {
 	if s.foldsFor != (foldsKey{row, q, m.gen}) {
 		s.foldsFor, s.foldCounts = foldsKey{row, q, m.gen}, map[string]foldSize{}
 	}
-	const wide = 100
 	// size: a fold's matches (n), its lines at the tab's width, and those
 	// before its first stop.
 	size := func(id string, inner int) foldSize {
@@ -313,18 +312,11 @@ func (m *model) talkFolds(row string, d *detail, q string) []fold {
 			return z
 		}
 		z := foldSize{}
-		count := func(lines []string) int {
-			at := make([]searchLine, len(lines))
-			for i, l := range lines {
-				at[i] = newSearchLine(l, wide)
-			}
-			return len(findAll(at, q))
-		}
 		for _, t := range d.Threads {
 			if t.ID == id && t.Resolved {
 				t.Unfolded = true
 				lines, _ := threadLinesStops(t, wide, m.now, time.Time{})
-				z.n = count(lines)
+				z.n = matchesIn(lines, q)
 				lines, stops := threadLinesStops(t, inner, m.now, m.lookSince)
 				z.lines = len(lines)
 				if len(stops) > 0 {
@@ -334,7 +326,7 @@ func (m *model) talkFolds(row string, d *detail, q string) []fold {
 		}
 		for _, h := range d.Hidden {
 			if h.ID == id {
-				z.n = count(hiddenLines(h, true, m.now, wide))
+				z.n = matchesIn(hiddenLines(h, true, m.now, wide), q)
 				z.lines = len(hiddenLines(h, true, m.now, inner))
 			}
 		}

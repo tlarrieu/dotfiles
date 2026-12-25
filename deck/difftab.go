@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -66,6 +65,14 @@ func diffKey(r *board.Row) string {
 
 func workDiff(r *board.Row) bool { return strings.HasPrefix(diffKey(r), "work:") }
 
+// diffPR: the pull request whose diff r shows; nil: none, local work's
+func diffPR(r *board.Row) *board.Row {
+	if pr := detailRow(r); pr != nil && prRow(pr) && !workDiff(r) {
+		return pr
+	}
+	return nil
+}
+
 // codeShown: whether r has a Code tab. A pull request's always does; local
 // work's, once fetched, if something changed.
 func (m *model) codeShown(r *board.Row) bool {
@@ -125,7 +132,7 @@ func (m *model) fetchDiff() tea.Cmd {
 			if fn == "work_diff" {
 				why = "git diff failed: "
 			}
-			return diffMsg{key: key, err: why + firstLine(cmp.Or(out, err.Error()))}
+			return diffMsg{key: key, err: why + whyOf(out, err)}
 		}
 		d := parseDiff(out)
 		d.head = head
@@ -249,7 +256,7 @@ type codeView struct {
 func (m *model) codeView(r *board.Row) codeView {
 	key := detailKey(r)
 	view := codeView{noise: m.prNoise(r), specs: m.prSpecs(r), hideNoise: m.noiseHidden.on(key), focus: m.full()}
-	if view.noise != nil || view.specs != nil || prRow(detailRow(r)) && !workDiff(r) {
+	if view.noise != nil || view.specs != nil || diffPR(r) != nil {
 		view.viewed = m.viewedState(key)
 	}
 	return m.searchView(view)
@@ -626,9 +633,7 @@ func threadRank(t thread) int {
 	switch {
 	case t.Draft, t.Note > 0 && !t.NoteSent:
 		return 2
-	case t.NoteSent:
-		return 1
-	case t.Resolved:
+	case t.NoteSent, t.Resolved:
 		return 1
 	}
 	return 3

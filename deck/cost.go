@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
@@ -47,7 +46,7 @@ func (m *model) askCost(r *board.Row) tea.Cmd {
 	return func() tea.Msg {
 		told, err := askAgentd(sh, "agent_cost", session)
 		if err == nil && told.Spent == nil {
-			err = errors.New("it told nothing")
+			err = errToldNothing
 		}
 		return costMsg{r, told.Spent, err}
 	}

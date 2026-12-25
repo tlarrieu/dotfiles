@@ -19,16 +19,14 @@ import (
 	"deck/source"
 )
 
-// js: code (an async arrow function) run in the portal, with p() at hand to
+// JS: code (an async arrow function) run in the portal, with p() at hand to
 // read a Linear tool's answer; what it returns, as JSON (a string: as it
 // is).
-func js(ctx context.Context, code string) (string, error) {
+func JS(ctx context.Context, code string) (string, error) {
 	code = "async () => { const p = x => Array.isArray(x) ? JSON.parse(x[0].text) : (typeof x === 'string' ? JSON.parse(x) : x); return await (" +
 		code + ")(); }"
 	return call(ctx, "portal_codemode_execute", map[string]string{"code": code})
 }
-
-func JS(ctx context.Context, code string) (string, error) { return js(ctx, code) }
 
 // call: a tool of the portal called (tests: their own)
 var call = mcp.Call
@@ -80,7 +78,7 @@ func Issue(ctx context.Context, id string) (string, error) {
 			known = lit(m)
 		}
 	}
-	out, err := js(ctx, `async () => {
+	out, err := JS(ctx, `async () => {
     const id = `+lit(id)+`, known = `+known+`;
     const [issue, comments, me] = await Promise.all([
       codemode.linear_mcp_server_get_issue({id, includeRelations: true}).then(p),
@@ -136,7 +134,7 @@ func Save(ctx context.Context, id, fields string) (string, error) {
 	if err := json.Unmarshal([]byte(fields), &f); err != nil || f == nil || json.Compact(&compact, []byte(fields)) != nil {
 		return "", errors.New("not a JSON object: " + fields)
 	}
-	return js(ctx, `async () => {
+	return JS(ctx, `async () => {
     const saved = p(await codemode.linear_mcp_server_save_issue({...`+compact.String()+`, id: `+lit(id)+`}));
     return saved.identifier || saved.id || true;
   }`)
@@ -144,7 +142,7 @@ func Save(ctx context.Context, id, fields string) (string, error) {
 
 // Comment: parent: its thread's first comment's id
 func Comment(ctx context.Context, id, body, parent string) (string, error) {
-	return js(ctx, `async () => {
+	return JS(ctx, `async () => {
     const args = {issueId: `+lit(id)+`, body: `+lit(body)+`};
     const parent = `+lit(parent)+`;
     if (parent) args.parentId = parent;
@@ -154,7 +152,7 @@ func Comment(ctx context.Context, id, body, parent string) (string, error) {
 }
 
 func EditComment(ctx context.Context, id, body string) (string, error) {
-	return js(ctx, `async () => {
+	return JS(ctx, `async () => {
     const saved = p(await codemode.linear_mcp_server_save_comment({id: `+lit(id)+`, body: `+lit(body)+`}));
     return saved.id || true;
   }`)
@@ -162,7 +160,7 @@ func EditComment(ctx context.Context, id, body string) (string, error) {
 
 // Labels: the team's own and the workspace's, a line each, groups left out
 func Labels(ctx context.Context, team string) (string, error) {
-	return js(ctx, `async () => {
+	return JS(ctx, `async () => {
     const team = `+lit(team)+`, out = [];
     for (let cursor, n = 0; n < 10; n++) {
       const r = p(await codemode.linear_mcp_server_list_issue_labels({team, limit: 100, ...(cursor ? {cursor} : {})}));
@@ -183,7 +181,7 @@ func Members(ctx context.Context, team string) (string, error) {
 	if agents == nil {
 		agents = []string{}
 	}
-	return js(ctx, `async () => {
+	return JS(ctx, `async () => {
     const team = `+lit(team)+`, agentNames = `+lit(agents)+`;
     // Every page of them (Linear tells 50 at a time), me asked meanwhile
     const users = async () => {
@@ -215,7 +213,7 @@ func Members(ctx context.Context, team string) (string, error) {
 
 // States: a line each: id, name, type, tab separated
 func States(ctx context.Context, team string) (string, error) {
-	return js(ctx, `async () => {
+	return JS(ctx, `async () => {
     const team = `+lit(team)+`;
     const types = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled', 'duplicate'];
     const started = n => /validat|verif|\bQA\b/i.test(n) ? 3 : /review/i.test(n) ? 2 : /hold/i.test(n) ? 1 : 0;

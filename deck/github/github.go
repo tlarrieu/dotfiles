@@ -94,16 +94,13 @@ func (c *Client) Query(ctx context.Context, query string, vars map[string]any, o
 // REST: a REST call (path: repos/o/r/pulls/1, say), body sent as JSON
 // (nil: none), its answer decoded into out (nil: dropped)
 func (c *Client) REST(ctx context.Context, method, path string, body, out any) error {
-	var sent *bytes.Reader
+	var sent io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
 		if err != nil {
 			return err
 		}
 		sent = bytes.NewReader(data)
-	}
-	if sent == nil {
-		return c.rest.DoWithContext(ctx, method, path, nil, out)
 	}
 	return c.rest.DoWithContext(ctx, method, path, sent, out)
 }

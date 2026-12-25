@@ -30,11 +30,7 @@ func spawnNotify(state, body string) {
 	if state == "failed" {
 		urgency = "critical"
 	}
-	args := []string{"--app-name=agents.spawn." + state}
-	if icon := brand(h, "icon"); icon != "" {
-		args = append(args, "--icon="+icon)
-	}
-	args = append(args, "--urgency="+urgency)
+	args := append([]string{"--app-name=agents.spawn." + state, "--urgency=" + urgency}, iconOf(h)...)
 	if id, _ := notifyOver(os.Getenv("AGENT_NOTIFICATION"), append(args, brand(h, "label"), body)...); id != "" {
 		os.Setenv("AGENT_NOTIFICATION", id)
 	}
@@ -265,10 +261,7 @@ func shellEnv() []string {
 
 // Fell: an agent gone by itself: told
 func Fell(h, dir, why string) {
-	args := []string{"--app-name=agents.spawn.failed", "--urgency=critical"}
-	if icon := brand(h, "icon"); icon != "" {
-		args = append(args, "--icon="+icon)
-	}
+	args := append([]string{"--app-name=agents.spawn.failed", "--urgency=critical"}, iconOf(h)...)
 	label := orElse(brand(h, "label"), h)
 	_ = exec.Command("notify-send", append(args, label, escapeMarkup.Replace("Agent stopped, in "+filepath.Base(dir)+": "+why))...).Run()
 }

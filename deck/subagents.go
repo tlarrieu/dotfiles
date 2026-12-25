@@ -52,14 +52,10 @@ func (m *model) crewCard(session string, working bool, width int) []string {
 		count[s.State]++
 	}
 	var counts []string
-	for _, c := range []struct {
-		n    int
-		word string
-	}{{running, "running"}, {count[transcript.SubDone], "done"}, {count[transcript.SubFailed], "failed"}, {count[transcript.SubStopped], "stopped"}} {
-		if c.n > 0 {
-			counts = append(counts, itoa(c.n)+" "+c.word)
-		}
+	if running > 0 {
+		counts = append(counts, itoa(running)+" running")
 	}
+	counts = append(counts, stateCounts(count)...)
 	inner := max(width-4, 1)
 	rows := shown[:min(len(shown), crewRows)]
 	name, long := 0, 0

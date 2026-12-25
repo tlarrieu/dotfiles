@@ -1143,31 +1143,26 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, g gl
 		return s.Render(t + " ")
 	}
 	var out []string
+	count := func(s lipgloss.Style, glyph string, n int) {
+		if n > 0 {
+			out = append(out, paint(s, glyph+" "+itoa(n)))
+		}
+	}
 	if r.Auto {
 		out = append(out, paint(dim, gAuto))
 	}
-	if r.QueuePos > 0 {
-		out = append(out, paint(dim, fmt.Sprintf("%s %d", gQueuePos, r.QueuePos)))
-	}
-	if r.Drafts > 0 {
-		out = append(out, paint(accent, fmt.Sprintf("%s %d", gDraftComment, r.Drafts)))
-	}
+	count(dim, gQueuePos, r.QueuePos)
+	count(accent, gDraftComment, r.Drafts)
 	if drafted {
 		out = append(out, paint(accent, gDraftComment))
 	}
-	if r.Comments > 0 {
-		out = append(out, paint(dim, fmt.Sprintf("%s %d", gComment, r.Comments)))
-	}
-	if r.Threads > 0 {
-		out = append(out, paint(dim, fmt.Sprintf("%s %d", gThread, r.Threads)))
-	}
+	count(dim, gComment, r.Comments)
+	count(dim, gThread, r.Threads)
 	// A stacked pull request's place in its stack (1: on the base branch)
 	if r.Stack != "" {
 		out = append(out, paint(dim, gStack+" "+r.Stack))
 	}
-	if r.Ahead > 0 {
-		out = append(out, paint(yellow, fmt.Sprintf("%s %d", gUnpushed, r.Ahead)))
-	}
+	count(yellow, gUnpushed, r.Ahead)
 	if r.Changed > 0 {
 		for _, c := range changeMarks(shortCount, r.Changed, r.Lines.Added, r.Lines.Changed, r.Lines.Removed) {
 			out = append(out, paint(c.style.Faint(r.Tended || r.Session != ""), c.text))
@@ -1194,12 +1189,8 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, g gl
 		out = append(out, paint(sessionStyle(t.Session), gAppUser))
 	}
 	if is := r.Issue; is != nil {
-		if is.Day > 0 {
-			out = append(out, paint(dim, fmt.Sprintf("%s %d", gEvents, is.Day)))
-		}
-		if is.Users > 0 {
-			out = append(out, paint(dim, fmt.Sprintf("%s %d", gUsers, is.Users)))
-		}
+		count(dim, gEvents, is.Day)
+		count(dim, gUsers, is.Users)
 	}
 	// A Linear ticket's due date: red past it, yellow within two days
 	if t := r.Ticket; t != nil && !t.Due.IsZero() {
@@ -1425,24 +1416,20 @@ const cardRule = "\x00rule"
 // dimmed: s faint throughout, its styled parts too. They reset it as they
 // end, so set again after each. No colors: as it is.
 func dimmed(s string) string {
-	on := dim.Render(" ")
-	i := strings.Index(on, " ")
-	if i <= 0 {
+	set := sgrOf(dim)
+	if set == "" {
 		return s
 	}
-	set := on[:i]
 	return set + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+set) + "\x1b[0m"
 }
 
 // shade: line padded to width, on style's background throughout. Its styled
 // parts reset it, so set again after each.
 func shade(line string, width int, style lipgloss.Style) string {
-	on := style.Render(" ")
-	i := strings.Index(on, " ")
-	if i <= 0 {
+	set := sgrOf(style)
+	if set == "" {
 		return line
 	}
-	set := on[:i]
 	line = pad(line, width)
 	return set + strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+set) + "\x1b[0m"
 }
@@ -1467,7 +1454,7 @@ func (m *model) sectionKey(r *board.Row) string {
 	case projectsMode:
 		return r.Space
 	case nextMode:
-		return levelFaces[r.Level].word
+		return levelWords[r.Level]
 	}
 	return groupNames[sectionOf(r)]
 }
@@ -1491,8 +1478,8 @@ func (m *model) sections() []section {
 	}
 	if m.mode == nextMode {
 		for _, l := range board.Levels {
-			f := levelFaces[l]
-			out = append(out, section{f.word, "", strings.ToUpper(f.word[:1]) + f.word[1:]})
+			word := levelWords[l]
+			out = append(out, section{word, "", strings.ToUpper(word[:1]) + word[1:]})
 		}
 		return out
 	}
@@ -2063,9 +2050,9 @@ func unresolved(threads []thread) int {
 func drafts(threads []thread) int {
 	n := 0
 	for _, t := range threads {
-		n += boolInt(t.Draft)
+		n += b2i(t.Draft)
 		for _, c := range t.Comments {
-			n += boolInt(c.Draft)
+			n += b2i(c.Draft)
 		}
 	}
 	return n

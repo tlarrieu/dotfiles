@@ -1,7 +1,6 @@
 package agents
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -80,9 +79,9 @@ func settleMove(worktree string) {
 // Another one under way: nothing done. The target moved while it ran: goes
 // again.
 func Freshen(repository string, out io.Writer) error {
-	root, err := git(repository, "rev-parse", "--show-toplevel")
+	root, err := rootOf(repository)
 	if err != nil {
-		return errors.New("not a git repository: " + repository)
+		return err
 	}
 	slots := filepath.Join(slotsDir(), filepath.Base(root))
 	if err := os.MkdirAll(slots, 0o755); err != nil {

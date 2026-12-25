@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -278,12 +279,7 @@ func (m *mergeState) has(k string) bool { return slices.Contains(m.seen, k) }
 
 // once: true the first time a key is seen; first run: remembered silently
 func (m *mergeState) once(k string) bool {
-	if m.has(k) {
-		return false
-	}
-	m.seen = append(m.seen, k)
-	appendLine(m.seenFile, k)
-	return m.t.Initialized()
+	return markSeen(m.seenFile, &m.seen, k) && m.t.Initialized()
 }
 
 // keepSeen: the seen keys match takes, kept
@@ -525,16 +521,18 @@ func mergeQueue(t *T, args []string) int {
 	wg.Wait()
 	now := time.Now().Unix()
 	var deploying, deployed []string
+	row := func(kind, state, at string, mr merged) string {
+		return strings.Join([]string{kind, mr.repo, mr.number, "-", state, at, mr.additions,
+			mr.deletions, "-", mr.url, "-", mr.title, "-", "-", "-", "-", "-", "-", "-", "-", "-"}, "\t")
+	}
 	deployingRow := func(state string, mr merged) {
-		deploying = append(deploying, strings.Join([]string{"deploying", mr.repo, mr.number, "-", state, mr.at, mr.additions,
-			mr.deletions, "-", mr.url, "-", mr.title, "-", "-", "-", "-", "-", "-", "-", "-", "-"}, "\t"))
+		deploying = append(deploying, row("deploying", state, mr.at, mr))
 	}
 	deployedRow := func(mr merged, reached string) {
 		if n, _ := strconv.ParseInt(reached, 10, 64); now-n >= recentWindow {
 			return
 		}
-		deployed = append(deployed, strings.Join([]string{"deployed", mr.repo, mr.number, "-", "DEPLOYED", reached, mr.additions,
-			mr.deletions, "-", mr.url, "-", mr.title, "-", "-", "-", "-", "-", "-", "-", "-", "-"}, "\t"))
+		deployed = append(deployed, row("deployed", "DEPLOYED", reached, mr))
 	}
 	if mergedOK {
 		pending := map[string][]merged{}
@@ -776,12 +774,7 @@ func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo 
 	}
 	in := func(c *compare) bool { return c != nil && (c.Status == "BEHIND" || c.Status == "IDENTICAL") }
 	deploy := r.Main["deploy"]
-	keys := make([]string, 0, len(r.LatestRelease.Tag))
-	for k := range r.LatestRelease.Tag {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(r.LatestRelease.Tag)) {
 		i, err := strconv.Atoi(strings.TrimPrefix(k, "p"))
 		if err != nil {
 			continue

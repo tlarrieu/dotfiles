@@ -488,11 +488,12 @@ func (m *model) newBoxOn() *ask {
 
 // newBoxFoot: no label: where it is says what it is.
 func (m *model) newBoxFoot(a *ask, width int) []string {
-	lines := m.talkBoxLines(a, max(width-2, 1))
+	return footCard(m.talkBoxLines(a, max(width-2, 1)), width)
+}
+
+func footCard(lines []string, width int) []string {
 	for i, l := range lines {
-		if l != cardRule {
-			lines[i] = strings.TrimPrefix(l, " ") // cardBox's own margin
-		}
+		lines[i] = strings.TrimPrefix(l, " ") // cardBox's own margin
 	}
 	return cardBox(lines, width)
 }
@@ -507,11 +508,7 @@ func (m *model) newDraftOn() (talkDraft, bool) {
 }
 
 func newDraftFoot(d talkDraft, width int) []string {
-	lines := draftBoxLines(d, max(width-2, 1))
-	for i, l := range lines {
-		lines[i] = strings.TrimPrefix(l, " ")
-	}
-	box := cardBox(lines, width)
+	box := footCard(draftBoxLines(d, max(width-2, 1)), width)
 	for i := range box {
 		box[i] = dimmed(box[i])
 	}

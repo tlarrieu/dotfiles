@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -120,7 +119,7 @@ func (m *model) postReview(r, pr *board.Row, event, text string) tea.Cmd {
 	return m.workOn(r, func() tea.Msg {
 		out, err := m.sh("github_submit_review", repo, number, event, text)
 		if err != nil {
-			return doneMsg{note: "#" + number + ": review not submitted: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true, undo: unsent}
+			return doneMsg{note: "#" + number + ": review not submitted: " + whyOf(out, err), failed: true, undo: unsent}
 		}
 		return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}}
 	})
@@ -140,7 +139,7 @@ func (m *model) confirmDiscard(r, pr *board.Row, drafts int) tea.Cmd {
 			return m.workOn(r, func() tea.Msg {
 				out, err := m.sh("github_discard_review", repo, n)
 				if err != nil {
-					return doneMsg{note: number + ": review not discarded: " + firstLine(cmp.Or(strings.TrimSpace(out), err.Error())), failed: true}
+					return doneMsg{note: number + ": review not discarded: " + whyOf(out, err), failed: true}
 				}
 				return doneMsg{note: number + ": my pending review discarded", rerun: []string{tracker}}
 			})

@@ -47,7 +47,7 @@ func TestHeldPrompted(t *testing.T) {
 		if got := strings.Join(keys(m), " "); got != before || m.cursor != 1 {
 			t.Fatalf("%s: listed %s, on %d; want %s, on 1", l, got, m.cursor, before)
 		}
-		if m.sectionKey(m.selected()) != levelFaces[board.Blocked].word || m.held == nil || !m.held.stray {
+		if m.sectionKey(m.selected()) != levelWords[board.Blocked] || m.held == nil || !m.held.stray {
 			t.Errorf("%s: in %q, held %+v", l, m.sectionKey(m.selected()), m.held)
 		}
 		m.View()

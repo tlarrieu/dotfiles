@@ -397,10 +397,7 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 	if r.Session == "" {
 		lead = bold.Render(plural(len(notes), "note")) + dim.Render(" to a new agent in ")
 	}
-	ids := make([]int, len(notes))
-	for i, n := range notes {
-		ids[i] = n.id
-	}
+	ids := idsOf(notes)
 	cmd := m.openText(r.Label(), "optional prompt", func(message string) tea.Cmd {
 		var still []*workNote
 		for _, id := range ids {
@@ -421,6 +418,14 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 	return cmd
 }
 
+func idsOf(notes []*workNote) []int {
+	ids := make([]int, len(notes))
+	for i, n := range notes {
+		ids[i] = n.id
+	}
+	return ids
+}
+
 // notesSentMsg: the notes' ids sent to the agent in session; err: not sent.
 type notesSentMsg struct {
 	key, notes string
@@ -434,10 +439,7 @@ type notesSentMsg struct {
 }
 
 func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd {
-	ids := make([]int, len(notes))
-	for i, n := range notes {
-		ids[i] = n.id
-	}
+	ids := idsOf(notes)
 	if r.Session == "" {
 		exited := m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", prompt)
 		if exited == nil {

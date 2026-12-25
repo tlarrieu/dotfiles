@@ -86,7 +86,7 @@ func (m *model) fetchTicketNow(id string) tea.Cmd {
 	return func() tea.Msg {
 		out, err := sh("linear_issue", id)
 		if err != nil {
-			return ticketMsg{id: id, err: "Could not fetch it from Linear: " + firstLine(cmp.Or(out, err.Error()))}
+			return ticketMsg{id: id, err: "Could not fetch it from Linear: " + whyOf(out, err)}
 		}
 		var d ticketDetail
 		if err := clean.Unmarshal([]byte(out), &d); err != nil {
@@ -480,14 +480,11 @@ func (m *model) spawnOnTicket(r *board.Row, prompt string) tea.Cmd {
 		m.say("No main checkout here for an agent to work in (see ~/.project)")
 		return nil
 	}
-	return m.spawnFresh(r, m.mainClone(r.Home), r.Ticket.ID, prompt, "AGENT_PR="+board.TicketKey(r.Ticket.ID),
+	return m.spawnFresh(r, mainCloneOf(r.Home), r.Ticket.ID, prompt, "AGENT_PR="+board.TicketKey(r.Ticket.ID),
 		"AGENT_CONTEXT="+ticketContext(r, m.tickets[r.Ticket.ID]))
 }
 
-// mainClone: the clone dir is a worktree of, or dir itself if a clone
-func (m *model) mainClone(dir string) string { return mainCloneOf(dir) }
-
-// mainCloneOf: asks git, off the loop
+// mainCloneOf: the clone dir is a worktree of, or dir itself if a clone
 func mainCloneOf(dir string) string {
 	out, err := exec.Command("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
 	if common := strings.TrimRight(string(out), "\n"); err == nil && common != "" {

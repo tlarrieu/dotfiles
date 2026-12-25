@@ -616,7 +616,7 @@ func (a *ask) shown() []skill {
 	if v == "" || a.bash || a.recalled() {
 		return nil
 	}
-	if v != "" && (!strings.HasPrefix(v, "/") || strings.ContainsAny(v, " \t\n")) {
+	if !strings.HasPrefix(v, "/") || strings.ContainsAny(v, " \t\n") {
 		return nil
 	}
 	word := strings.ToLower(strings.TrimPrefix(v, "/"))
@@ -665,13 +665,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	case "pgup", "pgdown": // inline: the transcript above scrolled, half the room
 		if a.pane || a.talk != nil {
-			for range max(m.listHeight()/2, 1) {
-				if msg.String() == "pgup" {
-					m.detailUp()
-				} else {
-					m.detailDown()
-				}
-			}
+			m.detailScroll(msg.String() == "pgup", max(m.listHeight()/2, 1))
 			return nil
 		}
 	case "ctrl+v": // an image, else text. Text alone: the input's own.

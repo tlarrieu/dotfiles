@@ -39,7 +39,7 @@ func noteKey(r *board.Row) string {
 	r = detailRow(r)
 	switch {
 	case r.Number != 0 && r.Repo != "":
-		return "pr:" + r.Repo + "#" + itoa(r.Number)
+		return "pr:" + prName(r)
 	}
 	return r.Key
 }
@@ -55,7 +55,7 @@ func rowRef(r *board.Row) string {
 	}
 	switch p := detailRow(r); {
 	case p.Number != 0 && p.Repo != "":
-		return p.Repo + "#" + itoa(p.Number)
+		return prName(p)
 	case r.Dir != "":
 		return filepath.Base(r.Dir)
 	}

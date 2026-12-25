@@ -20,9 +20,8 @@ import (
 	"deck/source"
 )
 
-// action: what a key does on a row. Its scripts run detached: they outlive deck.
+// action: what a key does on a row.
 func (m *model) action(k string, r *board.Row) tea.Cmd {
-	run := func(name string, args ...string) { m.run(nil, name, args...) }
 	switch k {
 	case "t": // neovim where it's checked out
 		return m.openNvim(r)
@@ -48,7 +47,6 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 			m.say("No merge queue there")
 		}
 	case "f":
-		// the agent on it gets the task
 		if r.Issue != nil {
 			return m.investigate(r)
 		}
@@ -59,15 +57,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 			m.say("No pull request to fix or review there (i: prompt an agent)")
 			return nil
 		}
-		args := []string{"--send"}
-		if r.At != "" {
-			args = append(args, "--in", r.At)
-		}
-		pr := detailRow(r)
-		if r.Session == "" {
-			return m.agentFor(r, pr.Repo, itoa(pr.Number), args...)
-		}
-		run("agent-pr", append(args, r.Task, pr.Repo, itoa(pr.Number))...)
+		return m.agentPR(r, r.Task, "--send")
 	case "x":
 		return m.stop(r)
 	case "i":
@@ -94,15 +84,19 @@ func (m *model) pushFor(r *board.Row) tea.Cmd {
 		m.warn("%s: nothing to push", r.Label())
 		return nil
 	}
-	args := []string{}
+	return m.agentPR(r, "push")
+}
+
+// agentPR: task given to the agent on r, else to one spawned for it
+func (m *model) agentPR(r *board.Row, task string, args ...string) tea.Cmd {
 	if r.At != "" {
 		args = append(args, "--in", r.At)
 	}
 	pr := detailRow(r)
 	if r.Session == "" {
-		return m.agentTo(r, "push", pr.Repo, itoa(pr.Number), args...)
+		return m.agentTo(r, task, pr.Repo, itoa(pr.Number), args...)
 	}
-	m.run(nil, "agent-pr", append(args, "push", pr.Repo, itoa(pr.Number))...)
+	m.run(nil, "agent-pr", append(args, task, pr.Repo, itoa(pr.Number))...)
 	return nil
 }
 
@@ -228,7 +222,7 @@ func unspawnedKey(r *board.Row) string {
 	case r.Ticket != nil:
 		return strings.Replace(board.TicketKey(r.Ticket.ID), ":", "/", 1)
 	case r.Number != 0:
-		return r.Repo + "#" + itoa(r.Number)
+		return prName(r)
 	}
 	return ""
 }
@@ -472,14 +466,26 @@ const (
 	settleMost  = 250 * time.Millisecond
 )
 
+// watcherOn: dir watched, made if missing; nil: it can't be
+func watcherOn(dir string) *fsnotify.Watcher {
+	_ = os.MkdirAll(dir, 0o755)
+	w, err := fsnotify.NewWatcher()
+	if err != nil || w.Add(dir) != nil {
+		return nil
+	}
+	return w
+}
+
+func written(e fsnotify.Event) bool {
+	return e.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) != 0
+}
+
 // watchSettings: written over, or renamed into place as editors do, hence the
 // directory is watched.
 func watchSettings(p *tea.Program) {
 	file := source.SettingsFile()
-	dir := filepath.Dir(file)
-	_ = os.MkdirAll(dir, 0o755)
-	w, err := fsnotify.NewWatcher()
-	if err != nil || w.Add(dir) != nil {
+	w := watcherOn(filepath.Dir(file))
+	if w == nil {
 		return
 	}
 	settle := time.NewTimer(time.Hour)
@@ -487,7 +493,7 @@ func watchSettings(p *tea.Program) {
 	for {
 		select {
 		case e := <-w.Events:
-			if filepath.Clean(e.Name) == file && e.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) != 0 {
+			if filepath.Clean(e.Name) == file && written(e) {
 				settle.Reset(500 * time.Millisecond)
 			}
 		case <-w.Errors:
@@ -500,17 +506,15 @@ func watchSettings(p *tea.Program) {
 // watchTouched: what agents changed on GitHub or Linear, as their hook writes
 // it. Renamed-into-place files are read too.
 func watchTouched(p *tea.Program) {
-	dir := source.TouchedDir()
-	_ = os.MkdirAll(dir, 0o755)
-	w, err := fsnotify.NewWatcher()
-	if err != nil || w.Add(dir) != nil {
+	w := watcherOn(source.TouchedDir())
+	if w == nil {
 		return
 	}
 	for {
 		select {
 		case e := <-w.Events:
 			name := filepath.Base(e.Name)
-			if strings.HasPrefix(name, ".") || e.Op&(fsnotify.Write|fsnotify.Create|fsnotify.Rename) == 0 {
+			if strings.HasPrefix(name, ".") || !written(e) {
 				continue
 			}
 			data, err := os.ReadFile(e.Name)

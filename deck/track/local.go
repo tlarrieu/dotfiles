@@ -122,8 +122,7 @@ func localWork(t *T, args []string) int {
 		}
 	}
 
-	type row struct{ line string }
-	var rows []row
+	var rows []string
 	counted := map[string]*changes{}
 	add := func(repo, clone, branch, where, upstream, ahead string, count int, at string) {
 		if c := counted[where]; where != "-" && c != nil && c.at > 0 {
@@ -146,7 +145,7 @@ func localWork(t *T, args []string) int {
 		if c := counted[where]; where != "-" && c != nil && c.count > 0 {
 			lines = fmt.Sprintf("%d/%d/%d", c.lines.Added, c.lines.Changed, c.lines.Removed)
 		}
-		rows = append(rows, row{strings.Join([]string{at, repo, clone, branch, where, upstream, ahead, strconv.Itoa(count), agent, k, at, lines}, "\t")})
+		rows = append(rows, strings.Join([]string{at, repo, clone, branch, where, upstream, ahead, strconv.Itoa(count), agent, k, at, lines}, "\t"))
 	}
 	changesOf := func(where string) int {
 		if c := counted[where]; c != nil {
@@ -278,12 +277,8 @@ func localWork(t *T, args []string) int {
 		}
 	}
 
-	var lines []string
-	for _, r := range rows {
-		lines = append(lines, r.line)
-	}
 	// sort -t '\t' -k1,1nr: ties by the whole line, as sort's locale has it.
-	sorted := sortLines(lines, "-t", "\t", "-k1,1nr")
+	sorted := sortLines(rows, "-t", "\t", "-k1,1nr")
 	out := []string{localHeader}
 	for _, l := range sorted {
 		_, rest, _ := strings.Cut(l, "\t")

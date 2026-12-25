@@ -303,7 +303,7 @@ func (d *daemon) spawn(q Request) (*agent, error) {
 		if taken {
 			return nil, fmt.Errorf("session %s is running already", id)
 		}
-		defer func() { d.mu.Lock(); delete(d.resuming, id); d.mu.Unlock() }()
+		defer d.resumed(id)
 	}
 	a, err := start(id, cmp.Or(q.Harness, agents.Harness()), q, nil)
 	if err != nil {

@@ -92,8 +92,7 @@ func (m *model) openProject(msg projectMsg) tea.Cmd {
 			at = (slices.IndexFunc(there, func(r *board.Row) bool { return r.Session == cur.Session }) + 1) % len(there)
 		}
 		m.startedIn = ""
-		m.wanted, m.wantedAt = there[at].Session, time.Now()
-		return m.showWanted()
+		return m.wantAgent(there[at].Session)
 	}
 	if m.startedIn != dir || time.Since(m.startedAt) > showWait { // asked twice: one agent
 		if m.run([]string{"AGENT_DIR=" + dir, "AGENT_IN_PLACE=yes"}, "agent-spawn") == nil {
@@ -117,8 +116,7 @@ func (m *model) showStarted() tea.Cmd {
 		return nil
 	}
 	m.startedIn = ""
-	m.wanted, m.wantedAt = there[0].Session, time.Now()
-	return m.showWanted()
+	return m.wantAgent(there[0].Session)
 }
 
 // dialogUp: whether something typed or picked would be lost by showing

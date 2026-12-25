@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -197,7 +196,7 @@ func (m *model) post(r *board.Row, call func() (string, error), failed string, u
 	return tea.Batch(m.startSpinner(), func() tea.Msg {
 		out, err := call()
 		if err != nil {
-			why := firstLine(cmp.Or(strings.TrimSpace(out), err.Error()))
+			why := whyOf(out, err)
 			return commentedMsg{key: key, row: row, note: failed + why, failed: true, undo: undo}
 		}
 		return commentedMsg{key: key, row: row, rerun: commentTrackers(r)}

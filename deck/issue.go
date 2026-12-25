@@ -64,7 +64,7 @@ func (m *model) fetchIssue(r *board.Row) tea.Cmd {
 	return func() tea.Msg {
 		out, err := sh("sentry_issue_event", id)
 		if err != nil {
-			return issueMsg{id: id, err: "Could not fetch its latest event from Sentry: " + firstLine(cmp.Or(out, err.Error()))}
+			return issueMsg{id: id, err: "Could not fetch its latest event from Sentry: " + whyOf(out, err)}
 		}
 		var ev issueEvent
 		if err := clean.Unmarshal([]byte(out), &ev); err != nil {
@@ -283,7 +283,7 @@ func (m *model) issueHome(r *board.Row) string {
 		m.say("No clone of %s here for an agent to work in (o: its page on Sentry)", r.Issue.Project)
 		return ""
 	}
-	return m.mainClone(r.Home)
+	return mainCloneOf(r.Home)
 }
 
 // spawnOnIssue: an agent on the issue, on its first prompt, fresh (not

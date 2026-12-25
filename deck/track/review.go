@@ -190,14 +190,7 @@ func reviewQueue(t *T, args []string) int {
 	now := time.Now().Unix()
 	seen := Lines(seenFile)
 	var keys []string
-	mark := func(k string) bool {
-		if slices.Contains(seen, k) {
-			return false
-		}
-		seen = append(seen, k)
-		appendLine(seenFile, k)
-		return true
-	}
+	mark := func(k string) bool { return markSeen(seenFile, &seen, k) }
 	for _, r := range rows {
 		f := r.fields
 		repo, number, author, additions, deletions, url, title, team, changed := f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[11], f[17]

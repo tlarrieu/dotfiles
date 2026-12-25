@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -189,13 +190,7 @@ func slide(title string, words []string, room int) string {
 	}
 	text := []rune(title)
 	marks := matched(text, words)
-	first := -1
-	for i, ok := range marks {
-		if ok {
-			first = i
-			break
-		}
-	}
+	first := slices.Index(marks, true)
 	if first < 0 || w(string(text[:first+1])) < room-1 {
 		return title
 	}

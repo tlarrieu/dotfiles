@@ -157,11 +157,7 @@ func (c *Client) DraftComment(ctx context.Context, repo string, number int, comm
 	if p.Review != nil {
 		review = *p.Review
 		if p.Commit == nil || *p.Commit != commit {
-			on := ""
-			if p.Commit != nil {
-				on = *p.Commit
-			}
-			return "", fmt.Errorf("My pending review is on an older commit (%s): submit it, or discard it, first", short(on))
+			return "", fmt.Errorf("My pending review is on an older commit (%s): submit it, or discard it, first", short(Deref(p.Commit)))
 		}
 	} else {
 		if review, err = c.startReview(ctx, p.PR, commit); err != nil {

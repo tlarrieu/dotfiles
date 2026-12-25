@@ -87,11 +87,7 @@ func listed1(f string) (string, bool) {
 	}
 	switch {
 	case a["daemon"] == "yes":
-	case state == "running":
-		if _, ok := do(h, "interrupted", a["transcript"]); ok {
-			state = "idle"
-		}
-	case state == "attention":
+	case state == "running" || state == "attention":
 		if _, ok := do(h, "interrupted", a["transcript"]); ok {
 			state = "idle"
 		}

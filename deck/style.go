@@ -265,19 +265,14 @@ var faces = map[string]face{
 	"NO_PRIORITY":       {gNoPriority, dim, "no priority"},
 }
 
-type levelFace struct {
-	style lipgloss.Style
-	word  string
-}
-
-var levelFaces = map[board.Level]levelFace{
-	board.Blocked: {red.Bold(true), "blocked"},
-	board.Stuck:   {yellow, "stuck"},
-	board.Done:    {green, "done"},
-	board.Work:    {cyan, "to review"},
-	board.MyPR:    {blue, "pull requests"},
-	board.Sentry:  {magenta, "Sentry"},
-	board.Quiet:   {dim, "when you can"},
+var levelWords = map[board.Level]string{
+	board.Blocked: "blocked",
+	board.Stuck:   "stuck",
+	board.Done:    "done",
+	board.Work:    "to review",
+	board.MyPR:    "pull requests",
+	board.Sentry:  "Sentry",
+	board.Quiet:   "when you can",
 }
 
 var agentFaces = map[string]face{

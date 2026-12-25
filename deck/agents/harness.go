@@ -46,6 +46,14 @@ func brand(h, what string) string {
 	return ""
 }
 
+// iconOf: notify-send's option for harness h's icon, if it has one
+func iconOf(h string) []string {
+	if icon := brand(h, "icon"); icon != "" {
+		return []string{"--icon=" + icon}
+	}
+	return nil
+}
+
 // aliveAs: h "": any harness
 func aliveAs(pid, h string) bool {
 	if h != "" {

@@ -159,21 +159,26 @@ func (m *model) jobsContent(r *board.Row, width int) []string {
 		how, long = max(how, w(j.how)), max(long, w(j.time))
 		count[j.state]++
 	}
-	var lines, counts []string
+	var lines []string
 	for _, j := range over {
 		lines = append(lines, j.line(how, long, max(width-4, 1)))
 	}
+	card := cardBox(lines, width)
+	card[0] = cardLabel(cut("Over · "+strings.Join(stateCounts(count), ", "), max(width-5, 1)), width, cardLine)
+	return append(out, card...)
+}
+
+func stateCounts(count map[transcript.SubState]int) []string {
+	var out []string
 	for _, c := range []struct {
 		state transcript.SubState
 		word  string
 	}{{transcript.SubDone, "done"}, {transcript.SubFailed, "failed"}, {transcript.SubStopped, "stopped"}} {
 		if n := count[c.state]; n > 0 {
-			counts = append(counts, itoa(n)+" "+c.word)
+			out = append(out, itoa(n)+" "+c.word)
 		}
 	}
-	card := cardBox(lines, width)
-	card[0] = cardLabel(cut("Over · "+strings.Join(counts, ", "), max(width-5, 1)), width, cardLine)
-	return append(out, card...)
+	return out
 }
 
 // card: a running job; what it's for on its top border, kind and time on the

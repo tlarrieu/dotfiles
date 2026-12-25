@@ -156,7 +156,7 @@ func (m *model) suspendedOn(r *board.Row) *nvimJob {
 	if dir := nvimDir(r); dirExists(dir) {
 		dirs = append(dirs, dir)
 	} else if p := detailRow(r); r.Issue == nil && r.Ticket == nil && p != nil && prRow(p) {
-		pr = p.Repo + "#" + itoa(p.Number)
+		pr = prName(p)
 	}
 	for _, j := range slices.Backward(m.nvims) {
 		if slices.Contains(dirs, j.dir) || pr != "" && j.pr == pr {

@@ -168,17 +168,10 @@ func loadPalette() palette {
 		}
 		p.modes[mode] = t
 	}
-	if c := blend(theme.Fg, theme.Bg, 0.5); c != "" {
-		p.muted = fg(c)
-	}
-	if c := blend(theme.Fg, theme.Bg, 0.7); c != "" {
-		p.soft = fg(c)
-	}
-	if c := blend(theme.Fg, theme.Bg, 0.6); c != "" {
-		p.past = fg(c)
-	}
-	if c := blend(theme.Fg, theme.Bg, 0.1); c != "" {
-		p.cardLine = fg(c)
+	for style, f := range map[*lipgloss.Style]float64{&p.muted: 0.5, &p.soft: 0.7, &p.past: 0.6, &p.cardLine: 0.1} {
+		if c := blend(theme.Fg, theme.Bg, f); c != "" {
+			*style = fg(c)
+		}
 	}
 	if c := blend(theme.Fg, theme.Bg, 0.07); c != "" {
 		p.pill = bg(c).Inherit(dim)
@@ -186,12 +179,13 @@ func loadPalette() palette {
 	}
 	// The prompt's: older themes lack it, so a twentieth of the foreground
 	// into the background
-	if c := cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)); c != "" {
-		p.prompt = bg(c)
+	prompt := cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05))
+	if prompt != "" {
+		p.prompt = bg(prompt)
 		p.codeBack = p.prompt
 	}
 	if dim := blend(theme.Fg, theme.Bg, 0.6); dim != "" {
-		p.bar = barColors{ink: theme.Bg, dark: theme.Fg, mid: dim, strip: cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)), stripInk: dim,
+		p.bar = barColors{ink: theme.Bg, dark: theme.Fg, mid: dim, strip: prompt, stripInk: dim,
 			fail: cmp.Or(theme.Red, "1"), stale: cmp.Or(theme.Yellow, "3"), modeInk: theme.Fg, modes: map[barMode][2]string{}}
 		for mode, c := range map[barMode]string{modeInsert: theme.Green, modeVisual: theme.Blue, modeCommand: theme.Magenta, modeLines: theme.Cyan} {
 			if soft := blend(c, theme.Bg, 0.2); soft != "" {

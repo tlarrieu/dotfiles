@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"cmp"
 	_ "embed"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -108,15 +108,8 @@ func emojiMatching(q string) []emoji {
 			hits = append(hits, hit{e, score})
 		}
 	}
-	sort.SliceStable(hits, func(i, j int) bool {
-		a, b := hits[i], hits[j]
-		if a.score != b.score {
-			return a.score < b.score
-		}
-		if len(a.e.name) != len(b.e.name) {
-			return len(a.e.name) < len(b.e.name)
-		}
-		return a.e.name < b.e.name
+	slices.SortStableFunc(hits, func(a, b hit) int {
+		return cmp.Or(a.score-b.score, len(a.e.name)-len(b.e.name), strings.Compare(a.e.name, b.e.name))
 	})
 	out := make([]emoji, len(hits))
 	for i, h := range hits {

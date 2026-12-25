@@ -3,7 +3,7 @@ package main
 import (
 	"cmp"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"slices"
 	"strings"
 
@@ -66,6 +66,8 @@ func setting(text string) (what, value string, ok bool) {
 	return "", "", false
 }
 
+var errToldNothing = errors.New("it told nothing")
+
 func askAgentd(sh func(string, ...string) (string, error), helper string, args ...string) (wire.Reply, error) {
 	var r wire.Reply
 	out, err := sh(helper, args...)
@@ -92,7 +94,7 @@ func (m *model) ours(r *board.Row, there string) bool {
 func agentOptions(sh func(string, ...string) (string, error), session string) (wire.Reply, error) {
 	r, err := askAgentd(sh, "agent_options", session)
 	if err == nil && (r.Options == nil || len(r.Agents) == 0) {
-		err = fmt.Errorf("it told nothing")
+		err = errToldNothing
 	}
 	return r, err
 }

@@ -415,13 +415,10 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 	}
 	for _, t := range pr.ReviewThreads.Nodes {
 		nodes := t.Comments.Nodes
-		var first *said
-		if len(nodes) > 0 {
-			first = &nodes[0]
-		}
-		if first == nil || !env.heard(first) { // none: its last one deleted, GitHub not done with it yet
+		if len(nodes) == 0 || !env.heard(&nodes[0]) { // none: its last one deleted, GitHub not done with it yet
 			continue
 		}
+		first := &nodes[0]
 		th := Thread{ID: t.ID, Path: t.Path, Line: cmp.Or(t.Line, t.OriginalLine), Resolved: t.IsResolved, Outdated: t.IsOutdated,
 			Start: t.OriginalStartLine, Side: t.DiffSide, Replies: t.Comments.TotalCount - 1, Comments: []Comment{}}
 		if t.Line != nil {
@@ -430,16 +427,13 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 		if Deref(t.SubjectType) == "FILE" { // on the whole file: no line, GitHub telling its first all the same
 			th.Line, th.Start, th.Side = nil, nil, nil
 		}
-		var hunk *string
-		if first != nil {
-			th.Author, th.Body, th.At, th.URL, th.CommentID = login(first.Author), first.Body, first.CreatedAt, first.URL, first.ID
-			if first.PullRequestReview != nil {
-				th.Review = first.PullRequestReview.ID
-			}
-			th.Draft, th.Mine, hunk = Deref(first.State) == "PENDING", first.ViewerDidAuthor, first.DiffHunk
-			th.Acked = env.Acked[Deref(nodes[len(nodes)-1].ID)]
-			th.Reactions = reactions(first)
+		th.Author, th.Body, th.At, th.URL, th.CommentID = login(first.Author), first.Body, first.CreatedAt, first.URL, first.ID
+		if first.PullRequestReview != nil {
+			th.Review = first.PullRequestReview.ID
 		}
+		th.Draft, th.Mine = Deref(first.State) == "PENDING", first.ViewerDidAuthor
+		th.Acked = env.Acked[Deref(nodes[len(nodes)-1].ID)]
+		th.Reactions = reactions(first)
 		for i := 1; i < len(nodes); i++ {
 			c := &nodes[i]
 			if !env.heard(c) {
@@ -449,7 +443,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			th.Comments = append(th.Comments, Comment{ID: c.ID, Author: login(c.Author), Bot: isBot(c.Author), Body: c.Body,
 				At: c.CreatedAt, Draft: Deref(c.State) == "PENDING", Mine: c.ViewerDidAuthor, URL: c.URL, Reactions: reactions(c)})
 		}
-		th.Hunk, th.HunkOld, th.HunkNew = hunkOf(Deref(hunk), 40)
+		th.Hunk, th.HunkOld, th.HunkNew = hunkOf(Deref(first.DiffHunk), 40)
 		d.Threads = append(d.Threads, th)
 	}
 	for i := range pr.AllReviews.Nodes {
@@ -595,15 +589,12 @@ var noIssues = regexp.MustCompile(`(?i)^\W*No issues found`)
 
 // kept: whether a review or a comment is worth telling: not by one muted, not a bot's "No issues found"
 func (env DetailsEnv) kept(s *said) bool {
-	if s == nil {
-		return true
-	}
 	who := Deref(login(s.Author))
 	return !slices.Contains(env.Muted, who) && !(slices.Contains(env.Bots, who) && noIssues.MatchString(Deref(s.Body)))
 }
 
 // heard: kept, not hidden on GitHub
-func (env DetailsEnv) heard(s *said) bool { return env.kept(s) && (s == nil || !s.IsMinimized) }
+func (env DetailsEnv) heard(s *said) bool { return env.kept(s) && !s.IsMinimized }
 
 // hidden: why GitHub hides it (its minimizedReason, lowercase, - for _),
 // nil when it doesn't

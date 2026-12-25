@@ -230,7 +230,7 @@ func (m *model) peekHead(p *peek) tea.Cmd {
 	return func() tea.Msg {
 		out, err := sh(fn, args...)
 		if err != nil {
-			return peekHeadMsg{p: p, err: firstLine(cmp.Or(out, err.Error()))}
+			return peekHeadMsg{p: p, err: whyOf(out, err)}
 		}
 		return peekHeadMsg{p: p, out: out}
 	}
@@ -255,7 +255,6 @@ func (m *model) gotPeekHead(msg peekHeadMsg) {
 			Additions int
 			Deletions int
 			IsDraft   bool
-			State     string
 		}
 		if json.Unmarshal([]byte(msg.out), &pr) == nil {
 			r.Title, r.Creator, r.Add, r.Del, r.Sized, r.Draft = pr.Title, pr.Author.Login, pr.Additions, pr.Deletions, true, pr.IsDraft
@@ -375,9 +374,9 @@ func fade(l string) string {
 					next = append(next, text)
 				}
 			case n >= 30 && n <= 37 || n >= 90 && n <= 97:
-				take("38", n%10+8*boolInt(n >= 90), params[i])
+				take("38", n%10+8*b2i(n >= 90), params[i])
 			case n >= 40 && n <= 47 || n >= 100 && n <= 107:
-				take("48", n%10+8*boolInt(n >= 100), params[i])
+				take("48", n%10+8*b2i(n >= 100), params[i])
 			case (n == 38 || n == 48) && i+2 < len(params) && params[i+1] == "5":
 				c, _ := strconv.Atoi(params[i+2])
 				take(params[i], c, params[i:i+3]...)

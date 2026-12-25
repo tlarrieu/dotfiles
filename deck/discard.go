@@ -104,12 +104,7 @@ func (m *model) undoDiscard() (tea.Cmd, bool) {
 		row, tab = a.talk.row, a.talk.tab
 	}
 	if row != "" {
-		at := -1
-		for i, r := range m.visible {
-			if r.Key == row {
-				at = i
-			}
-		}
+		at := m.visibleAt(row)
 		if at < 0 {
 			m.warn("Can't bring it back: its row is no longer listed")
 			return nil, true

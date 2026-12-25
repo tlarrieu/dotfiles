@@ -66,7 +66,7 @@ func TestPrefetchRefs(t *testing.T) {
 	drain(m, m.pruneRefs())
 	var keys []string
 	for _, r := range queue {
-		keys = append(keys, refsKey(r))
+		keys = append(keys, prName(r))
 	}
 	slices.Sort(keys)
 	if got := pruned(); len(got) != 1 || got[0] != "github_prune_pr_refs "+strings.Join(keys, " ") {
@@ -90,10 +90,10 @@ func TestPrefetchRefs(t *testing.T) {
 	}
 	m.status.Stale = ""
 	drain(m, m.pruneRefs())
-	if got := pruned(); len(got) != 2 || strings.Contains(got[1], refsKey(gone)) {
+	if got := pruned(); len(got) != 2 || strings.Contains(got[1], prName(gone)) {
 		t.Fatalf("pruned %q", got)
 	}
-	if _, ok := m.refsAt[refsKey(gone)]; ok {
+	if _, ok := m.refsAt[prName(gone)]; ok {
 		t.Fatal("its fetch remembered, gone from the queue")
 	}
 }

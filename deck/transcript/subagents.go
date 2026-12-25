@@ -233,7 +233,6 @@ func (c *Crews) ended(raw []byte) {
 		return
 	}
 	var l struct {
-		Type       string
 		Timestamp  time.Time
 		Content    json.RawMessage // a prompt queued
 		Message    struct{ Content json.RawMessage }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -116,9 +117,5 @@ func runNote(args []string, env noteEnv, out, errs io.Writer) int {
 }
 
 func isNoteSub(a string) bool {
-	switch a {
-	case "show", "path", "add", "set", "clear":
-		return true
-	}
-	return false
+	return slices.Contains([]string{"show", "path", "add", "set", "clear"}, a)
 }

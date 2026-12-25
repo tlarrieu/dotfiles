@@ -44,11 +44,7 @@ func versions(pid int, program string) (runs, installed string, ok bool) {
 // version: the one it runs, and the one a restart would have it on; "": the
 // same (a.mu held)
 func (a *agent) version(info *Info) {
-	env := a.kept.Env
-	if len(env) == 0 {
-		env = os.Environ()
-	}
-	program, err := find(a.adapter.program(), env)
+	program, err := find(a.adapter.program(), orOurs(a.kept.Env))
 	if err != nil || a.over {
 		return
 	}
@@ -82,6 +78,13 @@ func (a *agent) retire() (k wire.Kept, err error) {
 	return a.kept, nil
 }
 
+// resumed: id let go, claimed in d.resuming
+func (d *daemon) resumed(id string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.resuming, id)
+}
+
 func (d *daemon) restart(id string) (*agent, error) {
 	a, err := d.agent(id)
 	if err != nil {
@@ -98,7 +101,7 @@ func (d *daemon) restart(id string) (*agent, error) {
 		return nil, errors.New("it's being restarted already")
 	}
 	defer d.starts.Done()
-	defer func() { d.mu.Lock(); delete(d.resuming, id); d.mu.Unlock() }()
+	defer d.resumed(id)
 	k, err := a.retire()
 	if err != nil {
 		return nil, err

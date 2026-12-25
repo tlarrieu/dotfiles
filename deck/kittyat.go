@@ -66,11 +66,11 @@ func kittyWindowAt(dir string, sockets []string) (best kittyWindow, ok bool) {
 					if w.Cwd != dir && !strings.HasPrefix(w.Cwd, dir+"/") {
 						continue
 					}
-					if key := [2]int64{o.Window, int64(w.ID)}; seen[key] {
+					key := [2]int64{o.Window, int64(w.ID)}
+					if seen[key] {
 						continue
-					} else {
-						seen[key] = true
 					}
+					seen[key] = true
 					rank := 4 // a bare shell
 					for _, p := range w.Running {
 						if len(p.Cmdline) == 0 {

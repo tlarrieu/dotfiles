@@ -205,12 +205,7 @@ func byteSize(n int64) string {
 // else its label, linked to its href when it has one; no label: as is
 // (stripped, as HTML)
 func mentionTag(tag string) string {
-	attr := func(re *regexp.Regexp) string {
-		if m := re.FindStringSubmatch(tag); m != nil {
-			return html.UnescapeString(m[1])
-		}
-		return ""
-	}
+	attr := func(re *regexp.Regexp) string { return html.UnescapeString(firstGroup(re, tag)) }
 	label, href := attr(mentionLabel), attr(mentionHref)
 	switch {
 	case label == "":
@@ -226,14 +221,8 @@ func mentionTag(tag string) string {
 // imageTag: an image as HTML (<img src=… alt=…>, GitHub's editor's), as
 // markdown's; no src: as is
 func imageTag(tag string) string {
-	attr := func(re *regexp.Regexp) string {
-		if m := re.FindStringSubmatch(tag); m != nil {
-			return m[1]
-		}
-		return ""
-	}
-	if src := attr(imageSrc); src != "" {
-		return "![" + attr(imageAlt) + "](" + src + ")"
+	if src := firstGroup(imageSrc, tag); src != "" {
+		return "![" + firstGroup(imageAlt, tag) + "](" + src + ")"
 	}
 	return tag
 }
@@ -874,4 +863,11 @@ func splitSpaces(s string) []string {
 		out, s = append(out, s[:j]), s[j:]
 	}
 	return out
+}
+
+func firstGroup(re *regexp.Regexp, s string) string {
+	if m := re.FindStringSubmatch(s); m != nil {
+		return m[1]
+	}
+	return ""
 }

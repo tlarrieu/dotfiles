@@ -94,8 +94,7 @@ func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 		first, _, _ := strings.Cut(p, "\n")
 		record("prompt", p)
 		if !titled {
-			r := []rune(first)
-			record("title", string(r[:min(len(r), 60)]))
+			record("title", cut(first, 60))
 			titled = true
 		}
 		tell("running", "--turn")

@@ -108,7 +108,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 	cards = append(cards, pushCards(d.History, inner, now)...)
 	slices.SortStableFunc(cards, func(a, b card) int {
 		if a.mine != b.mine {
-			return boolInt(a.mine) - boolInt(b.mine)
+			return b2i(a.mine) - b2i(b.mine)
 		}
 		return a.at.Compare(b.at)
 	})
@@ -198,7 +198,7 @@ func hiddenLines(h review, open bool, now time.Time, width int) []string {
 
 func openFirst(threads []thread) []thread {
 	out := slices.Clone(threads)
-	slices.SortStableFunc(out, func(a, b thread) int { return boolInt(a.Resolved) - boolInt(b.Resolved) })
+	slices.SortStableFunc(out, func(a, b thread) int { return b2i(a.Resolved) - b2i(b.Resolved) })
 	return out
 }
 

@@ -238,13 +238,10 @@ func (m *model) focusSet(at int) {
 
 // focusTo: the file at path shown ("": the first not viewed), at its top.
 func (m *model) focusTo(path string) {
-	r := m.selected()
-	if r == nil {
-		return
+	if m.selected() != nil {
+		m.focusOnFile(path)
+		m.hunkJump = -2
 	}
-	m.focusFiles.set(focusKey(r, m.shownTab()), path, m.now)
-	m.focusSet(focusIndex(m.focusSpans, path))
-	m.scroll, m.hunkJump, m.fileOn, m.hunkOn = 0, -2, "", ""
 }
 
 // stepFile: ctrl+n, ctrl+p: the next or previous file not viewed; from all
@@ -386,12 +383,10 @@ func (m *model) focusViewed(key string) tea.Cmd {
 		return nil
 	}
 	path := m.focusSpans[m.focusAt].path
-	v := m.viewedOf(key)
-	viewed, _ := m.viewedState(key)(path)
-	v.want[path] = !viewed
+	viewed := m.flipViewed(key, path)
 	m.focusSpans = slices.Clone(m.focusSpans) // the tab's marks as built, not changed in place.
-	m.focusSpans[m.focusAt].viewed = !viewed
-	if !viewed {
+	m.focusSpans[m.focusAt].viewed = viewed
+	if viewed {
 		next := ""
 		for _, s := range m.focusSpans[m.focusAt+1:] {
 			if !s.viewed {

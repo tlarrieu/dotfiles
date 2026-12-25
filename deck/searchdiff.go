@@ -211,11 +211,15 @@ func (m *model) diffFolds(q string) []fold {
 }
 
 func (m *model) threadMatches(t thread, q string) int {
-	const wide = 100 // wrapped or not, found the same
 	t.Unfolded = true
 	lines, _ := threadInlineStops(t, wide, m.now, time.Time{})
-	return len(findAll(searchLines(lines, wide), q))
+	return matchesIn(lines, q)
 }
+
+const wide = 100 // wrapped or not, found the same
+
+// matchesIn: lines: wide ones
+func matchesIn(lines []string, q string) int { return len(findAll(searchLines(lines, wide), q)) }
 
 func searchLines(lines []string, width int) []searchLine {
 	out := make([]searchLine, len(lines))
@@ -251,9 +255,8 @@ func (m *model) talkMatches(f diffFile, threads []thread, q string) int {
 		switch {
 		case t.MarkOnly:
 		case t.Note > 0 && t.Outdated:
-			const wide = 100
 			lines, _ := threadWithCodeStops(t, wide, m.now, time.Time{})
-			n += len(findAll(searchLines(lines, wide), q))
+			n += matchesIn(lines, q)
 		case onFile(t):
 			n += m.threadMatches(t, q)
 		}

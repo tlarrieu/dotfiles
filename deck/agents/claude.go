@@ -93,8 +93,7 @@ func claudeTitle(transcript string) string {
 	}
 	for _, kind := range []string{"custom-title", "agent-name", "ai-title"} {
 		if v := t.last[kind]; v != nil {
-			r := []rune(*v)
-			return string(r[:min(90, len(r))])
+			return cut(*v, 90)
 		}
 	}
 	return ""

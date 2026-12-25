@@ -90,10 +90,7 @@ func realClaude(args []string) error {
 	if err != nil {
 		return err
 	}
-	line := []string{"claude"}
-	if s := filepath.Join(source.ConfigHome(), "claude", "settings.json"); exists(s) {
-		line = append(line, "--settings", s)
-	}
+	line := append([]string{"claude"}, claudeSettings()...)
 	return syscall.Exec(program, append(line, args...), os.Environ())
 }
 

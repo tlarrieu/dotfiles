@@ -88,8 +88,9 @@ func threadStop(t thread, i, from, to, left, right int) stop {
 	default:
 		s.reply = threadAnswer(t)
 	}
-	if a, ok := threadMine(t, i); ok {
-		s.edit = &a
+	mine, isMine := threadMine(t, i)
+	if isMine {
+		s.edit = &mine
 	}
 	if !t.Draft && t.ID != "" {
 		s.resolve, s.resolved = t.ID, t.Resolved
@@ -103,8 +104,8 @@ func threadStop(t thread, i, from, to, left, right int) stop {
 	case i > 0 && i <= len(t.Comments) && t.Comments[i-1].Draft && t.Comments[i-1].Mine && t.Comments[i-1].ID != "":
 		s.drop = t.Comments[i-1].ID
 	}
-	if a, ok := threadMine(t, i); ok && s.drop == "" && !t.Draft {
-		s.del = a.edit
+	if isMine && s.drop == "" && !t.Draft {
+		s.del = mine.edit
 	}
 	if t.Resolved {
 		s.fold = t.ID
@@ -601,19 +602,8 @@ func (m *model) confirmDrop(r *board.Row, id string) tea.Cmd {
 	if d == nil {
 		return nil
 	}
-	var shown []said
-	for _, t := range d.Threads {
-		if t.Comment == id {
-			shown = append(shown, said{Author: t.Author, Body: t.Body, At: t.At})
-		}
-		for _, c := range t.Comments {
-			if c.ID == id {
-				shown = append(shown, said{Author: c.Author, Body: c.Body, At: c.At})
-			}
-		}
-	}
 	var before []thread
-	m.confirm = &confirm{about: syncKey(r), title: headed("delete draft on ", rowRef(r)), said: shown, yes: "Confirm",
+	m.confirm = &confirm{about: syncKey(r), title: headed("delete draft on ", rowRef(r)), said: saidOf(d, id), yes: "Confirm",
 		onYes: func() tea.Cmd {
 			return m.talkChange(r, func(d *detail) { before, d.Threads = d.Threads, dropDraft(d.Threads, id) },
 				func(d *detail) { d.Threads = before }, "github_edit_draft", id, "") // no body: deleted

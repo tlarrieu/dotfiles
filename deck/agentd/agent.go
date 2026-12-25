@@ -72,10 +72,7 @@ func start(id, h string, q Request, was *wire.Kept) (*agent, error) {
 			return nil, err
 		}
 	}
-	if len(env) == 0 {
-		env = os.Environ()
-	}
-	env = append(environment(env), q.Own...) // its hooks told ours by DECK_AGENT
+	env = append(environment(orOurs(env)), q.Own...) // its hooks told ours by DECK_AGENT
 	session := cmp.Or(q.Resume, id)
 	if was != nil { // not its id, after a /clear; nothing said since: a new one, by that name
 		session = cmp.Or(q.Resume, was.Session, id)

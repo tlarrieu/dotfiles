@@ -206,7 +206,7 @@ func matching(people []person, q string) []person {
 }
 
 func wordPrefix(s, q string) bool {
-	for _, word := range strings.FieldsFunc(s, func(r rune) bool { return !mentionRune(r) || r == '.' || r == '-' || r == '_' }) {
+	for _, word := range strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
 		if strings.HasPrefix(word, q) {
 			return true
 		}

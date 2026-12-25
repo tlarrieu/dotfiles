@@ -88,10 +88,7 @@ func linearIssues(t *T, args []string) int {
 	code := strings.NewReplacer("LINKED", jsonText(linked), "ACKED", jsonText(acked), "SESSION_MINE", sessionJS+mineJS).Replace(issuesJS)
 	answer, err := linear.JS(ctx, code)
 	if err != nil {
-		said := err.Error()
-		if !strings.HasPrefix(said, "mcp-portal: ") {
-			said = "mcp-portal: " + said
-		}
+		said := portalSaid(err)
 		_ = os.WriteFile(t.File(".error"), []byte(said+"\n"), 0o644)
 		if errors.Is(err, mcp.ErrUnconfigured) {
 			message := strings.TrimPrefix(said, "mcp-portal: ")
@@ -216,12 +213,7 @@ func linearIssues(t *T, args []string) int {
 			key, what = "talk:"+id, "Talked about since done"
 		}
 		keys = append(keys, key)
-		if slices.Contains(seen, key) {
-			continue
-		}
-		seen = append(seen, key)
-		appendLine(seenFile, key)
-		if !firstRun { // first run: no flood for the backlog
+		if markSeen(seenFile, &seen, key) && !firstRun { // first run: no flood for the backlog
 			Notify("linear", "normal", what+": "+id, title+"\n"+st+" · "+team, url, "", 0)
 		}
 	}

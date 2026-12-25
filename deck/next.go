@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -87,10 +88,8 @@ func (m *model) goNext(top bool) tea.Cmd {
 		m.showDone = true
 		m.refilter()
 	}
-	for i, v := range m.visible {
-		if v.Key == r.Key {
-			m.move(i)
-		}
+	if at := m.visibleAt(r.Key); at >= 0 {
+		m.move(at)
 	}
 	m.center()
 	return tea.Batch(m.pollTranscript(), m.fetchDetails())
@@ -103,11 +102,9 @@ func (m *model) unfilterFor(r *board.Row) {
 	}
 }
 
-func (m *model) shows(r *board.Row) bool {
-	for _, v := range m.visible {
-		if v.Key == r.Key {
-			return true
-		}
-	}
-	return false
+func (m *model) shows(r *board.Row) bool { return m.visibleAt(r.Key) >= 0 }
+
+// visibleAt: -1: not listed
+func (m *model) visibleAt(key string) int {
+	return slices.IndexFunc(m.visible, func(v *board.Row) bool { return v.Key == key })
 }

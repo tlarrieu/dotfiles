@@ -155,6 +155,13 @@ func Main(args []string, out, errs io.Writer) int {
 
 func terminal(f *os.File) bool { return term.IsTerminal(f.Fd()) }
 
+func orOurs(env []string) []string {
+	if len(env) == 0 {
+		return os.Environ()
+	}
+	return env
+}
+
 // environment: env, an agent's, but what tells the terminal, or the agent,
 // it was asked from
 func environment(env []string) []string {

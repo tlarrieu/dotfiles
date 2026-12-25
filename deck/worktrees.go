@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -137,8 +136,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 	switch k {
 	case "enter":
 		if s := m.agentIn(r.Worktree); s != nil {
-			m.wanted, m.wantedAt = s.Session, time.Now()
-			return m.showWanted()
+			return m.wantAgent(s.Session)
 		} else if r.State != "missing" && dirExists(r.Worktree) {
 			return m.neovim("kitty_at", r.Worktree)
 		} else {

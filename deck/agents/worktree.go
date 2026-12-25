@@ -41,6 +41,14 @@ func idle(dir string) bool {
 	return err == nil && branch == "" && !dirty(dir)
 }
 
+func rootOf(repository string) (string, error) {
+	root, err := git(repository, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", errors.New("not a git repository: " + repository)
+	}
+	return root, nil
+}
+
 func worktreeOf(root, dir string) bool {
 	mine, err := git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
@@ -71,9 +79,9 @@ func Worktree(repository, commit, branch string) (int, string, bool, error) {
 		first, _ = strconv.Atoi(a)
 		last, _ = strconv.Atoi(b)
 	}
-	root, err := git(repository, "rev-parse", "--show-toplevel")
+	root, err := rootOf(repository)
 	if err != nil {
-		return 0, "", false, errors.New("not a git repository: " + repository)
+		return 0, "", false, err
 	}
 	repo := filepath.Base(root)
 	slots := filepath.Join(slotsDir(), repo)
@@ -212,9 +220,9 @@ func settle(worktree string) { _, _ = git(worktree, "update-index", "-q", "--ref
 // at the target if gone or broken, its full setup run. Prints one line a
 // slot
 func Warm(repository string, out io.Writer) error {
-	root, err := git(repository, "rev-parse", "--show-toplevel")
+	root, err := rootOf(repository)
 	if err != nil {
-		return errors.New("not a git repository: " + repository)
+		return err
 	}
 	for n := 1; n <= poolSize; n++ {
 		fmt.Fprintf(out, "%d %s: %s\n", n, slotWorktree(root, filepath.Base(root), n), warmSlot(root, n))

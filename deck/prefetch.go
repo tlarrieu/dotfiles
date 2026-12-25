@@ -93,7 +93,7 @@ func (m *model) reviewQueue() []*board.Row {
 	return rows
 }
 
-func refsKey(r *board.Row) string { return r.Repo + "#" + itoa(r.Number) }
+func prName(r *board.Row) string { return r.Repo + "#" + itoa(r.Number) }
 
 type refsFetchedMsg struct{}
 
@@ -102,7 +102,7 @@ func (m *model) prefetchRefs() tea.Cmd {
 		return nil
 	}
 	for _, r := range m.reviewQueue() {
-		key := refsKey(r)
+		key := prName(r)
 		if at, ok := m.refsAt[key]; ok && m.now.Sub(at) < prefetchFresh {
 			continue
 		}
@@ -129,10 +129,8 @@ func (m *model) pruneRefs() tea.Cmd {
 		return nil
 	}
 	var keys []string
-	queued := map[string]bool{}
 	for _, r := range m.reviewQueue() {
-		keys = append(keys, refsKey(r))
-		queued[refsKey(r)] = true
+		keys = append(keys, prName(r))
 	}
 	slices.Sort(keys)
 	joined := strings.Join(keys, " ")
@@ -141,7 +139,7 @@ func (m *model) pruneRefs() tea.Cmd {
 	}
 	m.refsPruned = &joined
 	for key := range m.refsAt {
-		if !queued[key] {
+		if !slices.Contains(keys, key) {
 			delete(m.refsAt, key)
 		}
 	}

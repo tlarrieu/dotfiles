@@ -269,11 +269,7 @@ func (c *Client) IssueEvent(ctx context.Context, id string) (string, error) {
 // teams' members, then my teams. Without member:read in the token, the
 // organization's users, all of them: sentry_assignees
 func (c *Client) Assignees(ctx context.Context) ([]string, error) {
-	var me map[string]any // sentry.io's alone: a region's has no users/me
-	b, _, err := c.callAt(ctx, "https://sentry.io", http.MethodGet, "users/me/", nil)
-	if err == nil {
-		err = decode(b, &me)
-	}
+	me, err := c.me(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -415,15 +411,20 @@ func (c *Client) Get(ctx context.Context, path string, params url.Values) ([]byt
 	return b, err
 }
 
-// Me: my user's id, from sentry.io: a region's API has no users/me
-func (c *Client) Me(ctx context.Context) string {
-	var me map[string]any
+// me: from sentry.io: a region's API has no users/me
+func (c *Client) me(ctx context.Context) (me map[string]any, err error) {
 	b, _, err := c.callAt(ctx, "https://sentry.io", http.MethodGet, "users/me/", nil)
-	if err != nil || decode(b, &me) != nil {
-		return ""
+	if err == nil {
+		err = decode(b, &me)
 	}
-	if id, ok := me["id"].(string); ok {
-		return id
+	return me, err
+}
+
+// Me: my user's id
+func (c *Client) Me(ctx context.Context) string {
+	me, err := c.me(ctx)
+	if err != nil {
+		return ""
 	}
 	if id := me["id"]; jq.Truthy(id) {
 		return str(id)

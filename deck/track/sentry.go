@@ -303,6 +303,16 @@ func KeepSeen(file string, keys []string) {
 	_ = Replace(file, kept.String())
 }
 
+// markSeen: whether k is new to seen, file's lines; it's in both from now on
+func markSeen(file string, seen *[]string, k string) bool {
+	if slices.Contains(*seen, k) {
+		return false
+	}
+	*seen = append(*seen, k)
+	appendLine(file, k)
+	return true
+}
+
 func appendLine(file, line string) {
 	if f, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		fmt.Fprintln(f, line)

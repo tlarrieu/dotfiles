@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -15,6 +16,11 @@ type showMsg string // its session
 
 // showWait: a row not listed yet waits this long (an agent just spawned).
 const showWait = 20 * time.Second
+
+func (m *model) wantAgent(session string) tea.Cmd {
+	m.wanted, m.wantedAt = session, time.Now()
+	return m.showWanted()
+}
 
 func (m *model) showWanted() tea.Cmd {
 	if m.wanted == "" {
@@ -50,11 +56,8 @@ func (m *model) showWanted() tea.Cmd {
 		m.refilter()
 	}
 	m.unfilterFor(r)
-	for i, v := range m.visible {
-		if v.Session == r.Session {
-			m.move(i)
-			break
-		}
+	if at := slices.IndexFunc(m.visible, func(v *board.Row) bool { return v.Session == r.Session }); at >= 0 {
+		m.move(at)
 	}
 	if !m.detailShown() {
 		m.detailFull = true

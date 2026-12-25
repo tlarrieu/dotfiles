@@ -117,13 +117,6 @@ type rawRequest struct {
 	At                string
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 // teamAsk: a team asked for a review, and when; those no more asked too.
 type teamAsk struct{ Slug, At string }
 
@@ -213,7 +206,7 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 	}
 	for _, t := range teams {
 		slices.SortStableFunc(t.Members, func(a, b reviewer) int {
-			return cmp.Compare(boolInt(a.State != "REQUESTED"), boolInt(b.State != "REQUESTED"))
+			return cmp.Compare(b2i(a.State != "REQUESTED"), b2i(b.State != "REQUESTED"))
 		})
 	}
 	var out []reviewer
@@ -293,8 +286,8 @@ type comment struct {
 // pushed: a commit ("commit", Oid), or a force-push ("force": Oid after it,
 // Before the one before). GitHub tells only the commits' times.
 type pushed struct {
-	Kind, Oid, Before, Headline, Author, URL string
-	At                                       time.Time
+	Kind, Oid, Before, Headline, Author string
+	At                                  time.Time
 }
 
 // review: a submitted review. Body: its summary, "": none.
@@ -369,7 +362,7 @@ func (m *model) fetchPR(r *board.Row) tea.Cmd {
 	return func() tea.Msg {
 		out, err := sh("github_pr_details", args...)
 		if err != nil {
-			return detailMsg{key: key, err: "Could not fetch it from GitHub: " + firstLine(cmp.Or(out, err.Error()))}
+			return detailMsg{key: key, err: "Could not fetch it from GitHub: " + whyOf(out, err)}
 		}
 		d, err := parseDetails([]byte(out), now)
 		if err != nil {
@@ -489,6 +482,11 @@ func (m *model) labelOf(key string) string {
 		}
 	}
 	return key
+}
+
+// whyOf: why a helper failed: what it printed, else its error
+func whyOf(out string, err error) string {
+	return firstLine(cmp.Or(strings.TrimSpace(out), err.Error()))
 }
 
 func firstLine(s string) string {
