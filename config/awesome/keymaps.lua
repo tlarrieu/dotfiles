@@ -216,19 +216,14 @@ local keyboard = {
     spawner.key({ super, shift }, 'Escape', 'rofi-bluetooth'),
     spawner.key({ super }, 'Escape', 'rofi-pass'),
     spawner.key({ super }, 'q', 'rofi-power'),
-    -- What needs me, most urgent first (deck's focus view, u): deck brought
-    -- here on the top one, its details open; deck focused already: on the
-    -- one after the row selected, around (SIGUSR1, SIGUSR2: see watchNext
-    -- in deck/next.go)
+
     awful.key({ super }, 'u', deck.next),
-    -- deck (~/git/dotfiles/deck): agents, local work and pull requests, live.
-    -- It keeps running: hidden when focused (see immortal in rules.lua),
-    -- brought here otherwise
     spawner.key({ ctrl }, ' ', {
       app = spawner.terminal('deck', deck.kitty),
       props = { class = 'deck' },
-      signal = spawner.actions.MOVE,
+      signal = spawner.actions.JUMP,
     }),
+
     spawner.key({ super }, 'Return', spawner.shell('rofi-theme')),
 
     spawner.key({ super, ctrl }, 'b', {

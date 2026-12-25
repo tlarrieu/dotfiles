@@ -38,14 +38,21 @@ local host = function(beside)
   return c, tags
 end
 
--- deck brought here, then sent SIGUSR1 (`again`, when it's focused here
+-- deck brought here (on a tag of its own: tiled, it would share this one),
+-- then sent SIGUSR1 (`again`, when it's focused here
 -- already); not running: started, as `command`. `beside`: to that window's
 -- tag and screen rather than here (the finances dashboard's, say)
 local bring = function(command, again, beside)
   local deck = spawner.find({ class = 'deck' })
   local with, tags = host(beside)
   if not deck then
-    spawner.spawn(spawner.terminal(command, M.kitty), tags and { tag = tags[1] })
+    local start = spawner.terminal(command, M.kitty)
+    if not tags then return spawner.spawn(start) end
+    awful.spawn(start, {}, function(c) -- (after its rules: off the tag they gave it)
+      c:move_to_screen(with.screen)
+      c:tags(tags)
+      c:jump_to()
+    end)
     return
   end
   local focused = deck == client.focus and deck.screen == (with and with.screen or mouse.screen)
@@ -55,7 +62,7 @@ local bring = function(command, again, beside)
     awful.screen.focus(with.screen)
     deck:jump_to()
   else
-    deck:emit_signal('client::custom', spawner.actions.MOVE)
+    deck:emit_signal('client::custom', spawner.actions.JUMP)
   end
   local to = pid()
   if to then awesome.kill(to, awesome.unix_signal[focused and again or 'SIGUSR1']) end

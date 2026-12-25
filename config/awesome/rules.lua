@@ -156,7 +156,6 @@ awful.rules.rules = gears.table.join(awful.rules.rules, {
         'newsboat',
         'man',
         'quake',
-        'deck',
         'htop',
         'monitor',
         'Seahorse',
