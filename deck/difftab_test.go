@@ -82,7 +82,7 @@ func TestParseDiff(t *testing.T) {
 		big.WriteString("+x\n")
 	}
 	if d := parseDiff(big.String()); d.files[0].add != diffMaxLines+10 || !diffCapped(d) ||
-		!strings.Contains(ansi.Strip(strings.Join(diffTab(d, nil, 80, time.Time{}, time.Time{}), "\n")), "too long to show here") {
+		!strings.Contains(plainText(diffTab(d, nil, 80, time.Time{}, time.Time{})), "too long to show here") {
 		t.Errorf("lines cut: %d told, capped %v", d.files[0].add, diffCapped(d))
 	}
 }
@@ -97,15 +97,11 @@ func TestDiffTabPR(t *testing.T) {
 	}
 	showTab(m, tabDiff)
 	view := screen(m)
-	for _, want := range []string{"Code │ " + pickDigits[3].glyph, "app/models/invoice.rb", "│ +2 −1 │", "⋯ class Invoice", "[amount, 0].max",
-		"old_name.rb → new_name.rb", "spec/invoice_spec.rb", "│ new · +2 −0 │", "logo.png", "│ binary · +0 −0 │"} {
-		if !strings.Contains(view, want) {
-			t.Errorf("no %q in:\n%s", want, view)
-		}
-	}
+	wantIn(t, view, "Code │ "+pickDigits[3].glyph, "app/models/invoice.rb", "│ +2 −1 │", "⋯ class Invoice", "[amount, 0].max",
+		"old_name.rb → new_name.rb", "spec/invoice_spec.rb", "│ new · +2 −0 │", "logo.png", "│ binary · +0 −0 │")
 	// A card a file; a rule over each hunk, none for the renamed and binary
 	// files.
-	tab := ansi.Strip(strings.Join(diffTab(parseDiff(sampleDiff), nil, 80, time.Time{}, time.Time{}), "\n"))
+	tab := plainText(diffTab(parseDiff(sampleDiff), nil, 80, time.Time{}, time.Time{}))
 	if strings.Count(tab, "╭") != 4 || strings.Count(tab, "╰") != 4 || strings.Count(tab, "├") != 2 ||
 		strings.Index(tab, "├") > strings.Index(tab, "⋯ class Invoice") {
 		t.Errorf("not a card a file, a rule a hunk:\n%s", tab)
@@ -176,11 +172,11 @@ func TestDiffTabWork(t *testing.T) {
 // the left
 func TestDiffTabCards(t *testing.T) {
 	d := parseDiff(sampleDiff)
-	tab := ansi.Strip(strings.Join(diffTab(d, nil, 80, time.Time{}, time.Time{}), "\n"))
+	tab := plainText(diffTab(d, nil, 80, time.Time{}, time.Time{}))
 	if !strings.Contains(tab, "10 │   def total") || !strings.Contains(tab, "12 │ +   [amount, 0].max") {
 		t.Errorf("no rule between numbers and code:\n%s", tab)
 	}
-	if strings.Contains(ansi.Strip(strings.Join(diffBlock(d.files[0].hunks[0].lines, "x.rb", 80, plain()), "\n")), "│") {
+	if strings.Contains(plainText(diffBlock(d.files[0].hunks[0].lines, "x.rb", 80, plain())), "│") {
 		t.Error("a rule in a thread's code too")
 	}
 	if back := sgrOf(codeBack); back != "" {
@@ -190,7 +186,7 @@ func TestDiffTabCards(t *testing.T) {
 		}
 	}
 	d.files[0].path = strings.Repeat("deep/", 30) + "invoice.rb"
-	card := strings.Split(ansi.Strip(strings.Join(diffTab(d, nil, 60, time.Time{}, time.Time{}), "\n")), "\n")
+	card := strings.Split(plainText(diffTab(d, nil, 60, time.Time{}, time.Time{})), "\n")
 	if title := card[1]; !strings.Contains(title, "…") || !strings.HasSuffix(title, "/invoice.rb │ +2 −1 │") {
 		t.Errorf("not cut from the left, its counts not in a cell at its end: %q", title)
 	}
@@ -213,7 +209,7 @@ func TestDiffTabThreads(t *testing.T) {
 			Hunk: []string{"@@ -40,1 +40,1 @@", "-a", "+b"}, HunkOld: 40, HunkNew: 40},
 		{Path: "elsewhere.rb", Line: 1, Side: "RIGHT", Author: "fred", Body: "Not in this diff", At: now},
 	}
-	tab := ansi.Strip(strings.Join(diffTab(parseDiff(sampleDiff), threads, 90, now, time.Time{}), "\n"))
+	tab := plainText(diffTab(parseDiff(sampleDiff), threads, 90, now, time.Time{}))
 	rows := strings.Split(tab, "\n")
 	findFrom := func(from int, s string) int {
 		for i := from; i < len(rows); i++ {
@@ -265,16 +261,13 @@ func TestDiffTabThreads(t *testing.T) {
 // Where the background shows added and removed lines (neovim's), no sign
 // before them; without it, signs.
 func TestDiffTabNoSigns(t *testing.T) {
-	profile, added, removed := lipgloss.ColorProfile(), codes.added, codes.removed
-	defer func() {
-		lipgloss.SetColorProfile(profile)
-		codes.added, codes.removed = added, removed
-	}()
-	lipgloss.SetColorProfile(termenv.TrueColor)
+	added, removed := codes.added, codes.removed
+	defer func() { codes.added, codes.removed = added, removed }()
+	colorsOn(t, termenv.TrueColor)
 	codes.added = lipgloss.NewStyle().Background(lipgloss.Color("#203020"))
 	codes.removed = lipgloss.NewStyle().Background(lipgloss.Color("#302020"))
 	lines := parseDiff(sampleDiff).files[0].hunks[0].lines
-	bare := ansi.Strip(strings.Join(diffLines(lines, "x.rb", 80, plain(), true, nil), "\n"))
+	bare := plainText(diffLines(lines, "x.rb", 80, plain(), true, nil))
 	if !strings.Contains(bare, "12 │   [amount, 0].max") || !strings.Contains(bare, "11 │   lines.sum") || strings.Contains(bare, "│ +") || strings.Contains(bare, "│ -") {
 		t.Errorf("signs on their backgrounds:\n%s", bare)
 	}
@@ -292,11 +285,11 @@ func TestDiffTabNoSigns(t *testing.T) {
 			t.Errorf("an unchanged line's rule not the cards': %q", row)
 		}
 	}
-	if block := ansi.Strip(strings.Join(diffBlock(lines, "x.rb", 80, plain()), "\n")); !strings.Contains(block, "+ ") {
+	if block := plainText(diffBlock(lines, "x.rb", 80, plain())); !strings.Contains(block, "+ ") {
 		t.Errorf("a thread's code lost its signs:\n%s", block)
 	}
 	codes.added = lipgloss.NewStyle()
-	if bare := ansi.Strip(strings.Join(diffLines(lines, "x.rb", 80, plain(), true, nil), "\n")); !strings.Contains(bare, "│ +") {
+	if bare := plainText(diffLines(lines, "x.rb", 80, plain(), true, nil)); !strings.Contains(bare, "│ +") {
 		t.Errorf("no background, no sign either:\n%s", bare)
 	}
 }
@@ -403,11 +396,11 @@ func TestStickyFileHead(t *testing.T) {
 				pinned := inside && strings.Contains(ansi.Strip(lines[1]), head(top))
 				switch {
 				case inside && !pinned:
-					t.Errorf("n %d at %d: inside %q, not pinned:\n%s", n, at, head(top), ansi.Strip(strings.Join(lines, "\n")))
+					t.Errorf("n %d at %d: inside %q, not pinned:\n%s", n, at, head(top), plainText(lines))
 				case pinned && !content:
 					t.Errorf("n %d at %d: %q pinned over nothing of it", n, at, head(top))
 				case pinned && (!strings.Contains(ansi.Strip(lines[0]), "↑") || !strings.HasPrefix(ansi.Strip(lines[2]), "├")):
-					t.Errorf("n %d at %d: not its card's top, what's hidden on its border:\n%s", n, at, ansi.Strip(strings.Join(lines, "\n")))
+					t.Errorf("n %d at %d: not its card's top, what's hidden on its border:\n%s", n, at, plainText(lines))
 				}
 				pinnedOnce = pinnedOnce || pinned
 			}
@@ -588,7 +581,7 @@ func TestDiffSizeShown(t *testing.T) {
 func TestDiffSizeBelow(t *testing.T) {
 	sizes := []string{"+170 −44", gSpecMode + " +419 −0", gNoiseHidden + " +0 −2"}
 	head := func(title, note string) []string {
-		return strings.Split(ansi.Strip(strings.Join(paneHeadBadge(gAudit, "#1", title, "me", note, sizes, 60), "\n")), "\n")
+		return strings.Split(plainText(paneHeadBadge(gAudit, "#1", title, "me", note, sizes, 60)), "\n")
 	}
 	if got := head("Short", ""); len(got) != 2 || !strings.HasSuffix(got[1], "│ +170 −44 │ "+gSpecMode+" +419 −0 │ "+gNoiseHidden+" +0 −2 │") {
 		t.Errorf("short: not beside its title:\n%s", strings.Join(got, "\n"))

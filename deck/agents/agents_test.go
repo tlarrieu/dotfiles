@@ -91,10 +91,8 @@ func claudeProcess(t *testing.T, w *world) string {
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	time.Sleep(50 * time.Millisecond)
-	return itoa(cmd.Process.Pid)
+	return strconv.Itoa(cmd.Process.Pid)
 }
-
-func itoa(n int) string { return strconv.Itoa(n) }
 
 const list = "#session\tstate\tpr\tproject\n" +
 	"s1\tidle\to/r#1\tp\n" +
@@ -187,7 +185,7 @@ func TestClaude(t *testing.T) {
 			t.Errorf("%q: %q %v, want %q", dir, got, err, want)
 		}
 	}
-	if !claudeAlive(claudeProcess(t, w)) || claudeAlive(itoa(os.Getpid())) || claudeAlive("x1") {
+	if !claudeAlive(claudeProcess(t, w)) || claudeAlive(strconv.Itoa(os.Getpid())) || claudeAlive("x1") {
 		t.Error("alive: wrong")
 	}
 }
@@ -199,7 +197,7 @@ func TestMarks(t *testing.T) {
 	told := filepath.Join(source.AgentsDir(), ".prompts")
 	var lines []string
 	for i := range 600 {
-		lines = append(lines, "h"+itoa(i+1)+"\tl")
+		lines = append(lines, "h"+strconv.Itoa(i+1)+"\tl")
 	}
 	for _, c := range [][2]string{ // the last one's read back below
 		{"Fix it", "8c6c8d92dfc9629db098a304705ff137117450bb551fa3021149b83a0bf4e2fa"},

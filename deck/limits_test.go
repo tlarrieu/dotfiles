@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -26,12 +25,8 @@ func TestLimits(t *testing.T) {
 	if got := ansi.Strip(m.limitGauges()); got != "ses ▰▱▱▱▱ 3% · wk ▱▱▱▱▱ 0%" {
 		t.Errorf("gauges: %q", got)
 	}
-	got := ansi.Strip(strings.Join(m.limitLines(), "\n"))
-	for _, want := range []string{"Current session\n▰▱", "▱  3% used\nResets 3:10pm", "Current week\n▱▱", "▱  0% used\nResets Dec 28, 4am"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("no %q:\n%s", want, got)
-		}
-	}
+	got := plainText(m.limitLines())
+	wantIn(t, got, "Current session\n▰▱", "▱  3% used\nResets 3:10pm", "Current week\n▱▱", "▱  0% used\nResets Dec 28, 4am")
 }
 
 func TestUsedPct(t *testing.T) {

@@ -29,16 +29,12 @@ func TestTicketTab(t *testing.T) {
 		t.Errorf("an age not known, shown:\n%s", view)
 	}
 	m.selected().Ticket.Created = m.now.Add(-5 * 24 * time.Hour)
-	if head := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-31"], 120, m.now, ""), "\n")); !strings.Contains(head, "created 5d ago, updated ") || regexp.MustCompile(`triage .*created`).MatchString(head) {
+	if head := plainText(ticketTab(m.selected(), m.tickets["INV-31"], 120, m.now, "")); !strings.Contains(head, "created 5d ago, updated ") || regexp.MustCompile(`triage .*created`).MatchString(head) {
 		t.Errorf("not how old it is:\n%s", head)
 	}
-	for _, want := range []string{"Ticket", "triage", "Invoicing", "due ", "in the current cycle",
+	wantIn(t, view, "Ticket", "triage", "Invoicing", "due ", "in the current cycle",
 		"blocked by INV-30", "Credit notes can't take a total below zero", "Money::RoundingError", "clamp the total",
-		"Discussion │ " + pickDigits[1].glyph} {
-		if !strings.Contains(view, want) {
-			t.Errorf("no %q in:\n%s", want, view)
-		}
-	}
+		"Discussion │ "+pickDigits[1].glyph)
 	if strings.Contains(view, "Checks") || strings.Contains(view, "Agent") {
 		t.Error("other tabs on a ticket with no agent")
 	}
@@ -57,11 +53,11 @@ func TestTicketTab(t *testing.T) {
 	if !strings.Contains(view, gInbox+" Inbox") {
 		t.Errorf("no Plan section:\n%s", view)
 	}
-	if pane := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-31"], 70, m.now, ""), "\n")); strings.Count(pane, "╭") != 1 ||
+	if pane := plainText(ticketTab(m.selected(), m.tickets["INV-31"], 70, m.now, "")); strings.Count(pane, "╭") != 1 ||
 		strings.LastIndex(pane, "├") > strings.Index(pane, "Issuing a credit note") {
 		t.Errorf("not its description in its card:\n%s", pane)
 	}
-	talk := ansi.Strip(strings.Join(ticketTalk(m.tickets["INV-31"], 70, m.now, "", time.Time{}), "\n"))
+	talk := plainText(ticketTalk(m.tickets["INV-31"], 70, m.now, "", time.Time{}))
 	if rules := regexp.MustCompile(`├─+┤`).FindAllStringIndex(talk, -1); strings.Count(talk, "╭") != 1 || len(rules) != 3 ||
 		strings.Index(talk, "╭") > strings.Index(talk, "Carol") || !(strings.Index(talk, "Carol") < rules[0][0] &&
 		rules[0][0] < strings.Index(talk, "Two customers") && strings.Index(talk, "Two customers") < rules[1][0] &&
@@ -73,7 +69,7 @@ func TestTicketTab(t *testing.T) {
 	if view := screen(m); !strings.Contains(view, gPullRequest+"  #4127 ") || !strings.Contains(view, "in review") {
 		t.Errorf("INV-12:\n%s", view)
 	}
-	pane := ansi.Strip(strings.Join(ticketTab(m.selected(), m.tickets["INV-12"], 70, m.now, ""), "\n"))
+	pane := plainText(ticketTab(m.selected(), m.tickets["INV-12"], 70, m.now, ""))
 	if strings.Contains(pane, m.selected().Ticket.Title) {
 		t.Errorf("its title in the card, whole atop the pane:\n%s", pane)
 	}
@@ -107,11 +103,7 @@ func TestFetchTicket(t *testing.T) {
 		t.Fatalf("called: %q", s.called)
 	}
 	view := screen(m)
-	for _, want := range []string{"Fresh words", "blocks INV-50", "Discussion │ " + pickDigits[0].glyph} {
-		if !strings.Contains(view, want) {
-			t.Errorf("no %q in:\n%s", want, view)
-		}
-	}
+	wantIn(t, view, "Fresh words", "blocks INV-50", "Discussion │ "+pickDigits[0].glyph)
 	press(m, "ctrl+tab")
 	if view := screen(m); !strings.Contains(view, "Dave") || !strings.Contains(view, "on it?") {
 		t.Errorf("no comment on its Discussion tab:\n%s", view)
@@ -319,7 +311,7 @@ func TestTicketThreads(t *testing.T) {
 	add("b", "", "second thread", false)
 	add("c", "a", "reply to the first", false)
 	add("d", "gone", "reply to one not fetched", false)
-	talk := ansi.Strip(strings.Join(ticketTalk(d, 70, m.now, "", time.Time{}), "\n"))
+	talk := plainText(ticketTalk(d, 70, m.now, "", time.Time{}))
 	cards := strings.Split(talk, "╭")[1:]
 	if len(cards) != 3 || !strings.Contains(cards[0], "resolved") || !strings.Contains(cards[0], "reply to the first") ||
 		strings.Contains(cards[1], "resolved") || !strings.Contains(cards[2], "not fetched") {
@@ -426,8 +418,7 @@ func TestTicketTalkFromEnd(t *testing.T) {
 	}
 	m.setTab(tabDiscussion)
 	press(m, "tab")
-	view := func() string { return screen(m) }
-	if v := view(); !strings.Contains(v, "Comment number 11") || strings.Contains(v, "Two customers") {
+	if v := screen(m); !strings.Contains(v, "Comment number 11") || strings.Contains(v, "Two customers") {
 		t.Fatalf("not at its end:\n%s", v)
 	}
 	press(m, "k", "k")
@@ -439,7 +430,7 @@ func TestTicketTalkFromEnd(t *testing.T) {
 		t.Errorf("j: scroll %d", m.scroll)
 	}
 	press(m, "g", "g")
-	if v := view(); !strings.Contains(v, "Two customers") || strings.Contains(v, "Comment number 11") {
+	if v := screen(m); !strings.Contains(v, "Two customers") || strings.Contains(v, "Comment number 11") {
 		t.Errorf("gg, not at its top:\n%s", v)
 	}
 	press(m, "G")

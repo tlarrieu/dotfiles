@@ -4,8 +4,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/charmbracelet/x/ansi"
 )
 
 // The Issue tab shows the exception, a card of facts, the message, where it
@@ -15,17 +13,13 @@ func TestIssueTab(t *testing.T) {
 	pick(t, m, "API-3F2")
 	showTab(m, tabMain)
 	view := screen(m)
-	for _, want := range []string{"Issue", "regressed", "RoundingError", "cannot round a negative total",
+	wantIn(t, view, "Issue", "regressed", "RoundingError", "cannot round a negative total",
 		"app/models/money.rb:31", "in round", "app/models/invoice.rb:58", "Caused by ArgumentError: negative amount",
-		"42 events today, 310 in all, 7 users", "production, release 9f3c2a1, unhandled"} {
-		if !strings.Contains(view, want) {
-			t.Errorf("no %q in:\n%s", want, view)
-		}
-	}
+		"42 events today, 310 in all, 7 users", "production, release 9f3c2a1, unhandled")
 	if strings.Contains(view, "Checks") {
 		t.Error("a pull request's tabs on an issue")
 	}
-	pane := ansi.Strip(strings.Join(issueTab(m.selected(), m.issues[m.selected().Issue.ID], 70, m.now, ""), "\n"))
+	pane := plainText(issueTab(m.selected(), m.issues[m.selected().Issue.ID], 70, m.now, ""))
 	last := 0
 	for _, part := range []string{"Money::RoundingError", "regressed", "cannot round", "app/models/money.rb:31", "Caused by"} {
 		at := strings.Index(pane, part)
@@ -44,11 +38,7 @@ func TestIssueTab(t *testing.T) {
 	}
 	pick(t, m, "API-2Z1")
 	view = screen(m)
-	for _, want := range []string{"app/jobs/payouts_job.rb", "in perform", "timed out", gReviewTeam + " payments"} {
-		if !strings.Contains(view, want) {
-			t.Errorf("no %q in:\n%s", want, view)
-		}
-	}
+	wantIn(t, view, "app/jobs/payouts_job.rb", "in perform", "timed out", gReviewTeam+" payments")
 }
 
 // An issue's event is fetched as the pane opens on it, once; r fetches

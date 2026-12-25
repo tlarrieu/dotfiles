@@ -266,7 +266,7 @@ func TestTalkBoxFramed(t *testing.T) {
 		}
 	}
 	if label < 1 {
-		t.Fatalf("no input, its glyph and two spaces:\n%s", ansi.Strip(strings.Join(lines, "\n")))
+		t.Fatalf("no input, its glyph and two spaces:\n%s", plainText(lines))
 	}
 	if rule := lines[label-1]; !strings.Contains(ansi.Strip(rule), "├─") || !strings.Contains(rule, sgrOf(frameLit)+"├") {
 		t.Errorf("the rule over it not in the frame: %q", rule)

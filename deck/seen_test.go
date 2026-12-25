@@ -37,12 +37,12 @@ func TestSeen(t *testing.T) {
 	if strings.Contains(row(), gUnseen) {
 		t.Errorf("looked at, marked: %q", row())
 	}
-	talk := ansi.Strip(strings.Join(ticketTalk(d, 70, m.now, "", m.lookSince), "\n"))
+	talk := plainText(ticketTalk(d, 70, m.now, "", m.lookSince))
 	if strings.Count(talk, "· new") != 1 || !strings.Contains(talk[strings.Index(talk, "· new"):], "Any news?") {
 		t.Errorf("not the new one marked:\n%s", talk)
 	}
 	d.Comments[len(d.Comments)-1].Mine = true // Mine, from deck or not: never new.
-	if talk := ansi.Strip(strings.Join(ticketTalk(d, 70, m.now, "", m.lookSince), "\n")); strings.Contains(talk, "· new") {
+	if talk := plainText(ticketTalk(d, 70, m.now, "", m.lookSince)); strings.Contains(talk, "· new") {
 		t.Errorf("mine marked new:\n%s", talk)
 	}
 	press(m, "j")

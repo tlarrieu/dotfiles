@@ -7,16 +7,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func pickerLabels(m *model) []string {
-	var labels []string
-	if m.picker != nil {
-		for _, it := range m.picker.items {
-			labels = append(labels, it.label)
-		}
-	}
-	return labels
-}
-
 // withDrafts: n drafts of mine on key's row, shown by its icon.
 func withDrafts(t *testing.T, m *model, key string, n int) {
 	t.Helper()
@@ -34,14 +24,14 @@ func TestSubmitReview(t *testing.T) {
 	}
 	withDrafts(t, m, "pr:acme/api#4127", 1)
 	press(m, "v")
-	if got := strings.Join(pickerLabels(m), ", "); got != "Comment, Discard" {
+	if got := strings.Join(pickable(m), ", "); got != "Comment, Discard" {
 		t.Fatalf("mine: %q", got)
 	}
 	press(m, "esc")
 	withDrafts(t, m, "pr:acme/api#4120", 2)
 	calls := len(s.called)
 	press(m, "v")
-	if got := strings.Join(pickerLabels(m), ", "); got != "Approve, Request changes, Comment, Discard" || len(s.called) != calls {
+	if got := strings.Join(pickable(m), ", "); got != "Approve, Request changes, Comment, Discard" || len(s.called) != calls {
 		t.Fatalf("asked to review: %q, called %q", got, s.called[calls:])
 	}
 	if frame := screen(m); !strings.Contains(frame, "verdict on acme/api#4120 · 2 drafts") {
@@ -82,7 +72,7 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 	withDrafts(t, m, "pr:acme/api#4120", 0)
 	delete(m.details, "pr:acme/api#4120") // not fetched: no matter
 	press(m, "v")
-	if got := strings.Join(pickerLabels(m), ", "); got != "Approve, Request changes, Comment" || ansi.Strip(m.picker.title) != "verdict on acme/api#4120" {
+	if got := strings.Join(pickable(m), ", "); got != "Approve, Request changes, Comment" || ansi.Strip(m.picker.title) != "verdict on acme/api#4120" {
 		t.Fatalf("no draft: %q, %q", got, ansi.Strip(m.picker.title))
 	}
 	press(m, "enter", "enter")

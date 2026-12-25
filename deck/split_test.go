@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
@@ -38,7 +37,7 @@ func TestSplitHunk(t *testing.T) {
 		{ID: "T2", Comment: "K2", Path: "app/models/invoice.rb", Line: 11, Side: "LEFT", Author: "dave", Body: "Why not keep sum?", At: now},
 	}
 	lines, stops := diffTabStops(parseDiff(sampleDiff), threads, splitMinWidth+4, now, time.Time{}, codeView{})
-	plainLines := strings.Split(ansi.Strip(strings.Join(lines, "\n")), "\n")
+	plainLines := strings.Split(plainText(lines), "\n")
 	find := func(s string) int {
 		for i, l := range plainLines {
 			if strings.Contains(l, s) {
@@ -71,7 +70,7 @@ func TestSplitHunk(t *testing.T) {
 	if got := inStop(lines, byKey["K1"]); !strings.Contains(got, "Clamp it?") || strings.Contains(got, "def") {
 		t.Errorf("bob's stop: %q", got)
 	}
-	unified := ansi.Strip(strings.Join(diffTab(parseDiff(sampleDiff), threads, splitMinWidth+3, now, time.Time{}), "\n"))
+	unified := plainText(diffTab(parseDiff(sampleDiff), threads, splitMinWidth+3, now, time.Time{}))
 	for _, l := range strings.Split(unified, "\n") {
 		if strings.Count(l, "def total") > 1 {
 			t.Errorf("split, too narrow:\n%s", unified)
@@ -81,10 +80,9 @@ func TestSplitHunk(t *testing.T) {
 
 // A split hunk is colored once, for both sides.
 func TestSplitColored(t *testing.T) {
-	was := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
+	colorsOn(t, termenv.TrueColor)
 	startCode()
-	t.Cleanup(func() { codes.on = false; lipgloss.SetColorProfile(was) })
+	t.Cleanup(func() { codes.on = false })
 	d := parseDiff(sampleDiff)
 	_ = diffTab(d, nil, 100, time.Time{}, time.Time{})
 	key := codeKey{"app/models/invoice.rb", strings.Join(lineTexts(d.files[0].hunks[0].lines), "\n")}
@@ -93,7 +91,7 @@ func TestSplitColored(t *testing.T) {
 	}
 	fetchCode()
 	gotCode(codeMsg{keys: []codeKey{key}, lines: [][]string{{"TOTAL", "OLD", "NEW", "MAX", "END"}}})
-	split := ansi.Strip(strings.Join(diffTab(d, nil, splitMinWidth+4, time.Time{}, time.Time{}), "\n"))
+	split := plainText(diffTab(d, nil, splitMinWidth+4, time.Time{}, time.Time{}))
 	if len(codes.wanted) != 0 || strings.Count(split, "TOTAL") != 2 || !strings.Contains(split, "OLD") || !strings.Contains(split, "NEW") {
 		t.Errorf("not colored as the unified hunk (asked %v):\n%s", codes.wanted, split)
 	}
@@ -110,7 +108,7 @@ func TestSplitMarksKept(t *testing.T) {
 	threads := []thread{{ID: "T1", Comment: "K1", Path: "app/models/invoice.rb", Line: 12, Start: 10, Side: "RIGHT", Author: "bob", Body: "Hm", At: now}}
 	lines, _ := diffTabStops(parseDiff(sampleDiff), threads, splitMinWidth+4, now, time.Time{}, codeView{})
 	half := w(lines[0]) / 2
-	for _, l := range strings.Split(ansi.Strip(strings.Join(lines, "\n")), "\n") {
+	for _, l := range strings.Split(plainText(lines), "\n") {
 		if !strings.Contains(l, "def total") {
 			continue
 		}

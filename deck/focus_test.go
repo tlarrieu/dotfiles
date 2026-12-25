@@ -336,15 +336,11 @@ func TestFocusPending(t *testing.T) {
 }
 
 func TestFocusLocalSpecs(t *testing.T) {
-	var b strings.Builder
-	for _, p := range []string{"store/ledger.go", "store/rate.go", "store/ledger_test.go", "main_test.go"} {
-		fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,2 @@\n x\n+y\n", p, p, p, p)
-	}
 	for _, tab := range []int{tabDiff, tabPending} {
 		m, s := demoModel(t)
 		m.specs = settings.DefaultSpecs
 		resize(m, 160, 50)
-		localWork(t, m, s, b.String(), "pushed")
+		localWork(t, m, s, oneHunkDiff("store/ledger.go", "store/rate.go", "store/ledger_test.go", "main_test.go"), "pushed")
 		showTab(m, tab)
 		press(m, "tab")
 		for _, step := range [][2]string{{"", "store/ledger.go"}, {"ctrl+k", "store/ledger_test.go"}, {"ctrl+k", "store/ledger.go"},
@@ -369,11 +365,7 @@ func TestFocusLocalSpecs(t *testing.T) {
 
 // The cursor on the file shown; viewed ones last, told so before the name
 func TestFocusPickerRows(t *testing.T) {
-	var b strings.Builder
-	for _, p := range []string{"app/models/invoice.rb", "README.md", "lib/rate.rb"} {
-		fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,2 @@\n x\n+y\n", p, p, p, p)
-	}
-	m, _ := focusModel(t, b.String())
+	m, _ := focusModel(t, oneHunkDiff("app/models/invoice.rb", "README.md", "lib/rate.rb"))
 	drawn(m, "w")
 	press(m, "ctrl+t")
 	view := ansi.Strip(m.viewPicker(150))
@@ -445,11 +437,7 @@ func TestPickFileFull(t *testing.T) {
 // Full screen, the bottom line's right block shows the filetype (as nvim's
 // statusline); beside the list, the row's kind.
 func TestFocusFiletype(t *testing.T) {
-	var b strings.Builder
-	for _, p := range []string{"app/models/invoice.rb", "web/App.tsx"} {
-		fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,2 @@\n x\n+y\n", p, p, p, p)
-	}
-	m, _ := focusModel(t, b.String())
+	m, _ := focusModel(t, oneHunkDiff("app/models/invoice.rb", "web/App.tsx"))
 	bottom := func() string { return strings.TrimSpace(ansi.Strip(m.viewBottom())) }
 	if b := bottom(); !strings.HasSuffix(b, sepLeft+" "+fileKinds[".rb"].glyph+" ruby") {
 		t.Errorf("invoice.rb: %q", b)

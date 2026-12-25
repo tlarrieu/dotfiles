@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"deck/settings"
 )
 
@@ -121,12 +119,12 @@ func TestNoiseCodeTab(t *testing.T) {
 	// A thread on one keeps it in its place; an outdated one (not shown)
 	// leaves it noise still.
 	lines, _ := diffTabStops(d, []thread{{ID: "T1", Path: "app/models/invoice.rb", Line: 11}}, 80, m.now, m.lookSince, m.codeView(m.selected()))
-	tab := ansi.Strip(strings.Join(lines, "\n"))
+	tab := plainText(lines)
 	if strings.Index(tab, "app/models/invoice.rb") > strings.Index(tab, "spec/invoice_spec.rb") {
 		t.Errorf("a thread on it, last still:\n%s", tab)
 	}
 	lines, _ = diffTabStops(d, []thread{{ID: "T1", Path: "app/models/invoice.rb", Line: 11, Outdated: true}}, 80, m.now, m.lookSince, m.codeView(m.selected()))
-	tab = ansi.Strip(strings.Join(lines, "\n"))
+	tab = plainText(lines)
 	if strings.Index(tab, "app/models/invoice.rb") < strings.Index(tab, "spec/invoice_spec.rb") {
 		t.Errorf("an outdated thread on it, in its place:\n%s", tab)
 	}

@@ -21,12 +21,12 @@ func heldRows(n int, level func(i int) board.Level) []*board.Row {
 
 func blocked(int) board.Level { return board.Blocked }
 
-func keys(m *model) []string {
+func keys(m *model) string {
 	var out []string
 	for _, r := range m.visible {
 		out = append(out, r.Key)
 	}
-	return out
+	return strings.Join(out, " ")
 }
 
 // A row prompted, then done, stays where it was, faded, until I move off it
@@ -36,7 +36,7 @@ func TestHeldPrompted(t *testing.T) {
 	m.refilter()
 	resize(m, 100, 30)
 	m.move(1)
-	before := strings.Join(keys(m), " ")
+	before := keys(m)
 	for _, l := range []board.Level{board.None, board.Done} {
 		m.setRows(heldRows(4, func(i int) board.Level {
 			if i == 1 {
@@ -44,7 +44,7 @@ func TestHeldPrompted(t *testing.T) {
 			}
 			return board.Blocked
 		}), board.Status{}, false)
-		if got := strings.Join(keys(m), " "); got != before || m.cursor != 1 {
+		if got := keys(m); got != before || m.cursor != 1 {
 			t.Fatalf("%s: listed %s, on %d; want %s, on 1", l, got, m.cursor, before)
 		}
 		if m.sectionKey(m.selected()) != levelWords[board.Blocked] || m.held == nil || !m.held.stray {
@@ -53,7 +53,7 @@ func TestHeldPrompted(t *testing.T) {
 		m.View()
 	}
 	press(m, "j")
-	if got := strings.Join(keys(m), " "); got != "k0 k2 k3 k1" || m.selected().Key != "k2" {
+	if got := keys(m); got != "k0 k2 k3 k1" || m.selected().Key != "k2" {
 		t.Errorf("moved off: listed %s, on %s", got, m.selected().Key)
 	}
 }
@@ -93,14 +93,14 @@ func TestShippedNotHeld(t *testing.T) {
 	resize(m, 100, 30)
 	m.move(1)
 	m.setRows(rows(1), board.Status{}, false)
-	if got := strings.Join(keys(m), " "); got != "k0 k2 k3 k1 kid" || m.selected().Key != "k2" || m.held != nil {
+	if got := keys(m); got != "k0 k2 k3 k1 kid" || m.selected().Key != "k2" || m.held != nil {
 		t.Fatalf("listed %s, on %s, held %+v", got, m.selected().Key, m.held)
 	}
 	if v := screen(m); strings.Index(v, "Outbox") > strings.Index(v, "row1") {
 		t.Errorf("not in the Outbox:\n%s", v)
 	}
 	m.setRows(rows(1, 2), board.Status{}, false)
-	if got := strings.Join(keys(m), " "); got != "k0 k3 k1 kid k2" || m.selected().Key != "k3" {
+	if got := keys(m); got != "k0 k3 k1 kid k2" || m.selected().Key != "k3" {
 		t.Errorf("the next one shipped: listed %s, on %s", got, m.selected().Key)
 	}
 }
@@ -143,7 +143,7 @@ func TestHeldWithChildren(t *testing.T) {
 	resize(m, 100, 30)
 	m.move(1)
 	m.setRows(rows(board.Iterate), board.Status{}, false)
-	if got := strings.Join(keys(m), " "); got != "k0 k1 kid k2" {
+	if got := keys(m); got != "k0 k1 kid k2" {
 		t.Fatalf("listed %s", got)
 	}
 	kid := m.visible[2]

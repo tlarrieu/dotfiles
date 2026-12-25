@@ -44,7 +44,7 @@ func TestFindAll(t *testing.T) {
 		{"no query", card, "", 0},
 	} {
 		if got := findAll(searched(24, c.lines...), c.q); len(got) != c.want {
-			t.Errorf("%s: %d, not %d: %v\n%s", c.name, len(got), c.want, got, ansi.Strip(strings.Join(c.lines, "\n")))
+			t.Errorf("%s: %d, not %d: %v\n%s", c.name, len(got), c.want, got, plainText(c.lines))
 		}
 	}
 }

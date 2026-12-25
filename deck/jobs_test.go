@@ -27,13 +27,9 @@ func TestJobsTab(t *testing.T) {
 		t.Fatalf("ctrl+tab: tab %d", m.shownTab())
 	}
 	v := screen(m)
-	for _, want := range []string{"Jobs │ " + strings.TrimSpace(pillCount(4)), "╭─ ● Start the Rails server ─", " command · 42m10 ─╮", "Listening on http://127.0.0.1:3000",
-		"monitor · 18m left ─╮", "start -> running (ticks=481)", "╰─ … 3 more ─", gAgentRunning + " Rounding review", "subagent · 2m10 · 61k", "Grep round(", "╰─ … 11 more ─",
-		"╭─ Over · 2 done, 1 failed ─", "│ " + gFailure + " Run the slow specs", "exit 1"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("no %q:\n%s", want, v)
-		}
-	}
+	wantIn(t, v, "Jobs │ "+strings.TrimSpace(pillCount(4)), "╭─ ● Start the Rails server ─", " command · 42m10 ─╮", "Listening on http://127.0.0.1:3000",
+		"monitor · 18m left ─╮", "start -> running (ticks=481)", "╰─ … 3 more ─", gAgentRunning+" Rounding review", "subagent · 2m10 · 61k", "Grep round(", "╰─ … 11 more ─",
+		"╭─ Over · 2 done, 1 failed ─", "│ "+gFailure+" Run the slow specs", "exit 1")
 	for _, width := range []int{20, 34, 60, 120} {
 		for _, l := range m.jobsContent(r, width) {
 			if w(l) != width {
@@ -45,7 +41,7 @@ func TestJobsTab(t *testing.T) {
 	// Its output sent elsewhere; a long event shows its first lines.
 	m.crews[r.Session] = transcript.Crew{Tasks: []transcript.Task{{ID: "a", About: "Serve", Command: "serve > log", Started: m.now},
 		{ID: "b", About: "Watch", Monitor: true, Started: m.now, Told: 1, Events: []transcript.Event{{At: m.now, Text: strings.Repeat("x\n", 20)}}}}}
-	got := ansi.Strip(strings.Join(m.jobsContent(r, 60), "\n"))
+	got := plainText(m.jobsContent(r, 60))
 	if !strings.Contains(got, "serve > log") || strings.Count(got, "x ") != jobLines {
 		t.Errorf("\n%s", got)
 	}

@@ -12,7 +12,7 @@ func TestMarkdown(t *testing.T) {
 		"snake_case_name stays\n\n> quoted **here**\n\n- one\n- [x] done\n  1. nested\n\n---\n" +
 		"```ruby\nputs 1\n```\n```suggestion\nfoo\n```"
 	got := markdown(body, 40, plain())
-	plainText := ansi.Strip(strings.Join(got, "\n"))
+	plainText := plainText(got)
 	want := "Why\nThis is bold, it, my_var and a link.\nsnake_case_name stays\n\n▎ quoted here\n\n" +
 		"• one\n☑ done\n  1. nested\n\n" + strings.Repeat("─", 40) + "\n│ puts 1\nSuggested change\n+ foo"
 	if plainText != want {
@@ -30,7 +30,7 @@ func TestMarkdown(t *testing.T) {
 func TestMarkdownDiffFence(t *testing.T) {
 	got := markdown("```diff\n+++ b/app/a.rb\n@@ -1,3 +1,3 @@\n   def x\n-    old\n+    new\n …\n\n```", 40, plain())
 	want := "  +++ b/app/a.rb\n  @@ -1,3 +1,3 @@\n    def x\n-     old\n+     new\n  …"
-	if plainText := ansi.Strip(strings.Join(got, "\n")); plainText != want {
+	if plainText := plainText(got); plainText != want {
 		t.Errorf("got:\n%q\nwant:\n%q", plainText, want)
 	}
 	diff, file := fencedDiff([]string{"--- a/x.go", "+++ b/x.go", "-a", "+b", " c", "…", "", " "})
@@ -76,7 +76,7 @@ func TestMarkdownBreaksAtSpaces(t *testing.T) {
 
 func TestMarkdownTable(t *testing.T) {
 	body := "| Option | Cost |\n|---|:-:|\n| Wait on `ready` | a helper |\n| a \\| b | x |"
-	got := ansi.Strip(strings.Join(markdown(body, 40, plain()), "\n"))
+	got := plainText(markdown(body, 40, plain()))
 	want := "Option        │ Cost\n──────────────┼─────────\nWait on ready │ a helper\na | b         │ x"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
@@ -93,12 +93,8 @@ func TestMarkdownTable(t *testing.T) {
 func TestMarkdownLinks(t *testing.T) {
 	node := `{"type":"image","attrs":{"src":"https://uploads.linear.app/a/b?signature=x","alt":null}}`
 	got := strings.Join(markdown("See [the long docs page](https://x.y/docs) and [here](/rel).\n\n"+node+"\n\n![chart](https://x.y/c.png)", 16, plain()), "\n")
-	for _, want := range []string{"\x1b]8;;https://x.y/docs\x1b\\", "\x1b]8;;https://uploads.linear.app/a/b?signature=x\x1b\\",
-		"\x1b]8;;https://x.y/c.png\x1b\\"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("no %q in %q", want, got)
-		}
-	}
+	wantIn(t, got, "\x1b]8;;https://x.y/docs\x1b\\", "\x1b]8;;https://uploads.linear.app/a/b?signature=x\x1b\\",
+		"\x1b]8;;https://x.y/c.png\x1b\\")
 	if n := strings.Count(got, "\x1b]8;;https://x.y/docs\x1b\\"); n < 2 {
 		t.Errorf("the link on %d lines, not on each it wraps over: %q", n, got)
 	}
@@ -133,7 +129,7 @@ func TestTableBreaks(t *testing.T) {
 	md := "| File | Reviewer |\n| --- | --- |\n| [a.rb](https://x.y/a)<br/>a_spec.rb | `@team-a` |\n| b.rb | `@team-b` |"
 	got := markdown(md, 60, plain())
 	want := []string{"File      │ Reviewer", "──────────┼─────────", "a.rb      │ @team-a", "a_spec.rb │", "──────────┼─────────", "b.rb      │ @team-b"}
-	text := strings.Split(ansi.Strip(strings.Join(got, "\n")), "\n")
+	text := strings.Split(plainText(got), "\n")
 	if strings.Join(text, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got:\n%s\nwant:\n%s", strings.Join(text, "\n"), strings.Join(want, "\n"))
 	}
@@ -167,7 +163,7 @@ func TestBadges(t *testing.T) {
 // quote's text is faint.
 func TestCallout(t *testing.T) {
 	got := markdown("> [!IMPORTANT]\n> Some reviewers may not be **assigned**.\n> Check them.", 60, plain())
-	if text := ansi.Strip(strings.Join(got, "\n")); text != "▎ "+gImportant+"  Important\n▎ Some reviewers may not be assigned.\n▎ Check them." {
+	if text := plainText(got); text != "▎ "+gImportant+"  Important\n▎ Some reviewers may not be assigned.\n▎ Check them." {
 		t.Errorf("shown:\n%s", text)
 	}
 	if !strings.HasPrefix(got[0], magenta.Render("▎ ")) || strings.Contains(got[1], "\x1b[2m") {
@@ -182,7 +178,7 @@ func TestCallout(t *testing.T) {
 // with no href stays as is.
 func TestMarkdownLinearFile(t *testing.T) {
 	file := `<linear-embed node-type="file">{"uploadState":"finished","href":"https://uploads.example.com/f?signature=x","name":"Receipt - 2025 [final].pdf","size":6256,"mimetype":"application/pdf","contentAttribution":{"userId":"u1"}}</linear-embed>`
-	v := ansi.Strip(strings.Join(markdown("Attached:\n\n"+file+"\n\nAfter it.", 80, plain()), "\n"))
+	v := plainText(markdown("Attached:\n\n"+file+"\n\nAfter it.", 80, plain()))
 	if !strings.Contains(v, gPaperclip+" Receipt - 2025 (final).pdf · 6.3 kB") || strings.Contains(v, "uploadState") || !strings.Contains(v, "After it.") {
 		t.Errorf("rendered:\n%s", v)
 	}

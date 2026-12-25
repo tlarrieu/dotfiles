@@ -119,8 +119,7 @@ func TestHistoryRead(t *testing.T) {
 	for _, p := range []string{`one`, `a\tb`} {
 		text += `{"type":"user","message":{"content":"` + p + `"}}` + "\n"
 		putFile(t, path, text)
-		m.pollArmed = false
-		m.Update(m.pollTranscript()())
+		polled(m)
 	}
 	if got := m.logs[m.selected().Session].typed; strings.Join(got, "|") != "one|a\tb" {
 		t.Fatalf("read: %q", got)

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 )
@@ -78,9 +77,8 @@ func TestNoteKey(t *testing.T) {
 // Kitty draws a Nerd Font glyph over two cells, its right half in the
 // second's style: both dimmed
 func TestNoteGlyphDimmedWhole(t *testing.T) {
-	was := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { lipgloss.SetColorProfile(was); clear(mdCache) })
+	colorsOn(t, termenv.TrueColor)
+	t.Cleanup(func() { clear(mdCache) })
 	for _, glyph := range []string{gMerged, ""} {
 		head := strings.Join(paneHead(glyph, "#1", "Round totals", "", "A note", 60), "\n")
 		if !strings.Contains(head, dim.Render(gAnnotation+" ")) {

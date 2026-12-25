@@ -260,23 +260,19 @@ func TestBarMode(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 200, 40)
 	pickKey(t, m, "pr:acme/api#4127")
-	bottom := func() string {
-		lines := strings.Split(screen(m), "\n")
-		return lines[len(lines)-1]
-	}
-	if got := bottom(); !strings.HasPrefix(got, "  "+gModeNormal+"  "+sepRight) {
+	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeNormal+"  "+sepRight) {
 		t.Errorf("normal: %q", got)
 	}
 	press(m, "g")
-	if got := bottom(); !strings.HasPrefix(got, "  "+gModeCommand+" g  "+sepRight) || m.barModeOf() != modeCommand {
+	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeCommand+" g  "+sepRight) || m.barModeOf() != modeCommand {
 		t.Errorf("g: %q", got)
 	}
 	press(m, "z")
-	if got := bottom(); !strings.HasPrefix(got, "  "+gModeNormal+"  ") {
+	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeNormal+"  ") {
 		t.Errorf("gz, nothing: %q", got)
 	}
 	press(m, "ctrl+f")
-	if got := bottom(); !strings.HasPrefix(got, "  "+gModeInsert+"  ") {
+	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeInsert+"  ") {
 		t.Errorf("filtering: %q", got)
 	}
 	press(m, "esc", "esc")
@@ -284,7 +280,7 @@ func TestBarMode(t *testing.T) {
 	showTab(m, tabDiscussion)
 	m.View()
 	talkIn(m)
-	if got := bottom(); !strings.HasPrefix(got, "  "+gModeLines+"  ") || !m.talkOn() { // a cursor's, as line mode's
+	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeLines+"  ") || !m.talkOn() { // a cursor's, as line mode's
 		t.Errorf("comment mode: %q", got)
 	}
 }
@@ -378,7 +374,7 @@ func TestFocusReviewsFaded(t *testing.T) {
 func TestChecksCancelled(t *testing.T) {
 	checks := []check{{Name: "Ruby tests (1)", State: "CANCELLED"}, {Name: "Lint", State: "SUCCESS"},
 		{Name: "Ruby tests (2)", State: "FAILURE"}, {Name: "Ruby tests (3)", State: "CANCELLED"}}
-	lines := ansi.Strip(strings.Join(checkLines(checks, 60), "\n"))
+	lines := plainText(checkLines(checks, 60))
 	failed, cancelled, passed := strings.Index(lines, "Ruby tests (2)"), strings.Index(lines, gCanceled+"  Ruby tests (1)"), strings.Index(lines, "Lint")
 	if failed < 0 || cancelled < failed || passed < cancelled {
 		t.Errorf("order, glyphs:\n%s", lines)

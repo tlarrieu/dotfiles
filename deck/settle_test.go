@@ -128,11 +128,7 @@ func TestCommands(t *testing.T) {
 	optionsTold(t, s)
 	press(m, "i", "/")
 	v := screen(m)
-	for _, want := range []string{"/compact", "Free up context", "/mode "} {
-		if !strings.Contains(v, want) {
-			t.Errorf("no %q:\n%s", want, v)
-		}
-	}
+	wantIn(t, v, "/compact", "Free up context", "/mode ")
 	m.ask.input.SetValue("/model")
 	m.ask.sel = -1
 	press(m, "enter")
@@ -193,11 +189,7 @@ func TestToolsOpen(t *testing.T) {
 		t.Error("its input's escapes kept")
 	}
 	v = ansi.Strip(v)
-	for _, want := range []string{"● Bash make \\", "all", "⎿ built", "… +9 lines", "● Edit /x.go", "- was", "+ now", "⎿ Updated"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("no %q:\n%s", want, v)
-		}
-	}
+	wantIn(t, v, "● Bash make \\", "all", "⎿ built", "… +9 lines", "● Edit /x.go", "- was", "+ now", "⎿ Updated")
 	press(m, "h")
 	if v := screen(m); strings.Contains(v, "- was") {
 		t.Error("not folded again")
@@ -206,9 +198,9 @@ func TestToolsOpen(t *testing.T) {
 
 // The hint unfolding a failure is dimmer than the rest of the line.
 func TestToolsHintDimmer(t *testing.T) {
-	was, wasSoft := lipgloss.ColorProfile(), soft
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer func() { lipgloss.SetColorProfile(was); soft = wasSoft }()
+	wasSoft := soft
+	colorsOn(t, termenv.TrueColor)
+	defer func() { soft = wasSoft }()
 	soft = lipgloss.NewStyle().Foreground(lipgloss.Color("#777777"))
 	tool := transcript.Entry{Kind: transcript.Tool, Name: "Bash", Text: "make"}
 	lines := transcriptTurns([]transcript.Entry{{Kind: transcript.Prompt, Text: "Go"}, tool, tool, {Kind: transcript.Result, Text: "boom", Error: true}}, 60, false)[0]
@@ -224,8 +216,8 @@ func TestFailureWhole(t *testing.T) {
 	long := strings.Repeat("word ", 30) + "tail"
 	text := strings.Repeat("line\n", 30) + long + "\nend"
 	turn := func(failed, open bool) string {
-		return ansi.Strip(strings.Join(transcriptTurns([]transcript.Entry{{Kind: transcript.Tool, Name: "Bash", Text: "make", Input: `{"command":"make"}`},
-			{Kind: transcript.Result, Text: text, Lines: 32, Error: failed}}, 60, open)[0], "\n"))
+		return plainText(transcriptTurns([]transcript.Entry{{Kind: transcript.Tool, Name: "Bash", Text: "make", Input: `{"command":"make"}`},
+			{Kind: transcript.Result, Text: text, Lines: 32, Error: failed}}, 60, open)[0])
 	}
 	if got := turn(true, true); !strings.Contains(got, "tail") || !strings.Contains(got, "end") || strings.Contains(got, "…") {
 		t.Errorf("a failure cut:\n%s", got)

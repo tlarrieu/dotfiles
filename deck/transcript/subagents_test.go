@@ -8,6 +8,16 @@ import (
 	"time"
 )
 
+func appendLines(t *testing.T, file string, lines ...string) {
+	t.Helper()
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	_, _ = f.WriteString(strings.Join(lines, "\n") + "\n")
+}
+
 // Told over by a notification (queued), told to go on since, failed, run by
 // a call that returned, started itself, left by a process gone
 func TestCrews(t *testing.T) {
@@ -17,12 +27,7 @@ func TestCrews(t *testing.T) {
 	add := func(file string, lines ...string) {
 		t.Helper()
 		_ = os.MkdirAll(filepath.Dir(file), 0o755)
-		f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		_, _ = f.WriteString(strings.Join(lines, "\n") + "\n")
+		appendLines(t, file, lines...)
 	}
 	kid := func(id string) string { return filepath.Join(dir, "s", "subagents", "agent-"+id+".jsonl") }
 	start := func(id string, s int) {

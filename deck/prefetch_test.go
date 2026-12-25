@@ -21,15 +21,6 @@ func TestPrefetchRefs(t *testing.T) {
 	if len(queue) < 2 {
 		t.Fatalf("the demo's review queue: %d", len(queue))
 	}
-	fetched := func() []string {
-		var calls []string
-		for _, c := range s.called {
-			if strings.HasPrefix(c, "github_prefetch_pr ") {
-				calls = append(calls, c)
-			}
-		}
-		return calls
-	}
 
 	cmd := m.prefetchRefs()
 	if cmd == nil || m.prefetchRefs() != nil {
@@ -42,7 +33,7 @@ func TestPrefetchRefs(t *testing.T) {
 	for range queue[1:] {
 		drain(m, m.prefetchRefs())
 	}
-	if got := fetched(); len(got) != len(queue) || !strings.HasSuffix(got[0], " "+queue[0].Repo+" "+itoa(queue[0].Number)) {
+	if got := s.calls("github_prefetch_pr "); len(got) != len(queue) || !strings.HasSuffix(got[0], " "+queue[0].Repo+" "+itoa(queue[0].Number)) {
 		t.Fatalf("fetched %q", got)
 	}
 	if m.prefetchRefs() != nil {
@@ -54,22 +45,13 @@ func TestPrefetchRefs(t *testing.T) {
 	}
 	m.refsBusy = false
 
-	pruned := func() []string {
-		var calls []string
-		for _, c := range s.called {
-			if strings.HasPrefix(c, "github_prune_pr_refs") {
-				calls = append(calls, c)
-			}
-		}
-		return calls
-	}
 	drain(m, m.pruneRefs())
 	var keys []string
 	for _, r := range queue {
 		keys = append(keys, prName(r))
 	}
 	slices.Sort(keys)
-	if got := pruned(); len(got) != 1 || got[0] != "github_prune_pr_refs "+strings.Join(keys, " ") {
+	if got := s.calls("github_prune_pr_refs"); len(got) != 1 || got[0] != "github_prune_pr_refs "+strings.Join(keys, " ") {
 		t.Fatalf("pruned %q, want the queue %q", got, keys)
 	}
 	if m.pruneRefs() != nil {
@@ -90,10 +72,20 @@ func TestPrefetchRefs(t *testing.T) {
 	}
 	m.status.Stale = ""
 	drain(m, m.pruneRefs())
-	if got := pruned(); len(got) != 2 || strings.Contains(got[1], prName(gone)) {
+	if got := s.calls("github_prune_pr_refs"); len(got) != 2 || strings.Contains(got[1], prName(gone)) {
 		t.Fatalf("pruned %q", got)
 	}
 	if _, ok := m.refsAt[prName(gone)]; ok {
 		t.Fatal("its fetch remembered, gone from the queue")
 	}
+}
+
+func (s *stubs) calls(prefix string) []string {
+	var out []string
+	for _, c := range s.called {
+		if strings.HasPrefix(c, prefix) {
+			out = append(out, c)
+		}
+	}
+	return out
 }

@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 )
@@ -19,12 +18,7 @@ func TestTasks(t *testing.T) {
 	at := func(s int) string { return now.Add(time.Duration(s-1000) * time.Second).UTC().Format(time.RFC3339) }
 	add := func(lines ...string) {
 		t.Helper()
-		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		_, _ = f.WriteString(strings.Join(lines, "\n") + "\n")
+		appendLines(t, path, lines...)
 	}
 	call := func(s int, id, name, input string) string {
 		return `{"type":"assistant","timestamp":"` + at(s) + `","message":{"content":[{"type":"tool_use","id":"` + id + `","name":"` + name + `","input":` + input + `}]}}`

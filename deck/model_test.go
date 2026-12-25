@@ -132,6 +132,42 @@ func resize(m *model, width, height int) { m.Update(tea.WindowSizeMsg{Width: wid
 
 func screen(m *model) string { return ansi.Strip(m.View()) }
 
+func plainText(lines []string) string { return ansi.Strip(strings.Join(lines, "\n")) }
+
+func wantIn(t *testing.T, text string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in:\n%s", want, text)
+		}
+	}
+}
+
+func inOrder(t *testing.T, text string, wants ...string) {
+	t.Helper()
+	at := 0
+	for _, want := range wants {
+		i := strings.Index(text[at:], want)
+		if i < 0 {
+			t.Fatalf("no %q after %q in:\n%s", want, text[:at], text)
+		}
+		at += i + len(want)
+	}
+}
+
+func entry(kind transcript.Kind, name, text string) transcript.Entry {
+	return transcript.Entry{Kind: kind, Name: name, Text: text}
+}
+
+// oneHunkDiff: a line added to each of paths
+func oneHunkDiff(paths ...string) string {
+	var b strings.Builder
+	for _, p := range paths {
+		fmt.Fprintf(&b, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,2 @@\n x\n+y\n", p, p, p, p)
+	}
+	return b.String()
+}
+
 func colorsOn(t *testing.T, p termenv.Profile) {
 	was := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(p)
@@ -798,7 +834,6 @@ func TestStopAgent(t *testing.T) {
 // pgdn, pgup scroll the details half their height.
 func TestCtrlNavigation(t *testing.T) {
 	m, _ := demoModel(t)
-	ctrl := func(k tea.KeyType) { _, cmd := m.Update(tea.KeyMsg{Type: k}); drain(m, cmd) }
 	resize(m, splitMin-1, 30)
 	tab := m.shownTab()
 	press(m, "ctrl+tab", "ctrl+tab")
@@ -821,17 +856,13 @@ func TestCtrlNavigation(t *testing.T) {
 		t.Fatalf("ctrl+shift+tab: tab %d, want %d", m.shownTab(), tab)
 	}
 	row := m.cursor
-	ctrl(tea.KeyCtrlN)
-	ctrl(tea.KeyCtrlN)
-	ctrl(tea.KeyCtrlP)
+	press(m, "ctrl+n", "ctrl+n", "ctrl+p")
 	if m.cursor != row+1 || m.scroll != 0 {
 		t.Fatalf("ctrl+n, ctrl+p: row %d (was %d), scrolled %d", m.cursor, row, m.scroll)
 	}
 	m.cursor = row
 	press(m, "tab")
-	ctrl(tea.KeyCtrlN)
-	ctrl(tea.KeyCtrlN)
-	ctrl(tea.KeyCtrlP)
+	press(m, "ctrl+n", "ctrl+n", "ctrl+p")
 	if m.cursor != row+1 || !m.full() {
 		t.Fatalf("full screen, ctrl+n, ctrl+p: row %d (was %d), full %v", m.cursor, row, m.full())
 	}
@@ -1095,16 +1126,13 @@ func TestTranscriptPastFaint(t *testing.T) {
 	e := func(kind transcript.Kind, text string) transcript.Entry {
 		return transcript.Entry{Kind: kind, Text: text}
 	}
-	tool := func(kind transcript.Kind, name, text string, _ bool) transcript.Entry {
-		return transcript.Entry{Kind: kind, Name: name, Text: text}
-	}
 	turns := transcriptTurns([]transcript.Entry{
 		e(transcript.Prompt, "first"), e(transcript.Text, "an `old` answer"),
 		e(transcript.Prompt, "second"), e(transcript.Text, "a `step` on the way"),
-		tool(transcript.Tool, "Bash", "ls", false), tool(transcript.Result, "", "a", false),
-		tool(transcript.Tool, "Read", "a.go", false), tool(transcript.Result, "", "b", false),
+		entry(transcript.Tool, "Bash", "ls"), entry(transcript.Result, "", "a"),
+		entry(transcript.Tool, "Read", "a.go"), entry(transcript.Result, "", "b"),
 		e(transcript.Text, "and one more"),
-		tool(transcript.Tool, "Grep", "TODO", false), tool(transcript.Result, "", "x.go:1", false),
+		entry(transcript.Tool, "Grep", "TODO"), entry(transcript.Result, "", "x.go:1"),
 		e(transcript.Text, "the `new` one"),
 	}, 40, false)
 	if len(turns) != 2 {
@@ -1129,14 +1157,12 @@ func TestTranscriptPastFaint(t *testing.T) {
 // Earlier turns' prompts and answers are not faint; their tools and what
 // they returned are.
 func TestPastSaid(t *testing.T) {
-	was, wasPast := lipgloss.ColorProfile(), past
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer func() { past = wasPast; lipgloss.SetColorProfile(was) }()
+	wasPast := past
+	colorsOn(t, termenv.TrueColor)
+	defer func() { past = wasPast }()
 	past = lipgloss.NewStyle().Foreground(lipgloss.Color("#646464"))
 	on := "\x1b[38;2;100;100;100m"
-	e := func(kind transcript.Kind, name, text string) transcript.Entry {
-		return transcript.Entry{Kind: kind, Name: name, Text: text}
-	}
+	e := entry
 	turns := transcriptTurns([]transcript.Entry{
 		e(transcript.Prompt, "", "old ask"), e(transcript.Text, "", "old answer"),
 		e(transcript.Tool, "Bash", "make"), e(transcript.Result, "", "built"),
@@ -1160,12 +1186,10 @@ func TestPastSaid(t *testing.T) {
 // The last turn's tools sit between its text and what's faint; without a
 // theme, faint.
 func TestLastCallsSoft(t *testing.T) {
-	was, wasSoft := lipgloss.ColorProfile(), soft
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	defer func() { soft = wasSoft; lipgloss.SetColorProfile(was) }()
-	e := func(kind transcript.Kind, name, text string) transcript.Entry {
-		return transcript.Entry{Kind: kind, Name: name, Text: text}
-	}
+	wasSoft := soft
+	colorsOn(t, termenv.TrueColor)
+	defer func() { soft = wasSoft }()
+	e := entry
 	entries := []transcript.Entry{
 		e(transcript.Prompt, "", "first"), e(transcript.Tool, "Bash", "old"), e(transcript.Result, "", "past"),
 		e(transcript.Prompt, "", "second"), e(transcript.Tool, "Bash", "make"), e(transcript.Result, "", "built"),
@@ -1399,12 +1423,8 @@ func TestLinkTree(t *testing.T) {
 	m.width, m.height = 130, 60
 	m.now = m.now.Truncate(2 * time.Second) // an even second: #4127's cross, not its blink
 	frame := screen(m)
-	for _, want := range []string{gLinkTee + "       api-4 — detached HEAD", "Invoice totals off by a cent (INV-12)",
-		gLinkLast + " "} {
-		if !strings.Contains(frame, want) {
-			t.Errorf("no %q in:\n%s", want, frame)
-		}
-	}
+	wantIn(t, frame, gLinkTee+"       api-4 — detached HEAD", "Invoice totals off by a cent (INV-12)",
+		gLinkLast+" ")
 	if strings.Contains(frame, gLinkTee+" "+gTicketReview) {
 		t.Errorf("INV-12, the last under #4127, on a tee:\n%s", frame)
 	}
@@ -1459,11 +1479,7 @@ func TestProjectsView(t *testing.T) {
 			t.Errorf("not a space's ticket: %s", r.Key)
 		}
 	}
-	for _, want := range []string{gLinkLast + " ", "Validate Factur-X", gAssignee + " me", "2 done · 1 taken · za: show", "1 taken · za: show"} {
-		if !strings.Contains(frame, want) {
-			t.Errorf("no %q in:\n%s", want, frame)
-		}
-	}
+	wantIn(t, frame, gLinkLast+" ", "Validate Factur-X", gAssignee+" me", "2 done · 1 taken · za: show", "1 taken · za: show")
 	for _, r := range m.visible {
 		if takenTicket(r) || ticketOf(r, "me") && !(r.Ticket.ID == "INV-28" && strings.Contains(frame, "INV-29")) {
 			t.Errorf("not up for grabs, listed: %s", r.Key)
@@ -1754,12 +1770,8 @@ func TestTicketStatus(t *testing.T) {
 		t.Fatalf("no picker: %q %q", m.note, s.called)
 	}
 	frame := screen(m)
-	for _, want := range []string{gTicketBacklog + " Backlog", gTicketTodo + " Todo  now",
-		gTicketHold + " On Hold", gTicketReview + " In Review", gTicketDone + " Done"} {
-		if !strings.Contains(frame, want) {
-			t.Errorf("no %q in:\n%s", want, frame)
-		}
-	}
+	wantIn(t, frame, gTicketBacklog+" Backlog", gTicketTodo+" Todo  now",
+		gTicketHold+" On Hold", gTicketReview+" In Review", gTicketDone+" Done")
 	press(m, "enter")
 	if m.picker != nil || strings.HasPrefix(s.last(s.called), "linear_save") {
 		t.Fatalf("its own status saved: %q", s.called)
@@ -2475,11 +2487,7 @@ func TestConfirmComments(t *testing.T) {
 		t.Fatalf("not asked, or no comment: %+v", m.confirm)
 	}
 	v := ansi.Strip(m.viewConfirm(100))
-	for _, want := range []string{"Its CI fails", "╭", "vincsb approved", "handling both components", "╰", "Add to the merge queue anyway?"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("no %q in:\n%s", want, v)
-		}
-	}
+	wantIn(t, v, "Its CI fails", "╭", "vincsb approved", "handling both components", "╰", "Add to the merge queue anyway?")
 	if strings.Contains(v, `"author"`) || strings.Contains(v, "not hidden") {
 		t.Errorf("its JSON, or how many, shown:\n%s", v)
 	}
@@ -2712,12 +2720,12 @@ func TestTranscriptCards(t *testing.T) {
 	e := func(kind transcript.Kind, text string) transcript.Entry {
 		return transcript.Entry{Kind: kind, Text: text}
 	}
-	got := ansi.Strip(strings.Join(renderTranscript([]transcript.Entry{
+	got := plainText(renderTranscript([]transcript.Entry{
 		e(transcript.Text, "resumed"),
 		e(transcript.Prompt, "first"), e(transcript.Text, "an answer"),
 		{Kind: transcript.Tool, Name: "Grep", Text: "TODO"}, {Kind: transcript.Result, Text: "x.go:1"},
 		e(transcript.Prompt, "second"),
-	}, 30), "\n"))
+	}, 30))
 	want := strings.Join([]string{
 		"╭────────────────────────────╮",
 		"│ ● resumed                  │",

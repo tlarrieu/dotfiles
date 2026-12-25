@@ -111,6 +111,14 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
+// called: the screen calls so far
+func (w *world) called() string {
+	b, _ := os.ReadFile(w.calls)
+	return string(b)
+}
+
+func (w *world) told(text string) bool { return strings.Contains(w.called(), text) }
+
 func (w *world) daemon() *exec.Cmd {
 	w.t.Helper()
 	cmd := exec.Command(w.deck, "agentd")
@@ -238,10 +246,7 @@ func TestLife(t *testing.T) {
 		}
 	}
 	w.until("listed done", func() bool { return w.listed() == "done project" })
-	w.until("its Done told", func() bool {
-		b, _ := os.ReadFile(w.calls)
-		return strings.Contains(string(b), "Done: project · Fix it Did: Fix it")
-	})
+	w.until("its Done told", func() bool { return w.told("Done: project · Fix it Did: Fix it") })
 	// a watch after the turn: its whole turn, no pieces
 	r := w.ask(w.client(), Request{Do: "watch", Agent: id})
 	if len(r.Turn) != 2 || r.Turn[0].Text != "Fix it" || r.Turn[1].Kind != Message {
@@ -299,8 +304,8 @@ func TestSeen(t *testing.T) {
 	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "y"})
 	upTo(t, c, State, "done")
 	w.until("idle, under my eyes", func() bool { return w.listed() == "idle project" })
-	if b, _ := os.ReadFile(w.calls); strings.Contains(string(b), "notify-send") {
-		t.Errorf("told, under my eyes: %s", b)
+	if w.told("notify-send") {
+		t.Errorf("told, under my eyes: %s", w.called())
 	}
 }
 
@@ -318,10 +323,7 @@ func TestAsks(t *testing.T) {
 	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "!make it"})
 	upTo(t, c, State, "attention")
 	w.until("listed asking", func() bool { return w.listed() == "attention project" })
-	w.until("told what", func() bool {
-		b, _ := os.ReadFile(w.calls)
-		return strings.Contains(string(b), "Wants to use Bash")
-	})
+	w.until("told what", func() bool { return w.told("Wants to use Bash") })
 	late := w.client()
 	w.ask(late, Request{Do: "watch", Agent: id})
 	r, err := late.Next()

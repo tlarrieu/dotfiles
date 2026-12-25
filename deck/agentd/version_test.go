@@ -57,8 +57,8 @@ func TestRestart(t *testing.T) {
 		t.Errorf("restarted: %+v, was %+v", i, was)
 	}
 	w.until("listed again", func() bool { return w.listed() == "done project" && pidOf(w, id) != pid })
-	if b, _ := os.ReadFile(w.calls); strings.Contains(string(b), "Done:") {
-		t.Errorf("notified again: %s", b)
+	if w.told("Done:") {
+		t.Errorf("notified again: %s", w.called())
 	}
 	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "!make it"})
 	w.until("asking", func() bool { return w.listed() == "attention project" })

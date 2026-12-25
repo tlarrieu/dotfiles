@@ -445,11 +445,7 @@ func TestEmptyStates(t *testing.T) {
 	typed(m, "auniset")
 	press(m, "enter")
 	view := screen(m)
-	for _, want := range []string{"Nothing matches “auniset”", "esc clears the filter", "Nothing selected"} {
-		if !strings.Contains(view, want) {
-			t.Errorf("no %q:\n%s", want, view)
-		}
-	}
+	wantIn(t, view, "Nothing matches “auniset”", "esc clears the filter", "Nothing selected")
 	for _, l := range strings.Split(view, "\n") {
 		if strings.Contains(l, gNoMatch) != strings.Contains(l, gNoRow) {
 			t.Errorf("their glyphs not on one line:\n%s", view)
@@ -490,8 +486,7 @@ func TestHelpScrolls(t *testing.T) {
 			t.Fatalf("%v: it fits, nothing tested", size)
 		}
 		press(m, "g", "?")
-		view := func() string { return screen(m) }
-		top, seen := view(), ""
+		top, seen := screen(m), ""
 		if strings.Contains(top, "↑ ") || !strings.Contains(top, plural(len(whole)-h+1, "line")) {
 			t.Errorf("%v: at its top:\n%s", size, top)
 		}
@@ -499,7 +494,7 @@ func TestHelpScrolls(t *testing.T) {
 			if v := m.View(); lipgloss.Height(v) != size[1] {
 				t.Fatalf("%v: %d lines high", size, lipgloss.Height(v))
 			}
-			seen += view()
+			seen += screen(m)
 			press(m, "j")
 		}
 		for _, l := range whole {
@@ -507,17 +502,17 @@ func TestHelpScrolls(t *testing.T) {
 				t.Errorf("%v: never shown: %q", size, l)
 			}
 		}
-		end := view()
-		if press(m, "k"); view() == end {
+		end := screen(m)
+		if press(m, "k"); screen(m) == end {
 			t.Errorf("%v: scrolled past its end", size)
 		}
 		for _, k := range [][2]string{{"home", top}, {"G", end}, {"g", top}, {"end", end}} {
-			if press(m, k[0]); view() != k[1] {
-				t.Errorf("%v: %s:\n%s", size, k[0], view())
+			if press(m, k[0]); screen(m) != k[1] {
+				t.Errorf("%v: %s:\n%s", size, k[0], screen(m))
 			}
 		}
 		press(m, "g", "?")
-		if press(m, "g", "?"); view() != top {
+		if press(m, "g", "?"); screen(m) != top {
 			t.Errorf("%v: opened again, not at its top", size)
 		}
 		m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})

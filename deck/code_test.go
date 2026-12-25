@@ -14,15 +14,15 @@ import (
 // As is until neovim answers; in its fence's language, else the thread's
 // file's
 func TestCodeColored(t *testing.T) {
-	was, back := lipgloss.ColorProfile(), codeBack
-	lipgloss.SetColorProfile(termenv.TrueColor)
+	back := codeBack
+	colorsOn(t, termenv.TrueColor)
 	codeBack = lipgloss.NewStyle() // no theme: the bar before fenced code
 	startCode()
-	t.Cleanup(func() { codes.on = false; codeBack = back; lipgloss.SetColorProfile(was); clear(mdCache) })
+	t.Cleanup(func() { codes.on = false; codeBack = back; clear(mdCache) })
 	clear(mdCache)
 	body := "Look:\n\n```ruby\ndef x\nend\n```\n\n```\nputs 1\n```\n\n```suggestion\ny = 2\n```"
 	lines := markdownIn(body, codeAt{file: "app/a.rb"}, 40, plain())
-	if v := ansi.Strip(strings.Join(lines, "\n")); !strings.Contains(v, "│ def x") || !strings.Contains(v, "+ y = 2") {
+	if v := plainText(lines); !strings.Contains(v, "│ def x") || !strings.Contains(v, "+ y = 2") {
 		t.Fatalf("not as is meanwhile:\n%s", v)
 	}
 	want := []codeKey{{"ruby", "def x\nend"}, {"app/a.rb", "puts 1"}, {"app/a.rb", "y = 2"}}
@@ -35,7 +35,7 @@ func TestCodeColored(t *testing.T) {
 		t.Fatal("not fetched once")
 	}
 	gotCode(codeMsg{keys: want, lines: [][]string{{"DEF", "END"}, {"PUTS"}, {"Y"}}})
-	v := ansi.Strip(strings.Join(markdownIn(body, codeAt{file: "app/a.rb"}, 40, plain()), "\n"))
+	v := plainText(markdownIn(body, codeAt{file: "app/a.rb"}, 40, plain()))
 	for _, l := range []string{"│ DEF", "│ END", "│ PUTS", "+ Y"} {
 		if !strings.Contains(v, l) {
 			t.Errorf("no %q:\n%s", l, v)
@@ -92,11 +92,11 @@ func TestColorCode(t *testing.T) {
 
 // A margin in it rather than a bar; a suggestion's marks kept
 func TestCodeBack(t *testing.T) {
-	old, oldInline, was := codeBack, codeInline, lipgloss.ColorProfile()
+	old, oldInline := codeBack, codeInline
 	codeBack = lipgloss.NewStyle().Background(lipgloss.Color("#123456"))
 	codeInline = lipgloss.NewStyle().Background(lipgloss.Color("#654321"))
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	t.Cleanup(func() { codeBack, codeInline = old, oldInline; lipgloss.SetColorProfile(was); clear(mdCache) })
+	colorsOn(t, termenv.TrueColor)
+	t.Cleanup(func() { codeBack, codeInline = old, oldInline; clear(mdCache) })
 	clear(mdCache)
 	const on, inline = "48;2;18;52;86", "48;2;101;67;32"
 	lines := markdown("Say `x` here\n\n```\ndef y\n```\n\n```suggestion\nz\n```", 20, plain())

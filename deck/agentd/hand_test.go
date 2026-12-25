@@ -138,10 +138,7 @@ func TestResume(t *testing.T) {
 	if len(r.Turn) != 1 || !r.Turn[0].Failed || !strings.Contains(r.Turn[0].Text, "interrupted by a restart") {
 		t.Errorf("its turn: %+v", r.Turn)
 	}
-	w.until("told so", func() bool {
-		b, _ := os.ReadFile(w.calls)
-		return strings.Contains(string(b), "Its turn was interrupted by a restart")
-	})
+	w.until("told so", func() bool { return w.told("Its turn was interrupted by a restart") })
 	r = w.ask(w.client(), Request{Do: "watch", Agent: idle.ID})
 	if r.Agents[0].Started != idle.Started {
 		t.Error("started anew")
@@ -161,8 +158,8 @@ func TestResume(t *testing.T) {
 	}
 	w.daemon()
 	w.until("back again, as they were", func() bool { return w.listed() == "done project, done project" })
-	if b, _ := os.ReadFile(w.calls); strings.Contains(string(b), "Done:") {
-		t.Errorf("told again: %s", b)
+	if w.told("Done:") {
+		t.Errorf("told again: %s", w.called())
 	}
 }
 

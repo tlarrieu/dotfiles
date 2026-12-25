@@ -150,11 +150,7 @@ func TestFetchDetails(t *testing.T) {
 		t.Fatalf("called %q", s.called)
 	}
 	v := m.View()
-	for _, want := range []string{"Overview │ " + pickDigits[0].glyph, "Discussion │ " + pickDigits[0].glyph, "rspec", "(not counted)", "1 skipped"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("no %q in the Overview tab", want)
-		}
-	}
+	wantIn(t, v, "Overview │ "+pickDigits[0].glyph, "Discussion │ "+pickDigits[0].glyph, "rspec", "(not counted)", "1 skipped")
 	if strings.Index(v, "rspec") > strings.Index(v, "lint") {
 		t.Error("failing check not first")
 	}
@@ -229,17 +225,10 @@ func TestDiscussionPushes(t *testing.T) {
 			{Kind: "commit", Oid: "ddd4444", Headline: "Fix it", Author: "ada", At: now.Add(-time.Hour)},
 		}}
 	lines, stops := discussionStops(d, 80, now, time.Time{}, "")
-	v := ansi.Strip(strings.Join(lines, "\n"))
-	at := 0
-	for _, want := range []string{gCommit + "  ada pushed 2 commits · 2h ago", "├", "aaa1111  Start it", "bbb2222  Test it", "╰",
-		"dave commented", "Between the pushes", gForcePush + "  ada force-pushed bbb2222 → ccc3333", "╰",
-		gCommit + "  ada pushed a commit · 1h ago", "ddd4444  Fix it"} {
-		i := strings.Index(v[at:], want)
-		if i < 0 {
-			t.Fatalf("no %q after %q:\n%s", want, v[:at], v)
-		}
-		at += i
-	}
+	v := plainText(lines)
+	inOrder(t, v, gCommit+"  ada pushed 2 commits · 2h ago", "├", "aaa1111  Start it", "bbb2222  Test it", "╰",
+		"dave commented", "Between the pushes", gForcePush+"  ada force-pushed bbb2222 → ccc3333", "╰",
+		gCommit+"  ada pushed a commit · 1h ago", "ddd4444  Fix it")
 	if len(stops) != 1 || stops[0].key != "c1" {
 		t.Errorf("stops: %+v", stops)
 	}
@@ -249,25 +238,18 @@ func TestDiscussionPushes(t *testing.T) {
 // follow, oldest first; a resolved thread sits on a line.
 func TestDiscussion(t *testing.T) {
 	m, _ := demoModel(t)
-	v := ansi.Strip(strings.Join(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}), "\n"))
+	v := plainText(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}))
 	order := []string{"carol reviewed", "backfill.rb:12  resolved · 3 comments", "bob changes requested", "├", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
 		"▎ ╭─", "▎ │ " + gThread + " open · bob · 5h ago", "▎ ├─", "▎ │ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
 		"▎ ├─", "▎ │ " + gReply + " alice", "Fair: moving it", "▎ ╰─", "dave commented", "├", "Deploying this", "erin approved"}
-	at := 0
-	for _, want := range order {
-		i := strings.Index(v[at:], want)
-		if i < 0 {
-			t.Fatalf("no %q after %q:\n%s", want, v[:at], v)
-		}
-		at += i
-	}
+	inOrder(t, v, order...)
 	if strings.Contains(v, "Batch this") || strings.Count(v, "bob") != 2 || strings.Contains(v, "▌") {
 		t.Errorf("a resolved thread's body, its author not on its state's line, or a mark not its bar:\n%s", v)
 	}
 	// One acknowledged: still shown, marked
 	d := *m.details["pr:acme/api#4127"]
 	d.Comments = []comment{{Author: "dave", Body: "Deploying this needs the rates refreshed first", At: m.now, Acked: true}}
-	if v := ansi.Strip(strings.Join(discussionTab(&d, 100, m.now, time.Time{}), "\n")); !regexp.MustCompile(`dave commented · .* acknowledged`).MatchString(v) ||
+	if v := plainText(discussionTab(&d, 100, m.now, time.Time{})); !regexp.MustCompile(`dave commented · .* acknowledged`).MatchString(v) ||
 		!strings.Contains(v, "Deploying this") {
 		t.Errorf("acknowledged comment not shown, marked:\n%s", v)
 	}
@@ -278,15 +260,8 @@ func TestDiscussion(t *testing.T) {
 		thread{Path: "fx.rb", Line: 3, Author: "me", Body: "Why not cache it?", At: m.now, Review: "mine", Draft: true},
 		thread{Path: "fx.rb", Line: 9, Author: "me", Body: "Typo", At: m.now, Review: "mine", Draft: true})
 	d.Threads[0].Comments = append(slices.Clone(d.Threads[0].Comments), comment{Author: "me", Body: "Agreed", At: m.now, Draft: true})
-	v = ansi.Strip(strings.Join(discussionTab(&d, 100, m.now, time.Time{}), "\n"))
-	at = 0
-	for _, want := range []string{"bob changes requested", gReply + " me", "draft", "Agreed", "me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo"} {
-		i := strings.Index(v[at:], want)
-		if i < 0 {
-			t.Fatalf("drafts: no %q after %q:\n%s", want, v[:at], v)
-		}
-		at += i
-	}
+	v = plainText(discussionTab(&d, 100, m.now, time.Time{}))
+	inOrder(t, v, "bob changes requested", gReply+" me", "draft", "Agreed", "me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo")
 	if unresolved(d.Threads) != unresolved(m.details["pr:acme/api#4127"].Threads) || drafts(d.Threads) != 3 {
 		t.Errorf("drafts counted unresolved (%d), or not as such (%d)", unresolved(d.Threads), drafts(d.Threads))
 	}
@@ -304,7 +279,7 @@ func TestDiscussion(t *testing.T) {
 	th := thread{Path: "a.rb", Line: 2, Author: "bob", Body: strings.Join(long, "\n\n"), At: m.now, Hunk: []string{"@@ -1,2 +1,2 @@", "+x"},
 		Comments: []comment{{Author: "alice", Body: strings.Join(long, "\n\n"), At: m.now}}}
 	lines, _ := threadLinesStops(th, 100, m.now, time.Time{})
-	v = ansi.Strip(strings.Join(lines, "\n"))
+	v = plainText(lines)
 	if strings.Count(v, "Paragraph 19.") != 2 || strings.Contains(v, "…") {
 		t.Errorf("comments clipped:\n%s", v)
 	}
@@ -318,7 +293,7 @@ func TestDiscussion(t *testing.T) {
 	}
 	d = *m.details["pr:acme/api#4127"]
 	d.Comments = []comment{{Author: "dave", Body: strings.Join(long, "\n\n"), At: m.now}}
-	if v := ansi.Strip(strings.Join(discussionTab(&d, 100, m.now, time.Time{}), "\n")); !strings.Contains(v, "Paragraph 19.") {
+	if v := plainText(discussionTab(&d, 100, m.now, time.Time{})); !strings.Contains(v, "Paragraph 19.") {
 		t.Errorf("a comment clipped:\n%s", v)
 	}
 	if got := cleanBody("Two nits.\n\n---\n_Was this review helpful? Please 👍 or 👎_"); got != "Two nits." {
@@ -374,14 +349,7 @@ func TestQueueChecks(t *testing.T) {
 	}
 	v := m.View()
 	order := []string{"Overview │ " + pickDigits[0].glyph, "In the merge queue", "lockfile", "queue-lint", "On the pull request 2 passed"}
-	at := 0
-	for _, want := range order {
-		i := strings.Index(v[at:], want)
-		if i < 0 {
-			t.Fatalf("no %q after %d in:\n%s", want, at, v)
-		}
-		at += i + len(want)
-	}
+	inOrder(t, v, order...)
 	d.Checks[0].State = "SUCCESS"
 	if n := checksCount(d.Checks); n != 0 {
 		t.Errorf("all passing: count %d, want none", n)
@@ -445,11 +413,7 @@ func TestReviewers(t *testing.T) {
 	// Atop the checks, in a card: a team's members under it; full width
 	lines := overviewTab(d, 70)
 	text := strings.Join(lines, "\n")
-	for _, want := range []string{"Approvals", gLinkLast, "code owner", "older commit", "asked again", "review-bot (bot)", "Checks 1 passed"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("no %q in:\n%s", want, text)
-		}
-	}
+	wantIn(t, text, "Approvals", gLinkLast, "code owner", "older commit", "asked again", "review-bot (bot)", "Checks 1 passed")
 	for _, l := range lines {
 		if n := w(l); n > 70 {
 			t.Errorf("%d wide: %q", n, l)
@@ -607,16 +571,16 @@ func TestOverviewTab(t *testing.T) {
 	if v := screen(m); !strings.Contains(v, "Overview │ "+pickDigits[0].glyph) || strings.Contains(v, "Description") || strings.Contains(v, "Checks │") {
 		t.Errorf("its tab, the only one of both:\n%s", v)
 	}
-	v := ansi.Strip(strings.Join(overviewTab(m.details["pr:acme/api#4127"], 80), "\n"))
+	v := plainText(overviewTab(m.details["pr:acme/api#4127"], 80))
 	checks, desc := strings.Index(v, "rspec"), strings.Index(v, "Round in the currency")
 	if checks < 0 || desc < checks || strings.Contains(v, "## Changes") || strings.Count(v, "╭") != 1 {
 		t.Errorf("not one card, its checks (at %d) then its description (at %d):\n%s", checks, desc, v)
 	}
-	none := ansi.Strip(strings.Join(overviewTab(&detail{}, 40), "\n"))
+	none := plainText(overviewTab(&detail{}, 40))
 	if lines := strings.Split(none, "\n"); len(lines) != 6 || !strings.Contains(lines[2], "No checks") || !strings.Contains(lines[4], "No description") {
 		t.Errorf("none:\n%s", none)
 	}
-	ruled := ansi.Strip(strings.Join(cardBox(descriptionLines(&detail{Description: "---\n\nabove\n\n---\n\nbelow\n\n---"}, 36), 40), "\n"))
+	ruled := plainText(cardBox(descriptionLines(&detail{Description: "---\n\nabove\n\n---\n\nbelow\n\n---"}, 36), 40))
 	if want := []string{"╭", "│ above", "├", "│ below", "╰"}; strings.Count(ruled, "\n") != len(want)-1 {
 		t.Errorf("a break: not a rule across it, no blank line around:\n%s", ruled)
 	} else {
@@ -632,7 +596,7 @@ func TestOverviewTab(t *testing.T) {
 // their title (cancelled ones still listed); one failing, all listed.
 func TestChecksSettled(t *testing.T) {
 	text := func(checks ...check) string {
-		return ansi.Strip(strings.Join(checksParts(&detail{Checks: checks}, 60)[0], "\n"))
+		return plainText(checksParts(&detail{Checks: checks}, 60)[0])
 	}
 	green := text(check{Name: "lint", State: "SUCCESS"}, check{Name: "rspec", State: "SUCCESS"}, check{Name: "docs", State: "SKIPPED"})
 	if lines := strings.Split(green, "\n"); len(lines) != 2 || !strings.Contains(lines[0], "Checks 2 passed, 1 skipped") {
@@ -778,7 +742,7 @@ func TestPaneHeadCreator(t *testing.T) {
 	if !strings.Contains(wrapped, dim.Render("(Hugo")) || !strings.Contains(wrapped, dim.Render("Ferrand)")) {
 		t.Errorf("wrapped, not its creator dimmed on both lines:\n%s\n%q", ansi.Strip(wrapped), wrapped)
 	}
-	if none := ansi.Strip(strings.Join(paneHead("", "INV-7", "Round totals", "", "", 60), "\n")); strings.Contains(none, "(") {
+	if none := plainText(paneHead("", "INV-7", "Round totals", "", "", 60)); strings.Contains(none, "(") {
 		t.Errorf("no creator, parens:\n%s", none)
 	}
 }
@@ -829,46 +793,45 @@ func TestPromptJump(t *testing.T) {
 	}
 	m.setTab(tabAgent)
 	press(m, "tab")
-	view := func() string { return screen(m) }
 	atop := func(p string) bool {
-		lines := strings.Split(view(), "\n")
+		lines := strings.Split(screen(m), "\n")
 		for i := range lines {
 			lines[i] = strings.TrimSpace(lines[i])
 		}
 		at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, gPrompt+" "+p) })
 		return at > 0 && strings.HasPrefix(lines[at-1], "╭") && strings.HasPrefix(lines[at+1], "├") && strings.Contains(lines[at+2], "● A line")
 	}
-	if !strings.Contains(view(), "End of Third") {
-		t.Fatalf("not at its end:\n%s", view())
+	if !strings.Contains(screen(m), "End of Third") {
+		t.Fatalf("not at its end:\n%s", screen(m))
 	}
 	for i, c := range [][2]string{{"ß", "Third"}, {"ß", "Second"}, {"ß", "First"}, {"ß", "First"}, {"þ", "Second"}, {"þ", "Third"}} {
 		press(m, c[0])
 		if !atop(c[1]) {
-			t.Fatalf("%d, %s: not on %s:\n%s", i, c[0], c[1], view())
+			t.Fatalf("%d, %s: not on %s:\n%s", i, c[0], c[1], screen(m))
 		}
 	}
 	press(m, "þ")
-	if view(); m.scroll != 0 {
+	if screen(m); m.scroll != 0 {
 		t.Errorf("þ past the last: scroll %d, not the end", m.scroll)
 	}
 	press(m, "þ")
-	if view(); m.scroll != 0 {
+	if screen(m); m.scroll != 0 {
 		t.Errorf("þ at the end: scroll %d", m.scroll)
 	}
 	press(m, "ß")
-	view()
+	screen(m)
 	press(m, "ß")
-	view()
+	screen(m)
 	press(m, "j", "j", "j", "j", "j")
-	view()
+	screen(m)
 	if press(m, "ß"); !atop("Second") {
-		t.Errorf("from within its answer:\n%s", view())
+		t.Errorf("from within its answer:\n%s", screen(m))
 	}
 	press(m, "tab")
-	view()
+	screen(m)
 	scroll, at := m.scroll, m.cursor
 	press(m, "ß")
-	if view(); m.cursor == at && m.scroll != scroll {
+	if screen(m); m.cursor == at && m.scroll != scroll {
 		t.Error("beside the list: scrolled")
 	}
 }
@@ -907,7 +870,7 @@ func TestStickyPrompt(t *testing.T) {
 			n := slices.IndexFunc(got, func(l string) bool { return strings.HasPrefix(ansi.Strip(l), "├") })
 			if n < 2 || n > 1+pinnedPromptLines || !strings.Contains(ansi.Strip(got[0]), "↑ "+itoa(start)) ||
 				strings.Join(got[n+1:], "\n") != strings.Join(window[n+1:], "\n") {
-				t.Errorf("at %d:\n%s", start, ansi.Strip(strings.Join(got, "\n")))
+				t.Errorf("at %d:\n%s", start, plainText(got))
 			}
 			for _, p := range []string{"first", "second"} {
 				if strings.Contains(head, gPrompt+" "+p) {
@@ -972,12 +935,8 @@ func TestDiscussionHidden(t *testing.T) {
 	if len(d.Reviews) != 1 || len(d.Comments) != 0 || len(d.Hidden) != 2 {
 		t.Fatalf("reviews %d, comments %d, hidden %d", len(d.Reviews), len(d.Comments), len(d.Hidden))
 	}
-	v := ansi.Strip(strings.Join(discussionTab(d, 100, time.Now(), time.Time{}), "\n"))
-	for _, want := range []string{"bot reviewed", "hidden (outdated)", "dave commented", "hidden (spam)", "a.rb:3", "erin approved"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("no %q:\n%s", want, v)
-		}
-	}
+	v := plainText(discussionTab(d, 100, time.Now(), time.Time{}))
+	wantIn(t, v, "bot reviewed", "hidden (outdated)", "dave commented", "hidden (spam)", "a.rb:3", "erin approved")
 	if strings.Contains(v, "Old findings") || strings.Contains(v, "Spammy") {
 		t.Errorf("a hidden body shown:\n%s", v)
 	}
@@ -991,7 +950,7 @@ func TestOverviewColumns(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	showTab(m, tabMain)
 	d := m.details["pr:acme/api#4127"]
-	lines := strings.Split(ansi.Strip(strings.Join(overviewTab(d, 2*columnMin+7), "\n")), "\n")
+	lines := strings.Split(plainText(overviewTab(d, 2*columnMin+7)), "\n")
 	approvals, checks := -1, -1
 	for i, l := range lines {
 		if strings.Contains(l, "Approvals") && strings.Contains(l, "Checks") {
@@ -1004,11 +963,11 @@ func TestOverviewColumns(t *testing.T) {
 	if !slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, "├") && strings.Count(l, "┴") == 1 }) {
 		t.Errorf("wide: its edge not joined to the description's rule:\n%s", strings.Join(lines, "\n"))
 	}
-	narrow := ansi.Strip(strings.Join(overviewTab(d, 2*columnMin+6), "\n"))
+	narrow := plainText(overviewTab(d, 2*columnMin+6))
 	if strings.Contains(narrow, "┬") || strings.Index(narrow, "Checks") < strings.Index(narrow, "Approvals") {
 		t.Errorf("narrow: not one under the other:\n%s", narrow)
 	}
-	alone := ansi.Strip(strings.Join(overviewTab(&detail{Checks: d.Checks}, 200), "\n"))
+	alone := plainText(overviewTab(&detail{Checks: d.Checks}, 200))
 	if strings.Contains(alone, "┬") {
 		t.Errorf("no reviews: in columns:\n%s", alone)
 	}

@@ -3,7 +3,6 @@ package main
 import (
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -37,11 +36,7 @@ func TestNextView(t *testing.T) {
 		t.Errorf("on row %d, not the top one", m.cursor)
 	}
 	view := m.View()
-	for _, want := range []string{"Blocked", "To review", "Pull requests", "When you can"} {
-		if !strings.Contains(view, want) {
-			t.Errorf("no %q in\n%s", want, view)
-		}
-	}
+	wantIn(t, view, "Blocked", "To review", "Pull requests", "When you can")
 	m.cursor = 1
 	key := m.selected().Key
 	press(m, "u")
@@ -111,14 +106,12 @@ func TestGoNext(t *testing.T) {
 	m.Update(nextMsg{})
 	on(0)
 
-	for _, key := range []string{"b"} {
-		press(m, "u", key)
-		if m.mode == nextMode || m.mode == stagesMode {
-			t.Fatalf("%q: mode %v", key, m.mode)
-		}
-		m.Update(nextMsg{top: true})
-		on(0)
+	press(m, "u", "b")
+	if m.mode == nextMode || m.mode == stagesMode {
+		t.Fatalf("b: mode %v", m.mode)
 	}
+	m.Update(nextMsg{top: true})
+	on(0)
 
 	press(m, "u")
 	m.filter.SetValue("nothing matches this")

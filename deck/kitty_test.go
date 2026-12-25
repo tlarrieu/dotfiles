@@ -68,7 +68,7 @@ func TestPicInMarkdown(t *testing.T) {
 		t.Fatalf("not in kitty: %q", lines)
 	}
 	picsOn(t)
-	lines := ansi.Strip(strings.Join(markdown(md, 40, plain()), "\n"))
+	lines := plainText(markdown(md, 40, plain()))
 	if !strings.Contains(lines, "shot.png") || pics.wanted["https://uploads.example.com/a"] == "" {
 		t.Fatalf("not asked for: %q, %v", lines, pics.wanted)
 	}

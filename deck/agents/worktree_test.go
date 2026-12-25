@@ -20,11 +20,10 @@ func poolRepo(t *testing.T) (*world, string, string) {
 	t.Helper()
 	w := newWorld(t, "")
 	_ = os.WriteFile(filepath.Join(w.bin, "notify-send"), []byte("#!/bin/sh\n"), 0o755)
-	for k, v := range map[string]string{"XDG_STATE_HOME": t.TempDir(), "XDG_CONFIG_HOME": t.TempDir(), "TMPDIR": t.TempDir(),
-		"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "Ada", "GIT_AUTHOR_EMAIL": "ada@example.com",
-		"GIT_COMMITTER_NAME": "Ada", "GIT_COMMITTER_EMAIL": "ada@example.com", "AGENT_SLOTS": ""} {
+	for k, v := range map[string]string{"XDG_STATE_HOME": t.TempDir(), "XDG_CONFIG_HOME": t.TempDir(), "TMPDIR": t.TempDir(), "AGENT_SLOTS": ""} {
 		t.Setenv(k, v)
 	}
+	asAda(t)
 	root := filepath.Join(t.TempDir(), "app")
 	run(t, ".", "init", "-q", "-b", "main", root)
 	_ = os.WriteFile(filepath.Join(root, "a.rb"), []byte("one\n"), 0o644)
@@ -34,6 +33,15 @@ func poolRepo(t *testing.T) (*world, string, string) {
 	_ = os.WriteFile(filepath.Join(root, "a.rb"), []byte("two\n"), 0o644)
 	run(t, root, "commit", "-q", "-am", "second")
 	return w, root, first
+}
+
+// asAda: git's commits hers, none of my configuration
+func asAda(t *testing.T) {
+	t.Helper()
+	for k, v := range map[string]string{"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "Ada", "GIT_AUTHOR_EMAIL": "ada@example.com",
+		"GIT_COMMITTER_NAME": "Ada", "GIT_COMMITTER_EMAIL": "ada@example.com"} {
+		t.Setenv(k, v)
+	}
 }
 
 func run(t *testing.T, dir string, args ...string) string {

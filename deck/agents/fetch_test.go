@@ -2,7 +2,6 @@ package agents
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,24 +12,14 @@ import (
 func pullRepo(t *testing.T) (clone, id string) {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	run := func(dir string, args ...string) string {
-		t.Helper()
-		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=Ada", "GIT_AUTHOR_EMAIL=ada@example.com",
-			"GIT_COMMITTER_NAME=Ada", "GIT_COMMITTER_EMAIL=ada@example.com", "GIT_CONFIG_GLOBAL=/dev/null")
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
+	asAda(t)
 	origin, clone := filepath.Join(t.TempDir(), "origin"), filepath.Join(t.TempDir(), "clone")
-	run(".", "init", "-q", "-b", "main", origin)
-	run(origin, "commit", "-q", "--allow-empty", "-m", "base")
-	run(".", "clone", "-q", origin, clone)
-	run(origin, "commit", "-q", "--allow-empty", "-m", "the pull request's")
-	id = run(origin, "rev-parse", "HEAD")
-	run(origin, "update-ref", "refs/pull/7/head", id)
+	run(t, ".", "init", "-q", "-b", "main", origin)
+	run(t, origin, "commit", "-q", "--allow-empty", "-m", "base")
+	run(t, ".", "clone", "-q", origin, clone)
+	run(t, origin, "commit", "-q", "--allow-empty", "-m", "the pull request's")
+	id = run(t, origin, "rev-parse", "HEAD")
+	run(t, origin, "update-ref", "refs/pull/7/head", id)
 	return clone, id
 }
 

@@ -153,7 +153,6 @@ func TestSpawnOwn(t *testing.T) {
 	}
 	w.ask(c, Request{Do: "prompt", Agent: id, Prompt: "Go"})
 	w.until("its fall told", func() bool {
-		b, _ := os.ReadFile(w.calls)
-		return strings.Contains(string(b), "agents.spawn.failed") && strings.Contains(string(b), "no luck")
+		return w.told("agents.spawn.failed") && w.told("no luck")
 	})
 }

@@ -112,21 +112,7 @@ func TestHunkJumps(t *testing.T) {
 
 // A hunk down its file: atop, under its file's head pinned
 func TestHunkJumpPinned(t *testing.T) {
-	m, s := demoModel(t)
-	m.width, m.height = 150, 40
-	var b strings.Builder
-	b.WriteString("diff --git a/f1.rb b/f1.rb\n--- a/f1.rb\n+++ b/f1.rb\n")
-	for _, at := range []int{1, 100} {
-		fmt.Fprintf(&b, "@@ -%d,30 +%d,30 @@\n+f1 at %d\n", at, at, at)
-		for i := 1; i < 30; i++ {
-			fmt.Fprintf(&b, " line %d\n", at+i)
-		}
-	}
-	s.replies["github_pr_diff"] = b.String()
-	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiff)
-	press(m, "tab")
-	_ = m.View()
+	m, _ := focusModel(t, twoHunks())
 	press(m, "þ")
 	lines := strings.Split(screen(m), "\n")
 	for i, l := range lines {

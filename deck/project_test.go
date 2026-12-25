@@ -94,15 +94,12 @@ func TestProjectAgents(t *testing.T) {
 
 // None to start one in: told
 func TestProjectNone(t *testing.T) {
-	m, s, dir, _ := projectModel(t)
+	m, s, _, _ := projectModel(t)
 	home, _ := filepath.EvalSymlinks(t.TempDir())
 	t.Setenv("HOME", home)
 	ran := len(s.ran)
-	for d, want := range map[string]string{home: "No current project", filepath.Join(dir, "gone"): "No such project"} {
+	for d, want := range map[string]string{home: "No current project", "/nowhere/gone": "No such project"} {
 		m.note = ""
-		if d != home {
-			d = "/nowhere/gone"
-		}
 		m.Update(projectMsg{dir: d})
 		if len(s.ran) != ran || !strings.Contains(m.note, want) {
 			t.Errorf("%s: ran %q, told %q", d, s.ran[ran:], m.note)

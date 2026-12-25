@@ -153,12 +153,8 @@ func TestPeekFade(t *testing.T) {
 	defer func() { fadeBg, fadeTones = bg, tones }()
 	fadeBg, fadeTones = "#000000", map[int]string{-1: "#ffffff", 1: "#ff0000", 9: "#ff0000"}
 	got := fade("plain \x1b[38;2;100;200;50;48;2;200;100;0mband\x1b[0m \x1b[31;2mred\x1b[m")
-	for _, want := range []string{"\x1b[38;2;102;102;102mplain", "38;2;40;80;20;48;2;80;40;0mband", "\x1b[0;38;2;102;102;102m",
-		"\x1b[38;2;102;0;0;2mred"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("no %q in %q", want, got)
-		}
-	}
+	wantIn(t, got, "\x1b[38;2;102;102;102mplain", "38;2;40;80;20;48;2;80;40;0mband", "\x1b[0;38;2;102;102;102m",
+		"\x1b[38;2;102;0;0;2mred")
 	if ansi.Strip(got) != "plain band red" {
 		t.Errorf("text: %q", ansi.Strip(got))
 	}

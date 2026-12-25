@@ -169,11 +169,7 @@ func TestLiveAsks(t *testing.T) {
 	v := events(m, l, wire.Event{Kind: wire.Asked, Ask: &wire.Ask{ID: "a1", Tool: "Edit", Input: []byte(`{"file_path":"/x.go","old_string":"was\nthis","new_string":"now"}`)}},
 		wire.Event{Kind: wire.Asked, Ask: &wire.Ask{ID: "a2", Tool: "Bash", Input: []byte(`{"command":"make"}`),
 			Rules: []byte(`[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"make"}]}]`)}})
-	for _, want := range []string{"Wants to use Edit", "/x.go", "- was", "- this", "+ now", "i to answer it "} {
-		if !strings.Contains(v, want) {
-			t.Errorf("no %q:\n%s", want, v)
-		}
-	}
+	wantIn(t, v, "Wants to use Edit", "/x.go", "- was", "- this", "+ now", "i to answer it ")
 	m.Update(transcriptMsg{session: "1", size: -1}) // no request file: not gone for that
 	press(m, "i", "1")
 	if got := s.last(s.called); got != `agent_answer 1 a1 {"behavior":"allow"}` {

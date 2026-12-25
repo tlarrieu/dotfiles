@@ -9,14 +9,21 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// The palette follows the variant coloriage links theme.json to
-func TestPaletteSwitch(t *testing.T) {
+// deckConfig: deck's configuration, empty, in a directory of its own
+func deckConfig(t *testing.T) string {
+	t.Helper()
 	config := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", config)
 	dir := filepath.Join(config, "deck")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	return dir
+}
+
+// The palette follows the variant coloriage links theme.json to
+func TestPaletteSwitch(t *testing.T) {
+	dir := deckConfig(t)
 	write := func(name, text string) {
 		putFile(t, filepath.Join(dir, name), text)
 	}
@@ -62,12 +69,7 @@ func TestPaletteSwitch(t *testing.T) {
 // Search matches take my nvim's Search and CurSearch colors, a unit off at
 // most: coloriage cuts where deck rounds.
 func TestFoundAsNvim(t *testing.T) {
-	config := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", config)
-	dir := filepath.Join(config, "deck")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	dir := deckConfig(t)
 	putFile(t, filepath.Join(dir, "theme.json"), `{"accent": "#d9541c", "band": "#ebbfa7", "bg": "#f4ede4", "fg": "#2b2826"}`)
 	p := loadPalette()
 	for _, c := range []struct {

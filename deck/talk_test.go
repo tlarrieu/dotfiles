@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -116,7 +117,7 @@ func TestDiffStops(t *testing.T) {
 		keys[s.key] = s
 	}
 	for _, th := range threads {
-		if shown(th) && keys[cmpOr(th.Comment, th.ID)].to == 0 {
+		if shown(th) && keys[cmp.Or(th.Comment, th.ID)].to == 0 {
 			t.Errorf("no stop on %s's thread", th.Path)
 		}
 	}
@@ -125,13 +126,6 @@ func TestDiffStops(t *testing.T) {
 		strings.Contains(stopText(lines, first), "Because") {
 		t.Errorf("a thread's comments: %q, %q", stopText(lines, first), stopText(lines, reply))
 	}
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // A ticket's comments: a stop each, a thread's replies its group, its

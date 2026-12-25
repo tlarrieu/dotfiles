@@ -123,11 +123,7 @@ func TestMentionKinds(t *testing.T) {
 	press(m, "C")
 	typed(m, "@de")
 	view := ansi.Strip(m.viewAsk(120, 40))
-	for _, want := range []string{gReviewTeam + " @devs", "Devs · my team", gAssignee + " @deb", gAppUser + " @depbot"} {
-		if !strings.Contains(view, want) {
-			t.Errorf("no %q:\n%s", want, view)
-		}
-	}
+	wantIn(t, view, gReviewTeam+" @devs", "Devs · my team", gAssignee+" @deb", gAppUser+" @depbot")
 	typed(m, "v")
 	press(m, "tab")
 	if v := m.ask.input.Value(); v != "@acme/devs " {

@@ -9,14 +9,17 @@ import (
 	"testing"
 )
 
-// run: a command's output; a failure fails the test.
-func run(t *testing.T, dir string, env []string, name string, args ...string) string {
+var authorEnv = []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_AUTHOR_NAME=A", "GIT_AUTHOR_EMAIL=a@example.com",
+	"GIT_COMMITTER_NAME=A", "GIT_COMMITTER_EMAIL=a@example.com"}
+
+// run: git's output; a failure fails the test.
+func run(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command(name, args...)
-	cmd.Dir, cmd.Env = dir, append(os.Environ(), env...)
+	cmd := exec.Command("git", args...)
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), authorEnv...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("%s %v: %v %s", name, args, err, out)
+		t.Fatalf("git %v: %v %s", args, err, out)
 	}
 	return string(out)
 }
@@ -27,31 +30,29 @@ func home(t *testing.T) string {
 	t.Helper()
 	h := t.TempDir()
 	t.Setenv("HOME", h)
-	env := []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=A", "GIT_AUTHOR_EMAIL=a@example.com",
-		"GIT_COMMITTER_NAME=A", "GIT_COMMITTER_EMAIL=a@example.com"}
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	for _, c := range []struct{ dir, origin string }{{"dev/repo", "git@github.com:Own/Repo.git"}, {"git/other", "https://github.com/me/other/"}} {
 		dir := filepath.Join(h, c.dir)
 		_ = os.MkdirAll(dir, 0o755)
-		run(t, dir, env, "git", "init", "-q", "-b", "main")
-		run(t, dir, env, "git", "remote", "add", "origin", c.origin)
+		run(t, dir, "init", "-q", "-b", "main")
+		run(t, dir, "remote", "add", "origin", c.origin)
 		_ = os.WriteFile(filepath.Join(dir, "a.txt"), []byte("one\n"), 0o644)
-		run(t, dir, env, "git", "add", "a.txt")
-		run(t, dir, env, "git", "commit", "-q", "-m", "first")
+		run(t, dir, "add", "a.txt")
+		run(t, dir, "commit", "-q", "-m", "first")
 		for _, n := range []string{"1", "2", "3"} {
 			if c.dir == "git/other" && n != "1" {
 				continue
 			}
-			run(t, dir, env, "git", "update-ref", PRRefs+"/"+n, "HEAD")
+			run(t, dir, "update-ref", PRRefs+"/"+n, "HEAD")
 		}
-		run(t, dir, env, "git", "update-ref", oldPRRefs+"/2/merge", "HEAD")
+		run(t, dir, "update-ref", oldPRRefs+"/2/merge", "HEAD")
 	}
 	_ = os.MkdirAll(filepath.Join(h, "dev", "notes"), 0o755)
 	return h
 }
 
 func refs(t *testing.T, dir string) string {
-	return run(t, dir, nil, "git", "for-each-ref", "--format=%(refname)", PRRefs+"/", oldPRRefs+"/")
+	return run(t, dir, "for-each-ref", "--format=%(refname)", PRRefs+"/", oldPRRefs+"/")
 }
 
 // Refs of pull requests not given (still open) are pruned; a clone is found
@@ -84,10 +85,9 @@ func TestWork(t *testing.T) {
 	ctx := context.Background()
 	h := home(t)
 	dir := h + "/dev/repo"
-	env := []string{"GIT_AUTHOR_NAME=A", "GIT_AUTHOR_EMAIL=a@example.com", "GIT_COMMITTER_NAME=A", "GIT_COMMITTER_EMAIL=a@example.com"}
 	_ = os.WriteFile(dir+"/b.txt", []byte("two\n"), 0o644)
-	run(t, dir, env, "git", "add", "b.txt")
-	run(t, dir, env, "git", "commit", "-q", "-m", "second")
+	run(t, dir, "add", "b.txt")
+	run(t, dir, "commit", "-q", "-m", "second")
 	_ = os.WriteFile(dir+"/a.txt", []byte("one, changed\n"), 0o644)
 	_ = os.WriteFile(dir+"/new file.txt", []byte("new\n"), 0o644)
 	for fn, f := range map[string]func(context.Context, string) (string, error){"work_diff": Diff, "work_pending": Pending} {
@@ -117,13 +117,7 @@ func TestWorkPending(t *testing.T) {
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = filepath.Join(dir, "w")
-		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
-			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v %s", args, err, out)
-		}
+		run(t, filepath.Join(dir, "w"), args...)
 	}
 	write := func(name, text string) {
 		if err := os.WriteFile(filepath.Join(dir, "w", name), []byte(text), 0o644); err != nil {
@@ -188,11 +182,9 @@ func TestWorkPending(t *testing.T) {
 // a first commit too.
 func TestUncommitted(t *testing.T) {
 	dir := t.TempDir()
-	run := func(args ...string) {
+	git := func(args ...string) {
 		t.Helper()
-		if out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=x", "-c", "user.email=x@x"}, args...)...).CombinedOutput(); err != nil {
-			t.Fatalf("%v: %s", args, out)
-		}
+		run(t, dir, args...)
 	}
 	write := func(f, text string) {
 		_ = os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o755)
@@ -204,19 +196,19 @@ func TestUncommitted(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v (%v)", what, got, c, err)
 		}
 	}
-	run("init", "-q")
+	git("init", "-q")
 	write("a", "1\n2\n3\n4\n5\n6\n")
 	write("b", "one\n")
-	run("add", "a")
+	git("add", "a")
 	want("no commit yet", Changes{Files: 2, Added: 7})
-	run("add", "b")
-	run("commit", "-qm", "init")
+	git("add", "b")
+	git("commit", "-qm", "init")
 	want("clean", Changes{})
 	write("a", "1\ntwo\nand\n3\n4\n6\n")
 	want("changed", Changes{Files: 1, Added: 1, Changed: 1, Removed: 1})
-	run("add", "a")
+	git("add", "a")
 	want("staged", Changes{Files: 1, Added: 1, Changed: 1, Removed: 1})
-	run("commit", "-qm", "more")
+	git("commit", "-qm", "more")
 	write("new/c", "@@ -1 +1 @@\nx")
 	write("new/d", "bin\x00\n")
 	want("untracked", Changes{Files: 1, Added: 2})

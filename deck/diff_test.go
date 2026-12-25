@@ -46,15 +46,12 @@ func TestHunkLines(t *testing.T) {
 // A diff on neovim's backgrounds (code's for unchanged lines), each line
 // as wide, a margin in it; the marks before
 func TestDiffBlock(t *testing.T) {
-	was, back, added, removed := lipgloss.ColorProfile(), codeBack, codes.added, codes.removed
-	lipgloss.SetColorProfile(termenv.TrueColor)
+	back, added, removed := codeBack, codes.added, codes.removed
+	colorsOn(t, termenv.TrueColor)
 	codeBack = lipgloss.NewStyle().Background(lipgloss.Color("#010101"))
 	codes.added = lipgloss.NewStyle().Background(lipgloss.Color("#020202"))
 	codes.removed = lipgloss.NewStyle().Background(lipgloss.Color("#030303"))
-	t.Cleanup(func() {
-		lipgloss.SetColorProfile(was)
-		codeBack, codes.added, codes.removed = back, added, removed
-	})
+	t.Cleanup(func() { codeBack, codes.added, codes.removed = back, added, removed })
 	lines := diffBlock([]diffLine{{' ', 9, "  def x", false, 0}, {'-', 0, "    1", false, 0}, {'+', 10, "    2", true, 0}}, "", 20, plain())
 	want := []struct{ text, back string }{
 		{"    9   def x", "48;2;1;1;1"}, {"      -   1", "48;2;3;3;3"}, {"▌  10 +   2", "48;2;2;2;2"}}

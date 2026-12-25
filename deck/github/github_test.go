@@ -137,7 +137,4 @@ func TestTimeout(t *testing.T) {
 	if Why(err) != "timed out · retrying" {
 		t.Errorf("%v: %q", err, Why(err))
 	}
-	if !strings.Contains(fmt.Sprint(err), "Timeout") && !strings.Contains(fmt.Sprint(err), "deadline") {
-		t.Logf("(%v)", err)
-	}
 }

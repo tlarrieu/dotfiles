@@ -234,6 +234,14 @@ func TestSpan(t *testing.T) {
 	}
 }
 
+func byKeyOf(rows []*Row) map[string]*Row {
+	out := map[string]*Row{}
+	for _, r := range rows {
+		out[r.Key] = r
+	}
+	return out
+}
+
 func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
 
 const issueHeader = "last\tid\tshort\tlevel\tsubstatus\tpriority\tevents\tday\tusers\tfirst\tassignee\turl\tproject\ttitle\tmessage\tculprit\tfile\tfunc\tunhandled"
@@ -385,10 +393,7 @@ func TestTickets(t *testing.T) {
 		Worktrees:  map[string]Worktree{"/c/api-3": {Common: "/c/api/.git", Branch: ""}},
 	}
 	rows := Build(in)
-	byKey := map[string]*Row{}
-	for _, r := range rows {
-		byKey[r.Key] = r
-	}
+	byKey := byKeyOf(rows)
 	if len(rows) != 12 || rows[0].Group != Plan {
 		t.Fatalf("rows: %s", keys(rows))
 	}
@@ -584,10 +589,7 @@ func TestStacked(t *testing.T) {
 			tab("1799990000", "o/api", "21", "bob", "5", "0", "u21", "Alone", "SUCCESS", "0", "0", "-", "-", "no", "-")),
 	}
 	rows := Build(in)
-	got := map[string]*Row{}
-	for _, r := range rows {
-		got[r.Key] = r
-	}
+	got := byKeyOf(rows)
 	if r := got["pr:o/api#20"]; r == nil || r.Stack != "2/3" || !strings.Contains(r.Search, ":stacked") {
 		t.Errorf("stacked: %+v", r)
 	}
@@ -666,10 +668,7 @@ func TestSpacesAreas(t *testing.T) {
 	if got := keys(rows); got != "space:B-2 space:B-4 space:B-5 space:B-3 space:B-1 space:B-6 space:B-7 space:B-8" {
 		t.Fatalf("rows: %s", got)
 	}
-	byKey := map[string]*Row{}
-	for _, r := range rows {
-		byKey[r.Key] = r
-	}
+	byKey := byKeyOf(rows)
 	for key, elsewhere := range map[string]bool{"space:B-1": true, "space:B-2": false, "space:B-3": false, "space:B-5": true, "space:B-6": true, "space:B-7": false} {
 		if r := byKey[key]; r.Elsewhere != elsewhere || r.Faded != elsewhere {
 			t.Errorf("%s: elsewhere %v, faded %v", key, r.Elsewhere, r.Faded)
@@ -920,10 +919,7 @@ func TestDrafts(t *testing.T) {
 			tab("other", "o/api", "11", "-", "REVIEW_REQUIRED", "1799990000", "300", "0", "-", "u11", "q", "Mine", "-", "SUCCESS", "REVIEW_REQUIRED", "1", "0", "b11", "-", "-", "h", "yes", "-", "1"),
 			tab("deployed", "o/api", "14", "-", "DEPLOYED", "1799990000", "5", "0", "-", "u14", "q", "Shipped", "-", "SUCCESS", "APPROVED", "0", "0", "b14", "-", "-", "h", "-", "-", "2")),
 	}
-	got := map[string]*Row{}
-	for _, r := range Build(in) {
-		got[r.Key] = r
-	}
+	got := byKeyOf(Build(in))
 	for key, want := range map[string]int{"pr:o/api#20": 3, "pr:o/api#11": 1, "pr:o/api#14": 0} {
 		if r := got[key]; r == nil || r.Drafts != want {
 			t.Errorf("%s: drafts %+v, want %d", key, r, want)

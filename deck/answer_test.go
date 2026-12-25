@@ -58,12 +58,8 @@ const bashAsk = `{"id":"p1","tool":"Bash","input":{"command":"curl -sI https://e
 func TestAnswerPermission(t *testing.T) {
 	m := answerModel(t, bashAsk)
 	v := screen(m)
-	for _, want := range []string{"Wants to use Bash", "curl -sI https://example.com", "Fetch its headers", "1. Yes",
-		"2. Yes, and don't ask again for Bash(curl -sI https://example.com)", "3. No, and tell it what to do instead", "i to answer it"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("no %q:\n%s", want, v)
-		}
-	}
+	wantIn(t, v, "Wants to use Bash", "curl -sI https://example.com", "Fetch its headers", "1. Yes",
+		"2. Yes, and don't ask again for Bash(curl -sI https://example.com)", "3. No, and tell it what to do instead", "i to answer it")
 	lipgloss.SetColorProfile(termenv.ANSI) // its border in the accent, faint (waiting on me)
 	card, want := m.requestCard("1", 60), accent.Faint(true).Render("╭")
 	lipgloss.SetColorProfile(termenv.Ascii)

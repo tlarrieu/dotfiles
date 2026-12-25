@@ -22,11 +22,7 @@ func TestPoolView(t *testing.T) {
 	})
 	m.Update(poolSizeMsg{wt("2"), 1_600_000_000})
 	v := screen(m)
-	for _, want := range []string{"Agent worktrees", "acme/api", " 1  busy", "tl/inv-12", " 2  idle", "1.5G", "c36432f", " 3  missing", "Inbox"} {
-		if !strings.Contains(v, want) {
-			t.Errorf("no %q:\n%s", want, v)
-		}
-	}
+	wantIn(t, v, "Agent worktrees", "acme/api", " 1  busy", "tl/inv-12", " 2  idle", "1.5G", "c36432f", " 3  missing", "Inbox")
 	press(m, "x")
 	if m.confirm != nil || !strings.Contains(m.note, "an agent's") {
 		t.Errorf("a busy slot: asked to remove it (%q)", m.note)

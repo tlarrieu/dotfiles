@@ -339,7 +339,7 @@ func TestThinkingOnSent(t *testing.T) {
 	r := m.selected()
 	r.Agent = "running"
 	m.pending[r.Session] = []pendingPrompt{{id: 1, text: "commit this"}, {id: 2, text: "then push", queued: true}}
-	content := ansi.Strip(strings.Join(agentLines(m, r, 80), "\n"))
+	content := plainText(agentLines(m, r, 80))
 	at, sent, queued := strings.Index(content, thinking), strings.Index(content, gPrompt+" commit this"), strings.Index(content, gPrompt+" then push")
 	if strings.Count(content, thinking) != 1 || at < sent || at > queued {
 		t.Errorf("not on the prompt sent (%d, %d, %d):\n%s", at, sent, queued, content)
@@ -348,7 +348,7 @@ func TestThinkingOnSent(t *testing.T) {
 		t.Errorf("its borders:\n%s", content)
 	}
 	m.pending[r.Session] = m.pending[r.Session][1:] // queued alone: its turn's still
-	content = ansi.Strip(strings.Join(agentLines(m, r, 80), "\n"))
+	content = plainText(agentLines(m, r, 80))
 	if at, queued := strings.Index(content, thinking), strings.Index(content, gPrompt+" then push"); at < 0 || at > queued {
 		t.Errorf("queued alone: not on its last turn (%d, %d)", at, queued)
 	}
@@ -455,7 +455,7 @@ func TestOneTurnCached(t *testing.T) {
 	m.logs["s"] = &agentLog{entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "hi"}}}
 	first := m.agentTab("s", false, false, 60)
 	m.logs["s"].entries = append(m.logs["s"].entries, transcript.Entry{Kind: transcript.Text, Text: "not read anew"})
-	if got := m.agentTab("s", false, false, 60); strings.Contains(ansi.Strip(strings.Join(got, "\n")), "not read anew") || len(got) != len(first) {
+	if got := m.agentTab("s", false, false, 60); strings.Contains(plainText(got), "not read anew") || len(got) != len(first) {
 		t.Error("rendered again")
 	}
 }
@@ -465,11 +465,11 @@ func TestOneTurnCached(t *testing.T) {
 func TestTranscriptWrittenAfterWaiting(t *testing.T) {
 	m, _ := demoModel(t)
 	m.gotTranscript(transcriptMsg{session: "s", waiting: true})
-	if got := ansi.Strip(strings.Join(m.agentTab("s", false, false, 60), "\n")); !strings.Contains(got, "Nothing said yet") {
+	if got := plainText(m.agentTab("s", false, false, 60)); !strings.Contains(got, "Nothing said yet") {
 		t.Fatalf("waiting: %q", got)
 	}
 	m.gotTranscript(transcriptMsg{session: "s", size: 1, entries: []transcript.Entry{{Kind: transcript.Prompt, Text: "hi there"}}})
-	if got := ansi.Strip(strings.Join(m.agentTab("s", false, false, 60), "\n")); !strings.Contains(got, gPrompt+" hi there") || strings.Contains(got, "Nothing said yet") {
+	if got := plainText(m.agentTab("s", false, false, 60)); !strings.Contains(got, gPrompt+" hi there") || strings.Contains(got, "Nothing said yet") {
 		t.Errorf("written: %q", got)
 	}
 }
@@ -730,7 +730,7 @@ func TestPromptQueuedAsSent(t *testing.T) {
 	if v := screen(m); !strings.Contains(v, "╭─ sending ─") || strings.Contains(v, gPromptQueued+" queued") {
 		t.Errorf("not shown sending:\n%s", v)
 	}
-	content := ansi.Strip(strings.Join(agentLines(m, m.selected(), 80), "\n"))
+	content := plainText(agentLines(m, m.selected(), 80))
 	if at, sent := strings.Index(content, thinking), strings.Index(content, gPrompt+" now this"); strings.Count(content, thinking) != 1 || at < sent {
 		t.Errorf("Thinking not on it (%d, %d):\n%s", at, sent, content)
 	}
@@ -771,7 +771,7 @@ func TestQueuedTakenAsItWorksAgain(t *testing.T) {
 	if m.sending(session) != 1 {
 		t.Fatalf("not taken: %+v", m.pending[session])
 	}
-	content := ansi.Strip(strings.Join(agentLines(m, m.selected(), 80), "\n"))
+	content := plainText(agentLines(m, m.selected(), 80))
 	if at, last := strings.Index(content, thinking), strings.Index(content, gPrompt+" and that"); strings.Count(content, thinking) != 1 || at < last {
 		t.Errorf("Thinking not on them (%d, %d):\n%s", at, last, content)
 	}
@@ -790,7 +790,7 @@ func TestSkillDescriptionLines(t *testing.T) {
 	a.input.SetValue("/")
 	pop := m.promptPop(a, 40)
 	if len(pop) != 4 {
-		t.Fatalf("%d lines, not one a skill in a card:\n%s", len(pop), ansi.Strip(strings.Join(pop, "\n")))
+		t.Fatalf("%d lines, not one a skill in a card:\n%s", len(pop), plainText(pop))
 	}
 	for _, l := range pop {
 		if strings.Contains(l, "\n") || w(l) != 40 {

@@ -30,7 +30,7 @@ func TestCrewCard(t *testing.T) {
 				t.Errorf("%d wide, not %d: %q", w(l), width, ansi.Strip(l))
 			}
 		}
-		return ansi.Strip(strings.Join(lines, "\n"))
+		return plainText(lines)
 	}
 	m.crews[s] = transcript.Crew{Prompted: at(200), Subagents: []transcript.Subagent{
 		sub("old", 400, 300, transcript.SubDone), sub("one", 130, 40, transcript.SubDone), sub("two", 129, 2, transcript.SubRunning), sub("three", 50, 20, transcript.SubFailed)}}

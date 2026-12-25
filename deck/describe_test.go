@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"os"
 	"os/exec"
 	"strings"
@@ -114,7 +115,7 @@ func TestDescribeTicket(t *testing.T) {
 	m.View()
 	r := m.selected()
 	d := m.tickets[r.Ticket.ID]
-	title := cmpOr(d.Issue.Title, r.Ticket.Title)
+	title := cmp.Or(d.Issue.Title, r.Ticket.Title)
 	var seen string
 	neovimWrites(m, title+"\n\nWhat it's about, written anew.\n", &seen)
 	press(m, "c")
