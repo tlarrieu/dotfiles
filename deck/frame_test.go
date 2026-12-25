@@ -31,8 +31,8 @@ func glowingModel(t *testing.T) *model {
 	return m
 }
 
-// What comes on its own, nothing else changed: the last frame, its label in
-// its color now, just as drawn whole
+// When only the glow changes, on its own, the last frame is reused, with its
+// label in its color now.
 func TestFrameReused(t *testing.T) {
 	unread := transcriptMsg{session: "1", size: -1}
 	for name, set := range map[string]func(m *model){
@@ -49,7 +49,7 @@ func TestFrameReused(t *testing.T) {
 			m.Update(noteMsg{"x", false})
 			m.View()
 			reused := 0
-			at := time.Now()
+			at := time.Now().Truncate(glowPeriod) // at the glow's peak, two frames may look the same
 			for i := range 20 {
 				at = at.Add(83 * time.Millisecond)
 				for _, msg := range []any{glowMsg(at), pollMsg{}, unread} {
@@ -78,7 +78,6 @@ func TestFrameReused(t *testing.T) {
 	}
 }
 
-// Anything else, before the frame or since: drawn
 func TestFrameDrawn(t *testing.T) {
 	quiet := func(m *model, msg any) bool { m.Update(msg); return m.reuse }
 	unread := transcriptMsg{session: "1", size: -1}
