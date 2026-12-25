@@ -11,15 +11,12 @@ import (
 	"deck/board"
 )
 
-// a on a pull request: whom its review is requested from, picked among its
+// On a pull request: whom its review is requested from, among its
 // organization's teams and people: my teams, my teammates, the others found
-// typing (their name, their slug or login), me never (its author can't be
-// asked); those asked checked (as GitHub tells it now, asked as a opens it),
-// those checked once done asked, the others no more
+// typing; never me. Those checked are asked on done; the others no more.
 
-// reviewersMsg: a pull request's review requests, and its organization's
-// teams and people (partial: my teams and teammates alone, none kept yet,
-// all of them read behind; stale: kept, read again behind)
+// reviewersMsg: partial: my teams and teammates alone, none kept yet, all
+// read behind. stale: kept, read again behind.
 type reviewersMsg struct {
 	row            *board.Row
 	org            string
@@ -27,24 +24,19 @@ type reviewersMsg struct {
 	partial, stale bool
 }
 
-// reviewersList: the list of an organization's teams and people (see
-// listFns), by its name
 const reviewersList = "reviewers"
 
-// prRow: whether r is a pull request's (not a ticket's, an issue's)
 func prRow(r *board.Row) bool {
 	return r.Number != 0 && r.Repo != "" && r.Ticket == nil && r.Issue == nil
 }
 
-// prOrg: the organization of a pull request's repository
 func prOrg(r *board.Row) string {
 	org, _, _ := strings.Cut(r.Repo, "/")
 	return org
 }
 
-// requestReviews: the picker as soon as its requests are known (half a
-// second), on the list kept; none kept yet (all of them: some 20 seconds),
-// on my teams and teammates alone (a second or two)
+// requestReviews: the picker opens once the requests are known: on the list
+// kept, else my teams and teammates alone (all of them: some 20 seconds).
 func (m *model) requestReviews(r *board.Row) tea.Cmd {
 	repo, number, org := r.Repo, strconv.Itoa(r.Number), prOrg(r)
 	lines, fresh := m.cachedList(reviewersList, org)
@@ -80,8 +72,7 @@ func (m *model) gotReviewers(msg reviewersMsg) tea.Cmd {
 	return nil
 }
 
-// slug: a name as GitHub makes a team's slug of it: lowered, each run of
-// other than letters and digits a dash, none at its ends
+// slug: a name as GitHub makes a team's slug of it.
 func slug(name string) string {
 	var b strings.Builder
 	dash := false
@@ -99,8 +90,8 @@ func slug(name string) string {
 	return b.String()
 }
 
-// openReviewers: the picker, those asked (now: user:<login>, team:<slug>)
-// checked, those the list lacks too (outside the organization, say)
+// openReviewers: now holds user:<login> or team:<slug> ids; those the list
+// lacks (outside the organization) are added too.
 func (m *model) openReviewers(r *board.Row, lines, now []string) {
 	var mine, mates, others []pickItem
 	listed := map[string]bool{}
@@ -164,7 +155,7 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 			}
 		}
 		if len(added) == 0 && len(removed) == 0 {
-			return nil // as it is
+			return nil
 		}
 		done := "review requested from no one"
 		if len(names) > 0 {
@@ -175,8 +166,8 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 			if _, err := m.sh("github_request_reviews", repo, number, strings.Join(added, ","), strings.Join(removed, ",")); err != nil {
 				return doneMsg{note: "#" + number + ": reviews not requested: " + err.Error(), failed: true}
 			}
-			// Its row's tracker refreshed, then the Overview tab's reviewers
-			// fetched again
+			// Its row's tracker, then the Overview tab's reviewers,
+			// refreshed.
 			return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}}
 		})
 	})

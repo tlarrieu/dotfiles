@@ -17,8 +17,8 @@ import (
 	"deck/work"
 )
 
-// The shell helpers deck runs in-process, ported to Go: what they print
-// the same (no other: helper fails). Each given the helper's arguments
+// native: the shell helpers deck runs in-process, ported to Go; each prints
+// what its shell one did. A helper not here fails.
 var native = map[string]func(a args) (string, error){
 	// GitHub (deck/github)
 	"github_pr_details": func(a args) (string, error) {
@@ -188,7 +188,7 @@ var native = map[string]func(a args) (string, error){
 		}
 		return agents.HarnessDo(a.at(0), a.at(1), a.list[2:]...)
 	},
-	// Neovim (nvimat.go, kittyat.go): the one to run, as JSON
+	// Neovim, kitty: the one to run, as JSON
 	"nvim_at":  func(a args) (string, error) { return marshal(nvimAt(a.list)) },
 	"kitty_at": func(a args) (string, error) { return marshal(kittyAt(a.at(0))) },
 	// Settings
@@ -249,13 +249,12 @@ func (a args) commas(i int) []string {
 	return strings.Split(a.at(i), ",")
 }
 
-// nativeLimit: how long a helper takes at most (the organization's people,
-// the slowest, up to 3 minutes)
+// nativeLimit: how long a helper takes at most. The organization's people
+// are the slowest, up to 3 minutes.
 const nativeLimit = 5 * time.Minute
 
-// helper: what m.sh calls, a helper of native's (none: it fails).
-// Failing, its error says why (GitHub's: see github.Why); what it printed
-// (failing too: agent_free's words), its line breaks at the end trimmed
+// helper: what m.sh calls; none: it fails. Failing, its error says why, or
+// what it printed (agent_free's words). Trailing line breaks trimmed.
 func helper(fn string, list ...string) (string, error) {
 	f, ok := native[fn]
 	if !ok {

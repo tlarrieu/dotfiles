@@ -15,74 +15,50 @@ import (
 	"deck/source"
 )
 
-// The palette's accent, and a section's band (the accent blended into the
-// background), which the terminal's 16 colors lack: from coloriage's theme
-// for deck, ~/.config/deck/theme.json, a link to the current variant's
-// (light.json or dark.json, see coloriage/templates/deck.tmpl). Without it:
-// magenta, and reversed video for the band. My prompts in the Agent tab on a
-// background of their own, as Claude Code shows them (the theme's dimmed
-// background, as coloriage gives Claude Code's): bold, without a theme. The
-// cursor's row on a background of its own: 30% the band's, none without a
-// theme (its mark tells it, see row). A card's border (a ticket's facts, see
-// ticketTab): a tenth of the foreground into the background, dimmed without
-// a theme. Code fenced on the prompts' background, inline on the theme's
-// code one (darker, else the same), none without a theme. The Thinking
-// label's glow: from the background (glowFrom) to the theme's blue (glowTo),
-// "" without; a ticket's to mark done: to each part's color, the theme's
-// (glowTones: by terminal color, "" for the foreground), none without
+// Styles from coloriage's theme (~/.config/deck/theme.json), blended from
+// its colors. Without a theme: magenta, and reversed video for the band; the
+// rest dimmed or plain.
 var band, bandCap, prompt, cursorRow, cardLine, match, codeBack lipgloss.Style
 
-// found, foundHere: the search's matches, the one I'm on, as my nvim's
-// Search and CurSearch: the text on a tenth of the accent into the
-// background, the accent on a fifth of it (coloriage's sel.dim, accent.dim)
+// found, foundHere: the search's matches, the one I'm on (coloriage's
+// sel.dim, accent.dim)
 var found, foundHere lipgloss.Style
 
-// pill, pillCap: a tab not shown's pill: a faint tint, its text dimmed
 var pill, pillCap lipgloss.Style
 
-// frameLit: a selected comment's frame: the accent softened, 60% of it into
-// the background (bright, it outshone what it frames; faint, it faded),
-// dimmed without a theme
+// frameLit: a selected comment's frame: the accent at 60% into the
+// background; brighter, it outshone what it frames, fainter, it faded
 var frameLit lipgloss.Style
 
-// muted: text of less weight than the rest, not dimmed all the way (a
-// toggle's, see mdBlocks): half the foreground into the background;
-// plain without a theme (faint, the only other, fades it whole)
+// muted: text of less weight, not dimmed all the way (faint fades it whole)
 var muted lipgloss.Style
 
-// soft: text a step back from the rest, well short of dimmed (what the
-// agent runs, its last turn's: see softened): 70% of the foreground into
-// the background; dimmed without a theme
+// soft: a step back from the rest, short of dimmed
 var soft lipgloss.Style
 
-// past: what an agent's earlier turns said, dimmer than soft, still easy to
-// read: 60% of the foreground into the background; dimmed without a theme
+// past: an agent's earlier turns, dimmer than soft
 var past lipgloss.Style
 
-// codeInline: inline code's background, darker than codeBack (the
-// theme's code, as markview draws it in neovim; a theme from before it:
-// codeBack)
+// codeInline: inline code's background, darker than codeBack, as markview
+// draws it in neovim; older themes: codeBack
 var codeInline lipgloss.Style
 var glowFrom, glowTo string
 var glowTones map[string]string
 
-// fadeBg: the theme's background, what deck fades into under a peek (see
-// fade); "": no theme (its colors dropped, dimmed, instead). fadeTones: the
-// theme's colors for the terminal's (by index, 0 to 15: the bright ones as
-// the others; the foreground's at -1), to fade them alike
+// fadeBg: the theme's background, faded into under a peek; "": no theme.
+// fadeTones: the theme's colors by terminal index (0 to 15; the foreground's
+// at -1)
 var fadeBg string
 var fadeTones map[int]string
 
-// barTones: the bottom line's colors
 var barTones = defaultBar
 
-// themeDir: where coloriage writes deck's theme, and links the current one
+// themeDir: where coloriage writes deck's theme, linking the current one
 func themeDir() string {
 	return filepath.Join(source.ConfigHome(), "deck")
 }
 
-// palette: the styles the theme's colors make; a message too, for the
-// program to apply
+// palette: a message too, for the program to apply
 type palette struct {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, codeBack, codeInline lipgloss.Style
 	pill, pillCap                                                                   lipgloss.Style
@@ -96,21 +72,14 @@ type palette struct {
 	found, foundHere                                                                lipgloss.Style
 }
 
-// modeTones: what a mode's color makes: its band (a pill's, a section's, the
-// filter's), its band's ends, its cursor's row, its selection's frame
 type modeTones struct{ band, bandCap, cursorRow, frameLit lipgloss.Style }
 
-// modeColors: each mode's color but normal's (the accent's), as the bottom
-// line tells it: typing green, a chord magenta, a cursor (comment mode,
-// line mode) cyan, a range of lines blue; by the theme's name, by the
-// terminal's color without it
+// modeColors: each mode's color, normal's the accent's; by the theme's name,
+// else the terminal's color
 var modeColors = map[barMode][2]string{modeInsert: {"green", "2"}, modeCommand: {"magenta", "5"}, modeLines: {"cyan", "6"}, modeVisual: {"blue", "4"}}
 
-// modeStyles: modeTones by mode (normal's: the accent's), the palette's
 var modeStyles map[barMode]modeTones
 
-// useMode: the styles following the mode (band, bandCap, cursorRow,
-// frameLit) in mode's color, for the frame drawn
 func useMode(mode barMode) {
 	t, ok := modeStyles[mode]
 	if !ok {
@@ -120,10 +89,7 @@ func useMode(mode barMode) {
 }
 
 // barColors: the bottom line's, as my nvim's statusline has them (lualine's
-// theme, see config/nvim/lua/colors): its ends' blocks (dark, a, z; mid, b,
-// y) by mode, ink the background's; its strip, c, the prompt's, its ink the
-// foreground dimmed; a failure's ink, red (on the strip); stale data's,
-// yellow. No theme: the terminal's own colors
+// theme). No theme: the terminal's own colors
 type barColors struct {
 	ink, dark, mid, strip, stripInk, fail, stale string
 	modes                                        map[barMode][2]string // (dark, mid) by mode, but normal's
@@ -136,12 +102,11 @@ type barMode int
 const (
 	modeNormal  barMode = iota
 	modeInsert          // typing: the filter, a picker's, a prompt
-	modeVisual          // a range of lines (v, see lines.go)
+	modeVisual          // a range of lines (v)
 	modeCommand         // a chord begun
-	modeLines           // a cursor: comment mode, line mode (lines.go)
+	modeLines           // a cursor: comment mode, line mode
 )
 
-// defaultBar: the terminal's colors, no theme
 var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1", stale: "3",
 	modes: map[barMode][2]string{modeInsert: {"2", "2"}, modeVisual: {"4", "4"}, modeCommand: {"5", "5"}, modeLines: {"6", "6"}}, modeInk: "0"}
 
@@ -173,10 +138,9 @@ func loadPalette() palette {
 	byName := map[string]string{"green": theme.Green, "magenta": theme.Magenta, "cyan": theme.Cyan, "blue": theme.Blue}
 	soft := lipgloss.Color(cmp.Or(theme.Band, theme.Accent))
 	p.accent = lipgloss.NewStyle().Foreground(lipgloss.Color(theme.Accent))
-	// The band's title in the accent
 	p.band = lipgloss.NewStyle().Background(soft).Foreground(lipgloss.Color(theme.Accent))
 	p.bandCap = lipgloss.NewStyle().Foreground(soft)
-	p.match = lipgloss.NewStyle().Background(soft) // what the filter matched, in the rows: see highlight
+	p.match = lipgloss.NewStyle().Background(soft)
 	if c := blend(theme.Accent, theme.Bg, 0.1); c != "" {
 		p.found = lipgloss.NewStyle().Background(lipgloss.Color(c))
 		if theme.Fg != "" {
@@ -187,11 +151,11 @@ func loadPalette() palette {
 	if c := blend(cmp.Or(theme.Band, theme.Accent), theme.Bg, 0.3); c != "" {
 		p.cursorRow = lipgloss.NewStyle().Background(lipgloss.Color(c))
 	}
-	if c := blend(theme.Accent, theme.Bg, 0.6); c != "" { // a selected comment's frame: the accent, softened, see frameLit
+	if c := blend(theme.Accent, theme.Bg, 0.6); c != "" {
 		p.frameLit = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
 	}
 	p.modes[modeNormal] = modeTones{p.band, p.bandCap, p.cursorRow, p.frameLit}
-	for mode, name := range modeColors { // as the accent's: its band 30% of it into the background, as the theme's is, near enough
+	for mode, name := range modeColors {
 		c := byName[name[0]]
 		soft := blend(c, theme.Bg, 0.3)
 		if soft == "" {
@@ -216,21 +180,21 @@ func loadPalette() palette {
 	if c := blend(theme.Fg, theme.Bg, 0.1); c != "" {
 		p.cardLine = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
 	}
-	if c := blend(theme.Fg, theme.Bg, 0.07); c != "" { // a tab not shown's pill: a tint, as a card's line
+	if c := blend(theme.Fg, theme.Bg, 0.07); c != "" {
 		p.pill = lipgloss.NewStyle().Background(lipgloss.Color(c)).Inherit(dim)
 		p.pillCap = lipgloss.NewStyle().Foreground(lipgloss.Color(c))
 	}
-	// The prompt's: a theme from before it, a twentieth of the foreground
-	// into the background (as coloriage's dimmed one, near enough)
+	// The prompt's: older themes lack it, so a twentieth of the foreground
+	// into the background
 	if c := cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)); c != "" {
 		p.prompt = lipgloss.NewStyle().Background(lipgloss.Color(c))
 		p.codeBack = p.prompt
 	}
-	if dim := blend(theme.Fg, theme.Bg, 0.6); dim != "" { // nvim's fg.dim, as its palette has it: #7b7671 of #2b2826 on #f4ede4
+	if dim := blend(theme.Fg, theme.Bg, 0.6); dim != "" {
 		p.bar = barColors{ink: theme.Bg, dark: theme.Fg, mid: dim, strip: cmp.Or(theme.Prompt, blend(theme.Fg, theme.Bg, 0.05)), stripInk: dim,
 			fail: cmp.Or(theme.Red, "1"), stale: cmp.Or(theme.Yellow, "3"), modeInk: theme.Fg, modes: map[barMode][2]string{}}
 		for mode, c := range map[barMode]string{modeInsert: theme.Green, modeVisual: theme.Blue, modeCommand: theme.Magenta, modeLines: theme.Cyan} {
-			if soft := blend(c, theme.Bg, 0.2); soft != "" { // nvim's .dim, near enough
+			if soft := blend(c, theme.Bg, 0.2); soft != "" {
 				p.bar.modes[mode] = [2]string{c, soft}
 			}
 		}
@@ -242,20 +206,19 @@ func loadPalette() palette {
 	if blend(theme.Bg, theme.Bg, 1) != "" {
 		p.glowFrom = theme.Bg
 	}
-	if blend(theme.Blue, theme.Bg, 1) != "" { // both colors
+	if blend(theme.Blue, theme.Bg, 1) != "" {
 		p.glowTo = theme.Blue
 	}
 	p.glowTones = map[string]string{}
 	for k, c := range map[string]string{"": theme.Fg, "1": theme.Red, "2": theme.Green, "3": theme.Yellow, "4": theme.Blue, "5": theme.Magenta, "6": theme.Cyan} {
-		if blend(c, c, 1) != "" { // a theme from before them: none
+		if blend(c, c, 1) != "" {
 			p.glowTones[k] = c
 		}
 	}
 	return p
 }
 
-// blend: f of the color a, the rest of b ("#rrggbb" both), "" if either
-// isn't one
+// blend: f of a, the rest of b ("#rrggbb" both); "" if either isn't one
 func blend(a, b string, f float64) string {
 	var ra, ga, ba, rb, gb, bb int
 	if _, err := fmt.Sscanf(a, "#%02x%02x%02x", &ra, &ga, &ba); err != nil || len(a) != 7 {
@@ -282,8 +245,6 @@ func (p palette) apply() {
 func init() { loadPalette().apply() }
 
 // watchPalette sends p the palette again as the color scheme switches
-// (coloriage relinks theme.json; the terminal's 16 colors switch by
-// themselves)
 func watchPalette(p *tea.Program) {
 	watch(map[string]string{themeDir(): "theme"}, time.Hour, nil, func([]string) { p.Send(loadPalette()) })
 }

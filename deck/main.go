@@ -1,14 +1,7 @@
-// deck: my agents, local work and pull requests (mine, and those waiting on
-// my review), the Sentry issues I follow and my Linear tickets, live. Its
-// rows come from the trackers (merge-queue, review-queue, local-work,
-// sentry-issues, linear-issues, linear-projects) and agent-list, and reload
-// as their caches change
-//
-// Usage: deck [--filter <words>] [--agents | --projects] [--next] [--demo]
-//
-//	deck --snapshot 160x40 [--detail agent|checks|discussion] [--cursor n] [--color]
-//	(prints one frame and exits: no terminal needed; an issue's, a ticket's
-//	row: its own pane, whatever the tab)
+// deck: my agents, local work and pull requests, the Sentry issues I follow
+// and my Linear tickets, live. Rows come from the trackers and agent-list,
+// and reload as their caches change. --snapshot WxH prints one frame and
+// exits: no terminal needed.
 package main
 
 import (
@@ -33,14 +26,12 @@ import (
 	"deck/track"
 )
 
-// gitRepo: what names git's repository in the environment, over the
-// directory it's run in
+// gitRepo: git's env vars naming a repository, which win over the directory.
 var gitRepo = []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_NAMESPACE",
 	"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"}
 
-// leaveRepo: gitRepo dropped: run by a git hook (post-checkout, pre-push:
-// see config/git/hooks), what deck asks of a repository, by its directory,
-// would be answered of the hook's
+// leaveRepo: drops gitRepo, so a git hook's repository doesn't answer for
+// deck's directory.
 func leaveRepo() {
 	for _, v := range gitRepo {
 		_ = os.Unsetenv(v)
@@ -59,7 +50,6 @@ func main() {
 	next := flag.Bool("next", false, "open on what needs me the most (super+u)")
 	flag.Usage = func() { usage(os.Stderr) }
 
-	// Help: deck help [<command>], deck <command> --help
 	if args := os.Args[1:]; len(args) > 0 {
 		switch {
 		case args[0] == "help" || args[0] == "--help" || args[0] == "-h":
@@ -73,12 +63,12 @@ func main() {
 			os.Exit(commandHelp(args[:2]))
 		case (args[0] == "mcp-portal" || args[0] == "note" || args[0] == "agentd") && help.Asked(args[1:]):
 			os.Exit(commandHelp(args[:1]))
-		case args[0] == "agentd" && len(args) > 1 && args[1] != "claude" && help.Asked(args[2:]): // claude --help: its own
+		case args[0] == "agentd" && len(args) > 1 && args[1] != "claude" && help.Asked(args[2:]):
 			os.Exit(commandHelp(args[:1]))
 		}
 	}
 
-	// The settings' file, missing: created, to fill in
+	// Creates the settings file if missing, to fill in.
 	_ = settings.Ensure()
 	if len(os.Args) > 1 {
 		args := os.Args[2:]
@@ -109,9 +99,9 @@ func main() {
 		m.draftsDir = draftsDir()
 		m.drafts = loadDrafts(m.draftsDir)
 		m.ackedFile = ackedFile()
-		m.keptDir = keptDir() // the details fetched last time: shown at once
+		m.keptDir = keptDir()
 		m.loadKept(m.keptDir, keptKeys(m))
-		m.seenFile = seenFile() // what was seen before: over what's seen first here
+		m.seenFile = seenFile()
 		for k, e := range loadSeen(m.seenFile) {
 			m.seen[k] = e
 		}
@@ -123,7 +113,7 @@ func main() {
 		m.notesDir = notesDir()
 		m.notes = loadNotes(m.notesDir)
 		m.levelsFile = levelsFile()
-		m.levelMarks = loadLevels(m.levelsFile) // as seen before: over the board's first guesses
+		m.levelMarks = loadLevels(m.levelsFile) // over the board's first guesses
 		m.trackLevels()
 	}
 
@@ -154,17 +144,14 @@ func main() {
 				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, overview, discussion, code, pending or jobs")
 				os.Exit(2)
 			}
-			if r := m.selected(); r != nil { // its row's, as chosen on it: see shownTab
+			if r := m.selected(); r != nil {
 				m.tabRow = r.Key
 			}
 		}
-		// Its code colored at once
 		startCode()
-		if read := m.pollTranscript(); read != nil { // the Agent tab's, at once
+		if read := m.pollTranscript(); read != nil {
 			m.Update(read())
 		}
-		// The other tabs', at once (the details, the diff: a batch), the
-		// failing checks' logs too
 		var run func(tea.Cmd)
 		run = func(cmd tea.Cmd) {
 			if cmd == nil {
@@ -185,21 +172,21 @@ func main() {
 		}
 		run(m.fetchDetails())
 		m.View()
-		if fetch := fetchCode(); fetch != nil { // the code it shows, colored
+		if fetch := fetchCode(); fetch != nil { // GC runs half as often, a few MB more: each frame is thrown away.
 			m.Update(fetch())
 		}
 		fmt.Println(m.View())
 		return
 	}
 
-	if os.Getenv("GOGC") == "" { // each frame drawn, thrown away: collected half as often, a few MB more
+	if os.Getenv("GOGC") == "" {
 		debug.SetGCPercent(200)
 	}
 	m.prefetch = !*demo
-	startPics() // in kitty: images shown
+	startPics() // images, in kitty only
 	out := &cursorOutput{File: os.Stdout}
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(out))
-	if !*demo { // it runs none
+	if !*demo {
 		give := lender(p, out)
 		m.exec, m.job = lend(give), jobRunner(give)
 		m.notify = notifier(agents.Outcome, func(n toldNote) { p.Send(n) })
@@ -209,16 +196,16 @@ func main() {
 	codes.wake = func() { p.Send(codeWantedMsg{}) }
 	pendingWatch.send = p.Send
 	go watchPalette(p)
-	if *next { // once sized: see goNext's center
+	if *next { // once sized
 		go p.Send(nextMsg{top: true})
 	}
 	if !*demo {
-		defer writePid()() // super+u's: see next.go
+		defer writePid()()
 		go watchNext(p)
-		if asked := agents.TakeShown(); asked != "" { // started for it: see show.go, project.go
+		if asked := agents.TakeShown(); asked != "" {
 			go p.Send(askedMsg(asked))
 		}
-		// local-work's cache lags: refreshed behind us, for the next look
+		// local-work's cache lags: refreshed for the next look.
 		_, _ = spawn(nil, "local-work")
 		go watchBoard(p, loader)
 		go watchSettings(p)
@@ -226,10 +213,10 @@ func main() {
 		go watchNotes(p, m.notesDir)
 	}
 	_, err := p.Run()
-	for _, j := range m.nvims { // told on q: see quit
+	for _, j := range m.nvims {
 		j.hangUp()
 	}
-	m.flushSeen() // those of the last second: kept too
+	m.flushSeen()
 	m.flushLevels()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -237,7 +224,6 @@ func main() {
 	}
 }
 
-// usage: deck's help: the board's flags, its commands
 func usage(out io.Writer) {
 	fmt.Fprint(out, `deck: the board (pull requests, reviews, tickets, issues, agents), and its commands
 
@@ -253,7 +239,7 @@ Flags:
 	help.Commands(out, "")
 }
 
-// commandHelp: deck help [<command>]: a command's help (none: deck's)
+// commandHelp: deck help [<command>]: none: deck's own.
 func commandHelp(words []string) int {
 	if len(words) == 0 {
 		usage(os.Stdout)

@@ -8,18 +8,16 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// How much of its context an agent of the daemon's has used: its Agent
-// tab's input box's top border, a gauge: the share told in its middle, lit
-// from there both ways, out to the corners once it's full. Yellow, then red as it fills up,
-// as my Claude Code status line's (config/claude/statusline.sh)
+// A gauge on the Agent tab's input box's top border: its share in the
+// middle, lit both ways. Yellow, then red as it fills, as my Claude Code
+// status line's.
 
 const (
 	contextWarm = 75 // percent
 	contextHot  = 90
 )
 
-// contextUsed: the share of its context session has used, in percent (ok
-// false: not told, or none of the daemon's)
+// contextUsed: ok false: not told, or none of the daemon's.
 func (m *model) contextUsed(session string) (percent int, ok bool) {
 	on := m.running[session]
 	tokens, window := on.Tokens, on.Window
@@ -32,8 +30,8 @@ func (m *model) contextUsed(session string) (percent int, ok bool) {
 	return min((tokens*100+window/2)/window, 100), true
 }
 
-// contextEdge: card, session's input box (width wide, its border edge's),
-// its top border the gauge; as it is, nothing told, too narrow for one
+// contextEdge: card, its top border the gauge; as it is when nothing's told
+// or too narrow for one.
 func (m *model) contextEdge(card []string, session string, width int, edge lipgloss.Style) []string {
 	percent, ok := m.contextUsed(session)
 	label := fmt.Sprintf(" %d%% ", percent)

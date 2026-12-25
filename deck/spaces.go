@@ -19,42 +19,34 @@ import (
 	"deck/source"
 )
 
-// The projects' view's: my Linear projects and my teams' boards, their open
-// tickets, and what to do with one: its status (s), its priority (p), take
-// it or leave it (a), its labels (l), its project (P); in the stages' view
-// too, on a ticket's row. Each saved through linear_save, on its row at
-// once, the trackers asked again: linear-projects for it alone (--ticket),
-// linear-issues whole (what's mine changes)
+// The projects' view's ticket edits, keys s p a l P, each saved through
+// linear_save. The trackers asked again: linear-projects for one ticket
+// (--ticket), linear-issues whole (what's mine changes)
 
-// saveTicket: fields saved on r's ticket, done its note, edit on its row at
-// once
 func (m *model) saveTicket(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
 	data, _ := json.Marshal(fields)
 	id := r.Ticket.ID
 	return m.change(r, id, done, "not saved", []string{"linear-projects --ticket " + id, "linear-issues"}, edit, "linear_save", id, string(data))
 }
 
-// a: whom the ticket's assigned to, picked among its team's members (see
-// linear_members): me first (the cursor there; mine already: on No one),
-// No one, the agents (linear.agents: picked, the ticket delegated to, its
-// assignee kept, as Linear does), the others by name; its assignee now
-// marked (picked: nothing changes)
+// a: whom the ticket's assigned to, picked among its team's members. Me
+// first, No one, the agents (delegated to, its assignee kept, as Linear
+// does), the others by name
 func (m *model) assign(r *board.Row) tea.Cmd {
 	return m.withList(r, "members", "members", m.openMembers)
 }
 
-// s: its status, picked among its team's, in Linear's order, each with its
-// face; its own marked, the cursor on it (picked: nothing changes)
+// s: its status, picked among its team's, in Linear's order
 func (m *model) setStatus(r *board.Row) tea.Cmd {
 	return m.withList(r, "states", "statuses", m.openStates)
 }
 
 func (m *model) openStates(r *board.Row, lines []string) {
 	var items []pickItem
-	types := map[string]string{} // a status's type, by its id
+	types := map[string]string{}
 	sel := 0
 	lines = slices.Clone(lines)
-	slices.SortStableFunc(lines, func(a, b string) int { // in Linear's order, see StateRank: a list kept from before too
+	slices.SortStableFunc(lines, func(a, b string) int { // in Linear's order, a list kept from before too
 		fa, fb := strings.Split(a, "\t"), strings.Split(b, "\t")
 		if len(fa) < 3 || len(fb) < 3 {
 			return 0
@@ -77,7 +69,7 @@ func (m *model) openStates(r *board.Row, lines []string) {
 	m.picker = newPicker(r, headed("status on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "now" {
-			return nil // as it is
+			return nil
 		}
 		typ := types[to.value]
 		return m.saveTicket(r, to.label+" now", map[string]any{"state": to.value}, func(r *board.Row) {
@@ -97,8 +89,7 @@ var priorities = []struct {
 	name string
 }{{0, "No priority"}, {1, "Urgent"}, {2, "High"}, {3, "Medium"}, {4, "Low"}}
 
-// p: its priority, picked, each with its face; its own marked, the cursor
-// on it (picked: nothing changes)
+// p: its priority, picked
 func (m *model) setPriority(r *board.Row) tea.Cmd {
 	var items []pickItem
 	sel := 0
@@ -112,7 +103,7 @@ func (m *model) setPriority(r *board.Row) tea.Cmd {
 	m.picker = newPicker(r, headed("priority on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "now" {
-			return nil // as it is
+			return nil
 		}
 		n, _ := strconv.Atoi(to.value)
 		return m.saveTicket(r, lower(to.label)+" now", map[string]any{"priority": n}, func(r *board.Row) {
@@ -123,9 +114,8 @@ func (m *model) setPriority(r *board.Row) tea.Cmd {
 	return nil
 }
 
-// faceGlyph: a face's glyph, in its style, over the two cells it's drawn
-// across (the second, the space after it, styled too: else a faint glyph
-// shows half faint), "": none
+// faceGlyph: a face's glyph in its style, over two cells (the space after it
+// styled too: else a faint glyph shows half faint); "": none
 func faceGlyph(name string) string {
 	f, ok := faces[name]
 	if !ok {
@@ -184,7 +174,7 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 		if to.note == "assigned" {
 			return nil // as it is
 		}
-		if id, ok := strings.CutPrefix(to.value, agentPick); ok { // whose it is: as it was
+		if id, ok := strings.CutPrefix(to.value, agentPick); ok {
 			return m.saveTicket(r, "delegated to "+to.label, map[string]any{"delegate": id}, func(r *board.Row) { r.Ticket.Delegate = to.label })
 		}
 		var assignee any = to.value // an id, "me"; No one: null
@@ -198,7 +188,7 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 		return m.saveTicket(r, done, map[string]any{"assignee": assignee}, func(r *board.Row) {
 			r.Ticket.Assignee, r.Ticket.Unassigned, r.Italic = name, name == "", name == ""
 			if r.Group == board.Projects || (name != "me" && name != "") {
-				r.Faded = name != "me" && name != "" || r.Ticket.Closed() // someone else's, or closed: faded
+				r.Faded = name != "me" && name != "" || r.Ticket.Closed()
 			}
 		})
 	})
@@ -207,21 +197,20 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 	}
 }
 
-// listsFresh: how long a team's list (its labels, its members) holds (kept:
-// see listsDir); older, it's used still, asked again behind its picker
+// listsFresh: how long a team's list holds; older, it's used still, asked
+// again behind its picker
 const listsFresh = 24 * time.Hour
 
-// listFns: each list's helper, a team its argument; its lines, as the
-// function prints them
+// listFns: each list's helper, taking a team; its lines, as the function
+// prints them
 var listFns = map[string]string{"labels": "linear_labels", "members": "linear_members", "states": "linear_states",
 	"assignees": "sentry_assignees", reviewersList: "github_people"}
 
-// sentryList: the team Sentry's list (its assignees, the organization's
-// all: see deck/sentry) goes by, as Linear's go by theirs
+// sentryList: Sentry's list, keyed by team as Linear's are: its assignees,
+// the organization's all
 const sentryList = "sentry"
 
-// linearLists: the lists a Linear team has (Sentry's: its own, see
-// sentryList)
+// linearLists: the lists a Linear team has; Sentry's is its own
 var linearLists = []string{"labels", "members", "states"}
 
 type teamList struct {
@@ -235,8 +224,8 @@ func listsDir() string {
 	return filepath.Join(source.StateHome(), "linear")
 }
 
-// cachedList: a team's list of a kind, as last read (this run, else kept),
-// and whether it still holds
+// cachedList: a team's list as last read (this run, else kept), and whether
+// it still holds
 func (m *model) cachedList(kind, team string) ([]string, bool) {
 	c, ok := m.lists[kind+"/"+team]
 	if !ok && m.listsDir != "" {
@@ -253,7 +242,6 @@ func (m *model) cachedList(kind, team string) ([]string, bool) {
 	return c.lines, ok && time.Since(c.at) < listsFresh
 }
 
-// keepList: a team's list, for this run, and (write) on disk
 func (m *model) keepList(kind, team string, c teamList, write bool) {
 	if m.lists == nil {
 		m.lists = map[string]teamList{}
@@ -265,15 +253,13 @@ func (m *model) keepList(kind, team string, c teamList, write bool) {
 	}
 }
 
-// readList: a team's list, from Linear
 func (m *model) readList(kind, team string) ([]string, error) {
 	out, err := m.sh(listFns[kind], team)
 	return strings.Split(strings.TrimSpace(out), "\n"), err
 }
 
-// withList: open (r, its team's list of kind) at once, that list read
-// before (asked again behind it, older than listsFresh); else read first
-// (what: what it is, told reading it)
+// withList: opens at once on the list read before (asked again behind it, if
+// older than listsFresh); else read first
 func (m *model) withList(r *board.Row, kind, what string, open func(*board.Row, []string)) tea.Cmd {
 	team := sentryList
 	if r.Ticket != nil {
@@ -300,8 +286,7 @@ func (m *model) withList(r *board.Row, kind, what string, open func(*board.Row, 
 	})
 }
 
-// l: its labels, picked among its team's: those checked added, those
-// unchecked removed
+// l: its labels, picked among its team's; checked added, unchecked removed
 func (m *model) labels(r *board.Row) tea.Cmd {
 	return m.withList(r, "labels", "labels", m.openLabels)
 }
@@ -369,8 +354,8 @@ func (m *model) readBehind(kind, team string) tea.Cmd {
 	}
 }
 
-// listMsg: a team's list read, kept; row: the picker to open on it (open;
-// none: read behind one open)
+// listMsg: a team's list read, kept; row: the picker to open on it; none:
+// read behind
 type listMsg struct {
 	row        *board.Row
 	kind, team string
@@ -399,10 +384,9 @@ func (m *model) gotList(msg listMsg) tea.Cmd {
 	return nil
 }
 
-// openLabels: the picker, its ticket's labels checked (those its team's list
-// lacks too: a workspace's archived since, say). Those on its team's tickets
-// listed first, the most used first; the others (some hundreds, the
-// workspace's) found typing
+// openLabels: the picker, its ticket's labels checked (also those its team's
+// list lacks: a workspace's archived since, say). Those on its team's
+// tickets first, the most used first; the others found typing
 func (m *model) openLabels(r *board.Row, labels []string) {
 	had := map[string]bool{}
 	for _, l := range r.Ticket.Labels {
@@ -451,8 +435,6 @@ func (m *model) openLabels(r *board.Row, labels []string) {
 	})
 }
 
-// used: how many of a team's tickets listed (any view's, each once) have
-// each label
 func (m *model) used(team string) map[string]int {
 	n, seen := map[string]int{}, map[string]bool{}
 	for _, r := range m.rows {

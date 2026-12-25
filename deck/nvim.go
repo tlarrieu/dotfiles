@@ -11,12 +11,10 @@ import (
 	"deck/source"
 )
 
-// t: neovim where the row's checked out, run here, in deck's own terminal,
-// whatever's open there elsewhere; deck at work behind it, back once it
-// quits (nvim_at, see nvimat.go) or is suspended (ctrl+z, see nvimjob.go: t
-// goes back to that one). A pull request checked out nowhere: an agent
-// slot's worktree at its head, held while neovim runs. On a diff's tab, the
-// file there. A ticket, an issue, nothing checked out: why told
+// t: neovim where the row's checked out, in deck's own terminal, whatever's
+// open there elsewhere. A pull request checked out nowhere: an agent slot's
+// worktree at its head, held while neovim runs. A ticket, an issue, nothing
+// checked out: why told
 
 // nvimDir: where t runs neovim on r: its checkout, an agent's row: its
 // worktree ("", or gone: nowhere here)
@@ -27,8 +25,6 @@ func nvimDir(r *board.Row) string {
 	return r.Dir
 }
 
-// openNvim: t on r: where it's checked out; a pull request checked out
-// nowhere, a worktree of its own
 func (m *model) openNvim(r *board.Row) tea.Cmd {
 	dir := nvimDir(r)
 	if j := m.suspendedOn(r); j != nil {
@@ -71,9 +67,8 @@ func (m *model) openNvim(r *board.Row) tea.Cmd {
 	return m.neovim("nvim_at", args...)
 }
 
-// gitKey: ctrl+s, anywhere: fugitive's status, in neovim, of the checkout of
-// the row I'm on, in the worktrees' view of the one selected there.
-// Whatever's open (a dialog, a prompt, a mode) stays so: as it was once
+// gitKey: ctrl+s, anywhere: fugitive's status, in neovim, of the row's
+// checkout. Whatever's open (a dialog, a prompt, a mode) is as it was once
 // neovim's over
 func (m *model) gitKey() tea.Cmd {
 	dir := ""
@@ -106,7 +101,7 @@ type nvimReady struct {
 	err  error
 }
 
-// nvimOver: it quit (err: its status, if not 0)
+// nvimOver: it quit; err: its status, if not 0
 type nvimOver struct{ err error }
 
 // neovim: the one helper (nvim_at, kitty_at) tells, run
@@ -141,7 +136,7 @@ func (m *model) gotNvimReady(msg nvimReady) tea.Cmd {
 
 func (m *model) gotNvimOver(msg nvimOver) tea.Cmd {
 	m.nvimUp = false
-	// (what was told, a box to bring back: for as long as was left)
+	// (what was told: a box to bring back, for as long as was left)
 	away := time.Since(m.nvimSince)
 	m.noteUntil = m.noteUntil.Add(away)
 	if m.discard != nil {
@@ -153,9 +148,9 @@ func (m *model) gotNvimOver(msg nvimOver) tea.Cmd {
 	return tea.EnableMouseCellMotion
 }
 
-// nvimSpot: where t opens a file: its path at line, the new code's; its
-// old path at oldLine, the old code's (opened when the file's not in
-// the checkout: the work deleted it, see nvimAt). "", 0: no such side
+// nvimSpot: where t opens a file: its path at line (the new code's), its old
+// path at oldLine (the old code's, opened when the work deleted the file
+// from the checkout). "", 0: no such side
 type nvimSpot struct {
 	path, from    string
 	line, oldLine int
@@ -174,7 +169,7 @@ func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
 		codes, at = m.paneCodes, m.lines.at
 	case !m.detailShown() || t != tabDiff && t != tabPending:
 		return s, false
-	case m.focused(): // a file at a time, see focus.go
+	case m.focused(): // a file at a time
 		codes = m.paneCodes
 		at = inSight(codes, m.scroll)
 	default:
@@ -205,9 +200,9 @@ func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
 	return s, true
 }
 
-// inSight: the first of codes' lines under a window scrolled so (its
-// file's head pinned atop, see hunkTop), else the last one above it; -1:
-// none (its head alone: that)
+// inSight: the first of codes' lines under a window scrolled so (its file's
+// head pinned atop), else the last one above it; -1: none (its head alone:
+// that)
 func inSight(codes []codeRow, scroll int) int {
 	last := -1
 	for i, c := range codes {

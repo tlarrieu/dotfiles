@@ -17,19 +17,17 @@ import (
 	"deck/work"
 )
 
-// The worktrees' view (ç): an overlay over deck, a row a slot of the agents'
-// worktrees, the watched repositories' pools and their overflow: its state,
-// its agent, its branch or commit, its size (du, measured behind: most of a
-// second each). Esc (ç, q) closing it; j k (ctrl+n p) from row to row;
-// enter: a shell there (its agent, if one runs there); r recreate, x remove
-// (asked first), w the pool warmed up (its missing slots made, set up), m
-// its idle ones moved to the default branch's last commit
+// poolView: the worktrees' view (ç), an overlay of the slots and pools.
+// Sizes are measured behind, du taking most of a second each. Keys: esc, ç,
+// q close; j k or ctrl+n p move; enter: a shell there; r recreate; x remove
+// (asked first); w warms the pool; m moves idle ones to the default branch's
+// last commit.
 type poolView struct {
 	rows    []poolRow
 	sel     int
 	loaded  bool
-	sizes   map[string]int64 // by worktree
-	measure bool             // sizes asked once loaded
+	sizes   map[string]int64
+	measure bool
 }
 
 type poolRow struct {
@@ -38,21 +36,19 @@ type poolRow struct {
 }
 
 type (
-	poolMsg     []poolRow // the slots as they are
+	poolMsg     []poolRow
 	poolSizeMsg struct {
 		dir  string
 		size int64
 	}
-	poolDoneMsg struct{ note, err string } // an action over: told, the slots read again (the view open)
+	poolDoneMsg struct{ note, err string }
 )
 
-// openPool: ç, the view opened, its slots read behind
 func (m *model) openPool() tea.Cmd {
 	m.pool = &poolView{sizes: map[string]int64{}, measure: true}
 	return loadPool
 }
 
-// loadPool: the slots of every watched repository's clone
 func loadPool() tea.Msg {
 	var rows poolMsg
 	lifecycle.Sweep(0) // a kept worktree since cleaned up: freed, idle
@@ -68,11 +64,9 @@ func loadPool() tea.Msg {
 	return rows
 }
 
-// poolSize: dir's size on disk, behind
 func poolSize(dir string) tea.Cmd {
 	return func() tea.Msg {
-		// (the blocks taken: -b, the files' lengths, tells a third less on
-		// 132k small files)
+		// blocks taken, not -b: that tells a third less on 132k small files.
 		out, err := exec.Command("du", "-s", "--block-size=1", dir).Output()
 		if err != nil {
 			return poolSizeMsg{dir, -1}
@@ -83,7 +77,6 @@ func poolSize(dir string) tea.Cmd {
 	}
 }
 
-// poolUpdate: the view's messages; an action over, told the view closed too
 func (m *model) poolUpdate(msg tea.Msg) tea.Cmd {
 	if msg, ok := msg.(poolDoneMsg); ok {
 		m.poolDoing = ""
@@ -121,11 +114,10 @@ func (m *model) poolUpdate(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// poolKey: a key on the view
 func (m *model) poolKey(k string) tea.Cmd {
 	p := m.pool
 	switch k {
-	case "esc", "ç", "q": // an action running: carrying on, see poolDoing
+	case "esc", "ç", "q":
 		m.pool = nil
 		return nil
 	case "j", "down", "ctrl+n":
@@ -143,7 +135,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 	}
 	r := p.rows[p.sel]
 	name := fmt.Sprintf("%s's slot %d", filepath.Base(r.root), r.N)
-	free := r.State != "busy" && r.State != "stopped" // kept: its agent gone
+	free := r.State != "busy" && r.State != "stopped"
 	switch k {
 	case "enter":
 		if s := m.sessionIn(r.Worktree); s != "" {
@@ -225,7 +217,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 	return nil
 }
 
-// sessionIn: the session of the agent working in dir ("": none)
+// sessionIn: the session of the agent working in dir. "": none.
 func (m *model) sessionIn(dir string) string {
 	for _, r := range m.rows {
 		if r.Dir == dir && r.Session != "" {
@@ -235,7 +227,6 @@ func (m *model) sessionIn(dir string) string {
 	return ""
 }
 
-// titleIn: what the agent working in dir is about (its row's title)
 func (m *model) titleIn(dir string) string {
 	for _, r := range m.rows {
 		if r.Dir == dir && r.Session != "" {
@@ -245,12 +236,8 @@ func (m *model) titleIn(dir string) string {
 	return ""
 }
 
-// poolStates: each state's color (busy: accent; free: green; to look at:
-// yellow; wrong: red)
 var poolStates = map[string]lipgloss.Style{"busy": accent, "stopped": dim, "kept": yellow, "idle": green, "changed": yellow, "missing": red, "broken": red, "warming": blue, "interrupted": yellow}
 
-// viewPool: the view's box, on the panel's background: its title, a
-// header a repository, its rows, what runs or the keys
 func (m *model) viewPool(width int) []string {
 	p := m.pool
 	inner := max(min(width-8, 110), 20)
@@ -282,7 +269,7 @@ func (m *model) viewPool(width int) []string {
 		}
 		state := poolStates[r.State].Render(fmt.Sprintf("%-8s", r.State))
 		line := head + fmt.Sprintf("%2d  ", r.N) + state + "  " + fmt.Sprintf("%5s", size) + "  " + cut(where, 40)
-		if t := m.titleIn(r.Worktree); t != "" && t != r.Branch { // a checkout's row: titled by its branch
+		if t := m.titleIn(r.Worktree); t != "" && t != r.Branch {
 			line += "  " + dim.Render(cut(t, max(inner-w(line)-2, 1)))
 		}
 		line = cut(line, inner)
@@ -303,7 +290,6 @@ func (m *model) viewPool(width int) []string {
 	return lines
 }
 
-// overPool: the view drawn over frame, centered
 func (m *model) overPool(frame string) string {
 	box := m.viewPool(m.width)
 	wide := lipgloss.Width(box[0])

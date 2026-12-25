@@ -11,14 +11,10 @@ import (
 	"deck/agentd/wire"
 )
 
-// How much of the account's usage limits is used, its session's (five
-// hours), its week's, as its agents' Claude last told it: gauges in the
-// bottom line, by the selected row's agent's, as Claude's own status line
-// has them (config/claude/statusline.sh); bars in /cost's dialog, when they
-// start afresh under them, as Claude's /usage has them
+// Usage limits: the account's session (five hours) and week, as its agents'
+// Claude last told it. Gauges in the bottom line; bars in /cost's dialog.
 
-// limits: the latest told, of all agents (the same account's: the latest
-// the truest); nil: none told
+// limits: the latest told by any agent, the same account's; nil: none told.
 func (m *model) limits() *wire.Limits {
 	var latest *wire.Limits
 	for _, a := range m.running {
@@ -29,7 +25,6 @@ func (m *model) limits() *wire.Limits {
 	return latest
 }
 
-// usedPct: how much of a limit is used, a percentage
 func usedPct(l wire.Limit) int { return min(max(int(math.Round(l.Used*100)), 0), 100) }
 
 // limitStyle: a limit's, by how much of it is used: past 75%, yellow;
@@ -44,8 +39,8 @@ func limitStyle(pct int) lipgloss.Style {
 	return lipgloss.NewStyle()
 }
 
-// gaugeWidth: a gauge's, in the bottom line (narrow: the strip's room is
-// the rows' and the filter's first)
+// gaugeWidth: the bottom line's gauge. Narrow: the strip's room goes to the
+// rows and the filter first.
 const gaugeWidth = 5
 
 // limitGauges: the bottom line's ("ses ▰▱▱▱▱ 3% · wk ▱▱▱▱▱ 0%"; "": none
@@ -62,8 +57,8 @@ func (m *model) limitGauges() string {
 	return gauge("ses", l.Session) + dim.Render(" · ") + gauge("wk", l.Week)
 }
 
-// gauged: a bar width wide at pct, its cells filled and not (some used,
-// some filled: rounded away at a narrow width otherwise)
+// gauged: a bar width wide at pct, its cells filled and not. Some used shows
+// some filled: rounding would drop it at a narrow width.
 func gauged(pct, width int) string {
 	filled := (pct*width + 50) / 100
 	if pct > 0 {
@@ -72,12 +67,10 @@ func gauged(pct, width int) string {
 	return strings.Repeat(gGaugeOn, filled) + strings.Repeat(gGaugeOff, width-filled)
 }
 
-// barWidth: a bar's, in /cost's dialog (the bottom line's glyphs, wider:
-// the room is there)
+// barWidth: a bar's in /cost's dialog, wider than the bottom line's, which
+// has less room.
 const barWidth = 20
 
-// limitLines: /cost's dialog's: a limit a bar, how much of it is used,
-// when it starts afresh (none: none told)
 func (m *model) limitLines() []string {
 	l := m.limits()
 	if l == nil {

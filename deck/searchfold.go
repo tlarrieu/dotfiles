@@ -12,16 +12,11 @@ import (
 	"deck/transcript"
 )
 
-// What the search finds in what's folded: an Agent tab's tools, run one
-// after another on a line, what they returned cut short; a command of mine's
-// output, cut too; a resolved thread, a hidden comment. Its matches counted
-// with the tab's, where it's folded; gone to, it alone unfolded, whole, till
-// another's gone to, or the row or tab left (esc: as it is, to read). An
-// Agent tab searched: its transcript read whole (see pollTranscript), not
-// its end alone
+// What the search finds in folded text: tool runs, a command's output, a
+// resolved thread or a hidden comment. Gone to, a fold alone unfolds, until
+// another is gone to or the row or tab is left. An Agent tab is searched
+// whole.
 
-// fold: what's folded in a tab, on its lines from to to; how many matches
-// it has, unfolded; open: unfolded now
 type fold struct {
 	id       string
 	from, to int
@@ -29,15 +24,12 @@ type fold struct {
 	open     bool
 }
 
-// foldTarget: the match to go to, the tab drawn again, its fold unfolded:
-// its k-th; in none: the tab's at-th
 type foldTarget struct {
 	fold  string
 	k, at int
 	file  string // the match's, k-th of its file's ("": of its fold)
 }
 
-// searchTab: the row's and tab's shown (what's unfolded by the search is its)
 func (m *model) searchTab() string {
 	r := m.selected()
 	if r == nil {
@@ -46,7 +38,6 @@ func (m *model) searchTab() string {
 	return r.Key + "\n" + strconv.Itoa(m.shownTab())
 }
 
-// searchOpen: what the search unfolded in the tab shown ("": nothing)
 func (m *model) searchOpen() string {
 	if s := &m.search; s.open != "" && s.openOn == m.searchTab() {
 		return s.open
@@ -54,14 +45,12 @@ func (m *model) searchOpen() string {
 	return ""
 }
 
-// searchesAgent: whether session's Agent tab, shown, is searched
 func (m *model) searchesAgent(session string) bool {
 	r := m.selected()
 	return (m.search.typing || m.search.query != "") && r != nil && r.Session == session && session != "" && m.detailShown() && m.shownTab() == tabAgent
 }
 
-// searchPartial: whether the tab searched isn't all there yet: a
-// transcript's end alone, all of it being read
+// searchPartial: the transcript's end only so far; all of it being read.
 func (m *model) searchPartial() bool {
 	r := m.selected()
 	if r == nil || !m.searchesAgent(r.Session) {
@@ -71,12 +60,8 @@ func (m *model) searchPartial() bool {
 	return log != nil && !log.whole && !log.static && !log.waiting && log.err == ""
 }
 
-// The Agent tab's
-
-// turnsView: how turnsIn draws: its tools unfolded; one run of them whole
-// (its id, see runID; "": none); the lines of each told apart, for the
-// search (marked: see foldMark); first: how many entries came before those
-// given
+// turnsView: open: tools unfolded; whole: the run unfolded, by runID;
+// marked: lines carry fold marks; first: entries before these.
 type turnsView struct {
 	open   bool
 	whole  string
@@ -84,11 +69,8 @@ type turnsView struct {
 	first  int
 }
 
-// runID: a run's of tools, by its first entry's place in the transcript
 func runID(at int) string { return "run" + strconv.Itoa(at) }
 
-// foldRuns: entries' runs, each one's first entry to past its last: tools
-// one after another, with what they returned; a command's output of mine
 func foldRuns(entries []transcript.Entry) map[int]int {
 	tool := func(e transcript.Entry) bool { return e.Kind == transcript.Tool || e.Kind == transcript.Result }
 	runs := map[int]int{}
@@ -108,13 +90,12 @@ func foldRuns(entries []transcript.Entry) map[int]int {
 	return runs
 }
 
-// foldMark: what tells a line's its run's: zero cells wide, an escape
-// sequence nothing reads, taken out before it's shown
+// foldMark: a line's run marker: zero cells wide, an escape nothing reads,
+// taken out before it's shown.
 const foldMark, foldMarkEnd = "\x1b_deck-fold:", "\x1b\\"
 
 func markFold(id, line string) string { return foldMark + id + foldMarkEnd + line }
 
-// foldOf: the run a line's marked as ("": none)
 func foldOf(line string) string {
 	_, rest, ok := strings.Cut(line, foldMark)
 	if !ok {
@@ -124,7 +105,7 @@ func foldOf(line string) string {
 	return id
 }
 
-// unmarked: lines without their marks (themselves, none on them)
+// unmarked: lines without their marks, the same slice when none.
 func unmarked(lines []string) []string {
 	out := lines
 	for i, l := range lines {
@@ -140,8 +121,8 @@ func unmarked(lines []string) []string {
 	return out
 }
 
-// runLine: a line of a run, whole: what's before it (its first line's, its
-// others'), its text, its style; bold: how much of its text is a tool's name
+// runLine: lead, rest: what's before it, its first line's or its others';
+// name: how much of text is a tool's name, bold.
 type runLine struct {
 	lead, rest string
 	text       string
@@ -149,8 +130,6 @@ type runLine struct {
 	name       int
 }
 
-// runLines: a run's lines, whole: each call, what an edit changes, all it
-// returned. Drawn, searched folded: the same
 func runLines(entries []transcript.Entry) []runLine {
 	var out []runLine
 	split := func(s string) []string { return strings.Split(strings.ReplaceAll(s, "\t", "    "), "\n") }
@@ -195,7 +174,6 @@ func runLines(entries []transcript.Entry) []runLine {
 	return out
 }
 
-// runWhole: a run unfolded, whole, width wide: nothing cut
 func runWhole(entries []transcript.Entry, width int) []string {
 	var out []string
 	for _, l := range runLines(entries) {
@@ -225,8 +203,6 @@ func runWhole(entries []transcript.Entry, width int) []string {
 	return out
 }
 
-// changesAsked: what an edit asked for changes, a file written holds, whole:
-// its lines gone (-), those come (+)
 func changesAsked(r *agentRequest) []string {
 	var out []string
 	for _, e := range editsAsked(r) {
@@ -242,8 +218,8 @@ func changesAsked(r *agentRequest) []string {
 	return out
 }
 
-// runText: a run's text, whole, as searched while it's folded; lowered too;
-// of how many entries (more came: read again)
+// runText: a run's text, whole, as searched folded; entries: how many, more
+// coming: read again.
 type runText struct {
 	entries   int
 	text, low string
@@ -251,8 +227,7 @@ type runText struct {
 
 func lowerRunes(s string) string { return strings.Map(unicode.ToLower, s) }
 
-// runMatches: how many matches of q the run of log from its entry i to end
-// has, its text kept
+// runMatches: q's matches in the run; its text cached.
 func (log *agentLog) runMatches(i, end int, q string) int {
 	id := log.first + i
 	t, ok := log.texts[id]
@@ -274,8 +249,6 @@ func (log *agentLog) runMatches(i, end int, q string) int {
 	return strings.Count(t.low, lowerRunes(q))
 }
 
-// foldsIn: the tab shown's folds, in lines (as drawn), their matches of q
-// counted
 func (m *model) foldsIn(lines []searchLine, q string) []fold {
 	r := m.selected()
 	switch {
@@ -324,10 +297,6 @@ func (log *agentLog) runs() map[int]int {
 	return log.runsOf
 }
 
-// The Discussion tab's
-
-// talkFolds: its resolved threads, its hidden comments, on their stops'
-// lines
 func (m *model) talkFolds(row string, d *detail, q string) []fold {
 	if d == nil {
 		return nil
@@ -336,9 +305,9 @@ func (m *model) talkFolds(row string, d *detail, q string) []fold {
 	if s.foldsFor != (foldsKey{row, q, m.gen}) {
 		s.foldsFor, s.foldCounts = foldsKey{row, q, m.gen}, map[string]foldSize{}
 	}
-	const wide = 100 // as wide as it's counted: wrapped or not, found the same
-	// size: a fold's, unfolded: its matches; its lines at the tab's width,
-	// how many of them come before its first stop
+	const wide = 100
+	// size: a fold's matches (n), its lines at the tab's width, and those
+	// before its first stop.
 	size := func(id string, inner int) foldSize {
 		if z, ok := s.foldCounts[id]; ok {
 			return z
@@ -379,7 +348,7 @@ func (m *model) talkFolds(row string, d *detail, q string) []fold {
 			continue
 		}
 		z := size(st.fold, max(s.width-4, 1))
-		at := st.from - m.paneDrop // as drawn: its card's top border the head's, see paneBody
+		at := st.from - m.paneDrop
 		f := fold{id: st.fold, from: at, to: st.to - m.paneDrop, n: z.n}
 		if st.fold == open {
 			f.open, f.from = true, at-z.before
@@ -397,9 +366,8 @@ type foldsKey struct {
 
 type foldSize struct{ n, lines, before int }
 
-// withFolds: hits, the tab's as drawn, those of folds where they are: one
-// folded, its matches unfolded, at its first line (what it shows of them
-// lit, not gone to: glow); one unfolded, its own
+// withFolds: a folded one's matches sit at its first line, lit only (glow);
+// an unfolded one's are its own.
 func withFolds(hits []hit, folds []fold) (all, glow []hit) {
 	at := 0
 	for _, f := range folds {

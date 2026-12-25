@@ -9,13 +9,12 @@ import (
 	"deck/transcript"
 )
 
-// An Agent tab's tools, folded to a line, or, h pressed, unfolded: each call
-// whole, what an edit changes, what it returned (its first lines; a failure
-// whole)
+// An Agent tab's tools: folded to a line; h unfolds them: each call whole,
+// what an edit changes, what it returned (its first lines; a failure whole)
 
 const (
-	resultLines = 12 // what a tool returned, unfolded: its first lines
-	outputLines = 20 // what a command of mine printed: its first ones, folded
+	resultLines = 12
+	outputLines = 20
 )
 
 // toolsHint: after a failure, or lines left out, folded: the key unfolding them
@@ -25,19 +24,16 @@ const toolsHint = " · h to show"
 // plain faint, softened takes off)
 func hintTools() string { return soft.Faint(true).Render(toolsHint) }
 
-// toggleTools: the Agent tabs' tools unfolded, or folded again
 func (m *model) toggleTools() {
 	m.toolsOpen = !m.toolsOpen
 	m.search.open = "" // the run it unfolded: as the others
 }
 
-// toolCall: a call's input, what it asks for, told
 func toolCall(e transcript.Entry) (r *agentRequest, what string) {
 	r = toolInput(e.Name, json.RawMessage(e.Input))
 	return r, cmp.Or(toolAsk(r), e.Text)
 }
 
-// openTool: a call, unfolded: its command whole, what it changes
 func openTool(e transcript.Entry, width int) []string {
 	r, what := toolCall(e)
 	lines := strings.Split(strings.ReplaceAll(what, "\t", "    "), "\n")

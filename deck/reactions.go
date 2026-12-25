@@ -11,21 +11,18 @@ import (
 	"deck/board"
 )
 
-// Reactions: each comment's on its head, after when it was said (· 👍 2 🎉 1),
-// mine in the accent, the others dimmed. In comment mode, + on the selected
-// comment: GitHub's 8 reactions picked (1-8, or filtered), mine checked;
-// picked, mine added, or taken back if it was (told "mine" in the picker).
-// Shown at once, taken back if GitHub refuses. Linear's MCP reacts not: said
+// Reactions: each comment's, on its head, after when it was said. In comment
+// mode, + on the selected comment picks GitHub's reactions (1-8); mine are
+// checked, and picking one adds it, or takes it back if it's mine already.
+// Shown at once, taken back if GitHub refuses. Linear's MCP can't react to a
+// ticket's comments.
 
-// reactionFaces: GitHub's reactions, in its order: its emoji, its name
 var reactionFaces = []struct{ content, emoji, name string }{
 	{"THUMBS_UP", "👍", "Thumbs up"}, {"THUMBS_DOWN", "👎", "Thumbs down"}, {"LAUGH", "😄", "Laugh"},
 	{"HOORAY", "🎉", "Hooray"}, {"CONFUSED", "😕", "Confused"}, {"HEART", "❤️", "Heart"},
 	{"ROCKET", "🚀", "Rocket"}, {"EYES", "👀", "Eyes"},
 }
 
-// reactionLine: rs on a line, in GitHub's order, width wide at most ("":
-// none)
 func reactionLine(rs []reaction, width int) string {
 	var parts []string
 	for _, f := range reactionFaces {
@@ -46,8 +43,6 @@ func reactionLine(rs []reaction, width int) string {
 	return cut(strings.Join(parts, "  "), width)
 }
 
-// headReactions: a comment's head, its reactions after it (none: as it
-// was)
 func headReactions(head string, rs []reaction) string {
 	if l := reactionLine(rs, math.MaxInt); l != "" {
 		return head + dim.Render(" · ") + l
@@ -55,8 +50,7 @@ func headReactions(head string, rs []reaction) string {
 	return head
 }
 
-// reactionsOf: what's on id in d (a review thread's comment, a comment, a
-// review's summary), where they're kept (nil: nothing there)
+// reactionsOf: id's reactions in d, where they're kept; nil: nothing there.
 func reactionsOf(d *detail, id string) *[]reaction {
 	if id == "" {
 		return nil
@@ -85,7 +79,6 @@ func reactionsOf(d *detail, id string) *[]reaction {
 	return nil
 }
 
-// reacted: rs, mine of content added (add false: taken back)
 func reacted(rs []reaction, content string, add bool) []reaction {
 	out := slices.Clone(rs)
 	for i := range out {
@@ -109,8 +102,6 @@ func reacted(rs []reaction, content string, add bool) []reaction {
 	return out
 }
 
-// talkReact: + on s: GitHub's reactions picked, mine checked; the one
-// picked, mine added, else taken back
 func (m *model) talkReact(r *board.Row, s stop) tea.Cmd {
 	if r.Ticket != nil {
 		m.say("Linear's MCP can't react to a ticket's comments")
@@ -145,6 +136,6 @@ func (m *model) talkReact(r *board.Row, s stop) tea.Cmd {
 			}
 		}
 		return m.talkChange(r, set(add), set(!add), "github_react", id, content, strconv.FormatBool(add))
-	}).fixedChoices() // its digits: 1 👍, see pickDigits
+	}).fixedChoices() // its digits: 1 👍
 	return nil
 }

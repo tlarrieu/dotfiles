@@ -17,11 +17,10 @@ import (
 )
 
 // A peek: a link to what deck shows (a pull request, a Linear ticket, a
-// Sentry issue) clicked in the details, shown over deck as the details full
-// screen would show it, the row selected staying so: deck dimmed around it,
-// its tabs and scroll its own; to look, not to act (o opens its page, esc
-// closes it). A link clicked in a peek: another, over it (esc: back to it).
-// Its row: the one listed for it, else its own, headed by a fetch of its own
+// Sentry issue) clicked in the details, shown over deck, the row selected
+// staying so: deck dimmed around it. To look, not to act (o opens its page,
+// esc closes it). A link clicked in a peek: another, over it (esc: back to
+// it). Its row: the one listed for it, else its own
 type peek struct {
 	url, kind, id string // kind: pr (id: owner/repo#number), ticket (its ID), issue (Sentry's id)
 	own           *board.Row
@@ -37,7 +36,7 @@ var (
 	sentryIssuePath = regexp.MustCompile(`^https://[a-z0-9-]*\.?sentry\.io/(?:organizations/[^/]+/)?issues/([0-9]+)`)
 )
 
-// peekOf: the peek a link opens (nil: not one deck shows)
+// peekOf: nil: not one deck shows
 func peekOf(url string) *peek {
 	if ref, _ := pullRef(url); ref != "" {
 		return &peek{url: url, kind: "pr", id: ref, tab: -1}
@@ -51,8 +50,8 @@ func peekOf(url string) *peek {
 	return nil
 }
 
-// peekRow: p's row: the one listed for what it shows (its own row's, a
-// ticket's: the stages' over the projects'), else its own
+// peekRow: p's row: the one listed for what it shows (the stages' over the
+// projects'), else its own
 func (m *model) peekRow(p *peek) *board.Row {
 	var found *board.Row
 	for _, r := range m.rows {
@@ -74,8 +73,8 @@ func (m *model) peekRow(p *peek) *board.Row {
 	return p.own
 }
 
-// ownPeekRow: the row of what p shows, not listed: as a review's, a
-// ticket's, an issue's, headed by its id until fetched
+// ownPeekRow: the row of what p shows, not listed: headed by its id until
+// fetched
 func ownPeekRow(p *peek) *board.Row {
 	key := "peek:" + p.kind + ":" + p.id
 	switch p.kind {
@@ -93,7 +92,6 @@ func ownPeekRow(p *peek) *board.Row {
 	return &board.Row{Key: key, Group: board.Errors, Stage: board.StIssue, Issue: is, Title: p.id, URL: p.url}
 }
 
-// peekShown: the peek on top (nil: none)
 func (m *model) peekShown() *peek {
 	if len(m.peeks) == 0 {
 		return nil
@@ -101,25 +99,22 @@ func (m *model) peekShown() *peek {
 	return m.peeks[len(m.peeks)-1]
 }
 
-// peekBox: where the peek on top sits: its frame's top left, its size
-// (a margin all round deck, its bottom line its own)
 func (m *model) peekBox() (x, y, width, height int) {
 	mx, my := min(4, max(m.width/20, 1)), 2
 	return mx, my, max(m.width-2*mx, 10), max(m.height-2*my, 6)
 }
 
-// inPeek: fn run as if p's row were the one selected, its details full
-// screen in the peek's frame (its tab, its scroll, the frame's size), all
-// back as they were after: the selection, the list, the search, untouched
+// inPeek: fn run as if p's row were selected, in the peek's frame; the
+// selection, the list and the search are as they were after
 func (m *model) inPeek(p *peek, fn func()) {
 	_, _, width, height := m.peekBox()
 	tab, tabRow, scroll, full, w, h, chord := m.tab, m.tabRow, m.scroll, m.detailFull, m.width, m.height, m.chord
 	m.peekOn = m.peekRow(p)
 	m.search, p.search = p.search, m.search
 	m.tab, m.tabRow, m.scroll, m.detailFull = p.tab, p.tabRow, p.scroll, true
-	m.width, m.height = width-2, height-1 // inside its border: its details as tall, see listHeight
+	m.width, m.height = width-2, height-1 // inside its border: its details as tall
 	if m.tab < 0 {
-		m.tabRow = "" // where it lands, see shownTab
+		m.tabRow = ""
 	}
 	fn()
 	p.tab, p.tabRow, p.scroll = m.tab, m.tabRow, m.scroll
@@ -128,8 +123,7 @@ func (m *model) inPeek(p *peek, fn func()) {
 	m.tab, m.tabRow, m.scroll, m.detailFull, m.width, m.height, m.chord = tab, tabRow, scroll, full, w, h, chord
 }
 
-// openPeek: the peek of a link clicked (in a peek too: over it); not one
-// deck shows: nil
+// openPeek: the peek of a link clicked; nil: not one deck shows
 func (m *model) openPeek(url string) tea.Cmd {
 	p := peekOf(url)
 	if p == nil {
@@ -158,14 +152,13 @@ func (m *model) openPeek(url string) tea.Cmd {
 	return m.peekFetch()
 }
 
-// closePeek: the one under it, else deck
 func (m *model) closePeek() tea.Cmd {
 	m.peeks = m.peeks[:len(m.peeks)-1]
 	m.chord = ""
 	return m.peekFetch()
 }
 
-// typingSearch: whether a search is typed: the peek's on top, else deck's
+// typingSearch: the peek's on top, else deck's
 func (m *model) typingSearch() bool {
 	if p := m.peekShown(); p != nil && m.peekOn == nil {
 		return p.search.typing
@@ -173,8 +166,6 @@ func (m *model) typingSearch() bool {
 	return m.search.typing
 }
 
-// searchersOf: the searches session's Agent tab is read for: deck's, a
-// peek's
 func (m *model) searchersOf(session string) []*search {
 	var out []*search
 	if m.searchesAgent(session) {
@@ -202,8 +193,8 @@ func (m *model) pollShown() tea.Cmd {
 	return m.pollTranscript()
 }
 
-// peekFetch: what the peek on top shows, fetched as the details are (see
-// fetchDetails), its own row's head too
+// peekFetch: what the peek on top shows, fetched as the details are; its own
+// row's head too
 func (m *model) peekFetch() tea.Cmd {
 	p := m.peekShown()
 	if p == nil {
@@ -214,16 +205,15 @@ func (m *model) peekFetch() tea.Cmd {
 	return cmd
 }
 
-// peekHeadMsg: a peek's own row's head, fetched
 type peekHeadMsg struct {
 	p   *peek
 	out string
 	err string
 }
 
-// peekHead: the head of p's own row (not listed: its title, who…), fetched
-// once: a pull request's (github_pr_head), a Sentry issue's (sentry_issue);
-// a ticket's comes with its details
+// peekHead: p's own row's head, fetched once: a pull request's
+// (github_pr_head), a Sentry issue's (sentry_issue); a ticket's comes with
+// its details
 func (m *model) peekHead(p *peek) tea.Cmd {
 	if m.peekRow(p) != p.own || p.heading || !p.head.at.IsZero() || p.head.err != "" || p.kind == "ticket" {
 		return nil
@@ -315,8 +305,8 @@ func (m *model) peekTicket(p *peek) {
 	r.Faded = t.Closed()
 }
 
-// unlinked: l, its hyperlinks (OSC 8, see hyperlink) and images (kitty's
-// placeholders, see picLines) gone: under a peek, nothing to click there
+// unlinked: l with its hyperlinks (OSC 8) and images (kitty's placeholders)
+// gone: under a peek, nothing to click there
 func unlinked(l string) string {
 	l = oscSeq.ReplaceAllString(l, "")
 	if !strings.ContainsRune(l, placeholder) {
@@ -326,7 +316,7 @@ func unlinked(l string) string {
 		switch {
 		case r == placeholder:
 			return ' '
-		case unicode.Is(unicode.Mn, r): // its row's, its column's: see diacritics.go
+		case unicode.Is(unicode.Mn, r):
 			return -1
 		}
 		return r
@@ -341,20 +331,16 @@ var (
 	sgrSeq = regexp.MustCompile(`\x1b\[([0-9;:]*)m`)
 )
 
-// fadeBy: how much of a color is left under a peek, the rest the
-// background's
+// fadeBy: how much of a color is left under a peek
 const fadeBy = 0.4
 
-// fade: l (styled) faded into the background, as deck lies under a peek, all
-// its colors alike: each (its true colors, the terminal's as the theme has
-// them, the foreground's for text with none) blended into the theme's
-// background; its faint text faint still. No theme: its colors dropped,
-// dimmed
+// fade: l (styled) faded into the background, all colors alike; no theme:
+// its colors dropped, dimmed
 func fade(l string) string {
 	if fadeBg == "" {
 		return dim.Render(ansi.Strip(l))
 	}
-	faded := func(c string) string { // an SGR's: r;g;b
+	faded := func(c string) string {
 		var r, g, b int
 		fmt.Sscanf(blend(c, fadeBg, fadeBy), "#%02x%02x%02x", &r, &g, &b)
 		return fmt.Sprintf("%d;%d;%d", r, g, b)
@@ -383,7 +369,7 @@ func fade(l string) string {
 			switch {
 			case err != nil:
 				next = append(next, params[i])
-			case n == 0 || n == 39: // a reset: the text's color again
+			case n == 0 || n == 39:
 				next = append(next, params[i])
 				if text != "" {
 					next = append(next, text)
@@ -414,16 +400,15 @@ func fade(l string) string {
 	return out + "\x1b[0m"
 }
 
-// peekKey: a key in a peek: esc (q, a right click) closes it, back to the
-// one under it, else deck (esc: its search cleared first); o opens its page;
-// its tabs, its scroll, its search (é ? n N, its own: see search.go), yy its
-// link copied, as in the details full screen; any other: nothing (a peek
-// is to look)
+// peekKey: a key in a peek: esc (q, a right click) closes it, to the one
+// under it, else deck; esc first clears its search. o opens its page; its
+// tabs, scroll and search work as in deck; yy copies its link. Other keys:
+// nothing (a peek is to look)
 func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	p := m.peekShown()
 	k := msg.String()
 	if p.search.typing {
-		if k == "ctrl+c" { // as esc, see cancelKey
+		if k == "ctrl+c" { // as esc
 			msg = tea.KeyMsg{Type: tea.KeyEsc}
 		}
 		var cmd tea.Cmd
@@ -453,7 +438,7 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	switch k {
 	case "j", "down", "k", "up", "G", "ctrl+d", "ctrl+u", "pgdown", "pgup", "home", "end", "ctrl+n", "ctrl+p", "alt+tab", "alt+shift+tab", "g", "y", "é", "?", "n", "N":
 	default:
-		if tabOfKey(k) < 0 { // its tabs by their keys too, see tabKeys
+		if tabOfKey(k) < 0 { // its tabs by their keys too
 			m.chord = ""
 			return nil
 		}
@@ -468,9 +453,8 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	return tea.Batch(cmd, m.peekFetch())
 }
 
-// peekMouse: the mouse in a peek: a link in it clicked, its tabs clicked,
-// the wheel scrolling it (shift: its tabs), a right click closing it; the
-// rest of deck: nothing, under it
+// peekMouse: in a peek, its links, tabs and wheel; a right click closes it.
+// The rest of deck: nothing, under it
 func (m *model) peekMouse(msg tea.MouseMsg) tea.Cmd {
 	if open := m.clickPic(msg); open != nil {
 		return open
@@ -499,9 +483,8 @@ func (m *model) peekMouse(msg tea.MouseMsg) tea.Cmd {
 	return tea.Batch(cmd, m.peekFetch())
 }
 
-// viewPeek: frame (deck's, as drawn), the peek on top over it: deck faded
-// and its links gone under it, the peek in a frame, its keys on deck's
-// bottom line
+// viewPeek: the peek on top over deck's frame: deck faded and its links gone
+// under it; its keys on deck's bottom line
 func (m *model) viewPeek(frame string) string {
 	p := m.peekShown()
 	px, py, width, height := m.peekBox()
@@ -511,7 +494,7 @@ func (m *model) viewPeek(frame string) string {
 		m.peekTicket(p)
 		_, detailW := m.panes()
 		body = m.detailPane(detailW)
-		if box := m.typedBox(); box != nil { // over it, as over deck
+		if box := m.typedBox(); box != nil {
 			top, _ := m.typedRows()
 			body = overlay(body, box, max((m.width-w(box[0]))/2, 0), top)
 		} else {

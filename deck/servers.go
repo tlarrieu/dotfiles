@@ -14,13 +14,12 @@ import (
 	"deck/board"
 )
 
-// /mcp, in the prompt of an agent of the daemon's: its MCP servers, how each
-// is, to pick one: signed in to, reconnected, turned on or off, its tools
-// told. Or said whole, as in Claude Code: /mcp reconnect|enable|disable
-// <server>|all
+// /mcp in an agent's prompt: its MCP servers, how each is, to pick one:
+// signed in to, reconnected, turned on or off, its tools. Or said whole, as
+// in Claude Code: /mcp reconnect|enable|disable <server>|all.
 
-// serverFaces: a server's status, as Claude names it: how it's told, those
-// that need something first
+// serverFaces: a server's status, as Claude names it, in the order to pick
+// them: those needing something first.
 var serverFaces = []struct {
 	status, glyph string
 	style         *lipgloss.Style
@@ -33,19 +32,15 @@ var serverFaces = []struct {
 	{"disabled", gFailure, &dim, "off"},
 }
 
-// mcpDone: what's told once it's done
 var mcpDone = map[string]string{"reconnect": "Reconnected to", "enable": "Turned on", "disable": "Turned off", "logout": "Signed out of"}
 
 type (
-	// mcpMsg: session's servers, to pick one (then: what to do with them
-	// instead)
 	mcpMsg struct {
 		row     *board.Row
 		session string
 		servers []wire.Server
 		err     error
 	}
-	// mcpSignedMsg: how name is, a sign-in to it under way since at
 	mcpSignedMsg struct {
 		session, name string
 		since         time.Time
@@ -53,12 +48,10 @@ type (
 	}
 )
 
-// askMCP: session's agent asked what about its server name
 func askMCP(sh func(string, ...string) (string, error), session, what, name string) (wire.Reply, error) {
 	return askAgentd(sh, "agent_mcp", session, what, name)
 }
 
-// mcpSaid: /mcp, then what (nothing: to pick)
 func (m *model) mcpSaid(r *board.Row, what string) tea.Cmd {
 	if !m.ours(r, "/mcp") {
 		return nil
@@ -104,7 +97,6 @@ func (m *model) mcpSaid(r *board.Row, what string) tea.Cmd {
 	}
 }
 
-// doMCP: session's agent told to do what with its server name
 func (m *model) doMCP(session, what, name string) tea.Cmd {
 	sh := m.sh
 	if what == "reconnect" || what == "enable" { // a while, maybe
@@ -118,7 +110,6 @@ func (m *model) doMCP(session, what, name string) tea.Cmd {
 	}
 }
 
-// serverRank: s's face, among serverFaces (-1: one we don't know)
 func serverRank(s wire.Server) int {
 	for i, f := range serverFaces {
 		if f.status == s.Status {
@@ -128,7 +119,6 @@ func serverRank(s wire.Server) int {
 	return -1
 }
 
-// serverItem: a server, to pick: how it is
 func serverItem(s wire.Server) pickItem {
 	it := pickItem{value: s.Name, label: s.Name, glyph: dim.Render(gPending + " "), note: s.Status}
 	if i := serverRank(s); i >= 0 {
@@ -174,7 +164,6 @@ func (m *model) gotServers(msg mcpMsg) tea.Cmd {
 	return nil
 }
 
-// pickMCP: a picker of what to do with s
 func (m *model) pickMCP(r *board.Row, session string, s wire.Server) {
 	can := map[string]pickItem{
 		"login":     {value: "login", label: "Sign in", note: "in the browser"},
@@ -222,7 +211,6 @@ func (m *model) pickMCP(r *board.Row, session string, s wire.Server) {
 	}).fixedChoices()
 }
 
-// pickTools: s's tools, to look at (one picked: nothing done)
 func (m *model) pickTools(r *board.Row, s wire.Server) {
 	var items []pickItem
 	for _, t := range s.Tools {
@@ -231,15 +219,13 @@ func (m *model) pickTools(r *board.Row, s wire.Server) {
 	m.picker = newPicker(r, headed("Tools of ", s.Name), items, false, func([]pickItem) tea.Cmd { return nil })
 }
 
-// signedEvery, signedFor: how often a server signed in to is looked at,
-// for how long
 const (
 	signedEvery = 2 * time.Second
 	signedFor   = 5 * time.Minute
 )
 
-// signInMCP: name signed in to, in the browser: its page opened; its agent
-// hears of it by itself, asked until it does
+// signInMCP: name's sign-in page opened in the browser. Its agent hears of
+// it by itself, asked until it does.
 func (m *model) signInMCP(session, name string) tea.Cmd {
 	sh, browse := m.sh, m.browse
 	m.say("Opening %s's sign-in page…", name)

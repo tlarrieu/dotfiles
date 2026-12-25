@@ -11,30 +11,24 @@ import (
 	"deck/board"
 )
 
-// Comments written here (a prompt, see openText), on a ticket (see
-// linear_comment) or a pull request, from the Discussion tab: C a new one;
-// in comment mode, c an answer to the comment under the cursor. A ticket's
-// thread: a reply in it. A pull request's open thread: a reply in it; its
-// conversation's comments, its reviews' summaries (GitHub threads neither):
-// a comment quoting it, its author mentioned (but a bot). Its details
-// fetched again once it's posted
+// Comments written here, from the Discussion tab: C a new one; in comment
+// mode, c an answer to the comment under the cursor. An answer is a reply in
+// its thread (a ticket's, a pull request's open one), else a comment quoting
+// it, its author mentioned (but a bot). Details fetched again once posted
 
-// answer: what a comment answers: a thread (its id: a ticket's first
-// comment's, a pull request's thread's), else a comment quoted (quote,
-// by: its author, mentioned)
+// answer: a thread (its id: a ticket's first comment's, a pull request's
+// thread's), else a comment quoted (quote, by: its author, mentioned)
 type answer struct {
-	who    string // who said it (a thread: who opened it), the prompt's heading's
-	at     time.Time
-	thread string
-	quote  string
-	by     string
-	// A comment of mine to edit: its id, its text, when it was written (the
-	// prompt's heading's)
+	who              string // who said it (a thread: who opened it)
+	at               time.Time
+	thread           string
+	quote            string
+	by               string
 	edit, body, when string
 }
 
-// newComment: C on the Discussion tab (c there, none to put the cursor on):
-// a new comment on r, its box at the tab's bottom
+// newComment: C on the Discussion tab (c there, with no comment under the
+// cursor): a new comment on r, its box at the tab's bottom
 func (m *model) newComment(r *board.Row) tea.Cmd {
 	cmd := m.openComment(r, talkWhat(r))
 	if m.ask != nil {
@@ -43,8 +37,8 @@ func (m *model) newComment(r *board.Row) tea.Cmd {
 	return cmd
 }
 
-// openReply: the reply to to (on r, what: its name), its box in comment
-// mode's tab, under the comment keyed key: in its thread, else quoting it
+// openReply: the reply to to (on r, what: its name), its box under the
+// comment keyed key: in its thread, else quoting it
 func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.Cmd {
 	cmd := m.openText(rowRef(r), "a comment, in markdown", nil)
 	a := m.ask
@@ -64,9 +58,9 @@ func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.
 	return cmd
 }
 
-// draftReply: text, a reply in r's review thread thread, in my pending
-// review: shown at once, a draft, submitted with the rest (v); taken back if
-// GitHub won't, its box's text kept (box nil: none)
+// draftReply: a reply in a review thread, in my pending review: shown at
+// once, submitted with the rest (v). Taken back if GitHub won't, its box's
+// text kept (box nil: none)
 func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.Cmd {
 	pr := detailRow(r)
 	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Draft: true, Mine: true}
@@ -90,8 +84,8 @@ func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.
 	}, "github_draft_reply", pr.Repo, itoa(pr.Number), thread, text)
 }
 
-// answerLead: a prompt's heading's lead, answering a (zero: a new comment),
-// dimmed before what it's on
+// answerLead: the lead of a prompt's heading, answering a (zero: a new
+// comment)
 func answerLead(a answer) string {
 	if a.thread != "" || a.quote != "" {
 		return dim.Render("reply on ")
@@ -99,8 +93,7 @@ func answerLead(a answer) string {
 	return dim.Render("comment on ")
 }
 
-// ticketThreadAnswer: a reply in the thread root opens on d (its first
-// comment), when last said in
+// ticketThreadAnswer: a reply in the thread root, when last said in
 func ticketThreadAnswer(d *ticketDetail, root ticketComment) answer {
 	thread, last := []ticketComment{root}, root.CreatedAt
 	for _, c := range d.Comments {
@@ -157,8 +150,7 @@ func quoted(a answer, text string) string {
 	return strings.Join(lines, "\n") + "\n\n" + mention + text
 }
 
-// openComment: the prompt for a new comment on r (what: its name),
-// posted once written (a reply's: see openReply)
+// openComment: the prompt for a new comment on r; posted once written
 func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 	var a *ask
 	cmd := m.openText(rowRef(r), "a comment, in markdown", func(text string) tea.Cmd {
@@ -174,9 +166,9 @@ func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 	return tea.Batch(cmd, read)
 }
 
-// sendComment: text, a new comment on r's pull request (its conversation):
-// shown at once, told sending until GitHub takes it, its details fetched
-// again; taken back if GitHub won't, its box's text kept (box nil: none)
+// sendComment: a new comment on r's pull request's conversation: shown at
+// once, told sending until GitHub takes it. Taken back if GitHub won't, its
+// box's text kept (box nil: none)
 func (m *model) sendComment(r *board.Row, box *talkBox, text string) tea.Cmd {
 	pr := detailRow(r)
 	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Mine: true, Sending: true}
@@ -188,9 +180,8 @@ func (m *model) sendComment(r *board.Row, box *talkBox, text string) tea.Cmd {
 	}, "github_comment", pr.Repo, itoa(pr.Number), text)
 }
 
-// postComment: text posted on r, in thread (a ticket's; "": none), its
-// details fetched again after; not taken: its box's text kept (box nil:
-// none)
+// postComment: text posted on r, in thread (a ticket's; "": none). Not
+// taken: its box's text kept (box nil: none)
 func (m *model) postComment(r *board.Row, box *talkBox, what, thread, text string) tea.Cmd {
 	sh := m.sh
 	var call func() (string, error)
@@ -220,8 +211,7 @@ func (m *model) post(r *board.Row, call func() (string, error), failed string, u
 	})
 }
 
-// commentedMsg: a comment posted (or failing: told), its row released, its
-// details (shown) fetched again
+// commentedMsg: a comment posted, or failing: told; its row released
 type commentedMsg struct {
 	key, row, note string // note: why, failed
 	failed         bool

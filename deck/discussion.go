@@ -11,36 +11,24 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The Discussion tab: what was said on a pull request, as cards, so that
-// GitHub is needed only for the full context around it. Each review
-// submitted, its summary, then its threads (the code each is on, every
-// comment); the threads of no review listed, each a card; the comments on
-// the pull request, each a card; its pushes. Oldest first, the latest last
-// (the tab shown from its end, see fromEnd), my pending review after all
-// (mine to submit). Those acknowledged (e, see acknowledge): marked. A
-// resolved thread: on a line. What rows don't count isn't there either, but
-// for the reviews and comments hidden on GitHub: folded, on a line, why they
-// are
+// The Discussion tab: what was said on a pull request, as cards, oldest
+// first. Resolved threads and hidden comments are folded to a line.
 
-// card: one of the tab's, what sorts it
 type card struct {
 	at    time.Time
 	lines []string
-	mine  bool   // my pending review's: last
-	stops []stop // its comments', on its lines
-	dash  bool   // mine, GitHub's answer awaited: its card dashed
+	mine  bool
+	stops []stop
+	dash  bool // mine, awaiting GitHub's answer: dashed
 }
 
-// discussionStops: the Discussion tab, a stop on each comment: a review's
-// summary, each comment of a thread, a comment, one hidden (seen: my
-// previous look at its row, what came after it marked new, see newSince;
-// open: a resolved thread, a hidden comment shown in full, by its id:
-// comment mode's cursor on it, see talkOpen)
+// discussionStops: the tab's stops, one per comment. seen: my last look at
+// the row, what came after it is new. open: the id of the resolved thread or
+// hidden comment shown in full.
 func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]string, []stop) {
 	inner := max(width-4, 1)
 	group := 0
 	threads := unfolded(d.Threads, open)
-	// withThread: t's lines on lines (its stops on them, its group's)
 	withThread := func(lines []string, stops []stop, t thread) ([]string, []stop) {
 		at, s := threadLinesStops(t, inner, now, seen)
 		return append(lines, at...), append(stops, grouped(shifted(s, len(lines)), &group)...)
@@ -55,23 +43,22 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		known[r.ID] = true
 		threads := byReview[r.ID]
 		body := cleanBody(r.Body)
-		if len(threads) == 0 && body == "" && r.State == "COMMENTED" { // a reply in a thread, as GitHub makes it
+		if len(threads) == 0 && body == "" && r.State == "COMMENTED" {
 			continue
 		}
 		lines := []string{cut(ackedHead(headReactions(saidHead(r.Author, r.Bot, r.State, r.At, now, inner), r.Reactions), r.Acked, inner)+newSince(r.At, seen, r.Mine), inner)}
-		if body != "" { // its head ruled off, as a comment's
+		if body != "" {
 			lines = append(append(lines, cardRule), markdown(body, inner, plain())...)
 		}
-		// a stop on it, its head alone if it says nothing (its threads' aside:
-		// still one to hide, react to, acknowledge it by)
+		// A stop on it even with no body: still one to hide, react to or
+		// acknowledge.
 		stops := grouped([]stop{saidStop(r.ID, r.Author, r.State, r.Body, r.URL, r.Bot, r.Mine, r.At, 0, len(lines))}, &group)
-		for _, t := range openFirst(threads) { // each apart, by a rule across the card
+		for _, t := range openFirst(threads) {
 			lines, stops = withThread(append(lines, cardRule), stops, t)
 		}
 		cards = append(cards, card{at: r.At, lines: lines, stops: stops})
 	}
-	// My pending review (not listed: only submitted ones are): its threads
-	// in one card, first (mine to submit)
+	// mine: my pending review, not listed, its threads in one card.
 	var mine []thread
 	for id, threads := range byReview {
 		if !known[id] && len(threads) > 0 && threads[0].Draft {
@@ -89,7 +76,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		}
 		cards = append(cards, card{at: now, lines: lines, mine: true, stops: stops})
 	}
-	for id, threads := range byReview { // of a review not listed: on their own
+	for id, threads := range byReview {
 		if known[id] {
 			continue
 		}
@@ -98,7 +85,7 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 			cards = append(cards, card{at: t.At, lines: lines, stops: stops})
 		}
 	}
-	for _, h := range d.Hidden { // folded: its head, why it's hidden (its threads: on their own, as of a review not listed)
+	for _, h := range d.Hidden {
 		lines := hiddenLines(h, h.ID != "" && h.ID == open, now, inner)
 		at := hiddenStop(h)
 		at.to = len(lines)
@@ -111,10 +98,10 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		}
 		lines := saidLines(said{c.Author, "", body, c.Bot, c.At}, inner, now, math.MaxInt)
 		lines[0] = cut(ackedHead(headReactions(lines[0], c.Reactions), c.Acked, inner)+newSince(c.At, seen, c.Mine), inner)
-		if c.Sending { // GitHub's answer awaited: its state alone, all of it dimmed, its card dashed, as a thread's, see sending
+		if c.Sending {
 			lines = append([]string{dim.Render(gSending + " sending…")}, allDimmed(lines[1:])...)
 		}
-		lines = slices.Insert(lines, 1, cardRule) // its head ruled off, as a review thread's, see threadInlineStops
+		lines = slices.Insert(lines, 1, cardRule)
 		at := saidStop(c.ID, c.Author, "", c.Body, c.URL, c.Bot, c.Mine, c.At, 0, len(lines))
 		cards = append(cards, card{at: c.At, lines: lines, stops: grouped([]stop{at}, &group), dash: c.Sending})
 	}
@@ -141,8 +128,6 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 	return out, stops
 }
 
-// dashedBox: a card's lines, its borders dashed: its edges, its rules
-// (what's between them as it is)
 func dashedBox(box []string) []string {
 	out := make([]string, len(box))
 	dash := strings.NewReplacer("─", "┄", "│", "┆")
@@ -157,14 +142,13 @@ func dashedBox(box []string) []string {
 	return out
 }
 
-// pushGap: commits further apart than it, by the same author, told
-// apart: pushed apart (GitHub tells no push's time, only the commits')
+// pushGap: commits further apart than this are told apart. GitHub tells no
+// push's time, only the commits'.
 const pushGap = 10 * time.Minute
 
-// pushCards: a pull request's history (oldest first), its pushes as cards
-// inner wide: the commits pushed together (by the same author, within
-// pushGap of the one before), each on a line under who pushed them; a
-// force-push on a line of its own. No stop on them (nothing said to answer)
+// pushCards: the pull request's history as cards: commits pushed together
+// (same author, within pushGap) in one, a force-push on a line of its own.
+// No stops: nothing to answer.
 func pushCards(history []pushed, inner int, now time.Time) []card {
 	var cards []card
 	var run []pushed
@@ -199,15 +183,13 @@ func pushCards(history []pushed, inner int, now time.Time) []card {
 	return cards
 }
 
-// hiddenHead: a review or comment hidden on GitHub, folded: its head
-// dimmed, why it's hidden after it (its body not shown)
+// hiddenHead: a hidden review or comment's head, dimmed, with why it's
+// hidden. Body not shown.
 func hiddenHead(h review, now time.Time, width int) string {
 	head := ansi.Strip(saidHead(h.Author, h.Bot, h.State, h.At, now, width))
 	return cut(dim.Render(head+" · hidden ("+h.Hidden+")"), width)
 }
 
-// hiddenLines: h's lines: its head; open (the cursor on it, the search in
-// it): its text too
 func hiddenLines(h review, open bool, now time.Time, width int) []string {
 	lines := []string{hiddenHead(h, now, width)}
 	if body := cleanBody(h.Body); open && body != "" {
@@ -216,23 +198,20 @@ func hiddenLines(h review, open bool, now time.Time, width int) []string {
 	return lines
 }
 
-// openFirst: threads, the open ones first, as they came otherwise
 func openFirst(threads []thread) []thread {
 	out := slices.Clone(threads)
 	slices.SortStableFunc(out, func(a, b thread) int { return boolInt(a.Resolved) - boolInt(b.Resolved) })
 	return out
 }
 
-// said: a review's summary or a comment (State ""), as a card tells it:
-// here, in the merge queue's dialog
+// said: a review's summary or a comment (State ""), shown as a card here and
+// in the merge queue's dialog.
 type said struct {
 	Author, State, Body string
 	Bot                 bool
 	At                  time.Time
 }
 
-// saidLines: what was said, a card's lines: its head, its body (at most n
-// lines)
 func saidLines(s said, width int, now time.Time, n int) []string {
 	lines := []string{saidHead(s.Author, s.Bot, s.State, s.At, now, width)}
 	if body := cleanBody(s.Body); body != "" {
@@ -241,8 +220,7 @@ func saidLines(s said, width int, now time.Time, n int) []string {
 	return lines
 }
 
-// saidHead: a review's first line (its state's glyph, who, its state's
-// word, how long ago), a comment's (state "": "commented")
+// saidHead: a review's first line; a comment's state "" reads "commented".
 func saidHead(author string, bot bool, state string, at, now time.Time, width int) string {
 	f, ok := reviewFaces[state]
 	switch {
@@ -257,8 +235,6 @@ func saidHead(author string, bot bool, state string, at, now time.Time, width in
 	return cut(head, width)
 }
 
-// ackedHead: a card's head, " · acknowledged" after it (acked: see
-// acknowledge)
 func ackedHead(head string, acked bool, width int) string {
 	if !acked {
 		return head
@@ -266,11 +242,8 @@ func ackedHead(head string, acked bool, width int) string {
 	return cut(head+dim.Render(" · "+gChecked+" acknowledged"), width)
 }
 
-// threadLinesStops: a thread, resolved on a line (where, resolved, how many
-// comments); open: as the Code tab shows it: where, the code it's on, its
-// state and author, its comments in full (a suggestion's as a diff of the
-// lines commented), a bar along it A stop on each of its comments (a
-// resolved one's: its line)
+// threadLinesStops: a resolved thread is one line; an open one shows its
+// code and comments in full, a stop on each.
 func threadLinesStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	where := threadWhere(t)
 	if t.Resolved && !t.Unfolded {
@@ -285,23 +258,21 @@ func threadLinesStops(t thread, width int, now, seen time.Time) ([]string, []sto
 		at.full = true
 		return []string{dim.Render(cutLeft(where, max(width-w(state)-2, 1)) + "  " + state)}, []stop{at}
 	}
-	return threadWithCodeStops(t, width, now, seen) // as the Code tab shows those its cards can't place
+	return threadWithCodeStops(t, width, now, seen)
 }
 
-// remark: a comment of a thread, as threadInlineStops draws it, ruled apart
-// from the others in its card: its head (its author, when: "" for the first, the thread's state
-// told instead), its lines
+// remark: a thread's comment, ruled apart in its card. A first comment's
+// head is "": the thread's state is told instead.
 type remark struct {
 	head  string
 	lines []string
 }
 
-// threadTalk: what's said in t, a remark each: its first comment, its
-// replies; those left on GitHub, told (more: "" none); code: the lines it's
-// on (its suggestions' code, see markdownIn)
+// threadTalk: a remark per comment of t, its first and its replies. more:
+// the replies left on GitHub, "" for none.
 func threadTalk(t thread, code []diffLine, width int, now, seen time.Time) (talk []remark, more string) {
 	at := codeAt{file: t.Path}
-	if t.Side != "LEFT" { // a suggestion: of the new file's lines
+	if t.Side != "LEFT" {
 		var commented []string
 		for _, l := range code {
 			if l.mark && l.sign != '-' {
@@ -310,12 +281,12 @@ func threadTalk(t thread, code []diffLine, width int, now, seen time.Time) (talk
 		}
 		at.lines = strings.Join(commented, "\n")
 	}
-	talk = append(talk, remark{lines: markdownIn(cleanBody(t.Body), at, width, plain())}) // its head, its reactions: see threadInlineStops
+	talk = append(talk, remark{lines: markdownIn(cleanBody(t.Body), at, width, plain())})
 	for _, c := range t.Comments {
 		head := headReactions(dim.Render(gReply+" ")+authorName(c.Author, c.Bot)+dim.Render(since(c.At, now)), c.Reactions) + newSince(c.At, seen, c.Mine)
 		said := markdownIn(cleanBody(c.Body), at, width, plain())
 		switch {
-		case c.Sending: // edited here, GitHub's answer awaited: its state alone, as a thread's, all of it dimmed, see sending
+		case c.Sending:
 			head, said = dim.Render(gSending+" sending…"), allDimmed(said)
 		case c.Draft:
 			head += dim.Render(" · ") + accent.Render(gDraftComment+" draft")
@@ -328,18 +299,16 @@ func threadTalk(t thread, code []diffLine, width int, now, seen time.Time) (talk
 	return talk, more
 }
 
-// hunkLines: the code a thread is on, as a diff's lines: numbered as its
-// side's file (the new one's, the old one's on LEFT, see HunkNew, HunkOld),
-// those commented marked (its last ones, Start to Line on its side); a few
-// before the first of them
+// hunkLines: the thread's code as diff lines, numbered in its side's file,
+// the commented ones marked.
 func hunkLines(t thread) []diffLine {
 	const before = 5
 	left := t.Side == "LEFT"
-	side := func(sign byte) bool { return sign != '+' && left || sign != '-' && !left } // a line of its side's file
+	side := func(sign byte) bool { return sign != '+' && left || sign != '-' && !left }
 	old, next := t.HunkOld, t.HunkNew
 	var lines []diffLine
 	for _, l := range t.Hunk {
-		if strings.HasPrefix(l, "@@") || strings.HasPrefix(l, "\\") { // its header, "\ No newline at end of file"
+		if strings.HasPrefix(l, "@@") || strings.HasPrefix(l, "\\") {
 			continue
 		}
 		d := diffLine{sign: ' ', text: l}
@@ -374,7 +343,6 @@ func hunkLines(t thread) []diffLine {
 	return lines[max(first-before, 0):]
 }
 
-// authorName: who, a bot's dimmed
 func authorName(login string, bot bool) string {
 	login = cmp.Or(login, "someone")
 	if bot {
@@ -391,7 +359,6 @@ func since(at, now time.Time) string {
 	return " · " + ago(at, now)
 }
 
-// clipped: lines, at most n, an ellipsis for those left out
 func clipped(lines []string, n int) []string {
 	if len(lines) <= n {
 		return lines
@@ -399,9 +366,8 @@ func clipped(lines []string, n int) []string {
 	return append(lines[:n:n], dim.Render("…"))
 }
 
-// cleanBody: a body, its HTML comments (bots' markers) left out, and a bot's
-// footer (an italic paragraph after a last rule: "Was this review
-// helpful?"), trimmed
+// cleanBody: the body without HTML comments (bots' markers), or a bot's
+// footer.
 func cleanBody(s string) string {
 	s = strings.TrimSpace(htmlComment.ReplaceAllString(s, ""))
 	if i := strings.LastIndex(s, "\n---\n"); i >= 0 {

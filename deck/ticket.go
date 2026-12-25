@@ -18,17 +18,11 @@ import (
 	"deck/clean"
 )
 
-// A Linear ticket's detail pane, its Ticket tab: what its row knows (see
-// board.Ticket), then what linear_issue fetches as the pane
-// opens on it: its description, the pull requests attached, what it blocks
-// and what blocks it, its latest comments
-
-// ticketDetail: a ticket's details, as linear_issue tells them
 type ticketDetail struct {
 	Issue struct {
 		Description string
 		Attachments []struct{ Title, URL string }
-		// Its head, as a row's (a peek's own, not listed: see peekTicket)
+		// Its head, as a row's; the peek's own is not listed
 		Title, Status, Team, Project, Assignee string
 		StatusType                             string `json:"statusType"`
 		CreatedBy                              string `json:"createdBy"`
@@ -57,7 +51,7 @@ type ticketComment struct {
 	ParentID string `json:"parentId"`
 	Author   struct {
 		Name     string
-		Username string `json:"displayName"` // to mention them, see mentionsFor
+		Username string `json:"displayName"` // to mention them
 	}
 	Body       string
 	CreatedAt  time.Time  `json:"createdAt"`
@@ -65,7 +59,6 @@ type ticketComment struct {
 	Mine       bool       // I wrote it
 }
 
-// ticketFresh: how long a ticket's details hold, while shown
 const ticketFresh = 2 * time.Minute
 
 type ticketMsg struct {
@@ -74,8 +67,6 @@ type ticketMsg struct {
 	err string
 }
 
-// fetchTicket: fetches the selected ticket's details, when the pane shows it
-// and they're missing or stale (nil otherwise)
 func (m *model) fetchTicket(r *board.Row) tea.Cmd {
 	id := r.Ticket.ID
 	key := board.TicketKey(id)
@@ -89,7 +80,6 @@ func (m *model) fetchTicket(r *board.Row) tea.Cmd {
 	return m.fetchTicketNow(id)
 }
 
-// fetchTicketNow: fetches ticket id's details, whatever they are
 func (m *model) fetchTicketNow(id string) tea.Cmd {
 	m.fetching[board.TicketKey(id)] = true
 	sh, kept := m.sh, m.keptDir
@@ -123,12 +113,10 @@ func (m *model) gotTicket(msg ticketMsg) {
 	m.tickets[msg.id] = msg.d
 }
 
-// ticketPane: the detail pane of a ticket's row: its Ticket tab, its
-// Discussion tab (its comments, counted once fetched), and its agent's
-// once one is on it (as an issue's, see issuePane)
+// ticketPane: its Discussion tab counted once fetched
 func (m *model) ticketPane(r *board.Row, width, height int) string {
 	d := m.tickets[r.Ticket.ID]
-	fetching := d == nil || d.at.IsZero() && !d.static // its spinner in it, each frame's
+	fetching := d == nil || d.at.IsZero() && !d.static
 	lines := func(tab int, build func() []string) func() []string {
 		return func() []string {
 			if fetching {
@@ -154,9 +142,8 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 	}, width, height)
 }
 
-// paneTab: a tab of a pane: the one it stands for (tabMain, tabDiscussion),
-// its pill's name, its content (built only when shown), whether it's a card
-// joined to the pane's head
+// paneTab: its pill's name, its content (built only when shown), whether
+// it's a card joined to the pane's head
 type paneTab struct {
 	tab     int
 	name    string
@@ -164,9 +151,6 @@ type paneTab struct {
 	join    bool
 }
 
-// pane: a detail pane of a row with no pull request's tabs (an issue's, a
-// ticket's): its tabs, the Agent tab (when it has something to show) and the
-// Code tab of its agent's work with them, always in the same order
 func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	shown := m.shownTab()
 	if m.codeShown(r) {
@@ -206,10 +190,8 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	return m.paneBody(pills, head, on.join, on.content(), false, on.tab == tabDiff || on.tab == tabPending, width, height)
 }
 
-// facts: a fact's parts, comma apart
 type facts []span
 
-// add: parts on f, after a comma (f not empty)
 func (f *facts) add(parts ...span) {
 	if len(*f) > 0 {
 		*f = append(*f, lab(", "))
@@ -217,20 +199,12 @@ func (f *facts) add(parts ...span) {
 	*f = append(*f, parts...)
 }
 
-// val, lab: a fact's spans: a value plain, what it is dimmed
 func val(s string) span { return span{s, plain(), ""} }
 func lab(s string) span { return span{s, dim, ""} }
 
-// ticketTab: what the ticket is about: its title first; then, in a card,
-// its state, priority, whom it's assigned to, its labels; its team and
-// project; when due, how big, since when, what it blocks and what blocks
-// it. Then the pull requests attached, its description (its comments: on
-// the Discussion tab, see ticketTalk)
 func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin string) []string {
 	t := r.Ticket
 	var out []string
-	// Its facts, a card: in a rounded border, a cell in from it (see
-	// cardBox)
 	inner := max(width-4, 1)
 	fact := func(parts ...span) { out = append(out, mdWrap(parts, inner, "", "")...) }
 	sep := dim.Render(" · ")
@@ -238,15 +212,13 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	var head []string
 	for _, name := range []string{r.CI, r.Review} {
 		if f, ok := faces[name]; ok {
-			if name == r.CI { // its state, named; its priority by its glyph alone
+			if name == r.CI {
 				head = append(head, f.style.Render(f.glyph+" ")+" "+f.style.Render(strings.ToLower(t.State)))
 			} else {
 				head = append(head, f.style.Render(f.glyph+" "))
 			}
 		}
 	}
-	// Whose it is: mine, my face in the accent, "me"; someone else's, theirs
-	// dimmed and their name; no one's, gUnassigned
 	switch {
 	case t.Unassigned || t.Assignee == "":
 		head = append(head, dim.Render(gUnassigned+" "))
@@ -255,10 +227,10 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	default:
 		head = append(head, dim.Render(gAssignee+" ")+plain().Render(t.Assignee))
 	}
-	if t.Delegate != "" { // the agent it's delegated to, its glyph as in the assign picker, its session's state
+	if t.Delegate != "" {
 		head = append(head, sessionStyle(t.Session).Render(gAppUser+" ")+plain().Render(t.Delegate)+sessionSaid(t, now))
 	}
-	if len(t.Labels) > 0 { // its labels, as its row tags them
+	if len(t.Labels) > 0 {
 		head = append(head, dim.Render(gLabel+" ")+plain().Render(strings.Join(t.Labels, ", ")))
 	}
 	out = append(out, cut(strings.Join(head, sep), inner))
@@ -300,9 +272,8 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		}
 		fact(parts...)
 	}
-	// Its dates: how old it is (not known, a cache from before it was
-	// listed: left out), since when it's started, when it last changed; each
-	// warmed by its age
+	// Its dates, each warmed by its age. Not known (a cache from before it
+	// was listed): left out
 	date := func(at time.Time) span { return span{ago(at, now), ageStyle(at, now), ""} }
 	var dates []span
 	if !t.Created.IsZero() {
@@ -329,7 +300,6 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 			}
 		}
 	}
-	// The pull requests attached, in its facts' card, under a rule
 	if d != nil && d.err == "" {
 		var prs []string
 		for _, a := range d.Issue.Attachments {
@@ -343,8 +313,6 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 			out = append(append(out, cardRule), prs...)
 		}
 	}
-	// Its description last in it, under a rule (fetched); its title atop the
-	// pane
 	card := out
 	fetchedOK := d != nil && d.err == "" && (!d.at.IsZero() || d.static)
 	if fetchedOK {
@@ -359,8 +327,6 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	return append(out, ticketState(d, width, spin)...)
 }
 
-// ticketState: a ticket's fetch, under its card: failing, why; under way,
-// a spinner; done, nothing
 func ticketState(d *ticketDetail, width int, spin string) []string {
 	switch {
 	case d != nil && d.err != "":
@@ -371,17 +337,13 @@ func ticketState(d *ticketDetail, width int, spin string) []string {
 	return nil
 }
 
-// ticketTalk: a ticket's Discussion tab: its threads, as they came, each a
-// card: its comments in full, each head ruled off, a rule between them; a
-// resolved one, said on its head. A reply its thread's start not fetched: a
-// card of its own. With none, so
+// ticketTalk: a ticket's Discussion tab, its threads as cards. A reply whose
+// thread's start is not fetched: a card of its own
 func ticketTalk(d *ticketDetail, width int, now time.Time, spin string, seen time.Time) []string {
 	lines, _ := ticketTalkStops(d, "", width, now, spin, seen)
 	return lines
 }
 
-// ticketTalkStops: ticketTalk, a stop on each comment, its link off page
-// (the ticket's: see commentLink)
 func ticketTalkStops(d *ticketDetail, page string, width int, now time.Time, spin string, seen time.Time) ([]string, []stop) {
 	if out := ticketState(d, width, spin); out != nil {
 		return out, nil
@@ -403,7 +365,7 @@ func ticketTalkStops(d *ticketDetail, page string, width int, now time.Time, spi
 	told := func(c ticketComment) []string { // said since my previous look: marked new
 		lines := saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, inner, now, math.MaxInt)
 		lines[0] = cut(lines[0]+newSince(c.CreatedAt, seen, c.Mine), inner)
-		if len(lines) > 1 { // its head ruled off, as a review thread's, see threadInlineStops
+		if len(lines) > 1 { // its head ruled off, as a review thread's
 			lines = slices.Insert(lines, 1, cardRule)
 		}
 		return lines
@@ -412,7 +374,7 @@ func ticketTalkStops(d *ticketDetail, page string, width int, now time.Time, spi
 	var stops []stop
 	for group, c := range d.Comments {
 		if c.ParentID != "" && known[c.ParentID] {
-			continue // in its thread's card
+			continue
 		}
 		reply := ticketThreadAnswer(d, c)
 		lines := told(c)
@@ -435,9 +397,6 @@ func ticketTalkStops(d *ticketDetail, page string, width int, now time.Time, spi
 	return out, stops
 }
 
-// underCard: what a detail tab tells of its content (its fetch under
-// way, failing; none), apart by a line from what's above it (the
-// pane's head, a card), each line centered: alike whatever the tab
 func underCard(lines []string, width int) []string {
 	out := []string{""}
 	for _, l := range lines {
@@ -455,9 +414,6 @@ func pullRef(url string) (string, string) {
 	return "", ""
 }
 
-// prStateStyle: a pull request's state's color, as its faces'
-// prGlyph: a pull request's, by its state, in its color (unknown: open's,
-// dimmed)
 func prGlyph(state string) string {
 	glyph := gPullRequest
 	switch state {
@@ -481,8 +437,6 @@ func prStateStyle(state string) lipgloss.Style {
 	return dim
 }
 
-// ageStyle: a date's, by how long ago it was: over two weeks, red; over
-// one, yellow; else plain
 func ageStyle(at, now time.Time) lipgloss.Style {
 	switch age := now.Sub(at); {
 	case age > 14*24*time.Hour:
@@ -493,8 +447,6 @@ func ageStyle(at, now time.Time) lipgloss.Style {
 	return plain()
 }
 
-// dueStyle: a due date's color: red past it, yellow within two days, else
-// far's
 func dueStyle(due, now time.Time, far lipgloss.Style) lipgloss.Style {
 	switch left := due.Sub(now); {
 	case left < 0:
@@ -506,7 +458,7 @@ func dueStyle(due, now time.Time, far lipgloss.Style) lipgloss.Style {
 }
 
 // ticketContext: what an agent on the ticket is told of it, in its system
-// prompt: what the row knows, its description and comments when fetched
+// prompt; its description and comments only when fetched
 func ticketContext(r *board.Row, d *ticketDetail) string {
 	t := r.Ticket
 	var b strings.Builder
@@ -534,8 +486,6 @@ func ticketContext(r *board.Row, d *ticketDetail) string {
 	return b.String()
 }
 
-// spawnOnTicket: an agent on the ticket, on its first prompt, told about it,
-// on its row, fresh (see spawnFresh)
 func (m *model) spawnOnTicket(r *board.Row, prompt string) tea.Cmd {
 	if r.Home == "" || !dirExists(r.Home) {
 		m.say("No main checkout here for an agent to work in (see ~/.project)")
@@ -545,10 +495,10 @@ func (m *model) spawnOnTicket(r *board.Row, prompt string) tea.Cmd {
 		"AGENT_CONTEXT="+ticketContext(r, m.tickets[r.Ticket.ID]))
 }
 
-// mainClone: the main clone dir is a worktree of (dir itself: a clone)
+// mainClone: the clone dir is a worktree of, or dir itself if a clone
 func (m *model) mainClone(dir string) string { return mainCloneOf(dir) }
 
-// mainCloneOf: mainClone, asking git (off the loop)
+// mainCloneOf: asks git, off the loop
 func mainCloneOf(dir string) string {
 	out, err := exec.Command("git", "-C", dir, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
 	if common := strings.TrimRight(string(out), "\n"); err == nil && common != "" {
@@ -559,9 +509,8 @@ func mainCloneOf(dir string) string {
 
 // spawnFresh: an agent for r (what: as the notes name it), on its first
 // prompt, env added (AGENT_PR, AGENT_CONTEXT): in its own worktree of the
-// clone home, at its default branch as on origin now (fetched first, see
-// git_fresh_default). Not deck's one job at a time: its egg tells it's on
-// its way, other keys keep working meanwhile
+// clone home, at its default branch as on origin now (fetched first). Not
+// one job at a time: its egg shows it's on its way, other keys keep working
 func (m *model) spawnFresh(r *board.Row, home, what, prompt string, env ...string) tea.Cmd {
 	m.spawnFor(r, prompt)
 	env = append([]string{"AGENT_DIR=" + home}, env...)
@@ -593,7 +542,7 @@ type spawnMsg struct {
 func (m *model) gotSpawn(msg spawnMsg) {
 	if msg.prompt == "" {
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) {
-			delete(m.spawns, msg.key) // none coming
+			delete(m.spawns, msg.key)
 		}
 		m.failed("%s", msg.note)
 		return
@@ -601,7 +550,6 @@ func (m *model) gotSpawn(msg spawnMsg) {
 	m.run(msg.env, "agent-spawn", msg.prompt)
 }
 
-// clones: a lock each, by clone dir
 var clones sync.Map
 
 // lockClone: one fetch at a time in a clone (git locks its refs: two at
@@ -612,8 +560,6 @@ func lockClone(dir string) func() {
 	return mu.(*sync.Mutex).Unlock
 }
 
-// startTicket (f, on a ticket): an agent starting it; the one on it
-// already: said so
 func (m *model) startTicket(r *board.Row) tea.Cmd {
 	if r.Session != "" {
 		m.say("An agent is on it already (i: prompt it)")
@@ -624,16 +570,12 @@ func (m *model) startTicket(r *board.Row) tea.Cmd {
 	return m.toldAs(r, prompt, "deck: start "+r.Ticket.ID, m.spawnOnTicket(r, prompt))
 }
 
-// promptTicket (i, on a ticket with no agent): an agent on it, on my first
-// prompt
 func (m *model) promptTicket(r *board.Row) tea.Cmd {
 	return m.openAgentAsk("agent on ", r.Ticket.ID, r.Home, func(text string) tea.Cmd {
 		return m.spawnOnTicket(r, text)
 	})
 }
 
-// sessionStyle: a Linear agent's session's color, as deck's own agents'
-// faces: running, done; none, dimmed
 func sessionStyle(state string) lipgloss.Style {
 	if f, ok := agentFaces[state]; ok {
 		return f.style

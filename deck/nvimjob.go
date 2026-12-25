@@ -19,10 +19,9 @@ import (
 	"deck/board"
 )
 
-// A neovim suspended (ctrl+z in it), as a shell's job: deck back, neovim
-// kept as it is. t where it runs: back to it, on the file t would open;
-// ctrl+s: fugitive's status over what it had. deck quit: they go too, once told (my nvim keeps no
-// swap file: what's unsaved is lost)
+// A neovim suspended (ctrl+z in it) is kept as a shell's job: t goes back to
+// it, ctrl+s shows fugitive's status over what it had. Deck quitting: they
+// go too, once told (my nvim keeps no swap file: what's unsaved is lost)
 
 // nvimJob: a neovim of deck's, in a process group of its own: ctrl+z stops
 // the whole of it (fish, deck agent hold, neovim: not deck)
@@ -40,7 +39,7 @@ func newJob(r running) *nvimJob {
 	line := r.Line
 	if run := os.Getenv("XDG_RUNTIME_DIR"); run != "" {
 		j.sock = filepath.Join(run, fmt.Sprintf("deck-nvim-%d-%d", os.Getpid(), time.Now().UnixNano()))
-		line = append(line[:len(line):len(line)], "--listen", j.sock) // its arguments last, held or not: see nvimOpen
+		line = append(line[:len(line):len(line)], "--listen", j.sock) // its arguments last, held or not
 	}
 	j.cmd = exec.Command(line[0], line[1:]...)
 	j.cmd.Dir = r.Dir
@@ -49,8 +48,8 @@ func newJob(r running) *nvimJob {
 	return j
 }
 
-// run: j in the terminal, started or back, until it's suspended (true) or
-// over (its status, if not 0)
+// run: j in the terminal, until it's suspended (true) or over (its status,
+// if not 0)
 func (j *nvimJob) run() (stopped bool, err error) {
 	tty := int(os.Stdin.Fd())
 	if j.cmd.Process == nil {
@@ -64,7 +63,7 @@ func (j *nvimJob) run() (stopped bool, err error) {
 	defer func() { _ = foreground(tty, unix.Getpgrp()) }()
 	front := func() {
 		_ = foreground(tty, pid)
-		// (started, it may have asked for the terminal before it had it:
+		// (started: it may have asked for the terminal before it had it;
 		// stopped for that)
 		_ = unix.Kill(-pid, unix.SIGCONT)
 		_ = unix.Kill(-pid, unix.SIGWINCH) // resized meanwhile, maybe
@@ -94,9 +93,9 @@ func (j *nvimJob) run() (stopped bool, err error) {
 	}
 }
 
-// foreground: the terminal to process group pgrp. SIGTTOU held off, on
-// this thread alone (not ignored: what deck starts would inherit it): it
-// would stop deck, asking from the background
+// foreground: the terminal to process group pgrp. SIGTTOU held off on this
+// thread alone (not ignored: what deck starts would inherit it), or it would
+// stop deck, asking from the background
 func foreground(tty, pgrp int) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -110,7 +109,7 @@ func foreground(tty, pgrp int) error {
 }
 
 // tell: its server told what to open, the files an agent wrote meanwhile
-// read anew first. It answering nothing (a prompt up): left as it is
+// read anew first. Nothing answering (a prompt up): left as it is
 func (j *nvimJob) tell() {
 	if j.sock == "" {
 		return
@@ -120,7 +119,6 @@ func (j *nvimJob) tell() {
 	_ = exec.CommandContext(ctx, "nvim", "--server", j.sock, "--remote-expr", vimExecute(append([]string{"silent! checktime"}, j.open...))).Run()
 }
 
-// vimExecute: Ex commands, as an expression running them
 func vimExecute(cmds []string) string {
 	quoted := make([]string, len(cmds))
 	for i, c := range cmds {
@@ -129,7 +127,6 @@ func vimExecute(cmds []string) string {
 	return "execute([" + strings.Join(quoted, ",") + "])"
 }
 
-// hangUp: it told its terminal's gone, as a shell's jobs are
 func (j *nvimJob) hangUp() {
 	if p := j.cmd.Process; p != nil {
 		_ = unix.Kill(-p.Pid, unix.SIGHUP)
@@ -137,7 +134,6 @@ func (j *nvimJob) hangUp() {
 	}
 }
 
-// nvimStopped: it's suspended
 type nvimStopped struct{ job *nvimJob }
 
 // suspendedIn: the neovim suspended in dir (nil: none)
@@ -150,9 +146,8 @@ func (m *model) suspendedIn(dir string) *nvimJob {
 	return nil
 }
 
-// suspendedOn: the neovim suspended that t and ctrl+s on r go back to, one
-// a row: where it's checked out, or the pull request's own worktree; the
-// last one suspended (nil: none)
+// suspendedOn: the neovim that t and ctrl+s on r go back to, one a row: its
+// checkout or pull request's worktree. The last one suspended (nil: none)
 func (m *model) suspendedOn(r *board.Row) *nvimJob {
 	if r == nil || len(m.nvims) == 0 {
 		return nil
@@ -171,7 +166,6 @@ func (m *model) suspendedOn(r *board.Row) *nvimJob {
 	return nil
 }
 
-// runJob: j in the terminal, suspended no more
 func (m *model) runJob(j *nvimJob) tea.Cmd {
 	var left []*nvimJob
 	for _, o := range m.nvims {
@@ -189,7 +183,6 @@ func (m *model) runJob(j *nvimJob) tea.Cmd {
 	}))
 }
 
-// gotNvimStopped: deck back, j kept
 func (m *model) gotNvimStopped(msg nvimStopped) tea.Cmd {
 	cmd := m.gotNvimOver(nvimOver{})
 	msg.job.open = nil

@@ -11,34 +11,31 @@ import (
 	"deck/board"
 )
 
-// c on a pull request's Overview tab (mine: GitHub lets its
-// author), on a ticket's Ticket tab (anyone's): its title and description
-// in neovim, on a file of their own: the title its first line, a blank
-// line, the description. Written and quit (:wq): what changed saved
-// (GitHub: github_edit_pr; Linear: linear_save), shown at once, taken back
-// if it fails; quit unwritten (:q), nothing changed: nothing done
+// Descriptions edited in neovim, on a file of their own: a pull request's
+// (mine only: GitHub lets its author edit) or a ticket's. The title is the
+// first line, then a blank line, then the description. :wq saves, shown at
+// once, taken back if it fails. :q does nothing.
 
-// described: neovim over, on the file what's written in
 type described struct {
 	err  error
 	file string
-	save func(title, body string) tea.Cmd // what's written, saved
-	was  string                           // the file as written for it
+	save func(title, body string) tea.Cmd
+	was  string
 }
 
-// describeText: the file neovim edits, a title and a description
 func describeText(title, body string) string {
 	return strings.TrimSpace(title) + "\n\n" + strings.TrimSpace(body) + "\n"
 }
 
-// describedText: what's written in describeText's file: its first line the
-// title, the rest (its blank lines around trimmed) the description
+// describedText: the title on the first line, the description after it, its
+// blank lines trimmed.
 func describedText(text string) (title, body string) {
 	title, body, _ = strings.Cut(strings.TrimLeft(text, "\n"), "\n")
 	return strings.TrimSpace(title), strings.TrimSpace(body)
 }
 
-// editDescription: c on a pull request's Overview tab, the Ticket tab
+// editDescription: what c does on a pull request's Overview tab, or a
+// ticket's Ticket tab.
 func (m *model) editDescription(r *board.Row) tea.Cmd {
 	switch {
 	case r.Ticket != nil:
@@ -83,8 +80,6 @@ func (m *model) editDescription(r *board.Row) tea.Cmd {
 	return nil
 }
 
-// describe: title and body in neovim, on a file of their own; save, what's
-// written once changed
 func (m *model) describe(title, body string, save func(title, body string) tea.Cmd) tea.Cmd {
 	f, err := os.CreateTemp("", "deck-description-*.md")
 	if err != nil {
@@ -107,7 +102,6 @@ func (m *model) describe(title, body string, save func(title, body string) tea.C
 	})
 }
 
-// gotDescribed: neovim over: what's written saved, once changed
 func (m *model) gotDescribed(msg described) tea.Cmd {
 	m.nvimUp = false
 	data, err := os.ReadFile(msg.file)
@@ -133,8 +127,8 @@ func (m *model) gotDescribed(msg described) tea.Cmd {
 	return tea.Batch(tea.EnableMouseCellMotion, msg.save(title, body))
 }
 
-// describeSave: the title and description written, shown at once
-// (apply), saved through helper; failing, taken back (undo), why told
+// describeSave: applies the written text at once, saves it through helper,
+// and undoes it if that fails, telling why.
 func (m *model) describeSave(r *board.Row, what string, apply, undo func(), helper string, args ...string) tea.Cmd {
 	apply()
 	sh := m.sh

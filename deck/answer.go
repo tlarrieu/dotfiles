@@ -17,14 +17,12 @@ import (
 	"deck/source"
 )
 
-// What an agent asks of me (a tool's permission, its questions, its plan
-// to approve), answered here as in its terminal, whichever first: Claude's
-// PermissionRequest hook (deck agent claude-ask) writes the request
-// to requestsDir, awaits deck's answer beside it. Shown in the agent's
-// Agent tab, a card at its end; its choices live once i takes me in it
+// What an agent asks of me (a permission, its questions, a plan to approve),
+// answered here as in its terminal. Claude's PermissionRequest hook writes
+// the request to requestsDir and awaits deck's answer beside it.
 
-// agentRequest: what claude-ask wrote: its id, the tool, its input,
-// Claude's rules to stop asking for it (as its "don't ask again")
+// agentRequest: what claude-ask wrote: its id, tool, input, and Claude's
+// rules to stop asking (its "don't ask again").
 type agentRequest struct {
 	ID    string          `json:"id"`
 	Tool  string          `json:"tool"`
@@ -32,17 +30,16 @@ type agentRequest struct {
 	Rules json.RawMessage `json:"rules"`
 }
 
-// question: one of AskUserQuestion's
 type question struct {
 	Question, Header string
 	Options          []struct{ Label, Description string }
 	MultiSelect      bool `json:"multiSelect"`
 }
 
-// answering: the request's card I'm in: the request's id, the question on
-// (its step), the choice under the cursor, those ticked (a multi choice),
-// the answers so far (by question); typing: what's typed for the choice
-// taken (a reason, feedback, an answer of my own)
+// answering: the card I'm in: the request's id, the question on (its step),
+// the choice under the cursor, those ticked (a multi choice), the answers so
+// far. Typing: what's typed for the choice taken (a reason, feedback, an
+// answer of my own).
 type answering struct {
 	session, id string
 	step, sel   int
@@ -50,10 +47,9 @@ type answering struct {
 	answers     map[string]string
 	typing      bool
 	text        textarea.Model
-	back        bool // opened in a narrow window: the details full for it, the list again after
+	back        bool // opened in a narrow window: the details full, the list again after
 }
 
-// requestsDir: where claude-ask writes the requests, deck the answers
 func requestsDir() string { return filepath.Join(filepath.Dir(source.AgentsDir()), "agent-requests") }
 
 // readRequest: session's request pending (nil: none)
@@ -82,7 +78,6 @@ func (m *model) gotRequest(session string, r *agentRequest) {
 	m.requests[session] = r
 }
 
-// questions: the request's, an AskUserQuestion's (else none)
 func (r *agentRequest) questions() []question {
 	var in struct{ Questions []question }
 	if r.Tool == "AskUserQuestion" {
@@ -94,7 +89,6 @@ func (r *agentRequest) questions() []question {
 // choice: a choice the card offers, typing what (its placeholder: "": not)
 type choice struct{ label, typing string }
 
-// choices: what the card offers on the step it's on
 func (m *model) choices(r *agentRequest, a *answering) []choice {
 	switch {
 	case r.Tool == "ExitPlanMode":
@@ -120,7 +114,7 @@ func (m *model) choices(r *agentRequest, a *answering) []choice {
 }
 
 // ruleText: Claude's rules to stop asking, as its terminal words them
-// (Bash(curl …)); a mode: its name ("": none)
+// (Bash(curl …)). A mode: its name; "": none.
 func ruleText(raw json.RawMessage) string {
 	var rules []struct {
 		Type  string
@@ -150,7 +144,7 @@ func ruleText(raw json.RawMessage) string {
 }
 
 // openAnswer: i on a row whose agent asks something: its card's choices
-// live (a narrow window: the details full, see openInline)
+// live.
 func (m *model) openAnswer(session string, r *agentRequest) {
 	m.answer = &answering{session: session, id: r.ID, ticked: map[int]bool{}, answers: map[string]string{}}
 	if !m.detailShown() {
@@ -160,10 +154,10 @@ func (m *model) openAnswer(session string, r *agentRequest) {
 	m.note = ""
 }
 
-// answerKey: a key in the request's card: ↑/↓ (j, k) through its choices,
-// a digit one at once, enter it taken (space: a multi choice's ticked);
-// one to type for: typed, then enter; esc: out of the typing, else of the
-// card (the request still pending)
+// answerKey: a key in the request's card: ↑/↓ (j, k) through its choices, a
+// digit takes that one at once, enter takes it (space: ticks a multi
+// choice). One to type for: typed, then enter. esc: out of the typing, else
+// of the card (the request still pending).
 func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 	a := m.answer
 	r := m.requests[a.session]
@@ -200,7 +194,7 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 		a.sel = max(a.sel-1, 0)
 	case " ", "space":
 		if qs := r.questions(); len(qs) > 0 && qs[a.step].MultiSelect && cs[a.sel].typing == "" {
-			if a.ticked[a.sel] { // none ticked: the one under the cursor, see take
+			if a.ticked[a.sel] { // none ticked: the one under the cursor
 				delete(a.ticked, a.sel)
 			} else {
 				a.ticked[a.sel] = true
@@ -225,7 +219,6 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-// choose: the choice under the cursor taken: one to type for, typed first
 func (m *model) choose(r *agentRequest, a *answering, cs []choice) tea.Cmd {
 	c := cs[a.sel]
 	if c.typing != "" {
@@ -237,8 +230,8 @@ func (m *model) choose(r *agentRequest, a *answering, cs []choice) tea.Cmd {
 	return m.take(r, a, c, "")
 }
 
-// take: c taken (text: what was typed for it): the answer written for
-// claude-ask (a question's: once all of them are)
+// take: c taken (text: what was typed for it). The answer is written for
+// claude-ask; a question's, once all of them are answered.
 func (m *model) take(r *agentRequest, a *answering, c choice, text string) tea.Cmd {
 	var decision map[string]any
 	switch r.Tool {
@@ -267,7 +260,7 @@ func (m *model) take(r *agentRequest, a *answering, c choice, text string) tea.C
 			answer = strings.Join(picked, ", ")
 		}
 		a.answers[q.Question] = answer
-		if a.step+1 < len(qs) { // the next question
+		if a.step+1 < len(qs) {
 			a.step, a.sel, a.ticked, a.typing = a.step+1, 0, map[int]bool{}, false
 			return nil
 		}
@@ -303,7 +296,6 @@ func (m *model) take(r *agentRequest, a *answering, c choice, text string) tea.C
 	return nil
 }
 
-// answerSentMsg: an answer sent the daemon (err: it didn't take it)
 type answerSentMsg struct {
 	session, id string
 	err         error
@@ -319,7 +311,6 @@ func (m *model) gotAnswerSent(msg answerSentMsg) {
 	m.failed("Not answered: %v", msg.err)
 }
 
-// leaveAnswer: out of the request's card (opened narrow: the list again)
 func (m *model) leaveAnswer() {
 	if m.answer != nil && m.answer.back {
 		m.detailFull = false
@@ -331,7 +322,6 @@ func deny(message string) map[string]any {
 	return map[string]any{"behavior": "deny", "message": message}
 }
 
-// writeAnswer: the decision for request id of session's, for claude-ask
 func writeAnswer(session, id string, decision map[string]any) error {
 	data, err := json.Marshal(map[string]any{"id": id, "decision": decision})
 	if err != nil {
@@ -340,9 +330,9 @@ func writeAnswer(session, id string, decision map[string]any) error {
 	return files.Write(filepath.Join(requestsDir(), session+".answer"), data, 0o600)
 }
 
-// requestCard: session's request, a card under its transcript: what it
-// asks, then its choices (the cursor's shaded once I'm in it, see
-// answerKey), else how to answer it ("": none pending)
+// requestCard: session's request, a card under its transcript: what it asks,
+// then its choices (the cursor's shaded once I'm in it), else how to answer
+// it ("": none pending).
 func (m *model) requestCard(session string, width int) []string {
 	r := m.requests[session]
 	if r == nil {
@@ -421,17 +411,16 @@ func (m *model) requestCard(session string, width int) []string {
 	return cardBoxIn(lines, width, accent.Faint(true)) // waiting on me: its border in the accent
 }
 
-// changeLines: how many of a change's lines its request shows, each side's
+// changeLines: how many lines of a change its request shows, per side.
 const changeLines = 20
 
-// askedEdit: an edit's text, what it's replaced by
 type askedEdit struct {
 	Old string `json:"old_string"`
 	New string `json:"new_string"`
 }
 
-// editsAsked: the edits r asks for (a file written: all of it new; another
-// tool: none)
+// editsAsked: the edits r asks for. A file written: all of it new. Another
+// tool: none.
 func editsAsked(r *agentRequest) []askedEdit {
 	var in struct {
 		askedEdit
@@ -452,8 +441,6 @@ func editsAsked(r *agentRequest) []askedEdit {
 	return edits
 }
 
-// changeAsked: what an edit asked for changes, a file written holds: its
-// lines gone, those come (changeLines of each at most), width wide
 func changeAsked(r *agentRequest, width int) []string {
 	var out []string
 	side := func(text, sign string, style lipgloss.Style) {
@@ -477,8 +464,8 @@ func changeAsked(r *agentRequest, width int) []string {
 	return out
 }
 
-// toolAsk: what a tool wants, as its terminal tells it: a command, a file,
-// a page; else its input, compact
+// toolAsk: what a tool wants, as its terminal tells it: a command, a file, a
+// page; else its input, compact
 func toolAsk(r *agentRequest) string {
 	var in map[string]any
 	_ = json.Unmarshal(r.Input, &in)
@@ -493,7 +480,6 @@ func toolAsk(r *agentRequest) string {
 	return string(r.Input)
 }
 
-// answerKeys: the bottom bar's keys while I'm in a request's card (space: a multi choice's)
 func (m *model) answerKeys() [][2]string {
 	a := m.answer
 	if a.typing {

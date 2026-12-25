@@ -1,7 +1,7 @@
 package main
 
-// kittyDiacritics: the combining marks kitty reads a placeholder's row and
-// column from, by index (kitty's gen/rowcolumn-diacritics.txt)
+// kittyDiacritics: kitty's combining marks for a placeholder's row and
+// column, by index (gen/rowcolumn-diacritics.txt).
 var kittyDiacritics = []rune{
 	0x0305, 0x030D, 0x030E, 0x0310, 0x0312, 0x033D, 0x033E, 0x033F, 0x0346, 0x034A,
 	0x034B, 0x034C, 0x0350, 0x0351, 0x0352, 0x0357, 0x035B, 0x0363, 0x0364, 0x0365,

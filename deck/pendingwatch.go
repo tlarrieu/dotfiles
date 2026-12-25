@@ -11,14 +11,11 @@ import (
 	"github.com/fsnotify/fsnotify"
 )
 
-// The Pending tab, kept live: the checkout of the row shown watched (its
-// root, the directories of its pending files: fsnotify watches no tree
-// whole), a change there fetching its pending work again at once, as it
-// settles, not past diffFresh. A file new elsewhere: on the clock still
+// Live Pending tab: fsnotify watches no tree whole, so the root and the
+// directories of its pending files. A change refetches once settled, never
+// past diffFresh; a file new elsewhere waits for the clock.
 
-// pendingWatch: what's watched (key: the pending work's, see pendingKey;
-// dirs, sorted), its watcher's stop; send, how its changes reach the
-// program (nil: none watched, as in tests)
+// pendingWatch: send nil: none watched, as in tests.
 var pendingWatch struct {
 	sync.Mutex
 	key  string
@@ -27,15 +24,13 @@ var pendingWatch struct {
 	send func(tea.Msg)
 }
 
-// pendingWatchMost: the directories watched at most (a checkout's work
-// touching many more: its root, and the first ones)
+// pendingWatchMost: directories watched at most, the first sorted ones: a
+// checkout's work can touch many more.
 const pendingWatchMost = 200
 
-// pendingChangedMsg: a change in the checkout whose pending work is key
 type pendingChangedMsg struct{ key string }
 
-// pendingDirs: what to watch for the pending work shown (key, see
-// pendingKey; "": nothing), its directories, sorted
+// pendingDirs: key "" when there is nothing to watch.
 func (m *model) pendingDirs() (string, []string) {
 	r := m.selected()
 	dir := m.pendingDir(r)
@@ -56,8 +51,6 @@ func (m *model) pendingDirs() (string, []string) {
 	return key, dirs
 }
 
-// watchPending: the pending work shown watched, as it is now (unchanged:
-// as watched already; none: no watcher)
 func (m *model) watchPending() {
 	pendingWatch.Lock()
 	defer pendingWatch.Unlock()
@@ -78,12 +71,12 @@ func (m *model) watchPending() {
 	}
 }
 
-// pendingSettle: how long a burst of writes settles before its pending
-// work is fetched again (an editor's save: a temporary, a rename)
+// pendingSettle: a burst of writes settles this long before its refetch: an
+// editor's save is a temporary and a rename.
 const pendingSettle = 150 * time.Millisecond
 
-// watchDirs: changed called once a change in one of dirs settled (see
-// pendingSettle), until stop. Not watchable: never
+// watchDirs: changed called once a change in dirs settles, until stop. Dirs
+// not there are skipped.
 func watchDirs(dirs []string, changed func()) (stop func()) {
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
@@ -119,8 +112,8 @@ func watchDirs(dirs []string, changed func()) (stop func()) {
 	return func() { once.Do(func() { close(done); _ = w.Close() }) }
 }
 
-// gotPendingChanged: the pending work changed on disk, fetched again (a
-// fetch under way, from before the change maybe: once it's done)
+// gotPendingChanged: a fetch under way may predate the change, so this one
+// waits for it.
 func (m *model) gotPendingChanged(msg pendingChangedMsg) tea.Cmd {
 	if m.fetching[msg.key] {
 		return tea.Tick(pendingSettle, func(time.Time) tea.Msg { return msg })

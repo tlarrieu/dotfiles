@@ -10,20 +10,15 @@ import (
 	"deck/board"
 )
 
-// The detail pane's data fetched before it's shown, behind the list: each
-// pull request's (its PR and Discussion tabs), each ticket's (its Ticket
-// tab); the view's rows first, then the others', a few at a time. Shown,
-// they're fetched again as they always were, what was prefetched shown
-// meanwhile
+// Fetched behind the list, before the pane shows them: the view's rows
+// first, a few at a time. Shown ones are fetched again as they always were.
 
-// prefetchAtOnce: how many fetches prefetchDetails has under way at most
 const prefetchAtOnce = 3
 
-// prefetchFresh: how old prefetched details get before fetched again
 const prefetchFresh = 10 * time.Minute
 
 // prefetchDetails: the next fetches, while fewer than prefetchAtOnce are
-// under way (each second, see clockMsg)
+// under way.
 func (m *model) prefetchDetails() tea.Cmd {
 	if !m.prefetch || len(m.prefetching) >= prefetchAtOnce {
 		return nil
@@ -46,9 +41,8 @@ func (m *model) prefetchDetails() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// prefetchRow: r's details fetched, when missing or older than
-// prefetchFresh (failed: errRetry ago), not being fetched; a Sentry issue's
-// never (its event: fetched as shown)
+// prefetchRow: never for a Sentry issue (its event is fetched as shown).
+// Failed ones wait errRetry.
 func (m *model) prefetchRow(r *board.Row, seen map[string]bool) tea.Cmd {
 	var key string
 	var f *fetched
@@ -82,18 +76,14 @@ func (m *model) prefetchRow(r *board.Row, seen map[string]bool) tea.Cmd {
 	return m.fetchPR(r)
 }
 
-// prefetched: key's fetch over, one more prefetchDetails may start
 func (m *model) prefetched(key string) { delete(m.prefetching, key) }
 
-// The pull requests I'm asked to review, their heads fetched before t opens
-// one checked out nowhere: its worktree then made at once (else t fetches
-// it, see nvimAt), an agent on it (agent-pr) finding its commit there too.
-// One fetch at a time, each pull request's every prefetchFresh at most
-// (failed too). So they don't pile up on the disk, those no longer in the
-// queue are deleted (see pruneRefs), git's gc left to drop their objects
+// One fetch at a time; each pull request's at most every prefetchFresh,
+// failed ones too. Those no longer in the queue are deleted, so refs don't
+// pile up on disk; git's gc drops their objects.
 
-// reviewQueue: the pull requests I'm asked to review, their keys
-// (<owner/repo>#<number>, see github_prune_pr_refs)
+// reviewQueue: the pull requests I'm asked to review, by key
+// (owner/repo#number).
 func (m *model) reviewQueue() []*board.Row {
 	var rows []*board.Row
 	for _, r := range m.rows {
@@ -106,10 +96,8 @@ func (m *model) reviewQueue() []*board.Row {
 
 func refsKey(r *board.Row) string { return r.Repo + "#" + itoa(r.Number) }
 
-// refsFetchedMsg: a head's prefetch over, the next one may start
 type refsFetchedMsg struct{}
 
-// prefetchRefs: the next head fetched (each second, see clockMsg)
 func (m *model) prefetchRefs() tea.Cmd {
 	if !m.prefetch || m.refsBusy {
 		return nil
@@ -129,16 +117,14 @@ func (m *model) prefetchRefs() tea.Cmd {
 		}
 		sh, repo, number := m.sh, r.Repo, itoa(r.Number)
 		return func() tea.Msg {
-			_, _ = sh("github_prefetch_pr", dir, repo, number) // failed: tried again later, t fetching it meanwhile
+			_, _ = sh("github_prefetch_pr", dir, repo, number) // failed: tried later; t fetches it meanwhile.
 			return refsFetchedMsg{}
 		}
 	}
 	return nil
 }
 
-// pruneRefs: the heads of the pull requests no longer in the queue
-// deleted, in every clone, once it changed (as GitHub told: not when it
-// couldn't be reached, the queue as last known)
+// pruneRefs: not when GitHub can't be reached: the queue as last known.
 func (m *model) pruneRefs() tea.Cmd {
 	if !m.prefetch || m.status.Stale != "" || m.status.Failed != "" || m.status.Unwatched != "" {
 		return nil
@@ -155,7 +141,7 @@ func (m *model) pruneRefs() tea.Cmd {
 		return nil
 	}
 	m.refsPruned = &joined
-	for key := range m.refsAt { // back in the queue: fetched again
+	for key := range m.refsAt {
 		if !queued[key] {
 			delete(m.refsAt, key)
 		}

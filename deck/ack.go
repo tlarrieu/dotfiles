@@ -15,16 +15,14 @@ import (
 	"deck/source"
 )
 
-// e on a pull request: its open comments (those its row counts: a bot's
-// risk rating, say) and unresolved threads (a question to someone else, by
-// its latest comment: a reply counts it again) acknowledged, here only (see
-// github_acknowledge): no longer counted, its row dimmed again, still shown
-// (in the Discussion tab, marked). None open, some acknowledged: those open
-// again. Its row's tracker asked again, then its details (as
-// requestReviews's)
+// e on a pull request: its open comments and unresolved threads
+// acknowledged, here only (a reply in a thread counts it again).
+// Acknowledged, they're no longer counted, still shown, marked. None open,
+// some acknowledged: those open again. Its row's tracker asked again, then
+// its details
 func (m *model) acknowledge(r *board.Row) tea.Cmd {
 	pr := fmt.Sprintf("%s#%d", r.Repo, r.Number)
-	tracker := "merge-queue --pr " + pr // mine: see board.Inputs.Mine
+	tracker := "merge-queue --pr " + pr
 	if r.Group == board.Review {
 		tracker = "review-queue"
 	}
@@ -58,16 +56,15 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 	})
 }
 
-// ackedFile: where github_acknowledge keeps the comments acknowledged (see
-// github.AckedFile), a line each: <owner/repo>#<number>, a tab, its id
+// ackedFile: the acknowledged comments' file, a line each:
+// <owner/repo>#<number>, a tab, its id
 func ackedFile() string {
 	return filepath.Join(source.StateHome(), "github", "acknowledged")
 }
 
-// pruneAcked: the comments acknowledged of pull requests no longer listed
-// (merged, closed, no longer mine to review) forgotten, as the board's
-// reloaded, behind it (its lock waited on, e's: not by the loop). Not
-// while GitHub's lists may lack some (unreachable, a tracker failing, no
+// pruneAcked: forgets the acknowledged comments of pull requests no longer
+// listed, behind the board's reload (its lock waited on, not by the loop).
+// Not while GitHub's lists may lack some (unreachable, a tracker failing, no
 // repositories watched): those would be forgotten too
 func (m *model) pruneAcked() tea.Cmd {
 	if m.ackedFile == "" || m.status.Stale != "" || m.status.Failed != "" || m.status.Unwatched != "" {
@@ -86,9 +83,8 @@ func (m *model) pruneAcked() tea.Cmd {
 	}
 }
 
-// pruneAcked: file's lines of pull requests not listed, gone, under its
-// lock (github_acknowledge's too: an e's lines, appended meanwhile, lost
-// otherwise)
+// pruneAcked: drops file's lines of pull requests not listed, under its lock
+// (an e's lines, appended meanwhile, would be lost otherwise)
 func pruneAcked(file string, listed map[string]bool) {
 	lock, err := os.OpenFile(file+".lock", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {

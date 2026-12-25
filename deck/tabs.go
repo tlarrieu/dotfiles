@@ -6,34 +6,20 @@ import (
 	"deck/board"
 )
 
-// The detail pane's tabs, always in the same order: Agent, Jobs (what it
-// runs, right after it: see jobs.go), Overview (Ticket, Issue), Discussion,
-// Code, Pending; each its key but Jobs; ctrl+tab walks them. A row lands on
-// the one its task wants first. The tab chosen holds on that row until the
-// cursor leaves it
+// The detail pane's tabs, in this order. The tab picked holds on its row
+// until the cursor leaves it.
 
-// tabOrder: r's tabs, in their order
 func (m *model) tabOrder(r *board.Row) []int {
 	out := m.tabPriority(r)
 	if m.jobsShown(r) { // never landed on
 		out = append(out, tabJobs)
 	}
-	slices.Sort(out) // the tabs' constants: in that order
+	slices.Sort(out)
 	return out
 }
 
-// tabPriority: r's tabs, in the order the task at hand wants them (the
-// first: landed on, see landTab). Its Agent tab first (when it has something
-// to show), its Pending tab (something in it, see pending.go), then:
-//   - my pull request's (Iterate, Shipping): Overview (its checks,
-//     its description: see overviewTab), Discussion, Code; Discussion first
-//     when it waits on me and its checks don't
-//   - one I review: Overview, Discussion, Code; Discussion first when
-//     a thread of mine waits on me; a bot's: Overview, Code,
-//     Discussion
-//   - a ticket's: Ticket, Discussion (first when a comment waits on me),
-//     its agent's Code; an issue's: Issue, its agent's Code
-//   - local work's: its Code
+// tabPriority: r's tabs, in the order its task wants them: the first is
+// landed on. Agent first when it has something, then Pending.
 func (m *model) tabPriority(r *board.Row) []int {
 	if r == nil {
 		return nil
@@ -42,19 +28,19 @@ func (m *model) tabPriority(r *board.Row) []int {
 	if m.agentTabShown(r) {
 		out = append(out, tabAgent)
 	}
-	if m.pendingShown(r) { // right after its agent's: its work, not pushed yet
+	if m.pendingShown(r) {
 		out = append(out, tabPending)
 	}
-	code := func() []int { // its agent's work: something in it, see codeShown
+	code := func() []int {
 		if m.codeShown(r) {
 			return []int{tabDiff}
 		}
 		return nil
 	}
 	switch p := detailRow(r); {
-	case r.Issue != nil: // its Issue tab: tabMain, see issuePane
+	case r.Issue != nil:
 		return append(append(out, tabMain), code()...)
-	case r.Ticket != nil: // its Ticket tab: tabMain, see ticketPane
+	case r.Ticket != nil:
 		talk := []int{tabMain, tabDiscussion}
 		if d := m.tickets[r.Ticket.ID]; d != nil && ticketTalkWaits(d) {
 			talk = []int{tabDiscussion, tabMain}
@@ -70,16 +56,14 @@ func (m *model) tabPriority(r *board.Row) []int {
 		}
 		return append(out, tabMain, tabDiscussion, tabDiff)
 	}
-	// Mine: its discussion first when it waits on me, its checks not
-	// failing (those first)
+	// Mine: discussion first when it waits on me, unless its checks fail.
 	if d := m.details[detailKey(r)]; d != nil && talkWaits(d, false) && !checksNeedMe(detailRow(r)) {
 		return append(out, tabDiscussion, tabMain, tabDiff)
 	}
 	return append(out, tabMain, tabDiscussion, tabDiff)
 }
 
-// landTab: the tab r opens on, moved to: the one its task wants first (an
-// agent on it: its Agent tab, see tabPriority). -1: no tab at all
+// landTab: the tab r opens on, the first its task wants. -1: no tab at all.
 func (m *model) landTab(r *board.Row) int {
 	if order := m.tabPriority(r); len(order) > 0 {
 		return order[0]
@@ -87,15 +71,14 @@ func (m *model) landTab(r *board.Row) int {
 	return -1
 }
 
-// checksNeedMe: whether my pull request's checks need me: one failed (its
-// merge queue's too), or a conflict holds its merge
+// checksNeedMe: my pull request's checks need me: one failed (its merge
+// queue's too), or a conflict holds the merge.
 func checksNeedMe(r *board.Row) bool {
 	return slices.ContainsFunc(r.Reasons, func(s string) bool { return s == "ci" || s == "conflict" || s == "queue" })
 }
 
-// talkWaits: whether a pull request's discussion waits on me: a thread
-// unresolved, its last word not mine (one I review: a thread I took part
-// in); mine, a comment on it too, past my last (acknowledged: not)
+// talkWaits: whether a pull request's discussion waits on me: an unresolved
+// thread whose last word isn't mine (on one I review: one I took part in).
 func talkWaits(d *detail, review bool) bool {
 	for _, t := range d.Threads {
 		if t.Resolved {
@@ -123,10 +106,10 @@ func talkWaits(d *detail, review bool) bool {
 	return false
 }
 
-// ticketTalkWaits: whether a ticket's discussion waits on me: a thread
-// unresolved, its last word not mine
+// ticketTalkWaits: whether a ticket's discussion waits on me: an unresolved
+// thread, its last word not mine.
 func ticketTalkWaits(d *ticketDetail) bool {
-	last := map[string]ticketComment{} // by thread (its first comment's id)
+	last := map[string]ticketComment{} // by thread: its first comment's id
 	resolved := map[string]bool{}
 	for _, c := range d.Comments {
 		id := c.ID
@@ -147,19 +130,17 @@ func ticketTalkWaits(d *ticketDetail) bool {
 	return false
 }
 
-// tabKeys: each kind of tab's key: a small picker's digits (bépo's
-// unshifted keys too, see pickDigits), $ (left of 1 on bépo) the Agent
-// tab; its pill's glyph, the digit in a circle (md has no dollar in one:
-// its plain one)
+// tabKeys: each tab's key: the picker's digits (bépo's too), $ for the Agent
+// tab. Its glyph: the digit in a circle (md has no $ circle).
 var tabKeys = map[int]pickDigitKey{
-	tabMain:       {pickDigits[0].digit, pickDigits[0].bepo, "󰲠"}, // md numeric 1 circle
-	tabDiscussion: {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"}, // md numeric 2 circle
-	tabDiff:       {pickDigits[2].digit, pickDigits[2].bepo, "󰲤"}, // md numeric 3 circle
-	tabPending:    {pickDigits[3].digit, pickDigits[3].bepo, "󰲦"}, // md numeric 4 circle
+	tabMain:       {pickDigits[0].digit, pickDigits[0].bepo, "󰲠"},
+	tabDiscussion: {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"},
+	tabDiff:       {pickDigits[2].digit, pickDigits[2].bepo, "󰲤"},
+	tabPending:    {pickDigits[3].digit, pickDigits[3].bepo, "󰲦"},
 	tabAgent:      {"$", "$", gDollar},
 }
 
-// tabOfKey: the tab k shows (-1: none)
+// tabOfKey: the tab for key k. -1: none.
 func tabOfKey(k string) int {
 	for t, d := range tabKeys {
 		if k == d.digit || k == d.bepo {
@@ -169,10 +150,8 @@ func tabOfKey(k string) int {
 	return -1
 }
 
-// showTabKind: tab t on the row selected (its key, see tabKeys): shown, held
-// as a ctrl+tab pick, line mode and comment mode left; the list alone (a
-// narrow window): its details full screen on it. The row without it: nothing
-// moves, why said. Already shown: nothing
+// showTabKind: shows tab t on the selected row, held as a ctrl+tab pick. In
+// a narrow window the details go full screen. Refused on a row without it.
 func (m *model) showTabKind(t int) {
 	r := m.selected()
 	if r == nil {
@@ -192,8 +171,6 @@ func (m *model) showTabKind(t int) {
 	m.setTab(t)
 }
 
-// mainName: r's main tab's name (tabMain): its Issue, its Ticket, its
-// Overview
 func mainName(r *board.Row) string {
 	switch {
 	case r.Issue != nil:
@@ -204,7 +181,6 @@ func mainName(r *board.Row) string {
 	return tabNames[tabMain]
 }
 
-// noTab: why r has no tab t
 func (m *model) noTab(r *board.Row, t int) string {
 	switch t {
 	case tabAgent:
@@ -219,7 +195,7 @@ func (m *model) noTab(r *board.Row, t int) string {
 	case tabMain:
 		return "No " + mainName(r) + " tab on local work"
 	}
-	// Code: a pull request's always there; work's, as codeShown has it
+	// Code: always there for a pull request; for work, as codeShown has it.
 	switch d := m.diffs[diffKey(r)]; {
 	case !workDiff(r):
 		return "No Code tab: no work checked out for it"

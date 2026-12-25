@@ -15,25 +15,21 @@ import (
 	"deck/source"
 )
 
-// What's new since I last looked: a row's activity told apart from what it
-// was when I last looked at it (selected, the details shown), its sparkles
-// last of its icons until I do; in its Discussion tab, what was said since
-// my previous look, marked new. A row first seen: seen then (what came
-// before it, not new). Kept across runs (see seenFile)
+// What's new since I last looked at a row: its activity, and in its
+// Discussion tab what was said since, marked new. A row first seen: seen
+// then, nothing new. Kept across runs (seenFile)
 
-// seenMark: when I last looked at a row, its activity then
 type seenMark struct {
 	at  time.Time
 	sig string
 }
 
-// seenKeep: how long a row's mark is kept, not looked at again (it gone:
-// merged, closed)
+// seenKeep: how long a mark is kept while its row isn't looked at (merged or
+// closed rows, say)
 const seenKeep = 30 * 24 * time.Hour
 
-// rowActivity: what tells a row's new activity apart: a pull request's
-// comments and threads counted, a ticket's last update ("": none told, a
-// Sentry issue's, local work's)
+// rowActivity: a pull request's comments and threads, a ticket's last
+// update; "" for none told (a Sentry issue's, local work's)
 func rowActivity(r *board.Row) string {
 	switch {
 	case r.Ticket != nil:
@@ -44,13 +40,11 @@ func rowActivity(r *board.Row) string {
 	return ""
 }
 
-// unseen: r's activity new since I last looked at it (not while I do)
 func (m *model) unseen(r *board.Row) bool {
 	e, ok := m.seen[r.Key]
 	return ok && r.Key != m.looking && e.sig != rowActivity(r)
 }
 
-// seedSeen: the rows not seen yet, seen now (as they are)
 func (m *model) seedSeen() {
 	added := false
 	for _, r := range m.rows {
@@ -66,9 +60,8 @@ func (m *model) seedSeen() {
 	}
 }
 
-// look: after each message, the row I look at (selected, the details
-// shown) seen: when I last did kept for its tab (lookSince), its mark now;
-// while I look, its activity as it comes
+// look: after each message, marks the row I look at as seen; while I look,
+// its activity is seen as it comes
 func (m *model) look() {
 	cur := ""
 	r := m.selected()
@@ -92,8 +85,8 @@ func (m *model) look() {
 	}
 }
 
-// newSince: said after since (my previous look at its row; zero: none),
-// a mark after its head; mine (from deck or not): never new
+// newSince: said after since (my previous look at its row; zero: none); mine
+// (from deck or not) are never new
 func newSince(at, since time.Time, mine bool) string {
 	if mine || since.IsZero() || !at.After(since) {
 		return ""
@@ -101,13 +94,12 @@ func newSince(at, since time.Time, mine bool) string {
 	return accent.Render(" · new")
 }
 
-// seenFile: where the marks are kept, a line each: its row's key, when, its
-// activity, tab apart
+// seenFile: where the marks are kept, a line each: row key, when, activity,
+// tab-separated
 func seenFile() string {
 	return filepath.Join(source.StateHome(), "deck", "seen")
 }
 
-// loadSeen: the marks kept (none: none yet)
 func loadSeen(file string) map[string]seenMark {
 	out := map[string]seenMark{}
 	readMarks(file, func(key, a, b string) {
@@ -118,8 +110,8 @@ func loadSeen(file string) map[string]seenMark {
 	return out
 }
 
-// readMarks: a marks file's lines (seen's, levels'), each its key and
-// two fields, tab apart (others: skipped); none: none
+// readMarks: a marks file's lines: key and two tab-separated fields (others
+// skipped)
 func readMarks(file string, each func(key, a, b string)) {
 	f, err := os.Open(file)
 	if err != nil {
@@ -134,8 +126,6 @@ func readMarks(file string, each func(key, a, b string)) {
 	}
 }
 
-// writeMarks: a marks file written over with lines, sorted (its
-// directory made)
 func writeMarks(file string, lines []string) {
 	sort.Strings(lines)
 	if os.MkdirAll(filepath.Dir(file), 0o700) != nil {
@@ -144,12 +134,11 @@ func writeMarks(file string, lines []string) {
 	_ = files.Write(file, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 }
 
-// saveSeen: the marks to keep, on the clock's next tick: a row looked at on
-// each move of the cursor, their file written over each time else
+// saveSeen: marks are kept on the clock's next tick, not at once
 func (m *model) saveSeen() { m.seenDirty = true }
 
-// flushSeen: the marks kept (but those seenKeep old), when they're kept
-// (m.seenFile: "" in tests, a snapshot), changed since they last were
+// flushSeen: the marks kept, but those older than seenKeep; "" seenFile: not
+// kept (as in tests)
 func (m *model) flushSeen() {
 	if !m.seenDirty || m.seenFile == "" {
 		return
@@ -164,11 +153,10 @@ func (m *model) flushSeen() {
 	writeMarks(m.seenFile, lines)
 }
 
-// sessions: the tickets whose agent (Linear's, delegated to) is done since
-// I last looked at them needing me, as my own agents do once done; looked
-// at (on either of its rows: the stages', the projects'), as the board
-// had it. Not looked at ever: as the board has it (a session done before
-// deck knew it, not new)
+// sessions: the tickets whose delegated agent is done since I last looked,
+// needing me, as my own agents do; looked at on either of its rows. Never
+// looked at: as the board has it (a session done before deck knew it, not
+// new)
 func (m *model) sessions() {
 	if m.sessionBase == nil {
 		m.sessionBase = map[*board.Row]board.Level{}
@@ -188,15 +176,13 @@ func (m *model) sessions() {
 			}
 		}
 	}
-	for r := range m.sessionBase { // rows no longer listed
+	for r := range m.sessionBase {
 		if !listed[r] {
 			delete(m.sessionBase, r)
 		}
 	}
 }
 
-// sessionDone: whether r's ticket's agent session is done since I last
-// looked at it (not looking now)
 func (m *model) sessionDone(r *board.Row) bool {
 	t := r.Ticket
 	if t == nil || t.Session != "done" || r.Key == m.looking {

@@ -16,13 +16,12 @@ import (
 	"deck/clean"
 )
 
-// What an agent of the daemon's runs on: its model (m, or /model in its
-// prompt), its permission mode (M, /mode, or shift+tab in its prompt: the
-// next one), its effort (E, /effort). Told in the bottom line, its row
-// selected
+// What an agent of the daemon's runs on: model (m, or /model in its prompt),
+// permission mode (M, /mode, or shift+tab in its prompt: the next one),
+// effort (E, /effort). Told in the bottom line
 
-// agentModes: the permission modes to pick from, as Claude names them, as told,
-// what each does; shift+tab goes through the first three
+// agentModes: the permission modes to pick from, as Claude names them;
+// shift+tab goes through the first three
 var agentModes = []pickItem{
 	{value: "default", label: "Ask first", note: "asks before it edits or runs what no rule allows"},
 	{value: "acceptEdits", label: "Accept edits", note: "edits files without asking"},
@@ -32,12 +31,11 @@ var agentModes = []pickItem{
 
 const modesCycled = 3
 
-// effortNotes: what each level is for
 var effortNotes = map[string]string{"low": "the fastest: simple tasks", "medium": "a balance", "high": "thinks longer: harder tasks",
 	"xhigh": "longer still", "max": "as long as it takes: the slowest"}
 
 // effortStyle: a level's color, dim all: none for the lowest (or one we
-// don't know), then hotter and hotter
+// don't know)
 func effortStyle(level string) lipgloss.Style {
 	switch level {
 	case "medium":
@@ -52,14 +50,13 @@ func effortStyle(level string) lipgloss.Style {
 	return dim
 }
 
-// modeStyle: a permission mode's color: cyan, auto's dim
 func modeStyle(mode string) lipgloss.Style {
 	return cyan.Faint(mode == "auto")
 }
 
-// setting: a prompt that sets what an agent runs on: /model, /mode or
-// /effort, alone (value "": to pick) or with what it's to be; or about its
-// MCP servers, /mcp; or what it cost, /cost (/usage, to Claude: see cost.go)
+// setting: a prompt setting what an agent runs on: /model, /mode or /effort,
+// alone (value "": to pick) or with what it's to be; /mcp and /cost too
+// (/usage goes to Claude)
 func setting(text string) (what, value string, ok bool) {
 	name, value, _ := strings.Cut(text, " ")
 	switch name {
@@ -69,7 +66,6 @@ func setting(text string) (what, value string, ok bool) {
 	return "", "", false
 }
 
-// askAgentd: helper run, what the daemon told
 func askAgentd(sh func(string, ...string) (string, error), helper string, args ...string) (wire.Reply, error) {
 	var r wire.Reply
 	out, err := sh(helper, args...)
@@ -79,7 +75,7 @@ func askAgentd(sh func(string, ...string) (string, error), helper string, args .
 	return r, err
 }
 
-// ours: whether r has an agent of the daemon's, else said: in a terminal,
+// ours: whether r has an agent of the daemon's; else said, in a terminal,
 // what to do there
 func (m *model) ours(r *board.Row, there string) bool {
 	switch {
@@ -93,7 +89,6 @@ func (m *model) ours(r *board.Row, there string) bool {
 	return true
 }
 
-// agentOptions: what session's agent can be told, as the daemon says
 func agentOptions(sh func(string, ...string) (string, error), session string) (wire.Reply, error) {
 	r, err := askAgentd(sh, "agent_options", session)
 	if err == nil && (r.Options == nil || len(r.Agents) == 0) {
@@ -102,7 +97,6 @@ func agentOptions(sh func(string, ...string) (string, error), session string) (w
 	return r, err
 }
 
-// settleMsg: what r's agent can be set to (what: model, mode, effort), to pick
 type settleMsg struct {
 	row     *board.Row
 	session string
@@ -111,8 +105,6 @@ type settleMsg struct {
 	err     error
 }
 
-// settle: a picker of the models r's agent can run on, of its permission
-// modes, or of the efforts its model takes
 func (m *model) settle(r *board.Row, what string) tea.Cmd {
 	if !m.ours(r, "set") {
 		return nil
@@ -169,7 +161,7 @@ func (m *model) gotSettle(msg settleMsg) tea.Cmd {
 	return nil
 }
 
-// setAgent: session's what now value (told as name)
+// setAgent: session's what set to value, told as name
 func (m *model) setAgent(session, what, value, name string) tea.Cmd {
 	sh := m.sh
 	return func() tea.Msg {
@@ -180,8 +172,6 @@ func (m *model) setAgent(session, what, value, name string) tea.Cmd {
 	}
 }
 
-// nextMode: session's agent on the next mode of those shift+tab goes
-// through
 func (m *model) nextMode(session string) tea.Cmd {
 	l := m.live
 	if l == nil || l.session != session {
@@ -192,12 +182,11 @@ func (m *model) nextMode(session string) tea.Cmd {
 	return m.setAgent(session, "mode", next.value, next.label)
 }
 
-// runningMsg: the daemon's agents, what each runs on, by session
 type runningMsg map[string]wire.Info
 
-// askRunning: each second, the row selected an agent's, whatever its tab:
-// the daemon asked what its agents run on (not watched for it: watching
-// tells it the agent's on screen, its "done" then not notified)
+// askRunning: each second, for the selected row's agent, whatever its tab.
+// Not watched: watching tells it the agent's on screen, its "done" then not
+// notified
 func (m *model) askRunning() tea.Cmd {
 	r := m.selected()
 	if m.where == nil || m.runningAsked || r == nil || r.Session == "" { // nil: the demo
@@ -225,11 +214,9 @@ func (m *model) gotRunning(msg runningMsg) {
 	}
 }
 
-// runsOn: what the selected row's agent runs on, as the bottom line tells
-// it, when known ("": not, or no agent of the daemon's): its model, dim, its
-// effort, by its level, its mode but asking first, what its session cost,
-// dim, the version of its harness installed since it was started, if one was
-// (R: on it)
+// runsOn: what the selected row's agent runs on, as the bottom line tells it
+// ("": none, or no agent of the daemon's). A newer harness version,
+// installed since it started, if one was (R: on it)
 func (m *model) runsOn() string {
 	r := m.selected()
 	if r == nil || r.Session == "" {

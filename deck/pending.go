@@ -11,17 +11,15 @@ import (
 )
 
 // The Pending tab: the work in a row's checkout not on origin yet, to review
-// before it goes: its commits no remote branch has, what's uncommitted,
-// files untracked (as added), as one diff (work_pending), its files as the
-// Code tab's. Right after the Agent tab, shown only with something in it. A
-// branch never pushed, or nothing of its own on origin (the default branch):
-// all its work (the Code tab's, then: that one not shown, see codeShown). A
-// pull request's row: its agent's checkout's. Fetched as the pane shows the
-// row, whatever its tab (its pill: there or not), again past diffFresh (its
-// checkout's row changed: at once, see setRows)
+// before it goes: its unpushed commits, uncommitted changes and untracked
+// files, as one diff. Shown only with something in it, right after the Agent
+// tab. A branch never pushed, or with nothing of its own on origin (the
+// default branch): all its work, on the Code tab instead (codeShown). A pull
+// request's row: its agent's checkout's. Fetched as the pane shows the row,
+// past diffFresh (at once when its checkout's row changes: see setRows)
 
-// pendingDir: the checkout r's pending work is in ("": none): its own;
-// a pull request's, the one under it its agent's in (else the only one)
+// pendingDir: the checkout r's pending work is in ("": none); a pull
+// request's, its agent's, else the only one
 func (m *model) pendingDir(r *board.Row) string {
 	if r == nil {
 		return ""
@@ -48,7 +46,6 @@ func (m *model) pendingDir(r *board.Row) string {
 	return ""
 }
 
-// pendingKey: what r's pending work is kept by, in diffs ("": none)
 func pendingKey(dir string) string {
 	if dir == "" || !dirExists(dir) {
 		return ""
@@ -56,20 +53,17 @@ func pendingKey(dir string) string {
 	return "pending:" + dir
 }
 
-// pendingOf: r's pending work, as fetched (nil: not yet, or none)
 func (m *model) pendingOf(r *board.Row) *rowDiff {
 	return m.diffs[pendingKey(m.pendingDir(r))]
 }
 
-// pendingAwaited: whether r's work's pending work is still to be fetched
-// (its checkout there, see pendingKey)
 func (m *model) pendingAwaited(r *board.Row) bool {
 	return workDiff(r) && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil
 }
 
-// pendingShown: whether r has its Pending tab: fetched, something in it
-// (or why it failed); local work's there already while it's fetched (its
-// pill not showing up late, the tabs shifting under it: see codeShown)
+// pendingShown: whether r has its Pending tab: fetched, something in it, or
+// why it failed. Local work's is there already while it's fetched, so the
+// tabs don't shift under it
 func (m *model) pendingShown(r *board.Row) bool {
 	if m.pendingAwaited(r) {
 		return true
@@ -78,8 +72,8 @@ func (m *model) pendingShown(r *board.Row) bool {
 	return d != nil && (d.err != "" || len(d.files)+d.left > 0)
 }
 
-// fetchPending: the shown row's pending work, the pane showing it, when
-// missing or past diffFresh (failed: errRetry)
+// fetchPending: the shown row's pending work, when missing or past diffFresh
+// (failed: errRetry)
 func (m *model) fetchPending() tea.Cmd {
 	dir := m.pendingDir(m.selected())
 	key := pendingKey(dir)
@@ -108,10 +102,9 @@ func (m *model) fetchPending() tea.Cmd {
 	}
 }
 
-// pendingContent: the Pending tab's lines, r's
 func (m *model) pendingContent(r *board.Row, width int) []string {
 	d := m.pendingOf(r)
-	m.paneHunks, m.paneFiles = nil, nil // its own, once built: see diffBuilt
+	m.paneHunks, m.paneFiles = nil, nil // its own, once built
 	switch {
 	case d == nil:
 		return underCard([]string{m.spin.View() + " " + blue.Render("reading "+filepath.Base(m.pendingDir(r)))}, width)
@@ -122,7 +115,6 @@ func (m *model) pendingContent(r *board.Row, width int) []string {
 	return m.diffBuilt(r, tabPending, width, d, threads, m.searchView(codeView{focus: m.full()}))
 }
 
-// pendingCount: the Pending tab's pill's count, its files (" 3")
 func (m *model) pendingCount(r *board.Row) string {
 	if d := m.pendingOf(r); d != nil && d.err == "" {
 		return pillCount(len(d.files) + d.left)

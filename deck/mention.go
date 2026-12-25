@@ -10,36 +10,28 @@ import (
 	"deck/board"
 )
 
-// @ in a comment's prompt: the people to mention, those matching what's
-// typed after it listed under the input, the conversation's first, then
-// teammates, then anyone; tab (enter) writes the one picked (GitHub: @login;
-// Linear: @username, as its MCP's save_comment takes a mention), ctrl+n,
-// ctrl+p (↓, ↑) move, esc closes the list (the prompt open still)
+// Mentions: the @ picker in a comment's prompt. GitHub: @login; Linear:
+// @username, as its MCP's save_comment takes it. esc closes the list, the
+// prompt stays open.
 
-// person: someone to mention
 type person struct {
-	handle string // shown after @: a login, a Linear username (else their name)
+	handle string // after @: a login, or a Linear username (else their name)
 	name   string
-	insert string // what's written, picked
+	insert string
 	tier   int
-	kind   string // "" a person, a team (GitHub's), a bot (deck's github.bots, Linear's agents): its glyph
+	kind   string // "": a person; team; bot (GitHub's github.bots, Linear's agents).
 }
 
-// kindGlyphs: before each one to mention, what it is: a person, a team, a
-// bot (as the reviewers picker, the assignees' tell them)
 var kindGlyphs = map[string]string{"": gAssignee, "team": gReviewTeam, "bot": gAppUser}
 
-// The tiers, in order: in the conversation, a teammate (a team of mine's,
-// on GitHub; the ticket's team's, on Linear), anyone; each's note
+// tierNotes: the tiers' notes: in the thread, teammate (my teams on GitHub,
+// the ticket's team on Linear), anyone.
 var tierNotes = []string{"in the thread", "teammate", ""}
 
-// mentionsShown: the matches listed at most
 const mentionsShown = 8
 
-// mentionsFor: who r's comments can mention, as its lists kept tell (see
-// cachedList), asked as the prompt needs them; and its list read behind,
-// not kept yet (or kept without Linear's usernames: a mention needs
-// them)
+// mentionsFor: who r's comments can mention. Lists kept without Linear's
+// usernames are read again: a mention needs them.
 func (m *model) mentionsFor(r *board.Row) (func() []person, tea.Cmd) {
 	var read tea.Cmd
 	if r.Ticket != nil {
@@ -85,8 +77,8 @@ func (m *model) mentionsFor(r *board.Row) (func() []person, tea.Cmd) {
 	}, read
 }
 
-// usernames: whether a team's members, as kept, have their usernames (a
-// fourth field: linear_members's since mentions)
+// usernames: whether the kept members have usernames: a fourth field, added
+// for mentions.
 func usernames(lines []string) bool {
 	for _, l := range lines {
 		if l != "" {
@@ -96,10 +88,9 @@ func usernames(lines []string) bool {
 	return true
 }
 
-// linearPeople: a team's members, me left out: those who said something
-// (said, by their name) first, then the others (its team's). Their mention:
-// @ their username (a profile's link is no mention, just a link), else (no
-// username kept) @ their name, as text
+// linearPeople: a team's members, me left out, those who said something
+// first. Mention: @ their username (a profile's link is no mention), else @
+// their name, as text.
 func linearPeople(lines []string, said map[string]bool) []person {
 	var out []person
 	for _, l := range lines {
@@ -108,7 +99,7 @@ func linearPeople(lines []string, said map[string]bool) []person {
 			continue
 		}
 		p := person{handle: f[1], name: f[1], insert: "@" + f[1], tier: 1}
-		if f[2] == "agent" { // linear.agents: delegated to, mentioned too
+		if f[2] == "agent" { // agents: delegated to, mentioned too
 			p.kind = "bot"
 		}
 		if len(f) > 3 && f[3] != "-" && f[3] != "" {
@@ -122,9 +113,8 @@ func linearPeople(lines []string, said map[string]bool) []person {
 	return out
 }
 
-// outsiders: those who commented on a ticket out of its team's members
-// (lines, see linear_members): someone of support's, say, on one of mine. In
-// the thread, mentioned by their username, else by name; me left out
+// outsiders: who commented on a ticket, not of its team: mentioned by
+// username, else by name. Me left out.
 func outsiders(lines []string, comments []ticketComment) []person {
 	members := map[string]bool{}
 	for _, l := range lines {
@@ -138,7 +128,7 @@ func outsiders(lines []string, comments []ticketComment) []person {
 		if c.Mine || name == "" || members[lower(name)] {
 			continue
 		}
-		members[lower(name)] = true // once
+		members[lower(name)] = true
 		p := person{handle: name, name: name, insert: "@" + name}
 		if c.Author.Username != "" {
 			p.handle, p.insert = c.Author.Username, "@"+c.Author.Username
@@ -148,9 +138,8 @@ func outsiders(lines []string, comments []ticketComment) []person {
 	return out
 }
 
-// githubPeople: an organization's people and teams, me left out: those who
-// said something (said, by login) first, my teammates and teams, the others.
-// A team mentioned as GitHub has it, @org/slug
+// githubPeople: an org's people and teams, me left out, those who said
+// something first. A team is mentioned as @org/slug.
 func githubPeople(lines []string, said map[string]bool, org string) []person {
 	var out []person
 	for _, l := range lines {
@@ -171,7 +160,7 @@ func githubPeople(lines []string, said map[string]bool, org string) []person {
 		switch {
 		case said[lower(f[1])]:
 			p.tier = 0
-		case f[3] == "teammate", f[3] == "mine": // mine: a team of mine
+		case f[3] == "teammate", f[3] == "mine":
 			p.tier = 1
 		}
 		out = append(out, p)
@@ -179,9 +168,8 @@ func githubPeople(lines []string, said map[string]bool, org string) []person {
 	return out
 }
 
-// matching: those of people q matches (any case): the start of their
-// handle or of a word of their name first, then anywhere in either; by
-// tier, then so, then by handle
+// matching: people q matches, any case. Handle or name-word start first,
+// then anywhere; by tier, then by handle.
 func matching(people []person, q string) []person {
 	q = lower(q)
 	type hit struct {
@@ -219,8 +207,6 @@ func matching(people []person, q string) []person {
 	return out
 }
 
-// wordPrefix: whether a word of s (split at spaces, dots, dashes,
-// underscores) starts with q
 func wordPrefix(s, q string) bool {
 	for _, word := range strings.FieldsFunc(s, func(r rune) bool { return !mentionRune(r) || r == '.' || r == '-' || r == '_' }) {
 		if strings.HasPrefix(word, q) {
@@ -230,19 +216,16 @@ func wordPrefix(s, q string) bool {
 	return false
 }
 
-// mentionRune: whether r can be in what's typed after @
 func mentionRune(r rune) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '.' || r == '-' || r == '_'
 }
 
-// mentionAt: the @word the cursor ends, what's typed after its @, where
-// that @ is (its line, its column, in runes, as "line:column"); ok: one
-// there (its @ starting a word: not an email's)
+// mentionAt: the @word the cursor ends, its position as "line:column" in
+// runes. The @ must start a word: not an email's.
 func (a *ask) mentionAt() (q, at string, ok bool) {
 	return a.wordAt('@', mentionRune, 0)
 }
 
-// cursorLine: the line the cursor's on, its column there, in runes
 func (a *ask) cursorLine() (line []rune, col int) {
 	lines := strings.Split(a.input.Value(), "\n")
 	row := a.input.Line()
@@ -254,11 +237,9 @@ func (a *ask) cursorLine() (line []rune, col int) {
 	return line, min(li.StartColumn+li.ColumnOffset, len(line))
 }
 
-// wordAt: the word the cursor ends, after sigil (@, :), its runes part's,
-// least of them typed at least: what's typed after sigil, where sigil is
-// (its line, its column, in runes, as "line:column"); ok: one there, sigil
-// starting a word (after a space, an opening bracket or quote; not an
-// email's @, a time's :)
+// wordAt: the word the cursor ends, after sigil (@, :), as mentionAt. The
+// sigil starts a word: after a space, an opening bracket or quote; not an
+// email's @, a time's :.
 func (a *ask) wordAt(sigil rune, part func(rune) bool, least int) (q, at string, ok bool) {
 	line, col := a.cursorLine()
 	i := col
@@ -271,21 +252,20 @@ func (a *ask) wordAt(sigil rune, part func(rune) bool, least int) (q, at string,
 	return string(line[i:col]), itoa(a.input.Line()) + ":" + itoa(i-1), true
 }
 
-// mentions: those matching the @word the cursor ends, listed (none: no
-// people known, no such word, or its list closed, esc); the pick back on
-// the first, the word changed
+// mentions: people matching the @word the cursor ends. The pick goes back to
+// the first when the word changes.
 func (a *ask) mentions() []person {
 	if a.people == nil {
 		return nil
 	}
 	q, at, ok := a.mentionAt()
-	if !ok || at != a.mentionShut { // left, or gone: the one esc closed forgotten, an @ there anew lists them again
+	if !ok || at != a.mentionShut { // esc's word is forgotten once left or gone
 		a.mentionShut = ""
 	}
 	if !ok || at == a.mentionShut {
 		return nil
 	}
-	if len(a.folks) == 0 { // its list read since, maybe
+	if len(a.folks) == 0 {
 		a.folks = a.people()
 	}
 	if at+q != a.mentionQ {
@@ -297,8 +277,8 @@ func (a *ask) mentions() []person {
 	return found
 }
 
-// mentionKey: msg, the list open: moving in it, picking, closing it;
-// handled or not
+// mentionKey: keys with the list open: moving, picking, closing. Reports
+// whether handled.
 func (a *ask) mentionKey(msg tea.KeyMsg) bool {
 	found := a.mentions()
 	if len(found) == 0 {
@@ -309,7 +289,7 @@ func (a *ask) mentionKey(msg tea.KeyMsg) bool {
 		a.mentionSel = min(a.mentionSel+1, len(found)-1)
 	case "ctrl+p", "up":
 		a.mentionSel = max(a.mentionSel-1, 0)
-	case "tab", "enter": // enter: picks, never sends while listed
+	case "tab", "enter": // enter picks, never sends, while listed
 		a.mention(found[a.mentionSel])
 	case "esc":
 		_, a.mentionShut, _ = a.mentionAt()
@@ -319,7 +299,6 @@ func (a *ask) mentionKey(msg tea.KeyMsg) bool {
 	return true
 }
 
-// mention: the @word the cursor ends, p's mention instead, a space after
 func (a *ask) mention(p person) {
 	q, _, _ := a.mentionAt()
 	for range len([]rune(q)) + 1 {
@@ -329,8 +308,6 @@ func (a *ask) mention(p person) {
 	a.fit()
 }
 
-// mentionLines: the list under the input: each match's glyph (a person, a
-// team, a bot), its @handle, its name and tier dimmed, the one picked in the accent, its row shaded
 func (a *ask) mentionLines(found []person, width int) []string {
 	longest := 0
 	for _, p := range found {
@@ -338,7 +315,7 @@ func (a *ask) mentionLines(found []person, width int) []string {
 	}
 	out := []string{""}
 	for i, p := range found {
-		handle := pad("@"+p.handle, longest) // no mark before it: its row shaded tells the cursor
+		handle := pad("@"+p.handle, longest)
 		if i == a.mentionSel {
 			handle = accent.Render(handle)
 		}
@@ -352,7 +329,7 @@ func (a *ask) mentionLines(found []person, width int) []string {
 			about = strings.TrimPrefix(about+" · "+note, " · ")
 		}
 		line := handle + "  " + dim.Render(cut(about, max(width-longest-4, 1)))
-		if i == a.mentionSel { // shaded, as the list's
+		if i == a.mentionSel {
 			line = shade(line, width, cursorRow)
 		}
 		out = append(out, line)

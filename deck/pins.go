@@ -11,10 +11,8 @@ import (
 	"deck/board"
 )
 
-// gp, wherever: the Linear spaces (projects, team boards) to pin, ticked,
-// those pinned already ticked, as the projects' view orders them; picked:
-// pinned (linear.pinned, see board.PinnedSpaces), those kept in their
-// order, those added after them, the view sorted again at once
+// gp: the Linear spaces to pin, the pinned ones ticked; picked: saved as
+// linear.pinned, those kept in their order, the others after them
 func (m *model) pinSpaces() tea.Cmd {
 	if len(m.status.Spaces) == 0 {
 		m.say("No project listed (linear-projects): none to pin")
@@ -35,7 +33,7 @@ func (m *model) pinSpaces() tea.Cmd {
 		}
 		var pinned []string
 		seen := map[string]bool{}
-		for _, name := range board.PinnedSpaces() { // those listed no more: kept, pinned again once back
+		for _, name := range board.PinnedSpaces() {
 			if k := strings.ToLower(name); !seen[k] && (picked[k] || !m.listed(name)) {
 				pinned, seen[k] = append(pinned, name), true
 			}
@@ -61,7 +59,6 @@ func (m *model) pinSpaces() tea.Cmd {
 	return nil
 }
 
-// listed: whether a space by that name (any case) is listed
 func (m *model) listed(name string) bool {
 	for _, s := range m.status.Spaces {
 		if strings.EqualFold(s.Name, name) {
@@ -71,8 +68,7 @@ func (m *model) listed(name string) bool {
 	return false
 }
 
-// applyPins: the spaces ordered again, pinned as pinned names them, their
-// rows with them (each space's as it was), at once
+// applyPins: the spaces, and their rows, ordered again at once
 func (m *model) applyPins(pinned []string) {
 	var tickets []*board.Row
 	for _, r := range m.rows {
@@ -85,7 +81,7 @@ func (m *model) applyPins(pinned []string) {
 	for i, s := range m.status.Spaces {
 		at[s.Key] = i
 	}
-	var rows []*board.Row // the others as they were, then the spaces' (as Load puts them)
+	var rows []*board.Row
 	for _, r := range m.rows {
 		if r.Group != board.Projects {
 			rows = append(rows, r)

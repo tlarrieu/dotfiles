@@ -9,23 +9,19 @@ import (
 	"deck/source"
 )
 
-// prMarks: pull requests marked so (their noise hidden: see noise.go),
-// by key, since when; kept
-// across runs in file ("": not kept, tests), a line each (its key, when,
-// tab apart, see readMarks), those prMarkKeep old dropped
+// prMarks: pull requests marked so (noise hidden), by key, since when. Kept
+// across runs in a file, a line each, tab apart; "": not kept, in tests.
+// Those older than prMarkKeep are dropped.
 type prMarks struct {
 	file string
 	at   map[string]time.Time
 }
 
-// prMarkKeep: how long a pull request stays marked, unseen (merged,
-// closed)
+// prMarkKeep: how long a pull request stays marked, unseen (merged, closed)
 const prMarkKeep = 30 * 24 * time.Hour
 
-// prMarksFile: where marks named so are kept, in deck's state
 func prMarksFile(name string) string { return filepath.Join(source.StateHome(), "deck", name) }
 
-// loadPRMarks: the marks kept in file (none: none)
 func loadPRMarks(file string) prMarks {
 	p := prMarks{file: file, at: map[string]time.Time{}}
 	readMarks(file, func(key, a, _ string) {
@@ -41,7 +37,7 @@ func (p *prMarks) on(key string) bool {
 	return ok
 }
 
-// toggle: key marked, or no more, the file written over at once
+// toggle: key marked, or unmarked. The file is written at once.
 func (p *prMarks) toggle(key string, now time.Time) {
 	if p.at == nil {
 		p.at = map[string]time.Time{}

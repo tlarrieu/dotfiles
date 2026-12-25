@@ -13,26 +13,21 @@ import (
 	"deck/work"
 )
 
-// What the selected row's checkout has uncommitted, beside its branch in the
-// bottom line, drawn as my nvim's statusline does a buffer's: lines added,
-// changed, removed since the last commit, staged or not: asked git as it's
-// selected, then every dirtyEvery, whatever its repository (local-work, the
-// rows' own count, knows those watched alone, their default branch aside,
-// and lags). The rows of agents too, whatever's selected
+// The selected row's uncommitted changes, beside its branch, as nvim's
+// statusline draws them. Counted when selected, then every dirtyEvery.
+// Agents' checkouts too.
 
-// dirtyEvery: how often it's counted; dirtyShare: at least that
-// many times as long as counting takes (a large repository's, its files
-// untracked looked for everywhere, on several cores at once: a second of
-// them, each half a minute)
+// dirtyEvery: how often a checkout is counted. dirtyShare: waits at least
+// that many times as long as a count takes (a large repository's runs on
+// several cores).
 const (
-	dirtyEvery = 2 * time.Second
-	dirtyShare = 45
-	// agentsEvery: as dirtyEvery, of the other rows' agents' checkouts
+	dirtyEvery  = 2 * time.Second
+	dirtyShare  = 45
 	agentsEvery = 10 * time.Second
 )
 
-// dirty: what's uncommitted in row key's checkout (no files: nothing, or
-// not known), as last counted; next: when it's due again; asking: now
+// dirty: a checkout's changes as last counted. No files: nothing, or not
+// known.
 type dirty struct {
 	key string
 	work.Changes
@@ -40,22 +35,20 @@ type dirty struct {
 	asking bool
 }
 
-// dirtyMsg: row key's counted, in dir, in took (failed: none)
 type dirtyMsg struct {
 	key string
 	dirCount
 }
 
-// dirCount: what dir has uncommitted, counted in took (failed: not told)
+// dirCount: what dir has uncommitted. failed: not told.
 type dirCount struct {
 	dir     string
 	changes work.Changes
 	took    time.Duration
 	failed  bool
-	next    time.Time // when it's due again
+	next    time.Time
 }
 
-// countIn: dir's changes counted
 func countIn(sh func(string, ...string) (string, error), dir string) dirCount {
 	c, start := dirCount{dir: dir}, time.Now()
 	out, err := sh("work_uncommitted", dir)
@@ -66,11 +59,10 @@ func countIn(sh func(string, ...string) (string, error), dir string) dirCount {
 	return c
 }
 
-// countedMsg: an agent's checkout counted
 type countedMsg dirCount
 
-// agentDirs: the agents' checkouts, each the row told its changes: its
-// agent's (a pull request's, its own), else its ticket's, its issue's
+// agentDirs: each agent's checkout, mapped to the row its changes are told
+// on.
 func (m *model) agentDirs() map[*board.Row]string {
 	rows := map[string]*board.Row{}
 	for _, r := range m.rows {
@@ -87,9 +79,8 @@ func (m *model) agentDirs() map[*board.Row]string {
 	return out
 }
 
-// countAgents: the agents' checkouts' changes counted, the longest due
-// first, one at a time (the selected row's, countDirty's, beside it); none
-// behind neovim
+// countAgents: counts the agents' checkouts, the longest due first, one at a
+// time; none behind neovim.
 func (m *model) countAgents() tea.Cmd {
 	if m.nvimUp || m.counting {
 		return nil
@@ -116,7 +107,7 @@ func (m *model) gotCounted(msg countedMsg) tea.Cmd {
 	return m.countAgents()
 }
 
-// keepCount: c kept, on its rows at once; failed: as last counted
+// keepCount: keeps c on its rows at once. failed: the last count stays.
 func (m *model) keepCount(c dirCount) {
 	c.next = time.Now().Add(max(agentsEvery, dirtyShare*c.took))
 	if was, ok := m.counts[c.dir]; c.failed && ok {
@@ -129,8 +120,7 @@ func (m *model) keepCount(c dirCount) {
 	m.tellCounts()
 }
 
-// tellCounts: the agents' rows with their checkout's changes as counted
-// here, over local-work's
+// tellCounts: the agents' rows get their counted changes, over local-work's.
 func (m *model) tellCounts() {
 	if len(m.counts) == 0 {
 		return
@@ -142,8 +132,7 @@ func (m *model) tellCounts() {
 	}
 }
 
-// checkoutOf: where r's work is checked out (a pull request's: its agent's,
-// see pendingDir; an agent's: its worktree); "": nowhere here
+// checkoutOf: where r's work is checked out. "": nowhere here.
 func (m *model) checkoutOf(r *board.Row) string {
 	if r == nil {
 		return ""
@@ -158,8 +147,8 @@ func (m *model) checkoutOf(r *board.Row) string {
 	return dir
 }
 
-// countDirty: the selected row's changes counted, once due (another row:
-// at once), one count at a time; none behind neovim
+// countDirty: counts the selected row's changes when due (a new row: at
+// once). One count at a time; none behind neovim.
 func (m *model) countDirty() tea.Cmd {
 	r, d := m.selected(), &m.dirty
 	if r == nil || m.nvimUp || d.asking || d.key == r.Key && time.Now().Before(d.next) {
@@ -180,26 +169,24 @@ func (m *model) countDirty() tea.Cmd {
 
 func (m *model) gotDirty(msg dirtyMsg) tea.Cmd {
 	m.dirty.asking = false
-	m.keepCount(msg.dirCount)                            // its row, an agent's: the same
-	if r := m.selected(); r == nil || r.Key != msg.key { // another row since: its own
+	m.keepCount(msg.dirCount)
+	if r := m.selected(); r == nil || r.Key != msg.key {
 		return m.countDirty()
 	}
-	if !msg.failed { // else as last counted
+	if !msg.failed {
 		m.dirty.Changes = msg.changes
 	}
 	m.dirty.next = time.Now().Add(max(dirtyEvery, dirtyShare*msg.took))
 	return nil
 }
 
-// changeMark: a part of a checkout's changes as drawn, its color
 type changeMark struct {
 	text  string
 	style lipgloss.Style
 }
 
-// changeMarks: a checkout's changes, as nvim's statusline draws them: +added
-// ~changed -removed, those there are; no line of them (an empty file, a
-// binary, a mode; not told): its files, counted. count: how a number's written
+// changeMarks: +added ~changed -removed, as nvim's statusline draws them. No
+// line counts (an empty file, a binary, a mode): the files count instead.
 func changeMarks(count func(int) string, files, added, changed, removed int) []changeMark {
 	var out []changeMark
 	for _, c := range []struct {
@@ -217,8 +204,6 @@ func changeMarks(count func(int) string, files, added, changed, removed int) []c
 	return out
 }
 
-// shortCount: n, thousands as such (1k), for the list: its column is as wide
-// as its widest row's, titles cut for it
 func shortCount(n int) string {
 	if n >= 1000 {
 		return itoa(n/1000) + "k"
@@ -226,8 +211,8 @@ func shortCount(n int) string {
 	return itoa(n)
 }
 
-// dirtyMark: the selected row's changes, for the bottom line ("": none, or
-// not counted yet)
+// dirtyMark: the selected row's changes for the bottom line. "": none, or
+// not counted yet.
 func (m *model) dirtyMark() string {
 	d := m.dirty
 	if r := m.selected(); r == nil || r.Key != d.key || d.Files == 0 {

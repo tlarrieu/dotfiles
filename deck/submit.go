@@ -9,29 +9,22 @@ import (
 	"deck/board"
 )
 
-// My review of a pull request, submitted from here (v), at once, my drafts
-// counted as deck shows them: its verdict picked (approve, request changes,
-// comment; mine: comment alone, GitHub refusing the others, a draft in it
-// needed: none, told, nothing done), then its summary written, its drafts
-// going with it (see github_submit_review); or, drafts showing, that pending
-// review discarded, drafts and all, once confirmed. The review queue
-// refreshed after, the row's details fetched again
+// Submitted at once (v), my drafts counted as deck shows them. On my own
+// pull request only comment works: GitHub refuses the other verdicts. Drafts
+// showing, the pending review is discarded instead, once confirmed.
 
-// verdicts: what a review can say, GitHub's event for each, how it's told
-// once submitted
+// verdicts: GitHub's event for each.
 var verdicts = []struct {
 	label, event, done string
-	glyph              string // in the picker, dimmed
+	glyph              string
 }{
 	{"Approve", "APPROVE", "approved", dim.Render(gApproved + " ")},
 	{"Request changes", "REQUEST_CHANGES", "changes requested", dim.Render(gChanges + " ")},
 	{"Comment", "COMMENT", "commented", dim.Render(gComment + " ")},
 }
 
-// discard: the picker's item discarding my pending review
 const discard = "discard"
 
-// submitReview: v, my review of r's pull request, its verdict asked
 func (m *model) submitReview(r *board.Row) tea.Cmd {
 	pr := detailRow(r)
 	if pr == nil || !prRow(pr) {
@@ -67,10 +60,9 @@ func (m *model) submitReview(r *board.Row) tea.Cmd {
 	return nil
 }
 
-// seenDrafts: my drafts on pr as deck shows them: its row's count (see
-// board.Row.Drafts), its details' (fetched since, maybe), the larger. Some
-// written moments ago (in nvim) may not show yet: they go with the review
-// all the same
+// seenDrafts: the larger of the row's count and its details' (fetched
+// since). Drafts written moments ago (in nvim) may not show yet, but go with
+// the review.
 func (m *model) seenDrafts(pr *board.Row) int {
 	n := 0
 	if d := m.details[detailKey(pr)]; d != nil && (!d.at.IsZero() || d.static) {
@@ -88,10 +80,9 @@ func (m *model) seenDrafts(pr *board.Row) int {
 	return max(n, pr.Drafts)
 }
 
-// writeSummary: the review's summary asked, then the review submitted.
-// Approving, or my drafts in it: optional (Enter on nothing submits it);
-// else needed, GitHub refusing a review with nothing in it (Enter does
-// nothing without). count: its drafts', told after the verdict
+// writeSummary: optional for an approval or with drafts (Enter on nothing
+// submits); needed otherwise, GitHub refusing an empty review. count: its
+// drafts', told after the verdict.
 func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, drafts int, count string) tea.Cmd {
 	needed := verdict.value != "APPROVE" && drafts == 0
 	placeholder := "a summary, in markdown (optional)"
@@ -101,18 +92,16 @@ func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, drafts int, cou
 	cmd := m.openText(rowRef(r)+count, placeholder, func(text string) tea.Cmd {
 		return m.postReview(r, pr, verdict.value, strings.TrimSpace(text))
 	})
-	m.ask.lead = dim.Render(lower(verdict.label) + " on ") // as an agent's prompt's: comment on #4120
+	m.ask.lead = dim.Render(lower(verdict.label) + " on ")
 	m.ask.empty = !needed
-	m.ask.input.SetValue(m.unsentReviews[pr.Key]) // one not taken: see postReview
-	m.ask.glyphPrompt(gComment)                   // as the Discussion tab's own box, see boxIn
+	m.ask.input.SetValue(m.unsentReviews[pr.Key]) // a summary not taken before
+	m.ask.glyphPrompt(gComment)
 	people, read := m.mentionsFor(pr)
 	m.ask.people = people
 	return tea.Batch(cmd, read)
 }
 
-// postReview: my review of pr submitted (event: its verdict), its row's
-// tracker refreshed after; not taken: its summary kept, back in the next
-// one's box
+// postReview: not taken: its summary kept, back in the next box.
 func (m *model) postReview(r, pr *board.Row, event, text string) tea.Cmd {
 	number, repo, done := itoa(pr.Number), pr.Repo, ""
 	for _, v := range verdicts {
@@ -137,8 +126,7 @@ func (m *model) postReview(r, pr *board.Row, event, text string) tea.Cmd {
 	})
 }
 
-// confirmDiscard: my pending review on pr discarded, once confirmed (y;
-// n, esc: kept)
+// confirmDiscard: y discards; n and esc keep it.
 func (m *model) confirmDiscard(r, pr *board.Row, drafts int) tea.Cmd {
 	number := "#" + itoa(pr.Number)
 	gone := " are deleted for good. Only you could see them."
@@ -160,7 +148,6 @@ func (m *model) confirmDiscard(r, pr *board.Row, drafts int) tea.Cmd {
 	return nil
 }
 
-// reviewTracker: the tracker listing pr's row (mine: see board.Inputs.Mine)
 func reviewTracker(pr *board.Row) string {
 	if pr.Group == board.Review {
 		return "review-queue"

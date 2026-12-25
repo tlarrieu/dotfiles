@@ -10,17 +10,16 @@ import (
 )
 
 // noteEnv: what deck note reads as it runs: the row its agent is on
-// ($DECK_ROW, see agents.Spawn; an agent started before it was set: its
-// worktree's agent-pr), its stdin (nil: a terminal, nothing piped)
+// ($DECK_ROW; an agent started before it was set: its worktree's agent-pr),
+// its stdin (nil: a terminal)
 type noteEnv struct {
 	dir   string
 	row   func() string
 	stdin io.Reader
 }
 
-// noteMain: deck note [show|path|add|set|clear] [--on <row>] [<text>…]: a
-// row's note read, written, by an agent (its own row's, unless --on names
-// another) or anyone
+// noteMain: deck note [show|path|add|set|clear] [--on <row>] [<text>…]; the
+// agent's own row unless --on names another
 func noteMain(args []string) int {
 	var stdin io.Reader
 	if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice == 0 {
@@ -29,7 +28,6 @@ func noteMain(args []string) int {
 	return runNote(args, noteEnv{dir: notesDir(), row: agentRow, stdin: stdin}, os.Stdout, os.Stderr)
 }
 
-// agentRow: the row the agent running deck note is on ("": none known)
 func agentRow() string {
 	if row := os.Getenv("DECK_ROW"); row != "" {
 		return row
@@ -117,7 +115,6 @@ func runNote(args []string, env noteEnv, out, errs io.Writer) int {
 	return 0
 }
 
-// isNoteSub: a deck note subcommand's name
 func isNoteSub(a string) bool {
 	switch a {
 	case "show", "path", "add", "set", "clear":

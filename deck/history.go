@@ -6,19 +6,16 @@ import (
 	"strings"
 )
 
-// The inline prompt's history: ctrl+p the prompt before, of mine to its
-// agent (as its transcript has them, those pending after), ctrl+n the one
-// after, back to what I was typing. Each as I left it: one changed, kept so
-// till the prompt closes. Up, down: its lines still; its skills listed: those
+// ctrl+p, ctrl+n go back and forward through my prompts, each as I left it
+// until the prompt closes. Up and down stay in its lines.
 
-// history: where the prompt is in it
 type history struct {
-	texts []string // what I was typing, then my prompts, the latest first, each as I left it (nil: not gone back yet)
+	texts []string // what I was typing first, then my prompts, latest first; nil: not gone back yet.
 	sent  []string // as they were sent
-	at    int      // the one shown (0: what I was typing)
+	at    int      // the one shown; 0: what I was typing.
 }
 
-// recall: a's prompt by back before (1), after (-1); none further: as it is
+// recall: by 1 goes back a prompt, -1 forward; none further: as it is.
 func (m *model) recall(a *ask, by int) {
 	h := &a.past
 	if h.texts == nil {
@@ -33,23 +30,22 @@ func (m *model) recall(a *ask, by int) {
 	h.at = to
 	as := h.texts[to] == h.sent[to]
 	a.setText(h.texts[to])
-	if as { // as the input has it: its tabs spaces, say
+	if as {
 		h.sent[to] = a.marked(a.input.Value())
 	}
 	a.pickFirst()
 }
 
-// recalled: whether a shows a prompt gone back to, as it was sent
 func (a *ask) recalled() bool {
 	h := a.past
 	return h.at > 0 && a.marked(a.input.Value()) == h.sent[h.at]
 }
 
-// imageGone: an image's mark, the space before it with it
+// imageGone: an image's mark, with the space before it.
 var imageGone = regexp.MustCompile(` ?\[Image #\d+\]`)
 
-// pastPrompts: my prompts to session's agent, the latest first, one the
-// same as the one before it once; their images' marks out (theirs gone)
+// pastPrompts: latest first, a prompt repeated in a row kept once; images'
+// marks removed.
 func (m *model) pastPrompts(session string) []string {
 	var all []string
 	if log := m.logs[session]; log != nil {

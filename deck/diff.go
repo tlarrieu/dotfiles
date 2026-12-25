@@ -8,41 +8,35 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// A diff's lines, as deck shows them (the code a thread is on, a
-// suggestion): added and removed ones on neovim's backgrounds for them, the
-// others on code's (see codeBack), across the width, a margin in it; each
-// its number (those told), its sign, its text colored as the file's language
-// (see codeColored), as is meanwhile (added ones green, removed ones red);
-// the lines commented marked (▌) before them. Their common indent left out,
-// each cut to the width
+// A diff's lines, as deck shows them: added and removed on neovim's
+// backgrounds for them, the others on code's, across the width. Each line
+// its number, sign and text, colored as its language. Commented lines are
+// marked (▌).
 
-// diffLine: a diff's line: its sign ('+', '-', ' '), its number (0: none),
-// its text, commented (marked)
 type diffLine struct {
 	sign byte
 	num  int
 	text string
 	mark bool
-	show int // shown from further on, for its rune show-1 (the search's, see slid; 0: from its start)
+	show int // shown from further on (the search's); 0: from its start
 }
 
 func diffBlock(lines []diffLine, file string, width int, base lipgloss.Style) []string {
 	return diffLines(lines, file, width, base, false, nil)
 }
 
-// diffLines: as diffBlock; bare (the Code tab's, in its cards): the lines
-// kept on no background (the added and removed ones on theirs, across), a
-// rule between their numbers and their code (on a background, as its
-// line: green added, red removed), no sign before them when their
-// backgrounds tell what's added and removed, those marked by a bar (▎) as
-// its threads' (marks: each line's color, its thread's, see threadBar)
+// diffLines: as diffBlock. bare (the Code tab's, in its cards): lines on no
+// background but the added and removed ones, across. A rule between their
+// numbers and their code. No sign before them when the backgrounds tell
+// what's added and removed. Those marked get a bar (▎); marks is each line's
+// color.
 func diffLines(lines []diffLine, file string, width int, base lipgloss.Style, bare bool, marks []lipgloss.Style) []string {
 	texts := lineTexts(lines)
 	return diffLinesIn(lines, texts, codeColored(file, strings.Join(texts, "\n")), width, base, bare, marks)
 }
 
-// lineTexts: lines' texts as diffLines shows them: tabs two spaces, no
-// trailing space, their common indent left out
+// lineTexts: lines' texts as diffLines shows them: tabs two spaces, common
+// indent left out.
 func lineTexts(lines []diffLine) []string {
 	texts := make([]string, len(lines))
 	for i, l := range lines {
@@ -51,8 +45,8 @@ func lineTexts(lines []diffLine) []string {
 	return dedent(texts)
 }
 
-// dedent: code's lines (changed in place), tabs two spaces, their common
-// indent left out
+// dedent: code's lines, changed in place: tabs two spaces, common indent
+// left out.
 func dedent(texts []string) []string {
 	indent := -1
 	for i, t := range texts {
@@ -71,7 +65,7 @@ func dedent(texts []string) []string {
 }
 
 // lineCols: what's before a diff's lines' text: their numbers' width (0:
-// none), whether some are marked, their signs told, a margin before them
+// none), whether some are marked, their signs told.
 type lineCols struct {
 	num                    int
 	marked, signed, margin bool
@@ -91,7 +85,6 @@ func codeCols(lines []diffLine, bare bool) lineCols {
 	return c
 }
 
-// lead: the column their text starts at, bare
 func (c lineCols) lead() int {
 	at := 2*b2i(c.marked) + b2i(c.margin) + 2*b2i(c.signed)
 	if c.num > 0 {
@@ -100,8 +93,8 @@ func (c lineCols) lead() int {
 	return at
 }
 
-// diffLinesIn: diffLines, its texts given, colored (nil: not yet, as is
-// meanwhile): a split hunk's sides, colored as the hunk whole
+// diffLinesIn: diffLines with its texts and colored given: a split hunk's
+// sides, colored as the hunk whole. colored nil: not yet, as is meanwhile.
 func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipgloss.Style, bare bool, marks []lipgloss.Style) []string {
 	if len(lines) == 0 {
 		return nil
@@ -190,7 +183,7 @@ func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipg
 	return out
 }
 
-// onBack: s on back's background, width wide (padded); as is without one
+// onBack: s on back's background, width wide, padded. Without one: s as is.
 func onBack(back lipgloss.Style, s string, width int) string {
 	b := sgrOf(back)
 	if b == "" {

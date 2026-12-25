@@ -12,17 +12,16 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// Images in the prompt, as Claude Code takes them: ctrl+v with an image in
-// the clipboard saves it (imagesDir), its place in the prompt held by
-// [Image #n]. Sent to an agent there is, they go with its text; in a new agent's first prompt, as "(image: <path>)" (the agent
-// reads it)
+// Images in prompts, as Claude Code takes them: ctrl+v saves a clipboard
+// image, marked [Image #n] in the prompt. Sent to a running agent, they go
+// with its text; as a new agent's first prompt, as "(image: <path>)".
 
-// The clipboard's image formats deck takes, the first one it holds
+// imageTypes: clipboard image formats, the first held one wins.
 var imageTypes = []struct{ mime, ext string }{
 	{"image/png", "png"}, {"image/jpeg", "jpg"}, {"image/webp", "webp"}, {"image/gif", "gif"},
 }
 
-// imagesDir: where pasted images go, a day at most
+// imagesDir: where pasted images go. Kept a day at most.
 func imagesDir() string { return filepath.Join(os.TempDir(), "deck-images") }
 
 const imagesKept = 24 * time.Hour
@@ -30,11 +29,11 @@ const imagesKept = 24 * time.Hour
 type (
 	imageMsg     struct{ path string }
 	imageErrMsg  struct{ err string }
-	pasteTextMsg struct{} // no image: the clipboard's text, as the input pastes it
+	pasteTextMsg struct{}
 )
 
-// pasteImage: the clipboard's image saved, if it holds one (else its text,
-// pasted by the input itself)
+// pasteImage: saves the clipboard's image; no image: its text, pasted by the
+// input itself.
 func pasteImage() tea.Msg {
 	targets, err := exec.Command("xclip", "-selection", "clipboard", "-t", "TARGETS", "-o").Output()
 	if err != nil {
@@ -66,7 +65,6 @@ func pasteImage() tea.Msg {
 	return pasteTextMsg{}
 }
 
-// sweepImages: those pasted over imagesKept ago go
 func sweepImages(dir string) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
@@ -78,14 +76,13 @@ func sweepImages(dir string) {
 
 var imageRef = regexp.MustCompile(`\[Image #(\d+)\]`)
 
-// addImage: the image at path, in the prompt where its cursor is
 func (a *ask) addImage(path string) {
 	a.images = append(a.images, path)
 	a.input.InsertString(fmt.Sprintf("[Image #%d]", len(a.images)))
 	a.fit()
 }
 
-// imagePath: the path of [Image #n] in the prompt ("": none such)
+// imagePath: the path of [Image #n]. "": none such.
 func (a *ask) imagePath(ref string) string {
 	m := imageRef.FindStringSubmatch(ref)
 	if m == nil {
@@ -100,7 +97,7 @@ func (a *ask) imagePath(ref string) string {
 }
 
 // inline: the prompt with its images as "(image: <path>)", for a first
-// prompt (a command's argument: the agent reads them)
+// prompt.
 func (a *ask) inline(text string) string {
 	return imageRef.ReplaceAllStringFunc(text, func(ref string) string {
 		if p := a.imagePath(ref); p != "" {
@@ -110,8 +107,7 @@ func (a *ask) inline(text string) string {
 	})
 }
 
-// pieces: the prompt cut at its images, each image as its path (see
-// sendPieces)
+// piece: the prompt cut at its images; an image is its path.
 type piece struct {
 	text  string
 	image bool

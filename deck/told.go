@@ -1,16 +1,15 @@
 package main
 
-// What I asked for came to something, in a notification at the bottom
-// center, where the agents' are: green, red once failed, each in place of
-// the last
+// Notification at the bottom center, where the agents' are: green, red once
+// failed, each replacing the last.
 
 type toldNote struct {
 	failed bool
 	text   string
 }
 
-// notifier: notifications sent one after the other, behind the board; one
-// that can't be shown (no notify-send, no one listening), handed to missed
+// notifier: one that can't be shown (no notify-send, no one listening) goes
+// to missed.
 func notifier(send func(id string, failed bool, text string) (string, error), missed func(toldNote)) func(failed bool, text string) {
 	notes := make(chan toldNote, 64)
 	go func() {

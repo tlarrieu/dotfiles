@@ -12,12 +12,11 @@ import (
 	"deck/source"
 )
 
-// The details fetched, kept on the disk (GitHub's answer for a pull request,
-// Linear's for a ticket, as is: a file each), read back as deck starts:
-// shown at once, as fetched when written, then fetched again as they'd be
-// instead of an empty pane until then. A day old: forgotten
+// Details fetched, kept on disk (GitHub's answer for a pull request,
+// Linear's for a ticket, as is: a file each), read back as deck starts,
+// shown at once instead of an empty pane until fetched again. A day old:
+// forgotten
 
-// keptFor: how long kept details are read back
 const keptFor = 24 * time.Hour
 
 // keptDir: where the details are kept: deck's state, details/
@@ -36,9 +35,8 @@ func keep(dir, key, out string) {
 	_ = files.Write(filepath.Join(dir, keptName(key)), []byte(out), 0o600)
 }
 
-// loadKept: the details kept in dir (those keptFor old and more: deleted),
-// pull requests' and tickets', as fetched when written; for rows of keys
-// alone (others: left, till a day old)
+// loadKept: the details kept in dir (a day old and more: deleted); for rows
+// of keys alone (others: left, till a day old)
 func (m *model) loadKept(dir string, keys map[string]bool) {
 	entries, _ := os.ReadDir(dir)
 	byName := map[string]string{}
@@ -79,7 +77,6 @@ func (m *model) loadKept(dir string, keys map[string]bool) {
 	}
 }
 
-// keptKeys: the keys of rows' details (pull requests', tickets'), as kept
 func keptKeys(m *model) map[string]bool {
 	out := map[string]bool{}
 	for _, r := range m.rows {

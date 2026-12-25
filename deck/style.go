@@ -20,11 +20,11 @@ const (
 	gChanges        = "󰏫"
 	gBotReviewing   = ""
 	gApproved       = "󰔔" // md thumb up outline
-	gSpecMode       = "󱈬" // md beaker check outline (specs, see specs.go)
-	gNoiseHidden    = "󰘓" // md file hidden (h, see noise.go)
-	gNextFile       = "" // fa arrow right to bracket: the next file (ctrl+n, see focus.go)
-	gViewed         = "󰴅" // md eye check outline: a file viewed (w, see viewed.go)
-	gHunk           = "" // fa caret right: the hunk jumped to (þ ß, see hunks.go)
+	gSpecMode       = "󱈬" // md beaker check outline (specs)
+	gNoiseHidden    = "󰘓" // md file hidden (h)
+	gNextFile       = "" // fa arrow right to bracket: the next file (ctrl+n)
+	gViewed         = "󰴅" // md eye check outline: a file viewed (w)
+	gHunk           = "" // fa caret right: the hunk jumped to (þ ß)
 	gReviewRequired = "󰛐" // md eye outline
 	gCodeOwner      = "󰨒" // md shield account outline: a code owner asked, in a pull request's reviewers
 	gReviewChanged  = "󱥽" // md eye refresh outline: gReviewRequired's, changed since my review
@@ -35,7 +35,7 @@ const (
 	gUnknown        = "󰔟"
 	gQueued         = ""
 	gMerged         = ""
-	gPullRequest    = "" // oct git pull request: an open one (a ticket's, see ticket.go)
+	gPullRequest    = "" // oct git pull request: an open one (a ticket's)
 	gPullClosed     = "" // oct git pull request closed
 	gDeploying      = "󱓞"
 	gDeployed       = "󰅠"
@@ -62,24 +62,20 @@ const (
 	gAgentDone      = "󱜙"
 	gAgentAttention = "󱚟"
 	gAgentSpawning  = "󱏲"
-	gAgentSilent    = "󱚠" // nothing said yet
+	gAgentSilent    = "󱚠"
 
-	// Sentry's issues: their level, their substatus, their events today
-	// and users
-	gLevel      = "" // its level, by its color
+	gLevel      = ""
 	gNew        = ""
 	gRegressed  = "󰋚" // md history
 	gEscalating = "󰔵" // md trending up
 	gOngoing    = "󰅐" // md clock outline
-	// A row under another, linked to it (a checkout of it, a ticket or an
-	// issue it links): as a tree draws it, the last one of its unit's corner
+	// A row under another it links to (a checkout, a ticket, an issue),
+	// drawn as a tree: gLinkLast ends a unit
 	gLinkTee  = "├─"
 	gLinkLast = "╰─"
 	gEvents   = "󰐰" // md pulse
 	gUsers    = "󰀄" // md account
 
-	// Linear's tickets: their state (by its type), their priority, their
-	// due date
 	gTicketTriage     = "󰚇" // md inbox
 	gTicketBacklog    = "󱥸" // md dots circle
 	gTicketTodo       = "󰝦" // md circle outline
@@ -100,7 +96,7 @@ const (
 	gProject          = "󰉖" // md folder outline: a project's
 	gZero             = "󰬹" // md numeric 0: a pill's count of none
 	gNinePlus         = "󰿮" // md numeric 9 plus: a pill's count past 9
-	gDollar           = "󰇁" // md currency usd: the Agent tab's key ($, see tabKeys)
+	gDollar           = "󰇁" // md currency usd: the Agent tab's key ($)
 )
 
 const (
@@ -135,13 +131,11 @@ func countGlyph(n int) string {
 	return string(rune(0xF0C9E + 2*max(n, 0)))
 }
 
-// Agents' and their prompts' glyphs
 const (
 	gAgents = "󱙺" // md robot outline: an agent's kind
-	gShell  = "󱆃" // md bash: the inline prompt a shell command (! typed, see setBash)
+	gShell  = "󱆃" // md bash: the inline prompt a shell command (! typed)
 )
 
-// The views' empty states' glyphs
 var (
 	gNothing   = string(rune(0xF109F)) // md coffee maker: the stages', nothing needs you
 	gNoProject = string(rune(0xF0DB5)) // md cactus
@@ -149,18 +143,15 @@ var (
 	gNoRow     = string(rune(0xF0CFE)) // md cursor default click outline: the details', no row
 )
 
-// The projects' view's: a team's board's section, before its name; a
-// ticket's assignee
 const (
 	gTeam       = "󰡉" // md account group
 	gPinned     = "" // cod pinned: a space pinned
 	gAssignee   = "󰀉" // md account circle
-	gUnassigned = "󰭕" // md account circle outline: no one's (a ticket's, see ticketTab)
+	gUnassigned = "󰭕" // md account circle outline: no one's (a ticket's)
 	gArchive    = "󰀼" // md archive: a Sentry issue archived
 	gLabel      = "󰓹" // md tag: its labels
 )
 
-// A multi picker's items: checked, not
 const (
 	gChecked = "󰄲" // md checkbox marked
 )
@@ -174,17 +165,14 @@ var (
 	gOutbox = "󰄝" // md tray arrow up: gInbox's pair, on its way out
 )
 
-// The loading bar's ticks, filled and empty
 const (
 	gTick      = "▰"
 	gTickEmpty = "▱"
 )
 
-// barCells: how many ticks the loading bar has
 const barCells = 5
 
-// The spinner's frames: the loading bar filling up a tick at a time, then
-// empty, again
+// The spinner's frames: the loading bar filling a tick at a time, then empty
 var spinFrames = func() []string {
 	frames := make([]string, 0, barCells+1)
 	for filled := 1; filled <= barCells+1; filled++ {
@@ -193,13 +181,12 @@ var spinFrames = func() []string {
 	return frames
 }()
 
-// bar: the loading bar, its first filled ticks filled
 func bar(filled int) string {
 	return strings.Repeat(gTick, filled) + strings.Repeat(gTickEmpty, barCells-filled)
 }
 
-// wideBar: the spinner's frame, stretched to cells (the bottom line's, as
-// wide as what it stands for, see barStatus): as much of it filled
+// wideBar: the spinner's frame stretched to cells, as wide as what it stands
+// for
 func wideBar(frame string, cells int) string {
 	filled := (strings.Count(frame, gTick)*cells + barCells/2) / barCells
 	return strings.Repeat(gTick, filled) + strings.Repeat(gTickEmpty, cells-filled)
@@ -223,14 +210,14 @@ var (
 type face struct {
 	glyph string
 	style lipgloss.Style
-	word  string // for the detail pane
+	word  string
 }
 
 var faces = map[string]face{
 	"SUCCESS":            {gSuccess, green, "passing"},
 	"FAILURE":            {gFailure, red, "failing"},
 	"CANCELLED":          {gCanceled, dim, "cancelled"},
-	"FAILING":            {gPending, red, "failing, still running"}, // FAILURE's blink, see ciFace
+	"FAILING":            {gPending, red, "failing, still running"}, // FAILURE's blink
 	"PENDING":            {gPending, blue, "running"},
 	"CONFLICT":           {gConflict, red, "conflicts with its base"},
 	"DRAFT":              {gDraft, dim, "draft"},
@@ -280,8 +267,6 @@ var faces = map[string]face{
 	"NO_PRIORITY":       {gNoPriority, dim, "no priority"},
 }
 
-// levelFace: a level's color and name, as the header and the next view
-// tell it
 type levelFace struct {
 	style lipgloss.Style
 	word  string
@@ -305,36 +290,32 @@ var agentFaces = map[string]face{
 	"idle":       {glyph: gAgentDone, style: dim},
 }
 
-// fileKind: a file's glyph, as my nvim shows it (nvim-web-devicons, my
-// overrides in config/nvim/lua/plug/devicons.lua: by its name, its
-// extension, else its filetype; else the plugin's own),
-// and its filetype, as nvim names it ("": none of nvim's)
+// fileKind: a file's glyph as my nvim shows it, its filetype as nvim names
+// it ("": none of nvim's)
 type fileKind struct{ glyph, filetype string }
 
 // fileKinds: a file's kind by its name, else its extension, lowered (see
 // fileKindOf); none: gFile, its extension
 var fileKinds = map[string]fileKind{
-	// Ruby
-	".rb":           {"󰴭", "ruby"},  // U+F0D2D
-	"gemfile":       {"󰴭", "ruby"},  // U+F0D2D
-	".gemspec":      {"󰴭", "ruby"},  // U+F0D2D
-	".ru":           {"󰴭", "ruby"},  // U+F0D2D
-	"config.ru":     {"󰴭", "ruby"},  // U+F0D2D
-	".jbuilder":     {"󰴭", "ruby"},  // U+F0D2D
-	".irbrc":        {"󰴭", "ruby"},  // U+F0D2D
-	".irbrc.local":  {"󰴭", "ruby"},  // U+F0D2D
-	".pryrc":        {"󰴭", "ruby"},  // U+F0D2D
-	".pryrc.local":  {"󰴭", "ruby"},  // U+F0D2D
-	".rake":         {"󰣖", "ruby"},  // U+F08D6
-	"rakefile":      {"󰣖", "ruby"},  // U+F08D6
-	".erb":          {"󰅴", "eruby"}, // U+F0174
-	"routes.rb":     {"󰑪", "ruby"},  // U+F046A
-	"seeds.rb":      {"󰹢", "ruby"},  // U+F0E62
-	"database.yml":  {"󱙋", "yaml"},  // U+F164B
-	".ruby-version": {"󰎠", ""},      // U+F03A0
-	".ruby-gemset":  {"󰹢", ""},      // U+F0E62
-	".rubocop.yml":  {"", "yaml"},  // U+E64F
-	// the web
+	".rb":                 {"󰴭", "ruby"},            // U+F0D2D
+	"gemfile":             {"󰴭", "ruby"},            // U+F0D2D
+	".gemspec":            {"󰴭", "ruby"},            // U+F0D2D
+	".ru":                 {"󰴭", "ruby"},            // U+F0D2D
+	"config.ru":           {"󰴭", "ruby"},            // U+F0D2D
+	".jbuilder":           {"󰴭", "ruby"},            // U+F0D2D
+	".irbrc":              {"󰴭", "ruby"},            // U+F0D2D
+	".irbrc.local":        {"󰴭", "ruby"},            // U+F0D2D
+	".pryrc":              {"󰴭", "ruby"},            // U+F0D2D
+	".pryrc.local":        {"󰴭", "ruby"},            // U+F0D2D
+	".rake":               {"󰣖", "ruby"},            // U+F08D6
+	"rakefile":            {"󰣖", "ruby"},            // U+F08D6
+	".erb":                {"󰅴", "eruby"},           // U+F0174
+	"routes.rb":           {"󰑪", "ruby"},            // U+F046A
+	"seeds.rb":            {"󰹢", "ruby"},            // U+F0E62
+	"database.yml":        {"󱙋", "yaml"},            // U+F164B
+	".ruby-version":       {"󰎠", ""},                // U+F03A0
+	".ruby-gemset":        {"󰹢", ""},                // U+F0E62
+	".rubocop.yml":        {"", "yaml"},            // U+E64F
 	".html":               {"󰗀", "html"},            // U+F05C0
 	".templ":              {"󰗀", "templ"},           // U+F05C0
 	".gotmpl":             {"󰗀", ""},                // U+F05C0
@@ -356,90 +337,82 @@ var fileKinds = map[string]fileKind{
 	"favicon.ico":         {"", ""},                // U+F005
 	"favicon_dev.ico":     {"", ""},                // U+F005
 	"favicon_staging.ico": {"", ""},                // U+F005
-	// Go
-	".go":    {"󰟓", "go"},      // U+F07D3
-	"go.mod": {"󰐱", "gomod"},   // U+F0431
-	"go.sum": {"󰎠", "gosum"},   // U+F03A0
-	".mod":   {"", "modsim3"}, // U+E65E
-	// other languages
-	".lua":         {"󰢱", "lua"},      // U+F08B1
-	".sh":          {"󱆃", "sh"},       // U+F1183
-	".bash":        {"󱆃", "bash"},     // U+F1183
-	".bashrc":      {"󱆃", "sh"},       // U+F1183
-	".zsh":         {"", "zsh"},      // U+E795
-	".fish":        {"󰈺", "fish"},     // U+F023A
-	".py":          {"", "python"},   // U+E606
-	".sql":         {"", "sql"},      // U+E706
-	".ml":          {"", "ocaml"},    // U+E67A
-	".mli":         {"", "ocaml"},    // U+E67A
-	"dune":         {"", "dune"},     // U+E2A6
-	"dune-project": {"", "dune"},     // U+E2A6
-	".c":           {"", "c"},        // U+E61E
-	".cpp":         {"", "cpp"},      // U+E61D
-	".hs":          {"󰲒", "haskell"},  // U+F0C92
-	".rs":          {"", "rust"},     // U+E68B
-	".lisp":        {"", "lisp"},     // U+E6B0
-	".java":        {"", "java"},     // U+F0F4
-	".jar":         {"", ""},         // U+F0F4
-	".pl":          {"", "perl"},     // U+E67E
-	".vim":         {"", "vim"},      // U+E7C5
-	".tex":         {"", "plaintex"}, // U+E69B
-	".typ":         {"", "typst"},    // U+F37F
-	".gabc":        {"󰽲", ""},         // U+F0F72
-	// text, data
-	".md":      {"", "markdown"}, // U+F48A
-	".txt":     {"", "text"},     // U+F15C
-	".log":     {"", ""},         // U+F18D
-	".json":    {"󰅩", "json"},     // U+F0169
-	".yml":     {"󰷐", "yaml"},     // U+F0DD0
-	".yaml":    {"󰷐", "yaml"},     // U+F0DD0
-	".toml":    {"", "toml"},     // U+E6B2
-	".edi":     {"󱡠", ""},         // U+F1860
-	".edifact": {"󱡠", ""},         // U+F1860
-	".ledger":  {"󰭣", "ledger"},   // U+F0B63
-	"license":  {"󰿃", "text"},     // U+F0FC3
-	".exe":     {"", ""},         // U+EAE8
-	// locks
-	".lock":             {"󰈡", ""},     // U+F0221
-	"package-lock.json": {"󰈡", "json"}, // U+F0221
-	// images
-	".png":  {"", ""},    // U+E60D
-	".jpg":  {"", ""},    // U+E60D
-	".jpeg": {"", ""},    // U+E60D
-	".gif":  {"", ""},    // U+E60D
-	".svg":  {"", "svg"}, // U+E60D
-	".ico":  {"", ""},    // U+E60D
-	// building
-	"makefile":           {"󱌣", "make"},       // U+F1323
-	".mk":                {"󱌣", "make"},       // U+F1323
-	"justfile":           {"", "just"},       // U+F0AD
-	"dockerfile":         {"", "dockerfile"}, // U+E650
-	"docker-compose.yml": {"", "yaml"},       // U+E650
-	".dockerignore":      {"", "gitignore"},  // U+E650
-	// git, ignores
-	".gitignore":     {"", "gitignore"},     // U+E668
-	".gitconfig":     {"", "gitconfig"},     // U+E65D
-	".gitmodules":    {"", "gitconfig"},     // U+E65D
-	".gitattributes": {"", "gitattributes"}, // U+E65D
-	".keep":          {"", "text"},          // U+F417
-	".ignore":        {"", "gitignore"},     // U+E668
-	".rgignore":      {"", "gitignore"},     // U+E668
-	".fdignore":      {"", "gitignore"},     // U+E668
-	// settings
-	".conf":       {"", ""},          // U+E615
-	".ini":        {"", "dosini"},    // U+E615
-	".kitty":      {"󰄛", ""},          // U+F011B
-	".desktop":    {"󱕷", "desktop"},   // U+F1577
-	".dircolors":  {"󰌁", "dircolors"}, // U+F0301
-	".dir_colors": {"󰌁", "dircolors"}, // U+F0301
-	"xorg.conf":   {"", "xf86conf"},  // U+F369
-	".xresources": {"", "xdefaults"}, // U+F369
-	".xdefaults":  {"", "xdefaults"}, // U+F369
-	".xprofile":   {"", "sh"},        // U+F369
-	".neomuttrc":  {"", "neomuttrc"}, // U+E615
-	"neomuttrc":   {"", "neomuttrc"}, // U+E615
-	"mailcap":     {"", "mailcap"},   // U+E615
-	"zathurarc":   {"", "zathurarc"}, // U+E615
+	".go":                 {"󰟓", "go"},              // U+F07D3
+	"go.mod":              {"󰐱", "gomod"},           // U+F0431
+	"go.sum":              {"󰎠", "gosum"},           // U+F03A0
+	".mod":                {"", "modsim3"},         // U+E65E
+	".lua":                {"󰢱", "lua"},             // U+F08B1
+	".sh":                 {"󱆃", "sh"},              // U+F1183
+	".bash":               {"󱆃", "bash"},            // U+F1183
+	".bashrc":             {"󱆃", "sh"},              // U+F1183
+	".zsh":                {"", "zsh"},             // U+E795
+	".fish":               {"󰈺", "fish"},            // U+F023A
+	".py":                 {"", "python"},          // U+E606
+	".sql":                {"", "sql"},             // U+E706
+	".ml":                 {"", "ocaml"},           // U+E67A
+	".mli":                {"", "ocaml"},           // U+E67A
+	"dune":                {"", "dune"},            // U+E2A6
+	"dune-project":        {"", "dune"},            // U+E2A6
+	".c":                  {"", "c"},               // U+E61E
+	".cpp":                {"", "cpp"},             // U+E61D
+	".hs":                 {"󰲒", "haskell"},         // U+F0C92
+	".rs":                 {"", "rust"},            // U+E68B
+	".lisp":               {"", "lisp"},            // U+E6B0
+	".java":               {"", "java"},            // U+F0F4
+	".jar":                {"", ""},                // U+F0F4
+	".pl":                 {"", "perl"},            // U+E67E
+	".vim":                {"", "vim"},             // U+E7C5
+	".tex":                {"", "plaintex"},        // U+E69B
+	".typ":                {"", "typst"},           // U+F37F
+	".gabc":               {"󰽲", ""},                // U+F0F72
+	".md":                 {"", "markdown"},        // U+F48A
+	".txt":                {"", "text"},            // U+F15C
+	".log":                {"", ""},                // U+F18D
+	".json":               {"󰅩", "json"},            // U+F0169
+	".yml":                {"󰷐", "yaml"},            // U+F0DD0
+	".yaml":               {"󰷐", "yaml"},            // U+F0DD0
+	".toml":               {"", "toml"},            // U+E6B2
+	".edi":                {"󱡠", ""},                // U+F1860
+	".edifact":            {"󱡠", ""},                // U+F1860
+	".ledger":             {"󰭣", "ledger"},          // U+F0B63
+	"license":             {"󰿃", "text"},            // U+F0FC3
+	".exe":                {"", ""},                // U+EAE8
+	".lock":               {"󰈡", ""},                // U+F0221
+	"package-lock.json":   {"󰈡", "json"},            // U+F0221
+	".png":                {"", ""},                // U+E60D
+	".jpg":                {"", ""},                // U+E60D
+	".jpeg":               {"", ""},                // U+E60D
+	".gif":                {"", ""},                // U+E60D
+	".svg":                {"", "svg"},             // U+E60D
+	".ico":                {"", ""},                // U+E60D
+	"makefile":            {"󱌣", "make"},            // U+F1323
+	".mk":                 {"󱌣", "make"},            // U+F1323
+	"justfile":            {"", "just"},            // U+F0AD
+	"dockerfile":          {"", "dockerfile"},      // U+E650
+	"docker-compose.yml":  {"", "yaml"},            // U+E650
+	".dockerignore":       {"", "gitignore"},       // U+E650
+	".gitignore":          {"", "gitignore"},       // U+E668
+	".gitconfig":          {"", "gitconfig"},       // U+E65D
+	".gitmodules":         {"", "gitconfig"},       // U+E65D
+	".gitattributes":      {"", "gitattributes"},   // U+E65D
+	".keep":               {"", "text"},            // U+F417
+	".ignore":             {"", "gitignore"},       // U+E668
+	".rgignore":           {"", "gitignore"},       // U+E668
+	".fdignore":           {"", "gitignore"},       // U+E668
+	".conf":               {"", ""},                // U+E615
+	".ini":                {"", "dosini"},          // U+E615
+	".kitty":              {"󰄛", ""},                // U+F011B
+	".desktop":            {"󱕷", "desktop"},         // U+F1577
+	".dircolors":          {"󰌁", "dircolors"},       // U+F0301
+	".dir_colors":         {"󰌁", "dircolors"},       // U+F0301
+	"xorg.conf":           {"", "xf86conf"},        // U+F369
+	".xresources":         {"", "xdefaults"},       // U+F369
+	".xdefaults":          {"", "xdefaults"},       // U+F369
+	".xprofile":           {"", "sh"},              // U+F369
+	".neomuttrc":          {"", "neomuttrc"},       // U+E615
+	"neomuttrc":           {"", "neomuttrc"},       // U+E615
+	"mailcap":             {"", "mailcap"},         // U+E615
+	"zathurarc":           {"", "zathurarc"},       // U+E615
 }
 
 // gHexagon, gHexagonOn: before each item of a picker to pick one from,
@@ -476,17 +449,16 @@ func fileKindOf(path string) fileKind {
 	return k
 }
 
-// fileIcon: path's glyph, dimmed, a space after it (two cells, see
-// pickItem.glyph)
+// fileIcon: path's glyph, dimmed, a space after it: the glyph spans two
+// cells
 func fileIcon(path string) string {
 	return dim.Render(fileKindOf(path).glyph + " ")
 }
 
-// The bottom line's glyphs
 const (
 	gModeNormal  = "󰹻" // the mode icons, as my nvim statusline has them: normal
 	gModeInsert  = "󰏪" // insert: typing (the filter, a picker, a prompt)
-	gModeVisual  = "󰩭" // visual: a range of lines (v, see lines.go)
+	gModeVisual  = "󰩭" // visual: a range of lines (v)
 	gModeCommand = "󰞷" // command: a chord begun
 	gModeLines   = "󰫙" // select: a cursor, comment mode, line mode (lines.go)
 	gGitHub      = "󰊤" // md github: a pull request's kind
@@ -495,7 +467,7 @@ const (
 	gLocal       = "󰘬" // md source branch: local work's kind, no pull request
 	gUpdated     = "󰚰" // md update: when the data was last loaded
 	gGaugeOn     = "▰" // a gauge's cells, used and not: the usage limits'
-	gGaugeOff    = "▱" //
+	gGaugeOff    = "▱"
 	gWorktree    = "" // cod worktree: an agent worktree's slot
 	sepRight     = "" // powerline upper left triangle: a left block's end
 	sepLeft      = "" // powerline upper right triangle: a right block's start

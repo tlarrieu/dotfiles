@@ -14,45 +14,38 @@ import (
 	"deck/clean"
 )
 
-// The Checks and Discussion tabs: a pull request's details, fetched
-// from GitHub as the pane opens on it (github_pr_details),
-// again once they're detailsFresh old, or on r
+// The details behind the Checks and Discussion tabs, fetched from GitHub.
 
-// What the detail tabs show beyond the row
 type detail struct {
 	Checks    []check
-	Reviewers []reviewer // atop the Checks tab
-	// The approvals its base branch requires (0: none), those given; the
-	// code owners still asked, their approval required
+	Reviewers []reviewer
+	// Approvals its base branch requires (0: none), and given.
+	// OwnersMissing: code owners still asked.
 	ApprovalsRequired, Approvals, OwnersMissing int
 	Threads                                     []thread
-	Reviews                                     []review  // those submitted, for the Discussion tab
-	Comments                                    []comment // those on the pull request
-	// The reviews and comments hidden on GitHub (comments: State ""): in the
-	// Discussion tab alone, folded, why told; out of what waits on me, of
-	// what's answered, edited, mentioned
+	Reviews                                     []review
+	Comments                                    []comment
+	// Reviews and comments hidden on GitHub (comments: State ""). Folded in
+	// the Discussion tab alone, not counted as waiting or answered.
 	Hidden      []review
 	Description string   // its body, markdown
-	History     []pushed // its commits, its force-pushes, oldest first (the Discussion tab's, see pushCards)
+	History     []pushed // commits and force-pushes, oldest first
 
 	fetched
 }
 
-// fetched: how a pane's details (a pull request's, a Sentry issue's event,
-// a ticket's) came: when (zero: not yet, or failed only), the last fetch's
-// failure, never (static: the demo's)
+// fetched: when the details came (zero: not yet, or failed only), the last
+// failure. never: static, the demo's.
 type fetched struct {
 	at     time.Time
 	err    string
 	static bool
 }
 
-// errRetry: how long a failure holds, before fetching again
 const errRetry = 15 * time.Second
 
-// toFetch: whether to fetch the details of key (f: what came of them, nil:
-// nothing yet) now: the pane open on them (not its Agent tab), not under
-// way, missing or older than fresh (failed: than errRetry)
+// toFetch: whether key's details are due: its pane open on them, none under
+// way, missing or older than fresh (a failure: errRetry).
 func (m *model) toFetch(key string, f *fetched, fresh time.Duration) bool {
 	if !m.detailShown() || m.shownTab() == tabAgent || m.fetching[key] {
 		return false
@@ -60,8 +53,7 @@ func (m *model) toFetch(key string, f *fetched, fresh time.Duration) bool {
 	return m.stale(f, fresh)
 }
 
-// stale: whether f is to be fetched again: never fetched, failed past
-// errRetry, fetched past fresh; never, static
+// stale: whether f is due again. Static ones (the demo's) never are.
 func (m *model) stale(f *fetched, fresh time.Duration) bool {
 	switch {
 	case f == nil:
@@ -74,10 +66,9 @@ func (m *model) stale(f *fetched, fresh time.Duration) bool {
 	return m.now.Sub(f.at) >= fresh
 }
 
-// failed: f, its fetch failed (why), now
 func (f *fetched) failed(why string, now time.Time) { f.err, f.at = why, now }
 
-// stale: f, to fetch again when shown (r), shown meanwhile
+// stale: f is fetched again when shown next.
 func (f *fetched) stale() {
 	if !f.static && !f.at.IsZero() {
 		f.at = f.at.Add(-24 * time.Hour)
@@ -87,26 +78,26 @@ func (f *fetched) stale() {
 type check struct {
 	Name, State string // State: SUCCESS, FAILURE, CANCELLED, PENDING, SKIPPED
 	Took        time.Duration
-	Running     bool // Took: how long it's been running
+	Running     bool // Took: so far
 	Ignored     bool // left out of the CI's state
-	Queue       bool // its merge group's (in the merge queue), not the pull request's
+	Queue       bool // its merge group's checks, not the pull request's
 	URL         string
-	Log         []logLine // why it failed
+	Log         []logLine
 }
 
-// reviewer: a team or a person asked for a review, or who reviewed (State:
-// REQUESTED, APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED)
+// reviewer: a team or person asked for a review, or who reviewed. State:
+// REQUESTED, APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED.
 type reviewer struct {
 	Name      string
 	Team, Bot bool
-	CodeOwner bool       // asked as a code owner (a team still asked: GitHub tells no more)
-	State     string     // a team's: its review's, REQUESTED while asked
-	Stale     bool       // a review of an older commit than the head
-	Again     bool       // asked again since its review
-	Members   []reviewer // a team's: those it auto-assigned, those who reviewed on its behalf
+	CodeOwner bool   // a team still asked: GitHub tells no more
+	State     string // a team's review state; REQUESTED while asked
+	Stale     bool
+	Again     bool
+	Members   []reviewer // a team's: those auto-assigned, those who reviewed for it
 }
 
-// rawRequest, rawReview: github_pr_details's reviewers, as it tells them
+// rawRequest, rawReview: the reviewers as github_pr_details gives them.
 type rawRequest struct {
 	Team, Name, Login string
 	Bot               bool
@@ -121,15 +112,12 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// teamAsk: a team asked for a review, when (all of them, those asked no
-// more too)
+// teamAsk: a team asked for a review, and when; those no more asked too.
 type teamAsk struct{ Slug, At string }
 
-// assignedBy: the team that auto-assigned the person asked (q), as far as
-// GitHub tells (it doesn't, quite): one asked up to 15 seconds before them,
-// that they are a member of (members: their teams among those), the first
-// whose auto-assignment isn't known yet (marked so), else the first (one
-// assigning several); "": none
+// assignedBy: the team that auto-assigned q, as GitHub tells it, which isn't
+// quite: a team asked up to 15s before q, with q as member. Else the first
+// unknown, else the first. "": none.
 func assignedBy(q rawRequest, asks []teamAsk, members map[string][]string, assigned map[string]bool) string {
 	at, err := time.Parse(time.RFC3339, q.At)
 	if err != nil {
@@ -156,10 +144,8 @@ type rawReview struct {
 	Teams        []struct{ Slug, Name string }
 }
 
-// reviewers: who reviews, as GitHub's sidebar shows them: the teams (code
-// owners first), each with the members reviewing for it (on its behalf,
-// else asked as it auto-assigned them, see assignedBy), then the people on
-// their own, bots last
+// reviewers: as GitHub's sidebar shows them: teams first, each with its
+// members, then people alone, bots last.
 func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, members map[string][]string) []reviewer {
 	var teams []*reviewer
 	bySlug := map[string]*reviewer{}
@@ -178,7 +164,7 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 			t.State, t.CodeOwner = "REQUESTED", q.CodeOwner
 		}
 	}
-	asked, reviewed := map[string]bool{}, map[string]bool{} // people asked, people who reviewed
+	asked, reviewed := map[string]bool{}, map[string]bool{}
 	for _, q := range requests {
 		if q.Team == "" {
 			asked[q.Login] = true
@@ -186,7 +172,7 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 	}
 	var people []reviewer
 	for _, v := range reviews {
-		if v.State == "PENDING" { // a review not submitted yet
+		if v.State == "PENDING" {
 			continue
 		}
 		reviewed[v.Login] = true
@@ -202,8 +188,8 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 			t.Members = append(t.Members, p)
 		}
 	}
-	assigned := map[string]bool{}                                                                     // the teams whose auto-assignment is known
-	slices.SortStableFunc(requests, func(a, b rawRequest) int { return strings.Compare(a.At, b.At) }) // RFC 3339: in order
+	assigned := map[string]bool{}
+	slices.SortStableFunc(requests, func(a, b rawRequest) int { return strings.Compare(a.At, b.At) }) // RFC 3339, so strings compare in time order
 	for _, q := range requests {
 		if q.Team != "" || reviewed[q.Login] {
 			continue
@@ -215,7 +201,7 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 		}
 		people = append(people, p)
 	}
-	for _, t := range teams { // those asked first, as GitHub lists them
+	for _, t := range teams {
 		slices.SortStableFunc(t.Members, func(a, b reviewer) int {
 			return cmp.Compare(boolInt(a.State != "REQUESTED"), boolInt(b.State != "REQUESTED"))
 		})
@@ -238,15 +224,12 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 	return out
 }
 
-// thread: a review thread: where (Start: its first line, a comment on
-// several; Side: LEFT, on the old file's), its first comment (Author,
-// Body, At), the code it's on (Hunk: its diff's last lines, the first's
-// numbers in the old file and the new: HunkOld, HunkNew, 0 not known), the
-// replies (Replies of them, Comments those told), the review it came in
-// (its id)
+// thread: a review thread. Side: LEFT, on the old file. Hunk: the diff's
+// last lines, first line numbers old and new (0: not known). Replies: how
+// many; Comments: those told.
 type thread struct {
-	MarkOnly  bool   // its lines' bar alone, no card: a box open on them, a draft left
-	ID        string // GitHub's (a reply's: see github_draft_reply)
+	MarkOnly  bool   // its lines' bar alone, no card: a box open, a draft left
+	ID        string // GitHub's. A reply's comes from github_draft_reply.
 	Path      string
 	Line      int
 	Start     int
@@ -262,64 +245,60 @@ type thread struct {
 	HunkNew   int
 	Comments  []comment
 	Review    string
-	Draft     bool       // started in my pending review: only I see it, until I submit it
-	Mine      bool       // its first comment mine
-	Comment   string     // its first comment's id
-	Acked     bool       // open, its latest comment acknowledged: not counted, till a reply
-	URL       string     // its first comment's page
-	Unfolded  bool       // resolved, shown in full all the same: comment mode's cursor on it
-	Reactions []reaction // its first comment's
-	Sending   bool       // its first comment, edited here, not yet taken by GitHub
-	Note      int        // a note of mine on an agent's work, its id: deck's alone, no GitHub's
-	NoteSent  bool       // that note sent to the agent (dimmed)
+	Draft     bool // in my pending review: only I see it until I submit
+	Mine      bool
+	Comment   string
+	Acked     bool // open, latest comment acknowledged: not counted till a reply
+	URL       string
+	Unfolded  bool // resolved, shown in full all the same
+	Reactions []reaction
+	Sending   bool // edited here, not yet taken by GitHub
+	Note      int  // a note of mine on an agent's work, its id; deck's alone, not GitHub's
+	NoteSent  bool // that note sent, dimmed
 }
 
-// reaction: one of GitHub's on a comment (Content: THUMBS_UP, HEART…, see
-// reactionFaces), how many gave it, whether I did
+// reaction: one of GitHub's on a comment. Content: THUMBS_UP, HEART…
+// (reactionFaces).
 type reaction struct {
 	Content string
 	Count   int
 	Mine    bool
 }
 
-// comment: a reply in a thread, a comment on the pull request
 type comment struct {
-	ID        string // GitHub's
+	ID        string
 	Author    string
 	Bot       bool
 	Body      string
 	At        time.Time
-	Acked     bool   // acknowledged: shown, not counted
-	Draft     bool   // a reply in my pending review
-	Mine      bool   // I wrote it
-	Hidden    string // hidden on GitHub: why (its minimizedReason: outdated, resolved, off-topic…), see detail.Hidden
-	URL       string // its page
+	Acked     bool // shown, not counted
+	Draft     bool
+	Mine      bool
+	Hidden    string // why, as GitHub's minimizedReason: outdated, resolved, off-topic…
+	URL       string
 	Reactions []reaction
-	Sending   bool // edited here, not yet taken by GitHub
+	Sending   bool
 }
 
-// pushed: a commit on a pull request (Kind "commit": Oid, its subject,
-// when committed: GitHub tells no push's time), a force-push ("force": Oid
-// the head after it, Before the one before, when)
+// pushed: a commit ("commit", Oid), or a force-push ("force": Oid after it,
+// Before the one before). GitHub tells only the commits' times.
 type pushed struct {
 	Kind, Oid, Before, Headline, Author, URL string
 	At                                       time.Time
 }
 
-// review: a review submitted, its summary (Body, "": none), for the
-// Discussion tab, its threads by its id
+// review: a submitted review. Body: its summary, "": none.
 type review struct {
 	ID, Author, State, Body string
 	Bot                     bool
 	At                      time.Time
-	Acked                   bool   // its summary acknowledged
-	Mine                    bool   // I wrote it
-	Hidden                  string // hidden on GitHub: why, as a comment's
-	URL                     string // its page
+	Acked                   bool
+	Mine                    bool
+	Hidden                  string
+	URL                     string
 	Reactions               []reaction
 }
 
-// detailsFresh: how long fetched details hold, while shown
 const detailsFresh = time.Minute
 
 type detailMsg struct {
@@ -328,8 +307,8 @@ type detailMsg struct {
 	err string
 }
 
-// detailRow: the row whose pull request's details a row shows: its own, a
-// child's parent's
+// detailRow: the row whose pull request details r shows: its own, or a
+// child's parent's.
 func detailRow(r *board.Row) *board.Row {
 	if r != nil && r.Child && r.Parent != nil {
 		return r.Parent
@@ -337,7 +316,7 @@ func detailRow(r *board.Row) *board.Row {
 	return r
 }
 
-// detailKey: the pull request a row's details are of ("": none)
+// detailKey: the pull request a row's details are of. "": none.
 func detailKey(r *board.Row) string {
 	r = detailRow(r)
 	if r == nil || r.Number == 0 || r.Repo == "" {
@@ -346,20 +325,17 @@ func detailKey(r *board.Row) string {
 	return fmt.Sprintf("pr:%s#%d", r.Repo, r.Number)
 }
 
-// fetchDetails: fetches the selected row's pull request's details, when the
-// pane shows one of their tabs and they're missing or stale (nil otherwise);
-// its diff, its Code tab shown
 func (m *model) fetchDetails() tea.Cmd {
 	return tea.Batch(m.fetchDiff(), m.fetchPending(), m.fetchRowDetails())
 }
 
-// fetchRowDetails: the shown row's details (but its diff: see fetchDiff)
+// fetchRowDetails: the shown row's details, but not its diff.
 func (m *model) fetchRowDetails() tea.Cmd {
 	r := m.selected()
-	if r != nil && r.Issue != nil { // a Sentry issue's, instead
+	if r != nil && r.Issue != nil {
 		return m.fetchIssue(r)
 	}
-	if r != nil && r.Ticket != nil { // a Linear ticket's
+	if r != nil && r.Ticket != nil {
 		return m.fetchTicket(r)
 	}
 	key := detailKey(r)
@@ -373,7 +349,6 @@ func (m *model) fetchRowDetails() tea.Cmd {
 	return m.fetchPR(r)
 }
 
-// fetchPR: fetches r's pull request's details (detailKey), whatever they are
 func (m *model) fetchPR(r *board.Row) tea.Cmd {
 	key := detailKey(r)
 	m.fetching[key] = true
@@ -413,11 +388,9 @@ func (m *model) gotDetails(msg detailMsg) {
 	m.details[msg.key] = msg.d
 }
 
-// rowBehind: a pull request's row behind its details just fetched (its
-// checks failing, done, since its tracker last ran): its tracker rerun, the
-// row catching up (then its details fetched again, see setRows); once a
-// minute at most, lest the two never agree. An open one's alone: a queued
-// one's CI, its merge group's
+// rowBehind: a row's pull request behind its just-fetched details reruns its
+// tracker, at most once a minute, lest the two never agree. Open ones only:
+// a queued one's CI is its merge group's.
 func (m *model) rowBehind(key string) tea.Cmd {
 	d := m.details[key]
 	if d == nil || d.err != "" || d.static {
@@ -431,7 +404,7 @@ func (m *model) rowBehind(key string) tea.Cmd {
 		if r.CI == ci && r.CIRunning == running || r.CI != "FAILURE" && r.CI != "PENDING" && r.CI != "SUCCESS" {
 			return nil
 		}
-		tracker := fmt.Sprintf("merge-queue --pr %s#%d", r.Repo, r.Number) // mine: see board.Inputs.Mine
+		tracker := fmt.Sprintf("merge-queue --pr %s#%d", r.Repo, r.Number)
 		if r.Group == board.Review {
 			tracker = "review-queue"
 		}
@@ -443,7 +416,7 @@ func (m *model) rowBehind(key string) tea.Cmd {
 		}
 		m.caughtUp[tracker] = m.now
 		rerun := m.refresh(tracker)
-		return func() tea.Msg { // its own message: refreshedMsg tells r's refresh over
+		return func() tea.Msg {
 			rerun()
 			return caughtUpMsg{}
 		}
@@ -451,13 +424,12 @@ func (m *model) rowBehind(key string) tea.Cmd {
 	return nil
 }
 
-// caughtUpMsg: a tracker rerun for a row behind its details, over (its
-// row reloads as the tracker writes its cache: nothing to do)
+// caughtUpMsg: a tracker rerun for a row behind its details is over. Nothing
+// to do: the cache is written.
 type caughtUpMsg struct{}
 
-// checksCI: a pull request's CI, as its tracker tells it: FAILURE, one
-// failing (cancelled too: it blocks merging all the same); PENDING, one
-// running; else SUCCESS. Its own checks counted, not those the CI leaves out
+// checksCI: the CI as its tracker tells it: FAILURE if one failed (cancelled
+// too), PENDING if one runs, else SUCCESS. Ignored checks aren't counted.
 func checksCI(checks []check) (string, bool) {
 	failed, pending := 0, 0
 	for _, c := range checks {
@@ -480,8 +452,6 @@ func checksCI(checks []check) (string, bool) {
 	return "SUCCESS", false
 }
 
-// staleDetails: the details fetched go stale (r): fetched again when shown,
-// shown meanwhile
 func (m *model) staleDetails() {
 	for _, d := range m.details {
 		d.stale()
@@ -494,7 +464,6 @@ func (m *model) staleDetails() {
 	}
 }
 
-// staleWork: r's pull request's details, its ticket's, stale
 func (m *model) staleWork(r *board.Row) {
 	if d := m.details[detailKey(r)]; d != nil {
 		d.stale()
@@ -504,8 +473,6 @@ func (m *model) staleWork(r *board.Row) {
 	}
 }
 
-// staleRow: the details of what a row's work was about go stale, every row
-// showing it: fetched again, shown now
 func (m *model) staleRow(key string) tea.Cmd {
 	for _, r := range m.rows {
 		if syncKey(r) != key {
@@ -519,8 +486,7 @@ func (m *model) staleRow(key string) tea.Cmd {
 	return m.fetchDetails()
 }
 
-// labelOf: the label of a row showing what key is about, the key itself
-// without one
+// labelOf: the label of a row showing key's work, else the key.
 func (m *model) labelOf(key string) string {
 	for _, r := range m.rows {
 		if syncKey(r) == key {
@@ -535,7 +501,6 @@ func firstLine(s string) string {
 	return l
 }
 
-// parseDetails reads github_pr_details's JSON
 func parseDetails(data []byte, now time.Time) (*detail, error) {
 	type rawCheck struct {
 		Name, URL, State string
@@ -564,13 +529,13 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 			Reactions              []reaction
 		}
 		Description       string
-		DiscussionReviews []review  `json:"discussion_reviews"`
-		Conversation      []comment // the comments on the pull request
+		DiscussionReviews []review `json:"discussion_reviews"`
+		Conversation      []comment
 		History           []pushed
 		Requests          []rawRequest
 		Reviews           []rawReview
 		TeamRequests      []teamAsk           `json:"team_requests"`
-		Memberships       map[string][]string // the people asked, their teams among those asked just before
+		Memberships       map[string][]string // people asked, with the teams asked just before
 
 		ApprovalsRequired int `json:"approvals_required"`
 		Approvals         int
@@ -581,7 +546,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	}
 	d := &detail{Description: raw.Description, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
 		ApprovalsRequired: raw.ApprovalsRequired, Approvals: raw.Approvals, OwnersMissing: raw.OwnersMissing}
-	for _, r := range raw.DiscussionReviews { // hidden ones apart, see detail.Hidden
+	for _, r := range raw.DiscussionReviews {
 		if r.Hidden != "" {
 			d.Hidden = append(d.Hidden, r)
 		} else {

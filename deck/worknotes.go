@@ -12,19 +12,11 @@ import (
 	"deck/board"
 )
 
-// Notes on an agent's work: line mode on a work row's Code tab (its Pending
-// tab, its branch never pushed: all its work there), c on its lines (a
-// range) a note on them, kept here (no pull request to draft it in), drawn
-// under them as a thread of mine; i on the row (in the mode too, left once
-// they're sent), some unsent: them all to its agent, in one prompt, each
-// with its file, its lines, their code. Kept by the row's work (its diff's
-// key), in memory alone: deck quitting drops them. Its diff fetched again
-// (the agent at it still), each found again by its code
+// Notes on a work's code, kept in memory alone: deck quitting drops them. i
+// sends the unsent ones to its agent, in one prompt.
 
-// workNote: a note on lines of a work's diff: its file, its lines (first
-// to last, as lineRef), their code as the diff had it (the other side's
-// lines between too), its text; sent to its agent; its code not found
-// since (outdated: at its file's top, sent all the same)
+// workNote: a note on lines of a work's diff. Outdated when its code isn't
+// found again: sent all the same, at its file's top.
 type workNote struct {
 	id          int
 	path        string
@@ -35,8 +27,7 @@ type workNote struct {
 	outdated    bool
 }
 
-// notesKey: what r's notes are kept by: its work's diff's key ("": none,
-// a pull request's, no work)
+// notesKey: its work's diff key; "" for none.
 func notesKey(r *board.Row) string {
 	if !workDiff(r) {
 		return ""
@@ -44,8 +35,6 @@ func notesKey(r *board.Row) string {
 	return diffKey(r)
 }
 
-// notesHere: whether tab shows r's work, notes written on it: its Code tab;
-// its Pending tab, all of it there
 func (m *model) notesHere(r *board.Row, tab int) bool {
 	if notesKey(r) == "" {
 		return false
@@ -60,14 +49,11 @@ func (m *model) notesHere(r *board.Row, tab int) bool {
 	return false
 }
 
-// linesHere: whether line mode goes on r's tab shown: a pull request's Code
-// tab, a work's notes' tabs
 func (m *model) linesHere(r *board.Row) bool {
 	tab := m.shownTab()
 	return tab == tabDiff && detailKey(r) != "" && !workDiff(r) || m.notesHere(r, tab)
 }
 
-// unsentNotes: how many of r's notes wait to be sent
 func (m *model) unsentNotes(r *board.Row) int {
 	n := 0
 	for _, note := range m.workNotes[notesKey(r)] {
@@ -78,7 +64,7 @@ func (m *model) unsentNotes(r *board.Row) int {
 	return n
 }
 
-// noteDiff: the diff r's tab shows its notes on (nil: none fetched)
+// noteDiff: nil if none fetched.
 func (m *model) noteDiff(r *board.Row, tab int) *rowDiff {
 	if tab == tabPending {
 		return m.pendingOf(r)
@@ -86,14 +72,12 @@ func (m *model) noteDiff(r *board.Row, tab int) *rowDiff {
 	return m.diffs[diffKey(r)]
 }
 
-// flatLine: a line of a file's diff, its hunks one after the other, its
-// numbers in the old code and the new (0: not there)
+// flatLine: numbers in the old code and the new; 0: not there.
 type flatLine struct {
 	diffLine
 	old, new int
 }
 
-// flatFile: f's lines, its hunks one after the other
 func flatFile(f diffFile) []flatLine {
 	var out []flatLine
 	for _, h := range f.hunks {
@@ -116,7 +100,6 @@ func flatFile(f diffFile) []flatLine {
 	return out
 }
 
-// on: whether l is ref's line
 func (l flatLine) on(ref lineRef) bool {
 	if ref.side == "LEFT" {
 		return l.sign != '+' && l.old == ref.num
@@ -124,7 +107,6 @@ func (l flatLine) on(ref lineRef) bool {
 	return l.sign != '-' && l.new == ref.num
 }
 
-// at: l's line on side (as ref has it)
 func (l flatLine) at(side string) lineRef {
 	if side == "LEFT" {
 		return lineRef{side, l.old}
@@ -132,7 +114,6 @@ func (l flatLine) at(side string) lineRef {
 	return lineRef{side, l.new}
 }
 
-// fileOf: d's file at path (nil: not in it)
 func fileOf(d *rowDiff, path string) *diffFile {
 	if d == nil {
 		return nil
@@ -145,8 +126,7 @@ func fileOf(d *rowDiff, path string) *diffFile {
 	return nil
 }
 
-// noteCode: the code of path's lines first to last in d, as it shows
-// them (nil: not there; the whole file's: none either)
+// noteCode: nil if not there, or the file's head.
 func noteCode(d *rowDiff, path string, first, last lineRef) []diffLine {
 	f := fileOf(d, path)
 	if f == nil || last.side == "" {
@@ -165,9 +145,8 @@ func noteCode(d *rowDiff, path string, first, last lineRef) []diffLine {
 	return out
 }
 
-// saveNote: text, a note on path's lines first to last (r's tab's diff),
-// mine there already (not outdated) written anew, unsent again; else a
-// new one
+// saveNote: an existing note of mine there, not outdated, is rewritten and
+// unsent again.
 func (m *model) saveNote(r *board.Row, tab int, path string, first, last lineRef, text string) {
 	key := notesKey(r)
 	if m.lines != nil {
@@ -187,7 +166,7 @@ func (m *model) saveNote(r *board.Row, tab int, path string, first, last lineRef
 		code: noteCode(m.noteDiff(r, tab), path, first, last), text: text})
 }
 
-// workNote: r's note id (nil: gone)
+// workNote: r's note id; nil: gone.
 func (m *model) workNote(r *board.Row, id int) *workNote {
 	for _, n := range m.workNotes[notesKey(r)] {
 		if n.id == id {
@@ -203,8 +182,8 @@ func (m *model) dropNote(r *board.Row, id int) {
 	m.workNotes[key] = slices.DeleteFunc(m.workNotes[key], func(n *workNote) bool { return n.id == id })
 }
 
-// rewriteNote: c on a note: written anew, in a box under its lines (in
-// sight: line mode's file); outdated, not there: in a dialog
+// rewriteNote: c on a note: a box under its lines, or a dialog when
+// outdated.
 func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 	n := m.workNote(r, id)
 	if n == nil {
@@ -215,7 +194,7 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 			if c.path == n.path && !c.file && (c.left == n.last || c.right == n.last) {
 				cmd := m.linesBox(r, n.path, i, n.first, n.last)
 				if a := m.ask; a != nil && a.talk != nil {
-					a.talk.was = n.text // unchanged, esc: nothing kept
+					a.talk.was = n.text // unchanged, esc keeps nothing
 					if strings.TrimSpace(a.input.Value()) == "" {
 						a.input.SetValue(n.text)
 					}
@@ -231,19 +210,15 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 		return nil
 	})
 	if m.ask != nil {
-		m.ask.lead = dim.Render("note on ") // as its box's glyph, see linesBox
+		m.ask.lead = dim.Render("note on ") // as its box's glyph
 		m.ask.glyphPrompt(gAnnotation)
 		m.ask.input.SetValue(n.text)
 	}
 	return cmd
 }
 
-// followNotes: the work's diff fetched again (key's: its Code tab's; its
-// Pending tab's, all of it there), each note found again by its
-// code: the same lines, in order, the same sides, in its file's new diff
-// (found more than once: the nearest its lines were), its lines there;
-// not found (its file gone from the diff too): sent, dropped (dealt
-// with); not sent, kept, outdated (its code as it was)
+// followNotes: finds each note again by its code, in the work's re-fetched
+// diff. Not found: kept as outdated, or dropped when sent.
 func (m *model) followNotes(key string, d *rowDiff) {
 	if dir, ok := strings.CutPrefix(key, "pending:"); ok {
 		if !d.whole {
@@ -268,7 +243,7 @@ func (m *model) followNotes(key string, d *rowDiff) {
 	m.workNotes[key] = kept
 }
 
-// findNote: n's lines in d, found by its code (ok false: not there)
+// findNote: n's lines, found by code; ok false: not there.
 func findNote(d *rowDiff, n *workNote) (first, last lineRef, ok bool) {
 	f := fileOf(d, n.path)
 	if f == nil || len(n.code) == 0 {
@@ -305,9 +280,7 @@ func abs(n int) int {
 	return n
 }
 
-// noteThreads: r's notes, as threads to draw on tab's diff (see
-// diffTabHunks: under their lines; outdated, at their file's top, their
-// code as it was); the one written anew in its box left out
+// noteThreads: the one written anew is left out; it's in its box.
 func (m *model) noteThreads(r *board.Row, tab int) []thread {
 	if !m.notesHere(r, tab) {
 		return nil
@@ -339,7 +312,6 @@ func (m *model) noteThreads(r *board.Row, tab int) []thread {
 	return out
 }
 
-// flatOf: code's first line's numbers, its first's ref telling one of them
 func flatOf(code []diffLine, first lineRef) flatLine {
 	l := flatLine{diffLine: code[0]}
 	switch {
@@ -353,9 +325,8 @@ func flatOf(code []diffLine, first lineRef) flatLine {
 	return l
 }
 
-// notesPrompt: r's notes unsent, as one prompt: message (if any), then
-// each in turn: its file and lines, their code as the diff showed it,
-// the note (outdated: told so)
+// notesPrompt: the unsent notes as one prompt, after the message if any.
+// Outdated notes are told so.
 func notesPrompt(message string, notes []*workNote) string {
 	var b strings.Builder
 	if message = strings.TrimSpace(message); message != "" {
@@ -383,7 +354,7 @@ func notesPrompt(message string, notes []*workNote) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// noteWhere: n's file and lines (path:12-14; the old code's told so)
+// noteWhere: n's file and lines, as path:12-14; old-code lines say so.
 func noteWhere(n *workNote) string {
 	switch {
 	case n.last.side == "":
@@ -403,12 +374,9 @@ func oldSaid(l lineRef) string {
 	return ""
 }
 
-// sendNotes: i on the row, my notes on its work unsent: a message asked
-// (optional), then it and the notes unsent to its agent, in one prompt: up,
-// as the inline prompt sends (queued while it's at work, pending in its
-// Agent tab until its transcript has it); none, one spawned in place, in the
-// row's checkout, on it. The notes marked sent, kept on their lines; not
-// sent: told why, left unsent
+// sendNotes: i on the row sends the unsent notes to its agent in one prompt.
+// Queued while it works; with none, one is spawned in place, in the row's
+// checkout.
 func (m *model) sendNotes(r *board.Row) tea.Cmd {
 	var notes []*workNote
 	for _, n := range m.workNotes[notesKey(r)] {
@@ -427,7 +395,7 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.warn("Its agent's on its way: i again once it's up")
 		return nil
 	}
-	lead := bold.Render(plural(len(notes), "note")) + dim.Render(" to agent on ") // its row's label bold: as a new agent's, see openAgentAsk
+	lead := bold.Render(plural(len(notes), "note")) + dim.Render(" to agent on ")
 	if r.Session == "" {
 		lead = bold.Render(plural(len(notes), "note")) + dim.Render(" to a new agent in ")
 	}
@@ -436,7 +404,7 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		ids[i] = n.id
 	}
 	cmd := m.openText(r.Label(), "optional prompt", func(message string) tea.Cmd {
-		var still []*workNote // dropped meanwhile: not sent
+		var still []*workNote
 		for _, id := range ids {
 			if n := m.workNote(r, id); n != nil && !n.sent {
 				still = append(still, n)
@@ -455,11 +423,10 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 	return cmd
 }
 
-// notesSentMsg: notes ids sent to the agent in session (its pending turn,
-// see pendingPrompt), or not (err)
+// notesSentMsg: the notes' ids sent to the agent in session; err: not sent.
 type notesSentMsg struct {
 	key, notes string
-	row        string // its row's key
+	row        string
 	session    string
 	turn       int
 	ids        []int
@@ -468,8 +435,6 @@ type notesSentMsg struct {
 	queued     bool
 }
 
-// notesTo: prompt (notes, r's) to its agent, else to one spawned in place;
-// its Agent tab shown either way
 func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd {
 	ids := make([]int, len(notes))
 	for i, n := range notes {
@@ -488,7 +453,7 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 			return msg
 		}
 	}
-	if sel := m.selected(); sel != nil && sel.Key == r.Key { // its Agent tab: them going in, as the inline prompt's
+	if sel := m.selected(); sel != nil && sel.Key == r.Key {
 		m.setTab(tabAgent)
 	}
 	session, sh := r.Session, m.sh
@@ -501,7 +466,7 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 	m.pending[session] = append(m.pending[session], pendingPrompt{id: id, text: prompt, at: time.Now(), queued: queued})
 	msg := notesSentMsg{key: syncKey(r), row: r.Key, notes: notesKey(r), session: session, turn: id, ids: ids}
 	return m.workOn(r, func() tea.Msg {
-		if out, err := sh("agent_free", session); err != nil { // at work: queued; waiting on me, gone: not
+		if out, err := sh("agent_free", session); err != nil {
 			if busy := cmp.Or(strings.TrimSpace(out), "gone"); !freeEnough(busy) {
 				msg.err, msg.busy = err, busy
 				return msg
@@ -513,8 +478,7 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 	})
 }
 
-// notesSpawned: the agent spawned at at on row's notes ids started, or not
-// (err)
+// notesSpawned: the notes' ids, for the agent spawned; err: not started.
 type notesSpawned struct {
 	row, notes string
 	ids        []int
@@ -522,8 +486,7 @@ type notesSpawned struct {
 	err        error
 }
 
-// gotNotesSpawned: not started (why: notified, see agents.Spawn), its notes
-// unsent again, i sending them anew
+// gotNotesSpawned: a failed spawn leaves its notes unsent again.
 func (m *model) gotNotesSpawned(msg notesSpawned) {
 	if msg.err == nil {
 		return
@@ -539,8 +502,8 @@ func (m *model) gotNotesSpawned(msg notesSpawned) {
 	m.failed("Notes not sent: their agent didn't start")
 }
 
-// notesSent: key's notes ids marked sent (row's); line mode left, on it
-// (i from it: on still until they're sent, see lineKey)
+// notesSent: marks them sent. Line mode stays on until then (i works from
+// it).
 func (m *model) notesSent(row, key string, ids []int) {
 	if m.lines != nil && m.lines.row == row {
 		m.lines = nil

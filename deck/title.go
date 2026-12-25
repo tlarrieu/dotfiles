@@ -9,7 +9,6 @@ const (
 	nvimTitle    = "deck · nvim" // then neovim's own
 )
 
-// windowTitle: the title for what deck shows now
 func (m *model) windowTitle() string {
 	if m.nvimUp {
 		return nvimTitle
@@ -17,8 +16,8 @@ func (m *model) windowTitle() string {
 	return detailsTitle
 }
 
-// Update: as update, then the window titled anew when what it shows
-// changed (once at first)
+// Update: then the window titled anew when what it shows changed (once at
+// first)
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.besideNvim(msg) {
 		m.drawn, m.reuse = false, false

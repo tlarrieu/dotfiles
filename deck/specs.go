@@ -8,15 +8,12 @@ import (
 	"deck/board"
 )
 
-// Specs: the files of a pull request that test its code (github.specs,
-// patterns as noise's, whatever the repository), each paired to the code it
-// tests by its path alone. Its Code tab beside the list: the code, each spec
-// a line under the code it tests (none: in its place). Full screen, a file
-// at a time: each spec in full after its code, ctrl+k from one to the other;
-// code with none, untested when new (code there before may have its specs,
-// unchanged). Local work's diffs: all of it, as it is; ctrl+k there still
+// Specs: a pull request's files that test its code, each paired to the code
+// it tests by its path alone. Full screen, a file at a time: each spec in
+// full after its code, ctrl+k from one to the other. Code with none is
+// untested when new (code there before may have its specs, unchanged). Local
+// work's diffs: all of it, as it is
 
-// trimExt: p without its extension (its last dot's, in its name)
 func trimExt(p string) string { return strings.TrimSuffix(p, path.Ext(p)) }
 
 // codeKeys: what a spec of the code at p is keyed by: its path past app/
@@ -99,8 +96,8 @@ func specPairs(paths []string, spec, left func(i int) bool) map[int]int {
 	return pairs
 }
 
-// pairedSpans: spans, local work's (laid out as they are, see above),
-// each told a spec or not, the code it tests
+// pairedSpans: spans, local work's as they are, each told a spec or not, the
+// code it tests
 func (m *model) pairedSpans(spans []fileSpan) []fileSpan {
 	match := noiseMatcher(m.specs)
 	if match == nil {

@@ -11,10 +11,9 @@ import (
 	"deck/board"
 )
 
-// a on a Sentry issue: whom it's assigned to, picked among the
-// organization's users and teams: me first (the cursor there; mine already:
-// on No one), No one, the users by name, then the teams (#<slug>, a group's
-// glyph); its assignee now marked (picked: nothing changes)
+// assignIssue: whom it's assigned to, among the org's users and teams: me
+// first, then No one, the users by name, the teams (#slug). Its current
+// assignee is marked; picking it changes nothing
 func (m *model) assignIssue(r *board.Row) tea.Cmd {
 	return m.withList(r, "assignees", "assignees", m.openAssignees)
 }
@@ -24,7 +23,7 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 	var me *who
 	var users, teams []who
 	for _, l := range lines {
-		f := strings.Split(l, "\t") // id (user:…, team:…), name, me (yes: me)
+		f := strings.Split(l, "\t")
 		if len(f) < 2 || f[0] == "" {
 			continue
 		}
@@ -38,7 +37,7 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 		}
 	}
 	sort.SliceStable(users, func(i, j int) bool { return lower(users[i].name) < lower(users[j].name) })
-	now := r.Issue.Assignee // me, #<a team's slug>, a name, "" no one
+	now := r.Issue.Assignee
 	assigned := func(it pickItem) pickItem {
 		if it.value == "me" && now == "me" || it.value == noOne && now == "" ||
 			it.value != "me" && it.value != noOne && now != "me" && lower(it.label) == lower(now) {
@@ -57,14 +56,14 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 	for _, t := range teams {
 		items = append(items, assigned(pickItem{label: t.name, value: t.id, glyph: dim.Render(gReviewTeam + " ")}))
 	}
-	ids := map[string]string{} // me's id, by "me"
+	ids := map[string]string{}
 	if me != nil {
 		ids["me"] = me.id
 	}
 	m.picker = newPicker(r, headed("assignee on ", r.Issue.Short), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "assigned" {
-			return nil // as it is
+			return nil
 		}
 		id, name, done := to.value, to.label, to.label+"'s now"
 		switch to.value {
@@ -87,10 +86,9 @@ func (m *model) saveIssue(r *board.Row, done string, fields map[string]any, edit
 	return m.change(r, r.Issue.Short, done, "not saved", []string{"sentry-issues"}, edit, "sentry_update", r.Issue.ID, string(data))
 }
 
-// s on a Sentry issue: resolved, in the next release, archived until it
-// escalates, until it happens so many times more, or for good (Sentry's
-// own choices); its row faded at once, gone
-// as sentry-issues lists the view again (unresolved issues alone)
+// setIssueStatus: s: resolved, in the next release, or archived (Sentry's
+// own choices); its row fades at once, gone once sentry-issues lists the
+// unresolved issues again
 func (m *model) setIssueStatus(r *board.Row) tea.Cmd {
 	type status struct {
 		label, glyph, done string
@@ -103,7 +101,7 @@ func (m *model) setIssueStatus(r *board.Row) tea.Cmd {
 		{"Archive until it escalates", dim.Render(gArchive + " "), "archived until it escalates",
 			map[string]any{"status": "ignored", "substatus": "archived_until_escalating"}},
 	}
-	// Until it happens n times more (Sentry's own counts, as its menu offers)
+	// Until it happens n times more (Sentry's counts)
 	for _, n := range []int{10, 100, 1000} {
 		statuses = append(statuses, status{fmt.Sprintf("Archive until it happens %d more times", n), dim.Render(gArchive + " "),
 			fmt.Sprintf("archived until it happens %d more times", n),

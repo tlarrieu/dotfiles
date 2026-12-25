@@ -16,13 +16,12 @@ import (
 	"deck/source"
 )
 
-// super+u: deck brought up, on what needs me the most (SIGUSR1, or --next as
-// it starts), else, deck focused already, on what comes after the row I'm
-// on, in the ranking (SIGUSR2): see ranking. The row selected in the next
-// view, its details shown. deck tells where it lives by its pid file
+// super+u: deck brought up on what needs me most (SIGUSR1, or --next as it
+// starts); with deck focused already, on what comes after the row I'm on, in
+// the ranking (SIGUSR2). deck tells its pid, for awesome to signal it
 
-// nextMsg: the next row needing me to select: the most urgent (top), else
-// the one after the selected one
+// nextMsg: top: the most urgent row needing me to select, else the one after
+// the selected one
 type nextMsg struct{ top bool }
 
 // pidFile: where deck tells its pid, for awesome to signal it (super+u)
@@ -42,13 +41,11 @@ func writePid() func() {
 	}
 }
 
-// watchNext tells p of super+u's signals: SIGUSR1 the most urgent row,
-// SIGUSR2 the next one
 func watchNext(p *tea.Program) {
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, syscall.SIGUSR1, syscall.SIGUSR2)
 	for s := range sigs {
-		if s == syscall.SIGUSR1 { // an agent, a project asked for: see show.go, project.go
+		if s == syscall.SIGUSR1 { // an agent, a project asked for
 			if asked := agents.TakeShown(); asked != "" {
 				p.Send(askedMsg(asked))
 				continue
@@ -58,11 +55,10 @@ func watchNext(p *tea.Program) {
 	}
 }
 
-// goNext: the next view (u), the cursor on the next row needing me (see
-// nextMsg), its details beside the list: the filter cleared if it hides it, closed
-// tickets shown if it's one. Nothing needing me: the view, empty. A dialog
-// open (a prompt, a question, the filter typed in, neovim given the terminal):
-// nothing done, so that nothing typed gets lost
+// goNext: u: the cursor on the next row needing me, its details beside the
+// list, the filter cleared if it hides it, closed tickets shown if it's one.
+// A dialog open (a prompt, a question, the filter typed in, neovim given the
+// terminal): nothing done, so nothing typed gets lost
 func (m *model) goNext(top bool) tea.Cmd {
 	if m.dialogUp() || m.nvimUp {
 		return nil
@@ -100,7 +96,6 @@ func (m *model) goNext(top bool) tea.Cmd {
 	return tea.Batch(m.pollTranscript(), m.fetchDetails())
 }
 
-// unfilterFor: the filter emptied, when it hides r
 func (m *model) unfilterFor(r *board.Row) {
 	if !m.shows(r) && m.filter.Value() != "" {
 		m.filter.SetValue("")
@@ -108,7 +103,6 @@ func (m *model) unfilterFor(r *board.Row) {
 	}
 }
 
-// shows: whether the list shows r now
 func (m *model) shows(r *board.Row) bool {
 	for _, v := range m.visible {
 		if v.Key == r.Key {

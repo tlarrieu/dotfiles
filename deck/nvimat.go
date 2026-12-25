@@ -18,22 +18,18 @@ import (
 	"deck/work"
 )
 
-// running: a neovim to run in deck's terminal: its command line, in Dir
-// (none: a kitty window brought up, see kittyAt)
+// running: a neovim run in deck's terminal, in Dir. Without Dir, a kitty
+// window is brought up.
 type running struct {
 	Dir  string
 	Line []string
-	Open []string // what it opens, for one suspended there already
-	PR   string   // the pull request (owner/repo#number) its worktree was taken for ("": none)
+	Open []string
+	PR   string // owner/repo#number; "": none
 }
 
-// nvimAt: nvim_at (deck's t, see openNvim): the neovim to run in a
-// directory, in deck's own terminal. A pull request checked out nowhere
-// (--pr, no directory): an agent slot's worktree at its head (--head, when
-// known), its neovim holding the slot; the one already held for it, if any.
-// A file given (--file, relative to the directory, at --line): opened there;
-// not in it (the work deleted it): --old-file at --old-line, its revision at
-// the base, read-only. --git: fugitive's status instead (ctrl+s)
+// nvimAt: the neovim run in a directory, in deck's terminal. A --file
+// deleted from the work opens --old-file at --old-line, read-only at the
+// base. --pr: the agent slot's worktree at the head.
 func nvimAt(args []string) (r running, err error) {
 	fs := flag.NewFlagSet("nvim_at", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -63,15 +59,14 @@ func nvimAt(args []string) (r running, err error) {
 		return running{Dir: dir, Line: open.held(*pr), Open: open.excmds(), PR: *pr}, nil
 	}
 	r = running{Dir: dir, Line: open.command(), Open: open.excmds()}
-	if *git { // over what it has, or where it's open already: as nvim's own ctrl+s
+	if *git {
 		r.Open = []string{"below Git", "silent! normal ]/"}
 	}
 	return r, nil
 }
 
-// prWorktree: an agent slot's worktree, detached at pull request pr's
-// head (in its repository's clone: the commit there already, else fetched
-// as PRRefs/<number>, see work.Prefetch)
+// prWorktree: an agent slot's worktree, detached at pr's head. The commit is
+// fetched as PRRefs/<number> when the clone lacks it.
 func prWorktree(pr, head string) (string, error) {
 	repo, number, ok := strings.Cut(pr, "#")
 	if !ok || repo == "" || number == "" {
@@ -96,19 +91,18 @@ func prWorktree(pr, head string) (string, error) {
 	return wt, err
 }
 
-// nvimOpen: what neovim opens: in dir, a file (relative to it; "": none) at
-// a line (0: its top); rev: the file's revision there (fugitive's rev:path,
-// read-only; "": the file itself). git: fugitive's status alone, on its
-// first file, as nvim's ctrl+s has it: ctrl+s there closing it, neovim over,
-// back in deck
+// nvimOpen: what neovim opens: a file in dir (relative; "": none) at a line
+// (0: its top). rev: its revision there, read-only ("": the file itself).
+// git: fugitive's status alone, on its first file; ctrl+s there closes it,
+// back to deck.
 type nvimOpen struct {
 	dir, file, rev string
 	line           int
 	git            bool
 }
 
-// pick: the file opened: file at line when it's in dir; else (the work
-// deleted it) oldFile at oldLine, its revision at the base
+// pick: opens file at line if it's in dir; else oldFile at oldLine, its base
+// revision.
 func (o *nvimOpen) pick(file string, line int, oldFile string, oldLine int) {
 	if file != "" {
 		if _, err := os.Stat(filepath.Join(o.dir, file)); err == nil {
@@ -121,8 +115,6 @@ func (o *nvimOpen) pick(file string, line int, oldFile string, oldLine int) {
 	}
 }
 
-// held: command, neovim holding its slot for pull request pr meanwhile
-// (deck agent hold, see agents.Hold)
 func (o nvimOpen) held(pr string) []string {
 	bin := cmp.Or(source.Bin(), "deck")
 	line := []string{"fish", "-c", "'" + strings.NewReplacer(`\`, `\\`, "'", `\'`).Replace(bin) + "' agent hold $argv", "--",
@@ -133,7 +125,7 @@ func (o nvimOpen) held(pr string) []string {
 	return line
 }
 
-// excmds: the Ex commands opening it (none: no file)
+// excmds: Ex commands opening it; none without a file.
 func (o nvimOpen) excmds() []string {
 	switch {
 	case o.git:
@@ -152,8 +144,7 @@ func (o nvimOpen) excmds() []string {
 	return []string{"drop " + vimEscape(filepath.Join(o.dir, o.file))}
 }
 
-// command: a new neovim's command line, opening it (through fish, for
-// its PATH: its arguments $argv)
+// command: a new neovim's command line, through fish for its PATH.
 func (o nvimOpen) command() []string {
 	line := []string{"fish", "-c", "nvim $argv", "--"}
 	for _, c := range o.excmds() {
@@ -162,7 +153,7 @@ func (o nvimOpen) command() []string {
 	return line
 }
 
-// vimEscape: a path as an Ex command's argument (fnameescape's way)
+// vimEscape: a path escaped as fnameescape does, for an Ex command.
 func vimEscape(path string) string {
 	var b strings.Builder
 	for _, r := range path {
@@ -174,8 +165,7 @@ func vimEscape(path string) string {
 	return b.String()
 }
 
-// baseRev: the commit dir's work forked from (as its Code tab diffs it,
-// see work.Diff), else HEAD
+// baseRev: the commit dir's work forked from, else HEAD.
 func baseRev(dir string) string {
 	out, err := exec.Command("git", "-C", dir, "merge-base", "HEAD", "origin/HEAD").Output()
 	if base := strings.TrimSpace(string(out)); err == nil && base != "" {

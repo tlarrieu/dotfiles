@@ -13,21 +13,11 @@ import (
 	"deck/board"
 )
 
-// A file at a time: full screen, a diff's tab (Code, Pending) shows one file
-// of it, built as the whole, cut to its card (its hunks, its comments' stops
-// with it: þ ß, comment mode in it alone), the next one told under it. Its
-// files in the layout's order, viewed ones skipped: ctrl+n ctrl+p the next,
-// previous one, at its top; þ ß within it only (past its last hunk, before
-// its first: nothing). ctrl+k: from code to its first spec, from a spec to
-// its code; ctrl+t: any of them picked (its noise hidden too, shown again
-// so). w: the file viewed, the next one shown (none left: a card saying so).
-// The file shown kept by pull request. Beside the list: all of them, as
-// ever, the window on the file shown as full screen's left (the hunk it was
-// on in sight); full screen from there, scrolled: the file atop it shown
+// One file at a time, full screen on a diff's tab. þ ß stay within the file;
+// the file shown is kept by pull request.
 
-// focusMarks: the file shown by pull request, since when; kept across runs
-// as prMarks are (file "": not kept, tests), a line each (its key, when, its
-// path)
+// focusMarks: the file shown, by pull request, since when; kept across runs
+// (file "": not kept, tests). A line each: key, when (epoch), path.
 type focusMarks struct {
 	file string
 	at   map[string]focusMark
@@ -38,7 +28,6 @@ type focusMark struct {
 	at   time.Time
 }
 
-// loadFocusMarks: the files shown kept in file (none: none)
 func loadFocusMarks(file string) focusMarks {
 	f := focusMarks{file: file, at: map[string]focusMark{}}
 	readMarks(file, func(key, a, path string) {
@@ -51,8 +40,7 @@ func loadFocusMarks(file string) focusMarks {
 
 func (f focusMarks) get(key string) string { return f.at[key].path }
 
-// set: the file shown for key ("": none, the first not viewed), the file
-// written over at once (a tab or a line break in a path: not kept)
+// set: path "" forgets the mark. A tab or a line break in a path: not kept.
 func (f *focusMarks) set(key, path string, now time.Time) {
 	if f.at == nil {
 		f.at = map[string]focusMark{}
@@ -74,8 +62,7 @@ func (f *focusMarks) set(key, path string, now time.Time) {
 	writeMarks(f.file, lines)
 }
 
-// focusKey: what r's file shown on tab is kept by: its pull request's,
-// on its Code tab; else its row's and tab's
+// focusKey: a pull request's Code tab keys on the pull request.
 func focusKey(r *board.Row, tab int) string {
 	if tab == tabDiff && !workDiff(r) {
 		return detailKey(r)
@@ -83,15 +70,11 @@ func focusKey(r *board.Row, tab int) string {
 	return r.Key + "\x00" + itoa(tab)
 }
 
-// focused: whether a file at a time shows, as drawn last (full screen,
-// a diff's tab, its files known)
 func (m *model) focused() bool {
 	t := m.shownTab()
 	return m.full() && (t == tabDiff || t == tabPending) && m.focusTab != "" && m.focusTab == m.hunkTab()
 }
 
-// focusIndex: the file shown among spans: path's, else the first not
-// viewed (-1: all of them viewed)
 func focusIndex(spans []fileSpan, path string) int {
 	for i, s := range spans {
 		if s.path == path {
@@ -106,10 +89,8 @@ func focusIndex(spans []fileSpan, path string) int {
 	return -1
 }
 
-// focusSwitch: as r's diff on tab is drawn, full screen since it was
-// last (or no more), the window on the same file: full screen, the one
-// atop beside the list (scrolled: else the one kept), its hunk; beside
-// it, the one shown full screen, its hunk in sight
+// focusSwitch: full screen entered or left keeps the window on the same file
+// and hunk.
 func (m *model) focusSwitch(r *board.Row, tab int) {
 	on, full := m.hunkTab(), m.full()
 	was := on == m.drawnTab && full != m.drawnFull
@@ -119,7 +100,7 @@ func (m *model) focusSwitch(r *board.Row, tab int) {
 	}
 	at, k := spanAt(m.drawnSpans, m.drawnHunks, m.drawnScroll)
 	marked := false
-	if full && m.hunkOn == on && m.hunkScroll == m.drawnScroll { // a hunk marked: its file, atop or not, a file at the bottom
+	if full && m.hunkOn == on && m.hunkScroll == m.drawnScroll { // a hunk marked decides the file, atop or not.
 		if a, h := hunkSpan(m.drawnSpans, m.drawnHunks, m.hunkWas); a >= 0 {
 			at, k, marked = a, h, true
 		}
@@ -136,9 +117,6 @@ func (m *model) focusSwitch(r *board.Row, tab int) {
 	m.fileJump, m.fileHunk = path, k+1
 }
 
-// hunkSpan: the file of spans the hunk marked at line h is in (as drawn:
-// a line up maybe, see shiftedLines), its index among its file's hunks
-// (-1: none)
 func hunkSpan(spans []fileSpan, hunks []int, h int) (file, hunk int) {
 	for i, f := range spans {
 		if h <= f.top || h >= f.bottom {
@@ -155,8 +133,6 @@ func hunkSpan(spans []fileSpan, hunks []int, h int) (file, hunk int) {
 	return -1, -1
 }
 
-// spanAt: the file atop a window scrolled so (-1: none), the hunk of it
-// it's on (its index among its file's; -1: its top, none)
 func spanAt(spans []fileSpan, hunks []int, scroll int) (file, hunk int) {
 	file, hunk = -1, -1
 	for i, f := range spans {
@@ -177,16 +153,13 @@ func spanAt(spans []fileSpan, hunks []int, scroll int) (file, hunk int) {
 	return file, hunk
 }
 
-// focusOn: lines, r's diff on tab built whole (its stops, its marks), cut
-// to the file shown (the last: what's left out told after it, if any);
-// the next one, its place among them told at the pane's bottom (see
-// focusFoot); its hunks, its files, its stops those the pane has. All of
-// them viewed: a card saying so
+// focusOn: lines cut to the file shown; its place among the files goes in
+// the foot.
 func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, marks diffMarks, width int) []string {
 	m.focusTab, m.focusSpans, m.focusNoise, m.focusHunks, m.focusAt = m.hunkTab(), marks.files, marks.hidden, marks.hunks, -1
 	m.focusCodes = marks.codes
 	m.drawnSpans, m.drawnHunks = nil, nil
-	if len(marks.files) == 0 { // no changes, nothing but noise: as it is
+	if len(marks.files) == 0 {
 		return lines
 	}
 	at := focusIndex(marks.files, m.focusFiles.get(focusKey(r, tab)))
@@ -215,10 +188,8 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 	return out
 }
 
-// focusFoot: the card at the pane's bottom, the at-th file shown, as a
-// file's head: gNextFile before the next file ctrl+n shows (or that it's the
-// last); at its end, its place among them in a cell (viewed ones told, its
-// own marked)
+// focusFoot: the card at the pane's bottom: the next file not viewed, or
+// that this is the last.
 func (m *model) focusFoot(at, width int) []string {
 	viewed := 0
 	for _, s := range m.focusSpans {
@@ -243,9 +214,8 @@ func (m *model) focusFoot(at, width int) []string {
 	return cardBox([]string{line}, width)
 }
 
-// focusSet: the at-th file of those drawn last shown (-1: none), its
-// hunks, its card the pane's at once (keys before the pane's drawn
-// again: from it, see stepFile, jumpHunk)
+// focusSet: the at-th file shown at once; keys before the next draw act on
+// it.
 func (m *model) focusSet(at int) {
 	m.focusAt, m.paneHunks, m.paneFiles, m.paneCodes = at, nil, nil, nil
 	if at < 0 || at >= len(m.focusSpans) {
@@ -267,8 +237,7 @@ func (m *model) focusSet(at int) {
 	m.paneFiles = []fileSpan{f}
 }
 
-// focusTo: the file at path shown ("": the first not viewed), at its
-// top, its first hunk marked
+// focusTo: the file at path shown ("": the first not viewed), at its top.
 func (m *model) focusTo(path string) {
 	r := m.selected()
 	if r == nil {
@@ -279,9 +248,8 @@ func (m *model) focusTo(path string) {
 	m.scroll, m.hunkJump, m.fileOn, m.hunkOn = 0, -2, "", ""
 }
 
-// stepFile: ctrl+n (dir 1), ctrl+p (-1), full screen: the next file not viewed, the previous
-// one (none left to read: back to the last, whatever it is). Whether
-// there was one
+// stepFile: ctrl+n, ctrl+p: the next or previous file not viewed; from all
+// viewed, back to the last.
 func (m *model) stepFile(dir int) bool {
 	if !m.focused() {
 		return false
@@ -306,8 +274,6 @@ func (m *model) stepFile(dir int) bool {
 	return true
 }
 
-// alternate: ctrl+k, from code to its first spec, from a spec to its
-// code (none: said so)
 func (m *model) alternate(r *board.Row) {
 	if r == nil || !m.focused() || len(m.specs) == 0 {
 		m.say("ctrl+k goes from code to its spec and back, full screen on a Code or Pending tab")
@@ -317,7 +283,7 @@ func (m *model) alternate(r *board.Row) {
 		return
 	}
 	spans, whole := m.focusSpans, "this pull request"
-	if m.shownTab() != tabDiff || m.prSpecs(r) == nil { // local work's, what's pending
+	if m.shownTab() != tabDiff || m.prSpecs(r) == nil { // local work's, what's pending: its own pairs.
 		spans, whole = m.pairedSpans(spans), "these changes"
 	}
 	f := spans[m.focusAt]
@@ -342,11 +308,8 @@ func (m *model) alternate(r *board.Row) {
 	}
 }
 
-// pickFile: ctrl+t: a picker of the diff's files, those to read first, then
-// those viewed, then noise (hidden: shown again once picked), each told so;
-// full screen, the one picked shown, the one shown to start on; beside the
-// list, the window on it, atop, the one atop to start on. Off a diff
-// (Ticket, Discussion…): on to its Code tab, the picker open once it's drawn
+// pickFile: ctrl+t: the diff's files, unviewed first, then viewed, then
+// noise. Off a diff, the Code tab first.
 func (m *model) pickFile(r *board.Row) {
 	if r == nil || !m.detailShown() {
 		m.say("ctrl+t picks a file of a diff, in the side pane")
@@ -380,7 +343,7 @@ func (m *model) pickFile(r *board.Row) {
 			it.dir = dir
 		}
 		switch { // told before its name, after its icon: found by the word too
-		case s.faded || s.top < 0: // noise, shown or hidden: see diffMarks
+		case s.faded || s.top < 0:
 			it.glyph += dim.Render("(noise) ")
 			it.find += " noise"
 			noisy = append(noisy, it)
@@ -409,7 +372,7 @@ func (m *model) pickFile(r *board.Row) {
 		if focused {
 			m.focusTo(path)
 		} else {
-			m.fileJump, m.fileHunk, m.hunkJump = path, 1, 0 // its first hunk marked: full screen, on it still, see focusSwitch
+			m.fileJump, m.fileHunk, m.hunkJump = path, 1, 0 // its first hunk marked; full screen stays on the file.
 		}
 		return nil
 	})
@@ -417,9 +380,8 @@ func (m *model) pickFile(r *board.Row) {
 	m.picker = p
 }
 
-// focusViewed: w, full screen: the file shown viewed, the next one not
-// viewed shown (after it; else the first; none: a card saying so); a
-// viewed one, no more, shown still
+// focusViewed: w marks the file shown viewed and shows the next unviewed
+// one.
 func (m *model) focusViewed(key string, r *board.Row) tea.Cmd {
 	if m.focusAt < 0 {
 		return nil
@@ -428,7 +390,7 @@ func (m *model) focusViewed(key string, r *board.Row) tea.Cmd {
 	v := m.viewedOf(key)
 	viewed, _ := m.viewedState(key)(path)
 	v.want[path] = !viewed
-	m.focusSpans = slices.Clone(m.focusSpans) // the tab's marks, as built: see diffBuilt
+	m.focusSpans = slices.Clone(m.focusSpans) // the tab's marks as built, not changed in place.
 	m.focusSpans[m.focusAt].viewed = !viewed
 	if !viewed {
 		next := ""

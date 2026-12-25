@@ -7,31 +7,26 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// ctrl+c: the box open (a comment's, a reply's, an edit's, a line's comment
-// or note, the Agent tab's prompt, a text dialog) discarded, what's typed
-// gone, the draft it was opened on too (an edit: its comment as it was; my
-// note's: the note cleared); ctrl+z, while its note shows, brings it back as
-// it was (esc: closed, kept). In a picker, a confirm, an agent's question,
-// the filter, the search: as esc; an Agent tab, its agent run by deck's
-// daemon: its turn interrupted; anywhere else, nothing (q quits)
+// ctrl+c discards the open box and its draft; ctrl+z brings it back (esc
+// keeps it). In a picker, a confirm, an agent's question, the filter or the
+// search: as esc. On a daemon agent's Agent tab: its turn interrupted.
+// Elsewhere nothing; q quits.
 
-// discardLife: how long a discard can be undone (its note shown as long)
+// discardLife: how long a discard can be undone; its note shows as long.
 const discardLife = 6 * time.Second
 
-// discarded: the box last discarded, until when it can come back, the
-// drafts dropped with it (a comment's, a prompt's: put back with it)
+// discarded: the last box discarded, with its drafts, and until when it can
+// come back.
 type discarded struct {
 	ask       *ask
 	until     time.Time
 	talkDraft *talkDraft
 	prompt    *promptDraft
-	undo      func() // what it was on, dropped with it, back
-	full      bool   // the details full screen, as it was open
+	undo      func()
+	full      bool // the details full screen, as it was open
 }
 
-// cancelKey: ctrl+c: the box open discarded; a picker, a confirm, an
-// agent's question, the filter, the search typed: as esc; else nothing (whether it
-// was taken: false, nothing open to cancel)
+// cancelKey: false when nothing was open to cancel.
 func (m *model) cancelKey() (tea.Cmd, bool) {
 	esc := tea.KeyMsg{Type: tea.KeyEsc}
 	switch {
@@ -50,8 +45,8 @@ func (m *model) cancelKey() (tea.Cmd, bool) {
 	return nil, false
 }
 
-// discardAsk: a's box closed, what's typed dropped, its draft too; kept
-// to bring back (ctrl+z), told so; nothing typed nor kept: closed alone
+// discardAsk: a box's text is kept to bring back with ctrl+z, and told so;
+// nothing typed: closed alone.
 func (m *model) discardAsk(a *ask) {
 	d := &discarded{ask: a, full: m.detailFull, until: time.Now().Add(discardLife)}
 	what := "Comment"
@@ -89,10 +84,8 @@ func (m *model) discardAsk(a *ask) {
 	m.noteUntil = d.until
 }
 
-// undoDiscard: ctrl+z: the box last discarded back, as it was (its row
-// selected, its tab shown, its drafts kept again), while it can be; its row
-// no longer listed: said so. Nothing to bring back, a box open over it:
-// nothing (false: not taken)
+// undoDiscard: false when nothing to bring back, or a box is open over it.
+// Its row no longer listed: said so.
 func (m *model) undoDiscard() (tea.Cmd, bool) {
 	d := m.discard
 	if d == nil || m.ask != nil || m.picker != nil || m.confirm != nil || m.answer != nil {

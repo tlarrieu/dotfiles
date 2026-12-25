@@ -12,28 +12,21 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// GitHub's emoji shortcodes (emoji.tsv, built in: see emoji-gen): :name: in
-// what's shown (comments, descriptions) as the emoji GitHub shows (see
-// mdInline). In a comment's prompt: : and two letters list the emojis
-// matching what's typed after it, under the input (as @ the people to
-// mention, see mention.go); tab (enter) writes the one picked, a :name:
-// typed whole (its closing : typed) written as its emoji too. Either way:
-// light-toned, when it takes a skin tone (GitHub's own, :+1:, being
-// toneless)
+// GitHub's emoji shortcodes, from emoji.tsv. In a comment's prompt, : and
+// two letters list the matches; tab or enter writes the pick, and a :name:
+// typed whole becomes its emoji. Light skin tone where it takes one (:+1:
+// being toneless).
 
 // emoji: one of GitHub's (light: its light skin tone variant, "" none)
 type emoji struct{ name, glyph, light string }
 
-// insert: what's written for it, picked
 func (e emoji) insert() string { return cmp.Or(e.light, e.glyph) }
 
-// emojiTSV: the emojis, one a line: name, emoji, light skin tone variant
-// (-: none)
+// emojiTSV: a line each: name, emoji, light skin tone variant (-: none).
 //
 //go:embed emoji.tsv
 var emojiTSV string
 
-// emojiData: the emojis, read once needed
 var emojiData struct {
 	once  sync.Once
 	list  []emoji
@@ -60,13 +53,12 @@ func emojis() ([]emoji, map[string]emoji) {
 	return emojiData.list, emojiData.named
 }
 
-// emojiRune: whether r can be in a shortcode's name
 func emojiRune(r rune) bool {
 	return r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' || r == '+' || r == '-'
 }
 
-// emojiCode: the :name: s starts with (its length; 0: none), as GitHub
-// takes them: a known name, not in a word (10:30:45, a:b:c)
+// emojiCode: the :name: s starts with, its length; 0: none. Not in a word,
+// as GitHub takes them (10:30:45, a:b:c).
 func emojiCode(s string, before byte) (string, int) {
 	if len(s) < 3 || s[0] != ':' || isWordByte(before) {
 		return "", 0
@@ -97,9 +89,6 @@ func emojiNamed(name string) (emoji, bool) {
 	return e, ok
 }
 
-// emojiMatching: the emojis whose name q matches: those it starts first,
-// then those a word of it starts (thumbs_up: up), then those holding it;
-// the shortest names first
 func emojiMatching(q string) []emoji {
 	list, _ := emojis()
 	type hit struct {
@@ -138,22 +127,20 @@ func emojiMatching(q string) []emoji {
 	return out
 }
 
-// emojiAt: the :word the cursor ends, what's typed after its :, where that
-// : is (as mentionAt tells); ok: one there, two characters typed at least,
-// its : starting a word (not a time's, 10:30)
+// emojiAt: ok false unless two characters are typed after a : starting a
+// word (not a time's, 10:30).
 func (a *ask) emojiAt() (q, at string, ok bool) {
 	return a.wordAt(':', emojiRune, 2)
 }
 
-// emojiPicks: those matching the :word the cursor ends, listed (none: not
-// a comment's prompt, no such word, or its list closed, esc); the pick
-// back on the first, the word changed
+// emojiPicks: none outside a comment's prompt, or once its list is closed
+// with esc.
 func (a *ask) emojiPicks() []emoji {
 	if a.people == nil {
 		return nil
 	}
 	q, at, ok := a.emojiAt()
-	if !ok || at != a.emojiShut { // left, or gone: the one esc closed forgotten, as mentions'
+	if !ok || at != a.emojiShut { // left, or gone: forget the one esc closed
 		a.emojiShut = ""
 	}
 	if !ok || at == a.emojiShut {
@@ -168,8 +155,7 @@ func (a *ask) emojiPicks() []emoji {
 	return found
 }
 
-// emojiKey: msg, the list open: moving in it, picking, closing it; handled
-// or not
+// emojiKey: moves, picks or closes the open list; false: msg not handled.
 func (a *ask) emojiKey(msg tea.KeyMsg) bool {
 	found := a.emojiPicks()
 	if len(found) == 0 {
@@ -191,7 +177,6 @@ func (a *ask) emojiKey(msg tea.KeyMsg) bool {
 	return true
 }
 
-// emojiWrite: the n runes before the cursor, e instead
 func (a *ask) emojiWrite(n int, e emoji) {
 	for range n {
 		a.input, _ = a.input.Update(tea.KeyMsg{Type: tea.KeyBackspace})
@@ -200,8 +185,8 @@ func (a *ask) emojiWrite(n int, e emoji) {
 	a.fit()
 }
 
-// emojiClosed: a :name: just typed whole (its closing :), its emoji
-// instead (light-toned, see above); a comment's prompt only
+// emojiClosed: a :name: just typed whole becomes its emoji, in a comment's
+// prompt.
 func (a *ask) emojiClosed() {
 	if a.people == nil {
 		return
@@ -222,8 +207,6 @@ func (a *ask) emojiClosed() {
 	}
 }
 
-// emojiLines: the list under the input (as mentionLines'): each match, as
-// it's written, its :name:, the one picked in the accent, its row shaded
 func (a *ask) emojiLines(found []emoji, width int) []string {
 	out := []string{""}
 	for i, e := range found {

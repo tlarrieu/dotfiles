@@ -12,24 +12,20 @@ import (
 	"deck/settings"
 )
 
-// Noise: the files of a pull request I don't read (github.noise, by
-// repository: patterns, as .gitattributes has them), last in its Code tab,
-// faded, but those with a thread on them; h: hidden altogether, shown again
-// on the next press, remembered by pull request. A repository's patterns
-// seeded once, the first time one of its pull requests' diffs is fetched,
-// from its .gitattributes linguist-generated ones: the setting alone after
-// that, to edit. Local work's diffs: all of it, as it is
+// Noise: a pull request's files I don't read, by repository's patterns
+// (github.noise, as .gitattributes has them). Last in the Code tab, faded,
+// unless a thread is on them. h hides them altogether. A repository's
+// patterns are seeded once, from its linguist-generated .gitattributes
+// entries; the setting alone after that. Local work: all of it, as it is.
 
-// noiseMsg: repo's patterns, as the setting has them (seeded meanwhile,
-// maybe); err: they could not be told (GitHub failed: asked again past
-// errRetry, a diff of its fetched)
+// noiseMsg: repo's patterns, as the setting has them. err: they could not be
+// told; asked again past errRetry.
 type noiseMsg struct {
 	repo     string
 	patterns []string
 	err      error
 }
 
-// seedNoise: repo's patterns asked for, unless known (or asked already)
 func (m *model) seedNoise(repo string) tea.Cmd {
 	if _, ok := m.noise[repo]; ok || repo == "" {
 		return nil
@@ -62,11 +58,11 @@ func (m *model) gotNoise(msg noiseMsg) {
 		m.noise = map[string][]string{}
 	}
 	m.noise[msg.repo] = msg.patterns
-	m.ownSettings = time.Now() // written, maybe: deck's own, see settingsMsg
+	m.ownSettings = time.Now() // written, maybe: deck's own
 }
 
-// githubNoise: github_noise repo: repo's patterns, as a JSON list; none
-// set: seeded first, from its .gitattributes (gitattributes: reads it)
+// githubNoise: repo's patterns, as a JSON list. None set: seeded first, from
+// its .gitattributes.
 func githubNoise(repo string, gitattributes func() (string, error)) (string, error) {
 	if p, ok := settings.Load().GitHub.Noise[repo]; ok {
 		return marshal(nonNil(p), nil)
@@ -109,7 +105,6 @@ func linguistGenerated(text string) []string {
 	return out
 }
 
-// noiseMatcher: whether a path is one of patterns'
 func noiseMatcher(patterns []string) func(path string) bool {
 	var res []*regexp.Regexp
 	for _, p := range patterns {
@@ -130,11 +125,8 @@ func noiseMatcher(patterns []string) func(path string) bool {
 	}
 }
 
-// globRegexp: a .gitattributes pattern as a regular expression, whole
-// paths matched: with no slash (but a trailing one), a name at any depth;
-// else from the root (a leading slash dropped). * any name's part, ? a
-// character of it, ** any depth (leading **/: none either; trailing /**:
-// all inside), [...] as git's
+// globRegexp: a .gitattributes pattern as a regular expression. Without a
+// slash (a trailing one aside): a name at any depth; else from the root.
 func globRegexp(p string) string {
 	p = strings.TrimSuffix(p, "/")
 	anchored := strings.Contains(p, "/")
@@ -184,7 +176,6 @@ func (m *model) prNoise(r *board.Row) func(path string) bool {
 	return noiseMatcher(m.noise[pr.Repo])
 }
 
-// toggleNoise: h, r's pull request's noise hidden, shown again
 func (m *model) toggleNoise(r *board.Row) {
 	if m.shownTab() != tabDiff || !m.detailShown() || m.prNoise(r) == nil {
 		m.say("h hides a pull request's noise, on its Code tab (see github.noise in %s)", settings.Shown())

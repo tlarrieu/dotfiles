@@ -18,25 +18,17 @@ import (
 	"deck/source"
 )
 
-// Notes: my own words on a row (A), in markdown, kept on the disk until I
-// clear them (saved empty), whatever comes of the row (merged, done: back
-// with it, if it ever is). Shown atop its pane, a part of the head of its
-// own under its title, as markdown, its glyph (dimmed) before its title in
-// the list. Mine alone: never sent anywhere. Agents read and write them too
-// (deck note, see noteMain), deck showing what they write at once
+// Notes: my own words on a row, in markdown, kept on disk until cleared.
+// Mine alone, never sent; agents read and write them too, with deck note.
 
-// notesDir: where they're kept: deck's state, notes/, a file each, its row's
-// noteKey its name
+// notesDir: a file each, named by noteKey.
 func notesDir() string { return filepath.Join(source.StateHome(), "deck", "notes") }
 
-// noteFile: key's note's file in dir: its key, escaped (pr:o/r#1:
-// pr:o%2Fr%231.md), read back as is
+// noteFile: the key escaped (pr:o/r#1 is pr:o%2Fr%231.md), read back as is.
 func noteFile(dir, key string) string { return filepath.Join(dir, url.PathEscape(key)+".md") }
 
-// noteKey: what a note is on: a ticket (on either of its rows: the
-// stages', the projects'), a pull request (its checkouts' rows too), else
-// the row itself. (A ticket, an issue under another row: its own, as its
-// pane, see rowHead)
+// noteKey: a ticket's, on either of its rows; a pull request's, on its
+// checkouts' rows too; else the row's own.
 func noteKey(r *board.Row) string {
 	switch {
 	case r.Ticket != nil:
@@ -52,9 +44,8 @@ func noteKey(r *board.Row) string {
 	return r.Key
 }
 
-// rowRef: r, as a dialog's title tells what it's on (note on …, reviewers
-// on …: see headed), as an agent's prompt's (agent on …, see openAgentAsk): its ticket,
-// its Sentry issue, its pull request; its checkout; else its title
+// rowRef: what a dialog or an agent's prompt names r by: its ticket, its
+// Sentry issue, its pull request, its checkout, else its title.
 func rowRef(r *board.Row) string {
 	switch {
 	case r.Ticket != nil:
@@ -71,8 +62,7 @@ func rowRef(r *board.Row) string {
 	return cut(r.Title, 60)
 }
 
-// loadNotes: the notes kept in dir (none, unreadable: none), by key;
-// those of notes.json beside it (where they were kept first) moved in
+// loadNotes: by key; notes.json beside dir, from before, is migrated in.
 func loadNotes(dir string) map[string]string {
 	migrateNotes(dir)
 	out := map[string]string{}
@@ -91,8 +81,6 @@ func loadNotes(dir string) map[string]string {
 	return out
 }
 
-// migrateNotes: notes.json, beside dir, its notes a file each in dir
-// (those there already: kept), then gone
 func migrateNotes(dir string) {
 	old := filepath.Join(filepath.Dir(dir), "notes.json")
 	data, err := os.ReadFile(old)
@@ -113,7 +101,7 @@ func migrateNotes(dir string) {
 	_ = os.Remove(old)
 }
 
-// writeNote: key's note text in dir ("": its file gone)
+// writeNote: "" removes its file.
 func writeNote(dir, key, text string) error {
 	file := noteFile(dir, key)
 	if text = strings.TrimSpace(text); text == "" {
@@ -128,16 +116,16 @@ func writeNote(dir, key, text string) error {
 	return files.Write(file, []byte(text+"\n"), 0o600)
 }
 
-// notesMsg: the notes, read again (an agent wrote one, see watchNotes)
+// notesMsg: the notes, read again after an agent wrote one.
 type notesMsg map[string]string
 
-// watchNotes sends p the notes again as their files change (deck note,
-// an agent editing one)
+// watchNotes sends p the notes again as their files change, an agent's deck
+// note too.
 func watchNotes(p *tea.Program, dir string) {
 	watch(map[string]string{dir: "notes"}, time.Hour, nil, func([]string) { p.Send(notesMsg(loadNotes(dir))) })
 }
 
-// noteOf: r's note ("": none)
+// noteOf: "" for none.
 func (m *model) noteOf(r *board.Row) string {
 	if r == nil {
 		return ""
@@ -145,8 +133,7 @@ func (m *model) noteOf(r *board.Row) string {
 	return m.notes[noteKey(r)]
 }
 
-// annotate: A: r's note, written (its own, to edit, in the prompt; saved
-// empty: cleared)
+// annotate: A: the note edited in the prompt; saved empty: cleared.
 func (m *model) annotate(r *board.Row) tea.Cmd {
 	if r == nil {
 		return nil
@@ -158,10 +145,10 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 		}
 		return m.setNote(key, text)
 	})
-	m.ask.lead = dim.Render("note on ") // note on #4120, its glyph the row's note's: see gAnnotation
+	m.ask.lead = dim.Render("note on ")
 	m.ask.glyphPrompt(gAnnotation)
 	m.ask.empty = true
-	m.ask.dropped = func() (string, func()) { // ctrl+c: the note cleared, ctrl+z: back
+	m.ask.dropped = func() (string, func()) { // ctrl+c clears the note; ctrl+z gives it back.
 		if old == "" {
 			return "Note discarded", nil
 		}
@@ -172,8 +159,7 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 	return cmd
 }
 
-// setNote: key's note text ("": cleared), kept at once (m.notesDir: ""
-// in tests, not kept)
+// setNote: kept at once; notesDir "" (tests): not kept.
 func (m *model) setNote(key, text string) tea.Cmd {
 	if m.notes == nil {
 		m.notes = map[string]string{}
@@ -192,7 +178,6 @@ func (m *model) setNote(key, text string) tea.Cmd {
 	return nil
 }
 
-// The rows deck note takes (--on), as an agent, a person, would name them
 var (
 	prURL      = regexp.MustCompile(`^https?://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)`)
 	ticketURL  = regexp.MustCompile(`^https?://linear\.app/[\w.-]+/issue/([A-Za-z][A-Za-z0-9]*-\d+)`)
@@ -204,9 +189,8 @@ var (
 	errBadNote = errors.New("nothing to write: the note's text as arguments, or on stdin")
 )
 
-// noteTarget: the note key of row, as named (a ticket's id, a pull
-// request's owner/repo#number, their links, a key as deck has it); ""
-// named none
+// noteTarget: a row as named (ticket id or link, owner/repo#number or link,
+// a key as deck has it), to its note key.
 func noteTarget(row string) (string, error) {
 	row = strings.TrimSpace(row)
 	if row == "" {

@@ -12,10 +12,9 @@ import (
 	"deck/clean"
 )
 
-// A Sentry issue's detail pane, its Issue tab: what its row knows (see
-// board.Issue), then its latest event, fetched as the pane opens on it
-// (sentry_issue_event): its frames in my code, innermost
-// first, the first one where it was raised; its release, environment
+// Sentry issue pane: the row's facts, then its latest event, fetched as the
+// pane opens on it. Frames in my code, innermost first; the first one is
+// where it was raised.
 
 // issueEvent: an issue's latest event, as sentry_issue_event tells it
 type issueEvent struct {
@@ -24,7 +23,7 @@ type issueEvent struct {
 	}
 	Exceptions []struct { // the one raised (the issue's), then its causes
 		Type, Value string
-		Frames      []frame // in my code, innermost first
+		Frames      []frame
 	}
 
 	fetched
@@ -34,17 +33,16 @@ type frame struct {
 	File     string
 	Line     int
 	Function string
-	Context  []codeLine // its code around its line, as Sentry has it
+	Context  []codeLine
 }
 
-// codeLine: a line of a frame's code, its number
 type codeLine struct {
 	Line int
 	Code string
 }
 
-// issueFresh: how long an issue's event holds, while shown (one comes in
-// often: the last one changes little)
+// issueFresh: an issue's event holds this long while shown; one comes in
+// often, the last changes little
 const issueFresh = 5 * time.Minute
 
 type issueMsg struct {
@@ -53,8 +51,6 @@ type issueMsg struct {
 	err string
 }
 
-// fetchIssue: fetches the selected issue's latest event, when the pane
-// shows it and it's missing or stale (nil otherwise)
 func (m *model) fetchIssue(r *board.Row) tea.Cmd {
 	id := r.Issue.ID
 	key := board.IssueKey(id)
@@ -95,35 +91,27 @@ func (m *model) gotIssue(msg issueMsg) {
 	m.issues[msg.id] = msg.ev
 }
 
-// issuePane: the detail pane of a Sentry issue's row: its Issue tab, and its
-// agent's once one is on it, on pills as the others'
 func (m *model) issuePane(r *board.Row, width, height int) string {
 	return m.pane(r, []paneTab{{tabMain, "Issue", func() []string {
 		ev := m.issues[r.Issue.ID]
 		build := func() []string { return issueTab(r, ev, width, m.now, m.spin.View()) }
-		if ev == nil || ev.at.IsZero() && !ev.static { // its spinner in it, each frame's
+		if ev == nil || ev.at.IsZero() && !ev.static {
 			return build()
 		}
 		return m.tabLines(r.Key, tabMain, width, build)
 	}, true}}, width, height)
 }
 
-// issueFrames: the frames shown, at most (the others counted)
+// issueFrames: the frames shown, at most; the others counted
 const issueFrames = 5
 
-// issueTab: what the issue is about, first: its level, substatus,
-// priority, whose; how often, since when, where. Then its exception, its
-// message; where it was raised (the file first: whose code it is), the
-// frames leading there; its causes
 func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin string) []string {
 	is := r.Issue
 	var out []string
-	// Its facts, a card, as a ticket's: a cell in from its border
 	inner := max(width-4, 1)
 
-	// First, the exception's class, as Sentry names it, atop the card, a
-	// rule under it: its namespace dimmed (cut from the left, too long),
-	// its last name strong
+	// The exception's class, as Sentry names it: namespace dimmed (cut from
+	// the left when too long), last name strong
 	name, module := cmp.Or(is.Type, "Unknown error"), ""
 	if i := strings.LastIndex(name, "::"); i >= 0 {
 		name, module = name[i+2:], name[:i+2]
@@ -133,7 +121,6 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		class = dim.Render(cutLeft(module, inner-w(name))) + class
 	}
 	title := []string{class, cardRule}
-	// Its message, under a rule
 	var said []string
 	if msg := is.Said(); msg != "" {
 		lines := wrap(msg, inner, plain())
@@ -143,10 +130,9 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		said = append(said, lines...)
 	}
 
-	// Then the card: its level and substatus, named; its priority by its
-	// glyph alone (Linear's); whose: mine, my face in the accent; a team's
-	// (#<slug>), a group's glyph dimmed and its slug; someone else's, their
-	// face dimmed and their name; no one's, gUnassigned
+	// whose: mine (my face, in the accent), a team's (#slug), a group's
+	// (glyph dimmed, its slug), someone else's (face dimmed, name), else
+	// gUnassigned
 	sep := dim.Render(" · ")
 	var head []string
 	for _, name := range []string{strings.ToUpper(is.Level), strings.ToUpper(cmp.Or(is.Substatus, "ongoing"))} {
@@ -169,7 +155,6 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	}
 	out = append(out, cut(strings.Join(head, sep), inner))
 
-	// How often, since when, where: the values plain, what they are dimmed
 	fact := func(parts ...span) { out = append(out, mdWrap(parts, inner, "", "")...) }
 	users := []span{lab("no user")}
 	if is.Users > 0 {
@@ -194,18 +179,15 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	if len(where) > 0 {
 		fact(where...)
 	}
-	// The culprit: its last name plain (the job, the action), its
-	// namespace dimmed
 	if c := is.Culprit; c != "" {
 		cut := max(strings.LastIndex(c, "::")+2, strings.LastIndex(c, "/")+1)
 		fact(lab(c[:cut]), val(c[cut:]))
 	}
-	// The pull requests linking it, in its facts' card, under a rule: a
-	// line each, its glyph dimmed (Sentry tells no state); then what's
-	// said, under another
+	// pull requests linking it: a line each, its glyph dimmed (Sentry tells
+	// no state)
 	if len(is.PRs) > 0 {
 		out = append(out, cardRule)
-		for _, pr := range is.PRs { // a link to it: a click opens it
+		for _, pr := range is.PRs {
 			repo, n, _ := strings.Cut(pr, "#")
 			out = append(out, prGlyph("")+" "+hyperlink(cut("#"+n, max(inner-2, 1)), "https://github.com/"+repo+"/pull/"+n))
 		}
@@ -215,10 +197,8 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	}
 	card := append(title, out...)
 
-	// Where, last in the card, under a rule: the frames, the first where it
-	// was raised (the event's, else what the issue knows of it); its
-	// causes, each under a rule. Its fetch failing, under way: told under
-	// the card
+	// Frames: the first where it was raised, the event's, else what the
+	// issue knows of it. A failed or pending fetch: told under the card
 	var frames []string
 	shown := func(f frame, first bool) {
 		at := f.File
@@ -263,7 +243,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		if more := len(all) - issueFrames; more > 0 {
 			frames = append(frames, dim.Render(fmt.Sprintf("… %d more in your code", more)))
 		}
-		// Its causes (two at most): each, frames
+		// Its causes, two at most
 		for _, e := range ev.Exceptions[1:min(len(ev.Exceptions), 3)] {
 			frames = append(frames, cardRule)
 			frames = append(frames, wrap("Caused by "+board.LastName(e.Type)+": "+e.Value, inner, dim)...)
@@ -275,12 +255,11 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	if len(frames) > 0 {
 		card = append(append(card, cardRule), frames...)
 	}
-	return append(cardBox(card, width), after...) // its border room enough, as a ticket's
+	return append(cardBox(card, width), after...)
 }
 
-// codeLines: the code around where a frame is, numbered, its own line
-// strong, an accent bar before it; indented as little as it can be (each
-// line's common indent left out), cut to fit. None known: none
+// codeLines: the code around a frame, numbered; the frame's own line strong;
+// common indent left out; none known: none
 func codeLines(f frame, width int) []string {
 	if len(f.Context) == 0 {
 		return nil
@@ -306,7 +285,6 @@ func codeLines(f frame, width int) []string {
 	return append(out, "")
 }
 
-// ago: how long since t ("?" unknown)
 func ago(t time.Time, now time.Time) string {
 	if t.IsZero() {
 		return "?"
@@ -314,9 +292,8 @@ func ago(t time.Time, now time.Time) string {
 	return board.Span(now.Sub(t), false, false) + " ago"
 }
 
-// issueHome: frames an agent on the issue starts: its project's clone (the
-// main one, of a worktree), in a worktree of its own. "" (said why): none
-// here
+// issueHome: where an agent on the issue starts, in a worktree of its own;
+// "" (said why): none here
 func (m *model) issueHome(r *board.Row) string {
 	if r.Home == "" || !dirExists(r.Home) {
 		m.say("No clone of %s here for an agent to work in (o: its page on Sentry)", r.Issue.Project)
@@ -325,15 +302,15 @@ func (m *model) issueHome(r *board.Row) string {
 	return m.mainClone(r.Home)
 }
 
-// spawnOnIssue: an agent on the issue, on its first prompt, told about it,
-// on its row, fresh (see spawnFresh: not wherever my checkout happens to be)
+// spawnOnIssue: an agent on the issue, on its first prompt, fresh (not
+// wherever my checkout happens to be)
 func (m *model) spawnOnIssue(r *board.Row, home, prompt string) tea.Cmd {
 	return m.spawnFresh(r, home, r.Issue.Short, prompt, "AGENT_PR="+board.IssueKey(r.Issue.ID),
 		"AGENT_CONTEXT="+issueContext(r, m.issues[r.Issue.ID]))
 }
 
-// investigate (f, on an issue): an agent finding out what it is, whose it
-// is, and how to fix it; the one on it already: jumped to (t's)
+// investigate (f): an agent finding out what the issue is and how to fix it;
+// if one is on it already, jumped to
 func (m *model) investigate(r *board.Row) tea.Cmd {
 	if r.Session != "" {
 		m.say("An agent is on it already (i: prompt it)")
@@ -346,8 +323,7 @@ func (m *model) investigate(r *board.Row) tea.Cmd {
 	return nil
 }
 
-// promptIssue (i, on an issue with no agent): an agent on it, on my first
-// prompt
+// promptIssue (i, with no agent on it): an agent on my first prompt
 func (m *model) promptIssue(r *board.Row) tea.Cmd {
 	home := m.issueHome(r)
 	if home == "" {
@@ -359,7 +335,7 @@ func (m *model) promptIssue(r *board.Row) tea.Cmd {
 }
 
 // issueContext: what an agent on the issue is told of it, in its system
-// prompt: what the row knows, and its latest event's frames when fetched
+// prompt
 func issueContext(r *board.Row, ev *issueEvent) string {
 	is := r.Issue
 	var b strings.Builder
@@ -404,7 +380,6 @@ func issueContext(r *board.Row, ev *issueEvent) string {
 	return b.String()
 }
 
-// investigation: the prompt of an agent investigating an issue
 func investigation(is *board.Issue, url string) string {
 	frames := ""
 	if is.File != "" {

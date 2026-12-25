@@ -17,27 +17,23 @@ import (
 	"deck/transcript"
 )
 
-// An agent run by deck's daemon, watched while its Agent tab shows: what
-// it's writing, as it writes it, under what its transcript has already
-// (written a block once whole). Its transcript stays the tab's source: here,
-// only what isn't in it yet
+// Its transcript stays the tab's source: here, only what isn't in it yet.
 
-// liveAgent: an agent watched
 type liveAgent struct {
 	session string
 	events  chan wire.Event // closed: the daemon's gone, or it is
 	quit    func()
 
-	said    []string        // its messages whole, its transcript not read with them yet
-	partial string          // the one it's writing, so far
-	failed  string          // why its last turn did, or was cut short ("": it wasn't)
-	over    bool            // its turn is
-	asks    []*agentRequest // what it asks of me, the oldest first
+	said    []string // its messages whole, not in the transcript read yet
+	partial string
+	failed  string // why its last turn failed or was cut short; "" if not.
+	over    bool
+	asks    []*agentRequest // what it asks of me, oldest first
 	seenAt  time.Time
-	model   string // those it runs on ("": not told)
+	model   string // its model; "" not told.
 	mode    string
 	effort  string
-	tokens  int // its context's use, what it holds (0: not told)
+	tokens  int // its context's tokens; 0: not told.
 	window  int
 
 	// said and partial rendered, for that text and width
@@ -46,7 +42,6 @@ type liveAgent struct {
 	lines []string
 }
 
-// liveMsg: what came of l's events since the last one
 type liveMsg struct {
 	l      *liveAgent
 	events []wire.Event
@@ -54,13 +49,12 @@ type liveMsg struct {
 }
 
 const (
-	liveEvery = 50 * time.Millisecond // how often it's drawn, writing
-	liveRetry = 2 * time.Second       // an agent not watched, asked for again (its daemon restarted)
+	liveEvery = 50 * time.Millisecond
+	liveRetry = 2 * time.Second // liveRetry: an agent not watched is asked for again, as its daemon may have restarted.
 )
 
-// followLive: the selected row's agent watched, its Agent tab shown, one
-// of the daemon's; no other. None behind neovim: out of sight, what it does
-// notified
+// followLive: only the daemon's agent; none behind neovim, out of sight,
+// what it does notified.
 func (m *model) followLive() tea.Cmd {
 	if m.where == nil { // the demo
 		return nil
@@ -92,7 +86,6 @@ func (m *model) followLive() tea.Cmd {
 	}
 }
 
-// watch: l's events read, until done
 func (l *liveAgent) watch(done chan struct{}) {
 	defer close(l.events)
 	c, err := wire.Dial()
@@ -126,19 +119,18 @@ func (l *liveAgent) watch(done chan struct{}) {
 		if err != nil || r.Event != nil && !tell(*r.Event) {
 			return
 		}
-		if r.Event != nil && r.Event.Kind == wire.Ended { // restarted, maybe: its next process watched anew, see followLive
+		if r.Event != nil && r.Event.Kind == wire.Ended { // restarted, maybe: its next process watched anew.
 			return
 		}
 	}
 }
 
-// deckTerm: deck's own terminal
 func deckTerm() wire.Term {
 	return wire.Term{Window: cmp.Or(os.Getenv("WINDOWID"), "-"), Socket: cmp.Or(os.Getenv("KITTY_LISTEN_ON"), "-"),
 		ID: cmp.Or(os.Getenv("KITTY_WINDOW_ID"), "-")}
 }
 
-// next: l's next events: those of liveEvery from the first on, together
+// next: the events of liveEvery from the first on, together.
 func (l *liveAgent) next() tea.Msg {
 	e, ok := <-l.events
 	if !ok {
@@ -213,8 +205,8 @@ func (m *model) gotLive(msg liveMsg) tea.Cmd {
 	return l.next
 }
 
-// liveRequest: what an agent asks, as its card has it (others' text,
-// maybe, in it: cleaned)
+// liveRequest: what an agent asks, as its card has it; others' text may be
+// in it, cleaned.
 func liveRequest(q *wire.Ask) *agentRequest {
 	r := &agentRequest{}
 	data, _ := json.Marshal(q)
@@ -224,7 +216,6 @@ func liveRequest(q *wire.Ask) *agentRequest {
 	return r
 }
 
-// asked: the first thing it asks (nil: none)
 func (l *liveAgent) asked() *agentRequest {
 	if len(l.asks) == 0 {
 		return nil
@@ -232,11 +223,9 @@ func (l *liveAgent) asked() *agentRequest {
 	return l.asks[0]
 }
 
-// saidText: a message as its transcript's entry has it
 func saidText(s string) string { return strings.TrimSpace(clean.String(s)) }
 
-// justRead: what session last said, as its transcript was read: since my
-// last prompt
+// justRead: what it said since my last prompt.
 func (m *model) justRead(session string) []string {
 	log := m.logs[session]
 	if log == nil {
@@ -251,8 +240,8 @@ func (m *model) justRead(session string) []string {
 	return out
 }
 
-// liveRead: session's transcript read, entries more: what it said there,
-// no longer drawn as live. Nothing more in it, its turn over: all is
+// liveRead: drops what the transcript now holds; an empty read with its turn
+// over drops all.
 func (m *model) liveRead(session string, entries []transcript.Entry) {
 	l := m.live
 	if l == nil || l.session != session {
@@ -268,9 +257,8 @@ func (m *model) liveRead(session string, entries []transcript.Entry) {
 	}
 }
 
-// liveLines: what session says its transcript doesn't yet, as
-// turnsIn has its answers, width wide (none: nil). A prompt on its
-// way to it: not yet, what it'd answer drawn under it
+// liveLines: what it says that its transcript doesn't hold yet; nil for
+// none.
 func (m *model) liveLines(session string, width int) []string {
 	l := m.live
 	if l == nil || l.session != session || m.sending(session) >= 0 {
@@ -307,7 +295,7 @@ func (m *model) liveLines(session string, width int) []string {
 	return l.lines
 }
 
-// withLive: a turn's lines, live's under them (its prompt alone: past a rule)
+// withLive: live's lines under the turn's; a lone prompt: past its rule.
 func withLive(turn, live []string) []string {
 	if len(live) == 0 {
 		return turn
@@ -322,8 +310,8 @@ func withLive(turn, live []string) []string {
 	return append(append(slices.Clone(turn), apart), live...)
 }
 
-// seeDone: the agent shown, done, seen (idle) as it's on screen: the
-// daemon told, it has no terminal to tell by
+// seeDone: tells the daemon the shown agent is seen, as it has no terminal
+// to tell by.
 func (m *model) seeDone() tea.Cmd {
 	r, l := m.selected(), m.live
 	if l == nil || r == nil || r.Session != l.session || r.Agent != "done" || time.Since(l.seenAt) < 3*time.Second {
@@ -338,8 +326,8 @@ func (m *model) seeDone() tea.Cmd {
 	}
 }
 
-// interruptAgent: ctrl+c, nothing open, on an Agent tab: its turn stopped,
-// one of the daemon's at work (another's: in its terminal)
+// interruptAgent: ctrl+c stops its turn, a daemon's agent at work
+// (another's: in its terminal).
 func (m *model) interruptAgent() tea.Cmd {
 	r := m.selected()
 	if m.help || m.live == nil || r == nil || r.Session != m.live.session || r.Agent != "running" && m.live.over {

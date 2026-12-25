@@ -32,16 +32,14 @@ func checks(states ...string) []check {
 
 func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
-	// A Sentry issue's row, as board makes them
 	issue := func(is *board.Issue, last time.Time, needsMe bool) *board.Row {
 		return &board.Row{Key: "sentry:" + is.ID, Group: board.Errors, Stage: board.StIssue, Project: is.Short,
 			Title: board.IssueTitle(is), Author: is.Short, CI: strings.ToUpper(is.Level), Review: strings.ToUpper(is.Substatus), Since: last,
 			URL: "https://acme.sentry.io/issues/" + is.ID + "/", Home: "/c/api", Issue: is, NeedsMe: needsMe, Faded: !needsMe}
 	}
-	// A Linear ticket's row, as board makes them
 	ticket := func(t *board.Ticket, updated time.Time, needsMe bool) *board.Row {
 		if !t.Unassigned {
-			t.Assignee = "me" // as linear-issues lists them
+			t.Assignee = "me"
 		}
 		t.Creator = cmp.Or(t.Creator, "Hugo Ferrand")
 		return &board.Row{Key: board.TicketKey(t.ID), Group: board.Plan, Stage: board.StTicket, Project: t.ID,
@@ -50,7 +48,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	}
 	pr := func(r *board.Row) *board.Row {
 		r.Key, r.Sized = "pr:"+r.Repo+"#"+itoa(r.Number), true
-		r.Creator = "alice" // mine: as merge-queue lists them
+		r.Creator = "alice"
 		if r.Group == board.Review {
 			r.Creator = r.Author
 		}
@@ -120,7 +118,6 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			PRs: map[string]string{"acme/api#4127": "OPEN"}},
 			ago(3*time.Hour), false),
 	}
-	// Tagged as board tags real ones (roughly)
 	tag := func(yes bool, t string) string {
 		if yes {
 			return t
@@ -167,13 +164,12 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 		"pr:acme/api#4120": {
 			Checks: checks("SUCCESS", "SUCCESS", "SUCCESS", "SUCCESS")},
 	}
-	rows[2].Parent = rows[1] // api-4: a checkout of #4127
-	for _, r := range rows { // API-3F2: its agent on it
+	rows[2].Parent = rows[1]
+	for _, r := range rows {
 		if r.Key == "sentry:101" {
 			r.Session, r.Agent, r.Tended = "3", "done", true
 		}
 	}
-	// API-3D9: under #4120, linking it
 	for i, r := range rows {
 		if r.Key != "sentry:102" {
 			continue
@@ -189,7 +185,6 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 		}
 		break
 	}
-	// INV-29: a sub-issue of INV-28, under it
 	for _, r := range rows {
 		if r.Key == "linear:INV-29" {
 			for _, p := range rows {
@@ -199,7 +194,6 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 			}
 		}
 	}
-	// INV-12: under #4127, its branch naming it (as the board puts it)
 	for i, r := range rows {
 		if r.Key != "linear:INV-12" {
 			continue
@@ -208,14 +202,13 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 		for j, p := range rows {
 			if p.Key == "pr:acme/api#4127" {
 				r.Child, r.Parent, r.Group, r.Stage = true, p, p.Group, p.Stage
-				rows = append(rows[:j+2], append([]*board.Row{r}, rows[j+2:]...)...) // after its checkout
+				rows = append(rows[:j+2], append([]*board.Row{r}, rows[j+2:]...)...)
 				break
 			}
 		}
 		break
 	}
 
-	// The others': made up from their rows, for each tab to show something
 	for i, r := range rows {
 		if key := detailKey(r); key != "" && details[key] == nil {
 			details[key] = demoDetail(r, i)
@@ -230,8 +223,8 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	return rows, details
 }
 
-// demoLevel: a demo row's level, as the board would tell it from what the
-// row is (lit as it's made: NeedsMe)
+// demoLevel: a demo row's level, as the board tells it (lit as made:
+// NeedsMe)
 func demoLevel(r *board.Row) board.Level {
 	switch {
 	case !r.NeedsMe:
@@ -250,11 +243,8 @@ func demoLevel(r *board.Row) board.Level {
 	return board.MyPR
 }
 
-// demoDetail: a pull request's details as its row tells them: checks to
-// its CI's state, its open threads (resolved ones besides). i: which of
-// the made-up ones it gets
-// demoSpaces: the projects' view's, as linear-projects would list them:
-// two projects of mine (one with nothing open), my team's board
+// demoDetail: a pull request's checks and threads as made up; i: which one
+// it gets. demoSpaces: the projects' view, as linear-projects would list it
 func demoSpaces(now time.Time) ([]board.Space, []*board.Row) {
 	at := func(d time.Duration) string { return itoa(int(now.Add(-d).Unix())) }
 	space := func(kind, id, name, state, team string) source.Record {
@@ -278,11 +268,11 @@ func demoSpaces(now time.Time) ([]board.Space, []*board.Row) {
 		ticket("INV-27", "Stamp invoices with a QR code", "Canceled", "canceled", "4", "project:p1", "E-invoicing", "-", "-", "Alice Martin", 5*24*time.Hour),
 		ticket("INV-31", "Credit notes can't take a total below zero", "Backlog", "backlog", "1", "team:t1", "-", "-", "Bug", "Bob Durand", 25*time.Minute),
 		ticket("INV-40", "Rename the invoices index columns", "Backlog", "backlog", "4", "team:t1", "-", "-", "-", "-", 4*24*time.Hour),
-	}, []source.Record{{"id": "INV-28", "subs": "1/2", "prs": "acme/api#4127:OPEN"}}, nil, demoLabels, "/c/api") // as linear-issues lists it
+	}, []source.Record{{"id": "INV-28", "subs": "1/2", "prs": "acme/api#4127:OPEN"}}, nil, demoLabels, "/c/api")
 }
 
-// demoLabels: the demo's linear settings: Backend mine, Frontend the
-// others', a bug glyph for Bug (md bug, escaped: kept as is)
+// demoLabels: the demo's Linear settings; the Bug glyph (md bug) is escaped,
+// kept as is
 var demoLabels = board.Labels{Mine: []string{"Backend"}, Others: []string{"Frontend"},
 	Glyphs: map[string]string{"Bug": "\U000F00E4"}}
 
@@ -314,10 +304,8 @@ func demoDetail(r *board.Row, i int) *detail {
 	return &d
 }
 
-// demoUnspawned: m's whys of agents not started, made up (one: a red egg),
-// dismissed in memory
-// newDemo: deck on the demo's rows, its actions stubbed: nothing run
-// (agents, trackers, the merge queue, Linear's edits, the browser)
+// newDemo: deck on the demo's rows; its actions stubbed: nothing run
+// (agents, trackers, merge queue, Linear's edits, the browser)
 func newDemo(filter string) *model {
 	now := time.Now()
 	rows, details := demoRows(now)
@@ -331,13 +319,13 @@ func newDemo(filter string) *model {
 	demoUnspawned(m)
 	m.crews = demoCrews(now)
 	m.running = map[string]wire.Info{"1": {Tokens: 116_000, Window: 200_000}, "2": {Cost: 11.13, Tokens: 158_000, Window: 200_000},
-		"3": {Tokens: 186_000, Window: 200_000}} // their contexts: see context.go
+		"3": {Tokens: 186_000, Window: 200_000}}
 	ran := make(chan error)
 	close(ran)
 	m.act = func([]string, string, ...string) (<-chan error, error) { return ran, nil }
 	m.sh = demoSh
 	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { return refreshedMsg{} } }
-	m.login = func() error { return nil } // signed in at once: no browser
+	m.login = func() error { return nil }
 	m.focus = func(string) bool { return false }
 	m.clip = func(string) error { return nil }
 	m.exec = func(*exec.Cmd, tea.ExecCallback) tea.Cmd { m.say("No review in the demo"); return nil }
@@ -375,7 +363,7 @@ func demoIssues(now time.Time) map[string]*issueEvent {
 		Frames      []frame
 	}{"ArgumentError", "negative amount: -10.25", []frame{{"app/models/credit_note.rb", 22, "amount", nil}}})
 	late := &issueEvent{fetched: fetched{static: true, at: now, err: "Could not fetch its latest event from Sentry: timed out"}}
-	timeout := &issueEvent{fetched: fetched{static: true}} // no stack: the issue's file
+	timeout := &issueEvent{fetched: fetched{static: true}}
 	timeout.Tags.Environment = "production"
 	return map[string]*issueEvent{"101": ev, "102": timeout, "103": late}
 }
@@ -401,7 +389,6 @@ func demoTickets(now time.Time) map[string]*ticketDetail {
 	return map[string]*ticketDetail{"INV-31": urgent, "INV-12": review, "INV-28": late, "INV-29": sub}
 }
 
-// The demo agents' subagents, by session
 func demoCrews(now time.Time) map[string]transcript.Crew {
 	ago := func(s int) time.Time { return now.Add(-time.Duration(s) * time.Second) }
 	return map[string]transcript.Crew{"2": {Prompted: ago(200), Subagents: []transcript.Subagent{
@@ -420,7 +407,6 @@ func demoCrews(now time.Time) map[string]transcript.Crew {
 	}}}
 }
 
-// The demo agents' transcripts, by session
 func demoLogs(now time.Time) map[string]*agentLog {
 	t := func(kind transcript.Kind, name, text string, lines int) transcript.Entry {
 		return transcript.Entry{Kind: kind, Name: name, Text: text, Lines: lines}
@@ -459,9 +445,9 @@ func demoLogs(now time.Time) map[string]*agentLog {
 	}
 }
 
-// demoSh: what the demo's rows fetch: #4127's diff (its Code tab's: several
-// files, one viewed, one noise, a line past any window, a resolved thread:
-// for é to go through), nothing else
+// demoSh: #4127's diff is the only thing the demo's rows fetch: its Code
+// tab's files, one viewed, one noise, a line past any window, a resolved
+// thread; for é to go through
 func demoSh(fn string, args ...string) (string, error) {
 	mine := strings.Join(args, " ") == "acme/api 4127"
 	switch {

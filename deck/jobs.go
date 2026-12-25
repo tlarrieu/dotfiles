@@ -13,32 +13,24 @@ import (
 	"deck/transcript"
 )
 
-// The Jobs tab: what the row's agent runs on its own: its subagents (see
-// subagents.go too), its monitors, its background commands (see
-// transcript/tasks.go). Those running first, the last started first, a card
-// each: its latest steps, events, output; then those over, in a card of
-// their own, a line each, the last one first. There once its session
-// started one, right after its Agent tab; ctrl+tab goes to it, no key does,
-// no row lands on it
+// Shown once its session started a job, right after the Agent tab. ctrl+tab
+// goes to it; no key or row lands on it.
 
-// jobLines: how many lines a card tells, at most
 const jobLines = 8
 
-// job: one of them, as it's told
 type job struct {
-	kind    string // subagent, monitor, command
+	kind    string
 	about   string
 	state   transcript.SubState
-	how     string // how it ended, but done
-	time    string // how long it's been at it, or took; a monitor's: how long it has left
-	context string // a subagent's
+	how     string // how it ended, once done
+	time    string // how long it ran, or has left for a monitor
+	context string
 	started time.Time
 	over    time.Time
-	lines   []string // styled
-	more    int      // those before them
+	lines   []string
+	more    int
 }
 
-// jobs: session's, running, then over
 func (m *model) jobs(session string) (running, over []job) {
 	crew := m.crews[session]
 	add := func(j job) {
@@ -75,7 +67,7 @@ func (m *model) jobs(session string) (running, over []job) {
 			j.kind = "monitor"
 		}
 		switch {
-		case t.State != transcript.SubRunning && t.Ended.IsZero(): // when: not known
+		case t.State != transcript.SubRunning && t.Ended.IsZero():
 			j.over = t.Started
 		case t.State != transcript.SubRunning:
 			j.time = lasted(t.Ended.Sub(t.Started))
@@ -87,7 +79,7 @@ func (m *model) jobs(session string) (running, over []job) {
 		if j.lines, j.more = eventLines(t); len(j.lines) == 0 {
 			j.lines = t.Output
 		}
-		if len(j.lines) == 0 { // nothing told, its output sent elsewhere: what it runs
+		if len(j.lines) == 0 { // nothing told: its output went elsewhere, what it runs shows instead
 			for _, l := range strings.Split(strings.TrimSpace(t.Command), "\n") {
 				j.lines = append(j.lines, dim.Render(strings.ReplaceAll(l, "\t", "    ")))
 			}
@@ -100,8 +92,7 @@ func (m *model) jobs(session string) (running, over []job) {
 	return running, over
 }
 
-// leftTime: how long before a monitor expires, in minutes (the one begun
-// whole)
+// leftTime: minutes left, the one begun counted whole.
 func leftTime(d time.Duration) string {
 	n := max(int((d+time.Minute-1)/time.Minute), 1)
 	if n < 60 {
@@ -110,8 +101,8 @@ func leftTime(d time.Duration) string {
 	return fmt.Sprintf("%dh%02d left", n/60, n%60)
 }
 
-// eventLines: a monitor's last events, each after its time, whole but the
-// latest one too long (its first lines); how many before them
+// eventLines: the monitor's last events, the latest cut short if too long.
+// more: those before them.
 func eventLines(t transcript.Task) (lines []string, more int) {
 	shown := 0
 	for _, e := range slices.Backward(t.Events) {
@@ -135,7 +126,6 @@ func eventLines(t transcript.Task) (lines []string, more int) {
 	return lines, t.Told - shown
 }
 
-// jobsShown: whether r has a Jobs tab
 func (m *model) jobsShown(r *board.Row) bool {
 	if r == nil || r.Session == "" {
 		return false
@@ -144,7 +134,6 @@ func (m *model) jobsShown(r *board.Row) bool {
 	return len(crew.Subagents)+len(crew.Tasks) > 0
 }
 
-// jobsCount: how many run, for its pill
 func (m *model) jobsCount(r *board.Row) string {
 	n := 0
 	for _, s := range m.crews[r.Session].Subagents {
@@ -187,11 +176,11 @@ func (m *model) jobsContent(r *board.Row, width int) []string {
 	return append(out, card...)
 }
 
-// card: a job running, in a card width wide: what it's for on its top
-// border, its kind and time on the right (too narrow: not)
+// card: a running job; what it's for on its top border, kind and time on the
+// right, not when too narrow.
 func (j job) card(width int) []string {
 	glyph := cyan.Render("●")
-	if j.kind == "subagent" { // as in its card, see crewLine
+	if j.kind == "subagent" {
 		glyph = blue.Render(gAgentRunning)
 	}
 	right := j.kind + " · " + j.time
@@ -204,7 +193,7 @@ func (j job) card(width int) []string {
 		lines[i] = cut(l, inner)
 	}
 	card := cardBox(lines, width)
-	room := width - w(right) - 11 // the border's own: "╭─ g ", " ─ ", " ─╮"
+	room := width - w(right) - 11 // the border's own cells: "╭─ g ", " ─ ", " ─╮"
 	end := " " + dim.Render(right) + cardLine.Render(" ─╮")
 	if room < 8 {
 		room, end = width-7, cardLine.Render("╮")
@@ -217,8 +206,7 @@ func (j job) card(width int) []string {
 	return card
 }
 
-// line: a job over, in a line width wide, dim: how cells for how it
-// ended, long for how long it took
+// line: a job over, dim: how it ended, and for how long it took.
 func (j job) line(how, long, width int) string {
 	glyph, style := gSuccess, green
 	switch j.state {
@@ -239,9 +227,8 @@ func (j job) line(how, long, width int) string {
 	return style.Render(glyph) + " " + dim.Render(pad(cut(j.about, room), room)+right)
 }
 
-// The Agent tab and this one read them with its transcript (see
-// pollTranscript); the others, each second, them alone: the tab's there,
-// its count right, whatever tab is shown
+// Read with its transcript when the Agent or Jobs tab shows it; other rows'
+// each second, so their counts stay right.
 
 type crewMsg struct {
 	session string
@@ -249,7 +236,7 @@ type crewMsg struct {
 	ok      bool
 }
 
-// crewsFor: what reads session's (one read at a time: see m.reading)
+// crewsFor: session's crews, one read at a time.
 func (m *model) crewsFor(session string) *transcript.Crews {
 	if m.crewsOf[session] == nil {
 		m.crewsOf[session] = &transcript.Crews{}
@@ -257,7 +244,6 @@ func (m *model) crewsFor(session string) *transcript.Crews {
 	return m.crewsOf[session]
 }
 
-// crewRead: whether session's were read once
 func (m *model) crewRead(session string) bool {
 	_, ok := m.crews[session]
 	return ok
@@ -287,5 +273,5 @@ func (m *model) gotCrew(msg crewMsg) tea.Cmd {
 	if msg.ok {
 		m.crews[msg.session] = msg.crew
 	}
-	return m.pollTranscript() // its Agent tab shown since: held by this read
+	return m.pollTranscript()
 }

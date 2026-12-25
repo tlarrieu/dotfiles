@@ -19,35 +19,28 @@ import (
 	"deck/transcript"
 )
 
-// The Agent tab: the transcript of the agent on the row, live. Read off the
-// program's goroutine, checked again every pollEvery while the tab shows it,
-// read again when it changed. Claude Code writes a block once whole (an
-// answer, a tool call, its result): in between, a spinner tells what goes on
+// Read off the program's goroutine. Claude Code writes a block once whole.
 
-// agentLog: what deck read of a session's transcript
 type agentLog struct {
 	size    int64
 	mod     time.Time
-	path    string // its transcript's
-	end     int64  // where its last line read ends
+	path    string
+	end     int64 // where its last line read ends
 	entries []transcript.Entry
 	err     string
-	waiting bool              // its transcript not written yet (Claude Code writes it on its first prompt)
+	waiting bool              // not written yet: Claude Code writes it on its first prompt
 	static  bool              // the demo's: never read
 	typed   []string          // my prompts to it, a script's aside, the oldest first
-	asked   time.Time         // when its latest prompt was taken (zero: not said), were it in entries no more
-	retry   *transcript.Entry // its request failed, tried again: nothing come since
+	asked   time.Time         // when its latest prompt was taken (zero: not said), kept past its entries
+	retry   *transcript.Entry // its request failed, being tried again; nothing come since
 
-	// Rendered, for this width (rendering it all each frame is too slow):
-	// its cards but the last; the last's lines, its card (drawn anew
-	// while its agent's at work, see agentTab)
+	// Rendered for this width: rendering it all each frame is too slow.
 	lines, last, lastCard []string
-	width                 int       // 0: not rendered yet
-	view                  turnsView // as rendered
+	width                 int // 0: not rendered yet
+	view                  turnsView
 
-	// For the search: whether all of its transcript's read, how many entries
-	// were let go of since; its runs' texts, by their first entry's place;
-	// its runs, of how many entries
+	// For the search: the entries let go of since, and the runs' texts and
+	// lengths, by their first entry.
 	whole  bool
 	first  int
 	texts  map[int]runText
@@ -63,37 +56,29 @@ type transcriptMsg struct {
 	end      int64
 	entries  []transcript.Entry
 	appended bool         // entries: those after the ones kept (else all of them)
-	whole    bool         // all of the transcript's read, none let go of (appended: as it was)
+	whole    bool         // all of the transcript read, none let go of; kept as it was when appended
 	prompts  []readPrompt // the prompts in all of what was read (entries: its last keepEntries)
-	typed    []string     // those of them I typed
+	typed    []string
 	err      string
 	retry    *transcript.Entry
-	waiting  bool            // its transcript not there yet
+	waiting  bool
 	request  *agentRequest   // what it asks of me, pending
 	crew     transcript.Crew // its subagents, its background work
 }
 
-// keepEntries: the last ones deck keeps of a transcript
 const keepEntries = 400
 
-// pollEvery: how often the Agent tab checks its transcript for news
 const pollEvery = 300 * time.Millisecond
 
-// pollFailed: how often, its transcript not read
 const pollFailed = 5 * time.Second
 
 type pollMsg struct{}
 
-// whereTranscript: a session's transcript, and its harness (from its
-// state file, see deck/agents)
 func whereTranscript(session string) (path, harness string) {
 	a := source.ReadAgent(session)
 	return a.Get("transcript"), a.Get("harness")
 }
 
-// pollTranscript: reads the selected row's agent's transcript, when the
-// Agent tab shows it, or the Jobs tab, and the file changed since (nil
-// otherwise)
 func (m *model) pollTranscript() tea.Cmd {
 	r := m.selected()
 	if !m.detailShown() || r == nil || r.Session == "" || m.where == nil {
@@ -115,7 +100,7 @@ func (m *model) pollTranscript() tea.Cmd {
 	}
 	m.reading[session] = true
 	where, crews := m.where, m.crewsFor(session)
-	all := m.searchesAgent(session) // searched: all of it
+	all := m.searchesAgent(session)
 	more := all && (log == nil || !log.whole)
 	return func() tea.Msg {
 		path, harness := where(session)
@@ -131,8 +116,8 @@ func (m *model) pollTranscript() tea.Cmd {
 		msg.crew = crews.Read(path, runSince(source.ReadAgent(session).Get("pid"))) // whatever its own transcript: theirs grow the while
 		st, err := os.Stat(path)
 		if errors.Is(err, fs.ErrNotExist) && (log == nil || len(log.entries) == 0) {
-			// Not written yet (its harness writes it once its first prompt is
-			// in): nothing said yet, not an error (one it read, gone: is)
+			// Not written yet, nothing said: not an error. Gone after it was
+			// read: an error.
 			if log != nil && log.waiting && path == was {
 				msg.size = -1 // unchanged
 			} else {
@@ -145,11 +130,11 @@ func (m *model) pollTranscript() tea.Cmd {
 			return msg
 		}
 		if log != nil && path == was && st.Size() == size && st.ModTime().Equal(mod) && !more {
-			msg.entries = nil // unchanged
+			msg.entries = nil
 			msg.size = -1
 			return msg
 		}
-		if path != was { // another transcript: read whole
+		if path != was {
 			end = 0
 		}
 		var entries []transcript.Entry
@@ -169,7 +154,7 @@ func (m *model) pollTranscript() tea.Cmd {
 		if msg.retry == nil && len(entries) == 0 && appended && log != nil { // nothing told since: as it was
 			msg.retry = log.retry
 		}
-		msg.prompts = promptTexts(entries) // before its last ones alone: a prompt pending in those before too
+		msg.prompts = promptTexts(entries) // before the cut to keepEntries: a prompt pending in those too
 		if len(entries) > keepEntries && !all {
 			entries, msg.whole = entries[len(entries)-keepEntries:], false
 		}
@@ -183,11 +168,11 @@ func (m *model) pollTranscript() tea.Cmd {
 	}
 }
 
-// gotTranscript keeps what was read, and checks again in a moment (see
-// pollMsg: unless the tab went, then the clock or a key starts it again)
+// gotTranscript: checks again in a moment, unless the Agent tab went: a
+// clock or a key starts it then.
 func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	delete(m.reading, msg.session)
-	if m.live == nil || m.live.session != msg.session { // the daemon's: told by it, see gotLive
+	if m.live == nil || m.live.session != msg.session { // the daemon's: told by it
 		m.gotRequest(msg.session, msg.request)
 	}
 	m.pollArmed = true
@@ -200,10 +185,10 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	if msg.err == "" {
 		m.liveRead(msg.session, msg.entries)
 	}
-	if msg.size == -1 { // unchanged
+	if msg.size == -1 {
 		return next
 	}
-	if msg.waiting { // read whole once there
+	if msg.waiting {
 		m.logs[msg.session] = &agentLog{waiting: true, path: msg.path}
 		return next
 	}
@@ -217,9 +202,9 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		log.size, log.mod, log.end = msg.size, msg.mod, msg.end
 		return next
 	}
-	log.err, log.waiting = msg.err, false // there now
+	log.err, log.waiting = msg.err, false
 	if msg.err == "" {
-		m.promptsRead(msg.session, msg.prompts) // its prompts pending: in it now
+		m.promptsRead(msg.session, msg.prompts)
 		if n := len(msg.prompts); n > 0 {
 			log.asked = msg.prompts[n-1].at
 		} else if !msg.appended { // another transcript, rewritten: none in it
@@ -232,14 +217,14 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		entries := msg.entries
 		if msg.appended { // those kept, then what came since: the last keepEntries
 			entries = append(slices.Clip(log.entries), entries...)
-			if r := m.selected(); len(m.searchersOf(msg.session)) == 0 && (m.scroll <= 0 || r == nil || r.Session != msg.session) { // scrolled up in it: none gone from over what I read, see holdScroll; searched: all of it
+			if r := m.selected(); len(m.searchersOf(msg.session)) == 0 && (m.scroll <= 0 || r == nil || r.Session != msg.session) { // scrolled up in it: none gone from over what I read; searched: all of it
 				if gone := max(len(entries)-keepEntries, 0); gone > 0 {
 					entries, log.whole, log.texts = entries[gone:], false, nil
 					log.first += gone
 				}
 			}
 		} else {
-			if msg.whole && !log.whole && len(log.entries) > 0 { // what came before those there, over them: see holdScroll, landSearch
+			if msg.whole && !log.whole && len(log.entries) > 0 { // what came before those there, over them
 				delete(m.tails, msg.session)
 				for _, s := range m.searchersOf(msg.session) {
 					s.loaded = true
@@ -250,12 +235,10 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		log.runsOf = nil
 		log.size, log.mod, log.path, log.end, log.entries = msg.size, msg.mod, msg.path, msg.end, entries
 	}
-	log.width = 0 // rendered anew
+	log.width = 0
 	return next
 }
 
-// agentBusy: whether the Agent tab reads its transcript (its spinner
-// turns; its agent on its way: its card tells instead, see agentContent)
 func (m *model) agentBusy() bool {
 	r := m.selected()
 	if !m.detailShown() || m.shownTab() != tabAgent || r == nil {
@@ -264,8 +247,6 @@ func (m *model) agentBusy() bool {
 	return r.Session != "" && m.logs[r.Session] == nil
 }
 
-// unspawnedTab: the Agent tab of a row whose agent wasn't started: why,
-// until dismissed
 func unspawnedTab(why string, width int) []string {
 	out := []string{"", red.Render(gAgentSpawning+" ") + " " + bold.Render("No agent started"), ""}
 	if r, n := utf8.DecodeRuneInString(why); r != utf8.RuneError {
@@ -275,9 +256,9 @@ func unspawnedTab(why string, width int) []string {
 	return append(out, "", dim.Render("x: dismiss  f: try again"))
 }
 
-// agentTab: the lines the Agent tab shows, oldest first
+// agentTab: oldest first.
 func (m *model) agentTab(session string, running, typing bool, width int) []string {
-	log := m.logs[session] // no session: no Agent tab, see agentTabShown
+	log := m.logs[session]
 	live := m.liveLines(session, max(width-4, 1))
 	switch {
 	case log == nil:
@@ -288,21 +269,21 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 		return cardBox(live, width)
 	case len(log.entries) == 0 && len(live) > 0:
 		return m.workingCard(live, m.thinkingLabel(log.asked), width)
-	case log.waiting, len(log.entries) == 0: // no transcript yet: nothing said, in a card as its turns are
+	case log.waiting, len(log.entries) == 0: // nothing said yet, in a card like its turns
 		if typing { // the prompt's card alone
 			return nil
 		}
 		return emptyCard(gAgentSilent, "Nothing said yet", width)
 	}
 	view := turnsView{open: m.toolsOpen, first: log.first}
-	if r := m.selected(); r != nil && r.Session == session && m.shownTab() == tabAgent { // searched: see searchfold.go
+	if r := m.selected(); r != nil && r.Session == session && m.shownTab() == tabAgent {
 		view.whole, view.marked = m.searchOpen(), m.searchesAgent(session) && m.search.searching() != ""
 	}
 	if log.width != width || log.view != view {
 		log.lines, log.last, log.lastCard = renderTurns(log.entries, width, view)
 		log.width, log.view = width, view
 	}
-	// Its agent at work: Thinking on its last card's bottom left, glowing
+	// Its agent at work: thinking on its last card's bottom left, glowing.
 	last := log.lastCard
 	if turn := withLive(log.last, live); running && len(turn) > 0 {
 		label := m.thinkingLabel(log.asked)
@@ -317,12 +298,12 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	return append(log.lines[:len(log.lines):len(log.lines)], last...)
 }
 
-// retryLate: a request tried again, no other failure told: how long past
-// when it was due it's said to be (it answers, then: it's thinking)
+// retryLate: how long past its due time a retried request still counts as
+// retrying.
 const retryLate = 15 * time.Second
 
-// retrying: session's agent's request that failed, being tried again (nil:
-// none), what it says coming in
+// retrying: its failed request, being tried again; nil when none, or its
+// answer is coming in.
 func (m *model) retrying(session string) *transcript.Entry {
 	log := m.logs[session]
 	if log == nil || log.retry == nil || m.now.Sub(log.retry.At) > retryLate {
@@ -334,14 +315,12 @@ func (m *model) retrying(session string) *transcript.Entry {
 	return log.retry
 }
 
-// thinking: its agent at work, on its last card's bottom border
 const thinking = gThinking + " Thinking"
 
-// thinkingShort: for how long it's thinking before it's told how long
+// thinkingShort: before this, thinking shows no duration.
 const thinkingShort = 10 * time.Second
 
-// thinkingLabel: thinking, then for how long, its prompt taken at since
-// (zero: not known), past thinkingShort: "Thinking · 1m 5s"
+// thinkingLabel: since is when its prompt was taken (zero: not known).
 func (m *model) thinkingLabel(since time.Time) string {
 	d := m.now.Sub(since)
 	if since.IsZero() || d < thinkingShort {
@@ -350,17 +329,14 @@ func (m *model) thinkingLabel(since time.Time) string {
 	return thinking + " · " + spelled(d)
 }
 
-// spelled: a duration to the second, as Claude Code tells its turns'
-// ("42s", "1m 5s", "1h 2m 5s")
+// spelled: as Claude Code tells its turns: "42s", "1m 5s", "1h 2m 5s".
 func spelled(d time.Duration) string {
 	return strings.NewReplacer("h", "h ", "m", "m ").Replace(d.Truncate(time.Second).String())
 }
 
-// starting: its agent on its way, on its first prompt's card's bottom border
 const starting = gAgentSpawning + " Starting its agent"
 
-// workingCard: lines in a card width wide, label on its bottom left, it
-// alone glowing
+// workingCard: its label on the bottom left, the only part glowing.
 func (m *model) workingCard(lines []string, label string, width int) []string {
 	card := cardBox(lines, width)
 	m.pulse = pulse{label, m.thinkingStyle().Render(label)}
@@ -368,13 +344,10 @@ func (m *model) workingCard(lines []string, label string, width int) []string {
 	return card
 }
 
-// cardFoot: a card's bottom border, width wide, label (styled) on its left
 func cardFoot(label string, width int) string {
 	return cardLine.Render("╰─ ") + label + cardLine.Render(" "+strings.Repeat("─", max(width-5-w(label), 0))+"╯")
 }
 
-// renderTurns: the cards of the turns but the last; the last's lines, its
-// card
 func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, last, lastCard []string) {
 	turns := turnsIn(entries, max(width-4, 1), view)
 	for i, turn := range turns {
@@ -386,15 +359,12 @@ func renderTurns(entries []transcript.Entry, width int, view turnsView) (cards, 
 	return cards, nil, nil
 }
 
-// turnsIn: the lines of each turn's card: my prompt after a gPrompt, strong,
-// a rule under it; then, as Claude Code shows them, roughly, its answers and
-// tools after a ●, what tools returned under a ⎿ (tools run one after
-// another, folded: see toolsSummary). What came before a prompt: a card of
-// its own, none atop it
+// turnsIn: a turn's card as Claude Code shows it, roughly. What came before
+// a prompt gets a card of its own.
 func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 	open := view.open
 	var out []string
-	var starts []int // each turn's first line in out
+	var starts []int
 	hang := func(first, rest string, lines []string) {
 		for i, l := range lines {
 			lead := rest
@@ -404,17 +374,16 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			out = append(out, lead+l)
 		}
 	}
-	// The lines of the last prompt, and of its answers (all it said since,
-	// not its tools), in out ([start, end)); the tools it called since
-	// (calls: not what they returned), softened; the earlier prompts, what
-	// was answered to them (said), a step back, to read still; the rest, faint
+	// kept, calls, said: [start, end) ranges in out: the last prompt's
+	// answers, the tools since, the earlier prompts' answers (said). The
+	// rest is faint.
 	var kept, calls, said [][2]int
-	var runs map[int]int // searched: each run's lines, marked as its: see searchfold.go
-	var runAt [][2]int   // its first entry, its first line
+	var runs map[int]int
+	var runAt [][2]int
 	if view.marked || view.whole != "" {
 		runs = foldRuns(entries)
 	}
-	runEnds := map[int]int{} // its lines' end, by its first entry
+	runEnds := map[int]int{}
 	for i := 0; i < len(entries); i++ {
 		e := entries[i]
 		if i == 0 || e.Kind == transcript.Prompt {
@@ -428,15 +397,14 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 		}
 		if end, ok := runs[i]; ok {
 			runAt = append(runAt, [2]int{i, start})
-			if runID(view.first+i) == view.whole { // unfolded by the search, whole
+			if runID(view.first+i) == view.whole {
 				out = append(out, runWhole(entries[i:end], width)...)
 				calls = append(calls, [2]int{start, len(out)})
 				i = end - 1
 				continue
 			}
 		}
-		// Tools run one after another, two or more: a line telling them,
-		// as Claude Code folds them
+		// Tools in a row are told in one line, as Claude Code folds them.
 		if e.Kind == transcript.Tool && !open {
 			end := i
 			for end < len(entries) && (entries[end].Kind == transcript.Tool || entries[end].Kind == transcript.Result) {
@@ -486,7 +454,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			}
 			if open {
 				var lines []string
-				for _, l := range foldLines(e.Text, resultLines, e.Error) { // a failure: whole, to look into
+				for _, l := range foldLines(e.Text, resultLines, e.Error) {
 					if e.Error {
 						lines = append(lines, wrap(l, max(width-4, 1), style)...)
 					} else {
@@ -521,7 +489,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			calls = append(calls, [2]int{start, len(out)})
 		}
 	}
-	draw := make([]func(string) string, len(out)) // each line's: the ranges', looked up at once
+	draw := make([]func(string) string, len(out))
 	drawn := func(ranges [][2]int, as func(string) string) {
 		for _, r := range ranges {
 			for j := r[0]; j < r[1]; j++ {
@@ -529,7 +497,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			}
 		}
 	}
-	drawn(said, func(s string) string { return toned(s, past) }) // the last turn's too: kept, below
+	drawn(said, func(s string) string { return toned(s, past) })
 	drawn(calls, softened)
 	drawn(kept, func(s string) string { return s })
 	for j := range out {
@@ -554,8 +522,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			}
 		}
 	}
-	// Each turn's lines, no blank line at their ends nor under its rule; a
-	// prompt not answered yet, no rule under it
+	// turns: a prompt not answered yet has no rule under it.
 	var turns [][]string
 	for k, from := range starts {
 		to := len(out)
@@ -579,15 +546,14 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 	return turns
 }
 
-// cancelled: after a prompt whose turn I stopped (see
-// transcript.Cancelled), on its card
+// cancelled: told after a prompt whose turn was stopped, on its card.
 const cancelled = " · " + cancelledAlone
 
-// cancelledAlone: on a line of its own, no room after the prompt
+// cancelledAlone: no room after the prompt: on a line of its own.
 const cancelledAlone = "cancelled"
 
-// cancelledAfter: lines, a prompt's in style, wrapped to width, cancelled
-// told dimmed after its last word (no room there: under it)
+// cancelledAfter: cancelled, dimmed after the last word, or under it when no
+// room.
 func cancelledAfter(lines []string, width int, style lipgloss.Style) []string {
 	n := len(lines) - 1
 	last := strings.TrimRight(ansi.Strip(lines[n]), " ")
@@ -597,19 +563,16 @@ func cancelledAfter(lines []string, width int, style lipgloss.Style) []string {
 	return append(lines[:n:n], style.Render(last)+dim.Render(cancelled))
 }
 
-// promptAlone: whether a turn's lines are its prompt's alone, nothing come
-// of it (no rule under it, see turnsIn)
 func promptAlone(turn []string) bool {
 	return len(turn) > 0 && strings.HasPrefix(ansi.Strip(turn[0]), gPrompt+" ") && !slices.Contains(turn, cardRule)
 }
 
-// faint: a styled line, faint throughout (faint again after each reset)
+// faint: a styled line, faint again after each reset.
 func faint(s string) string {
 	return "\x1b[2m" + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0;2m") + "\x1b[0m"
 }
 
-// softened: a tool call's line, in soft throughout (what's dimmed in it
-// too; its colors kept, its ● dimmed); faint without a theme
+// softened: soft throughout, its colors kept; faint without a theme.
 func softened(s string) string {
 	if colorOn(soft) == "" {
 		return faint(s)
@@ -621,7 +584,7 @@ func softened(s string) string {
 	return dot + toned(strings.ReplaceAll(s, "\x1b[2m", ""), soft)
 }
 
-// colorOn: what sets style's color ("": none, no theme)
+// colorOn: what sets style's color; "" for none, no theme.
 func colorOn(style lipgloss.Style) string {
 	if style.GetFaint() {
 		return ""
@@ -630,8 +593,8 @@ func colorOn(style lipgloss.Style) string {
 	return on
 }
 
-// toned: a styled line, in style's color where it has none of its own
-// (what's dimmed in it still is); faint without a theme
+// toned: style's color where the line has none of its own, dimmed parts
+// still dimmed; faint without a theme.
 func toned(s string, style lipgloss.Style) string {
 	on := colorOn(style)
 	if on == "" {
@@ -640,8 +603,6 @@ func toned(s string, style lipgloss.Style) string {
 	return on + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+on) + "\x1b[0m"
 }
 
-// The tools, by what they do: how a summary counts them. Those not here,
-// counted as tools
 var toolVerbs = map[string]struct{ verb, one, many string }{
 	"Bash":         {"ran", "command", "commands"},
 	"Read":         {"read", "file", "files"},
@@ -657,11 +618,10 @@ var toolVerbs = map[string]struct{ verb, one, many string }{
 	"Agent":        {"ran", "agent", "agents"},
 }
 
-// toolsSummary: a run of tool calls and their results told in a line, as
-// Claude Code folds them: "Ran 3 commands, read 2 files", and how many
-// failed ("" for one tool alone: shown as is)
+// toolsSummary: the line as Claude Code folds them, "Ran 3 commands, read 2
+// files", and how many failed; "" for fewer than two tools.
 func toolsSummary(run []transcript.Entry) (line string, failed int) {
-	var order []string // "verb|one|many", as they first come
+	var order []string
 	counts := map[string]int{}
 	tools := 0
 	for _, e := range run {
@@ -699,7 +659,6 @@ func toolsSummary(run []transcript.Entry) (line string, failed int) {
 	return strings.ToUpper(line[:1]) + line[1:], failed
 }
 
-// promptTexts: entries' prompts of mine
 func promptTexts(entries []transcript.Entry) []readPrompt {
 	var out []readPrompt
 	for _, e := range entries {
@@ -710,8 +669,7 @@ func promptTexts(entries []transcript.Entry) []readPrompt {
 	return out
 }
 
-// typedPrompts: the texts of prompts, those a script sent left out (told:
-// see source.TaskPrompts)
+// typedPrompts: texts of the prompts a script did not send.
 func typedPrompts(prompts []readPrompt, told map[string]string) []string {
 	var out []string
 	for _, p := range prompts {
@@ -722,8 +680,8 @@ func typedPrompts(prompts []readPrompt, told map[string]string) []string {
 	return out
 }
 
-// taskPrompts: entries' prompts a script sent (agent-pr's tasks), as what
-// they stand for (told: see source.TaskPrompts), not their text
+// taskPrompts: the prompts a script sent (agent-pr's tasks) become what they
+// stand for, not their text.
 func taskPrompts(entries []transcript.Entry, told map[string]string) {
 	for i, e := range entries {
 		if e.Kind == transcript.Prompt {
@@ -732,8 +690,6 @@ func taskPrompts(entries []transcript.Entry, told map[string]string) {
 	}
 }
 
-// taskPrompt: prompt as told: what it stands for, a script's (see
-// taskPrompts), else as is
 func taskPrompt(prompt string, told map[string]string) string {
 	if label := told[source.PromptKey(prompt)]; label != "" {
 		return label
@@ -741,17 +697,16 @@ func taskPrompt(prompt string, told map[string]string) string {
 	return prompt
 }
 
-// landPrompt: the jump asked in the Agent tab made, in content shown room
-// high: the next prompt's card atop the window, the previous one's (the one
-// scrolled into: its own first); past the last one, the end; before the
-// first one, nothing. Its scroll's from its end
+// landPrompt: the next prompt's card atop the window, or the previous one's
+// (the one scrolled into, first). Past the last, the end; before the first,
+// nothing. The scroll counts from the end.
 func (m *model) landPrompt(content []string, room int) {
 	dir := m.promptJump
 	m.promptJump = 0
 	if dir == 0 {
 		return
 	}
-	end := len(content) - room // the window's first line, at the end
+	end := len(content) - room
 	start := end - min(m.scroll, max(end, 0))
 	to := -1
 	for i := 0; i+1 < len(content); i++ {
@@ -770,16 +725,12 @@ func (m *model) landPrompt(content []string, room int) {
 	}
 }
 
-// pinnedPromptLines: how many lines of a prompt pinned atop the window show,
-// the last ended with … past them
+// pinnedPromptLines: lines of a pinned prompt shown; the last one ends with
+// … past them.
 const pinnedPromptLines = 3
 
-// stickyPrompt: lines, full[start:] in a window (torn already, see torn),
-// the topmost card's prompt pinned over its first ones once it's scrolled
-// out of sight (its card too tall for the window): the card's border (what's
-// hidden above told on it), pinnedPromptLines of the prompt at most (blank
-// ones left out), its rule. As is while its prompt's in sight, on a card
-// without one, with nothing of its answer left to show under it
+// stickyPrompt: pins the topmost card's prompt once it's scrolled out of
+// sight (its card too tall for the window): at most pinnedPromptLines of it.
 func stickyPrompt(full []string, start int, lines []string, width int) []string {
 	top, bottom, ok := stickyCard(full, start)
 	if !ok || !strings.HasPrefix(ansi.Strip(full[top+1]), "│ "+gPrompt+" ") {
@@ -792,13 +743,13 @@ func stickyPrompt(full []string, start int, lines []string, width int) []string 
 			prompt = append(prompt, full[rule])
 		}
 	}
-	if rule == bottom { // nothing come of it: no rule
+	if rule == bottom {
 		return lines
 	}
 	if len(prompt) > pinnedPromptLines {
 		text := func(l string) string { return strings.TrimRight(strings.Trim(ansi.Strip(l), "│"), " ") }
 		tail, last := "", text(prompt[len(prompt)-1])
-		if strings.HasSuffix(last, cancelled) || strings.TrimSpace(last) == cancelledAlone { // told still: see cancelledAfter
+		if strings.HasSuffix(last, cancelled) || strings.TrimSpace(last) == cancelledAlone {
 			tail = dim.Render(cancelled)
 		}
 		cutLine := prompt[pinnedPromptLines-1]
@@ -811,7 +762,7 @@ func stickyPrompt(full []string, start int, lines []string, width int) []string 
 	if start+head <= rule { // a long one's last lines in sight still
 		return lines
 	}
-	if start+head >= bottom || len(lines)-b2i(start+len(lines) < len(full)) <= head { // nothing under it
+	if start+head >= bottom || len(lines)-b2i(start+len(lines) < len(full)) <= head {
 		return lines
 	}
 	out := append([]string{dashed("╭", "╮", hidden("↑", start), width)}, prompt...)

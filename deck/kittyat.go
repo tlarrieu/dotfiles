@@ -14,10 +14,10 @@ import (
 	"time"
 )
 
-// kittyAt: kitty_at (deck's enter on a worktree): a kitty window open in
-// dir (or below it) brought up, neovim's first, then a bare shell's, then
-// any other's (an agent's), the one in its OS window's active tab breaking
-// ties; none: neovim to run there, in deck's own terminal
+// kittyAt: kitty_at (deck's enter on a worktree): a kitty window open in dir
+// or below it, brought up: neovim's first, then a bare shell's, then any
+// other's. The active tab of its OS window breaks ties. None: neovim to run
+// there, in deck's own terminal.
 func kittyAt(dir string) (running, error) {
 	dir = strings.TrimSuffix(dir, "/")
 	if !dirExists(dir) {
@@ -30,8 +30,6 @@ func kittyAt(dir string) (running, error) {
 	return running{Dir: dir, Line: nvimOpen{dir: dir}.command()}, nil
 }
 
-// kittyWindow: a kitty window: its kitty's socket, its OS window (an X
-// window id), its own id
 type kittyWindow struct {
 	socket string
 	window int64
@@ -40,8 +38,8 @@ type kittyWindow struct {
 
 // kittySocket: a kitty's remote control socket (listen_on unix:@kitty in
 // kitty.conf: @kitty-<pid>), in /proc/net/unix. Not the single instances'
-// @kitty-ipc-* (handing new windows over to a running kitty): remote
-// control gets no answer there, and waits for 10 seconds
+// @kitty-ipc-* (handing new windows over to a running kitty): remote control
+// gets no answer there, and waits for 10 seconds.
 var kittySocket = regexp.MustCompile(`(?m)@kitty-[0-9]+$`)
 
 // kittySockets: the kittys' sockets
@@ -52,8 +50,8 @@ func kittySockets() []string {
 	return slices.Compact(sockets)
 }
 
-// kittyWindowAt: the best kitty window, of those sockets' kittys, open in
-// dir or below it; ok false when there's none
+// kittyWindowAt: the best kitty window open in dir or below it; ok false:
+// none.
 func kittyWindowAt(dir string, sockets []string) (best kittyWindow, ok bool) {
 	bestRank := 0
 	seen := map[[2]int64]bool{}
@@ -103,8 +101,6 @@ func kittyWindowAt(dir string, sockets []string) (best kittyWindow, ok bool) {
 	return best, bestRank > 0
 }
 
-// kittyOS: an OS window of a kitty's (kitty @ ls): its X window, its
-// tabs, their windows, what runs in each (its foreground processes)
 type kittyOS struct {
 	Window int64 `json:"platform_window_id"`
 	Tabs   []struct {
@@ -119,8 +115,8 @@ type kittyOS struct {
 	} `json:"tabs"`
 }
 
-// kittyLs: the OS windows of the kitty on socket (unix:…); ok false when
-// it doesn't answer (in 3 seconds)
+// kittyLs: the OS windows of the kitty on socket; ok false when it doesn't
+// answer in 3 seconds.
 func kittyLs(socket string) (out []kittyOS, ok bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -131,8 +127,8 @@ func kittyLs(socket string) (out []kittyOS, ok bool) {
 	return out, true
 }
 
-// jumpToX: whether awesome found X window window and jumped to it, given
-// a tag first when it had none (agents' windows, see rules.lua)
+// jumpToX: whether awesome found X window and jumped to it. Given a tag
+// first when it had none (agents' windows).
 func jumpToX(window int64) bool {
 	out, _ := exec.Command("awesome-client", fmt.Sprintf(`
     for _, c in ipairs(client.get()) do

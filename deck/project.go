@@ -13,19 +13,17 @@ import (
 	"deck/source"
 )
 
-// A project asked for from outside (super+., super+x: see
-// config/awesome/deck.lua): deck on the agent in its checkout, one started
-// there, idle, when there's none (its row with it). A few there: the one
-// needing me the most, else the latest; asked again from deck: the next
+// A project asked for from outside (awesome's keys): shows the agent in its
+// checkout, starting one if none. Of several, the one needing me most, else
+// the latest. Asked again from deck: the next.
 
-// projectMsg: the checkout asked for; next: deck focused already
+// projectMsg: the checkout asked for. next: deck already focused.
 type projectMsg struct {
 	dir  string
 	next bool
 }
 
-// askedMsg: what deck's asked to show: an agent, by its session, or a
-// project, its path ("next" on a line of its own after)
+// askedMsg: an agent's session, a project's path, or "next" alone.
 func askedMsg(asked string) tea.Msg {
 	if !strings.HasPrefix(asked, "/") {
 		return showMsg(asked)
@@ -34,8 +32,8 @@ func askedMsg(asked string) tea.Msg {
 	return projectMsg{strings.TrimSpace(dir), strings.TrimSpace(next) == "next"}
 }
 
-// checkoutRoot: the checkout dir is in, as an agent there tells it (its
-// root); in none: dir
+// checkoutRoot: the checkout dir is in, as its agent tells it; dir when
+// none.
 func checkoutRoot(dir string) string {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
@@ -48,8 +46,8 @@ func checkoutRoot(dir string) string {
 	return dir
 }
 
-// agentsIn: the rows of the agents in the checkout at dir, a row each: those
-// needing me first, the most urgent, then the latest
+// agentsIn: the agents' rows in the checkout at dir: those needing me first,
+// the most urgent, then the latest.
 func (m *model) agentsIn(dir string) []*board.Row {
 	var out []*board.Row
 	for _, r := range m.rows {
@@ -70,8 +68,8 @@ func (m *model) agentsIn(dir string) []*board.Row {
 	return out
 }
 
-// openProject: the project asked for shown, an agent started there if need
-// be. Neovim up: once it's over; a dialog open: nothing done, as goNext
+// openProject: shows the project asked for, starting an agent there if need
+// be. Waits while neovim is up; nothing done while a dialog is open.
 func (m *model) openProject(msg projectMsg) tea.Cmd {
 	dir := checkoutRoot(msg.dir)
 	name := filepath.Base(dir)
@@ -85,7 +83,7 @@ func (m *model) openProject(msg projectMsg) tea.Cmd {
 	case !dirExists(dir):
 		m.warn("No such project: %s", msg.dir)
 		return nil
-	case dir == home: // awesome's, no project set: no agent loose there
+	case dir == home: // no project set: no agent loose at home
 		m.warn("No current project (see ~/.project)")
 		return nil
 	}
@@ -107,12 +105,11 @@ func (m *model) openProject(msg projectMsg) tea.Cmd {
 	return nil
 }
 
-// showStarted: the agent started for a project, shown as its row comes
 func (m *model) showStarted() tea.Cmd {
 	if m.startedIn == "" {
 		return nil
 	}
-	if time.Since(m.startedAt) > showWait { // why not: notified, see agents.Spawn
+	if time.Since(m.startedAt) > showWait {
 		m.startedIn = ""
 		return nil
 	}
@@ -125,8 +122,8 @@ func (m *model) showStarted() tea.Cmd {
 	return m.showWanted()
 }
 
-// dialogUp: whether something's typed, or picked, that showing another row
-// would lose
+// dialogUp: whether something typed or picked would be lost by showing
+// another row.
 func (m *model) dialogUp() bool {
 	return m.confirm != nil || m.ask != nil || m.answer != nil || m.picker != nil || m.filtering || m.search.typing
 }

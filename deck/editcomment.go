@@ -10,14 +10,11 @@ import (
 	"deck/board"
 )
 
-// A comment of mine edited (c on it in comment mode, cc: my latest, see
-// talk.go), on a ticket or a pull request (see github_edit_comment: its
-// conversation's, a review thread's, a review's summary, my pending review's
-// drafts too): its box in its place (see talkbox.go), its text in it. Enter:
-// saved (unchanged, empty: nothing done), its details fetched again
+// A comment of mine, edited in its place (c on it in comment mode, cc: my
+// latest), on a ticket or pull request: its conversation's, a review
+// thread's, a review's summary, a pending review's drafts too. Enter: saved
+// (unchanged or empty: nothing done), its details fetched again
 
-// openEdit: mine (on r, what: its name) edited, its box in place of the
-// comment keyed key, its text in it
 func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea.Cmd {
 	cmd := m.openText(rowRef(r), "a comment, in markdown", nil)
 	a := m.ask
@@ -35,13 +32,12 @@ func (m *model) openEdit(r *board.Row, what string, mine answer, key string) tea
 	return cmd
 }
 
-// mineToEdit: a comment of mine, to edit (id: its own)
 func mineToEdit(id, body string, at time.Time) answer {
 	return answer{edit: id, body: body, at: at, when: at.Local().Format("Jan 2 15:04")}
 }
 
-// threadMine: t's comment i (0: its first, then its replies), to edit: ok
-// false, not mine (a draft of mine: mine, GitHub edits it as any)
+// threadMine: t's comment i (0: its first, then its replies); a draft of
+// mine counts as mine, GitHub edits it as any
 func threadMine(t thread, i int) (answer, bool) {
 	if i == 0 {
 		return mineToEdit(t.Comment, t.Body, t.At), t.Mine && t.Comment != ""
@@ -50,8 +46,8 @@ func threadMine(t thread, i int) (answer, bool) {
 	return mineToEdit(c.ID, c.Body, c.At), c.Mine && c.ID != ""
 }
 
-// saidMine: a conversation's comment, a review's summary, to edit: ok
-// false, not mine (nothing said, no id)
+// saidMine: a conversation's comment, a review's summary; not editable
+// without an id
 func saidMine(id, body string, mine bool, at time.Time) (answer, bool) {
 	if !mine || id == "" || strings.TrimSpace(body) == "" {
 		return answer{}, false
@@ -59,11 +55,10 @@ func saidMine(id, body string, mine bool, at time.Time) (answer, bool) {
 	return mineToEdit(id, body, at), true
 }
 
-// saveEdit: my comment id on r written anew, text; its details fetched again
-// after; not taken: its box's text kept (box nil: none)
+// saveEdit: not taken: the box's text kept (box nil: none)
 func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.Cmd {
 	unsent := m.keeping(box, text)
-	if r.Ticket == nil && m.details[detailKey(r)] != nil { // shown at once, told sending until GitHub takes it: see sending
+	if r.Ticket == nil && m.details[detailKey(r)] != nil { // shown at once; told sending until GitHub takes it
 		var threads []thread
 		var comments []comment
 		var reviews []review

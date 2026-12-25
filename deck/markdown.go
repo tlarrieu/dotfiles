@@ -14,9 +14,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// mdCache: markdown's renders, by text, width and style (View renders the
-// same ones each frame: threads, tickets, comments), until the palette
-// switches or it grows past mdCacheMax
+// mdCache: markdown's renders, by text, width and style, as View asks each
+// frame
 var mdCache = map[mdKey][]string{}
 
 type mdKey struct {
@@ -27,25 +26,20 @@ type mdKey struct {
 
 const mdCacheMax = 512
 
-// forgetRenders: what was rendered in the old palette, forgotten
 func forgetRenders() { clear(mdCache) }
 
 // markdown: a comment's markdown (GitHub's), as lines width wide, in the
-// terminal's palette: emphasis, code (inline and fenced, suggestions as
-// such), links, headings, lists, quotes, rules. Line breaks hold, as
-// GitHub keeps them in comments. HTML: comments dropped, tags stripped.
-// Every style derives from base (dim, for a resolved thread)
+// terminal's palette. Line breaks hold, as GitHub keeps them in comments.
+// HTML: comments dropped, tags stripped. Styles derive from base (dim, for a
+// resolved thread)
 func markdown(s string, width int, base lipgloss.Style) []string {
 	return markdownIn(s, codeAt{}, width, base)
 }
 
-// codeAt: where markdown is said (a thread's): on file (its fenced code,
-// a suggestion's, colored as that file's language when the fence tells
-// none, see codeColored), on its lines (a suggestion's: those it'd
-// replace, shown as removed before it, see diffBlock)
+// codeAt: a thread's code: its file, and its lines (a suggestion's: those it
+// replaces)
 type codeAt struct{ file, lines string }
 
-// markdownIn: as markdown, said at a thread's code
 func markdownIn(s string, at codeAt, width int, base lipgloss.Style) []string {
 	key := mdKey{s, base.Render("x"), at, width} // the style, as it renders
 	lines, ok := mdCache[key]
@@ -76,7 +70,6 @@ func renderMarkdown(s string, at codeAt, width int, base lipgloss.Style) []strin
 	return trimBlank(mdBlocks(strings.Split(s, "\n"), at, max(width, 1), base))
 }
 
-// alert: a callout's kind, as shown
 type alert struct {
 	glyph, name string
 	style       lipgloss.Style
@@ -95,10 +88,10 @@ func mdAlert(line string) (alert, bool) {
 	return a, ok
 }
 
-// shieldsBadge: a shields.io badge's label, message and color (as a
-// style), its link's (/static/v1?label=…&message=…&color=…,
-// /badge/<label>-<message>-<color>); not one: ok false. Shown as text
-// (theirs is SVG, a row high: unreadable, see picLines)
+// shieldsBadge: a shields.io badge's label, message and color, from its
+// link's (/static/v1?label=…&message=…&color=…,
+// /badge/<label>-<message>-<color>); not one: ok false. Shown as text: its
+// SVG is a row high and unreadable
 func shieldsBadge(link string) (label, msg string, style lipgloss.Style, ok bool) {
 	u, err := url.Parse(link)
 	if err != nil || u.Host != "img.shields.io" {
@@ -147,11 +140,10 @@ func shieldsBadge(link string) (label, msg string, style lipgloss.Style, ok bool
 	return label, msg, style, true
 }
 
-// isBadge: target a shields.io badge (shown as text, see shieldsBadge)
 func isBadge(target string) bool { _, _, _, ok := shieldsBadge(linkURL(target)); return ok }
 
 // breakLines: s, its <br>s line breaks, but in a table's rows (a cell's
-// lines there, see mdTable)
+// lines there)
 func breakLines(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
@@ -162,9 +154,8 @@ func breakLines(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// imageNode: an image Linear left as its editor's node, JSON
-// ({"type":"image","attrs":{"src":…}}, in a description in
-// <linear-image> tags), as markdown's, its alt text else its title (its
+// imageNode: an image Linear left as its editor's JSON node, in
+// <linear-image> tags, as markdown's: its alt text, else its title (its
 // file's name); not one: as is
 func imageNode(node string) string {
 	var n struct {
@@ -177,9 +168,9 @@ func imageNode(node string) string {
 	return "![" + cmp.Or(n.Attrs.Alt, n.Attrs.Title) + "](" + n.Attrs.Src + ")"
 }
 
-// fileNode: a file Linear embeds (a PDF, say: <linear-embed
-// node-type="file"> around its editor's node, JSON), as a link to it, its
-// name, its size: deck can't show it, a click opens it; not one: as is
+// fileNode: a file Linear embeds (<linear-embed node-type="file"> around its
+// editor's JSON node), as a link to it, its name, its size: deck can't show
+// it, a click opens it; not one: as is
 func fileNode(node string) string {
 	var f struct {
 		Href, Name string
@@ -197,7 +188,6 @@ func fileNode(node string) string {
 	return link
 }
 
-// byteSize: n bytes, as a file's size reads (6.3 kB, 1.2 MB)
 func byteSize(n int64) string {
 	if n < 1000 {
 		return fmt.Sprintf("%d B", n)
@@ -212,10 +202,10 @@ func byteSize(n int64) string {
 	return fmt.Sprintf("%.1f %s", size, units)
 }
 
-// mentionTag: a mention as Linear's MCP gives it, a tag of its own
-// (<user id=… label="name" />, <issue id=… label="SUP-1" href=… />), as
-// markdown's: a user's, @name; else its label, linked to its href when it
-// has one; no label: as is (stripped, as HTML)
+// mentionTag: a mention as Linear's MCP gives it (<user id=… label="name"
+// />, <issue id=… label="SUP-1" href=… />), as markdown's: a user's, @name;
+// else its label, linked to its href when it has one; no label: as is
+// (stripped, as HTML)
 func mentionTag(tag string) string {
 	attr := func(re *regexp.Regexp) string {
 		if m := re.FindStringSubmatch(tag); m != nil {
@@ -277,7 +267,7 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 			out = append(out, "")
 		}
 	}
-	code := codeBack.Inherit(base) // fenced, as is: see mdCode for inline
+	code := codeBack.Inherit(base)
 	for i := 0; i < len(lines); i++ {
 		l := strings.TrimRight(lines[i], " ")
 		t := strings.TrimSpace(l)
@@ -285,9 +275,8 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 		case m != nil:
 			// Fenced code, to its closing fence (else the end): each line
 			// cut to the width, colored as neovim colors its language (the
-			// fence's, else the file's, see codeColored), as is meanwhile. A
-			// suggestion: as a diff, the lines it'd replace (those told),
-			// then those it'd put there
+			// fence's, else the file's). A suggestion: as a diff, the lines
+			// it'd replace (those told), then those it'd put there
 			mark, prefix, style, lang := m[1], dim.Inherit(base).Render("│ "), code, m[2]
 			var block []string
 			for i++; i < len(lines); i++ {
@@ -315,8 +304,8 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 				out = append(out, diffBlock(diff, cmp.Or(file, at.file), width, base)...)
 				continue
 			}
-			// On code's background, across the block: no bar before it then,
-			// a cell's margin in it instead
+			// On code's background: no bar before it, a cell's margin in it
+			// instead
 			room, margin := max(width-2, 1), ""
 			if sgrOf(codeBack) != "" {
 				prefix, margin, room = "", " ", max(width-1, 1)
@@ -344,10 +333,8 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 		case mdRule.MatchString(t):
 			out = append(out, dim.Inherit(base).Render(strings.Repeat("─", width)))
 		case strings.HasPrefix(t, ">>>"):
-			// A toggle, as Linear writes it (>>> its title, its body, >>>
-			// alone closing it; toggles in it closed first): its title
-			// after a dimmed ▾, bold, its body under it, indented, open;
-			// muted all of it, of less weight than the rest
+			// A toggle, as Linear writes it: >>> its title, its body, >>>
+			// alone closing it; toggles in it closed first
 			title, depth, base := strings.TrimSpace(t[3:]), 1, muted.Inherit(base)
 			var body []string
 			for i++; i < len(lines); i++ {
@@ -362,7 +349,7 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 				}
 				body = append(body, lines[i])
 			}
-			if title == "" && len(body) == 0 { // a closing one astray: nothing
+			if title == "" && len(body) == 0 {
 				break
 			}
 			lead := dim.Inherit(base).Render("▾ ")
@@ -373,18 +360,16 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 				}
 				out = append(out, l)
 			}
-			blank() // what follows apart from it
+			blank()
 		case strings.HasPrefix(t, ">"):
-			// A quote, all its lines: their content as markdown of its own,
-			// behind a bar
+			// A quote's lines: their content as markdown of its own, behind
+			// a bar
 			var inner []string
 			for ; i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), ">"); i++ {
 				q := strings.TrimPrefix(strings.TrimSpace(lines[i]), ">")
 				inner = append(inner, strings.TrimPrefix(q, " "))
 			}
 			i--
-			// A callout (GitHub's alert, > [!NOTE]…): its kind's glyph and
-			// name over it, its bar in its color, its text plain
 			if a, ok := mdAlert(inner[0]); ok {
 				bar := a.style.Inherit(base).Render("▎ ")
 				out = append(out, bar+a.style.Inherit(base).Bold(true).Render(a.glyph+"  "+a.name))
@@ -413,15 +398,11 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 			first := indent + dim.Inherit(base).Render(marker)
 			out = append(out, mdWrap(mdInline(text, base), width, first, strings.Repeat(" ", w(first)))...)
 		case mdImageLine(t) != nil && !isBadge(mdImageLine(t)[1]) && picLines(linkURL(mdImageLine(t)[1]), width) != nil:
-			// An image alone on its line, shown (in kitty, see picLines),
-			// opened by a click
 			url := linkURL(mdImageLine(t)[1])
 			for _, l := range picLines(url, width) {
 				out = append(out, picMark(url, w(l))+l)
 			}
 		default:
-			// A line of a paragraph: its indent kept (a list item's
-			// continuation)
 			indent := strings.Repeat(" ", min(len(l)-len(strings.TrimLeft(l, " ")), width/2))
 			out = append(out, mdWrap(mdInline(t, base), width, indent, indent)...)
 		}
@@ -429,10 +410,8 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 	return out
 }
 
-// fencedDiff: a diff fence's lines (```diff), as a diff's: signed by their
-// first character (+, -, a space); the others (its headers, @@ hunks, an
-// elision) as they are, unchanged lines. Its file: its +++ header's, if any
-// (colored as its language then)
+// fencedDiff: a diff fence's lines, headers and @@ hunks as they are. Its
+// file: its +++ header's, if any
 func fencedDiff(block []string) (diff []diffLine, file string) {
 	for len(block) > 0 && strings.TrimSpace(block[len(block)-1]) == "" {
 		block = block[:len(block)-1] // a blank line before its fence: none of it
@@ -456,11 +435,11 @@ func fencedDiff(block []string) (diff []diffLine, file string) {
 	return diff, file
 }
 
-// mdTable: a table's rows, its columns aligned, their cells cut for it to
-// fit width (the widest first). Its header bold, a rule under it
+// mdTable: a table's rows, columns aligned, their cells cut to fit width
+// (the widest first)
 func mdTable(rows []string, width int, base lipgloss.Style) []string {
-	// A header: the first row, when a rule's under it. A cell's lines: as
-	// <br>s break it (GitHub's), each as markdown inline (links linked)
+	// A cell's lines: its <br>s break them (GitHub's), each as inline
+	// markdown
 	header := len(rows) > 1 && mdTableRule.MatchString(rows[1])
 	var cells [][][]string
 	for _, r := range rows {
@@ -581,7 +560,6 @@ func splitCells(row string) []string {
 	return append(cells, b.String())
 }
 
-// mdCode: inline code's style, on its background
 func mdCode(base lipgloss.Style) lipgloss.Style { return codeInline.Inherit(base) }
 
 func trimBlank(lines []string) []string {
@@ -594,15 +572,14 @@ func trimBlank(lines []string) []string {
 	return lines
 }
 
-// span: a run of text in one style
 type span struct {
 	text  string
 	style lipgloss.Style
-	url   string // a link's: its text a hyperlink there (OSC 8, see hyperlink)
+	url   string // a link's: its text a hyperlink there (OSC 8)
 }
 
 // hyperlink: s a link to url, as kitty shows them (shift+click: deck holds
-// the mouse), its width s's
+// the mouse)
 func hyperlink(s, url string) string {
 	if url == "" {
 		return s
@@ -610,7 +587,6 @@ func hyperlink(s, url string) string {
 	return "\x1b]8;;" + url + "\x1b\\" + s + "\x1b]8;;\x1b\\"
 }
 
-// mdInline: a line's inline markdown, as spans
 func mdInline(s string, st lipgloss.Style) []span {
 	var out []span
 	var text strings.Builder
@@ -695,13 +671,13 @@ func mdInline(s string, st lipgloss.Style) []span {
 			if i > 0 {
 				before = s[i-1]
 			}
-			if glyph, n := emojiCode(rest, before); n > 0 { // as GitHub shows it: see emoji.go
+			if glyph, n := emojiCode(rest, before); n > 0 { // as GitHub shows it
 				text.WriteString(glyph)
 				i += n
 				continue
 			}
 		case c == 'h' && (i == 0 || !isWordByte(s[i-1])) && (strings.HasPrefix(rest, "https://") || strings.HasPrefix(rest, "http://")):
-			if url := bareURL(rest); url != "" { // as GitHub links it: a link, its peek a click away, see peek.go
+			if url := bareURL(rest); url != "" { // as GitHub links it: a link, its peek a click away
 				emit(span{url, blue.Inherit(st).Underline(true), url})
 				i += len(url)
 				continue
@@ -750,8 +726,8 @@ func bareURL(s string) string {
 	return url
 }
 
-// mdClose: where in s (opening with delim) the delimiter closing it is, 0
-// if none. Neither may have a space on its inner side, as in markdown
+// mdClose: where in s (opening with delim) the delimiter closing it is, 0 if
+// none. Neither may have a space on its inner side
 func mdClose(s, delim string) int {
 	n := len(delim)
 	if len(s) <= n || s[n] == ' ' {
@@ -771,10 +747,8 @@ func mdClose(s, delim string) int {
 	return 0
 }
 
-// mdLink: a [label](url) at s's start: its label, its url, its length (0
-// if none)
-// linkURL: a link's target, its title left out ([a](url "title")); none
-// but the web's (a relative one: nowhere to open)
+// linkURL: a link's target without its title ([a](url "title")); "" but for
+// the web's (a relative one: nowhere to open)
 func linkURL(target string) string {
 	url, _, _ := strings.Cut(strings.TrimSpace(target), " ")
 	url = strings.Trim(url, "<>")
@@ -784,6 +758,7 @@ func linkURL(target string) string {
 	return url
 }
 
+// mdLink: a [label](url) at s's start; n its length (0: none)
 func mdLink(s string) (label, url string, n int) {
 	depth := 0
 	for j := 0; j < len(s); j++ {
@@ -806,8 +781,8 @@ func mdLink(s string) (label, url string, n int) {
 	return "", "", 0
 }
 
-// mdImageLine: an image's alt text and target, when it's all of line t
-// (nil otherwise)
+// mdImageLine: when line t is only an image, its alt text and target; else
+// nil
 func mdImageLine(t string) []string {
 	if !strings.HasPrefix(t, "![") {
 		return nil
@@ -822,14 +797,13 @@ func isWordByte(c byte) bool {
 	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80
 }
 
-// mdWrap: spans, word-wrapped to width, the first line after first, the
-// others after rest. A span's text rendered once a line: no style runs past
-// a line's end
+// mdWrap: spans word-wrapped to width. A span's text rendered once a line:
+// no style runs past a line's end
 func mdWrap(spans []span, width int, first, rest string) []string {
 	var lines []string
 	line, lineW, lead := first, w(first), w(first)
-	var run strings.Builder // the current span's text, on this line
-	space := false          // a space before the next word: lines break there only
+	var run strings.Builder
+	space := false // a space before the next word: lines break there only
 	for _, sp := range spans {
 		own := false // the space came from this span: in its style
 		flush := func() {
@@ -861,7 +835,6 @@ func mdWrap(spans []span, width int, first, rest string) []string {
 				lineW++
 				space = false
 			}
-			// Longer than a line: cut, as many lines as it takes
 			for tw > max(width-lineW, 1) {
 				head := cutRunes(tok, max(width-lineW, 1))
 				run.WriteString(head)
@@ -880,7 +853,6 @@ func mdWrap(spans []span, width int, first, rest string) []string {
 	return lines
 }
 
-// cutRunes: s's longest prefix n cells wide at most
 func cutRunes(s string, n int) string {
 	width := 0
 	for i, r := range s {
@@ -894,7 +866,6 @@ func cutRunes(s string, n int) string {
 	return s
 }
 
-// splitSpaces: s, in runs of spaces and runs of the rest
 func splitSpaces(s string) []string {
 	var out []string
 	for s != "" {

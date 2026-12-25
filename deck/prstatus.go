@@ -8,13 +8,8 @@ import (
 	"deck/board"
 )
 
-// prStatus: s on a pull request of mine: a picker of its lifecycle, in
-// order, the current state marked now: a draft, ready for review, the merge
-// step as the queue allows it (r.Merge: out, to join it, its concerns
-// checked first; in, to leave it; page, not ready for it: its page's merge
-// box), then closed (asked first); a closed one, opened again. The cursor on
-// the next sensible step. What can't be done now, dimmed, its note why.
-// Someone else's, a merged one: why not, no picker
+// prStatus: the cursor starts on the next sensible step; Close is never it.
+// Not-now items are dimmed, with why. Someone else's, or merged: no picker.
 func (m *model) prStatus(r *board.Row) tea.Cmd {
 	switch {
 	case r.Group == board.Review:
@@ -81,7 +76,7 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 	m.picker = newPicker(r, title, items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "now" {
-			return nil // as it is
+			return nil
 		}
 		switch to.value {
 		case "draft", "ready":
@@ -93,8 +88,6 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 		}
 		return nil
 	}).fixedChoices()
-	// The cursor on the next sensible step: the first item past the current
-	// state's to pick now, Close never (none: on the current state)
 	for i := at + 1; i < len(items); i++ {
 		if !items[i].off && items[i].value != "close" {
 			at = i
@@ -105,8 +98,7 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 	return nil
 }
 
-// change: helper run on r's behalf, done told once it is, else failed with
-// why; then its trackers rerun, edit on its row until they list it again
+// change: its row edited until the trackers list it again.
 func (m *model) change(r *board.Row, what, done, failed string, rerun []string, edit func(*board.Row), helper string, args ...string) tea.Cmd {
 	return m.workOn(r, func() tea.Msg {
 		if _, err := m.sh(helper, args...); err != nil {
@@ -116,8 +108,7 @@ func (m *model) change(r *board.Row, what, done, failed string, rerun []string, 
 	})
 }
 
-// setDraft: r turned into a draft, else marked ready for review (see
-// github_ready); its row refreshed (it alone, as toggleQueue's)
+// setDraft: r's row alone refreshed, as toggleQueue's.
 func (m *model) setDraft(r *board.Row, pr string, draft bool) tea.Cmd {
 	args, done := []string{r.Repo, itoa(r.Number)}, "ready for review"
 	if draft {
@@ -127,8 +118,7 @@ func (m *model) setDraft(r *board.Row, pr string, draft bool) tea.Cmd {
 		func(r *board.Row) { r.Draft = draft }, "github_ready", args...)
 }
 
-// closePR: r closed, once confirmed, else opened again (see
-// github_close); its row refreshed, closed meanwhile (s: Reopen)
+// closePR: its row refreshed; s reads Reopen while it's closed.
 func (m *model) closePR(r *board.Row, pr string, reopen bool) tea.Cmd {
 	run := func() tea.Cmd {
 		args, done := []string{r.Repo, itoa(r.Number)}, "closed"

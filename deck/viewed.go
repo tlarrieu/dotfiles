@@ -9,19 +9,15 @@ import (
 	"deck/github"
 )
 
-// Viewed: a pull request's files I'm done reading, as GitHub's Viewed
-// boxes have them (github_viewed, fetched with its diff: see fetchDiff).
-// w on its Code tab: the file atop the window (its head pinned, else the
-// first card from there) marked viewed, a line in its place (gViewed), the
-// window on to the next file; again on a viewed one: no more, in full.
-// Mine at once, GitHub told behind (github_mark_viewed), a failure kept
-// mine still, told again once its files are fetched again (as they are
-// past diffFresh). One changed since I viewed it (GitHub's DISMISSED): in
-// full again, said so. Local work: none
+// Viewed: a pull request's files I'm done reading, as GitHub's Viewed boxes
+// have them. w on the Code tab marks the file atop viewed, a line in its
+// place, and moves on; on a viewed one: no more, in full. Mine at once,
+// GitHub told behind: a failure is kept, and told again once its files are
+// fetched again. One changed since I viewed it (DISMISSED) is shown in full
+// again. Local work: none.
 
-// prViewed: a pull request's files, viewed or not: GitHub's (id: the
-// pull request's node id, to mark them by), mine not on GitHub yet (want,
-// their syncs under way: syncing)
+// prViewed: a pull request's files, viewed or not: GitHub's, and mine not
+// yet on GitHub. id: the node id to mark them by.
 type prViewed struct {
 	id      string
 	github  map[string]string
@@ -29,22 +25,19 @@ type prViewed struct {
 	syncing map[string]bool
 }
 
-// viewedMsg: a pull request's files, as GitHub has them marked
 type viewedMsg struct {
 	key string
 	v   github.Viewed
 	err error
 }
 
-// viewSyncedMsg: a file's mark told GitHub (on: viewed), or failing to
 type viewSyncedMsg struct {
 	key, path string
 	on        bool
 	err       error
 }
 
-// fetchViewed: r's pull request's files, as GitHub has them marked (nil:
-// not a pull request)
+// fetchViewed: GitHub's marks for r's files; nil: not a pull request.
 func (m *model) fetchViewed(r *board.Row) tea.Cmd {
 	pr := detailRow(r)
 	if workDiff(r) || pr == nil || !prRow(pr) {
@@ -61,7 +54,6 @@ func (m *model) fetchViewed(r *board.Row) tea.Cmd {
 	}
 }
 
-// viewedOf: key's (made when missing)
 func (m *model) viewedOf(key string) *prViewed {
 	if m.viewed == nil {
 		m.viewed = map[string]*prViewed{}
@@ -74,7 +66,7 @@ func (m *model) viewedOf(key string) *prViewed {
 	return v
 }
 
-// gotViewed: GitHub's marks kept; mine not on GitHub yet told it again
+// gotViewed: GitHub's marks kept; mine not yet on GitHub told again.
 func (m *model) gotViewed(msg viewedMsg) tea.Cmd {
 	if msg.err != nil {
 		return nil
@@ -91,8 +83,8 @@ func (m *model) gotViewed(msg viewedMsg) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// syncViewed: my mark on key's file at path told GitHub (none to tell,
-// telling it already, its id not known yet: nothing)
+// syncViewed: my mark on key's file at path told GitHub. Nothing while it's
+// telling already, or its id isn't known yet.
 func (m *model) syncViewed(key, path string) tea.Cmd {
 	v := m.viewedOf(key)
 	on, ok := v.want[path]
@@ -111,9 +103,8 @@ func (m *model) syncViewed(key, path string) tea.Cmd {
 	}
 }
 
-// gotViewSynced: GitHub told: its mark kept as mine (mine changed
-// meanwhile: told again); failing, mine kept, told again later (see
-// gotViewed)
+// gotViewSynced: GitHub told: its mark kept, unless mine changed meanwhile
+// (told again). Failing: mine kept, told again later.
 func (m *model) gotViewSynced(msg viewSyncedMsg) tea.Cmd {
 	v := m.viewedOf(msg.key)
 	delete(v.syncing, msg.path)
@@ -128,8 +119,8 @@ func (m *model) gotViewSynced(msg viewSyncedMsg) tea.Cmd {
 	return m.syncViewed(msg.key, msg.path)
 }
 
-// viewedState: whether key's file at path is viewed (mine first, then
-// GitHub's), changed since it was (dismissed)
+// viewedState: whether key's file at path is viewed, mine first, then
+// GitHub's; dismissed: changed since.
 func (m *model) viewedState(key string) func(path string) (viewed, dismissed bool) {
 	v := m.viewed[key]
 	if v == nil {
@@ -144,10 +135,8 @@ func (m *model) viewedState(key string) func(path string) (viewed, dismissed boo
 	}
 }
 
-// fileAtop: the file atop the pane's window, as drawn last (its head
-// pinned, else the first card from there; w went on to one, nothing
-// scrolled since, nor gg G: that one, the window at the end maybe; -1:
-// none)
+// fileAtop: the file atop the pane's window as drawn last (its head pinned,
+// else the first card from there). -1: none.
 func (m *model) fileAtop() int {
 	for i, f := range m.paneFiles {
 		if m.fileOn != "" && m.fileOn == m.hunkTab() && m.scroll == m.fileScroll && f.path == m.fileWas {
@@ -162,8 +151,6 @@ func (m *model) fileAtop() int {
 	return -1
 }
 
-// toggleViewed: w, the file atop r's Code tab viewed (the window on to
-// the next one), or no more (the window on it, in full)
 func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 	pr := detailRow(r)
 	if m.shownTab() != tabDiff || !m.detailShown() || workDiff(r) || pr == nil || !prRow(pr) {
@@ -190,8 +177,8 @@ func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 }
 
 // landFile: the window on the file asked, atop, as the pane is drawn (not
-// there: as it was); its hunk asked (fileHunk, see focusSwitch) marked, atop
-// under its head unless in sight from its top
+// there: as it was). Its hunk asked is marked, atop under its head unless in
+// sight from its top.
 func (m *model) landFile(n, room int) bool {
 	path, k := m.fileJump, m.fileHunk-1
 	m.fileJump, m.fileHunk = "", 0

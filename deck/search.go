@@ -15,23 +15,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The search: é in the details' tab shown, on from the window's top, ? back
-// from its bottom, as / and ? in my vim: as it's typed the window on its
-// match (centered, out of sight), esc back where it was, enter keeps it, its
-// matches lit; n the next one its way, N the other, round past the tab's
-// ends (told so); é then enter: the last one again. As typed, not a pattern;
-// any case, but one with a capital (smartcase). Kept from row to row, tab to
-// tab, till esc; a peek's its own. The filter's the list's: ctrl+f
-//
-// (What's folded, searched too: see searchfold.go.) Searched as drawn, all
-// of the tab, its cards' borders left out; what's wrapped, found across its
-// lines
+// The search: é on the details' tab, ? backwards. Searched as drawn, its
+// cards' borders left out; a capital in the query: case-sensitive. The
+// filter's the list's: ctrl+f.
 
-// search: its state, the matches in the tab drawn last
 type search struct {
 	input  textinput.Model
 	typing bool
-	back   bool   // searching back (?): n goes back, N on
+	back   bool
 	query  string // what's lit (typing: the input's instead); "": none
 	last   string // the last one kept, esc'd since or not
 	was    string // query as é was pressed (esc: back to it)
@@ -45,22 +36,22 @@ type search struct {
 
 	key    string // the row's and tab's searched last, its width
 	width  int
-	built  string // the query its hits are for
+	built  string
 	lines  []searchLine
 	hits   []hit
 	glow   []hit // what a fold shows of its matches, lit
 	folds  []fold
 	at     int  // the one I'm on (-1: none)
 	round  bool // gone to past the tab's end
-	tall   int  // how many lines the tab had
+	tall   int
 	missed bool // nothing found as it was typed: looked for again, more of the tab there
 	loaded bool // the transcript's beginning just read, over the lines it had
-	// What's unfolded for its match, in which row's tab; what was as é was
-	// pressed; the tab to draw again so, the match to go to then
+	// open, openOn, wasOpen: what's unfolded for its match, in which row's
+	// tab; what was as é was pressed.
 	open, openOn, wasOpen string
-	// A diff's: the file opened, that of the line slid; those, full screen's
-	// file, line mode's cursor, comment mode's, as é was pressed (see
-	// searchFromHere); its matches in the noise hidden, its files left out
+	// A diff's: the file opened, that of the line slid; as é was pressed,
+	// those, and in full screen the file, the line mode's cursor, comment
+	// mode's. Its matches in the noise hidden, its files left out.
 	openFile, slidIn, wasFile, wasSlid, wasPath string
 	wasFocus                                    bool
 	wasLines                                    *lineCursor
@@ -70,10 +61,10 @@ type search struct {
 	diffCounts                                  map[string]int
 	codeFor                                     diffCountKey
 	codeCounts                                  []int
-	drawnFor                                    diffCountKey // its hits'
+	drawnFor                                    diffCountKey
 	again                                       bool
 	land                                        *foldTarget
-	foldsFor                                    foldsKey // the Discussion tab's folds, measured: see talkFolds
+	foldsFor                                    foldsKey // the Discussion tab's folds, measured
 	foldCounts                                  map[string]foldSize
 	inPane                                      bool // a tab searched in the frame being drawn
 }
@@ -94,11 +85,10 @@ type hit struct {
 // hitSpan: runes from to to of a line, as shown
 type hitSpan struct{ line, from, to int }
 
-// searchLine: a line as searched: its runes shown, lowered too, those from
-// to to its text (its borders, its blanks out); the columns it ends at, it
-// could have gone to, its first word takes
+// searchLine: a line as searched: its text lowered, its borders and blanks
+// left out.
 type searchLine struct {
-	raw, fold         string // fold: the run it's of, see foldMark
+	raw, fold         string // fold: the run it's of
 	text, low         []rune
 	from, to          int
 	end, limit, first int
@@ -107,7 +97,7 @@ type searchLine struct {
 func newSearch() search {
 	in := textinput.New()
 	in.Prompt = ""
-	in.Cursor.SetMode(cursor.CursorHide) // the terminal's instead, see typedBox
+	in.Cursor.SetMode(cursor.CursorHide) // the terminal's instead
 	return search{input: in, at: -1}
 }
 
@@ -122,7 +112,7 @@ func newSearchLine(raw string, width int) searchLine {
 	for i, r := range text {
 		l.low[i] = unicode.ToLower(r)
 	}
-	if strings.HasPrefix(l.fold, textMark) { // a diff's: its texts searched, see textHits
+	if strings.HasPrefix(l.fold, textMark) { // a diff's: its texts searched
 		l.to = 0
 		return l
 	}
@@ -150,9 +140,9 @@ func newSearchLine(raw string, width int) searchLine {
 	return l
 }
 
-// wrapsTo: whether next may carry on l's text, wrapped: its first word had
-// no room left on l; tight: maybe with no space between them (a word too
-// long for a line, cut; one cut after its hyphen)
+// wrapsTo: whether next carries on l's text, wrapped: its first word had no
+// room left on l. tight: maybe no space between them (a word too long, cut,
+// or one cut after its hyphen).
 func (l searchLine) wrapsTo(next searchLine) (wraps, tight bool) {
 	if l.from == l.to || next.from == next.to || l.end+1+next.first <= l.limit {
 		return false, false
@@ -160,10 +150,9 @@ func (l searchLine) wrapsTo(next searchLine) (wraps, tight bool) {
 	return true, l.end >= l.limit || l.text[l.to-1] == '-'
 }
 
-// smartCase: whether q is told apart by its case: a capital in it
 func smartCase(q string) bool { return strings.ContainsFunc(q, unicode.IsUpper) }
 
-// findAll: q's matches in lines, in order, none over another
+// findAll: q's matches in lines, none over another
 func findAll(lines []searchLine, q string) []hit {
 	word := []rune(q)
 	if len(word) == 0 {
@@ -232,7 +221,6 @@ func findAll(lines []searchLine, q string) []hit {
 	return out
 }
 
-// openSearch: é, ? (back): the tab shown searched
 func (m *model) openSearch(back bool) tea.Cmd {
 	if m.selected() == nil || !m.detailShown() {
 		m.say("Nothing to search here: tab shows the details (ctrl+f: filter the list)")
@@ -246,7 +234,6 @@ func (m *model) openSearch(back bool) tea.Cmd {
 	return s.input.Focus()
 }
 
-// searchKey: a key as it's typed
 func (m *model) searchKey(msg tea.KeyMsg) tea.Cmd {
 	s := &m.search
 	switch msg.String() {
@@ -269,7 +256,7 @@ func (m *model) searchKey(msg tea.KeyMsg) tea.Cmd {
 	return m.searchInput(msg)
 }
 
-// searchInput: the input's own messages (a key, the clipboard ctrl+v read)
+// searchInput: the input's own messages: a key, the clipboard (ctrl+v).
 func (m *model) searchInput(msg tea.Msg) tea.Cmd {
 	s := &m.search
 	was := s.input.Value()
@@ -282,8 +269,7 @@ func (m *model) searchInput(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// searchNext: n (dir 1), N (-1): on to the next match, its way or the
-// other; esc'd: the last search again
+// searchNext: n (dir 1), N (-1); after esc, the last search again.
 func (m *model) searchNext(dir int) {
 	s := &m.search
 	switch {
@@ -306,9 +292,8 @@ func (s *search) searching() string {
 	return s.query
 }
 
-// searchLead: the lines atop the window that may be drawn over (what's
-// hidden above told, a file's head, a prompt pinned): a match there, out
-// of sight
+// searchLead: the lines atop the window a match may be drawn over, out of
+// sight (a file's head, a prompt pinned).
 func searchLead(agent, sticky bool) int {
 	switch {
 	case agent:
@@ -319,9 +304,8 @@ func searchLead(agent, sticky bool) int {
 	return 1
 }
 
-// landSearch: content (a tab's, whole, shown room high) searched, as it's
-// drawn; the scroll moved to what was asked for (typed, n, N, esc), whether
-// it was. at: the frame's row its first line is on; lead: see searchLead
+// landSearch: the scroll moved to the match, as typed, n, N or esc. at: the
+// frame's row its first line is on.
 func (m *model) landSearch(content []string, width, room, at, lead int) bool {
 	s := &m.search
 	r := m.selected()
@@ -343,7 +327,7 @@ func (m *model) landSearch(content []string, width, room, at, lead int) bool {
 	boxFrom, boxTo := m.typedRows() // the box typed in: over these rows of the window's
 	boxFrom, boxTo = boxFrom-at, boxTo-at
 	covered := func(row int) bool { return s.typing && row >= boxFrom && row < boxTo }
-	restore := func() { // at its end: there still, more said since or not
+	restore := func() {
 		if m.fromEnd() && s.scroll <= 0 {
 			m.scroll = s.scroll
 		} else {
@@ -492,8 +476,8 @@ func (m *model) landSearch(content []string, width, room, at, lead int) bool {
 			}
 		}
 		scrollTo(line - row)
-		// Its last lines, what's pinned under them taller than what's under
-		// the box: up past its end (as for a prompt over it, see pastEnd)
+		// its last lines, with what's pinned under them taller than under
+		// the box: up past its end.
 		if at := line - max(min(line-row, most), 0); !clear && covered(at) && m.fromEnd() && boxFrom-2 >= lead {
 			s.lift = at - (boxFrom - 2)
 			m.scroll, m.pastEnd = -s.lift, max(m.pastEnd, s.lift)
@@ -504,8 +488,8 @@ func (m *model) landSearch(content []string, width, room, at, lead int) bool {
 	return false
 }
 
-// unfold: the fold of the match I'm on unfolded, the one before folded again
-// (folding: though it's in none), the tab to draw again so; false: as it is
+// unfold: the match's fold opened, the one before folded again; folding:
+// even when it's in none. false: as it is.
 func (m *model) unfold(folding bool) bool {
 	s := &m.search
 	if s.at < 0 {
@@ -543,10 +527,9 @@ func (m *model) unfold(folding bool) bool {
 	return true
 }
 
-// findHits: content's matches of q, its folds' with them; those of last time
-// while nothing changed; the one I'm on found again as the tab changes
-// (over: how many lines came over it; moved: another tab, none). Whether to
-// show it: drawn at another width, wrapped anew
+// findHits: content's matches of q, with their folds. Those of last time are
+// kept while nothing changed. over: how many lines came over it; moved:
+// another tab, none.
 func (m *model) findHits(content []string, q string, over int, moved, resized bool) (center bool) {
 	s := &m.search
 	width := s.width
@@ -622,7 +605,6 @@ func (m *model) findHits(content []string, q string, over int, moved, resized bo
 	return false
 }
 
-// read: content's lines, as searched (one as it was: as read then)
 func (s *search) read(content []string, width int, resized bool) {
 	lines := make([]searchLine, len(content))
 	for i, l := range content {
@@ -635,8 +617,6 @@ func (s *search) read(content []string, width int, resized bool) {
 	s.lines = lines
 }
 
-// litHits: lines, the tab's from start on, the matches in them lit, the one
-// I'm on told apart
 func (m *model) litHits(lines []string, start int) []string {
 	s := &m.search
 	if len(s.hits)+len(s.glow) == 0 {
@@ -668,7 +648,6 @@ func (m *model) litHits(lines []string, start int) []string {
 	return out
 }
 
-// glyph: the search's, which way it goes told when back
 func (s *search) glyph() string {
 	if s.back {
 		return gSearch + " ↑"
@@ -716,7 +695,6 @@ func (s *search) aside(out string) string {
 	return out
 }
 
-// searchPill: what's searched for, kept, then its matches counted ("": none)
 func (m *model) searchPill() string {
 	s := &m.search
 	if s.query == "" {

@@ -17,13 +17,11 @@ import (
 	"github.com/muesli/termenv"
 )
 
-// Fenced code (a comment's, a suggestion's), colored as neovim colors it:
-// its colorscheme, its treesitter parsers. Its language: the fence's, else
-// the file the thread is on's. A frame shows it as is and asks for its
-// colors, deck asking neovim off the frame, all those wanted at once, the
-// frames after showing them; neovim failing (not there, too slow), no colors
-// (NO_COLOR, not a terminal): as is. A diff's lines (a thread's code, a
-// suggestion) on neovim's backgrounds for them too
+// Fenced code, colored as neovim colors it (its colorscheme, its treesitter
+// parsers). A frame shows it as is and asks for its colors; neovim is asked
+// off the frame, all those wanted at once. Neovim failing (not there, too
+// slow), or NO_COLOR, not a terminal: as is. A diff's lines (a thread's
+// code, a suggestion) on neovim's backgrounds for them too
 
 //go:embed code.lua
 var codeLua []byte
@@ -33,16 +31,14 @@ type codeKey struct{ lang, text string }
 var codes struct {
 	on     bool                 // neovim asked (not in tests)
 	lines  map[codeKey][]string // colored, by block
-	wanted map[codeKey]bool     // to ask neovim for
-	asked  map[codeKey]bool     // asked (under way, or failed: not again)
-	// added, removed: a diff's lines' backgrounds, neovim's (its
-	// diffAdded, diffRemoved), none until it answers
+	wanted map[codeKey]bool
+	asked  map[codeKey]bool // asked (under way, or failed: not again)
+	// added, removed: a diff's lines' backgrounds, neovim's, none until it
+	// answers
 	added, removed lipgloss.Style
-	// wake: tells deck colors are wanted
-	wake func()
+	wake           func()
 }
 
-// codeWantedMsg: code asked to be colored by a frame
 type codeWantedMsg struct{}
 
 // codeMsg: neovim's colors for the blocks asked (lines nil: it failed),
@@ -53,7 +49,6 @@ type codeMsg struct {
 	added, removed string
 }
 
-// startCode: code colored by neovim, from now on
 func startCode() {
 	codes.on = true
 	codes.lines, codes.wanted, codes.asked = map[codeKey][]string{}, map[codeKey]bool{}, map[codeKey]bool{}
@@ -69,9 +64,8 @@ func forgetCode() {
 	}
 }
 
-// codeColored: text's lines, colored as lang (a fence's language, a file's
-// name); nil not yet (asked for, see fetchCode), nor ever (no lang, neovim
-// failing)
+// codeColored: text's lines, colored as lang; nil while not yet asked for,
+// or never (no lang, neovim failing)
 func codeColored(lang, text string) []string {
 	if !codes.on || lang == "" || strings.TrimSpace(text) == "" || lipgloss.ColorProfile() == termenv.Ascii {
 		return nil
@@ -89,7 +83,6 @@ func codeColored(lang, text string) []string {
 	return nil
 }
 
-// fetchCode: neovim asked for the blocks wanted, all at once
 func fetchCode() tea.Cmd {
 	if !codes.on || len(codes.wanted) == 0 {
 		return nil
@@ -110,7 +103,7 @@ func fetchCode() tea.Cmd {
 	}
 }
 
-// gotCode: neovim's colors kept, the renders made without them forgotten
+// gotCode: neovim's colors kept; the renders made without them forgotten
 func gotCode(msg codeMsg) {
 	if !codes.on {
 		return
@@ -130,10 +123,9 @@ func gotCode(msg codeMsg) {
 	clear(mdCache)
 }
 
-// colored: neovim's answer
 type colored struct {
-	Blocks         [][]string // each block's lines
-	Added, Removed string     // "#rrggbb", "" none
+	Blocks         [][]string
+	Added, Removed string // "#rrggbb", "" none
 }
 
 // backOf: a background of color c, none for ""
@@ -144,7 +136,6 @@ func backOf(c string) lipgloss.Style {
 	return lipgloss.NewStyle().Background(lipgloss.Color(c))
 }
 
-// colorCode: the blocks, colored by a headless neovim
 func colorCode(keys []codeKey) (colored, error) {
 	script := filepath.Join(os.TempDir(), "deck-code.lua")
 	if old, err := os.ReadFile(script); err != nil || !bytes.Equal(old, codeLua) {

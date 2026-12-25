@@ -11,12 +11,10 @@ import (
 	"deck/board"
 )
 
-// What an agent of the daemon's cost, its session's whole, its subagents
-// with it, as Claude reckons it (not the bill): in the bottom line, its row
-// selected, as its last turn ended; asked, /cost in its prompt: by model, in
-// a dialog, the account's usage limits under it (see limits.go)
+// What an agent of the daemon's cost: its session's whole, its subagents
+// with it, as Claude reckons it (not the bill). In the bottom line; in
+// /cost's dialog by model, with the usage limits under it.
 
-// money: dollars, as told ("": none to tell)
 func money(d float64) string {
 	switch {
 	case d < 0.005:
@@ -27,7 +25,6 @@ func money(d float64) string {
 	return fmt.Sprintf("$%.2f", d)
 }
 
-// tokenCount: n tokens, short ("850", "62k", "9.1M")
 func tokenCount(n int64) string {
 	if n >= 999_500 {
 		return fmt.Sprintf("%.1fM", float64(n)/1e6)
@@ -35,7 +32,6 @@ func tokenCount(n int64) string {
 	return shortCount(int(n))
 }
 
-// costMsg: what r's agent cost
 type costMsg struct {
 	row   *board.Row
 	spent *wire.Spent
@@ -78,9 +74,9 @@ func (m *model) gotCost(msg costMsg) {
 		lines: lines}
 }
 
-// costLines: a model a line, the dearest first: what it cost, its tokens in
-// columns; then the time its requests took (more than went by: several at
-// once), the lines it changed
+// costLines: a line a model, the dearest first, its tokens in columns. Then
+// the time its requests took (more than goes by when several run at once),
+// and the lines it changed.
 func costLines(s *wire.Spent, name func(id string) string) []string {
 	rows := [][]string{}
 	wide := make([]int, 5)

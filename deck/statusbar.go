@@ -14,23 +14,15 @@ import (
 	"deck/board"
 )
 
-// The bottom line, as my nvim's statusline is (lualine, see
-// config/nvim/lua/plug/statusline.lua): at its left a dark block, what keys
-// do now (its mode, see barModeOf: the chord begun told in it), then a mid
-// one, the selected row's repository and branch (a ticket's id, a Sentry
-// issue's); at its right a mid block, where the data stands (gUpdated, how
-// long ago; stale: yellow; a failure: red, first in the strip), then a dark
-// one, what's shown. Between them a strip, the row's uncommitted lines (see
-// dirty.go), then the filter, the search, kept (typed: in a box over deck,
-// see typedBox), then what an action just told, else a request's card's
-// keys; at its right, room left, what the row's agent runs on. Blocks apart
-// by powerline's slants, their colors by mode as nvim's (see barColors). Too
-// narrow: the row's block goes first, then where the data stands
+// The bottom line: at its left the mode and the selected row's repository
+// and branch; at its right where the data stands and what's shown. Between
+// them the strip: the row's uncommitted lines, the filter, the search, what
+// an action just told. Too narrow: the row's block goes first.
 
-// barBlock: a block of the bottom line, its text, its colors ("": none)
+// barBlock: a block of the bottom line. fg, bg: "": none.
 type barBlock struct{ text, fg, bg string }
 
-// barStyle: fg on bg, either "" none
+// barStyle: fg on bg; either one "": none.
 func barStyle(fg, bg string) lipgloss.Style {
 	s := lipgloss.NewStyle()
 	if fg != "" {
@@ -42,10 +34,9 @@ func barStyle(fg, bg string) lipgloss.Style {
 	return s
 }
 
-// barModeOf: what keys do now: a chord's second (command), typing
-// (insert: the filter, the search, a picker's, a prompt's), comment mode's (visual),
-// line mode's (select, see lines.go),
-// else as ever (normal)
+// barModeOf: what keys do now. A chord's second: command. Typing: insert,
+// for the filter, the search, a picker's, a prompt's. Comment mode: visual.
+// Line mode: select. Else normal.
 func (m *model) barModeOf() barMode {
 	switch {
 	case m.chord != "":
@@ -60,13 +51,12 @@ func (m *model) barModeOf() barMode {
 	return modeNormal
 }
 
-// modeGlyphs: each mode's glyph, as nvim's statusline has them
 var modeGlyphs = map[barMode]string{modeNormal: gModeNormal, modeInsert: gModeInsert, modeVisual: gModeVisual, modeCommand: gModeCommand, modeLines: gModeLines}
 
-// barRow: the selected row's block's text: its repository (its short
-// name, if shorts has one), its agent worktree's slot, its branch (named
-// for a ticket: up to it, "tl/taxco-576"; else 12 characters at most), a slant
-// apart; a ticket's id, a Sentry issue's ("": none)
+// barRow: the selected row's block: its repository (its short name, if
+// shorts has one), its agent worktree's slot, its branch (a ticket's: up to
+// it, "tl/taxco-576"; else 12 characters at most), a slant apart; a ticket's
+// id, a Sentry issue's; "": none.
 func barRow(r *board.Row, shorts map[string]string) string {
 	switch {
 	case r == nil:
@@ -91,7 +81,7 @@ func barRow(r *board.Row, shorts map[string]string) string {
 	if slot := worktreeSlot(dir); slot != "" {
 		parts = append(parts, gWorktree+" "+slot)
 	}
-	if branch != "" { // named for a ticket: up to it, see board.BranchTicket
+	if branch != "" { // named for a ticket: up to it
 		if t := board.BranchTicket(branch); t != branch {
 			branch = t
 		} else if b := []rune(branch); len(b) > 12 {
@@ -102,8 +92,7 @@ func barRow(r *board.Row, shorts map[string]string) string {
 	return strings.Join(parts, " "+sepThin+" ")
 }
 
-// worktreeSlot: the slot of the agent worktree dir is, "" for any other
-// checkout
+// worktreeSlot: the slot of an agent worktree dir; "": any other checkout.
 func worktreeSlot(dir string) string {
 	parent := filepath.Base(filepath.Dir(dir))
 	repo, ok := strings.CutSuffix(parent, "-agents")
@@ -117,9 +106,9 @@ func worktreeSlot(dir string) string {
 	return slot
 }
 
-// barKind: the dark block's text, as nvim's filetype: full screen on a
-// diff's tab, a file shown, its glyph and filetype; else the selected
-// row's kind, its glyph (a ticket's: its status's) and word ("": no row)
+// barKind: the dark block's text: on a diff's tab in full screen, a file
+// shown, its glyph and filetype; else the selected row's kind, its glyph and
+// word ("": no row).
 func (m *model) barKind() string {
 	if m.focused() && m.focusAt >= 0 && m.focusAt < len(m.focusSpans) {
 		k := fileKindOf(m.focusSpans[m.focusAt].path)
@@ -143,13 +132,11 @@ func (m *model) barKind() string {
 	return gLocal + " branch"
 }
 
-// staleAfter: how old the data gets before its block turns yellow
 const staleAfter = 5 * time.Minute
 
-// failShown: how long a failure stays told, as it comes (or changes)
 const failShown = 8 * time.Second
 
-// failure: what the trackers' last refresh failed at, as told ("": none)
+// failure: the trackers' last refresh failure, as told; "": none.
 func failure(st board.Status) string {
 	switch {
 	case st.Unwatched != "":
@@ -164,15 +151,14 @@ func failure(st board.Status) string {
 		return "Sentry: " + st.SentryStale
 	case st.LinearStale != "":
 		return "Linear: " + st.LinearStale
-	case st.LinearOut != "": // its way out: L, see signin.go
+	case st.LinearOut != "": // its way out: L
 		return "Linear: " + signedOutWhy(st.LinearOut) + " · L MCP login"
 	}
 	return ""
 }
 
-// barStatus: where the data stands, its block's text; failed: what
-// failed told (red, in the strip), for failShown after it came (see
-// setRows), not for good
+// barStatus: where the data stands, its block's text. failed: the failure,
+// red in the strip, for failShown after it came; not for good.
 func (m *model) barStatus() (text string, failed bool) {
 	ago := gUpdated + " " + updatedAgo(m.now.Sub(m.loadedAt))
 	switch {
@@ -186,11 +172,10 @@ func (m *model) barStatus() (text string, failed bool) {
 	return ago, false
 }
 
-// barStrip: the strip's text: the filter, the search, kept (typed: in a box,
-// see typedBox), what else is told after them, a slant before each (after:
-// something's told in the strip already): the note an action just told (not
-// while typing, a chord begun), else a request's card's keys, else a
-// worktrees' action running, its view closed
+// barStrip: the strip's text: the filter, the search, kept (typed: in a
+// box), what else is told after them, a slant before each. Else: the note an
+// action just told (not while typing, a chord begun), else a request's
+// card's keys, else a worktrees' action running, its view closed.
 func (m *model) barStrip(room int, after bool) string {
 	kept, slant := "", " "+dim.Render(sepThin)
 	if m.filter.Value() != "" && !m.filtering {
@@ -220,9 +205,8 @@ func (m *model) barStrip(room int, after bool) string {
 	return m.barTold(room)
 }
 
-// typedBox: the filter's box, the search's, as it's typed: drawn over deck,
-// as a file picker's filter: a dark block three lines high, its glyph,
-// what's typed, the search's matches counted at its right; nil: neither
+// typedBox: the filter's or the search's box, as it's typed: drawn over
+// deck, three lines high, its glyph and what's typed. nil: neither.
 func (m *model) typedBox() []string {
 	glyph, in, count := gFilter, m.filter, ""
 	switch {
@@ -240,22 +224,19 @@ func (m *model) typedBox() []string {
 	return []string{blank, shade(pad(line, inner+2), inner+2, bar), blank}
 }
 
-// typedUp: how far up the window the boxes typed in are, what's under them:
-// of its height
+// typedUp: how far up the window the boxes typed in are: a fraction of its
+// height.
 const typedUp = 0.15
 
-// typedWide: how wide they are, but a cell each side (a bit more than the
-// narrowest picker)
+// typedWide: how wide they are: a bit more than the narrowest picker.
 const typedWide = 58
 
-// typedRows: the frame's rows they take (from, past the last)
 func (m *model) typedRows() (from, to int) {
 	to = m.height - int(math.Round(typedUp*float64(m.height)))
 	from = max(to-3, 0)
 	return from, from + 3
 }
 
-// barTold: what's told in the strip, but for the filter, the search
 func (m *model) barTold(room int) string {
 	switch {
 	case m.note != "" && time.Now().Before(m.noteUntil) && m.chord == "":
@@ -266,14 +247,14 @@ func (m *model) barTold(room int) string {
 		return " " + style.Render(cut(m.note, max(room-2, 1)))
 	case m.answer != nil:
 		return " " + keyHints(m.answerKeys(), max(room-2, 1))
-	case m.poolDoing != "" && m.pool == nil: // a worktrees' action, the view closed: see poolDoing
+	case m.poolDoing != "" && m.pool == nil: // a worktrees' action, the view closed
 		return " " + accent.Render(cut(m.poolDoing+"…", max(room-2, 1)))
 	}
 	return ""
 }
 
-// stripLeast: the room left the strip's others for the row's uncommitted
-// lines to be told before them
+// stripLeast: room kept for the row's uncommitted lines, told before the
+// others.
 const stripLeast = 12
 
 func (m *model) viewBottom() string {
@@ -287,7 +268,7 @@ func (m *model) viewBottom() string {
 	if m.chord != "" {
 		glyph += " " + m.chord
 	}
-	if r := m.selected(); r != nil && m.detailShown() && m.notesHere(r, m.shownTab()) { // notes for its agent waiting, see worknotes.go
+	if r := m.selected(); r != nil && m.detailShown() && m.notesHere(r, m.shownTab()) { // notes for its agent waiting
 		if n := m.unsentNotes(r); n > 0 {
 			glyph += " " + plural(n, "note")
 		}
@@ -299,7 +280,7 @@ func (m *model) viewBottom() string {
 	status, failed := m.barStatus()
 	var right []barBlock
 	switch {
-	case failed: // red, in the strip: told, not a block, see failure below
+	case failed: // red, in the strip: told, not a block
 	case !m.refreshing && m.now.Sub(m.loadedAt) > staleAfter: // not loaded for long: told
 		right = append(right, barBlock{status, t.ink, t.stale})
 	default:
@@ -323,8 +304,8 @@ func (m *model) viewBottom() string {
 		}
 		return l, r
 	}
-	// Too narrow (a strip of 12 cells at least): the row's block goes, then
-	// where the data stands
+	// Too narrow (a strip of 12 cells at least): the row's block goes first,
+	// then where the data stands.
 	l, r := draw(left, right)
 	if w(l)+w(r)+12 > m.width && len(left) > 1 {
 		left = left[:1]
@@ -345,7 +326,7 @@ func (m *model) viewBottom() string {
 		}
 		told += " " + j
 	}
-	if failed { // first in the strip, what's left told after it; the row's agent's at its end, by its block
+	if failed { // first in the strip, then what's left told after it
 		if told != "" {
 			told += " " + dim.Render(sepThin)
 		}

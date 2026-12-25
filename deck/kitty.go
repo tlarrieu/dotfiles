@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"image"
-	_ "image/gif" // decoded, as png and jpeg
+	_ "image/gif"
 	_ "image/jpeg"
 	"image/png"
 	"io"
@@ -28,15 +28,11 @@ import (
 )
 
 // Images in kitty (its graphics protocol): an image alone on its line in
-// markdown (a ticket's description, a comment), fetched once, shown where
-// its link was. Kitty is given the image's file, a virtual placement of it
-// (U=1), then the frame holds Unicode placeholders (U+10EEEE, its row and
-// column in diacritics, its id in their color): text, as the frame's other
-// cells, scrolled and clipped with them; a click on it opens it. Elsewhere
-// than in kitty, an image stays a link
+// markdown, fetched once, shown as Unicode placeholders (U+10EEEE, a virtual
+// placement, U=1), so text scrolls and clips with them. Elsewhere, a link
 
-// pic: an image fetched, by its URL (its query left out: Linear signs
-// its uploads' links for minutes)
+// pic: an image fetched, by its URL (its query left out: Linear signs its
+// uploads' links for minutes)
 type pic struct {
 	id     int // kitty's (1-255: a 256-color foreground holds it)
 	w, h   int // in pixels
@@ -45,8 +41,7 @@ type pic struct {
 	tried  string // failing (or under way): the link it was, signed
 }
 
-// pics: the images, while kitty shows them (nil: it doesn't, see
-// startPics)
+// pics: the images, while kitty shows them (nil: it doesn't)
 var pics struct {
 	on     bool
 	cellW  int
@@ -54,20 +49,17 @@ var pics struct {
 	byURL  map[string]*pic
 	wanted map[string]string // the images to fetch: their links, signed
 	nextID int
-	// wake: tells deck images are wanted (a frame asks for them, see
-	// picLines: no message to answer with), so it fetches them at once,
-	// not on the clock's next tick (nil: the tick does)
+	// wake: a frame asks for images, with no message to answer with, so this
+	// fetches them at once, not on the clock's next tick (nil: the tick
+	// does)
 	wake func()
 }
 
-// picsWantedMsg: images asked for by a frame, to fetch
 type picsWantedMsg struct{}
 
-// picRows: an image's height at most, in rows
 const picRows = 24
 
-// startPics: images shown, in kitty (not through tmux, nor in a
-// snapshot)
+// startPics: images shown only in kitty, not through tmux nor in a snapshot
 func startPics() {
 	if os.Getenv("KITTY_WINDOW_ID") == "" || os.Getenv("TMUX") != "" {
 		return
@@ -90,11 +82,10 @@ func measureCells() {
 func picKey(url string) string { u, _, _ := strings.Cut(url, "?"); return u }
 
 // picLines: an image's lines, width wide at most: its placeholders, its
-// placement asked of kitty at its size; nil when not shown (not in kitty,
-// not fetched yet: asked for, see fetchPics; failing). Failing, it's asked
-// for again when its link is signed anew: Linear's signatures last 5
-// minutes, a description prefetched can hold one expired, its next fetch a
-// fresh one
+// placement asked of kitty at its size. nil when not shown (not in kitty,
+// not fetched yet, or failing). A failing one is asked for again once its
+// link is signed anew: Linear's signatures last 5 minutes, so a prefetched
+// description can hold an expired one
 func picLines(url string, width int) []string {
 	if !pics.on || url == "" {
 		return nil
@@ -118,8 +109,8 @@ func picLines(url string, width int) []string {
 	return placeholders(p.id, cols, rows)
 }
 
-// picSize: an image's size in cells: as wide as it is (in cells), the
-// width at most, picRows high at most, its proportions kept
+// picSize: an image's size in cells: its proportions kept, within width and
+// picRows
 func picSize(w, h, width int) (cols, rows int) {
 	cols = max(min(width, ceilDiv(w, pics.cellW)), 1)
 	rows = max(ceilDiv(h*cols*pics.cellW, w*pics.cellH), 1)
@@ -132,8 +123,8 @@ func picSize(w, h, width int) (cols, rows int) {
 
 func ceilDiv(a, b int) int { return (a + max(b, 1) - 1) / max(b, 1) }
 
-// placeholders: an image's cells, rows of cols: on each, its first one
-// its row's and column's diacritics, the next ones bare (kitty counts
+// placeholders: an image's cells, rows of cols: the first of each row
+// carries its row and column diacritics, the rest are bare (kitty counts
 // them on), in its id's color
 func placeholders(id, cols, rows int) []string {
 	out := make([]string, rows)
@@ -144,7 +135,6 @@ func placeholders(id, cols, rows int) []string {
 	return out
 }
 
-// picMsg: an image fetched (its file, its size), or failing
 type picMsg struct {
 	key, url string // url: as signed
 	file     string
@@ -152,7 +142,6 @@ type picMsg struct {
 	err      bool
 }
 
-// fetchPics: fetches the images asked for
 func fetchPics() tea.Cmd {
 	if !pics.on || len(pics.wanted) == 0 {
 		return nil
@@ -168,9 +157,9 @@ func fetchPics() tea.Cmd {
 
 var picClient = &http.Client{Timeout: 20 * time.Second}
 
-// picRequest: an image's request: GitHub's attachments (a private
-// repository's) mine to see, with my token (github.com's alone: off it, a
-// redirect to S3's, the client drops it)
+// picRequest: an image's request. GitHub's attachments of a private
+// repository are mine to see, with my token (github.com alone: off it, the
+// client drops it on a redirect to S3's)
 func picRequest(url string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err == nil && req.URL.Host == "github.com" {
@@ -190,8 +179,7 @@ var ghToken = sync.OnceValue(func() string {
 	return strings.TrimSpace(string(out))
 })
 
-// fetchPic: an image, as a PNG file (as kitty reads it, see sendPic) in
-// imagesDir
+// fetchPic: an image as a PNG file, as kitty reads it, in imagesDir
 func fetchPic(key, url string) tea.Msg {
 	fail := picMsg{key: key, url: url, err: true}
 	req, err := picRequest(url)
@@ -242,7 +230,7 @@ const (
 	picMaxPixels = 50_000_000
 )
 
-// decodePic: an image's pixels, once its header (read first) tells a size
+// decodePic: an image's pixels, if its header (read first) tells a size
 // within bounds
 func decodePic(body []byte) (image.Image, string, error) {
 	c, _, err := image.DecodeConfig(bytes.NewReader(body))
@@ -255,8 +243,8 @@ func decodePic(body []byte) (image.Image, string, error) {
 	return image.Decode(bytes.NewReader(body))
 }
 
-// gotPic: an image fetched, given to kitty (its file read at once: kept,
-// for it read it there), the renders that showed its link forgotten
+// gotPic: an image fetched, given to kitty (its file read at once, kept),
+// the renders that showed its link forgotten
 func gotPic(msg picMsg) {
 	if !pics.on {
 		return
@@ -277,15 +265,14 @@ func gotPic(msg picMsg) {
 	forgetRenders()
 }
 
-// graphics: kitty's commands, written before the next frame (see
-// cursorOutput: Bubble Tea writes from its own goroutine)
+// graphics: kitty's commands, written before the next frame: Bubble Tea
+// writes from its own goroutine
 var graphics struct {
 	sync.Mutex
 	pending []string
 	given   map[int][2]string // the images given to kitty, by id: what gave each, what placed it
 }
 
-// sendPic: an image's file given to kitty, as id
 func sendPic(id int, file string) {
 	give := fmt.Sprintf("\x1b_Ga=t,t=f,f=100,i=%d,q=2;%s\x1b\\", id, base64.StdEncoding.EncodeToString([]byte(file)))
 	graphics.Lock()
@@ -297,7 +284,7 @@ func sendPic(id int, file string) {
 	graphics.pending = append(graphics.pending, give)
 }
 
-// placePic: image id placed (virtually: see placeholders), cols by rows
+// placePic: image id placed virtually, cols by rows
 func placePic(id, cols, rows int) {
 	place := fmt.Sprintf("\x1b_Ga=p,U=1,i=%d,c=%d,r=%d,C=1,q=2\x1b\\", id, cols, rows)
 	graphics.Lock()
@@ -309,8 +296,8 @@ func placePic(id, cols, rows int) {
 }
 
 // flushGraphics: kitty's commands pending, written to out; on leaving the
-// alternate screen, the images freed instead, pending again for when it's
-// back (neovim over, see lend.go; deck quitting: never)
+// alternate screen the images are freed instead, pending again when it's
+// back (neovim over; deck quitting: never)
 func flushGraphics(out io.Writer, leaving bool) {
 	graphics.Lock()
 	defer graphics.Unlock()
@@ -332,21 +319,19 @@ func flushGraphics(out io.Writer, leaving bool) {
 	graphics.pending = nil
 }
 
-// picMark: zero cells wide (an APC nothing reads, as cursorMark), before an
-// image's line: its link, its width; the frame drawn, where it is noted, the
-// mark dropped
+// picMark: zero cells wide, an APC nothing reads, before an image's line:
+// its link, its width
 func picMark(url string, width int) string {
 	return fmt.Sprintf("\x1b_deck-pic;%d;%s\x1b\\", width, url)
 }
 
-// picSpot: an image's line on screen, a link's, its columns (from x, to
-// before end)
+// picSpot: an image's or a link's line on screen: its columns, from x to
+// before end
 type picSpot struct {
 	y, x, end int
 	url       string
 }
 
-// notePics: the frame without its images' marks, where they were
 func notePics(frame string) (string, []picSpot) {
 	if !strings.Contains(frame, "\x1b_deck-pic;") {
 		return frame, nil
@@ -374,9 +359,8 @@ func notePics(frame string) (string, []picSpot) {
 	return strings.Join(lines, "\n"), spots
 }
 
-// noteLinks: where the frame's hyperlinks are (OSC 8, see hyperlink), each
-// line's: a plain click opens them as shift+click does (the mouse is
-// deck's: see clickLink)
+// noteLinks: where the frame's hyperlinks are (OSC 8), each line's. A plain
+// click opens them, as shift+click does: deck holds the mouse
 func noteLinks(frame string) []picSpot {
 	if !strings.Contains(frame, "\x1b]8;;") {
 		return nil

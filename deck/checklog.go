@@ -11,26 +11,22 @@ import (
 	"deck/clean"
 )
 
-// The Overview tab: why a failing check failed, under it, from its job's log
-// (GitHub Actions' only: other apps' checks have none to read). Read once
-// the checks show, those of the failing ones only, all at once; kept, by
-// the job's page (a job's log never changes: a re-run is another job)
+// The Overview tab: why a failing check failed, from its job's log (GitHub
+// Actions only). Kept by job page: a job's log never changes, a re-run is
+// another job.
 
-// jobPage: a GitHub Actions job's page: its repository, its job's id
+// jobPage: its groups: repository, job id.
 var jobPage = regexp.MustCompile(`^https://github\.com/([^/]+/[^/]+)/actions/runs/\d+/job/(\d+)`)
 
-// logsMsg: the logs read, excerpted, by job page; failed: those that
-// couldn't be (read again with the details)
+// logsMsg: failed: those not read, read again with the details.
 type logsMsg struct {
 	logs   map[string][]logLine
 	failed []string
 }
 
-// readingLog: under a failing check, while its log is read
 const readingLog = "reading its log…"
 
-// fetchLogs: reads the logs of the failing checks in key's details not
-// read yet (nil: none to read)
+// fetchLogs: nil when no failing check's log is left to read.
 func (m *model) fetchLogs(key string) tea.Cmd {
 	d := m.details[key]
 	if d == nil || d.static {
@@ -84,8 +80,7 @@ func (m *model) gotLogs(msg logsMsg) {
 	m.applyLogs()
 }
 
-// applyLogs: the logs read, under their checks, in all details (being
-// read: so told)
+// applyLogs: under their checks in all details; one being read says so.
 func (m *model) applyLogs() {
 	for _, d := range m.details {
 		for i, c := range d.Checks {
@@ -99,8 +94,7 @@ func (m *model) applyLogs() {
 	}
 }
 
-// logLine: a line of a log's excerpt; strong: what it's about (a spec
-// file failing), shown as such
+// logLine: strong: what it's about, a spec file failing, shown as such.
 type logLine struct {
 	Text   string
 	Strong bool
@@ -111,22 +105,19 @@ var (
 	ansiSeq      = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 	rspecFailure = regexp.MustCompile(`^ {2}(\d+)\) (.+)$`)
 	rspecCount   = regexp.MustCompile(`^\d+ examples?, \d+ failures?`)
-	// A failed example, as RSpec tells how to run it again: its file, then
-	// where in it (its line, or its ids)
+	// A failed example, as RSpec tells to run it again: its file, then where
+	// in it (line or ids).
 	rspecExample = regexp.MustCompile(`^rspec '?(?:\./)?([^'\s\[:]+)(:\d+|\[[^\]]*\])?'?(?:\s+#.*)?$`)
 )
 
-// Excerpts' bounds: the spec files told, the causes under each, the lines
-// of all
 const (
 	logFailures = 5
 	logCauses   = 2
 	logLines    = 16
 )
 
-// logExcerpt: why a job failed, from its log: RSpec's, its failed spec
-// files (where a failure lies: a squad's? flaky?), each one's cause under
-// it, its count; else, the lines before each of GitHub's errors, and them
+// logExcerpt: why a job failed: RSpec's failed spec files, each with its
+// cause and count; else the lines before each of GitHub's errors.
 func logExcerpt(raw string) []logLine {
 	var lines []string
 	for _, l := range strings.Split(raw, "\n") {
@@ -165,8 +156,6 @@ func rspecExcerpt(lines []string) []logLine {
 		if t != "Failed examples:" {
 			continue
 		}
-		// Its failed examples, in the order of its failures: each one's
-		// file, its cause
 		k := 0
 		for i++; i < len(lines); i++ {
 			e := rspecExample.FindStringSubmatch(strings.TrimSpace(lines[i]))
@@ -216,7 +205,7 @@ func rspecExcerpt(lines []string) []logLine {
 			out = append(out, logLine{Text: "  " + w})
 		}
 	}
-	for i := len(lines) - 1; i >= 0; i-- { // the run's count: its last
+	for i := len(lines) - 1; i >= 0; i-- {
 		if t := strings.TrimSpace(lines[i]); rspecCount.MatchString(t) {
 			out = append(out, logLine{Text: t})
 			break
@@ -225,9 +214,8 @@ func rspecExcerpt(lines []string) []logLine {
 	return out
 }
 
-// failureCause: an RSpec failure's cause, from its block's lines from i: its
-// error and message ("RuntimeError: Command failed…"), or what it expected
-// and got, a line or two
+// failureCause: an RSpec failure's cause, a line or two: its error and
+// message, or what it expected and got.
 func failureCause(lines []string, i int) []string {
 	var parts []string
 	for j := i; j < len(lines) && len(parts) < 3; j++ {
@@ -259,8 +247,7 @@ func failureCause(lines []string, i int) []string {
 	return out
 }
 
-// failureFollows: whether RSpec's failure (its Failure/Error) is told in
-// the lines from i
+// failureFollows: its Failure/Error within three lines from i.
 func failureFollows(lines []string, i int) bool {
 	for j := i; j < len(lines) && j < i+3; j++ {
 		if strings.HasPrefix(strings.TrimSpace(lines[j]), "Failure/Error") {
@@ -270,8 +257,8 @@ func failureFollows(lines []string, i int) bool {
 	return false
 }
 
-// errorsExcerpt: each of GitHub's errors (##[error]), after the lines
-// its step printed before it, a few (not its header: its script, its env)
+// errorsExcerpt: each ##[error] line, after a few lines its step printed,
+// not its header.
 func errorsExcerpt(lines []string) []logLine {
 	const before = 4
 	var out []logLine
@@ -290,7 +277,7 @@ func errorsExcerpt(lines []string) []logLine {
 		var context []string
 		for j := i - 1; j >= 0 && len(context) < before; j-- {
 			t := strings.TrimSpace(lines[j])
-			if strings.HasPrefix(t, "##[group]") || strings.HasPrefix(t, "##[endgroup]") { // its step's start (its script, its env: no output)
+			if strings.HasPrefix(t, "##[group]") || strings.HasPrefix(t, "##[endgroup]") {
 				break
 			}
 			if t == "" || strings.HasPrefix(t, "##[") {

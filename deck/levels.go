@@ -10,13 +10,10 @@ import (
 	"deck/board"
 )
 
-// When each row needing me took the level it has: the next view lists them
-// by level, then the newest first, and tells how long they've waited. Taken
-// as deck sees it change; a row first seen at a level, since its own time
-// (its activity's, its agent's turn's) when it has one before now. Kept
-// across runs, as the seen marks
+// Since when each row needing me has its level, kept across runs as the seen
+// marks. A row first seen at a level dates from its own activity or agent
+// turn, when that is before now.
 
-// levelMark: a row's level, and since when
 type levelMark struct {
 	level board.Level
 	at    time.Time
@@ -30,7 +27,6 @@ func firstLevelAt(r *board.Row, now time.Time) time.Time {
 	return now
 }
 
-// levelAt: since when r has its level
 func (m *model) levelAt(r *board.Row) time.Time {
 	if e, ok := m.levelMarks[r.Key]; ok && e.level == r.Level {
 		return e.at
@@ -38,8 +34,6 @@ func (m *model) levelAt(r *board.Row) time.Time {
 	return firstLevelAt(r, m.now)
 }
 
-// trackLevels: the rows' marks, as their levels are now: a row's changed
-// since now, a row's no longer needing me (or listed) dropped
 func (m *model) trackLevels() {
 	if m.levelMarks == nil {
 		m.levelMarks = map[string]levelMark{}
@@ -69,11 +63,10 @@ func (m *model) trackLevels() {
 	}
 }
 
-// levelsFile: where the marks are kept, a line each: its row's key, its
-// level, since when (epoch), tab apart
+// levelsFile: a line each: row key, level, since when (epoch), tab apart.
 func levelsFile() string { return filepath.Join(filepath.Dir(seenFile()), "levels") }
 
-// loadLevels: the marks kept (none: none yet; a level unknown: skipped)
+// loadLevels: a level unknown: skipped.
 func loadLevels(file string) map[string]levelMark {
 	out := map[string]levelMark{}
 	readMarks(file, func(key, a, b string) {
@@ -86,8 +79,7 @@ func loadLevels(file string) map[string]levelMark {
 	return out
 }
 
-// flushLevels: the marks kept, when they're kept (m.levelsFile: "" in
-// tests, a snapshot), changed since they last were
+// flushLevels: levelsFile "" in tests: nothing written.
 func (m *model) flushLevels() {
 	if !m.levelsDirty || m.levelsFile == "" {
 		return
@@ -100,8 +92,6 @@ func (m *model) flushLevels() {
 	writeMarks(m.levelsFile, lines)
 }
 
-// ranked: rows, the most urgent level first, the newest first in each (see
-// levelAt), in place
 func (m *model) ranked(rows []*board.Row) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		a, b := rows[i], rows[j]
@@ -112,7 +102,6 @@ func (m *model) ranked(rows []*board.Row) {
 	})
 }
 
-// ranking: the rows needing me (not the projects' view's), ranked
 func (m *model) ranking() []*board.Row {
 	var out []*board.Row
 	for _, r := range m.rows {
