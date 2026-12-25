@@ -12,10 +12,9 @@ import (
 )
 
 // a on a Sentry issue: whom it's assigned to, picked among the
-// organization's users and teams (see sentry_assignees): me
-// first (the cursor there; mine already: on No one), No one, the users by
-// name, then the teams (#<slug>, a group's glyph); its assignee now marked
-// (picked: nothing changes)
+// organization's users and teams: me first (the cursor there; mine already:
+// on No one), No one, the users by name, then the teams (#<slug>, a group's
+// glyph); its assignee now marked (picked: nothing changes)
 func (m *model) assignIssue(r *board.Row) tea.Cmd {
 	return m.withList(r, "assignees", "assignees", m.openAssignees)
 }
@@ -65,7 +64,7 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 	m.picker = newPicker(r, headed("assignee on ", r.Issue.Short), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "assigned" {
-			return nil // (as it is)
+			return nil // as it is
 		}
 		id, name, done := to.value, to.label, to.label+"'s now"
 		switch to.value {
@@ -81,8 +80,8 @@ func (m *model) openAssignees(r *board.Row, lines []string) {
 	}
 }
 
-// saveIssue: the issue's fields updated (see sentry_update), then edit
-// on its row at once, until sentry-issues lists it again
+// saveIssue: the issue's fields updated, then edit on its row at once, until
+// sentry-issues lists it again
 func (m *model) saveIssue(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
 	data, _ := json.Marshal(fields)
 	return m.change(r, r.Issue.Short, done, "not saved", []string{"sentry-issues"}, edit, "sentry_update", r.Issue.ID, string(data))

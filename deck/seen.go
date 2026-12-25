@@ -15,12 +15,11 @@ import (
 	"deck/source"
 )
 
-// What's new since I last looked: a row's activity (see rowActivity) told
-// apart from what it was when I last looked at it (selected, the details
-// shown), its sparkles last of its icons until I do; in its Discussion
-// tab, what was said since my previous look, marked new. A row first
-// seen: seen then (what came before it, not new). Kept across runs (see
-// seenFile)
+// What's new since I last looked: a row's activity told apart from what it
+// was when I last looked at it (selected, the details shown), its sparkles
+// last of its icons until I do; in its Discussion tab, what was said since
+// my previous look, marked new. A row first seen: seen then (what came
+// before it, not new). Kept across runs (see seenFile)
 
 // seenMark: when I last looked at a row, its activity then
 type seenMark struct {
@@ -145,9 +144,8 @@ func writeMarks(file string, lines []string) {
 	_ = files.Write(file, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 }
 
-// saveSeen: the marks to keep, on the clock's next tick (see flushSeen): a
-// row looked at on each move of the cursor, their file written over each
-// time else
+// saveSeen: the marks to keep, on the clock's next tick: a row looked at on
+// each move of the cursor, their file written over each time else
 func (m *model) saveSeen() { m.seenDirty = true }
 
 // flushSeen: the marks kept (but those seenKeep old), when they're kept
@@ -190,7 +188,7 @@ func (m *model) sessions() {
 			}
 		}
 	}
-	for r := range m.sessionBase { // (rows no longer listed)
+	for r := range m.sessionBase { // rows no longer listed
 		if !listed[r] {
 			delete(m.sessionBase, r)
 		}

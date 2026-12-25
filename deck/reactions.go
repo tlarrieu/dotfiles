@@ -11,14 +11,13 @@ import (
 	"deck/board"
 )
 
-// Reactions: each comment's on its head, after when it was said (· 👍 2
-// 🎉 1), mine in the accent, the others dimmed. In comment mode, + on the selected comment:
-// GitHub's 8 reactions picked (1-8, or filtered), mine checked; picked, mine
-// added, or taken back if it was (told "mine" in the picker). Shown at once, taken back if GitHub
-// refuses (see talkChange). Linear's MCP reacts not: said
+// Reactions: each comment's on its head, after when it was said (· 👍 2 🎉 1),
+// mine in the accent, the others dimmed. In comment mode, + on the selected
+// comment: GitHub's 8 reactions picked (1-8, or filtered), mine checked;
+// picked, mine added, or taken back if it was (told "mine" in the picker).
+// Shown at once, taken back if GitHub refuses. Linear's MCP reacts not: said
 
-// reactionFaces: GitHub's reactions (see github.Reactions), in its order:
-// its emoji, its name
+// reactionFaces: GitHub's reactions, in its order: its emoji, its name
 var reactionFaces = []struct{ content, emoji, name string }{
 	{"THUMBS_UP", "👍", "Thumbs up"}, {"THUMBS_DOWN", "👎", "Thumbs down"}, {"LAUGH", "😄", "Laugh"},
 	{"HOORAY", "🎉", "Hooray"}, {"CONFUSED", "😕", "Confused"}, {"HEART", "❤️", "Heart"},
@@ -146,6 +145,6 @@ func (m *model) talkReact(r *board.Row, s stop) tea.Cmd {
 			}
 		}
 		return m.talkChange(r, set(add), set(!add), "github_react", id, content, strconv.FormatBool(add))
-	}).fixedChoices() // (its digits: 1 👍, see pickDigits)
+	}).fixedChoices() // its digits: 1 👍, see pickDigits
 	return nil
 }

@@ -19,6 +19,6 @@ func limited(name string, args []string, limit time.Duration) (*exec.Cmd, contex
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // its group, killed whole
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 5 * time.Second // (its output's pipes, held by a child: given up on)
+	cmd.WaitDelay = 5 * time.Second // its output's pipes, held by a child: given up on
 	return cmd, ctx, cancel
 }

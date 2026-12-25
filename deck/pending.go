@@ -10,16 +10,15 @@ import (
 	"deck/board"
 )
 
-// The Pending tab: the work in a row's checkout not on origin yet, to
-// review before it goes: its commits no remote branch has, what's
-// uncommitted, files untracked (as added), as one diff (work_pending),
-// its files as the Code tab's. Right after the Agent tab,
-// shown only with something in it. A branch never pushed, or
-// nothing of its own on origin (the default branch): all its work (the
-// Code tab's, then: that one not shown, see codeShown). A pull
-// request's row: its agent's checkout's (see pendingDir). Fetched as the
-// pane shows the row, whatever its tab (its pill: there or not), again
-// past diffFresh (its checkout's row changed: at once, see setRows)
+// The Pending tab: the work in a row's checkout not on origin yet, to review
+// before it goes: its commits no remote branch has, what's uncommitted,
+// files untracked (as added), as one diff (work_pending), its files as the
+// Code tab's. Right after the Agent tab, shown only with something in it. A
+// branch never pushed, or nothing of its own on origin (the default branch):
+// all its work (the Code tab's, then: that one not shown, see codeShown). A
+// pull request's row: its agent's checkout's. Fetched as the pane shows the
+// row, whatever its tab (its pill: there or not), again past diffFresh (its
+// checkout's row changed: at once, see setRows)
 
 // pendingDir: the checkout r's pending work is in ("": none): its own;
 // a pull request's, the one under it its agent's in (else the only one)
@@ -112,7 +111,7 @@ func (m *model) fetchPending() tea.Cmd {
 // pendingContent: the Pending tab's lines, r's
 func (m *model) pendingContent(r *board.Row, width int) []string {
 	d := m.pendingOf(r)
-	m.paneHunks, m.paneFiles = nil, nil // (its own, once built: see diffBuilt)
+	m.paneHunks, m.paneFiles = nil, nil // its own, once built: see diffBuilt
 	switch {
 	case d == nil:
 		return underCard([]string{m.spin.View() + " " + blue.Render("reading "+filepath.Base(m.pendingDir(r)))}, width)

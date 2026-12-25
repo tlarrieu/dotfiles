@@ -85,7 +85,7 @@ func (c *Client) People(ctx context.Context, org string, mine bool, bots []strin
 	}
 	named := func(name *string, id string) string { return cmp.Or(deref(name), id) }
 	var out, rest []string
-	for _, t := range teams { // (mine first)
+	for _, t := range teams { // mine first
 		line := tsv("team", t.Slug, named(t.Name, t.Slug), "mine", "-")
 		if slices.Contains(myTeams, t.Slug) {
 			out = append(out, line)
@@ -94,9 +94,9 @@ func (c *Client) People(ctx context.Context, org string, mine bool, bots []strin
 		}
 	}
 	out = append(out, rest...)
-	slices.SortStableFunc(all, func(a, b member) int { return strings.Compare(a.Login, b.Login) }) // (unique_by(.id))
+	slices.SortStableFunc(all, func(a, b member) int { return strings.Compare(a.Login, b.Login) }) // unique_by(.id)
 	all = slices.CompactFunc(all, func(a, b member) bool { return a.Login == b.Login })
-	var ranked [3][]string // (me, teammates, others)
+	var ranked [3][]string // me, teammates, others
 	for _, m := range all {
 		whose, rank := "-", 2
 		if m.Login == me.Login {

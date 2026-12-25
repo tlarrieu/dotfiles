@@ -23,18 +23,17 @@ import (
 type running struct {
 	Dir  string
 	Line []string
-	Open []string // what it opens, for one suspended there already (see nvimjob.go)
+	Open []string // what it opens, for one suspended there already
 	PR   string   // the pull request (owner/repo#number) its worktree was taken for ("": none)
 }
 
 // nvimAt: nvim_at (deck's t, see openNvim): the neovim to run in a
 // directory, in deck's own terminal. A pull request checked out nowhere
 // (--pr, no directory): an agent slot's worktree at its head (--head, when
-// known), its neovim holding the slot (see agent-hold); the one already
-// held for it, if any. A file given (--file, relative to the directory, at
-// --line): opened there; not in it (the work deleted it): --old-file at
-// --old-line, its revision at the base, read-only. --git: fugitive's status
-// instead (ctrl+s)
+// known), its neovim holding the slot; the one already held for it, if any.
+// A file given (--file, relative to the directory, at --line): opened there;
+// not in it (the work deleted it): --old-file at --old-line, its revision at
+// the base, read-only. --git: fugitive's status instead (ctrl+s)
 func nvimAt(args []string) (r running, err error) {
 	fs := flag.NewFlagSet("nvim_at", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -64,7 +63,7 @@ func nvimAt(args []string) (r running, err error) {
 		return running{Dir: dir, Line: open.held(*pr), Open: open.excmds(), PR: *pr}, nil
 	}
 	r = running{Dir: dir, Line: open.command(), Open: open.excmds()}
-	if *git { // (over what it has, or where it's open already: as nvim's own ctrl+s)
+	if *git { // over what it has, or where it's open already: as nvim's own ctrl+s
 		r.Open = []string{"below Git", "silent! normal ]/"}
 	}
 	return r, nil
@@ -97,11 +96,11 @@ func prWorktree(pr, head string) (string, error) {
 	return wt, err
 }
 
-// nvimOpen: what neovim opens: in dir, a file (relative to it; "":
-// none) at a line (0: its top); rev: the file's revision there (fugitive's
-// rev:path, read-only; "": the file itself). git: fugitive's status alone, on
-// its first file, as nvim's ctrl+s has it (see config/nvim/lua/plug/git.lua):
-// ctrl+s there closing it, neovim over, back in deck
+// nvimOpen: what neovim opens: in dir, a file (relative to it; "": none) at
+// a line (0: its top); rev: the file's revision there (fugitive's rev:path,
+// read-only; "": the file itself). git: fugitive's status alone, on its
+// first file, as nvim's ctrl+s has it: ctrl+s there closing it, neovim over,
+// back in deck
 type nvimOpen struct {
 	dir, file, rev string
 	line           int
@@ -109,7 +108,7 @@ type nvimOpen struct {
 }
 
 // pick: the file opened: file at line when it's in dir; else (the work
-// deleted it) oldFile at oldLine, its revision at the base (see baseRev)
+// deleted it) oldFile at oldLine, its revision at the base
 func (o *nvimOpen) pick(file string, line int, oldFile string, oldLine int) {
 	if file != "" {
 		if _, err := os.Stat(filepath.Join(o.dir, file)); err == nil {

@@ -13,9 +13,9 @@ import (
 
 // How much of the account's usage limits is used, its session's (five
 // hours), its week's, as its agents' Claude last told it: gauges in the
-// bottom line, by the selected row's agent's (see runsOn), as Claude's own
-// status line has them (config/claude/statusline.sh); bars in /cost's
-// dialog, when they start afresh under them, as Claude's /usage has them
+// bottom line, by the selected row's agent's, as Claude's own status line
+// has them (config/claude/statusline.sh); bars in /cost's dialog, when they
+// start afresh under them, as Claude's /usage has them
 
 // limits: the latest told, of all agents (the same account's: the latest
 // the truest); nil: none told

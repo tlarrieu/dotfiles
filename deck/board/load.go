@@ -20,20 +20,20 @@ import (
 // Status: how the last load went
 type Status struct {
 	Unwatched string // no repositories to watch: the trackers' complaint
-	// A provider's last refresh failed (its last known state shown): why,
-	// as its tracker told it (see source.StaleWhy); "": it didn't
+	// A provider's last refresh failed (its last known state shown): why, as
+	// its tracker told it; "": it didn't
 	Stale       string // GitHub's
 	SentryStale string
 	LinearStale string
 	Agents      string // agent-list failed: how
 	LinearOut   string // Linear not followed (signed out of the portal): why
 	Failed      string // a source that couldn't run at all
-	// The projects' view's sections (see Spaces), linear-projects'; their
-	// tickets in the rows (in Projects)
+	// The projects' view's sections, linear-projects'; their tickets in the
+	// rows (in Projects)
 	Spaces []Space
 	// When each agent's current turn started (its last prompt taken, see
 	// agent-state's since), by session: one queued for it taken once a new
-	// one starts (see deck's tookQueued)
+	// one starts
 	Turns map[string]time.Time
 }
 
@@ -119,7 +119,7 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 		agents := source.Parse(out)
 		files := map[string]source.Record{}
 		var sessions, roots []string
-		seen := map[string]bool{} // (agents sharing a checkout: git asked once)
+		seen := map[string]bool{} // agents sharing a checkout: git asked once
 		for _, a := range agents {
 			s := a.Get("session")
 			f := source.ReadAgent(s)
@@ -199,7 +199,7 @@ func (l *Loader) status() Status {
 			switch r.code {
 			case 0:
 			case 1:
-				if name == "agents" { // (not GitHub's: its own)
+				if name == "agents" { // not GitHub's: its own
 					st.Agents = "agent-list failed (exit 1)"
 					continue
 				}
@@ -212,7 +212,7 @@ func (l *Loader) status() Status {
 			continue
 		case "sentry-issues":
 			st.SentryStale = r.why
-		case "linear-issues", "linear-projects": // (either: said, in the status line)
+		case "linear-issues", "linear-projects": // either: said, in the status line
 			st.LinearStale = cmp.Or(st.LinearStale, r.why)
 			if r.code == 2 {
 				st.LinearOut = cmp.Or(st.LinearOut, strings.TrimPrefix(strings.TrimSpace(r.complaint), name+": "))
@@ -257,9 +257,9 @@ func mainCheckout() (dir, branch, repo string) {
 	return dir, branch, repo
 }
 
-// PinnedSpaces: the Linear spaces pinned (their names: projects', teams'), as deck's
-// linear.pinned setting lists them: what I focus on, first in the
-// projects' view (see Spaces)
+// PinnedSpaces: the Linear spaces pinned (their names: projects', teams'),
+// as deck's linear.pinned setting lists them: what I focus on, first in the
+// projects' view
 func PinnedSpaces() []string { return settings.Load().Linear.Pinned }
 
 // Labels: what the projects' view makes of a ticket's labels, as deck's
@@ -317,7 +317,7 @@ func botUsers() map[string]bool {
 	return bots
 }
 
-// The agents' session titles (see agents.Title)
+// The agents' session titles
 func titles(sessions []string) map[string]string {
 	out := map[string]string{}
 	for _, s := range sessions {

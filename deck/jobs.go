@@ -34,11 +34,11 @@ type job struct {
 	context string // a subagent's
 	started time.Time
 	over    time.Time
-	lines   []string // (styled)
+	lines   []string // styled
 	more    int      // those before them
 }
 
-// jobs: session's, running, then over (see above)
+// jobs: session's, running, then over
 func (m *model) jobs(session string) (running, over []job) {
 	crew := m.crews[session]
 	add := func(j job) {
@@ -75,7 +75,7 @@ func (m *model) jobs(session string) (running, over []job) {
 			j.kind = "monitor"
 		}
 		switch {
-		case t.State != transcript.SubRunning && t.Ended.IsZero(): // (when: not known)
+		case t.State != transcript.SubRunning && t.Ended.IsZero(): // when: not known
 			j.over = t.Started
 		case t.State != transcript.SubRunning:
 			j.time = lasted(t.Ended.Sub(t.Started))
@@ -87,7 +87,7 @@ func (m *model) jobs(session string) (running, over []job) {
 		if j.lines, j.more = eventLines(t); len(j.lines) == 0 {
 			j.lines = t.Output
 		}
-		if len(j.lines) == 0 { // (nothing told, its output sent elsewhere: what it runs)
+		if len(j.lines) == 0 { // nothing told, its output sent elsewhere: what it runs
 			for _, l := range strings.Split(strings.TrimSpace(t.Command), "\n") {
 				j.lines = append(j.lines, dim.Render(strings.ReplaceAll(l, "\t", "    ")))
 			}
@@ -135,7 +135,7 @@ func eventLines(t transcript.Task) (lines []string, more int) {
 	return lines, t.Told - shown
 }
 
-// jobsShown: whether r has a Jobs tab (see above)
+// jobsShown: whether r has a Jobs tab
 func (m *model) jobsShown(r *board.Row) bool {
 	if r == nil || r.Session == "" {
 		return false
@@ -191,7 +191,7 @@ func (m *model) jobsContent(r *board.Row, width int) []string {
 // border, its kind and time on the right (too narrow: not)
 func (j job) card(width int) []string {
 	glyph := cyan.Render("●")
-	if j.kind == "subagent" { // (as in its card, see crewLine)
+	if j.kind == "subagent" { // as in its card, see crewLine
 		glyph = blue.Render(gAgentRunning)
 	}
 	right := j.kind + " · " + j.time
@@ -204,7 +204,7 @@ func (j job) card(width int) []string {
 		lines[i] = cut(l, inner)
 	}
 	card := cardBox(lines, width)
-	room := width - w(right) - 11 // (the border's own: "╭─ g ", " ─ ", " ─╮")
+	room := width - w(right) - 11 // the border's own: "╭─ g ", " ─ ", " ─╮"
 	end := " " + dim.Render(right) + cardLine.Render(" ─╮")
 	if room < 8 {
 		room, end = width-7, cardLine.Render("╮")
@@ -287,5 +287,5 @@ func (m *model) gotCrew(msg crewMsg) tea.Cmd {
 	if msg.ok {
 		m.crews[msg.session] = msg.crew
 	}
-	return m.pollTranscript() // (its Agent tab shown since: held by this read)
+	return m.pollTranscript() // its Agent tab shown since: held by this read
 }

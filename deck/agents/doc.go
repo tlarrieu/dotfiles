@@ -1,26 +1,25 @@
 // Package agents: the agents, coding assistant sessions run by a harness
 // (Claude Code today, others side by side), which the rest knows only
 // through their state files (below): the panel
-// (config/awesome/widgets/agents.lua, through agent-list), deck, the
-// GitHub notifications' Fix action, agent-jump, agent-sweep, local-work.
-// The scripts of the agents' lifecycle (agent-state, agent-list,
-// agent-spawn, agent-pr, agent-sweep, agent-jump…, Claude's hooks) run
-// here, as deck agent <name>, behind wrappers of those names; so do deck's
-// helpers about them: their states, the prompts told, the spawns under
-// way.
+// (config/awesome/widgets/agents.lua, through agent-list), deck, the GitHub
+// notifications' Fix action, agent-jump, agent-sweep, local-work. The
+// scripts of the agents' lifecycle (agent-state, agent-list, agent-spawn,
+// agent-pr, agent-sweep, agent-jump…, Claude's hooks) run here, as deck
+// agent <name>, behind wrappers of those names; so do deck's helpers about
+// them: their states, the prompts told, the spawns under way.
 //
 // They run in deck's daemon (deck/agentd), which tells their states, and
 // through which they're told anything. One I started by hand past it, in a
 // terminal: known by its hooks and its transcript alone, told nothing, until
-// deck takes it over (see deck agentd adopt).
+// deck takes it over.
 //
 // # Harnesses
 //
 // Each harness has an adapter filling this contract, its parts called
 // through do (Claude's: harness.go and claude.go; the fake one's, the
 // smallest, required parts and transcript readers only: fake.go), and a
-// label, an icon and a sound (its branding: notifications, their sound;
-// see brand).
+// label, an icon and a sound (its branding: notifications, their sound; see
+// brand).
 //
 // Required:
 //   - an adapter of deck's daemon, which runs it (deck/agentd: adapter.go)
@@ -55,11 +54,11 @@
 //
 // # State files
 //
-// Live sessions, one state file each in $XDG_RUNTIME_DIR/agents, named
-// after the session id (written by agent-state, through a rename; dot
-// files are temporary, or no session's: marks, notifications' ids). A
-// state file holds one line: these fields (source.AgentFields), space separated,
-// missing values written as -:
+// Live sessions, one state file each in $XDG_RUNTIME_DIR/agents, named after
+// the session id (written by agent-state, through a rename; dot files are
+// temporary, or no session's: marks, notifications' ids). A state file holds
+// one line: these fields (source.AgentFields), space separated, missing
+// values written as -:
 //   - state: running, done, idle or attention (agent-list tells monitoring
 //     too); view: continued in another session, which it shows (agent-list
 //     leaves them out)
@@ -76,10 +75,9 @@
 //     sessionPR), as of its last hook
 //   - root: the top of its worktree (- when it holds a space)
 //   - untold: yes: done, its turn over on something left running
-//     (monitoring), its "Done" not told yet (see State)
+//     (monitoring), its "Done" not told yet
 //   - harness: the harness running it; missing in older files: Harness()
-//   - tools: attention: the tools it ran as it asked (see tools in the
-//     contract), comma separated: a new one tells it got what it asked for
+//   - tools: attention: the tools it ran as it asked, comma separated: a new one tells it got what it asked for
 //     (a permission: no hook tells, until the tool is over), see List
 //   - daemon: yes: run by deck's daemon, no terminal of its own (see
 //     deck/agentd): told, stopped through it

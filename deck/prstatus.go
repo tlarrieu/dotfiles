@@ -9,12 +9,12 @@ import (
 )
 
 // prStatus: s on a pull request of mine: a picker of its lifecycle, in
-// order, the current state marked now: a draft, ready for review, the
-// merge step as the queue allows it (r.Merge: out, to join it, its
-// concerns checked first; in, to leave it; page, not ready for it: its
-// page's merge box), then closed (asked first); a closed one, opened
-// again. The cursor on the next sensible step (see below). What can't be done now, dimmed, its note why. Someone else's, a
-// merged one: why not, no picker
+// order, the current state marked now: a draft, ready for review, the merge
+// step as the queue allows it (r.Merge: out, to join it, its concerns
+// checked first; in, to leave it; page, not ready for it: its page's merge
+// box), then closed (asked first); a closed one, opened again. The cursor on
+// the next sensible step. What can't be done now, dimmed, its note why.
+// Someone else's, a merged one: why not, no picker
 func (m *model) prStatus(r *board.Row) tea.Cmd {
 	switch {
 	case r.Group == board.Review:
@@ -81,7 +81,7 @@ func (m *model) prStatus(r *board.Row) tea.Cmd {
 	m.picker = newPicker(r, title, items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "now" {
-			return nil // (as it is)
+			return nil // as it is
 		}
 		switch to.value {
 		case "draft", "ready":

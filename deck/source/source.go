@@ -53,7 +53,7 @@ func Parse(out []byte) []Record {
 		r := Record{}
 		for i, f := range fields {
 			if i < len(values) {
-				r[f] = clean.String(values[i]) // (others' text: titles, branches)
+				r[f] = clean.String(values[i]) // others' text: titles, branches
 			}
 		}
 		records = append(records, r)
@@ -61,9 +61,9 @@ func Parse(out []byte) []Record {
 	return records
 }
 
-// Run runs one of deck's commands (see Commands), returning its output and
-// exit status (0 on success, -1 when it couldn't run). Exiting 2 (not
-// configured, signed out): its complaint instead, what it said on stderr
+// Run runs one of deck's commands, returning its output and exit status (0
+// on success, -1 when it couldn't run). Exiting 2 (not configured, signed
+// out): its complaint instead, what it said on stderr
 func Run(name string, args ...string) ([]byte, int) {
 	line := Command(name, args...)
 	if line == nil {
@@ -99,9 +99,8 @@ func AgentsDir() string { return filepath.Join(RuntimeHome(), "agents") }
 func TouchedDir() string { return filepath.Join(RuntimeHome(), "deck", "touched") }
 
 // Unspawned: why agents weren't started, by what they were for: a pull
-// request (owner/repo#number), a Sentry issue (sentry/<id>), a Linear
-// ticket (linear/<id>): what agent-pr told (see unspawned in
-// deck/agents), until dismissed
+// request (owner/repo#number), a Sentry issue (sentry/<id>), a Linear ticket
+// (linear/<id>): what agent-pr told, until dismissed
 func Unspawned() map[string]string {
 	out := map[string]string{}
 	paths, _ := filepath.Glob(filepath.Join(AgentsDir(), ".unspawned.*"))
@@ -117,8 +116,8 @@ func Unspawned() map[string]string {
 }
 
 // TaskPrompts: what the prompts scripts sent agents stand for (agent-pr's
-// tasks: "agent-pr: fix #12"), by their text's key (see PromptKey), as
-// agents.PromptTold records them
+// tasks: "agent-pr: fix #12"), by their text's key, as agents.PromptTold
+// records them
 func TaskPrompts() map[string]string {
 	out := map[string]string{}
 	data, _ := os.ReadFile(filepath.Join(AgentsDir(), ".prompts"))
@@ -138,7 +137,7 @@ func PromptKey(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// DismissUnspawned: pull request pr's why (see Unspawned), gone
+// DismissUnspawned: pull request pr's why, gone
 func DismissUnspawned(pr string) error {
 	err := os.Remove(filepath.Join(AgentsDir(), ".unspawned."+strings.Replace(pr, "/", ":", 1)))
 	if os.IsNotExist(err) {
@@ -176,7 +175,7 @@ func ReadState(path string) (r Record, ok bool) {
 	return r, true
 }
 
-// SettingsFile holds deck's settings, the scripts' too (see deck/settings)
+// SettingsFile holds deck's settings, the scripts' too
 func SettingsFile() string { return settings.File() }
 
 // Trackers: the trackers whose caches deck reads, their state directory
@@ -221,10 +220,10 @@ func StateDir(script string) string {
 	return ""
 }
 
-// Cached: what `<script> --cached` prints and how it exits (see Run), read
-// here, no shell started: its cache (1: stale, its last refresh failed);
-// misconfigured: why, exiting 2 (see track's Misconfigured).
-// local-work's, not computed yet: from local-work, which computes it
+// Cached: what `<script> --cached` prints and how it exits, read here, no
+// shell started: its cache (1: stale, its last refresh failed);
+// misconfigured: why, exiting 2. local-work's, not computed yet: from
+// local-work, which computes it
 func Cached(script string) ([]byte, int) {
 	for _, t := range Trackers {
 		if t.Script != script {
@@ -232,7 +231,7 @@ func Cached(script string) ([]byte, int) {
 		}
 		dir := filepath.Join(StateHome(), t.Dir)
 		data, err := os.ReadFile(filepath.Join(dir, t.File))
-		if script == "local-work" { // (never stale nor misconfigured)
+		if script == "local-work" { // never stale nor misconfigured
 			if err != nil {
 				return Run(script, "--cached")
 			}
@@ -249,8 +248,8 @@ func Cached(script string) ([]byte, int) {
 	return Run(script, "--cached")
 }
 
-// StaleWhy: why script's last refresh failed, as it told in its .stale
-// (see github.Why), its first line ("": none told)
+// StaleWhy: why script's last refresh failed, as it told in its .stale, its
+// first line ("": none told)
 func StaleWhy(script string) string {
 	for _, t := range Trackers {
 		if t.Script == script {

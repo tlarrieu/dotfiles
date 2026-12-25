@@ -64,7 +64,7 @@ func State(args []string, errs io.Writer) int {
 	return Tell(t, errs)
 }
 
-// Told: what's told of an agent's state (see State's options)
+// Told: what's told of an agent's state
 type Told struct {
 	State, Harness, Session, Transcript, Cwd, Message string
 	Turn                                              bool   // a new one
@@ -77,7 +77,7 @@ type Told struct {
 	PID                                               string // the harness's process, one without a terminal, run by deck's daemon ("": up our parents)
 }
 
-// Tell: an agent's state recorded, told the panel, notified (see State)
+// Tell: an agent's state recorded, told the panel, notified
 func Tell(t Told, errs io.Writer) int {
 	state, h, session, transcript, cwd, message, agent := t.State, t.Harness, t.Session, t.Transcript, t.Cwd, t.Message, t.Subagent
 	path := file(session)
@@ -102,7 +102,7 @@ func Tell(t Told, errs io.Writer) int {
 				return 0
 			}
 			_ = os.Remove(marker)
-			_ = os.Remove(subagents) // (empty: gone)
+			_ = os.Remove(subagents) // empty: gone
 			if !waiting {
 				refreshPanel()
 				return 0
@@ -112,7 +112,7 @@ func Tell(t Told, errs io.Writer) int {
 			if _, err := os.Stat(marker); err != nil {
 				return 0
 			}
-			_ = os.WriteFile(marker, nil, 0o644) // (emptied, its mtime refreshed)
+			_ = os.WriteFile(marker, nil, 0o644) // emptied, its mtime refreshed
 			if !waiting {
 				return 0
 			}
@@ -201,9 +201,9 @@ func Tell(t Told, errs io.Writer) int {
 	switch {
 	case t.Turn:
 		since = now
-	case t.PID != "" && previous["state"] == state && previous["transcript"] != transcript: // (/clear's)
+	case t.PID != "" && previous["state"] == state && previous["transcript"] != transcript: // /clear's
 	case previous["state"] == state && (t.PID == "" || previous["pid"] == p) && (previous["untold"] != "yes" || watching):
-		return 0 // (nothing changed: awesome not pinged)
+		return 0 // nothing changed: awesome not pinged
 	}
 
 	// Project: the git repository holding the session's cwd, else the cwd
@@ -221,7 +221,7 @@ func Tell(t Told, errs io.Writer) int {
 		return r
 	}, filepath.Base(root))
 	if strings.ContainsFunc(root, unicode.IsSpace) {
-		root = "-" // (fields are space separated)
+		root = "-" // fields are space separated
 	}
 	// The pull request it works on, from what it is, at each hook (it may
 	// open one, or switch branches). Not from the environment: a
@@ -230,7 +230,7 @@ func Tell(t Told, errs io.Writer) int {
 	_ = writeFile(path, source.Record{"state": state, "pid": p, "started": started, "window": window, "listen_on": socket,
 		"kitty_window": kwin, "project": project, "transcript": transcript, "since": since, "pr": pr, "root": root,
 		"untold": untold, "harness": h, "tools": tools, "daemon": map[bool]string{true: "yes"}[t.PID != ""]})
-	if pr != "-" { // (its spawn's over, if any: it's up)
+	if pr != "-" { // its spawn's over, if any: it's up
 		_ = os.Remove(filepath.Join(source.AgentsDir(), ".spawning."+strings.Replace(pr, "/", ":", 1)))
 	}
 	// Its own spawn's mark too, whatever pull request it's on (none: tied to

@@ -28,7 +28,7 @@ import (
 // the whole of it (fish, deck agent hold, neovim: not deck)
 type nvimJob struct {
 	dir  string
-	pr   string // the pull request its worktree was taken for (see nvimAt)
+	pr   string // the pull request its worktree was taken for
 	cmd  *exec.Cmd
 	sock string   // its server's, to tell it what to open ("": none)
 	open []string // the Ex commands it's told on its way back
@@ -40,11 +40,11 @@ func newJob(r running) *nvimJob {
 	line := r.Line
 	if run := os.Getenv("XDG_RUNTIME_DIR"); run != "" {
 		j.sock = filepath.Join(run, fmt.Sprintf("deck-nvim-%d-%d", os.Getpid(), time.Now().UnixNano()))
-		line = append(line[:len(line):len(line)], "--listen", j.sock) // (its arguments last, held or not: see nvimOpen)
+		line = append(line[:len(line):len(line)], "--listen", j.sock) // its arguments last, held or not: see nvimOpen
 	}
 	j.cmd = exec.Command(line[0], line[1:]...)
 	j.cmd.Dir = r.Dir
-	j.cmd.Stdin, j.cmd.Stdout, j.cmd.Stderr = os.Stdin, os.Stdout, os.Stderr // (see describe)
+	j.cmd.Stdin, j.cmd.Stdout, j.cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	j.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return j
 }
@@ -67,7 +67,7 @@ func (j *nvimJob) run() (stopped bool, err error) {
 		// (started, it may have asked for the terminal before it had it:
 		// stopped for that)
 		_ = unix.Kill(-pid, unix.SIGCONT)
-		_ = unix.Kill(-pid, unix.SIGWINCH) // (resized meanwhile, maybe)
+		_ = unix.Kill(-pid, unix.SIGWINCH) // resized meanwhile, maybe
 	}
 	front()
 	for {
@@ -82,7 +82,7 @@ func (j *nvimJob) run() (stopped bool, err error) {
 		case ws.Stopped():
 			return true, nil
 		default:
-			_ = j.cmd.Process.Release() // (waited for here, not by it)
+			_ = j.cmd.Process.Release() // waited for here, not by it
 			switch {
 			case ws.Signaled():
 				return false, fmt.Errorf("signal: %v", ws.Signal())
@@ -224,8 +224,8 @@ func (m *model) jobsMark() string {
 	}
 }
 
-// jobRunner: what m.job is: j in deck's terminal (see lender), done's
-// message once it's suspended or over
+// jobRunner: what m.job is: j in deck's terminal, done's message once it's
+// suspended or over
 func jobRunner(give func(func() error) error) func(*nvimJob, func(bool, error) tea.Msg) tea.Cmd {
 	return func(j *nvimJob, done func(bool, error) tea.Msg) tea.Cmd {
 		return func() tea.Msg {

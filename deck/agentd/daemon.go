@@ -1,8 +1,8 @@
 // Package agentd: deck agentd, the daemon running deck's agents: each a
 // process of its harness without a terminal, a child of the daemon's, so
-// that deck comes and goes and they carry on. deck, and the terminal
-// (deck agentd spawn), reach it on a socket (Socket), JSON lines both ways
-// (see wire). Each harness is spoken to by its adapter (adapter.go).
+// that deck comes and goes and they carry on. deck, and the terminal (deck
+// agentd spawn), reach it on a socket (Socket), JSON lines both ways. Each
+// harness is spoken to by its adapter (adapter.go).
 //
 // Its agents' states are told as any other's (agents.Tell: the same state
 // files, no window in them): the panel, agent-list, the notifications see
@@ -31,10 +31,10 @@ type daemon struct {
 	mu       sync.Mutex
 	agents   map[string]*agent
 	closing  bool
-	resuming map[string]bool // (sessions being resumed)
-	starts   sync.WaitGroup  // (agents being started: waited for, closing)
-	gate     sync.RWMutex    // (held by each request; by the hand-over, for good)
-	hand     func() error    // (see handOver)
+	resuming map[string]bool // sessions being resumed
+	starts   sync.WaitGroup  // agents being started: waited for, closing
+	gate     sync.RWMutex    // held by each request; by the hand-over, for good
+	hand     func() error
 }
 
 // listen: the daemon's socket, ours alone (another daemon at work: an
@@ -54,7 +54,7 @@ func listen() (*net.UnixListener, *os.File, error) {
 		return nil, nil, errors.New("one runs already")
 	}
 	_ = os.Remove(path)
-	old := syscall.Umask(0o177) // (mine only)
+	old := syscall.Umask(0o177) // mine only
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	syscall.Umask(old)
 	if err != nil {
@@ -146,7 +146,7 @@ func (d *daemon) converse(nc net.Conn) {
 			continue
 		}
 		if q.Do == "upgrade" {
-			if err := d.hand(); err != nil { // (nil: never, our program replaced)
+			if err := d.hand(); err != nil { // nil: never, our program replaced
 				c.send(Reply{Re: q.ID, Error: err.Error()})
 			}
 			continue
@@ -189,7 +189,7 @@ func (d *daemon) converse(nc net.Conn) {
 			default:
 				answer, err = a.mcp(q.What, q.Value)
 			}
-			d.gate.RUnlock() // (told it: its answer awaited without holding a hand-over)
+			d.gate.RUnlock() // told it: its answer awaited without holding a hand-over
 			r := Reply{Re: q.ID, OK: true}
 			if err == nil {
 				var e Event
@@ -299,7 +299,7 @@ func (d *daemon) spawn(q Request) (*agent, error) {
 	id := strings.TrimSpace(string(b))
 	if q.Resume != "" {
 		id = q.Resume
-		if agents.Alive(id) { // (two at one session: its transcript torn between them)
+		if agents.Alive(id) { // two at one session: its transcript torn between them
 			return nil, fmt.Errorf("session %s is running already", id)
 		}
 		d.mu.Lock()

@@ -13,13 +13,12 @@ import (
 )
 
 // Noise: the files of a pull request I don't read (github.noise, by
-// repository: patterns, as .gitattributes has them), last in its Code
-// tab, faded, but those with a thread on them (see diffTabHunks); h:
-// hidden altogether, shown again on the next press, remembered by pull
-// request (see noiseHiddenFile). A repository's patterns seeded once,
-// the first time one of its pull requests' diffs is fetched, from its
-// .gitattributes linguist-generated ones (see github_noise): the setting
-// alone after that, to edit. Local work's diffs: all of it, as it is
+// repository: patterns, as .gitattributes has them), last in its Code tab,
+// faded, but those with a thread on them; h: hidden altogether, shown again
+// on the next press, remembered by pull request. A repository's patterns
+// seeded once, the first time one of its pull requests' diffs is fetched,
+// from its .gitattributes linguist-generated ones: the setting alone after
+// that, to edit. Local work's diffs: all of it, as it is
 
 // noiseMsg: repo's patterns, as the setting has them (seeded meanwhile,
 // maybe); err: they could not be told (GitHub failed: asked again past
@@ -35,7 +34,7 @@ func (m *model) seedNoise(repo string) tea.Cmd {
 	if _, ok := m.noise[repo]; ok || repo == "" {
 		return nil
 	}
-	if at, ok := m.seeding[repo]; ok && (at.IsZero() || m.now.Sub(at) < errRetry) { // (asked; failed: again past errRetry)
+	if at, ok := m.seeding[repo]; ok && (at.IsZero() || m.now.Sub(at) < errRetry) { // asked; failed: again past errRetry
 		return nil
 	}
 	if m.seeding == nil {
@@ -63,7 +62,7 @@ func (m *model) gotNoise(msg noiseMsg) {
 		m.noise = map[string][]string{}
 	}
 	m.noise[msg.repo] = msg.patterns
-	m.ownSettings = time.Now() // (written, maybe: deck's own, see settingsMsg)
+	m.ownSettings = time.Now() // written, maybe: deck's own, see settingsMsg
 }
 
 // githubNoise: github_noise repo: repo's patterns, as a JSON list; none
@@ -110,7 +109,7 @@ func linguistGenerated(text string) []string {
 	return out
 }
 
-// noiseMatcher: whether a path is one of patterns' (see globRegexp)
+// noiseMatcher: whether a path is one of patterns'
 func noiseMatcher(patterns []string) func(path string) bool {
 	var res []*regexp.Regexp
 	for _, p := range patterns {

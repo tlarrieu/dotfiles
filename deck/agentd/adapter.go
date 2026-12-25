@@ -66,14 +66,14 @@ type adapter interface {
 	read(line []byte) []Event
 	prompt(text string, images []string) ([]byte, error)
 	interrupt() []byte
-	// answer: decision on what it asked (see wire.Ask)
+	// answer: decision on what it asked
 	answer(ask wire.Ask, decision json.RawMessage) ([]byte, error)
 	// set: its model, its mode, its effort (what) now value; title: a title made for
 	// its session, about what I asked: each with the id its answer has (a
 	// controlled event; nil: it can't)
 	set(what, value string) (string, []byte)
 	title(about string) (string, []byte)
-	// mcp: what (see wire.Request) asked about its MCP server name: as set
+	// mcp: what asked about its MCP server name: as set
 	mcp(what, name string) (string, []byte)
 	// cost: asked what its session cost: as set
 	cost() (string, []byte)
@@ -104,7 +104,7 @@ func adapterOf(h string) (adapter, error) {
 	return nil, fmt.Errorf("deck can't drive the %s harness", h)
 }
 
-// fake: the fake harness's (see fakeStream in deck/agents)
+// fake: the fake harness's
 type fake struct{}
 
 func (fake) program() string { return source.Bin() }
@@ -159,9 +159,9 @@ func (fake) read(line []byte) []Event {
 		return []Event{{Kind: Message, Text: o.Text}}
 	case "asked":
 		return []Event{{Kind: Asked, Ask: &wire.Ask{ID: o.ID, Tool: o.Tool, Input: o.Input}}}
-	case "answered": // (interrupted)
+	case "answered": // interrupted
 		return []Event{{Kind: Answered, Ask: &wire.Ask{ID: o.ID}}}
-	case "set": // (nope: refused, as a model it doesn't know)
+	case "set": // nope: refused, as a model it doesn't know
 		if o.Text == "nope" {
 			return []Event{{Kind: controlled, ToolID: "set", Failed: true, Text: "no such " + o.ID}}
 		}
@@ -177,7 +177,7 @@ func (fake) read(line []byte) []Event {
 		return []Event{e}
 	case "cost":
 		return []Event{{Kind: controlled, ToolID: "cost", Spent: &wire.Spent{Cost: 1.5}}}
-	case "mcp": // (one server, plum; login: its page)
+	case "mcp": // one server, plum; login: its page
 		e := Event{Kind: controlled, ToolID: "mcp"}
 		switch {
 		case o.ID == "status":

@@ -11,10 +11,10 @@ import (
 )
 
 // The detail pane's data fetched before it's shown, behind the list: each
-// pull request's (its PR and Discussion tabs), each ticket's (its
-// Ticket tab); the view's rows first, then the others', a few at a time.
-// Shown, they're fetched again as they always were (see detailsFresh,
-// ticketFresh), what was prefetched shown meanwhile
+// pull request's (its PR and Discussion tabs), each ticket's (its Ticket
+// tab); the view's rows first, then the others', a few at a time. Shown,
+// they're fetched again as they always were, what was prefetched shown
+// meanwhile
 
 // prefetchAtOnce: how many fetches prefetchDetails has under way at most
 const prefetchAtOnce = 3
@@ -85,13 +85,12 @@ func (m *model) prefetchRow(r *board.Row, seen map[string]bool) tea.Cmd {
 // prefetched: key's fetch over, one more prefetchDetails may start
 func (m *model) prefetched(key string) { delete(m.prefetching, key) }
 
-// The pull requests I'm asked to review, their heads fetched before t
-// opens one checked out nowhere (see github_prefetch_pr): its worktree
-// then made at once (else t fetches it, see nvimAt), an agent on it
-// (agent-pr) finding its commit there too. One fetch at a time, each pull
-// request's every prefetchFresh at most (failed too). So they don't pile
-// up on the disk, those no longer in the queue are deleted (see
-// pruneRefs), git's gc left to drop their objects
+// The pull requests I'm asked to review, their heads fetched before t opens
+// one checked out nowhere: its worktree then made at once (else t fetches
+// it, see nvimAt), an agent on it (agent-pr) finding its commit there too.
+// One fetch at a time, each pull request's every prefetchFresh at most
+// (failed too). So they don't pile up on the disk, those no longer in the
+// queue are deleted (see pruneRefs), git's gc left to drop their objects
 
 // reviewQueue: the pull requests I'm asked to review, their keys
 // (<owner/repo>#<number>, see github_prune_pr_refs)
@@ -130,7 +129,7 @@ func (m *model) prefetchRefs() tea.Cmd {
 		}
 		sh, repo, number := m.sh, r.Repo, itoa(r.Number)
 		return func() tea.Msg {
-			_, _ = sh("github_prefetch_pr", dir, repo, number) // (failed: tried again later, t fetching it meanwhile)
+			_, _ = sh("github_prefetch_pr", dir, repo, number) // failed: tried again later, t fetching it meanwhile
 			return refsFetchedMsg{}
 		}
 	}
@@ -156,7 +155,7 @@ func (m *model) pruneRefs() tea.Cmd {
 		return nil
 	}
 	m.refsPruned = &joined
-	for key := range m.refsAt { // (back in the queue: fetched again)
+	for key := range m.refsAt { // back in the queue: fetched again
 		if !queued[key] {
 			delete(m.refsAt, key)
 		}

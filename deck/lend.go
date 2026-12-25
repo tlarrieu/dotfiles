@@ -20,22 +20,22 @@ func lender(p *tea.Program, out *cursorOutput) func(run func() error) error {
 	return func(run func() error) error {
 		one.Lock()
 		defer one.Unlock()
-		err := p.ReleaseTerminal() // (its frames kept from it: its renderer stopped)
+		err := p.ReleaseTerminal() // its frames kept from it: its renderer stopped
 		if err == nil {
-			out.lent.Store(true) // (the rest it writes: a title, say)
+			out.lent.Store(true) // the rest it writes: a title, say
 			err = run()
 			out.lent.Store(false)
 		}
 		if back := p.RestoreTerminal(); back != nil {
-			go p.Quit() // (no terminal anymore, its window closed: neovim alone was told, see nvimJob)
+			go p.Quit() // no terminal anymore, its window closed: neovim alone was told, see nvimJob
 			err = cmp.Or(err, back)
 		}
 		return err
 	}
 }
 
-// lend: what m.exec is: c run in deck's terminal (see lender), done's
-// message once it's over
+// lend: what m.exec is: c run in deck's terminal, done's message once it's
+// over
 func lend(give func(func() error) error) func(*exec.Cmd, tea.ExecCallback) tea.Cmd {
 	return func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
 		return func() tea.Msg { return done(give(c.Run)) }
@@ -53,7 +53,7 @@ func (m *model) besideNvim(msg tea.Msg) bool {
 }
 
 // nvimGone: deck in sight again: its agent watched at once, the one asked
-// for meanwhile (see showWanted), or the project, shown, its files counted (committed there,
+// for meanwhile, or the project, shown, its files counted (committed there,
 // maybe)
 func (m *model) nvimGone() tea.Cmd {
 	m.liveAsked = ""

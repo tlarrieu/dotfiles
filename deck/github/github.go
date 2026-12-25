@@ -27,7 +27,7 @@ const Timeout = 60 * time.Second
 // Client: GitHub's GraphQL and REST APIs, one connection pool for both
 type Client struct {
 	gql        *api.GraphQLClient
-	rest, diff *api.RESTClient // (diff: answering diffs, see PRDiff)
+	rest, diff *api.RESTClient // diff: answering diffs, see PRDiff
 }
 
 // New: a client, given its options (tests: a Transport of their own, an
@@ -39,7 +39,7 @@ func New(opts api.ClientOptions) (*Client, error) {
 	if opts.Host == "" {
 		opts.Host, _ = auth.DefaultHost()
 	}
-	if opts.AuthToken == "" { // (once for both clients: gh auth token, maybe)
+	if opts.AuthToken == "" { // once for both clients: gh auth token, maybe
 		if opts.AuthToken, _ = auth.TokenForHost(opts.Host); opts.AuthToken == "" {
 			return nil, ErrSignedOut
 		}
@@ -47,7 +47,7 @@ func New(opts api.ClientOptions) (*Client, error) {
 	if opts.Transport == nil {
 		opts.Transport = transport
 	}
-	opts.LogIgnoreEnv = true // (GH_DEBUG: gh's, not deck's)
+	opts.LogIgnoreEnv = true // GH_DEBUG: gh's, not deck's
 	gql, err := api.NewGraphQLClient(opts)
 	if err != nil {
 		return nil, err
@@ -64,7 +64,7 @@ func New(opts api.ClientOptions) (*Client, error) {
 	return &Client{gql, rest, diff}, nil
 }
 
-// ErrSignedOut: gh holds no token (see Why)
+// ErrSignedOut: gh holds no token
 var ErrSignedOut = errors.New("gh: not signed in")
 
 // transport: the connections every client shares (kept open, idle, a

@@ -65,10 +65,10 @@ func splitRows(lines []diffLine, old int) []splitRow {
 	return rows
 }
 
-// splitHunk: a hunk's lines side by side, inner wide (see above); marks:
-// each line's thread's color (see diffLines), after: the threads after
-// each line (by its index). Its stops, its threads' comments' (lines
-// from 0; their columns inside inner, see stop)
+// splitHunk: a hunk's lines side by side, inner wide; marks: each line's
+// thread's color, after: the threads after each line (by its index). Its
+// stops, its threads' comments' (lines from 0; their columns inside inner,
+// see stop)
 func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread, old int, file string, inner int,
 	now, seen time.Time, group *int) ([]string, []stop, []codeRow) {
 	lw := (inner - splitSepW) / 2
@@ -78,8 +78,8 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 	// view colors it (one block, the same: colored once, for either)
 	texts := lineTexts(lines)
 	colored := codeColored(file, strings.Join(texts, "\n"))
-	texted := make([][]rowText, len(rows)) // (as searched: see searchdiff.go)
-	side := func(right bool) []string {    // (a side's lines, a row each, blank: none there)
+	texted := make([][]rowText, len(rows)) // as searched: see searchdiff.go
+	side := func(right bool) []string {    // a side's lines, a row each, blank: none there
 		ls := make([]diffLine, len(rows))
 		ms := make([]lipgloss.Style, len(rows))
 		ts := make([]string, len(rows))
@@ -101,7 +101,7 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 			}
 			if !right && lines[at].sign == ' ' {
 				ls[k].num = r.old
-				ls[k].mark = false // (a kept line's marks the new code's threads': on its right alone, see onSide)
+				ls[k].mark = false // a kept line's marks the new code's threads': on its right alone, see onSide
 			}
 		}
 		width := lw
@@ -127,7 +127,7 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 			texted[k] = append(texted[k], t)
 		}
 		out := diffLinesIn(ls, ts, cs, width, plain(), true, ms)
-		for k, r := range rows { // (blank: nothing drawn, its number's rule neither)
+		for k, r := range rows { // blank: nothing drawn, its number's rule neither
 			if r.left < 0 && !right || r.right < 0 && right {
 				out[k] = ""
 			}
@@ -152,7 +152,7 @@ func splitHunk(lines []diffLine, marks []lipgloss.Style, after map[int][]thread,
 			at    int
 			right bool
 		}{{r.left, false}, {r.right, true}} {
-			if s.at < 0 || r.left == r.right && !s.right { // (a line kept: its threads the new code's, on the right)
+			if s.at < 0 || r.left == r.right && !s.right { // a line kept: its threads the new code's, on the right
 				continue
 			}
 			for _, t := range after[s.at] {

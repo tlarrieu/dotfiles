@@ -78,7 +78,7 @@ func (c *Client) PRHead(ctx context.Context, repo string, number int) (map[strin
 	}
 	head := map[string]any{"title": pr.Title, "state": pr.State, "url": pr.URL, "isDraft": pr.IsDraft,
 		"additions": pr.Additions, "deletions": pr.Deletions, "author": map[string]any{}}
-	if a := pr.Author; a != nil { // (as gh has it: a bot's, app/<login>, no id)
+	if a := pr.Author; a != nil { // as gh has it: a bot's, app/<login>, no id
 		author := map[string]any{"login": "app/" + a.Login, "is_bot": true}
 		if a.Typename != "Bot" {
 			author = map[string]any{"id": a.ID, "login": a.Login, "name": deref(a.Name), "is_bot": false}
@@ -457,8 +457,8 @@ type openComments struct {
 	Reviews, Conversation struct{ Nodes []said }
 }
 
-// saidNodes: the comments said to me (see OpenComments): no dismissed or pending review, none empty, heard,
-// none mine; oldest first. open: those not acknowledged too
+// saidNodes: the comments said to me: no dismissed or pending review, none
+// empty, heard, none mine; oldest first. open: those not acknowledged too
 func (env DetailsEnv) saidNodes(p *openComments, open bool) []said {
 	var out []said
 	for _, s := range p.Reviews.Nodes {

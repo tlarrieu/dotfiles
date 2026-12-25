@@ -2,15 +2,15 @@ package board
 
 import "time"
 
-// Level: how much a row needs me, the most urgent first (see level): what
-// deck ranks rows by (the next view, super+u), what each row shows. None:
-// it needs nothing of me (faded)
+// Level: how much a row needs me, the most urgent first: what deck ranks
+// rows by (the next view, super+u), what each row shows. None: it needs
+// nothing of me (faded)
 type Level int
 
 const (
 	None    Level = iota
 	Blocked       // its agent waits on me: a permission, a question
-	Stuck         // its agent at work too long (see StuckAfter), or failing over and over (see Inputs.Failing)
+	Stuck         // its agent at work too long, or failing over and over
 	Done          // its agent's turn is over, not seen yet
 	Work          // work left behind: commits to push, changes to commit (an agent's, idle or gone)
 	MyPR          // a pull request of mine needs me: red, changes asked, conflicting, talked on, ready…
@@ -34,8 +34,7 @@ func (l Level) String() string {
 // StuckAfter: how long an agent's turn goes on before it counts as stuck
 const StuckAfter = 10 * time.Minute
 
-// reasonLevels: what a row's reasons to need me make it (see openReasons,
-// and the reasons each row gives)
+// reasonLevels: what a row's reasons to need me make it
 var reasonLevels = map[string]Level{
 	"unpushed": Work, "changes": Work,
 	"ci": MyPR, "feedback": MyPR, "conflict": MyPR, "queue": MyPR, "threads": MyPR, "comments": MyPR,
@@ -44,11 +43,11 @@ var reasonLevels = map[string]Level{
 	"asked": Quiet, "requested": Quiet, "ticket": Quiet,
 }
 
-// level: a row's, by the state of the agent on it (stuck: at work too
-// long, or failing) and its reasons ("": none): none while its agent works
-// (unless stuck), the agent's when it waits on me or is done; else the
-// most urgent of its reasons'. An idle agent (its turn seen) needs nothing
-// of its own: what it left behind tells (see Work)
+// level: a row's, by the state of the agent on it (stuck: at work too long,
+// or failing) and its reasons ("": none): none while its agent works (unless
+// stuck), the agent's when it waits on me or is done; else the most urgent
+// of its reasons'. An idle agent (its turn seen) needs nothing of its own:
+// what it left behind tells
 func level(agent string, stuck bool, reasons ...string) Level {
 	switch agent {
 	case "attention":

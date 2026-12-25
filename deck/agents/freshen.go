@@ -14,9 +14,9 @@ import (
 	"deck/source"
 )
 
-// target: the commit idle pool worktrees are kept at (see Freshen), plain
-// spawns start from: origin's default branch as last fetched (no fetch
-// here), else the repository's HEAD
+// target: the commit idle pool worktrees are kept at, plain spawns start
+// from: origin's default branch as last fetched (no fetch here), else the
+// repository's HEAD
 func target(root string) (string, error) {
 	if id, err := git(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD^{commit}"); err == nil && id != "" {
 		return id, nil
@@ -65,24 +65,24 @@ func settleMove(worktree string) {
 	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
 	b, err := os.ReadFile(mark)
 	if err != nil {
-		return // (done meanwhile)
+		return // done meanwhile
 	}
 	to := strings.TrimSpace(string(b))
 	_ = os.Remove(filepath.Join(filepath.Dir(mark), "index.lock"))
 	if _, err := git(worktree, "checkout", "--force", "--quiet", "--detach", to); err != nil {
-		return // (its mark kept: tried again next time)
+		return // its mark kept: tried again next time
 	}
 	settle(worktree)
 	_ = os.Remove(mark)
 }
 
 // Freshen: agent-freshen, the pool's idle worktrees of the repository at
-// repository moved to the target (see target), one a time, so a spawn
-// reusing one checks out little. A slot taken, or its tracked files
-// changed by hand, left be. Interrupted (deck closed, a kill): its mark
-// tells, the slot finished by the next spawn or Freshen (see settleMove).
-// One at a time: another under way, it does nothing; the target moved
-// while it ran, it goes again. What it did, a line a slot
+// repository moved to the target, one a time, so a spawn reusing one checks
+// out little. A slot taken, or its tracked files changed by hand, left be.
+// Interrupted (deck closed, a kill): its mark tells, the slot finished by
+// the next spawn or Freshen. One at a time: another under way, it does
+// nothing; the target moved while it ran, it goes again. What it did, a line
+// a slot
 //
 // Its usage: deck help agent-freshen (help/text/agent-freshen.txt)
 func Freshen(repository string, out io.Writer) error {
@@ -138,7 +138,7 @@ func freshenSlot(root string, n int, to string) string {
 		case !worktreeOf(root, wt):
 			return nil, "no worktree"
 		}
-		settleMove(wt) // (one interrupted: finished first)
+		settleMove(wt) // one interrupted: finished first
 		if head, _ := git(wt, "rev-parse", "HEAD"); head == to {
 			return nil, "there"
 		}
@@ -166,7 +166,7 @@ func freshenSlot(root string, n int, to string) string {
 	}
 	defer mark.Close()
 	cmd := exec.Command("git", "-C", wt, "checkout", "--quiet", "--detach", to)
-	cmd.ExtraFiles = []*os.File{mark} // (the lock held by git too: freshen killed, git still at it, no one settles behind it)
+	cmd.ExtraFiles = []*os.File{mark} // the lock held by git too: freshen killed, git still at it, no one settles behind it
 	if err := cmd.Run(); err != nil {
 		return "its checkout failed (finished by the next spawn)"
 	}

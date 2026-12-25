@@ -9,12 +9,12 @@ import (
 
 // The fake harness: its agent, deck agent fake (fakeagent.go), answers each
 // prompt by echoing it, so that TestFakeHarness checks the agent scripts
-// need nothing Claude's; the smallest adapter to start a real one from:
-// only what the contract requires (alive; its state told by
-// FakeAgent itself), and the transcript readers. No background sessions,
-// interrupts, handovers, busy turns, nor branding but its label: what
-// needs them goes without. Tools, for its permissions (see FakeAgent).
-// Its transcripts: JSON lines, {"kind": "prompt", "said" or "title", "text"}
+// need nothing Claude's; the smallest adapter to start a real one from: only
+// what the contract requires (alive; its state told by FakeAgent itself),
+// and the transcript readers. No background sessions, interrupts, handovers,
+// busy turns, nor branding but its label: what needs them goes without.
+// Tools, for its permissions. Its transcripts: JSON lines, {"kind":
+// "prompt", "said" or "title", "text"}
 
 // fakeDo: the fake harness's part what
 func fakeDo(what string, args ...string) (string, bool) {
@@ -49,7 +49,7 @@ func fakeAlive(pid string) bool {
 	return len(argv) == 3 && argv[1] == "agent" && argv[2] == "fake"
 }
 
-// fakeTools: the tools fake agent pid runs: its sleeps (see FakeAgent)
+// fakeTools: the tools fake agent pid runs: its sleeps
 func fakeTools(pid string) []string {
 	var out []string
 	for _, c := range children(pid) {

@@ -25,9 +25,9 @@ import (
 func (m *model) action(k string, r *board.Row) tea.Cmd {
 	run := func(name string, args ...string) { m.run(nil, name, args...) }
 	switch k {
-	case "t": // (neovim where it's checked out, see nvim.go)
+	case "t": // neovim where it's checked out, see nvim.go
 		return m.openNvim(r)
-	case "m", "M", "E": // (see settle.go)
+	case "m", "M", "E":
 		return m.settle(r, map[string]string{"m": "model", "M": "mode", "E": "effort"}[k])
 	case "T":
 		return m.adopt(r)
@@ -72,7 +72,7 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		run("agent-pr", append(args, r.Task, pr.Repo, itoa(pr.Number))...)
 	case "x":
 		return m.stop(r)
-	case "i": // what its agent asks, answered; else my notes on its work sent (see worknotes.go); else a prompt
+	case "i": // what its agent asks, answered; else my notes on its work sent; else a prompt
 		if q := m.requests[r.Session]; r.Session != "" && q != nil && m.answered[r.Session] != q.ID {
 			m.openAnswer(r.Session, q)
 			return nil
@@ -94,7 +94,7 @@ func (m *model) pushFor(r *board.Row) tea.Cmd {
 		m.warn("%s: not my PR", r.Label())
 		return nil
 	}
-	if r.Changed == 0 && !r.Unpushed { // (its checkout's, as local-work tells; none here: nothing either)
+	if r.Changed == 0 && !r.Unpushed { // its checkout's, as local-work tells; none here: nothing either
 		m.warn("%s: nothing to push", r.Label())
 		return nil
 	}
@@ -110,9 +110,8 @@ func (m *model) pushFor(r *board.Row) tea.Cmd {
 	return nil
 }
 
-// spawnFor: r's agent on its way (see spawning): its Agent tab shown at
-// once (see agentTabShown), switched to (r selected), its transcript
-// there once its session's up
+// spawnFor: r's agent on its way: its Agent tab shown at once, switched to
+// (r selected), its transcript there once its session's up
 func (m *model) spawnFor(r *board.Row, prompt string) {
 	m.spawns[r.Key] = m.now
 	delete(m.spawnsBelow, r.Key)
@@ -122,10 +121,10 @@ func (m *model) spawnFor(r *board.Row, prompt string) {
 	}
 }
 
-// toldAs: spawn (a spawn of r's agent on prompt, one of deck's own: f on
-// a ticket, an issue), its prompt told as label, as agent-pr's tasks are
-// (see agent_prompt_told, taskPrompts): its card, its transcript's turn
-// showing label, not its text (nil spawn: none, nothing told)
+// toldAs: spawn (a spawn of r's agent on prompt, one of deck's own: f on a
+// ticket, an issue), its prompt told as label, as agent-pr's tasks are: its
+// card, its transcript's turn showing label, not its text (nil spawn: none,
+// nothing told)
 func (m *model) toldAs(r *board.Row, prompt, label string, spawn tea.Cmd) tea.Cmd {
 	if spawn == nil {
 		return nil
@@ -150,7 +149,7 @@ func (m *model) spawnPrompt(r *board.Row) string {
 	if err != nil {
 		return ""
 	}
-	p := taskPrompt(strings.TrimSpace(string(data)), source.TaskPrompts()) // (what it stands for, see taskPrompts)
+	p := taskPrompt(strings.TrimSpace(string(data)), source.TaskPrompts()) // what it stands for, see taskPrompts
 	if p != "" {
 		m.spawnPrompts[r.Key] = p
 	}
@@ -172,7 +171,7 @@ func (m *model) agentTo(r *board.Row, task, repo, number string, args ...string)
 	if exited == nil {
 		return nil
 	}
-	prompt := "" // (--prompt: mine; else agent-pr's, its mark's: see spawnPrompt)
+	prompt := "" // --prompt: mine; else agent-pr's, its mark's: see spawnPrompt
 	if i := slices.Index(args, "--prompt"); i >= 0 && i+1 < len(args) {
 		prompt = args[i+1]
 	}
@@ -207,7 +206,7 @@ const spawnShown = 5 * time.Minute
 const spawnBelow = 20 * time.Second
 
 // spawning: whether r's agent is on its way, asked for here: until one's up
-// on it, or on a checkout of it, there to stay (see spawnBelow)
+// on it, or on a checkout of it, there to stay
 func (m *model) spawning(r *board.Row) bool {
 	at, ok := m.spawns[r.Key]
 	if !ok {
@@ -255,8 +254,8 @@ func unspawnedKey(r *board.Row) string {
 	return ""
 }
 
-// The egg in r's agent's place: on its way (see spawning), not started (see
-// unspawnedWhy: red), or none
+// The egg in r's agent's place: on its way, not started (see unspawnedWhy:
+// red), or none
 type egg int
 
 const (
@@ -338,7 +337,7 @@ type noteMsg struct {
 // spawn starts a command in a session of its own, its output nowhere; env:
 // added to its environment. exited: how it ended, then closed
 func spawn(env []string, name string, args ...string) (exited <-chan error, err error) {
-	line := source.Command(name, args...) // (one of deck's own commands, else on $PATH)
+	line := source.Command(name, args...) // one of deck's own commands, else on $PATH
 	if line == nil {
 		line = append([]string{name}, args...)
 	}
@@ -350,7 +349,7 @@ func spawn(env []string, name string, args ...string) (exited <-chan error, err 
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	done := make(chan error, 1) // (nobody waiting: let go all the same)
+	done := make(chan error, 1) // nobody waiting: let go all the same
 	go func() { done <- cmd.Wait(); close(done) }()
 	return done, nil
 }
@@ -398,12 +397,12 @@ func focusPage(url string) bool {
 	return err == nil && strings.Contains(string(out), "true")
 }
 
-// focusLua: the Lua focusPage has awesome run for url; false: none, url
-// not safe to put in it (see luaSafe)
+// focusLua: the Lua focusPage has awesome run for url; false: none, url not
+// safe to put in it
 func focusLua(url string) (string, bool) {
 	rest := strings.SplitN(strings.SplitN(strings.TrimPrefix(strings.TrimPrefix(url, "https://"), "http://"), "?", 2)[0], "#", 2)[0]
 	host, path, _ := strings.Cut(rest, "/")
-	path = "/" + path // (none: "/")
+	path = "/" + path // none: "/"
 	instance := host + "_" + strings.ReplaceAll(path, "/", "_")
 	pull, number := "", ""
 	if m := pullPath.FindStringSubmatch(path); m != nil {
@@ -532,8 +531,8 @@ func watchSettings(p *tea.Program) {
 }
 
 // watchTouched tells p what agents changed on GitHub, on Linear, as their
-// hook tells it (see source.TouchedDir): a file a session, renamed into
-// place (its dotted temporary left out)
+// hook tells it: a file a session, renamed into place (its dotted temporary
+// left out)
 func watchTouched(p *tea.Program) {
 	dir := source.TouchedDir()
 	_ = os.MkdirAll(dir, 0o755)
@@ -549,7 +548,7 @@ func watchTouched(p *tea.Program) {
 				continue
 			}
 			data, err := os.ReadFile(e.Name)
-			if err != nil { // (renamed away: its new name's event follows)
+			if err != nil { // renamed away: its new name's event follows
 				continue
 			}
 			kind, ids, _ := strings.Cut(strings.TrimSpace(string(data)), "\t")
@@ -567,9 +566,9 @@ type touchedMsg struct {
 }
 
 // gotTouched: the details of the rows an agent's change is about fetched
-// again at once (its own: its agent's rows, their checkouts'; the
-// tickets it named), not on their schedule; its rows' state as its
-// trackers tell it, rerun by its hook (see deck agent claude-changed)
+// again at once (its own: its agent's rows, their checkouts'; the tickets it
+// named), not on their schedule; its rows' state as its trackers tell it,
+// rerun by its hook
 func (m *model) gotTouched(msg touchedMsg) tea.Cmd {
 	for _, r := range m.rows {
 		mine := r.Session == msg.session || r.Parent != nil && r.Parent.Session == msg.session
@@ -590,7 +589,7 @@ func watchBoard(p *tea.Program, l *board.Loader) {
 		dirs[source.StateDir(t.Script)] = t.Script
 	}
 	watch(dirs, 30*time.Second, []string{"agents", "main"}, func(sources []string) {
-		rows, st := l.Load(append(sources, "main")...) // (its branch may have moved with them)
+		rows, st := l.Load(append(sources, "main")...) // its branch may have moved with them
 		p.Send(boardMsg{rows, st})
 	})
 }

@@ -215,9 +215,9 @@ func linearProjects(t *T, args []string) int {
 	return 0
 }
 
-// spaceTickets: a space's open tickets, then those closed lately, its
-// state types side by side: as JSON arrays (see pageJS); failing, as the
-// worst of them did (unconfigured, else failed)
+// spaceTickets: a space's open tickets, then those closed lately, its state
+// types side by side: as JSON arrays; failing, as the worst of them did
+// (unconfigured, else failed)
 func spaceTickets(ctx context.Context, t *T, me, by, id, space string) ([][]any, error) {
 	found := make([][][]any, len(states))
 	errs := make([]error, len(states))
@@ -291,7 +291,7 @@ func worst(errs []error) error {
 // ticketPatch: --ticket: those tickets, each as a full refresh would list
 // it, in its space (one of mine; else gone, its row dropped): their rows
 // replaced in the cache (added when missing), a full refresh under way
-// keeping them (see patches)
+// keeping them
 func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 	if len(ids) == 0 {
 		fmt.Fprintln(t.Errs, "Usage: linear-projects --ticket <id>…")
@@ -350,8 +350,8 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 	return 0
 }
 
-// ticketLine: a ticket's fields (see pageJS) as its record; cycles: each
-// team's current cycle, by team id (null: none; missing: unknown)
+// ticketLine: a ticket's fields as its record; cycles: each team's current
+// cycle, by team id (null: none; missing: unknown)
 func ticketLine(r []any, cycles map[string]any) (string, error) {
 	updated, e1 := linearEpoch(at(r, 0))
 	started, e2 := linearEpoch(at(r, 15))
@@ -417,7 +417,7 @@ func patchRows(cache, patches []string) []string {
 	return out
 }
 
-// tsvLine: fields as a record's line (see tsvField), tab separated
+// tsvLine: fields as a record's line, tab separated
 func tsvLine(fields []any) string {
 	strs := make([]string, len(fields))
 	for i, f := range fields {

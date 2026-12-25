@@ -17,15 +17,15 @@ import (
 	"deck/transcript"
 )
 
-// An agent run by deck's daemon (see deck/agentd), watched while its Agent
-// tab shows: what it's writing, as it writes it, under what its transcript
-// has already (written a block once whole). Its transcript stays the
-// tab's source: here, only what isn't in it yet
+// An agent run by deck's daemon, watched while its Agent tab shows: what
+// it's writing, as it writes it, under what its transcript has already
+// (written a block once whole). Its transcript stays the tab's source: here,
+// only what isn't in it yet
 
 // liveAgent: an agent watched
 type liveAgent struct {
 	session string
-	events  chan wire.Event // (closed: the daemon's gone, or it is)
+	events  chan wire.Event // closed: the daemon's gone, or it is
 	quit    func()
 
 	said    []string        // its messages whole, its transcript not read with them yet
@@ -62,7 +62,7 @@ const (
 // of the daemon's; no other. None behind neovim: out of sight, what it does
 // notified
 func (m *model) followLive() tea.Cmd {
-	if m.where == nil { // (the demo)
+	if m.where == nil { // the demo
 		return nil
 	}
 	session := ""
@@ -126,7 +126,7 @@ func (l *liveAgent) watch(done chan struct{}) {
 		if err != nil || r.Event != nil && !tell(*r.Event) {
 			return
 		}
-		if r.Event != nil && r.Event.Kind == wire.Ended { // (restarted, maybe: its next process watched anew, see followLive)
+		if r.Event != nil && r.Event.Kind == wire.Ended { // restarted, maybe: its next process watched anew, see followLive
 			return
 		}
 	}
@@ -162,11 +162,11 @@ func (l *liveAgent) next() tea.Msg {
 
 func (m *model) gotLive(msg liveMsg) tea.Cmd {
 	l := msg.l
-	if m.live != l { // (another's shown since)
+	if m.live != l { // another's shown since
 		return nil
 	}
 	for _, e := range msg.events {
-		if e.Parent != "" { // (a subagent's)
+		if e.Parent != "" { // a subagent's
 			continue
 		}
 		switch e.Kind {

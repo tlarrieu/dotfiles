@@ -41,7 +41,7 @@ drafts: reviews(states: PENDING, first: 1) { nodes { comments { totalCount } } }
 // StackQuery: a PullRequest's stack
 const StackQuery = "stackEntry { position stack { size } }"
 
-// Rollup: a commit's checks, as asked (see CIRollup)
+// Rollup: a commit's checks, as asked
 type Rollup = rollup
 
 // ReviewerNode: a review requested from (a User's login, a Team's slug)
@@ -116,7 +116,7 @@ type PR struct {
 			RequestedReviewer *ReviewerNode
 		}
 	}
-	Returned bool `json:"-"` // (review-queue's: back as changed since my review)
+	Returned bool `json:"-"` // review-queue's: back as changed since my review
 }
 
 // Opinion: a latest opinionated review
@@ -154,7 +154,7 @@ func latestChecks(env DetailsEnv, r *rollup) (checks []latest, statuses []*check
 		return nil, nil
 	}
 	all := append(slices.Clone(r.StatusCheckRollup.Head.Nodes), r.StatusCheckRollup.Tail.Nodes...)
-	slices.SortStableFunc(all, func(a, b checkNode) int { return cmpNil(a.ID, b.ID) }) // (unique_by(.id): sorted)
+	slices.SortStableFunc(all, func(a, b checkNode) int { return cmpNil(a.ID, b.ID) }) // unique_by(.id): sorted
 	all = slices.CompactFunc(all, func(a, b checkNode) bool { return cmpNil(a.ID, b.ID) == 0 })
 	runKey := func(c *checkNode) (key string, at *string, ok bool) {
 		if c.CheckSuite == nil || c.CheckSuite.WorkflowRun == nil {
@@ -337,7 +337,7 @@ func (p *PR) OpenComments(env DetailsEnv) []said {
 	return env.saidNodes(&openComments{Reviews: p.Reviews, Conversation: p.Conversation}, true)
 }
 
-// sentryURL: a Sentry issue's page, as a body links it (see SentryIDs)
+// sentryURL: a Sentry issue's page, as a body links it
 var sentryURL = regexp.MustCompile(`sentry\.io/(?:organizations/[^/]+/)?issues/([A-Za-z0-9-]+)`)
 var sentryFixes = regexp.MustCompile(`(?i)\b(?:fix(?:es|ed)?|resolve[sd]?)\s+([A-Z][A-Z0-9_]*-[0-9A-Z]+)`)
 
@@ -410,7 +410,7 @@ func (c *Client) SearchPRs(ctx context.Context, query, selection string) (string
 		if err := json.Unmarshal(r, &p); err != nil {
 			return "", nil, err
 		}
-		if seen[p.ID] { // (each once, should the search have changed in between)
+		if seen[p.ID] { // each once, should the search have changed in between
 			continue
 		}
 		seen[p.ID] = true

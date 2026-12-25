@@ -53,7 +53,7 @@ type (
 	}
 )
 
-// askMCP: session's agent asked what about its server name (see wire.Request)
+// askMCP: session's agent asked what about its server name
 func askMCP(sh func(string, ...string) (string, error), session, what, name string) (wire.Reply, error) {
 	return askAgentd(sh, "agent_mcp", session, what, name)
 }
@@ -88,7 +88,7 @@ func (m *model) mcpSaid(r *board.Row, what string) tea.Cmd {
 		n := 0
 		var failed []string
 		for _, s := range told.Servers {
-			if (s.Status == "disabled") != (do == "enable") { // (nothing to do there)
+			if (s.Status == "disabled") != (do == "enable") { // nothing to do there
 				continue
 			}
 			if _, err := askMCP(sh, session, do, s.Name); err != nil {
@@ -107,7 +107,7 @@ func (m *model) mcpSaid(r *board.Row, what string) tea.Cmd {
 // doMCP: session's agent told to do what with its server name
 func (m *model) doMCP(session, what, name string) tea.Cmd {
 	sh := m.sh
-	if what == "reconnect" || what == "enable" { // (a while, maybe)
+	if what == "reconnect" || what == "enable" { // a while, maybe
 		m.say("Connecting to %s…", name)
 	}
 	return func() tea.Msg {
@@ -184,7 +184,7 @@ func (m *model) pickMCP(r *board.Row, session string, s wire.Server) {
 		"disable":   {value: "disable", label: "Turn off", note: "in this directory, for its next agents too"},
 		"logout":    {value: "logout", label: "Sign out"},
 	}
-	remote := s.Transport != "" && s.Transport != "stdio" // (one run here: nothing to sign in to)
+	remote := s.Transport != "" && s.Transport != "stdio" // one run here: nothing to sign in to
 	var what []string
 	switch s.Status {
 	case "disabled":
@@ -197,10 +197,10 @@ func (m *model) pickMCP(r *board.Row, session string, s wire.Server) {
 		}
 		what = append(what, "reconnect", "disable")
 		if remote {
-			what = append(what, "logout") // (signing in again: once out, its end told then)
+			what = append(what, "logout") // signing in again: once out, its end told then
 		}
 	default:
-		what = []string{"reconnect", "disable"} // (its sign-in gone: told so, reconnected)
+		what = []string{"reconnect", "disable"} // its sign-in gone: told so, reconnected
 	}
 	var items []pickItem
 	for _, w := range what {
@@ -248,7 +248,7 @@ func (m *model) signInMCP(session, name string) tea.Cmd {
 		switch {
 		case err != nil:
 			return doneMsg{note: name + " not signed in to: " + firstLine(err.Error()), failed: true}
-		case told.URL == "": // (nothing to do in a browser)
+		case told.URL == "": // nothing to do in a browser
 		case !strings.HasPrefix(told.URL, "https://") && !strings.HasPrefix(told.URL, "http://"):
 			return doneMsg{note: name + " not signed in to: its page is no web page", failed: true}
 		default:
@@ -276,7 +276,7 @@ func (m *model) gotSigned(msg mcpSignedMsg) tea.Cmd {
 	return tea.Tick(signedEvery, func(time.Time) tea.Msg {
 		next := mcpSignedMsg{session: msg.session, name: msg.name, since: msg.since}
 		told, err := askMCP(sh, msg.session, "status", "")
-		if err != nil { // (its agent gone: no one to sign in)
+		if err != nil { // its agent gone: no one to sign in
 			return doneMsg{note: fmt.Sprintf("%s: can't tell whether it's signed in to: %v", msg.name, err), failed: true}
 		}
 		for _, s := range told.Servers {

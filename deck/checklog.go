@@ -19,8 +19,8 @@ import (
 // jobPage: a GitHub Actions job's page: its repository, its job's id
 var jobPage = regexp.MustCompile(`^https://github\.com/([^/]+/[^/]+)/actions/runs/\d+/job/(\d+)`)
 
-// logsMsg: the logs read, excerpted (see logExcerpt), by job page; failed:
-// those that couldn't be (read again with the details)
+// logsMsg: the logs read, excerpted, by job page; failed: those that
+// couldn't be (read again with the details)
 type logsMsg struct {
 	logs   map[string][]logLine
 	failed []string
@@ -131,7 +131,7 @@ func logExcerpt(raw string) []logLine {
 	var lines []string
 	for _, l := range strings.Split(raw, "\n") {
 		l = ansiSeq.ReplaceAllString(logStamp.ReplaceAllString(strings.TrimRight(l, "\r"), ""), "")
-		lines = append(lines, clean.String(strings.ReplaceAll(l, "\t", "  "))) // (what's left of other escapes too: the code tested prints it)
+		lines = append(lines, clean.String(strings.ReplaceAll(l, "\t", "  "))) // what's left of other escapes too: the code tested prints it
 	}
 	out := rspecExcerpt(lines)
 	if out == nil {

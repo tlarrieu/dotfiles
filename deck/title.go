@@ -2,11 +2,11 @@ package main
 
 import tea "github.com/charmbracelet/bubbletea"
 
-// deck's window's title tells what it shows: the details (always, beside
-// the list, or full), neovim given the terminal (see nvimUp)
+// deck's window's title tells what it shows: the details (always, beside the
+// list, or full), neovim given the terminal
 const (
 	detailsTitle = "deck · details"
-	nvimTitle    = "deck · nvim" // (then neovim's own)
+	nvimTitle    = "deck · nvim" // then neovim's own
 )
 
 // windowTitle: the title for what deck shows now
@@ -31,7 +31,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if up && !m.nvimUp {
 		cmd = tea.Batch(cmd, m.nvimGone())
 	}
-	m.watchPending() // (the pending work shown, as it is now)
+	m.watchPending() // the pending work shown, as it is now
 	if live := m.followLive(); live != nil {
 		cmd = tea.Batch(cmd, live)
 		m.drawn, m.reuse = false, false

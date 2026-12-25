@@ -12,13 +12,12 @@ import (
 )
 
 // Comments written here (a prompt, see openText), on a ticket (see
-// linear_comment) or a pull request (see github_comment), from the
-// Discussion tab: C a new one; in comment mode (see talk.go), c an answer
-// to the comment under the cursor. A ticket's thread: a reply in it. A
-// pull request's open thread: a reply in it; its conversation's
-// comments, its reviews' summaries (GitHub threads neither): a comment
-// quoting it, its author mentioned (but a bot). Its details fetched again
-// once it's posted
+// linear_comment) or a pull request, from the Discussion tab: C a new one;
+// in comment mode, c an answer to the comment under the cursor. A ticket's
+// thread: a reply in it. A pull request's open thread: a reply in it; its
+// conversation's comments, its reviews' summaries (GitHub threads neither):
+// a comment quoting it, its author mentioned (but a bot). Its details
+// fetched again once it's posted
 
 // answer: what a comment answers: a thread (its id: a ticket's first
 // comment's, a pull request's thread's), else a comment quoted (quote,
@@ -29,13 +28,13 @@ type answer struct {
 	thread string
 	quote  string
 	by     string
-	// A comment of mine to edit (see editComment): its id, its text, when
-	// it was written (the prompt's heading's)
+	// A comment of mine to edit: its id, its text, when it was written (the
+	// prompt's heading's)
 	edit, body, when string
 }
 
-// newComment: C on the Discussion tab (c there, none to put the cursor
-// on): a new comment on r, its box at the tab's bottom (see talkbox.go)
+// newComment: C on the Discussion tab (c there, none to put the cursor on):
+// a new comment on r, its box at the tab's bottom
 func (m *model) newComment(r *board.Row) tea.Cmd {
 	cmd := m.openComment(r, talkWhat(r))
 	if m.ask != nil {
@@ -45,8 +44,7 @@ func (m *model) newComment(r *board.Row) tea.Cmd {
 }
 
 // openReply: the reply to to (on r, what: its name), its box in comment
-// mode's tab, under the comment keyed key (see talkbox.go): in its
-// thread, else quoting it
+// mode's tab, under the comment keyed key: in its thread, else quoting it
 func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.Cmd {
 	cmd := m.openText(rowRef(r), "a comment, in markdown", nil)
 	a := m.ask
@@ -67,9 +65,8 @@ func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.
 }
 
 // draftReply: text, a reply in r's review thread thread, in my pending
-// review (see github_draft_reply): shown at once, a draft, submitted with
-// the rest (v); taken back if GitHub won't, its box's text kept (box nil:
-// none)
+// review: shown at once, a draft, submitted with the rest (v); taken back if
+// GitHub won't, its box's text kept (box nil: none)
 func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.Cmd {
 	pr := detailRow(r)
 	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Draft: true, Mine: true}
@@ -93,8 +90,8 @@ func (m *model) draftReply(r *board.Row, box *talkBox, thread, text string) tea.
 	}, "github_draft_reply", pr.Repo, itoa(pr.Number), thread, text)
 }
 
-// answerLead: a prompt's heading's lead, answering a (zero: a new
-// comment), dimmed before what it's on (see ask.lead)
+// answerLead: a prompt's heading's lead, answering a (zero: a new comment),
+// dimmed before what it's on
 func answerLead(a answer) string {
 	if a.thread != "" || a.quote != "" {
 		return dim.Render("reply on ")
@@ -177,10 +174,9 @@ func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 	return tea.Batch(cmd, read)
 }
 
-// sendComment: text, a new comment on r's pull request (its
-// conversation): shown at once, told sending (see sending) until GitHub
-// takes it, its details fetched again; taken back if GitHub won't, its
-// box's text kept (box nil: none)
+// sendComment: text, a new comment on r's pull request (its conversation):
+// shown at once, told sending until GitHub takes it, its details fetched
+// again; taken back if GitHub won't, its box's text kept (box nil: none)
 func (m *model) sendComment(r *board.Row, box *talkBox, text string) tea.Cmd {
 	pr := detailRow(r)
 	c := comment{Author: m.myAuthor(r), Body: text, At: m.now, Mine: true, Sending: true}
@@ -192,8 +188,8 @@ func (m *model) sendComment(r *board.Row, box *talkBox, text string) tea.Cmd {
 	}, "github_comment", pr.Repo, itoa(pr.Number), text)
 }
 
-// postComment: text posted on r, in thread (a ticket's; "": none), its details fetched
-// again after (see commentedMsg); not taken: its box's text kept (box nil:
+// postComment: text posted on r, in thread (a ticket's; "": none), its
+// details fetched again after; not taken: its box's text kept (box nil:
 // none)
 func (m *model) postComment(r *board.Row, box *talkBox, what, thread, text string) tea.Cmd {
 	sh := m.sh
@@ -227,10 +223,10 @@ func (m *model) post(r *board.Row, call func() (string, error), failed string, u
 // commentedMsg: a comment posted (or failing: told), its row released, its
 // details (shown) fetched again
 type commentedMsg struct {
-	key, row, note string // (note: why, failed)
+	key, row, note string // note: why, failed
 	failed         bool
-	rerun          []string // its row's trackers (see commentTrackers)
-	undo           func()   // failed: what was shown at once taken back (see talkChange)
+	rerun          []string // its row's trackers
+	undo           func()   // failed: what was shown at once taken back
 }
 
 // commentTrackers: the trackers telling r's row (whether it needs me),
@@ -253,7 +249,7 @@ func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 	// Failed too: its details fetched again all the same, GitHub's own told
 	// (not what was shown, taken back)
 	var rerun tea.Cmd
-	if len(msg.rerun) > 0 { // (behind: its row reloads as their caches change, held no longer)
+	if len(msg.rerun) > 0 { // behind: its row reloads as their caches change, held no longer
 		run := m.refresh(msg.rerun...)
 		rerun = func() tea.Msg { run(); return nil }
 	}

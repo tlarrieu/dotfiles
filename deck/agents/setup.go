@@ -16,10 +16,9 @@ import (
 // agent, not before it: the agent starts at once, the setup meanwhile.
 // agent-spawn writes <git dir>/agent-setup.pending, then the agent's shell
 // runs Setup in the background (DECK_SETUP: that git dir, exported); it
-// takes <git dir>/agent-setup.lock, removes .pending, runs the hook and
-// lets go. The agent's shell commands wait for it (see SetupWait: a
-// PreToolUse hook, on Bash), and agent-sweep leaves a worktree being set
-// up be (see settingUp)
+// takes <git dir>/agent-setup.lock, removes .pending, runs the hook and lets
+// go. The agent's shell commands wait for it, and agent-sweep leaves a
+// worktree being set up be
 
 // setupPendingFor: how long a .pending file is waited for, its setup never
 // started (its shell gone before)
@@ -68,10 +67,10 @@ func runSetup(gitDir, hook, primary, dir string, env ...string) (string, error) 
 	return logFile, nil
 }
 
-// setupFor: the hook a worktree's setup runs: a reused one, set up
-// before (agent-setup.done in its git dir, see runSetup), its hook's
-// refresh (<hook>.refresh: what a new commit needs, the rest there
-// already) if there's one; else the full hook (see setupHook)
+// setupFor: the hook a worktree's setup runs: a reused one, set up before
+// (agent-setup.done in its git dir, see runSetup), its hook's refresh
+// (<hook>.refresh: what a new commit needs, the rest there already) if
+// there's one; else the full hook
 func setupFor(primary, gitDir string, reused bool) string {
 	hook := setupHook(primary)
 	refresh := hook + ".refresh"
@@ -93,7 +92,7 @@ func Setup(args []string) int {
 	signal.Ignore(syscall.SIGHUP)
 	dir, _ := os.Getwd()
 	logFile, err := runSetup(gitDir, hook, primary, dir)
-	settle(dir) // (its index settled for the next reuse's check, see unchanged)
+	settle(dir) // its index settled for the next reuse's check, see unchanged
 	if logFile == "" {
 		return 1
 	}
@@ -106,8 +105,8 @@ func Setup(args []string) int {
 }
 
 // SetupWait: deck agent setup-wait: while the worktree of $DECK_SETUP (its
-// git dir) is being set up (see Setup), waiting for it: a shell command of
-// its agent's runs once it's done (a PreToolUse hook's)
+// git dir) is being set up, waiting for it: a shell command of its agent's
+// runs once it's done (a PreToolUse hook's)
 func SetupWait() int {
 	gitDir := os.Getenv("DECK_SETUP")
 	if gitDir == "" {

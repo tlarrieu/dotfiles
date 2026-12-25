@@ -23,10 +23,10 @@ import (
 
 // The daemon's agents outlive it, two ways. Its program built anew (deck
 // agentd upgrade, just build's): it runs the new one in its place (exec:
-// same process, so its children stay its), their pipes and its socket
-// left open, what it knows of them in a file (handed): they notice
-// nothing, at work or not. Crashed, or stopped: they end with it, the next
-// daemon resuming their sessions (see wire.Kept)
+// same process, so its children stay its), their pipes and its socket left
+// open, what it knows of them in a file (handed): they notice nothing, at
+// work or not. Crashed, or stopped: they end with it, the next daemon
+// resuming their sessions
 
 // handed: what one program leaves the next, file descriptors by number
 type handed struct {
@@ -40,7 +40,7 @@ type handedAgent struct {
 	Turn    []Event
 	Said    string
 	Asks    []wire.Ask
-	Left    []byte // (read of its stdout, not a line yet)
+	Left    []byte // read of its stdout, not a line yet
 	Errs    []byte
 	Adapter json.RawMessage
 	Options wire.Options
@@ -63,7 +63,7 @@ func (d *daemon) handOver(l *net.UnixListener, lock *os.File) error {
 		return fmt.Errorf("the new build doesn't run: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	if !d.gate.TryLock() {
-		for range 100 { // (requests under way: a stop's, 5 seconds at most)
+		for range 100 { // requests under way: a stop's, 5 seconds at most
 			time.Sleep(100 * time.Millisecond)
 			if d.gate.TryLock() {
 				err = nil
@@ -76,7 +76,7 @@ func (d *daemon) handOver(l *net.UnixListener, lock *os.File) error {
 		}
 	}
 	d.mu.Lock()
-	if d.closing { // (its agents told to end)
+	if d.closing { // its agents told to end
 		d.mu.Unlock()
 		d.gate.Unlock()
 		return errors.New("the daemon is stopping")
@@ -95,7 +95,7 @@ func (d *daemon) handOver(l *net.UnixListener, lock *os.File) error {
 	}
 
 	h := handed{}
-	failed := func(err error) { // (they're read no more: the next daemon resumes them)
+	failed := func(err error) { // they're read no more: the next daemon resumes them
 		fmt.Fprintln(os.Stderr, "deck agentd: not handed over: "+err.Error())
 		os.Exit(1)
 	}
@@ -123,9 +123,9 @@ func (d *daemon) handOver(l *net.UnixListener, lock *os.File) error {
 	if err := os.WriteFile(file, b, 0o600); err != nil {
 		failed(err)
 	}
-	time.Sleep(100 * time.Millisecond) // (the last answers written)
+	time.Sleep(100 * time.Millisecond) // the last answers written
 	err = syscall.Exec(self, []string{self, "agentd"}, append(os.Environ(), handVar+"="+file))
-	for _, f := range []any{socket, lock, l, all} { // (not collected before, which would close them)
+	for _, f := range []any{socket, lock, l, all} { // not collected before, which would close them
 		runtime.KeepAlive(f)
 	}
 	failed(err)
@@ -172,7 +172,7 @@ func (a *agent) freeze() (handedAgent, bool) {
 	}
 	close(a.tells)
 	<-a.told
-	a.mu.Lock() // (for good)
+	a.mu.Lock() // for good
 	return handedAgent{Info: a.info, Kept: a.kept, Turn: a.turn, Said: a.said, Asks: a.asks, Left: a.left, Errs: []byte(a.errs.last()),
 		Adapter: a.adapter.keep(), Options: a.options, Notes: a.notes, Pipes: [3]int{inherited(a.stdin), inherited(a.stdout), inherited(a.stderr)}}, true
 }
@@ -194,7 +194,7 @@ func thaw(f handedAgent) (*agent, error) {
 	_ = a.stdout.SetReadDeadline(time.Time{})
 	a.run()
 	a.mu.Lock()
-	a.look() // (what the program before us may not have known to)
+	a.look() // what the program before us may not have known to
 	if a.info.Window == 0 {
 		a.measure()
 	}
@@ -252,7 +252,7 @@ func (d *daemon) resume() {
 			defer all.Done()
 			// (what's left of it, the daemon killed: its session is one's)
 			end(k.PID, k.Harness)
-			if agents.Alive(k.ID) { // (resumed in a terminal meanwhile)
+			if agents.Alive(k.ID) { // resumed in a terminal meanwhile
 				wire.Forget(k.ID)
 				return
 			}
@@ -332,7 +332,7 @@ func (d *daemon) adopt(session string) (*agent, error) {
 	}
 	proc := "/proc/" + s.Get("pid")
 	k := wire.Kept{ID: session, Session: session, Harness: h, State: s.Get("state"), Adopted: true}
-	if _, err := agents.HarnessDo(h, "interrupted", s.Get("transcript")); err == nil && k.State != "done" { // (no hook tells)
+	if _, err := agents.HarnessDo(h, "interrupted", s.Get("transcript")); err == nil && k.State != "done" { // no hook tells
 		k.State = "idle"
 	}
 	k.Started, _ = strconv.ParseInt(s.Get("started"), 10, 64)
@@ -366,11 +366,11 @@ func (d *daemon) adopt(session string) (*agent, error) {
 	if _, err := agents.HarnessDo(h, "busy", s.Get("pid")); err == nil {
 		k.Busy = true
 	}
-	if err := ad.resumable(session, k.Dir); err != nil && k.State != "idle" { // (never prompted: a new one)
+	if err := ad.resumable(session, k.Dir); err != nil && k.State != "idle" { // never prompted: a new one
 		return nil, err
 	}
 
-	if err := k.Keep(); err != nil { // (before it ends: its worktree not swept)
+	if err := k.Keep(); err != nil { // before it ends: its worktree not swept
 		return nil, err
 	}
 	end(pid, h)

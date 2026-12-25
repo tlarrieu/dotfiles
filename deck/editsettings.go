@@ -9,11 +9,10 @@ import (
 	"deck/settings"
 )
 
-// ctrl+, (kitty sends alt+, for it in deck: Bubble Tea can't tell it from
-// a comma, see config/kitty/keymaps.conf): deck's settings in neovim, the
-// file created first when missing (every setting unset, see
-// settings.Ensure); deck back once it quits, the settings applied as
-// they're written (see watchSettings)
+// ctrl+, (kitty sends alt+, for it in deck: Bubble Tea can't tell it from a
+// comma, see config/kitty/keymaps.conf): deck's settings in neovim, the file
+// created first when missing (every setting unset, see settings.Ensure);
+// deck back once it quits, the settings applied as they're written
 
 // settingsEdited: neovim quit, the settings edited (err: its status, if
 // not 0)

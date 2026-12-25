@@ -29,10 +29,10 @@ import (
 
 // A confirmation: y confirms, n (esc, q) cancels; Enter does nothing
 type confirm struct {
-	about string // the row it's about (its syncKey): closed once it's gone (see dropStale)
-	title string // styled (see headed)
+	about string // the row it's about (its syncKey): closed once it's gone
+	title string // styled
 	lines []string
-	said  []said // drawn in cards under them (see saidLines)
+	said  []said // drawn in cards under them
 	yes   string // what y does, asked as a question ("": nothing asked, only told: any key closes it)
 	onYes func() tea.Cmd
 	or    []confirmOr // what else its keys do, told between y and n
@@ -54,28 +54,28 @@ type skill struct {
 // (/name), picked from the list under the input
 type ask struct {
 	// Inline (pane): in the Agent tab of the row (its key) whose agent's
-	// (session) it is, not a dialog (see inline.go); opened for it in a
-	// narrow window, the details full (back: to the list once closed)
+	// (session) it is, not a dialog; opened for it in a narrow window, the
+	// details full (back: to the list once closed)
 	pane         bool
 	session, row string
 	back         bool
 	heading      string
 	lead         string         // before its heading, styled (dimmed, see openAgentAsk)
-	input        textarea.Model // a line, growing with what's typed (see fit)
+	input        textarea.Model // a line, growing with what's typed
 	skills       []skill
-	told         bool                      // (those its agent told: see commandsMsg)
+	told         bool                      // those its agent told: see commandsMsg
 	dir          string                    // where its agent starts (its skills: see skillsIn)
 	sel          int                       // the skill picked, -1: none
-	submit       func(text string) tea.Cmd // its images as "(image: <path>)" (see inline)
-	images       []string                  // pasted, [Image #n] the nth (see images.go)
-	fitted       string                    // what the input held when last fit (see fit)
+	submit       func(text string) tea.Cmd // its images as "(image: <path>)"
+	images       []string                  // pasted, [Image #n] the nth
+	fitted       string                    // what the input held when last fit
 	// To an agent at work: what to send instead, cut at its images (see
 	// pieces)
 	live  func(pieces []piece) tea.Cmd
-	plain bool // text alone (see openText)
-	bash  bool // inline, a shell command (see bashKey): ! typed first, as Claude Code's
-	// Inline: the rows its box took, unfocused, as it opened (see
-	// agentBox): kept, what it grows by drawn over (see paneBody)
+	plain bool // text alone
+	bash  bool // inline, a shell command: ! typed first, as Claude Code's
+	// Inline: the rows its box took, unfocused, as it opened (see agentBox):
+	// kept, what it grows by drawn over
 	reserved int
 	// My prompts to its agent, gone back to (ctrl+p, see history.go)
 	past  history
@@ -86,18 +86,17 @@ type ask struct {
 	// In comment mode's tab, under a comment or in its place (a reply,
 	// an edit: see talkbox.go), not a dialog; nil: a dialog
 	talk *talkBox
-	// Where it was, before it had to be a dialog (see ask.box)
+	// Where it was, before it had to be a dialog
 	wasIn *talkBox
 	// A comment's: who it can mention, asked once needed (folks: as told),
-	// the match picked, the @word it's for (see mentions), the one whose
-	// list esc closed (see mentionAt)
+	// the match picked, the @word it's for, the one whose list esc closed
 	people      func() []person
 	folks       []person
 	mentionSel  int
 	mentionQ    string
 	mentionShut string
-	// The emojis listed as a :word's typed (see emoji.go): the one picked,
-	// the :word they're for, the one whose list esc closed
+	// The emojis listed as a :word's typed: the one picked, the :word
+	// they're for, the one whose list esc closed
 	emojiSel          int
 	emojiQ, emojiShut string
 }
@@ -110,12 +109,11 @@ type (
 		note    string
 		failed  bool
 		nothing bool   // nothing to do, why: said, not told
-		undo    func() // failed: what to put back (see postReview)
+		undo    func() // failed: what to put back
 		rerun   []string
-		// The row it was about (see syncKey): the rerun refreshes it
-		// alone, at once (whatever refresh is under way: the trackers' locks
-		// run it after theirs), marked until it's over (see syncing), no
-		// refresh told
+		// The row it was about: the rerun refreshes it alone, at once
+		// (whatever refresh is under way: the trackers' locks run it after
+		// theirs), marked until it's over, no refresh told
 		key string
 		// What was saved, on that row at once: until its rerun ends (see
 		// setRows)
@@ -140,9 +138,9 @@ func syncKey(r *board.Row) string {
 	return r.Key
 }
 
-// workOn runs op, about r's row, in the background: the loading bar on
-// the row meanwhile (on every row showing what it's about, see syncKey),
-// then through its rerun (see doneMsg.key), nothing in the status line
+// workOn runs op, about r's row, in the background: the loading bar on the
+// row meanwhile (on every row showing what it's about, see syncKey), then
+// through its rerun, nothing in the status line
 func (m *model) workOn(r *board.Row, op func() tea.Msg) tea.Cmd {
 	key := syncKey(r)
 	m.hold(key)
@@ -156,7 +154,7 @@ func (m *model) workOn(r *board.Row, op func() tea.Msg) tea.Cmd {
 	})
 }
 
-// hold marks a row being worked on (see syncing), release once that's over
+// hold marks a row being worked on, release once that's over
 func (m *model) hold(key string) {
 	if m.syncing == nil {
 		m.syncing = map[string]int{}
@@ -165,7 +163,7 @@ func (m *model) hold(key string) {
 }
 
 func (m *model) release(key string) {
-	if m.syncing[key] == 0 { // (not held)
+	if m.syncing[key] == 0 { // not held
 		return
 	}
 	if m.syncing[key]--; m.syncing[key] <= 0 {
@@ -173,7 +171,7 @@ func (m *model) release(key string) {
 	}
 }
 
-// busyOn: r's row worked on already (see workOn): said
+// busyOn: r's row worked on already: said
 func (m *model) busyOn(r *board.Row) bool {
 	if m.syncing[syncKey(r)] == 0 {
 		return false
@@ -204,7 +202,7 @@ func (m *model) merge(r *board.Row) tea.Cmd {
 		return m.workOn(r, func() tea.Msg {
 			out, err := m.sh("queue_concerns", cmp.Or(g.CI, "-"), cmp.Or(g.Review, "-"), cmp.Or(g.State, "-"), itoa(g.Threads),
 				itoa(g.Comments), r.Repo, itoa(r.Number), cmp.Or(g.Teams, "-"))
-			if err != nil { // (what's in its way unknown: not queued blind)
+			if err != nil { // what's in its way unknown: not queued blind
 				return doneMsg{note: fmt.Sprintf("%s#%d: not added to the merge queue, its checks before it failed: %v", r.Repo, r.Number, err), failed: true}
 			}
 			var concerns []string
@@ -247,7 +245,7 @@ func (m *model) concerns(r *board.Row, concerns []string) tea.Cmd {
 	if m.dialogOpen(fmt.Sprintf("#%d's check before queueing", r.Number)) {
 		return nil
 	}
-	// The comments (see github.Excerpt): JSON lines, in cards
+	// The comments: JSON lines, in cards
 	var lines []string
 	var comments []said
 	for _, l := range concerns {
@@ -333,7 +331,7 @@ func (m *model) stop(r *board.Row) tea.Cmd {
 }
 
 // adopt: T: the agent on r, one in a terminal, taken over, once confirmed:
-// stopped there, its session resumed by deck's daemon (see deck agentd adopt)
+// stopped there, its session resumed by deck's daemon
 func (m *model) adopt(r *board.Row) tea.Cmd {
 	switch {
 	case r.Session == "":
@@ -403,8 +401,8 @@ func harness() string {
 
 // i: a prompt for the agent on the row (once its turn is over), else a new
 // agent on that first prompt: on its pull request, else in its worktree,
-// else in its repository. Where it goes (the agent on it, whether it's
-// free, the clone): found off the loop (see promptPlan), then asked
+// else in its repository. Where it goes (the agent on it, whether it's free,
+// the clone): found off the loop, then asked
 func (m *model) prompt(r *board.Row) tea.Cmd {
 	if r.Session == "" && r.Issue != nil {
 		return m.promptIssue(r)
@@ -420,7 +418,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 		// Checked out: there; else the agent on it, wherever it works
 		if p.session == "" && task != "" && r.At == "" {
 			var err error
-			if p.session, err = sh("pr_agent", pr); err != nil { // (the agents unknown: not one more on it blind)
+			if p.session, err = sh("pr_agent", pr); err != nil { // the agents unknown: not one more on it blind
 				return doneMsg{note: pr + ": its agent unknown, the agents not listed: " + err.Error(), failed: true}
 			}
 		}
@@ -461,7 +459,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 	r := p.row
 	task, repo, number := r.Task, detailRow(r).Repo, itoa(detailRow(r).Number)
 	pr := repo + "#" + number
-	if !(p.session == "" && task != "" && p.spawning) && m.dialogOpen("The prompt") { // (spawning: no dialog)
+	if !(p.session == "" && task != "" && p.spawning) && m.dialogOpen("The prompt") { // spawning: no dialog
 		return nil
 	}
 	var at []string
@@ -473,19 +471,19 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 			return nil
 		}
 		sel := m.selected()
-		here := sel != nil && sel.Key == r.Key // (still the row shown: inline, in its Agent tab)
+		here := sel != nil && sel.Key == r.Key // still the row shown: inline, in its Agent tab
 		if !freeEnough(p.busy) || p.busy != "" && !here {
 			m.warn("The agent is %s (see its Agent tab)", p.busy)
 			return nil
 		}
-		if here { // (at work: queued)
+		if here { // at work: queued
 			return m.openInline(r, session, p.dir, p.busy != "")
 		}
 		what := r.Label()
 		if task != "" {
 			what = pr
 		}
-		cmd := m.openAgentAsk("agent on ", what, p.dir, nil) // (as a new agent's: its glyph, its heading)
+		cmd := m.openAgentAsk("agent on ", what, p.dir, nil) // as a new agent's: its glyph, its heading
 		m.ask.live = func(pieces []piece) tea.Cmd {
 			return m.workOn(r, func() tea.Msg {
 				if err := m.sendPieces(session, pieces); err != nil {
@@ -553,7 +551,7 @@ func (m *model) sendPieces(session string, pieces []piece) error {
 			fn = "agent_shell"
 		case p.image:
 			args = append(args, p.text)
-			text += fmt.Sprintf("[Image #%d]", len(args)-2) // (where it was, told as Claude Code does: its own number, in the order they're sent)
+			text += fmt.Sprintf("[Image #%d]", len(args)-2) // where it was, told as Claude Code does: its own number, in the order they're sent
 		default:
 			text += p.text
 		}
@@ -604,9 +602,8 @@ func headed(lead, subject string, more ...string) string {
 	return out + strings.Join(more, "")
 }
 
-// openAgentAsk: a prompt for an agent, a new one's first (see openAsk),
-// its heading lead dimmed before what it's for, gAgents before its first
-// line in place of ❯
+// openAgentAsk: a prompt for an agent, a new one's first, its heading lead
+// dimmed before what it's for, gAgents before its first line in place of ❯
 func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
 	cmd := m.openAsk(heading, dir, submit)
 	m.ask.lead = dim.Render(lead)
@@ -626,7 +623,7 @@ func (a *ask) styleCursor() {
 // glyphPrompt: glyph before a's first line in place of ❯ (gAgents: a
 // prompt for an agent; gComment: a comment, as the Discussion tab's box)
 func (a *ask) glyphPrompt(glyph string) {
-	a.input.SetPromptFunc(3, func(line int) string { // (two cells wide, a space more: as a comment box's, see boxIn)
+	a.input.SetPromptFunc(3, func(line int) string { // two cells wide, a space more: as a comment box's, see boxIn
 		if line == 0 {
 			return glyph + "  "
 		}
@@ -662,7 +659,7 @@ func promptInput(placeholder string) textarea.Model {
 	in.FocusedStyle.CursorLine = lipgloss.NewStyle()
 	in.FocusedStyle.Prompt = plain()
 	in.FocusedStyle.Placeholder, in.BlurredStyle.Placeholder = dim, dim
-	// The terminal's cursor, not a block (see cursor.go)
+	// The terminal's cursor, not a block
 	in.Cursor.SetMode(cursor.CursorStatic)
 	in.Cursor.Style = plain().Transform(markCursor)
 	in.SetWidth(80)
@@ -682,7 +679,7 @@ type askMsg struct {
 // starting so: enter runs the first), none once it's a prompt
 func (a *ask) shown() []skill {
 	v := a.input.Value()
-	if v == "" || a.bash || a.recalled() { // (once / is typed; a shell command, a prompt gone back to: none)
+	if v == "" || a.bash || a.recalled() { // once / is typed; a shell command, a prompt gone back to: none
 		return nil
 	}
 	if v != "" && (!strings.HasPrefix(v, "/") || strings.ContainsAny(v, " \t\n")) {
@@ -711,24 +708,24 @@ func (a *ask) shown() []skill {
 func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 	a := m.ask
 	shown := a.shown()
-	if a.mentionKey(msg) || a.emojiKey(msg) { // (the people to mention listed: see mention.go; the emojis, emoji.go)
+	if a.mentionKey(msg) || a.emojiKey(msg) { // the people to mention listed: see mention.go; the emojis, emoji.go
 		return nil
 	}
-	if a.bashKey(msg) { // (! first: a shell command, see inline.go)
+	if a.bashKey(msg) { // ! first: a shell command, see inline.go
 		return nil
 	}
 	switch msg.String() {
-	case "shift+tab": // its agent's next mode (see settle.go), as in Claude Code
+	case "shift+tab": // its agent's next mode, as in Claude Code
 		if a.pane {
 			return m.nextMode(a.session)
 		}
 		return nil
 	case "esc":
-		if a.pane { // (what's typed kept, see closeInline)
+		if a.pane { // what's typed kept, see closeInline
 			m.closeInline()
 			return nil
 		}
-		m.keepTalkDraft(a) // (comment mode's box: what's typed kept, see talkbox.go)
+		m.keepTalkDraft(a) // comment mode's box: what's typed kept, see talkbox.go
 		m.closeTalkBox(a)
 		m.ask = nil
 		return nil
@@ -743,7 +740,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 			}
 			return nil
 		}
-	case "ctrl+v": // an image, else text (see pasteImage); text alone: the input's own
+	case "ctrl+v": // an image, else text; text alone: the input's own
 		if !a.plain {
 			return func() tea.Msg { return askMsg{a, pasteImage()} }
 		}
@@ -785,7 +782,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		if text == "" && !a.empty {
 			return nil
 		}
-		if what, value, ok := setting(text); ok && a.pane && agents.InDaemon(a.session) { // (picked here, or said)
+		if what, value, ok := setting(text); ok && a.pane && agents.InDaemon(a.session) { // picked here, or said
 			a.input.SetValue("")
 			m.closeInline()
 			switch what {
@@ -804,12 +801,12 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		if a.back {
 			m.detailFull = false
 		}
-		if a.pane { // (what it shows pending: what's sent, a skill picked too, a shell command after its !)
+		if a.pane { // what it shows pending: what's sent, a skill picked too, a shell command after its !
 			a.input.SetValue(a.marked(text))
 		}
 		if a.live != nil {
 			pieces := a.pieces(text)
-			if a.bash { // (its ! typed, as a key: see sendPieces)
+			if a.bash { // its ! typed, as a key: see sendPieces
 				pieces = append([]piece{{text: "!", typed: true}}, pieces...)
 			}
 			return a.live(pieces)
@@ -817,7 +814,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		return a.submit(a.inline(text))
 	}
 	cmd := a.update(msg)
-	if msg.Type == tea.KeyRunes && strings.HasSuffix(string(msg.Runes), ":") { // (a :name: typed whole: its emoji)
+	if msg.Type == tea.KeyRunes && strings.HasSuffix(string(msg.Runes), ":") { // a :name: typed whole: its emoji
 		a.emojiClosed()
 	}
 	a.pickFirst()
@@ -985,7 +982,7 @@ func (m *model) viewConfirm(width int) string {
 	}
 	for _, s := range c.said {
 		said := saidLines(s, inner-4, m.now, confirmBodyLines)
-		if len(said) > 1 { // (its head ruled off, as the Discussion tab's cards, see discussionStops)
+		if len(said) > 1 { // its head ruled off, as the Discussion tab's cards, see discussionStops
 			said = slices.Insert(said, 1, cardRule)
 		}
 		lines = append(lines, cardBox(said, inner)...)
@@ -1004,14 +1001,13 @@ const skillsShown = 6
 
 func (m *model) viewAsk(width, height int) string {
 	a := m.ask
-	inner := min(width-8, 96) // (its cards' width: the input's, 4 less, see cardBox)
+	inner := min(width-8, 96) // its cards' width: the input's, 4 less, see cardBox
 	a.input.SetWidth(max(inner-4, 1))
 	a.fit()
 	found := a.mentions()
-	// No keys told (? tells them). Its input in a card, as the Agent
-	// tab's inline prompt (see promptCard); what's listed in one too:
-	// the people to mention, else the emojis, else the skills (once /
-	// is typed), the one picked
+	// No keys told (? tells them). Its input in a card, as the Agent tab's
+	// inline prompt; what's listed in one too: the people to mention, else
+	// the emojis, else the skills (once / is typed), the one picked
 	var listed []string
 	switch picks := a.emojiPicks(); {
 	case len(found) > 0:
@@ -1071,12 +1067,12 @@ func (a *ask) skillLines(width int) []string {
 	from := max(0, a.sel-(skillsShown-1))
 	for i := from; i < min(len(shown), from+skillsShown); i++ {
 		s := shown[i]
-		name := pad("/"+s.name, longest) // (no mark before it: its row shaded tells the cursor)
+		name := pad("/"+s.name, longest) // no mark before it: its row shaded tells the cursor
 		if i == a.sel {
 			name = accent.Render(name)
 		}
 		line := name + "  " + dim.Render(cut(s.description, max(width-longest-2, 1)))
-		if i == a.sel { // (shaded, as the list's)
+		if i == a.sel { // shaded, as the list's
 			line = shade(line, width, cursorRow)
 		}
 		lines = append(lines, line)

@@ -44,17 +44,17 @@ const (
 	gThread         = "" // cod code review: a review thread (on lines of code), apart from comments
 	gStack          = "󰌨" // md layers: a stacked pull request's place in its stack
 	gComment        = "" // cod comment: a comment, a review's summary (on no line)
-	gPaperclip      = "󰏢" // md paperclip: a file attached (see fileNode)
-	gReply          = "󰼠" // md reply outline: a reply in a review thread (see threadTalk)
+	gPaperclip      = "󰏢" // md paperclip: a file attached
+	gReply          = "󰼠" // md reply outline: a reply in a review thread
 	gDraftComment   = "" // cod pencil: in my pending review
-	gCommit         = "" // cod git commit: a push's commits (see pushCard)
+	gCommit         = "" // cod git commit: a push's commits
 	gForcePush      = "" // cod repo force push
-	gSending        = "󱅥" // md send outline: mine, GitHub's answer awaited (see sending)
-	gPromptQueued   = "" // cod layers: my prompt waiting for its agent's turn to end (see promptTail)
-	gThinking       = "󰧑" // md brain: an agent at work (see agentTab)
-	gPrompt         = "󰝗" // md format quote open: a prompt of mine, atop its turn's card (see turnsIn)
-	gDiscard        = "󰆇" // md comment remove outline: my pending review discarded (see submit.go)
-	gAnnotation     = "" // cod note: my note on a row (see notes.go)
+	gSending        = "󱅥" // md send outline: mine, GitHub's answer awaited
+	gPromptQueued   = "" // cod layers: my prompt waiting for its agent's turn to end
+	gThinking       = "󰧑" // md brain: an agent at work
+	gPrompt         = "󰝗" // md format quote open: a prompt of mine, atop its turn's card
+	gDiscard        = "󰆇" // md comment remove outline: my pending review discarded
+	gAnnotation     = "" // cod note: my note on a row
 	gMain           = ""
 	gUnpushed       = "󰄝"
 	gChangesLocal   = "󰴓"
@@ -62,7 +62,7 @@ const (
 	gAgentDone      = "󱜙"
 	gAgentAttention = "󱚟"
 	gAgentSpawning  = "󱏲"
-	gAgentSilent    = "󱚠" // nothing said yet (see agentTab)
+	gAgentSilent    = "󱚠" // nothing said yet
 
 	// Sentry's issues: their level, their substatus, their events today
 	// and users
@@ -72,8 +72,7 @@ const (
 	gEscalating = "󰔵" // md trending up
 	gOngoing    = "󰅐" // md clock outline
 	// A row under another, linked to it (a checkout of it, a ticket or an
-	// issue it links): as a tree draws it, the last one of its unit's
-	// corner (see linkMark)
+	// issue it links): as a tree draws it, the last one of its unit's corner
 	gLinkTee  = "├─"
 	gLinkLast = "╰─"
 	gEvents   = "󰐰" // md pulse
@@ -99,8 +98,8 @@ const (
 	gDue              = "󰃰" // md calendar clock
 	gProgress         = "󰦕" // md progress check: its sub-issues done, of all
 	gProject          = "󰉖" // md folder outline: a project's
-	gZero             = "󰬹" // md numeric 0: a pill's count of none (see pillCount)
-	gNinePlus         = "󰿮" // md numeric 9 plus: a pill's count past 9 (see pillCount)
+	gZero             = "󰬹" // md numeric 0: a pill's count of none
+	gNinePlus         = "󰿮" // md numeric 9 plus: a pill's count past 9
 	gDollar           = "󰇁" // md currency usd: the Agent tab's key ($, see tabKeys)
 )
 
@@ -109,20 +108,20 @@ const (
 	gCapRight  = ""
 	gCursor    = "󰫈"
 	gCursorOff = "󰋙"
-	gNote      = "" // a callout's: > [!NOTE] (see mdAlert)
+	gNote      = "" // a callout's: > [!NOTE]
 	gTip       = "" // > [!TIP]
 	gImportant = "" // > [!IMPORTANT]
 	gWarning   = "" // > [!WARNING]
 	gCaution   = "" // > [!CAUTION]
 	gFilter    = "󰈳"
-	gNvim      = "" // linux neovim: a neovim suspended (see nvimjob.go)
+	gNvim      = "" // linux neovim: a neovim suspended
 )
 
-// md magnify: the search (see search.go)
+// md magnify: the search
 const gSearch = string(rune(0xF0349))
 
-// md creation (sparkles): a row's activity new since I last looked, last
-// of its icons (see seen.go)
+// md creation (sparkles): a row's activity new since I last looked, last of
+// its icons
 const gUnseen = string(rune(0xF0674))
 
 // md face agent: an agent, a bot, as a person's face would be (Linear's
@@ -138,11 +137,11 @@ func countGlyph(n int) string {
 
 // Agents' and their prompts' glyphs
 const (
-	gAgents = "󱙺" // md robot outline: an agent's kind (see barKind)
+	gAgents = "󱙺" // md robot outline: an agent's kind
 	gShell  = "󱆃" // md bash: the inline prompt a shell command (! typed, see setBash)
 )
 
-// The views' empty states' glyphs (see empty)
+// The views' empty states' glyphs
 var (
 	gNothing   = string(rune(0xF109F)) // md coffee maker: the stages', nothing needs you
 	gNoProject = string(rune(0xF0DB5)) // md cactus
@@ -154,24 +153,24 @@ var (
 // ticket's assignee
 const (
 	gTeam       = "󰡉" // md account group
-	gPinned     = "" // cod pinned: a space pinned (see gp, linear.pinned)
+	gPinned     = "" // cod pinned: a space pinned
 	gAssignee   = "󰀉" // md account circle
 	gUnassigned = "󰭕" // md account circle outline: no one's (a ticket's, see ticketTab)
-	gArchive    = "󰀼" // md archive: a Sentry issue archived (see setIssueStatus)
+	gArchive    = "󰀼" // md archive: a Sentry issue archived
 	gLabel      = "󰓹" // md tag: its labels
 )
 
-// A multi picker's items: checked, not (see picker)
+// A multi picker's items: checked, not
 const (
 	gChecked = "󰄲" // md checkbox marked
 )
 
-// The sections' glyphs, before their names (see viewList)
+// The sections' glyphs, before their names
 var (
 	gInbox  = "󰄠" // md tray arrow down: Plan's tickets, then Sentry's issues
 	gBench  = "󰲽" // md progress wrench: the work under way
 	gAudit  = "󰢨" // md clipboard check outline: my pull requests, checked and reviewed
-	gLoupe  = "󱉶" // md magnify scan: a review's, in its pane's head (see paneHead)
+	gLoupe  = "󱉶" // md magnify scan: a review's, in its pane's head
 	gOutbox = "󰄝" // md tray arrow up: gInbox's pair, on its way out
 )
 
@@ -252,7 +251,7 @@ var faces = map[string]face{
 	"DEPLOYING":          {gDeploying, blue, "deploying"},
 	"DEPLOYED":           {gDeployed, green, "deployed"},
 
-	// A Sentry issue's level, then its substatus (see board.Issue)
+	// A Sentry issue's level, then its substatus
 	"FATAL":      {gLevel, red.Bold(true), "fatal"},
 	"ERROR":      {gLevel, red, "error"},
 	"WARNING":    {gLevel, yellow, "warning"},
@@ -263,7 +262,7 @@ var faces = map[string]face{
 	"ESCALATING": {gEscalating, red.Bold(true), "escalating"},
 	"ONGOING":    {gOngoing, dim, "ongoing"},
 
-	// A Linear ticket's state (see board.TicketFace), then its priority
+	// A Linear ticket's state, then its priority
 	"TICKET_TRIAGE":     {gTicketTriage, magenta, "in triage"},
 	"TICKET_BACKLOG":    {gTicketBacklog, dim, "in the backlog"},
 	"TICKET_UNSTARTED":  {gTicketTodo, plain(), "to do"},
@@ -444,13 +443,13 @@ var fileKinds = map[string]fileKind{
 }
 
 // gHexagon, gHexagonOn: before each item of a picker to pick one from,
-// filled on the cursor's; gHexagonChecked: on those checked, a picker
-// to pick several from (see viewPicker)
+// filled on the cursor's; gHexagonChecked: on those checked, a picker to
+// pick several from
 const (
 	gHexagon        = "󰋙" // md hexagon outline
 	gHexagonOn      = "󰫈" // md hexagon slice 6
 	gHexagonChecked = "󰁘" // md arrow right bold hexagon outline
-	gTelescope      = "" // fae telescope: a picker's filter (see viewPicker)
+	gTelescope      = "" // fae telescope: a picker's filter
 )
 
 // gFile: a file's glyph, its kind not known (fa file lines, as my nvim's)
@@ -483,21 +482,21 @@ func fileIcon(path string) string {
 	return dim.Render(fileKindOf(path).glyph + " ")
 }
 
-// The bottom line's glyphs (see statusbar.go)
+// The bottom line's glyphs
 const (
 	gModeNormal  = "󰹻" // the mode icons, as my nvim statusline has them: normal
 	gModeInsert  = "󰏪" // insert: typing (the filter, a picker, a prompt)
 	gModeVisual  = "󰩭" // visual: a range of lines (v, see lines.go)
 	gModeCommand = "󰞷" // command: a chord begun
-	gModeLines   = "󰫙" // select: a cursor, comment mode (see talk.go), line mode (lines.go)
-	gGitHub      = "󰊤" // md github: a pull request's kind (see barKind)
+	gModeLines   = "󰫙" // select: a cursor, comment mode, line mode (lines.go)
+	gGitHub      = "󰊤" // md github: a pull request's kind
 	gRepo        = "" // cod repo: a repository
 	gBranch      = "" // dev git branch
 	gLocal       = "󰘬" // md source branch: local work's kind, no pull request
-	gUpdated     = "󰚰" // md update: when the data was last loaded (see barStatus)
-	gGaugeOn     = "▰" // a gauge's cells, used and not: the usage limits' (see limits.go)
+	gUpdated     = "󰚰" // md update: when the data was last loaded
+	gGaugeOn     = "▰" // a gauge's cells, used and not: the usage limits'
 	gGaugeOff    = "▱" //
-	gWorktree    = "" // cod worktree: an agent worktree's slot (see barRow)
+	gWorktree    = "" // cod worktree: an agent worktree's slot
 	sepRight     = "" // powerline upper left triangle: a left block's end
 	sepLeft      = "" // powerline upper right triangle: a right block's start
 	sepThin      = "" // powerline thin, left: apart in a left block

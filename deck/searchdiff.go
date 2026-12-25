@@ -11,15 +11,15 @@ import (
 	"deck/board"
 )
 
-// The search (see search.go) in a diff's tab (Code, Pending): all of its
-// files, those not shown too: full screen, a file at a time, on to the next
-// one's matches (the one it's in shown, viewed or not); beside the list, a
-// file on a line (viewed, a spec) opened for its match. Its code searched as
-// the diff has it: no line's number nor sign, a line kept once though split
-// shows it twice, one too long found in past where it's cut (slid to its
-// match, gone to). Resolved threads as the Discussion tab's (see
-// searchfold.go). Noise hidden: told how many are in it, not gone to. Line
-// mode's cursor, comment mode's: on the match gone to
+// The search in a diff's tab (Code, Pending): all of its files, those not
+// shown too: full screen, a file at a time, on to the next one's matches
+// (the one it's in shown, viewed or not); beside the list, a file on a line
+// (viewed, a spec) opened for its match. Its code searched as the diff has
+// it: no line's number nor sign, a line kept once though split shows it
+// twice, one too long found in past where it's cut (slid to its match, gone
+// to). Resolved threads as the Discussion tab's (see searchfold.go). Noise
+// hidden: told how many are in it, not gone to. Line mode's cursor, comment
+// mode's: on the match gone to
 
 // rowText: a text of a row of a diff's tab, as searched: where it starts
 // (its column in its card), how much room it has, how many of its runes are
@@ -59,7 +59,7 @@ func slidOf(path, id string) slid {
 func slideTo(at, room int) int { return max(at-room/3, 0) }
 
 // textMark: a diff's row's texts, by their place in its marks (see
-// diffMarks.texts), told on it (see foldMark)
+// diffMarks.texts), told on it
 const textMark = "text"
 
 func (m *diffMarks) markTexts(row string, texts ...rowText) string {
@@ -107,7 +107,7 @@ func occurrences(text, q string) []int {
 }
 
 // textHits: q's matches in line's texts (its line-th in the tab): those in
-// sight; those cut, folded (see hit.closed); shown: the line slid now
+// sight; those cut, folded; shown: the line slid now
 func textHits(l searchLine, line int, texts []rowText, q string, shown string) (hits, glow []hit) {
 	size := len([]rune(q))
 	// rune: the line's rune at a column
@@ -233,7 +233,7 @@ func (m *model) diffFolds(q string) []fold {
 
 // threadMatches: how many matches of q t has, unfolded
 func (m *model) threadMatches(t thread, q string) int {
-	const wide = 100 // (wrapped or not, found the same)
+	const wide = 100 // wrapped or not, found the same
 	t.Unfolded = true
 	lines, _ := threadInlineStops(t, wide, m.now, time.Time{})
 	return len(findAll(searchLines(lines, wide), q))
@@ -354,7 +354,7 @@ func (m *model) diffHits(r *board.Row, d *rowDiff, lines []searchLine, q string)
 	folds := m.diffFolds(q)
 	all, more := withFolds(all, folds)
 	glow = append(glow, more...)
-	for i := range all { // (a cut line's: found again as folds are)
+	for i := range all { // a cut line's: found again as folds are
 		if all[i].fold == "" {
 			all[i].k = 0
 		}
@@ -368,14 +368,14 @@ func (m *model) diffHits(r *board.Row, d *rowDiff, lines []searchLine, q string)
 	if m.focused() {
 		hidden = m.focusNoise
 		here := m.focusPath()
-		ranged := m.lineOn() && m.lines.anchor >= 0 // (a range of lines: of this file alone)
+		ranged := m.lineOn() && m.lines.anchor >= 0 // a range of lines: of this file alone
 		past := here == ""
 		for _, f := range m.focusSpans {
 			switch {
 			case f.path == here:
 				past = true
 				for _, h := range all {
-					if len(m.paneFiles) > 0 && h.spans[0].line > m.paneFiles[0].bottom { // (what's left out told under it: not its)
+					if len(m.paneFiles) > 0 && h.spans[0].line > m.paneFiles[0].bottom { // what's left out told under it: not its
 						break
 					}
 					h.file = here
@@ -483,7 +483,7 @@ func (m *model) searchFromHere() {
 // cursorTo: line mode's cursor, comment mode's, on h, gone to; whether it
 // moved (the tab to draw again, it there)
 func (m *model) cursorTo(h hit) bool {
-	line := h.spans[0].line + m.paneDrop // (as the stops, the rows are told)
+	line := h.spans[0].line + m.paneDrop // as the stops, the rows are told
 	onStop := func() (stop, int) {
 		for i, st := range m.paneStops {
 			if st.key != "" && line >= st.from && line < st.to {

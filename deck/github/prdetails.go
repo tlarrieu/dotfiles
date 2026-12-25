@@ -31,7 +31,7 @@ import (
 // acknowledged, where the teams' memberships are kept
 type DetailsEnv struct {
 	IgnoredChecks, ReviewWorkflows, Bots, Muted []string
-	Acked                                       map[string]bool // the ids acknowledged (see github_acknowledge)
+	Acked                                       map[string]bool // the ids acknowledged
 	MembershipsDir                              string
 }
 
@@ -256,7 +256,7 @@ type checksAnswer struct {
 	}
 }
 
-// What deck reads (see parseDetails), as github_pr_details prints it
+// What deck reads, as github_pr_details prints it
 
 type Check struct {
 	Name      *string `json:"name"`
@@ -435,7 +435,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 		if len(nodes) > 0 {
 			first = &nodes[0]
 		}
-		if first == nil || !env.heard(first) { // (none: its last one deleted, GitHub not done with it yet)
+		if first == nil || !env.heard(first) { // none: its last one deleted, GitHub not done with it yet
 			continue
 		}
 		th := Thread{ID: t.ID, Path: t.Path, Line: cmp.Or(t.Line, t.OriginalLine), Resolved: t.IsResolved, Outdated: t.IsOutdated,
@@ -443,7 +443,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 		if t.Line != nil {
 			th.Start = t.StartLine
 		}
-		if deref(t.SubjectType) == "FILE" { // (on the whole file: no line, GitHub telling its first all the same)
+		if deref(t.SubjectType) == "FILE" { // on the whole file: no line, GitHub telling its first all the same
 			th.Line, th.Start, th.Side = nil, nil, nil
 		}
 		var hunk *string
@@ -578,8 +578,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 // failing: the conclusions failing a check
 var failing = []string{"FAILURE", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"}
 
-// shownChecks: a commit's checks as deck shows them (see latestChecks: each
-// workflow's latest run alone; a review workflow's, ignored)
+// shownChecks: a commit's checks as deck shows them
 func shownChecks(env DetailsEnv, r *rollup) []Check {
 	out := []Check{}
 	checks, statuses := latestChecks(env, r)
@@ -644,7 +643,7 @@ var hunkHead = regexp.MustCompile(`^@@ -([0-9]+)(,[0-9]+)? \+([0-9]+)`)
 // header left out), the numbers of the first of them in the old file and
 // the new (0: no header)
 func hunkOf(diff string, n int) (lines []string, old, new int) {
-	l := []string{} // ("" | split("\n"): none)
+	l := []string{} // "" | split("\n"): none
 	if diff != "" {
 		l = strings.Split(diff, "\n")
 	}
@@ -725,9 +724,9 @@ func (c *Client) memberships(ctx context.Context, env DetailsEnv, org string, d 
 		}
 	}
 	if c.Query(ctx30, query, map[string]any{"org": org}, &a) != nil {
-		return map[string][]string{} // (unknown: none nested)
+		return map[string][]string{} // unknown: none nested
 	}
-	for i := range pairs { // (in the order asked, as jq's reduce)
+	for i := range pairs { // in the order asked, as jq's reduce
 		t := a.Organization[fmt.Sprintf("p%d", i)]
 		if t == nil {
 			continue

@@ -130,7 +130,7 @@ var native = map[string]func(a args) (string, error){
 	"linear_states":       func(a args) (string, error) { return linear.States(a.ctx, a.at(0)) },
 	"linear_acknowledge":  func(a args) (string, error) { return "", linear.Acknowledge(a.at(0), a.at(1)) },
 	// The agents (deck/agents)
-	"agent_prompt": func(a args) (string, error) { // (its text, then images)
+	"agent_prompt": func(a args) (string, error) { // its text, then images
 		return "", wire.Do(wire.Request{Do: "prompt", Agent: a.at(0), Prompt: a.at(1), Images: a.list[min(2, len(a.list)):]})
 	},
 	"agent_answer": func(a args) (string, error) {
@@ -142,16 +142,16 @@ var native = map[string]func(a args) (string, error){
 	"agent_shell": func(a args) (string, error) {
 		return "", wire.Do(wire.Request{Do: "shell", Agent: a.at(0), Prompt: a.at(1)})
 	},
-	"agent_set": func(a args) (string, error) { // (its model, its mode, its effort)
+	"agent_set": func(a args) (string, error) { // its model, its mode, its effort
 		return "", wire.Do(wire.Request{Do: "set", Agent: a.at(0), What: a.at(1), Value: a.at(2)})
 	},
-	"agent_mcp": func(a args) (string, error) { // (its MCP servers, or one asked to do something, as told: JSON)
+	"agent_mcp": func(a args) (string, error) { // its MCP servers, or one asked to do something, as told: JSON
 		return marshal(wire.Answer(wire.Request{Do: "mcp", Agent: a.at(0), What: a.at(1), Value: a.at(2)}))
 	},
-	"agent_cost": func(a args) (string, error) { // (what its session cost, as told: JSON)
+	"agent_cost": func(a args) (string, error) { // what its session cost, as told: JSON
 		return marshal(wire.Answer(wire.Request{Do: "cost", Agent: a.at(0)}))
 	},
-	"agent_options": func(a args) (string, error) { // (as told: JSON)
+	"agent_options": func(a args) (string, error) { // as told: JSON
 		r, err := wire.Answer(wire.Request{Do: "options", Agent: a.at(0)})
 		if err != nil {
 			return "", err
@@ -159,7 +159,7 @@ var native = map[string]func(a args) (string, error){
 		b, err := json.Marshal(r)
 		return string(b), err
 	},
-	"agent_running": func(args) (string, error) { // (the daemon's agents, as told: JSON)
+	"agent_running": func(args) (string, error) { // the daemon's agents, as told: JSON
 		r, err := wire.Answer(wire.Request{Do: "list"})
 		if err != nil {
 			return "", err

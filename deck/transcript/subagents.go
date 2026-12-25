@@ -41,7 +41,7 @@ type Subagent struct {
 	On      string
 	Said    string // the first line of its report, else of what it last wrote
 	Tokens  int    // its context's
-	Steps   []Step // what it did last (see keepSteps)
+	Steps   []Step // what it did last
 	Stepped int    // how many in all
 }
 
@@ -81,7 +81,7 @@ type kid struct {
 type end struct {
 	first, at time.Time // told first, last (again as its session takes it in; once more after it went on)
 	state     SubState
-	how       string // (a task's: see Task)
+	how       string // a task's: see Task
 }
 
 // Read: the crew of the session whose transcript is at path, run by a
@@ -107,14 +107,14 @@ func (c *Crews) Read(path string, since time.Time) Crew {
 		}
 		for _, l := range newLines(f, &k.read) {
 			k.line(l)
-			c.task(l) // (one it started itself)
+			c.task(l) // one it started itself
 			c.ended(l)
 		}
 	}
 	for _, l := range newLines(path, &c.read) {
 		c.task(l)
 		c.ended(l)
-		if bytes.Contains(l, []byte(`"tool_result"`)) || !bytes.Contains(l, []byte(`"user"`)) { // (no prompt: what's read, printed)
+		if bytes.Contains(l, []byte(`"tool_result"`)) || !bytes.Contains(l, []byte(`"user"`)) { // no prompt: what's read, printed
 			continue
 		}
 		for _, e := range Parse(l) {
@@ -126,14 +126,14 @@ func (c *Crews) Read(path string, since time.Time) Crew {
 	crew := Crew{Prompted: c.prompted, Tasks: c.told(since)}
 	for _, k := range c.kids {
 		s := k.Subagent
-		if s.Started.IsZero() { // (nothing written yet)
+		if s.Started.IsZero() { // nothing written yet
 			continue
 		}
 		e, ok := c.ends[k.ID]
 		if !ok {
 			e, ok = c.ends[k.call]
 		}
-		switch { // (it wrote since: told to go on)
+		switch { // it wrote since: told to go on
 		case ok && !e.at.Before(s.Last):
 			s.State = e.state
 		case s.Last.Before(since):
@@ -212,7 +212,7 @@ func (k *kid) line(raw []byte) {
 		case b.Type == "text" && strings.TrimSpace(b.Text) != "":
 			k.Said = firstLine(clean.String(b.Text))
 			k.step(Step{Text: k.Said})
-		case b.Type == "tool_use" && b.Name == "SubagentHandback": // (its report)
+		case b.Type == "tool_use" && b.Name == "SubagentHandback": // its report
 			var in struct{ Message string }
 			if json.Unmarshal(b.Input, &in) == nil && strings.TrimSpace(in.Message) != "" {
 				k.Said = firstLine(clean.String(in.Message))
@@ -233,7 +233,7 @@ func (k *kid) step(s Step) {
 var (
 	taskID     = regexp.MustCompile(`<task-id>([^<]+)</task-id>`)
 	taskStatus = regexp.MustCompile(`<status>([^<]+)</status>`)
-	taskExit   = regexp.MustCompile(`exit code (\d+)`) // (in its <summary>)
+	taskExit   = regexp.MustCompile(`exit code (\d+)`) // in its <summary>
 )
 
 // ended: the end of a subagent, or of a task, raw tells, if it does
@@ -248,16 +248,16 @@ func (c *Crews) ended(raw []byte) {
 	var l struct {
 		Type       string
 		Timestamp  time.Time
-		Content    json.RawMessage // (a prompt queued)
+		Content    json.RawMessage // a prompt queued
 		Message    struct{ Content json.RawMessage }
 		Result     json.RawMessage                  `json:"toolUseResult"`
-		Attachment struct{ Prompt json.RawMessage } // (one taken in as it worked)
+		Attachment struct{ Prompt json.RawMessage } // one taken in as it worked
 	}
 	if json.Unmarshal(raw, &l) != nil {
 		return
 	}
 	for _, content := range []json.RawMessage{l.Content, l.Message.Content, l.Attachment.Prompt} {
-		var s string // (a notification itself, not one quoted by a tool's result)
+		var s string // a notification itself, not one quoted by a tool's result
 		if json.Unmarshal(content, &s) != nil || !strings.HasPrefix(strings.TrimSpace(s), "<task-notification>") {
 			continue
 		}
@@ -281,7 +281,7 @@ func (c *Crews) ended(raw []byte) {
 		return
 	}
 	var how struct{ Status string }
-	if json.Unmarshal(l.Result, &how) == nil && how.Status == "async_launched" { // (gone to the background: to come)
+	if json.Unmarshal(l.Result, &how) == nil && how.Status == "async_launched" { // gone to the background: to come
 		return
 	}
 	var results []struct {

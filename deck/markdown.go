@@ -14,9 +14,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// mdCache: markdown's renders, by text, width and style (View renders
-// the same ones each frame: threads, tickets, comments), until the palette
-// switches (see forgetRenders) or it grows past mdCacheMax
+// mdCache: markdown's renders, by text, width and style (View renders the
+// same ones each frame: threads, tickets, comments), until the palette
+// switches or it grows past mdCacheMax
 var mdCache = map[mdKey][]string{}
 
 type mdKey struct {
@@ -45,12 +45,12 @@ func markdown(s string, width int, base lipgloss.Style) []string {
 // replace, shown as removed before it, see diffBlock)
 type codeAt struct{ file, lines string }
 
-// markdownIn: as markdown, said at a thread's code (see codeAt)
+// markdownIn: as markdown, said at a thread's code
 func markdownIn(s string, at codeAt, width int, base lipgloss.Style) []string {
 	key := mdKey{s, base.Render("x"), at, width} // the style, as it renders
 	lines, ok := mdCache[key]
 	if !ok {
-		if len(mdCache) >= mdCacheMax { // (half of them forgotten, at random: the others kept)
+		if len(mdCache) >= mdCacheMax { // half of them forgotten, at random: the others kept
 			n := 0
 			for k := range mdCache {
 				if n++; n > mdCacheMax/2 {
@@ -277,7 +277,7 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 			out = append(out, "")
 		}
 	}
-	code := codeBack.Inherit(base) // (fenced, as is: see mdCode for inline)
+	code := codeBack.Inherit(base) // fenced, as is: see mdCode for inline
 	for i := 0; i < len(lines); i++ {
 		l := strings.TrimRight(lines[i], " ")
 		t := strings.TrimSpace(l)
@@ -315,8 +315,8 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 				out = append(out, diffBlock(diff, cmp.Or(file, at.file), width, base)...)
 				continue
 			}
-			// On code's background (see codeBack), across the block: no bar
-			// before it then, a cell's margin in it instead
+			// On code's background, across the block: no bar before it then,
+			// a cell's margin in it instead
 			room, margin := max(width-2, 1), ""
 			if sgrOf(codeBack) != "" {
 				prefix, margin, room = "", " ", max(width-1, 1)
@@ -362,7 +362,7 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 				}
 				body = append(body, lines[i])
 			}
-			if title == "" && len(body) == 0 { // (a closing one astray: nothing)
+			if title == "" && len(body) == 0 { // a closing one astray: nothing
 				break
 			}
 			lead := dim.Inherit(base).Render("▾ ")
@@ -373,7 +373,7 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 				}
 				out = append(out, l)
 			}
-			blank() // (what follows apart from it)
+			blank() // what follows apart from it
 		case strings.HasPrefix(t, ">"):
 			// A quote, all its lines: their content as markdown of its own,
 			// behind a bar
@@ -414,7 +414,7 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 			out = append(out, mdWrap(mdInline(text, base), width, first, strings.Repeat(" ", w(first)))...)
 		case mdImageLine(t) != nil && !isBadge(mdImageLine(t)[1]) && picLines(linkURL(mdImageLine(t)[1]), width) != nil:
 			// An image alone on its line, shown (in kitty, see picLines),
-			// opened by a click (see picMark)
+			// opened by a click
 			url := linkURL(mdImageLine(t)[1])
 			for _, l := range picLines(url, width) {
 				out = append(out, picMark(url, w(l))+l)
@@ -435,7 +435,7 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 // (colored as its language then)
 func fencedDiff(block []string) (diff []diffLine, file string) {
 	for len(block) > 0 && strings.TrimSpace(block[len(block)-1]) == "" {
-		block = block[:len(block)-1] // (a blank line before its fence: none of it)
+		block = block[:len(block)-1] // a blank line before its fence: none of it
 	}
 	diff = make([]diffLine, 0, len(block))
 	for _, l := range block {
@@ -544,7 +544,7 @@ func mdTable(rows []string, width int, base lipgloss.Style) []string {
 				cell := ""
 				if j < len(row) && k < len(row[j]) {
 					cell = ansi.Truncate(row[j][k], c, "…")
-					if strings.Contains(cell, "\x1b]8;") { // (its link's end cut off, maybe: closed)
+					if strings.Contains(cell, "\x1b]8;") { // its link's end cut off, maybe: closed
 						cell += "\x1b]8;;\x1b\\"
 					}
 				}
@@ -581,8 +581,7 @@ func splitCells(row string) []string {
 	return append(cells, b.String())
 }
 
-// mdCode: inline code's style, on its background (see codeInline; fenced
-// code's, codeBack, lighter: as markview's in neovim)
+// mdCode: inline code's style, on its background
 func mdCode(base lipgloss.Style) lipgloss.Style { return codeInline.Inherit(base) }
 
 func trimBlank(lines []string) []string {
@@ -696,13 +695,13 @@ func mdInline(s string, st lipgloss.Style) []span {
 			if i > 0 {
 				before = s[i-1]
 			}
-			if glyph, n := emojiCode(rest, before); n > 0 { // (as GitHub shows it: see emoji.go)
+			if glyph, n := emojiCode(rest, before); n > 0 { // as GitHub shows it: see emoji.go
 				text.WriteString(glyph)
 				i += n
 				continue
 			}
 		case c == 'h' && (i == 0 || !isWordByte(s[i-1])) && (strings.HasPrefix(rest, "https://") || strings.HasPrefix(rest, "http://")):
-			if url := bareURL(rest); url != "" { // (as GitHub links it: a link, its peek a click away, see peek.go)
+			if url := bareURL(rest); url != "" { // as GitHub links it: a link, its peek a click away, see peek.go
 				emit(span{url, blue.Inherit(st).Underline(true), url})
 				i += len(url)
 				continue

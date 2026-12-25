@@ -12,11 +12,10 @@ import (
 	"deck/source"
 )
 
-// The details fetched, kept on the disk (GitHub's answer for a pull
-// request, Linear's for a ticket, as is: a file each), read back as deck
-// starts: shown at once, as fetched when written, then fetched again as
-// they'd be (see stale) instead of an empty pane until then. A day old:
-// forgotten
+// The details fetched, kept on the disk (GitHub's answer for a pull request,
+// Linear's for a ticket, as is: a file each), read back as deck starts:
+// shown at once, as fetched when written, then fetched again as they'd be
+// instead of an empty pane until then. A day old: forgotten
 
 // keptFor: how long kept details are read back
 const keptFor = 24 * time.Hour

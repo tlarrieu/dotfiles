@@ -115,7 +115,7 @@ func (a *ask) inline(text string) string {
 type piece struct {
 	text  string
 	image bool
-	typed bool // a shell command's ! (see bashKey)
+	typed bool // a shell command's !
 }
 
 func (a *ask) pieces(text string) []piece {

@@ -18,20 +18,19 @@ import (
 	"deck/source"
 )
 
-// Notes: my own words on a row (A), in markdown, kept on the disk until
-// I clear them (saved empty), whatever comes of the row (merged, done:
-// back with it, if it ever is). Shown atop its pane, a part of the head
-// of its own under its title, as markdown (see paneHead), its glyph
-// (dimmed) before its title in the list (see row). Mine alone: never sent
-// anywhere. Agents read and write them too (deck note, see noteMain),
-// deck showing what they write at once (see watchNotes)
+// Notes: my own words on a row (A), in markdown, kept on the disk until I
+// clear them (saved empty), whatever comes of the row (merged, done: back
+// with it, if it ever is). Shown atop its pane, a part of the head of its
+// own under its title, as markdown, its glyph (dimmed) before its title in
+// the list. Mine alone: never sent anywhere. Agents read and write them too
+// (deck note, see noteMain), deck showing what they write at once
 
-// notesDir: where they're kept: deck's state, notes/, a file each, its
-// row's noteKey its name (see noteFile)
+// notesDir: where they're kept: deck's state, notes/, a file each, its row's
+// noteKey its name
 func notesDir() string { return filepath.Join(source.StateHome(), "deck", "notes") }
 
 // noteFile: key's note's file in dir: its key, escaped (pr:o/r#1:
-// pr:o%2Fr%231.md), read back as is (see loadNotes)
+// pr:o%2Fr%231.md), read back as is
 func noteFile(dir, key string) string { return filepath.Join(dir, url.PathEscape(key)+".md") }
 
 // noteKey: what a note is on: a ticket (on either of its rows: the
@@ -107,7 +106,7 @@ func migrateNotes(dir string) {
 	for key, text := range notes {
 		if _, err := os.Stat(noteFile(dir, key)); errors.Is(err, fs.ErrNotExist) {
 			if writeNote(dir, key, text) != nil {
-				return // (kept: tried again next time)
+				return // kept: tried again next time
 			}
 		}
 	}
@@ -159,10 +158,10 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 		}
 		return m.setNote(key, text)
 	})
-	m.ask.lead = dim.Render("note on ") // (note on #4120, its glyph the row's note's: see gAnnotation)
+	m.ask.lead = dim.Render("note on ") // note on #4120, its glyph the row's note's: see gAnnotation
 	m.ask.glyphPrompt(gAnnotation)
 	m.ask.empty = true
-	m.ask.dropped = func() (string, func()) { // (ctrl+c: the note cleared, ctrl+z: back)
+	m.ask.dropped = func() (string, func()) { // ctrl+c: the note cleared, ctrl+z: back
 		if old == "" {
 			return "Note discarded", nil
 		}

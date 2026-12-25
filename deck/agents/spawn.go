@@ -60,8 +60,8 @@ func notifyOver(id string, args ...string) (string, error) {
 }
 
 // Outcome: what something asked of the board came to, in a notification
-// looking as a spawn's (failed: red, expiring all the same), in place of
-// the one id (see notifyOver). Its own id
+// looking as a spawn's (failed: red, expiring all the same), in place of the
+// one id. Its own id
 func Outcome(id string, failed bool, text string) (string, error) {
 	state := "launched"
 	if failed {
@@ -70,7 +70,7 @@ func Outcome(id string, failed bool, text string) (string, error) {
 	return notifyOver(id, "--app-name=agents.spawn."+state, "--urgency=normal", "--", "deck", escapeMarkup.Replace(text))
 }
 
-// spawningMark: a pull request's spawn under way (see agent-pr)
+// spawningMark: a pull request's spawn under way
 func spawningMark(pr string) string {
 	return filepath.Join(source.AgentsDir(), ".spawning."+strings.Replace(pr, "/", ":", 1))
 }
@@ -93,26 +93,25 @@ func home(path string) string {
 	return path
 }
 
-// currentProject: ~/.project's, super+x's (see config/awesome/keymaps.lua)
+// currentProject: ~/.project's, super+x's
 func currentProject() string {
 	h, _ := os.UserHomeDir()
 	b, _ := os.ReadFile(filepath.Join(h, ".project"))
 	return strings.TrimRight(string(b), "\n")
 }
 
-// Spawn: agent-spawn, an agent for the current project (~/.project), run
-// by deck's daemon (see deck/agentd: started if it doesn't run); in a git
-// repository, in a worktree of its own (see Worktree), set up by
-// ~/.config/deck/agent-setup/<repository> beside it (see Setup); with AGENT_IN_PLACE, right in
-// AGENT_DIR's checkout. Its prompt (none: an interactive session). How it
-// goes told in a notification
+// Spawn: agent-spawn, an agent for the current project (~/.project), run by
+// deck's daemon; in a git repository, in a worktree of its own, set up by
+// ~/.config/deck/agent-setup/<repository> beside it; with AGENT_IN_PLACE,
+// right in AGENT_DIR's checkout. Its prompt (none: an interactive session).
+// How it goes told in a notification
 //
 // Its usage: deck help agent-spawn (help/text/agent-spawn.txt)
 func Spawn(prompt string, errs io.Writer) int {
 	spawnID()
 	spawnMark("spawn")
 	pr := os.Getenv("AGENT_PR")
-	pending := "" // (its worktree's setup to come, see Setup)
+	pending := "" // its worktree's setup to come, see Setup
 	launched := false
 	defer func() {
 		if !launched && pending != "" {
@@ -147,9 +146,9 @@ func Spawn(prompt string, errs io.Writer) int {
 	if info, err := os.Stat(project); project == "" || err != nil || !info.IsDir() {
 		return fail("no project to spawn it in (see ~/.project)")
 	}
-	shell := make(chan []string, 1) // (a quarter of a second: beside the rest)
+	shell := make(chan []string, 1) // a quarter of a second: beside the rest
 	go func() { shell <- shellEnv() }()
-	setup, own, directory := []string(nil), []string{"DECK_SPAWN=" + spawnID()}, project // (own: its phases timed, see spawnMark)
+	setup, own, directory := []string(nil), []string{"DECK_SPAWN=" + spawnID()}, project // own: its phases timed, see spawnMark
 	context := ""
 	withContext := func(text string) {
 		if c := os.Getenv("AGENT_CONTEXT"); c != "" {
@@ -219,8 +218,8 @@ share their test databases and Redis.
 		own = append(own, fmt.Sprintf("TEST_ENV_NUMBER=%d", slot))
 
 		hook := setupFor(primary, gitDir, reused)
-		// Beside its agent, in the background (see Setup): its shell
-		// commands wait for it, pending till then
+		// Beside its agent, in the background: its shell commands wait for
+		// it, pending till then
 		if line := source.Command("agent-setup", gitDir, hook, primary); executable(hook) && line != nil {
 			pending = gitDir + "/agent-setup.pending"
 			if err := os.WriteFile(pending, nil, 0o644); err != nil {
@@ -245,7 +244,7 @@ test databases and Redis: keep it as is.
 `, directory, primary, head, slot))
 	}
 
-	if RowSafe(pr) { // (the row it's on, for its own commands: deck note, see deck help note)
+	if RowSafe(pr) { // the row it's on, for its own commands: deck note, see deck help note
 		own = append(own, "DECK_ROW="+pr)
 	}
 	spawnMark("daemon")
@@ -301,16 +300,16 @@ func retake(directory string) (string, bool) {
 }
 
 // hold: whether an agent can go in the checkout at directory: mine, or an
-// agent worktree still its slot's, held a minute (see holdSlot). Not one a
-// sweep freed: the next spawn's, on whatever commit it was moved to
+// agent worktree still its slot's, held a minute. Not one a sweep freed: the
+// next spawn's, on whatever commit it was moved to
 func hold(directory string) bool {
 	slotted, held := holdSlot(directory)
 	return held && (slotted || !idle(directory))
 }
 
 // holdSlot: whether a slot file names directory (slotted), and if so,
-// whether it was still there under the slots' lock, the worktree too,
-// its file then touched (held): a sweep leaves it be a minute (see fresh)
+// whether it was still there under the slots' lock, the worktree too, its
+// file then touched (held): a sweep leaves it be a minute
 func holdSlot(directory string) (slotted, held bool) {
 	slots, _ := filepath.Glob(filepath.Join(slotsDir(), "*", "[0-9]*"))
 	sort.Strings(slots)
@@ -327,7 +326,7 @@ func holdSlot(directory string) (slotted, held bool) {
 		}
 		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX)
 		defer lock.Close()
-		if wt, _ := slotLine(slot); wt != directory { // (swept meanwhile)
+		if wt, _ := slotLine(slot); wt != directory { // swept meanwhile
 			return true, false
 		}
 		if info, err := os.Stat(directory); err != nil || !info.IsDir() {
@@ -349,5 +348,5 @@ func executable(path string) bool {
 // agent's environment as is: owner/repo#1, linear:INV-31, sentry:42
 var rowSafe = regexp.MustCompile(`^[A-Za-z0-9:/#._-]+$`)
 
-// RowSafe: pr not empty, safe in a command line (see rowSafe)
+// RowSafe: pr not empty, safe in a command line
 func RowSafe(pr string) bool { return rowSafe.MatchString(pr) }

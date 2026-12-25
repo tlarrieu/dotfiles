@@ -15,18 +15,17 @@ import (
 )
 
 // The bottom line, as my nvim's statusline is (lualine, see
-// config/nvim/lua/plug/statusline.lua): at its left a dark block, what
-// keys do now (its mode, see barModeOf: the chord begun told in it), then
-// a mid one, the selected row's repository and branch (a ticket's id, a
-// Sentry issue's); at its right a mid block, where the data stands
-// (gUpdated, how long ago; stale: yellow; a failure: red, first in the strip), then a dark one, what's
-// shown (see barKind). Between them a strip, the row's uncommitted lines (see
-// dirty.go), then the filter, the search, kept
-// (typed: in a box over deck, see typedBox), then what an action just told, else a request's card's keys;
-// at its right, room left, what the row's agent runs on (see runsOn).
-// Blocks apart by powerline's slants, their colors by mode as nvim's (see
-// barColors). Too narrow: the row's block goes first, then where the data
-// stands
+// config/nvim/lua/plug/statusline.lua): at its left a dark block, what keys
+// do now (its mode, see barModeOf: the chord begun told in it), then a mid
+// one, the selected row's repository and branch (a ticket's id, a Sentry
+// issue's); at its right a mid block, where the data stands (gUpdated, how
+// long ago; stale: yellow; a failure: red, first in the strip), then a dark
+// one, what's shown. Between them a strip, the row's uncommitted lines (see
+// dirty.go), then the filter, the search, kept (typed: in a box over deck,
+// see typedBox), then what an action just told, else a request's card's
+// keys; at its right, room left, what the row's agent runs on. Blocks apart
+// by powerline's slants, their colors by mode as nvim's (see barColors). Too
+// narrow: the row's block goes first, then where the data stands
 
 // barBlock: a block of the bottom line, its text, its colors ("": none)
 type barBlock struct{ text, fg, bg string }
@@ -53,9 +52,9 @@ func (m *model) barModeOf() barMode {
 		return modeCommand
 	case m.filtering || m.typingSearch() || m.picker != nil || m.ask != nil:
 		return modeInsert
-	case m.lineOn() && m.lines.anchor >= 0: // (a range: visual, as vim's v)
+	case m.lineOn() && m.lines.anchor >= 0: // a range: visual, as vim's v
 		return modeVisual
-	case m.talkOn(), m.lineOn(): // (a cursor on a comment, on a line)
+	case m.talkOn(), m.lineOn(): // a cursor on a comment, on a line
 		return modeLines
 	}
 	return modeNormal
@@ -92,7 +91,7 @@ func barRow(r *board.Row, shorts map[string]string) string {
 	if slot := worktreeSlot(dir); slot != "" {
 		parts = append(parts, gWorktree+" "+slot)
 	}
-	if branch != "" { // (named for a ticket: up to it, see board.BranchTicket)
+	if branch != "" { // named for a ticket: up to it, see board.BranchTicket
 		if t := board.BranchTicket(branch); t != branch {
 			branch = t
 		} else if b := []rune(branch); len(b) > 12 {
@@ -103,8 +102,8 @@ func barRow(r *board.Row, shorts map[string]string) string {
 	return strings.Join(parts, " "+sepThin+" ")
 }
 
-// worktreeSlot: the slot of the agent worktree dir is (see agent-worktree:
-// <repo>-agents/<repo>-<slot>), "" for any other checkout
+// worktreeSlot: the slot of the agent worktree dir is, "" for any other
+// checkout
 func worktreeSlot(dir string) string {
 	parent := filepath.Base(filepath.Dir(dir))
 	repo, ok := strings.CutSuffix(parent, "-agents")
@@ -133,7 +132,7 @@ func (m *model) barKind() string {
 	case r.Issue != nil:
 		return gLevel + " sentry"
 	case r.Ticket != nil:
-		return cmp.Or(faces[board.TicketFace(r.Ticket)].glyph, gTicketTodo) + " linear" // (its status's glyph)
+		return cmp.Or(faces[board.TicketFace(r.Ticket)].glyph, gTicketTodo) + " linear" // its status's glyph
 	case r.Child:
 		return gWorktree + " checkout"
 	case r.Stage == board.StAgent:
@@ -159,13 +158,13 @@ func failure(st board.Status) string {
 		return st.Failed + " failed"
 	case st.Agents != "":
 		return "Agents: " + st.Agents
-	case st.Stale != "": // (why, as the tracker told it: what to do, if anything)
+	case st.Stale != "": // why, as the tracker told it: what to do, if anything
 		return "GitHub: " + st.Stale
 	case st.SentryStale != "":
 		return "Sentry: " + st.SentryStale
 	case st.LinearStale != "":
 		return "Linear: " + st.LinearStale
-	case st.LinearOut != "": // (its way out: L, see signin.go)
+	case st.LinearOut != "": // its way out: L, see signin.go
 		return "Linear: " + signedOutWhy(st.LinearOut) + " · L MCP login"
 	}
 	return ""
@@ -177,7 +176,7 @@ func failure(st board.Status) string {
 func (m *model) barStatus() (text string, failed bool) {
 	ago := gUpdated + " " + updatedAgo(m.now.Sub(m.loadedAt))
 	switch {
-	case m.refreshing: // (a loading bar: refreshing, as it is; as wide as when it was)
+	case m.refreshing: // a loading bar: refreshing, as it is; as wide as when it was
 		return wideBar(ansi.Strip(m.spin.View()), ansi.StringWidth(ago)), false
 	case m.now.Before(m.failUntil):
 		if f := failure(m.status); f != "" {
@@ -187,12 +186,11 @@ func (m *model) barStatus() (text string, failed bool) {
 	return ago, false
 }
 
-// barStrip: the strip's text: the filter, the search, kept (typed: in a
-// box, see typedBox), what else is told after them,
-// a slant before each (after: something's told in the strip already):
-// the note an action just told (not while typing, a chord begun), else a
-// request's card's keys (see answerKeys), else a worktrees' action
-// running, its view closed
+// barStrip: the strip's text: the filter, the search, kept (typed: in a box,
+// see typedBox), what else is told after them, a slant before each (after:
+// something's told in the strip already): the note an action just told (not
+// while typing, a chord begun), else a request's card's keys, else a
+// worktrees' action running, its view closed
 func (m *model) barStrip(room int, after bool) string {
 	kept, slant := "", " "+dim.Render(sepThin)
 	if m.filter.Value() != "" && !m.filtering {
@@ -207,7 +205,7 @@ func (m *model) barStrip(room int, after bool) string {
 	if kept != "" && after {
 		kept = slant + kept
 	}
-	if kept != "" { // (what's told after them, room left, a slant between)
+	if kept != "" { // what's told after them, room left, a slant between
 		if told := m.barTold(room - w(kept) - w(slant)); told != "" {
 			return kept + slant + told
 		}
@@ -223,9 +221,8 @@ func (m *model) barStrip(room int, after bool) string {
 }
 
 // typedBox: the filter's box, the search's, as it's typed: drawn over deck,
-// as a file picker's filter (see viewPicker): a dark block three lines high,
-// its glyph, what's typed, the search's matches counted at its right; nil:
-// neither
+// as a file picker's filter: a dark block three lines high, its glyph,
+// what's typed, the search's matches counted at its right; nil: neither
 func (m *model) typedBox() []string {
 	glyph, in, count := gFilter, m.filter, ""
 	switch {
@@ -269,7 +266,7 @@ func (m *model) barTold(room int) string {
 		return " " + style.Render(cut(m.note, max(room-2, 1)))
 	case m.answer != nil:
 		return " " + keyHints(m.answerKeys(), max(room-2, 1))
-	case m.poolDoing != "" && m.pool == nil: // (a worktrees' action, the view closed: see poolDoing)
+	case m.poolDoing != "" && m.pool == nil: // a worktrees' action, the view closed: see poolDoing
 		return " " + accent.Render(cut(m.poolDoing+"…", max(room-2, 1)))
 	}
 	return ""
@@ -290,20 +287,20 @@ func (m *model) viewBottom() string {
 	if m.chord != "" {
 		glyph += " " + m.chord
 	}
-	if r := m.selected(); r != nil && m.detailShown() && m.notesHere(r, m.shownTab()) { // (notes for its agent waiting, see worknotes.go)
+	if r := m.selected(); r != nil && m.detailShown() && m.notesHere(r, m.shownTab()) { // notes for its agent waiting, see worknotes.go
 		if n := m.unsentNotes(r); n > 0 {
 			glyph += " " + plural(n, "note")
 		}
 	}
-	left := []barBlock{{" " + glyph + " ", ink, dark}} // (a cell more on each side, as nvim's)
+	left := []barBlock{{" " + glyph + " ", ink, dark}} // a cell more on each side, as nvim's
 	if row := barRow(m.selected(), m.shortNames); row != "" {
 		left = append(left, barBlock{row, midInk, mid})
 	}
 	status, failed := m.barStatus()
 	var right []barBlock
 	switch {
-	case failed: // (red, in the strip: told, not a block, see failure below)
-	case !m.refreshing && m.now.Sub(m.loadedAt) > staleAfter: // (not loaded for long: told)
+	case failed: // red, in the strip: told, not a block, see failure below
+	case !m.refreshing && m.now.Sub(m.loadedAt) > staleAfter: // not loaded for long: told
 		right = append(right, barBlock{status, t.ink, t.stale})
 	default:
 		right = append(right, barBlock{status, midInk, mid})
@@ -348,14 +345,14 @@ func (m *model) viewBottom() string {
 		}
 		told += " " + j
 	}
-	if failed { // (first in the strip, what's left told after it; the row's agent's at its end, by its block)
+	if failed { // first in the strip, what's left told after it; the row's agent's at its end, by its block
 		if told != "" {
 			told += " " + dim.Render(sepThin)
 		}
 		told += " " + barStyle(t.fail, "").Render(cut(status, max(room-w(told)-2, 1)))
 	}
 	told += cut(m.barStrip(room-w(told), told != ""), room-w(told))
-	if on := m.runsOn(); on != "" && w(told)+w(on)+3 <= room { // (what's told there first)
+	if on := m.runsOn(); on != "" && w(told)+w(on)+3 <= room { // what's told there first
 		told = pad(told, room-w(on)-1) + on
 	}
 	strip := shade(pad(told, room), room, barStyle(t.stripInk, t.strip))

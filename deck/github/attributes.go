@@ -24,7 +24,7 @@ func (c *Client) Gitattributes(ctx context.Context, repo string) (string, error)
 	if file.Encoding != "base64" {
 		return file.Content, nil
 	}
-	data, err := base64.StdEncoding.DecodeString(stripNewlines(file.Content)) // (GitHub's: broken in lines)
+	data, err := base64.StdEncoding.DecodeString(stripNewlines(file.Content)) // GitHub's: broken in lines
 	return string(data), err
 }
 

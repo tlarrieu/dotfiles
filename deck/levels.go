@@ -10,11 +10,11 @@ import (
 	"deck/board"
 )
 
-// When each row needing me took the level it has (see board.Level): the
-// next view lists them by level, then the newest first, and tells how long
-// they've waited. Taken as deck sees it change; a row first seen at a
-// level, since its own time (its activity's, its agent's turn's) when it
-// has one before now. Kept across runs (see levelsFile), as the seen marks
+// When each row needing me took the level it has: the next view lists them
+// by level, then the newest first, and tells how long they've waited. Taken
+// as deck sees it change; a row first seen at a level, since its own time
+// (its activity's, its agent's turn's) when it has one before now. Kept
+// across runs, as the seen marks
 
 // levelMark: a row's level, and since when
 type levelMark struct {

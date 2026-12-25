@@ -8,29 +8,26 @@ import (
 
 // The detail pane's tabs, always in the same order: Agent, Jobs (what it
 // runs, right after it: see jobs.go), Overview (Ticket, Issue), Discussion,
-// Code, Pending; each its key (see tabKeys: $ 1 2 3 4 on bépo's number row)
-// but Jobs; ctrl+tab walks them. A row lands on the one its task wants
-// first (see tabPriority, landTab). The tab chosen holds on that row until
-// the cursor leaves it
+// Code, Pending; each its key but Jobs; ctrl+tab walks them. A row lands on
+// the one its task wants first. The tab chosen holds on that row until the
+// cursor leaves it
 
-// tabOrder: r's tabs, in their order (see above)
+// tabOrder: r's tabs, in their order
 func (m *model) tabOrder(r *board.Row) []int {
 	out := m.tabPriority(r)
-	if m.jobsShown(r) { // (never landed on)
+	if m.jobsShown(r) { // never landed on
 		out = append(out, tabJobs)
 	}
-	slices.Sort(out) // (the tabs' constants: in that order)
+	slices.Sort(out) // the tabs' constants: in that order
 	return out
 }
 
 // tabPriority: r's tabs, in the order the task at hand wants them (the
-// first: landed on, see landTab). Its Agent tab first (when it has
-// something to show), its Pending tab (something in it, see pending.go),
-// then:
+// first: landed on, see landTab). Its Agent tab first (when it has something
+// to show), its Pending tab (something in it, see pending.go), then:
 //   - my pull request's (Iterate, Shipping): Overview (its checks,
 //     its description: see overviewTab), Discussion, Code; Discussion first
-//     when it waits on me and its checks don't (see checksNeedMe,
-//     talkWaits)
+//     when it waits on me and its checks don't
 //   - one I review: Overview, Discussion, Code; Discussion first when
 //     a thread of mine waits on me; a bot's: Overview, Code,
 //     Discussion
@@ -45,19 +42,19 @@ func (m *model) tabPriority(r *board.Row) []int {
 	if m.agentTabShown(r) {
 		out = append(out, tabAgent)
 	}
-	if m.pendingShown(r) { // (right after its agent's: its work, not pushed yet)
+	if m.pendingShown(r) { // right after its agent's: its work, not pushed yet
 		out = append(out, tabPending)
 	}
-	code := func() []int { // (its agent's work: something in it, see codeShown)
+	code := func() []int { // its agent's work: something in it, see codeShown
 		if m.codeShown(r) {
 			return []int{tabDiff}
 		}
 		return nil
 	}
 	switch p := detailRow(r); {
-	case r.Issue != nil: // (its Issue tab: tabMain, see issuePane)
+	case r.Issue != nil: // its Issue tab: tabMain, see issuePane
 		return append(append(out, tabMain), code()...)
-	case r.Ticket != nil: // (its Ticket tab: tabMain, see ticketPane)
+	case r.Ticket != nil: // its Ticket tab: tabMain, see ticketPane
 		talk := []int{tabMain, tabDiscussion}
 		if d := m.tickets[r.Ticket.ID]; d != nil && ticketTalkWaits(d) {
 			talk = []int{tabDiscussion, tabMain}
@@ -172,10 +169,10 @@ func tabOfKey(k string) int {
 	return -1
 }
 
-// showTabKind: tab t on the row selected (its key, see tabKeys): shown,
-// held as a ctrl+tab pick (see setTab), line mode and comment mode left;
-// the list alone (a narrow window): its details full screen on it. The
-// row without it: nothing moves, why said. Already shown: nothing
+// showTabKind: tab t on the row selected (its key, see tabKeys): shown, held
+// as a ctrl+tab pick, line mode and comment mode left; the list alone (a
+// narrow window): its details full screen on it. The row without it: nothing
+// moves, why said. Already shown: nothing
 func (m *model) showTabKind(t int) {
 	r := m.selected()
 	if r == nil {
@@ -207,7 +204,7 @@ func mainName(r *board.Row) string {
 	return tabNames[tabMain]
 }
 
-// noTab: why r has no tab t (see showTabKind)
+// noTab: why r has no tab t
 func (m *model) noTab(r *board.Row, t int) string {
 	switch t {
 	case tabAgent:

@@ -16,12 +16,12 @@ import (
 	"time"
 )
 
-// PRRefs: where a pull request's head is kept, fetched (see Prefetch):
-// deck's T making a worktree at it, agent-pr's having its commit already
+// PRRefs: where a pull request's head is kept, fetched: deck's T making a
+// worktree at it, agent-pr's having its commit already
 const PRRefs = "refs/deck/pull"
 
-// oldPRRefs: where merge refs were kept, for neovim's :Review (gone): all
-// of them pruned (see PrunePRRefs)
+// oldPRRefs: where merge refs were kept, for neovim's :Review (gone): all of
+// them pruned
 const oldPRRefs = "refs/codediff/pull-requests/origin"
 
 // git: git run in dir (limit: at most; 0, none), never prompting; its
@@ -135,7 +135,7 @@ func PrunePRRefs(ctx context.Context, keep []string) []string {
 		}
 		if len(deletes) > 0 {
 			cmd := exec.CommandContext(ctx, "git", "-C", dir, "update-ref", "--stdin")
-			cmd.Stdin = strings.NewReader(strings.Join(deletes, "\n") + "\n") // (each line ended: git drops an unended one)
+			cmd.Stdin = strings.NewReader(strings.Join(deletes, "\n") + "\n") // each line ended: git drops an unended one
 			_ = cmd.Run()
 		}
 	}
@@ -212,7 +212,7 @@ func Pending(ctx context.Context, dir string) (string, error) {
 		if f == "" {
 			continue
 		}
-		d, _ := git(ctx, 0, dir, append(diff, "--no-index", "--", "/dev/null", f)...) // (differing: exit 1)
+		d, _ := git(ctx, 0, dir, append(diff, "--no-index", "--", "/dev/null", f)...) // differing: exit 1
 		out.WriteString(d)
 	}
 	return out.String(), nil
@@ -252,7 +252,7 @@ func Uncommitted(ctx context.Context, dir string) (c Changes, err error) {
 // a status tells them), its untracked files' too
 func Lines(ctx context.Context, dir string, withUntracked bool) (c Changes, err error) {
 	base := "HEAD"
-	if _, err := git(ctx, 0, dir, "rev-parse", "-q", "--verify", "HEAD"); err != nil { // (no commit yet)
+	if _, err := git(ctx, 0, dir, "rev-parse", "-q", "--verify", "HEAD"); err != nil { // no commit yet
 		base, _ = git(ctx, 0, dir, "hash-object", "-t", "tree", "/dev/null")
 		base = strings.TrimSpace(base)
 	}
@@ -287,7 +287,7 @@ func Lines(ctx context.Context, dir string, withUntracked bool) (c Changes, err 
 			continue
 		}
 		b, _ := os.ReadFile(path)
-		if bytes.IndexByte(b, 0) >= 0 { // (binary)
+		if bytes.IndexByte(b, 0) >= 0 { // binary
 			continue
 		}
 		c.Added += bytes.Count(b, []byte("\n"))

@@ -1,9 +1,9 @@
 // Package clean keeps what others wrote (pull requests, comments, tickets,
 // Sentry events, CI logs, diffs, transcripts quoting them) from driving the
-// terminal deck draws in: their control characters dropped, as they come
-// in, so that none reaches the frame. An ESC there could write the
-// clipboard (OSC 52), make a link of anything (OSC 8), move the cursor
-// over deck's own lines, or pass for deck's own markers (see picMark)
+// terminal deck draws in: their control characters dropped, as they come in,
+// so that none reaches the frame. An ESC there could write the clipboard
+// (OSC 52), make a link of anything (OSC 8), move the cursor over deck's own
+// lines, or pass for deck's own markers
 package clean
 
 import (
@@ -34,10 +34,10 @@ func control(r rune) bool {
 // String), those nested in JSON kept raw (json.RawMessage) too, keys alike
 func Unmarshal(data []byte, v any) error {
 	d := json.NewDecoder(bytes.NewReader(data))
-	d.UseNumber() // (numbers as they were: no float64 rounding a big id)
+	d.UseNumber() // numbers as they were: no float64 rounding a big id
 	var doc any
 	if err := d.Decode(&doc); err != nil {
-		return json.Unmarshal(data, v) // (its own error, as it tells it)
+		return json.Unmarshal(data, v) // its own error, as it tells it
 	}
 	if !dirty(doc) {
 		return json.Unmarshal(data, v)

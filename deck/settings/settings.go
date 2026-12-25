@@ -1,10 +1,10 @@
 // Package settings: deck's settings, what ties it and the scripts to a
 // workplace, kept out of the dotfiles in ~/.config/deck/settings.json
-// (created missing, every setting unset, to fill in: see Ensure). Beside
-// it, agent-setup/<repository>: scripts preparing an agent's worktree (see
-// agents.Spawn). Read again at each Load: the file changes while deck runs
-// (see watchSettings). Also read by the git hooks (config/git/hooks) and
-// awesome (widgets/agents.lua), with jq
+// (created missing, every setting unset, to fill in: see Ensure). Beside it,
+// agent-setup/<repository>: scripts preparing an agent's worktree (see
+// agents.Spawn). Read again at each Load: the file changes while deck runs.
+// Also read by the git hooks (config/git/hooks) and awesome
+// (widgets/agents.lua), with jq
 package settings
 
 import (
@@ -37,13 +37,13 @@ type Settings struct {
 		// say): not counted on rows, not shown in the details
 		Muted []string
 		// deploy.workflow: the workflow deploying the default branch;
-		// deploy.tested: the one testing it (see merge-queue's deploys)
+		// deploy.tested: the one testing it
 		Deploy struct{ Workflow, Tested string }
 		// noise: files I don't read in a pull request, by repository
-		// (owner/repo: patterns, as .gitattributes has them): last in
-		// its Code tab, faded (h: hidden). Seeded once, a repository
-		// first seen, from its .gitattributes linguist-generated ones
-		// (see deck's noise.go): this list alone after that
+		// (owner/repo: patterns, as .gitattributes has them): last in its
+		// Code tab, faded (h: hidden). Seeded once, a repository first seen,
+		// from its .gitattributes linguist-generated ones: this list alone
+		// after that
 		Noise map[string][]string
 		// specs: what's a spec, whatever the repository (patterns, as
 		// noise's; unset: DefaultSpecs): in a pull request's Code tab,
@@ -60,7 +60,7 @@ type Settings struct {
 		Token string
 	}
 	Linear struct {
-		// mcp: the MCP portal reaching Linear (see deck/mcp)
+		// mcp: the MCP portal reaching Linear
 		MCP string `json:"mcp"`
 		// pinned: projects (or teams) I focus on, by name: first in
 		// deck's projects view, in this order (gp in deck)
@@ -79,7 +79,7 @@ type Settings struct {
 	}
 	Agents struct {
 		// projects: projects in order, [{name, short}]: the short name
-		// shown, when any (see agent-list, deck)
+		// shown, when any
 		Projects []struct{ Name, Short string }
 	}
 }
@@ -276,10 +276,10 @@ func setIn(obj json.RawMessage, keys []string, value json.RawMessage) (json.RawM
 		if j > 0 {
 			b.WriteByte(',')
 		}
-		enc := json.NewEncoder(&b) // (no HTML escapes, as jq)
+		enc := json.NewEncoder(&b) // no HTML escapes, as jq
 		enc.SetEscapeHTML(false)
 		_ = enc.Encode(f.k)
-		b.Truncate(b.Len() - 1) // (its line break)
+		b.Truncate(b.Len() - 1) // its line break
 		b.WriteByte(':')
 		c, err := compact(f.v)
 		if err != nil {

@@ -39,7 +39,7 @@ func (a *agent) shell(line string) error {
 	}
 	env = append(environment(env), a.kept.Own...)
 	shell := "bash"
-	for _, e := range env { // (as Claude's: mine, one of those it knows)
+	for _, e := range env { // as Claude's: mine, one of those it knows
 		if s, ok := strings.CutPrefix(e, "SHELL="); ok && slices.Contains([]string{"bash", "zsh"}, filepath.Base(s)) {
 			shell = s
 		}
@@ -51,7 +51,7 @@ func (a *agent) shell(line string) error {
 	cmd := exec.Command(program, "-c", line)
 	cmd.Dir, cmd.Env = a.info.Dir, env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.WaitDelay = time.Second // (what it leaves running may hold its output open)
+	cmd.WaitDelay = time.Second // what it leaves running may hold its output open
 	var out, errs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errs
 	if err := cmd.Start(); err != nil {

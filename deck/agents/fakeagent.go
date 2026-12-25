@@ -17,14 +17,14 @@ import (
 )
 
 // FakeAgent: deck agent fake [--context <instructions>] [-- <prompt>]: the
-// fake harness's agent (see fake.go, deck help fake-agent): answers each
-// prompt by echoing it, telling deck agent state each step as a harness's
-// hooks would. Prompts: the first on the command line, then one a line of
-// in: "?…" asks something back (attention, until the next line), "!…" asks
-// permission to run its tool (a sleep of $FAKE_TOOL_SECONDS, default 2:
-// attention until the next line grants it, then running, nothing told,
-// until it's over); /quit, or in's end, ends the session. Each answer
-// takes $FAKE_AGENT_DELAY seconds (default 1)
+// fake harness's agent: answers each prompt by echoing it, telling deck
+// agent state each step as a harness's hooks would. Prompts: the first on
+// the command line, then one a line of in: "?…" asks something back
+// (attention, until the next line), "!…" asks permission to run its tool (a
+// sleep of $FAKE_TOOL_SECONDS, default 2: attention until the next line
+// grants it, then running, nothing told, until it's over); /quit, or in's
+// end, ends the session. Each answer takes $FAKE_AGENT_DELAY seconds
+// (default 1)
 func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 	if len(args) > 0 && args[0] == "--stream" {
 		return fakeStream(args[1:], in, out, errs)
@@ -112,7 +112,7 @@ func FakeAgent(args []string, in io.Reader, out, errs io.Writer) int {
 		}
 		if tool, ok := strings.CutPrefix(first, "!"); ok {
 			tell("attention", "--message", "Wants to run: "+tool)
-			lines.Scan() // (granted)
+			lines.Scan() // granted
 			sleep("FAKE_TOOL_SECONDS", "2")
 		}
 		sleep("FAKE_AGENT_DELAY", "1")

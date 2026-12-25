@@ -12,12 +12,11 @@ import (
 )
 
 // t: neovim where the row's checked out, run here, in deck's own terminal,
-// whatever's open there elsewhere; deck at work behind it (see lend.go),
-// back once it quits (nvim_at, see nvimat.go) or is suspended (ctrl+z, see
-// nvimjob.go: t goes back to that one). A pull request checked out
-// nowhere: an agent slot's worktree at its head, held while neovim runs. On
-// a diff's tab, the file there (see nvimFile). A ticket, an issue, nothing
-// checked out: why told
+// whatever's open there elsewhere; deck at work behind it, back once it
+// quits (nvim_at, see nvimat.go) or is suspended (ctrl+z, see nvimjob.go: t
+// goes back to that one). A pull request checked out nowhere: an agent
+// slot's worktree at its head, held while neovim runs. On a diff's tab, the
+// file there. A ticket, an issue, nothing checked out: why told
 
 // nvimDir: where t runs neovim on r: its checkout, an agent's row: its
 // worktree ("", or gone: nowhere here)
@@ -29,7 +28,7 @@ func nvimDir(r *board.Row) string {
 }
 
 // openNvim: t on r: where it's checked out; a pull request checked out
-// nowhere, a worktree of its own (see nvimAt)
+// nowhere, a worktree of its own
 func (m *model) openNvim(r *board.Row) tea.Cmd {
 	dir := nvimDir(r)
 	if j := m.suspendedOn(r); j != nil {
@@ -72,10 +71,10 @@ func (m *model) openNvim(r *board.Row) tea.Cmd {
 	return m.neovim("nvim_at", args...)
 }
 
-// gitKey: ctrl+s, anywhere: fugitive's status, in neovim, of the checkout
-// of the row I'm on (see checkoutOf), in the worktrees' view of the one
-// selected there. Whatever's open (a dialog, a prompt, a mode) stays so:
-// as it was once neovim's over
+// gitKey: ctrl+s, anywhere: fugitive's status, in neovim, of the checkout of
+// the row I'm on, in the worktrees' view of the one selected there.
+// Whatever's open (a dialog, a prompt, a mode) stays so: as it was once
+// neovim's over
 func (m *model) gitKey() tea.Cmd {
 	dir := ""
 	if p := m.pool; p != nil {
@@ -103,7 +102,7 @@ func (m *model) gitKey() tea.Cmd {
 // nvimReady: the neovim to run in deck's terminal (none: one brought up)
 type nvimReady struct {
 	running
-	over bool // over whatever's open (see gitKey)
+	over bool // over whatever's open
 	err  error
 }
 
@@ -175,7 +174,7 @@ func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
 		codes, at = m.paneCodes, m.lines.at
 	case !m.detailShown() || t != tabDiff && t != tabPending:
 		return s, false
-	case m.focused(): // (a file at a time, see focus.go)
+	case m.focused(): // a file at a time, see focus.go
 		codes = m.paneCodes
 		at = inSight(codes, m.scroll)
 	default:
@@ -196,7 +195,7 @@ func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
 	s.path = codes[at].path
 	s.line = nearest(codes, at, func(c codeRow) lineRef { return c.right })
 	s.oldLine = nearest(codes, at, func(c codeRow) lineRef { return c.left })
-	if d := m.diffs[diffKey(r)]; d != nil { // (renamed: its old path)
+	if d := m.diffs[diffKey(r)]; d != nil { // renamed: its old path
 		for _, f := range d.files {
 			if f.path == s.path && f.from != "" {
 				s.from = f.from

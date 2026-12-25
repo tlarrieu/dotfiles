@@ -24,7 +24,7 @@ import (
 // requestReviews's)
 func (m *model) acknowledge(r *board.Row) tea.Cmd {
 	pr := fmt.Sprintf("%s#%d", r.Repo, r.Number)
-	tracker := "merge-queue --pr " + pr // (mine: see board.Inputs.Mine)
+	tracker := "merge-queue --pr " + pr // mine: see board.Inputs.Mine
 	if r.Group == board.Review {
 		tracker = "review-queue"
 	}
@@ -73,7 +73,7 @@ func (m *model) pruneAcked() tea.Cmd {
 	if m.ackedFile == "" || m.status.Stale != "" || m.status.Failed != "" || m.status.Unwatched != "" {
 		return nil
 	}
-	listed := map[string]bool{} // (read here: the rows are the loop's)
+	listed := map[string]bool{} // read here: the rows are the loop's
 	for _, r := range m.rows {
 		if r.Repo != "" && r.Number > 0 {
 			listed[fmt.Sprintf("%s#%d", r.Repo, r.Number)] = true
@@ -124,10 +124,10 @@ func pruneAcked(file string, listed map[string]bool) {
 }
 
 // acknowledgeTalk: e on a ticket done but talked about since, or in
-// validation someone else's word last (see board.Ticket.Talk): its latest
-// comment acknowledged (see linear_acknowledge), its row gone (closed
-// again, behind za; in validation, shipped: in the projects' view alone),
-// till another comes; any other ticket: nothing to acknowledge
+// validation someone else's word last: its latest comment acknowledged, its
+// row gone (closed again, behind za; in validation, shipped: in the
+// projects' view alone), till another comes; any other ticket: nothing to
+// acknowledge
 func (m *model) acknowledgeTalk(r *board.Row) tea.Cmd {
 	id, latest := r.Ticket.ID, r.Ticket.Talk
 	if latest == "" {

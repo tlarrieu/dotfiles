@@ -9,21 +9,20 @@ import (
 )
 
 // Specs: the files of a pull request that test its code (github.specs,
-// patterns as noise's, whatever the repository), each paired to the code
-// it tests by its path alone (see specKey, codeKeys). Its Code tab beside
-// the list: the code, each spec a line under the code it tests (none: in
-// its place). Full screen, a file at a time (see focus.go): each spec in
-// full after its code, ctrl+k from one to the other; code with none,
-// untested when new (code there before may have its specs, unchanged).
-// Local work's diffs: all of it, as it is; ctrl+k there still
+// patterns as noise's, whatever the repository), each paired to the code it
+// tests by its path alone. Its Code tab beside the list: the code, each spec
+// a line under the code it tests (none: in its place). Full screen, a file
+// at a time: each spec in full after its code, ctrl+k from one to the other;
+// code with none, untested when new (code there before may have its specs,
+// unchanged). Local work's diffs: all of it, as it is; ctrl+k there still
 
 // trimExt: p without its extension (its last dot's, in its name)
 func trimExt(p string) string { return strings.TrimSuffix(p, path.Ext(p)) }
 
-// codeKeys: what a spec of the code at p is keyed by (see specKey): its
-// path past app/ (its pack's, packs/x/app/, its root's), its pack's before
-// it, its extension dropped; a controller's, its request spec's too
-// (controllers/x: requests/x). Out of any app/: its path (lib/x)
+// codeKeys: what a spec of the code at p is keyed by: its path past app/
+// (its pack's, packs/x/app/, its root's), its pack's before it, its
+// extension dropped; a controller's, its request spec's too (controllers/x:
+// requests/x). Out of any app/: its path (lib/x)
 func codeKeys(p string) []string {
 	p = trimExt(p)
 	prefix, rest := "", p

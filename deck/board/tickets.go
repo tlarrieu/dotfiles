@@ -27,15 +27,15 @@ type Ticket struct {
 	Creator     string            // who filed it, by name ("": not known)
 	Cycle       string            // yes: in its team's current one, no; "": its team has none
 	PRs         map[string]string // the pull requests attached (owner/repo#number): their state, OPEN, MERGED, CLOSED
-	Landing     bool              // one merged still on its way: in the Outbox, not deployed yet (see landing)
+	Landing     bool              // one merged still on its way: in the Outbox, not deployed yet
 	Done, Subs  int               // its sub-issues done (canceled, duplicate ones too), all of them (whoever's)
 	Mine        int               // its sub-issues assigned to me, open (under it, or under the work naming them)
-	Unassigned  bool              // no one's: an open sub-issue of one listed, listed too (see linear-issues)
+	Unassigned  bool              // no one's: an open sub-issue of one listed, listed too
 	Assignee    string            // me, someone else's name (linear-projects'), "" no one
 	Delegate    string            // the agent it's delegated to (Linear's, by name), "" none
 	Session     string            // its agent's latest session: running, done (as deck's own agents), "" none
 	SessionAt   time.Time         // since when: its thread opened or last spoken in, the agent's reply
-	Talk        string            // done lately, others' comments since, unanswered (see linear-issues): listed again, to answer; the latest's id ("": none)
+	Talk        string            // done lately, others' comments since, unanswered: listed again, to answer; the latest's id ("": none)
 }
 
 // Waits: whether t waits on others, nothing for me to do on it (in
@@ -48,8 +48,8 @@ func (t *Ticket) Closed() bool {
 	return t.Type == "completed" || t.Type == "canceled" || t.Type == "duplicate"
 }
 
-// Ready: whether t is likely done, to mark so: shipped (see Shipped) and
-// landed (none still deploying, see Landing), its sub-issues (if any) done
+// Ready: whether t is likely done, to mark so: shipped and landed (none
+// still deploying, see Landing), its sub-issues (if any) done
 func (t *Ticket) Ready() bool { return t.Shipped() && !t.Landing && t.Done >= t.Subs }
 
 // landing: whether one of t's merged pull requests is still on its way:
@@ -139,7 +139,7 @@ func (b *builder) tickets() {
 	var roots []source.Record
 	for _, rec := range b.in.Tickets {
 		id, parent := strings.ToUpper(rec.Get("id")), strings.ToUpper(dash(rec.Get("parent")))
-		if a := dash(rec.Get("assignee")); known[parent] && (a == "me" || a == "") { // (no field: mine)
+		if a := dash(rec.Get("assignee")); known[parent] && (a == "me" || a == "") { // no field: mine
 			mine[parent]++
 		}
 		if _, worked := under[id]; !worked && known[parent] && parent != id {
@@ -165,9 +165,9 @@ func (b *builder) tickets() {
 		id := strings.ToUpper(rec.Get("id"))
 		if i, ok := under[id]; ok {
 			place(rec, i, false)
-		} else if len(kids[id]) == 0 && b.settled(rec) { // (in the projects' view alone)
+		} else if len(kids[id]) == 0 && b.settled(rec) { // in the projects' view alone
 			done[id] = true
-		} else if rec.Get("linked") != "yes" { // (linked: there for its pull request alone)
+		} else if rec.Get("linked") != "yes" { // linked: there for its pull request alone
 			place(rec, -1, false)
 		}
 	}
@@ -180,9 +180,9 @@ func (b *builder) tickets() {
 
 // settled: whether a ticket of mine, on its own (no work naming it), has
 // nothing for me: waiting on others (in validation, see Waits), its pull
-// requests shipped (see Shipped) and landed (see landing), no one else's
-// word last (Talk), no agent on it (mine, nor Linear's), no worktree: not
-// in the list, in the projects' view alone (its tickets: linear-projects')
+// requests shipped and landed, no one else's word last (Talk), no agent on
+// it (mine, nor Linear's), no worktree: not in the list, in the projects'
+// view alone (its tickets: linear-projects')
 func (b *builder) settled(rec source.Record) bool {
 	if a := dash(rec.Get("assignee")); a != "me" && a != "" {
 		return false
@@ -196,18 +196,19 @@ func (b *builder) settled(rec source.Record) bool {
 // ticket: a ticket's row, in Plan (under the row at index parent, its unit's
 // last: as faded as it, but for its agent needing me; a sub-issue under its
 // parent ticket's, sub: as it is), its id where a pull request's author
-// shows; where it is, returned. mine: its sub-issues of mine listed. Its faces: its state, its priority. Needing me:
-// urgent, due within two days (or overdue), in triage, in the current
-// cycle and not started, started (not in review) with no work on it: no
-// branch nor pull request naming it, no agent; or shipped (see Shipped)
-// and landed (see landing): to mark done; done, but talked about since
-// (Talk): to answer. In validation (see Waits): never but for that (its
-// talk then: someone else's word last); shipped and landed, nothing for
-// me: not listed at all (see settled). No one's: never, but for its agent. An agent on it in its
-// own worktree: on the row (see fold), the ticket on the Bench. Delegated to an agent (Linear's):
-// on the Bench, as work under way (its pull request, once attached and shown:
-// under it, see tickets), never needing me while its session runs (as my
-// own agents; done: see deck's sessions, its seen marks telling)
+// shows; where it is, returned. mine: its sub-issues of mine listed. Its
+// faces: its state, its priority. Needing me: urgent, due within two days
+// (or overdue), in triage, in the current cycle and not started, started
+// (not in review) with no work on it: no branch nor pull request naming it,
+// no agent; or shipped and landed: to mark done; done, but talked about
+// since (Talk): to answer. In validation: never but for that (its talk then:
+// someone else's word last); shipped and landed, nothing for me: not listed
+// at all. No one's: never, but for its agent. An agent on it in its own
+// worktree: on the row, the ticket on the Bench. Delegated to an agent
+// (Linear's): on the Bench, as work under way (its pull request, once
+// attached and shown: under it, see tickets), never needing me while its
+// session runs (as my own agents; done: see deck's sessions, its seen marks
+// telling)
 func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
 	t := ticketOf(rec)
 	t.Mine, t.Unassigned = mine, rec.Get("assignee") == "none"
@@ -215,7 +216,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	if !t.Unassigned {
 		t.Assignee = dash(rec.Get("assignee")) // me, else (a linked one's) someone else's name
 		if t.Assignee == "" {
-			t.Assignee = "me" // (no assignee field: mine, as linear-issues listed them first)
+			t.Assignee = "me" // no assignee field: mine, as linear-issues listed them first
 		}
 	}
 	key := TicketKey(t.ID)
@@ -245,7 +246,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
 	stuck := b.stuckPR[key] || r.Session != "" && b.stuck[r.Session]
-	open := !t.Closed() && !t.Waits() // (closed, waiting on others: nothing to do on it, nothing to mark done)
+	open := !t.Closed() && !t.Waits() // closed, waiting on others: nothing to do on it, nothing to mark done
 	r.SetLevel(level(agent, stuck, ifs(open && (!busy && (t.Priority == 1 || soon || waiting || idle || t.Type == "triage") || t.Shipped() && !t.Landing) || t.Talk != "", "ticket")))
 	r.Blink = open && t.Ready() && !t.Unassigned && t.Assignee == "me"
 	if t.Unassigned { // no one's: in italics, needing me only for an agent on it

@@ -20,7 +20,7 @@ type signedInMsg struct{ err error }
 func portalLogin() error { return mcp.Login(context.Background(), io.Discard) }
 
 func (m *model) signIn() tea.Cmd {
-	if m.signingIn { // (its callback's port taken: one at a time)
+	if m.signingIn { // its callback's port taken: one at a time
 		m.say("Signing in to Linear: in the browser")
 		return nil
 	}
@@ -37,7 +37,7 @@ func (m *model) signedIn(err error) tea.Cmd {
 		return nil
 	}
 	m.told("Signed in to Linear")
-	if m.refreshing { // (its trackers' failure on their way: run again after)
+	if m.refreshing { // its trackers' failure on their way: run again after
 		m.refreshAgain = true
 		return nil
 	}

@@ -18,9 +18,9 @@ type noteEnv struct {
 	stdin io.Reader
 }
 
-// noteMain: deck note [show|path|add|set|clear] [--on <row>] [<text>…]
-// (see deck help note): a row's note read, written, by an agent (its own
-// row's, unless --on names another) or anyone
+// noteMain: deck note [show|path|add|set|clear] [--on <row>] [<text>…]: a
+// row's note read, written, by an agent (its own row's, unless --on names
+// another) or anyone
 func noteMain(args []string) int {
 	var stdin io.Reader
 	if fi, err := os.Stdin.Stat(); err == nil && fi.Mode()&os.ModeCharDevice == 0 {
@@ -55,7 +55,7 @@ func runNote(args []string, env noteEnv, out, errs io.Writer) int {
 			i++
 		case strings.HasPrefix(a, "--on="):
 			on, onSet = strings.TrimPrefix(a, "--on="), true
-		case a == "--": // (the rest: the text, as is)
+		case a == "--": // the rest: the text, as is
 			words, i = append(words, args[i+1:]...), len(args)
 		case sub == "" && len(words) == 0 && isNoteSub(a):
 			sub = a

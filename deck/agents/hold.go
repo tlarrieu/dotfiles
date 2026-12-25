@@ -14,15 +14,15 @@ import (
 )
 
 // A slot held by neovim, not an agent: t on a pull request checked out
-// nowhere (see deck's nvimAt) takes one, its worktree detached at the pull
-// request's head, neovim run in it by Hold. Its marker (<slot>.held:
-// "<pid> <owner/repo>#<number>") keeps the sweep off it while that pid
-// lives; neovim over, its slot freed at once (as the sweep would: kept
-// when it holds uncommitted changes or commits on no branch, told). Hold
-// itself gone without freeing it (killed, its machine down): the pid
-// dead, the sweep frees it on its next round
+// nowhere takes one, its worktree detached at the pull request's head,
+// neovim run in it by Hold. Its marker (<slot>.held: "<pid>
+// <owner/repo>#<number>") keeps the sweep off it while that pid lives;
+// neovim over, its slot freed at once (as the sweep would: kept when it
+// holds uncommitted changes or commits on no branch, told). Hold itself gone
+// without freeing it (killed, its machine down): the pid dead, the sweep
+// frees it on its next round
 
-// held: whether slot's marker names a live process (see above)
+// held: whether slot's marker names a live process
 func held(slot string) bool {
 	b, err := os.ReadFile(slot + ".held")
 	if err != nil {
@@ -59,9 +59,9 @@ func HeldFor(pr string) string {
 	return ""
 }
 
-// Hold: agent-hold, neovim (its arguments: args) run in worktree, the
-// slot naming it held for pull request pr meanwhile, freed once it's over
-// (see above). Neovim's status
+// Hold: agent-hold, neovim (its arguments: args) run in worktree, the slot
+// naming it held for pull request pr meanwhile, freed once it's over.
+// Neovim's status
 //
 // Its usage: deck help agent-hold (help/text/agent-hold.txt)
 func Hold(worktree, pr string, args []string, errs io.Writer) int {
@@ -81,7 +81,7 @@ func Hold(worktree, pr string, args []string, errs io.Writer) int {
 	cmd := exec.Command("nvim", args...)
 	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = worktree, os.Stdin, os.Stdout, os.Stderr
 	err := cmd.Run()
-	_ = os.WriteFile(slot+".held", []byte("0 "+pr+"\n"), 0o644) // (held no more, its marker telling whose it was: see freeKept)
+	_ = os.WriteFile(slot+".held", []byte("0 "+pr+"\n"), 0o644) // held no more, its marker telling whose it was: see freeKept
 	_, base := slotLine(slot)
 	freeKept(slot, worktree, base, ours(), true)
 	var exit *exec.ExitError

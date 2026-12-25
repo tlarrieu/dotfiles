@@ -20,7 +20,7 @@ import (
 
 func init() { Trackers["local-work"] = localWork }
 
-// localHeader: local-work's records' fields (see deck help local-work)
+// localHeader: local-work's records' fields
 const localHeader = "#repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime\tlines"
 
 // localWork: work lying on this machine, in the clones of the repositories
@@ -189,13 +189,13 @@ func localWork(t *T, args []string) int {
 			case "detached":
 				if !idleAgentWorktree(clone, wt, agentWorktree) {
 					detached = append(detached, wt)
-				} else if tip != "" && head != tip && filepath.Dir(filepath.Dir(wt)) == filepath.Dir(clone) { // (the pool's, beside it)
+				} else if tip != "" && head != tip && filepath.Dir(filepath.Dir(wt)) == filepath.Dir(clone) { // the pool's, beside it
 					behind = true
 				}
 			}
 		}
 		// Idle agent worktrees behind origin's default branch: moved there
-		// behind (see agent-freshen)
+		// behind
 		if line := source.Command("agent-freshen", clone); behind && line != nil {
 			_ = exec.Command("setsid", append([]string{"-f"}, line...)...).Run()
 		}
@@ -239,7 +239,7 @@ func localWork(t *T, args []string) int {
 			case "yes":
 				ahead, _ = gitOut(ctx, clone, "rev-list", "--count", upstream+"..refs/heads/"+branch)
 			case "gone":
-				ahead = "0" // (merged, squashed: its commits on no remote branch, likely)
+				ahead = "0" // merged, squashed: its commits on no remote branch, likely
 			default:
 				ahead, _ = gitOut(ctx, clone, "rev-list", "--count", "refs/heads/"+branch, "--not", "--remotes")
 			}
@@ -324,10 +324,10 @@ func idleAgentWorktree(clone, wt string, held map[string]bool) bool {
 	return !held[wt] && filepath.Base(filepath.Dir(wt)) == filepath.Base(clone)+"-agents"
 }
 
-// countChanges: the changes of worktrees, counted side by side. No
-// optional locks (an agent may be committing there), but where writable
-// says (an agent's worktree, its agent done or idle: nobody there), the
-// status writing back the index it refreshed (see deck help local-work)
+// countChanges: the changes of worktrees, counted side by side. No optional
+// locks (an agent may be committing there), but where writable says (an
+// agent's worktree, its agent done or idle: nobody there), the status
+// writing back the index it refreshed
 func countChanges(ctx context.Context, worktrees []string, into map[string]*changes, writable func(string) bool) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -352,7 +352,7 @@ func countChanges(ctx context.Context, worktrees []string, into map[string]*chan
 					continue
 				}
 				if len(e) >= 2 && strings.ContainsAny(e[:2], "RC") {
-					skip = true // (a rename's, a copy's old path: next, on its own)
+					skip = true // a rename's, a copy's old path: next, on its own
 				}
 				p := ""
 				if len(e) > 3 {

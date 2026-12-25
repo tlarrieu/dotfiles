@@ -15,10 +15,10 @@ import (
 
 // What the selected row's checkout has uncommitted, beside its branch in the
 // bottom line, drawn as my nvim's statusline does a buffer's: lines added,
-// changed, removed since the last commit, staged or not (see viewBottom): asked git as it's selected, then every
-// dirtyEvery, whatever its repository (local-work, the rows' own count,
-// knows those watched alone, their default branch aside, and lags). The rows
-// of agents too, whatever's selected (see countAgents)
+// changed, removed since the last commit, staged or not: asked git as it's
+// selected, then every dirtyEvery, whatever its repository (local-work, the
+// rows' own count, knows those watched alone, their default branch aside,
+// and lags). The rows of agents too, whatever's selected
 
 // dirtyEvery: how often it's counted; dirtyShare: at least that
 // many times as long as counting takes (a large repository's, its files
@@ -52,7 +52,7 @@ type dirCount struct {
 	changes work.Changes
 	took    time.Duration
 	failed  bool
-	next    time.Time // (when it's due again)
+	next    time.Time // when it's due again
 }
 
 // countIn: dir's changes counted
@@ -66,7 +66,7 @@ func countIn(sh func(string, ...string) (string, error), dir string) dirCount {
 	return c
 }
 
-// countedMsg: an agent's checkout counted (see countAgents)
+// countedMsg: an agent's checkout counted
 type countedMsg dirCount
 
 // agentDirs: the agents' checkouts, each the row told its changes: its
@@ -180,11 +180,11 @@ func (m *model) countDirty() tea.Cmd {
 
 func (m *model) gotDirty(msg dirtyMsg) tea.Cmd {
 	m.dirty.asking = false
-	m.keepCount(msg.dirCount)                            // (its row, an agent's: the same)
-	if r := m.selected(); r == nil || r.Key != msg.key { // (another row since: its own)
+	m.keepCount(msg.dirCount)                            // its row, an agent's: the same
+	if r := m.selected(); r == nil || r.Key != msg.key { // another row since: its own
 		return m.countDirty()
 	}
-	if !msg.failed { // (else as last counted)
+	if !msg.failed { // else as last counted
 		m.dirty.Changes = msg.changes
 	}
 	m.dirty.next = time.Now().Add(max(dirtyEvery, dirtyShare*msg.took))

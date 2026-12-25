@@ -16,12 +16,11 @@ import (
 	"deck/clean"
 )
 
-// What a session runs in the background besides its subagents: its
-// commands (started there, or moved there once too long), its monitors
-// (a command, each line it prints an event told to the session). Started
-// by a tool's call, its result telling the task's id; their events, their
-// ends told as a subagent's is (see Crews.ended); a command's output in a
-// file of its own
+// What a session runs in the background besides its subagents: its commands
+// (started there, or moved there once too long), its monitors (a command,
+// each line it prints an event told to the session). Started by a tool's
+// call, its result telling the task's id; their events, their ends told as a
+// subagent's is; a command's output in a file of its own
 
 // Task: one of them
 type Task struct {
@@ -30,13 +29,13 @@ type Task struct {
 	Command string
 	Monitor bool
 	Started time.Time
-	Ended   time.Time // (zero: it runs, or not known)
+	Ended   time.Time // zero: it runs, or not known
 	Until   time.Time // a monitor's: when it expires (zero: never)
 	State   SubState
 	How     string   // how it ended, but done: "exit 1", "stopped", "expired"
-	Events  []Event  // a monitor's, the last ones (see keepEvents)
+	Events  []Event  // a monitor's, the last ones
 	Told    int      // how many in all
-	Output  []string // a command's last lines, while it runs (see tail)
+	Output  []string // a command's last lines, while it runs
 	file    string   // where they're read
 }
 
@@ -146,7 +145,7 @@ func (c *Crews) returned(raw []byte) {
 			TimeoutMs                                      int64
 			Persistent                                     bool
 		}
-		if len(results) == 1 { // (a string, or none: as if)
+		if len(results) == 1 { // a string, or none: as if
 			_ = json.Unmarshal(l.Result, &how)
 		}
 		text := resultText(r.Content)
@@ -214,7 +213,7 @@ func (c *Crews) told(since time.Time) []Task {
 		switch {
 		case ended:
 			t.State, t.How, t.Ended = e.state, e.how, e.first
-		case t.Started.Before(since): // (gone with its process: when, not known)
+		case t.Started.Before(since): // gone with its process: when, not known
 			t.State, t.How = SubStopped, "stopped"
 		case !t.Until.IsZero() && time.Since(t.Until) > lateExpiry:
 			t.State, t.How, t.Ended = SubStopped, "expired", t.Until
@@ -250,13 +249,13 @@ func tail(path string) []string {
 		return nil
 	}
 	lines := strings.Split(string(data), "\n")
-	if from > 0 && len(lines) > 1 { // (its first: cut)
+	if from > 0 && len(lines) > 1 { // its first: cut
 		lines = lines[1:]
 	}
 	var out []string
 	for _, l := range slices.Backward(lines) {
 		l = strings.TrimRight(l, "\r ")
-		l = l[strings.LastIndexByte(l, '\r')+1:] // (a progress bar's: as last drawn)
+		l = l[strings.LastIndexByte(l, '\r')+1:] // a progress bar's: as last drawn
 		if l = clean.String(flat(ansi.Strip(l))); strings.TrimSpace(l) == "" {
 			continue
 		}

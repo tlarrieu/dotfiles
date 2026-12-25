@@ -108,8 +108,8 @@ func lightings() [litHere + 1]string {
 func light(line string, marks []lighting, under string) string {
 	on := lightings()
 	var b strings.Builder
-	styles := ""                            // (those its text is in, since the last reset)
-	k, lit, styled := 0, lighting(0), false // (styled: a style set since the match's, over it)
+	styles := ""                            // those its text is in, since the last reset
+	k, lit, styled := 0, lighting(0), false // styled: a style set since the match's, over it
 	douse := func() {
 		if lit != 0 {
 			b.WriteString("\x1b[0m" + under + styles)
@@ -122,7 +122,7 @@ func light(line string, marks []lighting, under string) string {
 			if strings.HasPrefix(seq, "\x1b[") && strings.HasSuffix(seq, "m") {
 				styled = true
 				switch first, rest, _ := strings.Cut(seq[2:len(seq)-1], ";"); first {
-				case "", "0": // (a reset: what it sets after alone)
+				case "", "0": // a reset: what it sets after alone
 					if styles = ""; rest != "" {
 						styles = "\x1b[" + rest + "m"
 					}
@@ -177,7 +177,7 @@ func escapeLen(s string) int {
 			}
 		}
 	}
-	return len(s) // (cut short: the rest of it)
+	return len(s) // cut short: the rest of it
 }
 
 // sgrOf: the escape a style sets (its prefix, before what it renders), ""
@@ -205,7 +205,7 @@ func slide(title string, words []string, room int) string {
 			break
 		}
 	}
-	if first < 0 || w(string(text[:first+1])) < room-1 { // (none, or in sight already)
+	if first < 0 || w(string(text[:first+1])) < room-1 { // none, or in sight already
 		return title
 	}
 	from := max(first-room/3, 0)

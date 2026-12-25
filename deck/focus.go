@@ -13,23 +13,21 @@ import (
 	"deck/board"
 )
 
-// A file at a time: full screen, a diff's tab (Code, Pending) shows one
-// file of it, built as the whole (see codeView.focus: specs in full after
-// their code, viewed files in full too), cut to its card (its hunks, its
-// comments' stops with it: þ ß, comment mode in it alone), the next one
-// told under it. Its files in the layout's order, viewed ones skipped:
-// ctrl+n ctrl+p the next, previous one, at its top; þ ß within it only
-// (past its last hunk, before its first: nothing). ctrl+k: from code to its first spec, from
-// a spec to its code; ctrl+t: any of them picked (its noise hidden too,
-// shown again so). w: the file viewed, the next one shown (none left: a
-// card saying so). The file shown kept by pull request (see focusMarks;
-// first: the first not viewed). Beside the list: all of them, as ever,
-// the window on the file shown as full screen's left (the hunk it was on
-// in sight); full screen from there, scrolled: the file atop it shown
+// A file at a time: full screen, a diff's tab (Code, Pending) shows one file
+// of it, built as the whole, cut to its card (its hunks, its comments' stops
+// with it: þ ß, comment mode in it alone), the next one told under it. Its
+// files in the layout's order, viewed ones skipped: ctrl+n ctrl+p the next,
+// previous one, at its top; þ ß within it only (past its last hunk, before
+// its first: nothing). ctrl+k: from code to its first spec, from a spec to
+// its code; ctrl+t: any of them picked (its noise hidden too, shown again
+// so). w: the file viewed, the next one shown (none left: a card saying so).
+// The file shown kept by pull request. Beside the list: all of them, as
+// ever, the window on the file shown as full screen's left (the hunk it was
+// on in sight); full screen from there, scrolled: the file atop it shown
 
-// focusMarks: the file shown by pull request (see focusKey), since when;
-// kept across runs as prMarks are (file "": not kept, tests), a line
-// each (its key, when, its path)
+// focusMarks: the file shown by pull request, since when; kept across runs
+// as prMarks are (file "": not kept, tests), a line each (its key, when, its
+// path)
 type focusMarks struct {
 	file string
 	at   map[string]focusMark
@@ -121,7 +119,7 @@ func (m *model) focusSwitch(r *board.Row, tab int) {
 	}
 	at, k := spanAt(m.drawnSpans, m.drawnHunks, m.drawnScroll)
 	marked := false
-	if full && m.hunkOn == on && m.hunkScroll == m.drawnScroll { // (a hunk marked: its file, atop or not, a file at the bottom)
+	if full && m.hunkOn == on && m.hunkScroll == m.drawnScroll { // a hunk marked: its file, atop or not, a file at the bottom
 		if a, h := hunkSpan(m.drawnSpans, m.drawnHunks, m.hunkWas); a >= 0 {
 			at, k, marked = a, h, true
 		}
@@ -188,7 +186,7 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 	m.focusTab, m.focusSpans, m.focusNoise, m.focusHunks, m.focusAt = m.hunkTab(), marks.files, marks.hidden, marks.hunks, -1
 	m.focusCodes = marks.codes
 	m.drawnSpans, m.drawnHunks = nil, nil
-	if len(marks.files) == 0 { // (no changes, nothing but noise: as it is)
+	if len(marks.files) == 0 { // no changes, nothing but noise: as it is
 		return lines
 	}
 	at := focusIndex(marks.files, m.focusFiles.get(focusKey(r, tab)))
@@ -218,9 +216,9 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 }
 
 // focusFoot: the card at the pane's bottom, the at-th file shown, as a
-// file's head (see diffTabHunks): gNextFile before the next file ctrl+n shows
-// (or that it's the last); at its end, its place among them in a cell
-// (viewed ones told, its own marked)
+// file's head: gNextFile before the next file ctrl+n shows (or that it's the
+// last); at its end, its place among them in a cell (viewed ones told, its
+// own marked)
 func (m *model) focusFoot(at, width int) []string {
 	viewed := 0
 	for _, s := range m.focusSpans {
@@ -237,7 +235,7 @@ func (m *model) focusFoot(at, width int) []string {
 	line := mark + dim.Render("The last file") + cardCell + place
 	for _, s := range m.focusSpans[at+1:] {
 		if !s.viewed {
-			room := max(width-4-w(mark)-(w(place)+3), 1) // (its cell's, a space each side and an edge)
+			room := max(width-4-w(mark)-(w(place)+3), 1) // its cell's, a space each side and an edge
 			line = mark + cutLeft(s.path, room) + cardCell + place
 			break
 		}
@@ -259,7 +257,7 @@ func (m *model) focusSet(at int) {
 			m.paneHunks = append(m.paneHunks, h-f.top)
 		}
 	}
-	for _, c := range m.focusCodes { // (see lines.go)
+	for _, c := range m.focusCodes {
 		if c.at > f.top && c.at < f.bottom {
 			c.at -= f.top
 			m.paneCodes = append(m.paneCodes, c)
@@ -319,7 +317,7 @@ func (m *model) alternate(r *board.Row) {
 		return
 	}
 	spans, whole := m.focusSpans, "this pull request"
-	if m.shownTab() != tabDiff || m.prSpecs(r) == nil { // (local work's, what's pending)
+	if m.shownTab() != tabDiff || m.prSpecs(r) == nil { // local work's, what's pending
 		spans, whole = m.pairedSpans(spans), "these changes"
 	}
 	f := spans[m.focusAt]
@@ -344,12 +342,11 @@ func (m *model) alternate(r *board.Row) {
 	}
 }
 
-// pickFile: ctrl+t: a picker of the diff's files, those to read first,
-// then those viewed, then noise (hidden: shown again once picked), each
-// told so; full screen, the one picked shown (see focusTo), the one shown
-// to start on; beside the list, the window on it, atop (see landFile),
-// the one atop to start on. Off a diff (Ticket, Discussion…): on to its
-// Code tab, the picker open once it's drawn (see diffBuilt)
+// pickFile: ctrl+t: a picker of the diff's files, those to read first, then
+// those viewed, then noise (hidden: shown again once picked), each told so;
+// full screen, the one picked shown, the one shown to start on; beside the
+// list, the window on it, atop, the one atop to start on. Off a diff
+// (Ticket, Discussion…): on to its Code tab, the picker open once it's drawn
 func (m *model) pickFile(r *board.Row) {
 	if r == nil || !m.detailShown() {
 		m.say("ctrl+t picks a file of a diff, in the side pane")
@@ -363,7 +360,7 @@ func (m *model) pickFile(r *board.Row) {
 		}
 		m.setTab(tabDiff)
 	}
-	if !focused && m.drawnTab != m.hunkTab() { // (not drawn yet: once it is)
+	if !focused && m.drawnTab != m.hunkTab() { // not drawn yet: once it is
 		m.filePick = m.hunkTab()
 		return
 	}
@@ -382,8 +379,8 @@ func (m *model) pickFile(r *board.Row) {
 		if dir := filepath.Dir(s.path); dir != "." {
 			it.dir = dir
 		}
-		switch { // (told before its name, after its icon: found by the word too)
-		case s.faded || s.top < 0: // (noise, shown or hidden: see diffMarks)
+		switch { // told before its name, after its icon: found by the word too
+		case s.faded || s.top < 0: // noise, shown or hidden: see diffMarks
 			it.glyph += dim.Render("(noise) ")
 			it.find += " noise"
 			noisy = append(noisy, it)
@@ -412,7 +409,7 @@ func (m *model) pickFile(r *board.Row) {
 		if focused {
 			m.focusTo(path)
 		} else {
-			m.fileJump, m.fileHunk, m.hunkJump = path, 1, 0 // (its first hunk marked: full screen, on it still, see focusSwitch)
+			m.fileJump, m.fileHunk, m.hunkJump = path, 1, 0 // its first hunk marked: full screen, on it still, see focusSwitch
 		}
 		return nil
 	})
@@ -431,7 +428,7 @@ func (m *model) focusViewed(key string, r *board.Row) tea.Cmd {
 	v := m.viewedOf(key)
 	viewed, _ := m.viewedState(key)(path)
 	v.want[path] = !viewed
-	m.focusSpans = slices.Clone(m.focusSpans) // (the tab's marks, as built: see diffBuilt)
+	m.focusSpans = slices.Clone(m.focusSpans) // the tab's marks, as built: see diffBuilt
 	m.focusSpans[m.focusAt].viewed = !viewed
 	if !viewed {
 		next := ""

@@ -29,7 +29,7 @@ const (
 	Output                  // what a command of mine printed (!…, /usage)
 	Compacted               // the context got summarized there
 	Retry                   // its request failed, tried again: why; Name: which try ("7 of 10"), At: when it's due
-	Interrupted             // I stopped it there (see Cancelled)
+	Interrupted             // I stopped it there
 )
 
 type Entry struct {
@@ -83,7 +83,7 @@ func read(path string, after, tail int64) (entries []Entry, end int64, appended 
 			data, from = data[i+1:], from+int64(i)+1
 		}
 	}
-	whole := bytes.LastIndexByte(data, '\n') + 1 // (past it, a line being written)
+	whole := bytes.LastIndexByte(data, '\n') + 1 // past it, a line being written
 	return Parse(data[:whole]), from + int64(whole), appended, nil
 }
 
@@ -106,7 +106,7 @@ type line struct {
 	Message          struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
-	// A request that failed, to be tried again (see Retry)
+	// A request that failed, to be tried again
 	Subtype string `json:"subtype"`
 	Error   struct {
 		Formatted string `json:"formatted"`
@@ -187,7 +187,7 @@ func Parse(data []byte) []Entry {
 			}
 		}
 	}
-	for i := range out { // (what it quotes, reads: others' text, maybe)
+	for i := range out { // what it quotes, reads: others' text, maybe
 		out[i].Name, out[i].Text = clean.String(out[i].Name), clean.String(out[i].Text)
 	}
 	return out
@@ -304,7 +304,7 @@ func summary(input json.RawMessage) string {
 			return firstLine(v)
 		}
 	}
-	keys := slices.Sorted(maps.Keys(fields)) // (in a map's order: another each parse)
+	keys := slices.Sorted(maps.Keys(fields)) // in a map's order: another each parse
 	for _, k := range keys {
 		if s, ok := fields[k].(string); ok && s != "" {
 			return firstLine(s)
@@ -341,7 +341,7 @@ func resultText(raw json.RawMessage) string {
 }
 
 // FailingRuns: how many tool results in a row, all failing, tell an agent
-// failing over and over (see Failing)
+// failing over and over
 const FailingRuns = 3
 
 // failingTail: how much of a transcript's end Failing reads (its last tool

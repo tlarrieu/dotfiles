@@ -90,7 +90,7 @@ func Main(args []string, out, errs io.Writer) int {
 		return Jump(target)
 	case "pr":
 		return PR(args[1:], errs)
-	case "notify": // (a notification about agents in general, under the default harness's branding)
+	case "notify": // a notification about agents in general, under the default harness's branding
 		notifyAgents(strings.Join(args[1:], " "))
 		return 0
 	case "claude-ask":

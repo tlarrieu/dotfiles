@@ -17,19 +17,18 @@ import (
 	"deck/work"
 )
 
-// The worktrees' view (ç): an overlay over deck, a row a slot of the
-// agents' worktrees (see deck help agent-worktree), the watched
-// repositories' pools and their overflow: its state, its agent, its
-// branch or commit, its size (du, measured behind: most of a second
-// each). Esc (ç, q) closing it; j k (ctrl+n p) from row to row; enter: a
-// shell there (its agent, if one runs there); r recreate, x remove (asked
-// first), w the pool warmed up (its missing slots made, set up), m
-// its idle ones moved to the default branch's last commit (see Freshen)
+// The worktrees' view (ç): an overlay over deck, a row a slot of the agents'
+// worktrees, the watched repositories' pools and their overflow: its state,
+// its agent, its branch or commit, its size (du, measured behind: most of a
+// second each). Esc (ç, q) closing it; j k (ctrl+n p) from row to row;
+// enter: a shell there (its agent, if one runs there); r recreate, x remove
+// (asked first), w the pool warmed up (its missing slots made, set up), m
+// its idle ones moved to the default branch's last commit
 type poolView struct {
 	rows    []poolRow
 	sel     int
 	loaded  bool
-	sizes   map[string]int64 // by worktree (see poolSizeMsg)
+	sizes   map[string]int64 // by worktree
 	measure bool             // sizes asked once loaded
 }
 
@@ -39,7 +38,7 @@ type poolRow struct {
 }
 
 type (
-	poolMsg     []poolRow // the slots as they are (see loadPool)
+	poolMsg     []poolRow // the slots as they are
 	poolSizeMsg struct {
 		dir  string
 		size int64
@@ -53,11 +52,10 @@ func (m *model) openPool() tea.Cmd {
 	return loadPool
 }
 
-// loadPool: the slots of every watched repository's clone (see Slots: a
-// tenth of a second each)
+// loadPool: the slots of every watched repository's clone
 func loadPool() tea.Msg {
 	var rows poolMsg
-	lifecycle.Sweep(0) // (a kept worktree since cleaned up: freed, idle)
+	lifecycle.Sweep(0) // a kept worktree since cleaned up: freed, idle
 	for _, repo := range settings.Load().GitHub.Repos {
 		clone, err := work.Clone(context.Background(), repo)
 		if err != nil {
@@ -85,8 +83,7 @@ func poolSize(dir string) tea.Cmd {
 	}
 }
 
-// poolUpdate: the view's messages; an action over, told the view closed
-// too (see poolDoing)
+// poolUpdate: the view's messages; an action over, told the view closed too
 func (m *model) poolUpdate(msg tea.Msg) tea.Cmd {
 	if msg, ok := msg.(poolDoneMsg); ok {
 		m.poolDoing = ""
@@ -128,7 +125,7 @@ func (m *model) poolUpdate(msg tea.Msg) tea.Cmd {
 func (m *model) poolKey(k string) tea.Cmd {
 	p := m.pool
 	switch k {
-	case "esc", "ç", "q": // (an action running: carrying on, see poolDoing)
+	case "esc", "ç", "q": // an action running: carrying on, see poolDoing
 		m.pool = nil
 		return nil
 	case "j", "down", "ctrl+n":
@@ -146,7 +143,7 @@ func (m *model) poolKey(k string) tea.Cmd {
 	}
 	r := p.rows[p.sel]
 	name := fmt.Sprintf("%s's slot %d", filepath.Base(r.root), r.N)
-	free := r.State != "busy" && r.State != "stopped" // (kept: its agent gone)
+	free := r.State != "busy" && r.State != "stopped" // kept: its agent gone
 	switch k {
 	case "enter":
 		if s := m.sessionIn(r.Worktree); s != "" {
@@ -281,11 +278,11 @@ func (m *model) viewPool(width int) []string {
 		}
 		size := ""
 		if n, ok := p.sizes[r.Worktree]; ok && n >= 0 {
-			size = fmt.Sprintf("%.1fG", float64(n)/(1<<30)) // (GiB, as du -h)
+			size = fmt.Sprintf("%.1fG", float64(n)/(1<<30)) // GiB, as du -h
 		}
 		state := poolStates[r.State].Render(fmt.Sprintf("%-8s", r.State))
 		line := head + fmt.Sprintf("%2d  ", r.N) + state + "  " + fmt.Sprintf("%5s", size) + "  " + cut(where, 40)
-		if t := m.titleIn(r.Worktree); t != "" && t != r.Branch { // (a checkout's row: titled by its branch)
+		if t := m.titleIn(r.Worktree); t != "" && t != r.Branch { // a checkout's row: titled by its branch
 			line += "  " + dim.Render(cut(t, max(inner-w(line)-2, 1)))
 		}
 		line = cut(line, inner)

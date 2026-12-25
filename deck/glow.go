@@ -12,13 +12,12 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// The Thinking label (see agentTab): its blue eased in and out, from
-// dimmed to lit and back, as long as its agent's at work: between the
-// theme's blue blended into its background (see glowFrom) and the blue
-// itself. Without a theme (or one from before its blue): dimmed, still.
-// A ticket to mark done (Blink, see board.Ticket.Ready): its whole row
-// alike, each part in its own color (see glowed); without it, its row
-// blinking instead (see row)
+// The Thinking label: its blue eased in and out, from dimmed to lit and
+// back, as long as its agent's at work: between the theme's blue blended
+// into its background and the blue itself. Without a theme (or one from
+// before its blue): dimmed, still. A ticket to mark done (Blink, see
+// board.Ticket.Ready): its whole row alike, each part in its own color;
+// without it, its row blinking instead
 
 const (
 	glowPeriod = 2 * time.Second // dimmed, lit, dimmed again
@@ -41,14 +40,14 @@ func (m *model) glowing() bool {
 	if glowTo == "" || glowFrom == "" || !m.detailShown() || m.shownTab() != tabAgent || r == nil {
 		return false
 	}
-	if r.Session == "" { // (on its way, its first prompt's card: see agentContent)
+	if r.Session == "" { // on its way, its first prompt's card: see agentContent
 		return m.eggFor(r) == eggSpawning
 	}
 	if r.Agent != "running" {
 		return false
 	}
 	log := m.logs[r.Session]
-	return log != nil && log.err == "" && len(log.entries) > 0 || m.sending(r.Session) >= 0 // (its prompt sent's card: see promptTail)
+	return log != nil && log.err == "" && len(log.entries) > 0 || m.sending(r.Session) >= 0 // its prompt sent's card: see promptTail
 }
 
 // glowTick: its next frame, glowing (one at a time)
@@ -73,7 +72,7 @@ func (m *model) thinkingStyle() lipgloss.Style {
 // background and foreground known), else blinks
 func shippedGlows() bool { return glowFrom != "" && glowTones[""] != "" }
 
-// glow: how lit a row glowing is (see glowAt), 0 for one not glowing
+// glow: how lit a row glowing is, 0 for one not glowing
 type glow float64
 
 // shippedGlow: a row's glow, now: a row to mark done's eased as the

@@ -36,10 +36,9 @@ func IssueKey(id string) string { return "sentry:" + id }
 var hot = map[string]bool{"new": true, "regressed": true, "escalating": true}
 
 // linkIssues: each Sentry issue under the first pull request linking it
-// (see sentry-issues' prs) among those listed; else under a pull request of
-// mine naming it (its id or short id, see merge-queue's sentry): one just
-// opened, before GitHub's search tells sentry-issues; else in the inbox
-// (Errors)
+// among those listed; else under a pull request of mine naming it (its id or
+// short id, see merge-queue's sentry): one just opened, before GitHub's
+// search tells sentry-issues; else in the inbox (Errors)
 func (b *builder) linkIssues() {
 	listed := b.listed
 	b.linked = map[string][]source.Record{}

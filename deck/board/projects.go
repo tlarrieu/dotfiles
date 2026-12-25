@@ -18,7 +18,7 @@ type Space struct {
 	Name string // the project's, the team's
 	// A project's status (In Progress); a team's: its key
 	State  string
-	Pinned bool // what I focus on: first (see Spaces)
+	Pinned bool // what I focus on: first
 }
 
 // typeRank: a ticket's state type, in the order the projects' view shows
@@ -29,16 +29,15 @@ var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlo
 
 // Spaces: linear-projects' records as the projects' view shows them: its
 // spaces (pinned ones first, as pinned lists their names, any case; then
-// those with the most open tickets of mine), and their tickets' rows (in Projects): by space, then
-// under way first, then by priority (none last), the latest updated
-// first; a sub-issue under its parent when both are in the same space.
-// Someone's faded (mine too), closed ones too, no one's in italics; none
-// needing me.
-// Another area's (see Labels.elsewhere): faded too, under the others still
-// open (a sub-issue under its parent still), their labels' glyphs in theirs.
-// Their sub-issues and pull requests as linear-issues' records (known)
-// tell them, for those it lists (linear-projects doesn't ask). Their agents
-// to start in my main checkout, home ("": none), as Plan's tickets
+// those with the most open tickets of mine), and their tickets' rows (in
+// Projects): by space, then under way first, then by priority (none last),
+// the latest updated first; a sub-issue under its parent when both are in
+// the same space. Someone's faded (mine too), closed ones too, no one's in
+// italics; none needing me. Another area's: faded too, under the others
+// still open (a sub-issue under its parent still), their labels' glyphs in
+// theirs. Their sub-issues and pull requests as linear-issues' records
+// (known) tell them, for those it lists (linear-projects doesn't ask). Their
+// agents to start in my main checkout, home ("": none), as Plan's tickets
 func Spaces(recs, known []source.Record, pinned []string, labels Labels, home string) ([]Space, []*Row) {
 	byID := map[string]source.Record{}
 	for _, rec := range known {
@@ -92,7 +91,7 @@ func Spaces(recs, known []source.Record, pinned []string, labels Labels, home st
 		if x, y := at[a.Space], at[b.Space]; x != y {
 			return x < y
 		}
-		if x, y := a.Ticket.Closed(), b.Ticket.Closed(); x != y { // (closed last, whoever's)
+		if x, y := a.Ticket.Closed(), b.Ticket.Closed(); x != y { // closed last, whoever's
 			return y
 		}
 		if a.Elsewhere != b.Elsewhere {

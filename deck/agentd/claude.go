@@ -23,9 +23,9 @@ import (
 // Agent SDK speaks; undocumented for others: pinned by testdata/claude,
 // recorded from 2.1.355, see its README.md)
 type claude struct {
-	asked        atomic.Int64 // (its control requests' ids)
-	noted        atomic.Int64 // (notes told: each has a result of its own, no turn's)
-	interrupting atomic.Bool  // (an interrupt asked: its turn's end tells it as an error, as any)
+	asked        atomic.Int64 // its control requests' ids
+	noted        atomic.Int64 // notes told: each has a result of its own, no turn's
+	interrupting atomic.Bool  // an interrupt asked: its turn's end tells it as an error, as any
 }
 
 func (*claude) program() string { return "claude" }
@@ -41,7 +41,7 @@ func (c *claude) command(session string, q Request) []string {
 		line = append(line, "--settings", s)
 	}
 	line = append(line, q.Args...)
-	if q.Context != "" { // (kept by its session: resumed, there still)
+	if q.Context != "" { // kept by its session: resumed, there still
 		line = append(line, "--append-system-prompt", q.Context)
 	}
 	if q.Resume != "" {
@@ -135,7 +135,7 @@ func (c *claude) look() []byte {
 }
 
 // measure: what /context tells. It may count with the API: asked when what
-// its messages tell (see used) won't do, not each turn
+// its messages tell won't do, not each turn
 func (c *claude) measure() []byte {
 	_, b := c.control("get_context_usage")
 	return b
@@ -155,7 +155,7 @@ func (*claude) settled(args []string, model, mode, effort string) []string {
 	if effort == wire.NoEffort {
 		effort = ""
 	}
-	if mode == "default" { // (as its command line names it)
+	if mode == "default" { // as its command line names it
 		mode = "manual"
 	}
 	var out []string
@@ -239,7 +239,7 @@ type claudeLine struct {
 	Type, Subtype string
 	Status        string
 	Session       string `json:"session_id"`
-	Parent        string `json:"parent_tool_use_id"` // (a subagent's: the tool call that runs it)
+	Parent        string `json:"parent_tool_use_id"` // a subagent's: the tool call that runs it
 	Cwd           string
 	Model         string   // init
 	Mode          string   `json:"permissionMode"` // system's
@@ -271,7 +271,7 @@ type claudeLine struct {
 				Tools                                 []struct{ Name string }
 			}
 			AuthURL string          // mcp_authenticate's
-			Session json.RawMessage // get_usage's (see claudeSpent)
+			Session json.RawMessage // get_usage's
 		}
 	}
 	IsError   bool `json:"is_error"`
@@ -316,13 +316,13 @@ func (c *claude) read(line []byte) []Event {
 	switch l.Type {
 	case "system":
 		switch {
-		case l.Subtype == "init": // (each turn's, and /clear's: another session)
+		case l.Subtype == "init": // each turn's, and /clear's: another session
 			return []Event{{Kind: Init, Session: l.Session, Transcript: claudeWritten(l.Cwd, l.Session), Model: l.Model, Mode: l.Mode}}
 		case l.Subtype == "compact_boundary":
 			return []Event{{Kind: compacted}}
-		case l.Subtype == "status" && l.Status == "requesting": // (woken by what it left running, say: no prompt of ours)
+		case l.Subtype == "status" && l.Status == "requesting": // woken by what it left running, say: no prompt of ours
 			return []Event{{Kind: Turn}}
-		case l.Mode != "": // (changed: a plan approved, say)
+		case l.Mode != "": // changed: a plan approved, say
 			return []Event{{Kind: wire.Set, Mode: l.Mode}}
 		}
 	case "control_response":
@@ -353,7 +353,7 @@ func (c *claude) read(line []byte) []Event {
 		if on := r.Response.Applied; on != nil {
 			e.Model, e.Effort = on.Model, cmp.Or(on.Effort, wire.NoEffort)
 		}
-		if r.Response.MaxTokens > 0 { // (its model: get_settings's to tell)
+		if r.Response.MaxTokens > 0 { // its model: get_settings's to tell
 			e.Model, e.Tokens, e.Window = "", r.Response.TotalTokens, r.Response.MaxTokens
 		}
 		return []Event{e}
@@ -383,7 +383,7 @@ func (c *claude) read(line []byte) []Event {
 		}
 		var parts []claudePart
 		if json.Unmarshal(l.Message.Content, &parts) != nil {
-			return out // (a user's as text: a command's output, a summary, not theirs)
+			return out // a user's as text: a command's output, a summary, not theirs
 		}
 		for _, p := range parts {
 			switch {
@@ -397,7 +397,7 @@ func (c *claude) read(line []byte) []Event {
 		}
 		return out
 	case "result":
-		if l.Turns != nil && *l.Turns == 0 && c.noted.Load() > 0 && !l.IsError { // (a note's)
+		if l.Turns != nil && *l.Turns == 0 && c.noted.Load() > 0 && !l.IsError { // a note's
 			c.noted.Add(-1)
 			return nil
 		}
@@ -442,7 +442,7 @@ func claudeSpent(raw json.RawMessage) *wire.Spent {
 		out.Models = append(out.Models, wire.ModelSpent{Model: name, Cost: m.CostUSD, In: m.InputTokens + m.CacheCreationInputTokens,
 			Out: m.OutputTokens, Cached: m.CacheReadInputTokens})
 	}
-	slices.SortFunc(out.Models, func(a, b wire.ModelSpent) int { // (the dearest first)
+	slices.SortFunc(out.Models, func(a, b wire.ModelSpent) int { // the dearest first
 		return cmp.Or(cmp.Compare(b.Cost, a.Cost), strings.Compare(a.Model, b.Model))
 	})
 	return out
@@ -477,7 +477,7 @@ func (*claude) answer(ask wire.Ask, decision json.RawMessage) ([]byte, error) {
 	}
 	switch d["behavior"] {
 	case "allow":
-		if d["updatedInput"] == nil { // (wanted, as it was)
+		if d["updatedInput"] == nil { // wanted, as it was
 			d["updatedInput"] = ask.Input
 		}
 	case "deny":

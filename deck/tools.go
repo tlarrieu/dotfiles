@@ -9,9 +9,9 @@ import (
 	"deck/transcript"
 )
 
-// An Agent tab's tools, folded to a line (see toolsSummary), or, h pressed,
-// unfolded: each call whole, what an edit changes, what it returned (its
-// first lines; a failure whole)
+// An Agent tab's tools, folded to a line, or, h pressed, unfolded: each call
+// whole, what an edit changes, what it returned (its first lines; a failure
+// whole)
 
 const (
 	resultLines = 12 // what a tool returned, unfolded: its first lines
@@ -28,7 +28,7 @@ func hintTools() string { return soft.Faint(true).Render(toolsHint) }
 // toggleTools: the Agent tabs' tools unfolded, or folded again
 func (m *model) toggleTools() {
 	m.toolsOpen = !m.toolsOpen
-	m.search.open = "" // (the run it unfolded: as the others)
+	m.search.open = "" // the run it unfolded: as the others
 }
 
 // toolCall: a call's input, what it asks for, told

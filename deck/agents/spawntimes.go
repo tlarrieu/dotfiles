@@ -51,7 +51,7 @@ func spawnMark(phase string) {
 	fmt.Fprintf(f, "%d %s %s\n", time.Now().UnixMilli(), id, phase)
 	info, _ := f.Stat()
 	f.Close()
-	if info != nil && info.Size() > spawnTimesKept*60 { // (about twice what's kept: cut back)
+	if info != nil && info.Size() > spawnTimesKept*60 { // about twice what's kept: cut back
 		if b, err := os.ReadFile(file); err == nil {
 			lines := strings.SplitAfter(strings.TrimSuffix(string(b), "\n"), "\n")
 			if len(lines) > spawnTimesKept {
@@ -107,7 +107,7 @@ func SpawnTimes(args []string, out io.Writer) int {
 		}
 		byID[fields[1]] = append(byID[fields[1]], mark{at, fields[2]})
 	}
-	order = slices.DeleteFunc(order, func(id string) bool { // (agent-pr's sent to an agent on it: no spawn)
+	order = slices.DeleteFunc(order, func(id string) bool { // agent-pr's sent to an agent on it: no spawn
 		return !slices.ContainsFunc(byID[id], func(m mark) bool { return m.phase == "spawn" })
 	})
 	for _, id := range order[max(len(order)-n, 0):] {

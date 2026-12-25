@@ -9,12 +9,11 @@ import (
 )
 
 // A diff's lines, as deck shows them (the code a thread is on, a
-// suggestion): added and removed ones on neovim's backgrounds for them
-// (see codes.added; code's until it answers), the others on code's (see
-// codeBack), across the width, a margin in it; each its number (those
-// told), its sign, its text colored as the file's language (see
-// codeColored), as is meanwhile (added ones green, removed ones red); the
-// lines commented marked (▌) before them. Their common indent left out,
+// suggestion): added and removed ones on neovim's backgrounds for them, the
+// others on code's (see codeBack), across the width, a margin in it; each
+// its number (those told), its sign, its text colored as the file's language
+// (see codeColored), as is meanwhile (added ones green, removed ones red);
+// the lines commented marked (▌) before them. Their common indent left out,
 // each cut to the width
 
 // diffLine: a diff's line: its sign ('+', '-', ' '), its number (0: none),
@@ -101,16 +100,15 @@ func (c lineCols) lead() int {
 	return at
 }
 
-// diffLinesIn: diffLines, its texts given (see lineTexts), colored
-// (nil: not yet, as is meanwhile): a split hunk's sides, colored as the
-// hunk whole (see splitHunk)
+// diffLinesIn: diffLines, its texts given, colored (nil: not yet, as is
+// meanwhile): a split hunk's sides, colored as the hunk whole
 func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipgloss.Style, bare bool, marks []lipgloss.Style) []string {
 	if len(lines) == 0 {
 		return nil
 	}
 	cols := codeCols(lines, bare)
 	numW, marked, signed := cols.num, cols.marked, cols.signed
-	room := width // (the background's: past the marks)
+	room := width // the background's: past the marks
 	if marked {
 		room = max(width-2, 1)
 	}
@@ -128,7 +126,7 @@ func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipg
 			backs[i] = codes.removed
 		}
 		if sgrOf(backs[i]) != "" {
-			margin = " " // (as fenced code's, on a background)
+			margin = " " // as fenced code's, on a background
 		}
 	}
 	var out []string
@@ -164,7 +162,7 @@ func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipg
 				num = itoa(l.num)
 			}
 			sep := " "
-			if bare { // (an added line's green, a removed one's red: a line still, across the band)
+			if bare { // an added line's green, a removed one's red: a line still, across the band
 				rule := cardLine
 				if sgrOf(backs[i]) != "" && l.sign != ' ' {
 					rule = style
@@ -175,7 +173,7 @@ func diffLinesIn(lines []diffLine, texts, colored []string, width int, base lipg
 		}
 		head = margin + head
 		text, left := "", max(room-w(head), 1)
-		if skip := slideTo(l.show-1, left); l.show > 0 && skip > 0 { // (from further on: see slid)
+		if skip := slideTo(l.show-1, left); l.show > 0 && skip > 0 { // from further on: see slid
 			gone := w(string([]rune(texts[i])[:min(skip, len([]rune(texts[i])))]))
 			if colored != nil {
 				text = cut(ansi.TruncateLeft(colored[i], gone, "…"), left)
@@ -199,5 +197,5 @@ func onBack(back lipgloss.Style, s string, width int) string {
 		return s
 	}
 	pad := strings.Repeat(" ", max(width-w(s), 0))
-	return b + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+b) + pad + "\x1b[0m" // (its own styles closed: the background again, after)
+	return b + strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+b) + pad + "\x1b[0m" // its own styles closed: the background again, after
 }

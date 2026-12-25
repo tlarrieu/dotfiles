@@ -20,7 +20,7 @@ import (
 	"deck/work"
 )
 
-// prJob: what an agent-pr task's texts depend on (see texts)
+// prJob: what an agent-pr task's texts depend on
 type prJob struct {
 	task, repo, number string
 	clone              string // where the user pushes from (theirs)
@@ -201,7 +201,7 @@ func checkedOut(clone, branch string) string {
 // cache (not in it: no telling)
 func nothingToFix(repo, number string) bool {
 	out, _ := source.Run("merge-queue", "--cached")
-	zero := func(v string) bool { // (- for none: 0)
+	zero := func(v string) bool { // - for none: 0
 		if rest, ok := strings.CutPrefix(v, "-"); ok {
 			v = "0" + rest
 		}
@@ -258,17 +258,17 @@ func PR(args []string, errs io.Writer) int {
 		task = ""
 	}
 	if task == "push" && own {
-		task = "" // (its prompt its own)
+		task = "" // its prompt its own
 	}
 	if task == "push" {
-		send = true // (to the agent on it only)
+		send = true // to the agent on it only
 	}
 	if task == "" || repo == "" || number == "" {
 		fmt.Fprintln(errs, "Usage: agent-pr [--prompt <prompt> | --send] [--in <dir>] <fix|review|push> <owner/repo> <number>")
 		return 2
 	}
 	if _, err := os.Stat(at); at != "" && os.IsNotExist(err) {
-		at = "" // (a stopped agent's, removed since deck read it: as if not given)
+		at = "" // a stopped agent's, removed since deck read it: as if not given
 	}
 	if at != "" {
 		top, err := git(at, "rev-parse", "--show-toplevel")
@@ -302,7 +302,7 @@ func PR(args []string, errs io.Writer) int {
 	}
 
 	// One spawn on it at a time: from telling whether an agent is on it to
-	// marking this one under way (see spawningMark)
+	// marking this one under way
 	if err := os.MkdirAll(source.AgentsDir(), 0o755); err != nil {
 		return fail(err.Error())
 	}
@@ -380,7 +380,7 @@ func PR(args []string, errs io.Writer) int {
 
 	root := ""
 	if session != "" {
-		unlock() // (no spawn)
+		unlock() // no spawn
 		a, _ := readFile(file(session))
 		agentHarness, root = a["harness"], a["root"]
 		if task == "push" && nothingToPush(root) {
@@ -441,7 +441,7 @@ func PR(args []string, errs io.Writer) int {
 		// The pull request's latest commit, whichever fork its branch lives
 		// in, kept as a remote-tracking ref (a commit it lacks reads as
 		// mine, not pushed yet): here already (prefetched for a review, my
-		// own branch), as is; else fetched (see fetchPull)
+		// own branch), as is; else fetched
 		if !hasCommit(clone, headOid) || exec.Command("git", "-C", clone, "update-ref", pullRef, headOid).Run() != nil {
 			if why := fetchPull(clone, pr, number, pullRef); why != "" {
 				return fail("could not fetch " + pr + " (" + why + ")")
@@ -549,15 +549,15 @@ func hasCommit(clone, id string) bool {
 func fetchTraces() string { return filepath.Join(source.StateHome(), "deck", "fetch-traces") }
 
 // fetchPull: pull request pr's latest commit (number's head) fetched from
-// origin into ref, a minute at most (its SSH connection: 15 seconds, my
-// own ssh command's options kept); "" fetched, else why not: git's error,
-// or its timeout, the traces kept said where (see fetchTraces): git's
-// timings, its packets (timed), ssh's debug log (where it got to:
-// connected, authenticated through the agent, answered)
+// origin into ref, a minute at most (its SSH connection: 15 seconds, my own
+// ssh command's options kept); "" fetched, else why not: git's error, or its
+// timeout, the traces kept said where: git's timings, its packets (timed),
+// ssh's debug log (where it got to: connected, authenticated through the
+// agent, answered)
 func fetchPull(clone, pr, number, ref string) string {
 	dir := fetchTraces()
 	_ = os.MkdirAll(dir, 0o700)
-	if old, _ := os.ReadDir(dir); len(old) > 0 { // (those of a week ago: gone)
+	if old, _ := os.ReadDir(dir); len(old) > 0 { // those of a week ago: gone
 		for _, e := range old {
 			if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > 7*24*time.Hour {
 				_ = os.Remove(filepath.Join(dir, e.Name()))
@@ -570,7 +570,7 @@ func fetchPull(clone, pr, number, ref string) string {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "-C", clone, "fetch", "--quiet", "--no-tags", "origin", "+refs/pull/"+number+"/head:"+ref)
 	cmd.Env = append(os.Environ(), "GIT_TRACE2_PERF="+traces[0], "GIT_TRACE_PACKET="+traces[1])
-	if os.Getenv("GIT_SSH") == "" { // (an ssh program of mine, not a command: as is)
+	if os.Getenv("GIT_SSH") == "" { // an ssh program of mine, not a command: as is
 		// My ssh command (the clone's, the environment's), else ssh, its
 		// connection given 15 seconds, its debug log kept (where it got to)
 		ssh := cmp.Or(os.Getenv("GIT_SSH_COMMAND"), "ssh")

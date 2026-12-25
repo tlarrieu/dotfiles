@@ -13,7 +13,7 @@ import (
 // environment may hold secrets: never on a disk), gone as I log out
 type Kept struct {
 	ID, Harness, Dir string
-	Session          string // (the one to resume: not its ID, after a /clear)
+	Session          string // the one to resume: not its ID, after a /clear
 	Env, Own, Args   []string
 	Context, Row     string
 	Model, Mode      string

@@ -11,11 +11,10 @@ import (
 )
 
 // A comment of mine edited (c on it in comment mode, cc: my latest, see
-// talk.go), on a ticket (see linear_edit_comment) or a pull request (see
-// github_edit_comment: its conversation's, a review thread's, a review's
-// summary, my pending review's drafts too): its box in its place (see
-// talkbox.go), its text in it. Enter: saved (unchanged, empty: nothing
-// done), its details fetched again
+// talk.go), on a ticket or a pull request (see github_edit_comment: its
+// conversation's, a review thread's, a review's summary, my pending review's
+// drafts too): its box in its place (see talkbox.go), its text in it. Enter:
+// saved (unchanged, empty: nothing done), its details fetched again
 
 // openEdit: mine (on r, what: its name) edited, its box in place of the
 // comment keyed key, its text in it
@@ -60,12 +59,11 @@ func saidMine(id, body string, mine bool, at time.Time) (answer, bool) {
 	return mineToEdit(id, body, at), true
 }
 
-// saveEdit: my comment id on r written anew, text; its details fetched
-// again after (see commentedMsg); not taken: its box's text kept (box nil:
-// none)
+// saveEdit: my comment id on r written anew, text; its details fetched again
+// after; not taken: its box's text kept (box nil: none)
 func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.Cmd {
 	unsent := m.keeping(box, text)
-	if r.Ticket == nil && m.details[detailKey(r)] != nil { // (shown at once, told sending until GitHub takes it: see sending)
+	if r.Ticket == nil && m.details[detailKey(r)] != nil { // shown at once, told sending until GitHub takes it: see sending
 		var threads []thread
 		var comments []comment
 		var reviews []review

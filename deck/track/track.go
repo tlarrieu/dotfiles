@@ -31,10 +31,10 @@ var Trackers = map[string]func(t *T, args []string) int{}
 
 // Main: deck track <name> [<argument>…]
 func Main(args []string, out, errs io.Writer) int {
-	if len(args) > 0 && args[0] == "github-refresh" { // (deck help github-refresh)
+	if len(args) > 0 && args[0] == "github-refresh" { // deck help github-refresh
 		return Refresh(args[1:], errs)
 	}
-	if len(args) > 0 && args[0] == "github-refresh-detached" { // (its background part)
+	if len(args) > 0 && args[0] == "github-refresh-detached" { // its background part
 		return refreshDetached(args[1:])
 	}
 	if len(args) == 0 || Trackers[args[0]] == nil {
@@ -59,11 +59,11 @@ type T struct {
 	Out, Errs io.Writer
 
 	ctx      context.Context
-	tracked  bool   // its refresh tracked (see Track)
+	tracked  bool   // its refresh tracked
 	provider string // whose complaints .error holds (github, sentry, linear)
 	staleWhy string
-	lock     *os.File // (held while it runs)
-	changed  bool     // what awesome shows of it: its cache, its configuration (see Emit)
+	lock     *os.File // held while it runs
+	changed  bool     // what awesome shows of it: its cache, its configuration
 }
 
 // Ctx: the run's context
@@ -198,8 +198,8 @@ func (t *T) Lock() (code int, ok bool) {
 }
 
 // Ask: what a run is asked for alone (pull requests), left for whichever
-// takes the lock next, before it's asked for: a run queued already does
-// them too, as this one won't run then (see Lock)
+// takes the lock next, before it's asked for: a run queued already does them
+// too, as this one won't run then
 func (t *T) Ask(what []string) {
 	if f, err := os.OpenFile(t.File(".asked"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		_, _ = f.WriteString(joinLines(what))
@@ -207,8 +207,8 @@ func (t *T) Ask(what []string) {
 	}
 }
 
-// Asked: what was asked for so far (see Ask), each once, no more asked
-// for: the lock held
+// Asked: what was asked for so far, each once, no more asked for: the lock
+// held
 func (t *T) Asked() []string {
 	taken := t.File(".asked.tmp")
 	if os.Rename(t.File(".asked"), taken) != nil {
@@ -391,7 +391,7 @@ func Notify(app, urgency, title, body, url, repo string, number int) {
 		args[9], args[10] = repo, fmt.Sprint(number)
 		args = append(args, "--action=fix=Fix with an agent")
 	}
-	_ = exec.Command("setsid", args...).Run() // (setsid -f: forks, returns at once)
+	_ = exec.Command("setsid", args...).Run() // setsid -f: forks, returns at once
 }
 
 // Emit: awesome told (its panel follows, rereading the cache)
@@ -419,7 +419,7 @@ func (t *T) WriteCache(lines []string) error {
 	return t.write(b.String())
 }
 
-// write: its cache written over with data (see Replace)
+// write: its cache written over with data
 func (t *T) write(data string) error {
 	if was, err := os.ReadFile(t.Cache); err != nil || string(was) != data {
 		t.changed = true
@@ -427,8 +427,8 @@ func (t *T) write(data string) error {
 	return Replace(t.Cache, data)
 }
 
-// Emit: awesome told, its cache changed, or no longer stale (see finish);
-// the same as before: nothing to reread
+// Emit: awesome told, its cache changed, or no longer stale; the same as
+// before: nothing to reread
 func (t *T) Emit(tell func(signal string), signal string) {
 	if _, err := os.Stat(t.File(".stale")); err == nil || t.changed {
 		tell(signal)

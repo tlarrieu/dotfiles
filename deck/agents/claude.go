@@ -12,8 +12,7 @@ import (
 	"sync"
 )
 
-// Claude Code's adapter (see the contract in doc.go), as the shell's
-// claude_<what> had it
+// Claude Code's adapter, as the shell's claude_<what> had it
 
 // version: claude's process name, as its binary names it (2.1.3, say)
 var version = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+$`)
@@ -94,7 +93,7 @@ func claudeTitle(transcript string) string {
 	for in := bufio.NewReaderSize(f, 1<<20); ; {
 		line, err := in.ReadBytes('\n')
 		t.line(line)
-		if err != nil { // (its last line still being written: read again next time)
+		if err != nil { // its last line still being written: read again next time
 			break
 		}
 		t.read += int64(len(line))
@@ -122,7 +121,7 @@ func (t *titleRead) line(line []byte) {
 	if field == "" {
 		return
 	}
-	var v *string // (null: the next kind's)
+	var v *string // null: the next kind's
 	if s, ok := raw[field].(string); ok {
 		v = &s
 	}
@@ -146,7 +145,7 @@ func claudeSkills(dir string) []string {
 		sort.Strings(files)
 		for _, file := range files {
 			if info, err := os.Stat(file); strings.HasPrefix(filepath.Base(filepath.Dir(file)), ".") || err != nil || !info.Mode().IsRegular() {
-				continue // (as the shell's glob: hidden directories left out)
+				continue // as the shell's glob: hidden directories left out
 			}
 			name, description, hint := frontmatter(file)
 			if name == "" {

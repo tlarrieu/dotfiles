@@ -7,13 +7,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
-// ctrl+c: the box open (a comment's, a reply's, an edit's, a line's
-// comment or note, the Agent tab's prompt, a text dialog) discarded,
-// what's typed gone, the draft it was opened on too (an edit: its comment
-// as it was; my note's: the note cleared); ctrl+z, while its note
-// shows, brings it back as it was (esc: closed, kept). In a picker, a confirm, an agent's question, the
-// filter, the search: as esc; an Agent tab, its agent run by deck's daemon: its turn
-// interrupted (see interruptAgent); anywhere else, nothing (q quits)
+// ctrl+c: the box open (a comment's, a reply's, an edit's, a line's comment
+// or note, the Agent tab's prompt, a text dialog) discarded, what's typed
+// gone, the draft it was opened on too (an edit: its comment as it was; my
+// note's: the note cleared); ctrl+z, while its note shows, brings it back as
+// it was (esc: closed, kept). In a picker, a confirm, an agent's question,
+// the filter, the search: as esc; an Agent tab, its agent run by deck's
+// daemon: its turn interrupted; anywhere else, nothing (q quits)
 
 // discardLife: how long a discard can be undone (its note shown as long)
 const discardLife = 6 * time.Second
@@ -25,7 +25,7 @@ type discarded struct {
 	until     time.Time
 	talkDraft *talkDraft
 	prompt    *promptDraft
-	undo      func() // what it was on, dropped with it, back (see ask.dropped)
+	undo      func() // what it was on, dropped with it, back
 	full      bool   // the details full screen, as it was open
 }
 
@@ -90,9 +90,9 @@ func (m *model) discardAsk(a *ask) {
 }
 
 // undoDiscard: ctrl+z: the box last discarded back, as it was (its row
-// selected, its tab shown, its drafts kept again), while it can be
-// (see discardLife); its row no longer listed: said so. Nothing to bring
-// back, a box open over it: nothing (false: not taken)
+// selected, its tab shown, its drafts kept again), while it can be; its row
+// no longer listed: said so. Nothing to bring back, a box open over it:
+// nothing (false: not taken)
 func (m *model) undoDiscard() (tea.Cmd, bool) {
 	d := m.discard
 	if d == nil || m.ask != nil || m.picker != nil || m.confirm != nil || m.answer != nil {

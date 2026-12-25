@@ -21,7 +21,7 @@ var refreshable = map[string]bool{"merge-queue": true, "review-queue": true, "lo
 // config/awesome/github_refresh.lua). Returns at once: the trackers run
 // detached, side by side, after <pid> exits when given (the push, which
 // hasn't happened yet when its hook runs). Each tells the panel itself;
-// their lock lets one refresh run at a time (see Lock)
+// their lock lets one refresh run at a time
 //
 // Its usage: deck help github-refresh (help/text/github-refresh.txt)
 func Refresh(args []string, errs io.Writer) int {
@@ -48,7 +48,7 @@ func Refresh(args []string, errs io.Writer) int {
 		return 1
 	}
 	cmd := exec.Command(self, append([]string{"track", "github-refresh-detached", after}, args...)...)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // (its own session: outlives the caller)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // its own session: outlives the caller
 	if err := cmd.Start(); err != nil {
 		return 1
 	}

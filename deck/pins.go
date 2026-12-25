@@ -35,7 +35,7 @@ func (m *model) pinSpaces() tea.Cmd {
 		}
 		var pinned []string
 		seen := map[string]bool{}
-		for _, name := range board.PinnedSpaces() { // (those listed no more: kept, pinned again once back)
+		for _, name := range board.PinnedSpaces() { // those listed no more: kept, pinned again once back
 			if k := strings.ToLower(name); !seen[k] && (picked[k] || !m.listed(name)) {
 				pinned, seen[k] = append(pinned, name), true
 			}

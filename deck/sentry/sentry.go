@@ -44,9 +44,8 @@ var viewURL = regexp.MustCompile(`^https://([a-z0-9-]+)\.sentry\.io/issues/views
 // issuesDir: sentry-issues' state, where it says it's misconfigured
 func issuesDir() string { return filepath.Join(source.StateHome(), "sentry", "issues") }
 
-// New: the client of the view followed: none followed,
-// misconfigured, told once (see <state>/.misconfigured: deck's status
-// line, a notification), for the helper fn
+// New: the client of the view followed: none followed, misconfigured, told
+// once, for the helper fn
 func New(fn string) (*Client, error) {
 	s := settings.Load()
 	dir := issuesDir()
@@ -198,7 +197,7 @@ func (c *Client) Issue(ctx context.Context, id string) (string, error) {
 	me, _ := os.ReadFile(filepath.Join(issuesDir(), ".me"))
 	meta, _ := is["metadata"].(map[string]any)
 	project, _ := is["project"].(map[string]any)
-	count := any(json.Number("0")) // (.count | tonumber? // 0)
+	count := any(json.Number("0")) // .count | tonumber? // 0
 	switch n := is["count"].(type) {
 	case json.Number:
 		count = n
@@ -281,7 +280,7 @@ func (c *Client) IssueEvent(ctx context.Context, id string) (string, error) {
 // members take a token with member:read; without: the organization's users,
 // all of them (sentry_assignees)
 func (c *Client) Assignees(ctx context.Context) ([]string, error) {
-	var me map[string]any // (sentry.io's alone: a region's has no users/me)
+	var me map[string]any // sentry.io's alone: a region's has no users/me
 	b, _, err := c.callAt(ctx, "https://sentry.io", http.MethodGet, "users/me/", nil)
 	if err == nil {
 		err = decode(b, &me)
@@ -309,7 +308,7 @@ func (c *Client) Assignees(ctx context.Context) ([]string, error) {
 		}
 		users = append(users, members...)
 	}
-	if users == nil { // (no member:read: everyone)
+	if users == nil { // no member:read: everyone
 		if users, err = c.all(ctx, "organizations/"+c.Org+"/users/"); err != nil {
 			return nil, err
 		}
@@ -356,7 +355,7 @@ func named(s string) string {
 			continue
 		}
 		r := []rune(w)
-		if 'a' <= r[0] && r[0] <= 'z' { // (as jq's ascii_upcase: ASCII alone)
+		if 'a' <= r[0] && r[0] <= 'z' { // as jq's ascii_upcase: ASCII alone
 			r[0] -= 'a' - 'A'
 		}
 		words = append(words, string(r))

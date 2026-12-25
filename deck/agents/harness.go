@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// The harnesses' adapters, filling the contract (see the package's doc):
-// Claude's (here and claude.go), the fake one's (fake.go)
+// The harnesses' adapters, filling the contract: Claude's (here and
+// claude.go), the fake one's (fake.go)
 
 // harnesses: the harnesses there are
 func harnesses() []string { return []string{"claude", "fake"} }
@@ -189,7 +189,7 @@ func lastLines(file string, n int) []map[string]any {
 		if from == 0 {
 			break
 		}
-		if len(lines) > n { // (its first one cut, maybe: one more)
+		if len(lines) > n { // its first one cut, maybe: one more
 			break
 		}
 	}

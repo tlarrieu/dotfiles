@@ -144,7 +144,7 @@ func Issue(ctx context.Context, id string) (string, error) {
 // its identifier once saved: linear_save
 func Save(ctx context.Context, id, fields string) (string, error) {
 	var f map[string]json.RawMessage
-	var compact bytes.Buffer // (as given: its fields in their order)
+	var compact bytes.Buffer // as given: its fields in their order
 	if err := json.Unmarshal([]byte(fields), &f); err != nil || f == nil || json.Compact(&compact, []byte(fields)) != nil {
 		return "", errors.New("not a JSON object: " + fields)
 	}
@@ -262,7 +262,7 @@ func Acknowledge(id, comment string) error {
 			lines = lines[len(lines)-199:]
 		}
 		if n := len(lines); n > 0 && !strings.HasSuffix(lines[n-1], "\n") {
-			lines[n-1] += "\n" // (a last line unended: ended, the new one on its own)
+			lines[n-1] += "\n" // a last line unended: ended, the new one on its own
 		}
 		return files.Write(file, []byte(strings.Join(lines, "")+id+"\t"+comment+"\n"), 0o644)
 	})

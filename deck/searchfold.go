@@ -12,13 +12,13 @@ import (
 	"deck/transcript"
 )
 
-// What the search (see search.go) finds in what's folded: an Agent tab's
-// tools, run one after another on a line, what they returned cut short; a
-// command of mine's output, cut too; a resolved thread, a hidden comment.
-// Its matches counted with the tab's, where it's folded; gone to, it alone
-// unfolded, whole, till another's gone to, or the row or tab left (esc: as
-// it is, to read). An Agent tab searched: its transcript read whole (see
-// pollTranscript), not its end alone
+// What the search finds in what's folded: an Agent tab's tools, run one
+// after another on a line, what they returned cut short; a command of mine's
+// output, cut too; a resolved thread, a hidden comment. Its matches counted
+// with the tab's, where it's folded; gone to, it alone unfolded, whole, till
+// another's gone to, or the row or tab left (esc: as it is, to read). An
+// Agent tab searched: its transcript read whole (see pollTranscript), not
+// its end alone
 
 // fold: what's folded in a tab, on its lines from to to; how many matches
 // it has, unfolded; open: unfolded now
@@ -73,10 +73,10 @@ func (m *model) searchPartial() bool {
 
 // The Agent tab's
 
-// turnsView: how turnsIn draws: its tools unfolded (see tools.go);
-// one run of them whole (its id, see runID; "": none); the lines of each
-// told apart, for the search (marked: see foldMark); first: how many
-// entries came before those given
+// turnsView: how turnsIn draws: its tools unfolded; one run of them whole
+// (its id, see runID; "": none); the lines of each told apart, for the
+// search (marked: see foldMark); first: how many entries came before those
+// given
 type turnsView struct {
 	open   bool
 	whole  string
@@ -109,7 +109,7 @@ func foldRuns(entries []transcript.Entry) map[int]int {
 }
 
 // foldMark: what tells a line's its run's: zero cells wide, an escape
-// sequence nothing reads, taken out before it's shown (see unmarked)
+// sequence nothing reads, taken out before it's shown
 const foldMark, foldMarkEnd = "\x1b_deck-fold:", "\x1b\\"
 
 func markFold(id, line string) string { return foldMark + id + foldMarkEnd + line }
@@ -150,7 +150,7 @@ type runLine struct {
 }
 
 // runLines: a run's lines, whole: each call, what an edit changes, all it
-// returned. Drawn (see runWhole), searched folded (see runText): the same
+// returned. Drawn, searched folded: the same
 func runLines(entries []transcript.Entry) []runLine {
 	var out []runLine
 	split := func(s string) []string { return strings.Split(strings.ReplaceAll(s, "\t", "    "), "\n") }
@@ -226,7 +226,7 @@ func runWhole(entries []transcript.Entry, width int) []string {
 }
 
 // changesAsked: what an edit asked for changes, a file written holds, whole:
-// its lines gone (-), those come (+) (see changeAsked)
+// its lines gone (-), those come (+)
 func changesAsked(r *agentRequest) []string {
 	var out []string
 	for _, e := range editsAsked(r) {
@@ -316,7 +316,7 @@ func (m *model) agentFolds(log *agentLog, lines []searchLine, q string) []fold {
 	return folds
 }
 
-// runs: log's runs (see foldRuns), kept till its entries change
+// runs: log's runs, kept till its entries change
 func (log *agentLog) runs() map[int]int {
 	if log.runsOf == nil || log.runsIn != len(log.entries) {
 		log.runsOf, log.runsIn = foldRuns(log.entries), len(log.entries)
@@ -327,7 +327,7 @@ func (log *agentLog) runs() map[int]int {
 // The Discussion tab's
 
 // talkFolds: its resolved threads, its hidden comments, on their stops'
-// lines (see stop.fold)
+// lines
 func (m *model) talkFolds(row string, d *detail, q string) []fold {
 	if d == nil {
 		return nil
@@ -336,7 +336,7 @@ func (m *model) talkFolds(row string, d *detail, q string) []fold {
 	if s.foldsFor != (foldsKey{row, q, m.gen}) {
 		s.foldsFor, s.foldCounts = foldsKey{row, q, m.gen}, map[string]foldSize{}
 	}
-	const wide = 100 // (as wide as it's counted: wrapped or not, found the same)
+	const wide = 100 // as wide as it's counted: wrapped or not, found the same
 	// size: a fold's, unfolded: its matches; its lines at the tab's width,
 	// how many of them come before its first stop
 	size := func(id string, inner int) foldSize {
@@ -379,7 +379,7 @@ func (m *model) talkFolds(row string, d *detail, q string) []fold {
 			continue
 		}
 		z := size(st.fold, max(s.width-4, 1))
-		at := st.from - m.paneDrop // (as drawn: its card's top border the head's, see paneBody)
+		at := st.from - m.paneDrop // as drawn: its card's top border the head's, see paneBody
 		f := fold{id: st.fold, from: at, to: st.to - m.paneDrop, n: z.n}
 		if st.fold == open {
 			f.open, f.from = true, at-z.before

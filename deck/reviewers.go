@@ -12,11 +12,10 @@ import (
 )
 
 // a on a pull request: whom its review is requested from, picked among its
-// organization's teams and people (see github_people): my
-// teams, my teammates, the others found typing (their name, their slug or
-// login), me never (its author can't be asked); those asked checked (as
-// GitHub tells it now, asked as a opens it), those checked once done
-// asked, the others no more
+// organization's teams and people: my teams, my teammates, the others found
+// typing (their name, their slug or login), me never (its author can't be
+// asked); those asked checked (as GitHub tells it now, asked as a opens it),
+// those checked once done asked, the others no more
 
 // reviewersMsg: a pull request's review requests, and its organization's
 // teams and people (partial: my teams and teammates alone, none kept yet,
@@ -119,12 +118,12 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 		switch {
 		case f[0] == "team":
 			it.group = "Teams"
-		case len(f) > 4 && f[4] == "bot": // (deck's github.bots)
+		case len(f) > 4 && f[4] == "bot": // deck's github.bots
 			it.group = "Bots"
 		}
 		switch {
 		case f[2] == f[1]:
-		case slug(f[2]) == lower(f[1]): // (a team's slug, its name again: found by it, not shown)
+		case slug(f[2]) == lower(f[1]): // a team's slug, its name again: found by it, not shown
 			it.find = f[1]
 		default:
 			it.note = f[1]
@@ -165,7 +164,7 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 			}
 		}
 		if len(added) == 0 && len(removed) == 0 {
-			return nil // (as it is)
+			return nil // as it is
 		}
 		done := "review requested from no one"
 		if len(names) > 0 {
@@ -177,7 +176,7 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 				return doneMsg{note: "#" + number + ": reviews not requested: " + err.Error(), failed: true}
 			}
 			// Its row's tracker refreshed, then the Overview tab's reviewers
-			// (see reviewers) fetched again
+			// fetched again
 			return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}}
 		})
 	})

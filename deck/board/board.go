@@ -1,13 +1,12 @@
 // Package board turns the trackers' records and the agents into rows: the
 // agents and local work joined to the pull requests they're on (findAgents,
 // findLocalWork, findLooseAgents), a row for each (agent, mine, local,
-// review, addPlaces), and what needs me (needsMe). In sections: first,
-// Plan: my Linear tickets no work is on yet (see tickets.go), then Errors:
-// the Sentry issues followed (see issues.go); then Mine, Iterate, Review,
-// Shipping. By group, see order; deck shows them in sections of its own
-// (Errors and Review in the inbox with Plan, a review under way on the
-// bench: see its sectionOf). The
-// projects' view's rows apart, in Projects (see projects.go)
+// review, addPlaces), and what needs me (needsMe). In sections: first, Plan:
+// my Linear tickets no work is on yet, then Errors: the Sentry issues
+// followed; then Mine, Iterate, Review, Shipping. By group, see order; deck
+// shows them in sections of its own (Errors and Review in the inbox with
+// Plan, a review under way on the bench: see its sectionOf). The projects'
+// view's rows apart, in Projects
 package board
 
 import (
@@ -33,7 +32,7 @@ const (
 	Iterate              // mine, a pull request open
 	Review
 	Shipping // mine, auto-merging and approved, queued, deploying or deployed
-	Projects // the projects' view's: my Linear projects' tickets, my teams' boards' (see projects.go)
+	Projects // the projects' view's: my Linear projects' tickets, my teams' boards'
 )
 
 // Stage is where a row stands, in order. A pull request's
@@ -105,15 +104,15 @@ type Row struct {
 	Agent             string
 	Main              bool // my main checkout's own row: the pin
 
-	NeedsMe bool     // its level lit (see SetLevel)
-	Reasons []string // my pull request's, why it needs me (see openReasons: ci, conflict, queue...)
-	Level   Level    // how much it needs me (see level)
+	NeedsMe bool     // its level lit
+	Reasons []string // my pull request's, why it needs me
+	Level   Level    // how much it needs me
 	Faded   bool     // needs nothing from me (team reviews included)
-	// A ticket of the projects' view's (see Spaces): another area's, by its
-	// labels; its labels' glyphs, those set (see Labels)
+	// A ticket of the projects' view's: another area's, by its labels; its
+	// labels' glyphs, those set
 	Elsewhere bool
 	Glyphs    []string
-	Blink     bool // a ticket to mark done: its pull requests merged, its sub-issues done (see Ticket.Ready)
+	Blink     bool // a ticket to mark done: its pull requests merged, its sub-issues done
 
 	// Actions
 	URL, QueueURL string
@@ -124,12 +123,12 @@ type Row struct {
 	At            string // agent-pr --in
 	Home          string // where a new agent starts, without a pull request
 	Unpushed      bool   // its branch has commits GitHub hasn't
-	Draft         bool   // a pull request of mine, open, as a draft (see s, prstatus.go)
-	Closed        bool   // a pull request of mine closed from deck, until its rerun drops it (see prstatus.go)
-	Space         string // the projects' view's: the space it's in (see Space.Key)
+	Draft         bool   // a pull request of mine, open, as a draft
+	Closed        bool   // a pull request of mine closed from deck, until its rerun drops it
+	Space         string // the projects' view's: the space it's in
 	Merge         *Merge
-	Issue         *Issue  // a Sentry issue's (see issues.go)
-	Ticket        *Ticket // a Linear ticket's (see tickets.go)
+	Issue         *Issue  // a Sentry issue's
+	Ticket        *Ticket // a Linear ticket's
 	Branch        string  // the branch it's on, its pull request's head ("": none known)
 
 	Search string // what the filter matches: shown text and tags
@@ -143,7 +142,7 @@ func (r *Row) Label() string {
 	return r.Project
 }
 
-// Inputs: everything Build reads (see Load)
+// Inputs: everything Build reads
 type Inputs struct {
 	Now                  time.Time
 	Mine, Reviews, Work  []source.Record
@@ -158,7 +157,7 @@ type Inputs struct {
 	Bots                 map[string]bool          // deck's github.bots setting: logins, lowercased
 	Titles               map[string]string        // agents' session titles
 	Worktrees            map[string]Worktree      // agents' roots
-	Failing              map[string]bool          // the running agents failing over and over (see transcript.Failing), by session
+	Failing              map[string]bool          // the running agents failing over and over, by session
 }
 
 type Worktree struct{ Common, Branch string }
@@ -201,9 +200,9 @@ func epoch(s string) time.Time {
 	return time.Unix(n, 0)
 }
 
-// agentOn: the state of the agents on pull request pr (see best), or of
-// the one its row r shows (on its head branch, started on something else:
-// a ticket, an issue), whichever wants me more (see wants)
+// agentOn: the state of the agents on pull request pr, or of the one its row
+// r shows (on its head branch, started on something else: a ticket, an
+// issue), whichever wants me more
 func (b *builder) agentOn(pr string, r *Row) string {
 	if wants[r.Agent] > wants[b.best[pr]] {
 		return r.Agent
@@ -213,7 +212,7 @@ func (b *builder) agentOn(pr string, r *Row) string {
 
 // stuckOn: whether the agent agentOn tells (pr's, or the one r shows) is
 // stuck: at work StuckAfter or more since its turn started, or failing over
-// and over (see Inputs.Failing)
+// and over
 func (b *builder) stuckOn(pr string, r *Row) bool {
 	return b.stuckPR[pr] || r.Session != "" && b.stuck[r.Session]
 }
@@ -226,13 +225,13 @@ type builder struct {
 	states    map[string]string // agent state, by session
 	agentPRs  map[string]string // the pull request each works on
 	best      map[string]string // the state shown, by pull request
-	stuck     map[string]bool   // the agents stuck (see stuckOn), by session
+	stuck     map[string]bool   // the agents stuck, by session
 	stuckPR   map[string]bool   // the pull requests one is stuck on
 	headsAt   map[string]work
 	places    map[string][]work
 	localWork []work
 	loose     []source.Record
-	linked    map[string][]source.Record // Sentry issues, under the pull request linking them (see linkIssues)
+	linked    map[string][]source.Record // Sentry issues, under the pull request linking them
 	unlinked  []source.Record            // the others: in the inbox (Errors)
 	rows      []*Row
 	unitOf    []int           // each row's unit: a row of its own, and its children
@@ -391,7 +390,7 @@ func (b *builder) findLocalWork() {
 
 var slot = regexp.MustCompile(`-[0-9]+$`)
 
-// list: what has rows of its own (see builder.listed)
+// list: what has rows of its own
 func (b *builder) list() map[string]bool {
 	listed := map[string]bool{}
 	for _, r := range append(append([]source.Record{}, b.in.Mine...), b.in.Reviews...) {
@@ -406,10 +405,10 @@ func (b *builder) list() map[string]bool {
 	return listed
 }
 
-// findAsked: my pull requests, and those of them a review is asked of me
-// on: an agent's, assigned to me (see merge-queue), its
-// review requested of me or of a team of mine (see review-queue). Their row
-// under Iterate alone (I pilot them), flagged until I approve
+// findAsked: my pull requests, and those of them a review is asked of me on:
+// an agent's, assigned to me, its review requested of me or of a team of
+// mine. Their row under Iterate alone (I pilot them), flagged until I
+// approve
 func (b *builder) findAsked() {
 	b.mineKeys, b.asked = map[string]bool{}, map[string]bool{}
 	for _, r := range b.in.Mine {
@@ -615,9 +614,9 @@ func (b *builder) mine(rec source.Record) {
 	r := &Row{Key: "pr:" + pr, Group: group, Stage: stage, Repo: repo, Number: num(number), Title: rec.Get("title"),
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")), Sized: true, PlainSize: stage != StOpen,
 		Auto: rec.Get("auto") == "auto", URL: rec.Get("url"), Task: "fix", Branch: dash(rec.Get("branch")),
-		Author: dash(rec.Get("author")), // (an agent's, one of my tickets delegated to it: see merge-queue)
+		Author: dash(rec.Get("author")), // an agent's, one of my tickets delegated to it: see merge-queue
 		Bot:    b.isBot(dash(rec.Get("author"))), Creator: dash(rec.Get("creator")),
-		Draft: (stage == StOpen || stage == StAuto) && state == "DRAFT"} // (its first blocker, see merge-queue)
+		Draft: (stage == StOpen || stage == StAuto) && state == "DRAFT"} // its first blocker, see merge-queue
 	switch kind {
 	case "queued":
 		if s := rec.Get("time"); s != "-" {
@@ -682,10 +681,10 @@ func (b *builder) mine(rec source.Record) {
 	switch stage {
 	case StOpen, StAuto:
 		reasons = openReasons(rec)
-		if r.CIRunning { // (a draft's, a reviewer's: once its checks are done)
+		if r.CIRunning { // a draft's, a reviewer's: once its checks are done
 			reasons = slices.DeleteFunc(reasons, func(s string) bool { return s == "draft" || s == "reviewer" || s == "team" })
 		}
-		if b.asked[pr] { // (my review asked: in Iterate still, see findAsked)
+		if b.asked[pr] { // my review asked: in Iterate still, see findAsked
 			reasons = append(reasons, "asked")
 		}
 		if kind == "ready" {
@@ -859,7 +858,7 @@ func (b *builder) review(rec source.Record) {
 		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), Drafts: num(rec.Get("drafts")), URL: rec.Get("url"), Task: "review",
 		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position, as mine show
 	green := ci != "FAILURE" && ci != "PENDING"
-	changed := !team && rec.Get("changed") == "yes" // reviewed by me, not approved, changed since (see review-queue)
+	changed := !team && rec.Get("changed") == "yes" // reviewed by me, not approved, changed since
 	if changed {
 		r.Review = "REVIEW_CHANGED"
 	}
@@ -886,10 +885,10 @@ func (b *builder) review(rec source.Record) {
 	b.addIssues(r, pr)
 }
 
-// order: by section (Plan, Errors, Mine, Iterate, Review, Shipping). Within a
-// section, by unit (a row and its children): not shipping before shipping
-// (by stage), Plan's by project (see PlanProject), my main checkout's
-// first, then those needing me, then the rest, each by stage
+// order: by section (Plan, Errors, Mine, Iterate, Review, Shipping). Within
+// a section, by unit (a row and its children): not shipping before shipping
+// (by stage), Plan's by project, my main checkout's first, then those
+// needing me, then the rest, each by stage
 func (b *builder) order() []*Row {
 	type unit struct {
 		rows []*Row
@@ -906,8 +905,8 @@ func (b *builder) order() []*Row {
 		}
 		u.rows = append(u.rows, r)
 	}
-	// Plan's: by project (see PlanProject), those with a ticket needing me
-	// first, then the latest updated; those of none last
+	// Plan's: by project, those with a ticket needing me first, then the
+	// latest updated; those of none last
 	projects := map[string]int{}
 	{
 		type project struct {

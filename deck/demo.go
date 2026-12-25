@@ -41,7 +41,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	// A Linear ticket's row, as board makes them
 	ticket := func(t *board.Ticket, updated time.Time, needsMe bool) *board.Row {
 		if !t.Unassigned {
-			t.Assignee = "me" // (as linear-issues lists them)
+			t.Assignee = "me" // as linear-issues lists them
 		}
 		t.Creator = cmp.Or(t.Creator, "Hugo Ferrand")
 		return &board.Row{Key: board.TicketKey(t.ID), Group: board.Plan, Stage: board.StTicket, Project: t.ID,
@@ -50,7 +50,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	}
 	pr := func(r *board.Row) *board.Row {
 		r.Key, r.Sized = "pr:"+r.Repo+"#"+itoa(r.Number), true
-		r.Creator = "alice" // (mine: as merge-queue lists them)
+		r.Creator = "alice" // mine: as merge-queue lists them
 		if r.Group == board.Review {
 			r.Creator = r.Author
 		}
@@ -281,8 +281,8 @@ func demoSpaces(now time.Time) ([]board.Space, []*board.Row) {
 	}, []source.Record{{"id": "INV-28", "subs": "1/2", "prs": "acme/api#4127:OPEN"}}, nil, demoLabels, "/c/api") // as linear-issues lists it
 }
 
-// demoLabels: the demo's linear settings (see board.Labels): Backend mine,
-// Frontend the others', a bug glyph for Bug (md bug, escaped: kept as is)
+// demoLabels: the demo's linear settings: Backend mine, Frontend the
+// others', a bug glyph for Bug (md bug, escaped: kept as is)
 var demoLabels = board.Labels{Mine: []string{"Backend"}, Others: []string{"Frontend"},
 	Glyphs: map[string]string{"Bug": "\U000F00E4"}}
 
@@ -331,13 +331,13 @@ func newDemo(filter string) *model {
 	demoUnspawned(m)
 	m.crews = demoCrews(now)
 	m.running = map[string]wire.Info{"1": {Tokens: 116_000, Window: 200_000}, "2": {Cost: 11.13, Tokens: 158_000, Window: 200_000},
-		"3": {Tokens: 186_000, Window: 200_000}} // (their contexts: see context.go)
+		"3": {Tokens: 186_000, Window: 200_000}} // their contexts: see context.go
 	ran := make(chan error)
 	close(ran)
 	m.act = func([]string, string, ...string) (<-chan error, error) { return ran, nil }
 	m.sh = demoSh
 	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { return refreshedMsg{} } }
-	m.login = func() error { return nil } // (signed in at once: no browser)
+	m.login = func() error { return nil } // signed in at once: no browser
 	m.focus = func(string) bool { return false }
 	m.clip = func(string) error { return nil }
 	m.exec = func(*exec.Cmd, tea.ExecCallback) tea.Cmd { m.say("No review in the demo"); return nil }
@@ -401,7 +401,7 @@ func demoTickets(now time.Time) map[string]*ticketDetail {
 	return map[string]*ticketDetail{"INV-31": urgent, "INV-12": review, "INV-28": late, "INV-29": sub}
 }
 
-// The demo agents' subagents, by session (see subagents.go)
+// The demo agents' subagents, by session
 func demoCrews(now time.Time) map[string]transcript.Crew {
 	ago := func(s int) time.Time { return now.Add(-time.Duration(s) * time.Second) }
 	return map[string]transcript.Crew{"2": {Prompted: ago(200), Subagents: []transcript.Subagent{

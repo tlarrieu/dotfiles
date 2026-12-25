@@ -29,8 +29,8 @@ type Info struct {
 	Session    string `json:"session"`
 	Transcript string `json:"transcript,omitempty"`
 	Started    int64  `json:"started"`
-	Model      string `json:"model,omitempty"` // ("": not told yet)
-	// the models its harness knows, by id: their names (see Options.Names)
+	Model      string `json:"model,omitempty"` // "": not told yet
+	// the models its harness knows, by id: their names
 	Names  map[string]string `json:"names,omitempty"`
 	Mode   string            `json:"mode,omitempty"`   // its permission mode, as Claude names them
 	Effort string            `json:"effort,omitempty"` // how hard it thinks (NoEffort: its model has no such thing)
@@ -203,7 +203,7 @@ const (
 	Message  = "message"
 	Tool     = "tool"
 	Result   = "result"
-	Asked    = "asked" // (a permission, a question, a plan: it waits)
+	Asked    = "asked" // a permission, a question, a plan: it waits
 	Answered = "answered"
 	Over     = "over" // its turn is over
 	// The daemon's own:
@@ -249,7 +249,7 @@ const (
 //   - upgrade: the daemon's program run anew, its agents handed over as they
 //     are, at work or not
 type Request struct {
-	ID       int64           `json:"id"` // (its reply's Re)
+	ID       int64           `json:"id"` // its reply's Re
 	Do       string          `json:"do"`
 	Agent    string          `json:"agent,omitempty"`
 	Harness  string          `json:"harness,omitempty"`
@@ -328,7 +328,7 @@ func DialStarted() (*Client, error) {
 		return nil, errors.New("the daemon doesn't run, and couldn't be started: " + string(out))
 	}
 	var err error
-	for range 60 { // (started, not listening yet)
+	for range 60 { // started, not listening yet
 		var c *Client
 		if c, err = Dial(); err == nil {
 			return c, nil
@@ -393,7 +393,7 @@ func Do(q Request) error {
 func Answer(q Request) (Reply, error) {
 	var r Reply
 	var err error
-	for range 20 { // (restarting: a moment)
+	for range 20 { // restarting: a moment
 		if r, err = do(q); err == nil || err.Error() != Restarting {
 			break
 		}

@@ -16,11 +16,10 @@ import (
 	"deck/source"
 )
 
-// super+u (see config/awesome/keymaps.lua): deck
-// brought up, on what needs me the most (SIGUSR1, or --next as it starts),
-// else, deck focused already, on what comes after the row I'm on, in the
-// ranking (SIGUSR2): see ranking. The row selected in the next view, its
-// details shown. deck tells where it lives by its pid file (see pidFile)
+// super+u: deck brought up, on what needs me the most (SIGUSR1, or --next as
+// it starts), else, deck focused already, on what comes after the row I'm
+// on, in the ranking (SIGUSR2): see ranking. The row selected in the next
+// view, its details shown. deck tells where it lives by its pid file
 
 // nextMsg: the next row needing me to select: the most urgent (top), else
 // the one after the selected one
@@ -29,8 +28,8 @@ type nextMsg struct{ top bool }
 // pidFile: where deck tells its pid, for awesome to signal it (super+u)
 func pidFile() string { return filepath.Join(filepath.Dir(source.AgentsDir()), "deck.pid") }
 
-// writePid: deck's pid, told (see pidFile); the returned func takes it back
-// (unless another deck's since)
+// writePid: deck's pid, told; the returned func takes it back (unless
+// another deck's since)
 func writePid() func() {
 	file, pid := pidFile(), strconv.Itoa(os.Getpid())
 	if files.Write(file, []byte(pid+"\n"), 0o600) != nil {
@@ -49,7 +48,7 @@ func watchNext(p *tea.Program) {
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, syscall.SIGUSR1, syscall.SIGUSR2)
 	for s := range sigs {
-		if s == syscall.SIGUSR1 { // (an agent, a project asked for: see show.go, project.go)
+		if s == syscall.SIGUSR1 { // an agent, a project asked for: see show.go, project.go
 			if asked := agents.TakeShown(); asked != "" {
 				p.Send(askedMsg(asked))
 				continue

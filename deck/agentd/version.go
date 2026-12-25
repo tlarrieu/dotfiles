@@ -19,11 +19,11 @@ import (
 	"deck/source"
 )
 
-// Harnesses update as their agents run: claude's versions are a binary
-// each, ~/.local/bin/claude a link to the last one. An agent stays on the
-// one it was started with until it's restarted (deck: R), its session
-// resumed. Claude updates itself in a terminal alone, never headless
-// (claude -p): the daemon has it do so (see updates)
+// Harnesses update as their agents run: claude's versions are a binary each,
+// ~/.local/bin/claude a link to the last one. An agent stays on the one it
+// was started with until it's restarted (deck: R), its session resumed.
+// Claude updates itself in a terminal alone, never headless (claude -p): the
+// daemon has it do so
 
 // versioned: a binary's name that is its version
 var versioned = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+$`)
@@ -119,7 +119,7 @@ func (d *daemon) restart(id string) (*agent, error) {
 
 const (
 	updateEvery = 3 * time.Hour
-	updateCheck = 10 * time.Minute // (how often whether it's time is looked at: it's kept across daemons)
+	updateCheck = 10 * time.Minute // how often whether it's time is looked at: it's kept across daemons
 	updateWait  = 10 * time.Minute
 )
 

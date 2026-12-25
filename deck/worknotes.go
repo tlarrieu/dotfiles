@@ -12,15 +12,14 @@ import (
 	"deck/board"
 )
 
-// Notes on an agent's work: line mode on a work row's Code tab (its
-// Pending tab, its branch never pushed: all its work there), c on its
-// lines (a range) a note on them, kept here (no pull request to draft
-// it in), drawn under them as a thread of mine (see noteThreads); i on
-// the row (in the mode too, left once they're sent), some unsent: them all to its agent, in one prompt (see sendNotes), each
-// with its file, its lines, their code. Kept by the row's work (its
-// diff's key), in memory alone: deck quitting drops them. Its diff
-// fetched again (the agent at it still), each found again by its code
-// (see followNotes)
+// Notes on an agent's work: line mode on a work row's Code tab (its Pending
+// tab, its branch never pushed: all its work there), c on its lines (a
+// range) a note on them, kept here (no pull request to draft it in), drawn
+// under them as a thread of mine; i on the row (in the mode too, left once
+// they're sent), some unsent: them all to its agent, in one prompt, each
+// with its file, its lines, their code. Kept by the row's work (its diff's
+// key), in memory alone: deck quitting drops them. Its diff fetched again
+// (the agent at it still), each found again by its code
 
 // workNote: a note on lines of a work's diff: its file, its lines (first
 // to last, as lineRef), their code as the diff had it (the other side's
@@ -45,8 +44,8 @@ func notesKey(r *board.Row) string {
 	return diffKey(r)
 }
 
-// notesHere: whether tab shows r's work, notes written on it: its Code
-// tab; its Pending tab, all of it there (see rowDiff.whole)
+// notesHere: whether tab shows r's work, notes written on it: its Code tab;
+// its Pending tab, all of it there
 func (m *model) notesHere(r *board.Row, tab int) bool {
 	if notesKey(r) == "" {
 		return false
@@ -61,8 +60,8 @@ func (m *model) notesHere(r *board.Row, tab int) bool {
 	return false
 }
 
-// linesHere: whether line mode goes on r's tab shown: a pull request's
-// Code tab, a work's notes' tabs (see notesHere)
+// linesHere: whether line mode goes on r's tab shown: a pull request's Code
+// tab, a work's notes' tabs
 func (m *model) linesHere(r *board.Row) bool {
 	tab := m.shownTab()
 	return tab == tabDiff && detailKey(r) != "" && !workDiff(r) || m.notesHere(r, tab)
@@ -216,7 +215,7 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 			if c.path == n.path && !c.file && (c.left == n.last || c.right == n.last) {
 				cmd := m.linesBox(r, n.path, i, n.first, n.last)
 				if a := m.ask; a != nil && a.talk != nil {
-					a.talk.was = n.text // (unchanged, esc: nothing kept)
+					a.talk.was = n.text // unchanged, esc: nothing kept
 					if strings.TrimSpace(a.input.Value()) == "" {
 						a.input.SetValue(n.text)
 					}
@@ -232,7 +231,7 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 		return nil
 	})
 	if m.ask != nil {
-		m.ask.lead = dim.Render("note on ") // (as its box's glyph, see linesBox)
+		m.ask.lead = dim.Render("note on ") // as its box's glyph, see linesBox
 		m.ask.glyphPrompt(gAnnotation)
 		m.ask.input.SetValue(n.text)
 	}
@@ -405,11 +404,11 @@ func oldSaid(l lineRef) string {
 }
 
 // sendNotes: i on the row, my notes on its work unsent: a message asked
-// (optional), then it and the notes unsent to its agent, in one prompt
-// (see notesPrompt): up, as the inline prompt sends (queued while it's at
-// work, pending in its Agent tab until its transcript has it); none, one
-// spawned in place, in the row's checkout, on it. The notes marked sent,
-// kept on their lines; not sent: told why, left unsent
+// (optional), then it and the notes unsent to its agent, in one prompt: up,
+// as the inline prompt sends (queued while it's at work, pending in its
+// Agent tab until its transcript has it); none, one spawned in place, in the
+// row's checkout, on it. The notes marked sent, kept on their lines; not
+// sent: told why, left unsent
 func (m *model) sendNotes(r *board.Row) tea.Cmd {
 	var notes []*workNote
 	for _, n := range m.workNotes[notesKey(r)] {
@@ -428,7 +427,7 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.warn("Its agent's on its way: i again once it's up")
 		return nil
 	}
-	lead := bold.Render(plural(len(notes), "note")) + dim.Render(" to agent on ") // (its row's label bold: as a new agent's, see openAgentAsk)
+	lead := bold.Render(plural(len(notes), "note")) + dim.Render(" to agent on ") // its row's label bold: as a new agent's, see openAgentAsk
 	if r.Session == "" {
 		lead = bold.Render(plural(len(notes), "note")) + dim.Render(" to a new agent in ")
 	}
@@ -437,7 +436,7 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		ids[i] = n.id
 	}
 	cmd := m.openText(r.Label(), "optional prompt", func(message string) tea.Cmd {
-		var still []*workNote // (dropped meanwhile: not sent)
+		var still []*workNote // dropped meanwhile: not sent
 		for _, id := range ids {
 			if n := m.workNote(r, id); n != nil && !n.sent {
 				still = append(still, n)
@@ -460,7 +459,7 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 // see pendingPrompt), or not (err)
 type notesSentMsg struct {
 	key, notes string
-	row        string // (its row's key)
+	row        string // its row's key
 	session    string
 	turn       int
 	ids        []int
@@ -470,7 +469,7 @@ type notesSentMsg struct {
 }
 
 // notesTo: prompt (notes, r's) to its agent, else to one spawned in place;
-// its Agent tab shown either way (see spawnFor)
+// its Agent tab shown either way
 func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd {
 	ids := make([]int, len(notes))
 	for i, n := range notes {
@@ -489,7 +488,7 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 			return msg
 		}
 	}
-	if sel := m.selected(); sel != nil && sel.Key == r.Key { // (its Agent tab: them going in, as the inline prompt's)
+	if sel := m.selected(); sel != nil && sel.Key == r.Key { // its Agent tab: them going in, as the inline prompt's
 		m.setTab(tabAgent)
 	}
 	session, sh := r.Session, m.sh
@@ -502,7 +501,7 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 	m.pending[session] = append(m.pending[session], pendingPrompt{id: id, text: prompt, at: time.Now(), queued: queued})
 	msg := notesSentMsg{key: syncKey(r), row: r.Key, notes: notesKey(r), session: session, turn: id, ids: ids}
 	return m.workOn(r, func() tea.Msg {
-		if out, err := sh("agent_free", session); err != nil { // (at work: queued; waiting on me, gone: not)
+		if out, err := sh("agent_free", session); err != nil { // at work: queued; waiting on me, gone: not
 			if busy := cmp.Or(strings.TrimSpace(out), "gone"); !freeEnough(busy) {
 				msg.err, msg.busy = err, busy
 				return msg

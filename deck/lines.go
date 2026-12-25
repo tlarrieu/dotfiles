@@ -10,22 +10,20 @@ import (
 
 // Line mode: c on a pull request's Code tab, full screen, a file shown (a
 // file at a time, see focus.go): a cursor on its code's lines, from the
-// marked hunk's first (the one in sight else, see hunkShown), to comment
-// on one, or a range (v), as a draft of my pending review (v off the
-// mode submits them). j k a line down, up (the
-// view following), h l the old code's side, the new's (split, see
-// split.go); þ ß the next hunk's first line, the previous one's; ctrl+n
-// ctrl+p the next file, the previous one (as ever), on its first line; k
-// over its first line, its head: the whole file's (a comment on it, as
-// GitHub has them, no range from there, see onFile). j k onto the
-// comments under a line too, each in turn (framed, as comment mode's, see
-// talk.go): c on one answered (mine: edited, see answerStop), x its thread
-// resolved, it hidden, my draft deleted (see talkX). v a range from the
-// line (across hunks, sides: GitHub takes both; j k over its
-// lines alone), v again to drop it; c on a line, a range: a new comment
-// on them, its box right under the line (the range's last, see
-// talkbox.go), sent as a draft of my pending review (see draftLines); esc:
-// the range dropped, else the mode left
+// marked hunk's first (the one in sight else, see hunkShown), to comment on
+// one, or a range (v), as a draft of my pending review (v off the mode
+// submits them). j k a line down, up (the view following), h l the old
+// code's side, the new's (split, see split.go); þ ß the next hunk's first
+// line, the previous one's; ctrl+n ctrl+p the next file, the previous one
+// (as ever), on its first line; k over its first line, its head: the whole
+// file's (a comment on it, as GitHub has them, no range from there, see
+// onFile). j k onto the comments under a line too, each in turn (framed, as
+// comment mode's, see talk.go): c on one answered (mine: edited, see
+// answerStop), x its thread resolved, it hidden, my draft deleted. v a range
+// from the line (across hunks, sides: GitHub takes both; j k over its lines
+// alone), v again to drop it; c on a line, a range: a new comment on them,
+// its box right under the line (the range's last, see talkbox.go), sent as a
+// draft of my pending review; esc: the range dropped, else the mode left
 
 // lineRef: a line of the diff as GitHub has it: its side (LEFT: the old
 // code's, a removed line; RIGHT: the new code's, added or kept), its
@@ -45,7 +43,7 @@ type codeRow struct {
 	path        string
 	split, file bool
 	left, right lineRef
-	texts       []rowText // as searched (see searchdiff.go), till they're its marks'
+	texts       []rowText // as searched, till they're its marks'
 }
 
 // ref: c's line on its right (the new code's), else its left; the other
@@ -141,7 +139,7 @@ func (m *model) lineStep(dir int) {
 		return
 	case row >= 0:
 		c.at, c.stop = row, ""
-	default: // (on a comment: the line it's under, the last over it)
+	default: // on a comment: the line it's under, the last over it
 		c.stop = key
 		for i, code := range m.paneCodes {
 			if code.at < best {
@@ -177,7 +175,7 @@ func (m *model) enterLines(r *board.Row) tea.Cmd {
 	if h := m.hunkShown(m.paneFrom, m.paneTo); h >= 0 {
 		from = h + m.paneDrop
 	}
-	if s := &m.search; s.query != "" && s.at >= 0 && s.at < len(s.hits) { // (on the match I'm on, in sight)
+	if s := &m.search; s.query != "" && s.at >= 0 && s.at < len(s.hits) { // on the match I'm on, in sight
 		if at := s.hits[s.at].spans[0].line; at >= m.paneFrom && at < m.paneTo {
 			from = at + m.paneDrop
 		}
@@ -202,15 +200,15 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 	if !m.lineOn() {
 		return nil, false
 	}
-	if tabOfKey(k) >= 0 { // (a tab by its kind: the mode left, see showTabKind)
+	if tabOfKey(k) >= 0 { // a tab by its kind: the mode left, see showTabKind
 		return nil, false
 	}
 	c, codes := m.lines, m.paneCodes
 	on, onStop := m.lineStop()
 	switch k {
-	case "é", "?", "n", "N": // (searched: the cursor on the match, see cursorTo)
+	case "é", "?", "n", "N": // searched: the cursor on the match, see cursorTo
 		return nil, false
-	case "ctrl+d", "ctrl+u", "h", "left", "l", "right", "þ", "ß": // (from the line it's under)
+	case "ctrl+d", "ctrl+u", "h", "left", "l", "right", "þ", "ß": // from the line it's under
 		c.stop = ""
 	}
 	switch k {
@@ -235,7 +233,7 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 		c.right = false
 	case "l", "right":
 		c.right = true
-	case "þ", "ß": // (the next hunk's first line, the previous one's)
+	case "þ", "ß": // the next hunk's first line, the previous one's
 		hunk := codes[c.at].hunk
 		to := c.at
 		if k == "þ" {
@@ -251,7 +249,7 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 				first--
 			}
 			to = first
-			if first == c.at && first > 0 { // (on its first: the previous one's)
+			if first == c.at && first > 0 { // on its first: the previous one's
 				to = first - 1
 				for to > 0 && codes[to-1].hunk == codes[first-1].hunk {
 					to--
@@ -292,22 +290,22 @@ func (m *model) lineKey(k string) (tea.Cmd, bool) {
 		default:
 			m.say("x on a comment: j onto it")
 		}
-	case "i": // (my notes on a work, unsent: them sent, the mode left once they are; esc on its message, still on: see worknotes.go)
+	case "i": // my notes on a work, unsent: them sent, the mode left once they are; esc on its message, still on: see worknotes.go
 		r := m.selected()
 		if r == nil || m.unsentNotes(r) == 0 || m.busyOn(r) {
 			return nil, true
 		}
 		return m.sendNotes(r), true
-	case "ctrl+n", "ctrl+p", "ctrl+t", "ctrl+k", "w": // (on to another file: its first line, see lineOn)
+	case "ctrl+n", "ctrl+p", "ctrl+t", "ctrl+k", "w": // on to another file: its first line, see lineOn
 		return nil, false
-	case "t": // (neovim on the cursor's line, see nvim.go)
+	case "t": // neovim on the cursor's line, see nvim.go
 		return nil, false
-	case "g": // (gg's first: the first row, see model's chords)
+	case "g": // gg's first: the first row, see model's chords
 		return nil, false
 	default:
-		return nil, !strings.HasPrefix(k, "ctrl+") && k != "tab" && k != "shift+tab" // (the pane's others: not in the mode)
+		return nil, !strings.HasPrefix(k, "ctrl+") && k != "tab" && k != "shift+tab" // the pane's others: not in the mode
 	}
-	if c.anchor >= 0 && codes[c.at].file { // (a range: of lines alone, its file's head left out)
+	if c.anchor >= 0 && codes[c.at].file { // a range: of lines alone, its file's head left out
 		c.at = min(c.at+1, len(codes)-1)
 	}
 	return nil, true
@@ -365,8 +363,7 @@ func linesSaid(first, last lineRef) string {
 
 // writeLines: c on a line in line mode (a range): a new comment on its
 // lines, its box right under the line (the range's last, see talkbox.go;
-// @-mentions too), sent as a draft (see draftLines); one not taken before
-// on them back in it
+// @-mentions too), sent as a draft; one not taken before on them back in it
 func (m *model) writeLines(r *board.Row) tea.Cmd {
 	_, to, first, last := m.lineRange()
 	return m.linesBox(r, m.lines.path, to, first, last)
@@ -376,7 +373,7 @@ func (m *model) writeLines(r *board.Row) tea.Cmd {
 // the tab's code row to (writeLines'; its draft's again, see reopenDraft)
 func (m *model) linesBox(r *board.Row, path string, to int, first, last lineRef) tea.Cmd {
 	said := linesSaid(first, last)
-	if tab := m.shownTab(); m.notesHere(r, tab) { // (a work's: a note, kept here, see worknotes.go)
+	if tab := m.shownTab(); m.notesHere(r, tab) { // a work's: a note, kept here, see worknotes.go
 		b := &talkBox{row: r.Key, tab: tab, key: said, code: to, path: path, first: first, last: last, note: true}
 		cmd := m.openText(path+", "+said, "a note for the agent, in markdown", func(text string) tea.Cmd {
 			if strings.TrimSpace(text) != "" {
@@ -421,7 +418,7 @@ func (m *model) draftLines(r *board.Row, path string, first, last lineRef, text 
 		return nil
 	}
 	side, start, line := last.side, "", itoa(last.num)
-	if last.side == "" { // (the whole file's, see onFile)
+	if last.side == "" { // the whole file's, see onFile
 		line = ""
 	}
 	if first != last {
@@ -472,7 +469,7 @@ func (m *model) lineFrame(content []string) ([]string, int) {
 	}
 	c := m.lines
 	out := append([]string(nil), content...)
-	if s, ok := m.lineStop(); ok { // (on a comment: it framed, as comment mode's)
+	if s, ok := m.lineStop(); ok { // on a comment: it framed, as comment mode's
 		framed(out, s)
 		follow := -1
 		if c.follow {
@@ -488,7 +485,7 @@ func (m *model) lineFrame(content []string) ([]string, int) {
 			continue
 		}
 		line := out[row.at]
-		if row.file { // (its head: its name in the accent, bold, the row as it is)
+		if row.file { // its head: its name in the accent, bold, the row as it is
 			if on := sgrOf(bold); on != "" {
 				out[row.at] = strings.Replace(line, on, sgrOf(accent.Bold(true)), 1)
 			}

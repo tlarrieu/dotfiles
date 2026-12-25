@@ -17,14 +17,13 @@ import (
 )
 
 // The Code tab: the code a row changes. A pull request's, as GitHub has it
-// (github_pr_diff: checked out here or not, as r reviews
-// it); local work no pull request holds, in its checkout: its branch
-// against its base, what's uncommitted with it (work_diff). Fetched as the
-// tab's shown, fetched again past diffFresh (its row changed: at once, see
-// setRows). Each file a card (see diffTabHunks): its path (renamed: from what),
-// what it adds and removes, its hunks as deck shows code (see diffBlock:
-// colored as its language, numbered); past diffMaxFiles files or diffMaxLines lines, the
-// others left out, said so
+// (github_pr_diff: checked out here or not, as r reviews it); local work no
+// pull request holds, in its checkout: its branch against its base, what's
+// uncommitted with it (work_diff). Fetched as the tab's shown, fetched again
+// past diffFresh (its row changed: at once, see setRows). Each file a card:
+// its path (renamed: from what), what it adds and removes, its hunks as deck
+// shows code; past diffMaxFiles files or diffMaxLines lines, the others left
+// out, said so
 
 // diffFresh: how long a row's diff holds, while shown
 const diffFresh = time.Minute
@@ -38,8 +37,8 @@ const (
 type rowDiff struct {
 	files    []diffFile
 	left     int
-	unpushed bool   // pending work's (see pending.go): its branch never pushed
-	whole    bool   // pending work's: all of its work, its Code tab's no more (see work.Pending)
+	unpushed bool   // pending work's: its branch never pushed
+	whole    bool   // pending work's: all of its work, its Code tab's no more
 	head     string // a pull request's: the commit its diff is of (fetched before it, see PRHeadOid; "": not known)
 	fetched
 }
@@ -55,7 +54,7 @@ type diffFile struct {
 type diffHunk struct {
 	in    string
 	lines []diffLine
-	old   int // its first line's number in the old code (see splitRows)
+	old   int // its first line's number in the old code
 }
 
 type diffMsg struct {
@@ -80,8 +79,7 @@ func diffKey(r *board.Row) string {
 }
 
 // workDiff: whether r is local work with a diff to show, no pull request
-// holding it (see noPR: else its Agent tab alone; a ticket's, an issue's:
-// their agent's checkout)
+// holding it
 func workDiff(r *board.Row) bool { return strings.HasPrefix(diffKey(r), "work:") }
 
 // codeShown: whether r's work has its Code tab: fetched, something to show
@@ -91,10 +89,10 @@ func workDiff(r *board.Row) bool { return strings.HasPrefix(diffKey(r), "work:")
 // one): none either
 func (m *model) codeShown(r *board.Row) bool {
 	d := m.diffs[diffKey(r)]
-	if m.pendingAwaited(r) { // (not known yet whether it's all pending: no Code tab standing in for its Pending one, gone once it's fetched)
+	if m.pendingAwaited(r) { // not known yet whether it's all pending: no Code tab standing in for its Pending one, gone once it's fetched
 		return false
 	}
-	if p := m.pendingOf(r); p != nil && p.whole && (!p.unpushed || m.pendingShown(r)) { // (all of it in its Pending tab; nothing there: nothing changed, but a branch never pushed, on another's commits)
+	if p := m.pendingOf(r); p != nil && p.whole && (!p.unpushed || m.pendingShown(r)) { // all of it in its Pending tab; nothing there: nothing changed, but a branch never pushed, on another's commits
 		return false
 	}
 	return workDiff(r) && d != nil && (d.err != "" || len(d.files)+d.left > 0)
@@ -124,7 +122,7 @@ func (m *model) fetchDiff() tea.Cmd {
 		f = &d.fetched
 	}
 	ok := m.toFetch(key, f, diffFresh)
-	if workDiff(r) { // (its work's: under its Agent tab too)
+	if workDiff(r) { // its work's: under its Agent tab too
 		ok = m.detailShown() && !m.fetching[key] && m.stale(f, diffFresh)
 	}
 	if !ok {
@@ -135,11 +133,11 @@ func (m *model) fetchDiff() tea.Cmd {
 	var seed tea.Cmd
 	if pr := detailRow(r); detailKey(r) != "" {
 		fn, args = "github_pr_diff", []string{pr.Repo, strconv.Itoa(pr.Number)}
-		seed = tea.Batch(m.seedNoise(pr.Repo), m.fetchViewed(r)) // (its noise known, first seen: see noise.go; its files viewed, viewed.go)
+		seed = tea.Batch(m.seedNoise(pr.Repo), m.fetchViewed(r)) // its noise known, first seen: see noise.go; its files viewed, viewed.go
 	}
 	return tea.Batch(seed, func() tea.Msg {
 		head := ""
-		if fn == "github_pr_diff" { // (its commit, before it: see rowDiff.head)
+		if fn == "github_pr_diff" { // its commit, before it: see rowDiff.head
 			head, _ = sh("github_pr_head_oid", args...)
 			head = strings.TrimSpace(head)
 		}
@@ -179,7 +177,7 @@ func (m *model) gotDiff(msg diffMsg) {
 // parseDiff: a unified diff's files (git's: diff --git headers), up to the
 // caps
 func parseDiff(text string) *rowDiff {
-	text = clean.String(text) // (its files: others' text, any byte)
+	text = clean.String(text) // its files: others' text, any byte
 	d := &rowDiff{}
 	var f *diffFile
 	var h *diffHunk
@@ -217,7 +215,7 @@ func parseDiff(text string) *rowDiff {
 			h = &f.hunks[len(f.hunks)-1]
 		case h == nil || l == "" || l[0] == '\\':
 		default:
-			if lines >= diffMaxLines { // (its counts still told)
+			if lines >= diffMaxLines { // its counts still told
 				f.add += b2i(l[0] == '+')
 				f.del += b2i(l[0] == '-')
 				continue
@@ -272,19 +270,19 @@ type codeView struct {
 	noise, specs func(path string) bool
 	hideNoise    bool
 	focus        bool
-	viewed       func(path string) (viewed, dismissed bool) // nil: none (see viewed.go)
-	// The search's (see searchdiff.go): its rows told apart; a file on a line
-	// opened; a line of code shown from further on
+	viewed       func(path string) (viewed, dismissed bool) // nil: none
+	// The search's: its rows told apart; a file on a line opened; a line of
+	// code shown from further on
 	marked bool
 	open   string
 	slid   slid
 }
 
-// codeView: r's (see noise.go, specs.go)
+// codeView: r's
 func (m *model) codeView(r *board.Row) codeView {
 	key := detailKey(r)
 	view := codeView{noise: m.prNoise(r), specs: m.prSpecs(r), hideNoise: m.noiseHidden.on(key), focus: m.full()}
-	if view.noise != nil || view.specs != nil || prRow(detailRow(r)) && !workDiff(r) { // (a pull request's)
+	if view.noise != nil || view.specs != nil || prRow(detailRow(r)) && !workDiff(r) { // a pull request's
 		view.viewed = m.viewedState(key)
 	}
 	return m.searchView(view)
@@ -299,20 +297,20 @@ type codeEntry struct {
 	file              int
 	faded, line       bool
 	untested          bool
-	viewed, dismissed bool // viewed (a line, but in focus); changed since (see viewed.go)
+	viewed, dismissed bool // viewed (a line, but in focus); changed since
 	spec              bool
 	of                string
 	specs             int
 }
 
-// codeLayout: d's files as view shows them (see noise.go, specs.go): its
-// noise last (one with a thread on it: in its place, as code), or hidden
-// (those, apart); each spec a line after the code it tests (none: in its
-// place), in full there in focus
+// codeLayout: d's files as view shows them: its noise last (one with a
+// thread on it: in its place, as code), or hidden (those, apart); each spec
+// a line after the code it tests (none: in its place), in full there in
+// focus
 func codeLayout(d *rowDiff, threads []thread, view codeView) (out, hidden []codeEntry) {
-	talked := map[string]bool{} // (those it shows: on its lines, see threadAt)
+	talked := map[string]bool{} // those it shows: on its lines, see threadAt
 	for _, t := range threads {
-		talked[t.Path] = talked[t.Path] || !t.Outdated // (on its lines, else on the file: under its head)
+		talked[t.Path] = talked[t.Path] || !t.Outdated // on its lines, else on the file: under its head
 	}
 	is := func(match func(string) bool, f diffFile) bool {
 		return match != nil && (match(f.path) || f.from != "" && match(f.from))
@@ -342,7 +340,7 @@ func codeLayout(d *rowDiff, threads []thread, view codeView) (out, hidden []code
 		switch {
 		case noisy[i]:
 			noise = append(noise, codeEntry{file: i, faded: true})
-		case paired[i]: // (after its code)
+		case paired[i]: // after its code
 		case spec[i]:
 			out = append(out, codeEntry{file: i, line: !view.focus, spec: true})
 		default:
@@ -358,7 +356,7 @@ func codeLayout(d *rowDiff, threads []thread, view codeView) (out, hidden []code
 	} else {
 		out = append(out, noise...)
 	}
-	for i, e := range out { // (viewed: a line, whatever it was)
+	for i, e := range out { // viewed: a line, whatever it was
 		if view.viewed == nil {
 			break
 		}
@@ -366,7 +364,7 @@ func codeLayout(d *rowDiff, threads []thread, view codeView) (out, hidden []code
 		out[i].viewed, out[i].dismissed = view.viewed(f.path)
 		out[i].line = out[i].line || out[i].viewed && !view.focus
 	}
-	for i, e := range out { // (opened by the search)
+	for i, e := range out { // opened by the search
 		if view.open != "" && d.files[e.file].path == view.open {
 			out[i].line = false
 		}
@@ -375,24 +373,24 @@ func codeLayout(d *rowDiff, threads []thread, view codeView) (out, hidden []code
 }
 
 // diffMarks: where a diff's tab has its hunks (their first lines, see
-// hunks.go), its files' cards (see viewed.go, focus.go); the noise
-// hidden, its files (no lines: see codeLayout)
+// hunks.go), its files' cards; the noise hidden, its files (no lines: see
+// codeLayout)
 type diffMarks struct {
 	hunks  []int
 	files  []fileSpan
 	hidden []fileSpan
-	codes  []codeRow   // its code's rows (see lines.go)
-	texts  [][]rowText // its rows', as searched (see searchdiff.go)
+	codes  []codeRow   // its code's rows
+	texts  [][]rowText // its rows', as searched
 }
 
 // fileSpan: a file's card, its path, its top border's line, its bottom's;
-// what it is (see codeEntry), its counts
+// what it is, its counts
 type fileSpan struct {
 	path         string
 	top, bottom  int
 	viewed, spec bool
 	faded        bool
-	line         bool // (on a line, see codeEntry)
+	line         bool // on a line, see codeEntry
 	untested     bool
 	of           string
 	add, del     int
@@ -422,24 +420,23 @@ func (e codeEntry) span(f diffFile, top, bottom int) fileSpan {
 		untested: e.untested, of: e.of, add: f.add, del: f.del}
 }
 
-// diffTabHunks: d's files, width wide: a card each (as the Discussion tab's),
-// its path and counts over a rule, its hunks a rule apart, each under what
-// it's in (git's hunk header, when it tells), on no code background (but
-// what's added, removed), a rule between their numbers and their code. The
-// review threads on its lines under the last of them (see threadInlineStops),
-// those lines marked as its bar (seen: as the Discussion tab's, what's new
+// diffTabHunks: d's files, width wide: a card each (as the Discussion
+// tab's), its path and counts over a rule, its hunks a rule apart, each
+// under what it's in (git's hunk header, when it tells), on no code
+// background (but what's added, removed), a rule between their numbers and
+// their code. The review threads on its lines under the last of them, those
+// lines marked as its bar (seen: as the Discussion tab's, what's new
 // marked); those this diff doesn't show the lines of (outdated, say): the
-// Discussion tab's alone
-// A stop on each comment of its threads (see stop), its files as view has
-// them (see codeLayout); where its hunks, its files are too
+// Discussion tab's alone A stop on each comment of its threads, its files as
+// view has them; where its hunks, its files are too
 func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, view codeView) ([]string, []stop, diffMarks) {
 	if len(d.files) == 0 {
 		return emptyCard(gChangesLocal, "No changes", width), nil, diffMarks{}
 	}
 	var marks diffMarks
-	diffMarksOf := &marks // (marks itself shadowed in a hunk: its lines' colors)
+	diffMarksOf := &marks // marks itself shadowed in a hunk: its lines' colors
 	view.hideNoise = view.hideNoise && view.noise != nil
-	entries, hidden := codeLayout(d, threads, view) // (those hidden: told dimmed on its head, see diffSize)
+	entries, hidden := codeLayout(d, threads, view) // those hidden: told dimmed on its head, see diffSize
 	for _, e := range hidden {
 		marks.hidden = append(marks.hidden, e.span(d.files[e.file], -1, -1))
 	}
@@ -476,10 +473,10 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 			counts = yellow.Render("changed since viewed") + dim.Render(" · ") + counts
 		}
 		// Its path cut from the left (its file name kept), its counts in a
-		// cell of their own at the end (see cardCell)
+		// cell of their own at the end
 		room := max(inner-w(counts)-3, 1)
 		mark := ""
-		if e.viewed { // (its glyph in a cell of its own, as a pane's head's: see paneHead)
+		if e.viewed { // its glyph in a cell of its own, as a pane's head's: see paneHead
 			mark, room = green.Render(gViewed+" ")+cardLine.Render("│")+" ", max(room-4, 1)
 		}
 		headed := rowText{text: f.headText(), col: 2 + 4*b2i(e.viewed), room: room, skip: tailSkip(f.headText(), room)}
@@ -492,7 +489,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		if view.marked {
 			card[0] = marks.markTexts(card[0], headed)
 		}
-		if e.line { // (its head alone)
+		if e.line { // its head alone
 			box := cardBox(card, width)
 			if e.viewed {
 				box[0], box[len(box)-1] = joint(box[0], headSplit, "┬"), joint(box[len(box)-1], headSplit, "┴")
@@ -508,7 +505,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 			if t.MarkOnly {
 				continue
 			}
-			if t.Note > 0 && t.Outdated { // (a note whose code's gone: as it was, see worknotes.go)
+			if t.Note > 0 && t.Outdated { // a note whose code's gone: as it was, see worknotes.go
 				inline, at := threadWithCodeStops(t, inner, now, seen)
 				card = append(card, cardRule)
 				stops = append(stops, grouped(shifted(at, len(card)), &group)...)
@@ -522,10 +519,10 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				card = append(card, inline...)
 			}
 		}
-		placed := map[int]bool{} // (its threads shown on its lines, by index)
+		placed := map[int]bool{} // its threads shown on its lines, by index
 		for nth, h := range f.hunks {
 			card = append(card, cardRule)
-			marks.hunks = append(marks.hunks, len(out)+1+len(card)) // (past its box's top border, its rule)
+			marks.hunks = append(marks.hunks, len(out)+1+len(card)) // past its box's top border, its rule
 			if h.in != "" {
 				in := dim.Render(cut("⋯ "+h.in, inner))
 				if view.marked {
@@ -539,7 +536,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				lines[at.line].show = at.at + 1
 			}
 			marks := make([]lipgloss.Style, len(lines))
-			marked := make([]int, len(lines)) // (each line's thread's rank, see threadRank: the most pressing's color)
+			marked := make([]int, len(lines)) // each line's thread's rank, see threadRank: the most pressing's color
 			after := map[int][]thread{}
 			for i, t := range byPath[f.path] {
 				if placed[i] {
@@ -547,7 +544,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				}
 				if at := threadAt(t, lines); at >= 0 {
 					placed[i] = true
-					if !t.MarkOnly { // (its lines marked alone: its box spliced under them, see codeSplice)
+					if !t.MarkOnly { // its lines marked alone: its box spliced under them, see codeSplice
 						after[at] = append(after[at], t)
 					}
 					for _, k := range markThread(t, lines, at) {
@@ -558,7 +555,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 				}
 			}
 			hunk := len(diffMarksOf.hunks) - 1
-			if inner >= splitMinWidth { // (side by side, see split.go)
+			if inner >= splitMinWidth { // side by side, see split.go
 				rows, at, codes := splitHunk(lines, marks, after, h.old, f.path, inner, now, seen, &group)
 				stops = append(stops, shifted(at, len(card))...)
 				for _, c := range codes {
@@ -569,7 +566,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 						rows[c.at] = diffMarksOf.markTexts(rows[c.at], c.texts...)
 					}
 					c.texts = nil
-					c.at += len(out) + 1 + len(card) // (past its box's top border)
+					c.at += len(out) + 1 + len(card) // past its box's top border
 					c.hunk, c.path = hunk, f.path
 					diffMarksOf.codes = append(diffMarksOf.codes, c)
 				}
@@ -605,7 +602,7 @@ func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, 
 		box := cardBox(card, width)
 		if e.faded {
 			for k, l := range box {
-				if box[k] = fade(l); view.marked { // (its mark kept)
+				if box[k] = fade(l); view.marked { // its mark kept
 					if id := foldOf(l); id != "" && foldOf(box[k]) == "" {
 						box[k] = markFold(id, box[k])
 					}
@@ -646,7 +643,7 @@ func threadAt(t thread, lines []diffLine) int {
 // onFile: whether t is on the whole file, not on lines of it
 func onFile(t thread) bool { return t.Line <= 0 && !t.Outdated }
 
-// onSide: whether l is of t's side's code (see threadAt)
+// onSide: whether l is of t's side's code
 func onSide(t thread, l diffLine) bool {
 	if t.Side == "LEFT" {
 		return l.sign == '-'
@@ -700,9 +697,9 @@ func threadRank(t thread) int {
 }
 
 // threadWithCodeStops: t with the code it's on: where it is, its code (as
-// the Code tab's cards show code, its lines marked as its bar), then it
-// (see threadInlineStops), its comments' stops. The Discussion tab's
-// threads, the Code tab's it can't place on its lines
+// the Code tab's cards show code, its lines marked as its bar), then it, its
+// comments' stops. The Discussion tab's threads, the Code tab's it can't
+// place on its lines
 func threadWithCodeStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	where := threadWhere(t)
 	if t.Outdated {
@@ -741,23 +738,21 @@ func allDimmed(lines []string) []string {
 
 // sending: whether t is my draft written here, not yet taken by GitHub
 // (shown at once, see draftLines: no id of its own yet), or edited here
-// (see saveEdit)
 func sending(t thread) bool { return t.Draft && t.Mine && t.Comment == "" && t.ID == "" || t.Sending }
 
-// threadInlineStops: t, in its file's card under its lines, told apart from the
-// code it's on: a bar along it in its color (see threadBar; a terminal
-// draws ▎ unbroken, line to line), beside it a card (dim edges, as a file's): the thread's state and author atop,
-// ruled off, its comments (see threadTalk), each reply's author ruled off
-// as well, those left on GitHub told last; a resolved one's, its head alone,
-// dimmed. A stop on each of its comments (its head, its lines; a resolved
-// one's: its line), their frame inside its card (see stop). Mine not yet
-// taken by GitHub (see sending): its card dashed
+// threadInlineStops: t, in its file's card under its lines, told apart from
+// the code it's on: a bar along it in its color, beside it a card (dim
+// edges, as a file's): the thread's state and author atop, ruled off, its
+// comments, each reply's author ruled off as well, those left on GitHub told
+// last; a resolved one's, its head alone, dimmed. A stop on each of its
+// comments (its head, its lines; a resolved one's: its line), their frame
+// inside its card. Mine not yet taken by GitHub: its card dashed
 func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []stop) {
 	bar, state := threadBar(t), threadBar(t).Render(gThread+" open")
 	switch {
 	case t.Draft:
 		state = accent.Render(gDraftComment + " draft")
-	case t.Resolved: // (unfolded, see thread.Unfolded)
+	case t.Resolved: // unfolded, see thread.Unfolded
 		state = dim.Render(gThread + " resolved")
 	}
 	// The card: width-2 wide, beside the bar; each head (the first's, its
@@ -766,14 +761,14 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 	inner := card - 4
 	lead := bar.Render("▎") + " "
 	across, side := "─", "│"
-	if sending(t) { // (dashed, as its box was: see dashedCard)
+	if sending(t) { // dashed, as its box was: see dashedCard
 		across, side = "┄", "┆"
 	}
 	row := func(l string) string {
 		return lead + dim.Render(side) + " " + pad(cut(l, inner), inner) + " " + dim.Render(side)
 	}
 	top, bottom := lead+dim.Render("╭"+strings.Repeat(across, card-2)+"╮"), lead+dim.Render("╰"+strings.Repeat(across, card-2)+"╯")
-	if t.Resolved && !t.Unfolded { // (its head alone, dimmed)
+	if t.Resolved && !t.Unfolded { // its head alone, dimmed
 		said := ""
 		if n := t.Replies + 1; n > 1 {
 			said = fmt.Sprintf(" · %d comments", n)
@@ -783,15 +778,15 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 	rule := lead + dim.Render("├"+strings.Repeat(across, card-2)+"┤")
 	out := []string{top}
 	room := inner
-	if t.Note > 0 { // (a note's: its glyph before its text, no head)
+	if t.Note > 0 { // a note's: its glyph before its text, no head
 		room = max(inner-3, 1)
 	}
-	talk, more := threadTalk(t, hunkLines(t), room, now, seen) // (its code: its suggestions', see markdownIn)
+	talk, more := threadTalk(t, hunkLines(t), room, now, seen) // its code: its suggestions', see markdownIn
 	var stops []stop
 	for i, s := range talk {
 		from := len(out)
 		lines := s.lines
-		if i == 0 && t.Note > 0 { // (mine, here alone: no head, its glyph before its text, sent: all of it dimmed)
+		if i == 0 && t.Note > 0 { // mine, here alone: no head, its glyph before its text, sent: all of it dimmed
 			glyph := accent.Render(gAnnotation + "  ")
 			if t.NoteSent {
 				lines, glyph = allDimmed(lines), dim.Render(gAnnotation+"  ")
@@ -804,7 +799,7 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 				}
 				lines[k] = lead + l
 			}
-		} else if i == 0 && sending(t) { // (its state alone: mine, just now, see dashedCard; all of it dimmed, GitHub's answer awaited)
+		} else if i == 0 && sending(t) { // its state alone: mine, just now, see dashedCard; all of it dimmed, GitHub's answer awaited
 			out = append(out, row(dim.Render(gSending+" sending…")), rule)
 			lines = allDimmed(lines)
 		} else if i == 0 {
@@ -839,7 +834,7 @@ func diffCapped(d *rowDiff) bool {
 // diffThreads: r's review threads, as its details tell (none fetched yet,
 // local work: none)
 func (m *model) diffThreads(r *board.Row) []thread {
-	if workDiff(r) { // (its notes, see worknotes.go)
+	if workDiff(r) { // its notes, see worknotes.go
 		return m.noteThreads(r, tabDiff)
 	}
 	if det := m.details[detailKey(r)]; det != nil {
@@ -852,7 +847,7 @@ func (m *model) diffThreads(r *board.Row) []thread {
 // failed: why, unless fetched once already: that shown)
 func (m *model) diffContent(r *board.Row, width int) []string {
 	d := m.diffs[diffKey(r)]
-	m.paneHunks, m.paneFiles = nil, nil // (its own, once built: see diffBuilt)
+	m.paneHunks, m.paneFiles = nil, nil // its own, once built: see diffBuilt
 	switch {
 	case d == nil:
 		from := "GitHub"
@@ -860,7 +855,7 @@ func (m *model) diffContent(r *board.Row, width int) []string {
 			from = filepath.Base(r.Dir)
 		}
 		return underCard([]string{m.spin.View() + " " + blue.Render("fetching its diff from "+from)}, width)
-	case d.err != "" && len(d.files) == 0: // (failed again, fetched once: what was, meanwhile)
+	case d.err != "" && len(d.files) == 0: // failed again, fetched once: what was, meanwhile
 		return underCard(wrap(d.err, width-4, red), width)
 	}
 	threads := append(m.diffThreads(r), m.lineMarks(r, tabDiff)...)

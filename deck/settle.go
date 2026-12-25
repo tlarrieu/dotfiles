@@ -18,8 +18,8 @@ import (
 
 // What an agent of the daemon's runs on: its model (m, or /model in its
 // prompt), its permission mode (M, /mode, or shift+tab in its prompt: the
-// next one), its effort (E, /effort). Told in the
-// bottom line, its row selected (see runsOn)
+// next one), its effort (E, /effort). Told in the bottom line, its row
+// selected
 
 // agentModes: the permission modes to pick from, as Claude names them, as told,
 // what each does; shift+tab goes through the first three
@@ -59,8 +59,7 @@ func modeStyle(mode string) lipgloss.Style {
 
 // setting: a prompt that sets what an agent runs on: /model, /mode or
 // /effort, alone (value "": to pick) or with what it's to be; or about its
-// MCP servers, /mcp (see servers.go); or what it cost, /cost (/usage, to
-// Claude: see cost.go)
+// MCP servers, /mcp; or what it cost, /cost (/usage, to Claude: see cost.go)
 func setting(text string) (what, value string, ok bool) {
 	name, value, _ := strings.Cut(text, " ")
 	switch name {
@@ -166,7 +165,7 @@ func (m *model) gotSettle(msg settleMsg) tea.Cmd {
 		}
 		return m.setAgent(msg.session, msg.what, chosen[0].value, chosen[0].label)
 	}).fixedChoices()
-	m.picker.sel = max(slices.IndexFunc(items, func(i pickItem) bool { return i.checked }), 0) // (on what it's on)
+	m.picker.sel = max(slices.IndexFunc(items, func(i pickItem) bool { return i.checked }), 0) // on what it's on
 	return nil
 }
 
@@ -201,7 +200,7 @@ type runningMsg map[string]wire.Info
 // tells it the agent's on screen, its "done" then not notified)
 func (m *model) askRunning() tea.Cmd {
 	r := m.selected()
-	if m.where == nil || m.runningAsked || r == nil || r.Session == "" { // (nil: the demo)
+	if m.where == nil || m.runningAsked || r == nil || r.Session == "" { // nil: the demo
 		return nil
 	}
 	m.runningAsked = true
@@ -221,16 +220,16 @@ func (m *model) askRunning() tea.Cmd {
 
 func (m *model) gotRunning(msg runningMsg) {
 	m.runningAsked = false
-	if msg != nil { // (the daemon not answering, restarting say: as last told)
+	if msg != nil { // the daemon not answering, restarting say: as last told
 		m.running = msg
 	}
 }
 
 // runsOn: what the selected row's agent runs on, as the bottom line tells
-// it (see viewBottom), when known ("": not, or no agent of the daemon's):
-// its model, dim, its effort, by its level (see effortStyle), its mode but
-// asking first (see modeStyle), what its session cost, dim, the version of
-// its harness installed since it was started, if one was (R: on it)
+// it, when known ("": not, or no agent of the daemon's): its model, dim, its
+// effort, by its level, its mode but asking first, what its session cost,
+// dim, the version of its harness installed since it was started, if one was
+// (R: on it)
 func (m *model) runsOn() string {
 	r := m.selected()
 	if r == nil || r.Session == "" {
@@ -238,7 +237,7 @@ func (m *model) runsOn() string {
 	}
 	on := m.running[r.Session]
 	model, effort, mode := on.Model, on.Effort, on.Mode
-	if l := m.live; l != nil && l.session == r.Session { // (watched: told as it changes)
+	if l := m.live; l != nil && l.session == r.Session { // watched: told as it changes
 		model, effort, mode = cmp.Or(l.model, model), cmp.Or(l.effort, effort), cmp.Or(l.mode, mode)
 	}
 	var told []string

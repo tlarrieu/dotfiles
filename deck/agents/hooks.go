@@ -41,7 +41,7 @@ func ClaudeAsk(in io.Reader, out io.Writer) int {
 	if json.Unmarshal(data, &payload) != nil || payload.Session == "" {
 		return 0
 	}
-	if os.Getenv("DECK_AGENT") != "" { // (run by deck's daemon: asked through it)
+	if os.Getenv("DECK_AGENT") != "" { // run by deck's daemon: asked through it
 		return 0
 	}
 	requests := filepath.Join(source.RuntimeHome(), "agent-requests")
@@ -65,7 +65,7 @@ func ClaudeAsk(in io.Reader, out io.Writer) int {
 		return 0
 	}
 	if files.Write(request, append(body, '\n'), 0o644) != nil {
-		return 0 // (no request written: nothing to wait for)
+		return 0 // no request written: nothing to wait for
 	}
 	// Gone with it: its request, unless another's since (the next one
 	// asked, right as this one steps aside)
@@ -93,7 +93,7 @@ func ClaudeAsk(in io.Reader, out io.Writer) int {
 	// Its state: attention once the hook beside this one told it (see
 	// claude-hook); after, anything else: answered in its terminal
 	waited := false
-	for range 2000 { // (0.3s each: 10 minutes)
+	for range 2000 { // 0.3s each: 10 minutes
 		if info, err := os.Stat(answer); err == nil && info.Size() > 0 {
 			if got, decision := idOf(answer); got == id {
 				var compact bytes.Buffer
@@ -144,9 +144,9 @@ var (
 	linearWrites = []string{"mcp__*linear*__save_*", "mcp__*linear*__create_*", "mcp__*linear*__update_*", "mcp__*linear*__delete_*"}
 )
 
-// changeKind: what a tool call changed: push (git push), github, linear;
-// "" for nothing (see ClaudeChanged). what: its command or code (a Linear
-// tool's: its input, for the tickets it names)
+// changeKind: what a tool call changed: push (git push), github, linear; ""
+// for nothing. what: its command or code (a Linear tool's: its input, for
+// the tickets it names)
 func changeKind(tool, what string, input json.RawMessage) (kind, named string) {
 	named = what
 	switch {

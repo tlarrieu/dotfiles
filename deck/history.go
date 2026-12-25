@@ -33,7 +33,7 @@ func (m *model) recall(a *ask, by int) {
 	h.at = to
 	as := h.texts[to] == h.sent[to]
 	a.setText(h.texts[to])
-	if as { // (as the input has it: its tabs spaces, say)
+	if as { // as the input has it: its tabs spaces, say
 		h.sent[to] = a.marked(a.input.Value())
 	}
 	a.pickFirst()
@@ -45,7 +45,7 @@ func (a *ask) recalled() bool {
 	return h.at > 0 && a.marked(a.input.Value()) == h.sent[h.at]
 }
 
-// imageGone: an image's mark (see imageRef), the space before it with it
+// imageGone: an image's mark, the space before it with it
 var imageGone = regexp.MustCompile(` ?\[Image #\d+\]`)
 
 // pastPrompts: my prompts to session's agent, the latest first, one the

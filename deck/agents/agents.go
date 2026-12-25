@@ -21,8 +21,7 @@ import (
 // $AGENT_HARNESS, else claude
 func Harness() string { return cmp.Or(os.Getenv("AGENT_HARNESS"), "claude") }
 
-// HarnessDo: harness's what (see the contract in the package's doc),
-// failing when it has none, or it failed
+// HarnessDo: harness's what, failing when it has none, or it failed
 func HarnessDo(harness, what string, args ...string) (string, error) {
 	out, ok := do(harness, what, args...)
 	if !ok {
@@ -31,8 +30,8 @@ func HarnessDo(harness, what string, args ...string) (string, error) {
 	return out, nil
 }
 
-// Title: agent session's title, its first line (see title in the
-// contract): "" when its harness tells none
+// Title: agent session's title, its first line: "" when its harness tells
+// none
 func Title(session string) string {
 	a, _ := readFile(file(session))
 	title, _ := do(a["harness"], "title", a["transcript"])
@@ -46,13 +45,12 @@ func alive(pid, harness string) bool { return aliveAs(pid, harness) }
 // Runs: whether pid is a process of harness h's, running
 func Runs(pid, h string) bool { return alive(pid, h) }
 
-// InDaemon: whether deck's daemon runs agent session (see deck/agentd):
-// all it's told goes through the daemon
+// InDaemon: whether deck's daemon runs agent session: all it's told goes
+// through the daemon
 func InDaemon(session string) bool { return source.ReadAgent(session).Get("daemon") == "yes" }
 
 // InTerminal: whether agent session was started by hand, past the daemon:
 // followed (its hooks, its transcript), told nothing until it's taken over
-// (see deck agentd adopt)
 func InTerminal(session string) bool {
 	a, ok := readFile(file(session))
 	return ok && a["daemon"] != "yes"
@@ -148,8 +146,8 @@ func Free(session string) (string, error) {
 }
 
 // PromptTold: a prompt a script sends an agent recorded as what it stands
-// for (label): deck tells it so (see source.TaskPrompts), by its key (see
-// source.PromptKey); the latest 500 kept: agent_prompt_told
+// for (label): deck tells it so, by its key (see source.PromptKey); the
+// latest 500 kept: agent_prompt_told
 func PromptTold(text, label string) error {
 	if err := os.MkdirAll(source.AgentsDir(), 0o755); err != nil {
 		return err

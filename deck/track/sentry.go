@@ -22,7 +22,7 @@ import (
 
 func init() { Trackers["sentry-issues"] = sentryIssues }
 
-// sentryHeader: sentry-issues' records' fields (see deck help sentry-issues)
+// sentryHeader: sentry-issues' records' fields
 const sentryHeader = "#last\tid\tshort\tlevel\tsubstatus\tpriority\tevents\tday\tusers\tfirst\tassignee\turl\tproject\ttitle\tmessage\tculprit\tfile\tfunc\tunhandled\tprs"
 
 // sentryIssues: the Sentry issues of the view followed, by its query,
@@ -196,7 +196,7 @@ func sentryIssues(t *T, args []string) int {
 		keys = append(keys, id)
 		if !has(id) {
 			mark(id)
-			if !firstRun { // (first run: no flood for the backlog, the summary below covers it)
+			if !firstRun { // first run: no flood for the backlog, the summary below covers it
 				notify("normal", "Sentry: "+short, what+"\n"+culprit, url)
 			}
 		}
@@ -336,7 +336,7 @@ func epoch(v any) (int64, error) {
 		return 0, fmt.Errorf("jq: error: %v cannot be parsed as a date", v)
 	}
 	trimmed := s
-	if loc := fraction.FindStringIndex(s); loc != nil { // (sub: the first alone)
+	if loc := fraction.FindStringIndex(s); loc != nil { // sub: the first alone
 		trimmed = s[:loc[0]] + s[loc[1]:]
 	}
 	t, err := time.Parse("2006-01-02T15:04:05Z", trimmed)
@@ -354,8 +354,8 @@ func orDash(v any) any {
 	return v
 }
 
-// tsvField: a field as a record has it (see deck/source/records.go): null
-// "", tabs and line breaks as spaces
+// tsvField: a field as a record has it: null "", tabs and line breaks as
+// spaces
 var breaks = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
 
 func tsvField(v any) string {

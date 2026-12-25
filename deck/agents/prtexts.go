@@ -1,8 +1,8 @@
 package agents
 
 // The texts agent-pr gives its agents, word for word as the script's
-// heredocs held them, wrapped to be read here (see unwrap): their $names
-// expanded by prText (${fence}: a code fence, which a raw string can't hold)
+// heredocs held them, wrapped to be read here: their $names expanded by
+// prText (${fence}: a code fence, which a raw string can't hold)
 
 const aboutMoved = `You work on pull request #$number of $repo ($url). It may have moved on since
 your worktree was last updated: first git fetch origin

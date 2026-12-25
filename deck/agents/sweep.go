@@ -97,8 +97,7 @@ func fresh(slot string) bool {
 	return err == nil && time.Since(info.ModTime()) < time.Minute
 }
 
-// settingUp: whether worktree dir is being set up for its agent, or about
-// to (see Setup: it holds this lock the while)
+// settingUp: whether worktree dir is being set up for its agent, or about to
 func settingUp(dir string) bool {
 	gitDir, _ := git(dir, "rev-parse", "--absolute-git-dir")
 	if info, err := os.Stat(gitDir + "/agent-setup.pending"); err == nil && time.Since(info.ModTime()) < setupPendingFor {
@@ -144,13 +143,13 @@ func onPR(clone, pr string) bool {
 
 var slotName = regexp.MustCompile(`^[0-9]+$`)
 
-// Sweep: agent-sweep, the slots of stopped agents freed (whatever else
-// runs in their worktrees stopped with them): a pool worktree kept for the
-// next agent, overflow's removed (see free). Those holding uncommitted changes,
-// or commits on no branch, kept (told once); so are the branches the agent
-// committed on, those there before it. A pull request's head ref goes with
-// the last worktree on it. wait: how long processes get to exit; a
-// worktree skipped as just set up, swept again once its minute is over
+// Sweep: agent-sweep, the slots of stopped agents freed (whatever else runs
+// in their worktrees stopped with them): a pool worktree kept for the next
+// agent, overflow's removed. Those holding uncommitted changes, or commits
+// on no branch, kept (told once); so are the branches the agent committed
+// on, those there before it. A pull request's head ref goes with the last
+// worktree on it. wait: how long processes get to exit; a worktree skipped
+// as just set up, swept again once its minute is over
 //
 // Its usage: deck help agent-sweep (help/text/agent-sweep.txt)
 func Sweep(wait time.Duration) {
@@ -167,7 +166,7 @@ func Sweep(wait time.Duration) {
 		sort.Strings(slots)
 		for _, slot := range slots {
 			if !slotName.MatchString(filepath.Base(slot)) {
-				continue // (not the .kept markers)
+				continue // not the .kept markers
 			}
 			worktree, base := slotLine(slot)
 			if info, err := os.Stat(worktree); worktree == "" || err != nil || !info.IsDir() {
@@ -180,7 +179,7 @@ func Sweep(wait time.Duration) {
 				again = true
 				continue
 			}
-			if settingUp(worktree) || held(slot) || toResume(worktree) { // (neovim in it, t's: see Hold)
+			if settingUp(worktree) || held(slot) || toResume(worktree) { // neovim in it, t's: see Hold
 				continue
 			}
 			idle := true
@@ -205,15 +204,15 @@ func Sweep(wait time.Duration) {
 	}
 }
 
-// freeKept: slot freed (see free), unless its worktree holds uncommitted
-// changes or commits on no branch: kept then, told once. release: neovim
-// over in it (see Hold), its slot freed at once, however fresh
+// freeKept: slot freed, unless its worktree holds uncommitted changes or
+// commits on no branch: kept then, told once. release: neovim over in it,
+// its slot freed at once, however fresh
 func freeKept(slot, worktree, base string, mine map[int]bool, release bool) {
 	common, _ := git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	primary := filepath.Dir(common)
 	kept := ""
 	if status, err := git(worktree, "status", "--porcelain"); err != nil {
-		return // (not told: not taken for clean; the next sweep's)
+		return // not told: not taken for clean; the next sweep's
 	} else if status != "" {
 		kept = "uncommitted changes"
 	} else if branch, _ := git(worktree, "branch", "--show-current"); branch == "" {
@@ -244,10 +243,10 @@ func freeKept(slot, worktree, base string, mine map[int]bool, release bool) {
 
 // free: a stopped agent's slot freed (under the slots' lock): a pool
 // worktree kept, idle, on a detached HEAD; overflow's removed. release:
-// however fresh (see freeKept)
+// however fresh
 func free(slot, worktree, base, primary string, mine map[int]bool, release bool) {
 	if fresh(slot) && !release || settingUp(worktree) || busyIn(worktree, mine) || held(slot) || toResume(worktree) {
-		return // (taken again while we waited)
+		return // taken again while we waited
 	}
 	branch, _ := git(worktree, "branch", "--show-current")
 	pr := prOf(worktree)
@@ -289,7 +288,7 @@ func free(slot, worktree, base, primary string, mine map[int]bool, release bool)
 	_ = os.Remove(slot + ".kept")
 	_ = os.Remove(slot + ".held")
 	if pooled(n) {
-		freshenBehind(primary) // (idle: moved to the target behind, for the next agent)
+		freshenBehind(primary) // idle: moved to the target behind, for the next agent
 	}
 	// What it held is gone: local work's cache too
 	if line := source.Command("local-work"); line != nil {

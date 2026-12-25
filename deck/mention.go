@@ -10,20 +10,19 @@ import (
 	"deck/board"
 )
 
-// @ in a comment's prompt (see openComment, openReply): the people to
-// mention, those matching what's typed after it listed under the input,
-// the conversation's first, then teammates, then anyone; tab (enter) writes the
-// one picked (GitHub: @login; Linear: @username, as its MCP's
-// save_comment takes a mention), ctrl+n, ctrl+p (↓, ↑) move, esc closes
-// the list (the prompt open still)
+// @ in a comment's prompt: the people to mention, those matching what's
+// typed after it listed under the input, the conversation's first, then
+// teammates, then anyone; tab (enter) writes the one picked (GitHub: @login;
+// Linear: @username, as its MCP's save_comment takes a mention), ctrl+n,
+// ctrl+p (↓, ↑) move, esc closes the list (the prompt open still)
 
 // person: someone to mention
 type person struct {
 	handle string // shown after @: a login, a Linear username (else their name)
 	name   string
 	insert string // what's written, picked
-	tier   int    // see tierNotes
-	kind   string // "" a person, a team (GitHub's), a bot (deck's github.bots, Linear's agents): its glyph (see kindGlyphs)
+	tier   int
+	kind   string // "" a person, a team (GitHub's), a bot (deck's github.bots, Linear's agents): its glyph
 }
 
 // kindGlyphs: before each one to mention, what it is: a person, a team, a
@@ -97,10 +96,10 @@ func usernames(lines []string) bool {
 	return true
 }
 
-// linearPeople: a team's members (see linear_members), me left out: those
-// who said something (said, by their name) first, then the others (its
-// team's). Their mention: @ their username (a profile's link is no
-// mention, just a link), else (no username kept) @ their name, as text
+// linearPeople: a team's members, me left out: those who said something
+// (said, by their name) first, then the others (its team's). Their mention:
+// @ their username (a profile's link is no mention, just a link), else (no
+// username kept) @ their name, as text
 func linearPeople(lines []string, said map[string]bool) []person {
 	var out []person
 	for _, l := range lines {
@@ -109,7 +108,7 @@ func linearPeople(lines []string, said map[string]bool) []person {
 			continue
 		}
 		p := person{handle: f[1], name: f[1], insert: "@" + f[1], tier: 1}
-		if f[2] == "agent" { // (linear.agents: delegated to, mentioned too)
+		if f[2] == "agent" { // linear.agents: delegated to, mentioned too
 			p.kind = "bot"
 		}
 		if len(f) > 3 && f[3] != "-" && f[3] != "" {
@@ -124,9 +123,8 @@ func linearPeople(lines []string, said map[string]bool) []person {
 }
 
 // outsiders: those who commented on a ticket out of its team's members
-// (lines, see linear_members): someone of support's, say, on one of mine.
-// In the thread, mentioned by their username (see linear_issue), else by
-// name; me left out
+// (lines, see linear_members): someone of support's, say, on one of mine. In
+// the thread, mentioned by their username, else by name; me left out
 func outsiders(lines []string, comments []ticketComment) []person {
 	members := map[string]bool{}
 	for _, l := range lines {
@@ -140,7 +138,7 @@ func outsiders(lines []string, comments []ticketComment) []person {
 		if c.Mine || name == "" || members[lower(name)] {
 			continue
 		}
-		members[lower(name)] = true // (once)
+		members[lower(name)] = true // once
 		p := person{handle: name, name: name, insert: "@" + name}
 		if c.Author.Username != "" {
 			p.handle, p.insert = c.Author.Username, "@"+c.Author.Username
@@ -150,9 +148,9 @@ func outsiders(lines []string, comments []ticketComment) []person {
 	return out
 }
 
-// githubPeople: an organization's people and teams (see github_people), me
-// left out: those who said something (said, by login) first, my teammates
-// and teams, the others. A team mentioned as GitHub has it, @org/slug
+// githubPeople: an organization's people and teams, me left out: those who
+// said something (said, by login) first, my teammates and teams, the others.
+// A team mentioned as GitHub has it, @org/slug
 func githubPeople(lines []string, said map[string]bool, org string) []person {
 	var out []person
 	for _, l := range lines {
@@ -173,7 +171,7 @@ func githubPeople(lines []string, said map[string]bool, org string) []person {
 		switch {
 		case said[lower(f[1])]:
 			p.tier = 0
-		case f[3] == "teammate", f[3] == "mine": // (mine: a team of mine)
+		case f[3] == "teammate", f[3] == "mine": // mine: a team of mine
 			p.tier = 1
 		}
 		out = append(out, p)
@@ -281,13 +279,13 @@ func (a *ask) mentions() []person {
 		return nil
 	}
 	q, at, ok := a.mentionAt()
-	if !ok || at != a.mentionShut { // (left, or gone: the one esc closed forgotten, an @ there anew lists them again)
+	if !ok || at != a.mentionShut { // left, or gone: the one esc closed forgotten, an @ there anew lists them again
 		a.mentionShut = ""
 	}
 	if !ok || at == a.mentionShut {
 		return nil
 	}
-	if len(a.folks) == 0 { // (its list read since, maybe)
+	if len(a.folks) == 0 { // its list read since, maybe
 		a.folks = a.people()
 	}
 	if at+q != a.mentionQ {
@@ -311,7 +309,7 @@ func (a *ask) mentionKey(msg tea.KeyMsg) bool {
 		a.mentionSel = min(a.mentionSel+1, len(found)-1)
 	case "ctrl+p", "up":
 		a.mentionSel = max(a.mentionSel-1, 0)
-	case "tab", "enter": // (enter: picks, never sends while listed)
+	case "tab", "enter": // enter: picks, never sends while listed
 		a.mention(found[a.mentionSel])
 	case "esc":
 		_, a.mentionShut, _ = a.mentionAt()
@@ -340,7 +338,7 @@ func (a *ask) mentionLines(found []person, width int) []string {
 	}
 	out := []string{""}
 	for i, p := range found {
-		handle := pad("@"+p.handle, longest) // (no mark before it: its row shaded tells the cursor)
+		handle := pad("@"+p.handle, longest) // no mark before it: its row shaded tells the cursor
 		if i == a.mentionSel {
 			handle = accent.Render(handle)
 		}
@@ -354,7 +352,7 @@ func (a *ask) mentionLines(found []person, width int) []string {
 			about = strings.TrimPrefix(about+" · "+note, " · ")
 		}
 		line := handle + "  " + dim.Render(cut(about, max(width-longest-4, 1)))
-		if i == a.mentionSel { // (shaded, as the list's)
+		if i == a.mentionSel { // shaded, as the list's
 			line = shade(line, width, cursorRow)
 		}
 		out = append(out, line)

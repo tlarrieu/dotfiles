@@ -14,9 +14,9 @@ import (
 )
 
 // The subagents of the Agent tab's agent, in a card pinned under its
-// transcript (see agentFoot): one a line, what it's for, what it's at (over:
-// what it reported), for how long, its context's size. There while one runs
-// or its agent's at work; those over since my latest prompt alone
+// transcript: one a line, what it's for, what it's at (over: what it
+// reported), for how long, its context's size. There while one runs or its
+// agent's at work; those over since my latest prompt alone
 
 // crewRows: how many it tells, at most (the others: counted)
 const crewRows = 5
@@ -73,7 +73,7 @@ func (m *model) crewCard(session string, working bool, width int) []string {
 		lines = append(lines, m.crewLine(s, name, long, inner))
 	}
 	card := cardBox(lines, width)
-	if more := len(shown) - len(rows); more > 0 { // (on its bottom border: no line of its own)
+	if more := len(shown) - len(rows); more > 0 { // on its bottom border: no line of its own
 		card[len(card)-1] = cardFoot(dim.Render("… "+itoa(more)+" more"), width)
 	}
 	card[0] = cardLabel(cut("Subagents · "+strings.Join(counts, ", "), max(width-5, 1)), width, cardLine)
@@ -103,7 +103,7 @@ func (m *model) crewLine(s transcript.Subagent, name, long, inner int) string {
 	right := "  " + padLeft(m.subagentTime(s), long) + "  " + padLeft(tokens, 4)
 	left := glyph + " " + title.Render(pad(cut(s.About, name), name)) + "  "
 	room := inner - w(left) - w(right)
-	if room < 8 { // (too narrow for what it's at)
+	if room < 8 { // too narrow for what it's at
 		return pad(cut(left, max(inner-w(right), 1)), max(inner-w(right), 1)) + dim.Render(right)
 	}
 	return left + dim.Render(pad(cut(doing, room), room)+right)
@@ -143,7 +143,7 @@ func runSince(pid string) time.Time {
 
 // startOf: when process pid started (zero: not known)
 func startOf(pid string) time.Time {
-	if _, err := strconv.Atoi(pid); err != nil { // (none: /proc/stat itself read)
+	if _, err := strconv.Atoi(pid); err != nil { // none: /proc/stat itself read
 		return time.Time{}
 	}
 	stat, err := os.ReadFile("/proc/" + pid + "/stat")
@@ -154,13 +154,13 @@ func startOf(pid string) time.Time {
 	if err != nil {
 		return time.Time{}
 	}
-	f := strings.Fields(string(stat[strings.LastIndex(string(stat), ")")+1:])) // (past its name: its state first)
+	f := strings.Fields(string(stat[strings.LastIndex(string(stat), ")")+1:])) // past its name: its state first
 	_, boot, _ := strings.Cut(string(all), "\nbtime ")
 	boot, _, _ = strings.Cut(boot, "\n")
 	if len(f) < 20 {
 		return time.Time{}
 	}
-	ticks, err1 := strconv.ParseInt(f[19], 10, 64) // (since boot, a hundredth of a second each)
+	ticks, err1 := strconv.ParseInt(f[19], 10, 64) // since boot, a hundredth of a second each
 	at, err2 := strconv.ParseInt(boot, 10, 64)
 	if err1 != nil || err2 != nil {
 		return time.Time{}

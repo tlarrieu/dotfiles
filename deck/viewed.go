@@ -170,7 +170,7 @@ func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 		m.say("w marks a pull request's file viewed, on its Code tab")
 		return nil
 	}
-	if m.focused() { // (a file at a time, see focus.go)
+	if m.focused() { // a file at a time, see focus.go
 		return m.focusViewed(detailKey(r), r)
 	}
 	at := m.fileAtop()
@@ -181,7 +181,7 @@ func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 	v := m.viewedOf(key)
 	viewed, _ := m.viewedState(key)(path)
 	v.want[path] = !viewed
-	m.search.openFile = "" // (the search's opened: as it's marked)
+	m.search.openFile = "" // the search's opened: as it's marked
 	m.fileJump = path
 	if !viewed && at+1 < len(m.paneFiles) {
 		m.fileJump = m.paneFiles[at+1].path
@@ -189,9 +189,9 @@ func (m *model) toggleViewed(r *board.Row) tea.Cmd {
 	return m.syncViewed(key, path)
 }
 
-// landFile: the window on the file asked (see toggleViewed), atop, as
-// the pane is drawn (not there: as it was); its hunk asked (fileHunk, see
-// focusSwitch) marked, atop under its head unless in sight from its top
+// landFile: the window on the file asked, atop, as the pane is drawn (not
+// there: as it was); its hunk asked (fileHunk, see focusSwitch) marked, atop
+// under its head unless in sight from its top
 func (m *model) landFile(n, room int) bool {
 	path, k := m.fileJump, m.fileHunk-1
 	m.fileJump, m.fileHunk = "", 0

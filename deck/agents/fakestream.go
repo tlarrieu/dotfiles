@@ -52,7 +52,7 @@ func fakeStream(args []string, in io.Reader, out, errs io.Writer) int {
 	say(FakeOut{Type: "init", Session: args[1], Transcript: transcript})
 
 	heard := make(chan FakeIn)
-	said := make(chan string, 16) // (notes told, for its next answer)
+	said := make(chan string, 16) // notes told, for its next answer
 	go func() {
 		defer close(heard)
 		lines := bufio.NewScanner(in)

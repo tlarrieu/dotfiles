@@ -72,13 +72,12 @@ func unreverse(s string) string {
 // cursorOutput: the terminal, the cursor shown where the frame has it after
 // each write (Bubble Tea writes a frame at once), hidden again once there's
 // none; left alone on leaving the alternate screen (deck quitting). Kitty's
-// commands pending (see sendPic) before the frame; on leaving, the
-// images freed
+// commands pending before the frame; on leaving, the images freed
 type cursorOutput struct {
 	*os.File
-	mu    sync.Mutex // (Bubble Tea writes from its renderer's goroutine, its loop's, lend's)
+	mu    sync.Mutex // Bubble Tea writes from its renderer's goroutine, its loop's, lend's
 	shown bool
-	lent  atomic.Bool // the terminal another's (see lend): nothing written
+	lent  atomic.Bool // the terminal another's: nothing written
 }
 
 func (o *cursorOutput) Write(p []byte) (int, error) {
@@ -115,7 +114,7 @@ func (o *cursorOutput) WriteString(s string) (int, error) {
 	if o.lent.Load() {
 		return len(s), nil
 	}
-	if strings.Contains(s, leaves) { // (Bubble Tea's way out)
+	if strings.Contains(s, leaves) { // Bubble Tea's way out
 		flushGraphics(o.File, true)
 	}
 	return o.File.WriteString(s)
@@ -131,7 +130,7 @@ func cutCols(line string, from, to int) string {
 	if j < 0 {
 		return out
 	}
-	if col := ansi.StringWidth(line[:j]); col < from || col >= to && to < ansi.StringWidth(line) { // (at its end: the last piece's)
+	if col := ansi.StringWidth(line[:j]); col < from || col >= to && to < ansi.StringWidth(line) { // at its end: the last piece's
 		out = strings.ReplaceAll(out, cursorMark, "")
 	}
 	return out

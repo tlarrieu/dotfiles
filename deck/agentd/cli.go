@@ -17,8 +17,7 @@ import (
 	"deck/agents"
 )
 
-// Main: deck agentd [<command>]: the daemon, or a client of it (see deck
-// help agentd)
+// Main: deck agentd [<command>]: the daemon, or a client of it
 func Main(args []string, out, errs io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintln(errs, "deck agentd: "+strings.TrimSpace(err.Error()))
@@ -35,13 +34,13 @@ func Main(args []string, out, errs io.Writer) int {
 	show := false
 	rest := args[1:]
 	switch q.Do {
-	case "claude": // (claude's arguments: a session, unless it's the real one's to do)
+	case "claude": // claude's arguments: a session, unless it's the real one's to do
 		dir, err := os.Getwd()
 		if err != nil {
 			return fail(err)
 		}
 		mine, ok, err := proxied(rest, func() string { return lastSession(dir) })
-		if !ok || !terminal(os.Stdin) || !terminal(os.Stdout) { // (a script's, in a pipe: -p's, as claude has it)
+		if !ok || !terminal(os.Stdin) || !terminal(os.Stdout) { // a script's, in a pipe: -p's, as claude has it
 			return fail(realClaude(rest))
 		}
 		if err != nil {
@@ -54,7 +53,7 @@ func Main(args []string, out, errs io.Writer) int {
 		q.Dir, q.Env = dir, os.Environ()
 	case "spawn":
 		dir := "."
-		show = terminal(os.Stdout) // (asked by hand: deck on it; not by a script)
+		show = terminal(os.Stdout) // asked by hand: deck on it; not by a script
 	options:
 		for len(rest) > 0 {
 			switch {
@@ -86,7 +85,7 @@ func Main(args []string, out, errs io.Writer) int {
 		if q.Harness == "" {
 			q.Harness = os.Getenv("AGENT_HARNESS")
 		}
-	case "ready": // (a build checked, before the daemon runs it)
+	case "ready": // a build checked, before the daemon runs it
 		return 0
 	case "list", "upgrade":
 	case "watch", "interrupt", "restart", "stop", "adopt":
@@ -108,7 +107,7 @@ func Main(args []string, out, errs io.Writer) int {
 		return usage()
 	}
 
-	if q.Do == "spawn" { // (the others: about agents of one running)
+	if q.Do == "spawn" { // the others: about agents of one running
 		r, err := wire.Spawn(q)
 		if err != nil {
 			return fail(err)
@@ -125,7 +124,7 @@ func Main(args []string, out, errs io.Writer) int {
 	}
 	defer c.Close()
 	r, err := c.Ask(q)
-	if q.Do == "upgrade" && errors.Is(err, io.EOF) { // (its program replaced: the new one answers)
+	if q.Do == "upgrade" && errors.Is(err, io.EOF) { // its program replaced: the new one answers
 		c.Close()
 		if c, err = Dial(); err == nil {
 			_, err = c.Ask(Request{Do: "list"})

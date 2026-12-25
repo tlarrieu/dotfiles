@@ -17,13 +17,12 @@ import (
 	"deck/source"
 )
 
-// The prompt for an agent on the row (i), inline: at the bottom of its
-// Agent tab, a card under its last turn, its skills (once / is typed)
-// over the transcript right above it, its keys in the bottom bar. Closed
-// (esc), what's typed kept as a draft (see promptDraft), shown on its
-// row and in its Agent tab; sent, it shows as a turn pending, until its
-// transcript has it (see pendingPrompt). A row with no agent yet: the
-// dialog still (see openAsk)
+// The prompt for an agent on the row (i), inline: at the bottom of its Agent
+// tab, a card under its last turn, its skills (once / is typed) over the
+// transcript right above it, its keys in the bottom bar. Closed (esc),
+// what's typed kept as a draft, shown on its row and in its Agent tab; sent,
+// it shows as a turn pending, until its transcript has it. A row with no
+// agent yet: the dialog still
 
 // promptDraft: an agent's prompt, closed before sent: its text, its
 // images pasted ([Image #n], the nth)
@@ -36,9 +35,9 @@ type promptDraft struct {
 // yet: to an agent at work, queued (its harness holds it for after its
 // turn)
 type pendingPrompt struct {
-	id     int // (its send's, see promptSentMsg)
+	id     int // its send's, see promptSentMsg
 	text   string
-	at     time.Time // sent (see promptsRead)
+	at     time.Time // sent
 	queued bool
 }
 
@@ -58,15 +57,15 @@ const sendSlack = 30 * time.Second
 // draft back), from its row (key: held meanwhile, see workOn)
 type promptSentMsg struct {
 	session, key string
-	id           int // its pending turn's (see pendingPrompt)
+	id           int // its pending turn's
 	draft        promptDraft
 	err          error
 	queued       *bool // whether its agent was at work as it went (nil: not told), so queued
 }
 
-// freeEnough: whether an agent busy so (see agent_free) takes a prompt
-// still: at work (running), it queues it; waiting on me (a question in its
-// card it'd answer), gone: not (monitoring: free, its turn over)
+// freeEnough: whether an agent busy so takes a prompt still: at work
+// (running), it queues it; waiting on me (a question in its card it'd
+// answer), gone: not (monitoring: free, its turn over)
 func freeEnough(busy string) bool {
 	return busy == "" || busy == "still working"
 }
@@ -77,7 +76,7 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 	cmd := m.openAsk("", dir, nil)
 	a := m.ask
 	a.pane, a.session, a.row = true, session, r.Key
-	a.setBash(false) // (the agents' glyph, its prompt: as a new agent's, see openAgentAsk)
+	a.setBash(false) // the agents' glyph, its prompt: as a new agent's, see openAgentAsk
 	if d, ok := m.drafts[session]; ok {
 		a.images = append([]string(nil), d.Images...)
 		a.setText(d.Text)
@@ -85,16 +84,16 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 	if !m.detailShown() {
 		m.detailFull, a.back = true, true
 	}
-	// Its box's rows, as drawn unfocused: kept, what it grows by drawn
-	// over (see paneBody); not shown (another tab, row): as tall as it is
+	// Its box's rows, as drawn unfocused: kept, what it grows by drawn over;
+	// not shown (another tab, row): as tall as it is
 	a.reserved = -1
 	if m.shownTab() == tabAgent && m.boxRow == r.Key {
 		a.reserved = m.boxRows
 	}
-	if m.shownTab() != tabAgent { // (on it already: its scroll kept, what I read in sight)
+	if m.shownTab() != tabAgent { // on it already: its scroll kept, what I read in sight
 		m.setTab(tabAgent)
 	}
-	m.note = "" // (its keys in the bottom bar, no note over them)
+	m.note = "" // its keys in the bottom bar, no note over them
 	a.live = func(pieces []piece) tea.Cmd {
 		draft := promptDraft{a.input.Value(), a.images}
 		m.sends++
@@ -116,12 +115,12 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 			return promptSentMsg{session: session, key: key, id: id, draft: draft, err: m.sendPieces(session, pieces), queued: &working}
 		})
 	}
-	if agents.InDaemon(session) { // (all it can be told, its harness's word for it)
+	if agents.InDaemon(session) { // all it can be told, its harness's word for it
 		sh := m.sh
 		cmd = tea.Batch(cmd, func() tea.Msg {
 			o, err := agentOptions(sh, session)
 			if err != nil {
-				return nil // (its skills still, as listed from the disk)
+				return nil // its skills still, as listed from the disk
 			}
 			var all commandsMsg
 			for _, c := range o.Options.Commands {
@@ -138,7 +137,7 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 func (m *model) closeInline() {
 	a := m.ask
 	m.ask = nil
-	if a.recalled() { // (as it was: in the history still; what I was typing kept)
+	if a.recalled() { // as it was: in the history still; what I was typing kept
 		a.setText(a.past.texts[0])
 	}
 	if a.back {
@@ -177,9 +176,9 @@ func (a *ask) bashKey(msg tea.KeyMsg) bool {
 // a prompt again (gAgents)
 func (a *ask) setBash(on bool) {
 	a.bash = on
-	glyph, style := gAgents+"  ", plain() // (two cells wide, a space more: as a comment box's, see boxIn)
+	glyph, style := gAgents+"  ", plain() // two cells wide, a space more: as a comment box's, see boxIn
 	if on {
-		glyph, style = gShell+"  ", accent // (as wide: the text not moving)
+		glyph, style = gShell+"  ", accent // as wide: the text not moving
 	}
 	a.input.SetPromptFunc(3, func(line int) string {
 		if line == 0 {
@@ -193,12 +192,11 @@ func (a *ask) setBash(on bool) {
 	}
 }
 
-// tookQueued: the prompts queued for an agent whose new turn started
-// (was, now: their starts, by session, see board.Status's Turns): on them,
-// its harness sending those queued as one, sending now, Thinking on them
-// (see sending) until its transcript has them, not on the turn before.
-// Its turn's start, not its state: the moment idle between its two turns
-// too short for deck to see (see watch)
+// tookQueued: the prompts queued for an agent whose new turn started (was,
+// now: their starts, by session, see board.Status's Turns): on them, its
+// harness sending those queued as one, sending now, Thinking on them until
+// its transcript has them, not on the turn before. Its turn's start, not its
+// state: the moment idle between its two turns too short for deck to see
 func (m *model) tookQueued(was, now map[string]time.Time) {
 	for session, at := range now {
 		if before, ok := was[session]; !ok || !at.After(before) {
@@ -241,9 +239,9 @@ func (a *ask) marked(text string) string {
 }
 
 func (m *model) gotPromptSent(msg promptSentMsg) {
-	m.release(msg.key) // (its row free again)
+	m.release(msg.key) // its row free again
 	if msg.err == nil {
-		if msg.queued != nil { // (its agent's state as it went, the rows' maybe behind)
+		if msg.queued != nil { // its agent's state as it went, the rows' maybe behind
 			for i := range m.pending[msg.session] {
 				if p := &m.pending[msg.session][i]; p.id == msg.id {
 					p.queued = *msg.queued
@@ -256,7 +254,7 @@ func (m *model) gotPromptSent(msg promptSentMsg) {
 	// meanwhile), the prompt kept as a draft (one kept since: after it)
 	m.pending[msg.session] = slices.DeleteFunc(m.pending[msg.session], func(p pendingPrompt) bool { return p.id == msg.id })
 	d := msg.draft
-	if a := m.inlineOn(m.selected()); a != nil && a.session == msg.session { // (open: in it, what's typed so far after)
+	if a := m.inlineOn(m.selected()); a != nil && a.session == msg.session { // open: in it, what's typed so far after
 		d = joinDrafts(d, promptDraft{a.input.Value(), a.images})
 		a.input.SetValue(d.Text)
 		a.images = d.Images
@@ -342,10 +340,10 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 	d, ok := m.drafts[r.Session]
 	text := strings.TrimRight(d.Text, " \n")
 	if !ok || strings.TrimSpace(text) == "" {
-		return m.contextEdge(cardBox([]string{faint.Render(gAgents + "  ")}, width), r.Session, width, cardLine) // (i writes there: no telling)
+		return m.contextEdge(cardBox([]string{faint.Render(gAgents + "  ")}, width), r.Session, width, cardLine) // i writes there: no telling
 	}
-	glyph, edge := gAgents+"  ", cardLine                // (as the open box's prompt, see setBash)
-	if cmd, bash := strings.CutPrefix(text, "!"); bash { // (a shell command's: as its mode shows it, see setBash)
+	glyph, edge := gAgents+"  ", cardLine                // as the open box's prompt, see setBash
+	if cmd, bash := strings.CutPrefix(text, "!"); bash { // a shell command's: as its mode shows it, see setBash
 		glyph, edge, text = gShell+"  ", accent.Faint(true), strings.TrimLeft(cmd, " ")
 	}
 	var lines []string
@@ -361,8 +359,8 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 	return m.contextEdge(cardBoxIn(lines, width, edge), r.Session, width, edge)
 }
 
-// promptCard: the inline prompt's card, width wide: its input, as tall
-// as what it holds (see fit)
+// promptCard: the inline prompt's card, width wide: its input, as tall as
+// what it holds
 func (m *model) promptCard(a *ask, width int) []string {
 	a.input.SetWidth(max(width-4, 1))
 	a.fit()
@@ -411,10 +409,9 @@ func (m *model) sending(session string) int {
 }
 
 // promptTail: under session's transcript, the prompts sent it pending
-// (faint, as a turn to come: sending, queued), each a card (its draft:
-// in its box, see agentBox). working: its agent at work on the
-// one sending (see sending): Thinking on its bottom left, as agentTab's
-// last card's
+// (faint, as a turn to come: sending, queued), each a card (its draft: in
+// its box, see agentBox). working: its agent at work on the one sending:
+// Thinking on its bottom left, as agentTab's last card's
 func (m *model) promptTail(session string, working bool, width int) []string {
 	var out []string
 	inner := max(width-4, 1)
@@ -425,7 +422,7 @@ func (m *model) promptTail(session string, working bool, width int) []string {
 	}
 	for i, p := range m.pending[session] {
 		lead := gPrompt + " "
-		if strings.HasPrefix(p.text, "! ") { // (a shell command's: its ! enough)
+		if strings.HasPrefix(p.text, "! ") { // a shell command's: its ! enough
 			lead = ""
 		}
 		lines := wrap(lead+p.text, inner, faint)

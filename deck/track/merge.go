@@ -20,7 +20,7 @@ import (
 
 func init() { Trackers["merge-queue"] = mergeQueue }
 
-// mergeFields: merge-queue's records' fields (see deck help merge-queue)
+// mergeFields: merge-queue's records' fields
 var mergeFields = []string{"kind", "repo", "number", "position", "state", "time", "additions", "deletions", "auto", "url",
 	"queue_url", "title", "enqueued_at", "ci", "ci_running", "review", "threads", "comments", "branch", "queue_ci",
 	"queue_commit", "head", "teams", "team_approved", "stack", "author", "drafts", "creator", "sentry"}
@@ -65,9 +65,9 @@ func (r mergeRow) line() string {
 var blockers = []string{"DRAFT", "CONFLICT", "CHECKS_FAILING", "CHANGES_REQUESTED", "CHECKS_PENDING", "BOT_REVIEWING",
 	"BOT_REVIEW_FAILED", "NO_REVIEWER", "REVIEW_REQUIRED", "UNKNOWN"}
 
-// mergeRows: the records of my open pull requests (see deck help merge-queue:
-// its program), in lifecycle order: drafts, others that can't join the
-// queue yet (by blocker), ready, then queued (by position)
+// mergeRows: the records of my open pull requests, in lifecycle order:
+// drafts, others that can't join the queue yet (by blocker), ready, then
+// queued (by position)
 func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR) []mergeRow {
 	lower := func(l []string) []string {
 		out := make([]string, len(l))
@@ -80,7 +80,7 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 	var rows []mergeRow
 	for i := range prs {
 		p := &prs[i]
-		if p.State != "OPEN" { // (the search lags behind, listing one merged, or closed, moments ago)
+		if p.State != "OPEN" { // the search lags behind, listing one merged, or closed, moments ago
 			continue
 		}
 		ci := github.CI(env, p.Head())
@@ -263,7 +263,7 @@ type merged struct {
 // deploying, merged) and its latest release's publication, by its index
 type deploysOf struct {
 	ok      bool
-	asked   []merged // (in the order asked: the entries' indexes)
+	asked   []merged // in the order asked: the entries' indexes
 	runID   string
 	entries []struct {
 		index            int
@@ -340,7 +340,7 @@ func (m *mergeState) pullRequest(f map[string]string) {
 		return
 	case "ready":
 		if get("auto") == "auto" || get("team_approved") == "no" {
-			return // (GitHub enqueues it by itself; my teams' review still to come)
+			return // GitHub enqueues it by itself; my teams' review still to come
 		}
 		m.keys = append(m.keys, pr+":ready")
 		if m.once(pr + ":ready") {
@@ -415,7 +415,7 @@ func mergeQueue(t *T, args []string) int {
 	if code, ok := t.Lock(); !ok {
 		return code
 	}
-	asked := t.Asked() // (a full run: they're in it)
+	asked := t.Asked() // a full run: they're in it
 	t.Track("github")
 	ctx := t.Ctx()
 	c, err := github.Default()
@@ -437,7 +437,7 @@ func mergeQueue(t *T, args []string) int {
 				}
 			}
 		}
-		if partial == "given" { // (its own, were they not left)
+		if partial == "given" { // its own, were they not left
 			for _, a := range args[1:] {
 				if !slices.Contains(asked, a) {
 					asked = append(asked, a)
@@ -517,7 +517,7 @@ func mergeQueue(t *T, args []string) int {
 		}
 		reason, url, title, ok := leftQueue(ctx, c, repo, number)
 		if !ok {
-			m.current = append(m.current, repo+"\t"+number+"\t"+enqueued) // (retried next time)
+			m.current = append(m.current, repo+"\t"+number+"\t"+enqueued) // retried next time
 			continue
 		}
 		if !t.Initialized() {
@@ -565,7 +565,7 @@ func mergeQueue(t *T, args []string) int {
 				}
 				continue
 			}
-			m.keepSeen(func(s string) bool { return strings.Contains(s, pr+":deploying@") }) // (told already)
+			m.keepSeen(func(s string) bool { return strings.Contains(s, pr+":deploying@") }) // told already
 			if pending[mr.repo] == nil {
 				names = append(names, mr.repo)
 			}
@@ -700,10 +700,10 @@ func mergedSearch(ctx context.Context, c *github.Client, mine, repos, heads stri
 	return out, true
 }
 
-// fetchDeploys: where a repository's merged ones stand (see deploysOf). A
-// repository's latest GitHub release is what production runs; while a run
-// of the deploy workflow is in progress, it deploys the last commit of the
-// default branch the tested workflow had passed when it started
+// fetchDeploys: where a repository's merged ones stand. A repository's
+// latest GitHub release is what production runs; while a run of the deploy
+// workflow is in progress, it deploys the last commit of the default branch
+// the tested workflow had passed when it started
 func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo string, prs []merged) *deploysOf {
 	d := &deploysOf{asked: prs}
 	if len(prs) == 0 {
@@ -737,7 +737,7 @@ func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo 
 				if c.REST(ctx30, "GET", "repos/"+repo+"/actions/workflows/"+tested+"/runs?branch="+url.QueryEscape(info.DefaultBranch)+
 					"&status=success&per_page=30&created=%3C%3D"+run.CreatedAt, nil, &passed) == nil {
 					latest, found := "", false
-					for _, r := range passed.WorkflowRuns { // (max_by: the last of the latest)
+					for _, r := range passed.WorkflowRuns { // max_by: the last of the latest
 						if r.UpdatedAt <= run.CreatedAt && (!found || r.CreatedAt >= latest) {
 							latest, deploySHA, found = r.CreatedAt, r.HeadSHA, true
 						}
@@ -779,7 +779,7 @@ func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo 
       latestRelease { publishedAt tag { `+aliases.String()+` } }
       main: defaultBranchRef { `+aliases.String()+" "+deployAlias+` }
     } }`, map[string]any{"owner": owner, "name": name}, &a) != nil {
-		return d // (GitHub unreachable: as before, next time maybe)
+		return d // GitHub unreachable: as before, next time maybe
 	}
 	d.ok = true
 	r := a.Repository
@@ -797,7 +797,7 @@ func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo 
 	for k := range r.LatestRelease.Tag {
 		keys = append(keys, k)
 	}
-	slices.Sort(keys) // (jq's keys: sorted)
+	slices.Sort(keys) // jq's keys: sorted
 	for _, k := range keys {
 		i, err := strconv.Atoi(strings.TrimPrefix(k, "p"))
 		if err != nil {

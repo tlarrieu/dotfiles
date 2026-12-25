@@ -39,10 +39,10 @@ type question struct {
 	MultiSelect      bool `json:"multiSelect"`
 }
 
-// answering: the request's card I'm in (see answerKey): the request's id,
-// the question on (its step), the choice under the cursor, those ticked (a
-// multi choice), the answers so far (by question); typing: what's typed
-// for the choice taken (a reason, feedback, an answer of my own)
+// answering: the request's card I'm in: the request's id, the question on
+// (its step), the choice under the cursor, those ticked (a multi choice),
+// the answers so far (by question); typing: what's typed for the choice
+// taken (a reason, feedback, an answer of my own)
 type answering struct {
 	session, id string
 	step, sel   int
@@ -63,7 +63,7 @@ func readRequest(session string) *agentRequest {
 		return nil
 	}
 	var r agentRequest
-	if clean.Unmarshal(data, &r) != nil || r.ID == "" { // (its tool's input: maybe others' text, quoted)
+	if clean.Unmarshal(data, &r) != nil || r.ID == "" { // its tool's input: maybe others' text, quoted
 		return nil
 	}
 	return &r
@@ -74,7 +74,7 @@ func (m *model) gotRequest(session string, r *agentRequest) {
 	if r == nil {
 		delete(m.requests, session)
 		delete(m.answered, session)
-		if a := m.answer; a != nil && a.session == session { // (answered in its terminal)
+		if a := m.answer; a != nil && a.session == session { // answered in its terminal
 			m.answer = nil
 		}
 		return
@@ -173,7 +173,7 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 	}
 	cs := m.choices(r, a)
 	k := msg.String()
-	if len(cs) == 0 { // (a question asked without one: its terminal answers it)
+	if len(cs) == 0 { // a question asked without one: its terminal answers it
 		if k == "esc" {
 			m.leaveAnswer()
 		}
@@ -200,13 +200,13 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 		a.sel = max(a.sel-1, 0)
 	case " ", "space":
 		if qs := r.questions(); len(qs) > 0 && qs[a.step].MultiSelect && cs[a.sel].typing == "" {
-			if a.ticked[a.sel] { // (none ticked: the one under the cursor, see take)
+			if a.ticked[a.sel] { // none ticked: the one under the cursor, see take
 				delete(a.ticked, a.sel)
 			} else {
 				a.ticked[a.sel] = true
 			}
 		}
-	case "pgup", "pgdown": // (a long plan: scrolled)
+	case "pgup", "pgdown": // a long plan: scrolled
 		for range max(m.listHeight()/2, 1) {
 			if k == "pgup" {
 				m.detailUp()
@@ -286,7 +286,7 @@ func (m *model) take(r *agentRequest, a *answering, c choice, text string) tea.C
 		}
 	}
 	m.leaveAnswer()
-	if l := m.live; l != nil && l.session == a.session { // (the daemon's: through it)
+	if l := m.live; l != nil && l.session == a.session { // the daemon's: through it
 		data, _ := json.Marshal(decision)
 		m.answered[a.session] = a.id
 		session, id, sh := a.session, a.id, m.sh
@@ -313,7 +313,7 @@ func (m *model) gotAnswerSent(msg answerSentMsg) {
 	if msg.err == nil {
 		return
 	}
-	if m.answered[msg.session] == msg.id { // (to answer again, if it asks still)
+	if m.answered[msg.session] == msg.id { // to answer again, if it asks still
 		delete(m.answered, msg.session)
 	}
 	m.failed("Not answered: %v", msg.err)
@@ -418,7 +418,7 @@ func (m *model) requestCard(session string, width int) []string {
 		}
 		lines = append(lines, "", dim.Render(how))
 	}
-	return cardBoxIn(lines, width, accent.Faint(true)) // (waiting on me: its border in the accent)
+	return cardBoxIn(lines, width, accent.Faint(true)) // waiting on me: its border in the accent
 }
 
 // changeLines: how many of a change's lines its request shows, each side's

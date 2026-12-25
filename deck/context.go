@@ -14,7 +14,7 @@ import (
 // as my Claude Code status line's (config/claude/statusline.sh)
 
 const (
-	contextWarm = 75 // (percent)
+	contextWarm = 75 // percent
 	contextHot  = 90
 )
 
@@ -23,7 +23,7 @@ const (
 func (m *model) contextUsed(session string) (percent int, ok bool) {
 	on := m.running[session]
 	tokens, window := on.Tokens, on.Window
-	if l := m.live; l != nil && l.session == session { // (watched: told as it changes)
+	if l := m.live; l != nil && l.session == session { // watched: told as it changes
 		tokens, window = cmp.Or(l.tokens, tokens), cmp.Or(l.window, window)
 	}
 	if tokens <= 0 || window <= 0 {
@@ -38,11 +38,11 @@ func (m *model) contextEdge(card []string, session string, width int, edge lipgl
 	percent, ok := m.contextUsed(session)
 	label := fmt.Sprintf(" %d%% ", percent)
 	left := (width - 2 - w(label)) / 2
-	right := width - 2 - w(label) - left // (a cell more, maybe)
+	right := width - 2 - w(label) - left // a cell more, maybe
 	if !ok || left < 5 {
 		return card
 	}
-	full, told := plain(), dim // (as thick as the border: its color alone tells it)
+	full, told := plain(), dim // as thick as the border: its color alone tells it
 	switch {
 	case percent >= contextHot:
 		full, told = red, red.Faint(true)

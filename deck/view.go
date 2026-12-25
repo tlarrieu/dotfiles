@@ -42,13 +42,13 @@ func cut(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	if strings.Contains(s, "\n") { // (a skill's description: a line all the same)
+	if strings.Contains(s, "\n") { // a skill's description: a line all the same
 		s = lineBreaks.ReplaceAllString(s, " ")
 	}
 	return ansi.Truncate(s, width, "…")
 }
 
-// lineBreaks: a text's, with the blanks around them (see cut)
+// lineBreaks: a text's, with the blanks around them
 var lineBreaks = regexp.MustCompile(`\s*\n\s*`)
 
 // cutLeft: as cut, from the left (a path keeps its file name)
@@ -117,7 +117,7 @@ func (m *model) draw() string {
 		return ""
 	}
 	m.search.inPane = false
-	useMode(m.barModeOf()) // (the pills, the bands, the cursor's row, the frame: in the mode's color)
+	useMode(m.barModeOf()) // the pills, the bands, the cursor's row, the frame: in the mode's color
 	listW, detailW := m.panes()
 	var body string
 	switch {
@@ -126,7 +126,7 @@ func (m *model) draw() string {
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, help)
 	case m.confirm != nil:
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewConfirm(m.width))
-	case m.ask != nil && !m.ask.pane && m.ask.talk == nil: // (inline: in the Agent tab, comment mode's tab, see paneBody)
+	case m.ask != nil && !m.ask.pane && m.ask.talk == nil: // inline: in the Agent tab, comment mode's tab, see paneBody
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewAsk(m.width, m.listHeight()))
 	case detailW == 0:
 		body = m.viewList(listW)
@@ -142,13 +142,13 @@ func (m *model) draw() string {
 		top, _ := m.typedRows()
 		frame = overlay(frame, box, max((m.width-w(box[0]))/2, 0), top)
 	}
-	if m.peekShown() != nil { // (a link peeked at, over it: see peek.go)
+	if m.peekShown() != nil { // a link peeked at, over it: see peek.go
 		frame = m.viewPeek(frame)
 	}
-	if m.pool != nil && m.confirm == nil && !m.help { // (over it: see worktrees.go)
+	if m.pool != nil && m.confirm == nil && !m.help { // over it: see worktrees.go
 		frame = m.overPool(frame)
 	}
-	if m.picker != nil { // (over it, near its top: see viewPicker)
+	if m.picker != nil { // over it, near its top: see viewPicker
 		frame = m.overPicker(frame)
 	}
 	frame, spots := notePics(frame)
@@ -156,15 +156,15 @@ func (m *model) draw() string {
 	return placeCursor(frame)
 }
 
-// overPicker: the picker drawn over frame, centered, right over the
-// bottom line (as high as it opened: it stays put as it filters); where,
-// kept for the mouse (see pickerMouse)
+// overPicker: the picker drawn over frame, centered, right over the bottom
+// line (as high as it opened: it stays put as it filters); where, kept for
+// the mouse
 func (m *model) overPicker(frame string) string {
 	box := strings.Split(m.viewPicker(m.width), "\n")
 	p := m.picker
 	p.wide = lipgloss.Width(box[0])
 	p.left = max((m.width-p.wide)/2, 0)
-	p.top = max(strings.Count(frame, "\n")-len(box), 1) // (on the bottom line, as snacks' on nvim's statusline)
+	p.top = max(strings.Count(frame, "\n")-len(box), 1) // on the bottom line, as snacks' on nvim's statusline
 	return overlay(frame, box, p.left, p.top)
 }
 
@@ -200,7 +200,7 @@ func keptPill(glyph, what string) string {
 func banded(s string) string { return bandCap.Render(gCapLeft) + s + bandCap.Render(gCapRight) }
 
 // tabSpot: a tab's pill on screen, its columns (from x, to before end, in
-// the pane's content) and the tab it stands for (see click)
+// the pane's content) and the tab it stands for
 type tabSpot struct{ x, end, tab int }
 
 // tabBar: the pills, as paneBody lays them (two cells apart), their spots
@@ -247,7 +247,6 @@ func (m *model) keysHint(line string, width int) string {
 // tabPill: a tab's name (its count after a bar), the active one on a pill
 // (as a section's header), the others on a dim one (no theme: a cell in on
 // each side), so that none moves; keys: its key's glyph before it, dim
-// (see tabKeys)
 func tabPill(tab int, name string, on, keys bool) string {
 	style, tinted := pill, pill.GetBackground() != (lipgloss.NoColor{})
 	if on {
@@ -265,19 +264,19 @@ func tabPill(tab int, name string, on, keys bool) string {
 	if tab, count, ok := strings.Cut(name, " "); ok {
 		bar := style.Render("│")
 		if fadeBg != "" && (on || tinted) {
-			bar = style.Faint(false).Foreground(lipgloss.Color(fadeBg)).Render("│") // (not faint: the hole whole)
+			bar = style.Faint(false).Foreground(lipgloss.Color(fadeBg)).Render("│") // not faint: the hole whole
 		}
 		text = style.Render(mark+tab+" ") + bar + style.Render(" "+count)
 	} else {
 		text = style.Render(mark + name)
 	}
-	if key, ok := tabKeys[tab]; ok && keys { // (the Jobs tab: none)
-		text = style.Bold(false).Faint(true).Render(key.glyph+" ") + text // (two cells wide: its space styled with it)
+	if key, ok := tabKeys[tab]; ok && keys { // the Jobs tab: none
+		text = style.Bold(false).Faint(true).Render(key.glyph+" ") + text // two cells wide: its space styled with it
 	}
 	switch {
 	case on:
 		return banded(text)
-	case !tinted: // (no theme: no tint)
+	case !tinted: // no theme: no tint
 		return " " + dim.Render(ansi.Strip(text)) + " "
 	}
 	return pillCap.Render(gCapLeft) + text + pillCap.Render(gCapRight)
@@ -289,7 +288,7 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 	switch {
 	case m.eggFor(r) == eggFailed:
 		return unspawnedTab(m.unspawnedWhy(r), width)
-	case r.Session == "": // (on its way, see spawnFor): its first prompt, as a turn to come, its label as a turn's at work (see agentTab)
+	case r.Session == "": // (on its way, see spawnFor): its first prompt, as a turn to come, its label as a turn's at work
 		// Not known yet (agent-pr's, once it fetched the pull request): what for
 		text := gPrompt + " " + m.spawnPrompt(r)
 		if text == gPrompt+" " {
@@ -300,8 +299,8 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 		}
 		return m.workingCard(wrap(text, max(width-4, 1), dim.Faint(true)), starting, width)
 	}
-	// At work on a prompt sent, not in its transcript yet: Thinking on
-	// that prompt's card, not on its last turn's (see promptTail)
+	// At work on a prompt sent, not in its transcript yet: Thinking on that
+	// prompt's card, not on its last turn's
 	typing := m.inlineOn(r) != nil
 	running := r.Agent == "running"
 	onSent := running && m.sending(r.Session) >= 0
@@ -309,35 +308,32 @@ func (m *model) agentContent(r *board.Row, width int) []string {
 }
 
 // agentFoot: what the Agent tab pins under its transcript, whatever its
-// scroll (see paneBody), as tall as it is: its subagents (see
-// subagents.go), what its agent asks of me, then my prompts pending
-// (sending, queued), its draft
+// scroll, as tall as it is: its subagents (see subagents.go), what its agent
+// asks of me, then my prompts pending (sending, queued), its draft
 func (m *model) agentFoot(r *board.Row, width int) []string {
 	if r == nil || r.Session == "" || m.eggFor(r) == eggFailed {
 		return nil
 	}
-	onSent := r.Agent == "running" && m.sending(r.Session) >= 0 // (Thinking on it: see agentContent)
+	onSent := r.Agent == "running" && m.sending(r.Session) >= 0 // Thinking on it: see agentContent
 	foot := append(m.crewCard(r.Session, r.Agent == "running", width), m.requestCard(r.Session, width)...)
-	if m.peekOn != nil { // (a peek's: to look, no prompt to type, see peek.go)
+	if m.peekOn != nil { // a peek's: to look, no prompt to type, see peek.go
 		return foot
 	}
 	return append(foot[:len(foot):len(foot)], m.promptTail(r.Session, onSent, width)...)
 }
 
-// paneBody: a detail pane: its tabs; then what's shown (see paneHead),
-// in a card pinned right under them (none: a blank line instead); then its content,
-// scrolled (see m.scroll; the Agent tab's, a ticket's Discussion tab's: up
-// from its end, see fromEnd) to fit
-// height, clipped to width. Joined (join: the content a card), the head's
-// bottom border a rule while the card's under it, its top border gone;
-// else closed, the content straight under it
+// paneBody: a detail pane: its tabs; then what's shown, in a card pinned
+// right under them (none: a blank line instead); then its content, scrolled
+// to fit height, clipped to width. Joined (join: the content a card), the
+// head's bottom border a rule while the card's under it, its top border
+// gone; else closed, the content straight under it
 func (m *model) paneBody(tabs, head []string, join bool, content []string, agent, sticky bool, width, height int) string {
-	var follow *stop         // (comment mode's cursor, moved: scrolled to, see talk.go)
-	var border string        // (the card's top border, joined: its cells' edges on the head's bottom, see below)
-	lineAt := -1             // (line mode's cursor, moved: in sight, see lines.go)
-	boxFrom, boxTo := -1, -1 // (comment mode's box: in sight, see talkbox.go)
+	var follow *stop         // comment mode's cursor, moved: scrolled to, see talk.go
+	var border string        // the card's top border, joined: its cells' edges on the head's bottom, see below
+	lineAt := -1             // line mode's cursor, moved: in sight, see lines.go
+	boxFrom, boxTo := -1, -1 // comment mode's box: in sight, see talkbox.go
 	if !agent {
-		content, boxFrom, boxTo = m.talkBoxes(content) // (first: what's under them moved, the cursors' frames as drawn)
+		content, boxFrom, boxTo = m.talkBoxes(content) // first: what's under them moved, the cursors' frames as drawn
 		content, follow = m.talkFrame(content)
 		content, lineAt = m.lineFrame(content)
 	}
@@ -348,9 +344,9 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	}
 	card := len(content) > 0 && strings.HasPrefix(ansi.Strip(content[0]), "╭")
 	switch {
-	case len(head) > 0 && join && card && !agent: // (its top border the head's bottom)
+	case len(head) > 0 && join && card && !agent: // its top border the head's bottom
 		border, content = content[0], content[1:]
-		m.paneHunks, m.paneFiles = shiftedLines(m.paneHunks), shiftedFiles(m.paneFiles) // (their lines as drawn, see hunks.go)
+		m.paneHunks, m.paneFiles = shiftedLines(m.paneHunks), shiftedFiles(m.paneFiles) // their lines as drawn, see hunks.go
 		m.paneDrop = 1
 		if lineAt > 0 {
 			lineAt--
@@ -364,18 +360,17 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		// going first), the room the same
 		top = top[:1]
 	}
-	if len(head) > 0 { // (right under the tabs, no blank line)
-		top = append(append(top[:min(len(top), 1)], head...), "") // (its bottom, see below)
+	if len(head) > 0 { // right under the tabs, no blank line
+		top = append(append(top[:min(len(top), 1)], head...), "") // its bottom, see below
 	}
-	// The Agent tab's foot, pinned under the transcript (see agentFoot),
-	// as tall as it is (its top cut, past the pane: its choices, my
-	// prompts last kept); its input box under it, always (see agentBox),
-	// its rows kept for it. Focused (i, see inline.go), as many as it
-	// took unfocused: what it grows by drawn over what's above it, nothing
-	// moving (what it hides seen scrolling past the end, see
-	// detailDown); its skills over what's right above it
-	// Else a tab's own foot (a file at a time's, see focus.go), pinned
-	// at the pane's bottom
+	// The Agent tab's foot, pinned under the transcript, as tall as it is
+	// (its top cut, past the pane: its choices, my prompts last kept); its
+	// input box under it, always, its rows kept for it. Focused (i, see
+	// inline.go), as many as it took unfocused: what it grows by drawn over
+	// what's above it, nothing moving (what it hides seen scrolling past the
+	// end, see detailDown); its skills over what's right above it Else a
+	// tab's own foot (a file at a time's, see focus.go), pinned at the
+	// pane's bottom
 	var pinned, foot, pop []string
 	reserve := 0
 	if !agent {
@@ -390,7 +385,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 			if a.reserved >= 0 {
 				reserve = min(a.reserved, len(foot))
 			}
-		} else if m.peekOn == nil { // (a peek's: no input box, see peek.go)
+		} else if m.peekOn == nil { // a peek's: no input box, see peek.go
 			foot = m.agentBox(r, width)
 			reserve, m.boxRows = len(foot), len(foot)
 			if r != nil {
@@ -401,10 +396,10 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 			pinned = pinned[min(over, len(pinned)):]
 		}
 	}
-	if a := m.newBoxOn(); a != nil && !agent { // (a new comment's, at the Discussion tab's bottom: see talkbox.go)
+	if a := m.newBoxOn(); a != nil && !agent { // a new comment's, at the Discussion tab's bottom: see talkbox.go
 		foot = m.newBoxFoot(a, width)
 		reserve = len(foot)
-	} else if d, ok := m.newDraftOn(); ok && !agent { // (left: dimmed there)
+	} else if d, ok := m.newDraftOn(); ok && !agent { // left: dimmed there
 		foot = newDraftFoot(d, width)
 		reserve = len(foot)
 	}
@@ -417,14 +412,14 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	if len(foot) > 0 && m.fromEnd() {
 		m.pastEnd = hides
 	}
-	if follow != nil { // (under what's above told; a file's head pinned, see stickyHead)
+	if follow != nil { // under what's above told; a file's head pinned, see stickyHead
 		m.scroll = talkScroll(*follow, len(content), room, 1+2*b2i(sticky), m.fromEnd())
 	}
 	if lineAt >= 0 && follow == nil {
 		m.scroll = lineScroll(m.scroll, lineAt, room, hunkTop*b2i(sticky))
 	}
-	if boxFrom >= 0 { // (all of it, its top first: taller than the window, its input's last lines kept in sight)
-		flip := func(s int) int { return len(content) - room - s } // (from the end: from the top, and back)
+	if boxFrom >= 0 { // all of it, its top first: taller than the window, its input's last lines kept in sight
+		flip := func(s int) int { return len(content) - room - s } // from the end: from the top, and back
 		top := m.scroll
 		if m.fromEnd() {
 			top = flip(top)
@@ -436,9 +431,9 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 			m.scroll = flip(top)
 		}
 	}
-	jumped := sticky && m.hunkJump != 0 && m.landHunk(len(content), room)           // (see hunks.go)
-	jumped = sticky && m.fileJump != "" && m.landFile(len(content), room) || jumped // (see viewed.go)
-	if a := m.newBoxOn(); a != nil && !agent && !m.fromEnd() {                      // (at its end as it opened, kept there as the box grows; from its end, there as is)
+	jumped := sticky && m.hunkJump != 0 && m.landHunk(len(content), room)
+	jumped = sticky && m.fileJump != "" && m.landFile(len(content), room) || jumped
+	if a := m.newBoxOn(); a != nil && !agent && !m.fromEnd() { // at its end as it opened, kept there as the box grows; from its end, there as is
 		end := max(len(content)-room, 0)
 		if a.talk.end < 0 || m.scroll >= a.talk.end {
 			m.scroll = end
@@ -449,26 +444,25 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		m.holdScroll(m.selected().Session, width, len(content)-room)
 		m.landPrompt(content, room)
 	}
-	jumped = m.landSearch(content, width, room, len(top), searchLead(agent, sticky)) || jumped // (see search.go)
+	jumped = m.landSearch(content, width, room, len(top), searchLead(agent, sticky)) || jumped
 	m.scroll = max(min(m.scroll, max(len(content)-room, 0)), -m.pastEnd)
-	if sticky { // (past what's left of a file under its pinned head, see snapSticky; not off the cursor)
+	if sticky { // past what's left of a file under its pinned head, see snapSticky; not off the cursor
 		if follow == nil && !jumped && lineAt < 0 && !m.lineOn() {
 			m.scroll = max(min(snapSticky(content, m.scroll, room, m.scroll >= m.drawnScroll), max(len(content)-room, 0)), 0)
 		}
 		m.drawnScroll = m.scroll
 	}
-	past := max(-m.scroll, 0) // (blank under it, all shown above it once)
+	past := max(-m.scroll, 0) // blank under it, all shown above it once
 	start, end := m.scroll, min(m.scroll+room, len(content))
-	if m.fromEnd() { // (its latest last: up from its end)
+	if m.fromEnd() { // its latest last: up from its end
 		end = len(content) - max(m.scroll, 0)
 		start = max(end-(room-past), 0)
 	}
 	all, full := len(content), content
 	m.paneFrom, m.paneTo = start, end
-	content = unmarked(m.litHits(content[start:end:end], start)) // (the tab's as built, kept: never appended over)
-	// What's hidden above, below, told on the window's edges (see torn);
-	// joined, above on the head's bottom rule, no line of the card's
-	// taken for it
+	content = unmarked(m.litHits(content[start:end:end], start)) // the tab's as built, kept: never appended over
+	// What's hidden above, below, told on the window's edges; joined, above
+	// on the head's bottom rule, no line of the card's taken for it
 	joined := len(head) > 0 && join && !agent && len(content) > 0 && inCard(content[0])
 	if len(head) > 0 {
 		top[len(top)-1] = headBottom(joined, width)
@@ -479,17 +473,17 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	} else {
 		content = torn(content, start, all-end, width)
 	}
-	if sticky { // (the topmost file's head, pinned over the window's first lines, see stickyHead)
+	if sticky { // the topmost file's head, pinned over the window's first lines, see stickyHead
 		content = unmarked(stickyHead(full, start, content, width))
-		content = hunkArrow(content, start, m.hunkShown(start, start+len(content))) // (see hunks.go)
+		content = hunkArrow(content, start, m.hunkShown(start, start+len(content)))
 	}
-	if agent { // (the topmost turn's prompt, scrolled past: pinned there, see stickyPrompt)
+	if agent { // the topmost turn's prompt, scrolled past: pinned there, see stickyPrompt
 		content = stickyPrompt(full, start, content, width)
 	}
-	if len(head) > 0 { // (its glyph's rule, its badges' cells' edges, down to its bottom: see paneHeadBadge)
+	if len(head) > 0 { // its glyph's rule, its badges' cells' edges, down to its bottom: see paneHeadBadge
 		top[len(top)-1] = edgesJoined(top[len(top)-1], head)
 	}
-	if joined && border != "" { // (the card's cells' edges, up to it too: its first line's in sight)
+	if joined && border != "" { // the card's cells' edges, up to it too: its first line's in sight
 		edges, first := []rune(ansi.Strip(border)), []rune(ansi.Strip(content[0]))
 		for col := 1; col < min(len(edges), len(first))-1; col++ {
 			if edges[col] != '┬' || first[col] != '│' {
@@ -509,7 +503,7 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		gap = max(avail-reserve-len(content)-len(pinned)-past, 0)
 	}
 	body := append(append(append(content, make([]string, gap)...), pinned...), make([]string, past)...)
-	under := max(min(len(body), avail-len(foot)), 0) // (past it: hidden by the prompt)
+	under := max(min(len(body), avail-len(foot)), 0) // past it: hidden by the prompt
 	content = append(overPop(body[:under], pop, under), foot...)
 	clip := lipgloss.NewStyle().MaxWidth(width)
 	lines := append([]string{}, top...)
@@ -553,7 +547,7 @@ func stickyCard(full []string, start int) (top, bottom int, ok bool) {
 			top = i
 			break
 		}
-		if !inCard(full[i]) { // (between cards)
+		if !inCard(full[i]) { // between cards
 			return 0, 0, false
 		}
 	}
@@ -567,22 +561,22 @@ func stickyCard(full []string, start int) (top, bottom int, ok bool) {
 	return top, bottom, true
 }
 
-// stickyContent: the last row of a card's content in a window room tall
-// on full from start (before its bottom border, before the window's last
-// line when that tells what's below: see torn); its head pinned over the
-// rows above it (see stickyHead), 3
+// stickyContent: the last row of a card's content in a window room tall on
+// full from start (before its bottom border, before the window's last line
+// when that tells what's below: see torn); its head pinned over the rows
+// above it, 3
 func stickyContent(full []string, start, bottom, room int) int {
 	return min(bottom-1-start, room-1-b2i(start+room < len(full)))
 }
 
 // snapSticky: the scroll of a window room tall on full, start, where a
-// file's pinned head (see stickyHead) has none of its content left under
-// it: on to the next card's top (down), else back to where its content
-// last showed under it (its own top, too short a card)
+// file's pinned head has none of its content left under it: on to the next
+// card's top (down), else back to where its content last showed under it
+// (its own top, too short a card)
 func snapSticky(full []string, start, room int, down bool) int {
 	top, bottom, ok := stickyCard(full, start)
 	if !ok || room-1-b2i(start+room < len(full)) < 4 || stickyContent(full, start, bottom, room) >= 3 {
-		return start // (a window too short for its head and a line: as it is)
+		return start // a window too short for its head and a line: as it is
 	}
 	if down {
 		return bottom + 1
@@ -609,7 +603,7 @@ func stickyHead(full []string, start int, lines []string, width int) []string {
 	lines[0] = cellJoined(dashed("╭", "╮", hidden("↑", start), width), full[top], '┬')
 	lines[1] = full[top+1]
 	lines[2] = cardLine.Render("├" + strings.Repeat("─", max(width-2, 0)) + "┤")
-	if rule := full[top+2]; strings.HasPrefix(ansi.Strip(rule), "├") { // (its own: its cell's edge joined, see cardCell)
+	if rule := full[top+2]; strings.HasPrefix(ansi.Strip(rule), "├") { // its own: its cell's edge joined, see cardCell
 		lines[2] = rule
 	}
 	return lines
@@ -628,8 +622,8 @@ func cellJoined(border, was string, join rune) string {
 	return border
 }
 
-// inCard: whether line is a card's, within it (its side border first; a
-// rule across it): what the head joins (see paneBody)
+// inCard: whether line is a card's, within it (its side border first; a rule
+// across it): what the head joins
 func inCard(line string) bool {
 	l := ansi.Strip(line)
 	return strings.HasPrefix(l, "│") || strings.HasPrefix(l, "├") || strings.HasPrefix(l, "╰")
@@ -644,7 +638,7 @@ func torn(lines []string, above, below, width int) []string {
 	if above == 0 && below == 0 || len(lines) < 3 {
 		return lines
 	}
-	lines = append([]string{}, lines...) // (a tab's cached lines: kept)
+	lines = append([]string{}, lines...) // a tab's cached lines: kept
 	edge := func(l string, n int, up bool) string {
 		arrow := map[bool]string{true: "↑", false: "↓"}[up]
 		s := ansi.Strip(l)
@@ -682,8 +676,8 @@ func dashed(left, right, label string, width int) string {
 	return cardLine.Render(left+strings.Repeat("┄", side)+" ") + label + cardLine.Render(" "+strings.Repeat("┄", n-side-w(label)-2)+right)
 }
 
-// headBottom: the head's bottom border (see paneHead): a rule, joined to
-// the card under it, else closed
+// headBottom: the head's bottom border: a rule, joined to the card under it,
+// else closed
 func headBottom(joined bool, width int) string {
 	inner := strings.Repeat("─", max(width-2, 0))
 	if joined {
@@ -692,13 +686,12 @@ func headBottom(joined bool, width int) string {
 	return cardLine.Render("╰" + inner + "╯")
 }
 
-// paneHead: what a detail pane shows, atop its content whatever the tab
-// (see paneBody): its stage's glyph (what's expected of me: to start, to
-// build, to iterate on, to review, to ship; see groupGlyphs) in a cell of
-// its own, a rule parting it (see headSplit); then its id dimmed (a pull
-// request's number, a ticket's, an issue's), its title strong, wrapped
-// whole, who opened it after (by: "" none) dimmed, in parens. In a card,
-// its bottom border left to paneBody
+// paneHead: what a detail pane shows, atop its content whatever the tab: its
+// stage's glyph (what's expected of me: to start, to build, to iterate on,
+// to review, to ship; see groupGlyphs) in a cell of its own, a rule parting
+// it; then its id dimmed (a pull request's number, a ticket's, an issue's),
+// its title strong, wrapped whole, who opened it after (by: "" none) dimmed,
+// in parens. In a card, its bottom border left to paneBody
 func paneHead(glyph, id, title, by, note string, width int) []string {
 	return paneHeadBadge(glyph, id, title, by, note, nil, width)
 }
@@ -722,14 +715,14 @@ func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int
 	}
 	cell := ""
 	if glyph != "" {
-		cell = "  " + cardLine.Render("│") + " " // (the glyph's cell, its rule; the glyph in it on the first line)
+		cell = "  " + cardLine.Render("│") + " " // the glyph's cell, its rule; the glyph in it on the first line
 	}
 	full := width - 4 - w(cell)
 	room := full
-	var badge, blank string // (on its first line; on the others, blank, their edges kept)
+	var badge, blank string // on its first line; on the others, blank, their edges kept
 	for _, b := range badges {
 		badge, blank = badge+cardCell+b, blank+cardCell+strings.Repeat(" ", w(b))
-		room -= w(b) + 3 // (its cell's edge, a space each side)
+		room -= w(b) + 3 // its cell's edge, a space each side
 	}
 	wrapped := func(room int) []string {
 		lines := strings.Split(ansi.Wrap(text, max(room, 1), ""), "\n")
@@ -739,8 +732,8 @@ func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int
 		return lines
 	}
 	lines := wrapped(room)
-	below := ""                        // (its badges' line, under its title)
-	if badge != "" && len(lines) > 1 { // (wrapped beside them: under it, the title the whole width)
+	below := ""                        // its badges' line, under its title
+	if badge != "" && len(lines) > 1 { // wrapped beside them: under it, the title the whole width
 		lines, below, badge, blank = wrapped(full), badge, "", ""
 	}
 	// The tail's part on each line (wrapped, it may span a few: from the
@@ -781,16 +774,16 @@ func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int
 			lines[i] += blank
 		}
 	}
-	sizes := -1 // (the rule over its badges' line, in the box)
+	sizes := -1 // the rule over its badges' line, in the box
 	if below != "" {
 		sizes = len(lines) + 1
 		lines = append(lines, cardRule, cell+below)
 	}
-	// My note (see notes.go): a part of its own under it, a rule across
-	// between them, as markdown, its glyph (dimmed) in the glyph's cell
-	rule := -1 // (the rule's line, in the box: under its top border)
+	// My note: a part of its own under it, a rule across between them, as
+	// markdown, its glyph (dimmed) in the glyph's cell
+	rule := -1 // the rule's line, in the box: under its top border
 	noteW := width - 4 - w(cell)
-	if glyph == "" { // (its glyph before it, the lines under it in as far)
+	if glyph == "" { // its glyph before it, the lines under it in as far
 		noteW -= 2
 	}
 	if body := noteLines(note, max(noteW, 1)); len(body) > 0 {
@@ -799,7 +792,7 @@ func paneHeadBadge(glyph, id, title, by, note string, badges []string, width int
 		for i, l := range body {
 			switch {
 			case i == 0 && glyph != "":
-				l = dim.Render(gAnnotation+" ") + cell[2:] + l // (its second cell dimmed too: kitty draws it over both)
+				l = dim.Render(gAnnotation+" ") + cell[2:] + l // its second cell dimmed too: kitty draws it over both
 			case i == 0:
 				l = dim.Render(gAnnotation+" ") + l
 			case glyph != "":
@@ -873,19 +866,17 @@ func (m *model) rowHead(r *board.Row, width int) []string {
 		id = fmt.Sprintf("#%d", r.Number)
 	}
 	glyph := groupGlyphs[sectionOf(r)]
-	if r.Group == board.Review { // (a review, in whichever section: the loupe)
+	if r.Group == board.Review { // a review, in whichever section: the loupe
 		glyph = gLoupe
 	}
 	return paneHeadBadge(glyph, id, r.Title, r.Creator, note, m.diffSize(r), width)
 }
 
-// diffSize: how much r's code changes, told on its pane's head (see
-// rowHead) as a file's head tells its own (see diffTabHunks), whatever its
-// tab: its diff's once fetched whole, a cell each, its code's, its specs'
-// (see github.specs, after gSpecMode), its noise's (see noise.go, after
-// gNoiseHidden), each left out at nothing, dimmed while its Code tab
-// doesn't show it (specs: a line each but full screen, see focus.go;
-// noise: hidden, h); a pull request's before (its
+// diffSize: how much r's code changes, told on its pane's head (see rowHead)
+// as a file's head tells its own, whatever its tab: its diff's once fetched
+// whole, a cell each, its code's, its specs', its noise's, each left out at
+// nothing, dimmed while its Code tab doesn't show it (specs: a line each but
+// full screen, see focus.go; noise: hidden, h); a pull request's before (its
 // diff cut short, or empty: all of it, as GitHub counts it, a cell). None:
 // not known, not code (a ticket's, an issue's)
 func (m *model) diffSize(r *board.Row) []string {
@@ -897,7 +888,7 @@ func (m *model) diffSize(r *board.Row) []string {
 	counts := func(n [2]int) string {
 		return green.Render(fmt.Sprintf("+%d", n[0])) + " " + red.Render(fmt.Sprintf("−%d", n[1]))
 	}
-	cell := func(glyph string, n [2]int, shown bool) string { // (not shown: dimmed whole)
+	cell := func(glyph string, n [2]int, shown bool) string { // not shown: dimmed whole
 		if !shown {
 			return dim.Render(fmt.Sprintf("%s +%d −%d", glyph, n[0], n[1]))
 		}
@@ -905,7 +896,7 @@ func (m *model) diffSize(r *board.Row) []string {
 	}
 	if d := m.diffs[diffKey(r)]; d != nil && !d.at.IsZero() && d.left == 0 && (len(d.files) > 0 || !pr) {
 		view := m.codeView(r)
-		noise, spec := view.noise, noiseMatcher(m.specs) // (local work's specs too: apart, though shown as code)
+		noise, spec := view.noise, noiseMatcher(m.specs) // local work's specs too: apart, though shown as code
 		var code, specs, noisy [2]int
 		for _, f := range d.files {
 			n := &code
@@ -921,7 +912,7 @@ func (m *model) diffSize(r *board.Row) []string {
 		if code != [2]int{} || specs == [2]int{} && noisy == [2]int{} {
 			out = append(out, counts(code))
 		}
-		inFull := view.specs == nil || view.focus // (else a line each)
+		inFull := view.specs == nil || view.focus // else a line each
 		if specs != [2]int{} {
 			out = append(out, cell(gSpecMode, specs, inFull))
 		}
@@ -1027,7 +1018,7 @@ type keyGroup struct {
 // others' keys, see helpDesc)
 const agentGroup = "Agent"
 
-// agentWord: "agent", "agents" in a key's description (see helpDesc)
+// agentWord: "agent", "agents" in a key's description
 var agentWord = regexp.MustCompile(`\bagents?\b`)
 
 // helpDesc: what a key does, dimmed, "agent" in it magenta (not dimmed:
@@ -1114,10 +1105,10 @@ func (m *model) viewHelp(h int) string {
 }
 
 // helpWindow: the help page in h lines: whole when it fits, else what's
-// scrolled to, its edges telling how many lines are hidden (see torn)
+// scrolled to, its edges telling how many lines are hidden
 func (m *model) helpWindow(h int) string {
 	lines := strings.Split(m.viewHelp(h), "\n")
-	m.helpTop = min(m.helpTop, max(len(lines)-h, 0)) // (the window grown since)
+	m.helpTop = min(m.helpTop, max(len(lines)-h, 0)) // the window grown since
 	if len(lines) <= h {
 		return strings.Join(lines, "\n")
 	}
@@ -1136,7 +1127,7 @@ func (m *model) scrollHelp(n int) {
 func (m *model) helpKey(k string) tea.Cmd {
 	half := max(m.listHeight()/2, 1)
 	switch k {
-	case "q": // (quits, as from the list)
+	case "q": // quits, as from the list
 		return m.quit()
 	case "?", "esc":
 		m.help = false
@@ -1148,7 +1139,7 @@ func (m *model) helpKey(k string) tea.Cmd {
 		m.scrollHelp(half)
 	case "ctrl+u", "pgup":
 		m.scrollHelp(-half)
-	case "g", "home": // (gg: there at its first)
+	case "g", "home": // gg: there at its first
 		m.helpTop = 0
 	case "G", "end":
 		m.scrollHelp(lipgloss.Height(m.viewHelp(m.listHeight())))
@@ -1183,7 +1174,7 @@ func gappedRows(rows []string) []string {
 type columns struct{ ind, lead, time int }
 
 // colsSettle: how long the list's columns stay as wide as they were, the
-// rows needing less room (see settled)
+// rows needing less room
 const colsSettle = 30 * time.Second
 
 // settled: the columns c measured, as wide as they were at least for a
@@ -1199,7 +1190,7 @@ func (m *model) settled(c columns, width int) columns {
 	}
 	wide := columns{max(c.ind, k.c.ind), max(c.lead, k.c.lead), max(c.time, k.c.time)}
 	switch {
-	case wide == c: // (as wide as it needs: no room to give back)
+	case wide == c: // as wide as it needs: no room to give back
 		k.c, k.narrower = c, time.Time{}
 	case k.narrower.IsZero():
 		k.c, k.narrower = wide, m.now
@@ -1211,8 +1202,8 @@ func (m *model) settled(c columns, width int) columns {
 	return k.c
 }
 
-// colsKept: the list's columns as drawn last (see settled): in view mode,
-// width wide, narrower ones measured since (zero: none)
+// colsKept: the list's columns as drawn last: in view mode, width wide,
+// narrower ones measured since (zero: none)
 type colsKept struct {
 	c        columns
 	mode     mode
@@ -1256,10 +1247,10 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, g gl
 	if r.QueuePos > 0 {
 		out = append(out, paint(dim, fmt.Sprintf("%s %d", gQueuePos, r.QueuePos)))
 	}
-	if r.Drafts > 0 { // (mine to submit: lit)
+	if r.Drafts > 0 { // mine to submit: lit
 		out = append(out, paint(accent, fmt.Sprintf("%s %d", gDraftComment, r.Drafts)))
 	}
-	if drafted { // its agent's prompt, kept (see inline.go)
+	if drafted { // its agent's prompt, kept
 		out = append(out, paint(accent, gDraftComment))
 	}
 	if r.Comments > 0 {
@@ -1277,10 +1268,10 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, g gl
 	}
 	if r.Changed > 0 {
 		for _, c := range changeMarks(shortCount, r.Changed, r.Lines.Added, r.Lines.Changed, r.Lines.Removed) {
-			out = append(out, paint(c.style.Faint(r.Tended || r.Session != ""), c.text)) // (an agent on them: dimmed)
+			out = append(out, paint(c.style.Faint(r.Tended || r.Session != ""), c.text)) // an agent on them: dimmed
 		}
 	}
-	if nvim { // a neovim suspended there (see nvimjob.go)
+	if nvim { // a neovim suspended there
 		out = append(out, paint(green, gNvim))
 	}
 	// A ticket's labels' glyphs, those set (in the projects' view: all its
@@ -1342,7 +1333,7 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, g gl
 	case e == eggFailed:
 		out = append(out, paint(red, gAgentSpawning))
 	}
-	// Its activity new since I last looked (see seen.go), last of all
+	// Its activity new since I last looked, last of all
 	if unseen {
 		out = append(out, paint(accent, gUnseen))
 	}
@@ -1350,13 +1341,13 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, g gl
 }
 
 func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
-	// The selection shows by its mark alone (see gutter). One blinking: all
-	// of it but its mark glowing, each part in its own color (see glowed);
-	// without the theme's colors, faded every other second (by the clock, see clockMsg). In the focus view
-	// (by level, not stage), someone else's work (to review) faded too, mine
-	// lit: told apart
+	// The selection shows by its mark alone. One blinking: all of it but its
+	// mark glowing, each part in its own color; without the theme's colors,
+	// faded every other second (by the clock, see clockMsg). In the focus
+	// view (by level, not stage), someone else's work (to review) faded too,
+	// mine lit: told apart
 	fade := r.Faded || r.Blink && !shippedGlows() && m.now.Unix()%2 == 1 || m.mode == nextMode && r.Group == board.Review ||
-		m.held != nil && m.held.stray && m.underHeld(r) // (held where it no longer belongs, the rows under it too: see keepHeld)
+		m.held != nil && m.held.stray && m.underHeld(r) // held where it no longer belongs, the rows under it too: see keepHeld
 	g := m.shippedGlow(r)
 	paint := func(s lipgloss.Style, t string) string {
 		s = glowed(s, g)
@@ -1365,7 +1356,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		}
 		return s.Render(t)
 	}
-	// A face: its glyph, drawn over two cells (see indicators)
+	// A face: its glyph, drawn over two cells
 	face := func(name, tint string) string { return paintFace(paint, name, tint) }
 
 	// Filled on the selected row, else empty: lit on rows needing me,
@@ -1443,7 +1434,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// glyph (its pull request), the author after it, dimmed, as long as
 	// some title shows
 	pin := size
-	if m.noteOf(r) != "" { // (my note on it, first: see notes.go)
+	if m.noteOf(r) != "" { // my note on it, first: see notes.go
 		pin = paint(dim, gAnnotation+" ") + pin
 	}
 	if r.Main {
@@ -1457,7 +1448,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		by = " " + paint(dim, "("+r.Author+")")
 	}
 	room := titleW - w(pin) - w(by)
-	title = slide(title, m.filterWords(), room) // (what the filter matched in sight, past the cut)
+	title = slide(title, m.filterWords(), room) // what the filter matched in sight, past the cut
 	line := left + pad(pin+paint(ts, cut(title, room))+by, titleW) + right
 	if selected {
 		line = shade(line, width, cursorRow)
@@ -1471,8 +1462,8 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 func cardBox(lines []string, width int) []string {
 	inner := max(width-2, 1)
 	var rules []int
-	cells := map[int][]int{}             // (a line's cells: where their edges are, left to right, see cardCell)
-	padded := make([]string, len(lines)) // (lines its caller's still, as given: see promptTail)
+	cells := map[int][]int{}             // a line's cells: where their edges are, left to right, see cardCell
+	padded := make([]string, len(lines)) // lines its caller's still, as given: see promptTail
 	for i, l := range lines {
 		if l == cardRule {
 			rules, l = append(rules, i), ""
@@ -1512,7 +1503,7 @@ func cardBox(lines []string, width int) []string {
 		return cardLine.Render(left + string(b) + right)
 	}
 	for _, i := range rules {
-		out[i+1] = cardLine.Render("├" + strings.Repeat("─", inner) + "┤") // (under its top border)
+		out[i+1] = cardLine.Render("├" + strings.Repeat("─", inner) + "┤") // under its top border
 	}
 	// A cell's edge joining the borders above and under it (the card's, a
 	// rule's)
@@ -1534,8 +1525,8 @@ func cardBox(lines []string, width int) []string {
 }
 
 // cardCell: a card line's cell apart: what's after it, in a box of its own
-// at the line's end, its edge joining the card's borders (see cardBox);
-// a few on a line, a box each, side by side
+// at the line's end, its edge joining the card's borders; a few on a line, a
+// box each, side by side
 const cardCell = "\x00cell"
 
 // cardBoxIn: as cardBox, its border (its rules) in line's style, faint
@@ -1554,7 +1545,7 @@ func cardBoxIn(lines []string, width int, line lipgloss.Style) []string {
 	return append(out, line.Render("╰"+edge+"╯"))
 }
 
-// cardRule: a line of a card drawn as a rule across it (see cardBox)
+// cardRule: a line of a card drawn as a rule across it
 const cardRule = "\x00rule"
 
 // dimmed: s faint throughout, its styled parts too (they reset it as
@@ -1588,7 +1579,7 @@ type mode int
 const (
 	stagesMode   mode = iota // all rows, by stage
 	projectsMode             // by Linear project
-	nextMode                 // what needs me, by level (see board.Level), the most urgent first
+	nextMode                 // what needs me, by level, the most urgent first
 )
 
 // flat: whether the view lists rows on their own, not under the rows
@@ -1598,10 +1589,10 @@ func (m *model) flat() bool { return m.mode == nextMode }
 // section: one of the list's, as its header shows it
 type section struct{ key, glyph, name string }
 
-// sectionKey: the section r shows in: its stage's (see sectionOf), in the
-// projects' view its space's (see board.Space)
+// sectionKey: the section r shows in: its stage's, in the projects' view its
+// space's
 func (m *model) sectionKey(r *board.Row) string {
-	if m.underHeld(r) { // (in the section it was in, see keepHeld)
+	if m.underHeld(r) { // in the section it was in, see keepHeld
 		return m.held.sec
 	}
 	switch m.mode {
@@ -1623,7 +1614,7 @@ func (m *model) sections() []section {
 			if s.Team {
 				glyph = gTeam
 			}
-			if s.Pinned { // (see linear.pinned, gp)
+			if s.Pinned {
 				glyph = gPinned
 			}
 			out = append(out, section{s.Key, glyph, s.Name})
@@ -1648,9 +1639,9 @@ var groupNames = map[board.Group]string{board.Plan: "Inbox", board.Mine: "Bench"
 var groupGlyphs = map[board.Group]string{board.Plan: gInbox, board.Mine: gBench, board.Iterate: gAudit, board.Shipping: gOutbox}
 
 // sectionOf: the section r shows in, its group's: Sentry's issues and
-// reviews in the inbox, with Plan's tickets; a review under way (an agent
-// on it, my pending review holding drafts) on the bench, after my own
-// work (see listRank). A child: its parent's
+// reviews in the inbox, with Plan's tickets; a review under way (an agent on
+// it, my pending review holding drafts) on the bench, after my own work. A
+// child: its parent's
 func sectionOf(r *board.Row) board.Group {
 	if r.Child && r.Parent != nil {
 		r = r.Parent
@@ -1666,9 +1657,8 @@ func sectionOf(r *board.Row) board.Group {
 	return r.Group
 }
 
-// listRank: where r goes in the list: by section (see sectionOf), then
-// by kind: in the inbox Sentry's issues, tickets, then reviews; on the
-// bench my work, then reviews
+// listRank: where r goes in the list: by section, then by kind: in the inbox
+// Sentry's issues, tickets, then reviews; on the bench my work, then reviews
 func listRank(r *board.Row) [2]int {
 	g := r.Group
 	if r.Child && r.Parent != nil {
@@ -1681,8 +1671,8 @@ func listRank(r *board.Row) [2]int {
 	return [2]int{int(sectionOf(r)), kind}
 }
 
-// ciFace: a pull request's CI face; failing, its checks not all done
-// yet: blinking, the running one every other second (see FAILING)
+// ciFace: a pull request's CI face; failing, its checks not all done yet:
+// blinking, the running one every other second
 func ciFace(r *board.Row, now time.Time) string {
 	if r.CI == "FAILURE" && r.CIRunning && now.Unix()%2 == 1 {
 		return "FAILING"
@@ -1736,8 +1726,8 @@ func (m *model) followed(r *board.Row) bool {
 	return false
 }
 
-// paintFace: face name's glyph, as paint paints it, in tint's style when
-// one is given (see tints), else its own; two blanks: no such face
+// paintFace: face name's glyph, as paint paints it, in tint's style when one
+// is given, else its own; two blanks: no such face
 func paintFace(paint func(lipgloss.Style, string) string, name, tint string) string {
 	f, ok := faces[name]
 	if !ok {
@@ -1774,12 +1764,12 @@ func (m *model) viewList(width int) string {
 	var lines []string
 	cursorLine := 0
 	// The cursor's row's top: its section's header's first line, the row
-	// heading its section (see blockTop), else its own
+	// heading its section, else its own
 	cursorTop, blockTop := 0, -1
-	cursorEnd := -1 // its bottom, past its line: its section's done line (see below)
+	cursorEnd := -1 // its bottom, past its line: its section's done line
 	m.rowLines = m.rowLines[:0]
 	var headers []int      // the lines the sections' headers are on
-	rowOf := map[int]int{} // the row each line of a row's is of (see clicked)
+	rowOf := map[int]int{} // the row each line of a row's is of
 	// The rows' lines, drawn once in sight alone (a row's: the frame's
 	// most work, some hundreds listed, a few dozen shown)
 	drawn := map[int]func() string{}
@@ -1798,8 +1788,8 @@ func (m *model) viewList(width int) string {
 				}
 			}
 		}
-		done, taken := m.hiddenDone[sec.key], m.hiddenTaken[sec.key]                         // (its closed tickets hidden, others': said so, under its rows)
-		if n == 0 && done+taken == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // (a space: shown empty too, unfiltered)
+		done, taken := m.hiddenDone[sec.key], m.hiddenTaken[sec.key]                         // its closed tickets hidden, others': said so, under its rows
+		if n == 0 && done+taken == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // a space: shown empty too, unfiltered
 			continue
 		}
 		if len(lines) > 0 {
@@ -1811,7 +1801,7 @@ func (m *model) viewList(width int) string {
 		// (its name cut to fit: wrapped, the header would take two lines)
 		count := countGlyph(open) + " "
 		name := sec.name
-		if sec.glyph != "" { // (the next view's levels: none)
+		if sec.glyph != "" { // the next view's levels: none
 			name = sec.glyph + " " + name
 		}
 		name = cut(name, max(width-2-w(count)-1, 1))
@@ -1841,7 +1831,7 @@ func (m *model) viewList(width int) string {
 			rowOf[len(lines)-1] = i
 		}
 		if done+taken > 0 {
-			if cursorLine == len(lines)-1 { // (the cursor on its last row: in sight with it)
+			if cursorLine == len(lines)-1 { // the cursor on its last row: in sight with it
 				cursorEnd = len(lines)
 			}
 			var told []string
@@ -1861,7 +1851,7 @@ func (m *model) viewList(width int) string {
 		lines = append(lines, empty(gNoMatch, "Nothing matches “"+m.filter.Value()+"”", "esc clears the filter", width, h)...)
 	case m.mode == nextMode:
 		lines = append(lines, empty(gNothing, "Nothing needs you", "", width, h)...)
-	case m.mode == projectsMode && len(m.status.Spaces) > 0: // (drawn empty)
+	case m.mode == projectsMode && len(m.status.Spaces) > 0: // drawn empty
 	case m.mode == projectsMode:
 		lines = append(lines, empty(gNoProject, "No project under way", "", width, h)...)
 	default:
@@ -1888,7 +1878,7 @@ func (m *model) viewList(width int) string {
 	if key != "" && key == m.pin.key && m.pin.line < h {
 		want := cursorLine - m.pin.line
 		m.offset = max(min(want, len(lines)-h), 0)
-		if want > m.offset { // (held back by the end: snapped again, as when it got there, else each redraw undoes it)
+		if want > m.offset { // held back by the end: snapped again, as when it got there, else each redraw undoes it
 			snap()
 		}
 	} else {
@@ -1917,8 +1907,7 @@ func (m *model) viewList(width int) string {
 	if sticky >= 0 {
 		lines[0] = stuck
 	}
-	// The rows on screen, by line (see click; doneLine: a section's closed
-	// tickets hidden), but under a header pinned
+	// The rows on screen, by line, but under a header pinned
 	m.shownRows = make([]int, len(lines))
 	for i := range lines {
 		m.shownRows[i] = -1
@@ -1971,7 +1960,7 @@ func empty(glyph, text, hint string, width, h int) []string {
 		return strings.Repeat(" ", max((width-w(s))/2, 0)) + s
 	}
 	out := []string{center(accent.Render(glyph + " ")), "", center(dim.Render(text))}
-	top := make([]string, max((h-len(out))/2, 0)) // (the hint under, not counted: empty states side by side alike)
+	top := make([]string, max((h-len(out))/2, 0)) // the hint under, not counted: empty states side by side alike
 	if hint != "" {
 		out = append(out, center(dim.Faint(true).Render(hint)))
 	}
@@ -1987,10 +1976,10 @@ func emptyCard(glyph, text string, width int) []string {
 }
 
 // detailPane: the details, drawn again once the search unfolded what its
-// match is in, folded what it left (see landSearch)
+// match is in, folded what it left
 func (m *model) detailPane(width int) string {
 	out := m.viewDetail(width)
-	for range 5 { // (a file, then a thread or a line in it, then the cursor on it: a few times at most)
+	for range 5 { // a file, then a thread or a line in it, then the cursor on it: a few times at most
 		if !m.search.again {
 			break
 		}
@@ -2003,7 +1992,7 @@ func (m *model) detailPane(width int) string {
 
 func (m *model) viewDetail(width int) string {
 	m.tabSpots = m.tabSpots[:0]
-	m.paneStops, m.paneFoot = nil, nil // (the tab drawn's, see tabStops, focusOn)
+	m.paneStops, m.paneFoot = nil, nil // the tab drawn's, see tabStops, focusOn
 	h := m.listHeight()
 	inner := width - 1 - detailInset
 	r := m.selected()
@@ -2022,7 +2011,7 @@ func (m *model) viewDetail(width int) string {
 	d := m.details[detailKey(r)]
 	fetched := d != nil && (d.static || !d.at.IsZero() && d.err == "" || d.Checks != nil)
 
-	// Its tabs, always in the same order (see tabOrder)
+	// Its tabs, always in the same order
 	tab := m.shownTab()
 	var names []string
 	var ids []int
@@ -2045,7 +2034,7 @@ func (m *model) viewDetail(width int) string {
 				count = pillCount(checksCount(d.Checks))
 			case tabDiscussion:
 				count = pillCount(unresolved(d.Threads))
-				if n := drafts(d.Threads); n > 0 { // (my drafts: the tab marked, their count after)
+				if n := drafts(d.Threads); n > 0 { // my drafts: the tab marked, their count after
 					name, count = gDraftComment+" "+name, strings.TrimRight(count, " ")+fmt.Sprintf(" (%d)", n)
 				}
 			}
@@ -2063,13 +2052,13 @@ func (m *model) viewDetail(width int) string {
 
 	var content []string
 	switch {
-	case tab < 0: // (no tab at all: as a view's empty state, centered)
+	case tab < 0: // no tab at all: as a view's empty state, centered
 		content = empty(gNoPR, "No pull request", "", inner, h)
 	case tab == tabAgent:
 		content = m.agentContent(r, inner)
-	case tab == tabDiff: // (fetched apart from the details, see difftab.go)
+	case tab == tabDiff: // fetched apart from the details, see difftab.go
 		content = m.diffContent(r, inner)
-	case tab == tabPending: // (as the Code tab, see pending.go)
+	case tab == tabPending: // as the Code tab, see pending.go
 		content = m.pendingContent(r, inner)
 	case tab == tabJobs:
 		content = m.jobsContent(r, inner)
@@ -2082,22 +2071,21 @@ func (m *model) viewDetail(width int) string {
 	case tab == tabDiscussion:
 		content = m.tabStops(r.Key, tab, inner, func() ([]string, []stop) { return discussionStops(d, inner, m.now, m.lookSince, m.talkOpen()) })
 	}
-	join := tab == tabMain // (its card: see paneBody)
+	join := tab == tabMain // its card: see paneBody
 	return box.Render(m.paneBody(tabs, m.rowHead(r, inner), join, content, tab == tabAgent, tab == tabDiff || tab == tabPending, inner, h))
 }
 
-// overviewTab: a pull request's Overview tab, a card (joined to the
-// pane's head, see paneBody), as a ticket's (see ticketTab): its reviews
-// and checks (see checksParts; short, passing: see checksPart), its
-// description under them (see descriptionLines), each part under a rule
+// overviewTab: a pull request's Overview tab, a card (joined to the pane's
+// head, see paneBody), as a ticket's: its reviews and checks, its
+// description under them, each part under a rule
 func overviewTab(d *detail, width int) []string {
-	inner := max(width-4, 1) // (see cardBox)
+	inner := max(width-4, 1)
 	parts := checksParts(d, inner)
-	if right := (inner - 3) / 2; right >= columnMin && reviewsPart(d, 1) != nil { // (right: the narrower)
+	if right := (inner - 3) / 2; right >= columnMin && reviewsPart(d, 1) != nil { // right: the narrower
 		// Wide: its reviews and its checks side by side, a column each
 		left := inner - 3 - right
 		var checks []string
-		for i, p := range checksParts(d, right)[1:] { // (its reviews first: see checksParts)
+		for i, p := range checksParts(d, right)[1:] { // its reviews first: see checksParts
 			if i > 0 {
 				checks = append(checks, "")
 			}
@@ -2115,15 +2103,13 @@ func overviewTab(d *detail, width int) []string {
 	return cardBox(card, width)
 }
 
-// columnMin: how wide a column of the Overview tab's at least, its
-// reviews' and its checks' side by side (see overviewTab): a reviewer's
-// name, its state, whether on an older commit; narrower, one under the
-// other
+// columnMin: how wide a column of the Overview tab's at least, its reviews'
+// and its checks' side by side: a reviewer's name, its state, whether on an
+// older commit; narrower, one under the other
 const columnMin = 56
 
-// sideBySide: left and right side by side in a card (see cardBox), as wide as
-// told (the edge between them a cell's, see cardCell), the shorter's
-// bottom blank
+// sideBySide: left and right side by side in a card, as wide as told (the
+// edge between them a cell's, see cardCell), the shorter's bottom blank
 func sideBySide(left, right []string, lw, rw int) []string {
 	out := make([]string, max(len(left), len(right)))
 	for i := range out {
@@ -2162,23 +2148,23 @@ func descriptionLines(d *detail, inner int) []string {
 	if len(card) > 0 && card[len(card)-1] == cardRule {
 		card = card[:len(card)-1]
 	}
-	if len(card) > 0 && card[0] == cardRule { // (its part's own rule above it)
+	if len(card) > 0 && card[0] == cardRule { // its part's own rule above it
 		card = card[1:]
 	}
 	return card
 }
 
-// tabKey: what a tab's lines are built from: what came since (see gen),
-// its row, which tab, how wide, the minute (its "3m ago"s)
+// tabKey: what a tab's lines are built from: what came since, its row, which
+// tab, how wide, the minute (its "3m ago"s)
 type tabKey struct {
 	gen, tab, width int
 	row             string
 	minute          int64
-	open            string // what comment mode's cursor unfolds (see talkOpen)
+	open            string // what comment mode's cursor unfolds
 	full            bool   // full screen (a diff's: a file at a time, see focus.go)
-	marks           string // the lines boxes are on, open or left (see lineMarks)
+	marks           string // the lines boxes are on, open or left
 	diff            *rowDiff
-	drawn           string // a diff's, with it: all else it's drawn from, gen paints alone (see diffBuilt)
+	drawn           string // a diff's, with it: all else it's drawn from, gen paints alone
 }
 
 // tabLines: a detail tab's lines (build), as built last while nothing but
@@ -2190,7 +2176,7 @@ func (m *model) tabLines(row string, tab, width int, build func() []string) []st
 	return lines
 }
 
-// tabBuilt: as tabLines, the tab's stops kept with its lines (see stop)
+// tabBuilt: as tabLines, the tab's stops kept with its lines
 func (m *model) tabBuilt(row string, tab, width int, build func() ([]string, []stop)) ([]string, []stop) {
 	return m.builtOn(tabKey{gen: m.gen, tab: tab, width: width, row: row, minute: m.now.Unix() / 60,
 		open: m.talkOpen(), full: m.full(), marks: m.lineMarksKey(row, tab)}, build)
@@ -2200,7 +2186,7 @@ func (m *model) tabBuilt(row string, tab, width int, build func() ([]string, []s
 // they were built from
 func (m *model) builtOn(k tabKey, build func() ([]string, []stop)) ([]string, []stop) {
 	if m.tabCache.lines == nil || m.tabCache.key != k {
-		m.tabCache.key, m.tabCache.marks = k, diffMarks{} // (a diff's: see diffBuilt)
+		m.tabCache.key, m.tabCache.marks = k, diffMarks{} // a diff's: see diffBuilt
 		m.tabCache.lines, m.tabCache.stops = build()
 	}
 	return m.tabCache.lines, m.tabCache.stops
@@ -2235,7 +2221,7 @@ func checksCount(checks []check) int {
 	return failing
 }
 
-// unresolved: the threads unresolved, but my drafts (see drafts)
+// unresolved: the threads unresolved, but my drafts
 func unresolved(threads []thread) int {
 	n := 0
 	for _, t := range threads {
@@ -2278,9 +2264,8 @@ func reviewsPart(d *detail, inner int) []string {
 	return append(head, reviewLines(d.Reviewers, inner)...)
 }
 
-// checksParts: a pull request's reviews (see reviewsPart), then its merge
-// group's checks (in the merge queue), then its own, each a part of its
-// card (see overviewTab), inner wide (see checksPart)
+// checksParts: a pull request's reviews, then its merge group's checks (in
+// the merge queue), then its own, each a part of its card, inner wide
 func checksParts(d *detail, inner int) [][]string {
 	var queue, own []check
 	skipped := 0
@@ -2314,13 +2299,13 @@ func checksParts(d *detail, inner int) [][]string {
 	return parts
 }
 
-// checksPart: checks under their title (head), their bar, each on a line
-// (see checkLines); none failing nor running, their bar alone, how many
-// passed (and were skipped) by their title; those not counted (see
-// check.Ignored) deciding nothing
+// checksPart: checks under their title (head), their bar, each on a line;
+// none failing nor running, their bar alone, how many passed (and were
+// skipped) by their title; those not counted (see check.Ignored) deciding
+// nothing
 func checksPart(head string, checks []check, skipped, inner int) []string {
 	settled := !slices.ContainsFunc(checks, func(c check) bool { return !c.Ignored && (c.State == "FAILURE" || c.State == "PENDING") })
-	var shown []check // (settled: those cancelled, those not counted failing or running, alone)
+	var shown []check // settled: those cancelled, those not counted failing or running, alone
 	for _, c := range checks {
 		if !settled || c.State != "SUCCESS" {
 			shown = append(shown, c)
@@ -2432,13 +2417,13 @@ func stretchBar(segs []barSeg, width int) string {
 // merge box tells them: how many still required, a bar of one segment each;
 // owners: the code owners' still missing, a segment each (never given)
 func approvalLines(given, required, owners, width int) []string {
-	given = min(given, required) // (more than required: all given, owners aside)
+	given = min(given, required) // more than required: all given, owners aside
 	left := required - given + owners
 	note := green.Render("all given")
 	if left > 0 {
 		note = dim.Render(fmt.Sprintf("%d still required", left))
 	}
-	segs := make([]barSeg, required+owners) // one an approval, equal (see stretchBar)
+	segs := make([]barSeg, required+owners) // one an approval, equal
 	for i := range segs {
 		segs[i] = barSeg{1, dim}
 		if i < given {
@@ -2457,10 +2442,9 @@ var reviewFaces = map[string]face{
 	"DISMISSED":         {gComment, dim, "dismissed"},
 }
 
-// reviewLines: the reviewers (see reviewers), a team's members under it,
-// linked to it: their state (a code owner's glyph its shield, see
-// gCodeOwner), what qualifies it (a code owner, an older commit's, asked
-// again)
+// reviewLines: the reviewers, a team's members under it, linked to it: their
+// state (a code owner's glyph its shield, see gCodeOwner), what qualifies it
+// (a code owner, an older commit's, asked again)
 func reviewLines(rs []reviewer, width int) []string {
 	var out []string
 	var line func(r reviewer, lead string)
@@ -2469,7 +2453,7 @@ func reviewLines(rs []reviewer, width int) []string {
 		if !ok {
 			f = face{gReviewRequired, dim, strings.ToLower(r.State)}
 		}
-		if r.CodeOwner { // (its own glyph, its state's color)
+		if r.CodeOwner { // its own glyph, its state's color
 			f.glyph = gCodeOwner
 		}
 		notes := []string{f.style.Render(f.word)}
@@ -2497,7 +2481,7 @@ func reviewLines(rs []reviewer, width int) []string {
 		room := width - w(right) - w(lead) - 4
 		out = append(out, lead+f.style.Render(f.glyph+" ")+" "+
 			pad(style.Render(cut(name, max(room, 1))), room+1)+right)
-		for i, m := range r.Members { // linked as the list's children (see gLinkTee)
+		for i, m := range r.Members { // linked as the list's children
 			line(m, dim.Render(map[bool]string{true: gLinkLast, false: gLinkTee}[i == len(r.Members)-1]+" "))
 		}
 	}
@@ -2507,7 +2491,7 @@ func reviewLines(rs []reviewer, width int) []string {
 	return out
 }
 
-// checkLines: checks, in order (see checkOrder), with their logs' excerpts
+// checkLines: checks, in order, with their logs' excerpts
 func checkLines(checks []check, width int) []string {
 	shown := slices.Clone(checks)
 	sort.SliceStable(shown, func(i, j int) bool {
@@ -2535,7 +2519,7 @@ func checkLines(checks []check, width int) []string {
 		took = dim.Render(took)
 		out = append(out, f.style.Render(f.glyph+" ")+" "+
 			pad(style.Render(cut(name, max(width-w(took)-4, 1))), width-w(took)-3)+took)
-		// Its log's excerpt (see checklog.go), wrapped, behind a bar
+		// Its log's excerpt, wrapped, behind a bar
 		for _, l := range c.Log {
 			text := strings.TrimLeft(l.Text, " ")
 			indent, style := l.Text[:len(l.Text)-len(text)], dim

@@ -44,7 +44,7 @@ type kittyWindow struct {
 // control gets no answer there, and waits for 10 seconds
 var kittySocket = regexp.MustCompile(`(?m)@kitty-[0-9]+$`)
 
-// kittySockets: the kittys' sockets (see kittySocket)
+// kittySockets: the kittys' sockets
 func kittySockets() []string {
 	unix, _ := os.ReadFile("/proc/net/unix")
 	sockets := kittySocket.FindAllString(string(unix), -1)
@@ -53,7 +53,7 @@ func kittySockets() []string {
 }
 
 // kittyWindowAt: the best kitty window, of those sockets' kittys, open in
-// dir or below it (see kittyAt); ok false when there's none
+// dir or below it; ok false when there's none
 func kittyWindowAt(dir string, sockets []string) (best kittyWindow, ok bool) {
 	bestRank := 0
 	seen := map[[2]int64]bool{}
@@ -74,7 +74,7 @@ func kittyWindowAt(dir string, sockets []string) (best kittyWindow, ok bool) {
 					} else {
 						seen[key] = true
 					}
-					rank := 4 // (a bare shell)
+					rank := 4 // a bare shell
 					for _, p := range w.Running {
 						if len(p.Cmdline) == 0 {
 							continue

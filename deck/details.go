@@ -23,14 +23,14 @@ type detail struct {
 	Checks    []check
 	Reviewers []reviewer // atop the Checks tab
 	// The approvals its base branch requires (0: none), those given; the
-	// code owners still asked, their approval required (see github_pr_details)
+	// code owners still asked, their approval required
 	ApprovalsRequired, Approvals, OwnersMissing int
 	Threads                                     []thread
 	Reviews                                     []review  // those submitted, for the Discussion tab
 	Comments                                    []comment // those on the pull request
-	// The reviews and comments hidden on GitHub (comments: State ""): in
-	// the Discussion tab alone, folded, why told (see hiddenCard); out of
-	// what waits on me, of what's answered, edited, mentioned
+	// The reviews and comments hidden on GitHub (comments: State ""): in the
+	// Discussion tab alone, folded, why told; out of what waits on me, of
+	// what's answered, edited, mentioned
 	Hidden      []review
 	Description string   // its body, markdown
 	History     []pushed // its commits, its force-pushes, oldest first (the Discussion tab's, see pushCards)
@@ -88,10 +88,10 @@ type check struct {
 	Name, State string // State: SUCCESS, FAILURE, CANCELLED, PENDING, SKIPPED
 	Took        time.Duration
 	Running     bool // Took: how long it's been running
-	Ignored     bool // left out of the CI's state (see ignoredCheck in deck/github)
+	Ignored     bool // left out of the CI's state
 	Queue       bool // its merge group's (in the merge queue), not the pull request's
 	URL         string
-	Log         []logLine // why it failed (see checklog.go)
+	Log         []logLine // why it failed
 }
 
 // reviewer: a team or a person asked for a review, or who reviewed (State:
@@ -203,7 +203,7 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 		}
 	}
 	assigned := map[string]bool{}                                                                     // the teams whose auto-assignment is known
-	slices.SortStableFunc(requests, func(a, b rawRequest) int { return strings.Compare(a.At, b.At) }) // (RFC 3339: in order)
+	slices.SortStableFunc(requests, func(a, b rawRequest) int { return strings.Compare(a.At, b.At) }) // RFC 3339: in order
 	for _, q := range requests {
 		if q.Team != "" || reviewed[q.Login] {
 			continue
@@ -245,7 +245,7 @@ func reviewers(requests []rawRequest, reviews []rawReview, asks []teamAsk, membe
 // replies (Replies of them, Comments those told), the review it came in
 // (its id)
 type thread struct {
-	MarkOnly  bool   // its lines' bar alone, no card: a box open on them, a draft left (see lineMarks)
+	MarkOnly  bool   // its lines' bar alone, no card: a box open on them, a draft left
 	ID        string // GitHub's (a reply's: see github_draft_reply)
 	Path      string
 	Line      int
@@ -264,13 +264,13 @@ type thread struct {
 	Review    string
 	Draft     bool       // started in my pending review: only I see it, until I submit it
 	Mine      bool       // its first comment mine
-	Comment   string     // its first comment's id (see editComment)
-	Acked     bool       // open, its latest comment acknowledged (see acknowledge): not counted, till a reply
+	Comment   string     // its first comment's id
+	Acked     bool       // open, its latest comment acknowledged: not counted, till a reply
 	URL       string     // its first comment's page
-	Unfolded  bool       // resolved, shown in full all the same: comment mode's cursor on it (see unfolded)
+	Unfolded  bool       // resolved, shown in full all the same: comment mode's cursor on it
 	Reactions []reaction // its first comment's
-	Sending   bool       // its first comment, edited here, not yet taken by GitHub (see saveEdit, sending)
-	Note      int        // a note of mine on an agent's work, its id: deck's alone, no GitHub's (see worknotes.go)
+	Sending   bool       // its first comment, edited here, not yet taken by GitHub
+	Note      int        // a note of mine on an agent's work, its id: deck's alone, no GitHub's
 	NoteSent  bool       // that note sent to the agent (dimmed)
 }
 
@@ -284,18 +284,18 @@ type reaction struct {
 
 // comment: a reply in a thread, a comment on the pull request
 type comment struct {
-	ID        string // GitHub's (see editComment)
+	ID        string // GitHub's
 	Author    string
 	Bot       bool
 	Body      string
 	At        time.Time
-	Acked     bool   // acknowledged (see acknowledge): shown, not counted
-	Draft     bool   // a reply in my pending review (see thread)
+	Acked     bool   // acknowledged: shown, not counted
+	Draft     bool   // a reply in my pending review
 	Mine      bool   // I wrote it
 	Hidden    string // hidden on GitHub: why (its minimizedReason: outdated, resolved, off-topic…), see detail.Hidden
 	URL       string // its page
 	Reactions []reaction
-	Sending   bool // edited here, not yet taken by GitHub (see saveEdit)
+	Sending   bool // edited here, not yet taken by GitHub
 }
 
 // pushed: a commit on a pull request (Kind "commit": Oid, its subject,
@@ -307,12 +307,12 @@ type pushed struct {
 }
 
 // review: a review submitted, its summary (Body, "": none), for the
-// Discussion tab (see discussionStops), its threads by its id
+// Discussion tab, its threads by its id
 type review struct {
 	ID, Author, State, Body string
 	Bot                     bool
 	At                      time.Time
-	Acked                   bool   // its summary acknowledged (see acknowledge)
+	Acked                   bool   // its summary acknowledged
 	Mine                    bool   // I wrote it
 	Hidden                  string // hidden on GitHub: why, as a comment's
 	URL                     string // its page
@@ -348,7 +348,7 @@ func detailKey(r *board.Row) string {
 
 // fetchDetails: fetches the selected row's pull request's details, when the
 // pane shows one of their tabs and they're missing or stale (nil otherwise);
-// its diff, its Code tab shown (see fetchDiff)
+// its diff, its Code tab shown
 func (m *model) fetchDetails() tea.Cmd {
 	return tea.Batch(m.fetchDiff(), m.fetchPending(), m.fetchRowDetails())
 }
@@ -414,10 +414,10 @@ func (m *model) gotDetails(msg detailMsg) {
 }
 
 // rowBehind: a pull request's row behind its details just fetched (its
-// checks failing, done, since its tracker last ran): its tracker rerun,
-// the row catching up (then its details fetched again, see setRows); once
-// a minute at most (see caughtUp), lest the two never agree. An open one's
-// alone: a queued one's CI, its merge group's
+// checks failing, done, since its tracker last ran): its tracker rerun, the
+// row catching up (then its details fetched again, see setRows); once a
+// minute at most, lest the two never agree. An open one's alone: a queued
+// one's CI, its merge group's
 func (m *model) rowBehind(key string) tea.Cmd {
 	d := m.details[key]
 	if d == nil || d.err != "" || d.static {
@@ -431,7 +431,7 @@ func (m *model) rowBehind(key string) tea.Cmd {
 		if r.CI == ci && r.CIRunning == running || r.CI != "FAILURE" && r.CI != "PENDING" && r.CI != "SUCCESS" {
 			return nil
 		}
-		tracker := fmt.Sprintf("merge-queue --pr %s#%d", r.Repo, r.Number) // (mine: see board.Inputs.Mine)
+		tracker := fmt.Sprintf("merge-queue --pr %s#%d", r.Repo, r.Number) // mine: see board.Inputs.Mine
 		if r.Group == board.Review {
 			tracker = "review-queue"
 		}
@@ -443,7 +443,7 @@ func (m *model) rowBehind(key string) tea.Cmd {
 		}
 		m.caughtUp[tracker] = m.now
 		rerun := m.refresh(tracker)
-		return func() tea.Msg { // (its own message: refreshedMsg tells r's refresh over)
+		return func() tea.Msg { // its own message: refreshedMsg tells r's refresh over
 			rerun()
 			return caughtUpMsg{}
 		}
@@ -455,10 +455,9 @@ func (m *model) rowBehind(key string) tea.Cmd {
 // row reloads as the tracker writes its cache: nothing to do)
 type caughtUpMsg struct{}
 
-// checksCI: a pull request's CI, as its tracker tells it (see CI and
-// CIRunning in deck/github): FAILURE, one failing (cancelled too: it blocks merging
-// all the same); PENDING, one running; else SUCCESS. Its own checks
-// counted, not those the CI leaves out
+// checksCI: a pull request's CI, as its tracker tells it: FAILURE, one
+// failing (cancelled too: it blocks merging all the same); PENDING, one
+// running; else SUCCESS. Its own checks counted, not those the CI leaves out
 func checksCI(checks []check) (string, bool) {
 	failed, pending := 0, 0
 	for _, c := range checks {
@@ -505,8 +504,8 @@ func (m *model) staleWork(r *board.Row) {
 	}
 }
 
-// staleRow: the details of what a row's work was about (see syncKey) go
-// stale, every row showing it: fetched again, shown now
+// staleRow: the details of what a row's work was about go stale, every row
+// showing it: fetched again, shown now
 func (m *model) staleRow(key string) tea.Cmd {
 	for _, r := range m.rows {
 		if syncKey(r) != key {
@@ -520,8 +519,8 @@ func (m *model) staleRow(key string) tea.Cmd {
 	return m.fetchDetails()
 }
 
-// labelOf: the label of a row showing what key is about (see syncKey),
-// the key itself without one
+// labelOf: the label of a row showing what key is about, the key itself
+// without one
 func (m *model) labelOf(key string) string {
 	for _, r := range m.rows {
 		if syncKey(r) == key {
@@ -582,7 +581,7 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	}
 	d := &detail{Description: raw.Description, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
 		ApprovalsRequired: raw.ApprovalsRequired, Approvals: raw.Approvals, OwnersMissing: raw.OwnersMissing}
-	for _, r := range raw.DiscussionReviews { // (hidden ones apart, see detail.Hidden)
+	for _, r := range raw.DiscussionReviews { // hidden ones apart, see detail.Hidden
 		if r.Hidden != "" {
 			d.Hidden = append(d.Hidden, r)
 		} else {

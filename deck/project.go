@@ -24,8 +24,8 @@ type projectMsg struct {
 	next bool
 }
 
-// askedMsg: what deck's asked to show (see agents.TakeShown): an agent, by
-// its session, or a project, its path ("next" on a line of its own after)
+// askedMsg: what deck's asked to show: an agent, by its session, or a
+// project, its path ("next" on a line of its own after)
 func askedMsg(asked string) tea.Msg {
 	if !strings.HasPrefix(asked, "/") {
 		return showMsg(asked)
@@ -85,7 +85,7 @@ func (m *model) openProject(msg projectMsg) tea.Cmd {
 	case !dirExists(dir):
 		m.warn("No such project: %s", msg.dir)
 		return nil
-	case dir == home: // (awesome's, no project set: no agent loose there)
+	case dir == home: // awesome's, no project set: no agent loose there
 		m.warn("No current project (see ~/.project)")
 		return nil
 	}
@@ -98,7 +98,7 @@ func (m *model) openProject(msg projectMsg) tea.Cmd {
 		m.wanted, m.wantedAt = there[at].Session, time.Now()
 		return m.showWanted()
 	}
-	if m.startedIn != dir || time.Since(m.startedAt) > showWait { // (asked twice: one agent)
+	if m.startedIn != dir || time.Since(m.startedAt) > showWait { // asked twice: one agent
 		if m.run([]string{"AGENT_DIR=" + dir, "AGENT_IN_PLACE=yes"}, "agent-spawn") == nil {
 			return nil
 		}
@@ -112,7 +112,7 @@ func (m *model) showStarted() tea.Cmd {
 	if m.startedIn == "" {
 		return nil
 	}
-	if time.Since(m.startedAt) > showWait { // (why not: notified, see agents.Spawn)
+	if time.Since(m.startedAt) > showWait { // why not: notified, see agents.Spawn
 		m.startedIn = ""
 		return nil
 	}

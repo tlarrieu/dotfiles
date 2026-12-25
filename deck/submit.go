@@ -10,13 +10,12 @@ import (
 )
 
 // My review of a pull request, submitted from here (v), at once, my drafts
-// counted as deck shows them (see seenDrafts): its verdict picked (approve,
-// request changes, comment; mine: comment alone, GitHub refusing the
-// others, a draft in it needed: none, told, nothing done), then its summary
-// written (see openText), its drafts going with it (see
-// github_submit_review); or, drafts showing, that pending review discarded,
-// drafts and all, once confirmed (see github_discard_review). The review
-// queue refreshed after, the row's details fetched again
+// counted as deck shows them: its verdict picked (approve, request changes,
+// comment; mine: comment alone, GitHub refusing the others, a draft in it
+// needed: none, told, nothing done), then its summary written, its drafts
+// going with it (see github_submit_review); or, drafts showing, that pending
+// review discarded, drafts and all, once confirmed. The review queue
+// refreshed after, the row's details fetched again
 
 // verdicts: what a review can say, GitHub's event for each, how it's told
 // once submitted
@@ -49,7 +48,7 @@ func (m *model) submitReview(r *board.Row) tea.Cmd {
 	var items []pickItem
 	for _, v := range verdicts {
 		if mine && v.event != "COMMENT" {
-			continue // (my own: GitHub refuses them)
+			continue // my own: GitHub refuses them
 		}
 		items = append(items, pickItem{label: v.label, value: v.event, glyph: v.glyph})
 	}
@@ -71,7 +70,7 @@ func (m *model) submitReview(r *board.Row) tea.Cmd {
 // seenDrafts: my drafts on pr as deck shows them: its row's count (see
 // board.Row.Drafts), its details' (fetched since, maybe), the larger. Some
 // written moments ago (in nvim) may not show yet: they go with the review
-// all the same (see github_submit_review)
+// all the same
 func (m *model) seenDrafts(pr *board.Row) int {
 	n := 0
 	if d := m.details[detailKey(pr)]; d != nil && (!d.at.IsZero() || d.static) {
@@ -102,18 +101,18 @@ func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, drafts int, cou
 	cmd := m.openText(rowRef(r)+count, placeholder, func(text string) tea.Cmd {
 		return m.postReview(r, pr, verdict.value, strings.TrimSpace(text))
 	})
-	m.ask.lead = dim.Render(lower(verdict.label) + " on ") // (as an agent's prompt's: comment on #4120)
+	m.ask.lead = dim.Render(lower(verdict.label) + " on ") // as an agent's prompt's: comment on #4120
 	m.ask.empty = !needed
-	m.ask.input.SetValue(m.unsentReviews[pr.Key]) // (one not taken: see postReview)
-	m.ask.glyphPrompt(gComment)                   // (as the Discussion tab's own box, see boxIn)
+	m.ask.input.SetValue(m.unsentReviews[pr.Key]) // one not taken: see postReview
+	m.ask.glyphPrompt(gComment)                   // as the Discussion tab's own box, see boxIn
 	people, read := m.mentionsFor(pr)
 	m.ask.people = people
 	return tea.Batch(cmd, read)
 }
 
 // postReview: my review of pr submitted (event: its verdict), its row's
-// tracker refreshed after (see doneMsg: its details fetched again); not
-// taken: its summary kept, back in the next one's box
+// tracker refreshed after; not taken: its summary kept, back in the next
+// one's box
 func (m *model) postReview(r, pr *board.Row, event, text string) tea.Cmd {
 	number, repo, done := itoa(pr.Number), pr.Repo, ""
 	for _, v := range verdicts {

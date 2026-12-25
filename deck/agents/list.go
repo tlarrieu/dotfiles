@@ -33,7 +33,7 @@ func List(out io.Writer) int {
 	for _, f := range files {
 		base := filepath.Base(f)
 		if strings.HasPrefix(base, ".") {
-			continue // (dot files: no session's)
+			continue // dot files: no session's
 		}
 		info, err := os.Stat(f)
 		if err != nil {
@@ -41,7 +41,7 @@ func List(out io.Writer) int {
 		}
 		if info.IsDir() {
 			if s, err := os.Stat(strings.TrimSuffix(f, ".subagents")); err != nil || !s.Mode().IsRegular() {
-				_ = os.RemoveAll(f) // (its session gone)
+				_ = os.RemoveAll(f) // its session gone
 			}
 			continue
 		}
@@ -93,7 +93,7 @@ func listed1(f string) (string, bool) {
 		return "", false
 	}
 	switch {
-	case a["daemon"] == "yes": // (its states: known, not guessed)
+	case a["daemon"] == "yes": // its states: known, not guessed
 	case state == "running":
 		if _, ok := do(h, "interrupted", a["transcript"]); ok {
 			state = "idle"
@@ -115,7 +115,7 @@ func listed1(f string) (string, bool) {
 				state = "idle"
 				a["state"] = "idle"
 				_ = writeFile(f, a)
-				unnotify(session) // (seen)
+				unnotify(session) // seen
 			}
 		}
 	}
@@ -127,7 +127,7 @@ func listed1(f string) (string, bool) {
 				_ = os.Remove(filepath.Join(subs, m.Name()))
 			}
 		}
-		_ = os.Remove(subs) // (empty: gone)
+		_ = os.Remove(subs) // empty: gone
 		if _, err := os.Stat(subs); err == nil && (state == "done" || state == "idle") {
 			state = "running"
 		}
@@ -254,7 +254,7 @@ func ClaudeHook(args []string, in io.Reader, errs io.Writer) int {
 	}
 	data, _ := io.ReadAll(in)
 	if json.Unmarshal(data, &p) != nil {
-		var loose map[string]any // (a tool_input not as questions have it: the rest still read)
+		var loose map[string]any // a tool_input not as questions have it: the rest still read
 		if json.Unmarshal(data, &loose) != nil {
 			return 0
 		}
@@ -271,15 +271,15 @@ func ClaudeHook(args []string, in io.Reader, errs io.Writer) int {
 	if p.SessionID == "" {
 		return 0
 	}
-	// A spawn's phases (see spawnMark): its harness up, its first prompt,
-	// its first tool used
+	// A spawn's phases: its harness up, its first prompt, its first tool
+	// used
 	for _, phase := range [][2]string{{"SessionStart", "claude-up"}, {"UserPromptSubmit", "prompt"}, {"PostToolUse", "first-tool"}} {
 		if p.HookEventName == phase[0] && p.AgentID == "" && !spawnMarked(phase[1]) {
 			spawnMark(phase[1])
 		}
 	}
-	// One deck's daemon runs (see deck/agentd): its state is the daemon's to
-	// tell; its subagents aren't, on it (its session may have changed)
+	// One deck's daemon runs: its state is the daemon's to tell; its
+	// subagents aren't, on it (its session may have changed)
 	if id := os.Getenv("DECK_AGENT"); id != "" {
 		if p.AgentID == "" || state != "subagent" && state != "running" {
 			return 0

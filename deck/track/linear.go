@@ -22,7 +22,7 @@ import (
 
 func init() { Trackers["linear-issues"] = linearIssues }
 
-// linearHeader: linear-issues' records' fields (see deck help linear-issues)
+// linearHeader: linear-issues' records' fields
 const linearHeader = "#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk"
 
 // ticketMention: a ticket named (API-123), as deck's ticketMention
@@ -96,7 +96,7 @@ func linearIssues(t *T, args []string) int {
 	answer, err := linear.JS(ctx, code)
 	if err != nil {
 		said := err.Error()
-		if !strings.HasPrefix(said, "mcp-portal: ") { // (as mcp-portal said it)
+		if !strings.HasPrefix(said, "mcp-portal: ") { // as mcp-portal said it
 			said = "mcp-portal: " + said
 		}
 		_ = os.WriteFile(t.File(".error"), []byte(said+"\n"), 0o644)
@@ -216,7 +216,7 @@ func linearIssues(t *T, args []string) int {
 	for _, r := range rows {
 		f := r.fields
 		id, title, st, url, team, assignee, talk := f[1], f[2], f[3], f[8], f[9], f[17], f[23]
-		if assignee != "me" { // (no one's: not notified)
+		if assignee != "me" { // no one's: not notified
 			continue
 		}
 		key, what := id, "Assigned to you"
@@ -229,7 +229,7 @@ func linearIssues(t *T, args []string) int {
 		}
 		seen = append(seen, key)
 		appendLine(seenFile, key)
-		if !firstRun { // (first run: no flood for the backlog)
+		if !firstRun { // first run: no flood for the backlog
 			Notify("linear", "normal", what+": "+id, title+"\n"+st+" · "+team, url, "", 0)
 		}
 	}

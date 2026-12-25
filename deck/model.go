@@ -26,11 +26,11 @@ import (
 
 const (
 	tabAgent = iota
-	tabJobs  // what its agent runs in the background (see jobs.go)
+	tabJobs  // what its agent runs in the background
 	tabMain  // what the row is: a pull request's checks and description, a ticket's, an issue's
 	tabDiscussion
 	tabDiff    // a pull request's, the work checked out (local, a ticket's, an issue's: see difftab.go)
-	tabPending // its checkout's work not on origin yet (see pending.go)
+	tabPending // its checkout's work not on origin yet
 	tabCount
 )
 
@@ -40,121 +40,118 @@ type model struct {
 	rows     []*board.Row
 	visible  []*board.Row
 	status   board.Status
-	details  map[string]*detail  // the detail tabs' data, by pull request (see detailKey)
-	diffs    map[string]*rowDiff // the Code tab's, by row (see diffKey)
+	details  map[string]*detail  // the detail tabs' data, by pull request
+	diffs    map[string]*rowDiff // the Code tab's, by row
 	fetching map[string]bool     // those being fetched
-	// Details fetched before they're shown (see prefetch.go): whether at all
-	// (not in tests, nor the demo), those being so
+	// Details fetched before they're shown: whether at all (not in tests,
+	// nor the demo), those being so
 	prefetch    bool
 	prefetching map[string]bool
-	// The review queue's heads, fetched before t (see prefetchRefs):
-	// when each was last, whether one is under way, the queue the cached
-	// ones were last pruned to (nil: not yet)
+	// The review queue's heads, fetched before t: when each was last,
+	// whether one is under way, the queue the cached ones were last pruned
+	// to (nil: not yet)
 	refsAt     map[string]time.Time
 	refsBusy   bool
 	refsPruned *string
 
 	width, height  int
 	cursor, offset int
-	// held: the row selected as the data changed under it, kept where it
-	// was (see keepHeld) till I move off it; pin: the selected row's line on
-	// screen, kept as rows come and go around it (see viewList)
+	// held: the row selected as the data changed under it, kept where it was
+	// till I move off it; pin: the selected row's line on screen, kept as
+	// rows come and go around it
 	held *heldRow
 	pin  struct {
 		key  string
 		line int
 	}
-	rowLines    []int                // the line each visible row was drawn on, in the list (see viewList)
+	rowLines    []int                // the line each visible row was drawn on, in the list
 	shownRows   []int                // the row on each of the list's lines on screen (-1: none), as last drawn
-	frame       string               // as last drawn (see reused)
+	frame       string               // as last drawn
 	drawn       bool                 // nothing but quiet messages since
 	reuse       bool                 // a quiet one just now
 	pulse       pulse                // its Thinking label
-	tails       map[string]tail      // the Agent tabs as last drawn, by session (see holdScroll)
+	tails       map[string]tail      // the Agent tabs as last drawn, by session
 	tabSpots    []tabSpot            // the detail pane's tabs, as last drawn
-	peeks       []*peek              // the links peeked at, over deck, the last on top (see peek.go)
-	peekOn      *board.Row           // the peek's row, as the one selected, while it's drawn or keyed (see inPeek)
-	picSpots    []picSpot            // the images' lines on screen, the links', as last drawn (see notePics, noteLinks)
+	peeks       []*peek              // the links peeked at, over deck, the last on top
+	peekOn      *board.Row           // the peek's row, as the one selected, while it's drawn or keyed
+	picSpots    []picSpot            // the images' lines on screen, the links', as last drawn
 	showDone    bool                 // closed tickets shown (za), else hidden
-	seen        map[string]seenMark  // when I last looked at each row (see seen.go)
+	seen        map[string]seenMark  // when I last looked at each row
 	seenFile    string               // where they're kept ("": not kept)
 	noise       map[string][]string  // the files I don't read, by repository (github.noise, see noise.go)
 	specs       []string             // what a spec is (github.specs, see specs.go)
 	shortNames  map[string]string    // projects' short names (agents.projects, see barRow)
 	seeding     map[string]time.Time // the repositories whose noise is asked for (zero), or failed (when)
 	noiseHidden prMarks              // the pull requests whose noise is hidden (h, see noise.go)
-	notes       map[string]string    // my notes on rows, by noteKey (see notes.go)
+	notes       map[string]string    // my notes on rows, by noteKey
 	notesDir    string               // where they're kept ("": not kept)
 	keptDir     string               // where fetched details are kept ("": not kept, see kept.go)
-	seenDirty   bool                 // changed since they were (see flushSeen)
-	levelMarks  map[string]levelMark // since when each row needing me has its level (see levels.go)
+	seenDirty   bool                 // changed since they were
+	levelMarks  map[string]levelMark // since when each row needing me has its level
 	levelsFile  string               // where they're kept ("": not kept)
-	levelsDirty bool                 // changed since they were (see flushLevels)
-	looking     string               // the row I look at, its key (see look)
+	levelsDirty bool                 // changed since they were
+	looking     string               // the row I look at, its key
 	lookSince   time.Time            // when I looked at it before (zero: never)
-	hiddenDone  map[string]int       // the closed tickets hidden, by section (see refilter)
-	hiddenTaken map[string]int       // the projects' view's tickets someone else has, hidden, by section (see list)
-	wheelSeq    int                  // the wheel's notches: a fetch once the last one rests (see wheelRest)
+	hiddenDone  map[string]int       // the closed tickets hidden, by section
+	hiddenTaken map[string]int       // the projects' view's tickets someone else has, hidden, by section
+	wheelSeq    int                  // the wheel's notches: a fetch once the last one rests
 
-	title        string               // the window's, as last set (see Update)
-	running      map[string]wire.Info // what the daemon's agents run on, by session, as last told; asked now (see askRunning)
+	title        string               // the window's, as last set
+	running      map[string]wire.Info // what the daemon's agents run on, by session, as last told; asked now
 	runningAsked bool
-	dirty        dirty               // the selected row's uncommitted files (see dirty.go)
-	counts       map[string]dirCount // the agents' checkouts' changes, by directory; one counted now (see countAgents)
+	dirty        dirty               // the selected row's uncommitted files
+	counts       map[string]dirCount // the agents' checkouts' changes, by directory; one counted now
 	counting     bool
-	nvimSince    time.Time                  // (since when)
-	nvims        []*nvimJob                 // the neovims suspended, the last one last (see nvimjob.go)
-	quitBy       time.Time                  // q, told of those, quits until then (see quit)
+	nvimSince    time.Time                  // since when
+	nvims        []*nvimJob                 // the neovims suspended, the last one last
+	quitBy       time.Time                  // q, told of those, quits until then
 	nvimUp       bool                       // neovim given the terminal (t, c, ctrl+,: see nvim.go, describe.go, editsettings.go)
 	detailFull   bool                       // the details across the window, the list hidden (tab, see panes)
-	sessionBase  map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done (see sessions): as the board had them
-	tab          int                        // the tab chosen (see shownTab)…
+	sessionBase  map[*board.Row]board.Level // the rows needing me for their ticket's agent's session done: as the board had them
+	tab          int                        // the tab chosen…
 	tabRow       string                     // …on this row (another: its own, see landTab)
 	scroll       int
-	drawnScroll  int // the scroll as last drawn: which way it went since (see snapSticky)
+	drawnScroll  int // the scroll as last drawn: which way it went since
 
 	filter    textinput.Model
 	filtering bool
-	search    search // in the details (see search.go)
-	// The view shown (see mode): the stages', the projects' ($): the rows
-	// by their Linear project (see sectionKey), or the focus view (u)
+	search    search // in the details
+	// The view shown: the stages', the projects' ($): the rows by their
+	// Linear project, or the focus view (u)
 	mode mode
 	// A key waiting for its second (g: gg, gp, g?; z: zz, za; y: yy), else ""
 	chord string
 	// A list to pick from, open (a ticket's labels, its project), else nil
 	picker *picker
 	pool   *poolView // the agents' worktrees' view open (ç, see worktrees.go)
-	// poolDoing: what a worktrees' action does while it runs (a recreate,
-	// a warm-up), told under the view's rows, in the bar the view closed;
-	// carrying on closed, told once over (see poolUpdate)
+	// poolDoing: what a worktrees' action does while it runs (a recreate, a
+	// warm-up), told under the view's rows, in the bar the view closed;
+	// carrying on closed, told once over
 	poolDoing string
 	// The projects' view's changes saved, shown on their rows until
-	// linear-projects lists them (see setRows): by row key
+	// linear-projects lists them: by row key
 	edits map[string]func(*board.Row)
-	// Each team's lists (states, labels, members), as Linear tells them, and when
-	// (see spaces.go); kept in listsDir too ("": not kept, as in tests)
+	// Each team's lists (states, labels, members), as Linear tells them, and
+	// when; kept in listsDir too ("": not kept, as in tests)
 	lists    map[string]teamList
 	listsDir string
-	// The agents' prompts inline: kept (esc'd), by session, in draftsDir
-	// too ("": not kept, as in tests); sent, not yet in their transcript
-	// (see inline.go)
+	// The agents' prompts inline: kept (esc'd), by session, in draftsDir too
+	// ("": not kept, as in tests); sent, not yet in their transcript
 	drafts    map[string]promptDraft
 	draftsDir string
 	pending   map[string][]pendingPrompt
 	sends     int // prompts sent so far (each pending one's id)
-	// What agents ask (see answer.go): pending, by session; the card I'm
-	// in; the requests I answered, not yet gone (by session, their id)
+	// What agents ask: pending, by session; the card I'm in; the requests I
+	// answered, not yet gone (by session, their id)
 	requests map[string]*agentRequest
 	answer   *answering
 	answered map[string]string
-	// Where the comments acknowledged are kept (see ack.go; "": nowhere,
-	// as in tests)
+	// Where the comments acknowledged are kept
 	ackedFile string
 	// When each tracker was last rerun for a row behind its details (see
 	// rowBehind): once a minute at most
 	caughtUp map[string]time.Time
-	// The lists being read behind (see readBehind), by kind/team: one read
-	// of each at a time
+	// The lists being read behind, by kind/team: one read of each at a time
 	listsReading map[string]bool
 
 	spin       spinner.Model
@@ -168,67 +165,67 @@ type model struct {
 	// as told last (a prompt opened there again: listed at once, asked
 	// again behind)
 	skillsIn map[string][]skill
-	cols     colsKept // the list's columns, as wide as they were a while (see settled)
+	cols     colsKept // the list's columns, as wide as they were a while
 	// gen: bumped by each message but the clock's, the spinner's; the tab
-	// shown, its lines as built last (see tabLines)
+	// shown, its lines as built last
 	gen      int
-	paints   int // the colors, the images changed so many times (see diffBuilt)
+	paints   int // the colors, the images changed so many times
 	tabCache struct {
 		key   tabKey
 		lines []string
-		stops []stop    // its comments', as built (see tabStops)
-		marks diffMarks // a diff's hunks, files (see diffTabHunks)
+		stops []stop    // its comments', as built
+		marks diffMarks // a diff's hunks, files
 	}
 	// Hunk jumps (þ, ß, full screen: see hunks.go): the hunks of the diff
 	// drawn last (none: another tab); the jump asked, for the pane's next
 	// drawing (1 on, -1 back; 2, -2: to the last, the first, gg G); the last one, where it scrolled to, the
 	// hunk it went to (another scroll since: from where it's at)
 	paneHunks           []int
-	paneFiles           []fileSpan // its files' cards (see viewed.go)
-	fileJump            string     // the file the window goes to, as the pane's drawn next (see landFile)
-	fileScroll          int        // where it went last, the file, its tab (see fileAtop)
+	paneFiles           []fileSpan // its files' cards
+	fileJump            string     // the file the window goes to, as the pane's drawn next
+	fileScroll          int        // where it went last, the file, its tab
 	fileWas, fileOn     string
-	viewed              map[string]*prViewed // pull requests' files viewed, by key (see viewed.go)
+	viewed              map[string]*prViewed // pull requests' files viewed, by key
 	hunkJump            int
-	promptJump          int // a jump asked in the Agent tab: 1 the next prompt, -1 the previous one, made as it is drawn (see landPrompt)
+	promptJump          int // a jump asked in the Agent tab: 1 the next prompt, -1 the previous one, made as it is drawn
 	hunkScroll, hunkWas int
-	hunkOn              string // the tab it was on (see hunkTab)
+	hunkOn              string // the tab it was on
 	fileHunk            int    // fileJump's: its hunk to show too (1: its first; 0: none)
-	// A file at a time (full screen, a diff's tab: see focus.go): the
-	// file shown, kept by pull request; the files of the diff drawn last,
-	// the one shown (-1: none left to read), its row's and tab's (see
-	// hunkTab), its noise hidden; the diff drawn last (see hunkTab), full
-	// screen or not, its files and hunks (beside the list: all of them)
+	// A file at a time (full screen, a diff's tab: see focus.go): the file
+	// shown, kept by pull request; the files of the diff drawn last, the one
+	// shown (-1: none left to read), its row's and tab's (see hunkTab), its
+	// noise hidden; the diff drawn last, full screen or not, its files and
+	// hunks (beside the list: all of them)
 	focusFiles             focusMarks
 	focusSpans, focusNoise []fileSpan
 	focusHunks             []int
-	focusCodes, paneCodes  []codeRow // its code's rows; the file shown's, as the pane has them (see lines.go)
+	focusCodes, paneCodes  []codeRow // its code's rows; the file shown's, as the pane has them
 	paneDrop               int       // the tab's first line dropped as drawn (its top border, see paneBody)
-	paneFoot               []string  // the tab drawn's foot, pinned at the pane's bottom (see focusOn)
+	paneFoot               []string  // the tab drawn's foot, pinned at the pane's bottom
 	focusAt                int
 	focusTab               string
 	drawnTab               string
 	drawnFull              bool
 	drawnSpans             []fileSpan
 	drawnHunks             []int
-	drawnNoise             []fileSpan             // beside the list: the noise hidden of the diff drawn (see pickFile)
-	filePick               string                 // ctrl+t off a diff: the Code tab whose files to pick from once drawn (see hunkTab)
-	unsentReviews          map[string]string      // reviews' summaries not taken, by pull request row (see postReview)
-	talkDrafts             map[string]talkDraft   // comments' boxes, closed unsent: what's typed in each (see talkbox.go)
+	drawnNoise             []fileSpan             // beside the list: the noise hidden of the diff drawn
+	filePick               string                 // ctrl+t off a diff: the Code tab whose files to pick from once drawn
+	unsentReviews          map[string]string      // reviews' summaries not taken, by pull request row
+	talkDrafts             map[string]talkDraft   // comments' boxes, closed unsent: what's typed in each
 	discard                *discarded             // the box last discarded (ctrl+c), to bring back (ctrl+z, see discard.go)
-	workNotes              map[string][]*workNote // notes on agents' work, by its diff's key (see worknotes.go)
+	workNotes              map[string][]*workNote // notes on agents' work, by its diff's key
 	noteIDs                int                    // the last note's id
 	// Comment mode (c on the Discussion tab, see talk.go): its cursor (nil: off); the stops
 	// of the tab drawn last, the lines of it shown (from, to)
 	talk             *talkCursor
-	lines            *lineCursor // line mode's (see lines.go)
+	lines            *lineCursor // line mode's
 	paneStops        []stop
 	paneFrom, paneTo int
-	// The rows being refreshed alone (see doneMsg.key), their reruns under
-	// way, the loading bar over their CI and review meanwhile: by row key
+	// The rows being refreshed alone, their reruns under way, the loading
+	// bar over their CI and review meanwhile: by row key
 	syncing map[string]int
 	// The reruns of rows' edits under way, by row key: each edit held on its
-	// row (see edits) until the last is over
+	// row until the last is over
 	editing  map[string]int
 	loadedAt time.Time
 	now      time.Time
@@ -236,29 +233,29 @@ type model struct {
 	note       string
 	noteFailed bool
 	noteUntil  time.Time
-	failUntil  time.Time // a refresh's failure told until then (see barStatus)
+	failUntil  time.Time // a refresh's failure told until then
 
 	help    bool     // the keys' page (g?)
-	helpTop int      // its first line shown, higher than the window (see helpWindow)
-	confirm *confirm // the dialog open, if any (see flows.go)
+	helpTop int      // its first line shown, higher than the window
+	confirm *confirm // the dialog open, if any
 	ask     *ask
 
-	logs    map[string]*agentLog         // agents' transcripts, by session (see agent.go)
+	logs    map[string]*agentLog         // agents' transcripts, by session
 	reading map[string]bool              // those being read
-	crews   map[string]transcript.Crew   // their subagents (see subagents.go)
+	crews   map[string]transcript.Crew   // their subagents
 	crewsOf map[string]*transcript.Crews // what reads them
-	// A check of the shown one's due (see pollMsg)
-	wanted    string // an agent to show, asked from outside (see show.go), when
+	// A check of the shown one's due
+	wanted    string // an agent to show, asked from outside, when
 	wantedAt  time.Time
-	startedIn string // a project's checkout an agent was started in, to show as it comes (see project.go), when
+	startedIn string // a project's checkout an agent was started in, to show as it comes, when
 	startedAt time.Time
 	project   *projectMsg // one asked for behind neovim, for once it's over
-	live      *liveAgent  // the daemon's agent watched (see live.go)
-	toolsOpen bool        // the Agent tabs' tools unfolded (see tools.go)
-	liveAsked string      // (the last one to be, when)
+	live      *liveAgent  // the daemon's agent watched
+	toolsOpen bool        // the Agent tabs' tools unfolded
+	liveAsked string      // the last one to be, when
 	liveAt    time.Time
 	pollArmed bool
-	// The Thinking label's glow (see glow.go): its frame due, its time
+	// The Thinking label's glow: its frame due, its time
 	glowArmed bool
 	glowAt    time.Time
 
@@ -267,45 +264,43 @@ type model struct {
 	// Rows an agent was asked for from here (f, s), since then (see
 	// spawning)
 	spawns      map[string]time.Time
-	spawnsBelow map[string]time.Time // those with an agent on a checkout of theirs, since when (see spawnBelow)
+	spawnsBelow map[string]time.Time // those with an agent on a checkout of theirs, since when
 	// The first prompts of agents on their way, by row key, as deck sent
 	// them (agent-pr's own: its mark's, see spawnPrompt)
 	spawnPrompts map[string]string
 	// How far past its end the Agent tab scrolls: as much as its inline
-	// prompt hides, open (see paneBody)
+	// prompt hides, open
 	pastEnd int
 	// The rows the Agent tab's input box took, last drawn unfocused (see
-	// agentBox): kept as it's focused (see openInline)
+	// agentBox): kept as it's focused
 	boxRows int
-	boxRow  string // (whose: the row's key)
+	boxRow  string // whose: the row's key
 
-	// When deck wrote the settings last (see pinSpaces): the change seen
-	// then its own, nothing to refresh
+	// When deck wrote the settings last: the change seen then its own,
+	// nothing to refresh
 	ownSettings time.Time
 
-	// What runs outside (see actions.go): a script, detached; a shell
-	// library's function; the trackers; a browser window jumped to. Tests
-	// stub them
+	// What runs outside: a script, detached; a shell library's function; the
+	// trackers; a browser window jumped to. Tests stub them
 	act     func(env []string, name string, args ...string) (exited <-chan error, err error)
 	sh      func(fn string, args ...string) (string, error)
 	refresh func(trackers ...string) tea.Cmd
-	login   func() error                                                         // Linear's portal signed in to, in the browser (see signin.go)
-	where   func(session string) (path, harness string)                          // nil: no transcript read
-	focus   func(url string) bool                                                // see focusPage
-	clip    func(text string) error                                              // the clipboard given it (see copyText)
-	exec    func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd                     // a program given the terminal (see describe.go)
-	job     func(j *nvimJob, done func(stopped bool, err error) tea.Msg) tea.Cmd // a neovim, that ctrl+z suspends (see nvimjob.go)
-	notify  func(failed bool, text string)                                       // a notification (see told); nil: the bottom line
+	login   func() error                                // Linear's portal signed in to, in the browser
+	where   func(session string) (path, harness string) // nil: no transcript read
+	focus   func(url string) bool
+	clip    func(text string) error                                              // the clipboard given it
+	exec    func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd                     // a program given the terminal
+	job     func(j *nvimJob, done func(stopped bool, err error) tea.Msg) tea.Cmd // a neovim, that ctrl+z suspends
+	notify  func(failed bool, text string)                                       // a notification; nil: the bottom line
 	// The failing checks' logs, excerpted, by job page; those being read
-	// (see checklog.go)
 	jobLogs     map[string][]logLine
 	readingLogs map[string]bool
-	// Sentry issues' latest events, by issue id (see issue.go)
+	// Sentry issues' latest events, by issue id
 	issues  map[string]*issueEvent
 	tickets map[string]*ticketDetail // Linear tickets' details, by id
 
-	// Why agents weren't started (see source.Unspawned), read again as the
-	// board reloads and agent-pr ends; dismissed with x
+	// Why agents weren't started, read again as the board reloads and
+	// agent-pr ends; dismissed with x
 	unspawned     map[string]string
 	readUnspawned func() map[string]string
 	dismiss       func(pr string) error
@@ -320,13 +315,13 @@ type (
 	// Trackers rerun: those that failed (unreachable, signed out: their
 	// last known state kept)
 	refreshedMsg struct{ failed []string }
-	// The settings edited (see watchSettings): the trackers rerun with them
+	// The settings edited: the trackers rerun with them
 	settingsMsg struct{}
-	// A row refreshed alone (see doneMsg.key): a rerun of its over
+	// A row refreshed alone: a rerun of its over
 	syncedMsg struct {
 		key    string
-		edit   bool     // the rerun of an edit (see editing)
-		failed []string // the trackers that failed (see refreshedMsg)
+		edit   bool     // the rerun of an edit
+		failed []string // the trackers that failed
 	}
 )
 
@@ -380,14 +375,14 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 			if d := m.diffs[diffKey(r)]; ok && d != nil {
 				d.stale()
 			}
-			if d := m.diffs[pendingKey(r.Dir)]; ok && d != nil { // (a pull request's, its checkout's row changing too)
+			if d := m.diffs[pendingKey(r.Dir)]; ok && d != nil { // a pull request's, its checkout's row changing too
 				d.stale()
 			}
 		}
 		seen[r.Key] = s
 	}
 	m.tookQueued(m.status.Turns, status.Turns)
-	if f := failure(status); f != "" && f != failure(m.status) { // (told a while, as it comes: see barStatus)
+	if f := failure(status); f != "" && f != failure(m.status) { // told a while, as it comes: see barStatus
 		m.failUntil = m.now.Add(failShown)
 	}
 	m.sigs, m.rows, m.status, m.loadedAt = seen, rows, status, m.now
@@ -396,7 +391,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 			edit(r)
 		}
 	}
-	m.tellCounts() // (after their sigs: the board's own compared)
+	m.tellCounts() // after their sigs: the board's own compared
 	m.forget()
 	m.trackLevels()
 	m.relist()
@@ -411,7 +406,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 func (m *model) forget() {
 	details, tickets, issues, sessions := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	rows := m.rows
-	for _, p := range m.peeks { // (their own rows: kept while peeked at)
+	for _, p := range m.peeks { // their own rows: kept while peeked at
 		rows = append(slices.Clip(rows), m.peekRow(p))
 	}
 	for _, r := range rows {
@@ -430,7 +425,7 @@ func (m *model) forget() {
 		kept[diffKey(r)] = true
 		kept[pendingKey(r.Dir)] = true
 	}
-	for key := range m.diffs { // (their rows gone)
+	for key := range m.diffs { // their rows gone
 		if !kept[key] && !m.fetching[key] {
 			delete(m.diffs, key)
 		}
@@ -476,7 +471,7 @@ func forget[V any](kept map[string]V, listed map[string]bool) {
 }
 
 func (m *model) selected() *board.Row {
-	if m.peekOn != nil { // (a peek's: see inPeek)
+	if m.peekOn != nil { // a peek's: see inPeek
 		return m.peekOn
 	}
 	if m.cursor < 0 || m.cursor >= len(m.visible) {
@@ -486,14 +481,14 @@ func (m *model) selected() *board.Row {
 }
 
 // refilter: the rows listed again, as I changed what shows (a filter, a
-// view, the closed tickets): the row held, released (see relist)
+// view, the closed tickets): the row held, released
 func (m *model) refilter() {
 	m.held = nil
 	m.list(false)
 }
 
-// relist: the rows listed again, as the data changed: the selected row
-// held where it was (see keepHeld)
+// relist: the rows listed again, as the data changed: the selected row held
+// where it was
 func (m *model) relist() { m.list(true) }
 
 func (m *model) list(hold bool) {
@@ -548,20 +543,19 @@ func (m *model) list(hold bool) {
 			m.visible = append(m.visible, r)
 		}
 	}
-	// In the order the sections show (see viewList), each's in its own
-	// (the projects': as board.Spaces orders them; the next view: ranked,
-	// see ranked)
+	// In the order the sections show, each's in its own (the projects': as
+	// board.Spaces orders them; the next view: ranked, see ranked)
 	if m.mode == nextMode {
 		m.ranked(m.visible)
 	}
 	sort.SliceStable(m.visible, func(i, j int) bool {
 		if m.mode == nextMode {
-			return false // (ranked)
+			return false // ranked
 		}
 		ra, rb := listRank(m.visible[i]), listRank(m.visible[j])
 		return ra[0] < rb[0] || ra[0] == rb[0] && ra[1] < rb[1]
 	})
-	if hold && m.shipped(keep, sec) { // (off to the Outbox: let go, the cursor where it was, on the row after)
+	if hold && m.shipped(keep, sec) { // off to the Outbox: let go, the cursor where it was, on the row after
 		hold, keep, m.cursor = false, "", at
 		m.held = nil
 	}
@@ -574,7 +568,7 @@ func (m *model) list(hold bool) {
 			m.cursor = i
 		}
 	}
-	if r := m.selected(); r == nil || r.Key != keep { // (another row's details: from their top, as move)
+	if r := m.selected(); r == nil || r.Key != keep { // another row's details: from their top, as move
 		m.scroll = 0
 	}
 	// Its row gone (no longer listed at all): the prompt inline closed
@@ -634,7 +628,7 @@ func (m *model) parentOf(r *board.Row) *board.Row {
 }
 
 func (m *model) say(format string, args ...any) {
-	m.note, m.noteFailed = clean.String(fmt.Sprintf(format, args...)), false // (a failure's output quoted: maybe others' text)
+	m.note, m.noteFailed = clean.String(fmt.Sprintf(format, args...)), false // a failure's output quoted: maybe others' text
 	m.noteUntil = time.Now().Add(4 * time.Second)
 }
 
@@ -664,8 +658,8 @@ func (m *model) failed(format string, args ...any) {
 	m.notify(true, clean.String(fmt.Sprintf(format, args...)))
 }
 
-// run starts a script, detached (see spawn); env: added to its
-// environment. exited: closed as it ends (nil: it didn't start)
+// run starts a script, detached; env: added to its environment. exited:
+// closed as it ends (nil: it didn't start)
 func (m *model) run(env []string, name string, args ...string) (exited <-chan error) {
 	exited, err := m.act(env, name, args...)
 	if err != nil {
@@ -684,7 +678,7 @@ func (m *model) refreshAll() tea.Cmd {
 	m.refreshing = true
 	m.staleDetails()
 	return tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues", "linear-projects"), m.fetchDetails(),
-		m.warmLists(true)) // (the teams' lists too: no tracker's)
+		m.warmLists(true)) // the teams' lists too: no tracker's
 }
 
 func (m *model) startSpinner() tea.Cmd {
@@ -707,7 +701,7 @@ func (m *model) spinIfBusy() tea.Cmd {
 func (m *model) move(to int) {
 	to = max(min(to, len(m.visible)-1), 0)
 	if to != m.cursor {
-		m.scroll, m.tabRow = 0, "" // (landed on anew, back on it too)
+		m.scroll, m.tabRow = 0, "" // landed on anew, back on it too
 	}
 	m.cursor = to
 	if m.held != nil && m.visible[to].Key != m.held.key { // moved off it: where it belongs now, if anywhere
@@ -717,8 +711,8 @@ func (m *model) move(to int) {
 
 // shipped: whether the row of that key, selected in section sec, has just
 // moved to the Outbox (merging, say): nothing left of it for me, it goes
-// there at once, not held (see keepHeld), so I go on down the list, as when
-// merging the pull requests a review streak approved
+// there at once, not held, so I go on down the list, as when merging the
+// pull requests a review streak approved
 func (m *model) shipped(key, sec string) bool {
 	outbox := groupNames[board.Shipping]
 	if key == "" || sec == outbox || m.mode == projectsMode || m.mode == nextMode {
@@ -728,8 +722,8 @@ func (m *model) shipped(key, sec string) bool {
 	return i >= 0 && groupNames[sectionOf(m.visible[i])] == outbox
 }
 
-// heldRow: the row held (see keepHeld), in the section it was in; stray: no
-// longer listed there (faded, see row)
+// heldRow: the row held, in the section it was in; stray: no longer listed
+// there (faded, see row)
 type heldRow struct {
 	key, sec string
 	stray    bool
@@ -813,10 +807,9 @@ func (m *model) fromEnd() bool {
 	return false
 }
 
-// detailDown, detailUp: the details scrolled a line (see fromEnd: there,
-// scroll counts up from the end)
+// detailDown, detailUp: the details scrolled a line
 func (m *model) detailDown() {
-	if m.fromEnd() { // (past its end, as far as the inline prompt hides: see paneBody)
+	if m.fromEnd() { // past its end, as far as the inline prompt hides: see paneBody
 		m.scroll = max(m.scroll-1, -m.pastEnd)
 	} else {
 		m.scroll++
@@ -831,11 +824,10 @@ func (m *model) detailUp() {
 	}
 }
 
-// detailEdge: the details scrolled to their end (else their top), as far
-// as they go (see paneBody: it keeps the scroll within them, the Agent
-// tab's, a ticket's Discussion tab's up from its end, see fromEnd)
+// detailEdge: the details scrolled to their end (else their top), as far as
+// they go
 func (m *model) detailEdge(end bool) {
-	m.fileOn = "" // (w from the window's top again, see fileAtop)
+	m.fileOn = "" // w from the window's top again, see fileAtop
 	if end == m.fromEnd() {
 		m.scroll = 0
 	} else {
@@ -850,7 +842,7 @@ const wheelLines = 3
 // fetched (not each row it went by)
 const wheelRest = 150 * time.Millisecond
 
-// wheelRestMsg: the wheel's notch, wheelRest on (see wheelSeq)
+// wheelRestMsg: the wheel's notch, wheelRest on
 type wheelRestMsg int
 
 // wheel: the mouse's wheel, on the pane under it: over the details, them
@@ -863,18 +855,18 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 		return true
 	}
 	listW, detailW := m.panes()
-	inline := m.ask != nil && (m.ask.pane || m.ask.talk != nil) || m.answer != nil // (its Agent tab's prompt, comment mode's box, a request's card: the tab scrolled, no more)
+	inline := m.ask != nil && (m.ask.pane || m.ask.talk != nil) || m.answer != nil // its Agent tab's prompt, comment mode's box, a request's card: the tab scrolled, no more
 	if m.help || m.confirm != nil || m.ask != nil && !inline || m.picker != nil || m.pool != nil || msg.Action != tea.MouseActionPress ||
 		msg.Y < 0 || msg.Y >= m.listHeight() {
 		return false
 	}
-	dir, tabs := 0, msg.Shift // (shift held: its tabs, see below)
+	dir, tabs := 0, msg.Shift // shift held: its tabs, see below
 	switch msg.Button {
 	case tea.MouseButtonWheelDown:
 		dir = 1
 	case tea.MouseButtonWheelUp:
 		dir = -1
-	case tea.MouseButtonWheelRight: // (sideways: as shift, some terminals' shift+wheel)
+	case tea.MouseButtonWheelRight: // sideways: as shift, some terminals' shift+wheel
 		dir, tabs = 1, true
 	case tea.MouseButtonWheelLeft:
 		dir, tabs = -1, true
@@ -917,11 +909,10 @@ func (m *model) detailShown() bool {
 
 // edit: a key on r's fields, the same on every row it applies to: s its
 // state (a ticket's status, a Sentry issue's, a pull request's lifecycle:
-// draft, merge, close), a whom it's assigned to (a pull request: its reviewers); a
-// ticket's p priority, l labels, P project; e a pull request's comments
-// acknowledged, or not (as gmail archives), a done ticket's talk (see
-// acknowledgeTalk); p a pull request's agent to
-// push its changes (see pushFor)
+// draft, merge, close), a whom it's assigned to (a pull request: its
+// reviewers); a ticket's p priority, l labels, P project; e a pull request's
+// comments acknowledged, or not (as gmail archives), a done ticket's talk
+// (see acknowledgeTalk); p a pull request's agent to push its changes
 func (m *model) edit(k string, r *board.Row) tea.Cmd {
 	switch {
 	case r.Ticket != nil:
@@ -933,13 +924,13 @@ func (m *model) edit(k string, r *board.Row) tea.Cmd {
 		return m.setIssueStatus(r)
 	case r.Issue != nil && k == "a":
 		return m.assignIssue(r)
-	case prRow(r) && k == "s": // (see prstatus.go)
+	case prRow(r) && k == "s":
 		return m.prStatus(r)
-	case prRow(r) && k == "a": // (see reviewers.go)
+	case prRow(r) && k == "a":
 		return m.requestReviews(r)
-	case prRow(r) && k == "e": // (see ack.go)
+	case prRow(r) && k == "e":
 		return m.acknowledge(r)
-	case r.Ticket == nil && r.Issue == nil && r.Task != "" && k == "p": // (a checkout of it too, as f)
+	case r.Ticket == nil && r.Issue == nil && r.Task != "" && k == "p": // a checkout of it too, as f
 		return m.pushFor(r)
 	}
 	return nil
@@ -963,7 +954,7 @@ func (m *model) nextSection(dir int) {
 		}
 		return
 	}
-	if at > 0 && sec(at-1) == here { // (inside its section: to its top)
+	if at > 0 && sec(at-1) == here { // inside its section: to its top
 		for at > 0 && sec(at-1) == here {
 			at--
 		}
@@ -988,9 +979,8 @@ func (m *model) nextWaiting(dir int) {
 	m.say("Nothing needs you here, no agent idle")
 }
 
-// clickPic: a left click on an image, a link (see notePics, noteLinks): it
-// opened (one deck shows: peeked at, see peek.go; nil: none there, or a
-// dialog up)
+// clickPic: a left click on an image, a link: it opened (one deck shows:
+// peeked at, see peek.go; nil: none there, or a dialog up)
 func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 	if m.help || m.confirm != nil || m.ask != nil || m.picker != nil || m.pool != nil || msg.Action != tea.MouseActionPress ||
 		msg.Button != tea.MouseButtonLeft {
@@ -998,7 +988,7 @@ func (m *model) clickPic(msg tea.MouseMsg) tea.Cmd {
 	}
 	for _, s := range m.picSpots {
 		if msg.Y == s.y && msg.X >= s.x && msg.X < s.end {
-			if peekOf(s.url) != nil { // (one deck shows: peeked at, over it, see peek.go)
+			if peekOf(s.url) != nil { // one deck shows: peeked at, over it, see peek.go
 				return tea.Batch(m.openPeek(s.url), func() tea.Msg { return nil })
 			}
 			return m.browse(s.url, s.url)
@@ -1038,13 +1028,13 @@ func (m *model) click(msg tea.MouseMsg) bool {
 			return false
 		}
 		if at := m.shownRows[line]; at == m.cursor {
-			m.detailFull = true // (selected already: clicked again, as tab)
+			m.detailFull = true // selected already: clicked again, as tab
 		} else {
 			m.move(at)
 		}
 		return true
 	}
-	x := msg.X - listW - detailInset // (a cell of padding)
+	x := msg.X - listW - detailInset // a cell of padding
 	for _, s := range m.tabSpots {
 		if line == 0 && x >= s.x && x < s.end {
 			if s.tab != m.shownTab() {
@@ -1056,14 +1046,14 @@ func (m *model) click(msg tea.MouseMsg) bool {
 	return false
 }
 
-// center: the list scrolled to show the cursor's line in its middle, as
-// far as its ends allow (see viewList). Not drawn yet: nothing
+// center: the list scrolled to show the cursor's line in its middle, as far
+// as its ends allow. Not drawn yet: nothing
 func (m *model) center() {
 	if len(m.rowLines) != len(m.visible) || len(m.visible) == 0 {
 		return
 	}
 	m.offset = max(m.rowLines[m.cursor]-m.listHeight()/2, 0)
-	m.pin.key = "" // (its line: this one, see viewList)
+	m.pin.key = "" // its line: this one, see viewList
 }
 
 // halfPage: the list scrolled half a page down (dir 1) or up (-1), the
@@ -1099,7 +1089,7 @@ func (m *model) setTab(t int) {
 	}
 }
 
-// stepTab: the tab d after the one shown, in r's order (see tabOrder)
+// stepTab: the tab d after the one shown, in r's order
 func (m *model) stepTab(d int) {
 	order := m.tabOrder(m.selected())
 	if len(order) == 0 {
@@ -1118,28 +1108,28 @@ func noPR(r *board.Row) bool {
 // agentTabShown: whether r's Agent tab has anything to show: its agent's
 // transcript, or why one wasn't started
 func (m *model) agentTabShown(r *board.Row) bool {
-	return r != nil && (r.Session != "" || m.eggFor(r) != noEgg) // (its agent on its way too: see spawnFor)
+	return r != nil && (r.Session != "" || m.eggFor(r) != noEgg) // its agent on its way too: see spawnFor
 }
 
-// shownTab: the tab shown: the one chosen on the row selected, while it
-// has it; else where the row lands (see landTab), as chosen: held as it
-// changes (-1: no tab at all). Its work's Code or Pending tab chosen, its
-// diff not fetched yet (deck --detail code): where it lands meanwhile, the
-// choice kept for once it's there
+// shownTab: the tab shown: the one chosen on the row selected, while it has
+// it; else where the row lands, as chosen: held as it changes (-1: no tab at
+// all). Its work's Code or Pending tab chosen, its diff not fetched yet
+// (deck --detail code): where it lands meanwhile, the choice kept for once
+// it's there
 func (m *model) shownTab() int {
 	r := m.selected()
 	if r == nil {
 		return m.tab
 	}
 	early := m.tab == tabDiff && workDiff(r) && (m.diffs[diffKey(r)] == nil || m.pendingAwaited(r)) ||
-		m.tab == tabPending && !workDiff(r) && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil || // (local work's: there already, see pendingShown)
+		m.tab == tabPending && !workDiff(r) && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil || // local work's: there already, see pendingShown
 		m.tab == tabJobs && r.Session != "" && !m.crewRead(r.Session)
 	if m.tabRow == r.Key && early {
 		return m.landTab(r)
 	}
 	order := m.tabOrder(r)
 	if m.tabRow == r.Key && m.tab == tabDiff && !slices.Contains(order, tabDiff) && slices.Contains(order, tabPending) {
-		m.tab = tabPending // (its work all pending: its Code there, see codeShown)
+		m.tab = tabPending // its work all pending: its Code there, see codeShown
 	}
 	if m.tabRow != r.Key || !slices.Contains(order, m.tab) {
 		m.tab, m.tabRow = m.landTab(r), r.Key
@@ -1148,16 +1138,16 @@ func (m *model) shownTab() int {
 }
 
 func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	defer m.trackLevels() // (after sessions: their levels as they made them)
-	defer m.sessions()    // (after look: a row looked at, its session's done seen)
-	defer m.look()        // (the row looked at, seen: see seen.go)
+	defer m.trackLevels() // after sessions: their levels as they made them
+	defer m.sessions()    // after look: a row looked at, its session's done seen
+	defer m.look()        // the row looked at, seen: see seen.go
 	switch msg.(type) {
-	case clockMsg, spinner.TickMsg, glowMsg, crewMsg: // (the shown tab as it was: see tabLines)
+	case clockMsg, spinner.TickMsg, glowMsg, crewMsg: // the shown tab as it was: see tabLines
 	default:
 		m.gen++
 	}
 	switch msg.(type) {
-	case palette, codeMsg, picMsg, tea.WindowSizeMsg: // (the colors, the images, a cell's size: all that's drawn with them)
+	case palette, codeMsg, picMsg, tea.WindowSizeMsg: // the colors, the images, a cell's size: all that's drawn with them
 		m.paints++
 	}
 	switch msg := msg.(type) {
@@ -1165,7 +1155,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.poolUpdate(msg)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		if pics.on { // (the font's size changed, maybe: the images' sizes with it)
+		if pics.on { // the font's size changed, maybe: the images' sizes with it
 			measureCells()
 			forgetRenders()
 		}
@@ -1225,7 +1215,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotViewSynced(msg)
 	case pendingChangedMsg:
 		return m, m.gotPendingChanged(msg)
-	case detailMsg: // (the next prefetch at once: not on the next second)
+	case detailMsg: // the next prefetch at once: not on the next second
 		m.gotDetails(msg)
 		return m, tea.Batch(m.fetchLogs(msg.key), m.rowBehind(msg.key), m.prefetchDetails())
 	case logsMsg:
@@ -1256,8 +1246,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
 		m.unspawned = m.readUnspawned()
-		return m, tea.Batch(m.fetchDetails(), m.pruneAcked(), m.pruneRefs(), m.showWanted(), m.showStarted()) // the one shown, its row changed (see setRows); the others prefetched
-	case notesMsg: // an agent wrote one (see watchNotes)
+		return m, tea.Batch(m.fetchDetails(), m.pruneAcked(), m.pruneRefs(), m.showWanted(), m.showStarted()) // the one shown, its row changed; the others prefetched
+	case notesMsg: // an agent wrote one
 		m.notes = msg
 		return m, nil
 	case palette: // the color scheme switched
@@ -1267,12 +1257,12 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		forgetRenders()
 		forgetCode()
-	case touchedMsg: // (an agent's change, see gotTouched)
+	case touchedMsg: // an agent's change, see gotTouched
 		return m, m.gotTouched(msg)
 	case settingsMsg:
-		s := settings.Load() // (mine, edited: at once)
+		s := settings.Load() // mine, edited: at once
 		m.noise, m.specs, m.shortNames = s.GitHub.Noise, s.SpecPatterns(), s.ShortNames()
-		if time.Since(m.ownSettings) < 2*time.Second { // deck's own (see pinSpaces): applied already
+		if time.Since(m.ownSettings) < 2*time.Second { // deck's own: applied already
 			return m, nil
 		}
 		if m.refreshing { // its trackers may have read them before: run again once over
@@ -1313,7 +1303,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotNotesSpawned(msg)
 	case spawnEndedMsg:
 		if at, ok := m.spawns[msg.key]; ok && at.Equal(msg.at) && !msg.underWay {
-			delete(m.spawns, msg.key) // none coming: why, told (see eggFor)
+			delete(m.spawns, msg.key) // none coming: why, told
 		}
 		m.unspawned = m.readUnspawned()
 	case doneMsg:
@@ -1327,7 +1317,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if msg.note != "" {
 			m.told("%s", msg.note)
 		}
-		if !msg.failed && msg.edit != nil { // on its row at once, until listed (see setRows)
+		if !msg.failed && msg.edit != nil { // on its row at once, until listed
 			if m.edits == nil {
 				m.edits = map[string]func(*board.Row){}
 			}
@@ -1341,11 +1331,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					msg.edit(r)
 				}
 			}
-			m.relist() // (the row edited, held: see keepHeld)
+			m.relist() // the row edited, held: see keepHeld
 		}
-		// About a row (see workOn): it refreshed alone, still held, else
-		// released. Its edit shown already (a ticket saved): done, released,
-		// the trackers catching up unseen, the edit held until they have
+		// About a row: it refreshed alone, still held, else released. Its
+		// edit shown already (a ticket saved): done, released, the trackers
+		// catching up unseen, the edit held until they have
 		if msg.failed || len(msg.rerun) == 0 {
 			m.release(msg.key)
 			return m, nil
@@ -1378,7 +1368,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.concerns(msg.row, msg.concerns)
 	case promptPlan:
 		return m, m.gotPromptPlan(msg)
-	case toldNote: // (its notification not shown: the bottom line)
+	case toldNote: // its notification not shown: the bottom line
 		if msg.failed {
 			m.warn("%s", msg.text)
 		} else {
@@ -1408,7 +1398,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.ask.skills, m.ask.told = msg, true
 		}
 	case skillsMsg:
-		if m.ask != nil && len(msg) > 0 && !m.ask.told { // (none told, its harness failing: those known kept)
+		if m.ask != nil && len(msg) > 0 && !m.ask.told { // none told, its harness failing: those known kept
 			m.ask.skills = msg
 			if m.skillsIn == nil {
 				m.skillsIn = map[string][]skill{}
@@ -1429,13 +1419,13 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.peekShown() != nil && m.confirm == nil {
 			return m, m.peekMouse(msg)
 		}
-		if m.picker != nil && !m.help && m.confirm == nil && (m.ask == nil || m.ask.pane) { // (as View shows it)
+		if m.picker != nil && !m.help && m.confirm == nil && (m.ask == nil || m.ask.pane) { // as View shows it
 			return m, m.pickerMouse(msg)
 		}
 		if open := m.clickPic(msg); open != nil {
 			return m, open
 		}
-		if m.wheel(msg) { // (fetched once it rests: see wheelRest)
+		if m.wheel(msg) { // fetched once it rests: see wheelRest
 			m.wheelSeq++
 			seq := m.wheelSeq
 			return m, tea.Tick(wheelRest, func(time.Time) tea.Msg { return wheelRestMsg(seq) })
@@ -1480,13 +1470,13 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	k := msg.String()
 	switch {
-	case k == "ctrl+c": // (a box discarded, see discard.go; q quits)
+	case k == "ctrl+c": // a box discarded, see discard.go; q quits
 		cmd, taken := m.cancelKey()
 		if !taken {
 			return m.interruptAgent()
 		}
 		return cmd
-	case k == "ctrl+s": // (whatever's open, left as it is: see nvim.go)
+	case k == "ctrl+s": // whatever's open, left as it is: see nvim.go
 		return m.gitKey()
 	case k == "ctrl+z":
 		if cmd, ok := m.undoDiscard(); ok {
@@ -1498,7 +1488,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.confirmKey(msg)
 	case m.answer != nil:
 		return m.answerKey(msg)
-	case m.ask != nil && m.ask.pane && m.inlineOn(m.selected()) == nil: // (its row gone from under it: closed, kept)
+	case m.ask != nil && m.ask.pane && m.inlineOn(m.selected()) == nil: // its row gone from under it: closed, kept
 		m.closeInline()
 		return nil
 	case m.ask != nil:
@@ -1533,7 +1523,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.searchKey(msg)
 	}
 
-	if m.chord == "" { // (line mode's keys, see lines.go; comment mode's, talk.go)
+	if m.chord == "" { // line mode's keys, see lines.go; comment mode's, talk.go
 		if cmd, ok := m.lineKey(k); ok {
 			return cmd
 		}
@@ -1559,14 +1549,14 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		case "za":
 			m.showDone = !m.showDone
 			m.refilter()
-		case "gg": // (the details full: their top)
-			if m.talkOn() { // (comment mode's: its first comment, see talkable)
+		case "gg": // the details full: their top
+			if m.talkOn() { // comment mode's: its first comment, see talkable
 				m.talkTo(talkFirst(m.paneStops, -1))
-			} else if m.lineOn() { // (line mode's: its first row, the file's head, see lines.go)
+			} else if m.lineOn() { // line mode's: its first row, the file's head, see lines.go
 				m.lines.at, m.lines.stop, m.lines.follow = 0, "", true
 			} else if m.full() {
 				m.detailEdge(false)
-				m.jumpHunk(-2) // (its first hunk marked, see hunks.go)
+				m.jumpHunk(-2) // its first hunk marked, see hunks.go
 			} else {
 				m.move(0)
 			}
@@ -1578,7 +1568,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	}
 
-	half := max(m.listHeight()/2, 1) // (a window a few lines high: a line still)
+	half := max(m.listHeight()/2, 1) // a window a few lines high: a line still
 	// The details full (tab): the moves move in them, as in a vim buffer;
 	// the jumps from row to row, nothing
 	if m.full() {
@@ -1591,7 +1581,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		case "G":
 			m.detailEdge(true)
-			m.jumpHunk(2) // (its last hunk marked, see hunks.go)
+			m.jumpHunk(2) // its last hunk marked, see hunks.go
 			return nil
 		case "ctrl+d", "ctrl+u":
 			for range half {
@@ -1602,19 +1592,19 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				}
 			}
 			return nil
-		case "þ", "ß": // (see hunks.go; the Agent tab: from prompt to prompt, see landPrompt)
+		case "þ", "ß":
 			dir := map[string]int{"þ": 1, "ß": -1}[k]
 			if m.shownTab() == tabAgent {
 				m.promptJump = dir
 			}
 			m.jumpHunk(dir)
 			return nil
-		case "ctrl+n", "ctrl+p": // a diff a file at a time: file to file (see focus.go); else a row still
-			if m.focused() && len(m.focusSpans) > 0 { // (files to show: the last one, none further, stays)
+		case "ctrl+n", "ctrl+p": // a diff a file at a time: file to file; else a row still
+			if m.focused() && len(m.focusSpans) > 0 { // files to show: the last one, none further, stays
 				m.stepFile(map[string]int{"ctrl+n": 1, "ctrl+p": -1}[k])
 				return nil
 			}
-		case "Þ", "ẞ": // (the list's sections: not full screen)
+		case "Þ", "ẞ": // the list's sections: not full screen
 			return nil
 		case "ctrl+k":
 			m.alternate(m.selected())
@@ -1624,12 +1614,12 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 	}
-	if t := tabOfKey(k); t >= 0 { // a tab by its kind, wherever its pill (see tabKeys)
+	if t := tabOfKey(k); t >= 0 { // a tab by its kind, wherever its pill
 		m.showTabKind(t)
 		return nil
 	}
 	switch k {
-	case "q", "à": // (à: my vim's; ctrl+c: whatever is open, see above)
+	case "q", "à": // à: my vim's; ctrl+c: whatever is open, see above
 		return m.quit()
 	case "esc": // the search's matches lit no more, else the filter cleared (full screen: kept, tab leaves it); never quits (q does)
 		if m.search.query != "" {
@@ -1638,7 +1628,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.filter.SetValue("")
 			m.refilter()
 		}
-	case "j", "down", "ctrl+n": // (j, k full screen: a line, see above; ctrl+n, ctrl+p: a row still, but on a file)
+	case "j", "down", "ctrl+n": // j, k full screen: a line, see above; ctrl+n, ctrl+p: a row still, but on a file
 		m.move(m.cursor + 1)
 	case "k", "up", "ctrl+p":
 		m.move(m.cursor - 1)
@@ -1652,7 +1642,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				}
 			}
 		}
-	case "g", "z", "y": // (a second key, see above)
+	case "g", "z", "y": // a second key, see above
 		m.chord = k
 	case "home", "end": // the details shown, to their top, their end; else the list, as gg, G
 		if m.detailShown() {
@@ -1667,7 +1657,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	case "c": // what's written on the tab shown: comment mode (Discussion, see talk.go), lines (Code, full screen: lines.go), its description (Overview: describe.go)
 		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() {
 			switch tab := m.shownTab(); {
-			case m.focused() && m.linesHere(r): // (a work's: notes for its agent, see worknotes.go)
+			case m.focused() && m.linesHere(r): // a work's: notes for its agent, see worknotes.go
 				return m.enterLines(r)
 			case tab == tabDiscussion:
 				return m.enterTalk()
@@ -1679,11 +1669,11 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() && m.shownTab() == tabDiscussion {
 			return m.newComment(r)
 		}
-	case "v": // my review submitted, or discarded (see submit.go)
+	case "v": // my review submitted, or discarded
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.submitReview(r)
 		}
-	case "s", "a", "p", "l", "P", "e": // its fields, whatever the row (see edit)
+	case "s", "a", "p", "l", "P", "e": // its fields, whatever the row
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.edit(k, r)
 		}
@@ -1703,32 +1693,32 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if m.detailShown() {
 			m.stepTab(map[string]int{"alt+tab": 1, "alt+shift+tab": -1}[k])
 		}
-	case "é", "?": // the details searched, on, back (see search.go; é: my vim's /)
+	case "é", "?": // the details searched, on, back
 		return m.openSearch(k == "?")
 	case "n", "N":
 		m.searchNext(map[string]int{"n": 1, "N": -1}[k])
-	case "ç": // the agents' worktrees (see worktrees.go)
+	case "ç": // the agents' worktrees
 		return m.openPool()
 	case "b", "u": // a view, again: the stages'
 		v := map[string]mode{"b": projectsMode, "u": nextMode}[k]
 		if m.mode == v {
 			v = stagesMode
 		}
-		m.detailFull = false // (another row: beside the list)
+		m.detailFull = false // another row: beside the list
 		same := m.sameIn(v, m.selected())
 		m.mode = v
-		m.refilter() // (the projects' view: linear-projects polled behind, see config/awesome/linear_projects.lua)
+		m.refilter() // the projects' view: linear-projects polled behind, see config/awesome/linear_projects.lua
 		for i, r := range m.visible {
 			if r.Key == same {
 				m.cursor = i
 			}
 		}
-		if v == nextMode { // (as super+u: on what needs me the most)
+		if v == nextMode { // as super+u: on what needs me the most
 			m.move(0)
 		}
 	case "I": // whatever the row
 		return m.promptProject()
-	case "A": // my note on it (see notes.go)
+	case "A": // my note on it
 		if r := m.selected(); r != nil {
 			return m.annotate(r)
 		}
@@ -1738,21 +1728,21 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		return m.filter.Focus()
 	case "r":
 		return m.refreshAll()
-	case "L": // Linear signed in again (see signin.go)
+	case "L": // Linear signed in again
 		return m.signIn()
-	case "alt+,", "ctrl+,": // (ctrl+,: kitty sends alt+, in deck, see editsettings.go)
+	case "alt+,", "ctrl+,": // ctrl+,: kitty sends alt+, in deck, see editsettings.go
 		return m.editSettings()
-	case "h": // (see noise.go; an agent's tools: see tools.go)
+	case "h":
 		if m.detailShown() && m.shownTab() == tabAgent {
 			m.toggleTools()
 			return nil
 		}
 		m.toggleNoise(m.selected())
-	case "w": // (see viewed.go)
+	case "w":
 		return m.toggleViewed(m.selected())
-	case "ctrl+k": // (full screen, see focus.go)
+	case "ctrl+k": // full screen, see focus.go
 		m.alternate(m.selected())
-	case "ctrl+t": // (see focus.go)
+	case "ctrl+t":
 		m.pickFile(m.selected())
 	default:
 		if r := m.selected(); r != nil {

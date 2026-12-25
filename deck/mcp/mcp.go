@@ -34,7 +34,7 @@ const Slots = 16
 
 const (
 	timeout   = 60 * time.Second
-	userAgent = "mcp-portal/1.0 (personal MCP client script)" // (mcp-portal's: the same client)
+	userAgent = "mcp-portal/1.0 (personal MCP client script)" // mcp-portal's: the same client
 	protocol  = "2025-06-18"
 )
 
@@ -214,7 +214,7 @@ func (s *session) take() error {
 
 func (s *session) release() {
 	if s.lock != nil {
-		s.lock.Close() // (its lock with it)
+		s.lock.Close() // its lock with it
 	}
 }
 

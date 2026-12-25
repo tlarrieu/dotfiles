@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 )
 
-// The harnesses' branding (see brand): built into deck, written out for
-// notify-send and paplay, which want files
+// The harnesses' branding: built into deck, written out for notify-send and
+// paplay, which want files
 //
 //go:embed assets
 var assets embed.FS

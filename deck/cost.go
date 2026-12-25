@@ -13,9 +13,8 @@ import (
 
 // What an agent of the daemon's cost, its session's whole, its subagents
 // with it, as Claude reckons it (not the bill): in the bottom line, its row
-// selected (see runsOn), as its last turn ended; asked, /cost in its
-// prompt: by model, in a dialog, the account's usage limits under it (see
-// limits.go)
+// selected, as its last turn ended; asked, /cost in its prompt: by model, in
+// a dialog, the account's usage limits under it (see limits.go)
 
 // money: dollars, as told ("": none to tell)
 func money(d float64) string {

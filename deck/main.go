@@ -1,8 +1,8 @@
-// deck: my agents, local work and pull requests (mine, and those waiting
-// on my review), the Sentry issues I follow and my Linear tickets, live.
-// Its rows come from the trackers (merge-queue, review-queue, local-work,
+// deck: my agents, local work and pull requests (mine, and those waiting on
+// my review), the Sentry issues I follow and my Linear tickets, live. Its
+// rows come from the trackers (merge-queue, review-queue, local-work,
 // sentry-issues, linear-issues, linear-projects) and agent-list, and reload
-// as their caches change (see board and watch)
+// as their caches change
 //
 // Usage: deck [--filter <words>] [--agents | --projects] [--next] [--demo]
 //
@@ -73,7 +73,7 @@ func main() {
 			os.Exit(commandHelp(args[:2]))
 		case (args[0] == "mcp-portal" || args[0] == "note" || args[0] == "agentd") && help.Asked(args[1:]):
 			os.Exit(commandHelp(args[:1]))
-		case args[0] == "agentd" && len(args) > 1 && args[1] != "claude" && help.Asked(args[2:]): // (claude --help: its own)
+		case args[0] == "agentd" && len(args) > 1 && args[1] != "claude" && help.Asked(args[2:]): // claude --help: its own
 			os.Exit(commandHelp(args[:1]))
 		}
 	}
@@ -109,9 +109,9 @@ func main() {
 		m.draftsDir = draftsDir()
 		m.drafts = loadDrafts(m.draftsDir)
 		m.ackedFile = ackedFile()
-		m.keptDir = keptDir() // (the details fetched last time: shown at once)
+		m.keptDir = keptDir() // the details fetched last time: shown at once
 		m.loadKept(m.keptDir, keptKeys(m))
-		m.seenFile = seenFile() // (what was seen before: over what's seen first here)
+		m.seenFile = seenFile() // what was seen before: over what's seen first here
 		for k, e := range loadSeen(m.seenFile) {
 			m.seen[k] = e
 		}
@@ -123,7 +123,7 @@ func main() {
 		m.notesDir = notesDir()
 		m.notes = loadNotes(m.notesDir)
 		m.levelsFile = levelsFile()
-		m.levelMarks = loadLevels(m.levelsFile) // (as seen before: over the board's first guesses)
+		m.levelMarks = loadLevels(m.levelsFile) // as seen before: over the board's first guesses
 		m.trackLevels()
 	}
 
@@ -146,7 +146,7 @@ func main() {
 			m.tab = -1
 			for i, n := range tabNames {
 				if strings.EqualFold(n, *detail) || i == tabDiscussion && strings.EqualFold(*detail, "threads") || i == tabDiff && strings.EqualFold(*detail, "diff") ||
-					i == tabMain && slices.ContainsFunc([]string{"pr", "checks", "description"}, func(s string) bool { return strings.EqualFold(*detail, s) }) { // (their old names)
+					i == tabMain && slices.ContainsFunc([]string{"pr", "checks", "description"}, func(s string) bool { return strings.EqualFold(*detail, s) }) { // their old names
 					m.tab = i
 				}
 			}
@@ -154,11 +154,11 @@ func main() {
 				fmt.Fprintln(os.Stderr, "deck: --detail takes agent, overview, discussion, code, pending or jobs")
 				os.Exit(2)
 			}
-			if r := m.selected(); r != nil { // (its row's, as chosen on it: see shownTab)
+			if r := m.selected(); r != nil { // its row's, as chosen on it: see shownTab
 				m.tabRow = r.Key
 			}
 		}
-		// Its code colored at once (see below)
+		// Its code colored at once
 		startCode()
 		if read := m.pollTranscript(); read != nil { // the Agent tab's, at once
 			m.Update(read())
@@ -192,14 +192,14 @@ func main() {
 		return
 	}
 
-	if os.Getenv("GOGC") == "" { // (each frame drawn, thrown away: collected half as often, a few MB more)
+	if os.Getenv("GOGC") == "" { // each frame drawn, thrown away: collected half as often, a few MB more
 		debug.SetGCPercent(200)
 	}
 	m.prefetch = !*demo
-	startPics() // (in kitty: images shown)
+	startPics() // in kitty: images shown
 	out := &cursorOutput{File: os.Stdout}
 	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(out))
-	if !*demo { // (it runs none)
+	if !*demo { // it runs none
 		give := lender(p, out)
 		m.exec, m.job = lend(give), jobRunner(give)
 		m.notify = notifier(agents.Outcome, func(n toldNote) { p.Send(n) })
@@ -209,13 +209,13 @@ func main() {
 	codes.wake = func() { p.Send(codeWantedMsg{}) }
 	pendingWatch.send = p.Send
 	go watchPalette(p)
-	if *next { // (once sized: see goNext's center)
+	if *next { // once sized: see goNext's center
 		go p.Send(nextMsg{top: true})
 	}
 	if !*demo {
-		defer writePid()() // (super+u's: see next.go)
+		defer writePid()() // super+u's: see next.go
 		go watchNext(p)
-		if asked := agents.TakeShown(); asked != "" { // (started for it: see show.go, project.go)
+		if asked := agents.TakeShown(); asked != "" { // started for it: see show.go, project.go
 			go p.Send(askedMsg(asked))
 		}
 		// local-work's cache lags: refreshed behind us, for the next look
@@ -226,10 +226,10 @@ func main() {
 		go watchNotes(p, m.notesDir)
 	}
 	_, err := p.Run()
-	for _, j := range m.nvims { // (told on q: see quit)
+	for _, j := range m.nvims { // told on q: see quit
 		j.hangUp()
 	}
-	m.flushSeen() // (those of the last second: kept too)
+	m.flushSeen() // those of the last second: kept too
 	m.flushLevels()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

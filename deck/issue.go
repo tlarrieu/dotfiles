@@ -95,14 +95,13 @@ func (m *model) gotIssue(msg issueMsg) {
 	m.issues[msg.id] = msg.ev
 }
 
-// issuePane: the detail pane of a Sentry issue's row: its Issue tab, and
-// its agent's (see agentTab) once one is on it, on pills as the others'
-// (see viewDetail)
+// issuePane: the detail pane of a Sentry issue's row: its Issue tab, and its
+// agent's once one is on it, on pills as the others'
 func (m *model) issuePane(r *board.Row, width, height int) string {
 	return m.pane(r, []paneTab{{tabMain, "Issue", func() []string {
 		ev := m.issues[r.Issue.ID]
 		build := func() []string { return issueTab(r, ev, width, m.now, m.spin.View()) }
-		if ev == nil || ev.at.IsZero() && !ev.static { // (its spinner in it, each frame's)
+		if ev == nil || ev.at.IsZero() && !ev.static { // its spinner in it, each frame's
 			return build()
 		}
 		return m.tabLines(r.Key, tabMain, width, build)
@@ -119,8 +118,7 @@ const issueFrames = 5
 func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin string) []string {
 	is := r.Issue
 	var out []string
-	// Its facts, a card (see cardBox), as a ticket's: a cell in from its
-	// border
+	// Its facts, a card, as a ticket's: a cell in from its border
 	inner := max(width-4, 1)
 
 	// First, the exception's class, as Sentry names it, atop the card, a
@@ -207,7 +205,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	// said, under another
 	if len(is.PRs) > 0 {
 		out = append(out, cardRule)
-		for _, pr := range is.PRs { // (a link to it: a click opens it)
+		for _, pr := range is.PRs { // a link to it: a click opens it
 			repo, n, _ := strings.Cut(pr, "#")
 			out = append(out, prGlyph("")+" "+hyperlink(cut("#"+n, max(inner-2, 1)), "https://github.com/"+repo+"/pull/"+n))
 		}
@@ -277,13 +275,12 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	if len(frames) > 0 {
 		card = append(append(card, cardRule), frames...)
 	}
-	return append(cardBox(card, width), after...) // (its border room enough, as a ticket's)
+	return append(cardBox(card, width), after...) // its border room enough, as a ticket's
 }
 
-// codeLines: the code around where a frame is (see frame's Context),
-// numbered, its own line strong, an accent bar before it; indented as
-// little as it can be (each line's common indent left out), cut to fit.
-// None known: none
+// codeLines: the code around where a frame is, numbered, its own line
+// strong, an accent bar before it; indented as little as it can be (each
+// line's common indent left out), cut to fit. None known: none
 func codeLines(f frame, width int) []string {
 	if len(f.Context) == 0 {
 		return nil
@@ -318,8 +315,8 @@ func ago(t time.Time, now time.Time) string {
 }
 
 // issueHome: frames an agent on the issue starts: its project's clone (the
-// main one, of a worktree), in a worktree of its own (see agent-spawn).
-// "" (said why): none here
+// main one, of a worktree), in a worktree of its own. "" (said why): none
+// here
 func (m *model) issueHome(r *board.Row) string {
 	if r.Home == "" || !dirExists(r.Home) {
 		m.say("No clone of %s here for an agent to work in (o: its page on Sentry)", r.Issue.Project)
@@ -328,9 +325,8 @@ func (m *model) issueHome(r *board.Row) string {
 	return m.mainClone(r.Home)
 }
 
-// spawnOnIssue: an agent on the issue, on its first prompt, told about it
-// (see issueContext), on its row (see board.IssueKey), fresh (see
-// spawnFresh: not wherever my checkout happens to be)
+// spawnOnIssue: an agent on the issue, on its first prompt, told about it,
+// on its row, fresh (see spawnFresh: not wherever my checkout happens to be)
 func (m *model) spawnOnIssue(r *board.Row, home, prompt string) tea.Cmd {
 	return m.spawnFresh(r, home, r.Issue.Short, prompt, "AGENT_PR="+board.IssueKey(r.Issue.ID),
 		"AGENT_CONTEXT="+issueContext(r, m.issues[r.Issue.ID]))

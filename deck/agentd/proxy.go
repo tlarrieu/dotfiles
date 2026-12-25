@@ -33,7 +33,7 @@ func proxied(args []string, last func() string) (Request, bool, error) {
 	continued := false
 	for i := 0; i < len(args); i++ {
 		name, value, joined := strings.Cut(args[i], "=")
-		take := func() bool { // (its value: after =, else the next one)
+		take := func() bool { // its value: after =, else the next one
 			if !joined && i+1 < len(args) {
 				i++
 				value, joined = args[i], true
@@ -47,7 +47,7 @@ func proxied(args []string, last func() string) (Request, bool, error) {
 		case args[i] == "-c", args[i] == "--continue":
 			continued = true
 		case name == "-r", name == "--resume":
-			if !take() || !sessionID.MatchString(value) { // (its picker, a session by its name)
+			if !take() || !sessionID.MatchString(value) { // its picker, a session by its name
 				return q, false, nil
 			}
 			q.Resume = value
@@ -55,7 +55,7 @@ func proxied(args []string, last func() string) (Request, bool, error) {
 			if !take() {
 				return q, false, nil
 			}
-			if value != "" { // (a script's variable, unset)
+			if value != "" { // a script's variable, unset
 				q.Args = append(q.Args, name, value)
 			}
 		case strings.HasPrefix(args[i], "-"):

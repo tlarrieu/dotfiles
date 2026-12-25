@@ -19,16 +19,15 @@ import (
 	"deck/source"
 )
 
-// The projects' view's: my Linear projects and my teams' boards, their
-// open tickets (see board.Spaces), and what to do with one: its status
-// (s), its priority (p), take it or leave it (a), its labels (l), its
-// project (P); in the stages' view too, on a ticket's row. Each saved through
-// linear_save, on its row at once (see doneMsg's edit), the trackers
-// asked again: linear-projects for it alone (--ticket), linear-issues
-// whole (what's mine changes)
+// The projects' view's: my Linear projects and my teams' boards, their open
+// tickets, and what to do with one: its status (s), its priority (p), take
+// it or leave it (a), its labels (l), its project (P); in the stages' view
+// too, on a ticket's row. Each saved through linear_save, on its row at
+// once, the trackers asked again: linear-projects for it alone (--ticket),
+// linear-issues whole (what's mine changes)
 
-// saveTicket: fields saved on r's ticket (see linear_save), done its
-// note, edit on its row at once
+// saveTicket: fields saved on r's ticket, done its note, edit on its row at
+// once
 func (m *model) saveTicket(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
 	data, _ := json.Marshal(fields)
 	id := r.Ticket.ID
@@ -44,9 +43,8 @@ func (m *model) assign(r *board.Row) tea.Cmd {
 	return m.withList(r, "members", "members", m.openMembers)
 }
 
-// s: its status, picked among its team's (see linear_states), in Linear's
-// order, each with its face; its own marked, the cursor on it (picked:
-// nothing changes)
+// s: its status, picked among its team's, in Linear's order, each with its
+// face; its own marked, the cursor on it (picked: nothing changes)
 func (m *model) setStatus(r *board.Row) tea.Cmd {
 	return m.withList(r, "states", "statuses", m.openStates)
 }
@@ -56,7 +54,7 @@ func (m *model) openStates(r *board.Row, lines []string) {
 	types := map[string]string{} // a status's type, by its id
 	sel := 0
 	lines = slices.Clone(lines)
-	slices.SortStableFunc(lines, func(a, b string) int { // (in Linear's order, see StateRank: a list kept from before too)
+	slices.SortStableFunc(lines, func(a, b string) int { // in Linear's order, see StateRank: a list kept from before too
 		fa, fb := strings.Split(a, "\t"), strings.Split(b, "\t")
 		if len(fa) < 3 || len(fb) < 3 {
 			return 0
@@ -79,7 +77,7 @@ func (m *model) openStates(r *board.Row, lines []string) {
 	m.picker = newPicker(r, headed("status on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "now" {
-			return nil // (as it is)
+			return nil // as it is
 		}
 		typ := types[to.value]
 		return m.saveTicket(r, to.label+" now", map[string]any{"state": to.value}, func(r *board.Row) {
@@ -114,7 +112,7 @@ func (m *model) setPriority(r *board.Row) tea.Cmd {
 	m.picker = newPicker(r, headed("priority on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "now" {
-			return nil // (as it is)
+			return nil // as it is
 		}
 		n, _ := strconv.Atoi(to.value)
 		return m.saveTicket(r, lower(to.label)+" now", map[string]any{"priority": n}, func(r *board.Row) {
@@ -139,7 +137,7 @@ func faceGlyph(name string) string {
 // noOne: the No one item's value (null, saved)
 const noOne = "-"
 
-// agentPick: an agent's item's value, before its id (see openMembers)
+// agentPick: an agent's item's value, before its id
 const agentPick = "agent:"
 
 func (m *model) openMembers(r *board.Row, lines []string) {
@@ -184,9 +182,9 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 	m.picker = newPicker(r, headed("assignee on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "assigned" {
-			return nil // (as it is)
+			return nil // as it is
 		}
-		if id, ok := strings.CutPrefix(to.value, agentPick); ok { // (whose it is: as it was)
+		if id, ok := strings.CutPrefix(to.value, agentPick); ok { // whose it is: as it was
 			return m.saveTicket(r, "delegated to "+to.label, map[string]any{"delegate": id}, func(r *board.Row) { r.Ticket.Delegate = to.label })
 		}
 		var assignee any = to.value // an id, "me"; No one: null
@@ -213,8 +211,8 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 // see listsDir); older, it's used still, asked again behind its picker
 const listsFresh = 24 * time.Hour
 
-// listFns: each list's helper (see deck/linear), a team its
-// argument; its lines, as the function prints them
+// listFns: each list's helper, a team its argument; its lines, as the
+// function prints them
 var listFns = map[string]string{"labels": "linear_labels", "members": "linear_members", "states": "linear_states",
 	"assignees": "sentry_assignees", reviewersList: "github_people"}
 
@@ -244,7 +242,7 @@ func (m *model) cachedList(kind, team string) ([]string, bool) {
 	if !ok && m.listsDir != "" {
 		file := filepath.Join(m.listsDir, kind, url.PathEscape(team))
 		if data, err := os.ReadFile(file); err == nil {
-			var at time.Time // (gone since: as old as can be, refetched)
+			var at time.Time // gone since: as old as can be, refetched
 			if info, err := os.Stat(file); err == nil {
 				at = info.ModTime()
 			}
@@ -302,8 +300,8 @@ func (m *model) withList(r *board.Row, kind, what string, open func(*board.Row, 
 	})
 }
 
-// l: its labels, picked among its team's (see linear_labels): those
-// checked added, those unchecked removed
+// l: its labels, picked among its team's: those checked added, those
+// unchecked removed
 func (m *model) labels(r *board.Row) tea.Cmd {
 	return m.withList(r, "labels", "labels", m.openLabels)
 }
@@ -339,7 +337,7 @@ func (m *model) warmLists(all bool) tea.Cmd {
 			break
 		}
 	}
-	orgs := map[string]bool{} // GitHub's teams and people, by the organizations of the pull requests listed (see requestReviews)
+	orgs := map[string]bool{} // GitHub's teams and people, by the organizations of the pull requests listed
 	for _, r := range m.rows {
 		if prRow(r) && prOrg(r) != "" && !orgs[prOrg(r)] {
 			orgs[prOrg(r)] = true
@@ -367,7 +365,7 @@ func (m *model) readBehind(kind, team string) tea.Cmd {
 	m.listsReading[kind+"/"+team] = true
 	return func() tea.Msg {
 		lines, err := m.readList(kind, team)
-		return listMsg{kind: kind, team: team, lines: lines, failed: err != nil} // (failing: the one kept does)
+		return listMsg{kind: kind, team: team, lines: lines, failed: err != nil} // failing: the one kept does
 	}
 }
 
@@ -378,7 +376,7 @@ type listMsg struct {
 	kind, team string
 	lines      []string
 	open       func(*board.Row, []string)
-	failed     bool // read behind (see readBehind), and failed: nothing kept
+	failed     bool // read behind, and failed: nothing kept
 }
 
 func (m *model) gotList(msg listMsg) tea.Cmd {
@@ -389,11 +387,11 @@ func (m *model) gotList(msg listMsg) tea.Cmd {
 		return nil
 	}
 	m.keepList(msg.kind, msg.team, teamList{msg.lines, time.Now()}, true)
-	if msg.row == nil { // (read behind: the picker open on it, if any, on it now)
+	if msg.row == nil { // read behind: the picker open on it, if any, on it now
 		m.refill(msg.kind+"/"+msg.team, msg.lines)
 	}
 	if msg.row != nil {
-		m.release(syncKey(msg.row)) // read (see withList), kept: its key opens it at once
+		m.release(syncKey(msg.row)) // read, kept: its key opens it at once
 		if !m.dialogOpen(msg.row.Label() + "'s " + msg.kind) {
 			msg.open(msg.row, msg.lines)
 		}
@@ -401,10 +399,10 @@ func (m *model) gotList(msg listMsg) tea.Cmd {
 	return nil
 }
 
-// openLabels: the picker, its ticket's labels checked (those its team's
-// list lacks too: a workspace's archived since, say). Those on its team's
-// tickets listed (see used) first, the most used first; the others (some
-// hundreds, the workspace's) found typing
+// openLabels: the picker, its ticket's labels checked (those its team's list
+// lacks too: a workspace's archived since, say). Those on its team's tickets
+// listed first, the most used first; the others (some hundreds, the
+// workspace's) found typing
 func (m *model) openLabels(r *board.Row, labels []string) {
 	had := map[string]bool{}
 	for _, l := range r.Ticket.Labels {
@@ -479,12 +477,11 @@ func labelNote(add, remove []string) string {
 	return strings.Join(parts, " ")
 }
 
-// P: its project, picked among my projects (see board.Spaces), or none:
-// its team's board then
+// P: its project, picked among my projects, or none: its team's board then
 func (m *model) moveTicket(r *board.Row) tea.Cmd {
 	var items []pickItem
 	for _, s := range m.status.Spaces {
-		if !s.Team && s.Name != r.Ticket.Project { // (its own: in the title)
+		if !s.Team && s.Name != r.Ticket.Project { // its own: in the title
 			items = append(items, pickItem{label: s.Name, value: s.ID, note: s.State})
 		}
 	}
@@ -510,7 +507,7 @@ func (m *model) moveTicket(r *board.Row) tea.Cmd {
 			if to.value != "" {
 				r.Ticket.Project = to.label
 			}
-			if r.Group != board.Projects { // (in the stages' view: where it was, under its work)
+			if r.Group != board.Projects { // in the stages' view: where it was, under its work
 				return
 			}
 			// Out of its parent's space, under nothing; to a board not

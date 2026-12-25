@@ -108,7 +108,7 @@ func watchDirs(dirs []string, changed func()) (stop func()) {
 					return
 				}
 				settle.Reset(pendingSettle)
-			case <-w.Errors: // (overflow: fetched again all the same)
+			case <-w.Errors: // overflow: fetched again all the same
 				settle.Reset(pendingSettle)
 			case <-settle.C:
 				changed()

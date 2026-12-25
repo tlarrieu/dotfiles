@@ -16,7 +16,7 @@ import (
 
 func init() { Trackers["review-queue"] = reviewQueue }
 
-// reviewHeader: review-queue's records' fields (see deck help review-queue)
+// reviewHeader: review-queue's records' fields
 const reviewHeader = "#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts\tchanged"
 
 // reviewSelection: what review-queue reads of each pull request
@@ -121,7 +121,7 @@ func reviewQueue(t *T, args []string) int {
 	var rows []row
 	for i := range prs {
 		p := &prs[i]
-		if p.State != "OPEN" { // (the search lags behind, listing one merged, or closed, moments ago)
+		if p.State != "OPEN" { // the search lags behind, listing one merged, or closed, moments ago
 			continue
 		}
 		var changed *string
@@ -210,13 +210,13 @@ func reviewQueue(t *T, args []string) int {
 	for _, r := range rows {
 		f := r.fields
 		repo, number, author, additions, deletions, url, title, team, changed := f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[11], f[17]
-		if team != "-" { // (team ones: listed, no more)
+		if team != "-" { // team ones: listed, no more
 			continue
 		}
 		key := repo + "#" + number + "@" + f[0]
 		keys = append(keys, key)
 		waited := now - r.at
-		if mark(key) && !firstRun && waited < int64(remindAfter.Seconds()) { // (first run: no flood for the backlog)
+		if mark(key) && !firstRun && waited < int64(remindAfter.Seconds()) { // first run: no flood for the backlog
 			what := "Review requested by"
 			if changed == "yes" {
 				what = "Changed since your review by"
