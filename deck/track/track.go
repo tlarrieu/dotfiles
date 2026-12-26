@@ -343,7 +343,7 @@ const notifyScript = `app=$1 urgency=$2 title=$3 body=$4 url=$5 repo=$6 number=$
 func Notify(app, urgency, title, body, url, repo string, number int) {
 	args := []string{"-f", "sh", "-c", notifyScript, "sh", app, urgency, title, body, url, "-", "-", source.Bin()}
 	if repo != "" {
-		args[9], args[10] = repo, fmt.Sprint(number)
+		args[10], args[11] = repo, fmt.Sprint(number)
 		args = append(args, "--action=fix=Fix with an agent")
 	}
 	_ = exec.Command("setsid", args...).Run() // setsid -f: forks, returns at once
