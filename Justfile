@@ -32,6 +32,7 @@ alias ln := links
 [group("config/links"), doc("link configuration files into ~/.config/ (and override)")]
 links: (pending "configuration: linking files...") && (success "configuration: done.") coloriage
   #!/usr/bin/env bash
+  set -euo pipefail
   shopt -s dotglob # include hidden files in globbing
 
   # Drop the links in <dir> to what's gone from <source> (renamed or deleted here): dangling, they'd stay forever
@@ -64,7 +65,7 @@ links: (pending "configuration: linking files...") && (success "configuration: d
 
 [group("config/links"), doc("link X11 configuration files into /etc/X11/ (and override)")]
 @X11: (pending "X11: linking files...") && (success "X11: done.")
-  for name in xorg.conf.d/*; do sudo ln -rsfFT $name /etc/X11/$name; done
+  for name in xorg.conf.d/*; do sudo ln -rsfFT $name /etc/X11/$name || exit 1; done
 
 alias c := coloriage
 [group("config/links"), doc("build coloriage tool")]
@@ -91,6 +92,7 @@ alias pkg := packages
 [group("system"), doc("install dependencies and single packages")]
 packages: (pending "packages: installing...") && (success "packages: done.")
   #!/usr/bin/env bash
+  set -euo pipefail
   if builtin type -P pacman > /dev/null; then # Arch Linux
     just success "Arch Linux detected, installing packages with yay..."
     sudo pacman -S --color always --needed --noconfirm yay
@@ -112,25 +114,31 @@ packages: (pending "packages: installing...") && (success "packages: done.")
 [group("deps/prebuilt"), doc("install tree-sitter")]
 tree-sitter: (pending "tree-sitter: downloading...") && (success "tree-sitter: done.")
   #!/usr/bin/env bash
+  set -euo pipefail
   VERSION="v0.26.8"
   ZIPNAME="tree-sitter-cli-linux-x64.zip"
   SOURCE="https://github.com/tree-sitter/tree-sitter/releases/download/$VERSION/$ZIPNAME"
   TARGET="$HOME/.local/share/tree-sitter/$VERSION"
   BIN="tree-sitter"
   [ -d "$TARGET" ] && exit 0
-  mkdir -p $TARGET
+  mkdir -p "$TARGET" ~/bin
+  trap 'rm -rf "$TARGET"' ERR # left half installed, it would pass for done next time
   if ! wget --quiet $SOURCE -O "$TARGET/$ZIPNAME"; then
     just error "tree-sitter: download failed."
     rm -rf $TARGET
     exit 1
   fi
   cd $TARGET
-  unzip $ZIPNAME > /dev/null && rm $ZIPNAME && chmod +x $BIN && ln -rsfFT $BIN ~/bin/$BIN
+  unzip $ZIPNAME > /dev/null
+  rm $ZIPNAME
+  chmod +x $BIN
+  ln -rsfFT $BIN ~/bin/$BIN
 
 alias nvim := neovim
 [group("deps/sources"), doc("build neovim from sources")]
 neovim: (pending "neovim: building...") tree-sitter (clone "neovim/neovim" "~/git/neovim") && (success "neovim: done.")
   #!/usr/bin/env bash
+  set -euo pipefail
   cd ~/git/neovim
   git fetch --tags --force
   git checkout stable
@@ -147,6 +155,7 @@ neovim: (pending "neovim: building...") tree-sitter (clone "neovim/neovim" "~/gi
 [group("deps/sources"), doc("build awesome from sources")]
 awesome: (pending "awesome: building...") (clone "awesomewm/awesome" "~/git/awesome") && (success "awesome: done.")
   #!/usr/bin/env bash
+  set -euo pipefail
   cd ~/git/awesome
   git clean -f
   git checkout .
@@ -158,6 +167,7 @@ awesome: (pending "awesome: building...") (clone "awesomewm/awesome" "~/git/awes
 [group("deps/sources"), doc("build picom from sources")]
 picom: (pending "picom: building...") (clone "yshui/picom" "~/git/picom") && (success "picom: done.")
   #!/usr/bin/env bash
+  set -euo pipefail
   cd ~/git/picom
   meson setup --buildtype=release build
   ninja -C build
@@ -166,6 +176,7 @@ picom: (pending "picom: building...") (clone "yshui/picom" "~/git/picom") && (su
 [group("deps/sources"), doc("build kitty from sources")]
 kitty: (pending "kitty: building...") (clone "kovidgoyal/kitty" "~/git/kitty") && (success "kitty: done.")
   #!/usr/bin/env bash
+  set -euo pipefail
   cd ~/git/kitty
   git fetch --tags --force
   git checkout v0.48.2
@@ -176,6 +187,7 @@ kitty: (pending "kitty: building...") (clone "kovidgoyal/kitty" "~/git/kitty") &
 [group("deps/sources"), doc("build nsxiv from sources")]
 nsxiv: (pending "nsxiv: building...") (clone "nsxiv/nsxiv" "~/git/nsxiv") && (success "nsxiv: done.")
   #!/usr/bin/env bash
+  set -euo pipefail
   cd ~/git/nsxiv
   ln -sf ~/git/dotfiles/build/nsxiv/config.h ~/git/nsxiv/config.h
   make
@@ -184,6 +196,7 @@ nsxiv: (pending "nsxiv: building...") (clone "nsxiv/nsxiv" "~/git/nsxiv") && (su
 [group("system"), doc("install fonts (Caskaydia Cove)")]
 fonts:
   #!/usr/bin/env bash
+  set -euo pipefail
   ZIPNAME="CascadiaCode.zip"
   TMP="/tmp/$ZIPNAME"
   DIR="$HOME/.fonts/CaskaydiaCove"
@@ -216,6 +229,7 @@ crontab:
   crontab > /dev/null <<-CRONTAB
   DISPLAY=:0
   DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+  PATH=/usr/bin:/bin:/snap/bin:$HOME/apps
 
   0 19 * * * ~/git/dotfiles/coloriage/coloriage set dark
   0 9 * * * ~/git/dotfiles/coloriage/coloriage set light
@@ -225,21 +239,21 @@ crontab:
 repos: curriculum neorg rss accounting
 
 [group("other/repos"), doc("clone curriculum")]
-curriculum: (clone "tlarrieu/curriculum" "~/Documents/curriculum" "git://")
+curriculum: (clone "tlarrieu/curriculum" "~/Documents/curriculum" "ssh://git@")
 
 [group("other/repos"), doc("clone personal wiki")]
-neorg: (clone "tlarrieu/notes" "~/.neorg" "git://")
+neorg: (clone "tlarrieu/notes" "~/.neorg" "ssh://git@")
 
 [group("other/repos"), doc("clone RSS streams")]
-rss: (clone "tlarrieu/rss" "~/git/rss" "git://")
+rss: (clone "tlarrieu/rss" "~/git/rss" "ssh://git@")
   cd ~/git/rss && just link
 
 [group("other/repos"), doc("clone accounting ledgers")]
-accounting: (clone "tlarrieu/accounting" "~/git/accounting" "git://")
+accounting: (clone "tlarrieu/accounting" "~/git/accounting" "ssh://git@")
   cd ~/git/accounting && just link
 
 [group("other/repos"), doc("clone finances app")]
-finances: (clone "tlarrieu/finances" "~/dev/finances" "git://")
+finances: (clone "tlarrieu/finances" "~/dev/finances" "ssh://git@")
   cd ~/dev/finances && just build
 
 # ------------------------------------------------------------------------------
