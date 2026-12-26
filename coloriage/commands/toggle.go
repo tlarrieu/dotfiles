@@ -73,10 +73,28 @@ func getMode() string {
 }
 
 func gtkTheme(mode string) string {
+	theme, fallback := "Nightfox-Light", "Adwaita"
 	if mode == "dark" {
-		return "Nordic"
+		theme, fallback = "Nordic", "Adwaita-dark"
 	}
-	return "Nightfox-Light"
+	if gtkThemeInstalled(theme) {
+		return theme
+	}
+	return fallback
+}
+
+func gtkThemeInstalled(name string) bool {
+	homedir, _ := os.UserHomeDir()
+	for _, dir := range []string{
+		filepath.Join(homedir, ".themes"),
+		filepath.Join(homedir, ".local", "share", "themes"),
+		"/usr/share/themes",
+	} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func invert(mode string) string {
