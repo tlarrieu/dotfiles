@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 notify-send "Bringing Wi-Fi configuration up..."
 nmcli radio wifi on
 
