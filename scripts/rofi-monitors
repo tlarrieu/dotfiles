@@ -1,7 +1,7 @@
 #!/bin/bash
 XRANDR=$(which xrandr)
 
-MONITORS=( "$( ${XRANDR} | awk '( $2 == "connected" ){ print $1 }' )" )
+mapfile -t MONITORS < <(${XRANDR} | awk '( $2 == "connected" ){ print $1 }')
 NUM_MONITORS=${#MONITORS[@]}
 COMMANDS=()
 
