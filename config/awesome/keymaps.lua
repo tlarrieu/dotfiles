@@ -135,11 +135,6 @@ local keyboard = {
       props = { instance = 'meet' },
       signal = spawner.actions.JUMP,
     }),
-    spawner.key({ super, shift }, 'd', {
-      app = spawner.shell('documentation'),
-      props = { instance = 'documentation' },
-      signal = spawner.actions.JUMP,
-    }),
     spawner.key({ super, ctrl }, 'a', {
       app = spawner.shell('linear'),
       props = { instance = 'linear.app' },
