@@ -8,7 +8,7 @@ vim.api.nvim_create_autocmd('BufWritePost', {
 })
 
 -- Balance splits size upon changing host window size
-vim.api.nvim_create_autocmd('VimResized', { callback = function() vim.api.nvim_input('<esc><c-w>=') end })
+vim.api.nvim_create_autocmd('VimResized', { callback = function() vim.cmd.wincmd('=') end })
 
 -- Do not show listchars on certain filetypes. On BufWinEnter too: a plugin may set a buffer's filetype before opening
 -- a window on it (codediff's explorer), FileType then firing with another window current
