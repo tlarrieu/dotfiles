@@ -1,6 +1,9 @@
 local beautiful = require('beautiful')
 local naughty = require('naughty')
 
+-- Our presets in naughty's mapping, by app name: a theme switch gives them new colors, in place
+local presets = {}
+
 return {
   config = function()
     local colors = loadfile(os.getenv('HOME') .. '/.config/awesome/colors/' .. require('mode').current() .. '.lua')()
@@ -86,7 +89,11 @@ return {
       if settings.color then
         preset.border_width, preset.bg, preset.fg = 0, settings.color.dim, settings.color.base
       end
-      table.insert(require('naughty.dbus').config.mapping, { { appname = appname }, preset })
+      if not presets[appname] then
+        presets[appname] = { { appname = appname } }
+        table.insert(require('naughty.dbus').config.mapping, presets[appname])
+      end
+      presets[appname][2] = preset
     end
   end
 }

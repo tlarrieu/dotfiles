@@ -90,86 +90,91 @@ local content = function(n)
   return layout
 end
 
+local options
+
+local padding = function(position)
+  return setmetatable(options.padding[position] or {}, { __index = options.padding.base })
+end
+
+-- Shown popups, per screen then position, from the edge inwards
+local stacks = setmetatable({}, { __mode = 'k' })
+local stack = function(s, position)
+  stacks[s] = stacks[s] or {}
+  stacks[s][position] = stacks[s][position] or {}
+  return stacks[s][position]
+end
+
+local restack = function(s, position)
+  if not s.valid then return end
+  local area = s.workarea
+  local pad = padding(position)
+  local offset = 0
+  for _, popup in ipairs(stack(s, position)) do
+    local border = 2 * (popup.border_width or 0)
+    local width, height = popup.width + border, popup.height + border
+    local x
+    if position:match('left') then
+      x = area.x + pad.left
+    elseif position:match('right') then
+      x = area.x + area.width - width - pad.right
+    else
+      x = area.x + math.floor((area.width - width) / 2)
+    end
+    local y = position:match('top')
+        and area.y + pad.top + offset
+        or area.y + area.height - pad.bottom - offset - height
+    if popup.x ~= x or popup.y ~= y then popup:geometry({ x = x, y = y }) end
+    offset = offset + height + options.spacing
+  end
+end
+
+local display = function(n)
+  local s = n.screen or awful.screen.focused()
+  local position = n.position or 'top_right'
+  local popup = awful.popup({
+    type = 'notification',
+    ontop = true,
+    visible = false,
+    screen = s,
+    placement = false, -- we place it ourselves
+    maximum_width = n.max_width or beautiful.notification_max_width,
+    bg = n.bg or beautiful.notification_bg,
+    fg = n.fg or beautiful.notification_fg,
+    border_width = n.border_width or beautiful.notification_border_width or 0,
+    border_color = n.border_color or beautiful.notification_border_color,
+    shape = n.shape or beautiful.notification_shape,
+    opacity = n.opacity,
+    widget = content(n),
+  })
+
+  table.insert(stack(s, position), popup)
+  -- Resized (its text changed, e.g. replaced through its id), or another one went away
+  popup:connect_signal('property::width', function() restack(s, position) end)
+  popup:connect_signal('property::height', function() restack(s, position) end)
+
+  n:connect_signal('destroyed', function()
+    popup.visible = false
+    local popups = stack(s, position)
+    for i, p in ipairs(popups) do
+      if p == popup then
+        table.remove(popups, i)
+        break
+      end
+    end
+    restack(s, position)
+  end)
+
+  popup:_apply_size_now()
+  restack(s, position)
+  popup.visible = true
+end
+
 return {
   -- padding: distance to the screen's edges, by side ({ top, bottom, left, right }): base for every position,
   -- overridden by position (e.g. bottom_right = { bottom = 12 }); spacing: between notifications
-  config = function(options)
-    local spacing = options.spacing
-    local padding = function(position)
-      return setmetatable(options.padding[position] or {}, { __index = options.padding.base })
-    end
-
-    -- Shown popups, per screen then position, from the edge inwards
-    local stacks = setmetatable({}, { __mode = 'k' })
-    local stack = function(s, position)
-      stacks[s] = stacks[s] or {}
-      stacks[s][position] = stacks[s][position] or {}
-      return stacks[s][position]
-    end
-
-    local restack = function(s, position)
-      if not s.valid then return end
-      local area = s.workarea
-      local pad = padding(position)
-      local offset = 0
-      for _, popup in ipairs(stack(s, position)) do
-        local border = 2 * (popup.border_width or 0)
-        local width, height = popup.width + border, popup.height + border
-        local x
-        if position:match('left') then
-          x = area.x + pad.left
-        elseif position:match('right') then
-          x = area.x + area.width - width - pad.right
-        else
-          x = area.x + math.floor((area.width - width) / 2)
-        end
-        local y = position:match('top')
-            and area.y + pad.top + offset
-            or area.y + area.height - pad.bottom - offset - height
-        if popup.x ~= x or popup.y ~= y then popup:geometry({ x = x, y = y }) end
-        offset = offset + height + spacing
-      end
-    end
-
-    naughty.connect_signal('request::display', function(n)
-      local s = n.screen or awful.screen.focused()
-      local position = n.position or 'top_right'
-      local popup = awful.popup({
-        type = 'notification',
-        ontop = true,
-        visible = false,
-        screen = s,
-        placement = false, -- we place it ourselves
-        maximum_width = n.max_width or beautiful.notification_max_width,
-        bg = n.bg or beautiful.notification_bg,
-        fg = n.fg or beautiful.notification_fg,
-        border_width = n.border_width or beautiful.notification_border_width or 0,
-        border_color = n.border_color or beautiful.notification_border_color,
-        shape = n.shape or beautiful.notification_shape,
-        opacity = n.opacity,
-        widget = content(n),
-      })
-
-      table.insert(stack(s, position), popup)
-      -- Resized (its text changed, e.g. replaced through its id), or another one went away
-      popup:connect_signal('property::width', function() restack(s, position) end)
-      popup:connect_signal('property::height', function() restack(s, position) end)
-
-      n:connect_signal('destroyed', function()
-        popup.visible = false
-        local popups = stack(s, position)
-        for i, p in ipairs(popups) do
-          if p == popup then
-            table.remove(popups, i)
-            break
-          end
-        end
-        restack(s, position)
-      end)
-
-      popup:_apply_size_now()
-      restack(s, position)
-      popup.visible = true
-    end)
+  config = function(opts)
+    -- Called again at each theme switch: a second handler would draw every notification twice
+    if not options then naughty.connect_signal('request::display', display) end
+    options = opts
   end,
 }
