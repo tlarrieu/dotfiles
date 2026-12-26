@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -286,8 +287,8 @@ func localWork(t *T, args []string) int {
 	}
 	_ = t.WriteCache(out)
 	var verdicts strings.Builder
-	for tip, v := range used {
-		verdicts.WriteString(tip + " " + v + "\n")
+	for _, tip := range slices.Sorted(maps.Keys(used)) { // in order: the same ones aren't written again
+		verdicts.WriteString(tip + " " + used[tip] + "\n")
 	}
 	_ = Replace(verdictsFile, verdicts.String())
 	t.PrintCache()

@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"deck/work"
@@ -46,5 +48,186 @@ func TestCountChanges(t *testing.T) {
 	countChanges(context.Background(), []string{dir}, into, func(string) bool { return false })
 	if c := into[dir]; c == nil || c.count != 2 || c.lines != (work.Changes{Added: 2, Changed: 1}) || c.at == 0 {
 		t.Errorf("%+v", c)
+	}
+}
+
+// localWorld: a clone of acme/api, main alone in it
+type localWorld struct {
+	*world
+	clone, dir string
+}
+
+func newLocalWorld(t *testing.T) *localWorld {
+	w := &localWorld{world: newWorld(t, `{"github": {"repos": ["acme/api", "acme/not-cloned"]}}`)}
+	w.clone, w.dir = filepath.Join(w.home, "dev", "api"), w.state("github", "local-work")
+	for _, who := range []string{"AUTHOR", "COMMITTER"} {
+		t.Setenv("GIT_"+who+"_NAME", "x")
+		t.Setenv("GIT_"+who+"_EMAIL", "x@x")
+	}
+	w.fakeDeck("")
+	origin := filepath.Join(w.home, "origin", "acme", "api.git")
+	w.git(w.home, "init", "-q", "--bare", "-b", "main", origin)
+	w.git(w.home, "init", "-q", "-b", "main", w.clone)
+	w.git(w.clone, "remote", "add", "origin", origin)
+	w.commit(w.clone, "readme", "hello\n")
+	w.git(w.clone, "push", "-qu", "origin", "main")
+	w.git(w.clone, "remote", "set-head", "origin", "main")
+	return w
+}
+
+func (w *localWorld) git(dir string, args ...string) string {
+	w.t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	if err != nil {
+		w.t.Fatalf("git %v: %s", args, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func (w *localWorld) commit(dir, file, data string) string {
+	w.t.Helper()
+	write(w.t, filepath.Join(dir, file), data)
+	w.git(dir, "add", file)
+	w.git(dir, "commit", "-qm", file)
+	return w.git(dir, "rev-parse", "HEAD")
+}
+
+// branch: off main, with a commit (a file of its name), main checked out again
+func (w *localWorld) branch(name string, pushed bool) {
+	w.t.Helper()
+	w.git(w.clone, "checkout", "-qb", name)
+	w.commit(w.clone, name, name+"\n")
+	if pushed {
+		w.git(w.clone, "push", "-qu", "origin", name)
+	}
+	w.git(w.clone, "checkout", "-q", "main")
+}
+
+func (w *localWorld) worktree(path string, args ...string) string {
+	w.t.Helper()
+	dir := filepath.Join(w.home, "dev", path)
+	w.git(w.clone, append([]string{"worktree", "add", "-q", dir}, args...)...)
+	return dir
+}
+
+func (w *localWorld) run(when string, told ...string) result {
+	w.t.Helper()
+	return w.fine(w.track("local-work"), when, told...)
+}
+
+func (w *localWorld) lists(when string, r result, names []string, want ...string) {
+	w.t.Helper()
+	got := r.columns(names...)
+	slices.Sort(got)
+	w.same(when, got, want...)
+}
+
+var branchState = []string{"branch", "upstream", "ahead"}
+
+func TestLocalWorkBranches(t *testing.T) {
+	w := newLocalWorld(t)
+	w.lists("nothing", w.run("nothing"), branchState)
+
+	w.branch("alone", false)
+	w.branch("ahead", true)
+	w.git(w.clone, "checkout", "-q", "ahead")
+	w.commit(w.clone, "more", "more\n")
+	w.git(w.clone, "checkout", "-q", "main")
+	for _, b := range []string{"open", "merged", "squashed", "told", "gone"} {
+		w.branch(b, true)
+	}
+	w.git(w.clone, "branch", "-q", "empty")
+
+	w.git(w.clone, "merge", "-q", "--no-ff", "--no-edit", "merged")
+	w.commit(w.clone, "squashed", "squashed\n")
+	w.git(w.clone, "push", "-q", "origin", "main", ":gone")
+	w.git(w.clone, "fetch", "-q", "--prune")
+	heads := w.state("github", "merge-queue", "merged-heads")
+	write(t, heads, "acme/api\ttold\t"+w.git(w.clone, "rev-parse", "told")+"\n")
+	w.lists("branches", w.run("branches"), branchState, "ahead yes 1", "alone none 1", "open yes 0")
+
+	write(t, heads, "acme/api\ttold\tanother\n")
+	w.lists("told merged at another commit", w.run("told"), branchState, "ahead yes 1", "alone none 1", "open yes 0", "told yes 0")
+	w.commit(w.clone, "open", "open\n")
+	w.git(w.clone, "push", "-q", "origin", "main")
+	w.lists("one squashed since", w.run("squashed"), branchState, "ahead yes 1", "alone none 1", "told yes 0")
+}
+
+func TestLocalWorkWorktrees(t *testing.T) {
+	w := newLocalWorld(t)
+	changed := []string{"branch", "worktree", "ahead", "changes", "lines"}
+	dirty := w.worktree("dirty", "-b", "dirty")
+	clean := w.worktree("clean", "-b", "clean")
+	stray := w.worktree("stray", "--detach")
+	w.lists("clean ones", w.run("clean"), changed)
+
+	write(t, filepath.Join(dirty, "readme"), "goodbye\n")
+	write(t, filepath.Join(dirty, "new"), "a\nb\n")
+	w.commit(stray, "stray", "x\n")
+	write(t, filepath.Join(w.clone, "readme"), "on main\n") // not told: no work of a branch's
+	w.lists("changed", w.run("changed"), changed, "- "+stray+" 1 0 -", "dirty "+dirty+" 0 2 2/1/0")
+
+	w.commit(w.clone, "mine", "x\n")
+	w.lists("commits on main: not told either", w.run("main"), []string{"branch"}, "-", "dirty")
+
+	w.git(w.clone, "worktree", "remove", clean)
+	w.git(w.clone, "branch", "-q", "saved", w.git(stray, "rev-parse", "HEAD"))
+	w.lists("the stray commit on a branch since", w.run("saved"), []string{"branch", "worktree"}, "dirty "+dirty, "saved -")
+}
+
+func TestLocalWorkAgents(t *testing.T) {
+	w := newLocalWorld(t)
+	base := w.git(w.clone, "rev-parse", "main")
+	at := func(n string) string { return w.worktree("api-agents/api-"+n, "--detach") }
+	idle, working, kept, based := at("1"), at("2"), at("3"), at("4")
+	slot := func(n, data string) { write(t, w.state("agents", "slots", "api", n), data) }
+	slot("2", working+" "+base+"\n")
+	slot("3", kept+" "+base+"\n")
+	slot("3.kept", "")
+	slot("4", based+" "+w.commit(based, "based", "x\n")+"\n") // on a commit of no branch's
+	w.fakeDeck(`[ "$*" = "agent list" ] && printf '#session\tproject\tstate\ns1\tapi-2\tdone\n'`)
+	write(t, filepath.Join(idle, "left"), "x\n")
+	write(t, filepath.Join(working, "new"), "x\n")
+	columns := []string{"worktree", "changes", "agent", "kept"}
+	w.lists("agents", w.run("agents"), columns, working+" 1 s1 -", kept+" 0 - yes")
+
+	w.commit(w.clone, "ahead", "x\n")
+	w.git(w.clone, "push", "-q", "origin", "main")
+	w.run("the idle one behind", "ran agent freshen "+w.clone)
+	w.git(idle, "checkout", "-q", "origin/main")
+	w.run("moved")
+}
+
+// The same again: nothing written, or deck would read it all again
+func TestLocalWorkSame(t *testing.T) {
+	w := newLocalWorld(t)
+	for _, b := range []string{"a", "b", "c", "d", "e", "f"} {
+		w.branch(b, true)
+	}
+	w.run("the first run")
+	was, _ := os.ReadFile(filepath.Join(w.dir, "squashed"))
+	if n := strings.Count(string(was), " no\n"); n != 6 {
+		t.Fatalf("%d verdicts: %s", n, was)
+	}
+	for range 5 {
+		w.run("the same")
+		if now, _ := os.ReadFile(filepath.Join(w.dir, "squashed")); string(now) != string(was) {
+			t.Fatalf("the same verdicts, written again:\n%s\n%s", was, now)
+		}
+	}
+	w.git(w.clone, "branch", "-qD", "a")
+	if r := w.fine(w.track("local-work", "--cached"), "--cached"); len(r.rows) != 6 {
+		t.Errorf("--cached: %q", r.rows)
+	}
+}
+
+func TestLocalWorkUnconfigured(t *testing.T) {
+	w := newWorld(t, `{}`)
+	for i, want := range [][]string{{"notify-send"}, nil} {
+		r := w.track("local-work")
+		if r.code != 2 {
+			t.Errorf("run %d: exit %d", i, r.code)
+		}
+		w.same("told", r.told, want...)
 	}
 }

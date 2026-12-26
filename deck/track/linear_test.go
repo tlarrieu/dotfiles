@@ -1,0 +1,308 @@
+package track
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"deck/mcp"
+)
+
+// linearWorld: a tracker on a fake Linear, what it has the portal run run by
+// node
+type linearWorld struct {
+	*world
+	dir    string
+	db     obj
+	err    error          // the portal's, instead of an answer
+	failed string         // the calls it's of, a part of their code
+	before func()         // each answer
+	states map[string]any // the pull requests', on GitHub; nil: it's down
+}
+
+type refused struct{ why string }
+
+func (r refused) Error() string        { return "mcp-portal: " + r.why }
+func (r refused) Is(target error) bool { return target == mcp.ErrUnconfigured }
+
+func newLinearWorld(t *testing.T, dir string) *linearWorld {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("no node to run what the portal would")
+	}
+	// asdf's shims take a while, and look for their versions in HOME
+	if out, err := exec.Command(node, "-p", "process.execPath").Output(); err == nil {
+		node = strings.TrimSpace(string(out))
+	}
+	w := &linearWorld{world: newWorld(t, `{"github": {"repos": ["acme/api"]}}`), states: map[string]any{},
+		db: obj{"me": obj{"id": "u1", "name": "Me", "teams": []obj{{"id": "t1", "name": "Core", "key": "INV"}}}, "issues": []obj{}}}
+	w.dir = w.state("linear", dir)
+	cmd := exec.Command(node, "testdata/linear.mjs")
+	cmd.Stderr = os.Stderr
+	in, _ := cmd.StdinPipe()
+	out, _ := cmd.StdoutPipe()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	answers := bufio.NewReader(out)
+	var mu sync.Mutex
+	was := linearJS
+	linearJS = func(_ context.Context, code string) (string, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if w.err != nil && strings.Contains(code, w.failed) {
+			return "", w.err
+		}
+		if err := json.NewEncoder(in).Encode(obj{"db": w.db, "code": code}); err != nil {
+			return "", err
+		}
+		line, err := answers.ReadBytes('\n')
+		if err != nil {
+			return "", err
+		}
+		var said struct {
+			OK    string
+			Error string
+		}
+		if err := json.Unmarshal(line, &said); err != nil {
+			return "", err
+		}
+		if said.Error != "" {
+			return "", errors.New("mcp-portal: " + said.Error)
+		}
+		if w.before != nil {
+			w.before()
+		}
+		return said.OK, nil
+	}
+	t.Cleanup(func() { linearJS = was; in.Close(); _ = cmd.Wait() })
+	w.fakeGitHub(w.serve)
+	return w
+}
+
+var pullAlias = regexp.MustCompile(`p(\d+): repository`)
+
+func (w *linearWorld) serve(rw http.ResponseWriter, r *http.Request) {
+	if w.states == nil {
+		http.Error(rw, "down", http.StatusBadGateway)
+		return
+	}
+	q := question(r)
+	data, errs := obj{}, []obj{}
+	for _, m := range pullAlias.FindAllStringSubmatch(q.Query, -1) {
+		v := func(name string) any { return q.Variables[name+m[1]] }
+		pull := fmt.Sprintf("%v/%v#%v", v("o"), v("r"), v("n"))
+		if s, ok := w.states[pull]; ok {
+			data["p"+m[1]] = obj{"pullRequest": obj{"state": s}}
+		} else { // as GitHub tells of a repository it doesn't show me
+			data["p"+m[1]] = nil
+			errs = append(errs, obj{"type": "NOT_FOUND", "path": []string{"p" + m[1]}, "message": "Could not resolve to a Repository"})
+		}
+	}
+	said := obj{"data": data}
+	if len(errs) > 0 {
+		said["errors"] = errs
+	}
+	answer(rw, said)
+}
+
+// ticket: one of mine, started, but for what's given
+func ticket(id string, but ...obj) obj {
+	i := obj{"id": id, "title": "Title " + id, "status": "In Progress", "statusType": "started", "priority": obj{"value": 2, "name": "High"},
+		"url": "https://linear.app/acme/issue/" + id, "team": "Core", "teamId": "t1", "assigneeId": "u1", "assignee": "Me",
+		"labels": []string{}, "startedAt": "2026-12-01T10:00:00.000Z", "createdAt": "2026-11-01T10:00:00.000Z", "createdBy": "Ada",
+		"updatedAt": "2026-12-02T10:00:00.000Z"}
+	for _, b := range but {
+		maps.Copy(i, b)
+	}
+	return i
+}
+
+func attached(urls ...string) obj {
+	all := []obj{}
+	for _, u := range urls {
+		all = append(all, obj{"url": u})
+	}
+	return obj{"attachments": all}
+}
+
+func said(id, by string, at time.Duration, body string, more ...obj) obj {
+	c := obj{"id": id, "author": obj{"id": by, "name": by}, "createdAt": ago(at), "body": body}
+	for _, m := range more {
+		maps.Copy(c, m)
+	}
+	return c
+}
+
+func linearNotice(what, id, state string) string {
+	return fmt.Sprintf("normal|%s: %s|Title %s %s · Core|https://linear.app/acme/issue/%s|-|-", what, id, id, state, id)
+}
+
+func (w *linearWorld) issues(args ...string) result { return w.track("linear-issues", args...) }
+
+var noOnes = obj{"assigneeId": nil, "assignee": nil}
+
+func TestLinearIssuesNotifies(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	list := func(all ...obj) { w.db["issues"] = all }
+	list(ticket("INV-1"))
+	w.fine(w.issues(), "the first run")
+	list(ticket("INV-1"), ticket("INV-2"), ticket("INV-3", noOnes, obj{"parentId": "INV-1"}))
+	w.same("listed", w.fine(w.issues(), "assigned, not its sub-issue, no one's", linearNotice("Assigned to you", "INV-2", "In Progress")).columns("id", "assignee"),
+		"INV-3 none", "INV-2 me", "INV-1 me")
+	list(ticket("INV-1"))
+	w.fine(w.issues(), "one gone")
+	list(ticket("INV-1"), ticket("INV-2"))
+	w.fine(w.issues(), "back", linearNotice("Assigned to you", "INV-2", "In Progress"))
+}
+
+func TestLinearIssuesRows(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	w.db["page"] = 1 // a ticket a page
+	w.db["cycles"] = obj{"t1": "c5"}
+	w.db["issues"] = []obj{
+		ticket("INV-1", obj{"updatedAt": "2026-12-09T10:00:00.000Z", "estimate": 3, "dueDate": "2026-12-24", "project": "Billing",
+			"labels": []any{"bug", obj{"name": "api"}}, "cycleId": "c5"}),
+		ticket("INV-2", obj{"updatedAt": "2026-12-08T10:00:00.000Z", "statusType": "backlog", "status": "Backlog", "startedAt": nil,
+			"priority": nil, "cycleId": "c4", "title": "Tab\there"}),
+		ticket("INV-3", obj{"updatedAt": "2026-12-07T10:00:00.000Z", "teamId": "t2", "team": "Data"}),
+		ticket("INV-4", obj{"statusType": "completed"}),
+		ticket("INV-5", obj{"assigneeId": "u2"}),
+	}
+	r := w.fine(w.issues(), "the first run")
+	w.same("rows", r.columns("id", "title", "type", "priority", "estimate", "due", "project", "labels", "started", "cycle", "assignee"),
+		"INV-1 Title INV-1 started 2 3 2026-12-24 Billing bug,api 1796119200 yes me",
+		"INV-2 Tab here backlog 0 - - - - - no me",
+		"INV-3 Title INV-3 started 2 - - - - 1796119200 - me")
+}
+
+// Theirs open and no one's listed, all counted, down to their own
+func TestLinearIssuesSubs(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	under := func(id string) obj { return obj{"parentId": id} }
+	w.db["issues"] = []obj{ticket("INV-1"),
+		ticket("INV-2", under("INV-1"), noOnes),
+		ticket("INV-3", under("INV-1"), obj{"assigneeId": "u2"}),
+		ticket("INV-4", under("INV-1"), noOnes, obj{"statusType": "canceled"}),
+		ticket("INV-5", under("INV-2"), noOnes)}
+	w.same("rows", w.fine(w.issues(), "the first run").columns("id", "parent", "subs", "assignee"),
+		"INV-5 INV-2 - none", "INV-2 INV-1 0/1 none", "INV-1 - 1/3 me")
+}
+
+// Named by the pull requests deck shows, whoever's
+func TestLinearIssuesLinked(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	write(t, w.state("github", "merge-queue", "queue.tsv"), "#kind\tbranch\ttitle\nready\tinv-2-export\tUtf-8 exports, INV-404\nready\tx\tINV-1 again\n")
+	write(t, w.state("github", "reviews", "queue.tsv"), "#at\ttitle\n1\tFix inv-3 and INV-4\n")
+	w.db["issues"] = []obj{ticket("INV-1"), ticket("INV-2", obj{"assigneeId": "u2", "assignee": "Ada"}), ticket("INV-3", noOnes),
+		ticket("INV-4", obj{"assigneeId": "u2", "statusType": "completed"}), ticket("INV-5", noOnes)}
+	w.same("rows", w.fine(w.issues(), "the first run").columns("id", "linked", "assignee"), "INV-3 yes none", "INV-2 yes Ada", "INV-1 - me")
+}
+
+func TestLinearIssuesPullRequests(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	pull := func(repo string, n int) string { return fmt.Sprintf("https://github.com/%s/pull/%d", repo, n) }
+	one := ticket("INV-1", attached(pull("acme/api", 1), pull("acme/api", 2)+"/files", "https://example.com/doc"))
+	w.db["issues"] = []obj{one, ticket("INV-2")}
+	w.states = map[string]any{"acme/api#1": "OPEN", "acme/api#2": "MERGED"}
+	w.same("told", w.fine(w.issues(), "told").columns("id", "prs"), "INV-2 -", "INV-1 acme/api#1:OPEN,acme/api#2:MERGED")
+
+	known := w.states
+	w.states = nil
+	w.same("GitHub down", w.fine(w.issues(), "down").columns("id", "prs"), "INV-2 -", "INV-1 acme/api#1:OPEN,acme/api#2:MERGED")
+
+	w.states = known
+	w.db["issues"] = []obj{one, ticket("INV-2", attached(pull("other/hidden", 3)))}
+	w.states["acme/api#1"] = "CLOSED"
+	w.same("one GitHub doesn't show me: the others told still", w.fine(w.issues(), "hidden").columns("id", "prs"),
+		"INV-2 other/hidden#3:UNKNOWN", "INV-1 acme/api#1:CLOSED,acme/api#2:MERGED")
+
+	w.db["issues"] = []obj{ticket("INV-1"), ticket("INV-2")}
+	w.same("detached, none left", w.fine(w.issues(), "none").columns("id", "prs"), "INV-2 -", "INV-1 -")
+}
+
+// Done lately and talked about since, or in validation: listed to answer,
+// until I do, or acknowledge it
+func TestLinearIssuesTalk(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	day := 24 * time.Hour
+	done := func(id string, closed, updated time.Duration) obj {
+		return ticket(id, obj{"statusType": "completed", "status": "Done", "completedAt": ago(closed), "updatedAt": ago(updated)})
+	}
+	w.db["issues"] = []obj{done("INV-1", 5*day, day), done("INV-2", 5*day, day), done("INV-3", 40*day, day), done("INV-4", 5*day, 5*day),
+		ticket("INV-5", obj{"status": "In validation", "updatedAt": ago(2 * day)}), ticket("INV-6", obj{"updatedAt": ago(3 * day)})}
+	ada, me := said("c1", "u2", day, "Broken still"), said("c2", "u1", time.Hour, "Fixed")
+	w.db["comments"] = obj{"INV-1": []obj{ada}, "INV-2": []obj{me, ada}, "INV-3": []obj{ada}, "INV-4": []obj{ada}, "INV-5": []obj{ada}, "INV-6": []obj{ada}}
+	w.fine(w.issues(), "the first run")
+	w.same("rows", w.issues().columns("id", "talk"), "INV-1 c1", "INV-5 c1", "INV-6 -")
+
+	w.db["comments"] = obj{"INV-1": []obj{ada}, "INV-2": []obj{me, ada, said("c3", "u2", time.Minute, "Not quite")}}
+	w.fine(w.issues(), "again on another", linearNotice("Talked about since done", "INV-2", "Done"))
+	write(t, filepath.Join(w.dir, "acknowledged"), "INV-1\tc1\n")
+	w.same("one acknowledged, one answered since", w.issues().columns("id", "talk"), "INV-2 c3", "INV-5 -", "INV-6 -")
+}
+
+func TestLinearIssuesSession(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	robot := obj{"delegate": "Robot"}
+	w.db["issues"] = []obj{ticket("INV-1", robot), ticket("INV-2", robot), ticket("INV-3", robot), ticket("INV-4")}
+	root := said("r", "u1", 3*time.Hour, "This thread is for an agent session with Robot")
+	in := func(id, by string, at time.Duration) obj { return said(id, by, at, "…", obj{"parentId": "r"}) }
+	w.db["comments"] = obj{"INV-1": []obj{in("b", "Robot", time.Hour), in("a", "u1", 2*time.Hour), root}, "INV-2": []obj{root}, "INV-4": []obj{root}}
+	at := func(c obj) string {
+		when, _ := time.Parse(time.RFC3339, c["createdAt"].(string))
+		return fmt.Sprint(when.Unix())
+	}
+	last := w.db["comments"].(obj)["INV-1"].([]obj)[0]
+	w.same("rows", w.issues().columns("id", "session"), "INV-4 -", "INV-3 -", "INV-2 running:"+at(root), "INV-1 done:"+at(last))
+}
+
+func TestLinearIssuesFails(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	w.db["issues"] = []obj{ticket("INV-1")}
+	w.issues()
+	kept := func(when, why string) {
+		t.Helper()
+		r := w.issues()
+		w.stale(r, w.dir, when, why)
+		w.same(when, r.columns("id"), "INV-1")
+	}
+	w.db["down"] = []string{"list_issues"}
+	kept("a tool failing", "list_issues down · see ")
+	delete(w.db, "down")
+	w.err = errors.New("could not reach the portal")
+	kept("offline", "offline · retrying")
+	w.err = nil
+	w.db["issues"] = []obj{ticket("INV-1", obj{"updatedAt": "yesterday"})}
+	kept("an odd date", "unexpected answer to linear-issues")
+	w.db["issues"] = []obj{ticket("INV-1")}
+	w.fine(w.issues(), "back: not told again")
+
+	w.err = refused{"not signed in"}
+	for i, want := range [][]string{{"notify-send"}, nil} {
+		r := w.issues()
+		if r.code != 2 || r.errs != "linear-issues: not signed in\n" {
+			t.Errorf("signed out, run %d: exit %d, %q", i, r.code, r.errs)
+		}
+		w.same("signed out", r.told, want...)
+	}
+	if r := w.issues("--cached"); r.code != 2 {
+		t.Errorf("signed out, --cached: exit %d", r.code)
+	}
+	w.err = nil
+	w.fine(w.issues(), "signed in")
+	w.fine(w.issues("--cached"), "signed in, --cached")
+}

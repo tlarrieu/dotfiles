@@ -21,13 +21,20 @@ import (
 
 	"deck/files"
 	"deck/github"
+	"deck/linear"
+	"deck/sentry"
 	"deck/settings"
 	"deck/source"
 )
 
 var Trackers = map[string]func(t *T, args []string) int{}
 
-var gitHub = github.Default // tests: a fake one
+// Tests: fake ones
+var (
+	gitHub    = github.Default
+	linearJS  = linear.JS
+	newSentry = sentry.New
+)
 
 func Main(args []string, out, errs io.Writer) int {
 	if len(args) > 0 && args[0] == "github-refresh" {

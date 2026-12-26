@@ -1,14 +1,10 @@
 package track
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -17,8 +13,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/cli/go-gh/v2/pkg/api"
 
 	"deck/github"
 )
@@ -169,11 +163,9 @@ func TestMergeRowsTeams(t *testing.T) {
 	}
 }
 
-// mergeWorld: merge-queue on a fake GitHub, in a home of its own, its
-// notifications logged instead of shown
+// mergeWorld: merge-queue on a fake GitHub
 type mergeWorld struct {
-	t      *testing.T
-	log    string
+	*world
 	dir    string // its state
 	github struct {
 		open, merged []obj
@@ -186,53 +178,15 @@ type mergeWorld struct {
 	}
 }
 
-type toServer struct{ srv *httptest.Server }
-
-func (s toServer) RoundTrip(r *http.Request) (*http.Response, error) {
-	u, _ := url.Parse(s.srv.URL)
-	r = r.Clone(r.Context())
-	r.URL.Scheme, r.URL.Host = u.Scheme, u.Host
-	return http.DefaultTransport.RoundTrip(r)
-}
-
 func newMergeWorld(t *testing.T, settings string) *mergeWorld {
 	t.Helper()
-	home := t.TempDir()
-	w := &mergeWorld{t: t, log: filepath.Join(home, "notified"), dir: filepath.Join(home, "state", "github", "merge-queue")}
-	bin := filepath.Join(home, "bin")
-	// $7…: urgency, title, body, url, repo, number (see Notify)
-	for name, script := range map[string]string{
-		"setsid":         `printf '%s|%s|%s|%s|%s|%s\n' "$7" "$8" "$(printf %s "$9" | tr '\n' ' ')" "${10}" "${11}" "${12}" >> "$NOTIFIED"`,
-		"notify-send":    `echo "notify-send" >> "$NOTIFIED"`,
-		"awesome-client": ``,
-	} {
-		write(t, filepath.Join(bin, name), "#!/bin/sh\n"+script+"\n")
-	}
-	write(t, filepath.Join(home, "config", "deck", "settings.json"), settings)
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	t.Setenv("NOTIFIED", w.log)
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
-	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
-	srv := httptest.NewServer(http.HandlerFunc(w.serve))
-	c, err := github.New(api.ClientOptions{Host: "github.com", AuthToken: "t0ken", Transport: toServer{srv}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	was, wait := gitHub, unknownWait
-	gitHub, unknownWait = func() (*github.Client, error) { return c, nil }, time.Millisecond
-	t.Cleanup(func() { gitHub, unknownWait = was, wait; srv.Close() })
+	w := &mergeWorld{world: newWorld(t, settings)}
+	w.dir = w.state("github", "merge-queue")
+	w.fakeGitHub(w.serve)
+	wait := unknownWait
+	unknownWait = time.Millisecond
+	t.Cleanup(func() { unknownWait = wait })
 	return w
-}
-
-func write(t *testing.T, path, data string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(data), 0o755); err != nil {
-		t.Fatal(err)
-	}
 }
 
 var aliased = regexp.MustCompile(`(p\d+): repository\(owner: "acme", name: "api"\) \{ pullRequest\(number: (\d+)\)`)
@@ -240,12 +194,7 @@ var compared = regexp.MustCompile(`(p\d+|deploy): compare\(headRef: "([^"]+)"\)`
 
 func (w *mergeWorld) serve(rw http.ResponseWriter, r *http.Request) {
 	g := &w.github
-	body, _ := io.ReadAll(r.Body)
-	var asked struct {
-		Query     string
-		Variables map[string]any
-	}
-	_ = json.Unmarshal(body, &asked)
+	asked := question(r)
 	q := r.URL.RequestURI() + " " + asked.Query + " " + fmt.Sprint(asked.Variables["q"])
 	if slices.ContainsFunc(g.down, func(d string) bool { return strings.Contains(q, d) }) {
 		http.Error(rw, "down", http.StatusBadGateway)
@@ -311,22 +260,19 @@ func (w *mergeWorld) serve(rw http.ResponseWriter, r *http.Request) {
 	if g.answered != nil {
 		g.answered(q)
 	}
-	rw.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(rw).Encode(data)
+	answer(rw, data)
 }
 
 // run: its exit status, its rows (kind, number and state), what it notified
 func (w *mergeWorld) run(args ...string) (code int, rows, told []string) {
 	w.t.Helper()
-	_ = os.Remove(w.log)
-	var out, errs bytes.Buffer
-	code = Main(append([]string{"merge-queue"}, args...), &out, &errs)
-	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
-		if f := strings.Split(l, "\t"); len(f) > 4 && !strings.HasPrefix(l, "#") {
+	r := w.track("merge-queue", args...)
+	for _, l := range r.rows {
+		if f := strings.Split(l, "\t"); len(f) > 4 {
 			rows = append(rows, f[0]+" "+f[2]+" "+f[4])
 		}
 	}
-	return code, rows, Lines(w.log)
+	return r.code, rows, r.told
 }
 
 // tells: a run, notifying want alone; its rows

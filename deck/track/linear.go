@@ -14,8 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cli/go-gh/v2/pkg/api"
+
 	"deck/jq"
-	"deck/linear"
 	"deck/mcp"
 	"deck/source"
 )
@@ -80,7 +81,7 @@ func linearIssues(t *T, args []string) int {
 		}
 	}
 	code := strings.NewReplacer("LINKED", jsonText(linked), "ACKED", jsonText(acked), "SESSION_MINE", sessionJS+mineJS).Replace(issuesJS)
-	answer, err := linear.JS(ctx, code)
+	answer, err := linearJS(ctx, code)
 	if err != nil {
 		said := portalSaid(err)
 		_ = os.WriteFile(t.File(".error"), []byte(said+"\n"), 0o644)
@@ -190,12 +191,12 @@ func linearIssues(t *T, args []string) int {
 	var keys []string
 	for _, r := range rows {
 		f := strings.Split(r, "\t")
-		id, title, st, url, team, assignee, talk := f[1], f[2], f[3], f[8], f[9], f[17], f[23]
+		id, title, st, kind, url, team, assignee, talk := f[1], f[2], f[3], f[4], f[8], f[9], f[17], f[23]
 		if assignee != "me" { // no one's: not notified
 			continue
 		}
 		key, what := id, "Assigned to you"
-		if talk == "yes" {
+		if talk != "-" && kind == "completed" {
 			key, what = "talk:"+id, "Talked about since done"
 		}
 		keys = append(keys, key)
@@ -213,11 +214,11 @@ func linearIssues(t *T, args []string) int {
 	return t.Publish(append([]string{linearHeader}, rows...), "linear::changed")
 }
 
-// prStates: owner/repo#number: OPEN, MERGED, CLOSED; nil: not found. GitHub
-// unreachable: nil
+// prStates: owner/repo#number: OPEN, MERGED, CLOSED; nil: not found, or not
+// for me to see. GitHub unreachable: nil
 func prStates(ctx context.Context, pulls []string) map[string]*string {
 	if len(pulls) == 0 {
-		return nil
+		return map[string]*string{}
 	}
 	c, err := gitHub()
 	if err != nil {
@@ -243,7 +244,8 @@ func prStates(ctx context.Context, pulls []string) map[string]*string {
 	var out map[string]*struct {
 		PullRequest *struct{ State string }
 	}
-	if c.Query(ctx, "query("+strings.Join(decls, ", ")+") {"+strings.Join(query, "")+" }", vars, &out) != nil {
+	err = c.Query(ctx, "query("+strings.Join(decls, ", ")+") {"+strings.Join(query, "")+" }", vars, &out)
+	if err != nil && !onlyHidden(err) {
 		return nil
 	}
 	states := map[string]*string{}
@@ -255,6 +257,15 @@ func prStates(ctx context.Context, pulls []string) map[string]*string {
 		states[p] = s
 	}
 	return states
+}
+
+// onlyHidden: anyone may link a pull request I can't see: it doesn't keep the
+// others from being told
+func onlyHidden(err error) bool {
+	var said *api.GraphQLError
+	return errors.As(err, &said) && !slices.ContainsFunc(said.Errors, func(e api.GraphQLErrorItem) bool {
+		return e.Type != "NOT_FOUND" && e.Type != "FORBIDDEN"
+	})
 }
 
 func linearEpoch(v any) (any, error) {
