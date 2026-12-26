@@ -149,7 +149,6 @@ func (c *Client) DraftComment(ctx context.Context, repo string, number int, comm
 	if err != nil {
 		return "", err
 	}
-	short := func(s string) string { return s[:min(7, len(s))] }
 	if p.Head != commit {
 		return "", fmt.Errorf("Pushed to since (now on %s, the diff is of %s): reopen it to comment", short(p.Head), short(commit))
 	}
@@ -229,7 +228,7 @@ func (c *Client) EditDraft(ctx context.Context, id, body string) error {
 // pending review (started when there's none yet, on the head), not posted
 // until I submit it: github_draft_reply
 func (c *Client) DraftReply(ctx context.Context, repo string, number int, thread, body string) (string, error) {
-	pr, review, err := c.pendingReview(ctx, repo, number)
+	pr, review, _, err := c.pendingReview(ctx, repo, number)
 	if err != nil {
 		return "", err
 	}

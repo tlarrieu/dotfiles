@@ -50,13 +50,13 @@ var native = map[string]func(a args) (string, error){
 	}),
 	"github_hide": gh(func(c *github.Client, a args) (string, error) { return "", c.Hide(a.ctx, a.at(0), a.at(1)) }),
 	"github_edit_pr": gh(func(c *github.Client, a args) (string, error) {
-		return "", c.EditPR(a.ctx, a.at(0), a.number(1), a.at(2), a.at(3))
+		return "", c.EditPR(a.ctx, a.at(0), a.number(1), a.at(2), a.at(3), a.at(4))
 	}),
 	"github_react": gh(func(c *github.Client, a args) (string, error) {
 		return "", c.React(a.ctx, a.at(0), a.at(1), a.at(2) != "false")
 	}),
 	"github_submit_review": gh(func(c *github.Client, a args) (string, error) {
-		return c.SubmitReview(a.ctx, a.at(0), a.number(1), a.at(2), a.at(3))
+		return c.SubmitReview(a.ctx, a.at(0), a.number(1), a.at(2), a.at(3), a.at(4))
 	}),
 	"github_discard_review": gh(func(c *github.Client, a args) (string, error) {
 		return "", c.DiscardReview(a.ctx, a.at(0), a.number(1))
@@ -120,6 +120,7 @@ var native = map[string]func(a args) (string, error){
 	// Linear, through the MCP portal (deck/linear)
 	"linear_issue":        func(a args) (string, error) { return linear.Issue(a.ctx, a.at(0)) },
 	"linear_save":         func(a args) (string, error) { return linear.Save(a.ctx, a.at(0), a.at(1)) },
+	"linear_describe":     func(a args) (string, error) { return linear.Describe(a.ctx, a.at(0), a.at(1), a.at(2)) },
 	"linear_comment":      func(a args) (string, error) { return linear.Comment(a.ctx, a.at(0), a.at(1), a.at(2)) },
 	"linear_edit_comment": func(a args) (string, error) { return linear.EditComment(a.ctx, a.at(0), a.at(1)) },
 	"linear_labels":       func(a args) (string, error) { return linear.Labels(a.ctx, a.at(0)) },

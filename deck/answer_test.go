@@ -246,3 +246,30 @@ func TestAnswerNoQuestions(t *testing.T) {
 		t.Error("not left on esc")
 	}
 }
+
+// What it asks is told whole: fields besides the main one, a change's lines
+// past the first once unfolded
+func TestAnswerToldWhole(t *testing.T) {
+	m := answerModel(t, bashAsk)
+	card := func(tool, input string) string {
+		m.requests["1"] = &agentRequest{ID: "p1", Tool: tool, Input: json.RawMessage(input)}
+		return plainText(m.requestCard("1", 60))
+	}
+	v := card("Bash", `{"command":"make","description":"Build","dangerouslyDisableSandbox":true,"run_in_background":false}`)
+	wantIn(t, v, "dangerouslyDisableSandbox: true")
+	if strings.Contains(v, "run_in_background") || strings.Contains(v, "description:") || strings.Contains(v, "h to show") {
+		t.Errorf("told for nothing:\n%s", v)
+	}
+	wantIn(t, card("mcp__tracker__request", `{"url":"https://example.com","method":"DELETE","dry_run":false,"body":{"all":true}}`),
+		"method: DELETE", "dry_run: false", `body: {"all":true}`)
+	wantIn(t, card("Edit", `{"file_path":"a.rb","old_string":"x","new_string":"y","replace_all":true}`), "every occurrence")
+	long := `{"file_path":"b.rb","content":"` + strings.Repeat("line\\n", 40) + strings.Repeat("x", 70) + `END"}`
+	v = card("Write", long)
+	wantIn(t, v, "+21 lines", "h to show it whole")
+	press(m, "i", "h")
+	v = card("Write", long)
+	wantIn(t, v, "END")
+	if strings.Contains(v, "h to show") {
+		t.Errorf("whole, still told to unfold:\n%s", v)
+	}
+}

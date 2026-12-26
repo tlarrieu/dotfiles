@@ -37,6 +37,10 @@ func (m *model) submitReview(r *board.Row) tea.Cmd {
 		m.say("%s is mine: no review to submit (c comments on it)", number)
 		return nil
 	}
+	read := "" // as v is pressed: fetched again meanwhile, it isn't what I read
+	if d := m.diffs[diffKey(pr)]; d != nil {
+		read = d.head
+	}
 	var items []pickItem
 	for _, v := range verdicts {
 		if mine && v.event != "COMMENT" {
@@ -54,7 +58,7 @@ func (m *model) submitReview(r *board.Row) tea.Cmd {
 		if it.value == discard {
 			return m.confirmDiscard(r, pr, drafts)
 		}
-		return m.writeSummary(r, pr, it, drafts, count)
+		return m.writeSummary(r, pr, it, drafts, count, read)
 	}).fixedChoices()
 	return nil
 }
@@ -81,15 +85,15 @@ func (m *model) seenDrafts(pr *board.Row) int {
 
 // writeSummary: optional for an approval or with drafts (Enter on nothing
 // submits); needed otherwise, GitHub refusing an empty review. count: its
-// drafts', told after the verdict.
-func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, drafts int, count string) tea.Cmd {
+// drafts', told after the verdict; commit: the one I read.
+func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, drafts int, count, commit string) tea.Cmd {
 	needed := verdict.value != "APPROVE" && drafts == 0
 	placeholder := "a summary, in markdown (optional)"
 	if needed {
 		placeholder = "a summary, in markdown (required: no comments in this review)"
 	}
 	cmd := m.openText(rowRef(r)+count, placeholder, func(text string) tea.Cmd {
-		return m.postReview(r, pr, verdict.value, strings.TrimSpace(text))
+		return m.postReview(r, pr, verdict.value, strings.TrimSpace(text), commit)
 	})
 	m.ask.lead = dim.Render(lower(verdict.label) + " on ")
 	m.ask.empty = !needed
@@ -101,7 +105,7 @@ func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, drafts int, cou
 }
 
 // postReview: not taken: its summary kept, back in the next box.
-func (m *model) postReview(r, pr *board.Row, event, text string) tea.Cmd {
+func (m *model) postReview(r, pr *board.Row, event, text, read string) tea.Cmd {
 	number, repo, done := itoa(pr.Number), pr.Repo, ""
 	for _, v := range verdicts {
 		if v.event == event {
@@ -115,9 +119,12 @@ func (m *model) postReview(r, pr *board.Row, event, text string) tea.Cmd {
 			m.unsentReviews = map[string]string{}
 		}
 		m.unsentReviews[pr.Key] = text
+		if d := m.diffs[diffKey(pr)]; d != nil { // pushed to since, maybe
+			d.stale()
+		}
 	}
 	return m.workOn(r, func() tea.Msg {
-		out, err := m.sh("github_submit_review", repo, number, event, text)
+		out, err := m.sh("github_submit_review", repo, number, event, text, read)
 		if err != nil {
 			return doneMsg{note: "#" + number + ": review not submitted: " + whyOf(out, err), failed: true, undo: unsent}
 		}

@@ -47,7 +47,9 @@ func openTool(e transcript.Entry, width int) []string {
 			out = append(out, "    "+part)
 		}
 	}
-	for _, l := range changeAsked(r, max(width-4, 1)) {
+	more, _ := restAsked(r, max(width-4, 1), false)
+	change, _ := changeAsked(r, max(width-4, 1), false)
+	for _, l := range append(more, change...) {
 		if l != "" {
 			out = append(out, "    "+l)
 		}

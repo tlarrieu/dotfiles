@@ -46,7 +46,7 @@ func TestSubmitReview(t *testing.T) {
 		t.Errorf("not the comment glyph before it:\n%s", v)
 	}
 	press(m, "enter")
-	if s.last(s.called) != "github_submit_review acme/api 4120 APPROVE LGTM" || s.last(s.reran) != "review-queue" ||
+	if s.last(s.called) != "github_submit_review acme/api 4120 APPROVE LGTM " || s.last(s.reran) != "review-queue" ||
 		s.last(s.told) != "#4120: approved" {
 		t.Errorf("not submitted: %q %q %q", s.called, s.reran, s.last(s.told))
 	}
@@ -76,7 +76,7 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 		t.Fatalf("no draft: %q, %q", got, ansi.Strip(m.picker.title))
 	}
 	press(m, "enter", "enter")
-	if s.lastOf("github_submit_review") != "github_submit_review acme/api 4120 APPROVE " || s.last(s.told) != "#4120: approved" {
+	if s.lastOf("github_submit_review") != "github_submit_review acme/api 4120 APPROVE  " || s.last(s.told) != "#4120: approved" {
 		t.Fatalf("approving, no summary: %q, said %q", s.last(s.called), s.last(s.told))
 	}
 	press(m, "v")
@@ -95,7 +95,7 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 	press(m, "j", "enter")
 	typed(m, "Not yet")
 	press(m, "enter")
-	if s.last(s.called) != "github_submit_review acme/api 4120 REQUEST_CHANGES Not yet" || s.last(s.failed) != "#4120: review not submitted: Pushed to since" {
+	if s.last(s.called) != "github_submit_review acme/api 4120 REQUEST_CHANGES Not yet " || s.last(s.failed) != "#4120: review not submitted: Pushed to since" {
 		t.Errorf("failure: %q, said %q", s.last(s.called), s.last(s.failed))
 	}
 	delete(s.replies, "github_submit_review")
@@ -129,5 +129,20 @@ func TestDiscardReview(t *testing.T) {
 	if s.last(s.called) != "github_discard_review acme/api 4120" || s.last(s.reran) != "review-queue" ||
 		s.last(s.told) != "#4120: my pending review discarded" {
 		t.Errorf("not discarded: %q %q %q", s.called, s.reran, s.last(s.told))
+	}
+}
+
+// The commit read is the one as v is pressed, whatever is fetched meanwhile
+func TestSubmitReviewHead(t *testing.T) {
+	m, s := demoModel(t)
+	withDrafts(t, m, "pr:acme/api#4120", 0)
+	key := diffKey(m.selected())
+	read := func(head string) { m.gotDiff(diffMsg{key: key, d: &rowDiff{head: head}}) }
+	read("aaa")
+	press(m, "v")
+	read("bbb")
+	press(m, "enter", "enter")
+	if got := s.lastOf("github_submit_review"); got != "github_submit_review acme/api 4120 APPROVE  aaa" {
+		t.Errorf("%q", got)
 	}
 }

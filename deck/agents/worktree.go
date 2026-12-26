@@ -184,9 +184,11 @@ func unchanged(worktree string) bool {
 	return err == nil
 }
 
+// dirty: git failing (a broken index, say) counts as changed: the worktree
+// may be removed otherwise
 func dirty(worktree string) bool {
-	status, _ := git(worktree, "status", "--porcelain")
-	return status != ""
+	status, err := git(worktree, "status", "--porcelain")
+	return err != nil || status != ""
 }
 
 func makeWorktree(root, worktree, base, branch string) error {

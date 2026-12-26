@@ -20,11 +20,15 @@ func (m *model) editSettings() tea.Cmd {
 		m.failed("No settings to edit: %v", err)
 		return nil
 	}
-	return m.editFile(settings.File(), func(err error) tea.Msg { return settingsEdited{err} })
+	return m.editFile(settings.File(), "", func(err error) tea.Msg { return settingsEdited{err} })
 }
 
-func (m *model) editFile(file string, done func(error) tea.Msg) tea.Cmd {
+// editFile: beside: another, compared with it ("": none)
+func (m *model) editFile(file, beside string, done func(error) tea.Msg) tea.Cmd {
 	c := exec.Command("nvim", file)
+	if beside != "" {
+		c = exec.Command("nvim", "-d", file, beside)
+	}
 	// The real terminal, not Bubble Tea's piped output: neovim would draw at
 	// 80x24.
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr

@@ -125,3 +125,17 @@ func golden(t *testing.T, name string) string {
 	}
 	return string(b)
 }
+
+// Refused once changed since; an uploaded file's link signed anew isn't a
+// change
+func TestDescribe(t *testing.T) {
+	home(t)
+	calls := sent(t, "Look: ![](https://uploads.linear.app/a/b?signature=new)\r\nthere\n")
+	was := "Look: ![](https://uploads.linear.app/a/b?signature=old)\nthere"
+	if _, err := Describe(context.Background(), "ABC-1", `{"description": "New"}`, was); err != nil || len(*calls) != 2 || !strings.Contains((*calls)[1], "save_issue") {
+		t.Errorf("%v %q", err, *calls)
+	}
+	if _, err := Describe(context.Background(), "ABC-1", `{"description": "New"}`, "Else"); err == nil || len(*calls) != 3 {
+		t.Errorf("changed since: %v %q", err, *calls)
+	}
+}

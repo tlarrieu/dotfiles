@@ -191,18 +191,51 @@ func (m *model) gotNvimStopped(msg nvimStopped) tea.Cmd {
 	return cmd
 }
 
-// quit: q: neovims suspended, told first, quit on the next one
+// quit: q: what it would lose, told first, quit on the next one
 func (m *model) quit() tea.Cmd {
-	if len(m.nvims) == 0 || time.Now().Before(m.quitBy) {
+	lost := m.unsaved()
+	if len(lost) == 0 || time.Now().Before(m.quitBy) {
 		return tea.Quit
 	}
-	var dirs []string
-	for _, j := range m.nvims {
-		dirs = append(dirs, filepath.Base(j.dir))
-	}
-	m.warn("Neovim suspended in %s, unsaved changes would be lost · q again: quit", strings.Join(dirs, ", "))
+	m.warn("Quitting may lose: %s · q again: quit", strings.Join(lost, ", "))
 	m.quitBy = m.noteUntil
 	return nil
+}
+
+// unsaved: what's in memory alone, and what's being sent
+func (m *model) unsaved() []string {
+	var lost []string
+	if len(m.nvims) > 0 {
+		var dirs []string
+		for _, j := range m.nvims {
+			dirs = append(dirs, filepath.Base(j.dir))
+		}
+		lost = append(lost, "neovim suspended in "+strings.Join(dirs, ", "))
+	}
+	drafts, notes, sending := len(m.talkDrafts)+len(m.undescribed), 0, 0
+	for _, text := range m.unsentReviews {
+		if text != "" {
+			drafts++
+		}
+	}
+	for _, l := range m.workNotes {
+		notes += count(l, func(n *workNote) bool { return !n.sent })
+	}
+	for _, n := range m.syncing {
+		sending += n
+	}
+	for _, c := range []struct {
+		n    int
+		what string
+	}{{drafts, "unsent draft"}, {notes, "unsent note"}, {sending, "change"}} {
+		if c.n > 0 {
+			lost = append(lost, plural(c.n, c.what))
+		}
+	}
+	if sending > 0 {
+		lost[len(lost)-1] += " under way"
+	}
+	return lost
 }
 
 // jobsMark: the neovims suspended, on the bottom line ("": none)

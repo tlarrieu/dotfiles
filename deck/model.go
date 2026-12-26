@@ -103,7 +103,7 @@ type model struct {
 	counting     bool
 	nvimSince    time.Time
 	nvims        []*nvimJob
-	quitBy       time.Time // q, told of those, quits until then
+	quitBy       time.Time // q, told what it would lose, quits until then
 	nvimUp       bool      // neovim given the terminal (t, c, ctrl+,)
 	detailFull   bool
 	sessionBase  map[*board.Row]board.Level // the rows needing me for a session done, as the board had them
@@ -205,6 +205,7 @@ type model struct {
 	filePick               string            // ctrl+t off a diff: the Code tab whose files to pick from once drawn
 	unsentReviews          map[string]string // reviews' summaries not taken, by pull request row
 	talkDrafts             map[string]talkDraft
+	undescribed            map[string]undescribed // by syncKey
 	discard                *discarded             // the box last discarded (ctrl+c), to bring back (ctrl+z)
 	workNotes              map[string][]*workNote // notes on agents' work, by its diff's key
 	noteIDs                int

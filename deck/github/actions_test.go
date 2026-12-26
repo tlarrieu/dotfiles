@@ -42,7 +42,7 @@ func recorder(t *testing.T, answers map[string]string) (*Client, *[]sent) {
 		for _, name := range []string{"dequeuePullRequest", "enqueuePullRequest", "convertPullRequestToDraft", "markPullRequestReadyForReview",
 			"addPullRequestReviewThreadReply", "addPullRequestReviewThread(", "addComment", "updateIssueComment", "updatePullRequestReviewComment", "updatePullRequestReview",
 			"submitPullRequestReview", "addPullRequestReview", "deletePullRequestReviewComment", "deletePullRequestReview",
-			"PullRequestReviewComment { state }", "node(id", "reviews(states: PENDING", "id isDraft state",
+			"PullRequestReviewComment { state }", "node(id", "reviews(states: PENDING", "id isDraft state", "id body",
 			"reopenPullRequest", "closePullRequest", "unresolveReviewThread", "resolveReviewThread", "unminimizeComment", "minimizeComment", "addReaction", "removeReaction", "updatePullRequest("} {
 			if strings.Contains(q.Query, name) {
 				op = name
@@ -190,19 +190,19 @@ func TestSubmitReview(t *testing.T) {
 		"addPullRequestReview": `{"addPullRequestReview": {"pullRequestReview": {"url": "u/added"}}}`}
 	answers["reviews(states: PENDING"] = pending("me")
 	c, calls := recorder(t, answers)
-	if out, err := c.SubmitReview(ctx, "o/r", 7, "APPROVE", "Neat"); err != nil || out != "u/submitted" ||
+	if out, err := c.SubmitReview(ctx, "o/r", 7, "APPROVE", "Neat", ""); err != nil || out != "u/submitted" ||
 		!reflect.DeepEqual((*calls)[1], sent{"submitPullRequestReview", map[string]any{"review": "R1", "event": "APPROVE", "body": "Neat"}}) {
 		t.Errorf("%q %v %v", out, err, *calls)
 	}
 	answers["reviews(states: PENDING"] = pending("")
 	c, calls = recorder(t, answers)
-	if out, err := c.SubmitReview(ctx, "o/r", 7, "COMMENT", ""); err != nil || out != "u/added" ||
+	if out, err := c.SubmitReview(ctx, "o/r", 7, "COMMENT", "", ""); err != nil || out != "u/added" ||
 		!reflect.DeepEqual((*calls)[1], sent{"addPullRequestReview", map[string]any{"pr": "PR1", "event": "COMMENT", "body": ""}}) {
 		t.Errorf("%q %v %v", out, err, *calls)
 	}
 	answers["addPullRequestReview"] = `{"addPullRequestReview": null}`
 	c, _ = recorder(t, answers)
-	if _, err := c.SubmitReview(ctx, "o/r", 7, "COMMENT", ""); err == nil {
+	if _, err := c.SubmitReview(ctx, "o/r", 7, "COMMENT", "", ""); err == nil {
 		t.Error("no review taken, no error")
 	}
 }
@@ -297,16 +297,44 @@ func TestReact(t *testing.T) {
 }
 
 func TestEditPR(t *testing.T) {
-	c, calls := recorder(t, map[string]string{"id isDraft state": openPR, "updatePullRequest(": `{}`})
-	if err := c.EditPR(context.Background(), "o/r", 7, "Round half to even", "## Why\n\nBanks do"); err != nil {
+	ctx := context.Background()
+	on := func(body string) (*Client, *[]sent) {
+		return recorder(t, map[string]string{"updatePullRequest(": `{}`,
+			"id body": `{"repository": {"pullRequest": {"id": "PR1", "body": "` + body + `"}}}`})
+	}
+	c, calls := on(`Old\r\nwords\n`) // as GitHub's page writes them
+	if err := c.EditPR(ctx, "o/r", 7, "Round half to even", "## Why", "Old\nwords"); err != nil {
 		t.Fatal(err)
 	}
-	want := []sent{{"id isDraft state", map[string]any{"owner": "o", "name": "r", "number": float64(7)}},
-		{"updatePullRequest(", map[string]any{"id": "PR1", "title": "Round half to even", "body": "## Why\n\nBanks do"}}}
-	if !reflect.DeepEqual(*calls, want) {
+	if want := (sent{"updatePullRequest(", map[string]any{"id": "PR1", "title": "Round half to even", "body": "## Why"}}); !reflect.DeepEqual((*calls)[1], want) {
 		t.Errorf("%v", *calls)
 	}
-	if err := c.EditPR(context.Background(), "o/r", 7, "  ", "x"); err == nil || len(*calls) != 2 {
-		t.Errorf("no title: %v", err)
+	c, calls = on("Someone else's")
+	if err := c.EditPR(ctx, "o/r", 7, "Title", "## Why", "Old"); err == nil || err.Error() != "its description changed since" || len(*calls) != 1 {
+		t.Errorf("changed since: %v %v", err, *calls)
+	}
+	// its title alone: whatever its description is by now
+	if err := c.EditPR(ctx, "o/r", 7, "Title", "Old", "Old"); err != nil || !reflect.DeepEqual((*calls)[2].Vars, map[string]any{"id": "PR1", "title": "Title"}) {
+		t.Errorf("title alone: %v %v", err, *calls)
+	}
+}
+
+// A verdict goes on the commit read, or not at all; a comment, whatever was
+// pushed since
+func TestSubmitReviewPushed(t *testing.T) {
+	ctx := context.Background()
+	answers := map[string]string{"reviews(states: PENDING": pendingWith("", ""),
+		"addPullRequestReview": `{"addPullRequestReview": {"pullRequestReview": {"url": "u/added"}}}`}
+	c, calls := recorder(t, answers)
+	if _, err := c.SubmitReview(ctx, "o/r", 7, "APPROVE", "", "head1234567"); err != nil || (*calls)[1].Vars["commit"] != "head1234567" {
+		t.Errorf("read: %v %v", err, *calls)
+	}
+	c, calls = recorder(t, answers)
+	_, err := c.SubmitReview(ctx, "o/r", 7, "APPROVE", "", "old7654321")
+	if err == nil || err.Error() != "Pushed to since (now on head123, you read old7654): read what's new, then v again" || len(*calls) != 1 {
+		t.Errorf("pushed since: %v %v", err, *calls)
+	}
+	if _, err := c.SubmitReview(ctx, "o/r", 7, "COMMENT", "Hm", "old7654321"); err != nil {
+		t.Errorf("a comment: %v", err)
 	}
 }

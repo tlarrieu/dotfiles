@@ -10,8 +10,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
+	"deck/clean"
 	"deck/files"
 	"deck/jq"
 	"deck/mcp"
@@ -115,6 +117,29 @@ func Save(ctx context.Context, id, fields string) (string, error) {
     const saved = p(await codemode.linear_mcp_server_save_issue({...`+compact.String()+`, id: `+jq.Lit(id)+`}));
     return saved.identifier || saved.id || true;
   }`)
+}
+
+// Describe: Save, refused when id's description is no longer was: someone's
+// edit would be lost
+func Describe(ctx context.Context, id, fields, was string) (string, error) {
+	now, err := JS(ctx, `async () => {
+    const issue = p(await codemode.linear_mcp_server_get_issue({id: `+jq.Lit(id)+`}));
+    return issue.description || '';
+  }`)
+	if err != nil {
+		return "", err
+	}
+	if unsigned(now) != unsigned(was) {
+		return "", errors.New("its description changed since")
+	}
+	return Save(ctx, id, fields)
+}
+
+// signed: an uploaded file's link, signed anew each time it's told
+var signed = regexp.MustCompile(`(https://uploads\.linear\.app/[^\s?)"]*)\?[^\s)"]*`)
+
+func unsigned(description string) string {
+	return strings.TrimSpace(signed.ReplaceAllString(clean.String(description), "$1"))
 }
 
 // Comment: parent: its thread's first comment's id

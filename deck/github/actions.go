@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"deck/clean"
 	"deck/files"
 	"deck/jq"
 	"deck/source"
@@ -165,18 +166,45 @@ func (c *Client) Close(ctx context.Context, repo string, number int, reopen bool
 	return nil
 }
 
-func (c *Client) EditPR(ctx context.Context, repo string, number int, title, body string) error {
-	if strings.TrimSpace(title) == "" {
-		return fmt.Errorf("No title: %s#%d left as it was", repo, number)
+// EditPR: title "", or body as was: left alone. Refused when its description
+// is no longer was: someone's edit would be lost
+func (c *Client) EditPR(ctx context.Context, repo string, number int, title, body, was string) error {
+	var a struct {
+		Repository struct {
+			PullRequest *struct{ ID, Body string }
+		}
 	}
-	id, _, _, err := c.pr(ctx, repo, number)
-	if err != nil {
+	if err := c.Query(ctx, `query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) { pullRequest(number: $number) { id body } } }`, prVars(repo, number), &a); err != nil {
 		return err
 	}
-	return c.Query(ctx, `mutation($id: ID!, $title: String!, $body: String!) {
-      updatePullRequest(input: {pullRequestId: $id, title: $title, body: $body}) { clientMutationId } }`,
-		map[string]any{"id": id, "title": title, "body": body}, &struct{}{})
+	pr := a.Repository.PullRequest
+	if pr == nil {
+		return fmt.Errorf("no pull request %s#%d", repo, number)
+	}
+	decl, set, vars := "", "", map[string]any{"id": pr.ID}
+	if title = strings.TrimSpace(title); title != "" {
+		decl, set, vars["title"] = ", $title: String!", ", title: $title", title
+	}
+	if !sameText(body, was) {
+		if !sameText(pr.Body, was) {
+			return errors.New("its description changed since")
+		}
+		decl, set, vars["body"] = decl+", $body: String!", set+", body: $body", body
+	}
+	if set == "" {
+		return nil
+	}
+	return c.Query(ctx, `mutation($id: ID!`+decl+`) {
+      updatePullRequest(input: {pullRequestId: $id`+set+`}) { clientMutationId } }`, vars, &struct{}{})
 }
+
+// sameText: as deck has them: cleaned (GitHub's page writes CRLFs), trimmed
+func sameText(a, b string) bool {
+	return strings.TrimSpace(clean.String(a)) == strings.TrimSpace(clean.String(b))
+}
+
+func short(oid string) string { return oid[:min(7, len(oid))] }
 
 func (c *Client) Comment(ctx context.Context, repo string, number int, body string) (string, error) {
 	id, _, _, err := c.pr(ctx, repo, number)
@@ -287,13 +315,13 @@ func (c *Client) DeleteComment(ctx context.Context, id string) error {
 	return c.Query(ctx, `mutation($id: ID!) { `+mutation+` }`, map[string]any{"id": id}, &struct{}{})
 }
 
-func (c *Client) pendingReview(ctx context.Context, repo string, number int) (pr, review string, err error) {
+func (c *Client) pendingReview(ctx context.Context, repo string, number int) (pr, review, head string, err error) {
 	var a struct {
 		Viewer     struct{ Login string }
 		Repository struct {
 			PullRequest *struct {
-				ID      string
-				Reviews struct {
+				ID, HeadRefOid string
+				Reviews        struct {
 					Nodes []struct {
 						ID     string
 						Author *struct{ Login string }
@@ -305,28 +333,36 @@ func (c *Client) pendingReview(ctx context.Context, repo string, number int) (pr
 	if err := c.Query(ctx, `query($owner: String!, $name: String!, $number: Int!) {
       viewer { login }
       repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-        id reviews(states: PENDING, first: 10) { nodes { id author { login } } } } }
+        id headRefOid reviews(states: PENDING, first: 10) { nodes { id author { login } } } } }
     }`, prVars(repo, number), &a); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	p := a.Repository.PullRequest
 	if p == nil {
-		return "", "", fmt.Errorf("no pull request %s#%d", repo, number)
+		return "", "", "", fmt.Errorf("no pull request %s#%d", repo, number)
 	}
 	for _, r := range p.Reviews.Nodes {
 		if r.Author != nil && r.Author.Login == a.Viewer.Login {
-			return p.ID, r.ID, nil
+			return p.ID, r.ID, p.HeadRefOid, nil
 		}
 	}
-	return p.ID, "", nil
+	return p.ID, "", p.HeadRefOid, nil
 }
 
 // SubmitReview: event: APPROVE, REQUEST_CHANGES or COMMENT. My pending
-// review's drafts go with it; none pending: a review of its own, on the head
-func (c *Client) SubmitReview(ctx context.Context, repo string, number int, event, body string) (string, error) {
-	pr, review, err := c.pendingReview(ctx, repo, number)
+// review's drafts go with it; none pending: a review of its own. read: the
+// commit I read ("": not known): a verdict is refused once pushed to since, a
+// comment never
+func (c *Client) SubmitReview(ctx context.Context, repo string, number int, event, body, read string) (string, error) {
+	pr, review, head, err := c.pendingReview(ctx, repo, number)
 	if err != nil {
 		return "", err
+	}
+	if event == "COMMENT" {
+		read = ""
+	}
+	if read != "" && head != read {
+		return "", fmt.Errorf("Pushed to since (now on %s, you read %s): read what's new, then v again", short(head), short(read))
 	}
 	var a struct {
 		SubmitPullRequestReview, AddPullRequestReview struct{ PullRequestReview struct{ URL string } }
@@ -336,9 +372,12 @@ func (c *Client) SubmitReview(ctx context.Context, repo string, number int, even
         submitPullRequestReview(input: {pullRequestReviewId: $review, event: $event, body: $body}) { pullRequestReview { url } } }`,
 			map[string]any{"review": review, "event": event, "body": body}, &a)
 	} else {
-		err = c.Query(ctx, `mutation($pr: ID!, $event: PullRequestReviewEvent!, $body: String) {
-        addPullRequestReview(input: {pullRequestId: $pr, event: $event, body: $body}) { pullRequestReview { url } } }`,
-			map[string]any{"pr": pr, "event": event, "body": body}, &a)
+		decl, on, vars := "", "", map[string]any{"pr": pr, "event": event, "body": body}
+		if read != "" { // pushed to between the check and this: not on what I haven't read
+			decl, on, vars["commit"] = ", $commit: GitObjectID!", ", commitOID: $commit", read
+		}
+		err = c.Query(ctx, `mutation($pr: ID!, $event: PullRequestReviewEvent!, $body: String`+decl+`) {
+        addPullRequestReview(input: {pullRequestId: $pr, event: $event, body: $body`+on+`}) { pullRequestReview { url } } }`, vars, &a)
 	}
 	url := cmp.Or(a.SubmitPullRequestReview.PullRequestReview.URL, a.AddPullRequestReview.PullRequestReview.URL)
 	if err == nil && url == "" {
@@ -348,7 +387,7 @@ func (c *Client) SubmitReview(ctx context.Context, repo string, number int, even
 }
 
 func (c *Client) DiscardReview(ctx context.Context, repo string, number int) error {
-	_, review, err := c.pendingReview(ctx, repo, number)
+	_, review, _, err := c.pendingReview(ctx, repo, number)
 	if err != nil {
 		return err
 	}

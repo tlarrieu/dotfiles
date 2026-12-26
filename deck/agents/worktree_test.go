@@ -139,6 +139,15 @@ func TestWorktreeRepair(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(wt, "a.rb")); string(b) != "by hand\n" {
 		t.Errorf("its change lost: %q", b)
 	}
+	// git can't tell what changed there: kept as well
+	gitDir := run(t, wt, "rev-parse", "--absolute-git-dir")
+	_ = os.WriteFile(filepath.Join(gitDir, "index"), []byte("broken"), 0o644)
+	if slot, _, _ = spawned(t, root, "", ""); slot == 1 {
+		t.Error("a worktree git can't read taken")
+	}
+	if b, _ := os.ReadFile(filepath.Join(wt, "a.rb")); string(b) != "by hand\n" {
+		t.Errorf("its index broken, its change lost: %q", b)
+	}
 }
 
 // agent-warm: the pool's missing slots made, at HEAD, set up (the hook in

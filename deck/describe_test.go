@@ -47,7 +47,7 @@ func TestDescribePR(t *testing.T) {
 	m, s := demoOn(t, "pr:acme/api#4127", tabMain)
 	m.View()
 	pr := detailRow(m.selected())
-	was := pr.Title
+	was, wasBody := pr.Title, m.details["pr:acme/api#4127"].Description
 	var seen string
 	neovimWrites(m, "", &seen)
 	press(m, "c")
@@ -59,7 +59,7 @@ func TestDescribePR(t *testing.T) {
 	}
 	neovimWrites(m, "Round totals half to even\n\nBanks do it this way.\n", &seen)
 	press(m, "c")
-	if got := s.last(s.called); got != "github_edit_pr acme/api 4127 Round totals half to even Banks do it this way." {
+	if got := s.last(s.called); got != "github_edit_pr acme/api 4127 Round totals half to even Banks do it this way. "+wasBody {
 		t.Fatalf("saved: %q", got)
 	}
 	if pr.Title != "Round totals half to even" || m.details["pr:acme/api#4127"].Description != "Banks do it this way." {
@@ -115,6 +115,7 @@ func TestDescribeTicket(t *testing.T) {
 	m.View()
 	r := m.selected()
 	d := m.tickets[r.Ticket.ID]
+	wasBody := d.Issue.Description
 	title := cmp.Or(d.Issue.Title, r.Ticket.Title)
 	var seen string
 	neovimWrites(m, title+"\n\nWhat it's about, written anew.\n", &seen)
@@ -122,7 +123,7 @@ func TestDescribeTicket(t *testing.T) {
 	if !strings.HasPrefix(seen, title+"\n\n") {
 		t.Fatalf("neovim given %q (%q, tab %d)", seen, m.note, m.shownTab())
 	}
-	if got := s.last(s.called); got != `linear_save `+id+` {"description":"What it's about, written anew."}` {
+	if got := s.last(s.called); got != `linear_describe `+id+` {"description":"What it's about, written anew."} `+wasBody {
 		t.Fatalf("saved: %q", got)
 	}
 	if d.Issue.Description != "What it's about, written anew." {
@@ -156,4 +157,55 @@ func TestEditSettings(t *testing.T) {
 func missing(file string) bool {
 	_, err := os.Stat(file)
 	return err != nil
+}
+
+// Not saved, c brings the text back: :q keeps it, :wq saves it as it is.
+// Changed by someone meanwhile: theirs beside it.
+func TestDescribeKept(t *testing.T) {
+	m, s := demoOn(t, "pr:acme/api#4127", tabMain)
+	m.View()
+	d := m.details["pr:acme/api#4127"]
+	d.static = true
+	title := detailRow(m.selected()).Title
+	var seen string
+	const mine = "An hour of writing"
+	s.replies["github_edit_pr"] = "!timed out"
+	neovimWrites(m, title+"\n\n"+mine+"\n", &seen)
+	press(m, "c")
+	if d.Description == mine || !strings.Contains(s.last(s.failed), "c again: back to it") {
+		t.Fatalf("shown %q, told %q", d.Description, s.last(s.failed))
+	}
+	delete(s.replies, "github_edit_pr")
+	neovimWrites(m, "", &seen)
+	calls := s.times("github_edit_pr")
+	press(m, "c")
+	if !strings.Contains(seen, mine) || s.times("github_edit_pr") != calls || len(m.undescribed) != 1 {
+		t.Fatalf(":q: given %q, called %q, %d kept", seen, s.called, len(m.undescribed))
+	}
+	d.Description = "Theirs"
+	var files []string
+	m.exec = func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
+		files = c.Args[1:]
+		for i, f := range files[1:] {
+			data, _ := os.ReadFile(f)
+			if want := []string{mine, "Theirs"}[i]; !strings.Contains(string(data), want) {
+				t.Errorf("%s: %q, want %q", f, data, want)
+			}
+		}
+		data, _ := os.ReadFile(files[1])
+		_ = os.WriteFile(files[1], data, 0o600) // :wq, unchanged
+		return func() tea.Msg { return done(nil) }
+	}
+	press(m, "c")
+	if len(files) != 3 || files[0] != "-d" || !missing(files[1]) || !missing(files[2]) {
+		t.Fatalf("not compared, or left there: %q", files)
+	}
+	if d.Description != mine || len(m.undescribed) != 0 || !strings.HasSuffix(s.lastOf("github_edit_pr"), mine+" Theirs") {
+		t.Errorf("not saved: %q, %q, %d kept", d.Description, s.lastOf("github_edit_pr"), len(m.undescribed))
+	}
+	neovimWrites(m, "\n", &seen)
+	press(m, "c")
+	if len(m.undescribed) != 0 {
+		t.Error("emptied: kept")
+	}
 }
