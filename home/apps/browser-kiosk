@@ -31,12 +31,24 @@ _slack() {
   _browser "$url"
 }
 
+# Read as a URL, a name holding one of these would stop short or decode to another
+_file() {
+  _browser "file://$(readlink -f -- "$1" | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g')"
+}
+
+# Gmail takes the whole link, itself encoded: its own ? and & would read as Gmail's.
+# GLib hands the address over as mailto:///ada@example.com
+_mail() {
+  _browser "https://mail.google.com/mail/?extsrc=mailto&url=$(printf '%s' "$1" | sed 's#^mailto:///#mailto:#; s/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g; s/&/%26/g; s/+/%2B/g')"
+}
+
 case "$1" in
   https://*.slack.com/archives/[A-Z0-9]*) _slack "$1";;
   *youtu.be/* | *www.youtube.com/watch\?* | *www.youtube.com/shorts/*) _browser "$1";;
   *changelog.com/podcast/feed) _browser "$1";;
   *changelog.com/*/*) _mpv "$1";;
-  *html) _browser "file://$(readlink -f $1)";;
-  http*) _browser "$1";;
+  http://* | https://* | file://*) _browser "$1";;
+  mailto:*) _mail "$1";;
+  *html) _file "$1";;
   */*) _github "$1";;
 esac
