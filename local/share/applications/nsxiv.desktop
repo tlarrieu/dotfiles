@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=nsxiv
+Exec=nsxiv %F
+Icon=nsxiv
+Terminal=false
+Type=Application

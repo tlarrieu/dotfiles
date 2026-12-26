@@ -1,0 +1,9 @@
+#!/bin/sh
+# nvim for nvim.desktop: in place from a terminal, else in one of its own
+# (Terminal=true would take gnome-terminal for it)
+
+if [ -t 0 ] && [ -t 1 ]; then
+  exec nvim "$@"
+else
+  exec kitty nvim "$@"
+fi

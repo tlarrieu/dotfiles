@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=nvim
+Exec=nvim-open %F
+Icon=nvim
+Terminal=false
+Type=Application
