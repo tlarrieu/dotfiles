@@ -1,5 +1,8 @@
 # vim:filetype=conf
 # essentials
+git
+wget
+jq
 luarocks
 fzf
 rofi
@@ -24,6 +27,14 @@ gettext
 libtree-sitter-dev
 
 # utils
+cron
+libnotify-bin
+sysstat
+xdg-utils
+x11-utils
+x11-xkb-utils
+x11-xserver-utils
+zenity
 plocate
 fd-find
 xdotool
@@ -76,6 +87,8 @@ ninja-build
 uthash-dev
 
 # window manager
+i3lock
+xss-lock
 lightdm
 wmctrl
 flameshot
@@ -84,6 +97,8 @@ unclutter
 xcape
 
 # multimedia
+pulseaudio-utils
+yt-dlp
 pulsemixer
 mpc
 mpd
@@ -94,5 +109,8 @@ imagemagick
 aria2
 
 # internet
+bluez
+network-manager
+neomutt
 chromium-browser
 net-tools

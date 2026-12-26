@@ -1,5 +1,8 @@
 # vim:filetype=conf
 # essentials
+wget
+unzip
+jq
 git
 fzf
 rofi
@@ -36,6 +39,8 @@ upower
 sysstat
 
 # utils
+libnotify
+zenity
 xdotool
 entr
 xsel
@@ -63,6 +68,9 @@ tumbler-extra-thumbnailers
 ffmpegthumbnailer
 
 # xorg
+xorg-setxkbmap
+xorg-xrdb
+xorg-xset
 xorg-xev
 xorg-server-xephyr
 xorg-xwininfo
@@ -71,6 +79,7 @@ xorg-xinput
 xorg-xmodmap
 
 # window_manager
+xss-lock
 awesome-git
 lightdm
 i3lock-color
