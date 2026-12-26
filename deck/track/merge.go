@@ -403,7 +403,7 @@ func mergeQueue(t *T, args []string) int {
 	asked := t.Asked() // a full run: they're in it
 	t.Track("github")
 	ctx := t.Ctx()
-	c, err := github.Default()
+	c, err := gitHub()
 	if err != nil {
 		return t.Failed(err)
 	}
@@ -840,6 +840,8 @@ func leftQueue(ctx context.Context, c *github.Client, repo, number string) (reas
 	return breaks.Replace(reason), breaks.Replace(p.URL), breaks.Replace(*p.Title), true
 }
 
+var unknownWait = 2 * time.Second // tests: less
+
 // mergePartial: --unknown, --pr: told as a full run would, nothing
 // forgotten. One merged or closed meanwhile: a full run
 func mergePartial(t *T, c *github.Client, m *mergeState, env github.DetailsEnv, teams []string, targets [][2]string) int {
@@ -857,7 +859,7 @@ func mergePartial(t *T, c *github.Client, m *mergeState, env github.DetailsEnv, 
 	var rows []mergeRow
 	for attempt := 1; attempt <= 4; attempt++ {
 		if attempt > 1 {
-			time.Sleep(2 * time.Second)
+			time.Sleep(unknownWait)
 		}
 		me, prs, err := c.PRsByAlias(t.Ctx(), aliases.String(), len(targets))
 		if err != nil {

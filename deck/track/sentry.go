@@ -216,7 +216,7 @@ func sentryLinks(ctx context.Context) []sentryLink {
 	if len(repos) == 0 {
 		return nil
 	}
-	c, err := github.Default()
+	c, err := gitHub()
 	if err != nil {
 		return nil
 	}

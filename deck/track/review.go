@@ -61,7 +61,7 @@ func reviewQueue(t *T, args []string) int {
 	}
 	t.Track("github")
 	ctx := t.Ctx()
-	c, err := github.Default()
+	c, err := gitHub()
 	if err != nil {
 		return t.Failed(err)
 	}

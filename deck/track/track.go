@@ -27,6 +27,8 @@ import (
 
 var Trackers = map[string]func(t *T, args []string) int{}
 
+var gitHub = github.Default // tests: a fake one
+
 func Main(args []string, out, errs io.Writer) int {
 	if len(args) > 0 && args[0] == "github-refresh" {
 		return Refresh(args[1:], errs)
@@ -42,6 +44,7 @@ func Main(args []string, out, errs io.Writer) int {
 	t := &T{Name: args[0], Out: out, Errs: errs, ctx: context.Background()}
 	code := Trackers[args[0]](t, args[1:])
 	t.finish(code)
+	t.Unlock()
 	return code
 }
 
@@ -292,7 +295,7 @@ func (t *T) Why() string {
 		return "portal busy (too many calls at once) · retrying"
 	case has("rate limit", "returned error: 429", "answered 429"):
 		if t.provider == "github" {
-			if c, err := github.Default(); err == nil {
+			if c, err := gitHub(); err == nil {
 				if reset := c.RateLimitReset(t.ctx); !reset.IsZero() {
 					return "rate limited until " + reset.Format("15:04")
 				}

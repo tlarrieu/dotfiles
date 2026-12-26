@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"deck/github"
 	"deck/jq"
 	"deck/linear"
 	"deck/mcp"
@@ -220,7 +219,7 @@ func prStates(ctx context.Context, pulls []string) map[string]*string {
 	if len(pulls) == 0 {
 		return nil
 	}
-	c, err := github.Default()
+	c, err := gitHub()
 	if err != nil {
 		return nil
 	}
