@@ -14,15 +14,15 @@ fi
 MAIN=$(git main-branch)
 git rev-parse -q --verify "$MAIN" > /dev/null || MAIN=origin/$MAIN
 
-COMMON=$(
-  diff -u <(git rev-list --first-parent "$MAIN") <(git rev-list --first-parent "$SHA") |\
-    sed -ne 's/^ //p' |\
-    head -1
-)
+# What the commit's branch adds to main, or main itself up to a commit it already has
+SHA=$(git rev-parse -q --verify "$SHA^{commit}")
+BASE=$(git merge-base "$MAIN" "$SHA")
+RANGE=$SHA
+[ -n "$BASE" ] && [ "$BASE" != "$SHA" ] && RANGE=$BASE..$SHA
 
 heading 'git lg'
 
-git lg -n 20 --right-only "$COMMON".."$SHA"
+git lg -n 20 "$RANGE"
 
 echo -e "\n\n"
 heading "git show"
