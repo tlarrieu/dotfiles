@@ -49,9 +49,9 @@ func SetMode(mode string) {
 	deckdir := filepath.Join(configdir, "deck")
 	exec.Command("ln", "-sf", filepath.Join(deckdir, mode+".json"), filepath.Join(deckdir, "theme.json")).Start()
 
-	go writeMode(`@import "`+mode+`"`, configdir, "rofi", "variant.rasi")
-	go writeMode("include "+mode, configdir, "zathura", "theme")
-	go writeMode("#include \"nsxiv/"+mode+"\"", homedir, ".Xresources.d", "nsxiv.xresources")
+	writeMode(`@import "`+mode+`"`, configdir, "rofi", "variant.rasi")
+	writeMode("include "+mode, configdir, "zathura", "theme")
+	writeMode("#include \"nsxiv/"+mode+"\"", homedir, ".Xresources.d", "nsxiv.xresources")
 	exec.Command("xrdb", filepath.Join(homedir, ".Xresources")).Start()
 
 	wallpaper := filepath.Join(homedir, "Pictures", "wallpapers", "wallpaper-"+mode)
