@@ -83,20 +83,20 @@ vim.api.nvim_create_autocmd('LspAttach', {
       local results_title = ' LSP definitions'
       vim.keymap.set('n', 'gd',
         function() t.lsp_definitions({ results_title = results_title }) end,
-        { desc = 'Telescope LSP definitions' })
+        { buffer = ev.buf, desc = 'Telescope LSP definitions' })
       vim.keymap.set('n', '<c-w>gd',
         function() t.lsp_definitions({ jump_type = 'vsplit', results_title = results_title }) end,
-        { desc = 'Telescope LSP definitions (vertical split)' })
+        { buffer = ev.buf, desc = 'Telescope LSP definitions (vertical split)' })
     end
 
     if client:supports_method('textDocument/references', ev.buf) then
       local results_title = ' LSP references'
       vim.keymap.set('n', 'gr',
         function() t.lsp_references({ results_title = results_title }) end,
-        { desc = 'Telescope LSP references' })
+        { buffer = ev.buf, desc = 'Telescope LSP references' })
       vim.keymap.set('n', '<c-w>gr',
         function() t.lsp_references({ jump_type = 'vsplit', results_title = results_title }) end,
-        { desc = 'Telescope LSP references (vertical split)' })
+        { buffer = ev.buf, desc = 'Telescope LSP references (vertical split)' })
     end
 
     vim.keymap.set('n', '<leader>h', vim.lsp.buf.signature_help, require('helpers').merge({ remap = false }, conf))
