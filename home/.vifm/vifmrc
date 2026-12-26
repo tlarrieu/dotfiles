@@ -28,15 +28,18 @@ fileviewer */ eza --color=always --icons=always --tree --level 1
 
 filetype *.zip,*.gzip,*.tar,*.tar.gz,*.tgz,*.bz2,*.xz
   \ {unzip} aunpack %f 2>/dev/null &,
-filetype *.bmp,*.jpg,*.jpeg,*.png,*.gif,*.xpm,*.webm,*.webp
+filetype *.avif,*.bmp,*.jpg,*.jpeg,*.png,*.gif,*.xpm,*.webp
   \ {view} nsxiv %f 2>/dev/null &,
 filetype *.pdf
   \ {view} zathura %f 2>/dev/null &,
-filetype *.bmp,*.jpg,*.jpeg,*.png,*.gif,*.xpm,*.webm,*.webp,*.pdf,*.xcf
+filetype *.avif,*.bmp,*.jpg,*.jpeg,*.png,*.gif,*.xpm,*.webp,*.pdf,*.xcf
   \ {edit} gimp %f 2>/dev/null &,
-filetype *.avi,*.mp4,*.mkv
+filetype *.avi,*.flv,*.m4v,*.mkv,*.mov,*.mp4,*.mpeg,*.mpg,*.ogv,*.webm,*.wmv
   \ {view}
   \ mpv %f 2>/dev/null &
+" In this terminal, --no-video: a cover would open a window
+filetype *.aac,*.aiff,*.flac,*.m4a,*.mp3,*.oga,*.ogg,*.opus,*.wav,*.wma
+  \ {listen} mpv --no-video %f
 filetype *.sql
   \ {edit} nvim %f,
   \ {run} psql -f %f,
