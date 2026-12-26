@@ -1,30 +1,17 @@
-#!/bin/sh
+#!/usr/bin/env bash
 
-_rofi() {
-  rofi \
-    -i \
-    -dmenu \
-    -a $1 \
-    -selected-row $1 \
-    -p "󰲸"
-}
+# From 0, empty when nothing plays
+current=$(mpc status '%songpos%' | awk '$1 > 0 { print $1 - 1 }')
 
-mpc_playlist() {
-  local preselected=$( \
-    mpc status -f "pos: %position%" | \
-      grep pos | \
-      awk ' $0 ~ /^pos:/ { print $2 - 1 } '
-  )
+selected=$(
+  mpc playlist -f '%artist%\t%title%\t%file%' \
+    | awk -F'\t' '{
+        name = $3
+        sub(/.*\//, "", name) # untagged: the name of its file
+        if ($2 != "") name = ($1 != "" ? $1 " - " : "") $2
+        print NR ") " name
+      }' \
+    | rofi -i -dmenu -no-custom -format i ${current:+-a "$current" -selected-row "$current"} -p "󰲸"
+)
 
-  local format="[[[%artist%] - [%title%]]|[%file%]"
-  local selection=$(
-    mpc playlist -f "$format" | \
-      awk -F'/' '{print NR ") " $NF}' | \
-      _rofi $preselected | \
-      sed -n 's/^\([0-9]\+\)).*/\1/p'
-  ) || return 1
-
-  [ -n "$selection" ] && mpc -q play $selection
-}
-
-mpc_playlist
+[ -n "$selected" ] && mpc -q play $((selected + 1))
