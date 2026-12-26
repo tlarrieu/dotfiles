@@ -1,0 +1,13 @@
+# One ssh-agent for the session, where 1Password has none: just services
+# enables it, the shells find it (config.fish, .bashrc, .xprofile)
+[Unit]
+Description=ssh-agent, shared by the session
+
+[Service]
+# Left by one killed, its socket would keep the next from starting
+ExecStartPre=/usr/bin/rm -f %t/session-ssh-agent.sock
+ExecStart=/usr/bin/ssh-agent -D -a %t/session-ssh-agent.sock
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

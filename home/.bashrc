@@ -11,8 +11,11 @@ export PATH="$HOME/.local/bin:$PATH"
 # FZF
 [ -f ~/.fzf.bash ] && source ~/.fzf.bash
 
-eval $(ssh-agent) > /dev/null
-trap 'kill -9 $SSH_AGENT_PID' EXIT
+if [ -S ~/.1password/agent.sock ]; then
+  export SSH_AUTH_SOCK=~/.1password/agent.sock
+else
+  export SSH_AUTH_SOCK=$XDG_RUNTIME_DIR/session-ssh-agent.sock
+fi
 
 export NVM_DIR="$HOME/.nvm"
 # Load nvm

@@ -4,6 +4,13 @@ export PATH="$HOME/bin:$PATH"
 export PATH="$HOME/scripts:$PATH"
 export PATH="$HOME/apps:$PATH"
 
+# As the shells have it. 1Password's by its command: its agent isn't up yet
+if command -v 1password > /dev/null; then
+  export SSH_AUTH_SOCK="$HOME/.1password/agent.sock"
+else
+  export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/session-ssh-agent.sock"
+fi
+
 # shellcheck disable=SC1090
 [ -f ~/.xprofile.local ] && . ~/.xprofile.local
 

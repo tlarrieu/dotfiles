@@ -208,11 +208,12 @@ fonts:
   unzip $TMP
   fc-cache -fr
 
-[group("system"), doc("enable lightdm, NetworkManager, mpd & active timedatectl's ntp")]
+[group("system"), doc("enable lightdm, NetworkManager, mpd, an ssh-agent (without 1Password) & active timedatectl's ntp")]
 services: (pending "services: enabling...") && (success "services: done.")
   -sudo systemctl enable lightdm NetworkManager
   @mkdir -p ~/.local/share/mpd
   -systemctl --user enable --now mpd
+  -command -v 1password > /dev/null || { systemctl --user link "$PWD/services/session-ssh-agent.service" && systemctl --user enable --now session-ssh-agent; }
   -sudo timedatectl set-ntp true
 
 alias sh := shell

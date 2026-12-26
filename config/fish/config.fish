@@ -60,9 +60,12 @@ eval (dircolors -c ~/.dir_colors)
 # TERM
 set -gx TERM xterm-kitty
 
-# ssh-agent
-eval (ssh-agent -c) > /dev/null
-trap 'kill -9 $SSH_AGENT_PID' EXIT
+# ssh-agent: 1Password's, else the session's (services/session-ssh-agent.service)
+if [ -S ~/.1password/agent.sock ]
+  set -gx SSH_AUTH_SOCK ~/.1password/agent.sock
+else
+  set -gx SSH_AUTH_SOCK $XDG_RUNTIME_DIR/session-ssh-agent.sock
+end
 
 # fundle
 fundle plugin 'edc/bass'
