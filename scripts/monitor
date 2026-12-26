@@ -18,11 +18,25 @@ progress() {
   echo
 }
 
+# Percentage of <total> taken, <free> being left (/proc/meminfo's fields)
+taken() {
+  awk -v total="$1:" -v free="$2:" '
+    $1 == total { t = $2 }
+    $1 == free { f = $2 }
+    END { printf "%.0f", (t > 0 ? (t - f) / t * 100 : 0) }
+  ' /proc/meminfo
+}
+
+# Both watch the CPU for a second: at once
+exec 3< <(LC_ALL=C mpstat 1 1 | awk '/^Average.* all / { print 100 - $NF }')
+processes=$(topcpu)
+read -r cpu <&3
+
 echo "$(tput setaf 9) TOP MEM$(tput sgr0)"
-progress "$(awk '/MemTotal|MemFree/ { print $2 }' /proc/meminfo | paste -sd " " - | awk '{ printf "%.0f", (($1 > 0) ? ($1 - $2) / $1 : 0) * 100 }')"
-progress "$(awk '/SwapTotal|SwapFree/ { print $2 }' /proc/meminfo | paste -sd " " - | awk '{ printf "%.0f", (($1 > 0) ? ($1 - $2) / $1 : 0) * 100 }')"
+progress "$(taken MemTotal MemAvailable)" # what's free but for the cache
+progress "$(taken SwapTotal SwapFree)"
 topmem
 echo
 echo "$(tput setaf 9) TOP CPU$(tput sgr0)"
-progress "$(mpstat -u | awk '/ all / { print $4 }')"
-topcpu
+progress "$cpu"
+echo "$processes"

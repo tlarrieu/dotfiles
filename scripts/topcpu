@@ -1,3 +1,6 @@
 #!/bin/sh
+# top's second round, over a second: its first one, as ps, averages over each process's life
 
-ps auxch --sort -%cpu | head -n 10 | awk '{print $1 " " $2 " " $3 "% " $11}' | column -t -o ' • '
+LC_ALL=C top -b -n 2 -d 1 -w 512 -o %CPU \
+  | awk '/^top -/ { round++ } round == 2 && $1 ~ /^[0-9]+$/ && count++ < 10 { print $2 " " $1 " " $9 "% " $12 }' \
+  | column -t -o ' • '
