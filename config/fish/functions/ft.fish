@@ -88,7 +88,7 @@ function ft
     forecast -M -p 1..6months
     return
   case ye year
-    forecast -M -p 2025 --color=always | less -RS
+    forecast -M -p thisyear --color=always | less -RS
     return
   end
 

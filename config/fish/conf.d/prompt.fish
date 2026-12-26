@@ -34,12 +34,12 @@ function _git_bisect
 end
 
 function _git_ahead
-  switch (command git rev-list @{u}...HEAD --left-right 2> /dev/null | cut -c1 | paste -sd '')
-  case '*><*'
+  switch (command git rev-list @{u}...HEAD --left-right 2> /dev/null | cut -c1 | LC_ALL=C sort -u | paste -sd '')
+  case '<>'
     echo '󰆖 '
-  case '*<'
+  case '<'
     echo '󰧖 '
-  case '*>'
+  case '>'
     echo '󰧜 '
   end
 end
