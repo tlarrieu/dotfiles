@@ -99,7 +99,10 @@ local rspec = function(opts)
 end
 
 require('runner').setup({
-  main = { args = { cmd = { 'ruby', vim.fn.expand('%') }, winbar = ' ruby %%' }, desc = 'Execute with ruby' },
+  main = {
+    args = function() return { cmd = { 'ruby', vim.api.nvim_buf_get_name(0) }, winbar = ' ruby %%' } end,
+    desc = 'Execute with ruby',
+  },
   all = { args = function() return rspec({ all = true }) end, desc = 'Run test suite' },
   repl = {
     args = function()
@@ -113,7 +116,7 @@ require('runner').setup({
   },
   overrides = {
     {
-      patterns = { 'Gemfile', '*.gemspec' },
+      patterns = { 'Gemfile', '%.gemspec$' },
       main = { args = { cmd = { 'bundle', 'install' }, winbar = ' bundle install', }, desc = 'Run bundler' },
     },
     {

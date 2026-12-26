@@ -1,5 +1,5 @@
 require('runner').setup({
-  main = { args = { cmd = { 'lua', vim.fn.expand('%') } } },
+  main = { args = function() return { cmd = { 'lua', vim.api.nvim_buf_get_name(0) } } end },
   repl = { args = { cmd = 'lua', winbar = ' REPL' }, desc = 'Lua REPL' },
   overrides = {
     {
