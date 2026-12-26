@@ -2,7 +2,13 @@ package track
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"deck/github"
 )
@@ -65,4 +71,185 @@ func TestWhy(t *testing.T) {
 			t.Errorf("%q: got %q, want %q", c.error, got, c.want)
 		}
 	}
+}
+
+type reviewWorld struct {
+	*world
+	dir                 string
+	requested, reviewed []obj
+	down                string // the question failing, a part of it
+}
+
+func newReviewWorld(t *testing.T) *reviewWorld {
+	w := &reviewWorld{world: newWorld(t, `{"github": {"repos": ["acme/api"], "bots": ["helper"]}}`)}
+	w.dir = w.state("github", "reviews")
+	w.fakeGitHub(func(rw http.ResponseWriter, r *http.Request) {
+		q := r.URL.Path + " " + fmt.Sprint(question(r).Variables["q"])
+		found := func(prs []obj) obj {
+			return obj{"data": obj{"viewer": obj{"login": "me"}, "search": obj{"issueCount": len(prs), "nodes": prs}}}
+		}
+		switch {
+		case w.down != "" && strings.Contains(q, w.down):
+			http.Error(rw, "down", http.StatusBadGateway)
+		case strings.HasSuffix(r.URL.Path, "/user/teams"):
+			answer(rw, []obj{{"slug": "core"}, {"slug": "data"}})
+		case strings.Contains(q, " review-requested:@me"):
+			answer(rw, found(w.requested))
+		case strings.Contains(q, " reviewed-by:@me"):
+			answer(rw, found(w.reviewed))
+		default:
+			t.Errorf("GitHub asked for: %s", q)
+		}
+	})
+	return w
+}
+
+func (w *reviewWorld) run(args ...string) result { return w.track("review-queue", args...) }
+
+func askedOf(who obj, at string) obj {
+	return obj{"reviewRequests": nodes(obj{"requestedReviewer": who}),
+		"timelineItems": nodes(obj{"__typename": "ReviewRequestedEvent", "createdAt": at, "requestedReviewer": who})}
+}
+
+var meAsked = obj{"login": "me"}
+
+// theirs: one of ada's, asked of me an hour ago but for what's given
+func theirs(number int, but ...obj) obj {
+	p := obj{"id": fmt.Sprint("PR", number), "number": number, "state": "OPEN", "title": fmt.Sprint("Title ", number),
+		"url": fmt.Sprint("https://github.com/acme/api/pull/", number), "additions": 12, "deletions": 3,
+		"createdAt": ago(90 * 24 * time.Hour), "author": obj{"login": "ada"}, "repository": obj{"nameWithOwner": "acme/api"}}
+	maps.Copy(p, onCommit(checks("SUCCESS")))
+	maps.Copy(p, askedOf(meAsked, ago(time.Hour)))
+	for _, b := range but {
+		maps.Copy(p, b)
+	}
+	return p
+}
+
+// reviewedOn: by me two hours ago, on its first commit, others having come
+// since at the times given
+func reviewedOn(since ...string) obj {
+	commit := func(oid, at string) obj {
+		return obj{"commit": obj{"oid": oid, "committedDate": at, "parents": obj{"totalCount": 1}}}
+	}
+	all := []any{commit("c0", ago(3*time.Hour))}
+	for i, at := range since {
+		all = append(all, commit(fmt.Sprint("c", i+1), at))
+	}
+	return obj{"history": nodes(all...), "reviewRequests": nodes(), "timelineItems": nodes(),
+		"latestReviews": nodes(obj{"author": obj{"login": "me"}, "submittedAt": ago(2 * time.Hour), "commit": obj{"oid": "c0"}})}
+}
+
+func reviewNotice(what string, number int) string {
+	n := fmt.Sprint(number)
+	return "normal|" + what + " ada|Title " + n + " acme/api#" + n + "  +12 −3|https://github.com/acme/api/pull/" + n + "|-|-"
+}
+
+func waiting(hours, number int) string {
+	return fmt.Sprintf("critical|Review waiting for %dh|Title %d acme/api#%d by ada|https://github.com/acme/api/pull/%d|-|-", hours, number, number, number)
+}
+
+func TestReviewQueueNotifies(t *testing.T) {
+	w := newReviewWorld(t)
+	w.requested = []obj{theirs(1), theirs(2, askedOf(meAsked, ago(50*time.Hour)))}
+	w.fine(w.run(), "the first run: how many alone",
+		"normal|2 review(s) pending|Click the panel icon to browse them|https://github.com/pulls/review-requested|-|-")
+	w.fine(w.run(), "the same")
+
+	w.requested = []obj{theirs(1), theirs(3)}
+	w.fine(w.run(), "another", reviewNotice("Review requested by", 3))
+	w.requested = []obj{theirs(1, askedOf(meAsked, ago(10*time.Minute)))}
+	w.fine(w.run(), "asked again", reviewNotice("Review requested by", 1))
+
+	late := theirs(4, askedOf(meAsked, ago(25*time.Hour+time.Minute)))
+	w.requested = []obj{late}
+	w.fine(w.run(), "a day old", waiting(25, 4))
+	w.fine(w.run(), "reminded once")
+	w.requested = nil
+	w.fine(w.run(), "reviewed")
+	w.requested = []obj{late}
+	w.fine(w.run(), "back, the same: forgotten meanwhile", waiting(25, 4))
+}
+
+func TestReviewQueueListed(t *testing.T) {
+	w := newReviewWorld(t)
+	core, ops := obj{"slug": "core"}, obj{"slug": "ops"}
+	bots := func(n int) obj {
+		var all []any
+		for range n {
+			all = append(all, obj{"comments": nodes(obj{"author": obj{"login": "helper"}, "state": "SUBMITTED"})})
+		}
+		return obj{"reviewThreads": nodes(all...)}
+	}
+	hour := ago(time.Hour)
+	approval := obj{"latestOpinionatedReviews": nodes(obj{"author": obj{"login": "me"}, "state": "APPROVED"})}
+	w.fine(w.run(), "the first run")
+	w.requested = []obj{
+		theirs(1, askedOf(core, hour)),
+		theirs(2, askedOf(core, hour), bots(3)),
+		theirs(3, askedOf(core, hour), bots(4)),
+		theirs(4, askedOf(ops, hour)), // through a team GitHub doesn't list among mine
+		theirs(5, bots(4), queuedAs(2, "QUEUED", "t")),
+		theirs(6, obj{"state": "MERGED"}),
+		theirs(7, approval, obj{"author": nil, "title": "Tab\there"}),
+	}
+	r := w.run()
+	got := r.columns("number", "team", "position", "threads", "approved", "author", "title")
+	slices.Sort(got)
+	w.same("listed", got, "1 core - 0 - ada Title 1", "2 core - 3 - ada Title 2", "4 team - 0 - ada Title 4",
+		"5 - 2 4 - ada Title 5", "7 - - 0 yes ghost Tab here")
+	if len(r.told) != 2 {
+		t.Errorf("told of others than mine: %q", r.told)
+	}
+}
+
+// The oldest first, from when it was asked of me, or ready since
+func TestReviewQueueOrder(t *testing.T) {
+	w := newReviewWorld(t)
+	readied := func(asked, ready string) obj {
+		return obj{"timelineItems": nodes(
+			obj{"__typename": "ReviewRequestedEvent", "createdAt": asked, "requestedReviewer": obj{"slug": "core"}},
+			obj{"__typename": "ReviewRequestedEvent", "createdAt": asked, "requestedReviewer": meAsked},
+			obj{"__typename": "ReadyForReviewEvent", "createdAt": ready})}
+	}
+	w.requested = []obj{
+		theirs(1, askedOf(meAsked, ago(2*time.Hour))),
+		theirs(2, readied(ago(9*time.Hour), ago(time.Hour))),
+		theirs(3, readied(ago(3*time.Hour), ago(9*time.Hour))),
+		theirs(4, obj{"timelineItems": nodes()}), // its request not told: since it was opened
+	}
+	w.same("order", w.run().columns("number"), "4", "3", "1", "2")
+}
+
+func TestReviewQueueReturned(t *testing.T) {
+	w := newReviewWorld(t)
+	w.fine(w.run(), "the first run")
+	w.reviewed = []obj{theirs(1, reviewedOn())}
+	w.same("not changed", w.fine(w.run(), "not changed").rows)
+	w.reviewed = []obj{theirs(1, reviewedOn(ago(time.Hour)))}
+	w.same("changed", w.fine(w.run(), "changed", reviewNotice("Changed since your review by", 1)).columns("number", "team", "changed"), "1 - yes")
+	w.reviewed = []obj{theirs(1, reviewedOn(ago(time.Hour), ago(time.Minute)))}
+	w.fine(w.run(), "changed more")
+	w.requested, w.reviewed = []obj{theirs(1)}, []obj{theirs(1, reviewedOn(ago(time.Hour)))}
+	w.same("asked meanwhile", w.run().columns("number", "changed"), "1 -")
+}
+
+// Any of its questions failing: its rows kept, nothing forgotten
+func TestReviewQueueDown(t *testing.T) {
+	w := newReviewWorld(t)
+	w.fine(w.run(), "the first run")
+	w.requested = []obj{theirs(1)}
+	w.fine(w.run(), "one", reviewNotice("Review requested by", 1))
+	for _, down := range []string{"/user/teams", " review-requested:@me", " reviewed-by:@me"} {
+		w.down = down
+		r := w.run()
+		w.stale(r, w.dir, down, "HTTP 502")
+		w.same(down, r.columns("number"), "1")
+	}
+	if r := w.run("--cached"); r.code != 1 || len(r.rows) != 1 {
+		t.Errorf("--cached: exit %d, rows %q", r.code, r.rows)
+	}
+	w.down = ""
+	w.fine(w.run(), "back: not told again")
+	w.fine(w.run("--cached"), "back, --cached")
 }

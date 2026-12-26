@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"deck/jq"
-	"deck/linear"
 	"deck/mcp"
 	"deck/source"
 )
@@ -54,7 +53,7 @@ func linearProjects(t *T, args []string) int {
 
 	// The portal cuts long answers short (some 24k characters): the spaces
 	// first, then each one's tickets in a call of its own, side by side
-	answer, err := linear.JS(ctx, spacesJS)
+	answer, err := linearJS(ctx, spacesJS)
 	var spaces struct {
 		Me       any
 		Projects []map[string]any
@@ -142,7 +141,7 @@ func linearProjects(t *T, args []string) int {
 	}
 	slices.Sort(others)
 	if others = slices.Compact(others); len(others) > 0 {
-		if b, err := linear.JS(ctx, strings.Replace(cyclesJS, "TEAMS", jsonText(others), 1)); err == nil {
+		if b, err := linearJS(ctx, strings.Replace(cyclesJS, "TEAMS", jsonText(others), 1)); err == nil {
 			var more map[string]any
 			if decodeJSON(b, &more) == nil {
 				maps.Copy(cycles, more)
@@ -211,7 +210,7 @@ func spaceTickets(ctx context.Context, t *T, me, by, id, space string) ([][]any,
 			for range 10 {
 				code := strings.NewReplacer("ARGS", jsonText([]string{me, by, id, space, state, cursor}),
 					"SESSION", sessionJS, "CLOSED_WITHIN", closedWithin).Replace(pageJS)
-				answer, err := linear.JS(ctx, code)
+				answer, err := linearJS(ctx, code)
 				if err != nil {
 					t.complainRaw(portalSaid(err))
 					errs[i] = err
@@ -279,7 +278,7 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 	asked := strconv.FormatInt(time.Now().Unix(), 10)
 	code := strings.NewReplacer("IDS", jsonText(ids), "SESSION", sessionJS,
 		"CLOSED_SECONDS", strconv.Itoa(closedSeconds)).Replace(ticketJS)
-	answer, err := linear.JS(t.Ctx(), code)
+	answer, err := linearJS(t.Ctx(), code)
 	if err != nil {
 		_ = os.WriteFile(t.File(".error"), []byte(portalSaid(err)+"\n"), 0o644)
 		t.PrintCache()

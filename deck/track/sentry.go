@@ -32,7 +32,7 @@ func sentryIssues(t *T, args []string) int {
 	t.Setup(dir, filepath.Join(dir, "issues.tsv"), filepath.Join(dir, "seen"))
 	seenFile := t.File("seen")
 
-	c, err := sentry.New("sentry-issues")
+	c, err := newSentry("sentry-issues")
 	if err != nil {
 		fmt.Fprintln(t.Errs, err)
 		return 2
