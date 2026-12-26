@@ -14,6 +14,7 @@ else
 fi
 
 pgrep unclutter || unclutter -root -idle 2 2>/dev/null &
+pgrep xss-lock || xss-lock --transfer-sleep-lock -- ~/scripts/lock-screen --nofork 2>/dev/null &
 pgrep picom || picom 2>/dev/null &
 
 setxkbmap -option ctrl:nocaps -model pc105 -layout "fr" -variant "bepo"

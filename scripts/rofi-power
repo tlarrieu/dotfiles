@@ -3,16 +3,12 @@
 LAUNCHER='rofi -dmenu -i -p 󱐋'
 OPTIONS="󰷛  Lock\n  Reboot\n󰶐  Screen off\n  Shutdown\n󰒲  Suspend\n󰍃  Logout"
 
-lock() {
-  i3lock -C -i ~/.lock-picture || i3lock
-}
-
 option=$(echo -e "$OPTIONS" | $LAUNCHER | awk '{print $2}' | tr -d '\r\n')
 if [ ${#option} -gt 0 ]; then
   case $option in
     Lock)
       mpc pause
-      lock
+      lock-screen
       ;;
     Screen)
       xset dpms force off
@@ -27,8 +23,7 @@ if [ ${#option} -gt 0 ]; then
       ;;
     Suspend)
       mpc pause
-      lock
-      systemctl suspend
+      lock-screen && systemctl suspend
       ;;
     Logout)
       mpc pause

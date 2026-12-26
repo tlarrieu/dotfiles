@@ -1,0 +1,10 @@
+#!/bin/sh
+# Locks the screen, once. Arguments: i3lock's (--nofork: until unlocked)
+pgrep -x i3lock > /dev/null && exit 0
+
+picture=~/.lock-picture
+# exec: a shell left waiting would hold xss-lock's sleep lock, and the suspend
+case $(i3lock --version 2>&1) in
+  *.c.*) [ -f "$picture" ] && exec i3lock "$@" -C -i "$picture" ;; # i3lock-color (Arch), alone to take -C
+esac
+exec i3lock "$@"
