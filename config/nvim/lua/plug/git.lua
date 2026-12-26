@@ -53,9 +53,10 @@ local async_git = function(cmd)
     next_job_id = next_job_id + 1
     local job_id = next_job_id
     notify_job(job_id, cmdstr, 'started...', vim.log.levels.INFO, false, 'nvim.job.started')
-    for i, c in ipairs(_cmd) do _cmd[i] = vim.fn.expand(c) end
+    -- In a copy: % is the file of each press, not of the first. (true: whatever wildignore says)
+    local args = vim.tbl_map(function(c) return c == '%' and vim.fn.expand(c, true) or c end, _cmd)
     set_pending(job_id, cmd[1])
-    local ok, err = pcall(vim.system, _cmd, {}, function(obj)
+    local ok, err = pcall(vim.system, args, {}, function(obj)
       if obj.code == 0 then
         notify_job(job_id, cmdstr, 'done!', vim.log.levels.INFO, true, 'nvim.job.done')
       else
@@ -109,15 +110,39 @@ vim.keymap.set('n', '<leader>gf', async_git({ 'fetch', '--tags', '--force' }), {
 vim.keymap.set('n', '<leader>gs', async_git({ 'stash' }), { desc = 'Git stash' })
 vim.keymap.set('n', '<leader>gS', async_git({ 'stash', 'pop' }), { desc = 'Git stash pop' })
 
-local gitclear = function(file)
-  local target = file and { '--', file } or {}
-  local cmds = {
-    vim.list_extend({ 'git', 'reset' }, target),
-    vim.list_extend({ 'git', 'checkout' }, file and target or { '.' }),
-    vim.list_extend({ 'git', 'clean', '--force' }, target),
-  }
+local gitclear = function()
+  for _, args in ipairs({ { 'reset' }, { 'checkout', '.' }, { 'clean', '--force' } }) do
+    vim.system(vim.list_extend({ 'git' }, args)):wait()
+  end
 
-  for _, cmd in ipairs(cmds) do vim.system(cmd):wait() end
+  pcall(git())
+end
+
+-- The paths of the file on the cursor's line, relative to the work tree (a rename has two), as fugitive read them from
+-- git: the line itself can't tell a space in a name from a separator. None on any other line (heading, commit, hunk)
+local status_paths = function()
+  local name = vim.api.nvim_get_current_line():match('^[%u?] (.+)$')
+  if not name then return {} end
+  for lnum = vim.fn.line('.') - 1, 1, -1 do
+    local heading = vim.fn.getline(lnum):match('^(%u%l+.-) %(%d+%+?%)$')
+    -- Untracked files aren't in its list: their name is their path
+    if heading then return vim.tbl_get(vim.b.fugitive_status or {}, 'files', heading, name, 'relative') or { name } end
+  end
+  return {}
+end
+
+local gitclear_file = function()
+  local paths = status_paths()
+  if #paths == 0 then return vim.notify('No file on this line', vim.log.levels.WARN) end
+
+  -- Literal: [id].tsx is a name, not a pattern. One path at a time: checkout gives up on all of them when it doesn't
+  -- know one (a rename's new name)
+  for _, args in ipairs({ { 'reset' }, { 'checkout' }, { 'clean', '--force' } }) do
+    for _, path in ipairs(paths) do
+      local cmd = vim.list_extend({ 'git', '--literal-pathspecs' }, args)
+      vim.system(vim.list_extend(cmd, { '--', path }), { cwd = vim.fn.FugitiveWorkTree() }):wait()
+    end
+  end
 
   pcall(git())
 end
@@ -125,11 +150,7 @@ end
 vim.api.nvim_create_autocmd('FileType', {
   pattern = { 'fugitive' },
   callback = function()
-    vim.keymap.set('n', 'x', function()
-      vim.cmd.normal('$')
-      gitclear(vim.fn.expand('<cfile>'))
-      vim.cmd.normal('^')
-    end, { buffer = true })
+    vim.keymap.set('n', 'x', gitclear_file, { buffer = true })
     vim.keymap.set('n', 'X', gitclear, { buffer = true })
     vim.keymap.set('n', 'o', '=', { remap = true, buffer = true })
     vim.keymap.set('n', 'þ', ']/', { remap = true, buffer = true })
