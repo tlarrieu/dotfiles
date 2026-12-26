@@ -10,6 +10,7 @@ conform.setup({
     json = { 'jq', lsp_format = 'never' },
     javascript = biome,
     typescript = biome,
+    typescriptreact = biome,
     yaml = prettier,
     sql = { 'sql', lsp_format = 'never' },
     edifact = { 'edifact' },
