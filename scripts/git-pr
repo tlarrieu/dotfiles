@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 
-github_url=$(git remote -v | awk '/fetch/{print $2}' | sed -Ee 's#(git@|git://)#https://#' -e 's@com:@com/@' -e 's%\.git$%%' | awk '/github/')
-branch_name=$(git symbolic-ref HEAD --short)
-main_branch=$(git branch | grep -q master && echo master || echo main)
-xdg-open "$github_url/compare/$main_branch...$branch_name"
+# https://, git@, ssh:// and git:// all to https://github.com/<owner>/<repo>
+github_url=$(git remote get-url origin | sed -nE 's#^.*github\.com[:/]+(.*)$#https://github.com/\1#p' | sed -E 's#/$##; s#\.git$##')
+[ -n "$github_url" ] || { echo "git-pr: origin isn't on GitHub" >&2; exit 1; }
+
+xdg-open "$github_url/compare/$(git main-branch)...$(git symbolic-ref HEAD --short)"
