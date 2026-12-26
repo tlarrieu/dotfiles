@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,7 +66,7 @@ var ErrSignedOut = errors.New("gh: not signed in")
 
 // transport: shared by every client: a call after another reuses a
 // connection
-var transport = &http.Transport{
+var transport http.RoundTripper = &http.Transport{
 	Proxy:               http.ProxyFromEnvironment,
 	ForceAttemptHTTP2:   true,
 	MaxIdleConnsPerHost: 8,
@@ -75,14 +76,52 @@ var transport = &http.Transport{
 }
 
 var (
-	defaultOnce   sync.Once
-	defaultClient *Client
-	defaultErr    error
+	defaultMu     sync.Mutex
+	defaultClient *Client // nil: to make (again)
+	defaultMade   bool    // once tried already
 )
 
+// Default: kept, but once signed out: made again then, as I may have signed
+// in since
 func Default() (*Client, error) {
-	defaultOnce.Do(func() { defaultClient, defaultErr = New(api.ClientOptions{}) })
-	return defaultClient, defaultErr
+	defaultMu.Lock()
+	defer defaultMu.Unlock()
+	if defaultClient != nil {
+		return defaultClient, nil
+	}
+	opts := api.ClientOptions{Transport: watched{}}
+	if defaultMade { // go-gh reads gh's config once: the token it had then
+		opts.AuthToken = ghToken()
+	}
+	defaultMade = true
+	c, err := New(opts)
+	if err != nil {
+		return nil, err
+	}
+	defaultClient = c
+	return c, nil
+}
+
+// ghToken: gh's, as of now; "": signed out
+func ghToken() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	host, _ := auth.DefaultHost()
+	out, _ := exec.CommandContext(ctx, "gh", "auth", "token", "--hostname", host).Output()
+	return strings.TrimSpace(string(out))
+}
+
+// watched: transport; a token refused has the default client made again
+type watched struct{}
+
+func (watched) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := transport.RoundTrip(r)
+	if err == nil && resp.StatusCode == http.StatusUnauthorized {
+		defaultMu.Lock()
+		defaultClient = nil
+		defaultMu.Unlock()
+	}
+	return resp, err
 }
 
 // Query: GitHub's errors (a node not found, say) fail it, out filled as far

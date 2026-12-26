@@ -409,7 +409,7 @@ func (c *Client) JobLog(ctx context.Context, repo, job string) (string, error) {
 // Open comments: a pull request's reviews' bodies and conversation comments,
 // the last 50 of each.
 
-const CommentsQuery = `reviews(last: 50) { nodes { id author { __typename login } state body isMinimized viewerDidAuthor createdAt } }
+const CommentsQuery = `reviews(last: 50) { nodes { id author { __typename login } state body isMinimized viewerDidAuthor createdAt submittedAt } }
 conversation: comments(last: 50) { nodes { id author { __typename login } body isMinimized viewerDidAuthor createdAt } }`
 
 const threadsQuery = `reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { state author { login } } }

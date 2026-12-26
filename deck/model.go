@@ -350,8 +350,8 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 }
 
 func sig(r *board.Row) string {
-	return fmt.Sprintf("%s|%v|%s|%s|%s|%d|%d|%d|%d|%d|%d|%v|%s", r.CI, r.CIRunning, r.Stack, r.Review, r.Agent, r.QueuePos, r.Threads,
-		r.Comments, r.Ahead, r.Changed, r.Stage, r.NeedsMe, r.Title)
+	return fmt.Sprintf("%s|%v|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%v|%s", r.CI, r.CIRunning, r.Stack, r.Review, r.Agent, r.QueuePos, r.Threads,
+		r.Comments, r.Said, r.Ahead, r.Changed, r.Stage, r.NeedsMe, r.Title)
 }
 
 func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {

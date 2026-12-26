@@ -2,6 +2,7 @@ package board
 
 import (
 	"cmp"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -116,11 +117,12 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 		}
 		var all sync.WaitGroup
 		var names map[string]string
-		var trees map[string]Worktree
+		var trees, known map[string]Worktree
+		set(func() { known = in.Worktrees })
 		var failing map[string]bool
 		all.Add(3)
 		go func() { defer all.Done(); names = titles(sessions) }()
-		go func() { defer all.Done(); trees = worktrees(roots) }()
+		go func() { defer all.Done(); trees = worktrees(roots, known) }()
 		go func() { defer all.Done(); failing = failingAgents(agents, files) }()
 		all.Wait()
 		set(func() {
@@ -128,10 +130,13 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 		})
 		return r
 	case "main":
-		main, branch, repo := mainCheckout()
+		main, branch, repo, stuck := mainCheckout()
 		names, bots := settings.Load().ShortNames(), botUsers()
 		set(func() {
-			in.MainCheckout, in.MainBranch, in.MainRepo, in.ShortNames, in.Bots = main, branch, repo, names, bots
+			in.ShortNames, in.Bots = names, bots
+			if !stuck { // else as last known
+				in.MainCheckout, in.MainBranch, in.MainRepo = main, branch, repo
+			}
 		})
 		return read{}
 	}
@@ -204,34 +209,47 @@ func (l *Loader) status() Status {
 	return st
 }
 
-func git(dir string, args ...string) string {
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
+// gitLimit: how long a git runs at most: a stuck one would hold the board as
+// it is for ever
+var gitLimit = 10 * time.Second
+
+// git: "": failed; stuck: stopped at gitLimit, nothing told
+func git(dir string, args ...string) (out string, stuck bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd.WaitDelay = time.Second // its output's pipe, held by a child: given up on
+	b, err := cmd.Output()
 	if err != nil {
-		return ""
+		return "", ctx.Err() != nil
 	}
-	return strings.TrimSpace(string(out))
+	return strings.TrimSpace(string(b)), false
 }
 
 var githubRepo = regexp.MustCompile(`github\.com[:/](.+?)(?:\.git)?/?$`)
 
-func mainCheckout() (dir, branch, repo string) {
+// mainCheckout: stuck: git was, nothing told
+func mainCheckout() (dir, branch, repo string, stuck bool) {
 	home, _ := os.UserHomeDir()
 	data, err := os.ReadFile(filepath.Join(home, ".project"))
 	if err != nil {
-		return "", "", ""
+		return "", "", "", false
 	}
 	dir = strings.TrimSpace(string(data))
 	if strings.HasPrefix(dir, "~") {
 		dir = home + dir[1:]
 	}
-	if dir = git(dir, "rev-parse", "--show-toplevel"); dir == "" {
-		return "", "", ""
+	if dir, stuck = git(dir, "rev-parse", "--show-toplevel"); dir == "" {
+		return "", "", "", stuck
 	}
-	branch = git(dir, "branch", "--show-current")
-	if m := githubRepo.FindStringSubmatch(git(dir, "remote", "get-url", "origin")); m != nil {
+	if branch, stuck = git(dir, "branch", "--show-current"); stuck {
+		return "", "", "", true
+	}
+	origin, stuck := git(dir, "remote", "get-url", "origin")
+	if m := githubRepo.FindStringSubmatch(origin); m != nil {
 		repo = m[1]
 	}
-	return dir, branch, repo
+	return dir, branch, repo, stuck
 }
 
 func PinnedSpaces() []string { return settings.Load().Linear.Pinned }
@@ -288,7 +306,8 @@ func titles(sessions []string) map[string]string {
 	return out
 }
 
-func worktrees(roots []string) map[string]Worktree {
+// worktrees: known: as last read, kept for those git is stuck in
+func worktrees(roots []string, known map[string]Worktree) map[string]Worktree {
 	out := map[string]Worktree{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -299,14 +318,20 @@ func worktrees(roots []string) map[string]Worktree {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			common := git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
-			if common == "" {
-				return
+			var branch string
+			common, stuck := git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+			if common != "" {
+				branch, stuck = git(root, "branch", "--show-current")
 			}
-			wt := Worktree{common, git(root, "branch", "--show-current")}
-			mu.Lock()
-			out[root] = wt
-			mu.Unlock()
+			wt, ok := Worktree{common, branch}, common != ""
+			if stuck {
+				wt, ok = known[root]
+			}
+			if ok {
+				mu.Lock()
+				out[root] = wt
+				mu.Unlock()
+			}
 		}()
 	}
 	wg.Wait()

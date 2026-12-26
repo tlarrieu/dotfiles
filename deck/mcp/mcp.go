@@ -135,15 +135,41 @@ func save(v any, path string) error {
 
 func str(v any) string { s, _ := v.(string); return s }
 
+// access: a token, refreshed once expired, one process at a time: the portal
+// may take a refresh token only once
 func access(ctx context.Context, mcp string) (string, error) {
 	file := filepath.Join(state(), "auth.json")
-	auth := load(file)
+	if token, _, err := valid(file, mcp); token != "" || err != nil {
+		return token, err
+	}
+	var token string
+	err := lockedAuth(func() error {
+		var auth map[string]any
+		var err error
+		if token, auth, err = valid(file, mcp); token != "" || err != nil { // refreshed while we waited
+			return err
+		}
+		token, err = refresh(ctx, mcp, auth, file)
+		return err
+	})
+	return token, err
+}
+
+func lockedAuth(f func() error) error { return files.Locked(filepath.Join(state(), ".auth.lock"), f) }
+
+// valid: the token kept; "": expired
+func valid(file, mcp string) (token string, auth map[string]any, err error) {
+	auth = load(file)
 	if str(auth["portal"]) != mcp || str(auth["access_token"]) == "" {
-		return "", unconfigured("not signed in: run deck mcp-portal login")
+		return "", nil, unconfigured("not signed in: run deck mcp-portal login")
 	}
 	if at, _ := auth["expires_at"].(float64); float64(time.Now().UnixNano())/1e9 < at {
-		return str(auth["access_token"]), nil
+		return str(auth["access_token"]), auth, nil
 	}
+	return "", auth, nil
+}
+
+func refresh(ctx context.Context, mcp string, auth map[string]any, file string) (string, error) {
 	if str(auth["refresh_token"]) == "" {
 		return "", unconfigured("signed out (no refresh token): run deck mcp-portal login")
 	}

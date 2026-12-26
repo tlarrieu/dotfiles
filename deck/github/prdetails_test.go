@@ -1,8 +1,13 @@
 package github
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -155,5 +160,119 @@ func TestDetailsFileThread(t *testing.T) {
 	d := details(DetailsEnv{}, &a, &checksAnswer{})
 	if len(d.Threads) != 1 || d.Threads[0].Line != nil || d.Threads[0].Start != nil || d.Threads[0].Side != nil {
 		t.Errorf("%+v", d.Threads)
+	}
+}
+
+// Past 200, the checks between the first and the last 100 count too; not
+// told, the CI's state isn't either.
+func TestAllChecks(t *testing.T) {
+	const total, failing = 350, 220
+	page := func(from, to int) string {
+		var all []string
+		for i := from; i < min(to, total); i++ {
+			conclusion := "SUCCESS"
+			if i == failing {
+				conclusion = "FAILURE"
+			}
+			all = append(all, fmt.Sprintf(`{"id": "c%03d", "name": "job %d", "status": "COMPLETED", "conclusion": "%s"}`, i, i, conclusion))
+		}
+		return "[" + strings.Join(all, ",") + "]"
+	}
+	down := false
+	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Query     string
+			Variables map[string]any
+		}
+		_ = json.NewDecoder(r.Body).Decode(&q)
+		commits := fmt.Sprintf(`"commits": {"nodes": [{"commit": {"statusCheckRollup": {"id": "R1", "head": {"totalCount": %d, "pageInfo": {"endCursor": "100"}, "nodes": %s},
+		  "tail": {"nodes": %s}}}}]}`, total, page(0, 100), page(total-100, total))
+		switch {
+		case strings.Contains(q.Query, "node(id"):
+			if down {
+				http.Error(w, "down", http.StatusBadGateway)
+				return
+			}
+			from, _ := strconv.Atoi(q.Variables["after"].(string))
+			if q.Variables["id"] != "R1" {
+				t.Errorf("asked for %v", q.Variables)
+			}
+			fmt.Fprintf(w, `{"data": {"node": {"contexts": {"pageInfo": {"hasNextPage": %v, "endCursor": "%d"}, "nodes": %s}}}}`,
+				from+100 < total, from+100, page(from, from+100))
+		case strings.Contains(q.Query, "search("):
+			fmt.Fprintf(w, `{"data": {"viewer": {"login": "me"}, "search": {"issueCount": 1, "nodes": [{"id": "P1", %s}]}}}`, commits)
+		case strings.Contains(q.Query, "p0:"):
+			fmt.Fprintf(w, `{"data": {"viewer": {"login": "me"}, "p0": {"pullRequest": {"id": "P1", %s}}}}`, commits)
+		default:
+			fmt.Fprintf(w, `{"data": {"repository": {"pullRequest": {%s}}}}`, commits)
+		}
+	})
+	ctx := context.Background()
+	asks := map[string]func() (string, error){
+		"searched": func() (string, error) {
+			_, prs, err := c.SearchPRs(ctx, "q", CIQuery)
+			if err != nil {
+				return "", err
+			}
+			return CI(DetailsEnv{}, prs[0].Head()), nil
+		},
+		"by alias": func() (string, error) {
+			_, prs, err := c.PRsByAlias(ctx, "p0: x", 1)
+			if err != nil {
+				return "", err
+			}
+			return CI(DetailsEnv{}, prs[0].Head()), nil
+		},
+		"its details": func() (string, error) {
+			d, err := c.PRDetails(ctx, DetailsEnv{}, "acme/api", 1, "")
+			if err != nil {
+				return "", err
+			}
+			if len(d.Checks) != total {
+				t.Errorf("%d checks", len(d.Checks))
+			}
+			return d.Checks[failing].State, nil
+		},
+	}
+	for name, ask := range asks {
+		down = false
+		if ci, err := ask(); ci != "FAILURE" || err != nil {
+			t.Errorf("%s: %q, %v", name, ci, err)
+		}
+		down = true
+		if ci, err := ask(); err == nil {
+			t.Errorf("%s, some not told: %q", name, ci)
+		}
+	}
+}
+
+// Someone else's words alone, a review's as submitted, not as drafted
+func TestSaidAt(t *testing.T) {
+	at := func(day int) string { return fmt.Sprintf("2026-12-%02dT10:00:00Z", day) }
+	for name, c := range map[string]struct {
+		js  string
+		day int // 0: never
+	}{
+		"nothing": {`{}`, 0},
+		"a comment": {`{"conversation": {"nodes": [{"author": {"login": "ada"}, "body": "hm", "createdAt": "` + at(3) + `"},
+		  {"author": {"login": "me"}, "viewerDidAuthor": true, "body": "yes", "createdAt": "` + at(5) + `"},
+		  {"author": {"login": "noisy"}, "body": "ad", "createdAt": "` + at(6) + `"}]}}`, 3},
+		"a thread's reply":  {`{"reviews": {"nodes": [{"author": {"login": "ada"}, "state": "COMMENTED", "body": "", "createdAt": "` + at(2) + `", "submittedAt": "` + at(4) + `"}]}}`, 4},
+		"approved, no word": {`{"reviews": {"nodes": [{"author": {"login": "ada"}, "state": "APPROVED", "body": "", "submittedAt": "` + at(4) + `"}]}}`, 0},
+		"pending":           {`{"reviews": {"nodes": [{"author": {"login": "ada"}, "state": "PENDING", "body": "x", "createdAt": "` + at(4) + `"}]}}`, 0},
+	} {
+		var p PR
+		if err := json.Unmarshal([]byte(c.js), &p); err != nil {
+			t.Fatal(err)
+		}
+		want := int64(0)
+		if c.day > 0 {
+			day := at(c.day)
+			when, _ := parseAt(&day)
+			want = when.Unix()
+		}
+		if got := p.SaidAt(DetailsEnv{Muted: []string{"noisy"}}); got != want {
+			t.Errorf("%s: %d, not %d", name, got, want)
+		}
 	}
 }

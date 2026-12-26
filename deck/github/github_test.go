@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -136,5 +138,55 @@ func TestTimeout(t *testing.T) {
 	err = c.REST(context.Background(), "GET", "user", nil, nil)
 	if Why(err) != "timed out · retrying" {
 		t.Errorf("%v: %q", err, Why(err))
+	}
+}
+
+// Signed out, then in again (gh auth login), deck still running: the new
+// token used
+func TestDefaultSignedInAgain(t *testing.T) {
+	dir := t.TempDir()
+	token := filepath.Join(dir, "token")
+	_ = os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\ncase \"$*\" in *--secure-storage*) exit 1 ;; esac\ncat '"+token+"'\n"), 0o755)
+	for k, v := range map[string]string{"PATH": dir + ":/usr/bin:/bin", "GH_PATH": filepath.Join(dir, "gh"), "GH_CONFIG_DIR": dir,
+		"GH_TOKEN": "", "GITHUB_TOKEN": "", "GH_HOST": ""} {
+		t.Setenv(k, v)
+	}
+	valid := "one"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "token "+valid {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		fmt.Fprint(w, `{"data": {}}`)
+	}))
+	was := transport
+	transport, defaultClient, defaultMade = to{srv}, nil, false
+	t.Cleanup(func() { srv.Close(); transport, defaultClient, defaultMade = was, nil, false })
+	ask := func() string {
+		c, err := Default()
+		if err == nil {
+			err = c.Query(context.Background(), "q", nil, &struct{}{})
+		}
+		return Why(err)
+	}
+	const out = "signed out · run gh auth login"
+	if got := ask(); got != out {
+		t.Fatalf("signed out: %q", got)
+	}
+	_ = os.WriteFile(token, []byte("one\n"), 0o600)
+	if got := ask(); got != "" {
+		t.Fatalf("signed in: %q", got)
+	}
+	kept, _ := Default()
+	if again, _ := Default(); again != kept {
+		t.Error("made again, still signed in")
+	}
+	valid = "two"
+	if got := ask(); got != out {
+		t.Fatalf("its token revoked: %q", got)
+	}
+	_ = os.WriteFile(token, []byte("two\n"), 0o600)
+	if got := ask(); got != "" {
+		t.Errorf("signed in again: %q", got)
 	}
 }

@@ -123,3 +123,34 @@ func TestBotRow(t *testing.T) {
 		t.Errorf("not a bot's, marked: %q", row)
 	}
 }
+
+// A pull request's: new once someone says something, not as a thread is
+// resolved; what an older deck kept (counts), or a row not told of yet:
+// nothing new
+func TestSeenPullRequest(t *testing.T) {
+	r := &board.Row{Key: "pr:acme/api#1", Repo: "acme/api", Number: 1, Threads: 2, Said: -1}
+	other := &board.Row{Key: "pr:acme/api#2", Repo: "acme/api", Number: 2}
+	m := newModel([]*board.Row{other, r}, board.Status{}, "")
+	is := func(when string, want bool) {
+		t.Helper()
+		if m.seedSeen(); m.unseen(r) != want {
+			t.Errorf("%s: unseen %v", when, !want)
+		}
+	}
+	r.Threads = 1
+	is("resolved", false)
+	r.Said = 100
+	is("the first word", true)
+	m.seen[r.Key] = seenMark{m.now, "100"}
+	r.Said = 90
+	is("the last one deleted", false)
+	r.Said = 200
+	is("a reply", true)
+	r.Said = 0
+	is("not told", false)
+	m.seen[r.Key] = seenMark{m.now, "2/1"}
+	r.Said = 200
+	is("an older deck's mark", false)
+	r.Said = 201
+	is("said since", true)
+}

@@ -89,7 +89,8 @@ type Row struct {
 	Auto              bool
 	QueuePos          int
 	Threads, Comments int
-	Drafts            int // comments in my pending review (only I see them, until I submit it)
+	Said              int64 // when someone else last said something on it (unix); -1: never, 0: not told
+	Drafts            int   // comments in my pending review (only I see them, until I submit it)
 	Ahead, Changed    int
 	Lines             Lines // its changes', as last counted
 	Tended            bool  // an agent works where its changes lie
@@ -172,6 +173,15 @@ type work struct {
 func workOf(r source.Record) work {
 	return work{r.Get("repo"), r.Get("clone"), r.Get("branch"), r.Get("worktree"), r.Get("upstream"),
 		num(r.Get("ahead")), num(r.Get("changes")), r.Get("agent"), r.Get("time"), linesOf(r.Get("lines"))}
+}
+
+// said: a record's, as Row's: 0 is its never
+func said(rec source.Record) int64 {
+	n, err := strconv.ParseInt(rec.Get("said"), 10, 64)
+	if err == nil && n == 0 {
+		return -1
+	}
+	return n
 }
 
 func num(s string) int {
@@ -615,7 +625,7 @@ func (b *builder) mine(rec source.Record) {
 	if state == "UNKNOWN" {
 		face, r.Italic = "UNKNOWN", true
 	}
-	r.CI, r.Review, r.Threads, r.Comments = dash(ci), dash(face), threads, comments
+	r.CI, r.Review, r.Threads, r.Comments, r.Said = dash(ci), dash(face), threads, comments, said(rec)
 	if stage != StDeploying && stage != StDeployed {
 		r.Drafts = num(rec.Get("drafts"))
 	}
@@ -816,7 +826,7 @@ func (b *builder) review(rec source.Record) {
 	r := &Row{Key: "pr:" + pr, Group: Review, Stage: StReview, Repo: repo, Number: num(number), Title: rec.Get("title"),
 		Author: rec.Get("author"), Creator: rec.Get("author"), Bot: b.isBot(rec.Get("author")), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Stack: dash(rec.Get("stack")), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")),
-		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), Drafts: num(rec.Get("drafts")), URL: rec.Get("url"), Task: "review",
+		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), Said: said(rec), Drafts: num(rec.Get("drafts")), URL: rec.Get("url"), Task: "review",
 		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position
 	green := ci != "FAILURE" && ci != "PENDING"
 	changed := !team && rec.Get("changed") == "yes" // reviewed by me, not approved, changed since

@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -15,8 +16,8 @@ const CIChecks = `nodes {
             ... on StatusContext { id state }
           }`
 
-const CIRollup = `statusCheckRollup {
-          head: contexts(first: 100) { ` + CIChecks + ` }
+const CIRollup = `statusCheckRollup { id
+          head: contexts(first: 100) { totalCount pageInfo { endCursor } ` + CIChecks + ` }
           tail: contexts(last: 100) { ` + CIChecks + ` }
         }`
 
@@ -115,12 +116,63 @@ type latest struct {
 	review bool
 }
 
+// allChecks: the checks between the first 100 and the last 100 fetched too,
+// their fields as nodes selects them. Failing: an error, as a check not seen
+// may be the one failing
+func (c *Client) allChecks(ctx context.Context, nodes string, rollups ...*rollup) error {
+	for _, r := range rollups {
+		if r == nil || r.StatusCheckRollup == nil {
+			continue
+		}
+		s := r.StatusCheckRollup
+		if s.Head.TotalCount <= len(s.Head.Nodes)+len(s.Tail.Nodes) {
+			continue
+		}
+		for after, more := s.Head.PageInfo.EndCursor, true; more; {
+			var a struct {
+				Node *struct {
+					Contexts struct {
+						PageInfo struct {
+							HasNextPage bool
+							EndCursor   string
+						}
+						Nodes []checkNode
+					}
+				}
+			}
+			if err := c.Query(ctx, `query($id: ID!, $after: String) { node(id: $id) { ... on StatusCheckRollup {
+      contexts(first: 100, after: $after) { pageInfo { hasNextPage endCursor } `+nodes+` } } } }`,
+				map[string]any{"id": s.ID, "after": after}, &a); err != nil {
+				return err
+			}
+			if a.Node == nil {
+				return errors.New("its checks not all told")
+			}
+			s.Rest = append(s.Rest, a.Node.Contexts.Nodes...)
+			after, more = a.Node.Contexts.PageInfo.EndCursor, a.Node.Contexts.PageInfo.HasNextPage
+		}
+	}
+	return nil
+}
+
+// allCI: allChecks, of pull requests as CIQuery and CIRollup select them
+func (c *Client) allCI(ctx context.Context, prs []PR) error {
+	var rollups []*rollup
+	for i := range prs {
+		rollups = append(rollups, prs[i].Head())
+		if e := prs[i].MergeQueueEntry; e != nil && e.HeadCommit != nil {
+			rollups = append(rollups, &e.HeadCommit.Rollup)
+		}
+	}
+	return c.allChecks(ctx, CIChecks, rollups...)
+}
+
 // latestChecks: each workflow's latest run alone, and its statuses.
 func latestChecks(env DetailsEnv, r *rollup) (checks []latest, statuses []*checkNode) {
 	if r == nil || r.StatusCheckRollup == nil {
 		return nil, nil
 	}
-	all := append(slices.Clone(r.StatusCheckRollup.Head.Nodes), r.StatusCheckRollup.Tail.Nodes...)
+	all := slices.Concat(r.StatusCheckRollup.Head.Nodes, r.StatusCheckRollup.Rest, r.StatusCheckRollup.Tail.Nodes)
 	slices.SortStableFunc(all, func(a, b checkNode) int { return cmpNil(a.ID, b.ID) })
 	all = slices.CompactFunc(all, func(a, b checkNode) bool { return cmpNil(a.ID, b.ID) == 0 })
 	runKey := func(c *checkNode) (key string, at *string, ok bool) {
@@ -357,7 +409,7 @@ func (c *Client) SearchPRs(ctx context.Context, query, selection string) (string
 		seen[p.ID] = true
 		prs = append(prs, p)
 	}
-	return first.Viewer.Login, prs, nil
+	return first.Viewer.Login, prs, c.allCI(ctx, prs)
 }
 
 func quoted(ids []string) string {
@@ -366,6 +418,28 @@ func quoted(ids []string) string {
 		q = append(q, strconv.Quote(id))
 	}
 	return strings.Join(q, ", ")
+}
+
+// SaidAt: when someone else last said something on it (unix; 0: never), a
+// review by when it was submitted: its comments, a thread's replies too, are
+// dated as drafted
+func (p *PR) SaidAt(env DetailsEnv) int64 {
+	last := int64(0)
+	hear := func(s *said, at *string) {
+		if t, ok := parseAt(at); ok && !s.ViewerDidAuthor && env.heard(s) {
+			last = max(last, t.Unix())
+		}
+	}
+	for i := range p.Reviews.Nodes {
+		r := &p.Reviews.Nodes[i]
+		if Deref(r.State) != "APPROVED" || notBlank.MatchString(Deref(r.Body)) {
+			hear(r, r.SubmittedAt) // nil: pending
+		}
+	}
+	for i := range p.Conversation.Nodes {
+		hear(&p.Conversation.Nodes[i], p.Conversation.Nodes[i].CreatedAt)
+	}
+	return last
 }
 
 func (p *PR) OpenCount(env DetailsEnv) int { return len(p.OpenComments(env)) }
@@ -416,5 +490,5 @@ func (c *Client) PRsByAlias(ctx context.Context, aliases string, n int) (string,
 			prs = append(prs, *r.PullRequest)
 		}
 	}
-	return viewer.Login, prs, nil
+	return viewer.Login, prs, c.allCI(ctx, prs)
 }

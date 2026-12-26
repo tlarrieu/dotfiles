@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -178,6 +180,38 @@ func TestRefresh(t *testing.T) {
 	}
 	if !strings.HasSuffix(says.calls[len(says.calls)-1], "Bearer a2)") {
 		t.Errorf("%q", says.calls)
+	}
+}
+
+// Several at once, as the trackers run: refreshed once, the portal taking a
+// refresh token no more than that
+func TestRefreshOnce(t *testing.T) {
+	url := fakePortal(t, &portalSays{})
+	var refreshes atomic.Int32
+	inner := client.Transport
+	client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/token" {
+			time.Sleep(50 * time.Millisecond)
+			if refreshes.Add(1) > 1 {
+				return &http.Response{StatusCode: 400, Body: io.NopCloser(strings.NewReader(`{"error": "invalid_grant"}`)), Request: r}, nil
+			}
+		}
+		return inner.RoundTrip(r)
+	})
+	signedIn(t, url, "a1", time.Now().Add(-time.Minute))
+	var all sync.WaitGroup
+	for range 5 {
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			if token, err := access(context.Background(), url); token != "a2" || err != nil {
+				t.Errorf("%q %v", token, err)
+			}
+		}()
+	}
+	all.Wait()
+	if n := refreshes.Load(); n != 1 {
+		t.Errorf("refreshed %d times", n)
 	}
 }
 

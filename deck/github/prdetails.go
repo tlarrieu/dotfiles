@@ -48,8 +48,8 @@ const checkNodes = `nodes {
             ... on StatusContext { id context state createdAt targetUrl }
           }`
 
-const rollupFields = `statusCheckRollup {
-          head: contexts(first: 100) { ` + checkNodes + ` }
+const rollupFields = `statusCheckRollup { id
+          head: contexts(first: 100) { totalCount pageInfo { endCursor } ` + checkNodes + ` }
           tail: contexts(last: 100) { ` + checkNodes + ` }
         }`
 
@@ -106,7 +106,14 @@ type checkNode struct {
 
 type rollup struct {
 	StatusCheckRollup *struct {
-		Head, Tail struct{ Nodes []checkNode }
+		ID   string
+		Head struct {
+			TotalCount int
+			PageInfo   struct{ EndCursor string }
+			Nodes      []checkNode
+		}
+		Tail struct{ Nodes []checkNode }
+		Rest []checkNode `json:"-"` // those between, past 200 (see allChecks)
 	}
 }
 
@@ -394,6 +401,13 @@ func (c *Client) PRDetails(ctx context.Context, env DetailsEnv, repo string, num
 		err = cerr
 	}
 	if err != nil {
+		return nil, err
+	}
+	rollups := []*rollup{checks.Repository.Queue}
+	for i := range checks.Repository.PullRequest.Commits.Nodes {
+		rollups = append(rollups, &checks.Repository.PullRequest.Commits.Nodes[i].Commit)
+	}
+	if err := c.allChecks(ctx30, checkNodes, rollups...); err != nil {
 		return nil, err
 	}
 	d := details(env, &a, &checks)

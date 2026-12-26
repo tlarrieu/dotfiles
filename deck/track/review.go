@@ -16,7 +16,7 @@ import (
 
 func init() { Trackers["review-queue"] = reviewQueue }
 
-const reviewHeader = "#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts\tchanged"
+const reviewHeader = "#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts\tchanged\tsaid"
 
 var reviewSelection = `state number title url additions deletions createdAt
 repository { nameWithOwner }
@@ -172,7 +172,8 @@ func reviewQueue(t *T, args []string) int {
 		fields := []string{strconv.FormatInt(when.Unix(), 10), p.Repository.NameWithOwner, strconv.Itoa(p.Number),
 			cmp.Or(p.Login(), "ghost"), strconv.Itoa(p.Additions), strconv.Itoa(p.Deletions), p.URL, p.Title,
 			github.CI(env, p.Head()), strconv.Itoa(p.Threads(env)), strconv.Itoa(p.OpenCount(env)), teamField, position,
-			github.CIRunning(env, p.Head()), p.Stack(), approved, strconv.Itoa(p.DraftCount()), returned}
+			github.CIRunning(env, p.Head()), p.Stack(), approved, strconv.Itoa(p.DraftCount()), returned,
+			strconv.FormatInt(p.SaidAt(env), 10)}
 		for i, f := range fields {
 			fields[i] = breaks.Replace(f)
 		}

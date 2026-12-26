@@ -247,7 +247,7 @@ func Login(ctx context.Context, errs io.Writer) error {
 	if status != 200 {
 		return failed("no token (%d): %s", status, cut(body, 200))
 	}
-	if err := keepTokens(auth, body, file); err != nil {
+	if err := lockedAuth(func() error { return keepTokens(auth, body, file) }); err != nil {
 		return err
 	}
 	fmt.Fprintln(errs, "Signed in")

@@ -104,12 +104,14 @@ func TestBehindNvim(t *testing.T) {
 	pickKey(t, m, "pr:acme/api#4127")
 	m.Update(nil)
 	r := m.selected()
+	r.Said = m.now.Unix()
+	m.Update(nil)
 	if m.looking != r.Key {
 		t.Fatalf("looking at %q", m.looking)
 	}
 	m.nvimUp = true
 	m.Update(nil)
-	r.Comments++
+	r.Said++
 	m.Update(nil)
 	if m.looking != "" || !m.unseen(r) {
 		t.Errorf("seen behind neovim: looking at %q", m.looking)

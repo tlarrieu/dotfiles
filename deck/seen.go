@@ -28,31 +28,46 @@ type seenMark struct {
 // closed rows, say)
 const seenKeep = 30 * 24 * time.Hour
 
-// rowActivity: a pull request's comments and threads, a ticket's last
-// update; "" for none told (a Sentry issue's, local work's)
+// rowActivity: when someone else last spoke on a pull request, a ticket's
+// last update (unix; "0": not told yet); "" for rows with none (a Sentry
+// issue's, local work's)
 func rowActivity(r *board.Row) string {
 	switch {
 	case r.Ticket != nil:
 		return strconv.FormatInt(r.Since.Unix(), 10)
 	case prRow(r):
-		return fmt.Sprintf("%d/%d", r.Threads, r.Comments)
+		return strconv.FormatInt(r.Said, 10)
 	}
 	return ""
 }
 
+// toldAt: ok false: not told, or an older deck's mark (counts)
+func toldAt(sig string) (at int64, ok bool) {
+	at, err := strconv.ParseInt(sig, 10, 64)
+	return at, err == nil && at != 0
+}
+
+// unseen: later alone: a comment deleted takes it back
 func (m *model) unseen(r *board.Row) bool {
-	e, ok := m.seen[r.Key]
-	return ok && r.Key != m.looking && e.sig != rowActivity(r)
+	at, told := toldAt(rowActivity(r))
+	was, known := toldAt(m.seen[r.Key].sig)
+	return told && known && r.Key != m.looking && at > was
 }
 
 func (m *model) seedSeen() {
 	added := false
 	for _, r := range m.rows {
-		if _, ok := m.seen[r.Key]; !ok {
-			if sig := rowActivity(r); sig != "" {
-				m.seen[r.Key] = seenMark{m.now, sig}
-				added = true
-			}
+		sig := rowActivity(r)
+		e, ok := m.seen[r.Key]
+		_, known := toldAt(e.sig)
+		_, told := toldAt(sig)
+		switch {
+		case !ok && sig != "":
+			m.seen[r.Key] = seenMark{m.now, sig}
+			added = true
+		case ok && !known && told: // nothing to compare it to: from now on
+			m.seen[r.Key] = seenMark{e.at, sig}
+			added = true
 		}
 	}
 	if added {

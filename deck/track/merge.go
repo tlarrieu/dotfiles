@@ -23,7 +23,7 @@ func init() { Trackers["merge-queue"] = mergeQueue }
 
 var mergeFields = []string{"kind", "repo", "number", "position", "state", "time", "additions", "deletions", "auto", "url",
 	"queue_url", "title", "enqueued_at", "ci", "ci_running", "review", "threads", "comments", "branch", "queue_ci",
-	"queue_commit", "head", "teams", "team_approved", "stack", "author", "drafts", "creator", "sentry"}
+	"queue_commit", "head", "teams", "team_approved", "stack", "author", "drafts", "creator", "sentry", "said"}
 
 const (
 	near         = 15 * 60  // seconds to merge, about to
@@ -158,7 +158,7 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 			"head": p.HeadRefOid, "teams": teamsField, "team_approved": approved,
 			"queue_url": "https://github.com/" + p.Repository.NameWithOwner + "/queue/" + p.BaseRefName,
 			"author":    author, "creator": p.Login(), "sentry": strings.Join(github.SentryIDs(github.Deref(p.Body)), ","),
-			"title": breaks.Replace(p.Title),
+			"title": breaks.Replace(p.Title), "said": strconv.FormatInt(p.SaidAt(env), 10),
 		}
 		if e := p.MergeQueueEntry; e != nil {
 			f["kind"], f["position"], f["state"], f["enqueued_at"] = "queued", strconv.Itoa(e.Position), e.State, e.EnqueuedAt

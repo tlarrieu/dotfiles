@@ -17,7 +17,8 @@ Output: tab separated records under a header naming their fields (see
   when not from me; else -), position, ci_running, stack, approved, drafts
   (comments in my pending review, see DraftCount in deck/github/rows.go; threads leaves
   out those it starts), changed (yes: not requested, back as changed since
-  my latest review; else -).
+  my latest review; else -), said (when someone else last said something
+  on it, epoch; 0: never).
 On a GitHub failure, prints the cache (stale) and exits 1.
 Without repositories to watch, complains (notifying once, until fixed) and
 exits 2. That list is private, so it stays out of the dotfiles (gitignored).
