@@ -58,7 +58,34 @@ zathura
 ripgrep
 
 # awesome WM
+libcairo2-dev
+libgdk-pixbuf-2.0-dev
+liblua5.3-dev
+libpango1.0-dev
+libstartup-notification0-dev
+libxcb-cursor-dev
+libxcb-icccm4-dev
+libxcb-keysyms1-dev
 libxcb-xfixes0-dev
+libxcb-xinerama0-dev
+libxcb-xkb-dev
+libxcb-xrm-dev
+libxcb-xtest0-dev
+libxdg-basedir-dev
+libxkbcommon-dev
+libxkbcommon-x11-dev
+lua-lgi
+
+# kitty
+libxcursor-dev
+libxi-dev
+libxinerama-dev
+libxrandr-dev
+
+# nsxiv
+libexif-dev
+libimlib2-dev
+libxft-dev
 
 # picom
 libconfig-dev
