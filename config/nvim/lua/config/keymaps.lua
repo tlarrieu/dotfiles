@@ -79,7 +79,7 @@ vim.keymap.set('x', '<leader>é', function()
   grep_literal(table.concat(lines, '\n'))
 end, { silent = true })
 -- replace occurrences of word under cursor
-vim.keymap.set('n', 'cié', '*N<cmd>redraw!<cr>:%s/<c-r><c-w>//I<left><left>')
+vim.keymap.set('n', 'cié', '*N<cmd>redraw!<cr>:%s/<c-r>///I<left><left>')
 -- move all lines matching pattern after cursor
 vim.keymap.set('n', 'gÉ', function()
   local input = vim.fn.input({ prompt = '󰛢: ' })
