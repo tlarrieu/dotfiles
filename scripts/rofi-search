@@ -25,34 +25,19 @@ class SearchEngine
 
 end
 
-class Man < SearchEngine
-
-  def initialize
-    super('man %s')
-  end
+class Man
 
   def run(str)
-    `kitty --class man fish -c '#{combine(str)}'`
-  end
-
-  def escape(str)
-    str
+    system('kitty', '--class', 'man', 'fish', '-c', 'man $argv', '--', *str.split)
   end
 
 end
 
-class Work < SearchEngine
-
-  def initialize
-    super('work-search-engine %s')
-  end
+# Through fish, for its PATH
+class Work
 
   def run(str)
-    `fish -c '#{combine(str)}'`
-  end
-
-  def escape(str)
-    str
+    system('fish', '-c', 'work-search-engine $argv', '--', *str.split)
   end
 
 end
@@ -65,11 +50,22 @@ class Browser < SearchEngine
   end
 
   def run(str='')
-    `browser-kiosk #{@profile} '#{combine(str)}'`
+    open(combine(str))
   end
 
   def escape(str)
     CGI.escape(str)
+  end
+
+  # Without a shell, for which the URL's quotes would be its own
+  def open(url)
+    system(command, *@profile, url)
+  end
+
+  private
+
+  def command
+    'browser-kiosk'
   end
 
 end
@@ -82,7 +78,7 @@ class GitHub < Browser
 
   def run(str)
     if str.match('.*/.*')
-      `browser-kiosk #{@profile} '#{url(str)}'`
+      open(url(str))
     else
       super
     end
@@ -98,8 +94,10 @@ end
 
 class BrowserWithContext < Browser
 
-  def run(str='')
-    `browser-with-context #{@profile} '#{combine(str)}'`
+  private
+
+  def command
+    'browser-with-context'
   end
 
 end
@@ -112,7 +110,7 @@ class YouTube < Browser
 
   def run(str)
     case str
-    when 'later' then `browser-kiosk perso '#{url('playlist?list=WL')}'`
+    when 'later' then open(url('playlist?list=WL'))
     else super
     end
   end
@@ -315,7 +313,7 @@ words = Prompt.new.read
   .strip
   .tap { BrowserWithContext.new('').run.then { exit } if _1.empty? }
   .then(&:split)
-  .tap { Browser.new(_1.join).run.then { exit } if _1[0].match('http.?://.*') }
+  .tap { Browser.new('').open(_1.join).then { exit } if _1[0].match('http.?://.*') }
 
 ENGINES[words[0]]
   .then { [_1 || BrowserWithContext.new('https://duckduckgo.com/?ia=web&q=%s'), _1 ? words.drop(1) : words] }

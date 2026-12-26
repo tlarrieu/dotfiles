@@ -3,44 +3,43 @@ notify-send "Bringing Wi-Fi configuration up..."
 nmcli radio wifi on
 
 adapter=$(nmcli device status | grep wifi | cut -d' ' -f1 | head -n1)
-selection=$(
-  nmcli -p -f in-use,ssid,security,bars,signal device wifi list ifname "$adapter" \
-  | tail -n +6 \
-  | rofi -hide-scrollbar -i -dmenu -p "󱚾" \
-  | cut -c4- \
-  | sed 's/\s+/ /g'
+
+# The name last, unescaped: it may hold colons
+ssids=() securities=() details=() used=() widest=0
+while IFS=: read -r in_use security bars signal ssid; do
+  used+=("${in_use:- }") securities+=("$security") ssids+=("$ssid")
+  details+=("$(printf '%-10s %s %3s' "${security:---}" "$bars" "$signal")")
+  [ ${#ssid} -gt "$widest" ] && widest=${#ssid}
+done < <(nmcli -t -e no -f in-use,security,bars,signal,ssid device wifi list ifname "$adapter")
+
+# rofi tells the row picked by its number: no name to parse back
+selected=$(
+  for i in "${!ssids[@]}"; do
+    ssid=${ssids[i]:---}
+    # Padded by hand: printf counts bytes
+    printf '%s %s%*s  %s\n' "${used[i]}" "$ssid" $((widest > ${#ssid} ? widest - ${#ssid} : 0)) '' "${details[i]}"
+  done | rofi -hide-scrollbar -i -dmenu -no-custom -format i -p "󱚾"
 )
-selection=($selection)
+[ -n "$selected" ] || exit 0
 
-ssid=${selection[0]}
-security=${selection[1]}
+ssid=${ssids[selected]}
+security=${securities[selected]}
+[ -n "$ssid" ] || exit 0 # hidden
 
-case $ssid in
-  '') exit 0 ;;
-  '--') exit 0 ;;
-esac
+connected() {
+  notify-send "Wifi: success!" "Connected to $ssid"
+  exit 0
+}
 
 notify-send Info "Bringing connection $ssid up..."
-connection=$(nmcli connection up id "$ssid" 2> /dev/null)
+nmcli connection up id "$ssid" > /dev/null 2>&1 && connected
 
-if echo "$connection" | grep -q 'activated'; then
-  notify-send "Wifi: success!" "Connected to $ssid"
-  exit 0
-fi
-
-if [ "$security" = '--' ]; then
-  nmcli device wifi connect "$ssid"
+if [ -z "$security" ]; then
+  nmcli device wifi connect "$ssid" && connected
 else
-  password=$(zenity --password --text="passphrase?")
-  nmcli device wifi connect "$ssid" password "$password" 2> /dev/null
+  password=$(zenity --password --text="passphrase?") || exit 0
+  nmcli device wifi connect "$ssid" password "$password" 2> /dev/null && connected
 fi
 
-new_ssid=$(nmcli -t -f GENERAL.CONNECTION dev show | cut -d':' -f2 | head -n 1)
-
-if [ "$new_ssid" = "$ssid" ]; then
-  notify-send "Wifi: success!" "Connected to $ssid"
-  exit 0
-else
-  notify-send "Wifi: failure!" "Failed to connect to $ssid"
-  exit 1
-fi
+notify-send "Wifi: failure!" "Failed to connect to $ssid"
+exit 1
