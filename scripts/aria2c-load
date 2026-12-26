@@ -1,13 +1,23 @@
-#!/bin/sh
+#!/usr/bin/env bash
 
-fail() {
-  notify-send -t 2000 -i dialog-warning 'aria2c' "$1"
-  exit 1
-}
+# A torrent's file may come as a URL, which aria2c doesn't take
+target=$1
+if [[ $1 == file://* ]]; then
+  target=${1#file://}
+  target=$(printf '%b' "${target//%/\\x}")
+fi
 
 notify-send -t 2000 'aria2c' 'Starting to download...'
 
-kitty aria2c --dir="$HOME/Downloads" "$1" --seed-time=0 \
-  || fail 'Failed downloading'
+# kitty exits with 0 whatever aria2c did
+finished=$(mktemp)
+trap 'rm -f "$finished"' EXIT
+# shellcheck disable=SC2016
+kitty sh -c 'aria2c --dir="$HOME/Downloads" --seed-time=0 -- "$2" && echo yes > "$1"' sh "$finished" "$target"
 
-notify-send -t 2000 'aria2c' 'Finished downloading'
+if [ -s "$finished" ]; then
+  notify-send -t 2000 'aria2c' 'Finished downloading'
+else
+  notify-send -t 2000 -i dialog-warning 'aria2c' 'Failed downloading'
+  exit 1
+fi
