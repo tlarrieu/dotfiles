@@ -24,7 +24,7 @@
 [pull]
 	ff = only
 [branch]
-	committerdate = true
+	sort = -committerdate
 [alias]
 	wt = worktree
 	ls = "!git worktree list"

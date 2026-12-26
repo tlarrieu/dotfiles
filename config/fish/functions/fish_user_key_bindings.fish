@@ -45,7 +45,7 @@ function fish_user_key_bindings
       fzf --ansi --no-sort --reverse --tiebreak=index -e\
       --preview '~/scripts/fzf-git.sh {}'\
       > /tmp/fzf.result"
-    and commandline -i (cat /tmp/fzf.result | grep -o '[a-f0-9]\{7\}' | head -1)
+    and commandline -i (cat /tmp/fzf.result | grep -o '[a-f0-9]\{7,12\}' | head -1)
     commandline -f repaint
     rm -f /tmp/fzf.result
   end
