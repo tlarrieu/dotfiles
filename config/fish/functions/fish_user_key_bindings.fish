@@ -23,20 +23,32 @@ function fish_user_key_bindings
   end
 
   function fzf-gitfiles
-    set -q FZF_CTRL_X_COMMAND
-    or  set -l FZF_CTRL_X_COMMAND "git -c color.status=always status --short"
-    set -l fzf_command "fzf --ansi --nth=2.. -d ' ' -m -e"
-    eval "$FZF_CTRL_X_COMMAND | $fzf_command > /tmp/fzf.result"
-    and commandline -i (
-      cat /tmp/fzf.result \
-        | awk '{$1=""} {print}' \
-        | cut -d' ' -f2- \
-        | sed -E "s/.*/'\0'/g" \
-        | sed -E 's/"//g' \
-        | paste -d' ' -s -
+    # -z: the only names git leaves as they are, but relative to the top
+    set -l entries (git status --porcelain --no-renames -z | string split0)
+    set -l paths (string sub -s 4 -- $entries)
+    set -q paths[1]
+    and set paths (realpath -smz --relative-to=(pwd -P) -- (git rev-parse --show-toplevel)/$paths | string split0)
+
+    set -l green (set_color green)
+    set -l red (set_color red)
+    set -l normal (set_color normal)
+    set -l lines
+    for i in (seq (count $entries))
+      set -l index (string sub -l 1 -- $entries[$i])
+      set -l worktree (string sub -s 2 -l 1 -- $entries[$i])
+      [ "$index" = '?' ]; and set -l staged $red; or set -l staged $green
+      set -a lines "$staged$index$red$worktree$normal $paths[$i]"
+    end
+
+    set -l selected (
+      string join0 -- $lines \
+        | fzf --read0 --print0 --ansi --nth=2.. -d ' ' -m -e \
+        | string split0 \
+        | string sub -s 4 \
+        | string escape
     )
+    set -q selected[1]; and commandline -i -- "$selected "
     commandline -f repaint
-    rm -f /tmp/fzf.result
   end
 
   function fzf-gitsha

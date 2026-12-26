@@ -48,6 +48,6 @@
 	sp = stash pop
 	sync = fetch --all --prune --tags --force
 	wip = commit -m "WIP" --no-verify
-	ls-status = "!git status --porcelain 2> /dev/null | awk '{print $2}'"
+	ls-status = "!git status --porcelain --no-renames -z | tr '\\0' '\\n' | sed -E '/^(D |[^U]D)/d; s/^...//'"
 	pr = "!git-pr"
 	main-branch = "!git symbolic-ref -q --short refs/remotes/origin/HEAD | sed 's#^origin/##' | grep . || { git show-ref -q --verify refs/heads/main && echo main; } || echo master"
