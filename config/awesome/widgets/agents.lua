@@ -77,7 +77,7 @@ local poll = gears.timer({ timeout = 3 })
 ---@type number
 local period = 1.2  -- seconds for a full grey → color → grey cycle
 ---@type Timer
-local blink = gears.timer({ timeout = 1 / 20 })
+local blink = gears.timer({ timeout = 1 / 10 }) -- (each frame costs: the panel redrawn, then composited)
 ---@type table<Paint, string>
 local blinking = {} -- paint functions of the pulsing agents, each to its color's name
 
@@ -148,6 +148,12 @@ local rebuild = function(out)
 
     local face = wibox.widget({ valign = 'center', widget = wibox.widget.textbox })
     local label = wibox.widget({ valign = 'center', widget = wibox.widget.textbox })
+    -- The color set around the text, not in it: the pulse then only redraws the entry, where a text changed has the
+    -- whole panel laid out again
+    local entry = wibox.widget({
+      { face, label, spacing = 6, layout = wibox.layout.fixed.horizontal },
+      widget = wibox.container.background,
+    })
     local glyph = faces[state] or faces.fallback
     -- Under its short name (see short_name). On a pull request: its number,
     -- the project without the worktree's slot (books-11 → bk #4127),
@@ -159,21 +165,23 @@ local rebuild = function(out)
     ---@type integer?
     local started = tonumber(since) -- nil when not running (-)
 
+    -- Mono variant keeps the glyph within a single cell
+    face.markup = ('<span font="%s 20">%s</span>'):format(beautiful.icon_font, glyph)
+
     ---@type Paint
     local paint = function(color)
-      -- Mono variant keeps the glyph within a single cell
-      face.markup = ('<span font="%s 20" color="%s">%s</span>'):format(beautiful.icon_font, color, glyph)
+      entry.fg = color
       local text = name
       if pulsing[state] and started then
         text = ('%s <span fgalpha="60%%">%s</span>'):format(name, elapsed(started))
       end
-      label.markup = ('<span color="%s">%s</span>'):format(color, text)
+      label.markup = text -- (left alone when it's the same)
     end
 
     paint(palette[state] or colors.fg.dimmer)
     if pulsing[state] then blinking[paint] = pulsing[state] end
 
-    table.insert(entries, wibox.widget({ face, label, spacing = 6, layout = wibox.layout.fixed.horizontal }))
+    table.insert(entries, entry)
   end
 
   widget.visible = #entries > 0

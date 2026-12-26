@@ -10,6 +10,7 @@
 ---@class Widget A wibox widget (textbox, layout, container…)
 ---@field visible boolean
 ---@field markup string Pango markup (textboxes)
+---@field fg string #rrggbb (background containers)
 ---@field buttons fun(self: Widget, buttons: table)
 ---@field set_children fun(self: Widget, children: Widget[])
 
