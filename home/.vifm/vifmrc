@@ -49,8 +49,8 @@ nnoremap <silent> cp :vs<cr>
 
 nnoremap D :delete!<cr>
 
-nnoremap yd :!echo %d | xsel --clipboard &<cr>
-nnoremap yf :!echo %c:p | xsel --clipboard &<cr>
+nnoremap yd :!printf %%s %d | xsel --clipboard &<cr>
+nnoremap yf :!printf %%s %c:p | xsel --clipboard &<cr>
 nnoremap yi :!copy-file-to-clipboard %f<cr>
 
 noremap e :file<cr>
