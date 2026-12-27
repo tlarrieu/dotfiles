@@ -66,7 +66,7 @@ func (m *model) prefetchRow(r *board.Row, seen map[string]bool) tea.Cmd {
 		return nil
 	}
 	seen[key] = true
-	if f != nil && (f.static || f.err != "" && m.now.Sub(f.at) < errRetry || f.err == "" && m.now.Sub(f.at) < prefetchFresh) {
+	if f != nil && (f.static || !f.old && (f.err != "" && m.now.Sub(f.tried) < errRetry || f.err == "" && m.now.Sub(f.at) < prefetchFresh)) {
 		return nil
 	}
 	m.prefetching[key] = true

@@ -33,12 +33,18 @@ type detail struct {
 }
 
 // fetched: when the details came (zero: not yet, or failed only), the last
-// failure. static: the demo's, never stale.
+// failure since, when. old: to fetch again, whatever its age. static: the
+// demo's, never stale.
 type fetched struct {
 	at     time.Time
 	err    string
+	tried  time.Time
+	old    bool
 	static bool
 }
+
+// has: there's something to show, a later fetch failed or not
+func (f *fetched) has() bool { return !f.at.IsZero() || f.static && f.err == "" }
 
 const errRetry = 15 * time.Second
 
@@ -55,13 +61,15 @@ func (m *model) stale(f *fetched, fresh time.Duration) bool {
 		return true
 	case f.static:
 		return false
+	case f.old:
+		return true
 	case f.err != "":
-		return m.now.Sub(f.at) >= errRetry
+		return m.now.Sub(f.tried) >= errRetry
 	}
 	return m.now.Sub(f.at) >= fresh
 }
 
-func (f *fetched) failed(why string, now time.Time) { f.err, f.at = why, now }
+func (f *fetched) failed(why string, now time.Time) { f.err, f.tried, f.old = why, now, false }
 
 func (f *fetched) came(now time.Time) { f.at = now }
 
@@ -83,9 +91,7 @@ func landed[T any, P interface {
 }
 
 func (f *fetched) stale() {
-	if !f.static && !f.at.IsZero() {
-		f.at = f.at.Add(-24 * time.Hour)
-	}
+	f.old = !f.static
 }
 
 type check struct {

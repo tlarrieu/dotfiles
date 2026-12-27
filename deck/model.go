@@ -70,6 +70,7 @@ type model struct {
 	reuse       bool
 	pulse       pulse
 	tails       map[string]tail // the Agent tabs, by session
+	older       string          // the session whose transcript is to be read from its start
 	tabSpots    []tabSpot
 	peeks       []*peek    // the links peeked at, the last on top
 	peekOn      *board.Row // the peek's row, while it's drawn or keyed
@@ -202,8 +203,8 @@ type model struct {
 	drawnSpans             []fileSpan
 	drawnHunks             []int
 	drawnNoise             []fileSpan
-	filePick               string            // ctrl+t off a diff: the Code tab whose files to pick from once drawn
-	unsentReviews          map[string]string // reviews' summaries not taken, by pull request row
+	filePick               string              // ctrl+t off a diff: the Code tab whose files to pick from once drawn
+	leftTexts              map[string]leftText // by ask.leftKey
 	talkDrafts             map[string]talkDraft
 	undescribed            map[string]undescribed // by syncKey
 	discard                *discarded             // the box last discarded (ctrl+c), to bring back (ctrl+z)

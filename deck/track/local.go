@@ -84,8 +84,9 @@ func localWork(t *T, args []string) int {
 		}
 	}
 
-	// Squash verdicts: <tip> merged, or <tip> <default's tip> no; this run's
-	// only kept
+	// Squash verdicts: <tip> merged, or <tip> <default's tip> not (looked for
+	// up to there); this run's only kept. Diffs without context (-U0): it
+	// changes with what's merged before.
 	known, used := map[string]string{}, map[string]string{}
 	for _, l := range Lines(verdictsFile) {
 		if tip, verdict, _ := strings.Cut(strings.TrimLeft(l, " \t"), " "); tip != "" {
@@ -96,16 +97,28 @@ func localWork(t *T, args []string) int {
 		tip, _ := gitOut(ctx, clone, "rev-parse", ref)
 		to, _ := gitOut(ctx, clone, "rev-parse", onto)
 		verdict := known[tip]
-		if verdict != "merged" && verdict != to+" no" {
-			verdict = to + " no"
+		if verdict != "merged" && verdict != to+" not" {
+			was := verdict
+			verdict = to + " not"
 			if base, err := gitOut(ctx, clone, "merge-base", to, tip); err == nil {
-				diff, _ := gitRaw(ctx, clone, nil, "diff", base, tip)
+				from := base
+				if seen, ok := strings.CutSuffix(was, " not"); ok {
+					if _, err := gitOut(ctx, clone, "merge-base", "--is-ancestor", seen, to); err == nil {
+						from = seen
+					}
+				}
+				diff, failed := gitRaw(ctx, clone, nil, "diff", "-U0", base, tip)
 				mine := patchIDs(ctx, diff)
 				if len(mine) > 0 && mine[0] != "" {
-					log, _ := gitRaw(ctx, clone, nil, "log", "-p", "--format=commit %H", base+".."+to)
+					var log string
+					log, failed = gitRaw(ctx, clone, nil, "log", "-p", "-U0", "--format=commit %H", from+".."+to)
 					if slices.Contains(patchIDs(ctx, log), mine[0]) {
 						verdict = "merged"
 					}
+				}
+				if failed != nil || ctx.Err() != nil { // not looked at whole: again next time
+					used[tip] = was
+					return false
 				}
 			}
 			known[tip] = verdict
@@ -233,19 +246,14 @@ func localWork(t *T, args []string) int {
 			switch state {
 			case "yes":
 				ahead, _ = gitOut(ctx, clone, "rev-list", "--count", upstream+"..refs/heads/"+branch)
-			case "gone":
-				ahead = "0" // merged, squashed: its commits on no remote branch, likely
-			default:
+			default: // gone: its commits may be on this machine alone, unless merged
 				ahead, _ = gitOut(ctx, clone, "rev-list", "--count", "refs/heads/"+branch, "--not", "--remotes")
 			}
 			count := 0
 			if where != "-" {
 				count = changesOf(where)
 			}
-			pushedUnmerged := func() bool {
-				if state != "yes" {
-					return false
-				}
+			unmerged := func() bool {
 				if tip, _ := gitOut(ctx, clone, "rev-parse", "refs/heads/"+branch); mergedHead[repo+"\t"+branch] == tip {
 					return false
 				}
@@ -254,7 +262,11 @@ func localWork(t *T, args []string) int {
 				}
 				return !squashed(clone, "refs/heads/"+branch, "refs/remotes/origin/"+def)
 			}
-			if n, _ := strconv.Atoi(ahead); n <= 0 && count <= 0 && !kept[where] && !pushedUnmerged() {
+			n, _ := strconv.Atoi(ahead)
+			if state == "gone" && n > 0 && !unmerged() {
+				n, ahead = 0, "0"
+			}
+			if n <= 0 && count <= 0 && !kept[where] && (state != "yes" || !unmerged()) {
 				continue
 			}
 			at, _ := gitOut(ctx, clone, "log", "-1", "--format=%ct", "refs/heads/"+branch, "--not", "refs/remotes/origin/"+def)

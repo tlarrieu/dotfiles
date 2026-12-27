@@ -173,6 +173,7 @@ func (m *model) workNote(r *board.Row, id int) *workNote {
 func (m *model) dropNote(r *board.Row, id int) {
 	key := notesKey(r)
 	m.workNotes[key] = slices.DeleteFunc(m.workNotes[key], func(n *workNote) bool { return n.id == id })
+	delete(m.leftTexts, "work note\x00"+itoa(id))
 }
 
 // rewriteNote: c on a note: a box under its lines, or a dialog when
@@ -206,6 +207,7 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 		m.ask.lead = dim.Render("note on ") // as its box's glyph
 		m.ask.glyphPrompt(gAnnotation)
 		m.ask.input.SetValue(n.text)
+		m.backTo("work note\x00" + itoa(id))
 	}
 	return cmd
 }
@@ -408,6 +410,7 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 	}
 	m.ask.lead = lead
 	m.ask.glyphPrompt(gAgents)
+	m.backTo("notes\x00" + r.Key)
 	return cmd
 }
 

@@ -97,12 +97,14 @@ func (m *model) writeSummary(r, pr *board.Row, verdict pickItem, drafts int, cou
 	})
 	m.ask.lead = dim.Render(lower(verdict.label) + " on ")
 	m.ask.empty = !needed
-	m.ask.input.SetValue(m.unsentReviews[pr.Key]) // a summary not taken before
 	m.ask.glyphPrompt(gComment)
+	m.backTo(reviewKey(pr))
 	people, read := m.mentionsFor(pr)
 	m.ask.people = people
 	return tea.Batch(cmd, read)
 }
+
+func reviewKey(pr *board.Row) string { return "review\x00" + pr.Key }
 
 // postReview: not taken: its summary kept, back in the next box.
 func (m *model) postReview(r, pr *board.Row, event, text, read string) tea.Cmd {
@@ -113,12 +115,8 @@ func (m *model) postReview(r, pr *board.Row, event, text, read string) tea.Cmd {
 		}
 	}
 	tracker := reviewTracker(pr)
-	delete(m.unsentReviews, pr.Key)
 	unsent := func() {
-		if m.unsentReviews == nil {
-			m.unsentReviews = map[string]string{}
-		}
-		m.unsentReviews[pr.Key] = text
+		m.leave(reviewKey(pr), leftText{text: text})
 		if d := m.diffs[diffKey(pr)]; d != nil { // pushed to since, maybe
 			d.stale()
 		}

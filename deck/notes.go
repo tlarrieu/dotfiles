@@ -156,6 +156,7 @@ func (m *model) annotate(r *board.Row) tea.Cmd {
 		return "Note cleared", func() { m.setNote(key, old) }
 	}
 	m.ask.input.SetValue(old)
+	m.backTo("note\x00" + key)
 	return cmd
 }
 

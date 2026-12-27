@@ -229,10 +229,10 @@ func TestTouched(t *testing.T) {
 		t.Fatal("demo tickets missing")
 	}
 	m.Update(touchedMsg{session: "s9", tickets: []string{"INV-12"}})
-	if !mine.at.Before(m.now.Add(-time.Hour)) || !named.at.Before(m.now.Add(-time.Hour)) {
-		t.Errorf("not stale: its own %v, named %v", mine.at, named.at)
+	if !mine.old || !named.old {
+		t.Errorf("not stale: its own %v, named %v", mine.old, named.old)
 	}
-	if !other.at.Equal(m.now) {
-		t.Errorf("another's stale: %v", other.at)
+	if other.old {
+		t.Error("another's stale")
 	}
 }

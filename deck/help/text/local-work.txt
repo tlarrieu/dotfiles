@@ -9,9 +9,8 @@ those no pull request of mine holds (its rows tell the rest), but for those
 merged into the default branch already (squashed too, see squashed; or as
 GitHub tells, the head branch of a pull request of mine merged lately, see
 merge-queue's merged-heads: before our clone fetches the merge). Those
-whose upstream is gone are left out (merged, likely: squashed, their commits
-are on no remote branch, so there's no telling what's left to push), unless
-checked out with changes, or kept.
+whose upstream is gone are told the same way: left out once merged, unless
+checked out with changes, or kept; else their commits may be nowhere but here.
 Local only (as of the last fetch), but not free: a git status takes a
 quarter of a second in a large worktree (finding untracked files), so they
 run side by side, and the result is cached for deck to show at once.
@@ -30,7 +29,7 @@ Output: tab separated records (see deck/source/records.go), most recent first:
   upstream  yes (pushed once, its remote branch is there), none (never
             pushed) or gone (its remote branch was deleted)
   ahead     commits to push: ahead of its upstream (yes), on no remote
-            branch (none), 0 (gone); for a detached worktree, its commits on
+            branch (none; gone: 0 once merged); for a detached worktree, its commits on
             no branch at all (an agent's: past the commit it started at)
   changes   uncommitted changes in its worktree (files), 0 when none
   agent     the session of the live agent working in its worktree,

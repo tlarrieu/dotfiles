@@ -350,7 +350,7 @@ func TestQuitUnsaved(t *testing.T) {
 		t.Fatalf("nothing to lose: %q", lost)
 	}
 	m.keepUnsent(talkBox{row: "a", key: "new"}, "Half a comment")
-	m.unsentReviews = map[string]string{"a": "Not yet", "b": ""}
+	m.leave("a", leftText{text: "Not yet"})
 	m.workNotes = map[string][]*workNote{"w": {{text: "Rename"}, {text: "Told", sent: true}}}
 	m.hold("a")
 	if cmd := m.quit(); cmd != nil || m.note != "Quitting may lose: 2 unsent drafts, 1 unsent note, 1 change under way · q again: quit" {

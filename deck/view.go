@@ -411,6 +411,9 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		m.landPrompt(content, room)
 	}
 	jumped = m.landSearch(content, width, room, len(top), searchLead(agent, sticky)) || jumped
+	if r := m.selected(); agent && r != nil && m.scroll > 0 && m.scroll >= len(content)-room && m.cutShort(r.Session) {
+		m.older = r.Session
+	}
 	m.scroll = max(min(m.scroll, max(len(content)-room, 0)), -m.pastEnd)
 	if sticky { // past what's left of a file under its pinned head; not off the cursor.
 		if follow == nil && !jumped && lineAt < 0 && !m.lineOn() {
@@ -788,6 +791,47 @@ func edgesJoined(rule string, head []string) string {
 }
 
 func (m *model) rowHead(r *board.Row, width int) []string {
+	head := m.titleHead(r, width)
+	said := m.notRefreshed(r)
+	if said == "" || len(head) == 0 {
+		return head
+	}
+	box := cardBox(append([]string{cardRule}, clipped(wrap(said, max(width-4, 1), red), 2)...), width)
+	return append(append(head, edgesJoined(box[1], head)), box[2:len(box)-1]...)
+}
+
+// notRefreshed: "": what the tab shows is as fresh as can be
+func (m *model) notRefreshed(r *board.Row) string {
+	var f *fetched
+	switch m.shownTab() {
+	case tabMain, tabDiscussion:
+		if r.Issue != nil {
+			if ev := m.issues[r.Issue.ID]; ev != nil {
+				f = &ev.fetched
+			}
+		} else if r.Ticket != nil {
+			if d := m.tickets[r.Ticket.ID]; d != nil {
+				f = &d.fetched
+			}
+		} else if d := m.details[detailKey(r)]; d != nil {
+			f = &d.fetched
+		}
+	case tabDiff:
+		if d := m.diffs[diffKey(r)]; d != nil {
+			f = &d.fetched
+		}
+	case tabPending:
+		if d := m.pendingOf(r); d != nil {
+			f = &d.fetched
+		}
+	}
+	if f == nil || f.err == "" || f.at.IsZero() {
+		return ""
+	}
+	return "As of " + ago(f.at, m.now) + ". " + firstLine(f.err)
+}
+
+func (m *model) titleHead(r *board.Row, width int) []string {
 	note := m.noteOf(r)
 	switch {
 	case r.Issue != nil:
@@ -1839,7 +1883,7 @@ func (m *model) viewDetail(width int) string {
 		return box.Render(m.ticketPane(r, inner, h))
 	}
 	d := m.details[detailKey(r)]
-	fetched := d != nil && (d.static || !d.at.IsZero() && d.err == "" || d.Checks != nil)
+	fetched := d != nil && (d.has() || d.Checks != nil)
 
 	tab := m.shownTab()
 	var names []string

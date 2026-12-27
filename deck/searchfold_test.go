@@ -219,6 +219,68 @@ func TestSearchWholeTranscript(t *testing.T) {
 	}
 }
 
+// What was cut from its start: told so, read once scrolled up to, let go of
+// again at the bottom
+func TestReadOlder(t *testing.T) {
+	m, _ := demoModel(t)
+	pick(t, m, "#4127")
+	r := m.selected()
+	r.Agent = "idle"
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	var b strings.Builder
+	fmt.Fprintln(&b, `{"type":"user","message":{"content":"the oldest prompt"}}`)
+	for i := range keepEntries + 50 {
+		fmt.Fprintf(&b, `{"type":"assistant","message":{"content":[{"type":"text","text":"answer %d."}]}}`+"\n", i)
+	}
+	putFile(t, path, b.String())
+	m.where = func(string) (string, string) { return path, "claude" }
+	delete(m.logs, r.Session)
+	m.tab, m.tabRow, m.detailFull = tabAgent, r.Key, true
+	poll := func() {
+		m.pollArmed = false
+		if cmd := m.pollTranscript(); cmd != nil {
+			m.Update(cmd())
+		}
+	}
+	poll()
+	m.View()
+	poll()
+	log := m.logs[r.Session]
+	if m.older != "" || log.whole {
+		t.Fatal("at the bottom: all of it read")
+	}
+	press(m, "g", "g")
+	if v := screen(m); !strings.Contains(v, "What came before isn't shown") && !strings.Contains(v, "Reading what came before") {
+		t.Fatalf("cut, not told:\n%s", v)
+	}
+	if !shown(m, "answer 50.") {
+		t.Fatalf("not at the top of what's kept:\n%s", screen(m))
+	}
+	poll()
+	if !log.whole || len(log.entries) != keepEntries+51 || m.older != "" {
+		t.Fatalf("scrolled up to: %d entries, whole %v", len(log.entries), log.whole)
+	}
+	// answer 50: under the prompt, pinned now that it's known
+	if !shown(m, "answer 52.") {
+		t.Errorf("what I was reading went:\n%s", screen(m))
+	}
+	press(m, "g", "g")
+	if v := screen(m); !strings.Contains(v, "the oldest prompt") || strings.Contains(v, "what came before") || strings.Contains(v, "What came before") {
+		t.Errorf("its start:\n%s", v)
+	}
+	press(m, "G")
+	m.View()
+	f, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	fmt.Fprintln(f, `{"type":"assistant","message":{"content":[{"type":"text","text":"more"}]}}`)
+	f.Close()
+	poll()
+	m.View()
+	poll()
+	if len(log.entries) != keepEntries || log.whole {
+		t.Errorf("back at the bottom: %d entries, whole %v", len(log.entries), log.whole)
+	}
+}
+
 // A resolved thread, a hidden comment: found in, unfolded alone
 func TestSearchResolved(t *testing.T) {
 	m, _ := demoModel(t)

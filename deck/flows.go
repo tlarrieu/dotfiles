@@ -73,6 +73,8 @@ type ask struct {
 	// Comment mode's tab, under or in place of a comment. nil: a dialog.
 	talk  *talkBox
 	wasIn *talkBox
+	// A dialog's: what its text is kept by, left (esc); "": not kept.
+	leftKey, was string
 	// A comment's: the people it can mention, asked once needed.
 	people      func() []person
 	folks       []person
@@ -438,10 +440,11 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 			what = pr
 		}
 		cmd := m.openAgentAsk("agent on ", what, p.dir, nil)
-		m.ask.live = func(pieces []piece) tea.Cmd {
+		a := m.ask
+		a.live = func(pieces []piece) tea.Cmd {
 			return m.workOn(r, func() tea.Msg {
 				if err := m.sendPieces(session, pieces); err != nil {
-					return doneMsg{note: "Not sent to the agent: " + err.Error(), failed: true}
+					return doneMsg{note: "Not sent to the agent: " + err.Error() + " (i: back to it)", failed: true, undo: func() { m.keepLeft(a) }}
 				}
 				return doneMsg{}
 			})
@@ -553,6 +556,11 @@ func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.
 	cmd := m.openAsk(heading, dir, submit)
 	m.ask.lead = dim.Render(lead)
 	m.ask.glyphPrompt(gAgents)
+	on := lead + heading
+	if lead == "agent in " { // a folder's name alone: another's too, maybe
+		on = dir
+	}
+	m.backTo("agent\x00" + on)
 	return cmd
 }
 
@@ -660,6 +668,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 		m.keepTalkDraft(a)
+		m.keepLeft(a)
 		m.closeTalkBox(a)
 		m.ask = nil
 		return nil
@@ -725,6 +734,7 @@ func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
 		}
 		m.ask = nil
 		m.dropTalkDraft(a)
+		delete(m.leftTexts, a.leftKey)
 		if a.back {
 			m.detailFull = false
 		}

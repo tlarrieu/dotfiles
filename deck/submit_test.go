@@ -105,8 +105,8 @@ func TestSubmitReviewNoDrafts(t *testing.T) {
 		t.Fatalf("not taken: its summary lost: %+v", m.ask)
 	}
 	press(m, "enter")
-	if len(m.unsentReviews) != 0 {
-		t.Errorf("taken: its summary kept: %q", m.unsentReviews)
+	if len(m.leftTexts) != 0 {
+		t.Errorf("taken: its summary kept: %+v", m.leftTexts)
 	}
 }
 

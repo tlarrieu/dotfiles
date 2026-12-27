@@ -133,24 +133,47 @@ func TestLocalWorkBranches(t *testing.T) {
 	w.git(w.clone, "checkout", "-q", "ahead")
 	w.commit(w.clone, "more", "more\n")
 	w.git(w.clone, "checkout", "-q", "main")
-	for _, b := range []string{"open", "merged", "squashed", "told", "gone"} {
+	for _, b := range []string{"open", "merged", "squashed", "told", "gone", "goneMerged", "goneSquashed", "goneTold"} {
 		w.branch(b, true)
 	}
 	w.git(w.clone, "branch", "-q", "empty")
 
 	w.git(w.clone, "merge", "-q", "--no-ff", "--no-edit", "merged")
+	w.git(w.clone, "merge", "-q", "--no-ff", "--no-edit", "goneMerged")
+	w.commit(w.clone, "goneSquashed", "goneSquashed\n")
 	w.commit(w.clone, "squashed", "squashed\n")
-	w.git(w.clone, "push", "-q", "origin", "main", ":gone")
+	w.git(w.clone, "push", "-q", "origin", "main", ":gone", ":goneMerged", ":goneSquashed", ":goneTold")
 	w.git(w.clone, "fetch", "-q", "--prune")
 	heads := w.state("github", "merge-queue", "merged-heads")
-	write(t, heads, "acme/api\ttold\t"+w.git(w.clone, "rev-parse", "told")+"\n")
-	w.lists("branches", w.run("branches"), branchState, "ahead yes 1", "alone none 1", "open yes 0")
+	write(t, heads, "acme/api\ttold\t"+w.git(w.clone, "rev-parse", "told")+"\nacme/api\tgoneTold\t"+w.git(w.clone, "rev-parse", "goneTold")+"\n")
+	w.lists("branches", w.run("branches"), branchState, "ahead yes 1", "alone none 1", "gone gone 1", "open yes 0")
 
-	write(t, heads, "acme/api\ttold\tanother\n")
-	w.lists("told merged at another commit", w.run("told"), branchState, "ahead yes 1", "alone none 1", "open yes 0", "told yes 0")
+	write(t, heads, "acme/api\ttold\tanother\nacme/api\tgoneTold\t"+w.git(w.clone, "rev-parse", "goneTold")+"\n")
+	w.lists("told merged at another commit", w.run("told"), branchState, "ahead yes 1", "alone none 1", "gone gone 1", "open yes 0", "told yes 0")
 	w.commit(w.clone, "open", "open\n")
 	w.git(w.clone, "push", "-q", "origin", "main")
-	w.lists("one squashed since", w.run("squashed"), branchState, "ahead yes 1", "alone none 1", "told yes 0")
+	w.lists("one squashed since", w.run("squashed"), branchState, "ahead yes 1", "alone none 1", "gone gone 1", "told yes 0")
+}
+
+// Squashed after another change beside its own: its diff's context isn't the
+// merge's. Looked for from where it was last, too
+func TestLocalWorkSquashedLater(t *testing.T) {
+	w := newLocalWorld(t)
+	w.commit(w.clone, "list", "a\nb\nc\n")
+	w.git(w.clone, "push", "-q", "origin", "main")
+	w.git(w.clone, "checkout", "-qb", "beside")
+	w.commit(w.clone, "list", "a\nb\nc\nmine\n")
+	w.git(w.clone, "push", "-qu", "origin", "beside")
+	w.git(w.clone, "checkout", "-q", "main")
+	w.git(w.clone, "push", "-q", "origin", ":beside")
+	w.git(w.clone, "fetch", "-q", "--prune")
+	w.lists("not merged", w.run("not merged"), branchState, "beside gone 1")
+	w.commit(w.clone, "list", "a\nB\nc\n")
+	w.git(w.clone, "push", "-q", "origin", "main")
+	w.lists("another change", w.run("another"), branchState, "beside gone 1")
+	w.commit(w.clone, "list", "a\nB\nc\nmine\n")
+	w.git(w.clone, "push", "-q", "origin", "main")
+	w.lists("squashed", w.run("squashed"), branchState)
 }
 
 func TestLocalWorkWorktrees(t *testing.T) {
@@ -206,7 +229,7 @@ func TestLocalWorkSame(t *testing.T) {
 	}
 	w.run("the first run")
 	was, _ := os.ReadFile(filepath.Join(w.dir, "squashed"))
-	if n := strings.Count(string(was), " no\n"); n != 6 {
+	if n := strings.Count(string(was), " not\n"); n != 6 {
 		t.Fatalf("%d verdicts: %s", n, was)
 	}
 	for range 5 {

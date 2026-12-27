@@ -103,7 +103,7 @@ func (m *model) pollTranscript() tea.Cmd {
 	}
 	m.reading[session] = true
 	where, crews := m.where, m.crewsFor(session)
-	all := m.searchesAgent(session)
+	all := m.searchesAgent(session) || m.older == session
 	more := all && (log == nil || !log.whole)
 	return func() tea.Msg {
 		path, harness := where(session)
@@ -198,6 +198,9 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 	if msg.waiting {
 		m.logs[msg.session] = &agentLog{waiting: true, path: msg.path}
 		return next
+	}
+	if m.older == msg.session {
+		m.older = ""
 	}
 	log := m.logs[msg.session]
 	if log == nil {
@@ -304,7 +307,21 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	} else if len(live) > 0 {
 		last = cardBox(turn, width)
 	}
+	if m.cutShort(session) {
+		said := "What came before isn't shown: scroll up to read it"
+		if m.older == session {
+			said = "Reading what came before…"
+		}
+		return slices.Concat([]string{dim.Render(cut(said, width))}, log.lines, last)
+	}
 	return append(log.lines[:len(log.lines):len(log.lines)], last...)
+}
+
+// cutShort: only its transcript's end was read, or kept. Searched: all of it
+// is on its way, the search tells
+func (m *model) cutShort(session string) bool {
+	log := m.logs[session]
+	return log != nil && log.path != "" && len(log.entries) > 0 && !log.whole && !log.waiting && log.err == "" && !m.searchesAgent(session)
 }
 
 // retryLate: how long past its due time a retried request still counts as

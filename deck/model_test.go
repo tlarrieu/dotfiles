@@ -1956,7 +1956,7 @@ func TestRowRefreshFailure(t *testing.T) {
 	if len(s.failed) == 0 || !strings.Contains(s.last(s.failed), "not refreshed (merge-queue failed)") || len(m.syncing) != 0 {
 		t.Fatalf("note %q, syncing %v", s.last(s.failed), m.syncing)
 	}
-	if time.Since(d.at) < time.Hour {
+	if !d.old {
 		t.Error("its details not gone stale")
 	}
 }

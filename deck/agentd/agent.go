@@ -650,7 +650,7 @@ func asking(q wire.Ask) string {
 func (a *agent) seen() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.info.State == "done" {
+	if a.info.State == "done" && !a.over { // over: a.tells is closed, a panic would end every agent
 		a.become("idle", false)
 	}
 }

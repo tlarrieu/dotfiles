@@ -46,7 +46,7 @@ func (m *model) editDescription(r *board.Row) tea.Cmd {
 	switch {
 	case r.Ticket != nil:
 		d := m.tickets[r.Ticket.ID]
-		if d == nil || d.at.IsZero() && !d.static || d.err != "" {
+		if d == nil || !d.has() {
 			m.say("%s: not fetched yet", r.Ticket.ID)
 			return nil
 		}

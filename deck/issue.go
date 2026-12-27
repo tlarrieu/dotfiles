@@ -204,7 +204,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 	}
 	var after []string
 	switch {
-	case ev != nil && ev.err != "":
+	case ev != nil && ev.err != "" && !ev.has():
 		if is.File != "" {
 			shown(frame{File: is.File, Function: is.Func}, true)
 		}

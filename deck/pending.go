@@ -115,7 +115,7 @@ func (m *model) pendingContent(r *board.Row, width int) []string {
 }
 
 func (m *model) pendingCount(r *board.Row) string {
-	if d := m.pendingOf(r); d != nil && d.err == "" {
+	if d := m.pendingOf(r); d != nil && (d.err == "" || !d.at.IsZero()) {
 		return pillCount(len(d.files) + d.left)
 	}
 	return ""

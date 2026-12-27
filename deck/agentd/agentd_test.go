@@ -309,6 +309,34 @@ func TestSeen(t *testing.T) {
 	}
 }
 
+// Its row looked at while it ends, its worktree still being freed: the daemon
+// lives on
+func TestSeenEnding(t *testing.T) {
+	if apart(t) {
+		return
+	}
+	w := newWorld(t)
+	_ = os.WriteFile(filepath.Join(w.dir, "bin", "git"), []byte("#!/bin/sh\nsleep 0.4\nexec /usr/bin/git \"$@\"\n"), 0o755)
+	w.daemon()
+	c := w.client()
+	id := w.ask(c, Request{Do: "spawn", Dir: w.project, Prompt: "hello"}).Agents[0].ID
+	w.until("done", func() bool {
+		for _, a := range w.ask(c, Request{Do: "list"}).Agents {
+			if a.ID == id && a.State == "done" {
+				return true
+			}
+		}
+		return false
+	})
+	stopping, looking := w.client(), w.client()
+	go func() { _, _ = stopping.Ask(Request{Do: "stop", Agent: id}) }()
+	time.Sleep(200 * time.Millisecond)
+	_, _ = looking.Ask(Request{Do: "seen", Agent: id})
+	if _, err := looking.Ask(Request{Do: "list"}); err != nil {
+		t.Fatalf("the daemon went: %v", err)
+	}
+}
+
 // Asking shows attention, told to late watchers too; interrupted while
 // asking, the ask is taken back.
 func TestAsks(t *testing.T) {

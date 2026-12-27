@@ -88,7 +88,7 @@ func (m *model) codeShown(r *board.Row) bool {
 
 // diffCount: " 3" style; "": not fetched yet
 func (m *model) diffCount(r *board.Row) string {
-	if d := m.diffs[diffKey(r)]; d != nil && d.err == "" && !d.at.IsZero() {
+	if d := m.diffs[diffKey(r)]; d != nil && !d.at.IsZero() {
 		return pillCount(len(d.files) + d.left)
 	}
 	return ""

@@ -116,7 +116,7 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 		}
 	}
 	talk := "Discussion"
-	if !fetching && d.err == "" {
+	if d != nil && d.has() {
 		talk += pillCount(len(d.Comments))
 	}
 	return m.pane(r, []paneTab{
@@ -273,7 +273,7 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		dates = append(dates, lab("started "), date(t.Started), lab(", "))
 	}
 	fact(append(dates, lab("updated "), date(r.Since))...)
-	if d != nil && d.err == "" {
+	if d != nil && d.has() {
 		for _, rel := range []struct {
 			word string
 			list []relation
@@ -302,7 +302,7 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		}
 	}
 	card := out
-	fetchedOK := d != nil && d.err == "" && (!d.at.IsZero() || d.static)
+	fetchedOK := d != nil && d.has()
 	if fetchedOK {
 		desc := []string{dim.Render("No description")}
 		if s := strings.TrimSpace(d.Issue.Description); s != "" {
@@ -317,7 +317,7 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 
 func ticketState(d *ticketDetail, width int, spin string) []string {
 	switch {
-	case d != nil && d.err != "":
+	case d != nil && d.err != "" && !d.has():
 		return underCard(wrap(d.err, width-4, red), width)
 	case d == nil || d.at.IsZero() && !d.static:
 		return underCard([]string{spin + " " + blue.Render("fetching it from Linear")}, width)
@@ -458,7 +458,7 @@ func ticketContext(r *board.Row, d *ticketDetail) string {
 		fmt.Fprintf(&b, ", part of %s", t.Parent)
 	}
 	b.WriteString(".\n")
-	if d != nil && d.err == "" && !d.at.IsZero() || d != nil && d.static {
+	if d != nil && d.has() {
 		if desc := strings.TrimSpace(d.Issue.Description); desc != "" {
 			fmt.Fprintf(&b, "Its description:\n%s\n", desc)
 		}

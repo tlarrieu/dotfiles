@@ -73,6 +73,7 @@ func (m *model) discardAsk(a *ask) {
 			d.talkDraft = &t
 		}
 		m.dropTalkDraft(a)
+		delete(m.leftTexts, a.leftKey)
 		m.closeTalkBox(a)
 		m.ask = nil
 	}

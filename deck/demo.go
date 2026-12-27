@@ -311,7 +311,7 @@ func newDemo(filter string) *model {
 	rows, details := demoRows(now)
 	spaces, tickets := demoSpaces(now)
 	m := newModel(append(rows, tickets...), board.Status{Spaces: spaces}, filter)
-	m.details, m.logs, m.where, m.issues = details, demoLogs(now), nil, demoIssues(now)
+	m.details, m.logs, m.where, m.issues = details, demoLogs(now), nil, demoIssues()
 	for _, l := range m.logs {
 		l.typed = typedPrompts(promptTexts(l.entries), nil)
 	}
@@ -346,7 +346,7 @@ func demoUnspawned(m *model) {
 
 // demoIssues: the demo issues' latest events, by id (one: still to fetch,
 // failing)
-func demoIssues(now time.Time) map[string]*issueEvent {
+func demoIssues() map[string]*issueEvent {
 	ev := &issueEvent{fetched: fetched{static: true}}
 	ev.Tags.Environment, ev.Tags.Release = "production", "9f3c2a17be"
 	ev.Exceptions = append(ev.Exceptions, struct {
@@ -362,7 +362,7 @@ func demoIssues(now time.Time) map[string]*issueEvent {
 		Type, Value string
 		Frames      []frame
 	}{"ArgumentError", "negative amount: -10.25", []frame{{"app/models/credit_note.rb", 22, "amount", nil}}})
-	late := &issueEvent{fetched: fetched{static: true, at: now, err: "Could not fetch its latest event from Sentry: timed out"}}
+	late := &issueEvent{fetched: fetched{static: true, err: "Could not fetch its latest event from Sentry: timed out"}}
 	timeout := &issueEvent{fetched: fetched{static: true}}
 	timeout.Tags.Environment = "production"
 	return map[string]*issueEvent{"101": ev, "102": timeout, "103": late}
@@ -383,7 +383,7 @@ func demoTickets(now time.Time) map[string]*ticketDetail {
 	review := &ticketDetail{fetched: fetched{static: true}}
 	review.Issue.Description = "Totals round half up, they should round half to even."
 	review.Issue.Attachments = []struct{ Title, URL string }{{"Round invoice totals half to even", "https://github.com/acme/api/pull/4127"}}
-	late := &ticketDetail{fetched: fetched{static: true, at: now, err: "Could not fetch it from Linear: timed out"}}
+	late := &ticketDetail{fetched: fetched{static: true, err: "Could not fetch it from Linear: timed out"}}
 	sub := &ticketDetail{fetched: fetched{static: true}}
 	sub.Issue.Description = "Run the generated XML through the official schematron in CI."
 	return map[string]*ticketDetail{"INV-31": urgent, "INV-12": review, "INV-28": late, "INV-29": sub}

@@ -212,12 +212,7 @@ func (m *model) unsaved() []string {
 		}
 		lost = append(lost, "neovim suspended in "+strings.Join(dirs, ", "))
 	}
-	drafts, notes, sending := len(m.talkDrafts)+len(m.undescribed), 0, 0
-	for _, text := range m.unsentReviews {
-		if text != "" {
-			drafts++
-		}
-	}
+	drafts, notes, sending := len(m.talkDrafts)+len(m.undescribed)+len(m.leftTexts), 0, 0
 	for _, l := range m.workNotes {
 		notes += count(l, func(n *workNote) bool { return !n.sent })
 	}
