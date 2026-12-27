@@ -428,12 +428,14 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 	}
 	for _, t := range pr.ReviewThreads.Nodes {
 		nodes := t.Comments.Nodes
-		if len(nodes) == 0 || !env.heard(&nodes[0]) { // none: its last one deleted, GitHub not done with it yet
+		// Its first one muted or hidden: told from the next, an answer isn't lost with it
+		head := slices.IndexFunc(nodes, func(s said) bool { return env.heard(&s) })
+		if head < 0 { // or none: its last one deleted, GitHub not done with it yet
 			continue
 		}
-		first := &nodes[0]
+		first := &nodes[head]
 		th := Thread{ID: t.ID, Path: t.Path, Line: cmp.Or(t.Line, t.OriginalLine), Resolved: t.IsResolved, Outdated: t.IsOutdated,
-			Start: t.OriginalStartLine, Side: t.DiffSide, Replies: t.Comments.TotalCount - 1, Comments: []Comment{}}
+			Start: t.OriginalStartLine, Side: t.DiffSide, Replies: t.Comments.TotalCount - 1 - head, Comments: []Comment{}}
 		if t.Line != nil {
 			th.Start = t.StartLine
 		}
@@ -447,7 +449,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 		th.Draft, th.Mine = Deref(first.State) == "PENDING", first.ViewerDidAuthor
 		th.Acked = env.Acked[Deref(nodes[len(nodes)-1].ID)]
 		th.Reactions = reactions(first)
-		for i := 1; i < len(nodes); i++ {
+		for i := head + 1; i < len(nodes); i++ {
 			c := &nodes[i]
 			if !env.heard(c) {
 				th.Replies--
@@ -456,7 +458,7 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 			th.Comments = append(th.Comments, Comment{ID: c.ID, Author: login(c.Author), Bot: isBot(c.Author), Body: c.Body,
 				At: c.CreatedAt, Draft: Deref(c.State) == "PENDING", Mine: c.ViewerDidAuthor, URL: c.URL, Reactions: reactions(c)})
 		}
-		th.Hunk, th.HunkOld, th.HunkNew = hunkOf(Deref(first.DiffHunk), 40)
+		th.Hunk, th.HunkOld, th.HunkNew = hunkOf(Deref(nodes[0].DiffHunk), 40)
 		d.Threads = append(d.Threads, th)
 	}
 	for i := range pr.AllReviews.Nodes {

@@ -163,6 +163,32 @@ func TestDetailsFileThread(t *testing.T) {
 	}
 }
 
+// Its first comment muted or hidden: told from the first that isn't, on the
+// same code. All of them: not told
+func TestDetailsThreadHead(t *testing.T) {
+	var a detailsAnswer
+	if err := json.Unmarshal([]byte(`{"repository": {"pullRequest": {"reviewThreads": {"nodes": [
+    {"id": "t1", "path": "a.go", "line": 1, "comments": {"totalCount": 4, "nodes": [
+      {"id": "k1", "author": {"login": "noisy"}, "body": "ad", "diffHunk": "@@ -1 +1 @@\n x"},
+      {"id": "k2", "author": {"login": "bea"}, "body": "off", "isMinimized": true},
+      {"id": "k3", "author": {"login": "ada"}, "body": "it's right, though", "url": "u3"},
+      {"id": "k4", "author": {"login": "bea"}, "body": "yes"}]}},
+    {"id": "t2", "path": "a.go", "line": 2, "comments": {"totalCount": 2, "nodes": [
+      {"id": "k5", "author": {"login": "noisy"}, "body": "ad"},
+      {"id": "k6", "author": {"login": "noisy"}, "body": "ad again"}]}}]}}}}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	d := details(DetailsEnv{Muted: []string{"noisy"}}, &a, &checksAnswer{})
+	if len(d.Threads) != 1 {
+		t.Fatalf("%+v", d.Threads)
+	}
+	th := d.Threads[0]
+	if Deref(th.CommentID) != "k3" || Deref(th.Author) != "ada" || Deref(th.URL) != "u3" || th.Replies != 1 ||
+		len(th.Comments) != 1 || Deref(th.Comments[0].ID) != "k4" || !reflect.DeepEqual(th.Hunk, []string{" x"}) {
+		t.Errorf("%+v", th)
+	}
+}
+
 // Past 200, the checks between the first and the last 100 count too; not
 // told, the CI's state isn't either.
 func TestAllChecks(t *testing.T) {

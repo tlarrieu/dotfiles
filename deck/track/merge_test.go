@@ -406,6 +406,32 @@ func TestMergeQueueLeft(t *testing.T) {
 	}
 }
 
+// Open, nothing told of it leaving since it was queued: GitHub's search late.
+// Asked again, told once known
+func TestMergeQueueNotLeft(t *testing.T) {
+	left := func(more obj) map[string]obj {
+		more["state"], more["title"], more["url"] = "OPEN", "Title 1", "https://github.com/acme/api/pull/1"
+		return map[string]obj{"1": more}
+	}
+	event := func(at string) obj {
+		return obj{"timelineItems": nodes(obj{"reason": "failed_checks", "createdAt": at})}
+	}
+	w := newMergeWorld(t, mergeSettings)
+	queued := []obj{openPR(1, queuedAs(1, "QUEUED", "2026-12-02T10:00:00Z"))}
+	w.github.open = queued
+	w.tells("queued")
+	w.github.open = nil
+	w.github.left = left(obj{"timelineItems": nodes()})
+	w.tells("no reason")
+	w.github.left = left(event("2026-12-01T10:00:00Z"))
+	w.tells("out of it the day before")
+	w.github.open = queued
+	w.tells("in it still")
+	w.github.open = nil
+	w.github.left = left(event("2026-12-02T11:00:00Z"))
+	w.tells("out of it since", notice("critical", "Kicked out of the merge queue: failed checks", 1, "", "/checks"))
+}
+
 func mergedPR(number int, commit string, ago time.Duration) obj {
 	return obj{"number": number, "title": fmt.Sprint("Title ", number), "url": fmt.Sprint("https://github.com/acme/api/pull/", number),
 		"mergedAt": time.Now().Add(-ago).UTC().Format(time.RFC3339), "headRefName": "branch", "headRefOid": "h1",

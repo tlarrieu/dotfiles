@@ -498,7 +498,7 @@ func mergeQueue(t *T, args []string) int {
 		if slices.Contains(m.current, repo+"\t"+number+"\t"+enqueued) {
 			continue
 		}
-		reason, url, title, ok := leftQueue(ctx, c, repo, number)
+		reason, url, title, ok := leftQueue(ctx, c, repo, number, enqueued)
 		if !ok {
 			m.current = append(m.current, repo+"\t"+number+"\t"+enqueued) // retried next time
 			continue
@@ -793,7 +793,7 @@ func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo 
 
 // leftQueue: why: merged, else GitHub's reason (manual, …) or its state,
 // lowercased; its url, its title. ok: GitHub answered
-func leftQueue(ctx context.Context, c *github.Client, repo, number string) (reason, url, title string, ok bool) {
+func leftQueue(ctx context.Context, c *github.Client, repo, number, enqueued string) (reason, url, title string, ok bool) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	owner, name, _ := strings.Cut(repo, "/")
@@ -809,7 +809,10 @@ func leftQueue(ctx context.Context, c *github.Client, repo, number string) (reas
 				Title         *string
 				URL           string
 				TimelineItems struct {
-					Nodes []struct{ Reason *string }
+					Nodes []struct {
+						Reason    *string
+						CreatedAt string
+					}
 				}
 			}
 		}
@@ -819,7 +822,7 @@ func leftQueue(ctx context.Context, c *github.Client, repo, number string) (reas
     pullRequest(number: $number) {
       merged state title url
       timelineItems(itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT], last: 1) {
-        nodes { ... on RemovedFromMergeQueueEvent { reason } }
+        nodes { ... on RemovedFromMergeQueueEvent { reason createdAt } }
       }
     }
   }
@@ -831,11 +834,20 @@ func leftQueue(ctx context.Context, c *github.Client, repo, number string) (reas
 		return "", "", "", false
 	}
 	reason = strings.ToLower(p.State)
+	since, _ := time.Parse(time.RFC3339, enqueued)
+	events := p.TimelineItems.Nodes
+	if len(events) > 0 {
+		if at, err := time.Parse(time.RFC3339, events[0].CreatedAt); err == nil && at.Before(since) { // it left before, too
+			events = nil
+		}
+	}
 	switch {
 	case p.Merged:
 		reason = "merged"
-	case len(p.TimelineItems.Nodes) > 0 && p.TimelineItems.Nodes[0].Reason != nil:
-		reason = *p.TimelineItems.Nodes[0].Reason
+	case len(events) > 0 && events[0].Reason != nil:
+		reason = *events[0].Reason
+	case p.State == "OPEN": // GitHub's search late (still in it), or its event
+		return "", "", "", false
 	}
 	return breaks.Replace(reason), breaks.Replace(p.URL), breaks.Replace(*p.Title), true
 }

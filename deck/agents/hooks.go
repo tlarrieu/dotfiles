@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -126,17 +125,17 @@ func orNull(v json.RawMessage) json.RawMessage {
 }
 
 var (
-	gitPush      = regexp.MustCompile(`(?m)(^|[^[:alnum:]_-])git +push\b`)
-	ghChange     = regexp.MustCompile(`(?m)(^|[^[:alnum:]_-])gh +(pr +(create|edit|ready|merge|close|reopen|comment|review)|run +rerun)\b`)
-	ghAPI        = regexp.MustCompile(`(?m)(^|[^[:alnum:]_-])gh +api\b`)
-	ghGraphQL    = regexp.MustCompile(`(?m)(^|[^[:alnum:]_-])gh +api +graphql\b`)
-	mutation     = regexp.MustCompile(`\bmutation\b`)
-	writeMethod  = regexp.MustCompile(`(?i)(-X|--method)[ =]*(POST|PATCH|PUT|DELETE)\b`)
-	getMethod    = regexp.MustCompile(`(?i)(-X|--method)[ =]*GET\b`)
-	apiFields    = regexp.MustCompile(` (-f|-F|--field|--raw-field|--input)[ =]`)
-	linearWrite  = regexp.MustCompile(`linear_mcp_server_(save|create|update|delete)_`)
-	ticketID     = regexp.MustCompile(`\b[A-Z][A-Z0-9]{1,9}-[0-9]+\b`)
-	linearWrites = []string{"mcp__*linear*__save_*", "mcp__*linear*__create_*", "mcp__*linear*__update_*", "mcp__*linear*__delete_*"}
+	gitPush     = regexp.MustCompile(`(?m)(^|[^[:alnum:]_-])git +push\b`)
+	ghChange    = regexp.MustCompile(`(?m)(^|[^[:alnum:]_-])gh +(pr +(create|edit|ready|merge|close|reopen|comment|review)|run +rerun)\b`)
+	ghAPI       = regexp.MustCompile(`(?m)(^|[^[:alnum:]_-])gh +api\b`)
+	ghGraphQL   = regexp.MustCompile(`(?m)(^|[^[:alnum:]_-])gh +api +graphql\b`)
+	mutation    = regexp.MustCompile(`\bmutation\b`)
+	writeMethod = regexp.MustCompile(`(?i)(-X|--method)[ =]*(POST|PATCH|PUT|DELETE)\b`)
+	getMethod   = regexp.MustCompile(`(?i)(-X|--method)[ =]*GET\b`)
+	apiFields   = regexp.MustCompile(` (-f|-F|--field|--raw-field|--input)[ =]`)
+	linearWrite = regexp.MustCompile(`linear_mcp_server_(save|create|update|delete)_`)
+	ticketID    = regexp.MustCompile(`\b[A-Z][A-Z0-9]{1,9}-[0-9]+\b`)
+	linearTool  = regexp.MustCompile(`(?i)^mcp__.*linear.*_(save|create|update|delete)_`)
 )
 
 // changeKind: what a tool call changed: push, github or linear; "" for
@@ -169,19 +168,8 @@ func changeKind(tool, what string, input json.RawMessage) (kind, named string) {
 		if linearWrite.MatchString(what) {
 			kind = "linear"
 		}
-	default:
-		for _, glob := range linearWrites {
-			if ok, _ := path.Match(glob, tool); ok {
-				kind = "linear"
-				var compact bytes.Buffer
-				if json.Compact(&compact, input) == nil {
-					named = compact.String()
-				} else {
-					named = ""
-				}
-				break
-			}
-		}
+	case linearTool.MatchString(tool):
+		kind, named = "linear", jsonString(input)
 	}
 	return kind, named
 }
@@ -237,7 +225,7 @@ func ClaudeChanged(in io.Reader, out io.Writer) int {
 			break
 		}
 	}
-	if payload.Session == "" || what == "" {
+	if payload.Session == "" {
 		return 0
 	}
 	kind, named := changeKind(payload.Tool, what, payload.Input)
