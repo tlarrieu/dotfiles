@@ -890,7 +890,7 @@ func (m *model) detailShown() bool {
 func (m *model) edit(k string, r *board.Row) tea.Cmd {
 	switch {
 	case k == "e" && len(r.ToEnable) > 0:
-		return m.flagEnabled(r)
+		return m.handled(r)
 	case r.Ticket != nil:
 		if f := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "a": m.assign, "p": m.setPriority,
 			"l": m.labels, "P": m.moveTicket, "e": m.acknowledgeTalk}[k]; f != nil {

@@ -45,3 +45,60 @@ func TestFlagEnabled(t *testing.T) {
 		t.Errorf("not kept, ticked:\n%s", m.notes[key])
 	}
 }
+
+// Comments to acknowledge too: asked which; merged, its details tell them
+func TestFlagOrComments(t *testing.T) {
+	const pull = "https://github.com/acme/api/pull/12"
+	flagged := func(m *model, key string) {
+		m.setNote(key, notes.Deployed(notes.AddFlags("", []notes.Flag{{Name: "a__new"}}, "12", pull), pull, time.Time{}))
+		m.selected().ToEnable = []string{"a__new"}
+	}
+	ticked := func(m *model, key string) bool { return strings.Contains(m.notes[key], "[x] `a__new`") }
+
+	const pr = "pr:acme/api#4127"
+	for name, c := range map[string]struct {
+		d   detail
+		ask bool
+	}{
+		"a comment":          {detail{Comments: []comment{{Author: "ada", Body: "Why?"}}}, true},
+		"a thread":           {detail{Threads: []thread{{Author: "ada", Body: "Why?"}}}, true},
+		"answered":           {detail{Comments: []comment{{Author: "ada"}, {Mine: true}}}, false},
+		"handled":            {detail{Comments: []comment{{Author: "ada", Acked: true}}, Threads: []thread{{Acked: true}, {Resolved: true}}}, false},
+		"details not in yet": {detail{}, false},
+	} {
+		m, s := demoModel(t)
+		pickKey(t, m, pr)
+		r := m.selected()
+		r.Threads, r.Comments = 0, 0
+		m.details[pr] = &c.d
+		flagged(m, pr)
+		n := len(s.called)
+		press(m, "e")
+		if asked := m.picker != nil; asked != c.ask || ticked(m, pr) == c.ask {
+			t.Errorf("%s: asked %v, ticked %v", name, asked, ticked(m, pr))
+			continue
+		}
+		if !c.ask {
+			continue
+		}
+		s.replies["github_acknowledge"] = "acknowledged 1"
+		press(m, "enter")
+		if len(s.called) == n || !strings.HasPrefix(s.lastOf("github_acknowledge"), "github_acknowledge acme/api 4127") || ticked(m, pr) {
+			t.Errorf("%s: comments picked: called %q, ticked %v", name, s.called[n:], ticked(m, pr))
+		}
+	}
+
+	const ticket = "linear:INV-31"
+	m, s := demoModel(t)
+	pickKey(t, m, ticket)
+	m.selected().Ticket.Talk = "c9"
+	flagged(m, ticket)
+	press(m, "e")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "mark handled on INV-31") || !strings.Contains(v, "flag a__new") {
+		t.Errorf("not asked which:\n%s", v)
+	}
+	press(m, "down", "enter")
+	if !ticked(m, ticket) || s.times("linear_acknowledge") != 0 {
+		t.Errorf("flag picked: %q, called %q", m.notes[ticket], s.called)
+	}
+}
