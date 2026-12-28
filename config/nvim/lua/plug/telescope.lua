@@ -46,9 +46,9 @@ telescope.setup({
     file_ignore_patterns = { '^%.git/', '%.png', '%.jpg' },
 
     prompt_prefix = '   ',
-    selection_caret = ' 󰫈  ',
-    entry_prefix = ' 󰋙  ',
-    multi_icon = ' 󰁘  ',
+    selection_caret = ' 󰫈 ',
+    entry_prefix = ' 󰋙 ',
+    multi_icon = ' 󰁘 ',
 
     path_display = { 'filename_first', shorten = { len = 1, exclude = { 1, -3, -2, -1 } } },
 
