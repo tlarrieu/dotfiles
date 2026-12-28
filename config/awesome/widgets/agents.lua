@@ -6,6 +6,7 @@ local beautiful = require('beautiful')
 local wibox = require('wibox')
 local gears = require('gears')
 local GLib = require('lgi').GLib
+local glyphs = require('widgets.glyph')
 
 ---@alias AgentState 'running'|'monitoring'|'done'|'idle'|'attention'
 ---@alias Paint fun(color: string) Repaint an agent entry in the given color
@@ -146,12 +147,12 @@ local rebuild = function(out)
     local state, since, project = agent.state, agent.since, agent.project
     ---@cast state AgentState
 
-    local face = wibox.widget({ valign = 'center', widget = wibox.widget.textbox })
+    local face = glyphs.make()
     local label = wibox.widget({ valign = 'center', widget = wibox.widget.textbox })
     -- The color set around the text, not in it: the pulse then only redraws the entry, where a text changed has the
     -- whole panel laid out again
     local entry = wibox.widget({
-      { face, label, spacing = 6, layout = wibox.layout.fixed.horizontal },
+      { face, label, spacing = 5, layout = wibox.layout.fixed.horizontal },
       widget = wibox.container.background,
     })
     local glyph = faces[state] or faces.fallback
@@ -166,7 +167,7 @@ local rebuild = function(out)
     local started = tonumber(since) -- nil when not running (-)
 
     -- Mono variant keeps the glyph within a single cell
-    face.markup = ('<span font="%s 20">%s</span>'):format(beautiful.icon_font, glyph)
+    glyphs.set(face, ('<span font="%s 20">%s</span>'):format(beautiful.icon_font, glyph))
 
     ---@type Paint
     local paint = function(color)

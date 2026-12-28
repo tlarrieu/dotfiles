@@ -10,6 +10,7 @@ local beautiful = require('beautiful')
 local wibox = require('wibox')
 local gears = require('gears')
 local records = require('records')
+local glyph = require('widgets.glyph')
 
 local deck = os.getenv('HOME') .. '/bin/deck'
 
@@ -40,13 +41,13 @@ M.make = function(options)
   local command = { deck, 'track', options.script } -- (its tracker: deck track <script>)
 
   ---@type Widget
-  local icon = wibox.widget({ valign = 'center', widget = wibox.widget.textbox })
+  local icon = glyph.make()
   ---@type Widget
   local count = wibox.widget({ valign = 'center', widget = wibox.widget.textbox })
   -- Icon and count in their own textboxes, both centered: sharing one line would
   -- sit the count on the bigger glyph's baseline
   ---@type Widget
-  local label = wibox.widget({ icon, count, spacing = 6, layout = wibox.layout.fixed.horizontal })
+  local label = wibox.widget({ icon, count, spacing = 5, layout = wibox.layout.fixed.horizontal })
   ---@type Widget
   local separator = wibox.widget({ widget = wibox.widget.textbox })
   ---@type Widget
@@ -65,8 +66,8 @@ M.make = function(options)
   ---@param color string #rrggbb
   ---@param text string
   local paint = function(color, text)
-    icon.markup = ('<span font="%s %d" color="%s">%s</span>'):format(
-      beautiful.icon_font, options.icon_size, color, options.icon)
+    glyph.set(icon, ('<span font="%s %d" color="%s">%s</span>'):format(
+      beautiful.icon_font, options.icon_size, color, options.icon))
     count.markup = ('<span color="%s">%s</span>'):format(color, text)
   end
 

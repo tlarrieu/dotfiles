@@ -11,6 +11,8 @@
 ---@field visible boolean
 ---@field markup string Pango markup (textboxes)
 ---@field fg string #rrggbb (background containers)
+---@field forced_width? number
+---@field get_preferred_size fun(self: Widget, screen: table): integer, integer (textboxes)
 ---@field buttons fun(self: Widget, buttons: table)
 ---@field set_children fun(self: Widget, children: Widget[])
 
