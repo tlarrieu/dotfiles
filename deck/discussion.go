@@ -12,7 +12,7 @@ import (
 )
 
 // The Discussion tab: what was said on a pull request, as cards, oldest
-// first. Resolved threads and hidden comments are folded to a line.
+// first. Resolved threads, hidden comments and quiet ones are folded to a line.
 
 type card struct {
 	at    time.Time
@@ -86,6 +86,9 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		}
 	}
 	for _, h := range d.Hidden {
+		if h.Quiet && h.Hidden == "" && cleanBody(h.Body) == "" {
+			continue
+		}
 		lines := hiddenLines(h, h.ID != "" && h.ID == open, now, inner)
 		at := hiddenStop(h)
 		at.to = len(lines)
@@ -182,14 +185,25 @@ func pushCards(history []pushed, inner int, now time.Time) []card {
 }
 
 // hiddenHead: a hidden review or comment's head, dimmed, with why it's
-// hidden. Body not shown.
-func hiddenHead(h review, now time.Time, width int) string {
+// hidden; a quiet one's, folded, with how it begins.
+func hiddenHead(h review, open bool, now time.Time, width int) string {
 	head := ansi.Strip(saidHead(h.Author, h.Bot, h.State, h.At, now, width))
-	return cut(dim.Render(head+" · hidden ("+h.Hidden+")"), width)
+	switch {
+	case h.Hidden != "":
+		head += " · hidden (" + h.Hidden + ")"
+	case !open:
+		for _, l := range markdown(cleanBody(h.Body), width, plain()) {
+			if l = strings.TrimSpace(ansi.Strip(l)); l != "" {
+				head += " · " + l
+				break
+			}
+		}
+	}
+	return cut(dim.Render(head), width)
 }
 
 func hiddenLines(h review, open bool, now time.Time, width int) []string {
-	lines := []string{hiddenHead(h, now, width)}
+	lines := []string{hiddenHead(h, open, now, width)}
 	if body := cleanBody(h.Body); open && body != "" {
 		lines = append(append(lines, cardRule), markdown(body, width, plain())...)
 	}

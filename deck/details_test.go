@@ -942,6 +942,43 @@ func TestDiscussionHidden(t *testing.T) {
 	}
 }
 
+// Quiet ones (by one muted, a bot with nothing to say): a dimmed line each,
+// with how they begin, in full once opened; nothing waiting on me. Hidden on
+// GitHub, then shown again there: quiet still
+func TestDiscussionQuiet(t *testing.T) {
+	raw := `{"discussion_reviews":[
+	  {"id":"R1","author":"robot","bot":true,"state":"COMMENTED","body":"✅ No issues found.\n\nRead in 3s","at":"2026-12-16T10:00:00Z","quiet":true},
+	  {"id":"R2","author":"noisy","bot":true,"state":"COMMENTED","body":"","at":"2026-12-16T10:00:00Z","quiet":true}],
+	 "conversation":[{"id":"C1","author":"noisy","bot":true,"at":"2026-12-16T12:00:00Z","quiet":true,
+	  "body":"<!-- linkback -->\n<details>\n<summary><a href=\"https://example.com/X-1\">X-1 Round totals</a></summary>\n<p>\n\n## Context\n\nLong story\n</p>\n</details>"}]}`
+	d, err := parseDetails([]byte(raw), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Reviews)+len(d.Comments) != 0 || talkWaits(d, false) || talkWaits(d, true) {
+		t.Errorf("waiting on me: %+v", d)
+	}
+	tab := func(open string) (string, []stop) {
+		lines, stops := discussionStops(d, 100, time.Now(), time.Time{}, open)
+		return plainText(lines), stops
+	}
+	v, stops := tab("")
+	wantIn(t, v, "robot reviewed", " · ✅ No issues found.", "noisy commented", " · X-1 Round totals")
+	if strings.Contains(v, "Read in 3s") || strings.Contains(v, "Long story") || strings.Contains(v, "hidden") || len(stops) != 2 || strings.Count(v, "\n") != 5 {
+		t.Errorf("not a line each (%d stops):\n%s", len(stops), v)
+	}
+	v, _ = tab("R1")
+	wantIn(t, v, "Read in 3s", "X-1 Round totals")
+	hide(d, "R1", "outdated")
+	if v, stops = tab(""); !strings.Contains(v, "hidden (outdated)") || !stops[0].hidden {
+		t.Errorf("hidden:\n%s", v)
+	}
+	unhide(d, "R1")
+	if v, stops = tab(""); strings.Contains(v, "hidden") || stops[0].hidden || len(d.Hidden) != 3 || len(d.Reviews) != 0 {
+		t.Errorf("shown again: %+v\n%s", d.Hidden, v)
+	}
+}
+
 // Wide enough, the Overview tab puts reviews and checks side by side;
 // narrower, or with no reviews, one under the other.
 func TestOverviewColumns(t *testing.T) {

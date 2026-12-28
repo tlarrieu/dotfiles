@@ -129,8 +129,12 @@ func saidStop(id, author, state, body, url string, bot, mine bool, at time.Time,
 	return s
 }
 
-// hiddenStop: a hidden one on GitHub: its link alone, nothing to answer
+// hiddenStop: a hidden one on GitHub: its link alone, nothing to answer. A
+// quiet one's too, but it can be hidden there
 func hiddenStop(h review) stop {
+	if h.Hidden == "" {
+		return stop{from: 0, to: 1, full: true, key: h.ID, url: h.URL, why: "Nothing to answer there", hide: h.ID, fold: h.ID}
+	}
 	return stop{from: 0, to: 1, full: true, key: h.ID, url: h.URL, why: "Hidden on GitHub: nothing to answer", hide: h.ID, hidden: true, fold: h.ID}
 }
 
@@ -439,6 +443,13 @@ func (m *model) threadOf(r *board.Row, id string) *thread {
 // hide: id on d (a comment or a review's summary) hidden for why; unhide:
 // back where it was
 func hide(d *detail, id, why string) {
+	for i, h := range d.Hidden { // a quiet one
+		if h.ID == id {
+			d.Hidden = slices.Clone(d.Hidden)
+			d.Hidden[i].Hidden = why
+			return
+		}
+	}
 	for i, c := range d.Comments {
 		if c.ID == id {
 			d.Comments = slices.Delete(slices.Clone(d.Comments), i, i+1)
@@ -460,6 +471,11 @@ func unhide(d *detail, id string) {
 	for i, h := range d.Hidden {
 		if h.ID != id {
 			continue
+		}
+		if h.Quiet {
+			d.Hidden = slices.Clone(d.Hidden)
+			d.Hidden[i].Hidden = ""
+			return
 		}
 		d.Hidden = slices.Delete(slices.Clone(d.Hidden), i, i+1)
 		if h.State == "" { // a comment's: no state

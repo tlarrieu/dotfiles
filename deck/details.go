@@ -284,6 +284,7 @@ type comment struct {
 	Draft     bool
 	Mine      bool
 	Hidden    string // why, as GitHub's minimizedReason: outdated, resolved, off-topic…
+	Quiet     bool   // by one muted, or a bot with nothing to say: folded, as a hidden one
 	URL       string
 	Reactions []reaction
 	Sending   bool
@@ -304,6 +305,7 @@ type review struct {
 	Acked                   bool
 	Mine                    bool
 	Hidden                  string
+	Quiet                   bool
 	URL                     string
 	Reactions               []reaction
 }
@@ -546,15 +548,15 @@ func parseDetails(data []byte, now time.Time) (*detail, error) {
 	d := &detail{Description: raw.Description, Reviewers: reviewers(raw.Requests, raw.Reviews, raw.TeamRequests, raw.Memberships),
 		ApprovalsRequired: raw.ApprovalsRequired, Approvals: raw.Approvals, OwnersMissing: raw.OwnersMissing}
 	for _, r := range raw.DiscussionReviews {
-		if r.Hidden != "" {
+		if r.Hidden != "" || r.Quiet {
 			d.Hidden = append(d.Hidden, r)
 		} else {
 			d.Reviews = append(d.Reviews, r)
 		}
 	}
 	for _, c := range raw.Conversation {
-		if c.Hidden != "" {
-			d.Hidden = append(d.Hidden, review{ID: c.ID, Author: c.Author, Bot: c.Bot, Body: c.Body, At: c.At, Mine: c.Mine, Hidden: c.Hidden, URL: c.URL,
+		if c.Hidden != "" || c.Quiet {
+			d.Hidden = append(d.Hidden, review{ID: c.ID, Author: c.Author, Bot: c.Bot, Body: c.Body, At: c.At, Mine: c.Mine, Hidden: c.Hidden, Quiet: c.Quiet, URL: c.URL,
 				Reactions: c.Reactions})
 		} else {
 			d.Comments = append(d.Comments, c)

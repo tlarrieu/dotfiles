@@ -68,7 +68,8 @@ const detailsJSON = `{"repository": {"pullRequest": {
     {"id": "r3", "author": {"__typename": "Bot", "login": "robot"}, "state": "COMMENTED", "body": "Found one", "isMinimized": true,
      "minimizedReason": "OUTDATED"},
     {"id": "r4", "author": {"__typename": "User", "login": "me"}, "state": "PENDING", "body": ""}]},
-  "comments": {"nodes": [{"id": "x1", "author": null, "body": "ghost", "isMinimized": true, "minimizedReason": "OFF_TOPIC"}]},
+  "comments": {"nodes": [{"id": "x1", "author": null, "body": "ghost", "isMinimized": true, "minimizedReason": "OFF_TOPIC"},
+    {"id": "x2", "author": {"__typename": "Bot", "login": "noisy"}, "body": "Linked", "isMinimized": false}]},
   "reviewRequests": {"nodes": [
     {"asCodeOwner": true, "requestedReviewer": {"__typename": "Team", "slug": "core", "name": "Core"}},
     {"asCodeOwner": false, "requestedReviewer": {"__typename": "User", "login": "bea"}},
@@ -123,8 +124,10 @@ func TestDetails(t *testing.T) {
     "hunk": [" x"], "hunk_old": 1, "hunk_new": 1}],
   "discussion_reviews": [
     {"id": "r1", "author": "ada", "bot": false, "state": "COMMENTED", "body": "", "at": null, "url": null, "mine": false, "acked": false, "hidden": null},
+    {"id": "r2", "author": "robot", "bot": true, "state": "COMMENTED", "body": "No issues found.", "at": null, "url": null, "mine": false, "acked": false, "hidden": null, "quiet": true},
     {"id": "r3", "author": "robot", "bot": true, "state": "COMMENTED", "body": "Found one", "at": null, "url": null, "mine": false, "acked": true, "hidden": "outdated"}],
-  "conversation": [{"id": "x1", "author": null, "bot": false, "body": "ghost", "at": null, "url": null, "acked": false, "mine": false, "hidden": "off-topic"}],
+  "conversation": [{"id": "x1", "author": null, "bot": false, "body": "ghost", "at": null, "url": null, "acked": false, "mine": false, "hidden": "off-topic"},
+    {"id": "x2", "author": "noisy", "bot": true, "body": "Linked", "at": null, "url": null, "acked": false, "mine": false, "hidden": null, "quiet": true}],
   "team_requests": [{"slug": "core", "at": "2026-01-01T00:00:00Z"}],
   "requests": [
     {"team": "core", "name": "Core", "login": null, "bot": false, "code_owner": true, "at": "2026-01-01T00:00:00Z"},

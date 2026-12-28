@@ -309,6 +309,7 @@ type Review struct {
 	Mine      bool       `json:"mine"`
 	Acked     bool       `json:"acked"`
 	Hidden    *string    `json:"hidden"`
+	Quiet     bool       `json:"quiet,omitempty"` // told, but nothing to read: not kept
 	Reactions []Reaction `json:"reactions,omitempty"`
 }
 
@@ -322,6 +323,7 @@ type Said struct {
 	Acked     bool       `json:"acked"`
 	Mine      bool       `json:"mine"`
 	Hidden    *string    `json:"hidden"`
+	Quiet     bool       `json:"quiet,omitempty"` // told, but nothing to read: not kept
 	Reactions []Reaction `json:"reactions,omitempty"`
 }
 
@@ -463,19 +465,16 @@ func details(env DetailsEnv, a *detailsAnswer, ch *checksAnswer) *Details {
 	}
 	for i := range pr.AllReviews.Nodes {
 		r := &pr.AllReviews.Nodes[i]
-		if Deref(r.State) == "PENDING" || !env.kept(r) {
+		if Deref(r.State) == "PENDING" {
 			continue
 		}
 		d.DiscussionReviews = append(d.DiscussionReviews, Review{ID: r.ID, Author: login(r.Author), Bot: isBot(r.Author), State: r.State,
-			Body: r.Body, At: r.SubmittedAt, URL: r.URL, Mine: r.ViewerDidAuthor, Acked: env.Acked[Deref(r.ID)], Hidden: hidden(r), Reactions: reactions(r)})
+			Body: r.Body, At: r.SubmittedAt, URL: r.URL, Mine: r.ViewerDidAuthor, Acked: env.Acked[Deref(r.ID)], Hidden: hidden(r), Quiet: !env.kept(r), Reactions: reactions(r)})
 	}
 	for i := range pr.Comments.Nodes {
 		c := &pr.Comments.Nodes[i]
-		if !env.kept(c) {
-			continue
-		}
 		d.Conversation = append(d.Conversation, Said{ID: c.ID, Author: login(c.Author), Bot: isBot(c.Author), Body: c.Body,
-			At: c.CreatedAt, URL: c.URL, Acked: env.Acked[Deref(c.ID)], Mine: c.ViewerDidAuthor, Hidden: hidden(c), Reactions: reactions(c)})
+			At: c.CreatedAt, URL: c.URL, Acked: env.Acked[Deref(c.ID)], Mine: c.ViewerDidAuthor, Hidden: hidden(c), Quiet: !env.kept(c), Reactions: reactions(c)})
 	}
 	for _, h := range pr.History.Nodes {
 		switch {
@@ -602,7 +601,8 @@ func shownChecks(env DetailsEnv, r *rollup) []Check {
 
 var noIssues = regexp.MustCompile(`(?i)^\W*No issues found`)
 
-// kept: whether a review or a comment is worth telling: not by one muted, not a bot's "No issues found"
+// kept: whether a review or a comment is worth reading: not by one muted, not
+// a bot's "No issues found"
 func (env DetailsEnv) kept(s *said) bool {
 	who := Deref(login(s.Author))
 	return !slices.Contains(env.Muted, who) && !(slices.Contains(env.Bots, who) && noIssues.MatchString(Deref(s.Body)))
