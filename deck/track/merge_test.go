@@ -173,6 +173,9 @@ type mergeWorld struct {
 		released     []string       // the merge commits in the latest release
 		releasedAt   time.Time
 		deploying    []string // those in the deploy under way (none: no run)
+		done         []obj    // the deploy workflow's successful runs, the last first
+		jobs         []obj    // each one's
+		noRelease    bool
 		down         []string // the questions failing, a part of each
 		answered     func(q string)
 	}
@@ -190,7 +193,7 @@ func newMergeWorld(t *testing.T, settings string) *mergeWorld {
 }
 
 var aliased = regexp.MustCompile(`(p\d+): repository\(owner: "acme", name: "api"\) \{ pullRequest\(number: (\d+)\)`)
-var compared = regexp.MustCompile(`(p\d+|deploy): compare\(headRef: "([^"]+)"\)`)
+var compared = regexp.MustCompile(`(p\d+|doing|done): compare\(headRef: "([^"]+)"\)`)
 
 func (w *mergeWorld) serve(rw http.ResponseWriter, r *http.Request) {
 	g := &w.github
@@ -202,6 +205,10 @@ func (w *mergeWorld) serve(rw http.ResponseWriter, r *http.Request) {
 	}
 	var data any
 	switch {
+	case strings.Contains(q, "/workflows/deploy.yml/") && strings.Contains(q, "status=success"):
+		data = obj{"workflow_runs": g.done}
+	case strings.Contains(q, "/jobs?"):
+		data = obj{"jobs": g.jobs}
 	case strings.Contains(q, "/workflows/deploy.yml/"):
 		runs := []obj{}
 		if len(g.deploying) > 0 {
@@ -209,10 +216,10 @@ func (w *mergeWorld) serve(rw http.ResponseWriter, r *http.Request) {
 		}
 		data = obj{"workflow_runs": runs}
 	case strings.Contains(q, "/workflows/tests.yml/"):
-		// The second passed once the deploy had started: not what it deploys
+		// The second passed once the deploys had started: not what it deploys
 		data = obj{"workflow_runs": []obj{
 			{"head_sha": "tested", "created_at": "2026-12-01T10:00:00Z", "updated_at": "2026-12-01T11:00:00Z"},
-			{"head_sha": "late", "created_at": "2026-12-01T11:00:00Z", "updated_at": "2026-12-01T13:00:00Z"}}}
+			{"head_sha": "late", "created_at": "2026-12-01T11:00:00Z", "updated_at": "2099-12-01T13:00:00Z"}}}
 	case strings.HasSuffix(r.URL.Path, "/repos/acme/api"):
 		data = obj{"default_branch": "main"}
 	case strings.Contains(q, "is:open"):
@@ -226,14 +233,14 @@ func (w *mergeWorld) serve(rw http.ResponseWriter, r *http.Request) {
 		for _, m := range compared.FindAllStringSubmatch(q, -1) {
 			alias, commit := m[1], m[2]
 			at := 5 // commits behind main: the deployed one 10, what it holds more
-			if slices.Contains(g.deploying, commit) {
+			if slices.Contains(g.deploying, commit) || strings.HasPrefix(commit, "old") {
 				at = 20
 			}
 			if commit == "tested" {
 				at = 10
 			}
 			main[alias] = obj{"status": "BEHIND", "behindBy": at}
-			if alias == "deploy" {
+			if alias == "doing" || alias == "done" {
 				continue
 			}
 			tag[alias] = obj{"status": "AHEAD", "behindBy": 0}
@@ -241,8 +248,11 @@ func (w *mergeWorld) serve(rw http.ResponseWriter, r *http.Request) {
 				tag[alias] = obj{"status": "BEHIND", "behindBy": 3}
 			}
 		}
-		data = obj{"data": obj{"repository": obj{"main": main,
-			"latestRelease": obj{"publishedAt": g.releasedAt.UTC().Format(time.RFC3339), "tag": tag}}}}
+		var release any
+		if !g.noRelease {
+			release = obj{"publishedAt": g.releasedAt.UTC().Format(time.RFC3339), "tag": tag}
+		}
+		data = obj{"data": obj{"repository": obj{"main": main, "latestRelease": release}}}
 	case aliased.MatchString(q):
 		found := obj{"viewer": obj{"login": "me"}}
 		for _, m := range aliased.FindAllStringSubmatch(q, -1) {
@@ -541,5 +551,58 @@ func TestMergeQueueUnconfigured(t *testing.T) {
 		if code, _, told := w.run(); code != 2 || !slices.Equal(told, want) {
 			t.Errorf("run %d: exit %d, told %q, want %q", i, code, told, want)
 		}
+	}
+}
+
+// Deployed, no release holding it: told by the last run that deployed, and
+// git's history
+func TestMergeQueueDeployedByRun(t *testing.T) {
+	settings := strings.Replace(mergeSettings, `"tests.yml"`, `"tests.yml", "job": "prod / Ship", "step": "Deploy"`, 1)
+	ended := time.Now().Add(-10 * time.Minute).UTC().Truncate(time.Second)
+	run := func(event string) obj {
+		return obj{"id": 71, "event": event, "created_at": ended.Add(-5 * time.Minute).Format(time.RFC3339), "updated_at": ended.Format(time.RFC3339)}
+	}
+	jobs := func(job, step string) []obj {
+		return []obj{{"name": "staging / Ship", "conclusion": "success", "steps": []obj{{"name": "Deploy", "conclusion": "success"}}},
+			{"name": "prod / Ship", "conclusion": job, "steps": []obj{{"name": "Setup", "conclusion": "success"}, {"name": "Deploy", "conclusion": step}}}}
+	}
+	before := run("schedule")
+	before["created_at"] = "2026-01-01T00:00:00Z"
+	for name, c := range map[string]struct {
+		settings  string
+		run       obj
+		jobs      []obj
+		noRelease bool
+		deployed  bool
+	}{
+		"deployed":              {settings, run("schedule"), jobs("success", "success"), false, true},
+		"no releases at all":    {settings, run("schedule"), jobs("success", "success"), true, true},
+		"its deploy skipped":    {settings, run("schedule"), jobs("success", "skipped"), false, false},
+		"its job failed":        {settings, run("schedule"), jobs("failure", "success"), false, false},
+		"no job to look at":     {mergeSettings, run("schedule"), nil, false, true},
+		"by hand":               {settings, run("workflow_dispatch"), jobs("success", "success"), false, false},
+		"before any was merged": {settings, before, jobs("success", "success"), false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newMergeWorld(t, c.settings)
+			w.tells("the first run")
+			g := &w.github
+			g.releasedAt, g.noRelease, g.done, g.jobs = time.Now().Add(-time.Hour), c.noRelease, []obj{c.run}, c.jobs
+			// new: merged since the commit deployed
+			g.merged = []obj{mergedPR(2, "new", 30*time.Minute), mergedPR(1, "old", 40*time.Minute)}
+			if !c.deployed {
+				if got := w.tells("not deployed"); !slices.Equal(got, []string{"deploying 1 MERGED", "deploying 2 MERGED"}) {
+					t.Errorf("rows %q", got)
+				}
+				return
+			}
+			if got := w.tells("deployed", notice("normal", "Deployed to production", 1, "", "")); !slices.Equal(got, []string{"deploying 2 MERGED", "deployed 1 DEPLOYED"}) {
+				t.Errorf("rows %q", got)
+			}
+			since := fmt.Sprintf("acme/api#1\t%d", ended.Unix())
+			if got := Lines(filepath.Join(w.dir, "deployed")); !slices.Equal(got, []string{since}) {
+				t.Errorf("since %q, want %q", got, since)
+			}
+		})
 	}
 }

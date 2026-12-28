@@ -37,7 +37,10 @@ type Settings struct {
 		Muted []string
 		// deploy.workflow: the workflow deploying the default branch;
 		// deploy.tested: the one testing it
-		Deploy struct{ Workflow, Tested string }
+		// deploy.job, deploy.step: its job and that one's step to have
+		// succeeded for a run to have deployed, by name (unset: any run that
+		// succeeded has)
+		Deploy Deploy
 		// noise: files I don't read, by repository (owner/repo: patterns, as
 		// .gitattributes has them): last in the Code tab, faded (h: hidden).
 		// Seeded once, from the linguist-generated ones of a repository first
@@ -85,6 +88,8 @@ type Settings struct {
 		Projects []struct{ Name, Short string }
 	}
 }
+
+type Deploy struct{ Workflow, Tested, Job, Step string }
 
 func (s Settings) ShortNames() map[string]string {
 	names := map[string]string{}
@@ -151,7 +156,9 @@ const unset = `{
     "muted": [],
     "deploy": {
       "workflow": "",
-      "tested": ""
+      "tested": "",
+      "job": "",
+      "step": ""
     },
     "noise": {},
     "specs": ["*_spec.rb", "**/spec/**", "*.spec.ts", "*.spec.tsx", "*.test.ts", "*.test.tsx",

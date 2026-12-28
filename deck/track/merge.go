@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"maps"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -466,7 +465,7 @@ func mergeQueue(t *T, args []string) int {
 			dw.Add(1)
 			go func() {
 				defer dw.Done()
-				d := fetchDeploys(ctx, c, s.GitHub.Deploy.Workflow, s.GitHub.Deploy.Tested, repo, byRepo[repo])
+				d := fetchDeploys(ctx, c, s.GitHub.Deploy, repo, byRepo[repo])
 				mu.Lock()
 				deploys[repo] = d
 				mu.Unlock()
@@ -681,63 +680,136 @@ func mergedSearch(ctx context.Context, c *github.Client, mine, repos, heads stri
 	return out, true
 }
 
-// fetchDeploys: where a repository's merged ones stand. A repository's
-// latest GitHub release is what production runs; while a run of the deploy
-// workflow is in progress, it deploys the last commit of the default branch
-// the tested workflow had passed when it started
-func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo string, prs []merged) *deploysOf {
+// workflowRun: created, updated: RFC 3339, in UTC: compared as they are
+type workflowRun struct {
+	ID        int64
+	Event     string
+	HeadSHA   string `json:"head_sha"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+func workflowRuns(ctx context.Context, c *github.Client, repo, workflow, query string) ([]workflowRun, error) {
+	var a struct {
+		WorkflowRuns []workflowRun `json:"workflow_runs"`
+	}
+	err := c.REST(ctx, "GET", "repos/"+repo+"/actions/workflows/"+workflow+"/runs?"+query, nil, &a)
+	return a.WorkflowRuns, err
+}
+
+// deployedBy: the commit a run of the deploy workflow deploys: the last of
+// the default branch the tested workflow had passed when it was created.
+// "": not known
+func deployedBy(ctx context.Context, c *github.Client, repo, branch, tested string, run workflowRun) string {
+	passed, err := workflowRuns(ctx, c, repo, tested,
+		"branch="+url.QueryEscape(branch)+"&status=success&per_page=30&created=%3C%3D"+run.CreatedAt)
+	if err != nil {
+		return ""
+	}
+	latest, sha := "", ""
+	for _, r := range passed {
+		if r.UpdatedAt <= run.CreatedAt && (sha == "" || r.CreatedAt >= latest) {
+			latest, sha = r.CreatedAt, r.HeadSHA
+		}
+	}
+	return sha
+}
+
+// didDeploy: a run succeeds having skipped its deploy too (none to do, held
+// back): job, step: those to have succeeded ("": any)
+func didDeploy(ctx context.Context, c *github.Client, repo, job, step string, run workflowRun) (bool, error) {
+	if job == "" {
+		return true, nil
+	}
+	var a struct {
+		Jobs []struct {
+			Name, Conclusion string
+			Steps            []struct{ Name, Conclusion string }
+		}
+	}
+	if err := c.REST(ctx, "GET", fmt.Sprintf("repos/%s/actions/runs/%d/jobs?per_page=100", repo, run.ID), nil, &a); err != nil {
+		return false, err
+	}
+	for _, j := range a.Jobs {
+		if j.Name != job || j.Conclusion != "success" {
+			continue
+		}
+		if step == "" {
+			return true, nil
+		}
+		for _, s := range j.Steps {
+			if s.Name == step && s.Conclusion == "success" {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// lastDeploy: the last run that deployed, since the first of prs merged.
+// Those run by hand left out: they may deploy any commit, untold
+func lastDeploy(ctx context.Context, c *github.Client, deploy settings.Deploy, repo string, prs []merged) (last workflowRun, ok bool) {
+	first := slices.MinFunc(prs, func(a, b merged) int { return cmp.Compare(a.mergedAt, b.mergedAt) })
+	since := time.Unix(first.mergedAt, 0).UTC().Format(time.RFC3339)
+	runs, err := workflowRuns(ctx, c, repo, deploy.Workflow, "status=success&per_page=10")
+	if err != nil {
+		return last, false
+	}
+	for _, run := range runs {
+		if run.CreatedAt < since {
+			break
+		}
+		if run.Event == "workflow_dispatch" {
+			continue
+		}
+		if did, err := didDeploy(ctx, c, repo, deploy.Job, deploy.Step, run); did || err != nil {
+			return run, did
+		}
+	}
+	return last, false
+}
+
+// fetchDeploys: where a repository's merged ones stand: deployed, in its
+// latest GitHub release or in the commit its last deploy deployed (a release
+// may fail to be published, or come late); deploying, in the one a deploy
+// under way does
+func fetchDeploys(ctx context.Context, c *github.Client, deploy settings.Deploy, repo string, prs []merged) *deploysOf {
 	d := &deploysOf{asked: prs}
 	if len(prs) == 0 {
 		return d
 	}
 	ctx30, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	deploySHA := ""
-	if workflow != "" && tested != "" {
-		var runs struct {
-			WorkflowRuns []struct {
-				ID        int64
-				CreatedAt string `json:"created_at"`
-			} `json:"workflow_runs"`
+	doing, done, doneAt := "", "", ""
+	if deploy.Workflow != "" && deploy.Tested != "" {
+		running, _ := workflowRuns(ctx30, c, repo, deploy.Workflow, "status=in_progress&per_page=1")
+		last, deployed := lastDeploy(ctx30, c, deploy, repo, prs)
+		if len(running) > 0 {
+			d.runID = strconv.FormatInt(running[0].ID, 10)
 		}
-		if c.REST(ctx30, "GET", "repos/"+repo+"/actions/workflows/"+workflow+"/runs?status=in_progress&per_page=1", nil, &runs) == nil &&
-			len(runs.WorkflowRuns) > 0 {
-			run := runs.WorkflowRuns[0]
-			d.runID = strconv.FormatInt(run.ID, 10)
-			var info struct {
-				DefaultBranch string `json:"default_branch"`
+		var info struct {
+			DefaultBranch string `json:"default_branch"`
+		}
+		if (len(running) > 0 || deployed) && c.REST(ctx30, "GET", "repos/"+repo, nil, &info) == nil && info.DefaultBranch != "" {
+			if len(running) > 0 {
+				doing = deployedBy(ctx30, c, repo, info.DefaultBranch, deploy.Tested, running[0])
 			}
-			if c.REST(ctx30, "GET", "repos/"+repo, nil, &info) == nil && info.DefaultBranch != "" {
-				var passed struct {
-					WorkflowRuns []struct {
-						HeadSHA   string `json:"head_sha"`
-						CreatedAt string `json:"created_at"`
-						UpdatedAt string `json:"updated_at"`
-					} `json:"workflow_runs"`
-				}
-				if c.REST(ctx30, "GET", "repos/"+repo+"/actions/workflows/"+tested+"/runs?branch="+url.QueryEscape(info.DefaultBranch)+
-					"&status=success&per_page=30&created=%3C%3D"+run.CreatedAt, nil, &passed) == nil {
-					latest, found := "", false
-					for _, r := range passed.WorkflowRuns {
-						if r.UpdatedAt <= run.CreatedAt && (!found || r.CreatedAt >= latest) {
-							latest, deploySHA, found = r.CreatedAt, r.HeadSHA, true
-						}
-					}
-				}
+			if deployed {
+				done, doneAt = deployedBy(ctx30, c, repo, info.DefaultBranch, deploy.Tested, last), last.UpdatedAt
 			}
 		}
 	}
 
-	// In the release: the merge commit behind (or at) its tag. Being
-	// deployed: at least as far behind the default branch as what's
-	// deployed
-	var aliases strings.Builder
+	// In the release: the merge commit behind (or at) its tag. In a deploy:
+	// at least as far behind the default branch as the commit it deploys
+	var aliases, deploys strings.Builder
 	for i, p := range prs {
 		fmt.Fprintf(&aliases, "p%d: compare(headRef: %q) { status behindBy } ", i, p.commit)
 	}
-	deployAlias := ""
-	if deploySHA != "" {
-		deployAlias = fmt.Sprintf("deploy: compare(headRef: %q) { status behindBy }", deploySHA)
+	for alias, sha := range map[string]string{"doing": doing, "done": done} {
+		if sha != "" {
+			fmt.Fprintf(&deploys, "%s: compare(headRef: %q) { status behindBy } ", alias, sha)
+		}
 	}
 	type compare struct {
 		Status   string
@@ -758,35 +830,42 @@ func fetchDeploys(ctx context.Context, c *github.Client, workflow, tested, repo 
 	if c.Query(ctx60, `
     query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
       latestRelease { publishedAt tag { `+aliases.String()+` } }
-      main: defaultBranchRef { `+aliases.String()+" "+deployAlias+` }
+      main: defaultBranchRef { `+aliases.String()+deploys.String()+` }
     } }`, map[string]any{"owner": owner, "name": name}, &a) != nil {
 		return d // GitHub unreachable: retried next time
 	}
 	d.ok = true
-	r := a.Repository
-	if r.LatestRelease == nil || r.LatestRelease.Tag == nil {
-		return d
+	main := a.Repository.Main
+	tag, published := map[string]*compare{}, ""
+	if r := a.Repository.LatestRelease; r != nil && r.Tag != nil {
+		tag, published = r.Tag, r.PublishedAt
 	}
-	published, err := time.Parse(time.RFC3339, r.LatestRelease.PublishedAt)
-	if err != nil {
-		d.ok = false
+	if published == "" && doing == "" && done == "" { // no deploy to tell: not tracked
 		return d
 	}
 	in := func(c *compare) bool { return c != nil && (c.Status == "BEHIND" || c.Status == "IDENTICAL") }
-	deploy := r.Main["deploy"]
-	for _, k := range slices.Sorted(maps.Keys(r.LatestRelease.Tag)) {
-		i, err := strconv.Atoi(strings.TrimPrefix(k, "p"))
-		if err != nil {
-			continue
-		}
-		status := "merged"
-		switch main := r.Main[k]; {
-		case in(r.LatestRelease.Tag[k]):
-			status = "deployed"
-		case deploy != nil && in(deploy) && in(main) && deploy.BehindBy <= main.BehindBy:
+	within := func(p, deploy *compare) bool { return in(p) && in(deploy) && deploy.BehindBy <= p.BehindBy }
+	for i := range prs {
+		p := fmt.Sprintf("p%d", i)
+		status, at := "merged", ""
+		switch {
+		case in(tag[p]):
+			status, at = "deployed", published
+		case within(main[p], main["done"]):
+			status, at = "deployed", doneAt
+		case within(main[p], main["doing"]):
 			status = "deploying"
 		}
-		d.entries = append(d.entries, deployed{i, status, strconv.FormatInt(published.Unix(), 10)})
+		since := int64(0)
+		if at != "" {
+			t, err := time.Parse(time.RFC3339, at)
+			if err != nil {
+				d.ok = false
+				return d
+			}
+			since = t.Unix()
+		}
+		d.entries = append(d.entries, deployed{i, status, strconv.FormatInt(since, 10)})
 	}
 	return d
 }

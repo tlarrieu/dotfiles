@@ -4,13 +4,14 @@ in deck's github.repos setting (see deck/settings). Refreshes the cache, notifie
 (see pullRequest, "Entries gone from the queue" and fetchDeploys in
 deck/track/merge.go), then
 prints it.
-Deploys: a repository's latest GitHub release is what production runs (its
-deploy workflow publishes one once deployed). While a run of the
-workflow deck's github.deploy.workflow setting names is in progress, it
-deploys the last commit of the default branch the one github.deploy.tested
-names had passed when it started (as the workflow itself picks
-it). Repositories without releases aren't tracked; without those
-workflows, they only tell deployed.
+Deploys: production runs a repository's latest GitHub release, or what the
+last successful run of the workflow deck's github.deploy.workflow setting
+names deployed (its github.deploy.job and .step having succeeded, when
+set; those run by hand left out), whichever holds a pull request. A run
+deploys the last commit of the default branch the workflow
+github.deploy.tested names had passed when it was created; one in progress
+is deploying it. Without those workflows, releases alone tell; without
+releases either, a repository isn't tracked.
 Usage: deck track merge-queue [--cached | --unknown | --pr <repo>#<number>…]
 (--cached: print the cache, skip GitHub; --unknown: ask again only for
 those whose mergeability GitHub was still working out, state UNKNOWN;
