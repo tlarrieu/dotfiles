@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -12,10 +13,11 @@ import (
 // The Pending tab: the work in a row's checkout not on origin yet, to review
 // before it goes: its unpushed commits, uncommitted changes and untracked
 // files, as one diff. Shown only with something in it, right after the Agent
-// tab. A branch never pushed, or with nothing of its own on origin (the
-// default branch): all its work, on the Code tab instead. A pull
-// request's row: its agent's checkout's. Fetched as the pane shows the row,
-// past diffFresh (at once when its checkout's row changes)
+// tab. A branch never pushed, one with nothing of its own on origin (the
+// default branch), or a ticket's checkout whose pushed work is on a pull
+// request: no Code tab. A pull request's row: its agent's checkout's. Fetched
+// as the pane shows the row, past diffFresh (at once when its checkout's row
+// changes)
 
 // pendingDir: the checkout r's pending work is in ("": none); a pull
 // request's, its agent's, else the only one
@@ -87,9 +89,9 @@ func (m *model) fetchPending() tea.Cmd {
 		return nil
 	}
 	m.fetching[key] = true
-	sh := m.sh
+	sh, args := m.sh, append([]string{dir}, m.ticketBranches(dir)...)
 	return func() tea.Msg {
-		out, err := sh("work_pending", dir)
+		out, err := sh("work_pending", args...)
 		if err != nil {
 			return diffMsg{key: key, err: "git diff failed: " + whyOf(out, err)}
 		}
@@ -99,6 +101,22 @@ func (m *model) fetchPending() tea.Cmd {
 		d.whole = d.unpushed || head == "# base whole"
 		return diffMsg{key: key, d: d}
 	}
+}
+
+// ticketBranches: the pull requests' branches, for a ticket's checkout: what's
+// on them is on their Code tabs, not the ticket's too. By dir, as its pending
+// work is kept: the pull request sharing the checkout may fetch it first
+func (m *model) ticketBranches(dir string) []string {
+	if !slices.ContainsFunc(m.rows, func(r *board.Row) bool { return r.Ticket != nil && r.Dir == dir }) {
+		return nil
+	}
+	var out []string
+	for _, r := range m.rows {
+		if r.Number != 0 && r.Branch != "" && !slices.Contains(out, r.Branch) {
+			out = append(out, r.Branch)
+		}
+	}
+	return out
 }
 
 func (m *model) pendingContent(r *board.Row, width int) []string {

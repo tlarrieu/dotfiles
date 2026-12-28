@@ -89,7 +89,7 @@ func TestWork(t *testing.T) {
 	run(t, dir, "commit", "-q", "-m", "second")
 	_ = os.WriteFile(dir+"/a.txt", []byte("one, changed\n"), 0o644)
 	_ = os.WriteFile(dir+"/new file.txt", []byte("new\n"), 0o644)
-	for fn, f := range map[string]func(context.Context, string) (string, error){"work_diff": Diff, "work_pending": Pending} {
+	for fn, f := range map[string]func(context.Context, string) (string, error){"work_diff": Diff, "work_pending": func(ctx context.Context, dir string) (string, error) { return Pending(ctx, dir) }} {
 		got, err := f(ctx, dir)
 		if want := golden(t, fn); err != nil || got != want {
 			t.Errorf("%s: %v\n%s\nwant:\n%s", fn, err, got, want)
@@ -149,8 +149,27 @@ func TestWorkPending(t *testing.T) {
 	if out := pending(); out != "# base pushed" {
 		t.Errorf("all pushed: %q", out)
 	}
+	// On a pull request's branch, off it or not: nothing of its own to show
+	on := func(prs ...string) string {
+		out, err := Pending(context.Background(), filepath.Join(dir, "w"), prs...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimRight(out, "\n")
+	}
+	git("checkout", "-q", "--detach")
+	if out := on("gone", "feat"); out != "# base whole" {
+		t.Errorf("on a pull request: %q", out)
+	}
+	if out := on("gone"); out != "# base unpushed" {
+		t.Errorf("on none: %q", out)
+	}
+	git("checkout", "-q", "feat")
 	write("a.txt", "a\nb\nc\n")
 	git("commit", "-qam", "unpushed")
+	if out := on("feat"); !strings.HasPrefix(out, "# base whole\n") || !strings.Contains(out, "+c") || strings.Contains(out, "+b") {
+		t.Errorf("more than on its pull request:\n%s", out)
+	}
 	write("a.txt", "a\nb\nc\nd\n")
 	write("new.txt", "new\n")
 	out := pending()

@@ -81,7 +81,7 @@ func TestPromptDraft(t *testing.T) {
 	press(m, "i")
 	typed(m, "half a thought")
 	press(m, "esc")
-	if m.ask != nil || m.drafts["1"].Text != "half a thought" || !strings.Contains(rowShown(m, r.Key), gDraftComment) {
+	if m.ask != nil || m.drafts["1"].Text != "half a thought" || !strings.Contains(rowShown(m, r.Key), gPromptUnsent) {
 		t.Fatalf("no draft kept: %+v", m.drafts)
 	}
 	if data, _ := os.ReadFile(filepath.Join(m.draftsDir, "1")); !strings.Contains(string(data), "half a thought") {
@@ -112,7 +112,7 @@ func TestPromptDraft(t *testing.T) {
 	}
 	m.sh = sh
 	press(m, "i", "enter")
-	if _, ok := m.drafts["1"]; ok || strings.Contains(rowShown(m, r.Key), gDraftComment) {
+	if _, ok := m.drafts["1"]; ok || strings.Contains(rowShown(m, r.Key), gPromptUnsent) {
 		t.Error("draft kept, sent")
 	}
 	if _, err := os.Stat(filepath.Join(m.draftsDir, "1")); err == nil {

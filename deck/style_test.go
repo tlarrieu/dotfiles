@@ -47,6 +47,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gPromptQueued", gPromptQueued, 0xEBD2},
 		{"gThinking", gThinking, 0xF09D1},
 		{"gPrompt", gPrompt, 0xF0757},
+		{"gPromptUnsent", gPromptUnsent, 0xF060E},
 		{"gBotReviewing", gBotReviewing, 0xF477},
 		{"gApproved", gApproved, 0xF0514},
 		{"gSpecMode", gSpecMode, 0xF122C},

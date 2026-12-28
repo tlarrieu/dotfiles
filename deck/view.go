@@ -1199,7 +1199,7 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, g gl
 	count(dim, gQueuePos, r.QueuePos)
 	count(accent, gDraftComment, r.Drafts)
 	if drafted {
-		out = append(out, paint(accent, gDraftComment))
+		out = append(out, paint(accent, gPromptUnsent))
 	}
 	count(dim, gComment, r.Comments)
 	count(dim, gThread, r.Threads)

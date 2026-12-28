@@ -201,6 +201,8 @@ func (m *model) noTab(r *board.Row, t int) string {
 		if p := m.pendingOf(r); p != nil && p.whole {
 			return "No Code tab: all of it in Pending"
 		}
+	case r.Ticket != nil && len(d.files)+d.left > 0:
+		return "No Code tab: all of it on its pull requests"
 	}
 	return "No Code tab: nothing changed there"
 }

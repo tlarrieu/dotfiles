@@ -100,7 +100,7 @@ var native = map[string]func(a args) (string, error){
 		return strings.Join(work.PrunePRRefs(a.ctx, a.list), "\n"), nil
 	},
 	"work_diff":    func(a args) (string, error) { return work.Diff(a.ctx, a.at(0)) },
-	"work_pending": func(a args) (string, error) { return work.Pending(a.ctx, a.at(0)) },
+	"work_pending": func(a args) (string, error) { return work.Pending(a.ctx, a.at(0), a.list[min(1, len(a.list)):]...) },
 	"work_uncommitted": func(a args) (string, error) {
 		return marshal(work.Uncommitted(a.ctx, a.at(0)))
 	},

@@ -156,3 +156,36 @@ func TestPendingNoCodeMeanwhile(t *testing.T) {
 		t.Errorf("its pending work in: on %d, tabs %v", got, m.tabOrder(r))
 	}
 }
+
+// A ticket's agent's checkout, all of it on a pull request: no Code tab
+// repeating that one's; pushed on none: there
+func TestTicketCode(t *testing.T) {
+	m, s := demoModel(t)
+	resize(m, 160, 50)
+	dir := t.TempDir()
+	pr := &board.Row{Key: "pr:1", Group: board.Mine, Repo: "acme/api", Number: 1, Title: "first", Branch: "me/x-1", Dir: dir, At: dir}
+	r := &board.Row{Key: "linear:X-1", Group: board.Mine, Ticket: &board.Ticket{ID: "X-1"}, Title: "own", Project: "X-1",
+		Agent: "idle", Session: "s9", Dir: dir, Child: true, Parent: pr}
+	pr.Lead = r
+	m.rows = []*board.Row{r, pr}
+	m.refilter()
+	m.cursor = slices.Index(m.visible, r)
+	s.replies["work_diff"] = sampleDiff
+	s.replies["work_pending"] = "# base unpushed"
+	drain(m, m.fetchDetails())
+	if m.selected() != r || !m.codeShown(r) {
+		t.Fatalf("on none: tabs %v, called %q", m.tabOrder(r), s.called)
+	}
+	if got := s.lastOf("work_pending"); got != "work_pending "+dir+" me/x-1" {
+		t.Errorf("asked %q", got)
+	}
+	s.replies["work_pending"] = "# base whole"
+	m.diffs[pendingKey(dir)].stale()
+	drain(m, m.fetchDetails())
+	if m.codeShown(r) || !strings.Contains(m.noTab(r, tabDiff), "on its pull requests") {
+		t.Errorf("on its pull request: tabs %v, %q", m.tabOrder(r), m.noTab(r, tabDiff))
+	}
+	if !slices.Contains(m.tabOrder(pr), tabDiff) {
+		t.Errorf("the pull request's: tabs %v", m.tabOrder(pr))
+	}
+}

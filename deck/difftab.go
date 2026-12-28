@@ -116,7 +116,7 @@ func (m *model) fetchDiff() tea.Cmd {
 	m.fetching[key] = true
 	sh, fn, args := m.sh, "work_diff", []string{r.Dir}
 	var seed tea.Cmd
-	if pr := detailRow(r); detailKey(r) != "" {
+	if pr := diffPR(r); pr != nil {
 		fn, args = "github_pr_diff", []string{pr.Repo, strconv.Itoa(pr.Number)}
 		seed = tea.Batch(m.seedNoise(pr.Repo), m.fetchViewed(r))
 	}

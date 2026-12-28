@@ -165,8 +165,9 @@ func forked(ctx context.Context, dir string) string {
 // pushed ever ("# base pushed": an upstream, or origin's branch of its
 // name; else "# base unpushed"), or, pushed, that it's all its work, none
 // of its own on origin (Diff's no more: the default branch, always):
-// "# base whole": work_pending
-func Pending(ctx context.Context, dir string) (string, error) {
+// "# base whole": work_pending. So too when what's pushed is on one of prs,
+// pull requests' branches: theirs to show
+func Pending(ctx context.Context, dir string, prs ...string) (string, error) {
 	kind := "unpushed"
 	branch, _ := git(ctx, 0, dir, "symbolic-ref", "-q", "--short", "HEAD")
 	branch = strings.TrimSpace(branch)
@@ -189,6 +190,15 @@ func Pending(ctx context.Context, dir string) (string, error) {
 	if kind == "pushed" {
 		at, _ := git(ctx, 0, dir, "rev-parse", "-q", "--verify", base)
 		if fork := forked(ctx, dir); fork == "" || fork == strings.TrimSpace(at) {
+			kind = "whole"
+		}
+	}
+	if len(prs) > 0 {
+		args := []string{"for-each-ref", "--count=1", "--format=%(refname)", "--contains", base}
+		for _, b := range prs {
+			args = append(args, "refs/remotes/origin/"+b)
+		}
+		if on, err := git(ctx, 0, dir, args...); err == nil && strings.TrimSpace(on) != "" {
 			kind = "whole"
 		}
 	}
