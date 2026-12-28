@@ -66,12 +66,22 @@ func (s service) open(ctx context.Context) ([]incident, error) {
 	if r.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s answered %d", s.page, r.StatusCode)
 	}
-	var a struct{ Incidents *[]incident }
+	var a struct {
+		Incidents  *[]incident
+		Status     struct{ Indicator string }
+		Components []struct{ Status string }
+	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&a); err != nil {
 		return nil, fmt.Errorf("%s: %w", s.page, err)
 	}
-	if a.Incidents == nil { // not what it used to answer: no all clear
-		return nil, fmt.Errorf("%s: no incidents told", s.page)
+	if a.Incidents == nil {
+		// Linear's leaves them out when there are none: all clear only if the
+		// rest of the answer tells so, lest it be one that changed
+		if a.Status.Indicator != "none" || len(a.Components) == 0 ||
+			slices.ContainsFunc(a.Components, func(c struct{ Status string }) bool { return c.Status != "operational" }) {
+			return nil, fmt.Errorf("%s: no incidents told", s.page)
+		}
+		return nil, nil
 	}
 	return slices.DeleteFunc(*a.Incidents, func(i incident) bool {
 		return i.Status == "resolved" || i.Status == "postmortem" || i.Impact == "maintenance"

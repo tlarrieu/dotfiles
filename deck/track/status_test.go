@@ -11,6 +11,7 @@ type statusWorld struct {
 	open  map[string]any // incidents, by host (nil: an answer without any)
 	asked []string
 	down  string // the host not answering
+	parts []obj  // the components answered with no incidents (Linear's, none open)
 }
 
 func newStatusWorld(t *testing.T, settings string) *statusWorld {
@@ -25,7 +26,12 @@ func newStatusWorld(t *testing.T, settings string) *statusWorld {
 			http.Error(rw, "down", http.StatusBadGateway)
 			return
 		}
-		answer(rw, obj{"status": obj{"indicator": "none"}, "incidents": w.open[host]})
+		told := obj{"status": obj{"indicator": "none"}, "incidents": w.open[host]}
+		if w.open[host] == nil {
+			delete(told, "incidents")
+			told["components"] = w.parts
+		}
+		answer(rw, told)
 	}))
 	was := statusHTTP
 	statusHTTP = &http.Client{Transport: toServer{srv}}
@@ -84,6 +90,22 @@ func TestServiceStatus(t *testing.T) {
 		t.Errorf("over: %q", r.rows)
 	}
 	w.fine(w.run(), "over since")
+}
+
+// None open, Linear's page leaves the incidents out: over, if all of its
+// parts are operational
+func TestServiceStatusLeftOut(t *testing.T) {
+	w := newStatusWorld(t, both)
+	w.open[liStatus] = []obj{opened("l", "major", "Down", "US Region – Linear API")}
+	w.fine(w.run(), "down", "critical|Linear incident|Down API|https://stspg.example/l|-|-")
+	w.open[liStatus], w.parts = nil, []obj{{"status": "operational"}, {"status": "degraded_performance"}}
+	if r := w.run(); r.code != 1 || r.told != nil || len(r.rows) != 1 {
+		t.Errorf("a part degraded: %d %q %q", r.code, r.told, r.rows)
+	}
+	w.parts[1]["status"] = "operational"
+	if r := w.fine(w.run(), "over", "normal|Linear incident over|Down|https://stspg.example/l|-|-"); len(r.rows) != 0 {
+		t.Errorf("over: %q", r.rows)
+	}
 }
 
 // Those followed alone; a link that isn't one: its page
