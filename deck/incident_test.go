@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
@@ -62,6 +63,36 @@ func TestIncident(t *testing.T) {
 	press(m, "down", "enter")
 	if got := s.last(s.ran); !strings.Contains(got, "https://a.example") {
 		t.Errorf("second picked: ran %q", s.ran)
+	}
+}
+
+// A service unanswering: told for as long, not only as it starts
+func TestFailingTold(t *testing.T) {
+	m, _ := demoModel(t)
+	resize(m, 160, 40)
+	m.refreshing = false
+	bar := func() string { return ansi.Strip(m.viewBottom()) }
+	m.status.LinearStale = "gone wrong"
+	m.status.Failing = map[string]time.Time{"Linear": m.now.Add(-time.Minute)}
+	if strings.Contains(bar(), gFailure) {
+		t.Errorf("a passing one: %q", bar())
+	}
+	m.status.Failing["Linear"] = m.now.Add(-25 * time.Minute)
+	if !strings.Contains(bar(), gFailure+" Linear 25m ") || !strings.Contains(bar(), gUpdated) {
+		t.Errorf("lasting: %q", bar())
+	}
+	for m.width = 200; m.width >= 24; m.width-- {
+		if got := bar(); w(got) != m.width {
+			t.Fatalf("%d wide: %d: %q", m.width, w(got), got)
+		}
+	}
+	press(m, "g", "s")
+	if m.note != "Linear: gone wrong" {
+		t.Errorf("gs: %q", m.note)
+	}
+	m.width, m.status = 160, board.Status{LinearOut: "not signed in"}
+	if !strings.Contains(bar(), "Linear signed out") {
+		t.Errorf("signed out: %q", bar())
 	}
 }
 

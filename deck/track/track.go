@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -231,8 +232,12 @@ func (t *T) finish(code int) {
 	if !t.tracked {
 		return
 	}
-	if code == 1 {
-		_ = os.WriteFile(t.File(".stale"), []byte(t.Why()+"\n"), 0o644)
+	if code == 1 { // why, then since when: its first failure in a row
+		since := source.StaleSince(t.File(".stale"))
+		if since.IsZero() {
+			since = time.Now()
+		}
+		_ = os.WriteFile(t.File(".stale"), []byte(t.Why()+"\n"+strconv.FormatInt(since.Unix(), 10)+"\n"), 0o644)
 	} else {
 		_ = os.Remove(t.File(".stale"))
 	}

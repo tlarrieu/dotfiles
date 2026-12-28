@@ -13,6 +13,7 @@ import (
 
 	"deck/linear/lineartest"
 	"deck/mcp"
+	"deck/source"
 )
 
 // linearWorld: a tracker on a fake Linear, what it has the portal run run by
@@ -263,6 +264,12 @@ func TestLinearIssuesFails(t *testing.T) {
 	}
 	w.db["down"] = []string{"ListIssues"}
 	kept("a tool failing", "ListIssues down · see ")
+	file := filepath.Join(w.dir, ".stale")
+	write(t, file, "ListIssues down\n1700000000\n")
+	kept("failing still", "ListIssues down · see ")
+	if since := source.StaleSince(file); since.Unix() != 1700000000 {
+		t.Errorf("failing since %v: not since the first", since)
+	}
 	delete(w.db, "down")
 	w.err = errors.New("could not reach the portal")
 	kept("offline", "offline · retrying")

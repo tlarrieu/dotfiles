@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"deck/clean"
 	"deck/settings"
@@ -246,6 +248,18 @@ func StaleWhy(script string) string {
 	data, _ := os.ReadFile(filepath.Join(dir, ".stale"))
 	why, _, _ := strings.Cut(strings.TrimSpace(string(data)), "\n")
 	return why
+}
+
+// StaleSince: when a tracker's refreshes started failing, by its .stale file;
+// zero: they don't, or untold
+func StaleSince(file string) time.Time {
+	data, _ := os.ReadFile(file)
+	_, rest, _ := strings.Cut(string(data), "\n")
+	at, err := strconv.ParseInt(strings.TrimSpace(rest), 10, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.Unix(at, 0)
 }
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }

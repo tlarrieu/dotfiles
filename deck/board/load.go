@@ -26,9 +26,11 @@ type Status struct {
 	Stale       string
 	SentryStale string
 	LinearStale string
-	Agents      string
-	LinearOut   string // Linear not followed (signed out of the portal): why
-	Failed      string // a source that couldn't run at all
+	// Since when, by provider (GitHub, Sentry, Linear), those failing
+	Failing   map[string]time.Time
+	Agents    string
+	LinearOut string // Linear not followed (signed out of the portal): why
+	Failed    string // a source that couldn't run at all
 	// the projects view's sections; their tickets are in the rows
 	Spaces []Space
 	Duty   settings.Duty
@@ -61,6 +63,7 @@ type read struct {
 	code      int
 	complaint string
 	why       string
+	since     time.Time // failing: since when
 }
 
 func (l *Loader) Load(sources ...string) ([]*Row, Status) {
@@ -161,6 +164,7 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 	switch code {
 	case 1:
 		r.why = cmp.Or(source.StaleWhy(name), "last refresh failed")
+		r.since = source.StaleSince(filepath.Join(source.StateDir(name), ".stale"))
 	case 2:
 		r.complaint, out = string(out), nil
 	}
@@ -191,12 +195,20 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 	return r
 }
 
+var services = map[string]string{"merge-queue": "GitHub", "review-queue": "GitHub", "sentry-issues": "Sentry",
+	"linear-issues": "Linear", "linear-projects": "Linear"}
+
 // status: Sentry's and Linear's are said apart: signing in to Linear is up
 // to me.
 func (l *Loader) status() Status {
-	var st Status
+	st := Status{Failing: map[string]time.Time{}}
 	for _, name := range Sources {
 		r := l.reads[name]
+		if service := services[name]; service != "" && !r.since.IsZero() {
+			if since, ok := st.Failing[service]; !ok || r.since.Before(since) {
+				st.Failing[service] = r.since
+			}
+		}
 		switch name {
 		case "merge-queue", "review-queue", "local-work", "agents":
 			script := name

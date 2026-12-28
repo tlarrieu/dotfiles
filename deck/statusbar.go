@@ -320,11 +320,12 @@ func (m *model) viewBottom() string {
 		return append([]barBlock{b}, right...)
 	}
 	// Too narrow (a strip of 12 cells at least): duty goes first, then an
-	// incident, the row's block, then where the data stands.
+	// incident, a failing service, the row's block, then where the data stands.
 	l, r := draw(left, right)
 	duty := barBlock{m.dutyMark(), midInk, mid}
-	for _, marks := range [][2]barBlock{{{mark, midInk, mid}, duty}, {{mark, midInk, mid}, {}}} {
-		with := before(marks[0], before(marks[1], right))
+	failing := barBlock{m.failingMark(), t.ink, t.stale}
+	for _, marks := range [][3]barBlock{{failing, {mark, midInk, mid}, duty}, {failing, {mark, midInk, mid}}, {failing}} {
+		with := before(marks[0], before(marks[1], before(marks[2], right)))
 		if dl, dr := draw(left, with); w(dl)+w(dr)+12 <= m.width {
 			l, r, right = dl, dr, with
 			break
