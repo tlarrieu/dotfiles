@@ -755,10 +755,32 @@ func (b *builder) workRow(w work, parent *Row) *Row {
 		r.Pinned = r.Main
 	}
 	r.Unpushed = w.branch != "-" && w.ahead > 0
-	// Changes: left behind (no agent, or an idle one), not under way
-	left := w.agent == "-" || state == "idle"
-	r.SetLevel(level(state, w.agent != "-" && b.stuck[w.agent], ifs(w.ahead > 0, "unpushed"), ifs(w.changes > 0 && left, "changes")))
+	r.SetLevel(level(state, w.agent != "-" && b.stuck[w.agent], w.left(state)...))
 	return r
+}
+
+// left: the work left behind in w: commits to push, changes (no agent, or an
+// idle one: else under way)
+func (w work) left(state string) []string {
+	var out []string
+	if w.ahead > 0 {
+		out = append(out, "unpushed")
+	}
+	if w.changes > 0 && (w.agent == "-" || state == "idle") {
+		out = append(out, "changes")
+	}
+	return out
+}
+
+// foldLeft: fold on a ticket or an issue: what it left behind told there too,
+// having no line of its own to tell it
+func (b *builder) foldLeft(r *Row, places []work) (rest []work, left []string) {
+	rest, w := b.fold(r, places)
+	if w == nil {
+		return rest, nil
+	}
+	r.Ahead, r.Unpushed = w.ahead, w.branch != "-" && w.ahead > 0
+	return rest, w.left(r.Agent)
 }
 
 // fold: the first of places, when an agent's, goes on r, no line of its own;

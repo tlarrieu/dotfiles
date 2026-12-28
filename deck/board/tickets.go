@@ -246,35 +246,35 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 		r.Group, r.Stage = Mine, StAgent
 	}
 	idle := t.Type == "started" && TicketFace(t) == "TICKET_STARTED" && !busy
-	places, _ = b.fold(r, places)
+	places, left := b.foldLeft(r, places)
+	needs := func(reasons ...string) { r.SetLevel(level(agent, b.stuckOn(key, r), append(reasons, left...)...)) }
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
-	stuck := b.stuckOn(key, r)
 	open := !t.Closed() && !t.Waits() // nothing to do on it, nothing to mark done
-	r.SetLevel(level(agent, stuck, ifs(open && (!busy && (t.Priority == 1 || soon || waiting || idle || t.Type == "triage") || t.Shipped() && !t.Landing) || t.Talk != "", "ticket")))
+	needs(ifs(open && (!busy && (t.Priority == 1 || soon || waiting || idle || t.Type == "triage") || t.Shipped() && !t.Landing) || t.Talk != "", "ticket"))
 	r.Blink = open && t.Ready() && !t.Unassigned && t.Assignee == "me"
 	if t.Unassigned {
-		r.SetLevel(level(agent, stuck, ifs(duty && open && !busy, "ticket")))
+		needs(ifs(duty && open && !busy, "ticket"))
 		r.Italic = !duty
 	}
 	if t.Assignee != "me" && !t.Unassigned { // someone else's (linked, on duty)
-		r.SetLevel(level(agent, stuck))
-		r.Faded = true
+		needs()
+		r.Faded = len(left) == 0 || !r.NeedsMe
 	}
 	label := ""
 	if parent >= 0 {
 		p := b.rows[parent]
 		r.Child, r.Parent, r.Group, r.Stage, label = true, p, p.Group, p.Stage, p.Label()
 		if p.Faded && !sub {
-			r.SetLevel(level(agent, stuck))
+			needs()
 		}
 	}
 	if r.ToEnable = b.toEnable(key); len(r.ToEnable) > 0 { // mine to do, whoever's it is, done or not
-		r.SetLevel(level(agent, stuck, "flag"))
+		needs("flag")
 		r.Faded = false
 	}
 	// Its state's name plain (Todo's: not :todo, needing me), its type a tag
-	Tag(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(t.Unassigned, ":unassigned"), ifs(duty, ":duty"), ifs(len(r.ToEnable) > 0, ":flag"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
+	Tag(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(r.Unpushed, ":unpushed"), ifs(t.Unassigned, ":unassigned"), ifs(duty, ":duty"), ifs(len(r.ToEnable) > 0, ":flag"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
 	at := len(b.rows)
 	var under *Row
 	if parent >= 0 {

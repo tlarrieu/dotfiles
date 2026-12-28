@@ -90,18 +90,18 @@ func (b *builder) issue(rec source.Record, parent *Row) {
 		r.Home = b.in.MainCheckout
 	}
 	places := b.places[key]
-	places, _ = b.fold(r, places)
-	r.SetLevel(level(b.best[key], b.stuckPR[key], ifs(hot[is.Substatus] && (is.Assignee == "me" || is.Assignee == ""), "hot")))
+	places, left := b.foldLeft(r, places)
+	r.SetLevel(level(b.best[key], b.stuckPR[key], append(left, ifs(hot[is.Substatus] && (is.Assignee == "me" || is.Assignee == ""), "hot"))...))
 	label := ""
 	if parent != nil {
 		r.Child, r.Parent, r.Group, r.Stage, label = true, parent, parent.Group, parent.Stage, parent.Label()
 		if parent.Faded {
-			r.SetLevel(level(b.best[key], b.stuckPR[key]))
+			r.SetLevel(level(b.best[key], b.stuckPR[key], left...))
 		}
 	}
 	// Where it was raised, its culprit, its file: not on its row, not
 	// matched, or the filter would keep it with nothing to tell why.
-	Tag(r, ":sentry", ":"+is.Level, ifs(is.Substatus != "", ":"+is.Substatus), ifs(r.Session != "", ":agent"), label)
+	Tag(r, ":sentry", ":"+is.Level, ifs(is.Substatus != "", ":"+is.Substatus), ifs(r.Session != "", ":agent"), ifs(r.Unpushed, ":unpushed"), label)
 	b.add(r, parent)
 	if len(places) > 0 {
 		b.places[key] = places
