@@ -1,7 +1,7 @@
 Linear tickets assigned to me, still open (in triage, the backlog, to do,
 under way), the open sub-issues of theirs no one is assigned to, and the
-open ones the pull requests deck shows name (mine, those I review),
-whoever's (linked), and those whose note has a feature flag to enable, done
+ones the pull requests deck shows name (mine, those I review), whoever's
+(linked), closed ones while such a pull request is open, and those whose note has a feature flag to enable, done
 or not (see deck help merge-queue),
 through the MCP portal (see deck/linear). Refreshes the
 cache, notifies tickets newly assigned to me, then prints them, last

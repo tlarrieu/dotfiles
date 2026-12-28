@@ -24,11 +24,11 @@ const mineJS = `
     return !!c.author && !!c.author.name && c.author.name === me.name;
   };`
 
-// issuesJS: linear-issues' (LINKED, FLAGGED, ACKED: the tickets my pull
-// requests name, those with a feature flag to enable, the talk
+// issuesJS: linear-issues' (LINKED, SHOWN, FLAGGED, ACKED: the tickets my pull
+// requests name, those an open one does, those with a feature flag to enable, the talk
 // acknowledged, as JSON; SESSION_MINE: sessionJS, mineJS)
 const issuesJS = `async () => {
-  const linked = LINKED, flagged = FLAGGED, acked = new Set(ACKED);SESSION_MINE
+  const linked = LINKED, shown = new Set(SHOWN), flagged = FLAGGED, acked = new Set(ACKED);SESSION_MINE
   const fields = ["title", "status", "statusType", "priority", "estimate", "dueDate", "url", "team", "teamId",
                   "project", "parentId", "labels", "startedAt", "createdAt", "createdBy", "updatedAt", "cycleId", "delegate"];
   const pages = async state => {
@@ -131,15 +131,18 @@ const issuesJS = `async () => {
     issues.push({...full, mine: !!me && full.assigneeId === me.id, flagged: true});
     known(issues[issues.length - 1]);
   }));
-  // Those my pull requests name, not listed yet, still open (a mention
-  // naming no ticket, utf-8 say: left out), as get_issue tells them (no
-  // parent, cycle nor estimate there), their pull requests with them
+  // Those my pull requests name, not listed yet, still open, or closed with a
+  // pull request naming them open yet (a mention naming no ticket, utf-8 say:
+  // left out), as get_issue tells them (no parent, cycle nor estimate
+  // there), their pull requests with them
   await Promise.all(linked.filter(id => !listed.has(id)).map(async id => {
     let full;
     try { full = p(await codemode.linear_mcp_server_get_issue({id})); } catch (e) { return; }
-    if (!full || ["completed", "canceled", "duplicate"].includes(full.statusType) || listed.has(full.id)) return;
+    const over = full && ["completed", "canceled", "duplicate"].includes(full.statusType);
+    const me = over && await meAsked; // (an open one of mine: listed already)
+    if (!full || over && !shown.has(id) || listed.has(full.id)) return;
     listed.add(full.id);
-    issues.push({...full, mine: false, linked: true});
+    issues.push({...full, mine: !!me && full.assigneeId === me.id, linked: true});
     known(issues[issues.length - 1]);
   }));
   await Promise.all(pending);

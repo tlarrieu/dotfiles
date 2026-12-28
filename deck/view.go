@@ -1757,9 +1757,15 @@ func paintFace(paint func(lipgloss.Style, string) string, f face, ok bool) strin
 }
 
 // closedTicket: a ticket done, canceled or a duplicate. Done but talked
-// about since, or with a flag to enable: not, shown for it.
+// about since, with a flag to enable, or under a pull request still open: not,
+// shown for it.
 func closedTicket(r *board.Row) bool {
-	return r.Ticket != nil && r.Ticket.Closed() && r.Ticket.Talk == "" && len(r.ToEnable) == 0
+	return r.Ticket != nil && r.Ticket.Closed() && r.Ticket.Talk == "" && len(r.ToEnable) == 0 && !underOpen(r)
+}
+
+func underOpen(r *board.Row) bool {
+	p := r.Parent
+	return r.Child && p != nil && p.Number != 0 && !p.Closed && p.Stage != board.StDeploying && p.Stage != board.StDeployed
 }
 
 func ticketOf(r *board.Row, who string) bool {

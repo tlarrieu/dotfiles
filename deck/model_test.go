@@ -2952,3 +2952,24 @@ func TestProjectMark(t *testing.T) {
 		}
 	}
 }
+
+// A closed ticket under an open pull request is listed, done ones hidden or
+// not; under a merged one, hidden
+func TestClosedTicketUnderOpen(t *testing.T) {
+	m, _ := demoModel(t)
+	i := slices.IndexFunc(m.rows, func(r *board.Row) bool { return r.Key == "linear:INV-12" })
+	r := m.rows[i]
+	if r.Parent == nil || r.Parent.Number == 0 {
+		t.Fatalf("the demo: INV-12 under a pull request, not %+v", r.Parent)
+	}
+	r.Ticket.Type, r.Ticket.State = "completed", "Done"
+	m.list(false)
+	if m.showDone || !m.shows(r) {
+		t.Error("under an open one: not listed")
+	}
+	r.Parent.Stage = board.StDeployed
+	m.list(false)
+	if m.shows(r) {
+		t.Error("under a deployed one: listed")
+	}
+}

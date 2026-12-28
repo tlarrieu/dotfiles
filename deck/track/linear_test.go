@@ -212,8 +212,23 @@ func TestLinearIssuesLinked(t *testing.T) {
 	write(t, w.state("github", "merge-queue", "queue.tsv"), "#kind\tbranch\ttitle\nready\tinv-2-export\tUtf-8 exports, INV-404\nready\tx\tINV-1 again\n")
 	write(t, w.state("github", "reviews", "queue.tsv"), "#at\ttitle\n1\tFix inv-3 and INV-4\n")
 	w.db["issues"] = []obj{ticket("INV-1"), ticket("INV-2", obj{"assigneeId": "u2", "assignee": "Ada"}), ticket("INV-3", noOnes),
-		ticket("INV-4", obj{"assigneeId": "u2", "statusType": "completed"}), ticket("INV-5", noOnes)}
+		ticket("INV-5", noOnes)}
 	w.same("rows", w.fine(w.issues(), "the first run").columns("id", "linked", "assignee"), "INV-3 yes none", "INV-2 yes Ada", "INV-1 - me")
+}
+
+// Closed: while a pull request naming it is open, not once merged; no news
+func TestLinearIssuesLinkedClosed(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	w.db["issues"] = []obj{}
+	w.fine(w.issues(), "the first run")
+	write(t, w.state("github", "merge-queue", "queue.tsv"),
+		"#kind\tbranch\ttitle\nready\tinv-1\tA\ndeploying\tinv-2\tB\ndeployed\tinv-3\tC\nqueued\tinv-5\tE\n")
+	write(t, w.state("github", "reviews", "queue.tsv"), "#at\ttitle\n1\tINV-4: D\n")
+	done, ada := obj{"statusType": "completed", "status": "Done", "completedAt": "2026-12-02T10:00:00.000Z"}, obj{"assigneeId": "u2", "assignee": "Ada"}
+	w.db["issues"] = []obj{ticket("INV-1", done), ticket("INV-2", done), ticket("INV-3", done), ticket("INV-4", done, ada),
+		ticket("INV-5", ada, obj{"statusType": "canceled"})}
+	w.same("rows", w.fine(w.issues(), "closed").columns("id", "type", "linked", "assignee"),
+		"INV-5 canceled yes Ada", "INV-4 completed yes Ada", "INV-1 completed yes me")
 }
 
 func TestLinearIssuesPullRequests(t *testing.T) {

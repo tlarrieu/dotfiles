@@ -726,6 +726,21 @@ func TestLinkedTickets(t *testing.T) {
 	}
 }
 
+// Closed, whoever's: there all the same, needing nothing of me
+func TestLinkedClosedTickets(t *testing.T) {
+	ticket := func(id, assignee string) string {
+		return tab("1799999900", id, "T "+id, "Done", "completed", "1", "-", "-", "u", "Team", "-", "-", "-", "-", "-", "o/api#20:OPEN", "-", assignee, "yes")
+	}
+	rows := Build(Inputs{Now: time.Unix(1_800_000_000, 0),
+		Reviews: records(reviewHeader, tab("1799999000", "o/api", "20", "bob", "5", "0", "u20", "[X-9] Theirs, X-8", "SUCCESS", "0", "0", "-", "-")),
+		Tickets: records(ticketHeader+"\tlinked", ticket("X-9", "Alice Doe"), ticket("X-8", "me"))})
+	for _, id := range []string{"X-9", "X-8"} {
+		if x := find(t, rows, "linear:"+id); !x.Child || x.Parent == nil || x.Parent.Key != "pr:o/api#20" || !x.Faded || x.NeedsMe || x.Blink {
+			t.Errorf("%s: %+v", id, x)
+		}
+	}
+}
+
 // Never under a merged one, which leaves it on its own at the top; it blinks
 // once to mark done, not while one still deploys
 func TestTicketsAttached(t *testing.T) {

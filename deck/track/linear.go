@@ -46,14 +46,14 @@ func linearIssues(t *T, args []string) int {
 
 	// Named by the pull requests deck shows (mine: their branches, their
 	// titles; those I review: their titles), whoever's: listed, linked.
-	var mentions []string
+	var mentions, shown []string // shown: by those still open, told once closed too
 	for _, cache := range []string{"merge-queue/queue.tsv", "reviews/queue.tsv"} {
 		lines := Lines(filepath.Join(state, "github", cache))
 		if len(lines) == 0 {
 			continue
 		}
 		head := strings.Split(lines[0], "\t")
-		b, ti := slices.Index(head, "branch"), slices.Index(head, "title")
+		b, ti, k := slices.Index(head, "branch"), slices.Index(head, "title"), slices.Index(head, "#kind")
 		if ti <= 0 {
 			continue
 		}
@@ -69,12 +69,17 @@ func linearIssues(t *T, args []string) int {
 			if b > 0 {
 				text = field(b) + " " + text
 			}
+			merged := k >= 0 && (field(k) == "deploying" || field(k) == "deployed")
 			for _, m := range ticketMention.FindAllString(text, -1) {
 				mentions = append(mentions, strings.ToUpper(m))
+				if !merged {
+					shown = append(shown, strings.ToUpper(m))
+				}
 			}
 		}
 	}
 	linked := append([]string{}, sortLines(mentions, "-u")...) // none: [], not null
+	shown = append([]string{}, sortLines(shown, "-u")...)
 	acked := []string{}
 	for _, l := range Lines(filepath.Join(dir, "acknowledged")) {
 		if l != "" {
@@ -88,7 +93,7 @@ func linearIssues(t *T, args []string) int {
 		}
 	}
 	slices.Sort(flagged)
-	code := strings.NewReplacer("LINKED", jsonText(linked), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "SESSION_MINE", sessionJS+mineJS).Replace(issuesJS)
+	code := strings.NewReplacer("LINKED", jsonText(linked), "SHOWN", jsonText(shown), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "SESSION_MINE", sessionJS+mineJS).Replace(issuesJS)
 	answer, err := linearJS(ctx, code)
 	if err != nil {
 		said := portalSaid(err)
