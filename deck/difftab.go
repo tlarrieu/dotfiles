@@ -701,7 +701,7 @@ func threadInlineStops(t thread, width int, now, seen time.Time) ([]string, []st
 		if n := t.Replies + 1; n > 1 {
 			said = fmt.Sprintf(" · %d comments", n)
 		}
-		return []string{top, row(dim.Render(gThread + " resolved · " + t.Author + said)), bottom}, []stop{threadStop(t, 0, 1, 2, 3, 1)}
+		return []string{top, row(dim.Render(gThread + " resolved · " + t.Author + said + begins(t.Body))), bottom}, []stop{threadStop(t, 0, 1, 2, 3, 1)}
 	}
 	rule := lead + dim.Render("├"+strings.Repeat(across, card-2)+"┤")
 	out := []string{top}

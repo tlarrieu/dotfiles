@@ -184,20 +184,38 @@ func pushCards(history []pushed, inner int, now time.Time) []card {
 	return cards
 }
 
-// hiddenHead: a hidden review or comment's head, dimmed, with why it's
-// hidden; a quiet one's, folded, with how it begins.
+// beginsMin: a first line shorter than this (a bot's "Suggestion [Backend
+// Testing]") tells too little: the next one with it
+const beginsMin = 40
+
+// begins: how a folded comment begins, after what's told of it: " · <its first
+// line>"; "" nothing said
+func begins(body string) string {
+	said := ""
+	for _, l := range markdown(cleanBody(body), 1000, plain()) { // unwrapped: cut by who shows it
+		if l = strings.TrimSpace(ansi.Strip(l)); l == "" || strings.Trim(l, "─") == "" {
+			continue
+		}
+		if said = strings.TrimSpace(said + " " + l); w(said) >= beginsMin {
+			break
+		}
+	}
+	if said == "" {
+		return ""
+	}
+	return " · " + said
+}
+
+// hiddenHead: a hidden or quiet review or comment's head, dimmed, with why
+// it's hidden; folded, with how it begins, but for what's hidden not to be
+// read.
 func hiddenHead(h review, open bool, now time.Time, width int) string {
 	head := ansi.Strip(saidHead(h.Author, h.Bot, h.State, h.At, now, width))
-	switch {
-	case h.Hidden != "":
+	if h.Hidden != "" {
 		head += " · hidden (" + h.Hidden + ")"
-	case !open:
-		for _, l := range markdown(cleanBody(h.Body), width, plain()) {
-			if l = strings.TrimSpace(ansi.Strip(l)); l != "" {
-				head += " · " + l
-				break
-			}
-		}
+	}
+	if !open && h.Hidden != "spam" && h.Hidden != "abuse" {
+		head += begins(h.Body)
 	}
 	return cut(dim.Render(head), width)
 }
@@ -268,7 +286,11 @@ func threadLinesStops(t thread, width int, now, seen time.Time) ([]string, []sto
 		}
 		at := threadStop(t, 0, 0, 1, 0, 0)
 		at.full = true
-		return []string{dim.Render(cutLeft(where, max(width-w(state)-2, 1)) + "  " + state)}, []stop{at}
+		said, room := begins(t.Body), width-w(state)-2
+		if said != "" { // a long path leaves it half the line
+			room = min(room, max(width/2-w(state)-2, room-w(said)))
+		}
+		return []string{cut(dim.Render(cutLeft(where, max(room, 1))+"  "+state+said), width)}, []stop{at}
 	}
 	return threadWithCodeStops(t, width, now, seen)
 }

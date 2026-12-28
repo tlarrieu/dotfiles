@@ -239,12 +239,12 @@ func TestDiscussionPushes(t *testing.T) {
 func TestDiscussion(t *testing.T) {
 	m, _ := demoModel(t)
 	v := plainText(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}))
-	order := []string{"carol reviewed", "backfill.rb:12  resolved · 3 comments", "bob changes requested", "├", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
+	order := []string{"carol reviewed", "backfill.rb:12  resolved · 3 comments · Batch this", "bob changes requested", "├", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
 		"▎ ╭─", "▎ │ " + gThread + " open · bob · 5h ago", "▎ ├─", "▎ │ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
 		"▎ ├─", "▎ │ " + gReply + " alice", "Fair: moving it", "▎ ╰─", "dave commented", "├", "Deploying this", "erin approved"}
 	inOrder(t, v, order...)
-	if strings.Contains(v, "Batch this") || strings.Count(v, "bob") != 2 || strings.Contains(v, "▌") {
-		t.Errorf("a resolved thread's body, its author not on its state's line, or a mark not its bar:\n%s", v)
+	if strings.Count(v, "bob") != 2 || strings.Contains(v, "▌") {
+		t.Errorf("its author not on its state's line, or a mark not its bar:\n%s", v)
 	}
 	// One acknowledged: still shown, marked
 	d := *m.details["pr:acme/api#4127"]
@@ -921,7 +921,8 @@ func TestTaskPrompt(t *testing.T) {
 }
 
 // Hidden reviews and comments are left out of what waits on me, answers and
-// edits; folded in the Discussion tab, why told, body not shown.
+// edits; folded in the Discussion tab, why told, with how they begin (spam's
+// not).
 func TestDiscussionHidden(t *testing.T) {
 	raw := `{"discussion_reviews":[
 	  {"id":"R1","author":"bot","state":"COMMENTED","body":"Old findings","at":"2026-12-16T10:00:00Z","hidden":"outdated"},
@@ -936,9 +937,9 @@ func TestDiscussionHidden(t *testing.T) {
 		t.Fatalf("reviews %d, comments %d, hidden %d", len(d.Reviews), len(d.Comments), len(d.Hidden))
 	}
 	v := plainText(discussionTab(d, 100, time.Now(), time.Time{}))
-	wantIn(t, v, "bot reviewed", "hidden (outdated)", "dave commented", "hidden (spam)", "a.rb:3", "erin approved")
-	if strings.Contains(v, "Old findings") || strings.Contains(v, "Spammy") {
-		t.Errorf("a hidden body shown:\n%s", v)
+	wantIn(t, v, "bot reviewed", "hidden (outdated) · Old findings", "dave commented", "hidden (spam)", "a.rb:3  resolved · Here", "erin approved")
+	if strings.Contains(v, "Spammy") {
+		t.Errorf("spam shown:\n%s", v)
 	}
 }
 
@@ -950,7 +951,7 @@ func TestDiscussionQuiet(t *testing.T) {
 	  {"id":"R1","author":"robot","bot":true,"state":"COMMENTED","body":"✅ No issues found.\n\nRead in 3s","at":"2026-12-16T10:00:00Z","quiet":true},
 	  {"id":"R2","author":"noisy","bot":true,"state":"COMMENTED","body":"","at":"2026-12-16T10:00:00Z","quiet":true}],
 	 "conversation":[{"id":"C1","author":"noisy","bot":true,"at":"2026-12-16T12:00:00Z","quiet":true,
-	  "body":"<!-- linkback -->\n<details>\n<summary><a href=\"https://example.com/X-1\">X-1 Round totals</a></summary>\n<p>\n\n## Context\n\nLong story\n</p>\n</details>"}]}`
+	  "body":"<!-- linkback -->\n<details>\n<summary><a href=\"https://example.com/X-1\">X-1 Round totals half to even, once and for all</a></summary>\n<p>\n\n## Context\n\nLong story\n</p>\n</details>"}]}`
 	d, err := parseDetails([]byte(raw), time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -963,12 +964,12 @@ func TestDiscussionQuiet(t *testing.T) {
 		return plainText(lines), stops
 	}
 	v, stops := tab("")
-	wantIn(t, v, "robot reviewed", " · ✅ No issues found.", "noisy commented", " · X-1 Round totals")
-	if strings.Contains(v, "Read in 3s") || strings.Contains(v, "Long story") || strings.Contains(v, "hidden") || len(stops) != 2 || strings.Count(v, "\n") != 5 {
+	wantIn(t, v, "robot reviewed", " · ✅ No issues found. Read in 3s", "noisy commented", " · X-1 Round totals half to even, once and for all")
+	if strings.Contains(v, "Long story") || strings.Contains(v, "hidden") || len(stops) != 2 || strings.Count(v, "\n") != 5 {
 		t.Errorf("not a line each (%d stops):\n%s", len(stops), v)
 	}
 	v, _ = tab("R1")
-	wantIn(t, v, "Read in 3s", "X-1 Round totals")
+	wantIn(t, v, "│ Read in 3s", "X-1 Round totals half to even, once and for all")
 	hide(d, "R1", "outdated")
 	if v, stops = tab(""); !strings.Contains(v, "hidden (outdated)") || !stops[0].hidden {
 		t.Errorf("hidden:\n%s", v)
@@ -976,6 +977,29 @@ func TestDiscussionQuiet(t *testing.T) {
 	unhide(d, "R1")
 	if v, stops = tab(""); strings.Contains(v, "hidden") || stops[0].hidden || len(d.Hidden) != 3 || len(d.Reviews) != 0 {
 		t.Errorf("shown again: %+v\n%s", d.Hidden, v)
+	}
+}
+
+// How a folded comment begins: its first line, a short one with the next; a
+// long path cut to leave it half the line
+func TestBegins(t *testing.T) {
+	for body, want := range map[string]string{
+		"": "", "<!-- mark -->": "", "Fixed": " · Fixed",
+		"This guard only protects this one endpoint.\n\nMore":        " · This guard only protects this one endpoint.",
+		"🟡 **Suggestion** `[Backend Testing]`\n\nThis check repeats": " · 🟡 Suggestion [Backend Testing] This check repeats",
+	} {
+		if got := begins(body); got != want {
+			t.Errorf("%q: %q, want %q", body, got, want)
+		}
+	}
+	th := thread{ID: "T1", Path: strings.Repeat("deep/", 20) + "invoice.rb", Line: 3, Resolved: true, Body: "This guard only protects this one endpoint."}
+	lines, _ := threadLinesStops(th, 80, time.Now(), time.Time{})
+	if l := plainText(lines); len(lines) != 1 || w(l) > 80 || !strings.HasPrefix(l, "…") || !strings.Contains(l, "/invoice.rb:3  resolved · This guard only") {
+		t.Errorf("a long path: %q", l)
+	}
+	th.Path = "invoice.rb"
+	if lines, _ = threadLinesStops(th, 80, time.Now(), time.Time{}); plainText(lines) != "invoice.rb:3  resolved · This guard only protects this one endpoint." {
+		t.Errorf("a short one: %q", plainText(lines))
 	}
 }
 

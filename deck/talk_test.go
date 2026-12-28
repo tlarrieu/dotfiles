@@ -449,20 +449,21 @@ func TestTalkResolve(t *testing.T) {
 }
 
 // A resolved thread folded, but under the cursor: its comments shown,
-// each a stop; left, folded again
+// each a stop; left, folded again (its beginning after its state, not on a line
+// of its own)
 func TestTalkUnfolds(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
 	m.View()
-	if shown(m, "Batch this") {
+	if shown(m, "│ Batch this") {
 		t.Fatal("a resolved thread's comment shown, folded")
 	}
 	talkOnKey(t, m, "k3")
-	if !shown(m, "Batch this") {
+	if !shown(m, "│ Batch this") {
 		t.Fatal("under the cursor, still folded")
 	}
 	press(m, "k")
 	m.View()
-	if shown(m, "Batch this") {
+	if shown(m, "│ Batch this") {
 		t.Fatal("left, still unfolded")
 	}
 }
@@ -482,12 +483,12 @@ func TestTalkHide(t *testing.T) {
 		t.Fatalf("hidden: %q, hidden %v, comments %v", s.last(s.called), d.Hidden, d.Comments)
 	}
 	m.View()
-	if st := m.paneStops[m.talkAt()]; st.key != "c1" || !st.hidden || !shown(m, "hidden (outdated)") || !shown(m, "Deploying this") {
+	if st := m.paneStops[m.talkAt()]; st.key != "c1" || !st.hidden || !shown(m, "hidden (outdated)") || !shown(m, "│ Deploying this") {
 		t.Fatalf("under the cursor: %+v", st)
 	}
 	press(m, "k")
 	m.View()
-	if shown(m, "Deploying this") {
+	if shown(m, "│ Deploying this") {
 		t.Fatal("hidden, its text shown off the cursor")
 	}
 	talkOnKey(t, m, "c1")
