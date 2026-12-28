@@ -1124,7 +1124,7 @@ func TestToolsFolded(t *testing.T) {
 		e(transcript.Text, "", "done", false),
 		e(transcript.Tool, "Grep", "TODO", false), e(transcript.Result, "", "x.go:1", false),
 	}, 80)
-	got := strings.Join(lines, "\n")
+	got := strings.Join(uncopied(lines), "\n")
 	if want := "● Ran 2 commands, read 1 file, used 1 tool, 1 failed · h to show"; !strings.Contains(got, want) {
 		t.Errorf("no %q in:\n%s", want, got)
 	}
@@ -1229,7 +1229,7 @@ func TestLastCallsSoft(t *testing.T) {
 	soft = lipgloss.NewStyle().Foreground(lipgloss.Color("#646464"))
 	on := "\x1b[38;2;100;100;100m"
 	for _, open := range []bool{false, true} {
-		if l := line(open, "make"); !strings.Contains(l, on+" make") || strings.Contains(l, "\x1b[2m") {
+		if l := uncopied([]string{line(open, "make")})[0]; !strings.Contains(l, on+" make") || strings.Contains(l, "\x1b[2m") {
 			t.Errorf("open %v, a call: %q", open, l)
 		}
 		for _, what := range []string{"old", "built"} {

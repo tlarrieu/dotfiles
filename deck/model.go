@@ -64,18 +64,24 @@ type model struct {
 		key  string
 		line int
 	}
-	rowLines    []int
-	shownRows   []int // the row on each list line on screen (-1: none)
-	frame       string
-	drawn       bool
-	reuse       bool
-	pulse       pulse
-	tails       map[string]tail // the Agent tabs, by session
-	older       string          // the session whose transcript is to be read from its start
-	tabSpots    []tabSpot
-	peeks       []*peek    // the links peeked at, the last on top
-	peekOn      *board.Row // the peek's row, while it's drawn or keyed
-	picSpots    []picSpot
+	rowLines  []int
+	shownRows []int // the row on each list line on screen (-1: none)
+	frame     string
+	drawn     bool
+	reuse     bool
+	pulse     pulse
+	tails     map[string]tail // the Agent tabs, by session
+	older     string          // the session whose transcript is to be read from its start
+	tabSpots  []tabSpot
+	peeks     []*peek    // the links peeked at, the last on top
+	peekOn    *board.Row // the peek's row, while it's drawn or keyed
+	picSpots  []picSpot
+	agentPane selectPane // the Agent tab, for the selection
+	picking   *selection // nil: none
+	clicked   struct {   // the last click, and how many there in a row
+		at      time.Time
+		x, y, n int
+	}
 	showDone    bool // closed tickets shown (za), else hidden
 	seen        map[string]seenMark
 	seenFile    string               // where they're kept ("": not kept)
@@ -1387,10 +1393,16 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.picker != nil && !m.help && m.confirm == nil && (m.ask == nil || m.ask.pane) {
 			return m, m.pickerMouse(msg)
 		}
+		if cmd, handled := m.selectMouse(msg); handled {
+			return m, cmd
+		}
 		if open := m.clickPic(msg); open != nil {
 			return m, open
 		}
 		if m.wheel(msg) { // fetched once it rests
+			if m.dragging() {
+				m.picking.scrolled = true
+			}
 			m.wheelSeq++
 			seq := m.wheelSeq
 			return m, tea.Tick(wheelRest, func(time.Time) tea.Msg { return wheelRestMsg(seq) })
@@ -1406,7 +1418,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, tea.Batch(m.pollTranscript(), m.fetchDetails())
+	case edgeMsg:
+		return m, m.atEdge()
 	case tea.KeyMsg:
+		m.picking = nil
 		if m.peekShown() != nil && m.confirm == nil {
 			return m, m.peekKey(msg)
 		}

@@ -41,9 +41,9 @@ func untabbed(text string) []string {
 func openTool(e transcript.Entry, width int) []string {
 	r, what := toolCall(e)
 	lines := untabbed(what)
-	out := []string{green.Render("● ") + bold.Render(e.Name) + dim.Render(" "+cut(lines[0], max(width-3-w(e.Name), 1)))}
+	out := []string{green.Render("● ") + bold.Render(e.Name) + " " + cutCopied(lines[0], max(width-3-w(e.Name), 1), dim)}
 	for _, l := range lines[1:] {
-		for _, part := range wrap(l, max(width-4, 1), dim) {
+		for _, part := range wrapCopied(l, max(width-4, 1), dim) {
 			out = append(out, "    "+part)
 		}
 	}

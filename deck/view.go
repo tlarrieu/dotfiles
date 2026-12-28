@@ -429,6 +429,11 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 	}
 	all, full := len(content), content
 	m.paneFrom, m.paneTo = start, end
+	if r := m.selected(); agent && r != nil {
+		seen := min(end-start, max(avail-len(foot), 0)) // (over the prompt)
+		full = m.litPicking(r.Session, full, len(top), start, seen, all-start-seen)
+		content = full
+	}
 	content = unmarked(m.litHits(content[start:end:end], start)) // the tab's as built, kept: never appended over
 	// What's hidden above, below, told on the window's edges; joined, above
 	// on the head's bottom rule, no line of the card's taken for it
@@ -447,7 +452,8 @@ func (m *model) paneBody(tabs, head []string, join bool, content []string, agent
 		content = hunkArrow(content, start, m.hunkShown(start, start+len(content)))
 	}
 	if agent {
-		content = stickyPrompt(full, start, content, width)
+		content, m.agentPane.pinned = stickyPrompt(full, start, content, width)
+		content = uncopied(content)
 	}
 	if len(head) > 0 {
 		top[len(top)-1] = edgesJoined(top[len(top)-1], head)
@@ -494,8 +500,8 @@ type tail struct {
 // its window.
 func (m *model) holdScroll(session string, width, over int) {
 	now := tail{over, width, m.toolsOpen}
-	if was, ok := m.tails[session]; ok && m.scroll > 0 && was.width == now.width && was.open == now.open {
-		m.scroll = max(m.scroll+now.over-was.over, 0)
+	if was, ok := m.tails[session]; ok && (m.scroll > 0 || m.dragging()) && was.width == now.width && was.open == now.open {
+		m.scroll = max(m.scroll+now.over-was.over, min(m.scroll, 0))
 	}
 	if m.tails == nil {
 		m.tails = map[string]tail{}

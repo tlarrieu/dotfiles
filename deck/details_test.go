@@ -854,7 +854,7 @@ func TestStickyPrompt(t *testing.T) {
 		pins := map[string]int{}
 		for start := 0; start+room <= len(full); start++ {
 			window := torn(full[start:start+room:start+room], start, len(full)-start-room, width)
-			got := stickyPrompt(full, start, window, width)
+			got, _ := stickyPrompt(full, start, window, width)
 			if len(got) != room {
 				t.Fatalf("at %d: %d lines", start, len(got))
 			}
@@ -885,16 +885,16 @@ func TestStickyPrompt(t *testing.T) {
 			t.Errorf("long %v, pinned: %v", long, pins)
 		}
 		end := len(full) - room
-		if got := ansi.Strip(stickyPrompt(full, end, full[end:], width)[1]); !strings.Contains(got, gPrompt+" second") {
-			t.Errorf("at its end, not pinned: %q", got)
+		if lines, _ := stickyPrompt(full, end, full[end:], width); !strings.Contains(ansi.Strip(lines[1]), gPrompt+" second") {
+			t.Errorf("at its end, not pinned: %q", ansi.Strip(lines[1]))
 		}
 	}
 	card := cardBox(append(append(cancelledAfter(wrap(gPrompt+strings.Repeat(" word", 40), width-4, bold), width-4, bold), cardRule),
 		strings.Split(strings.Repeat("x\n", 20), "\n")...), width)
-	if got := stickyPrompt(card, 12, card[12:24], width); !strings.Contains(ansi.Strip(got[3]), "…"+cancelled) || w(got[3]) != width {
+	if got, _ := stickyPrompt(card, 12, card[12:24], width); !strings.Contains(ansi.Strip(got[3]), "…"+cancelled) || w(got[3]) != width {
 		t.Errorf("cancelled not told: %q", ansi.Strip(got[3]))
 	}
-	if got := stickyPrompt(card, 1, card[1:13], width); strings.Join(got, "") != strings.Join(card[1:13], "") {
+	if got, _ := stickyPrompt(card, 1, card[1:13], width); strings.Join(got, "") != strings.Join(card[1:13], "") {
 		t.Error("a long prompt in sight still, pinned")
 	}
 }

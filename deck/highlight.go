@@ -68,6 +68,7 @@ const (
 	litMatch lighting = iota + 1
 	litFound
 	litHere
+	litPicked // selected, to copy
 )
 
 func shownRunes(line string) (text []rune) {
@@ -84,13 +85,13 @@ func shownRunes(line string) (text []rune) {
 }
 
 // lightings: the filter's, its background alone; the search's, its text's
-// color too. No theme: reversed, the one I'm on underlined
-func lightings() [litHere + 1]string {
-	on := [...]string{litMatch: sgrOf(match), litFound: sgrOf(found), litHere: sgrOf(foundHere)}
-	for l, bare := range [...]string{litMatch: "\x1b[7m", litFound: "\x1b[7m", litHere: "\x1b[7;4m"} {
+// color too; the selection's, its background. No theme: reversed, the one I'm on underlined
+func lightings() [litPicked + 1]string {
+	on := [...]string{litMatch: sgrOf(match), litFound: sgrOf(found), litHere: sgrOf(foundHere), litPicked: sgrOf(copying)}
+	for l, bare := range [...]string{litMatch: "\x1b[7m", litFound: "\x1b[7m", litHere: "\x1b[7;4m", litPicked: "\x1b[7m"} {
 		if l > 0 && on[l] == "" {
 			on[l] = bare
-		} else if lighting(l) > litMatch {
+		} else if l := lighting(l); l == litFound || l == litHere {
 			on[l] = "\x1b[22m" + on[l]
 		}
 	}

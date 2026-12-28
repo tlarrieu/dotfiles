@@ -230,7 +230,7 @@ func (m *model) gotTranscript(msg transcriptMsg) tea.Cmd {
 		entries := msg.entries
 		if msg.appended {
 			entries = append(slices.Clip(log.entries), entries...)
-			if r := m.selected(); len(m.searchersOf(msg.session)) == 0 && (m.scroll <= 0 || r == nil || r.Session != msg.session) { // scrolled up in it: none gone from over what I read; searched: all of it
+			if r := m.selected(); len(m.searchersOf(msg.session)) == 0 && !m.dragging() && (m.scroll <= 0 || r == nil || r.Session != msg.session) { // scrolled up in it: none gone from over what I read; searched: all of it
 				if gone := max(len(entries)-keepEntries, 0); gone > 0 {
 					entries, log.whole, log.texts = entries[gone:], false, nil
 					log.first += gone
@@ -468,18 +468,18 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 		}
 		switch e.Kind {
 		case transcript.Prompt:
-			said := wrap(e.Text, width-2, bold)
+			said := wrapCopied(e.Text, width-2, bold)
 			if transcript.Cancelled(entries, i) {
 				said = cancelledAfter(said, width-2, bold)
 			}
 			hang(bold.Render(gPrompt+" "), "  ", said)
 			out = append(out, cardRule)
 		case transcript.Text:
-			hang(plain().Render("● "), "  ", markdown(e.Text, width-2, plain()))
+			hang(plain().Render("● "), "  ", markdownCopied(e.Text, width-2, plain()))
 			out = append(out, "")
 		case transcript.Output:
 			for _, l := range foldLines(e.Text, outputLines, open) {
-				out = append(out, wrap("  "+l, width, dim)...)
+				out = append(out, wrapCopied("  "+l, width, dim)...)
 			}
 			out = append(out, "")
 		case transcript.Tool:
@@ -489,7 +489,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			}
 			head := green.Render("● ") + bold.Render(e.Name)
 			if e.Text != "" {
-				head += dim.Render(" " + cut(e.Text, max(width-w(head)-1, 1)))
+				head += " " + cutCopied(e.Text, max(width-w(head)-1, 1), dim)
 			}
 			out = append(out, head)
 		case transcript.Result:
@@ -501,9 +501,9 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 				var lines []string
 				for _, l := range foldLines(e.Text, resultLines, e.Error) {
 					if e.Error {
-						lines = append(lines, wrap(l, max(width-4, 1), style)...)
+						lines = append(lines, wrapCopied(l, max(width-4, 1), style)...)
 					} else {
-						lines = append(lines, style.Render(cut(l, max(width-4, 1))))
+						lines = append(lines, cutCopied(l, max(width-4, 1), style))
 					}
 				}
 				hang(dim.Render("  ⎿ "), "    ", lines)
@@ -514,7 +514,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			if first == "" {
 				first = "(nothing)"
 			}
-			out = append(out, dim.Render("  ⎿ ")+style.Render(cut(first, max(width-4, 1))))
+			out = append(out, dim.Render("  ⎿ ")+cutCopied(first, max(width-4, 1), style))
 			if e.Lines > 1 {
 				out = append(out, dim.Render(fmt.Sprintf("    … +%d lines", e.Lines-1))+hintTools())
 			}
@@ -603,9 +603,13 @@ func cancelledAfter(lines []string, width int, style lipgloss.Style) []string {
 	n := len(lines) - 1
 	last := strings.TrimRight(ansi.Strip(lines[n]), " ")
 	if w(last)+w(cancelled) > width {
-		return append(lines[:n+1:n+1], dim.Render(cut(cancelledAlone, width)))
+		return append(lines[:n+1:n+1], markCopy(copyEnd, "")+dim.Render(cut(cancelledAlone, width)))
 	}
-	return append(lines[:n:n], style.Render(last)+dim.Render(cancelled))
+	mark := ""
+	if end := strings.Index(lines[n], copyMarkEnd); strings.HasPrefix(lines[n], copyMark) {
+		mark = lines[n][:end+len(copyMarkEnd)]
+	}
+	return append(lines[:n:n], mark+style.Render(last)+markCopy(copyEnd, "")+dim.Render(cancelled))
 }
 
 func promptAlone(turn []string) bool {
@@ -776,20 +780,23 @@ const pinnedPromptLines = 3
 
 // stickyPrompt: pins the topmost card's prompt once it's scrolled out of
 // sight (its card too tall for the window): at most pinnedPromptLines of it.
-func stickyPrompt(full []string, start int, lines []string, width int) []string {
+//
+// pinned: which lines its first rows are of (-1: none's)
+func stickyPrompt(full []string, start int, lines []string, width int) (out []string, pinned []int) {
 	top, bottom, ok := stickyCard(full, start)
 	if !ok || !strings.HasPrefix(ansi.Strip(full[top+1]), "│ "+gPrompt+" ") {
-		return lines
+		return lines, nil
 	}
 	rule := top + 1
 	var prompt []string
+	pinned = []int{-1}
 	for ; rule < bottom && !strings.HasPrefix(ansi.Strip(full[rule]), "├"); rule++ {
 		if strings.Trim(ansi.Strip(full[rule]), "│ ") != "" {
-			prompt = append(prompt, full[rule])
+			prompt, pinned = append(prompt, full[rule]), append(pinned, rule)
 		}
 	}
 	if rule == bottom {
-		return lines
+		return lines, nil
 	}
 	if len(prompt) > pinnedPromptLines {
 		text := func(l string) string { return strings.TrimRight(strings.Trim(ansi.Strip(l), "│"), " ") }
@@ -805,11 +812,11 @@ func stickyPrompt(full []string, start int, lines []string, width int) []string 
 	}
 	head := len(prompt) + 2
 	if start+head <= rule { // a long one's last lines in sight still
-		return lines
+		return lines, nil
 	}
 	if start+head >= bottom || len(lines)-b2i(start+len(lines) < len(full)) <= head {
-		return lines
+		return lines, nil
 	}
-	out := append([]string{dashed("╭", "╮", hidden("↑", start), width)}, prompt...)
-	return append(append(out, full[rule]), lines[head:]...)
+	out = append([]string{dashed("╭", "╮", hidden("↑", start), width)}, prompt...)
+	return append(append(out, full[rule]), lines[head:]...), append(pinned[:len(prompt)+1:len(prompt)+1], -1)
 }

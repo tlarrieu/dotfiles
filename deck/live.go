@@ -285,7 +285,7 @@ func (m *model) liveLines(session string, width int) []string {
 			if i > 0 {
 				l.lines = append(l.lines, "")
 			}
-			for j, line := range markdown(p, max(width-2, 1), plain()) {
+			for j, line := range markdownCopied(p, max(width-2, 1), plain()) {
 				lead := "  "
 				if j == 0 {
 					lead = "● "
@@ -297,7 +297,7 @@ func (m *model) liveLines(session string, width int) []string {
 			if len(parts) > 0 {
 				l.lines = append(l.lines, "")
 			}
-			l.lines = append(l.lines, wrap(l.failed, width, red)...)
+			l.lines = append(l.lines, wrapCopied(l.failed, width, red)...)
 		}
 	}
 	return l.lines
