@@ -20,6 +20,7 @@ worktree at its latest commit, for one of these tasks:
            submit (it never submits it)
   push     the agent on it (mine), once I went over its changes: commits
            them, pushes, then resolves the review threads they address
+           and hides the reviews with nothing left to address
            (no reply), leaving the others open; sent as with --send, an
            agent spawned for it when none is on it (no --prompt); nothing
            to commit nor push there (or no checkout of it): says so instead

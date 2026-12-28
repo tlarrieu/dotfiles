@@ -129,12 +129,13 @@ $where
 
 The user went over the changes in your worktree, yours or not: this is their
 go-ahead to commit and push them, to bring the pull request's description up
-to date with them, and to resolve the review threads they address, as the
-task says. Reply to no thread, post no comment, and resolve no thread whose
-point isn't fully addressed by what you pushed.`
+to date with them, to resolve the review threads they address, and to hide
+the reviews fully addressed, as the task says. Reply to no thread, post no
+comment, resolve no thread whose point isn't fully addressed by what you
+pushed, and hide no review with one left.`
 
 const pushPrompt = `Push your changes to $url, bring its description up to date, then resolve
-the review threads they address.
+the review threads they address and hide the reviews done with.
 
 1. Commit what's uncommitted in your worktree (git status): a commit per
    point addressed (a review thread, a comment, a failing check), its
@@ -161,10 +162,23 @@ the review threads they address.
    addressed. If so, resolve it, with no reply: the resolveReviewThread
    mutation (threadId: its id). Partly addressed, not addressed, or one you
    asked the user about and they didn't settle: leave it open.
+5. Hide: fetch its reviews with gh api graphql (the pull request's reviews,
+   with their id, author, state, body, url, isMinimized and
+   viewerDidAuthor), and all its review threads again, resolved or not (each
+   one's review: its first comment's pullRequestReview id). Keep the reviews
+   not hidden (isMinimized false), with a body, not the user's
+   (viewerDidAuthor false), neither APPROVED, DISMISSED nor PENDING. Hide
+   one once nothing of it is left to do: all its threads are resolved,
+   whoever resolved them and whenever, and each point its body makes on its
+   own, beyond summing up its threads, is fully addressed by HEAD's code. The
+   minimizeComment mutation (subjectId: its id, classifier: RESOLVED). One
+   with neither threads nor points, one with a thread open or a point
+   addressed in part, or one you can't tell: leave it shown.
 
 Finish with a summary: the commits pushed (short hash, subject), what you
 changed in the description (or that it needed nothing), the threads resolved
-(their links), then the threads left open, each with its link and why.`
+and the reviews hidden (their links), then the threads left open and the
+reviews left shown for a point of theirs, each with its link and why.`
 
 const reviewRules = `$about
 
