@@ -115,7 +115,9 @@ type model struct {
 
 	filter    textinput.Model
 	filtering bool
-	search    search
+	// Where I was as the filter's typing began: esc goes back there
+	filterFrom place
+	search     search
 	// The view shown: the stages', the projects' ($, rows by Linear
 	// project), or the focus view (u)
 	mode mode
@@ -664,6 +666,28 @@ func (m *model) spinIfBusy() tea.Cmd {
 		return m.startSpinner()
 	}
 	return nil
+}
+
+// place: a row, how far the list and its details were scrolled
+type place struct {
+	key, tabRow    string
+	offset, scroll int
+}
+
+func (m *model) here() place {
+	p := place{tabRow: m.tabRow, offset: m.offset, scroll: m.scroll}
+	if r := m.selected(); r != nil {
+		p.key = r.Key
+	}
+	return p
+}
+
+// goBack: its row no longer listed: stays where it is
+func (m *model) goBack(p place) {
+	if at := m.visibleAt(p.key); at >= 0 {
+		m.cursor, m.tabRow, m.offset, m.scroll = at, p.tabRow, p.offset, p.scroll
+		m.pin.key = ""
+	}
 }
 
 func (m *model) move(to int) {
@@ -1436,6 +1460,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			if k == "esc" {
 				m.filter.SetValue("")
 				m.refilter()
+				m.goBack(m.filterFrom)
 			}
 			return nil
 		}
@@ -1629,7 +1654,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			return m.annotate(r)
 		}
 	case "ctrl+f":
-		m.filtering = true
+		m.filtering, m.filterFrom = true, m.here()
 		m.filter.CursorEnd()
 		return m.filter.Focus()
 	case "r":

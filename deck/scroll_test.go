@@ -643,3 +643,39 @@ func TestScrollHoldsOnRedraw(t *testing.T) {
 		}
 	}
 }
+
+// The filter left with esc: back on the row I was on, the list and its
+// details as they were scrolled; with enter: on the one found
+func TestFilterLeft(t *testing.T) {
+	m, _ := demoModel(t)
+	resize(m, 140, 12)
+	pickKey(t, m, m.visible[len(m.visible)-3].Key)
+	m.View()
+	press(m, "pgdown")
+	m.View()
+	was, screenWas := m.here(), screen(m)
+	if was.offset == 0 || was.scroll == 0 {
+		t.Fatalf("not scrolled: %+v", was)
+	}
+	first := m.visible[0]
+	find := func(end string) {
+		press(m, "ctrl+f")
+		for _, r := range first.Label() {
+			press(m, string(r))
+			m.View()
+		}
+		if m.selected() == nil || m.selected().Key == was.key {
+			t.Fatal("the filter didn't move me")
+		}
+		press(m, end)
+		m.View()
+	}
+	find("esc")
+	if got := m.here(); got != was || screen(m) != screenWas {
+		t.Errorf("esc: %+v, was %+v", got, was)
+	}
+	find("enter")
+	if press(m, "esc"); m.selected().Key == was.key {
+		t.Error("enter, then esc: moved back")
+	}
+}
