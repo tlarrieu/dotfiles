@@ -1680,9 +1680,10 @@ func issueFace(r *board.Row) (face, bool) {
 	return f, true
 }
 
-// checksRunning: its face pulses, red once one failed.
+// checksRunning: its face pulses, red once one failed. Not a review asked of
+// my team alone: a distraction, nothing there waiting on me.
 func checksRunning(r *board.Row) bool {
-	return ciColored(r) && (r.CI == "PENDING" || r.CI == "FAILURE" && r.CIRunning)
+	return r.Stage != board.StTeam && ciColored(r) && (r.CI == "PENDING" || r.CI == "FAILURE" && r.CIRunning)
 }
 
 // agentWorks: its agent's face pulses; one stuck is steady.
