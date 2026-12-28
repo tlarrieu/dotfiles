@@ -193,6 +193,7 @@ func (m *model) gotNvimStopped(msg nvimStopped) tea.Cmd {
 
 // quit: q: what it would lose, told first, quit on the next one
 func (m *model) quit() tea.Cmd {
+	m.saveUnsent()
 	lost := m.unsaved()
 	if len(lost) == 0 || time.Now().Before(m.quitBy) {
 		return tea.Quit
@@ -212,7 +213,7 @@ func (m *model) unsaved() []string {
 		}
 		lost = append(lost, "neovim suspended in "+strings.Join(dirs, ", "))
 	}
-	drafts, notes, sending := len(m.talkDrafts)+len(m.undescribed)+len(m.leftTexts), 0, 0
+	drafts, notes, sending := m.unsentLost(), 0, 0
 	for _, l := range m.workNotes {
 		notes += count(l, func(n *workNote) bool { return !n.sent })
 	}

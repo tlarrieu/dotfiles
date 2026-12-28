@@ -102,6 +102,7 @@ func main() {
 		m.listsDir = listsDir()
 		m.draftsDir = draftsDir()
 		m.drafts = loadDrafts(m.draftsDir)
+		m.loadUnsent(unsentDir())
 		m.ackedFile = ackedFile()
 		m.keptDir = keptDir()
 		m.loadKept(m.keptDir, keptKeys(m))

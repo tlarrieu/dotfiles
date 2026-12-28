@@ -17,6 +17,7 @@ func (m *model) windowTitle() string {
 
 // retitles the window when what it shows changed, first time too
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	defer m.saveUnsent()
 	if m.besideNvim(msg) {
 		m.drawn, m.reuse = false, false
 		return m, nil

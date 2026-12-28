@@ -140,8 +140,12 @@ type model struct {
 	// not kept, as in tests), until sent and in their transcript
 	drafts    map[string]promptDraft
 	draftsDir string
-	pending   map[string][]pendingPrompt
-	sends     int
+	// the other texts left unsent, kept in unsentDir ("": not kept); unsentSaved:
+	// as last written there, by file
+	unsentDir   string
+	unsentSaved map[string]string
+	pending     map[string][]pendingPrompt
+	sends       int
 	// requests agents ask, pending, by session; the card I'm in; answered
 	// ones, not yet gone (by session, their id)
 	requests  map[string]*agentRequest

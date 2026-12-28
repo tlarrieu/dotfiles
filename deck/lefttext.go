@@ -28,6 +28,9 @@ func (m *model) backTo(key string) {
 	a.input.SetValue(d.text)
 }
 
+// workNoteKey: a work note's leftKey, before its id
+const workNoteKey = "work note\x00"
+
 func (m *model) keepLeft(a *ask) {
 	if a.leftKey == "" || a.box() != nil {
 		return

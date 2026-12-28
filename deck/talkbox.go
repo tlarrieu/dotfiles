@@ -225,12 +225,24 @@ func (m *model) unsentSplice(content []string, k string, d talkDraft) (boxSplice
 	return sp, ok
 }
 
-// codeOf: b's line of the pane; ok false: gone from it
+// codeAt: b's line among the pane's, -1: gone from it. Not where it was: the
+// diff changed since, or drawn otherwise
+func (m *model) codeAt(b talkBox) int {
+	on := func(c codeRow) bool {
+		return c.path == b.path && (b.last.side == "" && c.file || b.last.side != "" && (c.left == b.last || c.right == b.last))
+	}
+	if b.code < len(m.paneCodes) && on(m.paneCodes[b.code]) {
+		return b.code
+	}
+	return slices.IndexFunc(m.paneCodes, on)
+}
+
 func (m *model) codeOf(b talkBox) (codeRow, bool) {
-	if b.code >= len(m.paneCodes) || m.paneCodes[b.code].path != b.path {
+	i := m.codeAt(b)
+	if i < 0 {
 		return codeRow{}, false
 	}
-	return m.paneCodes[b.code], true
+	return m.paneCodes[i], true
 }
 
 // codeSplice: a line's comment card, dashed when not sent. No head: the body
@@ -304,11 +316,12 @@ func (m *model) unsentStop(r *board.Row, s stop) tea.Cmd {
 		return nil
 	}
 	if b := d.box; b.code >= 0 {
-		if _, ok := m.codeOf(b); m.lines == nil || !ok {
+		i := m.codeAt(b)
+		if m.lines == nil || i < 0 {
 			m.say("Its lines aren't in sight: c on them in line mode")
 			return nil
 		}
-		return m.linesBox(r, b.path, b.code, b.first, b.last)
+		return m.linesBox(r, b.path, i, b.first, b.last)
 	}
 	i := slices.IndexFunc(m.paneStops, func(o stop) bool { return o.key == d.box.key && o.unsent == "" })
 	if i < 0 {
