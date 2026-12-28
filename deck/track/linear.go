@@ -17,6 +17,7 @@ import (
 	"github.com/cli/go-gh/v2/pkg/api"
 
 	"deck/jq"
+	"deck/linear"
 	"deck/mcp"
 	"deck/notes"
 	"deck/source"
@@ -93,8 +94,8 @@ func linearIssues(t *T, args []string) int {
 		}
 	}
 	slices.Sort(flagged)
-	code := strings.NewReplacer("LINKED", jsonText(linked), "SHOWN", jsonText(shown), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "SESSION_MINE", sessionJS+mineJS).Replace(issuesJS)
-	answer, err := linearJS(ctx, code)
+	code := strings.NewReplacer("LINKED", jsonText(linked), "SHOWN", jsonText(shown), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "SESSION", sessionJS).Replace(issuesJS)
+	answer, err := linear.JS(ctx, code)
 	if err != nil {
 		said := portalSaid(err)
 		_ = os.WriteFile(t.File(".error"), []byte(said+"\n"), 0o644)

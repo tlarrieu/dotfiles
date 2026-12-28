@@ -72,16 +72,18 @@ func TestLinearProjectsRows(t *testing.T) {
 		ticket("INV-1", inProject("p1"), on(3), obj{"cycleId": "c5"}),
 		ticket("INV-2", inProject("p1"), on(9), obj{"teamId": "t2", "cycleId": "c6", "assigneeId": "u2", "assignee": "Ada"}), // another team's
 		ticket("INV-3", on(8), obj{"cycleId": "c4", "labels": []string{"bug", "api"}, "estimate": 0}),
-		ticket("INV-4", on(7), noOnes, obj{"statusType": "completed", "status": "Done", "teamId": "t1"}),
-		ticket("INV-5", on(6), inProject("p9")), // in none of mine
-		ticket("INV-6", on(5), obj{"teamId": "t3"}),
+		ticket("INV-4", obj{"updatedAt": ago(time.Hour)}, noOnes, obj{"statusType": "completed", "status": "Done", "teamId": "t1"}),
+		ticket("INV-7", on(4), obj{"statusType": "completed"}), // long ago
+		ticket("INV-5", on(6), inProject("p9")),                // in none of mine
+		ticket("INV-6", on(5), obj{"teamId": "t3"}),            // a sub-team's
 	}
+	w.db["under"] = obj{"t1": []string{"t3"}}
 	r := w.fine(w.projects(), "all")
 	w.same("spaces", slices.DeleteFunc(r.columns("kind", "id", "title", "state", "team", "space"), func(l string) bool { return strings.HasPrefix(l, "ticket") }),
 		"project p1 Billing In Progress Core,Data project:p1", "project p2 Later Planned - project:p2", "team t1 Core - INV team:t1")
 	w.same("tickets, the last updated first", r.tickets("id", "space", "type", "assignee", "cycle", "labels", "estimate"),
-		"INV-2 project:p1 started Ada yes - -", "INV-3 team:t1 started me no bug,api 0",
-		"INV-4 team:t1 completed - no - -", "INV-1 project:p1 started me yes - -")
+		"INV-4 team:t1 completed - no - -", "INV-2 project:p1 started Ada yes - -", "INV-3 team:t1 started me no bug,api 0",
+		"INV-1 project:p1 started me yes - -")
 }
 
 // More than a call answers: its next ones asked for

@@ -1,0 +1,77 @@
+package linear
+
+// toolsJS: Linear's MCP tools, as deck's scripts use them: its tickets told
+// by their identifiers (ABC-1), flat, whatever the tools' own shapes. The one
+// place to change when Linear changes its tools.
+const toolsJS = `
+  const p = x => Array.isArray(x) ? JSON.parse(x[0].text) : (typeof x === 'string' ? JSON.parse(x) : x);
+  const ask = async (tool, args = {}) => p(await codemode['linear_mcp_server_' + tool](args));
+  const OPEN = ['triage', 'backlog', 'unstarted', 'started'], OVER = ['completed', 'canceled', 'duplicate'];
+  // A team's, a label's name comes after its parent's: "Kind › Bug"
+  const own = name => name ? name.split(' › ').pop() : name;
+  // A list given a limit comes as {page, items}
+  const items = l => Array.isArray(l) ? l : (l || {}).items || [];
+  const every = (...names) => Object.fromEntries(names.map(n => [n, true]));
+  const some = (list, n) => Array.from({length: Math.ceil(list.length / n)}, (_, i) => list.slice(i * n, i * n + n));
+
+  const FIELDS = every('identifier', 'title', 'status', 'statusType', 'priority', 'estimate', 'dueDate', 'url', 'team', 'project',
+    'parentIssue', 'labels', 'createdAt', 'startedAt', 'completedAt', 'updatedAt', 'creator', 'externalUserCreator', 'assignee',
+    'delegate', 'cycleId');
+  // Pull requests come apart from the attachments (pasted ones among these)
+  const LINKS = {attachments: {limit: 100, select: every('title', 'url')}, pullRequests: {limit: 100, select: every('title', 'url')}};
+  const SUBS = {subIssues: {limit: 250, select: every('identifier', 'statusType', 'assignee')}};
+  const issueOf = i => {
+    const of = x => x || {};
+    return {uuid: i.id, id: i.identifier, title: i.title, status: i.status, statusType: i.statusType, url: i.url,
+      priority: {value: ['Urgent', 'High', 'Medium', 'Low'].indexOf(i.priority) + 1},
+      estimate: i.estimate ? i.estimate.replace(/ points?$/i, '') : null, dueDate: i.dueDate,
+      team: own(of(i.team).name), teamId: of(i.team).id, project: of(i.project).name, projectId: of(i.project).id,
+      parentId: of(i.parentIssue).identifier, labels: items(i.labels).map(l => own(l.name)), cycleId: i.cycleId,
+      createdAt: i.createdAt, startedAt: i.startedAt, completedAt: i.completedAt, updatedAt: i.updatedAt,
+      createdBy: of(i.creator || i.externalUserCreator).name, assignee: of(i.assignee).name, assigneeId: of(i.assignee).id,
+      delegate: of(i.delegate).name, description: i.description,
+      attachments: [...items(i.pullRequests), ...items(i.attachments)].map(a => ({title: a.title, url: a.url})),
+      kids: items(i.subIssues).map(k => ({id: k.identifier, statusType: k.statusType, assigneeId: of(k.assignee).id})),
+      relations: Object.fromEntries(['blocks', 'blockedBy'].map(type =>
+        [type, items(i.relations).filter(r => r.relationType === type).map(r => ({id: r.issue.identifier}))]))};
+  };
+  const retrieve = async (type, ids, select) => (await Promise.all(some(ids, 10).map(ten => // (10: the most it takes)
+    ask('RetrieveEntities', {entities: ten.map(id => ({type, id})), selectByType: {[type]: select}})))).flatMap(r => r.entities);
+  // Those there are: the others left out, no error
+  const issuesOf = async (ids, more = {}) => (await retrieve('Issue', ids, {...FIELDS, ...more})).map(issueOf);
+  const issue = async (id, more) => {
+    const [found] = await issuesOf([id], more);
+    if (!found) throw new Error('no ticket ' + id);
+    return found;
+  };
+  // next: what to skip for the next page; null: the last one
+  const list = async (filter, more = {}, skip = 0) => {
+    const r = await ask('ListIssues', {view: {type: 'All'}, filter, limit: 50, skip, orderBy: 'createdAt', select: {...FIELDS, ...more}});
+    return {issues: r.issues.map(issueOf), next: r.page.hasMore && r.issues.length ? skip + r.issues.length : null};
+  };
+  // By ticket, the oldest first, a thread's replies among them (parentId)
+  const commentsOf = async (ids, body = true) => {
+    const fields = {...every('id', 'createdAt', 'resolvedAt', 'author', 'authorName', 'botActor'), body};
+    const page = {limit: 250, select: {...fields, replies: {limit: 250, select: fields}}};
+    const flat = (c, parentId) => ({id: c.id, parentId, body: c.body, createdAt: c.createdAt, resolvedAt: c.resolvedAt,
+      author: c.author || {name: c.authorName || (c.botActor || {}).name || ''}});
+    return Object.fromEntries((await retrieve('Issue', ids, {identifier: true, comments: page})).map(i => [i.identifier,
+      items(i.comments).flatMap(c => [flat(c, null), ...items(c.replies).map(r => flat(r, c.id))])
+        .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))]));
+  };
+  const whoami = async () => {
+    const {user} = await ask('GetCurrentUser', {select: {...every('id', 'name', 'displayName'), teams: {limit: 100, select: every('id', 'name', 'key')}}});
+    return {...user, teams: items(user.teams).map(t => ({...t, name: own(t.name)}))};
+  };
+  // Each team's current cycle, by their ids; null: none
+  const cyclesOf = async teams => Object.fromEntries(await Promise.all(teams.map(async id => {
+    const {cycles} = await ask('ListCycles', {team: {id}, selector: {type: 'active'}, limit: 1, select: {id: true}});
+    return [id, cycles.length ? cycles[0].id : null];
+  })));
+  const team = async (name, more = {}) => {
+    const {teams} = await ask('ListTeams', {query: name, limit: 50, select: {id: true, name: true, ...more}});
+    const found = teams.find(t => t.name === name) || teams.find(t => own(t.name) === name);
+    if (!found) throw new Error('no team ' + name);
+    return found;
+  };
+`

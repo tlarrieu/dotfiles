@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,13 +16,13 @@ import (
 func sent(t *testing.T, answer string) *[]string {
 	t.Helper()
 	var calls []string
-	was := call
-	call = func(_ context.Context, tool string, args any) (string, error) {
+	was := Call
+	Call = func(_ context.Context, tool string, args any) (string, error) {
 		b, _ := json.Marshal(args)
 		calls = append(calls, tool+" "+string(b))
 		return answer, nil
 	}
-	t.Cleanup(func() { call = was })
+	t.Cleanup(func() { Call = was })
 	return &calls
 }
 
@@ -38,44 +37,6 @@ func home(t *testing.T) string {
 	_ = os.MkdirAll(h+"/state/linear", 0o755)
 	_ = os.WriteFile(h+"/state/linear/users.json", []byte(`{"u1":"ada"}`+"\n"), 0o644)
 	return h
-}
-
-// Each asks the portal word for word what the old script asked (testdata
-// recorded from it).
-func TestPortalCalls(t *testing.T) {
-	home(t)
-	ctx := context.Background()
-	text := "Quote \"this\", it's <b>\\n</b>\ttab\nline, $HOME `x` ${y}"
-	for i, c := range []struct {
-		fn   string
-		args []string
-		run  func() (string, error)
-	}{
-		{"linear_issue", []string{"ABC-1"}, func() (string, error) { return Issue(ctx, "ABC-1") }},
-		{"linear_save", []string{"ABC-1", `{"state": "s1", "addLabels": ["Bug"]}`}, func() (string, error) {
-			return Save(ctx, "ABC-1", `{"state": "s1", "addLabels": ["Bug"]}`)
-		}},
-		{"linear_comment", []string{"ABC-1", text}, func() (string, error) { return Comment(ctx, "ABC-1", text, "") }},
-		{"linear_comment", []string{"ABC-1", text, "c9"}, func() (string, error) { return Comment(ctx, "ABC-1", text, "c9") }},
-		{"linear_edit_comment", []string{"c9", text}, func() (string, error) { return EditComment(ctx, "c9", text) }},
-		{"linear_labels", []string{"Tax Connect"}, func() (string, error) { return Labels(ctx, "Tax Connect") }},
-		{"linear_members", []string{"Support"}, func() (string, error) { return Members(ctx, "Support") }},
-		{"linear_states", []string{"Support"}, func() (string, error) { return States(ctx, "Support") }},
-	} {
-		want := golden(t, fmt.Sprintf("%d-%s", i, c.fn))
-		calls := sent(t, "{}")
-		if _, err := c.run(); err != nil {
-			t.Fatalf("%s: %v", c.fn, err)
-		}
-		var g, w struct{ Code string }
-		gt, gj, _ := strings.Cut((*calls)[0], " ")
-		wt, wj, _ := strings.Cut(want, " ")
-		_ = json.Unmarshal([]byte(gj), &g)
-		_ = json.Unmarshal([]byte(wj), &w)
-		if gt != wt || g.Code != w.Code || g.Code == "" {
-			t.Errorf("%s %q: %s\n%s\nwant: %s\n%s", c.fn, c.args, gt, g.Code, wt, w.Code)
-		}
-	}
 }
 
 // Issue: the usernames found kept (with those known), not printed
@@ -119,16 +80,6 @@ func TestAcknowledge(t *testing.T) {
 	}
 }
 
-// golden: testdata/<name>.golden, what the old shell version gave.
-func golden(t *testing.T, name string) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", name+".golden"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
-
 // A long answer comes packed; one cut off is told, not taken for one that
 // makes no sense
 func TestLongAnswer(t *testing.T) {
@@ -163,7 +114,7 @@ func TestDescribe(t *testing.T) {
 	home(t)
 	calls := sent(t, "Look: ![](https://uploads.linear.app/a/b?signature=new)\r\nthere\n")
 	was := "Look: ![](https://uploads.linear.app/a/b?signature=old)\nthere"
-	if _, err := Describe(context.Background(), "ABC-1", `{"description": "New"}`, was); err != nil || len(*calls) != 2 || !strings.Contains((*calls)[1], "save_issue") {
+	if _, err := Describe(context.Background(), "ABC-1", `{"description": "New"}`, was); err != nil || len(*calls) != 2 || !strings.Contains((*calls)[1], "UpdateIssue") {
 		t.Errorf("%v %q", err, *calls)
 	}
 	if _, err := Describe(context.Background(), "ABC-1", `{"description": "New"}`, "Else"); err == nil || len(*calls) != 3 {

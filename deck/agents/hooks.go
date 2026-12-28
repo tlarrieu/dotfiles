@@ -133,10 +133,14 @@ var (
 	writeMethod = regexp.MustCompile(`(?i)(-X|--method)[ =]*(POST|PATCH|PUT|DELETE)\b`)
 	getMethod   = regexp.MustCompile(`(?i)(-X|--method)[ =]*GET\b`)
 	apiFields   = regexp.MustCompile(` (-f|-F|--field|--raw-field|--input)[ =]`)
-	linearWrite = regexp.MustCompile(`linear_mcp_server_(save|create|update|delete)_`)
+	linearWrite = regexp.MustCompile(`linear_mcp_server_` + linearVerbs)
 	ticketID    = regexp.MustCompile(`\b[A-Z][A-Z0-9]{1,9}-[0-9]+\b`)
-	linearTool  = regexp.MustCompile(`(?i)^mcp__.*linear.*_(save|create|update|delete)_`)
+	linearTool  = regexp.MustCompile(`(?i)^mcp__.*linear.*_(?-i:` + linearVerbs + `)`)
 )
+
+// linearVerbs: how Linear's tools that change something start: its MCP
+// server's (UpdateIssue), other ones' (save_issue)
+const linearVerbs = `(?:(?:save|create|update|delete)_|(?:Update|BulkUpdate|Create|Delete|Restore|Merge|Post|Edit|Resolve)[A-Z])`
 
 // changeKind: what a tool call changed: push, github or linear; "" for
 // nothing. what: its command or code, or a Linear tool's input, for the

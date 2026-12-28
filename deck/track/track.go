@@ -21,7 +21,6 @@ import (
 
 	"deck/files"
 	"deck/github"
-	"deck/linear"
 	"deck/sentry"
 	"deck/settings"
 	"deck/source"
@@ -32,7 +31,6 @@ var Trackers = map[string]func(t *T, args []string) int{}
 // Tests: fake ones
 var (
 	gitHub    = github.Default
-	linearJS  = linear.JS
 	newSentry = sentry.New
 )
 

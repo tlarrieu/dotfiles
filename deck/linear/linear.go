@@ -25,14 +25,13 @@ import (
 	"deck/source"
 )
 
-// JS: code (an async arrow function) run in the portal, with p() at hand to
-// read a Linear tool's answer; what it returns, as JSON (a string: as it
-// is). The portal cuts an answer off past 24000 characters: a long one comes
-// packed (gzip, base64), a third of its size or so.
+// JS: code (an async arrow function) run in the portal, toolsJS at hand; what
+// it returns, as JSON (a string: as it is). The portal cuts an answer off past
+// 24000 characters: a long one comes packed (gzip, base64), a third of its
+// size or so.
 func JS(ctx context.Context, code string) (string, error) {
-	code = "async () => { const p = x => Array.isArray(x) ? JSON.parse(x[0].text) : (typeof x === 'string' ? JSON.parse(x) : x); return await (" +
-		packJS + ")(await (" + code + ")()); }"
-	out, err := call(ctx, "portal_codemode_execute", map[string]string{"code": code})
+	code = "async () => {" + toolsJS + "  return await (" + packJS + ")(await (" + code + ")()); }"
+	out, err := Call(ctx, "portal_codemode_execute", map[string]string{"code": code})
 	if err != nil {
 		return out, err
 	}
@@ -72,18 +71,8 @@ func unpack(out string) (string, error) {
 	return string(text), nil
 }
 
-// call: a tool of the portal called (tests: their own)
-var call = mcp.Call
-
-// mineJS: whether a comment is mine, by its author's id, else name; me is
-// get_user's answer for me; null: none.
-const mineJS = `
-  const mineOf = me => c => {
-    const author = (c.author && c.author.id) || c.authorId;
-    if (!me) return false;
-    if (author) return !!me.id && author === me.id;
-    return !!c.author && !!c.author.name && c.author.name === me.name;
-  };`
+// Call: a tool of the portal called (tests: their own)
+var Call = mcp.Call
 
 // usersFile: Linear's usernames (displayName) by user id.
 func usersFile() string { return filepath.Join(source.StateHome(), "linear", "users.json") }
@@ -101,25 +90,20 @@ func Issue(ctx context.Context, id string) (string, error) {
 	}
 	out, err := JS(ctx, `async () => {
     const id = `+jq.Lit(id)+`, known = `+known+`;
-    const [issue, comments, me] = await Promise.all([
-      codemode.linear_mcp_server_get_issue({id, includeRelations: true}).then(p),
-      codemode.linear_mcp_server_list_comments({issueId: id, limit: 20, orderBy: 'createdAt'}).then(p),
-      codemode.linear_mcp_server_get_user({query: 'me'}).then(p).catch(() => null)]);
-    // Mine (see mineJS): deck lands on what waits on me
-    `+mineJS+`
-    const mine = mineOf(me);
+    const [told, talk, me] = await Promise.all([issue(id, {...LINKS, description: true, relations: true}),
+      commentsOf([id]), whoami().catch(() => null)]);
     // Their authors' usernames (a comment tells their id and name alone):
     // to mention them, of the ticket's team or not (see deck's mentionsFor).
     // Those known (see usersFile) not asked again; those asked
     // told back (found), to keep
-    const list = (comments.comments || comments).slice().reverse();
-    const ids = [...new Set(list.map(c => c.author && c.author.id).filter(Boolean))].filter(id => !(id in known));
-    const found = Object.fromEntries((await Promise.all(ids.map(id =>
-      codemode.linear_mcp_server_get_user({query: id}).then(p).catch(() => null))))
-      .filter(u => u && u.displayName).map(u => [u.id, u.displayName]));
+    const comments = (talk[told.id] || []).slice(-20);
+    const ids = [...new Set(comments.filter(c => c.author.type === 'User').map(c => c.author.id))].filter(id => !(id in known));
+    const users = await retrieve('User', ids, {displayName: true}).catch(() => []);
+    const found = Object.fromEntries(users.filter(u => u.displayName).map(u => [u.id, u.displayName]));
     const names = {...known, ...found};
-    return {issue, found, comments: list.map(c => ({...c, mine: mine(c),
-      author: c.author && {...c.author, displayName: names[c.author.id] || null}}))};
+    // Mine: deck lands on what waits on me
+    return {issue: told, found, comments: comments.map(c => ({...c, mine: !!me && c.author.id === me.id,
+      author: {...c.author, displayName: names[c.author.id] || null}}))};
   }`)
 	if err != nil {
 		return out, err
@@ -156,8 +140,23 @@ func Save(ctx context.Context, id, fields string) (string, error) {
 		return "", errors.New("not a JSON object: " + fields)
 	}
 	return JS(ctx, `async () => {
-    const saved = p(await codemode.linear_mcp_server_save_issue({...`+compact.String()+`, id: `+jq.Lit(id)+`}));
-    return saved.identifier || saved.id || true;
+    const {state, assignee, delegate, project, addLabels = [], removeLabels = [], ...fields} = `+compact.String()+`;
+    const id = `+jq.Lit(id)+`, now = await issue(id);
+    const ref = id => id === undefined ? undefined : id && {id};
+    // By id, one's name being any team's, any group's. (issueOf tells names alone)
+    const add = async name => {
+      const {labels} = await ask('ListIssueLabels', {view: {type: 'Team', team: {id: now.teamId}}, name, select: every('id', 'name')});
+      if (!labels.length) throw new Error('no label ' + name);
+      return labels[0].id;
+    };
+    const has = removeLabels.length ? items((await retrieve('Issue', [now.uuid], {labels: true}))[0].labels) : [];
+    const ids = {add: await Promise.all(addLabels.map(add)),
+      remove: has.filter(l => removeLabels.includes(own(l.name))).map(l => l.id)};
+    const labels = Object.entries(ids).filter(([, ids]) => ids.length).map(([type, ids]) => ({type, ids}));
+    const args = {issue: {id: now.uuid}, ...fields, state: ref(state), delegate: ref(delegate), project: ref(project),
+      assignee: ref(assignee === 'me' ? (await whoami()).id : assignee), labels: labels.length ? labels : undefined};
+    await ask('UpdateIssue', Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined)));
+    return now.id;
   }`)
 }
 
@@ -165,8 +164,7 @@ func Save(ctx context.Context, id, fields string) (string, error) {
 // edit would be lost
 func Describe(ctx context.Context, id, fields, was string) (string, error) {
 	now, err := JS(ctx, `async () => {
-    const issue = p(await codemode.linear_mcp_server_get_issue({id: `+jq.Lit(id)+`}));
-    return issue.description || '';
+    return (await issue(`+jq.Lit(id)+`, {description: true})).description || '';
   }`)
 	if err != nil {
 		return "", err
@@ -187,30 +185,62 @@ func unsigned(description string) string {
 // Comment: parent: its thread's first comment's id
 func Comment(ctx context.Context, id, body, parent string) (string, error) {
 	return JS(ctx, `async () => {
-    const args = {issueId: `+jq.Lit(id)+`, body: `+jq.Lit(body)+`};
     const parent = `+jq.Lit(parent)+`;
-    if (parent) args.parentId = parent;
-    const saved = p(await codemode.linear_mcp_server_save_comment(args));
-    return saved.id || true;
+    const target = parent ? {type: 'Comment', id: parent} : {type: 'Issue', id: (await issue(`+jq.Lit(id)+`)).uuid};
+    await ask('PostComment', {target, body: `+jq.Lit(tagged(body))+`});
+    return true;
   }`)
 }
 
 func EditComment(ctx context.Context, id, body string) (string, error) {
 	return JS(ctx, `async () => {
-    const saved = p(await codemode.linear_mcp_server_save_comment({id: `+jq.Lit(id)+`, body: `+jq.Lit(body)+`}));
-    return saved.id || true;
+    await ask('EditComment', {comment: {id: `+jq.Lit(id)+`}, body: `+jq.Lit(tagged(body))+`});
+    return true;
   }`)
 }
 
+// mention: @username, code left alone (its first alternatives)
+var mention = regexp.MustCompile("(?s)```.*?```|`[^`\n]*`|(^|[\\s(\\[{\"'])@([\\pL\\d_-]+(?:\\.[\\pL\\d_-]+)*)")
+
+// tagged: body, the @username it tells as Linear's tags: as text, they would
+// mention no one. One unknown (see usersFile, the members deck lists): as is
+func tagged(body string) string {
+	if !strings.Contains(body, "@") {
+		return body
+	}
+	ids := map[string]string{}
+	lists, _ := filepath.Glob(filepath.Join(source.StateHome(), "linear", "members", "*"))
+	for _, list := range lists {
+		b, _ := os.ReadFile(list)
+		for l := range strings.Lines(string(b)) {
+			if f := strings.Split(strings.TrimSpace(l), "\t"); len(f) > 3 && f[3] != "-" { // id, name, whose, username
+				ids[f[3]] = f[0]
+			}
+		}
+	}
+	known := map[string]string{}
+	if b, err := os.ReadFile(usersFile()); err == nil {
+		_ = json.Unmarshal(b, &known)
+	}
+	for id, name := range known {
+		ids[name] = id
+	}
+	return mention.ReplaceAllStringFunc(body, func(m string) string {
+		if f := mention.FindStringSubmatch(m); ids[f[2]] != "" {
+			return f[1] + `<user id="` + ids[f[2]] + `" notify />`
+		}
+		return m
+	})
+}
+
 // Labels: the team's own and the workspace's, a line each, groups left out
-func Labels(ctx context.Context, team string) (string, error) {
+func Labels(ctx context.Context, name string) (string, error) {
 	return JS(ctx, `async () => {
-    const team = `+jq.Lit(team)+`, out = [];
-    for (let cursor, n = 0; n < 10; n++) {
-      const r = p(await codemode.linear_mcp_server_list_issue_labels({team, limit: 100, ...(cursor ? {cursor} : {})}));
-      out.push(...(r.labels || []).filter(l => !l.isGroup && !l.archivedAt).map(l => l.name));
-      if (!r.hasNextPage) break;
-      cursor = r.cursor;
+    const view = {type: 'Team', team: {id: (await team(`+jq.Lit(name)+`)).id}}, out = [];
+    for (let n = 0; n < 40; n++) {
+      const r = await ask('ListIssueLabels', {view, limit: 50, skip: out.length, select: {name: true}}); // (groups, archived ones left out)
+      out.push(...r.labels.map(l => own(l.name)));
+      if (!r.page.hasMore || !r.labels.length) break;
     }
     return [...new Set(out)].sort((a, b) => a.localeCompare(b)).join('\n'); // (a string: printed as it is)
   }`)
@@ -220,51 +250,46 @@ func Labels(ctx context.Context, team string) (string, error) {
 // them always, then the agents to delegate to (linear.agents), one a line:
 // their id, their name, yes when it's me (agent: an agent; else -), their
 // username (else -), tab separated: linear_members
-func Members(ctx context.Context, team string) (string, error) {
+func Members(ctx context.Context, name string) (string, error) {
 	agents := settings.Load().Linear.Agents
 	if agents == nil {
 		agents = []string{}
 	}
 	return JS(ctx, `async () => {
-    const team = `+jq.Lit(team)+`, agentNames = `+jq.Lit(agents)+`;
-    // Every page of them (Linear tells 50 at a time), me asked meanwhile
+    const agentNames = `+jq.Lit(agents)+`, select = every('id', 'name', 'displayName', 'email', 'role');
+    // Every page of them (the active ones alone), me asked meanwhile
     const users = async () => {
-      const out = [];
-      for (let cursor, n = 0; n < 20; n++) {
-        const r = p(await codemode.linear_mcp_server_list_users({team, limit: 250, ...(cursor ? {cursor} : {})}));
-        out.push(...(r.users || r));
-        if (!r.hasNextPage) break;
-        cursor = r.cursor;
+      const {id} = await team(`+jq.Lit(name)+`), out = [];
+      for (let n = 0; n < 20; n++) {
+        const r = await ask('ListUsers', {team: {id}, limit: 250, skip: out.length, select});
+        out.push(...r.users);
+        if (!r.page.hasMore || !r.users.length) break;
       }
       return out;
     };
     // An agent: the app user (its email Linear's apps', @oauthapp.linear.app)
     // by that name, any case (none such: left out)
-    const agent = async name => {
-      const r = p(await codemode.linear_mcp_server_list_users({query: name, limit: 50}));
-      return (r.users || r).find(u => u.name.toLowerCase() === name.toLowerCase() && (u.email || '').endsWith('@oauthapp.linear.app'));
-    };
-    const [me, all, agents] = await Promise.all([codemode.linear_mcp_server_get_user({query: 'me'}).then(p), users(),
-      Promise.all(agentNames.map(agent))]);
+    const agent = async name => (await ask('ListUsers', {query: name, limit: 50, select})).users
+      .find(u => u.name.toLowerCase() === name.toLowerCase() && (u.email || '').endsWith('@oauthapp.linear.app'));
+    const [me, all, agents] = await Promise.all([whoami(), users(), Promise.all(agentNames.map(agent))]);
     // Me always, of the team or not (a support team's ticket, say)
     if (!all.some(u => u.id === me.id)) all.unshift(me);
     const line = (u, whose) => [u.id, u.name, whose, u.displayName || '-'].join('\t');
-    return [...all.filter(u => u.isActive !== false && !u.isGuest).map(u => line(u, u.id === me.id ? 'yes' : '-')),
-      ...agents.filter(u => u && u.isActive !== false && !all.some(m => m.id === u.id)).map(u => line(u, 'agent'))]
+    return [...all.filter(u => u.role !== 'guest').map(u => line(u, u.id === me.id ? 'yes' : '-')),
+      ...agents.filter(u => u && !all.some(m => m.id === u.id)).map(u => line(u, 'agent'))]
       .join('\n'); // (a string: printed as it is)
   }`)
 }
 
 // States: a line each: id, name, type, tab separated
-func States(ctx context.Context, team string) (string, error) {
+func States(ctx context.Context, name string) (string, error) {
 	return JS(ctx, `async () => {
-    const team = `+jq.Lit(team)+`;
     const types = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled', 'duplicate'];
     const started = n => /validat|verif|\bQA\b/i.test(n) ? 3 : /review/i.test(n) ? 2 : /hold/i.test(n) ? 1 : 0;
-    const r = p(await codemode.linear_mcp_server_list_issue_statuses({team}));
-    return (r.statuses || r).slice()
-      .sort((a, b) => types.indexOf(a.type) - types.indexOf(b.type) || started(a.name) - started(b.name))
-      .map(s => [s.id, s.name, s.type].join('\t')).join('\n'); // (a string: printed as it is)
+    const {issueStates} = await team(`+jq.Lit(name)+`, {issueStates: {limit: 100, select: every('id', 'name', 'stateType')}});
+    return items(issueStates)
+      .sort((a, b) => types.indexOf(a.stateType) - types.indexOf(b.stateType) || started(a.name) - started(b.name))
+      .map(s => [s.id, s.name, s.stateType].join('\t')).join('\n'); // (a string: printed as it is)
   }`)
 }
 

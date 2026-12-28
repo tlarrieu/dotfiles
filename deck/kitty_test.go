@@ -98,7 +98,7 @@ func TestPicInMarkdown(t *testing.T) {
 		t.Errorf("back: %q", out.String())
 	}
 	// Linear's node in a description, in its tags: shown
-	node := `<linear-image>{"type":"image","attrs":{"src":"https://uploads.example.com/a?signature=y","title":"CleanShot.png","width":100}}</linear-image>`
+	node := `<linear-image quality="preview">{"type":"image","attrs":{"src":"https://uploads.example.com/a?signature=y","title":"CleanShot.png","width":100}}</linear-image>`
 	if got := markdown(node, 40, plain()); len(got) != 2 || got[0] != picMark("https://uploads.example.com/a?signature=y", 10)+placeholders(1, 10, 2)[0] {
 		t.Errorf("Linear's node:\n%q", got)
 	}

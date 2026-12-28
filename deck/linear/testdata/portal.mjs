@@ -1,0 +1,133 @@
+// A fake portal: a line in ({db, code}), the code run on that Linear, a line
+// out ({ok, calls} or {error}; calls: what changed it). As strict as Linear's
+// MCP tools on what they're asked. db: tickets told flat, by identifier
+import { createInterface } from "node:readline";
+
+const FIELDS = {
+  Issue: "id identifier title status statusType priority estimate dueDate url team project parentIssue labels createdAt startedAt completedAt updatedAt creator externalUserCreator assignee delegate cycleId description relations attachments pullRequests subIssues comments",
+  Comment: "id body createdAt resolvedAt author authorName botActor replies",
+  User: "id name displayName email role teams",
+  Team: "id name key issueStates",
+  Project: "id name url status statusType teams",
+  Cycle: "id", State: "id name stateType", Label: "id name isGroup", Link: "id title url",
+};
+const KINDS = { subIssues: "Issue", comments: "Comment", replies: "Comment", teams: "Team", issueStates: "State", attachments: "Link", pullRequests: "Link", labels: "Label" };
+const fail = why => { throw new Error("Input validation error: " + why); };
+const only = (args, ...known) => { for (const k in args) if (!known.includes(k)) fail("Unrecognized key: " + k); };
+
+const window = (all, { limit, skip = 0, offset = skip }, cap = limit) => {
+  const some = all.slice(offset, offset + Math.min(limit, cap));
+  return { page: { offset, count: some.length, totalCount: all.length, hasMore: offset + some.length < all.length }, some };
+};
+
+// The fields asked for alone; a list given a limit: windowed
+const pick = (kind, x, select) => {
+  const out = { id: x.id };
+  for (const [field, how] of Object.entries(select)) {
+    if (!FIELDS[kind].split(" ").includes(field)) fail(kind + ": unknown field " + field);
+    const v = x[field] ?? null;
+    if (how === true || !Array.isArray(v)) { out[field] = typeof v === "string" && how.limit ? v.slice(0, how.limit) : v; continue; }
+    only(how, "select", "limit", "offset");
+    if (how.limit > 250) fail(field + ": limit");
+    const shown = v.map(i => how.select ? pick(KINDS[field], i, how.select) : i);
+    if (!how.limit) { out[field] = shown; continue; }
+    const { page, some } = window(shown, { limit: how.limit, offset: how.offset });
+    out[field] = { page, items: some };
+  }
+  return out;
+};
+
+const linear = (db, calls) => {
+  const ref = (id, name) => id || name ? { id: id || "id of " + name, name } : null;
+  const kidOf = i => ({ ...present(i), subIssues: undefined });
+  const comments = id => {
+    const all = ((db.comments || {})[id] || []).map(c => ({ ...c, author: c.author && { type: "User", ...c.author } }));
+    return all.filter(c => !c.parentId).map(c => ({ ...c, replies: all.filter(r => r.parentId === c.id) }))
+      .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  };
+  const present = i => ({
+    ...i, id: "uuid-" + i.id, identifier: i.id, priority: i.priority ? i.priority.name : "No priority",
+    estimate: i.estimate == null ? null : i.estimate + " Points", team: ref(i.teamId, "Parent › " + i.team), project: ref(i.projectId, i.project),
+    parentIssue: i.parentId ? { id: "uuid-" + i.parentId, identifier: i.parentId } : null,
+    labels: (i.labels || []).map(l => ({ id: "label-" + l, name: "Kind › " + l })), creator: ref("", i.createdBy),
+    assignee: ref(i.assigneeId, i.assignee), delegate: ref("", i.delegate), comments: comments(i.id),
+    attachments: (i.attachments || []).filter(a => !a.linked), pullRequests: (i.attachments || []).filter(a => a.linked),
+    relations: (i.relations || []).map(r => ({ relationType: r.type, issue: { identifier: r.id } })),
+    get subIssues() { return db.issues.filter(k => k.parentId === i.id).map(kidOf); },
+  });
+  const days = s => Date.now() - Number(s.match(/^-P(\d+)D$/)[1]) * 24 * 3600 * 1000;
+  const holds = {
+    assignee: (i, { $is }) => $is === "current" && i.assigneeId === db.me.id,
+    statusType: (i, { $is }) => [$is].flat().includes(i.statusType),
+    updatedAt: (i, { $after }) => Date.parse(i.updatedAt) >= days($after),
+    team: (i, { $is }) => i.teamId === $is || ((db.under || {})[$is] || []).includes(i.teamId),
+    project: (i, { $is }) => $is === "missing" ? !i.projectId : i.projectId === $is,
+  };
+  const teams = db.teams || [];
+  const tools = {
+    ListIssues(a) {
+      only(a, "view", "filter", "limit", "skip", "orderBy", "select");
+      if (a.view.type !== "All" || a.limit > 50) fail("view, limit");
+      for (const k in a.filter) if (!holds[k]) fail("filter " + k);
+      const all = db.issues.filter(i => Object.entries(a.filter).every(([k, v]) => holds[k](i, v)));
+      const { page, some } = window(all, a, db.page);
+      return { page, issues: some.map(i => pick("Issue", present(i), a.select)) };
+    },
+    RetrieveEntities({ entities, selectByType, ...rest }) {
+      only(rest);
+      if (!entities.length || entities.length > 10) fail("entities");
+      const all = { Issue: db.issues.map(present), User: db.users || [] };
+      return { entities: entities.flatMap(e => all[e.type].filter(x => x.id === e.id || x.identifier === e.id)
+        .map(x => pick(e.type, x, selectByType[e.type]))) };
+    },
+    GetCurrentUser: ({ select }) => ({ user: pick("User", { ...db.me, teams: (db.me.teams || []).map(t => ({ ...t, name: "Parent › " + t.name })) }, select) }),
+    ListCycles: ({ team, selector }) => ({ cycles: selector.type === "active" && (db.cycles || {})[team.id] ? [{ id: db.cycles[team.id] }] : [] }),
+    ListProjects({ filter, select }) {
+      if (filter.members.$contains !== "current") fail("members");
+      return { projects: (db.projects || []).filter(x => !filter.statusType.$not.includes(x.status.type))
+        .map(x => pick("Project", { ...x, statusType: x.status.type, status: { id: "s", name: x.status.name } }, select)) };
+    },
+    ListTeams: ({ query, select }) => ({ teams: teams.filter(t => t.name.toLowerCase().includes(query.toLowerCase())).map(t => pick("Team", t, select)) }),
+    ListIssueLabels(a) {
+      only(a, "view", "name", "limit", "skip", "select");
+      if (a.limit > 50) fail("limit");
+      const all = (db.labels || []).filter(l => !l.team || l.team === a.view.team.id).filter(l => !a.name || l.name.split(" › ").pop().toLowerCase() === a.name.toLowerCase());
+      const { page, some } = window(all, { limit: 25, ...a }, db.page);
+      return { page, labels: some.map(l => pick("Label", l, a.select)) };
+    },
+    ListUsers(a) {
+      only(a, "team", "query", "limit", "skip", "select");
+      const all = (db.users || []).filter(u => (!a.team || u.team === a.team.id) && (!a.query || (u.name + (u.email || "")).toLowerCase().includes(a.query.toLowerCase())));
+      const { page, some } = window(all, a, db.page);
+      return { page, users: some.map(u => pick("User", u, a.select)) };
+    },
+    UpdateIssue(a) {
+      only(a, "issue", "title", "description", "priority", "state", "assignee", "delegate", "project", "labels");
+      calls.push(["UpdateIssue", a]);
+      return {};
+    },
+    PostComment(a) { only(a, "target", "body"); calls.push(["PostComment", a]); return {}; },
+    EditComment(a) { only(a, "comment", "body"); calls.push(["EditComment", a]); return {}; },
+  };
+  return new Proxy({}, {
+    get: (_, name) => async args => {
+      const tool = name.replace("linear_mcp_server_", "");
+      if (!tools[tool]) throw new Error(`Tool "${name}" not found`);
+      if ((db.down || []).includes(tool)) throw new Error(tool + " down");
+      return [{ text: JSON.stringify(tools[tool](args)) }];
+    },
+  });
+};
+
+for await (const line of createInterface({ input: process.stdin })) {
+  const { db, code } = JSON.parse(line);
+  const calls = [];
+  let out;
+  try {
+    const ok = await (new Function("codemode", "return (" + code + ")"))(linear(db, calls))();
+    out = { ok: typeof ok === "string" ? ok : JSON.stringify(ok), calls };
+  } catch (e) {
+    out = { error: String(e) };
+  }
+  process.stdout.write(JSON.stringify(out) + "\n");
+}

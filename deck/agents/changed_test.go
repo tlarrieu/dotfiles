@@ -25,6 +25,10 @@ func TestClaudeChanged(t *testing.T) {
 		{"mcp__claude_ai_Linear__save_comment", `{"issueId": "INV-3"}`, "linear INV-3"},
 		{"mcp__portal__linear_mcp_server_save_issue", `{"id": "INV-4"}`, "linear INV-4"},
 		{"mcp__linear__get_issue", `{"id": "INV-2"}`, ""},
+		{"mcp__portal__codemode_execute", `{"code": "codemode.linear_mcp_server_UpdateIssue({issue: {id: 'INV-2'}})"}`, "linear INV-2"},
+		{"mcp__portal__codemode_execute", `{"code": "codemode.linear_mcp_server_ListIssues({query: 'INV-2'})"}`, ""},
+		{"mcp__linear__PostComment", `{"target": "INV-3"}`, "linear INV-3"},
+		{"mcp__linear__RetrieveEntities", `{"id": "INV-3"}`, ""},
 	} {
 		var out bytes.Buffer
 		ClaudeChanged(strings.NewReader(`{"session_id": "s1", "tool_name": "`+c.tool+`", "tool_input": `+c.input+`}`), &out)

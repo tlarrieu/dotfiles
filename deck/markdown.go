@@ -159,25 +159,27 @@ func imageNode(node string) string {
 	var n struct {
 		Attrs struct{ Src, Alt, Title string }
 	}
-	raw := strings.TrimSuffix(strings.TrimPrefix(node, "<linear-image>"), "</linear-image>")
+	raw := strings.TrimSuffix(node[max(strings.Index(node, "{"), 0):], "</linear-image>")
 	if json.Unmarshal([]byte(raw), &n) != nil || n.Attrs.Src == "" {
 		return node
 	}
 	return "![" + cmp.Or(n.Attrs.Alt, n.Attrs.Title) + "](" + n.Attrs.Src + ")"
 }
 
-// fileNode: a file Linear embeds (<linear-embed node-type="file"> around its
-// editor's JSON node), as a link to it, its name, its size: deck can't show
+// fileNode: a file, a video Linear embeds (<linear-embed node-type="file">
+// around its editor's JSON node), as a link to it, its name, its size: deck can't show
 // it, a click opens it; not one: as is
 func fileNode(node string) string {
 	var f struct {
-		Href, Name string
+		Href, Name string // a file's
+		Src, Title string // a video's
 		Size       int64
 	}
 	raw := fileEmbed.FindStringSubmatch(node)
-	if raw == nil || json.Unmarshal([]byte(raw[1]), &f) != nil || f.Href == "" {
+	if raw == nil || json.Unmarshal([]byte(raw[1]), &f) != nil || f.Href+f.Src == "" {
 		return node
 	}
+	f.Href, f.Name = cmp.Or(f.Href, f.Src), cmp.Or(f.Name, f.Title)
 	name := strings.NewReplacer("[", "(", "]", ")").Replace(cmp.Or(strings.TrimSpace(f.Name), "file"))
 	link := gPaperclip + " [" + name + "](<" + f.Href + ">)"
 	if f.Size > 0 {
@@ -231,8 +233,8 @@ var (
 	imageSrc      = regexp.MustCompile(`\bsrc\s*=\s*"([^"]*)"`)
 	imageAlt      = regexp.MustCompile(`\balt\s*=\s*"([^"]*)"`)
 	htmlImage     = regexp.MustCompile(`(?i)<img\b[^<>]*>`)
-	jsonImage     = regexp.MustCompile(`(?:<linear-image>)?\{"type":\s*"image",\s*"attrs":\s*\{[^{}]*\}\}(?:</linear-image>)?`)
-	fileEmbed     = regexp.MustCompile(`(?s)<linear-embed\b[^<>]*\bnode-type\s*=\s*"file"[^<>]*>(.*?)</linear-embed>`)
+	jsonImage     = regexp.MustCompile(`(?:<linear-image\b[^<>]*>)?\{"type":\s*"image",\s*"attrs":\s*\{[^{}]*\}\}(?:</linear-image>)?`)
+	fileEmbed     = regexp.MustCompile(`(?s)<linear-embed\b[^<>]*\bnode-type\s*=\s*"(?:file|video)"[^<>]*>(.*?)</linear-embed>`)
 	mentionLabel  = regexp.MustCompile(`\blabel\s*=\s*"([^"]*)"`)
 	mentionHref   = regexp.MustCompile(`\bhref\s*=\s*"([^"]*)"`)
 	linearMention = regexp.MustCompile(`<[a-z]+\b[^<>]*\blabel\s*=\s*"[^"]*"[^<>]*/>`)

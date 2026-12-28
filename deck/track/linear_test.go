@@ -1,22 +1,17 @@
 package track
 
 import (
-	"bufio"
-	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
+	"deck/linear/lineartest"
 	"deck/mcp"
 )
 
@@ -28,7 +23,7 @@ type linearWorld struct {
 	db     obj
 	err    error          // the portal's, instead of an answer
 	failed string         // the calls it's of, a part of their code
-	before func()         // each answer
+	before func()         // each call
 	states map[string]any // the pull requests', on GitHub; nil: it's down
 }
 
@@ -39,56 +34,18 @@ func (r refused) Is(target error) bool { return target == mcp.ErrUnconfigured }
 
 func newLinearWorld(t *testing.T, dir string) *linearWorld {
 	t.Helper()
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("no node to run what the portal would")
-	}
-	// asdf's shims take a while, and look for their versions in HOME
-	if out, err := exec.Command(node, "-p", "process.execPath").Output(); err == nil {
-		node = strings.TrimSpace(string(out))
-	}
 	w := &linearWorld{world: newWorld(t, `{"github": {"repos": ["acme/api"]}}`), states: map[string]any{},
 		db: obj{"me": obj{"id": "u1", "name": "Me", "teams": []obj{{"id": "t1", "name": "Core", "key": "INV"}}}, "issues": []obj{}}}
 	w.dir = w.state("linear", dir)
-	cmd := exec.Command(node, "testdata/linear.mjs")
-	cmd.Stderr = os.Stderr
-	in, _ := cmd.StdinPipe()
-	out, _ := cmd.StdoutPipe()
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	answers := bufio.NewReader(out)
-	var mu sync.Mutex
-	was := linearJS
-	linearJS = func(_ context.Context, code string) (string, error) {
-		mu.Lock()
-		defer mu.Unlock()
+	lineartest.Start(t, func() any { return w.db }, func(code string) error {
 		if w.err != nil && strings.Contains(code, w.failed) {
-			return "", w.err
-		}
-		if err := json.NewEncoder(in).Encode(obj{"db": w.db, "code": code}); err != nil {
-			return "", err
-		}
-		line, err := answers.ReadBytes('\n')
-		if err != nil {
-			return "", err
-		}
-		var said struct {
-			OK    string
-			Error string
-		}
-		if err := json.Unmarshal(line, &said); err != nil {
-			return "", err
-		}
-		if said.Error != "" {
-			return "", errors.New("mcp-portal: " + said.Error)
+			return w.err
 		}
 		if w.before != nil {
 			w.before()
 		}
-		return said.OK, nil
-	}
-	t.Cleanup(func() { linearJS = was; in.Close(); _ = cmd.Wait() })
+		return nil
+	}, func(string) {})
 	w.fakeGitHub(w.serve)
 	return w
 }
@@ -135,10 +92,11 @@ func ticket(id string, but ...obj) obj {
 	return i
 }
 
+// attached: pull requests linked by GitHub's integration, others pasted
 func attached(urls ...string) obj {
 	all := []obj{}
 	for _, u := range urls {
-		all = append(all, obj{"url": u})
+		all = append(all, obj{"url": u, "linked": strings.Contains(u, "/pull/") && !strings.HasSuffix(u, "/files")})
 	}
 	return obj{"attachments": all}
 }
@@ -179,7 +137,7 @@ func TestLinearIssuesRows(t *testing.T) {
 	w.db["cycles"] = obj{"t1": "c5"}
 	w.db["issues"] = []obj{
 		ticket("INV-1", obj{"updatedAt": "2026-12-09T10:00:00.000Z", "estimate": 3, "dueDate": "2026-12-24", "project": "Billing",
-			"labels": []any{"bug", obj{"name": "api"}}, "cycleId": "c5"}),
+			"labels": []string{"bug", "api"}, "cycleId": "c5"}),
 		ticket("INV-2", obj{"updatedAt": "2026-12-08T10:00:00.000Z", "statusType": "backlog", "status": "Backlog", "startedAt": nil,
 			"priority": nil, "cycleId": "c4", "title": "Tab\there"}),
 		ticket("INV-3", obj{"updatedAt": "2026-12-07T10:00:00.000Z", "teamId": "t2", "team": "Data"}),
@@ -303,8 +261,8 @@ func TestLinearIssuesFails(t *testing.T) {
 		w.stale(r, w.dir, when, why)
 		w.same(when, r.columns("id"), "INV-1")
 	}
-	w.db["down"] = []string{"list_issues"}
-	kept("a tool failing", "list_issues down · see ")
+	w.db["down"] = []string{"ListIssues"}
+	kept("a tool failing", "ListIssues down · see ")
 	delete(w.db, "down")
 	w.err = errors.New("could not reach the portal")
 	kept("offline", "offline · retrying")

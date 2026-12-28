@@ -171,6 +171,9 @@ func TestMarkdownLinearFile(t *testing.T) {
 	if lines := markdown(file, 80, plain()); !strings.Contains(strings.Join(lines, ""), "https://uploads.example.com/f?signature=x") {
 		t.Errorf("no link: %q", lines)
 	}
+	if got := fileNode(`<linear-embed node-type="video">{"src":"https://uploads.example.com/v","title":"Demo.webm","size":1500000}</linear-embed>`); got != gPaperclip+" [Demo.webm](<https://uploads.example.com/v>) · 1.5 MB" {
+		t.Errorf("a video: %q", got)
+	}
 	if got := fileNode(`<linear-embed node-type="file">{"name":"x.pdf"}</linear-embed>`); !strings.Contains(got, "x.pdf\"}") {
 		t.Errorf("no href: %q", got)
 	}
