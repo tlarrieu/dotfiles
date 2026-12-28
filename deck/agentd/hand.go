@@ -189,7 +189,8 @@ func thaw(f handedAgent) (*agent, error) {
 	_ = a.stdout.SetReadDeadline(time.Time{})
 	a.run()
 	a.mu.Lock()
-	a.look() // what the program before us may not have known to
+	a.ask(ad.hello()) // its options again: the program before us may have kept less of them
+	a.look()          // what it may not have known to
 	if a.info.Window == 0 {
 		a.measure()
 	}

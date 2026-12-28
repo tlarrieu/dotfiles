@@ -309,9 +309,9 @@ func TestClaudeSettings(t *testing.T) {
 		return e[0]
 	}
 	e := read(`{"type":"control_response","response":{"subtype":"success","request_id":"deck-1","response":{"current_permission_mode":"default",
-		"commands":[{"name":"compact","description":"Free up","argumentHint":"[what to keep]"},{"name":"__x"},{"name":"agents","description":"(removed) y"},{"name":"color"}],
+		"commands":[{"name":"compact","description":"Free up","argumentHint":"[what to keep]","aliases":["shrink"]},{"name":"__x"},{"name":"agents","description":"(removed) y"},{"name":"color"}],
 		"models":[{"value":"default","displayName":"Default","resolvedModel":"m1"}]}}}`)
-	if e.Kind != controlled || e.Mode != "default" || len(e.Options.Commands) != 1 || e.Options.Commands[0].Hint != "[what to keep]" || e.Options.Models[0].Is != "m1" {
+	if e.Kind != controlled || e.Mode != "default" || len(e.Options.Commands) != 1 || e.Options.Commands[0].Hint != "[what to keep]" || strings.Join(e.Options.Commands[0].Aliases, " ") != "shrink" || e.Options.Models[0].Is != "m1" {
 		t.Errorf("greeted: %+v %+v", e, e.Options)
 	}
 	if e := read(`{"type":"control_response","response":{"subtype":"error","request_id":"deck-2","error":"no such model"}}`); !e.Failed || e.Text != "no such model" || e.ToolID != "deck-2" {
@@ -388,6 +388,42 @@ func TestClaudeClearedResumed(t *testing.T) {
 			t.Errorf("listed: %+v", a)
 		}
 	}
+}
+
+// Handed over, its options are asked again: a new build may read more of them.
+func TestClaudeGreetedAgain(t *testing.T) {
+	if apart(t) {
+		return
+	}
+	w := newWorld(t)
+	w.fakeClaude(`#!/bin/bash
+n=0
+while read -r l; do
+  id=$(grep -o 'deck-[0-9]*' <<<"$l" | head -1)
+  case $l in
+  *initialize*) n=$((n+1))
+    echo '{"type":"control_response","response":{"subtype":"success","request_id":"'$id'","response":{"commands":[{"name":"clear","aliases":["greeting'$n'"]}]}}}' ;;
+  esac
+done
+`)
+	w.daemon()
+	id, err := w.cli("spawn", "--harness", "claude")
+	if err != nil {
+		t.Fatal(id)
+	}
+	told := func(alias string) {
+		t.Helper()
+		c := w.client()
+		w.until(alias, func() bool {
+			o := w.ask(c, Request{Do: "options", Agent: id}).Options
+			return o != nil && len(o.Commands) == 1 && strings.Join(o.Commands[0].Aliases, " ") == alias
+		})
+	}
+	told("greeting1")
+	if out, err := w.cli("upgrade"); err != nil {
+		t.Fatalf("upgrade: %s", out)
+	}
+	told("greeting2")
 }
 
 // Its context, asked once it's up, then as its messages tell (a subagent's

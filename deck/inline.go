@@ -89,7 +89,7 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 		if state, ok := m.agentState(session); ok {
 			queued = state == "running"
 		}
-		m.pending[session] = append(m.pending[session], pendingPrompt{id: id, text: strings.TrimSpace(draft.Text), at: time.Now(), queued: queued})
+		m.pending[session] = append(m.pending[session], pendingPrompt{id: id, text: a.unaliased(strings.TrimSpace(draft.Text)), at: time.Now(), queued: queued})
 		m.dropDraft(session)
 		key := syncKey(r)
 		sh := m.sh
@@ -108,9 +108,9 @@ func (m *model) openInline(r *board.Row, session, dir string, queued bool) tea.C
 			}
 			var all commandsMsg
 			for _, c := range o.Options.Commands {
-				all = append(all, skill{c.Value, c.About, c.Hint})
+				all = append(all, skill{c.Value, c.About, c.Hint, c.Aliases})
 			}
-			return askMsg{a, append(all, skill{"mode", "Set its permission mode (shift+tab: the next one)", ""}, skill{"cost", "What its session cost, by model", ""})}
+			return askMsg{a, append(all, skill{name: "mode", description: "Set its permission mode (shift+tab: the next one)"}, skill{name: "cost", description: "What its session cost, by model"})}
 		})
 	}
 	return cmd

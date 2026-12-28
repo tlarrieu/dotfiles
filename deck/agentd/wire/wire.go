@@ -106,6 +106,8 @@ type Choice struct {
 	About string `json:"about,omitempty"`
 	Hint  string `json:"hint,omitempty"` // a command's: what it takes ("[pr-number]")
 	Is    string `json:"is,omitempty"`
+	// a command's other names: sent by one, its transcript has it by Value
+	Aliases []string `json:"aliases,omitempty"`
 	// a model's: the efforts it takes; none: it has no such thing
 	Efforts []string `json:"efforts,omitempty"`
 }

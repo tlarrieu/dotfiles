@@ -405,6 +405,47 @@ func TestPromptsRead(t *testing.T) {
 	}
 }
 
+// By another of its names, shown as its transcript has it, so taken once there
+func TestCommandAliasSent(t *testing.T) {
+	m, s := demoModel(t)
+	resize(m, 160, 40)
+	pick(t, m, "api")
+	press(m, "i")
+	m.ask.skills = []skill{{name: "newer"}, {name: "clear", aliases: []string{"reset", "new"}}, {name: "reset"}}
+	typed(m, "/new")
+	if got := m.ask.shown(); len(got) != 2 || got[0].name != "clear" {
+		t.Errorf("listed: %+v", got)
+	}
+	for text, want := range map[string]string{"/new": "/clear", "/new a name": "/clear a name", "/reset": "/reset", "/news": "/news", "new": "new"} {
+		if got := m.ask.unaliased(text); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+	typed(m, " a name")
+	press(m, "enter")
+	if got := s.last(s.called); got != "agent_prompt 1 /new a name" {
+		t.Fatalf("called %q", got)
+	}
+	if !shown(m, gPrompt+" /clear a name") {
+		t.Errorf("not shown as /clear:\n%s", screen(m))
+	}
+	m.promptsRead("1", []readPrompt{{text: "/clear a name"}})
+	if len(m.pending["1"]) != 0 || shown(m, "sending") {
+		t.Errorf("pending still, read: %+v", m.pending["1"])
+	}
+	press(m, "i")
+	m.ask.skills = []skill{{name: "clear", aliases: []string{"reset", "new"}}}
+	typed(m, "/new")
+	press(m, "enter") // picked in the list
+	if got := s.last(s.called); got != "agent_prompt 1 /clear" {
+		t.Fatalf("called %q", got)
+	}
+	m.promptsRead("1", []readPrompt{{text: "/clear"}})
+	if len(m.pending["1"]) != 0 || shown(m, "sending") {
+		t.Errorf("pending still, read: %+v", m.pending["1"])
+	}
+}
+
 // A failed send drops its own pending turn (another sent meanwhile is kept)
 // and comes back as a draft, before any draft kept since.
 func TestPromptSendFails(t *testing.T) {

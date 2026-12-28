@@ -42,6 +42,7 @@ type confirmOr struct {
 type skill struct {
 	name, description string
 	hint              string // "[pr-number]"; "": not told
+	aliases           []string
 }
 
 type ask struct {
@@ -537,7 +538,7 @@ func (m *model) openAsk(heading, dir string, submit func(string) tea.Cmd) tea.Cm
 		for _, l := range strings.Split(out, "\n") {
 			if name, desc, ok := strings.Cut(l, "\t"); ok && name != "" {
 				desc, hint, _ := strings.Cut(desc, "\t")
-				skills = append(skills, skill{name, desc, hint})
+				skills = append(skills, skill{name: name, description: desc, hint: hint})
 			}
 		}
 		return askMsg{a, skillsMsg(skills)}
@@ -630,7 +631,7 @@ func (a *ask) shown() []skill {
 	word := strings.ToLower(strings.TrimPrefix(v, "/"))
 	var out []skill
 	for _, s := range a.skills {
-		if strings.Contains(strings.ToLower(s.name), word) {
+		if strings.Contains(strings.ToLower(s.name), word) || slices.ContainsFunc(s.aliases, func(n string) bool { return strings.HasPrefix(n, word) }) {
 			out = append(out, s)
 		}
 	}
@@ -638,13 +639,33 @@ func (a *ask) shown() []skill {
 		switch name := strings.ToLower(s.name); {
 		case name == word:
 			return 0
-		case strings.HasPrefix(name, word):
+		case slices.Contains(s.aliases, word):
 			return 1
+		case strings.HasPrefix(name, word):
+			return 2
 		}
-		return 2
+		return 3
 	}
 	slices.SortStableFunc(out, func(a, b skill) int { return rank(a) - rank(b) })
 	return out
+}
+
+// unaliased: text, its command by its own name (/new: /clear), as its
+// transcript will have it.
+func (a *ask) unaliased(text string) string {
+	word, args, spaced := strings.Cut(text, " ")
+	name, ok := strings.CutPrefix(word, "/")
+	if !ok || slices.ContainsFunc(a.skills, func(s skill) bool { return s.name == name }) {
+		return text
+	}
+	i := slices.IndexFunc(a.skills, func(s skill) bool { return slices.Contains(s.aliases, name) })
+	if i < 0 {
+		return text
+	}
+	if spaced {
+		args = " " + args
+	}
+	return "/" + a.skills[i].name + args
 }
 
 func (m *model) askKey(msg tea.KeyMsg) tea.Cmd {
