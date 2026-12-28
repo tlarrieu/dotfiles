@@ -19,7 +19,7 @@ func (m *model) lit(line string, selected bool) string {
 	return highlight(line, m.filterWords(), under)
 }
 
-func (m *model) filterWords() []string { return strings.Fields(lower(m.filter.Value())) }
+func (m *model) filterWords() []string { return parseTerms(m.filter.Value()).lit() }
 
 func matched(text []rune, words []string) []bool {
 	low := make([]rune, len(text))

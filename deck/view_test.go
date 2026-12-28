@@ -87,9 +87,9 @@ func TestPickerStaysPut(t *testing.T) {
 	lines := strings.Split(frame, "\n")
 	found := false
 	for n, l := range lines {
-		if i := strings.Index(l, gTelescope); i >= 0 { // its bar's: a space in
+		if i := strings.Index(l, gTelescope); i >= 0 { // its bar's: two spaces in
 			found = true
-			if left := w(l[:i]) - 1; left != m.width-left-bw && left != m.width-left-bw-1 {
+			if left := w(l[:i]) - 2; left != m.width-left-bw && left != m.width-left-bw-1 {
 				t.Errorf("not centered: %d left of %d, in %d", left, bw, m.width)
 			}
 			if n != len(lines)-1-lipgloss.Height(m.viewPicker(m.width))+1 { // the bar's middle line

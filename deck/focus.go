@@ -341,11 +341,11 @@ func (m *model) pickFile(r *board.Row) {
 		switch { // told before its name, after its icon: found by the word too
 		case s.faded || s.top < 0:
 			it.glyph += dim.Render("(noise) ")
-			it.find += " noise"
+			it.find += "\nnoise"
 			noisy = append(noisy, it)
 		case s.viewed:
 			it.glyph += dim.Render("(viewed) ")
-			it.find += " viewed"
+			it.find += "\nviewed"
 			viewed = append(viewed, it)
 		default:
 			read = append(read, it)

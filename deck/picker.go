@@ -29,7 +29,7 @@ type picker struct {
 	filter textinput.Model
 	sel    int      // index into shown()
 	was    []bool   // each item checked at first
-	search []string // each item's label and note, lowered
+	search []string // each item's label, note and find, lowered, a line each
 	// Fixed as it filters, so that it stays put, centered.
 	natural, body int
 	onDone        func(chosen []pickItem) tea.Cmd
@@ -49,7 +49,7 @@ type pickItem struct {
 	value   string // what it stands for (an id), else its label
 	dir     string // dimmed, in italics; cut first.
 	note    string
-	find    string // matched as typed too, not shown (a team's slug)
+	find    string // matched as typed too, not shown (a team's slug); a line each
 	group   string // its header; "" for none. A group's items stay together, at the first's place.
 	checked bool
 	rare    bool // shown only once something's typed (or checked)
@@ -68,7 +68,7 @@ func newPicker(about *board.Row, title string, items []pickItem, multi bool, onD
 	}
 	search := make([]string, len(items))
 	for i, it := range items {
-		search[i] = lower(it.label + " " + it.note + " " + it.find)
+		search[i] = lower(it.label + "\n" + it.note + "\n" + it.find)
 	}
 	p := &picker{about: rowKey(about), title: title, items: items, multi: multi, filter: f, was: was, search: search, onDone: onDone}
 	p.size()
@@ -111,7 +111,7 @@ const pickerMin = 50
 const pickerRows = 10
 
 func (p *picker) size() {
-	n := max(w(p.title), w(" "+gTelescope+"  "+p.count(len(p.items))+" "), w("  Nothing matches"))
+	n := max(w(p.title), w(promptLead(gTelescope)+p.count(len(p.items))+" "), w("  Nothing matches"))
 	var groups []string
 	rare := 0
 	for _, it := range p.items {
@@ -209,12 +209,8 @@ func (p *picker) changed() bool {
 	return false
 }
 
-func hasWords(text string, words []string) bool {
-	return !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(text, word) })
-}
-
 func (p *picker) shown() []int {
-	words := strings.Fields(lower(p.filter.Value()))
+	typed := parseTerms(p.filter.Value())
 	var groups []string
 	checked, rest := map[string][]int{}, map[string][]int{}
 	for i, it := range p.items {
@@ -223,10 +219,10 @@ func (p *picker) shown() []int {
 			groups = append(groups, g)
 		}
 		switch {
-		case !hasWords(p.search[i], words):
+		case !typed.match(p.search[i]):
 		case p.multi && it.checked:
 			checked[g] = append(checked[g], i)
-		case it.rare && len(words) == 0:
+		case it.rare && len(typed.with) == 0:
 		default:
 			rest[g] = append(rest[g], i)
 		}
@@ -326,8 +322,8 @@ func (m *model) viewPicker(width int) string {
 	count := p.count(len(shown))
 	t := barTones
 	bar := fg(t.ink).Background(lipgloss.Color(t.dark))
-	value := typedIn(p.filter.Value(), p.filter.Position(), inner-6-w(count))
-	head := " " + gTelescope + "  " + value
+	lead := promptLead(gTelescope)
+	head := lead + typedTerms(p.filter.Value(), p.filter.Position(), max(inner-w(lead)-w(count)-2, 1))
 	if count != "" {
 		head += strings.Repeat(" ", max(inner+1-w(head)-w(count), 0)) + count
 	}
@@ -421,6 +417,19 @@ func (m *model) viewPicker(width int) string {
 	p.hits = append([]int{-1, -1}, p.hits...)
 	blank := shade(strings.Repeat(" ", inner+2), inner+2, bar)
 	return strings.Join(append([]string{blank, lines[0], blank}, lines[1:]...), "\n")
+}
+
+// promptLead: a prompt's glyph, off its box's border, before what's typed
+func promptLead(glyph string) string { return "  " + glyph + "  " }
+
+const termsHint = "!not  ^start  end$"
+
+// typedTerms: typedIn for a filter; empty, how to anchor or negate its words.
+func typedTerms(value string, at, room int) string {
+	if value == "" && w(termsHint) < room {
+		return typedIn("", 0, room) + " " + dim.Render(termsHint)
+	}
+	return typedIn(value, at, room)
 }
 
 // typedIn: too long, its end stays in sight.

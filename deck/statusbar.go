@@ -197,8 +197,12 @@ func (m *model) typedBox() []string {
 	}
 	inner := max(min(typedWide, m.width-8), 1)
 	bar := fg(barTones.ink).Background(lipgloss.Color(barTones.dark))
-	lead := " " + glyph + "  "
-	line := lead + typedIn(in.Value(), in.Position(), max(inner-w(lead)-w(count)-2, 1))
+	lead := promptLead(glyph)
+	typed := typedTerms
+	if m.search.typing {
+		typed = typedIn
+	}
+	line := lead + typed(in.Value(), in.Position(), max(inner-w(lead)-w(count)-2, 1))
 	line += strings.Repeat(" ", max(inner+1-w(line)-w(count), 0)) + count
 	blank := shade(strings.Repeat(" ", inner+2), inner+2, bar)
 	return []string{blank, shade(pad(line, inner+2), inner+2, bar), blank}

@@ -495,7 +495,7 @@ func (m *model) list(hold bool) {
 			keep = r.Twin.Key
 		}
 	}
-	words := strings.Fields(lower(m.filter.Value()))
+	typed := parseTerms(m.filter.Value())
 	// The rows a child alone matches under are listed too: under no header,
 	// it wouldn't be drawn
 	shown := map[*board.Row]bool{}
@@ -505,7 +505,7 @@ func (m *model) list(hold bool) {
 	for _, r := range m.rows {
 		ok := (m.mode == projectsMode) == (r.Group == board.Projects) &&
 			(m.mode != nextMode || r.NeedsMe) && (m.mode != projectsMode || !ticketOf(r, "me")) &&
-			hasWords(r.Search, words)
+			typed.match(r.Search)
 		if ok && !m.showDone && (closedTicket(r) || m.mode == projectsMode && takenTicket(r)) {
 			folded = append(folded, r)
 			ok = false

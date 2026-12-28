@@ -1681,7 +1681,7 @@ func TestRequestReviews(t *testing.T) {
 			shown = append(shown, l)
 		}
 	}
-	want := []string{gTelescope, "reviewers on acme/api#4127",
+	want := []string{gTelescope + "   " + termsHint, "reviewers on acme/api#4127",
 		"Teams", gHexagon + " Invoicing", gHexagon + " Billing - Back-End only",
 		"People", gHexagonChecked + " Bob", gHexagonChecked + " out", "Bots", gHexagon + " robo",
 		"type to find 3 others"}

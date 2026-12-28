@@ -224,3 +224,36 @@ func TestPickerNoBlankUnder(t *testing.T) {
 		t.Errorf("fixed choices: %q right at the edge", got)
 	}
 }
+
+// !word leaves out what has it, alone or with others; a "!" alone, nothing
+func TestPickerNegativeFilter(t *testing.T) {
+	p := newPicker(nil, "file", []pickItem{
+		{label: "user.rb", find: "app/models/user.rb"},
+		{label: "user_spec.rb", find: "spec/models/user_spec.rb"},
+		{label: "bill.rb", find: "app/models/bill.rb\nviewed"},
+		{label: "users.yml", find: "config/users.yml", rare: true},
+	}, false, nil)
+	for typed, want := range map[string]string{
+		"":              "user.rb user_spec.rb bill.rb",
+		"!":             "user.rb user_spec.rb bill.rb",
+		"!spec":         "user.rb bill.rb", // the rare one: still to be typed for
+		"!SPEC !viewed": "user.rb",
+		"user !":        "user.rb user_spec.rb users.yml",
+		"user !spec":    "user.rb users.yml",
+		"!spec user":    "user.rb users.yml",
+		"!rb":           "",
+		".rb$ !_spec.":  "user.rb bill.rb",
+		"!.rb$ yml":     "users.yml",
+		"^app/":         "user.rb bill.rb",
+		"!^app/":        "user_spec.rb",
+	} {
+		p.filter.SetValue(typed)
+		var got []string
+		for _, i := range p.shown() {
+			got = append(got, p.items[i].label)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%q: %q, want %q", typed, got, want)
+		}
+	}
+}

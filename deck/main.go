@@ -44,7 +44,7 @@ func main() {
 	detail := flag.String("detail", "", "with --snapshot: the detail pane open on this tab")
 	cursor := flag.Int("cursor", 0, "with --snapshot: the selected row")
 	color := flag.Bool("color", false, "with --snapshot: keep the colors")
-	filter := flag.String("filter", "", "prefilled filter (also matches :todo, :review, :agent…)")
+	filter := flag.String("filter", "", "prefilled filter (also matches :todo, :review, :agent…; !word: not, ^word, word$: starting, ending with)")
 	demo := flag.Bool("demo", false, "fake rows, nothing read from this machine nor run")
 	projects := flag.Bool("projects", false, "open on the projects' view (p)")
 	next := flag.Bool("next", false, "open on what needs me the most (super+u)")

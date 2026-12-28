@@ -128,7 +128,7 @@ type Row struct {
 	ToEnable      []string // feature flags its note tells deployed, not enabled yet
 	Branch        string   // the branch it's on, its pull request's head. "": none known
 
-	Search string // what the filter matches: shown text and tags
+	Search string // what the filter matches: shown text and tags, a line each
 }
 
 // Label: #number, else its project
@@ -536,8 +536,8 @@ func Tag(r *Row, tags ...string) {
 	case Shipping:
 		t = append(t, ":mine", ":shipping")
 	}
-	text := strings.Join([]string{r.Label(), r.Repo, r.Title, r.Author, r.Project}, " ")
-	r.Search = strings.ToLower(text + " " + strings.Join(t, " "))
+	text := strings.Join([]string{r.Label(), r.Repo, r.Title, r.Author, r.Project}, "\n")
+	r.Search = strings.ToLower(text + "\n" + strings.Join(t, "\n"))
 }
 
 func (b *builder) agent(a source.Record) {
@@ -858,7 +858,7 @@ func (b *builder) addPlaces(parent *Row, pr string) {
 		Tag(r, ":local", ifs(r.Unpushed, ":unpushed"), ifs(r.Agent != "", ":agent"), parent.Search)
 		r.Search = strings.ReplaceAll(r.Search, ":todo", "")
 		if r.NeedsMe {
-			r.Search += " :todo"
+			r.Search += "\n:todo"
 		}
 		b.add(r, parent)
 	}
