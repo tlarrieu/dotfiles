@@ -1,7 +1,10 @@
 package linear
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -124,6 +127,34 @@ func golden(t *testing.T, name string) string {
 		t.Fatal(err)
 	}
 	return string(b)
+}
+
+// A long answer comes packed; one cut off is told, not taken for one that
+// makes no sense
+func TestLongAnswer(t *testing.T) {
+	text := strings.Repeat(`{"title": "Déclarer <b>"}`+"\n", 3000)
+	var zipped bytes.Buffer
+	z := gzip.NewWriter(&zipped)
+	_, _ = z.Write([]byte(text))
+	_ = z.Close()
+	whole := packed + base64.StdEncoding.EncodeToString(zipped.Bytes())
+	advice := "\n" + cutOff + "Response was ~7,510 tokens. Use more specific code to filter results."
+	for name, c := range map[string]struct {
+		answer, want string
+		fails        bool
+	}{
+		"packed":           {whole, text, false},
+		"short":            {`{"a":1}`, `{"a":1}`, false},
+		"cut off":          {`{"title": "annotate operatio` + advice, "", true},
+		"packed, cut off":  {whole[:len(whole)-40] + advice, "", true},
+		"packed, broken":   {whole[:len(whole)-40], "", true},
+		"told in its text": {"x" + cutOff + strings.Repeat("y", 400), "x" + cutOff + strings.Repeat("y", 400), false},
+	} {
+		sent(t, c.answer)
+		if got, err := JS(context.Background(), "async () => 1"); got != c.want || (err != nil) != c.fails {
+			t.Errorf("%s: %.80q %v", name, got, err)
+		}
+	}
 }
 
 // Refused once changed since; an uploaded file's link signed anew isn't a

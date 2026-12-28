@@ -5,9 +5,13 @@ package linear
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,11 +27,49 @@ import (
 
 // JS: code (an async arrow function) run in the portal, with p() at hand to
 // read a Linear tool's answer; what it returns, as JSON (a string: as it
-// is).
+// is). The portal cuts an answer off past 24000 characters: a long one comes
+// packed (gzip, base64), a third of its size or so.
 func JS(ctx context.Context, code string) (string, error) {
 	code = "async () => { const p = x => Array.isArray(x) ? JSON.parse(x[0].text) : (typeof x === 'string' ? JSON.parse(x) : x); return await (" +
-		code + ")(); }"
-	return call(ctx, "portal_codemode_execute", map[string]string{"code": code})
+		packJS + ")(await (" + code + ")()); }"
+	out, err := call(ctx, "portal_codemode_execute", map[string]string{"code": code})
+	if err != nil {
+		return out, err
+	}
+	return unpack(out)
+}
+
+const (
+	packed = "deck-gzip:"
+	cutOff = "\n--- TRUNCATED ---\n" // the portal's, then a line of advice
+)
+
+const packJS = `async out => {
+    const text = typeof out === 'string' ? out : JSON.stringify(out);
+    if (!text || text.length < 20000) return text;
+    const zipped = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    let bytes = '';
+    for (const b of new Uint8Array(zipped)) bytes += String.fromCharCode(b);
+    return '` + packed + `' + btoa(bytes);
+  }`
+
+func unpack(out string) (string, error) {
+	if i := strings.LastIndex(out, cutOff); i >= 0 && len(out)-i < 300 {
+		return "", errors.New("too long an answer, cut off by the portal")
+	}
+	zipped, ok := strings.CutPrefix(out, packed)
+	if !ok {
+		return out, nil
+	}
+	r, err := gzip.NewReader(base64.NewDecoder(base64.StdEncoding, strings.NewReader(zipped)))
+	if err != nil {
+		return "", fmt.Errorf("its packed answer: %w", err)
+	}
+	text, err := io.ReadAll(r)
+	if err != nil {
+		return "", fmt.Errorf("its packed answer: %w", err)
+	}
+	return string(text), nil
 }
 
 // call: a tool of the portal called (tests: their own)
