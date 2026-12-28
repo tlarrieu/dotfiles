@@ -950,9 +950,9 @@ var keyRows = []struct {
 			{"A", "my note"}}, nil},
 		{agentGroup, [][2]string{{"f", "start"}, {"i", "prompt"}, {"x", "close"}, {"T", "take over"},
 			{"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
-		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"}, {"e", "acknowledge"},
+		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"}, {"e", "ack / flag on"},
 			{"p", "agent: push, resolve"}, {"O", "open merge queue"}}, nil},
-		{"Linear", [][2]string{{"e", "acknowledge"}, {"s", "status"}, {"p", "priority"},
+		{"Linear", [][2]string{{"e", "ack / flag on"}, {"s", "status"}, {"p", "priority"},
 			{"a", "assignee"}, {"l", "labels"}, {"P", "project"}}, nil},
 		{"Sentry", [][2]string{{"s", "resolve / archive"}, {"a", "assignee"}}, nil},
 	}},
@@ -1640,9 +1640,9 @@ func paintFace(paint func(lipgloss.Style, string) string, name, tint string) str
 }
 
 // closedTicket: a ticket done, canceled or a duplicate. Done but talked
-// about since: not, shown to answer.
+// about since, or with a flag to enable: not, shown for it.
 func closedTicket(r *board.Row) bool {
-	return r.Ticket != nil && r.Ticket.Closed() && r.Ticket.Talk == ""
+	return r.Ticket != nil && r.Ticket.Closed() && r.Ticket.Talk == "" && len(r.ToEnable) == 0
 }
 
 func ticketOf(r *board.Row, who string) bool {

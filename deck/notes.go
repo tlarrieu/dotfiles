@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,18 +13,12 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
-	"deck/files"
-	"deck/source"
+	"deck/notes"
 )
 
-// Notes: my own words on a row, in markdown, kept on disk until cleared.
-// Mine alone, never sent; agents read and write them too, with deck note.
+func notesDir() string { return notes.Dir() }
 
-// notesDir: a file each, named by noteKey.
-func notesDir() string { return filepath.Join(source.StateHome(), "deck", "notes") }
-
-// noteFile: the key escaped (pr:o/r#1 is pr:o%2Fr%231.md), read back as is.
-func noteFile(dir, key string) string { return filepath.Join(dir, url.PathEscape(key)+".md") }
+func noteFile(dir, key string) string { return notes.File(dir, key) }
 
 // noteKey: a ticket's, on either of its rows; a pull request's, on its
 // checkouts' rows too; else the row's own.
@@ -65,56 +58,30 @@ func rowRef(r *board.Row) string {
 // loadNotes: by key; notes.json beside dir, the old format, is migrated in.
 func loadNotes(dir string) map[string]string {
 	migrateNotes(dir)
-	out := map[string]string{}
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		name, ok := strings.CutSuffix(e.Name(), ".md")
-		if !ok || e.IsDir() {
-			continue
-		}
-		key, err := url.PathUnescape(name)
-		data, rerr := os.ReadFile(filepath.Join(dir, e.Name()))
-		if text := strings.TrimSpace(string(data)); err == nil && rerr == nil && text != "" {
-			out[key] = text
-		}
-	}
-	return out
+	return notes.Load(dir)
 }
 
 func migrateNotes(dir string) {
-	old := filepath.Join(filepath.Dir(dir), "notes.json")
-	data, err := os.ReadFile(old)
+	file := filepath.Join(filepath.Dir(dir), "notes.json")
+	data, err := os.ReadFile(file)
 	if err != nil {
 		return
 	}
-	var notes map[string]string
-	if json.Unmarshal(data, &notes) != nil {
+	var old map[string]string
+	if json.Unmarshal(data, &old) != nil {
 		return
 	}
-	for key, text := range notes {
+	for key, text := range old {
 		if _, err := os.Stat(noteFile(dir, key)); errors.Is(err, fs.ErrNotExist) {
 			if writeNote(dir, key, text) != nil {
 				return // kept: tried again next time
 			}
 		}
 	}
-	_ = os.Remove(old)
+	_ = os.Remove(file)
 }
 
-// writeNote: "" removes its file.
-func writeNote(dir, key, text string) error {
-	file := noteFile(dir, key)
-	if text = strings.TrimSpace(text); text == "" {
-		if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		return nil
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	return files.Write(file, []byte(text+"\n"), 0o600)
-}
+func writeNote(dir, key, text string) error { return notes.Write(dir, key, text) }
 
 // notesMsg: the notes, read again after an agent wrote one.
 type notesMsg map[string]string

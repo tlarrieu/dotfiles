@@ -34,7 +34,7 @@ var reasonLevels = map[string]Level{
 	"ci": MyPR, "feedback": MyPR, "conflict": MyPR, "queue": MyPR, "threads": MyPR, "comments": MyPR,
 	"ready": MyPR, "draft": MyPR, "reviewer": MyPR, "team": MyPR,
 	"hot":   Sentry,
-	"asked": Quiet, "requested": Quiet, "ticket": Quiet,
+	"asked": Quiet, "requested": Quiet, "ticket": Quiet, "flag": Quiet,
 }
 
 // An idle agent needs nothing of its own: what it left behind tells.

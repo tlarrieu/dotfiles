@@ -20,3 +20,9 @@ their rows in the cache)
 Output: records (see deck/source/records.go), their fields in deck/track/merge.go (what they
 hold: above it). On a GitHub failure, prints the cache (stale) and exits 1;
 without repositories to watch, complains (notifying once) and exits 2.
+Feature flags: once merged, a pull request's note (deck note), its ticket's
+when its branch or title names one, lists those it added, to enable; then
+that it's deployed. deck's github.flags setting tells, by repository, the
+file they're declared in and the regexp matching one (its groups: the name,
+the description if any). A pull request whose own note has one left to
+enable stays listed, deployed.

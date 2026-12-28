@@ -154,15 +154,20 @@ func (b *builder) tickets() {
 			place(rec, i, false)
 		} else if len(kids[id]) == 0 && b.settled(rec) { // in the projects' view alone
 			done[id] = true
-		} else if rec.Get("linked") != "yes" || b.onDuty(rec) { // linked: there for its pull request alone
+		} else if b.alone(rec) { // linked: there for its pull request alone
 			place(rec, -1, false)
 		}
 	}
 	for _, rec := range b.in.Tickets { // in a cycle of parents: on their own
-		if rec.Get("linked") != "yes" || b.onDuty(rec) {
+		if b.alone(rec) {
 			place(rec, -1, false)
 		}
 	}
+}
+
+// alone: listed with no row of its work's to go under
+func (b *builder) alone(rec source.Record) bool {
+	return rec.Get("linked") != "yes" || b.onDuty(rec) || len(b.toEnable(TicketKey(rec.Get("id")))) > 0
 }
 
 func (b *builder) onDuty(rec source.Record) bool {
@@ -199,7 +204,7 @@ func (b *builder) settled(rec source.Record) bool {
 	}
 	t := ticketOf(rec)
 	key := TicketKey(t.ID)
-	return t.Waits() && t.Shipped() && !b.landing(t) && t.Talk == "" && b.best[key] == "" && t.Session == "" &&
+	return len(b.toEnable(key)) == 0 && t.Waits() && t.Shipped() && !b.landing(t) && t.Talk == "" && b.best[key] == "" && t.Session == "" &&
 		len(b.places[key]) == 0
 }
 
@@ -264,8 +269,12 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 			r.SetLevel(level(agent, stuck))
 		}
 	}
+	if r.ToEnable = b.toEnable(key); len(r.ToEnable) > 0 { // mine to do, whoever's it is, done or not
+		r.SetLevel(level(agent, stuck, "flag"))
+		r.Faded = false
+	}
 	// Its state's name plain (Todo's: not :todo, needing me), its type a tag
-	Tag(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(t.Unassigned, ":unassigned"), ifs(duty, ":duty"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
+	Tag(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(t.Unassigned, ":unassigned"), ifs(duty, ":duty"), ifs(len(r.ToEnable) > 0, ":flag"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
 	at := len(b.rows)
 	var under *Row
 	if parent >= 0 {

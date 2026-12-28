@@ -885,6 +885,8 @@ func (m *model) detailShown() bool {
 // edit: a key on r's fields, the same on every row it applies to
 func (m *model) edit(k string, r *board.Row) tea.Cmd {
 	switch {
+	case k == "e" && len(r.ToEnable) > 0:
+		return m.flagEnabled(r)
 	case r.Ticket != nil:
 		if f := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "a": m.assign, "p": m.setPriority,
 			"l": m.labels, "P": m.moveTicket, "e": m.acknowledgeTalk}[k]; f != nil {
@@ -1205,7 +1207,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.fetchDetails(), m.pruneAcked(), m.pruneRefs(), m.showWanted(), m.showStarted()) // the one shown, its row changed; the others prefetched
 	case notesMsg:
 		m.notes = msg
-		return m, nil
+		return m, m.reload // the flags they tell to enable
 	case palette:
 		msg.apply()
 		for _, log := range m.logs {

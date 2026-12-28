@@ -1,0 +1,50 @@
+package notes
+
+import (
+	"slices"
+	"testing"
+	"time"
+)
+
+const pull = "https://github.com/acme/api/pull/12"
+
+func TestFlags(t *testing.T) {
+	flags := []Flag{{Name: "billing__dunning", Description: "Remind late payers"}, {Name: "billing__qr"}}
+	want := "Ask Odile\n\n## Feature flags\n\n" +
+		"- [ ] `billing__dunning`\n  Remind late payers\n  [#12](" + pull + ") · to enable once deployed\n" +
+		"- [ ] `billing__qr`\n  [#12](" + pull + ") · to enable once deployed"
+	note := AddFlags("Ask Odile", flags, "12", pull)
+	if note != want {
+		t.Fatalf("got\n%s\nwant\n%s", note, want)
+	}
+	if again := AddFlags(note, flags, "12", pull); again != note {
+		t.Errorf("added twice:\n%s", again)
+	}
+	if got := Pending(note); !slices.Equal(got, flags) {
+		t.Errorf("pending: %+v", got)
+	}
+	at := time.Date(2026, 12, 28, 10, 22, 0, 0, time.Local)
+	if got := Deployed(note, "https://github.com/acme/api/pull/1", at); got != note {
+		t.Errorf("another's deployed:\n%s", got)
+	}
+	note = Tick(Deployed(note, pull, at), "billing__qr")
+	if got := Pending(note); !slices.Equal(got, []Flag{{"billing__dunning", "Remind late payers", true}}) {
+		t.Errorf("deployed, one ticked: %+v\n%s", got, note)
+	}
+	if got := Pending(Deployed(AddFlags("", flags[1:], "12", pull), pull, time.Time{})); len(got) != 1 || !got[0].Live {
+		t.Errorf("deployed, not known when: %+v", got)
+	}
+}
+
+// Under those there, before what follows; my own checklists, no flags
+func TestFlagsAmongMyWords(t *testing.T) {
+	mine := "## Feature flags\n\n- [ ] `mine`, not deck's\n\n## After\n\n- [ ] `rake backfill`"
+	note := AddFlags(mine, []Flag{{Name: "billing__qr"}}, "12", pull)
+	want := "## Feature flags\n\n- [ ] `mine`, not deck's\n- [ ] `billing__qr`\n  [#12](" + pull + ") · to enable once deployed\n\n## After\n\n- [ ] `rake backfill`"
+	if note != want {
+		t.Errorf("got\n%s\nwant\n%s", note, want)
+	}
+	if got := Pending(note); !slices.Equal(got, []Flag{{Name: "billing__qr"}}) {
+		t.Errorf("pending: %+v", got)
+	}
+}

@@ -176,7 +176,8 @@ type mergeWorld struct {
 		done         []obj    // the deploy workflow's successful runs, the last first
 		jobs         []obj    // each one's
 		noRelease    bool
-		down         []string // the questions failing, a part of each
+		files        map[string]string // the flags' file, by expression (m1:flags.rb)
+		down         []string          // the questions failing, a part of each
 		answered     func(q string)
 	}
 }
@@ -228,6 +229,14 @@ func (w *mergeWorld) serve(rw http.ResponseWriter, r *http.Request) {
 		data = obj{"data": obj{"search": obj{"nodes": g.merged}}}
 	case strings.Contains(q, "REMOVED_FROM_MERGE_QUEUE_EVENT"):
 		data = obj{"data": obj{"repository": obj{"pullRequest": g.left[fmt.Sprint(asked.Variables["number"])]}}}
+	case strings.Contains(q, "isTruncated"):
+		blob := func(v string) any {
+			if text, ok := g.files[fmt.Sprint(asked.Variables[v])]; ok {
+				return obj{"text": text, "isTruncated": false}
+			}
+			return nil
+		}
+		data = obj{"data": obj{"repository": obj{"before": blob("before"), "after": blob("after")}}}
 	case strings.Contains(q, "latestRelease"):
 		tag, main := obj{}, obj{}
 		for _, m := range compared.FindAllStringSubmatch(q, -1) {

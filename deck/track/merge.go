@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"deck/github"
+	"deck/notes"
 	"deck/settings"
 	"deck/source"
 )
@@ -248,8 +249,8 @@ func mine(bots []string) string {
 }
 
 type merged struct {
-	repo, number, commit, at, additions, deletions, url, title string
-	mergedAt                                                   int64
+	repo, number, commit, at, additions, deletions, url, title, branch string
+	mergedAt                                                           int64
 }
 
 // deploysOf: a repository's deploys. ok: GitHub could tell. runID: the deploy
@@ -436,6 +437,7 @@ func mergeQueue(t *T, args []string) int {
 	}
 
 	// Side by side with the main query
+	flags := map[string][]notes.Flag{} // by pull request: asked for once, as it's merged
 	var (
 		wg        sync.WaitGroup
 		mergedOK  bool
@@ -461,6 +463,23 @@ func mergeQueue(t *T, args []string) int {
 		}
 		var dw sync.WaitGroup
 		var mu sync.Mutex
+		for _, mr := range mergedAll {
+			in, ok := s.GitHub.Flags[mr.repo]
+			if pr := mr.repo + "#" + mr.number; ok && !m.hasFile(pr+":flags") {
+				dw.Add(1)
+				go func() {
+					defer dw.Done()
+					added, err := addedFlags(ctx, c, in, mr)
+					if err != nil { // asked again next time
+						t.Complain(err)
+						return
+					}
+					mu.Lock()
+					flags[pr] = added
+					mu.Unlock()
+				}()
+			}
+		}
 		for _, repo := range names {
 			dw.Add(1)
 			go func() {
@@ -524,16 +543,19 @@ func mergeQueue(t *T, args []string) int {
 		return strings.Join([]string{kind, mr.repo, mr.number, "-", state, at, mr.additions,
 			mr.deletions, "-", mr.url, "-", mr.title, "-", "-", "-", "-", "-", "-", "-", "-", "-"}, "\t")
 	}
+	// A flag of its own to enable (no ticket to tell it on): listed till then
+	toEnable := func(pr string) bool { return len(notes.Pending(notes.Load(notes.Dir())["pr:"+pr])) > 0 }
 	deployingRow := func(state string, mr merged) {
 		deploying = append(deploying, row("deploying", state, mr.at, mr))
 	}
 	deployedRow := func(mr merged, reached string) {
-		if n, _ := strconv.ParseInt(reached, 10, 64); now-n >= recentWindow {
+		if n, _ := strconv.ParseInt(reached, 10, 64); now-n >= recentWindow && !toEnable(mr.repo+"#"+mr.number) {
 			return
 		}
 		deployed = append(deployed, row("deployed", "DEPLOYED", reached, mr))
 	}
 	if mergedOK {
+		m.noteFlags(mergedAll, flags)
 		pending := map[string][]merged{}
 		var names []string
 		for _, mr := range mergedAll {
@@ -592,6 +614,15 @@ func mergeQueue(t *T, args []string) int {
 				}
 			}
 		}
+		for _, l := range Lines(t.Cache) { // merged too long ago to be searched for
+			f := strings.Split(l, "\t")
+			if f[0] == "deployed" && len(f) > 2 && toEnable(f[1]+"#"+f[2]) && !slices.ContainsFunc(mergedAll, func(mr merged) bool {
+				return mr.repo == f[1] && mr.number == f[2]
+			}) {
+				deployed = append(deployed, l)
+			}
+		}
+		m.deployedFlags(mergedAll, Lines(deployedAt))
 		fresh = append(append(fresh, deploying...), deployed...)
 		var kept []string
 		for _, l := range Lines(deployedAt) {
@@ -600,7 +631,7 @@ func mergeQueue(t *T, args []string) int {
 			if len(f) > 1 {
 				n, _ = strconv.ParseInt(f[1], 10, 64)
 			}
-			if now-n < recentWindow {
+			if now-n < recentWindow || toEnable(f[0]) {
 				kept = append(kept, l)
 			}
 		}
@@ -608,7 +639,7 @@ func mergeQueue(t *T, args []string) int {
 	} else {
 		// GitHub unreachable: what we told kept, and the deploying (and
 		// deployed) ones we knew of
-		told := regexp.MustCompile(`:deploy(ed|ing@)`)
+		told := regexp.MustCompile(`:(deployed|deploying@|flags$)`)
 		m.keepSeen(told.MatchString)
 		for _, l := range Lines(t.Cache) {
 			if strings.HasPrefix(l, "deploying\t") || strings.HasPrefix(l, "deployed\t") {
@@ -672,7 +703,7 @@ func mergedSearch(ctx context.Context, c *github.Client, mine, repos, heads stri
 		}
 		out = append(out, merged{repo: n.Repository.NameWithOwner, number: strconv.Itoa(n.Number), commit: n.MergeCommit.OID,
 			at: strconv.FormatInt(at.Unix(), 10), additions: strconv.Itoa(n.Additions), deletions: strconv.Itoa(n.Deletions),
-			url: n.URL, title: breaks.Replace(n.Title), mergedAt: at.Unix()})
+			url: n.URL, title: breaks.Replace(n.Title), branch: n.HeadRefName, mergedAt: at.Unix()})
 		headLines = append(headLines, strings.Join([]string{n.Repository.NameWithOwner, breaks.Replace(n.HeadRefName), breaks.Replace(n.HeadRefOid)}, "\t"))
 	}
 	slices.SortStableFunc(out, func(a, b merged) int { return cmp.Compare(a.mergedAt, b.mergedAt) })

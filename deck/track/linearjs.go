@@ -24,10 +24,11 @@ const mineJS = `
     return !!c.author && !!c.author.name && c.author.name === me.name;
   };`
 
-// issuesJS: linear-issues' (LINKED, ACKED: the tickets my pull requests
-// name, the talk acknowledged, as JSON; SESSION_MINE: sessionJS, mineJS)
+// issuesJS: linear-issues' (LINKED, FLAGGED, ACKED: the tickets my pull
+// requests name, those with a feature flag to enable, the talk
+// acknowledged, as JSON; SESSION_MINE: sessionJS, mineJS)
 const issuesJS = `async () => {
-  const linked = LINKED, acked = new Set(ACKED);SESSION_MINE
+  const linked = LINKED, flagged = FLAGGED, acked = new Set(ACKED);SESSION_MINE
   const fields = ["title", "status", "statusType", "priority", "estimate", "dueDate", "url", "team", "teamId",
                   "project", "parentId", "labels", "startedAt", "createdAt", "createdBy", "updatedAt", "cycleId", "delegate"];
   const pages = async state => {
@@ -85,7 +86,7 @@ const issuesJS = `async () => {
         return list.length ? list[0].id : null;
       });
     }
-    if (i.linked) i.prs = prsOf(i);
+    if (i.linked || i.flagged) i.prs = prsOf(i);
     else pending.push(codemode.linear_mcp_server_get_issue({id: i.id}).then(p).then(full => { i.prs = prsOf(full); }));
   };
   issues.forEach(known);
@@ -120,6 +121,16 @@ const issuesJS = `async () => {
     issues.push(i);
     known(i);
   }
+  // Those with a flag to enable, not listed yet: done or not, whoever's
+  await Promise.all(flagged.filter(id => !listed.has(id)).map(async id => {
+    let full;
+    try { full = p(await codemode.linear_mcp_server_get_issue({id})); } catch (e) { return; }
+    const me = await meAsked;
+    if (!full || listed.has(full.id)) return;
+    listed.add(full.id);
+    issues.push({...full, mine: !!me && full.assigneeId === me.id, flagged: true});
+    known(issues[issues.length - 1]);
+  }));
   // Those my pull requests name, not listed yet, still open (a mention
   // naming no ticket, utf-8 say: left out), as get_issue tells them (no
   // parent, cycle nor estimate there), their pull requests with them

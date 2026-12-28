@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"deck/agents"
+	"deck/notes"
 	"deck/settings"
 	"deck/source"
 	"deck/transcript"
@@ -79,6 +80,7 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 	st := l.status()
 	st.Duty = settings.Load().OnDuty(l.in.Now)
 	l.in.Duty = st.Duty
+	l.in.Flags = notes.AllPending(notes.Dir())
 	spaces, rows := Spaces(l.in.Projects, l.in.Tickets, st.Duty.Projects, PinnedSpaces(), LinearLabels(), l.in.MainCheckout)
 	st.Spaces = spaces
 	st.Turns = map[string]time.Time{}

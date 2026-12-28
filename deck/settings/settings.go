@@ -41,6 +41,11 @@ type Settings struct {
 		// succeeded for a run to have deployed, by name (unset: any run that
 		// succeeded has)
 		Deploy Deploy
+		// flags: where a repository declares its feature flags
+		// (owner/repo: {file, flag}): those a pull request of mine adds go
+		// to its ticket's note, to enable once deployed. flag: a regexp, its
+		// first group the name, its second, if any, the description
+		Flags map[string]FlagsIn
 		// noise: files I don't read, by repository (owner/repo: patterns, as
 		// .gitattributes has them): last in the Code tab, faded (h: hidden).
 		// Seeded once, from the linguist-generated ones of a repository first
@@ -88,6 +93,8 @@ type Settings struct {
 		Projects []struct{ Name, Short string }
 	}
 }
+
+type FlagsIn struct{ File, Flag string }
 
 type Deploy struct{ Workflow, Tested, Job, Step string }
 
@@ -160,6 +167,7 @@ const unset = `{
       "job": "",
       "step": ""
     },
+    "flags": {},
     "noise": {},
     "specs": ["*_spec.rb", "**/spec/**", "*.spec.ts", "*.spec.tsx", "*.test.ts", "*.test.tsx",
       "*.spec.js", "*.spec.jsx", "*.test.js", "*.test.jsx", "**/__tests__/**", "*_test.go"]

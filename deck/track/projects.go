@@ -32,6 +32,8 @@ const (
 // states: the state types, open ones first
 var states = []string{"triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"}
 
+func closedState(kind string) bool { return slices.Contains(states[4:], kind) }
+
 // linearProjects: --ticket <id>…: those alone, their rows patched in the
 // cache
 func linearProjects(t *T, args []string) int {
@@ -225,7 +227,7 @@ func tellDuty(t *T, lines []string) {
 				markSeen(seenFile, &seen, space)
 			}
 		case "ticket":
-			if !duty.Has(project, team) || slices.Contains(states[4:], kind) {
+			if !duty.Has(project, team) || closedState(kind) {
 				continue
 			}
 			keys = append(keys, id)

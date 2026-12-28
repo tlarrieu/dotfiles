@@ -18,6 +18,7 @@ import (
 
 	"deck/jq"
 	"deck/mcp"
+	"deck/notes"
 	"deck/source"
 )
 
@@ -80,7 +81,14 @@ func linearIssues(t *T, args []string) int {
 			acked = append(acked, strings.Replace(l, "\t", " ", 1))
 		}
 	}
-	code := strings.NewReplacer("LINKED", jsonText(linked), "ACKED", jsonText(acked), "SESSION_MINE", sessionJS+mineJS).Replace(issuesJS)
+	flagged := []string{}
+	for key := range notes.AllPending(notes.Dir()) {
+		if id, ok := strings.CutPrefix(key, "linear:"); ok {
+			flagged = append(flagged, id)
+		}
+	}
+	slices.Sort(flagged)
+	code := strings.NewReplacer("LINKED", jsonText(linked), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "SESSION_MINE", sessionJS+mineJS).Replace(issuesJS)
 	answer, err := linearJS(ctx, code)
 	if err != nil {
 		said := portalSaid(err)
@@ -164,7 +172,7 @@ func linearIssues(t *T, args []string) int {
 		switch {
 		case jq.Truthy(i["mine"]):
 			assignee = "me"
-		case jq.Truthy(i["linked"]):
+		case jq.Truthy(i["linked"]), jq.Truthy(i["flagged"]):
 			if a := linearDash(i["assignee"]); a != "-" {
 				assignee = text(a)
 			}
@@ -200,7 +208,9 @@ func linearIssues(t *T, args []string) int {
 			key, what = "talk:"+id, "Talked about since done"
 		}
 		keys = append(keys, key)
-		if markSeen(seenFile, &seen, key) && !firstRun { // first run: no flood for the backlog
+		// Done, listed for its flag alone: no news
+		over := talk == "-" && closedState(kind)
+		if markSeen(seenFile, &seen, key) && !firstRun && !over { // first run: no flood for the backlog
 			Notify("linear", "normal", what+": "+id, title+"\n"+st+" · "+team, url, "", 0)
 		}
 	}

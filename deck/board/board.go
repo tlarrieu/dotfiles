@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"deck/notes"
 	"deck/settings"
 	"deck/source"
 )
@@ -121,7 +122,8 @@ type Row struct {
 	Merge         *Merge
 	Issue         *Issue
 	Ticket        *Ticket
-	Branch        string // the branch it's on, its pull request's head. "": none known
+	ToEnable      []string // feature flags its note tells deployed, not enabled yet
+	Branch        string   // the branch it's on, its pull request's head. "": none known
 
 	Search string // what the filter matches: shown text and tags
 }
@@ -141,6 +143,7 @@ type Inputs struct {
 	Tickets              []source.Record
 	Projects             []source.Record
 	Duty                 settings.Duty
+	Flags                map[string][]notes.Flag // to enable, by the note's key
 	Agents               []source.Record
 	AgentFiles           map[string]source.Record
 	MainCheckout         string            // ~/.project's worktree
@@ -677,6 +680,9 @@ func (b *builder) mine(rec source.Record) {
 		}
 		r.Merge = &Merge{Queue: "in"}
 	}
+	if r.ToEnable = b.toEnable("pr:" + pr); len(r.ToEnable) > 0 {
+		reasons = append(reasons, "flag")
+	}
 	agent := b.agentOn(pr, r)
 	r.Reasons = reasons
 	r.SetLevel(level(agent, b.stuckOn(pr, r), reasons...))
@@ -691,10 +697,20 @@ func (b *builder) mine(rec source.Record) {
 		tag = ":" + kind
 	}
 	Tag(r, tag, ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"), ifs(held || len(b.places[pr]) > 0, ":local"),
-		ifs(r.Unpushed, ":unpushed"), "#"+number, h.branch)
+		ifs(r.Unpushed, ":unpushed"), ifs(len(r.ToEnable) > 0, ":flag"), "#"+number, h.branch)
 	b.add(r, nil)
 	b.addPlaces(r, pr)
 	b.addIssues(r, pr)
+}
+
+func (b *builder) toEnable(key string) []string {
+	var out []string
+	for _, f := range b.in.Flags[key] {
+		if f.Live {
+			out = append(out, f.Name)
+		}
+	}
+	return out
 }
 
 func dash(s string) string {
