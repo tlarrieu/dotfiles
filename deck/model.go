@@ -1265,8 +1265,6 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case described:
 		return m, m.gotDescribed(msg)
-	case settingsEdited:
-		return m, m.gotSettingsEdited(msg)
 	case nvimReady:
 		return m, m.gotNvimReady(msg)
 	case nvimOver:

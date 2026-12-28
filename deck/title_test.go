@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os/exec"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -10,8 +9,8 @@ import (
 func TestWindowTitle(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	m, _ := demoModel(t)
-	var done tea.ExecCallback
-	m.exec = func(_ *exec.Cmd, fn tea.ExecCallback) tea.Cmd {
+	var done func(bool, error) tea.Msg
+	m.job = func(_ *nvimJob, fn func(bool, error) tea.Msg) tea.Cmd {
 		done = fn
 		return nil
 	}
@@ -37,6 +36,6 @@ func TestWindowTitle(t *testing.T) {
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{','}, Alt: true}) // alt+,
 	drain(m, cmd)
 	check("neovim up", nvimTitle)
-	drain(m, func() tea.Msg { return done(nil) })
+	drain(m, func() tea.Msg { return done(false, nil) })
 	check("neovim over", detailsTitle)
 }

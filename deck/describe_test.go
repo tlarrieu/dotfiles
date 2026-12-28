@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -132,25 +133,50 @@ func TestDescribeTicket(t *testing.T) {
 }
 
 // ctrl+, (alt+, as kitty sends it in deck) opens the settings in neovim,
-// created when missing.
+// created when missing. Suspended, it goes back to that one, no row's.
 func TestEditSettings(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	m, _ := demoModel(t)
-	var file string
-	m.exec = func(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
-		file = c.Args[len(c.Args)-1]
+	m, _, ran, over := jobsModel(t)
+	run, opened := m.job, ""
+	m.job = func(j *nvimJob, done func(bool, error) tea.Msg) tea.Cmd {
 		if !m.nvimUp {
 			t.Error("not told neovim has the terminal")
 		}
-		return func() tea.Msg { return done(nil) }
+		opened = strings.Join(j.open, "|")
+		return run(j, done)
 	}
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{','}, Alt: true})
-	drain(m, cmd)
-	if file != settings.File() || missing(file) {
-		t.Fatalf("not the settings: %q", file)
+	edit := func() {
+		_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{','}, Alt: true})
+		drain(m, cmd)
 	}
-	if m.nvimUp {
-		t.Error("neovim over, still told up")
+	edit()
+	first := (*ran)[0]
+	if !slices.Contains(first.cmd.Args, settings.File()) || missing(settings.File()) {
+		t.Fatalf("not the settings: %q", first.cmd.Args)
+	}
+	if m.nvimUp || len(m.nvims) != 1 || !strings.Contains(m.note, "suspended in deck's settings · ctrl+,") {
+		t.Fatalf("suspended: up %v, %d kept, told %q", m.nvimUp, len(m.nvims), m.note)
+	}
+	if lost := m.unsaved(); len(lost) != 1 || lost[0] != "neovim suspended in deck's settings" {
+		t.Errorf("quitting: told %q", lost)
+	}
+	for _, r := range m.visible {
+		if m.suspendedOn(r) != nil {
+			t.Errorf("the settings' on row %s", r.Key)
+		}
+	}
+	ready(m, "/w/one")
+	if (*ran)[1] == first || len(m.nvims) != 2 {
+		t.Errorf("t elsewhere: the settings' own %v, %d kept", (*ran)[1] == first, len(m.nvims))
+	}
+	*over = true
+	edit()
+	if (*ran)[2] != first || opened != "drop "+vimEscape(settings.File()) || m.nvimUp || len(m.nvims) != 1 {
+		t.Errorf("back: the same %v, on %q, up %v, %d kept", (*ran)[2] == first, opened, m.nvimUp, len(m.nvims))
+	}
+	edit()
+	if (*ran)[3] == first {
+		t.Error("over, run again")
 	}
 }
 

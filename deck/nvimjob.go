@@ -20,8 +20,9 @@ import (
 )
 
 // A neovim suspended (ctrl+z in it) is kept as a shell's job: t goes back to
-// it, ctrl+s shows fugitive's status over what it had. Deck quitting: they
-// go too, once told (my nvim keeps no swap file: what's unsaved is lost)
+// it, ctrl+s shows fugitive's status over what it had; ctrl+, to the settings'
+// own. Deck quitting: they go too, once told (my nvim keeps no swap file:
+// what's unsaved is lost)
 
 // nvimJob: a neovim of deck's, in a process group of its own: ctrl+z stops
 // the whole of it (fish, deck agent hold, neovim: not deck)
@@ -31,6 +32,16 @@ type nvimJob struct {
 	cmd  *exec.Cmd
 	sock string   // its server's, to tell it what to open ("": none)
 	open []string // the Ex commands it's told on its way back
+
+	settings bool // on deck's settings (ctrl+,): no row's, dir ""
+}
+
+// where: what it's told as, and the key back to it
+func (j *nvimJob) where() (name, key string) {
+	if j.settings {
+		return "deck's settings", "ctrl+,"
+	}
+	return filepath.Base(j.dir), "t there"
 }
 
 // newJob: r's neovim, not started yet, listening on a socket of its own
@@ -139,7 +150,7 @@ type nvimStopped struct{ job *nvimJob }
 // suspendedIn: the neovim suspended in dir (nil: none)
 func (m *model) suspendedIn(dir string) *nvimJob {
 	for _, j := range m.nvims {
-		if j.dir == dir {
+		if !j.settings && j.dir == dir {
 			return j
 		}
 	}
@@ -159,6 +170,9 @@ func (m *model) suspendedOn(r *board.Row) *nvimJob {
 		pr = prName(p)
 	}
 	for _, j := range slices.Backward(m.nvims) {
+		if j.settings { // (a row checked out nowhere: dir "" too)
+			continue
+		}
 		if slices.Contains(dirs, j.dir) || pr != "" && j.pr == pr {
 			return j
 		}
@@ -187,7 +201,8 @@ func (m *model) gotNvimStopped(msg nvimStopped) tea.Cmd {
 	cmd := m.gotNvimOver(nvimOver{})
 	msg.job.open = nil
 	m.nvims = append(m.nvims, msg.job)
-	m.say("Neovim suspended in %s · t there: back to it", filepath.Base(msg.job.dir))
+	name, key := msg.job.where()
+	m.say("Neovim suspended in %s · %s: back to it", name, key)
 	return cmd
 }
 
@@ -209,7 +224,8 @@ func (m *model) unsaved() []string {
 	if len(m.nvims) > 0 {
 		var dirs []string
 		for _, j := range m.nvims {
-			dirs = append(dirs, filepath.Base(j.dir))
+			name, _ := j.where()
+			dirs = append(dirs, name)
 		}
 		lost = append(lost, "neovim suspended in "+strings.Join(dirs, ", "))
 	}
