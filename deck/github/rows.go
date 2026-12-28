@@ -313,6 +313,14 @@ func (p *PR) BotThreads(env DetailsEnv) int {
 	return n
 }
 
+// BotApproved: a bot of mine approved its latest commit, not one before
+func (p *PR) BotApproved(env DetailsEnv) bool {
+	return p.HeadRefOid != "" && slices.ContainsFunc(p.LatestReviews.Nodes, func(r ReviewOf) bool {
+		return r.State == "APPROVED" && r.Author != nil && slices.Contains(env.Bots, Deref(r.Author.Login)) &&
+			r.Commit != nil && r.Commit.OID == p.HeadRefOid
+	})
+}
+
 func (p *PR) DraftCount() int {
 	n := 0
 	for _, d := range p.Drafts.Nodes {

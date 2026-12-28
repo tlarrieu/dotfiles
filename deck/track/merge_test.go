@@ -43,6 +43,11 @@ func approvedFor(team string) obj {
 		"onBehalfOf": nodes(obj{"combinedSlug": team})})}
 }
 
+// botApproved: by helper, at commit
+func botApproved(commit string) obj {
+	return obj{"latestReviews": nodes(obj{"state": "APPROVED", "author": obj{"__typename": "User", "login": "helper"}, "commit": obj{"oid": commit}})}
+}
+
 // openPR: one of mine in acme/api, ready to enqueue but for what's given
 func openPR(number int, but ...obj) obj {
 	p := obj{"id": fmt.Sprint("PR", number), "number": number, "state": "OPEN", "title": fmt.Sprint("Title ", number),
@@ -102,6 +107,8 @@ func TestMergeRowsBlocker(t *testing.T) {
 		{"changes requested, CI running", []obj{changes, pending}, "other", "CHANGES_REQUESTED", "CHANGES_REQUESTED"},
 		{"CI running, no review", []obj{pending, undecided}, "other", "CHECKS_PENDING", "REVIEW_REQUIRED"},
 		{"a bot reviewing", []obj{onCommit(botCheck("IN_PROGRESS", nil))}, "other", "BOT_REVIEWING", "BOT_REVIEWING"},
+		{"a bot reviewing again what it approved", []obj{onCommit(botCheck("IN_PROGRESS", nil)), botApproved("h1")}, "ready", "READY", "APPROVED"},
+		{"a bot reviewing what's pushed since it approved", []obj{onCommit(botCheck("IN_PROGRESS", nil)), botApproved("h0")}, "other", "BOT_REVIEWING", "BOT_REVIEWING"},
 		{"a bot's review failed", []obj{onCommit(botCheck("COMPLETED", "FAILURE"))}, "other", "BOT_REVIEW_FAILED", "BOT_REVIEW_FAILED"},
 		{"a bot's review done", []obj{onCommit(botCheck("COMPLETED", "SUCCESS"))}, "ready", "READY", "APPROVED"},
 		{"no one asked", []obj{undecided, alone}, "other", "NO_REVIEWER", "NO_REVIEWER"},

@@ -41,7 +41,7 @@ mergeQueueEntry { position state estimatedTimeToMerge enqueuedAt headCommit { oi
 ` + github.ThreadsQuery + `
 ` + github.CommentsQuery + `
 reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { combinedSlug } } } }
-latestReviews(first: 50) { nodes { state author { __typename login } onBehalfOf(first: 10) { nodes { combinedSlug } } } }
+latestReviews(first: 50) { nodes { state author { __typename login } commit { oid } onBehalfOf(first: 10) { nodes { combinedSlug } } } }
 timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], first: 100) {
   nodes { ... on ReviewRequestedEvent { requestedReviewer { ... on Team { combinedSlug } } } }
 }`
@@ -82,7 +82,9 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 			continue
 		}
 		ci := github.CI(env, p.Head())
-		bot, botFailed := github.BotReviewing(env, p.Head()), github.BotReviewFailed(env, p.Head())
+		// Asked twice (ready, and requested), it reviews twice: its approval of
+		// this very commit is enough
+		bot, botFailed := github.BotReviewing(env, p.Head()) && !p.BotApproved(env), github.BotReviewFailed(env, p.Head())
 		human := false
 		person := func(typename string, login *string) bool {
 			return typename == "Team" || typename == "User" && !slices.Contains(env.Bots, github.Deref(login))
