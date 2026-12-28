@@ -58,8 +58,9 @@ type model struct {
 	cursor, offset int
 	// held: the row selected, kept where it was as the data changed, till I
 	// move off it. pin: its line on screen, kept as rows come and go
-	held *heldRow
-	pin  struct {
+	held  *heldRow
+	joins map[*board.Row]*join // by their first pull request (Joined)
+	pin   struct {
 		key  string
 		line int
 	}
@@ -489,6 +490,10 @@ func (m *model) list(hold bool) {
 	keep, at, sec := "", m.cursor, ""
 	if r := m.selected(); r != nil {
 		keep, sec = r.Key, m.sectionKey(r)
+		// Its work a pull request now: its one row left is there
+		if r.Twin != nil && !slices.ContainsFunc(m.rows, func(x *board.Row) bool { return x.Key == keep }) {
+			keep = r.Twin.Key
+		}
 	}
 	words := strings.Fields(lower(m.filter.Value()))
 	// The rows a child alone matches under are listed too: under no header,
@@ -545,6 +550,7 @@ func (m *model) list(hold bool) {
 	if hold {
 		m.keepHeld(keep, at, sec)
 	}
+	m.joinUp()
 	m.cursor = min(m.cursor, max(len(m.visible)-1, 0))
 	for i, r := range m.visible {
 		if r.Key == keep {
@@ -591,7 +597,7 @@ func (m *model) sameIn(v mode, r *board.Row) string {
 	for _, t := range m.rows {
 		switch {
 		case t.Ticket == nil || t.Group == board.Projects:
-		case t.Parent == r:
+		case t.Parent == r && (r.Joined == nil || t.Ticket.PRs[pr] != ""): // joined: maybe another's
 			return key(t.Ticket.ID)
 		case attached == "" && t.Ticket.PRs[pr] != "":
 			attached = key(t.Ticket.ID)

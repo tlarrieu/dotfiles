@@ -49,6 +49,9 @@ func toldAt(sig string) (at int64, ok bool) {
 
 // unseen: later alone: a comment deleted takes it back
 func (m *model) unseen(r *board.Row) bool {
+	if r.Twin != nil {
+		return false
+	}
 	at, told := toldAt(rowActivity(r))
 	was, known := toldAt(m.seen[r.Key].sig)
 	return told && known && r.Key != m.looking && at > was
@@ -169,7 +172,7 @@ func (m *model) flushSeen() {
 }
 
 // sessions: the tickets whose delegated agent is done since I last looked,
-// needing me, as my own agents do; looked at on either of its rows. Never
+// needing me, as my own agents do; looked at on any of its rows. Never
 // looked at: as the board has it (a session done before deck knew it, not
 // new)
 func (m *model) sessions() {
@@ -200,11 +203,11 @@ func (m *model) sessions() {
 
 func (m *model) sessionDone(r *board.Row) bool {
 	t := r.Ticket
-	if t == nil || t.Session != "done" || r.Key == m.looking {
+	if t == nil || r.Twin != nil || t.Session != "done" || r.Key == m.looking {
 		return false
 	}
 	var last time.Time
-	for _, key := range []string{board.TicketKey(t.ID), "space:" + t.ID} {
+	for _, key := range []string{board.TicketKey(t.ID), "space:" + t.ID, board.TwinKey(t.ID)} {
 		if key == m.looking {
 			return false
 		}

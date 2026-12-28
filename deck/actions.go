@@ -22,6 +22,9 @@ import (
 
 // action: what a key does on a row.
 func (m *model) action(k string, r *board.Row) tea.Cmd {
+	if r.Twin != nil { // its agent is there: not one more
+		r = r.Twin
+	}
 	switch k {
 	case "t": // neovim where it's checked out
 		return m.openNvim(r)

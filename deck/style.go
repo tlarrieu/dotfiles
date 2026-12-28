@@ -71,10 +71,11 @@ const (
 	gOngoing    = "󰅐" // md clock outline
 	// A row under another it links to (a checkout, a ticket, an issue),
 	// drawn as a tree: gLinkLast ends a unit
-	gLinkTee  = "├─"
-	gLinkLast = "╰─"
-	gEvents   = "󰐰" // md pulse
-	gUsers    = "󰀄" // md account
+	gLinkFirst = "╭─" // the first of the tickets pull requests share
+	gLinkTee   = "├─"
+	gLinkLast  = "╰─"
+	gEvents    = "󰐰" // md pulse
+	gUsers     = "󰀄" // md account
 
 	gTicketTriage     = "󰚇" // md inbox
 	gTicketBacklog    = "󱥸" // md dots circle

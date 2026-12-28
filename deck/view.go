@@ -1313,7 +1313,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// A row under a pull request (a checkout, an issue it links): its mark
 	// first, in from it; none in the focus view.
 	link := ""
-	if m.parentOf(r) != nil && !m.flat() {
+	if m.treeOver(r) != nil && !m.flat() {
 		link = paint(dim, m.linkMark(r)) + " "
 	}
 	var num string
@@ -1583,13 +1583,17 @@ func ciFace(r *board.Row, now time.Time) string {
 
 // linkMark: a linked row's tree mark: in from the rows it's under (a rule
 // down past those with a row still to come), then its tee, or its corner
-// when last.
+// when last. The first of a join's tickets, several: the
+// corner it starts from.
 func (m *model) linkMark(r *board.Row) string {
 	mark := gLinkLast
 	if m.followed(r) {
 		mark = gLinkTee
 	}
-	for p := m.parentOf(r); p != nil && m.parentOf(p) != nil; p = m.parentOf(p) {
+	if r.Parent != nil && m.joins[r.Parent.Joined] != nil && m.joins[r.Parent.Joined].first == r {
+		mark = gLinkFirst
+	}
+	for p := m.treeOver(r); p != nil && m.treeOver(p) != nil; p = m.treeOver(p) {
 		if m.followed(p) {
 			mark = "│  " + mark
 		} else {
@@ -1597,6 +1601,50 @@ func (m *model) linkMark(r *board.Row) string {
 		}
 	}
 	return mark
+}
+
+// join: pull requests sharing tickets, drawn as one tree with them. over: what
+// the pull requests are under there: their ticket; several: no row of the
+// list's, those tickets under it too
+type join struct {
+	over  *board.Row
+	first *board.Row // the first ticket
+	many  bool
+}
+
+// joinUp: those with a ticket in sight; none for a row held where it no longer
+// belongs, away from the others
+func (m *model) joinUp() {
+	m.joins = map[*board.Row]*join{}
+	for _, r := range m.visible {
+		if r.Ticket == nil || !r.Child || r.Parent == nil || r.Parent.Joined == nil || m.strayed(r) {
+			continue
+		}
+		if j := m.joins[r.Parent.Joined]; j == nil {
+			m.joins[r.Parent.Joined] = &join{over: r, first: r}
+		} else if !j.many {
+			j.over, j.many = &board.Row{}, true
+		}
+	}
+}
+
+func (m *model) strayed(r *board.Row) bool { return m.held != nil && m.held.stray && m.underHeld(r) }
+
+// treeOver: what r is drawn under: its parent, but in a join
+func (m *model) treeOver(r *board.Row) *board.Row {
+	if m.strayed(r) {
+		return m.parentOf(r)
+	}
+	if j := m.joins[r.Joined]; r.Joined != nil && j != nil {
+		return j.over
+	}
+	if p := r.Parent; r.Ticket != nil && r.Child && p != nil && p.Joined != nil && m.joins[p.Joined] != nil {
+		if j := m.joins[p.Joined]; j.many {
+			return j.over
+		}
+		return nil
+	}
+	return m.parentOf(r)
 }
 
 func (m *model) followed(r *board.Row) bool {
@@ -1610,13 +1658,13 @@ func (m *model) followed(r *board.Row) bool {
 	if at < 0 {
 		return false
 	}
-	parent := m.parentOf(r)
+	parent := m.treeOver(r)
 	for _, x := range m.visible[at+1:] {
-		p := m.parentOf(x)
+		p := m.treeOver(x)
 		if p == parent {
 			return true
 		}
-		for ; p != nil && p != r; p = m.parentOf(p) {
+		for ; p != nil && p != r; p = m.treeOver(p) {
 		}
 		if p == nil {
 			return false

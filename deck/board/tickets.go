@@ -83,9 +83,11 @@ var ticketMention = regexp.MustCompile(`(?i)\b([a-z][a-z0-9]*-[0-9]+)\b`)
 var linkRank = map[Group]int{Iterate: 0, Mine: 1, Review: 2, Shipping: 3}
 
 // tickets: each goes under the row whose branch or title names it, or that
-// it's attached to; else under its parent ticket (flat, under its topmost
-// one); else in Plan. A merged one's: as faded as it while it deploys, then
-// on its own at the top, to mark done
+// it's attached to, the least far along (under them all, several pull requests
+// there: join), on the Bench too while one more is coming (underway); else under
+// its parent ticket (flat, under its topmost one); else in Plan. A merged
+// one's: as faded as it while it deploys, then on its own at the top, to mark
+// done
 func (b *builder) tickets() {
 	if len(b.in.Tickets) == 0 {
 		return
@@ -102,7 +104,8 @@ func (b *builder) tickets() {
 			}
 		}
 	}
-	under := map[string]int{} // ticket id: the row it goes under (its index)
+	under := map[string]int{}    // ticket id: the row it goes under (its index)
+	naming := map[string][]int{} // ticket id: all those it could
 	for i, r := range b.rows {
 		rank, ok := linkRank[r.Group]
 		if r.Child || !ok || r.Ticket != nil || r.Issue != nil || r.Stage == StDeployed {
@@ -116,11 +119,23 @@ func (b *builder) tickets() {
 			ids = append(ids, attached[prKey(r.Repo, strconv.Itoa(r.Number))]...)
 		}
 		for _, id := range ids {
-			if j, seen := under[id]; known[id] && (!seen || rank < linkRank[b.rows[j].Group]) {
+			if !known[id] {
+				continue
+			}
+			naming[id] = append(naming[id], i)
+			if j, seen := under[id]; !seen || rank < linkRank[b.rows[j].Group] {
 				under[id] = i
 			}
 		}
 	}
+	coming := map[string]bool{}
+	for _, rec := range b.in.Tickets {
+		id := strings.ToUpper(rec.Get("id"))
+		if _, ok := under[id]; ok && b.underway(rec) {
+			coming[id] = true
+		}
+	}
+	b.join(under, naming)
 	kids := map[string][]source.Record{}
 	mine := map[string]int{}
 	var roots []source.Record
@@ -150,7 +165,11 @@ func (b *builder) tickets() {
 	}
 	for _, rec := range roots {
 		id := strings.ToUpper(rec.Get("id"))
-		if i, ok := under[id]; ok {
+		if coming[id] {
+			at := len(b.rows)
+			place(rec, -1, false)
+			b.twin(b.rows[at], rec, under[id])
+		} else if i, ok := under[id]; ok {
 			place(rec, i, false)
 		} else if len(kids[id]) == 0 && b.settled(rec) { // in the projects' view alone
 			done[id] = true
@@ -161,6 +180,91 @@ func (b *builder) tickets() {
 	for _, rec := range b.in.Tickets { // in a cycle of parents: on their own
 		if b.alone(rec) {
 			place(rec, -1, false)
+		}
+	}
+}
+
+// TwinKey: a ticket's second row's
+func TwinKey(id string) string { return "prs:" + id }
+
+// twin: of's second row, under the one at parent: what its pull requests are
+// for. Never needing me: of does, for both
+func (b *builder) twin(of *Row, rec source.Record, parent int) {
+	p, t := b.rows[parent], *of.Ticket
+	r := ticketRow(TwinKey(t.ID), p.Group, &t, rec)
+	r.Twin, r.Child, r.Parent, r.Stage, r.Home, r.Italic = of, true, p, p.Stage, of.Home, of.Italic
+	Tag(r, ":linear", ":"+t.Type, t.State, t.Team, t.Project, strings.Join(t.Labels, " "), p.Label())
+	b.add(r, p)
+}
+
+// underway: whether an agent on the ticket has work of its own there, in none
+// of its pull requests: at it, or left behind. One more to come
+func (b *builder) underway(rec source.Record) bool {
+	if ticketOf(rec).Closed() {
+		return false
+	}
+	return slices.ContainsFunc(b.places[TicketKey(rec.Get("id"))], func(w work) bool {
+		switch b.states[w.agent] {
+		case "running", "monitoring", "attention":
+			return true
+		}
+		return w.agent != "-" && (w.ahead > 0 || w.changes > 0)
+	})
+}
+
+// join: the pull requests of a same section sharing a ticket, one unit, that
+// ticket under the first of them (listed over them all: order). Those sharing
+// tickets with one of these too: all their tickets under that first
+func (b *builder) join(under map[string]int, naming map[string][]int) {
+	started := func(r *Row) bool { // a review is on the bench then, in the inbox else
+		return r.Group == Review && (r.Agent != "" || r.Drafts > 0)
+	}
+	first := map[int]int{} // by pull request joined: another, up to the first
+	find := func(i int) int {
+		for {
+			j, ok := first[i]
+			if !ok || j == i {
+				return i
+			}
+			i = j
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(naming)) {
+		at := b.rows[under[id]]
+		if at.Number == 0 {
+			continue
+		}
+		for _, i := range naming[id] {
+			if r := b.rows[i]; r.Number == 0 || r.Group != at.Group || started(r) != started(at) {
+				continue
+			}
+			x, y := find(i), find(under[id])
+			first[max(x, y)] = min(x, y)
+		}
+	}
+	last := map[int]int{}
+	for i := range first {
+		f := find(i)
+		last[f] = max(last[f], i)
+	}
+	for i := range b.rows {
+		if f := find(i); last[f] > f {
+			b.rows[i].Joined = b.rows[f]
+		}
+	}
+	for i, r := range b.rows { // their own children with them
+		head := r
+		for head.Child && head.Parent != nil {
+			head = head.Parent
+		}
+		if head.Joined != nil {
+			b.unit[r] = b.unit[head.Joined]
+			b.unitOf[i] = b.unit[r]
+		}
+	}
+	for id, i := range under {
+		if f := find(i); naming[id] != nil && last[f] > f {
+			under[id] = f
 		}
 	}
 }
@@ -240,6 +344,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	// Work under way (a pull request, a worktree): needing me through it alone
 	// (its agent, its pull request), but once shipped
 	busy := worked || len(places) > 0
+	coming := b.underway(rec)
 	// An agent's worktree on it, no branch naming it yet (detached): under
 	// way, on the Bench, as a delegated one
 	if len(places) > 0 && !worked && !t.Closed() {
@@ -251,8 +356,8 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")
 	open := !t.Closed() && !t.Waits() // nothing to do on it, nothing to mark done
-	needs(ifs(open && (!busy && (t.Priority == 1 || soon || waiting || idle || t.Type == "triage") || t.Shipped() && !t.Landing) || t.Talk != "", "ticket"))
-	r.Blink = open && t.Ready() && !t.Unassigned && t.Assignee == "me"
+	needs(ifs(open && (!busy && (t.Priority == 1 || soon || waiting || idle || t.Type == "triage") || t.Shipped() && !t.Landing && !coming) || t.Talk != "", "ticket"))
+	r.Blink = open && t.Ready() && !coming && !t.Unassigned && t.Assignee == "me"
 	if t.Unassigned {
 		needs(ifs(duty && open && !busy, "ticket"))
 		r.Italic = !duty
@@ -265,7 +370,13 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	if parent >= 0 {
 		p := b.rows[parent]
 		r.Child, r.Parent, r.Group, r.Stage, label = true, p, p.Group, p.Stage, p.Label()
-		if p.Faded && !sub {
+		faded := p.Faded
+		for _, x := range b.rows {
+			if p.Joined != nil && x.Joined == p.Joined && !x.Faded {
+				faded = false
+			}
+		}
+		if faded && !sub {
 			needs()
 		}
 	}

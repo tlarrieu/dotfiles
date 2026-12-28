@@ -66,6 +66,8 @@ type Row struct {
 	Stage  Stage
 	Child  bool
 	Parent *Row
+	Joined *Row // a pull request sharing a ticket with others: the first of them (itself, for that one)
+	Twin   *Row // a ticket's second row, with its pull requests: its own, on the Bench
 	Pinned bool // my main checkout's (it, or a child of its)
 
 	Repo          string
@@ -976,9 +978,27 @@ func (b *builder) order() []*Row {
 	})
 	var out []*Row
 	for _, u := range units {
-		out = append(out, u.rows...)
+		out = append(out, ticketsFirst(u.rows)...)
 	}
 	return out
+}
+
+// ticketsFirst: a unit's rows, the tickets its pull requests share over them,
+// each with its own rows
+func ticketsFirst(rows []*Row) []*Row {
+	var over, rest []*Row
+	for _, r := range rows {
+		shared := false
+		for x := r; x.Child && x.Parent != nil; x = x.Parent {
+			shared = shared || x.Ticket != nil && x.Parent.Joined != nil
+		}
+		if shared {
+			over = append(over, r)
+		} else {
+			rest = append(rest, r)
+		}
+	}
+	return append(over, rest...)
 }
 
 // Span: a duration on one unit, to keep the time column narrow: 42s (with

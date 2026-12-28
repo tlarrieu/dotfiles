@@ -58,7 +58,7 @@ func (m *model) peekRow(p *peek) *board.Row {
 		switch {
 		case p.kind == "pr" && r.Key == "pr:"+p.id:
 			return r
-		case p.kind == "ticket" && r.Ticket != nil && r.Ticket.ID == p.id && (found == nil || found.Group == board.Projects):
+		case p.kind == "ticket" && r.Ticket != nil && r.Twin == nil && r.Ticket.ID == p.id && (found == nil || found.Group == board.Projects):
 			found = r
 		case p.kind == "issue" && r.Issue != nil && r.Issue.ID == p.id:
 			return r
