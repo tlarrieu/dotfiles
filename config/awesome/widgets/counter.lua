@@ -17,6 +17,9 @@ local deck = os.getenv('HOME') .. '/bin/deck'
 ---@class CounterView What a counter shows of its tracker's records
 ---@field color string #rrggbb
 ---@field count integer
+---@field text? string Shown instead of the count
+---@field hover? string Told on hover
+---@field url? string Opened on left click
 ---@field busy? boolean Poll at CounterOptions.poll.busy
 ---@field partial? string[] The tracker's arguments for a busy poll, when only some records need another look (a full one still every CounterOptions.poll.idle)
 
@@ -58,10 +61,19 @@ M.make = function(options)
     layout = wibox.layout.fixed.horizontal,
   })
 
-  -- The tracker's complaint, on hover, while it has no repository to watch
+  -- On hover: the view's words, or the tracker's complaint while it has no repository to watch
   ---@type Tooltip
   local tooltip = awful.tooltip({ margin_leftright = 12, margin_topbottom = 12 })
-  local complaining = false
+  local hovering = false
+  ---@param words string?
+  local hover = function(words)
+    if words then tooltip.text = words end
+    if words and not hovering then tooltip:add_to_object(label) end
+    if hovering and not words then tooltip:remove_from_object(label) end
+    hovering = words ~= nil
+  end
+  ---@type string?
+  local url
 
   ---@param color string #rrggbb
   ---@param text string
@@ -95,18 +107,17 @@ M.make = function(options)
       if poller and poller.started then poller:stop() end
       widget.visible = not options.quiet_when_unwatched
       paint(colors.red.base, '!')
-      tooltip.text = complaint(err)
-      if not complaining then tooltip:add_to_object(label) end
-      complaining = true
+      hover(complaint(err))
+      url = nil
       return
     end
-    if complaining then tooltip:remove_from_object(label) end
-    complaining = false
     if poller and not poller.started then poller:start() end
 
     local view = options.render(records.parse(out), colors)
-    paint(view.color, tostring(view.count))
+    paint(view.color, view.text or tostring(view.count))
     widget.visible = view.count > 0
+    hover(view.count > 0 and view.hover or nil)
+    url = view.url
     partial = view.busy and view.partial or nil
 
     local poll = options.poll
@@ -142,6 +153,7 @@ M.make = function(options)
   end
 
   label:buttons(gears.table.join(
+    awful.button({}, 1, function() if url then awful.spawn({ 'browser-kiosk', url }, false) end end),
     awful.button({}, 3, function() awful.spawn.easy_async(command, report) end)
   ))
 

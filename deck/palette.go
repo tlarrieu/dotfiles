@@ -11,6 +11,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/lucasb-eyer/go-colorful"
 
 	"deck/source"
 )
@@ -223,6 +224,34 @@ func blend(a, b string, f float64) string {
 	}
 	mix := func(x, y int) int { return int(math.Round(f*float64(x) + (1-f)*float64(y))) }
 	return fmt.Sprintf("#%02x%02x%02x", mix(ra, rb), mix(ga, gb), mix(ba, bb))
+}
+
+// seenOn: a glyph's contrast at least, as WCAG has it
+const seenOn = 3.0
+
+// legible: tone on bg, its hue kept, its lightness brought toward ink's until
+// it's seen there; as it is unless all are "#rrggbb"
+func legible(tone, ink, bg string) string {
+	c, err1 := colorful.Hex(tone)
+	i, err2 := colorful.Hex(ink)
+	b, err3 := colorful.Hex(bg)
+	if cmp.Or(err1, err2, err3) != nil {
+		return tone
+	}
+	lum := func(c colorful.Color) float64 {
+		r, g, b := c.LinearRgb()
+		return 0.2126*r + 0.7152*g + 0.0722*b
+	}
+	seen := func(c colorful.Color) bool {
+		x, y := lum(c), lum(b)
+		return (max(x, y)+0.05)/(min(x, y)+0.05) >= seenOn
+	}
+	h, chroma, from := c.Hcl()
+	_, _, to := i.Hcl()
+	for f := 0.0; f <= 1 && !seen(c); f += 0.05 {
+		c = colorful.Hcl(h, chroma, from+(to-from)*f).Clamped()
+	}
+	return c.Hex()
 }
 
 // apply: on the program's goroutine only (Update), as View reads them

@@ -147,6 +147,7 @@ const (
 	gTeam       = "󰡉" // md account group
 	gPinned     = "" // cod pinned: a space pinned
 	gDuty       = "󰡾" // md lifebuoy: on duty; a space on duty for
+	gIncident   = "󰧠" // md cloud alert: a service's incident
 	gAssignee   = "󰀉" // md account circle
 	gUnassigned = "󰭕" // md account circle outline: no one's (a ticket's)
 	gArchive    = "󰀼" // md archive: a Sentry issue archived

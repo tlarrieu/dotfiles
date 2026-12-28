@@ -278,6 +278,12 @@ func (m *model) viewBottom() string {
 	if kind := m.barKind(); kind != "" {
 		right = append(right, barBlock{kind, ink, dark})
 	}
+	mark, serious := m.incidentMark()
+	incident := t.stale
+	if serious {
+		incident = t.fail
+	}
+	incident = legible(incident, midInk, mid)
 	draw := func(left, right []barBlock) (l, r string) {
 		for i, b := range left {
 			next := t.strip
@@ -288,21 +294,36 @@ func (m *model) viewBottom() string {
 		}
 		prev := t.strip
 		for _, b := range right {
-			r += barStyle(b.bg, prev).Render(sepLeft) + barStyle(b.fg, b.bg).Render(" "+b.text+" ")
+			text := " " + b.text + " "
+			r += barStyle(b.bg, prev).Render(sepLeft)
+			if rest, ok := strings.CutPrefix(text, " "+gIncident+" "); ok { // its glyph alone colored: seen, not shouting
+				r += barStyle(incident, b.bg).Render(" " + gIncident + " ")
+				text = rest
+			}
+			r += barStyle(b.fg, b.bg).Render(text)
 			prev = b.bg
 		}
 		return l, r
 	}
-	// Too narrow (a strip of 12 cells at least): duty goes first, then the
-	// row's block, then where the data stands.
-	l, r := draw(left, right)
-	if d := m.dutyMark(); d != "" {
-		with := append([]barBlock{{d, midInk, mid}}, right...)
-		if len(right) > 0 && right[0].bg == mid {
-			with = append([]barBlock{{d + " " + sepThinRight + " " + right[0].text, midInk, mid}}, right[1:]...)
+	// before: b, in one block with the next one when of its color
+	before := func(b barBlock, right []barBlock) []barBlock {
+		if b.text == "" {
+			return right
 		}
+		if len(right) > 0 && right[0].bg == b.bg {
+			return append([]barBlock{{b.text + " " + sepThinRight + " " + right[0].text, b.fg, b.bg}}, right[1:]...)
+		}
+		return append([]barBlock{b}, right...)
+	}
+	// Too narrow (a strip of 12 cells at least): duty goes first, then an
+	// incident, the row's block, then where the data stands.
+	l, r := draw(left, right)
+	duty := barBlock{m.dutyMark(), midInk, mid}
+	for _, marks := range [][2]barBlock{{{mark, midInk, mid}, duty}, {{mark, midInk, mid}, {}}} {
+		with := before(marks[0], before(marks[1], right))
 		if dl, dr := draw(left, with); w(dl)+w(dr)+12 <= m.width {
 			l, r, right = dl, dr, with
+			break
 		}
 	}
 	if w(l)+w(r)+12 > m.width && len(left) > 1 {

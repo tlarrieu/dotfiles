@@ -66,6 +66,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gBranch", gBranch, 0xE725},
 		{"gUpdated", gUpdated, 0xF06B0},
 		{"gDuty", gDuty, 0xF087E},
+		{"gIncident", gIncident, 0xF09E0},
 		{"gLocal", gLocal, 0xF062C},
 		{"sepRight", sepRight, 0xE0BC},
 		{"sepLeft", sepLeft, 0xE0BE},

@@ -32,12 +32,21 @@ type Status struct {
 	// the projects view's sections; their tickets are in the rows
 	Spaces []Space
 	Duty   settings.Duty
+	// GitHub's, Linear's, the gravest first
+	Incidents []Incident
 	// when its last prompt was taken, by session
 	Turns map[string]time.Time
 }
 
+// Incident: open on a service's status page. Parts: "": none named
+type Incident struct {
+	Service, Parts, Title, URL string
+	Serious                    bool
+	Since                      time.Time
+}
+
 var Sources = []string{"merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues",
-	"linear-projects", "agents", "main"}
+	"linear-projects", "service-status", "agents", "main"}
 
 // Loader: the others' inputs stay as last read.
 type Loader struct {
@@ -80,6 +89,7 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 	st := l.status()
 	st.Duty = settings.Load().OnDuty(l.in.Now)
 	l.in.Duty = st.Duty
+	st.Incidents = l.in.Incidents
 	l.in.Flags = notes.AllPending(notes.Dir())
 	spaces, rows := Spaces(l.in.Projects, l.in.Tickets, st.Duty.Projects, PinnedSpaces(), LinearLabels(), l.in.MainCheckout)
 	st.Spaces = spaces
@@ -168,6 +178,13 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 			in.Tickets = recs
 		case "linear-projects":
 			in.Projects = recs
+		case "service-status":
+			in.Incidents = nil
+			for _, r := range recs {
+				impact := r.Get("impact")
+				in.Incidents = append(in.Incidents, Incident{Service: r.Get("service"), Parts: dash(r.Get("parts")), Title: r.Get("title"),
+					URL: r.Get("url"), Serious: impact == "major" || impact == "critical", Since: epoch(r.Get("since"))})
+			}
 		}
 	})
 	return r

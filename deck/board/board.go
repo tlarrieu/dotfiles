@@ -143,6 +143,7 @@ type Inputs struct {
 	Tickets              []source.Record
 	Projects             []source.Record
 	Duty                 settings.Duty
+	Incidents            []Incident
 	Flags                map[string][]notes.Flag // to enable, by the note's key
 	Agents               []source.Record
 	AgentFiles           map[string]source.Record

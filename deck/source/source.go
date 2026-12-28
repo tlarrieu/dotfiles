@@ -177,6 +177,7 @@ var Trackers = []struct{ Script, Dir, File string }{
 	{"sentry-issues", "sentry/issues", "issues.tsv"},
 	{"linear-issues", "linear/issues", "issues.tsv"},
 	{"linear-projects", "linear/projects", "projects.tsv"},
+	{"service-status", "status", "incidents.tsv"},
 }
 
 // StateHome, ConfigHome, RuntimeHome: $XDG_STATE_HOME, $XDG_CONFIG_HOME,

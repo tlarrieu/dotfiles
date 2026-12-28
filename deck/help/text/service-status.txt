@@ -1,0 +1,16 @@
+The incidents open on GitHub's and Linear's status pages
+(www.githubstatus.com, linearstatus.com), those touching what I rely on:
+Git, the API, pull requests, Actions and webhooks; Linear's application and
+API, whatever the region. One naming no part is told too, unless its title
+tells Copilot or Codespaces. Only the services deck follows are asked
+(github.repos, linear.mcp in its settings), nothing sent to them.
+Refreshes the cache, notifies the serious ones (major, critical), once as
+they open, once over, then prints them, the gravest first. deck's bottom
+line and awesome's panel show them while there are some (gs in deck: the
+incident's page).
+Usage: deck track service-status [--cached]  (--cached: print the cache, ask nothing)
+Output: tab separated records under a header naming their fields (see
+  deck/source/records.go): service (GitHub, Linear), impact (none, minor,
+  major, critical), since (epoch), url, parts (those of mine it touches,
+  comma separated; -: none named), title.
+On a failure, keeps what that page last told and exits 1.

@@ -653,7 +653,7 @@ func (m *model) refreshAll() tea.Cmd {
 	}
 	m.refreshing = true
 	m.staleDetails()
-	return tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues", "linear-projects"), m.fetchDetails(),
+	return tea.Batch(m.startSpinner(), m.refresh("merge-queue", "review-queue", "local-work", "sentry-issues", "linear-issues", "linear-projects", "service-status"), m.fetchDetails(),
 		m.warmLists(true)) // the teams' lists too
 }
 
@@ -1521,6 +1521,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			return m.toggleDuty()
 		case "gD":
 			return m.pickDuty(nil)
+		case "gs":
+			return m.openIncident()
 		}
 		return nil
 	}

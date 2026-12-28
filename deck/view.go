@@ -943,7 +943,7 @@ var keyRows = []struct {
 			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"ctrl+f", "filter"},
 			{"é/?", "search pane down / up"}, {"n/N", "next / prev match"}}, nil},
 		{"Views", [][2]string{{"b", "projects"}, {"u", "focus"}, {"ç", "worktrees"},
-			{"za", "show / hide done"}, {"gp", "pin projects"}, {"gd", "on / off duty"}, {"gD", "duty projects"}}, nil},
+			{"za", "show / hide done"}, {"gp", "pin projects"}, {"gd", "on / off duty"}, {"gD", "duty projects"}, {"gs", "incident page"}}, nil},
 	}},
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "nvim (ctrl+z: suspend)"}, {"o", "open in browser"}, {"yy", "copy link"},

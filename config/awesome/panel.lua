@@ -12,6 +12,7 @@ local deploys = require('widgets.deploys')
 local local_work = require('widgets.local_work')
 local sentry = require('widgets.sentry')
 local linear = require('widgets.linear')
+local service_status = require('widgets.service_status')
 
 -- [[ Clock ]] -----------------------------------------------------------------
 
@@ -39,6 +40,7 @@ M.init = function(screen)
   local_work.update()
   sentry.update()
   linear.update()
+  service_status.update()
 
   local colors = beautiful.colors
 
@@ -108,6 +110,7 @@ M.init = function(screen)
       },
       taglist,
       {
+        service_status.widget,
         local_work.widget,
         pull_requests.widget,
         merge_queue.widget,
