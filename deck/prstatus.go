@@ -113,7 +113,15 @@ func (m *model) setDraft(r *board.Row, pr string, draft bool) tea.Cmd {
 		args, done = append(args, "undo"), "a draft again"
 	}
 	return m.change(r, pr, done, "not "+done, []string{"merge-queue --pr " + pr},
-		func(r *board.Row) { r.Draft = draft }, "github_ready", args...)
+		func(r *board.Row) {
+			r.Draft = draft
+			switch { // its face; a conflict matters more
+			case draft && r.Review != "CONFLICT":
+				r.Review = "DRAFT"
+			case !draft && r.Review == "DRAFT":
+				r.Review = "REVIEW_REQUIRED"
+			}
+		}, "github_ready", args...)
 }
 
 // closePR: its row refreshed; s reads Reopen while it's closed.

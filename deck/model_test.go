@@ -528,7 +528,7 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || m.syncing[r.Key] != 1 {
 		t.Fatalf("reran %q, syncing %v", s.reran, m.syncing)
 	}
-	if row := line(); row == idle || !strings.Contains(row, m.spin.View()) {
+	if row := line(); row == idle || !strings.Contains(row, tightSpin(m.spin.View())) {
 		t.Fatalf("no loading bar on its row: %q", row)
 	}
 	frame := strings.Split(screen(m), "\n")
@@ -1096,7 +1096,9 @@ func TestTitleInAgentColor(t *testing.T) {
 // Stuck, its agent's face and title turn red: running still, but lit for that
 func TestStuckFace(t *testing.T) {
 	colorsOn(t, termenv.ANSI)
+	noTones(t)
 	m, _ := demoModel(t)
+	m.now = m.now.Truncate(2 * time.Second) // an even second: at work, lit
 	r := &board.Row{Key: "k", Title: "Round the totals", Agent: "running", Session: "s"}
 	for level, s := range map[board.Level]lipgloss.Style{board.None: blue, board.Stuck: red} {
 		r.SetLevel(level)
@@ -1437,43 +1439,121 @@ func TestWrappedRowsAsTextarea(t *testing.T) {
 // a tee for each linked row but the last, a corner for that one
 func TestLinkTree(t *testing.T) {
 	m, _ := demoModel(t)
-	m.width, m.height = 130, 60
-	m.now = m.now.Truncate(2 * time.Second) // an even second: #4127's cross, not its blink
+	m.width, m.height = 140, 60
+	m.now = m.now.Truncate(2 * time.Second) // an even second: #4127 lit, not faint
 	frame := screen(m)
-	wantIn(t, frame, gLinkTee+"       api-4 — detached HEAD", "Invoice totals off by a cent (INV-12)",
+	wantIn(t, frame, gLinkTee+"    api-4 — detached HEAD", "Invoice totals off by a cent (INV-12)",
 		gLinkLast+" ")
 	if strings.Contains(frame, gLinkTee+" "+gTicketReview) {
 		t.Errorf("INV-12, the last under #4127, on a tee:\n%s", frame)
 	}
 }
 
-// Its cross blinks, a second each, while checks run; done, it stays.
-func TestFailingBlinks(t *testing.T) {
-	m, _ := demoModel(t)
-	find := func(key string) *board.Row {
-		for _, r := range m.rows {
-			if r.Key == key {
-				return r
+// One glyph: what matters most about it, in its CI's color; pulsing while its
+// checks run
+func TestPRFace(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		r      board.Row
+		glyph  string
+		style  lipgloss.Style
+		pulses bool
+	}{
+		{"open, passing", board.Row{Review: "REVIEW_REQUIRED", CI: "SUCCESS"}, gPullRequest, green, false},
+		{"draft, running", board.Row{Review: "DRAFT", CI: "PENDING", CIRunning: true}, gDraft, blue, true},
+		{"approved, failing", board.Row{Review: "APPROVED", CI: "FAILURE"}, gApproved, red, false},
+		{"failing, still running", board.Row{Review: "APPROVED", CI: "FAILURE", CIRunning: true}, gApproved, red, true},
+		{"a conflict, passing", board.Row{Review: "CONFLICT", CI: "SUCCESS"}, gConflict, red, false},
+		{"a conflict, running", board.Row{Review: "CONFLICT", CI: "PENDING"}, gConflict, red, false},
+		{"closed, passing", board.Row{Review: "APPROVED", CI: "SUCCESS", Closed: true}, gPullClosed, red, false},
+		{"deployed", board.Row{Review: "DEPLOYED"}, gDeployed, green, false},
+		{"no CI told", board.Row{Review: "DRAFT"}, gDraft, dim, false},
+	} {
+		f, ok := prFace(&tc.r)
+		if !ok || f.glyph != tc.glyph || f.style.GetForeground() != tc.style.GetForeground() || f.style.GetFaint() != tc.style.GetFaint() {
+			t.Errorf("%s: %q %v, want %q", tc.name, f.glyph, f.style.GetForeground(), tc.glyph)
+		}
+		if checksRunning(&tc.r) != tc.pulses {
+			t.Errorf("%s: pulsing %v", tc.name, !tc.pulses)
+		}
+	}
+}
+
+// Running checks, an agent at work: their glyphs pulse smoothly in the theme's
+// colors, on a faded row too, frames due for them; faint every other second
+// without
+func TestFacesPulse(t *testing.T) {
+	colorsOn(t, termenv.TrueColor)
+	from, to, tones := glowFrom, glowTo, glowTones
+	t.Cleanup(func() { glowFrom, glowTo, glowTones = from, to, tones })
+	const sky = "#6496c8"
+	for name, tc := range map[string]struct {
+		r     board.Row
+		glyph string
+	}{
+		"checks": {board.Row{Key: "pr:o/api#1", Number: 1, Repo: "o/api", Title: "T", Review: "DRAFT", CI: "PENDING", Faded: true}, gDraft},
+		"agent":  {board.Row{Key: "k", Title: "T", Agent: "running", Session: "s", Faded: true}, gAgentRunning},
+	} {
+		m, _ := demoModel(t)
+		resize(m, 160, 40)
+		r := &tc.r
+		m.visible = []*board.Row{r}
+		c := m.measure()
+		glowFrom, glowTo, glowTones = "#000000", "", map[string]string{"": "#ffffff", "4": sky}
+		seen := map[string]bool{}
+		for i := range 12 {
+			m.glowAt = time.UnixMilli(0).Add(time.Duration(i) * time.Second / glowFPS)
+			want := fg(blend(sky, glowFrom, glowAt(m.glowAt))).Render(tc.glyph + " ")
+			if line := m.row(r, c, 80, false); !strings.Contains(line, want) {
+				t.Errorf("%s, frame %d: no %q in %q", name, i, want, line)
+			}
+			seen[want] = true
+		}
+		if len(seen) < 10 {
+			t.Errorf("%s: %d shades in a second", name, len(seen))
+		}
+		if !m.rowsGlow() || m.quiet(glowMsg(m.now)) {
+			t.Errorf("%s: no frame due", name)
+		}
+		glowTones = nil
+		for sec, s := range []lipgloss.Style{blue, blue.Faint(true)} {
+			m.now = time.Unix(int64(sec), 0)
+			if line := m.row(r, c, 80, false); !strings.Contains(line, s.Render(tc.glyph+" ")) {
+				t.Errorf("%s, no theme, second %d: %q", name, sec, line)
 			}
 		}
-		t.Fatalf("no %s", key)
-		return nil
-	}
-	running, done := find("pr:acme/api#4127"), find("pr:acme/web#975")
-	if !running.CIRunning || done.CIRunning || running.CI != "FAILURE" || done.CI != "FAILURE" {
-		t.Fatal("the demo: #4127 failing and running, #975 failing and done")
-	}
-	c := m.measure()
-	even, odd := time.Unix(1_000_000, 0), time.Unix(1_000_001, 0)
-	for _, tc := range []struct {
-		r    *board.Row
-		at   time.Time
-		want string
-	}{{running, even, gFailure}, {running, odd, gPending}, {done, even, gFailure}, {done, odd, gFailure}} {
-		m.now = tc.at
-		if line := m.row(tc.r, c, 160, false); !strings.HasPrefix(strings.TrimLeft(ansi.Strip(line)[len(gCursorOff)+1:], " "), tc.want) {
-			t.Errorf("%s at %d: %q, want %s first", tc.r.Label(), tc.at.Unix(), ansi.Strip(line), tc.want)
+		if m.rowsGlow() {
+			t.Errorf("%s: frames due without the theme", name)
 		}
+	}
+	for _, r := range []board.Row{{Agent: "running", Level: board.Stuck}, {Agent: "done"}, {Agent: "attention"}, {Agent: "monitoring"}} {
+		if agentWorks(&r) {
+			t.Errorf("%s, level %v: pulsing", r.Agent, r.Level)
+		}
+	}
+}
+
+// Pull requests alone: a column as wide as their one glyph, its spinner too
+func TestPRFaceWidth(t *testing.T) {
+	m, _ := demoModel(t)
+	var r *board.Row
+	for _, x := range m.rows {
+		if x.Key == "pr:acme/api#4120" {
+			r = x
+		}
+	}
+	m.visible = []*board.Row{r}
+	c := m.measure()
+	if c.lead != faceW {
+		t.Fatalf("%d cells, want %d", c.lead, faceW)
+	}
+	idle := m.row(r, c, 100, false)
+	if !strings.Contains(idle, yellow.Render("5h")) {
+		t.Errorf("waiting for 5h, its time not yellow: %q", idle)
+	}
+	m.syncing = map[string]int{syncKey(r): 1}
+	if at, was := strings.Index(ansi.Strip(m.row(r, c, 100, false)), r.Title), strings.Index(ansi.Strip(idle), r.Title); w(ansi.Strip(m.row(r, c, 100, false))[:at]) != w(ansi.Strip(idle)[:was]) {
+		t.Error("its title moved by the spinner")
 	}
 }
 
@@ -2811,4 +2891,64 @@ func TestPromptMovedOff(t *testing.T) {
 
 func transcriptTurns(entries []transcript.Entry, width int, open bool) [][]string {
 	return turnsIn(entries, width, turnsView{open: open})
+}
+
+// A ticket's priority leads its title, as a pull request's size; none: nothing
+func TestTicketPriorityByItsTitle(t *testing.T) {
+	m, _ := demoModel(t)
+	r := &board.Row{Key: "linear:X-1", Title: "Sort it", Ticket: &board.Ticket{ID: "X-1"}, CI: "TICKET_STARTED", Review: "HIGH"}
+	m.visible = []*board.Row{r}
+	c := m.measure()
+	if c.lead != faceW {
+		t.Errorf("%d cells, want %d", c.lead, faceW)
+	}
+	for review, want := range map[string]string{
+		"HIGH":        gTicketStarted + " " + gHigh + " Sort it",
+		"NO_PRIORITY": gTicketStarted + "  Sort it",
+	} {
+		r.Review = review
+		if line := ansi.Strip(m.row(r, c, 80, false)); !strings.Contains(line, want) {
+			t.Errorf("%s: %q, want %q", review, line, want)
+		}
+	}
+}
+
+// A Sentry issue's one glyph: its substatus, in its level's color
+func TestIssueFace(t *testing.T) {
+	for _, tc := range []struct {
+		level, sub, glyph string
+		style             lipgloss.Style
+	}{
+		{"ERROR", "ONGOING", gOngoing, red},
+		{"WARNING", "REGRESSED", gRegressed, yellow},
+		{"INFO", "ESCALATING", gEscalating, blue},
+		{"WARNING", "", gLevel, yellow},
+		{"", "NEW", gNew, yellow},
+	} {
+		f, ok := issueFace(&board.Row{CI: tc.level, Review: tc.sub})
+		if !ok || f.glyph != tc.glyph || f.style.GetForeground() != tc.style.GetForeground() || f.style.GetFaint() {
+			t.Errorf("%s, %s: %q %v", tc.level, tc.sub, f.glyph, f.style.GetForeground())
+		}
+	}
+	if _, ok := issueFace(&board.Row{}); ok {
+		t.Error("nothing told: a face")
+	}
+}
+
+// A project's short name, as set, whatever its length; else two letters; the
+// column no wider than it has to be
+func TestProjectMark(t *testing.T) {
+	m, _ := demoModel(t)
+	m.shortNames = map[string]string{"billing": "bil", "ledger": "l"}
+	for project, want := range map[string]string{"bil": "bil", "bil-4": "bil", "l-12": "l", "web": "we", "web-3": "we", "x": "x", "": ""} {
+		if got := m.projectMark(&board.Row{Project: project}); got != want {
+			t.Errorf("%q: %q, want %q", project, got, want)
+		}
+	}
+	for project, want := range map[string]int{"website": faceW, "l": faceW, "bil-4": 3} {
+		m.visible = []*board.Row{{Key: "k", Project: project, Title: "T"}, {Key: "pr:o/api#1", Number: 1, Repo: "o/api"}}
+		if got := m.measure().lead; got != want {
+			t.Errorf("%s: %d cells, want %d", project, got, want)
+		}
+	}
 }

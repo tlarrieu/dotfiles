@@ -1159,27 +1159,40 @@ type colsKept struct {
 }
 
 func (m *model) measure() columns {
-	var c columns
+	c := columns{lead: faceW}
 	for _, r := range m.visible {
-		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, 0)))
-		switch {
-		case r.Number != 0 || r.Issue != nil || r.Ticket != nil:
-			c.lead = max(c.lead, statusW)
-		case !r.Child:
-			c.lead = max(c.lead, w(r.Project))
+		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, plainly, 0)))
+		if !faced(r) && !r.Child {
+			c.lead = max(c.lead, w(m.projectMark(r)))
 		}
 		c.time = max(c.time, w(when(r, m.now)))
 	}
 	return c
 }
 
-// statusW: the width of a pull request's CI and review faces, a cell apart,
-// where a project would go; a Sentry issue's level and substatus.
-const statusW = 5
+// faceW: the width of a row's face, or of its project's mark.
+const faceW = 2
+
+// faced: a glyph tells its state; else its project's mark stands there.
+func faced(r *board.Row) bool { return r.Issue != nil || r.Ticket != nil || r.Number != 0 }
+
+var slotEnd = regexp.MustCompile(`-[0-9]+$`)
+
+// projectMark: r's project's short name, as set (however long); none: its
+// first letters. A worktree's slot is left out.
+func (m *model) projectMark(r *board.Row) string {
+	name := slotEnd.ReplaceAllString(r.Project, "")
+	for _, short := range m.shortNames { // r.Project: shortened already
+		if name == short {
+			return name
+		}
+	}
+	return ansi.Truncate(name, faceW, "")
+}
 
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
 // over two cells, each in its own style
-func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, g glow) string {
+func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
 	paint := func(s lipgloss.Style, t string) string {
 		s = glowed(s, g)
 		if fade {
@@ -1256,6 +1269,8 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, g gl
 	// The agent's face, by its state, last: an egg on its way; a red one not
 	// started.
 	switch f, ok := agentFace(r); {
+	case ok && agentWorks(r): // lit on a faded row too
+		out = append(out, pulse(f.style).Render(f.glyph+" "))
 	case ok:
 		out = append(out, paint(f.style, f.glyph))
 	case r.Agent != "":
@@ -1286,7 +1301,10 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		return s.Render(t)
 	}
 	// A face: its glyph, drawn over two cells
-	face := func(name, tint string) string { return paintFace(paint, name, tint) }
+	named := func(name string) string {
+		f, ok := faces[name]
+		return paintFace(paint, f, ok)
+	}
 
 	// Filled on the selected row, else empty: lit on rows needing me,
 	// dimmed on the others; cyan on rows a reload just changed
@@ -1318,28 +1336,58 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	}
 	var num string
 	switch {
-	case m.syncing[syncKey(r)] > 0: // refreshed alone: the loading bar, over its faces
-		num = pad(m.spin.View(), c.lead)
-	case r.Issue != nil || r.Ticket != nil:
-		num = pad(face(r.CI, "")+" "+face(r.Review, r.Tint), c.lead)
+	case m.syncing[syncKey(r)] > 0: // refreshed alone
+		num = pad(blue.Render(tightSpin(m.spin.View())), c.lead)
+	case r.Issue != nil:
+		f, ok := issueFace(r)
+		num = pad(paintFace(paint, f, ok), c.lead)
+	case r.Ticket != nil:
+		num = pad(named(r.CI), c.lead)
 	case r.Child:
 		num = strings.Repeat(" ", c.lead)
 	case r.Number != 0:
-		num = pad(face(ciFace(r, m.now), "")+" "+face(r.Review, r.Tint), c.lead)
+		f, ok := prFace(r)
+		lit := paint
+		if checksRunning(r) { // on a faded row too, where a faint blue reads as grey
+			lit = func(s lipgloss.Style, t string) string { return m.pulsing(s).Render(t) }
+		}
+		num = pad(paintFace(lit, f, ok), c.lead)
 	default:
-		num = pad(paint(dim, r.Project), c.lead)
+		num = pad(paint(dim, m.projectMark(r)), c.lead)
 	}
 	title := r.Title
 	if r.Child && r.Issue == nil && r.Ticket == nil {
 		title = r.Project + " — " + title
 	}
 
-	left := gutter + " " + link + num + " "
+	pin := size
+	if r.Ticket != nil && r.Review != "" && r.Review != "NO_PRIORITY" {
+		pin = named(r.Review)
+	}
+	if m.noteOf(r) != "" {
+		pin = paint(dim, gAnnotation+" ") + pin
+	}
+	if r.Main {
+		pin += paint(dim, gMain+" ")
+	}
+	if r.Bot {
+		pin += paint(dim, gAppUser+" ")
+	}
+	// Two glyphs need no space between: each is drawn over two cells
+	gap := " "
+	if faced(r) && pin != "" {
+		gap = ""
+	}
+	left := gutter + " " + link + num + gap
 	since := when(r, m.now)
 	if m.mode == nextMode {
 		since = board.Span(m.now.Sub(m.levelAt(r)), false, false)
 	}
-	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, g), c.ind) + " " + padLeft(paint(dim, since), c.time)
+	waited, late := tints[r.Tint] // a review kept waiting
+	if !late {
+		waited = dim
+	}
+	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, m.pulsing, g), c.ind) + " " + padLeft(paint(waited, since), c.time)
 	titleW := max(width-w(left)-w(right)-1, 8)
 	// In its agent's color, as its face: an idle one's dimmed, one not
 	// started red as its egg.
@@ -1351,16 +1399,6 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	}
 	if r.Italic {
 		ts = ts.Italic(true)
-	}
-	pin := size
-	if m.noteOf(r) != "" {
-		pin = paint(dim, gAnnotation+" ") + pin
-	}
-	if r.Main {
-		pin += paint(dim, gMain+" ")
-	}
-	if r.Bot {
-		pin += paint(dim, gAppUser+" ")
 	}
 	by := ""
 	if r.Author != "" && titleW-w(pin)-w(r.Author)-3 >= 8 {
@@ -1572,14 +1610,51 @@ func listRank(r *board.Row) [2]int {
 	return [2]int{int(sectionOf(r)), kind}
 }
 
-// ciFace: a pull request's CI face; failing with checks not all done:
-// blinking, the running one every other second.
-func ciFace(r *board.Row, now time.Time) string {
-	if r.CI == "FAILURE" && r.CIRunning && now.Unix()%2 == 1 {
-		return "FAILING"
+// prFace: a pull request's face: what matters most about it as the glyph (its
+// review's, unless closed), its CI as the color.
+func prFace(r *board.Row) (face, bool) {
+	name := r.Review
+	if r.Closed {
+		name = "CLOSED"
 	}
-	return r.CI
+	f, ok := faces[name]
+	if c, known := faces[r.CI]; known && ciColored(r) {
+		f.style = c.style
+	}
+	return f, ok
 }
+
+// ciColored: not a conflict, red whatever its CI, green reading as fine; nor
+// one closed or merged, its CI telling nothing.
+func ciColored(r *board.Row) bool {
+	switch r.Review {
+	case "CONFLICT", "MERGED", "DEPLOYING", "DEPLOYED":
+		return false
+	}
+	return !r.Closed
+}
+
+// issueFace: a Sentry issue's face: its substatus as the glyph, its level as
+// the color; its level's own glyph when no substatus is told.
+func issueFace(r *board.Row) (face, bool) {
+	level, leveled := faces[r.CI]
+	f, ok := faces[r.Review]
+	if !ok {
+		return level, leveled
+	}
+	if leveled {
+		f.style = level.style
+	}
+	return f, true
+}
+
+// checksRunning: its face pulses, red once one failed.
+func checksRunning(r *board.Row) bool {
+	return ciColored(r) && (r.CI == "PENDING" || r.CI == "FAILURE" && r.CIRunning)
+}
+
+// agentWorks: its agent's face pulses; one stuck is steady.
+func agentWorks(r *board.Row) bool { return r.Agent == "running" && r.Level != board.Stuck }
 
 // linkMark: a linked row's tree mark: in from the rows it's under (a rule
 // down past those with a row still to come), then its tee, or its corner
@@ -1673,18 +1748,12 @@ func (m *model) followed(r *board.Row) bool {
 	return false
 }
 
-// paintFace: face name's glyph, as paint paints it, in tint's style when one
-// is given, else its own; two blanks: no such face
-func paintFace(paint func(lipgloss.Style, string) string, name, tint string) string {
-	f, ok := faces[name]
+// paintFace: f's glyph, as paint paints it; two blanks: no such face
+func paintFace(paint func(lipgloss.Style, string) string, f face, ok bool) string {
 	if !ok {
 		return "  "
 	}
-	s := f.style
-	if t, ok := tints[tint]; ok {
-		s = t
-	}
-	return paint(s, f.glyph+" ")
+	return paint(f.style, f.glyph+" ")
 }
 
 // closedTicket: a ticket done, canceled or a duplicate. Done but talked

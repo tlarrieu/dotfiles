@@ -25,7 +25,7 @@ const (
 type glowMsg time.Time
 
 func (m *model) glowing() bool {
-	if shippedGlows() && slices.ContainsFunc(m.visible, func(r *board.Row) bool { return r.Blink }) {
+	if m.rowsGlow() {
 		return true
 	}
 	r := m.selected()
@@ -41,6 +41,25 @@ func (m *model) glowing() bool {
 	log := m.logs[r.Session]
 	return log != nil && log.err == "" && len(log.entries) > 0 || m.sending(r.Session) >= 0
 }
+
+// rowsGlow: a row to mark done, or one's face pulsing, in the list shown.
+func (m *model) rowsGlow() bool {
+	listW, _ := m.panes()
+	return listW > 0 && shippedGlows() && slices.ContainsFunc(m.visible, func(r *board.Row) bool {
+		return r.Blink || agentWorks(r) || r.Number != 0 && r.Ticket == nil && r.Issue == nil && checksRunning(r)
+	})
+}
+
+// pulsing: s at this point of its pulse, for what's under way: smooth in the
+// theme's colors; without them, faint every other second.
+func (m *model) pulsing(s lipgloss.Style) lipgloss.Style {
+	if !shippedGlows() {
+		return s.Faint(m.now.Unix()%2 == 1)
+	}
+	return glowed(s, glow(glowAt(m.glowNow())))
+}
+
+func plainly(s lipgloss.Style) lipgloss.Style { return s }
 
 // glowTick: a next frame, one at a time, while glowing.
 func (m *model) glowTick() tea.Cmd {

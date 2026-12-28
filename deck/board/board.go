@@ -82,7 +82,7 @@ type Row struct {
 	CIRunning  bool   // checks still running (a failing one's: not all done)
 	Stack      string // its place in its stack: <position>/<size>. "": in none
 	Italic     bool
-	Tint       string // the review face warmed by the wait: yellow, red
+	Tint       string // a review's time warmed by the wait: yellow, red
 	Add, Del   int
 	Sized      bool
 	PlainSize  bool // uncolored (on its way: nothing to weigh)

@@ -348,6 +348,7 @@ func TestDraftsOnRow(t *testing.T) {
 func TestFocusReviewsFaded(t *testing.T) {
 	colorsOn(t, termenv.TrueColor)
 	m, _ := demoModel(t)
+	m.now = m.now.Truncate(2 * time.Second) // an even second: running checks' glyphs lit, not faint
 	resize(m, 160, 40)
 	faded := func(r *board.Row) bool { return strings.Contains(rowShown(m, r.Key), "\x1b[2;") }
 	press(m, "u")

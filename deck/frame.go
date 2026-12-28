@@ -2,10 +2,7 @@ package main
 
 import (
 	"reflect"
-	"slices"
 	"strings"
-
-	"deck/board"
 )
 
 // Bubble Tea asks for a frame after each message. Most of them change
@@ -20,7 +17,7 @@ func (m *model) quiet(msg any) bool {
 	case pollMsg:
 		return true
 	case glowMsg:
-		return !slices.ContainsFunc(m.visible, func(r *board.Row) bool { return r.Blink })
+		return !m.rowsGlow()
 	case transcriptMsg:
 		if msg.size != -1 || msg.err != "" || !reflect.DeepEqual(msg.crew, m.crews[msg.session]) {
 			return false

@@ -50,6 +50,8 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gPromptUnsent", gPromptUnsent, 0xF060E},
 		{"gBotReviewing", gBotReviewing, 0xF477},
 		{"gApproved", gApproved, 0xF0514},
+		{"gBotFailed", gBotFailed, 0xF16A2},
+		{"gApprovedElse", gApprovedElse, 0xF1914},
 		{"gSpecMode", gSpecMode, 0xF122C},
 		{"gNoiseHidden", gNoiseHidden, 0xF0613},
 		{"gViewed", gViewed, 0xF0D05},
@@ -370,5 +372,17 @@ func TestFileType(t *testing.T) {
 		if got := fileKindOf(path).filetype; got != want {
 			t.Errorf("%s: %q, want %q", path, got, want)
 		}
+	}
+}
+
+// A turn of the bar, a turn of the dots: each frame its own, a cell wide
+func TestTightSpin(t *testing.T) {
+	seen := map[string]bool{}
+	for _, f := range spinFrames {
+		dots := tightSpin(f)
+		if w(dots) != 1 || seen[dots] {
+			t.Errorf("%q: %q", f, dots)
+		}
+		seen[dots] = true
 	}
 }

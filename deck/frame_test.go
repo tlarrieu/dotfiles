@@ -12,10 +12,19 @@ import (
 	"github.com/muesli/termenv"
 )
 
+// noTones: as without the theme's colors for the rows
+func noTones(t *testing.T) {
+	t.Helper()
+	tones := glowTones
+	glowTones = nil
+	t.Cleanup(func() { glowTones = tones })
+}
+
 // glowing: a live agent at work, its Thinking label glowing in color
 func glowingModel(t *testing.T) *model {
 	t.Helper()
 	lipgloss.SetColorProfile(termenv.TrueColor)
+	noTones(t) // rows don't pulse: the label alone
 	from, to := glowFrom, glowTo
 	glowFrom, glowTo = "#101010", "#4060ff"
 	t.Cleanup(func() { glowFrom, glowTo = from, to; lipgloss.SetColorProfile(termenv.Ascii) })
@@ -41,7 +50,7 @@ func TestFrameReused(t *testing.T) {
 		"help":        func(m *model) { press(m, "g", "?") },
 		"a picker":    func(m *model) { press(m, "p") },
 		"a note":      func(m *model) { m.say("something") },
-		"a ticket's":  func(m *model) { m.visible[0].Blink = true },
+		"a ticket's":  func(m *model) { m.visible[0].Blink = true; glowTones = map[string]string{"": "#ffffff"} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := glowingModel(t)

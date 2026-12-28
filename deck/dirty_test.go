@@ -77,7 +77,7 @@ func TestDirty(t *testing.T) {
 func TestRowChanges(t *testing.T) {
 	colorsOn(t, termenv.ANSI)
 	r := &board.Row{Changed: 2, Lines: board.Lines{Added: 12, Removed: 5}}
-	drawn := func() string { return indicators(r, false, 0, false, false, false, 0) }
+	drawn := func() string { return indicators(r, false, 0, false, false, false, plainly, 0) }
 	if got, want := drawn(), green.Render("+12 ")+red.Render("-5 "); got != want {
 		t.Errorf("%q, want %q", got, want)
 	}

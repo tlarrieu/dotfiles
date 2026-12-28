@@ -19,7 +19,9 @@ const (
 	gDraft          = ""
 	gChanges        = "󰏫"
 	gBotReviewing   = ""
+	gBotFailed      = "󱚢" // md robot dead outline: a bot's review failed
 	gApproved       = "󰔔" // md thumb up outline
+	gApprovedElse   = "󱤔" // md thumbs up down outline: approved, by none of my teams
 	gSpecMode       = "󱈬" // md beaker check outline (specs)
 	gNoiseHidden    = "󰘓" // md file hidden (h)
 	gNextFile       = "" // fa arrow right to bracket: the next file (ctrl+n)
@@ -35,7 +37,7 @@ const (
 	gUnknown        = "󰔟"
 	gQueued         = ""
 	gMerged         = ""
-	gPullRequest    = "" // oct git pull request: an open one (a ticket's)
+	gPullRequest    = "" // oct git pull request: an open one
 	gPullClosed     = "" // oct git pull request closed
 	gDeploying      = "󱓞"
 	gDeployed       = "󰅠"
@@ -187,6 +189,12 @@ func bar(filled int) string {
 	return strings.Repeat(gTick, filled) + strings.Repeat(gTickEmpty, barCells-filled)
 }
 
+// brailleSpin: three dots around a cell, one turn as long as the bar's
+var brailleSpin = [barCells + 1]string{"⠋", "⠙", "⠸", "⠴", "⠦", "⠇"}
+
+// tightSpin: the spinner's frame in a single cell, where no bar fits
+func tightSpin(frame string) string { return brailleSpin[strings.Count(frame, gTick)] }
+
 // wideBar: the spinner's frame stretched to cells, as wide as what it stands
 // for
 func wideBar(frame string, cells int) string {
@@ -221,16 +229,15 @@ var faces = map[string]face{
 	"SUCCESS":            {gSuccess, green, "passing"},
 	"FAILURE":            {gFailure, red, "failing"},
 	"CANCELLED":          {gCanceled, dim, "cancelled"},
-	"FAILING":            {gPending, red, "failing, still running"}, // FAILURE's blink
 	"PENDING":            {gPending, blue, "running"},
 	"CONFLICT":           {gConflict, red, "conflicts with its base"},
 	"DRAFT":              {gDraft, dim, "draft"},
 	"CHANGES_REQUESTED":  {gChanges, yellow, "changes requested"},
 	"APPROVED":           {gApproved, green, "approved"},
 	"BOT_REVIEWING":      {gBotReviewing, blue, "a bot is reviewing"},
-	"BOT_REVIEW_FAILED":  {gBotReviewing, red, "a bot's review failed"},
-	"APPROVED_ELSEWHERE": {gApproved, dim, "approved, by none of my teams"},
-	"REVIEW_REQUIRED":    {gReviewRequired, dim, "review required"},
+	"BOT_REVIEW_FAILED":  {gBotFailed, red, "a bot's review failed"},
+	"APPROVED_ELSEWHERE": {gApprovedElse, dim, "approved, by none of my teams"},
+	"REVIEW_REQUIRED":    {gPullRequest, dim, "review required"},
 	"REVIEW_TEAM":        {gReviewTeam, dim, "requested from my team"},
 	"REVIEW_CHANGED":     {gReviewChanged, yellow, "changed since my review"},
 	"NO_TEAM":            {gNoTeam, yellow, "none of my teams asked"},
@@ -239,6 +246,7 @@ var faces = map[string]face{
 	"QUEUED":             {gQueued, dim, "in the merge queue"},
 	"NO_PR":              {gNoPR, dim, "no pull request"},
 	"MERGED":             {gMerged, magenta, "merged"},
+	"CLOSED":             {gPullClosed, red, "closed"},
 	"DEPLOYING":          {gDeploying, blue, "deploying"},
 	"DEPLOYED":           {gDeployed, green, "deployed"},
 

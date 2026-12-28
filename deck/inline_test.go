@@ -276,6 +276,7 @@ func TestWorkingGlows(t *testing.T) {
 	if !m.glowing() || m.glowTick() == nil || m.glowTick() != nil { // a frame due, one at a time
 		t.Error("no frame due, glowing, or two")
 	}
+	noTones(t)
 	glowTo = ""
 	edge := cardLine.Render("╰─ ")
 	if !strings.Contains(strings.Join(agentLines(m, r, 80), "\n"), edge+blue.Faint(true).Render(thinking)) || m.glowing() {
