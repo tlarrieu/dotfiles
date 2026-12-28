@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +21,8 @@ import (
 // Sentry issue) clicked in the details, shown over deck, the row selected
 // staying so: deck dimmed around it. To look, not to act (o opens its page,
 // esc closes it). A link clicked in a peek: another, over it (esc: back to
-// it). Its row: the one listed for it, else its own
+// it). Its row: the one listed for it, else its own. A link to a comment:
+// on the Discussion tab, at it
 type peek struct {
 	url, kind, id string // kind: pr (id: owner/repo#number), ticket (its ID), issue (Sentry's id)
 	own           *board.Row
@@ -29,20 +31,37 @@ type peek struct {
 	head          fetched // its own row's head (a listed one's: none)
 	heading       bool    // under way
 	search        search  // its own (deck's, while it's drawn or keyed)
+	comment       string  // the one linked, as commentAnchor tells it; "": none
+	found         bool    // it, drawn
+	moved         bool    // a key or a click since: no longer scrolled to it
 }
 
 var (
 	linearIssuePath = regexp.MustCompile(`^https://linear\.app/[^/]+/issue/([A-Za-z][A-Za-z0-9]*-[0-9]+)`)
 	sentryIssuePath = regexp.MustCompile(`^https://[a-z0-9-]*\.?sentry\.io/(?:organizations/[^/]+/)?issues/([0-9]+)`)
+	// #r123: a review comment's too, on a pull request's files page
+	commentFragment = regexp.MustCompile(`#(discussion_r|r|issuecomment-|pullrequestreview-|comment-)([0-9a-f]+)`)
 )
+
+// commentAnchor: the comment url links, the same for all its links; "": none
+func commentAnchor(url string) string {
+	m := commentFragment.FindStringSubmatch(url)
+	if m == nil {
+		return ""
+	}
+	if m[1] == "r" {
+		m[1] = "discussion_r"
+	}
+	return m[1] + m[2]
+}
 
 // peekOf: nil: not one deck shows
 func peekOf(url string) *peek {
 	if ref, _ := pullRef(url); ref != "" {
-		return &peek{url: url, kind: "pr", id: ref, tab: -1}
+		return &peek{url: url, kind: "pr", id: ref, tab: -1, comment: commentAnchor(url)}
 	}
 	if m := linearIssuePath.FindStringSubmatch(url); m != nil {
-		return &peek{url: url, kind: "ticket", id: strings.ToUpper(m[1]), tab: -1}
+		return &peek{url: url, kind: "ticket", id: strings.ToUpper(m[1]), tab: -1, comment: commentAnchor(url)}
 	}
 	if m := sentryIssuePath.FindStringSubmatch(url); m != nil {
 		return &peek{url: url, kind: "issue", id: m[1], tab: -1}
@@ -149,7 +168,113 @@ func (m *model) openPeek(url string) tea.Cmd {
 		p.search.last = cmp.Or(m.search.query, m.search.last)
 	}
 	m.peeks = append(m.peeks, p)
+	if p.comment != "" {
+		m.inPeek(p, func() {
+			m.setTab(tabDiscussion)
+			if key, _ := m.peekComment(); key == "" { // said since they were fetched, maybe
+				if f, _ := m.talkFetched(m.peekOn); f != nil {
+					f.stale()
+				}
+			}
+		})
+	}
 	return m.peekFetch()
+}
+
+// peekComment: the comment the peek drawn links: its stop's key, and what
+// unfolds it (a stop's fold); "": none, or not there
+func (m *model) peekComment() (key, fold string) {
+	p, r := m.peekShown(), m.peekOn
+	if p == nil || r == nil || p.comment == "" || m.shownTab() != tabDiscussion {
+		return "", ""
+	}
+	if r.Ticket != nil {
+		if d := m.tickets[r.Ticket.ID]; d != nil {
+			for _, c := range d.Comments {
+				if short, _, _ := strings.Cut(c.ID, "-"); "comment-"+short == p.comment {
+					return c.ID, ""
+				}
+			}
+		}
+		return "", ""
+	}
+	d := m.details[detailKey(r)]
+	if d == nil {
+		return "", ""
+	}
+	is := func(url string) bool { return commentAnchor(url) == p.comment }
+	for _, t := range d.Threads {
+		if t.Resolved {
+			fold = t.ID
+		} else {
+			fold = ""
+		}
+		if is(t.URL) {
+			return cmp.Or(t.Comment, t.ID), fold
+		}
+		for _, c := range t.Comments {
+			if is(c.URL) {
+				return cmp.Or(c.ID, t.ID), fold
+			}
+		}
+	}
+	for _, c := range d.Comments {
+		if is(c.URL) {
+			return c.ID, ""
+		}
+	}
+	for _, r := range d.Reviews {
+		if is(r.URL) {
+			return r.ID, ""
+		}
+	}
+	for _, h := range d.Hidden {
+		if is(h.URL) {
+			return h.ID, h.ID
+		}
+	}
+	return "", ""
+}
+
+// talkFetched: how r's comments were fetched, and whether they're up to
+// date; nil: not yet
+func (m *model) talkFetched(r *board.Row) (f *fetched, fresh bool) {
+	key, lasts := detailKey(r), detailsFresh
+	if r.Ticket != nil {
+		key, lasts = board.TicketKey(r.Ticket.ID), ticketFresh
+		if d := m.tickets[r.Ticket.ID]; d != nil {
+			f = &d.fetched
+		}
+	} else if d := m.details[key]; d != nil {
+		f = &d.fetched
+	}
+	return f, f != nil && f.has() && f.err == "" && !m.fetching[key] && !m.stale(f, lasts)
+}
+
+// peekFrame: the comment linked framed; scrolled to (follow) until a key or
+// a click once there: details fetched meanwhile may move it
+func (m *model) peekFrame(content []string) (out []string, follow *stop) {
+	p := m.peekShown()
+	if p == nil || p.comment == "" || m.shownTab() != tabDiscussion {
+		return content, nil
+	}
+	key, _ := m.peekComment()
+	i := slices.IndexFunc(m.paneStops, func(s stop) bool { return key != "" && s.key == key })
+	if i < 0 {
+		if _, fresh := m.talkFetched(m.peekOn); fresh && !p.found {
+			p.comment = ""
+			m.say("The comment linked isn't there: deleted, or not fetched")
+		}
+		return content, nil
+	}
+	p.found = true
+	s := m.paneStops[i]
+	out = slices.Clone(content)
+	framed(out, s)
+	if p.moved {
+		return out, nil
+	}
+	return out, &s
 }
 
 func (m *model) closePeek() tea.Cmd {
@@ -402,6 +527,7 @@ func fade(l string) string {
 // nothing.
 func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	p := m.peekShown()
+	p.moved = p.found
 	k := msg.String()
 	if p.search.typing {
 		if k == "ctrl+c" { // as esc
@@ -466,6 +592,7 @@ func (m *model) peekMouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	p := m.peekShown()
+	p.moved = p.found
 	// As the details full screen take it: their pane's left edge at 0,
 	// their tabs' line at 0
 	at := msg

@@ -184,6 +184,10 @@ func (m *model) talkOpen() string {
 	if open := m.searchOpen(); open != "" && (m.shownTab() == tabDiscussion || m.shownTab() == tabDiff) {
 		return open
 	}
+	if m.peekOn != nil {
+		_, fold := m.peekComment()
+		return fold
+	}
 	if !m.talkOn() {
 		return ""
 	}
@@ -551,6 +555,9 @@ func talkWhat(r *board.Row) string {
 // talkFrame: a copy, as the tab's cache was built; nil follow: not to scroll
 // to
 func (m *model) talkFrame(content []string) (out []string, follow *stop) {
+	if m.peekOn != nil {
+		return m.peekFrame(content)
+	}
 	if !m.talkOn() {
 		return content, nil
 	}

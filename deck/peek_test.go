@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -314,5 +315,91 @@ func TestDemoSearch(t *testing.T) {
 	press(m, "enter")
 	if m.View(); len(m.search.hits) != 1 || m.search.open != "t2" {
 		t.Errorf("its resolved thread: %d found, %q unfolded", len(m.search.hits), m.search.open)
+	}
+}
+
+func TestCommentAnchor(t *testing.T) {
+	const pr = "https://github.com/acme/api/pull/7"
+	for url, want := range map[string]string{
+		pr + "#discussion_r12":      "discussion_r12",
+		pr + "/files#r12":           "discussion_r12",
+		pr + "#issuecomment-3":      "issuecomment-3",
+		pr + "#pullrequestreview-4": "pullrequestreview-4",
+		pr:                          "",
+		pr + "/files#diff-0a1bR12":  "",
+		pr + "#issue-comment-box":   "",
+		"https://linear.app/acme/issue/INV-31/credit#comment-0a1b2c3d": "comment-0a1b2c3d",
+	} {
+		if got := commentAnchor(url); got != want {
+			t.Errorf("%s: %q, want %q", url, got, want)
+		}
+	}
+}
+
+// A comment's link peeks at the Discussion tab, scrolled to it, whatever
+// its kind; a folded one unfolded. A key scrolls away from it.
+func TestPeekComment(t *testing.T) {
+	const pr = "https://github.com/acme/api/pull/4127"
+	setup := func(t *testing.T) *model {
+		m, _ := demoModel(t)
+		resize(m, 160, 24)
+		pickKey(t, m, "linear:INV-31")
+		d := m.details["pr:acme/api#4127"]
+		d.Threads[1].URL = pr + "#discussion_r3"
+		d.Threads[1].Comments = []comment{{ID: "k4", URL: pr + "#discussion_r4", Author: "bob", Body: "In batches of 500 now", At: m.now}}
+		d.Hidden = []review{{ID: "h1", URL: pr + "#issuecomment-9", Author: "dave", Body: "First line\n\nThe hidden rest", Hidden: "outdated", At: m.now.Add(-90 * time.Hour)}}
+		for i := range 20 {
+			d.Comments = append(d.Comments, comment{ID: "z" + itoa(i), Author: "dave", Body: "Filler " + itoa(i), At: m.now.Add(-time.Minute)})
+		}
+		tk := m.tickets["INV-31"]
+		tk.Comments = append(tk.Comments, ticketComment{ID: "0a1b2c3d-1111", Body: "Clamp it at zero", CreatedAt: m.now.Add(-time.Hour)})
+		for i := range 20 {
+			tk.Comments = append(tk.Comments, ticketComment{ID: "f" + itoa(i), Body: "Filler " + itoa(i), CreatedAt: m.now.Add(-time.Minute)})
+		}
+		return m
+	}
+	for url, want := range map[string]string{
+		pr + "#discussion_r1":       "Shouldn't this live",
+		pr + "/files#r2":            "Fair: moving it",
+		pr + "#discussion_r4":       "In batches of 500 now",
+		pr + "#issuecomment-1":      "Deploying this needs",
+		pr + "#issuecomment-9":      "The hidden rest",
+		pr + "#pullrequestreview-1": "Rounding belongs to the currency",
+		"https://linear.app/acme/issue/INV-31/credit#comment-0a1b2c3d": "Clamp it at zero",
+	} {
+		t.Run(url, func(t *testing.T) {
+			m := setup(t)
+			drain(m, m.openPeek(url))
+			if v := screen(m); m.peekShown().tab != tabDiscussion || !strings.Contains(v, want) {
+				t.Fatalf("tab %d, not at %q:\n%s", m.peekShown().tab, want, v)
+			}
+			press(m, "G")
+			if v := screen(m); strings.Contains(v, want) || !strings.Contains(v, "Filler 19") {
+				t.Errorf("G: still held at it:\n%s", v)
+			}
+		})
+	}
+}
+
+// Not in the details kept: fetched again, fresh as they are; still not
+// there: told.
+func TestPeekCommentFetched(t *testing.T) {
+	const pr = "https://github.com/acme/web/pull/77"
+	m, s := demoModel(t)
+	resize(m, 160, 40)
+	s.replies["github_pr_details"] = `{"conversation":[]}`
+	drain(m, m.openPeek(pr))
+	m.View()
+	press(m, "esc")
+	n := s.times("github_pr_details acme/web 77")
+	s.replies["github_pr_details"] = `{"conversation":[{"id":"n1","author":"dana","body":"Just said","at":"2026-01-02T10:00:00Z","url":"` + pr + `#issuecomment-5"}]}`
+	drain(m, m.openPeek(pr+"#issuecomment-5"))
+	if v := screen(m); s.times("github_pr_details acme/web 77") != n+1 || !strings.Contains(v, "Just said") || strings.Contains(v, "isn't there") {
+		t.Fatalf("fetched %d times (was %d):\n%s", s.times("github_pr_details acme/web 77"), n, v)
+	}
+	press(m, "esc")
+	drain(m, m.openPeek(pr+"#issuecomment-6"))
+	if v := screen(m); !strings.Contains(v, "The comment linked isn't there") {
+		t.Errorf("not told:\n%s", v)
 	}
 }
