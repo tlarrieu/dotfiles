@@ -404,6 +404,8 @@ func pullRef(url string) (string, string) {
 func prGlyph(state string) string {
 	glyph := gPullRequest
 	switch state {
+	case "DRAFT":
+		glyph = gDraft
 	case "MERGED":
 		glyph = gMerged
 	case "CLOSED":

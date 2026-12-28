@@ -192,6 +192,16 @@ func TestShippedTicket(t *testing.T) {
 	}
 }
 
+// A draft drawn as on its own row, not as one open
+func TestDraftGlyph(t *testing.T) {
+	colorsOn(t, termenv.ANSI)
+	for state, want := range map[string]string{"DRAFT": dim.Render(gDraft + " "), "OPEN": green.Render(gPullRequest + " ")} {
+		if got := prGlyph(state); got != want {
+			t.Errorf("%s: %q, want %q", state, got, want)
+		}
+	}
+}
+
 // Under a pull request (deploying, say): not marked, its row tells
 func TestShippedTicketUnderPR(t *testing.T) {
 	pr := &board.Row{Repo: "acme/api", Number: 4090}

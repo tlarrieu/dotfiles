@@ -106,7 +106,11 @@ func (w *linearWorld) serve(rw http.ResponseWriter, r *http.Request) {
 		v := func(name string) any { return q.Variables[name+m[1]] }
 		pull := fmt.Sprintf("%v/%v#%v", v("o"), v("r"), v("n"))
 		if s, ok := w.states[pull]; ok {
-			data["p"+m[1]] = obj{"pullRequest": obj{"state": s}}
+			pr := obj{"state": s}
+			if of, ok := s.(obj); ok {
+				pr = of
+			}
+			data["p"+m[1]] = obj{"pullRequest": pr}
 		} else { // as GitHub tells of a repository it doesn't show me
 			data["p"+m[1]] = nil
 			errs = append(errs, obj{"type": "NOT_FOUND", "path": []string{"p" + m[1]}, "message": "Could not resolve to a Repository"})
@@ -229,6 +233,10 @@ func TestLinearIssuesPullRequests(t *testing.T) {
 	w.states["acme/api#1"] = "CLOSED"
 	w.same("one GitHub doesn't show me: the others told still", w.fine(w.issues(), "hidden").columns("id", "prs"),
 		"INV-2 other/hidden#3:UNKNOWN", "INV-1 acme/api#1:CLOSED,acme/api#2:MERGED")
+
+	w.db["issues"] = []obj{one, ticket("INV-2")}
+	w.states = map[string]any{"acme/api#1": obj{"state": "OPEN", "isDraft": true}, "acme/api#2": obj{"state": "CLOSED", "isDraft": true}}
+	w.same("drafts", w.fine(w.issues(), "drafts").columns("id", "prs"), "INV-2 -", "INV-1 acme/api#1:DRAFT,acme/api#2:CLOSED")
 
 	w.db["issues"] = []obj{ticket("INV-1"), ticket("INV-2")}
 	w.same("detached, none left", w.fine(w.issues(), "none").columns("id", "prs"), "INV-2 -", "INV-1 -")

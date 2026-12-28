@@ -224,7 +224,7 @@ func linearIssues(t *T, args []string) int {
 	return t.Publish(append([]string{linearHeader}, rows...), "linear::changed")
 }
 
-// prStates: owner/repo#number: OPEN, MERGED, CLOSED; nil: not found, or not
+// prStates: owner/repo#number: OPEN, DRAFT, MERGED, CLOSED; nil: not found, or not
 // for me to see. GitHub unreachable: nil
 func prStates(ctx context.Context, pulls []string) map[string]*string {
 	if len(pulls) == 0 {
@@ -248,11 +248,14 @@ func prStates(ctx context.Context, pulls []string) map[string]*string {
 			return nil
 		}
 		decls = append(decls, fmt.Sprintf("$o%d: String!, $r%d: String!, $n%d: Int!", i, i, i))
-		query = append(query, fmt.Sprintf(" p%d: repository(owner: $o%d, name: $r%d) { pullRequest(number: $n%d) { state } }", i, i, i, i))
+		query = append(query, fmt.Sprintf(" p%d: repository(owner: $o%d, name: $r%d) { pullRequest(number: $n%d) { state isDraft } }", i, i, i, i))
 		vars[fmt.Sprintf("o%d", i)], vars[fmt.Sprintf("r%d", i)], vars[fmt.Sprintf("n%d", i)] = owner, name, n
 	}
 	var out map[string]*struct {
-		PullRequest *struct{ State string }
+		PullRequest *struct {
+			State   string
+			IsDraft bool
+		}
 	}
 	err = c.Query(ctx, "query("+strings.Join(decls, ", ")+") {"+strings.Join(query, "")+" }", vars, &out)
 	if err != nil && !onlyHidden(err) {
@@ -263,6 +266,9 @@ func prStates(ctx context.Context, pulls []string) map[string]*string {
 		var s *string
 		if r := out[fmt.Sprintf("p%d", i)]; r != nil && r.PullRequest != nil {
 			s = &r.PullRequest.State
+			if *s == "OPEN" && r.PullRequest.IsDraft { // closed, it's a draft still
+				*s = "DRAFT"
+			}
 		}
 		states[p] = s
 	}
