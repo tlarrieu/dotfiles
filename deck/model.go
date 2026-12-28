@@ -60,6 +60,7 @@ type model struct {
 	// move off it. pin: its line on screen, kept as rows come and go
 	held  *heldRow
 	joins map[*board.Row]*join // by their first pull request (Joined)
+	nests map[*board.Row]bool  // those drawn under the pull request they're on
 	pin   struct {
 		key  string
 		line int
@@ -366,8 +367,8 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 }
 
 func sig(r *board.Row) string {
-	return fmt.Sprintf("%s|%v|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%v|%s", r.CI, r.CIRunning, r.Stack, r.Review, r.Agent, r.QueuePos, r.Threads,
-		r.Comments, r.Said, r.Ahead, r.Changed, r.Stage, r.NeedsMe, r.Title)
+	return fmt.Sprintf("%s|%v|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%v|%s|%s", r.CI, r.CIRunning, r.Stack, r.Review, r.Agent, r.QueuePos, r.Threads,
+		r.Comments, r.Said, r.Ahead, r.Changed, r.Stage, r.NeedsMe, r.Title, r.Base)
 }
 
 func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {

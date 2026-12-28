@@ -216,9 +216,6 @@ func (b *builder) underway(rec source.Record) bool {
 // ticket under the first of them (listed over them all: order). Those sharing
 // tickets with one of these too: all their tickets under that first
 func (b *builder) join(under map[string]int, naming map[string][]int) {
-	started := func(r *Row) bool { // a review is on the bench then, in the inbox else
-		return r.Group == Review && (r.Agent != "" || r.Drafts > 0)
-	}
 	first := map[int]int{} // by pull request joined: another, up to the first
 	find := func(i int) int {
 		for {
@@ -235,7 +232,7 @@ func (b *builder) join(under map[string]int, naming map[string][]int) {
 			continue
 		}
 		for _, i := range naming[id] {
-			if r := b.rows[i]; r.Number == 0 || r.Group != at.Group || started(r) != started(at) {
+			if r := b.rows[i]; r.Number == 0 || r.Group != at.Group || r.started() != at.started() {
 				continue
 			}
 			x, y := find(i), find(under[id])

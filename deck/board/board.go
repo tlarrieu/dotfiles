@@ -81,6 +81,8 @@ type Row struct {
 	CI, Review string
 	CIRunning  bool   // checks still running (a failing one's: not all done)
 	Stack      string // its place in its stack: <position>/<size>. "": in none
+	Base       string // the branch it merges into. "": its repository's default one, or not known
+	On         *Row   // the pull request that branch is of, listed
 	Italic     bool
 	Tint       string // a review's time warmed by the wait: yellow, red
 	Add, Del   int
@@ -281,6 +283,7 @@ func Build(in Inputs) []*Row {
 		b.issue(r, nil)
 	}
 	b.tickets()
+	b.stack()
 	return b.order()
 }
 
@@ -681,7 +684,7 @@ func (b *builder) mine(rec source.Record) {
 	if stage != StDeploying && stage != StDeployed {
 		r.Drafts = num(rec.Get("drafts"))
 	}
-	r.CIRunning, r.Stack = rec.Get("ci_running") == "yes", dash(rec.Get("stack"))
+	r.CIRunning, r.Stack, r.Base = rec.Get("ci_running") == "yes", dash(rec.Get("stack")), dash(rec.Get("base"))
 	if queueURL != "-" {
 		r.QueueURL = queueURL
 	}
@@ -748,7 +751,7 @@ func (b *builder) mine(rec source.Record) {
 	if stage == StQueued || stage == StDeploying || stage == StDeployed {
 		tag = ":" + kind
 	}
-	Tag(r, tag, ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"), ifs(held || len(b.places[pr]) > 0, ":local"),
+	Tag(r, tag, ifs(agent != "", ":agent"), ifs(r.Stack != "" || r.Base != "", ":stacked"), ifs(held || len(b.places[pr]) > 0, ":local"),
 		ifs(r.Unpushed, ":unpushed"), ifs(len(r.ToEnable) > 0, ":flag"), "#"+number, h.branch)
 	b.add(r, nil)
 	b.addPlaces(r, pr)
@@ -917,7 +920,7 @@ func (b *builder) review(rec source.Record) {
 	at := epoch(rec.Get("at"))
 	waited := b.in.Now.Sub(at)
 	r := &Row{Key: "pr:" + pr, Group: Review, Stage: StReview, Repo: repo, Number: num(number), Title: rec.Get("title"),
-		Author: rec.Get("author"), Creator: rec.Get("author"), Bot: b.isBot(rec.Get("author")), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Stack: dash(rec.Get("stack")), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
+		Author: rec.Get("author"), Creator: rec.Get("author"), Bot: b.isBot(rec.Get("author")), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Stack: dash(rec.Get("stack")), Base: dash(rec.Get("base")), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")),
 		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), Said: said(rec), Drafts: num(rec.Get("drafts")), URL: rec.Get("url"), Task: "review",
 		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position
@@ -940,7 +943,7 @@ func (b *builder) review(rec source.Record) {
 	b.places[pr] = places
 	agent := b.agentOn(pr, r)
 	r.SetLevel(level(agent, b.stuckOn(pr, r), ifs(!team && green, "requested")))
-	Tag(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(changed, ":changed"), ifs(agent != "", ":agent"), ifs(r.Stack != "", ":stacked"),
+	Tag(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(changed, ":changed"), ifs(agent != "", ":agent"), ifs(r.Stack != "" || r.Base != "", ":stacked"),
 		ifs(len(places) > 0, ":local"), "#"+number)
 	b.add(r, nil)
 	b.addPlaces(r, pr)
@@ -1024,7 +1027,7 @@ func (b *builder) order() []*Row {
 	})
 	var out []*Row
 	for _, u := range units {
-		out = append(out, ticketsFirst(u.rows)...)
+		out = append(out, nested(ticketsFirst(u.rows))...)
 	}
 	return out
 }

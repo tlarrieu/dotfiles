@@ -23,7 +23,7 @@ func init() { Trackers["merge-queue"] = mergeQueue }
 
 var mergeFields = []string{"kind", "repo", "number", "position", "state", "time", "additions", "deletions", "auto", "url",
 	"queue_url", "title", "enqueued_at", "ci", "ci_running", "review", "threads", "comments", "branch", "queue_ci",
-	"queue_commit", "head", "teams", "team_approved", "stack", "author", "drafts", "creator", "sentry", "said"}
+	"queue_commit", "head", "teams", "team_approved", "stack", "author", "drafts", "creator", "sentry", "said", "base"}
 
 const (
 	near         = 15 * 60  // seconds to merge, about to
@@ -31,9 +31,9 @@ const (
 	recentWindow = 2 * 3600 // seconds a deployed one stays listed, once in production
 )
 
-var mergeSelection = `state number title url baseRefName headRefName headRefOid isDraft updatedAt reviewDecision mergeable additions deletions body
+var mergeSelection = `state number title url headRefOid isDraft updatedAt reviewDecision mergeable additions deletions body
 author { login }
-repository { nameWithOwner }
+` + github.BaseQuery + `
 autoMergeRequest { enabledAt }
 mergeQueueEntry { position state estimatedTimeToMerge enqueuedAt headCommit { oid ` + github.CIRollup + ` } }
 ` + github.CIQuery + `
@@ -155,7 +155,7 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 		f := map[string]string{
 			"repo": p.Repository.NameWithOwner, "number": strconv.Itoa(p.Number), "additions": strconv.Itoa(p.Additions),
 			"deletions": strconv.Itoa(p.Deletions), "url": p.URL, "ci": ci, "ci_running": github.CIRunning(env, p.Head()),
-			"stack": p.Stack(), "threads": strconv.Itoa(p.Threads(env)), "drafts": strconv.Itoa(p.DraftCount()),
+			"stack": p.Stack(), "base": p.Base(), "threads": strconv.Itoa(p.Threads(env)), "drafts": strconv.Itoa(p.DraftCount()),
 			"comments": strconv.Itoa(p.OpenCount(env)), "review": review, "auto": auto, "branch": p.HeadRefName,
 			"head": p.HeadRefOid, "teams": teamsField, "team_approved": approved,
 			"queue_url": "https://github.com/" + p.Repository.NameWithOwner + "/queue/" + p.BaseRefName,

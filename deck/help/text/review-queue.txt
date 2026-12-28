@@ -18,7 +18,8 @@ Output: tab separated records under a header naming their fields (see
   (comments in my pending review, see DraftCount in deck/github/rows.go; threads leaves
   out those it starts), changed (yes: not requested, back as changed since
   my latest review; else -), said (when someone else last said something
-  on it, epoch; 0: never).
+  on it, epoch; 0: never), base (the branch it merges into; -: the
+  default one), branch (its own; -: a fork's).
 On a GitHub failure, prints the cache (stale) and exits 1.
 Without repositories to watch, complains (notifying once, until fixed) and
 exits 2. That list is private, so it stays out of the dotfiles (gitignored).

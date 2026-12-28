@@ -854,7 +854,21 @@ func (m *model) titleHead(r *board.Row, width int) []string {
 	if r.Group == board.Review { // a review, in whichever section: the loupe
 		glyph = gLoupe
 	}
-	return paneHeadBadge(glyph, id, r.Title, r.Creator, note, m.diffSize(r), width)
+	return paneHeadBadge(glyph, id, r.Title, r.Creator, note, append(baseBadge(r), m.diffSize(r)...), width)
+}
+
+const baseW = 40
+
+// baseBadge: the pull request it's on, else its base branch; none on the
+// default one
+func baseBadge(r *board.Row) []string {
+	switch {
+	case r.On != nil:
+		return []string{dim.Render(gStack + " on " + r.On.Label())}
+	case r.Base != "":
+		return []string{dim.Render(gStack + " on " + cut(r.Base, baseW))}
+	}
+	return nil
 }
 
 // diffSize: a cell each for code, specs and noise on the pane's head, dimmed
@@ -1167,7 +1181,7 @@ type colsKept struct {
 func (m *model) measure() columns {
 	c := columns{lead: faceW}
 	for _, r := range m.visible {
-		c.ind = max(c.ind, w(indicators(r, false, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, plainly, 0)))
+		c.ind = max(c.ind, w(m.baseMark(r))+w(indicators(r, false, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, plainly, 0)))
 		if !faced(r) && !r.Child {
 			c.lead = max(c.lead, w(m.projectMark(r)))
 		}
@@ -1292,6 +1306,18 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, puls
 	return strings.Join(out, "")
 }
 
+// baseMark: on a pull request based on another's branch, not drawn under it:
+// which, when listed. GitHub's own stacks have their mark already
+func (m *model) baseMark(r *board.Row) string {
+	switch {
+	case r.Base == "" || r.Stack != "" || m.nests[r]:
+		return ""
+	case r.On != nil:
+		return gStack + " " + r.On.Label() + " "
+	}
+	return gStack + " "
+}
+
 func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// The selection shows by its mark alone. A blinking row glows, all but
 	// its mark, with the theme's colors; without them, it fades every other
@@ -1393,7 +1419,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if !late {
 		waited = dim
 	}
-	right := "  " + padLeft(indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, m.pulsing, g), c.ind) + " " + padLeft(paint(waited, since), c.time)
+	right := "  " + padLeft(paint(dim, m.baseMark(r))+indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, m.pulsing, g), c.ind) + " " + padLeft(paint(waited, since), c.time)
 	titleW := max(width-w(left)-w(right)-1, 8)
 	// In its agent's color, as its face: an idle one's dimmed, one not
 	// started red as its egg.
@@ -1696,7 +1722,16 @@ type join struct {
 // joinUp: those with a ticket in sight; none for a row held where it no longer
 // belongs, away from the others
 func (m *model) joinUp() {
-	m.joins = map[*board.Row]*join{}
+	m.joins, m.nests = map[*board.Row]*join{}, map[*board.Row]bool{}
+	if !m.flat() {
+		in := map[*board.Row]bool{}
+		for _, r := range m.visible {
+			in[r] = true
+		}
+		for _, r := range m.visible {
+			m.nests[r] = r.Nests() && in[r.On] && !m.strayed(r) && !m.strayed(r.On)
+		}
+	}
 	for _, r := range m.visible {
 		if r.Ticket == nil || !r.Child || r.Parent == nil || r.Parent.Joined == nil || m.strayed(r) {
 			continue
@@ -1711,10 +1746,13 @@ func (m *model) joinUp() {
 
 func (m *model) strayed(r *board.Row) bool { return m.held != nil && m.held.stray && m.underHeld(r) }
 
-// treeOver: what r is drawn under: its parent, but in a join
+// treeOver: what r is drawn under: its parent, but in a join or a stack
 func (m *model) treeOver(r *board.Row) *board.Row {
 	if m.strayed(r) {
 		return m.parentOf(r)
+	}
+	if m.nests[r] {
+		return r.On
 	}
 	if j := m.joins[r.Joined]; r.Joined != nil && j != nil {
 		return j.over

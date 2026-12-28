@@ -75,6 +75,46 @@ func TestJoinDrawn(t *testing.T) {
 	}
 }
 
+// A stacked pull request: under the one it's on, a mark telling which when
+// it can't be
+func TestStackDrawn(t *testing.T) {
+	m, _ := demoModel(t)
+	pr := func(key, title string, n int) *board.Row {
+		return &board.Row{Key: key, Group: board.Iterate, Repo: "acme/api", Number: n, Title: title, Search: title}
+	}
+	base, top, last := pr("pr:1", "base", 1), pr("pr:2", "top", 2), pr("pr:3", "last", 3)
+	ticket := &board.Row{Key: "ticket", Group: board.Iterate, Child: true, Parent: base, Title: "ticket", Search: "ticket", Ticket: &board.Ticket{ID: "X-1"}}
+	base.Joined, top.Joined, last.Joined = base, base, base
+	top.Base, top.On = "b1", base
+	draw := func(filter string) string {
+		m.rows = []*board.Row{ticket, base, top, last}
+		m.filter.SetValue(filter)
+		m.refilter()
+		var out []string
+		for _, r := range m.visible {
+			mark := "."
+			if m.treeOver(r) != nil {
+				mark = m.linkMark(r)
+			}
+			out = append(out, mark+r.Key+m.baseMark(r))
+		}
+		return strings.Join(out, "\n")
+	}
+	if got, want := draw(""), ".ticket\n├─pr:1\n│  ╰─pr:2\n╰─pr:3"; got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if got, want := draw("top"), ".pr:2"+gStack+" #1 "; got != want {
+		t.Errorf("alone: %q, want %q", got, want)
+	}
+	if head := strings.Join(m.titleHead(top, 100), "\n"); !strings.Contains(head, "on #1") {
+		t.Errorf("its head: %s", head)
+	}
+	top.On = nil
+	if head := strings.Join(m.titleHead(top, 100), "\n"); !strings.Contains(head, "on b1") {
+		t.Errorf("its head, the other not listed: %s", head)
+	}
+}
+
 // Its ticket's agent in a pull request's checkout: f and i there are for one
 // of its own, p for that agent, the changes being its; they're told there
 func TestLead(t *testing.T) {

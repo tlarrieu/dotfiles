@@ -45,9 +45,13 @@ type PR struct {
 	Mergeable                            string
 	Body                                 *string
 	Author                               *author
-	Repository                           struct{ NameWithOwner string }
-	AutoMergeRequest                     *struct{ EnabledAt string }
-	MergeQueueEntry                      *struct {
+	Repository                           struct {
+		NameWithOwner    string
+		DefaultBranchRef *struct{ Name string }
+	}
+	IsCrossRepository bool
+	AutoMergeRequest  *struct{ EnabledAt string }
+	MergeQueueEntry   *struct {
 		Position             int
 		State                string
 		EstimatedTimeToMerge *int
@@ -327,6 +331,16 @@ func (p *PR) DraftCount() int {
 		n += d.Comments.TotalCount
 	}
 	return n
+}
+
+const BaseQuery = "baseRefName headRefName isCrossRepository repository { nameWithOwner defaultBranchRef { name } }"
+
+// Base: the branch it merges into, - for its repository's default one
+func (p *PR) Base() string {
+	if d := p.Repository.DefaultBranchRef; p.BaseRefName == "" || d == nil || d.Name == p.BaseRefName {
+		return "-"
+	}
+	return p.BaseRefName
 }
 
 // Stack: <position>/<size>, - in none

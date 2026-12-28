@@ -622,3 +622,14 @@ func TestMergeQueueDeployedByRun(t *testing.T) {
 		})
 	}
 }
+
+func TestMergeRowsBase(t *testing.T) {
+	in := func(branch string) obj {
+		return obj{"repository": obj{"nameWithOwner": "acme/api", "defaultBranchRef": obj{"name": branch}}}
+	}
+	for want, but := range map[string]obj{"-": in("main"), "main": in("trunk")} {
+		if got := mergeRows(mergeEnv, "me", nil, decode(t, openPR(1, but)))[0].fields["base"]; got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
