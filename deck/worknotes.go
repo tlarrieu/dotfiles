@@ -381,15 +381,15 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.say("No notes to send: c on lines in line mode to write one")
 		return nil
 	}
-	if r.Session != "" && m.inTerminal(r.Session) {
+	if agentAt(r) != "" && m.inTerminal(agentAt(r)) {
 		return nil
 	}
-	if r.Session == "" && m.eggFor(r) != noEgg {
+	if agentAt(r) == "" && m.eggFor(r) != noEgg {
 		m.warn("Its agent's on its way: i again once it's up")
 		return nil
 	}
 	lead := bold.Render(plural(len(notes), "note")) + dim.Render(" to agent on ")
-	if r.Session == "" {
+	if agentAt(r) == "" {
 		lead = bold.Render(plural(len(notes), "note")) + dim.Render(" to a new agent in ")
 	}
 	ids := idsOf(notes)
@@ -436,7 +436,7 @@ type notesSentMsg struct {
 
 func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd {
 	ids := idsOf(notes)
-	if r.Session == "" {
+	if agentAt(r) == "" {
 		exited := m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", prompt)
 		if exited == nil {
 			return nil
@@ -449,10 +449,10 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 			return msg
 		}
 	}
-	if sel := m.selected(); sel != nil && sel.Key == r.Key {
+	if sel := m.selected(); sel != nil && sel.Key == r.Key && r.Lead == nil {
 		m.setTab(tabAgent)
 	}
-	session, sh := r.Session, m.sh
+	session, sh := agentAt(r), m.sh
 	queued := false
 	if state, ok := m.agentState(session); ok {
 		queued = state == "running"

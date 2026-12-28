@@ -377,7 +377,7 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 	sh := m.sh
 	return func() tea.Msg {
 		p := promptPlan{row: r, session: r.Session}
-		if p.session == "" && task != "" && r.At == "" {
+		if p.session == "" && task != "" && (r.At == "" || r.Lead != nil) {
 			var err error
 			if p.session, err = sh("pr_agent", pr); err != nil { // agents unknown: not one more, blind
 				return doneMsg{note: pr + ": its agent unknown, the agents not listed: " + err.Error(), failed: true}
@@ -420,7 +420,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		return nil
 	}
 	var at []string
-	if r.At != "" {
+	if r.At != "" && r.Lead == nil { // its ticket's agent is there: apart from it
 		at = []string{"--in", r.At}
 	}
 	if session := p.session; session != "" {

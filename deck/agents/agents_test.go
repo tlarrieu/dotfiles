@@ -65,6 +65,9 @@ func (w *world) daemon(t *testing.T) func() []wire.Request {
 				mu.Lock()
 				asked = append(asked, q)
 				mu.Unlock()
+				if q.Do == "shell" {
+					_ = exec.Command("bash", "-c", "cd \"$1\" && eval \"$2\"", "-", source.ReadAgent(q.Agent).Get("root"), q.Prompt).Run()
+				}
 				_, _ = c.Write(wire.Line(wire.Reply{Re: q.ID, OK: true, Agents: []wire.Info{{ID: "a1"}}}))
 			}
 			c.Close()

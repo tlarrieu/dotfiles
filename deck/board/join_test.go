@@ -102,3 +102,75 @@ func TestTicketMoreComing(t *testing.T) {
 		}
 	}
 }
+
+// An agent started for a ticket stays on its row, whichever of its pull
+// requests' branches it is on: that one's row tells the changes, and needs
+// nothing of me while it's at work
+func TestTicketKeepsItsAgent(t *testing.T) {
+	prs := []string{joinPR("1", "other", "One", "me/x-1/a"), joinPR("3", "other", "[X-1] Three", "b3")}
+	agent := func(s, state, on string) source.Record {
+		return records(agentHeader, tab("1", state, "-", s, "api-3", on))[0]
+	}
+	work := func(s, branch, dir string) source.Record {
+		return records(workHeader, tab("o/api", "/c/api", branch, dir, "yes", "0", "4", s, "-", "1799999000", "1/1/0"))[0]
+	}
+	build := func(tickets []string, agents []source.Record, work ...source.Record) []*Row {
+		return Build(joinInputs(agents, work, prs, tickets))
+	}
+	one := []string{joinTicket("X-1", "-")}
+
+	for state, level := range map[string]Level{"running": None, "attention": Blocked, "done": Done, "idle": None} {
+		rows := build(one, []source.Record{agent("s1", state, "linear:X-1")}, work("s1", "b3", "/c/api-3"))
+		r, pr := find(t, rows, "linear:X-1"), find(t, rows, "pr:o/api#3")
+		if got := tree(rows); got != "X-1<1 +1 +3" {
+			t.Errorf("%s: %s", state, got)
+		}
+		if r.Session != "s1" || r.Agent != state || r.Dir != "/c/api-3" || r.Changed != 0 || r.Level != level || !strings.Contains(r.Search, ":agent") {
+			t.Errorf("%s: its ticket: %+v", state, r)
+		}
+		if pr.Session != "" || pr.Agent != "" || pr.Lead != r || pr.Changed != 4 || !pr.Tended || pr.At != "/c/api-3" || strings.Contains(pr.Search, ":agent") {
+			t.Errorf("%s: its pull request: %+v", state, pr)
+		}
+		if state == "running" && pr.NeedsMe {
+			t.Errorf("worked on, needing me: %+v", pr)
+		}
+	}
+
+	// The pull request with one of its own too, off its branch: on its row, no
+	// line under it, each with its own changes
+	own := work("s2", "-", "/c/api-4")
+	own["changes"], own["lines"] = "2", "2/0/0"
+	apart := build(one, []source.Record{agent("s1", "idle", "linear:X-1"), agent("s2", "running", "o/api#3")}, work("s1", "b3", "/c/api-3"), own)
+	if got := tree(apart); got != "X-1<1 +1 +3" {
+		t.Errorf("apart: %s", got)
+	}
+	if r := find(t, apart, "linear:X-1"); r.Session != "s1" || r.Dir != "/c/api-3" || r.Changed != 4 || r.Level != Work {
+		t.Errorf("apart, its ticket: %+v", r)
+	}
+	if pr := find(t, apart, "pr:o/api#3"); pr.Session != "s2" || pr.Agent != "running" || pr.At != "/c/api-4" || pr.Changed != 2 || pr.Lead != nil ||
+		pr.Author != "b3" || pr.NeedsMe {
+		t.Errorf("apart, its pull request: %+v", pr)
+	}
+
+	// Started on the pull request itself: there
+	rows := build(one, []source.Record{agent("s1", "idle", "o/api#3")}, work("s1", "b3", "/c/api-3"))
+	if pr := find(t, rows, "pr:o/api#3"); pr.Session != "s1" || pr.Lead != nil || find(t, rows, "linear:X-1").Session != "" {
+		t.Errorf("a pull request's own: %+v", pr)
+	}
+	// Its ticket not listed (done, someone else's now): where it works
+	rows = build(nil, []source.Record{agent("s1", "idle", "linear:X-1")}, work("s1", "b3", "/c/api-3"))
+	if pr := find(t, rows, "pr:o/api#3"); pr.Session != "s1" {
+		t.Errorf("its ticket gone: %+v", pr)
+	}
+	// Linked only, no pull request naming it: listed still, for its agent
+	rows = build([]string{joinTicket("Y-1", "-")}, []source.Record{agent("s1", "idle", "linear:Y-1")}, work("s1", "b3", "/c/api-3"))
+	if r := find(t, rows, "linear:Y-1"); r.Session != "s1" || r.Group != Mine {
+		t.Errorf("named by none: %+v", r)
+	}
+	// Two for a ticket: one on its row, the other where it works
+	rows = build(one, []source.Record{agent("s1", "idle", "linear:X-1"), agent("s2", "running", "linear:X-1")},
+		work("s1", "b3", "/c/api-3"), work("s2", "me/x-1/a", "/c/api-4"))
+	if r, pr := find(t, rows, "linear:X-1"), find(t, rows, "pr:o/api#1"); r.Session != "s1" || pr.Session != "s2" {
+		t.Errorf("two: %q on the ticket, %q on #1", r.Session, pr.Session)
+	}
+}

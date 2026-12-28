@@ -271,7 +271,8 @@ func (b *builder) join(under map[string]int, naming map[string][]int) {
 
 // alone: listed with no row of its work's to go under
 func (b *builder) alone(rec source.Record) bool {
-	return rec.Get("linked") != "yes" || b.onDuty(rec) || len(b.toEnable(TicketKey(rec.Get("id")))) > 0
+	key := TicketKey(rec.Get("id"))
+	return rec.Get("linked") != "yes" || b.onDuty(rec) || len(b.toEnable(key)) > 0 || b.best[key] != "" // an agent: never unseen
 }
 
 func (b *builder) onDuty(rec source.Record) bool {
@@ -343,15 +344,27 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	worked := parent >= 0 && !sub // under the work naming it
 	// Work under way (a pull request, a worktree): needing me through it alone
 	// (its agent, its pull request), but once shipped
-	busy := worked || len(places) > 0
+	lead := b.leads[key]
+	busy := worked || len(places) > 0 || lead.pr != ""
 	coming := b.underway(rec)
 	// An agent's worktree on it, no branch naming it yet (detached): under
 	// way, on the Bench, as a delegated one
-	if len(places) > 0 && !worked && !t.Closed() {
+	if (len(places) > 0 || lead.pr != "") && !worked && !t.Closed() {
 		r.Group, r.Stage = Mine, StAgent
 	}
 	idle := t.Type == "started" && TicketFace(t) == "TICKET_STARTED" && !busy
 	places, left := b.foldLeft(r, places)
+	switch {
+	case lead.apart:
+		_, left = b.foldLeft(r, []work{lead.work})
+	case lead.pr != "": // its changes: told on the pull request, being that one's
+		r.Agent, r.Session, r.Dir = b.states[lead.agent], lead.agent, dash(lead.worktree)
+		for _, p := range b.rows {
+			if p.Key == "pr:"+lead.pr {
+				p.Lead = r
+			}
+		}
+	}
 	needs := func(reasons ...string) { r.SetLevel(level(agent, b.stuckOn(key, r), append(reasons, left...)...)) }
 	soon := !t.Due.IsZero() && t.Due.Sub(b.in.Now) < 48*time.Hour
 	waiting := t.Cycle == "yes" && (t.Type == "unstarted" || t.Type == "backlog" || t.Type == "triage")

@@ -76,6 +76,15 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 	return nil
 }
 
+// agentAt: the agent at work where r's work is, on its row or its ticket's:
+// for what lies there (its changes, notes on them), else r's own. "": none
+func agentAt(r *board.Row) string {
+	if r.Lead != nil {
+		return r.Lead.Session
+	}
+	return r.Session
+}
+
 // pushFor: the agent on r commits and pushes, then resolves the threads its
 // changes address. None on r: one is spawned for it.
 func (m *model) pushFor(r *board.Row) tea.Cmd {
@@ -90,13 +99,15 @@ func (m *model) pushFor(r *board.Row) tea.Cmd {
 	return m.agentPR(r, "push")
 }
 
-// agentPR: task given to the agent on r, else to one spawned for it
+// agentPR: task given to the agent on r, else to one spawned for it, its
+// ticket's in its checkout or not: but to push, the changes being there
 func (m *model) agentPR(r *board.Row, task string, args ...string) tea.Cmd {
-	if r.At != "" {
+	apart := r.Lead != nil && task != "push"
+	if r.At != "" && !apart {
 		args = append(args, "--in", r.At)
 	}
 	pr := detailRow(r)
-	if r.Session == "" {
+	if apart || agentAt(r) == "" {
 		return m.agentTo(r, task, pr.Repo, itoa(pr.Number), args...)
 	}
 	m.run(nil, "agent-pr", append(args, task, pr.Repo, itoa(pr.Number))...)
@@ -528,7 +539,7 @@ type touchedMsg struct {
 // gotTouched: the rows an agent's change is about, refreshed at once.
 func (m *model) gotTouched(msg touchedMsg) tea.Cmd {
 	for _, r := range m.rows {
-		mine := r.Session == msg.session || r.Parent != nil && r.Parent.Session == msg.session
+		mine := agentAt(r) == msg.session || r.Parent != nil && r.Parent.Session == msg.session
 		named := r.Ticket != nil && slices.Contains(msg.tickets, r.Ticket.ID)
 		if !mine && !named {
 			continue

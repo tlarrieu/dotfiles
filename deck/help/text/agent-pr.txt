@@ -38,6 +38,11 @@ other one; with --send, gives it the task's prompt (the rules first, as it
 may have been spawned on another), with --prompt, <prompt> as is: only
 once its turn is over (done or idle), else warns (clicked, the warning
 jumps to it) and sends nothing; without, says it's there.
+An agent started for a ticket is on that ticket, not on the pull request
+whose branch it has checked out: another one is spawned, in a worktree of its
+own (but for push, or with --in: that agent). To fix, the first one's worktree
+leaves it the branch (git switch --detach, which it's told, no turn for it),
+if between turns with all pushed; else the new one is off the branch.
 It never takes the focus: agents work in the background, and show in the
 panel and deck. To fix one of mine with
 nothing to fix (no conflict, unresolved review thread, open comment

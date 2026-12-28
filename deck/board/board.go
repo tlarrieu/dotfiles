@@ -68,6 +68,7 @@ type Row struct {
 	Parent *Row
 	Joined *Row // a pull request sharing a ticket with others: the first of them (itself, for that one)
 	Twin   *Row // a ticket's second row, with its pull requests: its own, on the Bench
+	Lead   *Row // the ticket whose agent works in this pull request's checkout, shown there
 	Pinned bool // my main checkout's (it, or a child of its)
 
 	Repo          string
@@ -232,6 +233,8 @@ type builder struct {
 	stuckPR   map[string]bool // the pull requests one is stuck on
 	headsAt   map[string]work
 	places    map[string][]work
+	leads     map[string]lead   // each ticket's agent on the branch of a pull request, by ticket key
+	leadOn    map[string]string // the ticket's key, by pull request, one with no agent of its own
 	localWork []work
 	loose     []source.Record
 	linked    map[string][]source.Record // Sentry issues, under the pull request linking them
@@ -251,6 +254,7 @@ func Build(in Inputs) []*Row {
 	b.listed = b.list()
 	b.findAsked()
 	b.findLocalWork()
+	b.findLeads()
 	b.findLooseAgents()
 	b.linkIssues()
 
@@ -388,6 +392,42 @@ func (b *builder) findLocalWork() {
 		}
 		placed[root], placed[s] = true, true
 	}
+}
+
+// findLeads: the agents started for a ticket, on the branch of a pull request:
+// on the ticket's row, there through all its pull requests. A row shows one
+// agent: the first, the others where they work. The pull request has one of its
+// own too, in another worktree: on its row, each with its own changes
+func (b *builder) findLeads() {
+	b.leads, b.leadOn = map[string]lead{}, map[string]string{}
+	at := map[string]string{}
+	for pr, w := range b.headsAt {
+		at[w.agent] = pr
+	}
+	for _, a := range b.in.Agents {
+		s := a.Get("session")
+		pr, key := at[s], b.agentPRs[s]
+		if pr == "" || !strings.HasPrefix(key, TicketKey("")) || !b.listed[key] || b.leads[key].pr != "" ||
+			slices.ContainsFunc(b.places[key], func(w work) bool { return w.agent != "-" }) {
+			continue
+		}
+		own := slices.IndexFunc(b.places[pr], func(w work) bool { return b.agentPRs[w.agent] == pr })
+		b.leads[key] = lead{pr, b.headsAt[pr], own >= 0}
+		if own < 0 {
+			b.leadOn[pr] = key
+			continue
+		}
+		b.headsAt[pr] = b.places[pr][own]
+		b.places[pr] = slices.Delete(b.places[pr], own, own+1)
+	}
+}
+
+// lead: a ticket's agent at work in the checkout of pr's branch. apart: pr has
+// an agent of its own elsewhere
+type lead struct {
+	pr string
+	work
+	apart bool
 }
 
 var slot = regexp.MustCompile(`-[0-9]+$`)
@@ -652,7 +692,9 @@ func (b *builder) mine(rec source.Record) {
 			hState = b.states[h.agent]
 		}
 		r.Ahead, r.Changed, r.Lines, r.Tended, r.Agent = h.ahead, h.changes, h.lines, hState != "", hState
-		if hState != "" {
+		if b.leadOn[pr] != "" {
+			r.Agent = "" // its ticket's row has it
+		} else if hState != "" {
 			r.Session = h.agent
 		}
 		if h.worktree != "-" {
@@ -660,7 +702,7 @@ func (b *builder) mine(rec source.Record) {
 		}
 		r.Home = h.clone
 		r.Unpushed = h.ahead > 0 && stage != StDeploying && stage != StDeployed
-		r.Author = BranchTicket(h.branch)
+		r.Author = BranchTicket(cmp.Or(dash(h.branch), r.Branch))
 		r.Main = b.onMain(r.Dir)
 		r.Pinned = r.Main
 	}
@@ -691,7 +733,11 @@ func (b *builder) mine(rec source.Record) {
 	}
 	agent := b.agentOn(pr, r)
 	r.Reasons = reasons
-	r.SetLevel(level(agent, b.stuckOn(pr, r), reasons...))
+	at := agent
+	if s := b.states[h.agent]; at == "" && b.leadOn[pr] != "" && (s == "running" || s == "monitoring") {
+		at = s // worked on: nothing of me meanwhile
+	}
+	r.SetLevel(level(at, b.stuckOn(pr, r), reasons...))
 	// Auto-merging, approved, nothing in its way nor to push: it'll join the
 	// queue on its own, its checks done
 	if stage == StAuto && rec.Get("review") == "APPROVED" && rec.Get("team_approved") != "no" &&

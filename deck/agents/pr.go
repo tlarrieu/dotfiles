@@ -10,11 +10,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"deck/agentd/wire"
 	"deck/settings"
 	"deck/source"
 	"deck/work"
@@ -165,6 +167,43 @@ func worktreeAgent(dir string) string {
 		}
 	}
 	return best
+}
+
+// forTicket: whether session was started for a ticket: on it, not on the pull
+// request whose branch it has checked out
+func forTicket(session string) bool {
+	a, _ := readFile(file(session))
+	return strings.HasPrefix(a["pr"], "linear:")
+}
+
+// stepAside: dir's worktree taken off branch, for pr's agent to be on it, by a
+// command its agent is told of, with no turn for it. Only between turns, all
+// committed and pushed: else false, and it's left as it is
+func stepAside(session, dir, branch, pr string) bool {
+	between := func() bool {
+		all, err := listed()
+		return err == nil && slices.ContainsFunc(all, func(a source.Record) bool {
+			return a.Get("session") == session && (a.Get("state") == "done" || a.Get("state") == "idle")
+		})
+	}
+	status, err := git(dir, "status", "--porcelain")
+	ahead, aheadErr := git(dir, "rev-list", "-1", "HEAD", "--not", "--remotes")
+	if err != nil || aheadErr != nil || status != "" || ahead != "" || !InDaemon(session) || !between() {
+		return false
+	}
+	why := "Another agent now works on " + pr + ", on its branch " + branch + ": this worktree is off it, its files unchanged. " +
+		"Do not commit on this detached HEAD, nor switch back to that branch while the other agent has it: " +
+		"for more work, fetch, then create a branch of its own (git switch -c <name> <start>)."
+	if wire.Do(wire.Request{Do: "shell", Agent: session, Prompt: "git switch --detach && echo " + shellQuoted(why)}) != nil {
+		return false
+	}
+	for range 50 { // it answers once started, not done
+		if current, err := git(dir, "branch", "--show-current"); err == nil && current == "" {
+			return true
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return false
 }
 
 // nothingToPush: nothing to commit nor push; none: nothing either
@@ -340,6 +379,12 @@ func PR(args []string, errs io.Writer) int {
 			checkout = checkedOut(clone, branch)
 		}
 	}
+	// Its ticket's agent there: this one in a worktree of its own. Git has a
+	// branch checked out once at most: off it, unless that agent steps aside
+	taken := ""
+	if at == "" && session == "" && task != "push" && checkout != "" && forTicket(worktreeAgent(checkout)) {
+		taken, checkout = checkout, ""
+	}
 	if at != "" {
 		checkout = at
 	} else if checkout != "" {
@@ -455,11 +500,16 @@ func PR(args []string, errs io.Writer) int {
 			}
 		}
 		has := func(ref string) bool { _, err := git(clone, "show-ref", "--verify", "--quiet", ref); return err == nil }
+		if taken != "" && stepAside(worktreeAgent(taken), taken, branch, pr) {
+			taken = ""
+		}
 		switch {
 		case inPlace != "":
 			onBranch(inPlace)
 		case session != "":
 			onBranch(root)
+		case taken != "":
+			job.unusable = "its ticket's agent has " + branch + " checked out, in " + taken + ", at work or with changes not pushed"
 		case branch == "":
 			job.unusable = "its head branch is unknown (gh pr view failed)"
 		case !has("refs/heads/" + branch):

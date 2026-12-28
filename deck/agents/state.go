@@ -67,7 +67,7 @@ type Told struct {
 	Subagent                                          string
 	SubagentDone                                      bool
 	Shown                                             bool   // done, under my eyes: seen
-	Row                                               string // the row it was started for, when nothing it works on tells it; "": none
+	Row                                               string // the row it was started for: a ticket's, or when nothing it works on tells it; "": none
 	Started                                           string // when it did, one resumed ("": now, or as told before)
 	Quiet                                             bool   // told before: no notification, no sound
 	PID                                               string // the harness's process, one without a terminal, run by deck's daemon ("": up our parents)
@@ -213,8 +213,12 @@ func Tell(t Told, errs io.Writer) int {
 	}
 	// The pull request it works on, from what it is at each hook (it may
 	// open one, or switch branches). Not from the environment: a terminal's
-	// may be another's.
-	pr := cmp.Or(sessionPR(h, transcript, root), t.Row, "-")
+	// may be another's. Started for a ticket: that one throughout, whichever
+	// of its pull requests' branches it is on.
+	pr := cmp.Or(t.Row, previous["pr"]) // a subagent's hook tells no row
+	if !strings.HasPrefix(pr, "linear:") {
+		pr = cmp.Or(sessionPR(h, transcript, root), t.Row, "-")
+	}
 	_ = writeFile(path, source.Record{"state": state, "pid": p, "started": started, "window": window, "listen_on": socket,
 		"kitty_window": kwin, "project": project, "transcript": transcript, "since": since, "pr": pr, "root": root,
 		"untold": untold, "harness": h, "tools": tools, "daemon": map[bool]string{true: "yes"}[t.PID != ""]})

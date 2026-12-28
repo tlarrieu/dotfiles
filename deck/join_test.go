@@ -74,3 +74,38 @@ func TestJoinDrawn(t *testing.T) {
 		}
 	}
 }
+
+// Its ticket's agent in a pull request's checkout: f and i there are for one
+// of its own, p for that agent, the changes being its; they're told there
+func TestLead(t *testing.T) {
+	m, s := demoModel(t)
+	dir := t.TempDir()
+	pr := &board.Row{Key: "pr:1", Group: board.Iterate, Repo: "acme/api", Number: 1, Title: "first", Task: "fix", Dir: dir, At: dir, Changed: 2}
+	ticket := &board.Row{Key: "linear:X-1", Group: board.Iterate, Ticket: &board.Ticket{ID: "X-1"}, Title: "own", Project: "X-1",
+		Agent: "running", Session: "s9", Dir: dir, Child: true, Parent: pr}
+	pr.Lead = ticket
+	m.rows = []*board.Row{ticket, pr}
+	m.refilter()
+	m.cursor = 1
+	if p, ok := m.action("i", pr)().(promptPlan); !ok || p.session != "" {
+		t.Errorf("i: %+v", p)
+	}
+	s.replies["pr_agent"] = "s10"
+	if p, ok := m.action("i", pr)().(promptPlan); !ok || p.session != "s10" {
+		t.Errorf("i, one of its own there: %+v", p)
+	}
+	if m.action("x", pr); m.confirm != nil {
+		t.Error("x: closing its ticket's agent")
+	}
+	m.pushFor(pr)
+	if got := s.last(s.ran); got != "agent-pr --in "+dir+" push acme/api 1" || len(m.spawns) != 0 {
+		t.Errorf("p: %s, on their way %v", got, m.spawns)
+	}
+	m.action("f", pr)
+	if got := s.last(s.ran); got != "agent-pr --send fix acme/api 1" || len(m.spawns) != 1 {
+		t.Errorf("f: %s, on their way %v", got, m.spawns)
+	}
+	if at := m.agentDirs(); len(at) != 1 || at[pr] != dir {
+		t.Errorf("its changes told on: %v", at)
+	}
+}

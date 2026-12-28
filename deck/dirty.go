@@ -66,8 +66,9 @@ type countedMsg dirCount
 func (m *model) agentDirs() map[*board.Row]string {
 	rows := map[string]*board.Row{}
 	for _, r := range m.rows {
-		if o := rows[r.Session]; r.Session != "" && (o == nil || (o.Ticket != nil || o.Issue != nil) && r.Ticket == nil && r.Issue == nil) {
-			rows[r.Session] = r
+		s := agentAt(r)
+		if o := rows[s]; s != "" && (o == nil || (o.Ticket != nil || o.Issue != nil) && r.Ticket == nil && r.Issue == nil) {
+			rows[s] = r
 		}
 	}
 	out := map[*board.Row]string{}
