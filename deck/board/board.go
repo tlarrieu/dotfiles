@@ -153,7 +153,8 @@ type Inputs struct {
 	Bots                 map[string]bool   // deck's github.bots setting: logins, lowercased
 	Titles               map[string]string // agents' session titles
 	Worktrees            map[string]Worktree
-	Failing              map[string]bool // the running agents failing over and over, by session
+	Failing              map[string]bool      // the running agents failing over and over, by session
+	Active               map[string]time.Time // when each last wrote in its transcript, by session (none: not known)
 }
 
 type Worktree struct{ Common, Branch string }
@@ -212,8 +213,7 @@ func (b *builder) agentOn(pr string, r *Row) string {
 	return b.best[pr]
 }
 
-// stuckOn: at work StuckAfter or more since its turn started, or failing
-// over and over
+// stuckOn: at work but silent for StuckAfter or more, or failing over and over
 func (b *builder) stuckOn(pr string, r *Row) bool {
 	return b.stuckPR[pr] || r.Session != "" && b.stuck[r.Session]
 }
@@ -285,8 +285,11 @@ func (b *builder) findAgents() {
 		s, state, pr := a.Get("session"), a.Get("state"), a.Get("pr")
 		b.states[s] = state
 		if state == "running" {
-			since := epoch(a.Get("since"))
-			b.stuck[s] = b.in.Failing[s] || !since.IsZero() && b.in.Now.Sub(since) >= StuckAfter
+			last := epoch(a.Get("since"))
+			if at := b.in.Active[s]; at.After(last) {
+				last = at
+			}
+			b.stuck[s] = b.in.Failing[s] || !last.IsZero() && b.in.Now.Sub(last) >= StuckAfter
 		}
 		if pr == "-" {
 			continue

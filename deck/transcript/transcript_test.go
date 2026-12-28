@@ -148,6 +148,30 @@ func TestFailing(t *testing.T) {
 	}
 }
 
+// A subagent's writing counts as its agent's
+func TestLastWritten(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	if at := LastWritten(path); !at.IsZero() {
+		t.Errorf("missing: %v", at)
+	}
+	kid := filepath.Join(strings.TrimSuffix(path, ".jsonl"), "subagents", "agent-a1.jsonl")
+	if err := os.MkdirAll(filepath.Dir(kid), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i, f := range []string{path, kid} {
+		at := time.Unix(1_800_000_000+int64(i)*60, 0)
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(f, at, at); err != nil {
+			t.Fatal(err)
+		}
+		if got := LastWritten(path); !got.Equal(at) {
+			t.Errorf("%s: %v, want %v", filepath.Base(f), got, at)
+		}
+	}
+}
+
 // What my commands printed: a shell one's (!), as its message or one
 // after it, colors out; a harness's own (/usage); nothing printed: nothing
 func TestPrinted(t *testing.T) {

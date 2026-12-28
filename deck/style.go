@@ -283,6 +283,15 @@ var agentFaces = map[string]face{
 	"done":       {glyph: gAgentDone, style: green},
 	"attention":  {glyph: gAgentAttention, style: yellow},
 	"idle":       {glyph: gAgentDone, style: dim},
+	"stuck":      {glyph: gAgentRunning, style: red}, // no state of its own: running, by the row's level
+}
+
+func agentFace(r *board.Row) (face, bool) {
+	if r.Agent == "running" && r.Level == board.Stuck {
+		return agentFaces["stuck"], true
+	}
+	f, ok := agentFaces[r.Agent]
+	return f, ok
 }
 
 // fileKind: a file's glyph as my nvim shows it, its filetype as nvim names

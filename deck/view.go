@@ -1255,7 +1255,7 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, g gl
 	}
 	// The agent's face, by its state, last: an egg on its way; a red one not
 	// started.
-	switch f, ok := agentFaces[r.Agent]; {
+	switch f, ok := agentFace(r); {
 	case ok:
 		out = append(out, paint(f.style, f.glyph))
 	case r.Agent != "":
@@ -1344,7 +1344,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// In its agent's color, as its face: an idle one's dimmed, one not
 	// started red as its egg.
 	ts := plain()
-	if f, ok := agentFaces[r.Agent]; ok && r.Agent != "idle" {
+	if f, ok := agentFace(r); ok && r.Agent != "idle" {
 		ts = f.style
 	} else if m.eggFor(r) == eggFailed {
 		ts = red

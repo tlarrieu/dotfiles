@@ -9,7 +9,7 @@ type Level int
 const (
 	None    Level = iota
 	Blocked       // its agent waits on me: a permission, a question
-	Stuck         // its agent at work too long, or failing over and over
+	Stuck         // its agent at work but silent too long, or failing over and over
 	Done          // its agent's turn is over, not seen yet
 	Work          // work left behind: commits to push, changes to commit (an agent's, idle or gone)
 	MyPR          // a pull request of mine needs me: red, changes asked, conflicting, talked on, ready…
@@ -27,6 +27,7 @@ func (l Level) String() string {
 	return [...]string{"none", "blocked", "stuck", "done", "work", "my pr", "sentry", "quiet"}[l]
 }
 
+// Longer than most commands an agent waits on, tests included
 const StuckAfter = 10 * time.Minute
 
 var reasonLevels = map[string]Level{

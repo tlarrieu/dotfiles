@@ -73,13 +73,19 @@ func TestRowLevels(t *testing.T) {
 			tab("1", "done", "-", "s6", "api-9", "-"),
 			tab("1", "idle", "-", "s7", "api-6", "-"), // nothing left behind
 			tab("1", "running", ago(time.Minute), "s8", "api-5", "-"),
+			tab("1", "running", ago(time.Hour), "s9", "api-10", "-"),    // a long turn, writing still
+			tab("1", "running", ago(time.Hour), "s10", "api-11", "-"),   // silent since
+			tab("1", "running", ago(time.Minute), "s11", "api-12", "-"), // silent before its turn alone
 		),
 		AgentFiles: map[string]source.Record{},
 		Failing:    map[string]bool{"s8": true},
+		Active: map[string]time.Time{"s9": now.Add(-time.Minute), "s10": now.Add(-11 * time.Minute),
+			"s11": now.Add(-time.Hour)},
 	}
 	rows := Build(in)
 	want := map[string]Level{
 		"agent:s1": Blocked, "agent:s2": Stuck, "agent:s8": Stuck, "agent:s6": Done, "agent:s7": None,
+		"agent:s9": None, "agent:s10": Stuck, "agent:s11": None,
 		"local:/c/api:w1:/c/api-1": Work, "local:/c/api:w2:/c/api-2": Work, "local:/c/api:w3:/c/api-3": None,
 		"pr:o/api#1": MyPR, "pr:o/api#2": MyPR, "pr:o/api#3": None, "pr:o/api#4": MyPR, "pr:o/api#5": None,
 		"pr:o/api#20": Quiet,

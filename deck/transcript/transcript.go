@@ -11,6 +11,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -370,6 +371,19 @@ func Failing(path string) bool {
 		}
 	}
 	return failed == FailingRuns
+}
+
+// LastWritten: when the transcript at path was last added to, or one of its
+// subagents' (its own says nothing while they work). Zero: unreadable.
+func LastWritten(path string) time.Time {
+	files, _ := filepath.Glob(filepath.Join(strings.TrimSuffix(path, ".jsonl"), "subagents", "agent-*.jsonl"))
+	var last time.Time
+	for _, f := range append(files, path) {
+		if st, err := os.Stat(f); err == nil && st.ModTime().After(last) {
+			last = st.ModTime()
+		}
+	}
+	return last
 }
 
 // Retrying: entries without their Retry ones; the last of those, if nothing

@@ -1078,7 +1078,7 @@ func TestTitleInAgentColor(t *testing.T) {
 			continue
 		}
 		line, start := m.row(r, c, 160, false), r.Title[:8]
-		switch f, ok := agentFaces[r.Agent]; {
+		switch f, ok := agentFace(r); {
 		case ok && r.Agent != "idle":
 			if want := f.style.Render(start); !strings.Contains(line, strings.TrimSuffix(want, "\x1b[0m")) {
 				t.Errorf("%s: title not in its agent's %s color: %q", r.Label(), r.Agent, line)
@@ -1090,6 +1090,22 @@ func TestTitleInAgentColor(t *testing.T) {
 	}
 	if seen == 0 {
 		t.Fatal("no row with an agent in the demo")
+	}
+}
+
+// Stuck, its agent's face and title turn red: running still, but lit for that
+func TestStuckFace(t *testing.T) {
+	colorsOn(t, termenv.ANSI)
+	m, _ := demoModel(t)
+	r := &board.Row{Key: "k", Title: "Round the totals", Agent: "running", Session: "s"}
+	for level, s := range map[board.Level]lipgloss.Style{board.None: blue, board.Stuck: red} {
+		r.SetLevel(level)
+		line := m.row(r, m.measure(), 160, false)
+		for _, want := range []string{s.Render(gAgentRunning + " "), s.Render(r.Title)} {
+			if !strings.Contains(line, want) {
+				t.Errorf("%s: no %q in %q", level, want, line)
+			}
+		}
 	}
 }
 

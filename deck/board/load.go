@@ -135,13 +135,14 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 		var trees, known map[string]Worktree
 		set(func() { known = in.Worktrees })
 		var failing map[string]bool
+		var active map[string]time.Time
 		all.Add(3)
 		go func() { defer all.Done(); names = titles(sessions) }()
 		go func() { defer all.Done(); trees = worktrees(roots, known) }()
-		go func() { defer all.Done(); failing = failingAgents(agents, files) }()
+		go func() { defer all.Done(); failing, active = agentsAtWork(agents, files) }()
 		all.Wait()
 		set(func() {
-			in.Agents, in.AgentFiles, in.Titles, in.Worktrees, in.Failing = agents, files, names, trees, failing
+			in.Agents, in.AgentFiles, in.Titles, in.Worktrees, in.Failing, in.Active = agents, files, names, trees, failing, active
 		})
 		return r
 	case "main":
@@ -360,18 +361,24 @@ func worktrees(roots []string, known map[string]Worktree) map[string]Worktree {
 	return out
 }
 
-// failingAgents: Claude's alone, whose transcripts deck reads
-func failingAgents(agents []source.Record, files map[string]source.Record) map[string]bool {
-	out := map[string]bool{}
+// agentsAtWork: those failing over and over, when each last wrote. Claude's
+// alone, whose transcripts deck reads
+func agentsAtWork(agents []source.Record, files map[string]source.Record) (failing map[string]bool, active map[string]time.Time) {
+	failing, active = map[string]bool{}, map[string]time.Time{}
 	for _, a := range agents {
 		s := a.Get("session")
 		f := files[s]
 		if a.Get("state") != "running" || cmp.Or(f.Get("harness"), "claude") != "claude" {
 			continue
 		}
-		if path := f.Get("transcript"); path != "" && path != "-" && transcript.Failing(path) {
-			out[s] = true
+		path := f.Get("transcript")
+		if path == "" || path == "-" {
+			continue
 		}
+		if transcript.Failing(path) {
+			failing[s] = true
+		}
+		active[s] = transcript.LastWritten(path)
 	}
-	return out
+	return failing, active
 }
