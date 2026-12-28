@@ -95,6 +95,10 @@ func main() {
 		rows, st := loader.Load()
 		m = newModel(rows, st, *filter)
 		m.unspawned = m.readUnspawned()
+		m.reload = func() tea.Msg {
+			rows, st := loader.Load("main") // the least it reads: the rest as last read
+			return boardMsg{rows, st}
+		}
 		m.listsDir = listsDir()
 		m.draftsDir = draftsDir()
 		m.drafts = loadDrafts(m.draftsDir)

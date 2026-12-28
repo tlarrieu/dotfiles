@@ -3,7 +3,9 @@ canceled), and the boards of my teams (their tickets in no project), each
 with its open tickets, whoever's (in triage, the backlog, to do, under
 way), and those closed (done, canceled, duplicate) updated within the
 week (see deck/track/projects.go), through the MCP portal (see deck/linear): deck's projects' view.
-Refreshes the cache, then prints it.
+Refreshes the cache, then prints it. On duty (deck's linear.duty and
+linear.duty_until settings, see deck/settings), notifies the new tickets of
+the projects on duty for, but those assigned to me (linear-issues does).
 Usage: deck track linear-projects [--cached | --ticket <id>…]  (--cached: print the
 cache, skip Linear; --ticket: ask only for those, saved just now, say,
 patching their rows in the cache, see deck/track/projects.go)

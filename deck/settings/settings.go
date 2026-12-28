@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Settings: the file's, by their JSON names (github.repos, say)
@@ -59,6 +60,13 @@ type Settings struct {
 		// pinned: projects (or teams) I focus on, by name: first in
 		// deck's projects view, in this order (gp in deck)
 		Pinned []string
+		// duty: projects (or teams), by name, I'm on duty for at times (gD in
+		// deck): then their open tickets go to the inbox, whoever's, new ones
+		// notified, and they come before the pinned ones
+		Duty []string
+		// duty_until: on duty until then (RFC 3339), or "forever"; "": off
+		// duty (gd in deck)
+		DutyUntil string `json:"duty_until"`
 		// mine: my areas' labels (Backend, say): a ticket of another
 		// area's (one of others, none of these) faded, under the others,
 		// in the projects view; others: the other areas' labels
@@ -86,6 +94,41 @@ func (s Settings) ShortNames() map[string]string {
 		}
 	}
 	return names
+}
+
+// Forever: linear.duty_until's, no end
+const Forever = "forever"
+
+// Duty: Projects: those I'm on duty for now, none off duty. Until: zero: no
+// end
+type Duty struct {
+	Projects []string
+	Until    time.Time
+}
+
+func (d Duty) On() bool { return len(d.Projects) > 0 }
+
+// Has: a ticket's, by its project, else (in none) its team
+func (d Duty) Has(project, team string) bool {
+	name := project
+	if name == "" || name == "-" {
+		name = team
+	}
+	return slices.ContainsFunc(d.Projects, func(p string) bool { return strings.EqualFold(p, name) })
+}
+
+// OnDuty: an end that doesn't read: off
+func (s Settings) OnDuty(now time.Time) Duty {
+	d := Duty{Projects: s.Linear.Duty}
+	if s.Linear.DutyUntil == Forever {
+		return d
+	}
+	until, err := time.Parse(time.RFC3339, s.Linear.DutyUntil)
+	if err != nil || !now.Before(until) {
+		return Duty{}
+	}
+	d.Until = until.Local()
+	return d
 }
 
 var DefaultSpecs = []string{"*_spec.rb", "**/spec/**", "*.spec.ts", "*.spec.tsx", "*.test.ts", "*.test.tsx",
@@ -121,6 +164,8 @@ const unset = `{
   "linear": {
     "mcp": "",
     "pinned": [],
+    "duty": [],
+    "duty_until": "",
     "mine": [],
     "others": [],
     "glyphs": {},

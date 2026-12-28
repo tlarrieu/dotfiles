@@ -30,6 +30,7 @@ type Status struct {
 	Failed      string // a source that couldn't run at all
 	// the projects view's sections; their tickets are in the rows
 	Spaces []Space
+	Duty   settings.Duty
 	// when its last prompt was taken, by session
 	Turns map[string]time.Time
 }
@@ -76,7 +77,9 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 	wg.Wait()
 	l.in.Now = time.Now()
 	st := l.status()
-	spaces, rows := Spaces(l.in.Projects, l.in.Tickets, PinnedSpaces(), LinearLabels(), l.in.MainCheckout)
+	st.Duty = settings.Load().OnDuty(l.in.Now)
+	l.in.Duty = st.Duty
+	spaces, rows := Spaces(l.in.Projects, l.in.Tickets, st.Duty.Projects, PinnedSpaces(), LinearLabels(), l.in.MainCheckout)
 	st.Spaces = spaces
 	st.Turns = map[string]time.Time{}
 	for _, a := range l.in.Agents {

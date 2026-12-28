@@ -1,7 +1,9 @@
 package board
 
 import (
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -152,15 +154,43 @@ func (b *builder) tickets() {
 			place(rec, i, false)
 		} else if len(kids[id]) == 0 && b.settled(rec) { // in the projects' view alone
 			done[id] = true
-		} else if rec.Get("linked") != "yes" { // linked: there for its pull request alone
+		} else if rec.Get("linked") != "yes" || b.onDuty(rec) { // linked: there for its pull request alone
 			place(rec, -1, false)
 		}
 	}
 	for _, rec := range b.in.Tickets { // in a cycle of parents: on their own
-		if rec.Get("linked") != "yes" {
+		if rec.Get("linked") != "yes" || b.onDuty(rec) {
 			place(rec, -1, false)
 		}
 	}
+}
+
+func (b *builder) onDuty(rec source.Record) bool {
+	return b.in.Duty.Has(rec.Get("project"), rec.Get("team"))
+}
+
+// addDuty: the open tickets of the projects I'm on duty for, those not
+// listed already (linear-issues tells more of its own)
+func (b *builder) addDuty() {
+	if !b.in.Duty.On() {
+		return
+	}
+	known := map[string]bool{}
+	for _, rec := range b.in.Tickets {
+		known[strings.ToUpper(rec.Get("id"))] = true
+	}
+	tickets := slices.Clone(b.in.Tickets)
+	for _, rec := range b.in.Projects {
+		if rec.Get("kind") != "ticket" || known[strings.ToUpper(rec.Get("id"))] || !b.onDuty(rec) || ticketOf(rec).Closed() {
+			continue
+		}
+		if dash(rec.Get("assignee")) == "" { // linear-issues' way: no assignee there is mine
+			rec = maps.Clone(rec)
+			rec["assignee"] = "none"
+		}
+		tickets = append(tickets, rec)
+	}
+	b.in.Tickets = tickets
 }
 
 func (b *builder) settled(rec source.Record) bool {
@@ -175,7 +205,8 @@ func (b *builder) settled(rec source.Record) bool {
 
 // ticket: parent: the row it goes under; mine: its sub-issues of mine listed.
 // In validation, never needing me but for its agent. With an agent in a
-// worktree of its own, or delegated to one of Linear's: on the Bench.
+// worktree of its own, or delegated to one of Linear's: on the Bench (but one
+// I'm on duty for, not mine: whoever delegated it follows it).
 func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
 	t := ticketOf(rec)
 	t.Mine, t.Unassigned = mine, rec.Get("assignee") == "none"
@@ -188,7 +219,8 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	}
 	key := TicketKey(t.ID)
 	r := ticketRow(key, Plan, t, rec)
-	if t.Delegate != "" && !t.Closed() {
+	duty := b.onDuty(rec)
+	if t.Delegate != "" && !t.Closed() && (t.Assignee == "me" || !duty) {
 		r.Group, r.Stage = Mine, StAgent
 	}
 	agent := b.best[key]
@@ -217,10 +249,10 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	r.SetLevel(level(agent, stuck, ifs(open && (!busy && (t.Priority == 1 || soon || waiting || idle || t.Type == "triage") || t.Shipped() && !t.Landing) || t.Talk != "", "ticket")))
 	r.Blink = open && t.Ready() && !t.Unassigned && t.Assignee == "me"
 	if t.Unassigned {
-		r.SetLevel(level(agent, stuck))
-		r.Italic = true
+		r.SetLevel(level(agent, stuck, ifs(duty && open && !busy, "ticket")))
+		r.Italic = !duty
 	}
-	if t.Assignee != "me" && !t.Unassigned { // someone else's (linked)
+	if t.Assignee != "me" && !t.Unassigned { // someone else's (linked, on duty)
 		r.SetLevel(level(agent, stuck))
 		r.Faded = true
 	}
@@ -233,7 +265,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 		}
 	}
 	// Its state's name plain (Todo's: not :todo, needing me), its type a tag
-	Tag(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(t.Unassigned, ":unassigned"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
+	Tag(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(t.Unassigned, ":unassigned"), ifs(duty, ":duty"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
 	at := len(b.rows)
 	var under *Row
 	if parent >= 0 {

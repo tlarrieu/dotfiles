@@ -15,6 +15,7 @@ import (
 
 	"deck/jq"
 	"deck/mcp"
+	"deck/settings"
 	"deck/source"
 )
 
@@ -189,11 +190,55 @@ func linearProjects(t *T, args []string) int {
 		}
 	}
 	_ = Replace(patches, joinLines(kept))
-	if err := Replace(t.Cache, joinLines(patchRows(lines, kept))); err != nil {
+	lines = patchRows(lines, kept)
+	if err := Replace(t.Cache, joinLines(lines)); err != nil {
 		return t.Failed(err)
 	}
+	tellDuty(t, lines)
 	t.PrintCache()
 	return 0
+}
+
+// tellDuty: the new tickets of the projects I'm on duty for, notified; not
+// those open as duty started, nor as a project joined it (its space key not
+// seen yet). Mine: linear-issues notifies them
+func tellDuty(t *T, lines []string) {
+	seenFile := t.File("seen")
+	duty := settings.Load().OnDuty(time.Now())
+	if !duty.On() {
+		_ = os.Remove(seenFile) // the next duty starts afresh
+		return
+	}
+	seen := Lines(seenFile)
+	before := slices.Clone(seen)
+	var keys []string
+	for _, l := range lines {
+		f := strings.Split(l, "\t")
+		if len(f) < 16 {
+			continue
+		}
+		id, title, state, kind, url, team, project, space, assignee := f[2], f[3], f[4], f[5], f[9], f[10], f[11], f[12], f[15]
+		switch f[0] {
+		case "project", "team":
+			if duty.Has(title, "") {
+				keys = append(keys, space)
+				markSeen(seenFile, &seen, space)
+			}
+		case "ticket":
+			if !duty.Has(project, team) || slices.Contains(states[4:], kind) {
+				continue
+			}
+			keys = append(keys, id)
+			if markSeen(seenFile, &seen, id) && slices.Contains(before, space) && assignee != "me" {
+				where := project
+				if where == "-" {
+					where = team
+				}
+				Notify("linear", "normal", "New in "+where+": "+id, title+"\n"+state+" · "+team, url, "", 0)
+			}
+		}
+	}
+	KeepSeen(seenFile, keys)
 }
 
 // spaceTickets: its state types side by side; failing, as the worst of them

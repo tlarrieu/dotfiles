@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -11,10 +12,18 @@ import (
 	"deck/board"
 )
 
-// saved as linear.pinned: the kept pins in their order, new ones after
 func (m *model) pinSpaces() tea.Cmd {
+	return m.pickSpaces("pins", board.PinnedSpaces(), func(pinned []string) tea.Cmd {
+		m.applyPins(pinned)
+		return m.saveSetting("Pins", ".linear.pinned", pinned)
+	})
+}
+
+// pickSpaces: names: those checked; picked gets the kept ones in their order
+// (those not listed too), new ones after
+func (m *model) pickSpaces(title string, names []string, picked func([]string) tea.Cmd) tea.Cmd {
 	if len(m.status.Spaces) == 0 {
-		m.say("No project listed (linear-projects): none to pin")
+		m.say("No project listed (linear-projects): none to pick")
 		return nil
 	}
 	var items []pickItem
@@ -23,39 +32,41 @@ func (m *model) pinSpaces() tea.Cmd {
 		if s.Team {
 			glyph = gTeam
 		}
-		items = append(items, pickItem{label: s.Name, value: s.Name, glyph: dim.Render(glyph + " "), checked: s.Pinned})
+		checked := slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, s.Name) })
+		items = append(items, pickItem{label: s.Name, value: s.Name, glyph: dim.Render(glyph + " "), checked: checked})
 	}
-	m.picker = newPicker(nil, headed("pins", ""), items, true, func(chosen []pickItem) tea.Cmd {
-		picked := map[string]bool{}
+	m.picker = newPicker(nil, headed(title, ""), items, true, func(chosen []pickItem) tea.Cmd {
+		is := map[string]bool{}
 		for _, it := range chosen {
-			picked[strings.ToLower(it.value)] = true
+			is[strings.ToLower(it.value)] = true
 		}
-		var pinned []string
+		kept := []string{} // none: [], not null
 		seen := map[string]bool{}
-		for _, name := range board.PinnedSpaces() {
-			if k := strings.ToLower(name); !seen[k] && (picked[k] || !m.listed(name)) {
-				pinned, seen[k] = append(pinned, name), true
+		for _, name := range names {
+			if k := strings.ToLower(name); !seen[k] && (is[k] || !m.listed(name)) {
+				kept, seen[k] = append(kept, name), true
 			}
 		}
 		for _, it := range chosen {
 			if k := strings.ToLower(it.value); !seen[k] {
-				pinned, seen[k] = append(pinned, it.value), true
+				kept, seen[k] = append(kept, it.value), true
 			}
 		}
-		m.applyPins(pinned)
-		data, _ := json.Marshal(pinned)
-		if pinned == nil {
-			data = []byte("[]")
-		}
-		m.ownSettings = time.Now()
-		return func() tea.Msg {
-			if _, err := m.sh("deck_set_setting", ".linear.pinned", string(data)); err != nil {
-				return noteMsg{"Pins: not saved: " + err.Error(), true}
-			}
-			return nil
-		}
+		return picked(kept)
 	})
 	return nil
+}
+
+// saveSetting: what: told, if not saved
+func (m *model) saveSetting(what, path string, value any) tea.Cmd {
+	data, _ := json.Marshal(value)
+	m.ownSettings = time.Now()
+	return func() tea.Msg {
+		if _, err := m.sh("deck_set_setting", path, string(data)); err != nil {
+			return noteMsg{what + ": not saved: " + err.Error(), true}
+		}
+		return nil
+	}
 }
 
 func (m *model) listed(name string) bool {
@@ -74,7 +85,7 @@ func (m *model) applyPins(pinned []string) {
 			tickets = append(tickets, r)
 		}
 	}
-	m.status.Spaces = board.OrderSpaces(m.status.Spaces, tickets, pinned)
+	m.status.Spaces = board.OrderSpaces(m.status.Spaces, tickets, m.status.Duty.Projects, pinned)
 	at := map[string]int{}
 	for i, s := range m.status.Spaces {
 		at[s.Key] = i

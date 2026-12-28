@@ -616,7 +616,7 @@ func TestScrollHoldsOnRedraw(t *testing.T) {
 				"parent": parent, "labels": "-", "assignee": "-", "updated": itoa(int(now.Add(-time.Duration(n) * time.Hour).Unix())), "url": "u"})
 		}
 	}
-	spaces, tickets := board.Spaces(recs, nil, nil, demoLabels, "/c/api")
+	spaces, tickets := board.Spaces(recs, nil, nil, nil, demoLabels, "/c/api")
 	for h := 10; h <= 30; h++ {
 		m := newModel(tickets, board.Status{Spaces: spaces}, "")
 		m.refresh = func(...string) tea.Cmd { return nil }

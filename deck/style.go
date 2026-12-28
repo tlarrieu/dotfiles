@@ -146,6 +146,7 @@ var (
 const (
 	gTeam       = "󰡉" // md account group
 	gPinned     = "" // cod pinned: a space pinned
+	gDuty       = "󰡾" // md lifebuoy: on duty; a space on duty for
 	gAssignee   = "󰀉" // md account circle
 	gUnassigned = "󰭕" // md account circle outline: no one's (a ticket's)
 	gArchive    = "󰀼" // md archive: a Sentry issue archived
@@ -460,5 +461,6 @@ const (
 	gWorktree    = "" // cod worktree: an agent worktree's slot
 	sepRight     = "" // powerline upper left triangle: a left block's end
 	sepLeft      = "" // powerline upper right triangle: a right block's start
+	sepThinRight = "" // powerline thin, right: apart in a right block
 	sepThin      = "" // powerline thin, left: apart in a left block
 )

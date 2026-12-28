@@ -277,6 +277,7 @@ type model struct {
 	act         func(env []string, name string, args ...string) (exited <-chan error, err error)
 	sh          func(fn string, args ...string) (string, error)
 	refresh     func(trackers ...string) tea.Cmd
+	reload      func() tea.Msg // the board, from the caches
 	login       func() error
 	where       func(session string) (path, harness string) // nil: no transcript read
 	focus       func(url string) bool
@@ -344,7 +345,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		requests: map[string]*agentRequest{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
 		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
-		act: spawn, sh: helper, refresh: refreshTrackers, login: portalLogin, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess,
+		act: spawn, sh: helper, refresh: refreshTrackers, reload: func() tea.Msg { return nil }, login: portalLogin, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
 	m.setRows(rows, status, false)
@@ -1099,7 +1100,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.flushSeen()
 		m.flushLevels()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
-			m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning(), m.countDirty(), m.countAgents(), m.readCrew())
+			m.dutyOver(), m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning(), m.countDirty(), m.countAgents(), m.readCrew())
 	case glowMsg:
 		m.glowArmed, m.glowAt = false, time.Time(msg)
 		return m, m.glowTick()
@@ -1198,9 +1199,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.refreshing { // its trackers may have read them before: run again once over
 			m.refreshAgain = true
-			return m, nil
+			return m, m.reload
 		}
-		return m, m.refreshAll()
+		return m, tea.Batch(m.reload, m.refreshAll())
 	case signedInMsg:
 		return m, m.signedIn(msg.err)
 	case refreshedMsg:
@@ -1485,6 +1486,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.help, m.helpTop = true, 0
 		case "gp": // wherever, whatever the row
 			return m.pinSpaces()
+		case "gd":
+			return m.toggleDuty()
+		case "gD":
+			return m.pickDuty(nil)
 		}
 		return nil
 	}

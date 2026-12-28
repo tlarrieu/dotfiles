@@ -18,6 +18,7 @@ type Space struct {
 	// A project's status (In Progress); a team's: its key
 	State  string
 	Pinned bool
+	Duty   bool // on duty for it now
 }
 
 var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlog": 3,
@@ -25,7 +26,7 @@ var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlo
 
 // Sub-issues and pull requests come from linear-issues' records (known):
 // linear-projects doesn't ask.
-func Spaces(recs, known []source.Record, pinned []string, labels Labels, home string) ([]Space, []*Row) {
+func Spaces(recs, known []source.Record, duty, pinned []string, labels Labels, home string) ([]Space, []*Row) {
 	byID := map[string]source.Record{}
 	for _, rec := range known {
 		byID[rec.Get("id")] = rec
@@ -63,7 +64,7 @@ func Spaces(recs, known []source.Record, pinned []string, labels Labels, home st
 			tickets = append(tickets, r)
 		}
 	}
-	spaces = OrderSpaces(spaces, tickets, pinned)
+	spaces = OrderSpaces(spaces, tickets, duty, pinned)
 	for i, s := range spaces {
 		at[s.Key] = i
 	}
@@ -120,23 +121,24 @@ func Spaces(recs, known []source.Record, pinned []string, labels Labels, home st
 	return spaces, out
 }
 
-// OrderSpaces: pinned names match in any case.
-func OrderSpaces(spaces []Space, tickets []*Row, pinned []string) []Space {
+// OrderSpaces: those on duty for, then the pinned ones; names match in any
+// case.
+func OrderSpaces(spaces []Space, tickets []*Row, duty, pinned []string) []Space {
 	spaces = slices.Clone(spaces)
-	pin := map[string]int{}
-	for i, name := range pinned {
-		if _, ok := pin[strings.ToLower(name)]; !ok {
-			pin[strings.ToLower(name)] = i
-		}
+	in := func(names []string, s Space) int {
+		return slices.IndexFunc(names, func(n string) bool { return strings.EqualFold(n, s.Name) })
 	}
 	rank := func(s Space) int {
-		if i, ok := pin[strings.ToLower(s.Name)]; ok {
+		if i := in(duty, s); i >= 0 {
 			return i
 		}
-		return len(pinned)
+		if i := in(pinned, s); i >= 0 {
+			return len(duty) + i
+		}
+		return len(duty) + len(pinned)
 	}
-	for i := range spaces {
-		spaces[i].Pinned = rank(spaces[i]) < len(pinned)
+	for i, s := range spaces {
+		spaces[i].Duty, spaces[i].Pinned = in(duty, s) >= 0, in(pinned, s) >= 0
 	}
 	mine := map[string]int{}
 	for _, r := range tickets {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The file's settings, by their JSON names; missing: none set
@@ -74,7 +75,7 @@ func TestEnsure(t *testing.T) {
 	}
 	data, _ := os.ReadFile(File())
 	var v map[string]map[string]any
-	if json.Unmarshal(data, &v) != nil || len(v) != 4 || len(v["github"]) != 9 || len(v["linear"]) != 6 {
+	if json.Unmarshal(data, &v) != nil || len(v) != 4 || len(v["github"]) != 9 || len(v["linear"]) != 8 {
 		t.Errorf("created:\n%s", data)
 	}
 	_ = os.WriteFile(File(), []byte(`{"github": {"repos": ["o/r"]}}`), 0o600)
@@ -100,5 +101,22 @@ func TestSpecPatterns(t *testing.T) {
 	s.GitHub.Specs = []string{}
 	if len(s.SpecPatterns()) != 0 {
 		t.Errorf("none: %q", s.SpecPatterns())
+	}
+}
+
+func TestOnDuty(t *testing.T) {
+	now := time.Date(2026, 12, 28, 10, 0, 0, 0, time.UTC)
+	var s Settings
+	s.Linear.Duty = []string{"Support"}
+	for until, on := range map[string]bool{"": false, Forever: true, "oops": false,
+		"2026-12-28T10:00:00Z": false, "2026-12-28T10:00:01Z": true, "2026-12-28T10:30:00+01:00": false} {
+		s.Linear.DutyUntil = until
+		if d := s.OnDuty(now); d.On() != on || on && d.Until.IsZero() != (until == Forever) {
+			t.Errorf("%q: %+v", until, d)
+		}
+	}
+	s.Linear.Duty, s.Linear.DutyUntil = nil, Forever
+	if s.OnDuty(now).On() {
+		t.Error("on duty for nothing")
 	}
 }

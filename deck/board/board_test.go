@@ -2,11 +2,13 @@ package board
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"deck/settings"
 	"deck/source"
 )
 
@@ -615,7 +617,7 @@ func TestSpaces(t *testing.T) {
 		tab("ticket", "900", "A-7", "Canceled, urgent", "Canceled", "canceled", "1", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me"),
 		tab("ticket", "10", "A-8", "Done", "Done", "completed", "4", "-", "-", "u", "Invoicing", "E-invoicing", "project:p1", "-", "-", "me")),
 		records(ticketHeader, tab("200", "A-3", "High", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "E-invoicing", "-", "Bug,Backend",
-			"-", "no", "o/api#7:OPEN", "1/2", "me")), nil, Labels{}, "/c/api")
+			"-", "no", "o/api#7:OPEN", "1/2", "me")), nil, nil, Labels{}, "/c/api")
 	if len(spaces) != 2 || spaces[0].Key != "project:p1" || spaces[0].Team || !spaces[1].Team || spaces[1].Name != "Invoicing" {
 		t.Fatalf("spaces: %+v", spaces)
 	}
@@ -663,7 +665,7 @@ func TestSpacesAreas(t *testing.T) {
 		ticket("700", "B-6", "unstarted", "-", "frontend"),
 		ticket("600", "B-7", "unstarted", "B-6", "-"),
 		ticket("999", "B-8", "completed", "-", "Frontend")),
-		nil, nil, Labels{Mine: []string{"backend"}, Others: []string{"Frontend"},
+		nil, nil, nil, Labels{Mine: []string{"backend"}, Others: []string{"Frontend"},
 			Glyphs: map[string]string{"Bug": "b", "defect": "b", "SST": "f", "Cooldown": ""}}, "")
 	if got := keys(rows); got != "space:B-2 space:B-4 space:B-5 space:B-3 space:B-1 space:B-6 space:B-7 space:B-8" {
 		t.Fatalf("rows: %s", got)
@@ -809,7 +811,7 @@ func TestSpacesByMine(t *testing.T) {
 		tab("ticket", "5", "A-5", "Mine", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "me"),
 		tab("ticket", "6", "A-6", "Someone's", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "Alice Martin"),
 		tab("ticket", "7", "A-7", "Someone's", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "Alice Martin"),
-		tab("ticket", "8", "A-8", "Someone's", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "Alice Martin")), nil, nil, Labels{}, "")
+		tab("ticket", "8", "A-8", "Someone's", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "Alice Martin")), nil, nil, nil, Labels{}, "")
 	var names []string
 	for _, s := range spaces {
 		names = append(names, s.Name)
@@ -823,7 +825,7 @@ func TestSpacesByMine(t *testing.T) {
 		tab("project", "-", "p2", "Most of mine", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "-"),
 		tab("project", "-", "p3", "None", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p3", "-", "-", "-"),
 		tab("ticket", "4", "A-4", "Mine", "Todo", "unstarted", "2", "-", "-", "u", "Invoicing", "-", "project:p2", "-", "-", "me")),
-		nil, []string{"none", "Few of mine", "Gone since"}, Labels{}, "")
+		nil, nil, []string{"none", "Few of mine", "Gone since"}, Labels{}, "")
 	names = nil
 	for _, s := range spaces {
 		names = append(names, fmt.Sprintf("%s %v", s.Name, s.Pinned))
@@ -934,5 +936,69 @@ func TestTicketFaceByState(t *testing.T) {
 		if got := TicketFace(&Ticket{State: state, Type: "started"}); got != want {
 			t.Errorf("%s: %s, not %s", state, got, want)
 		}
+	}
+}
+
+// On duty for a project: its open tickets in the inbox, no one's needing me,
+// someone else's faded; those listed already, once. A team's: those in no
+// project
+func TestDuty(t *testing.T) {
+	ticket := func(id, typ, team, project, assignee, delegate string) string {
+		return tab("ticket", "1799999900", id, "T "+id, "S", typ, "3", "-", "-", "u", team, project, "project:x", "-", "-", assignee, "-", "-", delegate)
+	}
+	in := Inputs{Now: time.Unix(1_800_000_000, 0),
+		Projects: records(spaceHeader,
+			ticket("SUP-1", "triage", "Core", "Support", "-", "-"),
+			ticket("SUP-2", "started", "Core", "Support", "Ada", "Robot"),
+			ticket("SUP-3", "started", "Core", "Support", "me", "-"),
+			ticket("SUP-4", "completed", "Core", "Support", "-", "-"),
+			ticket("SUP-5", "backlog", "Core", "Support", "-", "-"),
+			ticket("SUP-6", "triage", "Core", "-", "-", "-"),
+			ticket("SUP-7", "triage", "Core", "Other", "-", "-")),
+		Tickets: records(ticketHeader+"\tlinked",
+			tab("1799999900", "SUP-3", "T", "S", "started", "3", "-", "-", "u", "Core", "Support", "-", "-", "-", "-", "-", "-", "me", "-"),
+			tab("1799999900", "SUP-5", "T", "S", "backlog", "3", "-", "-", "u", "Core", "Support", "-", "-", "-", "-", "-", "-", "none", "yes"))}
+	listed := func(projects ...string) string {
+		in.Duty = settings.Duty{Projects: projects}
+		var ids []string
+		for _, r := range Build(in) {
+			ids = append(ids, r.Ticket.ID)
+		}
+		slices.Sort(ids)
+		return strings.Join(ids, " ")
+	}
+	if got := listed(); got != "SUP-3" {
+		t.Errorf("off duty: %s", got)
+	}
+	if got := listed("core"); got != "SUP-3 SUP-6" {
+		t.Errorf("a team's: %s", got)
+	}
+	if got := listed("support"); got != "SUP-1 SUP-2 SUP-3 SUP-5" {
+		t.Errorf("on duty: %s", got)
+	}
+	rows := byKeyOf(Build(in))
+	for _, id := range []string{"SUP-1", "SUP-5"} {
+		if r := rows["linear:"+id]; r.Group != Plan || !r.NeedsMe || r.Faded || r.Italic || !strings.Contains(r.Search, ":duty") {
+			t.Errorf("no one's: %+v", r)
+		}
+	}
+	if r := rows["linear:SUP-2"]; r.Group != Plan || r.NeedsMe || !r.Faded || r.Ticket.Assignee != "Ada" {
+		t.Errorf("someone else's, delegated: %+v", r)
+	}
+	if r := rows["linear:SUP-3"]; !r.NeedsMe || r.Faded {
+		t.Errorf("mine: %+v", r)
+	}
+	if in.Projects[0].Get("assignee") != "-" {
+		t.Error("the loader's record changed")
+	}
+}
+
+func TestOrderSpacesDuty(t *testing.T) {
+	var got []string
+	for _, s := range OrderSpaces([]Space{{Name: "A"}, {Name: "B"}, {Name: "C"}, {Name: "D"}}, nil, []string{"d", "C"}, []string{"B", "C"}) {
+		got = append(got, fmt.Sprint(s.Name, s.Duty, s.Pinned))
+	}
+	if strings.Join(got, " ") != "Dtrue false Ctrue true Bfalse true Afalse false" {
+		t.Errorf("%q", got)
 	}
 }

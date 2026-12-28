@@ -168,3 +168,34 @@ func TestLinearProjectsFails(t *testing.T) {
 		t.Errorf("--ticket alone: exit %d, %q", r.code, r.errs)
 	}
 }
+
+// On duty: new tickets notified; not those open as it starts, nor as a
+// project joins, nor mine
+func TestLinearProjectsDuty(t *testing.T) {
+	w := newProjectsWorld(t)
+	duty := func(until, projects string) {
+		write(t, filepath.Join(w.home, "config", "deck", "settings.json"), `{"linear": {"duty": [`+projects+`], "duty_until": "`+until+`"}}`)
+	}
+	in := func(id, project, name string, but ...obj) obj {
+		return ticket(id, append([]obj{{"projectId": project, "project": name}, noOnes}, but...)...)
+	}
+	all := []obj{in("SUP-1", "p1", "Billing"), in("SUP-2", "p2", "Later")}
+	more := func(tickets ...obj) { all = append(all, tickets...); w.db["issues"] = all }
+	more()
+	w.fine(w.projects(), "off duty")
+	duty("forever", `"billing"`)
+	w.fine(w.projects(), "duty starts")
+	more(in("SUP-3", "p1", "Billing"), in("SUP-4", "p2", "Later"), in("SUP-5", "p1", "Billing", obj{"assigneeId": "u1", "assignee": "Me"}),
+		in("SUP-6", "p1", "Billing", on(20), obj{"statusType": "completed"}))
+	w.fine(w.projects(), "new ones", linearNotice("New in Billing", "SUP-3", "In Progress"))
+	w.fine(w.projects(), "told once")
+	duty("forever", `"Billing", "Later"`)
+	w.fine(w.projects(), "a project joins")
+	more(in("SUP-7", "p2", "Later"))
+	w.fine(w.projects(), "a new one there", linearNotice("New in Later", "SUP-7", "In Progress"))
+	duty("2026-01-01T00:00:00Z", `"Billing"`)
+	more(in("SUP-8", "p1", "Billing"))
+	w.fine(w.projects(), "over")
+	duty("forever", `"Billing"`)
+	w.fine(w.projects(), "on again")
+}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"deck/settings"
 	"deck/source"
 )
 
@@ -139,6 +140,7 @@ type Inputs struct {
 	Issues               []source.Record
 	Tickets              []source.Record
 	Projects             []source.Record
+	Duty                 settings.Duty
 	Agents               []source.Record
 	AgentFiles           map[string]source.Record
 	MainCheckout         string            // ~/.project's worktree
@@ -238,6 +240,7 @@ type builder struct {
 
 func Build(in Inputs) []*Row {
 	b := &builder{in: in, unit: map[*Row]int{}}
+	b.addDuty()
 	b.findAgents()
 	b.listed = b.list()
 	b.findAsked()

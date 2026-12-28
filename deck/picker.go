@@ -35,6 +35,7 @@ type picker struct {
 	onDone        func(chosen []pickItem) tea.Cmd
 	// Small: no filter; a digit picks its item at once.
 	small bool
+	cal   *calendar // a day picked instead of an item; nil: none
 	// Where it was drawn last, for the mouse. hits: the item each line shows
 	// (-1: none).
 	top, left, wide int
@@ -243,6 +244,9 @@ func (p *picker) rare() int {
 
 func (m *model) pickerKey(msg tea.KeyMsg) tea.Cmd {
 	p := m.picker
+	if p.cal != nil {
+		return m.calendarKey(msg)
+	}
 	shown := p.shown()
 	switch msg.String() {
 	case "esc":
@@ -314,6 +318,9 @@ func (m *model) pickHere() tea.Cmd {
 // high as it opened
 func (m *model) viewPicker(width int) string {
 	p := m.picker
+	if p.cal != nil {
+		return m.viewCalendar(width)
+	}
 	inner := max(min(max(p.natural, pickerMin), pickerMax, width-8), 1)
 	shown := p.shown()
 	count := p.count(len(shown))
@@ -449,6 +456,9 @@ func (m *model) pickerMouse(msg tea.MouseMsg) tea.Cmd {
 		return m.pickerKey(tea.KeyMsg{Type: tea.KeyEsc})
 	case tea.MouseButtonLeft:
 		line := msg.Y - p.top
+		if p.cal != nil {
+			return m.calendarClick(msg.X-p.left, line)
+		}
 		if msg.X < p.left || msg.X >= p.left+p.wide || line < 0 || line >= len(p.hits) || p.hits[line] < 0 {
 			return nil
 		}

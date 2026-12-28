@@ -293,9 +293,18 @@ func (m *model) viewBottom() string {
 		}
 		return l, r
 	}
-	// Too narrow (a strip of 12 cells at least): the row's block goes first,
-	// then where the data stands.
+	// Too narrow (a strip of 12 cells at least): duty goes first, then the
+	// row's block, then where the data stands.
 	l, r := draw(left, right)
+	if d := m.dutyMark(); d != "" {
+		with := append([]barBlock{{d, midInk, mid}}, right...)
+		if len(right) > 0 && right[0].bg == mid {
+			with = append([]barBlock{{d + " " + sepThinRight + " " + right[0].text, midInk, mid}}, right[1:]...)
+		}
+		if dl, dr := draw(left, with); w(dl)+w(dr)+12 <= m.width {
+			l, r, right = dl, dr, with
+		}
+	}
 	if w(l)+w(r)+12 > m.width && len(left) > 1 {
 		left = left[:1]
 		l, r = draw(left, right)
