@@ -126,6 +126,9 @@ func TestMergeRowsBlocker(t *testing.T) {
 		if f["kind"] != c.kind || f["state"] != c.state || f["review"] != c.review {
 			t.Errorf("%s: got %s %s, review %s; want %s %s, review %s", c.name, f["kind"], f["state"], f["review"], c.kind, c.state, c.review)
 		}
+		if updated := "1796119200"; c.kind != "queued" && f["time"] != updated {
+			t.Errorf("%s: time %q, want its last update's, %s", c.name, f["time"], updated)
+		}
 	}
 }
 

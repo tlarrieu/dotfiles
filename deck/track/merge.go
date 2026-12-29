@@ -179,6 +179,8 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 			rows = append(rows, mergeRow{[]float64{2, float64(e.Position)}, f})
 			continue
 		}
+		updated, _ := time.Parse(time.RFC3339, p.UpdatedAt)
+		f["time"] = strconv.FormatInt(updated.Unix(), 10)
 		var blocker string
 		switch {
 		case p.IsDraft:
@@ -207,8 +209,7 @@ func mergeRows(env github.DetailsEnv, me string, teams []string, prs []github.PR
 			rows = append(rows, mergeRow{[]float64{1, float64(p.Number)}, f})
 			continue
 		}
-		updated, _ := time.Parse(time.RFC3339, p.UpdatedAt)
-		f["kind"], f["state"], f["time"] = "other", blocker, strconv.FormatInt(updated.Unix(), 10)
+		f["kind"], f["state"] = "other", blocker
 		rows = append(rows, mergeRow{[]float64{0, float64(slices.Index(blockers, blocker)), -float64(updated.Unix())}, f})
 	}
 	slices.SortStableFunc(rows, func(a, b mergeRow) int { return slices.Compare(a.rank, b.rank) })

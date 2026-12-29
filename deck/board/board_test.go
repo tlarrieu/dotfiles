@@ -52,7 +52,7 @@ func TestBuild(t *testing.T) {
 			tab("other", "o/api", "10", "-", "DRAFT", ago(time.Hour), "10", "0", "-", "u10", "q", "Draft one", "-", "SUCCESS", "DRAFT", "0", "0", "tl/abc-1/x", "-", "-", "h", "yes", "-"),
 			tab("other", "o/api", "11", "-", "REVIEW_REQUIRED", ago(time.Hour), "300", "0", "-", "u11", "q", "Waiting", "-", "SUCCESS", "REVIEW_REQUIRED", "0", "0", "b11", "-", "-", "h", "yes", "-"),
 			// Ready, no auto-merge: to queue
-			tab("ready", "o/api", "12", "-", "-", "-", "5", "0", "-", "u12", "q", "Ready", "-", "SUCCESS", "APPROVED", "0", "0", "b12", "-", "-", "h", "yes", "yes"),
+			tab("ready", "o/api", "12", "-", "-", "1000", "5", "0", "-", "u12", "q", "Ready", "-", "SUCCESS", "APPROVED", "0", "0", "b12", "-", "-", "h", "yes", "yes"),
 			tab("queued", "o/api", "13", "2", "-", "600", "5", "0", "-", "u13", "q", "Queued", "-", "SUCCESS", "APPROVED", "0", "0", "b13", "PENDING", "-", "h", "yes", "yes"),
 			tab("deployed", "o/api", "14", "-", "DEPLOYED", ago(time.Hour), "5", "0", "-", "u14", "q", "Shipped", "-", "SUCCESS", "APPROVED", "0", "0", "b14", "-", "-", "h", "-", "-"),
 		),
@@ -103,6 +103,8 @@ func TestBuild(t *testing.T) {
 	}
 	if r := find(t, rows, "pr:o/api#12"); !r.NeedsMe || r.Merge == nil || r.Merge.Queue != "out" {
 		t.Errorf("ready to queue: %+v", r)
+	} else if !r.Since.Equal(time.Unix(1000, 0)) {
+		t.Errorf("ready to queue: since %v", r.Since)
 	}
 	q := find(t, rows, "pr:o/api#13")
 	if q.Group != Shipping || find(t, rows, "pr:o/api#14").Group != Shipping {

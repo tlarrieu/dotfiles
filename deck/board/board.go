@@ -678,7 +678,6 @@ func (b *builder) mine(rec source.Record) {
 		if s := rec.Get("time"); s != "-" {
 			r.ETA = time.Duration(num(s)) * time.Second
 		}
-	case "ready":
 	default:
 		r.Since = epoch(rec.Get("time"))
 	}
