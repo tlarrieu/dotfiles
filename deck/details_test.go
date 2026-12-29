@@ -234,6 +234,37 @@ func TestActivityPushes(t *testing.T) {
 	}
 }
 
+// An author's pushes with nothing between them: one event, when on each commit,
+// whole however long its title. Another's push, a comment, a force-push part them
+func TestActivityPushesJoined(t *testing.T) {
+	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	commit := func(oid, headline, author string, hours int) pushed {
+		return pushed{Kind: "commit", Oid: oid, Headline: headline, Author: author, At: now.Add(-time.Duration(hours) * time.Hour)}
+	}
+	d := &detail{Comments: []comment{{ID: "c1", Author: "dave", Body: "Between the pushes", At: now.Add(-150 * time.Minute)}},
+		History: []pushed{
+			commit("aaa1111", "Start it", "ada", 9),
+			commit("bbb2222", strings.Repeat("long ", 30), "ada", 8),
+			commit("ccc3333", "Test it", "ada", 7),
+			commit("ddd4444", "Help", "dave", 6),
+			commit("eee5555", "Fix it", "ada", 5),
+			commit("fff6666", "Name it", "ada", 3),
+			commit("abc7777", "Answer", "ada", 2),
+			{Kind: "force", Oid: "abd8888", Before: "abc7777", Author: "ada", At: now.Add(-time.Hour)},
+		}}
+	lines, _ := activityStops(d, 80, now, time.Time{}, "")
+	v := plainText(lines)
+	inOrder(t, v, "ada pushed 3 commits\n", "├─"+gBulletEnd+" aaa1111 Start it · 9h ago\n", "├─"+gBulletEnd+" bbb2222 long", "… · 8h ago\n", "╰─"+gBulletEnd+" ccc3333 Test it · 7h ago\n",
+		"dave pushed a commit · 6h ago\n", "ddd4444 Help\n",
+		"ada pushed 2 commits\n", "eee5555 Fix it · 5h ago\n", "fff6666 Name it · 3h ago\n", "Between the pushes",
+		"ada pushed a commit · 2h ago\n", "abc7777 Answer\n", "force-pushed abc7777 → abd8888 · 1h ago")
+	for _, l := range lines {
+		if w(l) > 80 {
+			t.Errorf("too wide: %q", l)
+		}
+	}
+}
+
 // A force-push has the commits it brought under it, whoever wrote them; not
 // those from before, nor any once a later one replaced them.
 func TestActivityForcePushes(t *testing.T) {

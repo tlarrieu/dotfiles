@@ -19,10 +19,11 @@ type card struct {
 	lines []string
 	mine  bool
 	stops []stop
-	dash  bool   // mine, awaiting GitHub's answer: dashed
-	bare  bool   // no box around it
-	mark  string // tied: its glyph, over two cells, in line with the comments'
-	tied  bool   // bare, a dot after its mark, a line from there to the next one tied
+	dash  bool       // mine, awaiting GitHub's answer: dashed
+	bare  bool       // no box around it
+	mark  string     // tied: its glyph, over two cells, in line with the comments'
+	runs  [][]pushed // its commits, a force-push's left out: joined to the next one's, by the same author
+	tied  bool       // bare, a dot after its mark, a line from there to the next one tied
 }
 
 // activityStops: the tab's stops, one per comment. seen: my last look at
@@ -118,6 +119,7 @@ func activityStops(d *detail, width int, now, seen time.Time, open string) ([]st
 		}
 		return a.at.Compare(b.at)
 	})
+	cards = joinPushes(cards, inner, now)
 	if len(cards) == 0 {
 		return emptyCard(gComment, "No comments", width), nil
 	}
@@ -192,35 +194,19 @@ const pushGap = 10 * time.Minute
 // pushCards: no stops: nothing to answer.
 func pushCards(history []pushed, inner int, now time.Time) []card {
 	var cards []card
-	add := func(author, said string, at time.Time, commits []pushed) {
-		var under []string
-		for _, p := range commits {
-			under = append(under, dim.Render(p.Oid)+" "+past.Render(p.Headline))
-		}
-		dot := gBullet
-		if len(under) > 0 {
-			dot = gBulletTie
-		}
-		cards = append(cards, eventCard(cardLine.Render(dot+" "), authorName(author, false)+" "+said, at, under, inner, now))
-	}
 	var run []pushed
 	flush := func() {
 		if len(run) == 0 {
 			return
 		}
-		said := "pushed a commit"
-		if len(run) > 1 {
-			said = fmt.Sprintf("pushed %d commits", len(run))
-		}
-		last := run[len(run)-1]
-		add(last.Author, dim.Render(said), last.At, run)
+		cards = append(cards, runsCard([][]pushed{run}, inner, now))
 		run = nil
 	}
 	for i := 0; i < len(history); i++ {
 		if end := forcedBy(history, i); end >= 0 {
 			flush()
 			h := history[end]
-			add(h.Author, dim.Render("force-pushed ")+h.Before+dim.Render(" → ")+h.Oid, h.At, history[i:end])
+			cards = append(cards, pushCard(h.Author, dim.Render("force-pushed ")+h.Before+dim.Render(" → ")+h.Oid, h.At, history[i:end], false, inner, now))
 			i = end
 			continue
 		}
@@ -232,6 +218,56 @@ func pushCards(history []pushed, inner int, now time.Time) []card {
 	}
 	flush()
 	return cards
+}
+
+// joinPushes: one event for an author's pushes with nothing between them
+func joinPushes(cards []card, inner int, now time.Time) []card {
+	var out []card
+	for _, c := range cards {
+		if n := len(out) - 1; n >= 0 && c.runs != nil && out[n].runs != nil && out[n].runs[0][0].Author == c.runs[0][0].Author {
+			out[n] = runsCard(append(out[n].runs, c.runs...), inner, now)
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// runsCard: a single push's time in its head, several ones' on each commit
+func runsCard(runs [][]pushed, inner int, now time.Time) card {
+	commits := slices.Concat(runs...)
+	said := "pushed a commit"
+	if len(commits) > 1 {
+		said = fmt.Sprintf("pushed %d commits", len(commits))
+	}
+	last := commits[len(commits)-1]
+	c := pushCard(last.Author, dim.Render(said), last.At, commits, len(runs) > 1, inner, now)
+	c.runs = runs
+	return c
+}
+
+// pushCard: spread: when on each commit, its title cut before that
+func pushCard(author, said string, at time.Time, commits []pushed, spread bool, inner int, now time.Time) card {
+	room := inner - w(gLinkTee+gBulletEnd+" ")
+	var under []string
+	for _, p := range commits {
+		line := dim.Render(p.Oid) + " " + past.Render(p.Headline)
+		if spread {
+			when := dim.Render(since(p.At, now))
+			line = cut(line, room-w(when)) + when
+		}
+		under = append(under, line)
+	}
+	dot, told := gBullet, at
+	if len(under) > 0 {
+		dot = gBulletTie
+	}
+	if spread {
+		told = time.Time{}
+	}
+	c := eventCard(cardLine.Render(dot+" "), authorName(author, false)+" "+said, told, under, inner, now)
+	c.at = at
+	return c
 }
 
 // forcedBy: the force-push that brought the commits from history[from] on,
