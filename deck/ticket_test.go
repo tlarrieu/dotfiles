@@ -619,6 +619,13 @@ func TestTicketEvents(t *testing.T) {
 			on(gMerged)+"Bea linked Fix it · 1h ago"+
 			on(gPaperclip)+"Bea linked Notes · 1h ago"+
 			last(gHigh)+"Bea changed priority from No priority to High · 1h ago")
+	if n := len(lines); lines[n-1] != "" || lines[n-2] == "" {
+		t.Errorf("not one blank line under the last event: %q", lines[n-2:])
+	}
+	d.History = nil // the comment last
+	if boxed, _ := ticketTalkStops(d, nil, "", 80, now, "", time.Time{}); !strings.HasPrefix(ansi.Strip(boxed[len(boxed)-1]), "╰") {
+		t.Errorf("a line under a box: %q", boxed[len(boxed)-1])
+	}
 	if len(stops) != 1 || stops[0].key != "c1" || !strings.HasPrefix(ansi.Strip(lines[stops[0].from-1]), "╭") {
 		t.Errorf("stops: %+v\n%s", stops, v)
 	}

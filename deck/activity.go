@@ -151,6 +151,9 @@ func drawnCards(cards []card, width int) (out []string, stops []stop) {
 		}
 		out = append(out, box...)
 	}
+	if n := len(cards); n > 0 && cards[n-1].bare { // no border to part it from what's under the pane
+		out = append(out, "")
+	}
 	return out, stops
 }
 
