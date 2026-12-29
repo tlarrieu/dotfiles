@@ -107,7 +107,7 @@ func (m *model) draw() string {
 	if m.width == 0 {
 		return ""
 	}
-	m.search.inPane = false
+	m.search.inPane, m.listDrawn = false, ""
 	useMode(m.barModeOf())
 	listW, detailW := m.panes()
 	var body string
@@ -120,11 +120,13 @@ func (m *model) draw() string {
 	case m.ask != nil && !m.ask.pane && m.ask.talk == nil:
 		body = lipgloss.Place(m.width, m.listHeight(), lipgloss.Center, lipgloss.Center, m.viewAsk(m.width, m.listHeight()))
 	case detailW == 0:
-		body = m.viewList(listW)
+		m.listDrawn = m.viewList(listW)
+		body = m.listDrawn
 	case listW == 0:
 		body = m.detailPane(detailW)
 	default:
-		body = lipgloss.JoinHorizontal(lipgloss.Top, m.viewList(listW), m.detailPane(detailW))
+		m.listDrawn = m.viewList(listW)
+		body = lipgloss.JoinHorizontal(lipgloss.Top, m.listDrawn, m.detailPane(detailW))
 	}
 	frame := lipgloss.JoinVertical(lipgloss.Left, body, m.viewBottom())
 	if !m.help && m.confirm == nil {

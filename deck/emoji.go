@@ -57,10 +57,17 @@ func emojis() ([]emoji, map[string]emoji) {
 var wideEmoji = regexp.MustCompile(`[0-9#*]\x{FE0F}\x{20E3}?|` +
 	`[\x{261D}\x{26F9}\x{270C}\x{270D}\x{1F3CB}\x{1F3CC}\x{1F574}\x{1F575}\x{1F590}][\x{FE0E}\x{FE0F}]?[\x{1F3FB}-\x{1F3FF}]?\x{FE0F}?(?:\x{200D}[\x{203C}-\x{1FAFF}]\x{FE0F}?)*`)
 
+// wideMarks: one is in all that wideEmoji matches: looking for them first
+// spares the regexp, slow over a whole frame
+var wideMarks = []string{"\ufe0f", "\u261d", "\u26f9", "\u270c", "\u270d", "\U0001f3cb", "\U0001f3cc", "\U0001f574", "\U0001f575", "\U0001f590"}
+
 // narrowed: a frame, those kitty draws on two cells as their base alone (3,
 // ✌ as text), on one for both: a line ending past the terminal's edge wraps,
 // and scrolls all the others
 func narrowed(frame string) string {
+	if !slices.ContainsFunc(wideMarks, func(s string) bool { return strings.Contains(frame, s) }) {
+		return frame
+	}
 	return wideEmoji.ReplaceAllStringFunc(frame, func(s string) string {
 		if w(s) != 1 {
 			return s

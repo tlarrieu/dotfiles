@@ -68,6 +68,7 @@ type model struct {
 	rowLines  []int
 	shownRows []int // the row on each list line on screen (-1: none)
 	frame     string
+	listDrawn string // the list in it; "": not shown
 	drawn     bool
 	reuse     bool
 	pulse     pulse

@@ -1541,7 +1541,7 @@ func TestFacesPulse(t *testing.T) {
 		if len(seen) < 10 {
 			t.Errorf("%s: %d shades in a second", name, len(seen))
 		}
-		if !m.rowsGlow() || m.quiet(glowMsg(m.now)) {
+		if !m.rowsGlow() || !m.glowing() {
 			t.Errorf("%s: no frame due", name)
 		}
 		glowTones = nil

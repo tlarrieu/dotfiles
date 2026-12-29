@@ -41,7 +41,7 @@ func glowingModel(t *testing.T) *model {
 }
 
 // When only the glow changes, on its own, the last frame is reused, with its
-// label in its color now.
+// label and its rows in their colors now, the details not drawn again.
 func TestFrameReused(t *testing.T) {
 	unread := transcriptMsg{session: "1", size: -1}
 	for name, set := range map[string]func(m *model){
@@ -51,6 +51,11 @@ func TestFrameReused(t *testing.T) {
 		"a picker":    func(m *model) { press(m, "p") },
 		"a note":      func(m *model) { m.say("something") },
 		"a ticket's":  func(m *model) { m.visible[0].Blink = true; glowTones = map[string]string{"": "#ffffff"} },
+		"a picker over it": func(m *model) {
+			m.visible[0].Blink = true
+			glowTones = map[string]string{"": "#ffffff"}
+			press(m, "p")
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := glowingModel(t)
@@ -64,15 +69,16 @@ func TestFrameReused(t *testing.T) {
 				for _, msg := range []any{glowMsg(at), pollMsg{}, unread} {
 					before := m.View()
 					m.Update(msg)
-					was := m.reuse
+					m.tabSpots = nil // the details drawn: noted again
 					got := m.View()
+					was := m.tabSpots == nil
 					if whole := m.View(); got != whole {
 						t.Fatalf("%d, %T: not as drawn whole\n%q\nwant\n%q", i, msg, got, whole)
 					}
 					if was {
 						reused++
 					}
-					if _, glow := msg.(glowMsg); glow && name == "at its end" && i == 3 && got == before {
+					if _, glow := msg.(glowMsg); glow && (name == "at its end" || name == "a ticket's") && i == 3 && got == before {
 						t.Error("its label not glowing")
 					}
 				}
@@ -80,8 +86,8 @@ func TestFrameReused(t *testing.T) {
 			if name == "at its end" && reused != 60 {
 				t.Errorf("%d reused", reused)
 			}
-			if name == "a ticket's" && reused != 40 {
-				t.Errorf("its row not drawn: %d reused", reused)
+			if name == "a ticket's" && reused != 60 {
+				t.Errorf("its row: %d reused", reused)
 			}
 		})
 	}
