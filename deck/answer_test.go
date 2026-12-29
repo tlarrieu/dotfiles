@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
 	"deck/agents"
@@ -135,12 +137,79 @@ func TestAnswerQuestions(t *testing.T) {
 	}
 }
 
+// Other's field: right after its label, its placeholder's first letter as
+// muted as the rest; what's typed plain, growing under itself. Under its label
+// where there's no room
+func TestAnswerField(t *testing.T) {
+	colorsOn(t, termenv.TrueColor)
+	m := answerModel(t, `{"id":"p1","tool":"AskUserQuestion","input":{"questions":[`+
+		`{"question":"Which one?","header":"Pick","options":[{"label":"A"},{"label":"B"}]}]}}`)
+	press(m, "i", "3")
+	lineOf := func(text string) string {
+		for _, l := range strings.Split(m.View(), "\n") {
+			if strings.Contains(ansi.Strip(l), text) {
+				return l
+			}
+		}
+		t.Fatalf("no %q:\n%s", text, screen(m))
+		return ""
+	}
+	col := func(text string) int {
+		before, _, _ := strings.Cut(ansi.Strip(lineOf(text)), text)
+		return ansi.StringWidth(before)
+	}
+	if l := lineOf("3. Other  your answer"); !regexp.MustCompile(`\x1b\[2(;[0-9;]+)?my`).MatchString(l) || strings.Contains(l, "\x1b[7") {
+		t.Errorf("its first letter: %q", l)
+	}
+	at := col("your answer")
+	if c := cursorAt.Load(); c == nil || c[1] != at {
+		t.Errorf("the cursor at %v, not on column %d", c, at)
+	}
+	typed(m, "hey")
+	press(m, "home")
+	if l := lineOf("3. Other  hey"); strings.Contains(l, "\x1b[2mh") {
+		t.Errorf("typed: %q", l)
+	}
+	press(m, "end")
+	typed(m, strings.Repeat(" word", 20)+" last")
+	lineOf("3. Other  hey word")
+	if l := ansi.Strip(lineOf("last")); strings.Contains(l, "Other") || !strings.HasPrefix(ansi.Cut(l, at, at+4), "word") {
+		t.Errorf("its second line, not under the first:\n%s", screen(m))
+	}
+
+	a := &answering{text: promptInput("your answer")}
+	a.text.Focus()
+	if got := ansi.Strip(strings.Join(a.field("3. Other", "3. Other", 20), "\n")); !strings.HasPrefix(got, "3. Other\n   your answer") {
+		t.Errorf("no room after it: %q", got)
+	}
+}
+
+// How to answer it, after its header: the card as tall once in it
+func TestAnswerHint(t *testing.T) {
+	for head, req := range map[string]string{
+		"Pick · i to answer it": `{"id":"p1","tool":"AskUserQuestion","input":{"questions":[` +
+			`{"question":"Which one?","header":"Pick","options":[{"label":"A"},{"label":"B"}]}]}}`,
+		"Wants to use Bash · i to answer it":       `{"id":"p1","tool":"Bash","input":{"command":"ls"}}`,
+		"Ready to code? Its plan · i to answer it": `{"id":"p1","tool":"ExitPlanMode","input":{"plan":"Fix it"}}`,
+	} {
+		m := answerModel(t, req)
+		if !shown(m, head) {
+			t.Errorf("no %q:\n%s", head, screen(m))
+		}
+		tall := len(m.requestCard("1", 80))
+		press(m, "i")
+		if got := len(m.requestCard("1", 80)); got != tall || shown(m, "i to answer it") {
+			t.Errorf("%q: %d lines, %d once in it:\n%s", head, tall, got, screen(m))
+		}
+	}
+}
+
 // A plan: shown, approved (edits auto-accepted, or each approved), else sent
 // back with what to change
 func TestAnswerPlan(t *testing.T) {
 	plan := `{"id":"p1","tool":"ExitPlanMode","input":{"plan":"## Plan\n\n- fix the clamp"}}`
 	m := answerModel(t, plan)
-	if v := screen(m); !strings.Contains(v, "Ready to code? Its plan:") || !strings.Contains(v, "fix the clamp") ||
+	if v := screen(m); !strings.Contains(v, "Ready to code? Its plan") || !strings.Contains(v, "fix the clamp") ||
 		!strings.Contains(v, "1. Yes, and auto-accept edits") {
 		t.Fatalf("its plan:\n%s", v)
 	}

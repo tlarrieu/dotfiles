@@ -48,6 +48,7 @@ type answering struct {
 	answers     map[string]string
 	typing      bool
 	text        textarea.Model
+	fitted      string
 	back        bool // opened in a narrow window: the details full, the list again after
 }
 
@@ -177,8 +178,10 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 		case "enter":
 			return m.take(r, a, cs[a.sel], strings.TrimSpace(a.text.Value()))
 		}
+		a.text.SetHeight(promptLines) // as ask.update: its first line kept in sight
 		var cmd tea.Cmd
 		a.text, cmd = a.text.Update(msg)
+		fit(&a.text, &a.fitted)
 		return cmd
 	}
 	switch k {
@@ -214,9 +217,7 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 func (m *model) choose(r *agentRequest, a *answering, cs []choice) tea.Cmd {
 	c := cs[a.sel]
 	if c.typing != "" {
-		a.typing, a.text = true, promptInput(c.typing)
-		a.text.Prompt = ""
-		a.text.SetPromptFunc(2, func(int) string { return "  " })
+		a.typing, a.text, a.fitted = true, promptInput(c.typing), ""
 		return a.text.Focus()
 	}
 	return m.take(r, a, c, "")
@@ -342,7 +343,7 @@ func (m *model) requestCard(session string, width int) []string {
 	case "ExitPlanMode":
 		var in struct{ Plan string }
 		_ = json.Unmarshal(r.Input, &in)
-		lines = append(lines, bold.Render("Ready to code? Its plan:"), "")
+		lines = append(lines, bold.Render("Ready to code? Its plan"), "")
 		lines = append(lines, markdown(in.Plan, inner, plain())...)
 	case "AskUserQuestion":
 		qs := r.questions()
@@ -387,23 +388,60 @@ func (m *model) requestCard(session string, width int) []string {
 		if a != nil && i == a.sel {
 			line = shade(accent.Render(cut(label, inner)), inner, cursorRow)
 		}
-		lines = append(lines, line)
 		if a != nil && a.typing && i == a.sel {
-			a.text.SetWidth(max(inner-2, 1))
-			lines = append(lines, strings.Split(a.text.View(), "\n")...)
+			lines = append(lines, a.field(label, line, inner)...)
+			continue
 		}
+		lines = append(lines, line)
 	}
+	// On its first line: no line of its own, the card as tall once in it
+	hint := ""
 	switch {
 	case m.answered[session] == r.ID:
-		lines = append(lines, "", dim.Render("answered, the agent taking it…"))
+		hint = "answered, the agent taking it…"
+	case a == nil && m.live != nil && m.live.session == session:
+		hint = "i to answer it"
 	case a == nil:
-		how := "i to answer it (its terminal can too)"
-		if m.live != nil && m.live.session == session {
-			how = "i to answer it"
+		hint = "i to answer it (its terminal can too)"
+	}
+	if hint != "" {
+		if ansi.Strip(lines[0]) != "" {
+			hint = " · " + hint
 		}
-		lines = append(lines, "", dim.Render(how))
+		lines[0] = cut(lines[0]+dim.Render(hint), inner)
 	}
 	return cardBoxIn(lines, width, accent.Faint(true)) // waiting on me: its border in the accent
+}
+
+// fieldRoom: the least cells to type in after a choice's label
+const fieldRoom = 20
+
+// field: a choice being typed: after its label, or under it (line: as drawn)
+// where that leaves too little room
+func (a *answering) field(label, line string, inner int) []string {
+	lead := label + "  "
+	after := inner-w(lead) >= max(fieldRoom, w(a.text.Placeholder)+1)
+	indent := 3 // past the number
+	if after {
+		indent = w(lead)
+	}
+	a.text.SetPromptFunc(indent, func(i int) string {
+		if after && i == 0 {
+			return accent.Render(lead)
+		}
+		return strings.Repeat(" ", indent)
+	})
+	a.text.SetWidth(max(inner, indent+1))
+	fit(&a.text, &a.fitted)
+	styleCursor(&a.text)
+	rows := strings.Split(a.text.View(), "\n")
+	if !after {
+		return append([]string{line}, rows...)
+	}
+	for i := range rows {
+		rows[i] = shade(cut(rows[i], inner), inner, cursorRow)
+	}
+	return rows
 }
 
 // changeLines: how many lines of a change its request shows, per side, until

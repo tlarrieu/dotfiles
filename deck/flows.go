@@ -567,11 +567,13 @@ func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.
 	return cmd
 }
 
+func (a *ask) styleCursor() { styleCursor(&a.input) }
+
 // styleCursor: the cursor muted, as the placeholder's first letter.
-func (a *ask) styleCursor() {
-	a.input.Cursor.Style = plain().Transform(markCursor)
-	if a.input.Value() == "" {
-		a.input.Cursor.Style = dim.Transform(markCursor)
+func styleCursor(in *textarea.Model) {
+	in.Cursor.Style = plain().Transform(markCursor)
+	if in.Value() == "" {
+		in.Cursor.Style = dim.Transform(markCursor)
 	}
 }
 
@@ -829,19 +831,22 @@ func (a *ask) inputLines() []string {
 
 const promptLines = 10
 
-func (a *ask) fit() {
-	room := max(a.input.Width(), 1)
+func (a *ask) fit() { fit(&a.input, &a.fitted) }
+
+// fit: as tall as its text; fitted: the text last fitted
+func fit(in *textarea.Model, fitted *string) {
+	room := max(in.Width(), 1)
 	rows := 0
-	for _, l := range strings.Split(a.input.Value(), "\n") {
+	for _, l := range strings.Split(in.Value(), "\n") {
 		rows += wrappedRows(l, room)
 	}
-	a.input.SetHeight(min(max(rows, 1), promptLines))
+	in.SetHeight(min(max(rows, 1), promptLines))
 	// A paste: the textarea scrolls over what it last drew, so the cursor
 	// may stay out of sight. Draw first, then a no-op Update scrolls to it.
-	if v := a.input.Value(); v != a.fitted {
-		a.fitted = v
-		a.input.View()
-		a.input, _ = a.input.Update(nil)
+	if v := in.Value(); v != *fitted {
+		*fitted = v
+		in.View()
+		*in, _ = in.Update(nil)
 	}
 }
 
