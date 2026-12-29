@@ -70,6 +70,48 @@ func TestEmojiTyped(t *testing.T) {
 	}
 }
 
+// Emoji lipgloss counts a cell and kitty draws on two: their base alone on
+// screen, none past the edge; whole in what's sent
+func TestEmojiNarrowed(t *testing.T) {
+	list, _ := emojis()
+	changed := 0
+	for _, e := range list {
+		for _, g := range []string{e.glyph, e.light} {
+			got := narrowed("a" + g + "b")
+			if g == "" || got == "a"+g+"b" {
+				if strings.ContainsRune(g, '\u20e3') || g != "" && w(g) != 2 && strings.ContainsAny(g, "\ufe0f🏻") {
+					t.Errorf("%s: %q as it is, %d wide", e.name, g, w(g))
+				}
+				continue
+			}
+			if changed++; w(got) != 3 || narrowed(got) != got || strings.ContainsAny(got, "\ufe0f\u20e3🏻") {
+				t.Errorf("%s: %q", e.name, got)
+			}
+		}
+	}
+	if changed != 31 {
+		t.Errorf("%d changed", changed)
+	}
+	if got := narrowed("✌ ✌️ 1️⃣"); got != "✌\ufe0e ✌️ 1" {
+		t.Errorf("bare: %q", got)
+	}
+	if got := narrowed("👍🏻 ❤️ 🤔 👨🏻‍💻 3 #1"); got != "👍🏻 ❤️ 🤔 👨🏻‍💻 3 #1" {
+		t.Errorf("the others: %q", got)
+	}
+
+	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
+	m.View()
+	press(m, "C")
+	typed(m, ":th")
+	if v := m.View(); !strings.Contains(v, ":three:") || strings.ContainsRune(v, '\u20e3') {
+		t.Errorf("listed:\n%s", ansi.Strip(v))
+	}
+	typed(m, "ree:")
+	if v := m.ask.input.Value(); v != "3️⃣" {
+		t.Errorf("written: %q", v)
+	}
+}
+
 // A prompt's box is centered, the room its lists keep under it counted in:
 // as many blank lines over it as under, when nothing is listed.
 func TestAskCentered(t *testing.T) {

@@ -139,7 +139,7 @@ func (m *model) draw() string {
 	if m.picker != nil {
 		frame = m.overPicker(frame)
 	}
-	frame, spots := notePics(frame)
+	frame, spots := notePics(narrowed(frame))
 	m.picSpots = append(spots, noteLinks(frame)...)
 	return placeCursor(frame)
 }
