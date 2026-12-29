@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"deck/board"
 )
@@ -29,6 +30,47 @@ func TestTwin(t *testing.T) {
 	m.relist()
 	if r := m.selected(); r != left {
 		t.Errorf("selected: %+v", r)
+	}
+}
+
+// A ticket's rows: marked the same, told as seen or acknowledged together
+func TestTwinMarks(t *testing.T) {
+	m, _ := demoModel(t)
+	resize(m, 160, 50)
+	ticket := func() *board.Ticket { return &board.Ticket{ID: "X-1"} }
+	own := &board.Row{Key: "linear:X-1", Group: board.Mine, Ticket: ticket(), Title: "own", Agent: "done", Session: "s9",
+		Ahead: 2, Mention: "c9", Since: m.now}
+	pr := &board.Row{Key: "pr:1", Group: board.Iterate, Repo: "acme/api", Number: 1, Title: "first"}
+	twin := &board.Row{Key: board.TwinKey("X-1"), Group: board.Iterate, Ticket: ticket(), Title: "own", Child: true, Parent: pr, Twin: own,
+		Mention: "c9", Since: m.now}
+	m.rows = []*board.Row{own, twin, pr}
+	m.refilter()
+	m.seen[own.Key] = seenMark{m.now.Add(-time.Hour), "100"}
+	same := func(when string, has ...string) {
+		t.Helper()
+		a, b := m.marks(own, false, plainly, 0), m.marks(twin, false, plainly, 0)
+		if a != b {
+			t.Errorf("%s: %q, its other row %q", when, a, b)
+		}
+		for _, glyph := range has {
+			if !strings.Contains(b, glyph) {
+				t.Errorf("%s: no %q in %q", when, glyph, b)
+			}
+		}
+	}
+	m.cursor = 2
+	m.look()
+	same("new", gMention, gUnpushed, gUnseen, agentFaces["done"].glyph)
+
+	m.cursor = 1
+	m.look()
+	if same("looked at"); m.unseen(own) {
+		t.Error("seen on its other row, new still")
+	}
+
+	press(m, " ")
+	if same("acknowledged", gMention); own.Asks() || twin.Asks() {
+		t.Error("acknowledged on its other row, asking still")
 	}
 }
 

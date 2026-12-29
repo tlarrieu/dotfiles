@@ -46,7 +46,7 @@ func (m *model) glowing() bool {
 func (m *model) rowsGlow() bool {
 	listW, _ := m.panes()
 	return listW > 0 && shippedGlows() && slices.ContainsFunc(m.visible, func(r *board.Row) bool {
-		return r.Blink || agentWorks(r) || r.Number != 0 && r.Ticket == nil && r.Issue == nil && checksRunning(r)
+		return r.Blink || agentWorks(ownRow(r)) || r.Number != 0 && r.Ticket == nil && r.Issue == nil && checksRunning(r)
 	})
 }
 

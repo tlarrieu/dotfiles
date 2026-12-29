@@ -49,9 +49,6 @@ func toldAt(sig string) (at int64, ok bool) {
 
 // unseen: later alone: a comment deleted takes it back
 func (m *model) unseen(r *board.Row) bool {
-	if r.Twin != nil {
-		return false
-	}
 	at, told := toldAt(rowActivity(r))
 	was, known := toldAt(m.seen[r.Key].sig)
 	return told && known && r.Key != m.looking && at > was
@@ -83,6 +80,9 @@ func (m *model) seedSeen() {
 func (m *model) look() {
 	cur := ""
 	r := m.selected()
+	if r != nil {
+		r = ownRow(r) // seen on one of a ticket's rows: on all
+	}
 	if r != nil && m.detailShown() && !m.help && !m.nvimUp && rowActivity(r) != "" {
 		cur = r.Key
 	}

@@ -1193,7 +1193,7 @@ type colsKept struct {
 func (m *model) measure() columns {
 	c := columns{lead: faceW}
 	for _, r := range m.visible {
-		c.ind = max(c.ind, w(m.baseMark(r))+w(indicators(r, false, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, plainly, 0)))
+		c.ind = max(c.ind, w(m.baseMark(r))+w(m.marks(r, false, plainly, 0)))
 		if !faced(r) && !r.Child {
 			c.lead = max(c.lead, w(m.projectMark(r)))
 		}
@@ -1222,6 +1222,20 @@ func (m *model) projectMark(r *board.Row) string {
 	return ansi.Truncate(name, faceW, "")
 }
 
+// marks: r's indicators, the same on all of a ticket's rows
+func (m *model) marks(r *board.Row, fade bool, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
+	r = ownRow(r)
+	return indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, pulse, g)
+}
+
+// ownRow: for a ticket's other row (Twin), its own, which alone has its agent
+func ownRow(r *board.Row) *board.Row {
+	if r.Twin != nil {
+		return r.Twin
+	}
+	return r
+}
+
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
 // over two cells, each in its own style
 func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
@@ -1242,7 +1256,7 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, puls
 		out = append(out, paint(dim, gAuto))
 	}
 	count(dim, gQueuePos, r.QueuePos)
-	if r.Mention != "" && r.Twin == nil {
+	if r.Mention != "" {
 		out = append(out, paint(map[bool]lipgloss.Style{true: accent, false: dim}[r.Asks()], gMention))
 	}
 	count(accent, gDraftComment, r.Drafts)
@@ -1440,14 +1454,15 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 			since = dim.Render(gPaused + " " + timeLeft(r.Leaving))
 		}
 	}
-	right := "  " + padLeft(paint(dim, m.baseMark(r))+indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, m.pulsing, g), c.ind) + " " + padLeft(since, c.time)
+	right := "  " + padLeft(paint(dim, m.baseMark(r))+m.marks(r, fade, m.pulsing, g), c.ind) + " " + padLeft(since, c.time)
 	titleW := max(width-w(left)-w(right)-1, 8)
 	// In its agent's color, as its face: an idle one's dimmed, one not
 	// started red as its egg.
 	ts := plain()
-	if f, ok := agentFace(r); ok && r.Agent != "idle" {
+	own := ownRow(r)
+	if f, ok := agentFace(own); ok && own.Agent != "idle" {
 		ts = f.style
-	} else if m.eggFor(r) == eggFailed {
+	} else if m.eggFor(own) == eggFailed {
 		ts = red
 	}
 	if r.Italic {
