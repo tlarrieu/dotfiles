@@ -1,11 +1,14 @@
 package github
 
 import (
+	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestToggleAcked(t *testing.T) {
@@ -37,5 +40,35 @@ func TestToggleAcked(t *testing.T) {
 	data, _ := os.ReadFile(file)
 	if n := strings.Count(string(data), "\n"); n != ackedKept || strings.Contains(string(data), "#2") {
 		t.Errorf("%d kept, the oldest first gone: %v", n, !strings.Contains(string(data), "#2"))
+	}
+}
+
+// Archiving marks what was shown alone: what came since still counts
+func TestAcknowledgeUntil(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data": {"repository": {"pullRequest": {
+      "reviews": {"nodes": [
+        {"id": "r1", "author": {"login": "ada"}, "state": "COMMENTED", "body": "a", "createdAt": "2026-12-01T10:00:00Z", "submittedAt": "2026-12-01T12:00:00Z"},
+        {"id": "r2", "author": {"login": "ada"}, "state": "COMMENTED", "body": "b", "createdAt": "2026-12-01T10:00:00Z", "submittedAt": "2026-12-01T14:00:00Z"}]},
+      "conversation": {"nodes": []},
+      "reviewThreads": {"nodes": [
+        {"comments": {"nodes": [{"state": "SUBMITTED"}]}, "latest": {"nodes": [{"id": "t1", "createdAt": "2026-12-01T10:00:00Z", "pullRequestReview": {"submittedAt": "2026-12-01T14:00:00Z"}}]}},
+        {"comments": {"nodes": [{"state": "SUBMITTED"}]}, "latest": {"nodes": [{"id": "t2", "createdAt": "2026-12-01T11:00:00Z"}]}},
+        {"comments": {"nodes": [{"state": "SUBMITTED"}]}, "latest": {"nodes": [{"id": "t3", "viewerDidAuthor": true, "createdAt": "2026-12-01T15:00:00Z"}]}}]}}}}}`)
+	})
+	until := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC).Unix()
+	for i, want := range []string{"acknowledged 1 2", ""} { // again: none forgotten
+		env := DetailsEnv{Acked: map[string]bool{}}
+		data, _ := os.ReadFile(AckedFile())
+		for _, l := range strings.Fields(string(data)) {
+			env.Acked[l] = true
+		}
+		if said, err := c.Acknowledge(context.Background(), env, "o/r", 1, until); err != nil || said != want {
+			t.Errorf("%d: %q, %v, want %q", i, said, err, want)
+		}
+	}
+	if data, _ := os.ReadFile(AckedFile()); string(data) != "o/r#1\tr1\no/r#1\tt2\no/r#1\tt3\n" {
+		t.Errorf("kept %q", data)
 	}
 }

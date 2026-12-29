@@ -975,16 +975,16 @@ var keyRows = []struct {
 			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"ctrl+f", "filter"},
 			{"é/?", "search pane down / up"}, {"n/N", "next / prev match"}}, nil},
 		{"Views", [][2]string{{"b", "projects"}, {"u", "focus"}, {"ç", "worktrees"},
-			{"za", "show / hide done"}, {"gp", "pin projects"}, {"gd", "on / off duty"}, {"gD", "duty projects"}, {"gs", "incident page"}}, nil},
+			{"ge", "archived"}, {"za", "show / hide done"}, {"gp", "pin projects"}, {"gd", "on / off duty"}, {"gD", "duty projects"}, {"gs", "incident page"}}, nil},
 	}},
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "nvim (ctrl+z: suspend)"}, {"o", "open in browser"}, {"yy", "copy link"},
-			{"A", "my note"}}, nil},
+			{"A", "my note"}, {"e", "archive / back"}, {"space", "mark handled"}}, nil},
 		{agentGroup, [][2]string{{"f", "start"}, {"i", "prompt"}, {"x", "close"}, {"T", "take over"},
 			{"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
-		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"}, {"e", "mark handled"},
+		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"},
 			{"p", "agent: push, resolve"}, {"O", "open merge queue"}}, nil},
-		{"Linear", [][2]string{{"e", "mark handled"}, {"s", "status"}, {"p", "priority"},
+		{"Linear", [][2]string{{"s", "status"}, {"p", "priority"},
 			{"a", "assignee"}, {"l", "labels"}, {"P", "project"}}, nil},
 		{"Sentry", [][2]string{{"s", "resolve / archive"}, {"a", "assignee"}}, nil},
 	}},
@@ -1197,7 +1197,7 @@ func (m *model) measure() columns {
 		if !faced(r) && !r.Child {
 			c.lead = max(c.lead, w(m.projectMark(r)))
 		}
-		c.time = max(c.time, w(when(r, m.now)))
+		c.time = max(c.time, w(m.timeOf(r)))
 	}
 	return c
 }
@@ -1338,6 +1338,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// its mark, with the theme's colors; without them, it fades every other
 	// second. In the focus view, others' work to review fades too, mine lit.
 	fade := r.Faded || r.Blink && !shippedGlows() && m.now.Unix()%2 == 1 || m.mode == nextMode && r.Group == board.Review ||
+		m.mode != archiveMode && m.put(r) || // for a row under it
 		m.held != nil && m.held.stray && m.underHeld(r) // held where it no longer belongs, the rows under it too.
 	g := m.shippedGlow(r)
 	paint := func(s lipgloss.Style, t string) string {
@@ -1424,7 +1425,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		gap = ""
 	}
 	left := " " + branch + dot + " " + num + gap
-	since := when(r, m.now)
+	since := m.timeOf(r)
 	if m.mode == nextMode && r.Leaving == 0 {
 		since = board.Span(m.now.Sub(m.levelAt(r)), false, false)
 	}
@@ -1575,9 +1576,10 @@ const (
 	stagesMode mode = iota
 	projectsMode
 	nextMode
+	archiveMode
 )
 
-func (m *model) flat() bool { return m.mode == nextMode }
+func (m *model) flat() bool { return m.mode == nextMode || m.mode == archiveMode }
 
 type section struct{ key, glyph, name string }
 
@@ -1590,6 +1592,8 @@ func (m *model) sectionKey(r *board.Row) string {
 		return r.Space
 	case nextMode:
 		return levelWords[r.Level]
+	case archiveMode:
+		return archiveSection(r)
 	}
 	return groupNames[sectionOf(r)]
 }
@@ -1613,6 +1617,9 @@ func (m *model) sections() []section {
 			out = append(out, section{s.Key, glyph, s.Name})
 		}
 		return out
+	}
+	if m.mode == archiveMode {
+		return []section{{archivedMine, gArchive, archivedMine}, {archivedOthers, gArchive, archivedOthers}}
 	}
 	if m.mode == nextMode {
 		for _, l := range board.Levels {
@@ -1848,7 +1855,7 @@ func paintFace(paint func(lipgloss.Style, string) string, f face, ok bool) strin
 }
 
 // closedTicket: a ticket done, canceled or a duplicate. Done but talked
-// about since, with a flag to enable, or under a pull request still open: not,
+// about since, not acknowledged, with a flag to enable, or under a pull request still open: not,
 // shown for it.
 func closedTicket(r *board.Row) bool {
 	return r.Ticket != nil && r.Ticket.Closed() && r.Ticket.Talk == "" && len(r.ToEnable) == 0 && !underOpen(r)
@@ -1894,8 +1901,12 @@ func (m *model) viewList(width int) string {
 				}
 			}
 		}
-		done, taken := m.hiddenDone[sec.key], m.hiddenTaken[sec.key]                         // its closed tickets hidden, others': said so, under its rows
-		if n == 0 && done+taken == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // a space: shown empty too, unfiltered
+		done, taken := m.hiddenDone[sec.key], m.hiddenTaken[sec.key] // its closed tickets hidden, others': said so, under its rows
+		away := m.hiddenAway[sec.key]
+		if m.mode == nextMode { // not counted there
+			away = 0
+		}
+		if n == 0 && done+taken+away == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // a space: shown empty too, unfiltered
 			continue
 		}
 		if len(lines) > 0 {
@@ -1934,7 +1945,7 @@ func (m *model) viewList(width int) string {
 			lines = append(lines, "")
 			rowOf[len(lines)-1] = i
 		}
-		if done+taken > 0 {
+		if done+taken+away > 0 {
 			if cursorLine == len(lines)-1 {
 				cursorEnd = len(lines)
 			}
@@ -1945,14 +1956,27 @@ func (m *model) viewList(width int) string {
 			if taken > 0 {
 				told = append(told, fmt.Sprintf("%d taken", taken))
 			}
-			lines = append(lines, dim.Render("  "+strings.Join(told, " · ")+" · za: show"))
-			rowOf[len(lines)-1] = doneLine
+			on := awayLine
+			if len(told) > 0 {
+				told, on = append(told, "za: show"), doneLine
+			}
+			if away > 0 {
+				told = append(told, m.awayTold(away))
+			}
+			lines = append(lines, dim.Render("  "+strings.Join(told, " · ")))
+			rowOf[len(lines)-1] = on
 		}
 	}
 	switch {
 	case len(m.visible) > 0:
 	case m.filter.Value() != "":
-		lines = append(lines, empty(gNoMatch, "Nothing matches “"+m.filter.Value()+"”", "esc clears the filter", width, h)...)
+		hint := "esc clears the filter"
+		if m.awayMatch > 0 {
+			hint = m.awayTold(m.awayMatch) + " · " + hint
+		}
+		lines = append(lines, empty(gNoMatch, "Nothing matches “"+m.filter.Value()+"”", hint, width, h)...)
+	case m.mode == archiveMode:
+		lines = append(lines, empty(gArchive, "Nothing archived", "e on a row puts it away", width, h)...)
 	case m.mode == nextMode:
 		lines = append(lines, empty(gNothing, "Nothing needs you", "", width, h)...)
 	case m.mode == projectsMode && len(m.status.Spaces) > 0:
@@ -2028,6 +2052,18 @@ func (m *model) viewList(width int) string {
 // doneLine: in shownRows, a section's line saying its closed tickets are
 // hidden; a click shows them, as h does.
 const doneLine = -2
+
+// awayLine: telling its archived ones alone: a click goes there
+const awayLine = -3
+
+func (m *model) awayTold(n int) string {
+	if m.filter.Value() == "" {
+		return itoa(n) + " archived · ge"
+	} else if n == 1 {
+		return "1 archived matches · ge"
+	}
+	return itoa(n) + " archived match · ge"
+}
 
 // stickyHeader: the header line pinned over the list's top (-1: none, also
 // in a list too short to spare its top line).

@@ -9,7 +9,7 @@ import (
 	"deck/board"
 )
 
-// A mention: marked, on the Activity tab; e acknowledges it, its row staying
+// A mention: marked, on the Activity tab; space acknowledges it, its row staying
 func TestMentioned(t *testing.T) {
 	for key, c := range map[string]struct{ called, rerun string }{
 		"pr:acme/api#4120": {"github_acknowledge_mention c9", "review-queue"},
@@ -26,7 +26,7 @@ func TestMentioned(t *testing.T) {
 		if !strings.Contains(indicators(r, false, noEgg, false, false, false, nil, 0), gMention) {
 			t.Errorf("%s: not marked", key)
 		}
-		press(m, "e")
+		press(m, " ")
 		if s.last(s.called) != c.called || s.last(s.reran) != c.rerun {
 			t.Errorf("%s: called %q, reran %q", key, s.called, s.reran)
 		}

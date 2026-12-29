@@ -17,11 +17,11 @@ const sessionJS = `
     return out;
   };`
 
-// issuesJS: linear-issues' (FOLLOWED, PULLS, FLAGGED, ACKED, KNOWN: the tickets of my
+// issuesJS: linear-issues' (FOLLOWED, PULLS, FLAGGED, ACKED, AWAY, KNOWN: the tickets of my
 // duty, the pull requests deck shows, the tickets with a feature flag to enable, the talk
-// acknowledged, the mentions listed last, as JSON; SESSION: sessionJS)
+// acknowledged, the tickets archived, the mentions listed last, as JSON; SESSION: sessionJS)
 const issuesJS = `async () => {
-  const pulls = PULLS, flagged = FLAGGED, acked = new Set(ACKED), known = KNOWN;SESSION
+  const pulls = PULLS, flagged = FLAGGED, acked = new Set(ACKED), away = AWAY, known = KNOWN;SESSION
   const FULL = {...LINKS, ...SUBS}, over = i => OVER.includes(i.statusType);
   const pull = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([0-9]+)/;
   // The tickets Linear links each to; one it doesn't know: not there
@@ -37,14 +37,27 @@ const issuesJS = `async () => {
     }
     return out;
   };
-  // Talk: the last word on one of mine someone else's, not acknowledged (e in
-  // deck, see linear_acknowledge): its comment's id, to answer. since: said
-  // after it
+  // Talk: the last word on one of mine someone else's: its comment's id, to
+  // answer. since: said after it
   const talkOn = async (tickets, since = () => 0) => {
     const me = await meAsked, talk = me ? await commentsOf(tickets.map(i => i.id), {limit: 1}) : {}, out = {};
     for (const i of tickets) {
       const last = (talk[i.id] || []).filter(c => Date.parse(c.createdAt) > since(i)).pop();
-      if (last && last.author.id !== me.id && !acked.has(i.id + " " + last.id)) out[i.id] = last.id;
+      if (last && last.author.id !== me.id) out[i.id] = last.id;
+    }
+    return out;
+  };
+  const isAcked = (id, comment) => acked.has(id + " " + comment);
+  // When someone, neither me nor an agent, last spoke on those archived (null:
+  // not told), my own word since or not
+  const spokenOf = async () => {
+    if (!away.length) return {};
+    const [me, talk, tickets] = await Promise.all([meAsked, commentsOf(away, {limit: 200}), issuesOf(away)]), out = {};
+    if (!me) return null;
+    for (const i of tickets) {
+      const last = (talk[i.id] || []).filter(c => c.author.id && c.author.id !== me.id && c.author.name !== i.delegate &&
+        !/^This thread is for an agent session with /.test(c.body || "")).pop();
+      if (last) out[i.id] = Math.floor(Date.parse(last.createdAt) / 1000);
     }
     return out;
   };
@@ -81,11 +94,12 @@ const issuesJS = `async () => {
   const missed = e => { unheard = String((e || {}).message || e); };
   const namedAsked = Promise.all([mentionsSince(new Date(month)), teamsNamed()].map(asked => asked.catch(e => { missed(e); return []; })))
     .then(all => all.flat());
+  const spoken = spokenOf().catch(e => { missed(e); return null; });
   const talked = (async () => {
     const done = (await pages({statusType: {$is: "completed"}, updatedAt: {$after: "-P30D"}}, 2))
       .filter(i => Date.parse(i.completedAt) > month && Date.parse(i.updatedAt) - Date.parse(i.completedAt) > 5000);
     const talk = await talkOn(done, i => Date.parse(i.completedAt));
-    return done.filter(i => talk[i.id]).map(i => ({...i, mine: true, talk: talk[i.id]}));
+    return done.filter(i => talk[i.id]).map(i => ({...i, mine: true, talk: talk[i.id], heard: isAcked(i.id, talk[i.id])}));
   })().catch(() => []);
   const issues = [], listed = new Set();
   const add = (all, as) => {
@@ -109,7 +123,7 @@ const issuesJS = `async () => {
   const named = {};
   for (const n of [...known, ...await namedAsked]) if (!(named[n.id] && named[n.id].at > n.at)) named[n.id] = n;
   for (const n of Object.values(named)) n.was = known.some(k => k.id === n.id && k.mention === n.mention && k.answered);
-  for (const n of Object.values(named)) n.answered = acked.has(n.id + " " + n.mention);
+  for (const n of Object.values(named)) n.answered = isAcked(n.id, n.mention);
   const answers = Object.keys(named).length ? await commentsOf(Object.keys(named), {limit: 1}).catch(e => {
     missed(e);
     for (const n of Object.values(named)) n.answered = n.answered || n.was;
@@ -137,7 +151,9 @@ const issuesJS = `async () => {
     const n = !over(i) && named[i.id];
     return n ? {mention: n.mention, named: Math.floor(n.at / 1000), answered: n.answered ? "yes" : "no"} : {};
   };
-  return {links, unheard, issues: issues.map(({attachments, kids, relations, uuid, ...i}) => ({...i, talk: i.talk || talk[i.id], ...mention(i), session: sessions[i.id],
+  const said = await spoken;
+  for (const id in talk) if (isAcked(id, talk[id])) delete talk[id]; // open: listed all the same
+  return {links, unheard, said, issues: issues.map(({attachments, kids, relations, uuid, ...i}) => ({...i, talk: i.talk || talk[i.id], ...mention(i), session: sessions[i.id],
     prs: [...new Set(attachments.map(a => (a.url || "").match(pull)).filter(Boolean).map(m => m[1] + "#" + m[2]))],
     cycle: cycles[i.teamId] ? i.cycleId === cycles[i.teamId] : null}))};
 }`

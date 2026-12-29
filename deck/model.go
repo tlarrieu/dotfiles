@@ -17,6 +17,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/agentd/wire"
+	"deck/archive"
 	"deck/board"
 	"deck/clean"
 	"deck/settings"
@@ -107,7 +108,16 @@ type model struct {
 	lookSince   time.Time // when I looked at it before (zero: never)
 	hiddenDone  map[string]int
 	hiddenTaken map[string]int
-	wheelSeq    int // the wheel's notches: a fetch once the last one rests
+	hiddenAway  map[string]int
+	awayMatch   int                                  // those of every section, matching the filter
+	archived    map[string]archive.Entry             // by archiveKey
+	away        map[*board.Row]bool                  // see awayRows
+	missing     map[string]time.Time                 // those archived told no more, since when
+	saveArchive func(map[string]archive.Entry) error // nil: not kept
+	// The view ge was typed in, where I was there
+	beforeArchive mode
+	archiveFrom   place
+	wheelSeq      int // the wheel's notches: a fetch once the last one rests
 
 	title        string
 	running      map[string]wire.Info // what the daemon's agents run on, by session, as last told
@@ -407,6 +417,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 		}
 	}
 	m.tellCounts()
+	m.comeBack()
 	m.forget()
 	m.trackLevels()
 	m.relist()
@@ -514,10 +525,27 @@ func (m *model) list(hold bool) {
 	var folded []*board.Row
 	clear(m.hiddenDone)
 	clear(m.hiddenTaken)
+	m.hiddenAway, m.awayMatch = map[string]int{}, 0
+	var away []*board.Row
+	t := tie(m.rows)
+	m.away = m.awayRows(t)
 	for _, r := range m.rows {
+		if m.mode == archiveMode {
+			shown[r] = m.put(r) && t.main[archiveKey(r)] == r && typed.match(r.Search)
+			continue
+		}
 		ok := (m.mode == projectsMode) == (r.Group == board.Projects) &&
 			(m.mode != nextMode || r.NeedsMe || r.Leaving > 0 && r.Level.Lit()) && (m.mode != projectsMode || !ticketOf(r, "me")) &&
 			typed.match(r.Search)
+		if ok && (m.away[r] || m.flat() && m.put(r)) {
+			if m.put(r) {
+				away = append(away, r)
+			}
+			ok = false
+		}
+		if ok && m.mode == stagesMode && closedTicket(r) && sectionOf(r) == board.Plan {
+			ok = false // nothing left to do there: the projects' view has it
+		}
 		if ok && !m.showDone && (closedTicket(r) || m.mode == projectsMode && takenTicket(r)) {
 			folded = append(folded, r)
 			ok = false
@@ -528,6 +556,15 @@ func (m *model) list(hold bool) {
 		}
 		for ; ok && r != nil && !shown[r]; r = r.Parent {
 			shown[r] = true
+			if j := over(r); j != nil && m.away[r.Parent] && slices.ContainsFunc(t.joined[j], func(p *board.Row) bool { return !m.away[p] }) {
+				break // there for another of them
+			}
+		}
+	}
+	for _, r := range away {
+		if !shown[r] {
+			m.awayMatch++
+			m.hiddenAway[m.sectionKey(r)]++
 		}
 	}
 	for _, r := range folded {
@@ -547,9 +584,12 @@ func (m *model) list(hold bool) {
 	}
 	// In the order the sections show: the projects' as board.Spaces orders
 	// them; the next view ranked
-	if m.mode == nextMode {
+	switch m.mode {
+	case nextMode:
 		m.ranked(m.visible)
-	} else {
+	case archiveMode:
+		m.byArchived(m.visible)
+	default:
 		sort.SliceStable(m.visible, func(i, j int) bool {
 			ra, rb := listRank(m.visible[i]), listRank(m.visible[j])
 			return ra[0] < rb[0] || ra[0] == rb[0] && ra[1] < rb[1]
@@ -725,7 +765,7 @@ func (m *model) move(to int) {
 // cursor goes on down the list
 func (m *model) shipped(key, sec string) bool {
 	outbox := groupNames[board.Shipping]
-	if key == "" || sec == outbox || m.mode == projectsMode || m.mode == nextMode {
+	if key == "" || sec == outbox || m.mode != stagesMode {
 		return false
 	}
 	i := slices.IndexFunc(m.visible, func(v *board.Row) bool { return v.Key == key })
@@ -906,11 +946,16 @@ func (m *model) detailShown() bool {
 // edit: a key on r's fields, the same on every row it applies to
 func (m *model) edit(k string, r *board.Row) tea.Cmd {
 	switch {
-	case k == "e" && len(r.ToEnable) > 0:
+	case k == "e":
+		if archiveKey(r) == "" && r.Twin == nil {
+			return nil
+		}
+		return m.archive(r)
+	case k == " " && len(r.ToEnable) > 0:
 		return m.handled(r)
 	case r.Ticket != nil:
 		if f := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "a": m.assign, "p": m.setPriority,
-			"l": m.labels, "P": m.moveTicket, "e": m.acknowledgeTalk}[k]; f != nil {
+			"l": m.labels, "P": m.moveTicket, " ": m.acknowledgeTalk}[k]; f != nil {
 			return f(r)
 		}
 	case r.Issue != nil && k == "s":
@@ -921,7 +966,7 @@ func (m *model) edit(k string, r *board.Row) tea.Cmd {
 		return m.prStatus(r)
 	case prRow(r) && k == "a":
 		return m.requestReviews(r)
-	case prRow(r) && k == "e":
+	case prRow(r) && k == " ":
 		return m.acknowledge(r)
 	case r.Ticket == nil && r.Issue == nil && r.Task != "" && k == "p": // a checkout of it too, as f
 		return m.pushFor(r)
@@ -962,7 +1007,7 @@ func (m *model) nextSection(dir int) {
 func (m *model) nextWaiting(dir int) {
 	n := len(m.visible)
 	for i := 1; i <= n; i++ {
-		if at := ((m.cursor+dir*i)%n + n) % n; m.visible[at].NeedsMe || m.visible[at].Agent == "idle" {
+		if at := ((m.cursor+dir*i)%n + n) % n; !m.isAway(m.visible[at]) && (m.visible[at].NeedsMe || m.visible[at].Agent == "idle") {
 			m.move(at)
 			return
 		}
@@ -1008,6 +1053,10 @@ func (m *model) click(msg tea.MouseMsg) bool {
 		if line < len(m.shownRows) && m.shownRows[line] == doneLine {
 			m.showDone = true
 			m.refilter()
+			return true
+		}
+		if line < len(m.shownRows) && m.shownRows[line] == awayLine {
+			m.toggleArchive()
 			return true
 		}
 		if line >= len(m.shownRows) || m.shownRows[line] < 0 || m.shownRows[line] >= len(m.visible) {
@@ -1149,6 +1198,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clockMsg:
 		m.now = time.Time(msg)
 		m.runLingers()
+		m.morningOver()
 		m.flushSeen()
 		m.flushLevels()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
@@ -1548,6 +1598,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			}
 		case "g?":
 			m.help, m.helpTop = true, 0
+		case "ge":
+			m.toggleArchive()
 		case "gp": // wherever, whatever the row
 			return m.pinSpaces()
 		case "gd":
@@ -1598,6 +1650,10 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 	}
 	switch k {
 	case "q", "à": // à: my vim's; ctrl+c: whatever is open
+		if m.mode == archiveMode {
+			m.toggleArchive()
+			return nil
+		}
 		return m.quit()
 	case "esc": // the search's lit matches first; never quits (q does)
 		if m.search.query != "" {
@@ -1645,7 +1701,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.submitReview(r)
 		}
-	case "s", "a", "p", "l", "P", "e":
+	case "s", "a", "p", "l", "P", "e", " ":
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.edit(k, r)
 		}
@@ -1676,15 +1732,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if m.mode == v {
 			v = stagesMode
 		}
-		m.detailFull = false
-		same := m.sameIn(v, m.selected())
-		m.mode = v
-		m.refilter()
-		for i, r := range m.visible {
-			if r.Key == same {
-				m.cursor = i
-			}
-		}
+		m.view(v)
 		if v == nextMode { // as super+u: on what needs me the most
 			m.move(0)
 		}

@@ -19,6 +19,7 @@ import (
 
 	"deck/agentd"
 	"deck/agents"
+	"deck/archive"
 	"deck/board"
 	"deck/help"
 	"deck/mcp"
@@ -119,6 +120,9 @@ func main() {
 		m.levelsFile = levelsFile()
 		m.levelMarks = loadLevels(m.levelsFile) // over the board's first guesses
 		m.trackLevels()
+		m.archived, m.saveArchive = archive.Load(), archive.Save
+		m.comeBack()
+		m.refilter()
 	}
 
 	switch {

@@ -6,7 +6,7 @@ since (approved: while a thread of mine is unresolved; see changedSince in
 deck/track/review.go); a draft only when requested from me by name; and those open
 mentioning me or one of my teams (see Mention in deck/github/mention.go). Refreshes the cache, notifies new requests from
 me (and re-requests), reminds once for those waiting more than a day (team
-ones, mentions, drafts: neither), then prints the queue, oldest first.
+ones, mentions, drafts: neither; archived ones: once they're back), then prints the queue, oldest first.
 Usage: deck track review-queue [--cached]  (--cached: print the cache, skip GitHub)
 Output: tab separated records under a header naming their fields (see
   deck/source/records.go and the header in deck/track/review.go): requested at (epoch), repo, number,
@@ -25,7 +25,9 @@ Output: tab separated records under a header naming their fields (see
   mentioning me, its id; the pull request's: its description; -: none),
   asked (no: no review asked of me, there for its mention, requested at
   telling when; else yes), state (OPEN or DRAFT), answered (yes: the
-  mention, by me since, or acknowledged; no; -: none).
+  mention, by me since, or acknowledged; no; -: none), spoken (said, bots
+  aside), archived (yes: put away in deck, see deck/archive, not back yet;
+  else -).
 On a GitHub failure, prints the cache (stale) and exits 1; the mentions
 alone failing: these as last known, the rest refreshed, exits 1 too.
 Without repositories to watch, complains (notifying once, until fixed) and

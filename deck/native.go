@@ -39,7 +39,7 @@ var native = map[string]func(a args) (string, error){
 		return marshal(c.PRHead(a.ctx, a.at(0), a.number(1)))
 	}),
 	"github_acknowledge": gh(func(c *github.Client, a args) (string, error) {
-		return c.Acknowledge(a.ctx, github.Env(), a.at(0), a.number(1))
+		return c.Acknowledge(a.ctx, github.Env(), a.at(0), a.number(1), int64(a.number(2)))
 	}),
 	"github_acknowledge_mention": func(a args) (string, error) { return "", github.AcknowledgeMention(a.at(0)) },
 	"github_comment": gh(func(c *github.Client, a args) (string, error) {

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"deck/archive"
 	"deck/linear/lineartest"
 	"deck/mcp"
 	"deck/source"
@@ -241,7 +242,7 @@ func TestLinearIssuesPullRequests(t *testing.T) {
 }
 
 // Done lately and talked about since, or in validation: listed to answer,
-// until I do, or acknowledge it
+// until I do; it acknowledged, still
 func TestLinearIssuesTalk(t *testing.T) {
 	w := newLinearWorld(t, "issues")
 	day := 24 * time.Hour
@@ -258,7 +259,42 @@ func TestLinearIssuesTalk(t *testing.T) {
 	w.db["comments"] = obj{"INV-1": []obj{ada}, "INV-2": []obj{me, ada, said("c3", "u2", time.Minute, "Not quite")}}
 	w.fine(w.issues(), "again on another", linearNotice("Talked about since done", "INV-2", "Done"))
 	write(t, filepath.Join(w.dir, "acknowledged"), "INV-1\tc1\n")
-	w.same("one acknowledged, one answered since", w.issues().columns("id", "talk"), "INV-2 c3", "INV-5 -", "INV-6 -")
+	got := w.fine(w.issues(), "acknowledged").columns("id", "talk", "heard")
+	slices.Sort(got)
+	w.same("one acknowledged, one answered since", got, "INV-1 c1 yes", "INV-2 c3 -", "INV-5 - -", "INV-6 - -")
+	w.db["comments"] = obj{"INV-1": []obj{ada, said("c4", "u2", time.Second, "And this")}, "INV-2": []obj{me, ada, said("c3", "u2", time.Minute, "Not quite")}}
+	w.fine(w.issues(), "more on it", linearNotice("Talked about since done", "INV-1", "Done"))
+}
+
+// When someone last spoke on the archived ones, listed or not; as last known
+// when Linear can't tell
+func TestLinearIssuesSaid(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	w.db["issues"] = []obj{ticket("INV-1"), ticket("INV-2", obj{"assigneeId": "u2", "assignee": "Ada", "delegate": "Robot"}), ticket("INV-3")}
+	w.issues()
+	if len(source.Said()) > 0 {
+		t.Errorf("none archived: %v", source.Said())
+	}
+	put := map[string]archive.Entry{}
+	for _, id := range []string{"INV-1", "INV-2", "INV-9"} {
+		put[archive.Ticket(id)] = archive.Entry{At: time.Now()}
+	}
+	if err := archive.Save(put); err != nil {
+		t.Fatal(err)
+	}
+	ada, me := said("c1", "u2", 2*time.Hour, "Broken?"), said("c2", "u1", time.Hour, "No")
+	w.db["comments"] = obj{"INV-1": []obj{ada, me}, "INV-2": []obj{said("c3", "Robot", time.Minute, "Done")}, "INV-3": []obj{ada}}
+	w.issues()
+	at, _ := time.Parse(time.RFC3339, ada["createdAt"].(string))
+	want := map[string]int64{"INV-1": at.Unix()}
+	if got := source.Said(); !maps.Equal(got, want) {
+		t.Errorf("%v, not %v", got, want)
+	}
+	w.db["down"] = []string{"GetCurrentUser"}
+	w.issues()
+	if got := source.Said(); !maps.Equal(got, want) {
+		t.Errorf("down: %v", got)
+	}
 }
 
 func TestLinearIssuesSession(t *testing.T) {

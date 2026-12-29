@@ -105,7 +105,7 @@ func (m *model) ranked(rows []*board.Row) {
 func (m *model) ranking() []*board.Row {
 	var out []*board.Row
 	for _, r := range m.rows {
-		if r.NeedsMe && r.Group != board.Projects {
+		if r.NeedsMe && r.Group != board.Projects && !m.isAway(r) {
 			out = append(out, r)
 		}
 	}

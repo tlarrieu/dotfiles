@@ -17,6 +17,7 @@ import (
 
 	"github.com/cli/go-gh/v2/pkg/api"
 
+	"deck/archive"
 	"deck/jq"
 	"deck/linear"
 	"deck/mcp"
@@ -27,7 +28,7 @@ import (
 
 func init() { Trackers["linear-issues"] = linearIssues }
 
-const linearHeader = "#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk\tmention\tnamed\tanswered\tpulls"
+const linearHeader = "#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk\tmention\tnamed\tanswered\tpulls\theard"
 
 var ticketMention = regexp.MustCompile(`(?i)\b[a-z][a-z0-9]*-[0-9]+\b`)
 
@@ -128,6 +129,13 @@ func linearIssues(t *T, args []string) int {
 			acked = append(acked, strings.Replace(l, "\t", " ", 1))
 		}
 	}
+	away := []string{}
+	for key := range archive.Load() {
+		if id, ok := strings.CutPrefix(key, archive.Ticket("")); ok {
+			away = append(away, id)
+		}
+	}
+	slices.Sort(away)
 	flagged := []string{}
 	for key := range notes.AllPending(notes.Dir()) {
 		if id, ok := strings.CutPrefix(key, "linear:"); ok {
@@ -149,7 +157,7 @@ func linearIssues(t *T, args []string) int {
 			known = append(known, mention{id, m, at * 1000, answered[id] == "yes"})
 		}
 	}
-	js := strings.NewReplacer("FOLLOWED", jsonText(followed), "PULLS", jsonText(shown), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "KNOWN", jsonText(known), "SESSION", sessionJS).Replace(issuesJS)
+	js := strings.NewReplacer("FOLLOWED", jsonText(followed), "PULLS", jsonText(shown), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "AWAY", jsonText(away), "KNOWN", jsonText(known), "SESSION", sessionJS).Replace(issuesJS)
 	answer, err := linear.JS(ctx, js)
 	if err != nil {
 		said := portalSaid(err)
@@ -170,7 +178,8 @@ func linearIssues(t *T, args []string) int {
 	var told struct {
 		Links   map[string][]string
 		Issues  []map[string]any
-		Unheard string // why the mentions weren't told; "": they were
+		Unheard string           // why the mentions weren't told; "": they were
+		Said    map[string]int64 // nil: not told
 	}
 	if err := decodeJSON(answer, &told); err != nil {
 		return t.Unexpected(err)
@@ -182,6 +191,16 @@ func linearIssues(t *T, args []string) int {
 	}
 	if err := Replace(source.LinksFile(), joinLines(links)); err != nil {
 		return t.Failed(err)
+	}
+
+	if told.Said != nil {
+		var said []string
+		for _, id := range slices.Sorted(maps.Keys(told.Said)) {
+			said = append(said, fmt.Sprintf("%s\t%d", id, told.Said[id]))
+		}
+		if err := Replace(source.SaidFile(), joinLines(said)); err != nil {
+			return t.Failed(err)
+		}
 	}
 
 	// From GitHub at once (an alias each). Unreachable: the last run's
@@ -268,11 +287,15 @@ func linearIssues(t *T, args []string) int {
 		if p, ok := i["priority"].(map[string]any); ok && jq.Truthy(p["value"]) {
 			priority = p["value"]
 		}
+		heard := "-" // its talk acknowledged
+		if jq.Truthy(i["heard"]) {
+			heard = "yes"
+		}
 		fields := []any{updated, i["id"], linearDash(i["title"]), linearDash(i["status"]), i["statusType"],
 			priority, linearDash(i["estimate"]), linearDash(i["dueDate"]), i["url"], linearDash(i["team"]),
 			linearDash(i["project"]), linearDash(i["parentId"]), linearDash(strings.Join(labels, ",")),
 			linearDash(started), cycle, prs, linearDash(i["subs"]), assignee, isLinked, linearDash(i["delegate"]),
-			linearDash(i["session"]), linearDash(created), linearDash(i["createdBy"]), linearDash(i["talk"]), linearDash(i["mention"]), linearDash(i["named"]), linearDash(i["answered"]), linearDash(told)}
+			linearDash(i["session"]), linearDash(created), linearDash(i["createdBy"]), linearDash(i["talk"]), linearDash(i["mention"]), linearDash(i["named"]), linearDash(i["answered"]), linearDash(told), heard}
 		rows = append(rows, tsvLine(fields))
 	}
 	rows = sortLines(rows, "-rn")
@@ -282,8 +305,8 @@ func linearIssues(t *T, args []string) int {
 	var keys []string
 	for _, r := range rows {
 		f := strings.Split(r, "\t")
-		id, title, st, kind, url, team, assignee, talk := f[1], f[2], f[3], f[4], f[8], f[9], f[17], f[23]
-		if assignee != "me" { // no one's: not notified
+		id, title, st, kind, url, team, assignee, talk, heard := f[1], f[2], f[3], f[4], f[8], f[9], f[17], f[23], f[28]
+		if assignee != "me" || heard == "yes" { // no one's: not notified
 			continue
 		}
 		key, what := id, "Assigned to you"

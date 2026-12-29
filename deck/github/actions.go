@@ -452,7 +452,7 @@ const CommentsQuery = `reviews(last: 50) { nodes { id author { __typename login 
 conversation: comments(last: 50) { nodes { id author { __typename login } body isMinimized viewerDidAuthor createdAt } }`
 
 const threadsQuery = `reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { state author { login } } }
-  latest: comments(last: 1) { nodes { id } } } }`
+  latest: comments(last: 1) { nodes { id viewerDidAuthor createdAt pullRequestReview { submittedAt } } } } }`
 
 type openThreads struct {
 	ReviewThreads struct {
@@ -468,7 +468,14 @@ type openThread struct {
 			Author *struct{ Login *string }
 		}
 	}
-	Latest struct{ Nodes []struct{ ID *string } }
+	Latest struct {
+		Nodes []struct {
+			ID                *string
+			ViewerDidAuthor   bool
+			CreatedAt         *string
+			PullRequestReview *struct{ SubmittedAt *string }
+		}
+	}
 }
 
 // unresolved: my pending review's left out
@@ -583,8 +590,9 @@ func (c *Client) QueueConcerns(ctx context.Context, env DetailsEnv, args []strin
 // Acknowledge: its open comments and unresolved threads (by their latest
 // comment) still shown, no longer counted. None open, some acknowledged:
 // those forgotten. Says acknowledged <comments> <threads>, unacknowledged
-// <n>, or nothing
-func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, number int) (string, error) {
+// <n>, or nothing. until (unix; 0: none): those said by then alone, none
+// forgotten
+func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, number int, until int64) (string, error) {
 	var a struct {
 		Repository struct {
 			PullRequest *struct {
@@ -602,18 +610,34 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 	if p == nil {
 		return "", fmt.Errorf("no pull request %s#%d", repo, number)
 	}
+	late := func(at ...*string) bool {
+		for _, a := range at { // the first told
+			if t, ok := parseAt(a); ok {
+				return until != 0 && t.Unix() > until
+			}
+		}
+		return false
+	}
 	var ids, threads []string
 	for _, s := range env.saidNodes(&p.openComments) {
-		if id := Deref(s.ID); id != "" {
+		if id := Deref(s.ID); id != "" && !late(s.SubmittedAt, s.CreatedAt) {
 			ids = append(ids, id)
 		}
 	}
 	for _, t := range p.unresolved() {
 		if len(t.Latest.Nodes) > 0 {
-			if id := Deref(t.Latest.Nodes[0].ID); id != "" && !env.Acked[id] {
+			last := t.Latest.Nodes[0]
+			var sent *string // dated as drafted, else
+			if r := last.PullRequestReview; r != nil {
+				sent = r.SubmittedAt
+			}
+			if id := Deref(last.ID); id != "" && !env.Acked[id] && (last.ViewerDidAuthor || !late(sent, last.CreatedAt)) {
 				threads = append(threads, id)
 			}
 		}
+	}
+	if until != 0 && len(ids)+len(threads) == 0 {
+		return "", nil
 	}
 	file := AckedFile()
 	var said string
@@ -624,8 +648,7 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 	return said, err
 }
 
-// ackedKept: the latest ones, a pull request listed or not: acknowledged, one
-// approved leaves the list, and would be back were they forgotten
+// ackedKept: the latest ones, a pull request listed or not
 const ackedKept = 2000
 
 func toggleAcked(file, pr string, ids, threads []string) (string, error) {

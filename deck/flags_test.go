@@ -27,7 +27,7 @@ func TestFlagEnabled(t *testing.T) {
 	} else if regexp.MustCompile(`a__new.*The new one|The new one.*#12`).MatchString(pane) || strings.Contains(pane, "\\") {
 		t.Errorf("not a line each:\n%s", pane)
 	}
-	press(m, "e")
+	press(m, " ")
 	if m.picker == nil {
 		t.Fatal("two to enable: not asked which")
 	}
@@ -37,7 +37,7 @@ func TestFlagEnabled(t *testing.T) {
 	}
 	r = m.selected()
 	r.ToEnable = []string{"a__new"}
-	press(m, "e")
+	press(m, " ")
 	if m.picker != nil || len(notes.Pending(loadNotes(m.notesDir)[key])) != 0 {
 		t.Errorf("the one left: not ticked off at once:\n%s", m.notes[key])
 	}
@@ -73,7 +73,7 @@ func TestFlagOrComments(t *testing.T) {
 		m.details[pr] = &c.d
 		flagged(m, pr)
 		n := len(s.called)
-		press(m, "e")
+		press(m, " ")
 		if asked := m.picker != nil; asked != c.ask || ticked(m, pr) == c.ask {
 			t.Errorf("%s: asked %v, ticked %v", name, asked, ticked(m, pr))
 			continue
@@ -93,7 +93,7 @@ func TestFlagOrComments(t *testing.T) {
 	pickKey(t, m, ticket)
 	m.selected().Ticket.Talk = "c9"
 	flagged(m, ticket)
-	press(m, "e")
+	press(m, " ")
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "mark handled on INV-31") || !strings.Contains(v, "flag a__new") {
 		t.Errorf("not asked which:\n%s", v)
 	}

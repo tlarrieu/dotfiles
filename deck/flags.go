@@ -7,7 +7,7 @@ import (
 	"deck/notes"
 )
 
-// handled: e on a row with feature flags to enable: ticked off in its note.
+// handled: space on a row with feature flags to enable: ticked off in its note.
 // More than one, or open comments too: which.
 func (m *model) handled(r *board.Row) tea.Cmd {
 	key := noteKey(r)

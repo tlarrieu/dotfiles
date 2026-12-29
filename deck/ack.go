@@ -10,7 +10,7 @@ import (
 	"deck/board"
 )
 
-// e on a pull request: its open comments and unresolved threads acknowledged,
+// space on a pull request: its open comments and unresolved threads acknowledged,
 // here only (a reply in a thread counts it again). Acknowledged ones stop
 // counting, still shown. A mention first, alone.
 func (m *model) acknowledge(r *board.Row) tea.Cmd {
@@ -53,20 +53,12 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 	})
 }
 
-// acknowledgeTalk: e on a ticket talked about since it was done (or in
-// validation, someone else's word last): its latest comment acknowledged, its
-// row leaves the board's views (in validation, the projects' view alone) till
-// another comes. A mention of me on it too, its row staying. Other tickets:
-// nothing to acknowledge.
+// acknowledgeTalk: space on a ticket talked about since it was done (or in
+// validation, someone else's word last): its latest comment acknowledged; a
+// mention of me on it too. Other tickets: nothing to acknowledge.
 func (m *model) acknowledgeTalk(r *board.Row) tea.Cmd {
 	id := r.Ticket.ID
-	var said []string
-	if r.Ticket.Talk != "" {
-		said = append(said, r.Ticket.Talk)
-	}
-	if r.Asks() && r.Mention != r.Ticket.Talk {
-		said = append(said, r.Mention)
-	}
+	said := talkOf(r)
 	if len(said) == 0 {
 		m.warn("%s: nothing to acknowledge", id)
 		return nil
@@ -86,4 +78,15 @@ func (m *model) acknowledgeTalk(r *board.Row) tea.Cmd {
 				}
 			}}
 	})
+}
+
+// talkOf: a ticket's comments to acknowledge, their ids
+func talkOf(r *board.Row) (said []string) {
+	if r.Ticket.Talk != "" {
+		said = append(said, r.Ticket.Talk)
+	}
+	if r.Asks() && r.Mention != r.Ticket.Talk {
+		said = append(said, r.Mention)
+	}
+	return said
 }

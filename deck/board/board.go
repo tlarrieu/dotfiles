@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"deck/archive"
 	"deck/notes"
 	"deck/settings"
 	"deck/source"
@@ -98,6 +99,7 @@ type Row struct {
 	QueuePos          int
 	Threads, Comments int
 	Said              int64  // when someone else last said something on it (unix); -1: never, 0: not told
+	Spoken            int64  // it, bots aside; a ticket's: told once archived
 	Mention           string // the latest mention of me, or of a team of mine, its id. "": none
 	Answered          bool   // it: by me since, or acknowledged
 	Drafts            int    // comments in my pending review (only I see them, until I submit it)
@@ -126,6 +128,8 @@ type Row struct {
 	Unpushed      bool
 	Draft         bool
 	Leaving       time.Duration // just reviewed, asked no more: its row's time left. 0: listed
+	Asked         string        // someone else's: my review asked, by name (archive.Me) or of a team of mine (archive.Team); "": not
+	Approved      bool          // by me
 	Bench         bool          // it: reviewed from the bench, kept there
 	Closed        bool          // a pull request of mine closed from deck, until its rerun drops it
 	Space         string
@@ -154,6 +158,7 @@ type Inputs struct {
 	Mine, Reviews, Work  []source.Record
 	Issues               []source.Record
 	Tickets              []source.Record
+	Said                 map[string]int64    // when someone last spoke on the tickets archived, by id
 	Links                map[string][]string // the tickets Linear links a pull request to (owner/repo#number); not there: unknown to it
 	Projects             []source.Record
 	Duty                 settings.Duty
@@ -197,8 +202,8 @@ func workOf(r source.Record) work {
 }
 
 // said: a record's, as Row's: 0 is its never
-func said(rec source.Record) int64 {
-	n, err := strconv.ParseInt(rec.Get("said"), 10, 64)
+func said(rec source.Record, field string) int64 {
+	n, err := strconv.ParseInt(rec.Get(field), 10, 64)
 	if err == nil && n == 0 {
 		return -1
 	}
@@ -293,7 +298,17 @@ func Build(in Inputs) []*Row {
 	}
 	b.tickets()
 	b.stack()
+	Heard(b.rows, in.Said)
 	return b.order()
+}
+
+// Heard: said: Inputs'
+func Heard(rows []*Row, said map[string]int64) {
+	for _, r := range rows {
+		if r.Ticket != nil {
+			r.Spoken = said[r.Ticket.ID]
+		}
+	}
 }
 
 func (b *builder) findAgents() {
@@ -689,7 +704,7 @@ func (b *builder) mine(rec source.Record) {
 	if state == "UNKNOWN" {
 		face, r.Italic = "UNKNOWN", true
 	}
-	r.CI, r.Review, r.Threads, r.Comments, r.Said = dash(ci), dash(face), threads, comments, said(rec)
+	r.CI, r.Review, r.Threads, r.Comments, r.Said, r.Spoken = dash(ci), dash(face), threads, comments, said(rec, "said"), said(rec, "spoken")
 	if stage != StDeploying && stage != StDeployed {
 		r.Drafts = num(rec.Get("drafts"))
 	}
@@ -933,13 +948,19 @@ func (b *builder) review(rec source.Record) {
 	r := &Row{Key: "pr:" + pr, Group: Review, Stage: StReview, Repo: repo, Number: num(number), Title: rec.Get("title"),
 		Author: rec.Get("author"), Creator: rec.Get("author"), Bot: b.isBot(rec.Get("author")), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Stack: dash(rec.Get("stack")), Base: dash(rec.Get("base")), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")),
-		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), Said: said(rec), Drafts: num(rec.Get("drafts")), URL: rec.Get("url"), Task: "review",
+		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), Said: said(rec, "said"), Spoken: said(rec, "spoken"), Approved: rec.Get("approved") == "yes", Drafts: num(rec.Get("drafts")), URL: rec.Get("url"), Task: "review",
 		Mention: dash(rec.Get("mention")), QueuePos: num(rec.Get("position"))} // in the merge queue already: its position
 	r.Answered = rec.Get("answered") == "yes"
 	green := ci != "FAILURE" && ci != "PENDING"
 	changed := !team && rec.Get("changed") == "yes" // since my review
 	if changed {
 		r.Review = "REVIEW_CHANGED"
+	}
+	if !alone && !changed {
+		r.Asked = archive.Me
+		if team {
+			r.Asked = archive.Team
+		}
 	}
 	if draft { // asked early: not to review yet
 		r.Review = "DRAFT"

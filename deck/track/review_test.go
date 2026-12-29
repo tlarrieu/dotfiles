@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"deck/archive"
 	"deck/github"
 )
 
@@ -50,12 +51,12 @@ func TestChangedSince(t *testing.T) {
 			`, "latestOpinionatedReviews": {"nodes": [{"author": {"login": "pat"}, "state": "APPROVED"}]}}`, ""},
 		{"approved, a thread of mine open", `{` + history + `, ` + approved + thread("pat", "c", false) + `}`, "2026-12-02T10:00:00Z"},
 		{"approved, it resolved", `{` + history + `, ` + approved + thread("pat", "c", true) + `}`, ""},
-		{"approved, it acknowledged", `{` + history + `, ` + approved + thread("pat", "seen", false) + `}`, ""},
+		{"approved, it acknowledged", `{` + history + `, ` + approved + thread("pat", "seen", false) + `}`, "2026-12-02T10:00:00Z"},
 		{"approved, someone else's open", `{` + history + `, ` + approved + thread("someone", "c", false) + `}`, ""},
 		{"approved on the last one, a thread of mine open", `{` + history + `, ` + review("d4", "2026-12-03T12:00:00Z") + approval + thread("pat", "c", false) + `}`, ""},
 		{"the last one", `{` + history + `, ` + review("d4", "2026-12-03T12:00:00Z") + `}`, ""},
 	} {
-		got := github.Deref(changedSince(pr(c.js), github.DetailsEnv{Acked: map[string]bool{"seen": true}}, "pat"))
+		got := github.Deref(changedSince(pr(c.js), "pat"))
 		if got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
@@ -222,8 +223,8 @@ func TestReviewQueueListed(t *testing.T) {
 	}
 }
 
-// Approved, changed since, a thread of mine open: gone once acknowledged,
-// for good, till someone answers there
+// Approved, changed since, a thread of mine open: listed, it acknowledged or
+// not
 func TestReviewQueueApprovedAcknowledged(t *testing.T) {
 	w := newReviewWorld(t)
 	w.fine(w.run(), "the first run")
@@ -234,10 +235,37 @@ func TestReviewQueueApprovedAcknowledged(t *testing.T) {
 	w.reviewed = []obj{theirs(1, reviewedOn(ago(time.Hour)), thread("c1"))}
 	w.same("open", w.run().columns("number", "approved", "changed"), "1 yes yes")
 	write(t, github.AckedFile(), "acme/api#1\tc1\n")
-	w.same("acknowledged", w.run().columns("number"))
-	w.same("still", w.run().columns("number"))
+	w.same("acknowledged", w.run().columns("number", "threads"), "1 0")
 	w.reviewed = []obj{theirs(1, reviewedOn(ago(time.Hour)), thread("c2"))}
-	w.same("answered", w.run().columns("number"), "1")
+	w.same("answered", w.run().columns("number", "threads"), "1 1")
+}
+
+// Archived: told so till it's back, not reminded of meanwhile
+func TestReviewQueueArchived(t *testing.T) {
+	w := newReviewWorld(t)
+	w.fine(w.run(), "the first run")
+	asked := ago(25*time.Hour + time.Minute)
+	word := func(at time.Duration, by obj) obj {
+		return obj{"conversation": nodes(obj{"id": "c", "author": by, "body": "Hm", "createdAt": ago(at)})}
+	}
+	ada, robot := obj{"__typename": "User", "login": "ada"}, obj{"__typename": "Bot", "login": "robot"}
+	put := func(until time.Duration, said int64) {
+		t.Helper()
+		at, _ := time.Parse(time.RFC3339, asked)
+		if err := archive.Save(map[string]archive.Entry{"pr:acme/api#1": {At: time.Now(), Until: time.Now().Add(until),
+			State: archive.State{Said: said, Asked: archive.Me, AskedAt: at.Unix(), Dated: true}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(time.Hour, -1)
+	w.requested = []obj{theirs(1, askedOf(meAsked, asked)), theirs(2, askedOf(obj{"slug": "core"}, asked))}
+	w.same("archived", w.fine(w.run(), "archived").columns("number", "archived"), "1 yes", "2 -")
+	w.requested = []obj{theirs(1, askedOf(meAsked, asked), word(time.Minute, robot))}
+	w.same("a bot's word", w.fine(w.run(), "a bot's").columns("number", "archived"), "1 yes")
+	w.requested = []obj{theirs(1, askedOf(meAsked, asked), word(time.Minute, ada))}
+	w.same("someone's", w.fine(w.run(), "someone's", waiting(25, 1)).columns("number", "archived"), "1 -")
+	put(-time.Minute, time.Now().Unix())
+	w.same("its morning over", w.run().columns("number", "archived"), "1 -")
 }
 
 // Asked of me by name alone, not notified till it's ready

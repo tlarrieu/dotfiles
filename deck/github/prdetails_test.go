@@ -279,16 +279,19 @@ func TestAllChecks(t *testing.T) {
 func TestSaidAt(t *testing.T) {
 	at := func(day int) string { return fmt.Sprintf("2026-12-%02dT10:00:00Z", day) }
 	for name, c := range map[string]struct {
-		js  string
-		day int // 0: never
+		js          string
+		day         int // 0: never
+		botsAreWord bool
 	}{
-		"nothing": {`{}`, 0},
+		"nothing":       {`{}`, 0, false},
+		"a bot":         {`{"conversation": {"nodes": [{"author": {"__typename": "Bot", "login": "robot"}, "body": "1 nit", "createdAt": "` + at(3) + `"}]}}`, 3, true},
+		"a bot of mine": {`{"conversation": {"nodes": [{"author": {"__typename": "User", "login": "helper"}, "body": "1 nit", "createdAt": "` + at(3) + `"}]}}`, 3, true},
 		"a comment": {`{"conversation": {"nodes": [{"author": {"login": "ada"}, "body": "hm", "createdAt": "` + at(3) + `"},
 		  {"author": {"login": "me"}, "viewerDidAuthor": true, "body": "yes", "createdAt": "` + at(5) + `"},
-		  {"author": {"login": "noisy"}, "body": "ad", "createdAt": "` + at(6) + `"}]}}`, 3},
-		"a thread's reply":  {`{"reviews": {"nodes": [{"author": {"login": "ada"}, "state": "COMMENTED", "body": "", "createdAt": "` + at(2) + `", "submittedAt": "` + at(4) + `"}]}}`, 4},
-		"approved, no word": {`{"reviews": {"nodes": [{"author": {"login": "ada"}, "state": "APPROVED", "body": "", "submittedAt": "` + at(4) + `"}]}}`, 0},
-		"pending":           {`{"reviews": {"nodes": [{"author": {"login": "ada"}, "state": "PENDING", "body": "x", "createdAt": "` + at(4) + `"}]}}`, 0},
+		  {"author": {"login": "noisy"}, "body": "ad", "createdAt": "` + at(6) + `"}]}}`, 3, false},
+		"a thread's reply":  {`{"reviews": {"nodes": [{"author": {"login": "ada"}, "state": "COMMENTED", "body": "", "createdAt": "` + at(2) + `", "submittedAt": "` + at(4) + `"}]}}`, 4, false},
+		"approved, no word": {`{"reviews": {"nodes": [{"author": {"login": "ada"}, "state": "APPROVED", "body": "", "submittedAt": "` + at(4) + `"}]}}`, 0, false},
+		"pending":           {`{"reviews": {"nodes": [{"author": {"login": "ada"}, "state": "PENDING", "body": "x", "createdAt": "` + at(4) + `"}]}}`, 0, false},
 	} {
 		var p PR
 		if err := json.Unmarshal([]byte(c.js), &p); err != nil {
@@ -300,8 +303,15 @@ func TestSaidAt(t *testing.T) {
 			when, _ := parseAt(&day)
 			want = when.Unix()
 		}
-		if got := p.SaidAt(DetailsEnv{Muted: []string{"noisy"}}); got != want {
+		env := DetailsEnv{Muted: []string{"noisy"}, Bots: []string{"helper"}}
+		if got := p.SaidAt(env); got != want {
 			t.Errorf("%s: %d, not %d", name, got, want)
+		}
+		if c.botsAreWord {
+			want = 0
+		}
+		if got := p.SpokenAt(env); got != want {
+			t.Errorf("%s: spoken %d, not %d", name, got, want)
 		}
 	}
 }

@@ -95,6 +95,7 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 	st.Incidents = l.in.Incidents
 	l.in.Flags = notes.AllPending(notes.Dir())
 	spaces, rows := Spaces(l.in.Projects, l.in.Tickets, st.Duty.Projects, PinnedSpaces(), LinearLabels(), l.in.MainCheckout)
+	Heard(rows, l.in.Said)
 	st.Spaces = spaces
 	st.Turns = map[string]time.Time{}
 	for _, a := range l.in.Agents {
@@ -180,7 +181,7 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 		case "sentry-issues":
 			in.Issues = recs
 		case "linear-issues":
-			in.Tickets, in.Links = recs, source.Links()
+			in.Tickets, in.Links, in.Said = recs, source.Links(), source.Said()
 		case "linear-projects":
 			in.Projects = recs
 		case "service-status":

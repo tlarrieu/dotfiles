@@ -11,13 +11,14 @@ import (
 	"sync"
 	"time"
 
+	"deck/archive"
 	"deck/github"
 	"deck/source"
 )
 
 func init() { Trackers["review-queue"] = reviewQueue }
 
-const reviewHeader = "#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts\tchanged\tsaid\tbase\tbranch\tmention\tasked\tstate\tanswered"
+const reviewHeader = "#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts\tchanged\tsaid\tbase\tbranch\tmention\tasked\tstate\tanswered\tspoken\tarchived"
 
 var reviewSelection = `state isDraft number title url additions deletions createdAt
 ` + github.BaseQuery + `
@@ -46,7 +47,7 @@ const remindAfter = 24 * time.Hour
 // changed since (approved: a thread of mine open still); or naming me or one
 // of my teams (asked: no, when for that alone). A draft: from me by name
 // alone. New requests from me notified, those waiting more than a day once
-// more (team ones, drafts: neither)
+// more (team ones, drafts, those archived: neither)
 func reviewQueue(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "github", "reviews")
 	t.Setup(dir, filepath.Join(dir, "queue.tsv"), filepath.Join(dir, "seen"))
@@ -112,7 +113,7 @@ func reviewQueue(t *T, args []string) int {
 	})
 	prs := requested
 	for _, p := range reviewed {
-		if !slices.ContainsFunc(requested, func(r github.PR) bool { return r.ID == p.ID }) && changedSince(&p, env, me) != nil {
+		if !slices.ContainsFunc(requested, func(r github.PR) bool { return r.ID == p.ID }) && changedSince(&p, me) != nil {
 			p.Returned = true
 			prs = append(prs, p)
 		}
@@ -133,6 +134,7 @@ func reviewQueue(t *T, args []string) int {
 			prs = append(prs, p)
 		}
 	}
+	put, clock := archive.Load(), time.Now()
 	var rows []string
 	if errNamed != nil { // the mentions alone not told: as last known, the reviews still refreshed
 		listed := map[string]string{} // their ids, by their names
@@ -181,7 +183,7 @@ func reviewQueue(t *T, args []string) int {
 		}
 		at := req
 		if p.Returned {
-			at = *changedSince(p, env, me)
+			at = *changedSince(p, me)
 		} else if ready != nil && *ready > at {
 			at = *ready
 		}
@@ -212,6 +214,21 @@ func reviewQueue(t *T, args []string) int {
 		if p.Returned {
 			returned = "yes"
 		}
+		away := "-"
+		now := archive.State{Said: p.SpokenAt(env), Mention: mentions[p.ID], AskedAt: when.Unix(), Draft: p.IsDraft,
+			Dated: !p.IsDraft && !alone && team == nil && !(p.Returned && approved == "yes")}
+		if now.Said == 0 {
+			now.Said = -1
+		}
+		if !alone && !p.Returned {
+			now.Asked = archive.Me
+			if team != nil {
+				now.Asked = archive.Team
+			}
+		}
+		if e, ok := put[archive.PR(p.Repository.NameWithOwner+"#"+strconv.Itoa(p.Number))]; ok && !e.Back(now, clock) {
+			away = "yes"
+		}
 		branch := cmp.Or(p.HeadRefName, "-")
 		if p.IsCrossRepository { // a fork's: no branch another could be based on
 			branch = "-"
@@ -221,7 +238,7 @@ func reviewQueue(t *T, args []string) int {
 			github.CI(env, p.Head()), strconv.Itoa(p.Threads(env)), strconv.Itoa(p.OpenCount(env)), teamField, position,
 			github.CIRunning(env, p.Head()), p.Stack(), approved, strconv.Itoa(p.DraftCount()), returned,
 			strconv.FormatInt(p.SaidAt(env), 10), p.Base(), branch,
-			cmp.Or(mentions[p.ID], "-"), asked, state, cmp.Or(answered[p.ID], "-")}
+			cmp.Or(mentions[p.ID], "-"), asked, state, cmp.Or(answered[p.ID], "-"), strconv.FormatInt(p.SpokenAt(env), 10), away}
 		for i, f := range fields {
 			fields[i] = breaks.Replace(f)
 		}
@@ -237,7 +254,7 @@ func reviewQueue(t *T, args []string) int {
 	mark := func(k string) bool { return markSeen(seenFile, &seen, k) }
 	for _, r := range rows {
 		f := strings.Split(r, "\t")
-		repo, number, author, additions, deletions, url, title, team, changed, asked, state := f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[11], f[17], f[22], f[23]
+		repo, number, author, additions, deletions, url, title, team, changed, asked, state, away := f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[11], f[17], f[22], f[23], f[26]
 		if team != "-" || asked == "no" || state == "DRAFT" { // listed, no more
 			continue
 		}
@@ -252,7 +269,7 @@ func reviewQueue(t *T, args []string) int {
 			}
 			notify("normal", what+" "+author, title+"\n"+repo+"#"+number+"  +"+additions+" −"+deletions, url)
 		}
-		if waited >= int64(remindAfter.Seconds()) && mark(key+":stale") && !firstRun {
+		if away != "yes" && waited >= int64(remindAfter.Seconds()) && mark(key+":stale") && !firstRun {
 			notify("critical", fmt.Sprintf("Review waiting for %dh", waited/3600), title+"\n"+repo+"#"+number+" by "+author, url)
 		}
 	}
@@ -341,14 +358,14 @@ func approvedBy(p *github.PR, me string) bool {
 // base aside), or that one gone from it (a force-push). When: the first of
 // those commits' date (else my review's), nil when not changed. Approved: my
 // word given, but for what a thread of mine still open asks
-func changedSince(p *github.PR, env github.DetailsEnv, me string) *string {
+func changedSince(p *github.PR, me string) *string {
 	var mine *github.ReviewOf
 	for i, r := range p.LatestReviews.Nodes {
 		if r.Author != nil && github.Deref(r.Author.Login) == me {
 			mine = &p.LatestReviews.Nodes[i]
 		}
 	}
-	if mine == nil || approvedBy(p, me) && p.ThreadsBy(env, me) == 0 {
+	if mine == nil || approvedBy(p, me) && p.ThreadsBy(me) == 0 {
 		return nil
 	}
 	commits := p.History.Nodes

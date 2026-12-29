@@ -206,6 +206,22 @@ func xdg(variable, under string) string {
 // none). One not there: Linear doesn't know it, not yet maybe
 func LinksFile() string { return filepath.Join(StateDir("linear-issues"), "links.tsv") }
 
+// SaidFile: when someone else last commented on each archived ticket, a line
+// each: its id, a tab, then (unix); none: not there
+func SaidFile() string { return filepath.Join(StateDir("linear-issues"), "said.tsv") }
+
+func Said() map[string]int64 {
+	data, _ := os.ReadFile(SaidFile())
+	out := map[string]int64{}
+	for _, l := range strings.Split(string(data), "\n") {
+		id, at, _ := strings.Cut(l, "\t")
+		if n, err := strconv.ParseInt(at, 10, 64); err == nil {
+			out[id] = n
+		}
+	}
+	return out
+}
+
 func Links() map[string][]string {
 	data, _ := os.ReadFile(LinksFile())
 	out := map[string][]string{}

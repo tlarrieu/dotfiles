@@ -298,18 +298,16 @@ func (p *PR) Head() *Rollup {
 }
 
 // Threads: not counting those whose latest comment I acknowledged
-func (p *PR) Threads(env DetailsEnv) int { return len(p.heardThreads(env)) }
-
-func (p *PR) heardThreads(env DetailsEnv) []openThread {
-	return slices.DeleteFunc(p.unresolved(), func(t openThread) bool {
+func (p *PR) Threads(env DetailsEnv) int {
+	return len(slices.DeleteFunc(p.unresolved(), func(t openThread) bool {
 		return len(t.Latest.Nodes) > 0 && env.Acked[Deref(t.Latest.Nodes[0].ID)]
-	})
+	}))
 }
 
-// ThreadsBy: of Threads, those login started
-func (p *PR) ThreadsBy(env DetailsEnv, login string) int {
+// ThreadsBy: those unresolved login started, acknowledged or not
+func (p *PR) ThreadsBy(login string) int {
 	n := 0
-	for _, t := range p.heardThreads(env) {
+	for _, t := range p.unresolved() {
 		if c := t.Comments.Nodes; len(c) > 0 && c[0].Author != nil && Deref(c[0].Author.Login) == login {
 			n++
 		}
@@ -456,9 +454,17 @@ func quoted(ids []string) string {
 // SaidAt: when someone else last said something on it (unix; 0: never), a
 // review by when it was submitted: its comments, a thread's replies too, are
 // dated as drafted
-func (p *PR) SaidAt(env DetailsEnv) int64 {
+func (p *PR) SaidAt(env DetailsEnv) int64 { return p.lastSaid(env, false) }
+
+// SpokenAt: SaidAt, bots aside
+func (p *PR) SpokenAt(env DetailsEnv) int64 { return p.lastSaid(env, true) }
+
+func (p *PR) lastSaid(env DetailsEnv, people bool) int64 {
 	last := int64(0)
 	hear := func(s *said, at *string) {
+		if people && (s.Author != nil && s.Author.Typename == "Bot" || slices.Contains(env.Bots, Deref(login(s.Author)))) {
+			return
+		}
 		if t, ok := parseAt(at); ok && !s.ViewerDidAuthor && env.heard(s) {
 			last = max(last, t.Unix())
 		}

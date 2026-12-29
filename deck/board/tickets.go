@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"deck/archive"
 	"deck/source"
 )
 
@@ -74,7 +75,7 @@ func (t *Ticket) Shipped() bool {
 }
 
 // TicketKey: AGENT_PR's, for an agent on a ticket
-func TicketKey(id string) string { return "linear:" + id }
+func TicketKey(id string) string { return archive.Ticket(id) }
 
 // ticketMention: a ticket's id, as branches and titles name them
 // (tl/api-529/…, [API-466] …, OPS-1395: …)
@@ -497,6 +498,9 @@ func ticketOf(rec source.Record) *Ticket {
 		Project: dash(rec.Get("project")), Parent: dash(rec.Get("parent")), Started: epoch(rec.Get("started")),
 		Created: epoch(rec.Get("created")), Cycle: dash(rec.Get("cycle")), Delegate: dash(rec.Get("delegate")),
 		Creator: dash(rec.Get("creator")), Talk: dash(rec.Get("talk"))}
+	if rec.Get("heard") == "yes" { // acknowledged: done, no more
+		t.Talk = ""
+	}
 	if state, at, ok := strings.Cut(rec.Get("session"), ":"); ok && (state == "running" || state == "done") {
 		t.Session, t.SessionAt = state, epoch(at)
 	}

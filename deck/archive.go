@@ -1,0 +1,485 @@
+package main
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"deck/archive"
+	"deck/board"
+)
+
+// e: a row put away, with what's drawn under it, till something happens on one
+// of them (archive.Entry's Back), or an agent starts there. ge: those
+
+// unlistedFor: how long a row is told no more before its entry goes: GitHub's
+// search may miss one for a refresh
+const unlistedFor = time.Hour
+
+// archiveKey: "": not to archive. A ticket's, whichever its row; none for its
+// other one (Twin), there for its pull requests
+func archiveKey(r *board.Row) string {
+	switch {
+	case r.Twin != nil:
+		return ""
+	case r.Ticket != nil:
+		return archive.Ticket(r.Ticket.ID)
+	case prRow(r):
+		return archive.PR(prName(r))
+	}
+	return ""
+}
+
+// put: archived, though maybe shown, for a row under it that isn't
+func (m *model) put(r *board.Row) bool {
+	_, ok := m.archived[archiveKey(r)]
+	return ok
+}
+
+func (m *model) isAway(r *board.Row) bool { return m.away[r] || m.put(r) }
+
+// ties: the rows, by what binds them
+type ties struct {
+	main   map[string]*board.Row       // by archiveKey: the stages' one, else the projects'
+	kids   map[*board.Row][]*board.Row // by Parent
+	joined map[*board.Row][]*board.Row // by Joined
+}
+
+func tie(rows []*board.Row) ties {
+	t := ties{map[string]*board.Row{}, map[*board.Row][]*board.Row{}, map[*board.Row][]*board.Row{}}
+	for _, r := range rows {
+		if key := archiveKey(r); key != "" && (t.main[key] == nil || t.main[key].Group == board.Projects) {
+			t.main[key] = r
+		}
+		if r.Child && r.Parent != nil {
+			t.kids[r.Parent] = append(t.kids[r.Parent], r)
+		}
+		if r.Joined != nil {
+			t.joined[r.Joined] = append(t.joined[r.Joined], r)
+		}
+	}
+	return t
+}
+
+// over: the join a ticket's drawn over (nil: none)
+func over(r *board.Row) *board.Row {
+	if r.Ticket != nil && r.Child && r.Parent != nil {
+		return r.Parent.Joined
+	}
+	return nil
+}
+
+// allUnder: r's children, theirs…
+func (t ties) allUnder(r *board.Row) []*board.Row {
+	var out []*board.Row
+	for _, k := range t.kids[r] {
+		out = append(append(out, k), t.allUnder(k)...)
+	}
+	return out
+}
+
+// awayRows: those not listed for what's archived: these, and those there for
+// one of these alone
+func (m *model) awayRows(t ties) map[*board.Row]bool {
+	away, asked := map[*board.Row]bool{}, map[*board.Row]bool{}
+	var is func(r *board.Row) bool
+	is = func(r *board.Row) bool {
+		if asked[r] {
+			return away[r]
+		}
+		asked[r] = true
+		put, j := m.put(r), over(r)
+		switch {
+		case j != nil: // over pull requests: as long as one is
+			away[r] = (put || r.Twin != nil) && !slices.ContainsFunc(t.joined[j], func(p *board.Row) bool { return !is(p) })
+		case put:
+			away[r] = true
+		case r.Child && r.Parent != nil && (r.Ticket == nil || r.Ticket.Unassigned || r.Group == board.Projects):
+			away[r] = is(r.Parent)
+		}
+		return away[r]
+	}
+	if len(m.archived) > 0 {
+		for _, r := range m.rows {
+			is(r)
+		}
+	}
+	return away
+}
+
+// archivedWith: the rows e on r archives: a ticket's sub-issues and the pull
+// requests it's over; a pull request's tickets, when over no other still listed
+func (m *model) archivedWith(t ties, r *board.Row) []*board.Row {
+	if r.Group == board.Projects {
+		return []*board.Row{r}
+	}
+	var out []*board.Row
+	take := func(r *board.Row) {
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	ticket := func(r *board.Row) {
+		if archiveKey(r) != "" {
+			take(r)
+		}
+		for _, k := range t.allUnder(r) {
+			if k.Ticket != nil && k.Twin == nil && !k.Ticket.Unassigned {
+				take(k)
+			}
+		}
+	}
+	join := r.Joined
+	if r.Ticket != nil {
+		ticket(r)
+		if join = over(r); join != nil {
+			for _, p := range t.joined[join] {
+				take(p)
+			}
+		}
+	} else {
+		take(r)
+		if slices.ContainsFunc(t.joined[join], func(p *board.Row) bool { return p != r && !m.away[p] }) {
+			join = nil
+		}
+	}
+	if join != nil {
+		for _, k := range t.kids[join] {
+			if k.Ticket != nil {
+				ticket(k)
+			}
+		}
+	}
+	return out
+}
+
+func rowMine(r *board.Row) bool {
+	if r.Ticket != nil {
+		return r.Ticket.Assignee == "me"
+	}
+	return r.Group != board.Review
+}
+
+// stateOf: as review-queue tells it too (its archived column)
+func stateOf(r *board.Row) archive.State {
+	s := archive.State{Said: r.Spoken, Mention: r.Mention}
+	if t := r.Ticket; t != nil {
+		s.Over = t.Closed()
+		s.Dated = t.Assignee == "me" && !s.Over
+		return s
+	}
+	s.Draft = r.Draft || r.Review == "DRAFT"
+	s.Over = r.Closed || r.Stage == board.StDeploying || r.Stage == board.StDeployed || r.Review == "MERGED" || r.Review == "CLOSED"
+	if rowMine(r) {
+		s.Dated = !s.Over
+		return s
+	}
+	s.Asked, s.AskedAt = r.Asked, r.Since.Unix()
+	s.Dated = !s.Draft && (r.Asked == archive.Me || r.Review == "REVIEW_CHANGED" && !r.Approved)
+	return s
+}
+
+// worked: an agent on r, or a row under it
+func (t ties) worked(r *board.Row) bool {
+	return slices.ContainsFunc(append(t.allUnder(r), r), func(x *board.Row) bool {
+		return x.Session != "" || x.Lead != nil && x.Lead.Session != ""
+	})
+}
+
+func (t ties) unpushed(r *board.Row) bool {
+	return slices.ContainsFunc(append(t.allUnder(r), r), func(x *board.Row) bool { return x.Unpushed || x.Ahead > 0 || x.Changed > 0 })
+}
+
+// archive: e; on one archived: back
+func (m *model) archive(r *board.Row) tea.Cmd {
+	if m.put(r) {
+		return m.unarchive(r)
+	}
+	t := tie(m.rows)
+	rows := m.archivedWith(t, r)
+	for i, x := range rows {
+		if main := t.main[archiveKey(x)]; main != nil { // the projects' one tells less
+			rows[i] = main
+		}
+		switch x = rows[i]; {
+		case t.worked(x) || m.eggFor(x) == eggSpawning:
+			m.warn("%s: not archived: an agent is on it", x.Label())
+			return nil
+		case t.unpushed(x):
+			m.warn("%s: not archived: work not pushed there", x.Label())
+			return nil
+		}
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	if m.archived == nil {
+		m.archived = map[string]archive.Entry{}
+	}
+	head := cmp.Or(archiveKey(r), archiveKey(rows[0]))
+	var until time.Time
+	var with []string
+	for _, x := range rows {
+		e := archive.Entry{At: m.now, With: head, State: stateOf(x)}
+		if x.Ticket != nil { // its comments' time asked for once archived: those it was updated by were shown
+			e.Said = x.Since.Unix()
+		}
+		if e.Dated {
+			e.Until = archive.Morning(m.now)
+			until = e.Until
+		}
+		m.archived[archiveKey(x)] = e
+		if x.Label() != r.Label() {
+			with = append(with, x.Label())
+		}
+	}
+	m.keepArchive()
+	m.relistPast()
+	said := r.Label() + " archived"
+	if len(with) > 0 {
+		said += ", " + strings.Join(with, ", ") + " with it,"
+	}
+	if !until.IsZero() {
+		day := ""
+		if until.Day() != m.now.Day() {
+			day = "tomorrow "
+		}
+		said += " till " + day + until.Format("15:04")
+	}
+	m.say("%s · ge: see them", strings.TrimSuffix(said, ","))
+	return m.hush(r, rows)
+}
+
+// relistPast: the list anew, the cursor on the row after, r's gone
+func (m *model) relistPast() {
+	var next []string
+	for _, v := range m.visible[min(m.cursor, len(m.visible)):] {
+		next = append(next, v.Key)
+	}
+	for i := min(m.cursor, len(m.visible)) - 1; i >= 0; i-- {
+		next = append(next, m.visible[i].Key)
+	}
+	m.refilter()
+	for _, key := range next {
+		if at := m.visibleAt(key); at >= 0 {
+			m.move(at)
+			return
+		}
+	}
+}
+
+// hush: what was said on rows so far marked handled, as space does, but the
+// flags; what came since, not shown yet, counts once they're back
+func (m *model) hush(r *board.Row, rows []*board.Row) tea.Cmd {
+	var calls [][]string
+	var rerun []string
+	again := func(tracker string) {
+		if !slices.Contains(rerun, tracker) {
+			rerun = append(rerun, tracker)
+		}
+	}
+	for _, x := range rows {
+		n := len(calls)
+		if t := x.Ticket; t != nil {
+			for _, id := range talkOf(x) {
+				calls = append(calls, []string{"linear_acknowledge", t.ID, id})
+			}
+			if len(calls) > n {
+				again("linear-issues")
+			}
+			continue
+		}
+		if x.Asks() {
+			calls = append(calls, []string{"github_acknowledge_mention", x.Mention})
+		}
+		if x.Threads+x.Comments > 0 {
+			shown := x.Said
+			if shown == 0 {
+				shown = m.now.Unix()
+			}
+			calls = append(calls, []string{"github_acknowledge", x.Repo, itoa(x.Number), fmt.Sprint(shown)})
+		}
+		if !rowMine(x) { // archived or not: told there, for awesome's counter
+			again("review-queue")
+		} else if len(calls) > n {
+			again("merge-queue --pr " + prName(x))
+		}
+	}
+	if len(calls)+len(rerun) == 0 {
+		return nil
+	}
+	name := r.Label()
+	return m.workOn(r, func() tea.Msg {
+		for _, c := range calls {
+			if _, err := m.sh(c[0], c[1:]...); err != nil {
+				return doneMsg{note: name + ": archived, what was said not marked handled: " + err.Error(), failed: true}
+			}
+		}
+		return doneMsg{rerun: rerun}
+	})
+}
+
+func (m *model) unarchive(r *board.Row) tea.Cmd {
+	t, with := tie(m.rows), m.archived[archiveKey(r)].With
+	reviews := false
+	for key, e := range m.archived {
+		if e.With == with {
+			delete(m.archived, key)
+			x := t.main[key]
+			reviews = reviews || x != nil && x.Ticket == nil && !rowMine(x)
+		}
+	}
+	m.keepArchive()
+	m.relistPast()
+	m.say("%s: back on the list", r.Label())
+	if !reviews {
+		return nil
+	}
+	return m.workOn(r, func() tea.Msg { return doneMsg{rerun: []string{"review-queue"}} })
+}
+
+// comeBack: the entries over: their rows back, marked new; or their work done,
+// or told no more: gone. Whether any was
+func (m *model) comeBack() bool {
+	if len(m.archived) == 0 {
+		return false
+	}
+	t := tie(m.rows)
+	gone, anew := map[string]bool{}, map[string]bool{} // by With
+	dropped := false
+	for key, e := range m.archived {
+		r := t.main[key]
+		if r == nil {
+			if m.unlisted(key) {
+				delete(m.archived, key)
+				dropped = true
+			}
+			continue
+		}
+		delete(m.missing, key)
+		switch s := stateOf(r); {
+		case s.Over && !e.Over:
+			gone[e.With] = true
+		case t.worked(r) || e.Back(s, m.now):
+			gone[e.With], anew[e.With] = true, true
+		}
+	}
+	for key, e := range m.archived {
+		if !gone[e.With] {
+			continue
+		}
+		delete(m.archived, key)
+		dropped = true
+		if !anew[e.With] {
+			continue
+		}
+		for _, r := range m.rows {
+			if at, told := toldAt(rowActivity(r)); told && archiveKey(r) == key {
+				m.seen[r.Key] = seenMark{m.seen[r.Key].at, fmt.Sprint(at - 1)}
+				m.saveSeen()
+			}
+		}
+	}
+	if dropped {
+		m.keepArchive()
+	}
+	return dropped
+}
+
+// unlisted: long enough, its trackers all well
+func (m *model) unlisted(key string) bool {
+	st := m.status
+	if st.Failed != "" || strings.HasPrefix(key, archive.PR("")) && st.Stale+st.Unwatched != "" ||
+		strings.HasPrefix(key, archive.Ticket("")) && st.LinearStale+st.LinearOut != "" {
+		return false
+	}
+	if m.missing == nil {
+		m.missing = map[string]time.Time{}
+	}
+	since, ok := m.missing[key]
+	if !ok {
+		m.missing[key] = m.now
+	}
+	return ok && m.now.Sub(since) > unlistedFor
+}
+
+// morningOver: each second
+func (m *model) morningOver() {
+	for _, e := range m.archived {
+		if e.Due(m.now) {
+			if m.comeBack() {
+				m.relist()
+			}
+			return
+		}
+	}
+}
+
+func (m *model) keepArchive() {
+	if m.saveArchive == nil {
+		return
+	}
+	if err := m.saveArchive(m.archived); err != nil {
+		m.warn("The archive isn't saved: %v", err)
+	}
+}
+
+// view: v shown, the cursor on the row there standing for the selected one
+func (m *model) view(v mode) {
+	m.detailFull = false
+	same := m.sameIn(v, m.selected())
+	m.mode = v
+	m.refilter()
+	if at := m.visibleAt(same); at >= 0 {
+		m.cursor = at
+	}
+}
+
+// toggleArchive: ge, back where I was once there
+func (m *model) toggleArchive() {
+	if m.mode == archiveMode {
+		m.view(m.beforeArchive)
+		m.goBack(m.archiveFrom)
+		return
+	}
+	m.beforeArchive, m.archiveFrom = m.mode, m.here()
+	m.view(archiveMode)
+}
+
+const (
+	archivedMine   = "Mine"
+	archivedOthers = "Others'"
+)
+
+func archiveSection(r *board.Row) string {
+	if rowMine(r) {
+		return archivedMine
+	}
+	return archivedOthers
+}
+
+// byArchived: mine first, the latest first, each with those archived with it
+func (m *model) byArchived(rows []*board.Row) {
+	slices.SortStableFunc(rows, func(a, b *board.Row) int {
+		x, y := m.archived[archiveKey(a)], m.archived[archiveKey(b)]
+		return cmp.Or(b2i(rowMine(b))-b2i(rowMine(a)), y.At.Compare(x.At), strings.Compare(x.With, y.With),
+			b2i(archiveKey(b) == y.With)-b2i(archiveKey(a) == x.With))
+	})
+}
+
+// timeOf: a row's time column; archived: when it's back, since when it is
+func (m *model) timeOf(r *board.Row) string {
+	e, ok := m.archived[archiveKey(r)]
+	if m.mode != archiveMode || !ok {
+		return when(r, m.now)
+	}
+	since := board.Span(m.now.Sub(e.At), false, false)
+	if e.Until.IsZero() {
+		return since
+	}
+	return "back " + e.Until.Format("15:04") + " · " + since
+}

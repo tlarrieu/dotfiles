@@ -2342,61 +2342,61 @@ func TestReadBehindOnce(t *testing.T) {
 	}
 }
 
-// e acknowledges a pull request's open comments and threads, or reopens
+// space acknowledges a pull request's open comments and threads, or reopens
 // those acknowledged when none are open.
 func TestAcknowledge(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "#4127")
 	s.replies["github_acknowledge"] = "acknowledged 2"
-	press(m, "e")
+	press(m, " ")
 	if s.last(s.called) != "github_acknowledge acme/api 4127" || s.last(s.reran) != "merge-queue --pr acme/api#4127" ||
 		!strings.Contains(s.last(s.told), "2 comments acknowledged") {
 		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, s.last(s.told))
 	}
 	s.replies["github_acknowledge"] = "acknowledged 1 1"
-	press(m, "e")
+	press(m, " ")
 	if !strings.Contains(s.last(s.told), "1 comment, 1 thread acknowledged") {
 		t.Errorf("a comment and a thread: said %q", s.last(s.told))
 	}
 	s.replies["github_acknowledge"] = "acknowledged 0 2"
-	press(m, "e")
+	press(m, " ")
 	if !strings.Contains(s.last(s.told), ": 2 threads acknowledged") {
 		t.Errorf("threads alone: said %q", s.last(s.told))
 	}
 	s.replies["github_acknowledge"] = "unacknowledged 1"
 	pick(t, m, "#4120")
-	press(m, "e")
+	press(m, " ")
 	if s.last(s.reran) != "review-queue" || !strings.Contains(s.last(s.told), "1 acknowledgement undone") {
 		t.Fatalf("reran %q, said %q", s.reran, s.last(s.told))
 	}
 	n := len(s.reran)
 	s.replies["github_acknowledge"] = ""
-	press(m, "e")
+	press(m, " ")
 	if len(s.reran) != n || !strings.Contains(m.note, "nothing to acknowledge") {
 		t.Errorf("nothing to acknowledge: reran %q, said %q", s.reran[n:], m.note)
 	}
 }
 
-// e on a done ticket talked about since acknowledges its latest comment; on
+// space on a done ticket talked about since acknowledges its latest comment; on
 // any other, nothing is called.
 func TestAcknowledgeTalk(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "INV-31")
 	n := len(s.called)
-	press(m, "e")
+	press(m, " ")
 	if len(s.called) != n || !strings.Contains(m.note, "INV-31: nothing to acknowledge") {
 		t.Fatalf("nothing to acknowledge: called %q, said %q", s.called[n:], m.note)
 	}
 	r := m.selected()
 	r.Ticket.Type, r.Ticket.Talk = "completed", "c9"
-	press(m, "e")
+	press(m, " ")
 	if s.last(s.called) != "linear_acknowledge INV-31 c9" || s.last(s.reran) != "linear-issues" ||
 		!strings.Contains(s.last(s.told), "INV-31: acknowledged") {
 		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, s.last(s.told))
 	}
 	for _, r := range m.rows {
 		if r.Key == "linear:INV-31" && (r.Ticket.Talk != "" || !closedTicket(r)) {
-			t.Errorf("not closed again: %+v", r.Ticket)
+			t.Errorf("told still, or not closed again: %+v", r.Ticket)
 		}
 	}
 }
