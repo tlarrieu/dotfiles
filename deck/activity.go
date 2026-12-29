@@ -21,7 +21,7 @@ type card struct {
 	stops []stop
 	dash  bool // mine, awaiting GitHub's answer: dashed
 	bare  bool // no box around it
-	tied  bool // bare, a line down to the next one tied
+	tied  bool // bare, a dot before it, a line from there to the next one tied
 }
 
 // activityStops: the tab's stops, one per comment. seen: my last look at
@@ -126,14 +126,20 @@ func activityStops(d *detail, width int, now, seen time.Time, open string) ([]st
 func drawnCards(cards []card, width int) (out []string, stops []stop) {
 	for i, c := range cards {
 		if c.bare {
+			after, before := c.tied && i > 0 && cards[i-1].tied, c.tied && i+1 < len(cards) && cards[i+1].tied
 			switch {
-			case i > 0 && c.tied && cards[i-1].tied:
-				out = append(out, "  "+cardLine.Render(gTie))
+			case after:
+				out = append(out, "  "+dim.Render("│"))
 			case i > 0 && cards[i-1].bare: // no borders to part them
 				out = append(out, "")
 			}
+			lead := "  " // in line with the boxes' text
+			if c.tied {
+				dot := map[[2]bool]string{{false, false}: gBullet, {false, true}: gBulletTie, {true, false}: gBulletLast, {true, true}: gBulletOn}
+				lead += dim.Render(dot[[2]bool{after, before}]) + " "
+			}
 			for _, l := range c.lines {
-				out = append(out, "  "+l) // in line with the boxes' text
+				out = append(out, lead+l)
 			}
 			continue
 		}

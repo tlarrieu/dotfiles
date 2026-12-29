@@ -31,6 +31,8 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gBulletTie", gBulletTie, 0xF5F6},
 		{"gBulletEnd", gBulletEnd, 0xF5F2},
 		{"gBulletBend", gBulletBend, 0xF5FE},
+		{"gBulletLast", gBulletLast, 0xF5F8},
+		{"gBulletOn", gBulletOn, 0xF5FA},
 		{"gSearch", gSearch, 0xF0349},
 		{"gMention", gMention, 0xF0065},
 		{"gSending", gSending, 0xF1165},

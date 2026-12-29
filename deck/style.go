@@ -71,21 +71,21 @@ const (
 	gEscalating = "󰔵" // md trending up
 	gOngoing    = "󰅐" // md clock outline
 	// kitty's own drawings, as its box's: a dot, and those a line joins from
-	// under it, from its left, from both. Escaped: no font shows them
+	// under it, from its left, from both, from over it, from over and under.
+	// Escaped: no font shows them
 	gBullet     = "\uf5ee"
 	gBulletTie  = "\uf5f6"
 	gBulletEnd  = "\uf5f2"
 	gBulletBend = "\uf5fe"
+	gBulletLast = "\uf5f8"
+	gBulletOn   = "\uf5fa"
 	// A row under another it links to (a checkout, a ticket, an issue),
 	// drawn as a tree: gLinkLast ends a unit
 	gLinkFirst = "╭─" // the first of the tickets pull requests share
 	gLinkTee   = "├─"
 	gLinkLast  = "╰─"
-	// A line down between two glyphs, each over two cells: under their middle,
-	// right of its cell's, where │ is
-	gTie    = "🭴"
-	gEvents = "󰐰" // md pulse
-	gUsers  = "󰀄" // md account
+	gEvents    = "󰐰" // md pulse
+	gUsers     = "󰀄" // md account
 
 	gTicketTriage     = "󰚇" // md inbox
 	gTicketBacklog    = "󱥸" // md dots circle
