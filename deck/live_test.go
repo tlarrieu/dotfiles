@@ -114,7 +114,7 @@ func TestInTerminal(t *testing.T) {
 		t.Errorf("i: prompt %v, told %q", m.ask, m.note)
 	}
 	r := m.selected()
-	m.workNotes = map[string][]*workNote{notesKey(r): {{id: 1, text: "x"}}}
+	m.workNotes = map[string][]*workNote{m.notesKey(r): {{id: 1, text: "x"}}}
 	m.note = ""
 	if m.sendNotes(r); m.ask != nil || !strings.Contains(m.note, "in a terminal") {
 		t.Errorf("notes: prompt %v, told %q", m.ask, m.note)

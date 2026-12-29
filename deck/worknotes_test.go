@@ -60,7 +60,7 @@ func TestWorkNotes(t *testing.T) {
 	if s.lastOf("github_draft_comment") != "" {
 		t.Fatal("drafted on GitHub")
 	}
-	notes := m.workNotes[notesKey(m.selected())]
+	notes := m.workNotes[m.notesKey(m.selected())]
 	if len(notes) != 1 || notes[0].first != (lineRef{"RIGHT", 2}) || len(notes[0].code) != 1 || notes[0].code[0].text != "deux" {
 		t.Fatalf("notes: %+v", notes)
 	}
@@ -85,12 +85,12 @@ func TestWorkNotes(t *testing.T) {
 	drawn(m, "c")
 	m.ask.input.SetValue("Say two, in English")
 	drawn(m, "enter")
-	if notes := m.workNotes[notesKey(m.selected())]; len(notes) != 1 || notes[0].text != "Say two, in English" {
+	if notes := m.workNotes[m.notesKey(m.selected())]; len(notes) != 1 || notes[0].text != "Say two, in English" {
 		t.Fatalf("not written anew: %+v", notes)
 	}
 	lineOnStop(t, m, "note\x00"+itoa(notes[0].id))
 	drawn(m, "x")
-	if n := len(m.workNotes[notesKey(m.selected())]); n != 0 || m.confirm != nil {
+	if n := len(m.workNotes[m.notesKey(m.selected())]); n != 0 || m.confirm != nil {
 		t.Errorf("not dropped: %d", n)
 	}
 }
@@ -123,7 +123,7 @@ func TestWorkNotesSent(t *testing.T) {
 	if m.lines != nil || m.shownTab() != tabAgent {
 		t.Errorf("line mode not left, its Agent tab not shown (%d)", m.shownTab())
 	}
-	if m.unsentNotes(m.selected()) != 0 || len(m.workNotes[notesKey(m.selected())]) != 2 {
+	if m.unsentNotes(m.selected()) != 0 || len(m.workNotes[m.notesKey(m.selected())]) != 2 {
 		t.Errorf("not marked sent: %+v", m.workNotes)
 	}
 	showTab(m, tabDiff)
@@ -194,17 +194,17 @@ func TestFollowNotes(t *testing.T) {
 	noteOn(t, m, 2, "Say two")
 	noteOn(t, m, 6, "Why onze?") // past the first note too
 	r := m.selected()
-	notes := m.workNotes[notesKey(r)]
+	notes := m.workNotes[m.notesKey(r)]
 	notes[1].sent = true
 	moved := "diff --git a/a.rb b/a.rb\n--- a/a.rb\n+++ b/a.rb\n" +
 		"@@ -1,3 +1,5 @@\n+zero\n+half\n one\n-two\n+deux\n three\n"
 	m.gotDiff(diffMsg{key: diffKey(r), d: parseDiff(moved)})
-	if got := m.workNotes[notesKey(r)]; len(got) != 1 || got[0].last != (lineRef{"RIGHT", 4}) || got[0].outdated {
+	if got := m.workNotes[m.notesKey(r)]; len(got) != 1 || got[0].last != (lineRef{"RIGHT", 4}) || got[0].outdated {
 		t.Fatalf("not followed: %+v", got)
 	}
 	gone := "diff --git a/a.rb b/a.rb\n--- a/a.rb\n+++ b/a.rb\n@@ -1,3 +1,3 @@\n one\n-two\n+dos\n three\n"
 	m.gotDiff(diffMsg{key: diffKey(r), d: parseDiff(gone)})
-	if got := m.workNotes[notesKey(r)]; len(got) != 1 || !got[0].outdated {
+	if got := m.workNotes[m.notesKey(r)]; len(got) != 1 || !got[0].outdated {
 		t.Fatalf("not outdated: %+v", got)
 	}
 	m.gen++
@@ -217,7 +217,7 @@ func TestFollowNotes(t *testing.T) {
 	}
 }
 
-func got(m *model) []*workNote { return m.workNotes[notesKey(m.selected())] }
+func got(m *model) []*workNote { return m.workNotes[m.notesKey(m.selected())] }
 
 // Its branch never pushed, so its Pending tab shows all of it, notes there
 // as on the Code tab.
@@ -260,7 +260,7 @@ func TestWorkNoteBoxMarked(t *testing.T) {
 		t.Fatalf("its line not barred:\n%s", screen(m))
 	}
 	drawn(m, "ctrl+c")
-	if m.ask != nil || len(m.talkDrafts) != 0 || len(m.workNotes[notesKey(m.selected())]) != 0 {
+	if m.ask != nil || len(m.talkDrafts) != 0 || len(m.workNotes[m.notesKey(m.selected())]) != 0 {
 		t.Fatalf("not dropped: %v %+v", m.ask != nil, m.talkDrafts)
 	}
 	if barred() {
@@ -271,12 +271,12 @@ func TestWorkNoteBoxMarked(t *testing.T) {
 		t.Fatalf("not back: %v", m.ask != nil)
 	}
 	drawn(m, "enter")
-	notes := m.workNotes[notesKey(m.selected())]
+	notes := m.workNotes[m.notesKey(m.selected())]
 	lineOnStop(t, m, "note\x00"+itoa(notes[0].id))
 	drawn(m, "c")
 	m.ask.input.SetValue("Say three")
 	drawn(m, "ctrl+c")
-	if notes := m.workNotes[notesKey(m.selected())]; m.ask != nil || len(notes) != 1 || notes[0].text != "Say two" {
+	if notes := m.workNotes[m.notesKey(m.selected())]; m.ask != nil || len(notes) != 1 || notes[0].text != "Say two" {
 		t.Fatalf("a note kept, written anew, then dropped: %v %+v", m.ask != nil, notes)
 	}
 }

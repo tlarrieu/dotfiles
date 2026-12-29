@@ -25,26 +25,41 @@ type workNote struct {
 	text        string
 	sent        bool
 	outdated    bool
+	// on what's uncommitted: its lines' signs, its old numbers aren't those
+	// of the work's whole diff
+	uncommitted bool
 }
 
-// notesKey: its work's diff key; "" for none.
-func notesKey(r *board.Row) string {
-	if !workDiff(r) {
-		return ""
+// notesKey: its work's diff key, a pull request's its checkout's; "" for
+// none.
+func (m *model) notesKey(r *board.Row) string {
+	if workDiff(r) {
+		return diffKey(r)
 	}
-	return diffKey(r)
+	if dir, ok := strings.CutPrefix(pendingKey(m.pendingDir(r)), "pending:"); ok {
+		return "work:" + dir
+	}
+	return ""
+}
+
+// onUncommitted: whether r's tab shows what's uncommitted alone
+func (m *model) onUncommitted(r *board.Row, tab int) bool {
+	p := m.pendingOf(r)
+	return tab == tabUncommitted || tab == tabPending && p != nil && p.bare
 }
 
 func (m *model) notesHere(r *board.Row, tab int) bool {
-	if notesKey(r) == "" {
+	if m.notesKey(r) == "" {
 		return false
 	}
 	switch tab {
 	case tabDiff:
-		return true
+		return workDiff(r)
 	case tabPending:
 		p := m.pendingOf(r)
-		return p != nil && p.whole
+		return p != nil && (p.whole || p.bare)
+	case tabUncommitted:
+		return m.uncommittedOf(r) != nil
 	}
 	return false
 }
@@ -55,13 +70,16 @@ func (m *model) linesHere(r *board.Row) bool {
 }
 
 func (m *model) unsentNotes(r *board.Row) int {
-	return count(m.workNotes[notesKey(r)], func(n *workNote) bool { return !n.sent })
+	return count(m.workNotes[m.notesKey(r)], func(n *workNote) bool { return !n.sent })
 }
 
 // noteDiff: nil if none fetched.
 func (m *model) noteDiff(r *board.Row, tab int) *rowDiff {
 	if tab == tabPending {
 		return m.pendingOf(r)
+	}
+	if tab == tabUncommitted {
+		return m.uncommittedOf(r)
 	}
 	return m.diffs[diffKey(r)]
 }
@@ -142,12 +160,12 @@ func noteCode(d *rowDiff, path string, first, last lineRef) []diffLine {
 // saveNote: an existing note of mine there, not outdated, is rewritten and
 // unsent again.
 func (m *model) saveNote(r *board.Row, tab int, path string, first, last lineRef, text string) {
-	key := notesKey(r)
+	key, latest := m.notesKey(r), m.onUncommitted(r, tab)
 	if m.lines != nil {
 		m.lines.anchor = -1
 	}
 	for _, n := range m.workNotes[key] {
-		if n.path == path && n.first == first && n.last == last && !n.outdated {
+		if n.path == path && n.first == first && n.last == last && !n.outdated && n.uncommitted == latest {
 			n.text, n.sent = text, false
 			return
 		}
@@ -157,11 +175,11 @@ func (m *model) saveNote(r *board.Row, tab int, path string, first, last lineRef
 	}
 	m.noteIDs++
 	m.workNotes[key] = append(m.workNotes[key], &workNote{id: m.noteIDs, path: path, first: first, last: last,
-		code: noteCode(m.noteDiff(r, tab), path, first, last), text: text})
+		code: noteCode(m.noteDiff(r, tab), path, first, last), text: text, uncommitted: latest})
 }
 
 func (m *model) workNote(r *board.Row, id int) *workNote {
-	for _, n := range m.workNotes[notesKey(r)] {
+	for _, n := range m.workNotes[m.notesKey(r)] {
 		if n.id == id {
 			return n
 		}
@@ -171,7 +189,7 @@ func (m *model) workNote(r *board.Row, id int) *workNote {
 
 // dropNote: x on a note: gone (nothing sent: nothing asked)
 func (m *model) dropNote(r *board.Row, id int) {
-	key := notesKey(r)
+	key := m.notesKey(r)
 	m.workNotes[key] = slices.DeleteFunc(m.workNotes[key], func(n *workNote) bool { return n.id == id })
 	delete(m.leftTexts, workNoteKey+itoa(id))
 }
@@ -213,13 +231,16 @@ func (m *model) rewriteNote(r *board.Row, id int) tea.Cmd {
 }
 
 // followNotes: finds each note again by its code, in the work's re-fetched
-// diff. Not found: kept as outdated, or dropped when sent.
+// diff. Not found: kept as outdated, or dropped when sent. One on what's
+// uncommitted, its file committed since: the whole work's from then on
 func (m *model) followNotes(key string, d *rowDiff) {
-	if dir, ok := strings.CutPrefix(key, "pending:"); ok {
-		if !d.whole {
-			return
-		}
+	dir, pending := strings.CutPrefix(key, "pending:")
+	latest := d
+	if pending {
 		key = "work:" + dir
+		if !d.bare {
+			latest = d.uncommitted
+		}
 	}
 	notes := m.workNotes[key]
 	if len(notes) == 0 {
@@ -227,7 +248,21 @@ func (m *model) followNotes(key string, d *rowDiff) {
 	}
 	kept := notes[:0]
 	for _, n := range notes {
-		if first, last, ok := findNote(d, n); ok {
+		if pending && d.bare && d.whole { // the Pending tab alone shows them
+			n.uncommitted = true
+		}
+		in := d
+		if pending && n.uncommitted {
+			in = latest
+			if !n.sent && fileOf(latest, n.path) == nil {
+				n.uncommitted, n.outdated, in = false, true, d
+			}
+		}
+		if n.uncommitted && !pending || !n.uncommitted && pending && !d.whole { // another diff's
+			kept = append(kept, n)
+			continue
+		}
+		if first, last, ok := findNote(in, n); ok {
 			n.first, n.last, n.outdated = first, last, false
 			kept = append(kept, n)
 		} else if !n.sent {
@@ -285,7 +320,11 @@ func (m *model) noteThreads(r *board.Row, tab int) []thread {
 		b = a.talk
 	}
 	var out []thread
-	for _, n := range m.workNotes[notesKey(r)] {
+	latest := m.onUncommitted(r, tab)
+	for _, n := range m.workNotes[m.notesKey(r)] {
+		if n.uncommitted != latest {
+			continue
+		}
 		if b != nil && !n.outdated && b.path == n.path && b.first == n.first && b.last == n.last {
 			continue
 		}
@@ -372,7 +411,7 @@ func oldSaid(l lineRef) string {
 // checkout.
 func (m *model) sendNotes(r *board.Row) tea.Cmd {
 	var notes []*workNote
-	for _, n := range m.workNotes[notesKey(r)] {
+	for _, n := range m.workNotes[m.notesKey(r)] {
 		if !n.sent {
 			notes = append(notes, n)
 		}
@@ -437,13 +476,13 @@ type notesSentMsg struct {
 func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd {
 	ids := idsOf(notes)
 	if agentAt(r) == "" {
-		exited := m.run([]string{"AGENT_DIR=" + r.Dir, "AGENT_IN_PLACE=yes"}, "agent-spawn", prompt)
+		exited := m.run([]string{"AGENT_DIR=" + m.pendingDir(r), "AGENT_IN_PLACE=yes"}, "agent-spawn", prompt)
 		if exited == nil {
 			return nil
 		}
 		m.spawnFor(r, prompt)
-		m.notesSent(r.Key, notesKey(r), ids)
-		msg := notesSpawned{row: r.Key, notes: notesKey(r), ids: ids, at: m.spawns[r.Key]}
+		m.notesSent(r.Key, m.notesKey(r), ids)
+		msg := notesSpawned{row: r.Key, notes: m.notesKey(r), ids: ids, at: m.spawns[r.Key]}
 		return func() tea.Msg {
 			msg.err = <-exited
 			return msg
@@ -460,7 +499,7 @@ func (m *model) notesTo(r *board.Row, notes []*workNote, prompt string) tea.Cmd 
 	m.sends++
 	id := m.sends
 	m.pending[session] = append(m.pending[session], pendingPrompt{id: id, text: prompt, at: time.Now(), queued: queued})
-	msg := notesSentMsg{key: syncKey(r), row: r.Key, notes: notesKey(r), session: session, turn: id, ids: ids}
+	msg := notesSentMsg{key: syncKey(r), row: r.Key, notes: m.notesKey(r), session: session, turn: id, ids: ids}
 	return m.workOn(r, func() tea.Msg {
 		if out, err := sh("agent_free", session); err != nil {
 			if busy := cmp.Or(strings.TrimSpace(out), "gone"); !freeEnough(busy) {

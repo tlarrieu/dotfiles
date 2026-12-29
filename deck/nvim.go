@@ -167,7 +167,7 @@ func (m *model) nvimFile(r *board.Row) (s nvimSpot, ok bool) {
 	switch {
 	case m.lineOn():
 		codes, at = m.paneCodes, m.lines.at
-	case !m.detailShown() || t != tabDiff && t != tabPending:
+	case !m.detailShown() || !codeTab(t):
 		return s, false
 	case m.focused(): // a file at a time
 		codes = m.paneCodes

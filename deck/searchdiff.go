@@ -152,13 +152,15 @@ func (m *model) diffShown() (*board.Row, *rowDiff) {
 		return r, m.diffs[diffKey(r)]
 	case tabPending:
 		return r, m.pendingOf(r)
+	case tabUncommitted:
+		return r, m.uncommittedOf(r)
 	}
 	return r, nil
 }
 
 func (m *model) searchesDiff() bool {
 	t := m.shownTab()
-	return m.search.searching() != "" && (t == tabDiff || t == tabPending)
+	return m.search.searching() != "" && codeTab(t)
 }
 
 // searchFile: the file the search opened beside the list; "" none.
@@ -273,7 +275,7 @@ func (m *model) diffCounts(r *board.Row, d *rowDiff, q string) map[string]int {
 		return s.diffCounts
 	}
 	threads := map[string][]thread{}
-	on := m.noteThreads(r, tabPending)
+	on := m.noteThreads(r, m.shownTab())
 	if m.shownTab() == tabDiff {
 		on = m.diffThreads(r)
 	}

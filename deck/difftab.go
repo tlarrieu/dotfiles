@@ -25,9 +25,12 @@ const (
 type rowDiff struct {
 	files    []diffFile
 	left     int
-	unpushed bool   // pending work: its branch never pushed
-	whole    bool   // pending work: all of it, so no Code tab for it
-	head     string // a pull request's: the commit its diff is of, read before the diff; "": not known
+	unpushed bool // pending work: its branch never pushed
+	whole    bool // pending work: all of it, so no Code tab for it
+	bare     bool // pending work: no commit in it
+	// pending work with commits: what's uncommitted of it; nil: nothing
+	uncommitted *rowDiff
+	head        string // a pull request's: the commit its diff is of, read before the diff; "": not known
 	fetched
 }
 

@@ -29,12 +29,13 @@ const (
 	tabJobs  // what its agent runs in the background
 	tabMain  // what the row is: a pull request's checks and description, a ticket's, an issue's
 	tabActivity
-	tabDiff    // a pull request's, the work checked out (local, a ticket's, an issue's)
-	tabPending // its checkout's work not on origin yet
+	tabDiff        // a pull request's, the work checked out (local, a ticket's, an issue's)
+	tabPending     // its checkout's work not on origin yet
+	tabUncommitted // of it, what no commit has
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Activity", "Code", "Pending"}
+var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Activity", "Code", "Pending", "Uncommitted"}
 
 type model struct {
 	rows     []*board.Row
@@ -1103,6 +1104,7 @@ func (m *model) shownTab() int {
 	}
 	early := m.tab == tabDiff && workDiff(r) && (m.diffs[diffKey(r)] == nil || m.pendingAwaited(r)) ||
 		m.tab == tabPending && !workDiff(r) && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil || // local work's: there already
+		m.tab == tabUncommitted && pendingKey(m.pendingDir(r)) != "" && m.pendingOf(r) == nil ||
 		m.tab == tabJobs && r.Session != "" && !m.crewRead(r.Session)
 	if m.tabRow == r.Key && early {
 		return m.landTab(r)
@@ -1110,6 +1112,9 @@ func (m *model) shownTab() int {
 	order := m.tabOrder(r)
 	if m.tabRow == r.Key && m.tab == tabDiff && !slices.Contains(order, tabDiff) && slices.Contains(order, tabPending) {
 		m.tab = tabPending // its work all pending: its Code there
+	}
+	if m.tabRow == r.Key && m.tab == tabUncommitted && !slices.Contains(order, tabUncommitted) && slices.Contains(order, tabPending) {
+		m.tab = tabPending // committed since
 	}
 	if m.tabRow != r.Key || !slices.Contains(order, m.tab) {
 		m.tab, m.tabRow = m.landTab(r), r.Key

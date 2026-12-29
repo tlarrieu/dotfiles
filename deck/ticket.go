@@ -164,6 +164,9 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	if m.pendingShown(r) {
 		tabs = append(tabs, paneTab{tabPending, "Pending" + m.pendingCount(r), func() []string { return m.pendingContent(r, width) }, false})
 	}
+	if m.uncommittedShown(r) {
+		tabs = append(tabs, paneTab{tabUncommitted, "Uncommitted" + m.uncommittedCount(r), func() []string { return m.uncommittedContent(r, width) }, false})
+	}
 	if m.jobsShown(r) {
 		tabs = append(tabs, paneTab{tabJobs, "Jobs" + m.jobsCount(r), func() []string { return m.jobsContent(r, width) }, false})
 	}
@@ -192,7 +195,7 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	if on.tab == tabAgent {
 		return m.paneBody(pills, head, false, m.agentContent(r, width), true, false, width, height)
 	}
-	return m.paneBody(pills, head, on.join, on.content(), false, on.tab == tabDiff || on.tab == tabPending, width, height)
+	return m.paneBody(pills, head, on.join, on.content(), false, codeTab(on.tab), width, height)
 }
 
 type facts []span

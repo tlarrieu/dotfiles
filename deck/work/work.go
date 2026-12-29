@@ -166,7 +166,9 @@ func forked(ctx context.Context, dir string) string {
 // name; else "# base unpushed"), or, pushed, that it's all its work, none
 // of its own on origin (Diff's no more: the default branch, always):
 // "# base whole": work_pending. So too when what's pushed is on one of prs,
-// pull requests' branches: theirs to show
+// pull requests' branches: theirs to show. Then, when some of it is
+// uncommitted: "# all uncommitted", no commit in it, else "# uncommitted" and
+// that alone, as another diff
 func Pending(ctx context.Context, dir string, prs ...string) (string, error) {
 	kind := "unpushed"
 	branch, _ := git(ctx, 0, dir, "symbolic-ref", "-q", "--short", "HEAD")
@@ -202,22 +204,38 @@ func Pending(ctx context.Context, dir string, prs ...string) (string, error) {
 			kind = "whole"
 		}
 	}
-	var out strings.Builder
-	out.WriteString("# base " + kind + "\n")
-	d, err := git(ctx, 0, dir, append(diff, base)...)
-	out.WriteString(d)
+	all, err := git(ctx, 0, dir, append(diff, base)...)
+	out := "# base " + kind + "\n" + all
 	if err != nil {
-		return out.String(), err
+		return out, err
 	}
-	untracked, _ := git(ctx, 0, dir, "ls-files", "--others", "--exclude-standard", "-z")
-	for _, f := range strings.Split(untracked, "\x00") {
+	added := untracked(ctx, dir)
+	out += added
+	if base == "HEAD" {
+		if all+added != "" {
+			out += "# all uncommitted\n"
+		}
+		return out, nil
+	}
+	latest, err := git(ctx, 0, dir, append(diff, "HEAD")...)
+	if latest += added; latest != "" {
+		out += "# uncommitted\n" + latest
+	}
+	return out, err
+}
+
+// untracked: dir's files untracked, as added, one unified diff
+func untracked(ctx context.Context, dir string) string {
+	var out strings.Builder
+	list, _ := git(ctx, 0, dir, "ls-files", "--others", "--exclude-standard", "-z")
+	for _, f := range strings.Split(list, "\x00") {
 		if f == "" {
 			continue
 		}
 		d, _ := git(ctx, 0, dir, append(diff, "--no-index", "--", "/dev/null", f)...) // differing: exit 1
 		out.WriteString(d)
 	}
-	return out.String(), nil
+	return out.String()
 }
 
 // emptyTree: what a checkout without a commit is compared to

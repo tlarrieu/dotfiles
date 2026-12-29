@@ -71,7 +71,7 @@ func focusKey(r *board.Row, tab int) string {
 
 func (m *model) focused() bool {
 	t := m.shownTab()
-	return m.full() && (t == tabDiff || t == tabPending) && m.focusTab != "" && m.focusTab == m.hunkTab()
+	return m.full() && codeTab(t) && m.focusTab != "" && m.focusTab == m.hunkTab()
 }
 
 func focusIndex(spans []fileSpan, path string) int {
@@ -175,7 +175,7 @@ func (m *model) focusOn(r *board.Row, tab int, lines []string, stops []stop, mar
 		out = append(out, lines[f.bottom+1:]...)
 	}
 	m.drawnSpans, m.drawnHunks = m.paneFiles, m.paneHunks
-	if tab == tabDiff || tab == tabPending {
+	if codeTab(tab) {
 		var in []stop
 		for _, s := range stops {
 			if s.from >= f.top && s.from <= f.bottom {
@@ -312,7 +312,7 @@ func (m *model) pickFile(r *board.Row) {
 		return
 	}
 	focused := m.focused()
-	if t := m.shownTab(); !focused && t != tabDiff && t != tabPending {
+	if t := m.shownTab(); !focused && !codeTab(t) {
 		if !slices.Contains(m.tabOrder(r), tabDiff) {
 			m.say("ctrl+t picks a file of a diff: none here")
 			return

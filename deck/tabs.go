@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"slices"
 
 	"deck/board"
@@ -13,8 +14,17 @@ func (m *model) tabOrder(r *board.Row) []int {
 	if m.jobsShown(r) { // never landed on
 		out = append(out, tabJobs)
 	}
-	slices.Sort(out)
+	slices.SortFunc(out, func(a, b int) int { return cmp.Compare(tabPlace(a), tabPlace(b)) })
 	return out
+}
+
+// tabPlace: the Uncommitted tab right after the Agent one, its latest go; the
+// others as numbered (kept on disk: not renumbered)
+func tabPlace(t int) float64 {
+	if t == tabUncommitted {
+		return tabAgent + 0.5
+	}
+	return float64(t)
 }
 
 // r's tabs, in the order its task wants them
@@ -25,6 +35,9 @@ func (m *model) tabPriority(r *board.Row) []int {
 	var out []int
 	if m.agentTabShown(r) {
 		out = append(out, tabAgent)
+	}
+	if m.uncommittedShown(r) {
+		out = append(out, tabUncommitted)
 	}
 	if m.pendingShown(r) {
 		out = append(out, tabPending)
@@ -131,7 +144,7 @@ func ticketTalkWaits(d *ticketDetail) bool {
 }
 
 // tabKeys: each tab's key: the picker's digits (bépo's too), $ for the Agent
-// tab. Its glyph: the digit in a circle (md has no $ circle).
+// tab; none for the Uncommitted one. Its glyph: the digit in a circle (md has no $ circle).
 var tabKeys = map[int]pickDigitKey{
 	tabMain:     {pickDigits[0].digit, pickDigits[0].bepo, "󰲠"},
 	tabActivity: {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"},

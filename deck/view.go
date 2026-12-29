@@ -259,7 +259,7 @@ func tabPill(tab int, name string, on, keys bool) string {
 	} else {
 		text = style.Render(mark + name)
 	}
-	if key, ok := tabKeys[tab]; ok && keys { // the Jobs tab: none
+	if key, ok := tabKeys[tab]; ok && keys { // the Jobs, Uncommitted tabs: none
 		text = style.Bold(false).Faint(true).Render(key.glyph+" ") + text // two cells wide: its space styled with it
 	}
 	switch {
@@ -838,7 +838,7 @@ func (m *model) notRefreshed(r *board.Row) string {
 		if d := m.diffs[diffKey(r)]; d != nil {
 			f = &d.fetched
 		}
-	case tabPending:
+	case tabPending, tabUncommitted:
 		if d := m.pendingOf(r); d != nil {
 			f = &d.fetched
 		}
@@ -2113,6 +2113,8 @@ func (m *model) viewDetail(width int) string {
 			count = m.diffCount(r)
 		case tabPending:
 			count = m.pendingCount(r)
+		case tabUncommitted:
+			count = m.uncommittedCount(r)
 		case tabJobs:
 			count = m.jobsCount(r)
 		}
@@ -2148,6 +2150,8 @@ func (m *model) viewDetail(width int) string {
 		content = m.diffContent(r, inner)
 	case tab == tabPending:
 		content = m.pendingContent(r, inner)
+	case tab == tabUncommitted:
+		content = m.uncommittedContent(r, inner)
 	case tab == tabJobs:
 		content = m.jobsContent(r, inner)
 	case !fetched && d != nil && d.err != "":
@@ -2160,7 +2164,7 @@ func (m *model) viewDetail(width int) string {
 		content = m.tabStops(r.Key, tab, inner, func() ([]string, []stop) { return activityStops(d, inner, m.now, m.lookSince, m.talkOpen()) })
 	}
 	join := tab == tabMain
-	return box.Render(m.paneBody(tabs, m.rowHead(r, inner), join, content, tab == tabAgent, tab == tabDiff || tab == tabPending, inner, h))
+	return box.Render(m.paneBody(tabs, m.rowHead(r, inner), join, content, tab == tabAgent, codeTab(tab), inner, h))
 }
 
 // overviewTab: a card joined to the pane's head

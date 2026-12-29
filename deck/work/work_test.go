@@ -177,6 +177,10 @@ func TestWorkPending(t *testing.T) {
 		!strings.Contains(out, "+++ b/new.txt") {
 		t.Errorf("pending, pushed:\n%s", out)
 	}
+	_, latest, ok := strings.Cut(out, "\n# uncommitted\n")
+	if !ok || !strings.Contains(latest, " c\n+d\n") || strings.Contains(latest, "+c") || !strings.Contains(latest, "+++ b/new.txt") {
+		t.Errorf("what's uncommitted, alone:\n%s", out)
+	}
 	git("checkout", "-qb", "fresh")
 	if out := pending(); !strings.HasPrefix(out, "# base unpushed\n") || !strings.Contains(out, "+c\n") {
 		t.Errorf("never pushed:\n%s", out)
@@ -187,7 +191,13 @@ func TestWorkPending(t *testing.T) {
 	if out := pending(); !strings.HasPrefix(out, "# base whole\n") || !strings.Contains(out, "+z\n") {
 		t.Errorf("the default branch, uncommitted:\n%s", out)
 	}
+	if out := pending(); !strings.HasSuffix(out, "\n# all uncommitted") || strings.Contains(out, "# uncommitted") {
+		t.Errorf("no commit pending:\n%s", out)
+	}
 	git("commit", "-qam", "ahead")
+	if out := pending(); strings.Contains(out, "uncommitted") && !strings.Contains(out, "new.txt") {
+		t.Errorf("all committed:\n%s", out)
+	}
 	write("a.txt", "a\nz\ny\n")
 	out = pending()
 	if code, err := Diff(context.Background(), filepath.Join(dir, "w")); err != nil || !strings.Contains(out, "+z\n+y\n") ||

@@ -17,7 +17,7 @@ import (
 // jumpHunk: dir 1 on, -1 back; 2, -2: the last, the first. Within a file:
 // ctrl+n, ctrl+p go file to file.
 func (m *model) jumpHunk(dir int) {
-	if t := m.shownTab(); t != tabDiff && t != tabPending {
+	if t := m.shownTab(); !codeTab(t) {
 		return
 	}
 	m.hunkJump = dir
@@ -107,6 +107,9 @@ func hunkArrow(lines []string, start, at int) []string {
 	return lines
 }
 
+// codeTab: whether t shows a diff
+func codeTab(t int) bool { return t == tabDiff || t == tabPending || t == tabUncommitted }
+
 // diffBuilt: built again only when what it's drawn from changes: a large one
 // takes 100ms, held j would pile up.
 func (m *model) diffBuilt(r *board.Row, tab, width int, d *rowDiff, threads []thread, view codeView) []string {
@@ -117,7 +120,7 @@ func (m *model) diffBuilt(r *board.Row, tab, width int, d *rowDiff, threads []th
 		m.tabCache.marks = marks
 		return lines, stops
 	})
-	if tab == tabDiff || tab == tabPending { // the Pending tab's: notes
+	if codeTab(tab) { // the Pending tab's: notes
 		m.paneStops = stops
 	}
 	marks := m.tabCache.marks

@@ -321,7 +321,7 @@ func TestSearchPending(t *testing.T) {
 	m.focusFiles.file = filepath.Join(t.TempDir(), "code-focus")
 	r := localWork(t, m, s, searchDiff(), "unpushed")
 	showTab(m, tabPending)
-	m.workNotes = map[string][]*workNote{notesKey(r): {
+	m.workNotes = map[string][]*workNote{m.notesKey(r): {
 		{id: 1, path: "b.rb", first: lineRef{"RIGHT", 2}, last: lineRef{"RIGHT", 2}, text: "Rename this needle"},
 		{id: 2, path: "b_spec.rb", first: lineRef{"RIGHT", 9}, last: lineRef{"RIGHT", 9}, text: "No needle here", outdated: true,
 			code: []diffLine{{'+', 9, "a needle gone", false, 0}}},
