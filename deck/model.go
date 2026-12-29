@@ -109,9 +109,11 @@ type model struct {
 	hiddenDone  map[string]int
 	hiddenTaken map[string]int
 	hiddenAway  map[string]int
-	awayMatch   int                                  // those of every section, matching the filter
-	archived    map[string]archive.Entry             // by archiveKey
-	away        map[*board.Row]bool                  // see awayRows
+	awayMatch   int                      // those of every section, matching the filter
+	archived    map[string]archive.Entry // by archiveKey
+	away        map[*board.Row]bool      // see awayRows
+	groups      map[*board.Row]string    // the archive's rows, by what they're archived with
+	groupNamed  map[string]*archivedGroup
 	missing     map[string]time.Time                 // those archived told no more, since when
 	saveArchive func(map[string]archive.Entry) error // nil: not kept
 	// The view ge was typed in, where I was there
@@ -529,10 +531,12 @@ func (m *model) list(hold bool) {
 	var away []*board.Row
 	t := tie(m.rows)
 	m.away = m.awayRows(t)
+	if m.mode == archiveMode {
+		shown = m.groupUp(t, func(r *board.Row) bool { return typed.match(r.Search) })
+	}
 	for _, r := range m.rows {
 		if m.mode == archiveMode {
-			shown[r] = m.put(r) && t.main[archiveKey(r)] == r && typed.match(r.Search)
-			continue
+			break
 		}
 		ok := (m.mode == projectsMode) == (r.Group == board.Projects) &&
 			(m.mode != nextMode || r.NeedsMe || r.Leaving > 0 && r.Level.Lit()) && (m.mode != projectsMode || !ticketOf(r, "me")) &&
@@ -561,8 +565,10 @@ func (m *model) list(hold bool) {
 			}
 		}
 	}
-	for _, r := range away {
-		if !shown[r] {
+	told := map[string]bool{}
+	for _, r := range away { // a group once
+		if with := m.archived[archiveKey(r)].With; !shown[r] && !told[with] {
+			told[with] = true
 			m.awayMatch++
 			m.hiddenAway[m.sectionKey(r)]++
 		}
@@ -820,7 +826,7 @@ func (m *model) keepHeld(key string, at int, sec string) {
 // below: whether r is listed under the row of that key (the views of rows
 // on their own: none is)
 func (m *model) below(r *board.Row, key string) bool {
-	if m.flat() {
+	if m.flat() || m.mode == archiveMode {
 		return false
 	}
 	for p := r.Parent; p != nil; p = p.Parent {
@@ -947,7 +953,7 @@ func (m *model) detailShown() bool {
 func (m *model) edit(k string, r *board.Row) tea.Cmd {
 	switch {
 	case k == "e":
-		if archiveKey(r) == "" && r.Twin == nil {
+		if archiveKey(r) == "" && r.Twin == nil && m.mode != archiveMode {
 			return nil
 		}
 		return m.archive(r)

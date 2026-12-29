@@ -157,6 +157,78 @@ func (m *model) archivedWith(t ties, r *board.Row) []*board.Row {
 	return out
 }
 
+// archivedGroup: those archived together, back together: what ge draws as one
+// tree
+type archivedGroup struct {
+	at, until time.Time // until: the first of them due
+	mine      bool
+	top       *board.Row // the first listed
+}
+
+// groupOf: what r's archived with (With), or there for ("": listed still)
+func (m *model) groupOf(t ties, r *board.Row) string {
+	switch e, ok := m.archived[archiveKey(r)]; {
+	case ok:
+		return e.With
+	case !m.away[r]:
+	case over(r) != nil:
+		for _, p := range t.joined[over(r)] {
+			if with := m.groupOf(t, p); with != "" {
+				return with
+			}
+		}
+	case r.Parent != nil:
+		return m.groupOf(t, r.Parent)
+	}
+	return ""
+}
+
+// inArchive: a ticket once, by its stages' row when it has one; what's under it
+// with it
+func (m *model) inArchive(t ties, r *board.Row) bool {
+	switch {
+	case m.put(r):
+		return t.main[archiveKey(r)] == r
+	case m.groupOf(t, r) == "" || r.Group == board.Projects && ticketOf(r, "me"):
+		return false
+	}
+	return over(r) != nil || m.inArchive(t, r.Parent)
+}
+
+// groupUp: the archive's rows, whole trees of those the filter matches
+func (m *model) groupUp(t ties, match func(*board.Row) bool) map[*board.Row]bool {
+	m.groups, m.groupNamed = map[*board.Row]string{}, map[string]*archivedGroup{}
+	matched, pulls, shown := map[string]bool{}, map[string]bool{}, map[*board.Row]bool{}
+	for _, r := range m.rows {
+		if !m.inArchive(t, r) {
+			continue
+		}
+		with := m.groupOf(t, r)
+		m.groups[r] = with
+		matched[with] = matched[with] || match(r)
+		g := m.groupNamed[with]
+		if g == nil {
+			g = &archivedGroup{mine: rowMine(r)}
+			m.groupNamed[with] = g
+		}
+		e, ok := m.archived[archiveKey(r)]
+		if !ok {
+			continue
+		}
+		g.at = e.At
+		if !e.Until.IsZero() && (g.until.IsZero() || e.Until.Before(g.until)) {
+			g.until = e.Until
+		}
+		if prRow(r) && !pulls[with] { // whose work it is, over whose ticket
+			pulls[with], g.mine = true, rowMine(r)
+		}
+	}
+	for r, with := range m.groups {
+		shown[r] = matched[with]
+	}
+	return shown
+}
+
 func rowMine(r *board.Row) bool {
 	if r.Ticket != nil {
 		return r.Ticket.Assignee == "me"
@@ -196,10 +268,10 @@ func (t ties) unpushed(r *board.Row) bool {
 
 // archive: e; on one archived: back
 func (m *model) archive(r *board.Row) tea.Cmd {
-	if m.put(r) {
-		return m.unarchive(r)
-	}
 	t := tie(m.rows)
+	if m.put(r) || m.mode == archiveMode {
+		return m.unarchive(r, m.groupOf(t, r))
+	}
 	rows := m.archivedWith(t, r)
 	for i, x := range rows {
 		if main := t.main[archiveKey(x)]; main != nil { // the projects' one tells less
@@ -323,19 +395,28 @@ func (m *model) hush(r *board.Row, rows []*board.Row) tea.Cmd {
 	})
 }
 
-func (m *model) unarchive(r *board.Row) tea.Cmd {
-	t, with := tie(m.rows), m.archived[archiveKey(r)].With
+// unarchive: r's whole group
+func (m *model) unarchive(r *board.Row, with string) tea.Cmd {
+	t := tie(m.rows)
 	reviews := false
+	var others []string
 	for key, e := range m.archived {
 		if e.With == with {
 			delete(m.archived, key)
 			x := t.main[key]
 			reviews = reviews || x != nil && x.Ticket == nil && !rowMine(x)
+			if x != nil && x.Label() != r.Label() {
+				others = append(others, x.Label())
+			}
 		}
 	}
 	m.keepArchive()
 	m.relistPast()
-	m.say("%s: back on the list", r.Label())
+	said := r.Label() + " back on the list"
+	if slices.Sort(others); len(others) > 0 {
+		said += ", " + strings.Join(others, ", ") + " with it"
+	}
+	m.say("%s", said)
 	if !reviews {
 		return nil
 	}
@@ -455,31 +536,44 @@ const (
 	archivedOthers = "Others'"
 )
 
-func archiveSection(r *board.Row) string {
-	if rowMine(r) {
+func (m *model) archiveSection(r *board.Row) string {
+	if g := m.groupNamed[m.groups[r]]; g != nil && g.mine {
 		return archivedMine
 	}
 	return archivedOthers
 }
 
-// byArchived: mine first, the latest first, each with those archived with it
+// byArchived: mine first, the latest first, a group's in the board's order
 func (m *model) byArchived(rows []*board.Row) {
 	slices.SortStableFunc(rows, func(a, b *board.Row) int {
-		x, y := m.archived[archiveKey(a)], m.archived[archiveKey(b)]
-		return cmp.Or(b2i(rowMine(b))-b2i(rowMine(a)), y.At.Compare(x.At), strings.Compare(x.With, y.With),
-			b2i(archiveKey(b) == y.With)-b2i(archiveKey(a) == x.With))
+		x, y := m.groupNamed[m.groups[a]], m.groupNamed[m.groups[b]]
+		return cmp.Or(b2i(y.mine)-b2i(x.mine), y.at.Compare(x.at), strings.Compare(m.groups[a], m.groups[b]))
 	})
+	for _, r := range rows {
+		if g := m.groupNamed[m.groups[r]]; g.top == nil {
+			g.top = r
+		}
+	}
 }
 
-// timeOf: a row's time column; archived: when it's back, since when it is
+func (m *model) treeTop(r *board.Row) bool {
+	g := m.groupNamed[m.groups[r]] // nil: back meanwhile, the cursor on it
+	return g != nil && g.top == r
+}
+
+// timeOf: a row's time column; in the archive, a tree's first row's alone: when
+// it's back, since when it's there
 func (m *model) timeOf(r *board.Row) string {
-	e, ok := m.archived[archiveKey(r)]
-	if m.mode != archiveMode || !ok {
+	if m.mode != archiveMode {
 		return when(r, m.now)
 	}
-	since := board.Span(m.now.Sub(e.At), false, false)
-	if e.Until.IsZero() {
+	if !m.treeTop(r) {
+		return ""
+	}
+	g := m.groupNamed[m.groups[r]]
+	since := board.Span(m.now.Sub(g.at), false, false)
+	if g.until.IsZero() {
 		return since
 	}
-	return "back " + e.Until.Format("15:04") + " · " + since
+	return "back " + g.until.Format("15:04") + " · " + since
 }

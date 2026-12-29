@@ -76,7 +76,7 @@ func TestArchive(t *testing.T) {
 	m.refilter()
 
 	press(m, "g", "e")
-	if m.mode != archiveMode || len(m.visible) != 1 || m.selected().Key != archivedKey {
+	if m.mode != archiveMode || len(m.visible) != 2 || m.selected().Key != archivedKey || m.treeOver(m.visible[1]) != m.selected() { // its issue under it
 		t.Fatalf("mode %v, %d there", m.mode, len(m.visible))
 	}
 	view := ansi.Strip(m.viewList(140))
@@ -84,7 +84,7 @@ func TestArchive(t *testing.T) {
 	if strings.Contains(view, "Mine") {
 		t.Errorf("none of mine:\n%s", view)
 	}
-	press(m, "e")
+	press(m, "j", "e") // from its issue
 	if len(m.visible) != 0 || len(m.archived) != 0 {
 		t.Error("not back")
 	}
@@ -259,6 +259,7 @@ func joinedRows() (ticket, sub, one, two *board.Row) {
 		return &board.Row{Key: "pr:o/api#" + itoa(n), Group: board.Iterate, Stage: board.StOpen, Repo: "o/api", Number: n, Title: "Change " + itoa(n), Review: "REVIEW_REQUIRED", NeedsMe: true}
 	}
 	one, two = pr(1), pr(2)
+	two.Search = "change 2"
 	one.Joined, two.Joined, one.Shares, two.Shares = one, one, true, true
 	row := func(id string, under *board.Row) *board.Row {
 		return &board.Row{Key: board.TicketKey(id), Group: board.Iterate, Stage: board.StOpen, Project: id, Title: "T " + id, Child: true, Parent: under,
@@ -305,12 +306,51 @@ func TestArchiveTree(t *testing.T) {
 	pickKey(t, m, "linear:X-1")
 	press(m, "e")
 	listed(m)
+	wantIn(t, ansi.Strip(m.viewList(140)), "1 archived · ge")
 	press(m, "g", "e")
 	listed(m, "X-1", "X-2", "#1", "#2")
+	if n := strings.Count(ansi.Strip(m.viewList(140)), "back 06:00"); n != 1 {
+		t.Errorf("a tree's time told %d times", n)
+	}
+	for i, want := range []bool{false, true, true, true} {
+		if over := m.treeOver(m.visible[i]) == m.visible[0]; over != want {
+			t.Errorf("%s: under X-1 %v", m.visible[i].Label(), over)
+		}
+	}
+	m.filter.SetValue("change 2")
+	m.refilter()
+	listed(m, "X-1", "X-2", "#1", "#2")
+	m.filter.SetValue("")
+	m.refilter()
+	pickKey(t, m, "linear:X-2") // any of them: all back
 	press(m, "e")
 	listed(m)
+	wantIn(t, m.note, "X-2 back on the list, #1, #2, X-1 with it")
 	press(m, "g", "e")
 	listed(m, "X-1", "X-2", "#1", "#2")
+
+	rowOf(t, m, "linear:X-1").Spoken = m.now.Unix() // back, the cursor there
+	again(m)
+	m.View()
+	if len(m.archived) != 0 {
+		t.Error("someone's word: archived still")
+	}
+
+	// Archived one by one: a tree each
+	m, _ = open()
+	pickKey(t, m, "pr:o/api#1")
+	press(m, "e")
+	m.now = m.now.Add(time.Minute)
+	pickKey(t, m, "pr:o/api#2")
+	press(m, "e")
+	press(m, "g", "e")
+	listed(m, "X-1", "X-2", "#2", "#1")
+	if m.treeOver(m.visible[3]) != nil || m.treeOver(m.visible[2]) != m.visible[0] {
+		t.Error("the one archived alone drawn with the others")
+	}
+	pickKey(t, m, "pr:o/api#2")
+	press(m, "e")
+	listed(m, "#1")
 
 	m, rows = open()
 	pickKey(t, m, "linear:X-1")

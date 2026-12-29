@@ -1579,7 +1579,7 @@ const (
 	archiveMode
 )
 
-func (m *model) flat() bool { return m.mode == nextMode || m.mode == archiveMode }
+func (m *model) flat() bool { return m.mode == nextMode }
 
 type section struct{ key, glyph, name string }
 
@@ -1593,7 +1593,7 @@ func (m *model) sectionKey(r *board.Row) string {
 	case nextMode:
 		return levelWords[r.Level]
 	case archiveMode:
-		return archiveSection(r)
+		return m.archiveSection(r)
 	}
 	return groupNames[sectionOf(r)]
 }
@@ -1766,7 +1766,7 @@ type join struct {
 // belongs, away from the others
 func (m *model) joinUp() {
 	m.joins, m.nests = map[*board.Row]*join{}, map[*board.Row]bool{}
-	if !m.flat() {
+	if !m.flat() && m.mode != archiveMode { // a stack's: each archived on its own
 		in := map[*board.Row]bool{}
 		for _, r := range m.visible {
 			in[r] = true
@@ -1799,6 +1799,23 @@ func (m *model) hung(r *board.Row) bool { return m.nests[r] && !r.Shares }
 
 // treeOver: what r is drawn under: its parent, but in a join or a stack
 func (m *model) treeOver(r *board.Row) *board.Row {
+	p := m.anyOver(r)
+	if m.mode != archiveMode || p == nil {
+		return p
+	}
+	in := p
+	if j := m.joins[r.Joined]; j != nil && j.over == p {
+		in = j.first
+	} else if r.Parent != nil && m.joins[r.Parent.Joined] != nil && m.joins[r.Parent.Joined].over == p {
+		in = m.joins[r.Parent.Joined].first
+	}
+	if m.groups[in] != m.groups[r] || m.groups[r] == "" { // a tree: those archived together alone
+		return nil
+	}
+	return p
+}
+
+func (m *model) anyOver(r *board.Row) *board.Row {
 	if m.torn(r) {
 		return m.parentOf(r)
 	}
@@ -1894,7 +1911,7 @@ func (m *model) viewList(width int) string {
 		// n: its rows, counted; a closed ticket shown faded isn't open.
 		n, open := 0, 0
 		for _, r := range m.visible {
-			if m.sectionKey(r) == sec.key && (m.flat() || m.parentOf(r) == nil) {
+			if m.sectionKey(r) == sec.key && (m.flat() || m.mode == archiveMode && m.treeTop(r) || m.mode != archiveMode && m.parentOf(r) == nil) {
 				n++
 				if !closedTicket(r) {
 					open++
