@@ -47,15 +47,15 @@ func TestLiveText(t *testing.T) {
 	}
 	v := events(m, l, wire.Event{Kind: wire.Delta, Text: "The light"}, wire.Event{Kind: wire.Delta, Text: "house \x1b[31mstood"},
 		wire.Event{Kind: wire.Delta, Text: "SUBAGENT", Parent: "t1"})
-	if !strings.Contains(v, "● The lighthouse [31mstood") || strings.Count(v, gPrompt+" Tell me") != 1 || strings.Contains(v, "SUBAGENT") {
+	if !strings.Contains(v, "\uf5ee The lighthouse [31mstood") || strings.Count(v, gPrompt+" Tell me") != 1 || strings.Contains(v, "SUBAGENT") {
 		t.Errorf("writing:\n%s", v)
 	}
 	v = events(m, l, wire.Event{Kind: wire.Message, Text: "The lighthouse stood."}, wire.Event{Kind: wire.Delta, Text: "Then"})
-	if !strings.Contains(v, "● The lighthouse stood.") || !strings.Contains(v, "● Then") {
+	if !strings.Contains(v, "\uf5ee The lighthouse stood.") || !strings.Contains(v, "\uf5ee Then") {
 		t.Errorf("whole, the next begun:\n%s", v)
 	}
 	m.Update(transcriptMsg{session: "1", size: 9, end: 9, appended: true, entries: []transcript.Entry{{Kind: transcript.Text, Text: "The lighthouse stood."}}})
-	if v = screen(m); strings.Count(v, "The lighthouse stood.") != 1 || !strings.Contains(v, "● Then") {
+	if v = screen(m); strings.Count(v, "The lighthouse stood.") != 1 || !strings.Contains(v, "\uf5ee Then") {
 		t.Errorf("read since:\n%s", v)
 	}
 	// (told after its transcript was read with it: not twice)
@@ -77,7 +77,7 @@ func TestLiveText(t *testing.T) {
 func TestLiveFirst(t *testing.T) {
 	m, _, l := liveModel(t)
 	m.logs["1"] = &agentLog{waiting: true}
-	if v := events(m, l, wire.Event{Kind: wire.Delta, Text: "Hello"}); !strings.Contains(v, "● Hello") || strings.Contains(v, "Nothing said yet") {
+	if v := events(m, l, wire.Event{Kind: wire.Delta, Text: "Hello"}); !strings.Contains(v, "\uf5ee Hello") || strings.Contains(v, "Nothing said yet") {
 		t.Errorf("first words:\n%s", v)
 	}
 }
@@ -232,7 +232,7 @@ func TestScrollHeldAsItGrows(t *testing.T) {
 		v := screen(m)
 		var out []string
 		for _, s := range strings.Split(v, "\n") {
-			if i := strings.Index(s, "● line "); i >= 0 {
+			if i := strings.Index(s, "\uf5ee line "); i >= 0 {
 				out = append(out, strings.TrimRight(s[i:], " │"))
 			}
 		}
@@ -281,7 +281,7 @@ func TestScrollHeldAsItGrows(t *testing.T) {
 	m.detailEdge(true)
 	m.View()
 	read(transcript.Entry{Kind: transcript.Text, Text: "The end"})
-	if v := screen(m); !strings.Contains(v, "● The end") || m.scroll != 0 {
+	if v := screen(m); !strings.Contains(v, "\uf5ee The end") || m.scroll != 0 {
 		t.Errorf("at its end, not following (scroll %d)", m.scroll)
 	}
 	if n := len(m.logs["1"].entries); n != keepEntries {

@@ -132,15 +132,16 @@ type runLine struct {
 
 func runLines(entries []transcript.Entry) []runLine {
 	var out []runLine
-	for _, e := range entries {
+	for at, e := range entries {
 		switch e.Kind {
 		case transcript.Tool:
+			rest := toolRest(toolTied(entries, at))
 			r, what := toolCall(e)
 			for i, l := range untabbed(what) {
 				if i == 0 {
-					out = append(out, runLine{green.Render("● "), "    ", e.Name + " " + l, dim, len(e.Name)})
+					out = append(out, runLine{toolLead(toolTied(entries, at)), rest, e.Name + " " + l, dim, len(e.Name)})
 				} else {
-					out = append(out, runLine{"    ", "    ", l, dim, 0})
+					out = append(out, runLine{rest, rest, l, dim, 0})
 				}
 			}
 			for _, c := range changesAsked(r) {
@@ -148,7 +149,7 @@ func runLines(entries []transcript.Entry) []runLine {
 				if strings.HasPrefix(c, "+") {
 					style = green
 				}
-				out = append(out, runLine{"    ", "      ", c, style, 0})
+				out = append(out, runLine{rest, rest + "  ", c, style, 0})
 			}
 		case transcript.Result:
 			style := dim
@@ -156,11 +157,11 @@ func runLines(entries []transcript.Entry) []runLine {
 				style = red
 			}
 			for i, l := range foldLines(e.Text, 0, true) {
-				lead := "    "
+				lead := "   "
 				if i == 0 {
-					lead = dim.Render("  ⎿ ")
+					lead = green.Render(gLinkLast + " ")
 				}
-				out = append(out, runLine{lead, "    ", l, style, 0})
+				out = append(out, runLine{lead, "   ", l, style, 0})
 			}
 			out = append(out, runLine{})
 		case transcript.Output:

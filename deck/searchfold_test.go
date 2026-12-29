@@ -60,14 +60,14 @@ func TestSearchFolds(t *testing.T) {
 	press(m, "g", "g", "é")
 	typed(m, "needle")
 	press(m, "enter")
-	if got := s.here(m); got != "● first needle" || len(s.hits) != 8 {
+	if got := s.here(m); got != "\uf5ee first needle" || len(s.hits) != 8 {
 		t.Fatalf("on %q, of %d", got, len(s.hits))
 	}
 	if s.open != "" {
 		t.Fatalf("unfolded with nothing in it gone to: %q", s.open)
 	}
 	folded := len(s.lines)
-	for i, want := range []string{"row 40 needle", "row 50 far", "+ needle := 2", "+ needles(needle)", "+ needles(needle)", "● second needle", "needle", "● first needle"} {
+	for i, want := range []string{"row 40 needle", "row 50 far", "+ needle := 2", "+ needles(needle)", "+ needles(needle)", "\uf5ee second needle", "needle", "\uf5ee first needle"} {
 		press(m, "n")
 		got := s.here(m)
 		if !strings.HasPrefix(got, want) && !(i == 1 && strings.Contains(got, "needle")) {
@@ -88,7 +88,7 @@ func TestSearchFolds(t *testing.T) {
 		}
 	}
 	press(m, "N", "N")
-	if got := s.here(m); got != "● second needle" {
+	if got := s.here(m); got != "\uf5ee second needle" {
 		t.Errorf("NN: on %q", got)
 	}
 	press(m, "N")

@@ -1125,7 +1125,7 @@ func TestToolsFolded(t *testing.T) {
 		e(transcript.Tool, "Grep", "TODO", false), e(transcript.Result, "", "x.go:1", false),
 	}, 80)
 	got := strings.Join(uncopied(lines), "\n")
-	if want := "● Ran 2 commands, read 1 file, used 1 tool, 1 failed · h to show"; !strings.Contains(got, want) {
+	if want := "\uf5ee Ran 2 commands, read 1 file, used 1 tool, 1 failed · h to show"; !strings.Contains(got, want) {
 		t.Errorf("no %q in:\n%s", want, got)
 	}
 	if strings.Contains(got, "make") || strings.Contains(got, "boom") {
@@ -2796,15 +2796,15 @@ func TestTranscriptCards(t *testing.T) {
 	}, 30))
 	want := strings.Join([]string{
 		"╭────────────────────────────╮",
-		"│ ● resumed                  │",
+		"│ \uf5ee resumed                  │",
 		"╰────────────────────────────╯",
 		"╭────────────────────────────╮",
 		"│ " + gPrompt + " first                    │",
 		"├────────────────────────────┤",
-		"│ ● an answer                │",
+		"│ \uf5ee an answer                │",
 		"│                            │",
-		"│ ● Grep TODO                │",
-		"│   ⎿ x.go:1                 │",
+		"│ \uf5f6 Grep TODO                │",
+		"│ ╰─ x.go:1                  │",
 		"╰────────────────────────────╯",
 		"╭────────────────────────────╮",
 		"│ " + gPrompt + " second                   │",

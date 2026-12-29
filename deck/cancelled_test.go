@@ -45,7 +45,7 @@ func TestPromptCancelled(t *testing.T) {
 // Live text under a prompt alone: past a rule, as its answer
 func TestPromptThenLive(t *testing.T) {
 	turn := []string{gPrompt + " Fix it"}
-	if got := withLive(turn, []string{"● Back"}); strings.Join(got, "|") != turn[0]+"|"+cardRule+"|● Back" {
+	if got := withLive(turn, []string{"\uf5ee Back"}); strings.Join(got, "|") != turn[0]+"|"+cardRule+"|\uf5ee Back" {
 		t.Errorf("%q", got)
 	}
 }

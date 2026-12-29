@@ -460,7 +460,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 					failed := red.Render(fmt.Sprintf(", %d failed", failed)) + hintTools()
 					line = cut(line, max(width-2-w(failed), 1)) + failed
 				}
-				out = append(out, green.Render("● ")+cut(line, max(width-2, 1)), "")
+				out = append(out, green.Render(gBullet+" ")+cut(line, max(width-2, 1)), "")
 				calls = append(calls, [2]int{start, len(out)})
 				i = end - 1
 				continue
@@ -475,7 +475,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			hang(bold.Render(gPrompt+" "), "  ", said)
 			out = append(out, cardRule)
 		case transcript.Text:
-			hang(plain().Render("● "), "  ", markdownCopied(e.Text, width-2, plain()))
+			hang(plain().Render(gBullet+" "), "  ", markdownCopied(e.Text, width-2, plain()))
 			out = append(out, "")
 		case transcript.Output:
 			for _, l := range foldLines(e.Text, outputLines, open) {
@@ -483,11 +483,12 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			}
 			out = append(out, "")
 		case transcript.Tool:
+			tied := toolTied(entries, i)
 			if open {
-				out = append(out, openTool(e, width)...)
+				out = append(out, openTool(e, tied, width)...)
 				break
 			}
-			head := green.Render("● ") + bold.Render(e.Name)
+			head := toolLead(tied) + bold.Render(e.Name)
 			if e.Text != "" {
 				head += " " + cutCopied(e.Text, max(width-w(head)-1, 1), dim)
 			}
@@ -501,12 +502,12 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 				var lines []string
 				for _, l := range foldLines(e.Text, resultLines, e.Error) {
 					if e.Error {
-						lines = append(lines, wrapCopied(l, max(width-4, 1), style)...)
+						lines = append(lines, wrapCopied(l, max(width-3, 1), style)...)
 					} else {
-						lines = append(lines, cutCopied(l, max(width-4, 1), style))
+						lines = append(lines, cutCopied(l, max(width-3, 1), style))
 					}
 				}
-				hang(dim.Render("  ⎿ "), "    ", lines)
+				hang(green.Render(gLinkLast+" "), "   ", lines)
 				out = append(out, "")
 				break
 			}
@@ -514,9 +515,9 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			if first == "" {
 				first = "(nothing)"
 			}
-			out = append(out, dim.Render("  ⎿ ")+cutCopied(first, max(width-4, 1), style))
+			out = append(out, green.Render(gLinkLast+" ")+cutCopied(first, max(width-3, 1), style))
 			if e.Lines > 1 {
-				out = append(out, dim.Render(fmt.Sprintf("    … +%d lines", e.Lines-1))+hintTools())
+				out = append(out, dim.Render(fmt.Sprintf("   … +%d lines", e.Lines-1))+hintTools())
 			}
 			out = append(out, "")
 		case transcript.Compacted:
@@ -627,8 +628,11 @@ func softened(s string) string {
 		return faint(s)
 	}
 	dot := ""
-	if rest, ok := strings.CutPrefix(s, green.Render("● ")); ok {
-		dot, s = green.Faint(true).Render("● "), rest
+	for _, lead := range []string{gBullet + " ", gBulletTie + " ", gLinkLast + " ", toolBar} {
+		if rest, ok := strings.CutPrefix(s, green.Render(lead)); ok {
+			dot, s = green.Faint(true).Render(lead), rest
+			break
+		}
 	}
 	return dot + toned(strings.ReplaceAll(s, "\x1b[2m", ""), soft)
 }

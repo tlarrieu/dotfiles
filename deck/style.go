@@ -74,6 +74,10 @@ const (
 	gOngoing    = "󰅐" // md clock outline
 	// A row under another it links to (a checkout, a ticket, an issue),
 	// drawn as a tree: gLinkLast ends a unit
+	// kitty's own drawings, as its box's: a dot, one the line of a gLinkLast
+	// under it joins. Escaped: no font shows them
+	gBullet    = "\uf5ee"
+	gBulletTie = "\uf5f6"
 	gLinkFirst = "╭─" // the first of the tickets pull requests share
 	gLinkTee   = "├─"
 	gLinkLast  = "╰─"

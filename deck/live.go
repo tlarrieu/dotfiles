@@ -288,7 +288,7 @@ func (m *model) liveLines(session string, width int) []string {
 			for j, line := range markdownCopied(p, max(width-2, 1), plain()) {
 				lead := "  "
 				if j == 0 {
-					lead = "● "
+					lead = gBullet + " "
 				}
 				l.lines = append(l.lines, plain().Render(lead)+line)
 			}

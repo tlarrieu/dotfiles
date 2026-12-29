@@ -38,20 +38,42 @@ func untabbed(text string) []string {
 	return strings.Split(strings.ReplaceAll(text, "\t", "    "), "\n")
 }
 
-func openTool(e transcript.Entry, width int) []string {
+// toolBar: down a call's lines, from its bullet to its result
+const toolBar = "│  "
+
+// toolTied: whether entries[i], a call, has its result under it
+func toolTied(entries []transcript.Entry, i int) bool {
+	return i+1 < len(entries) && entries[i+1].Kind == transcript.Result
+}
+
+func toolLead(tied bool) string {
+	if tied {
+		return green.Render(gBulletTie + " ")
+	}
+	return green.Render(gBullet + " ")
+}
+
+func toolRest(tied bool) string {
+	if tied {
+		return green.Render(toolBar)
+	}
+	return "   "
+}
+
+func openTool(e transcript.Entry, tied bool, width int) []string {
 	r, what := toolCall(e)
 	lines := untabbed(what)
-	out := []string{green.Render("● ") + bold.Render(e.Name) + " " + cutCopied(lines[0], max(width-3-w(e.Name), 1), dim)}
+	out := []string{toolLead(tied) + bold.Render(e.Name) + " " + cutCopied(lines[0], max(width-3-w(e.Name), 1), dim)}
 	for _, l := range lines[1:] {
-		for _, part := range wrapCopied(l, max(width-4, 1), dim) {
-			out = append(out, "    "+part)
+		for _, part := range wrapCopied(l, max(width-3, 1), dim) {
+			out = append(out, toolRest(tied)+part)
 		}
 	}
-	more, _ := restAsked(r, max(width-4, 1), false)
-	change, _ := changeAsked(r, max(width-4, 1), false)
+	more, _ := restAsked(r, max(width-3, 1), false)
+	change, _ := changeAsked(r, max(width-3, 1), false)
 	for _, l := range append(more, change...) {
 		if l != "" {
-			out = append(out, "    "+l)
+			out = append(out, toolRest(tied)+l)
 		}
 	}
 	return out

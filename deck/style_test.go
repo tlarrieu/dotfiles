@@ -27,6 +27,8 @@ func TestGlyphsPinned(t *testing.T) {
 	}{
 		{"gSuccess", gSuccess, 0xF05E1},
 		{"gNvim", gNvim, 0xF36F},
+		{"gBullet", gBullet, 0xF5EE},
+		{"gBulletTie", gBulletTie, 0xF5F6},
 		{"gSearch", gSearch, 0xF0349},
 		{"gMention", gMention, 0xF0065},
 		{"gCommit", gCommit, 0xEAFC},

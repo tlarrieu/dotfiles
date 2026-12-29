@@ -189,7 +189,7 @@ func TestToolsOpen(t *testing.T) {
 		t.Error("its input's escapes kept")
 	}
 	v = ansi.Strip(v)
-	wantIn(t, v, "● Bash make \\", "all", "⎿ built", "… +9 lines", "● Edit /x.go", "- was", "+ now", "⎿ Updated")
+	wantIn(t, v, "\uf5f6 Bash make \\", "all", "╰─ built", "… +9 lines", "\uf5f6 Edit /x.go", "- was", "+ now", "╰─ Updated")
 	press(m, "h")
 	if v := screen(m); strings.Contains(v, "- was") {
 		t.Error("not folded again")

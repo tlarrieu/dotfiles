@@ -792,7 +792,7 @@ func TestPromptPinnedInPane(t *testing.T) {
 	}
 	v, lines, at := view("Done")
 	if !strings.Contains(lines[at+1], "╰───┴─") || !strings.Contains(lines[at+2], "╭──") || !strings.Contains(lines[at+3], gPrompt+" Round") ||
-		!strings.Contains(lines[at+4], "├──") || !strings.Contains(lines[at+5], "● Done") {
+		!strings.Contains(lines[at+4], "├──") || !strings.Contains(lines[at+5], "\uf5ee Done") {
 		t.Errorf("not on its card:\n%s", v)
 	}
 	v, lines, at = view(strings.Repeat("A line\n\n", 60) + "The end")
@@ -822,7 +822,7 @@ func TestPromptJump(t *testing.T) {
 			lines[i] = strings.TrimSpace(lines[i])
 		}
 		at := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, gPrompt+" "+p) })
-		return at > 0 && strings.HasPrefix(lines[at-1], "╭") && strings.HasPrefix(lines[at+1], "├") && strings.Contains(lines[at+2], "● A line")
+		return at > 0 && strings.HasPrefix(lines[at-1], "╭") && strings.HasPrefix(lines[at+1], "├") && strings.Contains(lines[at+2], "\uf5ee A line")
 	}
 	if !strings.Contains(screen(m), "End of Third") {
 		t.Fatalf("not at its end:\n%s", screen(m))
