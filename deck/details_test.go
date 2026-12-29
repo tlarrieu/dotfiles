@@ -213,8 +213,8 @@ func TestChildDetails(t *testing.T) {
 
 }
 
-// Pushes by the same author, close in time, share a card, each on its line;
-// apart, cards apart. A force-push has no stop.
+// Pushes by the same author, close in time, share an event, each a branch under it;
+// apart, events apart. A force-push has no stop.
 func TestDiscussionPushes(t *testing.T) {
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
 	d := &detail{Comments: []comment{{ID: "c1", Author: "dave", Body: "Between the pushes", At: now.Add(-2 * time.Hour)}},
@@ -226,11 +226,34 @@ func TestDiscussionPushes(t *testing.T) {
 		}}
 	lines, stops := discussionStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
-	inOrder(t, v, gCommit+"  ada pushed 2 commits · 2h ago", "├", "aaa1111  Start it", "bbb2222  Test it", "╰",
-		"dave commented", "Between the pushes", gForcePush+"  ada force-pushed bbb2222 → ccc3333", "╰",
-		gCommit+"  ada pushed a commit · 1h ago", "ddd4444  Fix it")
+	inOrder(t, v, gCommit+"  ada pushed 2 commits · 2h ago", "\n  ├─ aaa1111 Start it", "\n  ╰─ bbb2222 Test it", "╭",
+		"dave commented", "Between the pushes", gForcePush+"  ada force-pushed bbb2222 → ccc3333", "\n\n",
+		gCommit+"  ada pushed a commit · 1h ago", "\n  ╰─ ddd4444 Fix it")
 	if len(stops) != 1 || stops[0].key != "c1" {
 		t.Errorf("stops: %+v", stops)
+	}
+}
+
+// A force-push has the commits it brought under it, whoever wrote them; not
+// those from before, nor any once a later one replaced them.
+func TestDiscussionForcePushes(t *testing.T) {
+	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	ago := func(minutes int) time.Time { return now.Add(-time.Duration(minutes) * time.Minute) }
+	d := &detail{History: []pushed{
+		{Kind: "commit", Oid: "aaa1111", Headline: "Start it", Author: "ada", At: ago(300)},
+		{Kind: "force", Oid: "eee5555", Before: "fff6666", Author: "ada", At: ago(240)},
+		{Kind: "commit", Oid: "bbb2222", Headline: "Test it", Author: "dave", At: ago(181)},
+		{Kind: "commit", Oid: "ccc3333", Headline: "Fix it", Author: "ada", At: ago(181)},
+		{Kind: "force", Oid: "ccc3333", Before: "eee5555", Author: "ada", At: ago(180)},
+		{Kind: "commit", Oid: "ddd4444", Headline: "Name it", Author: "ada", At: ago(179)},
+	}}
+	lines, _ := discussionStops(d, 80, now, time.Time{}, "")
+	v := plainText(lines)
+	inOrder(t, v, "ada pushed a commit · 5h ago", "\n  ╰─ aaa1111 Start it", "force-pushed fff6666 → eee5555 · 4h ago\n\n",
+		"ada force-pushed eee5555 → ccc3333 · 3h ago", "\n  ├─ bbb2222 Test it", "\n  ╰─ ccc3333 Fix it",
+		"ada pushed a commit", "\n  ╰─ ddd4444 Name it")
+	if strings.Contains(v, "╭") || strings.Count(v, "\n\n") != 3 {
+		t.Errorf("not 4 events, unboxed:\n%s", v)
 	}
 }
 

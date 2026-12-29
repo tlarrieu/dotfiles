@@ -20,6 +20,7 @@ type card struct {
 	mine  bool
 	stops []stop
 	dash  bool // mine, awaiting GitHub's answer: dashed
+	bare  bool // no box around it
 }
 
 // discussionStops: the tab's stops, one per comment. seen: my last look at
@@ -117,7 +118,16 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 	})
 	var out []string
 	var stops []stop
-	for _, c := range cards {
+	for i, c := range cards {
+		if c.bare {
+			if i > 0 && cards[i-1].bare { // no borders to part them
+				out = append(out, "")
+			}
+			for _, l := range c.lines {
+				out = append(out, "  "+l) // in line with the boxes' text
+			}
+			continue
+		}
 		stops = append(stops, boxed(c.stops, len(out))...)
 		box := cardBox(c.lines, width)
 		if c.dash {
@@ -152,29 +162,39 @@ const pushGap = 10 * time.Minute
 // pushCards: no stops: nothing to answer.
 func pushCards(history []pushed, inner int, now time.Time) []card {
 	var cards []card
+	add := func(glyph, author, said string, at time.Time, commits []pushed) {
+		c := card{at: at, bare: true, lines: []string{cut(dim.Render(glyph+" ")+" "+authorName(author, false)+" "+said+dim.Render(since(at, now)), inner)}}
+		for i, p := range commits {
+			mark := gLinkTee
+			if i == len(commits)-1 {
+				mark = gLinkLast
+			}
+			c.lines = append(c.lines, cut(cardLine.Render(mark)+" "+dim.Render(p.Oid)+" "+p.Headline, inner))
+		}
+		cards = append(cards, c)
+	}
 	var run []pushed
 	flush := func() {
 		if len(run) == 0 {
 			return
 		}
-		last := run[len(run)-1]
 		said := "pushed a commit"
 		if len(run) > 1 {
 			said = fmt.Sprintf("pushed %d commits", len(run))
 		}
-		lines := []string{cut(dim.Render(gCommit+" ")+" "+authorName(last.Author, false)+" "+dim.Render(said)+dim.Render(since(last.At, now)), inner), cardRule}
-		for _, c := range run {
-			lines = append(lines, cut(dim.Render(c.Oid)+"  "+c.Headline, inner))
-		}
-		cards, run = append(cards, card{at: last.At, lines: lines}), nil
+		last := run[len(run)-1]
+		add(gCommit, last.Author, dim.Render(said), last.At, run)
+		run = nil
 	}
-	for _, h := range history {
-		if h.Kind == "force" {
+	for i := 0; i < len(history); i++ {
+		if end := forcedBy(history, i); end >= 0 {
 			flush()
-			line := dim.Render(gForcePush+" ") + " " + authorName(h.Author, false) + " " + dim.Render("force-pushed ") + h.Before + dim.Render(" → ") + h.Oid + dim.Render(since(h.At, now))
-			cards = append(cards, card{at: h.At, lines: []string{cut(line, inner)}})
+			h := history[end]
+			add(gForcePush, h.Author, dim.Render("force-pushed ")+h.Before+dim.Render(" → ")+h.Oid, h.At, history[i:end])
+			i = end
 			continue
 		}
+		h := history[i]
 		if len(run) > 0 && (run[0].Author != h.Author || h.At.Sub(run[len(run)-1].At) > pushGap) {
 			flush()
 		}
@@ -182,6 +202,22 @@ func pushCards(history []pushed, inner int, now time.Time) []card {
 	}
 	flush()
 	return cards
+}
+
+// forcedBy: the force-push that brought the commits from history[from] on,
+// itself if it's one; -1: none. GitHub lists them before it, the last its new
+// head, and drops those a later one replaced. Whoever their authors: a rebase
+// keeps them, but commits anew, all at once.
+func forcedBy(history []pushed, from int) int {
+	for i := from; i < len(history); i++ {
+		switch h := history[i]; {
+		case h.Kind == "force" && (i == from || history[i-1].Oid == h.Oid):
+			return i
+		case h.Kind == "force", i > from && h.At.Sub(history[i-1].At) > pushGap:
+			return -1
+		}
+	}
+	return -1
 }
 
 // beginsMin: a first line shorter than this (a bot's "Suggestion [Backend
