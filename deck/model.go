@@ -1158,6 +1158,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, fetchCode()
 	case codeMsg:
 		gotCode(msg)
+		return m, fetchCode() // those wanted meanwhile
 	case nextMsg:
 		return m, m.goNext(msg.top)
 	case picMsg:

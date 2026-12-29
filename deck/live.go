@@ -285,7 +285,13 @@ func (m *model) liveLines(session string, width int) []string {
 			if i > 0 {
 				l.lines = append(l.lines, "")
 			}
-			for j, line := range markdownCopied(p, max(width-2, 1), plain()) {
+			said := func() []string { return markdownCopied(p, max(width-2, 1), plain()) }
+			if i >= len(l.said) { // not cached: another text each time
+				said = func() []string {
+					return renderMarkdown(p, codeAt{copied: true, writing: true}, max(width-2, 1), plain())
+				}
+			}
+			for j, line := range said() {
 				lead := "  "
 				if j == 0 {
 					lead = gBullet + " "

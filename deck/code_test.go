@@ -9,6 +9,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
+
+	"deck/agentd/wire"
 )
 
 // As is until neovim answers; in its fence's language, else the thread's
@@ -112,9 +114,11 @@ func TestCodeBack(t *testing.T) {
 // Neovim failing on a block (its batch's colors lost): the diffs'
 // backgrounds kept still, told apart
 func TestGotCodeBacksOnFailure(t *testing.T) {
-	on, added, removed, lines := codes.on, codes.added, codes.removed, codes.lines
-	defer func() { codes.on, codes.added, codes.removed, codes.lines = on, added, removed, lines }()
-	codes.on, codes.lines = true, map[codeKey][]string{}
+	on, added, removed, lines, used := codes.on, codes.added, codes.removed, codes.lines, codes.used
+	defer func() {
+		codes.on, codes.added, codes.removed, codes.lines, codes.used = on, added, removed, lines, used
+	}()
+	codes.on, codes.lines, codes.used = true, map[codeKey][]string{}, map[codeKey]int{}
 	codes.added, codes.removed = lipgloss.NewStyle(), lipgloss.NewStyle()
 	gotCode(codeMsg{keys: []codeKey{{"x.rb", "a"}}, lines: nil, added: "#c8d1c5", removed: "#e2bccb"})
 	if codes.added.GetBackground() != lipgloss.Color("#c8d1c5") || codes.removed.GetBackground() != lipgloss.Color("#e2bccb") {
@@ -122,5 +126,84 @@ func TestGotCodeBacksOnFailure(t *testing.T) {
 	}
 	if len(codes.lines) != 0 {
 		t.Error("a failed block kept")
+	}
+}
+
+// A reply being written: its code colored once its block is whole, not at each
+// piece of it (a neovim each)
+func TestCodeWritten(t *testing.T) {
+	m, _, l := liveModel(t)
+	colorsOn(t, termenv.TrueColor)
+	startCode()
+	t.Cleanup(func() { codes.on = false; clear(mdCache) })
+	asked := 0
+	write := func(text string) {
+		t.Helper()
+		for _, r := range text {
+			events(m, l, wire.Event{Kind: wire.Delta, Text: string(r)})
+			if fetchCode() != nil {
+				asked++
+				gotCode(codeMsg{keys: []codeKey{{"go", "x := 1\ny := 2"}}, lines: [][]string{{"EX", "WHY"}}})
+			}
+		}
+	}
+	events(m, l, wire.Event{Kind: wire.State, State: "running"})
+	for _, open := range []string{"Look:\n\n```diff\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-x\n+y\n", "```go\nx := 1\ny := 2\n"} {
+		events(m, l, wire.Event{Kind: wire.Prompt, Text: "again"}, wire.Event{Kind: wire.Delta, Text: ""})
+		if write(open); asked != 0 {
+			t.Fatalf("asked %d times, still being written: %q", asked, open)
+		}
+	}
+	if v := screen(m); !strings.Contains(v, "y := 2") {
+		t.Errorf("not shown meanwhile:\n%s", v)
+	}
+	if write("```\n\nThere, that's it"); asked != 1 {
+		t.Errorf("asked %d times, once whole", asked)
+	}
+	if v := screen(m); !strings.Contains(v, "WHY") {
+		t.Errorf("not colored:\n%s", v)
+	}
+}
+
+// One neovim at a time, the blocks wanted meanwhile asked together after it
+func TestCodeOneAtATime(t *testing.T) {
+	colorsOn(t, termenv.TrueColor)
+	startCode()
+	t.Cleanup(func() { codes.on = false; clear(mdCache) })
+	codeColored("go", "a")
+	if fetchCode() == nil {
+		t.Fatal("not asked")
+	}
+	codeColored("go", "b")
+	codeColored("go", "c")
+	if fetchCode() != nil {
+		t.Error("another at once")
+	}
+	if gotCode(codeMsg{keys: []codeKey{{"go", "a"}}}); fetchCode() == nil || len(codes.wanted) != 0 { // failed, even
+		t.Error("the others not asked after it")
+	}
+}
+
+// Past codesMax, those no longer drawn forgotten, to be asked again; those on
+// screen never
+func TestCodeForgotten(t *testing.T) {
+	colorsOn(t, termenv.TrueColor)
+	startCode()
+	t.Cleanup(func() { codes.on = false; clear(mdCache) })
+	var keys []codeKey
+	var lines [][]string
+	for i := range codesMax + 1 {
+		keys, lines = append(keys, codeKey{"go", itoa(i)}), append(lines, []string{"C"})
+	}
+	gotCode(codeMsg{keys: keys, lines: lines})
+	for range 3 {
+		codeColored("go", "0")
+		gotCode(codeMsg{})
+	}
+	if codeColored("go", "0") == nil || len(codes.lines) != 1 {
+		t.Errorf("%d kept, the one on screen: %v", len(codes.lines), codes.lines[keys[0]])
+	}
+	if codeColored("go", "1") != nil || !codes.wanted[keys[1]] {
+		t.Error("one forgotten not asked again")
 	}
 }

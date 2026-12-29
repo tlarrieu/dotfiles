@@ -45,6 +45,7 @@ func markdown(s string, width int, base lipgloss.Style) []string {
 type codeAt struct {
 	file, lines string
 	copied      bool // its lines marked for a copy
+	writing     bool // still being written: a fence not closed yet isn't colored, its text another each time
 }
 
 func markdownIn(s string, at codeAt, width int, base lipgloss.Style) []string {
@@ -300,12 +301,15 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 			// it'd replace (those told), then those it'd put there
 			mark, prefix, style, lang := m[1], dim.Inherit(base).Render("│ "), code, m[2]
 			var block []string
+			closed := false
 			for i++; i < len(lines); i++ {
 				if c := strings.TrimSpace(lines[i]); strings.HasPrefix(c, mark[:3]) && strings.Trim(c, mark[:1]) == "" {
+					closed = true
 					break
 				}
 				block = append(block, lines[i])
 			}
+			colors := closed || !at.writing
 			if lang == "suggestion" {
 				var diff []diffLine
 				if at.lines != "" {
@@ -322,6 +326,9 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 			}
 			if lang == "diff" || lang == "patch" {
 				diff, file := fencedDiff(block)
+				if !colors {
+					file = ""
+				}
 				texts, margin := lineTexts(diff), b2i(codeCols(diff, false).margin)
 				for k, l := range diffBlock(diff, cmp.Or(file, at.file), width, base) {
 					if at.copied {
@@ -348,7 +355,10 @@ func mdBlocks(lines []string, at codeAt, width int, base lipgloss.Style) []strin
 				}
 				return onBack(codeBack, margin+codeMark(k, whole)+shown, w(margin)+room)
 			}
-			colored := codeColored(cmp.Or(lang, at.file), strings.Join(block, "\n"))
+			var colored []string
+			if colors {
+				colored = codeColored(cmp.Or(lang, at.file), strings.Join(block, "\n"))
+			}
 			for k, l := range block {
 				if colored != nil {
 					out = append(out, prefix+fill(k, cut(colored[k], room)))

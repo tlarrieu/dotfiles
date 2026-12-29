@@ -33,11 +33,19 @@ var codes struct {
 	lines  map[codeKey][]string // colored, by block
 	wanted map[codeKey]bool
 	asked  map[codeKey]bool // asked (under way, or failed: not again)
+	busy   bool             // neovim at work: the next ones wait, asked together
+	// used: the round each colored one was last drawn in (a round: an answer)
+	used  map[codeKey]int
+	round int
 	// added, removed: a diff's lines' backgrounds, neovim's, none until it
 	// answers
 	added, removed lipgloss.Style
 	wake           func()
 }
+
+// codesMax: past it, those not drawn lately are forgotten. Never those on
+// screen: each answer has them drawn anew, and they'd be asked for ever
+const codesMax = 1024
 
 type codeWantedMsg struct{}
 
@@ -52,6 +60,7 @@ type codeMsg struct {
 func startCode() {
 	codes.on = true
 	codes.lines, codes.wanted, codes.asked = map[codeKey][]string{}, map[codeKey]bool{}, map[codeKey]bool{}
+	codes.used, codes.round, codes.busy = map[codeKey]int{}, 0, false
 }
 
 // forgetCode: the old palette's colors forgotten (neovim's light or dark
@@ -60,6 +69,7 @@ func forgetCode() {
 	if codes.on {
 		clear(codes.lines)
 		clear(codes.asked)
+		clear(codes.used)
 		codes.added, codes.removed = lipgloss.NewStyle(), lipgloss.NewStyle()
 	}
 }
@@ -72,6 +82,7 @@ func codeColored(lang, text string) []string {
 	}
 	key := codeKey{lang, text}
 	if lines, ok := codes.lines[key]; ok {
+		codes.used[key] = codes.round
 		return lines
 	}
 	if !codes.asked[key] && !codes.wanted[key] {
@@ -83,8 +94,9 @@ func codeColored(lang, text string) []string {
 	return nil
 }
 
+// fetchCode: one neovim at a time
 func fetchCode() tea.Cmd {
-	if !codes.on || len(codes.wanted) == 0 {
+	if !codes.on || codes.busy || len(codes.wanted) == 0 {
 		return nil
 	}
 	var keys []codeKey
@@ -93,6 +105,7 @@ func fetchCode() tea.Cmd {
 		codes.asked[k] = true
 	}
 	clear(codes.wanted)
+	codes.busy = true
 	return func() tea.Msg {
 		out, err := colorCode(keys)
 		if err != nil { // its blocks as is: the diffs' backgrounds asked alone, still
@@ -105,6 +118,7 @@ func fetchCode() tea.Cmd {
 
 // gotCode: neovim's colors kept; the renders made without them forgotten
 func gotCode(msg codeMsg) {
+	codes.busy = false
 	if !codes.on {
 		return
 	}
@@ -117,10 +131,25 @@ func gotCode(msg codeMsg) {
 	}
 	for i, k := range msg.keys {
 		if want := strings.Count(k.text, "\n") + 1; len(msg.lines[i]) == want { // else: as is
-			codes.lines[k] = msg.lines[i]
+			codes.lines[k], codes.used[k] = msg.lines[i], codes.round
+			delete(codes.asked, k)
 		}
 	}
 	clear(mdCache)
+	forgetOldCode()
+	codes.round++
+}
+
+func forgetOldCode() {
+	if len(codes.lines) <= codesMax {
+		return
+	}
+	for k := range codes.lines {
+		if codes.used[k] < codes.round-1 {
+			delete(codes.lines, k)
+			delete(codes.used, k)
+		}
+	}
 }
 
 type colored struct {
