@@ -19,9 +19,10 @@ type card struct {
 	lines []string
 	mine  bool
 	stops []stop
-	dash  bool // mine, awaiting GitHub's answer: dashed
-	bare  bool // no box around it
-	tied  bool // bare, a dot before it, a line from there to the next one tied
+	dash  bool   // mine, awaiting GitHub's answer: dashed
+	bare  bool   // no box around it
+	mark  string // tied: its glyph, over two cells, in line with the comments'
+	tied  bool   // bare, a dot after its mark, a line from there to the next one tied
 }
 
 // activityStops: the tab's stops, one per comment. seen: my last look at
@@ -129,14 +130,14 @@ func drawnCards(cards []card, width int) (out []string, stops []stop) {
 			after, before := c.tied && i > 0 && cards[i-1].tied, c.tied && i+1 < len(cards) && cards[i+1].tied
 			switch {
 			case after:
-				out = append(out, "  "+dim.Render("│"))
+				out = append(out, "     "+cardLine.Render("│"))
 			case i > 0 && cards[i-1].bare: // no borders to part them
 				out = append(out, "")
 			}
 			lead := "  " // in line with the boxes' text
 			if c.tied {
 				dot := map[[2]bool]string{{false, false}: gBullet, {false, true}: gBulletTie, {true, false}: gBulletLast, {true, true}: gBulletOn}
-				lead += dim.Render(dot[[2]bool{after, before}]) + " "
+				lead += c.mark + " " + cardLine.Render(dot[[2]bool{after, before}]) + " "
 			}
 			for _, l := range c.lines {
 				out = append(out, lead+l)
@@ -176,7 +177,7 @@ func eventCard(mark, said string, at time.Time, under []string, inner int, now t
 		if i == len(under)-1 {
 			mark = gLinkLast
 		}
-		c.lines = append(c.lines, cut(dim.Render(mark+gBulletEnd)+" "+l, inner))
+		c.lines = append(c.lines, cut(cardLine.Render(mark+gBulletEnd)+" "+l, inner))
 	}
 	return c
 }
@@ -197,7 +198,7 @@ func pushCards(history []pushed, inner int, now time.Time) []card {
 		if len(under) > 0 {
 			dot = gBulletTie
 		}
-		cards = append(cards, eventCard(dim.Render(dot+" "), authorName(author, false)+" "+said, at, under, inner, now))
+		cards = append(cards, eventCard(cardLine.Render(dot+" "), authorName(author, false)+" "+said, at, under, inner, now))
 	}
 	var run []pushed
 	flush := func() {

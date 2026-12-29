@@ -464,8 +464,8 @@ func eventCards(d *ticketDetail, prs map[string]string, page string, inner int, 
 			words[0] = lower(words[0][:1]) + words[0][1:]
 			said = authorName(e.By, false) + " " + eventSaid(words, link)
 		}
-		c := eventCard(mark, said, e.At, nil, max(inner-2, 1), now) // its dot before it
-		c.tied = true
+		c := eventCard("", said, e.At, nil, max(inner-5, 1), now) // its mark and dot before it
+		c.mark, c.tied = mark, true
 		cards = append(cards, c)
 	}
 	return cards
