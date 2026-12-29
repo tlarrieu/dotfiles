@@ -38,10 +38,10 @@ func untabbed(text string) []string {
 	return strings.Split(strings.ReplaceAll(text, "\t", "    "), "\n")
 }
 
-// toolBar: down a call's lines, from its bullet to its result
+// toolBar: down a call's lines, from its bullet to its result, and on to the next one's
 const toolBar = "│  "
 
-// toolTied: whether entries[i], a call, has its result under it
+// toolTied: whether entries[i], a call or a result, has a result under it
 func toolTied(entries []transcript.Entry, i int) bool {
 	return i+1 < len(entries) && entries[i+1].Kind == transcript.Result
 }
@@ -58,6 +58,23 @@ func toolRest(tied bool) string {
 		return green.Render(toolBar)
 	}
 	return "   "
+}
+
+// resultLead: a result's first line's, its others': calls made at once have
+// their results in a row, one line down them all
+func resultLead(entries []transcript.Entry, i int) (first, rest string) {
+	if toolTied(entries, i) {
+		return green.Render(gLinkTee + " "), green.Render(toolBar)
+	}
+	return green.Render(gLinkLast + " "), "   "
+}
+
+// resultGap: the line between a result and what follows
+func resultGap(entries []transcript.Entry, i int) string {
+	if toolTied(entries, i) {
+		return green.Render(toolBar)
+	}
+	return ""
 }
 
 func openTool(e transcript.Entry, tied bool, width int) []string {

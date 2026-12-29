@@ -196,6 +196,28 @@ func TestToolsOpen(t *testing.T) {
 	}
 }
 
+// Calls made at once: one line down their results, unfolded by h or by the
+// search
+func TestResultsInARow(t *testing.T) {
+	entries := []transcript.Entry{{Kind: transcript.Tool, Name: "Bash", Text: "a", Input: `{"command":"a"}`},
+		{Kind: transcript.Tool, Name: "Bash", Text: "b", Input: `{"command":"b"}`},
+		{Kind: transcript.Result, Text: "one\ntwo", Lines: 2}, {Kind: transcript.Result, Text: "three\nfour", Lines: 2}}
+	want := gBullet + " Bash a\n" + gBulletTie + " Bash b\n├─ one\n│  two\n│\n╰─ three\n   four"
+	trimmed := func(lines []string) string {
+		for i, l := range lines {
+			lines[i] = strings.TrimRight(ansi.Strip(l), " ")
+		}
+		return strings.TrimSpace(strings.Join(lines, "\n"))
+	}
+	turns := turnsIn(entries, 60, turnsView{open: true})
+	if len(turns) != 1 || trimmed(turns[0]) != want {
+		t.Errorf("open: %q, want %q", turns, want)
+	}
+	if got := trimmed(runWhole(entries, 60)); got != want {
+		t.Errorf("found: %q, want %q", got, want)
+	}
+}
+
 // The hint unfolding a failure is dimmer than the rest of the line.
 func TestToolsHintDimmer(t *testing.T) {
 	wasSoft := soft

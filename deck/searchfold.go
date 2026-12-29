@@ -156,14 +156,13 @@ func runLines(entries []transcript.Entry) []runLine {
 			if e.Error {
 				style = red
 			}
-			for i, l := range foldLines(e.Text, 0, true) {
-				lead := "   "
-				if i == 0 {
-					lead = green.Render(gLinkLast + " ")
-				}
-				out = append(out, runLine{lead, "   ", l, style, 0})
+			lead, rest := resultLead(entries, at)
+			for _, l := range foldLines(e.Text, 0, true) {
+				out = append(out, runLine{lead, rest, l, style, 0})
+				lead = rest
 			}
-			out = append(out, runLine{})
+			gap := resultGap(entries, at)
+			out = append(out, runLine{lead: gap, rest: gap})
 		case transcript.Output:
 			for _, l := range foldLines(e.Text, 0, true) {
 				out = append(out, runLine{"  ", "  ", l, dim, 0})

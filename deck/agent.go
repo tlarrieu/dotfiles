@@ -498,6 +498,7 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 			if e.Error {
 				style = red
 			}
+			lead, rest := resultLead(entries, i)
 			if open {
 				var lines []string
 				for _, l := range foldLines(e.Text, resultLines, e.Error) {
@@ -507,19 +508,19 @@ func turnsIn(entries []transcript.Entry, width int, view turnsView) [][]string {
 						lines = append(lines, cutCopied(l, max(width-3, 1), style))
 					}
 				}
-				hang(green.Render(gLinkLast+" "), "   ", lines)
-				out = append(out, "")
+				hang(lead, rest, lines)
+				out = append(out, resultGap(entries, i))
 				break
 			}
 			first, _, _ := strings.Cut(strings.ReplaceAll(e.Text, "\t", "  "), "\n")
 			if first == "" {
 				first = "(nothing)"
 			}
-			out = append(out, green.Render(gLinkLast+" ")+cutCopied(first, max(width-3, 1), style))
+			out = append(out, lead+cutCopied(first, max(width-3, 1), style))
 			if e.Lines > 1 {
-				out = append(out, dim.Render(fmt.Sprintf("   … +%d lines", e.Lines-1))+hintTools())
+				out = append(out, rest+dim.Render(fmt.Sprintf("… +%d lines", e.Lines-1))+hintTools())
 			}
-			out = append(out, "")
+			out = append(out, resultGap(entries, i))
 		case transcript.Compacted:
 			out = append(out, dim.Render("— the context got compacted here —"), "")
 		}
@@ -628,7 +629,7 @@ func softened(s string) string {
 		return faint(s)
 	}
 	dot := ""
-	for _, lead := range []string{gBullet + " ", gBulletTie + " ", gLinkLast + " ", toolBar} {
+	for _, lead := range []string{gBullet + " ", gBulletTie + " ", gLinkLast + " ", gLinkTee + " ", toolBar} {
 		if rest, ok := strings.CutPrefix(s, green.Render(lead)); ok {
 			dot, s = green.Faint(true).Render(lead), rest
 			break

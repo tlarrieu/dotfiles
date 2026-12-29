@@ -59,7 +59,7 @@ type copied struct {
 
 // drawnLead: deck's own before a text unmarked: a tool's bullet, its result's
 // bend, a quote's bar
-var drawnLead = regexp.MustCompile("^(?:[" + gBullet + gBulletTie + "] |" + gLinkLast + " |" + toolBar + "|(?:▎ ?)+)")
+var drawnLead = regexp.MustCompile("^(?:[" + gBullet + gBulletTie + "] |" + gLinkLast + " |" + gLinkTee + " |" + toolBar + "|(?:▎ ?)+)")
 
 func copiedOf(line string) copied {
 	c := copied{at: -1, end: -1}
