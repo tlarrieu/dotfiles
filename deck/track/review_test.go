@@ -195,6 +195,10 @@ func TestReviewQueueListed(t *testing.T) {
 		theirs(5, bots(4), queuedAs(2, "QUEUED", "t")),
 		theirs(6, obj{"state": "MERGED"}),
 		theirs(7, approval, obj{"author": nil, "title": "Tab\there"}),
+		// Reviewed moments ago, the search not knowing yet
+		theirs(8, askedOf(obj{"login": "bob"}, hour), approval),
+		theirs(9, obj{"reviewRequests": nodes()}),
+		theirs(10, askedOf(ops, hour), approval),
 	}
 	r := w.run()
 	got := r.columns("number", "team", "position", "threads", "approved", "author", "title")

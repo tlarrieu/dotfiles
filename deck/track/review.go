@@ -101,16 +101,16 @@ func reviewQueue(t *T, args []string) int {
 	if errReq != nil || errRev != nil || errT != nil {
 		return t.Stale()
 	}
+	for _, t := range teams {
+		slugs = append(slugs, path.Base(t))
+	}
+	requested = slices.DeleteFunc(requested, func(p github.PR) bool { return answeredSince(&p, me, slugs) })
 	prs := requested
 	for _, p := range reviewed {
 		if !slices.ContainsFunc(requested, func(r github.PR) bool { return r.ID == p.ID }) && changedSince(&p, me) != nil {
 			p.Returned = true
 			prs = append(prs, p)
 		}
-	}
-
-	for _, t := range teams {
-		slugs = append(slugs, path.Base(t))
 	}
 
 	env := github.Env()
@@ -256,6 +256,24 @@ func reviewQueue(t *T, args []string) int {
 	KeepSeen(seenFile, kept)
 
 	return t.Publish(append([]string{reviewHeader}, rows...), "reviews::changed")
+}
+
+// answeredSince: no request of me or my teams left on it: the search lags
+// behind, listing one reviewed moments ago. Through a team not told as mine:
+// maybe asked still, unless I approved
+func answeredSince(p *github.PR, me string, slugs []string) bool {
+	maybe := false
+	for _, n := range p.ReviewRequests.Nodes {
+		switch r := n.RequestedReviewer; {
+		case r == nil || r.Login == nil && r.Slug == nil:
+			maybe = true
+		case r.Login != nil && *r.Login == me, r.Slug != nil && slices.Contains(slugs, *r.Slug):
+			return false
+		case r.Slug != nil:
+			maybe = true
+		}
+	}
+	return !maybe || approvedBy(p, me)
 }
 
 func approvedBy(p *github.PR, me string) bool {
