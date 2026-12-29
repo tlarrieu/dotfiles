@@ -168,9 +168,9 @@ func dashedBox(box []string) []string {
 }
 
 // eventCard: what happened, not said: a line, unboxed, what it's made of as
-// branches under its mark (a glyph, over two cells, or a dot)
+// branches under its mark (a glyph or a dot, the space after it too)
 func eventCard(mark, said string, at time.Time, under []string, inner int, now time.Time) card {
-	c := card{at: at, bare: true, lines: []string{cut(mark+" "+said+dim.Render(since(at, now)), inner)}}
+	c := card{at: at, bare: true, lines: []string{cut(mark+said+dim.Render(since(at, now)), inner)}}
 	for i, l := range under {
 		mark := gLinkTee
 		if i == len(under)-1 {
@@ -197,7 +197,7 @@ func pushCards(history []pushed, inner int, now time.Time) []card {
 		if len(under) > 0 {
 			dot = gBulletTie
 		}
-		cards = append(cards, eventCard(dim.Render(dot), authorName(author, false)+" "+said, at, under, inner, now))
+		cards = append(cards, eventCard(dim.Render(dot+" "), authorName(author, false)+" "+said, at, under, inner, now))
 	}
 	var run []pushed
 	flush := func() {
