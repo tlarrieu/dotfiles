@@ -106,8 +106,13 @@ func linearProjects(t *T, args []string) int {
 			rows = append(rows, found[i]...)
 		}
 		slices.SortStableFunc(rows, func(a, b []any) int { return strings.Compare(text(jq.At(a, 1)), text(jq.At(b, 1))) })
+		var keys []string
+		for _, s := range all {
+			keys = append(keys, s.by+":"+s.id)
+		}
 		for _, r := range rows {
 			if k := text(jq.At(r, 1)); !seen[k] {
+				onBoard(r, keys)
 				seen[k] = true
 				tickets = append(tickets, r)
 			}
@@ -348,9 +353,8 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 		}
 	}
 	var items []struct {
-		Open  any
-		Space any
-		Row   []any
+		Open any
+		Row  []any
 	}
 	if err := decodeJSON(answer, &items); err != nil {
 		return t.Stale()
@@ -358,7 +362,8 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 	var fresh []string
 	for _, i := range items {
 		row := ""
-		if jq.Truthy(i.Open) && slices.Contains(spaces, text(i.Space)) {
+		onBoard(i.Row, spaces)
+		if jq.Truthy(i.Open) && slices.Contains(spaces, text(jq.At(i.Row, 11))) {
 			if row, err = ticketLine(i.Row, map[string]any{}); err != nil {
 				return t.Stale()
 			}
@@ -369,6 +374,14 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 	_ = Replace(t.Cache, joinLines(patchRows(Lines(t.Cache), fresh)))
 	t.PrintCache()
 	return 0
+}
+
+// onBoard: a ticket in a project not mine: on its team's board, seen nowhere
+// else
+func onBoard(r []any, spaces []string) {
+	if team := jq.At(r, 17); team != nil && !slices.Contains(spaces, text(jq.At(r, 11))) {
+		r[11] = "team:" + text(team)
+	}
 }
 
 // ticketLine: cycles: each team's current one, by team id (null: none;

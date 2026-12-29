@@ -74,8 +74,9 @@ func TestLinearProjectsRows(t *testing.T) {
 		ticket("INV-3", on(8), obj{"cycleId": "c4", "labels": []string{"bug", "api"}, "estimate": 0}),
 		ticket("INV-4", obj{"updatedAt": ago(time.Hour)}, noOnes, obj{"statusType": "completed", "status": "Done", "teamId": "t1"}),
 		ticket("INV-7", on(4), obj{"statusType": "completed"}), // long ago
-		ticket("INV-5", on(6), inProject("p9")),                // in none of mine
-		ticket("INV-6", on(5), obj{"teamId": "t3"}),            // a sub-team's
+		ticket("INV-5", on(6), inProject("p9")),                // in a project not mine: on its team's board
+		ticket("INV-8", on(7), inProject("p9"), obj{"teamId": "t2"}),
+		ticket("INV-6", on(5), obj{"teamId": "t3"}), // a sub-team's
 	}
 	w.db["under"] = obj{"t1": []string{"t3"}}
 	r := w.fine(w.projects(), "all")
@@ -83,6 +84,7 @@ func TestLinearProjectsRows(t *testing.T) {
 		"project p1 Billing In Progress Core,Data project:p1", "project p2 Later Planned - project:p2", "team t1 Core - INV team:t1")
 	w.same("tickets, the last updated first", r.tickets("id", "space", "type", "assignee", "cycle", "labels", "estimate"),
 		"INV-4 team:t1 completed - no - -", "INV-2 project:p1 started Ada yes - -", "INV-3 team:t1 started me no bug,api 0",
+		"INV-5 team:t1 started me no - -",
 		"INV-1 project:p1 started me yes - -")
 }
 
@@ -107,9 +109,11 @@ func TestLinearProjectsPatched(t *testing.T) {
 	w.db["issues"] = []obj{in("INV-1", on(3)), in("INV-2", on(2))}
 	w.fine(w.projects(), "all")
 
-	w.db["issues"] = []obj{in("INV-1", on(3), obj{"status": "Blocked", "delegate": "Robot"}), in("INV-2", on(2), inProject("p9")), in("INV-3", on(4))}
+	w.db["issues"] = []obj{in("INV-1", on(3), obj{"status": "Blocked", "delegate": "Robot"}), in("INV-2", on(2), inProject("p9"), obj{"teamId": "t2"}), in("INV-3", on(4))}
 	w.same("one changed, one moved away, one new", w.fine(w.projects("--ticket", "INV-1", "INV-2", "INV-3"), "patched").tickets("id", "state", "cycle", "delegate"),
 		"INV-1 Blocked yes Robot", "INV-3 In Progress - -")
+	w.db["issues"] = []obj{in("INV-3", on(4), inProject("p9"))}
+	w.same("in a project not mine", w.fine(w.projects("--ticket", "INV-3"), "moved").tickets("id", "space"), "INV-1 project:p1", "INV-3 team:t1")
 	w.db["issues"] = []obj{in("INV-1", on(3), obj{"statusType": "completed"}), in("INV-3", obj{"updatedAt": ago(time.Hour), "statusType": "completed"})}
 	w.same("one done long ago, one lately", w.fine(w.projects("--ticket", "INV-1", "INV-3"), "done").tickets("id", "type"), "INV-3 completed")
 }

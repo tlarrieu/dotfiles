@@ -8,8 +8,8 @@ import (
 	"deck/source"
 )
 
-// Space: a Linear project of mine, or a team's board (its tickets in no
-// project).
+// Space: a Linear project of mine, or a team's board (its tickets in none of
+// these).
 type Space struct {
 	Key  string // project:<id>, team:<id>
 	ID   string

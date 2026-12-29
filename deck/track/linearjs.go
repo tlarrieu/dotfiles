@@ -159,8 +159,7 @@ const ticketJS = `async () => {
     const ids = IDS;SESSIONROW
     const [me, issues] = await Promise.all([whoami(), Promise.all(ids.map(id => issue(id)))]);
     const sessions = await sessionsOf(issues), since = Date.now() - CLOSED_SECONDS * 1000;
-    return issues.map(i => ({open: OPEN.includes(i.statusType) || Date.parse(i.updatedAt) >= since,
-      space: i.projectId ? "project:" + i.projectId : "team:" + i.teamId, row: rowOf(i, me.id, sessions[i.id])}));
+    return issues.map(i => ({open: OPEN.includes(i.statusType) || Date.parse(i.updatedAt) >= since, row: rowOf(i, me.id, sessions[i.id])}));
   }`
 
 const spacesJS = `async () => {
@@ -175,7 +174,7 @@ const spacesJS = `async () => {
 // (a call's rows: what its answer holds, packed)
 const pageJS = `async () => {
     const [me, by, id, space, state, start] = ARGS;SESSIONROW
-    const filter = {[by]: {$is: id}, statusType: {$is: state}, ...(by === "team" ? {project: {$is: "missing"}} : {}),
+    const filter = {[by]: {$is: id}, statusType: {$is: state},
       ...(OVER.includes(state) ? {updatedAt: {$after: "CLOSED_WITHIN"}} : {})};
     const rows = [];
     let next = start === "-" ? 0 : Number(start);

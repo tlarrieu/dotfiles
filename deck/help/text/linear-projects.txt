@@ -1,5 +1,5 @@
 The Linear projects I'm a member of, still under way (not completed nor
-canceled), and the boards of my teams (their tickets in no project), each
+canceled), and the boards of my teams (their tickets in none of these), each
 with its open tickets, whoever's (in triage, the backlog, to do, under
 way), and those closed (done, canceled, duplicate) updated within the
 week (see deck/track/projects.go), through the MCP portal (see deck/linear): deck's projects' view.
@@ -16,7 +16,7 @@ Output: tab separated records under a header naming their fields (see
   team     a team of mine, its board: id, title (its name), team (its
            key), space (team:<id>)
   ticket   an open ticket (or one closed lately), in the space of the first of those it's in
-           (its project's, else its team's board): updated (epoch), id
+           (its project's when mine, else its team's board): updated (epoch), id
            (API-123), title, state, type (triage, backlog, unstarted,
            started, completed, canceled, duplicate), priority (0 none, 1 urgent, 2 high, 3 medium, 4 low),
            estimate, due (YYYY-MM-DD), url, team (its name), project (its
