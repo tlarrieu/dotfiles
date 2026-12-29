@@ -187,6 +187,24 @@ func TestReviewChanged(t *testing.T) {
 	}
 }
 
+// A draft asked of me: listed, needing nothing yet; one of mine neither
+func TestReviewDraft(t *testing.T) {
+	in := Inputs{
+		Now:  time.Unix(1_800_000_000, 0),
+		Mine: records(mineHeader, tab("other", "o/api", "21", "-", "-", "1799990000", "5", "0", "-", "u", "q", "Mine", "-", "SUCCESS", "APPROVED", "0", "0", "b", "-", "-", "h", "yes", "-")),
+		Reviews: records(reviewHeader+"\tasked\tstate",
+			tab("1799000000", "o/api", "20", "bob", "5", "0", "u", "Early", "SUCCESS", "0", "0", "-", "-", "yes", "DRAFT"),
+			tab("1799000000", "o/api", "21", "bot", "5", "0", "u", "Mine", "SUCCESS", "0", "0", "-", "-", "yes", "DRAFT")),
+	}
+	rows := Build(in)
+	if r := find(t, rows, "pr:o/api#20"); r.NeedsMe || !r.Faded || r.Review != "DRAFT" || r.Tint != "" {
+		t.Errorf("asked: %+v", r)
+	}
+	if r := find(t, rows, "pr:o/api#21"); slices.Contains(r.Reasons, "asked") {
+		t.Errorf("mine: %q", r.Reasons)
+	}
+}
+
 // a review's agent, in its own detached worktree: on the review's row;
 // beside a checkout of mine, each under it.
 func TestReviewAgent(t *testing.T) {

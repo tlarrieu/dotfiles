@@ -2401,25 +2401,6 @@ func TestAcknowledgeTalk(t *testing.T) {
 	}
 }
 
-// Not pruned while GitHub's unreachable.
-func TestPruneAcked(t *testing.T) {
-	m, _ := demoModel(t)
-	m.ackedFile = filepath.Join(t.TempDir(), "acknowledged")
-	kept := "acme/api#4127\tIC_1\nacme/api#4120\tIC_2\n"
-	putFile(t, m.ackedFile, kept+"acme/api#9999\tIC_3\n")
-	m.status.Stale = "timed out · retrying"
-	_, cmd := m.Update(boardMsg{rows: m.rows, status: m.status})
-	drain(m, cmd)
-	if data, _ := os.ReadFile(m.ackedFile); !strings.Contains(string(data), "#9999") {
-		t.Fatalf("pruned, GitHub unreachable: %q", data)
-	}
-	_, cmd = m.Update(boardMsg{rows: m.rows, status: board.Status{}})
-	drain(m, cmd)
-	if data, _ := os.ReadFile(m.ackedFile); string(data) != kept {
-		t.Errorf("not pruned: %q", data)
-	}
-}
-
 // A late result does not replace a dialog opened meanwhile; it's told ready
 // instead.
 func TestLateDialog(t *testing.T) {

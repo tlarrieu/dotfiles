@@ -30,6 +30,12 @@ func TestChangedSince(t *testing.T) {
 		return `"latestReviews": {"nodes": [{"author": {"login": "someone"}, "submittedAt": "2026-11-01T00:00:00Z", "commit": {"oid": "zz"}},
 		  {"author": {"login": "pat"}, "submittedAt": "` + at + `", "commit": {"oid": "` + oid + `"}}]}`
 	}
+	approval := `, "latestOpinionatedReviews": {"nodes": [{"author": {"login": "pat"}, "state": "APPROVED"}]}`
+	approved := review("a1", "2026-12-01T12:00:00Z") + approval
+	thread := func(by, latest string, resolved bool) string {
+		return fmt.Sprintf(`, "reviewThreads": {"nodes": [{"isResolved": %t, "comments": {"nodes": [{"state": "SUBMITTED", "author": {"login": %q}}]},
+		  "latest": {"nodes": [{"id": %q}]}}]}`, resolved, by, latest)
+	}
 	for _, c := range []struct {
 		name, js, want string
 	}{
@@ -42,9 +48,14 @@ func TestChangedSince(t *testing.T) {
 		{"its commit gone: force-pushed", `{` + history + `, ` + review("gone", "2026-12-05T00:00:00Z") + `}`, "2026-12-05T00:00:00Z"},
 		{"approved", `{` + history + `, ` + review("a1", "2026-12-01T12:00:00Z") +
 			`, "latestOpinionatedReviews": {"nodes": [{"author": {"login": "pat"}, "state": "APPROVED"}]}}`, ""},
+		{"approved, a thread of mine open", `{` + history + `, ` + approved + thread("pat", "c", false) + `}`, "2026-12-02T10:00:00Z"},
+		{"approved, it resolved", `{` + history + `, ` + approved + thread("pat", "c", true) + `}`, ""},
+		{"approved, it acknowledged", `{` + history + `, ` + approved + thread("pat", "seen", false) + `}`, ""},
+		{"approved, someone else's open", `{` + history + `, ` + approved + thread("someone", "c", false) + `}`, ""},
+		{"approved on the last one, a thread of mine open", `{` + history + `, ` + review("d4", "2026-12-03T12:00:00Z") + approval + thread("pat", "c", false) + `}`, ""},
 		{"the last one", `{` + history + `, ` + review("d4", "2026-12-03T12:00:00Z") + `}`, ""},
 	} {
-		got := github.Deref(changedSince(pr(c.js), "pat"))
+		got := github.Deref(changedSince(pr(c.js), github.DetailsEnv{Acked: map[string]bool{"seen": true}}, "pat"))
 		if got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
@@ -209,6 +220,38 @@ func TestReviewQueueListed(t *testing.T) {
 	if len(r.told) != 2 {
 		t.Errorf("told of others than mine: %q", r.told)
 	}
+}
+
+// Approved, changed since, a thread of mine open: gone once acknowledged,
+// for good, till someone answers there
+func TestReviewQueueApprovedAcknowledged(t *testing.T) {
+	w := newReviewWorld(t)
+	w.fine(w.run(), "the first run")
+	thread := func(latest string) obj {
+		return obj{"latestOpinionatedReviews": nodes(obj{"author": obj{"login": "me"}, "state": "APPROVED"}),
+			"reviewThreads": nodes(obj{"comments": nodes(obj{"author": obj{"login": "me"}, "state": "SUBMITTED"}), "latest": nodes(obj{"id": latest})})}
+	}
+	w.reviewed = []obj{theirs(1, reviewedOn(ago(time.Hour)), thread("c1"))}
+	w.same("open", w.run().columns("number", "approved", "changed"), "1 yes yes")
+	write(t, github.AckedFile(), "acme/api#1\tc1\n")
+	w.same("acknowledged", w.run().columns("number"))
+	w.same("still", w.run().columns("number"))
+	w.reviewed = []obj{theirs(1, reviewedOn(ago(time.Hour)), thread("c2"))}
+	w.same("answered", w.run().columns("number"), "1")
+}
+
+// Asked of me by name alone, not notified till it's ready
+func TestReviewQueueDrafts(t *testing.T) {
+	w := newReviewWorld(t)
+	w.fine(w.run(), "the first run")
+	draft := obj{"isDraft": true}
+	old := askedOf(meAsked, ago(50*time.Hour))
+	w.requested = []obj{theirs(1, old, draft), theirs(2, askedOf(obj{"slug": "core"}, ago(time.Hour)), draft)}
+	w.same("listed", w.fine(w.run(), "drafts").columns("number", "team", "asked", "state"), "1 - yes DRAFT")
+	w.requested = []obj{theirs(1, old, obj{"timelineItems": nodes(
+		obj{"__typename": "ReviewRequestedEvent", "createdAt": ago(50 * time.Hour), "requestedReviewer": meAsked},
+		obj{"__typename": "ReadyForReviewEvent", "createdAt": ago(time.Minute)})})}
+	w.same("ready", w.fine(w.run(), "ready", reviewNotice("Review requested by", 1)).columns("number", "state"), "1 OPEN")
 }
 
 // The oldest first, from when it was asked of me, or ready since

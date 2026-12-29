@@ -616,8 +616,6 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 		}
 	}
 	file := AckedFile()
-	// Under its lock: deck rewrites it too, forgetting those no longer
-	// listed.
 	var said string
 	err := files.Locked(file+".lock", func() (err error) {
 		said, err = toggleAcked(file, fmt.Sprintf("%s#%d\t", repo, number), ids, threads)
@@ -626,21 +624,22 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 	return said, err
 }
 
+// ackedKept: the latest ones, a pull request listed or not: acknowledged, one
+// approved leaves the list, and would be back were they forgotten
+const ackedKept = 2000
+
 func toggleAcked(file, pr string, ids, threads []string) (string, error) {
 	if all := slices.Concat(ids, threads); len(all) > 0 {
-		f, err := os.OpenFile(file, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-		if err != nil {
+		old, err := os.ReadFile(file)
+		if err != nil && !os.IsNotExist(err) {
 			return "", err
 		}
-		var b strings.Builder
+		lines := slices.DeleteFunc(strings.Split(string(old), "\n"), func(l string) bool { return l == "" })
 		for _, id := range all {
-			b.WriteString(pr + id + "\n")
+			lines = append(lines, pr+id)
 		}
-		_, err = f.WriteString(b.String())
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
-		if err != nil {
+		lines = lines[max(len(lines)-ackedKept, 0):]
+		if err := files.Write(file, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("acknowledged %d %d", len(ids), len(threads)), nil

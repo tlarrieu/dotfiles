@@ -19,7 +19,7 @@ func init() { Trackers["review-queue"] = reviewQueue }
 
 const reviewHeader = "#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts\tchanged\tsaid\tbase\tbranch\tmention\tasked\tstate\tanswered"
 
-var reviewSelection = `state number title url additions deletions createdAt
+var reviewSelection = `state isDraft number title url additions deletions createdAt
 ` + github.BaseQuery + `
 author { login }
 mergeQueueEntry { position }
@@ -42,10 +42,11 @@ timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, READY_FOR_REVIEW_EVENT], last:
 const remindAfter = 24 * time.Hour
 
 // reviewQueue: requested from me, or from one of my teams (not while more
-// than 3 of a review bot's threads are unresolved), or reviewed by me
-// without approving, changed since; or naming me or one of my teams
-// (asked: no, when for that alone). New requests from me notified, those
-// waiting more than a day once more (team ones: neither)
+// than 3 of a review bot's threads are unresolved), or reviewed by me,
+// changed since (approved: a thread of mine open still); or naming me or one
+// of my teams (asked: no, when for that alone). A draft: from me by name
+// alone. New requests from me notified, those waiting more than a day once
+// more (team ones, drafts: neither)
 func reviewQueue(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "github", "reviews")
 	t.Setup(dir, filepath.Join(dir, "queue.tsv"), filepath.Join(dir, "seen"))
@@ -82,7 +83,7 @@ func reviewQueue(t *T, args []string) int {
 	wg.Add(3)
 	go func() {
 		defer wg.Done()
-		me, requested, errReq = c.SearchPRs(ctx, "is:pr is:open draft:false review-requested:@me -author:@me "+repos, reviewSelection)
+		me, requested, errReq = c.SearchPRs(ctx, "is:pr is:open review-requested:@me -author:@me "+repos, reviewSelection)
 	}()
 	go func() {
 		defer wg.Done()
@@ -105,16 +106,18 @@ func reviewQueue(t *T, args []string) int {
 	for _, t := range teams {
 		slugs = append(slugs, path.Base(t))
 	}
-	requested = slices.DeleteFunc(requested, func(p github.PR) bool { return answeredSince(&p, me, slugs) })
+	env := github.Env()
+	requested = slices.DeleteFunc(requested, func(p github.PR) bool {
+		return p.IsDraft && !askedByName(&p, me) || answeredSince(&p, me, slugs)
+	})
 	prs := requested
 	for _, p := range reviewed {
-		if !slices.ContainsFunc(requested, func(r github.PR) bool { return r.ID == p.ID }) && changedSince(&p, me) != nil {
+		if !slices.ContainsFunc(requested, func(r github.PR) bool { return r.ID == p.ID }) && changedSince(&p, env, me) != nil {
 			p.Returned = true
 			prs = append(prs, p)
 		}
 	}
 
-	env := github.Env()
 	mentions, answered, mentionedAt := map[string]string{}, map[string]string{}, map[string]time.Time{} // by pull request
 	for _, p := range mentioned {
 		id, at, done := p.Mention(env, me, teams)
@@ -152,9 +155,7 @@ func reviewQueue(t *T, args []string) int {
 			continue
 		}
 		var team *string
-		if !p.Returned && !alone && !slices.ContainsFunc(p.ReviewRequests.Nodes, func(n struct{ RequestedReviewer *github.ReviewerNode }) bool {
-			return n.RequestedReviewer != nil && github.Deref(n.RequestedReviewer.Login) == me
-		}) {
+		if !p.Returned && !alone && !askedByName(p, me) {
 			var asked []string
 			for _, n := range p.ReviewRequests.Nodes {
 				if n.RequestedReviewer != nil && n.RequestedReviewer.Slug != nil && slices.Contains(slugs, *n.RequestedReviewer.Slug) {
@@ -180,7 +181,7 @@ func reviewQueue(t *T, args []string) int {
 		}
 		at := req
 		if p.Returned {
-			at = *changedSince(p, me)
+			at = *changedSince(p, env, me)
 		} else if ready != nil && *ready > at {
 			at = *ready
 		}
@@ -236,8 +237,8 @@ func reviewQueue(t *T, args []string) int {
 	mark := func(k string) bool { return markSeen(seenFile, &seen, k) }
 	for _, r := range rows {
 		f := strings.Split(r, "\t")
-		repo, number, author, additions, deletions, url, title, team, changed, asked := f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[11], f[17], f[22]
-		if team != "-" || asked == "no" { // listed, no more
+		repo, number, author, additions, deletions, url, title, team, changed, asked, state := f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[11], f[17], f[22], f[23]
+		if team != "-" || asked == "no" || state == "DRAFT" { // listed, no more
 			continue
 		}
 		key := repo + "#" + number + "@" + f[0]
@@ -324,6 +325,12 @@ func answeredSince(p *github.PR, me string, slugs []string) bool {
 	return !maybe || approvedBy(p, me)
 }
 
+func askedByName(p *github.PR, me string) bool {
+	return slices.ContainsFunc(p.ReviewRequests.Nodes, func(n struct{ RequestedReviewer *github.ReviewerNode }) bool {
+		return n.RequestedReviewer != nil && github.Deref(n.RequestedReviewer.Login) == me
+	})
+}
+
 func approvedBy(p *github.PR, me string) bool {
 	return slices.ContainsFunc(p.LatestOpinionatedReviews.Nodes, func(r github.Opinion) bool {
 		return r.Author != nil && r.Author.Login == me && r.State == "APPROVED"
@@ -332,15 +339,16 @@ func approvedBy(p *github.PR, me string) bool {
 
 // changedSince: commits after the one my latest review was on (merges of its
 // base aside), or that one gone from it (a force-push). When: the first of
-// those commits' date (else my review's), nil when not changed
-func changedSince(p *github.PR, me string) *string {
+// those commits' date (else my review's), nil when not changed. Approved: my
+// word given, but for what a thread of mine still open asks
+func changedSince(p *github.PR, env github.DetailsEnv, me string) *string {
 	var mine *github.ReviewOf
 	for i, r := range p.LatestReviews.Nodes {
 		if r.Author != nil && github.Deref(r.Author.Login) == me {
 			mine = &p.LatestReviews.Nodes[i]
 		}
 	}
-	if mine == nil || approvedBy(p, me) {
+	if mine == nil || approvedBy(p, me) && p.ThreadsBy(env, me) == 0 {
 		return nil
 	}
 	commits := p.History.Nodes

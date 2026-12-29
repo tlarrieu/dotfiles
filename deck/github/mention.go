@@ -17,7 +17,7 @@ import (
 
 // MentionQuery: what Mention reads, over CommentsQuery. A thread's comments
 // by when they were published: createdAt is when they were drafted
-const MentionQuery = `isDraft body
+const MentionQuery = `body
 said: reviewThreads(last: 50) { nodes { comments(last: 20) { nodes {
   id author { __typename login } body isMinimized viewerDidAuthor state createdAt: publishedAt } } } }`
 

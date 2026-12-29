@@ -1,11 +1,12 @@
 Pull requests waiting on my review, in the repositories listed in
 deck's github.repos setting (see deck/settings): requested from me, or from one of my teams (not
 mine, team: their slugs; not while more than 3 of a review bot's threads
-are unresolved, see BotThreads in deck/github/rows.go), or reviewed by me without approving, changed
-since (see changedSince in deck/track/review.go); and those open
+are unresolved, see BotThreads in deck/github/rows.go), or reviewed by me, changed
+since (approved: while a thread of mine is unresolved; see changedSince in
+deck/track/review.go); a draft only when requested from me by name; and those open
 mentioning me or one of my teams (see Mention in deck/github/mention.go). Refreshes the cache, notifies new requests from
 me (and re-requests), reminds once for those waiting more than a day (team
-ones, mentions: neither), then prints the queue, oldest first.
+ones, mentions, drafts: neither), then prints the queue, oldest first.
 Usage: deck track review-queue [--cached]  (--cached: print the cache, skip GitHub)
 Output: tab separated records under a header naming their fields (see
   deck/source/records.go and the header in deck/track/review.go): requested at (epoch), repo, number,

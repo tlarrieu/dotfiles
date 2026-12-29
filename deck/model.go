@@ -161,10 +161,9 @@ type model struct {
 	sends       int
 	// requests agents ask, pending, by session; the card I'm in; answered
 	// ones, not yet gone (by session, their id)
-	requests  map[string]*agentRequest
-	answer    *answering
-	answered  map[string]string
-	ackedFile string
+	requests map[string]*agentRequest
+	answer   *answering
+	answered map[string]string
 	// When each tracker was last rerun for a row behind its details: once a
 	// minute at most
 	caughtUp     map[string]time.Time
@@ -1232,7 +1231,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.now = time.Now()
 		m.setRows(msg.rows, msg.status, true)
 		m.unspawned = m.readUnspawned()
-		return m, tea.Batch(m.fetchDetails(), m.pruneAcked(), m.pruneRefs(), m.showWanted(), m.showStarted()) // the one shown, its row changed; the others prefetched
+		return m, tea.Batch(m.fetchDetails(), m.pruneRefs(), m.showWanted(), m.showStarted()) // the one shown, its row changed; the others prefetched
 	case notesMsg:
 		m.notes = msg
 		return m, m.reload // the flags they tell to enable

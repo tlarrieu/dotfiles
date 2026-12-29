@@ -298,11 +298,19 @@ func (p *PR) Head() *Rollup {
 }
 
 // Threads: not counting those whose latest comment I acknowledged
-func (p *PR) Threads(env DetailsEnv) int {
+func (p *PR) Threads(env DetailsEnv) int { return len(p.heardThreads(env)) }
+
+func (p *PR) heardThreads(env DetailsEnv) []openThread {
+	return slices.DeleteFunc(p.unresolved(), func(t openThread) bool {
+		return len(t.Latest.Nodes) > 0 && env.Acked[Deref(t.Latest.Nodes[0].ID)]
+	})
+}
+
+// ThreadsBy: of Threads, those login started
+func (p *PR) ThreadsBy(env DetailsEnv, login string) int {
 	n := 0
-	for _, t := range p.unresolved() {
-		latest := t.Latest.Nodes
-		if len(latest) == 0 || !env.Acked[Deref(latest[0].ID)] {
+	for _, t := range p.heardThreads(env) {
+		if c := t.Comments.Nodes; len(c) > 0 && c[0].Author != nil && Deref(c[0].Author.Login) == login {
 			n++
 		}
 	}

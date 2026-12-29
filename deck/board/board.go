@@ -466,7 +466,7 @@ func (b *builder) findAsked() {
 		b.mineKeys[prKey(r.Get("repo"), r.Get("number"))] = true
 	}
 	for _, r := range b.in.Reviews {
-		if pr := prKey(r.Get("repo"), r.Get("number")); b.mineKeys[pr] && r.Get("approved") != "yes" && r.Get("asked") != "no" {
+		if pr := prKey(r.Get("repo"), r.Get("number")); b.mineKeys[pr] && r.Get("approved") != "yes" && r.Get("asked") != "no" && r.Get("state") != "DRAFT" {
 			b.asked[pr] = true
 		}
 	}
@@ -927,6 +927,7 @@ func (b *builder) review(rec source.Record) {
 	pr := prKey(repo, number)
 	team := rec.Has("team")
 	alone := rec.Get("asked") == "no" // no review asked: there for its mention
+	draft := rec.Get("state") == "DRAFT"
 	at := epoch(rec.Get("at"))
 	waited := b.in.Now.Sub(at)
 	r := &Row{Key: "pr:" + pr, Group: Review, Stage: StReview, Repo: repo, Number: num(number), Title: rec.Get("title"),
@@ -936,14 +937,14 @@ func (b *builder) review(rec source.Record) {
 		Mention: dash(rec.Get("mention")), QueuePos: num(rec.Get("position"))} // in the merge queue already: its position
 	r.Answered = rec.Get("answered") == "yes"
 	green := ci != "FAILURE" && ci != "PENDING"
-	changed := !team && rec.Get("changed") == "yes" // reviewed by me, not approved, changed since
+	changed := !team && rec.Get("changed") == "yes" // since my review
 	if changed {
 		r.Review = "REVIEW_CHANGED"
 	}
-	if alone {
-		if r.Review = "OPEN"; rec.Get("state") == "DRAFT" {
-			r.Review = "DRAFT"
-		}
+	if draft { // asked early: not to review yet
+		r.Review = "DRAFT"
+	} else if alone {
+		r.Review = "OPEN"
 	} else if team {
 		r.Stage, r.Review = StTeam, "REVIEW_TEAM"
 	} else if waited >= 24*time.Hour {
@@ -957,7 +958,7 @@ func (b *builder) review(rec source.Record) {
 	}
 	b.places[pr] = places
 	agent := b.agentOn(pr, r)
-	r.SetLevel(level(agent, b.stuckOn(pr, r), ifs(!team && !alone && green, "requested"), ifs(r.Asks(), "mention")))
+	r.SetLevel(level(agent, b.stuckOn(pr, r), ifs(!team && !alone && !draft && green, "requested"), ifs(r.Asks(), "mention")))
 	Tag(r, ifs(team, ":team"), ifs(!team && !alone, ":review"), ifs(r.Mention != "", ":mention"), ifs(changed, ":changed"), ifs(agent != "", ":agent"), ifs(r.Stack != "" || r.Base != "", ":stacked"),
 		ifs(len(places) > 0, ":local"), "#"+number)
 	b.add(r, nil)

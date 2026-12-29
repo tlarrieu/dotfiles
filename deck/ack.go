@@ -2,16 +2,12 @@ package main
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"deck/board"
-	"deck/files"
-	"deck/source"
 )
 
 // e on a pull request: its open comments and unresolved threads acknowledged,
@@ -54,62 +50,6 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 			return doneMsg{note: pr + ": " + plural(count(1), "acknowledgement") + " undone", rerun: []string{tracker}}
 		}
 		return doneMsg{note: pr + ": nothing to acknowledge", nothing: true}
-	})
-}
-
-// ackedFile: the acknowledged comments' file, a line each:
-// <owner/repo>#<number>, a tab, its id
-func ackedFile() string {
-	return filepath.Join(source.StateHome(), "github", "acknowledged")
-}
-
-// pruneAcked: forgets the acknowledged comments of pull requests no longer
-// listed, behind the board's reload (its lock waited on, not by the loop).
-// Not while GitHub's lists may lack some (unreachable, a tracker failing, no
-// repositories watched): those would be forgotten too
-func (m *model) pruneAcked() tea.Cmd {
-	if m.ackedFile == "" || m.status.Stale != "" || m.status.Failed != "" || m.status.Unwatched != "" {
-		return nil
-	}
-	listed := map[string]bool{} // read here: the rows are the loop's
-	for _, r := range m.rows {
-		if r.Repo != "" && r.Number > 0 {
-			listed[fmt.Sprintf("%s#%d", r.Repo, r.Number)] = true
-		}
-	}
-	file := m.ackedFile
-	return func() tea.Msg {
-		pruneAcked(file, listed)
-		return nil
-	}
-}
-
-// pruneAcked: under its lock, as an e's lines appended meanwhile would be lost
-func pruneAcked(file string, listed map[string]bool) {
-	_ = files.Locked(file+".lock", func() error {
-		data, err := os.ReadFile(file)
-		if err != nil {
-			return nil
-		}
-		var keep []string
-		n := 0 // its lines (an empty one: none, not rewritten each reload)
-		for _, l := range strings.Split(string(data), "\n") {
-			if l == "" {
-				continue
-			}
-			n++
-			if pr, _, ok := strings.Cut(l, "\t"); ok && listed[pr] {
-				keep = append(keep, l)
-			}
-		}
-		if len(keep) == n {
-			return nil
-		}
-		out := ""
-		if len(keep) > 0 {
-			out = strings.Join(keep, "\n") + "\n"
-		}
-		return files.Write(file, []byte(out), 0o600)
 	})
 }
 
