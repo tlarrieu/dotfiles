@@ -180,6 +180,14 @@ func keptPill(glyph, what string) string {
 	return " " + accent.Render(glyph+" "+what)
 }
 
+// pillInk: the color of the active pill's text, the mode's as it is
+func pillInk() lipgloss.Style {
+	if c := band.GetForeground(); c != (lipgloss.NoColor{}) {
+		return lipgloss.NewStyle().Foreground(c)
+	}
+	return accent
+}
+
 func banded(s string) string { return bandCap.Render(gCapLeft) + s + bandCap.Render(gCapRight) }
 
 type tabSpot struct{ x, end, tab int }
@@ -1341,16 +1349,19 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		return paintFace(paint, f, ok)
 	}
 
-	// Filled on the selected row, else empty: lit on rows needing me,
-	// dimmed on the others; cyan on rows a reload just changed
-	gutter := dim.Render(gCursorOff + " ")
+	// Its dot: the active pill's color on the selected row, else lit on rows
+	// needing me, dimmed on the others; cyan on rows a reload just changed
+	branch, dot := m.treeMark(r)
 	switch {
 	case selected:
-		gutter = accent.Render(gCursor + " ")
+		dot = pillInk().Render(dot)
 	case m.now.Before(m.flash[r.Key]):
-		gutter = cyan.Render(gCursorOff + " ")
-	case r.NeedsMe:
-		gutter = gCursorOff + " "
+		dot = cyan.Render(dot)
+	case !r.NeedsMe:
+		dot = dim.Render(dot)
+	}
+	if branch != "" {
+		branch = paint(dim, branch)
 	}
 
 	size := ""
@@ -1363,12 +1374,6 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		size = paint(st, sizeGlyphs[s]+" ")
 	}
 
-	// A row under a pull request (a checkout, an issue it links): its mark
-	// first, in from it; none in the focus view.
-	link := ""
-	if m.treeOver(r) != nil && !m.flat() {
-		link = paint(dim, m.linkMark(r)) + " "
-	}
 	var num string
 	switch {
 	case m.syncing[syncKey(r)] > 0: // refreshed alone
@@ -1413,7 +1418,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	if faced(r) && pin != "" {
 		gap = ""
 	}
-	left := gutter + " " + link + num + gap
+	left := " " + branch + dot + " " + num + gap
 	since := when(r, m.now)
 	if m.mode == nextMode {
 		since = board.Span(m.now.Sub(m.levelAt(r)), false, false)
@@ -1692,26 +1697,40 @@ func checksRunning(r *board.Row) bool {
 // agentWorks: its agent's face pulses; one stuck is steady.
 func agentWorks(r *board.Row) bool { return r.Agent == "running" && r.Level != board.Stuck }
 
-// linkMark: a linked row's tree mark: in from the rows it's under (a rule
-// down past those with a row still to come), then its tee, or its corner
-// when last. The first of a join's tickets, several: the
-// corner it starts from.
-func (m *model) linkMark(r *board.Row) string {
-	mark := gLinkLast
+// treeMark: a row's dot, the line of those under it down from there; branch:
+// what it hangs from, the line of the one it's under, past the lines of those
+// further up with a row still to come. A join's tickets, several, are under
+// none: the first starts their line. No tree in the focus view.
+func (m *model) treeMark(r *board.Row) (branch, dot string) {
+	if m.flat() {
+		return "", gBullet
+	}
+	at := slices.Index(m.visible, r)
+	over := at >= 0 && at+1 < len(m.visible) && m.treeOver(m.visible[at+1]) == r // the first under it comes right after
+	if m.treeOver(r) == nil {
+		if over {
+			return "", gBulletTie
+		}
+		return "", gBullet
+	}
+	branch, dot = gLinkLast, gBulletEnd
 	if m.followed(r) {
-		mark = gLinkTee
+		branch = gLinkTee
 	}
 	if r.Parent != nil && m.joins[r.Parent.Joined] != nil && m.joins[r.Parent.Joined].first == r {
-		mark = gLinkFirst
+		branch = gLinkFirst
+	}
+	if over {
+		dot = gBulletBend
 	}
 	for p := m.treeOver(r); p != nil && m.treeOver(p) != nil; p = m.treeOver(p) {
 		if m.followed(p) {
-			mark = "│  " + mark
+			branch = "│ " + branch
 		} else {
-			mark = "   " + mark
+			branch = "  " + branch
 		}
 	}
-	return mark
+	return branch, dot
 }
 
 // join: pull requests sharing tickets, drawn as one tree with them. over: what

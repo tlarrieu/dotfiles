@@ -1436,15 +1436,44 @@ func TestWrappedRowsAsTextarea(t *testing.T) {
 	}
 }
 
+// A row's dot: the active pill's color once selected; else lit when it needs
+// me, cyan when just changed
+func TestRowDot(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "pr:acme/api#4127")
+	r := m.selected()
+	lipgloss.SetColorProfile(termenv.ANSI)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	dot := func(selected bool) string {
+		line := m.row(r, m.measure(), 120, selected)
+		return line[:strings.Index(line, gBulletTie)+len(gBulletTie)]
+	}
+	r.NeedsMe = false
+	if got := dot(false); !strings.HasSuffix(got, sgrOf(dim)+gBulletTie) {
+		t.Errorf("nothing to do: %q", got)
+	}
+	r.NeedsMe = true
+	if got := dot(false); got != " "+gBulletTie {
+		t.Errorf("needing me: %q", got)
+	}
+	m.flash[r.Key] = m.now.Add(time.Second)
+	if got := dot(false); !strings.HasSuffix(got, sgrOf(cyan)+gBulletTie) {
+		t.Errorf("just changed: %q", got)
+	}
+	if got := dot(true); !strings.Contains(got, sgrOf(pillInk())) || pillInk().GetForeground() != band.GetForeground() {
+		t.Errorf("selected: %q", got)
+	}
+}
+
 // a tee for each linked row but the last, a corner for that one
 func TestLinkTree(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 140, 60
 	m.now = m.now.Truncate(2 * time.Second) // an even second: #4127 lit, not faint
 	frame := screen(m)
-	wantIn(t, frame, gLinkTee+"    api-4 — detached HEAD", "Invoice totals off by a cent (INV-12)",
-		gLinkLast+" ")
-	if strings.Contains(frame, gLinkTee+" "+gTicketReview) {
+	wantIn(t, frame, gLinkTee+gBulletEnd+"    api-4 — detached HEAD", "Invoice totals off by a cent (INV-12)",
+		gLinkLast+gBulletEnd+" ")
+	if strings.Contains(frame, gLinkTee+gBulletEnd+" "+gTicketReview) {
 		t.Errorf("INV-12, the last under #4127, on a tee:\n%s", frame)
 	}
 }
@@ -1579,7 +1608,7 @@ func TestProjectsView(t *testing.T) {
 			t.Errorf("not a space's ticket: %s", r.Key)
 		}
 	}
-	wantIn(t, frame, gLinkLast+" ", "Validate Factur-X", gAssignee+" me", "2 done · 1 taken · za: show", "1 taken · za: show")
+	wantIn(t, frame, gLinkLast+gBulletEnd+" ", "Validate Factur-X", gAssignee+" me", "2 done · 1 taken · za: show", "1 taken · za: show")
 	for _, r := range m.visible {
 		if takenTicket(r) || ticketOf(r, "me") && !(r.Ticket.ID == "INV-28" && strings.Contains(frame, "INV-29")) {
 			t.Errorf("not up for grabs, listed: %s", r.Key)

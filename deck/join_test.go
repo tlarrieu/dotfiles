@@ -32,6 +32,9 @@ func TestTwin(t *testing.T) {
 	}
 }
 
+// dots: a tree's, for tests to read: ○ with rows under it
+var dots = strings.NewReplacer(gBulletTie, "○", gBulletBend, "○", gBulletEnd, "●", gBullet, ".")
+
 // Pull requests sharing a ticket: one tree, their own children in from them
 func TestJoinDrawn(t *testing.T) {
 	m, _ := demoModel(t)
@@ -55,18 +58,15 @@ func TestJoinDrawn(t *testing.T) {
 		m.refilter()
 		var out []string
 		for _, r := range m.visible {
-			mark := "."
-			if m.treeOver(r) != nil {
-				mark = m.linkMark(r)
-			}
-			out = append(out, mark+r.Key)
+			branch, dot := m.treeMark(r)
+			out = append(out, dots.Replace(branch+dot)+r.Key)
 		}
 		return strings.Join(out, "\n")
 	}
 	for name, c := range map[string]struct{ got, want string }{
-		"a ticket":       {marks("", ticket, sub, one, tree1, two, tree2, other), ".ticket\n├─sub\n├─pr:1\n│  ╰─wt1\n╰─pr:2\n   ╰─wt2\n.pr:3"},
-		"several":        {marks("", ticket, sub, also, one, tree1, two, other), "╭─ticket\n│  ╰─sub\n├─also\n├─pr:1\n│  ╰─wt1\n╰─pr:2\n.pr:3"},
-		"the ticket's":   {marks("ticket", ticket, one, two), ".ticket\n╰─pr:1"},
+		"a ticket":       {marks("", ticket, sub, one, tree1, two, tree2, other), "○ticket\n├─●sub\n├─○pr:1\n│ ╰─●wt1\n╰─○pr:2\n  ╰─●wt2\n.pr:3"},
+		"several":        {marks("", ticket, sub, also, one, tree1, two, other), "╭─○ticket\n│ ╰─●sub\n├─●also\n├─○pr:1\n│ ╰─●wt1\n╰─●pr:2\n.pr:3"},
+		"the ticket's":   {marks("ticket", ticket, one, two), "○ticket\n╰─●pr:1"},
 		"one, no ticket": {marks("second", ticket, one, two), ".pr:2"},
 	} {
 		if c.got != c.want {
@@ -92,15 +92,12 @@ func TestStackDrawn(t *testing.T) {
 		m.refilter()
 		var out []string
 		for _, r := range m.visible {
-			mark := "."
-			if m.treeOver(r) != nil {
-				mark = m.linkMark(r)
-			}
-			out = append(out, mark+r.Key+m.baseMark(r))
+			branch, dot := m.treeMark(r)
+			out = append(out, dots.Replace(branch+dot)+r.Key+m.baseMark(r))
 		}
 		return strings.Join(out, "\n")
 	}
-	if got, want := draw(""), ".ticket\n├─pr:1\n│  ╰─pr:2\n╰─pr:3"; got != want {
+	if got, want := draw(""), "○ticket\n├─○pr:1\n│ ╰─●pr:2\n╰─●pr:3"; got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 	if got, want := draw("top"), ".pr:2"+gStack+" #1 "; got != want {
