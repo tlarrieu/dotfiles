@@ -375,7 +375,8 @@ func demoTickets(now time.Time) map[string]*ticketDetail {
 	urgent := &ticketDetail{fetched: fetched{static: true}}
 	urgent.Issue.Description = "Issuing a credit note for more than the invoice left raises `Money::RoundingError`.\n\n" +
 		"- reproduce it on a draft invoice\n- clamp the total, or refuse the note with a clear message"
-	urgent.Issue.Relations.BlockedBy = []relation{{"INV-30"}}
+	urgent.Issue.Relations.BlockedBy = []relation{{ID: "INV-30", Type: "blockedBy", Title: "Clamp totals in Money", Status: "In Progress", StatusType: "started"}}
+	urgent.Issue.Relations.Related = []relation{{ID: "INV-27", Type: "related", Title: "Credit notes over their invoice", Status: "Done", StatusType: "completed"}}
 	carol := ticketComment{ID: "c1", Body: "Two customers hit it this morning, see API-3F2.", CreatedAt: now.Add(-40 * time.Minute)}
 	carol.Author.Name = "Carol"
 	reply := ticketComment{ID: "c2", ParentID: "c1", Body: "Looking into it: the rounding runs before the clamp.", CreatedAt: now.Add(-25 * time.Minute)}

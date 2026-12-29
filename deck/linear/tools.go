@@ -21,6 +21,7 @@ const toolsJS = `
   // ticket's: unlinked from it, or a link to a comment there
   const LINKS = {attachments: {limit: 100, select: every('title', 'url')}, pullRequests: {limit: 100, select: every('title', 'url')}};
   const STATES = {team: {select: {...every('id', 'name'), issueStates: {limit: 100, select: every('name', 'stateType')}}}};
+  const RELATIONS = {relations: {limit: 100, select: {relationType: true, issue: {select: every('identifier', 'title', 'status', 'statusType')}}}};
   const SUBS = {subIssues: {limit: 250, select: every('identifier', 'statusType', 'assignee')}};
   const issueOf = i => {
     const of = x => x || {};
@@ -35,8 +36,10 @@ const toolsJS = `
       attachments: [...items(i.pullRequests), ...items(i.attachments).filter(a => !/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/[0-9]/.test(a.url || ''))]
         .map(a => ({title: a.title, url: a.url})),
       kids: items(i.subIssues).map(k => ({id: k.identifier, statusType: k.statusType, assigneeId: of(k.assignee).id})),
-      relations: Object.fromEntries(['blocks', 'blockedBy'].map(type =>
-        [type, items(i.relations).filter(r => r.relationType === type).map(r => ({id: r.issue.identifier}))]))};
+      relations: items(i.relations).reduce((all, {relationType: type, issue: r}) => {
+        (all[type] || all.related).push({type, id: r.identifier, title: r.title, status: r.status, statusType: r.statusType});
+        return all;
+      }, {blocks: [], blockedBy: [], related: []})};
   };
   const retrieve = async (type, ids, select) => (await Promise.all(some(ids, 10).map(ten => // (10: the most it takes)
     ask('RetrieveEntities', {entities: ten.map(id => ({type, id})), selectByType: {[type]: select}})))).flatMap(r => r.entities);

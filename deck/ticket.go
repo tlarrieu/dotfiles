@@ -36,6 +36,7 @@ type ticketDetail struct {
 		Relations                              struct {
 			Blocks    []relation
 			BlockedBy []relation `json:"blockedBy"`
+			Related   []relation // and the other kinds
 		}
 	}
 	Comments []ticketComment
@@ -45,7 +46,9 @@ type ticketDetail struct {
 	fetched
 }
 
-type relation struct{ ID string }
+// relation: Type: Linear's (related, duplicateOf…); a detail kept from before:
+// its id alone
+type relation struct{ ID, Type, Title, Status, StatusType string }
 
 // ticketComment: a comment on a ticket; a reply: its thread's first
 // comment's id (Linear's threads, a level deep), its parent
@@ -286,21 +289,6 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 	}
 	fact(append(dates, lab("updated "), date(r.Since))...)
 	if d != nil && d.has() {
-		for _, rel := range []struct {
-			word string
-			list []relation
-		}{{"blocked by ", d.Issue.Relations.BlockedBy}, {"blocks ", d.Issue.Relations.Blocks}} {
-			if len(rel.list) > 0 {
-				parts := []span{lab(rel.word)}
-				for i, x := range rel.list {
-					if i > 0 {
-						parts = append(parts, lab(", "))
-					}
-					parts = append(parts, val(x.ID))
-				}
-				fact(parts...)
-			}
-		}
 		var prs []string
 		for _, a := range d.Issue.Attachments {
 			if ref, n := pullRef(a.URL); n != "" { // a line each
@@ -311,6 +299,9 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		}
 		if len(prs) > 0 {
 			out = append(append(out, cardRule), prs...)
+		}
+		if tied := relationLines(d, r.URL, inner); len(tied) > 0 {
+			out = append(append(out, cardRule), tied...)
 		}
 	}
 	card := out
@@ -326,6 +317,32 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 
 	return append(out, ticketState(d, width, spin)...)
 }
+
+// relationLines: the tickets it's related to, a line each, those blocking it
+// first; page: its own
+func relationLines(d *ticketDetail, page string, inner int) []string {
+	var out []string
+	add := func(said string, list []relation) {
+		for _, x := range list {
+			if said == "" && x.Type != "related" && x.Type != "" { // duplicateOf: duplicate of
+				said = lower(camelHump.ReplaceAllString(x.Type, " $0")) + " "
+			}
+			glyph := cmp.Or(faceGlyph(board.TicketFace(&board.Ticket{State: x.Status, Type: x.StatusType})), "  ")
+			head := glyph + " " + dim.Render(said)
+			title := dim.Render(cut(x.Title, max(inner-w(head)-w(x.ID)-1, 1)))
+			out = append(out, head+hyperlink(x.ID+" "+title, issueLink(page, x.ID)))
+		}
+	}
+	rel := d.Issue.Relations
+	add("blocked by ", rel.BlockedBy)
+	add("blocks ", rel.Blocks)
+	for _, x := range rel.Related {
+		add("", []relation{x})
+	}
+	return out
+}
+
+var camelHump = regexp.MustCompile(`[A-Z]`)
 
 func ticketState(d *ticketDetail, width int, spin string) []string {
 	switch {

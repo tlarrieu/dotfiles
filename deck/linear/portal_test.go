@@ -3,6 +3,7 @@ package linear_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -38,7 +39,7 @@ func world(t *testing.T) (db obj, calls *[]string) {
 			{"id": "u6", "name": "Guest", "team": "t1", "role": "guest"}, {"id": "r1", "name": "Robot", "displayName": "robot", "email": "x@oauthapp.linear.app", "role": "app"},
 			{"id": "r2", "name": "robot", "email": "robot@example.com", "role": "user"}},
 		"issues": []obj{{"id": "INV-1", "title": "One", "teamId": "t1", "team": "Core", "statusType": "started", "description": "What for",
-			"priority": obj{"name": "High"}, "labels": []string{"Old", "api"}, "relations": []obj{{"type": "blocks", "id": "INV-2"}, {"type": "related", "id": "INV-3"}},
+			"priority": obj{"name": "High"}, "labels": []string{"Old", "api"}, "relations": []obj{{"type": "blocks", "id": "INV-2"}, {"type": "related", "id": "INV-3", "title": "Three", "status": "Done", "statusType": "completed"}, {"type": "duplicateOf", "id": "INV-4"}},
 			"attachments": []obj{{"title": "Doc", "url": "https://example.com/doc"}, {"title": "Fix", "url": "https://github.com/acme/api/pull/1", "linked": true},
 				{"title": "Unlinked", "url": "https://github.com/acme/api/pull/2"}}}},
 		"comments": obj{"INV-1": []obj{
@@ -71,7 +72,9 @@ func TestIssueTold(t *testing.T) {
 			Priority              struct{ Value int }
 			Labels                []string
 			Attachments           []struct{ Title string }
-			Relations             struct{ Blocks, BlockedBy []struct{ ID string } }
+			Relations             struct {
+				Blocks, BlockedBy, Related []struct{ ID, Type, Title, Status, StatusType string }
+			}
 		}
 		Comments []struct {
 			ID, ParentID, ResolvedAt string
@@ -86,6 +89,9 @@ func TestIssueTold(t *testing.T) {
 	if i.ID != "INV-1" || i.Team != "Core" || i.Description != "What for" || i.Priority.Value != 2 || !slices.Equal(i.Labels, []string{"Old", "api"}) ||
 		len(i.Attachments) != 2 || len(i.Relations.Blocks) != 1 || i.Relations.Blocks[0].ID != "INV-2" || len(i.Relations.BlockedBy) != 0 {
 		t.Errorf("%+v", i)
+	}
+	if got := fmt.Sprint(i.Relations.Related); got != "[{INV-3 related Three Done completed} {INV-4 duplicateOf   }]" {
+		t.Errorf("related: %s", got)
 	}
 	c := d.Comments
 	if len(c) != 3 || c[0].Author.DisplayName != "cleo" || c[0].ResolvedAt == "" || c[0].Mine || c[1].Author.Name != "Sync" || c[2].ParentID != "c1" || !c[2].Mine {

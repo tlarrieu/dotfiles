@@ -91,7 +91,7 @@ func Issue(ctx context.Context, id string) (string, error) {
 	}
 	out, err := JS(ctx, `async () => {
     const id = `+jq.Lit(id)+`, known = `+known+`;
-    const [told, talk, me, history] = await Promise.all([issue(id, {...LINKS, ...STATES, description: true, relations: true}),
+    const [told, talk, me, history] = await Promise.all([issue(id, {...LINKS, ...STATES, ...RELATIONS, description: true}),
       commentsOf([id]), whoami().catch(() => null), historyOf(id).catch(() => [])]);
     // Their authors' usernames (a comment tells their id and name alone):
     // to mention them, of the ticket's team or not (see deck's mentionsFor).

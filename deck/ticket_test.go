@@ -91,6 +91,36 @@ func TestTicketTab(t *testing.T) {
 	}
 }
 
+// Its related tickets: a box under its pull requests, those blocking it first,
+// each a link
+func TestTicketRelations(t *testing.T) {
+	m, _ := demoModel(t)
+	pickKey(t, m, "linear:INV-12")
+	r, d := m.selected(), m.tickets["INV-12"]
+	rel := &d.Issue.Relations
+	rel.Related = []relation{{"INV-3", "related", "Three " + strings.Repeat("long ", 30), "Done", "completed"}, {"INV-4", "duplicateOf", "Four", "Todo", "unstarted"}}
+	rel.Blocks = []relation{{ID: "INV-5"}} // kept from before
+	rel.BlockedBy = []relation{{"INV-6", "blockedBy", "Six", "In Review", "started"}}
+	lines := ticketTab(r, d, 70, m.now, "")
+	pane := plainText(lines)
+	inOrder(t, pane, "#4127", "├──", gTicketReview+"  blocked by INV-6 Six", "    blocks INV-5 ", faces["TICKET_COMPLETED"].glyph+"  INV-3 Three long",
+		faces["TICKET_UNSTARTED"].glyph+"  duplicate of INV-4 Four", "├──", "Totals round half up")
+	for _, l := range lines {
+		if w(l) != 70 {
+			t.Errorf("%d wide: %q", w(l), l)
+		}
+	}
+	for _, id := range []string{"INV-3", "INV-4", "INV-5", "INV-6"} {
+		if !strings.Contains(strings.Join(lines, "\n"), "\x1b]8;;https://linear.app/acme/issue/"+id+"\x1b") {
+			t.Errorf("%s: no link", id)
+		}
+	}
+	rel.Related, rel.Blocks, rel.BlockedBy = nil, nil, nil
+	if pane := plainText(ticketTab(r, d, 70, m.now, "")); strings.Count(pane, "├") != 2 {
+		t.Errorf("none: a box still:\n%s", pane)
+	}
+}
+
 // a ticket's details fetched as the pane opens on it, once; r fetches again,
 // the shown ones staying meanwhile.
 func TestFetchTicket(t *testing.T) {

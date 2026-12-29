@@ -9,9 +9,9 @@ const FIELDS = {
   User: "id name displayName email role teams",
   Team: "id name key issueStates",
   Project: "id name url status statusType teams",
-  Notification: "id createdAt inboxUrl subject", Cycle: "id", PullRequest: "id url linkedIssues", State: "id name stateType", Label: "id name isGroup", Link: "id title url",
+  Notification: "id createdAt inboxUrl subject", Cycle: "id", PullRequest: "id url linkedIssues", State: "id name stateType", Label: "id name isGroup", Link: "id title url", Relation: "relationType direction issue",
 };
-const KINDS = { subIssues: "Issue", comments: "Comment", replies: "Comment", teams: "Team", issueStates: "State", attachments: "Link", pullRequests: "Link", labels: "Label" };
+const KINDS = { subIssues: "Issue", comments: "Comment", replies: "Comment", teams: "Team", issueStates: "State", attachments: "Link", pullRequests: "Link", labels: "Label", relations: "Relation" };
 const fail = why => { throw new Error("Input validation error: " + why); };
 const only = (args, ...known) => { for (const k in args) if (!known.includes(k)) fail("Unrecognized key: " + k); };
 
@@ -26,6 +26,7 @@ const pick = (kind, x, select) => {
   for (const [field, how] of Object.entries(select)) {
     if (!FIELDS[kind].split(" ").includes(field)) fail(kind + ": unknown field " + field);
     const v = x[field] ?? null;
+    if (kind === "Relation" && how.select) { out[field] = pick("Issue", v, how.select); continue; }
     if (how === true || !Array.isArray(v)) { out[field] = typeof v === "string" && how.limit ? v.slice(0, how.limit) : v; continue; }
     only(how, "select", "limit", "offset");
     if (how.limit > 250) fail(field + ": limit");
@@ -52,7 +53,7 @@ const linear = (db, calls) => {
     labels: (i.labels || []).map(l => ({ id: "label-" + l, name: "Kind › " + l })), creator: ref("", i.createdBy),
     assignee: ref(i.assigneeId, i.assignee), delegate: ref("", i.delegate), comments: comments(i.id),
     attachments: (i.attachments || []).filter(a => !a.linked), pullRequests: (i.attachments || []).filter(a => a.linked),
-    relations: (i.relations || []).map(r => ({ relationType: r.type, issue: { identifier: r.id } })),
+    relations: (i.relations || []).map(r => ({ relationType: r.type, issue: { identifier: r.id, title: r.title, status: r.status, statusType: r.statusType } })),
     get subIssues() { return db.issues.filter(k => k.parentId === i.id).map(kidOf); },
   });
   const days = s => Date.now() - Number(s.match(/^-P(\d+)D$/)[1]) * 24 * 3600 * 1000;
