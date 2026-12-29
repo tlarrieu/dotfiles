@@ -1449,7 +1449,7 @@ func TestRowDot(t *testing.T) {
 		return line[:strings.Index(line, gBulletTie)+len(gBulletTie)]
 	}
 	r.NeedsMe = false
-	if got := dot(false); !strings.HasSuffix(got, sgrOf(dim)+gBulletTie) {
+	if got := dot(false); !strings.HasSuffix(got, sgrOf(cardLine)+gBulletTie) {
 		t.Errorf("nothing to do: %q", got)
 	}
 	r.NeedsMe = true

@@ -1350,7 +1350,8 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	}
 
 	// Its dot: the active pill's color on the selected row, else lit on rows
-	// needing me, dimmed on the others; cyan on rows a reload just changed
+	// needing me, as faint as its lines on the others; cyan on rows a reload
+	// just changed
 	branch, dot := m.treeMark(r)
 	switch {
 	case selected:
@@ -1358,10 +1359,10 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	case m.now.Before(m.flash[r.Key]):
 		dot = cyan.Render(dot)
 	case !r.NeedsMe:
-		dot = dim.Render(dot)
+		dot = cardLine.Render(dot)
 	}
-	if branch != "" {
-		branch = paint(dim, branch)
+	if branch != "" { // as faint on a faded row: a line runs through several
+		branch = cardLine.Render(branch)
 	}
 
 	size := ""
