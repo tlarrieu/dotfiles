@@ -50,8 +50,6 @@ const (
 	gReply          = "󰼠" // md reply outline: a reply in a review thread
 	gDraftComment   = "" // cod pencil: in my pending review
 	gPromptUnsent   = "󰘎" // md form textbox: text left in its agent's box
-	gCommit         = "" // cod git commit: a push's commits
-	gForcePush      = "" // cod repo force push
 	gSending        = "󱅥" // md send outline: mine, GitHub's answer awaited
 	gPromptQueued   = "" // cod layers: my prompt waiting for its agent's turn to end
 	gThinking       = "󰧑" // md brain: an agent at work

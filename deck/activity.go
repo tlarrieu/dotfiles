@@ -162,7 +162,7 @@ func dashedBox(box []string) []string {
 }
 
 // eventCard: what happened, not said: a line, unboxed, what it's made of as
-// branches under its mark (a glyph, over two cells)
+// branches under its mark (a glyph, over two cells, or a dot)
 func eventCard(mark, said string, at time.Time, under []string, inner int, now time.Time) card {
 	c := card{at: at, bare: true, lines: []string{cut(mark+" "+said+dim.Render(since(at, now)), inner)}}
 	for i, l := range under {
@@ -170,7 +170,7 @@ func eventCard(mark, said string, at time.Time, under []string, inner int, now t
 		if i == len(under)-1 {
 			mark = gLinkLast
 		}
-		c.lines = append(c.lines, cut(cardLine.Render(mark)+" "+l, inner))
+		c.lines = append(c.lines, cut(dim.Render(mark+gBulletEnd)+" "+l, inner))
 	}
 	return c
 }
@@ -182,12 +182,16 @@ const pushGap = 10 * time.Minute
 // pushCards: no stops: nothing to answer.
 func pushCards(history []pushed, inner int, now time.Time) []card {
 	var cards []card
-	add := func(glyph, author, said string, at time.Time, commits []pushed) {
+	add := func(author, said string, at time.Time, commits []pushed) {
 		var under []string
 		for _, p := range commits {
 			under = append(under, dim.Render(p.Oid)+" "+past.Render(p.Headline))
 		}
-		cards = append(cards, eventCard(dim.Render(glyph+" "), authorName(author, false)+" "+said, at, under, inner, now))
+		dot := gBullet
+		if len(under) > 0 {
+			dot = gBulletTie
+		}
+		cards = append(cards, eventCard(dim.Render(dot), authorName(author, false)+" "+said, at, under, inner, now))
 	}
 	var run []pushed
 	flush := func() {
@@ -199,14 +203,14 @@ func pushCards(history []pushed, inner int, now time.Time) []card {
 			said = fmt.Sprintf("pushed %d commits", len(run))
 		}
 		last := run[len(run)-1]
-		add(gCommit, last.Author, dim.Render(said), last.At, run)
+		add(last.Author, dim.Render(said), last.At, run)
 		run = nil
 	}
 	for i := 0; i < len(history); i++ {
 		if end := forcedBy(history, i); end >= 0 {
 			flush()
 			h := history[end]
-			add(gForcePush, h.Author, dim.Render("force-pushed ")+h.Before+dim.Render(" → ")+h.Oid, h.At, history[i:end])
+			add(h.Author, dim.Render("force-pushed ")+h.Before+dim.Render(" → ")+h.Oid, h.At, history[i:end])
 			i = end
 			continue
 		}

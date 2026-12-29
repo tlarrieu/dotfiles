@@ -226,9 +226,9 @@ func TestActivityPushes(t *testing.T) {
 		}}
 	lines, stops := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
-	inOrder(t, v, gCommit+"  ada pushed 2 commits · 2h ago", "\n  ├─ aaa1111 Start it", "\n  ╰─ bbb2222 Test it", "╭",
-		"dave commented", "Between the pushes", gForcePush+"  ada force-pushed bbb2222 → ccc3333", "\n\n",
-		gCommit+"  ada pushed a commit · 1h ago", "\n  ╰─ ddd4444 Fix it")
+	inOrder(t, v, gBulletTie+" ada pushed 2 commits · 2h ago", "\n  ├─"+gBulletEnd+" aaa1111 Start it", "\n  ╰─"+gBulletEnd+" bbb2222 Test it", "╭",
+		"dave commented", "Between the pushes", gBullet+" ada force-pushed bbb2222 → ccc3333", "\n\n",
+		gBulletTie+" ada pushed a commit · 1h ago", "\n  ╰─"+gBulletEnd+" ddd4444 Fix it")
 	if len(stops) != 1 || stops[0].key != "c1" {
 		t.Errorf("stops: %+v", stops)
 	}
@@ -249,9 +249,9 @@ func TestActivityForcePushes(t *testing.T) {
 	}}
 	lines, _ := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
-	inOrder(t, v, "ada pushed a commit · 5h ago", "\n  ╰─ aaa1111 Start it", "force-pushed fff6666 → eee5555 · 4h ago\n\n",
-		"ada force-pushed eee5555 → ccc3333 · 3h ago", "\n  ├─ bbb2222 Test it", "\n  ╰─ ccc3333 Fix it",
-		"ada pushed a commit", "\n  ╰─ ddd4444 Name it")
+	inOrder(t, v, "ada pushed a commit · 5h ago", "\n  ╰─"+gBulletEnd+" aaa1111 Start it", "force-pushed fff6666 → eee5555 · 4h ago\n\n",
+		"ada force-pushed eee5555 → ccc3333 · 3h ago", "\n  ├─"+gBulletEnd+" bbb2222 Test it", "\n  ╰─"+gBulletEnd+" ccc3333 Fix it",
+		"ada pushed a commit", "\n  ╰─"+gBulletEnd+" ddd4444 Name it")
 	if strings.Contains(v, "╭") || strings.Count(v, "\n\n") != 3 {
 		t.Errorf("not 4 events, unboxed:\n%s", v)
 	}
