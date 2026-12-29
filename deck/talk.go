@@ -181,7 +181,7 @@ const ccWithin = 300 * time.Millisecond
 // talkOpen: what the search unfolds, else the cursor's stop; "": nothing,
 // mode off
 func (m *model) talkOpen() string {
-	if open := m.searchOpen(); open != "" && (m.shownTab() == tabDiscussion || m.shownTab() == tabDiff) {
+	if open := m.searchOpen(); open != "" && (m.shownTab() == tabActivity || m.shownTab() == tabDiff) {
 		return open
 	}
 	if m.peekOn != nil {
@@ -274,7 +274,7 @@ func talkLast(stops []stop) int {
 func (m *model) enterTalk() tea.Cmd {
 	r := m.selected()
 	tab := m.shownTab()
-	if r == nil || !m.detailShown() || tab != tabDiscussion {
+	if r == nil || !m.detailShown() || tab != tabActivity {
 		return nil
 	}
 	first := talkFirst(m.paneStops, -1)

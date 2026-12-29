@@ -47,7 +47,7 @@ const linear = (db, calls) => {
   };
   const present = i => ({
     ...i, id: "uuid-" + i.id, identifier: i.id, priority: i.priority ? i.priority.name : "No priority",
-    estimate: i.estimate == null ? null : i.estimate + " Points", team: ref(i.teamId, "Parent › " + i.team), project: ref(i.projectId, i.project),
+    estimate: i.estimate == null ? null : i.estimate + " Points", team: { ...ref(i.teamId, "Parent › " + i.team), issueStates: { items: (teams.find(t => t.id === i.teamId) || {}).issueStates || [] } }, project: ref(i.projectId, i.project),
     parentIssue: i.parentId ? { id: "uuid-" + i.parentId, identifier: i.parentId } : null,
     labels: (i.labels || []).map(l => ({ id: "label-" + l, name: "Kind › " + l })), creator: ref("", i.createdBy),
     assignee: ref(i.assigneeId, i.assignee), delegate: ref("", i.delegate), comments: comments(i.id),
@@ -82,6 +82,15 @@ const linear = (db, calls) => {
         ({ id: url, url, linkedIssues: ids.map(identifier => ({ type: "closes", issue: { id: "uuid-" + identifier, identifier } })) })) };
       return { entities: entities.flatMap(e => all[e.type].filter(x => x.id === e.id || x.identifier === e.id)
         .map(x => pick(e.type, x, selectByType[e.type]))) };
+    },
+    QueryIssueActivity(a) {
+      only(a, "issues", "include", "limit", "skip");
+      if (a.issues.length > 10 || a.limit > 100) fail("issues, limit");
+      const all = a.issues.map(({ id }) => {
+        const { page, some } = window((db.history || {})[id] || [], a);
+        return { issue: { identifier: id }, pagination: { total: page.totalCount, skip: page.offset, limit: a.limit, hasMore: page.hasMore }, timeline: some };
+      });
+      return all.length === 1 ? all[0] : { results: all };
     },
     ListInboxNotifications(a) {
       only(a, "categories", "cutoffAt", "limit", "skip", "select");

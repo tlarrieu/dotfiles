@@ -16,7 +16,7 @@ import (
 )
 
 // What's new since I last looked at a row: its activity, and in its
-// Discussion tab what was said since, marked new. A row first seen: seen
+// Activity tab what was said since, marked new. A row first seen: seen
 // then, nothing new. Kept across runs (seenFile)
 
 type seenMark struct {

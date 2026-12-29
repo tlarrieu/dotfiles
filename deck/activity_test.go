@@ -8,10 +8,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// discussionTab, threadInline: the Discussion tab's lines, a thread in its
+// activityTab, threadInline: the Activity tab's lines, a thread in its
 // file's card, stops left out.
-func discussionTab(d *detail, width int, now, seen time.Time) []string {
-	lines, _ := discussionStops(d, width, now, seen, "")
+func activityTab(d *detail, width int, now, seen time.Time) []string {
+	lines, _ := activityStops(d, width, now, seen, "")
 	return lines
 }
 

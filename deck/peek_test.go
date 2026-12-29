@@ -55,7 +55,7 @@ func TestPeekListed(t *testing.T) {
 	if m.peekShown() == nil || m.peekShown().tab == before || len(s.ran) != n || m.ask != nil || m.picker != nil || m.detailFull {
 		t.Errorf("keys: tab %d (was %d), ran %q, ask %v, picker %v, full %v", m.peekShown().tab, before, s.ran[n:], m.ask != nil, m.picker != nil, m.detailFull)
 	}
-	for key, want := range map[string]int{"3": tabDiff, "«": tabDiscussion, "1": tabMain} {
+	for key, want := range map[string]int{"3": tabDiff, "«": tabActivity, "1": tabMain} {
 		press(m, key)
 		if m.peekShown() == nil || m.peekShown().tab != want {
 			t.Errorf("%s in the peek: tab %d, want %d", key, m.peekShown().tab, want)
@@ -141,9 +141,9 @@ func TestPeekMouseAround(t *testing.T) {
 		}
 	}
 	line := ansi.Strip(strings.Split(m.View(), "\n")[y+1])
-	mouse(w(line[:strings.Index(line, "Discussion")]), y+1, tea.MouseButtonLeft)
-	if m.peekShown().tab != tabDiscussion || m.cursor != at {
-		t.Errorf("its Discussion tab clicked: tab %d", m.peekShown().tab)
+	mouse(w(line[:strings.Index(line, "Activity")]), y+1, tea.MouseButtonLeft)
+	if m.peekShown().tab != tabActivity || m.cursor != at {
+		t.Errorf("its Activity tab clicked: tab %d", m.peekShown().tab)
 	}
 }
 
@@ -336,7 +336,7 @@ func TestCommentAnchor(t *testing.T) {
 	}
 }
 
-// A comment's link peeks at the Discussion tab, scrolled to it, whatever
+// A comment's link peeks at the Activity tab, scrolled to it, whatever
 // its kind; a folded one unfolded. A key scrolls away from it.
 func TestPeekComment(t *testing.T) {
 	const pr = "https://github.com/acme/api/pull/4127"
@@ -370,7 +370,7 @@ func TestPeekComment(t *testing.T) {
 		t.Run(url, func(t *testing.T) {
 			m := setup(t)
 			drain(m, m.openPeek(url))
-			if v := screen(m); m.peekShown().tab != tabDiscussion || !strings.Contains(v, want) {
+			if v := screen(m); m.peekShown().tab != tabActivity || !strings.Contains(v, want) {
 				t.Fatalf("tab %d, not at %q:\n%s", m.peekShown().tab, want, v)
 			}
 			press(m, "G")

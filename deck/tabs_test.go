@@ -12,7 +12,7 @@ func TestTabOrder(t *testing.T) {
 	const (
 		A  = tabAgent
 		C  = tabMain
-		D  = tabDiscussion
+		D  = tabActivity
 		Co = tabDiff
 		P  = tabPending
 	)
@@ -35,7 +35,7 @@ func TestTabOrder(t *testing.T) {
 		}
 	}
 
-	// Discussion first when it waits on me, its checks not failing.
+	// Activity first when it waits on me, its checks not failing.
 	mine := pr(board.Iterate, 1)
 	check("mine", mine, []int{C, D, Co}, C)
 	m.details[detailKey(mine)] = waiting
@@ -125,11 +125,11 @@ func TestTabLanding(t *testing.T) {
 	if m.shownTab() != tabAgent {
 		t.Fatalf("mine: landed on %d", m.shownTab())
 	}
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	r := m.selected()
 	r.Reasons = nil
 	m.details[detailKey(r)].Comments = nil
-	if m.shownTab() != tabDiscussion {
+	if m.shownTab() != tabActivity {
 		t.Fatalf("changed under me: tab %d", m.shownTab())
 	}
 	press(m, "j", "k")
@@ -141,7 +141,7 @@ func TestTabLanding(t *testing.T) {
 	press(m, "j", "k")
 	landed := m.shownTab()
 	m.details[detailKey(r)] = &detail{Threads: []thread{{Author: "bob"}}, fetched: fetched{static: true}}
-	if m.shownTab() != landed || m.tabPriority(r)[1] != tabDiscussion {
+	if m.shownTab() != landed || m.tabPriority(r)[1] != tabActivity {
 		t.Errorf("details come: tab %d, was %d; order %v", m.shownTab(), landed, m.tabPriority(r))
 	}
 }

@@ -9,13 +9,13 @@ import (
 	"github.com/muesli/termenv"
 )
 
-// The demo's pull request, its Discussion tab full screen, in comment mode.
+// The demo's pull request, its Activity tab full screen, in comment mode.
 func boxedModel(t *testing.T, key string) (*model, *stubs) {
 	t.Helper()
 	m, s := demoModel(t)
 	m.width, m.height = 120, 50
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	press(m, "tab")
 	talkOnKey(t, m, key)
 	return m, s
@@ -174,13 +174,13 @@ func TestTalkBoxMentions(t *testing.T) {
 	}
 }
 
-// C pins a new comment's box at the Discussion tab's bottom; Enter posts it,
+// C pins a new comment's box at the Activity tab's bottom; Enter posts it,
 // with no thread.
 func TestNewBox(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 120, 30
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "C")
 	if m.ask == nil || m.ask.talk == nil || !m.ask.talk.new || m.detailFull {
@@ -204,7 +204,7 @@ func TestNewBox(t *testing.T) {
 
 // Esc keeps what's typed, back in it next time.
 func TestNewBoxDraft(t *testing.T) {
-	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
 	press(m, "C")
 	typed(m, "Later")
@@ -228,7 +228,7 @@ func TestNewBoxScrolls(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 120, 24
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "C")
 	m.View()
@@ -382,7 +382,7 @@ func TestNewBoxSending(t *testing.T) {
 	m, s := demoModel(t)
 	m.width, m.height = 120, 40
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "C")
 	typed(m, "Shipping it")

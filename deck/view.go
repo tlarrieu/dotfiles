@@ -810,7 +810,7 @@ func (m *model) rowHead(r *board.Row, width int) []string {
 func (m *model) notRefreshed(r *board.Row) string {
 	var f *fetched
 	switch m.shownTab() {
-	case tabMain, tabDiscussion:
+	case tabMain, tabActivity:
 		if r.Issue != nil {
 			if ev := m.issues[r.Issue.ID]; ev != nil {
 				f = &ev.fetched
@@ -984,7 +984,7 @@ var keyRows = []struct {
 			{"c", "Code: line mode"}, {"ctrl+k", "Code: spec / code"}}, nil},
 		{"Tabs", [][2]string{{"c", "edit description"}, {"c", "comment mode"}, {"cc", "edit my latest"}, {"C", "new comment"},
 			{"h", "toggle noise, tools"}, {"w", "mark viewed"}},
-			[]string{"Overview", "Discussion", "", "", "Code", ""}},
+			[]string{"Overview", "Activity", "", "", "Code", ""}},
 	}},
 	{"Modes", []keyGroup{
 		{"Line mode", [][2]string{{"j/k", "next / prev line"}, {"h/l", "old / new side"}, {"þ/ß", "next / prev hunk"},
@@ -2077,7 +2077,7 @@ func (m *model) viewDetail(width int) string {
 			switch i {
 			case tabMain:
 				count = pillCount(checksCount(d.Checks))
-			case tabDiscussion:
+			case tabActivity:
 				count = pillCount(unresolved(d.Threads))
 				if n := drafts(d.Threads); n > 0 {
 					name, count = gDraftComment+" "+name, strings.TrimRight(count, " ")+fmt.Sprintf(" (%d)", n)
@@ -2113,8 +2113,8 @@ func (m *model) viewDetail(width int) string {
 		content = underCard([]string{m.spin.View() + " " + blue.Render("fetching it from GitHub")}, inner)
 	case tab == tabMain:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return overviewTab(d, inner) })
-	case tab == tabDiscussion:
-		content = m.tabStops(r.Key, tab, inner, func() ([]string, []stop) { return discussionStops(d, inner, m.now, m.lookSince, m.talkOpen()) })
+	case tab == tabActivity:
+		content = m.tabStops(r.Key, tab, inner, func() ([]string, []stop) { return activityStops(d, inner, m.now, m.lookSince, m.talkOpen()) })
 	}
 	join := tab == tabMain
 	return box.Render(m.paneBody(tabs, m.rowHead(r, inner), join, content, tab == tabAgent, tab == tabDiff || tab == tabPending, inner, h))

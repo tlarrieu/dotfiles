@@ -22,7 +22,7 @@ func TestDiscardReply(t *testing.T) {
 	}
 	showTab(m, tabMain)
 	press(m, "ctrl+z")
-	if m.ask == nil || m.ask.talk == nil || m.ask.input.Value() != "Half a thought" || m.shownTab() != tabDiscussion {
+	if m.ask == nil || m.ask.talk == nil || m.ask.input.Value() != "Half a thought" || m.shownTab() != tabActivity {
 		t.Fatalf("not back: %+v, tab %d", m.ask, m.shownTab())
 	}
 	typed(m, ", finished")

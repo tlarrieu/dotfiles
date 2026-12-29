@@ -39,28 +39,28 @@ func (m *model) tabPriority(r *board.Row) []int {
 	case r.Issue != nil:
 		return append(append(out, tabMain), code()...)
 	case r.Ticket != nil:
-		talk := []int{tabMain, tabDiscussion}
+		talk := []int{tabMain, tabActivity}
 		if d := m.tickets[r.Ticket.ID]; r.Asks() || d != nil && ticketTalkWaits(d) {
-			talk = []int{tabDiscussion, tabMain}
+			talk = []int{tabActivity, tabMain}
 		}
 		return append(append(out, talk...), code()...)
 	case noPR(r):
 		return append(out, code()...)
 	case p.Asks():
-		return append(out, tabDiscussion, tabMain, tabDiff)
+		return append(out, tabActivity, tabMain, tabDiff)
 	case p.Group == board.Review && p.Bot:
-		return append(out, tabMain, tabDiff, tabDiscussion)
+		return append(out, tabMain, tabDiff, tabActivity)
 	case p.Group == board.Review:
 		if d := m.details[detailKey(r)]; d != nil && talkWaits(d, true) {
-			return append(out, tabDiscussion, tabMain, tabDiff)
+			return append(out, tabActivity, tabMain, tabDiff)
 		}
-		return append(out, tabMain, tabDiscussion, tabDiff)
+		return append(out, tabMain, tabActivity, tabDiff)
 	}
-	// Mine: discussion first when it waits on me, unless its checks fail.
+	// Mine: activity first when it waits on me, unless its checks fail.
 	if d := m.details[detailKey(r)]; d != nil && talkWaits(d, false) && !checksNeedMe(detailRow(r)) {
-		return append(out, tabDiscussion, tabMain, tabDiff)
+		return append(out, tabActivity, tabMain, tabDiff)
 	}
-	return append(out, tabMain, tabDiscussion, tabDiff)
+	return append(out, tabMain, tabActivity, tabDiff)
 }
 
 // -1: no tab at all.
@@ -133,11 +133,11 @@ func ticketTalkWaits(d *ticketDetail) bool {
 // tabKeys: each tab's key: the picker's digits (bépo's too), $ for the Agent
 // tab. Its glyph: the digit in a circle (md has no $ circle).
 var tabKeys = map[int]pickDigitKey{
-	tabMain:       {pickDigits[0].digit, pickDigits[0].bepo, "󰲠"},
-	tabDiscussion: {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"},
-	tabDiff:       {pickDigits[2].digit, pickDigits[2].bepo, "󰲤"},
-	tabPending:    {pickDigits[3].digit, pickDigits[3].bepo, "󰲦"},
-	tabAgent:      {"$", "$", gDollar},
+	tabMain:     {pickDigits[0].digit, pickDigits[0].bepo, "󰲠"},
+	tabActivity: {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"},
+	tabDiff:     {pickDigits[2].digit, pickDigits[2].bepo, "󰲤"},
+	tabPending:  {pickDigits[3].digit, pickDigits[3].bepo, "󰲦"},
+	tabAgent:    {"$", "$", gDollar},
 }
 
 func tabOfKey(k string) int {
@@ -185,11 +185,11 @@ func (m *model) noTab(r *board.Row, t int) string {
 		return "No Agent tab: no agent on it"
 	case tabPending:
 		return "No Pending tab: nothing waiting to be pushed"
-	case tabDiscussion:
+	case tabActivity:
 		if r.Issue != nil {
-			return "No Discussion tab on a Sentry issue"
+			return "No Activity tab on a Sentry issue"
 		}
-		return "No Discussion tab on local work"
+		return "No Activity tab on local work"
 	case tabMain:
 		return "No " + mainName(r) + " tab on local work"
 	}

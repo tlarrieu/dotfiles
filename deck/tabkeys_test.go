@@ -16,8 +16,8 @@ func TestTabKeys(t *testing.T) {
 	for _, c := range []struct {
 		key string
 		tab int
-	}{{"1", tabMain}, {"2", tabDiscussion}, {"3", tabDiff}, {"$", tabAgent},
-		{`"`, tabMain}, {"«", tabDiscussion}, {"»", tabDiff}} {
+	}{{"1", tabMain}, {"2", tabActivity}, {"3", tabDiff}, {"$", tabAgent},
+		{`"`, tabMain}, {"«", tabActivity}, {"»", tabDiff}} {
 		press(m, c.key)
 		if m.shownTab() != c.tab {
 			t.Fatalf("%s: tab %d, want %d", c.key, m.shownTab(), c.tab)
@@ -29,7 +29,7 @@ func TestTabKeys(t *testing.T) {
 	}
 	press(m, "2")
 	r.Session, r.Agent = "", ""
-	if m.shownTab() != tabDiscussion {
+	if m.shownTab() != tabActivity {
 		t.Fatalf("its Agent tab gone: tab %d", m.shownTab())
 	}
 }
@@ -39,7 +39,7 @@ func TestTabKeyMissing(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "local:1")
 	tab := m.shownTab()
-	for key, want := range map[string]string{"2": "No Discussion tab on local work", "1": "No Overview tab on local work", "$": "No Agent tab"} {
+	for key, want := range map[string]string{"2": "No Activity tab on local work", "1": "No Overview tab on local work", "$": "No Agent tab"} {
 		m.note = ""
 		press(m, key)
 		if m.shownTab() != tab || !strings.Contains(m.note, want) {
@@ -55,7 +55,7 @@ func TestTabKeyNarrow(t *testing.T) {
 	m.width, m.height = splitMin-1, 30
 	pickKey(t, m, "pr:acme/api#4127")
 	press(m, "2")
-	if !m.full() || m.shownTab() != tabDiscussion {
+	if !m.full() || m.shownTab() != tabActivity {
 		t.Fatalf("full %v, tab %d", m.full(), m.shownTab())
 	}
 	m.detailFull = false
@@ -81,7 +81,7 @@ func TestTabKeyLeavesModes(t *testing.T) {
 		t.Fatalf("1 in line mode: on %v, tab %d", m.lineOn(), m.shownTab())
 	}
 
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	_ = m.View()
 	drawn(m, "c")
 	if !m.talkOn() {
@@ -96,7 +96,7 @@ func TestTabKeyLeavesModes(t *testing.T) {
 // The pills show their keys, unless too narrow for them.
 func TestTabPillKeys(t *testing.T) {
 	m, _ := demoModel(t)
-	ids := []int{tabMain, tabDiscussion, tabDiff}
+	ids := []int{tabMain, tabActivity, tabDiff}
 	build := func(keys bool) []string {
 		var out []string
 		for _, i := range ids {

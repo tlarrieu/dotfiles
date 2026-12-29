@@ -91,7 +91,7 @@ func TestDiffTabPR(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["github_pr_diff"] = sampleDiff
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	if s.last(s.diffs) != "github_pr_diff acme/api 4127" || m.shownTab() == tabDiff {
 		t.Fatalf("not fetched before its tab's shown: %q", s.diffs)
 	}
@@ -197,7 +197,7 @@ func TestDiffTabCards(t *testing.T) {
 }
 
 // Under the last line it's on (LEFT: the old code's numbers). Outdated, or
-// on lines not shown: on the Discussion tab alone
+// on lines not shown: on the Activity tab alone
 func TestDiffTabThreads(t *testing.T) {
 	now := time.Now()
 	threads := []thread{
@@ -310,7 +310,7 @@ func TestDiffTabTicketWork(t *testing.T) {
 	if !slices.Contains(s.called, "work_diff "+r.Dir) {
 		t.Fatalf("called %q", s.called)
 	}
-	for _, want := range []int{tabMain, tabDiscussion, tabDiff, tabAgent} {
+	for _, want := range []int{tabMain, tabActivity, tabDiff, tabAgent} {
 		press(m, "ctrl+tab")
 		if m.shownTab() != want {
 			t.Fatalf("ctrl+tab: tab %d, want %d", m.shownTab(), want)

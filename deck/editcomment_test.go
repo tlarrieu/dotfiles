@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// cc on a ticket's Discussion tab. Unchanged: nothing done
+// cc on a ticket's Activity tab. Unchanged: nothing done
 func TestEditCommentTicket(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
@@ -22,7 +22,7 @@ func TestEditCommentTicket(t *testing.T) {
 	}
 	d.Comments = []ticketComment{mk("c0", "", "Old one of mine", 3*time.Hour, true), mk("c1", "", "Erin's", 2*time.Hour, false),
 		mk("c2", "c1", "Latest of mine", time.Hour, true)}
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "c", "c")
 	if m.ask == nil || m.ask.input.Value() != "Latest of mine" || m.paneStops[m.talkAt()].key != "c2" {
@@ -68,7 +68,7 @@ func TestEditCommentPR(t *testing.T) {
 	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Body: "My draft", Mine: true, Draft: true, Comment: "PRRC_2", At: m.now})
 	d.Comments = append(d.Comments, comment{ID: "IC_1", Author: "alice", Body: "Rates refreshed", At: m.now.Add(-time.Minute), Mine: true})
 	m.gen++
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "c", "c")
 	if m.ask == nil || m.ask.input.Value() != "My draft" {

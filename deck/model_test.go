@@ -760,7 +760,7 @@ func TestAgentTab(t *testing.T) {
 	pick(t, m, "web")
 	m.selected().Session = ""
 	if v := screen(m); !strings.Contains(v, "No pull request") || strings.Contains(v, "Checks") ||
-		strings.Contains(v, "Discussion") {
+		strings.Contains(v, "Activity") {
 		t.Fatalf("a pull request's tabs on a row without one:\n%s", v)
 	}
 	press(m, "ctrl+tab")
@@ -2551,7 +2551,7 @@ func TestPRStatus(t *testing.T) {
 }
 
 // The merge queue's dialog shows the comments not hidden, each as a card, as
-// the Discussion tab draws them.
+// the Activity tab draws them.
 func TestConfirmComments(t *testing.T) {
 	m, s := demoModel(t)
 	s.replies["queue_concerns"] = "Its CI fails\n" +
@@ -2864,7 +2864,7 @@ func renderTranscript(entries []transcript.Entry, width int) []string {
 // When an action is over, the row's details are fetched at once, not after
 // the trackers.
 func TestDoneFetchesAtOnce(t *testing.T) {
-	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, s := demoOn(t, "pr:acme/api#4127", tabActivity)
 	r := m.selected()
 	m.details[detailKey(r)].static = false
 	m.refresh = func(...string) tea.Cmd { return func() tea.Msg { select {} } } // never over

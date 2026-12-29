@@ -21,7 +21,7 @@ func TestMentionGitHub(t *testing.T) {
 		"user\tbea\tBéatrice\t-\t-",
 		"user\tzed\tBo Zed\t-\t-",
 	}, time.Now()}, false)
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "C")
 	typed(m, "Thanks @b")
@@ -71,7 +71,7 @@ func TestMentionLinear(t *testing.T) {
 		"u1\tCarol\t-\tcarol",
 		"u2\tCamille Roy\t-\tcamille",
 	}, time.Now()}, false)
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "C")
 	typed(m, "@c")
@@ -86,7 +86,7 @@ func TestMentionLinear(t *testing.T) {
 	press(m, "esc")
 	m.keepList("members", r.Ticket.Team, teamList{[]string{"u1\tCarol\t-"}, time.Now()}, false)
 	s.called = nil
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "C")
 	if s.times("linear_members") == 0 {
@@ -118,7 +118,7 @@ func TestMentionKinds(t *testing.T) {
 		"user\tdeb\tDeborah\tteammate\t-",
 		"user\tdepbot\tdepbot\t-\tbot",
 	}, time.Now()}, false)
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "C")
 	typed(m, "@de")

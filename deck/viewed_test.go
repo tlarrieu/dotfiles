@@ -64,7 +64,7 @@ func TestViewed(t *testing.T) {
 	if v := m.viewed["pr:acme/api#4127"]; len(v.want) != 0 {
 		t.Errorf("not GitHub's at last: %+v", v)
 	}
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	press(m, "w")
 	if !shown(m, "w marks a pull request's file viewed") {
 		t.Error("not told")

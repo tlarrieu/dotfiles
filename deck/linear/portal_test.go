@@ -28,6 +28,7 @@ func world(t *testing.T) (db obj, calls *[]string) {
 		_ = os.MkdirAll(h+path[:strings.LastIndex(path, "/")], 0o755)
 		_ = os.WriteFile(h+path, []byte(data), 0o600)
 	}
+	ada := `<user id="u2" label="Ada" />`
 	db = obj{"me": obj{"id": "u1", "name": "Me", "displayName": "me"},
 		"teams": []obj{{"id": "t0", "name": "Core tools"}, {"id": "t1", "name": "Parent › Core", "issueStates": []obj{
 			{"id": "s4", "name": "Done", "stateType": "completed"}, {"id": "s3", "name": "In review", "stateType": "started"},
@@ -44,6 +45,14 @@ func world(t *testing.T) (db obj, calls *[]string) {
 			{"id": "c1", "author": obj{"id": "u5", "name": "Cleo"}, "createdAt": "2026-12-01T10:00:00Z", "body": "First", "resolvedAt": "2026-12-04T10:00:00Z"},
 			{"id": "c2", "author": nil, "botActor": obj{"name": "Sync"}, "createdAt": "2026-12-02T10:00:00Z", "body": "From a bot"},
 			{"id": "c3", "author": obj{"id": "u1", "name": "Me"}, "createdAt": "2026-12-03T10:00:00Z", "body": "A reply", "parentId": "c1"}}},
+		"history": obj{"INV-1": []obj{
+			{"at": "2026-12-05T10:00:00Z", "type": "relation_change", "actor": "Linear", "description": `Blocking issue <issue id="i2" label="INV-2" /> was resolved`},
+			{"at": "2026-12-04T10:00:00Z", "type": "title_change", "actor": ada, "description": `Changed title from "A "big" one" to "One"`},
+			{"at": "2026-12-03T10:00:00Z", "type": "label_change", "actor": ada, "description": `Added labels: <issue-label id="l1" label="Kind › Bug" />, <issue-label id="l3" label="R&amp;D" />`},
+			{"at": "2026-12-02T10:00:00Z", "type": "assignee_change", "actor": "GitHub", "description": "Assigned to " + ada},
+			{"at": "2026-12-01T12:00:00Z", "type": "status_change", "actor": ada, "description": `Changed status from "Todo" to "Doing"`},
+			{"at": "2026-12-01T11:00:00Z", "type": "assignee_change", "actor": ada, "description": "Assigned to " + ada},
+			{"at": "2026-12-01T10:00:00Z", "type": "description_update", "actor": nil, "description": "Updated description"}}},
 	}
 	calls = &[]string{}
 	lineartest.Start(t, func() any { return db }, func(string) error { return nil }, func(c string) { *calls = append(*calls, c) })
@@ -84,6 +93,44 @@ func TestIssueTold(t *testing.T) {
 	}
 	if _, err := linear.Issue(context.Background(), "INV-404"); err == nil || !strings.Contains(err.Error(), "no ticket INV-404") {
 		t.Errorf("none such: %v", err)
+	}
+}
+
+// The oldest first, their values apart from their words
+func TestHistory(t *testing.T) {
+	db, _ := world(t)
+	history := func() string {
+		out, err := linear.Issue(context.Background(), "INV-1")
+		var d struct {
+			Comments []any
+			States   map[string]string
+			History  []struct {
+				Kind, By, At string
+				Said         []string
+			}
+		}
+		if err != nil || json.Unmarshal([]byte(out), &d) != nil || len(d.Comments) != 3 || d.States["In review"] != "started" {
+			t.Fatalf("%v %s", err, out)
+		}
+		var lines []string
+		for _, e := range d.History {
+			lines = append(lines, e.At[:10]+" "+e.Kind+" "+e.By+": "+strings.Join(e.Said, "|"))
+		}
+		return strings.Join(lines, "\n")
+	}
+	want := `2026-12-01 description_update someone: Updated the description
+2026-12-01 assignee_change Ada: Self-assigned it
+2026-12-01 status_change Ada: Moved from |Todo| to |Doing|
+2026-12-02 assignee_change GitHub: Assigned it to |Ada|
+2026-12-03 label_change Ada: Added labels |Bug|, |R&D|
+2026-12-04 title_change Ada: Changed title from |A "big" one| to |One|
+2026-12-05 relation_change : Blocking issue |INV-2| was resolved`
+	if got := history(); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	db["down"] = []string{"QueryIssueActivity"}
+	if got := history(); got != "" {
+		t.Errorf("down: %s", got)
 	}
 }
 

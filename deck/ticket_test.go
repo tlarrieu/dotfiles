@@ -34,7 +34,7 @@ func TestTicketTab(t *testing.T) {
 	}
 	wantIn(t, view, "Ticket", "triage", "Invoicing", "due ", "in the current cycle",
 		"blocked by INV-30", "Credit notes can't take a total below zero", "Money::RoundingError", "clamp the total",
-		"Discussion │ "+pickDigits[1].glyph)
+		"Activity │ "+pickDigits[1].glyph)
 	if strings.Contains(view, "Checks") || strings.Contains(view, "Agent") {
 		t.Error("other tabs on a ticket with no agent")
 	}
@@ -44,7 +44,7 @@ func TestTicketTab(t *testing.T) {
 	press(m, "ctrl+tab")
 	if view := screen(m); !strings.Contains(view, "Carol") || !strings.Contains(view, "Two customers hit it") ||
 		strings.Contains(view, "clamp the total") {
-		t.Errorf("Discussion tab:\n%s", view)
+		t.Errorf("Activity tab:\n%s", view)
 	}
 	press(m, "ctrl+tab") // no agent: back on its Ticket tab
 	if view := screen(m); !strings.Contains(view, "clamp the total") {
@@ -58,6 +58,7 @@ func TestTicketTab(t *testing.T) {
 		t.Errorf("not its description in its card:\n%s", pane)
 	}
 	talk := plainText(ticketTalk(m.tickets["INV-31"], 70, m.now, "", time.Time{}))
+	talk = talk[max(strings.Index(talk, "╭"), 0):] // its events before
 	if rules := regexp.MustCompile(`├─+┤`).FindAllStringIndex(talk, -1); strings.Count(talk, "╭") != 1 || len(rules) != 3 ||
 		strings.Index(talk, "╭") > strings.Index(talk, "Carol") || !(strings.Index(talk, "Carol") < rules[0][0] &&
 		rules[0][0] < strings.Index(talk, "Two customers") && strings.Index(talk, "Two customers") < rules[1][0] &&
@@ -103,10 +104,10 @@ func TestFetchTicket(t *testing.T) {
 		t.Fatalf("called: %q", s.called)
 	}
 	view := screen(m)
-	wantIn(t, view, "Fresh words", "blocks INV-50", "Discussion │ "+pickDigits[0].glyph)
+	wantIn(t, view, "Fresh words", "blocks INV-50", "Activity │ "+pickDigits[0].glyph)
 	press(m, "ctrl+tab")
 	if view := screen(m); !strings.Contains(view, "Dave") || !strings.Contains(view, "on it?") {
-		t.Errorf("no comment on its Discussion tab:\n%s", view)
+		t.Errorf("no comment on its Activity tab:\n%s", view)
 	}
 	press(m, "ctrl+shift+tab")
 	press(m, "j", "k")
@@ -276,7 +277,7 @@ func TestTicketAssignee(t *testing.T) {
 	}
 }
 
-// In their order, whatever waits on me. A Sentry issue has no Discussion tab
+// In their order, whatever waits on me. A Sentry issue has no Activity tab
 func TestTicketTabsCycle(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
@@ -288,18 +289,18 @@ func TestTicketTabsCycle(t *testing.T) {
 		press(m, "ctrl+tab")
 		got = append(got, m.shownTab())
 	}
-	if got[0] != tabDiscussion || got[1] != tabAgent || got[2] != tabMain {
+	if got[0] != tabActivity || got[1] != tabAgent || got[2] != tabMain {
 		t.Errorf("ctrl+tab: tabs %v", got)
 	}
 	press(m, "ctrl+shift+tab")
 	if m.shownTab() != tabAgent {
 		t.Errorf("ctrl+shift+tab: tab %d", m.shownTab())
 	}
-	m.setTab(tabDiscussion)
+	m.setTab(tabActivity)
 	pickKey(t, m, "sentry:101")
 	press(m, "ctrl+tab")
 	if m.shownTab() != tabMain || !shown(m, "Issue") {
-		t.Errorf("an issue on Discussion: tab %d", m.shownTab())
+		t.Errorf("an issue on Activity: tab %d", m.shownTab())
 	}
 }
 
@@ -426,7 +427,7 @@ func TestTicketTalkFromEnd(t *testing.T) {
 		c.Author.Name = "Erin"
 		d.Comments = append(d.Comments, c)
 	}
-	m.setTab(tabDiscussion)
+	m.setTab(tabActivity)
 	press(m, "tab")
 	if v := screen(m); !strings.Contains(v, "Comment number 11") || strings.Contains(v, "Two customers") {
 		t.Fatalf("not at its end:\n%s", v)
@@ -448,7 +449,7 @@ func TestTicketTalkFromEnd(t *testing.T) {
 		t.Errorf("G: scroll %d", m.scroll)
 	}
 	pickKey(t, m, "pr:acme/api#4127")
-	m.setTab(tabDiscussion)
+	m.setTab(tabActivity)
 	if !m.fromEnd() {
 		t.Error("a pull request's, not from its end (its latest last too)")
 	}
@@ -540,5 +541,50 @@ func TestBarStale(t *testing.T) {
 	text, _ := m.barStatus()
 	if b := m.viewBottom(); !strings.Contains(b, barStyle(barTones.fail, "").Render(text)) {
 		t.Errorf("failed, not red: %q", b)
+	}
+}
+
+// A ticket's changes among its comments, by date: a line each, tied; a move
+// and its way back, a description saved twice, relations in a row as one
+func TestTicketEvents(t *testing.T) {
+	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	ago := func(minutes int) time.Time { return now.Add(-time.Duration(minutes) * time.Minute) }
+	d := &ticketDetail{fetched: fetched{static: true}, States: map[string]string{"In Review": "started", "Todo": "unstarted"}}
+	d.Issue.CreatedBy, d.Issue.CreatedAt = "Ada", ago(301)
+	d.Issue.Attachments = []struct{ Title, URL string }{{"Fix it", "https://github.com/acme/api/pull/7"}}
+	said := ticketComment{ID: "c1", Body: "On it", CreatedAt: ago(200)}
+	said.Author.Name = "Bea"
+	d.Comments = []ticketComment{said}
+	move := func(at int, from, to string) ticketEvent {
+		return ticketEvent{"status_change", "Bea", ago(at), []string{"Moved from ", from, " to ", to, ""}}
+	}
+	d.History = []ticketEvent{
+		{"description_update", "Ada", ago(300), []string{"Updated the description"}},
+		{"description_update", "Ada", ago(299), []string{"Updated the description"}},
+		{"relation_change", "Ada", ago(298), []string{"Added related issue ", "INV-3", ""}},
+		{"relation_change", "Ada", ago(297), []string{"Added related issue ", "INV-4", ""}},
+		{"relation_change", "Ada", ago(297), []string{"Added related issue ", "INV-5", ""}},
+		{"relation_change", "Ada", ago(297), []string{"Marked it as blocked by ", "INV-2", ""}},
+		move(190, "Todo", "In  Progress"), move(189, "In Progress", "Todo"),
+		{"relation_change", "", ago(188), []string{"Blocking issue ", "INV-2", " was resolved"}},
+		move(125, "Todo", "In Progress"), move(124, "In Progress", "Blocked"), move(123, "Blocked", "In Review"),
+		{"attachment_added", "Bea", ago(61), []string{"Linked ", "Fix it", ""}},
+		{"attachment_added", "Bea", ago(61), []string{"Linked ", "Notes", ""}},
+		{"priority_change", "Bea", ago(60), []string{"Changed priority from ", "No priority", " to ", "High", ""}},
+	}
+	lines, stops := ticketTalkStops(d, map[string]string{"acme/api#7": "MERGED"}, "", 80, now, "", time.Time{})
+	v, tie := plainText(lines), "\n  "+gTie+"\n  "
+	inOrder(t, v, "Ada created it · 5h ago"+tie+gChanges+"  Ada updated the description · 4h ago"+tie+
+		gEvents+"  Ada added related issues INV-3, INV-4, INV-5 · 4h ago"+tie+gEvents+"  Ada marked it as blocked by INV-2 · 4h ago\n╭",
+		"Bea commented", "On it", "╯\n  "+gTicketTodo+"  Bea moved to In Progress, then back to Todo · 3h ago"+tie+
+			gEvents+"  Blocking issue INV-2 was resolved · 3h ago"+tie+
+			gTicketReview+"  Bea moved from Todo to In Review · 2h ago"+tie+
+			gMerged+"  Bea linked Fix it · 1h ago"+tie+gPaperclip+"  Bea linked Notes · 1h ago"+tie+
+			gHigh+"  Bea changed priority from No priority to High · 1h ago")
+	if len(stops) != 1 || stops[0].key != "c1" || !strings.HasPrefix(ansi.Strip(lines[stops[0].from-1]), "╭") {
+		t.Errorf("stops: %+v\n%s", stops, v)
+	}
+	if v := strings.Join(lines, "\n"); !strings.Contains(v, "\x1b]8;;https://github.com/acme/api/pull/7\x1b") {
+		t.Errorf("no link to the pull request:\n%s", v)
 	}
 }

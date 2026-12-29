@@ -79,7 +79,8 @@ func usersFile() string { return filepath.Join(source.StateHome(), "linear", "us
 
 func ackedFile() string { return filepath.Join(source.StateHome(), "linear", "issues", "acknowledged") }
 
-// Issue: its comments: the latest 20, oldest first
+// Issue: its comments: the latest 20, oldest first; its history: none if it
+// can't be told
 func Issue(ctx context.Context, id string) (string, error) {
 	known := "{}"
 	if b, err := os.ReadFile(usersFile()); err == nil {
@@ -90,8 +91,8 @@ func Issue(ctx context.Context, id string) (string, error) {
 	}
 	out, err := JS(ctx, `async () => {
     const id = `+jq.Lit(id)+`, known = `+known+`;
-    const [told, talk, me] = await Promise.all([issue(id, {...LINKS, description: true, relations: true}),
-      commentsOf([id]), whoami().catch(() => null)]);
+    const [told, talk, me, history] = await Promise.all([issue(id, {...LINKS, ...STATES, description: true, relations: true}),
+      commentsOf([id]), whoami().catch(() => null), historyOf(id).catch(() => [])]);
     // Their authors' usernames (a comment tells their id and name alone):
     // to mention them, of the ticket's team or not (see deck's mentionsFor).
     // Those known (see usersFile) not asked again; those asked
@@ -102,7 +103,7 @@ func Issue(ctx context.Context, id string) (string, error) {
     const found = Object.fromEntries(users.filter(u => u.displayName).map(u => [u.id, u.displayName]));
     const names = {...known, ...found};
     // Mine: deck lands on what waits on me
-    return {issue: told, found, comments: comments.map(c => ({...c, mine: !!me && c.author.id === me.id,
+    return {issue: {...told, states: undefined}, states: told.states, found, history, comments: comments.map(c => ({...c, mine: !!me && c.author.id === me.id,
       author: {...c.author, displayName: names[c.author.id] || null}}))};
   }`)
 	if err != nil {

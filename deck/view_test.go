@@ -43,10 +43,10 @@ func TestDetailNoRule(t *testing.T) {
 			t.Fatalf("full %v: the tabs not a cell in: %q", full, tabs)
 		}
 		m.setTab(tabMain)
-		at := strings.Index(tabs, "Discussion")
+		at := strings.Index(tabs, "Activity")
 		m.Update(tea.MouseMsg{X: left + w(tabs[:at]), Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-		if m.shownTab() != tabDiscussion {
-			t.Fatalf("full %v: a click on Discussion, tab %d", full, m.shownTab())
+		if m.shownTab() != tabActivity {
+			t.Fatalf("full %v: a click on Activity, tab %d", full, m.shownTab())
 		}
 	}
 }
@@ -183,7 +183,7 @@ func TestTabsFitNarrowPane(t *testing.T) {
 	press(m, "tab") // full: a window this narrow, the list alone else
 	m.setTab(tabDiff)
 	lines := strings.Split(screen(m), "\n")
-	if !strings.Contains(lines[0], "Code") || strings.Contains(lines[1], "Discussion") || strings.Contains(lines[1], "Overview") {
+	if !strings.Contains(lines[0], "Code") || strings.Contains(lines[1], "Activity") || strings.Contains(lines[1], "Overview") {
 		t.Errorf("the tabs not on a line, the active one kept:\n%s", strings.Join(lines[:5], "\n"))
 	}
 	for _, s := range m.tabSpots {
@@ -277,7 +277,7 @@ func TestBarMode(t *testing.T) {
 	}
 	press(m, "esc", "esc")
 	m.filtering = false
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	talkIn(m)
 	if got := bottomLine(m); !strings.HasPrefix(got, "  "+gModeLines+"  ") || !m.talkOn() { // a cursor's, as line mode's

@@ -17,7 +17,7 @@ func TestCommentTicket(t *testing.T) {
 	d := m.tickets["INV-31"]
 	d.static, d.at = false, m.now
 	resize(m, 160, 40)
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	talkOnKey(t, m, "c1")
 	press(m, "c")
 	if m.ask == nil || ansi.Strip(m.ask.lead) != "reply on " || m.ask.talk == nil {
@@ -69,7 +69,7 @@ func TestCommentPR(t *testing.T) {
 	m, s := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
 	d := m.details["pr:acme/api#4127"]
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	talkIn(m)
 	m.View()
@@ -167,7 +167,7 @@ func TestCommentNotFetched(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "linear:INV-31")
 	delete(m.tickets, "INV-31")
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "C")
 	if m.ask == nil || ansi.Strip(m.ask.lead) != "comment on " {
@@ -182,7 +182,7 @@ func TestCommentReruns(t *testing.T) {
 	pickKey(t, m, "linear:INV-31")
 	d := m.tickets["INV-31"]
 	d.static, d.at = false, m.now
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "C")
 	typed(m, "On it")
@@ -192,7 +192,7 @@ func TestCommentReruns(t *testing.T) {
 	}
 	pickKey(t, m, "pr:acme/api#4127")
 	s.reran = nil
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "C")
 	typed(m, "Done")

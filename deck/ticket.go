@@ -38,6 +38,8 @@ type ticketDetail struct {
 		}
 	}
 	Comments []ticketComment
+	History  []ticketEvent
+	States   map[string]string // its team's: their types, by name
 
 	fetched
 }
@@ -57,6 +59,15 @@ type ticketComment struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 	ResolvedAt *time.Time `json:"resolvedAt"` // its thread's first comment's
 	Mine       bool
+}
+
+// ticketEvent: a change made to a ticket. Said: words and values in turn
+// ("Moved from ", "Todo", " to ", "Done"). By: "", it happened by
+// itself.
+type ticketEvent struct {
+	Kind, By string
+	At       time.Time
+	Said     []string
 }
 
 const ticketFresh = 2 * time.Minute
@@ -103,7 +114,7 @@ func (m *model) gotTicket(msg ticketMsg) {
 	landed(m.tickets, msg.id, msg.d, msg.err, m.now)
 }
 
-// ticketPane: its Discussion tab counted once fetched
+// ticketPane: its Activity tab counted once fetched
 func (m *model) ticketPane(r *board.Row, width, height int) string {
 	d := m.tickets[r.Ticket.ID]
 	fetching := d == nil || d.at.IsZero() && !d.static
@@ -115,18 +126,18 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 			return m.tabLines(r.Key, tab, width, build)
 		}
 	}
-	talk := "Discussion"
+	talk := "Activity"
 	if d != nil && d.has() {
 		talk += pillCount(len(d.Comments))
 	}
 	return m.pane(r, []paneTab{
 		{tabMain, "Ticket", lines(tabMain, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }), true},
-		{tabDiscussion, talk, func() []string {
+		{tabActivity, talk, func() []string {
 			if fetching {
 				return ticketTalk(d, width, m.now, m.spin.View(), m.lookSince)
 			}
-			return m.tabStops(r.Key, tabDiscussion, width, func() ([]string, []stop) {
-				return ticketTalkStops(d, r.URL, width, m.now, m.spin.View(), m.lookSince)
+			return m.tabStops(r.Key, tabActivity, width, func() ([]string, []stop) {
+				return ticketTalkStops(d, r.Ticket.PRs, r.URL, width, m.now, m.spin.View(), m.lookSince)
 			})
 		}, false},
 	}, width, height)
@@ -327,18 +338,19 @@ func ticketState(d *ticketDetail, width int, spin string) []string {
 
 // ticketTalk: a reply whose thread's start is not fetched: a card of its own
 func ticketTalk(d *ticketDetail, width int, now time.Time, spin string, seen time.Time) []string {
-	lines, _ := ticketTalkStops(d, "", width, now, spin, seen)
+	lines, _ := ticketTalkStops(d, nil, "", width, now, spin, seen)
 	return lines
 }
 
-func ticketTalkStops(d *ticketDetail, page string, width int, now time.Time, spin string, seen time.Time) ([]string, []stop) {
+func ticketTalkStops(d *ticketDetail, prs map[string]string, page string, width int, now time.Time, spin string, seen time.Time) ([]string, []stop) {
 	if out := ticketState(d, width, spin); out != nil {
 		return out, nil
 	}
-	if len(d.Comments) == 0 {
-		return emptyCard(gComment, "No comments", width), nil
-	}
 	inner := max(width-4, 1)
+	cards := eventCards(d, prs, inner, now)
+	if len(cards) == 0 && len(d.Comments) == 0 {
+		return emptyCard(gComment, "No activity", width), nil
+	}
 	known := map[string]bool{}
 	for _, c := range d.Comments {
 		known[c.ID] = true
@@ -357,8 +369,6 @@ func ticketTalkStops(d *ticketDetail, page string, width int, now time.Time, spi
 		}
 		return lines
 	}
-	var out []string
-	var stops []stop
 	for group, c := range d.Comments {
 		if c.ParentID != "" && known[c.ParentID] {
 			continue
@@ -378,10 +388,123 @@ func ticketTalkStops(d *ticketDetail, page string, width int, now time.Time, spi
 		for i := range at {
 			at[i].group = group
 		}
-		stops = append(stops, boxed(at, len(out))...)
-		out = append(out, cardBox(lines, width)...)
+		cards = append(cards, card{at: c.CreatedAt, lines: lines, stops: at})
 	}
-	return out, stops
+	slices.SortStableFunc(cards, func(a, b card) int { return a.at.Compare(b.at) })
+	return drawnCards(cards, width)
+}
+
+var eventGlyphs = map[string]string{
+	"created":            gNew,
+	"assignee_change":    gAssignee,
+	"delegate_change":    gAppUser,
+	"label_change":       gLabel,
+	"project_change":     gProject,
+	"attachment_added":   gPaperclip,
+	"title_change":       gChanges,
+	"description_update": gChanges,
+}
+
+// eventCards: a ticket's changes, a line each, tied to the next. prs: its
+// pull requests' states, as board.Ticket's
+func eventCards(d *ticketDetail, prs map[string]string, inner int, now time.Time) []card {
+	var events []ticketEvent
+	if i := d.Issue; !i.CreatedAt.IsZero() && i.CreatedBy != "" { // not told in its history
+		events = append(events, ticketEvent{Kind: "created", By: i.CreatedBy, At: i.CreatedAt, Said: []string{"Created it"}})
+	}
+	var first string // the status the latest moves, told as one, began from
+	for _, e := range d.History {
+		if len(e.Said) == 0 || e.Said[0] == "" {
+			continue
+		}
+		if n := len(events) - 1; n >= 0 && events[n].By == e.By && events[n].Kind == e.Kind && e.At.Sub(events[n].At) <= pushGap {
+			if said := saidTogether(events[n].Said, e.Said, first); said != nil {
+				events[n].Said, events[n].At = said, e.At
+				continue
+			}
+		}
+		if first = ""; moved(e) {
+			first = e.Said[1]
+		}
+		events = append(events, e)
+	}
+	var cards []card
+	for _, e := range events {
+		mark, url := eventMark(d, prs, e)
+		said := eventSaid(e.Said, url)
+		if e.By != "" {
+			words := slices.Clone(e.Said)
+			words[0] = lower(words[0][:1]) + words[0][1:]
+			said = authorName(e.By, false) + " " + eventSaid(words, url)
+		}
+		c := eventCard(mark, said, e.At, nil, inner, now)
+		c.tied = true
+		cards = append(cards, c)
+	}
+	return cards
+}
+
+func moved(e ticketEvent) bool { return e.Kind == "status_change" && len(e.Said) > 3 }
+
+// saidTogether: a change and the next of its kind as one; nil: they can't be.
+// first: the status it was moved from, "" not a move
+func saidTogether(was, next []string, first string) []string {
+	if slices.Equal(was, next) { // a description saved again
+		return was
+	}
+	if first != "" && len(next) > 3 {
+		if to := next[3]; to != first {
+			return []string{"Moved from ", first, " to ", to}
+		}
+		return []string{"Moved to ", next[1], ", then back to ", first}
+	}
+	one, many := strings.TrimSuffix(next[0], " "), strings.TrimSuffix(was[0], " ")
+	if len(next) != 3 || next[2] != "" || was[len(was)-1] != "" || !strings.HasSuffix(one, " issue") && !strings.HasSuffix(one, " label") || strings.TrimSuffix(many, "s") != one {
+		return nil
+	}
+	said := append(slices.Clone(was[:len(was)-1]), ", ", next[1], "")
+	said[0] = one + "s "
+	return said
+}
+
+// eventMark: the glyph of what it was changed to, in its color; url: the pull
+// request it linked
+func eventMark(d *ticketDetail, prs map[string]string, e ticketEvent) (mark, url string) {
+	f := face{glyph: cmp.Or(eventGlyphs[e.Kind], gEvents), style: dim}
+	switch {
+	case moved(e):
+		to := e.Said[3]
+		if kind := d.States[to]; kind != "" {
+			f = faces[board.TicketFace(&board.Ticket{State: to, Type: kind})]
+		} else {
+			f.glyph = gTicketTodo
+		}
+	case e.Kind == "priority_change" && len(e.Said) > 3:
+		f = faces[strings.ReplaceAll(strings.ToUpper(e.Said[3]), " ", "_")]
+	case e.Kind == "attachment_added" && len(e.Said) > 1:
+		for _, a := range d.Issue.Attachments {
+			if ref, _ := pullRef(a.URL); ref != "" && a.Title == e.Said[1] {
+				return prGlyph(prs[ref]), a.URL
+			}
+		}
+	}
+	if f.glyph == "" { // a kind, a priority deck doesn't know
+		f = face{glyph: gEvents, style: dim}
+	}
+	return f.style.Render(f.glyph + " "), ""
+}
+
+// eventSaid: url: what its values link to
+func eventSaid(said []string, url string) string {
+	var out strings.Builder
+	for i, s := range said {
+		if s = strings.Join(strings.Fields("|"+s+"|"), " "); i%2 == 0 { // on a line, the spaces around it kept
+			out.WriteString(dim.Render(s[1 : len(s)-1]))
+		} else {
+			out.WriteString(hyperlink(past.Render(strings.TrimSpace(s[1:len(s)-1])), url))
+		}
+	}
+	return out.String()
 }
 
 func underCard(lines []string, width int) []string {

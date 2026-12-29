@@ -382,7 +382,7 @@ func (e codeEntry) span(path string, top, bottom int) fileSpan {
 }
 
 // diffTabHunks: d's files as cards, width wide, their hunks a rule apart.
-// Threads whose lines this diff doesn't show (outdated) are the Discussion
+// Threads whose lines this diff doesn't show (outdated) are the Activity
 // tab's alone.
 func diffTabHunks(d *rowDiff, threads []thread, width int, now, seen time.Time, view codeView) ([]string, []stop, diffMarks) {
 	if len(d.files) == 0 {

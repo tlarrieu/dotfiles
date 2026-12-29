@@ -30,9 +30,9 @@ func TestWindowTitle(t *testing.T) {
 	showTab(m, tabDiff)
 	_, _ = m.Update(nil)
 	check("its Code tab", detailsTitle)
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	_, _ = m.Update(nil)
-	check("its Discussion tab", detailsTitle)
+	check("its Activity tab", detailsTitle)
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{','}, Alt: true}) // alt+,
 	drain(m, cmd)
 	check("neovim up", nvimTitle)

@@ -231,7 +231,7 @@ func TestClickLink(t *testing.T) {
 	opened := opens(m)
 	m.focus = func(string) bool { return false }
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	const url = "https://en.wikipedia.org/wiki/ISO_4217"
 	for _, s := range m.picSpots {

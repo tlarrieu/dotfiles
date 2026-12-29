@@ -22,12 +22,12 @@ func stopText(lines []string, s stop) string {
 	return strings.Join(out, " ")
 }
 
-// Each comment of the Discussion tab is a stop, in the order shown: a
+// Each comment of the Activity tab is a stop, in the order shown: a
 // thread's comments one group, a review's summary, a comment each its own.
-func TestDiscussionStops(t *testing.T) {
+func TestActivityStops(t *testing.T) {
 	m, _ := demoModel(t)
 	d := m.details["pr:acme/api#4127"]
-	lines, stops := discussionStops(d, 100, m.now, time.Time{}, "")
+	lines, stops := activityStops(d, 100, m.now, time.Time{}, "")
 	if len(stops) == 0 {
 		t.Fatal("no stops")
 	}
@@ -71,13 +71,13 @@ func TestDiscussionStops(t *testing.T) {
 
 // A review saying nothing but its threads still has a stop on its head, to
 // hide it by; nothing to answer.
-func TestDiscussionStopsReviewHead(t *testing.T) {
+func TestActivityStopsReviewHead(t *testing.T) {
 	now := time.Date(2026, 3, 2, 12, 0, 0, 0, time.UTC)
 	d := &detail{
 		Reviews: []review{{ID: "r1", Author: "ana-ortiz", State: "COMMENTED", At: now.Add(-time.Hour), URL: "https://example.test/r1"}},
 		Threads: []thread{{ID: "t1", Path: "app/sync.rb", Line: 18, Author: "ana-ortiz", Body: "Filter by provider", At: now.Add(-time.Hour), Resolved: true, Outdated: true, Review: "r1", Comment: "c1"}},
 	}
-	lines, stops := discussionStops(d, 100, now, time.Time{}, "")
+	lines, stops := activityStops(d, 100, now, time.Time{}, "")
 	if len(stops) != 2 {
 		t.Fatalf("its head and its thread: %+v", stops)
 	}
@@ -96,7 +96,7 @@ func TestDiffStops(t *testing.T) {
 	m, _ := demoModel(t)
 	d := m.details["pr:acme/api#4127"]
 	diff := parseDiff(sampleDiff)
-	shown := func(th thread) bool { // on its lines: else the Discussion tab's alone
+	shown := func(th thread) bool { // on its lines: else the Activity tab's alone
 		for _, f := range diff.files {
 			for _, h := range f.hunks {
 				if f.path == th.Path && threadAt(th, h.lines) >= 0 {
@@ -138,7 +138,7 @@ func TestTicketStops(t *testing.T) {
 		{ID: "cccc5555-66", Body: "Another topic", CreatedAt: time.Now()},
 	}
 	d.Comments[0].Author.Name, d.Comments[1].Author.Name, d.Comments[2].Author.Name = "Nora", "Me", "Omar"
-	lines, stops := ticketTalkStops(d, "https://linear.example/issue/T-1/x", 100, time.Now(), "", time.Time{})
+	lines, stops := ticketTalkStops(d, nil, "https://linear.example/issue/T-1/x", 100, time.Now(), "", time.Time{})
 	if len(stops) != 3 {
 		t.Fatalf("%d stops", len(stops))
 	}
@@ -159,7 +159,7 @@ func TestTicketStops(t *testing.T) {
 // enter: the cursor on the first comment in sight; j, k, J, K, G move it;
 // esc leaves; another tab leaves too
 func TestTalkMode(t *testing.T) {
-	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
 	talkIn(m)
 	if st := m.paneStops[m.talkAt()]; !m.talkOn() || st.to <= m.paneFrom || st.from >= m.paneTo || m.talkAt() == 0 {
@@ -212,7 +212,7 @@ func TestTalkMode(t *testing.T) {
 // j, k, J, K: onto open comments, drafts alone, resolved threads, hidden
 // comments passed
 func TestTalkSkipsFolded(t *testing.T) {
-	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
 	talkIn(m)
 	folded := 0
@@ -241,7 +241,7 @@ func TestTalkSkipsFolded(t *testing.T) {
 
 // j, k in the mode: the cursor moves, the row stays (beside the list too)
 func TestTalkKeepsRow(t *testing.T) {
-	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
 	row := m.cursor
 	talkIn(m)
@@ -255,7 +255,7 @@ func TestTalkKeepsRow(t *testing.T) {
 // The selected comment kept in sight: the pane scrolled to it, as the
 // cursor moves only
 func TestTalkFollows(t *testing.T) {
-	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
 	talkIn(m)
 	press(m, "G")
@@ -278,7 +278,7 @@ func TestTalkActions(t *testing.T) {
 	var copied string
 	m.clip = func(text string) error { copied = text; return nil }
 	pickKey(t, m, "pr:acme/api#4127")
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	talkIn(m)
 	m.View()
@@ -329,7 +329,7 @@ func TestTalkActions(t *testing.T) {
 	}
 }
 
-// Comment mode on the Discussion tab alone: c on the Code tab (beside
+// Comment mode on the Activity tab alone: c on the Code tab (beside
 // the list, not line mode) nothing, enter anywhere nothing
 func TestTalkOnlyOnComments(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabDiff)
@@ -338,11 +338,11 @@ func TestTalkOnlyOnComments(t *testing.T) {
 	if m.talk != nil || m.ask != nil || m.lines != nil {
 		t.Fatalf("c, C on the Code tab: comment mode %v, a prompt %v", m.talk != nil, m.ask != nil)
 	}
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	press(m, "enter")
 	if m.talk != nil || m.ask != nil {
-		t.Fatal("enter on the Discussion tab: comment mode, or a prompt")
+		t.Fatal("enter on the Activity tab: comment mode, or a prompt")
 	}
 }
 
@@ -351,7 +351,7 @@ func TestTalkFramed(t *testing.T) {
 	lipgloss.SetColorProfile(termenv.TrueColor) // the accent told apart
 	defer lipgloss.SetColorProfile(termenv.Ascii)
 	m, _ := demoModel(t)
-	lines, stops := discussionStops(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}, "")
+	lines, stops := activityStops(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}, "")
 	in := func(s string) bool { return strings.Contains(s, frameLit.Render(ansi.Strip(s))) && ansi.Strip(s) != "" }
 	for _, s := range []stop{stops[0], stops[1]} { // a summary: its card's; a thread's comment: its own card's
 		out := slices.Clone(lines)
@@ -425,7 +425,7 @@ func shown(m *model, text string) bool {
 // At once, the cursor kept on it; x again: unresolved. GitHub refusing:
 // taken back, told
 func TestTalkResolve(t *testing.T) {
-	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, s := demoOn(t, "pr:acme/api#4127", tabActivity)
 	d := m.details["pr:acme/api#4127"]
 	talkOnKey(t, m, "k2")
 	press(m, "x", "r")
@@ -452,7 +452,7 @@ func TestTalkResolve(t *testing.T) {
 // each a stop; left, folded again (its beginning after its state, not on a line
 // of its own)
 func TestTalkUnfolds(t *testing.T) {
-	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
 	if shown(m, "│ Batch this") {
 		t.Fatal("a resolved thread's comment shown, folded")
@@ -471,7 +471,7 @@ func TestTalkUnfolds(t *testing.T) {
 // x on a comment: its reason picked (a digit: at once), hidden at once,
 // folded but under the cursor; x again: shown again
 func TestTalkHide(t *testing.T) {
-	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, s := demoOn(t, "pr:acme/api#4127", tabActivity)
 	talkOnKey(t, m, "c1")
 	press(m, "x")
 	if m.picker == nil || len(m.picker.items) != len(hideReasons) {
@@ -518,7 +518,7 @@ func TestTalkXTicket(t *testing.T) {
 		pickKey(t, m, r.Key)
 		break
 	}
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	talkIn(m)
 	m.View()
@@ -554,7 +554,7 @@ func TestReactionLine(t *testing.T) {
 // + on a comment: GitHub's 8, mine told; a digit: mine added at once (a
 // line under the comment); + again on mine: taken back. Linear: said
 func TestTalkReact(t *testing.T) {
-	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, s := demoOn(t, "pr:acme/api#4127", tabActivity)
 	talkOnKey(t, m, "c1")
 	if !regexp.MustCompile(`dave commented · .*ago · 👍 2  👀 1`).MatchString(screen(m)) {
 		t.Fatal("its reactions not on its head, after when it was said")
@@ -665,7 +665,7 @@ func TestTalkDropDraft(t *testing.T) {
 // Asked first: delete it (y), or what x does on another's (r, h). A review's
 // summary: no delete
 func TestTalkDeleteMine(t *testing.T) {
-	m, s := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, s := demoOn(t, "pr:acme/api#4127", tabActivity)
 	d := m.details["pr:acme/api#4127"]
 	d.Comments = append(d.Comments, comment{ID: "IC_7", Author: "alice", Body: "Rates refreshed.", At: m.now, Mine: true})
 	d.Reviews = append(d.Reviews, review{ID: "PRR_5", Author: "alice", State: "COMMENTED", Body: "Looks fine to me.", At: m.now, Mine: true})
@@ -731,7 +731,7 @@ func TestTalkDraftReplyRefused(t *testing.T) {
 	}
 }
 
-// draftModel: a pull request's Discussion tab, gone into, a draft thread of
+// draftModel: a pull request's Activity tab, gone into, a draft thread of
 // mine in it (PRRC_9, body its text)
 func draftModel(t *testing.T, body string) (*model, *stubs) {
 	t.Helper()
@@ -741,7 +741,7 @@ func draftModel(t *testing.T, body string) (*model, *stubs) {
 	d.Threads = append(d.Threads, thread{ID: "t9", Path: "a.rb", Line: 3, Author: "me", Body: body, Mine: true, Draft: true,
 		Comment: "PRRC_9", Review: "mine", At: m.now})
 	m.gen++
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	talkIn(m)
 	m.View()

@@ -147,7 +147,7 @@ func TestNoiseCodeTab(t *testing.T) {
 		t.Errorf("kept, shown: %q", data)
 	}
 	// Elsewhere than its Code tab: told
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	press(m, "h")
 	if !shown(m, "h hides a pull request's noise") {
 		t.Error("not told")

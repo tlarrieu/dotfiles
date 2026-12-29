@@ -24,7 +24,7 @@ type detail struct {
 	Reviews                                     []review
 	Comments                                    []comment
 	// Reviews and comments hidden on GitHub (comments: State ""). Folded in
-	// the Discussion tab alone, not counted as waiting or answered.
+	// the Activity tab alone, not counted as waiting or answered.
 	Hidden      []review
 	Description string   // its body, markdown
 	History     []pushed // commits and force-pushes, oldest first

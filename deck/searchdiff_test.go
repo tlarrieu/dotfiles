@@ -253,7 +253,7 @@ func TestSearchTalkMode(t *testing.T) {
 	d.Threads = append(d.Threads, thread{ID: "T2", Path: "a.rb", Line: 1, Side: "RIGHT", Author: "bob", Body: "Here first", At: m.now, Comment: "C2"},
 		thread{ID: "T3", Path: "a.rb", Line: 81, Side: "RIGHT", Author: "bob", Body: "Then there", At: m.now, Comment: "C3"})
 	m.gen++
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	drawn(m, "c")
 	if !m.talkOn() {

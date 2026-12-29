@@ -126,7 +126,7 @@ func TestTabLinesCached(t *testing.T) {
 	}
 	m.Update(noteMsg{text: "something else"})
 	lines()
-	m.tabLines("pr:a#1", tabDiscussion, 80, build)
+	m.tabLines("pr:a#1", tabActivity, 80, build)
 	m.Update(clockMsg(m.now.Add(time.Minute)))
 	lines()
 	if built != 4 {
@@ -150,12 +150,12 @@ func TestFetchDetails(t *testing.T) {
 		t.Fatalf("called %q", s.called)
 	}
 	v := m.View()
-	wantIn(t, v, "Overview │ "+pickDigits[0].glyph, "Discussion │ "+pickDigits[0].glyph, "rspec", "(not counted)", "1 skipped")
+	wantIn(t, v, "Overview │ "+pickDigits[0].glyph, "Activity │ "+pickDigits[0].glyph, "rspec", "(not counted)", "1 skipped")
 	if strings.Index(v, "rspec") > strings.Index(v, "lint") {
 		t.Error("failing check not first")
 	}
 	calls := len(s.called)
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	if v := m.View(); !strings.Contains(v, "…") && !strings.Contains(v, "b.rb:12") || !strings.Contains(v, "2 more on GitHub") {
 		t.Errorf("thread not shown:\n%s", v)
 	}
@@ -187,7 +187,7 @@ func TestDemoDetails(t *testing.T) {
 		}
 	}
 	for range m.visible {
-		for _, tab := range []int{tabMain, tabDiscussion, tabMain} { // the diff: none in the demo
+		for _, tab := range []int{tabMain, tabActivity, tabMain} { // the diff: none in the demo
 			showTab(m, tab)
 		}
 		press(m, "j")
@@ -215,7 +215,7 @@ func TestChildDetails(t *testing.T) {
 
 // Pushes by the same author, close in time, share an event, each a branch under it;
 // apart, events apart. A force-push has no stop.
-func TestDiscussionPushes(t *testing.T) {
+func TestActivityPushes(t *testing.T) {
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
 	d := &detail{Comments: []comment{{ID: "c1", Author: "dave", Body: "Between the pushes", At: now.Add(-2 * time.Hour)}},
 		History: []pushed{
@@ -224,7 +224,7 @@ func TestDiscussionPushes(t *testing.T) {
 			{Kind: "force", Oid: "ccc3333", Before: "bbb2222", Author: "ada", At: now.Add(-90 * time.Minute)},
 			{Kind: "commit", Oid: "ddd4444", Headline: "Fix it", Author: "ada", At: now.Add(-time.Hour)},
 		}}
-	lines, stops := discussionStops(d, 80, now, time.Time{}, "")
+	lines, stops := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
 	inOrder(t, v, gCommit+"  ada pushed 2 commits · 2h ago", "\n  ├─ aaa1111 Start it", "\n  ╰─ bbb2222 Test it", "╭",
 		"dave commented", "Between the pushes", gForcePush+"  ada force-pushed bbb2222 → ccc3333", "\n\n",
@@ -236,7 +236,7 @@ func TestDiscussionPushes(t *testing.T) {
 
 // A force-push has the commits it brought under it, whoever wrote them; not
 // those from before, nor any once a later one replaced them.
-func TestDiscussionForcePushes(t *testing.T) {
+func TestActivityForcePushes(t *testing.T) {
 	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
 	ago := func(minutes int) time.Time { return now.Add(-time.Duration(minutes) * time.Minute) }
 	d := &detail{History: []pushed{
@@ -247,7 +247,7 @@ func TestDiscussionForcePushes(t *testing.T) {
 		{Kind: "force", Oid: "ccc3333", Before: "eee5555", Author: "ada", At: ago(180)},
 		{Kind: "commit", Oid: "ddd4444", Headline: "Name it", Author: "ada", At: ago(179)},
 	}}
-	lines, _ := discussionStops(d, 80, now, time.Time{}, "")
+	lines, _ := activityStops(d, 80, now, time.Time{}, "")
 	v := plainText(lines)
 	inOrder(t, v, "ada pushed a commit · 5h ago", "\n  ╰─ aaa1111 Start it", "force-pushed fff6666 → eee5555 · 4h ago\n\n",
 		"ada force-pushed eee5555 → ccc3333 · 3h ago", "\n  ├─ bbb2222 Test it", "\n  ╰─ ccc3333 Fix it",
@@ -259,9 +259,9 @@ func TestDiscussionForcePushes(t *testing.T) {
 
 // Reviews, their threads (each with the code it's on) and the comments
 // follow, oldest first; a resolved thread sits on a line.
-func TestDiscussion(t *testing.T) {
+func TestActivity(t *testing.T) {
 	m, _ := demoModel(t)
-	v := plainText(discussionTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}))
+	v := plainText(activityTab(m.details["pr:acme/api#4127"], 100, m.now, time.Time{}))
 	order := []string{"carol reviewed", "backfill.rb:12  resolved · 3 comments · Batch this", "bob changes requested", "├", "Rounding belongs to the currency", "├", "money.rb:30-31", "▎ 30 │ +   exponent = currency.exponent", "▎ 31 │ +   amount.round(exponent)",
 		"▎ ╭─", "▎ │ " + gThread + " open · bob · 5h ago", "▎ ├─", "▎ │ Shouldn't this live", "Suggested change", "- exponent = currency.exponent", "- amount.round(exponent)", "+ currency.round(amount)",
 		"▎ ├─", "▎ │ " + gReply + " alice", "Fair: moving it", "▎ ╰─", "dave commented", "├", "Deploying this", "erin approved"}
@@ -272,7 +272,7 @@ func TestDiscussion(t *testing.T) {
 	// One acknowledged: still shown, marked
 	d := *m.details["pr:acme/api#4127"]
 	d.Comments = []comment{{Author: "dave", Body: "Deploying this needs the rates refreshed first", At: m.now, Acked: true}}
-	if v := plainText(discussionTab(&d, 100, m.now, time.Time{})); !regexp.MustCompile(`dave commented · .* acknowledged`).MatchString(v) ||
+	if v := plainText(activityTab(&d, 100, m.now, time.Time{})); !regexp.MustCompile(`dave commented · .* acknowledged`).MatchString(v) ||
 		!strings.Contains(v, "Deploying this") {
 		t.Errorf("acknowledged comment not shown, marked:\n%s", v)
 	}
@@ -283,7 +283,7 @@ func TestDiscussion(t *testing.T) {
 		thread{Path: "fx.rb", Line: 3, Author: "me", Body: "Why not cache it?", At: m.now, Review: "mine", Draft: true},
 		thread{Path: "fx.rb", Line: 9, Author: "me", Body: "Typo", At: m.now, Review: "mine", Draft: true})
 	d.Threads[0].Comments = append(slices.Clone(d.Threads[0].Comments), comment{Author: "me", Body: "Agreed", At: m.now, Draft: true})
-	v = plainText(discussionTab(&d, 100, m.now, time.Time{}))
+	v = plainText(activityTab(&d, 100, m.now, time.Time{}))
 	inOrder(t, v, "bob changes requested", gReply+" me", "draft", "Agreed", "me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo")
 	if unresolved(d.Threads) != unresolved(m.details["pr:acme/api#4127"].Threads) || drafts(d.Threads) != 3 {
 		t.Errorf("drafts counted unresolved (%d), or not as such (%d)", unresolved(d.Threads), drafts(d.Threads))
@@ -292,7 +292,7 @@ func TestDiscussion(t *testing.T) {
 	// in parens
 	m.details["pr:acme/api#4127"] = &d
 	pick(t, m, "#4127")
-	if want := gDraftComment + " Discussion │" + pillCount(unresolved(d.Threads)) + "(3)"; !shown(m, want) {
+	if want := gDraftComment + " Activity │" + pillCount(unresolved(d.Threads)) + "(3)"; !shown(m, want) {
 		t.Errorf("no %q in its tabs:\n%s", want, screen(m))
 	}
 	var long []string
@@ -316,7 +316,7 @@ func TestDiscussion(t *testing.T) {
 	}
 	d = *m.details["pr:acme/api#4127"]
 	d.Comments = []comment{{Author: "dave", Body: strings.Join(long, "\n\n"), At: m.now}}
-	if v := plainText(discussionTab(&d, 100, m.now, time.Time{})); !strings.Contains(v, "Paragraph 19.") {
+	if v := plainText(activityTab(&d, 100, m.now, time.Time{})); !strings.Contains(v, "Paragraph 19.") {
 		t.Errorf("a comment clipped:\n%s", v)
 	}
 	if got := cleanBody("Two nits.\n\n---\n_Was this review helpful? Please 👍 or 👎_"); got != "Two nits." {
@@ -658,7 +658,7 @@ func TestPaneHead(t *testing.T) {
 		t.Fatalf("no tabs:\n%s", strings.Join(lines, "\n"))
 		return nil, 0
 	}
-	for tab, under := range map[int]string{tabMain: "├", tabDiscussion: "╰", tabDiff: "╰"} {
+	for tab, under := range map[int]string{tabMain: "├", tabActivity: "╰", tabDiff: "╰"} {
 		showTab(m, tab)
 		m.scroll = 0
 		lines, at := tabsAt()
@@ -944,9 +944,9 @@ func TestTaskPrompt(t *testing.T) {
 }
 
 // Hidden reviews and comments are left out of what waits on me, answers and
-// edits; folded in the Discussion tab, why told, with how they begin (spam's
+// edits; folded in the Activity tab, why told, with how they begin (spam's
 // not).
-func TestDiscussionHidden(t *testing.T) {
+func TestActivityHidden(t *testing.T) {
 	raw := `{"discussion_reviews":[
 	  {"id":"R1","author":"bot","state":"COMMENTED","body":"Old findings","at":"2026-12-16T10:00:00Z","hidden":"outdated"},
 	  {"id":"R2","author":"erin","state":"APPROVED","body":"","at":"2026-12-16T11:00:00Z","hidden":null}],
@@ -959,7 +959,7 @@ func TestDiscussionHidden(t *testing.T) {
 	if len(d.Reviews) != 1 || len(d.Comments) != 0 || len(d.Hidden) != 2 {
 		t.Fatalf("reviews %d, comments %d, hidden %d", len(d.Reviews), len(d.Comments), len(d.Hidden))
 	}
-	v := plainText(discussionTab(d, 100, time.Now(), time.Time{}))
+	v := plainText(activityTab(d, 100, time.Now(), time.Time{}))
 	wantIn(t, v, "bot reviewed", "hidden (outdated) · Old findings", "dave commented", "hidden (spam)", "a.rb:3  resolved · Here", "erin approved")
 	if strings.Contains(v, "Spammy") {
 		t.Errorf("spam shown:\n%s", v)
@@ -969,7 +969,7 @@ func TestDiscussionHidden(t *testing.T) {
 // Quiet ones (by one muted, a bot with nothing to say): a dimmed line each,
 // with how they begin, in full once opened; nothing waiting on me. Hidden on
 // GitHub, then shown again there: quiet still
-func TestDiscussionQuiet(t *testing.T) {
+func TestActivityQuiet(t *testing.T) {
 	raw := `{"discussion_reviews":[
 	  {"id":"R1","author":"robot","bot":true,"state":"COMMENTED","body":"✅ No issues found.\n\nRead in 3s","at":"2026-12-16T10:00:00Z","quiet":true},
 	  {"id":"R2","author":"noisy","bot":true,"state":"COMMENTED","body":"","at":"2026-12-16T10:00:00Z","quiet":true}],
@@ -983,7 +983,7 @@ func TestDiscussionQuiet(t *testing.T) {
 		t.Errorf("waiting on me: %+v", d)
 	}
 	tab := func(open string) (string, []stop) {
-		lines, stops := discussionStops(d, 100, time.Now(), time.Time{}, open)
+		lines, stops := activityStops(d, 100, time.Now(), time.Time{}, open)
 		return plainText(lines), stops
 	}
 	v, stops := tab("")

@@ -295,7 +295,7 @@ func TestSearchResolved(t *testing.T) {
 	d.Comments, d.Reviews = nil, nil
 	m.gen++
 	m.detailFull = true
-	showTab(m, tabDiscussion)
+	showTab(m, tabActivity)
 	m.View()
 	folded := screen(m)
 	press(m, "é")

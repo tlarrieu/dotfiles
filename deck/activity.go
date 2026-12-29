@@ -11,7 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The Discussion tab: what was said on a pull request, as cards, oldest
+// The Activity tab: what was said on a pull request, as cards, oldest
 // first. Resolved threads, hidden comments and quiet ones are folded to a line.
 
 type card struct {
@@ -21,12 +21,13 @@ type card struct {
 	stops []stop
 	dash  bool // mine, awaiting GitHub's answer: dashed
 	bare  bool // no box around it
+	tied  bool // bare, a line down to the next one tied
 }
 
-// discussionStops: the tab's stops, one per comment. seen: my last look at
+// activityStops: the tab's stops, one per comment. seen: my last look at
 // the row, what came after it is new. open: the id of the resolved thread or
 // hidden comment shown in full.
-func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]string, []stop) {
+func activityStops(d *detail, width int, now, seen time.Time, open string) ([]string, []stop) {
 	inner := max(width-4, 1)
 	group := 0
 	threads := unfolded(d.Threads, open)
@@ -116,11 +117,19 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 		}
 		return a.at.Compare(b.at)
 	})
-	var out []string
-	var stops []stop
+	if len(cards) == 0 {
+		return emptyCard(gComment, "No comments", width), nil
+	}
+	return drawnCards(cards, width)
+}
+
+func drawnCards(cards []card, width int) (out []string, stops []stop) {
 	for i, c := range cards {
 		if c.bare {
-			if i > 0 && cards[i-1].bare { // no borders to part them
+			switch {
+			case i > 0 && c.tied && cards[i-1].tied:
+				out = append(out, "  "+cardLine.Render(gTie))
+			case i > 0 && cards[i-1].bare: // no borders to part them
 				out = append(out, "")
 			}
 			for _, l := range c.lines {
@@ -134,9 +143,6 @@ func discussionStops(d *detail, width int, now, seen time.Time, open string) ([]
 			box = dashedBox(box)
 		}
 		out = append(out, box...)
-	}
-	if len(out) == 0 {
-		return emptyCard(gComment, "No comments", width), nil
 	}
 	return out, stops
 }
@@ -155,6 +161,20 @@ func dashedBox(box []string) []string {
 	return out
 }
 
+// eventCard: what happened, not said: a line, unboxed, what it's made of as
+// branches under its mark (a glyph, over two cells)
+func eventCard(mark, said string, at time.Time, under []string, inner int, now time.Time) card {
+	c := card{at: at, bare: true, lines: []string{cut(mark+" "+said+dim.Render(since(at, now)), inner)}}
+	for i, l := range under {
+		mark := gLinkTee
+		if i == len(under)-1 {
+			mark = gLinkLast
+		}
+		c.lines = append(c.lines, cut(cardLine.Render(mark)+" "+l, inner))
+	}
+	return c
+}
+
 // pushGap: commits further apart than this are told apart. GitHub tells no
 // push's time, only the commits'.
 const pushGap = 10 * time.Minute
@@ -163,15 +183,11 @@ const pushGap = 10 * time.Minute
 func pushCards(history []pushed, inner int, now time.Time) []card {
 	var cards []card
 	add := func(glyph, author, said string, at time.Time, commits []pushed) {
-		c := card{at: at, bare: true, lines: []string{cut(dim.Render(glyph+" ")+" "+authorName(author, false)+" "+said+dim.Render(since(at, now)), inner)}}
-		for i, p := range commits {
-			mark := gLinkTee
-			if i == len(commits)-1 {
-				mark = gLinkLast
-			}
-			c.lines = append(c.lines, cut(cardLine.Render(mark)+" "+dim.Render(p.Oid)+" "+p.Headline, inner))
+		var under []string
+		for _, p := range commits {
+			under = append(under, dim.Render(p.Oid)+" "+past.Render(p.Headline))
 		}
-		cards = append(cards, c)
+		cards = append(cards, eventCard(dim.Render(glyph+" "), authorName(author, false)+" "+said, at, under, inner, now))
 	}
 	var run []pushed
 	flush := func() {

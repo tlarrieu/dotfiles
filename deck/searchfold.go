@@ -253,7 +253,7 @@ func (m *model) foldsIn(lines []searchLine, q string) []fold {
 	switch {
 	case m.searchesAgent(r.Session):
 		return m.agentFolds(m.logs[r.Session], lines, q)
-	case m.shownTab() == tabDiscussion && prRow(r):
+	case m.shownTab() == tabActivity && prRow(r):
 		return m.talkFolds(r.Key, m.details[detailKey(r)], q)
 	}
 	return nil

@@ -34,7 +34,7 @@ type Settings struct {
 		// bots: reviewers that are bots, though GitHub sees users
 		Bots []string
 		// muted: those whose words need nothing of me: a dimmed line each in
-		// the Discussion tab, not counted (logins, Linear's bot say)
+		// the Activity tab, not counted (logins, Linear's bot say)
 		Muted []string
 		// deploy.workflow: the workflow deploying the default branch;
 		// deploy.tested: the one testing it

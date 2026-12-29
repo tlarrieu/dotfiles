@@ -272,14 +272,14 @@ func TestClick(t *testing.T) {
 	m.View()
 	listW, _ := m.panes()
 	for _, s := range m.tabSpots {
-		if s.tab == tabDiscussion {
+		if s.tab == tabActivity {
 			click(listW+2+s.x, 0)
 		}
 	}
-	if m.shownTab() != tabDiscussion {
-		t.Errorf("the Discussion tab: tab %d (spots %v)", m.shownTab(), m.tabSpots)
+	if m.shownTab() != tabActivity {
+		t.Errorf("the Activity tab: tab %d (spots %v)", m.shownTab(), m.tabSpots)
 	}
-	if view := screen(m); !strings.Contains(view, "Discussion") {
+	if view := screen(m); !strings.Contains(view, "Activity") {
 		t.Errorf("not shown:\n%s", view)
 	}
 	press(m, "i")
@@ -535,7 +535,7 @@ func TestScrollCardLine(t *testing.T) {
 	after := strings.Split(screen(m), "\n")
 	tabs := -1
 	for i, l := range before {
-		if strings.Contains(l, "Ticket") && strings.Contains(l, "Discussion") {
+		if strings.Contains(l, "Ticket") && strings.Contains(l, "Activity") {
 			tabs = i
 			break
 		}

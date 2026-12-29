@@ -32,7 +32,7 @@ func TestEmojiShown(t *testing.T) {
 // :word lists the names it starts; a whole :name: becomes its emoji,
 // light-toned
 func TestEmojiTyped(t *testing.T) {
-	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
 	press(m, "C")
 	typed(m, "Nice :thumbs")
@@ -73,7 +73,7 @@ func TestEmojiTyped(t *testing.T) {
 // A prompt's box is centered, the room its lists keep under it counted in:
 // as many blank lines over it as under, when nothing is listed.
 func TestAskCentered(t *testing.T) {
-	m, _ := demoOn(t, "pr:acme/api#4127", tabDiscussion)
+	m, _ := demoOn(t, "pr:acme/api#4127", tabActivity)
 	m.View()
 	press(m, "C")
 	lines := strings.Split(ansi.Strip(m.viewAsk(120, 40)), "\n")

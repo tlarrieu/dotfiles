@@ -77,8 +77,11 @@ const (
 	gLinkFirst = "╭─" // the first of the tickets pull requests share
 	gLinkTee   = "├─"
 	gLinkLast  = "╰─"
-	gEvents    = "󰐰" // md pulse
-	gUsers     = "󰀄" // md account
+	// A line down between two glyphs, each over two cells: under their middle,
+	// right of its cell's, where │ is
+	gTie    = "🭴"
+	gEvents = "󰐰" // md pulse
+	gUsers  = "󰀄" // md account
 
 	gTicketTriage     = "󰚇" // md inbox
 	gTicketBacklog    = "󱥸" // md dots circle

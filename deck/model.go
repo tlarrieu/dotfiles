@@ -28,13 +28,13 @@ const (
 	tabAgent = iota
 	tabJobs  // what its agent runs in the background
 	tabMain  // what the row is: a pull request's checks and description, a ticket's, an issue's
-	tabDiscussion
+	tabActivity
 	tabDiff    // a pull request's, the work checked out (local, a ticket's, an issue's)
 	tabPending // its checkout's work not on origin yet
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Discussion", "Code", "Pending"}
+var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Activity", "Code", "Pending"}
 
 type model struct {
 	rows     []*board.Row
@@ -224,7 +224,7 @@ type model struct {
 	discard                *discarded             // the box last discarded (ctrl+c), to bring back (ctrl+z)
 	workNotes              map[string][]*workNote // notes on agents' work, by its diff's key
 	noteIDs                int
-	// Comment mode (c on the Discussion tab): its cursor (nil: off); the
+	// Comment mode (c on the Activity tab): its cursor (nil: off); the
 	// stops of the tab drawn last, the lines of it shown (from, to)
 	talk             *talkCursor
 	lines            *lineCursor
@@ -790,12 +790,12 @@ func (m *model) underHeld(r *board.Row) bool {
 }
 
 // the tabs whose latest is last: scroll counts up from their end, the
-// Discussion tab's oldest first
+// Activity tab's oldest first
 func (m *model) fromEnd() bool {
 	switch m.shownTab() {
 	case tabAgent:
 		return true
-	case tabDiscussion:
+	case tabActivity:
 		r := m.selected()
 		return r != nil && r.Issue == nil
 	}
@@ -1076,7 +1076,7 @@ func (m *model) stepTab(d int) {
 }
 
 // noPR: r a row with no pull request (local work, its branch not pushed),
-// not a Sentry issue's nor a ticket's: no Overview tab, no Discussion tab
+// not a Sentry issue's nor a ticket's: no Overview tab, no Activity tab
 func noPR(r *board.Row) bool {
 	return r != nil && r.Issue == nil && r.Ticket == nil && detailKey(r) == ""
 }
@@ -1616,14 +1616,14 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			switch tab := m.shownTab(); {
 			case m.focused() && m.linesHere(r): // a work's: notes for its agent
 				return m.enterLines(r)
-			case tab == tabDiscussion:
+			case tab == tabActivity:
 				return m.enterTalk()
 			case tab == tabMain && (prRow(r) || r.Ticket != nil):
 				return m.editDescription(r)
 			}
 		}
 	case "C":
-		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() && m.shownTab() == tabDiscussion {
+		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() && m.shownTab() == tabActivity {
 			return m.newComment(r)
 		}
 	case "v":

@@ -63,7 +63,7 @@ type search struct {
 	drawnFor                                    diffCountKey
 	again                                       bool
 	land                                        *foldTarget
-	foldsFor                                    foldsKey // the Discussion tab's folds, measured
+	foldsFor                                    foldsKey // the Activity tab's folds, measured
 	foldCounts                                  map[string]foldSize
 	inPane                                      bool // a tab searched in the frame being drawn
 }

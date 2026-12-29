@@ -22,7 +22,7 @@ import (
 // staying so: deck dimmed around it. To look, not to act (o opens its page,
 // esc closes it). A link clicked in a peek: another, over it (esc: back to
 // it). Its row: the one listed for it, else its own. A link to a comment:
-// on the Discussion tab, at it
+// on the Activity tab, at it
 type peek struct {
 	url, kind, id string // kind: pr (id: owner/repo#number), ticket (its ID), issue (Sentry's id)
 	own           *board.Row
@@ -170,7 +170,7 @@ func (m *model) openPeek(url string) tea.Cmd {
 	m.peeks = append(m.peeks, p)
 	if p.comment != "" {
 		m.inPeek(p, func() {
-			m.setTab(tabDiscussion)
+			m.setTab(tabActivity)
 			if key, _ := m.peekComment(); key == "" { // said since they were fetched, maybe
 				if f, _ := m.talkFetched(m.peekOn); f != nil {
 					f.stale()
@@ -185,7 +185,7 @@ func (m *model) openPeek(url string) tea.Cmd {
 // unfolds it (a stop's fold); "": none, or not there
 func (m *model) peekComment() (key, fold string) {
 	p, r := m.peekShown(), m.peekOn
-	if p == nil || r == nil || p.comment == "" || m.shownTab() != tabDiscussion {
+	if p == nil || r == nil || p.comment == "" || m.shownTab() != tabActivity {
 		return "", ""
 	}
 	if r.Ticket != nil {
@@ -255,7 +255,7 @@ func (m *model) talkFetched(r *board.Row) (f *fetched, fresh bool) {
 // a click once there: details fetched meanwhile may move it
 func (m *model) peekFrame(content []string) (out []string, follow *stop) {
 	p := m.peekShown()
-	if p == nil || p.comment == "" || m.shownTab() != tabDiscussion {
+	if p == nil || p.comment == "" || m.shownTab() != tabActivity {
 		return content, nil
 	}
 	key, _ := m.peekComment()

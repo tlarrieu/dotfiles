@@ -20,10 +20,11 @@ const toolsJS = `
   // Pull requests come apart from the attachments. One among these isn't the
   // ticket's: unlinked from it, or a link to a comment there
   const LINKS = {attachments: {limit: 100, select: every('title', 'url')}, pullRequests: {limit: 100, select: every('title', 'url')}};
+  const STATES = {team: {select: {...every('id', 'name'), issueStates: {limit: 100, select: every('name', 'stateType')}}}};
   const SUBS = {subIssues: {limit: 250, select: every('identifier', 'statusType', 'assignee')}};
   const issueOf = i => {
     const of = x => x || {};
-    return {uuid: i.id, id: i.identifier, title: i.title, status: i.status, statusType: i.statusType, url: i.url,
+    return {uuid: i.id, states: Object.fromEntries(items(of(i.team).issueStates).map(s => [s.name, s.stateType])), id: i.identifier, title: i.title, status: i.status, statusType: i.statusType, url: i.url,
       priority: {value: ['Urgent', 'High', 'Medium', 'Low'].indexOf(i.priority) + 1},
       estimate: i.estimate ? i.estimate.replace(/ points?$/i, '') : null, dueDate: i.dueDate,
       team: own(of(i.team).name), teamId: of(i.team).id, project: of(i.project).name, projectId: of(i.project).id,
@@ -60,6 +61,25 @@ const toolsJS = `
     return Object.fromEntries((await retrieve('Issue', ids, {identifier: true, comments: page})).map(i => [i.identifier,
       items(i.comments).flatMap(c => [flat(c, null), ...items(c.replies).map(r => flat(r, c.id))])
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))]));
+  };
+  // A ticket's changes, the latest 100, the oldest first. said: words and
+  // values in turn, the values there tagged (<user id="…" label="Ada" />) or
+  // quoted. by: '' for what no one did
+  const historyOf = async id => {
+    const r = await ask('QueryIssueActivity', {issues: [{id}], include: ['history'], limit: 100});
+    const {timeline} = r.results ? r.results[0] : r; // (one ticket: not in a list)
+    const plain = s => s.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    const tag = /<([\w-]+) id="[^"]*" label="([^"]*)"\s*\/>/g;
+    const untagged = (s, mark = '') => s.replace(tag, (_, kind, label) => mark + plain(/label|team/.test(kind) ? own(label) : label) + mark);
+    return timeline.map(e => {
+      const text = (e.description || '').replace(/^Added attachment$/, 'Linked an attachment')
+        .replace(/^Added attachment /, 'Linked ').replace(/^(Added|Removed) (labels?):/, '$1 $2').replace(/^(Linked|Unlinked) customer need/, '$1 a customer need')
+        .replace(/^Updated description/, 'Updated the description').replace(/^(Assigned|Reassigned|Unassigned|Delegated|Marked|Moved|Added|Removed) (?=(to|from|as) )/, '$1 it ')
+        .replace(/^Changed status from /, 'Moved from ');
+      const said = e.actor && text === 'Assigned it to ' + e.actor ? 'Self-assigned it' : tag.test(text) ? untagged(text, '\x01') : text.replace(/"([^]+?)"(?= to "|$)/g, '\x01$1\x01');
+      tag.lastIndex = 0;
+      return {kind: e.type, at: e.at, by: / was resolved$/.test(text) ? '' : untagged(e.actor || '') || 'someone', said: said.split('\x01')};
+    }).reverse();
   };
   // Those of my inbox since (a date) telling a mention, the latest first; one
   // archived there is gone. A mention: its comment's id (in a description: the
