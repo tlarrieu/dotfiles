@@ -469,16 +469,6 @@ func (p *PR) SaidAt(env DetailsEnv) int64 {
 
 func (p *PR) OpenCount(env DetailsEnv) int { return len(p.OpenComments(env)) }
 
-func (p *PR) BotUnaddressed(env DetailsEnv) int {
-	n := p.BotThreads(env)
-	for _, s := range p.OpenComments(env) {
-		if slices.Contains(env.Bots, Deref(login(s.Author))) {
-			n++
-		}
-	}
-	return n
-}
-
 // PRsByAlias: aliases p0 to p<n-1>; those found
 func (c *Client) PRsByAlias(ctx context.Context, aliases string, n int) (string, []PR, error) {
 	var a map[string]json.RawMessage

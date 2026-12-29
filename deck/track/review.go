@@ -42,7 +42,7 @@ timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT, READY_FOR_REVIEW_EVENT], last:
 const remindAfter = 24 * time.Hour
 
 // reviewQueue: requested from me, or from one of my teams (not while more
-// than 3 of a review bot's comments are unsettled), or reviewed by me
+// than 3 of a review bot's threads are unresolved), or reviewed by me
 // without approving, changed since; or naming me or one of my teams
 // (asked: no, when for that alone). New requests from me notified, those
 // waiting more than a day once more (team ones: neither)
@@ -164,7 +164,7 @@ func reviewQueue(t *T, args []string) int {
 			joined := strings.Join(asked, ",")
 			team = &joined
 		}
-		if team != nil && mentions[p.ID] == "" && p.BotUnaddressed(env) > 3 {
+		if team != nil && mentions[p.ID] == "" && p.BotThreads(env) > 3 { // its summaries and ratings ask nothing of the author
 			continue
 		}
 		req := p.CreatedAt

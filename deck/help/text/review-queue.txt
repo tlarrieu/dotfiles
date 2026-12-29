@@ -1,7 +1,7 @@
 Pull requests waiting on my review, in the repositories listed in
 deck's github.repos setting (see deck/settings): requested from me, or from one of my teams (not
-mine, team: their slugs; not while more than 3 of a review bot's comments
-are unsettled, see BotUnaddressed in deck/github/rows.go), or reviewed by me without approving, changed
+mine, team: their slugs; not while more than 3 of a review bot's threads
+are unresolved, see BotThreads in deck/github/rows.go), or reviewed by me without approving, changed
 since (see changedSince in deck/track/review.go); and those open
 mentioning me or one of my teams (see Mention in deck/github/mention.go). Refreshes the cache, notifies new requests from
 me (and re-requests), reminds once for those waiting more than a day (team

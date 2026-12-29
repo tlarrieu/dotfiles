@@ -185,11 +185,12 @@ func TestReviewQueueListed(t *testing.T) {
 		return obj{"reviewThreads": nodes(all...)}
 	}
 	hour := ago(time.Hour)
+	summary := obj{"author": obj{"login": "helper"}, "state": "COMMENTED", "body": "1 nit", "createdAt": hour}
 	approval := obj{"latestOpinionatedReviews": nodes(obj{"author": obj{"login": "me"}, "state": "APPROVED"})}
 	w.fine(w.run(), "the first run")
 	w.requested = []obj{
 		theirs(1, askedOf(core, hour)),
-		theirs(2, askedOf(core, hour), bots(3)),
+		theirs(2, askedOf(core, hour), bots(3), obj{"reviews": nodes(summary), "conversation": nodes(summary)}),
 		theirs(3, askedOf(core, hour), bots(4)),
 		theirs(4, askedOf(ops, hour)), // through a team GitHub doesn't list among mine
 		theirs(5, bots(4), queuedAs(2, "QUEUED", "t")),
