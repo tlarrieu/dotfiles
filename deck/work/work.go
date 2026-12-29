@@ -248,8 +248,8 @@ func emptyTree(ctx context.Context, dir string) string {
 // (a directory untracked: one), and lines, told as gitsigns tells them (my
 // nvim's statusline), but against the last commit, staged ones too (its:
 // against the index): of a hunk, those replaced changed, the rest added or
-// removed; an untracked file's, added
-type Changes struct{ Files, Added, Changed, Removed int }
+// removed; an untracked file's, added. Ahead: its commits not on its upstream
+type Changes struct{ Files, Added, Changed, Removed, Ahead int }
 
 // hunkHead: a hunk's header: how many lines it removes, adds (none told: 1)
 var hunkHead = regexp.MustCompile(`(?m)^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@`)
@@ -261,15 +261,21 @@ const (
 	untrackedAll  = 200
 )
 
-// Uncommitted: staged or not
+// Uncommitted: staged or not. Ahead: 0 without an upstream
 func Uncommitted(ctx context.Context, dir string) (c Changes, err error) {
 	status, err := git(ctx, 0, dir, "--no-optional-locks", "status", "--porcelain")
-	files := strings.Count(status, "\n")
-	if err != nil || files == 0 {
+	if err != nil {
 		return c, err
 	}
-	c, err = Lines(ctx, dir, strings.Contains("\n"+status, "\n?? "))
-	c.Files = files
+	ahead := 0
+	if out, err := git(ctx, 0, dir, "rev-list", "--count", "@{upstream}..HEAD"); err == nil {
+		ahead, _ = strconv.Atoi(strings.TrimSpace(out))
+	}
+	files := strings.Count(status, "\n")
+	if files > 0 {
+		c, err = Lines(ctx, dir, strings.Contains("\n"+status, "\n?? "))
+	}
+	c.Files, c.Ahead = files, ahead
 	return c, err
 }
 

@@ -240,6 +240,12 @@ func TestUncommitted(t *testing.T) {
 	write("new/c", "@@ -1 +1 @@\nx")
 	write("new/d", "bin\x00\n")
 	want("untracked", Changes{Files: 1, Added: 2})
+	git("branch", "pushed", "HEAD~1")
+	git("branch", "-q", "--set-upstream-to=pushed")
+	want("ahead, untracked", Changes{Files: 1, Added: 2, Ahead: 1})
+	git("add", "new")
+	git("commit", "-qm", "last")
+	want("ahead, clean", Changes{Ahead: 2})
 	if _, err := Uncommitted(context.Background(), t.TempDir()); err == nil {
 		t.Error("no repository: no error")
 	}

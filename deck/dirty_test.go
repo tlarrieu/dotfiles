@@ -136,6 +136,20 @@ func TestAgentsCounted(t *testing.T) {
 	if a.Changed != 0 || a.Lines != (board.Lines{}) {
 		t.Errorf("committed: %+v", a.Lines)
 	}
+	recount(`{"Files":0,"Ahead":33}`)
+	if a.Ahead != 33 || !strings.Contains(ansi.Strip(m.View()), gUnpushed+" 33 ") {
+		t.Errorf("commits to push: %d, %s", a.Ahead, ansi.Strip(m.View()))
+	}
+	recount(`{"Files":0}`)
+	if a.Ahead != 0 {
+		t.Errorf("pushed: %d", a.Ahead)
+	}
+	pr := &board.Row{Key: "pr:o/r#1", Session: "a", Dir: dir, Ahead: 2}
+	m.setRows([]*board.Row{pr}, board.Status{}, false)
+	if pr.Ahead != 2 {
+		t.Errorf("a pull request's: %d, not as local-work has it", pr.Ahead)
+	}
+	m.setRows([]*board.Row{a}, board.Status{}, false)
 	m.nvimUp = true
 	delete(m.counts, dir)
 	if m.countAgents() != nil {

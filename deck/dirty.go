@@ -122,6 +122,8 @@ func (m *model) keepCount(c dirCount) {
 }
 
 // tellCounts: the agents' rows get their counted changes, over local-work's.
+// Commits to push on an agent's own row alone: local-work leaves out default
+// branches and repositories not followed, but knows what's merged elsewhere.
 func (m *model) tellCounts() {
 	if len(m.counts) == 0 {
 		return
@@ -129,6 +131,9 @@ func (m *model) tellCounts() {
 	for r, dir := range m.agentDirs() {
 		if c, ok := m.counts[dir]; ok && !c.failed {
 			r.Changed, r.Lines = c.changes.Files, board.Lines{Added: c.changes.Added, Changed: c.changes.Changed, Removed: c.changes.Removed}
+			if strings.HasPrefix(r.Key, "agent:") {
+				r.Ahead = c.changes.Ahead
+			}
 		}
 	}
 }
