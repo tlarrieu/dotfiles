@@ -202,7 +202,8 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 		for j, p := range rows {
 			if p.Key == "pr:acme/api#4127" {
 				r.Child, r.Parent, r.Group, r.Stage = true, p, p.Group, p.Stage
-				rows = append(rows[:j+2], append([]*board.Row{r}, rows[j+2:]...)...)
+				p.Joined = p
+				rows = append(rows[:j], append([]*board.Row{r}, rows[j:]...)...)
 				break
 			}
 		}

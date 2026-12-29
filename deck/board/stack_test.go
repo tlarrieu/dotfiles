@@ -25,7 +25,7 @@ func TestStackNests(t *testing.T) {
 		"their ticket shared": {[]string{stackedPR("1", "other", "[X-1] Top", "b1", "b3"), stackedPR("2", "other", "[X-1] Else", "b2", "-"), stackedPR("3", "other", "[X-1] Base", "b3", "-")},
 			[]string{joinTicket("X-1", "-")}, "X-1<1 +2 +3 +1^3"},
 		"a ticket each": {[]string{stackedPR("1", "other", "[X-1] Top", "b1", "b3"), stackedPR("3", "other", "[X-3] Base", "b3", "-")},
-			[]string{joinTicket("X-1", "-"), joinTicket("X-3", "-")}, "3 X-3<3 1^3 X-1<1"},
+			[]string{joinTicket("X-1", "-"), joinTicket("X-3", "-")}, "X-3<3 +3 X-1<1 +1^3"},
 		"in a ticket's, on one out of it": {[]string{stackedPR("1", "other", "[X-1] Top", "b1", "b3"), stackedPR("2", "other", "[X-1] Else", "b2", "-"), stackedPR("3", "other", "Base", "b3", "-")},
 			[]string{joinTicket("X-1", "-")}, "X-1<1 +1 +2 3"},
 		"on one queued":     {[]string{stackedPR("1", "other", "Top", "b1", "b3"), stackedPR("3", "queued", "Base", "b3", "-")}, nil, "1 3"},

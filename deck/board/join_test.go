@@ -47,10 +47,10 @@ func TestTicketJoinsPullRequests(t *testing.T) {
 	}{
 		"named by both":  {two, []string{joinTicket("X-1", "-")}, "X-1<1 +1 +3 2"},
 		"attached to it": {two, []string{joinTicket("X-1", "o/api#2:DRAFT")}, "X-1<1 +1 +2 +3"},
-		"one alone":      {two[:2], []string{joinTicket("X-1", "-")}, "1 X-1<1 2"},
+		"one alone":      {two[:2], []string{joinTicket("X-1", "-")}, "X-1<1 +1 2"},
 		"many to many": {two, []string{joinTicket("X-1", "-"), joinTicket("X-2", "o/api#2:OPEN,o/api#3:OPEN"), joinTicket("X-3", "o/api#1:OPEN")},
 			"X-1<1 X-2<1 X-3<1 +1 +2 +3"},
-		"in the Outbox, one": {[]string{two[0], joinPR("4", "queued", "[X-1] Four", "b4")}, []string{joinTicket("X-1", "-")}, "1 X-1<1 4"},
+		"in the Outbox, one": {[]string{two[0], joinPR("4", "queued", "[X-1] Four", "b4")}, []string{joinTicket("X-1", "-")}, "X-1<1 +1 outbox<4 +4"},
 		"not known":          {two, []string{joinTicket("X-9", "-")}, "X-9 1 2 3"},
 	} {
 		if got := tree(Build(joinInputs(nil, nil, c.mine, c.tickets))); got != c.want {
@@ -172,6 +172,44 @@ func TestTicketKeepsItsAgent(t *testing.T) {
 		work("s1", "b3", "/c/api-3"), work("s2", "me/x-1/a", "/c/api-4"))
 	if r, pr := find(t, rows, "linear:X-1"), find(t, rows, "pr:o/api#1"); r.Session != "s1" || pr.Session != "s2" {
 		t.Errorf("two: %q on the ticket, %q on #1", r.Session, pr.Session)
+	}
+}
+
+// A review's ticket is over it, alone there or not, on the bench or not
+func TestTicketOverReview(t *testing.T) {
+	review := func(n, title string) string {
+		return tab("1799990000", "o/api", n, "bob", "5", "0", "u"+n, title, "SUCCESS", "0", "0")
+	}
+	ticket := joinTicket("X-1", "-")
+	for name, c := range map[string]struct {
+		reviews []string
+		mine    []string
+		agents  []source.Record
+		want    string
+	}{
+		"one":              {[]string{review("20", "[X-1] A"), review("21", "B")}, nil, nil, "X-1<20 +20 21"},
+		"two":              {[]string{review("20", "[X-1] A"), review("21", "[X-1] B")}, nil, nil, "X-1<20 +20 +21"},
+		"mine too":         {[]string{review("20", "[X-1] A"), review("21", "[X-1] B")}, []string{joinPR("1", "other", "[X-1] C", "b1")}, nil, "X-1<1 +1 reviews<20 +20 +21"},
+		"on the bench":     {[]string{review("20", "[X-1] A")}, nil, records(agentHeader, tab("1", "running", "-", "s1", "api-3", "o/api#20")), "X-1<20 +20"},
+		"one on the bench": {[]string{review("20", "[X-1] A"), review("21", "[X-1] B")}, nil, records(agentHeader, tab("1", "running", "-", "s1", "api-3", "o/api#20")), "reviews<21 +21 X-1<20 +20"},
+	} {
+		in := joinInputs(c.agents, nil, c.mine, []string{ticket})
+		in.Reviews = records(reviewHeader, c.reviews...)
+		if c.agents != nil { // its checkout: on the bench by it
+			in.Work = records(workHeader, tab("o/api", "/c/api", "-", "/c/api-3", "none", "0", "0", "s1", "-", "1799999000", "1/1/0"))
+		}
+		rows := Build(in)
+		if got := tree(rows); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+		if r := find(t, rows, "pr:o/api#20"); r.Shares != (name == "two" || name == "mine too") {
+			t.Errorf("%s: shares: %v", name, r.Shares)
+		}
+		for _, r := range rows {
+			if r.Twin != nil && (r.Twin.Key != "linear:X-1" || r.NeedsMe || r.Group != r.Parent.Group) {
+				t.Errorf("%s: its other row: %+v", name, r)
+			}
+		}
 	}
 }
 

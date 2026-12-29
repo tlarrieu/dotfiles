@@ -66,8 +66,9 @@ type Row struct {
 	Stage  Stage
 	Child  bool
 	Parent *Row
-	Joined *Row // a pull request sharing a ticket with others: the first of them (itself, for that one)
-	Twin   *Row // a ticket's second row, with its pull requests: its own, on the Bench
+	Joined *Row // a pull request with tickets over it: the first of those sharing them (itself, for that one)
+	Shares bool // it: others there too
+	Twin   *Row // a ticket's other row, with its pull requests of a section: its own
 	Lead   *Row // the ticket whose agent works in this pull request's checkout, shown there
 	Pinned bool // my main checkout's (it, or a child of its)
 
@@ -1039,14 +1040,14 @@ func (b *builder) order() []*Row {
 	})
 	var out []*Row
 	for _, u := range units {
-		out = append(out, nested(ticketsFirst(u.rows))...)
+		out = append(out, nested(TicketsFirst(u.rows))...)
 	}
 	return out
 }
 
-// ticketsFirst: a unit's rows, the tickets its pull requests share over them,
-// each with its own rows
-func ticketsFirst(rows []*Row) []*Row {
+// TicketsFirst: a unit's rows, its pull requests' tickets over them, each with
+// its own rows
+func TicketsFirst(rows []*Row) []*Row {
 	var over, rest []*Row
 	for _, r := range rows {
 		shared := false

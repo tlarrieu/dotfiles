@@ -54,7 +54,7 @@ func (b *builder) stack() {
 // out of the tickets it shares with others
 func (r *Row) Nests() bool {
 	return r.On != nil && r.Group == r.On.Group && r.started() == r.On.started() &&
-		(r.Joined == nil || r.Joined == r.On.Joined)
+		(!r.Shares || r.Joined == r.On.Joined)
 }
 
 // started: a review on the bench, in the inbox else
@@ -67,16 +67,19 @@ func nested(rows []*Row) []*Row {
 		in[r] = true
 	}
 	stacked := map[*Row][]*Row{}
+	over := map[*Row][]*Row{}  // each stacked one's tickets, its alone
 	under := map[*Row][]*Row{} // each one's own rows, with it wherever it goes
 	var heads []*Row
 	for _, r := range rows {
 		head := r
-		for head.Child && in[head.Parent] && (head.Ticket == nil || head.Parent.Joined == nil) { // a shared ticket: over them all
+		for head.Child && in[head.Parent] && (head.Ticket == nil || head.Parent.Joined == nil) { // a pull request's ticket: over it
 			head = head.Parent
 		}
 		switch {
 		case head != r:
 			under[head] = append(under[head], r)
+		case r.Child && in[r.Parent] && !r.Parent.Shares && r.Parent.Nests() && in[r.Parent.On]:
+			over[r.Parent] = append(over[r.Parent], r)
 		case r.Nests() && in[r.On]:
 			stacked[r.On] = append(stacked[r.On], r)
 		default:
@@ -89,6 +92,9 @@ func nested(rows []*Row) []*Row {
 	var out []*Row
 	var put func(*Row)
 	put = func(r *Row) {
+		for _, t := range over[r] {
+			put(t)
+		}
 		out = append(append(out, r), under[r]...)
 		for _, s := range stacked[r] {
 			put(s)

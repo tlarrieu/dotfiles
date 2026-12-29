@@ -207,7 +207,7 @@ func (m *model) sessionDone(r *board.Row) bool {
 		return false
 	}
 	var last time.Time
-	for _, key := range []string{board.TicketKey(t.ID), "space:" + t.ID, board.TwinKey(t.ID)} {
+	for _, key := range append(board.TwinKeys(t.ID), board.TicketKey(t.ID), "space:"+t.ID) {
 		if key == m.looking {
 			return false
 		}

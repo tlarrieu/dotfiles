@@ -602,7 +602,7 @@ func (m *model) sameIn(v mode, r *board.Row) string {
 	for _, t := range m.rows {
 		switch {
 		case t.Ticket == nil || t.Group == board.Projects:
-		case t.Parent == r && (r.Joined == nil || t.Ticket.PRs[pr] != ""): // joined: maybe another's
+		case t.Parent == r && (!r.Shares || t.Ticket.PRs[pr] != ""): // sharing: maybe another's
 			return key(t.Ticket.ID)
 		case attached == "" && t.Ticket.PRs[pr] != "":
 			attached = key(t.Ticket.ID)
@@ -730,6 +730,7 @@ func (m *model) shipped(key, sec string) bool {
 type heldRow struct {
 	key, sec string
 	stray    bool
+	whole    bool // a pull request, its tickets with it, none shared
 }
 
 // keepHeld: the row kept listed as the data changed: where it belongs, else
@@ -767,8 +768,8 @@ func (m *model) keepHeld(key string, at int, sec string) {
 			hi = k
 		}
 	}
-	m.visible = slices.Insert(m.visible, max(min(at, hi), lo), append([]*board.Row{r}, under...)...)
-	m.held = &heldRow{key: key, sec: sec, stray: true}
+	m.visible = slices.Insert(m.visible, max(min(at, hi), lo), board.TicketsFirst(append([]*board.Row{r}, under...))...)
+	m.held = &heldRow{key: key, sec: sec, stray: true, whole: r.Joined != nil && !r.Shares}
 }
 
 // below: whether r is listed under the row of that key (the views of rows

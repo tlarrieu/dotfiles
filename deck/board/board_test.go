@@ -484,7 +484,7 @@ func TestSubIssues(t *testing.T) {
 		got = append(got, r.Key)
 		byKey[r.Key] = r
 	}
-	want := "linear:P-1 linear:P-2 linear:P-3 linear:P-5 linear:X-1 pr:o/api#10 linear:P-4"
+	want := "linear:P-1 linear:P-2 linear:P-3 linear:P-5 linear:X-1 linear:P-4 pr:o/api#10"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("order: %s, want %s", strings.Join(got, " "), want)
 	}

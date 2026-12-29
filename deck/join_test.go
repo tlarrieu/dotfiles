@@ -42,7 +42,7 @@ func TestJoinDrawn(t *testing.T) {
 		return &board.Row{Key: key, Group: board.Iterate, Repo: "acme/api", Number: n, Title: title, Search: title}
 	}
 	one, two, other := pr("pr:1", "first", 1), pr("pr:2", "second", 2), pr("pr:3", "other", 3)
-	one.Joined, two.Joined = one, one
+	one.Joined, two.Joined, one.Shares, two.Shares = one, one, true, true
 	under := func(p *board.Row, key string) *board.Row {
 		return &board.Row{Key: key, Group: board.Iterate, Child: true, Parent: p, Title: key, Search: key}
 	}
@@ -85,6 +85,7 @@ func TestStackDrawn(t *testing.T) {
 	base, top, last := pr("pr:1", "base", 1), pr("pr:2", "top", 2), pr("pr:3", "last", 3)
 	ticket := &board.Row{Key: "ticket", Group: board.Iterate, Child: true, Parent: base, Title: "ticket", Search: "ticket", Ticket: &board.Ticket{ID: "X-1"}}
 	base.Joined, top.Joined, last.Joined = base, base, base
+	base.Shares, top.Shares, last.Shares = true, true, true
 	top.Base, top.On = "b1", base
 	draw := func(filter string) string {
 		m.rows = []*board.Row{ticket, base, top, last}
@@ -109,6 +110,53 @@ func TestStackDrawn(t *testing.T) {
 	top.On = nil
 	if head := strings.Join(m.titleHead(top, 100), "\n"); !strings.Contains(head, "on b1") {
 		t.Errorf("its head, the other not listed: %s", head)
+	}
+}
+
+// Stacked, with tickets of their own: those between the two; held where it no
+// longer belongs, a pull request's still over it
+func TestStackTicketsDrawn(t *testing.T) {
+	m, _ := demoModel(t)
+	pr := func(key string, n int) *board.Row {
+		r := &board.Row{Key: key, Group: board.Iterate, Repo: "acme/api", Number: n, Title: key, Search: key}
+		r.Joined = r
+		return r
+	}
+	ticket := func(key string, p *board.Row) *board.Row {
+		return &board.Row{Key: key, Group: p.Group, Child: true, Parent: p, Title: key, Search: key, Ticket: &board.Ticket{ID: key}}
+	}
+	base, top := pr("pr:1", 1), pr("pr:2", 2)
+	top.Base, top.On = "b1", base
+	a, b, c := ticket("A", base), ticket("B", top), ticket("C", top)
+	drawn := func() string {
+		var out []string
+		for _, r := range m.visible {
+			branch, dot := m.treeMark(r)
+			out = append(out, dots.Replace(branch+dot)+r.Key)
+		}
+		return strings.Join(out, "\n")
+	}
+	for want, rows := range map[string][]*board.Row{
+		"○A\n╰─○pr:1\n  ╰─○B\n    ╰─●pr:2":         {a, base, b, top},
+		"○A\n╰─○pr:1\n  ├─●B\n  ╰─○C\n    ╰─●pr:2": {a, base, b, c, top},
+		"○pr:1\n╰─○B\n  ╰─●pr:2":                   {base, b, top},
+	} {
+		m.rows = rows
+		m.refilter()
+		if got := drawn(); got != want {
+			t.Errorf("got:\n%s\nwant:\n%s", got, want)
+		}
+	}
+
+	m.rows = []*board.Row{a, base}
+	m.refilter()
+	pickKey(t, m, "pr:1")
+	moved := pr("pr:1", 1)
+	moved.Group = board.Mine
+	m.rows = []*board.Row{ticket("A", moved), moved}
+	m.relist()
+	if got := drawn(); m.held == nil || !m.held.stray || got != "○A\n╰─●pr:1" || m.selected() != moved {
+		t.Errorf("held: %+v\n%s", m.held, got)
 	}
 }
 

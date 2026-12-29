@@ -381,8 +381,8 @@ func TestFlow(t *testing.T) {
 	}
 
 	pickKey(t, m, "agent:1")
-	press(m, "j", "t") // local work: not checked out on this machine
-	press(m, "j", "f")
+	press(m, "j", "t")      // local work: not checked out on this machine
+	press(m, "j", "j", "f") // past its ticket
 	want := []string{"agent-pr --send fix acme/api 4127"}
 	if strings.Join(s.ran, "|") != strings.Join(want, "|") {
 		t.Fatalf("ran %q, want %q", s.ran, want)
@@ -1440,7 +1440,7 @@ func TestWrappedRowsAsTextarea(t *testing.T) {
 // me, cyan when just changed
 func TestRowDot(t *testing.T) {
 	m, _ := demoModel(t)
-	pickKey(t, m, "pr:acme/api#4127")
+	pickKey(t, m, "linear:INV-12")
 	r := m.selected()
 	lipgloss.SetColorProfile(termenv.ANSI)
 	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
@@ -1465,17 +1465,14 @@ func TestRowDot(t *testing.T) {
 	}
 }
 
-// a tee for each linked row but the last, a corner for that one
+// a pull request under its ticket, its checkout under it
 func TestLinkTree(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = 140, 60
 	m.now = m.now.Truncate(2 * time.Second) // an even second: #4127 lit, not faint
 	frame := screen(m)
-	wantIn(t, frame, gLinkTee+gBulletEnd+"    api-4 — detached HEAD", "Invoice totals off by a cent (INV-12)",
-		gLinkLast+gBulletEnd+" ")
-	if strings.Contains(frame, gLinkTee+gBulletEnd+" "+gTicketReview) {
-		t.Errorf("INV-12, the last under #4127, on a tee:\n%s", frame)
-	}
+	inOrder(t, frame, gBulletTie+" "+gTicketReview, "Invoice totals off by a cent (INV-12)", gLinkLast+gBulletBend+" ", "Round invoice totals",
+		"  "+gLinkLast+gBulletEnd+"    api-4 — detached HEAD")
 }
 
 // One glyph: what matters most about it, in its CI's color; pulsing while its

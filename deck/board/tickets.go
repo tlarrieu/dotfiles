@@ -83,12 +83,12 @@ var ticketMention = regexp.MustCompile(`(?i)\b([a-z][a-z0-9]*-[0-9]+)\b`)
 // Which rows a ticket goes under first
 var linkRank = map[Group]int{Iterate: 0, Mine: 1, Review: 2, Shipping: 3}
 
-// tickets: each goes under the pull request Linear links it to (one Linear
-// doesn't know yet, or no pull request: whose branch or title names it), the least far along (under them all, several pull requests
-// there: join), on the Bench too while one more is coming (underway); else under
-// its parent ticket (flat, under its topmost one); else in Plan. A merged
-// one's: as faded as it while it deploys, then on its own at the top, to mark
-// done
+// tickets: each goes with (listed over: join) the pull request Linear links it
+// to (one Linear doesn't know yet, or no pull request: whose branch or title
+// names it), the least far along; on another row in each other section with some
+// (twin), on the Bench too while one more is coming (underway); else under its
+// parent ticket (flat, under its topmost one); else in Plan. A merged one's: as
+// faded as it while it deploys, then on its own at the top, to mark done
 func (b *builder) tickets() {
 	if len(b.in.Tickets) == 0 {
 		return
@@ -168,14 +168,27 @@ func (b *builder) tickets() {
 			place(k, at, true)
 		}
 	}
+	elsewhere := func(of *Row, rec source.Record) { // its pull requests of the other sections
+		id := strings.ToUpper(rec.Get("id"))
+		told := map[section]bool{b.rows[under[id]].section(): true}
+		for _, i := range naming[id] {
+			if r := b.rows[i]; r.Number != 0 && !told[r.section()] {
+				told[r.section()] = true
+				b.twin(of, rec, TwinKey(id)+":"+twinParts[r.section()], r.Joined)
+			}
+		}
+	}
 	for _, rec := range roots {
 		id := strings.ToUpper(rec.Get("id"))
 		if coming[id] {
 			at := len(b.rows)
 			place(rec, -1, false)
-			b.twin(b.rows[at], rec, under[id])
+			b.twin(b.rows[at], rec, TwinKey(id), b.rows[under[id]])
+			elsewhere(b.rows[at], rec)
 		} else if i, ok := under[id]; ok {
+			at := len(b.rows)
 			place(rec, i, false)
+			elsewhere(b.rows[at], rec)
 		} else if len(kids[id]) == 0 && b.settled(rec) { // in the projects' view alone
 			done[id] = true
 		} else if b.alone(rec) { // linked: there for its pull request alone
@@ -189,14 +202,34 @@ func (b *builder) tickets() {
 	}
 }
 
-// TwinKey: a ticket's second row's
+// TwinKey: a ticket's other row's, over its pull requests while it's on the Bench
 func TwinKey(id string) string { return "prs:" + id }
 
-// twin: of's second row, under the one at parent: what its pull requests are
-// for. Never needing me: of does, for both
-func (b *builder) twin(of *Row, rec source.Record, parent int) {
-	p, t := b.rows[parent], *of.Ticket
-	r := ticketRow(TwinKey(t.ID), p.Group, &t, rec)
+// TwinKeys: all those it can have
+func TwinKeys(id string) []string {
+	keys := []string{TwinKey(id)}
+	for _, part := range twinParts {
+		keys = append(keys, TwinKey(id)+":"+part)
+	}
+	return keys
+}
+
+// twinParts: what ends the key of the one in each other section
+var twinParts = map[section]string{{Iterate, false}: "audit", {Review, false}: "reviews", {Review, true}: "reviewing", {Shipping, false}: "outbox"}
+
+// section: where pull requests are listed together; started: Row's
+type section struct {
+	group   Group
+	started bool
+}
+
+func (r *Row) section() section { return section{r.Group, r.started()} }
+
+// twin: of's other row, with the pull request p. Never needing me: of
+// does, for all of them
+func (b *builder) twin(of *Row, rec source.Record, key string, p *Row) {
+	t := *of.Ticket
+	r := ticketRow(key, p.Group, &t, rec)
 	r.Twin, r.Child, r.Parent, r.Stage, r.Home, r.Italic = of, true, p, p.Stage, of.Home, of.Italic
 	Tag(r, ":linear", ":"+t.Type, t.State, t.Team, t.Project, strings.Join(t.Labels, " "), p.Label())
 	b.add(r, p)
@@ -217,9 +250,9 @@ func (b *builder) underway(rec source.Record) bool {
 	})
 }
 
-// join: the pull requests of a same section sharing a ticket, one unit, that
-// ticket under the first of them (listed over them all: order). Those sharing
-// tickets with one of these too: all their tickets under that first
+// join: the pull requests of a same section sharing a ticket (one alone too),
+// one unit, that ticket under the first of them (listed over them all: order).
+// Those sharing tickets with one of these too: all their tickets under that first
 func (b *builder) join(under map[string]int, naming map[string][]int) {
 	first := map[int]int{} // by pull request joined: another, up to the first
 	find := func(i int) int {
@@ -232,26 +265,26 @@ func (b *builder) join(under map[string]int, naming map[string][]int) {
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(naming)) {
-		at := b.rows[under[id]]
-		if at.Number == 0 {
-			continue
-		}
+		in := map[section]int{}
 		for _, i := range naming[id] {
-			if r := b.rows[i]; r.Number == 0 || r.Group != at.Group || r.started() != at.started() {
+			r := b.rows[i]
+			if r.Number == 0 {
 				continue
 			}
-			x, y := find(i), find(under[id])
+			if _, ok := in[r.section()]; !ok {
+				in[r.section()] = i
+			}
+			x, y := find(i), find(in[r.section()])
 			first[max(x, y)] = min(x, y)
 		}
 	}
-	last := map[int]int{}
+	size := map[int]int{} // by first: how many joined
 	for i := range first {
-		f := find(i)
-		last[f] = max(last[f], i)
+		size[find(i)]++
 	}
 	for i := range b.rows {
-		if f := find(i); last[f] > f {
-			b.rows[i].Joined = b.rows[f]
+		if f := find(i); size[f] > 0 {
+			b.rows[i].Joined, b.rows[i].Shares = b.rows[f], size[f] > 1
 		}
 	}
 	for i, r := range b.rows { // their own children with them
@@ -265,7 +298,7 @@ func (b *builder) join(under map[string]int, naming map[string][]int) {
 		}
 	}
 	for id, i := range under {
-		if f := find(i); naming[id] != nil && last[f] > f {
+		if f := find(i); naming[id] != nil && size[f] > 0 {
 			under[id] = f
 		}
 	}

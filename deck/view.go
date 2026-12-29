@@ -1717,7 +1717,7 @@ func (m *model) treeMark(r *board.Row) (branch, dot string) {
 	if m.followed(r) {
 		branch = gLinkTee
 	}
-	if r.Parent != nil && m.joins[r.Parent.Joined] != nil && m.joins[r.Parent.Joined].first == r {
+	if r.Parent != nil && m.joins[r.Parent.Joined] != nil && m.joins[r.Parent.Joined].first == r && m.joins[r.Parent.Joined].many {
 		branch = gLinkFirst
 	}
 	if over {
@@ -1733,9 +1733,10 @@ func (m *model) treeMark(r *board.Row) (branch, dot string) {
 	return branch, dot
 }
 
-// join: pull requests sharing tickets, drawn as one tree with them. over: what
-// the pull requests are under there: their ticket; several: no row of the
-// list's, those tickets under it too
+// join: pull requests drawn as one tree with their tickets. over: what the pull
+// requests are under there: their ticket; several: no row of the list's, those
+// tickets under it too (stacked on another: the last ticket, all of them under
+// that other)
 type join struct {
 	over  *board.Row
 	first *board.Row // the first ticket
@@ -1756,11 +1757,13 @@ func (m *model) joinUp() {
 		}
 	}
 	for _, r := range m.visible {
-		if r.Ticket == nil || !r.Child || r.Parent == nil || r.Parent.Joined == nil || m.strayed(r) {
+		if r.Ticket == nil || !r.Child || r.Parent == nil || r.Parent.Joined == nil || m.torn(r) {
 			continue
 		}
 		if j := m.joins[r.Parent.Joined]; j == nil {
 			m.joins[r.Parent.Joined] = &join{over: r, first: r}
+		} else if m.hung(r.Parent) {
+			j.over = r
 		} else if !j.many {
 			j.over, j.many = &board.Row{}, true
 		}
@@ -1769,18 +1772,27 @@ func (m *model) joinUp() {
 
 func (m *model) strayed(r *board.Row) bool { return m.held != nil && m.held.stray && m.underHeld(r) }
 
+// torn: strayed from the join it's in
+func (m *model) torn(r *board.Row) bool { return m.strayed(r) && !m.held.whole }
+
+// hung: r stacked on another, its own tickets between the two
+func (m *model) hung(r *board.Row) bool { return m.nests[r] && !r.Shares }
+
 // treeOver: what r is drawn under: its parent, but in a join or a stack
 func (m *model) treeOver(r *board.Row) *board.Row {
-	if m.strayed(r) {
+	if m.torn(r) {
 		return m.parentOf(r)
 	}
-	if m.nests[r] {
+	if m.nests[r] && (r.Shares || m.joins[r.Joined] == nil) {
 		return r.On
 	}
 	if j := m.joins[r.Joined]; r.Joined != nil && j != nil {
 		return j.over
 	}
 	if p := r.Parent; r.Ticket != nil && r.Child && p != nil && p.Joined != nil && m.joins[p.Joined] != nil {
+		if m.hung(p) {
+			return p.On
+		}
 		if j := m.joins[p.Joined]; j.many {
 			return j.over
 		}
