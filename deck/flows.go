@@ -100,6 +100,8 @@ type (
 		// rerun ends.
 		key  string
 		edit func(*board.Row)
+		// The pull request reviewed, its row's key
+		reviewed string
 	}
 	concernsMsg struct {
 		row      *board.Row

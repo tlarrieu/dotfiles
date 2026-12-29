@@ -65,6 +65,8 @@ func plain() lipgloss.Style { return lipgloss.NewStyle() }
 // when: a ticket's row has no time, but in the projects' view.
 func when(r *board.Row, now time.Time) string {
 	switch {
+	case r.Leaving > 0:
+		return gLeaving + " " + timeLeft(r.Leaving)
 	case r.Ticket != nil && r.Group != board.Projects:
 		return ""
 	case r.ETA > 0:
@@ -1423,14 +1425,21 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	}
 	left := " " + branch + dot + " " + num + gap
 	since := when(r, m.now)
-	if m.mode == nextMode {
+	if m.mode == nextMode && r.Leaving == 0 {
 		since = board.Span(m.now.Sub(m.levelAt(r)), false, false)
 	}
 	waited, late := tints[r.Tint] // a review kept waiting
 	if !late {
 		waited = dim
 	}
-	right := "  " + padLeft(paint(dim, m.baseMark(r))+indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, m.pulsing, g), c.ind) + " " + padLeft(paint(waited, since), c.time)
+	since = paint(waited, since)
+	if r.Leaving > 0 { // lit on its faded row while it runs
+		since = yellow.Render(gLeaving + " " + timeLeft(r.Leaving))
+		if m.cursorOn(r) {
+			since = dim.Render(gPaused + " " + timeLeft(r.Leaving))
+		}
+	}
+	right := "  " + padLeft(paint(dim, m.baseMark(r))+indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, m.pulsing, g), c.ind) + " " + padLeft(since, c.time)
 	titleW := max(width-w(left)-w(right)-1, 8)
 	// In its agent's color, as its face: an idle one's dimmed, one not
 	// started red as its egg.
@@ -1631,7 +1640,7 @@ func sectionOf(r *board.Row) board.Group {
 	switch {
 	case r.Group == board.Errors:
 		return board.Plan
-	case r.Group == board.Review && (r.Agent != "" || r.Drafts > 0):
+	case r.Group == board.Review && (r.Agent != "" || r.Drafts > 0 || r.Bench):
 		return board.Mine
 	case r.Group == board.Review:
 		return board.Plan

@@ -58,7 +58,7 @@ func (r *Row) Nests() bool {
 }
 
 // started: a review on the bench, in the inbox else
-func (r *Row) started() bool { return r.Group == Review && (r.Agent != "" || r.Drafts > 0) }
+func (r *Row) started() bool { return r.Group == Review && (r.Agent != "" || r.Drafts > 0 || r.Bench) }
 
 // nested: a unit's rows, those stacked after the rows of the one they're on
 func nested(rows []*Row) []*Row {

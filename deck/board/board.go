@@ -125,7 +125,9 @@ type Row struct {
 	Home          string // where a new agent starts, without a pull request
 	Unpushed      bool
 	Draft         bool
-	Closed        bool // a pull request of mine closed from deck, until its rerun drops it
+	Leaving       time.Duration // just reviewed, asked no more: its row's time left. 0: listed
+	Bench         bool          // it: reviewed from the bench, kept there
+	Closed        bool          // a pull request of mine closed from deck, until its rerun drops it
 	Space         string
 	Merge         *Merge
 	Issue         *Issue

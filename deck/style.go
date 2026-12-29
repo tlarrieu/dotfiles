@@ -132,6 +132,12 @@ const gUnseen = string(rune(0xF0674))
 // md at: a mention of me, or of a team of mine; dim once answered
 const gMention = string(rune(0xF0065))
 
+// md timer outline, md pause: the time a row just reviewed has left
+const (
+	gLeaving = string(rune(0xF051B))
+	gPaused  = string(rune(0xF03E4))
+)
+
 // md face agent: an agent, a bot, as a person's face would be (Linear's
 // agents in the assign picker, GitHub's bots among the reviewers)
 const gAppUser = string(rune(0xF0D70))

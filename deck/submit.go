@@ -126,7 +126,7 @@ func (m *model) postReview(r, pr *board.Row, event, text, read string) tea.Cmd {
 		if err != nil {
 			return doneMsg{note: "#" + number + ": review not submitted: " + whyOf(out, err), failed: true, undo: unsent}
 		}
-		return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}}
+		return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}, reviewed: pr.Key}
 	})
 }
 
