@@ -11,6 +11,8 @@ through the MCP portal (see deck/linear). Refreshes the
 cache, notifies tickets newly assigned to me, then prints them, last
 updated first.
 Usage: deck track linear-issues [--cached]  (--cached: print the cache, skip Linear)
+Run again by merge-queue and review-queue as the pull requests they list
+change.
 Beside its cache, links.tsv: the tickets of each of these pull requests, as
 Linear links them.
 Output: tab separated records under a header naming their fields (see
@@ -34,6 +36,7 @@ Output: tab separated records under a header naming their fields (see
   epoch), answered (yes: by me since, or acknowledged; no), pulls (not mine, mentioning me or of a project I'm on duty for: its pull
   requests, for their rows under it, as JSON).
   -: no value.
-On a failure, prints the cache (stale) and exits 1. Signed out of the
+On a failure, prints the cache (stale) and exits 1; the mentions alone
+failing: these as last known, the rest refreshed, exits 1 too. Signed out of the
 portal, or it not configured: complains (notifying once, until fixed) and
 exits 2.

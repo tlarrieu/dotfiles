@@ -241,13 +241,13 @@ func TestReviewQueueReturned(t *testing.T) {
 	w.same("asked meanwhile", w.run().columns("number", "changed"), "1 -")
 }
 
-// Any of its questions failing: its rows kept, nothing forgotten
+// Any of its questions but the mentions' failing: its rows kept, nothing forgotten
 func TestReviewQueueDown(t *testing.T) {
 	w := newReviewWorld(t)
 	w.fine(w.run(), "the first run")
 	w.requested = []obj{theirs(1)}
 	w.fine(w.run(), "one", reviewNotice("Review requested by", 1))
-	for _, down := range []string{"/user/teams", " review-requested:@me", " reviewed-by:@me", "mentions:@me"} {
+	for _, down := range []string{"/user/teams", " review-requested:@me", " reviewed-by:@me"} {
 		w.down = down
 		r := w.run()
 		w.stale(r, w.dir, down, "HTTP 502")
@@ -302,4 +302,32 @@ func TestReviewQueueMentions(t *testing.T) {
 	}
 	w.same("acknowledged", list(w.run()), "1 - c1 no OPEN yes", "3 - c3 no OPEN yes", "5 - PR5 no DRAFT yes",
 		"6 - PR6 no OPEN no", "7 - c7 no OPEN no", "8 - c9 yes OPEN yes", "9 - c10 no OPEN no")
+}
+
+// The mentions alone not told: as last known, the reviews still refreshed
+func TestReviewQueueMentionsDown(t *testing.T) {
+	w := newReviewWorld(t)
+	w.fine(w.run(), "the first run")
+	none := obj{"reviewRequests": nodes(), "timelineItems": nodes()}
+	named := func(id string) obj {
+		return obj{"conversation": nodes(obj{"id": id, "author": obj{"login": "ada"}, "body": "@me?", "createdAt": ago(time.Hour)})}
+	}
+	w.mentioned = []obj{theirs(1, none, named("c1")), theirs(2, none, named("c2")), theirs(3, named("c3")), theirs(4, none, named("c4"))}
+	w.requested = []obj{theirs(3)}
+	w.run()
+	w.down, w.requested = "mentions:@me", []obj{theirs(2), theirs(5)}
+	if err := github.AcknowledgeMention("c4"); err != nil {
+		t.Fatal(err)
+	}
+	r := w.run()
+	got := r.columns("number", "mention", "asked", "answered")
+	slices.Sort(got)
+	w.same("down", got, "1 c1 no no", "2 c2 yes no", "4 c4 no yes", "5 - yes -")
+	w.same("told of", r.told, reviewNotice("Review requested by", 2), reviewNotice("Review requested by", 5))
+	r.told = nil
+	w.stale(r, w.dir, "down", "mentions as last known · HTTP 502")
+	w.down, w.mentioned = "", nil
+	got = w.fine(w.run(), "back").columns("number", "mention")
+	slices.Sort(got)
+	w.same("back", got, "2 -", "5 -")
 }

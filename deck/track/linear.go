@@ -31,6 +31,67 @@ const linearHeader = "#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\
 
 var ticketMention = regexp.MustCompile(`(?i)\b[a-z][a-z0-9]*-[0-9]+\b`)
 
+// shownPull: a pull request deck shows, mine or one I review: the tickets
+// Linear links it to are listed, whoever's
+type shownPull struct {
+	PR    string   `json:"pr"`    // "": not told
+	Names []string `json:"names"` // the tickets its branch and title name, for one Linear doesn't know
+	Open  bool     `json:"open"`  // its tickets told once closed too
+}
+
+// shownPulls: those of a queue's cache (merge-queue's, review-queue's)
+func shownPulls(lines []string) []shownPull {
+	if len(lines) == 0 {
+		return nil
+	}
+	head := strings.Split(lines[0], "\t")
+	b, ti, k, asked := slices.Index(head, "branch"), slices.Index(head, "title"), slices.Index(head, "#kind"), slices.Index(head, "asked")
+	repo, number := slices.Index(head, "repo"), slices.Index(head, "number")
+	if ti <= 0 {
+		return nil
+	}
+	var shown []shownPull
+	for _, l := range lines[1:] {
+		f := strings.Split(l, "\t")
+		field := func(i int) string {
+			if i < len(f) {
+				return f[i]
+			}
+			return ""
+		}
+		if asked > 0 && field(asked) == "no" { // there for its mention: its ticket isn't
+			continue
+		}
+		text := field(ti)
+		if b > 0 {
+			text = field(b) + " " + text
+		}
+		merged := k >= 0 && (field(k) == "deploying" || field(k) == "deployed")
+		p := shownPull{Names: []string{}, Open: !merged}
+		if repo >= 0 && number >= 0 {
+			p.PR = field(repo) + "#" + field(number)
+		}
+		for _, m := range ticketMention.FindAllString(text, -1) {
+			p.Names = append(p.Names, strings.ToUpper(m))
+		}
+		shown = append(shown, p)
+	}
+	return shown
+}
+
+// samePulls: whether both caches show the same ones, in any order
+func samePulls(a, b string) bool {
+	told := func(cache string) []string {
+		var out []string
+		for _, p := range shownPulls(strings.Split(cache, "\n")) {
+			out = append(out, jsonText(p))
+		}
+		slices.Sort(out)
+		return out
+	}
+	return slices.Equal(told(a), told(b))
+}
+
 // linearIssues: my open tickets, the open sub-issues of theirs no one's, those
 // the pull requests deck shows name, those mentioning me; newly assigned ones
 // notified
@@ -48,50 +109,9 @@ func linearIssues(t *T, args []string) int {
 	t.Track("linear")
 	ctx := t.Ctx()
 
-	// The pull requests deck shows, mine and those I review: the tickets Linear
-	// links them to listed, whoever's
-	type shownPull struct {
-		PR    string   `json:"pr"`    // "": not told
-		Names []string `json:"names"` // the tickets its branch and title name, for one Linear doesn't know
-		Open  bool     `json:"open"`  // its tickets told once closed too
-	}
 	shown, followed := []shownPull{}, []string{}
 	for _, cache := range []string{"merge-queue/queue.tsv", "reviews/queue.tsv"} {
-		lines := Lines(filepath.Join(state, "github", cache))
-		if len(lines) == 0 {
-			continue
-		}
-		head := strings.Split(lines[0], "\t")
-		b, ti, k, asked := slices.Index(head, "branch"), slices.Index(head, "title"), slices.Index(head, "#kind"), slices.Index(head, "asked")
-		repo, number := slices.Index(head, "repo"), slices.Index(head, "number")
-		if ti <= 0 {
-			continue
-		}
-		for _, l := range lines[1:] {
-			f := strings.Split(l, "\t")
-			field := func(i int) string {
-				if i < len(f) {
-					return f[i]
-				}
-				return ""
-			}
-			if asked > 0 && field(asked) == "no" { // there for its mention: its ticket isn't
-				continue
-			}
-			text := field(ti)
-			if b > 0 {
-				text = field(b) + " " + text
-			}
-			merged := k >= 0 && (field(k) == "deploying" || field(k) == "deployed")
-			p := shownPull{Names: []string{}, Open: !merged}
-			if repo >= 0 && number >= 0 {
-				p.PR = field(repo) + "#" + field(number)
-			}
-			for _, m := range ticketMention.FindAllString(text, -1) {
-				p.Names = append(p.Names, strings.ToUpper(m))
-			}
-			shown = append(shown, p)
-		}
+		shown = append(shown, shownPulls(Lines(filepath.Join(state, "github", cache)))...)
 	}
 	// Those open of the projects I'm on duty for: linear-projects lists them,
 	// without their pull requests
@@ -120,15 +140,17 @@ func linearIssues(t *T, args []string) int {
 		ID      string `json:"id"`
 		Mention string `json:"mention"`
 		At      int64  `json:"at"` // milliseconds
+		// for when its comments can't be asked for
+		Answered bool `json:"answered"`
 	}
-	known, when := []mention{}, oldColumn(t.Cache, "named")
+	known, when, answered := []mention{}, oldColumn(t.Cache, "named"), oldColumn(t.Cache, "answered")
 	for id, m := range oldColumn(t.Cache, "mention") {
 		if at, err := strconv.ParseInt(when[id], 10, 64); err == nil && m != "" && m != "-" {
-			known = append(known, mention{id, m, at * 1000})
+			known = append(known, mention{id, m, at * 1000, answered[id] == "yes"})
 		}
 	}
-	code := strings.NewReplacer("FOLLOWED", jsonText(followed), "PULLS", jsonText(shown), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "KNOWN", jsonText(known), "SESSION", sessionJS).Replace(issuesJS)
-	answer, err := linear.JS(ctx, code)
+	js := strings.NewReplacer("FOLLOWED", jsonText(followed), "PULLS", jsonText(shown), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "KNOWN", jsonText(known), "SESSION", sessionJS).Replace(issuesJS)
+	answer, err := linear.JS(ctx, js)
 	if err != nil {
 		said := portalSaid(err)
 		_ = os.WriteFile(t.File(".error"), []byte(said+"\n"), 0o644)
@@ -146,8 +168,9 @@ func linearIssues(t *T, args []string) int {
 	t.Configured()
 
 	var told struct {
-		Links  map[string][]string
-		Issues []map[string]any
+		Links   map[string][]string
+		Issues  []map[string]any
+		Unheard string // why the mentions weren't told; "": they were
 	}
 	if err := decodeJSON(answer, &told); err != nil {
 		return t.Unexpected(err)
@@ -281,7 +304,12 @@ func linearIssues(t *T, args []string) int {
 	// again
 	KeepSeen(seenFile, keys)
 
-	return t.Publish(append([]string{linearHeader}, rows...), "linear::changed")
+	code := t.Publish(append([]string{linearHeader}, rows...), "linear::changed")
+	if told.Unheard != "" && code == 0 {
+		t.Complain(errors.New(told.Unheard))
+		return t.Partly("mentions")
+	}
+	return code
 }
 
 // pull: a pull request attached to a ticket. State: OPEN, DRAFT, MERGED, CLOSED

@@ -72,7 +72,7 @@ func (p *PR) Mention(env DetailsEnv, me string, teams []string) (id string, at t
 			look(&t.Comments.Nodes[i], t.Comments.Nodes[i].CreatedAt)
 		}
 	}
-	return id, at, !at.After(mine) || env.Acked[id] || slices.Contains(ackedMentions(), id)
+	return id, at, !at.After(mine) || env.Acked[id] || MentionAcked(id)
 }
 
 // OrgTeams: mine, as org/slug
@@ -104,6 +104,8 @@ func ackedMentions() []string {
 	data, _ := os.ReadFile(mentionsFile())
 	return strings.Fields(string(data))
 }
+
+func MentionAcked(id string) bool { return slices.Contains(ackedMentions(), id) }
 
 // AcknowledgeMention: the latest 200 kept
 func AcknowledgeMention(id string) error {

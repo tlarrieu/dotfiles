@@ -25,6 +25,7 @@ Output: tab separated records under a header naming their fields (see
   asked (no: no review asked of me, there for its mention, requested at
   telling when; else yes), state (OPEN or DRAFT), answered (yes: the
   mention, by me since, or acknowledged; no; -: none).
-On a GitHub failure, prints the cache (stale) and exits 1.
+On a GitHub failure, prints the cache (stale) and exits 1; the mentions
+alone failing: these as last known, the rest refreshed, exits 1 too.
 Without repositories to watch, complains (notifying once, until fixed) and
 exits 2. That list is private, so it stays out of the dotfiles (gitignored).

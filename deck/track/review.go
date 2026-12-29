@@ -77,6 +77,7 @@ func reviewQueue(t *T, args []string) int {
 		mentioned            []github.PR
 		teams, slugs         []string
 		errReq, errRev, errT error
+		errNamed             error
 	)
 	wg.Add(3)
 	go func() {
@@ -90,12 +91,12 @@ func reviewQueue(t *T, args []string) int {
 	go func() {
 		defer wg.Done()
 		if teams, errT = c.OrgTeams(ctx); errT == nil {
-			_, mentioned, errT = c.SearchPRs(ctx, "is:pr is:open "+github.MentionSearch(teams)+" -author:@me "+repos,
+			_, mentioned, errNamed = c.SearchPRs(ctx, "is:pr is:open "+github.MentionSearch(teams)+" -author:@me "+repos,
 				reviewSelection+"\n"+github.MentionQuery)
 		}
 	}()
 	wg.Wait()
-	for _, err := range []error{errReq, errRev, errT} {
+	for _, err := range []error{errReq, errRev, errT, errNamed} {
 		t.Complain(err)
 	}
 	if errReq != nil || errRev != nil || errT != nil {
@@ -130,6 +131,20 @@ func reviewQueue(t *T, args []string) int {
 		}
 	}
 	var rows []string
+	if errNamed != nil { // the mentions alone not told: as last known, the reviews still refreshed
+		listed := map[string]string{} // their ids, by their names
+		for _, p := range prs {
+			listed[p.Repository.NameWithOwner+"#"+strconv.Itoa(p.Number)] = p.ID
+		}
+		for _, k := range knownMentions(t.Cache) {
+			switch id, ok := listed[k.pr]; {
+			case ok:
+				mentions[id], answered[id] = k.id, k.answered
+			case k.alone:
+				rows = append(rows, k.row)
+			}
+		}
+	}
 	for i := range prs {
 		p := &prs[i]
 		named, alone := mentionedAt[p.ID]
@@ -255,7 +270,40 @@ func reviewQueue(t *T, args []string) int {
 	}
 	KeepSeen(seenFile, kept)
 
-	return t.Publish(append([]string{reviewHeader}, rows...), "reviews::changed")
+	code := t.Publish(append([]string{reviewHeader}, rows...), "reviews::changed")
+	if errNamed != nil && code == 0 {
+		return t.Partly("mentions")
+	}
+	return code
+}
+
+// knownMention: one listed last. alone: its row there for it alone
+type knownMention struct {
+	pr, id, answered, row string
+	alone                 bool
+}
+
+func knownMentions(cache string) []knownMention {
+	lines := Lines(cache)
+	if len(lines) == 0 || lines[0] != reviewHeader { // an older deck's
+		return nil
+	}
+	head := strings.Split(strings.TrimPrefix(reviewHeader, "#"), "\t")
+	at := func(name string) int { return slices.Index(head, name) }
+	var out []knownMention
+	for _, l := range lines[1:] {
+		f := strings.Split(l, "\t")
+		if len(f) != len(head) || f[at("mention")] == "-" {
+			continue
+		}
+		k := knownMention{pr: f[at("repo")] + "#" + f[at("number")], id: f[at("mention")], alone: f[at("asked")] == "no"}
+		if f[at("answered")] == "no" && github.MentionAcked(k.id) { // since
+			f[at("answered")] = "yes"
+		}
+		k.answered, k.row = f[at("answered")], strings.Join(f, "\t")
+		out = append(out, k)
+	}
+	return out
 }
 
 // answeredSince: no request of me or my teams left on it: the search lags

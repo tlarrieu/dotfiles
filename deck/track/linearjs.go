@@ -76,8 +76,11 @@ const issuesJS = `async () => {
       .filter(c => c.author.id !== me.id && Date.parse(c.createdAt) > month && tags(c.body))
       .map(c => ({id, mention: c.id, at: Date.parse(c.createdAt)})));
   };
-  const namedAsked = Promise.all([mentionsSince(new Date(month)), teamsNamed()]).then(all => all.flat());
-  namedAsked.catch(() => {}); // told where it's awaited
+  // Failing, the tickets are told all the same: these as last known
+  let unheard = null;
+  const missed = e => { unheard = String((e || {}).message || e); };
+  const namedAsked = Promise.all([mentionsSince(new Date(month)), teamsNamed()].map(asked => asked.catch(e => { missed(e); return []; })))
+    .then(all => all.flat());
   const talked = (async () => {
     const done = (await pages({statusType: {$is: "completed"}, updatedAt: {$after: "-P30D"}}, 2))
       .filter(i => Date.parse(i.completedAt) > month && Date.parse(i.updatedAt) - Date.parse(i.completedAt) > 5000);
@@ -105,8 +108,13 @@ const issuesJS = `async () => {
   // acknowledge it
   const named = {};
   for (const n of [...known, ...await namedAsked]) if (!(named[n.id] && named[n.id].at > n.at)) named[n.id] = n;
+  for (const n of Object.values(named)) n.was = known.some(k => k.id === n.id && k.mention === n.mention && k.answered);
   for (const n of Object.values(named)) n.answered = acked.has(n.id + " " + n.mention);
-  const answers = Object.keys(named).length ? await commentsOf(Object.keys(named), {limit: 1}) : {}, self = await meAsked;
+  const answers = Object.keys(named).length ? await commentsOf(Object.keys(named), {limit: 1}).catch(e => {
+    missed(e);
+    for (const n of Object.values(named)) n.answered = n.answered || n.was;
+    return {};
+  }) : {}, self = await meAsked;
   for (const [id, all] of Object.entries(answers))
     if (self && all.some(c => c.author.id === self.id && Date.parse(c.createdAt) > named[id].at)) named[id].answered = true;
   // Those with a flag to enable, done or not; those of the pull requests
@@ -129,7 +137,7 @@ const issuesJS = `async () => {
     const n = !over(i) && named[i.id];
     return n ? {mention: n.mention, named: Math.floor(n.at / 1000), answered: n.answered ? "yes" : "no"} : {};
   };
-  return {links, issues: issues.map(({attachments, kids, relations, uuid, ...i}) => ({...i, talk: i.talk || talk[i.id], ...mention(i), session: sessions[i.id],
+  return {links, unheard, issues: issues.map(({attachments, kids, relations, uuid, ...i}) => ({...i, talk: i.talk || talk[i.id], ...mention(i), session: sessions[i.id],
     prs: [...new Set(attachments.map(a => (a.url || "").match(pull)).filter(Boolean).map(m => m[1] + "#" + m[2]))],
     cycle: cycles[i.teamId] ? i.cycleId === cycles[i.teamId] : null}))};
 }`

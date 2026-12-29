@@ -369,6 +369,54 @@ func TestLinearIssuesMentions(t *testing.T) {
 	same("closed", "INV-1 me c1 yes")
 }
 
+// The mentions not told: as last known, the tickets still refreshed
+func TestLinearIssuesMentionsDown(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	theirs := obj{"assigneeId": "u2", "assignee": "Ada"}
+	w.db["issues"] = []obj{ticket("INV-1", theirs), ticket("INV-2", theirs)}
+	w.db["inbox"] = []obj{}
+	for _, id := range []string{"1", "2"} {
+		w.db["inbox"] = append(w.db["inbox"].([]obj), obj{"id": "n" + id, "category": "mentions", "createdAt": ago(time.Hour),
+			"inboxUrl": "https://linear.app/acme/issue/INV-" + id + "/notification/n", "subject": obj{"type": "Comment", "id": "c" + id}})
+	}
+	w.db["comments"] = obj{"INV-2": []obj{said("c9", "u1", 0, "Yes")}}
+	w.fine(w.issues(), "the first run")
+	w.db["issues"] = append(w.db["issues"].([]obj), ticket("INV-3"))
+	w.db["down"] = []string{"ListInboxNotifications"}
+	r := w.issues()
+	got := r.columns("id", "mention", "answered")
+	slices.Sort(got)
+	w.same("down", got, "INV-1 c1 no", "INV-2 c2 yes", "INV-3 - -")
+	w.same("told of", r.told, linearNotice("Assigned to you", "INV-3", "In Progress"))
+	r.told = nil
+	w.stale(r, w.dir, "down", "mentions as last known · ListInboxNotifications down")
+	delete(w.db, "down")
+	w.fine(w.issues(), "back")
+}
+
+// The pull requests a queue lists changed: linear-issues run again, for their
+// tickets; not for what else changes of them, nor without Linear
+func TestQueuesRelink(t *testing.T) {
+	w := newReviewWorld(t)
+	w.fakeDeck("")
+	const again = "ran track linear-issues"
+	w.requested = []obj{theirs(1)}
+	w.same("no Linear", w.run().told, "normal|1 review(s) pending|Click the panel icon to browse them|https://github.com/pulls/review-requested|-|-")
+	write(t, filepath.Join(w.home, "config", "deck", "settings.json"), `{"github": {"repos": ["acme/api"]}, "linear": {"mcp": "https://x"}}`)
+	w.same("the same", w.run().told)
+	w.requested = []obj{theirs(1, obj{"additions": 99})}
+	w.same("its size", w.run().told)
+	w.requested = []obj{theirs(1, obj{"title": "INV-7: totals"})}
+	w.same("a ticket named", w.run().told, again)
+	w.requested = append(w.requested, theirs(2))
+	w.same("one more", w.run().told, reviewNotice("Review requested by", 2), again)
+	w.requested = w.requested[1:]
+	w.same("one less", w.run().told, again)
+	w.same("--cached", w.run("--cached").told)
+	w.down = " review-requested:@me"
+	w.same("down", w.run().told)
+}
+
 // A team of mine tagged in a comment, no inbox telling it; a project's tag, one
 // I'm in even: no mention
 func TestLinearIssuesTeamMentions(t *testing.T) {

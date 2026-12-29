@@ -51,7 +51,19 @@ func Main(args []string, out, errs io.Writer) int {
 	code := Trackers[args[0]](t, args[1:])
 	t.finish(code)
 	t.Unlock()
+	if t.repulled && settings.Load().Linear.MCP != "" {
+		relink()
+	}
 	return code
+}
+
+// relink: linear-issues run again, detached: it lists the tickets of the pull
+// requests the queues do, and one running meanwhile read them as they were.
+// Under way already: it runs once more after (see Lock)
+func relink() {
+	if line := source.Command("linear-issues"); line != nil {
+		_ = exec.Command("setsid", append([]string{"-f"}, line...)...).Run()
+	}
 }
 
 type T struct {
@@ -66,6 +78,7 @@ type T struct {
 	staleWhy string
 	lock     *os.File // held while it runs
 	changed  bool     // what awesome shows of it: its cache, its configuration
+	repulled bool     // the pull requests it lists changed
 }
 
 func (t *T) Ctx() context.Context { return t.ctx }
@@ -264,6 +277,13 @@ func complaint(err error) string {
 	return err.Error()
 }
 
+// Partly: published, but for what (as last known): told as a failure, why
+// said, the rest as fresh as can be
+func (t *T) Partly(what string) int {
+	t.SetStale(what + " as last known · " + t.Why())
+	return 1
+}
+
 func (t *T) SetStale(why string) { t.staleWhy = why }
 
 // Unexpected: an answer not as expected: said, its file to see
@@ -387,6 +407,9 @@ func (t *T) WriteCache(lines []string) error {
 func (t *T) write(data string) error {
 	if was, err := os.ReadFile(t.Cache); err != nil || string(was) != data {
 		t.changed = true
+		if t.Name == "merge-queue" || t.Name == "review-queue" {
+			t.repulled = t.repulled || !samePulls(string(was), data)
+		}
 	}
 	return Replace(t.Cache, data)
 }
