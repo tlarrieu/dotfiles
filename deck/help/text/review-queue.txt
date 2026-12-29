@@ -2,9 +2,10 @@ Pull requests waiting on my review, in the repositories listed in
 deck's github.repos setting (see deck/settings): requested from me, or from one of my teams (not
 mine, team: their slugs; not while more than 3 of a review bot's comments
 are unsettled, see BotUnaddressed in deck/github/rows.go), or reviewed by me without approving, changed
-since (see changedSince in deck/track/review.go). Refreshes the cache, notifies new requests from
+since (see changedSince in deck/track/review.go); and those open
+mentioning me or one of my teams (see Mention in deck/github/mention.go). Refreshes the cache, notifies new requests from
 me (and re-requests), reminds once for those waiting more than a day (team
-ones: neither), then prints the queue, oldest first.
+ones, mentions: neither), then prints the queue, oldest first.
 Usage: deck track review-queue [--cached]  (--cached: print the cache, skip GitHub)
 Output: tab separated records under a header naming their fields (see
   deck/source/records.go and the header in deck/track/review.go): requested at (epoch), repo, number,
@@ -19,7 +20,11 @@ Output: tab separated records under a header naming their fields (see
   out those it starts), changed (yes: not requested, back as changed since
   my latest review; else -), said (when someone else last said something
   on it, epoch; 0: never), base (the branch it merges into; -: the
-  default one), branch (its own; -: a fork's).
+  default one), branch (its own; -: a fork's), mention (the comment
+  mentioning me, its id; the pull request's: its description; -: none),
+  asked (no: no review asked of me, there for its mention, requested at
+  telling when; else yes), state (OPEN or DRAFT), answered (yes: the
+  mention, by me since, or acknowledged; no; -: none).
 On a GitHub failure, prints the cache (stale) and exits 1.
 Without repositories to watch, complains (notifying once, until fixed) and
 exits 2. That list is private, so it stays out of the dotfiles (gitignored).

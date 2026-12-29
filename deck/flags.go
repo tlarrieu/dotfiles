@@ -42,6 +42,9 @@ func (m *model) handled(r *board.Row) tea.Cmd {
 // talkToHandle: whether r has comments to acknowledge. Its row no longer counts
 // them once merged: its details tell then, if fetched.
 func (m *model) talkToHandle(r *board.Row) bool {
+	if r.Asks() {
+		return true
+	}
 	if r.Ticket != nil {
 		return r.Ticket.Talk != ""
 	}

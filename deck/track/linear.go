@@ -25,12 +25,13 @@ import (
 
 func init() { Trackers["linear-issues"] = linearIssues }
 
-const linearHeader = "#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk"
+const linearHeader = "#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk\tmention\tnamed\tanswered"
 
 var ticketMention = regexp.MustCompile(`(?i)\b[a-z][a-z0-9]*-[0-9]+\b`)
 
-// linearIssues: my open tickets, the open sub-issues of theirs no one's, and
-// those the pull requests deck shows name; newly assigned ones notified
+// linearIssues: my open tickets, the open sub-issues of theirs no one's, those
+// the pull requests deck shows name, those mentioning me; newly assigned ones
+// notified
 func linearIssues(t *T, args []string) int {
 	state := source.StateHome()
 	dir := filepath.Join(state, "linear", "issues")
@@ -54,7 +55,7 @@ func linearIssues(t *T, args []string) int {
 			continue
 		}
 		head := strings.Split(lines[0], "\t")
-		b, ti, k := slices.Index(head, "branch"), slices.Index(head, "title"), slices.Index(head, "#kind")
+		b, ti, k, asked := slices.Index(head, "branch"), slices.Index(head, "title"), slices.Index(head, "#kind"), slices.Index(head, "asked")
 		if ti <= 0 {
 			continue
 		}
@@ -65,6 +66,9 @@ func linearIssues(t *T, args []string) int {
 					return f[i]
 				}
 				return ""
+			}
+			if asked > 0 && field(asked) == "no" { // there for its mention: its ticket isn't
+				continue
 			}
 			text := field(ti)
 			if b > 0 {
@@ -94,7 +98,19 @@ func linearIssues(t *T, args []string) int {
 		}
 	}
 	slices.Sort(flagged)
-	code := strings.NewReplacer("LINKED", jsonText(linked), "SHOWN", jsonText(shown), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "SESSION", sessionJS).Replace(issuesJS)
+	// Listed till closed, however long ago they were last told of
+	type mention struct {
+		ID      string `json:"id"`
+		Mention string `json:"mention"`
+		At      int64  `json:"at"` // milliseconds
+	}
+	known, when := []mention{}, oldColumn(t.Cache, "named")
+	for id, m := range oldColumn(t.Cache, "mention") {
+		if at, err := strconv.ParseInt(when[id], 10, 64); err == nil && m != "" && m != "-" {
+			known = append(known, mention{id, m, at * 1000})
+		}
+	}
+	code := strings.NewReplacer("LINKED", jsonText(linked), "SHOWN", jsonText(shown), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "KNOWN", jsonText(known), "SESSION", sessionJS).Replace(issuesJS)
 	answer, err := linear.JS(ctx, code)
 	if err != nil {
 		said := portalSaid(err)
@@ -178,7 +194,7 @@ func linearIssues(t *T, args []string) int {
 		switch {
 		case jq.Truthy(i["mine"]):
 			assignee = "me"
-		case jq.Truthy(i["linked"]), jq.Truthy(i["flagged"]):
+		case jq.Truthy(i["linked"]), jq.Truthy(i["flagged"]), jq.Truthy(i["mention"]):
 			if a := linearDash(i["assignee"]); a != "-" {
 				assignee = text(a)
 			}
@@ -195,7 +211,7 @@ func linearIssues(t *T, args []string) int {
 			priority, linearDash(i["estimate"]), linearDash(i["dueDate"]), i["url"], linearDash(i["team"]),
 			linearDash(i["project"]), linearDash(i["parentId"]), linearDash(strings.Join(labels, ",")),
 			linearDash(started), cycle, prs, linearDash(i["subs"]), assignee, isLinked, linearDash(i["delegate"]),
-			linearDash(i["session"]), linearDash(created), linearDash(i["createdBy"]), linearDash(i["talk"])}
+			linearDash(i["session"]), linearDash(created), linearDash(i["createdBy"]), linearDash(i["talk"]), linearDash(i["mention"]), linearDash(i["named"]), linearDash(i["answered"])}
 		rows = append(rows, tsvLine(fields))
 	}
 	rows = sortLines(rows, "-rn")

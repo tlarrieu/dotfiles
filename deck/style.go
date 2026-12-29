@@ -124,6 +124,9 @@ const gSearch = string(rune(0xF0349))
 // its icons
 const gUnseen = string(rune(0xF0674))
 
+// md at: a mention of me, or of a team of mine; dim once answered
+const gMention = string(rune(0xF0065))
+
 // md face agent: an agent, a bot, as a person's face would be (Linear's
 // agents in the assign picker, GitHub's bots among the reviewers)
 const gAppUser = string(rune(0xF0D70))
@@ -238,6 +241,7 @@ var faces = map[string]face{
 	"BOT_REVIEW_FAILED":  {gBotFailed, red, "a bot's review failed"},
 	"APPROVED_ELSEWHERE": {gApprovedElse, dim, "approved, by none of my teams"},
 	"REVIEW_REQUIRED":    {gPullRequest, dim, "review required"},
+	"OPEN":               {gPullRequest, dim, "open"},
 	"REVIEW_TEAM":        {gReviewTeam, dim, "requested from my team"},
 	"REVIEW_CHANGED":     {gReviewChanged, yellow, "changed since my review"},
 	"NO_TEAM":            {gNoTeam, yellow, "none of my teams asked"},

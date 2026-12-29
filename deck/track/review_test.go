@@ -77,6 +77,7 @@ type reviewWorld struct {
 	*world
 	dir                 string
 	requested, reviewed []obj
+	mentioned           []obj
 	down                string // the question failing, a part of it
 }
 
@@ -92,7 +93,9 @@ func newReviewWorld(t *testing.T) *reviewWorld {
 		case w.down != "" && strings.Contains(q, w.down):
 			http.Error(rw, "down", http.StatusBadGateway)
 		case strings.HasSuffix(r.URL.Path, "/user/teams"):
-			answer(rw, []obj{{"slug": "core"}, {"slug": "data"}})
+			answer(rw, []obj{{"slug": "core", "organization": obj{"login": "acme"}}, {"slug": "data", "organization": obj{"login": "acme"}}})
+		case strings.Contains(q, "(mentions:@me OR team:acme/core OR team:acme/data)"):
+			answer(rw, found(w.mentioned))
 		case strings.Contains(q, " review-requested:@me"):
 			answer(rw, found(w.requested))
 		case strings.Contains(q, " reviewed-by:@me"):
@@ -240,7 +243,7 @@ func TestReviewQueueDown(t *testing.T) {
 	w.fine(w.run(), "the first run")
 	w.requested = []obj{theirs(1)}
 	w.fine(w.run(), "one", reviewNotice("Review requested by", 1))
-	for _, down := range []string{"/user/teams", " review-requested:@me", " reviewed-by:@me"} {
+	for _, down := range []string{"/user/teams", " review-requested:@me", " reviewed-by:@me", "mentions:@me"} {
 		w.down = down
 		r := w.run()
 		w.stale(r, w.dir, down, "HTTP 502")
@@ -252,4 +255,47 @@ func TestReviewQueueDown(t *testing.T) {
 	w.down = ""
 	w.fine(w.run(), "back: not told again")
 	w.fine(w.run("--cached"), "back, --cached")
+}
+
+// Naming me, or a team of mine: listed, not notified, till closed; answered
+// once I say something there or acknowledge it
+func TestReviewQueueMentions(t *testing.T) {
+	w := newReviewWorld(t)
+	w.fine(w.run(), "the first run")
+	told := func(id string, at time.Duration, body string, more ...obj) obj {
+		c := obj{"id": id, "author": obj{"login": "ada"}, "body": body, "createdAt": ago(at), "submittedAt": ago(at), "state": "COMMENTED"}
+		for _, m := range more {
+			maps.Copy(c, m)
+		}
+		return c
+	}
+	talk := func(all ...any) obj { return obj{"conversation": nodes(all...)} }
+	none, mine := obj{"reviewRequests": nodes(), "timelineItems": nodes()}, obj{"viewerDidAuthor": true, "author": obj{"login": "me"}}
+	thread := func(all ...any) obj { return obj{"said": nodes(obj{"comments": nodes(all...)})} }
+	w.mentioned = []obj{
+		theirs(1, none, talk(told("c1", time.Hour, "@me, a look?"))),
+		theirs(2, none, talk(told("c2", time.Hour, "cc @Acme/Core.")), obj{"state": "MERGED"}),
+		theirs(3, none, talk(told("c3", 2*time.Hour, "@me?"), told("c4", time.Hour, "Yes", mine))),
+		theirs(4, none, talk(told("c5", time.Hour, "> @me?\n`@me` @me-too @acme/core-ops a@me"))),
+		theirs(5, none, obj{"body": "For @me", "createdAt": ago(time.Hour), "isDraft": true}),
+		theirs(6, none, obj{"body": "For @me"}), // three months ago: open still
+		theirs(7, none, thread(told("c6", 2*time.Hour, "Hm", mine), told("c7", time.Hour, "@me: so?"), told("c8", 0, "@me", obj{"state": "PENDING"}))),
+		theirs(8, talk(told("c9", time.Hour, "@me"))),
+		theirs(9, reviewedOn(), talk(told("c10", time.Hour, "@me, fixed?"))),
+	}
+	w.requested, w.reviewed = []obj{theirs(8)}, []obj{theirs(9, reviewedOn())}
+	list := func(r result) []string {
+		got := r.columns("number", "team", "mention", "asked", "state", "answered")
+		slices.Sort(got)
+		return got
+	}
+	w.same("listed", list(w.fine(w.run(), "mentioned", reviewNotice("Review requested by", 8))), "1 - c1 no OPEN no",
+		"3 - c3 no OPEN yes", "5 - PR5 no DRAFT no", "6 - PR6 no OPEN no", "7 - c7 no OPEN no", "8 - c9 yes OPEN no", "9 - c10 no OPEN no")
+	for _, id := range []string{"c1", "PR5", "c9"} {
+		if err := github.AcknowledgeMention(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.same("acknowledged", list(w.run()), "1 - c1 no OPEN yes", "3 - c3 no OPEN yes", "5 - PR5 no DRAFT yes",
+		"6 - PR6 no OPEN no", "7 - c7 no OPEN no", "8 - c9 yes OPEN yes", "9 - c10 no OPEN no")
 }

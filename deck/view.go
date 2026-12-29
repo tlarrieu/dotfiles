@@ -1230,6 +1230,9 @@ func indicators(r *board.Row, fade bool, e egg, unseen, drafted, nvim bool, puls
 		out = append(out, paint(dim, gAuto))
 	}
 	count(dim, gQueuePos, r.QueuePos)
+	if r.Mention != "" && r.Twin == nil {
+		out = append(out, paint(map[bool]lipgloss.Style{true: accent, false: dim}[r.Asks()], gMention))
+	}
 	count(accent, gDraftComment, r.Drafts)
 	if drafted {
 		out = append(out, paint(accent, gPromptUnsent))

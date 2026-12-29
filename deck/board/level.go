@@ -14,7 +14,7 @@ const (
 	Work          // work left behind: commits to push, changes to commit (an agent's, idle or gone)
 	MyPR          // a pull request of mine needs me: red, changes asked, conflicting, talked on, ready…
 	Sentry        // a Sentry issue to triage
-	Quiet         // asked of me, no hurry: reviews, my Linear tickets
+	Quiet         // asked of me, no hurry: reviews, my Linear tickets, mentions
 )
 
 var Levels = []Level{Blocked, Stuck, Done, Work, MyPR, Sentry, Quiet}
@@ -35,7 +35,7 @@ var reasonLevels = map[string]Level{
 	"ci": MyPR, "feedback": MyPR, "conflict": MyPR, "queue": MyPR, "threads": MyPR, "comments": MyPR,
 	"ready": MyPR, "draft": MyPR, "reviewer": MyPR, "team": MyPR,
 	"hot":   Sentry,
-	"asked": Quiet, "requested": Quiet, "ticket": Quiet, "flag": Quiet,
+	"asked": Quiet, "requested": Quiet, "ticket": Quiet, "flag": Quiet, "mention": Quiet,
 }
 
 // An idle agent needs nothing of its own: what it left behind tells.

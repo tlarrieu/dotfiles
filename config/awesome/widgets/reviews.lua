@@ -1,5 +1,6 @@
 -- Reviews: pull requests waiting on me (see deck track review-queue), not
--- those requested from my teams only (deck lists them)
+-- those requested from my teams only, nor those mentioning me (deck lists
+-- them)
 -- Panel widget, see panel.lua: returns { widget, update }
 
 -- Ages (seconds) from which the oldest request turns the widget yellow, then red
@@ -23,7 +24,7 @@ return require('widgets.counter').make({
     ---@type integer, integer, integer
     local now, oldest, count = os.time(), 0, 0
     for _, review in ipairs(records) do
-      if (review.team or '-') == '-' then
+      if (review.team or '-') == '-' and review.asked ~= 'no' then
         count = count + 1
         oldest = math.max(oldest, now - (tonumber(review.at) or now))
       end

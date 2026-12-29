@@ -59,6 +59,23 @@ const toolsJS = `
       items(i.comments).flatMap(c => [flat(c, null), ...items(c.replies).map(r => flat(r, c.id))])
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))]));
   };
+  // Those of my inbox since (a date) telling a mention, the latest first; one
+  // archived there is gone. A mention: its comment's id (in a description: the
+  // notification's). Asked by category: else a ticket tells its latest alone
+  const mentionsSince = async since => {
+    const out = [];
+    for (let n = 0; n < 6; n++) {
+      const r = await ask('ListInboxNotifications', {categories: ['mentions'], cutoffAt: since.toISOString(), limit: 50, skip: n * 50,
+        select: every('id', 'createdAt', 'inboxUrl', 'subject')});
+      out.push(...r.notifications);
+      if (!r.page.hasMore) break;
+    }
+    return out.flatMap(n => {
+      const [, id] = (n.inboxUrl || '').match(/\/issue\/([^/]+)\//) || []; // (a pull request's: none)
+      const of = n.subject || {};
+      return id ? [{id, mention: of.type === 'Comment' ? of.id : n.id, at: Date.parse(n.createdAt)}] : [];
+    });
+  };
   const whoami = async () => {
     const {user} = await ask('GetCurrentUser', {select: {...every('id', 'name', 'displayName'), teams: {limit: 100, select: every('id', 'name', 'key')}}});
     return {...user, teams: items(user.teams).map(t => ({...t, name: own(t.name)}))};

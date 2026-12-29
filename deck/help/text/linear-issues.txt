@@ -2,7 +2,10 @@ Linear tickets assigned to me, still open (in triage, the backlog, to do,
 under way), the open sub-issues of theirs no one is assigned to, and the
 ones the pull requests deck shows name (mine, those I review), whoever's
 (linked), closed ones while such a pull request is open, and those whose note has a feature flag to enable, done
-or not (see deck help merge-queue),
+or not (see deck help merge-queue), and those open
+mentioning me (as my Linear inbox tells), or tagging one of my teams in a
+comment (on my teams' tickets, or those I follow), in the last 30 days: listed
+from then on until closed,
 through the MCP portal (see deck/linear). Refreshes the
 cache, notifies tickets newly assigned to me, then prints them, last
 updated first.
@@ -24,7 +27,8 @@ Output: tab separated records under a header naming their fields (see
   session (its agent's: running:<epoch>, done:<epoch>, see
   sessionJS in deck/track/linearjs.go), created (epoch), creator (who filed it, by name),
   talk (done, mine, others' comments since unanswered: the latest's id;
-  see deck/track/linear.go).
+  see deck/track/linear.go), mention (the comment mentioning me, its id), named (when,
+  epoch), answered (yes: by me since, or acknowledged; no).
   -: no value.
 On a failure, prints the cache (stale) and exits 1. Signed out of the
 portal, or it not configured: complains (notifying once, until fixed) and

@@ -40,12 +40,14 @@ func (m *model) tabPriority(r *board.Row) []int {
 		return append(append(out, tabMain), code()...)
 	case r.Ticket != nil:
 		talk := []int{tabMain, tabDiscussion}
-		if d := m.tickets[r.Ticket.ID]; d != nil && ticketTalkWaits(d) {
+		if d := m.tickets[r.Ticket.ID]; r.Asks() || d != nil && ticketTalkWaits(d) {
 			talk = []int{tabDiscussion, tabMain}
 		}
 		return append(append(out, talk...), code()...)
 	case noPR(r):
 		return append(out, code()...)
+	case p.Asks():
+		return append(out, tabDiscussion, tabMain, tabDiff)
 	case p.Group == board.Review && p.Bot:
 		return append(out, tabMain, tabDiff, tabDiscussion)
 	case p.Group == board.Review:

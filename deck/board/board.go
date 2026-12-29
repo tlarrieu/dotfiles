@@ -96,8 +96,10 @@ type Row struct {
 	Auto              bool
 	QueuePos          int
 	Threads, Comments int
-	Said              int64 // when someone else last said something on it (unix); -1: never, 0: not told
-	Drafts            int   // comments in my pending review (only I see them, until I submit it)
+	Said              int64  // when someone else last said something on it (unix); -1: never, 0: not told
+	Mention           string // the latest mention of me, or of a team of mine, its id. "": none
+	Answered          bool   // it: by me since, or acknowledged
+	Drafts            int    // comments in my pending review (only I see them, until I submit it)
 	Ahead, Changed    int
 	Lines             Lines // its changes', as last counted
 	Tended            bool  // an agent works where its changes lie
@@ -132,6 +134,9 @@ type Row struct {
 
 	Search string // what the filter matches: shown text and tags, a line each
 }
+
+// Asks: mentions me, unanswered
+func (r *Row) Asks() bool { return r.Mention != "" && !r.Answered }
 
 // Label: #number, else its project
 func (r *Row) Label() string {
@@ -457,7 +462,7 @@ func (b *builder) findAsked() {
 		b.mineKeys[prKey(r.Get("repo"), r.Get("number"))] = true
 	}
 	for _, r := range b.in.Reviews {
-		if pr := prKey(r.Get("repo"), r.Get("number")); b.mineKeys[pr] && r.Get("approved") != "yes" {
+		if pr := prKey(r.Get("repo"), r.Get("number")); b.mineKeys[pr] && r.Get("approved") != "yes" && r.Get("asked") != "no" {
 			b.asked[pr] = true
 		}
 	}
@@ -917,19 +922,25 @@ func (b *builder) review(rec source.Record) {
 	repo, number, ci := rec.Get("repo"), rec.Get("number"), rec.Get("ci")
 	pr := prKey(repo, number)
 	team := rec.Has("team")
+	alone := rec.Get("asked") == "no" // no review asked: there for its mention
 	at := epoch(rec.Get("at"))
 	waited := b.in.Now.Sub(at)
 	r := &Row{Key: "pr:" + pr, Group: Review, Stage: StReview, Repo: repo, Number: num(number), Title: rec.Get("title"),
 		Author: rec.Get("author"), Creator: rec.Get("author"), Bot: b.isBot(rec.Get("author")), CI: dash(ci), CIRunning: rec.Get("ci_running") == "yes", Stack: dash(rec.Get("stack")), Base: dash(rec.Get("base")), Review: "REVIEW_REQUIRED", Since: at, Sized: true,
 		Add: num(rec.Get("additions")), Del: num(rec.Get("deletions")),
 		Threads: num(rec.Get("threads")), Comments: num(rec.Get("comments")), Said: said(rec), Drafts: num(rec.Get("drafts")), URL: rec.Get("url"), Task: "review",
-		QueuePos: num(rec.Get("position"))} // in the merge queue already: its position
+		Mention: dash(rec.Get("mention")), QueuePos: num(rec.Get("position"))} // in the merge queue already: its position
+	r.Answered = rec.Get("answered") == "yes"
 	green := ci != "FAILURE" && ci != "PENDING"
 	changed := !team && rec.Get("changed") == "yes" // reviewed by me, not approved, changed since
 	if changed {
 		r.Review = "REVIEW_CHANGED"
 	}
-	if team {
+	if alone {
+		if r.Review = "OPEN"; rec.Get("state") == "DRAFT" {
+			r.Review = "DRAFT"
+		}
+	} else if team {
 		r.Stage, r.Review = StTeam, "REVIEW_TEAM"
 	} else if waited >= 24*time.Hour {
 		r.Tint = "red"
@@ -942,8 +953,8 @@ func (b *builder) review(rec source.Record) {
 	}
 	b.places[pr] = places
 	agent := b.agentOn(pr, r)
-	r.SetLevel(level(agent, b.stuckOn(pr, r), ifs(!team && green, "requested")))
-	Tag(r, ifs(team, ":team"), ifs(!team, ":review"), ifs(changed, ":changed"), ifs(agent != "", ":agent"), ifs(r.Stack != "" || r.Base != "", ":stacked"),
+	r.SetLevel(level(agent, b.stuckOn(pr, r), ifs(!team && !alone && green, "requested"), ifs(r.Asks(), "mention")))
+	Tag(r, ifs(team, ":team"), ifs(!team && !alone, ":review"), ifs(r.Mention != "", ":mention"), ifs(changed, ":changed"), ifs(agent != "", ":agent"), ifs(r.Stack != "" || r.Base != "", ":stacked"),
 		ifs(len(places) > 0, ":local"), "#"+number)
 	b.add(r, nil)
 	b.addPlaces(r, pr)

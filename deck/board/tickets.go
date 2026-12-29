@@ -306,14 +306,14 @@ func (b *builder) settled(rec source.Record) bool {
 	}
 	t := ticketOf(rec)
 	key := TicketKey(t.ID)
-	return len(b.toEnable(key)) == 0 && t.Waits() && t.Shipped() && !b.landing(t) && t.Talk == "" && b.best[key] == "" && t.Session == "" &&
+	return len(b.toEnable(key)) == 0 && t.Waits() && t.Shipped() && !b.landing(t) && t.Talk == "" && (!rec.Has("mention") || rec.Get("answered") == "yes") && b.best[key] == "" && t.Session == "" &&
 		len(b.places[key]) == 0
 }
 
 // ticket: parent: the row it goes under; mine: its sub-issues of mine listed.
 // In validation, never needing me but for its agent. With an agent in a
 // worktree of its own, or delegated to one of Linear's: on the Bench (but one
-// I'm on duty for, not mine: whoever delegated it follows it).
+// I'm on duty for, or mentioned on, not mine: whoever delegated it follows it).
 func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int {
 	t := ticketOf(rec)
 	t.Mine, t.Unassigned = mine, rec.Get("assignee") == "none"
@@ -327,7 +327,7 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 	key := TicketKey(t.ID)
 	r := ticketRow(key, Plan, t, rec)
 	duty := b.onDuty(rec)
-	if t.Delegate != "" && !t.Closed() && (t.Assignee == "me" || !duty) {
+	if t.Delegate != "" && !t.Closed() && (t.Assignee == "me" || !duty && r.Mention == "") {
 		r.Group, r.Stage = Mine, StAgent
 	}
 	agent := b.best[key]
@@ -390,12 +390,19 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 			needs()
 		}
 	}
+	if r.Asks() { // whoever's it is
+		if b.best[key] == "" {
+			agent = "" // Linear's own agent at work on it doesn't answer for me
+		}
+		needs("mention")
+		r.Faded = false
+	}
 	if r.ToEnable = b.toEnable(key); len(r.ToEnable) > 0 { // mine to do, whoever's it is, done or not
 		needs("flag")
 		r.Faded = false
 	}
 	// Its state's name plain (Todo's: not :todo, needing me), its type a tag
-	Tag(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(r.Unpushed, ":unpushed"), ifs(t.Unassigned, ":unassigned"), ifs(duty, ":duty"), ifs(len(r.ToEnable) > 0, ":flag"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
+	Tag(r, ":linear", ":"+t.Type, t.State, ifs(r.Session != "", ":agent"), ifs(r.Unpushed, ":unpushed"), ifs(t.Unassigned, ":unassigned"), ifs(duty, ":duty"), ifs(r.Mention != "", ":mention"), ifs(len(r.ToEnable) > 0, ":flag"), t.Team, t.Project, strings.Join(t.Labels, " "), label)
 	at := len(b.rows)
 	var under *Row
 	if parent >= 0 {
@@ -463,7 +470,7 @@ func prsOf(rec source.Record) map[string]string {
 func ticketRow(key string, g Group, t *Ticket, rec source.Record) *Row {
 	return &Row{Key: key, Group: g, Stage: StTicket, Project: t.ID, Title: t.Title, Author: t.ID,
 		CI: TicketFace(t), Review: PriorityFace(t.Priority), Since: epoch(rec.Get("updated")), URL: rec.Get("url"),
-		Ticket: t}
+		Ticket: t, Mention: dash(rec.Get("mention")), Answered: rec.Get("answered") == "yes"}
 }
 
 // TicketFace: started ones are told apart by their names: Linear's MCP tells

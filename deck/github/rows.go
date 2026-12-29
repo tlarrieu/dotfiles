@@ -71,7 +71,10 @@ type PR struct {
 		Nodes []struct{ Comments struct{ TotalCount int } }
 	}
 	Reviews, Conversation struct{ Nodes []said }
-	ReviewRequests        struct {
+	Said                  struct {
+		Nodes []struct{ Comments struct{ Nodes []said } }
+	}
+	ReviewRequests struct {
 		Nodes []struct{ RequestedReviewer *ReviewerNode }
 	}
 	LatestOpinionatedReviews struct{ Nodes []Opinion }
@@ -474,22 +477,6 @@ func (p *PR) BotUnaddressed(env DetailsEnv) int {
 		}
 	}
 	return n
-}
-
-func (c *Client) Teams(ctx context.Context) ([]string, error) {
-	slugs := []string{}
-	for page := 1; ; page++ {
-		var teams []struct{ Slug string }
-		if err := c.REST(ctx, "GET", "user/teams?per_page=100&page="+strconv.Itoa(page), nil, &teams); err != nil {
-			return nil, err
-		}
-		for _, t := range teams {
-			slugs = append(slugs, t.Slug)
-		}
-		if len(teams) < 100 {
-			return slugs, nil
-		}
-	}
 }
 
 // PRsByAlias: aliases p0 to p<n-1>; those found

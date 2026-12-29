@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -293,4 +294,92 @@ func TestLinearIssuesFails(t *testing.T) {
 	w.err = nil
 	w.fine(w.issues(), "signed in")
 	w.fine(w.issues("--cached"), "signed in, --cached")
+}
+
+// Mentioned on, whoever's it is: till closed, the inbox telling it still or
+// not; answered once I say something there, or acknowledge it
+func TestLinearIssuesMentions(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	theirs := obj{"assigneeId": "u2", "assignee": "Ada"}
+	w.db["issues"] = []obj{ticket("INV-1"), ticket("INV-2", theirs), ticket("INV-3", theirs, obj{"statusType": "completed"}),
+		ticket("INV-4", theirs), ticket("INV-5", theirs), ticket("INV-6", theirs), ticket("INV-7", noOnes)}
+	day := 24 * time.Hour
+	named := func(id, comment string, at time.Duration, more ...obj) obj {
+		n := obj{"id": "n-" + id, "category": "mentions", "createdAt": ago(at), "inboxUrl": "https://linear.app/acme/issue/" + id + "/notification/n#c",
+			"subject": obj{"type": "Comment", "id": comment}}
+		for _, m := range more {
+			maps.Copy(n, m)
+		}
+		return n
+	}
+	w.db["inbox"] = []obj{named("INV-1", "c1", day), named("INV-2", "c2", day), named("INV-3", "c3", day), named("INV-4", "c4", day),
+		named("INV-5", "c5", 40*day), named("INV-6", "c6", day, obj{"category": "reactions"}),
+		named("INV-7", "", day, obj{"subject": obj{"type": "Issue", "id": "uuid"}}),
+		named("INV-8", "c8", day, obj{"inboxUrl": "https://linear.app/acme/review/8"})}
+	w.db["comments"] = obj{"INV-2": []obj{said("c0", "u1", 2*day, "Hm")}, "INV-4": []obj{said("c9", "u1", time.Hour, "Done")}}
+	w.fine(w.issues(), "the first run")
+	list := func() map[string]bool {
+		out := map[string]bool{}
+		for _, l := range w.issues().columns("id", "assignee", "mention", "answered") {
+			out[l] = true
+		}
+		return out
+	}
+	same := func(when string, want ...string) {
+		t.Helper()
+		got := list()
+		for _, l := range want {
+			if !got[l] {
+				t.Errorf("%s: no %q in %v", when, l, got)
+			}
+		}
+		if len(got) != len(want) {
+			t.Errorf("%s: got %v, want %q", when, got, want)
+		}
+	}
+	same("mentioned", "INV-1 me c1 no", "INV-2 Ada c2 no", "INV-4 Ada c4 yes", "INV-7 none n-INV-7 no")
+	write(t, filepath.Join(w.dir, "acknowledged"), "INV-1\tc1\nINV-2\tc2\n")
+	same("acknowledged", "INV-1 me c1 yes", "INV-2 Ada c2 yes", "INV-4 Ada c4 yes", "INV-7 none n-INV-7 no")
+	w.db["inbox"] = []obj{named("INV-2", "c20", time.Hour)}
+	same("again on one, no longer told on the others", "INV-1 me c1 yes", "INV-2 Ada c20 no", "INV-4 Ada c4 yes", "INV-7 none n-INV-7 no")
+	w.db["issues"] = []obj{ticket("INV-1"), ticket("INV-2", theirs, obj{"statusType": "completed"}), ticket("INV-4", theirs, obj{"statusType": "canceled"})}
+	same("closed", "INV-1 me c1 yes")
+}
+
+// A team of mine tagged in a comment, no inbox telling it; a project's tag, one
+// I'm in even: no mention
+func TestLinearIssuesTeamMentions(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	w.db["page"] = 2
+	w.db["projects"] = []obj{{"id": "p1", "name": "Billing", "status": obj{"type": "started", "name": "Started"}}}
+	at := func(team string, more ...obj) obj {
+		o := obj{"assigneeId": "u2", "assignee": "Ada", "teamId": team, "updatedAt": ago(time.Hour)}
+		for _, m := range more {
+			maps.Copy(o, m)
+		}
+		return o
+	}
+	tag := func(kind, id string) string {
+		return "Hello <" + kind + ` id="` + id + `" label="x" href="https://x" />, news?`
+	}
+	day := 24 * time.Hour
+	comments, issues := obj{}, []obj{}
+	add := func(id string, of obj, all ...obj) { issues, comments[id] = append(issues, ticket(id, of)), all }
+	add("INV-1", at("t1", obj{"projectId": "p1"}), said("c1", "u2", day, tag("project", "p1")))
+	add("INV-2", at("t1"), said("c2", "u2", day, tag("team", "t1")))
+	add("INV-3", at("t9", obj{"subscribers": []string{"u1"}}), said("c3", "u2", day, tag("team", "t1")))
+	add("INV-4", at("t1"), said("c5", "u2", day, tag("team", "t9")))
+	add("INV-5", at("t1"), said("c6", "u2", 2*day, tag("team", "t1")), said("c7", "u1", day, "Yes"))
+	add("INV-6", at("t1"), said("c8", "u1", day, tag("team", "t1")))
+	add("INV-7", at("t1"), said("c9", "u2", 40*day, tag("team", "t1")))
+	add("INV-8", at("t1"), said("c10", "u2", 2*day, tag("team", "t1")), said("c11", "u2", day, tag("team", "t1")))
+	w.db["issues"], w.db["comments"] = issues, comments
+	list := func() []string {
+		got := w.issues().columns("id", "mention", "answered")
+		slices.Sort(got)
+		return got
+	}
+	w.same("tagged", list(), "INV-2 c2 no", "INV-3 c3 no", "INV-5 c6 yes", "INV-8 c11 no")
+	write(t, filepath.Join(w.dir, "acknowledged"), "INV-8\tc11\n")
+	w.same("the latest acknowledged, those before too", list(), "INV-2 c2 no", "INV-3 c3 no", "INV-5 c6 yes", "INV-8 c11 yes")
 }

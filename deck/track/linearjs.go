@@ -17,11 +17,11 @@ const sessionJS = `
     return out;
   };`
 
-// issuesJS: linear-issues' (LINKED, SHOWN, FLAGGED, ACKED: the tickets my pull
+// issuesJS: linear-issues' (LINKED, SHOWN, FLAGGED, ACKED, KNOWN: the tickets my pull
 // requests name, those an open one does, those with a feature flag to enable, the talk
-// acknowledged, as JSON; SESSION: sessionJS)
+// acknowledged, the mentions listed last, as JSON; SESSION: sessionJS)
 const issuesJS = `async () => {
-  const linked = LINKED, shown = new Set(SHOWN), flagged = FLAGGED, acked = new Set(ACKED);SESSION
+  const linked = LINKED, shown = new Set(SHOWN), flagged = FLAGGED, acked = new Set(ACKED), known = KNOWN;SESSION
   const FULL = {...LINKS, ...SUBS}, over = i => OVER.includes(i.statusType);
   const pages = async (filter, most) => {
     const out = [];
@@ -49,6 +49,30 @@ const issuesJS = `async () => {
   // (none of those listed otherwise, open)
   const month = Date.now() - 30 * 24 * 3600 * 1000;
   const meAsked = whoami().catch(() => null);
+  // A team of mine tagged in a comment: no mention to Linear's inbox, nor
+  // anything it finds. Looked for in my teams' tickets, and those I follow. A
+  // project's tag links to it, pinging no one: not one
+  const teamsNamed = async () => {
+    const me = await meAsked;
+    if (!me) return [];
+    const ours = new Set(me.teams.map(x => x.id)), ids = new Set();
+    const where = [{team: {$is: "myTeams"}}, {subscribers: {$contains: "current"}}];
+    await Promise.all(where.map(async filter => {
+      for (let n = 0, skip = 0; n < 8; n++) {
+        const r = await ask("ListIssues", {view: {type: "All"}, filter: {...filter, updatedAt: {$after: "-P30D"}}, limit: 50, skip,
+          orderBy: "updatedAt", select: {identifier: true}});
+        r.issues.forEach(i => ids.add(i.identifier));
+        if (!r.page.hasMore) break;
+        skip += r.issues.length;
+      }
+    }));
+    const tags = body => [...(body || "").matchAll(/<team\b[^>]*?\bid="([^"]+)"/g)].some(m => ours.has(m[1]));
+    return Object.entries(await commentsOf([...ids])).flatMap(([id, all]) => all
+      .filter(c => c.author.id !== me.id && Date.parse(c.createdAt) > month && tags(c.body))
+      .map(c => ({id, mention: c.id, at: Date.parse(c.createdAt)})));
+  };
+  const namedAsked = Promise.all([mentionsSince(new Date(month)), teamsNamed()]).then(all => all.flat());
+  namedAsked.catch(() => {}); // told where it's awaited
   const talked = (async () => {
     const done = (await pages({statusType: {$is: "completed"}, updatedAt: {$after: "-P30D"}}, 2))
       .filter(i => Date.parse(i.completedAt) > month && Date.parse(i.updatedAt) - Date.parse(i.completedAt) > 5000);
@@ -72,13 +96,22 @@ const issuesJS = `async () => {
     found = add(await issuesOf([...new Set(ids)], FULL), () => ({mine: false}));
   }
   add(await talked, () => ({}));
+  // Mentioned: till closed. Answered once I say something there, or
+  // acknowledge it
+  const named = {};
+  for (const n of [...known, ...await namedAsked]) if (!(named[n.id] && named[n.id].at > n.at)) named[n.id] = n;
+  for (const n of Object.values(named)) n.answered = acked.has(n.id + " " + n.mention);
+  const answers = Object.keys(named).length ? await commentsOf(Object.keys(named), {limit: 1}) : {}, self = await meAsked;
+  for (const [id, all] of Object.entries(answers))
+    if (self && all.some(c => c.author.id === self.id && Date.parse(c.createdAt) > named[id].at)) named[id].answered = true;
   // Those with a flag to enable, done or not; those my pull requests name,
   // still open, or closed with a pull request naming them open yet (a mention
   // naming no ticket, utf-8 say: left out); whoever's
-  const others = [...new Set([...flagged, ...linked])].filter(id => !listed.has(id));
+  const others = [...new Set([...flagged, ...linked, ...Object.keys(named)])].filter(id => !listed.has(id));
   const me = await meAsked, told = await issuesOf(others, FULL);
   const mine = i => !!me && i.assigneeId === me.id;
   add(told.filter(i => flagged.includes(i.id)), i => ({mine: mine(i), flagged: true}));
+  add(told.filter(i => named[i.id] && !over(i)), i => ({mine: mine(i)}));
   add(told.filter(i => !over(i) || shown.has(i.id)), i => ({mine: mine(i), linked: true}));
   // Mine in validation wait on others (see Waits in deck): talked about,
   // they no longer do
@@ -86,7 +119,11 @@ const issuesJS = `async () => {
   const [talk, sessions, cycles] = await Promise.all([talkOn(waiting).catch(() => ({})), sessionsOf(issues),
     cyclesOf([...new Set(issues.map(i => i.teamId).filter(Boolean))])]);
   const pull = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([0-9]+)/;
-  return issues.map(({attachments, kids, relations, uuid, ...i}) => ({...i, talk: i.talk || talk[i.id], session: sessions[i.id],
+  const mention = i => {
+    const n = !over(i) && named[i.id];
+    return n ? {mention: n.mention, named: Math.floor(n.at / 1000), answered: n.answered ? "yes" : "no"} : {};
+  };
+  return issues.map(({attachments, kids, relations, uuid, ...i}) => ({...i, talk: i.talk || talk[i.id], ...mention(i), session: sessions[i.id],
     prs: [...new Set(attachments.map(a => (a.url || "").match(pull)).filter(Boolean).map(m => m[1] + "#" + m[2]))],
     cycle: cycles[i.teamId] ? i.cycleId === cycles[i.teamId] : null}));
 }`

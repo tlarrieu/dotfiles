@@ -3,6 +3,7 @@ package track
 import (
 	"cmp"
 	"fmt"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -16,7 +17,7 @@ import (
 
 func init() { Trackers["review-queue"] = reviewQueue }
 
-const reviewHeader = "#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts\tchanged\tsaid\tbase\tbranch"
+const reviewHeader = "#at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition\tci_running\tstack\tapproved\tdrafts\tchanged\tsaid\tbase\tbranch\tmention\tasked\tstate\tanswered"
 
 var reviewSelection = `state number title url additions deletions createdAt
 ` + github.BaseQuery + `
@@ -42,7 +43,8 @@ const remindAfter = 24 * time.Hour
 
 // reviewQueue: requested from me, or from one of my teams (not while more
 // than 3 of a review bot's comments are unsettled), or reviewed by me
-// without approving, changed since. New requests from me notified, those
+// without approving, changed since; or naming me or one of my teams
+// (asked: no, when for that alone). New requests from me notified, those
 // waiting more than a day once more (team ones: neither)
 func reviewQueue(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "github", "reviews")
@@ -72,7 +74,8 @@ func reviewQueue(t *T, args []string) int {
 		wg                   sync.WaitGroup
 		me                   string
 		requested, reviewed  []github.PR
-		teams                []string
+		mentioned            []github.PR
+		teams, slugs         []string
 		errReq, errRev, errT error
 	)
 	wg.Add(3)
@@ -86,7 +89,10 @@ func reviewQueue(t *T, args []string) int {
 	}()
 	go func() {
 		defer wg.Done()
-		teams, errT = c.Teams(ctx)
+		if teams, errT = c.OrgTeams(ctx); errT == nil {
+			_, mentioned, errT = c.SearchPRs(ctx, "is:pr is:open "+github.MentionSearch(teams)+" -author:@me "+repos,
+				reviewSelection+"\n"+github.MentionQuery)
+		}
 	}()
 	wg.Wait()
 	for _, err := range []error{errReq, errRev, errT} {
@@ -97,46 +103,60 @@ func reviewQueue(t *T, args []string) int {
 	}
 	prs := requested
 	for _, p := range reviewed {
-		if !slices.ContainsFunc(requested, func(r github.PR) bool { return r.ID == p.ID }) {
+		if !slices.ContainsFunc(requested, func(r github.PR) bool { return r.ID == p.ID }) && changedSince(&p, me) != nil {
 			p.Returned = true
 			prs = append(prs, p)
 		}
 	}
 
+	for _, t := range teams {
+		slugs = append(slugs, path.Base(t))
+	}
+
 	env := github.Env()
+	mentions, answered, mentionedAt := map[string]string{}, map[string]string{}, map[string]time.Time{} // by pull request
+	for _, p := range mentioned {
+		id, at, done := p.Mention(env, me, teams)
+		if id == "" {
+			continue
+		}
+		mentions[p.ID], answered[p.ID] = id, "no"
+		if done {
+			answered[p.ID] = "yes"
+		}
+		if !slices.ContainsFunc(prs, func(r github.PR) bool { return r.ID == p.ID }) {
+			mentionedAt[p.ID] = at
+			prs = append(prs, p)
+		}
+	}
 	var rows []string
 	for i := range prs {
 		p := &prs[i]
+		named, alone := mentionedAt[p.ID]
 		if p.State != "OPEN" { // the search lags behind, listing one merged, or closed, moments ago
 			continue
 		}
-		var changed *string
-		if p.Returned {
-			if changed = changedSince(p, me); changed == nil {
-				continue
-			}
-		}
 		var team *string
-		if !p.Returned && !slices.ContainsFunc(p.ReviewRequests.Nodes, func(n struct{ RequestedReviewer *github.ReviewerNode }) bool {
+		if !p.Returned && !alone && !slices.ContainsFunc(p.ReviewRequests.Nodes, func(n struct{ RequestedReviewer *github.ReviewerNode }) bool {
 			return n.RequestedReviewer != nil && github.Deref(n.RequestedReviewer.Login) == me
 		}) {
-			var slugs []string
+			var asked []string
 			for _, n := range p.ReviewRequests.Nodes {
-				if n.RequestedReviewer != nil && n.RequestedReviewer.Slug != nil && slices.Contains(teams, *n.RequestedReviewer.Slug) {
-					slugs = append(slugs, *n.RequestedReviewer.Slug)
+				if n.RequestedReviewer != nil && n.RequestedReviewer.Slug != nil && slices.Contains(slugs, *n.RequestedReviewer.Slug) {
+					asked = append(asked, *n.RequestedReviewer.Slug)
 				}
 			}
-			joined := strings.Join(slugs, ",")
+			joined := strings.Join(asked, ",")
 			team = &joined
 		}
-		if team != nil && p.BotUnaddressed(env) > 3 {
+		if team != nil && mentions[p.ID] == "" && p.BotUnaddressed(env) > 3 {
 			continue
 		}
 		req := p.CreatedAt
 		var ready *string
 		for _, n := range p.TimelineItems.Nodes {
 			r := n.RequestedReviewer
-			if team != nil && r != nil && slices.Contains(teams, github.Deref(r.Slug)) || team == nil && r != nil && github.Deref(r.Login) == me {
+			if team != nil && r != nil && slices.Contains(slugs, github.Deref(r.Slug)) || team == nil && r != nil && github.Deref(r.Login) == me {
 				req = n.CreatedAt
 			}
 			if n.Typename == "ReadyForReviewEvent" {
@@ -145,13 +165,20 @@ func reviewQueue(t *T, args []string) int {
 		}
 		at := req
 		if p.Returned {
-			at = *changed
+			at = *changedSince(p, me)
 		} else if ready != nil && *ready > at {
 			at = *ready
 		}
 		when, err := time.Parse(time.RFC3339, at)
 		if err != nil {
 			return t.Unexpected(err)
+		}
+		asked, state := "yes", p.State
+		if alone {
+			asked, when = "no", named
+		}
+		if p.IsDraft {
+			state = "DRAFT"
 		}
 		teamField := "-"
 		if team != nil {
@@ -177,7 +204,8 @@ func reviewQueue(t *T, args []string) int {
 			cmp.Or(p.Login(), "ghost"), strconv.Itoa(p.Additions), strconv.Itoa(p.Deletions), p.URL, p.Title,
 			github.CI(env, p.Head()), strconv.Itoa(p.Threads(env)), strconv.Itoa(p.OpenCount(env)), teamField, position,
 			github.CIRunning(env, p.Head()), p.Stack(), approved, strconv.Itoa(p.DraftCount()), returned,
-			strconv.FormatInt(p.SaidAt(env), 10), p.Base(), branch}
+			strconv.FormatInt(p.SaidAt(env), 10), p.Base(), branch,
+			cmp.Or(mentions[p.ID], "-"), asked, state, cmp.Or(answered[p.ID], "-")}
 		for i, f := range fields {
 			fields[i] = breaks.Replace(f)
 		}
@@ -193,8 +221,8 @@ func reviewQueue(t *T, args []string) int {
 	mark := func(k string) bool { return markSeen(seenFile, &seen, k) }
 	for _, r := range rows {
 		f := strings.Split(r, "\t")
-		repo, number, author, additions, deletions, url, title, team, changed := f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[11], f[17]
-		if team != "-" { // team ones: listed, no more
+		repo, number, author, additions, deletions, url, title, team, changed, asked := f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[11], f[17], f[22]
+		if team != "-" || asked == "no" { // listed, no more
 			continue
 		}
 		key := repo + "#" + number + "@" + f[0]

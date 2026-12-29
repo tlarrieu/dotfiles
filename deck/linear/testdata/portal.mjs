@@ -9,7 +9,7 @@ const FIELDS = {
   User: "id name displayName email role teams",
   Team: "id name key issueStates",
   Project: "id name url status statusType teams",
-  Cycle: "id", State: "id name stateType", Label: "id name isGroup", Link: "id title url",
+  Notification: "id createdAt inboxUrl subject", Cycle: "id", State: "id name stateType", Label: "id name isGroup", Link: "id title url",
 };
 const KINDS = { subIssues: "Issue", comments: "Comment", replies: "Comment", teams: "Team", issueStates: "State", attachments: "Link", pullRequests: "Link", labels: "Label" };
 const fail = why => { throw new Error("Input validation error: " + why); };
@@ -60,7 +60,8 @@ const linear = (db, calls) => {
     assignee: (i, { $is }) => $is === "current" && i.assigneeId === db.me.id,
     statusType: (i, { $is }) => [$is].flat().includes(i.statusType),
     updatedAt: (i, { $after }) => Date.parse(i.updatedAt) >= days($after),
-    team: (i, { $is }) => i.teamId === $is || ((db.under || {})[$is] || []).includes(i.teamId),
+    subscribers: (i, { $contains }) => $contains === "current" && (i.subscribers || []).includes(db.me.id),
+    team: (i, { $is }) => $is === "myTeams" ? (db.me.teams || []).some(t => t.id === i.teamId) : i.teamId === $is || ((db.under || {})[$is] || []).includes(i.teamId),
     project: (i, { $is }) => $is === "missing" ? !i.projectId : i.projectId === $is,
   };
   const teams = db.teams || [];
@@ -79,6 +80,13 @@ const linear = (db, calls) => {
       const all = { Issue: db.issues.map(present), User: db.users || [] };
       return { entities: entities.flatMap(e => all[e.type].filter(x => x.id === e.id || x.identifier === e.id)
         .map(x => pick(e.type, x, selectByType[e.type]))) };
+    },
+    ListInboxNotifications(a) {
+      only(a, "categories", "cutoffAt", "limit", "skip", "select");
+      if (a.limit > 50) fail("limit");
+      const all = (db.inbox || []).filter(n => a.categories.includes(n.category) && Date.parse(n.createdAt) >= Date.parse(a.cutoffAt));
+      const { page, some } = window(all, a);
+      return { page, notifications: some.map(n => pick("Notification", n, a.select)) };
     },
     GetCurrentUser: ({ select }) => ({ user: pick("User", { ...db.me, teams: (db.me.teams || []).map(t => ({ ...t, name: "Parent › " + t.name })) }, select) }),
     ListCycles: ({ team, selector }) => ({ cycles: selector.type === "active" && (db.cycles || {})[team.id] ? [{ id: db.cycles[team.id] }] : [] }),

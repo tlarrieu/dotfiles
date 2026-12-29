@@ -16,8 +16,12 @@ import (
 
 // e on a pull request: its open comments and unresolved threads acknowledged,
 // here only (a reply in a thread counts it again). Acknowledged ones stop
-// counting, still shown.
+// counting, still shown. A mention first, alone.
 func (m *model) acknowledge(r *board.Row) tea.Cmd {
+	if r.Asks() {
+		return m.change(r, prName(r), "mention acknowledged", "mention not acknowledged", []string{"review-queue"},
+			func(r *board.Row) { r.Answered = true }, "github_acknowledge_mention", r.Mention)
+	}
 	pr := fmt.Sprintf("%s#%d", r.Repo, r.Number)
 	tracker := "merge-queue --pr " + pr
 	if r.Group == board.Review {
@@ -112,23 +116,33 @@ func pruneAcked(file string, listed map[string]bool) {
 // acknowledgeTalk: e on a ticket talked about since it was done (or in
 // validation, someone else's word last): its latest comment acknowledged, its
 // row leaves the board's views (in validation, the projects' view alone) till
-// another comes. Other tickets: nothing to acknowledge.
+// another comes. A mention of me on it too, its row staying. Other tickets:
+// nothing to acknowledge.
 func (m *model) acknowledgeTalk(r *board.Row) tea.Cmd {
-	id, latest := r.Ticket.ID, r.Ticket.Talk
-	if latest == "" {
+	id := r.Ticket.ID
+	var said []string
+	if r.Ticket.Talk != "" {
+		said = append(said, r.Ticket.Talk)
+	}
+	if r.Asks() && r.Mention != r.Ticket.Talk {
+		said = append(said, r.Mention)
+	}
+	if len(said) == 0 {
 		m.warn("%s: nothing to acknowledge", id)
 		return nil
 	}
 	return m.workOn(r, func() tea.Msg {
-		if _, err := m.sh("linear_acknowledge", id, latest); err != nil {
-			return doneMsg{note: id + ": not acknowledged: " + err.Error(), failed: true}
+		for _, latest := range said {
+			if _, err := m.sh("linear_acknowledge", id, latest); err != nil {
+				return doneMsg{note: id + ": not acknowledged: " + err.Error(), failed: true}
+			}
 		}
 		return doneMsg{note: id + ": acknowledged", rerun: []string{"linear-issues"},
 			edit: func(r *board.Row) {
 				if r.Ticket != nil {
 					t := *r.Ticket
 					t.Talk = ""
-					r.Ticket = &t
+					r.Ticket, r.Answered = &t, true
 				}
 			}}
 	})
