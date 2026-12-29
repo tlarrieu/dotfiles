@@ -82,11 +82,12 @@ func (m *model) prefetched(key string) { delete(m.prefetching, key) }
 // failed ones too. Those no longer in the queue are deleted, so refs don't
 // pile up on disk; git's gc drops their objects.
 
-// reviewQueue: the pull requests I'm asked to review.
+// reviewQueue: the pull requests I'm asked to review, not those under a
+// ticket.
 func (m *model) reviewQueue() []*board.Row {
 	var rows []*board.Row
 	for _, r := range m.rows {
-		if r.Group == board.Review && prRow(r) {
+		if r.Group == board.Review && prRow(r) && !r.Child {
 			rows = append(rows, r)
 		}
 	}

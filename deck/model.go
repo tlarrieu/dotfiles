@@ -593,9 +593,7 @@ func (m *model) sameIn(v mode, r *board.Row) string {
 	if r.Ticket != nil {
 		return key(r.Ticket.ID)
 	}
-	if r.Child && r.Parent != nil {
-		r = r.Parent
-	}
+	r = detailRow(r)
 	if r.Number == 0 {
 		return ""
 	}

@@ -180,7 +180,7 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 		case "sentry-issues":
 			in.Issues = recs
 		case "linear-issues":
-			in.Tickets = recs
+			in.Tickets, in.Links = recs, source.Links()
 		case "linear-projects":
 			in.Projects = recs
 		case "service-status":

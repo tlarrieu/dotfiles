@@ -17,7 +17,8 @@ const toolsJS = `
   const FIELDS = every('identifier', 'title', 'status', 'statusType', 'priority', 'estimate', 'dueDate', 'url', 'team', 'project',
     'parentIssue', 'labels', 'createdAt', 'startedAt', 'completedAt', 'updatedAt', 'creator', 'externalUserCreator', 'assignee',
     'delegate', 'cycleId');
-  // Pull requests come apart from the attachments (pasted ones among these)
+  // Pull requests come apart from the attachments. One among these isn't the
+  // ticket's: unlinked from it, or a link to a comment there
   const LINKS = {attachments: {limit: 100, select: every('title', 'url')}, pullRequests: {limit: 100, select: every('title', 'url')}};
   const SUBS = {subIssues: {limit: 250, select: every('identifier', 'statusType', 'assignee')}};
   const issueOf = i => {
@@ -30,7 +31,8 @@ const toolsJS = `
       createdAt: i.createdAt, startedAt: i.startedAt, completedAt: i.completedAt, updatedAt: i.updatedAt,
       createdBy: of(i.creator || i.externalUserCreator).name, assignee: of(i.assignee).name, assigneeId: of(i.assignee).id,
       delegate: of(i.delegate).name, description: i.description,
-      attachments: [...items(i.pullRequests), ...items(i.attachments)].map(a => ({title: a.title, url: a.url})),
+      attachments: [...items(i.pullRequests), ...items(i.attachments).filter(a => !/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/[0-9]/.test(a.url || ''))]
+        .map(a => ({title: a.title, url: a.url})),
       kids: items(i.subIssues).map(k => ({id: k.identifier, statusType: k.statusType, assigneeId: of(k.assignee).id})),
       relations: Object.fromEntries(['blocks', 'blockedBy'].map(type =>
         [type, items(i.relations).filter(r => r.relationType === type).map(r => ({id: r.issue.identifier}))]))};

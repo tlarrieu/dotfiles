@@ -151,6 +151,7 @@ type Inputs struct {
 	Mine, Reviews, Work  []source.Record
 	Issues               []source.Record
 	Tickets              []source.Record
+	Links                map[string][]string // the tickets Linear links a pull request to (owner/repo#number); not there: unknown to it
 	Projects             []source.Record
 	Duty                 settings.Duty
 	Incidents            []Incident

@@ -201,6 +201,22 @@ func xdg(variable, under string) string {
 	return filepath.Join(home, under)
 }
 
+// LinksFile: the tickets Linear links the pull requests deck lists to, a line
+// each: owner/repo#number, a tab, their ids (space separated; none: linked to
+// none). One not there: Linear doesn't know it, not yet maybe
+func LinksFile() string { return filepath.Join(StateDir("linear-issues"), "links.tsv") }
+
+func Links() map[string][]string {
+	data, _ := os.ReadFile(LinksFile())
+	out := map[string][]string{}
+	for _, l := range strings.Split(string(data), "\n") {
+		if pr, ids, ok := strings.Cut(l, "\t"); ok {
+			out[pr] = strings.Fields(ids)
+		}
+	}
+	return out
+}
+
 // StateDir: tracker script's cache directory ("": not a tracker's)
 func StateDir(script string) string {
 	for _, t := range Trackers {

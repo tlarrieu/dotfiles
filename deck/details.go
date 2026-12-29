@@ -319,7 +319,7 @@ type detailMsg struct {
 }
 
 func detailRow(r *board.Row) *board.Row {
-	if r != nil && r.Child && r.Parent != nil {
+	if r != nil && r.Child && r.Parent != nil && !prRow(r) { // (a ticket's pull request: its own)
 		return r.Parent
 	}
 	return r

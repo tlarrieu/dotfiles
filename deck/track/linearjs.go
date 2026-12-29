@@ -17,12 +17,17 @@ const sessionJS = `
     return out;
   };`
 
-// issuesJS: linear-issues' (LINKED, SHOWN, FLAGGED, ACKED, KNOWN: the tickets my pull
-// requests name, those an open one does, those with a feature flag to enable, the talk
+// issuesJS: linear-issues' (FOLLOWED, PULLS, FLAGGED, ACKED, KNOWN: the tickets of my
+// duty, the pull requests deck shows, the tickets with a feature flag to enable, the talk
 // acknowledged, the mentions listed last, as JSON; SESSION: sessionJS)
 const issuesJS = `async () => {
-  const linked = LINKED, shown = new Set(SHOWN), flagged = FLAGGED, acked = new Set(ACKED), known = KNOWN;SESSION
+  const pulls = PULLS, flagged = FLAGGED, acked = new Set(ACKED), known = KNOWN;SESSION
   const FULL = {...LINKS, ...SUBS}, over = i => OVER.includes(i.statusType);
+  const pull = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([0-9]+)/;
+  // The tickets Linear links each to; one it doesn't know: not there
+  const linksAsked = retrieve("PullRequest", [...new Set(pulls.map(p => p.pr).filter(Boolean))].map(p => "https://github.com/" + p.replace("#", "/pull/")),
+    {url: true, linkedIssues: true}).then(all => Object.fromEntries(all.map(p => [p.url.match(pull).slice(1, 3).join("#"), (p.linkedIssues || []).map(l => l.issue.identifier)])));
+  linksAsked.catch(() => {}); // told where it's awaited
   const pages = async (filter, most) => {
     const out = [];
     for (let n = 0, skip = 0; n < most && skip !== null; n++) {
@@ -104,9 +109,11 @@ const issuesJS = `async () => {
   const answers = Object.keys(named).length ? await commentsOf(Object.keys(named), {limit: 1}) : {}, self = await meAsked;
   for (const [id, all] of Object.entries(answers))
     if (self && all.some(c => c.author.id === self.id && Date.parse(c.createdAt) > named[id].at)) named[id].answered = true;
-  // Those with a flag to enable, done or not; those my pull requests name,
-  // still open, or closed with a pull request naming them open yet (a mention
-  // naming no ticket, utf-8 say: left out); whoever's
+  // Those with a flag to enable, done or not; those of the pull requests
+  // shown, still open, or closed with one of these open yet (a name that's no
+  // ticket's, utf-8 say: left out); whoever's
+  const links = await linksAsked, ticketsOf = p => links[p.pr] || p.names;
+  const linked = [...FOLLOWED, ...pulls.flatMap(ticketsOf)], shown = new Set(pulls.filter(p => p.open).flatMap(ticketsOf));
   const others = [...new Set([...flagged, ...linked, ...Object.keys(named)])].filter(id => !listed.has(id));
   const me = await meAsked, told = await issuesOf(others, FULL);
   const mine = i => !!me && i.assigneeId === me.id;
@@ -118,14 +125,13 @@ const issuesJS = `async () => {
   const waiting = issues.filter(i => i.mine && !i.talk && i.statusType === "started" && /validation/i.test(i.status || ""));
   const [talk, sessions, cycles] = await Promise.all([talkOn(waiting).catch(() => ({})), sessionsOf(issues),
     cyclesOf([...new Set(issues.map(i => i.teamId).filter(Boolean))])]);
-  const pull = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/([0-9]+)/;
   const mention = i => {
     const n = !over(i) && named[i.id];
     return n ? {mention: n.mention, named: Math.floor(n.at / 1000), answered: n.answered ? "yes" : "no"} : {};
   };
-  return issues.map(({attachments, kids, relations, uuid, ...i}) => ({...i, talk: i.talk || talk[i.id], ...mention(i), session: sessions[i.id],
+  return {links, issues: issues.map(({attachments, kids, relations, uuid, ...i}) => ({...i, talk: i.talk || talk[i.id], ...mention(i), session: sessions[i.id],
     prs: [...new Set(attachments.map(a => (a.url || "").match(pull)).filter(Boolean).map(m => m[1] + "#" + m[2]))],
-    cycle: cycles[i.teamId] ? i.cycleId === cycles[i.teamId] : null}));
+    cycle: cycles[i.teamId] ? i.cycleId === cycles[i.teamId] : null}))};
 }`
 
 // The JavaScript of linear-projects: ticketJS, its --ticket's (IDS: the

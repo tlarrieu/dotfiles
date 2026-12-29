@@ -1,7 +1,8 @@
 Linear tickets assigned to me, still open (in triage, the backlog, to do,
 under way), the open sub-issues of theirs no one is assigned to, and the
-ones the pull requests deck shows name (mine, those I review), whoever's
-(linked), closed ones while such a pull request is open, and those whose note has a feature flag to enable, done
+ones Linear links to the pull requests deck shows (mine, those I review),
+whoever's (one Linear doesn't know: the ones its branch or title names),
+those open of the projects I'm on duty for (all these: linked), closed ones while such a pull request is open, and those whose note has a feature flag to enable, done
 or not (see deck help merge-queue), and those open
 mentioning me (as my Linear inbox tells), or tagging one of my teams in a
 comment (on my teams' tickets, or those I follow), in the last 30 days: listed
@@ -10,6 +11,8 @@ through the MCP portal (see deck/linear). Refreshes the
 cache, notifies tickets newly assigned to me, then prints them, last
 updated first.
 Usage: deck track linear-issues [--cached]  (--cached: print the cache, skip Linear)
+Beside its cache, links.tsv: the tickets of each of these pull requests, as
+Linear links them.
 Output: tab separated records under a header naming their fields (see
   deck/source/records.go and the header in deck/track/linear.go): updated (epoch), id (API-123),
   title, state (its name), type (triage, backlog, unstarted, started),
@@ -21,14 +24,15 @@ Output: tab separated records under a header naming their fields (see
   unreachable: the last run's), subs (its sub-issues, as done/total,
   canceled and duplicate ones done, as Linear counts them), assignee (me;
   none: an open sub-issue of a ticket listed, no one's, listed too; or a
-  linked one's: someone's name, none), linked (yes: named by a pull
-  request deck shows, not mine, listed for it: see deck/track/linear.go),
+  linked one's: someone's name, none), linked (yes: a pull request
+  deck shows is on it, or I'm on duty for it, not mine, listed for it: see deck/track/linear.go),
   delegate (the agent it's delegated to, by name; a linked one's: -),
   session (its agent's: running:<epoch>, done:<epoch>, see
   sessionJS in deck/track/linearjs.go), created (epoch), creator (who filed it, by name),
   talk (done, mine, others' comments since unanswered: the latest's id;
   see deck/track/linear.go), mention (the comment mentioning me, its id), named (when,
-  epoch), answered (yes: by me since, or acknowledged; no).
+  epoch), answered (yes: by me since, or acknowledged; no), pulls (not mine, mentioning me or of a project I'm on duty for: its pull
+  requests, for their rows under it, as JSON).
   -: no value.
 On a failure, prints the cache (stale) and exits 1. Signed out of the
 portal, or it not configured: complains (notifying once, until fixed) and

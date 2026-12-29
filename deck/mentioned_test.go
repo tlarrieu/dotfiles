@@ -3,6 +3,10 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"deck/board"
 )
 
 // A mention: marked, on the Discussion tab; e acknowledges it, its row staying
@@ -29,5 +33,19 @@ func TestMentioned(t *testing.T) {
 		if r := m.selected(); r.Key != key || r.Asks() || r.Mention == "" {
 			t.Errorf("%s: gone, or asking still: %+v", key, r)
 		}
+	}
+}
+
+// A ticket's pull request, under it: a pull request's row, its details its own
+func TestPullUnderTicket(t *testing.T) {
+	of := &board.Row{Key: "linear:X-1", Ticket: &board.Ticket{ID: "X-1", PRs: map[string]string{"o/api#1": "CLOSED"}}}
+	r := &board.Row{Key: "pr:o/api#1", Group: board.Review, Child: true, Parent: of, Repo: "o/api", Number: 1, Title: "Dropped", Review: "CLOSED", Faded: true}
+	m, _ := demoModel(t)
+	m.rows = []*board.Row{of, r}
+	if detailKey(r) != r.Key || noPR(r) || rowRef(r) != "o/api#1" || noteKey(r) != r.Key || m.sameIn(projectsMode, r) != "space:X-1" {
+		t.Errorf("not its own: %q %q %q %q", detailKey(r), rowRef(r), noteKey(r), m.sameIn(projectsMode, r))
+	}
+	if line := ansi.Strip(m.row(r, m.measure(), 80, false)); !strings.Contains(line, faces["CLOSED"].glyph) || strings.Contains(line, " — ") {
+		t.Errorf("%q", line)
 	}
 }

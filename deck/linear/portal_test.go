@@ -38,7 +38,8 @@ func world(t *testing.T) (db obj, calls *[]string) {
 			{"id": "r2", "name": "robot", "email": "robot@example.com", "role": "user"}},
 		"issues": []obj{{"id": "INV-1", "title": "One", "teamId": "t1", "team": "Core", "statusType": "started", "description": "What for",
 			"priority": obj{"name": "High"}, "labels": []string{"Old", "api"}, "relations": []obj{{"type": "blocks", "id": "INV-2"}, {"type": "related", "id": "INV-3"}},
-			"attachments": []obj{{"title": "Doc", "url": "https://example.com/doc"}, {"title": "Fix", "url": "https://github.com/acme/api/pull/1", "linked": true}}}},
+			"attachments": []obj{{"title": "Doc", "url": "https://example.com/doc"}, {"title": "Fix", "url": "https://github.com/acme/api/pull/1", "linked": true},
+				{"title": "Unlinked", "url": "https://github.com/acme/api/pull/2"}}}},
 		"comments": obj{"INV-1": []obj{
 			{"id": "c1", "author": obj{"id": "u5", "name": "Cleo"}, "createdAt": "2026-12-01T10:00:00Z", "body": "First", "resolvedAt": "2026-12-04T10:00:00Z"},
 			{"id": "c2", "author": nil, "botActor": obj{"name": "Sync"}, "createdAt": "2026-12-02T10:00:00Z", "body": "From a bot"},

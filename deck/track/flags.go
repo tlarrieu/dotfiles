@@ -122,10 +122,17 @@ func (m *mergeState) deployedFlags(all []merged, at []string) {
 	}
 }
 
-// flagsRow: the note's key: the ticket its branch, else its title names; one
-// of a team Linear's trackers know (utf-8: none), as it may be closed, so
+// flagsRow: the note's key: the ticket Linear links it to. Unknown to Linear:
+// the one its branch, else its title names, of a team Linear's trackers know (utf-8: none), as it may be closed, so
 // listed no more. Else the pull request
 func flagsRow(mr merged) string {
+	pr := mr.repo + "#" + mr.number
+	if ids, told := source.Links()[pr]; told {
+		if len(ids) > 0 {
+			return "linear:" + ids[0]
+		}
+		return "pr:" + pr
+	}
 	teams := map[string]bool{}
 	for _, cache := range [][2]string{{"issues", "issues.tsv"}, {"projects", "projects.tsv"}} {
 		for _, rec := range source.Parse([]byte(joinLines(Lines(filepath.Join(source.StateHome(), "linear", cache[0], cache[1]))))) {
@@ -140,5 +147,5 @@ func flagsRow(mr merged) string {
 			return "linear:" + id
 		}
 	}
-	return "pr:" + mr.repo + "#" + mr.number
+	return "pr:" + pr
 }

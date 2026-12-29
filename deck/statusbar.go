@@ -106,7 +106,7 @@ func (m *model) barKind() string {
 		return gLevel + " sentry"
 	case r.Ticket != nil:
 		return cmp.Or(faces[board.TicketFace(r.Ticket)].glyph, gTicketTodo) + " linear" // its status's glyph
-	case r.Child:
+	case r.Child && !prRow(r):
 		return gWorktree + " checkout"
 	case r.Stage == board.StAgent:
 		return gAgents + " agent"

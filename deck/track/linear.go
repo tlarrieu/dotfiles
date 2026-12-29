@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,12 +21,13 @@ import (
 	"deck/linear"
 	"deck/mcp"
 	"deck/notes"
+	"deck/settings"
 	"deck/source"
 )
 
 func init() { Trackers["linear-issues"] = linearIssues }
 
-const linearHeader = "#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk\tmention\tnamed\tanswered"
+const linearHeader = "#updated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tparent\tlabels\tstarted\tcycle\tprs\tsubs\tassignee\tlinked\tdelegate\tsession\tcreated\tcreator\ttalk\tmention\tnamed\tanswered\tpulls"
 
 var ticketMention = regexp.MustCompile(`(?i)\b[a-z][a-z0-9]*-[0-9]+\b`)
 
@@ -46,9 +48,14 @@ func linearIssues(t *T, args []string) int {
 	t.Track("linear")
 	ctx := t.Ctx()
 
-	// Named by the pull requests deck shows (mine: their branches, their
-	// titles; those I review: their titles), whoever's: listed, linked.
-	var mentions, shown []string // shown: by those still open, told once closed too
+	// The pull requests deck shows, mine and those I review: the tickets Linear
+	// links them to listed, whoever's
+	type shownPull struct {
+		PR    string   `json:"pr"`    // "": not told
+		Names []string `json:"names"` // the tickets its branch and title name, for one Linear doesn't know
+		Open  bool     `json:"open"`  // its tickets told once closed too
+	}
+	shown, followed := []shownPull{}, []string{}
 	for _, cache := range []string{"merge-queue/queue.tsv", "reviews/queue.tsv"} {
 		lines := Lines(filepath.Join(state, "github", cache))
 		if len(lines) == 0 {
@@ -56,6 +63,7 @@ func linearIssues(t *T, args []string) int {
 		}
 		head := strings.Split(lines[0], "\t")
 		b, ti, k, asked := slices.Index(head, "branch"), slices.Index(head, "title"), slices.Index(head, "#kind"), slices.Index(head, "asked")
+		repo, number := slices.Index(head, "repo"), slices.Index(head, "number")
 		if ti <= 0 {
 			continue
 		}
@@ -75,16 +83,25 @@ func linearIssues(t *T, args []string) int {
 				text = field(b) + " " + text
 			}
 			merged := k >= 0 && (field(k) == "deploying" || field(k) == "deployed")
-			for _, m := range ticketMention.FindAllString(text, -1) {
-				mentions = append(mentions, strings.ToUpper(m))
-				if !merged {
-					shown = append(shown, strings.ToUpper(m))
-				}
+			p := shownPull{Names: []string{}, Open: !merged}
+			if repo >= 0 && number >= 0 {
+				p.PR = field(repo) + "#" + field(number)
 			}
+			for _, m := range ticketMention.FindAllString(text, -1) {
+				p.Names = append(p.Names, strings.ToUpper(m))
+			}
+			shown = append(shown, p)
 		}
 	}
-	linked := append([]string{}, sortLines(mentions, "-u")...) // none: [], not null
-	shown = append([]string{}, sortLines(shown, "-u")...)
+	// Those open of the projects I'm on duty for: linear-projects lists them,
+	// without their pull requests
+	duty := settings.Load().OnDuty(time.Now())
+	projects, _ := os.ReadFile(filepath.Join(state, "linear", "projects", "projects.tsv"))
+	for _, rec := range source.Parse(projects) {
+		if rec.Get("kind") == "ticket" && duty.Has(rec.Get("project"), rec.Get("team")) && !closedState(rec.Get("type")) {
+			followed = append(followed, strings.ToUpper(rec.Get("id")))
+		}
+	}
 	acked := []string{}
 	for _, l := range Lines(filepath.Join(dir, "acknowledged")) {
 		if l != "" {
@@ -110,7 +127,7 @@ func linearIssues(t *T, args []string) int {
 			known = append(known, mention{id, m, at * 1000})
 		}
 	}
-	code := strings.NewReplacer("LINKED", jsonText(linked), "SHOWN", jsonText(shown), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "KNOWN", jsonText(known), "SESSION", sessionJS).Replace(issuesJS)
+	code := strings.NewReplacer("FOLLOWED", jsonText(followed), "PULLS", jsonText(shown), "FLAGGED", jsonText(flagged), "ACKED", jsonText(acked), "KNOWN", jsonText(known), "SESSION", sessionJS).Replace(issuesJS)
 	answer, err := linear.JS(ctx, code)
 	if err != nil {
 		said := portalSaid(err)
@@ -128,9 +145,20 @@ func linearIssues(t *T, args []string) int {
 	}
 	t.Configured()
 
-	var issues []map[string]any
-	if err := decodeJSON(answer, &issues); err != nil {
+	var told struct {
+		Links  map[string][]string
+		Issues []map[string]any
+	}
+	if err := decodeJSON(answer, &told); err != nil {
 		return t.Unexpected(err)
+	}
+	issues := told.Issues
+	var links []string
+	for _, pr := range slices.Sorted(maps.Keys(told.Links)) {
+		links = append(links, pr+"\t"+strings.Join(told.Links[pr], " "))
+	}
+	if err := Replace(source.LinksFile(), joinLines(links)); err != nil {
+		return t.Failed(err)
 	}
 
 	// From GitHub at once (an alias each). Unreachable: the last run's
@@ -145,7 +173,7 @@ func linearIssues(t *T, args []string) int {
 	slices.Sort(pulls)
 	pulls = slices.Compact(pulls)
 	states := prStates(ctx, pulls)
-	old := oldColumn(t.Cache, "prs")
+	old, oldPulls := oldColumn(t.Cache, "prs"), oldColumn(t.Cache, "pulls")
 
 	var rows []string
 	for _, i := range issues {
@@ -173,22 +201,32 @@ func linearIssues(t *T, args []string) int {
 				cycle = "yes"
 			}
 		}
-		var prs any
+		var prs, told any
+		// Mine have rows of their own
+		rowed := !jq.Truthy(i["mine"]) && (i["mention"] != nil || duty.Has(text(linearDash(i["project"])), text(linearDash(i["team"]))))
 		if states == nil {
 			prs = "-"
 			if p, ok := old[text(i["id"])]; ok {
 				prs = p
 			}
+			if rowed {
+				told = oldPulls[text(i["id"])]
+			}
 		} else {
-			var told []string
+			var each []string
+			var pulls []*pull
 			for _, p := range jq.List(i["prs"]) {
 				s := "UNKNOWN"
-				if v, ok := states[text(p)]; ok && v != nil {
-					s = *v
+				if v := states[text(p)]; v != nil {
+					s = v.State
+					pulls = append(pulls, v)
 				}
-				told = append(told, text(p)+":"+s)
+				each = append(each, text(p)+":"+s)
 			}
-			prs = linearDash(strings.Join(told, ","))
+			prs = linearDash(strings.Join(each, ","))
+			if rowed && len(pulls) > 0 {
+				told = jsonText(pulls)
+			}
 		}
 		assignee := "none"
 		switch {
@@ -211,7 +249,7 @@ func linearIssues(t *T, args []string) int {
 			priority, linearDash(i["estimate"]), linearDash(i["dueDate"]), i["url"], linearDash(i["team"]),
 			linearDash(i["project"]), linearDash(i["parentId"]), linearDash(strings.Join(labels, ",")),
 			linearDash(started), cycle, prs, linearDash(i["subs"]), assignee, isLinked, linearDash(i["delegate"]),
-			linearDash(i["session"]), linearDash(created), linearDash(i["createdBy"]), linearDash(i["talk"]), linearDash(i["mention"]), linearDash(i["named"]), linearDash(i["answered"])}
+			linearDash(i["session"]), linearDash(created), linearDash(i["createdBy"]), linearDash(i["talk"]), linearDash(i["mention"]), linearDash(i["named"]), linearDash(i["answered"]), linearDash(told)}
 		rows = append(rows, tsvLine(fields))
 	}
 	rows = sortLines(rows, "-rn")
@@ -246,11 +284,22 @@ func linearIssues(t *T, args []string) int {
 	return t.Publish(append([]string{linearHeader}, rows...), "linear::changed")
 }
 
-// prStates: owner/repo#number: OPEN, DRAFT, MERGED, CLOSED; nil: not found, or not
-// for me to see. GitHub unreachable: nil
-func prStates(ctx context.Context, pulls []string) map[string]*string {
+// pull: a pull request attached to a ticket. State: OPEN, DRAFT, MERGED, CLOSED
+type pull struct {
+	PR     string `json:"pr"` // owner/repo#number
+	State  string `json:"state"`
+	Title  string `json:"title"`
+	Author string `json:"author"`
+	Add    int    `json:"add"`
+	Del    int    `json:"del"`
+	At     int64  `json:"at"` // closed, else opened (epoch)
+}
+
+// prStates: by owner/repo#number; nil: not found, or not for me to see. GitHub
+// unreachable: nil
+func prStates(ctx context.Context, pulls []string) map[string]*pull {
 	if len(pulls) == 0 {
-		return map[string]*string{}
+		return map[string]*pull{}
 	}
 	c, err := gitHub()
 	if err != nil {
@@ -270,27 +319,39 @@ func prStates(ctx context.Context, pulls []string) map[string]*string {
 			return nil
 		}
 		decls = append(decls, fmt.Sprintf("$o%d: String!, $r%d: String!, $n%d: Int!", i, i, i))
-		query = append(query, fmt.Sprintf(" p%d: repository(owner: $o%d, name: $r%d) { pullRequest(number: $n%d) { state isDraft } }", i, i, i, i))
+		query = append(query, fmt.Sprintf(" p%d: repository(owner: $o%d, name: $r%d) { pullRequest(number: $n%d) { state isDraft title author { login } additions deletions createdAt closedAt } }", i, i, i, i))
 		vars[fmt.Sprintf("o%d", i)], vars[fmt.Sprintf("r%d", i)], vars[fmt.Sprintf("n%d", i)] = owner, name, n
 	}
 	var out map[string]*struct {
 		PullRequest *struct {
-			State   string
-			IsDraft bool
+			State, Title         string
+			IsDraft              bool
+			Author               *struct{ Login string }
+			Additions, Deletions int
+			CreatedAt, ClosedAt  time.Time
 		}
 	}
 	err = c.Query(ctx, "query("+strings.Join(decls, ", ")+") {"+strings.Join(query, "")+" }", vars, &out)
 	if err != nil && !onlyHidden(err) {
 		return nil
 	}
-	states := map[string]*string{}
+	states := map[string]*pull{}
 	for i, p := range pulls {
-		var s *string
+		var s *pull
 		if r := out[fmt.Sprintf("p%d", i)]; r != nil && r.PullRequest != nil {
-			s = &r.PullRequest.State
-			if *s == "OPEN" && r.PullRequest.IsDraft { // closed, it's a draft still
-				*s = "DRAFT"
+			of := r.PullRequest
+			s = &pull{PR: p, State: of.State, Title: of.Title, Add: of.Additions, Del: of.Deletions}
+			if s.State == "OPEN" && of.IsDraft { // closed, it's a draft still
+				s.State = "DRAFT"
 			}
+			if of.Author != nil {
+				s.Author = of.Author.Login
+			}
+			at := of.CreatedAt
+			if !of.ClosedAt.IsZero() {
+				at = of.ClosedAt
+			}
+			s.At = at.Unix()
 		}
 		states[p] = s
 	}

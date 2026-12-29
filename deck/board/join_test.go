@@ -174,3 +174,20 @@ func TestTicketKeepsItsAgent(t *testing.T) {
 		t.Errorf("two: %q on the ticket, %q on #1", r.Session, pr.Session)
 	}
 }
+
+// As Linear links them: their names tell for one it doesn't know alone
+func TestTicketsAsLinked(t *testing.T) {
+	in := joinInputs(nil, nil, []string{joinPR("1", "other", "[X-1] One", "me/x-1/a"), joinPR("2", "other", "Two", "b2"), joinPR("3", "other", "[X-3] Three", "b3")},
+		[]string{joinTicket("X-1", "-"), joinTicket("X-2", "-"), joinTicket("X-3", "-")})
+	in.Links = map[string][]string{"o/api#1": {}, "o/api#2": {"X-2"}}
+	rows := Build(in)
+	for id, want := range map[string]string{"X-1": "", "X-2": "pr:o/api#2", "X-3": "pr:o/api#3"} {
+		r, under := find(t, rows, "linear:"+id), ""
+		if r.Child {
+			under = r.Parent.Key
+		}
+		if under != want {
+			t.Errorf("%s under %q, want %q", id, under, want)
+		}
+	}
+}

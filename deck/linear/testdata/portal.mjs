@@ -9,7 +9,7 @@ const FIELDS = {
   User: "id name displayName email role teams",
   Team: "id name key issueStates",
   Project: "id name url status statusType teams",
-  Notification: "id createdAt inboxUrl subject", Cycle: "id", State: "id name stateType", Label: "id name isGroup", Link: "id title url",
+  Notification: "id createdAt inboxUrl subject", Cycle: "id", PullRequest: "id url linkedIssues", State: "id name stateType", Label: "id name isGroup", Link: "id title url",
 };
 const KINDS = { subIssues: "Issue", comments: "Comment", replies: "Comment", teams: "Team", issueStates: "State", attachments: "Link", pullRequests: "Link", labels: "Label" };
 const fail = why => { throw new Error("Input validation error: " + why); };
@@ -77,7 +77,9 @@ const linear = (db, calls) => {
     RetrieveEntities({ entities, selectByType, ...rest }) {
       only(rest);
       if (!entities.length || entities.length > 10) fail("entities");
-      const all = { Issue: db.issues.map(present), User: db.users || [] };
+      // A pull request goes by its URL
+      const all = { Issue: db.issues.map(present), User: db.users || [], PullRequest: Object.entries(db.pulls || {}).map(([url, ids]) =>
+        ({ id: url, url, linkedIssues: ids.map(identifier => ({ type: "closes", issue: { id: "uuid-" + identifier, identifier } })) })) };
       return { entities: entities.flatMap(e => all[e.type].filter(x => x.id === e.id || x.identifier === e.id)
         .map(x => pick(e.type, x, selectByType[e.type]))) };
     },

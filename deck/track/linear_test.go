@@ -98,7 +98,7 @@ func ticket(id string, but ...obj) obj {
 func attached(urls ...string) obj {
 	all := []obj{}
 	for _, u := range urls {
-		all = append(all, obj{"url": u, "linked": strings.Contains(u, "/pull/") && !strings.HasSuffix(u, "/files")})
+		all = append(all, obj{"url": u, "linked": strings.Contains(u, "/pull/") && !strings.Contains(u, "#")})
 	}
 	return obj{"attachments": all}
 }
@@ -194,7 +194,8 @@ func TestLinearIssuesLinkedClosed(t *testing.T) {
 func TestLinearIssuesPullRequests(t *testing.T) {
 	w := newLinearWorld(t, "issues")
 	pull := func(repo string, n int) string { return fmt.Sprintf("https://github.com/%s/pull/%d", repo, n) }
-	one := ticket("INV-1", attached(pull("acme/api", 1), pull("acme/api", 2)+"/files", "https://example.com/doc"))
+	one := ticket("INV-1", attached(pull("acme/api", 1), pull("acme/api", 2)+"/files", "https://example.com/doc",
+		pull("acme/api", 9)+"#issuecomment-1")) // no pull request of its
 	w.db["issues"] = []obj{one, ticket("INV-2")}
 	w.states = map[string]any{"acme/api#1": "OPEN", "acme/api#2": "MERGED"}
 	w.same("told", w.fine(w.issues(), "told").columns("id", "prs"), "INV-2 -", "INV-1 acme/api#1:OPEN,acme/api#2:MERGED")
@@ -212,6 +213,28 @@ func TestLinearIssuesPullRequests(t *testing.T) {
 	w.db["issues"] = []obj{one, ticket("INV-2")}
 	w.states = map[string]any{"acme/api#1": obj{"state": "OPEN", "isDraft": true}, "acme/api#2": obj{"state": "CLOSED", "isDraft": true}}
 	w.same("drafts", w.fine(w.issues(), "drafts").columns("id", "prs"), "INV-2 -", "INV-1 acme/api#1:DRAFT,acme/api#2:CLOSED")
+
+	// Theirs, mentioning me: told for their rows
+	said := obj{"id": "n", "category": "mentions", "createdAt": ago(time.Hour), "inboxUrl": "https://linear.app/acme/issue/INV-3/notification/n",
+		"subject": obj{"type": "Comment", "id": "c"}}
+	w.db["inbox"] = []obj{said}
+	w.db["issues"] = []obj{one, ticket("INV-2"), ticket("INV-3", obj{"assigneeId": "u2", "assignee": "Ada"}, attached(pull("acme/api", 1), pull("acme/api", 2), pull("other/hidden", 3)))}
+	w.states = map[string]any{"acme/api#1": obj{"state": "OPEN", "title": "A \"b\"\t\\c", "author": obj{"login": "ada"}, "additions": 5, "deletions": 2, "createdAt": "2026-12-01T00:00:00Z"},
+		"acme/api#2": obj{"state": "CLOSED", "title": "D", "createdAt": "2026-12-01T00:00:00Z", "closedAt": "2026-12-02T00:00:00Z"}}
+	pulls := []string{"INV-3 " + `[{"pr":"acme/api#1","state":"OPEN","title":"A \"b\"\t\\c","author":"ada","add":5,"del":2,"at":1796083200},` +
+		`{"pr":"acme/api#2","state":"CLOSED","title":"D","author":"","add":0,"del":0,"at":1796169600}]`, "INV-2 -", "INV-1 -"}
+	same := func(when string) {
+		t.Helper()
+		got := w.fine(w.issues(), when).columns("id", "pulls")
+		slices.Sort(got)
+		slices.Reverse(got)
+		w.same(when, got, pulls...)
+	}
+	same("their rows")
+	known, w.states = w.states, nil
+	same("their rows, GitHub down")
+	w.states = known
+	delete(w.db, "inbox")
 
 	w.db["issues"] = []obj{ticket("INV-1"), ticket("INV-2")}
 	w.same("detached, none left", w.fine(w.issues(), "none").columns("id", "prs"), "INV-2 -", "INV-1 -")
@@ -382,4 +405,46 @@ func TestLinearIssuesTeamMentions(t *testing.T) {
 	w.same("tagged", list(), "INV-2 c2 no", "INV-3 c3 no", "INV-5 c6 yes", "INV-8 c11 no")
 	write(t, filepath.Join(w.dir, "acknowledged"), "INV-8\tc11\n")
 	w.same("the latest acknowledged, those before too", list(), "INV-2 c2 no", "INV-3 c3 no", "INV-5 c6 yes", "INV-8 c11 yes")
+}
+
+// On duty for its project: listed with its pull requests, once linear-projects
+// told of it
+func TestLinearIssuesOnDuty(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	theirs := func(id, project string, but ...obj) obj {
+		return ticket(id, append([]obj{{"assigneeId": "u2", "assignee": "Ada", "project": project}, attached("https://github.com/acme/api/pull/1")}, but...)...)
+	}
+	w.db["issues"] = []obj{theirs("SUP-1", "Billing"), theirs("SUP-2", "Later"), theirs("SUP-3", "Billing", obj{"statusType": "completed"})}
+	w.states = map[string]any{"acme/api#1": obj{"state": "CLOSED", "title": "A", "closedAt": "2026-12-02T00:00:00Z"}}
+	write(t, w.state("linear", "projects", "projects.tsv"), projectsHeader+"\n"+
+		"ticket\t1\tSUP-1\tA\tDoing\tstarted\t0\t-\t-\tu\tCore\tBilling\tproject:p1\nticket\t1\tSUP-2\tB\tDoing\tstarted\t0\t-\t-\tu\tCore\tLater\tproject:p2\n"+
+		"ticket\t1\tSUP-3\tC\tDone\tcompleted\t0\t-\t-\tu\tCore\tBilling\tproject:p1\n")
+	w.same("off duty", w.fine(w.issues(), "off duty").columns("id"))
+	write(t, filepath.Join(w.home, "config", "deck", "settings.json"), `{"github": {"repos": ["acme/api"]}, "linear": {"duty": ["billing"], "duty_until": "forever"}}`)
+	w.same("on duty", w.fine(w.issues(), "on duty").columns("id", "assignee", "pulls"),
+		`SUP-1 Ada [{"pr":"acme/api#1","state":"CLOSED","title":"A","author":"","add":0,"del":0,"at":1796169600}]`)
+}
+
+// As Linear links them, whatever their branches and titles name; one it
+// doesn't know: as they do
+func TestLinearIssuesLinks(t *testing.T) {
+	w := newLinearWorld(t, "issues")
+	theirs := obj{"assigneeId": "u2", "assignee": "Ada"}
+	w.db["issues"] = []obj{ticket("INV-1", theirs), ticket("INV-2", theirs), ticket("INV-3", theirs), ticket("INV-4", theirs), ticket("INV-5", theirs, obj{"statusType": "completed"})}
+	on := func(n int) string { return fmt.Sprintf("https://github.com/acme/api/pull/%d", n) }
+	w.db["pulls"] = map[string][]string{on(1): {"INV-2", "INV-5"}, on(2): {}}
+	write(t, w.state("github", "merge-queue", "queue.tsv"), "#kind\trepo\tnumber\tbranch\ttitle\n"+
+		"ready\tacme/api\t1\tinv-1\tA\nready\tacme/api\t2\tinv-3\tINV-3: B\nready\tacme/api\t3\tb\tINV-4: C\n")
+	got := w.fine(w.issues(), "linked").columns("id", "linked")
+	slices.Sort(got)
+	w.same("rows", got, "INV-2 yes", "INV-4 yes", "INV-5 yes")
+	links := source.Links()
+	if len(links) != 2 || !slices.Equal(links["acme/api#1"], []string{"INV-2", "INV-5"}) || links["acme/api#2"] == nil || len(links["acme/api#2"]) != 0 {
+		t.Errorf("links: %v", links)
+	}
+	for pr, want := range map[string]string{"1": "linear:INV-2", "2": "pr:acme/api#2", "3": "linear:INV-4"} {
+		if got := flagsRow(merged{repo: "acme/api", number: pr, branch: "inv-4"}); got != want {
+			t.Errorf("%s's note: %s, want %s", pr, got, want)
+		}
+	}
 }

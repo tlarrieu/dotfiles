@@ -1,6 +1,7 @@
 package board
 
 import (
+	"encoding/json"
 	"maps"
 	"regexp"
 	"slices"
@@ -82,8 +83,8 @@ var ticketMention = regexp.MustCompile(`(?i)\b([a-z][a-z0-9]*-[0-9]+)\b`)
 // Which rows a ticket goes under first
 var linkRank = map[Group]int{Iterate: 0, Mine: 1, Review: 2, Shipping: 3}
 
-// tickets: each goes under the row whose branch or title names it, or that
-// it's attached to, the least far along (under them all, several pull requests
+// tickets: each goes under the pull request Linear links it to (one Linear
+// doesn't know yet, or no pull request: whose branch or title names it), the least far along (under them all, several pull requests
 // there: join), on the Bench too while one more is coming (underway); else under
 // its parent ticket (flat, under its topmost one); else in Plan. A merged
 // one's: as faded as it while it deploys, then on its own at the top, to mark
@@ -111,12 +112,16 @@ func (b *builder) tickets() {
 		if r.Child || !ok || r.Ticket != nil || r.Issue != nil || r.Stage == StDeployed {
 			continue
 		}
-		var ids []string
-		for _, m := range ticketMention.FindAllStringSubmatch(r.Branch+" "+r.Title, -1) {
-			ids = append(ids, strings.ToUpper(m[1]))
-		}
-		if r.Number != 0 {
-			ids = append(ids, attached[prKey(r.Repo, strconv.Itoa(r.Number))]...)
+		pr := prKey(r.Repo, strconv.Itoa(r.Number))
+		ids, told := b.in.Links[pr]
+		if r.Number == 0 || !told {
+			ids = nil
+			for _, m := range ticketMention.FindAllStringSubmatch(r.Branch+" "+r.Title, -1) {
+				ids = append(ids, strings.ToUpper(m[1]))
+			}
+			if r.Number != 0 {
+				ids = append(ids, attached[pr]...)
+			}
 		}
 		for _, id := range ids {
 			if !known[id] {
@@ -413,7 +418,33 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 		b.places[key] = places
 		b.addPlaces(r, key)
 	}
+	b.addPulls(r, rec)
 	return at
+}
+
+// addPulls: the pull requests of a ticket not mine, mentioning me or that I'm
+// on duty for: rows under it, those closed too, telling where it stands. Never needing me
+func (b *builder) addPulls(of *Row, rec source.Record) {
+	var pulls []struct {
+		PR, State, Title, Author string
+		Add, Del                 int
+		At                       int64
+	}
+	if json.Unmarshal([]byte(rec.Get("pulls")), &pulls) != nil { // -: none
+		return
+	}
+	for _, p := range pulls {
+		repo, number, _ := strings.Cut(p.PR, "#")
+		key := "pr:" + p.PR
+		if slices.ContainsFunc(b.rows, func(r *Row) bool { return r.Key == key }) {
+			continue
+		}
+		r := &Row{Key: key, Group: Review, Stage: StReview, Child: true, Parent: of, Repo: repo, Number: num(number), Title: p.Title,
+			Author: p.Author, Creator: p.Author, Bot: b.isBot(p.Author), Review: p.State, Since: time.Unix(p.At, 0), Sized: true,
+			Add: p.Add, Del: p.Del, URL: "https://github.com/" + repo + "/pull/" + number, Task: "review"}
+		Tag(r, "#"+number, of.Ticket.ID)
+		b.add(r, of)
+	}
 }
 
 // PlanProject: "": no project, or not a ticket's

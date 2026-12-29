@@ -1378,7 +1378,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		num = pad(paintFace(paint, f, ok), c.lead)
 	case r.Ticket != nil:
 		num = pad(named(r.CI), c.lead)
-	case r.Child:
+	case r.Child && !prRow(r):
 		num = strings.Repeat(" ", c.lead)
 	case r.Number != 0:
 		f, ok := prFace(r)
@@ -1391,7 +1391,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 		num = pad(paint(dim, m.projectMark(r)), c.lead)
 	}
 	title := r.Title
-	if r.Child && r.Issue == nil && r.Ticket == nil {
+	if r.Child && r.Issue == nil && r.Ticket == nil && !prRow(r) {
 		title = r.Project + " — " + title
 	}
 
