@@ -568,23 +568,33 @@ func TestTicketEvents(t *testing.T) {
 		move(190, "Todo", "In  Progress"), move(189, "In Progress", "Todo"),
 		{"relation_change", "", ago(188), []string{"Blocking issue ", "INV-2", " was resolved"}},
 		move(125, "Todo", "In Progress"), move(124, "In Progress", "Blocked"), move(123, "Blocked", "In Review"),
+		{"label_change", "Bea", ago(62), []string{"Added label ", "TLS-1", ""}},
 		{"attachment_added", "Bea", ago(61), []string{"Linked ", "Fix it", ""}},
 		{"attachment_added", "Bea", ago(61), []string{"Linked ", "Notes", ""}},
 		{"priority_change", "Bea", ago(60), []string{"Changed priority from ", "No priority", " to ", "High", ""}},
 	}
-	lines, stops := ticketTalkStops(d, map[string]string{"acme/api#7": "MERGED"}, "", 80, now, "", time.Time{})
+	lines, stops := ticketTalkStops(d, map[string]string{"acme/api#7": "MERGED"}, "https://linear.app/acme/issue/INV-1/a-title", 80, now, "", time.Time{})
 	v, on, last := plainText(lines), "\n  │\n  "+gBulletOn+" ", "\n  │\n  "+gBulletLast+" "
 	inOrder(t, v, "  "+gBulletTie+" "+gNew+" Ada created it · 5h ago"+on+gChanges+" Ada updated the description · 4h ago"+on+
 		gEvents+" Ada added related issues INV-3, INV-4, INV-5 · 4h ago"+last+gEvents+" Ada marked it as blocked by INV-2 · 4h ago\n╭",
 		"Bea commented", "On it", "╯\n  "+gBulletTie+" "+gTicketTodo+" Bea moved to In Progress, then back to Todo · 3h ago"+on+
 			gEvents+" Blocking issue INV-2 was resolved · 3h ago"+on+
 			gTicketReview+" Bea moved from Todo to In Review · 2h ago"+on+
-			gMerged+" Bea linked Fix it · 1h ago"+on+gPaperclip+" Bea linked Notes · 1h ago"+last+
+			gLabel+" Bea added label TLS-1 · 1h ago"+on+gMerged+" Bea linked Fix it · 1h ago"+on+gPaperclip+" Bea linked Notes · 1h ago"+last+
 			gHigh+" Bea changed priority from No priority to High · 1h ago")
 	if len(stops) != 1 || stops[0].key != "c1" || !strings.HasPrefix(ansi.Strip(lines[stops[0].from-1]), "╭") {
 		t.Errorf("stops: %+v\n%s", stops, v)
 	}
 	if v := strings.Join(lines, "\n"); !strings.Contains(v, "\x1b]8;;https://github.com/acme/api/pull/7\x1b") {
 		t.Errorf("no link to the pull request:\n%s", v)
+	} else {
+		for id, want := range map[string]bool{"INV-2": true, "INV-3": true, "INV-4": true, "INV-5": true, "TLS-1": false} {
+			if got := strings.Contains(v, "\x1b]8;;https://linear.app/acme/issue/"+id+"\x1b"); got != want {
+				t.Errorf("%s linked: %v", id, got)
+			}
+		}
+	}
+	if got := issueLink("", "INV-3") + issueLink("https://evil.example/issue/INV-1", "INV-3"); got != "" {
+		t.Errorf("off a page not Linear's: %q", got)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"math"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -245,7 +246,7 @@ func ticketTab(r *board.Row, d *ticketDetail, width int, now time.Time, spin str
 		add(lab("project "), val(t.Project))
 	}
 	if t.Parent != "" {
-		add(lab("part of "), val(t.Parent))
+		add(lab("part of "), span{t.Parent, plain(), issueLink(r.URL, t.Parent)})
 	}
 	if len(where) > 0 {
 		fact(where...)
@@ -347,7 +348,7 @@ func ticketTalkStops(d *ticketDetail, prs map[string]string, page string, width 
 		return out, nil
 	}
 	inner := max(width-4, 1)
-	cards := eventCards(d, prs, inner, now)
+	cards := eventCards(d, prs, page, inner, now)
 	if len(cards) == 0 && len(d.Comments) == 0 {
 		return emptyCard(gComment, "No activity", width), nil
 	}
@@ -406,8 +407,8 @@ var eventGlyphs = map[string]string{
 }
 
 // eventCards: a ticket's changes, a line each, tied to the next. prs: its
-// pull requests' states, as board.Ticket's
-func eventCards(d *ticketDetail, prs map[string]string, inner int, now time.Time) []card {
+// pull requests' states, as board.Ticket's; page: its own, "" not known
+func eventCards(d *ticketDetail, prs map[string]string, page string, inner int, now time.Time) []card {
 	var events []ticketEvent
 	if i := d.Issue; !i.CreatedAt.IsZero() && i.CreatedBy != "" { // not told in its history
 		events = append(events, ticketEvent{Kind: "created", By: i.CreatedBy, At: i.CreatedAt, Said: []string{"Created it"}})
@@ -431,11 +432,20 @@ func eventCards(d *ticketDetail, prs map[string]string, inner int, now time.Time
 	var cards []card
 	for _, e := range events {
 		mark, url := eventMark(d, prs, e)
-		said := eventSaid(e.Said, url)
+		link := func(value string) string {
+			switch {
+			case url != "":
+				return url
+			case e.Kind != "label_change": // one may be named as a ticket is
+				return issueLink(page, value)
+			}
+			return ""
+		}
+		said := eventSaid(e.Said, link)
 		if e.By != "" {
 			words := slices.Clone(e.Said)
 			words[0] = lower(words[0][:1]) + words[0][1:]
-			said = authorName(e.By, false) + " " + eventSaid(words, url)
+			said = authorName(e.By, false) + " " + eventSaid(words, link)
 		}
 		c := eventCard(mark, said, e.At, nil, max(inner-2, 1), now) // its dot before it
 		c.tied = true
@@ -494,14 +504,27 @@ func eventMark(d *ticketDetail, prs map[string]string, e ticketEvent) (mark, url
 	return f.style.Render(f.glyph + " "), ""
 }
 
-// eventSaid: url: what its values link to
-func eventSaid(said []string, url string) string {
+var issueID = regexp.MustCompile(`^[A-Z][A-Z0-9]*-[0-9]+$`)
+
+// issueLink: the page of ticket id, in the workspace of the one at page; "":
+// not known
+func issueLink(page, id string) string {
+	m := linearIssuePath.FindStringSubmatchIndex(page)
+	if m == nil || !issueID.MatchString(id) {
+		return ""
+	}
+	return page[:m[2]] + id
+}
+
+// eventSaid: link: what a value of its links to
+func eventSaid(said []string, link func(string) string) string {
 	var out strings.Builder
 	for i, s := range said {
 		if s = strings.Join(strings.Fields("|"+s+"|"), " "); i%2 == 0 { // on a line, the spaces around it kept
 			out.WriteString(dim.Render(s[1 : len(s)-1]))
 		} else {
-			out.WriteString(hyperlink(past.Render(strings.TrimSpace(s[1:len(s)-1])), url))
+			s = strings.TrimSpace(s[1 : len(s)-1])
+			out.WriteString(hyperlink(past.Render(s), link(s)))
 		}
 	}
 	return out.String()
