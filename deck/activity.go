@@ -23,7 +23,7 @@ type card struct {
 	bare  bool       // no box around it
 	mark  string     // tied: its glyph, over two cells, in line with the comments'
 	runs  [][]pushed // its commits, a force-push's left out: joined to the next one's, by the same author
-	tied  bool       // bare, a dot after its mark, a line from there to the next one tied
+	tied  bool       // bare, a dot after its mark, its line joining the next one tied, right under
 }
 
 // activityStops: the tab's stops, one per comment. seen: my last look at
@@ -130,10 +130,7 @@ func drawnCards(cards []card, width int) (out []string, stops []stop) {
 	for i, c := range cards {
 		if c.bare {
 			after, before := c.tied && i > 0 && cards[i-1].tied, c.tied && i+1 < len(cards) && cards[i+1].tied
-			switch {
-			case after:
-				out = append(out, "     "+cardLine.Render("│"))
-			case i > 0 && cards[i-1].bare: // no borders to part them
+			if !after && i > 0 && cards[i-1].bare { // no borders to part them
 				out = append(out, "")
 			}
 			lead := "  " // in line with the boxes' text

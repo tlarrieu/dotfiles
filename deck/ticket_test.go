@@ -606,8 +606,8 @@ func TestTicketEvents(t *testing.T) {
 	lines, stops := ticketTalkStops(d, map[string]string{"acme/api#7": "MERGED"}, "https://linear.app/acme/issue/INV-1/a-title", 80, now, "", time.Time{})
 	v := plainText(lines)
 	// Each glyph in line with the comments', the line after it
-	first, on, last := func(g string) string { return "  " + g + "  " + gBulletTie + " " }, func(g string) string { return "\n     │\n  " + g + "  " + gBulletOn + " " },
-		func(g string) string { return "\n     │\n  " + g + "  " + gBulletLast + " " }
+	first, on, last := func(g string) string { return "  " + g + "  " + gBulletTie + " " }, func(g string) string { return "\n  " + g + "  " + gBulletOn + " " },
+		func(g string) string { return "\n  " + g + "  " + gBulletLast + " " }
 	inOrder(t, v, first(gNew)+"Ada created it · 5h ago"+
 		on(gChanges)+"Ada updated the description · 4h ago"+
 		on(gEvents)+"Ada added related issues INV-3, INV-4, INV-5 · 4h ago"+
