@@ -228,3 +228,37 @@ func TestMarks(t *testing.T) {
 		t.Errorf("marks: %v", got)
 	}
 }
+
+// Told by their hooks, or gone without: killed
+func TestSubagentsListed(t *testing.T) {
+	w := newWorld(t, list)
+	pid := claudeProcess(t, w)
+	Tell(Told{State: "running", Harness: "claude", Session: "s1", Transcript: "-", Cwd: t.TempDir(), Quiet: true, PID: pid}, os.Stderr)
+	listed := func() string {
+		var out strings.Builder
+		List(&out)
+		rows := source.Parse([]byte(out.String()))
+		if len(rows) != 1 {
+			t.Fatalf("listed %q", out.String())
+		}
+		return rows[0].Get("subagents")
+	}
+	hook := func(id string, done bool) {
+		Tell(Told{State: "subagent", Harness: "claude", Session: "s1", Subagent: id, SubagentDone: done}, os.Stderr)
+	}
+	if got := listed(); got != "0" {
+		t.Errorf("none: %s", got)
+	}
+	for _, id := range []string{"a", "b", "c"} {
+		hook(id, false)
+	}
+	hook("a", true)
+	if got := listed(); got != "2" {
+		t.Errorf("two: %s", got)
+	}
+	SubagentsGone("s1", []string{"b", "c", "never"})
+	_, err := os.Stat(file("s1") + ".subagents")
+	if got := listed(); got != "0" || err == nil {
+		t.Errorf("killed: %s", got)
+	}
+}

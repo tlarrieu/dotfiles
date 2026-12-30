@@ -172,13 +172,15 @@ func (d *daemon) converse(nc net.Conn) {
 			c.send(r)
 			continue
 		}
-		if q.Do == "mcp" || q.Do == "cost" {
+		if q.Do == "mcp" || q.Do == "cost" || q.Do == "stop-job" {
 			var answer func() (Event, error)
 			a, err := d.agent(q.Agent)
 			switch {
 			case err != nil:
 			case q.Do == "cost":
 				answer, err = a.cost()
+			case q.Do == "stop-job":
+				answer, err = a.stopJob(q.Value)
 			default:
 				answer, err = a.mcp(q.What, q.Value)
 			}

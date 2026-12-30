@@ -86,7 +86,7 @@ func (m *model) pollTranscript() tea.Cmd {
 	if !m.detailShown() || r == nil || r.Session == "" || m.where == nil {
 		return nil
 	}
-	if t := m.shownTab(); t != tabAgent && t != tabJobs {
+	if !agentSide(m.shownTab()) {
 		return nil
 	}
 	session := r.Session

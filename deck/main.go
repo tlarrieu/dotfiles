@@ -104,6 +104,8 @@ func main() {
 		m.draftsDir = draftsDir()
 		m.drafts = loadDrafts(m.draftsDir)
 		m.loadUnsent(unsentDir())
+		m.clearedFile = clearedFile()
+		m.jobsCleared = loadCleared(m.clearedFile)
 		m.keptDir = keptDir()
 		m.loadKept(m.keptDir, keptKeys(m))
 		m.seenFile = seenFile()

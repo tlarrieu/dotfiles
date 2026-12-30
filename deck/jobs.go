@@ -1,24 +1,31 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"deck/agents"
 	"deck/board"
+	"deck/files"
 	"deck/source"
 	"deck/transcript"
 )
 
-// Shown once its session started a job, right after the Agent tab. ctrl+tab
-// goes to it; no key or row lands on it.
+// Shown once its session started a job, in the Agent tab's place once asked for
+// ($ again); no row lands on it: the prompt, the agent's questions are on the other.
 
 const jobLines = 8
 
 type job struct {
+	id      string
 	kind    string
 	about   string
 	state   transcript.SubState
@@ -36,12 +43,12 @@ func (m *model) jobs(session string) (running, over []job) {
 	add := func(j job) {
 		if j.state == transcript.SubRunning {
 			running = append(running, j)
-		} else {
+		} else if !m.jobCleared(session, j.over) {
 			over = append(over, j)
 		}
 	}
 	for _, s := range crew.Subagents {
-		j := job{kind: "subagent", about: s.About, state: s.State, time: m.subagentTime(s), started: s.Started, over: s.Last}
+		j := job{id: s.ID, kind: "subagent", about: s.About, state: s.State, time: m.subagentTime(s), started: s.Started, over: s.Last}
 		if s.State == transcript.SubStopped {
 			j.how = "stopped"
 		}
@@ -62,13 +69,12 @@ func (m *model) jobs(session string) (running, over []job) {
 		add(j)
 	}
 	for _, t := range crew.Tasks {
-		j := job{kind: "command", about: t.About, state: t.State, how: t.How, started: t.Started, over: t.Ended}
+		j := job{id: t.ID, kind: "command", about: t.About, state: t.State, how: t.How, started: t.Started, over: taskOver(t)}
 		if t.Monitor {
 			j.kind = "monitor"
 		}
 		switch {
 		case t.State != transcript.SubRunning && t.Ended.IsZero():
-			j.over = t.Started
 		case t.State != transcript.SubRunning:
 			j.time = lasted(t.Ended.Sub(t.Started))
 		case !t.Until.IsZero():
@@ -131,7 +137,30 @@ func (m *model) jobsShown(r *board.Row) bool {
 		return false
 	}
 	crew := m.crews[r.Session]
-	return len(crew.Subagents)+len(crew.Tasks) > 0
+	return slices.ContainsFunc(crew.Subagents, func(s transcript.Subagent) bool {
+		return s.State == transcript.SubRunning || !m.jobCleared(r.Session, s.Last)
+	}) || slices.ContainsFunc(crew.Tasks, func(t transcript.Task) bool {
+		return t.State == transcript.SubRunning || !m.jobCleared(r.Session, taskOver(t))
+	})
+}
+
+func (m *model) jobsUp(r *board.Row) bool {
+	return m.jobsShown(r) && m.tabRow == r.Key && m.tab != tabAgent && (m.tab == tabJobs || m.overAgent == r.Key)
+}
+
+func agentSide(t int) bool { return t == tabAgent || t == tabJobs }
+
+// agentName: the Agent tab's, counting the jobs running, their tab out of
+// sight; marked when some are subagents: a skill may start them untold
+func (m *model) agentName(r *board.Row) string {
+	if !m.jobsShown(r) {
+		return tabNames[tabAgent]
+	}
+	name := tabNames[tabAgent] + m.jobsCount(r)
+	if m.subagents(r) > 0 {
+		name = gSubagents + " " + name
+	}
+	return name
 }
 
 func (m *model) jobsCount(r *board.Row) string {
@@ -163,8 +192,11 @@ func (m *model) jobsContent(r *board.Row, width int) []string {
 	for _, j := range over {
 		lines = append(lines, j.line(how, long, max(width-4, 1)))
 	}
-	card := cardBox(lines, width)
-	card[0] = cardLabel(cut("Over · "+strings.Join(stateCounts(count), ", "), max(width-5, 1)), width)
+	card, hint := cardBox(lines, width), ""
+	if len(running) == 0 {
+		hint = " · x: clear"
+	}
+	card[0] = cardLabel(cut("Over · "+strings.Join(stateCounts(count), ", ")+hint, max(width-5, 1)), width)
 	return append(out, card...)
 }
 
@@ -232,6 +264,111 @@ func (j job) line(how, long, width int) string {
 	return style.Render(glyph) + " " + dim.Render(pad(cut(j.about, room), room)+right)
 }
 
+// taskOver: its start when its end isn't known
+func taskOver(t transcript.Task) time.Time {
+	if t.Ended.IsZero() {
+		return t.Started
+	}
+	return t.Ended
+}
+
+// stopJobs: x on the Jobs tab: those running stopped, once confirmed; none:
+// those over cleared
+func (m *model) stopJobs(r *board.Row) tea.Cmd {
+	session := r.Session
+	running, _ := m.jobs(session)
+	if len(running) == 0 {
+		m.clearJobs(session)
+		return nil
+	}
+	if agents.InTerminal(session) {
+		m.say("Its agent runs in a terminal: stop them there, or T to take it over")
+		return nil
+	}
+	ids, lines := []string{session}, []string{}
+	for _, j := range running {
+		ids, lines = append(ids, j.id), append(lines, "· "+j.about+dim.Render("  "+j.kind))
+	}
+	if n := len(lines); n > confirmBodyLines {
+		lines = append(lines[:confirmBodyLines-1], fmt.Sprintf("and %d more", n-confirmBodyLines+1))
+	}
+	what, yes := "stop the job of ", "Stop it"
+	if len(running) > 1 {
+		what, yes = fmt.Sprintf("stop the %d jobs of ", len(running)), "Stop them"
+	}
+	m.confirm = &confirm{about: syncKey(r), title: headed(what, rowRef(r)), lines: lines, yes: yes, onYes: func() tea.Cmd {
+		m.jobsStopped(session, ids[1:])
+		return m.workOn(r, func() tea.Msg {
+			if _, err := m.sh("agent_stop_jobs", ids...); err != nil {
+				return doneMsg{note: "Its jobs not stopped: " + err.Error(), failed: true}
+			}
+			return doneMsg{}
+		})
+	}}
+	return nil
+}
+
+// jobsStopped: told at once; the transcript, read again within a second, has
+// the last word
+func (m *model) jobsStopped(session string, ids []string) {
+	crew := m.crews[session]
+	crew.Subagents, crew.Tasks = slices.Clone(crew.Subagents), slices.Clone(crew.Tasks)
+	for i := range crew.Subagents {
+		if s := &crew.Subagents[i]; slices.Contains(ids, s.ID) {
+			s.State = transcript.SubStopped
+		}
+	}
+	for i := range crew.Tasks {
+		if t := &crew.Tasks[i]; slices.Contains(ids, t.ID) {
+			t.State, t.How, t.Ended = transcript.SubStopped, "stopped", m.now
+		}
+	}
+	m.crews[session] = crew
+}
+
+const clearedKept = 30 * 24 * time.Hour
+
+func clearedFile() string { return filepath.Join(source.StateHome(), "deck", "cleared-jobs.json") }
+
+func (m *model) jobCleared(session string, over time.Time) bool {
+	at, ok := m.jobsCleared[session]
+	return ok && !over.After(at)
+}
+
+// clearJobs: on disk too, or deck started again would bring them back
+func (m *model) clearJobs(session string) {
+	at := time.Now()
+	if m.now.After(at) {
+		at = m.now
+	}
+	all := loadCleared(m.clearedFile) // another deck's too
+	maps.Copy(all, m.jobsCleared)
+	all[session] = at
+	maps.DeleteFunc(all, func(_ string, t time.Time) bool { return at.Sub(t) > clearedKept })
+	m.jobsCleared = all
+	if m.clearedFile == "" {
+		return
+	}
+	data, err := json.Marshal(all)
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(m.clearedFile), 0o700)
+	}
+	if err == nil {
+		err = files.Write(m.clearedFile, data, 0o600)
+	}
+	if err != nil {
+		m.failed("Cleared until deck quits: %v", err)
+	}
+}
+
+func loadCleared(file string) map[string]time.Time {
+	out := map[string]time.Time{}
+	if data, err := os.ReadFile(file); err == nil && json.Unmarshal(data, &out) != nil || out == nil {
+		return map[string]time.Time{}
+	}
+	return out
+}
+
 // Read with its transcript when the Agent or Jobs tab shows it; other rows'
 // each second, so their counts stay right.
 
@@ -259,7 +396,7 @@ func (m *model) readCrew() tea.Cmd {
 	if !m.detailShown() || r == nil || r.Session == "" || m.where == nil || m.reading[r.Session] {
 		return nil
 	}
-	if t := m.shownTab(); t == tabAgent || t == tabJobs {
+	if agentSide(m.shownTab()) {
 		return nil
 	}
 	session, where, crews := r.Session, m.where, m.crewsFor(r.Session)

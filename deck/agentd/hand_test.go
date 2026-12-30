@@ -292,6 +292,10 @@ func TestCost(t *testing.T) {
 	w.daemon()
 	ask := w.client()
 	id := w.ask(ask, Request{Do: "spawn", Dir: w.project}).Agents[0].ID
+	w.ask(ask, Request{Do: "stop-job", Agent: id, Value: "b1"})
+	if _, err := ask.Ask(Request{Do: "stop-job", Agent: id, Value: "nope"}); err == nil || err.Error() != "no such job" {
+		t.Errorf("a job not stopped: %v", err)
+	}
 	if r := w.ask(ask, Request{Do: "cost", Agent: id}); r.Spent == nil || r.Spent.Cost != 1.5 {
 		t.Errorf("told %+v", r.Spent)
 	}

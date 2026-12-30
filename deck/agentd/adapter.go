@@ -68,6 +68,8 @@ type adapter interface {
 	set(what, value string) (string, []byte)
 	mcp(what, name string) (string, []byte)
 	cost() (string, []byte)
+	// stopJob: one it runs in the background
+	stopJob(id string) (string, []byte)
 	// note: no turn for it. nil: it can't
 	note(text string) []byte
 	// look: nil: it tells it all itself
@@ -117,6 +119,10 @@ func (fake) mcp(what, name string) (string, []byte) {
 
 func (fake) cost() (string, []byte) { return "cost", jsonLine(agents.FakeIn{Type: "cost"}) }
 
+func (fake) stopJob(id string) (string, []byte) {
+	return "job", jsonLine(agents.FakeIn{Type: "job", ID: id})
+}
+
 func (fake) note(text string) []byte { return jsonLine(agents.FakeIn{Type: "note", Text: text}) }
 
 func (fake) settled(args []string, _, _, _ string) []string { return args }
@@ -163,6 +169,8 @@ func (fake) read(line []byte) []Event {
 		return []Event{e}
 	case "cost":
 		return []Event{{Kind: controlled, ToolID: "cost", Spent: &wire.Spent{Cost: 1.5}}}
+	case "job": // nope: refused
+		return []Event{{Kind: controlled, ToolID: "job", Failed: o.ID == "nope", Text: "no such job"}}
 	case "mcp": // one server, plum; login: its page
 		e := Event{Kind: controlled, ToolID: "mcp"}
 		switch {

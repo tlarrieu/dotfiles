@@ -51,18 +51,16 @@ const keepSteps = 8
 type Crew struct {
 	Subagents []Subagent
 	Tasks     []Task
-	Prompted  time.Time
 }
 
 // Crews reads only what was written since the last read. One read at a time.
 type Crews struct {
-	path     string
-	read     int64
-	prompted time.Time
-	kids     map[string]*kid
-	ends     map[string]end  // by subagent (its id, or the call that ran it), by task
-	calls    map[string]call // the calls that may start a task, or stop one, their results to come
-	tasks    map[string]*Task
+	path  string
+	read  int64
+	kids  map[string]*kid
+	ends  map[string]end  // by subagent (its id, or the call that ran it), by task
+	calls map[string]call // the calls that may start a task, or stop one, their results to come
+	tasks map[string]*Task
 }
 
 type kid struct {
@@ -110,16 +108,8 @@ func (c *Crews) Read(path string, since time.Time) Crew {
 	for _, l := range newLines(path, &c.read) {
 		c.task(l)
 		c.ended(l)
-		if bytes.Contains(l, []byte(`"tool_result"`)) || !bytes.Contains(l, []byte(`"user"`)) { // no prompt: what's read, printed
-			continue
-		}
-		for _, e := range Parse(l) {
-			if e.Kind == Prompt && e.At.After(c.prompted) {
-				c.prompted = e.At
-			}
-		}
 	}
-	crew := Crew{Prompted: c.prompted, Tasks: c.told(since)}
+	crew := Crew{Tasks: c.told(since)}
 	for _, k := range c.kids {
 		s := k.Subagent
 		if s.Started.IsZero() { // nothing written yet

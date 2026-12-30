@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,7 +47,7 @@ func List(out io.Writer) int {
 			rows = append(rows, row)
 		}
 	}
-	fmt.Fprint(out, "#started\tstate\tsince\tsession\tproject\tpr\n")
+	fmt.Fprint(out, "#started\tstate\tsince\tsession\tproject\tpr\tsubagents\n")
 	for _, r := range order(rows) {
 		fmt.Fprintln(out, r)
 	}
@@ -109,12 +110,18 @@ func listed1(f string) (string, bool) {
 			}
 		}
 	}
-	subs := f + ".subagents"
+	subs, live := f+".subagents", 0
 	if info, err := os.Stat(subs); err == nil && info.IsDir() {
 		markers, _ := os.ReadDir(subs)
 		for _, m := range markers {
-			if i, err := m.Info(); err == nil && i.Mode().IsRegular() && time.Since(i.ModTime()) > 10*time.Minute {
+			i, err := m.Info()
+			if err != nil || !i.Mode().IsRegular() {
+				continue
+			}
+			if time.Since(i.ModTime()) > 10*time.Minute {
 				_ = os.Remove(filepath.Join(subs, m.Name()))
+			} else {
+				live++
 			}
 		}
 		_ = os.Remove(subs) // empty: gone
@@ -141,7 +148,7 @@ func listed1(f string) (string, bool) {
 	if pr == "" || pr == "-" {
 		pr = sessionPR(h, a["transcript"], a["root"])
 	}
-	return strings.Join([]string{a["started"], state, cmp.Or(a["since"], "-"), session, a["project"], cmp.Or(pr, "-")}, "\t"), true
+	return strings.Join([]string{a["started"], state, cmp.Or(a["since"], "-"), session, a["project"], cmp.Or(pr, "-"), strconv.Itoa(live)}, "\t"), true
 }
 
 func subagentAsks(dir string) bool {

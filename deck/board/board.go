@@ -122,6 +122,7 @@ type Row struct {
 	QueueCommit   string // in the merge queue: its merge group's commit, whose checks matter now
 	Task          string // agent-pr's: fix, review
 	Session       string // the agent on it (Enter, prompts)
+	Subagents     int    // at work for it
 	Dir           string // Enter's terminal
 	At            string // agent-pr --in
 	Home          string // where a new agent starts, without a pull request
@@ -305,6 +306,13 @@ func Build(in Inputs) []*Row {
 	b.tickets()
 	b.stack()
 	Heard(b.rows, in.Said)
+	for _, a := range in.Agents {
+		for _, r := range b.rows {
+			if r.Agent != "" && r.Session == a.Get("session") {
+				r.Subagents = num(a.Get("subagents"))
+			}
+		}
+	}
 	return b.order()
 }
 

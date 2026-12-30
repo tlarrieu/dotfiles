@@ -128,6 +128,9 @@ func (c *claude) mcp(what, name string) (string, []byte) {
 
 func (c *claude) cost() (string, []byte) { return c.control("get_usage") }
 
+// stopJob: a success too for one over, or not there
+func (c *claude) stopJob(id string) (string, []byte) { return c.control("stop_task", "task_id", id) }
+
 func (c *claude) look() []byte { return c.told("get_settings") }
 
 // measure: what /context tells. It may count with the API, so asked only

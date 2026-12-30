@@ -426,7 +426,7 @@ func demoTickets(now time.Time) map[string]*ticketDetail {
 
 func demoCrews(now time.Time) map[string]transcript.Crew {
 	ago := func(s int) time.Time { return now.Add(-time.Duration(s) * time.Second) }
-	return map[string]transcript.Crew{"2": {Prompted: ago(200), Subagents: []transcript.Subagent{
+	return map[string]transcript.Crew{"2": {Subagents: []transcript.Subagent{
 		{ID: "a", About: "Rounding review", Started: ago(130), Last: ago(2), Tool: "Grep", On: "round(", Tokens: 61_000, Stepped: 14,
 			Steps: []transcript.Step{{Tool: "Read", Text: "app/models/money.rb"}, {Text: "Two callers round before they sum: looking for others."}, {Tool: "Grep", Text: "round("}}},
 		{ID: "b", About: "Invoice specs", Started: ago(128), Last: ago(5), Tool: "Read", On: "spec/models/invoice_spec.rb", Tokens: 48_000, Stepped: 2,

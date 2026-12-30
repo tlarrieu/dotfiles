@@ -67,6 +67,9 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		}
 		return m.agentPR(r, r.Task, "--send")
 	case "x":
+		if m.detailShown() && m.shownTab() == tabJobs && r.Session != "" {
+			return m.stopJobs(r)
+		}
 		if r.Tip != "" {
 			return m.deleteBranch(r)
 		}

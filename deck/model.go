@@ -28,7 +28,7 @@ import (
 
 const (
 	tabAgent = iota
-	tabJobs  // what its agent runs in the background
+	tabJobs  // what its agent runs in the background: in the Agent tab's place, $ going from one to the other
 	tabMain  // what the row is: a pull request's checks and description, a ticket's, an issue's
 	tabActivity
 	tabDiff        // a pull request's, the work checked out (local, a ticket's, an issue's)
@@ -107,6 +107,7 @@ type model struct {
 	levelsFile  string // where they're kept ("": not kept)
 	levelsDirty bool
 	looking     string
+	overAgent   string    // the row whose Jobs tab I chose over its Agent one
 	overNews    string    // the row whose Activity tab I chose over its news
 	lookSince   time.Time // when I looked at it before (zero: never)
 	hiddenDone  map[string]int
@@ -281,10 +282,12 @@ type model struct {
 	confirm *confirm
 	ask     *ask
 
-	logs    map[string]*agentLog
-	reading map[string]bool
-	crews   map[string]transcript.Crew
-	crewsOf map[string]*transcript.Crews
+	logs        map[string]*agentLog
+	reading     map[string]bool
+	crews       map[string]transcript.Crew
+	crewsOf     map[string]*transcript.Crews
+	jobsCleared map[string]time.Time // by session: its jobs over by then, hidden
+	clearedFile string
 	// A check of the shown one's due
 	wanted    string
 	wantedAt  time.Time
@@ -1172,6 +1175,8 @@ func (m *model) click(msg tea.MouseMsg) bool {
 				m.setTab(s.tab)
 			} else if talkTab(s.tab) { // as its key again
 				m.showTabKind(tabActivity)
+			} else if agentSide(s.tab) {
+				m.showTabKind(tabAgent)
 			}
 			return true
 		}
@@ -1221,6 +1226,10 @@ func (m *model) setTab(t int) {
 			m.overNews = r.Key
 		case tabNews:
 			m.overNews = ""
+		case tabJobs:
+			m.overAgent = r.Key
+		case tabAgent:
+			m.overAgent = ""
 		}
 	}
 }
@@ -1272,7 +1281,7 @@ func (m *model) shownTab() int {
 		m.tab = tabActivity // all read
 	}
 	if m.tabRow != r.Key {
-		m.overNews = ""
+		m.overNews, m.overAgent = "", ""
 	}
 	if m.tabRow != r.Key || !slices.Contains(order, m.tab) {
 		m.tab, m.tabRow = m.landTab(r), r.Key

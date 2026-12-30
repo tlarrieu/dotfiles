@@ -93,11 +93,13 @@ func Tell(t Told, errs io.Writer) int {
 				if os.MkdirAll(subagents, 0o755) == nil {
 					touch(marker)
 				}
+				subagentsMoved()
 				refreshPanel()
 				return 0
 			}
 			_ = os.Remove(marker)
 			_ = os.Remove(subagents) // empty: gone
+			subagentsMoved()
 			if !waiting {
 				refreshPanel()
 				return 0
@@ -272,6 +274,20 @@ func Tell(t Told, errs io.Writer) int {
 }
 
 func env(name string) string { return cmp.Or(os.Getenv(name), "-") }
+
+// subagentsMoved: deck watches the agents' directory, not those in it
+func subagentsMoved() { touch(filepath.Join(source.AgentsDir(), ".subagents")) }
+
+// SubagentsGone: killed, should no hook tell: their session would be told
+// running till they're deemed gone
+func SubagentsGone(session string, ids []string) {
+	dir := file(session) + ".subagents"
+	for _, id := range ids {
+		_ = os.Remove(filepath.Join(dir, filepath.Base(id)))
+	}
+	_ = os.Remove(dir) // empty: gone
+	subagentsMoved()
+}
 
 func touch(path string) {
 	if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o644); err == nil {

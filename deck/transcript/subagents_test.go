@@ -88,7 +88,7 @@ func TestCrews(t *testing.T) {
 	}
 	add(path, queued(43, "aa", "completed"), `{"type":"user","timestamp":"`+at(44)+`","message":{"content":"And now?"}}`)
 	crew := c.Read(path, time.Unix(1_800_000_000+100, 0))
-	if !crew.Prompted.Equal(time.Unix(1_800_000_044, 0)) || crew.Subagents[0].ID != "aa" || crew.Subagents[0].State != SubDone || crew.Subagents[3].State != SubStopped {
+	if crew.Subagents[0].ID != "aa" || crew.Subagents[0].State != SubDone || crew.Subagents[3].State != SubStopped {
 		t.Errorf("another process: %+v", crew)
 	}
 	if other := c.Read(filepath.Join(dir, "other.jsonl"), time.Time{}); len(other.Subagents) != 0 {

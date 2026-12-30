@@ -20,7 +20,7 @@ func records(header string, lines ...string) []source.Record {
 const mineHeader = "kind\trepo\tnumber\tposition\tstate\ttime\tadditions\tdeletions\tauto\turl\tqueue_url\ttitle\tenqueued_at\tci\treview\tthreads\tcomments\tbranch\tqueue_ci\tqueue_commit\thead\tteams\tteam_approved"
 const reviewHeader = "at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition"
 const workHeader = "repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime\tlines\tof\ttip\tredone"
-const agentHeader = "started\tstate\tsince\tsession\tproject\tpr"
+const agentHeader = "started\tstate\tsince\tsession\tproject\tpr\tsubagents"
 
 func tab(fields ...string) string { return strings.Join(fields, "\t") }
 
@@ -66,7 +66,7 @@ func TestBuild(t *testing.T) {
 			tab("o/api", "/c/api", "wip", "/c/api", "none", "1", "0", "-", "-", ago(time.Minute)),
 		),
 		Agents: records(agentHeader,
-			tab("1", "running", ago(30*time.Second), "s1", "api-3", "o/api#10"),
+			tab("1", "running", ago(30*time.Second), "s1", "api-3", "o/api#10", "2"),
 			tab("1", "attention", "-", "s2", "api-4", "-"),
 		),
 		AgentFiles: map[string]source.Record{
@@ -91,7 +91,7 @@ func TestBuild(t *testing.T) {
 
 	draft := find(t, rows, "pr:o/api#10")
 	if draft.Title != "Draft one" || draft.Author != "tl/abc-1" || draft.Agent != "running" || draft.Session != "s1" ||
-		draft.Dir != "/c/api-agents/api-3" || draft.Changed != 2 || draft.Lines != (Lines{12, 3, 5}) || !draft.Tended || !draft.Draft {
+		draft.Dir != "/c/api-agents/api-3" || draft.Changed != 2 || draft.Subagents != 2 || draft.Lines != (Lines{12, 3, 5}) || !draft.Tended || !draft.Draft {
 		t.Errorf("head branch not joined: %+v", draft)
 	}
 	if draft.NeedsMe {

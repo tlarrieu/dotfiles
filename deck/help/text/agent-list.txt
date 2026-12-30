@@ -1,7 +1,7 @@
 Lists live agents (fed by agent-state hooks), as records (see
-deck/source/records.go) of fields started, state, since, session, project and pr
+deck/source/records.go) of fields started, state, since, session, project, pr
 (the pull request it works on, see deck/agents: by its prompt, or
-its branch).
+its branch) and subagents (how many it has at work).
 Ordered by project: those of deck's agents.projects setting (see
 deck/settings), in its order, then their agent worktrees
 (<project>-<slot>, by slot), then the others by name; then by start time.

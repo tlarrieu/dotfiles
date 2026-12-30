@@ -163,6 +163,17 @@ var native = map[string]func(a args) (string, error){
 	"agent_cost": func(a args) (string, error) { // what its session cost, as told: JSON
 		return marshal(wire.Answer(wire.Request{Do: "cost", Agent: a.at(0)}))
 	},
+	"agent_stop_jobs": func(a args) (string, error) { // its session, then what it runs, each asked whatever the others answer
+		var errs []error
+		for _, id := range a.list[min(1, len(a.list)):] {
+			_, err := wire.Answer(wire.Request{Do: "stop-job", Agent: a.at(0), Value: id})
+			if err == nil {
+				agents.SubagentsGone(a.at(0), []string{id})
+			}
+			errs = append(errs, err)
+		}
+		return "", errors.Join(errs...)
+	},
 	"agent_options": func(a args) (string, error) { // as told: JSON
 		return marshal(wire.Answer(wire.Request{Do: "options", Agent: a.at(0)}))
 	},

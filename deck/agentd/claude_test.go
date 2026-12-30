@@ -240,7 +240,7 @@ done
 	w.until("its hooks run", func() bool { return exists(filepath.Join(w.dir, "hooked")) })
 	// its turn over, a subagent at work: running
 	w.until("listed running", func() bool { return w.listed() == "running project" })
-	files, _ := filepath.Glob(filepath.Join(w.dir, "run", "agents", "*"))
+	files, _ := filepath.Glob(filepath.Join(w.dir, "run", "agents", "[^.]*"))
 	if len(files) != 2 { // its state file, its subagents'
 		t.Errorf("state files: %q", files)
 	}

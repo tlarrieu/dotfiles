@@ -186,7 +186,7 @@ func (m *model) pane(r *board.Row, tabs []paneTab, width, height int) string {
 	if m.jobsShown(r) {
 		tabs = append(tabs, paneTab{tabJobs, "Jobs" + m.jobsCount(r), func() []string { return m.jobsContent(r, width) }, false})
 	}
-	byTab := map[int]paneTab{tabAgent: {tabAgent, "Agent", nil, false}}
+	byTab := map[int]paneTab{tabAgent: {tabAgent, m.agentName(r), nil, false}}
 	for _, t := range tabs {
 		byTab[t.tab] = t
 	}

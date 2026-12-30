@@ -8,61 +8,31 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"deck/transcript"
 )
 
-// The subagents' card lists those since my prompt, five at most, above the
-// input box.
-func TestCrewCard(t *testing.T) {
+// Told on the row and the Agent tab, no card in it; not finished ones, nor
+// commands
+func TestSubagentsMark(t *testing.T) {
 	m, _ := demoOn(t, "pr:acme/api#4127", tabAgent)
-	s := m.selected().Session
-	at := func(ago int) time.Time { return m.now.Add(-time.Duration(ago) * time.Second) }
-	sub := func(id string, started, last int, state transcript.SubState) transcript.Subagent {
-		return transcript.Subagent{ID: id, About: "Look at " + id, Started: at(started), Last: at(last), State: state, Tool: "Read", On: "x.rb", Said: "Fine", Tokens: 61_000}
+	r := m.selected()
+	marks := func() string { return m.marks(r, false, plainly, 0) }
+	r.Subagents = 5 // as its hooks tell, behind
+	if !strings.Contains(marks(), gSubagents+" 2") {
+		t.Errorf("marks %q", marks())
 	}
-	card := func(working bool, width int) string {
-		t.Helper()
-		lines := m.crewCard(s, working, width)
-		for _, l := range lines {
-			if w(l) != width {
-				t.Errorf("%d wide, not %d: %q", w(l), width, ansi.Strip(l))
-			}
-		}
-		return plainText(lines)
-	}
-	m.crews[s] = transcript.Crew{Prompted: at(200), Subagents: []transcript.Subagent{
-		sub("old", 400, 300, transcript.SubDone), sub("one", 130, 40, transcript.SubDone), sub("two", 129, 2, transcript.SubRunning), sub("three", 50, 20, transcript.SubFailed)}}
-	got := card(true, 60)
-	lines := strings.Split(got, "\n")
-	if len(lines) != 5 || !strings.Contains(lines[0], "Subagents · 1 running, 1 done, 1 failed ─") || strings.Contains(got, "old") ||
-		!strings.Contains(lines[1], gAgentRunning+" Look at two") || !strings.Contains(lines[1], "Read x.rb") || !strings.Contains(lines[1], "2m09   61k") ||
-		!strings.Contains(lines[2], "Look at three") || !strings.Contains(lines[3], gSuccess+" Look at one") || !strings.Contains(lines[3], "Fine") || !strings.Contains(lines[3], "1m30") {
-		t.Errorf("\n%s", got)
-	}
-	card(true, 24)
-	card(true, 34)
 	v := screen(m)
-	if on, box := strings.Index(v, "Subagents · "), strings.LastIndex(v, "╭"); on < 0 || on > box {
-		t.Errorf("not above the box:\n%s", v)
+	wantIn(t, v, gSubagents+" Agent │ ")
+	if strings.Contains(v, "Rounding review") {
+		t.Errorf("a card still:\n%s", v)
 	}
-	if card(false, 60) == "" {
-		t.Error("one running, its agent's turn over: not shown")
+	m.jobsStopped(r.Session, []string{"a", "b"})
+	if strings.Contains(marks(), gSubagents) || strings.Contains(screen(m), gSubagents) {
+		t.Error("commands alone: told as subagents")
 	}
-
-	c := m.crews[s]
-	c.Subagents[2].State = transcript.SubDone
-	if card(true, 60) == "" || card(false, 60) != "" {
-		t.Error("all over: there until its agent's turn is")
-	}
-	c.Subagents = nil
-	for i := range 21 {
-		c.Subagents = append(c.Subagents, sub(strconv.Itoa(i), 60, 2, transcript.SubRunning))
-	}
-	m.crews[s] = c
-	if got := card(true, 60); strings.Count(got, "\n") != 6 || !strings.Contains(got, "21 running") || !strings.Contains(got, "\n╰─ … 16 more ─") {
-		t.Errorf("many:\n%s", got)
+	press(m, "j")
+	if !strings.Contains(marks(), gSubagents+" 5") {
+		t.Errorf("not selected: %q", marks())
 	}
 }
 
@@ -90,13 +60,13 @@ func TestCrewRead(t *testing.T) {
 		m.Update(cmd())
 		return screen(m)
 	}
-	if v := poll(); strings.Contains(v, "Subagents") {
+	if v := poll(); strings.Contains(v, gSubagents) {
 		t.Errorf("none yet:\n%s", v)
 	}
 	kid := filepath.Join(strings.TrimSuffix(path, ".jsonl"), "subagents", "agent-a1")
 	write(kid+".meta.json", `{"description":"Naming review","toolUseId":"toolu_1"}`)
 	write(kid+".jsonl", `{"type":"user","isSidechain":true,"timestamp":"`+at(-5*time.Second)+`","message":{"content":"Go"}}`)
-	if v := poll(); !strings.Contains(v, "Subagents · 1 running") || !strings.Contains(v, "Naming review") {
+	if v := poll(); !strings.Contains(v, gSubagents+" Agent") {
 		t.Errorf("its transcript unchanged:\n%s", v)
 	}
 	if len(m.crews[s].Subagents) != 1 {

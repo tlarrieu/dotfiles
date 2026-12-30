@@ -11,8 +11,8 @@ import (
 
 func (m *model) tabOrder(r *board.Row) []int {
 	out := m.tabPriority(r)
-	if m.jobsShown(r) { // never landed on
-		out = append(out, tabJobs)
+	if i := slices.Index(out, tabAgent); i >= 0 && m.jobsUp(r) {
+		out[i] = tabJobs
 	}
 	slices.SortFunc(out, func(a, b int) int { return cmp.Compare(tabPlace(a), tabPlace(b)) })
 	return out
@@ -90,6 +90,9 @@ func (m *model) tabsWanted(r *board.Row) []int {
 // -1: no tab at all.
 func (m *model) landTab(r *board.Row) int {
 	if order := m.tabPriority(r); len(order) > 0 {
+		if order[0] == tabAgent && m.jobsUp(r) {
+			return tabJobs
+		}
 		return order[0]
 	}
 	return -1
@@ -139,11 +142,12 @@ var tabKeys = map[int]pickDigitKey{
 	tabPending:  {pickDigits[3].digit, pickDigits[3].bepo, "󰲦"},
 	tabNews:     {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"},
 	tabAgent:    {"$", "$", gDollar},
+	tabJobs:     {"$", "$", gDollar},
 }
 
 func tabOfKey(k string) int {
 	for t, d := range tabKeys {
-		if t != tabNews && (k == d.digit || k == d.bepo) { // the Activity one's
+		if t != tabNews && t != tabJobs && (k == d.digit || k == d.bepo) { // the Activity one's, the Agent one's
 			return t
 		}
 	}
@@ -160,6 +164,11 @@ func (m *model) showTabKind(t int) {
 		shown := m.detailShown() && talkTab(m.shownTab())
 		if m.newsUp(r) != shown { // on it: the other one
 			t = tabNews
+		}
+	} else if t == tabAgent && m.jobsShown(r) {
+		shown := m.detailShown() && agentSide(m.shownTab())
+		if m.jobsUp(r) != shown {
+			t = tabJobs
 		}
 	} else if !slices.Contains(m.tabOrder(r), t) {
 		m.say("%s", m.noTab(r, t))

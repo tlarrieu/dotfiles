@@ -3,103 +3,36 @@ package main
 import (
 	"fmt"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
-
+	"deck/board"
 	"deck/transcript"
 )
 
-// The subagents of the Agent tab's agent, in a card under its transcript:
-// one a line, what it's for and at (over: what it reported), how long. Shown
-// while one runs or the agent's at work; finished ones since my latest
-// prompt alone
-
-// crewRows: at most this many lines; the others counted
-const crewRows = 5
-
-// crewShown: session's subagents its card tells: running first, then over,
-// the last one first; how many run
-func (m *model) crewShown(session string, working bool) (shown []transcript.Subagent, running int) {
-	crew := m.crews[session]
-	var over []transcript.Subagent
-	for _, s := range crew.Subagents {
-		switch {
-		case s.State == transcript.SubRunning:
-			shown = append(shown, s)
-		case !s.Last.Before(crew.Prompted):
-			over = append(over, s)
-		}
+// subagents: how many work for r's agent: those of the selected row as its
+// transcript tells, read each second (killed ones at once), the others' as
+// their hooks do
+func (m *model) subagents(r *board.Row) int {
+	if r != m.selected() || !m.detailShown() || !m.crewRead(r.Session) {
+		return r.Subagents
 	}
-	running = len(shown)
-	if running == 0 && !working {
-		return nil, 0
+	n := 0
+	for _, s := range m.crews[r.Session].Subagents {
+		n += b2i(s.State == transcript.SubRunning)
 	}
-	slices.SortStableFunc(over, func(a, b transcript.Subagent) int { return b.Last.Compare(a.Last) })
-	return append(shown, over...), running
+	return n
 }
 
-func (m *model) crewCard(session string, working bool, width int) []string {
-	shown, running := m.crewShown(session, working)
-	if len(shown) == 0 {
-		return nil
+func (m *model) withSubagents(r *board.Row) *board.Row {
+	n := m.subagents(r)
+	if n == r.Subagents {
+		return r
 	}
-	count := map[transcript.SubState]int{}
-	for _, s := range shown {
-		count[s.State]++
-	}
-	var counts []string
-	if running > 0 {
-		counts = append(counts, itoa(running)+" running")
-	}
-	counts = append(counts, stateCounts(count)...)
-	inner := max(width-4, 1)
-	rows := shown[:min(len(shown), crewRows)]
-	name, long := 0, 0
-	for _, s := range rows {
-		name, long = max(name, w(s.About)), max(long, w(m.subagentTime(s)))
-	}
-	name = min(name, inner*2/5)
-	var lines []string
-	for _, s := range rows {
-		lines = append(lines, m.crewLine(s, name, long, inner))
-	}
-	card := cardBox(lines, width)
-	if more := len(shown) - len(rows); more > 0 { // on its bottom border: no line of its own
-		card[len(card)-1] = cardFoot(dim.Render("… "+itoa(more)+" more"), width)
-	}
-	card[0] = cardLabel(cut("Subagents · "+strings.Join(counts, ", "), max(width-5, 1)), width)
-	return card
-}
-
-func (m *model) crewLine(s transcript.Subagent, name, long, inner int) string {
-	glyph, title, doing := blue.Render(gAgentRunning), plain(), strings.TrimSpace(s.Tool+" "+s.On)
-	if doing == "" {
-		doing = s.Said
-	}
-	over := func(g string, style lipgloss.Style, what string) { glyph, title, doing = style.Render(g), dim, what }
-	switch s.State {
-	case transcript.SubDone:
-		over(gSuccess, green, s.Said)
-	case transcript.SubFailed:
-		over(gFailure, red, s.Said)
-	case transcript.SubStopped:
-		over(gFailure, dim, "stopped before its end")
-	}
-	tokens := ""
-	if s.Tokens > 0 {
-		tokens = shortCount(s.Tokens)
-	}
-	right := "  " + padLeft(m.subagentTime(s), long) + "  " + padLeft(tokens, 4)
-	left := glyph + " " + title.Render(pad(cut(s.About, name), name)) + "  "
-	room := inner - w(left) - w(right)
-	if room < 8 {
-		return pad(cut(left, max(inner-w(right), 1)), max(inner-w(right), 1)) + dim.Render(right)
-	}
-	return left + dim.Render(pad(cut(doing, room), room)+right)
+	x := *r
+	x.Subagents = n
+	return &x
 }
 
 func (m *model) subagentTime(s transcript.Subagent) string {

@@ -577,6 +577,19 @@ func (a *agent) cost() (answer func() (Event, error), err error) {
 	return a.asked(id, b, setWait)
 }
 
+func (a *agent) stopJob(job string) (answer func() (Event, error), err error) {
+	if job == "" {
+		return nil, errors.New("which job?")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, b := a.adapter.stopJob(job)
+	if b == nil {
+		return nil, errors.New("its harness can't")
+	}
+	return a.asked(id, b, setWait)
+}
+
 // asked: a.mu held, but not while waiting for the answer
 func (a *agent) asked(id string, b []byte, wait time.Duration) (answer func() (Event, error), err error) {
 	told := make(chan Event, 1)

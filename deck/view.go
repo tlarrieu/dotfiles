@@ -259,7 +259,7 @@ func tabPill(tab int, name string, on, keys bool) string {
 	} else {
 		text = style.Render(mark + name)
 	}
-	if key, ok := tabKeys[tab]; ok && keys { // the Jobs, Uncommitted tabs: none
+	if key, ok := tabKeys[tab]; ok && keys { // the Uncommitted tab: none
 		text = style.Bold(false).Faint(true).Render(key.glyph+" ") + text // two cells wide: its space styled with it
 	}
 	switch {
@@ -300,7 +300,7 @@ func (m *model) agentFoot(r *board.Row, width int) []string {
 		return nil
 	}
 	onSent := r.Agent == "running" && m.sending(r.Session) >= 0
-	foot := append(m.crewCard(r.Session, r.Agent == "running", width), m.requestCard(r.Session, width)...)
+	foot := m.requestCard(r.Session, width)
 	if m.peekOn != nil {
 		return foot
 	}
@@ -1006,7 +1006,7 @@ var keyRows = []struct {
 			{"A", "my note"}, {"e", "archive / back"}, {"b", "snooze"}, {"space", "mark handled"},
 			{"x", "delete backup branch"}}, nil},
 		{agentGroup, [][2]string{{"I", "new (anywhere)"}, {"f", "start"}, {"i", "prompt"}, {"x", "close"}, {"T", "take over"},
-			{"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
+			{"x", "Jobs: stop, then clear"}, {"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"},
 			{"p", "agent: push, resolve"}, {"O", "open merge queue"}}, nil},
 		{"Linear", [][2]string{{"s", "status"}, {"p", "priority"},
@@ -1015,7 +1015,7 @@ var keyRows = []struct {
 		{"Sentry", [][2]string{{"s", "resolve / archive"}, {"a", "assignee"}}, nil},
 	}},
 	{"Side pane", []keyGroup{
-		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"}, {"1-4/$", "tab by number"}, {"2 again", "news / activity"},
+		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"}, {"1-4/$", "tab by number"}, {"2 again", "news / activity"}, {"$ again", "jobs / agent"},
 			{"ctrl+n/p", "next / prev row"}, {"pgdn/pgup", "scroll down / up"}, {"home/end", "top / end"},
 			{"ctrl+t", "pick a diff file"}}, nil},
 		{"Full screen", [][2]string{{"j/k gg/G", "scroll"}, {"þ/ß", "next / prev hunk, prompt"}, {"ctrl+n/p", "next / prev file"},
@@ -1254,7 +1254,7 @@ func (m *model) projectMark(r *board.Row) string {
 // marks: r's indicators, the same on all of a ticket's rows
 func (m *model) marks(r *board.Row, fade bool, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
 	r = ownRow(r)
-	out := indicators(m.withNewsCounts(r), fade, m.eggFor(r), m.newMark(r), m.drafted(r), m.suspendedOn(r) != nil, pulse, g)
+	out := indicators(m.withSubagents(m.withNewsCounts(r)), fade, m.eggFor(r), m.newMark(r), m.drafted(r), m.suspendedOn(r) != nil, pulse, g)
 	if put := m.putMark(r); put != "" {
 		return glowed(dim, g).Render(put+" ") + out
 	}
@@ -1360,6 +1360,7 @@ func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim boo
 	if t := r.Ticket; t != nil && t.Shipped() && !(r.Child && r.Parent != nil && r.Parent.Number != 0) {
 		out = append(out, paint(map[bool]lipgloss.Style{false: magenta, true: dim}[t.Landing], gMerged))
 	}
+	count(blue, gSubagents, r.Subagents)
 	// The agent's face, by its state, last: an egg on its way; a red one not
 	// started.
 	switch f, ok := agentFace(r); {
@@ -2276,6 +2277,8 @@ func (m *model) viewDetail(width int) string {
 			count = m.pendingCount(r)
 		case tabUncommitted:
 			count = m.uncommittedCount(r)
+		case tabAgent:
+			name = m.agentName(r)
 		case tabJobs:
 			count = m.jobsCount(r)
 		}
