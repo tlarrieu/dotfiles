@@ -297,6 +297,8 @@ func press(m *model, keys ...string) {
 			msg = tea.KeyMsg{Type: tea.KeyLeft}
 		case "right":
 			msg = tea.KeyMsg{Type: tea.KeyRight}
+		case "ctrl+b":
+			msg = tea.KeyMsg{Type: tea.KeyCtrlB}
 		case "ctrl+n":
 			msg = tea.KeyMsg{Type: tea.KeyCtrlN}
 		case "ctrl+p":

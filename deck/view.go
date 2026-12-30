@@ -999,7 +999,7 @@ var keyRows = []struct {
 			{"ge", "archived, snoozed"}, {"za", "show / hide done"}}, nil},
 		{"Duty", [][2]string{{"gd", "on / off duty"}, {"gD", "duty projects"}}, nil},
 		{"General", [][2]string{{"r", "refresh"}, {"L", "MCP login"}, {"gs", "service incident page"},
-			{"ctrl+,", "settings"}, {"ctrl+c/z", "discard / restore box"}, {"g?", "help"}, {"q/à", "quit"}}, nil},
+			{"ctrl+b", "agent in a project"}, {"ctrl+,", "settings"}, {"ctrl+c/z", "discard / restore box"}, {"g?", "help"}, {"q/à", "quit"}}, nil},
 	}},
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "nvim (ctrl+z: suspend)"}, {"ctrl+s", "git status"}, {"o", "open in browser"}, {"yy", "copy link"},

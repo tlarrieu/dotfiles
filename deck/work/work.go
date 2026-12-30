@@ -4,8 +4,10 @@ package work
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,7 +15,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+
+	"deck/source"
 )
 
 // PRRefs: where a pull request's head is kept, fetched: deck's T making a
@@ -224,7 +229,17 @@ func Pending(ctx context.Context, dir string, prs ...string) (string, error) {
 	return out, err
 }
 
-// DeleteBranch: refused when it's no longer at tip, or checked out somewhere
+// deletedKept: how long a deleted branch stays logged: git drops its commits
+// after two weeks or more
+const deletedKept = 30 * 24 * time.Hour
+
+// DeletedFile: the branches deleted lately, to bring one back
+func DeletedFile() string {
+	return filepath.Join(source.StateHome(), "github", "local-work", "deleted.tsv")
+}
+
+// DeleteBranch: refused when it's no longer at tip, checked out somewhere, or
+// if it can't be logged
 func DeleteBranch(ctx context.Context, dir, branch, tip string) error {
 	at, err := git(ctx, 0, dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
 	if err != nil {
@@ -233,8 +248,104 @@ func DeleteBranch(ctx context.Context, dir, branch, tip string) error {
 	if at = strings.TrimSpace(at); at != tip {
 		return errors.New("it moved since, to " + at[:12])
 	}
-	_, err = git(ctx, 0, dir, "branch", "--quiet", "-D", "--", branch)
+	_ = os.MkdirAll(filepath.Dir(DeletedFile()), 0o755)
+	log, err := os.OpenFile(DeletedFile(), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	if err := syscall.Flock(int(log.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
+	was, err := io.ReadAll(log)
+	if err != nil {
+		return err
+	}
+	var lately strings.Builder
+	for l := range strings.Lines(string(was)) {
+		when, _, _ := strings.Cut(l, "\t")
+		if t, err := time.ParseInLocation(time.DateTime, when, time.Local); err != nil || time.Since(t) < deletedKept {
+			lately.WriteString(l)
+		}
+	}
+	// Written over, then cut: killed in between, no entry is lost
+	write := func(text string) error {
+		if _, err := log.WriteAt([]byte(text), 0); err != nil {
+			return err
+		}
+		return log.Truncate(int64(len(text)))
+	}
+	// Before it's deleted: killed in between, it's logged all the same
+	if err := write(lately.String() + strings.Join([]string{time.Now().Format(time.DateTime), dir, branch, tip}, "\t") + "\n"); err != nil {
+		return err
+	}
+	if _, err = git(ctx, 0, dir, "branch", "--quiet", "-D", "--", branch); err != nil {
+		_ = write(lately.String())
+	}
 	return err
+}
+
+// Checkout: Default: its default branch, "" none known (or no repository).
+// Changed: files, untracked ones too. Origin: whether it has one
+type Checkout struct {
+	Branch, Default string
+	Changed         int
+	Origin          bool
+}
+
+func CheckoutOf(ctx context.Context, dir string) (c Checkout) {
+	branch, err := git(ctx, 0, dir, "branch", "--show-current")
+	if err != nil {
+		return c
+	}
+	c.Branch = strings.TrimSpace(branch)
+	_, c.Origin = origin(ctx, dir)
+	if head, err := git(ctx, 0, dir, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		c.Default = strings.TrimPrefix(strings.TrimSpace(head), "origin/")
+	} else {
+		for _, b := range []string{"master", "main"} {
+			if _, err := git(ctx, 0, dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+b); err == nil {
+				c.Default = b
+				break
+			}
+		}
+	}
+	status, _ := git(ctx, 0, dir, "--no-optional-locks", "status", "--porcelain")
+	c.Changed = strings.Count(status, "\n")
+	return c
+}
+
+// ToDefault: dir switched to its default branch, then moved up to origin's as
+// last fetched, when nothing's in the way; else behind: why it's left behind
+func ToDefault(ctx context.Context, dir string) (behind string, err error) {
+	c := CheckoutOf(ctx, dir)
+	if c.Default == "" {
+		return "", nil
+	}
+	if c.Branch != c.Default {
+		if c.Changed > 0 {
+			return "", errors.New("uncommitted changes on " + cmp.Or(c.Branch, "a detached HEAD"))
+		}
+		if _, err := git(ctx, 0, dir, "switch", "--quiet", c.Default); err != nil {
+			return "", err
+		}
+	}
+	to := "refs/remotes/origin/" + c.Default
+	count, err := git(ctx, 0, dir, "rev-list", "--left-right", "--count", "HEAD..."+to)
+	f := strings.Fields(count)
+	if err != nil || len(f) != 2 || f[1] == "0" { // origin's not known, or nothing new there
+		return "", nil
+	}
+	switch {
+	case f[0] != "0":
+		return "commits not pushed", nil
+	case c.Changed > 0:
+		return "uncommitted changes", nil
+	}
+	if _, err := git(ctx, 0, dir, "merge", "--quiet", "--ff-only", to); err != nil {
+		return err.Error(), nil
+	}
+	return "", nil
 }
 
 // untracked: dir's files untracked, as added, one unified diff

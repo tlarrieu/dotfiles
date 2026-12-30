@@ -50,4 +50,10 @@ Output: tab separated records (see deck/source/records.go), most recent first:
   tip       the commit it's at, when split from one; else -
   redone    yes: its changes are in other commits of a branch it was split
             from, as it is or as pushed once: a backup to delete; else -
+Branches merged into the default branch (squashed too) are deleted, here
+alone, once their last commit is a day old, and a notification tells so (by the next run, should this one be killed). Not
+those checked out, nor those with no commit of their own (just made, maybe).
+Every branch deck deletes is logged in deleted.tsv, beside the cache (when,
+clone, branch, commit), for 30 days: git branch <branch> <commit> brings one back, for as
+long as git keeps its commit (two weeks at least, by default).
 Without repositories to watch, complains and exits 2, as the trackers do.

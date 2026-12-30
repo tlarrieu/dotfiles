@@ -89,9 +89,9 @@ type Settings struct {
 		Agents []string
 	}
 	Agents struct {
-		// projects: projects in order, [{name, short}]: the short name
-		// shown, when any
-		Projects []struct{ Name, Short string }
+		// projects: projects in order, [{name, short, path}]: the short name
+		// shown, when any; path: its checkout (~/…), for ctrl+b to list it
+		Projects []struct{ Name, Short, Path string }
 	}
 }
 

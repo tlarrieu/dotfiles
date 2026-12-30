@@ -13,11 +13,15 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"deck/settings"
 	"deck/source"
 	"deck/work"
 )
+
+// mergedKept: how old a merged branch's last commit is before it's deleted
+const mergedKept = 24 * time.Hour
 
 func init() { Trackers["local-work"] = localWork }
 
@@ -137,6 +141,16 @@ func localWork(t *T, args []string) int {
 	}
 
 	var rows []string
+	// Deleted, not told yet: kept in a file, a run killed told by the next
+	untoldFile := t.File("untold")
+	untold := Lines(untoldFile) // <repo>\t<clone>\t<branch>
+	deleteMerged := func(repo, clone, branch, tip string) {
+		was := untold
+		untold = append(slices.Clone(was), strings.Join([]string{repo, clone, branch}, "\t"))
+		if Replace(untoldFile, strings.Join(untold, "\n")+"\n") != nil || work.DeleteBranch(ctx, clone, branch, tip) != nil {
+			untold = was
+		}
+	}
 	counted := map[string]*changes{}
 	add := func(repo, clone, branch, where, upstream, ahead string, count int, at string, split ...string) {
 		if c := counted[where]; where != "-" && c != nil && c.at > 0 {
@@ -222,13 +236,13 @@ func localWork(t *T, args []string) int {
 		})
 
 		var tips map[string][]string
-		refs, _ := gitOut(ctx, clone, "for-each-ref", "refs/heads", "--format=%(refname:lstrip=2)%1f%(upstream)%1f%(upstream:track)")
+		refs, _ := gitOut(ctx, clone, "for-each-ref", "refs/heads", "--format=%(refname:lstrip=2)%1f%(upstream)%1f%(upstream:track)%1f%(objectname)%1f%(committerdate:unix)")
 		for _, l := range strings.Split(refs, "\n") {
 			if l == "" {
 				continue
 			}
-			f := strings.SplitN(l, "\x1f", 3)
-			for len(f) < 3 {
+			f := strings.SplitN(l, "\x1f", 5)
+			for len(f) < 5 {
 				f = append(f, "")
 			}
 			branch, upstream, track := f[0], f[1], f[2]
@@ -247,30 +261,48 @@ func localWork(t *T, args []string) int {
 				state = "gone"
 			}
 			var ahead string
+			var uncounted error
 			switch state {
 			case "yes":
-				ahead, _ = gitOut(ctx, clone, "rev-list", "--count", upstream+"..refs/heads/"+branch)
+				ahead, uncounted = gitOut(ctx, clone, "rev-list", "--count", upstream+"..refs/heads/"+branch)
 			default: // gone: its commits may be on this machine alone, unless merged
-				ahead, _ = gitOut(ctx, clone, "rev-list", "--count", "refs/heads/"+branch, "--not", "--remotes")
+				ahead, uncounted = gitOut(ctx, clone, "rev-list", "--count", "refs/heads/"+branch, "--not", "--remotes")
 			}
 			count := 0
 			if where != "-" {
 				count = changesOf(where)
 			}
+			onDefault := func() bool {
+				_, err := gitOut(ctx, clone, "merge-base", "--is-ancestor", "refs/heads/"+branch, "refs/remotes/origin/"+def)
+				return err == nil
+			}
+			// A commit of the default branch's own line: nothing was merged
+			// (or fast-forwarded: not told apart)
+			empty := func() bool {
+				since, err := gitOut(ctx, clone, "rev-list", "--first-parent", f[3]+"..refs/remotes/origin/"+def)
+				if err != nil || since == "" {
+					return true
+				}
+				first := since[strings.LastIndex(since, "\n")+1:]
+				parent, err := gitOut(ctx, clone, "rev-parse", first+"^1")
+				return err != nil || parent == f[3]
+			}
 			unmerged := func() bool {
-				if tip, _ := gitOut(ctx, clone, "rev-parse", "refs/heads/"+branch); mergedHead[repo+"\t"+branch] == tip {
+				if mergedHead[repo+"\t"+branch] == f[3] {
 					return false
 				}
-				if _, err := gitOut(ctx, clone, "merge-base", "--is-ancestor", "refs/heads/"+branch, "refs/remotes/origin/"+def); err == nil {
-					return false
-				}
-				return !squashed(clone, "refs/heads/"+branch, "refs/remotes/origin/"+def)
+				return !onDefault() && !squashed(clone, "refs/heads/"+branch, "refs/remotes/origin/"+def)
 			}
 			n, _ := strconv.Atoi(ahead)
-			if state == "gone" && n > 0 && !unmerged() {
+			merged := state == "gone" && n > 0 && !unmerged()
+			if merged {
 				n, ahead = 0, "0"
 			}
 			if n <= 0 && count <= 0 && !kept[where] && (state != "yes" || !unmerged()) {
+				done := uncounted == nil && (merged || state == "yes" || onDefault()) && !(onDefault() && empty())
+				if at, _ := strconv.ParseInt(f[4], 10, 64); done && where == "-" && at > 0 && time.Since(time.Unix(at, 0)) > mergedKept && ctx.Err() == nil {
+					deleteMerged(repo, clone, branch, f[3])
+				}
 				continue
 			}
 			at, _ := gitOut(ctx, clone, "log", "-1", "--format=%ct", "refs/heads/"+branch, "--not", "refs/remotes/origin/"+def)
@@ -301,6 +333,11 @@ func localWork(t *T, args []string) int {
 		}
 	}
 
+	if ctx.Err() == nil {
+		tellDeleted(ctx, untold)
+		_ = os.Remove(untoldFile)
+	}
+
 	// sort -t '\t' -k1,1nr: ties by the whole line, as sort's locale has it.
 	sorted := sortLines(rows, "-t", "\t", "-k1,1nr")
 	out := []string{localHeader}
@@ -317,6 +354,34 @@ func localWork(t *T, args []string) int {
 	t.PrintCache()
 	t.Emit(EmitAsync, "local-work::changed")
 	return 0
+}
+
+// tellDeleted: a notification a clone, of untold's branches: but those still
+// there, the run killed before it deleted them
+func tellDeleted(ctx context.Context, untold []string) {
+	deleted := map[string][]string{}
+	for _, l := range untold {
+		f := strings.Split(l, "\t")
+		if len(f) != 3 {
+			continue
+		}
+		if _, err := gitOut(ctx, f[1], "rev-parse", "--verify", "--quiet", "refs/heads/"+f[2]); err != nil {
+			in := f[0] + "\t" + f[1]
+			deleted[in] = append(deleted[in], f[2])
+		}
+	}
+	for _, in := range slices.Sorted(maps.Keys(deleted)) {
+		repo, clone, _ := strings.Cut(in, "\t")
+		names := deleted[in]
+		n, title := len(names), "1 merged branch deleted"
+		if n > 1 {
+			title = fmt.Sprintf("%d merged branches deleted", n)
+		}
+		if n > 5 {
+			names = append(slices.Clone(names[:5]), fmt.Sprintf("and %d more", n-5))
+		}
+		Notify("local-work", "normal", title, filepath.Base(clone)+": "+strings.Join(names, ", "), "https://github.com/"+repo+"/branches", "", 0)
+	}
 }
 
 // changes: how many files, the newest modification time among them (0: none,

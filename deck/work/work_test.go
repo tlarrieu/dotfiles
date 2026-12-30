@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 var authorEnv = []string{"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_AUTHOR_NAME=A", "GIT_AUTHOR_EMAIL=a@example.com",
@@ -208,7 +209,69 @@ func TestWorkPending(t *testing.T) {
 
 // Lines counted as gitsigns counts them: changed, staged, untracked, before
 // a first commit too.
+func TestToDefault(t *testing.T) {
+	h := home(t)
+	dir, up := filepath.Join(h, "dev", "repo"), filepath.Join(h, "up")
+	ctx := context.Background()
+	run(t, h, "clone", "-q", dir, up)
+	run(t, dir, "remote", "set-url", "origin", up)
+	run(t, dir, "fetch", "-q", "origin")
+	run(t, dir, "remote", "set-head", "origin", "main")
+	commit := func(at, file string) {
+		t.Helper()
+		_ = os.WriteFile(filepath.Join(at, file), []byte(file+"\n"), 0o644)
+		run(t, at, "add", file)
+		run(t, at, "commit", "-q", "-m", file)
+	}
+	at := func(when, branch, behind string) {
+		t.Helper()
+		got, err := ToDefault(ctx, dir)
+		if on := strings.TrimSpace(run(t, dir, "branch", "--show-current")); err != nil || got != behind || on != branch {
+			t.Errorf("%s: on %s, behind %q, %v", when, on, got, err)
+		}
+	}
+	head := func(d string) string { return run(t, d, "rev-parse", "main") }
+
+	run(t, dir, "switch", "-qc", "wip")
+	commit(up, "new")
+	run(t, dir, "fetch", "-q", "origin")
+	if c := CheckoutOf(ctx, dir); c != (Checkout{"wip", "main", 0, true}) {
+		t.Errorf("%+v", c)
+	}
+	at("on another branch, behind", "main", "")
+	if head(dir) != head(up) {
+		t.Error("not up to origin's")
+	}
+
+	commit(up, "newer")
+	run(t, dir, "fetch", "-q", "origin")
+	was := head(dir)
+	_ = os.WriteFile(filepath.Join(dir, "draft"), []byte("x"), 0o644)
+	at("changed", "main", "uncommitted changes")
+	run(t, dir, "add", "draft")
+	run(t, dir, "commit", "-q", "-m", "mine")
+	at("ahead too", "main", "commits not pushed")
+	if run(t, dir, "rev-parse", "main^") != was {
+		t.Error("my commit moved")
+	}
+
+	run(t, dir, "switch", "-q", "wip")
+	_ = os.WriteFile(filepath.Join(dir, "draft"), []byte("y"), 0o644)
+	if _, err := ToDefault(ctx, dir); err == nil || strings.TrimSpace(run(t, dir, "branch", "--show-current")) != "wip" {
+		t.Errorf("changes on another branch: switched (%v)", err)
+	}
+	if c := CheckoutOf(ctx, h); c != (Checkout{}) {
+		t.Errorf("no repository: %+v", c)
+	}
+}
+
 func TestDeleteBranch(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	entry := func(days int) string {
+		return time.Now().AddDate(0, 0, -days).Format(time.DateTime) + "\t/c/api\told\tabc\n"
+	}
+	_ = os.MkdirAll(filepath.Dir(DeletedFile()), 0o755)
+	_ = os.WriteFile(DeletedFile(), []byte(entry(40)+entry(31)+entry(20)), 0o644)
 	dir, ctx := filepath.Join(home(t), "dev", "repo"), context.Background()
 	tip := strings.TrimSpace(run(t, dir, "rev-parse", "HEAD"))
 	run(t, dir, "branch", "backup")
@@ -223,6 +286,9 @@ func TestDeleteBranch(t *testing.T) {
 	}
 	if err := DeleteBranch(ctx, dir, "backup", tip); err != nil || run(t, dir, "branch", "--list", "backup") != "" {
 		t.Errorf("not deleted: %v", err)
+	}
+	if log, _ := os.ReadFile(DeletedFile()); strings.Count(string(log), "\n") != 2 || !strings.HasPrefix(string(log), entry(20)[:10]) || !strings.HasSuffix(string(log), "\t"+dir+"\tbackup\t"+tip+"\n") {
+		t.Errorf("logged: %q", log)
 	}
 }
 

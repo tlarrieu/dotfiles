@@ -1303,6 +1303,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.paints++
 	}
 	switch msg := msg.(type) {
+	case projectAtMsg:
+		return m, m.gotProjectAt(msg)
+	case projectReadyMsg:
+		m.gotProjectReady(msg)
 	case poolMsg, poolSizeMsg, poolDoneMsg:
 		return m, m.poolUpdate(msg)
 	case tea.WindowSizeMsg:
@@ -1857,6 +1861,8 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.searchNext(map[string]int{"n": 1, "N": -1}[k])
 	case "ç":
 		return m.openPool()
+	case "ctrl+b":
+		return m.pickProject()
 	case "I":
 		return m.promptProject()
 	case "A":

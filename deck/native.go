@@ -106,6 +106,10 @@ var native = map[string]func(a args) (string, error){
 	"work_uncommitted": func(a args) (string, error) {
 		return marshal(work.Uncommitted(a.ctx, a.at(0)))
 	},
+	"work_checkout": func(a args) (string, error) { return marshal(work.CheckoutOf(a.ctx, a.at(0)), nil) },
+	"work_to_default": func(a args) (string, error) {
+		return work.ToDefault(a.ctx, a.at(0))
+	},
 	"work_delete_branch": func(a args) (string, error) { return "", work.DeleteBranch(a.ctx, a.at(0), a.at(1), a.at(2)) },
 	"git_fresh_default":  func(a args) (string, error) { return work.FreshDefault(a.ctx, a.at(0)) },
 	// Sentry (deck/sentry)

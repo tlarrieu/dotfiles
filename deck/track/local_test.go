@@ -277,6 +277,68 @@ func TestLocalWorkAgents(t *testing.T) {
 	w.run("moved")
 }
 
+// Merged ones deleted, once a day old: but those checked out, or with nothing
+// merged
+func TestLocalWorkMerged(t *testing.T) {
+	for _, c := range []struct{ date, left, told string }{
+		{"", "backup checkedOut elsewhere empty feature goneMerged goneSquashed main merged open pushedEmpty squashed", ""},
+		{"2020-01-01T00:00:00Z", "backup checkedOut elsewhere empty feature main open pushedEmpty",
+			"normal|4 merged branches deleted|api: goneMerged, goneSquashed, merged, squashed|https://github.com/acme/api/branches|-|-"},
+	} {
+		if c.date != "" {
+			t.Setenv("GIT_AUTHOR_DATE", c.date)
+			t.Setenv("GIT_COMMITTER_DATE", c.date)
+		}
+		w := newLocalWorld(t)
+		for _, b := range []string{"merged", "squashed", "goneMerged", "goneSquashed", "open", "checkedOut"} {
+			w.branch(b, true)
+		}
+		w.git(w.clone, "branch", "-q", "empty")
+		w.git(w.clone, "branch", "-q", "pushedEmpty")
+		w.git(w.clone, "push", "-qu", "origin", "pushedEmpty")
+		w.git(w.clone, "branch", "-q", "--no-track", "elsewhere", "open")
+		for _, b := range []string{"merged", "goneMerged", "checkedOut"} {
+			w.git(w.clone, "merge", "-q", "--no-ff", "--no-edit", b)
+		}
+		w.commit(w.clone, "squashed", "squashed\n")
+		w.commit(w.clone, "goneSquashed", "goneSquashed\n")
+		w.git(w.clone, "push", "-q", "origin", "main", ":goneSquashed", ":goneMerged")
+		w.git(w.clone, "fetch", "-q", "--prune")
+		w.worktree("held", "checkedOut")
+		w.git(w.clone, "checkout", "-qb", "feature", "main")
+		w.commit(w.clone, "one", "1\n")
+		w.git(w.clone, "branch", "-q", "backup")
+		w.git(w.clone, "commit", "-q", "--amend", "-m", "reworded")
+		w.git(w.clone, "push", "-qu", "origin", "feature")
+		w.git(w.clone, "checkout", "-q", "main")
+		tip := w.git(w.clone, "rev-parse", "squashed")
+
+		var told []string
+		if c.told != "" {
+			told = []string{c.told}
+		}
+		w.run("merged "+c.date, told...)
+		if left := strings.Join(strings.Fields(w.git(w.clone, "branch", "--format=%(refname:short)")), " "); left != c.left {
+			t.Errorf("%s: left %s", c.date, left)
+		}
+		if w.git(w.clone, "ls-remote", "origin", "refs/heads/merged") == "" {
+			t.Error("deleted on origin")
+		}
+		w.run("again")
+		if c.told == "" {
+			continue
+		}
+		if log, _ := os.ReadFile(work.DeletedFile()); !strings.Contains(string(log), w.clone+"\tsquashed\t"+tip+"\n") {
+			t.Errorf("logged: %s", log)
+		}
+
+		// A run killed before it told: one deleted, the next about to be
+		write(t, filepath.Join(w.dir, "untold"), "acme/api\t"+w.clone+"\tgone\nacme/api\t"+w.clone+"\topen\n")
+		w.run("killed before", "normal|1 merged branch deleted|api: gone|https://github.com/acme/api/branches|-|-")
+		w.run("told once")
+	}
+}
+
 // The same again: nothing written, or deck would read it all again
 func TestLocalWorkSame(t *testing.T) {
 	w := newLocalWorld(t)
