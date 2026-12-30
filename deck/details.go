@@ -41,6 +41,7 @@ type fetched struct {
 	tried  time.Time
 	old    bool
 	static bool
+	kept   bool // from another run: its row knows better
 }
 
 // has: there's something to show, a later fetch failed or not
@@ -387,7 +388,11 @@ func (m *model) fetchPR(r *board.Row) tea.Cmd {
 func (m *model) gotDetails(msg detailMsg) {
 	delete(m.fetching, msg.key)
 	m.prefetched(msg.key)
-	if was := m.details[msg.key]; msg.err == "" && (was == nil || !was.has() || was.told() != msg.d.told()) {
+	was := m.details[msg.key]
+	if was != nil && m.outrun(msg.key, &was.fetched) {
+		return
+	}
+	if msg.err == "" && (was == nil || !was.has() || was.told() != msg.d.told()) {
 		m.markBehind(msg.key)
 	}
 	landed(m.details, msg.key, msg.d, msg.err, m.now)

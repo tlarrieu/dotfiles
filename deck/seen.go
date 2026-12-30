@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -78,11 +79,11 @@ func (m *model) isNew(r *board.Row) bool {
 // backSig: a ticket back from the archive: new, whatever was said
 const backSig = "1"
 
-func (m *model) markSeen(r *board.Row) { m.seeing(r)() }
+func (m *model) markSeen(r *board.Row) { m.seeNow(r) }
 
-// seeing: marks r's pull request or ticket seen as of now, once run: what came
-// since is new still. Nothing on another row
-func (m *model) seeing(r *board.Row) func() {
+// seeNow: marks r's pull request or ticket seen; undo: what I said there didn't
+// go. Nothing on another row
+func (m *model) seeNow(r *board.Row) (undo func()) {
 	r = toldRow(r)
 	if _, ok := m.seen[r.Key]; !ok || !newsRow(r) {
 		return func() {}
@@ -91,16 +92,28 @@ func (m *model) seeing(r *board.Row) func() {
 	if r.Ticket != nil { // in the projects' view too
 		keys = ticketKeys(r.Ticket.ID)
 	}
-	mark := seenMark{m.now, rowActivity(r)}
-	return func() {
-		for _, key := range keys {
-			if _, ok := m.seen[key]; ok {
-				m.seen[key] = mark
-			}
+	was := map[string]seenMark{}
+	for _, key := range keys {
+		if e, ok := m.seen[key]; ok {
+			was[key], m.seen[key] = e, seenMark{m.now, rowActivity(r)}
 		}
+	}
+	m.saveSeen()
+	return func() {
+		maps.Copy(m.seen, was)
 		m.saveSeen()
 	}
 }
+
+// answerNow: I said something on r: a mention of me there, answered. nil: none
+func (m *model) answerNow(r *board.Row) (undo func()) {
+	if !r.Asks() {
+		return nil
+	}
+	return m.editNow(syncKey(r), isAnswered)
+}
+
+func isAnswered(r *board.Row) { r.Answered = true }
 
 // saidSince: later alone: a comment deleted takes it back
 func (m *model) saidSince(r *board.Row) bool {

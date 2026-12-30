@@ -135,6 +135,9 @@ func (m *model) fetchProjectNow(key string) tea.Cmd {
 func (m *model) gotProject(msg spaceMsg) {
 	delete(m.fetching, msg.key)
 	m.prefetched(msg.key)
+	if d := m.projects[msg.key]; d != nil && m.outrun(msg.key, &d.fetched) {
+		return
+	}
 	landed(m.projects, msg.key, msg.d, msg.err, m.now)
 }
 
@@ -589,9 +592,9 @@ func (m *model) describeProject(r *board.Row) tea.Cmd {
 		}
 		data, _ := json.Marshal(fields)
 		apply := func(t, b string) func() {
-			return func() { d.Project.Name, d.Project.Content, r.Head.Name, r.Title = t, b, t, t }
+			return func() { d.Project.Name, d.Project.Content = t, b }
 		}
-		return m.describeSave(r, cut(title, 40), apply(t, b), m.undescribe(r, title, body, t, b, apply(title, body)), helper, append([]string{id, string(data)}, over...)...)
+		return m.describeSave(r, cut(title, 40), t, apply(t, b), m.undescribe(r, title, body, t, b, apply(title, body)), helper, append([]string{id, string(data)}, over...)...)
 	})
 }
 
@@ -617,13 +620,15 @@ func (m *model) updateProject(r *board.Row) tea.Cmd {
 		health, key := chosen[0].value, "update\x00"+r.Key
 		cmd := m.openText(rowRef(r), "a status update, in markdown", func(text string) tea.Cmd {
 			sh := m.sh
+			edit := func(r *board.Row) { r.Head.Health = health }
+			unedit := m.editNow(syncKey(r), edit)
 			return m.workOn(r, func() tea.Msg {
 				what := cut(r.Head.Name, 40)
 				if out, err := sh("linear_update_project", r.Head.ID, health, text); err != nil {
 					return doneMsg{note: what + ": update not posted (v again: back to it): " + whyOf(out, err), failed: true,
-						undo: func() { m.leave(key, leftText{text: text}) }}
+						undo: func() { unedit(); m.leave(key, leftText{text: text}) }}
 				}
-				return doneMsg{note: what + ": update posted", rerun: commentTrackers(r), edit: func(r *board.Row) { r.Head.Health = health }}
+				return doneMsg{note: what + ": update posted", rerun: commentTrackers(r), edit: edit, shown: true}
 			})
 		})
 		m.ask.lead = dim.Render(lower(chosen[0].label) + ", status update on ")

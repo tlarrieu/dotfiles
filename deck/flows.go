@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/charmbracelet/bubbles/cursor"
@@ -100,9 +101,15 @@ type (
 		// rerun ends.
 		key  string
 		edit func(*board.Row)
+		// edit: on the row already (see editNow)
+		shown bool
+		// held: its row, till its trackers are over: what it can do next, theirs
+		// to tell
+		held bool
+		// The details key it's shown on already (see touch)
+		touched string
 		// The pull request reviewed, its row's key
 		reviewed string
-		done     func() // not failed
 	}
 	concernsMsg struct {
 		row      *board.Row
@@ -134,9 +141,114 @@ func (m *model) workOn(r *board.Row, op func() tea.Msg) tea.Cmd {
 	})
 }
 
+// editNow: key's rows edited before it's saved: undo should it fail. Its
+// trackers awaited from now on: another edit's catching up first doesn't drop it
+func (m *model) editNow(key string, edit func(*board.Row)) (undo func()) {
+	before := m.edits[key]
+	m.awaitTrackers(key)
+	m.editRows(key, edit)
+	return func() {
+		sec := m.selectedIn()
+		delete(m.edits, key)
+		for _, r := range m.rows {
+			if was, ok := m.unedited[r]; ok && syncKey(r) == key {
+				*r = was
+				delete(m.unedited, r)
+			}
+		}
+		if before != nil {
+			m.editRows(key, before)
+		}
+		m.editListed(key)
+		m.listFrom(true, sec)
+	}
+}
+
+func (m *model) awaitTrackers(key string) {
+	if m.editing == nil {
+		m.editing = map[string]int{}
+	}
+	m.editing[key]++
+}
+
+// editListed: one edit's trackers have caught up; the last one's: as they tell
+func (m *model) editListed(key string) {
+	if m.editing[key]--; m.editing[key] > 0 {
+		return
+	}
+	delete(m.editing, key)
+	delete(m.edits, key)
+	for r := range m.unedited {
+		if syncKey(r) == key {
+			delete(m.unedited, r)
+		}
+	}
+}
+
+// editRow: what it was kept, what it points at its own from then on
+func (m *model) editRow(r *board.Row, edit func(*board.Row)) {
+	if m.unedited == nil {
+		m.unedited = map[*board.Row]board.Row{}
+	}
+	if _, ok := m.unedited[r]; !ok {
+		m.unedited[r] = *r
+	}
+	if r.Ticket != nil {
+		t := *r.Ticket
+		r.Ticket = &t
+	}
+	if r.Head != nil {
+		h := *r.Head
+		r.Head = &h
+	}
+	if r.Issue != nil {
+		i := *r.Issue
+		r.Issue = &i
+	}
+	edit(r)
+}
+
+// touch: the details key shown changed before it's saved: what was asked for
+// before that, landing later, would take it back. untouch once told
+func (m *model) touch(key string) string {
+	if m.touched == nil {
+		m.touched, m.overtaken = map[string]int{}, map[string]bool{}
+	}
+	m.touched[key]++
+	if d := m.details[key]; d != nil {
+		d.kept = false
+	}
+	return key
+}
+
+func (m *model) untouch(key string) {
+	if key == "" {
+		return
+	}
+	if m.touched[key]--; m.touched[key] <= 0 {
+		delete(m.touched, key)
+	}
+	if m.fetching[key] {
+		m.overtaken[key] = true
+	}
+}
+
+// outrun: what was fetched for key is from before what's shown: asked again
+func (m *model) outrun(key string, f *fetched) bool {
+	if m.touched[key] == 0 && !m.overtaken[key] {
+		return false
+	}
+	delete(m.overtaken, key)
+	if f != nil {
+		f.stale()
+	}
+	return true
+}
+
 // editRows: on key's rows at once, and as they reload, until its trackers have
 // caught up
 func (m *model) editRows(key string, edit func(*board.Row)) {
+	sec := m.selectedIn()
 	if m.edits == nil {
 		m.edits = map[string]func(*board.Row){}
 	}
@@ -147,10 +259,10 @@ func (m *model) editRows(key string, edit func(*board.Row)) {
 	m.edits[key] = edit
 	for _, r := range m.rows {
 		if syncKey(r) == key {
-			edit(r)
+			m.editRow(r, edit)
 		}
 	}
-	m.relist()
+	m.listFrom(true, sec)
 }
 
 func (m *model) hold(key string) {
@@ -219,18 +331,45 @@ func (m *model) toggleQueue(r *board.Row, queue string) tea.Cmd {
 	pr := fmt.Sprintf("%s#%d", r.Repo, r.Number)
 	// Only this one asked again: the others haven't moved.
 	rerun := []string{"merge-queue --pr " + pr}
+	edit := queuedNow
+	if queue == "in" {
+		ci := ""
+		if d := m.details[detailKey(r)]; d != nil && len(d.Checks) > 0 {
+			ci, _ = checksCI(d.Checks)
+		}
+		edit = func(r *board.Row) { leftQueue(r, ci) }
+	}
+	undo := m.editNow(syncKey(r), edit)
 	return m.workOn(r, func() tea.Msg {
 		out, err := m.sh("toggle_queue", r.Repo, itoa(r.Number), queue)
 		switch {
 		case err != nil && queue == "in":
-			return doneMsg{note: pr + ": not removed from the merge queue: " + err.Error(), failed: true}
+			return doneMsg{note: pr + ": not removed from the merge queue: " + err.Error(), failed: true, undo: undo}
 		case err != nil:
-			return doneMsg{note: pr + ": not added to the merge queue: " + err.Error(), failed: true}
+			return doneMsg{note: pr + ": not added to the merge queue: " + err.Error(), failed: true, undo: undo}
 		case queue == "in":
-			return doneMsg{note: pr + " left the merge queue", rerun: rerun}
+			return doneMsg{note: pr + " left the merge queue", rerun: rerun, edit: edit, shown: true, held: true}
 		}
-		return doneMsg{note: "Merge when ready: " + pr + ". " + out, rerun: rerun}
+		return doneMsg{note: "Merge when ready: " + pr + ". " + out, rerun: rerun, edit: edit, shown: true, held: true}
 	})
+}
+
+// queuedNow: as its tracker will tell it, but its position, GitHub's to give
+func queuedNow(r *board.Row) {
+	r.Group, r.Stage, r.Merge = board.Shipping, board.StQueued, &board.Merge{Queue: "in"}
+	r.Review, r.CI, r.CIRunning = "QUEUED", "PENDING", false
+	r.PlainSize, r.Since, r.Reasons = true, time.Time{}, nil
+	if r.Agent == "" { // else its agent's
+		r.SetLevel(board.None)
+	}
+	r.Faded = !r.NeedsMe
+}
+
+// leftQueue: approved, or it couldn't have been in. ci: "", not known
+func leftQueue(r *board.Row, ci string) {
+	r.Group, r.Stage, r.Merge = board.Iterate, board.StOpen, &board.Merge{Queue: "out", CI: ci, Review: "APPROVED"}
+	r.Review, r.CI, r.CIRunning = "APPROVED", ci, false
+	r.PlainSize, r.QueuePos, r.QueueCommit, r.ETA, r.Reasons = false, 0, "", 0, nil
 }
 
 // concerns: queued when none, else asked.

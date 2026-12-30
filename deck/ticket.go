@@ -67,6 +67,7 @@ type ticketComment struct {
 	ResolvedAt *time.Time `json:"resolvedAt"` // its thread's first comment's
 	Mine       bool
 	Acked      bool // or one after it: space
+	Sending    bool // not yet taken by Linear
 }
 
 // ticketEvent: a change made to a ticket. Said: words and values in turn
@@ -120,6 +121,9 @@ func (m *model) fetchTicketNow(id string) tea.Cmd {
 func (m *model) gotTicket(msg ticketMsg) {
 	delete(m.fetching, board.TicketKey(msg.id))
 	m.prefetched(board.TicketKey(msg.id))
+	if d := m.tickets[msg.id]; d != nil && m.outrun(board.TicketKey(msg.id), &d.fetched) {
+		return
+	}
 	landed(m.tickets, msg.id, msg.d, msg.err, m.now)
 }
 
@@ -403,6 +407,9 @@ func ticketTalkStops(d *ticketDetail, prs map[string]string, page string, width 
 			}
 		}
 		lines[0] = cut(ackedHead(lines[0], c.Acked && !c.Mine, inner)+newSince(c.CreatedAt, seen, c.Mine), inner)
+		if c.Sending {
+			lines = append([]string{dim.Render(gSending + " sending…")}, allDimmed(lines[1:])...)
+		}
 		if len(lines) > 1 { // its head ruled off, as a review thread's
 			lines = slices.Insert(lines, 1, cardRule)
 		}

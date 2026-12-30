@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -162,6 +163,12 @@ type model struct {
 	// The projects' view's changes saved, shown on their rows until
 	// linear-projects lists them: by row key
 	edits map[string]func(*board.Row)
+	// rows as their trackers tell them, before their edits
+	unedited map[*board.Row]board.Row
+	// changes shown on details, being saved, by details key; those a fetch began
+	// before
+	touched   map[string]int
+	overtaken map[string]bool
 	// Each team's lists (states, labels, members), as Linear tells them, and
 	// when; kept in listsDir too ("": not kept, as in tests)
 	lists    map[string]teamList
@@ -351,6 +358,7 @@ type (
 	syncedMsg    struct {
 		key    string
 		edit   bool
+		held   bool // edited and held till now
 		failed []string
 	}
 )
@@ -394,7 +402,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 }
 
 func sig(r *board.Row) string {
-	return fmt.Sprintf("%s|%v|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%v|%s|%s", r.CI, r.CIRunning, r.Stack, r.Review, r.Agent, r.QueuePos, r.Threads,
+	return fmt.Sprintf("%d|%s|%v|%s|%s|%s|%d|%d|%d|%d|%d|%d|%d|%v|%s|%s", r.Drafts, r.CI, r.CIRunning, r.Stack, r.Review, r.Agent, r.QueuePos, r.Threads,
 		r.Comments, r.Said, r.Ahead, r.Changed, r.Stage, r.NeedsMe, r.Title, r.Base)
 }
 
@@ -430,9 +438,10 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 		m.failUntil = m.now.Add(failShown)
 	}
 	m.sigs, m.rows, m.status, m.loadedAt = seen, rows, status, m.now
+	maps.DeleteFunc(m.unedited, func(r *board.Row, _ board.Row) bool { return !slices.Contains(rows, r) })
 	for _, r := range rows { // saved, not listed yet
 		if edit := m.edits[syncKey(r)]; edit != nil {
-			edit(r)
+			m.editRow(r, edit)
 		}
 	}
 	m.tellCounts()
@@ -548,10 +557,21 @@ func (m *model) typed() {
 
 func (m *model) relist() { m.list(true) }
 
-func (m *model) list(hold bool) {
-	keep, at, sec := "", m.cursor, ""
+func (m *model) list(hold bool) { m.listFrom(hold, m.selectedIn()) }
+
+// selectedIn: the selected row's section
+func (m *model) selectedIn() string {
 	if r := m.selected(); r != nil {
-		keep, sec = r.Key, m.sectionKey(r)
+		return m.sectionKey(r)
+	}
+	return ""
+}
+
+// listFrom: sec: where the selected row was, before its edit
+func (m *model) listFrom(hold bool, sec string) {
+	keep, at := "", m.cursor
+	if r := m.selected(); r != nil {
+		keep = r.Key
 		// Its work a pull request now: its one row left is there
 		if r.Twin != nil && !slices.ContainsFunc(m.rows, func(x *board.Row) bool { return x.Key == keep }) {
 			keep = r.Twin.Key
@@ -1415,12 +1435,13 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.failed("%s: not refreshed (%s failed)", m.labelOf(msg.key), strings.Join(msg.failed, ", "))
 		}
 		if !msg.edit {
+			if msg.held {
+				m.editListed(msg.key)
+			}
 			m.release(msg.key) // listed now (its row reloads from the caches refreshed)
 			return m, m.staleRow(msg.key)
-		} else if m.editing[msg.key]--; m.editing[msg.key] <= 0 { // listed now: the edit, no longer
-			delete(m.editing, msg.key)
-			delete(m.edits, msg.key)
 		}
+		m.editListed(msg.key) // the edit, no longer
 	case described:
 		return m, m.gotDescribed(msg)
 	case nvimReady:
@@ -1437,6 +1458,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.unspawned = m.readUnspawned()
 	case doneMsg:
+		m.untouch(msg.touched)
 		if msg.failed && msg.undo != nil {
 			msg.undo()
 		}
@@ -1450,14 +1472,15 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !msg.failed && msg.reviewed != "" {
 			m.linger(msg.reviewed)
 		}
-		if !msg.failed && msg.done != nil {
-			msg.done()
-		}
-		if !msg.failed && msg.edit != nil { // on its row at once, until listed
+		if !msg.failed && msg.edit != nil && !msg.shown { // on its row at once, until listed
+			m.awaitTrackers(msg.key)
 			m.editRows(msg.key, msg.edit)
 		}
 		// a saved edit is held until its trackers have caught up
 		if msg.failed || len(msg.rerun) == 0 {
+			if !msg.failed && msg.edit != nil {
+				m.editListed(msg.key)
+			}
 			m.release(msg.key)
 			return m, nil
 		}
@@ -1465,15 +1488,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		synced := func(edit bool) tea.Cmd {
 			return func() tea.Msg {
 				done, _ := rerun().(refreshedMsg)
-				return syncedMsg{key: key, edit: edit, failed: done.failed}
+				return syncedMsg{key: key, edit: edit, held: msg.held, failed: done.failed}
 			}
 		}
-		if msg.edit != nil { // saved: its details too, as they are now
+		if msg.edit != nil && !msg.held { // saved: its details too, as they are now
 			m.release(key)
-			if m.editing == nil {
-				m.editing = map[string]int{}
-			}
-			m.editing[key]++
 			return m, tea.Batch(synced(true), m.staleRow(key))
 		}
 		// Before its trackers are over, to show at once, and after: what

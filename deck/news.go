@@ -195,17 +195,27 @@ func (m *model) newsOf(r *board.Row) news {
 	return newsIn(d, m.seen[ownRow(r).Key].at, detailRow(r).Group == board.Review, m.myAuthor(r))
 }
 
-// withNewsCounts: r, its icons counting at least what its News tab tells: its
-// tracker may be behind, and tells none of a ticket's threads
+// withNewsCounts: r, its icons counting as its tabs do, changed at once with
+// them: its tracker is behind, and tells none of a ticket's threads
 func (m *model) withNewsCounts(r *board.Row) *board.Row {
-	n := m.newsOf(r)
-	threads, comments := len(n.waiting.Threads), len(n.waiting.Comments)+len(n.waiting.Reviews)+n.ticket.threads
-	mine := drafts(n.pending)
-	if threads <= r.Threads && comments <= r.Comments && mine <= r.Drafts {
+	threads, comments, mine := r.Threads, r.Comments, r.Drafts
+	d := m.details[detailKey(r)]
+	switch {
+	case r.Ticket != nil:
+		comments = m.newsOf(r).ticket.threads
+	case !prRow(r) || d == nil || !d.has():
+	case d.err == "" && !d.kept && !d.static:
+		open := d.open(false)
+		threads, comments, mine = open[0], open[1], drafts(d.Threads)
+	default: // behind too, maybe: the most either tells
+		n := m.newsOf(r)
+		threads, comments, mine = max(threads, len(n.waiting.Threads)), max(comments, len(n.waiting.Comments)+len(n.waiting.Reviews)), max(mine, drafts(n.pending))
+	}
+	if threads == r.Threads && comments == r.Comments && mine == r.Drafts {
 		return r
 	}
 	x := *r
-	x.Threads, x.Comments, x.Drafts = max(r.Threads, threads), max(r.Comments, comments), max(r.Drafts, mine)
+	x.Threads, x.Comments, x.Drafts = threads, comments, mine
 	return &x
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -121,15 +122,63 @@ func (m *model) postReview(r, pr *board.Row, event, text, read string) tea.Cmd {
 			d.stale()
 		}
 	}
-	seen := m.seeing(pr)
+	touched, unshow := m.reviewNow(pr, event, text)
+	var edit func(*board.Row)
+	var unanswer func()
+	if syncKey(pr) == syncKey(r) { // else not the row awaited
+		if unanswer = m.answerNow(pr); unanswer != nil {
+			edit = isAnswered
+		}
+	}
+	undo := undoing(unsent, unshow, m.seeNow(pr), unanswer)
 	return m.workOn(r, func() tea.Msg {
 		out, err := m.sh("github_submit_review", repo, number, event, text, read)
 		if err != nil {
-			return doneMsg{note: "#" + number + ": review not submitted: " + whyOf(out, err), failed: true, undo: unsent}
+			return doneMsg{note: "#" + number + ": review not submitted: " + whyOf(out, err), failed: true, undo: undo, touched: touched}
 		}
-		return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}, reviewed: pr.Key, done: seen}
+		return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}, reviewed: pr.Key, edit: edit, shown: true, touched: touched}
 	})
 }
+
+// reviewNow: my pending review shown submitted, or (event "") gone. touched:
+// its details' key; "": not there
+func (m *model) reviewNow(pr *board.Row, event, text string) (touched string, undo func()) {
+	key := detailKey(pr)
+	d := m.details[key]
+	if d == nil || !d.has() {
+		return "", nil
+	}
+	undo = d.keep()
+	mine := review{Author: m.myAuthor(pr), State: reviewStates[event], Body: text, At: m.now, Mine: true}
+	d.Threads = slices.DeleteFunc(d.Threads, func(t thread) bool { return t.Draft && event == "" })
+	for i := range d.Threads {
+		t := &d.Threads[i]
+		if t.Draft { // the review it's in stays its own once submitted
+			t.Draft, t.At, mine.ID = false, m.now, t.Review
+		}
+		if event == "" {
+			n := len(t.Comments)
+			t.Comments = slices.DeleteFunc(slices.Clone(t.Comments), func(c comment) bool { return c.Draft })
+			t.Replies = max(t.Replies-n+len(t.Comments), 0)
+			continue
+		}
+		t.Comments = slices.Clone(t.Comments)
+		for j := range t.Comments {
+			t.Comments[j].Draft = false
+		}
+	}
+	if event != "" {
+		d.Reviews = append(d.Reviews, mine)
+		for i := range d.Reviewers {
+			if d.Reviewers[i].Name == mine.Author && !d.Reviewers[i].Team {
+				d.Reviewers[i].State, d.Reviewers[i].Stale, d.Reviewers[i].Again = mine.State, false, false
+			}
+		}
+	}
+	return m.touch(key), undo
+}
+
+var reviewStates = map[string]string{"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}
 
 // confirmDiscard: y discards; n and esc keep it.
 func (m *model) confirmDiscard(r, pr *board.Row, drafts int) tea.Cmd {
@@ -142,12 +191,13 @@ func (m *model) confirmDiscard(r, pr *board.Row, drafts int) tea.Cmd {
 	m.confirm = &confirm{about: syncKey(r), title: headed("discard review on ", rowRef(r)), lines: lines, yes: "Discard it",
 		onYes: func() tea.Cmd {
 			repo, n, tracker := pr.Repo, itoa(pr.Number), reviewTracker(pr)
+			touched, undo := m.reviewNow(pr, "", "")
 			return m.workOn(r, func() tea.Msg {
 				out, err := m.sh("github_discard_review", repo, n)
 				if err != nil {
-					return doneMsg{note: number + ": review not discarded: " + whyOf(out, err), failed: true}
+					return doneMsg{note: number + ": review not discarded: " + whyOf(out, err), failed: true, undo: undo, touched: touched}
 				}
-				return doneMsg{note: number + ": my pending review discarded", rerun: []string{tracker}}
+				return doneMsg{note: number + ": my pending review discarded", rerun: []string{tracker}, touched: touched}
 			})
 		}}
 	return nil

@@ -93,5 +93,17 @@ func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.
 	if onLinear(r) {
 		fn = "linear_edit_comment"
 	}
-	return m.post(r, func() (string, error) { return sh(fn, id, text) }, what+": not edited: ", unsent, nil)
+	var key string
+	var unedit func()
+	if d := m.linearTalk(r); d != nil {
+		was := d.Comments
+		d.Comments = slices.Clone(was)
+		for i := range d.Comments {
+			if d.Comments[i].ID == id {
+				d.Comments[i].Body, d.Comments[i].Sending = text, true
+			}
+		}
+		key, unedit = m.touch(linearKey(r)), func() { d.Comments = was }
+	}
+	return m.postOn(key, r, func() (string, error) { return sh(fn, id, text) }, what+": not edited: ", undoing(unedit, unsent), false)
 }

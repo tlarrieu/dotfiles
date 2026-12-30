@@ -162,11 +162,43 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 			done = "review requested from " + strings.Join(names, ", ")
 		}
 		repo, tracker := r.Repo, reviewTracker(r)
+		touched, undo := m.requestNow(r, items, added, removed)
 		return m.workOn(r, func() tea.Msg {
 			if _, err := m.sh("github_request_reviews", repo, number, strings.Join(added, ","), strings.Join(removed, ",")); err != nil {
-				return doneMsg{note: "#" + number + ": reviews not requested: " + err.Error(), failed: true}
+				return doneMsg{note: "#" + number + ": reviews not requested: " + err.Error(), failed: true, undo: undo, touched: touched}
 			}
-			return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}}
+			return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}, touched: touched}
 		})
 	})
+}
+
+// requestNow: shown on its Overview tab before GitHub takes it. touched: its
+// details' key; "": not there
+func (m *model) requestNow(r *board.Row, items []pickItem, added, removed []string) (touched string, undo func()) {
+	key := detailKey(r)
+	d := m.details[key]
+	if d == nil || !d.has() {
+		return "", nil
+	}
+	undo = d.keep()
+	for _, it := range items {
+		kind, name, _ := strings.Cut(it.value, ":")
+		team := kind == "team"
+		if team {
+			name = it.label
+		}
+		at := slices.IndexFunc(d.Reviewers, func(v reviewer) bool { return v.Team == team && v.Name == name })
+		asked := at >= 0 && (team || d.Reviewers[at].State == "REQUESTED")
+		switch {
+		case slices.Contains(added, it.value) && at < 0:
+			d.Reviewers = append(d.Reviewers, reviewer{Name: name, Team: team, Bot: it.group == "Bots", State: "REQUESTED"})
+		case slices.Contains(added, it.value):
+			d.Reviewers[at].Again = !asked
+		case slices.Contains(removed, it.value) && asked:
+			d.Reviewers = slices.Delete(d.Reviewers, at, at+1)
+		case slices.Contains(removed, it.value) && at >= 0:
+			d.Reviewers[at].Again = false
+		}
+	}
+	return m.touch(key), undo
 }

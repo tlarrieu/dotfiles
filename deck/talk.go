@@ -505,12 +505,17 @@ func (m *model) talkChange(r *board.Row, apply, undo func(*detail), helper strin
 	if m.talk != nil { // the tab drawn anew: the cursor centered again
 		m.talk.follow = true
 	}
-	var done func()
+	touched := m.touch(detailKey(r))
+	var unsee, unanswer func()
 	if helper == "github_comment" || helper == "github_draft_reply" { // answered: its news read
-		done = m.seeing(r)
+		unsee = m.seeNow(r)
+	}
+	if helper == "github_comment" {
+		unanswer = m.answerNow(r)
 	}
 	sh := m.sh
-	return m.post(r, func() (string, error) { return sh(helper, args...) }, talkWhat(r)+": not done: ", func() { undo(d) }, done)
+	return m.postOn(touched, r, func() (string, error) { return sh(helper, args...) }, talkWhat(r)+": not done: ",
+		undoing(func() { undo(d) }, unsee, unanswer), unanswer != nil)
 }
 
 // talkReply: a reply in its thread, else a comment quoting it

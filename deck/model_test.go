@@ -465,8 +465,10 @@ func TestMergeQueue(t *testing.T) {
 		t.Fatal("n queued it")
 	}
 
+	was := *m.selected()
 	pressMerge(m)
 	press(m, "y")
+	*rowOf(t, m, was.Key) = was // listed again, not in it
 	if s.last(s.called) != "toggle_queue acme/api 4127 out" || s.last(s.reran) != "merge-queue --pr acme/api#4127" {
 		t.Fatalf("not queued: %q, reran %q", s.called, s.reran)
 	}
@@ -540,10 +542,16 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	if n := s.times("toggle_queue"); n != 1 || !strings.Contains(m.note, "still under way") {
 		t.Fatalf("toggled %d times, note %q", n, m.note)
 	}
-	m.Update(syncedMsg{key: r.Key})
-	if len(m.syncing) != 0 || line() != idle {
+	if r.Stage != board.StOpen || r.Merge.Queue != "out" || sectionOf(r) != board.Iterate {
+		t.Fatalf("not out of it at once: %+v", r)
+	}
+	m.Update(syncedMsg{key: r.Key, held: true})
+	if len(m.syncing)+len(m.edits)+len(m.editing) != 0 {
 		t.Fatal("still marked once refreshed")
 	}
+	queuedNow(r) // its tracker: in it still
+	m.relist()
+	pick(t, m, "#4102")
 
 	// During a refresh: at once, not after it
 	press(m, "r")

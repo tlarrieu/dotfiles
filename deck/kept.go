@@ -77,7 +77,7 @@ func (m *model) loadKept(dir string, keys map[string]bool) {
 			continue
 		}
 		if d, err := parseDetails(data, at); err == nil {
-			d.at = at
+			d.at, d.kept = at, true
 			m.details[key] = d
 		}
 	}

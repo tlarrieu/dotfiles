@@ -36,6 +36,10 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 		helper = "github_unacknowledge"
 		edit, undo = m.acked(r, d, false)
 	}
+	touched, shown := "", edit != nil
+	if shown && d != nil {
+		touched = m.touch(detailKey(r))
+	}
 	pr := fmt.Sprintf("%s#%d", repo, r.Number)
 	tracker := "merge-queue --pr " + pr
 	if r.Group == board.Review {
@@ -48,7 +52,7 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 			if helper == "github_unacknowledge" {
 				what = "still acknowledged"
 			}
-			return doneMsg{note: pr + ": " + what + ": " + err.Error(), failed: true, undo: undo}
+			return doneMsg{note: pr + ": " + what + ": " + err.Error(), failed: true, undo: undo, touched: touched}
 		}
 		f := strings.Fields(out)
 		count := func(i int) int {
@@ -67,13 +71,13 @@ func (m *model) acknowledge(r *board.Row) tea.Cmd {
 			if n := count(2); n > 0 {
 				said = append(said, plural(n, "thread"))
 			}
-			return doneMsg{note: pr + ": " + strings.Join(said, ", ") + " acknowledged", rerun: []string{tracker}, edit: edit}
+			return doneMsg{note: pr + ": " + strings.Join(said, ", ") + " acknowledged", rerun: []string{tracker}, edit: edit, shown: shown, touched: touched}
 		case len(f) > 0 && f[0] == "unacknowledged":
-			return doneMsg{note: pr + ": " + plural(count(1), "acknowledgement") + " undone", rerun: []string{tracker}, edit: edit}
+			return doneMsg{note: pr + ": " + plural(count(1), "acknowledgement") + " undone", rerun: []string{tracker}, edit: edit, shown: shown, touched: touched}
 		}
-		msg := doneMsg{note: pr + ": nothing to acknowledge", nothing: true}
+		msg := doneMsg{note: pr + ": nothing to acknowledge", nothing: true, touched: touched}
 		if edit != nil { // its row was behind
-			msg.edit, msg.rerun = edit, []string{tracker}
+			msg.edit, msg.shown, msg.rerun = edit, true, []string{tracker}
 		}
 		return msg
 	})
@@ -86,24 +90,20 @@ func (m *model) acked(r *board.Row, d *detail, on bool) (edit func(*board.Row), 
 	var open [2]int
 	was := func() {}
 	if d != nil {
-		threads, reviews, comments := slices.Clone(d.Threads), slices.Clone(d.Reviews), slices.Clone(d.Comments)
-		was = func() { d.Threads, d.Reviews, d.Comments = threads, reviews, comments }
+		was = d.keep()
 		d.acknowledge(on)
 		open = d.open(false)
 	}
 	edit = func(r *board.Row) { r.Threads, r.Comments = open[0], open[1] }
-	key, threads, comments := syncKey(r), r.Threads, r.Comments
-	before := m.edits[key]
-	edit(r)
-	m.editRows(key, edit)
-	return edit, func() {
-		was()
-		delete(m.edits, key)
-		m.editRows(key, func(r *board.Row) { r.Threads, r.Comments = threads, comments })
-		if delete(m.edits, key); before != nil {
-			m.edits[key] = before
-		}
-	}
+	return edit, undoing(was, m.editNow(syncKey(r), edit))
+}
+
+// keep: before a change shown at once: its own lists to change; undo: as they
+// were
+func (d *detail) keep() (undo func()) {
+	threads, reviews, comments, reviewers := d.Threads, d.Reviews, d.Comments, d.Reviewers
+	d.Threads, d.Reviews, d.Comments, d.Reviewers = slices.Clone(threads), slices.Clone(reviews), slices.Clone(comments), slices.Clone(reviewers)
+	return func() { d.Threads, d.Reviews, d.Comments, d.Reviewers = threads, reviews, comments, reviewers }
 }
 
 // open: its threads and its comments as its row counts them; acked: those
@@ -148,24 +148,20 @@ func (m *model) acknowledgeTalk(r *board.Row) tea.Cmd {
 	if len(said) == 0 {
 		return m.unacknowledgeTalk(r, d)
 	}
-	was := func() {}
+	was, touched := func() {}, ""
 	if d != nil && latest.ID != "" {
+		touched = m.touch(linearKey(r))
 		was = d.acknowledge(func(c ticketComment) bool { return c.Acked || !c.CreatedAt.After(latest.CreatedAt) })
 	}
+	edit := func(r *board.Row) { r.Ticket.Talk, r.Answered = "", true }
+	undo := undoing(was, m.editNow(syncKey(r), edit))
 	return m.workOn(r, func() tea.Msg {
 		for _, comment := range said {
 			if _, err := m.sh("linear_acknowledge", id, comment); err != nil {
-				return doneMsg{note: id + ": not acknowledged: " + err.Error(), failed: true, undo: was}
+				return doneMsg{note: id + ": not acknowledged: " + err.Error(), failed: true, undo: undo, touched: touched}
 			}
 		}
-		return doneMsg{note: id + ": acknowledged", rerun: []string{"linear-issues"},
-			edit: func(r *board.Row) {
-				if r.Ticket != nil {
-					t := *r.Ticket
-					t.Talk = ""
-					r.Ticket, r.Answered = &t, true
-				}
-			}}
+		return doneMsg{note: id + ": acknowledged", rerun: []string{"linear-issues"}, edit: edit, shown: true, touched: touched}
 	})
 }
 
@@ -184,12 +180,13 @@ func (m *model) unacknowledgeTalk(r *board.Row, d *ticketDetail) tea.Cmd {
 		m.warn("%s: nothing to acknowledge", id)
 		return nil
 	}
+	touched := m.touch(linearKey(r))
 	was := d.acknowledge(func(ticketComment) bool { return false })
 	return m.workOn(r, func() tea.Msg {
 		if _, err := m.sh("linear_unacknowledge", args...); err != nil {
-			return doneMsg{note: id + ": still acknowledged: " + err.Error(), failed: true, undo: was}
+			return doneMsg{note: id + ": still acknowledged: " + err.Error(), failed: true, undo: was, touched: touched}
 		}
-		return doneMsg{note: id + ": acknowledgement undone", rerun: []string{"linear-issues"}, edit: func(*board.Row) {}}
+		return doneMsg{note: id + ": acknowledgement undone", rerun: []string{"linear-issues"}, edit: func(*board.Row) {}, touched: touched}
 	})
 }
 

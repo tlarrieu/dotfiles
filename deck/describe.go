@@ -65,9 +65,9 @@ func (m *model) editDescription(r *board.Row) tea.Cmd {
 			}
 			data, _ := json.Marshal(fields)
 			apply := func(t, b string) func() {
-				return func() { d.Issue.Title, d.Issue.Description, r.Ticket.Title = t, b, t }
+				return func() { d.Issue.Title, d.Issue.Description = t, b }
 			}
-			return m.describeSave(r, id, apply(t, b), m.undescribe(r, title, body, t, b, apply(title, body)), helper, append([]string{id, string(data)}, over...)...)
+			return m.describeSave(r, id, t, apply(t, b), m.undescribe(r, title, body, t, b, apply(title, body)), helper, append([]string{id, string(data)}, over...)...)
 		})
 	case r.Head != nil:
 		return m.describeProject(r)
@@ -85,12 +85,12 @@ func (m *model) editDescription(r *board.Row) tea.Cmd {
 		title, body := pr.Title, d.Description
 		repo, number := pr.Repo, itoa(pr.Number)
 		return m.describe(syncKey(r), title, body, func(t, b string) tea.Cmd {
-			apply := func(t, b string) func() { return func() { pr.Title, d.Description = t, b } }
+			apply := func(t, b string) func() { return func() { d.Description = b } }
 			named := t
 			if t == strings.TrimSpace(title) {
 				named = ""
 			}
-			return m.describeSave(r, pr.Label(), apply(t, b), m.undescribe(r, title, body, t, b, apply(title, body)),
+			return m.describeSave(pr, pr.Label(), t, apply(t, b), m.undescribe(r, title, body, t, b, apply(title, body)),
 				"github_edit_pr", repo, number, named, b, body)
 		})
 	}
@@ -199,8 +199,17 @@ func (m *model) gotDescribed(msg described) tea.Cmd {
 
 // describeSave: applies the written text at once, saves it through helper,
 // and undoes it if that fails, telling why.
-func (m *model) describeSave(r *board.Row, what string, apply, undo func(), helper string, args ...string) tea.Cmd {
+func (m *model) describeSave(r *board.Row, what, title string, apply, undo func(), helper string, args ...string) tea.Cmd {
 	apply()
+	unedit := m.editNow(syncKey(r), func(r *board.Row) {
+		r.Title = title
+		if r.Ticket != nil {
+			r.Ticket.Title = title
+		}
+		if r.Head != nil {
+			r.Head.Name = title
+		}
+	})
 	sh := m.sh
-	return m.post(r, func() (string, error) { return sh(helper, args...) }, what+": not saved (c again: back to it): ", undo, nil)
+	return m.post(r, func() (string, error) { return sh(helper, args...) }, what+": not saved (c again: back to it): ", func() { undo(); unedit() }, true)
 }
