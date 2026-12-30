@@ -127,6 +127,7 @@ type Row struct {
 	At            string // agent-pr --in
 	Home          string // where a new agent starts, without a pull request
 	Unpushed      bool
+	Pushing       int    // commits, while deck pushes them
 	Tip           string // a branch x deletes: the commit it's at
 	Redone        bool   // its commits redone on the branch it was split from: to delete
 	Backup        bool   // a branch split from its parent's: nothing of the pull request's applies to it

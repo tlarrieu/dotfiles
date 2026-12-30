@@ -107,6 +107,14 @@ var native = map[string]func(a args) (string, error){
 		return marshal(work.Uncommitted(a.ctx, a.at(0)))
 	},
 	"work_checkout": func(a args) (string, error) { return marshal(work.CheckoutOf(a.ctx, a.at(0)), nil) },
+	"work_to_push":  func(a args) (string, error) { return marshal(work.ToPush(a.ctx, a.at(0), a.at(1))) },
+	"work_push": func(a args) (string, error) {
+		var p work.Push
+		if err := json.Unmarshal([]byte(a.at(1)), &p); err != nil {
+			return "", err
+		}
+		return "", work.Send(a.ctx, a.at(0), p)
+	},
 	"work_to_default": func(a args) (string, error) {
 		return work.ToDefault(a.ctx, a.at(0))
 	},

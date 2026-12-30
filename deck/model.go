@@ -1069,6 +1069,8 @@ func (m *model) edit(k string, r *board.Row) tea.Cmd {
 		return m.acknowledge(r)
 	case r.Ticket == nil && r.Issue == nil && r.Task != "" && k == "p": // a checkout of it too, as f
 		return m.pushFor(r)
+	case r.Ticket == nil && r.Issue == nil && !prRow(r) && k == "p":
+		return m.push(r)
 	}
 	return nil
 }
@@ -1303,6 +1305,8 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.paints++
 	}
 	switch msg := msg.(type) {
+	case toPushMsg:
+		m.gotToPush(msg)
 	case projectAtMsg:
 		return m, m.gotProjectAt(msg)
 	case projectReadyMsg:

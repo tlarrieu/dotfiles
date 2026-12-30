@@ -1004,7 +1004,7 @@ var keyRows = []struct {
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "nvim (ctrl+z: suspend)"}, {"ctrl+s", "git status"}, {"o", "open in browser"}, {"yy", "copy link"},
 			{"A", "my note"}, {"e", "archive / back"}, {"b", "snooze"}, {"space", "mark handled"},
-			{"x", "delete backup branch"}}, nil},
+			{"p", "push (no PR)"}, {"x", "delete backup branch"}}, nil},
 		{agentGroup, [][2]string{{"I", "new (anywhere)"}, {"f", "start"}, {"i", "prompt"}, {"x", "close"}, {"T", "take over"},
 			{"x", "Jobs: stop, then clear"}, {"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"},
@@ -1254,7 +1254,11 @@ func (m *model) projectMark(r *board.Row) string {
 // marks: r's indicators, the same on all of a ticket's rows
 func (m *model) marks(r *board.Row, fade bool, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
 	r = ownRow(r)
-	out := indicators(m.withSubagents(m.withNewsCounts(r)), fade, m.eggFor(r), m.newMark(r), m.drafted(r), m.suspendedOn(r) != nil, pulse, g)
+	loader := ""
+	if m.pushing(r) {
+		loader = m.spin.View()
+	}
+	out := indicators(m.withSubagents(m.withNewsCounts(r)), fade, m.eggFor(r), m.newMark(r), m.drafted(r), m.suspendedOn(r) != nil, loader, pulse, g)
 	if put := m.putMark(r); put != "" {
 		return glowed(dim, g).Render(put+" ") + out
 	}
@@ -1284,7 +1288,7 @@ func ownRow(r *board.Row) *board.Row {
 
 // Each glyph styled with the cell after it: kitty draws Nerd Font glyphs
 // over two cells, each in its own style
-func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim bool, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
+func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim bool, pushing string, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
 	paint := func(s lipgloss.Style, t string) string {
 		s = glowed(s, g)
 		if fade {
@@ -1317,6 +1321,8 @@ func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim boo
 	}
 	if r.Redone { // to delete, not to push
 		out = append(out, paint(yellow, gLeftover))
+	} else if pushing != "" {
+		out = append(out, pushing+paint(blue, itoa(r.Pushing)))
 	} else {
 		count(yellow, gUnpushed, r.Ahead)
 	}
@@ -1442,7 +1448,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 
 	var num string
 	switch {
-	case m.syncing[syncKey(r)] > 0: // refreshed alone
+	case m.syncing[syncKey(r)] > 0 && !m.pushing(r): // refreshed alone
 		num = pad(m.spin.View(), c.lead)
 	case r.Issue != nil:
 		f, ok := issueFace(r)
