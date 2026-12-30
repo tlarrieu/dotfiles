@@ -1597,7 +1597,7 @@ func TestProjectsView(t *testing.T) {
 	frame := screen(m)
 	einv, credit, team := strings.Index(frame, gProject+" E-invoicing"), strings.Index(frame, gProject+" Credit notes"),
 		strings.Index(frame, gTeam+" Invoicing")
-	if einv < 0 || credit < einv || team < credit || !strings.Contains(frame[credit:team], "Nothing open") {
+	if einv < 0 || credit < einv || team < credit || strings.Count(frame[credit:team], "\n") != 2 {
 		t.Errorf("not my spaces, in order:\n%s", frame)
 	}
 	for _, r := range m.visible {
@@ -2964,6 +2964,47 @@ func TestProjectMark(t *testing.T) {
 		if got := m.measure().lead; got != want {
 			t.Errorf("%s: %d cells, want %d", project, got, want)
 		}
+	}
+}
+
+// A project I'm no member of: its section there, its tickets folded (za),
+// typed for or not; but pinned, or on duty for it
+func TestProjectsNotMine(t *testing.T) {
+	m, _ := demoModel(t)
+	m.width, m.height = splitMin-1, 60
+	i := slices.IndexFunc(m.status.Spaces, func(s board.Space) bool { return s.Name == "E-invoicing" })
+	s := &m.status.Spaces[i]
+	s.Others = true
+	press(m, "g", "b")
+	listed := func() bool {
+		return slices.ContainsFunc(m.visible, func(r *board.Row) bool { return r.Space == s.Key })
+	}
+	section := func() string {
+		_, after, _ := strings.Cut(ansi.Strip(m.viewList(m.width)), "E-invoicing")
+		before, _, _ := strings.Cut(after, "Credit notes")
+		return before
+	}
+	if got := section(); listed() || !strings.Contains(got, "2 open · 2 done · 1 taken · za: show") {
+		t.Errorf("not folded:\n%s", got)
+	}
+	m.filter.SetValue("schematron")
+	m.refilter()
+	if got := section(); listed() || !strings.Contains(got, "1 open · za: show") {
+		t.Errorf("filtered:\n%s", got)
+	}
+	m.filter.SetValue("")
+	press(m, "z", "a")
+	if got := section(); !listed() || strings.Contains(got, "za: show") {
+		t.Errorf("za: not shown:\n%s", got)
+	}
+	press(m, "z", "a")
+	for _, asked := range []*bool{&s.Pinned, &s.Duty} {
+		*asked = true
+		m.refilter()
+		if got := section(); !listed() || strings.Contains(got, " open ·") {
+			t.Errorf("pinned, on duty: folded:\n%s", got)
+		}
+		*asked = false
 	}
 }
 

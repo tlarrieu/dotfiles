@@ -70,6 +70,10 @@ type model struct {
 		key  string
 		line int
 	}
+	// slid: the row selected, the first or the last, the list slid past it;
+	// listLen: its lines, as last drawn
+	slid      string
+	listLen   int
 	rowLines  []int
 	shownRows []int // the row on each list line on screen (-1: none)
 	frame     string
@@ -89,7 +93,7 @@ type model struct {
 		at      time.Time
 		x, y, n int
 	}
-	showDone    bool // closed tickets shown (za), else hidden
+	showDone    bool // closed tickets, others', those of projects not mine shown (za), else hidden
 	seen        map[string]seenMark
 	seenFile    string               // where they're kept ("": not kept)
 	noise       map[string][]string  // the files I don't read, by repository
@@ -108,6 +112,7 @@ type model struct {
 	lookSince   time.Time // when I looked at it before (zero: never)
 	hiddenDone  map[string]int
 	hiddenTaken map[string]int
+	hiddenOpen  map[string]int // up for grabs, in projects not mine
 	hiddenAway  map[string]int
 	awayMatch   int                      // those of every section, matching the filter
 	archived    map[string]archive.Entry // by archiveKey
@@ -378,7 +383,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
 		requests: map[string]*agentRequest{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
-		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
+		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, hiddenOpen: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
 		act: spawn, sh: helper, refresh: refreshTrackers, reload: func() tea.Msg { return nil }, login: portalLogin, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
@@ -509,7 +514,7 @@ func (m *model) selected() *board.Row {
 }
 
 func (m *model) refilter() {
-	m.held = nil
+	m.held, m.slid = nil, ""
 	m.list(false)
 }
 
@@ -531,6 +536,11 @@ func (m *model) list(hold bool) {
 	var folded []*board.Row
 	clear(m.hiddenDone)
 	clear(m.hiddenTaken)
+	clear(m.hiddenOpen)
+	others := map[string]bool{} // the projects not mine: folded, but those pinned or on duty for, asked for
+	for _, s := range m.status.Spaces {
+		others[s.Key] = s.Others && !s.Pinned && !s.Duty
+	}
 	m.hiddenAway, m.awayMatch = map[string]int{}, 0
 	var away []*board.Row
 	t := tie(m.rows)
@@ -554,7 +564,7 @@ func (m *model) list(hold bool) {
 		if ok && m.mode == stagesMode && closedTicket(r) && sectionOf(r) == board.Plan {
 			ok = false // nothing left to do there: the projects' view has it
 		}
-		if ok && !m.showDone && (closedTicket(r) || m.mode == projectsMode && takenTicket(r)) {
+		if ok && !m.showDone && (closedTicket(r) || m.mode == projectsMode && (takenTicket(r) || others[r.Space])) {
 			folded = append(folded, r)
 			ok = false
 		}
@@ -582,8 +592,10 @@ func (m *model) list(hold bool) {
 		case shown[r]:
 		case closedTicket(r):
 			m.hiddenDone[m.sectionKey(r)]++
-		default:
+		case takenTicket(r):
 			m.hiddenTaken[m.sectionKey(r)]++
+		default:
+			m.hiddenOpen[m.sectionKey(r)]++
 		}
 	}
 	m.visible = m.visible[:0]
@@ -771,6 +783,51 @@ func (m *model) move(to int) {
 	}
 }
 
+// slide: the list moved by lines, its cursor staying: on its first or last
+// row, to the sections of no row beyond (no cursor reaches them), then back.
+// false: the cursor's to move
+func (m *model) slide(by int) bool {
+	r, h := m.selected(), m.listHeight()
+	if r == nil || m.full() || h < listGapMin || len(m.rowLines) != len(m.visible) {
+		return false
+	}
+	line, end := m.rowLines[m.cursor], max(m.listLen-h, 0)
+	inSight := func() bool { return line > m.offset && line < m.offset+h }
+	back := by < 0 && line <= m.offset || by > 0 && line >= m.offset+h
+	past := by < 0 && m.cursor == 0 && (m.offset > 0 || m.slid == r.Key) ||
+		by > 0 && m.cursor == len(m.visible)-1 && (m.offset < end || m.slid == r.Key) // at its end already: stays there
+	if !back && !past {
+		m.slid = ""
+		return false
+	}
+	m.offset = max(min(m.offset+by, end), 0)
+	m.slid = r.Key
+	if back && inSight() {
+		m.slid = ""
+		m.pin.key, m.pin.line = r.Key, line-m.offset
+	}
+	return true
+}
+
+// step: a row up or down, else the list slid by lines
+func (m *model) step(dir, lines int) {
+	if !m.slide(dir * lines) {
+		m.move(m.cursor + dir)
+	}
+}
+
+// edge: the first row, the last (dir: -1, 1); there already: past it, to the
+// list's own end
+func (m *model) edge(dir int) {
+	to := 0
+	if dir > 0 {
+		to = len(m.visible) - 1
+	}
+	if m.cursor != to || !m.slide(dir*m.listLen) {
+		m.move(to)
+	}
+}
+
 // shipped: whether the row has just moved to the Outbox: not held then, the
 // cursor goes on down the list
 func (m *model) shipped(key, sec string) bool {
@@ -937,7 +994,7 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 		if inline {
 			return false
 		}
-		m.move(m.cursor + dir)
+		m.step(dir, wheelLines)
 		return true
 	}
 	m.detailScroll(dir <= 0, wheelLines)
@@ -1104,18 +1161,21 @@ func (m *model) center() {
 		return
 	}
 	m.offset = max(m.rowLines[m.cursor]-m.listHeight()/2, 0)
-	m.pin.key = ""
+	m.pin.key, m.slid = "", ""
 }
 
 // halfPage: the cursor moved as many lines, past a header if on one
 func (m *model) halfPage(dir, half int) {
+	if m.slide(dir * half) {
+		return
+	}
 	if len(m.rowLines) != len(m.visible) || len(m.visible) == 0 {
 		m.move(m.cursor + dir*half)
 		return
 	}
 	last := m.rowLines[len(m.rowLines)-1]
 	m.pin.key = ""
-	m.offset = max(min(m.offset+dir*half, last+1-m.listHeight()), 0)
+	m.offset = max(min(m.offset+dir*half, last+1+b2i(m.listHeight() >= listGapMin)-m.listHeight()), 0)
 	target := m.rowLines[m.cursor] + dir*half
 	to := m.cursor
 	if dir > 0 {
@@ -1615,7 +1675,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				m.detailEdge(false)
 				m.jumpHunk(-2)
 			} else {
-				m.move(0)
+				m.edge(-1)
 			}
 		case "g?":
 			m.help, m.helpTop = true, 0
@@ -1693,9 +1753,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.refilter()
 		}
 	case "j", "down", "ctrl+n": // j, k full screen: a line; ctrl+n, ctrl+p: a row still, but on a file
-		m.move(m.cursor + 1)
+		m.step(1, 1)
 	case "k", "up", "ctrl+p":
-		m.move(m.cursor - 1)
+		m.step(-1, 1)
 	case "pgdown", "pgup": // the details shown, half their height (drawn: kept in them)
 		if m.detailShown() {
 			m.detailScroll(k == "pgup", half)
@@ -1706,12 +1766,12 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if m.detailShown() {
 			m.detailEdge(k == "end")
 		} else if k == "home" {
-			m.move(0)
+			m.edge(-1)
 		} else {
-			m.move(len(m.visible) - 1)
+			m.edge(1)
 		}
 	case "G":
-		m.move(len(m.visible) - 1)
+		m.edge(1)
 	case "c":
 		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() {
 			switch tab := m.shownTab(); {

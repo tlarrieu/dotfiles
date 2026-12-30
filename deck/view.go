@@ -1639,7 +1639,7 @@ func (m *model) sectionKey(r *board.Row) string {
 	return groupNames[sectionOf(r)]
 }
 
-// sections: the stages, else the spaces (a project of mine, a team's board),
+// sections: the stages, else the spaces (a project, a team's board),
 // as linear-projects lists them.
 func (m *model) sections() []section {
 	var out []section
@@ -1947,7 +1947,7 @@ func (m *model) viewList(width int) string {
 	// The cursor's row's top: its section's header's first line, the row
 	// heading its section, else its own
 	cursorTop, blockTop := 0, -1
-	cursorEnd := -1 // its bottom, past its line: its section's done line
+	cursorEnd := -1 // to have in sight with it: the list's end
 	m.rowLines = m.rowLines[:0]
 	var headers []int
 	rowOf := map[int]int{}
@@ -1966,33 +1966,58 @@ func (m *model) viewList(width int) string {
 				}
 			}
 		}
-		done, taken := m.hiddenDone[sec.key], m.hiddenTaken[sec.key] // its closed tickets hidden, others': said so, under its rows
+		// Its closed tickets hidden, others', a project's not mine: said so in
+		// its header
+		done, taken, folded := m.hiddenDone[sec.key], m.hiddenTaken[sec.key], m.hiddenOpen[sec.key]
 		away := m.hiddenAway[sec.key]
 		if m.mode == nextMode { // not counted there
 			away = 0
 		}
-		if n == 0 && done+taken+away == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // a space: shown empty too, unfiltered
+		if n == 0 && done+taken+folded+away == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // a space: shown empty too, unfiltered
 			continue
 		}
 		if len(lines) > 0 {
 			lines = append(lines, "")
 		}
-		// On a band: glyph and name, then the count at the far right. Its
-		// name cut to fit: wrapped, the header would take two lines.
+		var told []string
+		if folded > 0 {
+			told = append(told, fmt.Sprintf("%d open", folded))
+		}
+		if done > 0 {
+			told = append(told, fmt.Sprintf("%d done", done))
+		}
+		if taken > 0 {
+			told = append(told, fmt.Sprintf("%d taken", taken))
+		}
+		on := awayLine
+		if len(told) > 0 {
+			told, on = append(told, "za: show"), doneLine
+		}
+		if away > 0 {
+			told = append(told, m.awayTold(away))
+		}
+		// On a band: glyph and name, what's hidden, then the count at the far
+		// right. Cut to fit: wrapped, the header would take two lines.
 		count := countGlyph(open) + " "
 		name := sec.name
 		if sec.glyph != "" {
 			name = sec.glyph + " " + name
 		}
 		name = cut(name, max(width-2-w(count)-1, 1))
-		gap := strings.Repeat(" ", max(width-2-w(name)-w(count), 1))
-		title := band.Bold(true).Render(name + gap + count)
+		hidden := ""
+		if room := width - 2 - w(name) - w(count) - 1; len(told) > 0 && room > 3 {
+			hidden = cut(" · "+strings.Join(told, " · "), room)
+		}
+		gap := strings.Repeat(" ", max(width-2-w(name)-w(hidden)-w(count), 1))
+		title := band.Bold(true).Render(name) + bandDim.Render(hidden+gap) + band.Bold(true).Render(count)
 		blockTop = len(lines)
 		headers = append(headers, len(lines))
+		if len(told) > 0 {
+			rowOf[len(lines)] = on
+		}
 		lines = append(lines, banded(title))
-		lines = append(lines, "")
-		if n == 0 {
-			lines = append(lines, dim.Render("  Nothing open"))
+		if n > 0 {
+			lines = append(lines, "")
 		}
 		for i, r := range m.visible {
 			if m.sectionKey(r) != sec.key {
@@ -2010,29 +2035,16 @@ func (m *model) viewList(width int) string {
 			lines = append(lines, "")
 			rowOf[len(lines)-1] = i
 		}
-		if done+taken+away > 0 {
-			if cursorLine == len(lines)-1 {
-				cursorEnd = len(lines)
-			}
-			var told []string
-			if done > 0 {
-				told = append(told, fmt.Sprintf("%d done", done))
-			}
-			if taken > 0 {
-				told = append(told, fmt.Sprintf("%d taken", taken))
-			}
-			on := awayLine
-			if len(told) > 0 {
-				told, on = append(told, "za: show"), doneLine
-			}
-			if away > 0 {
-				told = append(told, m.awayTold(away))
-			}
-			lines = append(lines, dim.Render("  "+strings.Join(told, " · ")))
-			rowOf[len(lines)-1] = on
-		}
 	}
 	switch {
+	case len(m.visible) > 0 && h >= listGapMin:
+		// The end clear of the bottom line, scrolled to with the last row:
+		// sections without one may follow, no cursor to reach them. That row
+		// still in sight, under its header
+		if m.cursor == len(m.visible)-1 {
+			cursorEnd = max(cursorEnd, min(len(lines), cursorLine+h-3))
+		}
+		lines = append(lines, "")
 	case len(m.visible) > 0:
 	case m.filter.Value() != "":
 		hint := "esc clears the filter"
@@ -2061,18 +2073,28 @@ func (m *model) viewList(width int) string {
 	// section's last row on top, headless. Past the end if need be.
 	snap := func() {
 		for _, l := range headers {
+			if l == m.offset {
+				return
+			}
 			if l > m.offset && l <= m.offset+2 && l <= cursorLine {
 				m.offset = l
+				return
 			}
 		}
 	}
-	if key != "" && key == m.pin.key && m.pin.line < h {
-		want := cursorLine - m.pin.line
+	m.listLen = len(lines)
+	if key != "" && key == m.slid {
+		m.offset = max(min(m.offset, len(lines)-h), 0)
+	} else if key != "" && key == m.pin.key && m.pin.line < h {
+		want := max(cursorLine-m.pin.line, cursorEnd-h+1)
 		m.offset = max(min(want, len(lines)-h), 0)
 		if want > m.offset { // held back by the end: snapped again, else each redraw undoes it.
 			snap()
 		}
 	} else {
+		if m.cursor == 0 && h >= listGapMin { // the sections of no row above it, as many as fit
+			cursorTop = min(cursorTop, max(cursorLine-h+2, 0))
+		}
 		if top := min(cursorTop, cursorLine-2); top < m.offset {
 			m.offset = max(top, 0)
 		}
@@ -2100,7 +2122,11 @@ func (m *model) viewList(width int) string {
 	m.shownRows = make([]int, len(lines))
 	for i := range lines {
 		m.shownRows[i] = -1
-		if r, ok := rowOf[m.offset+i]; ok && (i > 0 || sticky < 0) {
+		at := m.offset + i
+		if i == 0 && sticky >= 0 {
+			at = sticky
+		}
+		if r, ok := rowOf[at]; ok {
 			m.shownRows[i] = r
 		}
 	}
@@ -2114,7 +2140,10 @@ func (m *model) viewList(width int) string {
 	return strings.Join(lines, "\n")
 }
 
-// doneLine: in shownRows, a section's line saying its closed tickets are
+// listGapMin: a list lower than it has no line to spare under its last row
+const listGapMin = 5
+
+// doneLine: in shownRows, a section's header saying tickets of its are
 // hidden; a click shows them, as h does.
 const doneLine = -2
 

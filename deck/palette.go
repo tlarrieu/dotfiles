@@ -73,7 +73,18 @@ type palette struct {
 	found, foundHere                                                                         lipgloss.Style
 }
 
-type modeTones struct{ band, bandCap, cursorRow, frameLit lipgloss.Style }
+// bandDim: on the band, its ink faded into it: the foreground's, faded too,
+// weighs more than the title
+type modeTones struct{ band, bandDim, bandCap, cursorRow, frameLit lipgloss.Style }
+
+var bandDim lipgloss.Style
+
+func bandDimOf(band lipgloss.Style, ink, back string) lipgloss.Style {
+	if c := blend(ink, back, 0.45); c != "" {
+		return bg(back).Foreground(lipgloss.Color(c))
+	}
+	return band.Faint(true)
+}
 
 // modeColors: each mode's color, normal's the accent's; by the theme's name,
 // else the terminal's color
@@ -86,7 +97,7 @@ func useMode(mode barMode) {
 	if !ok {
 		t = modeStyles[modeNormal]
 	}
-	band, bandCap, cursorRow, frameLit = t.band, t.bandCap, t.cursorRow, t.frameLit
+	band, bandDim, bandCap, cursorRow, frameLit = t.band, t.bandDim, t.bandCap, t.cursorRow, t.frameLit
 }
 
 // barColors: the bottom line's, as my nvim's statusline has them (lualine's
@@ -114,10 +125,11 @@ var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1", stale: "3",
 func loadPalette() palette {
 	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(),
 		magenta.Faint(true), lipgloss.NewStyle(), dim, dim, "", "", nil, "", nil, defaultBar, nil, lipgloss.NewStyle(), lipgloss.NewStyle()}
-	p.modes = map[barMode]modeTones{modeNormal: {p.band, p.bandCap, p.cursorRow, p.frameLit}}
+	p.modes = map[barMode]modeTones{modeNormal: {p.band, p.band.Faint(true), p.bandCap, p.cursorRow, p.frameLit}}
 	for mode, c := range modeColors { // no theme: the terminal's color, reversed, as the accent's
 		ink := fg(c[1])
-		p.modes[mode] = modeTones{lipgloss.NewStyle().Reverse(true).Inherit(ink), ink, lipgloss.NewStyle(), ink.Faint(true)}
+		back := lipgloss.NewStyle().Reverse(true).Inherit(ink)
+		p.modes[mode] = modeTones{back, back.Faint(true), ink, lipgloss.NewStyle(), ink.Faint(true)}
 	}
 	var theme struct {
 		Accent, Band, Prompt, Code, Bg, Fg, Red, Green, Yellow, Blue, Magenta, Cyan string
@@ -156,7 +168,7 @@ func loadPalette() palette {
 	if c := blend(theme.Accent, theme.Bg, 0.6); c != "" {
 		p.frameLit = fg(c)
 	}
-	p.modes[modeNormal] = modeTones{p.band, p.bandCap, p.cursorRow, p.frameLit}
+	p.modes[modeNormal] = modeTones{p.band, bandDimOf(p.band, theme.Accent, string(soft)), p.bandCap, p.cursorRow, p.frameLit}
 	for mode, name := range modeColors {
 		c := byName[name[0]]
 		soft := blend(c, theme.Bg, 0.3)
@@ -164,7 +176,7 @@ func loadPalette() palette {
 			continue
 		}
 		t := modeTones{band: bg(soft).Foreground(lipgloss.Color(c)),
-			bandCap: fg(soft), frameLit: fg(blend(c, theme.Bg, 0.6))}
+			bandDim: bandDimOf(bg(soft).Foreground(lipgloss.Color(c)), c, soft), bandCap: fg(soft), frameLit: fg(blend(c, theme.Bg, 0.6))}
 		if row := blend(soft, theme.Bg, 0.3); row != "" {
 			t.cursorRow = bg(row)
 		}
@@ -258,6 +270,7 @@ func legible(tone, ink, bg string) string {
 // apply: on the program's goroutine only (Update), as View reads them
 func (p palette) apply() {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, copying, codeBack, codeInline = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.copying, p.codeBack, p.codeInline
+	bandDim = p.modes[modeNormal].bandDim
 	frameLit, muted, soft, past, modeStyles = p.frameLit, p.muted, p.soft, p.past, p.modes
 	pill, pillCap = p.pill, p.pillCap
 	found, foundHere = p.found, p.foundHere

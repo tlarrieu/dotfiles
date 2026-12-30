@@ -347,7 +347,7 @@ func TestNextNeedsMe(t *testing.T) {
 	}
 }
 
-// Closed tickets: hidden, each section saying how many (a click there, or
+// Closed tickets: hidden, each section's header saying how many (a click there, or
 // za: shown); za again: hidden
 func TestHideDone(t *testing.T) {
 	m, _ := demoModel(t)
@@ -388,19 +388,31 @@ func TestHideDone(t *testing.T) {
 	}
 }
 
-// The cursor on a section's last row, its done line under it: in sight too
-// (at the bottom, scrolled down to it)
-func TestDoneLineInSight(t *testing.T) {
+// What a section hides told in its header: in sight scrolled past it too, a
+// click there showing it; cut when narrow, the header a line still
+func TestHiddenToldOnTop(t *testing.T) {
 	m, _ := demoModel(t)
-	resize(m, 140, 5+1)
+	resize(m, 100, 4+1)
 	press(m, "g", "b")
-	m.cursor = 0
-	m.offset = 0
-	m.viewList(140)
+	m.move(0)
+	m.viewList(100)
 	press(m, "j", "j")
-	lines := strings.Split(ansi.Strip(m.viewList(140)), "\n")
-	if !strings.Contains(lines[len(lines)-1], "za: show") || !strings.Contains(lines[len(lines)-2], "INV-35") {
-		t.Errorf("offset %d:\n%s", m.offset, strings.Join(lines, "\n"))
+	lines := strings.Split(ansi.Strip(m.viewList(100)), "\n")
+	if m.offset == 0 || !strings.Contains(lines[0], "E-invoicing · 2 done · 1 taken · za: show") {
+		t.Fatalf("offset %d:\n%s", m.offset, strings.Join(lines, "\n"))
+	}
+	m.Update(tea.MouseMsg{X: 4, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if !m.showDone {
+		t.Error("a click there: not shown")
+	}
+	m.showDone = false
+	m.refilter()
+	for width := 12; width < 60; width++ {
+		for i, l := range strings.Split(m.viewList(width), "\n") {
+			if w(l) != width {
+				t.Fatalf("%d wide: line %d is %d", width, i, w(l))
+			}
+		}
 	}
 }
 
@@ -451,6 +463,119 @@ func TestEmptyStates(t *testing.T) {
 			t.Errorf("their glyphs not on one line:\n%s", view)
 			break
 		}
+	}
+}
+
+// Scrolled to its end, the list leaves a blank line at least over the bottom one, its
+// last row still in sight; so too as its row stays put, redrawn
+func TestListEndGap(t *testing.T) {
+	m, _ := demoModel(t)
+	for _, keys := range [][]string{{"G"}, {"g", "b", "G"}} {
+		for _, h := range []int{12, 8} {
+			resize(m, 100, h)
+			press(m, keys...)
+			for range 2 {
+				lines := strings.Split(ansi.Strip(m.viewList(100)), "\n")
+				if strings.TrimSpace(lines[len(lines)-1]) != "" {
+					t.Errorf("%v, %d high:\n%s", keys, h, strings.Join(lines, "\n"))
+				}
+				if !slices.Contains(m.shownRows, m.cursor) {
+					t.Errorf("%v, %d high: its last row out of sight", keys, h)
+				}
+			}
+			press(m, "g", "g")
+			if len(keys) > 1 {
+				press(m, "g", "b")
+			}
+		}
+	}
+}
+
+// Sections of no row last (all their tickets taken): in sight with the last
+// row, a blank line after them too
+func TestListEndRowless(t *testing.T) {
+	m, _ := demoModel(t)
+	press(m, "g", "b")
+	m.status.Spaces = append(slices.Clone(m.status.Spaces), board.Space{Key: "project:none", Name: "All taken"})
+	m.hiddenTaken["project:none"] = 9
+	resize(m, 100, 12)
+	press(m, "G")
+	for range 2 {
+		view := ansi.Strip(m.viewList(100))
+		lines := strings.Split(view, "\n")
+		if !strings.Contains(view, "9 taken") || strings.TrimSpace(lines[len(lines)-1]) != "" || !slices.Contains(m.shownRows, m.cursor) {
+			t.Errorf("got:\n%s", view)
+		}
+	}
+	for i := range 5 { // more than fit: the last row still in sight
+		m.status.Spaces = append(m.status.Spaces, board.Space{Key: "project:" + itoa(i), Name: "Empty"})
+	}
+	m.pin.key = ""
+	if m.viewList(100); !slices.Contains(m.shownRows, m.cursor) {
+		t.Error("its last row out of sight")
+	}
+}
+
+// Sections of no row first and last, more than fit: the first row shows those
+// that do; further up, the list slides to its top, then back; so too down
+func TestListSlides(t *testing.T) {
+	m, _ := demoModel(t)
+	press(m, "g", "b")
+	var before, after []board.Space
+	for i := range 6 {
+		before = append(before, board.Space{Key: "project:b" + itoa(i), Name: "Before " + itoa(i)})
+		after = append(after, board.Space{Key: "project:a" + itoa(i), Name: "After " + itoa(i)})
+	}
+	m.status.Spaces = slices.Concat(before, m.status.Spaces, after)
+	resize(m, 100, 15)
+	view := func() string { return ansi.Strip(m.viewList(100)) }
+	inSight := func() bool { view(); return slices.Contains(m.shownRows, m.cursor) }
+	wheel := func(b tea.MouseButton) func() {
+		return func() { m.Update(tea.MouseMsg{X: 5, Y: 5, Button: b, Action: tea.MouseActionPress}) }
+	}
+	key := func(keys ...string) func() { return func() { press(m, keys...) } }
+	for _, way := range []struct {
+		name     string
+		up, down func()
+	}{
+		{"k, j", key("k"), key("j")},
+		{"the wheel", wheel(tea.MouseButtonWheelUp), wheel(tea.MouseButtonWheelDown)},
+		{"ctrl+u, ctrl+d", key("ctrl+u"), key("ctrl+d")},
+		{"gg, G", key("g", "g"), key("G")},
+	} {
+		last := len(m.visible) - 1
+		m.move(last)
+		view()
+		for i := 0; i < 80 && m.cursor > 0; i++ {
+			way.up()
+			view()
+		}
+		if !inSight() || !strings.Contains(view(), "Before 5") {
+			t.Errorf("%s: the first row, those above that fit:\n%s", way.name, view())
+		}
+		for range 40 {
+			way.up()
+			view()
+		}
+		if m.offset != 0 || m.cursor != 0 || !strings.Contains(view(), "Before 0") {
+			t.Errorf("%s: not at the top:\n%s", way.name, view())
+		}
+		for range 80 {
+			way.down()
+			if view(); m.cursor > 0 && m.cursor < last && !inSight() {
+				t.Fatalf("%s: row %d out of sight", way.name, m.cursor)
+			}
+		}
+		if m.cursor != last || !strings.Contains(view(), "After 5") {
+			t.Errorf("%s: not at the end:\n%s", way.name, view())
+		}
+	}
+	press(m, "k") // back to its row before it moves
+	for i := 0; i < 40 && !inSight(); i++ {
+		press(m, "k")
+	}
+	if m.cursor != len(m.visible)-1 || !inSight() {
+		t.Errorf("k: on row %d, in sight %v", m.cursor, inSight())
 	}
 }
 
