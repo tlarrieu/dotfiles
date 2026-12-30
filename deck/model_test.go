@@ -381,8 +381,8 @@ func TestFlow(t *testing.T) {
 	}
 
 	pickKey(t, m, "agent:1")
-	press(m, "j", "t")      // local work: not checked out on this machine
-	press(m, "j", "j", "f") // past its ticket
+	press(m, "j", "t")           // local work: not checked out on this machine
+	press(m, "j", "j", "j", "f") // past an issue on the Bench, its ticket
 	want := []string{"agent-pr --send fix acme/api 4127"}
 	if strings.Join(s.ran, "|") != strings.Join(want, "|") {
 		t.Fatalf("ran %q, want %q", s.ran, want)

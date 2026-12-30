@@ -392,12 +392,13 @@ func TestChecksCancelled(t *testing.T) {
 }
 
 // A review under way (an agent on it, drafts in my pending review) goes on
-// the bench, its children with it
+// the bench, its children with it; a Sentry issue with an agent too
 func TestSectionOf(t *testing.T) {
 	review := &board.Row{Group: board.Review}
 	working := &board.Row{Group: board.Review, Agent: "running"}
 	drafted := &board.Row{Group: board.Review, Drafts: 2}
 	child := &board.Row{Group: board.Review, Child: true, Parent: working}
+	taken := &board.Row{Group: board.Errors, Bench: true}
 	issue, ticket, mine := &board.Row{Group: board.Errors}, &board.Row{Group: board.Plan}, &board.Row{Group: board.Mine}
 	for _, c := range []struct {
 		name string
@@ -405,7 +406,7 @@ func TestSectionOf(t *testing.T) {
 		want board.Group
 	}{
 		{"review", review, board.Plan}, {"agent on it", working, board.Mine}, {"drafts", drafted, board.Mine},
-		{"its child", child, board.Mine}, {"issue", issue, board.Plan}, {"ticket", ticket, board.Plan}, {"mine", mine, board.Mine},
+		{"its child", child, board.Mine}, {"issue", issue, board.Plan}, {"agent on an issue", taken, board.Mine}, {"ticket", ticket, board.Plan}, {"mine", mine, board.Mine},
 	} {
 		if got := sectionOf(c.r); got != c.want {
 			t.Errorf("%s: in %v, not %v", c.name, got, c.want)
@@ -415,9 +416,9 @@ func TestSectionOf(t *testing.T) {
 		ra, rb := listRank(a), listRank(b)
 		return ra[0] < rb[0] || ra[0] == rb[0] && ra[1] < rb[1]
 	}
-	if !before(issue, ticket) || !before(ticket, review) || !before(mine, working) {
-		t.Errorf("out of order: issue %v, ticket %v, review %v; mine %v, working %v",
-			listRank(issue), listRank(ticket), listRank(review), listRank(mine), listRank(working))
+	if !before(issue, ticket) || !before(ticket, review) || !before(mine, taken) || !before(taken, working) {
+		t.Errorf("out of order: issue %v, ticket %v, review %v; mine %v, issue taken %v, working %v",
+			listRank(issue), listRank(ticket), listRank(review), listRank(mine), listRank(taken), listRank(working))
 	}
 }
 

@@ -305,6 +305,24 @@ func TestIssues(t *testing.T) {
 	}
 }
 
+// An issue's on the Bench with an agent there, idle too; what one gone left
+// has a row of its own
+func TestIssueBench(t *testing.T) {
+	for state, want := range map[string]bool{"running": true, "attention": true, "done": true, "idle": true, "": false} {
+		in := Inputs{Now: time.Unix(1_800_000_000, 0),
+			Issues: records(issueHeader, tab("1799999000", "1", "API-1", "error", "ongoing", "-", "9", "5", "2", "1799000000", "payments", "u1", "api", "TypeError", "-", "-", "-", "-", "no")),
+			Work:   records(workHeader, tab("o/api", "/c/api", "-", "/c/api-3", "none", "0", "3", "s1", "-", "1799999000", "1/1/0"))}
+		if state != "" {
+			in.Agents = records(agentHeader, tab("1", state, "-", "s1", "api-3", "sentry:1"))
+			in.AgentFiles = map[string]source.Record{"s1": {"root": "/c/api-3"}}
+		}
+		rows := Build(in)
+		if r := find(t, rows, "sentry:1"); r.Bench != want || (len(rows) == 1) != want {
+			t.Errorf("agent %q: %v: %s", state, r.Bench, keys(rows))
+		}
+	}
+}
+
 // An agent on an issue (AGENT_PR=sentry:<id>), in its own worktree: on the
 // issue's row, not one of its own.
 func TestIssueAgent(t *testing.T) {

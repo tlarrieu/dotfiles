@@ -90,6 +90,7 @@ func (b *builder) issue(rec source.Record, parent *Row) {
 		r.Home = b.in.MainCheckout
 	}
 	places := b.places[key]
+	r.Bench = b.best[key] != "" || len(places) > 0
 	places, left := b.foldLeft(r, places)
 	r.SetLevel(level(b.best[key], b.stuckPR[key], append(left, ifs(hot[is.Substatus] && (is.Assignee == "me" || is.Assignee == ""), "hot"))...))
 	label := ""

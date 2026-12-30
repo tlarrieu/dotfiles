@@ -1668,10 +1668,12 @@ func topOf(r *board.Row) *board.Row {
 }
 
 // sectionOf: Sentry's issues and reviews in the inbox, with Plan's tickets;
-// a review under way on the bench. A child: its topmost parent's.
+// those under way on the bench. A child: its topmost parent's.
 func sectionOf(r *board.Row) board.Group {
 	r = topOf(r)
 	switch {
+	case r.Group == board.Errors && r.Bench:
+		return board.Mine
 	case r.Group == board.Errors:
 		return board.Plan
 	case r.Group == board.Review && (r.Agent != "" || r.Drafts > 0 || r.Bench):
@@ -1683,14 +1685,17 @@ func sectionOf(r *board.Row) board.Group {
 }
 
 // listRank: the order within a section. In the inbox: Sentry's issues,
-// tickets, then reviews. On the bench: my work, then reviews.
+// tickets, then reviews. On the bench: my work, Sentry's issues, then reviews.
 func listRank(r *board.Row) [2]int {
-	g := topOf(r).Group
-	kind := int(g)
-	if g == board.Errors {
+	section, g := sectionOf(r), topOf(r).Group
+	kind := 2 * int(g)
+	switch {
+	case g == board.Errors && section == board.Mine:
+		kind = 2*int(board.Mine) + 1
+	case g == board.Errors:
 		kind = -1
 	}
-	return [2]int{int(sectionOf(r)), kind}
+	return [2]int{int(section), kind}
 }
 
 // prFace: a pull request's face: what matters most about it as the glyph (its

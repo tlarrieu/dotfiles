@@ -130,7 +130,7 @@ type Row struct {
 	Leaving       time.Duration // just reviewed, asked no more: its row's time left. 0: listed
 	Asked         string        // someone else's: my review asked, by name (archive.Me) or of a team of mine (archive.Team); "": not
 	Approved      bool          // by me
-	Bench         bool          // it: reviewed from the bench, kept there
+	Bench         bool          // it: reviewed from the bench, kept there; an issue: an agent's on it
 	Closed        bool          // a pull request of mine closed from deck, until its rerun drops it
 	Space         string
 	Merge         *Merge

@@ -24,7 +24,7 @@ func TestScrollBackToHeaders(t *testing.T) {
 	m.View() // scrolled down (the offset moves as the list draws)
 	press(m, "g", "g")
 	lines := strings.Split(ansi.Strip(m.viewList(120)), "\n")
-	if !strings.Contains(lines[0], "Inbox") || !strings.Contains(lines[2], "RoundingError: cannot round a negative total") {
+	if !strings.Contains(lines[0], "Inbox") || !strings.Contains(lines[2], "RateLimitError: Too many requests") {
 		t.Errorf("top:\n%s", strings.Join(lines[:3], "\n"))
 	}
 }

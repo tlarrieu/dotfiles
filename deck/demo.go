@@ -167,7 +167,7 @@ func demoRows(now time.Time) ([]*board.Row, map[string]*detail) {
 	rows[2].Parent = rows[1]
 	for _, r := range rows {
 		if r.Key == "sentry:101" {
-			r.Session, r.Agent, r.Tended = "3", "done", true
+			r.Session, r.Agent, r.Tended, r.Bench = "3", "done", true, true
 		}
 	}
 	for i, r := range rows {
