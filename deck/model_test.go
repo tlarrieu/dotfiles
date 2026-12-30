@@ -1750,8 +1750,12 @@ func TestRequestReviews(t *testing.T) {
 	if got := s.last(s.called); got != "github_request_reviews acme/api 4127 team:platform,user:zoe user:bob" {
 		t.Fatalf("not requested: %q", s.called)
 	}
-	if !strings.Contains(s.last(s.told), "#4127: review requested from") {
-		t.Errorf("note %q", s.last(s.told))
+	if got := s.last(s.told); !strings.HasSuffix(got, "#4127: review requested from Platform, Zoé Far") { // those added alone
+		t.Errorf("note %q", got)
+	}
+	press(m, "a", "down", "down", "tab", "enter")
+	if got := s.last(s.told); !strings.HasSuffix(got, "#4127: review no longer requested from Bob") {
+		t.Errorf("one removed: note %q", got)
 	}
 	n := len(s.called)
 	press(m, "a", "enter")

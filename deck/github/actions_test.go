@@ -338,3 +338,20 @@ func TestSubmitReviewPushed(t *testing.T) {
 		t.Errorf("a comment: %v", err)
 	}
 }
+
+// Names as people typed them: the spaces around them dropped
+func TestPeopleNames(t *testing.T) {
+	c := fake(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/graphql" {
+			fmt.Fprint(w, `{"login": "me1", "name": "Me"}`)
+			return
+		}
+		fmt.Fprint(w, `{"data": {"organization": {"teams": {"nodes": [{"slug": "core", "name": "Core", "members": {"totalCount": 2,
+			"nodes": [{"login": "ada", "name": "Ada Far "}, {"login": "bea", "name": " "}]}}]}}}}`)
+	})
+	got, err := c.People(context.Background(), "o", true, nil)
+	want := []string{"team\tcore\tCore\tmine\t-", "user\tme1\tMe\tme\t-", "user\tada\tAda Far\tteammate\t-", "user\tbea\tbea\tteammate\t-"}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%q %v", got, err)
+	}
+}

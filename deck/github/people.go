@@ -80,7 +80,7 @@ func (c *Client) People(ctx context.Context, org string, mine bool, bots []strin
 			}
 		}
 	}
-	named := func(name *string, id string) string { return cmp.Or(Deref(name), id) }
+	named := func(name *string, id string) string { return cmp.Or(strings.TrimSpace(Deref(name)), id) }
 	var out, rest []string
 	for _, t := range teams {
 		line := jq.TSV("team", t.Slug, named(t.Name, t.Slug), "mine", "-")

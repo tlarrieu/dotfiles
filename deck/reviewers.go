@@ -142,22 +142,22 @@ func (m *model) openReviewers(r *board.Row, lines, now []string) {
 	}
 	number := strconv.Itoa(r.Number)
 	m.picker = newPicker(r, headed("reviewers on ", rowRef(r)), items, true, func(chosen []pickItem) tea.Cmd {
-		var to, names, added, removed []string
+		var to, names, added, removed, dropped []string
 		for _, it := range chosen {
-			to, names = append(to, it.value), append(names, it.label)
+			to = append(to, it.value)
 			if !slices.Contains(now, it.value) {
-				added = append(added, it.value)
+				added, names = append(added, it.value), append(names, it.label)
 			}
 		}
-		for _, id := range now {
-			if !slices.Contains(to, id) {
-				removed = append(removed, id)
+		for _, it := range items {
+			if slices.Contains(now, it.value) && !slices.Contains(to, it.value) {
+				removed, dropped = append(removed, it.value), append(dropped, it.label)
 			}
 		}
 		if len(added) == 0 && len(removed) == 0 {
 			return nil
 		}
-		done := "review requested from no one"
+		done := "review no longer requested from " + strings.Join(dropped, ", ")
 		if len(names) > 0 {
 			done = "review requested from " + strings.Join(names, ", ")
 		}
