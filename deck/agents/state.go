@@ -66,7 +66,7 @@ type Told struct {
 	Turn                                              bool
 	Subagent                                          string
 	SubagentDone                                      bool
-	Shown                                             bool   // done, under my eyes: seen
+	Shown                                             bool   // done, under my eyes: seen; asking: no notification
 	Row                                               string // the row it was started for: a ticket's, or when nothing it works on tells it; "": none
 	Started                                           string // when it did, one resumed ("": now, or as told before)
 	Quiet                                             bool   // told before: no notification, no sound
@@ -249,6 +249,9 @@ func Tell(t Told, errs io.Writer) int {
 	}
 	switch state {
 	case "attention":
+		if t.Shown {
+			return 0
+		}
 		notify(session, h, "normal", name(project, pr, h, transcript), cmp.Or(message, "Needs your attention"))
 	case "done":
 		if watching {

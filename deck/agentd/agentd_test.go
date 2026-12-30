@@ -304,6 +304,12 @@ func TestSeen(t *testing.T) {
 	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "y"})
 	upTo(t, c, State, "done")
 	w.until("idle, under my eyes", func() bool { return w.listed() == "idle project" })
+	w.ask(ask, Request{Do: "prompt", Agent: id, Prompt: "!make it"}) // asking, in sight too
+	upTo(t, c, State, "attention")
+	w.until("listed asking", func() bool { return w.listed() == "attention project" })
+	w.ask(ask, Request{Do: "answer", Agent: id, Asked: "ask-1", Decision: []byte(`{"behavior":"allow"}`)})
+	upTo(t, c, State, "done")
+	w.until("idle again", func() bool { return w.listed() == "idle project" })
 	if w.told("notify-send") {
 		t.Errorf("told, under my eyes: %s", w.called())
 	}
