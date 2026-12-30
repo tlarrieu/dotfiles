@@ -182,8 +182,8 @@ func TestTicketCode(t *testing.T) {
 	s.replies["work_pending"] = "# base whole"
 	m.diffs[pendingKey(dir)].stale()
 	drain(m, m.fetchDetails())
-	if m.codeShown(r) || !strings.Contains(m.noTab(r, tabDiff), "on its pull requests") {
-		t.Errorf("on its pull request: tabs %v, %q", m.tabOrder(r), m.noTab(r, tabDiff))
+	if m.codeShown(r) {
+		t.Errorf("on its pull request: tabs %v", m.tabOrder(r))
 	}
 	if !slices.Contains(m.tabOrder(pr), tabDiff) {
 		t.Errorf("the pull request's: tabs %v", m.tabOrder(pr))

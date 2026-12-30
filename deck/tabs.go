@@ -171,7 +171,6 @@ func (m *model) showTabKind(t int) {
 			t = tabJobs
 		}
 	} else if !slices.Contains(m.tabOrder(r), t) {
-		m.say("%s", m.noTab(r, t))
 		return
 	}
 	if m.detailShown() && m.shownTab() == t {
@@ -196,37 +195,4 @@ func mainName(r *board.Row) string {
 		return "Project"
 	}
 	return tabNames[tabMain]
-}
-
-func (m *model) noTab(r *board.Row, t int) string {
-	switch t {
-	case tabAgent:
-		return "No Agent tab: no agent on it"
-	case tabPending:
-		return "No Pending tab: nothing waiting to be pushed"
-	case tabActivity:
-		if r.Issue != nil {
-			return "No Activity tab on a Sentry issue"
-		}
-		if r.Head != nil {
-			return "No Activity tab on a team"
-		}
-		return "No Activity tab on local work"
-	case tabMain:
-		return "No " + mainName(r) + " tab on local work"
-	}
-	// Code: always there for a pull request; for work, as codeShown has it.
-	switch d := m.diffs[diffKey(r)]; {
-	case !workDiff(r):
-		return "No Code tab: no work checked out for it"
-	case m.pendingAwaited(r) || d == nil:
-		return "No Code tab yet: its changes are being fetched"
-	case m.pendingShown(r):
-		if p := m.pendingOf(r); p != nil && p.whole {
-			return "No Code tab: all of it in Pending"
-		}
-	case r.Ticket != nil && len(d.files)+d.left > 0:
-		return "No Code tab: all of it on its pull requests"
-	}
-	return "No Code tab: nothing changed there"
 }

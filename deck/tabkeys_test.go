@@ -35,16 +35,16 @@ func TestTabKeys(t *testing.T) {
 	}
 }
 
-// Asked for a tab the row lacks: nothing moves, and why is said.
+// Asked for a tab the row lacks: nothing moves, nothing is said.
 func TestTabKeyMissing(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "local:1")
 	tab := m.shownTab()
-	for key, want := range map[string]string{"2": "No Activity tab on local work", "1": "No Overview tab on local work", "$": "No Agent tab"} {
+	for _, key := range []string{"1", "2", "$"} {
 		m.note = ""
 		press(m, key)
-		if m.shownTab() != tab || !strings.Contains(m.note, want) {
-			t.Errorf("%s: tab %d (was %d), told %q, want %q", key, m.shownTab(), tab, m.note, want)
+		if m.shownTab() != tab || m.note != "" {
+			t.Errorf("%s: tab %d (was %d), told %q", key, m.shownTab(), tab, m.note)
 		}
 	}
 }
