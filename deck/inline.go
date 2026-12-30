@@ -294,7 +294,7 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 	d, ok := m.drafts[r.Session]
 	text := strings.TrimRight(d.Text, " \n")
 	if !ok || strings.TrimSpace(text) == "" {
-		return m.contextEdge(cardBox([]string{faint.Render(gAgents + "  ")}, width), r.Session, width, cardLine)
+		return m.contextEdge(cardBox([]string{faint.Render(gAgents + "  ")}, width), r.Session, width, cardLine, muted)
 	}
 	glyph, edge := gAgents+"  ", cardLine
 	if cmd, bash := strings.CutPrefix(text, "!"); bash {
@@ -310,17 +310,18 @@ func (m *model) agentBox(r *board.Row, width int) []string {
 			lines = append(lines, faint.Render(lead)+strings.TrimRight(part, " "))
 		}
 	}
-	return m.contextEdge(cardBoxIn(lines, width, edge), r.Session, width, edge)
+	return m.contextEdge(cardBoxIn(lines, width, edge), r.Session, width, edge, muted)
 }
 
 func (m *model) promptCard(a *ask, width int) []string {
 	a.input.SetWidth(max(width-4, 1))
 	a.fit()
 	a.styleCursor()
+	edge := muted
 	if a.bash {
-		return m.contextEdge(cardBoxIn(a.inputLines(), width, accent), a.session, width, accent)
+		edge = boxLit
 	}
-	return m.contextEdge(cardBox(a.inputLines(), width), a.session, width, cardLine)
+	return m.contextEdge(cardBoxIn(a.inputLines(), width, edge), a.session, width, edge, cardLine) // the border lit: the gauge a gap in it
 }
 
 // promptPop: the skills listed, over the transcript above.

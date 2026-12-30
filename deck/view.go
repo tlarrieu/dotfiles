@@ -1532,12 +1532,12 @@ func cardBox(lines []string, width int) []string { return cardBoxIn(lines, width
 // borders take a color alone)
 func cardBoxIn(lines []string, width int, line lipgloss.Style) []string {
 	inner := max(width-2, 1)
-	var rules []int
+	rules := map[int]string{}
 	cells := map[int][]int{}
 	padded := make([]string, len(lines))
 	for i, l := range lines {
-		if l == cardRule {
-			rules, l = append(rules, i), ""
+		if label, ok := strings.CutPrefix(l, cardRule); ok {
+			rules[i], l = label, ""
 		}
 		if parts := strings.Split(l, cardCell); len(parts) > 1 {
 			// Its edges' columns, from the right: a space each side of
@@ -1576,7 +1576,11 @@ func cardBoxIn(lines []string, width int, line lipgloss.Style) []string {
 		out = append(out, line.Render("│")+l+line.Render("│"))
 	}
 	out = append(out, edge("╰", "", "╯", nil))
-	for _, i := range rules {
+	for i, label := range rules {
+		if label = cut(label, inner-2); label != "" {
+			out[i+1] = line.Render("├─") + label + line.Render(strings.Repeat("─", inner-1-w(label))+"┤")
+			continue
+		}
 		out[i+1] = line.Render("├" + strings.Repeat("─", inner) + "┤")
 	}
 	for i, at := range cells {
@@ -1598,6 +1602,7 @@ func cardBoxIn(lines []string, width int, line lipgloss.Style) []string {
 
 const cardCell = "\x00cell"
 
+// cardRule: a line across the card; what follows it, if any, its label
 const cardRule = "\x00rule"
 
 // dimmed: s faint throughout, its styled parts too. They reset it as they

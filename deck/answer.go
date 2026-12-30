@@ -39,17 +39,66 @@ type question struct {
 	MultiSelect      bool `json:"multiSelect"`
 }
 
-// answering: the card I'm in: step, its question; sel, the choice under the
-// cursor; ticked, a multi choice's; typing: text, for the choice taken.
+// answering: the card I'm in: step, its question (past the last: my answers,
+// to send); typing: text, for the choice taken.
 type answering struct {
 	session, id string
-	step, sel   int
-	ticked      map[int]bool
-	answers     map[string]string
+	step        int
+	*reply      // the step's
+	replies     []reply
 	typing      bool
 	text        textarea.Model
 	fitted      string
 	back        bool // opened in a narrow window: the details full, the list again after
+}
+
+// reply: a question's, kept as I move to another: sel, the choice under the
+// cursor; ticked, those taken (one at most, but for a multi choice's); other,
+// typed.
+type reply struct {
+	sel    int
+	ticked map[int]bool
+	other  string
+}
+
+func newAnswering(session string, r *agentRequest) *answering {
+	a := &answering{session: session, id: r.ID}
+	steps := 1
+	if n := len(r.questions()); n > 1 {
+		steps = n + 1
+	}
+	for range steps {
+		a.replies = append(a.replies, reply{ticked: map[int]bool{}})
+	}
+	a.goTo(0)
+	return a
+}
+
+func (a *answering) goTo(step int) {
+	a.step = min(max(step, 0), len(a.replies)-1)
+	a.reply, a.typing = &a.replies[a.step], false
+}
+
+// asked: the step's question (nil: not one)
+func (a *answering) asked(r *agentRequest) *question {
+	if qs := r.questions(); a.step < len(qs) {
+		return &qs[a.step]
+	}
+	return nil
+}
+
+// answer: "": none yet
+func (p *reply) answer(q question) string {
+	var out []string
+	for i, o := range q.Options {
+		if p.ticked[i] {
+			out = append(out, o.Label)
+		}
+	}
+	if p.other != "" {
+		out = append(out, p.other)
+	}
+	return strings.Join(out, ", ")
 }
 
 func requestsDir() string { return filepath.Join(filepath.Dir(source.AgentsDir()), "agent-requests") }
@@ -101,7 +150,10 @@ func (m *model) choices(r *agentRequest, a *answering) []choice {
 		if len(qs) == 0 {
 			return nil
 		}
-		q := qs[min(a.step, len(qs)-1)]
+		q := a.asked(r)
+		if q == nil {
+			return []choice{{"Send these answers", ""}}
+		}
 		var out []choice
 		for _, o := range q.Options {
 			out = append(out, choice{o.Label, ""})
@@ -145,8 +197,15 @@ func ruleText(raw json.RawMessage) string {
 	return strings.Join(out, ", ")
 }
 
+func (m *model) answeringOf(session string, r *agentRequest) *answering {
+	if a := m.left[session]; a != nil && a.id == r.ID {
+		return a
+	}
+	return newAnswering(session, r)
+}
+
 func (m *model) openAnswer(session string, r *agentRequest) {
-	m.answer = &answering{session: session, id: r.ID, ticked: map[int]bool{}, answers: map[string]string{}}
+	m.answer = m.answeringOf(session, r)
 	if !m.detailShown() {
 		m.detailFull, m.answer.back = true, true
 	}
@@ -191,13 +250,13 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 		a.sel = min(a.sel+1, len(cs)-1)
 	case "up", "k", "ctrl+p":
 		a.sel = max(a.sel-1, 0)
+	case "right", "tab":
+		a.goTo(a.step + 1)
+	case "left", "shift+tab":
+		a.goTo(a.step - 1)
 	case " ", "space":
-		if qs := r.questions(); len(qs) > 0 && qs[a.step].MultiSelect && cs[a.sel].typing == "" {
-			if a.ticked[a.sel] { // none ticked: the one under the cursor
-				delete(a.ticked, a.sel)
-			} else {
-				a.ticked[a.sel] = true
-			}
+		if q := a.asked(r); q != nil && q.MultiSelect && cs[a.sel].typing == "" {
+			a.tick()
 		}
 	case "h":
 		m.toggleTools()
@@ -206,25 +265,38 @@ func (m *model) answerKey(msg tea.KeyMsg) tea.Cmd {
 	case "enter":
 		return m.choose(r, a, cs)
 	default:
-		if n := int(k[0] - '1'); len(k) == 1 && n >= 0 && n < len(cs) {
+		if n := pickDigit(k); n >= 0 && n < len(cs) {
 			a.sel = n
+			if q := a.asked(r); q != nil && q.MultiSelect && cs[n].typing == "" {
+				a.tick()
+				return nil
+			}
 			return m.choose(r, a, cs)
 		}
 	}
 	return nil
 }
 
+func (p *reply) tick() {
+	if p.ticked[p.sel] {
+		delete(p.ticked, p.sel)
+	} else {
+		p.ticked[p.sel] = true
+	}
+}
+
 func (m *model) choose(r *agentRequest, a *answering, cs []choice) tea.Cmd {
 	c := cs[a.sel]
 	if c.typing != "" {
 		a.typing, a.text, a.fitted = true, promptInput(c.typing), ""
+		a.text.SetValue(a.other)
 		return a.text.Focus()
 	}
 	return m.take(r, a, c, "")
 }
 
-// take: text is what was typed for c. A question's answer is written once all
-// of them are answered.
+// take: text is what was typed for c. Several questions' answers are sent from
+// the step past the last, once all are answered.
 func (m *model) take(r *agentRequest, a *answering, c choice, text string) tea.Cmd {
 	var decision map[string]any
 	switch r.Tool {
@@ -238,28 +310,39 @@ func (m *model) take(r *agentRequest, a *answering, c choice, text string) tea.C
 		}
 	case "AskUserQuestion":
 		qs := r.questions()
-		q := qs[a.step]
-		answer := c.label
-		if c.typing != "" {
-			answer = text
-		}
-		if q.MultiSelect && c.typing == "" {
-			var picked []string
-			for i, o := range q.Options {
-				if a.ticked[i] || i == a.sel && len(a.ticked) == 0 {
-					picked = append(picked, o.Label)
+		if q := a.asked(r); q != nil {
+			switch {
+			case c.typing != "":
+				a.other = text
+				if text == "" { // Other dropped
+					a.typing = false
+					return nil
 				}
+				if !q.MultiSelect {
+					clear(a.ticked)
+				}
+			case !q.MultiSelect:
+				a.ticked, a.other = map[int]bool{a.sel: true}, ""
+			case a.answer(*q) == "": // none ticked: the one under the cursor
+				a.ticked[a.sel] = true
 			}
-			answer = strings.Join(picked, ", ")
+			if len(qs) > 1 {
+				a.goTo(a.step + 1)
+				return nil
+			}
 		}
-		a.answers[q.Question] = answer
-		if a.step+1 < len(qs) {
-			a.step, a.sel, a.ticked, a.typing = a.step+1, 0, map[int]bool{}, false
-			return nil
+		answers := map[string]string{}
+		for i, q := range qs {
+			answer := a.replies[i].answer(q)
+			if answer == "" {
+				a.goTo(i)
+				return nil
+			}
+			answers[q.Question] = answer
 		}
 		var in map[string]any
 		_ = json.Unmarshal(r.Input, &in)
-		in["answers"] = a.answers
+		in["answers"] = answers
 		decision = map[string]any{"behavior": "allow", "updatedInput": in}
 	default:
 		switch {
@@ -305,10 +388,15 @@ func (m *model) gotAnswerSent(msg answerSentMsg) {
 }
 
 func (m *model) leaveAnswer() {
-	if m.answer != nil && m.answer.back {
+	a := m.answer
+	if a == nil {
+		return
+	}
+	if a.back {
 		m.detailFull = false
 	}
-	m.answer = nil
+	a.back, a.typing = false, false
+	m.left[a.session], m.answer = a, nil
 }
 
 func deny(message string) map[string]any {
@@ -335,9 +423,9 @@ func (m *model) requestCard(session string, width int) []string {
 		a = nil
 	}
 	var lines []string
-	step := &answering{ticked: map[int]bool{}}
-	if a != nil {
-		step = a
+	step := a
+	if a == nil {
+		step = m.answeringOf(session, r)
 	}
 	switch r.Tool {
 	case "ExitPlanMode":
@@ -350,7 +438,19 @@ func (m *model) requestCard(session string, width int) []string {
 		if len(qs) == 0 {
 			return nil
 		}
-		q := qs[min(step.step, len(qs)-1)]
+		q := step.asked(r)
+		if q == nil {
+			lines = append(lines, dim.Render("Your answers"))
+			for i, q := range qs {
+				lines = append(lines, wrap(q.Question, inner, bold)...)
+				if answer := step.replies[i].answer(q); answer != "" {
+					lines = append(lines, wrap(answer, inner, plain())...)
+				} else {
+					lines = append(lines, yellow.Render(cut("not answered yet", inner)))
+				}
+			}
+			break
+		}
 		head := q.Header
 		if len(qs) > 1 {
 			head = fmt.Sprintf("%s · %d/%d", head, step.step+1, len(qs))
@@ -367,29 +467,46 @@ func (m *model) requestCard(session string, width int) []string {
 			lines = append(lines, dim.Render("  h to show it whole"))
 		}
 	}
-	lines = append(lines, cardRule)
 	cs := m.choices(r, step)
-	qs := r.questions()
+	q := step.asked(r)
+	edge := accent.Faint(true) // waiting on me: its border in the accent
+	if a != nil {
+		edge = boxLit
+	}
+	several := ""
+	if q != nil && q.MultiSelect {
+		several = " " + pickSeveral(edge) + " "
+	}
+	lines = append(lines, cardRule+several)
 	for i, c := range cs {
-		label := fmt.Sprintf("%d. %s", i+1, c.label)
-		if len(qs) > 0 && qs[step.step].MultiSelect && c.typing == "" {
-			mark := "[ ] "
-			if step.ticked[i] {
-				mark = "[x] "
+		on := a != nil && i == a.sel
+		multi, taken, note := false, false, ""
+		if q != nil {
+			multi = q.MultiSelect
+			taken = step.ticked[i] || c.typing != "" && step.other != ""
+			if i < len(q.Options) {
+				note = q.Options[i].Description
+			} else {
+				note = strings.Join(strings.Fields(step.other), " ")
 			}
-			label = fmt.Sprintf("%d. %s%s", i+1, mark, c.label)
-		}
-		if len(qs) > 0 && i < len(qs[step.step].Options) {
-			if d := qs[step.step].Options[i].Description; d != "" {
-				label += dim.Render("  " + d)
+			if taken && !multi {
+				note = strings.TrimSpace("now  " + note)
 			}
 		}
-		line := cut(label, inner)
-		if a != nil && i == a.sel {
-			line = shade(accent.Render(cut(label, inner)), inner, cursorRow)
+		head := pickNumber(i) + pickMark(multi, taken, on)
+		label := cut(c.label, max(inner-w(head), 1))
+		if on {
+			label = accent.Render(label)
 		}
-		if a != nil && a.typing && i == a.sel {
-			lines = append(lines, a.field(label, line, inner)...)
+		line := head + label
+		if note != "" {
+			line = cut(line+dim.Render("  "+note), inner)
+		}
+		if on || multi && taken {
+			line = shade(line, inner, cursorRow)
+		}
+		if on && a.typing {
+			lines = append(lines, a.field(head+label, line, inner)...)
 			continue
 		}
 		lines = append(lines, line)
@@ -410,24 +527,24 @@ func (m *model) requestCard(session string, width int) []string {
 		}
 		lines[0] = cut(lines[0]+dim.Render(hint), inner)
 	}
-	return cardBoxIn(lines, width, accent.Faint(true)) // waiting on me: its border in the accent
+	return cardBoxIn(lines, width, edge)
 }
 
 // fieldRoom: the least cells to type in after a choice's label
 const fieldRoom = 20
 
-// field: a choice being typed: after its label, or under it (line: as drawn)
+// field: a choice being typed: after its label (styled), or under it (line: as drawn)
 // where that leaves too little room
 func (a *answering) field(label, line string, inner int) []string {
 	lead := label + "  "
 	after := inner-w(lead) >= max(fieldRoom, w(a.text.Placeholder)+1)
-	indent := 3 // past the number
+	indent := 4 // past the number and the hexagon
 	if after {
 		indent = w(lead)
 	}
 	a.text.SetPromptFunc(indent, func(i int) string {
 		if after && i == 0 {
-			return accent.Render(lead)
+			return lead
 		}
 		return strings.Repeat(" ", indent)
 	})
@@ -581,9 +698,12 @@ func (m *model) answerKeys() [][2]string {
 	}
 	keys := [][2]string{{"↑/↓", "choose"}, {"1-9", "pick"}, {"enter", "take it"}}
 	if r := m.requests[a.session]; r != nil {
-		if qs := r.questions(); a.step < len(qs) && qs[a.step].MultiSelect {
-			keys = append(keys, [2]string{"space", "tick (several)"})
+		if q := a.asked(r); q != nil && q.MultiSelect {
+			keys = [][2]string{{"↑/↓", "choose"}, {"1-9/space", "tick (several)"}, {"enter", "take them"}}
 		}
+	}
+	if len(a.replies) > 1 {
+		keys = append(keys, [2]string{"←/→", "previous, next question"})
 	}
 	return append(keys, [2]string{"esc", "leave it pending"})
 }

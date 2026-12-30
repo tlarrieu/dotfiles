@@ -90,6 +90,7 @@ func TestPickerClickMulti(t *testing.T) {
 		t.Fatalf("no picker: %q", m.note)
 	}
 	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagonChecked+" Bob"))
+	wantIn(t, screen(m), "reviewers on acme/api#4127 · pick several")
 	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagon+" robo"))
 	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagon+" Invoicing"))
 	mouse(m, tea.MouseButtonLeft, screenRow(m, gHexagonChecked+" Invoicing"))
@@ -116,6 +117,9 @@ func TestPickerCount(t *testing.T) {
 		return out
 	}
 	m.picker = newPicker(nil, "x: pick", items(pickerRows), false, nil)
+	if view := ansi.Strip(m.viewPicker(120)); strings.Contains(view, "pick several") {
+		t.Errorf("a single picker told as a multi one:\n%s", view)
+	}
 	if view := ansi.Strip(m.viewPicker(120)); strings.Contains(view, " / ") {
 		t.Errorf("a count, all of them in sight:\n%s", view)
 	}

@@ -31,8 +31,8 @@ func (m *model) contextUsed(session string) (percent int, ok bool) {
 }
 
 // contextEdge: card, its top border the gauge; as it is when nothing's told
-// or too narrow for one.
-func (m *model) contextEdge(card []string, session string, width int, edge lipgloss.Style) []string {
+// or too narrow for one. full: the share used, to stand out against edge.
+func (m *model) contextEdge(card []string, session string, width int, edge, full lipgloss.Style) []string {
 	percent, ok := m.contextUsed(session)
 	label := fmt.Sprintf(" %d%% ", percent)
 	left := (width - 2 - w(label)) / 2
@@ -40,7 +40,7 @@ func (m *model) contextEdge(card []string, session string, width int, edge lipgl
 	if !ok || left < 5 {
 		return card
 	}
-	full, told := plain(), dim // as thick as the border: its color alone tells it
+	told := dim // as thick as the border: its color alone tells it
 	switch {
 	case percent >= contextHot:
 		full, told = red, red.Faint(true)

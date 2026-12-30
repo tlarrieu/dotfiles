@@ -31,6 +31,10 @@ var pill, pillCap lipgloss.Style
 // background; brighter, it outshone what it frames, fainter, it faded
 var frameLit lipgloss.Style
 
+// boxLit: the border of a request's card I'm in, the accent at 60%: told from
+// the faint one of a card waiting on me, quieter than what's in it
+var boxLit lipgloss.Style
+
 // muted: text of less weight, not dimmed all the way (faint fades it whole)
 var muted lipgloss.Style
 
@@ -70,7 +74,7 @@ type palette struct {
 	fadeTones                                                                                map[int]string
 	bar                                                                                      barColors
 	modes                                                                                    map[barMode]modeTones
-	found, foundHere                                                                         lipgloss.Style
+	found, foundHere, boxLit                                                                 lipgloss.Style
 }
 
 // bandDim: on the band, its ink faded into it: the foreground's, faded too,
@@ -144,7 +148,7 @@ var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1", stale: "3",
 
 func loadPalette() palette {
 	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(),
-		magenta.Faint(true), lipgloss.NewStyle(), dim, dim, "", "", nil, "", nil, defaultBar, nil, lipgloss.NewStyle(), lipgloss.NewStyle()}
+		magenta.Faint(true), lipgloss.NewStyle(), dim, dim, "", "", nil, "", nil, defaultBar, nil, lipgloss.NewStyle(), lipgloss.NewStyle(), magenta}
 	p.modes = map[barMode]modeTones{modeNormal: {p.band, p.band.Faint(true), p.bandCap, p.cursorRow, p.frameLit, bandOnOf("5", "0")}}
 	for mode, c := range modeColors { // no theme: the terminal's color, reversed, as the accent's
 		ink := fg(c[1])
@@ -171,6 +175,7 @@ func loadPalette() palette {
 	byName := map[string]string{"green": theme.Green, "magenta": theme.Magenta, "cyan": theme.Cyan, "blue": theme.Blue}
 	soft := lipgloss.Color(cmp.Or(theme.Band, theme.Accent))
 	p.accent = fg(theme.Accent)
+	p.boxLit = fg(cmp.Or(blend(theme.Accent, theme.Bg, 0.6), theme.Accent))
 	p.band = lipgloss.NewStyle().Background(soft).Foreground(lipgloss.Color(theme.Accent))
 	p.bandCap = lipgloss.NewStyle().Foreground(soft)
 	p.match = lipgloss.NewStyle().Background(soft)
@@ -293,7 +298,7 @@ func (p palette) apply() {
 	bandDim, bandLit = p.modes[modeNormal].bandDim, p.modes[modeNormal].on
 	frameLit, muted, soft, past, modeStyles = p.frameLit, p.muted, p.soft, p.past, p.modes
 	pill, pillCap = p.pill, p.pillCap
-	found, foundHere = p.found, p.foundHere
+	found, foundHere, boxLit = p.found, p.foundHere, p.boxLit
 	glowFrom, glowTo, glowTones = p.glowFrom, p.glowTo, p.glowTones
 	fadeBg, fadeTones = p.fadeBg, p.fadeTones
 	barTones = p.bar

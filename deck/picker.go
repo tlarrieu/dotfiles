@@ -104,6 +104,36 @@ func pickDigit(k string) int {
 	return slices.IndexFunc(pickDigits, func(d pickDigitKey) bool { return k == d.digit || k == d.bepo })
 }
 
+// pickNumber: before the k-th item (two cells wide: its space styled with it)
+func pickNumber(k int) string {
+	if k >= len(pickDigits) {
+		return "  "
+	}
+	return dim.Render(pickDigits[k].glyph + " ")
+}
+
+// pickMark: an item's hexagon; on: under the cursor
+func pickMark(multi, checked, on bool) string {
+	switch {
+	case multi && checked:
+		return accent.Render(gHexagonChecked + " ")
+	case !multi && on:
+		return accent.Render(gHexagonOn + " ")
+	}
+	return dim.Render(gHexagon + " ")
+}
+
+// pickSeveral: tells a multi choice from a single one, which has none
+func pickSeveral(style lipgloss.Style) string { return style.Bold(true).Render("pick several") }
+
+// several: after a multi picker's title
+func (p *picker) several() string {
+	if !p.multi {
+		return ""
+	}
+	return dim.Render(" · ") + pickSeveral(boxLit)
+}
+
 const pickerMax = 100
 
 const pickerMin = 50
@@ -111,7 +141,7 @@ const pickerMin = 50
 const pickerRows = 10
 
 func (p *picker) size() {
-	n := max(w(p.title), w(promptLead(gTelescope)+p.count(len(p.items))+" "), w("  Nothing matches"))
+	n := max(w(p.title)+w(p.several()), w(promptLead(gTelescope)+p.count(len(p.items))+" "), w("  Nothing matches"))
 	var groups []string
 	rare := 0
 	for _, it := range p.items {
@@ -327,7 +357,8 @@ func (m *model) viewPicker(width int) string {
 	if count != "" {
 		head += strings.Repeat(" ", max(inner+1-w(head)-w(count), 0)) + count
 	}
-	title := cut(p.title, inner)
+	several := p.several()
+	title := cut(p.title, max(inner-w(several), 1)) + several
 	title = strings.Repeat(" ", (inner-w(title))/2) + title
 	lines := []string{head, title}
 	top := len(lines)
@@ -354,15 +385,9 @@ func (m *model) viewPicker(width int) string {
 			lines = append(lines, dim.Bold(true).Render(it.group))
 		}
 		group = it.group
-		head := dim.Render(gHexagon + " ")
-		switch {
-		case p.multi && it.checked:
-			head = accent.Render(gHexagonChecked + " ")
-		case !p.multi && k == p.sel:
-			head = accent.Render(gHexagonOn + " ")
-		}
+		head := pickMark(p.multi, it.checked, k == p.sel)
 		if p.small {
-			head = dim.Render(pickDigits[k].glyph+" ") + head // two cells wide: its space styled with it
+			head = pickNumber(k) + head
 		}
 		if it.off {
 			head += dim.Render(ansi.Strip(it.glyph))

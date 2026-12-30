@@ -179,6 +179,8 @@ type model struct {
 	requests map[string]*agentRequest
 	answer   *answering
 	answered map[string]string
+	// cards left, by session: gone back to where I was, while it asks the same
+	left map[string]*answering
 	// When each tracker was last rerun for a row behind its details: once a
 	// minute at most
 	caughtUp map[string]time.Time
@@ -378,7 +380,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		now: now, details: map[string]*detail{}, sigs: map[string]string{}, flash: map[string]time.Time{}, spawns: map[string]time.Time{}, spawnsBelow: map[string]time.Time{}, spawnPrompts: map[string]string{},
 		logs: map[string]*agentLog{}, reading: map[string]bool{}, crews: map[string]transcript.Crew{}, crewsOf: map[string]*transcript.Crews{}, fetching: map[string]bool{},
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
-		requests: map[string]*agentRequest{}, answered: map[string]string{},
+		requests: map[string]*agentRequest{}, left: map[string]*answering{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
 		tickets: map[string]*ticketDetail{}, projects: map[string]*projectDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, hiddenOpen: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
 		act: spawn, sh: helper, refresh: refreshTrackers, reload: func() tea.Msg { return nil }, login: portalLogin, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess,

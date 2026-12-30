@@ -62,7 +62,7 @@ func TestContextEdge(t *testing.T) {
 	}
 }
 
-// Lit in the text's color, then yellow, then red as context fills; the rest
+// Lit in the color given, then yellow, then red as context fills; the rest
 // is the border's.
 func TestContextColor(t *testing.T) {
 	m, _ := demoModel(t)
@@ -71,7 +71,7 @@ func TestContextColor(t *testing.T) {
 	for _, c := range []struct {
 		tokens, left, right int
 		lit, told           lipgloss.Style
-	}{{1, 1, 1, plain(), dim}, {50, 8, 9, plain(), dim}, {74, 12, 13, plain(), dim}, {75, 12, 13, yellow, yellow.Faint(true)},
+	}{{1, 1, 1, blue, dim}, {50, 8, 9, blue, dim}, {74, 12, 13, blue, dim}, {75, 12, 13, yellow, yellow.Faint(true)},
 		{89, 14, 15, yellow, yellow.Faint(true)}, {90, 14, 15, red, red.Faint(true)}, {100, 16, 16, red, red.Faint(true)}} {
 		m.running = map[string]wire.Info{"s": {Tokens: c.tokens, Window: 100}}
 		label := " " + itoa(c.tokens) + "% "
@@ -79,8 +79,29 @@ func TestContextColor(t *testing.T) {
 		right := 38 - len(label) - left
 		want := cyan.Render("╭"+strings.Repeat("─", left-c.left)) + line(c.lit, c.left) + c.told.Render(label) + line(c.lit, c.right) +
 			cyan.Render(strings.Repeat("─", right-c.right)+"╮")
-		if got := m.contextEdge([]string{""}, "s", 40, cyan)[0]; got != want {
+		if got := m.contextEdge([]string{""}, "s", 40, cyan, blue)[0]; got != want {
 			t.Errorf("%d%%:\n%q\nwant\n%q", c.tokens, got, want)
 		}
 	}
+}
+
+// The gauge and the border swap shades once I'm in the box
+func TestContextFocus(t *testing.T) {
+	colorsOn(t, termenv.TrueColor)
+	wasMuted, wasLine := muted, cardLine
+	t.Cleanup(func() { muted, cardLine = wasMuted, wasLine })
+	muted, cardLine = fg("#111111"), fg("#222222")
+	m, _ := demoModel(t)
+	resize(m, 160, 50)
+	pick(t, m, "api")
+	m.running = map[string]wire.Info{m.selected().Session: {Tokens: 50, Window: 100}}
+	drawn := func(card []string, edge, gauge lipgloss.Style) {
+		t.Helper()
+		if want := edge.Render("╭"+strings.Repeat("─", 8)) + gauge.Render(strings.Repeat("─", 8)); !strings.HasPrefix(card[0], want) {
+			t.Errorf("%q, want %q…", card[0], want)
+		}
+	}
+	drawn(m.agentBox(m.selected(), 40), cardLine, muted)
+	press(m, "i")
+	drawn(m.promptCard(m.ask, 40), muted, cardLine)
 }

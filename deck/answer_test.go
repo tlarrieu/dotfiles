@@ -50,6 +50,11 @@ func answered(t *testing.T) map[string]any {
 	return out.Decision
 }
 
+// choiceRow: a card's choice, as a small picker's
+func choiceRow(n int, mark, label string) string {
+	return pickDigits[n-1].glyph + " " + mark + " " + label
+}
+
 func asJSON(v any) string { b, _ := json.Marshal(v); return string(b) }
 
 const bashAsk = `{"id":"p1","tool":"Bash","input":{"command":"curl -sI https://example.com","description":"Fetch its headers"},` +
@@ -60,8 +65,8 @@ const bashAsk = `{"id":"p1","tool":"Bash","input":{"command":"curl -sI https://e
 func TestAnswerPermission(t *testing.T) {
 	m := answerModel(t, bashAsk)
 	v := screen(m)
-	wantIn(t, v, "Wants to use Bash", "curl -sI https://example.com", "Fetch its headers", "1. Yes",
-		"2. Yes, and don't ask again for Bash(curl -sI https://example.com)", "3. No, and tell it what to do instead", "i to answer it")
+	wantIn(t, v, "Wants to use Bash", "curl -sI https://example.com", "Fetch its headers", choiceRow(1, gHexagon, "Yes"),
+		choiceRow(2, gHexagon, "Yes, and don't ask again for Bash(curl -sI https://example.com)"), choiceRow(3, gHexagon, "No, and tell it what to do instead"), "i to answer it")
 	lipgloss.SetColorProfile(termenv.ANSI) // its border in the accent, faint (waiting on me)
 	card, want := m.requestCard("1", 60), accent.Faint(true).Render("╭")
 	lipgloss.SetColorProfile(termenv.Ascii)
@@ -108,6 +113,47 @@ func TestAnswerPermission(t *testing.T) {
 	}
 }
 
+// The box I'm in: its border stronger than out of it, a request's and the
+// prompt's
+func TestBoxLit(t *testing.T) {
+	colorsOn(t, termenv.TrueColor)
+	wasLit, wasMuted := boxLit, muted
+	t.Cleanup(func() { boxLit, muted = wasLit, wasMuted })
+	boxLit, muted = fg("#111111"), fg("#222222")
+	corner := func(card []string, style lipgloss.Style) {
+		t.Helper()
+		if want := strings.TrimSuffix(style.Render("╭"), "\x1b[0m"); !strings.HasPrefix(card[0], want) {
+			t.Errorf("its border: %q, want %q…", card[0], want)
+		}
+	}
+	m := answerModel(t, bashAsk)
+	corner(m.requestCard("1", 60), accent.Faint(true))
+	press(m, "i")
+	corner(m.requestCard("1", 60), fg("#111111"))
+	press(m, "esc")
+	corner(m.requestCard("1", 60), accent.Faint(true))
+
+	several := func(style lipgloss.Style) {
+		t.Helper()
+		if card := strings.Join(m.requestCard("1", 60), "\n"); !strings.Contains(card, style.Bold(true).Render("pick several")) {
+			t.Errorf("its label not as its border:\n%q", card)
+		}
+	}
+	m.requests["1"] = &agentRequest{ID: "p1", Tool: "AskUserQuestion", Input: json.RawMessage(
+		`{"questions":[{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"}]}]}`)}
+	several(accent.Faint(true))
+	press(m, "i")
+	several(fg("#111111"))
+	press(m, "esc")
+
+	m.gotRequest("1", nil)
+	corner(m.agentBox(m.selected(), 60), cardLine)
+	press(m, "i")
+	corner(m.promptCard(m.ask, 60), fg("#222222"))
+	m.ask.bash = true
+	corner(m.promptCard(m.ask, 60), fg("#111111"))
+}
+
 // Questions: one at a time, a choice each (several, ticked, for a multi one),
 // Other typed; sent once all are answered
 func TestAnswerQuestions(t *testing.T) {
@@ -116,16 +162,18 @@ func TestAnswerQuestions(t *testing.T) {
 		`{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"},{"label":"Y"},{"label":"Z"}]},`+
 		`{"question":"Anything else?","header":"Free","options":[{"label":"No"}]}]}}`)
 	if v := screen(m); !strings.Contains(v, "Pick · 1/3") || !strings.Contains(v, "Which one?") ||
-		!strings.Contains(v, "1. A  first") || !strings.Contains(v, "3. Other") {
+		!strings.Contains(v, choiceRow(1, gHexagon, "A  first")) || !strings.Contains(v, choiceRow(3, gHexagon, "Other")) {
 		t.Fatalf("its first question:\n%s", v)
 	}
 	press(m, "i", "2")
-	if v := screen(m); !strings.Contains(v, "Many · 2/3") || !strings.Contains(v, "[ ] X") {
+	if v := screen(m); !strings.Contains(v, "Many · 2/3") || !strings.Contains(v, choiceRow(1, gHexagon, "X")) {
 		t.Fatalf("its second:\n%s", v)
 	}
 	press(m, " ", "j", "j", " ", "enter")
 	press(m, "j", "enter")
 	typed(m, "all good")
+	press(m, "enter")
+	wantIn(t, screen(m), "Your answers", "X, Z", "all good", choiceRow(1, gHexagonOn, "Send these answers"))
 	press(m, "enter")
 	d := answered(t)
 	in, _ := d["updatedInput"].(map[string]any)
@@ -158,7 +206,7 @@ func TestAnswerField(t *testing.T) {
 		before, _, _ := strings.Cut(ansi.Strip(lineOf(text)), text)
 		return ansi.StringWidth(before)
 	}
-	if l := lineOf("3. Other  your answer"); !regexp.MustCompile(`\x1b\[2(;[0-9;]+)?my`).MatchString(l) || strings.Contains(l, "\x1b[7") {
+	if l := lineOf(choiceRow(3, gHexagonOn, "Other  your answer")); !regexp.MustCompile(`\x1b\[2(;[0-9;]+)?my`).MatchString(l) || strings.Contains(l, "\x1b[7") {
 		t.Errorf("its first letter: %q", l)
 	}
 	at := col("your answer")
@@ -167,19 +215,19 @@ func TestAnswerField(t *testing.T) {
 	}
 	typed(m, "hey")
 	press(m, "home")
-	if l := lineOf("3. Other  hey"); strings.Contains(l, "\x1b[2mh") {
+	if l := lineOf(choiceRow(3, gHexagonOn, "Other  hey")); strings.Contains(l, "\x1b[2mh") {
 		t.Errorf("typed: %q", l)
 	}
 	press(m, "end")
 	typed(m, strings.Repeat(" word", 20)+" last")
-	lineOf("3. Other  hey word")
+	lineOf(choiceRow(3, gHexagonOn, "Other  hey word"))
 	if l := ansi.Strip(lineOf("last")); strings.Contains(l, "Other") || !strings.HasPrefix(ansi.Cut(l, at, at+4), "word") {
 		t.Errorf("its second line, not under the first:\n%s", screen(m))
 	}
 
 	a := &answering{text: promptInput("your answer")}
 	a.text.Focus()
-	if got := ansi.Strip(strings.Join(a.field("3. Other", "3. Other", 20), "\n")); !strings.HasPrefix(got, "3. Other\n   your answer") {
+	if got := ansi.Strip(strings.Join(a.field("Its other choice", "Its other choice", 20), "\n")); !strings.HasPrefix(got, "Its other choice\n    your answer") {
 		t.Errorf("no room after it: %q", got)
 	}
 }
@@ -210,7 +258,7 @@ func TestAnswerPlan(t *testing.T) {
 	plan := `{"id":"p1","tool":"ExitPlanMode","input":{"plan":"## Plan\n\n- fix the clamp"}}`
 	m := answerModel(t, plan)
 	if v := screen(m); !strings.Contains(v, "Ready to code? Its plan") || !strings.Contains(v, "fix the clamp") ||
-		!strings.Contains(v, "1. Yes, and auto-accept edits") {
+		!strings.Contains(v, choiceRow(1, gHexagon, "Yes, and auto-accept edits")) {
 		t.Fatalf("its plan:\n%s", v)
 	}
 	press(m, "i", "1")
@@ -300,6 +348,98 @@ func TestAnswerUntick(t *testing.T) {
 	if got := asJSON(in["answers"]); got != `{"Which ones?":"Y"}` {
 		t.Errorf("answers: %s", got)
 	}
+}
+
+// bépo's unshifted number row, as the digits: a multi question's boxes ticked,
+// another's choice taken
+func TestAnswerBepo(t *testing.T) {
+	m := answerModel(t, `{"id":"p1","tool":"AskUserQuestion","input":{"questions":[`+
+		`{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"},{"label":"Y"},{"label":"Z"}]},`+
+		`{"question":"Which one?","header":"Pick","options":[{"label":"A"},{"label":"B"}]}]}}`)
+	press(m, "i", `"`, "«", "»", "2")
+	wantIn(t, screen(m), "Many · 1/2", choiceRow(1, gHexagonChecked, "X"), choiceRow(2, gHexagon, "Y"), choiceRow(3, gHexagonChecked, "Z"))
+	press(m, "(") // Other: beside those ticked
+	typed(m, "W")
+	press(m, "enter", "«", "enter")
+	in, _ := answered(t)["updatedInput"].(map[string]any)
+	if got := asJSON(in["answers"]); got != `{"Which one?":"B","Which ones?":"X, Z, W"}` {
+		t.Errorf("answers: %s", got)
+	}
+}
+
+// A multi question told by its rule's label; a single one's plain
+func TestAnswerSeveral(t *testing.T) {
+	m := answerModel(t, `{"id":"p1","tool":"AskUserQuestion","input":{"questions":[`+
+		`{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"},{"label":"Y"}]},`+
+		`{"question":"Which one?","header":"Pick","options":[{"label":"A"},{"label":"B"}]}]}}`)
+	rule := func(want string) {
+		t.Helper()
+		card := m.requestCard("1", 60)
+		for _, l := range card {
+			if ansi.StringWidth(l) != 60 {
+				t.Errorf("not as wide as the card: %q", l)
+			}
+		}
+		wantIn(t, plainText(card), want)
+	}
+	rule("├─ pick several ───")
+	press(m, "i", "1", "2")
+	rule("├─ pick several ───")
+	press(m, "right")
+	rule("├" + strings.Repeat("─", 58) + "┤")
+	m.requestCard("1", 5) // no room for the label
+}
+
+// Back to a question answered: its answer kept, changed; none sent while one
+// isn't answered
+func TestAnswerBack(t *testing.T) {
+	m := answerModel(t, `{"id":"p1","tool":"AskUserQuestion","input":{"questions":[`+
+		`{"question":"Which one?","header":"Pick","options":[{"label":"A"},{"label":"B"}]},`+
+		`{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"},{"label":"Y"}]}]}}`)
+	press(m, "i", "left", "1", "right")
+	wantIn(t, screen(m), "Your answers", "not answered yet")
+	press(m, "enter")
+	wantIn(t, screen(m), "Many · 2/2")
+	press(m, "1", "enter", "left", "left")
+	wantIn(t, screen(m), "Pick · 1/2", choiceRow(1, gHexagonOn, "A  now"))
+	press(m, "3")
+	typed(m, "C")
+	press(m, "enter")
+	wantIn(t, screen(m), choiceRow(1, gHexagonChecked, "X"))
+	press(m, "2", "shift+tab")
+	wantIn(t, screen(m), choiceRow(3, gHexagonOn, "Other  now  C"))
+	press(m, "3")
+	typed(m, "D")
+	press(m, "enter", "tab")
+	wantIn(t, screen(m), "Your answers", "CD", "X, Y")
+	press(m, "1")
+	in, _ := answered(t)["updatedInput"].(map[string]any)
+	if got := asJSON(in["answers"]); got != `{"Which one?":"CD","Which ones?":"X, Y"}` {
+		t.Errorf("answers: %s", got)
+	}
+}
+
+// esc: back later on the same question, its answers kept; another request starts
+// anew
+func TestAnswerLeft(t *testing.T) {
+	ask := `{"id":"p1","tool":"AskUserQuestion","input":{"questions":[` +
+		`{"question":"Which one?","header":"Pick","options":[{"label":"A"},{"label":"B"}]},` +
+		`{"question":"Which ones?","header":"Many","multiSelect":true,"options":[{"label":"X"},{"label":"Y"}]}]}}`
+	m := answerModel(t, ask)
+	press(m, "i", "2", "2", "esc")
+	wantIn(t, screen(m), "Many · 2/2 · i to answer it", choiceRow(2, gHexagonChecked, "Y"))
+	press(m, "i")
+	wantIn(t, screen(m), "Many · 2/2", choiceRow(2, gHexagonChecked, "Y"))
+	press(m, "enter", "enter")
+	in, _ := answered(t)["updatedInput"].(map[string]any)
+	if got := asJSON(in["answers"]); got != `{"Which one?":"B","Which ones?":"Y"}` {
+		t.Errorf("answers: %s", got)
+	}
+	var next agentRequest
+	_ = json.Unmarshal([]byte(strings.Replace(ask, "p1", "p2", 1)), &next)
+	m.gotRequest("1", &next)
+	press(m, "i")
+	wantIn(t, screen(m), "Pick · 1/2")
 }
 
 // Questions asked without any: nothing to choose (its terminal answers it), esc
