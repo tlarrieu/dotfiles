@@ -67,6 +67,9 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		}
 		return m.agentPR(r, r.Task, "--send")
 	case "x":
+		if r.Tip != "" {
+			return m.deleteBranch(r)
+		}
 		return m.stop(r)
 	case "i":
 		if q := m.requests[r.Session]; r.Session != "" && q != nil && m.answered[r.Session] != q.ID {
@@ -78,6 +81,23 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		}
 		return m.prompt(r)
 	}
+	return nil
+}
+
+// deleteBranch: a backup's, of commits never pushed
+func (m *model) deleteBranch(r *board.Row) tea.Cmd {
+	branch, tip := r.Branch, r.Tip
+	lines := []string{"Its changes were redone on the branch it backs up."}
+	if !r.Redone {
+		lines = []string{fmt.Sprintf("Not all of its changes were redone on the branch it backs up, and %d of its commits were never pushed.", r.Ahead)}
+	}
+	back := "git branch " + branch + " " + tip[:min(12, len(tip))]
+	m.confirm = &confirm{about: syncKey(r), title: headed("delete branch ", branch), lines: append(lines, "To bring it back: "+back), yes: "Delete it",
+		onYes: func() tea.Cmd {
+			return m.change(r, branch, "deleted ("+back+" brings it back)", "not deleted", []string{"local-work"}, func(r *board.Row) {
+				r.Title, r.Tip, r.Redone, r.Ahead, r.Unpushed, r.NeedsMe, r.Faded = branch+" (deleted)", "", false, 0, false, false, true
+			}, "work_delete_branch", r.Home, branch, tip)
+		}}
 	return nil
 }
 

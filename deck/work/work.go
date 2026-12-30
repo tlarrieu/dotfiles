@@ -224,6 +224,19 @@ func Pending(ctx context.Context, dir string, prs ...string) (string, error) {
 	return out, err
 }
 
+// DeleteBranch: refused when it's no longer at tip, or checked out somewhere
+func DeleteBranch(ctx context.Context, dir, branch, tip string) error {
+	at, err := git(ctx, 0, dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch)
+	if err != nil {
+		return errors.New("no such branch")
+	}
+	if at = strings.TrimSpace(at); at != tip {
+		return errors.New("it moved since, to " + at[:12])
+	}
+	_, err = git(ctx, 0, dir, "branch", "--quiet", "-D", "--", branch)
+	return err
+}
+
 // untracked: dir's files untracked, as added, one unified diff
 func untracked(ctx context.Context, dir string) string {
 	var out strings.Builder

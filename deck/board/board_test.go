@@ -19,7 +19,7 @@ func records(header string, lines ...string) []source.Record {
 
 const mineHeader = "kind\trepo\tnumber\tposition\tstate\ttime\tadditions\tdeletions\tauto\turl\tqueue_url\ttitle\tenqueued_at\tci\treview\tthreads\tcomments\tbranch\tqueue_ci\tqueue_commit\thead\tteams\tteam_approved"
 const reviewHeader = "at\trepo\tnumber\tauthor\tadditions\tdeletions\turl\ttitle\tci\tthreads\tcomments\tteam\tposition"
-const workHeader = "repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime\tlines"
+const workHeader = "repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime\tlines\tof\ttip\tredone"
 const agentHeader = "started\tstate\tsince\tsession\tproject\tpr"
 
 func tab(fields ...string) string { return strings.Join(fields, "\t") }
@@ -146,6 +146,43 @@ func TestPlaces(t *testing.T) {
 	}
 	if !rows[1].NeedsMe || rows[1].URL != "u" || rows[1].Parent != rows[0] {
 		t.Errorf("place: %+v", rows[1])
+	}
+}
+
+// A backup of a pull request's branch: under it, unless checked out
+func TestPlacesBackup(t *testing.T) {
+	build := func(worktree, of string) []*Row {
+		return Build(Inputs{
+			Now:  time.Unix(1_800_000_000, 0),
+			Mine: records(mineHeader, tab("other", "o/api", "10", "-", "DRAFT", "1", "1", "0", "-", "u", "q", "T", "-", "SUCCESS", "DRAFT", "0", "0", "b10", "-", "-", "h", "yes", "-")),
+			Work: records(workHeader, tab("o/api", "/c/api", "backup", worktree, "none", "1", "0", "-", "-", "1799999000", "-", of)),
+		})
+	}
+	rows := build("-", "other b10")
+	if len(rows) != 2 || !rows[1].Child || rows[1].Parent != rows[0] || rows[1].Group != rows[0].Group || rows[1].Ahead != 1 ||
+		!rows[1].Backup || rows[1].URL != "" || rows[1].Task != "" ||
+		rows[1].Title != "backup (checked out nowhere)" {
+		t.Errorf("under its pull request: %s", keys(rows))
+	}
+	for _, c := range [][2]string{{"-", "-"}, {"-", "other"}, {"/c/api-2", "b10"}} {
+		if r := find(t, build(c[0], c[1]), "local:/c/api:backup:"+c[0]); r.Child {
+			t.Errorf("%v: under a pull request", c)
+		}
+	}
+}
+
+// Redone: told to delete, its pull request listed or not
+func TestLeftover(t *testing.T) {
+	for _, pr := range []string{"b10", "other"} {
+		rows := Build(Inputs{
+			Now:  time.Unix(1_800_000_000, 0),
+			Mine: records(mineHeader, tab("other", "o/api", "10", "-", "DRAFT", "1", "1", "0", "-", "u", "q", "T", "-", "SUCCESS", "DRAFT", "0", "0", pr, "-", "-", "h", "yes", "-")),
+			Work: records(workHeader, tab("o/api", "/c/api", "backup", "-", "none", "1", "0", "-", "-", "1799999000", "-", "b10", "abc", "yes")),
+		})
+		i := slices.IndexFunc(rows, func(r *Row) bool { return r.Branch == "backup" })
+		if i < 0 || !rows[i].Redone || rows[i].Tip != "abc" || rows[i].Title != "backup (leftover backup)" || rows[i].Child != (pr == "b10") {
+			t.Errorf("%s: %s", pr, keys(rows))
+		}
 	}
 }
 

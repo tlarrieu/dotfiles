@@ -115,6 +115,7 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gDraftComment", gDraftComment, 0xEA73},
 		{"gMain", gMain, 0xEC43},
 		{"gUnpushed", gUnpushed, 0xF011D},
+		{"gLeftover", gLeftover, 0xF0A7A},
 		{"gChangesLocal", gChangesLocal, 0xF0D13},
 		{"gAgentRunning", gAgentRunning, 0xF16A3},
 		{"gAgentDone", gAgentDone, 0xF1719},

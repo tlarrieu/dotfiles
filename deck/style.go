@@ -58,6 +58,7 @@ const (
 	gAnnotation     = "" // cod note: my note on a row
 	gMain           = ""
 	gUnpushed       = "󰄝"
+	gLeftover       = "󰩺" // md trash can outline: a backup branch no longer needed
 	gChangesLocal   = "󰴓"
 	gAgentRunning   = "󱚣"
 	gAgentDone      = "󱜙"

@@ -155,6 +155,62 @@ func TestLocalWorkBranches(t *testing.T) {
 	w.lists("one squashed since", w.run("squashed"), branchState, "ahead yes 1", "alone none 1", "gone gone 1", "told yes 0")
 }
 
+// A branch made to keep another's commits before it's rewritten: told whose
+func TestLocalWorkSplit(t *testing.T) {
+	w := newLocalWorld(t)
+	split := []string{"branch", "of"}
+	w.branch("feature", true)
+	w.git(w.clone, "checkout", "-q", "feature")
+	w.commit(w.clone, "wip", "x\n")
+	w.git(w.clone, "branch", "-q", "backup")
+	w.git(w.clone, "reset", "-q", "--hard", "origin/main")
+	w.commit(w.clone, "redone", "x\n")
+	w.git(w.clone, "push", "-qf", "origin", "feature")
+	w.git(w.clone, "checkout", "-q", "main")
+	w.branch("alone", false)
+	w.lists("split", w.run("split"), split, "alone -", "backup feature", "feature -")
+
+	w.git(w.clone, "checkout", "-q", "backup")
+	w.commit(w.clone, "later", "x\n")
+	w.git(w.clone, "checkout", "-q", "main")
+	w.lists("committed to since", w.run("since"), split, "alone -", "backup feature", "feature -")
+}
+
+// A backup whose changes are on its branch again: one to delete
+func TestLocalWorkRedone(t *testing.T) {
+	w := newLocalWorld(t)
+	redone := []string{"branch", "redone"}
+	w.git(w.clone, "checkout", "-qb", "feature")
+	w.commit(w.clone, "one", "1\n")
+	w.commit(w.clone, "two", "2\n")
+	w.git(w.clone, "branch", "-q", "backup")
+	w.git(w.clone, "checkout", "-q", "main")
+	w.commit(w.clone, "base", "x\n") // else the same commits again, to the hash
+	w.git(w.clone, "push", "-q", "origin", "main")
+	w.git(w.clone, "checkout", "-qB", "feature", "main")
+	w.commit(w.clone, "one", "1\n")
+	w.git(w.clone, "push", "-qu", "origin", "feature")
+	w.lists("a part of it", w.run("part"), redone, "backup -", "feature -")
+
+	w.commit(w.clone, "two", "2\n")
+	w.lists("each commit", w.run("each"), redone, "backup yes", "feature -")
+
+	w.git(w.clone, "reset", "-q", "--soft", "main")
+	w.git(w.clone, "commit", "-qm", "squashed")
+	w.git(w.clone, "push", "-qf", "origin", "feature")
+	w.lists("squashed", w.run("squashed"), redone, "backup yes", "feature -")
+
+	write(t, filepath.Join(w.clone, "two"), "3\n")
+	w.git(w.clone, "commit", "-qa", "--amend", "--no-edit")
+	w.git(w.clone, "push", "-qf", "origin", "feature")
+	w.lists("amended since it was pushed", w.run("amended"), redone, "backup yes", "feature -")
+
+	w.git(w.clone, "checkout", "-q", "backup")
+	w.commit(w.clone, "three", "3\n")
+	w.git(w.clone, "checkout", "-q", "main")
+	w.lists("more in it since", w.run("more"), redone, "backup -", "feature -")
+}
+
 // Squashed after another change beside its own: its diff's context isn't the
 // merge's. Looked for from where it was last, too
 func TestLocalWorkSquashedLater(t *testing.T) {

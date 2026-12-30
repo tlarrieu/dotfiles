@@ -108,7 +108,7 @@ func (m *model) barKind() string {
 		return cmp.Or(faces[board.TicketFace(r.Ticket)].glyph, gTicketTodo) + " linear" // its status's glyph
 	case r.Head != nil:
 		return gProject + " linear"
-	case r.Child && !prRow(r):
+	case r.Child && !r.Backup && !prRow(r):
 		return gWorktree + " checkout"
 	case r.Stage == board.StAgent:
 		return gAgents + " agent"

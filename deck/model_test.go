@@ -2899,6 +2899,68 @@ func TestTranscriptCards(t *testing.T) {
 	}
 }
 
+// A backup under a pull request: none of its tabs, nor its number
+func TestBackupNoTabs(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "api-4")
+	r := m.selected()
+	if len(m.tabPriority(r)) == 0 {
+		t.Fatal("a checkout: no tabs")
+	}
+	r.Backup, r.Dir, r.At, r.Session, r.Agent, r.Task, r.URL = true, "", "", "", "", "", ""
+	if tabs := m.tabPriority(r); len(tabs) != 0 || m.shownTab() != -1 {
+		t.Errorf("tabs %v, shown %d", tabs, m.shownTab())
+	}
+	n := len(s.ran)
+	press(m, "p")
+	if len(s.ran) != n {
+		t.Errorf("p: ran %q", s.ran[n:])
+	}
+	if v := m.View(); !strings.Contains(v, gLocal+" branch") {
+		t.Error("not told as a branch")
+	}
+}
+
+// x deletes a backup, once confirmed: told at once, back should it fail
+func TestDeleteBackup(t *testing.T) {
+	m, s := demoModel(t)
+	resize(m, 160, 50)
+	pick(t, m, "api-4")
+	r := m.selected()
+	r.Backup, r.Redone, r.Tip, r.Branch, r.Home, r.Ahead = true, true, "0123456789abcdef", "tl/backup", "/c/api", 1
+	r.Session, r.Agent, r.Title = "", "", "tl/backup (leftover backup)"
+	if got := m.marks(r, false, plainly, 0); !strings.Contains(got, gLeftover) || strings.Contains(got, gUnpushed) {
+		t.Errorf("marks %q", got)
+	}
+	press(m, "x")
+	if m.confirm == nil || !strings.Contains(m.View(), "were redone") || strings.Contains(m.View(), "Not all") {
+		t.Fatalf("not asked:\n%s", m.View())
+	}
+	press(m, "n")
+	if s.lastOf("work_delete_branch") != "" {
+		t.Fatal("deleted unasked")
+	}
+	s.replies["work_delete_branch"] = "!it moved since"
+	press(m, "x", "y")
+	if r = m.selected(); len(s.failed) == 0 || !r.Redone || r.Tip == "" {
+		t.Errorf("failed: told %q, row %+v", s.failed, r)
+	}
+	r.Redone = false
+	press(m, "x")
+	if !strings.Contains(m.View(), "Not all") {
+		t.Error("not warned")
+	}
+	delete(s.replies, "work_delete_branch")
+	cmd := m.confirm.onYes()
+	if r = m.selected(); r.Title != "tl/backup (deleted)" || r.Tip != "" {
+		t.Errorf("not at once: %+v", r)
+	}
+	msgsOf(cmd)
+	if got := s.lastOf("work_delete_branch"); got != "work_delete_branch /c/api tl/backup 0123456789abcdef" {
+		t.Errorf("ran %q", got)
+	}
+}
+
 // p on my pull request: its agent pushes and resolves what it addressed; on
 // someone else's, or with nothing to commit or push, nothing runs.
 func TestPushFor(t *testing.T) {

@@ -126,6 +126,9 @@ type Row struct {
 	At            string // agent-pr --in
 	Home          string // where a new agent starts, without a pull request
 	Unpushed      bool
+	Tip           string // a branch x deletes: the commit it's at
+	Redone        bool   // its commits redone on the branch it was split from: to delete
+	Backup        bool   // a branch split from its parent's: nothing of the pull request's applies to it
 	Draft         bool
 	Leaving       time.Duration // just reviewed, asked no more: its row's time left. 0: listed
 	Asked         string        // someone else's: my review asked, by name (archive.Me) or of a team of mine (archive.Team); "": not
@@ -195,11 +198,13 @@ type work struct {
 	agent                                   string
 	time                                    string
 	lines                                   Lines
+	of, tip                                 string
+	redone                                  bool
 }
 
 func workOf(r source.Record) work {
 	return work{r.Get("repo"), r.Get("clone"), r.Get("branch"), r.Get("worktree"), r.Get("upstream"),
-		num(r.Get("ahead")), num(r.Get("changes")), r.Get("agent"), r.Get("time"), linesOf(r.Get("lines"))}
+		num(r.Get("ahead")), num(r.Get("changes")), r.Get("agent"), r.Get("time"), linesOf(r.Get("lines")), r.Get("of"), dash(r.Get("tip")), r.Get("redone") == "yes"}
 }
 
 // said: a record's, as Row's: 0 is its never
@@ -350,6 +355,17 @@ func (b *builder) mainAgent() string {
 	return agent
 }
 
+// splitOff: the pull request whose head branch w was split from, a backup of
+// it; "": none
+func splitOff(w work, headOf map[string]string) string {
+	for _, branch := range strings.Fields(w.of) {
+		if pr := headOf[w.repo+"#"+branch]; pr != "" {
+			return pr
+		}
+	}
+	return ""
+}
+
 func (b *builder) findLocalWork() {
 	in := b.in
 	b.headsAt, b.places = map[string]work{}, map[string][]work{}
@@ -386,6 +402,9 @@ func (b *builder) findLocalWork() {
 		case w.agent != "-" && b.agentPRs[w.agent] != "" && listed[b.agentPRs[w.agent]]:
 			pr = b.agentPRs[w.agent]
 			b.places[pr] = append(b.places[pr], w)
+		case w.worktree == "-" && splitOff(w, headOf) != "": // checked out, it'd pass for the pull request's checkout
+			pr = splitOff(w, headOf)
+			b.places[pr] = append(b.places[pr], w)
 		default:
 			b.localWork = append(b.localWork, w)
 			continue
@@ -394,7 +413,7 @@ func (b *builder) findLocalWork() {
 		placed[w.worktree] = w.worktree != "-"
 	}
 	if pr := headOf[in.MainRepo+"#"+in.MainBranch]; in.MainBranch != "" && pr != "" && !placed[in.MainCheckout] {
-		b.headsAt[pr] = work{in.MainRepo, in.MainCheckout, in.MainBranch, in.MainCheckout, "-", 0, 0, cmp.Or(mainAgent, "-"), "-", Lines{}}
+		b.headsAt[pr] = work{in.MainRepo, in.MainCheckout, in.MainBranch, in.MainCheckout, "-", 0, 0, cmp.Or(mainAgent, "-"), "-", Lines{}, "-", "", false}
 		placed[in.MainCheckout] = true
 		placed[mainAgent] = mainAgent != ""
 	}
@@ -410,7 +429,7 @@ func (b *builder) findLocalWork() {
 			continue
 		}
 		repo, _, _ := strings.Cut(pr, "#")
-		w := work{repo, filepath.Dir(wt.Common), cmp.Or(wt.Branch, "-"), root, "-", 0, 0, s, "-", Lines{}}
+		w := work{repo, filepath.Dir(wt.Common), cmp.Or(wt.Branch, "-"), root, "-", 0, 0, s, "-", Lines{}, "-", "", false}
 		// Its head branch checked out nowhere, as local-work's cache lagging
 		// tells it: the agent's worktree has it now.
 		if h, held := b.headsAt[pr]; wt.Branch != "" && wt.Branch == branchOf[pr] && (!held || h.worktree == "-") {
@@ -817,6 +836,9 @@ func workTitle(w work, child bool) string {
 	if w.branch == "-" {
 		title = "detached HEAD"
 	}
+	if w.redone && w.worktree == "-" {
+		return title + " (leftover backup)"
+	}
 	if child && w.worktree == "-" {
 		title += " (checked out nowhere)"
 	}
@@ -837,6 +859,9 @@ func (b *builder) workRow(w work, parent *Row) *Row {
 		r.Dir = w.worktree
 		r.Main = b.onMain(w.worktree)
 		r.Pinned = r.Main
+	}
+	if r.Redone = w.redone && w.worktree == "-"; r.Redone {
+		r.Tip = w.tip
 	}
 	r.Unpushed = w.branch != "-" && w.ahead > 0
 	r.SetLevel(level(state, w.agent != "-" && b.stuck[w.agent], w.left(state)...))
@@ -886,8 +911,12 @@ func (b *builder) addPlaces(parent *Row, pr string) {
 		r := b.workRow(w, parent)
 		r.Key = parent.Key + ":" + w.worktree + ":" + w.branch
 		r.Child, r.Parent, r.Group, r.Stage = true, parent, parent.Group, parent.Stage
-		r.URL, r.QueueURL, r.Task, r.Merge, r.Number = parent.URL, parent.QueueURL, parent.Task, parent.Merge, 0
 		r.At = r.Dir
+		if r.Backup = w.of != "-" && w.worktree == "-"; r.Backup {
+			r.Tip = w.tip
+		} else {
+			r.URL, r.QueueURL, r.Task, r.Merge = parent.URL, parent.QueueURL, parent.Task, parent.Merge
+		}
 		Tag(r, ":local", ifs(r.Unpushed, ":unpushed"), ifs(r.Agent != "", ":agent"), parent.Search)
 		r.Search = strings.ReplaceAll(r.Search, ":todo", "")
 		if r.NeedsMe {

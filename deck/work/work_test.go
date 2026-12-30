@@ -208,6 +208,24 @@ func TestWorkPending(t *testing.T) {
 
 // Lines counted as gitsigns counts them: changed, staged, untracked, before
 // a first commit too.
+func TestDeleteBranch(t *testing.T) {
+	dir, ctx := filepath.Join(home(t), "dev", "repo"), context.Background()
+	tip := strings.TrimSpace(run(t, dir, "rev-parse", "HEAD"))
+	run(t, dir, "branch", "backup")
+	if err := DeleteBranch(ctx, dir, "backup", strings.Repeat("0", 40)); err == nil || !strings.Contains(err.Error(), "moved") {
+		t.Errorf("moved: %v", err)
+	}
+	if err := DeleteBranch(ctx, dir, "main", tip); err == nil {
+		t.Error("checked out: deleted")
+	}
+	if run(t, dir, "branch", "--list", "backup") == "" {
+		t.Fatal("deleted all the same")
+	}
+	if err := DeleteBranch(ctx, dir, "backup", tip); err != nil || run(t, dir, "branch", "--list", "backup") != "" {
+		t.Errorf("not deleted: %v", err)
+	}
+}
+
 func TestUncommitted(t *testing.T) {
 	dir := t.TempDir()
 	git := func(args ...string) {

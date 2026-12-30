@@ -43,4 +43,11 @@ Output: tab separated records (see deck/source/records.go), most recent first:
             created: its tip is the default branch's)
   lines     those changes' lines, added/changed/removed,
             - when none
+  of        the branches it was split from (space separated), as a backup is
+            before a rebase: never pushed, holding a commit they were once
+            at, as the reflogs tell (30 days, by default). deck shows it
+            under their pull request; - when none
+  tip       the commit it's at, when split from one; else -
+  redone    yes: its changes are in other commits of a branch it was split
+            from, as it is or as pushed once: a backup to delete; else -
 Without repositories to watch, complains and exits 2, as the trackers do.

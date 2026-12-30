@@ -21,7 +21,7 @@ import (
 
 func init() { Trackers["local-work"] = localWork }
 
-const localHeader = "#repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime\tlines"
+const localHeader = "#repo\tclone\tbranch\tworktree\tupstream\tahead\tchanges\tagent\tkept\ttime\tlines\tof\ttip\tredone"
 
 // localWork: work lying on this machine, in the watched repositories' clones
 // and worktrees: branches with commits not pushed, worktrees with
@@ -138,7 +138,7 @@ func localWork(t *T, args []string) int {
 
 	var rows []string
 	counted := map[string]*changes{}
-	add := func(repo, clone, branch, where, upstream, ahead string, count int, at string) {
+	add := func(repo, clone, branch, where, upstream, ahead string, count int, at string, split ...string) {
 		if c := counted[where]; where != "-" && c != nil && c.at > 0 {
 			if n, _ := strconv.ParseInt(at, 10, 64); c.at > n {
 				at = strconv.FormatInt(c.at, 10)
@@ -159,7 +159,10 @@ func localWork(t *T, args []string) int {
 		if c := counted[where]; where != "-" && c != nil && c.count > 0 {
 			lines = fmt.Sprintf("%d/%d/%d", c.lines.Added, c.lines.Changed, c.lines.Removed)
 		}
-		rows = append(rows, strings.Join([]string{at, repo, clone, branch, where, upstream, ahead, strconv.Itoa(count), agent, k, at, lines}, "\t"))
+		if split == nil {
+			split = []string{"-", "-", "-"}
+		}
+		rows = append(rows, strings.Join(append([]string{at, repo, clone, branch, where, upstream, ahead, strconv.Itoa(count), agent, k, at, lines}, split...), "\t"))
 	}
 	changesOf := func(where string) int {
 		if c := counted[where]; c != nil {
@@ -218,6 +221,7 @@ func localWork(t *T, args []string) int {
 			return agentWorktree[where] && (s == "done" || s == "idle")
 		})
 
+		var tips map[string][]string
 		refs, _ := gitOut(ctx, clone, "for-each-ref", "refs/heads", "--format=%(refname:lstrip=2)%1f%(upstream)%1f%(upstream:track)")
 		for _, l := range strings.Split(refs, "\n") {
 			if l == "" {
@@ -270,7 +274,14 @@ func localWork(t *T, args []string) int {
 				continue
 			}
 			at, _ := gitOut(ctx, clone, "log", "-1", "--format=%ct", "refs/heads/"+branch, "--not", "refs/remotes/origin/"+def)
-			add(repo, clone, branch, where, state, ahead, count, at)
+			var split []string
+			if state == "none" && n > 0 {
+				if tips == nil {
+					tips = pastTips(ctx, clone)
+				}
+				split = splitFrom(ctx, clone, branch, "refs/remotes/origin/"+def, tips)
+			}
+			add(repo, clone, branch, where, state, ahead, count, at, split...)
 		}
 
 		// Not counting an agent's base commit: not the agent's, and on a
@@ -390,6 +401,87 @@ func gitRaw(ctx context.Context, dir string, in []byte, args ...string) (string,
 	}
 	out, err := cmd.Output()
 	return string(out), err
+}
+
+// pastTips: by commit, the branches that were at it once, as clone's reflogs
+// tell (git drops those entries after 30 days, by default)
+func pastTips(ctx context.Context, clone string) map[string][]string {
+	tips := map[string][]string{}
+	log, _ := gitOut(ctx, clone, "log", "-g", "--branches", "--format=%H %gD")
+	for _, l := range strings.Split(log, "\n") {
+		commit, at, _ := strings.Cut(l, " ")
+		i := strings.LastIndex(at, "@{")
+		if i < 0 {
+			continue
+		}
+		b := strings.TrimPrefix(strings.TrimPrefix(at[:i], "refs/"), "heads/")
+		if !slices.Contains(tips[commit], b) {
+			tips[commit] = append(tips[commit], b)
+		}
+	}
+	return tips
+}
+
+// splitFrom: the branches that were once at a commit branch alone holds now,
+// its newest such: a backup's, made before a rebase, an amend; its tip; yes
+// when its commits were redone on one of those. nil: none
+func splitFrom(ctx context.Context, clone, branch, def string, tips map[string][]string) []string {
+	list, _ := gitOut(ctx, clone, "rev-list", "refs/heads/"+branch, "--not", "--remotes")
+	own := strings.Split(list, "\n")
+	for _, commit := range own {
+		others := slices.DeleteFunc(slices.Clone(tips[commit]), func(b string) bool { return b == branch })
+		if len(others) == 0 {
+			continue
+		}
+		verdict := "-"
+		if slices.ContainsFunc(others, func(b string) bool { return redone(ctx, clone, own, b, def) }) {
+			verdict = "yes"
+		}
+		return []string{strings.Join(others, " "), own[0], verdict}
+	}
+	return nil
+}
+
+// redone: whether onto, as it is or as pushed once, has the changes of own
+// (newest first) in other commits: each one's, or all of them squashed
+func redone(ctx context.Context, clone string, own []string, onto, def string) bool {
+	args := []string{"log", "-p", "-U0", "--max-count=200", "--format=commit %H", "refs/heads/" + onto}
+	pushed, _ := gitOut(ctx, clone, "log", "-g", "--max-count=20", "--format=%H", "refs/remotes/origin/"+onto, "--")
+	args = append(args, strings.Fields(pushed)...)
+	log, err := gitRaw(ctx, clone, nil, append(args, "--not", def, "--")...)
+	if err != nil {
+		return false
+	}
+	has := map[string]bool{}
+	for commit, id := range patches(ctx, log) {
+		if !slices.Contains(own, commit) {
+			has[id] = true
+		}
+	}
+	mine, err := gitRaw(ctx, clone, nil, append([]string{"log", "-p", "-U0", "--no-walk", "--format=commit %H"}, own...)...)
+	if err != nil {
+		return false
+	}
+	ids := patches(ctx, mine)
+	if !slices.ContainsFunc(own, func(c string) bool { return !has[ids[c]] }) { // one without a patch (a merge): not told redone
+		return true
+	}
+	whole, err := gitRaw(ctx, clone, nil, "diff", "-U0", own[len(own)-1]+"^", own[0])
+	return err == nil && has[patchIDs(ctx, whole)[0]]
+}
+
+// patches: patch-id --stable's id of each commit of a log -p
+func patches(ctx context.Context, log string) map[string]string {
+	cmd := exec.CommandContext(ctx, "git", "patch-id", "--stable")
+	cmd.Stdin = strings.NewReader(log)
+	out, _ := cmd.Output()
+	ids := map[string]string{}
+	for _, l := range strings.Split(string(out), "\n") {
+		if id, commit, ok := strings.Cut(l, " "); ok {
+			ids[commit] = id
+		}
+	}
+	return ids
 }
 
 // patchIDs: git patch-id --stable's ids of a diff, a log -p (their first

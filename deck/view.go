@@ -1003,7 +1003,8 @@ var keyRows = []struct {
 	}},
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "nvim (ctrl+z: suspend)"}, {"ctrl+s", "git status"}, {"o", "open in browser"}, {"yy", "copy link"},
-			{"A", "my note"}, {"e", "archive / back"}, {"b", "snooze"}, {"space", "mark handled"}}, nil},
+			{"A", "my note"}, {"e", "archive / back"}, {"b", "snooze"}, {"space", "mark handled"},
+			{"x", "delete backup branch"}}, nil},
 		{agentGroup, [][2]string{{"I", "new (anywhere)"}, {"f", "start"}, {"i", "prompt"}, {"x", "close"}, {"T", "take over"},
 			{"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"},
@@ -1314,7 +1315,11 @@ func indicators(r *board.Row, fade bool, e egg, unseen string, drafted, nvim boo
 	if r.Stack != "" {
 		out = append(out, paint(dim, gStack+" "+r.Stack))
 	}
-	count(yellow, gUnpushed, r.Ahead)
+	if r.Redone { // to delete, not to push
+		out = append(out, paint(yellow, gLeftover))
+	} else {
+		count(yellow, gUnpushed, r.Ahead)
+	}
 	if r.Changed > 0 {
 		for _, c := range changeMarks(shortCount, r.Changed, r.Lines.Added, r.Lines.Changed, r.Lines.Removed) {
 			out = append(out, paint(c.style.Faint(r.Tended || r.Session != ""), c.text))
