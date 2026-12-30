@@ -384,47 +384,111 @@ func (m *model) fetchPR(r *board.Row) tea.Cmd {
 func (m *model) gotDetails(msg detailMsg) {
 	delete(m.fetching, msg.key)
 	m.prefetched(msg.key)
+	if was := m.details[msg.key]; msg.err == "" && (was == nil || !was.has() || was.told() != msg.d.told()) {
+		m.markBehind(msg.key)
+	}
 	landed(m.details, msg.key, msg.d, msg.err, m.now)
 }
 
+// told: what its row tells too (icons, counts, whether it needs me), but the
+// CI, compared as is: the rest is worked out by the trackers alone.
+func (d *detail) told() string {
+	var b strings.Builder
+	add := func(v ...any) { fmt.Fprintf(&b, "%q\n", fmt.Sprint(v...)) }
+	comments := func(l []comment) {
+		for _, c := range l {
+			add("comment ", c.ID, " ", c.Acked, c.Draft, c.Hidden, c.Quiet)
+		}
+	}
+	reviews := func(l []review) {
+		for _, r := range l {
+			add("review ", r.ID, " ", r.State, r.Acked, r.Hidden, r.Quiet)
+		}
+	}
+	for _, r := range d.Reviewers {
+		add("reviewer ", r)
+	}
+	add("approvals ", d.ApprovalsRequired, " ", d.Approvals, " ", d.OwnersMissing)
+	for _, t := range d.Threads {
+		add("thread ", t.ID, " ", t.Replies, " ", t.Resolved, t.Outdated, t.Draft, t.Acked)
+		comments(t.Comments)
+	}
+	comments(d.Comments)
+	reviews(d.Reviews)
+	reviews(d.Hidden)
+	for _, p := range d.History {
+		add("pushed ", p.Oid)
+	}
+	return b.String()
+}
+
+func (m *model) markBehind(key string) {
+	if m.behind == nil {
+		m.behind = map[string]time.Time{}
+	}
+	m.behind[key] = m.now
+}
+
+// rowsBehind: those whose tracker couldn't be rerun yet, or failed
+func (m *model) rowsBehind() tea.Cmd {
+	var cmds []tea.Cmd
+	for key := range m.behind {
+		cmds = append(cmds, m.rowBehind(key))
+	}
+	return tea.Batch(cmds...)
+}
+
 // rowBehind: a row's pull request behind its just-fetched details reruns its
-// tracker, at most once a minute, lest the two never agree. Open ones only:
-// a queued one's CI is its merge group's.
+// tracker, at most once a minute, lest the two never agree. Its CI: open ones
+// only, a queued one's is its merge group's.
 func (m *model) rowBehind(key string) tea.Cmd {
 	d := m.details[key]
 	if d == nil || d.err != "" || d.static {
 		return nil
 	}
 	for _, r := range m.rows {
-		if detailKey(r) != key || r.Group != board.Review && r.Stage != board.StOpen && r.Stage != board.StAuto {
+		if detailKey(r) != key || r.Group != board.Review && r.Stage != board.StOpen && r.Stage != board.StAuto && r.Stage != board.StQueued {
 			continue
-		}
-		ci, running := checksCI(d.Checks)
-		if r.CI == ci && r.CIRunning == running || r.CI != "FAILURE" && r.CI != "PENDING" && r.CI != "SUCCESS" {
-			return nil
 		}
 		tracker := fmt.Sprintf("merge-queue --pr %s#%d", r.Repo, r.Number)
 		if r.Group == board.Review {
 			tracker = "review-queue"
 		}
-		if at, ok := m.caughtUp[tracker]; ok && m.now.Sub(at) < time.Minute {
+		at, ran := m.caughtUp[tracker]
+		since, behind := m.behind[key]
+		if behind && ran && at.After(since) { // rerun for another row, this one with it
+			delete(m.behind, key)
+			behind = false
+		}
+		if !behind && (r.Stage == board.StQueued || !ciBehind(r, d)) || ran && m.now.Sub(at) < time.Minute {
 			return nil
 		}
+		delete(m.behind, key)
 		if m.caughtUp == nil {
 			m.caughtUp = map[string]time.Time{}
 		}
 		m.caughtUp[tracker] = m.now
 		rerun := m.refresh(tracker)
 		return func() tea.Msg {
-			rerun()
-			return caughtUpMsg{}
+			msg, _ := rerun().(refreshedMsg)
+			return caughtUpMsg{key: key, failed: len(msg.failed) > 0}
 		}
 	}
+	delete(m.behind, key)
 	return nil
 }
 
-// caughtUpMsg: nothing to do, the cache is written.
-type caughtUpMsg struct{}
+func ciBehind(r *board.Row, d *detail) bool {
+	ci, running := checksCI(d.Checks)
+	return (r.CI == "FAILURE" || r.CI == "PENDING" || r.CI == "SUCCESS") && (r.CI != ci || r.CIRunning != running)
+}
+
+// caughtUpMsg: key's row, its tracker rerun: the cache is written. failed:
+// it isn't, the row still behind.
+type caughtUpMsg struct {
+	key    string
+	failed bool
+}
 
 // checksCI: the CI as its tracker tells it.
 func checksCI(checks []check) (string, bool) {

@@ -180,7 +180,9 @@ type model struct {
 	answered map[string]string
 	// When each tracker was last rerun for a row behind its details: once a
 	// minute at most
-	caughtUp     map[string]time.Time
+	caughtUp map[string]time.Time
+	// Pull requests whose details changed, since when: their rows to catch up
+	behind       map[string]time.Time
 	listsReading map[string]bool
 
 	spin       spinner.Model
@@ -1217,7 +1219,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.flushSeen()
 		m.flushLevels()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
-			m.dutyOver(), m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning(), m.countDirty(), m.countAgents(), m.readCrew())
+			m.dutyOver(), m.glowTick(), m.peekFetch(), m.seeDone(), m.askRunning(), m.countDirty(), m.countAgents(), m.readCrew(), m.rowsBehind())
 	case glowMsg:
 		m.glowArmed, m.glowAt = false, time.Time(msg)
 		return m, m.glowTick()
@@ -1268,6 +1270,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case detailMsg: // the next prefetch at once: not on the next second
 		m.gotDetails(msg)
 		return m, tea.Batch(m.fetchLogs(msg.key), m.rowBehind(msg.key), m.prefetchDetails())
+	case caughtUpMsg:
+		if msg.failed {
+			m.markBehind(msg.key)
+		}
 	case logsMsg:
 		m.gotLogs(msg)
 	case issueMsg:

@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/spinner"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
@@ -108,6 +109,77 @@ func TestRowBehindDetails(t *testing.T) {
 	press(m, "r")
 	if slices.Contains(s.reran[n:], "merge-queue --pr acme/api#4133") {
 		t.Errorf("rerun, agreeing: %q", s.reran[n:])
+	}
+}
+
+// What the row tells too changed in the details (a comment, a review, a
+// thread resolved): its tracker rerun; put off within a minute of the last,
+// or failing: again later, never dropped. The same details: not.
+func TestRowFollowsDetails(t *testing.T) {
+	m, s := demoModel(t)
+	const key, rerun = "pr:acme/api#4133", "merge-queue --pr acme/api#4133"
+	pick(t, m, "#4133")
+	r := m.selected()
+	details := func(more string) string {
+		return `{"checks": [{"name": "lint", "state": "` + r.CI + `"}], "threads": [{"id": "t1", "author": "bob", "resolved": ` + more + `}`
+	}
+	r.CI, r.CIRunning = "SUCCESS", false
+	land := func(out string) {
+		t.Helper()
+		d, err := parseDetails([]byte(out), m.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, cmd := m.Update(detailMsg{key: key, d: d})
+		drain(m, cmd)
+	}
+	times := func() (n int) {
+		for _, l := range s.reran {
+			n += b2i(l == rerun)
+		}
+		return n
+	}
+	tick := func() { m.Update(clockMsg(m.now.Add(61 * time.Second))) } // rerun as its command is made: not run, the others slow
+	first := details(`false}]`)
+	land(first)
+	n := times()
+	for _, step := range []struct{ what, out string }{
+		{"the same", first},
+		{"a comment", details(`false}], "conversation": [{"id": "c1", "author": "bob", "body": "Why?"}]`)},
+		{"an approval", details(`false}], "conversation": [{"id": "c1", "author": "bob", "body": "Why?"}], "reviews": [{"login": "bob", "state": "APPROVED"}], "approvals": 1`)},
+		{"a thread resolved", details(`true}], "conversation": [{"id": "c1", "author": "bob", "body": "Why?"}], "reviews": [{"login": "bob", "state": "APPROVED"}], "approvals": 1`)},
+	} {
+		m.caughtUp = nil
+		land(step.out)
+		want := n + b2i(step.what != "the same")
+		if n = times(); n != want {
+			t.Errorf("%s: rerun %d times, not %d", step.what, n, want)
+			n = want
+		}
+	}
+
+	land(first) // within a minute of the last
+	if times() != n {
+		t.Error("rerun twice within a minute")
+	}
+	refresh := m.refresh
+	m.refresh = func(trackers ...string) tea.Cmd {
+		refresh(trackers...)
+		return func() tea.Msg { return refreshedMsg{failed: []string{"merge-queue"}} }
+	}
+	m.now = m.now.Add(61 * time.Second)
+	drain(m, m.rowsBehind())
+	if times() != n+1 {
+		t.Errorf("put off, then dropped: %q", s.reran)
+	}
+	m.refresh = refresh
+	tick()
+	if times() != n+2 {
+		t.Errorf("failed, then dropped: %q", s.reran)
+	}
+	tick()
+	if times() != n+2 {
+		t.Errorf("caught up, rerun again: %q", s.reran)
 	}
 }
 
