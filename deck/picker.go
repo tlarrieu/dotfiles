@@ -360,7 +360,10 @@ func (m *model) viewPicker(width int) string {
 	several := p.several()
 	title := cut(p.title, max(inner-w(several), 1)) + several
 	title = strings.Repeat(" ", (inner-w(title))/2) + title
-	lines := []string{head, title}
+	lines := []string{head, "", title, ""}
+	if p.small { // no filter: its line is the blank one
+		lines = []string{"", title, ""}
+	}
 	top := len(lines)
 	p.hits = p.hits[:0]
 	hit := func(k int) {

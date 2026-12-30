@@ -149,8 +149,8 @@ func TestPickerTitle(t *testing.T) {
 			bar = i
 		}
 	}
-	if at < 0 || bar < 0 || at != bar+2 || !strings.Contains(lines[at+1], "High") {
-		t.Fatalf("not right under the bar, over its items (title %d, bar %d):\n%s", at, bar, ansi.Strip(view))
+	if at < 0 || bar < 0 || at != bar+3 || strings.TrimSpace(lines[at-1]+lines[at+1]) != "" || !strings.Contains(lines[at+2], "High") {
+		t.Fatalf("not between the bar and its items, a blank line around it (title %d, bar %d):\n%s", at, bar, ansi.Strip(view))
 	}
 	col := func(l, text string) int { return w(l[:strings.Index(l, text)]) }
 	if col(lines[at], "INV-31") != 1+(pickerMin-w("INV-31: priority"))/2 {
@@ -158,6 +158,11 @@ func TestPickerTitle(t *testing.T) {
 	}
 	if got := w(lines[bar]); got < pickerMin {
 		t.Errorf("%d wide, under pickerMin:\n%s", got, ansi.Strip(view))
+	}
+	m.picker.fixedChoices()
+	small := strings.Split(ansi.Strip(m.viewPicker(120)), "\n")
+	if strings.TrimSpace(small[0]+small[2]) != "" || !strings.Contains(small[1], "INV-31") || !strings.Contains(small[3], "High") {
+		t.Errorf("no filter: no blank line around it:\n%s", strings.Join(small, "\n"))
 	}
 	got := dimmed(bold.Render("INV-31") + ": priority")
 	if !strings.Contains(got, "\x1b[1m") || !strings.Contains(got, "\x1b[0m\x1b[2m: priority") || !strings.HasPrefix(got, "\x1b[2m") {
