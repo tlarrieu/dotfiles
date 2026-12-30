@@ -326,17 +326,36 @@ func knownMentions(cache string) []knownMention {
 
 // answeredSince: no request of me or my teams left on it: the search lags
 // behind, listing one reviewed moments ago. Through a team not told as mine:
-// maybe asked still, unless I approved
+// maybe asked still, unless I approved, or reviewed since it was asked: my
+// review would have cleared its request, were it mine
 func answeredSince(p *github.PR, me string, slugs []string) bool {
+	reviewed := ""
+	for _, r := range p.LatestReviews.Nodes {
+		if r.Author != nil && github.Deref(r.Author.Login) == me {
+			reviewed = max(reviewed, r.SubmittedAt)
+		}
+	}
+	askedLater := func(slug string) bool { // "": one GitHub doesn't name
+		at := ""
+		for _, n := range p.TimelineItems.Nodes {
+			if n.Typename != "ReviewRequestedEvent" {
+				continue
+			}
+			if r := n.RequestedReviewer; r == nil && slug == "" || r != nil && r.Login == nil && github.Deref(r.Slug) == slug {
+				at = max(at, n.CreatedAt)
+			}
+		}
+		return reviewed == "" || at > reviewed
+	}
 	maybe := false
 	for _, n := range p.ReviewRequests.Nodes {
 		switch r := n.RequestedReviewer; {
 		case r == nil || r.Login == nil && r.Slug == nil:
-			maybe = true
+			maybe = maybe || askedLater("")
 		case r.Login != nil && *r.Login == me, r.Slug != nil && slices.Contains(slugs, *r.Slug):
 			return false
 		case r.Slug != nil:
-			maybe = true
+			maybe = maybe || askedLater(*r.Slug)
 		}
 	}
 	return !maybe || approvedBy(p, me)

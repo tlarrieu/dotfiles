@@ -223,6 +223,24 @@ func TestReviewQueueListed(t *testing.T) {
 	}
 }
 
+// Commented on moments ago, another team asked too, the search not knowing yet:
+// not listed; asked again since, or a team of mine asked still: listed
+func TestReviewQueueCommented(t *testing.T) {
+	w := newReviewWorld(t)
+	core, ops, hour := obj{"slug": "core"}, obj{"slug": "ops"}, ago(time.Hour)
+	commented := obj{"latestReviews": nodes(obj{"author": obj{"login": "me"}, "state": "COMMENTED", "submittedAt": ago(10 * time.Minute)})}
+	w.requested = []obj{
+		theirs(1, askedOf(ops, hour), commented),
+		theirs(2, askedOf(nil, hour), commented),
+		theirs(3, askedOf(ops, ago(time.Minute)), commented),
+		theirs(4, askedOf(core, hour), commented),
+	}
+	r := w.run()
+	got := r.columns("number", "team")
+	slices.Sort(got)
+	w.same("listed", got, "3 team", "4 core")
+}
+
 // Approved, changed since, a thread of mine open: listed, it acknowledged or
 // not
 func TestReviewQueueApprovedAcknowledged(t *testing.T) {
