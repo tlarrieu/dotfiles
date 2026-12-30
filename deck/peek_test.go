@@ -169,6 +169,10 @@ func TestPeekFade(t *testing.T) {
 	if got := unlinked("a\U0010EEEE\u0305\u030d b"); ansi.Strip(got) != "a  b" {
 		t.Errorf("image kept: %q", got)
 	}
+	if got := unlinked("\x1b[2mAde\u0300le\x1b[0m \U0010EEEE\u0305\u030d\U0010EEEE|"); got != "\x1b[2mAde\u0300le\x1b[0m   |" {
+		t.Errorf("styles, accents beside an image: %q", got)
+	}
+
 }
 
 // A search in a peek is its own; esc clears it, then closes the peek; deck's

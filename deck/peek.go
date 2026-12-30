@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
@@ -429,21 +428,10 @@ func (m *model) peekTicket(p *peek) {
 }
 
 // unlinked: l with its hyperlinks (OSC 8) and images (kitty's placeholders)
-// gone: under a peek, nothing to click there
+// gone: under a peek, nothing to click there. Its styles kept: the list's rows
+// are on the same lines
 func unlinked(l string) string {
-	l = oscSeq.ReplaceAllString(l, "")
-	if !strings.ContainsRune(l, placeholder) {
-		return l
-	}
-	return ansi.Strip(strings.Map(func(r rune) rune {
-		switch {
-		case r == placeholder:
-			return ' '
-		case unicode.Is(unicode.Mn, r):
-			return -1
-		}
-		return r
-	}, l))
+	return picCell.ReplaceAllString(oscSeq.ReplaceAllString(l, ""), " ")
 }
 
 // placeholder: the character kitty draws an image's cells over
@@ -451,7 +439,9 @@ const placeholder = '\U0010EEEE'
 
 var (
 	oscSeq = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)`)
-	sgrSeq = regexp.MustCompile(`\x1b\[([0-9;:]*)m`)
+	// an image's cell, its row and column as combining marks
+	picCell = regexp.MustCompile(string(placeholder) + `\p{Mn}*`)
+	sgrSeq  = regexp.MustCompile(`\x1b\[([0-9;:]*)m`)
 )
 
 // fadeBy: how much of a color is left under a peek
