@@ -38,6 +38,8 @@ type Status struct {
 	Incidents []Incident
 	// when its last prompt was taken, by session
 	Turns map[string]time.Time
+	// Linear's tickets: as they were then, or later. Zero: not known
+	TicketsAt time.Time
 }
 
 // Incident: open on a service's status page. Parts: "": none named
@@ -64,6 +66,7 @@ type read struct {
 	complaint string
 	why       string
 	since     time.Time // failing: since when
+	at        time.Time // what it tells: from then on
 }
 
 func (l *Loader) Load(sources ...string) ([]*Row, Status) {
@@ -160,8 +163,9 @@ func readSource(name string, in *Inputs, mu *sync.Mutex) read {
 		})
 		return read{}
 	}
+	at := source.WrittenAt(name) // before it's read: never later than what it tells
 	out, code := source.Cached(name)
-	r := read{code: code}
+	r := read{code: code, at: at}
 	switch code {
 	case 1:
 		r.why = cmp.Or(source.StaleWhy(name), "last refresh failed")
@@ -202,7 +206,7 @@ var services = map[string]string{"merge-queue": "GitHub", "review-queue": "GitHu
 // status: Sentry's and Linear's are said apart: signing in to Linear is up
 // to me.
 func (l *Loader) status() Status {
-	st := Status{Failing: map[string]time.Time{}}
+	st := Status{Failing: map[string]time.Time{}, TicketsAt: l.reads["linear-issues"].at}
 	for _, name := range Sources {
 		r := l.reads[name]
 		if service := services[name]; service != "" && !r.since.IsZero() {

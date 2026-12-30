@@ -20,6 +20,9 @@ import (
 // search may miss one for a refresh
 const unlistedFor = time.Hour
 
+// fetching: how long a tracker may take, from asking to writing
+const fetching = time.Minute
+
 // archiveKey: "": not to archive. A ticket's, whichever its row; none for its
 // other one (Twin), there for its pull requests
 func archiveKey(r *board.Row) string {
@@ -308,8 +311,11 @@ func (m *model) archive(r *board.Row) tea.Cmd {
 	var with []string
 	for _, x := range rows {
 		e := archive.Entry{At: m.now, With: head, State: stateOf(x)}
-		if x.Ticket != nil { // its comments' time asked for once archived: those it was updated by were shown
-			e.Said = x.Since.Unix()
+		if x.Ticket != nil {
+			// Its comments' time is asked for once archived: those it was
+			// updated by were shown. Linear may date that before a comment:
+			// those from before it was last fetched too, and the last one known
+			e.Said = max(x.Since.Unix(), m.status.TicketsAt.Add(-fetching).Unix(), x.Spoken)
 		}
 		if e.Dated {
 			e.Until = archive.Morning(m.now)

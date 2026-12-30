@@ -295,6 +295,21 @@ func TestLinearIssuesSaid(t *testing.T) {
 	if got := source.Said(); !maps.Equal(got, want) {
 		t.Errorf("down: %v", got)
 	}
+	// Back on the list: known still; one not listed, no more
+	w.db["down"] = []string{}
+	put = map[string]archive.Entry{archive.Ticket("INV-9"): {At: time.Now()}}
+	if err := archive.Save(put); err != nil {
+		t.Fatal(err)
+	}
+	w.issues()
+	if got := source.Said(); !maps.Equal(got, want) {
+		t.Errorf("back on the list: %v", got)
+	}
+	w.db["issues"] = []obj{ticket("INV-3")}
+	w.issues()
+	if got := source.Said(); len(got) > 0 {
+		t.Errorf("listed no more: %v", got)
+	}
 }
 
 func TestLinearIssuesSession(t *testing.T) {

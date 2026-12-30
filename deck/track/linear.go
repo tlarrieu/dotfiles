@@ -194,6 +194,14 @@ func linearIssues(t *T, args []string) int {
 	}
 
 	if told.Said != nil {
+		// Back on the list, its last word still known: put away again, the
+		// same one doesn't bring it back
+		for id, at := range source.Said() {
+			if _, ok := told.Said[id]; !ok && !slices.Contains(away, id) &&
+				slices.ContainsFunc(issues, func(i map[string]any) bool { return i["id"] == id }) {
+				told.Said[id] = at
+			}
+		}
 		var said []string
 		for _, id := range slices.Sorted(maps.Keys(told.Said)) {
 			said = append(said, fmt.Sprintf("%s\t%d", id, told.Said[id]))

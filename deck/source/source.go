@@ -234,6 +234,19 @@ func Links() map[string][]string {
 }
 
 // StateDir: tracker script's cache directory ("": not a tracker's)
+// WrittenAt: when script's tracker last had anything new to tell. It asked
+// then, if not since
+func WrittenAt(script string) time.Time {
+	for _, t := range Trackers {
+		if t.Script == script {
+			if info, err := os.Stat(filepath.Join(StateHome(), t.Dir, t.File)); err == nil {
+				return info.ModTime()
+			}
+		}
+	}
+	return time.Time{}
+}
+
 func StateDir(script string) string {
 	for _, t := range Trackers {
 		if t.Script == script {

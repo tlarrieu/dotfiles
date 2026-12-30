@@ -219,6 +219,42 @@ func TestArchiveTicketSaid(t *testing.T) {
 	}
 }
 
+// A comment Linear dates its ticket's update before: shown when fetched since,
+// or brought it back already
+func TestArchiveTicketSaidLate(t *testing.T) {
+	const key = "linear:INV-31"
+	for name, c := range map[string]struct {
+		fetched time.Duration // after the ticket's update; 0: not known
+		known   bool          // the comment's time
+		back    bool
+	}{
+		"fetched since":  {time.Hour, false, false},
+		"fetched before": {10 * time.Second, false, true},
+		"not known":      {0, false, true},
+		"back for it":    {0, true, false},
+	} {
+		m, _ := demoModel(t)
+		resize(m, 160, 50)
+		m.now = time.Date(2026, 12, 29, 15, 0, 0, 0, time.Local)
+		r := rowOf(t, m, key)
+		said := r.Since.Unix() + 29
+		if c.fetched > 0 {
+			m.status.TicketsAt = r.Since.Add(c.fetched)
+		}
+		if c.known {
+			r.Spoken = said
+		}
+		m.setRows(m.rows, m.status, false)
+		pickKey(t, m, key)
+		press(m, "e")
+		r.Spoken = said
+		again(m)
+		if back := m.visibleAt(key) >= 0; back != c.back {
+			t.Errorf("%s: back %v", name, back)
+		}
+	}
+}
+
 // Gone from the archive once its work's over, or told no more for good; never
 // while the trackers fail
 func TestArchiveOver(t *testing.T) {
