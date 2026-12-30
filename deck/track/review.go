@@ -216,7 +216,7 @@ func reviewQueue(t *T, args []string) int {
 		}
 		away := "-"
 		now := archive.State{Said: p.SpokenAt(env), Mention: mentions[p.ID], AskedAt: when.Unix(), Draft: p.IsDraft,
-			Dated: !p.IsDraft && !alone && team == nil && !(p.Returned && approved == "yes")}
+			Owed: !p.IsDraft && !alone && team == nil && !(p.Returned && approved == "yes")}
 		if now.Said == 0 {
 			now.Said = -1
 		}

@@ -47,7 +47,7 @@ func main() {
 	color := flag.Bool("color", false, "with --snapshot: keep the colors")
 	filter := flag.String("filter", "", "prefilled filter (also matches :todo, :review, :agent…; !word: not, ^word, word$: starting, ending with)")
 	demo := flag.Bool("demo", false, "fake rows, nothing read from this machine nor run")
-	projects := flag.Bool("projects", false, "open on the projects' view (p)")
+	projects := flag.Bool("projects", false, "open on the projects' view (gb)")
 	next := flag.Bool("next", false, "open on what needs me the most (super+u)")
 	flag.Usage = func() { usage(os.Stderr) }
 
@@ -121,6 +121,7 @@ func main() {
 		m.levelMarks = loadLevels(m.levelsFile) // over the board's first guesses
 		m.trackLevels()
 		m.archived, m.saveArchive = archive.Load(), archive.Save
+		m.snoozeFile = prMarksFile("snooze")
 		m.comeBack()
 		m.refilter()
 	}

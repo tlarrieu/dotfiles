@@ -29,9 +29,12 @@ func TestBack(t *testing.T) {
 		"of my team, then by name":                {func(_ *State, e *Entry) { e.Asked = Team }, true},
 		"asked of my team":                        {func(n *State, e *Entry) { e.Asked, n.Asked = "", Team }, true},
 		"ready":                                   {func(n *State, _ *Entry) { n.Draft = false }, true},
-		"mine now":                                {func(n *State, _ *Entry) { n.Dated = true }, true},
-		"mine all along":                          {func(n *State, e *Entry) { n.Dated, e.Until = true, at.Add(2*time.Hour) }, false},
-		"its morning":                             {func(n *State, e *Entry) { n.Dated, e.Until = true, at.Add(time.Hour) }, true},
+		"mine now":                                {func(n *State, _ *Entry) { n.Owed = true }, true},
+		"mine all along":                          {func(n *State, e *Entry) { n.Owed, e.Owed = true, true }, false},
+		"snoozed":                                 {func(_ *State, e *Entry) { e.Until = at.Add(2 * time.Hour) }, false},
+		"snoozed, mine now":                       {func(n *State, e *Entry) { n.Owed, e.Until = true, at.Add(2*time.Hour) }, true},
+		"snoozed, said since":                     {func(n *State, e *Entry) { n.Said, e.Until = at.Unix()+1, at.Add(2*time.Hour) }, true},
+		"its time":                                {func(_ *State, e *Entry) { e.Until = at.Add(time.Hour) }, true},
 	} {
 		now, e := was, Entry{At: at, State: was}
 		c.change(&now, &e)
@@ -55,7 +58,7 @@ func TestMorning(t *testing.T) {
 func TestKept(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	all := map[string]Entry{
-		PR("o/r#1"):     {At: time.Unix(10, 0), Until: time.Unix(20, 0), With: PR("o/r#1"), State: State{Said: -1, Mention: "c", Asked: Me, AskedAt: 5, Draft: true, Dated: true}},
+		PR("o/r#1"):     {At: time.Unix(10, 0), Until: time.Unix(20, 0), With: PR("o/r#1"), State: State{Said: -1, Mention: "c", Asked: Me, AskedAt: 5, Draft: true, Owed: true}},
 		Ticket("INV-1"): {At: time.Unix(10, 0), With: PR("o/r#1"), State: State{Over: true}},
 	}
 	if err := Save(all); err != nil {

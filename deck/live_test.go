@@ -197,7 +197,7 @@ func TestLiveAsks(t *testing.T) {
 // filter; not listed yet: once it is; nothing typed lost
 func TestShow(t *testing.T) {
 	m, _, _ := liveModel(t)
-	press(m, "u")
+	press(m, "g", "u")
 	m.filter.SetValue("nothing like it")
 	m.refilter()
 	m.Update(showMsg("1"))

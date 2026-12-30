@@ -116,6 +116,8 @@ type model struct {
 	groupNamed  map[string]*archivedGroup
 	missing     map[string]time.Time                 // those archived told no more, since when
 	saveArchive func(map[string]archive.Entry) error // nil: not kept
+	snoozed     string                               // the time last picked, its value
+	snoozeFile  string                               // where it's kept ("": not kept)
 	// The view ge was typed in, where I was there
 	beforeArchive mode
 	archiveFrom   place
@@ -144,7 +146,7 @@ type model struct {
 	filterFrom place
 	search     search
 	// The view shown: the stages', the projects' ($, rows by Linear
-	// project), or the focus view (u)
+	// project), or the focus view (gu)
 	mode mode
 	// A key waiting for its second (g: gg, gp, g?; z: zz, za; y: yy), else ""
 	chord  string
@@ -541,7 +543,7 @@ func (m *model) list(hold bool) {
 		ok := (m.mode == projectsMode) == (r.Group == board.Projects) &&
 			(m.mode != nextMode || r.NeedsMe || r.Leaving > 0 && r.Level.Lit()) && (m.mode != projectsMode || !ticketOf(r, "me")) &&
 			typed.match(r.Search)
-		if ok && (m.away[r] || m.flat() && m.put(r)) {
+		if ok && m.mode != projectsMode && (m.away[r] || m.flat() && m.put(r)) { // the boards show all of theirs
 			if m.put(r) {
 				away = append(away, r)
 			}
@@ -952,9 +954,16 @@ func (m *model) detailShown() bool {
 // edit: a key on r's fields, the same on every row it applies to
 func (m *model) edit(k string, r *board.Row) tea.Cmd {
 	switch {
-	case k == "e":
+	case k == "e", k == "b":
+		if m.mode == projectsMode {
+			m.say("Nothing to archive in the projects' view")
+			return nil
+		}
 		if archiveKey(r) == "" && r.Twin == nil && m.mode != archiveMode {
 			return nil
+		}
+		if k == "b" {
+			return m.snooze(r)
 		}
 		return m.archive(r)
 	case k == " " && len(r.ToEnable) > 0:
@@ -1204,7 +1213,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clockMsg:
 		m.now = time.Time(msg)
 		m.runLingers()
-		m.morningOver()
+		m.snoozeOver()
 		m.flushSeen()
 		m.flushLevels()
 		return m, tea.Batch(clock(), m.pollTranscript(), m.fetchDetails(), m.prefetchDetails(), m.prefetchRefs(), m.spinIfBusy(), fetchPics(),
@@ -1606,6 +1615,15 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.help, m.helpTop = true, 0
 		case "ge":
 			m.toggleArchive()
+		case "gb", "gu":
+			v := map[string]mode{"b": projectsMode, "u": nextMode}[k]
+			if m.mode == v {
+				v = stagesMode
+			}
+			m.view(v)
+			if v == nextMode { // as super+u: on what needs me the most
+				m.move(0)
+			}
 		case "gp": // wherever, whatever the row
 			return m.pinSpaces()
 		case "gd":
@@ -1707,7 +1725,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.submitReview(r)
 		}
-	case "s", "a", "p", "l", "P", "e", " ":
+	case "s", "a", "p", "l", "P", "e", "b", " ":
 		if r := m.selected(); r != nil && !m.busyOn(r) {
 			return m.edit(k, r)
 		}
@@ -1733,15 +1751,6 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		m.searchNext(map[string]int{"n": 1, "N": -1}[k])
 	case "ç":
 		return m.openPool()
-	case "b", "u":
-		v := map[string]mode{"b": projectsMode, "u": nextMode}[k]
-		if m.mode == v {
-			v = stagesMode
-		}
-		m.view(v)
-		if v == nextMode { // as super+u: on what needs me the most
-			m.move(0)
-		}
 	case "I":
 		return m.promptProject()
 	case "A":

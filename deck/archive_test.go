@@ -50,7 +50,7 @@ func TestArchive(t *testing.T) {
 	if m.visibleAt(archivedKey) >= 0 || m.selected().Key != next {
 		t.Fatalf("listed still, or on %s, not %s", m.selected().Key, next)
 	}
-	wantIn(t, m.note, "#4120 archived till tomorrow 06:00 · ge: see them")
+	wantIn(t, m.note, "#4120 archived · ge: see them")
 	for _, want := range []string{"github_acknowledge_mention c9", "github_acknowledge acme/api 4120 500"} {
 		if !slices.Contains(s.called, want) {
 			t.Errorf("%s: not called: %q", want, s.called)
@@ -63,11 +63,11 @@ func TestArchive(t *testing.T) {
 		t.Errorf("needing me: %d, not %d", n, needing-2)
 	}
 	wantIn(t, ansi.Strip(m.viewList(140)), "1 archived · ge")
-	press(m, "u")
+	press(m, "g", "u")
 	if m.visibleAt(archivedKey) >= 0 || strings.Contains(ansi.Strip(m.viewList(140)), "archived") {
 		t.Error("told in the focus view")
 	}
-	press(m, "u")
+	press(m, "g", "u")
 
 	m.filter.SetValue("exchange rates")
 	m.refilter()
@@ -80,7 +80,10 @@ func TestArchive(t *testing.T) {
 		t.Fatalf("mode %v, %d there", m.mode, len(m.visible))
 	}
 	view := ansi.Strip(m.viewList(140))
-	wantIn(t, view, "Others'", "back 06:00 · ")
+	wantIn(t, view, "Others'")
+	if strings.Contains(view, gSnooze) {
+		t.Errorf("archived, told as snoozed:\n%s", view)
+	}
 	if strings.Contains(view, "Mine") {
 		t.Errorf("none of mine:\n%s", view)
 	}
@@ -95,29 +98,20 @@ func TestArchive(t *testing.T) {
 	}
 }
 
-func TestArchiveLimits(t *testing.T) {
-	for name, c := range map[string]struct {
-		key    string
-		change func(r *board.Row)
-		dated  bool
-	}{
-		"mine":                          {"pr:acme/api#4133", func(*board.Row) {}, true},
-		"my ticket":                     {"linear:INV-31", func(*board.Row) {}, true},
-		"my ticket, done and talked on": {"linear:INV-31", func(r *board.Row) { r.Ticket.Type, r.Ticket.Talk = "completed", "c" }, false},
-		"asked by name":                 {archivedKey, func(r *board.Row) { r.Asked = archive.Me }, true},
-		"asked by name, a draft":        {archivedKey, func(r *board.Row) { r.Asked, r.Review = archive.Me, "DRAFT" }, false},
-		"changed since my review":       {archivedKey, func(r *board.Row) { r.Review = "REVIEW_CHANGED" }, true},
-		"changed since, approved":       {archivedKey, func(r *board.Row) { r.Review, r.Approved = "REVIEW_CHANGED", true }, false},
-		"asked of my team":              {"pr:acme/api#4111", func(r *board.Row) { r.Asked = archive.Team }, false},
-		"there for its mention":         {archivedKey, func(r *board.Row) { r.Review = "OPEN" }, false},
-	} {
+// Whoever's, asked of me or not: no time limit
+func TestArchiveUnlimited(t *testing.T) {
+	for _, key := range []string{"pr:acme/api#4133", "linear:INV-31", archivedKey} {
 		m, _ := demoModel(t)
-		pickKey(t, m, c.key)
-		c.change(m.selected())
+		pickKey(t, m, key)
+		m.selected().Asked = archive.Me
 		press(m, "e")
-		e, ok := m.archived[c.key]
-		if !ok || !e.Until.IsZero() != c.dated || strings.Contains(m.note, "till") != c.dated {
-			t.Errorf("%s: %+v, said %q", name, e, m.note)
+		if e, ok := m.archived[key]; !ok || !e.Until.IsZero() || strings.Contains(m.note, "till") {
+			t.Errorf("%s: %+v, said %q", key, e, m.note)
+		}
+		m.now = m.now.Add(30 * 24 * time.Hour)
+		again(m)
+		if m.visibleAt(key) >= 0 {
+			t.Errorf("%s: back by itself", key)
 		}
 	}
 }
@@ -160,8 +154,7 @@ func TestArchiveBack(t *testing.T) {
 		"someone's word":   {func(_ *model, r *board.Row) { r.Said += 10; r.Spoken += 10 }, true},
 		"asked again":      {func(_ *model, r *board.Row) { r.Since = r.Since.Add(time.Minute) }, true},
 		"an agent":         {func(_ *model, r *board.Row) { r.Session = "9" }, true},
-		"the next night":   {func(m *model, _ *board.Row) { m.now = m.now.Add(14 * time.Hour) }, false},
-		"the next morning": {func(m *model, _ *board.Row) { m.now = m.now.Add(15 * time.Hour) }, true},
+		"the next morning": {func(m *model, _ *board.Row) { m.now = m.now.Add(15 * time.Hour) }, false},
 	} {
 		m, _ := demoModel(t)
 		resize(m, 160, 50)
@@ -182,21 +175,9 @@ func TestArchiveBack(t *testing.T) {
 	}
 }
 
-// deck open meanwhile: back on the second
-func TestArchiveMorning(t *testing.T) {
+func TestArchiveNotSaved(t *testing.T) {
 	m, _ := archiving(t, "pr:acme/api#4133")
-	saved := -1
-	m.saveArchive = func(all map[string]archive.Entry) error { saved = len(all); return nil }
-	m.Update(clockMsg(time.Date(2026, 12, 30, 5, 59, 59, 0, time.Local)))
-	if m.visibleAt("pr:acme/api#4133") >= 0 || saved >= 0 {
-		t.Error("back early")
-	}
-	m.Update(clockMsg(time.Date(2026, 12, 30, 6, 0, 0, 0, time.Local)))
-	if m.visibleAt("pr:acme/api#4133") < 0 || saved != 0 {
-		t.Error("not back")
-	}
 	m.saveArchive = func(map[string]archive.Entry) error { return errors.New("full") }
-	pickKey(t, m, "pr:acme/api#4133")
 	m.keepArchive()
 	wantIn(t, m.note, "isn't saved: full")
 }
@@ -333,7 +314,7 @@ func TestArchiveTree(t *testing.T) {
 	pickKey(t, m, "pr:o/api#2")
 	press(m, "e")
 	listed(m)
-	wantIn(t, m.note, "#2 archived, X-1, X-2 with it, till")
+	wantIn(t, m.note, "#2 archived, X-1, X-2 with it")
 	rows[1].Spoken = m.now.Unix() // the sub-issue: with those archived with it
 	again(m)
 	listed(m, "X-1", "X-2", "#2")
@@ -345,9 +326,6 @@ func TestArchiveTree(t *testing.T) {
 	wantIn(t, ansi.Strip(m.viewList(140)), "1 archived · ge")
 	press(m, "g", "e")
 	listed(m, "X-1", "X-2", "#1", "#2")
-	if n := strings.Count(ansi.Strip(m.viewList(140)), "back 06:00"); n != 1 {
-		t.Errorf("a tree's time told %d times", n)
-	}
 	for i, want := range []bool{false, true, true, true} {
 		if over := m.treeOver(m.visible[i]) == m.visible[0]; over != want {
 			t.Errorf("%s: under X-1 %v", m.visible[i].Label(), over)

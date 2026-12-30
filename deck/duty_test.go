@@ -67,7 +67,7 @@ func TestDutyToggled(t *testing.T) {
 	if got := ansi.Strip(m.viewBottom()); !strings.Contains(got, gDuty+" "+m.status.Duty.Until.Format("2 Jan")) {
 		t.Errorf("bar: %q", got)
 	}
-	press(m, "b")
+	press(m, "g", "b")
 	if !strings.Contains(m.View(), gDuty+" ") {
 		t.Error("its glyph not in the projects' view")
 	}

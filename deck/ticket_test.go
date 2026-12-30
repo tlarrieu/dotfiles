@@ -298,7 +298,7 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 // name; no one's, gUnassigned
 func TestTicketAssignee(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "b", "z", "a") // Alice's: folded, as closed ones.
+	press(m, "g", "b", "z", "a") // Alice's: folded, as closed ones.
 	for key, want := range map[string]string{"space:INV-33": gAssignee + " +Alice Martin", "space:INV-35": gUnassigned + " "} {
 		pickKey(t, m, key)
 		if view := screen(m); !regexp.MustCompile(`· ` + want).MatchString(view) {

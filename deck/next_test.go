@@ -14,7 +14,7 @@ import (
 func TestNextView(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 160, 60)
-	press(m, "u")
+	press(m, "g", "u")
 	if m.mode != nextMode || len(m.visible) == 0 {
 		t.Fatalf("mode %v, %d rows", m.mode, len(m.visible))
 	}
@@ -39,7 +39,7 @@ func TestNextView(t *testing.T) {
 	wantIn(t, view, "Blocked", "To review", "Pull requests", "When you can")
 	m.cursor = 1
 	key := m.selected().Key
-	press(m, "u")
+	press(m, "g", "u")
 	if m.mode != stagesMode || m.selected() == nil || m.selected().Key != key {
 		t.Errorf("back: mode %v, on %v", m.mode, m.selected())
 	}
@@ -106,14 +106,14 @@ func TestGoNext(t *testing.T) {
 	m.Update(nextMsg{})
 	on(0)
 
-	press(m, "u", "b")
+	press(m, "g", "u", "g", "b")
 	if m.mode == nextMode || m.mode == stagesMode {
 		t.Fatalf("b: mode %v", m.mode)
 	}
 	m.Update(nextMsg{top: true})
 	on(0)
 
-	press(m, "u")
+	press(m, "g", "u")
 	m.filter.SetValue("nothing matches this")
 	m.refilter()
 	m.Update(nextMsg{top: true})
@@ -122,7 +122,7 @@ func TestGoNext(t *testing.T) {
 	}
 	on(0)
 
-	press(m, "u")
+	press(m, "g", "u")
 	m.filtering = true
 	key := m.selected().Key
 	m.Update(nextMsg{})

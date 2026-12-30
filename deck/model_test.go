@@ -185,7 +185,7 @@ func colorsOn(t *testing.T, p termenv.Profile) {
 
 func alicesTicket(t *testing.T, m *model) {
 	t.Helper()
-	press(m, "b", "z", "a")
+	press(m, "g", "b", "z", "a")
 	pickKey(t, m, "space:INV-33")
 }
 
@@ -1593,7 +1593,7 @@ func TestPRFaceWidth(t *testing.T) {
 func TestProjectsView(t *testing.T) {
 	m, _ := demoModel(t)
 	m.width, m.height = splitMin-1, 60
-	press(m, "b")
+	press(m, "g", "b")
 	frame := screen(m)
 	einv, credit, team := strings.Index(frame, gProject+" E-invoicing"), strings.Index(frame, gProject+" Credit notes"),
 		strings.Index(frame, gTeam+" Invoicing")
@@ -1622,11 +1622,11 @@ func TestProjectsView(t *testing.T) {
 	if strings.Contains(frame, "dark-mode-toggle") || strings.Contains(frame, "Round invoice totals") {
 		t.Errorf("branches, pull requests in the projects' view:\n%s", frame)
 	}
-	press(m, "b")
+	press(m, "g", "b")
 	if m.mode != stagesMode || !shown(m, "Inbox") || m.selected().Group == board.Projects {
 		t.Errorf("p again: not the stages'")
 	}
-	press(m, " ", "b")
+	press(m, " ", "g", "b")
 	if m.mode != projectsMode {
 		t.Errorf("p from the agents': not the projects'")
 	}
@@ -1675,7 +1675,7 @@ func TestAssignTicket(t *testing.T) {
 	if len(s.called) != n || m.picker != nil {
 		t.Errorf("saved as it was: %q", s.called)
 	}
-	press(m, "b")
+	press(m, "g", "b")
 	pickKey(t, m, "linear:INV-12")
 	parent := m.selected().Parent
 	press(m, "a", "enter")
@@ -1869,7 +1869,7 @@ func TestMoveTicket(t *testing.T) {
 	if s.lastOf("linear_save") != `linear_save INV-33 {"project":null}` || m.selected().Space != "team:t1" {
 		t.Errorf("not on its team's board: %q %q", s.called, m.selected().Space)
 	}
-	press(m, "b")
+	press(m, "g", "b")
 	pickKey(t, m, "linear:INV-12")
 	press(m, "P")
 	if m.picker == nil {
@@ -1964,7 +1964,7 @@ func TestGChords(t *testing.T) {
 // behind.
 func TestProjectsNotRefreshed(t *testing.T) {
 	m, s := demoModel(t)
-	press(m, "b")
+	press(m, "g", "b")
 	if m.mode != projectsMode || len(s.reran) != 0 || m.refreshing {
 		t.Fatalf("mode %v, reran %q, refreshing %v", m.mode, s.reran, m.refreshing)
 	}
@@ -2167,21 +2167,21 @@ func TestSwitchKeepsRow(t *testing.T) {
 		{"pr:o/api#2", "space:X-2", "linear:X-2"},
 	} {
 		if m.mode == projectsMode {
-			press(m, "b")
+			press(m, "g", "b")
 		}
 		pickKey(t, m, c.from)
-		press(m, "b")
+		press(m, "g", "b")
 		if got := m.selected().Key; got != c.there {
 			t.Errorf("b from %s: on %s, want %s", c.from, got, c.there)
 		}
-		press(m, "b")
+		press(m, "g", "b")
 		if got := m.selected().Key; got != c.back {
 			t.Errorf("b back from %s: on %s, want %s", c.there, got, c.back)
 		}
 	}
 	pickKey(t, m, "pr:o/api#3")
 	at := m.cursor
-	press(m, "b")
+	press(m, "g", "b")
 	if m.mode != projectsMode || m.cursor != min(at, len(m.visible)-1) {
 		t.Errorf("no ticket: cursor %d, was %d", m.cursor, at)
 	}
@@ -2240,7 +2240,7 @@ func TestYank(t *testing.T) {
 
 func TestCountOpenTickets(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "b")
+	press(m, "g", "b")
 	for _, line := range strings.Split(screen(m), "\n") {
 		if strings.Contains(line, "E-invoicing") {
 			if !strings.Contains(line, countGlyph(2)) {
@@ -2435,7 +2435,7 @@ func TestLateDialog(t *testing.T) {
 // Cut, not wrapped: wrapped, it pushed the view past the terminal's height.
 func TestLongSectionName(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "b")
+	press(m, "g", "b")
 	for i := range m.status.Spaces {
 		m.status.Spaces[i].Name = strings.Repeat("A very long project name ", 6)
 	}
@@ -2624,14 +2624,14 @@ func TestNextSection(t *testing.T) {
 	}
 }
 
-// $, u switch views; space does nothing (the agents' view is gone).
+// gb, gu switch views; space does nothing (the agents' view is gone).
 func TestViewKeys(t *testing.T) {
 	m, _ := demoModel(t)
 	for _, c := range []struct {
 		key  string
 		want mode
-	}{{"u", nextMode}, {"u", stagesMode}, {"b", projectsMode}, {"u", nextMode}, {"b", projectsMode}, {"b", stagesMode}, {" ", stagesMode}} {
-		press(m, c.key)
+	}{{"gu", nextMode}, {"gu", stagesMode}, {"gb", projectsMode}, {"gu", nextMode}, {"gb", projectsMode}, {"gb", stagesMode}, {" ", stagesMode}} {
+		press(m, strings.Split(c.key, "")...)
 		if m.mode != c.want {
 			t.Errorf("%s: mode %v, want %v", c.key, m.mode, c.want)
 		}
@@ -2668,14 +2668,14 @@ func TestTabFull(t *testing.T) {
 	}
 	for i, c := range []struct{ key, want string }{
 		{"enter", "split"}, {"esc", "split"}, {"tab", "full"}, {"esc", "full"}, {"enter", "full"}, {"tab", "split"},
-		{"tab", "full"}, {"u", "split"}, {"tab", "full"}, {"b", "split"},
+		{"tab", "full"}, {"g u", "split"}, {"tab", "full"}, {"g b", "split"},
 	} {
-		press(m, c.key)
+		press(m, strings.Fields(c.key)...)
 		if got := state(); got != c.want {
 			t.Fatalf("%d, %s: %s, want %s", i, c.key, got, c.want)
 		}
 	}
-	press(m, "b")
+	press(m, "g", "b")
 	pickKey(t, m, "linear:INV-31")
 	m.setTab(tabMain)
 	press(m, "tab")

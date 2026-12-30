@@ -351,7 +351,7 @@ func TestFocusReviewsFaded(t *testing.T) {
 	m.now = m.now.Truncate(2 * time.Second) // an even second: running checks' glyphs lit, not faint
 	resize(m, 160, 40)
 	faded := func(r *board.Row) bool { return strings.Contains(rowShown(m, r.Key), "\x1b[2;") }
-	press(m, "u")
+	press(m, "g", "u")
 	seen := map[bool]bool{}
 	for _, r := range m.visible {
 		review := r.Group == board.Review
@@ -363,7 +363,7 @@ func TestFocusReviewsFaded(t *testing.T) {
 	if !seen[true] || !seen[false] {
 		t.Fatalf("no review and no work of mine to tell apart: %v", seen)
 	}
-	press(m, "u")
+	press(m, "g", "u")
 	for _, r := range m.visible {
 		if r.Group == board.Review && !r.Faded && faded(r) {
 			t.Errorf("by stage, %s: faded", r.Key)

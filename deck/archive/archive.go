@@ -24,7 +24,7 @@ type State struct {
 	AskedAt int64
 	Draft   bool
 	Over    bool // merged, closed, done
-	Dated   bool // mine, or a review I owe: back the next morning at the latest
+	Owed    bool // mine, or a review I owe
 }
 
 const (
@@ -34,7 +34,7 @@ const (
 
 type Entry struct {
 	At    time.Time
-	Until time.Time // zero: no limit
+	Until time.Time // snoozed: back then at the latest. Zero: archived
 	With  string    // the key of the one it was archived with: back together
 	State           // as shown then: the time alone would miss what was posted before, not fetched yet
 }
@@ -48,21 +48,25 @@ func (e Entry) Back(now State, at time.Time) bool {
 	asked := now.Asked == Me && e.Asked != Me || now.Asked == Team && e.Asked == "" ||
 		now.Asked != "" && now.Asked == e.Asked && now.AskedAt > e.AskedAt
 	return e.Due(at) || now.Said > said || now.Mention != "" && now.Mention != e.Mention || asked ||
-		e.Draft && !now.Draft || now.Dated && e.Until.IsZero()
+		e.Draft && !now.Draft || now.Owed && !e.Owed
 }
 
 func (e Entry) Due(at time.Time) bool { return !e.Until.IsZero() && !at.Before(e.Until) }
 
-// morning: the hour rows with a limit are back at
+// morning: the hour rows snoozed till a day are back at
 const morning = 6
 
 // Morning: the next one, today's before it
 func Morning(now time.Time) time.Time {
-	at := time.Date(now.Year(), now.Month(), now.Day(), morning, 0, 0, 0, now.Location())
+	at := MorningOf(now)
 	if !now.Before(at) {
-		at = time.Date(now.Year(), now.Month(), now.Day()+1, morning, 0, 0, 0, now.Location())
+		at = MorningOf(now.AddDate(0, 0, 1))
 	}
 	return at
+}
+
+func MorningOf(day time.Time) time.Time {
+	return time.Date(day.Year(), day.Month(), day.Day(), morning, 0, 0, 0, day.Location())
 }
 
 func PR(name string) string   { return "pr:" + name } // name: owner/repo#number
@@ -70,6 +74,7 @@ func Ticket(id string) string { return "linear:" + id }
 
 func File() string { return filepath.Join(source.StateHome(), "deck", "archived") }
 
+// dated: Owed
 const header = "#key\tat\tuntil\twith\tsaid\tmention\tasked\tasked_at\tdraft\tover\tdated"
 
 // Load: by key, a board row's
@@ -89,7 +94,7 @@ func Load() map[string]Entry {
 	for _, r := range source.Parse(data) {
 		out[r.Get("key")] = Entry{At: when(r.Get("at")), Until: when(r.Get("until")), With: r["with"],
 			State: State{Said: num(r.Get("said")), Mention: r["mention"], Asked: r["asked"], AskedAt: num(r.Get("asked_at")),
-				Draft: r.Get("draft") == "yes", Over: r.Get("over") == "yes", Dated: r.Get("dated") == "yes"}}
+				Draft: r.Get("draft") == "yes", Over: r.Get("over") == "yes", Owed: r.Get("dated") == "yes"}}
 	}
 	return out
 }
@@ -118,7 +123,7 @@ func format(all map[string]Entry) []byte {
 	for _, key := range slices.Sorted(maps.Keys(all)) {
 		e := all[key]
 		lines = append(lines, strings.Join([]string{key, unix(e.At), unix(e.Until), e.With, strconv.FormatInt(e.Said, 10), e.Mention, e.Asked,
-			strconv.FormatInt(e.AskedAt, 10), yes(e.Draft), yes(e.Over), yes(e.Dated)}, "\t"))
+			strconv.FormatInt(e.AskedAt, 10), yes(e.Draft), yes(e.Over), yes(e.Owed)}, "\t"))
 	}
 	return []byte(strings.Join(lines, "\n") + "\n")
 }

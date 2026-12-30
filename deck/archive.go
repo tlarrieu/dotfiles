@@ -14,7 +14,8 @@ import (
 )
 
 // e: a row put away, with what's drawn under it, till something happens on one
-// of them (archive.Entry's Back), or an agent starts there. ge: those
+// of them (archive.Entry's Back), or an agent starts there; snoozed (b): or its
+// time comes. ge: both
 
 // unlistedFor: how long a row is told no more before its entry goes: GitHub's
 // search may miss one for a refresh
@@ -119,9 +120,6 @@ func (m *model) awayRows(t ties) map[*board.Row]bool {
 // archivedWith: the rows e on r archives: a ticket's sub-issues and the pull
 // requests it's over; a pull request's tickets, when over no other still listed
 func (m *model) archivedWith(t ties, r *board.Row) []*board.Row {
-	if r.Group == board.Projects {
-		return []*board.Row{r}
-	}
 	var out []*board.Row
 	take := func(r *board.Row) {
 		if !slices.Contains(out, r) {
@@ -255,17 +253,17 @@ func stateOf(r *board.Row) archive.State {
 	s := archive.State{Said: r.Spoken, Mention: r.Mention}
 	if t := r.Ticket; t != nil {
 		s.Over = t.Closed()
-		s.Dated = t.Assignee == "me" && !s.Over
+		s.Owed = t.Assignee == "me" && !s.Over
 		return s
 	}
 	s.Draft = r.Draft || r.Review == "DRAFT"
 	s.Over = r.Closed || r.Stage == board.StDeploying || r.Stage == board.StDeployed || r.Review == "MERGED" || r.Review == "CLOSED"
 	if rowMine(r) {
-		s.Dated = !s.Over
+		s.Owed = !s.Over
 		return s
 	}
 	s.Asked, s.AskedAt = r.Asked, r.Since.Unix()
-	s.Dated = !s.Draft && (r.Asked == archive.Me || r.Review == "REVIEW_CHANGED" && !r.Approved)
+	s.Owed = !s.Draft && (r.Asked == archive.Me || r.Review == "REVIEW_CHANGED" && !r.Approved)
 	return s
 }
 
@@ -282,11 +280,16 @@ func (t ties) unpushed(r *board.Row) bool {
 
 // archive: e; on one archived: back
 func (m *model) archive(r *board.Row) tea.Cmd {
-	t := tie(m.rows)
 	if m.put(r) || m.mode == archiveMode {
-		return m.unarchive(r, m.groupOf(t, r))
+		return m.unarchive(r, m.groupOf(tie(m.rows), r))
 	}
-	rows := m.archivedWith(t, r)
+	return m.putAway(r, time.Time{})
+}
+
+// toPutAway: r and what goes with it. ok false: not to, why said
+func (m *model) toPutAway(r *board.Row) (rows []*board.Row, ok bool) {
+	t := tie(m.rows)
+	rows = m.archivedWith(t, r)
 	for i, x := range rows {
 		if main := t.main[archiveKey(x)]; main != nil { // the projects' one tells less
 			rows[i] = main
@@ -294,32 +297,33 @@ func (m *model) archive(r *board.Row) tea.Cmd {
 		switch x = rows[i]; {
 		case t.worked(x) || m.eggFor(x) == eggSpawning:
 			m.warn("%s: not archived: an agent is on it", x.Label())
-			return nil
+			return nil, false
 		case t.unpushed(x):
 			m.warn("%s: not archived: work not pushed there", x.Label())
-			return nil
+			return nil, false
 		}
 	}
-	if len(rows) == 0 {
+	return rows, true
+}
+
+// putAway: until: snoozed; zero: archived
+func (m *model) putAway(r *board.Row, until time.Time) tea.Cmd {
+	rows, ok := m.toPutAway(r)
+	if !ok || len(rows) == 0 {
 		return nil
 	}
 	if m.archived == nil {
 		m.archived = map[string]archive.Entry{}
 	}
 	head := cmp.Or(archiveKey(r), archiveKey(rows[0]))
-	var until time.Time
 	var with []string
 	for _, x := range rows {
-		e := archive.Entry{At: m.now, With: head, State: stateOf(x)}
+		e := archive.Entry{At: m.now, Until: until, With: head, State: stateOf(x)}
 		if x.Ticket != nil {
 			// Its comments' time is asked for once archived: those it was
 			// updated by were shown. Linear may date that before a comment:
 			// those from before it was last fetched too, and the last one known
 			e.Said = max(x.Since.Unix(), m.status.TicketsAt.Add(-fetching).Unix(), x.Spoken)
-		}
-		if e.Dated {
-			e.Until = archive.Morning(m.now)
-			until = e.Until
 		}
 		m.archived[archiveKey(x)] = e
 		if x.Label() != r.Label() {
@@ -329,15 +333,14 @@ func (m *model) archive(r *board.Row) tea.Cmd {
 	m.keepArchive()
 	m.relistPast()
 	said := r.Label() + " archived"
+	if !until.IsZero() {
+		said = r.Label() + " snoozed"
+	}
 	if len(with) > 0 {
 		said += ", " + strings.Join(with, ", ") + " with it,"
 	}
 	if !until.IsZero() {
-		day := ""
-		if until.Day() != m.now.Day() {
-			day = "tomorrow "
-		}
-		said += " till " + day + until.Format("15:04")
+		said += " till " + wakes(m.now, until)
 	}
 	m.say("%s · ge: see them", strings.TrimSuffix(said, ","))
 	return m.hush(r, rows)
@@ -505,8 +508,8 @@ func (m *model) unlisted(key string) bool {
 	return ok && m.now.Sub(since) > unlistedFor
 }
 
-// morningOver: each second
-func (m *model) morningOver() {
+// snoozeOver: each second
+func (m *model) snoozeOver() {
 	for _, e := range m.archived {
 		if e.Due(m.now) {
 			if m.comeBack() {
@@ -578,8 +581,8 @@ func (m *model) treeTop(r *board.Row) bool {
 	return g != nil && g.top == r
 }
 
-// timeOf: a row's time column; in the archive, a tree's first row's alone: when
-// it's back, since when it's there
+// timeOf: a row's time column; in the archive, a tree's first row's alone: how
+// long till it's back, snoozed; else since when it's there
 func (m *model) timeOf(r *board.Row) string {
 	if m.mode != archiveMode {
 		return when(r, m.now)
@@ -588,9 +591,8 @@ func (m *model) timeOf(r *board.Row) string {
 		return ""
 	}
 	g := m.groupNamed[m.groups[r]]
-	since := board.Span(m.now.Sub(g.at), false, false)
 	if g.until.IsZero() {
-		return since
+		return board.Span(m.now.Sub(g.at), false, false)
 	}
-	return "back " + g.until.Format("15:04") + " · " + since
+	return gSnooze + " " + board.Span(g.until.Sub(m.now), false, true)
 }

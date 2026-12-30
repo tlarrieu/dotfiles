@@ -352,7 +352,7 @@ func TestNextNeedsMe(t *testing.T) {
 func TestHideDone(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 140, 40)
-	press(m, "b")
+	press(m, "g", "b")
 	closed := 0
 	for _, r := range m.rows {
 		if r.Group == board.Projects && closedTicket(r) {
@@ -393,7 +393,7 @@ func TestHideDone(t *testing.T) {
 func TestDoneLineInSight(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 140, 5+1)
-	press(m, "b")
+	press(m, "g", "b")
 	m.cursor = 0
 	m.offset = 0
 	m.viewList(140)
@@ -621,7 +621,7 @@ func TestScrollHoldsOnRedraw(t *testing.T) {
 		m := newModel(tickets, board.Status{Spaces: spaces}, "")
 		m.refresh = func(...string) tea.Cmd { return nil }
 		resize(m, 100, h)
-		press(m, "b")
+		press(m, "g", "b")
 		m.View()
 		for _, way := range []struct{ start, key string }{{"G", "k"}, {"gg", "j"}} {
 			for _, k := range way.start {

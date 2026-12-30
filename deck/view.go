@@ -990,12 +990,12 @@ var keyRows = []struct {
 		{"Move", [][2]string{{"j/k", "next / prev row"}, {"ctrl+d/u", "half page down / up"}, {"gg/G", "top / bottom"},
 			{"zz", "center"}, {"þ/ß", "next / prev needing you"}, {"Þ/ẞ", "next / prev section"}, {"ctrl+f", "filter"},
 			{"é/?", "search pane down / up"}, {"n/N", "next / prev match"}}, nil},
-		{"Views", [][2]string{{"b", "projects"}, {"u", "focus"}, {"ç", "worktrees"},
-			{"ge", "archived"}, {"za", "show / hide done"}, {"gp", "pin projects"}, {"gd", "on / off duty"}, {"gD", "duty projects"}, {"gs", "incident page"}}, nil},
+		{"Views", [][2]string{{"gb", "projects"}, {"gu", "focus"}, {"ç", "worktrees"},
+			{"ge", "archived, snoozed"}, {"za", "show / hide done"}, {"gp", "pin projects"}, {"gd", "on / off duty"}, {"gD", "duty projects"}, {"gs", "incident page"}}, nil},
 	}},
 	{"On a row", []keyGroup{
 		{"Actions", [][2]string{{"t", "nvim (ctrl+z: suspend)"}, {"o", "open in browser"}, {"yy", "copy link"},
-			{"A", "my note"}, {"e", "archive / back"}, {"space", "mark handled"}}, nil},
+			{"A", "my note"}, {"e", "archive / back"}, {"b", "snooze"}, {"space", "mark handled"}}, nil},
 		{agentGroup, [][2]string{{"f", "start"}, {"i", "prompt"}, {"x", "close"}, {"T", "take over"},
 			{"m/M/E", "model / mode / effort"}, {"R", "restart"}}, nil},
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"},
@@ -1241,7 +1241,24 @@ func (m *model) projectMark(r *board.Row) string {
 // marks: r's indicators, the same on all of a ticket's rows
 func (m *model) marks(r *board.Row, fade bool, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
 	r = ownRow(r)
-	return indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, pulse, g)
+	out := indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, pulse, g)
+	if put := m.putMark(r); put != "" {
+		return glowed(dim, g).Render(put+" ") + out
+	}
+	return out
+}
+
+// putMark: on its project's board, that a ticket's archived, or snoozed for how
+// long still
+func (m *model) putMark(r *board.Row) string {
+	e, ok := m.archived[archiveKey(r)]
+	switch {
+	case !ok || r.Group != board.Projects || m.mode == archiveMode:
+		return ""
+	case e.Until.IsZero():
+		return gArchive
+	}
+	return gSnooze + " " + board.Span(e.Until.Sub(m.now), false, true)
 }
 
 // ownRow: for a ticket's other row (Twin), its own, which alone has its agent
@@ -1368,7 +1385,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	// its mark, with the theme's colors; without them, it fades every other
 	// second. In the focus view, others' work to review fades too, mine lit.
 	fade := r.Faded || r.Blink && !shippedGlows() && m.now.Unix()%2 == 1 || m.mode == nextMode && r.Group == board.Review ||
-		m.mode != archiveMode && m.put(r) || // for a row under it
+		m.mode != archiveMode && m.mode != projectsMode && m.put(r) || // for a row under it
 		m.held != nil && m.held.stray && m.underHeld(r) // held where it no longer belongs, the rows under it too.
 	g := m.shippedGlow(r)
 	paint := func(s lipgloss.Style, t string) string {
@@ -2022,7 +2039,7 @@ func (m *model) viewList(width int) string {
 		}
 		lines = append(lines, empty(gNoMatch, "Nothing matches “"+m.filter.Value()+"”", hint, width, h)...)
 	case m.mode == archiveMode:
-		lines = append(lines, empty(gArchive, "Nothing archived", "e on a row puts it away", width, h)...)
+		lines = append(lines, empty(gArchive, "Nothing archived", "e on a row archives it, b snoozes it", width, h)...)
 	case m.mode == nextMode:
 		lines = append(lines, empty(gNothing, "Nothing needs you", "", width, h)...)
 	case m.mode == projectsMode && len(m.status.Spaces) > 0:

@@ -12,9 +12,10 @@ import (
 // calendar: a picker of a working day, from today on: a month, a cursor on a
 // day. h j k l, H L (a month), t (this Friday) move it.
 type calendar struct {
-	now  time.Time
-	day  time.Time // the cursor's, at midnight
-	pick func(day time.Time) tea.Cmd
+	now   time.Time
+	day   time.Time // the cursor's, at midnight
+	pick  func(day time.Time) tea.Cmd
+	after int // the first day to pick, days from today
 	// Where the days were drawn last, in the box: the first one's line and
 	// column
 	top, left int
@@ -40,7 +41,9 @@ func daysTo(from, to time.Time) int {
 	return int(math.Round(dayOf(to, 0).Sub(dayOf(from, 0)).Hours() / 24))
 }
 
-func (c *calendar) pickable(day time.Time) bool { return !weekend(day) && daysTo(c.now, day) >= 0 }
+func (c *calendar) pickable(day time.Time) bool {
+	return !weekend(day) && daysTo(c.now, day) >= c.after
+}
 
 // to: day, a weekend's stepped over by dir (1, -1); the first one, before it
 func (c *calendar) to(day time.Time, dir int) {
@@ -48,8 +51,8 @@ func (c *calendar) to(day time.Time, dir int) {
 	for weekend(day) {
 		day = dayOf(day, dir)
 	}
-	if daysTo(c.now, day) < 0 {
-		for day = dayOf(c.now, 0); weekend(day); {
+	if daysTo(c.now, day) < c.after {
+		for day = dayOf(c.now, c.after); weekend(day); {
 			day = dayOf(day, 1)
 		}
 	}

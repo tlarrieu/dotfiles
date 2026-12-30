@@ -253,7 +253,7 @@ func TestReviewQueueArchived(t *testing.T) {
 		t.Helper()
 		at, _ := time.Parse(time.RFC3339, asked)
 		if err := archive.Save(map[string]archive.Entry{"pr:acme/api#1": {At: time.Now(), Until: time.Now().Add(until),
-			State: archive.State{Said: said, Asked: archive.Me, AskedAt: at.Unix(), Dated: true}}}); err != nil {
+			State: archive.State{Said: said, Asked: archive.Me, AskedAt: at.Unix(), Owed: true}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -265,7 +265,7 @@ func TestReviewQueueArchived(t *testing.T) {
 	w.requested = []obj{theirs(1, askedOf(meAsked, asked), word(time.Minute, ada))}
 	w.same("someone's", w.fine(w.run(), "someone's", waiting(25, 1)).columns("number", "archived"), "1 -")
 	put(-time.Minute, time.Now().Unix())
-	w.same("its morning over", w.run().columns("number", "archived"), "1 -")
+	w.same("its snooze over", w.run().columns("number", "archived"), "1 -")
 }
 
 // Asked of me by name alone, not notified till it's ready

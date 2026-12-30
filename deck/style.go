@@ -132,6 +132,9 @@ const gUnseen = string(rune(0xF0674))
 // md at: a mention of me, or of a team of mine; dim once answered
 const gMention = string(rune(0xF0065))
 
+// md alarm snooze: a row snoozed, the time left
+const gSnooze = string(rune(0xF068E))
+
 // md timer outline, md pause: the time a row just reviewed has left
 const (
 	gLeaving = string(rune(0xF051B))
@@ -168,7 +171,7 @@ const (
 	gIncident   = "󰧠" // md cloud alert: a service's incident
 	gAssignee   = "󰀉" // md account circle
 	gUnassigned = "󰭕" // md account circle outline: no one's (a ticket's)
-	gArchive    = "󰀼" // md archive: a Sentry issue archived
+	gArchive    = "" // cod archive: a row, a Sentry issue archived
 	gLabel      = "󰓹" // md tag: its labels
 )
 
