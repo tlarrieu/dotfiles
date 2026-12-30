@@ -413,7 +413,7 @@ func TestBarRow(t *testing.T) {
 		m.loadedAt = m.now.Add(-ago)
 		was := status()
 		m.refreshing = true
-		if now := status(); w(now) != w(was) || strings.Contains(strings.TrimSpace(now[len(sepLeft):]), " ") {
+		if now := status(); now != strings.Replace(was, gUpdated+" ", ansi.Strip(m.spin.View()), 1) {
 			t.Errorf("%s ago, refreshing: %q, was %q", ago, now, was)
 		}
 		m.refreshing = false

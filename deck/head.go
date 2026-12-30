@@ -406,7 +406,7 @@ func (m *model) headFacts(r *board.Row) []string {
 		marks = dim.Render(gAnnotation+" ") + marks
 	}
 	if m.syncing[syncKey(r)] > 0 {
-		marks = blue.Render(tightSpin(m.spin.View())) + " " + marks
+		marks = m.spin.View() + marks
 	}
 	s := r.Head
 	if s.Team {

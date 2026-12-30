@@ -161,7 +161,7 @@ func (m *model) pendingTab(r *board.Row, tab int, d *rowDiff, width int) []strin
 	m.paneHunks, m.paneFiles = nil, nil // its own, once built
 	switch {
 	case d == nil:
-		return underCard([]string{m.spin.View() + " " + blue.Render("reading "+filepath.Base(m.pendingDir(r)))}, width)
+		return underCard([]string{m.spin.View() + blue.Render("reading "+filepath.Base(m.pendingDir(r)))}, width)
 	case d.err != "" && len(d.files) == 0:
 		return underCard(wrap(d.err, width-4, red), width)
 	}

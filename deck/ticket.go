@@ -368,7 +368,7 @@ func ticketState(d *ticketDetail, width int, spin string) []string {
 	case d != nil && d.err != "" && !d.has():
 		return underCard(wrap(d.err, width-4, red), width)
 	case d == nil || d.at.IsZero() && !d.static:
-		return underCard([]string{spin + " " + blue.Render("fetching it from Linear")}, width)
+		return underCard([]string{spin + blue.Render("fetching it from Linear")}, width)
 	}
 	return nil
 }

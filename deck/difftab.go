@@ -783,7 +783,7 @@ func (m *model) diffContent(r *board.Row, width int) []string {
 		if workDiff(r) {
 			from = filepath.Base(r.Dir)
 		}
-		return underCard([]string{m.spin.View() + " " + blue.Render("fetching its diff from "+from)}, width)
+		return underCard([]string{m.spin.View() + blue.Render("fetching its diff from "+from)}, width)
 	case d.err != "" && len(d.files) == 0: // failed again after a fetch: the last one shown meanwhile
 		return underCard(wrap(d.err, width-4, red), width)
 	}

@@ -126,7 +126,7 @@ func syncKey(r *board.Row) string {
 	return r.Key
 }
 
-// workOn: op runs in the background, its loading bar on every row of the key.
+// workOn: op runs in the background, its hexagon on every row of the key.
 // Nothing in the status line.
 func (m *model) workOn(r *board.Row, op func() tea.Msg) tea.Cmd {
 	key := syncKey(r)

@@ -12,7 +12,7 @@ import (
 )
 
 // Usage limits: the account's session (five hours) and week, as its agents'
-// Claude last told it. Gauges in the bottom line; bars in /cost's dialog.
+// Claude last told it. Hexagons in the bottom line; bars in /cost's dialog.
 
 // limits: the latest told by any agent, the same account's; nil: none told.
 func (m *model) limits() *wire.Limits {
@@ -39,12 +39,8 @@ func limitStyle(pct int) lipgloss.Style {
 	return lipgloss.NewStyle()
 }
 
-// gaugeWidth: the bottom line's gauge. Narrow: the strip's room goes to the
-// rows and the filter first.
-const gaugeWidth = 5
-
-// limitGauges: the bottom line's ("ses ▰▱▱▱▱ 3% · wk ▱▱▱▱▱ 0%"; "": none
-// told)
+// limitGauges: the bottom line's ("session 󰫃 3% · weekly 󰋙 0%"; "": none told), a
+// hexagon each, as progress is told: its room goes to the rows and the filter
 func (m *model) limitGauges() string {
 	l := m.limits()
 	if l == nil {
@@ -52,9 +48,9 @@ func (m *model) limitGauges() string {
 	}
 	gauge := func(label string, lim wire.Limit) string {
 		pct := usedPct(lim)
-		return limitStyle(pct).Faint(true).Render(fmt.Sprintf("%s %s %d%%", label, gauged(pct, gaugeWidth), pct))
+		return limitStyle(pct).Faint(true).Render(fmt.Sprintf("%s %s %d%%", label, progressMark(pct), pct))
 	}
-	return gauge("ses", l.Session) + dim.Render(" · ") + gauge("wk", l.Week)
+	return gauge("session", l.Session) + dim.Render(" · ") + gauge("weekly", l.Week)
 }
 
 // gauged: a bar width wide at pct, its cells filled and not. Some used shows
@@ -67,8 +63,7 @@ func gauged(pct, width int) string {
 	return strings.Repeat(gGaugeOn, filled) + strings.Repeat(gGaugeOff, width-filled)
 }
 
-// barWidth: a bar's in /cost's dialog, wider than the bottom line's, which
-// has less room.
+// barWidth: a bar's in /cost's dialog, which has room for more detail
 const barWidth = 20
 
 func (m *model) limitLines() []string {

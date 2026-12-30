@@ -9,7 +9,7 @@ import (
 	"deck/agentd/wire"
 )
 
-// Gauges in the bottom line, bars in /cost's dialog, from the latest any
+// Hexagons in the bottom line, bars in /cost's dialog, from the latest any
 // agent told.
 func TestLimits(t *testing.T) {
 	m, _ := demoModel(t)
@@ -22,7 +22,7 @@ func TestLimits(t *testing.T) {
 	m.running["2"] = wire.Info{Limits: &wire.Limits{At: 2,
 		Session: wire.Limit{Used: 0.034, Resets: time.Date(2026, 12, 24, 15, 10, 0, 0, time.Local).Unix()},
 		Week:    wire.Limit{Used: 0.004, Resets: time.Date(2026, 12, 28, 4, 0, 0, 0, time.Local).Unix()}}}
-	if got := ansi.Strip(m.limitGauges()); got != "ses ▰▱▱▱▱ 3% · wk ▱▱▱▱▱ 0%" {
+	if got := ansi.Strip(m.limitGauges()); got != "session 󰫃 3% · weekly 󰋙 0%" {
 		t.Errorf("gauges: %q", got)
 	}
 	got := plainText(m.limitLines())

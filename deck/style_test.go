@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,8 +164,6 @@ func TestGlyphsPinned(t *testing.T) {
 		{"gAudit", gAudit, 0xF08A8},
 		{"gLoupe", gLoupe, 0xF1276},
 		{"gOutbox", gOutbox, 0xF011D},
-		{"gTick", gTick, 0x25B0},
-		{"gTickEmpty", gTickEmpty, 0x25B1},
 		{"gDollar", gDollar, 0xF01C1},
 		{"gNinePlus", gNinePlus, 0xF0FEE},
 		{"gZero", gZero, 0xF0B39},
@@ -185,24 +184,10 @@ func TestGlyphsPinned(t *testing.T) {
 	}
 }
 
-// The loading bar fills up a tick at a time, then starts over empty
+// Loading: a hexagon filling up a slice at a time, two cells wide
 func TestSpinFrames(t *testing.T) {
-	want := []string{"▰▱▱▱▱", "▰▰▱▱▱", "▰▰▰▱▱", "▰▰▰▰▱", "▰▰▰▰▰", "▱▱▱▱▱"}
-	if strings.Join(spinFrames, "|") != strings.Join(want, "|") {
-		t.Fatalf("frames %q, want %q", spinFrames, want)
-	}
-	for _, f := range spinFrames {
-		if w(f) != barCells {
-			t.Errorf("%q: %d cells, want %d", f, w(f), barCells)
-		}
-	}
-	for cells, want := range map[int]string{10: "▰▰▰▰▱▱▱▱▱▱", 9: "▰▰▰▰▱▱▱▱▱"} {
-		if got := wideBar("▰▰▱▱▱", cells); got != want {
-			t.Errorf("wide, %d cells: %q, want %q", cells, got, want)
-		}
-	}
-	if got := wideBar("▰▰▰▰▰", 9); got != strings.Repeat("▰", 9) {
-		t.Errorf("full, 9 cells: %q", got)
+	if want := []string{"󰫃 ", "󰫄 ", "󰫅 ", "󰫆 ", "󰫇 ", "󰫈 "}; !slices.Equal(spinFrames, want) {
+		t.Errorf("frames %q, want %q", spinFrames, want)
 	}
 }
 
@@ -379,17 +364,5 @@ func TestFileType(t *testing.T) {
 		if got := fileKindOf(path).filetype; got != want {
 			t.Errorf("%s: %q, want %q", path, got, want)
 		}
-	}
-}
-
-// A turn of the bar, a turn of the dots: each frame its own, a cell wide
-func TestTightSpin(t *testing.T) {
-	seen := map[string]bool{}
-	for _, f := range spinFrames {
-		dots := tightSpin(f)
-		if w(dots) != 1 || seen[dots] {
-			t.Errorf("%q: %q", f, dots)
-		}
-		seen[dots] = true
 	}
 }

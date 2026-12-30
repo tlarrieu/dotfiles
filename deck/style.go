@@ -188,37 +188,14 @@ var (
 	gOutbox = "󰄝" // md tray arrow up: gInbox's pair, on its way out
 )
 
-const (
-	gTick      = "▰"
-	gTickEmpty = "▱"
-)
-
-const barCells = 5
-
-var spinFrames = func() []string {
-	frames := make([]string, 0, barCells+1)
-	for filled := 1; filled <= barCells+1; filled++ {
-		frames = append(frames, bar(filled%(barCells+1)))
+// spinFrames: loading, a hexagon filling up as progress is told, then over
+// again; each with the cell after it, which its glyph spans too
+var spinFrames = func() (frames []string) {
+	for _, slice := range progressSlices[1:] {
+		frames = append(frames, slice+" ")
 	}
 	return frames
 }()
-
-func bar(filled int) string {
-	return strings.Repeat(gTick, filled) + strings.Repeat(gTickEmpty, barCells-filled)
-}
-
-// brailleSpin: three dots around a cell, one turn as long as the bar's
-var brailleSpin = [barCells + 1]string{"⠋", "⠙", "⠸", "⠴", "⠦", "⠇"}
-
-// tightSpin: the spinner's frame in a single cell, where no bar fits
-func tightSpin(frame string) string { return brailleSpin[strings.Count(frame, gTick)] }
-
-// wideBar: the spinner's frame stretched to cells, as wide as what it stands
-// for
-func wideBar(frame string, cells int) string {
-	filled := (strings.Count(frame, gTick)*cells + barCells/2) / barCells
-	return strings.Repeat(gTick, filled) + strings.Repeat(gTickEmpty, cells-filled)
-}
 
 var sizeGlyphs = map[string]string{
 	"XS": "󱎣", "S": "󱎤", "M": "󱎥", "L": "󱎦", "XL": "󱎧",
@@ -495,7 +472,7 @@ const (
 	gBranch      = "" // dev git branch
 	gLocal       = "󰘬" // md source branch: local work's kind, no pull request
 	gUpdated     = "󰚰" // md update: when the data was last loaded
-	gGaugeOn     = "▰" // a gauge's cells, used and not: the usage limits'
+	gGaugeOn     = "▰" // a gauge's cells, used and not: the usage limits', in /cost's dialog
 	gGaugeOff    = "▱"
 	gWorktree    = "" // cod worktree: an agent worktree's slot
 	sepRight     = "" // powerline upper left triangle: a left block's end

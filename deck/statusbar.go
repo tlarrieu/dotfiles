@@ -146,16 +146,16 @@ func failure(st board.Status) string {
 // failed: the failure, red in the strip, for failShown after it came; not
 // for good.
 func (m *model) barStatus() (text string, failed bool) {
-	ago := gUpdated + " " + updatedAgo(m.now.Sub(m.loadedAt))
+	age := updatedAgo(m.now.Sub(m.loadedAt))
 	switch {
-	case m.refreshing: // a spinner as wide as the age it replaces
-		return wideBar(ansi.Strip(m.spin.View()), ansi.StringWidth(ago)), false
+	case m.refreshing:
+		return ansi.Strip(m.spin.View()) + age, false
 	case m.now.Before(m.failUntil):
 		if f := failure(m.status); f != "" {
 			return f, true
 		}
 	}
-	return ago, false
+	return gUpdated + " " + age, false
 }
 
 // the filter and search, kept here unless being typed

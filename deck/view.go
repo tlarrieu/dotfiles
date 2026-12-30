@@ -1442,7 +1442,7 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	var num string
 	switch {
 	case m.syncing[syncKey(r)] > 0: // refreshed alone
-		num = pad(blue.Render(tightSpin(m.spin.View())), c.lead)
+		num = pad(m.spin.View(), c.lead)
 	case r.Issue != nil:
 		f, ok := issueFace(r)
 		num = pad(paintFace(paint, f, ok), c.lead)
@@ -2319,7 +2319,7 @@ func (m *model) viewDetail(width int) string {
 	case !fetched && d != nil && d.err != "":
 		content = underCard(wrap(d.err, inner-4, red), inner)
 	case !fetched:
-		content = underCard([]string{m.spin.View() + " " + blue.Render("fetching it from GitHub")}, inner)
+		content = underCard([]string{m.spin.View() + blue.Render("fetching it from GitHub")}, inner)
 	case tab == tabMain:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return overviewTab(d, inner) })
 	case tab == tabNews:

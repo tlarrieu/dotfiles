@@ -213,7 +213,7 @@ func issueTab(r *board.Row, ev *issueEvent, width int, now time.Time, spin strin
 		if is.File != "" {
 			shown(frame{File: is.File, Function: is.Func}, true)
 		}
-		after = underCard([]string{spin + " " + blue.Render("fetching its latest event from Sentry")}, width)
+		after = underCard([]string{spin + blue.Render("fetching its latest event from Sentry")}, width)
 	case len(ev.Exceptions) == 0 || len(ev.Exceptions[0].Frames) == 0:
 		if is.File != "" {
 			shown(frame{File: is.File, Function: is.Func}, true)

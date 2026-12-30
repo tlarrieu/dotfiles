@@ -530,11 +530,11 @@ func TestMergeQueueSyncsItsRow(t *testing.T) {
 	if s.last(s.reran) != "merge-queue --pr acme/api#4102" || m.syncing[r.Key] != 1 {
 		t.Fatalf("reran %q, syncing %v", s.reran, m.syncing)
 	}
-	if row := line(); row == idle || !strings.Contains(row, tightSpin(m.spin.View())) {
-		t.Fatalf("no loading bar on its row: %q", row)
+	if row := line(); row == idle || !strings.Contains(row, ansi.Strip(m.spin.View())) {
+		t.Fatalf("not loading on its row: %q", row)
 	}
 	frame := strings.Split(screen(m), "\n")
-	if status := frame[len(frame)-1]; m.refreshing || strings.Contains(status, gTickEmpty) || strings.Contains(status, gTick) ||
+	if status := frame[len(frame)-1]; m.refreshing || !strings.Contains(status, gUpdated) ||
 		strings.Contains(status, "merge queue…") {
 		t.Fatal("told in the status line")
 	}

@@ -275,7 +275,7 @@ func (m *model) agentTab(session string, running, typing bool, width int) []stri
 	live := m.liveLines(session, max(width-4, 1))
 	switch {
 	case log == nil:
-		return underCard([]string{m.spin.View() + " " + blue.Render("reading its transcript")}, width)
+		return underCard([]string{m.spin.View() + blue.Render("reading its transcript")}, width)
 	case log.err != "":
 		return underCard(wrap(log.err, width-4, red), width)
 	case len(log.entries) == 0 && len(live) > 0 && !running: // why its turn failed, say
