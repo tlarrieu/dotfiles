@@ -18,6 +18,7 @@ type card struct {
 	at    time.Time
 	lines []string
 	mine  bool
+	ok    bool // an approval: its border green
 	stops []stop
 	dash  bool       // mine, awaiting GitHub's answer: dashed
 	bare  bool       // no box around it
@@ -60,7 +61,7 @@ func activityStops(d *detail, width int, now, seen time.Time, open string) ([]st
 		for _, t := range openFirst(threads) {
 			lines, stops = withThread(append(lines, cardRule), stops, t)
 		}
-		cards = append(cards, card{at: r.At, lines: lines, stops: stops})
+		cards = append(cards, card{at: r.At, lines: lines, stops: stops, ok: r.State == "APPROVED"})
 	}
 	// mine: my pending review, not listed, its threads in one card.
 	var mine []thread
@@ -96,7 +97,7 @@ func activityStops(d *detail, width int, now, seen time.Time, open string) ([]st
 		lines := hiddenLines(h, h.ID != "" && h.ID == open, now, inner)
 		at := hiddenStop(h)
 		at.to = len(lines)
-		cards = append(cards, card{at: h.At, lines: lines, stops: grouped([]stop{at}, &group)})
+		cards = append(cards, card{at: h.At, lines: lines, stops: grouped([]stop{at}, &group), ok: h.State == "APPROVED"})
 	}
 	for _, c := range d.Comments {
 		body := cleanBody(c.Body)
@@ -144,7 +145,11 @@ func drawnCards(cards []card, width int) (out []string, stops []stop) {
 			continue
 		}
 		stops = append(stops, boxed(c.stops, len(out))...)
-		box := cardBox(c.lines, width)
+		line := cardLine
+		if c.ok {
+			line = green.Faint(true)
+		}
+		box := cardBoxIn(c.lines, width, line)
 		if c.dash {
 			box = dashedBox(box)
 		}
@@ -307,7 +312,7 @@ func begins(body string) string {
 
 // hiddenHead: a hidden or quiet review or comment's head, dimmed, with why
 // it's hidden; folded, with how it begins, but for what's hidden not to be
-// read.
+// read. An approval still tells whose at a glance: its glyph and name lit
 func hiddenHead(h review, open bool, now time.Time, width int) string {
 	head := ansi.Strip(saidHead(h.Author, h.Bot, h.State, h.At, now, width))
 	if h.Hidden != "" {
@@ -315,6 +320,13 @@ func hiddenHead(h review, open bool, now time.Time, width int) string {
 	}
 	if !open && h.Hidden != "spam" && h.Hidden != "abuse" {
 		head += begins(h.Body)
+	}
+	if h.State == "APPROVED" {
+		f := reviewFaces[h.State]
+		name := cmp.Or(h.Author, "someone")
+		if _, rest, ok := strings.Cut(head, name); ok {
+			return cut(f.style.Render(f.glyph+" ")+" "+authorName(name, h.Bot)+dim.Render(rest), width)
+		}
 	}
 	return cut(dim.Render(head), width)
 }

@@ -11,7 +11,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/spinner"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 
 	"deck/board"
 	"deck/source"
@@ -994,6 +996,42 @@ func TestActivityHidden(t *testing.T) {
 	wantIn(t, v, "bot reviewed", "hidden (outdated) · Old findings", "dave commented", "hidden (spam)", "a.rb:3  resolved · Here", "erin approved")
 	if strings.Contains(v, "Spammy") {
 		t.Errorf("spam shown:\n%s", v)
+	}
+}
+
+// An approval, hidden or not: its glyph and whose it is lit, its border green,
+// its edges scrolled past too
+func TestActivityApproval(t *testing.T) {
+	lipgloss.SetColorProfile(termenv.ANSI)
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.Ascii) })
+	line := green.Faint(true)
+	card := func(r review) []string {
+		d := &detail{}
+		if r.Hidden != "" {
+			d.Hidden = []review{r}
+		} else {
+			d.Reviews = []review{r}
+		}
+		return activityTab(d, 80, time.Now(), time.Time{})
+	}
+	for _, why := range []string{"", "resolved"} {
+		got := card(review{ID: "R1", Author: "erin", State: "APPROVED", Body: "Fine by me", Hidden: why})
+		for _, want := range []string{green.Render(gApproved + " "), cyan.Render("erin")} {
+			if !strings.Contains(got[1], want) {
+				t.Errorf("hidden %q: no %q in %q", why, want, got[1])
+			}
+		}
+		for _, l := range got {
+			if !strings.HasPrefix(l, sgrOf(line)) {
+				t.Errorf("hidden %q: its border: %q", why, l)
+			}
+		}
+		if edge := torn(append(got, got...), 3, 3, 80); !strings.HasPrefix(edge[0], sgrOf(line)) || !strings.HasPrefix(edge[len(edge)-1], sgrOf(line)) {
+			t.Errorf("hidden %q: its edges, torn: %q", why, edge)
+		}
+	}
+	if got := card(review{ID: "R1", Author: "erin", State: "COMMENTED", Body: "Hm", Hidden: "resolved"}); strings.Contains(got[1], cyan.Render("erin")) || strings.HasPrefix(got[0], sgrOf(line)) {
+		t.Errorf("a comment's: %q", got)
 	}
 }
 

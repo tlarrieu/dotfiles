@@ -579,9 +579,10 @@ func stickyHead(full []string, start int, lines []string, width int) []string {
 		return lines
 	}
 	lines = append([]string{}, lines...)
-	lines[0] = cellJoined(dashed("╭", "╮", hidden("↑", start), width), full[top], '┬')
+	line := edgeLine(full[top])
+	lines[0] = cellJoined(dashedIn("╭", "╮", hidden("↑", start), width, line), full[top], '┬')
 	lines[1] = full[top+1]
-	lines[2] = cardLine.Render("├" + strings.Repeat("─", max(width-2, 0)) + "┤")
+	lines[2] = line.Render("├" + strings.Repeat("─", max(width-2, 0)) + "┤")
 	if rule := full[top+2]; strings.HasPrefix(ansi.Strip(rule), "├") {
 		lines[2] = rule
 	}
@@ -591,10 +592,11 @@ func stickyHead(full []string, start int, lines []string, width int) []string {
 // cellJoined: border drawn over was, its joins kept where it has a dash, not
 // its label. join: ┬ for a cell's edge under it, ┴ over it.
 func cellJoined(border, was string, join rune) string {
+	line := edgeLine(was)
 	plain, old := []rune(ansi.Strip(border)), []rune(ansi.Strip(was))
 	for at := 1; at < min(len(plain), len(old))-1; at++ {
 		if old[at] == join && (plain[at] == '┄' || plain[at] == '─') {
-			border = ansi.Cut(border, 0, at) + cardLine.Render(string(join)) + ansi.Cut(border, at+1, len(plain))
+			border = ansi.Cut(border, 0, at) + line.Render(string(join)) + ansi.Cut(border, at+1, len(plain))
 		}
 	}
 	return border
@@ -618,9 +620,9 @@ func torn(lines []string, above, below, width int) []string {
 		s := ansi.Strip(l)
 		switch {
 		case strings.HasPrefix(s, "╭") || up && !strings.HasPrefix(s, "╰") && inCard(l):
-			return dashed("╭", "╮", hidden(arrow, n), width)
+			return dashedIn("╭", "╮", hidden(arrow, n), width, edgeLine(l))
 		case strings.HasPrefix(s, "╰") || !up && inCard(l):
-			return dashed("╰", "╯", hidden(arrow, n), width)
+			return dashedIn("╰", "╯", hidden(arrow, n), width, edgeLine(l))
 		}
 		label := hidden(arrow, n)
 		return strings.Repeat(" ", max((width-w(label))/2, 0)) + label
@@ -639,12 +641,26 @@ func hidden(arrow string, n int) string {
 }
 
 func dashed(left, right, label string, width int) string {
+	return dashedIn(left, right, label, width, cardLine)
+}
+
+// edgeLine: the style of the border a card's drawn line starts with
+func edgeLine(l string) lipgloss.Style {
+	for _, line := range []lipgloss.Style{green.Faint(true), accent.Faint(true)} {
+		if set := sgrOf(line); set != "" && strings.HasPrefix(l, set) {
+			return line
+		}
+	}
+	return cardLine
+}
+
+func dashedIn(left, right, label string, width int, line lipgloss.Style) string {
 	n := max(width-2, 0)
 	if w(label)+4 > n {
-		return cardLine.Render(left + strings.Repeat("┄", n) + right)
+		return line.Render(left + strings.Repeat("┄", n) + right)
 	}
 	side := (n - w(label) - 2) / 2
-	return cardLine.Render(left+strings.Repeat("┄", side)+" ") + label + cardLine.Render(" "+strings.Repeat("┄", n-side-w(label)-2)+right)
+	return line.Render(left+strings.Repeat("┄", side)+" ") + label + line.Render(" "+strings.Repeat("┄", n-side-w(label)-2)+right)
 }
 
 func headBottom(joined bool, width int) string {
@@ -1481,7 +1497,11 @@ func (m *model) row(r *board.Row, c columns, width int, selected bool) string {
 	return line
 }
 
-func cardBox(lines []string, width int) []string {
+func cardBox(lines []string, width int) []string { return cardBoxIn(lines, width, cardLine) }
+
+// cardBoxIn: its border in line's style, faint too if it is (lipgloss's
+// borders take a color alone)
+func cardBoxIn(lines []string, width int, line lipgloss.Style) []string {
 	inner := max(width-2, 1)
 	var rules []int
 	cells := map[int][]int{}
@@ -1500,21 +1520,19 @@ func cardBox(lines []string, width int) []string {
 				end = ats[j-1]
 			}
 			cells[i] = ats
-			line := pad(cut(" "+parts[0], ats[0]-1), ats[0])
+			row := pad(cut(" "+parts[0], ats[0]-1), ats[0])
 			for j, at := range ats {
 				next := inner
 				if j+1 < len(ats) {
 					next = ats[j+1]
 				}
-				line += cardLine.Render("│") + pad(" "+parts[j+1], next-at-1)
+				row += line.Render("│") + pad(" "+parts[j+1], next-at-1)
 			}
-			padded[i] = line
+			padded[i] = row
 			continue
 		}
-		padded[i] = pad(" "+l, inner)
+		padded[i] = pad(cut(" "+l, inner), inner)
 	}
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cardLine.GetForeground())
-	out := strings.Split(box.Render(strings.Join(padded, "\n")), "\n")
 	edge := func(left, join, right string, ats []int) string {
 		b := []rune(strings.Repeat("─", inner))
 		for _, at := range ats {
@@ -1522,10 +1540,15 @@ func cardBox(lines []string, width int) []string {
 				b[at] = []rune(join)[0]
 			}
 		}
-		return cardLine.Render(left + string(b) + right)
+		return line.Render(left + string(b) + right)
 	}
+	out := []string{edge("╭", "", "╮", nil)}
+	for _, l := range padded {
+		out = append(out, line.Render("│")+l+line.Render("│"))
+	}
+	out = append(out, edge("╰", "", "╯", nil))
 	for _, i := range rules {
-		out[i+1] = cardLine.Render("├" + strings.Repeat("─", inner) + "┤")
+		out[i+1] = line.Render("├" + strings.Repeat("─", inner) + "┤")
 	}
 	for i, at := range cells {
 		switch {
@@ -1545,22 +1568,6 @@ func cardBox(lines []string, width int) []string {
 }
 
 const cardCell = "\x00cell"
-
-// cardBoxIn: as cardBox, its border in line's style, faint too if it is
-// (lipgloss's borders take a color alone). Lines too long: cut.
-func cardBoxIn(lines []string, width int, line lipgloss.Style) []string {
-	inner := max(width-2, 1)
-	edge := strings.Repeat("─", inner)
-	out := []string{line.Render("╭" + edge + "╮")}
-	for _, l := range lines {
-		if l == cardRule {
-			out = append(out, line.Render("├"+edge+"┤"))
-			continue
-		}
-		out = append(out, line.Render("│")+pad(cut(" "+l, inner), inner)+line.Render("│"))
-	}
-	return append(out, line.Render("╰"+edge+"╯"))
-}
 
 const cardRule = "\x00rule"
 
