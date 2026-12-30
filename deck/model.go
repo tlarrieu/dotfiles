@@ -438,7 +438,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 		m.failUntil = m.now.Add(failShown)
 	}
 	m.sigs, m.rows, m.status, m.loadedAt = seen, rows, status, m.now
-	maps.DeleteFunc(m.unedited, func(r *board.Row, _ board.Row) bool { return !slices.Contains(rows, r) })
+	maps.DeleteFunc(m.unedited, func(r *board.Row, _ board.Row) bool { return !slices.Contains(m.everyRow(), r) })
 	for _, r := range rows { // saved, not listed yet
 		if edit := m.edits[syncKey(r)]; edit != nil {
 			m.editRow(r, edit)
@@ -1555,7 +1555,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case peekHeadMsg:
 		m.gotPeekHead(msg)
 	case tea.MouseMsg:
-		if m.peekShown() != nil && m.confirm == nil {
+		if m.peekShown() != nil && !m.peekDialog() {
 			return m, m.peekMouse(msg)
 		}
 		if m.picker != nil && !m.help && m.confirm == nil && (m.ask == nil || m.ask.pane) {
@@ -1590,7 +1590,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.atEdge()
 	case tea.KeyMsg:
 		m.picking = nil
-		if m.peekShown() != nil && m.confirm == nil {
+		if m.peekShown() != nil {
+			if m.peekDialog() {
+				return m, tea.Batch(m.peekDialogKey(msg), m.peekFetch(), m.spinIfBusy())
+			}
 			return m, m.peekKey(msg)
 		}
 		cmd := m.key(msg)

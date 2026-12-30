@@ -134,7 +134,7 @@ func (m *model) draw() string {
 	if !m.help && m.confirm == nil {
 		frame, _ = m.overTyped(frame)
 	}
-	if m.peekShown() != nil {
+	if m.peekShown() != nil && (!m.peekDialog() || m.picker != nil && m.confirm == nil) {
 		frame = m.viewPeek(frame)
 	}
 	if m.pool != nil && m.confirm == nil && !m.help {

@@ -165,8 +165,8 @@ func memberItems(lines []string, now string, delegates bool) []pickItem {
 		}
 	}
 	sort.SliceStable(others, func(i, j int) bool { return lower(others[i].name) < lower(others[j].name) })
-	assigned := func(it pickItem) pickItem {
-		if (it.value == "me" && now == "me") || (it.value == noOne && now == "") ||
+	assigned := func(it pickItem) pickItem { // mine by my name: a peek's own ticket
+		if (it.value == "me" && (now == "me" || it.label == now)) || (it.value == noOne && now == "") ||
 			(it.value != "me" && it.value != noOne && now != "me" && it.label == now) {
 			it.note = "assigned"
 		}

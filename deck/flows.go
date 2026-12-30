@@ -150,7 +150,7 @@ func (m *model) editNow(key string, edit func(*board.Row)) (undo func()) {
 	return func() {
 		sec := m.selectedIn()
 		delete(m.edits, key)
-		for _, r := range m.rows {
+		for _, r := range m.everyRow() {
 			if was, ok := m.unedited[r]; ok && syncKey(r) == key {
 				*r = was
 				delete(m.unedited, r)
@@ -257,7 +257,7 @@ func (m *model) editRows(key string, edit func(*board.Row)) {
 		edit = func(r *board.Row) { before(r); now(r) }
 	}
 	m.edits[key] = edit
-	for _, r := range m.rows {
+	for _, r := range m.everyRow() {
 		if syncKey(r) == key {
 			m.editRow(r, edit)
 		}
@@ -407,7 +407,7 @@ func rowKey(r *board.Row) string {
 // stays, with what's typed.
 func (m *model) dropStale() {
 	listed := map[string]bool{}
-	for _, r := range m.rows {
+	for _, r := range m.everyRow() {
 		listed[syncKey(r)] = true
 	}
 	gone := m.confirm != nil && m.confirm.about != "" && !listed[m.confirm.about] ||

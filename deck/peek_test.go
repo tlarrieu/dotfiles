@@ -31,8 +31,8 @@ func TestPeekOf(t *testing.T) {
 }
 
 // A listed pull request peeked at shows its details full screen over dimmed
-// deck; its keys are its own (ctrl+tab steps its tabs), acting ones do
-// nothing. esc goes back.
+// deck; its keys are its own (ctrl+tab steps its tabs), those of the list or
+// of an agent's prompt do nothing. esc goes back.
 func TestPeekListed(t *testing.T) {
 	m, s := demoModel(t)
 	quiet(m, "pr:acme/api#4127")
@@ -52,7 +52,7 @@ func TestPeekListed(t *testing.T) {
 	before := m.peekShown().tab
 	n := len(s.ran)
 	press(m, "ctrl+tab")
-	press(m, "c", "s", "x", "f", "tab")
+	press(m, "c", "i", "t", "r", "tab")
 	if m.peekShown() == nil || m.peekShown().tab == before || len(s.ran) != n || m.ask != nil || m.picker != nil || m.detailFull {
 		t.Errorf("keys: tab %d (was %d), ran %q, ask %v, picker %v, full %v", m.peekShown().tab, before, s.ran[n:], m.ask != nil, m.picker != nil, m.detailFull)
 	}

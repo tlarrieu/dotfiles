@@ -47,6 +47,7 @@ func (c *Client) PRHead(ctx context.Context, repo string, number int) (map[strin
 			PullRequest *struct {
 				Title, State, URL    string
 				IsDraft              bool
+				ViewerDidAuthor      bool
 				Additions, Deletions int
 				Author               *struct {
 					Typename string `json:"__typename"`
@@ -59,7 +60,7 @@ func (c *Client) PRHead(ctx context.Context, repo string, number int) (map[strin
 	}
 	if err := c.Query(ctx, `query($owner: String!, $name: String!, $number: Int!) {
       repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-        title state url isDraft additions deletions
+        title state url isDraft viewerDidAuthor additions deletions
         author { __typename login ... on User { id name } ... on Bot { id } } } }
     }`, prVars(repo, number), &a); err != nil {
 		return nil, err
@@ -68,7 +69,7 @@ func (c *Client) PRHead(ctx context.Context, repo string, number int) (map[strin
 	if pr == nil {
 		return nil, fmt.Errorf("no pull request %s#%d", repo, number)
 	}
-	head := map[string]any{"title": pr.Title, "state": pr.State, "url": pr.URL, "isDraft": pr.IsDraft,
+	head := map[string]any{"title": pr.Title, "state": pr.State, "url": pr.URL, "isDraft": pr.IsDraft, "mine": pr.ViewerDidAuthor,
 		"additions": pr.Additions, "deletions": pr.Deletions, "author": map[string]any{}}
 	if a := pr.Author; a != nil { // as gh has it: a bot's, app/<login>, no id
 		author := map[string]any{"login": "app/" + a.Login, "is_bot": true}

@@ -18,8 +18,8 @@ import (
 
 // A peek: a link to what deck shows (a pull request, a Linear ticket, a
 // Sentry issue) clicked in the details, shown over deck, the row selected
-// staying so: deck dimmed around it. To look, not to act (o opens its page,
-// esc closes it). A link clicked in a peek: another, over it (esc: back to
+// staying so: deck dimmed around it. Its row's keys act on it (peekAct), o
+// opens its page, esc closes it. A link clicked in a peek: another, over it (esc: back to
 // it). Its row: the one listed for it, else its own. A link to a comment:
 // on the Activity tab, at it
 type peek struct {
@@ -108,6 +108,17 @@ func ownPeekRow(p *peek) *board.Row {
 	}
 	is := &board.Issue{ID: p.id, Short: p.id}
 	return &board.Row{Key: key, Group: board.Errors, Stage: board.StIssue, Issue: is, Title: p.id, URL: p.url}
+}
+
+// everyRow: those listed, and the peeks' own
+func (m *model) everyRow() []*board.Row {
+	rows := slices.Clip(m.rows)
+	for _, p := range m.peeks {
+		if p.own != nil {
+			rows = append(rows, p.own)
+		}
+	}
+	return rows
 }
 
 func (m *model) peekShown() *peek {
@@ -378,9 +389,18 @@ func (m *model) gotPeekHead(msg peekHeadMsg) {
 			Additions int
 			Deletions int
 			IsDraft   bool
+			State     string
+			Mine      bool
 		}
 		if json.Unmarshal([]byte(msg.out), &pr) == nil {
 			r.Title, r.Creator, r.Add, r.Del, r.Sized, r.Draft = pr.Title, pr.Author.Login, pr.Additions, pr.Deletions, true, pr.IsDraft
+			r.Closed = pr.State == "CLOSED"
+			if pr.Mine { // its state mine to change
+				r.Group, r.Stage, r.Task = board.Iterate, board.StOpen, "fix"
+				if pr.State == "MERGED" {
+					r.Stage = board.StDeployed
+				}
+			}
 		}
 	case "issue":
 		var is struct {
@@ -404,14 +424,15 @@ func (m *model) gotPeekHead(msg peekHeadMsg) {
 }
 
 // peekTicket: a peek's own ticket row, as its details tell it (linear_issue:
-// the issue in full), once fetched
+// the issue in full), once fetched; what was changed on it since, over that:
+// till it's fetched again, no tracker telling it
 func (m *model) peekTicket(p *peek) {
 	r := p.own
 	if p.kind != "ticket" || r == nil || m.peekRow(p) != r {
 		return
 	}
 	d := m.tickets[p.id]
-	if d == nil || d.Issue.Title == "" {
+	if d == nil || d.Issue.Title == "" || r.Title != p.id && (d.old || m.fetching[board.TicketKey(p.id)]) {
 		return
 	}
 	is := d.Issue
@@ -425,6 +446,9 @@ func (m *model) peekTicket(p *peek) {
 	t.Assignee, t.Unassigned = is.Assignee, is.Assignee == ""
 	r.Title, r.CI, r.Review, r.Since = is.Title, board.TicketFace(t), board.PriorityFace(t.Priority), is.UpdatedAt
 	r.Faded = t.Closed()
+	if edit := m.edits[syncKey(r)]; edit != nil {
+		m.editRow(r, edit)
+	}
 }
 
 // unlinked: l with its hyperlinks (OSC 8) and images (kitty's placeholders)
@@ -513,8 +537,83 @@ func fade(l string) string {
 	return out + "\x1b[0m"
 }
 
-// peekKey: what only looks works as in deck; what'd act on the row does
-// nothing.
+// peekDialog: a dialog opened from the peek (or since) over it, keyed first
+func (m *model) peekDialog() bool {
+	return m.confirm != nil || m.picker != nil || m.ask != nil && !m.ask.pane && m.ask.talk == nil
+}
+
+// peekDialogKey: ctrl+s is about the peek's row, not the one under it; nor is
+// a request's card there keyed
+func (m *model) peekDialogKey(msg tea.KeyMsg) (cmd tea.Cmd) {
+	if msg.String() == "ctrl+s" {
+		m.inPeek(m.peekShown(), func() { cmd = m.gitKey() })
+		return cmd
+	}
+	under := m.answer
+	m.answer = nil
+	cmd = m.key(msg)
+	m.answer = under
+	return cmd
+}
+
+// peekAct: k on the peek's row, as on a listed one. Not run in the peek
+// (inPeek): the list's own selection is what an edit keeps. ok: a key that acts
+func (m *model) peekAct(p *peek, k string) (cmd tea.Cmd, ok bool) {
+	listed := slices.Contains([]string{"e", "b", "f", "x"}, k) // what's archived, or has an agent: rows
+	if !listed && !slices.Contains([]string{"s", "a", "p", "l", "P", "v", " "}, k) {
+		return nil, false
+	}
+	r := m.peekRow(p)
+	switch {
+	case r == p.own && listed:
+		m.say("%s: not listed in deck, nothing to do that on", r.Label())
+		return nil, true
+	case r == p.own && !m.peekHeaded(p):
+		m.say("%s: not fetched yet", r.Label())
+		return nil, true
+	case k != "x" && k != "f" && m.busyOn(r):
+		return nil, true
+	case (k == "e" || k == "b") && m.mode == archiveMode && !m.put(r):
+		m.say("%s: not archived", r.Label())
+		return nil, true
+	case k == "v":
+		return m.submitReview(r), true
+	case k == "f":
+		cmd = m.action(k, r)
+		if m.spawning(r) {
+			m.inPeek(p, func() { m.setTab(tabAgent) })
+		}
+		return cmd, true
+	case k == "x":
+		return m.action(k, r), true
+	}
+	return m.edit(k, r), true
+}
+
+// peekHeaded: its own row told in full: what a picker would mark as now
+func (m *model) peekHeaded(p *peek) bool {
+	if p.kind != "ticket" {
+		return !p.head.at.IsZero()
+	}
+	m.peekTicket(p)
+	return p.own.Title != p.id
+}
+
+// peekHints: its row's keys, those most used
+func (m *model) peekHints(r *board.Row) [][2]string {
+	switch {
+	case r.Ticket != nil:
+		return [][2]string{{"s", "status"}, {"a", "assign"}, {"p", "priority"}, {"l", "labels"}, {"P", "project"}}
+	case r.Issue != nil:
+		return [][2]string{{"s", "status"}, {"a", "assign"}}
+	case r.Group == board.Review:
+		return [][2]string{{"v", "review"}, {"a", "reviewers"}}
+	}
+	return [][2]string{{"s", "status"}, {"a", "reviewers"}}
+}
+
+// peekKey: what looks works as in deck, and what acts on its row (peekAct);
+// the rest does nothing.
 func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	p := m.peekShown()
 	p.moved = p.found
@@ -536,6 +635,12 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 		return m.closePeek()
 	case "o":
 		return m.browse(p.url, p.url)
+	case "ctrl+z": // a dialog's text; one of deck's tabs: once back there
+		if d := m.discard; d != nil && !d.ask.pane && d.ask.talk == nil {
+			cmd, _ := m.undoDiscard()
+			return cmd
+		}
+		return nil
 	}
 	if k == "ctrl+s" { // its own row's checkout; the peek left as it is
 		var cmd tea.Cmd
@@ -546,6 +651,11 @@ func (m *model) peekKey(msg tea.KeyMsg) tea.Cmd {
 	if chord != "" && chord+k != "gg" && chord+k != "yy" {
 		m.chord = ""
 		return nil
+	}
+	if chord == "" {
+		if cmd, ok := m.peekAct(p, k); ok {
+			return tea.Batch(cmd, m.peekFetch())
+		}
 	}
 	switch k {
 	case "j", "down", "k", "up", "G", "ctrl+d", "ctrl+u", "pgdown", "pgup", "home", "end", "ctrl+n", "ctrl+p", "alt+tab", "alt+shift+tab", "g", "y", "é", "?", "n", "N":
@@ -633,21 +743,37 @@ func (m *model) viewPeek(frame string) string {
 		right := ansi.TruncateLeft(l, px+width, "")
 		lines[i] = fade(left) + box[i-py] + fade(right)
 	}
-	esc := " close · "
+	esc := "close"
 	if found != "" || p.search.typing {
-		esc = " clear the search · "
+		esc = "clear the search"
 	}
-	hint := " " + dim.Render("esc") + esc + dim.Render("o") + " open in the browser · " + dim.Render("ctrl+(shift+)tab") + " tabs · " +
-		dim.Render("j/k") + " scroll · " + dim.Render("é/?") + " search"
-	if found != "" {
-		hint = found + " " + dim.Render(sepThin) + hint
+	keys := append([][2]string{{"esc", esc}, {"o", "open in the browser"}}, m.peekHints(m.peekRow(p))...)
+	keys = append(keys, [][2]string{{"ctrl+(shift+)tab", "tabs"}, {"j/k", "scroll"}, {"é/?", "search"}}...)
+	if m.picker != nil {
+		keys = [][2]string{{"esc", "close the picker"}, {"enter", "pick"}}
+		if m.picker.multi {
+			keys = [][2]string{{"esc", "close the picker"}, {"tab", "check"}, {"enter", "save"}}
+		}
 	}
+	before, after := "", ""
 	if said := m.barTold(m.width / 2); said != "" { // what a key in it just told, first
-		hint = said + " " + dim.Render(sepThin) + hint
+		before = said + " " + dim.Render(sepThin)
+	}
+	if found != "" {
+		before += found + " " + dim.Render(sepThin)
 	}
 	if len(m.peeks) > 1 {
-		hint += dim.Render(" · ") + accent.Render(strconv.Itoa(len(m.peeks))+" peeks deep")
+		after = dim.Render(" · ") + accent.Render(strconv.Itoa(len(m.peeks))+" peeks deep")
 	}
+	var hints []string
+	for _, k := range keys { // too wide: the last ones go
+		hint := dim.Render(k[0]) + " " + k[1]
+		if len(hints) > 0 && w(before)+1+w(strings.Join(hints, " · "))+3+w(hint)+w(after) > m.width {
+			break
+		}
+		hints = append(hints, hint)
+	}
+	hint := before + " " + strings.Join(hints, " · ") + after
 	if len(lines) > 0 {
 		lines[len(lines)-1] = cut(hint, m.width)
 	}

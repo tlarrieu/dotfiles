@@ -546,7 +546,7 @@ func (m *model) staleWork(r *board.Row) {
 }
 
 func (m *model) staleRow(key string) tea.Cmd {
-	for _, r := range m.rows {
+	for _, r := range m.everyRow() {
 		if syncKey(r) != key {
 			continue
 		}
@@ -555,11 +555,11 @@ func (m *model) staleRow(key string) tea.Cmd {
 			m.issues[r.Issue.ID].stale()
 		}
 	}
-	return m.fetchDetails()
+	return tea.Batch(m.fetchDetails(), m.peekFetch())
 }
 
 func (m *model) labelOf(key string) string {
-	for _, r := range m.rows {
+	for _, r := range m.everyRow() {
 		if syncKey(r) == key {
 			return r.Label()
 		}
