@@ -161,6 +161,8 @@ type model struct {
 	// warm-up), shown under the view's rows, in the bar once closed; told
 	// once over
 	poolDoing string
+	// When each checkout was last pushed by p
+	pushedAt map[string]time.Time
 	// The projects' view's changes saved, shown on their rows until
 	// linear-projects lists them: by row key
 	edits map[string]func(*board.Row)
@@ -1478,6 +1480,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.untouch(msg.touched)
 		if msg.failed && msg.undo != nil {
 			msg.undo()
+		}
+		if !msg.failed && msg.saved != nil {
+			msg.saved()
 		}
 		if msg.failed {
 			m.failed("%s", msg.note)

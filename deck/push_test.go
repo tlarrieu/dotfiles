@@ -51,6 +51,15 @@ func TestPushWork(t *testing.T) {
 		t.Fatal("pushed all the same")
 	}
 
+	long := strings.Repeat("subject ", 8) + "72 long."
+	p.Commits = []work.Commit{{ID: "f6318b44", Subject: long}, {ID: "f6318b45", Subject: long + " " + long + " end"}}
+	reply(p)
+	press(m, "p")
+	if v := screen(m); !strings.Contains(v, "f6318b44 "+long+" ") || !strings.Contains(v, " end ") || strings.Contains(v, "subject…") {
+		t.Errorf("subjects cut:\n%s", v)
+	}
+	press(m, "n")
+
 	p.At, p.Commits, p.Replaced = "o1", commitsOf(1, "Commit"), commitsOf(2, "Old")
 	reply(p)
 	press(m, "p")
@@ -108,5 +117,35 @@ func TestPushAgentRow(t *testing.T) {
 	}
 	if r = m.selected(); r.Ahead != 2 {
 		t.Errorf("failed: %d", r.Ahead)
+	}
+}
+
+// Its checkout counted while it's pushed: those commits not told after
+func TestPushCountedMeanwhile(t *testing.T) {
+	m, s := demoModel(t)
+	dir := t.TempDir()
+	pickKey(t, m, "agent:1")
+	m.selected().Dir = dir
+	s.replies["work_uncommitted"] = `{"Ahead": 1}`
+	m.keepCount(countIn(m.sh, dir))
+	out, _ := json.Marshal(work.Push{Branch: "main", To: "origin/main", Tip: "t", At: "o", Commits: commitsOf(1, "C")})
+	s.replies["work_to_push"] = string(out)
+	press(m, "p")
+	cmd := m.confirm.onYes()
+	m.confirm = nil
+	m.keepCount(countIn(m.sh, dir))
+	late := countIn(m.sh, dir)
+	for _, msg := range msgsOf(cmd) {
+		m.Update(msg)
+	}
+	marks := func() string { return m.marks(m.selected(), false, plainly, 0) }
+	if strings.Contains(marks(), gUnpushed) {
+		t.Errorf("pushed: %q", ansi.Strip(marks()))
+	}
+	if m.keepCount(late); strings.Contains(marks(), gUnpushed) {
+		t.Errorf("a count begun before, over after: %q", ansi.Strip(marks()))
+	}
+	if m.keepCount(countIn(m.sh, dir)); !strings.Contains(marks(), gUnpushed+" 1") {
+		t.Errorf("committed since: %q", ansi.Strip(marks()))
 	}
 }

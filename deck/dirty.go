@@ -44,18 +44,19 @@ type dirtyMsg struct {
 type dirCount struct {
 	dir     string
 	changes work.Changes
+	began   time.Time
 	took    time.Duration
 	failed  bool
 	next    time.Time
 }
 
 func countIn(sh func(string, ...string) (string, error), dir string) dirCount {
-	c, start := dirCount{dir: dir}, time.Now()
+	c := dirCount{dir: dir, began: time.Now()}
 	out, err := sh("work_uncommitted", dir)
 	if err != nil || json.Unmarshal([]byte(out), &c.changes) != nil {
 		c.changes, c.failed = work.Changes{}, true
 	}
-	c.took = time.Since(start)
+	c.took = time.Since(c.began)
 	return c
 }
 
@@ -113,6 +114,9 @@ func (m *model) keepCount(c dirCount) {
 	c.next = time.Now().Add(max(agentsEvery, dirtyShare*c.took))
 	if was, ok := m.counts[c.dir]; c.failed && ok {
 		c.changes, c.failed = was.changes, was.failed
+	}
+	if c.began.Before(m.pushedAt[c.dir]) { // may have been counted before it was pushed
+		c.changes.Ahead = 0
 	}
 	if m.counts == nil {
 		m.counts = map[string]dirCount{}

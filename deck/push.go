@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -57,7 +58,7 @@ func commitLines(commits []work.Commit, most int) []string {
 		if i == most-1 && len(commits) > most {
 			return append(out, dim.Render(fmt.Sprintf("and %d more", len(commits)-i)))
 		}
-		out = append(out, dim.Render(c.ID)+" "+cut(c.Subject, 58))
+		out = append(out, dim.Render(c.ID)+" "+c.Subject)
 	}
 	return out
 }
@@ -86,7 +87,7 @@ func (m *model) gotToPush(msg toPushMsg) {
 	if p.Changed > 0 {
 		lines = append(lines, "", dim.Render(plural(p.Changed, "file")+" not committed: not pushed."))
 	}
-	m.confirm = &confirm{about: syncKey(r), title: headed("push "+plural(len(p.Commits), "commit")+" to ", p.To), lines: lines, yes: yes,
+	m.confirm = &confirm{about: syncKey(r), title: headed("push "+plural(len(p.Commits), "commit")+" to ", p.To), lines: lines, most: 100, yes: yes,
 		onYes: func() tea.Cmd { return m.pushNow(r, msg.dir, p) }}
 }
 
@@ -108,11 +109,18 @@ func (m *model) pushNow(r *board.Row, dir string, p work.Push) tea.Cmd {
 	}
 	was := m.counts[dir].changes.Ahead
 	counted(0)
+	saved := func() {
+		if m.pushedAt == nil {
+			m.pushedAt = map[string]time.Time{}
+		}
+		m.pushedAt[dir] = time.Now()
+		counted(0) // counted again meanwhile, maybe
+	}
 	sh := m.sh
 	return m.workOn(r, func() tea.Msg {
 		if _, err := sh("work_push", dir, string(data)); err != nil {
 			return doneMsg{note: p.Branch + ": not pushed: " + err.Error(), failed: true, undo: func() { undo(); counted(was) }}
 		}
-		return doneMsg{note: plural(len(p.Commits), "commit") + " pushed to " + p.To, rerun: []string{"local-work"}, edit: edit, shown: true}
+		return doneMsg{note: plural(len(p.Commits), "commit") + " pushed to " + p.To, saved: saved, rerun: []string{"local-work"}, edit: edit, shown: true}
 	})
 }

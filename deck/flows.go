@@ -29,6 +29,7 @@ type confirm struct {
 	title string
 	lines []string
 	said  []said
+	most  int    // columns; 0: 70
 	yes   string // asked as a question; "": nothing asked, any key closes it
 	onYes func() tea.Cmd
 	or    []confirmOr
@@ -96,6 +97,7 @@ type (
 		failed  bool
 		nothing bool // nothing to do, said, not told
 		undo    func()
+		saved   func() // once it didn't fail
 		rerun   []string
 		// The row it was about: refreshed alone at once, marked until its
 		// rerun ends.
@@ -1078,7 +1080,7 @@ func (m *model) viewConfirm(width int) string {
 	if c.yes == "" {
 		question = ""
 	}
-	inner := min(width-8, 70)
+	inner := min(width-8, cmp.Or(c.most, 70))
 	if len(c.said) == 0 {
 		need := max(w(c.title), w(question))
 		for _, l := range c.lines {
