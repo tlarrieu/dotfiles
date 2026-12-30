@@ -470,9 +470,10 @@ func TestHelpFits(t *testing.T) {
 		}
 		press(m, "g", "?")
 	}
-	resize(m, 155, 41)
+	// the laptop's screen, kitty's tab bar shown
+	resize(m, 172, 44)
 	if n := lipgloss.Height(m.viewHelp(m.listHeight())); n > m.listHeight() {
-		t.Errorf("155x41: %d lines, scrolled", n)
+		t.Errorf("172x44: %d lines, scrolled", n)
 	}
 }
 
