@@ -610,8 +610,8 @@ func TestPromptNewAgent(t *testing.T) {
 	if m.ask == nil || len(m.ask.skills) != 2 || !strings.Contains(m.View(), "agent on acme/api#4133") {
 		t.Fatal("no prompt, or no skills")
 	}
-	if v := screen(m); !strings.Contains(v, gAgents+"  a prompt, or /skill") || strings.Contains(v, "❯ a prompt") {
-		t.Errorf("not the agents' glyph before the prompt:\n%s", v)
+	if v := screen(m); !strings.Contains(v, gAgentSpawning+"  a prompt, or /skill") || strings.Contains(v, "❯ a prompt") {
+		t.Errorf("not the egg before the prompt:\n%s", v)
 	}
 	if ansi.Strip(m.ask.lead) != "agent on " || m.ask.heading != "acme/api#4133" {
 		t.Errorf("heading: %q %q", m.ask.lead, m.ask.heading)

@@ -608,6 +608,7 @@ func (m *model) gotPromptPlan(p promptPlan) tea.Cmd {
 		}
 		cmd := m.openAgentAsk("agent on ", what, p.dir, nil)
 		a := m.ask
+		a.glyphPrompt(gAgents) // up already
 		a.live = func(pieces []piece) tea.Cmd {
 			return m.workOn(r, func() tea.Msg {
 				if err := m.sendPieces(session, pieces); err != nil {
@@ -719,10 +720,11 @@ func headed(lead, subject string, more ...string) string {
 	return out + strings.Join(more, "")
 }
 
+// openAgentAsk: a new agent's first prompt
 func (m *model) openAgentAsk(lead, heading, dir string, submit func(string) tea.Cmd) tea.Cmd {
 	cmd := m.openAsk(heading, dir, submit)
 	m.ask.lead = dim.Render(lead)
-	m.ask.glyphPrompt(gAgents)
+	m.ask.glyphPrompt(gAgentSpawning)
 	on := lead + heading
 	if lead == "agent in " { // a folder's name alone: another's too, maybe
 		on = dir

@@ -279,7 +279,7 @@ func TestPlaceholderCursorMuted(t *testing.T) {
 	press(m, "i")
 	var line string
 	for _, l := range strings.Split(placeCursor(m.viewAsk(120, 40)), "\n") {
-		if strings.Contains(ansi.Strip(l), gAgents) {
+		if strings.Contains(ansi.Strip(l), gAgentSpawning) {
 			line = l
 		}
 	}

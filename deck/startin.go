@@ -61,12 +61,16 @@ func (m *model) pickProject() tea.Cmd {
 	}
 	var items []pickItem
 	of := map[string]startProject{}
+	wide := 0 // the names', their notes in line
 	for _, p := range projects {
-		it := pickItem{label: p.name, value: p.dir, glyph: dim.Render(gLocal + " "), note: "new"}
+		wide = max(wide, w(p.name))
+	}
+	for _, p := range projects {
+		it := pickItem{label: pad(p.name, wide), value: p.dir, glyph: dim.Render(gLocal + " "), note: gAgentSpawning + " new"}
 		if !dirExists(p.dir) {
 			it.off, it.note = true, "no such directory: "+p.dir
 		} else if m.agentIn(p.dir) != nil {
-			it.note = "jump"
+			it.note = gAgents + " jump"
 		}
 		of[p.dir] = p
 		items = append(items, it)

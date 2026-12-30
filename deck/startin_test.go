@@ -52,7 +52,7 @@ func TestStartInProject(t *testing.T) {
 			m, s, dir := startModel(t)
 			s.replies["work_checkout"], s.replies["work_to_default"] = c.at, c.behind
 			press(m, "ctrl+b")
-			if v := screen(m); !strings.Contains(v, "blog  new") || !strings.Contains(v, "no such directory") || len(m.picker.items) != 2 {
+			if v := screen(m); !strings.Contains(v, "blog  "+gAgentSpawning+" new") || !strings.Contains(v, "no such directory") || len(m.picker.items) != 2 {
 				t.Fatalf("listed:\n%s", v)
 			}
 			press(m, "enter")
@@ -106,7 +106,7 @@ func TestStartInProjectAgentThere(t *testing.T) {
 	r := m.selected()
 	r.Dir, r.Session = dir, "42"
 	press(m, "g", "g", "ctrl+b")
-	wantIn(t, screen(m), "blog  jump")
+	wantIn(t, screen(m), "blog  "+gAgents+" jump")
 	press(m, "enter")
 	if m.ask != nil || m.selected() != r || s.times("work_checkout") != 0 {
 		t.Error("its agent there: not gone to")
@@ -126,10 +126,10 @@ func TestStartInProjectOrder(t *testing.T) {
 	m, s, dir := startModel(t)
 	other := t.TempDir()
 	putFile(t, filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "deck", "settings.json"),
-		fmt.Sprintf(`{"agents": {"projects": [{"name": "zoo", "path": %q}, {"name": "blog", "path": "~/git/blog"}, {"name": "app", "path": %q}]}}`, other, other+"/.."))
+		fmt.Sprintf(`{"agents": {"projects": [{"name": "zoo", "path": %q}, {"name": "blog", "path": "~/git/blog"}, {"name": "longer", "path": %q}]}}`, other, other+"/.."))
 	s.replies["work_checkout"] = checkout("master", 0)
 	press(m, "ctrl+b")
-	inOrder(t, screen(m), "zoo", "blog", "app")
+	inOrder(t, screen(m), "zoo     "+gAgentSpawning, "blog    "+gAgentSpawning, "longer  "+gAgentSpawning)
 	press(m, "2")
 	if m.picker != nil || m.ask == nil || s.lastOf("work_checkout") != "work_checkout "+dir {
 		t.Errorf("ran %q", s.called)

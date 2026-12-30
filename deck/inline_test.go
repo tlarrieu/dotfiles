@@ -849,13 +849,14 @@ func TestSkillHint(t *testing.T) {
 	for _, key := range []string{"api", "web"} {
 		pick(t, m, key)
 		press(m, "i")
-		if key == "web" { // as a dialog
-			m.ask.pane = false
+		glyph := gAgents
+		if key == "web" { // as a dialog, for a new agent
+			m.ask.pane, glyph = false, gAgentSpawning
 		}
 		line := func() string {
 			for _, l := range strings.Split(screen(m), "\n") {
-				if at := strings.Index(l, gAgents+"  /"); at >= 0 && strings.Contains(l[:at], "│") {
-					return strings.TrimRight(strings.Trim(l[at+len(gAgents)+2:], " │"), " ")
+				if at := strings.Index(l, glyph+"  /"); at >= 0 && strings.Contains(l[:at], "│") {
+					return strings.TrimRight(strings.Trim(l[at+len(glyph)+2:], " │"), " ")
 				}
 			}
 			return ""

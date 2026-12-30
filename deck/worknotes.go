@@ -427,9 +427,9 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.warn("Its agent's on its way: i again once it's up")
 		return nil
 	}
-	lead := bold.Render(plural(len(notes), "note")) + dim.Render(" to agent on ")
+	lead, glyph := bold.Render(plural(len(notes), "note"))+dim.Render(" to agent on "), gAgents
 	if agentAt(r) == "" {
-		lead = bold.Render(plural(len(notes), "note")) + dim.Render(" to a new agent in ")
+		lead, glyph = bold.Render(plural(len(notes), "note"))+dim.Render(" to a new agent in "), gAgentSpawning
 	}
 	ids := idsOf(notes)
 	cmd := m.openText(r.Label(), "optional prompt", func(message string) tea.Cmd {
@@ -448,7 +448,7 @@ func (m *model) sendNotes(r *board.Row) tea.Cmd {
 		m.ask.empty = true
 	}
 	m.ask.lead = lead
-	m.ask.glyphPrompt(gAgents)
+	m.ask.glyphPrompt(glyph)
 	m.backTo("notes\x00" + r.Key)
 	return cmd
 }
