@@ -60,6 +60,9 @@ type ticketComment struct {
 		Username string `json:"displayName"` // to mention them
 	}
 	Body       string
+	URL        string     // "": the ticket's page, its anchor
+	Update     bool       // a project's status update
+	Health     string     // as of it
 	CreatedAt  time.Time  `json:"createdAt"`
 	ResolvedAt *time.Time `json:"resolvedAt"` // its thread's first comment's
 	Mine       bool
@@ -384,6 +387,12 @@ func ticketTalkStops(d *ticketDetail, prs map[string]string, page string, width 
 	}
 	told := func(c ticketComment) []string { // said since my previous look: marked new
 		lines := saidLines(said{Author: c.Author.Name, Body: c.Body, At: c.CreatedAt}, inner, now, math.MaxInt)
+		if c.Update {
+			lines[0] += dim.Render(" · status update")
+			if said, style := healthSaid(c.Health); said != "" {
+				lines[0] += dim.Render(", ") + style.Render(said)
+			}
+		}
 		lines[0] = cut(lines[0]+newSince(c.CreatedAt, seen, c.Mine), inner)
 		if len(lines) > 1 { // its head ruled off, as a review thread's
 			lines = slices.Insert(lines, 1, cardRule)
@@ -421,6 +430,11 @@ var eventGlyphs = map[string]string{
 	"delegate_change":    gAppUser,
 	"label_change":       gLabel,
 	"project_change":     gProject,
+	"lead_change":        gAssignee,
+	"member_change":      gAssignee,
+	"date_change":        gDue,
+	"content_update":     gChanges,
+	"name_change":        gChanges,
 	"attachment_added":   gPaperclip,
 	"title_change":       gChanges,
 	"description_update": gChanges,

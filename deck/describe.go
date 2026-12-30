@@ -69,6 +69,8 @@ func (m *model) editDescription(r *board.Row) tea.Cmd {
 			}
 			return m.describeSave(r, id, apply(t, b), m.undescribe(r, title, body, t, b, apply(title, body)), helper, append([]string{id, string(data)}, over...)...)
 		})
+	case r.Head != nil:
+		return m.describeProject(r)
 	case prRow(r):
 		pr := detailRow(r)
 		d := m.details[detailKey(r)]

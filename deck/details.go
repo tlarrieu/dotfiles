@@ -347,6 +347,9 @@ func (m *model) fetchRowDetails() tea.Cmd {
 	if r != nil && r.Ticket != nil {
 		return m.fetchTicket(r)
 	}
+	if r != nil && r.Head != nil {
+		return m.fetchProject(r)
+	}
 	key := detailKey(r)
 	var f *fetched
 	if d := m.details[key]; d != nil {
@@ -523,14 +526,17 @@ func (m *model) staleDetails() {
 	for _, d := range m.tickets {
 		d.stale()
 	}
+	for _, d := range m.projects {
+		d.stale()
+	}
 }
 
 func (m *model) staleWork(r *board.Row) {
 	if d := m.details[detailKey(r)]; d != nil {
 		d.stale()
 	}
-	if r.Ticket != nil && m.tickets[r.Ticket.ID] != nil {
-		m.tickets[r.Ticket.ID].stale()
+	if d := m.linearTalk(r); d != nil {
+		d.stale()
 	}
 }
 

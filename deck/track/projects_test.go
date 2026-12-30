@@ -3,6 +3,7 @@ package track
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -79,14 +80,79 @@ func TestLinearProjectsRows(t *testing.T) {
 		ticket("INV-6", on(5), obj{"teamId": "t3"}), // a sub-team's
 	}
 	w.db["under"] = obj{"t1": []string{"t3"}}
+	w.db["projects"] = append(w.db["projects"].([]obj), obj{"id": "p9", "name": "Name of p9", "others": true, "status": obj{"type": "started", "name": "In Progress"},
+		"teams": []obj{{"name": "Parent › Core"}}})
 	r := w.fine(w.projects(), "all")
 	w.same("spaces", slices.DeleteFunc(r.columns("kind", "id", "title", "state", "team", "space"), func(l string) bool { return strings.HasPrefix(l, "ticket") }),
 		"project p1 Billing In Progress Core,Data project:p1", "project p2 Later Planned - project:p2",
-		"project p9 Name of p9 - Core project:p9", "team t1 Core - INV team:t1")
+		"project p9 Name of p9 In Progress Core project:p9", "team t1 Core - INV team:t1")
 	w.same("tickets, the last updated first", r.tickets("id", "space", "type", "assignee", "cycle", "labels", "estimate"),
 		"INV-4 team:t1 completed - no - -", "INV-2 project:p1 started Ada yes - -", "INV-3 team:t1 started me no bug,api 0",
 		"INV-5 project:p9 started me no - -",
 		"INV-1 project:p1 started me yes - -")
+}
+
+func onlyProjects(rows []string) []string {
+	return slices.DeleteFunc(rows, func(l string) bool { return !strings.HasPrefix(l, "project") })
+}
+
+// What's told of a project, mine or not
+func TestLinearProjectsFacts(t *testing.T) {
+	w := newProjectsWorld(t)
+	at := func(day int) string { return fmt.Sprintf("2026-12-%02dT10:00:00.000Z", day) }
+	word := func(by string, day int, more ...obj) obj {
+		o := obj{"id": fmt.Sprint(by, day), "createdAt": at(day), "author": obj{"id": by}}
+		for _, m := range more {
+			maps.Copy(o, m)
+		}
+		return o
+	}
+	epoch := func(day int) string {
+		d, _ := time.Parse(time.RFC3339, at(day))
+		return fmt.Sprint(d.Unix())
+	}
+	facts := []string{"kind", "id", "mine", "state", "type", "priority", "due", "assignee", "health", "progress", "said"}
+	w.db["projects"] = []obj{
+		{"id": "p1", "name": "Billing", "status": obj{"type": "started", "name": "In Progress"}, "priority": "High", "health": "atRisk",
+			"progressRatio": 0.426, "targetDate": "2027-01-15", "lead": obj{"id": "u1", "name": "Me"},
+			"updates": []obj{word("u2", 3, obj{"comments": []obj{word("u2", 6), word("u1", 8)}}), word("u1", 7)}},
+		{"id": "p2", "name": "Later", "status": obj{"type": "planned", "name": "Planned"}, "priority": "No priority", "progressRatio": 0.004,
+			"comments": []obj{word("u1", 9, obj{"replies": []obj{word("u3", 10)}})}},
+		{"id": "p9", "name": "Theirs", "others": true, "status": obj{"type": "completed", "name": "Done"}, "progressRatio": 1, "lead": obj{"id": "u2", "name": "Ada"}}}
+	w.db["issues"] = []obj{ticket("INV-1", inProject("p9"))}
+	told := []string{"project p1 yes In Progress started 2 2027-01-15 me atRisk 43 " + epoch(6), "project p2 yes Planned planned 0 - - - 1 " + epoch(10),
+		"project p9 no Done completed 0 - Ada - 100 -"}
+	w.same("told", onlyProjects(w.fine(w.projects(), "all").columns(facts...)), told...)
+	w.same("kept as a ticket is asked for", onlyProjects(w.fine(w.projects("--ticket", "INV-1"), "a ticket").columns(facts...)), told...)
+
+	w.err, w.failed = errors.New("could not reach the portal"), "progressRatio"
+	w.db["issues"] = []obj{ticket("INV-1", inProject("p9")), ticket("INV-2", inProject("p1"))}
+	r := w.projects()
+	w.stale(r, w.dir, "facts missing", "projects as last known · offline · retrying")
+	w.same("as last known", onlyProjects(r.columns(facts...)), told...)
+	w.same("the tickets fresh", r.tickets("id"), "INV-2", "INV-1")
+}
+
+// One edited from deck: its facts alone read again
+func TestLinearProjectsOne(t *testing.T) {
+	w := newProjectsWorld(t)
+	w.db["issues"] = []obj{ticket("INV-1", inProject("p1"))}
+	w.fine(w.projects(), "all")
+	all := w.db["projects"].([]obj)
+	all[0]["health"], all[1]["health"], all[1]["priority"] = "offTrack", "onTrack", "Urgent"
+	all[1]["status"] = obj{"type": "completed", "name": "Completed"}
+	w.db["issues"] = []obj{ticket("INV-2", inProject("p1"))}
+	r := w.fine(w.projects("--project", "p1"), "one")
+	w.same("it alone", onlyProjects(r.columns("kind", "id", "mine", "state", "type", "priority", "health")),
+		"project p1 yes Completed completed 1 onTrack", "project p2 yes Planned planned 0 -")
+	w.same("no ticket read", r.tickets("id"), "INV-1")
+	w.err = errors.New("could not reach the portal")
+	if r := w.projects("--project", "p1"); r.code != 1 || len(onlyProjects(r.rows)) != 2 {
+		t.Errorf("offline: exit %d, %q", r.code, r.rows)
+	}
+	if r := w.projects("--project"); r.code != 2 || !strings.HasPrefix(r.errs, "Usage: ") {
+		t.Errorf("alone: exit %d, %q", r.code, r.errs)
+	}
 }
 
 // More than a call answers: its next ones asked for

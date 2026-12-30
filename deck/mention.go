@@ -34,8 +34,8 @@ const mentionsShown = 8
 // usernames are read again: a mention needs them.
 func (m *model) mentionsFor(r *board.Row) (func() []person, tea.Cmd) {
 	var read tea.Cmd
-	if r.Ticket != nil {
-		team, id := r.Ticket.Team, r.Ticket.ID
+	if onLinear(r) {
+		team := linearTeam(r)
 		if lines, _ := m.cachedList("members", team); team != "" && (lines == nil || !usernames(lines)) {
 			read = m.readBehind("members", team)
 		}
@@ -43,7 +43,7 @@ func (m *model) mentionsFor(r *board.Row) (func() []person, tea.Cmd) {
 			lines, _ := m.cachedList("members", team)
 			said := map[string]bool{}
 			var comments []ticketComment
-			if d := m.tickets[id]; d != nil {
+			if d := m.linearTalk(r); d != nil {
 				comments = d.Comments
 				for _, c := range comments {
 					said[lower(c.Author.Name)] = true

@@ -1,9 +1,11 @@
 package board
 
 import (
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"deck/source"
 )
@@ -11,15 +13,26 @@ import (
 // Space: a Linear project (mine, or one a team of mine has tickets in), or a
 // team's board (its tickets in no project).
 type Space struct {
-	Key  string // project:<id>, team:<id>
-	ID   string
-	Team bool
-	Name string
-	// A project's status (In Progress; "": not mine); a team's: its key
-	State  string
-	Others bool // a project I'm no member of
-	Pinned bool
-	Duty   bool // on duty for it now
+	Key   string // project:<id>, team:<id>
+	ID    string
+	Team  bool
+	Name  string
+	State string // a project's status (In Progress); a team's: its key
+	Teams string // a project's, comma separated
+	Type  string // a project's status type: planned, started…
+	// A project's: "": none, or not known yet (Progress: -1)
+	Health   string
+	Priority int
+	Progress int       // percent
+	Due      time.Time // its target date
+	Lead     string    // me, or a name
+	URL      string    // a team's: made from the others'; "": not known
+	Said     time.Time // someone else's last word there
+	Others   bool      // a project I'm no member of
+	Pinned   bool
+	Duty     bool   // on duty for it now
+	Home     string // where an agent for it starts
+	Agent    *Row   // its agent's own row, on the board
 }
 
 var typeRank = map[string]int{"started": 0, "unstarted": 1, "triage": 2, "backlog": 3,
@@ -38,12 +51,21 @@ func Spaces(recs, known []source.Record, duty, pinned []string, labels Labels, h
 	for _, rec := range recs {
 		switch rec.Get("kind") {
 		case "project", "team":
-			s := Space{Key: rec.Get("space"), ID: rec.Get("id"), Team: rec.Get("kind") == "team", Name: dash(rec.Get("title"))}
+			s := Space{Key: rec.Get("space"), ID: rec.Get("id"), Team: rec.Get("kind") == "team", Name: dash(rec.Get("title")), Home: home}
 			if s.Team {
 				s.State = dash(rec.Get("team"))
 			} else {
-				s.State = dash(rec.Get("state"))
-				s.Others = s.State == ""
+				s.State, s.Type, s.Health = dash(rec.Get("state")), dash(rec.Get("type")), dash(rec.Get("health"))
+				s.Priority, s.Lead, s.URL = num(rec.Get("priority")), dash(rec.Get("assignee")), dash(rec.Get("url"))
+				if d, err := time.ParseInLocation("2006-01-02", rec.Get("due"), time.Local); err == nil {
+					s.Due = d
+				}
+				s.Said = epoch(rec.Get("said"))
+				if s.Progress = -1; rec.Has("progress") {
+					s.Progress = num(rec.Get("progress"))
+				}
+				s.Teams = strings.ReplaceAll(dash(rec.Get("team")), ",", ", ")
+				s.Others = rec.Get("mine") == "no"
 			}
 			at[s.Key] = len(spaces)
 			spaces = append(spaces, s)
@@ -64,6 +86,16 @@ func Spaces(recs, known []source.Record, duty, pinned []string, labels Labels, h
 			Tag(r, ":linear", ":"+t.Type, t.State, ifs(t.Assignee == "me", ":mine"), ifs(t.Unassigned, ":unassigned"),
 				t.Assignee, t.Team, t.Project, strings.Join(t.Labels, " "))
 			tickets = append(tickets, r)
+		}
+	}
+	for _, rec := range recs {
+		if at := workspace.FindString(rec.Get("url")); at != "" {
+			for i, s := range spaces {
+				if s.Team && s.State != "" {
+					spaces[i].URL = at + "/team/" + s.State + "/active"
+				}
+			}
+			break
 		}
 	}
 	spaces = OrderSpaces(spaces, tickets, duty, pinned)
@@ -121,6 +153,61 @@ func Spaces(recs, known []source.Record, duty, pinned []string, labels Labels, h
 		walk(r)
 	}
 	return spaces, out
+}
+
+var workspace = regexp.MustCompile(`^https://linear\.app/[^/]+`)
+
+// Headed: each space's own row put before its tickets, the spaces in their
+// order; those rows had: made again
+func Headed(rows []*Row, spaces []Space) []*Row {
+	var out []*Row
+	in, listed := map[string][]*Row{}, map[string]bool{}
+	for _, s := range spaces {
+		listed[s.Key] = true
+	}
+	for _, r := range rows {
+		switch {
+		case r.Head != nil:
+		case r.Group == Projects && listed[r.Space]:
+			in[r.Space] = append(in[r.Space], r)
+		default:
+			out = append(out, r)
+		}
+	}
+	for i := range spaces {
+		s := &spaces[i]
+		r := &Row{Key: s.Key, Group: Projects, Stage: StTicket, Space: s.Key, Head: s, Project: s.Name, Title: s.Name,
+			URL: s.URL, Home: s.Home, Search: strings.ToLower(s.Name)}
+		if a := s.Agent; a != nil { // needing me: told by its own row alone
+			r.Agent, r.Session, r.Tended, r.Dir, r.Since, r.Seconds = a.Agent, a.Session, true, a.Dir, a.Since, a.Seconds
+			r.Ahead, r.Unpushed, r.Changed, r.Lines = a.Ahead, a.Unpushed, a.Changed, a.Lines
+			if a.Level == Stuck {
+				r.Level = Stuck
+			}
+			r.Search += "\n:agent"
+		}
+		out = append(append(out, r), in[s.Key]...)
+	}
+	return out
+}
+
+// ProjectKey: a project's own row's, and what its agent is on
+func ProjectKey(id string) string { return "project:" + id }
+
+// staff: each project its agent's row, of those built: the one wanting me most
+func staff(spaces []Space, rows []*Row, agents []source.Record) {
+	on := map[string]string{}
+	for _, a := range agents {
+		on[a.Get("session")] = a.Get("pr")
+	}
+	for i := range spaces {
+		s := &spaces[i]
+		for _, r := range rows {
+			if r.Session != "" && on[r.Session] == s.Key && (s.Agent == nil || wants[r.Agent] > wants[s.Agent.Agent]) {
+				s.Agent = r
+			}
+		}
+	}
 }
 
 // OrderSpaces: those on duty for, then the pinned ones; names match in any

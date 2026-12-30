@@ -847,6 +847,10 @@ func (m *model) notRefreshed(r *board.Row) string {
 			if d := m.tickets[r.Ticket.ID]; d != nil {
 				f = &d.fetched
 			}
+		} else if r.Head != nil {
+			if d := m.projects[r.Key]; d != nil {
+				f = &d.fetched
+			}
 		} else if d := m.details[detailKey(r)]; d != nil {
 			f = &d.fetched
 		}
@@ -872,6 +876,8 @@ func (m *model) titleHead(r *board.Row, width int) []string {
 		return paneHead(groupGlyphs[sectionOf(r)], r.Issue.Short, r.Title, "", note, width)
 	case r.Ticket != nil:
 		return paneHead(groupGlyphs[sectionOf(r)], r.Ticket.ID, r.Title, r.Ticket.Creator, note, width)
+	case r.Head != nil:
+		return paneHead(spaceGlyph(*r.Head), "", r.Title, "", note, width)
 	}
 	r = detailRow(r)
 	id := ""
@@ -1003,7 +1009,8 @@ var keyRows = []struct {
 		{"GitHub", [][2]string{{"v", "verdict"}, {"a", "reviewers"}, {"s", "status"},
 			{"p", "agent: push, resolve"}, {"O", "open merge queue"}}, nil},
 		{"Linear", [][2]string{{"s", "status"}, {"p", "priority"},
-			{"a", "assignee"}, {"l", "labels"}, {"P", "project"}, {"gp", "pin projects (anywhere)"}}, nil},
+			{"a", "assignee, project's lead"}, {"l", "labels"}, {"P", "move to a project"}, {"v", "project's status update"},
+			{"gp", "pin projects (anywhere)"}}, nil},
 		{"Sentry", [][2]string{{"s", "resolve / archive"}, {"a", "assignee"}}, nil},
 	}},
 	{"Side pane", []keyGroup{
@@ -1211,6 +1218,9 @@ type colsKept struct {
 func (m *model) measure() columns {
 	c := columns{lead: faceW}
 	for _, r := range m.visible {
+		if r.Head != nil {
+			continue
+		}
 		c.ind = max(c.ind, w(m.baseMark(r))+w(m.marks(r, false, plainly, 0)))
 		if !faced(r) && !r.Child {
 			c.lead = max(c.lead, w(m.projectMark(r)))
@@ -1645,17 +1655,7 @@ func (m *model) sections() []section {
 	var out []section
 	if m.mode == projectsMode {
 		for _, s := range m.status.Spaces {
-			glyph := gProject
-			if s.Team {
-				glyph = gTeam
-			}
-			if s.Pinned {
-				glyph = gPinned
-			}
-			if s.Duty {
-				glyph = gDuty
-			}
-			out = append(out, section{s.Key, glyph, s.Name})
+			out = append(out, section{s.Key, spaceGlyph(s), s.Name})
 		}
 		return out
 	}
@@ -1958,7 +1958,14 @@ func (m *model) viewList(width int) string {
 	for _, sec := range m.sections() {
 		// n: its rows, counted; a closed ticket shown faded isn't open.
 		n, open := 0, 0
-		for _, r := range m.visible {
+		headed := -1 // its own row
+		for i, r := range m.visible {
+			if r.Head != nil {
+				if r.Space == sec.key {
+					headed = i
+				}
+				continue
+			}
 			if m.sectionKey(r) == sec.key && (m.flat() || m.mode == archiveMode && m.treeTop(r) || m.mode != archiveMode && m.parentOf(r) == nil) {
 				n++
 				if !closedTicket(r) {
@@ -1973,7 +1980,7 @@ func (m *model) viewList(width int) string {
 		if m.mode == nextMode { // not counted there
 			away = 0
 		}
-		if n == 0 && done+taken+folded+away == 0 && (m.mode != projectsMode || m.filter.Value() != "") { // a space: shown empty too, unfiltered
+		if headed < 0 && (n == 0 && done+taken+folded+away == 0 || m.mode == projectsMode) {
 			continue
 		}
 		if len(lines) > 0 {
@@ -1991,7 +1998,7 @@ func (m *model) viewList(width int) string {
 		}
 		on := awayLine
 		if len(told) > 0 {
-			told, on = append(told, "za: show"), doneLine
+			on = doneLine
 		}
 		if away > 0 {
 			told = append(told, m.awayTold(away))
@@ -2004,23 +2011,37 @@ func (m *model) viewList(width int) string {
 			name = sec.glyph + " " + name
 		}
 		name = cut(name, max(width-2-w(count)-1, 1))
+		room, facts := width-2-w(name)-w(count)-1, ""
+		if headed >= 0 {
+			facts = fitted(m.headFacts(m.visible[headed]), room-1)
+			room -= w(facts)
+		}
 		hidden := ""
-		if room := width - 2 - w(name) - w(count) - 1; len(told) > 0 && room > 3 {
+		if len(told) > 0 && room > 3 {
 			hidden = cut(" · "+strings.Join(told, " · "), room)
 		}
-		gap := strings.Repeat(" ", max(width-2-w(name)-w(hidden)-w(count), 1))
-		title := band.Bold(true).Render(name) + bandDim.Render(hidden+gap) + band.Bold(true).Render(count)
+		gap := strings.Repeat(" ", max(width-2-w(name)-w(hidden)-w(facts)-w(count), 1))
+		ink, faded, edge := band, bandDim, bandCap
 		blockTop = len(lines)
 		headers = append(headers, len(lines))
-		if len(told) > 0 {
+		if headed >= 0 {
+			m.rowLines = append(m.rowLines, len(lines))
+			on = headed
+			if headed == m.cursor {
+				cursorLine, cursorTop = len(lines), len(lines)
+				ink, faded, edge = bandLit.text, bandLit.dim, bandLit.cap
+				facts = ansi.Strip(facts)
+			}
+		}
+		if headed >= 0 || len(told) > 0 {
 			rowOf[len(lines)] = on
 		}
-		lines = append(lines, banded(title))
+		lines = append(lines, edge.Render(gCapLeft)+ink.Bold(true).Render(name)+faded.Render(hidden+gap)+shade(facts, w(facts), faded)+ink.Bold(true).Render(count)+edge.Render(gCapRight))
 		if n > 0 {
 			lines = append(lines, "")
 		}
 		for i, r := range m.visible {
-			if m.sectionKey(r) != sec.key {
+			if r.Head != nil || m.sectionKey(r) != sec.key {
 				continue
 			}
 			if i == m.cursor {
@@ -2049,7 +2070,7 @@ func (m *model) viewList(width int) string {
 	case m.filter.Value() != "":
 		hint := "esc clears the filter"
 		if m.awayMatch > 0 {
-			hint = m.awayTold(m.awayMatch) + " · " + hint
+			hint = m.awayTold(m.awayMatch) + " · ge: see them · " + hint
 		}
 		lines = append(lines, empty(gNoMatch, "Nothing matches “"+m.filter.Value()+"”", hint, width, h)...)
 	case m.mode == archiveMode:
@@ -2082,10 +2103,7 @@ func (m *model) viewList(width int) string {
 			}
 		}
 	}
-	m.listLen = len(lines)
-	if key != "" && key == m.slid {
-		m.offset = max(min(m.offset, len(lines)-h), 0)
-	} else if key != "" && key == m.pin.key && m.pin.line < h {
+	if key != "" && key == m.pin.key && m.pin.line < h {
 		want := max(cursorLine-m.pin.line, cursorEnd-h+1)
 		m.offset = max(min(want, len(lines)-h), 0)
 		if want > m.offset { // held back by the end: snapped again, else each redraw undoes it.
@@ -2152,11 +2170,11 @@ const awayLine = -3
 
 func (m *model) awayTold(n int) string {
 	if m.filter.Value() == "" {
-		return itoa(n) + " archived · ge"
+		return itoa(n) + " archived"
 	} else if n == 1 {
-		return "1 archived matches · ge"
+		return "1 archived matches"
 	}
-	return itoa(n) + " archived match · ge"
+	return itoa(n) + " archived match"
 }
 
 // stickyHeader: the header line pinned over the list's top (-1: none, also
@@ -2220,6 +2238,9 @@ func (m *model) viewDetail(width int) string {
 	inner := width - 1 - detailInset
 	r := m.selected()
 	box := lipgloss.NewStyle().Padding(0, 1).Width(width).Height(h)
+	if r != nil && r.Head != nil {
+		return box.Render(m.headPane(r, inner, h))
+	}
 	if r == nil {
 		return box.Render(strings.Join(empty(gNoRow, "Nothing selected", "", inner, h), "\n"))
 	}

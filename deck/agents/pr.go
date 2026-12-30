@@ -169,11 +169,16 @@ func worktreeAgent(dir string) string {
 	return best
 }
 
-// forTicket: whether session was started for a ticket: on it, not on the pull
+// onLinear: a ticket's or a project's key, not a pull request's
+func onLinear(row string) bool {
+	return strings.HasPrefix(row, "linear:") || strings.HasPrefix(row, "project:")
+}
+
+// forTicket: whether session was started for a ticket or a project: on it, not on the pull
 // request whose branch it has checked out
 func forTicket(session string) bool {
 	a, _ := readFile(file(session))
-	return strings.HasPrefix(a["pr"], "linear:")
+	return onLinear(a["pr"])
 }
 
 // stepAside: dir's worktree taken off branch, for pr's agent to be on it, by a

@@ -55,29 +55,45 @@ const toolsJS = `
     const r = await ask('ListIssues', {view: {type: 'All'}, filter, limit: 50, skip, orderBy: 'createdAt', select: {...FIELDS, ...more}});
     return {issues: r.issues.map(issueOf), next: r.page.hasMore && r.issues.length ? skip + r.issues.length : null};
   };
-  // By ticket, the oldest first, a thread's replies among them (parentId)
-  const commentsOf = async (ids, body = true) => {
+  // Comments as asked for, then flat, a thread's replies after its first
+  // (parentId)
+  const talkAsked = (body = true, most = 250) => {
     const fields = {...every('id', 'createdAt', 'resolvedAt', 'author', 'authorName', 'botActor'), body};
-    const page = {limit: 250, select: {...fields, replies: {limit: 250, select: fields}}};
-    const flat = (c, parentId) => ({id: c.id, parentId, body: c.body, createdAt: c.createdAt, resolvedAt: c.resolvedAt,
-      author: c.author || {name: c.authorName || (c.botActor || {}).name || ''}});
-    return Object.fromEntries((await retrieve('Issue', ids, {identifier: true, comments: page})).map(i => [i.identifier,
-      items(i.comments).flatMap(c => [flat(c, null), ...items(c.replies).map(r => flat(r, c.id))])
-        .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))]));
+    return {limit: most, select: {...fields, replies: {limit: most, select: fields}}};
+  };
+  const flat = (c, parentId) => ({id: c.id, parentId, body: c.body, createdAt: c.createdAt, resolvedAt: c.resolvedAt,
+    author: c.author || {name: c.authorName || (c.botActor || {}).name || ''}});
+  const talkOf = comments => items(comments).flatMap(c => [flat(c, null), ...items(c.replies).map(r => flat(r, c.id))]);
+  // 0 and 100: none and all done alone, never rounded to
+  const percent = ratio => ratio > 0 && ratio < 1 ? Math.min(Math.max(Math.round(ratio * 100), 1), 99) : Math.round((ratio || 0) * 100);
+  const byDate = all => all.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  // By ticket, the oldest first
+  const commentsOf = async (ids, body = true) => Object.fromEntries((await retrieve('Issue', ids, {identifier: true, comments: talkAsked(body)}))
+    .map(i => [i.identifier, byDate(talkOf(i.comments))]));
+  // Their authors' usernames (a comment tells their id and name alone): to
+  // mention them, of the ticket's team or not (see deck's mentionsFor). Those
+  // known (see usersFile) not asked again; those asked told back (found), to
+  // keep. mine: deck lands on what waits on me
+  const authored = async (comments, me, known) => {
+    const ids = [...new Set(comments.filter(c => c.author.type === 'User').map(c => c.author.id))].filter(id => !(id in known));
+    const users = await retrieve('User', ids, {displayName: true}).catch(() => []);
+    const found = Object.fromEntries(users.filter(u => u.displayName).map(u => [u.id, u.displayName]));
+    const names = {...known, ...found};
+    return {found, comments: comments.map(c => ({...c, mine: !!me && c.author.id === me.id, author: {...c.author, displayName: names[c.author.id] || null}}))};
   };
   // A ticket's changes, the latest 100, the oldest first. said: words and
   // values in turn, the values there tagged (<user id="…" label="Ada" />) or
   // quoted. by: '' for what no one did
-  const historyOf = async id => {
-    const r = await ask('QueryIssueActivity', {issues: [{id}], include: ['history'], limit: 100});
-    const {timeline} = r.results ? r.results[0] : r; // (one ticket: not in a list)
+  const historyOf = async id => eventsOf(await ask('QueryIssueActivity', {issues: [{id}], include: ['history'], limit: 100}));
+  const eventsOf = r => {
+    const {timeline} = r.results ? r.results[0] : r; // (one asked: not in a list)
     const plain = s => s.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const tag = /<([\w-]+) id="[^"]*" label="([^"]*)"\s*\/>/g;
     const untagged = (s, mark = '') => s.replace(tag, (_, kind, label) => mark + plain(/label|team/.test(kind) ? own(label) : label) + mark);
     return timeline.map(e => {
       const text = (e.description || '').replace(/^Added attachment$/, 'Linked an attachment')
         .replace(/^Added attachment /, 'Linked ').replace(/^(Added|Removed) (labels?):/, '$1 $2').replace(/^(Linked|Unlinked) customer need/, '$1 a customer need')
-        .replace(/^Updated description/, 'Updated the description').replace(/^(Assigned|Reassigned|Unassigned|Delegated|Marked|Moved|Added|Removed) (?=(to|from|as) )/, '$1 it ')
+        .replace(/^Updated (description|project content)/, 'Updated the description').replace(/^(Assigned|Reassigned|Unassigned|Delegated|Marked|Moved|Added|Removed) (?=(to|from|as) )/, '$1 it ')
         .replace(/^Changed status from /, 'Moved from ');
       const said = e.actor && text === 'Assigned it to ' + e.actor ? 'Self-assigned it' : tag.test(text) ? untagged(text, '\x01') : text.replace(/"([^]+?)"(?= to "|$)/g, '\x01$1\x01');
       tag.lastIndex = 0;

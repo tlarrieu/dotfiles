@@ -13,7 +13,7 @@ import (
 )
 
 // Details fetched, kept on disk (GitHub's answer for a pull request,
-// Linear's for a ticket, as is: a file each), read back as deck starts,
+// Linear's for a ticket, a project, as is: a file each), read back as deck starts,
 // shown at once instead of an empty pane until fetched again. A day old:
 // forgotten
 
@@ -69,6 +69,13 @@ func (m *model) loadKept(dir string, keys map[string]bool) {
 			}
 			continue
 		}
+		if strings.HasPrefix(key, "project:") {
+			if d, err := projectOf(data); err == nil {
+				d.at = at
+				m.projects[key] = d
+			}
+			continue
+		}
 		if d, err := parseDetails(data, at); err == nil {
 			d.at = at
 			m.details[key] = d
@@ -82,6 +89,8 @@ func keptKeys(m *model) map[string]bool {
 		switch {
 		case r.Ticket != nil:
 			out[board.TicketKey(r.Ticket.ID)] = true
+		case r.Head != nil && !r.Head.Team:
+			out[r.Key] = true
 		case detailKey(r) != "":
 			out[detailKey(r)] = true
 		}

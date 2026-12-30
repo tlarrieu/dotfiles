@@ -97,6 +97,7 @@ func TestNoteTarget(t *testing.T) {
 		"pr:acme/api#4127":                        "pr:acme/api#4127",
 		"https://github.com/acme/api/pull/4127/f": "pr:acme/api#4127",
 		"sentry:7781":                             "sentry:7781",
+		"project:p1":                              "project:p1",
 	} {
 		if got, err := noteTarget(in); got != want || err != nil {
 			t.Errorf("%q: %q, %v", in, got, err)

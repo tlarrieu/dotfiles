@@ -100,8 +100,8 @@ func reacted(rs []reaction, content string, add bool) []reaction {
 }
 
 func (m *model) talkReact(r *board.Row, s stop) {
-	if r.Ticket != nil {
-		m.say("Linear's MCP can't react to a ticket's comments")
+	if onLinear(r) {
+		m.say("Linear's MCP can't react to its comments")
 		return
 	}
 	d := m.details[detailKey(r)]

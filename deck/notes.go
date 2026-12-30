@@ -151,9 +151,9 @@ var (
 	ticketURL  = regexp.MustCompile(`^https?://linear\.app/[\w.-]+/issue/([A-Za-z][A-Za-z0-9]*-\d+)`)
 	prRef      = regexp.MustCompile(`^([\w.-]+/[\w.-]+)#(\d+)$`)
 	ticketID   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*-\d+$`)
-	sentryRef  = regexp.MustCompile(`^sentry:\S+$`)
+	ownKey     = regexp.MustCompile(`^(sentry|project):\S+$`)
 	errNoRow   = errors.New("which row? none given (--on), and not an agent deck started on one")
-	errBadRow  = errors.New("not a row deck knows: a ticket (INV-31, its Linear link), a pull request (owner/repo#123, its GitHub link), a Sentry issue (sentry:<id>)")
+	errBadRow  = errors.New("not a row deck knows: a ticket (INV-31, its Linear link), a pull request (owner/repo#123, its GitHub link), a Sentry issue (sentry:<id>), a Linear project (project:<id>)")
 	errBadNote = errors.New("nothing to write: the note's text as arguments, or on stdin")
 )
 
@@ -179,7 +179,7 @@ func noteTarget(row string) (string, error) {
 		return "pr:" + row, nil
 	case ticketID.MatchString(row):
 		return board.TicketKey(strings.ToUpper(row)), nil
-	case sentryRef.MatchString(row):
+	case ownKey.MatchString(row):
 		return row, nil
 	}
 	return "", errBadRow

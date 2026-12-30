@@ -23,6 +23,10 @@ import (
 // action: what a key does on a row.
 func (m *model) action(k string, r *board.Row) tea.Cmd {
 	r = ownRow(r) // its agent is there: not one more
+	if r.Head != nil && r.Head.Team && (k == "f" || k == "i") {
+		m.say("No agent on a team's board: on a ticket or a project")
+		return nil
+	}
 	switch k {
 	case "t": // neovim where it's checked out
 		return m.openNvim(r)
@@ -53,6 +57,9 @@ func (m *model) action(k string, r *board.Row) tea.Cmd {
 		}
 		if r.Ticket != nil {
 			return m.startTicket(r)
+		}
+		if r.Head != nil {
+			return m.startProject(r)
 		}
 		if r.Task == "" {
 			m.say("No pull request to fix or review there (i: prompt an agent)")
@@ -227,6 +234,8 @@ func unspawnedKey(r *board.Row) string {
 		return strings.Replace(board.IssueKey(r.Issue.ID), ":", "/", 1)
 	case r.Ticket != nil:
 		return strings.Replace(board.TicketKey(r.Ticket.ID), ":", "/", 1)
+	case r.Head != nil && !r.Head.Team:
+		return strings.Replace(r.Key, ":", "/", 1)
 	case r.Number != 0:
 		return prName(r)
 	}

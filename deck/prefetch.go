@@ -54,6 +54,14 @@ func (m *model) prefetchRow(r *board.Row, seen map[string]bool) tea.Cmd {
 		if d := m.tickets[r.Ticket.ID]; d != nil {
 			f = &d.fetched
 		}
+	case r.Head != nil:
+		if r.Head.Team {
+			return nil
+		}
+		key = r.Key
+		if d := m.projects[key]; d != nil {
+			f = &d.fetched
+		}
 	default:
 		if key = detailKey(r); key == "" {
 			return nil
@@ -72,6 +80,9 @@ func (m *model) prefetchRow(r *board.Row, seen map[string]bool) tea.Cmd {
 	m.prefetching[key] = true
 	if r.Ticket != nil {
 		return m.fetchTicketNow(r.Ticket.ID)
+	}
+	if r.Head != nil {
+		return m.fetchProjectNow(r.Key)
 	}
 	return m.fetchPR(r)
 }

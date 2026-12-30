@@ -140,7 +140,7 @@ func hiddenStop(h review) stop {
 
 // ticketStop: a ticket's comment; its link off page
 func ticketStop(c ticketComment, reply answer, page string, from, to int) stop {
-	s := stop{from: from, to: to, full: true, key: c.ID, url: commentLink(page, c.ID), reply: reply}
+	s := stop{from: from, to: to, full: true, key: c.ID, url: cmp.Or(c.URL, commentLink(page, c.ID)), reply: reply}
 	if c.Mine && c.ID != "" {
 		mine := mineToEdit(c.ID, c.Body, c.CreatedAt)
 		s.edit = &mine
@@ -373,8 +373,8 @@ func (m *model) talkX(r *board.Row, s stop) tea.Cmd {
 	case s.unsent != "":
 		m.dropUnsent(r, s)
 		return nil
-	case r.Ticket != nil:
-		m.say("Linear's MCP can't resolve a ticket's threads")
+	case onLinear(r):
+		m.say("Linear's MCP can't resolve its threads")
 		return nil
 	case s.drop != "":
 		return m.confirmDrop(r, s.drop)

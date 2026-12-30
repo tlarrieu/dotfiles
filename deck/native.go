@@ -120,14 +120,22 @@ var native = map[string]func(a args) (string, error){
 	}),
 	// Linear, through the MCP portal (deck/linear)
 	"linear_issue":        func(a args) (string, error) { return linear.Issue(a.ctx, a.at(0)) },
-	"linear_save":         func(a args) (string, error) { return linear.Save(a.ctx, a.at(0), a.at(1)) },
-	"linear_describe":     func(a args) (string, error) { return linear.Describe(a.ctx, a.at(0), a.at(1), a.at(2)) },
-	"linear_comment":      func(a args) (string, error) { return linear.Comment(a.ctx, a.at(0), a.at(1), a.at(2)) },
-	"linear_edit_comment": func(a args) (string, error) { return linear.EditComment(a.ctx, a.at(0), a.at(1)) },
-	"linear_labels":       func(a args) (string, error) { return linear.Labels(a.ctx, a.at(0)) },
-	"linear_members":      func(a args) (string, error) { return linear.Members(a.ctx, a.at(0)) },
-	"linear_states":       func(a args) (string, error) { return linear.States(a.ctx, a.at(0)) },
-	"linear_acknowledge":  func(a args) (string, error) { return "", linear.Acknowledge(a.at(0), a.at(1)) },
+	"linear_project":      func(a args) (string, error) { return linear.Project(a.ctx, a.at(0)) },
+	"linear_save_project": func(a args) (string, error) { return linear.SaveProject(a.ctx, a.at(0), a.at(1)) },
+	"linear_describe_project": func(a args) (string, error) {
+		return linear.DescribeProject(a.ctx, a.at(0), a.at(1), a.at(2))
+	},
+	"linear_update_project": func(a args) (string, error) { return linear.UpdateProject(a.ctx, a.at(0), a.at(1), a.at(2)) },
+	"linear_project_states": func(a args) (string, error) { return linear.ProjectStates(a.ctx) },
+	"linear_project_labels": func(a args) (string, error) { return linear.ProjectLabels(a.ctx, a.at(0)) },
+	"linear_save":           func(a args) (string, error) { return linear.Save(a.ctx, a.at(0), a.at(1)) },
+	"linear_describe":       func(a args) (string, error) { return linear.Describe(a.ctx, a.at(0), a.at(1), a.at(2)) },
+	"linear_comment":        func(a args) (string, error) { return linear.Comment(a.ctx, a.at(0), a.at(1), a.at(2)) },
+	"linear_edit_comment":   func(a args) (string, error) { return linear.EditComment(a.ctx, a.at(0), a.at(1)) },
+	"linear_labels":         func(a args) (string, error) { return linear.Labels(a.ctx, a.at(0)) },
+	"linear_members":        func(a args) (string, error) { return linear.Members(a.ctx, a.at(0)) },
+	"linear_states":         func(a args) (string, error) { return linear.States(a.ctx, a.at(0)) },
+	"linear_acknowledge":    func(a args) (string, error) { return "", linear.Acknowledge(a.at(0), a.at(1)) },
 	// The agents (deck/agents)
 	"agent_prompt": func(a args) (string, error) { // its text, then images
 		return "", wire.Do(wire.Request{Do: "prompt", Agent: a.at(0), Prompt: a.at(1), Images: a.list[min(2, len(a.list)):]})

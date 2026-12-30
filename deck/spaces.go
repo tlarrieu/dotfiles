@@ -19,14 +19,17 @@ import (
 	"deck/source"
 )
 
-// The projects' view's ticket edits, keys s p a l P, each saved through
-// linear_save. The trackers asked again: linear-projects for one ticket
+// The projects' view's edits, keys s p a l P, on a ticket, each saved
+// through linear_save, but P on a project (linear_save_project). The trackers asked again: linear-projects for one ticket
 // (--ticket), linear-issues whole (what's mine changes)
 
-func (m *model) saveTicket(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
+func (m *model) saveLinear(r *board.Row, done string, fields map[string]any, edit func(*board.Row)) tea.Cmd {
 	data, _ := json.Marshal(fields)
+	if r.Head != nil {
+		return m.change(r, cut(r.Head.Name, 40), done, "not saved", commentTrackers(r), edit, "linear_save_project", r.Head.ID, string(data))
+	}
 	id := r.Ticket.ID
-	return m.change(r, id, done, "not saved", []string{"linear-projects --ticket " + id, "linear-issues"}, edit, "linear_save", id, string(data))
+	return m.change(r, id, done, "not saved", commentTrackers(r), edit, "linear_save", id, string(data))
 }
 
 // a: whom the ticket's assigned to, picked among its team's members. Me
@@ -72,7 +75,7 @@ func (m *model) openStates(r *board.Row, lines []string) {
 			return nil
 		}
 		typ := types[to.value]
-		return m.saveTicket(r, to.label+" now", map[string]any{"state": to.value}, func(r *board.Row) {
+		return m.saveLinear(r, to.label+" now", map[string]any{"state": to.value}, func(r *board.Row) {
 			r.Ticket.State, r.Ticket.Type = to.label, typ
 			r.CI = board.TicketFace(r.Ticket)
 			if r.Group == board.Projects {
@@ -92,21 +95,30 @@ var priorities = []struct {
 // p: its priority, picked
 func (m *model) setPriority(r *board.Row) tea.Cmd {
 	var items []pickItem
-	sel := 0
+	sel, now := 0, 0
+	if r.Head != nil {
+		now = r.Head.Priority
+	} else {
+		now = r.Ticket.Priority
+	}
 	for _, p := range priorities {
 		it := pickItem{label: p.name, value: strconv.Itoa(p.n), glyph: faceGlyph(board.PriorityFace(p.n))}
-		if p.n == r.Ticket.Priority {
+		if p.n == now {
 			it.note, sel = "now", len(items)
 		}
 		items = append(items, it)
 	}
-	m.picker = newPicker(r, headed("priority on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
+	m.picker = newPicker(r, headed("priority on ", rowRef(r)), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "now" {
 			return nil
 		}
 		n, _ := strconv.Atoi(to.value)
-		return m.saveTicket(r, lower(to.label)+" now", map[string]any{"priority": n}, func(r *board.Row) {
+		return m.saveLinear(r, lower(to.label)+" now", map[string]any{"priority": n}, func(r *board.Row) {
+			if r.Head != nil {
+				r.Head.Priority = n
+				return
+			}
 			r.Ticket.Priority, r.Review = n, board.PriorityFace(n)
 		})
 	}).fixedChoices()
@@ -130,7 +142,10 @@ const noOne = "-"
 // agentPick: an agent's item's value, before its id
 const agentPick = "agent:"
 
-func (m *model) openMembers(r *board.Row, lines []string) {
+// memberItems: a team's members to pick one of: me, no one, the agents
+// (delegated to; a project's lead: none), the others by name. now: whose it
+// is: me, a name, "" no one's
+func memberItems(lines []string, now string, delegates bool) []pickItem {
 	type member struct{ id, name string }
 	var me *member
 	var agents, others []member
@@ -142,6 +157,7 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 		switch {
 		case len(f) > 2 && f[2] == "yes":
 			me = &member{f[0], f[1]}
+		case len(f) > 2 && f[2] == "agent" && !delegates:
 		case len(f) > 2 && f[2] == "agent":
 			agents = append(agents, member{f[0], f[1]})
 		default:
@@ -149,7 +165,6 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 		}
 	}
 	sort.SliceStable(others, func(i, j int) bool { return lower(others[i].name) < lower(others[j].name) })
-	now := r.Ticket.Assignee // me, a name, "" no one
 	assigned := func(it pickItem) pickItem {
 		if (it.value == "me" && now == "me") || (it.value == noOne && now == "") ||
 			(it.value != "me" && it.value != noOne && now != "me" && it.label == now) {
@@ -169,13 +184,19 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 	for _, o := range others {
 		items = append(items, assigned(pickItem{label: o.name, value: o.id, glyph: person}))
 	}
+	return items
+}
+
+func (m *model) openMembers(r *board.Row, lines []string) {
+	now := r.Ticket.Assignee
+	items := memberItems(lines, now, true)
 	m.picker = newPicker(r, headed("assignee on ", r.Ticket.ID), items, false, func(chosen []pickItem) tea.Cmd {
 		to := chosen[0]
 		if to.note == "assigned" {
 			return nil // as it is
 		}
 		if id, ok := strings.CutPrefix(to.value, agentPick); ok {
-			return m.saveTicket(r, "delegated to "+to.label, map[string]any{"delegate": id}, func(r *board.Row) { r.Ticket.Delegate = to.label })
+			return m.saveLinear(r, "delegated to "+to.label, map[string]any{"delegate": id}, func(r *board.Row) { r.Ticket.Delegate = to.label })
 		}
 		var assignee any = to.value // an id, "me"; No one: null
 		name, done := to.label, to.label+"'s now"
@@ -185,7 +206,7 @@ func (m *model) openMembers(r *board.Row, lines []string) {
 		case "me":
 			name, done = "me", "yours now"
 		}
-		return m.saveTicket(r, done, map[string]any{"assignee": assignee}, func(r *board.Row) {
+		return m.saveLinear(r, done, map[string]any{"assignee": assignee}, func(r *board.Row) {
 			r.Ticket.Assignee, r.Ticket.Unassigned, r.Italic = name, name == "", name == ""
 			if r.Group == board.Projects || (name != "me" && name != "") {
 				r.Faded = name != "me" && name != "" || r.Ticket.Closed()
@@ -204,11 +225,18 @@ const listsFresh = 24 * time.Hour
 // listFns: each list's helper, taking a team; its lines, as the function
 // prints them
 var listFns = map[string]string{"labels": "linear_labels", "members": "linear_members", "states": "linear_states",
+	projectStates: "linear_project_states", "project_labels": "linear_project_labels",
 	"assignees": "sentry_assignees", reviewersList: "github_people"}
 
 // sentryList: Sentry's list, keyed by team as Linear's are: its assignees,
 // the organization's all
 const sentryList = "sentry"
+
+// projectStates: the projects' statuses, the workspace's: kept under one
+// name, whichever the team
+const projectStates = "project_states"
+
+const workspaceList = "workspace"
 
 // linearLists: the lists a Linear team has; Sentry's is its own
 var linearLists = []string{"labels", "members", "states"}
@@ -262,11 +290,14 @@ func (m *model) readList(kind, team string) ([]string, error) {
 // older than listsFresh); else read first
 func (m *model) withList(r *board.Row, kind, what string, open func(*board.Row, []string)) tea.Cmd {
 	team := sentryList
-	if r.Ticket != nil {
-		team = r.Ticket.Team
+	if onLinear(r) {
+		team = linearTeam(r)
+	}
+	if kind == projectStates {
+		team = workspaceList
 	}
 	if team == "" {
-		m.say("%s: in no team, no %s to pick", r.Ticket.ID, what)
+		m.say("%s: in no team, no %s to pick", rowRef(r), what)
 		return nil
 	}
 	if lines, fresh := m.cachedList(kind, team); lines != nil {
@@ -315,6 +346,20 @@ func (m *model) warmLists(all bool) tea.Cmd {
 		for _, kind := range linearLists {
 			lists = append(lists, list{kind, team})
 		}
+	}
+	theirs := map[string]bool{} // the projects' own: the first team's of each I follow
+	for _, r := range m.rows {
+		if s := r.Head; s != nil && !s.Team && (!s.Others || s.Pinned || s.Duty) && linearTeam(r) != "" {
+			theirs[linearTeam(r)] = true
+		}
+	}
+	for team := range theirs {
+		if lists = append(lists, list{"project_labels", team}); !teams[team] {
+			lists = append(lists, list{"members", team})
+		}
+	}
+	if len(theirs) > 0 {
+		lists = append(lists, list{projectStates, workspaceList})
 	}
 	if slices.ContainsFunc(m.rows, func(r *board.Row) bool { return r.Issue != nil }) {
 		lists = append(lists, list{"assignees", sentryList})
@@ -427,7 +472,7 @@ func (m *model) openLabels(r *board.Row, labels []string) {
 		if len(remove) > 0 {
 			fields["removeLabels"] = remove
 		}
-		return m.saveTicket(r, labelNote(add, remove), fields, func(r *board.Row) { r.Ticket.Labels = keep })
+		return m.saveLinear(r, labelNote(add, remove), fields, func(r *board.Row) { r.Ticket.Labels = keep })
 	})
 }
 
@@ -480,7 +525,7 @@ func (m *model) moveTicket(r *board.Row) tea.Cmd {
 		if to.value != "" {
 			project = to.value
 		}
-		return m.saveTicket(r, "in "+to.label+" now", map[string]any{"project": project}, func(r *board.Row) {
+		return m.saveLinear(r, "in "+to.label+" now", map[string]any{"project": project}, func(r *board.Row) {
 			r.Ticket.Project = ""
 			if to.value != "" {
 				r.Ticket.Project = to.label

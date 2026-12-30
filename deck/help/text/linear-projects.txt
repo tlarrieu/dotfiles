@@ -7,13 +7,19 @@ week (see deck/track/projects.go), through the MCP portal (see deck/linear): dec
 Refreshes the cache, then prints it. On duty (deck's linear.duty and
 linear.duty_until settings, see deck/settings), notifies the new tickets of
 the projects on duty for, but those assigned to me (linear-issues does).
-Usage: deck track linear-projects [--cached | --ticket <id>…]  (--cached: print the
-cache, skip Linear; --ticket: ask only for those, saved just now, say,
-patching their rows in the cache, see deck/track/projects.go)
+Usage: deck track linear-projects [--cached | --ticket <id>… | --project <id>…]
+(--cached: print the cache, skip Linear; --ticket, --project: ask only for
+those, saved just now, say, patching their rows in the cache, see
+deck/track/projects.go)
 Output: tab separated records under a header naming their fields (see
   deck/source/records.go and the header in deck/track/projects.go), a kind each:
-  project  a project: id, title (its name), state (its status; -: one I'm
-           no member of, listed for its tickets, its url not told), url, team (its teams, comma separated), space (project:<id>)
+  project  a project: id, title (its name), state (its status), type
+           (backlog, planned, started, paused, completed, canceled),
+           priority, due (its target date), url, team (its teams, comma
+           separated), space (project:<id>), assignee (its lead), mine (yes;
+           no: one I'm no member of, listed for its tickets), health
+           (onTrack, atRisk, offTrack), progress (percent), said (epoch of
+           the last update or comment by someone else)
   team     a team of mine, its board: id, title (its name), team (its
            key), space (team:<id>)
   ticket   an open ticket (or one closed lately), in the space of the first of those it's in
@@ -31,5 +37,6 @@ Output: tab separated records under a header naming their fields (see
            filed it, by name)
   Spaces first, in order (my projects, under way first, then others', then boards), then
   tickets, last updated first. -: no value.
-On a failure, prints the cache (stale) and exits 1. Signed out of the
+On a failure, prints the cache (stale) and exits 1; failing on what's told of
+the projects alone: that as last known, their tickets fresh. Signed out of the
 portal, or it not configured: complains and exits 2.

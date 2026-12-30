@@ -23,7 +23,14 @@ import (
 
 func init() { Trackers["linear-projects"] = linearProjects }
 
-const projectsHeader = "#kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee\tstarted\tcycle\tdelegate\tsession\tcreated\tcreator"
+const projectsHeader = "#kind\tupdated\tid\ttitle\tstate\ttype\tpriority\testimate\tdue\turl\tteam\tproject\tspace\tparent\tlabels\tassignee\tstarted\tcycle\tdelegate\tsession\tcreated\tcreator\tmine\thealth\tprogress\tsaid"
+
+// projectFields: a project's record's, all of projectsHeader's; mineField:
+// the one telling whether I'm a member of it
+var (
+	projectFields = strings.Count(projectsHeader, "\t") + 1
+	mineField     = projectFields - 4
+)
 
 // closedWithin: an ISO-8601 duration back, as Linear takes it
 const (
@@ -36,8 +43,8 @@ var states = []string{"triage", "backlog", "unstarted", "started", "completed", 
 
 func closedState(kind string) bool { return slices.Contains(states[4:], kind) }
 
-// linearProjects: --ticket <id>…: those alone, their rows patched in the
-// cache
+// linearProjects: --ticket <id>…, --project <id>…: those alone, their rows
+// patched in the cache
 func linearProjects(t *T, args []string) int {
 	dir := filepath.Join(source.StateHome(), "linear", "projects")
 	t.Setup(dir, filepath.Join(dir, "projects.tsv"), filepath.Join(dir, "patches"))
@@ -48,6 +55,9 @@ func linearProjects(t *T, args []string) int {
 	ctx := t.Ctx()
 	if len(args) > 0 && args[0] == "--ticket" {
 		return ticketPatch(t, args[1:], writeLock, patches)
+	}
+	if len(args) > 0 && args[0] == "--project" {
+		return projectPatch(t, args[1:], writeLock)
 	}
 
 	if code, ok := t.Lock(); !ok {
@@ -154,15 +164,26 @@ func linearProjects(t *T, args []string) int {
 		}
 	}
 
+	var ids []string
+	for _, p := range spaces.Projects {
+		ids = append(ids, text(p["id"]))
+	}
+	for _, r := range tickets {
+		if id, ok := strings.CutPrefix(text(jq.At(r, 11)), "project:"); ok && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	facts, missed := projectFacts(ctx, text(spaces.Me), ids)
+
 	lines := []string{projectsHeader}
 	for _, p := range spaces.Projects {
 		var teams []string
 		for _, tm := range jq.List(p["teams"]) {
 			teams = append(teams, tsvField(tm))
 		}
-		lines = append(lines, tsvLine([]any{"project", "-", p["id"], linearDash(p["name"]), linearDash(p["status"]),
-			"-", "-", "-", "-", linearDash(p["url"]), linearDash(strings.Join(teams, ",")), "-", "project:" + text(p["id"]),
-			"-", "-", "-", "-", "-"}))
+		f := bareProject(text(p["id"]), tsvField(p["name"]), strings.Join(teams, ","), "yes")
+		f[4], f[9] = tsvField(linearDash(p["status"])), tsvField(linearDash(p["url"]))
+		lines = append(lines, strings.Join(f, "\t"))
 	}
 	for _, tm := range spaces.Teams {
 		lines = append(lines, tsvLine([]any{"team", "-", tm["id"], linearDash(tm["name"]), "-", "-", "-", "-", "-", "-",
@@ -194,13 +215,78 @@ func linearProjects(t *T, args []string) int {
 		}
 	}
 	_ = Replace(patches, joinLines(kept))
-	lines = withProjects(patchRows(lines, kept))
+	lines = withFacts(withProjects(patchRows(lines, kept)), facts)
+	if missed != nil { // as last known
+		lines = withFacts(lines, projectLines(Lines(t.Cache)))
+	}
 	if err := Replace(t.Cache, joinLines(lines)); err != nil {
 		return t.Failed(err)
 	}
 	tellDuty(t, lines)
 	t.PrintCache()
+	if missed != nil {
+		t.Complain(missed)
+		return t.Partly("projects")
+	}
 	return 0
+}
+
+// projectFacts: what's told of them, by id, as records
+func projectFacts(ctx context.Context, me string, ids []string) (map[string][]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	answer, err := linear.JS(ctx, strings.Replace(factsJS, "ARGS", jsonText([]any{me, ids}), 1))
+	if err != nil {
+		return nil, err
+	}
+	var rows [][]any
+	if err := decodeJSON(answer, &rows); err != nil {
+		return nil, fmt.Errorf("linear-projects: unexpected answer: %w", err)
+	}
+	facts := map[string][]string{}
+	for _, r := range rows {
+		d := func(i int) string { return tsvField(linearDash(jq.At(r, i))) }
+		f := bareProject(d(0), d(1), d(7), "-")
+		f[4], f[5], f[6], f[8], f[9], f[15] = d(2), d(3), d(4), d(5), d(6), d(8)
+		f[mineField+1], f[mineField+2], f[mineField+3] = d(9), d(10), d(11)
+		facts[d(0)] = f
+	}
+	return facts, nil
+}
+
+// bareProject: a project's record, of what its tickets tell
+func bareProject(id, name, teams, mine string) []string {
+	f := slices.Repeat([]string{"-"}, projectFields)
+	f[0], f[2], f[3], f[10], f[12], f[mineField] = "project", id, cmp.Or(name, "-"), cmp.Or(teams, "-"), "project:"+id, mine
+	return f
+}
+
+// projectLines: a cache's projects, by id
+func projectLines(lines []string) map[string][]string {
+	out := map[string][]string{}
+	for _, l := range lines {
+		if f := strings.Split(l, "\t"); f[0] == "project" && len(f) == projectFields {
+			out[f[2]] = f
+		}
+	}
+	return out
+}
+
+// withFacts: the projects among lines told as facts has them, but for whether
+// they're mine
+func withFacts(lines []string, facts map[string][]string) []string {
+	out := slices.Clone(lines)
+	for i, l := range lines {
+		f := strings.Split(l, "\t")
+		if f[0] != "project" || len(f) != projectFields || facts[f[2]] == nil {
+			continue
+		}
+		known := slices.Clone(facts[f[2]])
+		known[mineField] = f[mineField]
+		out[i] = strings.Join(known, "\t")
+	}
+	return out
 }
 
 // tellDuty: the new tickets of the projects I'm on duty for, notified; not
@@ -371,14 +457,47 @@ func ticketPatch(t *T, ids []string, writeLock, patches string) int {
 	return 0
 }
 
-// othersProject: a project's record, one I'm no member of: no state told
-func othersProject(f []string) bool { return f[0] == "project" && len(f) > 4 && f[4] == "-" }
+// projectPatch: what's told of these projects, those the cache has. A full
+// refresh under way asks for it last, right before it writes: not undone by it
+func projectPatch(t *T, ids []string, writeLock string) int {
+	if len(ids) == 0 {
+		fmt.Fprintln(t.Errs, "Usage: linear-projects --project <id>…")
+		return 2
+	}
+	me, err := linear.JS(t.Ctx(), `async () => (await whoami()).id`)
+	var facts map[string][]string
+	if err == nil {
+		facts, err = projectFacts(t.Ctx(), strings.Trim(strings.TrimSpace(me), `"`), ids)
+	}
+	if err != nil {
+		_ = os.WriteFile(t.File(".error"), []byte(portalSaid(err)+"\n"), 0o644)
+		t.PrintCache()
+		if errors.Is(err, mcp.ErrUnconfigured) {
+			return 2
+		}
+		return 1
+	}
+	_ = os.WriteFile(t.File(".error"), nil, 0o644)
+	lock, ok := flock(writeLock, 30*time.Second)
+	if !ok {
+		return t.Stale()
+	}
+	defer lock.Close()
+	_ = Replace(t.Cache, joinLines(withFacts(Lines(t.Cache), facts)))
+	t.PrintCache()
+	return 0
+}
+
+// othersProject: a project's record, one I'm no member of
+func othersProject(f []string) bool {
+	return f[0] == "project" && len(f) == projectFields && f[mineField] == "no"
+}
 
 // withProjects: a cache's rows, with the projects I'm no member of its
-// tickets are in, before the boards, by name: worked out from the tickets each
-// time, those of before dropped (left by their last ticket, maybe)
+// tickets are in, before the boards, by name; those of before kept while a
+// ticket is in them
 func withProjects(lines []string) []string {
-	listed, others := map[string]bool{}, map[string][]string{}
+	listed, others, known := map[string]bool{}, map[string][]string{}, projectLines(lines)
 	var out []string
 	for _, l := range lines {
 		f := strings.Split(l, "\t")
@@ -396,7 +515,9 @@ func withProjects(lines []string) []string {
 			continue
 		}
 		if id, ok := strings.CutPrefix(f[12], "project:"); ok {
-			others[f[12]] = []string{"project", "-", id, f[11], "-", "-", "-", "-", "-", "-", f[10], "-", f[12], "-", "-", "-", "-", "-"}
+			if others[f[12]] = known[id]; known[id] == nil {
+				others[f[12]] = bareProject(id, f[11], f[10], "no")
+			}
 		}
 	}
 	var rows []string

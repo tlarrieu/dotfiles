@@ -133,6 +133,7 @@ type Row struct {
 	Bench         bool          // it: reviewed from the bench, kept there; an issue: an agent's on it
 	Closed        bool          // a pull request of mine closed from deck, until its rerun drops it
 	Space         string
+	Head          *Space // a space's own row, heading its tickets
 	Merge         *Merge
 	Issue         *Issue
 	Ticket        *Ticket
@@ -582,6 +583,12 @@ func (b *builder) agent(a source.Record) {
 			title = branch + " · " + title
 		} else {
 			title = branch
+		}
+	}
+	for _, p := range b.in.Projects {
+		if p.Get("kind") == "project" && ProjectKey(p.Get("id")) == pr {
+			title = strings.TrimSuffix(p.Get("title")+" · "+title, " · ")
+			break
 		}
 	}
 	r := &Row{Key: "agent:" + s, Group: Mine, Stage: StAgent, Project: b.shortName(a.Get("project")),

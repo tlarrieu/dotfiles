@@ -213,10 +213,10 @@ func Tell(t Told, errs io.Writer) int {
 	}
 	// The pull request it works on, from what it is at each hook (it may
 	// open one, or switch branches). Not from the environment: a terminal's
-	// may be another's. Started for a ticket: that one throughout, whichever
-	// of its pull requests' branches it is on.
+	// may be another's. Started for a ticket or a project: that one
+	// throughout, whichever of its pull requests' branches it is on.
 	pr := cmp.Or(t.Row, previous["pr"]) // a subagent's hook tells no row
-	if !strings.HasPrefix(pr, "linear:") {
+	if !onLinear(pr) {
 		pr = cmp.Or(sessionPR(h, transcript, root), t.Row, "-")
 	}
 	_ = writeFile(path, source.Record{"state": state, "pid": p, "started": started, "window": window, "listen_on": socket,

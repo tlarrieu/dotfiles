@@ -70,10 +70,6 @@ type model struct {
 		key  string
 		line int
 	}
-	// slid: the row selected, the first or the last, the list slid past it;
-	// listLen: its lines, as last drawn
-	slid      string
-	listLen   int
 	rowLines  []int
 	shownRows []int // the row on each list line on screen (-1: none)
 	frame     string
@@ -328,6 +324,7 @@ type model struct {
 	readingLogs map[string]bool
 	issues      map[string]*issueEvent
 	tickets     map[string]*ticketDetail
+	projects    map[string]*projectDetail // by their rows' keys
 
 	// Why agents weren't started, read again as the board reloads and
 	// agent-pr ends; dismissed with x
@@ -383,7 +380,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
 		requests: map[string]*agentRequest{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
-		tickets: map[string]*ticketDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, hiddenOpen: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
+		tickets: map[string]*ticketDetail{}, projects: map[string]*projectDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, hiddenOpen: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
 		act: spawn, sh: helper, refresh: refreshTrackers, reload: func() tea.Msg { return nil }, login: portalLogin, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
@@ -397,7 +394,7 @@ func sig(r *board.Row) string {
 }
 
 func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
-	rows = m.withLingers(rows)
+	rows = board.Headed(m.withLingers(rows), status.Spaces)
 	seen := map[string]string{}
 	for _, r := range rows {
 		s := sig(r)
@@ -438,7 +435,7 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 
 // forget: what's kept of rows no longer listed, as deck runs for days
 func (m *model) forget() {
-	details, tickets, issues, sessions := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	details, tickets, issues, sessions, spaces := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	rows := m.rows
 	for _, p := range m.peeks { // their own rows: kept while peeked at
 		rows = append(slices.Clip(rows), m.peekRow(p))
@@ -450,6 +447,9 @@ func (m *model) forget() {
 		}
 		if r.Issue != nil {
 			issues[r.Issue.ID] = true
+		}
+		if r.Head != nil {
+			spaces[r.Key] = true
 		}
 		sessions[r.Session] = true
 	}
@@ -479,6 +479,7 @@ func (m *model) forget() {
 		}
 	}
 	forget(m.tickets, tickets)
+	forget(m.projects, spaces)
 	forget(m.issues, issues)
 	forget(m.logs, sessions)
 	forget(m.crews, sessions)
@@ -514,8 +515,24 @@ func (m *model) selected() *board.Row {
 }
 
 func (m *model) refilter() {
-	m.held, m.slid = nil, ""
+	m.held = nil
 	m.list(false)
+}
+
+// typed: the filter's text changed: off a header, a parent there for what's
+// under it, on the first ticket it matches
+func (m *model) typed() {
+	m.refilter()
+	terms := parseTerms(m.filter.Value())
+	if r := m.selected(); m.mode != projectsMode || r == nil || m.filter.Value() == "" || terms.match(r.Search) {
+		return
+	}
+	for i, r := range m.visible {
+		if i > m.cursor && r.Head == nil && terms.match(r.Search) {
+			m.move(i)
+			return
+		}
+	}
 }
 
 func (m *model) relist() { m.list(true) }
@@ -551,6 +568,9 @@ func (m *model) list(hold bool) {
 	for _, r := range m.rows {
 		if m.mode == archiveMode {
 			break
+		}
+		if r.Head != nil { // once its tickets are told
+			continue
 		}
 		ok := (m.mode == projectsMode) == (r.Group == board.Projects) &&
 			(m.mode != nextMode || r.NeedsMe || r.Leaving > 0 && r.Level.Lit()) && (m.mode != projectsMode || !ticketOf(r, "me")) &&
@@ -596,6 +616,18 @@ func (m *model) list(hold bool) {
 			m.hiddenTaken[m.sectionKey(r)]++
 		default:
 			m.hiddenOpen[m.sectionKey(r)]++
+		}
+	}
+	if m.mode == projectsMode {
+		full := map[string]bool{}
+		for r, ok := range shown {
+			full[r.Space] = full[r.Space] || ok
+		}
+		for _, r := range m.rows {
+			if r.Head != nil {
+				shown[r] = full[r.Space] || m.filter.Value() == "" || typed.match(r.Search) ||
+					m.hiddenDone[r.Space]+m.hiddenTaken[r.Space]+m.hiddenOpen[r.Space] > 0
+			}
 		}
 	}
 	m.visible = m.visible[:0]
@@ -783,51 +815,6 @@ func (m *model) move(to int) {
 	}
 }
 
-// slide: the list moved by lines, its cursor staying: on its first or last
-// row, to the sections of no row beyond (no cursor reaches them), then back.
-// false: the cursor's to move
-func (m *model) slide(by int) bool {
-	r, h := m.selected(), m.listHeight()
-	if r == nil || m.full() || h < listGapMin || len(m.rowLines) != len(m.visible) {
-		return false
-	}
-	line, end := m.rowLines[m.cursor], max(m.listLen-h, 0)
-	inSight := func() bool { return line > m.offset && line < m.offset+h }
-	back := by < 0 && line <= m.offset || by > 0 && line >= m.offset+h
-	past := by < 0 && m.cursor == 0 && (m.offset > 0 || m.slid == r.Key) ||
-		by > 0 && m.cursor == len(m.visible)-1 && (m.offset < end || m.slid == r.Key) // at its end already: stays there
-	if !back && !past {
-		m.slid = ""
-		return false
-	}
-	m.offset = max(min(m.offset+by, end), 0)
-	m.slid = r.Key
-	if back && inSight() {
-		m.slid = ""
-		m.pin.key, m.pin.line = r.Key, line-m.offset
-	}
-	return true
-}
-
-// step: a row up or down, else the list slid by lines
-func (m *model) step(dir, lines int) {
-	if !m.slide(dir * lines) {
-		m.move(m.cursor + dir)
-	}
-}
-
-// edge: the first row, the last (dir: -1, 1); there already: past it, to the
-// list's own end
-func (m *model) edge(dir int) {
-	to := 0
-	if dir > 0 {
-		to = len(m.visible) - 1
-	}
-	if m.cursor != to || !m.slide(dir*m.listLen) {
-		m.move(to)
-	}
-}
-
 // shipped: whether the row has just moved to the Outbox: not held then, the
 // cursor goes on down the list
 func (m *model) shipped(key, sec string) bool {
@@ -874,7 +861,7 @@ func (m *model) keepHeld(key string, at int, sec string) {
 	lo, hi := 0, len(m.visible)
 	for k, v := range m.visible {
 		switch o := order[m.sectionKey(v)]; {
-		case o < order[sec]:
+		case o < order[sec], o == order[sec] && v.Head != nil:
 			lo = k + 1
 		case o > order[sec] && hi == len(m.visible):
 			hi = k
@@ -994,7 +981,7 @@ func (m *model) wheel(msg tea.MouseMsg) bool {
 		if inline {
 			return false
 		}
-		m.step(dir, wheelLines)
+		m.move(m.cursor + dir)
 		return true
 	}
 	m.detailScroll(dir <= 0, wheelLines)
@@ -1027,6 +1014,8 @@ func (m *model) edit(k string, r *board.Row) tea.Cmd {
 		return m.archive(r)
 	case k == " " && len(r.ToEnable) > 0:
 		return m.handled(r)
+	case r.Head != nil:
+		return m.editSpace(k, r)
 	case r.Ticket != nil:
 		if f := map[string]func(*board.Row) tea.Cmd{"s": m.setStatus, "a": m.assign, "p": m.setPriority,
 			"l": m.labels, "P": m.moveTicket, " ": m.acknowledgeTalk}[k]; f != nil {
@@ -1161,14 +1150,11 @@ func (m *model) center() {
 		return
 	}
 	m.offset = max(m.rowLines[m.cursor]-m.listHeight()/2, 0)
-	m.pin.key, m.slid = "", ""
+	m.pin.key = ""
 }
 
 // halfPage: the cursor moved as many lines, past a header if on one
 func (m *model) halfPage(dir, half int) {
-	if m.slide(dir * half) {
-		return
-	}
 	if len(m.rowLines) != len(m.visible) || len(m.visible) == 0 {
 		m.move(m.cursor + dir*half)
 		return
@@ -1208,9 +1194,9 @@ func (m *model) stepTab(d int) {
 }
 
 // noPR: r a row with no pull request (local work, its branch not pushed),
-// not a Sentry issue's nor a ticket's: no Overview tab, no Activity tab
+// not a Sentry issue's, a ticket's nor a space's: no Overview tab, no Activity tab
 func noPR(r *board.Row) bool {
-	return r != nil && r.Issue == nil && r.Ticket == nil && detailKey(r) == ""
+	return r != nil && r.Issue == nil && r.Ticket == nil && r.Head == nil && detailKey(r) == ""
 }
 
 // agentTabShown: whether r's Agent tab has anything to show: its agent's
@@ -1340,6 +1326,9 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotIssue(msg)
 	case ticketMsg:
 		m.gotTicket(msg)
+		return m, m.prefetchDetails()
+	case spaceMsg:
+		m.gotProject(msg)
 		return m, m.prefetchDetails()
 	case spawnMsg:
 		m.gotSpawn(msg)
@@ -1580,7 +1569,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = m.ask.update(msg)
 		case m.filtering:
 			m.filter, cmd = m.filter.Update(msg)
-			m.refilter()
+			m.typed()
 		case m.search.typing:
 			cmd = m.searchInput(msg)
 		}
@@ -1636,7 +1625,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 		var cmd tea.Cmd
 		m.filter, cmd = m.filter.Update(msg)
-		m.refilter()
+		m.typed()
 		return cmd
 	}
 
@@ -1675,7 +1664,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				m.detailEdge(false)
 				m.jumpHunk(-2)
 			} else {
-				m.edge(-1)
+				m.move(0)
 			}
 		case "g?":
 			m.help, m.helpTop = true, 0
@@ -1753,9 +1742,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			m.refilter()
 		}
 	case "j", "down", "ctrl+n": // j, k full screen: a line; ctrl+n, ctrl+p: a row still, but on a file
-		m.step(1, 1)
+		m.move(m.cursor + 1)
 	case "k", "up", "ctrl+p":
-		m.step(-1, 1)
+		m.move(m.cursor - 1)
 	case "pgdown", "pgup": // the details shown, half their height (drawn: kept in them)
 		if m.detailShown() {
 			m.detailScroll(k == "pgup", half)
@@ -1766,12 +1755,12 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		if m.detailShown() {
 			m.detailEdge(k == "end")
 		} else if k == "home" {
-			m.edge(-1)
+			m.move(0)
 		} else {
-			m.edge(1)
+			m.move(len(m.visible) - 1)
 		}
 	case "G":
-		m.edge(1)
+		m.move(len(m.visible) - 1)
 	case "c":
 		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() {
 			switch tab := m.shownTab(); {
@@ -1779,7 +1768,7 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 				return m.enterLines(r)
 			case tab == tabActivity:
 				return m.enterTalk()
-			case tab == tabMain && (prRow(r) || r.Ticket != nil):
+			case tab == tabMain && (prRow(r) || onLinear(r)):
 				return m.editDescription(r)
 			}
 		}
@@ -1789,6 +1778,9 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "v":
 		if r := m.selected(); r != nil && !m.busyOn(r) {
+			if r.Head != nil {
+				return m.updateProject(r)
+			}
 			return m.submitReview(r)
 		}
 	case "s", "a", "p", "l", "P", "e", "b", " ":

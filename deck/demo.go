@@ -249,7 +249,9 @@ func demoSpaces(now time.Time) ([]board.Space, []*board.Row) {
 	at := func(d time.Duration) string { return itoa(int(now.Add(-d).Unix())) }
 	space := func(kind, id, name, state, team string) source.Record {
 		return source.Record{"kind": kind, "id": id, "title": name, "state": state, "team": team, "space": kind + ":" + id,
-			"url": "https://linear.app/acme/project/" + id}
+			"url": "https://linear.app/acme/project/" + id, "mine": "yes", "type": map[string]string{"In Progress": "started", "Planned": "planned"}[state],
+			"priority": "2", "assignee": "Alice Martin", "progress": "40", "due": now.Add(20 * 24 * time.Hour).Format("2006-01-02"),
+			"health": map[string]string{"In Progress": "atRisk"}[state]}
 	}
 	ticket := func(id, title, state, typ, prio, space, project, parent, labels, assignee string, ago time.Duration) source.Record {
 		return source.Record{"kind": "ticket", "id": id, "title": title, "state": state, "type": typ, "priority": prio,
@@ -317,6 +319,7 @@ func newDemo(filter string) *model {
 		l.typed = typedPrompts(promptTexts(l.entries), nil)
 	}
 	m.tickets = demoTickets(now)
+	m.projects = map[string]*projectDetail{"project:p1": demoProject(now)}
 	demoUnspawned(m)
 	m.crews = demoCrews(now)
 	m.running = map[string]wire.Info{"1": {Tokens: 116_000, Window: 200_000}, "2": {Cost: 11.13, Tokens: 158_000, Window: 200_000},
@@ -371,6 +374,28 @@ func demoIssues() map[string]*issueEvent {
 
 // demoTickets: the demo tickets' details, by id (one: still to fetch,
 // failing)
+func demoProject(now time.Time) *projectDetail {
+	d, err := projectOf([]byte(`{"project": {"name": "E-invoicing", "description": "Invoices sent through a certified platform by 2027",
+		"content": "# Why\n\nEvery invoice goes through a **PDP** from September on.\n\n- receive first\n- then send",
+		"startDate": "2026-10-05", "members": ["Alice Martin", "Bob Durand"], "initiatives": ["Compliance"], "labels": [],
+		"milestones": [{"name": "Receive invoices", "status": "done", "progress": 100}, {"name": "Send invoices", "status": "next", "progress": 40, "targetDate": "2027-02-01"}],
+		"documents": [{"title": "Choosing a platform", "url": "https://linear.app/acme/document/choosing-1"}], "links": [{"title": "Specs", "url": "https://example.com/specs"}]}}`))
+	if err != nil {
+		panic(err)
+	}
+	d.static = true
+	d.Issue.CreatedAt, d.Issue.CreatedBy = now.Add(-90*24*time.Hour), "Alice Martin"
+	update := ticketComment{ID: "update:u1", Update: true, Health: "atRisk", Body: "Receiving works. The platform's sandbox is down half of the time.", CreatedAt: now.Add(-50 * time.Hour)}
+	update.Author.Name = "Alice Martin"
+	reply := ticketComment{ID: "pc1", ParentID: "update:u1", Body: "Its support says it's fixed this week.", CreatedAt: now.Add(-20 * time.Hour)}
+	reply.Author.Name = "Bob Durand"
+	comment := ticketComment{ID: "pc2", Body: "Do we archive the XML too?", CreatedAt: now.Add(-3 * time.Hour)}
+	comment.Author.Name = "Carol"
+	d.Comments = []ticketComment{update, reply, comment}
+	d.History = []ticketEvent{{Kind: "status_change", By: "Alice Martin", At: now.Add(-80 * 24 * time.Hour), Said: []string{"Moved from ", "Planned", " to ", "In Progress", ""}}}
+	return d
+}
+
 func demoTickets(now time.Time) map[string]*ticketDetail {
 	urgent := &ticketDetail{fetched: fetched{static: true}}
 	urgent.Issue.Description = "Issuing a credit note for more than the invoice left raises `Money::RoundingError`.\n\n" +

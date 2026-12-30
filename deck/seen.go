@@ -29,12 +29,22 @@ type seenMark struct {
 const seenKeep = 30 * 24 * time.Hour
 
 // rowActivity: when someone else last spoke on a pull request, a ticket's
-// last update (unix; "0": not told yet); "" for rows with none (a Sentry
+// last update, someone else's last word on a project I follow (unix; "0":
+// not told yet); "" for rows with none (a Sentry
 // issue's, local work's)
 func rowActivity(r *board.Row) string {
 	switch {
 	case r.Ticket != nil:
 		return strconv.FormatInt(r.Since.Unix(), 10)
+	case r.Head != nil && !r.Head.Team:
+		s := r.Head
+		switch {
+		case s.Others && !s.Pinned && !s.Duty, s.Progress < 0: // none of mine; not told yet
+			return "0"
+		case s.Said.IsZero():
+			return "-1"
+		}
+		return strconv.FormatInt(s.Said.Unix(), 10)
 	case prRow(r):
 		return strconv.FormatInt(r.Said, 10)
 	}

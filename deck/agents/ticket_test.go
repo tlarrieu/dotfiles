@@ -11,7 +11,7 @@ import (
 	"deck/source"
 )
 
-// Started for a ticket: on it still once its branch has a pull request, told
+// Started for a ticket or a project: on it still once its branch has a pull request, told
 // by the daemon or by a subagent's hook. Started for none: on that one
 func TestTicketKept(t *testing.T) {
 	newWorld(t, "")
@@ -32,6 +32,7 @@ func TestTicketKept(t *testing.T) {
 	}
 	for _, c := range []struct{ session, row, want string }{
 		{"s1", "linear:X-1", "linear:X-1"}, {"s1", "", "linear:X-1"}, {"s2", "", "acme/app#7"}, {"s3", "acme/app#9", "acme/app#7"},
+		{"s4", "project:p1", "project:p1"}, {"s4", "", "project:p1"},
 	} {
 		if got := told(c.session, "running", c.row); got != c.want {
 			t.Errorf("%s, started for %q: on %s, want %s", c.session, c.row, got, c.want)

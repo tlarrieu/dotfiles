@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -28,12 +27,8 @@ func (m *model) pickSpaces(title string, names []string, picked func([]string) t
 	}
 	var items []pickItem
 	for _, s := range m.status.Spaces {
-		glyph := gProject
-		if s.Team {
-			glyph = gTeam
-		}
 		checked := slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, s.Name) })
-		items = append(items, pickItem{label: s.Name, value: s.Name, glyph: dim.Render(glyph + " "), checked: checked})
+		items = append(items, pickItem{label: s.Name, value: s.Name, glyph: dim.Render(kindGlyph(s) + " "), checked: checked})
 	}
 	m.picker = newPicker(nil, headed(title, ""), items, true, func(chosen []pickItem) tea.Cmd {
 		is := map[string]bool{}
@@ -86,17 +81,6 @@ func (m *model) applyPins(pinned []string) {
 		}
 	}
 	m.status.Spaces = board.OrderSpaces(m.status.Spaces, tickets, m.status.Duty.Projects, pinned)
-	at := map[string]int{}
-	for i, s := range m.status.Spaces {
-		at[s.Key] = i
-	}
-	var rows []*board.Row
-	for _, r := range m.rows {
-		if r.Group != board.Projects {
-			rows = append(rows, r)
-		}
-	}
-	sort.SliceStable(tickets, func(i, j int) bool { return at[tickets[i].Space] < at[tickets[j].Space] })
-	m.rows = append(rows, tickets...)
+	m.rows = board.Headed(m.rows, m.status.Spaces)
 	m.refilter()
 }

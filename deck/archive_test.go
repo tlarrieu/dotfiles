@@ -62,7 +62,7 @@ func TestArchive(t *testing.T) {
 	if n := len(m.ranking()); n != needing-2 { // its issue too
 		t.Errorf("needing me: %d, not %d", n, needing-2)
 	}
-	wantIn(t, ansi.Strip(m.viewList(140)), "1 archived · ge")
+	wantIn(t, ansi.Strip(m.viewList(140)), "1 archived")
 	press(m, "g", "u")
 	if m.visibleAt(archivedKey) >= 0 || strings.Contains(ansi.Strip(m.viewList(140)), "archived") {
 		t.Error("told in the focus view")
@@ -71,7 +71,7 @@ func TestArchive(t *testing.T) {
 
 	m.filter.SetValue("exchange rates")
 	m.refilter()
-	wantIn(t, ansi.Strip(m.viewList(140)), "1 archived matches · ge")
+	wantIn(t, ansi.Strip(m.viewList(140)), "1 archived matches")
 	m.filter.SetValue("")
 	m.refilter()
 
@@ -323,7 +323,7 @@ func TestArchiveTree(t *testing.T) {
 	pickKey(t, m, "linear:X-1")
 	press(m, "e")
 	listed(m)
-	wantIn(t, ansi.Strip(m.viewList(140)), "1 archived · ge")
+	wantIn(t, ansi.Strip(m.viewList(140)), "1 archived")
 	press(m, "g", "e")
 	listed(m, "X-1", "X-2", "#1", "#2")
 	for i, want := range []bool{false, true, true, true} {
@@ -411,7 +411,7 @@ func TestDoneTalkHandled(t *testing.T) {
 	press(m, "e")
 	r.Ticket.Talk = ""
 	again(m)
-	if view := ansi.Strip(m.viewList(140)); !strings.Contains(view, "1 archived · ge") || strings.Contains(view, "1 done") {
+	if view := ansi.Strip(m.viewList(140)); !strings.Contains(view, "1 archived") || strings.Contains(view, "1 done") {
 		t.Errorf("archived:\n%s", view)
 	}
 	press(m, "g", "e")

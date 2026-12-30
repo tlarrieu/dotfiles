@@ -1595,7 +1595,7 @@ func TestProjectsView(t *testing.T) {
 	m.width, m.height = splitMin-1, 60
 	press(m, "g", "b")
 	frame := screen(m)
-	einv, credit, team := strings.Index(frame, gProject+" E-invoicing"), strings.Index(frame, gProject+" Credit notes"),
+	einv, credit, team := strings.Index(frame, gTicketStarted+" E-invoicing"), strings.Index(frame, gTicketTodo+" Credit notes"),
 		strings.Index(frame, gTeam+" Invoicing")
 	if einv < 0 || credit < einv || team < credit || strings.Count(frame[credit:team], "\n") != 2 {
 		t.Errorf("not my spaces, in order:\n%s", frame)
@@ -1605,7 +1605,7 @@ func TestProjectsView(t *testing.T) {
 			t.Errorf("not a space's ticket: %s", r.Key)
 		}
 	}
-	wantIn(t, frame, gLinkLast+gBulletEnd+" ", "Validate Factur-X", gAssignee+" me", "2 done · 1 taken · za: show", "1 taken · za: show")
+	wantIn(t, frame, gLinkLast+gBulletEnd+" ", "Validate Factur-X", gAssignee+" me", "2 done · 1 taken", "Invoicing · 1 taken")
 	for _, r := range m.visible {
 		if takenTicket(r) || ticketOf(r, "me") && !(r.Ticket.ID == "INV-28" && strings.Contains(frame, "INV-29")) {
 			t.Errorf("not up for grabs, listed: %s", r.Key)
@@ -2977,25 +2977,25 @@ func TestProjectsNotMine(t *testing.T) {
 	s.Others = true
 	press(m, "g", "b")
 	listed := func() bool {
-		return slices.ContainsFunc(m.visible, func(r *board.Row) bool { return r.Space == s.Key })
+		return slices.ContainsFunc(m.visible, func(r *board.Row) bool { return r.Space == s.Key && r.Head == nil })
 	}
 	section := func() string {
-		_, after, _ := strings.Cut(ansi.Strip(m.viewList(m.width)), "E-invoicing")
+		_, after, _ := strings.Cut(ansi.Strip(m.viewList(m.width)), "E-invoicing ·")
 		before, _, _ := strings.Cut(after, "Credit notes")
 		return before
 	}
-	if got := section(); listed() || !strings.Contains(got, "2 open · 2 done · 1 taken · za: show") {
+	if got := section(); listed() || !strings.Contains(got, "2 open · 2 done · 1 taken") {
 		t.Errorf("not folded:\n%s", got)
 	}
 	m.filter.SetValue("schematron")
 	m.refilter()
-	if got := section(); listed() || !strings.Contains(got, "1 open · za: show") {
+	if got := section(); listed() || !strings.Contains(got, "1 open") {
 		t.Errorf("filtered:\n%s", got)
 	}
 	m.filter.SetValue("")
 	press(m, "z", "a")
-	if got := section(); !listed() || strings.Contains(got, "za: show") {
-		t.Errorf("za: not shown:\n%s", got)
+	if view := m.viewList(m.width); !listed() || strings.Contains(view, "1 taken") {
+		t.Errorf("za: not shown:\n%s", view)
 	}
 	press(m, "z", "a")
 	for _, asked := range []*bool{&s.Pinned, &s.Duty} {

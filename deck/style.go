@@ -87,27 +87,28 @@ const (
 	gEvents    = "󰐰" // md pulse
 	gUsers     = "󰀄" // md account
 
-	gTicketTriage     = "󰚇" // md inbox
-	gTicketBacklog    = "󱥸" // md dots circle
-	gTicketTodo       = "󰝦" // md circle outline
-	gTicketStarted    = "󰪟" // md circle slice 2
-	gTicketHold       = "󰪡" // md circle slice 4
-	gTicketReview     = "󰪣" // md circle slice 6
-	gTicketValidation = "󰪤" // md circle slice 7
-	gTicketDone       = "󰗠" // md check circle
-	gTicketCanceled   = "󰅙" // md close circle
-	gTicketDuplicate  = "󰜺" // md cancel
-	gUrgent           = "󰀧" // md alert box
-	gHigh             = "󰢾" // md signal cellular 3
-	gMedium           = "󰢽" // md signal cellular 2
-	gLow              = "󰢼" // md signal cellular 1
-	gNoPriority       = "󰍴" // md minus
-	gDue              = "󰃰" // md calendar clock
-	gProgress         = "󰦕" // md progress check: its sub-issues done, of all
-	gProject          = "󰉖" // md folder outline: a project's
-	gZero             = "󰬹" // md numeric 0: a pill's count of none
-	gNinePlus         = "󰿮" // md numeric 9 plus: a pill's count past 9
-	gDollar           = "󰇁" // md currency usd: the Agent tab's key ($)
+	gTicketTriage     = "󰚇"          // md inbox
+	gTicketBacklog    = "󱥸"          // md dots circle
+	gTicketTodo       = "󰝦"          // md circle outline
+	gTicketStarted    = "󰪟"          // md circle slice 2
+	gTicketHold       = "󰪡"          // md circle slice 4
+	gTicketReview     = "󰪣"          // md circle slice 6
+	gTicketValidation = "󰪤"          // md circle slice 7
+	gTicketDone       = "󰗠"          // md check circle
+	gTicketCanceled   = "󰅙"          // md close circle
+	gTicketDuplicate  = "󰜺"          // md cancel
+	gUrgent           = "󰀧"          // md alert box
+	gHigh             = "󰢾"          // md signal cellular 3
+	gMedium           = "󰢽"          // md signal cellular 2
+	gLow              = "󰢼"          // md signal cellular 1
+	gNoPriority       = "󰍴"          // md minus
+	gDue              = "󰃰"          // md calendar clock
+	gProgress         = "󰦕"          // md progress check: its sub-issues done, of all
+	gProject          = "󰉖"          // md folder outline: a project's
+	gHealth           = "\U000F05F6" // md heart pulse: a project's health
+	gZero             = "󰬹"          // md numeric 0: a pill's count of none
+	gNinePlus         = "󰿮"          // md numeric 9 plus: a pill's count past 9
+	gDollar           = "󰇁"          // md currency usd: the Agent tab's key ($)
 )
 
 const (
@@ -165,7 +166,7 @@ var (
 )
 
 const (
-	gTeam       = "󰡉" // md account group
+	gTeam       = "" // oct people
 	gPinned     = "" // cod pinned: a space pinned
 	gDuty       = "󰡾" // md lifebuoy: on duty; a space on duty for
 	gIncident   = "󰧠" // md cloud alert: a service's incident

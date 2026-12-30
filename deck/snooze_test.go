@@ -39,7 +39,7 @@ func TestSnooze(t *testing.T) {
 			t.Fatalf("%s: listed still", k)
 		}
 		wantIn(t, m.note, "#4120 snoozed till "+want[0])
-		wantIn(t, ansi.Strip(m.viewList(140)), "1 archived · ge") // with those archived
+		wantIn(t, ansi.Strip(m.viewList(140)), "1 archived") // with those archived
 		until := m.archived[key].Until
 		press(m, "g", "e")
 		wantIn(t, ansi.Strip(m.viewList(140)), gSnooze+" "+want[1])

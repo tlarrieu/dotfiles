@@ -162,7 +162,7 @@ const issuesJS = `async () => {
 // tickets', as JSON; CLOSED_SECONDS: closedWithin, in seconds); spacesJS,
 // the spaces of mine, my teams' current cycles; pageJS, a page of a
 // space's tickets (ARGS: me, by, id, space, state, where it starts, as JSON;
-// CLOSED_WITHIN: closedWithin); cyclesJS, teams' current cycles (TEAMS:
+// CLOSED_WITHIN: closedWithin); factsJS, what's told of projects; cyclesJS, teams' current cycles (TEAMS:
 // their ids, as JSON). SESSION: sessionJS, ROW: rowJS
 
 // rowJS: a ticket's row, as ticketLine reads it
@@ -202,6 +202,21 @@ const pageJS = `async () => {
       next = r.next;
     }
     return {rows: JSON.stringify(rows), next: next === null ? null : String(next)};
+  }`
+
+// factsJS: projects' rows, as projectLine reads them, mine or not (ARGS: me,
+// their ids, as JSON). said: when someone else last wrote there, an update or
+// a comment
+const factsJS = `async () => {
+    const [me, ids] = ARGS;
+    const word = every('createdAt', 'author'), talk = {limit: 100, select: {...word, replies: {limit: 100, select: word}}};
+    const all = await retrieve('Project', ids, {...every('name', 'url', 'status', 'statusType', 'priority', 'health', 'progressRatio', 'targetDate', 'lead'),
+      teams: {limit: 50, select: {name: true}}, comments: talk, updates: {limit: 50, select: {...word, comments: talk}}});
+    const words = list => items(list).flatMap(w => [w, ...words(w.comments), ...words(w.replies)]);
+    const last = p => Math.max(0, ...[...words(p.comments), ...words(p.updates)].filter(w => (w.author || {}).id !== me).map(w => Date.parse(w.createdAt)));
+    return all.map(p => [p.id, p.name, (p.status || {}).name, p.statusType, ['Urgent', 'High', 'Medium', 'Low'].indexOf(p.priority) + 1, p.targetDate, p.url,
+      items(p.teams).map(t => own(t.name)).join(','), (p.lead || {}).id === me ? 'me' : (p.lead || {}).name, p.health,
+      percent(p.progressRatio), Math.floor(last(p) / 1000) || null]);
   }`
 
 const cyclesJS = `async () => cyclesOf(TEAMS)`

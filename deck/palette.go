@@ -75,9 +75,29 @@ type palette struct {
 
 // bandDim: on the band, its ink faded into it: the foreground's, faded too,
 // weighs more than the title
-type modeTones struct{ band, bandDim, bandCap, cursorRow, frameLit lipgloss.Style }
+type modeTones struct {
+	band, bandDim, bandCap, cursorRow, frameLit lipgloss.Style
+	on                                          bandOn
+}
 
 var bandDim lipgloss.Style
+
+// bandOn: the band under the cursor: its ink and its back swapped
+type bandOn struct{ text, dim, cap lipgloss.Style }
+
+var bandLit bandOn
+
+func bandOnOf(ink, back string) bandOn {
+	on := bandOn{text: bg(ink).Foreground(lipgloss.Color(back)), cap: fg(ink)}
+	if back == "" {
+		on.text = fg(ink).Reverse(true)
+	}
+	on.dim = on.text
+	if c := blend(back, ink, 0.6); c != "" {
+		on.dim = bg(ink).Foreground(lipgloss.Color(c))
+	}
+	return on
+}
 
 func bandDimOf(band lipgloss.Style, ink, back string) lipgloss.Style {
 	if c := blend(ink, back, 0.45); c != "" {
@@ -97,7 +117,7 @@ func useMode(mode barMode) {
 	if !ok {
 		t = modeStyles[modeNormal]
 	}
-	band, bandDim, bandCap, cursorRow, frameLit = t.band, t.bandDim, t.bandCap, t.cursorRow, t.frameLit
+	band, bandDim, bandCap, cursorRow, frameLit, bandLit = t.band, t.bandDim, t.bandCap, t.cursorRow, t.frameLit, t.on
 }
 
 // barColors: the bottom line's, as my nvim's statusline has them (lualine's
@@ -125,11 +145,11 @@ var defaultBar = barColors{ink: "7", dark: "0", mid: "8", fail: "1", stale: "3",
 func loadPalette() palette {
 	p := palette{magenta, lipgloss.NewStyle().Reverse(true).Inherit(magenta), magenta, bold, lipgloss.NewStyle(), dim, lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(), lipgloss.NewStyle(),
 		magenta.Faint(true), lipgloss.NewStyle(), dim, dim, "", "", nil, "", nil, defaultBar, nil, lipgloss.NewStyle(), lipgloss.NewStyle()}
-	p.modes = map[barMode]modeTones{modeNormal: {p.band, p.band.Faint(true), p.bandCap, p.cursorRow, p.frameLit}}
+	p.modes = map[barMode]modeTones{modeNormal: {p.band, p.band.Faint(true), p.bandCap, p.cursorRow, p.frameLit, bandOnOf("5", "0")}}
 	for mode, c := range modeColors { // no theme: the terminal's color, reversed, as the accent's
 		ink := fg(c[1])
 		back := lipgloss.NewStyle().Reverse(true).Inherit(ink)
-		p.modes[mode] = modeTones{back, back.Faint(true), ink, lipgloss.NewStyle(), ink.Faint(true)}
+		p.modes[mode] = modeTones{back, back.Faint(true), ink, lipgloss.NewStyle(), ink.Faint(true), bandOnOf(c[1], "0")}
 	}
 	var theme struct {
 		Accent, Band, Prompt, Code, Bg, Fg, Red, Green, Yellow, Blue, Magenta, Cyan string
@@ -168,7 +188,7 @@ func loadPalette() palette {
 	if c := blend(theme.Accent, theme.Bg, 0.6); c != "" {
 		p.frameLit = fg(c)
 	}
-	p.modes[modeNormal] = modeTones{p.band, bandDimOf(p.band, theme.Accent, string(soft)), p.bandCap, p.cursorRow, p.frameLit}
+	p.modes[modeNormal] = modeTones{p.band, bandDimOf(p.band, theme.Accent, string(soft)), p.bandCap, p.cursorRow, p.frameLit, bandOnOf(theme.Accent, theme.Bg)}
 	for mode, name := range modeColors {
 		c := byName[name[0]]
 		soft := blend(c, theme.Bg, 0.3)
@@ -176,7 +196,7 @@ func loadPalette() palette {
 			continue
 		}
 		t := modeTones{band: bg(soft).Foreground(lipgloss.Color(c)),
-			bandDim: bandDimOf(bg(soft).Foreground(lipgloss.Color(c)), c, soft), bandCap: fg(soft), frameLit: fg(blend(c, theme.Bg, 0.6))}
+			bandDim: bandDimOf(bg(soft).Foreground(lipgloss.Color(c)), c, soft), bandCap: fg(soft), frameLit: fg(blend(c, theme.Bg, 0.6)), on: bandOnOf(c, theme.Bg)}
 		if row := blend(soft, theme.Bg, 0.3); row != "" {
 			t.cursorRow = bg(row)
 		}
@@ -270,7 +290,7 @@ func legible(tone, ink, bg string) string {
 // apply: on the program's goroutine only (Update), as View reads them
 func (p palette) apply() {
 	accent, band, bandCap, prompt, cursorRow, cardLine, match, copying, codeBack, codeInline = p.accent, p.band, p.bandCap, p.prompt, p.cursorRow, p.cardLine, p.match, p.copying, p.codeBack, p.codeInline
-	bandDim = p.modes[modeNormal].bandDim
+	bandDim, bandLit = p.modes[modeNormal].bandDim, p.modes[modeNormal].on
 	frameLit, muted, soft, past, modeStyles = p.frameLit, p.muted, p.soft, p.past, p.modes
 	pill, pillCap = p.pill, p.pillCap
 	found, foundHere = p.found, p.foundHere

@@ -34,7 +34,7 @@ func (m *model) openNvim(r *board.Row) tea.Cmd {
 	pr := detailRow(r)
 	switch {
 	case dir != "" && dirExists(dir):
-	case r.Issue != nil, r.Ticket != nil:
+	case r.Issue != nil, r.Ticket != nil, r.Head != nil && !r.Head.Team:
 		m.say("Nothing checked out there (f: an agent on it, i: one on your prompt)")
 		return nil
 	case pr != nil && prRow(pr):

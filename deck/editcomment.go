@@ -56,7 +56,7 @@ func saidMine(id, body string, mine bool, at time.Time) (answer, bool) {
 // saveEdit: not taken: the box's text kept (box nil: none)
 func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.Cmd {
 	unsent := m.keeping(box, text)
-	if r.Ticket == nil && m.details[detailKey(r)] != nil { // shown at once; told sending until GitHub takes it
+	if !onLinear(r) && m.details[detailKey(r)] != nil { // shown at once; told sending until GitHub takes it
 		var threads []thread
 		var comments []comment
 		var reviews []review
@@ -90,7 +90,7 @@ func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.
 	}
 	sh := m.sh
 	fn := "github_edit_comment"
-	if r.Ticket != nil {
+	if onLinear(r) {
 		fn = "linear_edit_comment"
 	}
 	return m.post(r, func() (string, error) { return sh(fn, id, text) }, what+": not edited: ", unsent)

@@ -106,7 +106,9 @@ func (l *Loader) Load(sources ...string) ([]*Row, Status) {
 			st.Turns[a.Get("session")] = since
 		}
 	}
-	return append(Build(l.in), rows...), st
+	built := Build(l.in)
+	staff(spaces, built, l.in.Agents)
+	return append(built, rows...), st
 }
 
 // readSource: fills its own fields of in, under mu.

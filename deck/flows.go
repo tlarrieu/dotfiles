@@ -374,6 +374,9 @@ func (m *model) prompt(r *board.Row) tea.Cmd {
 	if r.Session == "" && r.Ticket != nil {
 		return m.promptTicket(r)
 	}
+	if r.Session == "" && r.Head != nil {
+		return m.promptOnProject(r)
+	}
 	task, repo := r.Task, detailRow(r).Repo
 	pr := repo + "#" + itoa(detailRow(r).Number)
 	sh := m.sh

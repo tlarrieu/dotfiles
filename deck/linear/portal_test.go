@@ -198,3 +198,133 @@ func TestLists(t *testing.T) {
 		}
 	}
 }
+
+// projects: added to world's
+func projects(db obj) {
+	cleo, me := obj{"type": "User", "id": "u5", "name": "Cleo"}, obj{"type": "User", "id": "u1", "name": "Me"}
+	at := func(day int) string { return fmt.Sprintf("2026-12-%02dT10:00:00Z", day) }
+	db["projects"] = []obj{
+		{"id": "p1", "name": "Billing", "url": "https://linear.app/acme/project/billing-1", "description": "Bills, sent", "content": "# Why",
+			"status": obj{"id": "ps3", "name": "In Progress", "type": "started"}, "priority": "High", "health": "atRisk", "progressRatio": 0.426,
+			"lead": me, "startDate": "2026-10-01", "targetDate": "2027-01-15", "createdAt": at(1), "creator": cleo,
+			"teams": []obj{{"id": "t1", "name": "Core"}}, "labels": []obj{{"id": "pl1", "name": "Kind › Infra"}, {"id": "pl2", "name": "Old"}}, "members": []obj{cleo, me},
+			"milestones": []obj{{"id": "m1", "name": "Beta", "status": "next", "progressRatio": 0.5, "targetDate": "2027-01-01"},
+				{"id": "m2", "name": "Begun", "progressRatio": 0.004}, {"id": "m3", "name": "Nearly", "progressRatio": 0.996}, {"id": "m4", "name": "All", "progressRatio": 1}, {"id": "m5", "name": "None", "progressRatio": 0}},
+			"documents": []obj{{"id": "d1", "title": "Specs", "url": "https://linear.app/acme/document/specs-1"}},
+			"links":     []obj{{"id": "k1", "title": "Board", "url": "https://example.com/board"}},
+			"updates": []obj{{"id": "up1", "createdAt": at(4), "author": cleo, "health": "atRisk", "body": "Late", "url": "https://linear.app/up1",
+				"comments": []obj{{"id": "c8", "createdAt": at(6), "author": me, "body": "Why?", "replies": []obj{{"id": "c9", "createdAt": at(7), "author": cleo, "body": "Ill"}}}}}},
+			"comments": []obj{{"id": "c7", "createdAt": at(5), "author": me, "body": "Hello"}}},
+		{"id": "p2", "name": "Theirs", "others": true, "status": obj{"id": "ps5", "name": "Paused", "type": "planned"}},
+		{"id": "p3", "name": "Later", "status": obj{"id": "ps2", "name": "Planned", "type": "planned"}}}
+	db["history"].(obj)["project:p1"] = []obj{{"at": at(3), "type": "milestone_change", "actor": `<user id="u5" label="Cleo" />`,
+		"description": `Added milestone <project-milestone id="m1" />`}}
+	db["projectLabels"] = []obj{{"id": "pl1", "name": "Kind › Infra"}, {"id": "pl2", "name": "Old"}, {"id": "pl3", "name": "New"}}
+}
+
+// A project's page; its updates, their comments their replies, among its own
+func TestProjectTold(t *testing.T) {
+	db, _ := world(t)
+	projects(db)
+	out, err := linear.Project(context.Background(), "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Project struct {
+			Name, Content, Status, Health, Lead string
+			Priority, Progress                  int
+			Labels, Members                     []string
+			Milestones                          []struct {
+				Name     string
+				Progress int
+			}
+			Documents, Links []struct{ Title, URL string }
+		}
+		Comments []struct {
+			ID, ParentID, Health, URL, Body string
+			Update, Mine                    bool
+			Author                          struct{ DisplayName string }
+		}
+		History []struct{ Said []string }
+		Found   any
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	p := got.Project
+	if told := fmt.Sprint(p.Name, p.Content, p.Status, p.Health, p.Lead, p.Priority, p.Progress, p.Labels, p.Members, p.Milestones, p.Documents, p.Links); told !=
+		"Billing# WhyIn ProgressatRiskMe2 43 [Infra Old] [Cleo Me] [{Beta 50} {Begun 1} {Nearly 99} {All 100} {None 0}] [{Specs https://linear.app/acme/document/specs-1}] [{Board https://example.com/board}]" {
+		t.Errorf("its page: %s", told)
+	}
+	var said []string
+	for _, c := range got.Comments {
+		said = append(said, fmt.Sprintf("%s<%s %s %v %v", c.ID, c.ParentID, c.Health, c.Update, c.Mine))
+	}
+	if want := []string{"update:up1< atRisk true false", "c7<  false true", "c8<update:up1  false true", "c9<update:up1  false false"}; !slices.Equal(said, want) {
+		t.Errorf("said: %q\nwant %q", said, want)
+	}
+	if got.Comments[0].Author.DisplayName != "cleo" || got.Comments[0].URL != "https://linear.app/up1" || got.Found != nil {
+		t.Errorf("an update: %+v, found %v", got.Comments[0], got.Found)
+	}
+	if len(got.History) != 1 || !strings.Contains(strings.Join(got.History[0].Said, ""), "Beta") {
+		t.Errorf("history: %+v", got.History)
+	}
+	db["down"] = []string{"QueryProjectActivity"}
+	if _, err := linear.Project(context.Background(), "p1"); err != nil {
+		t.Errorf("its history not told: %v", err)
+	}
+	if _, err := linear.Project(context.Background(), "nope"); err == nil {
+		t.Error("no such project: no error")
+	}
+}
+
+func TestProjectChanges(t *testing.T) {
+	db, calls := world(t)
+	projects(db)
+	ctx := context.Background()
+	for _, c := range []struct {
+		name string
+		run  func() (string, error)
+		want string
+	}{
+		{"status", func() (string, error) { return linear.SaveProject(ctx, "p1", `{"status": "ps2", "priority": 0}`) },
+			`UpdateProject {"project":{"id":"p1"},"priority":0,"status":{"id":"ps2"}}`},
+		{"led by me", func() (string, error) { return linear.SaveProject(ctx, "p1", `{"lead": "me"}`) },
+			`UpdateProject {"project":{"id":"p1"},"lead":{"id":"u1"}}`},
+		{"led by none", func() (string, error) { return linear.SaveProject(ctx, "p1", `{"lead": null}`) },
+			`UpdateProject {"project":{"id":"p1"},"lead":null}`},
+		{"labels, the others kept", func() (string, error) {
+			return linear.SaveProject(ctx, "p1", `{"addLabels": ["pl3"], "removeLabels": ["Old"]}`)
+		}, `UpdateProject {"project":{"id":"p1"},"labels":[{"id":"pl1"},{"id":"pl3"}]}`},
+		{"description", func() (string, error) {
+			return linear.DescribeProject(ctx, "p1", `{"name": "Bills", "content": "# How"}`, "# Why")
+		}, `UpdateProject {"project":{"id":"p1"},"name":"Bills","content":[{"type":"replace","value":"# How"}]}`},
+		{"update", func() (string, error) { return linear.UpdateProject(ctx, "p1", "onTrack", "Back on track, @ada") },
+			`CreateProjectUpdate {"projectId":"p1","health":"onTrack","body":"Back on track, <user id=\"u2\" notify />"}`},
+		{"comment", func() (string, error) { return linear.Comment(ctx, "project:p1", "Hi", "") },
+			`PostComment {"target":{"type":"Project","id":"p1"},"body":"Hi"}`},
+		{"on an update", func() (string, error) { return linear.Comment(ctx, "project:p1", "Hi", "update:up1") },
+			`PostComment {"target":{"type":"ProjectUpdate","id":"up1"},"body":"Hi"}`},
+		{"reply", func() (string, error) { return linear.Comment(ctx, "project:p1", "Hi", "c7") },
+			`PostComment {"target":{"type":"Comment","id":"c7"},"body":"Hi"}`},
+		{"update edited", func() (string, error) { return linear.EditComment(ctx, "update:up1", "On time") },
+			`UpdateProjectUpdate {"id":"up1","body":"On time"}`},
+	} {
+		*calls = nil
+		if _, err := c.run(); err != nil || len(*calls) != 1 || (*calls)[0] != c.want {
+			t.Errorf("%s: %v\n%s\nwant: %s", c.name, err, strings.Join(*calls, "\n"), c.want)
+		}
+	}
+	*calls = nil
+	if _, err := linear.DescribeProject(ctx, "p1", `{"content": "x"}`, "# Before"); err == nil || len(*calls) > 0 {
+		t.Errorf("changed since: %v, %q", err, *calls)
+	}
+	db["page"] = 1
+	if got, err := linear.ProjectLabels(ctx, "Core"); err != nil || got != "pl1\tInfra\npl2\tOld\npl3\tNew" {
+		t.Errorf("labels: %v\n%s", err, got)
+	}
+	if got, err := linear.ProjectStates(ctx); err != nil || got != "ps5\tPaused\tplanned\nps2\tPlanned\tplanned\nps3\tIn Progress\tstarted" {
+		t.Errorf("states: %v\n%s", err, got)
+	}
+}

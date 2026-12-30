@@ -368,45 +368,43 @@ func TestHideDone(t *testing.T) {
 		return n
 	}
 	view := ansi.Strip(m.viewList(140))
-	if closed == 0 || shown() != 0 || !strings.Contains(view, "done · 1 taken · za: show") {
+	if closed == 0 || shown() != 0 || !strings.Contains(view, "done · 1 taken") {
 		t.Fatalf("hidden: %d of %d shown:\n%s", shown(), closed, view)
 	}
 	press(m, "z", "a")
-	if shown() != closed || strings.Contains(ansi.Strip(m.viewList(140)), "za: show") {
+	if shown() != closed || strings.Contains(ansi.Strip(m.viewList(140)), "1 taken") {
 		t.Errorf("za: %d of %d shown", shown(), closed)
 	}
 	press(m, "z", "a")
 	lines := strings.Split(ansi.Strip(m.viewList(140)), "\n")
 	for y, l := range lines {
-		if strings.Contains(l, "za: show") {
+		if strings.Contains(l, "1 taken") {
 			m.Update(tea.MouseMsg{X: 4, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 			break
 		}
 	}
-	if shown() != closed {
-		t.Errorf("a click on its line: %d of %d shown", shown(), closed)
+	if r := m.selected(); shown() != 0 || r == nil || r.Head == nil {
+		t.Errorf("a click on its header: %d of %d shown, %+v selected", shown(), closed, r)
 	}
 }
 
 // What a section hides told in its header: in sight scrolled past it too, a
-// click there showing it; cut when narrow, the header a line still
+// click there selecting it; cut when narrow, the header a line still
 func TestHiddenToldOnTop(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, 100, 4+1)
 	press(m, "g", "b")
 	m.move(0)
 	m.viewList(100)
-	press(m, "j", "j")
+	press(m, "j", "j", "j")
 	lines := strings.Split(ansi.Strip(m.viewList(100)), "\n")
-	if m.offset == 0 || !strings.Contains(lines[0], "E-invoicing · 2 done · 1 taken · za: show") {
+	if m.offset == 0 || !strings.Contains(lines[0], "E-invoicing · 2 done · 1 taken") {
 		t.Fatalf("offset %d:\n%s", m.offset, strings.Join(lines, "\n"))
 	}
 	m.Update(tea.MouseMsg{X: 4, Y: 0, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	if !m.showDone {
-		t.Error("a click there: not shown")
+	if m.cursor != 0 || m.selected().Head == nil {
+		t.Errorf("a click there: on %d", m.cursor)
 	}
-	m.showDone = false
-	m.refilter()
 	for width := 12; width < 60; width++ {
 		for i, l := range strings.Split(m.viewList(width), "\n") {
 			if w(l) != width {
@@ -491,45 +489,42 @@ func TestListEndGap(t *testing.T) {
 	}
 }
 
-// Sections of no row last (all their tickets taken): in sight with the last
-// row, a blank line after them too
+// A section of no row last, its done ones hidden: in sight with the last row,
+// a blank line after it too
 func TestListEndRowless(t *testing.T) {
 	m, _ := demoModel(t)
-	press(m, "g", "b")
-	m.status.Spaces = append(slices.Clone(m.status.Spaces), board.Space{Key: "project:none", Name: "All taken"})
-	m.hiddenTaken["project:none"] = 9
+	outbox := groupNames[board.Shipping]
+	m.visible = slices.DeleteFunc(m.visible, func(r *board.Row) bool { return m.sectionKey(r) == outbox })
+	m.hiddenDone[outbox] = 9
 	resize(m, 100, 12)
 	press(m, "G")
 	for range 2 {
 		view := ansi.Strip(m.viewList(100))
 		lines := strings.Split(view, "\n")
-		if !strings.Contains(view, "9 taken") || strings.TrimSpace(lines[len(lines)-1]) != "" || !slices.Contains(m.shownRows, m.cursor) {
+		if !strings.Contains(view, "9 done") || strings.TrimSpace(lines[len(lines)-1]) != "" || !slices.Contains(m.shownRows, m.cursor) {
 			t.Errorf("got:\n%s", view)
 		}
 	}
-	for i := range 5 { // more than fit: the last row still in sight
-		m.status.Spaces = append(m.status.Spaces, board.Space{Key: "project:" + itoa(i), Name: "Empty"})
-	}
-	m.pin.key = ""
-	if m.viewList(100); !slices.Contains(m.shownRows, m.cursor) {
-		t.Error("its last row out of sight")
-	}
 }
 
-// Sections of no row first and last, more than fit: the first row shows those
-// that do; further up, the list slides to its top, then back; so too down
-func TestListSlides(t *testing.T) {
-	m, _ := demoModel(t)
-	press(m, "g", "b")
+// withSpaces: spaces of no ticket added to the demo's, before and after
+func withSpaces(m *model, n int) {
 	var before, after []board.Space
-	for i := range 6 {
+	for i := range n {
 		before = append(before, board.Space{Key: "project:b" + itoa(i), Name: "Before " + itoa(i)})
 		after = append(after, board.Space{Key: "project:a" + itoa(i), Name: "After " + itoa(i)})
 	}
-	m.status.Spaces = slices.Concat(before, m.status.Spaces, after)
+	status := m.status
+	status.Spaces = slices.Concat(before, status.Spaces, after)
+	m.setRows(m.rows, status, false)
+}
+
+// Projects of no ticket, more than fit: each reached, in sight as it is
+func TestHeadersReached(t *testing.T) {
+	m, _ := demoModel(t)
+	press(m, "g", "b")
+	withSpaces(m, 6)
 	resize(m, 100, 15)
-	view := func() string { return ansi.Strip(m.viewList(100)) }
-	inSight := func() bool { view(); return slices.Contains(m.shownRows, m.cursor) }
 	wheel := func(b tea.MouseButton) func() {
 		return func() { m.Update(tea.MouseMsg{X: 5, Y: 5, Button: b, Action: tea.MouseActionPress}) }
 	}
@@ -541,41 +536,29 @@ func TestListSlides(t *testing.T) {
 		{"k, j", key("k"), key("j")},
 		{"the wheel", wheel(tea.MouseButtonWheelUp), wheel(tea.MouseButtonWheelDown)},
 		{"ctrl+u, ctrl+d", key("ctrl+u"), key("ctrl+d")},
+		{"ẞ, Þ", key("ẞ"), key("Þ")},
 		{"gg, G", key("g", "g"), key("G")},
 	} {
 		last := len(m.visible) - 1
 		m.move(last)
-		view()
-		for i := 0; i < 80 && m.cursor > 0; i++ {
-			way.up()
-			view()
-		}
-		if !inSight() || !strings.Contains(view(), "Before 5") {
-			t.Errorf("%s: the first row, those above that fit:\n%s", way.name, view())
-		}
-		for range 40 {
-			way.up()
-			view()
-		}
-		if m.offset != 0 || m.cursor != 0 || !strings.Contains(view(), "Before 0") {
-			t.Errorf("%s: not at the top:\n%s", way.name, view())
-		}
-		for range 80 {
-			way.down()
-			if view(); m.cursor > 0 && m.cursor < last && !inSight() {
-				t.Fatalf("%s: row %d out of sight", way.name, m.cursor)
+		for _, dir := range []struct {
+			go_  func()
+			to   int
+			want string
+		}{{way.up, 0, "Before 0"}, {way.down, last, "After 5"}} {
+			for range 40 {
+				dir.go_()
+				if m.viewList(100); !slices.Contains(m.shownRows, m.cursor) {
+					t.Fatalf("%s: row %d out of sight", way.name, m.cursor)
+				}
+				if way.name == "ẞ, Þ" && m.selected().Head == nil {
+					t.Errorf("%s: on %s", way.name, m.selected().Key)
+				}
+			}
+			if view := ansi.Strip(m.viewList(100)); m.cursor != dir.to || !strings.Contains(view, dir.want) {
+				t.Errorf("%s: on %d, want %d:\n%s", way.name, m.cursor, dir.to, view)
 			}
 		}
-		if m.cursor != last || !strings.Contains(view(), "After 5") {
-			t.Errorf("%s: not at the end:\n%s", way.name, view())
-		}
-	}
-	press(m, "k") // back to its row before it moves
-	for i := 0; i < 40 && !inSight(); i++ {
-		press(m, "k")
-	}
-	if m.cursor != len(m.visible)-1 || !inSight() {
-		t.Errorf("k: on row %d, in sight %v", m.cursor, inSight())
 	}
 }
 

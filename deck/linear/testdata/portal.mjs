@@ -8,10 +8,12 @@ const FIELDS = {
   Comment: "id body createdAt resolvedAt author authorName botActor replies",
   User: "id name displayName email role teams",
   Team: "id name key issueStates",
-  Project: "id name url status statusType teams",
+  Project: "id name url status statusType teams priority health progressRatio targetDate lead updates comments description content startDate createdAt creator initiatives labels members milestones documents links",
+  Milestone: "id name status progressRatio targetDate url",
+  Update: "id createdAt url author health body comments",
   Notification: "id createdAt inboxUrl subject", Cycle: "id", PullRequest: "id url linkedIssues", State: "id name stateType", Label: "id name isGroup", Link: "id title url", Relation: "relationType direction issue",
 };
-const KINDS = { subIssues: "Issue", comments: "Comment", replies: "Comment", teams: "Team", issueStates: "State", attachments: "Link", pullRequests: "Link", labels: "Label", relations: "Relation" };
+const KINDS = { subIssues: "Issue", comments: "Comment", updates: "Update", replies: "Comment", teams: "Team", issueStates: "State", attachments: "Link", pullRequests: "Link", labels: "Label", milestones: "Milestone", documents: "Link", links: "Link", relations: "Relation" };
 const fail = why => { throw new Error("Input validation error: " + why); };
 const only = (args, ...known) => { for (const k in args) if (!known.includes(k)) fail("Unrecognized key: " + k); };
 
@@ -66,6 +68,7 @@ const linear = (db, calls) => {
     project: (i, { $is }) => $is === "missing" ? !i.projectId : i.projectId === $is,
   };
   const teams = db.teams || [];
+  const project = x => ({ ...x, statusType: x.status.type, status: { id: x.status.id || "s", name: x.status.name } });
   const tools = {
     ListIssues(a) {
       only(a, "view", "filter", "limit", "skip", "orderBy", "select");
@@ -80,7 +83,8 @@ const linear = (db, calls) => {
       if (!entities.length || entities.length > 10) fail("entities");
       // A pull request goes by its URL
       const all = { Issue: db.issues.map(present), User: db.users || [], PullRequest: Object.entries(db.pulls || {}).map(([url, ids]) =>
-        ({ id: url, url, linkedIssues: ids.map(identifier => ({ type: "closes", issue: { id: "uuid-" + identifier, identifier } })) })) };
+        ({ id: url, url, linkedIssues: ids.map(identifier => ({ type: "closes", issue: { id: "uuid-" + identifier, identifier } })) })),
+        Project: (db.projects || []).map(project) };
       return { entities: entities.flatMap(e => all[e.type].filter(x => x.id === e.id || x.identifier === e.id)
         .map(x => pick(e.type, x, selectByType[e.type]))) };
     },
@@ -93,6 +97,11 @@ const linear = (db, calls) => {
       });
       return all.length === 1 ? all[0] : { results: all };
     },
+    QueryProjectActivity(a) {
+      only(a, "projects", "include", "limit");
+      if (a.limit > 100) fail("limit");
+      return { project: a.projects[0], timeline: (db.history || {})["project:" + a.projects[0].id] || [] };
+    },
     ListInboxNotifications(a) {
       only(a, "categories", "cutoffAt", "limit", "skip", "select");
       if (a.limit > 50) fail("limit");
@@ -103,9 +112,10 @@ const linear = (db, calls) => {
     GetCurrentUser: ({ select }) => ({ user: pick("User", { ...db.me, teams: (db.me.teams || []).map(t => ({ ...t, name: "Parent › " + t.name })) }, select) }),
     ListCycles: ({ team, selector }) => ({ cycles: selector.type === "active" && (db.cycles || {})[team.id] ? [{ id: db.cycles[team.id] }] : [] }),
     ListProjects({ filter, select }) {
-      if (filter.members.$contains !== "current") fail("members");
-      return { projects: (db.projects || []).filter(x => !filter.statusType.$not.includes(x.status.type))
-        .map(x => pick("Project", { ...x, statusType: x.status.type, status: { id: "s", name: x.status.name } }, select)) };
+      if (filter.members ? filter.members.$contains !== "current" : !filter.statusType.$is) fail("members, statusType");
+      const { $is, $not = [] } = filter.statusType;
+      return { projects: (db.projects || []).filter(x => $is ? x.status.type === $is : !x.others && !$not.includes(x.status.type))
+        .map(x => pick("Project", project(x), select)) };
     },
     ListTeams: ({ query, select }) => ({ teams: teams.filter(t => t.name.toLowerCase().includes(query.toLowerCase())).map(t => pick("Team", t, select)) }),
     ListIssueLabels(a) {
@@ -113,6 +123,12 @@ const linear = (db, calls) => {
       if (a.limit > 50) fail("limit");
       const all = (db.labels || []).filter(l => !l.team || l.team === a.view.team.id).filter(l => !a.name || l.name.split(" › ").pop().toLowerCase() === a.name.toLowerCase());
       const { page, some } = window(all, { limit: 25, ...a }, db.page);
+      return { page, labels: some.map(l => pick("Label", l, a.select)) };
+    },
+    ListProjectLabels(a) {
+      only(a, "view", "limit", "skip", "select");
+      if (a.view.type !== "Team" || a.limit > 50) fail("view, limit");
+      const { page, some } = window(db.projectLabels || [], a, db.page);
       return { page, labels: some.map(l => pick("Label", l, a.select)) };
     },
     ListUsers(a) {
@@ -126,6 +142,19 @@ const linear = (db, calls) => {
       calls.push(["UpdateIssue", a]);
       return {};
     },
+    UpdateProject(a) {
+      only(a, "project", "name", "content", "status", "priority", "lead", "labels");
+      if (a.content && a.content.some(c => c.type !== "replace")) fail("content");
+      calls.push(["UpdateProject", a]);
+      return {};
+    },
+    CreateProjectUpdate(a) {
+      only(a, "projectId", "health", "body");
+      if (!["onTrack", "atRisk", "offTrack"].includes(a.health)) fail("health");
+      calls.push(["CreateProjectUpdate", a]);
+      return {};
+    },
+    UpdateProjectUpdate(a) { only(a, "id", "body", "health"); calls.push(["UpdateProjectUpdate", a]); return {}; },
     PostComment(a) { only(a, "target", "body"); calls.push(["PostComment", a]); return {}; },
     EditComment(a) { only(a, "comment", "body"); calls.push(["EditComment", a]); return {}; },
   };

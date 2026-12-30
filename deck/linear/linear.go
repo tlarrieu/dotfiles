@@ -82,30 +82,58 @@ func ackedFile() string { return filepath.Join(source.StateHome(), "linear", "is
 // Issue: its comments: the latest 20, oldest first; its history: none if it
 // can't be told
 func Issue(ctx context.Context, id string) (string, error) {
-	known := "{}"
-	if b, err := os.ReadFile(usersFile()); err == nil {
-		var m map[string]any
-		if json.Unmarshal(b, &m) == nil && m != nil {
-			known = jq.Lit(m)
-		}
-	}
 	out, err := JS(ctx, `async () => {
-    const id = `+jq.Lit(id)+`, known = `+known+`;
+    const id = `+jq.Lit(id)+`, known = `+usersKnown()+`;
     const [told, talk, me, history] = await Promise.all([issue(id, {...LINKS, ...STATES, ...RELATIONS, description: true}),
       commentsOf([id]), whoami().catch(() => null), historyOf(id).catch(() => [])]);
-    // Their authors' usernames (a comment tells their id and name alone):
-    // to mention them, of the ticket's team or not (see deck's mentionsFor).
-    // Those known (see usersFile) not asked again; those asked
-    // told back (found), to keep
-    const comments = (talk[told.id] || []).slice(-20);
-    const ids = [...new Set(comments.filter(c => c.author.type === 'User').map(c => c.author.id))].filter(id => !(id in known));
-    const users = await retrieve('User', ids, {displayName: true}).catch(() => []);
-    const found = Object.fromEntries(users.filter(u => u.displayName).map(u => [u.id, u.displayName]));
-    const names = {...known, ...found};
-    // Mine: deck lands on what waits on me
-    return {issue: {...told, states: undefined}, states: told.states, found, history, comments: comments.map(c => ({...c, mine: !!me && c.author.id === me.id,
-      author: {...c.author, displayName: names[c.author.id] || null}}))};
+    return {issue: {...told, states: undefined}, states: told.states, history, ...await authored((talk[told.id] || []).slice(-20), me, known)};
   }`)
+	return usersKept(out, err)
+}
+
+// Project: its page, its updates and comments (an update's id: update:<id>,
+// the parent of its comments), the oldest first; its history: none if it
+// can't be told
+func Project(ctx context.Context, id string) (string, error) {
+	return usersKept(JS(ctx, `async () => {
+    const id = `+jq.Lit(id)+`, known = `+usersKnown()+`;
+    const word = every('id', 'createdAt', 'url', 'author', 'health', 'body');
+    const [[p], me, r] = await Promise.all([retrieve('Project', [id], {...every('name', 'url', 'description', 'content', 'status', 'statusType', 'priority', 'health',
+        'progressRatio', 'startDate', 'targetDate', 'lead', 'createdAt', 'creator', 'initiatives', 'labels', 'members'), teams: {limit: 50, select: {name: true}},
+        milestones: {limit: 50, select: every('id', 'name', 'status', 'progressRatio', 'targetDate', 'url')}, documents: {limit: 50, select: every('title', 'url')},
+        links: {limit: 50, select: every('title', 'url')}, comments: talkAsked(true, 100), updates: {limit: 50, select: {...word, comments: talkAsked(true, 100)}}}),
+      whoami().catch(() => null), ask('QueryProjectActivity', {projects: [{id}], include: ['history'], limit: 100}).catch(() => null)]);
+    if (!p) throw new Error('no project ' + id);
+    const names = l => items(l).map(x => own(x.name)), of = x => x || {}, stones = items(p.milestones);
+    // Its history tells a milestone, a team by its id alone
+    const named = Object.fromEntries([...stones, ...items(p.teams)].map(s => [s.id, s.name.replace(/"/g, '&quot;')]));
+    for (const e of r ? (r.results ? r.results[0] : r).timeline : [])
+      e.description = (e.description || '').replace(/<(project-milestone|team) id="([^"]*)"[^>]*>/g, (_, kind, id) => '<' + kind + ' id="' + id + '" label="' + (named[id] || 'one gone since') + '" />');
+    const updates = items(p.updates).flatMap(u => {
+      const id = 'update:' + u.id;
+      return [{...flat({...u, id}, null), url: u.url, health: u.health, update: true}, ...talkOf(u.comments).map(c => ({...c, parentId: id, url: u.url}))];
+    });
+    return {project: {name: p.name, url: p.url, description: p.description, content: p.content, status: of(p.status).name, statusType: p.statusType,
+        priority: ['Urgent', 'High', 'Medium', 'Low'].indexOf(p.priority) + 1, health: p.health, progress: percent(p.progressRatio), startDate: p.startDate, targetDate: p.targetDate,
+        lead: of(p.lead).name, leadMine: !!me && of(p.lead).id === me.id, createdAt: p.createdAt, createdBy: of(p.creator).name,
+        initiatives: names(p.initiatives), labels: names(p.labels), members: names(p.members), teams: names(p.teams),
+        milestones: stones.map(s => ({name: s.name, status: s.status, progress: percent(s.progressRatio), targetDate: s.targetDate, url: s.url})),
+        documents: items(p.documents).map(d => ({title: d.title, url: d.url})), links: items(p.links).map(l => ({title: l.title, url: l.url}))},
+      history: r ? eventsOf(r) : [], ...await authored(byDate([...updates, ...talkOf(p.comments).map(c => ({...c, url: p.url}))]), me, known)};
+  }`))
+}
+
+// usersKnown: usersFile's, as JSON
+func usersKnown() string {
+	var m map[string]any
+	if b, err := os.ReadFile(usersFile()); err == nil && json.Unmarshal(b, &m) == nil && m != nil {
+		return jq.Lit(m)
+	}
+	return "{}"
+}
+
+// usersKept: an answer less the usernames it found, those kept in usersFile
+func usersKept(out string, err error) (string, error) {
 	if err != nil {
 		return out, err
 	}
@@ -183,17 +211,26 @@ func unsigned(description string) string {
 	return strings.TrimSpace(signed.ReplaceAllString(clean.String(description), "$1"))
 }
 
-// Comment: parent: its thread's first comment's id
+// Comment: id: a ticket's, or project:<id>; parent: its thread's first
+// comment's id, or update:<id>, a project's update
 func Comment(ctx context.Context, id, body, parent string) (string, error) {
 	return JS(ctx, `async () => {
-    const parent = `+jq.Lit(parent)+`;
-    const target = parent ? {type: 'Comment', id: parent} : {type: 'Issue', id: (await issue(`+jq.Lit(id)+`)).uuid};
+    const id = `+jq.Lit(id)+`, parent = `+jq.Lit(parent)+`, after = (s, start) => s.startsWith(start) ? s.slice(start.length) : '';
+    const target = after(parent, 'update:') ? {type: 'ProjectUpdate', id: after(parent, 'update:')} : parent ? {type: 'Comment', id: parent} :
+      after(id, 'project:') ? {type: 'Project', id: after(id, 'project:')} : {type: 'Issue', id: (await issue(id)).uuid};
     await ask('PostComment', {target, body: `+jq.Lit(tagged(body))+`});
     return true;
   }`)
 }
 
+// EditComment: id: a comment's, or update:<id>, a project's update
 func EditComment(ctx context.Context, id, body string) (string, error) {
+	if update, ok := strings.CutPrefix(id, "update:"); ok {
+		return JS(ctx, `async () => {
+    await ask('UpdateProjectUpdate', {id: `+jq.Lit(update)+`, body: `+jq.Lit(tagged(body))+`});
+    return true;
+  }`)
+	}
 	return JS(ctx, `async () => {
     await ask('EditComment', {comment: {id: `+jq.Lit(id)+`}, body: `+jq.Lit(tagged(body))+`});
     return true;
@@ -314,4 +351,78 @@ func Acknowledge(id, comment string) error {
 		}
 		return files.Write(file, []byte(strings.Join(lines, "")+id+"\t"+comment+"\n"), 0o644)
 	})
+}
+
+// SaveProject: fields: a JSON object: status, lead (an id; me; null: none),
+// priority, name, content (its page's text), addLabels (ids), removeLabels
+// (names)
+func SaveProject(ctx context.Context, id, fields string) (string, error) {
+	var f map[string]json.RawMessage
+	var compact bytes.Buffer
+	if err := json.Unmarshal([]byte(fields), &f); err != nil || f == nil || json.Compact(&compact, []byte(fields)) != nil {
+		return "", errors.New("not a JSON object: " + fields)
+	}
+	return JS(ctx, `async () => {
+    const {status, lead, content, addLabels = [], removeLabels = [], ...fields} = `+compact.String()+`;
+    const id = `+jq.Lit(id)+`, ref = id => id === undefined ? undefined : id && {id};
+    const args = {project: {id}, ...fields, status: ref(status), lead: ref(lead === 'me' ? (await whoami()).id : lead),
+      content: content === undefined ? undefined : [{type: 'replace', value: content}]};
+    if (addLabels.length || removeLabels.length) { // (set whole)
+      const [p] = await retrieve('Project', [id], {labels: true});
+      const kept = items(p.labels).filter(l => !removeLabels.includes(own(l.name))).map(l => l.id);
+      args.labels = [...new Set([...kept, ...addLabels])].map(id => ({id}));
+    }
+    await ask('UpdateProject', Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined)));
+    return id;
+  }`)
+}
+
+// DescribeProject: SaveProject, refused when its page is no longer was
+func DescribeProject(ctx context.Context, id, fields, was string) (string, error) {
+	now, err := JS(ctx, `async () => {
+    const [p] = await retrieve('Project', [`+jq.Lit(id)+`], {content: true});
+    return p.content || '';
+  }`)
+	if err != nil {
+		return "", err
+	}
+	if unsigned(now) != unsigned(was) {
+		return "", errors.New("its description changed since")
+	}
+	return SaveProject(ctx, id, fields)
+}
+
+// UpdateProject: a status update posted. health: onTrack, atRisk, offTrack
+func UpdateProject(ctx context.Context, id, health, body string) (string, error) {
+	return JS(ctx, `async () => {
+    await ask('CreateProjectUpdate', {projectId: `+jq.Lit(id)+`, health: `+jq.Lit(health)+`, body: `+jq.Lit(tagged(body))+`});
+    return true;
+  }`)
+}
+
+// ProjectStates: a line each: id, name, type, tab separated, in Linear's
+// order. No tool lists them: told by the projects in each (one of none: not
+// there)
+func ProjectStates(ctx context.Context) (string, error) {
+	return JS(ctx, `async () => {
+    const found = await Promise.all(['backlog', 'planned', 'started', 'completed', 'canceled'].map(async type => {
+      const {projects} = await ask('ListProjects', {view: {type: 'All'}, limit: 50, filter: {statusType: {$is: type}}, select: {status: true}});
+      return Object.entries(Object.fromEntries(projects.map(p => [p.status.id, p.status.name]))).map(([id, name]) => [id, name, type].join('\t'));
+    }));
+    return found.flat().join('\n');
+  }`)
+}
+
+// ProjectLabels: those a team's projects may have, groups left out, a line
+// each: id, name, tab separated
+func ProjectLabels(ctx context.Context, name string) (string, error) {
+	return JS(ctx, `async () => {
+    const view = {type: 'Team', team: {id: (await team(`+jq.Lit(name)+`)).id}}, out = [];
+    for (let n = 0; n < 20; n++) {
+      const r = await ask('ListProjectLabels', {view, limit: 50, skip: out.length, select: every('id', 'name')});
+      out.push(...r.labels);
+      if (!r.page || !r.page.hasMore || !r.labels.length) break;
+    }
+    return out.map(l => [l.id, own(l.name)].join('\t')).join('\n');
+  }`)
 }

@@ -45,7 +45,7 @@ func (m *model) openReply(r *board.Row, what string, to answer, key string) tea.
 		if to.quote != "" {
 			text = quoted(to, text)
 		}
-		if to.thread != "" && r.Ticket == nil {
+		if to.thread != "" && !onLinear(r) {
 			return m.draftReply(r, a.box(), to.thread, text)
 		}
 		return m.postComment(r, a.box(), what, to.thread, text)
@@ -147,7 +147,7 @@ func quoted(a answer, text string) string {
 func (m *model) openComment(r *board.Row, what string) tea.Cmd {
 	var a *ask
 	cmd := m.openText(rowRef(r), "a comment, in markdown", func(text string) tea.Cmd {
-		if r.Ticket == nil && m.details[detailKey(r)] != nil {
+		if !onLinear(r) && m.details[detailKey(r)] != nil {
 			return m.sendComment(r, a.box(), text)
 		}
 		return m.postComment(r, a.box(), what, "", text)
@@ -177,8 +177,11 @@ func (m *model) sendComment(r *board.Row, box *talkBox, text string) tea.Cmd {
 func (m *model) postComment(r *board.Row, box *talkBox, what, thread, text string) tea.Cmd {
 	sh := m.sh
 	var call func() (string, error)
-	if r.Ticket != nil {
-		id := r.Ticket.ID
+	if onLinear(r) {
+		id := r.Key // project:<id>
+		if r.Ticket != nil {
+			id = r.Ticket.ID
+		}
 		call = func() (string, error) { return sh("linear_comment", id, text, thread) }
 	} else {
 		pr := detailRow(r)
@@ -216,6 +219,9 @@ type commentedMsg struct {
 func commentTrackers(r *board.Row) []string {
 	if r.Ticket != nil {
 		return []string{"linear-projects --ticket " + r.Ticket.ID, "linear-issues"}
+	}
+	if r.Head != nil {
+		return []string{"linear-projects --project " + r.Head.ID}
 	}
 	return []string{reviewTracker(detailRow(r))}
 }

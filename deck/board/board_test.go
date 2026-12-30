@@ -1055,3 +1055,30 @@ func TestOrderSpacesDuty(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// A project's agent: on its own row, named by the project, and on the project's
+// too, unless one wants me more there
+func TestProjectAgent(t *testing.T) {
+	projects := records(spaceHeader,
+		tab("project", "-", "p1", "E-invoicing", "In Progress", "-", "-", "-", "-", "u", "Invoicing", "-", "project:p1", "-", "-", "-"),
+		tab("team", "-", "t1", "Invoicing", "-", "-", "-", "-", "-", "-", "INV", "-", "team:t1", "-", "-", "-"))
+	in := Inputs{Now: time.Unix(1_800_000_000, 0), Projects: projects,
+		Agents:     records(agentHeader, tab("1", "running", "-", "s1", "api-3", "project:p1"), tab("2", "attention", "-", "s2", "api-4", "project:p1")),
+		AgentFiles: map[string]source.Record{"s1": {"root": "/c/api-3"}, "s2": {"root": "/c/api-4"}},
+		Titles:     map[string]string{"s1": "Look into it"}}
+	built := Build(in)
+	byKey := byKeyOf(built)
+	if a, b := byKey["agent:s1"], byKey["agent:s2"]; a == nil || a.Title != "E-invoicing · Look into it" || b == nil || b.Title != "E-invoicing" || !b.NeedsMe {
+		t.Fatalf("their rows: %+v %+v", a, b)
+	}
+	spaces, _ := Spaces(projects, nil, nil, nil, Labels{}, "/c/api")
+	staff(spaces, built, in.Agents)
+	heads := Headed(built, spaces)
+	head, team := byKeyOf(heads)["project:p1"], byKeyOf(heads)["team:t1"]
+	if head.Session != "s2" || head.Agent != "attention" || head.Dir != "/c/api-4" || head.NeedsMe || head.Home != "/c/api" || !strings.Contains(head.Search, ":agent") {
+		t.Errorf("the project's: %+v", head)
+	}
+	if team.Session != "" {
+		t.Errorf("a team's: %+v", team)
+	}
+}

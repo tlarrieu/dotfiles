@@ -57,6 +57,10 @@ func (m *model) tabPriority(r *board.Row) []int {
 			talk = []int{tabActivity, tabMain}
 		}
 		return append(append(out, talk...), code()...)
+	case r.Head != nil && r.Head.Team:
+		return append(out, tabMain)
+	case r.Head != nil:
+		return append(out, tabMain, tabActivity)
 	case noPR(r):
 		return append(out, code()...)
 	case p.Asks():
@@ -188,6 +192,10 @@ func mainName(r *board.Row) string {
 		return "Issue"
 	case r.Ticket != nil:
 		return "Ticket"
+	case r.Head != nil && r.Head.Team:
+		return "Team"
+	case r.Head != nil:
+		return "Project"
 	}
 	return tabNames[tabMain]
 }
@@ -201,6 +209,9 @@ func (m *model) noTab(r *board.Row, t int) string {
 	case tabActivity:
 		if r.Issue != nil {
 			return "No Activity tab on a Sentry issue"
+		}
+		if r.Head != nil {
+			return "No Activity tab on a team"
 		}
 		return "No Activity tab on local work"
 	case tabMain:
