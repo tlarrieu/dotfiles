@@ -121,12 +121,13 @@ func (m *model) postReview(r, pr *board.Row, event, text, read string) tea.Cmd {
 			d.stale()
 		}
 	}
+	seen := m.seeing(pr)
 	return m.workOn(r, func() tea.Msg {
 		out, err := m.sh("github_submit_review", repo, number, event, text, read)
 		if err != nil {
 			return doneMsg{note: "#" + number + ": review not submitted: " + whyOf(out, err), failed: true, undo: unsent}
 		}
-		return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}, reviewed: pr.Key}
+		return doneMsg{note: "#" + number + ": " + done, rerun: []string{tracker}, reviewed: pr.Key, done: seen}
 	})
 }
 

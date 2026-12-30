@@ -105,6 +105,7 @@ func TestBehindNvim(t *testing.T) {
 	m.Update(nil)
 	r := m.selected()
 	r.Said = m.now.Unix()
+	m.seedSeen()
 	m.Update(nil)
 	if m.looking != r.Key {
 		t.Fatalf("looking at %q", m.looking)

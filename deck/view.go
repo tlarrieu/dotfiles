@@ -838,7 +838,7 @@ func (m *model) rowHead(r *board.Row, width int) []string {
 func (m *model) notRefreshed(r *board.Row) string {
 	var f *fetched
 	switch m.shownTab() {
-	case tabMain, tabActivity:
+	case tabMain, tabActivity, tabNews:
 		if r.Issue != nil {
 			if ev := m.issues[r.Issue.ID]; ev != nil {
 				f = &ev.fetched
@@ -1014,7 +1014,7 @@ var keyRows = []struct {
 		{"Sentry", [][2]string{{"s", "resolve / archive"}, {"a", "assignee"}}, nil},
 	}},
 	{"Side pane", []keyGroup{
-		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"}, {"1-4/$", "tab by number"},
+		{"Pane", [][2]string{{"tab", "full screen / back"}, {"ctrl+(shift+)tab", "next / prev tab"}, {"1-4/$", "tab by number"}, {"2 again", "news / activity"},
 			{"ctrl+n/p", "next / prev row"}, {"pgdn/pgup", "scroll down / up"}, {"home/end", "top / end"},
 			{"ctrl+t", "pick a diff file"}}, nil},
 		{"Full screen", [][2]string{{"j/k gg/G", "scroll"}, {"þ/ß", "next / prev hunk, prompt"}, {"ctrl+n/p", "next / prev file"},
@@ -2278,10 +2278,16 @@ func (m *model) viewDetail(width int) string {
 			switch i {
 			case tabMain:
 				count = pillCount(checksCount(d.Checks))
-			case tabActivity:
-				count = pillCount(unresolved(d.Threads))
+			case tabActivity, tabNews:
+				told := m.newsOf(r).count()
+				count = pillCount(told)
+				if i == tabActivity {
+					count = pillCount(unresolved(d.Threads))
+				}
 				if n := drafts(d.Threads); n > 0 {
 					name, count = gDraftComment+" "+name, strings.TrimRight(count, " ")+fmt.Sprintf(" (%d)", n)
+				} else if i == tabActivity && told > 0 {
+					name = gUnseen + " " + name
 				}
 			}
 		}
@@ -2316,6 +2322,8 @@ func (m *model) viewDetail(width int) string {
 		content = underCard([]string{m.spin.View() + " " + blue.Render("fetching it from GitHub")}, inner)
 	case tab == tabMain:
 		content = m.tabLines(r.Key, tab, inner, func() []string { return overviewTab(d, inner) })
+	case tab == tabNews:
+		content = m.tabStops(r.Key, tab, inner, func() ([]string, []stop) { return m.newsStops(r, inner) })
 	case tab == tabActivity:
 		content = m.tabStops(r.Key, tab, inner, func() ([]string, []stop) { return activityStops(d, inner, m.now, m.lookSince, m.talkOpen()) })
 	}

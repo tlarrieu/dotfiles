@@ -188,12 +188,12 @@ func (m *model) postComment(r *board.Row, box *talkBox, what, thread, text strin
 		repo, number := pr.Repo, itoa(pr.Number)
 		call = func() (string, error) { return sh("github_comment", repo, number, text) }
 	}
-	return m.post(r, call, what+": not posted: ", m.keeping(box, text))
+	return m.post(r, call, what+": not posted: ", m.keeping(box, text), m.seeing(r))
 }
 
 // post: call, writing on r, its row held meanwhile; failing: failed and
-// why told, undo run
-func (m *model) post(r *board.Row, call func() (string, error), failed string, undo func()) tea.Cmd {
+// why told, undo run; else done (nil: nothing)
+func (m *model) post(r *board.Row, call func() (string, error), failed string, undo, done func()) tea.Cmd {
 	key, row := syncKey(r), r.Key
 	m.hold(key)
 	return tea.Batch(m.startSpinner(), func() tea.Msg {
@@ -202,7 +202,7 @@ func (m *model) post(r *board.Row, call func() (string, error), failed string, u
 			why := whyOf(out, err)
 			return commentedMsg{key: key, row: row, note: failed + why, failed: true, undo: undo}
 		}
-		return commentedMsg{key: key, row: row, rerun: commentTrackers(r)}
+		return commentedMsg{key: key, row: row, rerun: commentTrackers(r), done: done}
 	})
 }
 
@@ -212,6 +212,7 @@ type commentedMsg struct {
 	failed         bool
 	rerun          []string // its row's trackers
 	undo           func()   // failed: what was shown at once taken back
+	done           func()   // not failed
 }
 
 // commentTrackers: the trackers telling r's row (whether it needs me),
@@ -233,6 +234,8 @@ func (m *model) gotCommented(msg commentedMsg) tea.Cmd {
 			msg.undo()
 		}
 		m.failed("%s", msg.note)
+	} else if msg.done != nil {
+		msg.done()
 	}
 	// Failed too: its details fetched again all the same, GitHub's own told
 	// (not what was shown, taken back)

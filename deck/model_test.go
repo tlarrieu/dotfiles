@@ -2353,16 +2353,18 @@ func TestAcknowledge(t *testing.T) {
 	pick(t, m, "#4127")
 	s.replies["github_acknowledge"] = "acknowledged 2"
 	press(m, " ")
-	if s.last(s.called) != "github_acknowledge acme/api 4127" || s.last(s.reran) != "merge-queue --pr acme/api#4127" ||
+	if !strings.HasPrefix(s.last(s.called), "github_acknowledge acme/api 4127 ") || s.last(s.reran) != "merge-queue --pr acme/api#4127" ||
 		!strings.Contains(s.last(s.told), "2 comments acknowledged") {
 		t.Fatalf("called %q, reran %q, said %q", s.called, s.reran, s.last(s.told))
 	}
 	s.replies["github_acknowledge"] = "acknowledged 1 1"
+	m.selected().Threads = 1 // said since
 	press(m, " ")
 	if !strings.Contains(s.last(s.told), "1 comment, 1 thread acknowledged") {
 		t.Errorf("a comment and a thread: said %q", s.last(s.told))
 	}
 	s.replies["github_acknowledge"] = "acknowledged 0 2"
+	m.selected().Threads = 2
 	press(m, " ")
 	if !strings.Contains(s.last(s.told), ": 2 threads acknowledged") {
 		t.Errorf("threads alone: said %q", s.last(s.told))
@@ -2378,6 +2380,51 @@ func TestAcknowledge(t *testing.T) {
 	press(m, " ")
 	if len(s.reran) != n || !strings.Contains(m.note, "nothing to acknowledge") {
 		t.Errorf("nothing to acknowledge: reran %q, said %q", s.reran[n:], m.note)
+	}
+}
+
+// Its row's icons and its news at once, before GitHub's asked: acknowledged,
+// open again, and taken back should it fail
+func TestAcknowledgeAtOnce(t *testing.T) {
+	m, s := demoModel(t)
+	pick(t, m, "#4127")
+	r := m.selected()
+	d := m.details[detailKey(r)]
+	open := d.open(false)
+	r.Threads, r.Comments = open[0], open[1]
+	news := m.newsOf(r).count()
+	if open != [2]int{1, 2} || news != 2 {
+		t.Fatalf("open %v, %d news", open, news)
+	}
+	is := func(when string, want [2]int, told int) {
+		t.Helper()
+		if got := [2]int{r.Threads, r.Comments}; got != want || m.newsOf(r).count() != told {
+			t.Errorf("%s: %v on its row, want %v; %d news, want %d", when, got, want, m.newsOf(r).count(), told)
+		}
+	}
+	s.replies["github_acknowledge"] = "!no network"
+	cmd := m.acknowledge(r)
+	is("failing, not told yet", [2]int{}, 0)
+	drain(m, cmd)
+	is("failed", open, news)
+	if len(m.edits) != 0 {
+		t.Error("failed: held still")
+	}
+
+	s.replies["github_acknowledge"] = "acknowledged 2 1"
+	cmd = m.acknowledge(r)
+	is("acknowledged", [2]int{}, 0)
+	drain(m, cmd)
+	is("acknowledged, told", [2]int{}, 0)
+
+	s.replies["github_unacknowledge"] = "unacknowledged 3"
+	n := s.times("github_acknowledge")
+	cmd = m.acknowledge(r)
+	is("open again", open, news)
+	drain(m, cmd)
+	is("open again, told", open, news)
+	if s.times("github_acknowledge") != n || !strings.Contains(s.last(s.told), "3 acknowledgements undone") {
+		t.Errorf("called %q, told %q", s.called, s.last(s.told))
 	}
 }
 

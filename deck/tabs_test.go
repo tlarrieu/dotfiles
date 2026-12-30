@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"slices"
 	"testing"
 
@@ -15,6 +16,7 @@ func TestTabOrder(t *testing.T) {
 		D  = tabActivity
 		Co = tabDiff
 		P  = tabPending
+		N  = tabNews
 	)
 	pr := func(g board.Group, n int) *board.Row {
 		return &board.Row{Key: "pr:o/r#" + string(rune('0'+n)), Group: g, Repo: "o/r", Number: n}
@@ -27,7 +29,7 @@ func TestTabOrder(t *testing.T) {
 		if got := m.tabPriority(r); !slices.Equal(got, want) {
 			t.Errorf("%s: tabs %v, want %v", name, got, want)
 		}
-		if got := m.tabOrder(r); !slices.IsSorted(got) || !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		if got := m.tabOrder(r); !slices.Equal(got, slices.SortedFunc(slices.Values(want), func(a, b int) int { return cmp.Compare(tabPlace(a), tabPlace(b)) })) {
 			t.Errorf("%s: shown %v, not in their order", name, got)
 		}
 		if got := m.landTab(r); got != land {
@@ -35,13 +37,13 @@ func TestTabOrder(t *testing.T) {
 		}
 	}
 
-	// Activity first when it waits on me, its checks not failing.
+	// News first when something waits on me, its checks not failing.
 	mine := pr(board.Iterate, 1)
 	check("mine", mine, []int{C, D, Co}, C)
 	m.details[detailKey(mine)] = waiting
-	check("mine, a thread waiting", mine, []int{D, C, Co}, D)
+	check("mine, a thread waiting", mine, []int{N, C, Co}, N)
 	mine.Reasons = []string{"conflict"}
-	check("mine, a conflict, a thread waiting", mine, []int{C, D, Co}, C)
+	check("mine, a conflict, a thread waiting", mine, []int{C, N, Co}, C)
 	m.details[detailKey(mine)] = answered
 	mine.Reasons = []string{"feedback"}
 	check("mine, answered", mine, []int{C, D, Co}, C)
@@ -63,14 +65,14 @@ func TestTabOrder(t *testing.T) {
 	ship := pr(board.Shipping, 2)
 	ship.Reasons = []string{"queue"}
 	m.details[detailKey(ship)] = waiting
-	check("shipping, its queue failing", ship, []int{C, D, Co}, C)
+	check("shipping, its queue failing", ship, []int{C, N, Co}, C)
 
 	rev := pr(board.Review, 3)
 	check("a review", rev, []int{C, D, Co}, C)
 	m.details[detailKey(rev)] = waiting
-	check("a review, others' thread", rev, []int{C, D, Co}, C)
+	check("a review, others' thread", rev, []int{N, C, Co}, N)
 	m.details[detailKey(rev)] = reviewing
-	check("a review, mine answered", rev, []int{D, C, Co}, D)
+	check("a review, mine answered", rev, []int{N, C, Co}, N)
 	m.details[detailKey(rev)] = &detail{Comments: []comment{{Author: "dave"}}}
 	check("a review, a comment", rev, []int{C, D, Co}, C)
 
@@ -141,7 +143,7 @@ func TestTabLanding(t *testing.T) {
 	press(m, "j", "k")
 	landed := m.shownTab()
 	m.details[detailKey(r)] = &detail{Threads: []thread{{Author: "bob"}}, fetched: fetched{static: true}}
-	if m.shownTab() != landed || m.tabPriority(r)[1] != tabActivity {
+	if m.shownTab() != landed || m.tabPriority(r)[1] != tabNews {
 		t.Errorf("details come: tab %d, was %d; order %v", m.shownTab(), landed, m.tabPriority(r))
 	}
 }

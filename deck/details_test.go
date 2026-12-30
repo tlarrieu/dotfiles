@@ -224,10 +224,14 @@ func TestFetchDetails(t *testing.T) {
 		t.Fatalf("called %q", s.called)
 	}
 	v := m.View()
-	wantIn(t, v, "Overview │ "+pickDigits[0].glyph, "Activity │ "+pickDigits[0].glyph, "rspec", "(not counted)", "1 skipped")
+	wantIn(t, v, "Overview │ "+pickDigits[0].glyph, "News │ ", "rspec", "(not counted)", "1 skipped")
 	if strings.Index(v, "rspec") > strings.Index(v, "lint") {
 		t.Error("failing check not first")
 	}
+	tab := m.tab
+	press(m, "2", "2")
+	wantIn(t, m.View(), "Activity │ "+pickDigits[0].glyph)
+	m.setTab(tab)
 	calls := len(s.called)
 	showTab(m, tabActivity)
 	if v := m.View(); !strings.Contains(v, "…") && !strings.Contains(v, "b.rb:12") || !strings.Contains(v, "2 more on GitHub") {
@@ -387,7 +391,7 @@ func TestActivity(t *testing.T) {
 	d.Threads = append(slices.Clone(d.Threads),
 		thread{Path: "fx.rb", Line: 3, Author: "me", Body: "Why not cache it?", At: m.now, Review: "mine", Draft: true},
 		thread{Path: "fx.rb", Line: 9, Author: "me", Body: "Typo", At: m.now, Review: "mine", Draft: true})
-	d.Threads[0].Comments = append(slices.Clone(d.Threads[0].Comments), comment{Author: "me", Body: "Agreed", At: m.now, Draft: true})
+	d.Threads[0].Comments = append(slices.Clone(d.Threads[0].Comments), comment{Author: "me", Body: "Agreed", At: m.now, Draft: true, Mine: true})
 	v = plainText(activityTab(&d, 100, m.now, time.Time{}))
 	inOrder(t, v, "bob changes requested", gReply+" me", "draft", "Agreed", "me pending review", "fx.rb:3", "draft", "Why not cache it?", "fx.rb:9", "draft", "Typo")
 	if unresolved(d.Threads) != unresolved(m.details["pr:acme/api#4127"].Threads) || drafts(d.Threads) != 3 {
@@ -397,6 +401,10 @@ func TestActivity(t *testing.T) {
 	// in parens
 	m.details["pr:acme/api#4127"] = &d
 	pick(t, m, "#4127")
+	if want := gDraftComment + " News │" + pillCount(m.newsOf(m.selected()).count()) + "(3)"; !shown(m, want) {
+		t.Errorf("no %q in its tabs:\n%s", want, screen(m))
+	}
+	quiet(m, "pr:acme/api#4127")
 	if want := gDraftComment + " Activity │" + pillCount(unresolved(d.Threads)) + "(3)"; !shown(m, want) {
 		t.Errorf("no %q in its tabs:\n%s", want, screen(m))
 	}

@@ -33,10 +33,11 @@ const (
 	tabDiff        // a pull request's, the work checked out (local, a ticket's, an issue's)
 	tabPending     // its checkout's work not on origin yet
 	tabUncommitted // of it, what no commit has
+	tabNews        // of the Activity tab, what's to read: in its place, 2 going from one to the other
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Activity", "Code", "Pending", "Uncommitted"}
+var tabNames = [tabCount]string{"Agent", "Jobs", "Overview", "Activity", "Code", "Pending", "Uncommitted", "News"}
 
 type model struct {
 	rows     []*board.Row
@@ -105,6 +106,7 @@ type model struct {
 	levelsFile  string // where they're kept ("": not kept)
 	levelsDirty bool
 	looking     string
+	overNews    string    // the row whose Activity tab I chose over its news
 	lookSince   time.Time // when I looked at it before (zero: never)
 	hiddenDone  map[string]int
 	hiddenTaken map[string]int
@@ -1014,6 +1016,8 @@ func (m *model) edit(k string, r *board.Row) tea.Cmd {
 			return m.snooze(r)
 		}
 		return m.archive(r)
+	case k == " " && prRow(r) && m.isNew(r): // first: what's to acknowledge, the next one
+		m.markSeen(r)
 	case k == " " && len(r.ToEnable) > 0:
 		return m.handled(r)
 	case r.Head != nil:
@@ -1139,6 +1143,8 @@ func (m *model) click(msg tea.MouseMsg) bool {
 		if line == 0 && x >= s.x && x < s.end {
 			if s.tab != m.shownTab() {
 				m.setTab(s.tab)
+			} else if talkTab(s.tab) { // as its key again
+				m.showTabKind(tabActivity)
 			}
 			return true
 		}
@@ -1183,6 +1189,12 @@ func (m *model) setTab(t int) {
 	m.scroll = 0
 	if r := m.selected(); r != nil {
 		m.tabRow = r.Key
+		switch m.tab {
+		case tabActivity:
+			m.overNews = r.Key
+		case tabNews:
+			m.overNews = ""
+		}
 	}
 }
 
@@ -1228,6 +1240,12 @@ func (m *model) shownTab() int {
 	}
 	if m.tabRow == r.Key && m.tab == tabUncommitted && !slices.Contains(order, tabUncommitted) && slices.Contains(order, tabPending) {
 		m.tab = tabPending // committed since
+	}
+	if m.tabRow == r.Key && m.tab == tabNews && !slices.Contains(order, tabNews) {
+		m.tab = tabActivity // all read
+	}
+	if m.tabRow != r.Key {
+		m.overNews = ""
 	}
 	if m.tabRow != r.Key || !slices.Contains(order, m.tab) {
 		m.tab, m.tabRow = m.landTab(r), r.Key
@@ -1425,21 +1443,11 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !msg.failed && msg.reviewed != "" {
 			m.linger(msg.reviewed)
 		}
+		if !msg.failed && msg.done != nil {
+			msg.done()
+		}
 		if !msg.failed && msg.edit != nil { // on its row at once, until listed
-			if m.edits == nil {
-				m.edits = map[string]func(*board.Row){}
-			}
-			if before := m.edits[msg.key]; before != nil {
-				now := msg.edit
-				msg.edit = func(r *board.Row) { before(r); now(r) }
-			}
-			m.edits[msg.key] = msg.edit
-			for _, r := range m.rows {
-				if syncKey(r) == msg.key {
-					msg.edit(r)
-				}
-			}
-			m.relist()
+			m.editRows(msg.key, msg.edit)
 		}
 		// a saved edit is held until its trackers have caught up
 		if msg.failed || len(msg.rerun) == 0 {
@@ -1768,14 +1776,14 @@ func (m *model) key(msg tea.KeyMsg) tea.Cmd {
 			switch tab := m.shownTab(); {
 			case m.focused() && m.linesHere(r): // a work's: notes for its agent
 				return m.enterLines(r)
-			case tab == tabActivity:
+			case talkTab(tab):
 				return m.enterTalk()
 			case tab == tabMain && (prRow(r) || onLinear(r)):
 				return m.editDescription(r)
 			}
 		}
 	case "C":
-		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() && m.shownTab() == tabActivity {
+		if r := m.selected(); r != nil && !m.busyOn(r) && m.detailShown() && talkTab(m.shownTab()) {
 			return m.newComment(r)
 		}
 	case "v":

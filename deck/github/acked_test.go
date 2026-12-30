@@ -43,6 +43,19 @@ func TestToggleAcked(t *testing.T) {
 	}
 }
 
+func TestUnacknowledge(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	_ = os.MkdirAll(filepath.Dir(AckedFile()), 0o700)
+	if _, err := toggleAcked(AckedFile(), "o/r#1\t", []string{"a", "b"}, []string{"t"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"unacknowledged 3", ""} {
+		if said, err := Unacknowledge("o/r", 1); err != nil || said != want {
+			t.Errorf("%q, %v, want %q", said, err, want)
+		}
+	}
+}
+
 // Archiving marks what was shown alone: what came since still counts
 func TestAcknowledgeUntil(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())

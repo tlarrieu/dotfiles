@@ -15,6 +15,7 @@ import (
 
 func TestDetailNoRule(t *testing.T) {
 	m, _ := demoModel(t)
+	quiet(m, "pr:acme/api#4127")
 	resize(m, 160, 40)
 	pickKey(t, m, "pr:acme/api#4127")
 	m.setTab(tabMain)

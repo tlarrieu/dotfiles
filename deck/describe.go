@@ -202,5 +202,5 @@ func (m *model) gotDescribed(msg described) tea.Cmd {
 func (m *model) describeSave(r *board.Row, what string, apply, undo func(), helper string, args ...string) tea.Cmd {
 	apply()
 	sh := m.sh
-	return m.post(r, func() (string, error) { return sh(helper, args...) }, what+": not saved (c again: back to it): ", undo)
+	return m.post(r, func() (string, error) { return sh(helper, args...) }, what+": not saved (c again: back to it): ", undo, nil)
 }

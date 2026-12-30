@@ -35,6 +35,7 @@ func TestPeekOf(t *testing.T) {
 // nothing. esc goes back.
 func TestPeekListed(t *testing.T) {
 	m, s := demoModel(t)
+	quiet(m, "pr:acme/api#4127")
 	resize(m, 160, 40)
 	pickKey(t, m, "linear:INV-31")
 	sel, tab := m.selected().Key, m.shownTab()

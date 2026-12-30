@@ -93,5 +93,5 @@ func (m *model) saveEdit(r *board.Row, box *talkBox, what, id, text string) tea.
 	if onLinear(r) {
 		fn = "linear_edit_comment"
 	}
-	return m.post(r, func() (string, error) { return sh(fn, id, text) }, what+": not edited: ", unsent)
+	return m.post(r, func() (string, error) { return sh(fn, id, text) }, what+": not edited: ", unsent, nil)
 }

@@ -102,6 +102,7 @@ type (
 		edit func(*board.Row)
 		// The pull request reviewed, its row's key
 		reviewed string
+		done     func() // not failed
 	}
 	concernsMsg struct {
 		row      *board.Row
@@ -131,6 +132,25 @@ func (m *model) workOn(r *board.Row, op func() tea.Msg) tea.Cmd {
 		}
 		return msg
 	})
+}
+
+// editRows: on key's rows at once, and as they reload, until its trackers have
+// caught up
+func (m *model) editRows(key string, edit func(*board.Row)) {
+	if m.edits == nil {
+		m.edits = map[string]func(*board.Row){}
+	}
+	if before := m.edits[key]; before != nil {
+		now := edit
+		edit = func(r *board.Row) { before(r); now(r) }
+	}
+	m.edits[key] = edit
+	for _, r := range m.rows {
+		if syncKey(r) == key {
+			edit(r)
+		}
+	}
+	m.relist()
 }
 
 func (m *model) hold(key string) {

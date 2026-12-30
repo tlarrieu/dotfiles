@@ -57,11 +57,36 @@ func toldAt(sig string) (at int64, ok bool) {
 	return at, err == nil && at != 0
 }
 
-// unseen: later alone: a comment deleted takes it back
 func (m *model) unseen(r *board.Row) bool {
+	if prRow(r) { // looked at or not: until space
+		return m.isNew(r)
+	}
+	return r.Key != m.looking && m.saidSince(r)
+}
+
+func (m *model) isNew(r *board.Row) bool { return m.saidSince(r) || m.newsOf(r).new }
+
+func (m *model) markSeen(r *board.Row) { m.seeing(r)() }
+
+// seeing: marks r's pull request seen as of now, once run: what came since is
+// new still. Nothing on another row
+func (m *model) seeing(r *board.Row) func() {
+	r = ownRow(detailRow(r))
+	if _, ok := m.seen[r.Key]; !ok || !prRow(r) {
+		return func() {}
+	}
+	mark := seenMark{m.now, rowActivity(r)}
+	return func() {
+		m.seen[r.Key] = mark
+		m.saveSeen()
+	}
+}
+
+// saidSince: later alone: a comment deleted takes it back
+func (m *model) saidSince(r *board.Row) bool {
 	at, told := toldAt(rowActivity(r))
 	was, known := toldAt(m.seen[r.Key].sig)
-	return told && known && r.Key != m.looking && at > was
+	return told && known && at > was
 }
 
 func (m *model) seedSeen() {
@@ -86,7 +111,7 @@ func (m *model) seedSeen() {
 }
 
 // look: after each message, marks the row I look at as seen; while I look,
-// its activity is seen as it comes
+// its activity is seen as it comes. A pull request's: seen by space alone
 func (m *model) look() {
 	cur := ""
 	r := m.selected()
@@ -101,6 +126,10 @@ func (m *model) look() {
 		return
 	}
 	e, ok := m.seen[cur]
+	if ok && prRow(r) {
+		m.looking, m.lookSince = cur, e.at
+		return
+	}
 	if cur != m.looking {
 		m.looking, m.lookSince = cur, e.at
 		m.seen[cur] = seenMark{m.now, rowActivity(r)}

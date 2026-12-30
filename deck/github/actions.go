@@ -648,6 +648,17 @@ func (c *Client) Acknowledge(ctx context.Context, env DetailsEnv, repo string, n
 	return said, err
 }
 
+// Unacknowledge: those acknowledged forgotten, GitHub not asked: says
+// unacknowledged <n>, or nothing
+func Unacknowledge(repo string, number int) (said string, err error) {
+	file := AckedFile()
+	err = files.Locked(file+".lock", func() (err error) {
+		said, err = toggleAcked(file, fmt.Sprintf("%s#%d\t", repo, number), nil, nil)
+		return err
+	})
+	return said, err
+}
+
 // ackedKept: the latest ones, a pull request listed or not
 const ackedKept = 2000
 

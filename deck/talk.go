@@ -274,7 +274,7 @@ func talkLast(stops []stop) int {
 func (m *model) enterTalk() tea.Cmd {
 	r := m.selected()
 	tab := m.shownTab()
-	if r == nil || !m.detailShown() || tab != tabActivity {
+	if r == nil || !m.detailShown() || !talkTab(tab) {
 		return nil
 	}
 	first := talkFirst(m.paneStops, -1)
@@ -505,8 +505,12 @@ func (m *model) talkChange(r *board.Row, apply, undo func(*detail), helper strin
 	if m.talk != nil { // the tab drawn anew: the cursor centered again
 		m.talk.follow = true
 	}
+	var done func()
+	if helper == "github_comment" || helper == "github_draft_reply" { // answered: its news read
+		done = m.seeing(r)
+	}
 	sh := m.sh
-	return m.post(r, func() (string, error) { return sh(helper, args...) }, talkWhat(r)+": not done: ", func() { undo(d) })
+	return m.post(r, func() (string, error) { return sh(helper, args...) }, talkWhat(r)+": not done: ", func() { undo(d) }, done)
 }
 
 // talkReply: a reply in its thread, else a comment quoting it

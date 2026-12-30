@@ -19,10 +19,13 @@ func (m *model) tabOrder(r *board.Row) []int {
 }
 
 // tabPlace: the Uncommitted tab right after the Agent one, its latest go; the
-// others as numbered (kept on disk: not renumbered)
+// News one where the Activity one is; the others as numbered (kept on disk: not renumbered)
 func tabPlace(t int) float64 {
-	if t == tabUncommitted {
+	switch t {
+	case tabUncommitted:
 		return tabAgent + 0.5
+	case tabNews:
+		return tabActivity
 	}
 	return float64(t)
 }
@@ -32,6 +35,10 @@ func (m *model) tabPriority(r *board.Row) []int {
 	if r == nil {
 		return nil
 	}
+	return m.withNews(r, m.tabsWanted(r))
+}
+
+func (m *model) tabsWanted(r *board.Row) []int {
 	var out []int
 	if m.agentTabShown(r) {
 		out = append(out, tabAgent)
@@ -154,12 +161,13 @@ var tabKeys = map[int]pickDigitKey{
 	tabActivity: {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"},
 	tabDiff:     {pickDigits[2].digit, pickDigits[2].bepo, "󰲤"},
 	tabPending:  {pickDigits[3].digit, pickDigits[3].bepo, "󰲦"},
+	tabNews:     {pickDigits[1].digit, pickDigits[1].bepo, "󰲢"},
 	tabAgent:    {"$", "$", gDollar},
 }
 
 func tabOfKey(k string) int {
 	for t, d := range tabKeys {
-		if k == d.digit || k == d.bepo {
+		if t != tabNews && (k == d.digit || k == d.bepo) { // the Activity one's
 			return t
 		}
 	}
@@ -172,7 +180,12 @@ func (m *model) showTabKind(t int) {
 	if r == nil {
 		return
 	}
-	if !slices.Contains(m.tabOrder(r), t) {
+	if t == tabActivity && prRow(r) && m.newsOf(r).count() > 0 {
+		shown := m.detailShown() && talkTab(m.shownTab())
+		if m.newsUp(r) != shown { // on it: the other one
+			t = tabNews
+		}
+	} else if !slices.Contains(m.tabOrder(r), t) {
 		m.say("%s", m.noTab(r, t))
 		return
 	}

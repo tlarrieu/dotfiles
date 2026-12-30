@@ -245,6 +245,7 @@ func TestSnapToHeader(t *testing.T) {
 // On a section's header (pinned or not) or a blank line: nothing
 func TestClick(t *testing.T) {
 	m, _ := demoModel(t)
+	quiet(m, "pr:acme/api#4127")
 	resize(m, 160, 30)
 	pickKey(t, m, "pr:acme/api#4127")
 	m.setTab(tabMain)
@@ -281,6 +282,16 @@ func TestClick(t *testing.T) {
 	}
 	if view := screen(m); !strings.Contains(view, "Activity") {
 		t.Errorf("not shown:\n%s", view)
+	}
+	m.details["pr:acme/api#4127"].Comments[0].Acked = false // news: clicked again, the tab goes to it
+	_ = m.View()
+	for _, s := range m.tabSpots {
+		if s.tab == tabActivity {
+			click(listW+2+s.x, 0)
+		}
+	}
+	if m.shownTab() != tabNews {
+		t.Errorf("clicked again: tab %d", m.shownTab())
 	}
 	press(m, "i")
 	click(10, m.rowLines[0]-m.offset)

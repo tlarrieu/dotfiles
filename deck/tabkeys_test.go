@@ -10,6 +10,7 @@ import (
 // bépo's ", «, », ( too. The chosen tab holds when its row loses another
 func TestTabKeys(t *testing.T) {
 	m, _ := demoModel(t)
+	quiet(m, "pr:acme/api#4127")
 	pickKey(t, m, "pr:acme/api#4127")
 	r := m.selected()
 	r.Session, r.Agent = "1", "done"
@@ -52,6 +53,7 @@ func TestTabKeyMissing(t *testing.T) {
 // screen on its tab.
 func TestTabKeyNarrow(t *testing.T) {
 	m, _ := demoModel(t)
+	quiet(m, "pr:acme/api#4127")
 	m.width, m.height = splitMin-1, 30
 	pickKey(t, m, "pr:acme/api#4127")
 	press(m, "2")
