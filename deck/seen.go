@@ -58,26 +58,46 @@ func toldAt(sig string) (at int64, ok bool) {
 }
 
 func (m *model) unseen(r *board.Row) bool {
-	if prRow(r) { // looked at or not: until space
+	if newsRow(r) { // looked at or not: until space
 		return m.isNew(r)
 	}
 	return r.Key != m.looking && m.saidSince(r)
 }
 
-func (m *model) isNew(r *board.Row) bool { return m.saidSince(r) || m.newsOf(r).new }
+func (m *model) isNew(r *board.Row) bool {
+	if r.Ticket != nil {
+		r = toldRow(r)
+		// Its last update may be mine, or a label's: its details tell, once there
+		if d := m.tickets[r.Ticket.ID]; d != nil && d.has() && m.seen[r.Key].sig != backSig {
+			return m.newsOf(r).new
+		}
+	}
+	return m.saidSince(r) || m.newsOf(r).new
+}
+
+// backSig: a ticket back from the archive: new, whatever was said
+const backSig = "1"
 
 func (m *model) markSeen(r *board.Row) { m.seeing(r)() }
 
-// seeing: marks r's pull request seen as of now, once run: what came since is
-// new still. Nothing on another row
+// seeing: marks r's pull request or ticket seen as of now, once run: what came
+// since is new still. Nothing on another row
 func (m *model) seeing(r *board.Row) func() {
-	r = ownRow(detailRow(r))
-	if _, ok := m.seen[r.Key]; !ok || !prRow(r) {
+	r = toldRow(r)
+	if _, ok := m.seen[r.Key]; !ok || !newsRow(r) {
 		return func() {}
+	}
+	keys := []string{r.Key}
+	if r.Ticket != nil { // in the projects' view too
+		keys = ticketKeys(r.Ticket.ID)
 	}
 	mark := seenMark{m.now, rowActivity(r)}
 	return func() {
-		m.seen[r.Key] = mark
+		for _, key := range keys {
+			if _, ok := m.seen[key]; ok {
+				m.seen[key] = mark
+			}
+		}
 		m.saveSeen()
 	}
 }
@@ -87,6 +107,13 @@ func (m *model) saidSince(r *board.Row) bool {
 	at, told := toldAt(rowActivity(r))
 	was, known := toldAt(m.seen[r.Key].sig)
 	return told && known && at > was
+}
+
+// lookKey: before a ticket's key: when I last looked at it
+const lookKey = "look:"
+
+func ticketKeys(id string) []string {
+	return append(board.TwinKeys(id), board.TicketKey(id), "space:"+id)
 }
 
 func (m *model) seedSeen() {
@@ -111,7 +138,8 @@ func (m *model) seedSeen() {
 }
 
 // look: after each message, marks the row I look at as seen; while I look,
-// its activity is seen as it comes. A pull request's: seen by space alone
+// its activity is seen as it comes. A pull request's, a ticket's: seen by space
+// alone (a ticket's look kept apart: its agent's done till then)
 func (m *model) look() {
 	cur := ""
 	r := m.selected()
@@ -126,7 +154,11 @@ func (m *model) look() {
 		return
 	}
 	e, ok := m.seen[cur]
-	if ok && prRow(r) {
+	if ok && newsRow(r) {
+		if r.Ticket != nil && cur != m.looking {
+			m.seen[lookKey+cur] = seenMark{at: m.now}
+			m.saveSeen()
+		}
 		m.looking, m.lookSince = cur, e.at
 		return
 	}
@@ -246,12 +278,14 @@ func (m *model) sessionDone(r *board.Row) bool {
 		return false
 	}
 	var last time.Time
-	for _, key := range append(board.TwinKeys(t.ID), board.TicketKey(t.ID), "space:"+t.ID) {
+	for _, key := range ticketKeys(t.ID) {
 		if key == m.looking {
 			return false
 		}
-		if e, ok := m.seen[key]; ok && e.at.After(last) {
-			last = e.at
+		for _, k := range []string{key, lookKey + key} {
+			if e, ok := m.seen[k]; ok && e.at.After(last) {
+				last = e.at
+			}
 		}
 	}
 	return !last.IsZero() && last.Before(t.SessionAt)

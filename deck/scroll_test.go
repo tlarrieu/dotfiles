@@ -655,7 +655,7 @@ func TestScrollCardLine(t *testing.T) {
 	after := strings.Split(screen(m), "\n")
 	tabs := -1
 	for i, l := range before {
-		if strings.Contains(l, "Ticket") && strings.Contains(l, "Activity") {
+		if strings.Contains(l, "Ticket") && strings.Contains(l, "News") {
 			tabs = i
 			break
 		}

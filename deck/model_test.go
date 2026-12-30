@@ -2428,11 +2428,29 @@ func TestAcknowledgeAtOnce(t *testing.T) {
 	}
 }
 
-// space on a done ticket talked about since acknowledges its latest comment; on
-// any other, nothing is called.
+// space on a ticket: its threads waiting on me acknowledged at once, then open
+// again; put back should it fail. Done, talked about since: its latest comment.
+// Nothing said: nothing called.
 func TestAcknowledgeTalk(t *testing.T) {
 	m, s := demoModel(t)
 	pick(t, m, "INV-31")
+	waits := func() int { return m.newsOf(m.selected()).ticket.threads }
+	for _, c := range []struct {
+		reply, called string
+		left          int
+	}{{"!full", "linear_acknowledge INV-31 c2", 1}, {"", "linear_acknowledge INV-31 c2", 0},
+		{"!full", "linear_unacknowledge INV-31 c1 c2", 0}, {"", "linear_unacknowledge INV-31 c1 c2", 1}} {
+		s.replies["linear_acknowledge"], s.replies["linear_unacknowledge"] = c.reply, c.reply
+		was := waits()
+		cmd := m.edit(" ", m.selected())
+		if waits() == was {
+			t.Errorf("%+v: not at once", c)
+		}
+		if drain(m, cmd); s.times(c.called) == 0 || waits() != c.left {
+			t.Errorf("%+v: %d waiting, called %q", c, waits(), s.called)
+		}
+	}
+	m.tickets["INV-31"].Comments = nil
 	n := len(s.called)
 	press(m, " ")
 	if len(s.called) != n || !strings.Contains(m.note, "INV-31: nothing to acknowledge") {

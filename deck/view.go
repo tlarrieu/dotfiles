@@ -1253,7 +1253,7 @@ func (m *model) projectMark(r *board.Row) string {
 // marks: r's indicators, the same on all of a ticket's rows
 func (m *model) marks(r *board.Row, fade bool, pulse func(lipgloss.Style) lipgloss.Style, g glow) string {
 	r = ownRow(r)
-	out := indicators(r, fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, pulse, g)
+	out := indicators(m.withNewsCounts(r), fade, m.eggFor(r), m.unseen(r), m.drafted(r), m.suspendedOn(r) != nil, pulse, g)
 	if put := m.putMark(r); put != "" {
 		return glowed(dim, g).Render(put+" ") + out
 	}

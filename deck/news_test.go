@@ -237,3 +237,164 @@ func quiet(m *model, key string) {
 		d.Comments[i].Acked = true
 	}
 }
+
+func TestTicketNewsIn(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	c := func(id, parent string, h int, mine bool) ticketComment {
+		return ticketComment{ID: id, ParentID: parent, CreatedAt: now.Add(time.Duration(h) * time.Hour), Mine: mine}
+	}
+	acked, resolved := c("acked", "", -1, false), c("resolved", "", -9, false)
+	acked.Acked, resolved.ResolvedAt = true, &now
+	d := &ticketDetail{Comments: []ticketComment{c("old", "", -9, false), resolved, c("joined", "", -8, true), c("answered", "", -8, false),
+		c("reply", "joined", -7, false), c("me", "answered", -7, true), c("new", "", -1, false), c("after", "resolved", -1, false), acked}}
+	event := func(kind string, h int, mine bool) ticketEvent {
+		return ticketEvent{Kind: kind, At: now.Add(time.Duration(h) * time.Hour), Said: []string{kind}, Mine: mine}
+	}
+	d.History = []ticketEvent{event("status_change", -5, false), event("status_change", -1, true), event("label_change", -1, false),
+		event("status_change", -1, false), event("assignee_change", -1, false)}
+	for _, x := range []struct {
+		name  string
+		since time.Time
+		mine  bool
+		asks  string
+		want  string
+		fresh bool
+	}{
+		{"mine", now.Add(-2 * time.Hour), true, "", "old joined reply new | resolved after | 2", true},
+		{"someone's", now.Add(-2 * time.Hour), false, "", "joined reply | resolved after new | 2", true},
+		{"asked on someone's", now.Add(-2 * time.Hour), false, "old", "old joined reply | resolved after new | 2", true},
+		{"seen", now, true, "", "old joined reply new |  | 0", false},
+		{"never seen", time.Time{}, false, "", "joined reply |  | 0", false},
+	} {
+		n, fresh := ticketNewsIn(d, x.since, x.mine, x.asks)
+		ids := func(all []ticketComment) string {
+			var out []string
+			for _, c := range all {
+				out = append(out, c.ID)
+			}
+			return strings.Join(out, " ")
+		}
+		if got := ids(n.waiting) + " | " + ids(n.fresh) + " | " + itoa(len(n.changes)); got != x.want || fresh != x.fresh {
+			t.Errorf("%s: %q, new %v; want %q", x.name, got, fresh, x.want)
+		}
+	}
+}
+
+// Its status changed, looked at: new until space, on each of its rows; « to its
+// Activity tab and back. A change of mine, a label's: not new, its details
+// fetched again to tell
+func TestTicketNews(t *testing.T) {
+	m, _ := demoModel(t)
+	resize(m, 160, 50)
+	pickKey(t, m, "linear:INV-31")
+	r := m.selected()
+	d := m.tickets["INV-31"]
+	m.seen["space:INV-31"] = m.seen[r.Key]
+	tick(m, time.Minute)
+	d.History = append(d.History, ticketEvent{"label_change", "Erin", m.now, []string{"Added label ", "Odd", ""}, false},
+		ticketEvent{"status_change", "me", m.now, []string{"Moved from ", "Triage", " to ", "Todo", ""}, true})
+	r.Since = m.now
+	if m.unseen(r) {
+		t.Fatal("mine, a label's: new")
+	}
+	d.History = append(d.History, ticketEvent{"assignee_change", "Erin", m.now, []string{"Assigned it to ", "Dave", ""}, false})
+	tick(m, time.Minute)
+	if m.shownTab() != tabNews || !m.unseen(r) {
+		t.Fatalf("on %d, unseen %v", m.shownTab(), m.unseen(r))
+	}
+	v := screen(m)
+	inOrder(t, v, "News │ "+pickDigits[1].glyph, "Waiting on you", "Two customers", "Looking into it", "New since", "space: seen", "assigned it to Dave")
+	if strings.Contains(v, "Odd") || strings.Contains(v, "Triage to Todo") {
+		t.Errorf("a label's, mine:\n%s", v)
+	}
+	press(m, "c")
+	if !m.talkOn() || m.paneStops[m.talkAt()].key != "c1" {
+		t.Fatalf("c: not on its thread, %+v", m.paneStops)
+	}
+	press(m, "esc", "«")
+	wantIn(t, screen(m), gUnseen+" Activity", "Odd")
+	press(m, "«", " ")
+	if m.unseen(r) || m.newsOf(r).count() != 1 || m.seen["space:INV-31"] != m.seen[r.Key] {
+		t.Errorf("space: %d left, %+v", m.newsOf(r).count(), m.seen)
+	}
+
+	m.setRows(m.rows, m.status, true)
+	d.fetched = fetched{at: m.now}
+	later := *r
+	later.Since = m.now.Add(time.Minute)
+	m.setRows(m.rows, m.status, true)
+	if d.old {
+		t.Error("nothing changed, behind")
+	}
+	r.Since = later.Since
+	if m.setRows(m.rows, m.status, true); !d.old {
+		t.Error("updated since, not behind")
+	}
+}
+
+// My pending review: told until submitted, seen or not; never as new, nor
+// counted with the rest
+func TestNewsPending(t *testing.T) {
+	m, r := newsModel(t)
+	d := m.details[detailKey(r)]
+	d.Reviews, d.History, r.Said = nil, nil, 0
+	d.Threads = []thread{
+		{ID: "t1", Comment: "k1", Path: "rate.rb", Line: 3, Author: "bob", Body: "Why round here?", Resolved: true,
+			Comments: []comment{{ID: "k2", Author: "me", Body: "For the cents", Mine: true, Draft: true}}},
+		{ID: "t2", Comment: "k3", Path: "rate.rb", Line: 9, Author: "me", Body: "Name it", Mine: true, Draft: true}}
+	pickKey(t, m, r.Key)
+	if n := m.newsOf(r); m.shownTab() != tabNews || n.new || n.count() != 0 {
+		t.Fatalf("on %d, %+v", m.shownTab(), n)
+	}
+	v := screen(m)
+	wantIn(t, v, gDraftComment+" News", "(2)", "Your pending review · v: submit", "Why round here?", "For the cents", "Name it")
+	if strings.Contains(v, "Still open") {
+		t.Errorf("waiting too:\n%s", v)
+	}
+	press(m, "2")
+	if m.shownTab() != tabActivity {
+		t.Errorf("2: on %d", m.shownTab())
+	}
+	press(m, "2", " ")
+	if m.shownTab() != tabNews {
+		t.Errorf("space: on %d", m.shownTab())
+	}
+	d.Threads = nil
+	if m.shownTab() != tabActivity {
+		t.Errorf("submitted: on %d", m.shownTab())
+	}
+}
+
+// Anything in News: told on the row, whatever its tracker says
+func TestNewsOnRow(t *testing.T) {
+	m, r := newsModel(t)
+	d := m.details[detailKey(r)]
+	marks := func(r *board.Row) string { return m.marks(r, false, plainly, 0) }
+	r.Threads, r.Comments, r.Drafts, r.Said = 0, 0, 0, 0
+	bob, mine := d.Threads, []thread{{ID: "t2", Mine: true, Draft: true}}
+	none := *d
+	none.Threads, none.Reviews, none.History = nil, nil, nil
+	for want, set := range map[string]func(){
+		gThread + " 1":       func() { d.Threads = bob },
+		gComment + " 2":      func() { d.Comments = []comment{{Body: "x"}}; d.Reviews = []review{{State: "COMMENTED", Body: "x"}} },
+		gDraftComment + " 1": func() { d.Threads = mine },
+		gUnseen + " ":        func() { d.Reviews = []review{{State: "APPROVED", At: m.now}} },
+	} {
+		*d = none
+		if got := marks(r); strings.Contains(got, want) || m.newsOf(r).any() {
+			t.Errorf("none: %q in %q", want, got)
+		}
+		if set(); !strings.Contains(marks(r), want) || !m.newsOf(r).any() {
+			t.Errorf("no %q in %q", want, marks(r))
+		}
+	}
+
+	tk := rowOf(t, m, "linear:INV-31")
+	if got := marks(tk); !strings.Contains(got, gComment+" 1") {
+		t.Errorf("a ticket's thread waiting: %q", got)
+	}
+	drain(m, m.acknowledgeTalk(tk))
+	if got := marks(tk); strings.Contains(got, gComment) {
+		t.Errorf("acknowledged: %q", got)
+	}
+}

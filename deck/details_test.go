@@ -405,6 +405,7 @@ func TestActivity(t *testing.T) {
 		t.Errorf("no %q in its tabs:\n%s", want, screen(m))
 	}
 	quiet(m, "pr:acme/api#4127")
+	showTab(m, tabActivity)
 	if want := gDraftComment + " Activity │" + pillCount(unresolved(d.Threads)) + "(3)"; !shown(m, want) {
 		t.Errorf("no %q in its tabs:\n%s", want, screen(m))
 	}

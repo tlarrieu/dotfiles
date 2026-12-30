@@ -130,20 +130,32 @@ func (d *detail) acknowledge(on bool) {
 	}
 }
 
-// acknowledgeTalk: space on a ticket talked about since it was done (or in
-// validation, someone else's word last): its latest comment acknowledged; a
-// mention of me on it too. Other tickets: nothing to acknowledge.
+// acknowledgeTalk: space on a ticket: the threads waiting on me, what was said
+// since it was done, a mention of me; none: those acknowledged, open again. Here
+// only, shown at once, taken back should it fail.
 func (m *model) acknowledgeTalk(r *board.Row) tea.Cmd {
-	id := r.Ticket.ID
+	id, d := r.Ticket.ID, m.tickets[r.Ticket.ID]
 	said := talkOf(r)
+	var latest ticketComment
+	for _, c := range m.newsOf(r).ticket.waiting {
+		if !c.Mine && !c.CreatedAt.Before(latest.CreatedAt) {
+			latest = c
+		}
+	}
+	if latest.ID != "" && !slices.Contains(said, latest.ID) {
+		said = append([]string{latest.ID}, said...)
+	}
 	if len(said) == 0 {
-		m.warn("%s: nothing to acknowledge", id)
-		return nil
+		return m.unacknowledgeTalk(r, d)
+	}
+	was := func() {}
+	if d != nil && latest.ID != "" {
+		was = d.acknowledge(func(c ticketComment) bool { return c.Acked || !c.CreatedAt.After(latest.CreatedAt) })
 	}
 	return m.workOn(r, func() tea.Msg {
-		for _, latest := range said {
-			if _, err := m.sh("linear_acknowledge", id, latest); err != nil {
-				return doneMsg{note: id + ": not acknowledged: " + err.Error(), failed: true}
+		for _, comment := range said {
+			if _, err := m.sh("linear_acknowledge", id, comment); err != nil {
+				return doneMsg{note: id + ": not acknowledged: " + err.Error(), failed: true, undo: was}
 			}
 		}
 		return doneMsg{note: id + ": acknowledged", rerun: []string{"linear-issues"},
@@ -155,6 +167,40 @@ func (m *model) acknowledgeTalk(r *board.Row) tea.Cmd {
 				}
 			}}
 	})
+}
+
+// unacknowledgeTalk: not the mention, answered once and for all
+func (m *model) unacknowledgeTalk(r *board.Row, d *ticketDetail) tea.Cmd {
+	id := r.Ticket.ID
+	args := []string{id}
+	if d != nil {
+		for _, c := range d.Comments {
+			if c.Acked && !c.Mine && c.ID != r.Mention {
+				args = append(args, c.ID)
+			}
+		}
+	}
+	if len(args) == 1 {
+		m.warn("%s: nothing to acknowledge", id)
+		return nil
+	}
+	was := d.acknowledge(func(ticketComment) bool { return false })
+	return m.workOn(r, func() tea.Msg {
+		if _, err := m.sh("linear_unacknowledge", args...); err != nil {
+			return doneMsg{note: id + ": still acknowledged: " + err.Error(), failed: true, undo: was}
+		}
+		return doneMsg{note: id + ": acknowledgement undone", rerun: []string{"linear-issues"}, edit: func(*board.Row) {}}
+	})
+}
+
+// acknowledge: undo: as they were
+func (d *ticketDetail) acknowledge(acked func(ticketComment) bool) (undo func()) {
+	was := d.Comments
+	d.Comments = slices.Clone(was)
+	for i, c := range was {
+		d.Comments[i].Acked = acked(c)
+	}
+	return func() { d.Comments = was }
 }
 
 // talkOf: a ticket's comments to acknowledge, their ids

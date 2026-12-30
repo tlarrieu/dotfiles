@@ -60,7 +60,7 @@ func (m *model) tabsWanted(r *board.Row) []int {
 		return append(append(out, tabMain), code()...)
 	case r.Ticket != nil:
 		talk := []int{tabMain, tabActivity}
-		if d := m.tickets[r.Ticket.ID]; r.Asks() || d != nil && ticketTalkWaits(d) {
+		if r.Asks() || m.newsOf(r).ticket.threads > 0 {
 			talk = []int{tabActivity, tabMain}
 		}
 		return append(append(out, talk...), code()...)
@@ -130,30 +130,6 @@ func talkWaits(d *detail, review bool) bool {
 	return false
 }
 
-// ticketTalkWaits: whether a ticket's discussion waits on me: an unresolved
-// thread, its last word not mine.
-func ticketTalkWaits(d *ticketDetail) bool {
-	last := map[string]ticketComment{} // by thread: its first comment's id
-	resolved := map[string]bool{}
-	for _, c := range d.Comments {
-		id := c.ID
-		if c.ParentID != "" {
-			id = c.ParentID
-		} else {
-			resolved[id] = c.ResolvedAt != nil
-		}
-		if l, ok := last[id]; !ok || !c.CreatedAt.Before(l.CreatedAt) {
-			last[id] = c
-		}
-	}
-	for id, c := range last {
-		if !resolved[id] && !c.Mine {
-			return true
-		}
-	}
-	return false
-}
-
 // tabKeys: each tab's key: the picker's digits (bépo's too), $ for the Agent
 // tab; none for the Uncommitted one. Its glyph: the digit in a circle (md has no $ circle).
 var tabKeys = map[int]pickDigitKey{
@@ -180,7 +156,7 @@ func (m *model) showTabKind(t int) {
 	if r == nil {
 		return
 	}
-	if t == tabActivity && prRow(r) && m.newsOf(r).count() > 0 {
+	if t == tabActivity && m.newsOf(r).any() {
 		shown := m.detailShown() && talkTab(m.shownTab())
 		if m.newsUp(r) != shown { // on it: the other one
 			t = tabNews

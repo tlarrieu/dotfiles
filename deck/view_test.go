@@ -337,6 +337,7 @@ func TestDraftsOnRow(t *testing.T) {
 	m, _ := demoModel(t)
 	pickKey(t, m, "pr:acme/api#4127")
 	r := m.selected()
+	quiet(m, r.Key)
 	r.Drafts, r.Comments = 2, 1
 	line := ansi.Strip(rowShown(m, r.Key))
 	if i, j := strings.Index(line, gDraftComment+" 2"), strings.Index(line, gComment+" 1"); i < 0 || j < 0 || i > j {

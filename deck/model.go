@@ -328,6 +328,7 @@ type model struct {
 	readingLogs map[string]bool
 	issues      map[string]*issueEvent
 	tickets     map[string]*ticketDetail
+	since       map[string]time.Time      // tickets' last updates, by row: a later one, their details are behind
 	projects    map[string]*projectDetail // by their rows' keys
 
 	// Why agents weren't started, read again as the board reloads and
@@ -384,7 +385,7 @@ func newModel(rows []*board.Row, status board.Status, filter string) *model {
 		drafts: map[string]promptDraft{}, pending: map[string][]pendingPrompt{},
 		requests: map[string]*agentRequest{}, left: map[string]*answering{}, answered: map[string]string{},
 		jobLogs: map[string][]logLine{}, readingLogs: map[string]bool{}, issues: map[string]*issueEvent{},
-		tickets: map[string]*ticketDetail{}, projects: map[string]*projectDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, hiddenOpen: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
+		tickets: map[string]*ticketDetail{}, since: map[string]time.Time{}, projects: map[string]*projectDetail{}, hiddenDone: map[string]int{}, hiddenTaken: map[string]int{}, hiddenOpen: map[string]int{}, seen: map[string]seenMark{}, notes: map[string]string{},
 		act: spawn, sh: helper, refresh: refreshTrackers, reload: func() tea.Msg { return nil }, login: portalLogin, where: whereTranscript, focus: focusPage, clip: copyText, exec: tea.ExecProcess,
 		readUnspawned: source.Unspawned, dismiss: source.DismissUnspawned,
 	}
@@ -415,6 +416,12 @@ func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
 			if d := m.diffs[pendingKey(r.Dir)]; ok && d != nil {
 				d.stale()
 			}
+		}
+		if r.Ticket != nil && r.Since.After(m.since[r.Key]) {
+			if d := m.tickets[r.Ticket.ID]; d != nil && !m.since[r.Key].IsZero() {
+				d.stale()
+			}
+			m.since[r.Key] = r.Since
 		}
 		seen[r.Key] = s
 	}
@@ -1016,7 +1023,7 @@ func (m *model) edit(k string, r *board.Row) tea.Cmd {
 			return m.snooze(r)
 		}
 		return m.archive(r)
-	case k == " " && prRow(r) && m.isNew(r): // first: what's to acknowledge, the next one
+	case k == " " && newsRow(r) && m.isNew(r): // first: what's to acknowledge, the next one
 		m.markSeen(r)
 	case k == " " && len(r.ToEnable) > 0:
 		return m.handled(r)

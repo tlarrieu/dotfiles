@@ -137,6 +137,9 @@ var native = map[string]func(a args) (string, error){
 	"linear_members":        func(a args) (string, error) { return linear.Members(a.ctx, a.at(0)) },
 	"linear_states":         func(a args) (string, error) { return linear.States(a.ctx, a.at(0)) },
 	"linear_acknowledge":    func(a args) (string, error) { return "", linear.Acknowledge(a.at(0), a.at(1)) },
+	"linear_unacknowledge": func(a args) (string, error) {
+		return "", linear.Unacknowledge(a.at(0), a.list[min(1, len(a.list)):]...)
+	},
 	// The agents (deck/agents)
 	"agent_prompt": func(a args) (string, error) { // its text, then images
 		return "", wire.Do(wire.Request{Do: "prompt", Agent: a.at(0), Prompt: a.at(1), Images: a.list[min(2, len(a.list)):]})

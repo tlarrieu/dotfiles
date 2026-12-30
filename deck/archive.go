@@ -480,7 +480,11 @@ func (m *model) comeBack() bool {
 		}
 		for _, r := range m.rows {
 			if at, told := toldAt(rowActivity(r)); told && archiveKey(r) == key {
-				m.seen[r.Key] = seenMark{m.seen[r.Key].at, fmt.Sprint(at - 1)}
+				back := fmt.Sprint(at - 1)
+				if r.Ticket != nil {
+					back = backSig
+				}
+				m.seen[r.Key] = seenMark{m.seen[r.Key].at, back}
 				m.saveSeen()
 			}
 		}

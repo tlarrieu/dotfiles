@@ -66,6 +66,7 @@ type ticketComment struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 	ResolvedAt *time.Time `json:"resolvedAt"` // its thread's first comment's
 	Mine       bool
+	Acked      bool // or one after it: space
 }
 
 // ticketEvent: a change made to a ticket. Said: words and values in turn
@@ -75,6 +76,7 @@ type ticketEvent struct {
 	Kind, By string
 	At       time.Time
 	Said     []string
+	Mine     bool
 }
 
 const ticketFresh = 2 * time.Minute
@@ -137,6 +139,10 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 	if d != nil && d.has() {
 		talk += pillCount(len(d.Comments))
 	}
+	told := m.newsOf(r).count()
+	if told > 0 {
+		talk = gUnseen + " " + talk
+	}
 	return m.pane(r, []paneTab{
 		{tabMain, "Ticket", lines(tabMain, func() []string { return ticketTab(r, d, width, m.now, m.spin.View()) }), true},
 		{tabActivity, talk, func() []string {
@@ -146,6 +152,9 @@ func (m *model) ticketPane(r *board.Row, width, height int) string {
 			return m.tabStops(r.Key, tabActivity, width, func() ([]string, []stop) {
 				return ticketTalkStops(d, r.Ticket.PRs, r.URL, width, m.now, m.spin.View(), m.lookSince)
 			})
+		}, false},
+		{tabNews, "News" + pillCount(told), func() []string {
+			return m.tabStops(r.Key, tabNews, width, func() ([]string, []stop) { return m.newsStops(r, width) })
 		}, false},
 	}, width, height)
 }
@@ -393,7 +402,7 @@ func ticketTalkStops(d *ticketDetail, prs map[string]string, page string, width 
 				lines[0] += dim.Render(", ") + style.Render(said)
 			}
 		}
-		lines[0] = cut(lines[0]+newSince(c.CreatedAt, seen, c.Mine), inner)
+		lines[0] = cut(ackedHead(lines[0], c.Acked && !c.Mine, inner)+newSince(c.CreatedAt, seen, c.Mine), inner)
 		if len(lines) > 1 { // its head ruled off, as a review thread's
 			lines = slices.Insert(lines, 1, cardRule)
 		}

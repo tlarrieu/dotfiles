@@ -410,10 +410,10 @@ func demoTickets(now time.Time) map[string]*ticketDetail {
 	urgent.Issue.CreatedBy, urgent.Issue.CreatedAt = "Carol", now.Add(-26*time.Hour)
 	urgent.States = map[string]string{"Backlog": "backlog", "Triage": "triage"}
 	urgent.History = []ticketEvent{
-		{"priority_change", "Dave", now.Add(-3 * time.Hour), []string{"Changed priority from ", "Medium", " to ", "Urgent", ""}},
-		{"label_change", "Dave", now.Add(-3*time.Hour + time.Minute), []string{"Added label ", "Bug", ""}},
-		{"relation_change", "Dave", now.Add(-3*time.Hour + 2*time.Minute), []string{"Marked it as blocked by ", "INV-30", ""}},
-		{"status_change", "Erin", now.Add(-20 * time.Minute), []string{"Moved from ", "Backlog", " to ", "Triage", ""}},
+		{"priority_change", "Dave", now.Add(-3 * time.Hour), []string{"Changed priority from ", "Medium", " to ", "Urgent", ""}, false},
+		{"label_change", "Dave", now.Add(-3*time.Hour + time.Minute), []string{"Added label ", "Bug", ""}, false},
+		{"relation_change", "Dave", now.Add(-3*time.Hour + 2*time.Minute), []string{"Marked it as blocked by ", "INV-30", ""}, false},
+		{"status_change", "Erin", now.Add(-20 * time.Minute), []string{"Moved from ", "Backlog", " to ", "Triage", ""}, false},
 	}
 	review := &ticketDetail{fetched: fetched{static: true}}
 	review.Issue.Description = "Totals round half up, they should round half to even."

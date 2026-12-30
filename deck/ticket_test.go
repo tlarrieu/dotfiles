@@ -34,7 +34,7 @@ func TestTicketTab(t *testing.T) {
 	}
 	wantIn(t, view, "Ticket", "triage", "Invoicing", "due ", "in the current cycle",
 		"blocked by INV-30", "Credit notes can't take a total below zero", "Money::RoundingError", "clamp the total",
-		"Activity │ "+pickDigits[1].glyph)
+		"News │ "+pickDigits[0].glyph)
 	if strings.Contains(view, "Checks") || strings.Contains(view, "Agent") {
 		t.Error("other tabs on a ticket with no agent")
 	}
@@ -134,7 +134,7 @@ func TestFetchTicket(t *testing.T) {
 		t.Fatalf("called: %q", s.called)
 	}
 	view := screen(m)
-	wantIn(t, view, "Fresh words", "blocks INV-50", "Activity │ "+pickDigits[0].glyph)
+	wantIn(t, view, "Fresh words", "blocks INV-50", "News │ "+pickDigits[0].glyph)
 	press(m, "ctrl+tab")
 	if view := screen(m); !strings.Contains(view, "Dave") || !strings.Contains(view, "on it?") {
 		t.Errorf("no comment on its Activity tab:\n%s", view)
@@ -319,7 +319,7 @@ func TestTicketTabsCycle(t *testing.T) {
 		press(m, "ctrl+tab")
 		got = append(got, m.shownTab())
 	}
-	if got[0] != tabActivity || got[1] != tabAgent || got[2] != tabMain {
+	if got[0] != tabNews || got[1] != tabAgent || got[2] != tabMain {
 		t.Errorf("ctrl+tab: tabs %v", got)
 	}
 	press(m, "ctrl+shift+tab")
@@ -586,22 +586,22 @@ func TestTicketEvents(t *testing.T) {
 	said.Author.Name = "Bea"
 	d.Comments = []ticketComment{said}
 	move := func(at int, from, to string) ticketEvent {
-		return ticketEvent{"status_change", "Bea", ago(at), []string{"Moved from ", from, " to ", to, ""}}
+		return ticketEvent{"status_change", "Bea", ago(at), []string{"Moved from ", from, " to ", to, ""}, false}
 	}
 	d.History = []ticketEvent{
-		{"description_update", "Ada", ago(300), []string{"Updated the description"}},
-		{"description_update", "Ada", ago(299), []string{"Updated the description"}},
-		{"relation_change", "Ada", ago(298), []string{"Added related issue ", "INV-3", ""}},
-		{"relation_change", "Ada", ago(297), []string{"Added related issue ", "INV-4", ""}},
-		{"relation_change", "Ada", ago(297), []string{"Added related issue ", "INV-5", ""}},
-		{"relation_change", "Ada", ago(297), []string{"Marked it as blocked by ", "INV-2", ""}},
+		{"description_update", "Ada", ago(300), []string{"Updated the description"}, false},
+		{"description_update", "Ada", ago(299), []string{"Updated the description"}, false},
+		{"relation_change", "Ada", ago(298), []string{"Added related issue ", "INV-3", ""}, false},
+		{"relation_change", "Ada", ago(297), []string{"Added related issue ", "INV-4", ""}, false},
+		{"relation_change", "Ada", ago(297), []string{"Added related issue ", "INV-5", ""}, false},
+		{"relation_change", "Ada", ago(297), []string{"Marked it as blocked by ", "INV-2", ""}, false},
 		move(190, "Todo", "In  Progress"), move(189, "In Progress", "Todo"),
-		{"relation_change", "", ago(188), []string{"Blocking issue ", "INV-2", " was resolved"}},
+		{"relation_change", "", ago(188), []string{"Blocking issue ", "INV-2", " was resolved"}, false},
 		move(125, "Todo", "In Progress"), move(124, "In Progress", "Blocked"), move(123, "Blocked", "In Review"),
-		{"label_change", "Bea", ago(62), []string{"Added label ", "TLS-1", ""}},
-		{"attachment_added", "Bea", ago(61), []string{"Linked ", "Fix it", ""}},
-		{"attachment_added", "Bea", ago(61), []string{"Linked ", "Notes", ""}},
-		{"priority_change", "Bea", ago(60), []string{"Changed priority from ", "No priority", " to ", "High", ""}},
+		{"label_change", "Bea", ago(62), []string{"Added label ", "TLS-1", ""}, false},
+		{"attachment_added", "Bea", ago(61), []string{"Linked ", "Fix it", ""}, false},
+		{"attachment_added", "Bea", ago(61), []string{"Linked ", "Notes", ""}, false},
+		{"priority_change", "Bea", ago(60), []string{"Changed priority from ", "No priority", " to ", "High", ""}, false},
 	}
 	lines, stops := ticketTalkStops(d, map[string]string{"acme/api#7": "MERGED"}, "https://linear.app/acme/issue/INV-1/a-title", 80, now, "", time.Time{})
 	v := plainText(lines)

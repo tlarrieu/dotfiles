@@ -102,6 +102,46 @@ func TestIssueTold(t *testing.T) {
 	}
 }
 
+// One acknowledged: those before it too, until it no longer is
+func TestIssueAcked(t *testing.T) {
+	world(t)
+	acked := func() (ids string) {
+		out, err := linear.Issue(context.Background(), "INV-1")
+		var d struct {
+			Comments []struct {
+				ID    string
+				Acked bool
+			}
+		}
+		if err != nil || json.Unmarshal([]byte(out), &d) != nil || len(d.Comments) != 3 {
+			t.Fatalf("%v %s", err, out)
+		}
+		for _, c := range d.Comments {
+			if c.Acked {
+				ids += c.ID + " "
+			}
+		}
+		return ids
+	}
+	if got := acked(); got != "" {
+		t.Errorf("none: %q", got)
+	}
+	for _, id := range []string{"INV-1", "INV-2"} {
+		if err := linear.Acknowledge(id, map[string]string{"INV-1": "c2", "INV-2": "c3"}[id]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := acked(); got != "c1 c2 " {
+		t.Errorf("up to c2: %q", got)
+	}
+	if err := linear.Unacknowledge("INV-1", "c1", "c2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := acked(); got != "" {
+		t.Errorf("undone: %q", got)
+	}
+}
+
 // The oldest first, their values apart from their words
 func TestHistory(t *testing.T) {
 	db, _ := world(t)
@@ -113,6 +153,7 @@ func TestHistory(t *testing.T) {
 			History  []struct {
 				Kind, By, At string
 				Said         []string
+				Mine         bool
 			}
 		}
 		if err != nil || json.Unmarshal([]byte(out), &d) != nil || len(d.Comments) != 3 || d.States["In review"] != "started" {
@@ -120,7 +161,11 @@ func TestHistory(t *testing.T) {
 		}
 		var lines []string
 		for _, e := range d.History {
-			lines = append(lines, e.At[:10]+" "+e.Kind+" "+e.By+": "+strings.Join(e.Said, "|"))
+			mine := ""
+			if e.Mine {
+				mine = " (mine)"
+			}
+			lines = append(lines, e.At[:10]+" "+e.Kind+" "+e.By+mine+": "+strings.Join(e.Said, "|"))
 		}
 		return strings.Join(lines, "\n")
 	}
@@ -133,6 +178,10 @@ func TestHistory(t *testing.T) {
 2026-12-05 relation_change : Blocking issue |INV-2| was resolved`
 	if got := history(); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	db["me"].(obj)["id"] = "u2"
+	if got := history(); strings.Count(got, "Ada (mine): ") != 4 || strings.Count(got, "(mine)") != 4 {
+		t.Errorf("Ada's, not mine:\n%s", got)
 	}
 	db["down"] = []string{"QueryIssueActivity"}
 	if got := history(); got != "" {

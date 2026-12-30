@@ -20,7 +20,7 @@ func TestMentioned(t *testing.T) {
 		pickKey(t, m, key)
 		r := m.selected()
 		r.Mention = "c9"
-		if m.landTab(r) != tabActivity {
+		if !talkTab(m.landTab(r)) {
 			t.Errorf("%s: lands on %d", key, m.landTab(r))
 		}
 		if !strings.Contains(indicators(r, false, noEgg, false, false, false, nil, 0), gMention) {

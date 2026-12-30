@@ -11,8 +11,7 @@ import (
 	"deck/board"
 )
 
-// Activity since I last looked, but mine: marked until the row's looked at,
-// its details shown
+// Said since on a ticket, but mine: marked until space, looked at or not
 func TestSeen(t *testing.T) {
 	m, _ := demoModel(t)
 	resize(m, splitMin-1, 30)
@@ -34,8 +33,8 @@ func TestSeen(t *testing.T) {
 	m.now = m.now.Add(2 * time.Minute)
 	m.cursor = at
 	press(m, "tab")
-	if strings.Contains(row(), gUnseen) {
-		t.Errorf("looked at, marked: %q", row())
+	if !strings.Contains(row(), gUnseen) {
+		t.Errorf("looked at, not marked: %q", row())
 	}
 	talk := plainText(ticketTalk(d, 70, m.now, "", m.lookSince))
 	if strings.Count(talk, "· new") != 1 || !strings.Contains(talk[strings.Index(talk, "· new"):], "Any news?") {
@@ -45,9 +44,10 @@ func TestSeen(t *testing.T) {
 	if talk := plainText(ticketTalk(d, 70, m.now, "", m.lookSince)); strings.Contains(talk, "· new") {
 		t.Errorf("mine marked new:\n%s", talk)
 	}
-	press(m, "j")
+	d.Comments[len(d.Comments)-1].Mine = false
+	press(m, " ")
 	if strings.Contains(row(), gUnseen) {
-		t.Errorf("left, marked: %q", row())
+		t.Errorf("space, marked: %q", row())
 	}
 }
 

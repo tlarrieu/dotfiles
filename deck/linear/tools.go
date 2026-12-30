@@ -74,16 +74,18 @@ const toolsJS = `
   // mention them, of the ticket's team or not (see deck's mentionsFor). Those
   // known (see usersFile) not asked again; those asked told back (found), to
   // keep. mine: deck lands on what waits on me
-  const authored = async (comments, me, known) => {
+  // heard: those I acknowledged, each with all said before it
+  const authored = async (comments, me, known, heard = []) => {
+    const until = Math.max(...comments.filter(c => heard.includes(c.id)).map(c => Date.parse(c.createdAt)));
     const ids = [...new Set(comments.filter(c => c.author.type === 'User').map(c => c.author.id))].filter(id => !(id in known));
     const users = await retrieve('User', ids, {displayName: true}).catch(() => []);
     const found = Object.fromEntries(users.filter(u => u.displayName).map(u => [u.id, u.displayName]));
     const names = {...known, ...found};
-    return {found, comments: comments.map(c => ({...c, mine: !!me && c.author.id === me.id, author: {...c.author, displayName: names[c.author.id] || null}}))};
+    return {found, comments: comments.map(c => ({...c, mine: !!me && c.author.id === me.id, acked: Date.parse(c.createdAt) <= until, author: {...c.author, displayName: names[c.author.id] || null}}))};
   };
   // A ticket's changes, the latest 100, the oldest first. said: words and
   // values in turn, the values there tagged (<user id="…" label="Ada" />) or
-  // quoted. by: '' for what no one did
+  // quoted. by: '' for what no one did; by's id beside it, to tell mine
   const historyOf = async id => eventsOf(await ask('QueryIssueActivity', {issues: [{id}], include: ['history'], limit: 100}));
   const eventsOf = r => {
     const {timeline} = r.results ? r.results[0] : r; // (one asked: not in a list)
@@ -97,7 +99,7 @@ const toolsJS = `
         .replace(/^Changed status from /, 'Moved from ');
       const said = e.actor && text === 'Assigned it to ' + e.actor ? 'Self-assigned it' : tag.test(text) ? untagged(text, '\x01') : text.replace(/"([^]+?)"(?= to "|$)/g, '\x01$1\x01');
       tag.lastIndex = 0;
-      return {kind: e.type, at: e.at, by: / was resolved$/.test(text) ? '' : untagged(e.actor || '') || 'someone', said: said.split('\x01')};
+      return {kind: e.type, at: e.at, byId: ((e.actor || '').match(/^<user id="([^"]*)"/) || [])[1], by: / was resolved$/.test(text) ? '' : untagged(e.actor || '') || 'someone', said: said.split('\x01')};
     }).reverse();
   };
   // Those of my inbox since (a date) telling a mention, the latest first; one

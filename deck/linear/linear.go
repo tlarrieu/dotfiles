@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"deck/clean"
@@ -83,10 +84,11 @@ func ackedFile() string { return filepath.Join(source.StateHome(), "linear", "is
 // can't be told
 func Issue(ctx context.Context, id string) (string, error) {
 	out, err := JS(ctx, `async () => {
-    const id = `+jq.Lit(id)+`, known = `+usersKnown()+`;
+    const id = `+jq.Lit(id)+`, known = `+usersKnown()+`, heard = `+jq.Lit(heard(id))+`;
     const [told, talk, me, history] = await Promise.all([issue(id, {...LINKS, ...STATES, ...RELATIONS, description: true}),
       commentsOf([id]), whoami().catch(() => null), historyOf(id).catch(() => [])]);
-    return {issue: {...told, states: undefined}, states: told.states, history, ...await authored((talk[told.id] || []).slice(-20), me, known)};
+    return {issue: {...told, states: undefined}, states: told.states, history: history.map(e => ({...e, mine: !!me && e.byId === me.id})),
+      ...await authored((talk[told.id] || []).slice(-20), me, known, heard)};
   }`)
 	return usersKept(out, err)
 }
@@ -329,6 +331,34 @@ func States(ctx context.Context, name string) (string, error) {
       .sort((a, b) => types.indexOf(a.stateType) - types.indexOf(b.stateType) || started(a.name) - started(b.name))
       .map(s => [s.id, s.name, s.stateType].join('\t')).join('\n'); // (a string: printed as it is)
   }`)
+}
+
+// heard: the comments acknowledged on ticket id
+func heard(id string) []any {
+	out := []any{}
+	data, _ := os.ReadFile(ackedFile())
+	for _, l := range strings.Split(string(data), "\n") {
+		if of, comment, ok := strings.Cut(l, "\t"); ok && of == id {
+			out = append(out, comment)
+		}
+	}
+	return out
+}
+
+// Unacknowledge: comments, acknowledged on ticket id, no more
+func Unacknowledge(id string, comments ...string) error {
+	file := ackedFile()
+	return files.Locked(file+".lock", func() error {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		lines := slices.DeleteFunc(strings.SplitAfter(string(data), "\n"), func(l string) bool {
+			of, comment, _ := strings.Cut(strings.TrimSuffix(l, "\n"), "\t")
+			return of == id && slices.Contains(comments, comment)
+		})
+		return files.Write(file, []byte(strings.Join(lines, "")), 0o644)
+	})
 }
 
 // Acknowledge: up to comment; the latest 200 kept

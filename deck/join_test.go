@@ -64,7 +64,12 @@ func TestTwinMarks(t *testing.T) {
 
 	m.cursor = 1
 	m.look()
-	if same("looked at"); m.unseen(own) {
+	if same("looked at", gUnseen); !m.unseen(own) {
+		t.Error("looked at: seen")
+	}
+
+	press(m, " ")
+	if same("space"); m.unseen(own) {
 		t.Error("seen on its other row, new still")
 	}
 

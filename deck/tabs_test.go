@@ -87,13 +87,15 @@ func TestTabOrder(t *testing.T) {
 	check("a ticket", tk, []int{C, D}, C)
 	asked := ticketComment{ID: "c1"}
 	answer := ticketComment{ID: "c2", ParentID: "c1", Mine: true, CreatedAt: asked.CreatedAt.Add(1)}
-	m.tickets["T-1"] = &ticketDetail{Comments: []ticketComment{asked}}
-	check("a ticket, a comment waiting", tk, []int{D, C}, D)
-	m.tickets["T-1"] = &ticketDetail{Comments: []ticketComment{asked, answer}}
+	m.tickets["T-1"] = &ticketDetail{fetched: fetched{static: true}, Comments: []ticketComment{asked}}
+	check("someone's ticket, a comment", tk, []int{C, D}, C)
+	tk.Ticket.Assignee = "me"
+	check("a ticket, a comment waiting", tk, []int{N, C}, N)
+	m.tickets["T-1"] = &ticketDetail{fetched: fetched{static: true}, Comments: []ticketComment{asked, answer}}
 	check("a ticket, answered", tk, []int{C, D}, C)
 	now := asked.CreatedAt
 	asked.ResolvedAt = &now
-	m.tickets["T-1"] = &ticketDetail{Comments: []ticketComment{asked}}
+	m.tickets["T-1"] = &ticketDetail{fetched: fetched{static: true}, Comments: []ticketComment{asked}}
 	check("a ticket, resolved", tk, []int{C, D}, C)
 	tk.Session = "1"
 	check("a ticket, its agent at work", tk, []int{A, C, D}, A)
