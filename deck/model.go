@@ -161,6 +161,8 @@ type model struct {
 	// warm-up), shown under the view's rows, in the bar once closed; told
 	// once over
 	poolDoing string
+	// The agents ctrl+b starts, not listed yet, by checkout
+	coming map[string]*coming
 	// When each checkout was last pushed by p
 	pushedAt map[string]time.Time
 	// The projects' view's changes saved, shown on their rows until
@@ -412,7 +414,7 @@ func sig(r *board.Row) string {
 }
 
 func (m *model) setRows(rows []*board.Row, status board.Status, flash bool) {
-	rows = board.Headed(m.withLingers(rows), status.Spaces)
+	rows = board.Headed(m.withComing(m.withLingers(rows)), status.Spaces)
 	seen := map[string]string{}
 	for _, r := range rows {
 		s := sig(r)
@@ -580,6 +582,9 @@ func (m *model) listFrom(hold bool, sec string) {
 		// Its work a pull request now: its one row left is there
 		if r.Twin != nil && !slices.ContainsFunc(m.rows, func(x *board.Row) bool { return x.Key == keep }) {
 			keep = r.Twin.Key
+		}
+		if there := m.cameOf(r); there != nil {
+			keep = there.Key
 		}
 	}
 	typed := parseTerms(m.filter.Value())
@@ -1309,10 +1314,10 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case toPushMsg:
 		m.gotToPush(msg)
-	case projectAtMsg:
-		return m, m.gotProjectAt(msg)
 	case projectReadyMsg:
-		m.gotProjectReady(msg)
+		return m, m.gotProjectReady(msg)
+	case projectSpawnedMsg:
+		m.gotProjectSpawned(msg)
 	case poolMsg, poolSizeMsg, poolDoneMsg:
 		return m, m.poolUpdate(msg)
 	case tea.WindowSizeMsg:
@@ -1327,6 +1332,7 @@ func (m *model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case clockMsg:
 		m.now = time.Time(msg)
 		m.runLingers()
+		m.dropComing()
 		m.snoozeOver()
 		m.flushSeen()
 		m.flushLevels()

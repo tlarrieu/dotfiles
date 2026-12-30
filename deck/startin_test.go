@@ -1,11 +1,17 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"deck/board"
 )
 
 func startModel(t *testing.T) (*model, *stubs, string) {
@@ -56,17 +62,24 @@ func TestStartInProject(t *testing.T) {
 				t.Fatalf("listed:\n%s", v)
 			}
 			press(m, "enter")
+			if m.ask == nil || m.confirm != nil || s.times("work_to_default") != 0 {
+				t.Fatalf("no prompt, or switched before it's sent: %q", s.called)
+			}
+			press(m, "g", "o", "enter")
 			if (m.confirm != nil) != c.asked {
 				t.Fatalf("asked: %v", m.confirm)
 			}
 			if c.asked {
 				wantIn(t, screen(m), "on wip, not master", "2 files")
-				press(m, "y")
+				if s.spawned() != "" {
+					t.Fatal("started unasked")
+				}
+				press(m, "n")
+				if s.spawned() != "" || len(m.coming) != 0 || len(m.leftTexts) != 1 {
+					t.Errorf("no: ran %q, its row %v, its prompt kept %v", s.ran, m.coming, m.leftTexts)
+				}
+				press(m, "ctrl+b", "enter", "enter", "y")
 			}
-			if m.ask == nil || s.times("work_to_default") != 0 {
-				t.Fatalf("no prompt, or switched before it's sent: %q", s.called)
-			}
-			press(m, "g", "o", "enter")
 			if got := s.times("work_to_default " + dir); (got == 1) != c.toDefault {
 				t.Errorf("to master: %d times", got)
 			}
@@ -133,5 +146,90 @@ func TestStartInProjectOrder(t *testing.T) {
 	press(m, "2")
 	if m.picker != nil || m.ask == nil || s.lastOf("work_checkout") != "work_checkout "+dir {
 		t.Errorf("ran %q", s.called)
+	}
+}
+
+// Its row at once, whatever the wait for origin, till its agent's own
+func TestStartInProjectRow(t *testing.T) {
+	m, s, dir := startModel(t)
+	key := comingKey + dir
+	rows := slices.Clone(m.rows)
+	sent := func() tea.Cmd {
+		t.Helper()
+		s.replies["work_checkout"] = checkout("master", 0)
+		press(m, "ctrl+b", "enter")
+		if m.ask == nil {
+			t.Fatal("no prompt")
+		}
+		submit := m.ask.submit
+		m.ask = nil
+		return submit("Fix the feed\nand more")
+	}
+	there := func(when string, want bool) {
+		t.Helper()
+		if r := m.selected(); (r != nil && r.Key == key) != want || (m.visibleAt(key) >= 0) != want {
+			t.Fatalf("%s: on %s, its row at %d", when, r.Key, m.visibleAt(key))
+		}
+	}
+
+	ready := sent()
+	there("sent", true)
+	if m.eggFor(m.selected()) != eggSpawning || s.spawned() != "" {
+		t.Errorf("no egg, or spawned already: %q", s.ran)
+	}
+	wantIn(t, screen(m), "Fix the feed", "and more")
+	m.setRows(slices.Clone(rows), m.status, true)
+	there("reloaded", true)
+
+	pick(t, m, "web")
+	press(m, "ctrl+b", "enter")
+	there("picked again", true)
+	if m.ask != nil {
+		t.Fatal("picked again: a second one")
+	}
+
+	m.Update(ready())
+	m.Update(projectSpawnedMsg{dir: dir})
+	there("spawned", true)
+	real := &board.Row{Key: "agent:77", Group: board.Mine, Stage: board.StAgent, Project: "blog", Title: "Feed", Agent: "running", Session: "77", Dir: dir}
+	m.setRows(append(slices.Clone(rows), real), m.status, true)
+	there("listed", false)
+	if m.selected() != real || len(m.coming)+len(m.spawns)+len(m.spawnPrompts) != 0 {
+		t.Errorf("listed: on %s, left %v %v", m.selected().Key, m.coming, m.spawns)
+	}
+
+	m.setRows(slices.Clone(rows), m.status, true)
+	ready = sent()
+	s.replies["work_to_default"] = "!no such branch"
+	m.Update(ready())
+	there("not switched", false)
+	s.replies["work_to_default"] = ""
+	ready = sent()
+	m.Update(ready())
+	m.Update(projectSpawnedMsg{dir: dir, err: errors.New("exit status 1")})
+	there("not spawned", false)
+
+	m.Update(sent()())
+	m.Update(projectSpawnedMsg{dir: dir})
+	m.Update(clockMsg(m.now.Add(showWait / 2)))
+	there("not listed yet", true)
+	m.Update(clockMsg(m.now.Add(showWait)))
+	there("never listed", false)
+}
+
+// The prompt doesn't wait for git
+func TestStartInProjectAtOnce(t *testing.T) {
+	m, _, _ := startModel(t)
+	sh, held := m.sh, make(chan struct{})
+	defer close(held)
+	m.sh = func(fn string, args ...string) (string, error) {
+		if fn == "work_checkout" {
+			<-held
+		}
+		return sh(fn, args...)
+	}
+	m.pickProject()
+	if m.picker.onDone(m.picker.items[:1]); m.ask == nil {
+		t.Error("no prompt yet")
 	}
 }

@@ -32,6 +32,7 @@ type confirm struct {
 	most  int    // columns; 0: 70
 	yes   string // asked as a question; "": nothing asked, any key closes it
 	onYes func() tea.Cmd
+	onNo  func() // nil: nothing to undo
 	or    []confirmOr
 }
 
@@ -1058,6 +1059,9 @@ func (m *model) confirmKey(msg tea.KeyMsg) tea.Cmd {
 		return c.onYes()
 	case "n", "esc", "q":
 		m.confirm = nil
+		if c.onNo != nil {
+			c.onNo()
+		}
 	default:
 		for _, o := range c.or {
 			if msg.String() == o.key {
