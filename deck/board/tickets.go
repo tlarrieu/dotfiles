@@ -87,7 +87,8 @@ var linkRank = map[Group]int{Iterate: 0, Mine: 1, Review: 2, Shipping: 3}
 // tickets: each goes with (listed over: join) the pull request Linear links it
 // to (one Linear doesn't know yet, or no pull request: whose branch or title
 // names it), the least far along; on another row in each other section with some
-// (twin), on the Bench too while one more is coming (underway); else under its
+// (twin), on the Bench too while one more is coming (underway), in the inbox
+// too for those there to tell where it stands (pulls); else under its
 // parent ticket (flat, under its topmost one); else in Plan. A merged one's: as
 // faded as it while it deploys, then on its own at the top, to mark done
 func (b *builder) tickets() {
@@ -178,6 +179,15 @@ func (b *builder) tickets() {
 				b.twin(of, rec, TwinKey(id)+":"+twinParts[r.section()], r.Joined)
 			}
 		}
+		if pulls := b.pulls(rec); of.reviewed() && len(pulls) > 0 { // none at work there: not on the Bench with it
+			key := TwinKey(id) + ":" + twinParts[section{Review, false}]
+			at := slices.IndexFunc(b.rows, func(r *Row) bool { return r.Key == key })
+			if at < 0 {
+				at = len(b.rows)
+				b.twin(of, rec, key, nil)
+			}
+			b.addPulls(b.rows[at], pulls)
+		}
 	}
 	for _, rec := range roots {
 		id := strings.ToUpper(rec.Get("id"))
@@ -226,13 +236,20 @@ type section struct {
 
 func (r *Row) section() section { return section{r.Group, r.started()} }
 
-// twin: of's other row, with the pull request p. Never needing me: of
-// does, for all of them
+// reviewed: a ticket under a review on the Bench
+func (r *Row) reviewed() bool { return r.Child && r.Parent != nil && r.Parent.started() }
+
+// twin: of's other row, with the pull request p (nil: on its own, in the
+// inbox). Never needing me: of does, for all of them
 func (b *builder) twin(of *Row, rec source.Record, key string, p *Row) {
 	t := *of.Ticket
-	r := ticketRow(key, p.Group, &t, rec)
-	r.Twin, r.Child, r.Parent, r.Stage, r.Home, r.Italic = of, true, p, p.Stage, of.Home, of.Italic
-	Tag(r, ":linear", ":"+t.Type, t.State, t.Team, t.Project, strings.Join(t.Labels, " "), p.Label())
+	group, stage, label := Review, StReview, ""
+	if p != nil {
+		group, stage, label = p.Group, p.Stage, p.Label()
+	}
+	r := ticketRow(key, group, &t, rec)
+	r.Twin, r.Child, r.Parent, r.Stage, r.Home, r.Italic = of, p != nil, p, stage, of.Home, of.Italic
+	Tag(r, ":linear", ":"+t.Type, t.State, t.Team, t.Project, strings.Join(t.Labels, " "), label)
 	b.add(r, p)
 }
 
@@ -452,27 +469,35 @@ func (b *builder) ticket(rec source.Record, parent int, sub bool, mine int) int 
 		b.places[key] = places
 		b.addPlaces(r, key)
 	}
-	b.addPulls(r, rec)
+	if !r.reviewed() { // else on its other row
+		b.addPulls(r, b.pulls(rec))
+	}
 	return at
 }
 
-// addPulls: the pull requests of a ticket not mine, mentioning me or that I'm
-// on duty for: rows under it, those closed too, telling where it stands. Never needing me
-func (b *builder) addPulls(of *Row, rec source.Record) {
-	var pulls []struct {
-		PR, State, Title, Author string
-		Add, Del                 int
-		At                       int64
-	}
+type pull struct {
+	PR, State, Title, Author string
+	Add, Del                 int
+	At                       int64
+}
+
+// pulls: the pull requests of a ticket not mine, mentioning me or that I'm on
+// duty for, those closed too, but those with a row already
+func (b *builder) pulls(rec source.Record) []pull {
+	var pulls []pull
 	if json.Unmarshal([]byte(rec.Get("pulls")), &pulls) != nil { // -: none
-		return
+		return nil
 	}
+	return slices.DeleteFunc(pulls, func(p pull) bool {
+		return slices.ContainsFunc(b.rows, func(r *Row) bool { return r.Key == "pr:"+p.PR })
+	})
+}
+
+// addPulls: rows under it, telling where it stands. Never needing me
+func (b *builder) addPulls(of *Row, pulls []pull) {
 	for _, p := range pulls {
 		repo, number, _ := strings.Cut(p.PR, "#")
 		key := "pr:" + p.PR
-		if slices.ContainsFunc(b.rows, func(r *Row) bool { return r.Key == key }) {
-			continue
-		}
 		r := &Row{Key: key, Group: Review, Stage: StReview, Child: true, Parent: of, Repo: repo, Number: num(number), Title: p.Title,
 			Author: p.Author, Creator: p.Author, Bot: b.isBot(p.Author), Review: p.State, Since: time.Unix(p.At, 0), Sized: true,
 			Add: p.Add, Del: p.Del, URL: "https://github.com/" + repo + "/pull/" + number, Task: "review"}

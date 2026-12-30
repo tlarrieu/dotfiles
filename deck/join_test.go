@@ -236,3 +236,86 @@ func TestLead(t *testing.T) {
 		t.Errorf("its changes told on: %v", at)
 	}
 }
+
+// A review's ticket, its sub-issue under it: all on the Bench once an agent is
+// on that review
+func TestSubIssueFollows(t *testing.T) {
+	m, _ := demoModel(t)
+	review := &board.Row{Key: "pr:1", Group: board.Review, Repo: "acme/api", Number: 1, Title: "open"}
+	review.Joined = review
+	under := func(p *board.Row, id string) *board.Row {
+		return &board.Row{Key: "linear:" + id, Group: board.Review, Child: true, Parent: p, Title: id, Ticket: &board.Ticket{ID: id, Type: "started"}}
+	}
+	ticket := under(review, "X-1")
+	sub := under(ticket, "X-2")
+	m.rows = []*board.Row{ticket, sub, review, {Key: "pr:3", Group: board.Review, Repo: "acme/api", Number: 3, Title: "other"}}
+	for agent, want := range map[string]board.Group{"": board.Plan, "running": board.Mine} {
+		review.Agent = agent
+		m.refilter()
+		for _, r := range []*board.Row{review, ticket, sub} {
+			if got := sectionOf(r); got != want {
+				t.Errorf("agent %q: %s in %s, want %s", agent, r.Key, groupNames[got], groupNames[want])
+			}
+		}
+		if at := m.visibleAt(sub.Key); at < 1 || m.visible[at-1] != ticket {
+			t.Errorf("agent %q: not right after its ticket", agent)
+		}
+	}
+}
+
+// A done ticket on the Bench with a review, its merged pull requests under its
+// other row in the inbox: archived from there, or with the ticket
+func TestTwinAlone(t *testing.T) {
+	m, _ := demoModel(t)
+	resize(m, 160, 50)
+	ticket := &board.Ticket{ID: "X-1", Type: "completed"}
+	review := &board.Row{Key: "pr:1", Group: board.Review, Repo: "acme/api", Number: 1, Title: "open", Agent: "running", Session: "s9"}
+	review.Joined = review
+	own := &board.Row{Key: "linear:X-1", Group: board.Review, Child: true, Parent: review, Title: "ticket", Ticket: ticket}
+	twin := &board.Row{Key: board.TwinKey("X-1") + ":reviews", Group: board.Review, Title: "ticket", Ticket: ticket, Twin: own}
+	merged := func(n int) *board.Row {
+		return &board.Row{Key: "pr:acme/api#" + itoa(n), Group: board.Review, Child: true, Parent: twin, Repo: "acme/api", Number: n, Title: "merged", Review: "MERGED"}
+	}
+	m.rows = []*board.Row{own, review, twin, merged(2), merged(3)}
+	keys := func() string {
+		var out []string
+		for _, r := range m.visible {
+			branch, dot := m.treeMark(r)
+			out = append(out, dots.Replace(branch+dot)+r.Key)
+		}
+		return strings.Join(out, "\n")
+	}
+	inbox, bench := "○prs:X-1:reviews\n├─●pr:acme/api#2\n╰─●pr:acme/api#3", "○linear:X-1\n╰─●pr:1"
+	check := func(when, want string) {
+		t.Helper()
+		if got := keys(); got != want {
+			t.Errorf("%s:\n%s\nwant:\n%s", when, got, want)
+		}
+	}
+	m.refilter()
+	check("listed", inbox+"\n"+bench)
+
+	pickKey(t, m, twin.Key)
+	press(m, "e")
+	check("archived", bench)
+	press(m, "g", "e")
+	check("in the archive", inbox)
+	press(m, "e")
+	press(m, "g", "e")
+	check("back", inbox+"\n"+bench)
+
+	pickKey(t, m, "pr:acme/api#2")
+	press(m, "e")
+	check("one archived", "○prs:X-1:reviews\n╰─●pr:acme/api#3\n"+bench)
+	clear(m.archived)
+
+	review.Agent, review.Session, review.Drafts = "", "", 1 // on the Bench for its drafts
+	m.refilter()
+	pickKey(t, m, own.Key)
+	press(m, "e")
+	check("the ticket archived", "")
+	press(m, "g", "e")
+	if len(m.visible) != 5 {
+		t.Errorf("the ticket's, in the archive:\n%s", keys())
+	}
+}

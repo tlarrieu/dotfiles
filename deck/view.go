@@ -1653,12 +1653,17 @@ var groupNames = map[board.Group]string{board.Plan: "Inbox", board.Mine: "Bench"
 
 var groupGlyphs = map[board.Group]string{board.Plan: gInbox, board.Mine: gBench, board.Iterate: gAudit, board.Shipping: gOutbox}
 
-// sectionOf: Sentry's issues and reviews in the inbox, with Plan's tickets;
-// a review under way on the bench. A child: its parent's.
-func sectionOf(r *board.Row) board.Group {
-	if r.Child && r.Parent != nil {
+func topOf(r *board.Row) *board.Row {
+	for r.Child && r.Parent != nil {
 		r = r.Parent
 	}
+	return r
+}
+
+// sectionOf: Sentry's issues and reviews in the inbox, with Plan's tickets;
+// a review under way on the bench. A child: its topmost parent's.
+func sectionOf(r *board.Row) board.Group {
+	r = topOf(r)
 	switch {
 	case r.Group == board.Errors:
 		return board.Plan
@@ -1673,10 +1678,7 @@ func sectionOf(r *board.Row) board.Group {
 // listRank: the order within a section. In the inbox: Sentry's issues,
 // tickets, then reviews. On the bench: my work, then reviews.
 func listRank(r *board.Row) [2]int {
-	g := r.Group
-	if r.Child && r.Parent != nil {
-		g = r.Parent.Group
-	}
+	g := topOf(r).Group
 	kind := int(g)
 	if g == board.Errors {
 		kind = -1

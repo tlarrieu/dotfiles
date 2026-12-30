@@ -96,6 +96,8 @@ func (m *model) awayRows(t ties) map[*board.Row]bool {
 		switch {
 		case j != nil: // over pull requests: as long as one is
 			away[r] = (put || r.Twin != nil) && !slices.ContainsFunc(t.joined[j], func(p *board.Row) bool { return !is(p) })
+		case r.Twin != nil: // on its own, over pull requests: as long as one is
+			away[r] = m.put(r.Twin) || len(t.kids[r]) > 0 && !slices.ContainsFunc(t.kids[r], func(p *board.Row) bool { return !m.put(p) })
 		case put:
 			away[r] = true
 		case r.Child && r.Parent != nil && (r.Ticket == nil || r.Ticket.Unassigned || r.Group == board.Projects):
@@ -140,6 +142,10 @@ func (m *model) archivedWith(t ties, r *board.Row) []*board.Row {
 			for _, p := range t.joined[join] {
 				take(p)
 			}
+		} else if r.Twin != nil {
+			for _, p := range t.kids[r] {
+				take(p)
+			}
 		}
 	} else {
 		take(r)
@@ -177,6 +183,11 @@ func (m *model) groupOf(t ties, r *board.Row) string {
 				return with
 			}
 		}
+	case r.Twin != nil:
+		if e, ok := m.archived[archiveKey(r.Twin)]; ok {
+			return e.With
+		}
+		return m.archived[archiveKey(t.kids[r][0])].With
 	case r.Parent != nil:
 		return m.groupOf(t, r.Parent)
 	}
@@ -192,7 +203,7 @@ func (m *model) inArchive(t ties, r *board.Row) bool {
 	case m.groupOf(t, r) == "" || r.Group == board.Projects && ticketOf(r, "me"):
 		return false
 	}
-	return over(r) != nil || m.inArchive(t, r.Parent)
+	return over(r) != nil || r.Twin != nil || m.inArchive(t, r.Parent)
 }
 
 // groupUp: the archive's rows, whole trees of those the filter matches

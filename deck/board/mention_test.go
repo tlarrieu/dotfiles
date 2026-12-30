@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"deck/source"
 )
 
 func TestMentions(t *testing.T) {
@@ -63,5 +65,43 @@ func TestMentionedPulls(t *testing.T) {
 	}
 	if r := find(t, rows, "pr:o/api#3"); r.Child {
 		t.Errorf("asked of me: %+v", r)
+	}
+}
+
+// The review on the Bench: its ticket there with it alone, its other pull
+// requests under the ticket's row in the inbox, with those to review there
+func TestPullsOffTheBench(t *testing.T) {
+	review := func(n string) string {
+		return tab("1799900000", "o/api", n, "bob", "5", "0", "u"+n, "[X-1] "+n, "SUCCESS", "0", "0", "-", "-")
+	}
+	pulls := `[{"pr":"o/api#1","state":"MERGED","title":"In"},{"pr":"o/api#2","state":"MERGED","title":"In too"},{"pr":"o/api#3","state":"OPEN","title":"3"}]`
+	for name, c := range map[string]struct {
+		agent   bool
+		reviews []string
+		pulls   string
+		want    string
+	}{
+		"no agent":          {false, []string{review("3")}, pulls, "X-1<3 1<X-1 2<X-1 +3"},
+		"agent":             {true, []string{review("3")}, pulls, "X-1<3 +3 reviews 1<reviews 2<reviews"},
+		"another to review": {true, []string{review("3"), review("4")}, pulls, "reviews<4 1<reviews 2<reviews +4 X-1<3 +3"},
+		"none else":         {true, []string{review("3")}, "-", "X-1<3 +3"},
+	} {
+		in := Inputs{Now: time.Unix(1_800_000_000, 0), Reviews: records(reviewHeader, c.reviews...),
+			Tickets: records(ticketHeader+"\tmention\tanswered\tpulls",
+				tab("1", "X-1", "T", "Done", "completed", "3", "-", "-", "u", "Team", "-", "-", "-", "-", "-", "-", "-", "Ada", "c1", "yes", c.pulls))}
+		if c.agent {
+			in.Agents = records(agentHeader, tab("1", "running", "-", "s1", "api-3", "o/api#3"))
+			in.AgentFiles = map[string]source.Record{"s1": {"root": "/c/api-3"}}
+			in.Work = records(workHeader, tab("o/api", "/c/api", "-", "/c/api-3", "none", "0", "0", "s1", "-", "1799999000", "1/1/0"))
+		}
+		rows := Build(in)
+		if got := tree(rows); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
+		for _, r := range rows {
+			if r.Twin != nil && (r.Twin.Key != "linear:X-1" || r.NeedsMe) {
+				t.Errorf("%s: its other row: %+v", name, r)
+			}
+		}
 	}
 }
