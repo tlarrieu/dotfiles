@@ -124,14 +124,17 @@ func toldAnswer(author, body string, bot bool, at time.Time) (answer, bool) {
 	return answer{at: at, quote: body, by: by}, true
 }
 
-// quoted: a comment quoted (its first lines), its author mentioned, then
-// text (as GitHub's "Quote reply")
+// quoted: a comment quoted, its author mentioned, then text (as GitHub's
+// "Quote reply"). Whole, its lines as written: cut, it misquotes; its indents
+// and blank lines are markdown.
 func quoted(a answer, text string) string {
 	var lines []string
 	for _, l := range strings.Split(cleanBody(a.quote), "\n") {
-		if l = strings.TrimSpace(l); l != "" && len(lines) < 3 {
-			lines = append(lines, "> "+l)
+		if l = strings.TrimSuffix(l, "\r"); strings.TrimSpace(l) == "" {
+			lines = append(lines, ">")
+			continue
 		}
+		lines = append(lines, "> "+l)
 	}
 	mention := ""
 	if a.by != "" {

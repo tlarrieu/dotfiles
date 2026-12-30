@@ -125,6 +125,15 @@ func TestThreadAnswer(t *testing.T) {
 	}
 }
 
+// Quoted whole: its paragraphs, nested list and code as written
+func TestQuotedWhole(t *testing.T) {
+	body := "Looks good.\r\nOne doubt:\r\n\r\n- I click\r\n  - it fails\r\n- I click again\r\n\r\n```ruby\r\ndef pay\r\n  retry\r\nend\r\n```\r\n\r\nTwice sent?"
+	want := "> Looks good.\n> One doubt:\n>\n> - I click\n>   - it fails\n> - I click again\n>\n> ```ruby\n> def pay\n>   retry\n> end\n> ```\n>\n> Twice sent?\n\n@dave No"
+	if q := quoted(answer{quote: body, by: "dave"}, "No"); q != want {
+		t.Errorf("got:\n%s\nwant:\n%s", q, want)
+	}
+}
+
 // A picker's item too long for it (a path, no space to wrap at): cut, on
 // its own line still, its note after it
 func TestPickerCuts(t *testing.T) {
